@@ -25,3 +25,17 @@ node tools/build.mjs --check ../Qolédé0NNN.html   # 組み立て直してバ�
 | `src/scripts/` | 自前のスクリプト (`app.js` が本体、`cad-engine-core.js`・`office-core.js`・`tiff-decoder-core.js` など) |
 | `src/vendor/` | 同梱の外部部品 (DOMPurify・markdown-it、`packs/` は gzip + base64 の PDFium・ooxml・ezjww) |
 | `tools/` | 切り分け・組み立ての台本 |
+
+## 回帰試験 (V0)
+
+見本 17 件 (起動画面・写真の一覧・JPG・TIFF・DXF・SFC・P21・JWW・JWC・DWG・PDF・xlsx・docx・doc・一太郎・Markdown・テキスト) を開いて画面を撮り、前の版と画素で比べる。ブラウザはこの PC の Edge。見本は `tests/regress/cases.json` (電子成果品ビューワーのフォルダからの位置)。
+
+```
+node tests/regress/run.mjs ../Qolédé0286.html tests/regress/out/0286
+node tests/regress/run.mjs ../Qolédé0287.html tests/regress/out/0287
+node tests/regress/compare.mjs tests/regress/out/0286 tests/regress/out/0287
+```
+
+- 違いがあると `diff-<名前>.png` を書く。起動画面は版番号の表示の分 (数十画素) が違って当然。
+- 同じ版を 2 回走らせて全件「同じ」になることを確かめてある (0286)。0281 と比べると、起動画面 (版番号) と一太郎 (0282 の空白と字間の変更) だけが違うと出る。
+- OneDrive でクラウドにしか無いファイルは読むと止まるので、20 秒で読めない見本は飛ばして結果に書く。
