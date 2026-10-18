@@ -51,13 +51,20 @@ function nameOf(p) {
   return { dir: 'scripts', base: 'script', ext: '.js' };
 }
 
+// 今の manifest と区切りの数が同じなら、今のファイル名をそのまま使う (名前を付け直した分を保つ)
+let keep = null;
+try {
+  const prev = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8')).files;
+  if (prev.length === parts.length) keep = prev;
+} catch (e) { /* 初めて */ }
 fs.rmSync(srcDir, { recursive: true, force: true });
 const manifest = [];
 const used = new Set();
 parts.forEach((p, i) => {
   const no = String(i).padStart(3, '0');
   let rel;
-  if (p.kind === 'html') rel = 'html/' + no + '.html';
+  if (keep) rel = keep[i];
+  else if (p.kind === 'html') rel = 'html/' + no + '.html';
   else {
     const n = nameOf(p);
     let base = n.base;

@@ -11,7 +11,9 @@
     "compare": "node tests/regress/compare.mjs",
     "dev": "vite",
     "build:vite": "vite build",
-    "check:vite": "vite build && node tools/build.mjs --same dist/index.html"
+    "check:vite": "vite build && node tools/build.mjs --same dist/index.html",
+    "bump": "node tools/bump.mjs",
+    "release": "node tools/release.mjs"
   },
   "devDependencies": {
     "pixelmatch": "^8.0.0",
