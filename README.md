@@ -29,6 +29,7 @@ git add -A
 git commit -m "Qolédé 0.NNN: 何を変えたか"
 ```
 
+- JS の注釈や文字に `<script` と書かない (`script#…` などにする)。スクリプトの中に `<!--` があると、その後の `<script` のせいで HTML の読み方が変わり、スクリプトが閉じなくなる。`release` がこれを見つけて止める。
 - `release` は、変更点の欄が書かれていないとき・変更履歴の一番上の版と APP_VERSION が合わないとき・同じ版の HTML が既にあるときは止まる。
 - 回帰試験の基準が無いときは、前の版で先に `npm run regress -- ../Qolédé<前の版>.html tests/regress/out/<前の版>` を走らせる。
 - 比べて違いが出たら `tests/regress/out/0NNN/diff-<名前>.png` に赤く出る。直した所だけが違うことを確かめる。起動画面は版番号の欄の幅の分だけ必ず違う。
@@ -48,7 +49,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 本体の動き | `src/scripts/app/` の分野ごとのファイル (下の表)。全部で 1 つの即時実行関数で、つなぐ順のまま分けてある |
 | CAD の読み取り | `src/cad-engine/` (0.288 から ES モジュール。`index.json` の順につないで 1 つのモジュールにし、トップレベルの宣言をすべて export する。00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `src/cad-engine/worker.js`、JWC の接続部は `ezjww-glue.js`。本体側の入口は `src/entry/cad-main.js` (読み取りの部品を window に載せる) |
 | Office・一太郎の読み取りと表示 | `src/scripts/office-core/` (00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口) |
-| TIFF の復号 | `src/scripts/tiff-decoder-core.js` |
+| TIFF の復号 | `src/tiff/` (0.289 から Vite が組み立てる Worker。`tiff-decoder.js` が復号、`check-memory.js` が展開前のメモリの判定、`worker.js` が Worker の本体)。本体側の入口は `src/entry/tiff-main.js` |
 | PDF の表示の起動役 | `src/scripts/qd-pdfium-loader.js` |
 | サニタイザ | `src/scripts/sanitize.js` |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |

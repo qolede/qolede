@@ -15,29 +15,7 @@
         // 教えないブラウザでは 0.160 / 0.161 と同じく上限をかけない。mainLimit を
         // 超える画像は、主表示でも開けないので、一覧でも「省略」(🖼️) ではなく
         // 理由つきの ❌ にする (codex 版の区別と同じ)。
-        function checkTiffMemory(bufferBytes, width, height, thumbPx, mainLimit) {
-          const pixels = width * height;
-          // 【変更 0.161】寸法の不正と大きすぎる画像を分け、大きすぎるときは
-          // 打てる手 (別のビューワで元のファイルを開く) を添える。成果品の
-          // 作り直しは求めない (codex 0.161 の案内の考え方と同じ)。
-          if (!(width > 0 && height > 0 && Number.isFinite(pixels))) {
-            throw Object.assign(new Error('画像の寸法が不正です (' + width + '×' + height + ')。'), { code: 'TIFF_SIZE_LIMIT' });
-          }
-          if (pixels > 120e6) {
-            throw Object.assign(new Error('画像が大きすぎます (' + width + '×' + height + '、約' + Math.round(pixels / 1e6) +
-              '百万画素)。このビューワで展開できるのは120百万画素までです。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_SIZE_LIMIT' });
-          }
-          const estimated = bufferBytes + pixels * 16;
-          const thumbLimit = 384 * 1024 * 1024;
-          if (mainLimit > 0 && estimated > mainLimit) {
-            throw Object.assign(new Error('画像の展開に必要なメモリ(概算' + Math.round(estimated / 1048576) + 'MiB)が、この PC のメモリ(約' +
-              (mainLimit / 268435456) + 'GB)に合わせた主表示の上限(概算' + Math.round(mainLimit / 1048576) +
-              'MiB)を超えます。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_MEMORY_LIMIT' });
-          }
-          if (thumbPx && estimated > thumbLimit) {
-            throw Object.assign(new Error('大きい画像のため縮小画像を省略しました (' + width + '×' + height + ')。'), { code: 'TIFF_THUMB_SKIPPED' });
-          }
-        }
+        // 【変更 0.289】checkTiffMemory() は TIFF の Worker の中でだけ使うので、qolede/src/tiff/check-memory.js に移した。
         // 【追加 0.162】主表示の概算メモリの上限 (バイト)。0 は「かけない」。
         // navigator.deviceMemory は Chrome / Edge が返す PC のメモリ量の目安 (GB。
         // 2 の累乗に丸めた値で、版によっては 8 で頭打ち)。1GB あたり 256MiB とし、
@@ -49,54 +27,10 @@
           return gb > 0 && gb < 8 ? gb * 256 * 1024 * 1024 : 0;
         }
         // -------------------------------------------------------------------------------------------------
-        function getTiffWorkerUrl() {
-          if (globalTiffWorkerUrl) return globalTiffWorkerUrl;
-          // 【v0.90】UTIF(CDN) をやめ、HTML 内に埋め込んだ内蔵デコーダ
-          // (script#tiff-decoder-core) を Worker へ流し込む。
-          // CADエンジン(script#cad-engine-core)と同じ方式で、外部通信は発生しない。
-          const decoderCode = document.getElementById('tiff-decoder-core').textContent;
-          const workerCode = decoderCode + '\n' + checkTiffMemory.toString() + `
-         self.onmessage = async function(e) {
-           try {
-             const buffer = e.data.buffer;
-             const pageIndex = e.data.pageIndex || 0;
-              const pages = TiffDecoder.listPages(buffer);
-              const pg = pages[Math.max(0, Math.min(pages.length - 1, pageIndex))];
-              if (pg) checkTiffMemory(buffer.byteLength, pg.width, pg.height, e.data.thumbPx, e.data.mainLimit);
-              const r = await TiffDecoder.decode(buffer, pageIndex);
-              const px = e.data.thumbPx;
-              if (px && typeof OffscreenCanvas !== 'undefined') {
-                let full, small;
-                try {
-                  full = new OffscreenCanvas(r.width, r.height);
-                  full.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer, r.rgba.byteOffset, r.rgba.byteLength), r.width, r.height), 0, 0);
-                  const scale = Math.min(1, px / r.width, px / r.height);
-                  small = new OffscreenCanvas(Math.max(1, Math.round(r.width * scale)), Math.max(1, Math.round(r.height * scale)));
-                  small.getContext('2d').drawImage(full, 0, 0, small.width, small.height);
-                  const pngBlob = await small.convertToBlob({ type: 'image/png' });
-                  self.postMessage({ success: true, pngBlob, width: r.width, height: r.height, pageCount: r.pageCount, pageIndex: r.pageIndex });
-                  return;
-                } finally {
-                  if (full) { full.width = 0; full.height = 0; }
-                  if (small) { small.width = 0; small.height = 0; }
-                }
-              }
-             self.postMessage({
-               success: true, width: r.width, height: r.height,
-               pageCount: r.pageCount, pageIndex: r.pageIndex,
-               info: r.info, rgba: r.rgba
-             }, [r.rgba.buffer]);
-           } catch (err) {
-             self.postMessage({ success: false, error: err.message, code: err.code || null });
-           }
-         };
-       `;
-          const blob = new Blob([workerCode], {
-            type: 'application/javascript'
-          });
-          globalTiffWorkerUrl = URL.createObjectURL(blob);
-          return globalTiffWorkerUrl;
-        }
+        // 【変更 0.289】TIFF の復号の Worker は、Vite が組み立てたもの (qolede/src/tiff/worker.js) を
+        // window.QdTiffWorker として受け取って起こす。0.288 までの getTiffWorkerUrl() は、
+        // script#tiff-decoder-core と checkTiffMemory() の文字をつないで Blob の URL を作っていた。
+        // globalTiffWorkerUrl はもう作らない (後始末の側の参照のため、変数だけ残す)。
         // -------------------------------------------------------------------------------------------------
         // TIFF を PNG の Blob URL にデコードする。
         // 戻り値: { url, pageCount, pageIndex, width, height }
@@ -139,8 +73,7 @@
           }
           return new Promise((resolve, reject) => {
             {
-              const workerUrl = getTiffWorkerUrl();
-              const worker = new Worker(workerUrl);
+              const worker = new window.QdTiffWorker();
               const timeoutId = setTimeout(() => {
                 worker.terminate();
                 reject(new Error('TIFFのデコード処理がタイムアウトしました。データが破損しているか、処理が重すぎます。'));

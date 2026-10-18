@@ -22,6 +22,25 @@ if (fs.existsSync(dest) || fs.existsSync(other)) { console.error('既にある: 
 await build({ root, logLevel: 'warn' });
 const out = fs.readFileSync(path.join(root, 'dist', 'index.html'));
 if (out.includes(13)) { console.error('CR が含まれている (改行は LF のはず)'); process.exit(1); }
+// 【追加 0.289】スクリプトの中に「<!--」があり、その後に「<script」の文字があると、HTML の読み方で
+// その </script> ではスクリプトが閉じず、後ろの HTML までスクリプトとして読まれて止まる (0.289 の試作で起きた)。
+{
+  const html = out.toString('utf8');
+  // スクリプトの外の <!-- --> は飛ばして、本物の <script> だけを見る (tools/split.mjs と同じ読み方)
+  const re = /<!--|<script\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[0] === '<!--') { const e = html.indexOf('-->', m.index + 4); re.lastIndex = e < 0 ? html.length : e + 3; continue; }
+    const start = m.index + m[0].length, end = html.toLowerCase().indexOf('</script', start);
+    re.lastIndex = end < 0 ? html.length : end;
+    const body = html.slice(start, end), k = body.indexOf('<!--');
+    if (k >= 0 && /<script/i.test(body.slice(k))) {
+      const line = html.slice(0, m.index).split('\n').length;
+      console.error(`${line} 行目からのスクリプトの中に「<!--」の後の「<script」がある。注釈の中の <script は script# などに書き換える`);
+      process.exit(1);
+    }
+  }
+}
 fs.writeFileSync(dest, out, { flag: 'wx' });
 console.log(dest + ' ' + out.length + ' バイト');
 console.log('次: 回帰試験 (node tests/regress/run.mjs ...) で前の版と比べ、git commit する');

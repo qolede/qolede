@@ -1,0 +1,42 @@
+// TIFF の復号の Worker。【追加 0.289】0.288 までは本体の getTiffWorkerUrl() が、script#tiff-decoder-core と
+// checkTiffMemory() の文字をつないで作っていたもの。中身の処理は変えていない。
+// tiff-decoder.js はクラシックなスクリプトの形 (self.TiffDecoder を作る) のまま読み込む。
+import './tiff-decoder.js';
+import { checkTiffMemory } from './check-memory.js';
+
+const TiffDecoder = self.TiffDecoder;
+
+self.onmessage = async function(e) {
+  try {
+    const buffer = e.data.buffer;
+    const pageIndex = e.data.pageIndex || 0;
+     const pages = TiffDecoder.listPages(buffer);
+     const pg = pages[Math.max(0, Math.min(pages.length - 1, pageIndex))];
+     if (pg) checkTiffMemory(buffer.byteLength, pg.width, pg.height, e.data.thumbPx, e.data.mainLimit);
+     const r = await TiffDecoder.decode(buffer, pageIndex);
+     const px = e.data.thumbPx;
+     if (px && typeof OffscreenCanvas !== 'undefined') {
+       let full, small;
+       try {
+         full = new OffscreenCanvas(r.width, r.height);
+         full.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer, r.rgba.byteOffset, r.rgba.byteLength), r.width, r.height), 0, 0);
+         const scale = Math.min(1, px / r.width, px / r.height);
+         small = new OffscreenCanvas(Math.max(1, Math.round(r.width * scale)), Math.max(1, Math.round(r.height * scale)));
+         small.getContext('2d').drawImage(full, 0, 0, small.width, small.height);
+         const pngBlob = await small.convertToBlob({ type: 'image/png' });
+         self.postMessage({ success: true, pngBlob, width: r.width, height: r.height, pageCount: r.pageCount, pageIndex: r.pageIndex });
+         return;
+       } finally {
+         if (full) { full.width = 0; full.height = 0; }
+         if (small) { small.width = 0; small.height = 0; }
+       }
+     }
+    self.postMessage({
+      success: true, width: r.width, height: r.height,
+      pageCount: r.pageCount, pageIndex: r.pageIndex,
+      info: r.info, rgba: r.rgba
+    }, [r.rgba.buffer]);
+  } catch (err) {
+    self.postMessage({ success: false, error: err.message, code: err.code || null });
+  }
+};
