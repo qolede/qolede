@@ -6,3 +6,8 @@ declare var pdfjsLib: any;
 // vite.config.js の concatModules が作る仮想モジュール (0.291・0.292)
 declare module 'virtual:qd-office-core' { export const OfficeCore: any; }
 declare module 'virtual:qd-app' {}
+
+// 起動画面のスクリプト (src/scripts/landing.js、クラシック) と、本体が window に載せる関数 (0.299)
+declare const APP_VERSION: string;
+declare const APP_UPDATED: string;
+declare function jumpToFileName(fileName: string): void;

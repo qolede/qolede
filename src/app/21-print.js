@@ -1,1273 +1,1282 @@
-        // =================================================================================================
-        // 【追加 0.201】印刷 (PrintUI・SvgPrintContext・CadPrint)
-        //
-        // 方針 (reports/印刷機能の検討_0194.md の第 1 段・第 2 段):
-        //   ・ツールバーの 🖨 か Ctrl+P で印刷パネルを出し、「印刷」で Edge の印刷画面を開く。
-        //   ・印刷するものは 1 つの要素 (印刷の的) に決め、その要素と祖先だけを残して
-        //     ほかを印刷から外す (.pr-target / .pr-anc / .pr-hide)。画面の部品は紙に出ない。
-        //   ・文字・Markdown・xls・doc (内蔵 OfficeCore)・フォルダの管理項目一覧表は、
-        //     画面の HTML をそのまま印刷する (文字はくっきり、メモリーもほぼ増えない)。
-        //   ・写真・TIFF は表示中の画像をそのまま用紙に合わせて出す。
-        //   ・図面は SVG (線のまま) に書き出して印刷する。CadRenderer の描画コードを
-        //     そのまま使い、描き先 (ctx) だけを SVG を書き出すもの (SvgPrintContext) に替える。
-        //     画像にすると 50 枚で数 GB 増えるのに対し、線のままなら 0.5 GB 程度で済む (実測)。
-        //   ・docx・pptx は表示中のページを印刷用の解像度で描き直す (200dpi、メモリーの
-        //     少ない PC では 150dpi)。xlsx と PDFium は表示中の絵をそのまま出す。
-        //   ・PDF は Edge 自身の印刷 (標準PDF) が一番きれいなので、自前では印刷しない。
-        //   ・パネルを通さずに Edge のメニューから印刷されたときも、beforeprint で
-        //     同じ準備を (待たずにできる範囲で) してから印刷させる。
-        // =================================================================================================
-        // canvas の 2D 描画命令を受け取り、SVG の文字列を組み立てる描き先。
-        // CadRenderer が使う命令 (線・円弧・楕円・塗り・切り抜き・文字・変換・線種) を備える。
-        // 座標は呼ばれた時点の変換行列で SVG の座標に直してから書くので、
-        // 出来上がる SVG は変換の入れ子を持たない (印刷のときに一番素直に扱える)。
-        class SvgPrintPath {
-          // Path2D の代わり。命令を覚えておき、塗る・引くときに ctx の変換で書き出す。
-          constructor() { this.ops = []; }
-          moveTo(x, y) { this.ops.push(['moveTo', x, y]); }
-          lineTo(x, y) { this.ops.push(['lineTo', x, y]); }
-          closePath() { this.ops.push(['closePath']); }
-          rect(x, y, w, h) { this.ops.push(['rect', x, y, w, h]); }
-          arc(x, y, r, a0, a1, ccw) { this.ops.push(['arc', x, y, r, a0, a1, ccw]); }
-          ellipse(x, y, rx, ry, rot, a0, a1, ccw) { this.ops.push(['ellipse', x, y, rx, ry, rot, a0, a1, ccw]); }
+import { global, showToast } from './00-prelude.js';
+import { CadRenderer } from './01-cad-renderer.js';
+import { AppState } from './02-app-state.js';
+import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table.js';
+import { PdfDisplay, PdfFocus } from './05-pdf-view.js';
+import { OfficeView, OoxmlLib, TextView } from './06-preview.js';
+import { Icons } from './11-file-types-records.js';
+import { AuthList } from './14-pdf-meta-auth.js';
+import { TiffPager } from './16-layers-pages.js';
+// =================================================================================================
+// 【追加 0.201】印刷 (PrintUI・SvgPrintContext・CadPrint)
+//
+// 方針 (reports/印刷機能の検討_0194.md の第 1 段・第 2 段):
+//   ・ツールバーの 🖨 か Ctrl+P で印刷パネルを出し、「印刷」で Edge の印刷画面を開く。
+//   ・印刷するものは 1 つの要素 (印刷の的) に決め、その要素と祖先だけを残して
+//     ほかを印刷から外す (.pr-target / .pr-anc / .pr-hide)。画面の部品は紙に出ない。
+//   ・文字・Markdown・xls・doc (内蔵 OfficeCore)・フォルダの管理項目一覧表は、
+//     画面の HTML をそのまま印刷する (文字はくっきり、メモリーもほぼ増えない)。
+//   ・写真・TIFF は表示中の画像をそのまま用紙に合わせて出す。
+//   ・図面は SVG (線のまま) に書き出して印刷する。CadRenderer の描画コードを
+//     そのまま使い、描き先 (ctx) だけを SVG を書き出すもの (SvgPrintContext) に替える。
+//     画像にすると 50 枚で数 GB 増えるのに対し、線のままなら 0.5 GB 程度で済む (実測)。
+//   ・docx・pptx は表示中のページを印刷用の解像度で描き直す (200dpi、メモリーの
+//     少ない PC では 150dpi)。xlsx と PDFium は表示中の絵をそのまま出す。
+//   ・PDF は Edge 自身の印刷 (標準PDF) が一番きれいなので、自前では印刷しない。
+//   ・パネルを通さずに Edge のメニューから印刷されたときも、beforeprint で
+//     同じ準備を (待たずにできる範囲で) してから印刷させる。
+// =================================================================================================
+// canvas の 2D 描画命令を受け取り、SVG の文字列を組み立てる描き先。
+// CadRenderer が使う命令 (線・円弧・楕円・塗り・切り抜き・文字・変換・線種) を備える。
+// 座標は呼ばれた時点の変換行列で SVG の座標に直してから書くので、
+// 出来上がる SVG は変換の入れ子を持たない (印刷のときに一番素直に扱える)。
+export class SvgPrintPath {
+  // Path2D の代わり。命令を覚えておき、塗る・引くときに ctx の変換で書き出す。
+  constructor() { this.ops = []; }
+  moveTo(x, y) { this.ops.push(['moveTo', x, y]); }
+  lineTo(x, y) { this.ops.push(['lineTo', x, y]); }
+  closePath() { this.ops.push(['closePath']); }
+  rect(x, y, w, h) { this.ops.push(['rect', x, y, w, h]); }
+  arc(x, y, r, a0, a1, ccw) { this.ops.push(['arc', x, y, r, a0, a1, ccw]); }
+  ellipse(x, y, rx, ry, rot, a0, a1, ccw) { this.ops.push(['ellipse', x, y, rx, ry, rot, a0, a1, ccw]); }
+}
+export class SvgPrintContext {
+  constructor(opts = {}) {
+    this.mono = !!opts.mono;
+    this.out = [];            // 書き出した SVG の部品
+    this.defs = [];
+    this.clipSeq = 0;
+    this.pending = null;      // 同じ見た目の線をまとめて 1 つの path にする
+    this.st = this._initState();
+    this.stack = [];
+    this._d = '';
+    this._has = false;
+    this._cx = 0; this._cy = 0; this._sx = 0; this._sy = 0;
+    this._measure = null;
+  }
+  _initState() {
+    return {
+      m: [1, 0, 0, 1, 0, 0], strokeStyle: '#000000', fillStyle: '#000000', lineWidth: 1,
+      dash: [], lineDashOffset: 0, globalAlpha: 1, font: '10px sans-serif',
+      textAlign: 'start', textBaseline: 'alphabetic', lineCap: 'butt', lineJoin: 'miter', clips: 0
+    };
+  }
+  // ---- 状態 (canvas と同じ名前の属性) ----
+  get strokeStyle() { return this.st.strokeStyle; } set strokeStyle(v) { this.st.strokeStyle = v; }
+  get fillStyle() { return this.st.fillStyle; } set fillStyle(v) { this.st.fillStyle = v; }
+  get lineWidth() { return this.st.lineWidth; } set lineWidth(v) { if (v > 0 && isFinite(v)) this.st.lineWidth = v; }
+  get lineDashOffset() { return this.st.lineDashOffset; } set lineDashOffset(v) { if (isFinite(v)) this.st.lineDashOffset = v; }
+  get globalAlpha() { return this.st.globalAlpha; } set globalAlpha(v) { if (v >= 0 && v <= 1) this.st.globalAlpha = v; }
+  get font() { return this.st.font; } set font(v) { this.st.font = v; }
+  get textAlign() { return this.st.textAlign; } set textAlign(v) { this.st.textAlign = v; }
+  get textBaseline() { return this.st.textBaseline; } set textBaseline(v) { this.st.textBaseline = v; }
+  get lineCap() { return this.st.lineCap; } set lineCap(v) { this.st.lineCap = v; }
+  get lineJoin() { return this.st.lineJoin; } set lineJoin(v) { this.st.lineJoin = v; }
+  setLineDash(a) { this.st.dash = Array.isArray(a) ? a.filter(x => isFinite(x) && x >= 0) : []; }
+  getLineDash() { return this.st.dash.slice(); }
+  save() {
+    // 【修正 0.205】積む状態は開いている切り抜きの数ごと残し、新しい状態は 0 から数える。
+    // (内側の restore が外側の切り抜きまで閉じていた)
+    this.stack.push(Object.assign({}, this.st, { m: this.st.m.slice(), dash: this.st.dash.slice() }));
+    this.st.clips = 0;
+  }
+  restore() {
+    if (!this.stack.length) return;
+    // save の後に開いた切り抜きの <g> を閉じる
+    if (this.st.clips > 0) { this._flush(); for (let i = 0; i < this.st.clips; i++) this.out.push('</g>'); }
+    this.st = this.stack.pop();
+  }
+  // ---- 変換 ----
+  setTransform(a, b, c, d, e, f) {
+    if (typeof a === 'object' && a) { const o = a; a = o.a; b = o.b; c = o.c; d = o.d; e = o.e; f = o.f; }
+    this.st.m = [a, b, c, d, e, f];
+  }
+  resetTransform() { this.st.m = [1, 0, 0, 1, 0, 0]; }
+  transform(a, b, c, d, e, f) {
+    const m = this.st.m;
+    this.st.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
+      m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+  }
+  translate(x, y) { this.transform(1, 0, 0, 1, x, y); }
+  scale(x, y) { this.transform(x, 0, 0, y, 0, 0); }
+  rotate(r) { const c = Math.cos(r), s = Math.sin(r); this.transform(c, s, -s, c, 0, 0); }
+  _p(x, y) {
+    const m = this.st.m;
+    return SvgPrintContext.n(m[0] * x + m[2] * y + m[4]) + ' ' + SvgPrintContext.n(m[1] * x + m[3] * y + m[5]);
+  }
+  _k() { const m = this.st.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; }
+  static n(v) { return isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
+  static esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  // ---- 経路 ----
+  beginPath() { this._d = ''; this._has = false; }
+  moveTo(x, y) { this._d += 'M' + this._p(x, y); this._has = true; this._cx = this._sx = x; this._cy = this._sy = y; }
+  lineTo(x, y) { if (!this._has) { this.moveTo(x, y); return; } this._d += 'L' + this._p(x, y); this._cx = x; this._cy = y; }
+  closePath() { if (this._has) { this._d += 'Z'; this._cx = this._sx; this._cy = this._sy; } }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+  arc(x, y, r, a0, a1, ccw) { this.ellipse(x, y, r, r, 0, a0, a1, ccw); }
+  // 円弧・楕円弧は 90° 以下に分けた 3 次ベジェにする (どんな変換の下でも形が崩れない)
+  ellipse(x, y, rx, ry, rot, a0, a1, ccw) {
+    if (!(rx >= 0 && ry >= 0) || !isFinite(a0) || !isFinite(a1)) return;
+    const TAU = Math.PI * 2;
+    let sweep;
+    if (!ccw) { sweep = a1 - a0; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } }
+    else { sweep = a0 - a1; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } sweep = -sweep; }
+    const cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
+    const P = t => { const c = Math.cos(t), s = Math.sin(t); return [x + rx * c * cr - ry * s * sr, y + rx * c * sr + ry * s * cr]; };
+    const D = t => { const c = Math.cos(t), s = Math.sin(t); return [-rx * s * cr - ry * c * sr, -rx * s * sr + ry * c * cr]; };
+    const p0 = P(a0);
+    if (this._has) this.lineTo(p0[0], p0[1]); else this.moveTo(p0[0], p0[1]);
+    if (sweep === 0) return;
+    const segs = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9));
+    const dt = sweep / segs, k = 4 / 3 * Math.tan(dt / 4);
+    let t = a0;
+    for (let i = 0; i < segs; i++) {
+      const t1 = t + dt, q0 = P(t), q1 = P(t1), d0 = D(t), d1 = D(t1);
+      this._d += 'C' + this._p(q0[0] + k * d0[0], q0[1] + k * d0[1]) + ' ' + this._p(q1[0] - k * d1[0], q1[1] - k * d1[1]) + ' ' + this._p(q1[0], q1[1]);
+      this._cx = q1[0]; this._cy = q1[1];
+      t = t1;
+    }
+  }
+  // Path2D の代わりに覚えた命令を、今の変換で書き出す
+  _pathD(path) {
+    if (!(path instanceof SvgPrintPath)) return this._d;
+    const saveD = this._d, saveHas = this._has, sx = this._sx, sy = this._sy, cx = this._cx, cy = this._cy;
+    this._d = ''; this._has = false;
+    for (const op of path.ops) this[op[0]].apply(this, op.slice(1));
+    const d = this._d;
+    this._d = saveD; this._has = saveHas; this._sx = sx; this._sy = sy; this._cx = cx; this._cy = cy;
+    return d;
+  }
+  // ---- 色 ----
+  _color(c) {
+    if (typeof c !== 'string') return '#000000';
+    if (!this.mono) return c;
+    // 白黒: 白はそのまま (白抜き)、それ以外はすべて黒にする
+    const s = c.trim().toLowerCase();
+    if (s === '#fff' || s === '#ffffff' || s === 'white' || /^rgba?\(\s*255\s*,\s*255\s*,\s*255\b/.test(s)) return '#ffffff';
+    const a = /^rgba\([^)]*,\s*([0-9.]+)\s*\)$/.exec(s);
+    return a ? 'rgba(0,0,0,' + a[1] + ')' : '#000000';
+  }
+  // ---- 書き出し ----
+  _emit(key, attrs, d) {
+    if (!d) return;
+    if (this.pending && this.pending.key === key) { this.pending.d.push(d); return; }
+    this._flush();
+    this.pending = { key, attrs, d: [d] };
+  }
+  _flush() {
+    const p = this.pending;
+    if (!p) return;
+    this.out.push('<path' + p.attrs + ' d="' + p.d.join('') + '"/>');
+    this.pending = null;
+  }
+  stroke(path) {
+    const d = this._pathD(path);
+    if (!d) return;
+    const k = this._k();
+    const w = SvgPrintContext.n(this.st.lineWidth * k);
+    const col = this._color(this.st.strokeStyle);
+    const dash = this.st.dash.length ? this.st.dash.map(v => SvgPrintContext.n(v * k)).join(' ') : '';
+    const off = dash && this.st.lineDashOffset ? SvgPrintContext.n(this.st.lineDashOffset * k) : '';
+    const al = this.st.globalAlpha < 1 ? SvgPrintContext.n(this.st.globalAlpha) : '';
+    const cap = this.st.lineCap !== 'butt' ? this.st.lineCap : '';
+    const key = 'S|' + col + '|' + w + '|' + dash + '|' + off + '|' + al + '|' + cap;
+    let attrs = ' fill="none" stroke="' + SvgPrintContext.esc(col) + '" stroke-width="' + w + '"';
+    if (dash) attrs += ' stroke-dasharray="' + dash + '"';
+    if (off) attrs += ' stroke-dashoffset="' + off + '"';
+    if (al) attrs += ' stroke-opacity="' + al + '"';
+    if (cap) attrs += ' stroke-linecap="' + cap + '"';
+    this._emit(key, attrs, d);
+  }
+  fill(a, b) {
+    const path = (a instanceof SvgPrintPath) ? a : null;
+    const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
+    const d = this._pathD(path);
+    if (!d) return;
+    const col = this._color(this.st.fillStyle);
+    const al = this.st.globalAlpha < 1 ? SvgPrintContext.n(this.st.globalAlpha) : '';
+    let attrs = ' fill="' + SvgPrintContext.esc(col) + '" stroke="none"';
+    if (rule === 'evenodd') attrs += ' fill-rule="evenodd"';
+    if (al) attrs += ' fill-opacity="' + al + '"';
+    // 塗りは重なり順が見た目に効くので、まとめない
+    this._flush();
+    this.out.push('<path' + attrs + ' d="' + d + '"/>');
+  }
+  clip(a, b) {
+    const path = (a instanceof SvgPrintPath) ? a : null;
+    const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
+    const d = this._pathD(path);
+    this._flush();
+    const id = 'qdpc' + (++this.clipSeq) + '_' + SvgPrintContext.seq;
+    this.defs.push('<clipPath id="' + id + '"><path d="' + (d || 'M0 0') + '"' + (rule === 'evenodd' ? ' clip-rule="evenodd"' : '') + '/></clipPath>');
+    this.out.push('<g clip-path="url(#' + id + ')">');
+    this.st.clips++;
+  }
+  fillRect(x, y, w, h) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.fill(); this._d = d; this._has = has; }
+  strokeRect(x, y, w, h) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.stroke(); this._d = d; this._has = has; }
+  clearRect() {}
+  // ---- 文字 ----
+  _fontParts() {
+    const f = this.st.font || '';
+    const m = /(?:^|\s)([0-9.]+)px\s+(.+)$/.exec(f);
+    const size = m ? parseFloat(m[1]) : 10;
+    const family = m ? m[2] : 'sans-serif';
+    return { size, family, weight: /\bbold\b/.test(f) ? 'bold' : '', italic: /\bitalic\b/.test(f) };
+  }
+  fillText(text, x, y) {
+    if (text === null || text === undefined || text === '') return;
+    this._flush();
+    const fp = this._fontParts();
+    const m = this.st.m;
+    const al = this.st.textAlign;
+    const anchor = (al === 'center') ? 'middle' : ((al === 'right' || al === 'end') ? 'end' : 'start');
+    const bl = this.st.textBaseline;
+    const base = bl === 'top' ? 'text-before-edge' : bl === 'middle' ? 'central' : bl === 'bottom' ? 'text-after-edge' :
+      bl === 'hanging' ? 'hanging' : bl === 'ideographic' ? 'ideographic' : 'alphabetic';
+    const col = this._color(this.st.fillStyle);
+    let s = '<text transform="matrix(' + m.map(SvgPrintContext.n).join(' ') + ')" x="' + SvgPrintContext.n(x) + '" y="' + SvgPrintContext.n(y) +
+      '" font-size="' + SvgPrintContext.n(fp.size) + '" font-family="' + SvgPrintContext.esc(fp.family) + '" fill="' + SvgPrintContext.esc(col) + '"';
+    if (anchor !== 'start') s += ' text-anchor="' + anchor + '"';
+    if (base !== 'alphabetic') s += ' dominant-baseline="' + base + '"';
+    if (fp.weight) s += ' font-weight="bold"';
+    if (fp.italic) s += ' font-style="italic"';
+    if (this.st.globalAlpha < 1) s += ' fill-opacity="' + SvgPrintContext.n(this.st.globalAlpha) + '"';
+    // 【変更 0.209】空白を詰めない (SVG の文字は既定で続く空白を 1 つにし、前後の空白を落とす)
+    this.out.push(s + ' style="white-space:pre">' + SvgPrintContext.esc(text) + '</text>');
+  }
+  strokeText(text, x, y) { this.fillText(text, x, y); }
+  measureText(text) {
+    if (!this._measure) this._measure = document.createElement('canvas').getContext('2d');
+    this._measure.font = this.st.font;
+    return this._measure.measureText(text);
+  }
+  // ---- 画像 (図面の中の画像。ほぼ使われないが、来たら画像のまま入れる) ----
+  drawImage(img, a, b, c, d, e, f, g, h) {
+    let sx = 0, sy = 0, sw, sh, dx, dy, dw, dh;
+    const iw = img.naturalWidth || img.videoWidth || img.width, ih = img.naturalHeight || img.videoHeight || img.height;
+    if (arguments.length >= 9) { sx = a; sy = b; sw = c; sh = d; dx = e; dy = f; dw = g; dh = h; }
+    else { sw = iw; sh = ih; dx = a; dy = b; dw = (arguments.length >= 5) ? c : iw; dh = (arguments.length >= 5) ? d : ih; }
+    if (!(sw > 0 && sh > 0 && dw && dh)) return;
+    let url = '';
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(sw)); cv.height = Math.max(1, Math.round(sh));
+      cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      url = cv.toDataURL('image/png');
+    } catch (err) { return; }
+    this._flush();
+    this.out.push('<image transform="matrix(' + this.st.m.map(SvgPrintContext.n).join(' ') + ')" x="' + SvgPrintContext.n(dx) + '" y="' + SvgPrintContext.n(dy) +
+      '" width="' + SvgPrintContext.n(dw) + '" height="' + SvgPrintContext.n(dh) + '" preserveAspectRatio="none" href="' + url + '"/>');
+  }
+  // 書き終えた SVG 本体 (<svg> の中身)
+  finish() {
+    this._flush();
+    while (this.stack.length) this.restore();
+    for (let i = 0; i < this.st.clips; i++) this.out.push('</g>');
+    this.st.clips = 0;
+    return (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.out.join('');
+  }
+}
+// -------------------------------------------------------------------------------------------------
+// 図面を SVG に書き出す。表示中の CadRenderer が組み上げた図形の控え (レイヤー別の
+// キャッシュ・ビューポート・用紙の外形) をそのまま使い、変換と線幅だけを紙に合わせる。
+export const CadPrint = {
+  U: 5,   // SVG の 1 単位 = 0.2 mm (紙の上)。細い線 (0.13 mm) もそのままの太さで出せる
+  // 印刷する範囲 (図面の座標) と、図面の用紙の大きさが mm で分かるか
+  region(src, range) {
+    if (range === 'view' && src.canvas) {
+      // 【変更 0.213】回しているときは、回す前の仮の画面の四隅 (_vsize)
+      const { w, h } = src._vsize ? src._vsize() : { w: src.canvas.clientWidth || 1000, h: src.canvas.clientHeight || 700 };
+      const a = src._screenToWorld(0, 0), b = src._screenToWorld(w, h);
+      return { minX: Math.min(a[0], b[0]), minY: Math.min(a[1], b[1]), maxX: Math.max(a[0], b[0]), maxY: Math.max(a[1], b[1]) };
+    }
+    const r = (range === 'sheet' && src._sheetRect) ? src._sheetRect : (src._viewBounds || src._sheetRect || src.doc.effectiveBounds());
+    return { minX: r.minX, minY: r.minY, maxX: r.maxX, maxY: r.maxY };
+  },
+  // 図面の用紙の名前 (A1 など)。用紙の外形が分かり、mm 単位のときだけ
+  sheetName(src) {
+    const r = src._sheetRect;
+    if (!r) return '';
+    let mmPerUnit = 1;
+    try { mmPerUnit = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
+    const w = (r.maxX - r.minX) * mmPerUnit, h = (r.maxY - r.minY) * mmPerUnit;
+    const L = Math.max(w, h), S = Math.min(w, h);
+    for (const [name, ps] of Object.entries(PrintUI.PAPERS)) {
+      if (Math.abs(L - ps[1]) <= ps[1] * 0.02 && Math.abs(S - ps[0]) <= ps[0] * 0.02) return name;
+    }
+    return Math.round(w) + '×' + Math.round(h) + 'mm';
+  },
+  // 図面 → 紙 の倍率 (紙の mm / 図面の mm) を「1/2」などの読みやすい形に
+  ratioLabel(r) {
+    if (!(r > 0) || !isFinite(r)) return '';
+    if (Math.abs(r - 1) < 0.01) return '等倍';
+    const inv = 1 / r;
+    // 【修正 0.209】拡大 (r > 1) は r そのものを比べる (0.208 は 1/r を比べていたので「2倍」が出なかった)
+    const q = r < 1 ? inv : r;
+    for (const d of [2, 3, 4, 5, 10]) if (Math.abs(q - d) / d < 0.012) return (r < 1 ? '1/' + d : d + '倍');
+    if (Math.abs(r - Math.SQRT1_2) < 0.01) return '約 71%';
+    if (Math.abs(r - Math.SQRT2) < 0.02) return '約 141%';
+    return '約 ' + Math.round(r * 100) + '%';
+  },
+  // 印刷の設定から、紙の大きさ・向き・倍率を決める
+  plan(src, o) {
+    const reg = CadPrint.region(src, o.range);
+    // 【変更 0.213】画面で 90・270 度回しているときは、回した向きで紙に置く (紙の上の幅と高さが入れ替わる)
+    const odd = ((src.rot || 0) % 180) !== 0;
+    const ew = Math.max(1e-9, reg.maxX - reg.minX), eh = Math.max(1e-9, reg.maxY - reg.minY);
+    const rw = odd ? eh : ew, rh = odd ? ew : eh;
+    const ps = PrintUI.PAPERS[o.paper] || PrintUI.PAPERS.A3;
+    const land = o.orient === 'land' || (o.orient !== 'port' && rw >= rh);
+    const PW = land ? ps[1] : ps[0], PH = land ? ps[0] : ps[1];
+    // 図面の用紙ごと縮小するときは余白無し (図面の用紙の余白がそのまま残る)
+    const margin = (o.range === 'sheet' && src._sheetRect) ? 0 : 7;
+    const scale = Math.min((PW - 2 * margin) / rw, (PH - 2 * margin) / rh);   // 紙の mm / 図面の 1 単位
+    let mmPerUnit = 1;
+    try { mmPerUnit = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
+    return { reg, PW, PH, margin, scale, ratio: scale / mmPerUnit, mmPerUnit };
+  },
+  // SVG の文字列を作る。o: { paper, orient, range, mono, lw, footer, title }
+  buildSvg(src, o) {
+    const p = CadPrint.plan(src, o);
+    const U = CadPrint.U;
+    const ctx = new SvgPrintContext({ mono: o.mono });
+    SvgPrintContext.seq++;
+    const W = p.PW * U, H = p.PH * U;
+    const fake = { width: W, height: H, clientWidth: W, clientHeight: H, getContext: () => ctx };
+    // 表示中の Renderer の控えを借りた、印刷専用の Renderer (イベントは付けない)
+    const r = Object.create(CadRenderer.prototype);
+    Object.assign(r, src);
+    r.canvas = fake;
+    r.ctx = ctx;
+    r.isThumbnail = false;
+    r.superSample = 1;
+    r.theme = 'white';
+    r.view = { scale: p.scale * U, tx: 0, ty: 0 };
+    // 【変更 0.213】画面と同じ向きに回して紙に描く。描くのは回す前の仮の紙 (VW × VH) で、
+    // 全体を回して実際の紙 (W × H) へ写す (文字の下の注記は回さない)
+    r.rot = src.rot || 0;
+    const VW = (r.rot % 180) ? H : W, VH = (r.rot % 180) ? W : H;
+    const cx = (p.reg.minX + p.reg.maxX) / 2, cy = (p.reg.minY + p.reg.maxY) / 2;
+    r.view.tx = VW / 2 - cx * r.view.scale;
+    r.view.ty = VH / 2 + cy * r.view.scale;
+    ctx.save();
+    ctx.setTransform(...r._rotMatrix(1, W, H));
+    r._lastLineWidth = r._lastColor = r._lastDashKey = undefined;
+    r._dashLastPoint = null;
+    // 線の太さ:
+    //   asis   … 図面の指定 (mm) のまま紙に出す (縮小しても線は細くならない。CAD の印刷の普通)
+    //   scaled … 図面ごと縮める (コピー機で縮小したのと同じ)
+    //   thin   … すべて 0.13 mm
+    // 【変更 0.209】scaled も fitScale で表す。0.208 は scaleLineWeight にしていたので、ビューポートの中の線は
+    // 合成の縮尺 (例 1/100) をもう一度掛けられて、最も細い線になっていた。
+    r.scaleLineWeight = false;
+    r._printing = true;
+    if (o.lw === 'thin') r.resolveStrokeWidth = () => 0.13;
+    const baseRender = CadRenderer.prototype.renderEntitiesByLayer;
+    r.renderEntitiesByLayer = function (cache, cs = 1.0) {
+      let mpu = 1;
+      try { mpu = this._lwPolicy().mmPerUnit || 1; } catch (e) {}
+      this.fitScale = (o.lw === 'scaled' ? U * p.scale : U * mpu) / (cs || 1);
+      return baseRender.call(this, cache, cs);
+    };
+    // 表示中の範囲だけを印刷するときは、範囲の外の図形を書き出さない (SVG を小さくする)
+    r._cullRect = (o.range === 'view') ? {
+      minX: p.reg.minX - (p.reg.maxX - p.reg.minX) * 0.05, maxX: p.reg.maxX + (p.reg.maxX - p.reg.minX) * 0.05,
+      minY: p.reg.minY - (p.reg.maxY - p.reg.minY) * 0.05, maxY: p.reg.maxY + (p.reg.maxY - p.reg.minY) * 0.05
+    } : null;
+    // 塗りの境界 (Path2D) は、描いている間だけ SVG 用の代わりに差し替える (同期処理なので安全)
+    const RealPath2D = global.Path2D;
+    global.Path2D = SvgPrintPath;
+    // 【追加 0.207】表示中の範囲は、その四角で図面全体を切り抜く (_cullRect は間引きだけで、
+    // 境目をまたぐ線や用紙の余った部分の図形はそのまま出ていた)。余白の文字はこの外に描く。
+    const viewClip = (o.range === 'view');
+    if (viewClip) {
+      const a = r.toScreen(p.reg.minX, p.reg.minY), b = r.toScreen(p.reg.maxX, p.reg.maxY);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      ctx.clip();
+    }
+    try {
+      r.renderEntitiesByLayer(r._byLayerCache, r._compositionScale);
+      for (const vpc of (r._viewportClips || [])) {
+        const rc = vpc.rect;
+        const c1 = r.toScreen(rc.minX, rc.minY), c2 = r.toScreen(rc.maxX, rc.maxY);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(Math.min(c1[0], c2[0]), Math.min(c1[1], c2[1]), Math.abs(c2[0] - c1[0]), Math.abs(c2[1] - c1[1]));
+        ctx.clip();
+        r.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
+        ctx.restore();
+      }
+    } finally {
+      global.Path2D = RealPath2D;
+      if (viewClip) ctx.restore();
+      ctx.restore();   // 【追加 0.213】回転
+    }
+    let body = ctx.finish();
+    if (o.footer) {
+      const sn = CadPrint.sheetName(src);
+      const parts = [o.title || ''];
+      if (sn) parts.push(sn + ' → ' + o.paper);
+      else parts.push(o.paper);
+      if (sn) parts.push(CadPrint.ratioLabel(p.ratio));
+      else parts.push('用紙に合わせて縮小');
+      if (o.range === 'view') parts.push('表示中の範囲');
+      parts.push(PrintUI.today());
+      body += '<text x="' + (W - 4 * U) + '" y="' + (H - 3 * U) + '" font-size="' + (2.4 * U) + '" text-anchor="end" fill="#555" stroke="#fff" stroke-width="' + (0.8 * U) + '" paint-order="stroke" style="white-space:pre" font-family="\'MS Gothic\', sans-serif">' +
+        SvgPrintContext.esc(parts.filter(Boolean).join('  ')) + '</text>';
+    }
+    return {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + p.PW + 'mm" height="' + p.PH + 'mm" style="display:block">' + body + '</svg>',
+      plan: p
+    };
+  }
+};
+// -------------------------------------------------------------------------------------------------
+export const PrintUI = {
+  KEY: 'edeliv-viewer-print',
+  // 用紙 (短辺, 長辺) mm。B4 は JIS
+  PAPERS: { A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
+  prefs: { cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
+    imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
+  busy: false,        // パネルから準備して印刷している最中
+  prepared: false,    // 印刷の準備が済んで、後片付けを待っている
+  marked: [],
+  undo: [],
+  init() {
+    try {
+      const v = JSON.parse(localStorage.getItem(PrintUI.KEY) || '{}');
+      for (const k of Object.keys(PrintUI.prefs)) if (v[k] !== undefined && typeof v[k] === typeof PrintUI.prefs[k]) PrintUI.prefs[k] = v[k];
+      // 【追加 0.241】0.240 までに覚えた信憑性確認・改ざん検知の用紙 (既定の A4 横) は、標準の列に合わせて一度だけ A4 縦に戻す
+      if (v.authCols === undefined) PrintUI.prefs.authPaper = 'A4-port';
+    } catch (e) {}
+    // ⚙ の左にボタンを置く
+    const set = document.getElementById('tb-settings');
+    const btn = document.createElement('button');
+    btn.className = 'tb-btn';
+    btn.id = 'tb-print';
+    btn.title = '印刷 (Ctrl+P)';
+    btn.setAttribute('aria-controls', 'print-pop');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = Icons.html('print') + '<span class="tb-lbl">印刷</span>';   // 【変更 0.210】絵文字をやめた (0.211 で文字も)
+    btn.setAttribute('aria-label', '印刷');
+    if (set && set.parentNode) set.parentNode.insertBefore(btn, set);
+    PrintUI.btn = btn;
+    const pop = document.createElement('div');
+    pop.id = 'print-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', '印刷');
+    pop.hidden = true;
+    document.body.appendChild(pop);
+    PrintUI.pop = pop;
+    const root = document.createElement('div');
+    root.id = 'print-root';
+    document.body.appendChild(root);
+    PrintUI.root = root;
+    btn.addEventListener('click', () => { if (pop.hidden) PrintUI.open(); else PrintUI.close(); });
+    // Ctrl+P は Edge の印刷をすぐ出さず、このパネルを開く (文字入力中も)
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+        // 標準PDFで「共通キー優先」のときは、これまでどおり PDF 側の印刷へ渡す
+        const c = PrintUI.current();
+        if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (c.kind === 'auth') { if (!document.getElementById('auth-print').disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
+        else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
+      } else if (e.key === 'Escape' && !PrintUI.pop.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        PrintUI.close();
+      }
+    }, true);
+    document.addEventListener('pointerdown', (e) => {
+      if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) PrintUI.close();
+    }, true);
+    // Edge のメニューなど、パネルを通さずに印刷されたとき
+    window.addEventListener('beforeprint', () => {
+      if (PrintUI.prepared) return;
+      try { PrintUI.prepareSync(); } catch (e) { console.warn('印刷の準備に失敗しました', e); PrintUI.cleanup(); }
+    });
+    window.addEventListener('afterprint', () => PrintUI.cleanup());
+  },
+  save() { try { localStorage.setItem(PrintUI.KEY, JSON.stringify(PrintUI.prefs)); } catch (e) {} },
+  today() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  },
+  shown(id) {
+    const el = document.getElementById(id);
+    return !!(el && el.style.display !== 'none' && getComputedStyle(el).display !== 'none');
+  },
+  // 今表示しているものの種類
+  current() {
+    const i = AppState.currentIndex;
+    const fd = (i >= 0 && i < AppState.files.length) ? AppState.files[i] : null;
+    if (AuthList.isOpen()) return { kind: 'auth', fd };   // 【追加 0.219】信憑性確認・改ざん検知の一覧
+    const start = document.getElementById('start-screen');
+    if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
+    if (fd.type === 'folder' && PrintUI.shown('view-folder')) return { kind: 'folder', fd };
+    if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
+    const r = window.currentCadRenderer;
+    if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
+    if (PrintUI.shown('view-image') && document.getElementById('view-image').getAttribute('src')) return { kind: 'image', fd };
+    if (PrintUI.shown('view-md') && TextView.mdEl && TextView.mdEl.childElementCount) return { kind: 'md', fd };
+    if (PrintUI.shown('view-text') && document.getElementById('view-text').textContent) return { kind: 'text', fd };
+    if (PrintUI.shown('view-office')) {
+      if (OfficeView.lib) return { kind: 'ooxml', fd, sub: OfficeView.lib.kind };
+      if (OfficeView.content) return { kind: 'office', fd };
+    }
+    return { kind: 'none', fd };
+  },
+  // ---- パネル ----
+  open() {
+    const cur = PrintUI.current();
+    PrintUI.cur = cur;
+    const pop = PrintUI.pop;
+    const esc = SvgPrintContext.esc;
+    const opt = (name, value, list) => '<select data-pref="' + name + '">' + list.map(([v, t]) =>
+      '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    const papers = Object.keys(PrintUI.PAPERS).map(k => [k, k + ' (' + PrintUI.PAPERS[k][0] + '×' + PrintUI.PAPERS[k][1] + ')']);
+    const row = (label, html) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + html + '</div></div>';
+    const p = PrintUI.prefs;
+    let h = '<h2>印刷</h2><button type="button" class="pop-close" id="pr-x" aria-label="印刷を閉じる" title="閉じる (Esc)">&times;</button>';   // 【変更 0.210】×
+    const name = cur.fd ? esc(cur.fd.name) : '';
+    let can = true;
+    const note = [];
+    switch (cur.kind) {
+      case 'auth':   // 【追加 0.219】一覧の上に出すことは普段ないが、念のため
+        h += '<p class="pr-what">工事写真の信憑性確認・改ざん検知の一覧</p>';
+        note.push('一覧の「印刷…」で印刷します。用紙は一覧の右上で選べます。');
+        can = false;
+        break;
+      case 'cad': {
+        const sn = CadPrint.sheetName(cur.renderer);
+        h += '<p class="pr-what">図面: ' + name + (sn ? ' <span class="set-note">(図面の用紙 ' + esc(sn) + ')</span>' : '') + '</p>';
+        h += row('用紙', opt('cadPaper', p.cadPaper, papers));
+        h += row('向き', opt('cadOrient', p.cadOrient, [['auto', '図面に合わせる'], ['land', '横'], ['port', '縦']]));
+        h += row('範囲', opt('cadRange', p.cadRange, [['fit', '図面全体を用紙に合わせる'], ['sheet', '図面の用紙ごと縮小 (A1→A3 は 1/2)'], ['view', '表示中の範囲']]) +
+          '<span class="set-note" id="pr-scale"></span>');
+        h += row('色', opt('mono', p.mono ? '1' : '0', [['1', '白黒 (線をすべて黒)'], ['0', 'カラー']]));
+        h += row('線の太さ', opt('lw', p.lw, [['asis', '図面の指定どおり (mm)'], ['scaled', '縮小に合わせて細く'], ['thin', 'すべて細線 (0.13 mm)']]));
+        h += row('余白', '<label><input type="checkbox" data-pref="footer"' + (p.footer ? ' checked' : '') + '>ファイル名・縮尺・日付を入れる</label>');
+        note.push('図面は線のまま (ベクトル) 印刷するので、拡大しても線がにじみません。');
+        break;
+      }
+      case 'image':
+        h += '<p class="pr-what">画像: ' + name + '</p>';
+        h += row('用紙', opt('imgPaper', p.imgPaper, papers));
+        h += row('向き', opt('imgOrient', p.imgOrient, [['auto', '画像に合わせる'], ['land', '横'], ['port', '縦']]));
+        h += row('余白', '<label><input type="checkbox" data-pref="footer"' + (p.footer ? ' checked' : '') + '>ファイル名と日付を入れる</label>');
+        if (TiffPager.fileData === cur.fd && TiffPager.count > 1) note.push('TIFF は表示中のページ (' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ') を印刷します。');
+        break;
+      case 'folder': {   // 【変更 0.246】管理項目一覧は印刷用の表を組み直す (prepareRecords)
+        const d = recordTableData(cur.fd.id);
+        if (!d.withFields.length) {
+          can = false;
+          h += '<p class="set-note pr-msg">この一覧には印刷する管理項目がありません。</p>';
+          break;
         }
-        class SvgPrintContext {
-          constructor(opts = {}) {
-            this.mono = !!opts.mono;
-            this.out = [];            // 書き出した SVG の部品
-            this.defs = [];
-            this.clipSeq = 0;
-            this.pending = null;      // 同じ見た目の線をまとめて 1 つの path にする
-            this.st = this._initState();
-            this.stack = [];
-            this._d = '';
-            this._has = false;
-            this._cx = 0; this._cy = 0; this._sx = 0; this._sy = 0;
-            this._measure = null;
-          }
-          _initState() {
-            return {
-              m: [1, 0, 0, 1, 0, 0], strokeStyle: '#000000', fillStyle: '#000000', lineWidth: 1,
-              dash: [], lineDashOffset: 0, globalAlpha: 1, font: '10px sans-serif',
-              textAlign: 'start', textBaseline: 'alphabetic', lineCap: 'butt', lineJoin: 'miter', clips: 0
-            };
-          }
-          // ---- 状態 (canvas と同じ名前の属性) ----
-          get strokeStyle() { return this.st.strokeStyle; } set strokeStyle(v) { this.st.strokeStyle = v; }
-          get fillStyle() { return this.st.fillStyle; } set fillStyle(v) { this.st.fillStyle = v; }
-          get lineWidth() { return this.st.lineWidth; } set lineWidth(v) { if (v > 0 && isFinite(v)) this.st.lineWidth = v; }
-          get lineDashOffset() { return this.st.lineDashOffset; } set lineDashOffset(v) { if (isFinite(v)) this.st.lineDashOffset = v; }
-          get globalAlpha() { return this.st.globalAlpha; } set globalAlpha(v) { if (v >= 0 && v <= 1) this.st.globalAlpha = v; }
-          get font() { return this.st.font; } set font(v) { this.st.font = v; }
-          get textAlign() { return this.st.textAlign; } set textAlign(v) { this.st.textAlign = v; }
-          get textBaseline() { return this.st.textBaseline; } set textBaseline(v) { this.st.textBaseline = v; }
-          get lineCap() { return this.st.lineCap; } set lineCap(v) { this.st.lineCap = v; }
-          get lineJoin() { return this.st.lineJoin; } set lineJoin(v) { this.st.lineJoin = v; }
-          setLineDash(a) { this.st.dash = Array.isArray(a) ? a.filter(x => isFinite(x) && x >= 0) : []; }
-          getLineDash() { return this.st.dash.slice(); }
-          save() {
-            // 【修正 0.205】積む状態は開いている切り抜きの数ごと残し、新しい状態は 0 から数える。
-            // (内側の restore が外側の切り抜きまで閉じていた)
-            this.stack.push(Object.assign({}, this.st, { m: this.st.m.slice(), dash: this.st.dash.slice() }));
-            this.st.clips = 0;
-          }
-          restore() {
-            if (!this.stack.length) return;
-            // save の後に開いた切り抜きの <g> を閉じる
-            if (this.st.clips > 0) { this._flush(); for (let i = 0; i < this.st.clips; i++) this.out.push('</g>'); }
-            this.st = this.stack.pop();
-          }
-          // ---- 変換 ----
-          setTransform(a, b, c, d, e, f) {
-            if (typeof a === 'object' && a) { const o = a; a = o.a; b = o.b; c = o.c; d = o.d; e = o.e; f = o.f; }
-            this.st.m = [a, b, c, d, e, f];
-          }
-          resetTransform() { this.st.m = [1, 0, 0, 1, 0, 0]; }
-          transform(a, b, c, d, e, f) {
-            const m = this.st.m;
-            this.st.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
-              m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
-          }
-          translate(x, y) { this.transform(1, 0, 0, 1, x, y); }
-          scale(x, y) { this.transform(x, 0, 0, y, 0, 0); }
-          rotate(r) { const c = Math.cos(r), s = Math.sin(r); this.transform(c, s, -s, c, 0, 0); }
-          _p(x, y) {
-            const m = this.st.m;
-            return SvgPrintContext.n(m[0] * x + m[2] * y + m[4]) + ' ' + SvgPrintContext.n(m[1] * x + m[3] * y + m[5]);
-          }
-          _k() { const m = this.st.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; }
-          static n(v) { return isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
-          static esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-          // ---- 経路 ----
-          beginPath() { this._d = ''; this._has = false; }
-          moveTo(x, y) { this._d += 'M' + this._p(x, y); this._has = true; this._cx = this._sx = x; this._cy = this._sy = y; }
-          lineTo(x, y) { if (!this._has) { this.moveTo(x, y); return; } this._d += 'L' + this._p(x, y); this._cx = x; this._cy = y; }
-          closePath() { if (this._has) { this._d += 'Z'; this._cx = this._sx; this._cy = this._sy; } }
-          rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
-          arc(x, y, r, a0, a1, ccw) { this.ellipse(x, y, r, r, 0, a0, a1, ccw); }
-          // 円弧・楕円弧は 90° 以下に分けた 3 次ベジェにする (どんな変換の下でも形が崩れない)
-          ellipse(x, y, rx, ry, rot, a0, a1, ccw) {
-            if (!(rx >= 0 && ry >= 0) || !isFinite(a0) || !isFinite(a1)) return;
-            const TAU = Math.PI * 2;
-            let sweep;
-            if (!ccw) { sweep = a1 - a0; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } }
-            else { sweep = a0 - a1; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } sweep = -sweep; }
-            const cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
-            const P = t => { const c = Math.cos(t), s = Math.sin(t); return [x + rx * c * cr - ry * s * sr, y + rx * c * sr + ry * s * cr]; };
-            const D = t => { const c = Math.cos(t), s = Math.sin(t); return [-rx * s * cr - ry * c * sr, -rx * s * sr + ry * c * cr]; };
-            const p0 = P(a0);
-            if (this._has) this.lineTo(p0[0], p0[1]); else this.moveTo(p0[0], p0[1]);
-            if (sweep === 0) return;
-            const segs = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9));
-            const dt = sweep / segs, k = 4 / 3 * Math.tan(dt / 4);
-            let t = a0;
-            for (let i = 0; i < segs; i++) {
-              const t1 = t + dt, q0 = P(t), q1 = P(t1), d0 = D(t), d1 = D(t1);
-              this._d += 'C' + this._p(q0[0] + k * d0[0], q0[1] + k * d0[1]) + ' ' + this._p(q1[0] - k * d1[0], q1[1] - k * d1[1]) + ' ' + this._p(q1[0], q1[1]);
-              this._cx = q1[0]; this._cy = q1[1];
-              t = t1;
-            }
-          }
-          // Path2D の代わりに覚えた命令を、今の変換で書き出す
-          _pathD(path) {
-            if (!(path instanceof SvgPrintPath)) return this._d;
-            const saveD = this._d, saveHas = this._has, sx = this._sx, sy = this._sy, cx = this._cx, cy = this._cy;
-            this._d = ''; this._has = false;
-            for (const op of path.ops) this[op[0]].apply(this, op.slice(1));
-            const d = this._d;
-            this._d = saveD; this._has = saveHas; this._sx = sx; this._sy = sy; this._cx = cx; this._cy = cy;
-            return d;
-          }
-          // ---- 色 ----
-          _color(c) {
-            if (typeof c !== 'string') return '#000000';
-            if (!this.mono) return c;
-            // 白黒: 白はそのまま (白抜き)、それ以外はすべて黒にする
-            const s = c.trim().toLowerCase();
-            if (s === '#fff' || s === '#ffffff' || s === 'white' || /^rgba?\(\s*255\s*,\s*255\s*,\s*255\b/.test(s)) return '#ffffff';
-            const a = /^rgba\([^)]*,\s*([0-9.]+)\s*\)$/.exec(s);
-            return a ? 'rgba(0,0,0,' + a[1] + ')' : '#000000';
-          }
-          // ---- 書き出し ----
-          _emit(key, attrs, d) {
-            if (!d) return;
-            if (this.pending && this.pending.key === key) { this.pending.d.push(d); return; }
-            this._flush();
-            this.pending = { key, attrs, d: [d] };
-          }
-          _flush() {
-            const p = this.pending;
-            if (!p) return;
-            this.out.push('<path' + p.attrs + ' d="' + p.d.join('') + '"/>');
-            this.pending = null;
-          }
-          stroke(path) {
-            const d = this._pathD(path);
-            if (!d) return;
-            const k = this._k();
-            const w = SvgPrintContext.n(this.st.lineWidth * k);
-            const col = this._color(this.st.strokeStyle);
-            const dash = this.st.dash.length ? this.st.dash.map(v => SvgPrintContext.n(v * k)).join(' ') : '';
-            const off = dash && this.st.lineDashOffset ? SvgPrintContext.n(this.st.lineDashOffset * k) : '';
-            const al = this.st.globalAlpha < 1 ? SvgPrintContext.n(this.st.globalAlpha) : '';
-            const cap = this.st.lineCap !== 'butt' ? this.st.lineCap : '';
-            const key = 'S|' + col + '|' + w + '|' + dash + '|' + off + '|' + al + '|' + cap;
-            let attrs = ' fill="none" stroke="' + SvgPrintContext.esc(col) + '" stroke-width="' + w + '"';
-            if (dash) attrs += ' stroke-dasharray="' + dash + '"';
-            if (off) attrs += ' stroke-dashoffset="' + off + '"';
-            if (al) attrs += ' stroke-opacity="' + al + '"';
-            if (cap) attrs += ' stroke-linecap="' + cap + '"';
-            this._emit(key, attrs, d);
-          }
-          fill(a, b) {
-            const path = (a instanceof SvgPrintPath) ? a : null;
-            const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
-            const d = this._pathD(path);
-            if (!d) return;
-            const col = this._color(this.st.fillStyle);
-            const al = this.st.globalAlpha < 1 ? SvgPrintContext.n(this.st.globalAlpha) : '';
-            let attrs = ' fill="' + SvgPrintContext.esc(col) + '" stroke="none"';
-            if (rule === 'evenodd') attrs += ' fill-rule="evenodd"';
-            if (al) attrs += ' fill-opacity="' + al + '"';
-            // 塗りは重なり順が見た目に効くので、まとめない
-            this._flush();
-            this.out.push('<path' + attrs + ' d="' + d + '"/>');
-          }
-          clip(a, b) {
-            const path = (a instanceof SvgPrintPath) ? a : null;
-            const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
-            const d = this._pathD(path);
-            this._flush();
-            const id = 'qdpc' + (++this.clipSeq) + '_' + SvgPrintContext.seq;
-            this.defs.push('<clipPath id="' + id + '"><path d="' + (d || 'M0 0') + '"' + (rule === 'evenodd' ? ' clip-rule="evenodd"' : '') + '/></clipPath>');
-            this.out.push('<g clip-path="url(#' + id + ')">');
-            this.st.clips++;
-          }
-          fillRect(x, y, w, h) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.fill(); this._d = d; this._has = has; }
-          strokeRect(x, y, w, h) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.stroke(); this._d = d; this._has = has; }
-          clearRect() {}
-          // ---- 文字 ----
-          _fontParts() {
-            const f = this.st.font || '';
-            const m = /(?:^|\s)([0-9.]+)px\s+(.+)$/.exec(f);
-            const size = m ? parseFloat(m[1]) : 10;
-            const family = m ? m[2] : 'sans-serif';
-            return { size, family, weight: /\bbold\b/.test(f) ? 'bold' : '', italic: /\bitalic\b/.test(f) };
-          }
-          fillText(text, x, y) {
-            if (text === null || text === undefined || text === '') return;
-            this._flush();
-            const fp = this._fontParts();
-            const m = this.st.m;
-            const al = this.st.textAlign;
-            const anchor = (al === 'center') ? 'middle' : ((al === 'right' || al === 'end') ? 'end' : 'start');
-            const bl = this.st.textBaseline;
-            const base = bl === 'top' ? 'text-before-edge' : bl === 'middle' ? 'central' : bl === 'bottom' ? 'text-after-edge' :
-              bl === 'hanging' ? 'hanging' : bl === 'ideographic' ? 'ideographic' : 'alphabetic';
-            const col = this._color(this.st.fillStyle);
-            let s = '<text transform="matrix(' + m.map(SvgPrintContext.n).join(' ') + ')" x="' + SvgPrintContext.n(x) + '" y="' + SvgPrintContext.n(y) +
-              '" font-size="' + SvgPrintContext.n(fp.size) + '" font-family="' + SvgPrintContext.esc(fp.family) + '" fill="' + SvgPrintContext.esc(col) + '"';
-            if (anchor !== 'start') s += ' text-anchor="' + anchor + '"';
-            if (base !== 'alphabetic') s += ' dominant-baseline="' + base + '"';
-            if (fp.weight) s += ' font-weight="bold"';
-            if (fp.italic) s += ' font-style="italic"';
-            if (this.st.globalAlpha < 1) s += ' fill-opacity="' + SvgPrintContext.n(this.st.globalAlpha) + '"';
-            // 【変更 0.209】空白を詰めない (SVG の文字は既定で続く空白を 1 つにし、前後の空白を落とす)
-            this.out.push(s + ' style="white-space:pre">' + SvgPrintContext.esc(text) + '</text>');
-          }
-          strokeText(text, x, y) { this.fillText(text, x, y); }
-          measureText(text) {
-            if (!this._measure) this._measure = document.createElement('canvas').getContext('2d');
-            this._measure.font = this.st.font;
-            return this._measure.measureText(text);
-          }
-          // ---- 画像 (図面の中の画像。ほぼ使われないが、来たら画像のまま入れる) ----
-          drawImage(img, a, b, c, d, e, f, g, h) {
-            let sx = 0, sy = 0, sw, sh, dx, dy, dw, dh;
-            const iw = img.naturalWidth || img.videoWidth || img.width, ih = img.naturalHeight || img.videoHeight || img.height;
-            if (arguments.length >= 9) { sx = a; sy = b; sw = c; sh = d; dx = e; dy = f; dw = g; dh = h; }
-            else { sw = iw; sh = ih; dx = a; dy = b; dw = (arguments.length >= 5) ? c : iw; dh = (arguments.length >= 5) ? d : ih; }
-            if (!(sw > 0 && sh > 0 && dw && dh)) return;
-            let url = '';
-            try {
-              const cv = document.createElement('canvas');
-              cv.width = Math.max(1, Math.round(sw)); cv.height = Math.max(1, Math.round(sh));
-              cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
-              url = cv.toDataURL('image/png');
-            } catch (err) { return; }
-            this._flush();
-            this.out.push('<image transform="matrix(' + this.st.m.map(SvgPrintContext.n).join(' ') + ')" x="' + SvgPrintContext.n(dx) + '" y="' + SvgPrintContext.n(dy) +
-              '" width="' + SvgPrintContext.n(dw) + '" height="' + SvgPrintContext.n(dh) + '" preserveAspectRatio="none" href="' + url + '"/>');
-          }
-          // 書き終えた SVG 本体 (<svg> の中身)
-          finish() {
-            this._flush();
-            while (this.stack.length) this.restore();
-            for (let i = 0; i < this.st.clips; i++) this.out.push('</g>');
-            this.st.clips = 0;
-            return (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.out.join('');
-          }
+        h += '<p class="pr-what">' + esc(recordListTitle(cur.fd.id)) + ' <span class="set-note">(' + esc(recordCountText(d)) + ')</span></p>';
+        h += row('用紙', opt('recPaper', p.recPaper, [['A4-port', 'A4 縦'], ['A4-land', 'A4 横'], ['A3-port', 'A3 縦'], ['A3-land', 'A3 横'], ['B4-port', 'B4 縦'], ['B4-land', 'B4 横']]));
+        note.push('全 ' + d.withFields.length + ' 件を印刷します (サムネイルは印刷しません)。1 ページ目の上に表題・場所・工事名称などを入れ、各ページにページ番号を入れます。');
+        note.push('長い値は折り返します。列が多くて用紙の幅に収まらないときは縮めます。字が小さすぎるときは、用紙を横にするか A3 にしてください。');
+        if (d.withFields.length > 300) {
+          const [pap, ori] = String(p.recPaper || 'A4-land').split('-');
+          const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
+          const ph = (ori === 'port' ? pd[1] : pd[0]) - 26;
+          note.push('およそ ' + Math.max(1, Math.ceil(d.withFields.length / Math.max(10, Math.floor((ph - 6) / 4.6)))) + ' ページになります (値の長さで変わります)。');
         }
-        // -------------------------------------------------------------------------------------------------
-        // 図面を SVG に書き出す。表示中の CadRenderer が組み上げた図形の控え (レイヤー別の
-        // キャッシュ・ビューポート・用紙の外形) をそのまま使い、変換と線幅だけを紙に合わせる。
-        const CadPrint = {
-          U: 5,   // SVG の 1 単位 = 0.2 mm (紙の上)。細い線 (0.13 mm) もそのままの太さで出せる
-          // 印刷する範囲 (図面の座標) と、図面の用紙の大きさが mm で分かるか
-          region(src, range) {
-            if (range === 'view' && src.canvas) {
-              // 【変更 0.213】回しているときは、回す前の仮の画面の四隅 (_vsize)
-              const { w, h } = src._vsize ? src._vsize() : { w: src.canvas.clientWidth || 1000, h: src.canvas.clientHeight || 700 };
-              const a = src._screenToWorld(0, 0), b = src._screenToWorld(w, h);
-              return { minX: Math.min(a[0], b[0]), minY: Math.min(a[1], b[1]), maxX: Math.max(a[0], b[0]), maxY: Math.max(a[1], b[1]) };
-            }
-            const r = (range === 'sheet' && src._sheetRect) ? src._sheetRect : (src._viewBounds || src._sheetRect || src.doc.effectiveBounds());
-            return { minX: r.minX, minY: r.minY, maxX: r.maxX, maxY: r.maxY };
-          },
-          // 図面の用紙の名前 (A1 など)。用紙の外形が分かり、mm 単位のときだけ
-          sheetName(src) {
-            const r = src._sheetRect;
-            if (!r) return '';
-            let mmPerUnit = 1;
-            try { mmPerUnit = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
-            const w = (r.maxX - r.minX) * mmPerUnit, h = (r.maxY - r.minY) * mmPerUnit;
-            const L = Math.max(w, h), S = Math.min(w, h);
-            for (const [name, ps] of Object.entries(PrintUI.PAPERS)) {
-              if (Math.abs(L - ps[1]) <= ps[1] * 0.02 && Math.abs(S - ps[0]) <= ps[0] * 0.02) return name;
-            }
-            return Math.round(w) + '×' + Math.round(h) + 'mm';
-          },
-          // 図面 → 紙 の倍率 (紙の mm / 図面の mm) を「1/2」などの読みやすい形に
-          ratioLabel(r) {
-            if (!(r > 0) || !isFinite(r)) return '';
-            if (Math.abs(r - 1) < 0.01) return '等倍';
-            const inv = 1 / r;
-            // 【修正 0.209】拡大 (r > 1) は r そのものを比べる (0.208 は 1/r を比べていたので「2倍」が出なかった)
-            const q = r < 1 ? inv : r;
-            for (const d of [2, 3, 4, 5, 10]) if (Math.abs(q - d) / d < 0.012) return (r < 1 ? '1/' + d : d + '倍');
-            if (Math.abs(r - Math.SQRT1_2) < 0.01) return '約 71%';
-            if (Math.abs(r - Math.SQRT2) < 0.02) return '約 141%';
-            return '約 ' + Math.round(r * 100) + '%';
-          },
-          // 印刷の設定から、紙の大きさ・向き・倍率を決める
-          plan(src, o) {
-            const reg = CadPrint.region(src, o.range);
-            // 【変更 0.213】画面で 90・270 度回しているときは、回した向きで紙に置く (紙の上の幅と高さが入れ替わる)
-            const odd = ((src.rot || 0) % 180) !== 0;
-            const ew = Math.max(1e-9, reg.maxX - reg.minX), eh = Math.max(1e-9, reg.maxY - reg.minY);
-            const rw = odd ? eh : ew, rh = odd ? ew : eh;
-            const ps = PrintUI.PAPERS[o.paper] || PrintUI.PAPERS.A3;
-            const land = o.orient === 'land' || (o.orient !== 'port' && rw >= rh);
-            const PW = land ? ps[1] : ps[0], PH = land ? ps[0] : ps[1];
-            // 図面の用紙ごと縮小するときは余白無し (図面の用紙の余白がそのまま残る)
-            const margin = (o.range === 'sheet' && src._sheetRect) ? 0 : 7;
-            const scale = Math.min((PW - 2 * margin) / rw, (PH - 2 * margin) / rh);   // 紙の mm / 図面の 1 単位
-            let mmPerUnit = 1;
-            try { mmPerUnit = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
-            return { reg, PW, PH, margin, scale, ratio: scale / mmPerUnit, mmPerUnit };
-          },
-          // SVG の文字列を作る。o: { paper, orient, range, mono, lw, footer, title }
-          buildSvg(src, o) {
-            const p = CadPrint.plan(src, o);
-            const U = CadPrint.U;
-            const ctx = new SvgPrintContext({ mono: o.mono });
-            SvgPrintContext.seq++;
-            const W = p.PW * U, H = p.PH * U;
-            const fake = { width: W, height: H, clientWidth: W, clientHeight: H, getContext: () => ctx };
-            // 表示中の Renderer の控えを借りた、印刷専用の Renderer (イベントは付けない)
-            const r = Object.create(CadRenderer.prototype);
-            Object.assign(r, src);
-            r.canvas = fake;
-            r.ctx = ctx;
-            r.isThumbnail = false;
-            r.superSample = 1;
-            r.theme = 'white';
-            r.view = { scale: p.scale * U, tx: 0, ty: 0 };
-            // 【変更 0.213】画面と同じ向きに回して紙に描く。描くのは回す前の仮の紙 (VW × VH) で、
-            // 全体を回して実際の紙 (W × H) へ写す (文字の下の注記は回さない)
-            r.rot = src.rot || 0;
-            const VW = (r.rot % 180) ? H : W, VH = (r.rot % 180) ? W : H;
-            const cx = (p.reg.minX + p.reg.maxX) / 2, cy = (p.reg.minY + p.reg.maxY) / 2;
-            r.view.tx = VW / 2 - cx * r.view.scale;
-            r.view.ty = VH / 2 + cy * r.view.scale;
-            ctx.save();
-            ctx.setTransform(...r._rotMatrix(1, W, H));
-            r._lastLineWidth = r._lastColor = r._lastDashKey = undefined;
-            r._dashLastPoint = null;
-            // 線の太さ:
-            //   asis   … 図面の指定 (mm) のまま紙に出す (縮小しても線は細くならない。CAD の印刷の普通)
-            //   scaled … 図面ごと縮める (コピー機で縮小したのと同じ)
-            //   thin   … すべて 0.13 mm
-            // 【変更 0.209】scaled も fitScale で表す。0.208 は scaleLineWeight にしていたので、ビューポートの中の線は
-            // 合成の縮尺 (例 1/100) をもう一度掛けられて、最も細い線になっていた。
-            r.scaleLineWeight = false;
-            r._printing = true;
-            if (o.lw === 'thin') r.resolveStrokeWidth = () => 0.13;
-            const baseRender = CadRenderer.prototype.renderEntitiesByLayer;
-            r.renderEntitiesByLayer = function (cache, cs = 1.0) {
-              let mpu = 1;
-              try { mpu = this._lwPolicy().mmPerUnit || 1; } catch (e) {}
-              this.fitScale = (o.lw === 'scaled' ? U * p.scale : U * mpu) / (cs || 1);
-              return baseRender.call(this, cache, cs);
-            };
-            // 表示中の範囲だけを印刷するときは、範囲の外の図形を書き出さない (SVG を小さくする)
-            r._cullRect = (o.range === 'view') ? {
-              minX: p.reg.minX - (p.reg.maxX - p.reg.minX) * 0.05, maxX: p.reg.maxX + (p.reg.maxX - p.reg.minX) * 0.05,
-              minY: p.reg.minY - (p.reg.maxY - p.reg.minY) * 0.05, maxY: p.reg.maxY + (p.reg.maxY - p.reg.minY) * 0.05
-            } : null;
-            // 塗りの境界 (Path2D) は、描いている間だけ SVG 用の代わりに差し替える (同期処理なので安全)
-            const RealPath2D = global.Path2D;
-            global.Path2D = SvgPrintPath;
-            // 【追加 0.207】表示中の範囲は、その四角で図面全体を切り抜く (_cullRect は間引きだけで、
-            // 境目をまたぐ線や用紙の余った部分の図形はそのまま出ていた)。余白の文字はこの外に描く。
-            const viewClip = (o.range === 'view');
-            if (viewClip) {
-              const a = r.toScreen(p.reg.minX, p.reg.minY), b = r.toScreen(p.reg.maxX, p.reg.maxY);
-              ctx.save();
-              ctx.beginPath();
-              ctx.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
-              ctx.clip();
-            }
-            try {
-              r.renderEntitiesByLayer(r._byLayerCache, r._compositionScale);
-              for (const vpc of (r._viewportClips || [])) {
-                const rc = vpc.rect;
-                const c1 = r.toScreen(rc.minX, rc.minY), c2 = r.toScreen(rc.maxX, rc.maxY);
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(Math.min(c1[0], c2[0]), Math.min(c1[1], c2[1]), Math.abs(c2[0] - c1[0]), Math.abs(c2[1] - c1[1]));
-                ctx.clip();
-                r.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
-                ctx.restore();
-              }
-            } finally {
-              global.Path2D = RealPath2D;
-              if (viewClip) ctx.restore();
-              ctx.restore();   // 【追加 0.213】回転
-            }
-            let body = ctx.finish();
-            if (o.footer) {
-              const sn = CadPrint.sheetName(src);
-              const parts = [o.title || ''];
-              if (sn) parts.push(sn + ' → ' + o.paper);
-              else parts.push(o.paper);
-              if (sn) parts.push(CadPrint.ratioLabel(p.ratio));
-              else parts.push('用紙に合わせて縮小');
-              if (o.range === 'view') parts.push('表示中の範囲');
-              parts.push(PrintUI.today());
-              body += '<text x="' + (W - 4 * U) + '" y="' + (H - 3 * U) + '" font-size="' + (2.4 * U) + '" text-anchor="end" fill="#555" stroke="#fff" stroke-width="' + (0.8 * U) + '" paint-order="stroke" style="white-space:pre" font-family="\'MS Gothic\', sans-serif">' +
-                SvgPrintContext.esc(parts.filter(Boolean).join('  ')) + '</text>';
-            }
-            return {
-              svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + p.PW + 'mm" height="' + p.PH + 'mm" style="display:block">' + body + '</svg>',
-              plan: p
-            };
-          }
-        };
-        // -------------------------------------------------------------------------------------------------
-        const PrintUI = {
-          KEY: 'edeliv-viewer-print',
-          // 用紙 (短辺, 長辺) mm。B4 は JIS
-          PAPERS: { A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
-          prefs: { cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
-            imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
-          busy: false,        // パネルから準備して印刷している最中
-          prepared: false,    // 印刷の準備が済んで、後片付けを待っている
-          marked: [],
-          undo: [],
-          init() {
-            try {
-              const v = JSON.parse(localStorage.getItem(PrintUI.KEY) || '{}');
-              for (const k of Object.keys(PrintUI.prefs)) if (v[k] !== undefined && typeof v[k] === typeof PrintUI.prefs[k]) PrintUI.prefs[k] = v[k];
-              // 【追加 0.241】0.240 までに覚えた信憑性確認・改ざん検知の用紙 (既定の A4 横) は、標準の列に合わせて一度だけ A4 縦に戻す
-              if (v.authCols === undefined) PrintUI.prefs.authPaper = 'A4-port';
-            } catch (e) {}
-            // ⚙ の左にボタンを置く
-            const set = document.getElementById('tb-settings');
-            const btn = document.createElement('button');
-            btn.className = 'tb-btn';
-            btn.id = 'tb-print';
-            btn.title = '印刷 (Ctrl+P)';
-            btn.setAttribute('aria-controls', 'print-pop');
-            btn.setAttribute('aria-expanded', 'false');
-            btn.innerHTML = Icons.html('print') + '<span class="tb-lbl">印刷</span>';   // 【変更 0.210】絵文字をやめた (0.211 で文字も)
-            btn.setAttribute('aria-label', '印刷');
-            if (set && set.parentNode) set.parentNode.insertBefore(btn, set);
-            PrintUI.btn = btn;
-            const pop = document.createElement('div');
-            pop.id = 'print-pop';
-            pop.setAttribute('role', 'dialog');
-            pop.setAttribute('aria-label', '印刷');
-            pop.hidden = true;
-            document.body.appendChild(pop);
-            PrintUI.pop = pop;
-            const root = document.createElement('div');
-            root.id = 'print-root';
-            document.body.appendChild(root);
-            PrintUI.root = root;
-            btn.addEventListener('click', () => { if (pop.hidden) PrintUI.open(); else PrintUI.close(); });
-            // Ctrl+P は Edge の印刷をすぐ出さず、このパネルを開く (文字入力中も)
-            window.addEventListener('keydown', (e) => {
-              if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
-                // 標準PDFで「共通キー優先」のときは、これまでどおり PDF 側の印刷へ渡す
-                const c = PrintUI.current();
-                if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
-                e.preventDefault();
-                e.stopPropagation();
-                if (c.kind === 'auth') { if (!document.getElementById('auth-print').disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
-                else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
-              } else if (e.key === 'Escape' && !PrintUI.pop.hidden) {
-                e.preventDefault();
-                e.stopPropagation();
-                PrintUI.close();
-              }
-            }, true);
-            document.addEventListener('pointerdown', (e) => {
-              if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) PrintUI.close();
-            }, true);
-            // Edge のメニューなど、パネルを通さずに印刷されたとき
-            window.addEventListener('beforeprint', () => {
-              if (PrintUI.prepared) return;
-              try { PrintUI.prepareSync(); } catch (e) { console.warn('印刷の準備に失敗しました', e); PrintUI.cleanup(); }
-            });
-            window.addEventListener('afterprint', () => PrintUI.cleanup());
-          },
-          save() { try { localStorage.setItem(PrintUI.KEY, JSON.stringify(PrintUI.prefs)); } catch (e) {} },
-          today() {
-            const d = new Date();
-            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-          },
-          shown(id) {
-            const el = document.getElementById(id);
-            return !!(el && el.style.display !== 'none' && getComputedStyle(el).display !== 'none');
-          },
-          // 今表示しているものの種類
-          current() {
-            const i = AppState.currentIndex;
-            const fd = (i >= 0 && i < AppState.files.length) ? AppState.files[i] : null;
-            if (AuthList.isOpen()) return { kind: 'auth', fd };   // 【追加 0.219】信憑性確認・改ざん検知の一覧
-            const start = document.getElementById('start-screen');
-            if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
-            if (fd.type === 'folder' && PrintUI.shown('view-folder')) return { kind: 'folder', fd };
-            if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
-            const r = window.currentCadRenderer;
-            if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
-            if (PrintUI.shown('view-image') && document.getElementById('view-image').getAttribute('src')) return { kind: 'image', fd };
-            if (PrintUI.shown('view-md') && TextView.mdEl && TextView.mdEl.childElementCount) return { kind: 'md', fd };
-            if (PrintUI.shown('view-text') && document.getElementById('view-text').textContent) return { kind: 'text', fd };
-            if (PrintUI.shown('view-office')) {
-              if (OfficeView.lib) return { kind: 'ooxml', fd, sub: OfficeView.lib.kind };
-              if (OfficeView.content) return { kind: 'office', fd };
-            }
-            return { kind: 'none', fd };
-          },
-          // ---- パネル ----
-          open() {
-            const cur = PrintUI.current();
-            PrintUI.cur = cur;
-            const pop = PrintUI.pop;
-            const esc = SvgPrintContext.esc;
-            const opt = (name, value, list) => '<select data-pref="' + name + '">' + list.map(([v, t]) =>
-              '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
-            const papers = Object.keys(PrintUI.PAPERS).map(k => [k, k + ' (' + PrintUI.PAPERS[k][0] + '×' + PrintUI.PAPERS[k][1] + ')']);
-            const row = (label, html) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + html + '</div></div>';
-            const p = PrintUI.prefs;
-            let h = '<h2>印刷</h2><button type="button" class="pop-close" id="pr-x" aria-label="印刷を閉じる" title="閉じる (Esc)">&times;</button>';   // 【変更 0.210】×
-            const name = cur.fd ? esc(cur.fd.name) : '';
-            let can = true;
-            const note = [];
-            switch (cur.kind) {
-              case 'auth':   // 【追加 0.219】一覧の上に出すことは普段ないが、念のため
-                h += '<p class="pr-what">工事写真の信憑性確認・改ざん検知の一覧</p>';
-                note.push('一覧の「印刷…」で印刷します。用紙は一覧の右上で選べます。');
-                can = false;
-                break;
-              case 'cad': {
-                const sn = CadPrint.sheetName(cur.renderer);
-                h += '<p class="pr-what">図面: ' + name + (sn ? ' <span class="set-note">(図面の用紙 ' + esc(sn) + ')</span>' : '') + '</p>';
-                h += row('用紙', opt('cadPaper', p.cadPaper, papers));
-                h += row('向き', opt('cadOrient', p.cadOrient, [['auto', '図面に合わせる'], ['land', '横'], ['port', '縦']]));
-                h += row('範囲', opt('cadRange', p.cadRange, [['fit', '図面全体を用紙に合わせる'], ['sheet', '図面の用紙ごと縮小 (A1→A3 は 1/2)'], ['view', '表示中の範囲']]) +
-                  '<span class="set-note" id="pr-scale"></span>');
-                h += row('色', opt('mono', p.mono ? '1' : '0', [['1', '白黒 (線をすべて黒)'], ['0', 'カラー']]));
-                h += row('線の太さ', opt('lw', p.lw, [['asis', '図面の指定どおり (mm)'], ['scaled', '縮小に合わせて細く'], ['thin', 'すべて細線 (0.13 mm)']]));
-                h += row('余白', '<label><input type="checkbox" data-pref="footer"' + (p.footer ? ' checked' : '') + '>ファイル名・縮尺・日付を入れる</label>');
-                note.push('図面は線のまま (ベクトル) 印刷するので、拡大しても線がにじみません。');
-                break;
-              }
-              case 'image':
-                h += '<p class="pr-what">画像: ' + name + '</p>';
-                h += row('用紙', opt('imgPaper', p.imgPaper, papers));
-                h += row('向き', opt('imgOrient', p.imgOrient, [['auto', '画像に合わせる'], ['land', '横'], ['port', '縦']]));
-                h += row('余白', '<label><input type="checkbox" data-pref="footer"' + (p.footer ? ' checked' : '') + '>ファイル名と日付を入れる</label>');
-                if (TiffPager.fileData === cur.fd && TiffPager.count > 1) note.push('TIFF は表示中のページ (' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ') を印刷します。');
-                break;
-              case 'folder': {   // 【変更 0.246】管理項目一覧は印刷用の表を組み直す (prepareRecords)
-                const d = recordTableData(cur.fd.id);
-                if (!d.withFields.length) {
-                  can = false;
-                  h += '<p class="set-note pr-msg">この一覧には印刷する管理項目がありません。</p>';
-                  break;
-                }
-                h += '<p class="pr-what">' + esc(recordListTitle(cur.fd.id)) + ' <span class="set-note">(' + esc(recordCountText(d)) + ')</span></p>';
-                h += row('用紙', opt('recPaper', p.recPaper, [['A4-port', 'A4 縦'], ['A4-land', 'A4 横'], ['A3-port', 'A3 縦'], ['A3-land', 'A3 横'], ['B4-port', 'B4 縦'], ['B4-land', 'B4 横']]));
-                note.push('全 ' + d.withFields.length + ' 件を印刷します (サムネイルは印刷しません)。1 ページ目の上に表題・場所・工事名称などを入れ、各ページにページ番号を入れます。');
-                note.push('長い値は折り返します。列が多くて用紙の幅に収まらないときは縮めます。字が小さすぎるときは、用紙を横にするか A3 にしてください。');
-                if (d.withFields.length > 300) {
-                  const [pap, ori] = String(p.recPaper || 'A4-land').split('-');
-                  const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
-                  const ph = (ori === 'port' ? pd[1] : pd[0]) - 26;
-                  note.push('およそ ' + Math.max(1, Math.ceil(d.withFields.length / Math.max(10, Math.floor((ph - 6) / 4.6)))) + ' ページになります (値の長さで変わります)。');
-                }
-                break;
-              }
-              case 'text': case 'md': case 'office': {
-                const what = { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];
-                h += '<p class="pr-what">' + what + ': ' + name + '</p>';
-                const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
-                if (isWordPages) note.push('Word の文書は、文書の用紙の大きさで全ページを印刷します。');
-                else {
-                  h += row('用紙', opt('docPaper', p.docPaper, papers.slice(0, 3)));
-                  h += row('向き', opt('docOrient', p.docOrient, [['port', '縦'], ['land', '横']]));
-                  note.push('用紙の幅に収まらないときは、幅に合わせて縮めます。');
-                }
-                if (cur.kind === 'office' && OfficeView.sheet) note.push('Excel は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');
-                break;
-              }
-              case 'ooxml':
-                h += '<p class="pr-what">文書: ' + name + '</p>';
-                if (cur.sub === 'xlsx') note.push('Excel (xlsx) は、表示中の範囲を画面の解像度のまま印刷します。きれいに印刷したいときは Excel をお使いください。');
-                else {
-                  const v = OfficeView.lib.viewer;
-                  const pg = (cur.sub === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0;
-                  note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUI.dpi() + 'dpi の画像にして印刷します。');
-                }
-                break;
-              case 'pdf':
-                h += '<p class="pr-what">PDF: ' + name + '</p>';
-                if (cur.mode === 'pdfjs') {
-                  can = false;
-                  h += '<p class="set-note pr-msg">PDF は「標準PDF」に切り替えて、Edge の PDF の印刷を使うのが一番きれいです。</p>' +
-                    '<p><button type="button" class="pr-btn" id="pr-to-native">標準PDFに切り替える</button></p>';
-                } else {
-                  can = false;
-                  h += '<p class="set-note pr-msg">PDF の右上の印刷ボタン (🖨) か、PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。</p>';
-                }
-                break;
-              default:
-                can = false;
-                h += '<p class="set-note pr-msg">印刷できるものを表示していません。ファイルを開いてから印刷してください。</p>';
-            }
-            if (can) note.push('印刷画面の「送信先」で「PDF に保存」を選ぶと PDF にできます。用紙の大きさは印刷画面でも同じものを選んでください。');
-            if (note.length) h += '<div class="set-note pr-notes">' + note.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
-            h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
-              '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
-            pop.innerHTML = h;
-            pop.hidden = false;
-            PrintUI.btn.setAttribute('aria-expanded', 'true');
-            pop.querySelectorAll('[data-pref]').forEach(el => el.addEventListener('change', () => {
-              const k = el.dataset.pref;
-              if (el.type === 'checkbox') PrintUI.prefs[k] = el.checked;
-              else if (k === 'mono') PrintUI.prefs.mono = (el.value === '1');
-              else PrintUI.prefs[k] = el.value;
-              PrintUI.save();
-              PrintUI.updateScaleNote();
-              if (k === 'recPaper') PrintUI.open();   // 【追加 0.246】ページ数の目安を出し直す
-            }));
-            const go = pop.querySelector('#pr-go');
-            if (go) { go.addEventListener('click', () => PrintUI.run()); go.focus(); }
-            pop.querySelector('#pr-close').addEventListener('click', () => PrintUI.close());
-            pop.querySelector('#pr-x').addEventListener('click', () => PrintUI.close());
-            const nat = pop.querySelector('#pr-to-native');
-            if (nat) nat.addEventListener('click', () => { PrintUI.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
-            PrintUI.updateScaleNote();
-          },
-          // 図面: 選んだ用紙での縮尺を見せる
-          updateScaleNote() {
-            const el = PrintUI.pop && PrintUI.pop.querySelector('#pr-scale');
-            const cur = PrintUI.cur;
-            if (!el || !cur || cur.kind !== 'cad') return;
-            try {
-              const o = PrintUI.cadOptions(cur);
-              const p = CadPrint.plan(cur.renderer, o);
-              const sn = CadPrint.sheetName(cur.renderer);
-              el.textContent = (sn ? '図面の ' + CadPrint.ratioLabel(p.ratio) + ' で印刷します' : '用紙に合わせて縮小します') +
-                ' (' + o.paper + (p.PW > p.PH ? ' 横' : ' 縦') + ')' + (o.range === 'sheet' && !cur.renderer._sheetRect ? '。図面の用紙が分からないので、図面全体を合わせます' : '');
-            } catch (e) { el.textContent = ''; }
-          },
-          close() {
-            if (!PrintUI.pop) return;
-            PrintUI.pop.hidden = true;
-            PrintUI.btn.setAttribute('aria-expanded', 'false');
-          },
-          cadOptions(cur) {
-            const p = PrintUI.prefs;
-            return { paper: p.cadPaper, orient: p.cadOrient, range: p.cadRange, mono: p.mono, lw: p.lw, footer: p.footer, title: cur.fd ? cur.fd.name : '' };
-          },
-          // PC のメモリーが少ないときは解像度を下げる (Edge が教える目安。8 以上は 8)
-          dpi() { const m = navigator.deviceMemory; return (m && m <= 4) ? 150 : 200; },
-          // ---- 準備と後片付け ----
-          pageStyle(css) {
-            let st = document.getElementById('print-page-style');
-            if (!st) { st = document.createElement('style'); st.id = 'print-page-style'; document.head.appendChild(st); }
-            st.textContent = '@media print { ' + css + ' }';
-          },
-          // 印刷する要素と、その祖先だけを残す
-          markTarget(target) {
-            PrintUI.unmark();
-            document.documentElement.classList.add('qd-printing');
-            for (let n = target; n && n !== document.body && n.parentElement; n = n.parentElement) {
-              n.classList.add(n === target ? 'pr-target' : 'pr-anc');
-              PrintUI.marked.push(n);
-              for (const s of n.parentElement.children) {
-                if (s !== n && !s.classList.contains('pr-hide')) { s.classList.add('pr-hide'); PrintUI.marked.push(s); }
-              }
-            }
-          },
-          unmark() {
-            for (const n of PrintUI.marked) n.classList.remove('pr-target', 'pr-anc', 'pr-hide');
-            PrintUI.marked = [];
-            document.documentElement.classList.remove('qd-printing');
-          },
-          cleanup() {
-            PrintUI.unmark();
-            for (const f of PrintUI.undo.splice(0)) { try { f(); } catch (e) {} }
-            if (PrintUI.root) PrintUI.root.textContent = '';
-            const st = document.getElementById('print-page-style');
-            if (st) st.textContent = '';
-            PrintUI.prepared = false;
-          },
-          // 1 枚の用紙 (mm) を作る
-          page(W, H) {
-            const pg = document.createElement('div');
-            pg.className = 'pr-page';
-            // 高さをわずかに小さくして、余分な白紙のページが出ないようにする
-            pg.style.width = W + 'mm';
-            pg.style.height = (H - 0.6) + 'mm';
-            PrintUI.root.appendChild(pg);
-            return pg;
-          },
-          footer(pg, text) {
-            const f = document.createElement('div');
-            f.className = 'pr-footer';
-            f.textContent = text;
-            pg.appendChild(f);
-          },
-          paperDims(name, orient, landscapeHint) {
-            const ps = PrintUI.PAPERS[name] || PrintUI.PAPERS.A4;
-            const land = orient === 'land' || (orient === 'auto' && landscapeHint);
-            return land ? [ps[1], ps[0]] : [ps[0], ps[1]];
-          },
-          // 画像を 1 枚の用紙に置く
-          imagePage(src, iw, ih, paper, orient, footerText, marginMm) {
-            const [W, H] = PrintUI.paperDims(paper, orient, iw > ih);
-            PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
-            const pg = PrintUI.page(W, H);
-            pg.style.padding = (marginMm === undefined ? 10 : marginMm) + 'mm';
-            pg.classList.add('pr-imgpage');
-            const img = document.createElement('img');
-            img.src = src;
-            img.alt = '';
-            pg.appendChild(img);
-            if (footerText) PrintUI.footer(pg, footerText);
-            return img;
-          },
-          // 画面の HTML をそのまま印刷する (文字・Markdown・内蔵の Office・一覧表)
-          prepareLive(cur) {
-            const p = PrintUI.prefs;
-            let target = null;
-            if (cur.kind === 'text') target = document.getElementById('view-text');
-            else if (cur.kind === 'md') target = TextView.mdEl;
-            else target = OfficeView.el;
-            if (!target) return false;
-            if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUI.undo.push(() => target.classList.remove('pr-plain')); }
-            // 内蔵 Office の拡大縮小は外しておく (紙の上は実寸)
-            if (cur.kind === 'office' && OfficeView.content && OfficeView.content.style.zoom) {
-              const c = OfficeView.content, z = c.style.zoom;
-              c.style.zoom = '';
-              PrintUI.undo.push(() => { c.style.zoom = z; });
-            }
-            const firstPage = cur.kind === 'office' && OfficeView.content ? OfficeView.content.querySelector('.ofd-page') : null;
-            if (firstPage) {
-              // Word: 文書の用紙の大きさのまま (余白は文書の中にある)
-              const r = firstPage.getBoundingClientRect();
-              const mmW = Math.round(r.width * 25.4 / 96), mmH = Math.round(r.height * 25.4 / 96);
-              PrintUI.pageStyle('@page { size: ' + mmW + 'mm ' + mmH + 'mm; margin: 0; }');
-            } else {
-              const [W, H] = PrintUI.paperDims(p.docPaper, p.docOrient, false);
-              const M = 12;
-              PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: ' + M + 'mm; }');
-              // 幅が用紙に収まらないときは縮める
-              const avail = (W - 2 * M) * 96 / 25.4;
-              const inner = (cur.kind === 'office' && OfficeView.content) ? OfficeView.content : target;
-              const cw = Math.max(inner.scrollWidth || 0, target.scrollWidth || 0);
-              if (cur.kind !== 'text' && cur.kind !== 'md' && cw > avail) {
-                const z = Math.max(0.2, avail / cw);
-                target.style.setProperty('--pr-zoom', String(z));
-                PrintUI.undo.push(() => target.style.removeProperty('--pr-zoom'));
-              }
-            }
-            PrintUI.markTarget(target);
-            return true;
-          },
-          prepareCad(cur) {
-            const o = PrintUI.cadOptions(cur);
-            const res = CadPrint.buildSvg(cur.renderer, o);
-            PrintUI.pageStyle('@page { size: ' + res.plan.PW + 'mm ' + res.plan.PH + 'mm; margin: 0; }');
-            const pg = PrintUI.page(res.plan.PW, res.plan.PH);
-            pg.innerHTML = res.svg;
-            PrintUI.markTarget(PrintUI.root);
-          },
-          // 【変更 0.215】async にした。回しているときは回した画像を Blob で作る (下の rotatedImage)。
-          //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
-          //   (外部のコードレビュー_0213 の R2)。
-          async prepareImage(cur) {
-            const el = document.getElementById('view-image');
-            const p = PrintUI.prefs;
-            const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
-            const rot = AppState.imgState.rot || 0;
-            let img;
-            if (rot) {
-              const rr = await PrintUI.rotatedImage(el, rot, cur.fd.name);
-              PrintUI.undo.push(() => URL.revokeObjectURL(rr.src));
-              img = PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
-            } else {
-              img = PrintUI.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
-            }
-            PrintUI.markTarget(PrintUI.root);
-            // 【変更 0.215】読めなかった画像では印刷へ進まない (0.214 までは decode の失敗を握りつぶしていた)
-            try { await img.decode(); } catch (e) {
-              if (!(img.naturalWidth > 0)) throw new Error('印刷する画像を読み込めませんでした。');
-            }
-            return img;
-          },
-          // 【追加 0.213・変更 0.215】表示中の画像を rot 度 (時計回り) 回した canvas。作れないときは例外。
-          // 大きすぎる画像は 2,400 万画素 (A4 でおよそ 500dpi) まで、また一辺 16,384 画素までに縮める。
-          // 0.214 までは総画素数しか見ず、100000×10 のような細長い画像では canvas が作れず、
-          // toDataURL が「data:,」を返したまま印刷へ進んだ (外部のコードレビュー_0213 の R2)。
-          rotatedCanvas(el, rot) {
-            const nw = el.naturalWidth, nh = el.naturalHeight;
-            if (!(nw > 0 && nh > 0)) throw new Error('表示中の画像の大きさが分かりません。');
-            const SIDE = 16384;
-            const k = Math.min(1, Math.sqrt(24e6 / (nw * nh)), SIDE / nw, SIDE / nh);
-            const iw = Math.max(1, Math.round(nw * k)), ih = Math.max(1, Math.round(nh * k));
-            const odd = rot % 180 !== 0;
-            const c = document.createElement('canvas');
-            c.width = odd ? ih : iw;
-            c.height = odd ? iw : ih;
-            const g = c.getContext('2d');
-            if (!g || c.width !== (odd ? ih : iw) || c.height !== (odd ? iw : ih)) {
-              c.width = c.height = 0;
-              throw new Error('回した画像を作れませんでした (画像が大きすぎます)。');
-            }
-            g.translate(c.width / 2, c.height / 2);
-            g.rotate(rot * Math.PI / 180);
-            g.drawImage(el, -iw / 2, -ih / 2, iw, ih);
-            return c;
-          },
-          // 【変更 0.215】Blob にして Object URL で返す ({ src, w, h })。0.214 までは同期の toDataURL で、
-          // 色のある 2,400 万画素の PNG では 2 秒ほど画面が止まり、55 MB の文字列を持った
-          // (コードレビュー_0213 の N3)。URL は呼び出し側が印刷の後片付けで revoke する。
-          async rotatedImage(el, rot, name) {
-            const c = PrintUI.rotatedCanvas(el, rot);
-            try {
-              // 写真 (JPEG) は JPEG、ほかは PNG にする (TIFF の白黒の図面を JPEG にすると線がにじむ)
-              const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
-              const blob = await new Promise(res => {
-                try { if (jpeg) c.toBlob(res, 'image/jpeg', 0.95); else c.toBlob(res, 'image/png'); } catch (e) { res(null); }
-              });
-              if (!blob || !blob.size) throw new Error('回した画像を作れませんでした。');
-              return { src: URL.createObjectURL(blob), w: c.width, h: c.height };
-            } finally {
-              c.width = c.height = 0;
-            }
-          },
-          // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
-          prepareImageSync(cur) {
-            const el = document.getElementById('view-image');
-            const p = PrintUI.prefs;
-            const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
-            const rot = AppState.imgState.rot || 0;
-            if (rot) {
-              const rr = PrintUI.rotatedImageSync(el, rot, cur.fd.name);
-              if (!rr) { showToast('回した画像を作れませんでした。右下の印刷パネルから印刷してください', 'warn'); return false; }
-              PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
-            } else {
-              if (!(el.naturalWidth > 0)) return false;
-              PrintUI.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
-            }
-            PrintUI.markTarget(PrintUI.root);
-            return true;
-          },
-          // 【追加 0.215】パネルを通さない印刷 (beforeprint、待てない) のための同期版。作れなければ null
-          rotatedImageSync(el, rot, name) {
-            let c = null;
-            try {
-              c = PrintUI.rotatedCanvas(el, rot);
-              const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
-              const src = jpeg ? c.toDataURL('image/jpeg', 0.95) : c.toDataURL('image/png');
-              if (!/^data:image\/(jpeg|png);base64,./.test(src.slice(0, 40))) return null;   // 「data:,」は失敗
-              return { src, w: c.width, h: c.height };
-            } catch (e) {
-              console.debug('回した画像を作れませんでした', e);
-              return null;
-            } finally {
-              if (c) c.width = c.height = 0;
-            }
-          },
-          // 画面の canvas をそのまま 1 枚に (xlsx・PDFium・パネルを通さないとき)
-          snapshotCanvas(container, cur) {
-            let best = null, area = 0;
-            for (const c of container.querySelectorAll('canvas')) {
-              const r = c.getBoundingClientRect();
-              const vis = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
-              if (vis > area && c.width > 0 && c.height > 0) { best = c; area = vis; }
-            }
-            if (!best) return false;
-            let url;
-            try { url = best.toDataURL('image/png'); } catch (e) { return false; }
-            const p = PrintUI.prefs;
-            PrintUI.imagePage(url, best.width, best.height, p.imgPaper, 'auto', p.footer ? cur.fd.name + '  ' + PrintUI.today() : '');
-            PrintUI.markTarget(PrintUI.root);
-            return true;
-          },
-          // docx・pptx の表示中のページを印刷用の解像度で描き直す
-          async prepareOoxml(cur) {
-            const kind = cur.sub;
-            if (kind === 'xlsx') return PrintUI.snapshotCanvas(OfficeView.el, cur);
-            const v = OfficeView.lib.viewer;
-            const idx = Math.max(0, (kind === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0);
-            // 【修正 0.205】待つ前にファイルを控える (待つ間に別の文書へ移っても、控えた文書だけを読む)
-            const file = OfficeView.file;
-            if (!file) return false;
-            const m = await OoxmlLib.module(kind);
-            PrintUI.checkSame(cur);
-            const buf = await file.arrayBuffer();
-            PrintUI.checkSame(cur);
-            const opts = { useGoogleFonts: false, cjkFallback: 'jp' };
-            const dpi = PrintUI.dpi();
-            let doc = null, bmp = null;
-            try {
-              let Wmm, Hmm;
-              if (kind === 'docx') {
-                doc = await m.DocxDocument.load(buf, opts);
-                const sz = doc.pageSize(idx) || doc.pageSize(0);
-                Wmm = sz.widthPt * 25.4 / 72; Hmm = sz.heightPt * 25.4 / 72;
-                bmp = await doc.renderPageToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
-              } else {
-                doc = await m.PptxPresentation.load(buf, opts);
-                const sw = doc.slideWidth || 16, sh = doc.slideHeight || 9;
-                const [W, H] = PrintUI.paperDims('A4', 'auto', sw >= sh);
-                const k = Math.min((W - 16) / sw, (H - 16) / sh);
-                Wmm = sw * k; Hmm = sh * k;
-                bmp = await doc.renderSlideToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
-              }
-              // 画像は 1 枚ずつ PNG に縮めて持ち、canvas はすぐ捨てる
-              const cv = document.createElement('canvas');
-              cv.width = bmp.width; cv.height = bmp.height;
-              const g = cv.getContext('2d');
-              g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-              g.drawImage(bmp, 0, 0);
-              const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
-              cv.width = cv.height = 1;
-              if (!blob) return false;
-              const url = URL.createObjectURL(blob);
-              PrintUI.undo.push(() => URL.revokeObjectURL(url));
-              let img;
-              if (kind === 'docx') {
-                // Word は文書の用紙の大きさのまま (余白は文書の中にある)
-                const W = Math.round(Wmm * 10) / 10, H = Math.round(Hmm * 10) / 10;
-                PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
-                const pg = PrintUI.page(W, H);
-                pg.classList.add('pr-imgpage');
-                img = document.createElement('img');
-                img.src = url;
-                pg.appendChild(img);
-              } else {
-                img = PrintUI.imagePage(url, bmp.width, bmp.height, 'A4', 'auto', PrintUI.prefs.footer ? cur.fd.name + '  ' + (idx + 1) + ' 枚目  ' + PrintUI.today() : '', 8);
-              }
-              try { await img.decode(); } catch (e) {}
-              PrintUI.markTarget(PrintUI.root);
-              return true;
-            } finally {
-              if (bmp && bmp.close) { try { bmp.close(); } catch (e) {} }
-              if (doc) { try { doc.destroy(); } catch (e) {} }
-            }
-          },
-          // 【追加 0.246】フォルダの管理項目一覧を印刷用の表に組む (reports/管理項目一覧の改善案_0243.md の 1-B)。
-          // 画面の表 (先頭 500 件・「…」で省略) ではなく、管理項目から全件を組み直す。1 ページ目の上に表題の欄、
-          // 2 ページ目から左上に表題・右上に工事名称と出力日時、下にページ番号 (prepareAuth と同じ @page の余白の箱)。
-          prepareRecords(cur) {
-            const id = cur.fd && cur.fd.id;
-            if (!id) return false;
-            const d = recordTableData(id);
-            if (!d.withFields.length) { showToast('この一覧には印刷する管理項目がありません', 'warning'); return false; }
-            const [pap, ori] = String(PrintUI.prefs.recPaper || 'A4-land').split('-');
-            const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
-            const W = ori === 'port' ? pd[0] : pd[1], H = ori === 'port' ? pd[1] : pd[0];
-            const MX = 9;
-            const info = AppState.projectInfo || {};
-            const title = recordListTitle(id);
-            const now = new Date();
-            const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
-              now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
-            const cssStr = v => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
-            const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
-            const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
-            PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm ' + MX + 'mm 12mm; ' +
-              '@top-left { content: ' + cssStr(title) + '; font-size: 7.5pt; ' + mfont + '} ' +
-              '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
-              '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
-              '@page :first { @top-left { content: ""; } @top-right { content: ""; } }');   // none だと Edge の見出しが入る (0.243)
-            const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-            const box = el('div', 'pr-rec');
-            // ---- 表題の欄 ----
-            const head = el('div', 'pr-rec-head');
-            head.appendChild(el('h1', '', title));
-            const line = (pairs) => {
-              const p = el('p', 'pr-rec-line');
-              pairs.filter(x => x[1]).forEach(([k, v]) => {
-                const s = el('span', 'pr-rec-item');
-                if (k) s.appendChild(el('b', '', k + ': '));
-                s.appendChild(document.createTextNode(v));
-                p.appendChild(s);
-              });
-              if (p.childNodes.length) head.appendChild(p);
-            };
-            line([['場所', recordListPlace(id)], ['', recordCountText(d)]]);
-            line([[info.nameLabel || '工事名称', info.name], ['発注者', info.orderer], ['受注者', info.contractor]]);
-            line([['出力日時', stamp], ['出力ソフトウェア', 'Qolédé ' + APP_VERSION]]);
-            box.appendChild(head);
-            const maps = d.withFields.map(r => new Map(r.f.fields));
-            const heads = ['#', 'ファイル名'].concat(d.cols);
-            const cell = (n, k) => k === 0 ? String(n + 1) : k === 1 ? d.withFields[n].f.name : (maps[n].get(d.cols[k - 2]) || '');
-            // ---- 列の幅: 値の長さから決める (表の組み方は fixed。紙に出る幅が値で決まり、ページで変わらない) ----
-            //   ・値が短い列 (番号・日付・ファイル名など、半角 16 字ぶんまで) はちょうどの幅で折り返さない
-            //   ・長い列 (写真タイトル・写真区分など) は残りの幅を長さに応じて分け、折り返す
-            //   ・用紙の幅に収まらなければ字を 60% まで小さくし、なお収まらなければ文字の途中でも折り返して知らせる
-            //     (CSS の zoom は印刷で幅がずれたので使わず、字の大きさと列の幅を同じ割合で縮める)
-            const dw = v => { let n = 0; for (const ch of String(v)) n += /[ -~｡-ﾟ]/.test(ch) ? 1 : 2; return n; };
-            const FONT = 7.5, UNIT = FONT * 25.4 / 72 / 2, PAD = 2.4;   // 字の大きさ (pt)、半角 1 字の幅と、セルの余白・罫線 (mm)
-            const units = heads.map((hd, k) => {
-              let m = Math.min(dw(hd), 8);   // 見出しは折り返してよい
-              for (let n = 0; n < d.withFields.length; n++) { const w = dw(cell(n, k)); if (w > m) m = w; }
-              return Math.max(m, 2) + 1;
-            });
-            const SHORT = 17, LONG_MIN = 16, LONG_MAX = 120;
-            const isShort = units.map(u => u <= SHORT);
-            const availMm = W - 2 * MX;
-            const baseU = units.reduce((t, u, k) => t + (isShort[k] ? u : LONG_MIN), 0);
-            const padMm = units.length * PAD;
-            let sc = 1, tight = false, widths;
-            if (baseU * UNIT + padMm <= availMm) {
-              // 残りを長い列に、長さに応じて分ける (多くても LONG_MAX 字ぶん。長い列が無ければ短い列を広げる)
-              const want = units.map((u, k) => isShort[k] ? 0 : Math.min(u, LONG_MAX));
-              const wantSum = want.reduce((t, v) => t + v, 0);
-              const rest = availMm - padMm - units.reduce((t, u, k) => t + (isShort[k] ? u * UNIT : 0), 0);
-              widths = units.map((u, k) => isShort[k] ? u * UNIT + PAD
-                : (wantSum ? Math.max(LONG_MIN * UNIT, rest * want[k] / wantSum) : LONG_MIN * UNIT) + PAD);
-            } else {
-              sc = (availMm - padMm) / (baseU * UNIT);
-              if (sc < 0.6) { sc = 0.6; tight = true; }
-              widths = units.map((u, k) => (isShort[k] ? u : LONG_MIN) * UNIT * sc + PAD);
-              if (tight) { const f = availMm / widths.reduce((t, v) => t + v, 0); widths = widths.map(w => w * f); }
-            }
-            const tableMm = widths.reduce((t, v) => t + v, 0);
-            const tb = el('table', 'pr-rec-tbl');
-            const cg = el('colgroup');
-            widths.forEach(w => { const c = el('col'); c.style.width = (Math.floor(w * 100) / 100) + 'mm'; cg.appendChild(c); });
-            tb.appendChild(cg);
-            tb.style.width = (Math.floor(tableMm * 100) / 100) + 'mm';
-            if (sc < 1) tb.style.fontSize = (Math.floor(FONT * sc * 100) / 100) + 'pt';
-            if (tight) {
-              tb.classList.add('pr-rec-tight');
-              showToast('印刷: 列が多くて用紙の幅に収まらないので、文字の途中でも折り返します。用紙を横にするか A3 にすると読みやすくなります。', 'warning');
-            }
-            const th = el('thead'), hr = el('tr');
-            heads.forEach((hd, k) => hr.appendChild(el('th', k === 0 ? 'c-no' : '', hd)));
-            th.appendChild(hr);
-            tb.appendChild(th);
-            const body = el('tbody');
-            for (let n = 0; n < d.withFields.length; n++) {
-              const tr = el('tr');
-              heads.forEach((hd, k) => tr.appendChild(el('td', k === 0 ? 'c-no' : (isShort[k] ? 'c-short' : ''), cell(n, k))));
-              body.appendChild(tr);
-            }
-            tb.appendChild(body);
-            box.appendChild(tb);
-            PrintUI.root.appendChild(box);
-            PrintUI.markTarget(PrintUI.root);
-            return true;
-          },
-          // 【追加 0.219】信憑性確認・改ざん検知の一覧を印刷用の表に組む (画面の一覧と同じ行・同じ中身)
-          // 【変更 0.241】PhotoManager の「信憑性確認結果」を参考に、表紙・確認が必要な写真・明細 (分類の見出し付き)
-          // の 3 部に組む。2 ページ目から右上に工事名称と出力日時、下にページ番号 (@page の余白の箱)。
-          prepareAuth() {
-            const all = AuthList.rows;
-            if (!all.length) return false;
-            const [pap, ori] = String(PrintUI.prefs.authPaper || 'A4-port').split('-');
-            const d = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
-            const W = ori === 'port' ? d[0] : d[1], H = ori === 'port' ? d[1] : d[0];
-            const info = AppState.projectInfo || {};
-            const now = new Date();
-            const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
-              now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
-            const cssStr = v => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
-            const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
-            const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
-            PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm 9mm 12mm; ' +
-              '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
-              '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
-              '@page :first { @top-right { content: ""; } }');   // 【変更 0.243】none だと Edge の見出し (日付・題名) が表紙に入る
-            const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-            const STAT = ['ok', 'ng', 'ng-img', 'ng-date', 'partial', 'none', 'error'];
-            const count = rows => {
-              const c = {};
-              STAT.forEach(k => { c[k] = 0; });
-              rows.forEach(x => { const st = x.r ? x.r.status : 'error'; c[STAT.includes(st) ? st : 'error']++; });
-              return c;
-            };
-            const photos = all.filter(x => x.sec < 2), refs = all.filter(x => x.sec === 2), others = all.filter(x => x.sec === 3);
-            const box = el('div', 'pr-auth');
+        break;
+      }
+      case 'text': case 'md': case 'office': {
+        const what = { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];
+        h += '<p class="pr-what">' + what + ': ' + name + '</p>';
+        const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
+        if (isWordPages) note.push('Word の文書は、文書の用紙の大きさで全ページを印刷します。');
+        else {
+          h += row('用紙', opt('docPaper', p.docPaper, papers.slice(0, 3)));
+          h += row('向き', opt('docOrient', p.docOrient, [['port', '縦'], ['land', '横']]));
+          note.push('用紙の幅に収まらないときは、幅に合わせて縮めます。');
+        }
+        if (cur.kind === 'office' && OfficeView.sheet) note.push('Excel は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');
+        break;
+      }
+      case 'ooxml':
+        h += '<p class="pr-what">文書: ' + name + '</p>';
+        if (cur.sub === 'xlsx') note.push('Excel (xlsx) は、表示中の範囲を画面の解像度のまま印刷します。きれいに印刷したいときは Excel をお使いください。');
+        else {
+          const v = OfficeView.lib.viewer;
+          const pg = (cur.sub === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0;
+          note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUI.dpi() + 'dpi の画像にして印刷します。');
+        }
+        break;
+      case 'pdf':
+        h += '<p class="pr-what">PDF: ' + name + '</p>';
+        if (cur.mode === 'pdfjs') {
+          can = false;
+          h += '<p class="set-note pr-msg">PDF は「標準PDF」に切り替えて、Edge の PDF の印刷を使うのが一番きれいです。</p>' +
+            '<p><button type="button" class="pr-btn" id="pr-to-native">標準PDFに切り替える</button></p>';
+        } else {
+          can = false;
+          h += '<p class="set-note pr-msg">PDF の右上の印刷ボタン (🖨) か、PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。</p>';
+        }
+        break;
+      default:
+        can = false;
+        h += '<p class="set-note pr-msg">印刷できるものを表示していません。ファイルを開いてから印刷してください。</p>';
+    }
+    if (can) note.push('印刷画面の「送信先」で「PDF に保存」を選ぶと PDF にできます。用紙の大きさは印刷画面でも同じものを選んでください。');
+    if (note.length) h += '<div class="set-note pr-notes">' + note.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
+    h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
+      '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
+    pop.innerHTML = h;
+    pop.hidden = false;
+    PrintUI.btn.setAttribute('aria-expanded', 'true');
+    pop.querySelectorAll('[data-pref]').forEach(el => el.addEventListener('change', () => {
+      const k = el.dataset.pref;
+      if (el.type === 'checkbox') PrintUI.prefs[k] = el.checked;
+      else if (k === 'mono') PrintUI.prefs.mono = (el.value === '1');
+      else PrintUI.prefs[k] = el.value;
+      PrintUI.save();
+      PrintUI.updateScaleNote();
+      if (k === 'recPaper') PrintUI.open();   // 【追加 0.246】ページ数の目安を出し直す
+    }));
+    const go = pop.querySelector('#pr-go');
+    if (go) { go.addEventListener('click', () => PrintUI.run()); go.focus(); }
+    pop.querySelector('#pr-close').addEventListener('click', () => PrintUI.close());
+    pop.querySelector('#pr-x').addEventListener('click', () => PrintUI.close());
+    const nat = pop.querySelector('#pr-to-native');
+    if (nat) nat.addEventListener('click', () => { PrintUI.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
+    PrintUI.updateScaleNote();
+  },
+  // 図面: 選んだ用紙での縮尺を見せる
+  updateScaleNote() {
+    const el = PrintUI.pop && PrintUI.pop.querySelector('#pr-scale');
+    const cur = PrintUI.cur;
+    if (!el || !cur || cur.kind !== 'cad') return;
+    try {
+      const o = PrintUI.cadOptions(cur);
+      const p = CadPrint.plan(cur.renderer, o);
+      const sn = CadPrint.sheetName(cur.renderer);
+      el.textContent = (sn ? '図面の ' + CadPrint.ratioLabel(p.ratio) + ' で印刷します' : '用紙に合わせて縮小します') +
+        ' (' + o.paper + (p.PW > p.PH ? ' 横' : ' 縦') + ')' + (o.range === 'sheet' && !cur.renderer._sheetRect ? '。図面の用紙が分からないので、図面全体を合わせます' : '');
+    } catch (e) { el.textContent = ''; }
+  },
+  close() {
+    if (!PrintUI.pop) return;
+    PrintUI.pop.hidden = true;
+    PrintUI.btn.setAttribute('aria-expanded', 'false');
+  },
+  cadOptions(cur) {
+    const p = PrintUI.prefs;
+    return { paper: p.cadPaper, orient: p.cadOrient, range: p.cadRange, mono: p.mono, lw: p.lw, footer: p.footer, title: cur.fd ? cur.fd.name : '' };
+  },
+  // PC のメモリーが少ないときは解像度を下げる (Edge が教える目安。8 以上は 8)
+  dpi() { const m = navigator.deviceMemory; return (m && m <= 4) ? 150 : 200; },
+  // ---- 準備と後片付け ----
+  pageStyle(css) {
+    let st = document.getElementById('print-page-style');
+    if (!st) { st = document.createElement('style'); st.id = 'print-page-style'; document.head.appendChild(st); }
+    st.textContent = '@media print { ' + css + ' }';
+  },
+  // 印刷する要素と、その祖先だけを残す
+  markTarget(target) {
+    PrintUI.unmark();
+    document.documentElement.classList.add('qd-printing');
+    for (let n = target; n && n !== document.body && n.parentElement; n = n.parentElement) {
+      n.classList.add(n === target ? 'pr-target' : 'pr-anc');
+      PrintUI.marked.push(n);
+      for (const s of n.parentElement.children) {
+        if (s !== n && !s.classList.contains('pr-hide')) { s.classList.add('pr-hide'); PrintUI.marked.push(s); }
+      }
+    }
+  },
+  unmark() {
+    for (const n of PrintUI.marked) n.classList.remove('pr-target', 'pr-anc', 'pr-hide');
+    PrintUI.marked = [];
+    document.documentElement.classList.remove('qd-printing');
+  },
+  cleanup() {
+    PrintUI.unmark();
+    for (const f of PrintUI.undo.splice(0)) { try { f(); } catch (e) {} }
+    if (PrintUI.root) PrintUI.root.textContent = '';
+    const st = document.getElementById('print-page-style');
+    if (st) st.textContent = '';
+    PrintUI.prepared = false;
+  },
+  // 1 枚の用紙 (mm) を作る
+  page(W, H) {
+    const pg = document.createElement('div');
+    pg.className = 'pr-page';
+    // 高さをわずかに小さくして、余分な白紙のページが出ないようにする
+    pg.style.width = W + 'mm';
+    pg.style.height = (H - 0.6) + 'mm';
+    PrintUI.root.appendChild(pg);
+    return pg;
+  },
+  footer(pg, text) {
+    const f = document.createElement('div');
+    f.className = 'pr-footer';
+    f.textContent = text;
+    pg.appendChild(f);
+  },
+  paperDims(name, orient, landscapeHint) {
+    const ps = PrintUI.PAPERS[name] || PrintUI.PAPERS.A4;
+    const land = orient === 'land' || (orient === 'auto' && landscapeHint);
+    return land ? [ps[1], ps[0]] : [ps[0], ps[1]];
+  },
+  // 画像を 1 枚の用紙に置く
+  imagePage(src, iw, ih, paper, orient, footerText, marginMm) {
+    const [W, H] = PrintUI.paperDims(paper, orient, iw > ih);
+    PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
+    const pg = PrintUI.page(W, H);
+    pg.style.padding = (marginMm === undefined ? 10 : marginMm) + 'mm';
+    pg.classList.add('pr-imgpage');
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = '';
+    pg.appendChild(img);
+    if (footerText) PrintUI.footer(pg, footerText);
+    return img;
+  },
+  // 画面の HTML をそのまま印刷する (文字・Markdown・内蔵の Office・一覧表)
+  prepareLive(cur) {
+    const p = PrintUI.prefs;
+    let target = null;
+    if (cur.kind === 'text') target = document.getElementById('view-text');
+    else if (cur.kind === 'md') target = TextView.mdEl;
+    else target = OfficeView.el;
+    if (!target) return false;
+    if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUI.undo.push(() => target.classList.remove('pr-plain')); }
+    // 内蔵 Office の拡大縮小は外しておく (紙の上は実寸)
+    if (cur.kind === 'office' && OfficeView.content && OfficeView.content.style.zoom) {
+      const c = OfficeView.content, z = c.style.zoom;
+      c.style.zoom = '';
+      PrintUI.undo.push(() => { c.style.zoom = z; });
+    }
+    const firstPage = cur.kind === 'office' && OfficeView.content ? OfficeView.content.querySelector('.ofd-page') : null;
+    if (firstPage) {
+      // Word: 文書の用紙の大きさのまま (余白は文書の中にある)
+      const r = firstPage.getBoundingClientRect();
+      const mmW = Math.round(r.width * 25.4 / 96), mmH = Math.round(r.height * 25.4 / 96);
+      PrintUI.pageStyle('@page { size: ' + mmW + 'mm ' + mmH + 'mm; margin: 0; }');
+    } else {
+      const [W, H] = PrintUI.paperDims(p.docPaper, p.docOrient, false);
+      const M = 12;
+      PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: ' + M + 'mm; }');
+      // 幅が用紙に収まらないときは縮める
+      const avail = (W - 2 * M) * 96 / 25.4;
+      const inner = (cur.kind === 'office' && OfficeView.content) ? OfficeView.content : target;
+      const cw = Math.max(inner.scrollWidth || 0, target.scrollWidth || 0);
+      if (cur.kind !== 'text' && cur.kind !== 'md' && cw > avail) {
+        const z = Math.max(0.2, avail / cw);
+        target.style.setProperty('--pr-zoom', String(z));
+        PrintUI.undo.push(() => target.style.removeProperty('--pr-zoom'));
+      }
+    }
+    PrintUI.markTarget(target);
+    return true;
+  },
+  prepareCad(cur) {
+    const o = PrintUI.cadOptions(cur);
+    const res = CadPrint.buildSvg(cur.renderer, o);
+    PrintUI.pageStyle('@page { size: ' + res.plan.PW + 'mm ' + res.plan.PH + 'mm; margin: 0; }');
+    const pg = PrintUI.page(res.plan.PW, res.plan.PH);
+    pg.innerHTML = res.svg;
+    PrintUI.markTarget(PrintUI.root);
+  },
+  // 【変更 0.215】async にした。回しているときは回した画像を Blob で作る (下の rotatedImage)。
+  //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
+  //   (外部のコードレビュー_0213 の R2)。
+  async prepareImage(cur) {
+    const el = document.getElementById('view-image');
+    const p = PrintUI.prefs;
+    const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
+    const rot = AppState.imgState.rot || 0;
+    let img;
+    if (rot) {
+      const rr = await PrintUI.rotatedImage(el, rot, cur.fd.name);
+      PrintUI.undo.push(() => URL.revokeObjectURL(rr.src));
+      img = PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
+    } else {
+      img = PrintUI.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
+    }
+    PrintUI.markTarget(PrintUI.root);
+    // 【変更 0.215】読めなかった画像では印刷へ進まない (0.214 までは decode の失敗を握りつぶしていた)
+    try { await img.decode(); } catch (e) {
+      if (!(img.naturalWidth > 0)) throw new Error('印刷する画像を読み込めませんでした。');
+    }
+    return img;
+  },
+  // 【追加 0.213・変更 0.215】表示中の画像を rot 度 (時計回り) 回した canvas。作れないときは例外。
+  // 大きすぎる画像は 2,400 万画素 (A4 でおよそ 500dpi) まで、また一辺 16,384 画素までに縮める。
+  // 0.214 までは総画素数しか見ず、100000×10 のような細長い画像では canvas が作れず、
+  // toDataURL が「data:,」を返したまま印刷へ進んだ (外部のコードレビュー_0213 の R2)。
+  rotatedCanvas(el, rot) {
+    const nw = el.naturalWidth, nh = el.naturalHeight;
+    if (!(nw > 0 && nh > 0)) throw new Error('表示中の画像の大きさが分かりません。');
+    const SIDE = 16384;
+    const k = Math.min(1, Math.sqrt(24e6 / (nw * nh)), SIDE / nw, SIDE / nh);
+    const iw = Math.max(1, Math.round(nw * k)), ih = Math.max(1, Math.round(nh * k));
+    const odd = rot % 180 !== 0;
+    const c = document.createElement('canvas');
+    c.width = odd ? ih : iw;
+    c.height = odd ? iw : ih;
+    const g = c.getContext('2d');
+    if (!g || c.width !== (odd ? ih : iw) || c.height !== (odd ? iw : ih)) {
+      c.width = c.height = 0;
+      throw new Error('回した画像を作れませんでした (画像が大きすぎます)。');
+    }
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate(rot * Math.PI / 180);
+    g.drawImage(el, -iw / 2, -ih / 2, iw, ih);
+    return c;
+  },
+  // 【変更 0.215】Blob にして Object URL で返す ({ src, w, h })。0.214 までは同期の toDataURL で、
+  // 色のある 2,400 万画素の PNG では 2 秒ほど画面が止まり、55 MB の文字列を持った
+  // (コードレビュー_0213 の N3)。URL は呼び出し側が印刷の後片付けで revoke する。
+  async rotatedImage(el, rot, name) {
+    const c = PrintUI.rotatedCanvas(el, rot);
+    try {
+      // 写真 (JPEG) は JPEG、ほかは PNG にする (TIFF の白黒の図面を JPEG にすると線がにじむ)
+      const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
+      const blob = await new Promise(res => {
+        try { if (jpeg) c.toBlob(res, 'image/jpeg', 0.95); else c.toBlob(res, 'image/png'); } catch (e) { res(null); }
+      });
+      if (!blob || !blob.size) throw new Error('回した画像を作れませんでした。');
+      return { src: URL.createObjectURL(blob), w: c.width, h: c.height };
+    } finally {
+      c.width = c.height = 0;
+    }
+  },
+  // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
+  prepareImageSync(cur) {
+    const el = document.getElementById('view-image');
+    const p = PrintUI.prefs;
+    const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
+    const rot = AppState.imgState.rot || 0;
+    if (rot) {
+      const rr = PrintUI.rotatedImageSync(el, rot, cur.fd.name);
+      if (!rr) { showToast('回した画像を作れませんでした。右下の印刷パネルから印刷してください', 'warn'); return false; }
+      PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
+    } else {
+      if (!(el.naturalWidth > 0)) return false;
+      PrintUI.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
+    }
+    PrintUI.markTarget(PrintUI.root);
+    return true;
+  },
+  // 【追加 0.215】パネルを通さない印刷 (beforeprint、待てない) のための同期版。作れなければ null
+  rotatedImageSync(el, rot, name) {
+    let c = null;
+    try {
+      c = PrintUI.rotatedCanvas(el, rot);
+      const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
+      const src = jpeg ? c.toDataURL('image/jpeg', 0.95) : c.toDataURL('image/png');
+      if (!/^data:image\/(jpeg|png);base64,./.test(src.slice(0, 40))) return null;   // 「data:,」は失敗
+      return { src, w: c.width, h: c.height };
+    } catch (e) {
+      console.debug('回した画像を作れませんでした', e);
+      return null;
+    } finally {
+      if (c) c.width = c.height = 0;
+    }
+  },
+  // 画面の canvas をそのまま 1 枚に (xlsx・PDFium・パネルを通さないとき)
+  snapshotCanvas(container, cur) {
+    let best = null, area = 0;
+    for (const c of container.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect();
+      const vis = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      if (vis > area && c.width > 0 && c.height > 0) { best = c; area = vis; }
+    }
+    if (!best) return false;
+    let url;
+    try { url = best.toDataURL('image/png'); } catch (e) { return false; }
+    const p = PrintUI.prefs;
+    PrintUI.imagePage(url, best.width, best.height, p.imgPaper, 'auto', p.footer ? cur.fd.name + '  ' + PrintUI.today() : '');
+    PrintUI.markTarget(PrintUI.root);
+    return true;
+  },
+  // docx・pptx の表示中のページを印刷用の解像度で描き直す
+  async prepareOoxml(cur) {
+    const kind = cur.sub;
+    if (kind === 'xlsx') return PrintUI.snapshotCanvas(OfficeView.el, cur);
+    const v = OfficeView.lib.viewer;
+    const idx = Math.max(0, (kind === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0);
+    // 【修正 0.205】待つ前にファイルを控える (待つ間に別の文書へ移っても、控えた文書だけを読む)
+    const file = OfficeView.file;
+    if (!file) return false;
+    const m = await OoxmlLib.module(kind);
+    PrintUI.checkSame(cur);
+    const buf = await file.arrayBuffer();
+    PrintUI.checkSame(cur);
+    const opts = { useGoogleFonts: false, cjkFallback: 'jp' };
+    const dpi = PrintUI.dpi();
+    let doc = null, bmp = null;
+    try {
+      let Wmm, Hmm;
+      if (kind === 'docx') {
+        doc = await m.DocxDocument.load(buf, opts);
+        const sz = doc.pageSize(idx) || doc.pageSize(0);
+        Wmm = sz.widthPt * 25.4 / 72; Hmm = sz.heightPt * 25.4 / 72;
+        bmp = await doc.renderPageToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
+      } else {
+        doc = await m.PptxPresentation.load(buf, opts);
+        const sw = doc.slideWidth || 16, sh = doc.slideHeight || 9;
+        const [W, H] = PrintUI.paperDims('A4', 'auto', sw >= sh);
+        const k = Math.min((W - 16) / sw, (H - 16) / sh);
+        Wmm = sw * k; Hmm = sh * k;
+        bmp = await doc.renderSlideToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
+      }
+      // 画像は 1 枚ずつ PNG に縮めて持ち、canvas はすぐ捨てる
+      const cv = document.createElement('canvas');
+      cv.width = bmp.width; cv.height = bmp.height;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(bmp, 0, 0);
+      const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+      cv.width = cv.height = 1;
+      if (!blob) return false;
+      const url = URL.createObjectURL(blob);
+      PrintUI.undo.push(() => URL.revokeObjectURL(url));
+      let img;
+      if (kind === 'docx') {
+        // Word は文書の用紙の大きさのまま (余白は文書の中にある)
+        const W = Math.round(Wmm * 10) / 10, H = Math.round(Hmm * 10) / 10;
+        PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
+        const pg = PrintUI.page(W, H);
+        pg.classList.add('pr-imgpage');
+        img = document.createElement('img');
+        img.src = url;
+        pg.appendChild(img);
+      } else {
+        img = PrintUI.imagePage(url, bmp.width, bmp.height, 'A4', 'auto', PrintUI.prefs.footer ? cur.fd.name + '  ' + (idx + 1) + ' 枚目  ' + PrintUI.today() : '', 8);
+      }
+      try { await img.decode(); } catch (e) {}
+      PrintUI.markTarget(PrintUI.root);
+      return true;
+    } finally {
+      if (bmp && bmp.close) { try { bmp.close(); } catch (e) {} }
+      if (doc) { try { doc.destroy(); } catch (e) {} }
+    }
+  },
+  // 【追加 0.246】フォルダの管理項目一覧を印刷用の表に組む (reports/管理項目一覧の改善案_0243.md の 1-B)。
+  // 画面の表 (先頭 500 件・「…」で省略) ではなく、管理項目から全件を組み直す。1 ページ目の上に表題の欄、
+  // 2 ページ目から左上に表題・右上に工事名称と出力日時、下にページ番号 (prepareAuth と同じ @page の余白の箱)。
+  prepareRecords(cur) {
+    const id = cur.fd && cur.fd.id;
+    if (!id) return false;
+    const d = recordTableData(id);
+    if (!d.withFields.length) { showToast('この一覧には印刷する管理項目がありません', 'warning'); return false; }
+    const [pap, ori] = String(PrintUI.prefs.recPaper || 'A4-land').split('-');
+    const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
+    const W = ori === 'port' ? pd[0] : pd[1], H = ori === 'port' ? pd[1] : pd[0];
+    const MX = 9;
+    const info = AppState.projectInfo || {};
+    const title = recordListTitle(id);
+    const now = new Date();
+    const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
+      now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
+    const cssStr = v => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
+    const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
+    const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
+    PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm ' + MX + 'mm 12mm; ' +
+      '@top-left { content: ' + cssStr(title) + '; font-size: 7.5pt; ' + mfont + '} ' +
+      '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
+      '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
+      '@page :first { @top-left { content: ""; } @top-right { content: ""; } }');   // none だと Edge の見出しが入る (0.243)
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const box = el('div', 'pr-rec');
+    // ---- 表題の欄 ----
+    const head = el('div', 'pr-rec-head');
+    head.appendChild(el('h1', '', title));
+    const line = (pairs) => {
+      const p = el('p', 'pr-rec-line');
+      pairs.filter(x => x[1]).forEach(([k, v]) => {
+        const s = el('span', 'pr-rec-item');
+        if (k) s.appendChild(el('b', '', k + ': '));
+        s.appendChild(document.createTextNode(v));
+        p.appendChild(s);
+      });
+      if (p.childNodes.length) head.appendChild(p);
+    };
+    line([['場所', recordListPlace(id)], ['', recordCountText(d)]]);
+    line([[info.nameLabel || '工事名称', info.name], ['発注者', info.orderer], ['受注者', info.contractor]]);
+    line([['出力日時', stamp], ['出力ソフトウェア', 'Qolédé ' + APP_VERSION]]);
+    box.appendChild(head);
+    const maps = d.withFields.map(r => new Map(r.f.fields));
+    const heads = ['#', 'ファイル名'].concat(d.cols);
+    const cell = (n, k) => k === 0 ? String(n + 1) : k === 1 ? d.withFields[n].f.name : (maps[n].get(d.cols[k - 2]) || '');
+    // ---- 列の幅: 値の長さから決める (表の組み方は fixed。紙に出る幅が値で決まり、ページで変わらない) ----
+    //   ・値が短い列 (番号・日付・ファイル名など、半角 16 字ぶんまで) はちょうどの幅で折り返さない
+    //   ・長い列 (写真タイトル・写真区分など) は残りの幅を長さに応じて分け、折り返す
+    //   ・用紙の幅に収まらなければ字を 60% まで小さくし、なお収まらなければ文字の途中でも折り返して知らせる
+    //     (CSS の zoom は印刷で幅がずれたので使わず、字の大きさと列の幅を同じ割合で縮める)
+    const dw = v => { let n = 0; for (const ch of String(v)) n += /[ -~｡-ﾟ]/.test(ch) ? 1 : 2; return n; };
+    const FONT = 7.5, UNIT = FONT * 25.4 / 72 / 2, PAD = 2.4;   // 字の大きさ (pt)、半角 1 字の幅と、セルの余白・罫線 (mm)
+    const units = heads.map((hd, k) => {
+      let m = Math.min(dw(hd), 8);   // 見出しは折り返してよい
+      for (let n = 0; n < d.withFields.length; n++) { const w = dw(cell(n, k)); if (w > m) m = w; }
+      return Math.max(m, 2) + 1;
+    });
+    const SHORT = 17, LONG_MIN = 16, LONG_MAX = 120;
+    const isShort = units.map(u => u <= SHORT);
+    const availMm = W - 2 * MX;
+    const baseU = units.reduce((t, u, k) => t + (isShort[k] ? u : LONG_MIN), 0);
+    const padMm = units.length * PAD;
+    let sc = 1, tight = false, widths;
+    if (baseU * UNIT + padMm <= availMm) {
+      // 残りを長い列に、長さに応じて分ける (多くても LONG_MAX 字ぶん。長い列が無ければ短い列を広げる)
+      const want = units.map((u, k) => isShort[k] ? 0 : Math.min(u, LONG_MAX));
+      const wantSum = want.reduce((t, v) => t + v, 0);
+      const rest = availMm - padMm - units.reduce((t, u, k) => t + (isShort[k] ? u * UNIT : 0), 0);
+      widths = units.map((u, k) => isShort[k] ? u * UNIT + PAD
+        : (wantSum ? Math.max(LONG_MIN * UNIT, rest * want[k] / wantSum) : LONG_MIN * UNIT) + PAD);
+    } else {
+      sc = (availMm - padMm) / (baseU * UNIT);
+      if (sc < 0.6) { sc = 0.6; tight = true; }
+      widths = units.map((u, k) => (isShort[k] ? u : LONG_MIN) * UNIT * sc + PAD);
+      if (tight) { const f = availMm / widths.reduce((t, v) => t + v, 0); widths = widths.map(w => w * f); }
+    }
+    const tableMm = widths.reduce((t, v) => t + v, 0);
+    const tb = el('table', 'pr-rec-tbl');
+    const cg = el('colgroup');
+    widths.forEach(w => { const c = el('col'); c.style.width = (Math.floor(w * 100) / 100) + 'mm'; cg.appendChild(c); });
+    tb.appendChild(cg);
+    tb.style.width = (Math.floor(tableMm * 100) / 100) + 'mm';
+    if (sc < 1) tb.style.fontSize = (Math.floor(FONT * sc * 100) / 100) + 'pt';
+    if (tight) {
+      tb.classList.add('pr-rec-tight');
+      showToast('印刷: 列が多くて用紙の幅に収まらないので、文字の途中でも折り返します。用紙を横にするか A3 にすると読みやすくなります。', 'warning');
+    }
+    const th = el('thead'), hr = el('tr');
+    heads.forEach((hd, k) => hr.appendChild(el('th', k === 0 ? 'c-no' : '', hd)));
+    th.appendChild(hr);
+    tb.appendChild(th);
+    const body = el('tbody');
+    for (let n = 0; n < d.withFields.length; n++) {
+      const tr = el('tr');
+      heads.forEach((hd, k) => tr.appendChild(el('td', k === 0 ? 'c-no' : (isShort[k] ? 'c-short' : ''), cell(n, k))));
+      body.appendChild(tr);
+    }
+    tb.appendChild(body);
+    box.appendChild(tb);
+    PrintUI.root.appendChild(box);
+    PrintUI.markTarget(PrintUI.root);
+    return true;
+  },
+  // 【追加 0.219】信憑性確認・改ざん検知の一覧を印刷用の表に組む (画面の一覧と同じ行・同じ中身)
+  // 【変更 0.241】PhotoManager の「信憑性確認結果」を参考に、表紙・確認が必要な写真・明細 (分類の見出し付き)
+  // の 3 部に組む。2 ページ目から右上に工事名称と出力日時、下にページ番号 (@page の余白の箱)。
+  prepareAuth() {
+    const all = AuthList.rows;
+    if (!all.length) return false;
+    const [pap, ori] = String(PrintUI.prefs.authPaper || 'A4-port').split('-');
+    const d = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
+    const W = ori === 'port' ? d[0] : d[1], H = ori === 'port' ? d[1] : d[0];
+    const info = AppState.projectInfo || {};
+    const now = new Date();
+    const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
+      now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
+    const cssStr = v => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
+    const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
+    const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
+    PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm 9mm 12mm; ' +
+      '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
+      '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
+      '@page :first { @top-right { content: ""; } }');   // 【変更 0.243】none だと Edge の見出し (日付・題名) が表紙に入る
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const STAT = ['ok', 'ng', 'ng-img', 'ng-date', 'partial', 'none', 'error'];
+    const count = rows => {
+      const c = {};
+      STAT.forEach(k => { c[k] = 0; });
+      rows.forEach(x => { const st = x.r ? x.r.status : 'error'; c[STAT.includes(st) ? st : 'error']++; });
+      return c;
+    };
+    const photos = all.filter(x => x.sec < 2), refs = all.filter(x => x.sec === 2), others = all.filter(x => x.sec === 3);
+    const box = el('div', 'pr-auth');
 
-            // ---- 表紙 ----
-            const cover = el('section', 'pr-auth-cover');
-            cover.appendChild(el('h1', '', 'デジタル工事写真　信憑性確認・改ざん検知結果'));
-            const it = el('table', 'pr-auth-info');
-            const addInfo = (k, v) => { if (!v) return; const tr = el('tr'); tr.appendChild(el('th', '', k)); tr.appendChild(el('td', '', v)); it.appendChild(tr); };
-            addInfo('出力日時', stamp);
-            addInfo(info.nameLabel || '工事名称', info.name);
-            addInfo('発注者', info.orderer);
-            addInfo('受注者', info.contractor);
-            addInfo('電子成果品', info.folder);
-            addInfo('出力ソフトウェア', 'Qolédé ' + APP_VERSION);
-            cover.appendChild(it);
-            cover.appendChild(el('h2', '', 'チェック結果'));
-            const ct = el('table', 'pr-auth-count');
-            const line = (tb, label, n, desc, cls) => {
-              const tr = el('tr', cls || '');
-              tr.appendChild(el('th', '', label));
-              tr.appendChild(el('td', 'c-n', String(n)));
-              tr.appendChild(el('td', 'c-u', '枚'));
-              tr.appendChild(el('td', 'c-d', desc || ''));
-              tb.appendChild(tr);
-            };
-            const c = count(photos);
-            line(ct, '対象写真', photos.length, refs.length || others.length ? '参考図・PHOTO フォルダの外の画像は下に別に数える' : '', 'c-total');
-            line(ct, 'OK', c.ok, '信憑性確認・改ざん検知値と一致 (正常)');
-            line(ct, 'NG', c.ng, '画像と撮影日時の両方が一致しない', c.ng ? 'c-bad' : '');
-            line(ct, 'NG(画像)', c['ng-img'], '画像が一致しない', c['ng-img'] ? 'c-bad' : '');
-            line(ct, 'NG(撮影日時)', c['ng-date'], '撮影日時が一致しない', c['ng-date'] ? 'c-bad' : '');
-            if (c.partial) line(ct, '一部未照合', c.partial, 'レイヤー化写真の一部の画像だけ照合できた', 'c-part');
-            line(ct, '対象外', c.none, 'J-COMSIA 方式の信憑性確認・改ざん検知値が無い');
-            if (c.error) line(ct, '読めません', c.error, 'ファイルが壊れているなどで読めない');
-            cover.appendChild(ct);
-            if (refs.length || others.length) {
-              const brief = rows => {
-                const k = count(rows);
-                return [['OK', k.ok], ['NG', k.ng + k['ng-img'] + k['ng-date']], ['一部未照合', k.partial], ['対象外', k.none], ['読めません', k.error]]
-                  .filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join('・');
-              };
-              const et = el('table', 'pr-auth-count pr-auth-extra');
-              if (refs.length) line(et, '参考図 (PHOTO/DRA)', refs.length, brief(refs), count(refs).ng + count(refs)['ng-img'] + count(refs)['ng-date'] ? 'c-bad' : '');
-              if (others.length) line(et, 'PHOTO フォルダの外の画像', others.length, brief(others), count(others).ng + count(others)['ng-img'] + count(others)['ng-date'] ? 'c-bad' : '');
-              cover.appendChild(et);
-            }
-            const bad = [];
-            all.forEach((x, i) => { if (x.r && (/^ng/.test(x.r.status) || x.r.status === 'partial')) bad.push({ x, i }); });
-            if (AuthList.ngOnly) cover.appendChild(el('p', 'pr-auth-sum', bad.length ? 'NG・一部未照合の写真だけを印刷 (全件の明細は省く)' : 'NG・一部未照合の写真はありません。'));
-            const nt = document.querySelector('#overlay-auth .auth-note');
-            if (nt) {
-              const how = el('div', 'pr-auth-how');
-              how.appendChild(el('h2', '', '照合のしかた'));
-              how.appendChild(el('p', 'pr-auth-note', nt.textContent.replace(/\s+/g, ' ').trim()));
-              cover.appendChild(how);
-            }
-            box.appendChild(cover);
+    // ---- 表紙 ----
+    const cover = el('section', 'pr-auth-cover');
+    cover.appendChild(el('h1', '', 'デジタル工事写真　信憑性確認・改ざん検知結果'));
+    const it = el('table', 'pr-auth-info');
+    const addInfo = (k, v) => { if (!v) return; const tr = el('tr'); tr.appendChild(el('th', '', k)); tr.appendChild(el('td', '', v)); it.appendChild(tr); };
+    addInfo('出力日時', stamp);
+    addInfo(info.nameLabel || '工事名称', info.name);
+    addInfo('発注者', info.orderer);
+    addInfo('受注者', info.contractor);
+    addInfo('電子成果品', info.folder);
+    addInfo('出力ソフトウェア', 'Qolédé ' + APP_VERSION);
+    cover.appendChild(it);
+    cover.appendChild(el('h2', '', 'チェック結果'));
+    const ct = el('table', 'pr-auth-count');
+    const line = (tb, label, n, desc, cls) => {
+      const tr = el('tr', cls || '');
+      tr.appendChild(el('th', '', label));
+      tr.appendChild(el('td', 'c-n', String(n)));
+      tr.appendChild(el('td', 'c-u', '枚'));
+      tr.appendChild(el('td', 'c-d', desc || ''));
+      tb.appendChild(tr);
+    };
+    const c = count(photos);
+    line(ct, '対象写真', photos.length, refs.length || others.length ? '参考図・PHOTO フォルダの外の画像は下に別に数える' : '', 'c-total');
+    line(ct, 'OK', c.ok, '信憑性確認・改ざん検知値と一致 (正常)');
+    line(ct, 'NG', c.ng, '画像と撮影日時の両方が一致しない', c.ng ? 'c-bad' : '');
+    line(ct, 'NG(画像)', c['ng-img'], '画像が一致しない', c['ng-img'] ? 'c-bad' : '');
+    line(ct, 'NG(撮影日時)', c['ng-date'], '撮影日時が一致しない', c['ng-date'] ? 'c-bad' : '');
+    if (c.partial) line(ct, '一部未照合', c.partial, 'レイヤー化写真の一部の画像だけ照合できた', 'c-part');
+    line(ct, '対象外', c.none, 'J-COMSIA 方式の信憑性確認・改ざん検知値が無い');
+    if (c.error) line(ct, '読めません', c.error, 'ファイルが壊れているなどで読めない');
+    cover.appendChild(ct);
+    if (refs.length || others.length) {
+      const brief = rows => {
+        const k = count(rows);
+        return [['OK', k.ok], ['NG', k.ng + k['ng-img'] + k['ng-date']], ['一部未照合', k.partial], ['対象外', k.none], ['読めません', k.error]]
+          .filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join('・');
+      };
+      const et = el('table', 'pr-auth-count pr-auth-extra');
+      if (refs.length) line(et, '参考図 (PHOTO/DRA)', refs.length, brief(refs), count(refs).ng + count(refs)['ng-img'] + count(refs)['ng-date'] ? 'c-bad' : '');
+      if (others.length) line(et, 'PHOTO フォルダの外の画像', others.length, brief(others), count(others).ng + count(others)['ng-img'] + count(others)['ng-date'] ? 'c-bad' : '');
+      cover.appendChild(et);
+    }
+    const bad = [];
+    all.forEach((x, i) => { if (x.r && (/^ng/.test(x.r.status) || x.r.status === 'partial')) bad.push({ x, i }); });
+    if (AuthList.ngOnly) cover.appendChild(el('p', 'pr-auth-sum', bad.length ? 'NG・一部未照合の写真だけを印刷 (全件の明細は省く)' : 'NG・一部未照合の写真はありません。'));
+    const nt = document.querySelector('#overlay-auth .auth-note');
+    if (nt) {
+      const how = el('div', 'pr-auth-how');
+      how.appendChild(el('h2', '', '照合のしかた'));
+      how.appendChild(el('p', 'pr-auth-note', nt.textContent.replace(/\s+/g, ' ').trim()));
+      cover.appendChild(how);
+    }
+    box.appendChild(cover);
 
-            // ---- 表 (標準と詳しく) ----
-            const shot = v => String(v || '').replace(/^(\d{4}):(\d\d):(\d\d)/, '$1/$2/$3');
-            const shortName = x => /(^|\/)PHOTO\/(PIC|DRA)\/[^/]+$/i.test(x.path) ? x.path.split('/').pop() : x.path.split('/').slice(1).join('/') || x.path;
-            const table = (list, mode, heads) => {
-              const withTitle = list.some(t => t.x.title);
-              let cols = mode === 'detail'
-                ? [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル', 'c-path'], ['信憑性確認・改ざん検知', 'c-res'], ['画像', 'c-yn'], ['撮影日時の値', 'c-yn'], ['撮影日時', 'c-shot'], ['作成ソフト・備考', 'c-soft']]
-                : [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル名', 'c-file'], ['撮影日時', 'c-shot'], ['信憑性確認・改ざん検知', 'c-res']];
-              const keep = cols.map(cd => withTitle || cd[1] !== 'c-title');
-              cols = cols.filter((cd, k) => keep[k]);
-              const tb = el('table', 'pr-auth-tbl');
-              const th = el('thead'), hr = el('tr');
-              cols.forEach(cd => hr.appendChild(el('th', cd[1], cd[0])));
-              th.appendChild(hr);
-              tb.appendChild(th);
-              const body = el('tbody');
-              (heads ? AuthList.withHeads(list) : list).forEach(t => {
-                if (t.head !== undefined) {
-                  const tr = el('tr', 'pr-auth-head');
-                  const td = el('td', '', t.head);
-                  td.colSpan = cols.length;
-                  td.style.paddingLeft = (1.2 + t.depth * 3.5) + 'mm';
-                  tr.appendChild(td);
-                  body.appendChild(tr);
-                  return;
-                }
-                const { x, i } = t;
-                const cc = AuthList.cells(x, i);   // No.・場所・結果・画像・撮影日時の値・撮影日時・作成ソフト・備考
-                const vals = (mode === 'detail'
-                  ? [cc[0], x.title || '', cc[1], cc[2], cc[3], cc[4], shot(x.r && x.r.shotAt), cc[6]]
-                  : [cc[0], x.title || '', shortName(x), shot(x.r && x.r.shotAt), cc[2]]).filter((v, k) => keep[k]);
-                const tr = el('tr', AuthList.rowClass(x));
-                vals.forEach((v, k) => tr.appendChild(el('td', cols[k][1], v)));
-                body.appendChild(tr);
-              });
-              tb.appendChild(body);
-              return tb;
-            };
+    // ---- 表 (標準と詳しく) ----
+    const shot = v => String(v || '').replace(/^(\d{4}):(\d\d):(\d\d)/, '$1/$2/$3');
+    const shortName = x => /(^|\/)PHOTO\/(PIC|DRA)\/[^/]+$/i.test(x.path) ? x.path.split('/').pop() : x.path.split('/').slice(1).join('/') || x.path;
+    const table = (list, mode, heads) => {
+      const withTitle = list.some(t => t.x.title);
+      let cols = mode === 'detail'
+        ? [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル', 'c-path'], ['信憑性確認・改ざん検知', 'c-res'], ['画像', 'c-yn'], ['撮影日時の値', 'c-yn'], ['撮影日時', 'c-shot'], ['作成ソフト・備考', 'c-soft']]
+        : [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル名', 'c-file'], ['撮影日時', 'c-shot'], ['信憑性確認・改ざん検知', 'c-res']];
+      const keep = cols.map(cd => withTitle || cd[1] !== 'c-title');
+      cols = cols.filter((cd, k) => keep[k]);
+      const tb = el('table', 'pr-auth-tbl');
+      const th = el('thead'), hr = el('tr');
+      cols.forEach(cd => hr.appendChild(el('th', cd[1], cd[0])));
+      th.appendChild(hr);
+      tb.appendChild(th);
+      const body = el('tbody');
+      (heads ? AuthList.withHeads(list) : list).forEach(t => {
+        if (t.head !== undefined) {
+          const tr = el('tr', 'pr-auth-head');
+          const td = el('td', '', t.head);
+          td.colSpan = cols.length;
+          td.style.paddingLeft = (1.2 + t.depth * 3.5) + 'mm';
+          tr.appendChild(td);
+          body.appendChild(tr);
+          return;
+        }
+        const { x, i } = t;
+        const cc = AuthList.cells(x, i);   // No.・場所・結果・画像・撮影日時の値・撮影日時・作成ソフト・備考
+        const vals = (mode === 'detail'
+          ? [cc[0], x.title || '', cc[1], cc[2], cc[3], cc[4], shot(x.r && x.r.shotAt), cc[6]]
+          : [cc[0], x.title || '', shortName(x), shot(x.r && x.r.shotAt), cc[2]]).filter((v, k) => keep[k]);
+        const tr = el('tr', AuthList.rowClass(x));
+        vals.forEach((v, k) => tr.appendChild(el('td', cols[k][1], v)));
+        body.appendChild(tr);
+      });
+      tb.appendChild(body);
+      return tb;
+    };
 
-            // ---- 確認が必要な写真 (NG・一部未照合) ----
-            if (bad.length) {
-              const sec = el('section', 'pr-auth-bad');
-              sec.appendChild(el('h2', '', '確認が必要な写真 (NG・一部未照合)　' + bad.length + ' 枚'));
-              sec.appendChild(table(bad, 'detail', false));
-              box.appendChild(sec);
-            }
-            // ---- 明細 ----
-            if (!AuthList.ngOnly) {
-              const sec = el('section', 'pr-auth-list');
-              sec.appendChild(el('h2', '', '信憑性確認・改ざん検知結果 (明細)'));
-              sec.appendChild(table(all.map((x, i) => ({ x, i })), PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std', true));
-              box.appendChild(sec);
-            }
-            // 表紙に出せなかったものを知らせる (印刷は止めない)。markTarget より前に出して、紙には載せない
-            const warn = [];
-            if (!info.name) warn.push('工事名称 (INDEX_C.XML) が見つかりません');
-            if (photos.length && !photos.some(x => x.heads && x.heads.length)) warn.push('写真の分類 (PHOTO.XML) が読めないので、場所の名前順にします');
-            if (warn.length && typeof showToast === 'function') showToast('印刷: ' + warn.join('。') + '。', 'warning');
-            PrintUI.root.appendChild(box);
-            PrintUI.markTarget(PrintUI.root);
-            return true;
-          },
-          // 【追加 0.205】印刷の準備を始めたときと表示中のファイルが違えば中止する
-          checkSame(cur) {
-            const i = AppState.currentIndex;
-            const fd = (i >= 0 && i < AppState.files.length) ? AppState.files[i] : null;
-            // 【修正 0.207】開き直しの世代も比べる (別のファイルへ移って戻った場合も中止する)
-            if (fd !== cur.fd || AppState.previewToken !== cur.token) { const e = new Error('moved'); e.name = 'PrintMoved'; throw e; }
-          },
-          // パネルの「印刷」
-          async run() {
-            if (PrintUI.busy) return;
-            const cur = PrintUI.current();
-            if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUI.open(); return; }
-            PrintUI.busy = true;
-            cur.token = AppState.previewToken;   // 【追加 0.207】
-            const go = PrintUI.pop.querySelector('#pr-go');
-            if (go) { go.disabled = true; go.textContent = '準備しています…'; }
-            let ok = false;
-            try {
-              PrintUI.cleanup();
-              if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
-              else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
-              else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
-              else if (cur.kind === 'image') { await PrintUI.prepareImage(cur); ok = true; }   // 【変更 0.215】失敗は例外で止める
-              else if (cur.kind === 'ooxml') ok = await PrintUI.prepareOoxml(cur);
-              else ok = PrintUI.prepareLive(cur);
-              if (ok) PrintUI.checkSame(cur);
-            } catch (e) {
-              if (e && e.name === 'PrintMoved') showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
-              else { console.error(e); showToast('印刷の準備に失敗しました: ' + (e && e.message), 'error'); }
-              ok = false;
-            }
-            PrintUI.busy = false;
-            if (!ok) { PrintUI.cleanup(); if (go) { go.disabled = false; go.textContent = '印刷…'; } return; }
-            PrintUI.close();
-            PrintUI.prepared = true;
-            // 描画が反映されてから印刷画面を開く
-            await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
-            try { PrintUI.checkSame(cur); } catch (e) {
-              PrintUI.cleanup();
-              showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
-              return;
-            }
-            try { window.print(); } finally {
-              // Edge の印刷画面は閉じるまで戻ってこない。閉じた後で片付ける (afterprint と二重でも害は無い)
-              setTimeout(() => PrintUI.cleanup(), 0);
-            }
-          },
-          // パネルを通さずに印刷されたときの準備 (待たずにできることだけ)
-          prepareSync() {
-            const cur = PrintUI.current();
-            PrintUI.cleanup();
-            let ok = false;
-            if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
-            else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
-            else if (cur.kind === 'image') ok = PrintUI.prepareImageSync(cur);   // 【変更 0.215】
-            else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
-            else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUI.prepareLive(cur);
-            else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el, cur);
-            else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUI.snapshotCanvas(document.getElementById('view-pdf'), cur);
-            if (ok) PrintUI.prepared = true;
-            else PrintUI.cleanup();
-          }
-        };   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
+    // ---- 確認が必要な写真 (NG・一部未照合) ----
+    if (bad.length) {
+      const sec = el('section', 'pr-auth-bad');
+      sec.appendChild(el('h2', '', '確認が必要な写真 (NG・一部未照合)　' + bad.length + ' 枚'));
+      sec.appendChild(table(bad, 'detail', false));
+      box.appendChild(sec);
+    }
+    // ---- 明細 ----
+    if (!AuthList.ngOnly) {
+      const sec = el('section', 'pr-auth-list');
+      sec.appendChild(el('h2', '', '信憑性確認・改ざん検知結果 (明細)'));
+      sec.appendChild(table(all.map((x, i) => ({ x, i })), PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std', true));
+      box.appendChild(sec);
+    }
+    // 表紙に出せなかったものを知らせる (印刷は止めない)。markTarget より前に出して、紙には載せない
+    const warn = [];
+    if (!info.name) warn.push('工事名称 (INDEX_C.XML) が見つかりません');
+    if (photos.length && !photos.some(x => x.heads && x.heads.length)) warn.push('写真の分類 (PHOTO.XML) が読めないので、場所の名前順にします');
+    if (warn.length && typeof showToast === 'function') showToast('印刷: ' + warn.join('。') + '。', 'warning');
+    PrintUI.root.appendChild(box);
+    PrintUI.markTarget(PrintUI.root);
+    return true;
+  },
+  // 【追加 0.205】印刷の準備を始めたときと表示中のファイルが違えば中止する
+  checkSame(cur) {
+    const i = AppState.currentIndex;
+    const fd = (i >= 0 && i < AppState.files.length) ? AppState.files[i] : null;
+    // 【修正 0.207】開き直しの世代も比べる (別のファイルへ移って戻った場合も中止する)
+    if (fd !== cur.fd || AppState.previewToken !== cur.token) { const e = new Error('moved'); e.name = 'PrintMoved'; throw e; }
+  },
+  // パネルの「印刷」
+  async run() {
+    if (PrintUI.busy) return;
+    const cur = PrintUI.current();
+    if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUI.open(); return; }
+    PrintUI.busy = true;
+    cur.token = AppState.previewToken;   // 【追加 0.207】
+    const go = PrintUI.pop.querySelector('#pr-go');
+    if (go) { go.disabled = true; go.textContent = '準備しています…'; }
+    let ok = false;
+    try {
+      PrintUI.cleanup();
+      if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
+      else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
+      else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
+      else if (cur.kind === 'image') { await PrintUI.prepareImage(cur); ok = true; }   // 【変更 0.215】失敗は例外で止める
+      else if (cur.kind === 'ooxml') ok = await PrintUI.prepareOoxml(cur);
+      else ok = PrintUI.prepareLive(cur);
+      if (ok) PrintUI.checkSame(cur);
+    } catch (e) {
+      if (e && e.name === 'PrintMoved') showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
+      else { console.error(e); showToast('印刷の準備に失敗しました: ' + (e && e.message), 'error'); }
+      ok = false;
+    }
+    PrintUI.busy = false;
+    if (!ok) { PrintUI.cleanup(); if (go) { go.disabled = false; go.textContent = '印刷…'; } return; }
+    PrintUI.close();
+    PrintUI.prepared = true;
+    // 描画が反映されてから印刷画面を開く
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    try { PrintUI.checkSame(cur); } catch (e) {
+      PrintUI.cleanup();
+      showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
+      return;
+    }
+    try { window.print(); } finally {
+      // Edge の印刷画面は閉じるまで戻ってこない。閉じた後で片付ける (afterprint と二重でも害は無い)
+      setTimeout(() => PrintUI.cleanup(), 0);
+    }
+  },
+  // パネルを通さずに印刷されたときの準備 (待たずにできることだけ)
+  prepareSync() {
+    const cur = PrintUI.current();
+    PrintUI.cleanup();
+    let ok = false;
+    if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
+    else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
+    else if (cur.kind === 'image') ok = PrintUI.prepareImageSync(cur);   // 【変更 0.215】
+    else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
+    else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUI.prepareLive(cur);
+    else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el, cur);
+    else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUI.snapshotCanvas(document.getElementById('view-pdf'), cur);
+    if (ok) PrintUI.prepared = true;
+    else PrintUI.cleanup();
+  }
+};   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
 

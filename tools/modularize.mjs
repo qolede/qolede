@@ -22,10 +22,19 @@ for (const fi of info) {
   const starts = fi.sf.statements.filter(st =>
     ((ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) && st.name) || ts.isVariableStatement(st)).map(st => st.getStart(fi.sf));
   for (const p of starts.sort((a, b) => b - a)) text = text.slice(0, p) + 'export ' + text.slice(p);
-  // 字下げを外す
+  // 字下げを外す。【変更 0.299】複数行の文字 (テンプレート文字列など) の中の行は、中身が変わるので外さない
   if (indent) {
     const pad = ' '.repeat(indent);
-    text = text.split('\n').map(l => (l.startsWith(pad) ? l.slice(indent) : l.trimStart() === '' ? '' : l)).join('\n');
+    const sf2 = ts.createSourceFile(fi.file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    const keep = [];
+    const v = (n) => { if ((ts.isTemplateLiteral(n) || ts.isStringLiteral(n)) && n.getText(sf2).includes('\n')) keep.push([n.getStart(sf2), n.end]); ts.forEachChild(n, v); };
+    v(sf2);
+    let off = 0;
+    text = text.split('\n').map(l => {
+      const start = off; off += l.length + 1;
+      if (keep.some(([a, b]) => start > a && start < b)) return l;
+      return l.startsWith(pad) ? l.slice(indent) : l.trimStart() === '' ? '' : l;
+    }).join('\n');
   }
   // import
   const by = {};

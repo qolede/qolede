@@ -1,460 +1,461 @@
-        // -------------------------------------------------------------------------------------------------
-        // 【追加 0.131】BOM とバイト列から文字コードを推定する。
-        //
-        // 判定の順序・条件は FileInfo.detectCharset() と揃えてある。
-        //   ・BOM があればそれが答え
-        //   ・非 ASCII を 1 バイトも含まないなら、どの推定でも復号結果は同じ
-        //   ・ファイル「全体」が UTF-8 として妥当なときだけ UTF-8 とみなす。
-        //     先頭だけで判定すると、頭が ASCII で後半が Shift_JIS のファイル
-        //     (電子納品のテキストでは珍しくない) を UTF-8 と誤判定してしまう。
-        //   ・それ以外は従来どおり Shift_JIS
-        // 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
-        // 事実上ないので、この向きの誤判定は起きない。
-        function sniffTextEncoding(u8) {
-          if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
-          if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
-          if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
-          let hasNonAscii = false;
-          for (let i = 0; i < u8.length; i++) {
-            if (u8[i] >= 0x80) { hasNonAscii = true; break; }
-          }
-          if (!hasNonAscii) return 'utf-8';   // ASCII のみ: Shift_JIS で読んでも同一
-          try {
-            new TextDecoder('utf-8', { fatal: true }).decode(u8);
-            return 'utf-8';
-          } catch (e) {
-            return 'Shift_JIS';
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        // 【バグ修正 0.131】XML 宣言が無いテキストを常に Shift_JIS として読んでいた。
-        //
-        // 電子納品要領は Shift_JIS を前提にしているので既定としては妥当だが、
-        // 実務では BOM も宣言も持たない UTF-8 のテキスト (成果品に混ざる納品書き・
-        // メモ・CSV など) があり、それが必ず文字化けしていた。XML も、宣言が無い
-        // 場合の既定は仕様上 UTF-8 なので、Shift_JIS 決め打ちは正しくない。
-        // 判定できる材料 (BOM・バイト列) を使うようにする。
-        //
-        // あわせて FileReader を 2 回回すのをやめ、ArrayBuffer を 1 回読んで
-        // TextDecoder で復号する形にした (先頭 1KB と本体で二重に読んでいた)。
-        // BOM は宣言より優先する。UTF-16 の XML では、宣言を UTF-8 として
-        // 読もうとすると値に NUL が混ざり、TextDecoder が知らない名前になるため。
-        async function detectEncodingAndReadText(file) {
-          const u8 = new Uint8Array(await file.arrayBuffer());
-          const hasBom = (u8.length >= 2 && ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF))) ||
-            (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF);
-          let encoding = null;
-          if (!hasBom) {
-            const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(1024, u8.length)));
-            const m = head.match(/encoding\s*=\s*['"]([^'"]+)['"]/i);
-            if (m && m[1]) encoding = m[1];
-          }
-          if (!encoding) encoding = sniffTextEncoding(u8);
-          // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
-          // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。
-          let decoder = null;
-          try { decoder = new TextDecoder(encoding); } catch (e) {}
-          if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch (e) {} }
-          if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch (e) {} }
-          return decoder ? decoder.decode(u8) : '';
-        }
-        // -------------------------------------------------------------------------------------------------
-        const FileTypeConfig = {
-          doc: {
-            exts: ['pdf'],
-            icon: '📄'
-          },
-          image: {
-            exts: ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
-              'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
-              'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif'
-            ],
-            icon: '🖼'
-          },
-          cad: {
-            // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
-            exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc'],
-            icon: '📐'
-          },
-          // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)
-          office: {
-            exts: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot',
-              'pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm', 'ppt', 'pps', 'pot',
-              'jtd', 'jtt', 'jttc'],   // 【追加 0.247】一太郎 (本文だけの簡易表示)
-            icon: '📄'
-          },
-          // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
-          // 座標系の定義 (prj) も中身は文字。これら以外の拡張子でも、中身が文字なら
-          // 文字として表示する (PreviewStrategies.unsupported)。
-          text: {
-            exts: ['txt', 'text', 'log', 'csv', 'tsv', 'tab', 'md', 'markdown', 'json', 'yaml', 'yml', 'prj',
-              'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'],
-            icon: '📝'
-          }
-        };
-        // -------------------------------------------------------------------------------------------------
-        // 【追加 0.210】線画のアイコン (UIの洗練化_0209 の B-4)。
-        // 絵文字 (📁 📄 🖨 ⚙) は Windows の版や機種で絵柄が変わり、ファイルは種類にかかわらず 📄 だった。
-        // 16 の升目の線画を HTML に内蔵し、ファイルの種類で形と色を分ける (色は CSS の .qi-<種類>)。
-        const Icons = {
-          PAGE: '<path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
-            '<path d="M9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>',
-          SHAPES: {
-            folder: '<path d="M1.5 4a1 1 0 0 1 1-1h3.7l1.5 1.6h5.8a1 1 0 0 1 1 1V12.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="currentColor"/>' +
-              '<path d="M1.5 6.2h13" stroke="rgba(0,0,0,.25)" stroke-width="1"/>',
-            group: '<path d="M1.8 2.5h5.6l6.6 6.6-5 5-6.6-6.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>' +
-              '<circle cx="5" cy="5.6" r="1.2" fill="currentColor"/>',
-            photo: '<rect x="1.5" y="3" width="13" height="10" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
-              '<path d="M2.5 11.8l3.3-3.8 2.6 2.6 1.6-1.6 3.4 2.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
-              '<circle cx="10.6" cy="6" r="1.2" fill="currentColor"/>',
-            cad: 'PAGE<path d="M5.5 13V7.6l5.4 5.4z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>' +
-              '<path d="M6.8 11.6h1.6V10" fill="none" stroke="currentColor" stroke-width=".9"/>',
-            pdf: 'PAGE<rect x="3.5" y="9" width="9" height="3.6" fill="currentColor"/>' +
-              '<path d="M5.5 6.2h4" stroke="currentColor" stroke-width="1.1"/>',
-            sheet: 'PAGE<path d="M5.2 7h5.6v5.8H5.2zM5.2 8.9h5.6M5.2 10.8h5.6M7.8 7v5.8" fill="none" stroke="currentColor" stroke-width=".95"/>',
-            doc: 'PAGE<path d="M5.5 7h5M5.5 9h5M5.5 11h5M5.5 13h3" stroke="currentColor" stroke-width="1.1"/>',
-            slide: 'PAGE<rect x="5.2" y="7.2" width="5.6" height="4" rx=".4" fill="none" stroke="currentColor" stroke-width="1.1"/>' +
-              '<path d="M8 11.2v1.8" stroke="currentColor" stroke-width="1.1"/>',
-            xml: 'PAGE<path d="M6.6 7.6L5 9.6l1.6 2M9.4 7.6l1.6 2-1.6 2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/>',
-            text: 'PAGE<path d="M5.5 7h5M5.5 9h5M5.5 11h3.5" stroke="currentColor" stroke-width="1.1"/>',
-            archive: 'PAGE<path d="M7.5 2v1.2M8.5 3.4v1.2M7.5 4.8V6M8.5 6.2v1.2" stroke="currentColor" stroke-width="1"/>' +
-              '<rect x="6.6" y="8" width="2.8" height="3.2" rx=".5" fill="none" stroke="currentColor" stroke-width="1"/>',
-            other: 'PAGE',
-            print: '<path d="M4.5 6V2.2h7V6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
-              '<path d="M4.5 11.5H2.6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10.8a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
-              '<path d="M4.5 9.3h7v4.5h-7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>',
-            gear: '<circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
-              '<path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M3.5 12.5l1.3-1.3M11.2 4.8l1.3-1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
-              '<circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.2"/>'
-          },
-          // 【追加 0.213】表示の回転 (左へ・右へ)。kindOf() は返さないので、ファイルの種類とは混ざらない
-          ROT: '<path d="M3.2 9.2a5 5 0 1 0 1.5-4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
-            '<path d="M4.4 1.8v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',
-          html(kind, label) {
-            if (kind === 'rotl' || kind === 'rotr') {
-              return '<span class="qi qi-' + kind + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
-                '><svg viewBox="0 0 16 16" focusable="false"' + (kind === 'rotr' ? ' style="transform:scaleX(-1)"' : '') + '>' + Icons.ROT + '</svg></span>';
-            }
-            const k = Icons.SHAPES[kind] ? kind : 'other';
-            const body = Icons.SHAPES[k].replace('PAGE', Icons.PAGE);
-            return '<span class="qi qi-' + k + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
-              '><svg viewBox="0 0 16 16" focusable="false">' + body + '</svg></span>';
-          },
-          // ファイル名 (拡張子) から種類を決める
-          kindOf(name) {
-            const ext = String(name || '').split('.').pop().toLowerCase();
-            if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
-            if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
-            if (ext === 'pdf') return 'pdf';
-            if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab)$/.test(ext)) return 'sheet';
-            if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も
-            if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
-            if (/^(xml|dtd|xsl|xsd)$/.test(ext)) return 'xml';
-            if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
-            if (FileTypeConfig.text.exts.includes(ext)) return 'text';
-            return 'other';
-          }
-        };
-        // -------------------------------------------------------------------------------------------------
-        function getFileCategory(ext) {
-          for (const [type, config] of Object.entries(FileTypeConfig)) {
-            if (config.exts.includes(ext)) return type;
-          }
-          return 'unsupported';
-        }
-        // -------------------------------------------------------------------------------------------------
-        function findRecordNode(startNode, folderName) {
-          let p = startNode.parentNode;
-          let fileNode = null;
-          for (let i = 0; i < 6; i++) {
-            if (!p || p.nodeType !== 1) break;
-            let nName = p.nodeName.toUpperCase();
-            if (nName.includes("REC")) return p;
-            if (nName.includes("FILE") || nName.includes("ファイル")) fileNode = p;
-            const targetNames = [
-              "ALIGNMENT_GEOMETRY", "BIMCIM", "BORING", "BRG", "B_CHECK", "B_DEVICE",
-              "B_EXAM", "B_INST", "B_MANUAL", "B_SPC", "CHIKEI", "DATA", "DOC", "DOCUMENT",
-              "DRA", "DRAWING", "FACILITY", "GEOLOGICAL", "ICON", "IMAGE", "INSPECT",
-              "KASEN", "KITEN", "K_BOOK", "LANDSCAPING", "LOG", "MAINT", "MATERIAL",
-              "MEET", "MODEL", "NNICT", "ORG", "OTHRS", "OTHRSOYO", "PHOTO", "PIC", "PLAN",
-              "PROCESS", "REPORT", "REQUIREMENT", "REGISTER", "ROSEN", "SALVAGE",
-              "SCHEDULE", "SGTN", "SIT", "STRUCTURAL_MODEL", "SUIJUN", "SURVEY", "TEST",
-              "TS", "YOUCHI", "WORK"
-            ];
-            if (targetNames.includes(nName) || nName === folderName.toUpperCase()) {
-              if (fileNode && fileNode.parentNode) return fileNode.parentNode;
-              return p;
-            }
-            p = p.parentNode;
-          }
-          return fileNode ? fileNode.parentNode : startNode.parentNode;
-        }
-        // =================================================================================================
-        // 【v0.95】XML の分類項目からツリーの階層を作るための定義と抽出
-        //
-        // デジタル写真管理情報基準の「撮影工種区分」は
-        //   写真-大分類 → 写真区分 → 工種 → 種別 → 細別
-        // という入れ子になっている。このうち写真区分・工種・種別・細別は任意項目
-        // (基準表の「○」)なので、実データでは途中が空のことが多い。
-        // そのまま5階層掘ると「(未設定)」だらけになるため、
-        //   ・空の値は階層を作らずに詰める
-        //   ・値が1種類しかない階層は省く(optional 指定のもののみ)
-        // という方針でたたむ。
-        //
-        // タグ名は要領・ベンダによって日本語/ローマ字の揺れがあるため、
-        // 完全一致 → 部分一致 の順で拾う。葉要素だけを見るので、親要素の
-        // 「撮影工種区分」が「工種」に誤ヒットすることはない。
-        // =================================================================================================
-        const GROUP_SPECS = {
-          photo: {
-            label: '写真',
-            folders: ['photo'],
-            levels: [
-              // optional: 値が1種類しかなければこの階層自体を省く
-              { name: '写真-大分類', optional: true, tags: ['写真-大分類', '写真大分類', 'PHOTO-CLASS', 'PHOTOCLASS'] },
-              { name: '写真区分', tags: ['写真区分', 'PHOTO-DIVISION', 'PHOTODIVISION'] },
-              { name: '工種', tags: ['工種', 'KOSHU', 'WORK-TYPE', 'WORKTYPE'] },
-              { name: '種別', tags: ['種別', 'SYUBETU', 'SHUBETSU', 'TYPE-NAME'] },
-              { name: '細別', tags: ['細別', 'SAIBETU', 'SAIBETSU', 'DETAIL-NAME'] }
-            ],
-            // 基準に載っている並び。50音順ではなくこの順に出す。
-            order: {
-              '写真区分': ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
-                '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他']
-            }
-          },
-          // 打合せ簿は実フォルダではなく MEET.XML の「打合せ簿種類」で分かれる。
-          // 市販の電子納品ソフト(CALS Manager 等)の左ツリーと同じ見え方になる。
-          meet: {
-            label: '打合せ簿',
-            folders: ['meet'],
-            levels: [
-              // showEmpty: 基準が値を列挙している階層なので、0 件の種類も並べる。
-              // 「承諾は 0 件」自体が検査では情報になるため。
-              { name: '打合せ簿種類', showEmpty: true, tags: ['打合せ簿種類', '打合せ簿種別', 'MEET-TYPE', 'MEETTYPE'] },
-              { name: '管理区分', optional: true, tags: ['管理区分', 'KANRI-KUBUN'] }
-            ],
-            order: {
-              '打合せ簿種類': ['指示', '承諾', '協議', '提出', '提示', '報告', '通知', 'その他']
-            }
-          },
-          drawing: {
-            label: '図面',
-            folders: ['drawing', 'drawingf', 'drawings', 'draw'],
-            levels: [
-              { name: '図面種類', tags: ['図面種類', '図面種別', 'DRAWING-TYPE', 'DRAWINGTYPE'] },
-              { name: '追加図面種類', optional: true, tags: ['追加図面種類', 'ADDITIONAL-DRAWING-TYPE'] },
-              // 【修正 0.104】図面管理項目での名称は「対象工種」。写真の「工種」とは
-              // 別の項目なので、階層名もそのとおりに出す (値がコードのとき前に付く)。
-              { name: '対象工種', tags: ['対象工種', '工種', 'KOSHU', 'WORK-TYPE'] }
-            ],
-            order: {}
-          }
-        };
+import { escapeHtml } from './00-prelude.js';
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.131】BOM とバイト列から文字コードを推定する。
+//
+// 判定の順序・条件は FileInfo.detectCharset() と揃えてある。
+//   ・BOM があればそれが答え
+//   ・非 ASCII を 1 バイトも含まないなら、どの推定でも復号結果は同じ
+//   ・ファイル「全体」が UTF-8 として妥当なときだけ UTF-8 とみなす。
+//     先頭だけで判定すると、頭が ASCII で後半が Shift_JIS のファイル
+//     (電子納品のテキストでは珍しくない) を UTF-8 と誤判定してしまう。
+//   ・それ以外は従来どおり Shift_JIS
+// 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
+// 事実上ないので、この向きの誤判定は起きない。
+export function sniffTextEncoding(u8) {
+  if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
+  if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
+  if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
+  let hasNonAscii = false;
+  for (let i = 0; i < u8.length; i++) {
+    if (u8[i] >= 0x80) { hasNonAscii = true; break; }
+  }
+  if (!hasNonAscii) return 'utf-8';   // ASCII のみ: Shift_JIS で読んでも同一
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(u8);
+    return 'utf-8';
+  } catch (e) {
+    return 'Shift_JIS';
+  }
+}
+// -------------------------------------------------------------------------------------------------
+// 【バグ修正 0.131】XML 宣言が無いテキストを常に Shift_JIS として読んでいた。
+//
+// 電子納品要領は Shift_JIS を前提にしているので既定としては妥当だが、
+// 実務では BOM も宣言も持たない UTF-8 のテキスト (成果品に混ざる納品書き・
+// メモ・CSV など) があり、それが必ず文字化けしていた。XML も、宣言が無い
+// 場合の既定は仕様上 UTF-8 なので、Shift_JIS 決め打ちは正しくない。
+// 判定できる材料 (BOM・バイト列) を使うようにする。
+//
+// あわせて FileReader を 2 回回すのをやめ、ArrayBuffer を 1 回読んで
+// TextDecoder で復号する形にした (先頭 1KB と本体で二重に読んでいた)。
+// BOM は宣言より優先する。UTF-16 の XML では、宣言を UTF-8 として
+// 読もうとすると値に NUL が混ざり、TextDecoder が知らない名前になるため。
+export async function detectEncodingAndReadText(file) {
+  const u8 = new Uint8Array(await file.arrayBuffer());
+  const hasBom = (u8.length >= 2 && ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF))) ||
+    (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF);
+  let encoding = null;
+  if (!hasBom) {
+    const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(1024, u8.length)));
+    const m = head.match(/encoding\s*=\s*['"]([^'"]+)['"]/i);
+    if (m && m[1]) encoding = m[1];
+  }
+  if (!encoding) encoding = sniffTextEncoding(u8);
+  // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
+  // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。
+  let decoder = null;
+  try { decoder = new TextDecoder(encoding); } catch (e) {}
+  if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch (e) {} }
+  if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch (e) {} }
+  return decoder ? decoder.decode(u8) : '';
+}
+// -------------------------------------------------------------------------------------------------
+export const FileTypeConfig = {
+  doc: {
+    exts: ['pdf'],
+    icon: '📄'
+  },
+  image: {
+    exts: ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
+      'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
+      'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif'
+    ],
+    icon: '🖼'
+  },
+  cad: {
+    // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
+    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc'],
+    icon: '📐'
+  },
+  // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)
+  office: {
+    exts: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot',
+      'pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm', 'ppt', 'pps', 'pot',
+      'jtd', 'jtt', 'jttc'],   // 【追加 0.247】一太郎 (本文だけの簡易表示)
+    icon: '📄'
+  },
+  // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
+  // 座標系の定義 (prj) も中身は文字。これら以外の拡張子でも、中身が文字なら
+  // 文字として表示する (PreviewStrategies.unsupported)。
+  text: {
+    exts: ['txt', 'text', 'log', 'csv', 'tsv', 'tab', 'md', 'markdown', 'json', 'yaml', 'yml', 'prj',
+      'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'],
+    icon: '📝'
+  }
+};
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.210】線画のアイコン (UIの洗練化_0209 の B-4)。
+// 絵文字 (📁 📄 🖨 ⚙) は Windows の版や機種で絵柄が変わり、ファイルは種類にかかわらず 📄 だった。
+// 16 の升目の線画を HTML に内蔵し、ファイルの種類で形と色を分ける (色は CSS の .qi-<種類>)。
+export const Icons = {
+  PAGE: '<path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
+    '<path d="M9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>',
+  SHAPES: {
+    folder: '<path d="M1.5 4a1 1 0 0 1 1-1h3.7l1.5 1.6h5.8a1 1 0 0 1 1 1V12.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="currentColor"/>' +
+      '<path d="M1.5 6.2h13" stroke="rgba(0,0,0,.25)" stroke-width="1"/>',
+    group: '<path d="M1.8 2.5h5.6l6.6 6.6-5 5-6.6-6.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>' +
+      '<circle cx="5" cy="5.6" r="1.2" fill="currentColor"/>',
+    photo: '<rect x="1.5" y="3" width="13" height="10" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
+      '<path d="M2.5 11.8l3.3-3.8 2.6 2.6 1.6-1.6 3.4 2.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<circle cx="10.6" cy="6" r="1.2" fill="currentColor"/>',
+    cad: 'PAGE<path d="M5.5 13V7.6l5.4 5.4z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>' +
+      '<path d="M6.8 11.6h1.6V10" fill="none" stroke="currentColor" stroke-width=".9"/>',
+    pdf: 'PAGE<rect x="3.5" y="9" width="9" height="3.6" fill="currentColor"/>' +
+      '<path d="M5.5 6.2h4" stroke="currentColor" stroke-width="1.1"/>',
+    sheet: 'PAGE<path d="M5.2 7h5.6v5.8H5.2zM5.2 8.9h5.6M5.2 10.8h5.6M7.8 7v5.8" fill="none" stroke="currentColor" stroke-width=".95"/>',
+    doc: 'PAGE<path d="M5.5 7h5M5.5 9h5M5.5 11h5M5.5 13h3" stroke="currentColor" stroke-width="1.1"/>',
+    slide: 'PAGE<rect x="5.2" y="7.2" width="5.6" height="4" rx=".4" fill="none" stroke="currentColor" stroke-width="1.1"/>' +
+      '<path d="M8 11.2v1.8" stroke="currentColor" stroke-width="1.1"/>',
+    xml: 'PAGE<path d="M6.6 7.6L5 9.6l1.6 2M9.4 7.6l1.6 2-1.6 2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/>',
+    text: 'PAGE<path d="M5.5 7h5M5.5 9h5M5.5 11h3.5" stroke="currentColor" stroke-width="1.1"/>',
+    archive: 'PAGE<path d="M7.5 2v1.2M8.5 3.4v1.2M7.5 4.8V6M8.5 6.2v1.2" stroke="currentColor" stroke-width="1"/>' +
+      '<rect x="6.6" y="8" width="2.8" height="3.2" rx=".5" fill="none" stroke="currentColor" stroke-width="1"/>',
+    other: 'PAGE',
+    print: '<path d="M4.5 6V2.2h7V6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<path d="M4.5 11.5H2.6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10.8a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<path d="M4.5 9.3h7v4.5h-7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>',
+    gear: '<circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
+      '<path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M3.5 12.5l1.3-1.3M11.2 4.8l1.3-1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
+      '<circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.2"/>'
+  },
+  // 【追加 0.213】表示の回転 (左へ・右へ)。kindOf() は返さないので、ファイルの種類とは混ざらない
+  ROT: '<path d="M3.2 9.2a5 5 0 1 0 1.5-4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
+    '<path d="M4.4 1.8v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',
+  html(kind, label) {
+    if (kind === 'rotl' || kind === 'rotr') {
+      return '<span class="qi qi-' + kind + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
+        '><svg viewBox="0 0 16 16" focusable="false"' + (kind === 'rotr' ? ' style="transform:scaleX(-1)"' : '') + '>' + Icons.ROT + '</svg></span>';
+    }
+    const k = Icons.SHAPES[kind] ? kind : 'other';
+    const body = Icons.SHAPES[k].replace('PAGE', Icons.PAGE);
+    return '<span class="qi qi-' + k + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
+      '><svg viewBox="0 0 16 16" focusable="false">' + body + '</svg></span>';
+  },
+  // ファイル名 (拡張子) から種類を決める
+  kindOf(name) {
+    const ext = String(name || '').split('.').pop().toLowerCase();
+    if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
+    if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
+    if (ext === 'pdf') return 'pdf';
+    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab)$/.test(ext)) return 'sheet';
+    if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も
+    if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
+    if (/^(xml|dtd|xsl|xsd)$/.test(ext)) return 'xml';
+    if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
+    if (FileTypeConfig.text.exts.includes(ext)) return 'text';
+    return 'other';
+  }
+};
+// -------------------------------------------------------------------------------------------------
+export function getFileCategory(ext) {
+  for (const [type, config] of Object.entries(FileTypeConfig)) {
+    if (config.exts.includes(ext)) return type;
+  }
+  return 'unsupported';
+}
+// -------------------------------------------------------------------------------------------------
+export function findRecordNode(startNode, folderName) {
+  let p = startNode.parentNode;
+  let fileNode = null;
+  for (let i = 0; i < 6; i++) {
+    if (!p || p.nodeType !== 1) break;
+    let nName = p.nodeName.toUpperCase();
+    if (nName.includes("REC")) return p;
+    if (nName.includes("FILE") || nName.includes("ファイル")) fileNode = p;
+    const targetNames = [
+      "ALIGNMENT_GEOMETRY", "BIMCIM", "BORING", "BRG", "B_CHECK", "B_DEVICE",
+      "B_EXAM", "B_INST", "B_MANUAL", "B_SPC", "CHIKEI", "DATA", "DOC", "DOCUMENT",
+      "DRA", "DRAWING", "FACILITY", "GEOLOGICAL", "ICON", "IMAGE", "INSPECT",
+      "KASEN", "KITEN", "K_BOOK", "LANDSCAPING", "LOG", "MAINT", "MATERIAL",
+      "MEET", "MODEL", "NNICT", "ORG", "OTHRS", "OTHRSOYO", "PHOTO", "PIC", "PLAN",
+      "PROCESS", "REPORT", "REQUIREMENT", "REGISTER", "ROSEN", "SALVAGE",
+      "SCHEDULE", "SGTN", "SIT", "STRUCTURAL_MODEL", "SUIJUN", "SURVEY", "TEST",
+      "TS", "YOUCHI", "WORK"
+    ];
+    if (targetNames.includes(nName) || nName === folderName.toUpperCase()) {
+      if (fileNode && fileNode.parentNode) return fileNode.parentNode;
+      return p;
+    }
+    p = p.parentNode;
+  }
+  return fileNode ? fileNode.parentNode : startNode.parentNode;
+}
+// =================================================================================================
+// 【v0.95】XML の分類項目からツリーの階層を作るための定義と抽出
+//
+// デジタル写真管理情報基準の「撮影工種区分」は
+//   写真-大分類 → 写真区分 → 工種 → 種別 → 細別
+// という入れ子になっている。このうち写真区分・工種・種別・細別は任意項目
+// (基準表の「○」)なので、実データでは途中が空のことが多い。
+// そのまま5階層掘ると「(未設定)」だらけになるため、
+//   ・空の値は階層を作らずに詰める
+//   ・値が1種類しかない階層は省く(optional 指定のもののみ)
+// という方針でたたむ。
+//
+// タグ名は要領・ベンダによって日本語/ローマ字の揺れがあるため、
+// 完全一致 → 部分一致 の順で拾う。葉要素だけを見るので、親要素の
+// 「撮影工種区分」が「工種」に誤ヒットすることはない。
+// =================================================================================================
+export const GROUP_SPECS = {
+  photo: {
+    label: '写真',
+    folders: ['photo'],
+    levels: [
+      // optional: 値が1種類しかなければこの階層自体を省く
+      { name: '写真-大分類', optional: true, tags: ['写真-大分類', '写真大分類', 'PHOTO-CLASS', 'PHOTOCLASS'] },
+      { name: '写真区分', tags: ['写真区分', 'PHOTO-DIVISION', 'PHOTODIVISION'] },
+      { name: '工種', tags: ['工種', 'KOSHU', 'WORK-TYPE', 'WORKTYPE'] },
+      { name: '種別', tags: ['種別', 'SYUBETU', 'SHUBETSU', 'TYPE-NAME'] },
+      { name: '細別', tags: ['細別', 'SAIBETU', 'SAIBETSU', 'DETAIL-NAME'] }
+    ],
+    // 基準に載っている並び。50音順ではなくこの順に出す。
+    order: {
+      '写真区分': ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
+        '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他']
+    }
+  },
+  // 打合せ簿は実フォルダではなく MEET.XML の「打合せ簿種類」で分かれる。
+  // 市販の電子納品ソフト(CALS Manager 等)の左ツリーと同じ見え方になる。
+  meet: {
+    label: '打合せ簿',
+    folders: ['meet'],
+    levels: [
+      // showEmpty: 基準が値を列挙している階層なので、0 件の種類も並べる。
+      // 「承諾は 0 件」自体が検査では情報になるため。
+      { name: '打合せ簿種類', showEmpty: true, tags: ['打合せ簿種類', '打合せ簿種別', 'MEET-TYPE', 'MEETTYPE'] },
+      { name: '管理区分', optional: true, tags: ['管理区分', 'KANRI-KUBUN'] }
+    ],
+    order: {
+      '打合せ簿種類': ['指示', '承諾', '協議', '提出', '提示', '報告', '通知', 'その他']
+    }
+  },
+  drawing: {
+    label: '図面',
+    folders: ['drawing', 'drawingf', 'drawings', 'draw'],
+    levels: [
+      { name: '図面種類', tags: ['図面種類', '図面種別', 'DRAWING-TYPE', 'DRAWINGTYPE'] },
+      { name: '追加図面種類', optional: true, tags: ['追加図面種類', 'ADDITIONAL-DRAWING-TYPE'] },
+      // 【修正 0.104】図面管理項目での名称は「対象工種」。写真の「工種」とは
+      // 別の項目なので、階層名もそのとおりに出す (値がコードのとき前に付く)。
+      { name: '対象工種', tags: ['対象工種', '工種', 'KOSHU', 'WORK-TYPE'] }
+    ],
+    order: {}
+  }
+};
 
-        // フォルダ名から適用する分類定義を選ぶ
-        function groupSpecForFolder(folderName) {
-          const f = String(folderName || '').toLowerCase();
-          for (const key in GROUP_SPECS) {
-            if (GROUP_SPECS[key].folders.includes(f)) return { key: key, spec: GROUP_SPECS[key] };
-          }
-          return null;
-        }
+// フォルダ名から適用する分類定義を選ぶ
+export function groupSpecForFolder(folderName) {
+  const f = String(folderName || '').toLowerCase();
+  for (const key in GROUP_SPECS) {
+    if (GROUP_SPECS[key].folders.includes(f)) return { key: key, spec: GROUP_SPECS[key] };
+  }
+  return null;
+}
 
-        // 【性能改善 0.104】レコード配下の葉ノード列は、属性HTML・表題・分類パス・
-        // 管理項目一覧の 4〜5 か所で同じものを作り直していた。1 レコードにつき
-        // querySelectorAll を 5 回走らせることになり、写真 1 万枚規模では
-        // 読み込み時間に効く。レコードノードごとに 1 回だけ作って使い回す。
-        // WeakMap なので XML を捨てたときの解放を妨げない。
-        const _recordLeafCache = new WeakMap();
-        function recordLeaves(node) {
-          if (!node) return [];
-          let v = _recordLeafCache.get(node);
-          if (v === undefined) {
-            v = Array.from(node.querySelectorAll('*')).filter(el => el.children.length === 0);
-            _recordLeafCache.set(node, v);
-          }
-          return v;
-        }
-        // タグ名の大文字化も、同じ葉に対して階層数×タグ候補数だけ繰り返していた。
-        // 葉の配列ごとに 1 回だけ作る (recordLeaves は同じ配列を返すのでヒットする)。
-        const _upperNameCache = new WeakMap();
-        function leafUpperNames(leaves) {
-          let u = _upperNameCache.get(leaves);
-          if (u === undefined) {
-            u = leaves.map(l => l.nodeName.toUpperCase());
-            _upperNameCache.set(leaves, u);
-          }
-          return u;
-        }
+// 【性能改善 0.104】レコード配下の葉ノード列は、属性HTML・表題・分類パス・
+// 管理項目一覧の 4〜5 か所で同じものを作り直していた。1 レコードにつき
+// querySelectorAll を 5 回走らせることになり、写真 1 万枚規模では
+// 読み込み時間に効く。レコードノードごとに 1 回だけ作って使い回す。
+// WeakMap なので XML を捨てたときの解放を妨げない。
+export const _recordLeafCache = new WeakMap();
+export function recordLeaves(node) {
+  if (!node) return [];
+  let v = _recordLeafCache.get(node);
+  if (v === undefined) {
+    v = Array.from(node.querySelectorAll('*')).filter(el => el.children.length === 0);
+    _recordLeafCache.set(node, v);
+  }
+  return v;
+}
+// タグ名の大文字化も、同じ葉に対して階層数×タグ候補数だけ繰り返していた。
+// 葉の配列ごとに 1 回だけ作る (recordLeaves は同じ配列を返すのでヒットする)。
+export const _upperNameCache = new WeakMap();
+export function leafUpperNames(leaves) {
+  let u = _upperNameCache.get(leaves);
+  if (u === undefined) {
+    u = leaves.map(l => l.nodeName.toUpperCase());
+    _upperNameCache.set(leaves, u);
+  }
+  return u;
+}
 
-        // レコードから 1 階層分の値を取り出す (完全一致 → 部分一致)
-        function pickLevelValue(leaves, tags) {
-          const names = leafUpperNames(leaves);
-          for (const t of tags) {
-            const up = t.toUpperCase();
-            for (let i = 0; i < leaves.length; i++) {
-              if (names[i] === up) {
-                const v = leaves[i].textContent.trim().replace(/ /g, ' ');
-                if (v) return v;
-              }
-            }
-          }
-          // 部分一致は誤ヒットしやすいので、タグ名が短いものを優先する
-          let best = null;
-          for (const t of tags) {
-            const up = t.toUpperCase();
-            for (let i = 0; i < leaves.length; i++) {
-              const nn = names[i];
-              if (nn !== up && nn.includes(up)) {
-                const v = leaves[i].textContent.trim().replace(/ /g, ' ');
-                if (v && (!best || nn.length < best.len)) best = { val: v, len: nn.length };
-              }
-            }
-          }
-          return best ? best.val : '';
-        }
+// レコードから 1 階層分の値を取り出す (完全一致 → 部分一致)
+export function pickLevelValue(leaves, tags) {
+  const names = leafUpperNames(leaves);
+  for (const t of tags) {
+    const up = t.toUpperCase();
+    for (let i = 0; i < leaves.length; i++) {
+      if (names[i] === up) {
+        const v = leaves[i].textContent.trim().replace(/ /g, ' ');
+        if (v) return v;
+      }
+    }
+  }
+  // 部分一致は誤ヒットしやすいので、タグ名が短いものを優先する
+  let best = null;
+  for (const t of tags) {
+    const up = t.toUpperCase();
+    for (let i = 0; i < leaves.length; i++) {
+      const nn = names[i];
+      if (nn !== up && nn.includes(up)) {
+        const v = leaves[i].textContent.trim().replace(/ /g, ' ');
+        if (v && (!best || nn.length < best.len)) best = { val: v, len: nn.length };
+      }
+    }
+  }
+  return best ? best.val : '';
+}
 
-        // レコード 1 件から分類パスを作る。空の階層は詰める。
-        function extractGroupPath(recordNode, folderName) {
-          if (!recordNode) return null;
-          let hit = groupSpecForFolder(folderName);
-          const leaves = recordLeaves(recordNode);
-          const run = (key, spec) => {
-            const vals = spec.levels.map(lv => pickLevelValue(leaves, lv.tags));
-            return vals.some(v => v) ? { key: key, values: vals } : null;
-          };
-          if (hit) {
-            const r = run(hit.key, hit.spec);
-            if (r) return r;
-          }
-          // フォルダ名で決まらない場合 (要領外の構成) は全定義を試す
-          for (const key in GROUP_SPECS) {
-            if (hit && key === hit.key) continue;
-            const r = run(key, GROUP_SPECS[key]);
-            if (r) return r;
-          }
-          return null;
-        }
+// レコード 1 件から分類パスを作る。空の階層は詰める。
+export function extractGroupPath(recordNode, folderName) {
+  if (!recordNode) return null;
+  let hit = groupSpecForFolder(folderName);
+  const leaves = recordLeaves(recordNode);
+  const run = (key, spec) => {
+    const vals = spec.levels.map(lv => pickLevelValue(leaves, lv.tags));
+    return vals.some(v => v) ? { key: key, values: vals } : null;
+  };
+  if (hit) {
+    const r = run(hit.key, hit.spec);
+    if (r) return r;
+  }
+  // フォルダ名で決まらない場合 (要領外の構成) は全定義を試す
+  for (const key in GROUP_SPECS) {
+    if (hit && key === hit.key) continue;
+    const r = run(key, GROUP_SPECS[key]);
+    if (r) return r;
+  }
+  return null;
+}
 
-        // -------------------------------------------------------------------------------------------------
-        function extractAttributesHtml(recordNode, actualFileName) {
-          if (!recordNode) return "";
-          let html = `<div class="attr-row attr-header">属性情報: ${escapeHtml(actualFileName)}</div>`;
-          const leaves = recordLeaves(recordNode);
-          for (let leaf of leaves) {
-            let val = leaf.textContent.trim().replace(/ /g, ' ');
-            if (val) {
-              let upperNodeName = leaf.nodeName.toUpperCase();
-              let pName = leaf.parentNode ? leaf.parentNode.nodeName.toUpperCase() : "";
-              let isRefFile = false;
-              if (val.includes('.') && val.toLowerCase() !== actualFileName.toLowerCase()) {
-                if (upperNodeName.includes('REF') || upperNodeName.includes('参考') || pName.includes('REF') || pName.includes('参考')) {
-                  isRefFile = true;
-                }
-              }
-              if (isRefFile) {
-                html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> <button class="ref-jump-btn" data-filename="${escapeHtml(val)}">🗺️ ${escapeHtml(val)} を開く</button></div>`;
-              } else {
-                html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> ${escapeHtml(val)}</div>`;
-              }
-            }
-          }
-          return html;
+// -------------------------------------------------------------------------------------------------
+export function extractAttributesHtml(recordNode, actualFileName) {
+  if (!recordNode) return "";
+  let html = `<div class="attr-row attr-header">属性情報: ${escapeHtml(actualFileName)}</div>`;
+  const leaves = recordLeaves(recordNode);
+  for (let leaf of leaves) {
+    let val = leaf.textContent.trim().replace(/ /g, ' ');
+    if (val) {
+      let upperNodeName = leaf.nodeName.toUpperCase();
+      let pName = leaf.parentNode ? leaf.parentNode.nodeName.toUpperCase() : "";
+      let isRefFile = false;
+      if (val.includes('.') && val.toLowerCase() !== actualFileName.toLowerCase()) {
+        if (upperNodeName.includes('REF') || upperNodeName.includes('参考') || pName.includes('REF') || pName.includes('参考')) {
+          isRefFile = true;
         }
-        // -------------------------------------------------------------------------------------------------
-        // 【v0.98】管理項目一覧表のために、レコードを [タグ名, 値] の配列で取り出す。
-        // extractAttributesHtml() は表示用 HTML を作ってしまうので、表に流し込めない。
-        // 同じタグが複数回出てくる場合(参考図など)は「タグ名(2)」として区別する。
-        function extractRecordFields(recordNode) {
-          if (!recordNode) return null;
-          const out = [];
-          const seen = new Map();
-          const leaves = recordLeaves(recordNode);
-          for (const leaf of leaves) {
-            const val = leaf.textContent.trim().replace(/ /g, ' ');
-            if (!val) continue;
-            let tag = leaf.nodeName;
-            const n = (seen.get(tag) || 0) + 1;
-            seen.set(tag, n);
-            if (n > 1) tag = tag + '(' + n + ')';
-            out.push([tag, val]);
-          }
-          return out.length ? out : null;
-        }
-        // -------------------------------------------------------------------------------------------------
-        function extractFolderAttributesHtml(xmlDoc, folderName) {
-          let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
-          let root = xmlDoc.documentElement;
-          const leaves = Array.from(root.querySelectorAll('*')).filter(el => {
-            if (el.children.length > 0) return false;
-            let p = el.parentNode;
-            let depth = 0;
-            while (p && p !== root) {
-              depth++;
-              if (p.nodeName.toUpperCase().includes('REC') || p.nodeName.toUpperCase() === 'FILE') return false;
-              p = p.parentNode;
-            }
-            if (depth > 2) return false;
-            return true;
-          });
-          for (let leaf of leaves) {
-            let val = leaf.textContent.trim().replace(/ /g, ' ');
-            if (val) {
-              html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> ${escapeHtml(val)}</div>`;
-            }
-          }
-          return html;
-        }
-        // -------------------------------------------------------------------------------------------------
-        function extractSmartLabel(recordNode, actualFileName) {
-          if (!recordNode) return null;
-          const leaves = recordLeaves(recordNode);
-          const typeTags = ["CLASS", "TYPE", "種類", "区分", "工種"];
-          const titleTags = ["TITLE", "名称", "タイトル", "DRAWING", "図面", "SUBJECT", "被写体", "件名", "品名"];
-          const jpnNameTags = ["JPN", "日本語名"];
-          const contTags = ["CONT", "内容", "DESC", "説明", "概要"];
-          let foundType = "";
-          let foundTitle = "";
-          let foundJpnName = "";
-          let foundCont = "";
-          for (let leaf of leaves) {
-            let nName = leaf.nodeName.toUpperCase();
-            let val = leaf.textContent.trim().replace(/ /g, ' ');
-            if (!val || val === actualFileName) continue;
-            let lowerVal = val.toLowerCase();
-            const exts = ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
-              'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',
-              'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
-              '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc'
-            ];
-            if (exts.some(ext => lowerVal.endsWith(ext))) continue;
-            if (!foundType && typeTags.some(t => nName.includes(t))) {
-              foundType = val;
-              continue;
-            }
-            if (!foundJpnName && jpnNameTags.some(t => nName.includes(t))) {
-              foundJpnName = val;
-              continue;
-            }
-            if (!foundTitle && (titleTags.some(t => nName.includes(t)) || (nName.includes("NAME") && !nName.includes("FILE_NAME") && !nName.includes("DIR_NAME")))) {
-              foundTitle = val;
-              continue;
-            }
-            if (!foundCont && contTags.some(t => nName.includes(t))) {
-              foundCont = val;
-              continue;
-            }
-          }
-          let descParts = [];
-          if (foundTitle) descParts.push(foundTitle);
-          if (foundJpnName && !descParts.includes(foundJpnName)) descParts.push(foundJpnName);
-          if (foundCont && !descParts.includes(foundCont)) descParts.push(foundCont);
-          const title = descParts.join("：");
-          // 【v1.00】種類と表題を分けて返す。呼び出し側で使い分けるため。
-          //   ・ツリー(フォルダ表示)      … [種類] 表題
-          //   ・ツリー(分類表示)          … 表題だけ (種類は親ノードが示している)
-          //   ・サムネイルのキャプション  … 表題だけ (幅が狭い)
-          return { type: foundType, title: title,
-            full: (foundType ? '[' + foundType + ']' : '') + (foundType && title ? ' ' : '') + title };
-        }
+      }
+      if (isRefFile) {
+        html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> <button class="ref-jump-btn" data-filename="${escapeHtml(val)}">🗺️ ${escapeHtml(val)} を開く</button></div>`;
+      } else {
+        html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> ${escapeHtml(val)}</div>`;
+      }
+    }
+  }
+  return html;
+}
+// -------------------------------------------------------------------------------------------------
+// 【v0.98】管理項目一覧表のために、レコードを [タグ名, 値] の配列で取り出す。
+// extractAttributesHtml() は表示用 HTML を作ってしまうので、表に流し込めない。
+// 同じタグが複数回出てくる場合(参考図など)は「タグ名(2)」として区別する。
+export function extractRecordFields(recordNode) {
+  if (!recordNode) return null;
+  const out = [];
+  const seen = new Map();
+  const leaves = recordLeaves(recordNode);
+  for (const leaf of leaves) {
+    const val = leaf.textContent.trim().replace(/ /g, ' ');
+    if (!val) continue;
+    let tag = leaf.nodeName;
+    const n = (seen.get(tag) || 0) + 1;
+    seen.set(tag, n);
+    if (n > 1) tag = tag + '(' + n + ')';
+    out.push([tag, val]);
+  }
+  return out.length ? out : null;
+}
+// -------------------------------------------------------------------------------------------------
+export function extractFolderAttributesHtml(xmlDoc, folderName) {
+  let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
+  let root = xmlDoc.documentElement;
+  const leaves = Array.from(root.querySelectorAll('*')).filter(el => {
+    if (el.children.length > 0) return false;
+    let p = el.parentNode;
+    let depth = 0;
+    while (p && p !== root) {
+      depth++;
+      if (p.nodeName.toUpperCase().includes('REC') || p.nodeName.toUpperCase() === 'FILE') return false;
+      p = p.parentNode;
+    }
+    if (depth > 2) return false;
+    return true;
+  });
+  for (let leaf of leaves) {
+    let val = leaf.textContent.trim().replace(/ /g, ' ');
+    if (val) {
+      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> ${escapeHtml(val)}</div>`;
+    }
+  }
+  return html;
+}
+// -------------------------------------------------------------------------------------------------
+export function extractSmartLabel(recordNode, actualFileName) {
+  if (!recordNode) return null;
+  const leaves = recordLeaves(recordNode);
+  const typeTags = ["CLASS", "TYPE", "種類", "区分", "工種"];
+  const titleTags = ["TITLE", "名称", "タイトル", "DRAWING", "図面", "SUBJECT", "被写体", "件名", "品名"];
+  const jpnNameTags = ["JPN", "日本語名"];
+  const contTags = ["CONT", "内容", "DESC", "説明", "概要"];
+  let foundType = "";
+  let foundTitle = "";
+  let foundJpnName = "";
+  let foundCont = "";
+  for (let leaf of leaves) {
+    let nName = leaf.nodeName.toUpperCase();
+    let val = leaf.textContent.trim().replace(/ /g, ' ');
+    if (!val || val === actualFileName) continue;
+    let lowerVal = val.toLowerCase();
+    const exts = ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
+      'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',
+      'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
+      '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc'
+    ];
+    if (exts.some(ext => lowerVal.endsWith(ext))) continue;
+    if (!foundType && typeTags.some(t => nName.includes(t))) {
+      foundType = val;
+      continue;
+    }
+    if (!foundJpnName && jpnNameTags.some(t => nName.includes(t))) {
+      foundJpnName = val;
+      continue;
+    }
+    if (!foundTitle && (titleTags.some(t => nName.includes(t)) || (nName.includes("NAME") && !nName.includes("FILE_NAME") && !nName.includes("DIR_NAME")))) {
+      foundTitle = val;
+      continue;
+    }
+    if (!foundCont && contTags.some(t => nName.includes(t))) {
+      foundCont = val;
+      continue;
+    }
+  }
+  let descParts = [];
+  if (foundTitle) descParts.push(foundTitle);
+  if (foundJpnName && !descParts.includes(foundJpnName)) descParts.push(foundJpnName);
+  if (foundCont && !descParts.includes(foundCont)) descParts.push(foundCont);
+  const title = descParts.join("：");
+  // 【v1.00】種類と表題を分けて返す。呼び出し側で使い分けるため。
+  //   ・ツリー(フォルダ表示)      … [種類] 表題
+  //   ・ツリー(分類表示)          … 表題だけ (種類は親ノードが示している)
+  //   ・サムネイルのキャプション  … 表題だけ (幅が狭い)
+  return { type: foundType, title: title,
+    full: (foundType ? '[' + foundType + ']' : '') + (foundType && title ? ' ' : '') + title };
+}
