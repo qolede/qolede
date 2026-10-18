@@ -39,3 +39,17 @@ node tests/regress/compare.mjs tests/regress/out/0286 tests/regress/out/0287
 - 違いがあると `diff-<名前>.png` を書く。起動画面は版番号の表示の分 (数十画素) が違って当然。
 - 同じ版を 2 回走らせて全件「同じ」になることを確かめてある (0286)。0281 と比べると、起動画面 (版番号) と一太郎 (0282 の空白と字間の変更) だけが違うと出る。
 - OneDrive でクラウドにしか無いファイルは読むと止まるので、20 秒で読めない見本は飛ばして結果に書く。
+
+## Vite での組み立て (V2)
+
+```
+npm run build:vite     # dist/index.html を作る (Vite 8 + vite-plugin-singlefile、縮小なし)
+npm run check:vite     # 作った dist/index.html が src/ をつないだものとバイト単位で同じか確かめる
+npm run dev            # 開発サーバ (http://localhost)。確認は必ず組み立てた HTML を file:// で開いて行う
+```
+
+- `index.html` は入れ物で、`vite.config.js` の `qolede-assemble` が `src/manifest.json` の順につないだ HTML に差し替える。
+- まだ ES モジュールの入口が無いので、Vite の出力は版の HTML と同じ (0286 で確認)。
+- `QD_PROBE=1 npm run build:vite` で `src/entry/probe.ts` (TypeScript のモジュールから Blob の Worker を起こす下調べ) を差し込める。
+  file:// で開いて CSP の下で動き、エラーが無いことを確かめた (`node tests/regress/probe.mjs dist/index.html`)。
+- markdown-it の中の制御文字について parse5 が「Unable to parse HTML」と警告するが、出力には影響しない。
