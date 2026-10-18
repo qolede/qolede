@@ -1,0 +1,337 @@
+</style>
+  </head>
+
+  <body>
+    <div id="start-screen" tabindex="-1">
+      <!-- 【変更 0.271】背景は、マンデルブロ集合の名所巡り (Sightseeing tour of the Mandelbrot set を元にした)。
+           JavaScript が #qd-sky の中に canvas を作り、WebGL で描く。JavaScript を切っているときや WebGL が
+           使えないときは、地の色だけになる。元にしたものとライセンスは JavaScript のコメントを参照。
+           0.171〜0.270 のシャボン玉 (#qd-bubble-defs・#qd-bubble-tpl) と、はじけの層 (#qd-pops) は外した。 -->
+      <div class="qd-sky" id="qd-sky" aria-hidden="true"></div>
+      <!-- 【変更 0.166】起動画面 (ランディングページ) の見た目を作り直した
+           (構成と色づかいは CSS のコメントを参照)。
+           上のボタン (#folder-btn) と読み込みの表示 (#loading-status) は、
+           これまでどおり本体の JavaScript が使う。ページ下の「開く」ボタン
+           (data-open-folder) は、#folder-btn を押したのと同じになる。
+           版番号 (#app-version / #qd-footer-ver) は JavaScript が APP_VERSION を
+           入れる (JavaScript を切っていると 0.107 のまま残る)。
+           外へのリンクは、どれも新しいタブで開く (起動画面から離れないように)。 -->
+      <header class="qd-hero qd-clear">
+        <nav class="qd-nav" aria-label="ページ内の案内">
+          <span class="qd-brand">Qolédé</span>
+          <ul class="qd-links">
+            <li><a href="#qd-features">特徴</a></li>
+            <li><a href="#qd-howto">使い方</a></li>
+            <li><a href="#qd-formats">対応形式</a></li>
+            <li><a href="#qd-env">動作環境</a></li>
+            <li><a href="#qd-keys">キーボード操作</a></li>
+          </ul>
+          <span class="qd-ver" id="app-version" title="版番号">0.000</span>
+        </nav>
+
+        <div class="qd-hero-body">
+          <p class="qd-kicker" lang="en">Digital Deliverables Viewer</p>
+          <h1 id="app-title"><span class="qd-wordmark">Qolédé</span> <span class="qd-tagline">これで、見る。</span></h1>
+          <!-- <p class="qd-name">電子成果品(電子納品物)ビューワ</p> -->
+          <!-- 【変更 0.229】説明文 (起動画面改善案_0228 の B1)。元は「電子納品された電子成果品(電子納品物)を円滑・迅速に閲覧」 -->
+          <p class="qd-lead">電子納品された成果品を、迅速に簡易閲覧</p>
+
+          <button class="qd-btn" id="folder-btn"><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
+          <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank">ドラッグ＆ドロップ</a>してもO.K.</p>
+          <div id="loading-status" role="status" aria-live="polite"></div>
+
+          <ul class="qd-points">
+            <li><a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%B9%E3%83%88%E3%83%BC%E3%83%AB" target="_blank">インストール</a>不要</li>
+            <li><a href="https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%95%E3%83%A9%E3%82%A4%E3%83%B3" target="_blank">オフライン</a>でも動作</li>
+            <li><a href="https://ja.wikipedia.org/wiki/HTML" target="_blank">HTML</a>ファイルひとつで動作</li>
+          </ul>
+          <!-- 【追加 0.214】狭い画面では上の案内が消えるので、開くボタンの下に主な節への案内を置く -->
+          <nav class="qd-jump" aria-label="ページ内の案内 (主な節)">
+            <a href="#qd-howto">使い方</a>
+            <a href="#qd-formats">対応形式</a>
+            <a href="#qd-env">動作環境</a>
+          </nav>
+        </div>
+
+        <a class="qd-scroll" href="#qd-features" aria-label="特徴へ進む">
+          <span lang="en">SCROLL</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </a>
+      </header>
+
+      <main>
+        <section id="qd-features" class="qd-section" aria-labelledby="qd-features-h">
+          <div class="qd-inner">
+            <div class="qd-head">
+              <span class="qd-num" aria-hidden="true">01</span>
+              <div>
+                <p class="qd-eyebrow" lang="en">FEATURES</p>
+                <h2 id="qd-features-h">特徴</h2>
+              </div>
+            </div>
+            <ul class="qd-grid">
+              <li class="qd-card">
+                <span class="qd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg></span>
+                <h3>円滑・高速な閲覧</h3>
+                <p><a href="https://en.wikipedia.org/wiki/Tree_view" target="_blank">ツリー</a>・<a href="https://ja.wikipedia.org/wiki/%E3%82%B5%E3%83%A0%E3%83%8D%E3%82%A4%E3%83%AB" target="_blank">サムネイル</a>・右下の ◀ ▶・キー操作で、ファイルを次々に切り替えて閲覧。</p>
+              </li>
+              <li class="qd-card">
+                <span class="qd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg></span>
+                <h3><a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%B9%E3%83%88%E3%83%BC%E3%83%AB" target="_blank">インストール</a>不要</h3>
+                <p><a href="https://ja.wikipedia.org/wiki/HTML" target="_blank">HTML</a>ファイルひとつを<a href="https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A7%E3%83%96%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6" target="_blank">WEBブラウザ</a>で開くだけ。セキュリティが厳しい環境においても、高い動作可能性を。</p>
+              </li>
+              <li class="qd-card">
+                <span class="qd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0" /><path d="M5 12.4a10 10 0 0 1 14 0" /><path d="M8.5 16a5 5 0 0 1 7 0" /><path d="M12 19.5h.01" /><path d="M3 3l18 18" /></svg></span>
+                <h3><a href="https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%95%E3%83%A9%E3%82%A4%E3%83%B3" target="_blank">オフライン</a>でも動作可能</h3>
+                <p><a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%8D%E3%83%83%E3%83%88" target="_blank">インターネット</a>につながっていない現場事務所などにおいても、閲覧可能。</p>
+              </li>
+              <li class="qd-card">
+                <span class="qd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg></span>
+                <h3>簡易表示</h3>
+                <p>表示は完全ではない。ファイル形式にもよるが、内容を概ね確認できる程度の簡易表示。</p>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="qd-howto" class="qd-section" aria-labelledby="qd-howto-h">
+          <div class="qd-inner">
+            <div class="qd-head">
+              <span class="qd-num" aria-hidden="true">02</span>
+              <div>
+                <p class="qd-eyebrow" lang="en">HOW TO USE</p>
+                <h2 id="qd-howto-h">使い方</h2>
+              </div>
+            </div>
+            <!-- <p class="qd-intro">フォルダを選んで、閲覧をはじめる。</p> -->
+            <!-- 【変更 0.214】4 段を 3 段にした (起動画面改善提案_0210 の A2)。ブラウザの確認の文言の例は畳んだ補足へ -->
+            <ol class="qd-grid qd-steps">
+              <li class="qd-card">
+                <span class="qd-step-no" aria-hidden="true">01</span>
+                <h3>閲覧するフォルダを選ぶ</h3>
+                <p>「<span class="qd-emoji">📁</span> 電子成果品フォルダを開く」を<a href="https://ja.wikipedia.org/wiki/%E3%83%9D%E3%82%A4%E3%83%B3%E3%83%88%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%82%AF%E3%83%AA%E3%83%83%E3%82%AF" target="_blank">クリック</a>／<a href="https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%AB%E3%83%81%E3%82%BF%E3%83%83%E3%83%81#%E3%83%9E%E3%83%AB%E3%83%81%E3%82%BF%E3%83%83%E3%83%81%E3%82%B8%E3%82%A7%E3%82%B9%E3%83%81%E3%83%A3%E3%83%BC" target="_blank">タップ</a>し、閲覧するフォルダを選択。または、閲覧するフォルダをこのウィンドウに<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank">ドラッグ＆ドロップ</a>。</p>
+              </li>
+              <li class="qd-card">
+                <span class="qd-step-no" aria-hidden="true">02</span>
+                <h3>読み取りを許可する</h3>
+                <p><a href="https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A7%E3%83%96%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6" target="_blank">WEBブラウザ</a>が確認を出したら、選んだフォルダが正しいことを確かめて許可。</p>
+              </li>
+              <li class="qd-card">
+                <span class="qd-step-no" aria-hidden="true">03</span>
+                <h3>一覧から閲覧するファイルを選ぶ</h3>
+                <p><a href="https://en.wikipedia.org/wiki/Tree_view" target="_blank">ツリー</a>や<a href="https://ja.wikipedia.org/wiki/%E3%82%B5%E3%83%A0%E3%83%8D%E3%82%A4%E3%83%AB" target="_blank">サムネイル</a>から選ぶと、中身を表示。前後のファイルは、右下の<span class="qd-nowrap"> ◀ ▶ </span><a href="https://ja.wikipedia.org/wiki/%E3%83%9D%E3%82%A4%E3%83%B3%E3%83%88%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%82%AF%E3%83%AA%E3%83%83%E3%82%AF" target="_blank">クリック</a>／<a href="https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%AB%E3%83%81%E3%82%BF%E3%83%83%E3%83%81#%E3%83%9E%E3%83%AB%E3%83%81%E3%82%BF%E3%83%83%E3%83%81%E3%82%B8%E3%82%A7%E3%82%B9%E3%83%81%E3%83%A3%E3%83%BC" target="_blank">タップ</a>か<span class="qd-nowrap"> ← → </span>キー押下。</p>
+              </li>
+            </ol>
+            <div class="qd-howto-more">
+              <div class="qd-folder-eg">
+                <p class="qd-eg-title">選ぶフォルダの例</p>
+<pre aria-label="フォルダの例"><strong>電子成果品(電子納品物)のフォルダ</strong>   ← ここを選ぶ
+  INDEX_C.XML など (管理ファイル)
+  DRAWING (図面)
+  PHOTO (写真)
+  …</pre>
+                <p class="qd-eg-note">詳細なフォルダ構成は成果品によって異なる。</p>
+              </div>
+              <details class="qd-more">
+                <summary>許可の画面について</summary>
+                <p>フォルダを選んだあとに「このサイトでファイルの表示を許可しますか」のような確認が出る。文言はWEBブラウザやそのバージョンによって異なる。「許可」を<a href="https://ja.wikipedia.org/wiki/%E3%83%9D%E3%82%A4%E3%83%B3%E3%83%88%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%82%AF%E3%83%AA%E3%83%83%E3%82%AF" target="_blank">クリック</a>／<a href="https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%AB%E3%83%81%E3%82%BF%E3%83%83%E3%83%81#%E3%83%9E%E3%83%AB%E3%83%81%E3%82%BF%E3%83%83%E3%83%81%E3%82%B8%E3%82%A7%E3%82%B9%E3%83%81%E3%83%A3%E3%83%BC" target="_blank">タップ</a>すると、選んだフォルダのファイルを読み込む。ファイルを書き換えたり、外へ送ったりすることはない。</p>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <section id="qd-formats" class="qd-section" aria-labelledby="qd-formats-h">
+          <div class="qd-inner">
+            <div class="qd-head">
+              <span class="qd-num" aria-hidden="true">03</span>
+              <div>
+                <p class="qd-eyebrow" lang="en">FILE FORMATS</p>
+                <h2 id="qd-formats-h">対応<a href="https://ja.wikipedia.org/wiki/%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%83%95%E3%82%A9%E3%83%BC%E3%83%9E%E3%83%83%E3%83%88" target="_blank">ファイル形式</a></h2>
+              </div>
+            </div>
+            <!-- 【変更 0.214】区分と主な拡張子を並べる (起動画面改善提案_0210 の B3)。拡張子は FileTypeConfig と同じ -->
+            <ul class="qd-grid qd-formats">
+              <li class="qd-card">
+                <h3>管理ファイル</h3>
+                <p class="qd-fmt"><span><a href="https://ja.wikipedia.org/wiki/XML" target="_blank">XML</a></span></p>
+                <p class="qd-ext"><a href="https://ja.wikipedia.org/wiki/XML" target="_blank">.xml</a></p>
+                <p><a href="https://www.cals-ed.go.jp/" target="_blank">国土交通省電子納品要領・基準・ガイドライン・解説</a>などに基づく管理ファイル。INDEX_C.XMLなど。</p>
+              </li>
+              <li class="qd-card">
+                <h3>文書</h3>
+                <p class="qd-fmt"><span><a href="https://ja.wikipedia.org/wiki/Portable_Document_Format" target="_blank">PDF</a></span> <span><a href="https://ja.wikipedia.org/wiki/Microsoft_Word" target="_blank">Word</a></span> <span><a href="https://ja.wikipedia.org/wiki/Microsoft_Excel" target="_blank">Excel</a></span> <span><a href="https://ja.wikipedia.org/wiki/Microsoft_PowerPoint" target="_blank">PowerPoint</a></span> <span><a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">一太郎</a></span></p>
+                <p class="qd-ext"><a href="https://ja.wikipedia.org/wiki/Portable_Document_Format" target="_blank">.pdf</a> <a href="https://ja.wikipedia.org/wiki/Office_Open_XML" target="_blank">.docx</a> <a href="https://ja.wikipedia.org/wiki/DOC_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%83%95%E3%82%A9%E3%83%BC%E3%83%9E%E3%83%83%E3%83%88)" target="_blank">.doc</a> <a href="https://ja.wikipedia.org/wiki/Office_Open_XML" target="_blank">.xlsx</a> <a href="https://ja.wikipedia.org/wiki/Microsoft_Excel" target="_blank">.xls</a> <a href="https://ja.wikipedia.org/wiki/Office_Open_XML" target="_blank">.pptx</a> <a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">.jtd</a> など</p>
+                <p>工事打合簿、施工計画書、工程表など。<a href="https://ja.wikipedia.org/wiki/Microsoft_Word" target="_blank">Word</a>・<a href="https://ja.wikipedia.org/wiki/Microsoft_Excel" target="_blank">Excel</a>・<a href="https://ja.wikipedia.org/wiki/Microsoft_PowerPoint" target="_blank">PowerPoint</a> <a href="https://ja.wikipedia.org/wiki/Office_Open_XML" target="_blank">2007以降の新しい形式(docx・xlsx・pptx)</a>。Word・Excel 97〜2003の古い形式(<a href="https://ja.wikipedia.org/wiki/DOC_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%83%95%E3%82%A9%E3%83%BC%E3%83%9E%E3%83%83%E3%83%88)" target="_blank">doc</a>・<a href="https://ja.wikipedia.org/wiki/Microsoft_Excel" target="_blank">xls</a>)。<a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">一太郎</a>は本文・表・画像・図形と主な書式を簡易表示(文字の回り込み・原本の改行位置は再現しない)。</p>
+              </li>
+              <li class="qd-card">
+                <h3><a href="https://ja.wikipedia.org/wiki/CAD" target="_blank">CAD</a>図面</h3>
+                <p class="qd-fmt"><span><a href="https://ja.wikipedia.org/wiki/SXF" target="_blank">SXF</a></span> <span>AutoCAD</span> <span><a href="https://ja.wikipedia.org/wiki/DXF" target="_blank">DXF</a></span> <span><a href="https://ja.wikipedia.org/wiki/Jw_cad" target="_blank">Jw_cad</a></span></p>
+                <p class="qd-ext"><a href="https://ja.wikipedia.org/wiki/SXF" target="_blank">.p21</a> <a href="https://ja.wikipedia.org/wiki/SXF" target="_blank">.p2z</a> <a href="https://ja.wikipedia.org/wiki/SXF" target="_blank">.sfc</a> <a href="https://ja.wikipedia.org/wiki/SXF" target="_blank">.sfz</a> <a href="https://ja.wikipedia.org/wiki/DXF" target="_blank">.dxf</a> <a href="https://ja.wikipedia.org/wiki/DWG" target="_blank">.dwg</a> <a href="https://ja.wikipedia.org/wiki/Jw_cad" target="_blank">.jww</a> <a href="https://ja.wikipedia.org/wiki/Jw_cad" target="_blank">.jwc</a></p>
+                <p><a href="https://www.cals-ed.go.jp/" target="_blank">国土交通省CAD製図基準・運用ガイドライン</a>などに基づく<a href="https://ja.wikipedia.org/wiki/SXF" target="_blank">Scadec data eXchange Format(SXF)</a>図面。日本においてシェアが高い<a href="https://ja.wikipedia.org/wiki/AutoCAD" target="_blank">AutoCAD</a>・<a href="https://ja.wikipedia.org/wiki/Jw_cad" target="_blank">Jw_cad</a>の図面。<a href="https://ja.wikipedia.org/wiki/DWG" target="_blank">DWG</a>は<a href="https://ja.wikipedia.org/wiki/AutoCAD" target="_blank">AutoCAD</a> 2004以降の形式に対応。</p>
+              </li>
+              <li class="qd-card">
+                <h3>写真・画像・スキャンした図面</h3>
+                <p class="qd-fmt"><span><a href="https://ja.wikipedia.org/wiki/JPEG" target="_blank">JPEG</a></span> <span><a href="https://www.jcomsia.org/layer" target="_blank">レイヤー化工事写真</a></span> <span><a href="https://ja.wikipedia.org/wiki/Tagged_Image_File_Format" target="_blank">TIFF</a></span></p>
+                <p class="qd-ext"><a href="https://ja.wikipedia.org/wiki/JPEG" target="_blank">.jpg</a> <a href="https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics" target="_blank">.svg</a> <a href="https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics" target="_blank">.svgz</a> <a href="https://ja.wikipedia.org/wiki/Tagged_Image_File_Format" target="_blank">.tif</a> <a href="https://ja.wikipedia.org/wiki/JPEG_XL" target="_blank">.jxl</a> <a href="https://ja.wikipedia.org/wiki/Portable_Network_Graphics" target="_blank">.png</a> <a href="https://ja.wikipedia.org/wiki/Graphics_Interchange_Format" target="_blank">.gif</a> <a href="https://ja.wikipedia.org/wiki/AVIF" target="_blank">.avif</a> <a href="https://ja.wikipedia.org/wiki/WebP" target="_blank">.webp</a> <a href="https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format" target="_blank">.heif</a> など</p>
+                <p><a href="https://www.cals-ed.go.jp/" target="_blank">国土交通省デジタル写真管理情報基準</a>などに基づく写真。<a href="https://www.jcomsia.org/layer" target="_blank">工事写真レイヤー化</a>に対応。<a href="https://www.jcomsia.org/" target="_blank">一般社団法人施工管理ソフトウェア産業協会</a>の<a href="https://www.jcomsia.org/kokuban/software/?v=2" target="_blank">工事写真信憑性確認(改竄検知:SHA-256)</a>に対応。ただし、検定を受けていないので、あくまでも参考。紙図面をスキャンした<a href="https://en.wikipedia.org/wiki/Group_4_compression" target="_blank">G4圧縮</a><a href="https://ja.wikipedia.org/wiki/Tagged_Image_File_Format" target="_blank">TIFF画像</a>。</p>
+              </li>
+              <li class="qd-card">
+                <h3><a href="https://ja.wikipedia.org/wiki/%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">テキストファイル</a>など</h3>
+                <p class="qd-fmt"><span><a href="https://ja.wikipedia.org/wiki/%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">テキスト</a></span> <span><a href="https://ja.wikipedia.org/wiki/Comma-Separated_Values" target="_blank">CSV</a></span> <span><a href="https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">ワールドファイル</a></span></p>
+                <p class="qd-ext"><a href="https://ja.wikipedia.org/wiki/%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">.txt</a> <a href="https://ja.wikipedia.org/wiki/Comma-Separated_Values" target="_blank">.csv</a> <a href="https://ja.wikipedia.org/wiki/Tab-Separated_Values" target="_blank">.tsv</a> <a href="https://ja.wikipedia.org/wiki/Tab-Separated_Values" target="_blank">.tab</a> <a href="https://ja.wikipedia.org/wiki/Markdown" target="_blank">.md</a> <a href="https://ja.wikipedia.org/wiki/Markdown" target="_blank">.markdown</a> <a href="https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">.tfw</a> <a href="https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">.tifw</a> <a href="https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">.tiffw</a> など</p>
+                <p><a href="https://ja.wikipedia.org/wiki/%E6%96%87%E5%AD%97%E3%82%B3%E3%83%BC%E3%83%89" target="_blank">文字コード</a>を自動で判定。<a href="https://ja.wikipedia.org/wiki/Comma-Separated_Values" target="_blank">CSV</a>・<a href="https://ja.wikipedia.org/wiki/Tab-Separated_Values" target="_blank">TSV</a>は表形式でも閲覧可能。<a href="https://ja.wikipedia.org/wiki/Markdown" target="_blank">Markdown</a>は整形表示でも閲覧可能。<a href="https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank">ワールドファイル</a>をテキストとして閲覧可能。</p>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="qd-env" class="qd-section" aria-labelledby="qd-env-h">
+          <div class="qd-inner">
+            <div class="qd-head">
+              <span class="qd-num" aria-hidden="true">04</span>
+              <div>
+                <p class="qd-eyebrow" lang="en">REQUIREMENTS</p>
+                <h2 id="qd-env-h">動作環境</h2>
+              </div>
+            </div>
+            <dl class="qd-env">
+              <dt>ハードウェア</dt>
+              <dd>デスクトップパソコン・ノートパソコンで確認。タブレットパソコン・スマートフォンでも操作できるよう配慮。</dd>
+              <dt><a href="https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%9A%E3%83%AC%E3%83%BC%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0" target="_blank">オペレーティングシステム</a></dt>
+              <dd><a href="https://ja.wikipedia.org/wiki/Microsoft_Windows" target="_blank">Windows</a> 11で確認。<a href="https://ja.wikipedia.org/wiki/Microsoft_Windows" target="_blank">Windows</a> 11以外の<a href="https://ja.wikipedia.org/wiki/Microsoft_Windows" target="_blank">Windows</a>・<a href="https://ja.wikipedia.org/wiki/MacOS" target="_blank">macOS</a>・<a href="https://ja.wikipedia.org/wiki/Linux" target="_blank">Linux</a>・<a href="https://ja.wikipedia.org/wiki/Android_(%E3%82%AA%E3%83%9A%E3%83%AC%E3%83%BC%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0)" target="_blank">Android</a>・<a href="https://ja.wikipedia.org/wiki/IPadOS" target="_blank">iPadOS</a>・<a href="https://ja.wikipedia.org/wiki/IOS" target="_blank">iOS</a>などでも動作可能性あり。</dd>
+              <dt><a href="https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A7%E3%83%96%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6" target="_blank">WEBブラウザ</a></dt>
+              <dd><a href="https://ja.wikipedia.org/wiki/Microsoft_Edge" target="_blank">Microsoft Edge</a>・<a href="https://ja.wikipedia.org/wiki/Google_Chrome" target="_blank">Google Chrome</a>のなるべく新しいものがおすすめ。<a href="https://ja.wikipedia.org/wiki/Mozilla_Firefox" target="_blank">Mozilla Firefox</a>・<a href="https://ja.wikipedia.org/wiki/Safari" target="_blank">Safari</a>・<a href="https://ja.wikipedia.org/wiki/Chromium" target="_blank">Chromium</a>などでも動作可能性あり。</dd>
+              <dt><a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%8D%E3%83%83%E3%83%88" target="_blank">インターネット</a></dt>
+              <dd>オフライン動作可能。<a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%8D%E3%83%83%E3%83%88" target="_blank">インターネット</a>にアクセスできない現場事務所などでも電子成果品を閲覧可能。インターネットにアクセスできると、PDFのフォントの再現性が向上する可能性。</dd>
+              <dt><a href="https://ja.wikipedia.org/wiki/%E4%B8%BB%E8%A8%98%E6%86%B6%E8%A3%85%E7%BD%AE" target="_blank">メモリ</a></dt>
+              <dd>図面など大きな<a href="https://ja.wikipedia.org/wiki/Tagged_Image_File_Format" target="_blank">TIFF</a>画像を開くときには、<a href="https://ja.wikipedia.org/wiki/%E4%B8%BB%E8%A8%98%E6%86%B6%E8%A3%85%E7%BD%AE" target="_blank">メモリ</a>に余裕のあるPCがおすすめ。</dd>
+            </dl>
+          </div>
+        </section>
+
+        <section id="qd-keys" class="qd-section" aria-labelledby="qd-keys-h">
+          <div class="qd-inner">
+            <div class="qd-head">
+              <span class="qd-num" aria-hidden="true">05</span>
+              <div>
+                <p class="qd-eyebrow" lang="en">KEYBOARD</p>
+                <h2 id="qd-keys-h">キーボード操作</h2>
+              </div>
+            </div>
+            <!-- 【変更 0.214】よく使うものに絞った。送る範囲は既定で同じフォルダの中 (NavScope) -->
+            <dl class="qd-keys">
+              <div><dt><kbd>→</kbd> <kbd>Space</kbd> / <kbd>←</kbd></dt><dd>次 / 前のファイル (既定では同じフォルダの中。⚙ の設定で変更可能)</dd></div>
+              <div><dt><kbd>Backspace</kbd></dt><dd>1 階層上のフォルダへ</dd></div>
+              <div><dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>拡大 / 縮小 / 全体に合わせる</dd></div>
+              <div><dt><kbd>R</kbd> / <kbd>Shift</kbd> + <kbd>R</kbd></dt><dd>右へ / 左へ 90 度回す (写真・図面・PDF)</dd></div>
+              <div><dt><kbd>/</kbd></dt><dd>名前の検索へ</dd></div>
+            </dl>
+            <p class="qd-note">ほかの操作は、閲覧画面で<kbd>H</kbd>か<kbd>？</kbd>キー、またはツールパレットの<b>？</b>ボタンで出るヘルプにある。</p>
+          </div>
+        </section>
+
+        <section class="qd-cta qd-clear" aria-label="電子成果品フォルダを開く">
+          <p class="qd-kicker" lang="en">Digital Deliverables Viewer</p>
+          <!-- 【変更 0.227】ページの見出し (h1・id="app-title") は上の 1 つだけにし、ここは見た目が同じ段落にした (コードレビュー_0226 の N5) -->
+          <p class="qd-cta-logo"><span class="qd-wordmark">Qolédé</span> <span class="qd-tagline">これで、見る。</span></p>
+          <!-- <p class="qd-name">電子成果品(電子納品物)ビューワ</p> -->
+          <!-- <p class="qd-lead">電子納品された電子成果品(電子納品物)を円滑・迅速に閲覧</p> -->
+          <!-- <p class="qd-cta-title">これで、見る。</p> -->
+          <button class="qd-btn" type="button" data-open-folder><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
+          <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank">ドラッグ＆ドロップ</a>してもO.K.</p>
+        </section>
+      </main>
+
+      <footer class="qd-footer">
+        <div class="qd-inner">
+          <p class="qd-footer-brand" aria-hidden="true">Qolédé</p>
+          <!-- 【変更 0.214】ライセンスと謝辞を、開け閉めできる見出しに分けた (起動画面改善提案_0210 の 7)。
+               文は削っていない。ページ内の検索では閉じたままでも見つかる (Chromium は見つけた所を開く)。
+               印刷の前には開く (beforeprint)。 -->
+          <div class="qd-legal">
+            <details class="qd-fold">
+              <summary><h2 id="qd-disclaimer-h">免責事項 <span lang="en">Disclaimer</span></h2></summary>
+              <section aria-labelledby="qd-disclaimer-h">
+                <p>本ソフトウェアは「現状のまま(現状有姿)」提供され、明示または黙示を問わず、商品性、特定の目的への適合性、および権利非侵害の保証を含むがこれらに限定されない、いかなる種類の保証もありません。本ソフトウェアの使用またはその他の扱いによって生じたあらゆる申し立て、損害、その他の責任に対して、作者または著作権保持者は一切の責任を負いません。利用はすべて自己責任で行ってください。</p>
+              </section>
+            </details>
+            <details class="qd-fold">
+              <summary><h2 id="qd-license-h">ライセンス <span lang="en">License</span></h2></summary>
+              <section aria-labelledby="qd-license-h">
+                <p>本ソフトウェアは、<a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank">GPLv3ライセンス</a>の下で提供する<a href="https://www.gnu.org/philosophy/free-sw.html" target="_blank">自由ソフトウェア</a>です。本ソフトウェアの利用者は、ライセンスの条件に従って、本ソフトウェアを実行、コピー、配布、研究、変更および改良する自由を有します。詳細については、<a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank">GPLv3ライセンスの原文</a>や<a href="https://licenses.opensource.jp/GPL-3.0/GPL-3.0.html" target="_blank">参考日本語訳</a>をご覧ください。</p>
+                <!-- 【追加 0.258】同梱しているオープンソースの表 (作者の依頼。EZPZ File の licenses のページの表の作りにならった)。
+                     許諾の全文とソースの入手先は、ファイルの末尾の注釈のまま。 -->
+                <h3 class="qd-oss-h">ともに使っているオープンソース</h3>
+                <p>各ライセンスの全文とソースの入手先は、このHTMLファイルの中の注釈に収めています。</p>
+                <div class="qd-oss-wrap">
+                  <table class="qd-oss">
+                    <thead><tr><th scope="col">名前</th><th scope="col">ライセンス</th><th scope="col">出典</th></tr></thead>
+                    <tbody>
+                      <tr><td>Math À CAD</td><td>GPLv3</td><td><a href="https://github.com/yumioka/mathacad" target="_blank">github.com/yumioka/mathacad</a></td></tr>
+                      <tr><td>GNU LibreDWG (DWG 2007 形式の展開)</td><td>GPLv3 またはそれ以降</td><td><a href="https://www.gnu.org/software/libredwg/" target="_blank">gnu.org/software/libredwg</a></td></tr>
+                      <tr><td>PDFium</td><td>BSD-3-Clause, Apache-2.0</td><td><a href="https://pdfium.googlesource.com/pdfium/" target="_blank">pdfium.googlesource.com/pdfium</a></td></tr>
+                      <tr><td>@embedpdf/pdfium (PDFium の WebAssembly 版)</td><td>MIT</td><td><a href="https://github.com/embedpdf/embed-pdf-viewer" target="_blank">github.com/embedpdf/embed-pdf-viewer</a></td></tr>
+                      <tr><td>Emscripten (@embedpdf/pdfium の中)</td><td>MIT</td><td><a href="https://github.com/emscripten-core/emscripten" target="_blank">github.com/emscripten-core/emscripten</a></td></tr>
+                      <tr><td>FreeType (PDFium の中)</td><td>FreeType License</td><td><a href="https://freetype.org/" target="_blank">freetype.org</a></td></tr>
+                      <tr><td>Little CMS (PDFium の中)</td><td>MIT</td><td><a href="https://www.littlecms.com/" target="_blank">littlecms.com</a></td></tr>
+                      <tr><td>OpenJPEG (PDFium の中)</td><td>BSD-2-Clause</td><td><a href="https://github.com/uclouvain/openjpeg" target="_blank">github.com/uclouvain/openjpeg</a></td></tr>
+                      <tr><td>libpng (PDFium の中)</td><td>PNG Reference Library License</td><td><a href="http://www.libpng.org/pub/png/libpng.html" target="_blank">libpng.org/pub/png/libpng.html</a></td></tr>
+                      <tr><td>zlib (PDFium の中)</td><td>zlib License</td><td><a href="https://zlib.net/" target="_blank">zlib.net</a></td></tr>
+                      <tr><td>Noto Sans JP (一部の文字)</td><td>Apache-2.0</td><td><a href="https://github.com/notofonts/noto-cjk" target="_blank">github.com/notofonts/noto-cjk</a></td></tr>
+                      <tr><td>Noto Serif JP (一部の文字)</td><td>SIL OFL 1.1</td><td><a href="https://github.com/notofonts/noto-cjk" target="_blank">github.com/notofonts/noto-cjk</a></td></tr>
+                      <tr><td>@silurus/ooxml (Office Open XML Viewer)</td><td>MIT</td><td><a href="https://github.com/yukiyokotani/office-open-xml-viewer" target="_blank">github.com/yukiyokotani/office-open-xml-viewer</a></td></tr>
+                      <tr><td>MathJax, STIX Two Math (@silurus/ooxml の中)</td><td>Apache-2.0</td><td><a href="https://github.com/mathjax/MathJax-src" target="_blank">github.com/mathjax/MathJax-src</a></td></tr>
+                      <tr><td>Unicode Character Database 由来のデータ (@silurus/ooxml の中)</td><td>Unicode License v3</td><td><a href="https://www.unicode.org/ucd/" target="_blank">unicode.org/ucd</a></td></tr>
+                      <tr><td>Natural Earth の地図データ (@silurus/ooxml の中)</td><td>パブリックドメイン</td><td><a href="https://www.naturalearthdata.com/" target="_blank">naturalearthdata.com</a></td></tr>
+                      <tr><td>Rust の部品 (@silurus/ooxml・ezjww の中)</td><td>MIT, Apache-2.0 ほか</td><td><a href="https://crates.io/" target="_blank">crates.io</a></td></tr>
+                      <tr><td>ezjww</td><td>MIT</td><td><a href="https://github.com/monozukuri-ai/ezjww" target="_blank">github.com/monozukuri-ai/ezjww</a></td></tr>
+                      <tr><td>WHATWG の文字の対応表 (ezjww の中)</td><td>BSD-3-Clause</td><td><a href="https://encoding.spec.whatwg.org/" target="_blank">encoding.spec.whatwg.org</a></td></tr>
+                      <tr><td>OpenJTD rjtd と形式資料 (参考にした読み取り部品)</td><td>Apache-2.0</td><td><a href="https://github.com/OpenJTD/rjtd" target="_blank">github.com/OpenJTD/rjtd</a></td></tr>
+                      <tr><td>EZPZ File JTD (ezpzfile-jtd。一太郎文書の書式の読み取り)</td><td>MIT</td><td><a href="https://github.com/ezpzfile/ezpzfile-jtd" target="_blank">github.com/ezpzfile/ezpzfile-jtd</a></td></tr>   <!-- 【追加 0.260】 -->
+                      <tr><td>markdown-it, linkify-it, mdurl, uc.micro, markdown-it-footnote</td><td>MIT</td><td><a href="https://github.com/markdown-it" target="_blank">github.com/markdown-it</a></td></tr>
+                      <tr><td>punycode.js</td><td>MIT</td><td><a href="https://github.com/mathiasbynens/punycode.js" target="_blank">github.com/mathiasbynens/punycode.js</a></td></tr>
+                      <tr><td>markdown-it-cj-friendly</td><td>MIT</td><td><a href="https://github.com/tats-u/markdown-cj-friendly" target="_blank">github.com/tats-u/markdown-cj-friendly</a></td></tr>
+                      <tr><td>markdown-it-task-lists</td><td>ISC</td><td><a href="https://github.com/revin/markdown-it-task-lists" target="_blank">github.com/revin/markdown-it-task-lists</a></td></tr>
+                      <tr><td>entities</td><td>BSD-2-Clause</td><td><a href="https://github.com/fb55/entities" target="_blank">github.com/fb55/entities</a></td></tr>
+                      <tr><td>DOMPurify</td><td>Apache-2.0 (MPL-2.0 との選択式)</td><td><a href="https://github.com/cure53/DOMPurify" target="_blank">github.com/cure53/DOMPurify</a></td></tr>
+                      <tr><td>regenerator-runtime (DOMPurify の中)</td><td>MIT</td><td><a href="https://github.com/facebook/regenerator" target="_blank">github.com/facebook/regenerator</a></td></tr>
+                      <tr><td>Sightseeing tour of the Mandelbrot set (起動画面の背景)</td><td>MIT</td><td><a href="https://codepen.io/Dillo/pen/WNZvXpy" target="_blank">codepen.io/Dillo/pen/WNZvXpy</a></td></tr>   <!-- 【変更 0.271】SVG Bubbles から差し替えた -->
+                      <tr><td>Animated Glowing Gradient Border (起動画面のボタン)</td><td>MIT</td><td><a href="https://codepen.io/StarKnightt/pen/qBvXKwx" target="_blank">codepen.io/StarKnightt/pen/qBvXKwx</a></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p>書体はどちらも一部の文字に絞ったものです。インターネットにアクセスできるときには、太字のNoto Sans JP(Apache-2.0)・Noto Serif JP(SIL Open Font License 1.1)をjsDelivrからダウンロードして使います (太字は同梱していません)。</p>
+                <!-- 【移動 0.259】権利の一文と FreeType の著作権表示を、謝辞からここへ移した (ライセンスと謝辞の書き分け) -->
+                <p>各ソフトウェア、書体およびデータの権利は、それぞれの権利者に帰属します。</p>
+                <p><span lang="en">Portions of this software are copyright © 1996-2026 The FreeType Project (<a href="https://freetype.org/" target="_blank">www.freetype.org</a>). All rights reserved.</span></p>
+            </section>
+            </details>
+            <details class="qd-fold">
+              <summary><h2 id="qd-attribution-h">使用ソフトウェアと謝辞 <span lang="en">Attribution</span></h2></summary>
+              <section aria-labelledby="qd-attribution-h">
+                <p class="attribution"><span lang="en">Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.</span></p>
+                <p class="attribution">AIのナビゲーションのもと、オープンソースの広大な智慧によって命を吹き込まれました。AIの手を借りて開発された本ソフトウェアですが、その土台はすべて先人たちの偉大な成果の上に成り立っています。この挑戦を可能にしてくれたすべての作者、貢献者、そしてデータ提供者の皆様に心より感謝申し上げます。</p>
+                <p class="attribution">CADファイルの読み込みと描画には、<a href="https://github.com/yumioka/mathacad" target="_blank">Math À CAD</a> (yumiokaおよび貢献者)由来のコードを使っています。DWG2007形式の読み込みには、<a href="https://www.gnu.org/software/libredwg/" target="_blank">GNU LibreDWG</a>(Free Software Foundation)から移植した処理が含まれます。</p>
+                <p class="attribution">DOS版Jw_cadのJWCファイルの読み込みには、<a href="https://github.com/monozukuri-ai/ezjww" target="_blank">ezjww</a>(k-tanakaおよび貢献者)を使っています。</p>
+                <p class="attribution">PDFの描画には、<a href="https://pdfium.googlesource.com/pdfium/" target="_blank">PDFium</a>(The PDFium Authors)と<a href="https://github.com/embedpdf/embed-pdf-viewer" target="_blank">@embedpdf/pdfium</a>(CloudPDF、Ji Changおよび貢献者)を使っています。PDFium にはFreeType、Little CMS、OpenJPEG、libpng、zlibが組み込まれています。PDFの日本語の表示を補う書体として、AdobeとGoogleによるNoto Sans JP・Noto Serif JPを使っています。NotoはGoogle Inc.の商標です。</p>
+                <p class="attribution">Word・Excel・PowerPointの表示には、<a href="https://github.com/yukiyokotani/office-open-xml-viewer" target="_blank">@silurus/ooxml(Office Open XML Viewer)</a>(Yuki Yokotaniおよび貢献者)を使っています。その中には、MathJax(MathJax Consortium)、MathJax用のSTIX Two Math、Natural Earth の地図データ、Unicode Character Database (Unicode, Inc.)由来のデータが含まれます。</p>
+                <p class="attribution">HTMLの安全な表示には <a href="https://github.com/cure53/DOMPurify" target="_blank">DOMPurify</a> (Cure53 および貢献者) を使っています。</p>
+                <p class="attribution"><a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">一太郎</a>文書の読み取りは、<a href="https://github.com/OpenJTD/rjtd" target="_blank">OpenJTD</a>のrjtdと形式資料(KimEJOpenJTDの貢献者)を参考にしています。</p>
+                <p class="attribution"><a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">一太郎</a>文書の読み取りは、<a href="https://github.com/KHiyowa/tika-jtd" target="_blank">tika-jtd</a>(KHiyowa)を参考にしています。</p>
+                <p class="attribution"><a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">一太郎</a>文書の書式・用紙・表の読み取りには、<a href="https://github.com/ezpzfile/ezpzfile-jtd" target="_blank">EZPZ File JTD</a>(EZPZ File)のコードと形式資料を使っています。</p>   <!-- 【追加 0.260】 -->
+                <p class="attribution">Markdown の表示には、<a href="https://github.com/markdown-it/markdown-it" target="_blank">markdown-it</a>、linkify-it、mdurl、uc.micro、entities、punycode.js、markdown-it-cj-friendly、markdown-it-task-lists、markdown-it-footnote を使っています。</p>
+                <p class="attribution">本ソフトウェアの起動画面の背景は、<a href="https://codepen.io/Dillo/pen/WNZvXpy" target="_blank">Sightseeing tour of the Mandelbrot set</a> by Dillon(<a href="https://codepen.io/Dillo" target="_blank">@Dillo</a>) on <a href="https://codepen.io" target="_blank">CodePen</a>を元にしています。</p>   <!-- 【変更 0.271】 -->
+                <p class="attribution">本ソフトウェアの起動画面のボタンは、<a href="https://codepen.io/StarKnightt/pen/qBvXKwx" target="_blank">Animated Glowing Gradient Border</a> by Prasen(<a href="https://codepen.io/StarKnightt" target="_blank">@StarKnightt</a>) on <a href="https://codepen.io" target="_blank">CodePen</a>を元にしています。</p>
+            </section>
+            </details>
+          </div>
+          <!-- 【変更 0.214】仮の作者名・配布元・連絡先 (押しても動かないリンク) を外した。決まったら足す -->
+          <p class="qd-meta">
+            <span>© 2026 Osamu Sato</span>
+            <span>Version <span id="qd-footer-ver">0.000</span></span>
+          </p>
+        </div>
+      </footer>
+    </div> <!-- id="start-screen" -->
+
+    <script>

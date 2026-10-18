@@ -1,0 +1,480 @@
+</script>
+
+    <!-- =====================================================================
+         上部ツールパレット (v0.89 で新設)
+         ===================================================================== -->
+    <div id="toolbar">
+      <div class="tb-group">
+        <button class="tb-btn" id="tb-tree" aria-pressed="true" title="ツリーの表示/非表示(T)">ツリー</button>
+        <button class="tb-btn" id="tb-open" title="別の電子成果品(電子納品物)フォルダを開く(起動画面に戻る)">別の成果品を開く</button>
+      </div>
+      <div class="tb-group">
+        <button class="tb-btn" id="tb-root" title="ルートフォルダへ(Home)">ルート</button>
+        <button class="tb-btn" id="tb-up" title="1階層上へ(Backspace)">↑&nbsp;上へ</button>
+      </div>
+      <div class="tb-group">
+        <button class="tb-btn" id="btn-back" disabled title="閲覧履歴を戻る(Alt+←)">←&nbsp;履歴</button>
+        <button class="tb-btn" id="btn-forward" disabled title="閲覧履歴を進む(Alt+→)">履歴&nbsp;→</button>
+      </div>
+      <div class="tb-group" title="ツリーの並べ方">
+        <button class="tb-btn active" id="tb-mode-group" title="XMLの分類情報でまとめて表示">分類</button>
+        <button class="tb-btn" id="tb-mode-folder" title="フォルダ構成のまま表示">フォルダ</button>
+      </div>
+      <div class="tb-group">
+        <span class="tb-search-wrap">
+          <input type="text" id="tb-search" placeholder="名前で検索 ( / )" title="ツリーの表示名(ファイル名・フォルダ名・分類名)から検索">
+          <button type="button" id="tb-search-clear" aria-label="検索を解除" title="検索を解除">&times;</button>
+        </span>
+        <span id="tb-search-count" hidden></span>
+      </div>
+      <div class="tb-group">
+        <button class="tb-btn" id="attr-toggle-btn" title="属性情報パネルの表示/非表示(A)">属性</button>
+        <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知(K)">信憑性確認</button>
+        <button class="tb-btn" id="layer-toggle-btn" title="レイヤの表示/非表示(L)">レイヤ</button>
+        <button class="tb-btn" id="fullscreen-btn" title="全画面表示/復帰(F)">全画面</button>
+      </div>
+      <div class="tb-group" title="右ペインの背景色">
+        <button class="tb-swatch" id="tb-bg-white" style="background:#fff" title="背景色:白"></button>
+        <button class="tb-swatch active" id="tb-bg-black" style="background:#111" title="背景色:黒"></button>
+        <button class="tb-swatch tb-swatch-system" id="tb-bg-system" title="背景色:システム(システム設定に合わせる)"><span class="tb-swatch-chip"></span>システム</button>
+      </div>
+      <div class="tb-group" title="ギャラリーの 1 行あたりのサムネイル枚数">
+        <button class="tb-btn" id="tb-cols-dec" title="行当たり枚数減少(サムネイル拡大)">－</button>
+        <span id="tb-thumbsize">8列</span>
+        <button class="tb-btn" id="tb-cols-inc" title="行当たり枚数増加(サムネイル縮小)">＋</button>
+      </div>
+      <div class="tb-group" title="表示倍率">
+        <button class="tb-btn" id="tb-fit-both" title="縦横フィット(0)">⛶</button>
+        <button class="tb-btn" id="tb-fit-width" title="横フィット">⇔</button>
+        <button class="tb-btn" id="tb-fit-height" title="縦フィット">⇕</button>
+        <button class="tb-btn" id="tb-zoom-out" title="縮小(-)">−</button>
+        <button class="tb-btn" id="tb-zoom-in" title="拡大(+)">＋</button>
+        <button class="tb-btn" id="tb-zoom-100" title="等倍(100%)に戻す">1:1</button>
+      </div>
+      <div class="tb-group" id="tb-pdf-mode" role="group" aria-label="PDF表示方式" hidden>
+        <button class="tb-btn" id="tb-pdf-js" aria-pressed="true" title="PDFium：ドラッグ移動・ホイール拡大縮小・共通ショートカット">PDFium</button>
+        <label title="標準PDFクリック後のフォーカスを戻す(検索・選択時はOFF推奨)"><input id="pdf-key-priority" type="checkbox">共通キー優先</label>
+        <button class="tb-btn" id="tb-pdf-native" aria-pressed="false" title="標準PDF：検索・文字選択・印刷。PDF内クリック後は共通ショートカットが効かない">標準PDF</button>
+      </div>
+      <div class="tb-group" title="ホイールでの拡大縮小の向き">
+        <button class="tb-btn" id="tb-wheel-zoom-dir">⇈</button>
+      </div>
+      <div class="tb-group">
+        <button class="tb-btn" id="tb-settings" aria-expanded="false" aria-controls="settings-pop" title="設定(背景色・ホイールの向き・ボタンの大きさ・標準PDFのキー)">⚙</button>
+        <button class="tb-btn" id="tb-help" title="キーボードショートカットヘルプ(H)">？</button>
+      </div>
+    </div>
+
+    <!-- 【追加 0.194】パンくず (今いる場所)。中身は TouchUI.updateCrumbs() が組む -->
+    <nav id="crumbs" aria-label="今いる場所"></nav>
+    <section id="search-state" aria-label="名前検索の状態" hidden>
+      <span id="search-state-text" role="status" aria-live="polite"></span>
+      <button type="button" id="search-show-results">検索結果を表示</button>
+      <button type="button" id="search-reset">検索を解除</button>
+    </section>
+    <!-- 【追加 0.194】設定。中身は TouchUI.arrangeToolbar() がツールバーなどから移す -->
+    <div id="settings-pop" role="dialog" aria-label="設定" hidden><h2>設定</h2><button type="button" class="pop-close" id="settings-close" aria-label="設定を閉じる" title="閉じる (Esc)">&times;</button></div>
+    <div id="workspace">
+      <div id="tree-backdrop"></div>
+      <div id="sidebar">
+        <div id="file-tree" tabindex="0"></div>
+      </div> <!-- id="sidebar" -->
+      <div class="resizer-h" id="resizer-h"></div>
+
+      <div id="content-pane">
+        <div id="drag-mask" class="drag-overlay"></div>
+
+        <img id="view-image" class="viewer-element" />
+        <section id="view-native" class="viewer-element">
+          <div id="native-pdf-help" role="status" hidden><span id="native-pdf-message">白画面・ダウンロードになった場合は</span><button id="native-pdf-rescue" title="このファイルだけPDFiumで開き直す(保存した表示方式は変わらない)">PDFiumで表示する</button></div>
+          <iframe id="view-doc" src="about:blank" title="プレビュー"></iframe>
+        </section>
+        <section id="view-pdf" class="viewer-element" tabindex="0" aria-label="PDF表示領域">
+          <div class="pdf-tools"><span id="pdf-note" role="status"></span>
+            <a id="pdf-native" target="_blank" rel="noopener" title="検索・文字の選択・印刷は標準PDFビューワを利用">標準PDFビューワで開く ↗</a>
+            
+          </div><div id="pdf-stage"></div>
+        </section>
+        <pre id="view-text" class="viewer-element"></pre>
+        <!-- 【追加 0.183】Markdown の整形表示 (TextView の「整形」) -->
+        <div id="view-md" class="viewer-element" tabindex="0" aria-label="Markdown の表示領域"></div>
+        <!-- 【追加 0.178】Excel・Word・PowerPoint の表示 (OfficeView)。tabindex は矢印キーでのスクロール用 -->
+        <div id="view-office" class="viewer-element" tabindex="0" aria-label="Excel・Word の表示領域"></div>
+        <!-- 【追加 0.179】テキスト表示の操作 (TextView)。文字コード・折り返し・CSV の表 / 文字 -->
+        <div id="text-tools" role="toolbar" aria-label="テキストの表示" hidden>
+          <span id="text-note" role="status" hidden></span>
+          <span id="text-mode" role="group" aria-label="表示の形" hidden><button type="button" id="text-mode-table" aria-pressed="false" title="CSV を表で見る">表</button><button type="button" id="text-mode-text" aria-pressed="true" title="CSV を文字のまま見る">文字</button></span>
+          <label title="文字コード (文字化けするときは切り替えてください)">文字コード <select id="text-enc"></select></label>
+          <label title="長い行を右端で折り返す"><input type="checkbox" id="text-wrap"><span>折り返す</span></label>
+        </div>
+        <canvas id="view-cad-drawing" class="viewer-element"></canvas>
+        <div id="view-unsupported" class="viewer-element">
+          <div id="unsupported-main">電子成果品ビューワは、このファイル形式のプレビューに対応していません。</div>
+          <div style="font-size: 14px; font-weight: normal; margin-top: 10px;">「属性」でファイル情報を確認できます。ボタンが見当たらない場合は「…」(その他)を開いてください。</div>
+        </div>
+
+        <div id="view-folder" class="viewer-element">
+          <div id="folder-attr-container"></div>
+        </div>
+
+        <!-- 【追加 0.150】関連の帯。【変更 0.245】左に参考図の札、右に選んだ札の写真を並べる。中身は RefStrip が組む。 -->
+        <div id="ref-strip">
+          <div class="rs-body"></div>
+          <button class="rs-toggle" title="関連の帯を畳む">▲</button>
+          <button class="rs-open" title="関連の帯を開く">▼ <span class="rs-open-n"></span></button>
+        </div>
+
+        <div id="overlay-attr"></div>
+        <div id="overlay-layers"></div>
+        <div id="floating-ref-container"></div>
+
+        <div id="zone-left" class="hit-zone">
+          <div class="nav-arrow" id="nav-prev" title="ツリーの一つ前の項目 (←)">◀</div>
+        </div>
+        <div id="zone-right" class="hit-zone">
+          <div class="nav-arrow" id="nav-next" title="ツリーの次の項目 (→)">▶</div>
+        </div>
+
+        <!-- 【変更 0.132】複数ページ画像(マルチページTIFF)と、複数シートを持つ
+             CAD 図面(DWG/DXF の用紙レイアウト)で共通に使うページ送り。
+             真ん中は「1 / 3」という文字だけだったが、選択肢から直接飛べるよう
+             ドロップダウンにした。CAD はシート名を持つことがあるので、
+             名前が分かる場合は番号と一緒に出す。 -->
+        <!-- 【追加 0.194】表示中のファイル用の操作盤。中身は TouchUI.arrangeToolbar() がツールバーから移す -->
+        <div id="view-dock" role="toolbar" aria-label="表示の操作" hidden></div>
+        <div id="page-bar">
+          <button id="page-first" title="先頭へ">|◀</button>
+          <button id="page-prev" title="前へ (PageUp)">◀</button>
+          <span class="page-kind" id="page-kind">ページ</span>
+          <select id="page-select" title="ページ / シートを選ぶ"></select>
+          <span class="page-total" id="page-total"></span>
+          <button id="page-next" title="次へ (PageDown)">▶</button>
+          <button id="page-last" title="最後へ">▶|</button>
+        </div>
+      </div> <!-- id="content-pane" -->
+    </div> <!-- id="workspace" -->
+
+    <!-- =====================================================================
+         ステータスバー (0.104 で新設)
+         左: 選択中のノードの件数 / 右: 選択中のファイルの諸元
+         市販ソフト(PhotoManager の「写真枚数 14 枚(下位フォルダ合計 14 枚)」、
+         CALS Manager の「種類/画素数/ファイルサイズ/撮影日(Exif)」)に合わせる。
+         ===================================================================== -->
+    <div id="statusbar">
+      <span id="sb-count"></span>
+      <span id="sb-spacer"></span>
+      <span id="sb-detail"></span>
+      <!-- 【追加 0.172】上部ツールバーの大きさ (ToolbarSize)。高解像度の画面で
+           ボタンが小さく見えるとき、ツールバーだけを大きくする。ツールバーの
+           中に置かない理由は、CSS の .sb-size を参照。 -->
+      <label class="sb-size" title="上部ツールバーの大きさ (ボタン・アイコン・検索窓をまとめて大きく / 小さくします。選んだ大きさは次回も使います)">ツールバー
+        <select id="sb-toolbar-size">
+          <option value="80">80%</option>
+          <option value="90">90%</option>
+          <option value="100">100%</option>
+          <option value="110">110%</option>
+          <option value="125">125%</option>
+          <option value="150">150%</option>
+          <option value="175">175%</option>
+          <option value="200">200%</option>
+          <option value="250">250%</option>
+        </select>
+      </label>
+    </div>
+    <div id="overlay-help">
+      <div class="help-card">
+        <span class="help-close" id="help-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
+        <h2>キーボードショートカット</h2>
+        <p>PDFium：ドラッグで移動、ホイールでマウス位置を中心に拡大縮小。PageUp/Downでページ送り。
+        ツールバーで標準PDFへ切り替えると検索・文字選択・印刷ができる。白画面の場合はPDFiumに切り替えてください。
+        表示に失敗した場合は、各方式を自動で1回ずつ試す。自動切替では保存設定を変更しない。</p>
+        <p>標準PDFで「共通キー優先」をONにすると、クリック後のフォーカスを外側へ戻す。
+        Enter・Ctrl+F・Ctrl+PでPDF側へ操作を渡せる。文字選択や検索を使う際はOFFを推奨。
+        標準表示が無効な端末で「標準PDFビューワで開く」を使うとダウンロードになる場合がある。</p>
+        <div class="help-grid">
+          <span class="help-key">➡ Space / ⬅</span><span>次 / 前のファイルへ (既定では「ツリーの順 (フォルダも含む)」。⚙ の設定で「同じフォルダの中だけ」にできる)</span>
+          <span class="help-key">Alt + ⬅ ➡</span><span>閲覧履歴の戻る / 進む</span>
+          <span class="help-key">Backspace</span><span>1階層上のフォルダへ</span>
+          <span class="help-key">Home</span><span>ルートフォルダへ</span>
+          <span class="help-key">PageUp / Down</span><span>複数ページ画像のページ送り・図面 / Excel / 一太郎のシートの切り替え</span>
+          <span class="help-key">+ − 0</span><span>拡大 / 縮小 / 全体に合わせる</span>
+          <span class="help-key">A</span><span>属性パネルの表示 / 非表示</span>
+          <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)</span>
+          <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
+          <span class="help-key">ツリーの OK・NG</span><span>写真の信憑性確認・改ざん検知の結果。開いた写真と、K の一覧で調べた写真に付きます。青OK・赤 NG・黄「一部」(一部未照合)。対象外の写真には付かない。フォルダの「NG 3」はその下のNGの数</span>
+          <span class="help-key">R / Shift + R</span><span>表示を右へ / 左へ 90 度回す (写真・画像・図面・PDF)。画面の表示だけでファイルは変わらない。別のファイルへ移ると元の向きに戻る</span>
+          <span class="help-key">F</span><span>全画面表示の切り替え</span>
+          <span class="help-key">T</span><span>ツリーの表示 / 非表示 (幅の狭い画面では引き出し / 引っ込め)</span>
+          <span class="help-key">1 2 3</span><span>背景色 白 / 黒 / システム (Windows のダーク・ライトに合わせる)</span>
+          <span class="help-key">/</span><span>名前の検索へ</span>
+          <span class="help-key">H ?</span><span>このヘルプの表示 / 非表示</span>
+          <span class="help-key">Ctrl + P</span><span>印刷パネルを開く (ツールバーの印刷のボタンと同じ。もう一度押すと印刷)</span>
+          <span class="help-key">Esc</span><span>開いているパネルを閉じる</span>
+          <span class="help-key">ホイール</span><span>図面/写真: 拡大縮小 ／ ギャラリー: 縦スクロール</span>
+          <span class="help-key">ドラッグ</span><span>図面/写真: 表示位置の移動 (パン)</span>
+          <span class="help-key">指の操作</span><span>図面・写真・PDF: 1 本指で移動、2本指のピンチで拡大縮小、ダブルタップで全体 ⇔ 拡大。全体を表示しているときは左右に払うと前 / 次のファイルへ</span>
+          <span class="help-key">パンくず</span><span>ツールバーの下の「今いる場所」。フォルダ名を押すと、そのフォルダへ移る</span>
+          <span class="help-key">ファイルを送る範囲</span><span>← → ・◀ ▶ ・スワイプは、既定では「ツリーの順 (フォルダも含む)」 に送る。⚙ の設定で「同じフォルダのファイルだけ」にすると、フォルダの端で止まる</span>
+          <span class="help-key">ファイルの位置・倍率</span><span>操作盤の右端の◀▶で送る。「ツリー順」はフォルダを含み件数は出さない。「フォルダ内 n / m」「分類内 n / m」はその範囲のファイル位置で、端で止まる。倍率の表示を押すと合わせ方と倍率を選べる</span>
+          <span class="help-key">別の成果品を開く</span><span>別の電子成果品(電子納品物)フォルダを開くため、起動画面に戻る</span>
+          <span class="help-key">名前で検索・ /</span><span>ツリーを開き、上部の検索欄へ移動する。分類／フォルダの切替もツリー上部にある。検索の件数はファイルのみで、フォルダ・分類名は数えない</span>
+          <span class="help-key">操作盤</span><span>拡大縮小・回転・PDF方式・レイヤ・一覧列数を表示する。⚙ の「操作盤を内容の外の下端に置く」で配置を変更できる。狭い場合は可変操作を上段へ移し、送りは最下段右端に残る</span>
+          <span class="help-key">属性の配置</span><span>⚙ の「属性を右側に固定」は、引き出し式でない画面でツリーを除く幅が900px以上の場合に適用する。それ以外は内容に重ねる。「閉じる」または属性内のEscで閉じる</span>
+          <span class="help-key">テキスト</span><span>文字コード操作欄で文字コード・折り返しを切り替え。+ − 0 で文字の大きさ。CSV は表 / 文字を切り替え</span>
+          <span class="help-key">Excel / Word / PowerPoint</span><span>閲覧のみ。ホイールでスクロール、+ − 0 で拡大 / 縮小 / 合わせる。Excel のセルを選んでいるあいだの矢印キーはセルの移動 (Esc で戻る)</span>
+          <span class="help-key">一太郎</span><span>閲覧のみ (.jtd・.jtt・.jttc)。本文の文字・ルビ・改ページ・表と、用紙・余白・行数、文字の書体・大きさ・太字・下線・色、段落の揃え・字下げ・行送り、段組、縦書き (表の無い文書)、表の罫線と線の種類を読み取れた範囲で再現し、埋め込みの画像 (JPEG・PNG・GIF)・文字枠と図形は位置の分かるものを用紙の上に重ねる (文字の回り込み・原本の改行位置とページ割りは再現しない)。シートが複数あるときは下の帯で切り替える。操作は Word と同じ</span>
+        </div> <!-- class="help-grid" -->
+      </div> <!-- class="help-card" -->
+    </div> <!-- id="overlay-help" -->
+    <!-- 【追加 0.197】信憑性確認・改ざん検知の一覧 (AuthList) -->
+    <div id="overlay-auth" role="dialog" aria-label="工事写真の信憑性確認・改ざん検知">
+      <div class="auth-card">
+        <span class="help-close" id="auth-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
+        <h2>工事写真の信憑性確認・改ざん検知</h2>
+        <p class="auth-note">写真の中に書かれた信憑性確認・改ざん検知値を、このパソコンの中で計算し直して照らし合わせる。写真はどこへも送らない。
+        J-COMSIAの公式ツールではなく、認定ソフトかどうか (ベンダーチェック) とレイヤー化写真の注釈の書き換えは調べない。
+        照合できるのはJ-COMSIA方式(SHA-256)の値だけ。国土交通省の通知はCRYPTREC暗号リストの技術であれば別方式も認めており、そうした写真は「対象外」。</p>
+        <div class="auth-bar"><span id="auth-summary"></span>
+          <label><input type="checkbox" id="auth-ngonly"> NG・一部未照合だけ表示</label>
+          <button class="tb-btn" id="auth-csv">CSV で保存</button>
+          <label title="印刷する明細の列。標準は No.・写真タイトル・ファイル名・撮影日時・結果、詳しくは照合の内訳と作成ソフトも">列 <select id="auth-cols"><option value="std">標準</option><option value="detail">詳しく</option></select></label>
+          <label title="印刷する用紙">用紙 <select id="auth-paper"><option value="A4-port">A4 縦</option><option value="A4-land">A4 横</option><option value="A3-land">A3 横</option></select></label>
+          <button class="tb-btn" id="auth-print" title="この一覧を印刷(Ctrl+P)">印刷…</button></div>
+        <div class="auth-scroll"><table class="auth-table">
+          <thead><tr><th>No.</th><th>ファイル</th><th>信憑性確認・改ざん検知</th><th>画像</th><th>撮影日時の値</th><th>撮影日時</th><th>作成ソフト・備考</th></tr></thead>
+          <tbody id="auth-tbody"></tbody></table></div>
+      </div>
+    </div>
+    <div id="custom-tooltip"></div>
+
+    <!-- =====================================================================
+         外部ライブラリ — v0.90 で「完全な単一ファイル・完全オフライン」にした
+
+         0.88 は DOMPurify / pdf.js / UTIF(TIFFデコーダ) を CDN から読み込んでいた。
+         電子成果品の閲覧現場はインターネットに繋がらないことが普通で、その場合
+         サニタイザ未定義でプレビュー処理が例外中断し、TIFF は一切表示できなかった。
+         0.89 で「無ければ縮退」までは直したが、TIFF は依然として表示できなかった。
+
+         0.90 では外部依存そのものを無くした:
+           ・DOMPurify → 許可リスト方式の内蔵サニタイザ (HtmlSanitizer) に置換
+           ・UTIF      → 内蔵 TIFF デコーダ (TiffDecoder) に置換
+                         CCITT G4/G3, LZW, PackBits, Deflate, 無圧縮, パレット,
+                         マルチページ, タイル配置に対応
+           ・pdf.js    → 起動時には読み込まない。ギャラリーで PDF のサムネイルを
+                         作るときだけ、オンラインであれば遅延読み込みする。
+                         読み込めなければサムネイルが 📄 アイコンになるだけで、
+                         PDF 本体の表示 (ブラウザ内蔵ビューワ) には影響しない。
+         この HTML 単体で、ネットワークに一切アクセスせず動作する。
+         ===================================================================== -->
+    <!--
+ 【追加 0.188】HTML の消毒に使う DOMPurify 3.4.17 (https://github.com/cure53/DOMPurify。【変更 0.278】3.4.16 から上げた)。
+ dist/purify.min.js を手を加えずに入れ、グローバル (window.DOMPurify) には出さず
+ EDelivViewer.DOMPurify に置く。使い方は直後の内蔵 HTML サニタイザの sanitize() を見ること。
+ DOMPurify は Apache License 2.0 と Mozilla Public License 2.0 の選択式で、ここでは
+ Apache License 2.0 を選んだ。その全文を次に写す。
+
+==== DOMPurify (Apache-2.0) ====
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+    -->
+    <script id="qd-dompurify">

@@ -1,0 +1,11 @@
+{
+  "name": "qolede",
+  "private": true,
+  "type": "module",
+  "description": "Qolédé 電子成果品/電子納品物ビューワ のソース",
+  "scripts": {
+    "split": "node tools/split.mjs",
+    "build": "node tools/build.mjs",
+    "check": "node tools/build.mjs --check"
+  }
+}

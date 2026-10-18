@@ -1,0 +1,3 @@
+
+      window.currentCadRenderer = null;
+    
