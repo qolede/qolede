@@ -387,12 +387,20 @@
           function gciSvg(b) {
             const v = new DataView(b.buffer, b.byteOffset, b.length), u = (p) => v.getUint32(p, true), I = (p) => v.getInt32(p, true);
             const W = u(72), H = u(76);
-            if (!(W > 0 && H > 0 && W <= 20000 && H <= 20000)) return null;
+            // 【変更 0.290】上限を 20000 から 100000 にした (見本の文書A.jtd の図は幅 30203 で、描かずに文字の一覧になっていた。round28)
+            if (!(W > 0 && H > 0 && W <= 100000 && H <= 100000)) return null;
             const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const hex = (c) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
             const penHex = (c) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
             let ox = 0, oy = 0, sx = 1, sy = 1, penC = '#000000', penW = 1, dash = false, brush = '#ffffff', textC = '#000000';
             let font = null, size = null, angle = 0, inPath = false, markR = 18;
+            // 【追加 0.290】書体の物 (種類 148) と選択 (96)・削除 (101)。148 は +12 が番号、+28 が書体の領域 (+16 からの相対。+28 に書体名)、
+            // +36 が書式の領域 (+16 からの相対。+8 が大きさ、+28 が回転 0.1 度) を指す。96 で選んだ書体の物の書体・大きさを文字に使い、
+            // 155・159 はその物を書き換える (round28 の gci-text-state.js と同じ追い方)。0.289 までは 155・159 だけを見ていたので、
+            // 148 で書体と大きさを決めて 96 で選ぶ図 (見本の文書A.jtd) では、字が既定の大きさ 10 (図の幅 30203 に対して点) になっていた
+            const fobjs = new Map();
+            let fsel = null;
+            const nameAt16 = (q, end) => { let t = ''; for (let i = 0; i < 32 && q + 28 + i * 2 + 2 <= end; i++) { const c = v.getUint16(q + 28 + i * 2, true); if (!c) break; t += String.fromCharCode(c); } return t && !/[\x00-\x1f]/.test(t) ? t : null; };
             const X = (x) => +((x - ox) * sx).toFixed(2), Y = (y) => +((y - oy) * sy).toFixed(2);
             const ok = (n) => Number.isFinite(n) && Math.abs(n) < 1e6;
             const st = () => ` stroke="${penC}" stroke-width="${penW.toFixed(2)}"${dash ? ' stroke-dasharray="3 2"' : ''}`;
@@ -416,12 +424,23 @@
                   if (ok(x) && ok(y)) parts.push(`<circle cx="${x}" cy="${y}" r="${r.toFixed(2)}" fill="${penC}"/>`);
                 }
               }
+              else if (t === 148 && n >= 40) {
+                const o = { font: null, size: null, angle: 0 }, fp = u(p + 28), mp = u(p + 36);
+                if (fp >= 24 && p + 16 + fp + 92 <= p + n) o.font = nameAt16(p + 16 + fp, p + n);
+                if (mp >= 24 && p + 16 + mp + 56 <= p + n) { o.size = I(p + 16 + mp + 8); o.angle = I(p + 16 + mp + 28) / 10; }
+                fobjs.set(u(p + 12), o);
+              }
+              else if (t === 96 && n >= 12) {
+                const o = fobjs.get(u(p + 8));
+                if (o) { fsel = o; if (o.font) font = o.font; if (o.size !== null) { size = o.size; angle = o.angle; } }
+              }
+              else if (t === 101 && n >= 12) { const o = fobjs.get(u(p + 8)); fobjs.delete(u(p + 8)); if (o && o === fsel) fsel = null; }
               else if (t === 155 && n >= 44) {
                 let s = '';
                 for (let i = 0; i < 32 && p + 40 + i * 2 + 2 <= p + n; i++) { const c = v.getUint16(p + 40 + i * 2, true); if (!c) break; s += String.fromCharCode(c); }
-                if (s && !/[\x00-\x1f]/.test(s)) font = s;
+                if (s && !/[\x00-\x1f]/.test(s)) { font = s; if (fsel) fsel.font = s; }
               }
-              else if (t === 159 && n >= 44) { size = I(p + 20); angle = I(p + 40) / 10; }
+              else if (t === 159 && n >= 44) { size = I(p + 20); angle = I(p + 40) / 10; if (fsel) { fsel.size = size; fsel.angle = angle; } }
               else if (t === 194 && n >= 24) {
                 const c = [X(I(p + 8)), Y(I(p + 12)), X(I(p + 16)), Y(I(p + 20))];
                 if (c.every(ok)) parts.push(`<line x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"${st()}/>`);
@@ -450,17 +469,36 @@
               } else if (t === 200 && n >= 44) {
                 const cnt = u(p + 28);
                 if (cnt > 0 && 44 + cnt * 2 <= n) {
+                  // 【追加 0.290】字送りの配列 (round27・28)。+24 が文字の領域の長さ (2 × 字数を 4 バイトに切り上げ)、+32 が字送りの領域の長さで、
+                  // 字数 × 4 なら文字の後ろに 1 字ずつの字送り (符号付き 32 ビット、図の座標の単位) が並ぶ。Z ドライブの 2,162 件はすべてこの長さの関係
+                  const tb = u(p + 24), db = u(p + 32);
+                  const adv = tb === Math.ceil(cnt * 2 / 4) * 4 && db === cnt * 4 && 44 + tb + db <= n ? [] : null;
+                  if (adv) for (let i = 0; i < cnt; i++) adv.push(I(p + 44 + tb + i * 4));
                   let s = '';
-                  for (let i = 0; i < cnt; i++) { const c = v.getUint16(p + 44 + i * 2, true); if (c >= 0x20) s += String.fromCharCode(c); }
+                  const keep = [];   // 描く文字の、レコードの中の番号 (制御文字は描かない)
+                  for (let i = 0; i < cnt; i++) { const c = v.getUint16(p + 44 + i * 2, true); if (c >= 0x20) { s += String.fromCharCode(c); keep.push(i); } }
                   const x = X(I(p + 8)), y = Y(I(p + 12)), fs = size > 0 ? size * sx : 10;
                   if (s.trim() && ok(x) && ok(y) && ok(fs)) {
                     texts.push(s);
                     // 【変更 0.274】x は 1 文字目の横の中央 (round13: 字の枠の左 + 大きさの 1/2 が 29/36 例、残り 7 例は 1/4 = 半角の字の中央と
                     // 考えられる)。2 文字以上のレコードは、0.273 までは文字列全体の中央を x にしていたので、1 文字目の左端 (x − 1 文字目の幅の半分)
                     // から書き始める。1 文字のレコードはこれまでどおり中央揃え
+                    // 【変更 0.290】字送りの配列があれば、1 字ずつ記録どおりの位置に置く。i 字目の左端 = 1 文字目の左端 + 字送りの和、
+                    // 中央 = 左端 + その字の字送りの半分 (x が 1 文字目の中央なので、1 文字目の左端は x − 字送り[0] ÷ 2)。
+                    // 書体の字幅に任せないので、英字 (Times New Roman など) で始まるレコードがずれる心配も無くなる。サロゲートのある文字列は 0.274 のまま
                     const one = [...s].length === 1;
+                    let xs = null;
+                    if (!one && adv && s.length === [...s].length) {
+                      const rx = I(p + 8);
+                      let left = rx - adv[0] / 2;
+                      const cx = [];
+                      for (let i = 0; i < cnt; i++) { cx.push(X(left + adv[i] / 2)); left += adv[i]; }
+                      xs = keep.map(i => cx[i]);
+                      if (!xs.every(ok)) xs = null;
+                    }
                     const tx = one ? x : x - (/^[ -~｡-ﾟ]/.test(s) ? fs / 4 : fs / 2);
-                    parts.push(`<text x="${one ? x : tx.toFixed(2)}" y="${y}" font-size="${fs.toFixed(2)}"${font ? ` font-family="${esc(font)}"` : ''} fill="${textC}" text-anchor="${one ? 'middle' : 'start'}" dominant-baseline="central"${angle ? ` transform="rotate(${angle} ${x} ${y})"` : ''}>${esc(s)}</text>`);
+                    const xAttr = one ? x : xs ? xs.join(' ') : tx.toFixed(2);
+                    parts.push(`<text x="${xAttr}" y="${y}" font-size="${fs.toFixed(2)}"${font ? ` font-family="${esc(font)}"` : ''} fill="${textC}" text-anchor="${one || xs ? 'middle' : 'start'}" dominant-baseline="central"${angle ? ` transform="rotate(${angle} ${x} ${y})"` : ''}>${esc(s)}</text>`);
                   }
                 }
               }
