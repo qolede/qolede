@@ -1,16 +1,16 @@
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { ViewTheme, escapeHtml, showToast } from './00-prelude.js';
-import { CadRenderer, parseCadInWorker } from './01-cad-renderer.js';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state.js';
-import { MdRender, releaseGalleryCanvases, thumbObserver } from './03-thumbnails.js';
-import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table.js';
-import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view.js';
-import { showPreview } from './07-ref-strip.js';
-import { NativePdf } from './14-pdf-meta-auth.js';
-import { FileInfo, SvgLayers, Svgz } from './15-file-info.js';
-import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages.js';
-import { StatusBar, updateNavState } from './18-nav-status.js';
-import { PrintUI } from './21-print.js';
+import { ViewTheme, escapeHtml, showToast } from './00-prelude';
+import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { MdRender, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
+import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
+import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
+import { showPreview } from './07-ref-strip';
+import { NativePdf } from './14-pdf-meta-auth';
+import { FileInfo, SvgLayers, Svgz } from './15-file-info';
+import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
+import { StatusBar, updateNavState } from './18-nav-status';
+import { PrintUI } from './21-print';
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。') {
   document.getElementById('unsupported-main').textContent = message;
   document.getElementById('view-unsupported').style.display = 'flex';
@@ -33,7 +33,7 @@ export const OoxmlLib = {
   DIR: 'qolede-ooxml-0.88.0.claudecode/',
   scripts: new Map(),
   urls: new Map(),
-  files() { return self.QdOoxmlFiles || {}; },
+  files() { return (self as any).QdOoxmlFiles || {}; },
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
   // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。
   packed: null,
@@ -58,10 +58,10 @@ export const OoxmlLib = {
         };
         const files = {};
         for (const [name, e] of Object.entries(head)) {
-          const part = u8.subarray(base + e.o, base + e.o + e.n);
-          files[name] = { t: e.t, s: e.t === 'wasm' ? toB64(part) : dec.decode(part) };
+          const part = u8.subarray(base + (e as any).o, base + (e as any).o + (e as any).n);
+          files[name] = { t: (e as any).t, s: (e as any).t === 'wasm' ? toB64(part) : dec.decode(part) };
         }
-        self.QdOoxmlFiles = Object.assign(self.QdOoxmlFiles || {}, files);
+        (self as any).QdOoxmlFiles = Object.assign((self as any).QdOoxmlFiles || {}, files);
         // 【変更 0.185】埋め込みの文字列 (約 5.6 MB) を捨てるのは、展開がうまくいってから。
         // 0.184 は展開の前に捨てていたので、途中で失敗すると 2 度目からは
         // 「フォルダが見つかりません」になり、やり直せなかった。
@@ -75,7 +75,7 @@ export const OoxmlLib = {
     const packEl = document.getElementById('qd-ooxml-pack');
     if (packEl && (packEl.textContent.length > 0 || OoxmlLib.packed)) return OoxmlLib.unpack();
     if (!OoxmlLib.scripts.has(part)) {
-      OoxmlLib.scripts.set(part, new Promise((resolve, reject) => {
+      OoxmlLib.scripts.set(part, new Promise((resolve: any, reject) => {
         const s = document.createElement('script');
         s.src = OoxmlLib.DIR + 'qd-ooxml-' + part + '.js';
         s.async = true;
@@ -149,7 +149,7 @@ export const OoxmlLib = {
 // ここは右ペインへの出し入れ・シートの切り替え (内蔵の表示のみ。ライブラリの Excel は
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
-export const OfficeView = {
+export const OfficeView: any = {
   el: null,
   doc: null,          // 内蔵の読み取りの結果
   lib: null,          // ライブラリの表示 { kind, viewer }
@@ -169,7 +169,7 @@ export const OfficeView = {
       if (!a) return;
       e.preventDefault();
       const name = a.dataset.anchor;
-      const t = Array.from(OfficeView.el.querySelectorAll('.ofd-bm')).find(s => s.dataset.bm === name);
+      const t: any = Array.from(OfficeView.el.querySelectorAll('.ofd-bm')).find((s: any) => s.dataset.bm === name);
       if (t) t.scrollIntoView({ block: 'start' });
     });
   },
@@ -465,7 +465,7 @@ export const OfficeView = {
   },
   // ライブラリが描いた 1 枚目のページ (canvas を持つ枠) の、画面上の高さ
   libPageHeight() {
-    const c = Array.from(OfficeView.el.querySelectorAll('.oc-lib canvas')).find(x => x.getBoundingClientRect().height > 0);
+    const c: any = Array.from(OfficeView.el.querySelectorAll('.oc-lib canvas')).find((x: any) => x.getBoundingClientRect().height > 0);
     return c && c.parentElement ? c.parentElement.getBoundingClientRect().height : 0;
   },
   // ライブラリの Excel 表示は、矢印キーなどでセルを選ぶ。そこにフォーカスが
@@ -500,7 +500,7 @@ export const OfficeView = {
 // ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
 // ・とても大きなファイルは先頭の 50 MB だけを表示する。
 // =================================================================================================
-export const TextView = {
+export const TextView: any = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: 50 * 1024 * 1024,
   ENCODINGS: [['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
@@ -631,7 +631,7 @@ export const TextView = {
     await TextView.load(fileData, token, { guessed: true });
     return true;
   },
-  async load(fileData, token, opts) {
+  async load(fileData, token, opts?) {
     TextView.dispose();
     const seq = TextView.seq;
     const f = fileData.file;
@@ -707,7 +707,7 @@ export const TextView = {
       body.innerHTML = html;
       // 【追加 0.189】脚注の行き来 (#fn-…・#fnref-…) は、アドレスを変えずに表示の中で移動する
       body.addEventListener('click', (ev) => {
-        const a = ev.target.closest && ev.target.closest('a[href^="#"]');
+        const a = (ev.target as any).closest && (ev.target as any).closest('a[href^="#"]');
         if (!a) return;
         ev.preventDefault();
         const to = body.querySelector('[id="' + CSS.escape(a.getAttribute('href').slice(1)) + '"]');
@@ -863,7 +863,7 @@ export const PreviewStrategies = {
         return;
       }
     }
-    const viewDocEl = document.getElementById('view-doc');
+    const viewDocEl: any = document.getElementById('view-doc');
     viewDocEl.src = AppState.previewUrl;
     viewDocEl.style.display = 'block';
     document.getElementById('view-native').style.display = 'flex';
@@ -888,7 +888,7 @@ export const PreviewStrategies = {
     const rtp = document.querySelector('#folder-attr-container .rt-print');
     if (rtp) rtp.addEventListener('click', (e) => { e.stopPropagation(); PrintUI.open(); });
     // 【v0.98】表の行をクリックしたらそのファイルを開く
-    document.querySelectorAll('.record-table tbody tr[data-preview-index]').forEach(tr => {
+    document.querySelectorAll('.record-table tbody tr[data-preview-index]').forEach((tr: any) => {
       tr.addEventListener('click', () => {
         const i = parseInt(tr.dataset.previewIndex, 10);
         if (!Number.isNaN(i)) showPreview(i);
@@ -906,10 +906,10 @@ export const PreviewStrategies = {
     // 以降は window.currentCadRenderer を読み直さない。読み直すと、
     // 解析を待っている間に別の図面へ切り替わっていた場合に、
     // 「新しい図面の Renderer に古い図面を描く」ことになる。
-    const renderer = new CadRenderer(canvas, false);
-    window.currentCadRenderer = renderer;
+    const renderer: any = new CadRenderer(canvas, false);
+    (window as any).currentCadRenderer = renderer;
     try {
-      const doc = await parseCadInWorker(fileData.file, 30000, 'preview');
+      const doc: any = await parseCadInWorker(fileData.file, 30000, 'preview');
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
       //
       // 0.110 は「window.currentCadRenderer が自分でなければ destroy」と
@@ -923,7 +923,7 @@ export const PreviewStrategies = {
       if (isPreviewStale(token)) {
         // 万一グローバルがまだ自分を指していたら、破棄した Renderer への
         // 参照を残さない (ツールバーやレイヤパネルが触りにいくため)。
-        if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
+        if ((window as any).currentCadRenderer === renderer) (window as any).currentCadRenderer = null;
         renderer.destroy();
         return;
       }

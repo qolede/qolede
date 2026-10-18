@@ -1,10 +1,10 @@
-import { Gallery } from './17-image-gallery.js';
+import { Gallery } from './17-image-gallery';
 
       // =================================================================================================
 // 【変更 0.298】アプリケーション全体を囲んでいた即時実行関数 ((function(global) { … })(window)) をやめ、
 // ファイルごとのモジュールにした。モジュールの中の名前は外に漏れないので、囲む必要が無くなった。
 // 外に出す名前は今までどおり window.EDelivViewer だけ (22-wiring)。global は window のこと。
-export const global = window;
+export const global: any = window;
 // =================================================================================================
 // 【変更 0.108】サニタイザは EDelivViewer 名前空間へ移した (旧 window.safeSanitize)。
 // 本体からは今までどおり safeSanitize という名前で呼べるよう、ここで束ねておく。
@@ -79,7 +79,7 @@ export const ViewTheme = {
       else if (mq.addListener) mq.addListener(onChange);
     }
   },
-  apply(choice, silent) {
+  apply(choice, silent?) {
     ViewTheme.pref = choice;
     const theme = choice === 'system' ? ViewTheme.systemTheme() : choice;
     const changed = theme !== ViewTheme.current || document.body.getAttribute('data-theme') !== theme;
@@ -98,7 +98,7 @@ export const ViewTheme = {
     // 【追加 0.223】同じ色のままなら図面・サムネイルは描き直さない
     // (「黒」から、OS がダークの「システム」へ移ったときなど)
     if (!changed) return;
-    if (window.currentCadRenderer) window.currentCadRenderer.setTheme(theme);
+    if ((window as any).currentCadRenderer) (window as any).currentCadRenderer.setTheme(theme);
     // 【追加 0.115】一覧に出ている CAD サムネイルも描き直す。
     // 大きさは変わらないので force を付けないと素通りしてしまう。
     // 写真・PDF はテーマの影響を受けない (紙や写真そのものの色なので、
@@ -132,7 +132,7 @@ export const WheelZoomDir = {
     try { v = localStorage.getItem(WheelZoomDir.KEY); } catch (e) {}
     WheelZoomDir.apply(v === 'reversed' ? 'reversed' : 'normal', true);
   },
-  apply(dir, silent) {
+  apply(dir, silent?) {
     WheelZoomDir.current = dir;
     if (!silent) {
       try { localStorage.setItem(WheelZoomDir.KEY, dir); } catch (e) {}
@@ -190,7 +190,7 @@ export const ToolbarSize = {
     if (!isFinite(n) || n < 50 || n > 300) return 100;
     return ToolbarSize.STEPS.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
   },
-  apply(pct, silent) {
+  apply(pct, silent?) {
     if (!ToolbarSize.STEPS.includes(pct)) pct = 100;
     const changed = pct !== ToolbarSize.current;
     ToolbarSize.current = pct;
@@ -198,7 +198,7 @@ export const ToolbarSize = {
     if (tb) tb.style.setProperty('--tb-scale', String(pct / 100));
     // 【追加 0.194】右下の操作盤・設定・パンくずも同じ大きさにする
     document.documentElement.style.setProperty('--tb-scale', String(pct / 100));
-    const sel = document.getElementById('sb-toolbar-size');
+    const sel: any = document.getElementById('sb-toolbar-size');
     if (sel) sel.value = String(pct);
     if (!silent) {
       try { localStorage.setItem(ToolbarSize.KEY, String(pct)); } catch (e) {}

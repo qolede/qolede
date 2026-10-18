@@ -1,17 +1,17 @@
-import { escapeHtml, safeSanitize, showToast } from './00-prelude.js';
-import { cancelCadParse } from './01-cad-renderer.js';
-import { AppState, createTrackedObjectURL, revokePreviewUrl, updateHistoryButtons } from './02-app-state.js';
-import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails.js';
-import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view.js';
-import { OfficeView, PreviewStrategies, TextView } from './06-preview.js';
-import { decodeTiffToBlobUrl } from './10-tiff.js';
-import { FileTypeConfig } from './11-file-types-records.js';
-import { normRefName, refIndexOf, refSourcesOf } from './12-navigation-refs.js';
-import { TreeView } from './13-tree-view.js';
-import { NativePdf, PdfMetadata, PhotoAuth } from './14-pdf-meta-auth.js';
-import { FileInfo, SvgLayers, Svgz } from './15-file-info.js';
-import { LayerPanel, PageBar } from './16-layers-pages.js';
-import { updateNavState } from './18-nav-status.js';
+import { escapeHtml, safeSanitize, showToast } from './00-prelude';
+import { cancelCadParse } from './01-cad-renderer';
+import { AppState, createTrackedObjectURL, revokePreviewUrl, updateHistoryButtons } from './02-app-state';
+import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails';
+import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
+import { OfficeView, PreviewStrategies, TextView } from './06-preview';
+import { decodeTiffToBlobUrl } from './10-tiff';
+import { FileTypeConfig } from './11-file-types-records';
+import { normRefName, refIndexOf, refSourcesOf } from './12-navigation-refs';
+import { TreeView } from './13-tree-view';
+import { NativePdf, PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
+import { FileInfo, SvgLayers, Svgz } from './15-file-info';
+import { LayerPanel, PageBar } from './16-layers-pages';
+import { updateNavState } from './18-nav-status';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【追加 0.150】関連の帯 (RefStrip)
@@ -97,7 +97,7 @@ export const RefStrip = {
     // 札の一覧は外を押すか Esc で閉じる
     document.addEventListener('pointerdown', (e) => {
       if (RefStrip.menuEl && !RefStrip.menuEl.hidden &&
-        !e.target.closest('.rs-menu') && !e.target.closest('.rs-more')) RefStrip.closeMenu(false);
+        !(e.target as any).closest('.rs-menu') && !(e.target as any).closest('.rs-more')) RefStrip.closeMenu(false);
     }, true);
   },
   get expanded() {
@@ -704,7 +704,7 @@ export function renderRefButtons(index, fileData) {
   }
 }
 // -------------------------------------------------------------------------------------------------
-export async function showPreview(index, options = {}) {
+export async function showPreview(index, options: any = {}) {
   if (index < 0 || index >= AppState.files.length) return;
   if (AppState.currentIndex === index && !options.force) {
     // 【修正 v0.89】同じファイルを再選択したとき isNavigating が true のまま
@@ -729,9 +729,9 @@ export async function showPreview(index, options = {}) {
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;
   }
-  if (window.currentCadRenderer) {
-    window.currentCadRenderer.destroy();
-    window.currentCadRenderer = null;
+  if ((window as any).currentCadRenderer) {
+    (window as any).currentCadRenderer.destroy();
+    (window as any).currentCadRenderer = null;
   }
   AppState.currentIndex = index;
   PdfDisplay.begin(AppState.files[index], options);
@@ -747,12 +747,12 @@ export async function showPreview(index, options = {}) {
   PageBar.hide();
   LayerPanel.hide();
   SvgLayers.dispose();   // 【追加 0.195】
-  document.querySelectorAll('.viewer-element').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
   document.getElementById('view-text').textContent = '';
   const viewImageEl = document.getElementById('view-image');
   viewImageEl.removeAttribute('src');
-  if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
-  document.getElementById('view-doc').src = 'about:blank';
+  if (typeof (window as any).resetImageTransform === 'function') (window as any).resetImageTransform();
+  (document.getElementById('view-doc') as any).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
     fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(fileData.file);
@@ -773,7 +773,7 @@ export async function showPreview(index, options = {}) {
   // このボタンの文字列は XML を解析した時点で作られており、そのときには
   // まだ逆引き索引もファイル名の索引も無い。差し込んだ後の DOM を見て
   // 印を付けるのが、解析側に手を入れずに済む一番素直な方法。
-  attrEl.querySelectorAll('.ref-jump-btn[data-filename]').forEach(b => {
+  attrEl.querySelectorAll('.ref-jump-btn[data-filename]').forEach((b: any) => {
     const nm = b.getAttribute('data-filename') || '';
     if (refIndexOf(normRefName(nm), index) >= 0) return;   // 【変更 0.279】
     b.classList.add('is-missing');

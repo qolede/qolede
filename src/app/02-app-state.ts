@@ -1,11 +1,11 @@
-import { cancelCadParse } from './01-cad-renderer.js';
-import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './03-thumbnails.js';
-import { PdfDisplay, PdfPane } from './05-pdf-view.js';
-import { OfficeView, TextView } from './06-preview.js';
-import { RefStrip } from './07-ref-strip.js';
-import { NativePdf, PdfMetadata } from './14-pdf-meta-auth.js';
-import { SvgLayers } from './15-file-info.js';
-import { PageBar } from './16-layers-pages.js';
+import { cancelCadParse } from './01-cad-renderer';
+import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
+import { PdfDisplay, PdfPane } from './05-pdf-view';
+import { OfficeView, TextView } from './06-preview';
+import { RefStrip } from './07-ref-strip';
+import { NativePdf, PdfMetadata } from './14-pdf-meta-auth';
+import { SvgLayers } from './15-file-info';
+import { PageBar } from './16-layers-pages';
 // -------------------------------------------------------------------------------------------------
 export const HIDDEN_EXTENSIONS = ['xml', 'dtd', 'xsl', 'xslt', 'xsd', 'html', 'htm', 'ini', 'db'];
 export const AppState = {
@@ -90,7 +90,7 @@ export function resetAppState() {
   ++AppState.datasetGeneration;
   PageBar.hide();
   document.getElementById('view-image').removeAttribute('src');
-  document.getElementById('view-doc').src = 'about:blank';
+  (document.getElementById('view-doc') as any).src = 'about:blank';
   document.getElementById('view-text').textContent = '';
   releaseGalleryCanvases();
   AppState.files = [];
@@ -111,9 +111,9 @@ export function resetAppState() {
     AppState.activeUrls = [];
   }
   // 【削除 0.299】CAD・TIFF の Worker の URL の後始末。0.288・0.289 から Worker は Vite が作り、この URL は作らなくなった。
-  if (window.currentCadRenderer) {
-    window.currentCadRenderer.destroy();
-    window.currentCadRenderer = null;
+  if ((window as any).currentCadRenderer) {
+    (window as any).currentCadRenderer.destroy();
+    (window as any).currentCadRenderer = null;
   }
   if (AppState.thumbQueue && AppState.thumbQueue.length > 0) {
     AppState.thumbQueue.forEach(task => {
@@ -134,7 +134,7 @@ export function resetAppState() {
   // AppState.thumbQueue = []; // ← 重複リセットを削除
   // 実行中ループの所有フラグは、そのループの finally で解除する。
   AppState.isThumbPaused = true;
-  document.querySelectorAll('.viewer-element').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
   const galleryContainer = document.getElementById('gallery-container');
   if (galleryContainer) {
     galleryContainer.remove();
@@ -153,8 +153,8 @@ export function toggleHelp() {
   el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
 }
 // -------------------------------------------------------------------------------------------------
-export const btnBack = document.getElementById('btn-back');
-export const btnForward = document.getElementById('btn-forward');
+export const btnBack: any = document.getElementById('btn-back');
+export const btnForward: any = document.getElementById('btn-forward');
 // -------------------------------------------------------------------------------------------------
 export function updateHistoryButtons() {
   btnBack.disabled = AppState.historyPointer <= 0;

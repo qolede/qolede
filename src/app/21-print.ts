@@ -1,12 +1,12 @@
-import { global, showToast } from './00-prelude.js';
-import { CadRenderer } from './01-cad-renderer.js';
-import { AppState } from './02-app-state.js';
-import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table.js';
-import { PdfDisplay, PdfFocus } from './05-pdf-view.js';
-import { OfficeView, OoxmlLib, TextView } from './06-preview.js';
-import { Icons } from './11-file-types-records.js';
-import { AuthList } from './14-pdf-meta-auth.js';
-import { TiffPager } from './16-layers-pages.js';
+import { global, showToast } from './00-prelude';
+import { CadRenderer } from './01-cad-renderer';
+import { AppState } from './02-app-state';
+import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
+import { PdfDisplay, PdfFocus } from './05-pdf-view';
+import { OfficeView, OoxmlLib, TextView } from './06-preview';
+import { Icons } from './11-file-types-records';
+import { AuthList } from './14-pdf-meta-auth';
+import { TiffPager } from './16-layers-pages';
 // =================================================================================================
 // 【追加 0.201】印刷 (PrintUI・SvgPrintContext・CadPrint)
 //
@@ -31,6 +31,8 @@ import { TiffPager } from './16-layers-pages.js';
 // 座標は呼ばれた時点の変換行列で SVG の座標に直してから書くので、
 // 出来上がる SVG は変換の入れ子を持たない (印刷のときに一番素直に扱える)。
 export class SvgPrintPath {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare ops: any[];
   // Path2D の代わり。命令を覚えておき、塗る・引くときに ctx の変換で書き出す。
   constructor() { this.ops = []; }
   moveTo(x, y) { this.ops.push(['moveTo', x, y]); }
@@ -41,7 +43,22 @@ export class SvgPrintPath {
   ellipse(x, y, rx, ry, rot, a0, a1, ccw) { this.ops.push(['ellipse', x, y, rx, ry, rot, a0, a1, ccw]); }
 }
 export class SvgPrintContext {
-  constructor(opts = {}) {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare mono: boolean;
+  declare out: any[];
+  declare defs: any[];
+  declare clipSeq: number;
+  declare pending: { key: any; attrs: any; d: any[]; };
+  declare st: any;
+  declare stack: any[];
+  declare _d: string;
+  declare _has: boolean;
+  declare _cx: number;
+  declare _cy: number;
+  declare _sx: number;
+  declare _sy: number;
+  declare _measure: CanvasRenderingContext2D;
+  constructor(opts: any = {}) {
     this.mono = !!opts.mono;
     this.out = [];            // 書き出した SVG の部品
     this.defs = [];
@@ -170,7 +187,7 @@ export class SvgPrintContext {
     this.out.push('<path' + p.attrs + ' d="' + p.d.join('') + '"/>');
     this.pending = null;
   }
-  stroke(path) {
+  stroke(path?) {
     const d = this._pathD(path);
     if (!d) return;
     const k = this._k();
@@ -188,7 +205,7 @@ export class SvgPrintContext {
     if (cap) attrs += ' stroke-linecap="' + cap + '"';
     this._emit(key, attrs, d);
   }
-  fill(a, b) {
+  fill(a?, b?) {
     const path = (a instanceof SvgPrintPath) ? a : null;
     const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
     const d = this._pathD(path);
@@ -202,12 +219,12 @@ export class SvgPrintContext {
     this._flush();
     this.out.push('<path' + attrs + ' d="' + d + '"/>');
   }
-  clip(a, b) {
+  clip(a?, b?) {
     const path = (a instanceof SvgPrintPath) ? a : null;
     const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
     const d = this._pathD(path);
     this._flush();
-    const id = 'qdpc' + (++this.clipSeq) + '_' + SvgPrintContext.seq;
+    const id = 'qdpc' + (++this.clipSeq) + '_' + (SvgPrintContext as any).seq;
     this.defs.push('<clipPath id="' + id + '"><path d="' + (d || 'M0 0') + '"' + (rule === 'evenodd' ? ' clip-rule="evenodd"' : '') + '/></clipPath>');
     this.out.push('<g clip-path="url(#' + id + ')">');
     this.st.clips++;
@@ -340,7 +357,7 @@ export const CadPrint = {
     const p = CadPrint.plan(src, o);
     const U = CadPrint.U;
     const ctx = new SvgPrintContext({ mono: o.mono });
-    SvgPrintContext.seq++;
+    (SvgPrintContext as any).seq++;
     const W = p.PW * U, H = p.PH * U;
     const fake = { width: W, height: H, clientWidth: W, clientHeight: H, getContext: () => ctx };
     // 表示中の Renderer の控えを借りた、印刷専用の Renderer (イベントは付けない)
@@ -360,7 +377,7 @@ export const CadPrint = {
     r.view.tx = VW / 2 - cx * r.view.scale;
     r.view.ty = VH / 2 + cy * r.view.scale;
     ctx.save();
-    ctx.setTransform(...r._rotMatrix(1, W, H));
+    ctx.setTransform(...(r._rotMatrix(1, W, H) as [number, number, number, number, number, number]));
     r._lastLineWidth = r._lastColor = r._lastDashKey = undefined;
     r._dashLastPoint = null;
     // 線の太さ:
@@ -434,7 +451,7 @@ export const CadPrint = {
   }
 };
 // -------------------------------------------------------------------------------------------------
-export const PrintUI = {
+export const PrintUI: any = {
   KEY: 'edeliv-viewer-print',
   // 用紙 (短辺, 長辺) mm。B4 は JIS
   PAPERS: { A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
@@ -483,7 +500,7 @@ export const PrintUI = {
         if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
         e.preventDefault();
         e.stopPropagation();
-        if (c.kind === 'auth') { if (!document.getElementById('auth-print').disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
+        if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as any).disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
         else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
       } else if (e.key === 'Escape' && !PrintUI.pop.hidden) {
         e.preventDefault();
@@ -492,7 +509,7 @@ export const PrintUI = {
       }
     }, true);
     document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) PrintUI.close();
+      if (!pop.hidden && !pop.contains((e.target as any)) && e.target !== btn) PrintUI.close();
     }, true);
     // Edge のメニューなど、パネルを通さずに印刷されたとき
     window.addEventListener('beforeprint', () => {
@@ -519,10 +536,10 @@ export const PrintUI = {
     if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
     if (fd.type === 'folder' && PrintUI.shown('view-folder')) return { kind: 'folder', fd };
     if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
-    const r = window.currentCadRenderer;
+    const r = (window as any).currentCadRenderer;
     if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
     if (PrintUI.shown('view-image') && document.getElementById('view-image').getAttribute('src')) return { kind: 'image', fd };
-    if (PrintUI.shown('view-md') && TextView.mdEl && TextView.mdEl.childElementCount) return { kind: 'md', fd };
+    if (PrintUI.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
     if (PrintUI.shown('view-text') && document.getElementById('view-text').textContent) return { kind: 'text', fd };
     if (PrintUI.shown('view-office')) {
       if (OfficeView.lib) return { kind: 'ooxml', fd, sub: OfficeView.lib.kind };
@@ -674,7 +691,7 @@ export const PrintUI = {
     return { paper: p.cadPaper, orient: p.cadOrient, range: p.cadRange, mono: p.mono, lw: p.lw, footer: p.footer, title: cur.fd ? cur.fd.name : '' };
   },
   // PC のメモリーが少ないときは解像度を下げる (Edge が教える目安。8 以上は 8)
-  dpi() { const m = navigator.deviceMemory; return (m && m <= 4) ? 150 : 200; },
+  dpi() { const m = (navigator as any).deviceMemory; return (m && m <= 4) ? 150 : 200; },
   // ---- 準備と後片付け ----
   pageStyle(css) {
     let st = document.getElementById('print-page-style');
@@ -728,7 +745,7 @@ export const PrintUI = {
     return land ? [ps[1], ps[0]] : [ps[0], ps[1]];
   },
   // 画像を 1 枚の用紙に置く
-  imagePage(src, iw, ih, paper, orient, footerText, marginMm) {
+  imagePage(src, iw, ih, paper, orient, footerText, marginMm?) {
     const [W, H] = PrintUI.paperDims(paper, orient, iw > ih);
     PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
     const pg = PrintUI.page(W, H);
@@ -746,7 +763,7 @@ export const PrintUI = {
     const p = PrintUI.prefs;
     let target = null;
     if (cur.kind === 'text') target = document.getElementById('view-text');
-    else if (cur.kind === 'md') target = TextView.mdEl;
+    else if (cur.kind === 'md') target = (TextView as any).mdEl;
     else target = OfficeView.el;
     if (!target) return false;
     if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUI.undo.push(() => target.classList.remove('pr-plain')); }
@@ -791,10 +808,10 @@ export const PrintUI = {
   //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
   //   (外部のコードレビュー_0213 の R2)。
   async prepareImage(cur) {
-    const el = document.getElementById('view-image');
+    const el: any = document.getElementById('view-image');
     const p = PrintUI.prefs;
     const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
-    const rot = AppState.imgState.rot || 0;
+    const rot = (AppState.imgState as any).rot || 0;
     let img;
     if (rot) {
       const rr = await PrintUI.rotatedImage(el, rot, cur.fd.name);
@@ -842,7 +859,7 @@ export const PrintUI = {
     try {
       // 写真 (JPEG) は JPEG、ほかは PNG にする (TIFF の白黒の図面を JPEG にすると線がにじむ)
       const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
-      const blob = await new Promise(res => {
+      const blob: any = await new Promise(res => {
         try { if (jpeg) c.toBlob(res, 'image/jpeg', 0.95); else c.toBlob(res, 'image/png'); } catch (e) { res(null); }
       });
       if (!blob || !blob.size) throw new Error('回した画像を作れませんでした。');
@@ -853,10 +870,10 @@ export const PrintUI = {
   },
   // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
   prepareImageSync(cur) {
-    const el = document.getElementById('view-image');
+    const el: any = document.getElementById('view-image');
     const p = PrintUI.prefs;
     const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
-    const rot = AppState.imgState.rot || 0;
+    const rot = (AppState.imgState as any).rot || 0;
     if (rot) {
       const rr = PrintUI.rotatedImageSync(el, rot, cur.fd.name);
       if (!rr) { showToast('回した画像を作れませんでした。右下の印刷パネルから印刷してください', 'warn'); return false; }
@@ -937,7 +954,7 @@ export const PrintUI = {
       const g = cv.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
       g.drawImage(bmp, 0, 0);
-      const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+      const blob: any = await new Promise(res => cv.toBlob(res, 'image/png'));
       cv.width = cv.height = 1;
       if (!blob) return false;
       const url = URL.createObjectURL(blob);
@@ -975,7 +992,7 @@ export const PrintUI = {
     const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
     const W = ori === 'port' ? pd[0] : pd[1], H = ori === 'port' ? pd[1] : pd[0];
     const MX = 9;
-    const info = AppState.projectInfo || {};
+    const info = (AppState as any).projectInfo || {};
     const title = recordListTitle(id);
     const now = new Date();
     const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
@@ -988,7 +1005,7 @@ export const PrintUI = {
       '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
       '@page :first { @top-left { content: ""; } @top-right { content: ""; } }');   // none だと Edge の見出しが入る (0.243)
-    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const el = (tag, cls?, text?) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const box = el('div', 'pr-rec');
     // ---- 表題の欄 ----
     const head = el('div', 'pr-rec-head');
@@ -1077,7 +1094,7 @@ export const PrintUI = {
     const [pap, ori] = String(PrintUI.prefs.authPaper || 'A4-port').split('-');
     const d = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
     const W = ori === 'port' ? d[0] : d[1], H = ori === 'port' ? d[1] : d[0];
-    const info = AppState.projectInfo || {};
+    const info = (AppState as any).projectInfo || {};
     const now = new Date();
     const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
       now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
@@ -1088,7 +1105,7 @@ export const PrintUI = {
       '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
       '@page :first { @top-right { content: ""; } }');   // 【変更 0.243】none だと Edge の見出し (日付・題名) が表紙に入る
-    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const el = (tag, cls?, text?) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const STAT = ['ok', 'ng', 'ng-img', 'ng-date', 'partial', 'none', 'error'];
     const count = rows => {
       const c = {};
@@ -1113,7 +1130,7 @@ export const PrintUI = {
     cover.appendChild(it);
     cover.appendChild(el('h2', '', 'チェック結果'));
     const ct = el('table', 'pr-auth-count');
-    const line = (tb, label, n, desc, cls) => {
+    const line = (tb, label, n, desc, cls?) => {
       const tr = el('tr', cls || '');
       tr.appendChild(el('th', '', label));
       tr.appendChild(el('td', 'c-n', String(n)));
@@ -1121,7 +1138,7 @@ export const PrintUI = {
       tr.appendChild(el('td', 'c-d', desc || ''));
       tb.appendChild(tr);
     };
-    const c = count(photos);
+    const c: any = count(photos);
     line(ct, '対象写真', photos.length, refs.length || others.length ? '参考図・PHOTO フォルダの外の画像は下に別に数える' : '', 'c-total');
     line(ct, 'OK', c.ok, '信憑性確認・改ざん検知値と一致 (正常)');
     line(ct, 'NG', c.ng, '画像と撮影日時の両方が一致しない', c.ng ? 'c-bad' : '');
@@ -1133,13 +1150,13 @@ export const PrintUI = {
     cover.appendChild(ct);
     if (refs.length || others.length) {
       const brief = rows => {
-        const k = count(rows);
+        const k: any = count(rows);
         return [['OK', k.ok], ['NG', k.ng + k['ng-img'] + k['ng-date']], ['一部未照合', k.partial], ['対象外', k.none], ['読めません', k.error]]
           .filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join('・');
       };
       const et = el('table', 'pr-auth-count pr-auth-extra');
-      if (refs.length) line(et, '参考図 (PHOTO/DRA)', refs.length, brief(refs), count(refs).ng + count(refs)['ng-img'] + count(refs)['ng-date'] ? 'c-bad' : '');
-      if (others.length) line(et, 'PHOTO フォルダの外の画像', others.length, brief(others), count(others).ng + count(others)['ng-img'] + count(others)['ng-date'] ? 'c-bad' : '');
+      if (refs.length) line(et, '参考図 (PHOTO/DRA)', refs.length, brief(refs), (count(refs) as any).ng + count(refs)['ng-img'] + count(refs)['ng-date'] ? 'c-bad' : '');
+      if (others.length) line(et, 'PHOTO フォルダの外の画像', others.length, brief(others), (count(others) as any).ng + count(others)['ng-img'] + count(others)['ng-date'] ? 'c-bad' : '');
       cover.appendChild(et);
     }
     const bad = [];
@@ -1226,7 +1243,7 @@ export const PrintUI = {
   // パネルの「印刷」
   async run() {
     if (PrintUI.busy) return;
-    const cur = PrintUI.current();
+    const cur: any = PrintUI.current();
     if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUI.open(); return; }
     PrintUI.busy = true;
     cur.token = AppState.previewToken;   // 【追加 0.207】

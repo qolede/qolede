@@ -1,11 +1,11 @@
-import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude.js';
-import { toggleHelp } from './02-app-state.js';
-import { TreeMode } from './09-class-tree.js';
-import { navNext, navPrev } from './12-navigation-refs.js';
-import { TreeView } from './13-tree-view.js';
-import { LayerPanel } from './16-layers-pages.js';
-import { Gallery } from './17-image-gallery.js';
-import { ViewCmd, goRoot, goUp } from './18-nav-status.js';
+import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
+import { toggleHelp } from './02-app-state';
+import { TreeMode } from './09-class-tree';
+import { navNext, navPrev } from './12-navigation-refs';
+import { TreeView } from './13-tree-view';
+import { LayerPanel } from './16-layers-pages';
+import { Gallery } from './17-image-gallery';
+import { ViewCmd, goRoot, goUp } from './18-nav-status';
 // =================================================================================================
 // ツールパレットの配線
 // =================================================================================================
@@ -44,7 +44,7 @@ export function initToolbar() {
   on('tb-zoom-100', () => ViewCmd.actual());
   on('tb-wheel-zoom-dir', () => WheelZoomDir.toggle());
   // 【追加 0.172】ツールバーの大きさ
-  const ts = document.getElementById('sb-toolbar-size');
+  const ts: any = document.getElementById('sb-toolbar-size');
   if (ts) ts.addEventListener('change', () => ToolbarSize.apply(Number(ts.value)));
 
   document.getElementById('attr-toggle-btn').addEventListener('click', function() {
@@ -58,7 +58,7 @@ export function initToolbar() {
   });
 
   // ---- ツリー検索 ----
-  const si = document.getElementById('tb-search');
+  const si: any = document.getElementById('tb-search');
   const sc = document.getElementById('tb-search-clear');
   let composing = false;
   const run = () => {

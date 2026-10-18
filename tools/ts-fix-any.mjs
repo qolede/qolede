@@ -9,7 +9,7 @@ import path from 'node:path';
 import ts from 'ts5';
 
 const dir = path.resolve(process.argv[2]);
-const CODES = new Set([2339, 2353, 2740, 2556, 2362, 2363, 2365, 2554]);
+const CODES = new Set([2339, 2353, 2740, 2556, 2362, 2363, 2365, 2554, 2345, 2794]);
 const opts = { noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
   lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], strict: false, skipLibCheck: true };
 let prev = Infinity;
@@ -39,7 +39,11 @@ for (let round = 1; round <= 8; round++) {
       // obj.prop の obj を見る (指摘は prop の位置)
       if (node.parent && ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) target = node.parent.expression;
       else if (d.code === 2353) { let p = node; while (p && !ts.isObjectLiteralExpression(p)) p = p.parent; target = p; }
-    } else if (d.code === 2554) {
+    } else if (d.code === 2345) {
+      // 引数の型が合わない: 呼び出しの引数そのものを包む
+      let p = node; while (p.parent && !((ts.isCallExpression(p.parent) || ts.isNewExpression(p.parent)) && p.parent.arguments && p.parent.arguments.includes(p))) p = p.parent;
+      target = p.parent ? p : null;
+    } else if (d.code === 2554 || d.code === 2794) {
       let p = node; while (p && !ts.isCallExpression(p) && !ts.isNewExpression(p)) p = p.parent; target = p ? p.expression : null;
     } else if (d.code === 2556) {
       let p = node; while (p && !ts.isSpreadElement(p)) p = p.parent; target = p ? p.expression : node;

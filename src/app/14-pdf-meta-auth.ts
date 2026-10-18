@@ -1,12 +1,12 @@
-import { escapeHtml } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view.js';
-import { showPreview } from './07-ref-strip.js';
-import { GROUP_ID_SEP, TreeMode } from './09-class-tree.js';
-import { GROUP_SPECS } from './11-file-types-records.js';
-import { TreeView } from './13-tree-view.js';
-import { FileInfo, Svgz } from './15-file-info.js';
-import { PrintUI } from './21-print.js';
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
+import { showPreview } from './07-ref-strip';
+import { GROUP_ID_SEP, TreeMode } from './09-class-tree';
+import { GROUP_SPECS } from './11-file-types-records';
+import { TreeView } from './13-tree-view';
+import { FileInfo, Svgz } from './15-file-info';
+import { PrintUI } from './21-print';
 // -------------------------------------------------------------------------------------------------
 
 // =================================================================================================
@@ -91,7 +91,7 @@ export const PdfMetadata = {
     const sizes = [['A0',841,1189],['A1',594,841],['A2',420,594],['A3',297,420],
       ['A4',210,297],['A5',148,210],['A6',105,148],['B0',1030,1456],['B1',728,1030],
       ['B2',515,728],['B3',364,515],['B4',257,364],['B5',182,257],['B6',128,182]];
-    const match = sizes.find(([, a, b]) => Math.abs(a - short) <= 2 && Math.abs(b - long) <= 2);
+    const match = sizes.find(([, a, b]) => Math.abs((a as any) - short) <= 2 && Math.abs((b as any) - long) <= 2);
     return w.toFixed(1) + ' × ' + h.toFixed(1) + ' mm' +
       (match ? '／' + match[0] + ' ' + (w >= h ? '横' : '縦') + '相当（推定）' : '／定形判定なし');
   },
@@ -142,12 +142,12 @@ export const PdfMetadata = {
       const s = PdfPane.session;
       if (s && s.fileData === fileData && s.pdf && PdfPane.current(s)) pdf = s.pdf;
       else {
-        await operation.wait(window.ensurePdfJs()); check();
-        worker = window.createPdfWorker();
-        if (!worker || !window.pdfjsLib) throw new Error('PDF情報を取得できません。');
+        await operation.wait((window as any).ensurePdfJs()); check();
+        worker = (window as any).createPdfWorker();
+        if (!worker || !(window as any).pdfjsLib) throw new Error('PDF情報を取得できません。');
         url = URL.createObjectURL(fileData.file);
-        task = window.pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
-          cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory });
+        task = (window as any).pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
+          cMapPacked: true, CMapReaderFactory: (window as any).PdfCMapReaderFactory });
         task.onPassword = (updatePassword) => {
           operation.cancel(new Error('暗号化PDFの情報はPDFiumで開いて確認してください。'));
           updatePassword(null);   // 【追加 0.212】読み込み役の待ちを終わらせる (コードレビュー_0209 の M4)
@@ -374,9 +374,9 @@ export const PhotoAuth = {
     const j = PhotoAuth.scanJpeg(u8);
     if (!j) return { status: 'error', note: 'JPEGとして読めません' };
     const d = PhotoAuth.dcpmiHashes(j.appn);
-    const ex = PhotoAuth.exifRaw(j.app1) || {};
+    const ex: any = PhotoAuth.exifRaw(j.app1) || {};
     const dto = ex.dto ? new TextDecoder().decode(ex.dto).replace(/\0+$/, '') : '';
-    const base = { software: ex.software || '', shotAt: dto };
+    const base: any = { software: ex.software || '', shotAt: dto };
     if (!d.found) return Object.assign(base, { status: 'none', note: 'J-COMSIA方式の信憑性確認・改ざん検知値がありません (普通のカメラの写真か、別の方式の製品の写真)' });
     if (d.seg) base.seg = d.seg;   // 【追加 0.225】値が入っていた区画 (例 APP5)
     if (!d.img && !d.date) return Object.assign(base, { status: 'none', note: '小黒板情報はあるが、J-COMSIA方式の信憑性確認・改ざん検知値がありません' });
@@ -401,7 +401,7 @@ export const PhotoAuth = {
     // 2 つの値を持つので、片方しか無いのは区画の破損か書き換えを疑う状態。「一部未照合」と出す。
     const status = imgBad && dateBad ? 'ng' : imgBad ? 'ng-img' : dateBad ? 'ng-date' :
       (imgOk === true && dateOk === true) ? 'ok' : 'partial';
-    const out = Object.assign(base, { status, imgOk, dateOk });
+    const out: any = Object.assign(base, { status, imgOk, dateOk });
     if (status === 'partial') out.note = !d.date ? '撮影日時の信憑性確認・改ざん検知値がありません (画像だけ照合しました)'
       : '画像の信憑性確認・改ざん検知値がありません (撮影日時だけ照合しました)';
     return out;
@@ -441,7 +441,7 @@ export const PhotoAuth = {
     if (!photo) return { status: 'none', svg: true, note: 'レイヤー化写真 (写真レイヤ dcp_org_img) ではありません', software: [vendor, software].filter(Boolean).join(' ') };
     if (photo.broken) return { status: 'error', svg: true, note: '写真レイヤの JPEG (base64) を読めません', software: [vendor, software].filter(Boolean).join(' ') };
     if (photo.external) return { status: 'none', svg: true, note: '写真レイヤに JPEG が埋め込まれていません', software: [vendor, software].filter(Boolean).join(' ') };
-    const r = await PhotoAuth.checkJpeg(photo.u8);
+    const r: any = await PhotoAuth.checkJpeg(photo.u8);
     r.svg = true;
     r.vendor = vendor;
     r.svgSoftware = software;
@@ -533,9 +533,9 @@ export const AuthList = {
   show() {
     AuthList.el = document.getElementById('overlay-auth');
     AuthList.el.style.display = 'flex';
-    const ps = document.getElementById('auth-paper');   // 【追加 0.219】
+    const ps: any = document.getElementById('auth-paper');   // 【追加 0.219】
     if (ps && PrintUI.prefs.authPaper) ps.value = PrintUI.prefs.authPaper;
-    const pc = document.getElementById('auth-cols');   // 【追加 0.241】
+    const pc: any = document.getElementById('auth-cols');   // 【追加 0.241】
     if (pc) pc.value = PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std';
     AuthList.run();
   },
@@ -646,7 +646,7 @@ export const AuthList = {
     const dra = rows.filter(x => /(^|\/)PHOTO\/DRA\//i.test(x.path)).length;
     if (dra) sum.textContent += ` (うち参考図 PHOTO/DRA ${dra} 件、写真 ${rows.length - dra} 件)`;
     // 【追加 0.219】調べ終わるまでは印刷できない (「…」の行が紙に出ないように)
-    const pb = document.getElementById('auth-print');
+    const pb: any = document.getElementById('auth-print');
     if (pb) {
       pb.disabled = rows.length === 0 || cnt.wait > 0;
       pb.title = rows.length === 0 ? '印刷する写真がありません' : cnt.wait > 0 ? '調べ終わると印刷できます' : 'この一覧を印刷します (Ctrl+P)';
@@ -740,22 +740,22 @@ export const AuthList = {
     const b = document.getElementById('tb-auth');
     if (b) b.addEventListener('click', () => AuthList.toggle());
     document.getElementById('auth-close').addEventListener('click', () => AuthList.hide());
-    document.getElementById('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = e.target.checked; AuthList.render(); });
+    document.getElementById('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = (e.target as any).checked; AuthList.render(); });
     document.getElementById('auth-csv').addEventListener('click', () => AuthList.csv());
     // 【追加 0.219】印刷 (用紙は印刷の設定と一緒に覚える)
     document.getElementById('auth-print').addEventListener('click', () => PrintUI.run());
-    const ps = document.getElementById('auth-paper');
+    const ps: any = document.getElementById('auth-paper');
     ps.addEventListener('change', () => { PrintUI.prefs.authPaper = ps.value; PrintUI.save(); });
     // 【追加 0.241】明細の列。標準は縦、詳しくは横に用紙を合わせる (選び直せる)
-    const pc = document.getElementById('auth-cols');
+    const pc: any = document.getElementById('auth-cols');
     pc.addEventListener('change', () => {
       PrintUI.prefs.authCols = pc.value === 'detail' ? 'detail' : 'std';
       const pap = String(ps.value || 'A4-port').split('-')[0];
       const want = pap + (PrintUI.prefs.authCols === 'detail' ? '-land' : '-port');
-      if (Array.from(ps.options).some(o => o.value === want)) { ps.value = want; PrintUI.prefs.authPaper = want; }
+      if (Array.from(ps.options).some((o: any) => o.value === want)) { ps.value = want; PrintUI.prefs.authPaper = want; }
       PrintUI.save();
     });
-    document.getElementById('overlay-auth').addEventListener('click', (e) => { if (e.target.id === 'overlay-auth') AuthList.hide(); });
+    document.getElementById('overlay-auth').addEventListener('click', (e) => { if ((e.target as any).id === 'overlay-auth') AuthList.hide(); });
   }
 };
 
@@ -791,7 +791,7 @@ export const TreeAuth = {
       '<label><input type="radio" name="tree-auth" value="auto"> 成果品を開いたら、裏ですべての写真を調べて付ける</label>' +
       '<span class="set-note">青の OK・赤の NG・黄の「一部」(一部未照合)。対象外の写真には付きません。一覧 (K キー) を一度開けば、すべての写真に付きます。下を選ぶと写真をすべて読むので、CD やネットワークのフォルダでは重くなります</span></div>';
     pop.appendChild(r);
-    r.querySelectorAll('input[name="tree-auth"]').forEach(x => {
+    r.querySelectorAll('input[name="tree-auth"]').forEach((x: any) => {
       x.checked = x.value === TreeAuth.mode;
       x.addEventListener('change', () => {
         if (!x.checked) return;
@@ -815,7 +815,7 @@ export const TreeAuth = {
   },
   alive(g, ds) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },
   idle() {
-    return new Promise(res => {
+    return new Promise<void>((res) => {
       if (window.requestIdleCallback) requestIdleCallback(() => res(), { timeout: 300 });
       else setTimeout(res, 0);
     });

@@ -1,14 +1,14 @@
-import { ToolbarSize, escapeHtml } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { PdfPane } from './05-pdf-view.js';
-import { OfficeView, TextView } from './06-preview.js';
-import { TreeMode } from './09-class-tree.js';
-import { Icons } from './11-file-types-records.js';
-import { NavScope, navNext, navPrev } from './12-navigation-refs.js';
-import { TreeView } from './13-tree-view.js';
-import { LayerPanel, currentViewKind } from './16-layers-pages.js';
-import { Gallery, ImageView } from './17-image-gallery.js';
-import { StatusBar, ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status.js';
+import { ToolbarSize, escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { PdfPane } from './05-pdf-view';
+import { OfficeView, TextView } from './06-preview';
+import { TreeMode } from './09-class-tree';
+import { Icons } from './11-file-types-records';
+import { NavScope, navNext, navPrev } from './12-navigation-refs';
+import { TreeView } from './13-tree-view';
+import { LayerPanel, currentViewKind } from './16-layers-pages';
+import { Gallery, ImageView } from './17-image-gallery';
+import { StatusBar, ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status';
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -39,7 +39,7 @@ import { StatusBar, ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolde
 //     共通キー優先) を ⚙ の設定 (#settings-pop) へ移す。要素は作り直さず
 //     移すだけなので、id とイベントはそのまま働く。
 // =================================================================================================
-export const TouchUI = {
+export const TouchUI: any = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
@@ -101,7 +101,7 @@ export const TouchUI = {
       const i = buttons.indexOf(document.activeElement);
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 :
         (i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-      buttons[next].focus();
+      (buttons[next] as any).focus();
     });
     pop.addEventListener('focusout', e => {
       if (e.relatedTarget && !pop.contains(e.relatedTarget) && e.relatedTarget !== trigger) close();
@@ -142,7 +142,7 @@ export const TouchUI = {
     searchGroup.before(entryGroup); entryGroup.appendChild(entry);
     controls.append(modeGroup, searchGroup);
     controls.addEventListener('keydown', e => {
-      if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.stopPropagation();
+      if ((e.target as any).tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.stopPropagation();
     });
     entry.addEventListener('click', () => TouchUI.openSearch());
     entry.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
@@ -152,18 +152,18 @@ export const TouchUI = {
       '<label><input type="checkbox" id="layout-bottom-dock">操作盤を内容の外の下端に置く</label>' +
       '<span class="set-note">未選択の場合は内容に重ねて表示します。右側固定は、ツリーを除いた幅が900px以上のときに適用します。</span></div>';
     document.getElementById('settings-pop').appendChild(row);
-    const pin = document.getElementById('layout-pin-attr'), bottom = document.getElementById('layout-bottom-dock');
+    const pin: any = document.getElementById('layout-pin-attr'), bottom: any = document.getElementById('layout-bottom-dock');
     for (const input of [pin, bottom]) {
-      try { input.checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) {}
+      try { (input as any).checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) {}
       input.addEventListener('change', () => {
-        try { localStorage.setItem('edeliv-' + input.id, input.checked ? '1' : '0'); } catch (e) {}
+        try { localStorage.setItem('edeliv-' + input.id, (input as any).checked ? '1' : '0'); } catch (e) {}
         apply();
       });
     }
     const tools = ['page-bar', 'text-tools', 'view-dock'].map(id => document.getElementById(id));
     const apply = () => {
       // object-fitの基準寸法が変わっても、自由拡大した写真の実倍率と中心を保つ。
-      const imageState = AppState.imgState;
+      const imageState: any = AppState.imgState;
       const keepImage = currentViewKind() === 'image' && imageState && !imageState.fit;
       const imageWidth = keepImage ? ImageView.renderedSize().w : 0;
       const shown = attr.classList.contains('show');
@@ -243,11 +243,11 @@ export const TouchUI = {
     const query = TreeView.filterText;
     state.hidden = !query;
     if (!query) return;
-    const count = TreeView.searchHits || 0;
+    const count = (TreeView as any).searchHits || 0;
     const current = AppState.files[AppState.currentIndex];
     const nodeIndex = current && TreeView.idIndex.get(current.id);
     const excluded = current && (nodeIndex === undefined || !TreeView.nodes[nodeIndex].match);
-    const label = '「' + document.getElementById('tb-search').value.trim() + '」' +
+    const label = '「' + (document.getElementById('tb-search') as any).value.trim() + '」' +
       (count ? ' ファイル一致 ' + count + ' 件' : ' 一致するファイルはありません') +
       (excluded ? '。表示中の項目は検索結果の対象外です。' : '');
     const text = document.getElementById('search-state-text');
@@ -324,7 +324,7 @@ export const TouchUI = {
       btn.setAttribute('aria-expanded', String(open));
     });
     document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !e.target.closest('#settings-pop') && !e.target.closest('#tb-settings')) close();
+      if (!pop.hidden && !(e.target as any).closest('#settings-pop') && !(e.target as any).closest('#tb-settings')) close();
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { close(); btn.focus(); e.stopPropagation(); } }, true);
   },
@@ -397,7 +397,7 @@ export const TouchUI = {
       window.visualViewport?.addEventListener('resize', close);
       window.visualViewport?.addEventListener('scroll', close);
       document.addEventListener('scroll', e => {
-        if (menu.hidden || menu.contains(e.target) || !anchorRect) return;
+        if (menu.hidden || menu.contains((e.target as any)) || !anchorRect) return;
         const r = rb.getBoundingClientRect();
         // 入口を表示するためのスクロール通知が遅れて届く場合は閉じない。
         if (Math.abs(r.x - anchorRect.x) > 0.5 || Math.abs(r.y - anchorRect.y) > 0.5) close();
@@ -406,31 +406,31 @@ export const TouchUI = {
         e.stopPropagation();
         if (menu.hidden) {
           TouchUI.closeMoreMenu?.();
-          const z = TouchUI.zoomState() || {};
+          const z: any = TouchUI.zoomState() || {};
           const text = !!z.textPx, cad = !!z.rel;
-          menu.querySelectorAll('button[data-v]').forEach(b => {
+          menu.querySelectorAll('button[data-v]').forEach((b: any) => {
             const v = b.getAttribute('data-v');
             const tv = v.charAt(0) === 't';
-            const o = document.getElementById(src[v] || '');
+            const o: any = document.getElementById(src[v] || '');
             b.hidden = text ? !tv : (tv || (cad && v === '1'));
             if (v === 'rl' || v === 'rr') b.hidden = !(dock.classList.contains('rot-in-menu') && ViewCmd.rotation() !== null);
             b.disabled = !!(o && o.disabled);
             if (!tv && !isNaN(Number(v)) && v !== '1') b.textContent = (cad ? '全体の ' : '') + Math.round(Number(v) * 100) + '%';
           });
           // 区切りは、前後に見える項目があるときだけ
-          menu.querySelectorAll('.zm-sep').forEach(sp => {
+          menu.querySelectorAll('.zm-sep').forEach((sp: any) => {
             const vis = el => { while (el && (el.hidden || el.classList.contains('zm-sep'))) el = el.nextElementSibling; return el; };
-            const prevVis = (() => { let el = sp.previousElementSibling; while (el && el.hidden) el = el.previousElementSibling; return el && !el.classList.contains('zm-sep'); })();
+            const prevVis = (() => { let el: any = sp.previousElementSibling; while (el && el.hidden) el = el.previousElementSibling; return el && !el.classList.contains('zm-sep'); })();
             const nx = vis(sp.nextElementSibling);
             sp.hidden = !(prevVis && nx && !nx.classList.contains('zm-sep'));
           });
         }
         menu.hidden = !menu.hidden;
         rb.setAttribute('aria-expanded', String(!menu.hidden));
-        if (!menu.hidden) { position(); menu.querySelector('button:not([hidden]):not(:disabled)')?.focus(); }
+        if (!menu.hidden) { position(); (menu.querySelector('button:not([hidden]):not(:disabled)') as any)?.focus(); }
       });
       menu.addEventListener('click', (e) => {
-        const b = e.target.closest('button[data-v]');
+        const b = (e.target as any).closest('button[data-v]');
         if (!b || b.disabled) return;
         const v = b.getAttribute('data-v');
         if (v === 'rl' || v === 'rr') ViewCmd.rotate(v === 'rl' ? -90 : 90);   // 【追加 0.213】
@@ -446,7 +446,7 @@ export const TouchUI = {
         TouchUI.updateReadout();
       });
       document.addEventListener('pointerdown', (e) => {
-        if (!menu.hidden && !e.target.closest('#zoom-menu') && !e.target.closest('#zoom-readout')) close();
+        if (!menu.hidden && !(e.target as any).closest('#zoom-menu') && !(e.target as any).closest('#zoom-readout')) close();
       });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { close(); rb.focus(); e.preventDefault(); e.stopPropagation(); } }, true);
       // 倍率はホイール・指・キーなど色々な所で変わるので、見えている間だけ少しずつ見直す
@@ -480,7 +480,7 @@ export const TouchUI = {
         '<span class="set-note">← → ・◀ ▶ ・左右のスワイプで移る範囲です。「同じフォルダのファイルだけ」では、フォルダの最後で止まります</span></div>';
       const first = pop.querySelector('.set-row');
       pop.insertBefore(r, first || null);
-      r.querySelectorAll('input[name="nav-scope"]').forEach(x => {
+      r.querySelectorAll('input[name="nav-scope"]').forEach((x: any) => {
         x.checked = x.value === NavScope.mode;
         x.addEventListener('change', () => { if (x.checked) NavScope.set(x.value); });
       });
@@ -488,7 +488,7 @@ export const TouchUI = {
     // 開く: 別の成果品フォルダを開くため、起動画面に戻る
     const ob = document.getElementById('tb-open');
     if (ob) ob.addEventListener('click', () => {
-      if (window.confirm('別の電子成果品(電子納品物)フォルダを開くため、起動画面に戻ります。よろしいですか？')) { AppState.leaving = true; location.reload(); }
+      if (window.confirm('別の電子成果品(電子納品物)フォルダを開くため、起動画面に戻ります。よろしいですか？')) { (AppState as any).leaving = true; location.reload(); }
     });
   },
   // -----------------------------------------------------------------------------------------------
@@ -547,8 +547,8 @@ export const TouchUI = {
     TouchUI.bindMenuKeys(pop, more, close);
     const open = () => {
       TouchUI.closeZoomMenu?.();
-      pop.querySelectorAll('button[data-for]').forEach(b => {
-        const o = document.getElementById(b.getAttribute('data-for'));
+      pop.querySelectorAll('button[data-for]').forEach((b: any) => {
+        const o: any = document.getElementById(b.getAttribute('data-for'));
         if (!o) { b.hidden = true; return; }
         b.hidden = TouchUI.visibleControl(o);
         b.disabled = !!o.disabled;
@@ -556,20 +556,20 @@ export const TouchUI = {
         if (k === 'mode' || k === 'toggle') b.setAttribute('aria-pressed', String(o.classList.contains('active')));
         else if (k === 'fs') b.setAttribute('aria-pressed', String(!!document.fullscreenElement));
       });
-      pop.querySelectorAll('.mp-head').forEach(head => {
-        let next = head.nextElementSibling, any = false;
+      pop.querySelectorAll('.mp-head').forEach((head: any) => {
+        let next: any = head.nextElementSibling, any = false;
         while (next && !next.classList.contains('mp-head')) { if (!next.hidden) any = true; next = next.nextElementSibling; }
         head.hidden = !any;
       });
       pop.hidden = false;
       more.classList.add('active');
       more.setAttribute('aria-expanded', 'true');
-      const first = pop.querySelector('button:not([hidden]):not(:disabled)');
+      const first: any = pop.querySelector('button:not([hidden]):not(:disabled)');
       if (first) first.focus();
     };
     more.addEventListener('click', (e) => { e.stopPropagation(); if (pop.hidden) open(); else close(); });
     pop.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-for]');
+      const b = (e.target as any).closest('button[data-for]');
       if (!b || b.disabled) return;
       close();
       more.focus();
@@ -577,7 +577,7 @@ export const TouchUI = {
       if (o) o.click();
     });
     document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !e.target.closest('#more-pop') && !e.target.closest('#tb-more')) close();
+      if (!pop.hidden && !(e.target as any).closest('#more-pop') && !(e.target as any).closest('#tb-more')) close();
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { close(); more.focus(); e.stopPropagation(); } }, true);
   },
@@ -626,7 +626,7 @@ export const TouchUI = {
       return { scale: k * st.scale, mode };
     }
     if (kind === 'cad') {
-      const r = window.currentCadRenderer;
+      const r = (window as any).currentCadRenderer;
       if (!r || !r.doc || !r.view) return null;
       const mode = r.fitScale && Math.abs(r.view.scale / r.fitScale - 1) < 0.01 ? 'both' : null;
       // 【変更 0.211】図面の倍率は「全体に合わせた大きさ」を 100% として出す (画面の画素あたりの
@@ -707,12 +707,12 @@ export const TouchUI = {
     const coarse = (TouchUI._coarseMq || (TouchUI._coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null));
     const sig = on + '|' + dock.hidden + '|' + (host ? host.clientWidth : 0) + '|' +
       ToolbarSize.current + '|' + (coarse && coarse.matches ? 1 : 0) + '|' +
-      Array.from(tools.children).map(c => c.hidden ? 0 : 1).join('') + '|' + tools.textContent;
+      Array.from(tools.children).map((c: any) => c.hidden ? 0 : 1).join('') + '|' + tools.textContent;
     if (sig === TouchUI._rotSig) return;
     TouchUI._rotSig = sig;
     dock.classList.remove('rot-in-menu');
     if (on && !dock.hidden) {
-      const children = Array.from(tools.children).filter(c => !c.hidden && getComputedStyle(c).display !== 'none');
+      const children = Array.from(tools.children).filter((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
       const gap = parseFloat(getComputedStyle(tools).columnGap) || 0;
       const needed = children.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0) + Math.max(0, children.length - 1) * gap;
       if (needed > tools.clientWidth + 1 && TouchUI.visibleControl(document.getElementById('zoom-readout'))) dock.classList.add('rot-in-menu');
@@ -731,8 +731,8 @@ export const TouchUI = {
       const labelEl = document.getElementById('dock-filepos');
       labelEl.textContent = label; labelEl.title = descriptionText;
       g.setAttribute('role', 'group'); g.setAttribute('aria-label', descriptionText);
-      document.getElementById('dock-prev').disabled = !hasPrevFile();
-      document.getElementById('dock-next').disabled = !hasNextFile();
+      (document.getElementById('dock-prev') as any).disabled = !hasPrevFile();
+      (document.getElementById('dock-next') as any).disabled = !hasNextFile();
       for (const [dir, word, key] of [['prev', '前', '←'], ['next', '次', '→']]) {
         const description = pos ? '同じ' + (grouped ? '分類' : 'フォルダ') + 'の' + word + 'のファイル' : 'ツリー順の' + word + 'の項目（フォルダを含む）';
         for (const id of ['dock-' + dir, 'nav-' + dir]) {
@@ -752,7 +752,7 @@ export const TouchUI = {
     TouchUI.updateSearchState();
     const kind = currentViewKind();
     document.body.classList.toggle('view-gallery', kind === 'gallery');   // 【追加 0.210】端の ◀ ▶ を一覧で隠す
-    const zoomBtn = document.getElementById('tb-fit-both');
+    const zoomBtn: any = document.getElementById('tb-fit-both');
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('dock-cols', kind === 'gallery');
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
@@ -762,7 +762,7 @@ export const TouchUI = {
     TouchUI.updateRot();        // 【追加 0.213】
     const dock = document.getElementById('view-dock');
     const tools = document.getElementById('dock-tools');
-    const anyTools = Array.from((tools || dock).children).some(c => !c.hidden && getComputedStyle(c).display !== 'none');
+    const anyTools = Array.from((tools || dock).children).some((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
     if (tools) tools.hidden = !anyTools;
     const any = anyTools || !document.getElementById('dock-file').hidden;
     dock.hidden = !any;
@@ -832,8 +832,8 @@ export const TouchUI = {
   // パンくず
   initCrumbs() {
     document.getElementById('crumbs').addEventListener('click', (e) => {
-      if (e.target.closest('#crumb-list')) { goUp(); return; }   // 【追加 0.211】一覧へ
-      const b = e.target.closest('button[data-id]');
+      if ((e.target as any).closest('#crumb-list')) { goUp(); return; }   // 【追加 0.211】一覧へ
+      const b = (e.target as any).closest('button[data-id]');
       if (b) goToId(b.getAttribute('data-id'));
     });
   },
@@ -913,7 +913,7 @@ export const TouchUI = {
       fit: () => ImageView.fit('both')   // 【変更 0.213】reset() だと回転まで戻るため
     });
     const cad = document.getElementById('view-cad-drawing');
-    const R = () => { const r = window.currentCadRenderer; return r && r.canvas === cad && r.doc ? r : null; };
+    const R = () => { const r = (window as any).currentCadRenderer; return r && r.canvas === cad && r.doc ? r : null; };
     TouchUI.gesture(cad, {
       ready: () => !!R(),
       fitted: () => { const r = R(); return !r || !r.fitScale || r.view.scale <= r.fitScale * 1.01; },

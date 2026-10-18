@@ -1,9 +1,9 @@
-import { showToast } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { showPreview } from './07-ref-strip.js';
-import { TreeMode } from './09-class-tree.js';
-import { TreeView } from './13-tree-view.js';
-import { updateNavState } from './18-nav-status.js';
+import { showToast } from './00-prelude';
+import { AppState } from './02-app-state';
+import { showPreview } from './07-ref-strip';
+import { TreeMode } from './09-class-tree';
+import { TreeView } from './13-tree-view';
+import { updateNavState } from './18-nav-status';
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.137】← / → (と ◀ ▶ の帯) の移動先を、いま画面に出ている
 // ツリーの並び順で決める。
@@ -234,7 +234,7 @@ export function buildRefIndex() {
       const d = deliveryOf(AppState.files[i].id);
       if (seen.has(d)) continue;
       seen.add(d);
-      const dn = d === 'root/' ? ((AppState.projectInfo && AppState.projectInfo.folder) || '成果品') : d.replace(/\/$/, '').split('/').pop();
+      const dn = d === 'root/' ? (((AppState as any).projectInfo && (AppState as any).projectInfo.folder) || '成果品') : d.replace(/\/$/, '').split('/').pop();
       AppState.refMissing.push(dn + ' の ' + raw);
     }
   });

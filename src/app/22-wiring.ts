@@ -1,4 +1,4 @@
-import { showPreview } from './07-ref-strip.js';
+import { showPreview } from './07-ref-strip';
 // 動的生成要素のイベントデリゲーション処理
 // =========================================================================
 export function handleDynamicClicks(e) {

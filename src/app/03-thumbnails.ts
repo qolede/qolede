@@ -1,10 +1,10 @@
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { CadRenderer, parseCadInWorker } from './01-cad-renderer.js';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state.js';
-import { OoxmlLib, TextView } from './06-preview.js';
-import { decodeTiffToBlobUrl } from './10-tiff.js';
-import { Svgz } from './15-file-info.js';
-import { Gallery } from './17-image-gallery.js';
+import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { OoxmlLib, TextView } from './06-preview';
+import { decodeTiffToBlobUrl } from './10-tiff';
+import { Svgz } from './15-file-info';
+import { Gallery } from './17-image-gallery';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
 // canvas は width/height を 0 にした時点で backing store が捨てられる。
@@ -30,7 +30,7 @@ export function releaseGalleryCanvases() {
   thumbObserver.disconnect();
   const c = document.getElementById('gallery-container');
   if (!c) return;
-  c.querySelectorAll('canvas').forEach(cv => {
+  c.querySelectorAll('canvas').forEach((cv: any) => {
     try {
       cv.width = 0;
       cv.height = 0;
@@ -94,7 +94,7 @@ export async function processThumbQueue() {
   }
 }
 // -------------------------------------------------------------------------------------------------
-export function refreshTiffThumbnail(el, fileData, px, onError) {
+export function refreshTiffThumbnail(el, fileData, px, onError?) {
   const generation = AppState.galleryGeneration;
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
   const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;
@@ -128,7 +128,7 @@ export function showTiffThumbnailError(el, error, className = 'gallery-icon') {
 export const thumbObserver = new IntersectionObserver((entries, observer) => {
   entries.forEach(entry => {
     if (entry.isIntersecting) {
-      const el = entry.target;
+      const el: any = entry.target;
       const index = el.dataset.fileIndex;
       if (index === undefined) return;
       const fileData = AppState.files[index];
@@ -136,7 +136,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(fileData.file);   // 【変更 0.181・0.183】
       if (el.tagName.toLowerCase() === 'img') {
         const ext = fileData.name.split('.').pop().toLowerCase();
-        const showBrokenIcon = error => showTiffThumbnailError(el, error);
+        const showBrokenIcon = (error?) => showTiffThumbnailError(el, error);
         if (ext === 'tif' || ext === 'tiff') {
           revokePreviewUrl(url);
           el.__fileIndex = Number(index);
@@ -223,7 +223,7 @@ export const MdRender = {
   // markdown-it を一度だけ用意する (id="qd-markdown-it" の script が window.QdMarkdownIt を置く)
   engine() {
     if (MdRender.md) return MdRender.md;
-    const lib = window.QdMarkdownIt;
+    const lib = (window as any).QdMarkdownIt;
     if (!lib || !lib.MarkdownIt) throw new Error('markdown-it が読み込まれていません');
     const md = new lib.MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false });
     md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });   // http://・https://・mailto: の付いたものだけ
@@ -742,7 +742,7 @@ export const OfficeThumb = {
       'px;overflow:hidden;background:#fff;">' + xml + '</div></foreignObject></svg>';
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {
-      const img = await new Promise((resolve, reject) => {
+      const img: any = await new Promise((resolve, reject) => {
         const im = new Image();
         im.onload = () => resolve(im);
         im.onerror = () => reject(new Error('縮小画像を作れませんでした (SVG)。'));
@@ -781,7 +781,7 @@ export const OfficeThumb = {
 export async function renderOfficeThumbnail(fileData, canvas, px, stale) {
   const size = px || 150;
   const file = fileData.file;
-  const toIcon = (title) => {
+  const toIcon = (title?) => {
     const icon = document.createElement('div');
     icon.className = 'gallery-icon';
     icon.textContent = OfficeThumb.icon(file);
@@ -799,7 +799,7 @@ export async function renderOfficeThumbnail(fileData, canvas, px, stale) {
   try {
     const buf = await file.arrayBuffer();
     if (stale()) return;
-    const sn = await OfficeCore.sniff(buf);
+    const sn: any = await OfficeCore.sniff(buf);
     const isNew = sn && ['docx', 'xlsx', 'pptx'].includes(sn.kind);
     // 【追加 0.182】古い形式 (xls・doc) と、ライブラリが無いときの xlsx・docx は内蔵の読み取りで
     if (!isNew || OfficeThumb.libMissing) {
@@ -845,7 +845,7 @@ export async function renderPdfThumbnail(url, canvas, px, stale) {
   let loadingTask = null;
   let pdfWorker = null;
   // 【v0.90】pdf.js は必要になった時だけ遅延ロードする(オフラインなら諦める)。
-  if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch (e) {} }
+  if (typeof (window as any).ensurePdfJs === 'function') { try { await (window as any).ensurePdfJs(); } catch (e) {} }
   if (typeof pdfjsLib === 'undefined' || !pdfjsLib.getDocument) {
     const icon = document.createElement('div');
     icon.className = 'gallery-icon';
@@ -871,14 +871,14 @@ export async function renderPdfThumbnail(url, canvas, px, stale) {
     // 【追加 0.140】ワーカーは自分で作って渡す (createPdfWorker)。
     // pdf.js に任せると file:// では importScripts の包み経由になる。
     // 渡せなかったときは従来どおり pdf.js に任せる。
-    const opts = {
+    const opts: any = {
       url: url,
       cMapPacked: true,
-      CMapReaderFactory: window.PdfCMapReaderFactory,
+      CMapReaderFactory: (window as any).PdfCMapReaderFactory,
       isEvalSupported: false
     };
-    pdfWorker = (typeof window.createPdfWorker === 'function')
-      ? window.createPdfWorker() : null;
+    pdfWorker = (typeof (window as any).createPdfWorker === 'function')
+      ? (window as any).createPdfWorker() : null;
     if (pdfWorker) opts.worker = pdfWorker;
     loadingTask = pdfjsLib.getDocument(opts);
     pdf = await loadingTask.promise;
@@ -921,8 +921,8 @@ export async function renderPdfThumbnail(url, canvas, px, stale) {
         await pdf.destroy();
       } catch (e) {}
     }
-    if (pdfWorker && typeof window.disposePdfWorker === 'function') {
-      window.disposePdfWorker(pdfWorker);
+    if (pdfWorker && typeof (window as any).disposePdfWorker === 'function') {
+      (window as any).disposePdfWorker(pdfWorker);
     }
   }
 }

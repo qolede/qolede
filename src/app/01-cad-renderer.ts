@@ -1,7 +1,41 @@
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { ViewTheme, WheelZoomDir } from './00-prelude.js';
+import { ViewTheme, WheelZoomDir } from './00-prelude';
 // =================================================================================================
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare canvas: any;
+  declare ctx: any;
+  declare isThumbnail: boolean;
+  declare superSample: number;
+  declare doc: any;
+  declare margin: number;
+  declare maxSize: number;
+  declare view: { scale: number; tx: number; ty: number; };
+  declare isDragging: boolean;
+  declare lastX: number;
+  declare lastY: number;
+  declare theme: string;
+  declare scaleLineWeight: boolean;
+  declare fitScale: number;
+  declare rot: number;
+  declare _lastLineWidth: any;
+  declare _lastColor: any;
+  declare _lastDashKey: any;
+  declare _scratchPt1: number[];
+  declare _scratchPt2: number[];
+  declare _byLayerCache: any;
+  declare _viewportClips: any[];
+  declare _viewBounds: any;
+  declare _sheetRect: any;
+  declare _lastVsize: { w: any; h: any; } | { w: any; h: any; };
+  declare _sheetIndex: any;
+  declare _docBB: any;
+  declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; };
+  declare _lwPol: { show: boolean; mmPerUnit: number; };
+  declare _compositionScale: any;
+  declare _dashLastPoint: Point2D;
+  declare _dashLastLineType: any;
+  declare _dashPhaseOffset: any;
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.105】サムネイルを表示画素の何倍で描くか(スーパーサンプリング)。
   // 1 なら従来どおり等倍。2 にすると 2 倍の画素数で描いてブラウザに
@@ -226,7 +260,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【変更 0.132】第2引数でシート(用紙レイアウト)の番号を指定できるようにした。
   // 省略時は doc.defaultPaperLayoutIndex() が選ぶ「最初に開く 1 枚」。
   // シートを切り替えるときは setSheet() から同じ経路で描き直す。
-  render(doc, sheetIndex) {
+  render(doc, sheetIndex?) {
     this.doc = doc;
     // 番号を指定されなかった = こちらが勝手に選んだ、という区別。
     // 【追加 0.133】勝手に選んだ用紙が「中身が何も映らない」ときだけ
@@ -544,7 +578,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 変えるのはサムネイルのときだけにする。
   _minFontPx(base) {
     // 【変更 0.209】印刷では画面の最小の大きさ (画素) を使わない (紙では 0.8〜1.6 mm の下限になっていた)
-    return (this.isThumbnail || this._printing) ? 0.05 : base;
+    return (this.isThumbnail || (this as any)._printing) ? 0.05 : base;
   }
   // -------------------------------------------------------------------------------------------------
   _resizeCanvas() {
@@ -844,7 +878,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 頂点数ぶんの配列が捨てられていたため、そうしたループ側で
   // 使い回しの配列を渡すようにした。out を渡さない既存の呼び出し側は
   // 今までどおり新しい配列を受け取るので、挙動は変わらない。
-  toScreen(x, y, out) {
+  toScreen(x, y, out?) {
     const sx = x * this.view.scale + this.view.tx;
     const sy = -y * this.view.scale + this.view.ty;
     if (out) { out[0] = sx; out[1] = sy; return out; }
@@ -1123,7 +1157,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // (従来は固定 8px で、A1 相当の図面でも 8px は 5mm 以上に相当した)。
     const lwScale = (this.scaleLineWeight ? effectiveScale : (this.fitScale * compositionScale)) / pol.mmPerUnit;
     // 【変更 0.209】印刷では上限を設けない (紙の上の mm のまま。1.4 mm の線が 0.84〜1.2 mm に細っていた)
-    const cap = this._printing ? Infinity : Math.max(2, Math.min(6, (this.canvas.width || 900) * 0.004));
+    const cap = (this as any)._printing ? Infinity : Math.max(2, Math.min(6, (this.canvas.width || 900) * 0.004));
     const newLineWidth = this.isThumbnail ? 1.0 :
       (pol.show ? Math.min(cap, Math.max(0.6, lw * lwScale)) : 1.0);
     if (this._lastLineWidth !== newLineWidth) {
@@ -1674,7 +1708,7 @@ export async function parseCadInWorker(file, timeoutMs = 30000, slot = null) { /
   if (aborted) { release(); throw abortError(); }
   const job = new Promise((resolve, reject) => {
     {
-      const worker = new window.QdCadWorker();
+      const worker = new (window as any).QdCadWorker();
       abortNow = () => {
         clearTimeout(timeoutId);
         worker.terminate();
@@ -1694,7 +1728,7 @@ export async function parseCadInWorker(file, timeoutMs = 30000, slot = null) { /
         } = e.data;
         if (success) {
           try {
-            const rd = rehydrateCadDocument(doc);
+            const rd: any = rehydrateCadDocument(doc);
             // 【追加 0.109】読み飛ばしの件数を文書に添えて持ち回る。
             // ステータスバーがこれを読んで「読み飛ばし N」を出す。
             if (rd && warn) {
@@ -1789,8 +1823,8 @@ export function rehydrateCadDocument(plain) {
       // なっていた。resolveStrokeWidth()/resolveDashArray() は
       // 「エンティティが ByLayer のときレイヤーの値にフォールバックする」
       // 実装なので、実質レイヤーの線幅・線種が一度も効いていなかった。
-      layers[name] = new CadLayer(l.name, CadColor.of(l.color), l.visible, l.plottable,
-        l.lineTypeName || "", (l.lineWeightMm === undefined ? -1.0 : l.lineWeightMm));
+      layers[name] = new CadLayer((l as any).name, CadColor.of((l as any).color), (l as any).visible, (l as any).plottable,
+        (l as any).lineTypeName || "", ((l as any).lineWeightMm === undefined ? -1.0 : (l as any).lineWeightMm));
     }
   }
   const entities = (plain._entities || []).map(rehydrateEntity).filter(e => e != null);
@@ -1798,9 +1832,9 @@ export function rehydrateCadDocument(plain) {
   const blocks = {};
   if (plain._blocks) {
     for (const [name, b] of Object.entries(plain._blocks)) {
-      const blockEntities = (b.entitiesArr || []).map(rehydrateEntity).filter(e => e != null);
-      const basePt = b.basePt ? new Point2D(b.basePt.x, b.basePt.y) : new Point2D(0, 0);
-      blocks[name] = new CadBlock(b._name, basePt, blockEntities);
+      const blockEntities = ((b as any).entitiesArr || []).map(rehydrateEntity).filter(e => e != null);
+      const basePt = (b as any).basePt ? new Point2D((b as any).basePt.x, (b as any).basePt.y) : new Point2D(0, 0);
+      blocks[name] = new CadBlock((b as any)._name, basePt, blockEntities);
     }
   }
   // 用紙レイアウト・ビューポートを実クラスへ復元

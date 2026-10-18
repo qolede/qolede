@@ -1,12 +1,12 @@
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, safeSanitize } from './00-prelude.js';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state.js';
-import { isPreviewStale } from './05-pdf-view.js';
-import { OfficeView, TextView } from './06-preview.js';
-import { FileTypeConfig } from './11-file-types-records.js';
-import { PdfMetadata, PhotoAuth } from './14-pdf-meta-auth.js';
-import { TiffPager, currentViewKind } from './16-layers-pages.js';
-import { StatusBar } from './18-nav-status.js';
+import { escapeHtml, safeSanitize } from './00-prelude';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { isPreviewStale } from './05-pdf-view';
+import { OfficeView, TextView } from './06-preview';
+import { FileTypeConfig } from './11-file-types-records';
+import { PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
+import { TiffPager, currentViewKind } from './16-layers-pages';
+import { StatusBar } from './18-nav-status';
 export const FileInfo = {
   fmt(bytes) {
     if (bytes < 1024) return bytes + ' B';
@@ -307,7 +307,7 @@ export const FileInfo = {
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
-        const d = (v) => v instanceof Date && !isNaN(v) ? v.toLocaleString('ja-JP') : '';
+        const d = (v: any) => v instanceof Date && !isNaN((v as any)) ? v.toLocaleString('ja-JP') : '';
         html += FileInfo.row('表題', inf.title || '');
         html += FileInfo.row('作成者', inf.creator || '');
         html += FileInfo.row('最終更新者', inf.lastModifiedBy || '');
@@ -495,7 +495,7 @@ export const Exif = {
     if (dv.getUint16(base + 2, le) !== 42) return null;
     const ifd0 = dv.getUint32(base + 4, le);
     const out = {};
-    const sub = Exif._readIfd(dv, base, base + ifd0, le, Exif.TAGS, out);
+    const sub: any = Exif._readIfd(dv, base, base + ifd0, le, Exif.TAGS, out);
     if (sub.exif) Exif._readIfd(dv, base, base + sub.exif, le, Exif.TAGS, out);
     if (sub.gps) {
       const g = {};
@@ -505,7 +505,7 @@ export const Exif = {
     return out;
   },
   _readIfd(dv, base, off, le, dict, out) {
-    const links = {};
+    const links: any = {};
     if (off + 2 > dv.byteLength) return links;
     const count = dv.getUint16(off, le);
     for (let i = 0; i < count; i++) {
@@ -762,17 +762,17 @@ export const SvgLayers = {
     const SKIP = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'script', 'symbol', 'clipPath', 'mask',
       'linearGradient', 'radialGradient', 'pattern', 'filter', 'marker', 'font', 'font-face', 'cursor', 'view']);
     const GROUP = new Set(['g', 'svg', 'image', 'use', 'a', 'switch']);
-    const kids = (el) => Array.from(el.children).filter(c => c.namespaceURI === SVG && !SKIP.has(c.localName));
+    const kids = (el) => Array.from(el.children).filter((c: any) => c.namespaceURI === SVG && !SKIP.has(c.localName));
     let list = kids(root);
-    for (let d = 0; d < 3 && list.length === 1 && list[0].localName !== 'image' && list[0].localName !== 'use'; d++) {
+    for (let d = 0; d < 3 && list.length === 1 && (list[0] as any).localName !== 'image' && (list[0] as any).localName !== 'use'; d++) {
       const inner = kids(list[0]);
-      if (inner.filter(c => GROUP.has(c.localName)).length < 2 && inner.length < 2) break;
+      if (inner.filter((c: any) => GROUP.has(c.localName)).length < 2 && inner.length < 2) break;
       list = inner;
     }
     const out = [];
     const loose = [];
     for (const el of list) {
-      if (GROUP.has(el.localName)) out.push({ el: [el] });
+      if (GROUP.has((el as any).localName)) out.push({ el: [el] });
       else loose.push(el);
     }
     if (loose.length) out.push({ el: loose, loose: true });
@@ -781,7 +781,7 @@ export const SvgLayers = {
       const e = L.el[0];
       let label = '';
       if (!L.loose) {
-        const title = Array.from(e.children).find(c => c.localName === 'title');
+        const title: any = Array.from(e.children).find((c: any) => c.localName === 'title');
         label = (e.getAttributeNS(INK, 'label') || e.getAttribute('data-name') || e.getAttribute('aria-label') ||
           (title ? title.textContent : '') || e.getAttribute('id') || e.getAttribute('class') || '').trim();
       }
@@ -837,7 +837,7 @@ export const SvgLayers = {
     const urls = new Map();   // 【追加 0.280】File → data: URL
     let total = 0;
     for (const im of imgs) {
-      const href = im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '';
+      const href = (im as any).getAttribute('href') || (im as any).getAttributeNS(XL, 'href') || '';
       if (!href || /^(data:|blob:|#)/i.test(href) || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) continue;
       let rel = href.split(/[?#]/)[0];
       try { rel = decodeURIComponent(rel); } catch (e) {}
@@ -875,8 +875,8 @@ export const SvgLayers = {
       }
       if (stale()) return n;
       if (!url) continue;
-      im.setAttribute('href', url);
-      if (im.hasAttributeNS(XL, 'href')) im.setAttributeNS(XL, 'xlink:href', url);
+      (im as any).setAttribute('href', url);
+      if ((im as any).hasAttributeNS(XL, 'href')) (im as any).setAttributeNS(XL, 'xlink:href', url);
       n++;
     }
     return n;

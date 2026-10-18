@@ -1,10 +1,10 @@
-import { escapeHtml } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { showPreview } from './07-ref-strip.js';
-import { groupSpecForFolder } from './11-file-types-records.js';
-import { treeRefMark } from './12-navigation-refs.js';
-import { TreeView, initTrees } from './13-tree-view.js';
-import { updateNavState } from './18-nav-status.js';
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { showPreview } from './07-ref-strip';
+import { groupSpecForFolder } from './11-file-types-records';
+import { treeRefMark } from './12-navigation-refs';
+import { TreeView, initTrees } from './13-tree-view';
+import { updateNavState } from './18-nav-status';
 // =================================================================================================
 // 【v0.95】分類表示モードのツリーを組み立てる
 //
@@ -327,7 +327,7 @@ export const TreeMode = {
     TreeMode.leafCounts = new Map();
     walk(nodes || [], undefined);
   },
-  apply(mode, silent) {
+  apply(mode, silent?) {
     if (!TreeMode.trees) return;
     if (mode === 'group' && !TreeMode.hasGroups) mode = 'folder';
     TreeMode.current = mode;
@@ -357,7 +357,7 @@ export const TreeMode = {
       else TreeView.select(target, true);
     }
     TreeMode._syncButtons();
-    if (TreeView.filterText) TreeView.filter(document.getElementById('tb-search').value, { scroll: 'selected' });
+    if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as any).value, { scroll: 'selected' });
     updateNavState();  // 0.230: 同じファイルを維持した分類切替でも送り表示を更新
   },
   // 表示中のツリーに実在する、いちばん近い祖先の id を返す。
@@ -377,7 +377,7 @@ export const TreeMode = {
   },
   _syncButtons() {
     const bf = document.getElementById('tb-mode-folder');
-    const bg = document.getElementById('tb-mode-group');
+    const bg: any = document.getElementById('tb-mode-group');
     if (bf) bf.classList.toggle('active', TreeMode.current === 'folder');
     if (bg) {
       bg.classList.toggle('active', TreeMode.current === 'group');

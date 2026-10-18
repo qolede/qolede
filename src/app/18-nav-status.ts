@@ -1,16 +1,16 @@
-import { escapeHtml } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { PdfPane } from './05-pdf-view.js';
-import { OfficeView, TextView } from './06-preview.js';
-import { showPreview } from './07-ref-strip.js';
-import { TreeMode } from './09-class-tree.js';
-import { Icons } from './11-file-types-records.js';
-import { NavScope, treeNeighborIndex } from './12-navigation-refs.js';
-import { TreeView } from './13-tree-view.js';
-import { Exif, FileInfo } from './15-file-info.js';
-import { LayerPanel, currentViewKind } from './16-layers-pages.js';
-import { Gallery, ImageView } from './17-image-gallery.js';
-import { TouchUI } from './20-touch-ui.js';
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { PdfPane } from './05-pdf-view';
+import { OfficeView, TextView } from './06-preview';
+import { showPreview } from './07-ref-strip';
+import { TreeMode } from './09-class-tree';
+import { Icons } from './11-file-types-records';
+import { NavScope, treeNeighborIndex } from './12-navigation-refs';
+import { TreeView } from './13-tree-view';
+import { Exif, FileInfo } from './15-file-info';
+import { LayerPanel, currentViewKind } from './16-layers-pages';
+import { Gallery, ImageView } from './17-image-gallery';
+import { TouchUI } from './20-touch-ui';
 // =================================================================================================
 // ナビゲーション状態(ツールバーのボタン活性・◀▶の表示)
 // =================================================================================================
@@ -143,7 +143,7 @@ export const StatusBar = {
     if (f.type === 'office') return base + OfficeView.statusText(f);   // 【追加 0.178】シート・用紙の枚数
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
     if (f.type === 'cad') {
-      const R = window.currentCadRenderer;
+      const R = (window as any).currentCadRenderer;
       if (R && R.doc && R.fileData === f) {
         try {
           // doc.entities() は部分図・ブロックを展開する前の数なので、
@@ -216,8 +216,8 @@ export const StatusBar = {
 
 export function updateNavState() {
   const f = AppState.files[AppState.currentIndex];
-  const up = document.getElementById('tb-up');
-  const root = document.getElementById('tb-root');
+  const up: any = document.getElementById('tb-up');
+  const root: any = document.getElementById('tb-root');
   if (up) up.disabled = !f || !parentFolderId(f.id);
   if (root) root.disabled = !f || f.id === 'root';
   document.getElementById('zone-left').classList.toggle('disabled', !hasPrevFile());
@@ -226,14 +226,14 @@ export function updateNavState() {
   const zoomable = (kind === 'cad' || kind === 'image' || (kind === 'office' && !!OfficeView.content) || kind === 'text' ||
     !!(PdfPane.session && PdfPane.session.pdf));   // 【変更 0.178】office を加えた
   ['tb-fit-both', 'tb-fit-width', 'tb-fit-height', 'tb-zoom-in', 'tb-zoom-out', 'tb-zoom-100'].forEach(id => {
-    const b = document.getElementById(id);
+    const b: any = document.getElementById(id);
     if (b) b.disabled = !zoomable;
   });
   ['tb-cols-dec', 'tb-cols-inc'].forEach(id => {
-    const b = document.getElementById(id);
+    const b: any = document.getElementById(id);
     if (b) b.disabled = (kind !== 'gallery');
   });
-  const lb = document.getElementById('layer-toggle-btn');
+  const lb: any = document.getElementById('layer-toggle-btn');
   if (lb) lb.disabled = !LayerPanel.available();   // 【変更 0.195】レイヤー化工事写真も
   if (kind === 'gallery') Gallery.apply();
   // 【追加 0.104】選択が変わるたびにステータスバーを更新する。
@@ -249,7 +249,7 @@ export const ViewCmd = {
   fit(mode) {
     if (PdfPane.session) { PdfPane.fit(mode); return; }
     const kind = currentViewKind();
-    if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.fitToScreen(mode);
+    if (kind === 'cad' && (window as any).currentCadRenderer) (window as any).currentCadRenderer.fitToScreen(mode);
     else if (kind === 'image') ImageView.fit(mode);
     else if (kind === 'office') OfficeView.fit(mode);   // 【追加 0.178】
     else if (kind === 'text') TextView.fit(mode);       // 【追加 0.179】
@@ -257,7 +257,7 @@ export const ViewCmd = {
   zoom(factor) {
     if (PdfPane.session) { PdfPane.zoom(factor); return; }
     const kind = currentViewKind();
-    if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.zoomBy(factor);
+    if (kind === 'cad' && (window as any).currentCadRenderer) (window as any).currentCadRenderer.zoomBy(factor);
     else if (kind === 'image') ImageView.zoomBy(factor);
     else if (kind === 'office') OfficeView.zoomBy(factor);   // 【追加 0.178】
     else if (kind === 'text') TextView.zoomBy(factor);       // 【追加 0.179】文字の大きさ
@@ -266,7 +266,7 @@ export const ViewCmd = {
   rotate(d) {
     if (PdfPane.session) { PdfPane.rotateBy(d); TouchUI.updateReadout && TouchUI.updateReadout(); return; }
     const kind = currentViewKind();
-    if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.rotateBy(d);
+    if (kind === 'cad' && (window as any).currentCadRenderer) (window as any).currentCadRenderer.rotateBy(d);
     else if (kind === 'image' && ImageView.el && ImageView.el.getAttribute('src')) ImageView.rotateBy(d);
     else return;
     if (TouchUI.updateReadout) TouchUI.updateReadout();
@@ -276,15 +276,15 @@ export const ViewCmd = {
     const s = PdfPane.session;
     if (s) return s.pdf ? (s.rot || 0) : null;
     const kind = currentViewKind();
-    if (kind === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc ? window.currentCadRenderer.rot : null;
-    if (kind === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? (AppState.imgState.rot || 0) : null;
+    if (kind === 'cad') return (window as any).currentCadRenderer && (window as any).currentCadRenderer.doc ? (window as any).currentCadRenderer.rot : null;
+    if (kind === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? ((AppState.imgState as any).rot || 0) : null;
     return null;
   },
   actual() {
     if (PdfPane.session) { PdfPane.actual(); return; }
     const kind = currentViewKind();
-    if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.zoomActualSize();
-    else if (kind === 'image') { AppState.imgState.scale = ImageView.fitScale('both'); AppState.imgState.fit = 'both'; AppState.imgState.tx = 0; AppState.imgState.ty = 0; ImageView.apply(); }
+    if (kind === 'cad' && (window as any).currentCadRenderer) (window as any).currentCadRenderer.zoomActualSize();
+    else if (kind === 'image') { AppState.imgState.scale = ImageView.fitScale('both'); (AppState.imgState as any).fit = 'both'; AppState.imgState.tx = 0; AppState.imgState.ty = 0; ImageView.apply(); }
     else if (kind === 'office') OfficeView.setZoom(1);   // 【追加 0.178】
     else if (kind === 'text') TextView.actual();         // 【追加 0.179】
   }

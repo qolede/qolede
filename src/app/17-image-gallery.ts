@@ -1,5 +1,5 @@
-import { AppState, createTrackedObjectURL } from './02-app-state.js';
-import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails.js';
+import { AppState, createTrackedObjectURL } from './02-app-state';
+import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails';
 // =================================================================================================
 // 画像(写真・TIFF)の拡大縮小・パン
 // =================================================================================================
@@ -16,14 +16,14 @@ export const ImageView = {
     }
   },
   apply() {
-    const st = AppState.imgState;
+    const st: any = AppState.imgState;
     // 【変更 0.213】表示の回転 (st.rot 度、時計回り) を最後に足す。中心のまわりに回る
     ImageView.el.style.transform = `translate(${st.tx}px, ${st.ty}px) scale(${st.scale})` +
       (st.rot ? ` rotate(${st.rot}deg)` : '');
   },
   reset() {
     // 【変更 0.215】fit: 'both' (回していなければ scale 1 が全体に合わせた大きさ)
-    AppState.imgState = { scale: 1, tx: 0, ty: 0, isDragging: false, lastX: 0, lastY: 0, fit: 'both' };
+    AppState.imgState = ({ scale: 1, tx: 0, ty: 0, isDragging: false, lastX: 0, lastY: 0, fit: 'both' } as any);
     ImageView.apply();
   },
   // 【追加 0.215】合わせ方が立っているときだけ、今の表示領域と向きで倍率を計算し直す。
@@ -31,7 +31,7 @@ export const ImageView = {
   // 変更・タブレットの向きの変更をすると、写真がはみ出したり小さく残ったりした。位置 (tx・ty) は保つ。
   // 隠れていて幅・高さが 0 のときは計算しない (有効な倍率を 1 で上書きしない)。
   refit() {
-    const st = AppState.imgState, el = ImageView.el;
+    const st: any = AppState.imgState, el = ImageView.el;
     if (!st || !st.fit || !el || !el.getAttribute('src')) return;
     if (!(el.clientWidth > 0 && el.clientHeight > 0 && el.naturalWidth > 0 && el.naturalHeight > 0)) return;
     const sc = ImageView.fitScale(st.fit);
@@ -51,7 +51,7 @@ export const ImageView = {
   // 【追加 0.213】回したあとの見た目の幅・高さ (scale = 1 のとき)
   visualSize() {
     const r = ImageView.renderedSize();
-    const odd = (AppState.imgState.rot || 0) % 180 !== 0;
+    const odd = ((AppState.imgState as any).rot || 0) % 180 !== 0;
     return { w: odd ? r.h : r.w, h: odd ? r.w : r.h, cw: r.cw, ch: r.ch };
   },
   // 【追加 0.213】合わせ方ごとの scale。回していなければ 'both' は 1 (object-fit:contain のまま)
@@ -64,7 +64,7 @@ export const ImageView = {
   },
   // 【追加 0.213】90 度ずつ回す (d = 90 で右へ、-90 で左へ)。回したら全体に合わせ直す
   rotateBy(d) {
-    const st = AppState.imgState;
+    const st: any = AppState.imgState;
     st.rot = ((((st.rot || 0) + d) % 360) + 360) % 360;
     ImageView.fit('both');
   },
@@ -77,13 +77,13 @@ export const ImageView = {
   fit(mode) {
     // 【変更 0.213】回したあとの見た目の大きさで合わせる (fitScale)
     AppState.imgState.scale = ImageView.fitScale(mode);
-    AppState.imgState.fit = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.215】
+    (AppState.imgState as any).fit = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.215】
     AppState.imgState.tx = 0;
     AppState.imgState.ty = 0;
     ImageView.apply();
   },
   zoomAt(mx, my, factor) {
-    const st = AppState.imgState;
+    const st: any = AppState.imgState;
     const next = st.scale * factor;
     if (next < 0.05 || next > 80) return;
     const rect = ImageView.el.parentElement.getBoundingClientRect();
@@ -170,8 +170,8 @@ export const Gallery = {
     // 【v0.90】ボタンの意味を「1行あたりの枚数」の増減に一致させた。
     //   －  = 枚数を減らす (= 1枚が大きくなる)
     //   ＋  = 枚数を増やす (= 1枚が小さくなる)
-    const dec = document.getElementById('tb-cols-dec');
-    const inc = document.getElementById('tb-cols-inc');
+    const dec: any = document.getElementById('tb-cols-dec');
+    const inc: any = document.getElementById('tb-cols-inc');
     if (dec) dec.disabled = Gallery.cols <= Gallery.MIN;
     if (inc) inc.disabled = Gallery.cols >= mx;
     try { localStorage.setItem(Gallery.KEY, String(Gallery.cols)); } catch (e) {}
@@ -238,13 +238,13 @@ export const Gallery = {
     if (!container) return;
     const px = Gallery.thumbPx();
     let queued = 0;
-    if (!force) container.querySelectorAll('img').forEach(img => {
+    if (!force) container.querySelectorAll('img').forEach((img: any) => {
       const f = AppState.files[img.__fileIndex];
       if (!f || !/\.tiff?$/i.test(f.name)) return;
       const before = img.__requestedPx || img.__renderedPx || 0;
       if (!before || Math.max(px, before) / Math.min(px, before) >= 1.25) refreshTiffThumbnail(img, f, px);
     });
-    container.querySelectorAll('canvas').forEach(cv => {
+    container.querySelectorAll('canvas').forEach((cv: any) => {
       const idx = cv.__fileIndex;
       if (idx === undefined) return;
       const prev = cv.__renderedPx || 0;

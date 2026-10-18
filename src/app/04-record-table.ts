@@ -1,9 +1,9 @@
-import { escapeHtml } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { TreeMode } from './09-class-tree.js';
-import { Icons } from './11-file-types-records.js';
-import { refSourcesOf } from './12-navigation-refs.js';
-import { StatusBar, parentFolderId } from './18-nav-status.js';
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { TreeMode } from './09-class-tree';
+import { Icons } from './11-file-types-records';
+import { refSourcesOf } from './12-navigation-refs';
+import { StatusBar, parentFolderId } from './18-nav-status';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【v0.98】管理項目一覧表
@@ -92,7 +92,7 @@ export function recordListPlace(id) {
   return chain.filter(Boolean).join(' › ');
 }
 // 件数の文 (画面と印刷で同じ)
-export function recordCountText(d, shown) {
+export function recordCountText(d, shown?) {
   return '管理項目 ' + d.withFields.length + ' 件' +
     (shown !== undefined && d.withFields.length > shown ? '（先頭 ' + shown + ' 件を表示）' : '') +
     (d.rows.length !== d.withFields.length ? '　※XMLに項目の無いファイル ' + (d.rows.length - d.withFields.length) + ' 件は除く' : '');

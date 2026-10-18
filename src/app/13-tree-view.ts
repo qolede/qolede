@@ -1,9 +1,9 @@
-import { escapeHtml } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { showPreview } from './07-ref-strip.js';
-import { Icons } from './11-file-types-records.js';
-import { TreeAuth } from './14-pdf-meta-auth.js';
-import { updateNavState } from './18-nav-status.js';
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { showPreview } from './07-ref-strip';
+import { Icons } from './11-file-types-records';
+import { TreeAuth } from './14-pdf-meta-auth';
+import { updateNavState } from './18-nav-status';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 左ペインのツリー (v0.90 で仮想スクロール化)
@@ -21,7 +21,7 @@ import { updateNavState } from './18-nav-status.js';
 //   ・フォルダのダブルクリック / Enter で開閉
 //   ・キーボード ↑↓←→ / Home / End / Enter
 // =================================================================================================
-export const TreeView = {
+export const TreeView: any = {
   rootEl: null,
   canvasEl: null,
   nodes: [],        // 先行順(pre-order)の全ノード
@@ -91,7 +91,7 @@ export const TreeView = {
   },
 
   // 可視ノード一覧を作り直す (折りたたみ・検索の結果を反映)
-  rebuild(keepScroll) {
+  rebuild(keepScroll?) {
     const nodes = TreeView.nodes;
     const vis = [];
     for (let i = 0; i < nodes.length; i++) {

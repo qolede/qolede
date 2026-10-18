@@ -1,8 +1,8 @@
-import { showToast } from './00-prelude.js';
-import { AppState } from './02-app-state.js';
-import { showPreview } from './07-ref-strip.js';
-import { PageBar } from './16-layers-pages.js';
-import { updateNavState } from './18-nav-status.js';
+import { showToast } from './00-prelude';
+import { AppState } from './02-app-state';
+import { showPreview } from './07-ref-strip';
+import { PageBar } from './16-layers-pages';
+import { updateNavState } from './18-nav-status';
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.110】表示world の世代番号 (プレビュー版)
 //
@@ -73,13 +73,13 @@ export const PdfAsync = {
   },
   release(task, worker) {
     // 通常は文書の破棄後にWorkerを閉じる。破棄が停止しても期限で終了する。
-    return new Promise(resolve => {
+    return new Promise<void>((resolve) => {
       let done = false;
       const finish = () => {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        try { if (worker) window.disposePdfWorker(worker); } catch (e) {}
+        try { if (worker) (window as any).disposePdfWorker(worker); } catch (e) {}
         resolve();
       };
       const timer = setTimeout(finish, PdfAsync.CLEANUP_MS);
@@ -237,7 +237,7 @@ export const PdfPane = {
     return ((s.rot || 0) % 180 !== 0 ? s.base.height : s.base.width) * s.scale;
   },
   // 今の見え方で描く。描いた絵が足りなければ (倍率・向きが違う、見えていない所がある) 描き足しを頼む
-  paint(s, opts = {}) {
+  paint(s, opts: any = {}) {
     const v = PdfPane.view;
     if (!v || !s || PdfPane.session !== s) return;
     const ctx = v.ctx, W = v.canvas.width, H = v.canvas.height;
@@ -340,22 +340,22 @@ export const PdfPane = {
     PdfPane.host.style.display = 'flex';
     PdfPane.host.classList.add('pdf-notice');
     PdfPane.note.textContent = 'PDFを読み込み中…';
-    const nativeLink = document.getElementById('pdf-native');
+    const nativeLink: any = document.getElementById('pdf-native');
     nativeLink.hidden = !PdfDisplay.nativeAvailable();
     if (!nativeLink.hidden) nativeLink.href = AppState.previewUrl;
     const url = AppState.previewUrl;
     const operation = s.openOperation = PdfAsync.operation(PdfAsync.OPEN_MS,
       'PDFの読み込みが30秒以内に終わりませんでした。');
     try {
-      await operation.wait(window.ensurePdfJs());
+      await operation.wait((window as any).ensurePdfJs());
       operation.check();
       if (!PdfPane.current(s)) return;
-      if (!window.pdfjsLib) throw new Error('PDF描画ライブラリを読み込めませんでした。');
-      s.worker = window.createPdfWorker();
+      if (!(window as any).pdfjsLib) throw new Error('PDF描画ライブラリを読み込めませんでした。');
+      s.worker = (window as any).createPdfWorker();
       if (!s.worker) throw new Error('PDFの処理を開始できませんでした。');
-      s.loadingTask = window.pdfjsLib.getDocument({
+      s.loadingTask = (window as any).pdfjsLib.getDocument({
         url, worker: s.worker, isEvalSupported: false,
-        cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory
+        cMapPacked: true, CMapReaderFactory: (window as any).PdfCMapReaderFactory
       });
       // 【変更 0.212】取り消すときも updatePassword(null) で読み込み役に知らせる (コードレビュー_0209 の M4)。
       // 0.211 までは知らせずに先へ進み、読み込み役の中の待ちが PDF の中身を抱えたまま残っていた。
@@ -400,7 +400,7 @@ export const PdfPane = {
   // 残っていた。利用者の操作で描くときは「成功したら案内を消す」意図を
   // s.clearPageErrorOnSuccess に残し、割り込んだ自動の描き直しが引き継ぐ。
   // 意図は、描画の成功か、新しい失敗で片づける。
-  render(s, index, opts = {}) {
+  render(s, index, opts: any = {}) {
     if (!PdfPane.current(s) || !s.pdf) return Promise.resolve();
     if (!opts.keepError) s.clearPageErrorOnSuccess = true;
     if (!opts.keepError) s.autoFails = 0;   // 【追加 0.240】利用者の操作で描くときは、安全網の数を戻す
@@ -442,7 +442,7 @@ export const PdfPane = {
         // 【変更 0.239】今の位置 (s.tx・s.ty) で計算する。0.235 は合わせ表示のとき 0 に置き換えていたので、
         // 合わせ表示のままドラッグすると動かす前の真ん中を描き続けた (コードレビュー_0235 の R1)。
         // 真ん中に戻すのは fit() が合わせ直すときだけ
-        if (region) failed = { phase: 'region', index, key: PdfPane.requestKey(index, g, s.rot || 0, region) };
+        if (region) failed = ({ phase: 'region', index, key: PdfPane.requestKey(index, g, s.rot || 0, region) } as any);
         if (region) {
           canvas = document.createElement('canvas');
           canvas.width = region.w;
@@ -586,7 +586,7 @@ export const pdfResizeObserver = new ResizeObserver(() => {
 
 export const PdfFocus = {
   handed: false, timer: null, steals: 0, since: 0,
-  enabled() { return document.getElementById('pdf-key-priority').checked && document.getElementById('view-native').style.display === 'flex'; },
+  enabled() { return (document.getElementById('pdf-key-priority') as any).checked && document.getElementById('view-native').style.display === 'flex'; },
   reclaim() {
     if (!PdfFocus.enabled() || PdfFocus.handed || !document.hasFocus()) return;
     const frame = document.getElementById('view-doc');
@@ -619,7 +619,7 @@ export const PdfDisplay = {
       }
     } catch (e) {} // 保存不可の環境でも現在のセッションは使える。
   },
-  begin(fileData, options = {}) {
+  begin(fileData, options: any = {}) {
     if (!PdfDisplay.isPdf(fileData)) {
       PdfDisplay.activeMode = null;
       PdfDisplay.attempt = null;

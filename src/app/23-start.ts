@@ -1,20 +1,20 @@
-import { ToolbarSize, ViewTheme, WheelZoomDir, global, safeSanitize, showToast } from './00-prelude.js';
-import { AppState, btnBack, btnForward, resetAppState, toggleHelp } from './02-app-state.js';
-import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view.js';
-import { OfficeView, TextView } from './06-preview.js';
-import { RefStrip, showPreview } from './07-ref-strip.js';
-import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan.js';
-import { TreeMode } from './09-class-tree.js';
-import { NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs.js';
-import { TreeView } from './13-tree-view.js';
-import { AuthList, TreeAuth } from './14-pdf-meta-auth.js';
-import { LayerPanel, PageBar } from './16-layers-pages.js';
-import { Gallery, ImageView } from './17-image-gallery.js';
-import { ViewCmd, goRoot, goUp } from './18-nav-status.js';
-import { initToolbar, tooltip } from './19-toolbar.js';
-import { TouchUI } from './20-touch-ui.js';
-import { PrintUI, SvgPrintContext } from './21-print.js';
-import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiring.js';
+import { ToolbarSize, ViewTheme, WheelZoomDir, global, safeSanitize, showToast } from './00-prelude';
+import { AppState, btnBack, btnForward, resetAppState, toggleHelp } from './02-app-state';
+import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
+import { OfficeView, TextView } from './06-preview';
+import { RefStrip, showPreview } from './07-ref-strip';
+import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
+import { TreeMode } from './09-class-tree';
+import { NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
+import { TreeView } from './13-tree-view';
+import { AuthList, TreeAuth } from './14-pdf-meta-auth';
+import { LayerPanel, PageBar } from './16-layers-pages';
+import { Gallery, ImageView } from './17-image-gallery';
+import { ViewCmd, goRoot, goUp } from './18-nav-status';
+import { initToolbar, tooltip } from './19-toolbar';
+import { TouchUI } from './20-touch-ui';
+import { PrintUI, SvgPrintContext } from './21-print';
+import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiring';
 // =================================================================================================
 // 【追加 0.298】起動時に動かす文 (init の呼び出し・イベントの登録・window への公開)。
 // 0.297 までは各ファイルの中に宣言と混ざって書かれていた。順番はそのままで、ここに集めた (tools/hoist-statements.mjs)。
@@ -60,7 +60,7 @@ window.addEventListener('beforeunload', function(e) {
   // 【削除 0.299】CAD・TIFF の Worker の URL の後始末。0.288・0.289 から Worker は Vite が作り、この URL は作らなくなった。
   // ファイル読み込み後に誤ってタブやウィンドウを閉じてしまうのを防ぐ
   // 【変更 0.209】「開く」で確かめたあとの読み込み直しでは聞かない (二重に聞いていた)
-  if (AppState.files.length > 0 && !AppState.leaving) {
+  if (AppState.files.length > 0 && !(AppState as any).leaving) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -84,7 +84,7 @@ btnForward.addEventListener('click', () => {
 
 // ---- 05-pdf-view.js から ------------------------------------------------------------------------
 PdfPane.host.addEventListener('pointerdown', e => {
-  if (!e.target.closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
+  if (!(e.target as any).closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
 });
 PdfPane.stage.addEventListener('pointerdown', e => {
   const s = PdfPane.session;
@@ -104,7 +104,7 @@ PdfPane.stage.addEventListener('pointermove', e => {
   PdfPane.applyTransform(s);
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  PdfPane.stage.addEventListener(name, e => {
+  PdfPane.stage.addEventListener(name, (e: any) => {
     if (PdfPane.drag && PdfPane.drag.id === e.pointerId) PdfPane.endDrag();
   });
 }
@@ -130,17 +130,17 @@ window.addEventListener('qd-pdfium-fonts', () => {
 window.addEventListener('blur', PdfFocus.schedule);
 document.getElementById('view-doc').addEventListener('focus', PdfFocus.schedule);
 try {
-  document.getElementById('pdf-key-priority').checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
+  (document.getElementById('pdf-key-priority') as any).checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
 } catch (e) {}
 document.getElementById('pdf-key-priority').addEventListener('change', e => {
-  try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, e.target.checked ? 'on' : 'off'); } catch (err) {}
+  try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, (e.target as any).checked ? 'on' : 'off'); } catch (err) {}
   PdfFocus.handed = false;
   PdfFocus.steals = 0;
   PdfFocus.schedule();
 });
 document.addEventListener('pointerdown', () => { PdfFocus.handed = false; }, true);
 window.addEventListener('keydown', e => {
-  if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as any).tagName) || (e.target as any).isContentEditable) return;
   if (e.key === 'Enter' || ((e.ctrlKey || e.metaKey) && ['f','p'].includes(e.key.toLowerCase()))) {
     PdfFocus.handed = true;
     document.getElementById('view-doc').focus();
@@ -212,7 +212,7 @@ folderBtn.addEventListener('click', async () => {
       }, 800);
     });
     input.addEventListener('change', async (e) => {
-      if (!e.target.files || e.target.files.length === 0) { unlockFolderBtn(); return; }
+      if (!(e.target as any).files || (e.target as any).files.length === 0) { unlockFolderBtn(); return; }
       // UIの状態をリセットしてローディング表示に切り替え
       folderBtn.style.display = 'none';
       loadingStatus.innerText = `ファイルをスキャン中...`;
@@ -220,14 +220,14 @@ folderBtn.addEventListener('click', async () => {
       // 1. FileList を配列に変換
       // 2. buildDirectoryAndMetadata が要求する 'customPath' プロパティを
       //    webkitRelativePath からコピーして付与する
-      const filesArray = Array.from(e.target.files).map(file => {
+      const filesArray = Array.from((e.target as any).files).map((file: any) => {
         // webkitRelativePath には "選択したフォルダ名/サブフォルダ/.../ファイル名" が入っている
         file.customPath = file.webkitRelativePath || file.name;
         return file;
       });
       // 【変更 0.220】ブラウザがまとめて渡した件数を出す (フォルダの数はパスから数える)
       const dirs = new Set();
-      filesArray.forEach(f => { const p = f.customPath.split('/'); for (let k = 2; k < p.length; k++) dirs.add(p.slice(0, k).join('/')); });
+      filesArray.forEach((f: any) => { const p = f.customPath.split('/'); for (let k = 2; k < p.length; k++) dirs.add(p.slice(0, k).join('/')); });
       loadingStatus.innerText = 'ファイル ' + filesArray.length.toLocaleString() + ' 件・フォルダ ' + dirs.size.toLocaleString() + ' 件を読み込みました。\nディレクトリ構造を構築中...';
       // UIの描画更新を待つために setTimeout で非同期化
       setTimeout(() => { startBuild(filesArray); }, 50);
@@ -241,7 +241,7 @@ folderBtn.addEventListener('click', async () => {
 //   await QoledeTest.openFiles([File, …])   File の customPath に "フォルダ名/…/ファイル名" を付けて渡す
 //   await QoledeTest.preview('ファイル名')  そのファイルをプレビューに出す (読み込みの終わりは呼ぶ側が待つ)
 if (new URLSearchParams(location.search).has('test')) {
-  window.QoledeTest = {
+  (window as any).QoledeTest = {
     async openFiles(files) {
       folderBtn.style.display = 'none';
       resetAppState();
@@ -291,7 +291,7 @@ if (new URLSearchParams(location.search).has('test')) {
       loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけ落としてください。' : 'フォルダを落としてください。';
       return;
     }
-    const it = items[0];
+    const it: any = items[0];
     const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
     if (entry && !entry.isDirectory) {
       loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダを落としてください。';
@@ -339,7 +339,7 @@ if (new URLSearchParams(location.search).has('test')) {
 // ---- 12-navigation-refs.js から ------------------------------------------------------------------------
 NavScope.init();
 // -------------------------------------------------------------------------------------------------
-window.jumpToFileName = function(fileName) {
+(window as any).jumpToFileName = function(fileName) {
   // 【修正 0.148】参考図ファイル名はフォルダ付きで書かれていることが
   // あるので、ファイル名だけに正規化してから索引を引く。
   // これまでは PHOTO/REF/位置図.JPG のような値がそのまま鍵にされ、
@@ -377,7 +377,7 @@ document.getElementById('native-pdf-rescue').addEventListener('click', () => {
 AuthList.init();
 
 // ---- 17-image-gallery.js から ------------------------------------------------------------------------
-window.resetImageTransform = () => ImageView.reset();
+(window as any).resetImageTransform = () => ImageView.reset();
 
 // ---- 19-toolbar.js から ------------------------------------------------------------------------
 document.addEventListener('fullscreenchange', () => {
@@ -391,8 +391,8 @@ document.addEventListener('fullscreenchange', () => {
     btn.textContent = "全画面";
     btn.classList.remove('active');
   }
-  if (window.currentCadRenderer) {
-    setTimeout(() => window.currentCadRenderer && window.currentCadRenderer._onResize(), 120);
+  if ((window as any).currentCadRenderer) {
+    setTimeout(() => (window as any).currentCadRenderer && (window as any).currentCadRenderer._onResize(), 120);
   }
 });
 
@@ -404,19 +404,19 @@ document.addEventListener('fullscreenchange', () => {
 //    (履歴は Alt+←/→ に変更し、先に判定して return する)。
 // =================================================================================================
 window.addEventListener('keydown', (e) => {
-  const tag = e.target.tagName;
+  const tag = (e.target as any).tagName;
   // 【追加 0.132】SELECT を加えた。ページ送りの帯にドロップダウンを
   // 置いたため、そこにフォーカスがある状態の ←→ や Space を横取りすると
   // 「選択肢を変えたつもりが隣のファイルへ移動していた」ことになる。
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) {
-    if (e.key === 'Escape') e.target.blur();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as any).isContentEditable) {
+    if (e.key === 'Escape') (e.target as any).blur();
     return;
   }
   // 【追加 0.178】ライブラリの Excel 表示 (セルの選択) にフォーカスがあるあいだは、
   // 矢印キーなどをセルの移動に使わせる (←→ でファイルが変わらないように)。
   // Esc でフォーカスを外すと、いつものキー操作に戻る。
   if (OfficeView.ownsKeys(e.target)) {
-    if (e.key === 'Escape') { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return; }
+    if (e.key === 'Escape') { if (document.activeElement && (document.activeElement as any).blur) (document.activeElement as any).blur(); return; }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', ' ', 'Tab', 'Enter', 'Backspace'].includes(e.key)) return;
   }
   // 【追加 0.164】起動画面 (ランディングページ) を出しているあいだは、
@@ -428,7 +428,7 @@ window.addEventListener('keydown', (e) => {
   const startShown = document.getElementById('start-screen').style.display !== 'none';
   if (startShown && (e.altKey || [' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
     'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(e.key))) return;
-  if (e.target.closest && e.target.closest('#file-tree')) {
+  if ((e.target as any).closest && (e.target as any).closest('#file-tree')) {
     // ツリーにフォーカスがあるときの ↑↓←→ は TreeView 側で処理済み
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
   }
@@ -524,15 +524,15 @@ document.getElementById('content-pane').addEventListener('wheel', function(e) {
   // ここへ入れ忘れていたため、帯の上でホイールを回すと、下にある写真が
   // 拡大縮小されていた。横送りそのものは帯側の wheel で行う
   // (RefStrip の初期化を参照)。
-  if (e.target.closest('#overlay-attr') || e.target.closest('#view-folder') ||
-    e.target.closest('#view-text') || e.target.closest('#view-doc') || e.target.closest('#view-native') || e.target.closest('#view-pdf') ||
-    e.target.closest('#view-office') ||   // 【追加 0.178】Excel・Word は縦スクロール
-    e.target.closest('#view-md') ||       // 【追加 0.183】Markdown の整形表示
-    e.target.closest('#ref-strip') ||
-    e.target.closest('#floating-ref-container') || e.target.closest('#page-bar')) {
+  if ((e.target as any).closest('#overlay-attr') || (e.target as any).closest('#view-folder') ||
+    (e.target as any).closest('#view-text') || (e.target as any).closest('#view-doc') || (e.target as any).closest('#view-native') || (e.target as any).closest('#view-pdf') ||
+    (e.target as any).closest('#view-office') ||   // 【追加 0.178】Excel・Word は縦スクロール
+    (e.target as any).closest('#view-md') ||       // 【追加 0.183】Markdown の整形表示
+    (e.target as any).closest('#ref-strip') ||
+    (e.target as any).closest('#floating-ref-container') || (e.target as any).closest('#page-bar')) {
     return; // 既定のスクロールに任せる
   }
-  if (e.target.closest('#view-cad-drawing')) return; // CadRenderer 側で処理済み
+  if ((e.target as any).closest('#view-cad-drawing')) return; // CadRenderer 側で処理済み
   const viewImg = document.getElementById('view-image');
   if (viewImg.offsetWidth > 0 && viewImg.getAttribute('src')) {
     e.preventDefault();
@@ -563,13 +563,13 @@ document.addEventListener('mousemove', (e) => {
   if (!AppState.resizer.isResizing) return;
   let w = AppState.resizer.startW + (e.clientX - AppState.resizer.startX);
   const max = Math.max(240, window.innerWidth - 260);
-  AppState.resizer.pendingWidth = Math.min(max, Math.max(160, w));
-  if (!AppState.resizer.rafScheduled) {
-    AppState.resizer.rafScheduled = true;
+  (AppState.resizer as any).pendingWidth = Math.min(max, Math.max(160, w));
+  if (!(AppState.resizer as any).rafScheduled) {
+    (AppState.resizer as any).rafScheduled = true;
     requestAnimationFrame(() => {
-      AppState.resizer.rafScheduled = false;
+      (AppState.resizer as any).rafScheduled = false;
       if (!AppState.resizer.isResizing) return;
-      document.getElementById('sidebar').style.width = AppState.resizer.pendingWidth + 'px';
+      document.getElementById('sidebar').style.width = (AppState.resizer as any).pendingWidth + 'px';
     });
   }
 });
@@ -579,12 +579,12 @@ document.addEventListener('mouseup', () => {
   // 【性能改善 0.120】幅の DOM 書き込みを rAF でまとめているため、
   // ドラッグ終了時点でまだ次フレーム待ちの可能性がある。_onResize() が
   // 古い幅を読んでしまわないよう、確定値をここで同期的に反映しておく。
-  if (AppState.resizer.pendingWidth !== undefined) {
-    document.getElementById('sidebar').style.width = AppState.resizer.pendingWidth + 'px';
+  if ((AppState.resizer as any).pendingWidth !== undefined) {
+    document.getElementById('sidebar').style.width = (AppState.resizer as any).pendingWidth + 'px';
   }
   document.getElementById('drag-mask').style.display = 'none';
   document.body.style.userSelect = '';
-  if (window.currentCadRenderer) window.currentCadRenderer._onResize();
+  if ((window as any).currentCadRenderer) (window as any).currentCadRenderer._onResize();
   // 【追加 0.103】右ペインが狭くなったら、サムネイルの列数の上限も下がる。
   Gallery.reflow();
 });
@@ -609,7 +609,7 @@ document.addEventListener('mouseup', () => {
   // 位置合わせ(offsetWidth/Height を読んで画面端で反転させる処理)だけ行う。
   let lastTooltipNodeId = null;
   treeEl.addEventListener('mousemove', function(e) {
-    const titleEl = e.target.closest('.title');
+    const titleEl = (e.target as any).closest('.title');
     if (titleEl) {
       const nodeId = titleEl.getAttribute('data-id');
       const idx = AppState.fileIdMap.has(nodeId) ? AppState.fileIdMap.get(nodeId) : -1;
@@ -676,7 +676,7 @@ ImageView.init();
 initToolbar();
 
 // ---- 21-print.js から ------------------------------------------------------------------------
-SvgPrintContext.seq = 0;
+(SvgPrintContext as any).seq = 0;
 TouchUI.init();    // 【追加 0.194】
 PrintUI.init();    // 【追加 0.201】
 TreeAuth.init();
@@ -698,7 +698,7 @@ if (overlayAttr) {
 //     (state / tree / gallery などはテスト専用で、UI からは使わない)
 // 【変更 0.108】サニタイザを先に EDelivViewer へ載せてあるので、
 // 代入ではなく Object.assign で足す (代入すると sanitize が消える)。
-global.EDelivViewer = Object.assign(global.EDelivViewer || {}, {
+(global as any).EDelivViewer = Object.assign((global as any).EDelivViewer || {}, {
   toggleHelp: toggleHelp,
   navPrev: navPrev,
   navNext: navNext,

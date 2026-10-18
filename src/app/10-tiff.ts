@@ -23,7 +23,7 @@
 // ブラウザ (Firefox など) は 0 (上限なし)。
 export function tiffMainLimit() {
   let gb = 0;
-  try { gb = Number(navigator.deviceMemory) || 0; } catch (e) {}
+  try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) {}
   return gb > 0 && gb < 8 ? gb * 256 * 1024 * 1024 : 0;
 }
 // -------------------------------------------------------------------------------------------------
@@ -73,7 +73,7 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
   }
   return new Promise((resolve, reject) => {
     {
-      const worker = new window.QdTiffWorker();
+      const worker = new (window as any).QdTiffWorker();
       const timeoutId = setTimeout(() => {
         worker.terminate();
         reject(new Error('TIFFのデコード処理がタイムアウトしました。データが破損しているか、処理が重すぎます。'));
@@ -118,7 +118,7 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
             reject(new Error('画像の描画処理でエラーが発生しました: ' + canvasErr.message));
           }
         } else {
-          const error = new Error('TIFFデコードエラー: ' + e.data.error);
+          const error: any = new Error('TIFFデコードエラー: ' + e.data.error);
           if (e.data.code) error.code = e.data.code;
           reject(error);
         }
@@ -147,6 +147,6 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
 // -------------------------------------------------------------------------------------------------
 // 旧APIとの互換(サムネイル生成などで使用)
 export async function decodeTiffToBlobUrl(file, stale, thumbPx = 256) {
-  const r = await decodeTiffPage(file, 0, { thumbPx, stale });
+  const r: any = await decodeTiffPage(file, 0, { thumbPx, stale });
   return r.url;
 }

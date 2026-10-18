@@ -1,4 +1,4 @@
-import { escapeHtml } from './00-prelude.js';
+import { escapeHtml } from './00-prelude';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.131】BOM とバイト列から文字コードを推定する。
 //
@@ -131,7 +131,7 @@ export const Icons = {
   // 【追加 0.213】表示の回転 (左へ・右へ)。kindOf() は返さないので、ファイルの種類とは混ざらない
   ROT: '<path d="M3.2 9.2a5 5 0 1 0 1.5-4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
     '<path d="M4.4 1.8v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',
-  html(kind, label) {
+  html(kind, label?) {
     if (kind === 'rotl' || kind === 'rotr') {
       return '<span class="qi qi-' + kind + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
         '><svg viewBox="0 0 16 16" focusable="false"' + (kind === 'rotr' ? ' style="transform:scaleX(-1)"' : '') + '>' + Icons.ROT + '</svg></span>';
@@ -272,7 +272,7 @@ export function recordLeaves(node) {
   if (!node) return [];
   let v = _recordLeafCache.get(node);
   if (v === undefined) {
-    v = Array.from(node.querySelectorAll('*')).filter(el => el.children.length === 0);
+    v = Array.from(node.querySelectorAll('*')).filter((el: any) => el.children.length === 0);
     _recordLeafCache.set(node, v);
   }
   return v;
@@ -387,7 +387,7 @@ export function extractRecordFields(recordNode) {
 export function extractFolderAttributesHtml(xmlDoc, folderName) {
   let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
   let root = xmlDoc.documentElement;
-  const leaves = Array.from(root.querySelectorAll('*')).filter(el => {
+  const leaves = Array.from(root.querySelectorAll('*')).filter((el: any) => {
     if (el.children.length > 0) return false;
     let p = el.parentNode;
     let depth = 0;
@@ -400,9 +400,9 @@ export function extractFolderAttributesHtml(xmlDoc, folderName) {
     return true;
   });
   for (let leaf of leaves) {
-    let val = leaf.textContent.trim().replace(/ /g, ' ');
+    let val = (leaf as any).textContent.trim().replace(/ /g, ' ');
     if (val) {
-      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> ${escapeHtml(val)}</div>`;
+      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml((leaf as any).nodeName)}</span> ${escapeHtml(val)}</div>`;
     }
   }
   return html;

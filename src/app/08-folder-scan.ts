@@ -1,13 +1,13 @@
-import { escapeHtml, showToast } from './00-prelude.js';
-import { AppState, HIDDEN_EXTENSIONS } from './02-app-state.js';
-import { showPreview } from './07-ref-strip.js';
-import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree.js';
-import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttributesHtml, extractGroupPath, extractRecordFields, extractSmartLabel, findRecordNode, getFileCategory, recordLeaves } from './11-file-types-records.js';
-import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs.js';
-import { TreeAuth } from './14-pdf-meta-auth.js';
+import { escapeHtml, showToast } from './00-prelude';
+import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
+import { showPreview } from './07-ref-strip';
+import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
+import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttributesHtml, extractGroupPath, extractRecordFields, extractSmartLabel, findRecordNode, getFileCategory, recordLeaves } from './11-file-types-records';
+import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
+import { TreeAuth } from './14-pdf-meta-auth';
 // -------------------------------------------------------------------------------------------------
 export const loadingStatus = document.getElementById('loading-status');
-export const folderBtn = document.getElementById('folder-btn');
+export const folderBtn: any = document.getElementById('folder-btn');
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.220】最初のスキャンの進み具合。ネットワークのフォルダでは 1 件ずつの問い合わせが遅く、
 // 「ファイルをスキャン中...」のまま止まって見えたため、件数・経過秒・今のフォルダを出す。
@@ -109,7 +109,7 @@ export async function readDropEntry(dirEntry, path) {
   ScanProgress.show(false);
   const reader = dirEntry.createReader();
   for (;;) {
-    const batch = await new Promise((res, rej) => reader.readEntries(res, rej));   // 100 件ずつ返る
+    const batch: any = await new Promise((res, rej) => reader.readEntries(res, rej));   // 100 件ずつ返る
     if (!batch.length) break;
     for (const en of batch) {
       if (en.isFile) {
@@ -303,9 +303,9 @@ export async function buildDirectoryAndMetadata(filesArray) {
         };
       }
     }
-    const leaves = Array.from(doc.querySelectorAll('*')).filter(el => el.children.length === 0);
+    const leaves = Array.from(doc.querySelectorAll('*')).filter((el: any) => el.children.length === 0);
     for (let leaf of leaves) {
-      let textVal = leaf.textContent.trim().replace(/ /g, ' ');
+      let textVal = (leaf as any).textContent.trim().replace(/ /g, ' ');
       if (textVal.includes('.')) {
         let fileNameLower = textVal.split(/[/\\]/).pop().toLowerCase();
         let folderLower = folderName.toLowerCase();
@@ -365,7 +365,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
   }) || xmlFiles.find(f => f.name.toUpperCase().startsWith('INDEX_'));
   // 【追加 0.241】信憑性確認・改ざん検知結果の印刷の表紙に出す工事名称・発注者・受注者
   // (要領の版で要素名が違うので、いくつかの名前を順に探す。見つからなければ空)
-  AppState.projectInfo = { name: '', nameLabel: '工事名称', orderer: '', contractor: '',
+  (AppState as any).projectInfo = { name: '', nameLabel: '工事名称', orderer: '', contractor: '',
     folder: filesArray.length > 0 ? filesArray[0].customPath.split('/')[0] : '' };
   if (indexXmlFile && indexXmlFile.parsedDoc) {
     const doc = indexXmlFile.parsedDoc;
@@ -377,7 +377,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
         }
         return '';
       };
-      const pi = AppState.projectInfo;
+      const pi = (AppState as any).projectInfo;
       pi.name = pick(['工事名称', 'KOUJI_NAME']);
       if (!pi.name) { pi.name = pick(['業務名称', 'GYOUMU_NAME']); if (pi.name) pi.nameLabel = '業務名称'; }
       const ord = [];

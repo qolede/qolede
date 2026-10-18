@@ -1,27 +1,27 @@
-import { escapeHtml, showToast } from './00-prelude.js';
-import { AppState, revokePreviewUrl } from './02-app-state.js';
-import { isPreviewStale } from './05-pdf-view.js';
-import { JtdSheetSource, OfficeSheetSource, TextView, showUnsupported } from './06-preview.js';
-import { decodeTiffPage } from './10-tiff.js';
-import { SvgLayers } from './15-file-info.js';
-import { ImageView } from './17-image-gallery.js';
-import { StatusBar } from './18-nav-status.js';
+import { escapeHtml, showToast } from './00-prelude';
+import { AppState, revokePreviewUrl } from './02-app-state';
+import { isPreviewStale } from './05-pdf-view';
+import { JtdSheetSource, OfficeSheetSource, TextView, showUnsupported } from './06-preview';
+import { decodeTiffPage } from './10-tiff';
+import { SvgLayers } from './15-file-info';
+import { ImageView } from './17-image-gallery';
+import { StatusBar } from './18-nav-status';
 // 【変更 0.195】レイヤー化工事写真 (SVG) にも使う。どちらのレイヤかは src() が返す受け口で吸収し、
 // 図面のときの動きは 0.194 と同じ。
 export const CadLayerSource = {
   infos() {
-    return window.currentCadRenderer.layerInfo().map(i => ({
+    return (window as any).currentCadRenderer.layerInfo().map(i => ({
       key: i.name, name: i.name, visible: i.visible, count: i.count,
       hex: (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff'
     }));
   },
-  setVisible(key, on) { window.currentCadRenderer.setLayerVisible(key, on); },
-  setAll(on, onlyKey) {
-    if (onlyKey !== undefined) window.currentCadRenderer.setAllLayersVisible(false, onlyKey);
-    else window.currentCadRenderer.setAllLayersVisible(on);
+  setVisible(key, on) { (window as any).currentCadRenderer.setLayerVisible(key, on); },
+  setAll(on, onlyKey?) {
+    if (onlyKey !== undefined) (window as any).currentCadRenderer.setAllLayersVisible(false, onlyKey);
+    else (window as any).currentCadRenderer.setAllLayersVisible(on);
   },
   invert() {
-    const r = window.currentCadRenderer;
+    const r = (window as any).currentCadRenderer;
     for (const i of r.layerInfo()) r.doc.ensureLayer(i.name).visible = !i.visible;
     r.draw();
   }
@@ -35,7 +35,7 @@ export const LayerPanel = {
     LayerPanel.el.addEventListener('change', LayerPanel._onChange);
   },
   src() {
-    if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return CadLayerSource;
+    if (currentViewKind() === 'cad' && !!(window as any).currentCadRenderer && !!(window as any).currentCadRenderer.doc) return CadLayerSource;
     if (SvgLayers.active()) return SvgLayers;
     return null;
   },
@@ -202,10 +202,10 @@ export const PageBar = {
       kindEl.hidden = labels[0].indexOf(kind) >= 0;   // 選択肢が「1 ページ」のように言っているときは重ねない
     }
     if (totalEl) totalEl.textContent = '/ ' + n;
-    document.getElementById('page-first').disabled = idx <= 0;
-    document.getElementById('page-prev').disabled = idx <= 0;
-    document.getElementById('page-next').disabled = idx >= n - 1;
-    document.getElementById('page-last').disabled = idx >= n - 1;
+    (document.getElementById('page-first') as any).disabled = idx <= 0;
+    (document.getElementById('page-prev') as any).disabled = idx <= 0;
+    (document.getElementById('page-next') as any).disabled = idx >= n - 1;
+    (document.getElementById('page-last') as any).disabled = idx >= n - 1;
   },
   // キーボード (PageUp/PageDown) の入口。帯が出ているときだけ効く。
   step(d) {
@@ -244,7 +244,7 @@ export const TiffPager = {
     TiffPager.busy = true;
     TiffPager.fileData = fileData;
     try {
-      const r = await decodeTiffPage(fileData.file, pageIndex, { stale });
+      const r: any = await decodeTiffPage(fileData.file, pageIndex, { stale });
       if (stale()) { revokePreviewUrl(r.url); return false; }
       const oldUrl = AppState.previewUrl;
       AppState.previewUrl = r.url;
@@ -304,19 +304,19 @@ export const TiffPageSource = {
 // CAD のシート(用紙レイアウト)。実体は表示中の CadRenderer が持つ。
 export const CadSheetSource = {
   count: () => {
-    const R = window.currentCadRenderer;
+    const R = (window as any).currentCadRenderer;
     return R ? R.sheetCount() : 0;
   },
   index: () => {
-    const R = window.currentCadRenderer;
+    const R = (window as any).currentCadRenderer;
     return R ? R.sheetIndex() : 0;
   },
   label: (i) => {
-    const R = window.currentCadRenderer;
+    const R = (window as any).currentCadRenderer;
     return R ? R.sheetLabel(i) : String(i + 1);
   },
   go: (i) => {
-    const R = window.currentCadRenderer;
+    const R = (window as any).currentCadRenderer;
     if (!R) return;
     R.setSheet(i);
     PageBar.update();
