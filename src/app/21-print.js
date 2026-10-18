@@ -268,7 +268,6 @@
             return (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.out.join('');
           }
         }
-        SvgPrintContext.seq = 0;
         // -------------------------------------------------------------------------------------------------
         // 図面を SVG に書き出す。表示中の CadRenderer が組み上げた図形の控え (レイヤー別の
         // キャッシュ・ビューポート・用紙の外形) をそのまま使い、変換と線幅だけを紙に合わせる。
@@ -1270,8 +1269,5 @@
             if (ok) PrintUI.prepared = true;
             else PrintUI.cleanup();
           }
-        };
-        TouchUI.init();    // 【追加 0.194】
-        PrintUI.init();    // 【追加 0.201】
-        TreeAuth.init();   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
+        };   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
 

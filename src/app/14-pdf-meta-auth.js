@@ -67,17 +67,6 @@
             schedule(NativePdf.WAIT_MS);
           }
         };
-        // 【変更 0.160】案内の中のボタンは、この表示だけ PDF.js で開き直す。
-        // (0.186 から PDF.js は PDFium に替わった。0.193 でボタンの文字も「PDFiumで表示する」に直した)
-        // codex 0.159 まではツールバーと同じ select() を呼んでいたため、白画面を
-        // 1 度救っただけで、利用者が選んだ「標準PDF」の保存設定まで PDF.js に
-        // 書き換えていた。自動の切り替え (fallback) と同じく保存設定は変えない。
-        // 既定を変えたいときはツールバーのボタンを使う。
-        document.getElementById('native-pdf-rescue').addEventListener('click', () => {
-          const i = AppState.currentIndex;
-          if (!PdfDisplay.isPdf(AppState.files[i])) return;
-          showPreview(i, { force: true, pdfAttempt: PdfDisplay.attempt, pdfMode: 'pdfjs' });
-        });
 
         const PdfMetadata = {
           cache: new WeakMap(),
@@ -760,7 +749,6 @@
             document.getElementById('overlay-auth').addEventListener('click', (e) => { if (e.target.id === 'overlay-auth') AuthList.hide(); });
           }
         };
-        AuthList.init();
 
         // =================================================================================================
         // 【追加 0.219】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)

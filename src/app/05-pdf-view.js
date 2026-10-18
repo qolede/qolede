@@ -570,56 +570,12 @@
             if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = null; s.scale = 1; PdfPane.render(s, s.requestedIndex); }
           }
         };
-        PdfPane.host.addEventListener('pointerdown', e => {
-          if (!e.target.closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
-        });
-        PdfPane.stage.addEventListener('pointerdown', e => {
-          const s = PdfPane.session;
-          if (e.pointerType === 'touch') return;   // 【追加 0.194】指は TouchUI が受け持つ (ピンチ・スワイプのため)
-          if (!s || !s.pdf || !PdfPane.current(s) || ![0, 1].includes(e.button) || PdfPane.drag) return;
-          e.preventDefault();
-          PdfPane.host.focus({ preventScroll: true });
-          PdfPane.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-          PdfPane.stage.setPointerCapture(e.pointerId);
-          PdfPane.stage.classList.add('is-dragging');
-        });
-        PdfPane.stage.addEventListener('pointermove', e => {
-          const d = PdfPane.drag, s = PdfPane.session;
-          if (!d || d.id !== e.pointerId || !s || !PdfPane.current(s)) return;
-          s.tx += e.clientX - d.x; s.ty += e.clientY - d.y;
-          d.x = e.clientX; d.y = e.clientY;
-          PdfPane.applyTransform(s);
-        });
-        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-          PdfPane.stage.addEventListener(name, e => {
-            if (PdfPane.drag && PdfPane.drag.id === e.pointerId) PdfPane.endDrag();
-          });
-        }
-        window.addEventListener('blur', () => PdfPane.endDrag());
-        PdfPane.stage.addEventListener('wheel', e => {
-          const s = PdfPane.session;
-          if (!s || !s.pdf || !PdfPane.current(s) || !e.deltaY) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const r = PdfPane.stage.getBoundingClientRect();
-          const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1);
-          const step = Math.min(4, Math.max(1, Math.abs(delta) / 100));
-          const factor = Math.pow(WheelZoomDir.isZoomIn(delta) ? 1.16 : 1 / 1.16, step);
-          PdfPane.zoom(factor, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
-        }, { passive: false });
         const pdfResizeObserver = new ResizeObserver(() => {
           clearTimeout(PdfPane.resizeTimer);
           const s = PdfPane.session;
           if (s && s.pdf && s.fitMode) PdfPane.resizeTimer = setTimeout(() => {
             if (PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });   // 【変更 0.166】
           }, 150);
-        });
-        pdfResizeObserver.observe(PdfPane.stage);
-        // 【追加 0.187】ネットから日本語の書体 (明朝・太字) が届いたら、表示中のページを描き直す。
-        // 文書は読み込み役 (qd-pdfium-loader) が開き直してあるので、ページを描くだけでよい。
-        window.addEventListener('qd-pdfium-fonts', () => {
-          const s = PdfPane.session;
-          if (s && s.pdf && PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });
         });
 
 
@@ -639,27 +595,7 @@
           },
           schedule() { clearTimeout(PdfFocus.timer); PdfFocus.timer = setTimeout(PdfFocus.reclaim, 0); }
         };
-        window.addEventListener('blur', PdfFocus.schedule);
-        document.getElementById('view-doc').addEventListener('focus', PdfFocus.schedule);
         const PDF_KEY_PRIORITY_KEY = 'edeliv-pdf-key-priority';
-        try {
-          document.getElementById('pdf-key-priority').checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
-        } catch (e) {}
-        document.getElementById('pdf-key-priority').addEventListener('change', e => {
-          try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, e.target.checked ? 'on' : 'off'); } catch (err) {}
-          PdfFocus.handed = false;
-          PdfFocus.steals = 0;
-          PdfFocus.schedule();
-        });
-        document.addEventListener('pointerdown', () => { PdfFocus.handed = false; }, true);
-        window.addEventListener('keydown', e => {
-          if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
-          if (e.key === 'Enter' || ((e.ctrlKey || e.metaKey) && ['f','p'].includes(e.key.toLowerCase()))) {
-            PdfFocus.handed = true;
-            document.getElementById('view-doc').focus();
-            if (e.key === 'Enter') e.preventDefault();
-          }
-        }, true);
         const PdfDisplay = {
           KEY: 'edeliv-pdf-display',
           mode: 'pdfjs', activeMode: null, attempt: null,
@@ -716,6 +652,3 @@
             return true;
           }
         };
-        PdfDisplay.init();
-        document.getElementById('tb-pdf-js').addEventListener('click', () => PdfDisplay.select('pdfjs'));
-        document.getElementById('tb-pdf-native').addEventListener('click', () => PdfDisplay.select('native'));

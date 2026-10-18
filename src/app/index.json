@@ -23,6 +23,7 @@
     "19-toolbar.js",
     "20-touch-ui.js",
     "21-print.js",
-    "22-wiring.js"
+    "22-wiring.js",
+    "23-start.js"
   ]
 }

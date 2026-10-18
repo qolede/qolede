@@ -595,18 +595,6 @@
           }
         };
         // -------------------------------------------------------------------------------------------------
-        // 窓の大きさが変わると、帯に入る枚数も変わる。現在地が外へ出ることが
-        // あるので送り直す。幅が 0 の状態 (最小化など) から戻ったときの復帰も
-        // ここが受け持つ。
-        // 【変更 0.245】札を並べるか、まとめるかも幅で変わるので組み直す。
-        window.addEventListener('resize', () => {
-          if (!RefStrip.expanded) return;
-          const c = RefStrip.cardsEl;
-          const now = !c || !c.querySelector('.rs-more') ? false : (c.querySelector('.rs-tile') ? true : 'tight');
-          if (RefStrip.compactCards() !== now) RefStrip.buildCards();
-          RefStrip.mark(AppState.currentIndex);
-        });
-        // -------------------------------------------------------------------------------------------------
         // 右下のボタンに出す名前。ツリーと同じ表示名を使い、無ければファイル名。
         // 0.148 までの参考図ボタンと同じ決め方。
         function refLabelOf(f) {

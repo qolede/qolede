@@ -1034,13 +1034,3 @@
             el.addEventListener('pointercancel', up);
           }
         };
-
-        ViewTheme.init();
-        WheelZoomDir.init();
-        ToolbarSize.init();   // 【追加 0.172】
-        LayerPanel.init();
-        Gallery.init();
-        PageBar.init();
-        RefStrip.init();   // 【追加 0.150】
-        ImageView.init();
-        initToolbar();

@@ -147,23 +147,6 @@
           bumpGalleryGeneration();
         }
         // -------------------------------------------------------------------------------------------------
-        window.addEventListener('beforeunload', function(e) {
-          if (globalCadWorkerUrl) {
-            URL.revokeObjectURL(globalCadWorkerUrl);
-            globalCadWorkerUrl = null;
-          }
-          if (globalTiffWorkerUrl) {
-            URL.revokeObjectURL(globalTiffWorkerUrl);
-            globalTiffWorkerUrl = null;
-          }
-          // ファイル読み込み後に誤ってタブやウィンドウを閉じてしまうのを防ぐ
-          // 【変更 0.209】「開く」で確かめたあとの読み込み直しでは聞かない (二重に聞いていた)
-          if (AppState.files.length > 0 && !AppState.leaving) {
-            e.preventDefault();
-            e.returnValue = '';
-          }
-        });
-        // -------------------------------------------------------------------------------------------------
         function toggleHelp() {
           const el = document.getElementById('overlay-help');
           el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
@@ -176,19 +159,3 @@
           btnBack.disabled = AppState.historyPointer <= 0;
           btnForward.disabled = AppState.historyPointer >= AppState.history.length - 1;
         }
-        // -------------------------------------------------------------------------------------------------
-        btnBack.addEventListener('click', () => {
-          if (AppState.historyPointer > 0) {
-            AppState.historyPointer--;
-            AppState.isNavigating = true;
-            showPreview(AppState.history[AppState.historyPointer]);
-          }
-        });
-        // -------------------------------------------------------------------------------------------------
-        btnForward.addEventListener('click', () => {
-          if (AppState.historyPointer < AppState.history.length - 1) {
-            AppState.historyPointer++;
-            AppState.isNavigating = true;
-            showPreview(AppState.history[AppState.historyPointer]);
-          }
-        });

@@ -59,7 +59,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | ファイル | 中身 |
 |---|---|
-| 00-prelude | 即時実行関数の始まり、トースト、表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ |
+| 00-prelude | トースト、表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ |
 | 01-cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
 | 02-app-state | 状態 (AppState)、履歴のボタン |
 | 03-thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
@@ -81,7 +81,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 19-toolbar | ツールバーの配線、ツールチップ |
 | 20-touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
 | 21-print | 印刷 (PrintUI・CadPrint) |
-| 22-wiring | クリックのまとめ受け、EDelivViewer の公開、即時実行関数の終わり |
+| 22-wiring | クリックのまとめ受け |
+| 23-start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 

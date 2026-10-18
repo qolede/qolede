@@ -786,7 +786,6 @@
             return s;
           }
         };
-        TextView.init();
         // シートを PageBar (下端のページ送りの帯) で切り替える (内蔵の表示のとき)
         const OfficeSheetSource = {
           count: () => (OfficeView.doc && OfficeView.doc.kind === 'sheet') ? OfficeView.doc.sheets.length : 0,
@@ -804,7 +803,6 @@
           label: (i) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたときのシート)' : ''),
           go: (i) => OfficeView.goJtdSheet(i)
         };
-        OfficeView.init();
         const PreviewStrategies = {
           image: async (fileData, viewImageEl, token) => {
             const ext = fileData.name.split('.').pop().toLowerCase();

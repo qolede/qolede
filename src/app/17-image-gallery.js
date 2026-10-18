@@ -98,7 +98,6 @@
             ImageView.zoomAt(rect.width / 2, rect.height / 2, factor);
           }
         };
-        window.resetImageTransform = () => ImageView.reset();
 
         // =================================================================================================
         // ギャラリー(サムネイル)の 1 行あたりの枚数

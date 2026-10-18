@@ -15,7 +15,7 @@ export function analyze(dirName) {
     const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
     const decls = [];
     for (const st of sf.statements) {
-      if ((ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) && st.name) decls.push({ name: st.name.text, pos: st.getStart(sf) });
+      if ((ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) && st.name) decls.push({ name: st.name.text, pos: st.getStart(sf), fn: ts.isFunctionDeclaration(st) });
       else if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) decls.push({ name: d.name.text, pos: st.getStart(sf) });
     }
     return { file: f, text, sf, decls };
@@ -35,7 +35,7 @@ export function analyze(dirName) {
           (ts.isMethodDeclaration(p) && p.name === node) || (ts.isPropertyDeclaration(p) && p.name === node) || (ts.isShorthandPropertyAssignment(p) && false));
         if (!isProp) {
           const u = uses.get(node.text) || { eager: false };
-          if (d === 0) u.eager = true;
+          if (d === 0 && !u.eager) { u.eager = true; u.line = fi.sf.getLineAndCharacterOfPosition(node.getStart(fi.sf)).line + 1; }
           uses.set(node.text, u);
         }
       }

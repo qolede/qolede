@@ -1,6 +1,9 @@
 
       // =================================================================================================
-      (function(global) { // アプリケーション全体を即時実行関数 (IIFE) で囲い込み、グローバル空間の汚染を防ぐ
+        // 【変更 0.298】アプリケーション全体を囲んでいた即時実行関数 ((function(global) { … })(window)) をやめ、
+        // ファイルごとのモジュールにした。モジュールの中の名前は外に漏れないので、囲む必要が無くなった。
+        // 外に出す名前は今までどおり window.EDelivViewer だけ (22-wiring)。global は window のこと。
+        const global = window;
         // =================================================================================================
         // 【変更 0.108】サニタイザは EDelivViewer 名前空間へ移した (旧 window.safeSanitize)。
         // 本体からは今までどおり safeSanitize という名前で呼べるよう、ここで束ねておく。
@@ -42,37 +45,6 @@
             setTimeout(() => toast.remove(), 300);
           }, 4000);
         }
-        // =================================================================================================
-        // 【新設 0.108】最後の受け皿となるエラーハンドラ
-        //
-        // 個々の処理は try/catch と Promise の reject で拾っているが、どこにも
-        // 拾われずに抜けた例外は、これまでコンソールに出るだけで画面には何も
-        // 出なかった。利用者から見ると「押したのに何も起きない」状態になる。
-        // ここで拾って、少なくとも「何が起きたか」を伝える。
-        //
-        // ・握り潰しはしない。console にはそのまま流して原因追跡できる状態を保つ。
-        // ・同じ文言を連発しないよう、直前と同じメッセージは 5 秒間抑制する。
-        (function installGlobalErrorHandlers() {
-          let lastMsg = '', lastAt = 0;
-          const notify = (kind, msg) => {
-            const now = Date.now();
-            if (msg === lastMsg && now - lastAt < 5000) return;
-            lastMsg = msg; lastAt = now;
-            showToast(kind + ': ' + msg, 'error');
-          };
-          global.addEventListener('error', (ev) => {
-            // <img> 等のリソース読み込み失敗もここに来る (target が Window でない)。
-            // それは各所で個別に処理しているので、ここでは拾わない。
-            if (ev.target && ev.target !== global) return;
-            const m = (ev.error && ev.error.message) || ev.message || '不明なエラー';
-            notify('予期しないエラー', String(m).slice(0, 200));
-          });
-          global.addEventListener('unhandledrejection', (ev) => {
-            const r = ev.reason;
-            const m = (r && r.message) || (typeof r === 'string' ? r : '') || '不明なエラー';
-            notify('処理に失敗しました', String(m).slice(0, 200));
-          });
-        })();
         // =================================================================================================
         // 【新設 v0.89 / 0.116 で 2 色に】右ペインの背景テーマ(白/黒)。
         // CAD キャンバス・画像・ギャラリー・PDF の下地を一括で切り替える。
