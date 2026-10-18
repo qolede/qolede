@@ -6,8 +6,71 @@
       <!-- 【変更 0.271】背景は、マンデルブロ集合の名所巡り (Sightseeing tour of the Mandelbrot set を元にした)。
            JavaScript が #qd-sky の中に canvas を作り、WebGL で描く。JavaScript を切っているときや WebGL が
            使えないときは、地の色だけになる。元にしたものとライセンスは JavaScript のコメントを参照。
-           0.171〜0.270 のシャボン玉 (#qd-bubble-defs・#qd-bubble-tpl) と、はじけの層 (#qd-pops) は外した。 -->
-      <div class="qd-sky" id="qd-sky" aria-hidden="true"></div>
+           0.171〜0.270 のシャボン玉 (#qd-bubble-defs・#qd-bubble-tpl) と、はじけの層 (#qd-pops) は外した。
+           【変更 0.286】WebGL で描けないときはシャボン玉を描くので、0.270 の #qd-bubble-defs・#qd-bubble-tpl と
+           #qd-pops を戻した。シャボン玉の id は本体の画面のものとぶつからないよう、qd-bub- で始める。 -->
+      <div class="qd-sky" id="qd-sky" aria-hidden="true">
+        <svg class="qd-bubble-defs" focusable="false">
+          <!-- 玉の透け具合 (中ほどは透け、縁ほど濃い) -->
+          <radialGradient id="qd-bub-bw" fx="25%" fy="25%">
+            <stop offset="0%" stop-color="black"/>
+            <stop offset="30%" stop-color="black" stop-opacity=".2"/>
+            <stop offset="97%" stop-color="white" stop-opacity=".4"/>
+            <stop offset="100%" stop-color="black"/>
+          </radialGradient>
+          <mask id="qd-bub-mask" maskContentUnits="objectBoundingBox">
+            <rect fill="url(#qd-bub-bw)" width="1" height="1"></rect>
+          </mask>
+          <!-- 光の点 -->
+          <radialGradient id="qd-bub-spot" fx="50%" fy="20%">
+            <stop offset="10%" stop-color="white" stop-opacity=".7"/>
+            <stop offset="70%" stop-color="white" stop-opacity="0"/>
+          </radialGradient>
+          <!-- 上と下の照り返し -->
+          <radialGradient id="qd-bub-bw-light" fy="10%">
+            <stop offset="60%" stop-color="black" stop-opacity="0"/>
+            <stop offset="90%" stop-color="white" stop-opacity=".25"/>
+            <stop offset="100%" stop-color="black"/>
+          </radialGradient>
+          <mask id="qd-bub-light-top" maskContentUnits="objectBoundingBox">
+            <rect fill="url(#qd-bub-bw-light)" width="1" height="1" transform="rotate(180, .5, .5)"></rect>
+          </mask>
+          <mask id="qd-bub-light-bottom" maskContentUnits="objectBoundingBox">
+            <rect fill="url(#qd-bub-bw-light)" width="1" height="1"></rect>
+          </mask>
+          <!-- 玉の色 (元の青・赤紫・黄を、起動画面の青・桃・橙に) -->
+          <linearGradient id="qd-bub-grad" x1="0" y1="100%" x2="100%" y2="0">
+            <stop offset="0%" stop-color="#23a6d5"/>
+            <stop offset="50%" stop-color="#e73c7e"/>
+            <stop offset="100%" stop-color="#ee7752"/>
+          </linearGradient>
+          <!-- はじけたときのしぶき -->
+          <symbol id="qd-bub-splash">
+            <g fill="none" stroke="currentColor" stroke-opacity=".9" stroke-linecap="round">
+              <circle r="49%" cx="50%" cy="50%" stroke-width="3%" stroke-dasharray="1% 10%"></circle>
+              <circle r="44%" cx="50%" cy="50%" stroke-width="2%" stroke-dasharray="1% 5%"></circle>
+              <circle r="39%" cx="50%" cy="50%" stroke-width="1%" stroke-dasharray="1% 8%"></circle>
+              <circle r="33%" cx="50%" cy="50%" stroke-width="3%" stroke-dasharray="1% 6%"></circle>
+              <circle r="26%" cx="50%" cy="50%" stroke-width="1%" stroke-dasharray="1% 7%"></circle>
+              <circle r="18%" cx="50%" cy="50%" stroke-width="1%" stroke-dasharray="1% 8%"></circle>
+            </g>
+          </symbol>
+        </svg>
+        <template id="qd-bubble-tpl">
+          <svg class="qd-bubble" viewBox="0 0 200 200" focusable="false">
+            <g class="qd-bubble-body">
+              <ellipse rx="20%" ry="10%" cx="150" cy="150" fill="url(#qd-bub-spot)" transform="rotate(-225, 150, 150)"></ellipse>
+              <!-- 下と上の照り返し (元の水色・黄を、起動画面の緑・橙に) -->
+              <circle r="50%" cx="50%" cy="50%" fill="#23d5ab" mask="url(#qd-bub-light-bottom)"></circle>
+              <circle r="50%" cx="50%" cy="50%" fill="#ee7752" mask="url(#qd-bub-light-top)"></circle>
+              <ellipse rx="55" ry="25" cx="55" cy="55" fill="url(#qd-bub-spot)" transform="rotate(-45, 55, 55)"></ellipse>
+              <circle r="50%" cx="50%" cy="50%" fill="url(#qd-bub-grad)" mask="url(#qd-bub-mask)"></circle>
+            </g>
+          </svg>
+        </template>
+      </div>
+      <!-- 【追加 0.238】はじけの層 (しぶきと輪をここに描く。JavaScript の pop を参照) -->
+      <div class="qd-pops" id="qd-pops" aria-hidden="true"></div>
       <!-- 【変更 0.166】起動画面 (ランディングページ) の見た目を作り直した
            (構成と色づかいは CSS のコメントを参照)。
            上のボタン (#folder-btn) と読み込みの表示 (#loading-status) は、
@@ -296,6 +359,7 @@
                       <tr><td>DOMPurify</td><td>Apache-2.0 (MPL-2.0 との選択式)</td><td><a href="https://github.com/cure53/DOMPurify" target="_blank">github.com/cure53/DOMPurify</a></td></tr>
                       <tr><td>regenerator-runtime (DOMPurify の中)</td><td>MIT</td><td><a href="https://github.com/facebook/regenerator" target="_blank">github.com/facebook/regenerator</a></td></tr>
                       <tr><td>Sightseeing tour of the Mandelbrot set (起動画面の背景)</td><td>MIT</td><td><a href="https://codepen.io/Dillo/pen/WNZvXpy" target="_blank">codepen.io/Dillo/pen/WNZvXpy</a></td></tr>   <!-- 【変更 0.271】SVG Bubbles から差し替えた -->
+                      <tr><td>SVG Bubbles (起動画面の背景。WebGL で描けないとき)</td><td>MIT</td><td><a href="https://codepen.io/yoksel/pen/EyZgLo" target="_blank">codepen.io/yoksel/pen/EyZgLo</a></td></tr>   <!-- 【戻す 0.286】 -->
                       <tr><td>Animated Glowing Gradient Border (起動画面のボタン)</td><td>MIT</td><td><a href="https://codepen.io/StarKnightt/pen/qBvXKwx" target="_blank">codepen.io/StarKnightt/pen/qBvXKwx</a></td></tr>
                     </tbody>
                   </table>
@@ -321,6 +385,7 @@
                 <p class="attribution"><a href="https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E" target="_blank">一太郎</a>文書の書式・用紙・表の読み取りには、<a href="https://github.com/ezpzfile/ezpzfile-jtd" target="_blank">EZPZ File JTD</a>(EZPZ File)のコードと形式資料を使っています。</p>   <!-- 【追加 0.260】 -->
                 <p class="attribution">Markdown の表示には、<a href="https://github.com/markdown-it/markdown-it" target="_blank">markdown-it</a>、linkify-it、mdurl、uc.micro、entities、punycode.js、markdown-it-cj-friendly、markdown-it-task-lists、markdown-it-footnote を使っています。</p>
                 <p class="attribution">本ソフトウェアの起動画面の背景は、<a href="https://codepen.io/Dillo/pen/WNZvXpy" target="_blank">Sightseeing tour of the Mandelbrot set</a> by Dillon(<a href="https://codepen.io/Dillo" target="_blank">@Dillo</a>) on <a href="https://codepen.io" target="_blank">CodePen</a>を元にしています。</p>   <!-- 【変更 0.271】 -->
+                <p class="attribution">WebGL で描けないときの起動画面の背景は、<a href="https://codepen.io/yoksel/pen/EyZgLo" target="_blank">SVG Bubbles</a> by yoksel(<a href="https://codepen.io/yoksel" target="_blank">@yoksel</a>) on <a href="https://codepen.io" target="_blank">CodePen</a>を元にしています。</p>   <!-- 【戻す 0.286】 -->
                 <p class="attribution">本ソフトウェアの起動画面のボタンは、<a href="https://codepen.io/StarKnightt/pen/qBvXKwx" target="_blank">Animated Glowing Gradient Border</a> by Prasen(<a href="https://codepen.io/StarKnightt" target="_blank">@StarKnightt</a>) on <a href="https://codepen.io" target="_blank">CodePen</a>を元にしています。</p>
             </section>
             </details>

@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.285';
+      const APP_VERSION = '0.286';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-18';
       (function () {
@@ -53,6 +53,289 @@
           });
         });
       })();
+      // =================================================================================================
+      // 【追加 0.171】起動画面の背景: シャボン玉 (SVG Bubbles を元にした)
+      // 【戻す 0.286】0.271 で外したが、WebGL で描けないときの背景として 0.270 のまま戻した。
+      // マンデルブロ集合の名所巡り (下) が WebGL で描けない・途中で失われたときに、qdStartBubbles() で始める。
+      //
+      //
+      // 0.169 の「点の野原」をやめ、SVG Bubbles の玉 (背景の色は除く) にした。
+      // 玉の形は HTML の #qd-bubble-defs (グラデーションとマスク) と #qd-bubble-tpl (玉 1 つ)。
+      // ここでは、玉を写して増やし、画面の辺から辺へ漂わせ、クリックではじけさせる。
+      //
+      // 元にしたもの: SVG Bubbles by yoksel (@yoksel)
+      //   https://codepen.io/yoksel/pen/EyZgLo (2016-06-24 作成)
+      //   MIT License。著作権表示と許諾の文 (CodePen の License 欄の表記のまま):
+      //
+      //   Copyright (c) 2026 by yoksel (https://codepen.io/yoksel/pen/EyZgLo)
+      //
+      //   Permission is hereby granted, free of charge, to any person obtaining a copy
+      //   of this software and associated documentation files (the "Software"), to deal
+      //   in the Software without restriction, including without limitation the rights
+      //   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+      //   copies of the Software, and to permit persons to whom the Software is
+      //   furnished to do so, subject to the following conditions:
+      //
+      //   The above copyright notice and this permission notice shall be included in
+      //   all copies or substantial portions of the Software.
+      //
+      //   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+      //   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+      //   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+      //   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+      //   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+      //   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+      //   SOFTWARE.
+      //
+      // 元から変えた点:
+      //   ・背景の色 (黄〜金〜青緑〜藍の放射グラデーション)、題字「Bubbles」、題字の書体
+      //     (Google Fonts) は使わない。
+      //   ・GSAP (TweenMax) の代わりに、ブラウザの Web Animations API で動かす
+      //     (GSAP のライセンスは本ソフトウェアの GPLv3 と合わないため、取り込まない)。
+      //   ・玉の色を起動画面の 4 色にした (CSS の .qd-sky と HTML の #qd-bubble-defs)。
+      //     暗い地では「乗算」で重ねると玉が見えなくなるので、ふつうに重ねる。
+      //   ・玉の数は画面の広さに合わせる (8〜25 個。元は 25 個)。
+      //   ・最初は画面の中に散らし、0〜2 秒のうちに動き出す (元は辺の上から、0〜7 秒)。
+      //   ・玉は文字の後ろにあるので、玉の上をクリックしたとき (リンクやボタンの上でなく、
+      //     文字を選んでいないとき) に、その玉をはじけさせる。玉の上ではマウスの形を指にする。
+      //   ・はじけた玉は、その場を漂い続け、2 秒後に大きさを変えて戻る。
+      //   ・【変更 0.238】はじける様子を見やすくした。玉はふくらみながら消え、しぶきと縁の輪は
+      //     背景の層の外 (#qd-pops) で、元より長く (しぶき 0.75 秒) 広がって消える。
+      //   ・起動画面を閉じたら止めて、玉を取り除く。
+      //   ・「動きを抑える」設定のときは、玉を散らして置くだけにする (動かさず、はじけない)。
+      // =================================================================================================
+      let qdBubblesStarted = false;
+      function qdStartBubbles() {
+        if (qdBubblesStarted) return;
+        qdBubblesStarted = true;
+        const ss = document.getElementById('start-screen');
+        const sky = document.getElementById('qd-sky');
+        const tpl = document.getElementById('qd-bubble-tpl');
+        const pops = document.getElementById('qd-pops');   // 【追加 0.238】はじけの層
+        const SVGNS = 'http://www.w3.org/2000/svg';
+        if (!ss || !sky || !tpl || !tpl.content || !tpl.content.firstElementChild || !sky.animate) return;
+        const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        const MIN_SIZE = 50, MAX_SIZE = 200;   // 玉の大きさ (px)
+        const TIME = 7, MIN_TIME = 4;          // 片道にかける時間 (秒)。玉ごとに 4〜11 秒
+        const SIDES = ['top', 'right', 'bottom', 'left'];
+        const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [contenteditable]';
+
+        let width = 0, height = 0;
+        function measure() {
+          const box = sky.getBoundingClientRect();
+          width = box.width || window.innerWidth;
+          height = box.height || window.innerHeight;
+        }
+
+        function Bubble() {
+          this.el = tpl.content.firstElementChild.cloneNode(true);
+          this.body = this.el.querySelector('.qd-bubble-body');
+          this.side = '';
+          this.anim = null;
+          this.popped = false;
+          this.time = (Math.random() * TIME + MIN_TIME) * 1000;
+          this.setSize();
+          // 最初は画面の中に散らす
+          this.x = Math.round(Math.random() * Math.max(0, width - this.size));
+          this.y = Math.round(Math.random() * Math.max(0, height - this.size));
+          this.place();
+          sky.appendChild(this.el);
+        }
+
+        Bubble.prototype.setSize = function () {
+          this.size = Math.round(Math.random() * (MAX_SIZE - MIN_SIZE)) + MIN_SIZE;
+          this.el.style.width = this.size + 'px';
+          this.el.style.height = this.size + 'px';
+        };
+
+        Bubble.prototype.place = function () {
+          this.el.style.transform = 'translate(' + this.x + 'px, ' + this.y + 'px)';
+        };
+
+        // 画面の 4 辺のうち、今いる辺とは別の辺を選び、その上の 1 点を返す
+        Bubble.prototype.pick = function () {
+          const maxX = Math.max(0, width - this.size);
+          const maxY = Math.max(0, height - this.size);
+          const rx = Math.round(Math.random() * maxX);
+          const ry = Math.round(Math.random() * maxY);
+          const points = {
+            top: { x: rx, y: 0 },
+            right: { x: maxX, y: ry },
+            bottom: { x: rx, y: maxY },
+            left: { x: 0, y: ry }
+          };
+          const side = this.side;
+          const keys = SIDES.filter(function (s) { return s !== side; });
+          this.side = keys[Math.floor(Math.random() * keys.length)];
+          return points[this.side];
+        };
+
+        // 次の辺へ漂う。着いたら、その位置を書き留めてから次へ。
+        Bubble.prototype.move = function (delay) {
+          const self = this;
+          const to = this.pick();
+          const a = this.el.animate([
+            { transform: 'translate(' + this.x + 'px, ' + this.y + 'px)' },
+            { transform: 'translate(' + to.x + 'px, ' + to.y + 'px)' }
+          ], { duration: this.time, delay: delay, easing: 'ease-in-out', fill: 'forwards' });
+          this.anim = a;
+          a.onfinish = function () {
+            if (!running) return;
+            self.x = to.x;
+            self.y = to.y;
+            self.place();
+            a.cancel();
+            self.move(0);
+          };
+        };
+
+        // 【追加 0.238】はじけの層に、玉の今の位置でしぶきと輪を描き、終わったら取り除く
+        function burst(box) {
+          if (!pops) return;
+          const fx = document.createElementNS(SVGNS, 'svg');
+          fx.setAttribute('class', 'qd-pop');
+          fx.setAttribute('viewBox', '0 0 200 200');
+          fx.setAttribute('focusable', 'false');
+          fx.style.width = box.width + 'px';
+          fx.style.height = box.height + 'px';
+          fx.style.transform = 'translate(' + box.left + 'px, ' + box.top + 'px)';
+          const ring = document.createElementNS(SVGNS, 'circle');
+          ring.setAttribute('cx', '100');
+          ring.setAttribute('cy', '100');
+          ring.setAttribute('r', '97');
+          ring.setAttribute('fill', 'none');
+          ring.setAttribute('stroke', 'currentColor');
+          ring.setAttribute('stroke-width', '3');
+          const drops = document.createElementNS(SVGNS, 'use');
+          drops.setAttribute('href', '#qd-bub-splash');
+          drops.setAttribute('width', '200');
+          drops.setAttribute('height', '200');
+          fx.appendChild(ring);
+          fx.appendChild(drops);
+          pops.appendChild(fx);
+          ring.animate([
+            { transform: 'scale(1)', opacity: 0.9 },
+            { transform: 'scale(1.35)', opacity: 0 }
+          ], { duration: 400, easing: 'ease-out' });
+          drops.animate([
+            { transform: 'scale(0.6)', opacity: 1, offset: 0 },
+            { transform: 'scale(1.25)', opacity: 1, offset: 0.35 },
+            { transform: 'scale(1.7)', opacity: 0, offset: 1 }
+          ], { duration: 750, easing: 'cubic-bezier(.2, .7, .3, 1)' }).onfinish = function () {
+            fx.remove();
+          };
+        }
+
+        // はじける。玉をふくらませながら消し、しぶきと輪を広げて消し、2 秒後に大きさを変えて戻る。
+        Bubble.prototype.pop = function () {
+          if (this.popped) return;
+          this.popped = true;
+          const self = this;
+          burst(this.el.getBoundingClientRect());
+          this.body.style.opacity = '0';
+          this.body.style.transform = 'scale(0)';
+          this.body.animate([
+            { transform: 'scale(1)', opacity: 1 },
+            { transform: 'scale(1.15)', opacity: 0 }
+          ], { duration: 220, easing: 'ease-out' });
+          setTimeout(function () {
+            if (!running) return;
+            self.setSize();
+            self.body.style.opacity = '';
+            self.body.style.transform = '';
+            self.body.animate([
+              { transform: 'scale(0)', opacity: 0 },
+              { transform: 'scale(1)', opacity: 1 }
+            ], { duration: 300, easing: 'ease-out' }).onfinish = function () {
+              self.popped = false;
+            };
+          }, 150 + 2000);
+        };
+
+        // (x, y) にある玉 (いちばん手前のもの)。はじけている玉は数えない。
+        function bubbleAt(x, y) {
+          for (let i = bubbles.length - 1; i >= 0; i--) {
+            const b = bubbles[i];
+            if (b.popped) continue;
+            const r = b.el.getBoundingClientRect();
+            const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+            if (dx * dx + dy * dy <= r.width * r.width / 4) return b;
+          }
+          return null;
+        }
+
+        let running = true, mo = null, still = false;   // 【追加 0.221】still: フォルダを開く操作中で止めている
+        const bubbles = [];
+
+        function stop() {
+          running = false;
+          if (mo) mo.disconnect();
+          mo = null;
+          window.removeEventListener('resize', measure);
+          ss.classList.remove('qd-on-bubble');
+          bubbles.forEach(function (b) {
+            if (b.anim) b.anim.cancel();
+            b.el.remove();
+          });
+          bubbles.length = 0;
+          if (pops) pops.textContent = '';   // 【追加 0.238】
+        }
+
+        measure();
+        // 玉の数は画面の広さに合わせる (1280×720 で 25 個、スマホ幅で 8 個)
+        const count = Math.round(Math.min(25, Math.max(8, width * height / (1280*720/25))));
+        for (let i = 0; i < count; i++) bubbles.push(new Bubble());
+        window.addEventListener('resize', measure);
+        // 成果品を読み込んで起動画面を閉じたら止める (initTrees が display を none にする)
+        if (window.MutationObserver) {
+          mo = new MutationObserver(function () {
+            if (ss.style.display === 'none') { stop(); return; }
+            // 【追加 0.221】ボタンを押したら (class「qd-still」) 泡を止め、外れたら続きから動かす
+            const s = ss.classList.contains('qd-still');
+            if (s === still) return;
+            still = s;
+            bubbles.forEach(function (b) {
+              if (!b.anim) return;
+              try { if (still) b.anim.pause(); else b.anim.play(); } catch (e) {}
+            });
+            if (still) ss.classList.remove('qd-on-bubble');
+          });
+          mo.observe(ss, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
+        if (reduce) return;
+
+        bubbles.forEach(function (b) { b.move(Math.random() * 2000); });
+
+        // 玉は文字の後ろにあるので、クリックした位置に玉があるかを調べてはじけさせる
+        function onTarget(e) {
+          return !(e.target && e.target.closest && e.target.closest(INTERACTIVE));
+        }
+        ss.addEventListener('click', function (e) {
+          if (!running || still || !onTarget(e)) return;   // 【変更 0.221】止めている間ははじけない
+          if (window.getSelection && String(window.getSelection())) return;   // 文字を選んだとき
+          const b = bubbleAt(e.clientX, e.clientY);
+          if (b) {
+            b.pop();
+            ss.classList.remove('qd-on-bubble');
+          }
+        });
+        // 玉の上ではマウスの形を指にする (1 コマに 1 回だけ調べる)
+        let hoverEvent = null, hoverRaf = 0;
+        ss.addEventListener('pointermove', function (e) {
+          if (!running || still || e.pointerType !== 'mouse') return;   // 【変更 0.221】
+          hoverEvent = e;
+          if (hoverRaf) return;
+          hoverRaf = requestAnimationFrame(function () {
+            hoverRaf = 0;
+            if (!running) return;
+            const ev = hoverEvent;
+            ss.classList.toggle('qd-on-bubble', onTarget(ev) && !!bubbleAt(ev.clientX, ev.clientY));
+          });
+        }, { passive: true });
+        ss.addEventListener('pointerleave', function () {
+          ss.classList.remove('qd-on-bubble');
+        });
+      }
       // =================================================================================================
       // 【変更 0.271】起動画面の背景: マンデルブロ集合の名所巡り (Sightseeing tour of the Mandelbrot set を元にした)
       //
@@ -103,8 +386,9 @@
       //   ・フォルダを開く操作中 (class「qd-still」) は描くのを止め、起動画面を閉じたら止めて canvas を取り除く。
       //   ・「動きを抑える」設定のときは、最初の名所を 1 枚だけ描いて止める。
       //   ・WebGL が使えないときや、途中で失われたときは何も出さない (地の色だけになる)。
+      //     【変更 0.286】地の色だけにせず、0.270 までのシャボン玉 (qdStartBubbles。上) を描く。
       //   ・【追加 0.272】WebGL を CPU でまかなう環境 (ハードウェア アクセラレーションを切ったときなど) でも
-      //     描かない (failIfMajorPerformanceCaveat。画面全体を計算し続けるので重くなる)。
+      //     描かない (failIfMajorPerformanceCaveat。画面全体を計算し続けるので重くなる)。【変更 0.286】このときもシャボン玉を描く。
       // =================================================================================================
       (function () {
         const ss = document.getElementById('start-screen');
@@ -219,7 +503,7 @@
           const opt = { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true };   // 【変更 0.272】CPU で描く環境では使わない
           gl = canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
         } catch (e) { gl = null; }
-        if (!gl) return;
+        if (!gl) { qdStartBubbles(); return; }   // 【変更 0.286】地の色だけにせず、シャボン玉を描く
 
         function compile(src, type) {
           const sh = gl.createShader(type);
@@ -250,6 +534,7 @@
           uT = gl.getUniformLocation(prog, 'time');
         } catch (e) {
           console.warn('[Qolédé] 起動画面の背景を描けませんでした:', e && e.message);
+          qdStartBubbles();   // 【変更 0.286】
           return;
         }
         sky.appendChild(canvas);
@@ -339,7 +624,9 @@
 
         canvas.addEventListener('webglcontextlost', function (e) {
           e.preventDefault();
+          const shown = running && ss.style.display !== 'none';
           stop();
+          if (shown) qdStartBubbles();   // 【変更 0.286】起動画面を出しているうちに失われたら、シャボン玉に替える
         });
 
         resize();
