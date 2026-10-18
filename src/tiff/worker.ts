@@ -1,10 +1,8 @@
 // TIFF の復号の Worker。【追加 0.289】0.288 までは本体の getTiffWorkerUrl() が、script#tiff-decoder-core と
 // checkTiffMemory() の文字をつないで作っていたもの。中身の処理は変えていない。
-// tiff-decoder.js はクラシックなスクリプトの形 (self.TiffDecoder を作る) のまま読み込む。
-import './tiff-decoder.js';
-import { checkTiffMemory } from './check-memory.js';
-
-const TiffDecoder = self.TiffDecoder;
+// 【変更 0.295】tiff-decoder は TiffDecoder を export するモジュールになった。
+import { TiffDecoder } from './tiff-decoder';
+import { checkTiffMemory } from './check-memory';
 
 self.onmessage = async function(e) {
   try {
@@ -32,7 +30,7 @@ self.onmessage = async function(e) {
        }
      }
     // 【変更 0.294】Worker の postMessage (渡すものの一覧つき)。型検査が window の postMessage と取り違えないよう any で呼ぶ
-    /** @type {any} */ (self).postMessage({
+    (self as any).postMessage({
       success: true, width: r.width, height: r.height,
       pageCount: r.pageCount, pageIndex: r.pageIndex,
       info: r.info, rgba: r.rgba
