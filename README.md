@@ -103,6 +103,17 @@ npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰か�
                          #   その後 node tools/split-script.mjs scripts/app.js tools/split-defs/app.json (cad-engine-core・office-core も) で分け直す
 ```
 
+## 単体試験 (Vitest)
+
+```
+npm test                 # tests/unit/ の試験 (CAD の読み取り 33 件・一太郎 59 件・doc 3 件)
+npx vitest run -u        # 読み取りを直して結果が変わったとき、意図どおりなら記録 (__snapshots__) を更新する
+```
+
+- 見本の図面・文書を読み、図形の種類ごとの数・範囲・本文の文字数などを記録と比べる。表示は試さない (回帰試験で見る)。
+- 見本は repo の外 (`../電子成果品CADsample`・`../../一太郎文書ファイル解析/sample`)。無いものは飛ばす。
+- xlsx・docx は試験用の DOM (happy-dom) では正しく読めないので含めていない。
+
 ## 回帰試験
 
 見本 17 件 (起動画面・写真の一覧・JPG・TIFF・DXF・SFC・P21・JWW・JWC・DWG・PDF・xlsx・docx・doc・一太郎・Markdown・テキスト) を Edge で開いて画面を撮る。見本は `tests/regress/cases.json` (電子成果品ビューワーのフォルダからの位置)。
