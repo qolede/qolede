@@ -1,0 +1,63 @@
+// 自前のスクリプトを、ページの中と同じ単位 (<script> 1 つ = 1 ファイル) につないで、TypeScript で型を検査する。
+// コードは変えない。分けたファイルはそれだけでは JS として完結しないので、つないだものを検査する。
+//   node tools/typecheck.mjs            (件数をファイル別・エラーの種類別に出す)
+//   node tools/typecheck.mjs --list     (全部のエラーを、src/ の元のファイルと行に直して出す)
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { root, srcDir } from './assemble.mjs';
+
+const { files } = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
+const outDir = path.join(root, 'dist', 'typecheck');
+fs.rmSync(outDir, { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
+
+// 自前のスクリプトの塊 (scripts/ の連続) を 1 ファイルにする。行の対応を覚える。
+const units = [];
+let cur = null;
+for (const f of files) {
+  if (!f.startsWith('scripts/')) { cur = null; continue; }
+  const group = f.split('/')[1].replace(/\.js$/, '');
+  if (!cur || cur.group !== group) { cur = { group, parts: [] }; units.push(cur); }
+  cur.parts.push(f);
+}
+const lineMap = {};   // 出力ファイル名 → [[開始行, 元のファイル]]
+for (const u of units) {
+  let text = '', line = 1;
+  const map = [];
+  for (const f of u.parts) {
+    const t = fs.readFileSync(path.join(srcDir, f), 'utf8');
+    map.push([line, f]);
+    text += t;
+    line += t.split('\n').length - 1;
+  }
+  const name = u.group + '.js';
+  fs.writeFileSync(path.join(outDir, name), text);
+  lineMap[name] = map;
+}
+fs.writeFileSync(path.join(outDir, 'tsconfig.json'), JSON.stringify({
+  compilerOptions: { allowJs: true, checkJs: true, noEmit: true, target: 'es2022', lib: ['es2023', 'dom', 'dom.iterable', 'webworker.importscripts'], strict: false, skipLibCheck: true },
+  include: ['*.js', '../../types/*.d.ts'],
+}, null, 2));
+
+let out = '';
+try { execFileSync(process.execPath, [path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', outDir, '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 1 << 28 }); }
+catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
+
+const errs = [];
+for (const l of out.split('\n')) {
+  const m = /^(?:.*[\\/])?([^\\/(]+\.js)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(l);
+  if (!m) continue;
+  const map = lineMap[m[1]] || [[1, m[1]]];
+  let src = map[0];
+  for (const e of map) if (e[0] <= +m[2]) src = e;
+  errs.push({ file: src[1], line: +m[2] - src[0] + 1, code: m[4], msg: m[5] });
+}
+if (process.argv.includes('--list')) {
+  for (const e of errs) console.log(`src/${e.file}:${e.line} ${e.code} ${e.msg}`);
+} else {
+  const by = (k) => Object.entries(errs.reduce((a, e) => (a[e[k]] = (a[e[k]] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1]);
+  console.log('エラー ' + errs.length + ' 件');
+  console.log('-- ファイル別'); for (const [k, v] of by('file')) console.log(String(v).padStart(6) + '  ' + k);
+  console.log('-- 種類別 (上位 15)'); for (const [k, v] of by('code').slice(0, 15)) console.log(String(v).padStart(6) + '  ' + k + '  ' + errs.find(e => e.code === k).msg.slice(0, 90));
+}

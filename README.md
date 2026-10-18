@@ -88,6 +88,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 ## そのほかの道具
 
 ```
+npm run typecheck        # TypeScript で型を検査する (コードは変えない。--list で全件を src/ の行で出す)
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる
 npm run build            # Vite を通さずに src/ をつないで dist/Qolédé.html を作る
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
