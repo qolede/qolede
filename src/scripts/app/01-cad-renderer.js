@@ -1631,54 +1631,10 @@
           return globalEzjwwPack;
         }
         // -------------------------------------------------------------------------------------------------
-        function getCadWorkerUrl() {
-          if (globalCadWorkerUrl) return globalCadWorkerUrl;
-          const engineCode = document.getElementById('cad-engine-core').textContent;
-          // 【追加 0.190】JWC の読み取り (ezjww の接続部と JwcReader)。WASM 本体は JWC のときだけ送る
-          const ezjwwGlue = document.getElementById('qd-ezjww-glue').textContent;
-          const workerScript = `
-          ${engineCode}
-          ${ezjwwGlue}
-          self.onmessage = async function(e) {
-            const { buffer, fileName, ext, ezjwwPack } = e.data;
-            try {
-              // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
-              ParseWarn.reset();
-              let doc;
-              if (ext === 'sfc' || ext === 'sxf') {
-                doc = await SfcReader.parse(buffer, fileName);
-              } else if (ext === 'p21') {
-                doc = await P21Reader.parse(buffer, fileName);
-              } else if (ext === 'sfz' || ext === 'p2z') {
-                // 【追加 0.142】ZIP 圧縮された SXF。書庫を開いて中身を
-                // SfcReader / P21Reader に渡す (中身の判別は SxfZipReader 側)。
-                doc = await SxfZipReader.parse(buffer, fileName);
-              } else if (ext === 'dxf') {
-                doc = await DxfReader.parse(buffer, fileName);
-              } else if (ext === 'dwg') {
-                doc = await DwgReader.parse(buffer, fileName);
-              } else if (ext === 'jww') {
-                doc = await JwwReader.parse(buffer, fileName);
-              } else if (ext === 'jwc') {
-                // 【追加 0.190】DOS 版 Jw_cad の JWC
-                doc = await JwcReader.parse(buffer, fileName, ezjwwPack);
-              } else {
-                throw new Error('未対応のCAD形式: ' + ext);
-              }
-              // 【追加 0.109】読み飛ばした件数を一緒に返す。
-              // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
-              self.postMessage({ success: true, doc, warn: ParseWarn.snapshot() });
-            } catch(err) {
-              self.postMessage({ success: false, error: err.message });
-            }
-          };
-        `;
-          const blob = new Blob([workerScript], {
-            type: 'application/javascript'
-          });
-          globalCadWorkerUrl = URL.createObjectURL(blob);
-          return globalCadWorkerUrl;
-        }
+        // 【変更 0.288】CAD 解析の Worker は、Vite が組み立てたもの (src/cad-engine/worker.js) を
+        // window.QdCadWorker として受け取って起こす。0.287 までの getCadWorkerUrl() は、
+        // <script id="cad-engine-core"> と JWC の接続部の文字をつないで Blob の URL を作っていた。
+        // globalCadWorkerUrl はもう作らない (後始末の側の参照のため、変数だけ残す)。
         // -------------------------------------------------------------------------------------------------
         // 【整理 0.110】new Promise(async …) をやめた。
         // Promise の実行関数を async にすると、その中で投げた例外は Promise の
@@ -1716,8 +1672,7 @@
           if (aborted) { release(); throw abortError(); }
           const job = new Promise((resolve, reject) => {
             {
-              const workerUrl = getCadWorkerUrl();
-              const worker = new Worker(workerUrl);
+              const worker = new window.QdCadWorker();
               abortNow = () => {
                 clearTimeout(timeoutId);
                 worker.terminate();

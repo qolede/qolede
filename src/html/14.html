@@ -1,3 +1,6 @@
 </script>
 
-    <script id="cad-engine-core">
+    <!-- 【変更 0.288】CAD の読み取り (旧 <script id="cad-engine-core">) は ES モジュールになった。
+         ソースは qolede/src/cad-engine/、入口は src/entry/cad-main.js。Vite が組み立てるときにここへ入れる。
+         モジュールは、ほかのスクリプトを読み終えた後に動く。読み取りの部品は window に載せる (本体・OfficeCore から使うため)。 -->
+    <script type="module" src="/src/entry/cad-main.js"></script>

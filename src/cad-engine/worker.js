@@ -1,0 +1,43 @@
+// CAD 解析の Worker。【追加 0.288】0.287 までは本体の getCadWorkerUrl() が文字でつないで作っていたもの。
+// 読み取り部 (virtual:qd-cad-engine) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
+// 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
+// 文字として実行し、JwcReader を取り出す。
+import * as E from 'virtual:qd-cad-engine';
+import ezjwwGlue from './ezjww-glue.js?raw';
+
+Object.assign(self, E);
+const JwcReader = (0, eval)(ezjwwGlue + '\n;JwcReader;');
+
+self.onmessage = async function (e) {
+  const { buffer, fileName, ext, ezjwwPack } = e.data;
+  try {
+    // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
+    E.ParseWarn.reset();
+    let doc;
+    if (ext === 'sfc' || ext === 'sxf') {
+      doc = await E.SfcReader.parse(buffer, fileName);
+    } else if (ext === 'p21') {
+      doc = await E.P21Reader.parse(buffer, fileName);
+    } else if (ext === 'sfz' || ext === 'p2z') {
+      // 【追加 0.142】ZIP 圧縮された SXF。書庫を開いて中身を
+      // SfcReader / P21Reader に渡す (中身の判別は SxfZipReader 側)。
+      doc = await E.SxfZipReader.parse(buffer, fileName);
+    } else if (ext === 'dxf') {
+      doc = await E.DxfReader.parse(buffer, fileName);
+    } else if (ext === 'dwg') {
+      doc = await E.DwgReader.parse(buffer, fileName);
+    } else if (ext === 'jww') {
+      doc = await E.JwwReader.parse(buffer, fileName);
+    } else if (ext === 'jwc') {
+      // 【追加 0.190】DOS 版 Jw_cad の JWC
+      doc = await JwcReader.parse(buffer, fileName, ezjwwPack);
+    } else {
+      throw new Error('未対応のCAD形式: ' + ext);
+    }
+    // 【追加 0.109】読み飛ばした件数を一緒に返す。
+    // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
+    self.postMessage({ success: true, doc, warn: E.ParseWarn.snapshot() });
+  } catch (err) {
+    self.postMessage({ success: false, error: err.message });
+  }
+};

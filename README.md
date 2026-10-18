@@ -46,11 +46,10 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 起動画面の背景・版番号の表示 | `src/scripts/landing.js` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
 | 本体の動き | `src/scripts/app/` の分野ごとのファイル (下の表)。全部で 1 つの即時実行関数で、つなぐ順のまま分けてある |
-| CAD の読み取り | `src/scripts/cad-engine-core/` (00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform) |
+| CAD の読み取り | `src/cad-engine/` (0.288 から ES モジュール。`index.json` の順につないで 1 つのモジュールにし、トップレベルの宣言をすべて export する。00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `src/cad-engine/worker.js`、JWC の接続部は `ezjww-glue.js`。本体側の入口は `src/entry/cad-main.js` (読み取りの部品を window に載せる) |
 | Office・一太郎の読み取りと表示 | `src/scripts/office-core/` (00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口) |
 | TIFF の復号 | `src/scripts/tiff-decoder-core.js` |
 | PDF の表示の起動役 | `src/scripts/qd-pdfium-loader.js` |
-| JWC の読み取りの接続部 | `src/scripts/qd-ezjww-glue.js` |
 | サニタイザ | `src/scripts/sanitize.js` |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
@@ -107,6 +106,7 @@ npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰か�
 ## Vite について
 
 - `index.html` は入れ物で、`vite.config.js` の `qolede-assemble` が `src/manifest.json` の順につないだ HTML に差し替える。出力は `vite-plugin-singlefile` で 1 ファイルになる (縮小なし)。
-- まだ ES モジュールの入口が無いので、Vite の出力は src/ をつないだものと同じ。
+- ES モジュールの入口は、HTML の断片の中の `<script type="module" src="/src/entry/…">` (0.288 から `cad-main.js`)。Vite が束ねて、その場所にインラインで入れる。
+- `check:vite` (src/ をつないだものと Vite の出力のバイト比較) は、モジュールが入った 0.288 からは「違う」になる。確かめは回帰試験で行う。
 - `QD_PROBE=1 npm run build:vite` で `src/entry/probe.ts` (TypeScript のモジュールから Blob の Worker を起こす下調べ) を差し込める。file:// で開いて CSP の下で動くことを確かめた (`node tests/regress/probe.mjs dist/index.html`)。
 - markdown-it の中の制御文字について parse5 が「Unable to parse HTML」と警告するが、出力には影響しない。

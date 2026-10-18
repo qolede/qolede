@@ -34,7 +34,9 @@ async function settle(page, timeout = 30000) {
 }
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const results = {};
+// --only のときは、前に撮った分の結果を残して足す
+let results = {};
+if (only) try { results = JSON.parse(fs.readFileSync(path.join(out, 'results.json'), 'utf8')).results; } catch (e) { /* 初めて */ }
 try {
   for (const c of cfg.cases) {
     if (only && !only.has(c.name)) continue;
