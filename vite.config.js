@@ -34,10 +34,10 @@ function qoledeAssemble() {
 // 【追加 0.288】クラシックなスクリプトだったものを、そのフォルダの index.json の順につないで 1 つの ES モジュールにする。
 // ファイルの間で名前を import し合わず、同じ有効範囲のまま使う。
 // 行頭 6 字下げのトップレベルの宣言 (class・function・const・let) を、すべて export する。
-//   virtual:qd-cad-engine   … src/cad-engine/ (0.288 から)
+//   (src/cad-engine/ は 0.288〜0.292 はこの形。0.293 からファイルごとの本当のモジュール)
 //   virtual:qd-office-core  … src/office-core/ (0.291 から)
 //   virtual:qd-app          … src/app/ (0.292 から。即時実行関数 1 つで、export するものは無い)
-const CONCAT = { 'virtual:qd-cad-engine': 'cad-engine', 'virtual:qd-office-core': 'office-core', 'virtual:qd-app': 'app' };
+const CONCAT = { 'virtual:qd-office-core': 'office-core', 'virtual:qd-app': 'app' };
 function concatModules() {
   return {
     name: 'qolede-concat-modules',

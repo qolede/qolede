@@ -1,798 +1,800 @@
-      // =================================================================================================
-      /**
-       * Low-level binary reader for JWW (Jw_cad) files.
-       * JWW uses little-endian byte order and MFC CArchive serialization.
-       * Strings are encoded in Shift_JIS (with UTF-8 fallback validation).
-       */
-      class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
-        // -------------------------------------------------------------------------------------------------
-        constructor(buffer) {
-          this.view = new DataView(buffer);
-          this.pos = 0;
-        }
-        // -------------------------------------------------------------------------------------------------
-        position() {
-          return this.pos;
-        }
-        // -------------------------------------------------------------------------------------------------
-        setPosition(pos) {
-          this.pos = pos;
-        }
-        // -------------------------------------------------------------------------------------------------
-        remaining() {
-          return this.view.byteLength - this.pos;
-        }
-        // -------------------------------------------------------------------------------------------------
-        readByte() {
-          const v = this.view.getInt8(this.pos);
-          this.pos += 1;
-          return v;
-        }
-        // -------------------------------------------------------------------------------------------------
-        readUByte() {
-          const v = this.view.getUint8(this.pos);
-          this.pos += 1;
-          return v;
-        }
-        // -------------------------------------------------------------------------------------------------
-        readWord() {
-          const v = this.view.getUint16(this.pos, true);
-          this.pos += 2;
-          return v;
-        }
-        // -------------------------------------------------------------------------------------------------
-        readDword() {
-          const v = this.view.getInt32(this.pos, true);
-          this.pos += 4;
-          return v;
-        }
-        // -------------------------------------------------------------------------------------------------
-        readDouble() {
-          const v = this.view.getFloat64(this.pos, true);
-          this.pos += 8;
-          return v;
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Reads a double at an absolute position without changing the current position.
-         */
-        peekDouble(position) {
-          return this.view.getFloat64(position, true);
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Reads raw bytes.
-         */
-        readBytes(len) {
-          if (len < 0 || this.pos + len > this.view.byteLength) throw new Error("EOF");
-          const arr = new Uint8Array(this.view.buffer, this.view.byteOffset + this.pos, len);
-          this.pos += len;
-          return arr;
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Reads an MFC CString: byte-length prefix, or 0xFF marker + WORD length.
-         * Decoded from Shift_JIS (validated UTF-8 first to handle misidentified files).
-         */
-        readCString() {
-          let first = this.readUByte();
-          if (first === 0xFF) {
-            const word = this.readWord();
-            // 【重大バグ修正】長さ拡張マーカー(0xFF)の後に読んだWORDが0xFFFEの場合、
-            // これは文字列長ではなくUTF-16LEのBOM(バイトオーダーマーク)。
-            // Unicode版jw_cad(v10.01以降等)が保存したCStringはこの形式になり、
-            // 以前はこの0xFFFEをそのまま「長さ65534」と誤読し、後続の大量のバイナリ
-            // データを文字列として読み込んでしまい、以降のエンティティ解析が
-            // 完全に破綻していた(文字化けの根本原因)。
-            if (word === 0xFFFE) {
-              const charCount = this.readUByte();
-              if (charCount === 0) return "";
-              const bytes = this.readBytes(charCount * 2);
-              return new TextDecoder('utf-16le').decode(bytes);
-            }
-            const len = word;
-            if (len === 0) return "";
-            const bytes = this.readBytes(len);
-            try {
-              return new TextDecoder('utf-8', {
-                fatal: true
-              }).decode(bytes);
-            } catch (e) {
-              return new TextDecoder('shift_jis').decode(bytes);
-            }
-          }
-          const len = first;
-          if (len === 0) return "";
-          const bytes = this.readBytes(len);
-          // 【修正】mathacadはUTF-8として厳密に妥当か検証したうえでUTF-8を優先し、
-          // ダメな場合のみShift_JISにフォールバックする。以前は順序が逆だった。
-          try {
-            return new TextDecoder('utf-8', {
-              fatal: true
-            }).decode(bytes);
-          } catch (e) {
-            return new TextDecoder('shift_jis').decode(bytes);
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Searches forward for the byte pattern 0xFF 0xFF followed by a valid class name.
-         * Returns the position of the 0xFF 0xFF marker, or -1 if not found.
-         */
-        findMfcClassTag(className) {
-          const nameBytes = new TextEncoder().encode(className);
-          const limit = this.view.byteLength - 6 - nameBytes.length;
-          for (let i = this.pos; i < limit; i++) {
-            if (this.view.getUint8(i) === 0xFF && this.view.getUint8(i + 1) === 0xFF) {
-              const nameLen = this.view.getUint16(i + 4, true);
-              if (nameLen === nameBytes.length) {
-                let match = true;
-                for (let j = 0; j < nameLen; j++) {
-                  if (this.view.getUint8(i + 6 + j) !== nameBytes[j]) {
-                    match = false;
-                    break;
-                  }
-                }
-                if (match) return i;
-              }
-            }
-          }
-          return -1;
-        }
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model.js';
+import { DocumentPostProcessor } from './01-post-process.js';
+// =================================================================================================
+/**
+ * Low-level binary reader for JWW (Jw_cad) files.
+ * JWW uses little-endian byte order and MFC CArchive serialization.
+ * Strings are encoded in Shift_JIS (with UTF-8 fallback validation).
+ */
+export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
+  // -------------------------------------------------------------------------------------------------
+  constructor(buffer) {
+    this.view = new DataView(buffer);
+    this.pos = 0;
+  }
+  // -------------------------------------------------------------------------------------------------
+  position() {
+    return this.pos;
+  }
+  // -------------------------------------------------------------------------------------------------
+  setPosition(pos) {
+    this.pos = pos;
+  }
+  // -------------------------------------------------------------------------------------------------
+  remaining() {
+    return this.view.byteLength - this.pos;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readByte() {
+    const v = this.view.getInt8(this.pos);
+    this.pos += 1;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readUByte() {
+    const v = this.view.getUint8(this.pos);
+    this.pos += 1;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readWord() {
+    const v = this.view.getUint16(this.pos, true);
+    this.pos += 2;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readDword() {
+    const v = this.view.getInt32(this.pos, true);
+    this.pos += 4;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readDouble() {
+    const v = this.view.getFloat64(this.pos, true);
+    this.pos += 8;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads a double at an absolute position without changing the current position.
+   */
+  peekDouble(position) {
+    return this.view.getFloat64(position, true);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads raw bytes.
+   */
+  readBytes(len) {
+    if (len < 0 || this.pos + len > this.view.byteLength) throw new Error("EOF");
+    const arr = new Uint8Array(this.view.buffer, this.view.byteOffset + this.pos, len);
+    this.pos += len;
+    return arr;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads an MFC CString: byte-length prefix, or 0xFF marker + WORD length.
+   * Decoded from Shift_JIS (validated UTF-8 first to handle misidentified files).
+   */
+  readCString() {
+    let first = this.readUByte();
+    if (first === 0xFF) {
+      const word = this.readWord();
+      // 【重大バグ修正】長さ拡張マーカー(0xFF)の後に読んだWORDが0xFFFEの場合、
+      // これは文字列長ではなくUTF-16LEのBOM(バイトオーダーマーク)。
+      // Unicode版jw_cad(v10.01以降等)が保存したCStringはこの形式になり、
+      // 以前はこの0xFFFEをそのまま「長さ65534」と誤読し、後続の大量のバイナリ
+      // データを文字列として読み込んでしまい、以降のエンティティ解析が
+      // 完全に破綻していた(文字化けの根本原因)。
+      if (word === 0xFFFE) {
+        const charCount = this.readUByte();
+        if (charCount === 0) return "";
+        const bytes = this.readBytes(charCount * 2);
+        return new TextDecoder('utf-16le').decode(bytes);
       }
-      // =================================================================================================
-      class MfcClassTracker {
-        // -------------------------------------------------------------------------------------------------
-        constructor() {
-          this.mapCount = 1;
-          this.classAtIndex = {};
-        }
-        // DWG のクラス表/オブジェクト表を、読み進めた順に数えながら覚える。
-        //
-        // DWG はオブジェクトの型を「表の何番目か」で持つため、出てきた順に
-        // 番号を振らないと型が引けない。registerObject は名前を持たない
-        // エントリで、番号だけ進めれば足りる。
-        registerClass(name) {
-          this.classAtIndex[this.mapCount++] = name;
-        }
-        registerObject() {
-          this.mapCount++;
-        }
-        classAtIndexStr(index) {
-          return this.classAtIndex[index];
-        }
+      const len = word;
+      if (len === 0) return "";
+      const bytes = this.readBytes(len);
+      try {
+        return new TextDecoder('utf-8', {
+          fatal: true
+        }).decode(bytes);
+      } catch (e) {
+        return new TextDecoder('shift_jis').decode(bytes);
       }
-      // =================================================================================================
-      /**
-       * Reader for JWW (Jw_cad) binary file format.
-       * <p>
-       * JWW files use MFC CArchive serialization with a heterogeneous CObArray
-       * for the main entity list. Entity types are identified by MFC class tags
-       * where class references use the shared map index (not a sequential counter).
-       * <p>
-       * Supported entity types: CDataSen (line), CDataEnko (arc/circle/ellipse),
-       * CDataTen (point), CDataMoji (text), CDataSolid (filled shape),
-       * CDataBlock (block reference), CDataSunpou (dimension → line + text).
-       * <p>
-       * Reference: <a href="https://www.jwcad.net/jwdatafmt.txt">JWW Data Format</a>
-       */
-      class JwwReader { // mathacad/reader/jww/JwwReader.java
-        // -------------------------------------------------------------------------------------------------
-        // 【修正】引数を buffer に変更し、最初の2行を書き換え
-        static async parse(buffer, providedFileName = null) {
-          const reader = new JwwBinaryReader(buffer);
-          const magic = String.fromCharCode(...reader.readBytes(8));
-          if (magic !== 'JwwData.') throw new Error("Not a JWW file");
-          const version = reader.readDword();
-          if (version < 200) throw new Error("JWW version too old");
-          const memo = reader.readCString();
-          const paperSizeCode = reader.readDword();
-          reader.readDword(); // m_nWriteGLay
-          const groupScales = [];
-          const basePos = reader.position();
-          for (let g = 0; g < 16; g++) {
-            try {
-              const s = reader.peekDouble(basePos + g * 148 + 8);
-              groupScales.push(s > 0 && s < 1000000 && !isNaN(s) ? s : 1.0);
-            } catch (e) {
-              groupScales.push(1.0);
-            }
-          }
-          reader.setPosition(basePos + 16 * 148);
-          let entityStart = -1;
-          for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
-            reader.setPosition(0);
-            const pos = reader.findMfcClassTag(cn);
-            if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
-          }
-          if (entityStart < 0) throw new Error("Could not find entity data section");
-          const entityCount = JwwReader.readMfcCount(reader, entityStart);
-          const mfc = new MfcClassTracker();
-          let entities = [];
-          const blocks = {};
-          for (let i = 0; i < entityCount; i++) {
-            // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
-            let className;
-            try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); break; }
-            if (!className) {
-              mfc.registerObject();
-              continue;
-            }
-            try {
-              JwwReader.parseEntityInto(reader, className, version, entities);
-            } catch (e) {
+    }
+    const len = first;
+    if (len === 0) return "";
+    const bytes = this.readBytes(len);
+    // 【修正】mathacadはUTF-8として厳密に妥当か検証したうえでUTF-8を優先し、
+    // ダメな場合のみShift_JISにフォールバックする。以前は順序が逆だった。
+    try {
+      return new TextDecoder('utf-8', {
+        fatal: true
+      }).decode(bytes);
+    } catch (e) {
+      return new TextDecoder('shift_jis').decode(bytes);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Searches forward for the byte pattern 0xFF 0xFF followed by a valid class name.
+   * Returns the position of the 0xFF 0xFF marker, or -1 if not found.
+   */
+  findMfcClassTag(className) {
+    const nameBytes = new TextEncoder().encode(className);
+    const limit = this.view.byteLength - 6 - nameBytes.length;
+    for (let i = this.pos; i < limit; i++) {
+      if (this.view.getUint8(i) === 0xFF && this.view.getUint8(i + 1) === 0xFF) {
+        const nameLen = this.view.getUint16(i + 4, true);
+        if (nameLen === nameBytes.length) {
+          let match = true;
+          for (let j = 0; j < nameLen; j++) {
+            if (this.view.getUint8(i + 6 + j) !== nameBytes[j]) {
+              match = false;
               break;
             }
           }
-          // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
-          // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
-          // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
-          // 「View_Direct2d = 0」等)。これは可視の図面内容ではなく、jw_cad自身も
-          // 画面上には表示しない。以前はこれをそのまま図面エンティティとして扱って
-          // いたため、図面全体のバウンディングボックス計算がy=-1000まで異常に拡大され、
-          // 本来1ページに収まるはずの図面が「複数ページへの分割が必要」と誤判定され、
-          // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
-          // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
-          entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
-          JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
-          JwwReader.applyTextHeightCorrection(entities, blocks);
-          const expanded = [];
-          const toRemove = new Set();
-          // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
-          for (const e of entities) {
-            if (e instanceof CadInsert) {
-              const b = blocks[e.blockName()];
-              if (b) {
-                for (const x of DocumentPostProcessor.transformInsertEntities(e, b, blocks, 0)) expanded.push(x);   // 【修正 0.185】
-                toRemove.add(e);
-              }
-            }
-          }
-          entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
-          DocumentPostProcessor.deduplicateDimensionTexts(entities);
-          const layers = {
-            "0": CadLayer.defaultLayer()
-          };
-          for (const e of entities) {
-            const ln = e._props.layerName;
-            if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true);
-          }
-          // Paper sizes: index → {width_mm, height_mm}
-          const pSizes = [
-            [841, 1189], // 0: A0
-            [594, 841], // 1: A1
-            [420, 594], // 2: A2
-            [297, 420], // 3: A3
-            [210, 297] // 4: A4
-          ];
-          let paperW = 0,
-            paperH = 0;
-          if (paperSizeCode >= 0 && paperSizeCode < pSizes.length) {
-            paperW = pSizes[paperSizeCode][1];
-            paperH = pSizes[paperSizeCode][0];
-          }
-          let paperLayouts = [];
-          if (paperW > 0 && paperH > 0 && entities.length > 0) {
-            paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
-            entities = []; // All entities mapped to pages
-          }
-          const header = new CadHeader({
-            "$JWWVERSION": String(version),
-            "$MEMO": memo,
-            "$PAPERSIZE": String(paperSizeCode)
-          });
-          return new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
-        }
-        // -------------------------------------------------------------------------------------------------
-        // 【バグ修正 0.131】要素数を WORD 1 個としてしか読んでいなかった。
-        //
-        // JWW の図形一覧は MFC の CObArray として直列化されており、その要素数は
-        // CArchive::WriteCount が次の 2 通りで書く:
-        //     0xFFFF 未満 … WORD 1 個
-        //     0xFFFF 以上 … WORD 0xFFFF に続けて DWORD
-        // 以前は entityStart-2 の WORD を無条件に件数として読んでいたため、
-        // 65,535 件以上の図面では「DWORD の上位ワード」を件数と誤読していた。
-        // 例えば 100,000 件 (0x000186A0) なら 1 と読まれ、図形が 1 個だけ
-        // 読まれた時点で終わる = 実質ほぼ真っ白になる。
-        //
-        // ややこしいのは、拡張形式かどうかを目印の 0xFFFF だけでは判定しきれない点。
-        // 通常形式でも「件数の 6 バイト手前がたまたま FF FF」というファイルはありえて、
-        // そのとき DWORD として読むと上位に本来の件数が乗るため、値の大小だけでは
-        // 区別できない (件数 12 なら 12<<16 = 786,432 という、それらしい値になる)。
-        // そこで、残りのファイル長から見て有り得ない件数なら拡張形式ではないと
-        // みなす。1 要素は最小のもの (CDataTen) でも 35 バイト前後を占めるので、
-        // 「残りバイト数 ÷ 16」を超える件数は物理的にありえない。
-        // この判定に外れた場合は従来と 1 バイトも変わらない読み方に落ちる。
-        static readMfcCount(reader, tagPos) {
-          if (tagPos >= 6) {
-            reader.setPosition(tagPos);
-            const restBytes = reader.remaining();
-            reader.setPosition(tagPos - 6);
-            const escape = reader.readWord();          // 拡張形式なら 0xFFFF
-            const wide = reader.readDword() >>> 0;     // 続く DWORD が真の件数
-            if (escape === 0xFFFF && wide >= 0xFFFF && wide <= restBytes / 16) return wide;
-          }
-          reader.setPosition(tagPos - 2);
-          return reader.readWord();
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Reads an MFC class tag and returns the class name.
-         * Handles both new class registrations (0xFFFF) and existing class references (0x8xxx).
-         */
-        static readMfcClassTag(reader, mfc) {
-          const tag = reader.readWord();
-          if (tag === 0xFFFF) {
-            reader.readWord();
-            const nameLen = reader.readWord();
-            const className = String.fromCharCode(...reader.readBytes(nameLen));
-            mfc.registerClass(className);
-            mfc.registerObject();
-            return className;
-          } else if ((tag & 0x8000) !== 0) {
-            const className = mfc.classAtIndexStr(tag & 0x7FFF);
-            mfc.registerObject();
-            return className;
-          }
-          return null;
-        }
-        // -------------------------------------------------------------------------------------------------
-        // JWW lineStyle byte → line type name.
-        // 0=solid, 1=dashed, 2=dash-dot(center), 3=dash-dot-dot(phantom), 4-8=user-defined patterns
-        /** Standard JWW line type dash patterns (mm values: positive=dash, negative=gap). */
-        static jwwLineTypes() {
-          return {
-            "JWW_DASHED": [2.0, -1.0], // 点線 (short dash)
-            "JWW_CENTER": [8.0, -2.0, 1.0, -2.0], // 一点鎖線
-            "JWW_PHANTOM": [8.0, -2.0, 1.0, -2.0, 1.0, -2.0], // 二点鎖線
-            "JWW_DASH4": [6.0, -1.5, 0.5, -1.5, 0.5, -1.5, 0.5, -1.5], // ランダム線4
-            "JWW_DASH5": [6.0, -2.0, 2.0, -2.0], // ランダム線5
-            "JWW_DASH6": [10.0, -2.0], // ランダム線6
-            "JWW_DASH7": [0.5, -1.0], // ランダム線7 (dots)
-            "JWW_DASH8": [3.0, -1.5, 0.5, -1.5] // ランダム線8
-          };
-        }
-        // -------------------------------------------------------------------------------------------------
-        static readCDataBase(reader, version) {
-          const groupNum = reader.readDword();
-          // JWW v700 CDataBase: BYTE penAttr + BYTE penColor + BYTE lineStyle (3 separate bytes,
-          // not BYTE lineStyle + WORD colorNum as older formats used).
-          // penColor values >= 100 are offset: actual pen = penColor - 100.
-          const penAttr = reader.readUByte(),
-            colorNum = reader.readUByte(),
-            lineStyle = reader.readUByte();
-          const width = version >= 351 ? reader.readWord() : 0;
-          const layerNum = reader.readWord(),
-            layerGroupNum = reader.readWord(),
-            flags = reader.readWord();
-          const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
-          const lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
-          const ltNames = ["", "JWW_DASHED", "JWW_CENTER", "JWW_PHANTOM", "JWW_DASH4", "JWW_DASH5", "JWW_DASH6", "JWW_DASH7", "JWW_DASH8"];
-          const lineType = ltNames[lineStyle] || "";
-          const colors = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
-          const color = colors[pen] || "#000000";
-          // jw_cad にも ByLayer は無いので明示色として保持する
-          const props = EntityProperties.of(`G${layerGroupNum}-L${layerNum}`, CadColor.fromHex(color, CadColor.RGB), lineType, lwMm);
-          props.penAttr = penAttr;
-          props.penNumber = pen;
-          return props;
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseEntityInto(reader, className, version, entities) {
-          if (className === "CDataSunpou") {
-            JwwReader.readCDataBase(reader, version);
-            entities.push(JwwReader.parseCDataSen(reader, version));
-            const text = JwwReader.parseCDataMoji(reader, version);
-            if (text.text()) entities.push(text);
-          } else {
-            const e = JwwReader.parseEntity(reader, className, version);
-            if (e) entities.push(e);
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseEntity(reader, className, version) {
-          if (className === "CDataSen") return JwwReader.parseCDataSen(reader, version);
-          if (className === "CDataMoji") return JwwReader.parseCDataMoji(reader, version);
-          if (className === "CDataEnko") return JwwReader.parseCDataEnko(reader, version);
-          if (className === "CDataBlock") return JwwReader.parseCDataBlock(reader, version);
-          if (className === "CDataTen") return JwwReader.parseCDataTen(reader, version);
-          if (className === "CDataSolid") return JwwReader.parseCDataSolid(reader, version);
-          throw new Error("Unknown JWW entity type: " + className);
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseCDataSen(reader, version) {
-          const p = JwwReader.readCDataBase(reader, version);
-          return new CadLine(new Point2D(reader.readDouble(), reader.readDouble()), new Point2D(reader.readDouble(), reader.readDouble()), p);
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseCDataMoji(reader, version) {
-          const p = JwwReader.readCDataBase(reader, version);
-          const sx = reader.readDouble(),
-            sy = reader.readDouble(),
-            ex = reader.readDouble(),
-            ey = reader.readDouble();
-          reader.readDword();
-          const sizeX = reader.readDouble(),
-            sizeY = reader.readDouble();
-          reader.readDouble();
-          const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
-          const fontName = reader.readCString(),
-            text = reader.readCString();
-          // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
-          // Use sizeY directly as the character height, matching LibreCAD behavior.
-          let h = sizeY;
-          if (h <= 0) h = Math.abs(sizeX);
-          if (h <= 0) h = 2.5;
-          return new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p);
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseCDataEnko(reader, version) {
-          const p = JwwReader.readCDataBase(reader, version);
-          const cx = reader.readDouble(),
-            cy = reader.readDouble(),
-            r = reader.readDouble();
-          const sa = reader.readDouble(), // radians (not scaled)
-            arc = reader.readDouble(), // sweep in radians (not scaled)
-            rot = reader.readDouble(), // rotation in radians (not scaled)
-            ecc = reader.readDouble(); // ratio (not scaled)
-          const full = reader.readDword();
-          // Full circle or ellipse
-          if (full !== 0) {
-            if (Math.abs(ecc - 1.0) < 1e-6) {
-              return new CadCircle(new Point2D(cx, cy), r, p);
-            } else {
-              // Ellipse: major axis along rotation angle
-              return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, 0, 2 * Math.PI, p);
-            }
-          } else {
-            // Arc or elliptical arc
-            if (Math.abs(ecc - 1.0) < 1e-6) {
-              // mathacad同様、負の角度になり得るケースに備えて剰余を二重に取る
-              const norm = (deg) => (((deg % 360) + 360) % 360);
-              let startDeg = norm((sa + rot) * 180 / Math.PI);
-              let endDeg = norm((sa + arc + rot) * 180 / Math.PI);
-              // 【重大バグ修正】arc(掃引角)は負値(時計回り)を取り得るが、start/endを
-              // 独立に[0,360)へ正規化するとこの符号(方向)情報が失われ、負のarcを持つ
-              // 円弧が常に補角側(本来と逆側、270°等)で描画されていた。SFC(arc_featureの
-              // ps[7])・P21(TRIMMED_CURVEのsense_agreement)で見つかったのと同じ
-              // 「方向情報の欠落」パターン。arcが負の場合は開始・終了をスワップすることで
-              // 正しい掃引方向にする(実データ171件全てで180°超スイープが解消することを確認済み)。
-              if (arc < 0) {
-                const tmp = startDeg;
-                startDeg = endDeg;
-                endDeg = tmp;
-              }
-              return new CadArc(new Point2D(cx, cy), r, startDeg, endDeg, p);
-            } else {
-              // 【修正 0.209】負の開き角は始まりと終わりを入れ替える (円弧と同じ。逆側を描いていた)
-              return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, arc < 0 ? sa + arc : sa, arc < 0 ? sa : sa + arc, p);
-            }
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseCDataBlock(reader, version) {
-          // 【重大修正】以前は bNum(double,8B)+dword+dword+insertPt(2×double)+scaleX+scaleY+rot で
-          // 計56バイト読んでいたが、mathacadの実構造は rx,ry,sx,sy,rotation(5×double)+blockIndex(dword)
-          // の計44バイト。ズレたままだとこのエンティティ以降の解析位置が全てずれ、
-          // ファイル内に一つでもブロック挿入(CDataBlock)があると以降の図形が全て壊れる。
-          const p = JwwReader.readCDataBase(reader, version);
-          const rx = reader.readDouble(),
-            ry = reader.readDouble(); // block insertion point (基点)
-          const sx = reader.readDouble(),
-            sy = reader.readDouble(); // block scale factors (not coordinates)
-          const rot = reader.readDouble(); // radians
-          const blockIndex = reader.readDword();
-          return new CadInsert("BLOCK_" + blockIndex, new Point2D(rx, ry), sx, sy, rot * 180 / Math.PI, p);
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Parses CDataTen (point data). Returns null for construction/snap points
-         * (which are auxiliary and don't appear in DXF output). Only returns CadPoint
-         * for explicit point markers (penAttr==100).
-         */
-        static parseCDataTen(reader, version) {
-          const p = JwwReader.readCDataBase(reader, version);
-          const px = reader.readDouble(),
-            py = reader.readDouble();
-          reader.readDword(); // isTemp — mathacad同様、値自体は使わず読み捨てるだけ(位置合わせのため必須)
-          // 【重大修正】判定はisTemp(直後に読んだ無関係なDWORD)ではなく、CDataBase由来のpenAttrで行う。
-          // mathacad: if (base.penAttr() == 100) のみ追加3フィールド(markerCode/rotation/scale)が存在する。
-          if (p.penAttr === 100) {
-            reader.readDword(); // markerCode
-            reader.readDouble(); // rotation
-            reader.readDouble(); // scale
-            return new CadPoint(new Point2D(px, py), p);
-          }
-          // 通常の点(測点・スナップ点)は補助要素として描画抑制する
-          return null;
-        }
-        // -------------------------------------------------------------------------------------------------
-        static parseCDataSolid(reader, version) {
-          const p = JwwReader.readCDataBase(reader, version);
-          // 【重大バグ修正】ファイルのバイト順を p1,p4,p2,p3 とラベル付けしていたが、
-          // これは共通のCadSolid描画ロジック(p1→p2→p4→p3の対角順、SXF/DXF由来)と
-          // 噛み合わず、JWW由来のハッチング(CDataSolid)が蝶ネクタイ状に自己交差して
-          // 描画される原因になっていた。実データで検証したところ、ファイルは単純に
-          // 四角形の頂点を順番(隣接順)に格納しており、p1,p2,p4,p3とラベル付けすることで
-          // 共通描画ロジック(p1→p2→p4→p3)がそのまま正しい非交差の四角形を描くようになる。
-          const p1x = reader.readDouble(),
-            p1y = reader.readDouble(),
-            p2x = reader.readDouble(),
-            p2y = reader.readDouble();
-          const p4x = reader.readDouble(),
-            p4y = reader.readDouble(),
-            p3x = reader.readDouble(),
-            p3y = reader.readDouble();
-          // mathacadは pen==10 のRGB(DWORD)を読み捨てるだけで独自色には使わない。
-          // 独自色を適用すると他箇所と色表現(hex文字列)が食い違い、白黒補正等が効かなくなる。
-          if (p.penNumber === 10) {
-            reader.readDword();
-          }
-          return new CadSolid(new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p3x, p3y), new Point2D(p4x, p4y), p);
-        }
-        // -------------------------------------------------------------------------------------------------
-        // ---- Block definitions (CDataList) ----
-        static parseBlockDefinitions(reader, mfc, blocks, version) {
-          if (reader.remaining() < 4) return;
-          try {
-            const bCnt = reader.readWord();
-            if (bCnt <= 0 || bCnt > 10000) return;
-            for (let i = 0; i < bCnt; i++) {
-              if (JwwReader.readMfcClassTag(reader, mfc) !== "CDataList") break;
-              JwwReader.readCDataBase(reader, version);
-              const bNum = reader.readDword();
-              reader.readDword();
-              reader.readDword();
-              const bName = reader.readCString(),
-                nCnt = reader.readWord();
-              const bEnts = [];
-              for (let j = 0; j < nCnt; j++) {
-                const nCls = JwwReader.readMfcClassTag(reader, mfc);
-                if (nCls) try {
-                  JwwReader.parseEntityInto(reader, nCls, version, bEnts);
-                } catch (e) {
-                  break;
-                }
-              }
-              const name = bName || "BLOCK_" + bNum;
-              blocks[name] = new CadBlock(name, new Point2D(0, 0), bEnts);
-              // "BLOCK_X" での登録も常に行う（Javaの元コードに準拠）
-              if (name !== "BLOCK_" + bNum) {
-                blocks["BLOCK_" + bNum] = new CadBlock("BLOCK_" + bNum, new Point2D(0, 0), bEnts);
-              }
-            }
-          } catch (e) {
-            console.warn("JWW Block parsing error:", e);
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Detects and corrects text heights for JWW files that store text at
-         * block-definition scale (half the paper-mm height).
-         * <p>
-         * Some JWW files define all entities (including direct text) at a reduced
-         * scale, with CadInsert entities using a uniform scale factor to bring
-         * block content to paper size. Direct text entities lack this INSERT
-         * expansion, so they need the same factor applied explicitly.
-         * <p>
-         * Detection: if all non-dimension CadInsert entities in the entity list
-         * share the same yScale value (>1), that factor is applied to all CadText
-         * heights in both the entity list and all block definitions.
-         */
-        static applyTextHeightCorrection(entities, blocks) {
-          // Collect yScale values from non-dimension INSERTs
-          let unanScale = 0,
-            unan = true,
-            count = 0,
-            hasText = false;
-          for (const e of entities) {
-            if (e instanceof CadInsert) {
-              const b = blocks[e.blockName()];
-              if (b && !JwwReader.isDimensionLikeBlock(b)) {
-                const ys = Math.abs(e.sy);
-                count++;
-                if (unanScale === 0) unanScale = ys;
-                else if (Math.abs(unanScale - ys) > 0.001) {
-                  unan = false;
-                  break;
-                }
-                // Check if any scaled INSERT references a block with text
-                if (Math.abs(ys - 1.0) > 0.001 && !hasText)
-                  if (b.entities().some(be => be instanceof CadText)) hasText = true;
-              }
-            }
-          }
-          // Apply correction only if there's a unanimous scale > 1 across
-          // a meaningful number of non-dim INSERTs
-          if (!unan || count < 2 || unanScale <= 1.001) return;
-          // Scale direct text heights UP by unanimousScale (they are at reduced scale).
-          // Block text is NOT scaled here because it will be multiplied by the INSERT
-          // yScale during rendering, which naturally produces the correct paper-mm size.
-          for (let i = 0; i < entities.length; i++) {
-            if (entities[i] instanceof CadText) {
-              const t = entities[i];
-              // 【修正 0.131】以前は引数 10 個で呼んでおり、縦書きフラグ(isVert)が
-              // 常に false へ戻り、文字列長(fitW)・字間(fitSp)も落ちていた。
-              // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃える。
-              // fitW/fitSp は文字高と同じ「用紙上の長さ」なので、文字高に掛けるのと
-              // 同じ倍率で拡大する(掛けないと等幅組版だけ縮小前の寸法で行われる)。
-              // 現状の JWW 経路はこの 3 つを一度も設定しないため、この変更で
-              // 挙動が変わるファイルは無い(引数 10 個でも props は正しく渡っており、
-              // 属性が消えていたわけではない)。
-              const nt = new CadText(t.pos, t.h * unanScale, t.txt, t.rot, t.wf, t.style,
-                t.ha, t.va, t.alignPt, !!t.isVert, t._props);
-              if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
-              if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
-              entities[i] = nt;
-            }
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        static isDimensionLikeBlock(block) {
-          if (block.entities().length > 15) return false;
-          let hT = false,
-            hL = false,
-            hC = false;
-          for (const e of block.entities()) {
-            if (e instanceof CadText) hT = true;
-            if (e instanceof CadLine) hL = true;
-            if (e instanceof CadCircle || e instanceof CadArc) hC = true;
-          }
-          return hT && hL && !hC;
-        }
-        // -------------------------------------------------------------------------------------------------
-        // ---- Page layout creation ----
-        /**
-         * Creates paper layouts by detecting vertical separator lines to determine
-         * page boundaries. Falls back to a fixed grid if no separators are detected.
-         */
-        static createPageLayouts(entities, paperW, paperH) {
-          let minX = Infinity,
-            maxX = -Infinity,
-            minY = Infinity,
-            maxY = -Infinity;
-          for (const e of entities) {
-            const b = e.bounds();
-            if (b.minX < minX) minX = b.minX;
-            if (b.maxX > maxX) maxX = b.maxX;
-            if (b.minY < minY) minY = b.minY;
-            if (b.maxY > maxY) maxY = b.maxY;
-          }
-          // If content fits in a single page, return single centered layout
-          if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
-            const cx = (minX + maxX) / 2,
-              cy = (minY + maxY) / 2;
-            const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
-            return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
-          }
-          const sep = JwwReader.detectPageSeparators(entities, paperW);
-          if (sep) return JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep);
-          return JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Detects vertical separator lines that define page boundaries.
-         * Returns split positions (outer edges + interior separator midpoints)
-         * and the Y extent of the frame lines, or null if not enough separators found.
-         */
-        static detectPageSeparators(entities, paperW) {
-          let maxVSpan = 0;
-          for (const e of entities) {
-            if (e instanceof CadLine) {
-              const dx = Math.abs(e.endPt.x - e.startPt.x),
-                dy = Math.abs(e.endPt.y - e.startPt.y);
-              if (dx < 1.0 && dy > maxVSpan) maxVSpan = dy;
-            }
-          }
-          if (maxVSpan < 100) return null;
-          const minYSpan = maxVSpan * 0.9;
-          let xPos = [],
-            fMinY = Infinity,
-            fMaxY = -Infinity;
-          for (const e of entities) {
-            if (e instanceof CadLine) {
-              const dx = Math.abs(e.endPt.x - e.startPt.x),
-                dy = Math.abs(e.endPt.y - e.startPt.y);
-              if (dx < 1.0 && dy >= minYSpan) {
-                xPos.push((e.startPt.x + e.endPt.x) / 2);
-                const yMin = Math.min(e.startPt.y, e.endPt.y),
-                  yMax = Math.max(e.startPt.y, e.endPt.y);
-                if (yMin < fMinY) fMinY = yMin;
-                if (yMax > fMaxY) fMaxY = yMax;
-              }
-            }
-          }
-          if (xPos.length < 3) return null;
-          xPos.sort((a, b) => a - b);
-          let clusters = [
-            [xPos[0]]
-          ];
-          for (let i = 1; i < xPos.length; i++) {
-            const x = xPos[i],
-              cur = clusters[clusters.length - 1];
-            if (x - cur[cur.length - 1] <= 15.0) cur.push(x);
-            else clusters.push([x]);
-          }
-          const merged = [
-            [...clusters[0]]
-          ];
-          for (let i = 1; i < clusters.length; i++) {
-            const cur = clusters[i],
-              prev = merged[merged.length - 1];
-            if (cur[0] - prev[prev.length - 1] < paperW * 0.25) prev.push(...cur);
-            else merged.push([...cur]);
-          }
-          if (merged.length < 3) return null;
-          const splits = merged.map(c => c.reduce((a, b) => a + b, 0) / c.length);
-          return {
-            splits,
-            fMinY,
-            fMaxY
-          };
-        }
-        // -------------------------------------------------------------------------------------------------
-        static createPagesFromSeparators(entities, paperW, paperH, sep) {
-          const cy = (sep.fMinY + sep.fMaxY) / 2,
-            yMin = cy - paperH / 2,
-            yMax = cy + paperH / 2;
-          const lays = [];
-          for (let i = 0; i < sep.splits.length - 1; i++) {
-            const sC = (sep.splits[i] + sep.splits[i + 1]) / 2;
-            const xMin = sC - paperW / 2,
-              xMax = sC + paperW / 2;
-            const pEnts = entities.filter(e => {
-              const b = e.bounds(),
-                ecx = (b.minX + b.maxX) / 2;
-              return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && b.maxY >= yMin && b.minY <= yMax;
-            });
-            if (pEnts.length) lays.push(new PaperLayout(pEnts, new Bounds2D(xMin, yMin, xMax, yMax), new Bounds2D(xMin, yMin, xMax, yMax), [], paperW, paperH, 0));
-          }
-          return lays;
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Fallback: fixed grid page tiling with area coverage filtering.
-         */
-        static createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY) {
-          const iMin = Math.floor((minX + paperW / 2) / paperW),
-            iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
-          const jMin = Math.floor((minY + paperH / 2) / paperH),
-            jMax = Math.floor((maxY + paperH / 2 - 0.001) / paperH);
-          const lays = [];
-          for (let j = jMax; j >= jMin; j--) {
-            for (let i = iMin; i <= iMax; i++) {
-              const pMinX = i * paperW - paperW / 2,
-                pMinY = j * paperH - paperH / 2,
-                pMaxX = pMinX + paperW,
-                pMaxY = pMinY + paperH;
-              const pEnts = entities.filter(e => {
-                const b = e.bounds();
-                return b.maxX >= pMinX && b.minX <= pMaxX && b.maxY >= pMinY && b.minY <= pMaxY;
-              });
-              if (pEnts.length) {
-                let emx = Infinity,
-                  eMx = -Infinity,
-                  emy = Infinity,
-                  eMy = -Infinity;
-                for (const e of pEnts) {
-                  const b = e.bounds(),
-                    cx1 = Math.max(b.minX, pMinX),
-                    cy1 = Math.max(b.minY, pMinY),
-                    cx2 = Math.min(b.maxX, pMaxX),
-                    cy2 = Math.min(b.maxY, pMaxY);
-                  if (cx1 <= cx2 && cy1 <= cy2) {
-                    if (cx1 < emx) emx = cx1;
-                    if (cx2 > eMx) eMx = cx2;
-                    if (cy1 < emy) emy = cy1;
-                    if (cy2 > eMy) eMy = cy2;
-                  }
-                }
-                if (((eMx - emx) * (eMy - emy)) / (paperW * paperH) >= 0.10) {
-                  lays.push(new PaperLayout(pEnts, new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), [], paperW, paperH, 0));
-                }
-              }
-            }
-          }
-          return lays;
+          if (match) return i;
         }
       }
+    }
+    return -1;
+  }
+}
+// =================================================================================================
+export class MfcClassTracker {
+  // -------------------------------------------------------------------------------------------------
+  constructor() {
+    this.mapCount = 1;
+    this.classAtIndex = {};
+  }
+  // DWG のクラス表/オブジェクト表を、読み進めた順に数えながら覚える。
+  //
+  // DWG はオブジェクトの型を「表の何番目か」で持つため、出てきた順に
+  // 番号を振らないと型が引けない。registerObject は名前を持たない
+  // エントリで、番号だけ進めれば足りる。
+  registerClass(name) {
+    this.classAtIndex[this.mapCount++] = name;
+  }
+  registerObject() {
+    this.mapCount++;
+  }
+  classAtIndexStr(index) {
+    return this.classAtIndex[index];
+  }
+}
+// =================================================================================================
+/**
+ * Reader for JWW (Jw_cad) binary file format.
+ * <p>
+ * JWW files use MFC CArchive serialization with a heterogeneous CObArray
+ * for the main entity list. Entity types are identified by MFC class tags
+ * where class references use the shared map index (not a sequential counter).
+ * <p>
+ * Supported entity types: CDataSen (line), CDataEnko (arc/circle/ellipse),
+ * CDataTen (point), CDataMoji (text), CDataSolid (filled shape),
+ * CDataBlock (block reference), CDataSunpou (dimension → line + text).
+ * <p>
+ * Reference: <a href="https://www.jwcad.net/jwdatafmt.txt">JWW Data Format</a>
+ */
+export class JwwReader { // mathacad/reader/jww/JwwReader.java
+  // -------------------------------------------------------------------------------------------------
+  // 【修正】引数を buffer に変更し、最初の2行を書き換え
+  static async parse(buffer, providedFileName = null) {
+    const reader = new JwwBinaryReader(buffer);
+    const magic = String.fromCharCode(...reader.readBytes(8));
+    if (magic !== 'JwwData.') throw new Error("Not a JWW file");
+    const version = reader.readDword();
+    if (version < 200) throw new Error("JWW version too old");
+    const memo = reader.readCString();
+    const paperSizeCode = reader.readDword();
+    reader.readDword(); // m_nWriteGLay
+    const groupScales = [];
+    const basePos = reader.position();
+    for (let g = 0; g < 16; g++) {
+      try {
+        const s = reader.peekDouble(basePos + g * 148 + 8);
+        groupScales.push(s > 0 && s < 1000000 && !isNaN(s) ? s : 1.0);
+      } catch (e) {
+        groupScales.push(1.0);
+      }
+    }
+    reader.setPosition(basePos + 16 * 148);
+    let entityStart = -1;
+    for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
+      reader.setPosition(0);
+      const pos = reader.findMfcClassTag(cn);
+      if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
+    }
+    if (entityStart < 0) throw new Error("Could not find entity data section");
+    const entityCount = JwwReader.readMfcCount(reader, entityStart);
+    const mfc = new MfcClassTracker();
+    let entities = [];
+    const blocks = {};
+    for (let i = 0; i < entityCount; i++) {
+      // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
+      let className;
+      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); break; }
+      if (!className) {
+        mfc.registerObject();
+        continue;
+      }
+      try {
+        JwwReader.parseEntityInto(reader, className, version, entities);
+      } catch (e) {
+        break;
+      }
+    }
+    // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
+    // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
+    // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
+    // 「View_Direct2d = 0」等)。これは可視の図面内容ではなく、jw_cad自身も
+    // 画面上には表示しない。以前はこれをそのまま図面エンティティとして扱って
+    // いたため、図面全体のバウンディングボックス計算がy=-1000まで異常に拡大され、
+    // 本来1ページに収まるはずの図面が「複数ページへの分割が必要」と誤判定され、
+    // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
+    // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
+    entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
+    JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
+    JwwReader.applyTextHeightCorrection(entities, blocks);
+    const expanded = [];
+    const toRemove = new Set();
+    // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
+    for (const e of entities) {
+      if (e instanceof CadInsert) {
+        const b = blocks[e.blockName()];
+        if (b) {
+          for (const x of DocumentPostProcessor.transformInsertEntities(e, b, blocks, 0)) expanded.push(x);   // 【修正 0.185】
+          toRemove.add(e);
+        }
+      }
+    }
+    entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
+    DocumentPostProcessor.deduplicateDimensionTexts(entities);
+    const layers = {
+      "0": CadLayer.defaultLayer()
+    };
+    for (const e of entities) {
+      const ln = e._props.layerName;
+      if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true);
+    }
+    // Paper sizes: index → {width_mm, height_mm}
+    const pSizes = [
+      [841, 1189], // 0: A0
+      [594, 841], // 1: A1
+      [420, 594], // 2: A2
+      [297, 420], // 3: A3
+      [210, 297] // 4: A4
+    ];
+    let paperW = 0,
+      paperH = 0;
+    if (paperSizeCode >= 0 && paperSizeCode < pSizes.length) {
+      paperW = pSizes[paperSizeCode][1];
+      paperH = pSizes[paperSizeCode][0];
+    }
+    let paperLayouts = [];
+    if (paperW > 0 && paperH > 0 && entities.length > 0) {
+      paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
+      entities = []; // All entities mapped to pages
+    }
+    const header = new CadHeader({
+      "$JWWVERSION": String(version),
+      "$MEMO": memo,
+      "$PAPERSIZE": String(paperSizeCode)
+    });
+    return new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【バグ修正 0.131】要素数を WORD 1 個としてしか読んでいなかった。
+  //
+  // JWW の図形一覧は MFC の CObArray として直列化されており、その要素数は
+  // CArchive::WriteCount が次の 2 通りで書く:
+  //     0xFFFF 未満 … WORD 1 個
+  //     0xFFFF 以上 … WORD 0xFFFF に続けて DWORD
+  // 以前は entityStart-2 の WORD を無条件に件数として読んでいたため、
+  // 65,535 件以上の図面では「DWORD の上位ワード」を件数と誤読していた。
+  // 例えば 100,000 件 (0x000186A0) なら 1 と読まれ、図形が 1 個だけ
+  // 読まれた時点で終わる = 実質ほぼ真っ白になる。
+  //
+  // ややこしいのは、拡張形式かどうかを目印の 0xFFFF だけでは判定しきれない点。
+  // 通常形式でも「件数の 6 バイト手前がたまたま FF FF」というファイルはありえて、
+  // そのとき DWORD として読むと上位に本来の件数が乗るため、値の大小だけでは
+  // 区別できない (件数 12 なら 12<<16 = 786,432 という、それらしい値になる)。
+  // そこで、残りのファイル長から見て有り得ない件数なら拡張形式ではないと
+  // みなす。1 要素は最小のもの (CDataTen) でも 35 バイト前後を占めるので、
+  // 「残りバイト数 ÷ 16」を超える件数は物理的にありえない。
+  // この判定に外れた場合は従来と 1 バイトも変わらない読み方に落ちる。
+  static readMfcCount(reader, tagPos) {
+    if (tagPos >= 6) {
+      reader.setPosition(tagPos);
+      const restBytes = reader.remaining();
+      reader.setPosition(tagPos - 6);
+      const escape = reader.readWord();          // 拡張形式なら 0xFFFF
+      const wide = reader.readDword() >>> 0;     // 続く DWORD が真の件数
+      if (escape === 0xFFFF && wide >= 0xFFFF && wide <= restBytes / 16) return wide;
+    }
+    reader.setPosition(tagPos - 2);
+    return reader.readWord();
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads an MFC class tag and returns the class name.
+   * Handles both new class registrations (0xFFFF) and existing class references (0x8xxx).
+   */
+  static readMfcClassTag(reader, mfc) {
+    const tag = reader.readWord();
+    if (tag === 0xFFFF) {
+      reader.readWord();
+      const nameLen = reader.readWord();
+      const className = String.fromCharCode(...reader.readBytes(nameLen));
+      mfc.registerClass(className);
+      mfc.registerObject();
+      return className;
+    } else if ((tag & 0x8000) !== 0) {
+      const className = mfc.classAtIndexStr(tag & 0x7FFF);
+      mfc.registerObject();
+      return className;
+    }
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // JWW lineStyle byte → line type name.
+  // 0=solid, 1=dashed, 2=dash-dot(center), 3=dash-dot-dot(phantom), 4-8=user-defined patterns
+  /** Standard JWW line type dash patterns (mm values: positive=dash, negative=gap). */
+  static jwwLineTypes() {
+    return {
+      "JWW_DASHED": [2.0, -1.0], // 点線 (short dash)
+      "JWW_CENTER": [8.0, -2.0, 1.0, -2.0], // 一点鎖線
+      "JWW_PHANTOM": [8.0, -2.0, 1.0, -2.0, 1.0, -2.0], // 二点鎖線
+      "JWW_DASH4": [6.0, -1.5, 0.5, -1.5, 0.5, -1.5, 0.5, -1.5], // ランダム線4
+      "JWW_DASH5": [6.0, -2.0, 2.0, -2.0], // ランダム線5
+      "JWW_DASH6": [10.0, -2.0], // ランダム線6
+      "JWW_DASH7": [0.5, -1.0], // ランダム線7 (dots)
+      "JWW_DASH8": [3.0, -1.5, 0.5, -1.5] // ランダム線8
+    };
+  }
+  // -------------------------------------------------------------------------------------------------
+  static readCDataBase(reader, version) {
+    const groupNum = reader.readDword();
+    // JWW v700 CDataBase: BYTE penAttr + BYTE penColor + BYTE lineStyle (3 separate bytes,
+    // not BYTE lineStyle + WORD colorNum as older formats used).
+    // penColor values >= 100 are offset: actual pen = penColor - 100.
+    const penAttr = reader.readUByte(),
+      colorNum = reader.readUByte(),
+      lineStyle = reader.readUByte();
+    const width = version >= 351 ? reader.readWord() : 0;
+    const layerNum = reader.readWord(),
+      layerGroupNum = reader.readWord(),
+      flags = reader.readWord();
+    const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
+    const lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
+    const ltNames = ["", "JWW_DASHED", "JWW_CENTER", "JWW_PHANTOM", "JWW_DASH4", "JWW_DASH5", "JWW_DASH6", "JWW_DASH7", "JWW_DASH8"];
+    const lineType = ltNames[lineStyle] || "";
+    const colors = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
+    const color = colors[pen] || "#000000";
+    // jw_cad にも ByLayer は無いので明示色として保持する
+    const props = EntityProperties.of(`G${layerGroupNum}-L${layerNum}`, CadColor.fromHex(color, CadColor.RGB), lineType, lwMm);
+    props.penAttr = penAttr;
+    props.penNumber = pen;
+    return props;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseEntityInto(reader, className, version, entities) {
+    if (className === "CDataSunpou") {
+      JwwReader.readCDataBase(reader, version);
+      entities.push(JwwReader.parseCDataSen(reader, version));
+      const text = JwwReader.parseCDataMoji(reader, version);
+      if (text.text()) entities.push(text);
+    } else {
+      const e = JwwReader.parseEntity(reader, className, version);
+      if (e) entities.push(e);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseEntity(reader, className, version) {
+    if (className === "CDataSen") return JwwReader.parseCDataSen(reader, version);
+    if (className === "CDataMoji") return JwwReader.parseCDataMoji(reader, version);
+    if (className === "CDataEnko") return JwwReader.parseCDataEnko(reader, version);
+    if (className === "CDataBlock") return JwwReader.parseCDataBlock(reader, version);
+    if (className === "CDataTen") return JwwReader.parseCDataTen(reader, version);
+    if (className === "CDataSolid") return JwwReader.parseCDataSolid(reader, version);
+    throw new Error("Unknown JWW entity type: " + className);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataSen(reader, version) {
+    const p = JwwReader.readCDataBase(reader, version);
+    return new CadLine(new Point2D(reader.readDouble(), reader.readDouble()), new Point2D(reader.readDouble(), reader.readDouble()), p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataMoji(reader, version) {
+    const p = JwwReader.readCDataBase(reader, version);
+    const sx = reader.readDouble(),
+      sy = reader.readDouble(),
+      ex = reader.readDouble(),
+      ey = reader.readDouble();
+    reader.readDword();
+    const sizeX = reader.readDouble(),
+      sizeY = reader.readDouble();
+    reader.readDouble();
+    const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
+    const fontName = reader.readCString(),
+      text = reader.readCString();
+    // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
+    // Use sizeY directly as the character height, matching LibreCAD behavior.
+    let h = sizeY;
+    if (h <= 0) h = Math.abs(sizeX);
+    if (h <= 0) h = 2.5;
+    return new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataEnko(reader, version) {
+    const p = JwwReader.readCDataBase(reader, version);
+    const cx = reader.readDouble(),
+      cy = reader.readDouble(),
+      r = reader.readDouble();
+    const sa = reader.readDouble(), // radians (not scaled)
+      arc = reader.readDouble(), // sweep in radians (not scaled)
+      rot = reader.readDouble(), // rotation in radians (not scaled)
+      ecc = reader.readDouble(); // ratio (not scaled)
+    const full = reader.readDword();
+    // Full circle or ellipse
+    if (full !== 0) {
+      if (Math.abs(ecc - 1.0) < 1e-6) {
+        return new CadCircle(new Point2D(cx, cy), r, p);
+      } else {
+        // Ellipse: major axis along rotation angle
+        return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, 0, 2 * Math.PI, p);
+      }
+    } else {
+      // Arc or elliptical arc
+      if (Math.abs(ecc - 1.0) < 1e-6) {
+        // mathacad同様、負の角度になり得るケースに備えて剰余を二重に取る
+        const norm = (deg) => (((deg % 360) + 360) % 360);
+        let startDeg = norm((sa + rot) * 180 / Math.PI);
+        let endDeg = norm((sa + arc + rot) * 180 / Math.PI);
+        // 【重大バグ修正】arc(掃引角)は負値(時計回り)を取り得るが、start/endを
+        // 独立に[0,360)へ正規化するとこの符号(方向)情報が失われ、負のarcを持つ
+        // 円弧が常に補角側(本来と逆側、270°等)で描画されていた。SFC(arc_featureの
+        // ps[7])・P21(TRIMMED_CURVEのsense_agreement)で見つかったのと同じ
+        // 「方向情報の欠落」パターン。arcが負の場合は開始・終了をスワップすることで
+        // 正しい掃引方向にする(実データ171件全てで180°超スイープが解消することを確認済み)。
+        if (arc < 0) {
+          const tmp = startDeg;
+          startDeg = endDeg;
+          endDeg = tmp;
+        }
+        return new CadArc(new Point2D(cx, cy), r, startDeg, endDeg, p);
+      } else {
+        // 【修正 0.209】負の開き角は始まりと終わりを入れ替える (円弧と同じ。逆側を描いていた)
+        return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, arc < 0 ? sa + arc : sa, arc < 0 ? sa : sa + arc, p);
+      }
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataBlock(reader, version) {
+    // 【重大修正】以前は bNum(double,8B)+dword+dword+insertPt(2×double)+scaleX+scaleY+rot で
+    // 計56バイト読んでいたが、mathacadの実構造は rx,ry,sx,sy,rotation(5×double)+blockIndex(dword)
+    // の計44バイト。ズレたままだとこのエンティティ以降の解析位置が全てずれ、
+    // ファイル内に一つでもブロック挿入(CDataBlock)があると以降の図形が全て壊れる。
+    const p = JwwReader.readCDataBase(reader, version);
+    const rx = reader.readDouble(),
+      ry = reader.readDouble(); // block insertion point (基点)
+    const sx = reader.readDouble(),
+      sy = reader.readDouble(); // block scale factors (not coordinates)
+    const rot = reader.readDouble(); // radians
+    const blockIndex = reader.readDword();
+    return new CadInsert("BLOCK_" + blockIndex, new Point2D(rx, ry), sx, sy, rot * 180 / Math.PI, p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Parses CDataTen (point data). Returns null for construction/snap points
+   * (which are auxiliary and don't appear in DXF output). Only returns CadPoint
+   * for explicit point markers (penAttr==100).
+   */
+  static parseCDataTen(reader, version) {
+    const p = JwwReader.readCDataBase(reader, version);
+    const px = reader.readDouble(),
+      py = reader.readDouble();
+    reader.readDword(); // isTemp — mathacad同様、値自体は使わず読み捨てるだけ(位置合わせのため必須)
+    // 【重大修正】判定はisTemp(直後に読んだ無関係なDWORD)ではなく、CDataBase由来のpenAttrで行う。
+    // mathacad: if (base.penAttr() == 100) のみ追加3フィールド(markerCode/rotation/scale)が存在する。
+    if (p.penAttr === 100) {
+      reader.readDword(); // markerCode
+      reader.readDouble(); // rotation
+      reader.readDouble(); // scale
+      return new CadPoint(new Point2D(px, py), p);
+    }
+    // 通常の点(測点・スナップ点)は補助要素として描画抑制する
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataSolid(reader, version) {
+    const p = JwwReader.readCDataBase(reader, version);
+    // 【重大バグ修正】ファイルのバイト順を p1,p4,p2,p3 とラベル付けしていたが、
+    // これは共通のCadSolid描画ロジック(p1→p2→p4→p3の対角順、SXF/DXF由来)と
+    // 噛み合わず、JWW由来のハッチング(CDataSolid)が蝶ネクタイ状に自己交差して
+    // 描画される原因になっていた。実データで検証したところ、ファイルは単純に
+    // 四角形の頂点を順番(隣接順)に格納しており、p1,p2,p4,p3とラベル付けすることで
+    // 共通描画ロジック(p1→p2→p4→p3)がそのまま正しい非交差の四角形を描くようになる。
+    const p1x = reader.readDouble(),
+      p1y = reader.readDouble(),
+      p2x = reader.readDouble(),
+      p2y = reader.readDouble();
+    const p4x = reader.readDouble(),
+      p4y = reader.readDouble(),
+      p3x = reader.readDouble(),
+      p3y = reader.readDouble();
+    // mathacadは pen==10 のRGB(DWORD)を読み捨てるだけで独自色には使わない。
+    // 独自色を適用すると他箇所と色表現(hex文字列)が食い違い、白黒補正等が効かなくなる。
+    if (p.penNumber === 10) {
+      reader.readDword();
+    }
+    return new CadSolid(new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p3x, p3y), new Point2D(p4x, p4y), p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // ---- Block definitions (CDataList) ----
+  static parseBlockDefinitions(reader, mfc, blocks, version) {
+    if (reader.remaining() < 4) return;
+    try {
+      const bCnt = reader.readWord();
+      if (bCnt <= 0 || bCnt > 10000) return;
+      for (let i = 0; i < bCnt; i++) {
+        if (JwwReader.readMfcClassTag(reader, mfc) !== "CDataList") break;
+        JwwReader.readCDataBase(reader, version);
+        const bNum = reader.readDword();
+        reader.readDword();
+        reader.readDword();
+        const bName = reader.readCString(),
+          nCnt = reader.readWord();
+        const bEnts = [];
+        for (let j = 0; j < nCnt; j++) {
+          const nCls = JwwReader.readMfcClassTag(reader, mfc);
+          if (nCls) try {
+            JwwReader.parseEntityInto(reader, nCls, version, bEnts);
+          } catch (e) {
+            break;
+          }
+        }
+        const name = bName || "BLOCK_" + bNum;
+        blocks[name] = new CadBlock(name, new Point2D(0, 0), bEnts);
+        // "BLOCK_X" での登録も常に行う（Javaの元コードに準拠）
+        if (name !== "BLOCK_" + bNum) {
+          blocks["BLOCK_" + bNum] = new CadBlock("BLOCK_" + bNum, new Point2D(0, 0), bEnts);
+        }
+      }
+    } catch (e) {
+      console.warn("JWW Block parsing error:", e);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Detects and corrects text heights for JWW files that store text at
+   * block-definition scale (half the paper-mm height).
+   * <p>
+   * Some JWW files define all entities (including direct text) at a reduced
+   * scale, with CadInsert entities using a uniform scale factor to bring
+   * block content to paper size. Direct text entities lack this INSERT
+   * expansion, so they need the same factor applied explicitly.
+   * <p>
+   * Detection: if all non-dimension CadInsert entities in the entity list
+   * share the same yScale value (>1), that factor is applied to all CadText
+   * heights in both the entity list and all block definitions.
+   */
+  static applyTextHeightCorrection(entities, blocks) {
+    // Collect yScale values from non-dimension INSERTs
+    let unanScale = 0,
+      unan = true,
+      count = 0,
+      hasText = false;
+    for (const e of entities) {
+      if (e instanceof CadInsert) {
+        const b = blocks[e.blockName()];
+        if (b && !JwwReader.isDimensionLikeBlock(b)) {
+          const ys = Math.abs(e.sy);
+          count++;
+          if (unanScale === 0) unanScale = ys;
+          else if (Math.abs(unanScale - ys) > 0.001) {
+            unan = false;
+            break;
+          }
+          // Check if any scaled INSERT references a block with text
+          if (Math.abs(ys - 1.0) > 0.001 && !hasText)
+            if (b.entities().some(be => be instanceof CadText)) hasText = true;
+        }
+      }
+    }
+    // Apply correction only if there's a unanimous scale > 1 across
+    // a meaningful number of non-dim INSERTs
+    if (!unan || count < 2 || unanScale <= 1.001) return;
+    // Scale direct text heights UP by unanimousScale (they are at reduced scale).
+    // Block text is NOT scaled here because it will be multiplied by the INSERT
+    // yScale during rendering, which naturally produces the correct paper-mm size.
+    for (let i = 0; i < entities.length; i++) {
+      if (entities[i] instanceof CadText) {
+        const t = entities[i];
+        // 【修正 0.131】以前は引数 10 個で呼んでおり、縦書きフラグ(isVert)が
+        // 常に false へ戻り、文字列長(fitW)・字間(fitSp)も落ちていた。
+        // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃える。
+        // fitW/fitSp は文字高と同じ「用紙上の長さ」なので、文字高に掛けるのと
+        // 同じ倍率で拡大する(掛けないと等幅組版だけ縮小前の寸法で行われる)。
+        // 現状の JWW 経路はこの 3 つを一度も設定しないため、この変更で
+        // 挙動が変わるファイルは無い(引数 10 個でも props は正しく渡っており、
+        // 属性が消えていたわけではない)。
+        const nt = new CadText(t.pos, t.h * unanScale, t.txt, t.rot, t.wf, t.style,
+          t.ha, t.va, t.alignPt, !!t.isVert, t._props);
+        if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
+        if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
+        entities[i] = nt;
+      }
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static isDimensionLikeBlock(block) {
+    if (block.entities().length > 15) return false;
+    let hT = false,
+      hL = false,
+      hC = false;
+    for (const e of block.entities()) {
+      if (e instanceof CadText) hT = true;
+      if (e instanceof CadLine) hL = true;
+      if (e instanceof CadCircle || e instanceof CadArc) hC = true;
+    }
+    return hT && hL && !hC;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // ---- Page layout creation ----
+  /**
+   * Creates paper layouts by detecting vertical separator lines to determine
+   * page boundaries. Falls back to a fixed grid if no separators are detected.
+   */
+  static createPageLayouts(entities, paperW, paperH) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const e of entities) {
+      const b = e.bounds();
+      if (b.minX < minX) minX = b.minX;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.minY < minY) minY = b.minY;
+      if (b.maxY > maxY) maxY = b.maxY;
+    }
+    // If content fits in a single page, return single centered layout
+    if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
+      const cx = (minX + maxX) / 2,
+        cy = (minY + maxY) / 2;
+      const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
+      return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
+    }
+    const sep = JwwReader.detectPageSeparators(entities, paperW);
+    if (sep) return JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep);
+    return JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Detects vertical separator lines that define page boundaries.
+   * Returns split positions (outer edges + interior separator midpoints)
+   * and the Y extent of the frame lines, or null if not enough separators found.
+   */
+  static detectPageSeparators(entities, paperW) {
+    let maxVSpan = 0;
+    for (const e of entities) {
+      if (e instanceof CadLine) {
+        const dx = Math.abs(e.endPt.x - e.startPt.x),
+          dy = Math.abs(e.endPt.y - e.startPt.y);
+        if (dx < 1.0 && dy > maxVSpan) maxVSpan = dy;
+      }
+    }
+    if (maxVSpan < 100) return null;
+    const minYSpan = maxVSpan * 0.9;
+    let xPos = [],
+      fMinY = Infinity,
+      fMaxY = -Infinity;
+    for (const e of entities) {
+      if (e instanceof CadLine) {
+        const dx = Math.abs(e.endPt.x - e.startPt.x),
+          dy = Math.abs(e.endPt.y - e.startPt.y);
+        if (dx < 1.0 && dy >= minYSpan) {
+          xPos.push((e.startPt.x + e.endPt.x) / 2);
+          const yMin = Math.min(e.startPt.y, e.endPt.y),
+            yMax = Math.max(e.startPt.y, e.endPt.y);
+          if (yMin < fMinY) fMinY = yMin;
+          if (yMax > fMaxY) fMaxY = yMax;
+        }
+      }
+    }
+    if (xPos.length < 3) return null;
+    xPos.sort((a, b) => a - b);
+    let clusters = [
+      [xPos[0]]
+    ];
+    for (let i = 1; i < xPos.length; i++) {
+      const x = xPos[i],
+        cur = clusters[clusters.length - 1];
+      if (x - cur[cur.length - 1] <= 15.0) cur.push(x);
+      else clusters.push([x]);
+    }
+    const merged = [
+      [...clusters[0]]
+    ];
+    for (let i = 1; i < clusters.length; i++) {
+      const cur = clusters[i],
+        prev = merged[merged.length - 1];
+      if (cur[0] - prev[prev.length - 1] < paperW * 0.25) prev.push(...cur);
+      else merged.push([...cur]);
+    }
+    if (merged.length < 3) return null;
+    const splits = merged.map(c => c.reduce((a, b) => a + b, 0) / c.length);
+    return {
+      splits,
+      fMinY,
+      fMaxY
+    };
+  }
+  // -------------------------------------------------------------------------------------------------
+  static createPagesFromSeparators(entities, paperW, paperH, sep) {
+    const cy = (sep.fMinY + sep.fMaxY) / 2,
+      yMin = cy - paperH / 2,
+      yMax = cy + paperH / 2;
+    const lays = [];
+    for (let i = 0; i < sep.splits.length - 1; i++) {
+      const sC = (sep.splits[i] + sep.splits[i + 1]) / 2;
+      const xMin = sC - paperW / 2,
+        xMax = sC + paperW / 2;
+      const pEnts = entities.filter(e => {
+        const b = e.bounds(),
+          ecx = (b.minX + b.maxX) / 2;
+        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && b.maxY >= yMin && b.minY <= yMax;
+      });
+      if (pEnts.length) lays.push(new PaperLayout(pEnts, new Bounds2D(xMin, yMin, xMax, yMax), new Bounds2D(xMin, yMin, xMax, yMax), [], paperW, paperH, 0));
+    }
+    return lays;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Fallback: fixed grid page tiling with area coverage filtering.
+   */
+  static createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY) {
+    const iMin = Math.floor((minX + paperW / 2) / paperW),
+      iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
+    const jMin = Math.floor((minY + paperH / 2) / paperH),
+      jMax = Math.floor((maxY + paperH / 2 - 0.001) / paperH);
+    const lays = [];
+    for (let j = jMax; j >= jMin; j--) {
+      for (let i = iMin; i <= iMax; i++) {
+        const pMinX = i * paperW - paperW / 2,
+          pMinY = j * paperH - paperH / 2,
+          pMaxX = pMinX + paperW,
+          pMaxY = pMinY + paperH;
+        const pEnts = entities.filter(e => {
+          const b = e.bounds();
+          return b.maxX >= pMinX && b.minX <= pMaxX && b.maxY >= pMinY && b.minY <= pMaxY;
+        });
+        if (pEnts.length) {
+          let emx = Infinity,
+            eMx = -Infinity,
+            emy = Infinity,
+            eMy = -Infinity;
+          for (const e of pEnts) {
+            const b = e.bounds(),
+              cx1 = Math.max(b.minX, pMinX),
+              cy1 = Math.max(b.minY, pMinY),
+              cx2 = Math.min(b.maxX, pMaxX),
+              cy2 = Math.min(b.maxY, pMaxY);
+            if (cx1 <= cx2 && cy1 <= cy2) {
+              if (cx1 < emx) emx = cx1;
+              if (cx2 > eMx) eMx = cx2;
+              if (cy1 < emy) emy = cy1;
+              if (cy2 > eMy) eMy = cy2;
+            }
+          }
+          if (((eMx - emx) * (eMy - emy)) / (paperW * paperH) >= 0.10) {
+            lays.push(new PaperLayout(pEnts, new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), [], paperW, paperH, 0));
+          }
+        }
+      }
+    }
+    return lays;
+  }
+}

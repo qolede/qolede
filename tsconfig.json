@@ -1,0 +1,17 @@
+{
+  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。まだ JS のまま checkJs で検査する。",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"],
+    "types": ["vite/client"],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["src/cad-engine/**/*", "src/tiff/**/*", "src/entry/**/*", "types/*.d.ts"],
+  "exclude": ["src/cad-engine/ezjww-glue.js"]
+}

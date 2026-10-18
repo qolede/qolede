@@ -1,385 +1,386 @@
-      // =================================================================================================
-      /**
-       * Post-processing logic shared between DxfReader and DwgReader.
-       * Operates on parsed CadEntities to deduplicate dimension texts,
-       * resolve vertical text styles, detect paper layouts, and expand blocks.
-       */
-      class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.java
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Removes near-duplicate CadText entities that have the same text value
-         * and are within a proximity threshold. Common with orphaned dimension blocks
-         * that contain redundant measurements.
-         * Uses a height-relative threshold so larger text gets a wider dedup radius.
-         */
-        static deduplicateDimensionTexts(entities) {
-          const texts = entities.filter(e => e instanceof CadText && e.text());
-          const n = texts.length;
-          if (n < 2) return;
-          // 【性能改善 0.185】0.184 までは全部の組を比べていた (文字 2 万件で 30 秒ほど。図面の
-          // 解析の制限時間を超えることがあった)。結果は変えずに、比べる相手を近くのものに絞る。
-          //   ・C = 文字の高さの 95 パーセンタイル × 5 の升目に分ける。両方とも高さ × 5 が C 以下
-          //     (= 閾値が C 以下) の組は、隣り合う升目 (3 × 3) の中にしかいない。
-          //   ・高さ × 5 が C を超える文字 (と位置・高さが数でないもの) は「大」として、
-          //     どの文字とも比べる (数は全体の 5% ほど)。
-          //   ・比べる順番 (i が小さい方から、相手も小さい順) は 0.184 と同じにしてある。
-          const px = new Float64Array(n), py = new Float64Array(n), hh = new Float64Array(n), str = new Array(n);
-          for (let i = 0; i < n; i++) {
-            const t = texts[i], p = t.effectivePosition();
-            px[i] = p.x; py[i] = p.y; hh[i] = Math.max(t.height(), 0.001); str[i] = t.text();
-          }
-          const hs = [];
-          for (let i = 0; i < n; i++) if (isFinite(hh[i])) hs.push(hh[i]);
-          hs.sort((a, b) => a - b);
-          const C = hs.length ? hs[Math.floor((hs.length - 1) * 0.95)] * 5 : NaN;
-          const isBig = (i) => !(hh[i] * 5 <= C) || !isFinite(px[i]) || !isFinite(py[i]) || !isFinite(px[i] / C) || !isFinite(py[i] / C);
-          const big = [], cells = new Map();
-          const cellOf = (i) => Math.floor(px[i] / C) + ',' + Math.floor(py[i] / C);
-          for (let i = 0; i < n; i++) {
-            if (isBig(i)) { big.push(i); continue; }
-            const k = cellOf(i);
-            let c = cells.get(k);
-            if (!c) cells.set(k, c = []);
-            c.push(i);
-          }
-          const removed = new Uint8Array(n);
-          const test = (i, j) => {
-            if (removed[j]) return;
-            const threshold = Math.max(hh[i], hh[j]) * 5;
-            const dx = px[i] - px[j], dy = py[i] - py[j];
-            if ((dx * dx + dy * dy) < threshold * threshold &&
-              (str[i] === str[j] || this.areNumericNearDuplicates(str[i], str[j]))) {
-              removed[j] = 1;
-            }
-          };
-          for (let i = 0; i < n; i++) {
-            if (removed[i]) continue;
-            if (isBig(i)) { for (let j = i + 1; j < n; j++) test(i, j); continue; }
-            const cx = Math.floor(px[i] / C), cy = Math.floor(py[i] / C);
-            const cand = [];
-            for (let ax = -1; ax <= 1; ax++) {
-              for (let ay = -1; ay <= 1; ay++) {
-                const c = cells.get((cx + ax) + ',' + (cy + ay));
-                if (c) for (const j of c) if (j > i) cand.push(j);
-              }
-            }
-            for (const j of big) if (j > i) cand.push(j);
-            cand.sort((a, b) => a - b);
-            for (const j of cand) test(i, j);
-          }
-          // 【重大修正】以前はfilter()した新しい配列を「返す」だけで、6箇所ある呼び出し元が
-          // 全て戻り値を受け取っていなかったため、重複除去が実質どこでも効いていなかった。
-          // mathacad(Java)のentities.removeAll(toRemove)と同様、配列そのものを破壊的に変更する。
-          // (【変更 0.185】splice を 1 件ずつ呼ぶと、消す数が多いとき遅いので、詰め直す形にした)
-          const toRemove = new Set();
-          for (let i = 0; i < n; i++) if (removed[i]) toRemove.add(texts[i]);
-          if (toRemove.size > 0) {
-            let w = 0;
-            for (let i = 0; i < entities.length; i++) if (!toRemove.has(entities[i])) entities[w++] = entities[i];
-            entities.length = w;
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Checks if two text strings represent the same numeric dimension value
-         * within a small tolerance (1% relative difference).
-         */
-        static areNumericNearDuplicates(textA, textB) {
-          const a = textA.replace(/[()（）]/g, "").trim(),
-            b = textB.replace(/[()（）]/g, "").trim();
-          // 【修正 0.209】文字列の全体が数のときだけ比べる。0.208 は parseFloat で先頭の数だけを見ていたので、
-          // 近くにある「1,500」と「1,800」、「2-D13」と「2-D16」、「1:100」と「1:50」を同じ文字とみなして片方を消していた。
-          const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)$/;
-          const ca = a.replace(/,/g, ''), cb = b.replace(/,/g, '');
-          if (!NUM.test(ca) || !NUM.test(cb)) return false;
-          const valA = parseFloat(ca),
-            valB = parseFloat(cb);
-          if (isNaN(valA) || isNaN(valB)) return false;
-          return valA === 0 && valB === 0 ? true : Math.abs(valA - valB) / Math.max(Math.abs(valA), Math.abs(valB)) < 0.01;
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Fills in dimension text in *D blocks.
-         * DWG files often store empty MTEXT in dimension blocks, with the actual
-         * measurement value only computable from the definition points.
-         * This method:
-         * 1. Computes dimension measurement from definition points (CadPoint on "Defpoints" layer)
-         * 2. Replaces empty MTEXT text with the computed measurement
-         * 3. Adds MTEXT to blocks that have no text entity
-         */
-        // mathacad/reader/DocumentPostProcessor.java: formatMeasurement()
-        static formatMeasurement(value) {
-          if (value === Math.floor(value) && isFinite(value)) {
-            return String(Math.trunc(value));
-          }
-          let s = value.toFixed(4);
-          if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-          return s;
-        }
-        // -------------------------------------------------------------------------------------------------
-        // mathacad/reader/DocumentPostProcessor.java: estimateDimTextHeight()
-        static estimateDimTextHeight(block) {
-          for (const e of block.entities()) {
-            if (e instanceof CadMtext && e.h > 0) return e.h;
-          }
-          let totalLength = 0,
-            lineCount = 0;
-          for (const e of block.entities()) {
-            if (e instanceof CadLine) {
-              const dx = e.endPt.x - e.startPt.x,
-                dy = e.endPt.y - e.startPt.y;
-              totalLength += Math.sqrt(dx * dx + dy * dy);
-              lineCount++;
-            }
-          }
-          if (lineCount > 0) return (totalLength / lineCount) * 0.02;
-          return 2.5;
-        }
-        // -------------------------------------------------------------------------------------------------
-        static fillDimensionBlockText(entities, blocks) {
-          for (const e of entities) {
-            if (!(e instanceof CadDimension)) continue;
-            const block = blocks[e.blockName()];
-            if (!block) continue;
-            const defPoints = block.entities().filter(be => be instanceof CadPoint).map(pt => pt.pos);
-            let measurement = null;
-            if (defPoints.length >= 2) {
-              const dx = defPoints[1].x - defPoints[0].x,
-                dy = defPoints[1].y - defPoints[0].y;
-              measurement = this.formatMeasurement(Math.sqrt(dx * dx + dy * dy));
-            }
-            if (!measurement) continue; // mathacadは計測値を算出できない場合その寸法をスキップする
-            let dimText = e.dimensionText();
-            if (!dimText || dimText === "<>") dimText = measurement;
-            let hasMtext = false,
-              needsTextFill = false;
-            for (const be of block.entities()) {
-              if (be instanceof CadMtext) {
-                hasMtext = true;
-                if (!be.text()) needsTextFill = true;
-              }
-            }
-            if (needsTextFill) {
-              const newEnts = block.entities().map(be => {
-                if (be instanceof CadMtext && !be.text()) {
-                  return new CadMtext(be.pos, be.h, dimText, be.rot, be.refW, be.ap, be.style, be._props);
-                }
-                return be;
-              });
-              blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), newEnts);
-            } else if (!hasMtext) {
-              const textHeight = this.estimateDimTextHeight(block);
-              blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(e.textMidpoint(), textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
-            }
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Collects block names that are referenced by entities (DIMENSION or INSERT).
-         */
-        static collectReferencedBlockNames(entities, blocks) {
-          const referenced = new Set();
-          for (const e of entities) {
-            // 【重大修正・解消済み】CadInsertには以前blockName()というメソッドが無く、
-            // e.blockName()を呼ぶと必ず例外が発生していた(CadInsertを含むドキュメントで
-            // 常にクラッシュ)。現在はCadInsertにもblockName()を追加済み。
-            if (e instanceof CadDimension) referenced.add(e.blockName());
-            else if (e instanceof CadInsert) referenced.add(e.blockName());
-          }
-          return referenced;
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Expands orphaned dimension blocks (*D##) that aren't referenced by DIMENSION entities
-         * into the entity list. Also recursively resolves nested INSERTs.
-         */
-        static expandOrphanedDimensionBlocks(entities, blocks, referencedBlocks) {
-          for (const [name, block] of Object.entries(blocks)) {
-            if (name.startsWith("*D") && !referencedBlocks.has(name)) for (const x of this.transformInsertEntities(new CadInsert(name, new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), block, blocks, 0)) entities.push(x);
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        /**
-         * Sets the verticalStyle flag on CadText entities whose styleName
-         * is in the given set of vertical text styles.
-         * mathacad/reader/DocumentPostProcessor.java: resolveVerticalStyles()
-         */
-        static resolveVerticalStyles(entities, verticalStyles) {
-          if (!verticalStyles || verticalStyles.size === 0) return;
-          for (let i = 0; i < entities.length; i++) {
-            const t = entities[i];
-            if (t instanceof CadText && t.style && verticalStyles.has(t.style) && !t.isVert) {
-              const nt = new CadText(t.pos, t.h, t.txt, t.rot, t.wf, t.style, t.ha, t.va, t.alignPt, true, t._props);
-              // 【修正 0.131】ここは要素を作り直す関数なので、渡し忘れた属性は黙って消える。
-              // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃えておく
-              // (文字列長 fitW・字間 fitSp は、SXF の等幅組版に描画側が使う)。
-              // 現状このメソッドは呼び出し元が常に空集合を渡すため到達しないが、
-              // 将来 DXF/DWG の縦書きスタイルを拾うようにしたときに、
-              // 0.117 と同じ落とし穴に嵌まらないようにしておく。
-              if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW;
-              if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
-              entities[i] = nt;
-            }
-          }
-        }
-        // -------------------------------------------------------------------------------------------------
-        static detectPaperLayout(blocks, referencedBlocks, verticalStyles) {
-          let tb = null;
-          for (const name of ["A0WAKU", "A1WAKU", "A2WAKU", "A3WAKU", "A4WAKU", "A0", "A1", "A2", "A3", "A4"]) {
-            if (blocks[name] && !referencedBlocks.has(name) && blocks[name].entities().length) {
-              tb = blocks[name];
-              break;
-            }
-          }
-          if (!tb)
-            for (const [name, block] of Object.entries(blocks)) {
-              if (name.toUpperCase().match(/TITLE|BORDER|FRAME/) && !referencedBlocks.has(name) && block.entities().length) {
-                tb = block;
-                break;
-              }
-            }
-          if (!tb) {
-            let max = 0;
-            for (const [n, b] of Object.entries(blocks)) {
-              if (!n.startsWith("*") && !referencedBlocks.has(n) && b.entities().length > max) {
-                max = b.entities().length;
-                tb = b;
-              }
-            }
-          }
-          if (!tb) return null;
-          const tEnts = this.transformInsertEntities(new CadInsert(tb.name(), new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), tb, blocks, 0);
-          if (!tEnts.length) return null;
-          this.resolveVerticalStyles(tEnts, verticalStyles);
-          let fb = null;
-          for (const e of tEnts) {
-            if (e instanceof CadLine || e instanceof CadArc || e instanceof CadCircle || e instanceof CadPolyline) fb = fb ? fb.expand(e.bounds()) : e.bounds();
-          }
-          return fb ? new PaperLayout(tEnts, fb, fb, [], fb.width(), fb.height(), 0) : null;
-        }
-        // -------------------------------------------------------------------------------------------------
-        static transformInsertEntities(insert, block, blocks, depth, visitedNames) {
-          // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
-          // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた
-          // 最終防衛線。1回のトップレベル展開あたりの総呼び出し回数に上限を設け、
-          // サムネイル一括生成中に1つのファイルが処理キュー全体を止めてしまう
-          // ことを防ぐ。
-          if (depth === 0) { this._expandCallCount = 0; this._expandOut = 0; }
-          this._expandCallCount = (this._expandCallCount || 0) + 1;
-          if (this._expandCallCount > 100000) return [];
-          // 【追加 0.185】1 回の展開で作る図形の数にも上限 (200 万)。入れ子の部分図を何段も
-          // 重ねると、小さなファイルから何億もの図形ができてしまうため。
-          if ((this._expandOut || 0) > 2000000) return [];
-          if (depth > 10) return [];
-          // 【重大バグ修正】以前は深さ制限(10)のみで循環参照を防いでいたが、
-          // 実データ(3D_Gas_station.dwg)で、複数の異なる無名ブロックが"*U"という
-          // 同一の(切り詰められた)名前でblocks辞書に衝突し、結果として人為的な
-          // 自己参照ループが発生。分岐数が多い場合、深さ10までの展開だけでも
-          // 数百万回規模の呼び出しに達し、実質的にハングしていた。展開チェーン内で
-          // 同じブロック名が既に登場していれば真の循環とみなし、即座に打ち切る。
-          visitedNames = visitedNames || new Set();
-          if (visitedNames.has(insert.blockName())) return [];
-          const nextVisited = new Set(visitedNames);
-          nextVisited.add(insert.blockName());
-          const result = [],
-            rotRad = insert.rotation() * Math.PI / 180,
-            cos = Math.cos(rotRad),
-            sin = Math.sin(rotRad);
-          // 【機能追加 v0.90】ブロック内エンティティの色が ByBlock (ACI 0) の場合、
-          // AutoCAD の仕様では挿入(INSERT)側の色を使う。CadColor 導入により
-          // ByBlock を判定できるようになったので、展開時に解決しておく。
-          const resolveByBlock = (p) => {
-            if (!p || !p.color || !p.color.isByBlock || !p.color.isByBlock()) return p;
-            const np = EntityProperties.of(p.handle, p.layerName, insert.properties().color, p.lineTypeName, p.lineWeightMm);
-            np.sxfColorCode = p.sxfColorCode;
-            np.penAttr = p.penAttr;
-            np.penNumber = p.penNumber;
-            return np;
-          };
-          for (const e0 of block.entities()) {
-            const e = e0;
-            // 【修正 0.185】result.push(...配列) は、要素が十数万を超えると呼び出しの上限を超えて
-            // 描画全体が失敗したので、1 つずつ足す。
-            if (e instanceof CadInsert && blocks[e.blockName()]) for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) result.push(x);
-            else {
-              const tp = (pt) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
-              if (e instanceof CadLine) {
-                result.push(new CadLine(tp(e.startPt), tp(e.endPt), resolveByBlock(e._props)));
-              } else if (e instanceof CadCircle) {
-                result.push(new CadCircle(tp(e.centerPt), e.r * Math.abs(insert.xScale()), resolveByBlock(e._props)));
-              } else if (e instanceof CadArc) {
-                // 【重大修正】mathacad(DocumentPostProcessor.java)はミラー配置
-                // (xScaleとyScaleの符号が異なる場合)で開始・終了角度を負反転+入替する。
-                // 以前はこの処理が無く、ミラー配置されたブロック内の円弧(ドア開き等の
-                // 左右反転コピーでよく使われる)が本来の掃引角ではなく補角側で描画され、
-                // 270°のような大きく膨らんだ弧として現れていた。
-                // 【修正 0.185】鏡像のときに「角度の入れ替え」と「回る向きの反転」を両方していたため、
-                // 反転が 2 重になり、たとえば 0〜90° の円弧が残りの 270° 側に描かれていた。また回転の
-                // 向きと、x・y とも負 (180° 回転と同じ) の場合も合っていなかった。
-                // 角度は「円周上の点を実際に変換した先の角度」で求め、鏡像のときは掃引を逆向きにする
-                // (開始角はそのまま、掃引の向きだけ反転)。円全体 (掃引 360°) もそのまま保たれる。
-                // 0〜360° の 120 通り (鏡像・回転・向きの組み合わせ) で、変換した点と描く円弧が一致することを確かめた。
-                const rotDeg = Math.atan2(sin, cos) * 180 / Math.PI;
-                const isx = insert.xScale(), isy = insert.yScale();
-                const mirrored = isx * isy < 0;
-                const mapAng = (a) => Math.atan2(isy * Math.sin(a * Math.PI / 180), isx * Math.cos(a * Math.PI / 180)) * 180 / Math.PI + rotDeg;
-                const sa = mapAng(e.sa);
-                const ea = mirrored ? sa - (e.ea - e.sa) : sa + (e.ea - e.sa);
-                // 【修正 v0.89】第6引数 isClockwise を渡し忘れており、ブロック内の
-                // 時計回り円弧(SXF/JWWで多用)が全て反時計回りとして描画されていた。
-                // ミラー配置(スケール符号違い)では掃引方向も反転する。
-                const cwFlag = mirrored ? !e.isCw : e.isCw;
-                result.push(new CadArc(tp(e.centerPt), e.r * Math.abs(insert.xScale()), sa, ea, resolveByBlock(e._props), cwFlag));   // 【修正 0.209】ByBlock の色
-              } else if (e instanceof CadPolyline) {
-                // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する
-                const bsign = (insert.xScale() * insert.yScale() < 0) ? -1 : 1;
-                result.push(new CadPolyline(e.verticesArr.map(v => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props)));
-              } else if (e instanceof CadText) {
-                {
-                  const nt = new CadText(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
-                  // 【修正 0.103】文字列長も部分図の縮尺を受ける。
-                  if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * Math.abs(insert.xScale());
-                  if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());
-                  result.push(nt);
-                }
-              } else if (e instanceof CadMtext) {
-                result.push(new CadMtext(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.refW * Math.abs(insert.xScale()), e.ap, e.style, resolveByBlock(e._props)));
-              } else if (e instanceof CadSolid) {
-                result.push(new CadSolid(tp(e.p1), tp(e.p2), tp(e.p3), tp(e.p4), resolveByBlock(e._props)));
-              } else if (e instanceof CadPoint) {
-                result.push(new CadPoint(tp(e.pos), resolveByBlock(e._props)));
-              } else if (e instanceof CadEllipse) {
-                // majorEnd は中心からの相対ベクトルであるため、平行移動を含まない回転・スケールのみを適用する
-                const sx = insert.xScale(),
-                  sy = insert.yScale();
-                const mx = e.majorEnd.x * sx,
-                  my = e.majorEnd.y * sy;
-                const newMajorEnd = new Point2D(mx * cos - my * sin, mx * sin + my * cos);
-                // 【修正 0.185】鏡像のときは媒介変数の角度も反転する (短軸の向きが逆になるため t → -t。
-                // 反時計回りに保つため開始と終了を入れ替える)
-                const em = sx * sy < 0;
-                result.push(new CadEllipse(tp(e.centerPt), newMajorEnd, e.ratioVal, em ? -e.ep : e.sp, em ? -e.sp : e.ep, resolveByBlock(e._props)));
-              } else if (e instanceof CadSpline) {
-                result.push(new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map(tp), e.fitPts.map(tp), resolveByBlock(e._props)));
-              } else if (e instanceof CadHatch) {
-                const newAngle = e.ang + Math.atan2(sin, cos) * 180 / Math.PI;
-                const newScale = e.scl * Math.abs(insert.xScale());
-                result.push(new CadHatch(e.boundariesArr.map(loop => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props)));
-              } else if (e instanceof CadDimension) {
-                // 【修正 0.209】寸法の向き (ang) は弧度で持っている。度を足していたので、回したブロックの中の寸法が別の向きになっていた
-                const newAngle = e.ang + Math.atan2(sin, cos);
-                const newMeas = e.meas * Math.abs(insert.xScale());
-                result.push(new CadDimension(e.blkName, e.defPt ? tp(e.defPt) : null, e.txtPos ? tp(e.txtPos) : null, e.fp1 ? tp(e.fp1) : null, e.fp2 ? tp(e.fp2) : null, e.dimType, e.txt, newMeas, newAngle, resolveByBlock(e._props),
-                  // 【修正 0.103】部分図(sfig)の縮尺を寸法文字高にも適用する。
-                  // これを忘れると 1/100 の部分図の中の寸法値だけが100倍で描かれる。
-                  isFinite(e.txtH) ? e.txtH * Math.abs(insert.yScale()) : NaN,
-                  isFinite(e.txtRot) ? e.txtRot + Math.atan2(sin, cos) * 180 / Math.PI : NaN));
-              } else {
-                result.push(e);
-              }
-            }
-          }
-          this._expandOut = (this._expandOut || 0) + result.length;
-          return result;
+import { CadArc, CadBlock, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model.js';
+// =================================================================================================
+/**
+ * Post-processing logic shared between DxfReader and DwgReader.
+ * Operates on parsed CadEntities to deduplicate dimension texts,
+ * resolve vertical text styles, detect paper layouts, and expand blocks.
+ */
+export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.java
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Removes near-duplicate CadText entities that have the same text value
+   * and are within a proximity threshold. Common with orphaned dimension blocks
+   * that contain redundant measurements.
+   * Uses a height-relative threshold so larger text gets a wider dedup radius.
+   */
+  static deduplicateDimensionTexts(entities) {
+    const texts = entities.filter(e => e instanceof CadText && e.text());
+    const n = texts.length;
+    if (n < 2) return;
+    // 【性能改善 0.185】0.184 までは全部の組を比べていた (文字 2 万件で 30 秒ほど。図面の
+    // 解析の制限時間を超えることがあった)。結果は変えずに、比べる相手を近くのものに絞る。
+    //   ・C = 文字の高さの 95 パーセンタイル × 5 の升目に分ける。両方とも高さ × 5 が C 以下
+    //     (= 閾値が C 以下) の組は、隣り合う升目 (3 × 3) の中にしかいない。
+    //   ・高さ × 5 が C を超える文字 (と位置・高さが数でないもの) は「大」として、
+    //     どの文字とも比べる (数は全体の 5% ほど)。
+    //   ・比べる順番 (i が小さい方から、相手も小さい順) は 0.184 と同じにしてある。
+    const px = new Float64Array(n), py = new Float64Array(n), hh = new Float64Array(n), str = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = texts[i], p = t.effectivePosition();
+      px[i] = p.x; py[i] = p.y; hh[i] = Math.max(t.height(), 0.001); str[i] = t.text();
+    }
+    const hs = [];
+    for (let i = 0; i < n; i++) if (isFinite(hh[i])) hs.push(hh[i]);
+    hs.sort((a, b) => a - b);
+    const C = hs.length ? hs[Math.floor((hs.length - 1) * 0.95)] * 5 : NaN;
+    const isBig = (i) => !(hh[i] * 5 <= C) || !isFinite(px[i]) || !isFinite(py[i]) || !isFinite(px[i] / C) || !isFinite(py[i] / C);
+    const big = [], cells = new Map();
+    const cellOf = (i) => Math.floor(px[i] / C) + ',' + Math.floor(py[i] / C);
+    for (let i = 0; i < n; i++) {
+      if (isBig(i)) { big.push(i); continue; }
+      const k = cellOf(i);
+      let c = cells.get(k);
+      if (!c) cells.set(k, c = []);
+      c.push(i);
+    }
+    const removed = new Uint8Array(n);
+    const test = (i, j) => {
+      if (removed[j]) return;
+      const threshold = Math.max(hh[i], hh[j]) * 5;
+      const dx = px[i] - px[j], dy = py[i] - py[j];
+      if ((dx * dx + dy * dy) < threshold * threshold &&
+        (str[i] === str[j] || this.areNumericNearDuplicates(str[i], str[j]))) {
+        removed[j] = 1;
+      }
+    };
+    for (let i = 0; i < n; i++) {
+      if (removed[i]) continue;
+      if (isBig(i)) { for (let j = i + 1; j < n; j++) test(i, j); continue; }
+      const cx = Math.floor(px[i] / C), cy = Math.floor(py[i] / C);
+      const cand = [];
+      for (let ax = -1; ax <= 1; ax++) {
+        for (let ay = -1; ay <= 1; ay++) {
+          const c = cells.get((cx + ax) + ',' + (cy + ay));
+          if (c) for (const j of c) if (j > i) cand.push(j);
         }
       }
+      for (const j of big) if (j > i) cand.push(j);
+      cand.sort((a, b) => a - b);
+      for (const j of cand) test(i, j);
+    }
+    // 【重大修正】以前はfilter()した新しい配列を「返す」だけで、6箇所ある呼び出し元が
+    // 全て戻り値を受け取っていなかったため、重複除去が実質どこでも効いていなかった。
+    // mathacad(Java)のentities.removeAll(toRemove)と同様、配列そのものを破壊的に変更する。
+    // (【変更 0.185】splice を 1 件ずつ呼ぶと、消す数が多いとき遅いので、詰め直す形にした)
+    const toRemove = new Set();
+    for (let i = 0; i < n; i++) if (removed[i]) toRemove.add(texts[i]);
+    if (toRemove.size > 0) {
+      let w = 0;
+      for (let i = 0; i < entities.length; i++) if (!toRemove.has(entities[i])) entities[w++] = entities[i];
+      entities.length = w;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Checks if two text strings represent the same numeric dimension value
+   * within a small tolerance (1% relative difference).
+   */
+  static areNumericNearDuplicates(textA, textB) {
+    const a = textA.replace(/[()（）]/g, "").trim(),
+      b = textB.replace(/[()（）]/g, "").trim();
+    // 【修正 0.209】文字列の全体が数のときだけ比べる。0.208 は parseFloat で先頭の数だけを見ていたので、
+    // 近くにある「1,500」と「1,800」、「2-D13」と「2-D16」、「1:100」と「1:50」を同じ文字とみなして片方を消していた。
+    const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)$/;
+    const ca = a.replace(/,/g, ''), cb = b.replace(/,/g, '');
+    if (!NUM.test(ca) || !NUM.test(cb)) return false;
+    const valA = parseFloat(ca),
+      valB = parseFloat(cb);
+    if (isNaN(valA) || isNaN(valB)) return false;
+    return valA === 0 && valB === 0 ? true : Math.abs(valA - valB) / Math.max(Math.abs(valA), Math.abs(valB)) < 0.01;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Fills in dimension text in *D blocks.
+   * DWG files often store empty MTEXT in dimension blocks, with the actual
+   * measurement value only computable from the definition points.
+   * This method:
+   * 1. Computes dimension measurement from definition points (CadPoint on "Defpoints" layer)
+   * 2. Replaces empty MTEXT text with the computed measurement
+   * 3. Adds MTEXT to blocks that have no text entity
+   */
+  // mathacad/reader/DocumentPostProcessor.java: formatMeasurement()
+  static formatMeasurement(value) {
+    if (value === Math.floor(value) && isFinite(value)) {
+      return String(Math.trunc(value));
+    }
+    let s = value.toFixed(4);
+    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return s;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // mathacad/reader/DocumentPostProcessor.java: estimateDimTextHeight()
+  static estimateDimTextHeight(block) {
+    for (const e of block.entities()) {
+      if (e instanceof CadMtext && e.h > 0) return e.h;
+    }
+    let totalLength = 0,
+      lineCount = 0;
+    for (const e of block.entities()) {
+      if (e instanceof CadLine) {
+        const dx = e.endPt.x - e.startPt.x,
+          dy = e.endPt.y - e.startPt.y;
+        totalLength += Math.sqrt(dx * dx + dy * dy);
+        lineCount++;
+      }
+    }
+    if (lineCount > 0) return (totalLength / lineCount) * 0.02;
+    return 2.5;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static fillDimensionBlockText(entities, blocks) {
+    for (const e of entities) {
+      if (!(e instanceof CadDimension)) continue;
+      const block = blocks[e.blockName()];
+      if (!block) continue;
+      const defPoints = block.entities().filter(be => be instanceof CadPoint).map(pt => pt.pos);
+      let measurement = null;
+      if (defPoints.length >= 2) {
+        const dx = defPoints[1].x - defPoints[0].x,
+          dy = defPoints[1].y - defPoints[0].y;
+        measurement = this.formatMeasurement(Math.sqrt(dx * dx + dy * dy));
+      }
+      if (!measurement) continue; // mathacadは計測値を算出できない場合その寸法をスキップする
+      let dimText = e.dimensionText();
+      if (!dimText || dimText === "<>") dimText = measurement;
+      let hasMtext = false,
+        needsTextFill = false;
+      for (const be of block.entities()) {
+        if (be instanceof CadMtext) {
+          hasMtext = true;
+          if (!be.text()) needsTextFill = true;
+        }
+      }
+      if (needsTextFill) {
+        const newEnts = block.entities().map(be => {
+          if (be instanceof CadMtext && !be.text()) {
+            return new CadMtext(be.pos, be.h, dimText, be.rot, be.refW, be.ap, be.style, be._props);
+          }
+          return be;
+        });
+        blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), newEnts);
+      } else if (!hasMtext) {
+        const textHeight = this.estimateDimTextHeight(block);
+        blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(e.textMidpoint(), textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
+      }
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Collects block names that are referenced by entities (DIMENSION or INSERT).
+   */
+  static collectReferencedBlockNames(entities, blocks) {
+    const referenced = new Set();
+    for (const e of entities) {
+      // 【重大修正・解消済み】CadInsertには以前blockName()というメソッドが無く、
+      // e.blockName()を呼ぶと必ず例外が発生していた(CadInsertを含むドキュメントで
+      // 常にクラッシュ)。現在はCadInsertにもblockName()を追加済み。
+      if (e instanceof CadDimension) referenced.add(e.blockName());
+      else if (e instanceof CadInsert) referenced.add(e.blockName());
+    }
+    return referenced;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Expands orphaned dimension blocks (*D##) that aren't referenced by DIMENSION entities
+   * into the entity list. Also recursively resolves nested INSERTs.
+   */
+  static expandOrphanedDimensionBlocks(entities, blocks, referencedBlocks) {
+    for (const [name, block] of Object.entries(blocks)) {
+      if (name.startsWith("*D") && !referencedBlocks.has(name)) for (const x of this.transformInsertEntities(new CadInsert(name, new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), block, blocks, 0)) entities.push(x);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Sets the verticalStyle flag on CadText entities whose styleName
+   * is in the given set of vertical text styles.
+   * mathacad/reader/DocumentPostProcessor.java: resolveVerticalStyles()
+   */
+  static resolveVerticalStyles(entities, verticalStyles) {
+    if (!verticalStyles || verticalStyles.size === 0) return;
+    for (let i = 0; i < entities.length; i++) {
+      const t = entities[i];
+      if (t instanceof CadText && t.style && verticalStyles.has(t.style) && !t.isVert) {
+        const nt = new CadText(t.pos, t.h, t.txt, t.rot, t.wf, t.style, t.ha, t.va, t.alignPt, true, t._props);
+        // 【修正 0.131】ここは要素を作り直す関数なので、渡し忘れた属性は黙って消える。
+        // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃えておく
+        // (文字列長 fitW・字間 fitSp は、SXF の等幅組版に描画側が使う)。
+        // 現状このメソッドは呼び出し元が常に空集合を渡すため到達しないが、
+        // 将来 DXF/DWG の縦書きスタイルを拾うようにしたときに、
+        // 0.117 と同じ落とし穴に嵌まらないようにしておく。
+        if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW;
+        if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
+        entities[i] = nt;
+      }
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static detectPaperLayout(blocks, referencedBlocks, verticalStyles) {
+    let tb = null;
+    for (const name of ["A0WAKU", "A1WAKU", "A2WAKU", "A3WAKU", "A4WAKU", "A0", "A1", "A2", "A3", "A4"]) {
+      if (blocks[name] && !referencedBlocks.has(name) && blocks[name].entities().length) {
+        tb = blocks[name];
+        break;
+      }
+    }
+    if (!tb)
+      for (const [name, block] of Object.entries(blocks)) {
+        if (name.toUpperCase().match(/TITLE|BORDER|FRAME/) && !referencedBlocks.has(name) && block.entities().length) {
+          tb = block;
+          break;
+        }
+      }
+    if (!tb) {
+      let max = 0;
+      for (const [n, b] of Object.entries(blocks)) {
+        if (!n.startsWith("*") && !referencedBlocks.has(n) && b.entities().length > max) {
+          max = b.entities().length;
+          tb = b;
+        }
+      }
+    }
+    if (!tb) return null;
+    const tEnts = this.transformInsertEntities(new CadInsert(tb.name(), new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), tb, blocks, 0);
+    if (!tEnts.length) return null;
+    this.resolveVerticalStyles(tEnts, verticalStyles);
+    let fb = null;
+    for (const e of tEnts) {
+      if (e instanceof CadLine || e instanceof CadArc || e instanceof CadCircle || e instanceof CadPolyline) fb = fb ? fb.expand(e.bounds()) : e.bounds();
+    }
+    return fb ? new PaperLayout(tEnts, fb, fb, [], fb.width(), fb.height(), 0) : null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static transformInsertEntities(insert, block, blocks, depth, visitedNames) {
+    // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
+    // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた
+    // 最終防衛線。1回のトップレベル展開あたりの総呼び出し回数に上限を設け、
+    // サムネイル一括生成中に1つのファイルが処理キュー全体を止めてしまう
+    // ことを防ぐ。
+    if (depth === 0) { this._expandCallCount = 0; this._expandOut = 0; }
+    this._expandCallCount = (this._expandCallCount || 0) + 1;
+    if (this._expandCallCount > 100000) return [];
+    // 【追加 0.185】1 回の展開で作る図形の数にも上限 (200 万)。入れ子の部分図を何段も
+    // 重ねると、小さなファイルから何億もの図形ができてしまうため。
+    if ((this._expandOut || 0) > 2000000) return [];
+    if (depth > 10) return [];
+    // 【重大バグ修正】以前は深さ制限(10)のみで循環参照を防いでいたが、
+    // 実データ(3D_Gas_station.dwg)で、複数の異なる無名ブロックが"*U"という
+    // 同一の(切り詰められた)名前でblocks辞書に衝突し、結果として人為的な
+    // 自己参照ループが発生。分岐数が多い場合、深さ10までの展開だけでも
+    // 数百万回規模の呼び出しに達し、実質的にハングしていた。展開チェーン内で
+    // 同じブロック名が既に登場していれば真の循環とみなし、即座に打ち切る。
+    visitedNames = visitedNames || new Set();
+    if (visitedNames.has(insert.blockName())) return [];
+    const nextVisited = new Set(visitedNames);
+    nextVisited.add(insert.blockName());
+    const result = [],
+      rotRad = insert.rotation() * Math.PI / 180,
+      cos = Math.cos(rotRad),
+      sin = Math.sin(rotRad);
+    // 【機能追加 v0.90】ブロック内エンティティの色が ByBlock (ACI 0) の場合、
+    // AutoCAD の仕様では挿入(INSERT)側の色を使う。CadColor 導入により
+    // ByBlock を判定できるようになったので、展開時に解決しておく。
+    const resolveByBlock = (p) => {
+      if (!p || !p.color || !p.color.isByBlock || !p.color.isByBlock()) return p;
+      const np = EntityProperties.of(p.handle, p.layerName, insert.properties().color, p.lineTypeName, p.lineWeightMm);
+      np.sxfColorCode = p.sxfColorCode;
+      np.penAttr = p.penAttr;
+      np.penNumber = p.penNumber;
+      return np;
+    };
+    for (const e0 of block.entities()) {
+      const e = e0;
+      // 【修正 0.185】result.push(...配列) は、要素が十数万を超えると呼び出しの上限を超えて
+      // 描画全体が失敗したので、1 つずつ足す。
+      if (e instanceof CadInsert && blocks[e.blockName()]) for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) result.push(x);
+      else {
+        const tp = (pt) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
+        if (e instanceof CadLine) {
+          result.push(new CadLine(tp(e.startPt), tp(e.endPt), resolveByBlock(e._props)));
+        } else if (e instanceof CadCircle) {
+          result.push(new CadCircle(tp(e.centerPt), e.r * Math.abs(insert.xScale()), resolveByBlock(e._props)));
+        } else if (e instanceof CadArc) {
+          // 【重大修正】mathacad(DocumentPostProcessor.java)はミラー配置
+          // (xScaleとyScaleの符号が異なる場合)で開始・終了角度を負反転+入替する。
+          // 以前はこの処理が無く、ミラー配置されたブロック内の円弧(ドア開き等の
+          // 左右反転コピーでよく使われる)が本来の掃引角ではなく補角側で描画され、
+          // 270°のような大きく膨らんだ弧として現れていた。
+          // 【修正 0.185】鏡像のときに「角度の入れ替え」と「回る向きの反転」を両方していたため、
+          // 反転が 2 重になり、たとえば 0〜90° の円弧が残りの 270° 側に描かれていた。また回転の
+          // 向きと、x・y とも負 (180° 回転と同じ) の場合も合っていなかった。
+          // 角度は「円周上の点を実際に変換した先の角度」で求め、鏡像のときは掃引を逆向きにする
+          // (開始角はそのまま、掃引の向きだけ反転)。円全体 (掃引 360°) もそのまま保たれる。
+          // 0〜360° の 120 通り (鏡像・回転・向きの組み合わせ) で、変換した点と描く円弧が一致することを確かめた。
+          const rotDeg = Math.atan2(sin, cos) * 180 / Math.PI;
+          const isx = insert.xScale(), isy = insert.yScale();
+          const mirrored = isx * isy < 0;
+          const mapAng = (a) => Math.atan2(isy * Math.sin(a * Math.PI / 180), isx * Math.cos(a * Math.PI / 180)) * 180 / Math.PI + rotDeg;
+          const sa = mapAng(e.sa);
+          const ea = mirrored ? sa - (e.ea - e.sa) : sa + (e.ea - e.sa);
+          // 【修正 v0.89】第6引数 isClockwise を渡し忘れており、ブロック内の
+          // 時計回り円弧(SXF/JWWで多用)が全て反時計回りとして描画されていた。
+          // ミラー配置(スケール符号違い)では掃引方向も反転する。
+          const cwFlag = mirrored ? !e.isCw : e.isCw;
+          result.push(new CadArc(tp(e.centerPt), e.r * Math.abs(insert.xScale()), sa, ea, resolveByBlock(e._props), cwFlag));   // 【修正 0.209】ByBlock の色
+        } else if (e instanceof CadPolyline) {
+          // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する
+          const bsign = (insert.xScale() * insert.yScale() < 0) ? -1 : 1;
+          result.push(new CadPolyline(e.verticesArr.map(v => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props)));
+        } else if (e instanceof CadText) {
+          {
+            const nt = new CadText(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
+            // 【修正 0.103】文字列長も部分図の縮尺を受ける。
+            if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * Math.abs(insert.xScale());
+            if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());
+            result.push(nt);
+          }
+        } else if (e instanceof CadMtext) {
+          result.push(new CadMtext(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.refW * Math.abs(insert.xScale()), e.ap, e.style, resolveByBlock(e._props)));
+        } else if (e instanceof CadSolid) {
+          result.push(new CadSolid(tp(e.p1), tp(e.p2), tp(e.p3), tp(e.p4), resolveByBlock(e._props)));
+        } else if (e instanceof CadPoint) {
+          result.push(new CadPoint(tp(e.pos), resolveByBlock(e._props)));
+        } else if (e instanceof CadEllipse) {
+          // majorEnd は中心からの相対ベクトルであるため、平行移動を含まない回転・スケールのみを適用する
+          const sx = insert.xScale(),
+            sy = insert.yScale();
+          const mx = e.majorEnd.x * sx,
+            my = e.majorEnd.y * sy;
+          const newMajorEnd = new Point2D(mx * cos - my * sin, mx * sin + my * cos);
+          // 【修正 0.185】鏡像のときは媒介変数の角度も反転する (短軸の向きが逆になるため t → -t。
+          // 反時計回りに保つため開始と終了を入れ替える)
+          const em = sx * sy < 0;
+          result.push(new CadEllipse(tp(e.centerPt), newMajorEnd, e.ratioVal, em ? -e.ep : e.sp, em ? -e.sp : e.ep, resolveByBlock(e._props)));
+        } else if (e instanceof CadSpline) {
+          result.push(new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map(tp), e.fitPts.map(tp), resolveByBlock(e._props)));
+        } else if (e instanceof CadHatch) {
+          const newAngle = e.ang + Math.atan2(sin, cos) * 180 / Math.PI;
+          const newScale = e.scl * Math.abs(insert.xScale());
+          result.push(new CadHatch(e.boundariesArr.map(loop => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props)));
+        } else if (e instanceof CadDimension) {
+          // 【修正 0.209】寸法の向き (ang) は弧度で持っている。度を足していたので、回したブロックの中の寸法が別の向きになっていた
+          const newAngle = e.ang + Math.atan2(sin, cos);
+          const newMeas = e.meas * Math.abs(insert.xScale());
+          result.push(new CadDimension(e.blkName, e.defPt ? tp(e.defPt) : null, e.txtPos ? tp(e.txtPos) : null, e.fp1 ? tp(e.fp1) : null, e.fp2 ? tp(e.fp2) : null, e.dimType, e.txt, newMeas, newAngle, resolveByBlock(e._props),
+            // 【修正 0.103】部分図(sfig)の縮尺を寸法文字高にも適用する。
+            // これを忘れると 1/100 の部分図の中の寸法値だけが100倍で描かれる。
+            isFinite(e.txtH) ? e.txtH * Math.abs(insert.yScale()) : NaN,
+            isFinite(e.txtRot) ? e.txtRot + Math.atan2(sin, cos) * 180 / Math.PI : NaN));
+        } else {
+          result.push(e);
+        }
+      }
+    }
+    this._expandOut = (this._expandOut || 0) + result.length;
+    return result;
+  }
+}

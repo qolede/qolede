@@ -1,8 +1,8 @@
 // CAD 解析の Worker。【追加 0.288】0.287 までは本体の getCadWorkerUrl() が文字でつないで作っていたもの。
-// 読み取り部 (virtual:qd-cad-engine) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
+// 読み取り部 (./index.js。0.293 からファイルごとのモジュール) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
 // 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
 // 文字として実行し、JwcReader を取り出す。
-import * as E from 'virtual:qd-cad-engine';
+import * as E from './index.js';
 import ezjwwGlue from './ezjww-glue.js?raw';
 
 Object.assign(self, E);

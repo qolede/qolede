@@ -66,3 +66,18 @@ if (process.argv.includes('--list')) {
   console.log('-- ファイル別'); for (const [k, v] of by('file')) console.log(String(v).padStart(6) + '  ' + k);
   console.log('-- 種類別 (上位 15)'); for (const [k, v] of by('code').slice(0, 15)) console.log(String(v).padStart(6) + '  ' + k + '  ' + errs.find(e => e.code === k).msg.slice(0, 90));
 }
+
+// 【追加 0.293】ファイルごとの本当のモジュールになった所 (src/cad-engine など) は、tsconfig.json で検査する
+{
+  let out2 = '';
+  try { execFileSync(process.execPath, [path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 1 << 28 }); }
+  catch (e) { out2 = (e.stdout || '') + (e.stderr || ''); }
+  const lines = out2.split('\n').filter(l => / error TS\d+/.test(l));
+  if (process.argv.includes('--list')) for (const l of lines) console.log(l.replace(/\((\d+),\d+\)/, ':$1'));
+  else {
+    const byFile = {};
+    for (const l of lines) { const f = l.split('(')[0]; byFile[f] = (byFile[f] || 0) + 1; }
+    console.log('-- モジュール (tsconfig.json): エラー ' + lines.length + ' 件');
+    for (const [k, v] of Object.entries(byFile).sort((a, b) => b[1] - a[1])) console.log(String(v).padStart(6) + '  ' + k);
+  }
+}
