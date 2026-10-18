@@ -320,7 +320,7 @@ export const TouchUI: any = {
       e.stopPropagation();
       const open = pop.hidden;
       pop.hidden = !open;
-      btn.classList.toggle('active', open);
+      btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
       btn.setAttribute('aria-expanded', String(open));
     });
     document.addEventListener('pointerdown', (e) => {

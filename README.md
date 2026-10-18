@@ -90,6 +90,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 ```
 node tests/regress/smoke.mjs <HTML>  # 操作の煙試験 (ボタン・キーを一通り押して、ページのエラーが出ないか)
+node tests/regress/styles-compare.mjs <前の HTML> <新しい HTML>  # 13 の場面の全要素の計算後のスタイルを比べる (CSS を直したとき)
+node tools/css-dedupe.mjs src/styles/app.css [--dry]  # 同じセレクタの重複を、見た目を変えずにまとめる
 npm run typecheck        # TypeScript で型を検査する (コードは変えない。--list で全件を src/ の行で出す)
                          #   つないで使う所 (app・office-core など) と、tsconfig.json のモジュール (cad-engine など) の両方
 node tools/deps.mjs <フォルダ>  # つないで使うフォルダの、ファイルの間の依存を調べる (モジュールに分ける前に)
