@@ -3,8 +3,8 @@
 // 今は読み取り部を ES モジュール (src/cad-engine/。0.293 からファイルごとに import / export を持つ) にし、Worker は Vite が組み立てる (src/cad-engine/worker.js)。
 // 本体 (CadRenderer の復元・描画) と OfficeCore (ZIP の展開に SxfZipReader) は、今までどおり名前だけで使うので、
 // 読み取り部の宣言をすべて window に載せる。
-import * as CadEngine from '../cad-engine/index.js';
-import CadWorker from '../cad-engine/worker.js?worker&inline';
+import * as CadEngine from '../cad-engine/index';
+import CadWorker from '../cad-engine/worker.ts?worker&inline';
 
 Object.assign(globalThis, CadEngine);
 globalThis.QdCadWorker = CadWorker;

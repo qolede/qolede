@@ -1,6 +1,6 @@
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model.js';
-import { DocumentPostProcessor } from './01-post-process.js';
-import { SxfHatchParser } from './04-sxf-hatch.js';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { DocumentPostProcessor } from './01-post-process';
+import { SxfHatchParser } from './04-sxf-hatch';
 // =================================================================================================
 export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // -------------------------------------------------------------------------------------------------
@@ -281,7 +281,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
 export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   static ARC_SEGMENTS = 32;
   // -------------------------------------------------------------------------------------------------
-  static convert(features, headerVars) {
+  static convert(features, headerVars?) {
     const layers = {
       '0': CadLayer.defaultLayer()
     };

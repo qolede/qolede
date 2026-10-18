@@ -1,5 +1,5 @@
-import { SfcReader } from './02-sxf.js';
-import { P21Reader } from './03-p21.js';
+import { SfcReader } from './02-sxf';
+import { P21Reader } from './03-p21';
 // =================================================================================================
 /**
  * 【新設 0.142】SFZ / P2Z (ZIP 圧縮された SXF) を読む。

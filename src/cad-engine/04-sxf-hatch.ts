@@ -1,6 +1,6 @@
-import { CadCircle, CadHatch, CadLine, CadPolyline, Point2D } from './00-model.js';
-import { SxfConstants } from './02-sxf.js';
-import { P21Ap202Parser, P21Reader } from './03-p21.js';
+import { CadCircle, CadHatch, CadLine, CadPolyline, Point2D } from './00-model';
+import { SxfConstants } from './02-sxf';
+import { P21Ap202Parser, P21Reader } from './03-p21';
 // =================================================================================================
 // =================================================================================================
 /**

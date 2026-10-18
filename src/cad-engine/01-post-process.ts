@@ -1,4 +1,4 @@
-import { CadArc, CadBlock, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model.js';
+import { CadArc, CadBlock, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model';
 // =================================================================================================
 /**
  * Post-processing logic shared between DxfReader and DwgReader.
@@ -6,6 +6,9 @@ import { CadArc, CadBlock, CadCircle, CadDimension, CadDocument, CadEllipse, Cad
  * resolve vertical text styles, detect paper layouts, and expand blocks.
  */
 export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.java
+  // 【追加 0.294】TypeScript のための値の宣言 (静的な値。式の展開の数を数える)
+  declare static _expandOut: number;
+  declare static _expandCallCount: number;
   // -------------------------------------------------------------------------------------------------
   /**
    * Removes near-duplicate CadText entities that have the same text value
@@ -233,7 +236,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       }
     }
     if (!tb)
-      for (const [name, block] of Object.entries(blocks)) {
+      for (const [name, block] of Object.entries(blocks) as [string, any][]) {
         if (name.toUpperCase().match(/TITLE|BORDER|FRAME/) && !referencedBlocks.has(name) && block.entities().length) {
           tb = block;
           break;
@@ -241,7 +244,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       }
     if (!tb) {
       let max = 0;
-      for (const [n, b] of Object.entries(blocks)) {
+      for (const [n, b] of Object.entries(blocks) as [string, any][]) {
         if (!n.startsWith("*") && !referencedBlocks.has(n) && b.entities().length > max) {
           max = b.entities().length;
           tb = b;
@@ -259,7 +262,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     return fb ? new PaperLayout(tEnts, fb, fb, [], fb.width(), fb.height(), 0) : null;
   }
   // -------------------------------------------------------------------------------------------------
-  static transformInsertEntities(insert, block, blocks, depth, visitedNames) {
+  static transformInsertEntities(insert, block, blocks, depth, visitedNames?) {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
     // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた
     // 最終防衛線。1回のトップレベル展開あたりの総呼び出し回数に上限を設け、

@@ -1,6 +1,6 @@
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model.js';
-import { DocumentPostProcessor } from './01-post-process.js';
-import { DwgHelpers } from './06-dwg.js';
+import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { DocumentPostProcessor } from './01-post-process';
+import { DwgHelpers } from './06-dwg';
 // =================================================================================================
 /**
  * Reads DXF ASCII files and produces a CadDocument.
@@ -985,7 +985,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         lay
       });
     }
-    for (const [bName, blk] of Object.entries(blocks)) {
+    for (const [bName, blk] of Object.entries(blocks) as [string, any][]) {
       if (!bName.startsWith("*Paper_Space") || bName === "*Paper_Space") continue;
       const sz = sMap[bName],
         lay = build(blk.entities(), vpMap[bName] || [], sz);

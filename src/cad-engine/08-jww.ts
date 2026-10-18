@@ -1,5 +1,5 @@
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model.js';
-import { DocumentPostProcessor } from './01-post-process.js';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { DocumentPostProcessor } from './01-post-process';
 // =================================================================================================
 /**
  * Low-level binary reader for JWW (Jw_cad) files.
@@ -7,6 +7,9 @@ import { DocumentPostProcessor } from './01-post-process.js';
  * Strings are encoded in Shift_JIS (with UTF-8 fallback validation).
  */
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare view: DataView<any>;
+  declare pos: number;
   // -------------------------------------------------------------------------------------------------
   constructor(buffer) {
     this.view = new DataView(buffer);
@@ -144,6 +147,9 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
 }
 // =================================================================================================
 export class MfcClassTracker {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare mapCount: number;
+  declare classAtIndex: {};
   // -------------------------------------------------------------------------------------------------
   constructor() {
     this.mapCount = 1;

@@ -31,7 +31,8 @@ self.onmessage = async function(e) {
          if (small) { small.width = 0; small.height = 0; }
        }
      }
-    self.postMessage({
+    // 【変更 0.294】Worker の postMessage (渡すものの一覧つき)。型検査が window の postMessage と取り違えないよう any で呼ぶ
+    /** @type {any} */ (self).postMessage({
       success: true, width: r.width, height: r.height,
       pageCount: r.pageCount, pageIndex: r.pageIndex,
       info: r.info, rgba: r.rgba

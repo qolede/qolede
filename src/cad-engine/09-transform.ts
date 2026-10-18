@@ -1,9 +1,14 @@
-import { Bounds2D, Point2D } from './00-model.js';
+import { Bounds2D, Point2D } from './00-model';
 // =================================================================================================
 /**
  * Evaluates B-spline curves using De Boor's algorithm.
  */
 export class CoordinateTransform { // mathacad/transform/CoordinateTransform.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare offsetX: any;
+  declare offsetY: any;
+  declare maxY: any;
+  declare scale: any;
   // 引数の形からJavaの3つのコンストラクタ((bounds,margin,scale) / (bounds,margin) / (offsetX,offsetY,maxY,scale))
   // を判別する。(offsetX,offsetY,maxY,scale)はJavaではprivateでforModelInPaper()/forViewport()専用。
   constructor(a, b, c, d) {

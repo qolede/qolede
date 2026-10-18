@@ -1,6 +1,6 @@
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model.js';
-import { DocumentPostProcessor } from './01-post-process.js';
-import { SxfConstants, SxfFeatureParser } from './02-sxf.js';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { DocumentPostProcessor } from './01-post-process';
+import { SxfConstants, SxfFeatureParser } from './02-sxf';
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**

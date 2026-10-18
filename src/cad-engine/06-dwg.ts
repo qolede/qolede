@@ -1,9 +1,19 @@
-import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model.js';
-import { DocumentPostProcessor } from './01-post-process.js';
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { DocumentPostProcessor } from './01-post-process';
 // =================================================================================================
 // ====== DWG Shared Utilities ======
 // =================================================================================================
 export class BaseDwgParser {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare objectMap: any;
+  declare isR2013: any;
+  declare objectsData: any;
+  declare layerCtrl: any;
+  declare insertHasAttribs: any;
+  declare insertOwnedObjectCount: any;
+  declare _layerNameCache: any;
+  declare _lineTypeNameCache: any;
+  declare _blockHeaderNameCache: any;
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】バージョンごとに異なるオブジェクト読み取り手段を統一する
   // 共通ヘルパー。Dwg2004Parserのthis.createObjReader(offset)はDwgBitReaderを
@@ -12,8 +22,8 @@ export class BaseDwgParser {
   // (エンティティ解析フローの都合上)。この違いをdsAlreadyConsumedで
   // 呼び出し側に伝え、二重読み取りによるビット位置ずれを防ぐ。
   getObjectReaderAndType(offset) {
-    if (this.createObjReader) {
-      const r = this.createObjReader(offset);
+    if ((this as any).createObjReader) {
+      const r = (this as any).createObjReader(offset);   // 【変更 0.294】派生クラス (Dwg2004Parser) が持つ
       // 【v0.91】ハンドルセクションへジャンプできるよう、type を読む前の
       // ビット位置(objectDataStart 相当)を控えておく。
       const start0 = r.position();
@@ -28,7 +38,7 @@ export class BaseDwgParser {
         ds: 0
       };
     }
-    const ctx = this.createObjCtx(offset);
+    const ctx = (this as any).createObjCtx(offset);   // 【変更 0.294】派生クラス (Dwg2007/2010Parser) が持つ
     // 【重大バグ修正】Dwg2010ParserのcreateObjCtxは、type+dsだけでなく
     // selfHandle(自己ハンドル)とEED(拡張エンティティデータ)のスキップまで
     // 内部で既に消費している(2007版はtype+dsのみ)。この違いを区別しないと、
@@ -743,6 +753,13 @@ export class BaseDwgParser {
 }
 // =================================================================================================
 export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare data: any;
+  declare bitPosition: number;
+  declare endBit: number;
+  declare textDecoder: TextDecoder;
+  declare _scratchBuf8: ArrayBuffer;
+  declare _scratchView8: DataView<ArrayBuffer>;
   // -------------------------------------------------------------------------------------------------
   constructor(data, startBit = 0, endBit = data.length * 8) {
     this.data = data;
@@ -1470,7 +1487,7 @@ export class DwgHelpers {
       let lastHandle = 0n,
         lastLoc = 0;
       while (pos < endPos) {
-        let r = 0n,
+        let r: any = 0n,   // 【変更 0.294】BigInt と数を順に入れるので any
           mulB = 1n,
           b;
         do {
@@ -1545,7 +1562,7 @@ export class DwgHelpers {
     };
     const entries = [];
     // blocks に格納されている *Paper_Space 系のブロックからペーパースペースを構築
-    for (const [bName, blk] of Object.entries(blocks)) {
+    for (const [bName, blk] of Object.entries(blocks) as [string, any][]) {
       if (!bName.toUpperCase().startsWith("*PAPER_SPACE")) continue;
       const psEnts = [];
       const viewports = [];
@@ -1671,6 +1688,18 @@ export class DwgHelpers {
  * </ul>
  */
 export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg2004Parser.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare fileBuffer: DataView<any>;
+  declare data: Uint8Array<any>;
+  declare sectionPages: any[];
+  declare objectMap: Map<any, any>;
+  declare blockCtrl: bigint;
+  declare layerCtrl: bigint;
+  declare ltypeCtrl: bigint;
+  declare psBlockHandles: any[];
+  declare psBlockKeyByHandle: Map<any, any>;
+  declare objectsData: Uint8Array<ArrayBuffer>;
+  declare textCharset: string;
   // -------------------------------------------------------------------------------------------------
   constructor(buffer) {
     super();
@@ -2105,6 +2134,17 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
  * </ul>
  */
 export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg2007Parser.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare fileBuffer: DataView<any>;
+  declare data: Uint8Array<any>;
+  declare pagesMap: Map<any, any>;
+  declare sectionInfos: any[];
+  declare objectMap: Map<any, any>;
+  declare blockCtrl: bigint;
+  declare layerCtrl: bigint;
+  declare psBlockHandles: any[];
+  declare psBlockKeyByHandle: Map<any, any>;
+  declare objectsData: Uint8Array<ArrayBuffer>;
   // -------------------------------------------------------------------------------------------------
   constructor(buffer) {
     super();
@@ -2343,7 +2383,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         pCnt = sb.getBigInt64(p + 56, true);
       p += 64;
       if (nLen < 0 || nLen > 1024) break; // 明らかに不正な値のみ本当に打ち切る
-      if (nLen === 0) continue; // 【重大バグ修正】name長0・ページ数0の空(未使用)エントリは
+      if ((nLen as any) === 0) continue;   // 【注 0.294】nLen は BigInt なので、この比べ方は成り立たない (0.293 までと同じ動きのまま)。 // 【重大バグ修正】name長0・ページ数0の空(未使用)エントリは
       // リストの終端ではなくスキップ対象。実データ(building.dwg)で、この空エントリの
       // 直後にAcDb:Header等の本来のセクションが続くケースを確認した。
       const nameBytes = new Uint8Array(secMapData.buffer, secMapData.byteOffset + p, Number(nLen));
@@ -2733,6 +2773,17 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
  * </ul>
  */
 export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg2010Parser.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare fileBuffer: DataView<any>;
+  declare data: Uint8Array<any>;
+  declare sectionPages: any[];
+  declare objectMap: Map<any, any>;
+  declare blockCtrl: bigint;
+  declare layerCtrl: bigint;
+  declare psBlockHandles: any[];
+  declare psBlockKeyByHandle: Map<any, any>;
+  declare objectsData: Uint8Array<ArrayBuffer>;
+  declare isR2013: boolean;
   // -------------------------------------------------------------------------------------------------
   constructor(buffer) {
     super();
