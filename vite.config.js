@@ -31,17 +31,19 @@ function qoledeAssemble() {
   };
 }
 
-// 【追加 0.288】CAD の読み取り (src/cad-engine/ の index.json の順) をつないで 1 つの ES モジュールにする。
-// 元は 1 つのクラシックなスクリプトだったので、ファイルの間で名前を import し合わず、同じ有効範囲のまま使う。
+// 【追加 0.288】クラシックなスクリプトだったものを、そのフォルダの index.json の順につないで 1 つの ES モジュールにする。
+// ファイルの間で名前を import し合わず、同じ有効範囲のまま使う。
 // 行頭 6 字下げのトップレベルの宣言 (class・function・const・let) を、すべて export する。
-const CAD_ID = 'virtual:qd-cad-engine';
-function qoledeCadEngine() {
-  const dir = path.join(srcDir, 'cad-engine');
+//   virtual:qd-cad-engine   … src/cad-engine/ (0.288 から)
+//   virtual:qd-office-core  … src/office-core/ (0.291 から)
+const CONCAT = { 'virtual:qd-cad-engine': 'cad-engine', 'virtual:qd-office-core': 'office-core' };
+function concatModules() {
   return {
-    name: 'qolede-cad-engine',
-    resolveId(id) { return id === CAD_ID ? '\0' + CAD_ID : null; },
+    name: 'qolede-concat-modules',
+    resolveId(id) { return CONCAT[id] ? '\0' + id : null; },
     load(id) {
-      if (id !== '\0' + CAD_ID) return null;
+      if (!id.startsWith('\0') || !CONCAT[id.slice(1)]) return null;
+      const dir = path.join(srcDir, CONCAT[id.slice(1)]);
       const { files } = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
       let code = '';
       for (const f of files) {
@@ -57,10 +59,10 @@ function qoledeCadEngine() {
 
 export default defineConfig({
   base: './',
-  plugins: [qoledeCadEngine(), qoledeAssemble(), viteSingleFile({ removeViteModuleLoader: true })],
+  plugins: [concatModules(), qoledeAssemble(), viteSingleFile({ removeViteModuleLoader: true })],
   worker: {
     format: 'iife',
-    plugins: () => [qoledeCadEngine()],
+    plugins: () => [concatModules()],
   },
   build: {
     outDir: 'dist',

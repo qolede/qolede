@@ -48,7 +48,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
 | 本体の動き | `src/scripts/app/` の分野ごとのファイル (下の表)。全部で 1 つの即時実行関数で、つなぐ順のまま分けてある |
 | CAD の読み取り | `src/cad-engine/` (0.288 から ES モジュール。`index.json` の順につないで 1 つのモジュールにし、トップレベルの宣言をすべて export する。00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `src/cad-engine/worker.js`、JWC の接続部は `ezjww-glue.js`。本体側の入口は `src/entry/cad-main.js` (読み取りの部品を window に載せる) |
-| Office・一太郎の読み取りと表示 | `src/scripts/office-core/` (00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口) |
+| Office・一太郎の読み取りと表示 | `src/office-core/` (0.291 から ES モジュール。`index.json` の順につないで 1 つのモジュールにする。00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口)。本体側の入口は `src/entry/office-main.js` (window.OfficeCore を作る) |
 | TIFF の復号 | `src/tiff/` (0.289 から Vite が組み立てる Worker。`tiff-decoder.js` が復号、`check-memory.js` が展開前のメモリの判定、`worker.js` が Worker の本体)。本体側の入口は `src/entry/tiff-main.js` |
 | PDF の表示の起動役 | `src/scripts/qd-pdfium-loader.js` |
 | サニタイザ | `src/scripts/sanitize.js` |
@@ -107,6 +107,7 @@ npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰か�
 ## Vite について
 
 - `index.html` は入れ物で、`vite.config.js` の `qolede-assemble` が `src/manifest.json` の順につないだ HTML に差し替える。出力は `vite-plugin-singlefile` で 1 ファイルになる (縮小なし)。
+- モジュールにした所 (src/cad-engine・src/tiff・src/office-core) は、Vite が束ねるときに注釈を落とす。注釈はソース (git) で読む。
 - ES モジュールの入口は、HTML の断片の中の `<script type="module" src="/src/entry/…">` (0.288 から `cad-main.js`)。Vite が束ねて、その場所にインラインで入れる。
 - `check:vite` (src/ をつないだものと Vite の出力のバイト比較) は、モジュールが入った 0.288 からは「違う」になる。確かめは回帰試験で行う。
 - `QD_PROBE=1 npm run build:vite` で `src/entry/probe.ts` (TypeScript のモジュールから Blob の Worker を起こす下調べ) を差し込める。file:// で開いて CSP の下で動くことを確かめた (`node tests/regress/probe.mjs dist/index.html`)。
