@@ -1,0 +1,16 @@
+{
+  "dir": "scripts/cad-engine-core",
+  "indent": 6,
+  "parts": [
+    ["00-model", null],
+    ["01-post-process", "class DocumentPostProcessor"],
+    ["02-sxf", "class SxfConstants"],
+    ["03-p21", "class P21Reader"],
+    ["04-sxf-hatch", "class SxfHatchParser"],
+    ["05-dxf", "class DxfReader"],
+    ["06-dwg", "class BaseDwgParser"],
+    ["07-sxf-zip", "class SxfZipReader"],
+    ["08-jww", "class JwwBinaryReader"],
+    ["09-transform", "class CoordinateTransform"]
+  ]
+}

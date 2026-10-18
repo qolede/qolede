@@ -45,15 +45,43 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 起動画面の HTML | `src/html/02-start-screen.html` |
 | 起動画面の背景・版番号の表示 | `src/scripts/landing.js` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
-| 本体の動き (フォルダの読み込み・ツリー・プレビュー・印刷・タッチ操作・信憑性確認・CAD の描画など) | `src/scripts/app.js` |
-| CAD の読み取り (DXF・DWG・SXF・P21・JWW) | `src/scripts/cad-engine-core.js` |
-| Office・一太郎の読み取りと表示 | `src/scripts/office-core.js` |
+| 本体の動き | `src/scripts/app/` の分野ごとのファイル (下の表)。全部で 1 つの即時実行関数で、つなぐ順のまま分けてある |
+| CAD の読み取り | `src/scripts/cad-engine-core/` (00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform) |
+| Office・一太郎の読み取りと表示 | `src/scripts/office-core/` (00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口) |
 | TIFF の復号 | `src/scripts/tiff-decoder-core.js` |
 | PDF の表示の起動役 | `src/scripts/qd-pdfium-loader.js` |
 | JWC の読み取りの接続部 | `src/scripts/qd-ezjww-glue.js` |
 | サニタイザ | `src/scripts/sanitize.js` |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
+
+### `src/scripts/app/` の中身
+
+| ファイル | 中身 |
+|---|---|
+| 00-prelude | 即時実行関数の始まり、トースト、表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ |
+| 01-cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
+| 02-app-state | 状態 (AppState)、履歴のボタン |
+| 03-thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
+| 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
+| 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
+| 06-preview | 表示の振り分け (PreviewStrategies)、Office・テキストの表示 |
+| 07-ref-strip | 関連の帯 (写真と参考図)、プレビューの入口 (showPreview) |
+| 08-folder-scan | フォルダの読み込み、管理 XML の読み取り |
+| 09-class-tree | 分類表示のツリー |
+| 10-tiff | TIFF の Worker と復号の呼び出し |
+| 11-file-types-records | 文字コードの推定、拡張子の分類 (FileTypeConfig)、管理 XML の記録から項目を拾う |
+| 12-navigation-refs | ← → の移動先、参考図の対応 |
+| 13-tree-view | 左のツリー (TreeView) |
+| 14-pdf-meta-auth | PDF の属性、写真の信憑性確認 (PhotoAuth・AuthList・TreeAuth) |
+| 15-file-info | 属性の表示 (FileInfo)、EXIF、SVGZ、SVG のレイヤ |
+| 16-layers-pages | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
+| 17-image-gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
+| 18-nav-status | 移動のボタンの状態、ステータスバー、表示の操作 (ViewCmd) |
+| 19-toolbar | ツールバーの配線、ツールチップ |
+| 20-touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
+| 21-print | 印刷 (PrintUI・CadPrint) |
+| 22-wiring | クリックのまとめ受け、EDelivViewer の公開、即時実行関数の終わり |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 
@@ -65,6 +93,7 @@ npm run build            # Vite を通さずに src/ をつないで dist/Qoléd
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
 npm run dev              # 開発サーバ (http://localhost)。確認は必ず組み立てた HTML を file:// で開いて行う
 npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰かが HTML を直接直してしまったときの取り込み用
+                         #   その後 node tools/split-script.mjs scripts/app.js tools/split-defs/app.json (cad-engine-core・office-core も) で分け直す
 ```
 
 ## 回帰試験

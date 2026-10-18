@@ -1,0 +1,1116 @@
+      // =================================================================================================
+      // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
+      /**
+       * Reader for P21 (ISO 10303-21 / STEP) files with SXF profile.
+       * <p>
+       * P21 is the STEP physical file format used by SXF for CAD data exchange.
+       * Features are encoded as STEP entity instances in the DATA section, optionally
+       * wrapped in SXF comment blocks (same as SFC) or as bare STEP instances.
+       * <p>
+       * The SXF profile defines entity types like DRAWING_SHEET_FEATURE, LINE_FEATURE, etc.
+       * that map to CadEntity types. Entity references (#NNN) are resolved from a
+       * global instance map.
+       * <p>
+       * Reference: ISO 10303-21 (STEP Physical File Format), SXF Ver.3.1 Specification
+       */
+      class P21Reader { // mathacad/reader/p21/P21Reader.java
+        // -------------------------------------------------------------------------------------------------
+        static async parse(buffer, fileName) {
+          const text = this.decodeText(buffer);
+          // Extract HEADER metadata
+          const headerVars = this.extractHeaderMetadata(text);
+          // Java版 P21Reader.java に準拠したモード判定
+          // Detect AP202 mode vs feature mode
+          if (text.includes("AP202_mode")) {
+            return P21Ap202Parser.parse(text, headerVars);
+          } else {
+            const instances = this.parseInstances(text);
+            // 【統一 v0.89】mathacad は SFC も P21(フィーチャーモード)も同一の
+            // SxfFeatureParser に委譲している。JS版は SxfFeatureParser と
+            // P21FeatureParser の2実装に分裂しており、対応フィーチャーや
+            // レイヤ名解決の挙動が形式ごとに食い違っていた。実装を1本化する。
+            return SxfFeatureParser.convert(instances, headerVars);
+          }
+        }
+        // -------------------------------------------------------------------------------------------------
+        static decodeText(buffer) {
+          const u8arr = new Uint8Array(buffer);
+          if (u8arr.length >= 3 && u8arr[0] === 0xEF && u8arr[1] === 0xBB && u8arr[2] === 0xBF) {
+            return new TextDecoder('utf-8').decode(u8arr.subarray(3));
+          }
+          try {
+            const utf8Text = new TextDecoder('utf-8', {
+              fatal: true
+            }).decode(buffer);
+            if (utf8Text.includes('ISO-10303-21') || utf8Text.includes('HEADER')) {
+              return utf8Text;
+            }
+          } catch (e) { ParseWarn.skip("P21Reader.decodeText", e); }
+          return new TextDecoder('shift_jis').decode(buffer);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static extractHeaderMetadata(text) {
+          const vars = {};
+          const headerStart = text.indexOf("HEADER;");
+          const headerEnd = text.indexOf("ENDSEC;", Math.max(0, headerStart));
+          if (headerStart < 0 || headerEnd < 0) return vars;
+          const header = text.substring(headerStart + 7, headerEnd);
+          const fdIdx = header.indexOf("FILE_DESCRIPTION");
+          if (fdIdx >= 0) {
+            const pStart = header.indexOf('(', fdIdx);
+            const pEnd = this.findMatchingParen(header, pStart);
+            if (pStart >= 0 && pEnd >= 0) {
+              let inner = header.substring(pStart + 1, pEnd).trim();
+              const listEnd = inner.indexOf(')');
+              if (listEnd >= 0) {
+                let desc = inner.substring(0, listEnd + 1).trim();
+                if (desc.startsWith("(")) desc = desc.substring(1);
+                if (desc.endsWith(")")) desc = desc.substring(0, desc.length - 1);
+                vars["$FILE_DESCRIPTION"] = this.unquote(desc);
+              }
+            }
+          }
+          const fnIdx = header.indexOf("FILE_NAME");
+          if (fnIdx >= 0) {
+            const pStart = header.indexOf('(', fnIdx);
+            const pEnd = this.findMatchingParen(header, pStart);
+            if (pStart >= 0 && pEnd >= 0) {
+              const inner = header.substring(pStart + 1, pEnd).trim();
+              const params = this.parseParamList(inner);
+              if (params.length > 0) vars["$FILE_NAME"] = this.stripQuotes(params[0]);
+              if (params.length > 1) vars["$FILE_DATE"] = this.stripQuotes(params[1]);
+              if (params.length > 4) vars["$PREPROCESSOR"] = this.stripQuotes(params[4]);
+              if (params.length > 5) vars["$ORIGINATING_SYSTEM"] = this.stripQuotes(params[5]);
+            }
+          }
+          const fsIdx = header.indexOf("FILE_SCHEMA");
+          if (fsIdx >= 0) {
+            const pStart = header.indexOf('(', fsIdx);
+            const pEnd = this.findMatchingParen(header, pStart);
+            if (pStart >= 0 && pEnd >= 0) {
+              let inner = header.substring(pStart + 1, pEnd).trim();
+              if (inner.startsWith("(")) inner = inner.substring(1);
+              if (inner.endsWith(")")) inner = inner.substring(0, inner.length - 1);
+              vars["$FILE_SCHEMA"] = this.stripQuotes(inner);
+            }
+          }
+          return vars;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseInstances(text) {
+          const instances = new Map();
+          const dataStart = text.indexOf("DATA;");
+          if (dataStart < 0) throw new Error("P21 file missing DATA section");
+          const dataSection = text.substring(dataStart + 5);
+          const len = dataSection.length;
+          // 【重大な性能バグ修正 0.106】P21 が全く表示されない原因。
+          //
+          // 以前はこの関数が 2 周していた。
+          //   1周目: フィーチャコメントごとに 'SXF*/' 'SXF3*/' 'SXF3.1*/' の
+          //          3 つをデータ部全体から indexOf していた。ファイル中に
+          //          出てこない綴りは毎回末尾まで走査になる。
+          //   2周目: '#' 1 個ごとに lastIndexOf('/*') と lastIndexOf('*/') で
+          //          先頭方向へ逆走査し、コメント内かどうかを判定していた。
+          //          '#' の位置が後ろになるほど走査距離が伸びる。
+          // どちらもインスタンス数×ファイル長で効くので実質 O(n²) であり、
+          // 2.4MB の P21 で解析に 19.5 秒 (プロファイル上 96.8% がこの関数)、
+          // 6MB では 30 秒のワーカータイムアウトに達して解析結果が返らず、
+          // サムネイルも主表示も何も出ない状態になっていた。
+          // (同じ内容の SFC は 0.3 秒で読めていた)
+          //
+          // コメントと素の STEP インスタンスを 1 回の前進走査で拾うように改めた。
+          // 次の '/*' と '#' の位置は控えておき、通り過ぎたときだけ探し直すので
+          // 全体で線形になる。
+          //
+          // 併せて 2 点直した。
+          //  ・終端の ';' を indexOf(';') で探していたため、文字列パラメータに
+          //    ';' を含むインスタンスが途中で切られて丸ごと捨てられていた。
+          //    引用符の内外を見ながら終端を探すようにした。
+          //  ・元の実装の優先順位 (コメント側のフィーチャが素のインスタンスに
+          //    優先する) はそのまま保つ。
+          const fromComment = new Map();
+          const plain = new Map();
+          const FEATURE_RE = /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s;
+          let pos = 0;
+          let nextC = dataSection.indexOf('/*', 0);
+          let nextH = dataSection.indexOf('#', 0);
+          while (pos < len) {
+            if (nextC >= 0 && nextC < pos) nextC = dataSection.indexOf('/*', pos);
+            if (nextH >= 0 && nextH < pos) nextH = dataSection.indexOf('#', pos);
+            if (nextC < 0 && nextH < 0) break;
+            const isComment = (nextC >= 0 && (nextH < 0 || nextC < nextH));
+            if (isComment) {
+              const close = dataSection.indexOf('*/', nextC + 2);
+              const end = (close < 0) ? len : close;
+              // コメントの中身。SXF フィーチャコメントなら
+              //   SXF\n#10 = line_feature(...)\n SXF
+              // のような形なので、位置を決め打ちせず正規表現で拾う。
+              const inner = dataSection.substring(nextC + 2, end);
+              const m = FEATURE_RE.exec(inner);
+              if (m) {
+                const id = parseInt(m[1], 10);
+                fromComment.set(id, {
+                  id: id,
+                  name: m[2],
+                  params: this.parseParamList(m[3].trim(), true)
+                });
+              }
+              pos = (close < 0) ? len : close + 2;
+              continue;
+            }
+            // 素の STEP インスタンス。引用符の中の ';' では切らない。
+            let i = nextH,
+              inStr = false;
+            while (i < len) {
+              const ch = dataSection[i];
+              if (ch === "'") {
+                // '' は文字列中のアポストロフィ
+                if (inStr && dataSection[i + 1] === "'") {
+                  i += 2;
+                  continue;
+                }
+                inStr = !inStr;
+              } else if (!inStr && ch === ';') {
+                break;
+              }
+              i++;
+            }
+            if (i >= len) break;
+            const line = dataSection.substring(nextH, i + 1).replace(/\s+/g, " ");
+            const m2 = line.match(/#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)\s*;/s);
+            if (m2) {
+              const id = parseInt(m2[1], 10);
+              if (!plain.has(id)) {
+                plain.set(id, {
+                  id: id,
+                  name: m2[2],
+                  params: this.parseParamList(m2[3].trim())
+                });
+              }
+            }
+            pos = i + 1;
+          }
+          for (const [id, v] of plain) instances.set(id, v);
+          for (const [id, v] of fromComment) instances.set(id, v);
+          return Array.from(instances.values());
+        }
+        // -------------------------------------------------------------------------------------------------
+        static findMatchingParen(text, openPos) {
+          let depth = 0,
+            inString = false;
+          for (let i = openPos; i < text.length; i++) {
+            const c = text[i];
+            if (!inString && c === '/' && i + 1 < text.length && text[i + 1] === '*') {
+              const end = text.indexOf('*/', i + 2);
+              if (end >= 0) {
+                i = end + 1;
+                continue;
+              }
+            }
+            if (c === "'" && i + 1 < text.length && text[i + 1] === "'") {
+              i++;
+              continue;
+            }
+            if (c === "'" && !inString) inString = true;
+            else if (c === "'" && inString) inString = false;
+            else if (!inString) {
+              if (c === '(') depth++;
+              else if (c === ')') {
+                depth--;
+                if (depth === 0) return i;
+              }
+            }
+          }
+          return -1;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseParamList(s, sxfQuoting = false) {
+          const result = [];
+          let depth = 0,
+            current = '',
+            inString = false;
+          for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (!inString && c === '/' && i + 1 < s.length && s[i + 1] === '*') {
+              const end = s.indexOf('*/', i + 2);
+              if (end >= 0) {
+                i = end + 1;
+                continue;
+              }
+            }
+            if (sxfQuoting && c === '\\' && i + 1 < s.length && s[i + 1] === "'") {
+              inString = !inString;
+              current += "'";
+              i++;
+              continue;
+            }
+            if (c === "'" && i + 1 < s.length && s[i + 1] === "'") {
+              current += inString ? "'" : "''";
+              i++;
+              continue;
+            }
+            if (c === "'" && !inString) {
+              inString = true;
+              current += c;
+            } else if (c === "'" && inString) {
+              inString = false;
+              current += c;
+            } else if (inString) {
+              current += c;
+            } else if (c === '(') {
+              depth++;
+              current += c;
+            } else if (c === ')') {
+              depth--;
+              if (depth < 0) break;
+              current += c;
+            } else if (c === ',' && depth === 0) {
+              result.push(current.trim());
+              current = '';
+            } else {
+              current += c;
+            }
+          }
+          if (current.trim() !== '') result.push(current.trim());
+          return result;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static stripQuotes(s) {
+          s = s.trim();
+          if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
+          return s;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static unquote(s) {
+          return this.decodeStepString(this.stripQuotes(s));
+        }
+        // -------------------------------------------------------------------------------------------------
+        static decodeStepString(s) {
+          if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
+          let sb = '';
+          let i = 0;
+          while (i < s.length) {
+            if (i === 0 && s.startsWith("\\'") && s.endsWith("\\'") && s.length >= 4) {
+              s = s.slice(2, -2);
+              continue;
+            }
+            if (s.startsWith("\\X2\\", i)) {
+              let end = s.indexOf("\\X0\\", i + 4);
+              if (end < 0) {
+                sb += s.substring(i);
+                break;
+              }
+              let hex = s.substring(i + 4, end);
+              for (let j = 0; j + 3 < hex.length; j += 4) {
+                // 【修正 0.185】16 進でない値は文字として残す (例外でファイル全体の読み込みが止まっていた)
+                const hx = hex.substring(j, j + 4);
+                sb += /^[0-9A-Fa-f]{4}$/.test(hx) ? String.fromCodePoint(parseInt(hx, 16)) : hx;
+              }
+              i = end + 4;
+            } else if (s.startsWith("\\X\\", i) && i + 5 <= s.length && /^[0-9A-Fa-f]{2}$/.test(s.substring(i + 3, i + 5))) {
+              sb += String.fromCharCode(parseInt(s.substring(i + 3, i + 5), 16));
+              i += 5;
+            } else if (s.charAt(i) === "'" && i + 1 < s.length && s.charAt(i + 1) === "'") {
+              sb += "'";
+              i += 2;
+            } else {
+              sb += s.charAt(i);
+              i++;
+            }
+          }
+          return sb;
+        }
+      }
+      // =================================================================================================
+      // P21 AP202モード専用パーサー
+      // ---- AP202 STEP parsing ----
+      class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
+        // -------------------------------------------------------------------------------------------------
+        static parse(text, headerVars) {
+          const rawInstances = new Map();
+          const complexMeta = new Map();
+          const dataStart = text.indexOf("DATA;");
+          if (dataStart < 0) throw new Error("P21 file missing DATA section");
+          this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
+          const layers = {
+            "0": CadLayer.defaultLayer()
+          };
+          const blocks = {};
+          const points = new Map();
+          const axes = new Map(),
+            axisDetails = new Map();
+          const colors = new Map(),
+            curveFonts = new Map(),
+            widths = new Map();
+          const curveStyles = new Map(),
+            styleAssignments = new Map();
+          const lineGeoms = new Map(),
+            circleGeoms = new Map(),
+            polylineGeoms = new Map();
+          const trimmedCurves = new Map(),
+            compositeSegments = new Map(),
+            compositeCurves = new Map();
+          const arrowGeoms = new Map(),
+            symbolTargets = new Map(),
+            symbolTargetScales = new Map(),
+            symbolTypeNames = new Map();
+          const textGeoms = new Map(),
+            planarExtents = new Map(),
+            textStyleColors = new Map();
+          const fillAreaBoundaries = new Map();
+          // 【追加 0.112】部分図の写像 (MAPPED_ITEM) を組み立てるための入れ物
+          const symbolRepMaps = new Map();     // SYMBOL_REPRESENTATION_MAP: id -> {originRef, repRef}
+          const subfigReps = new Map();        // DRAUGHTING_SUBFIGURE_REPRESENTATION: id -> [item refs]
+          let sheetWidth = 0,
+            sheetHeight = 0;
+          for (const inst of rawInstances.values()) {
+            if (inst.name === "CARTESIAN_POINT") {
+              const pt = this.resolveCartesianPoint(inst.params);
+              if (pt) points.set(inst.id, pt);
+            } else if (inst.name === "AXIS2_PLACEMENT_2D") {
+              const ps = inst.params;
+              if (ps.length >= 2) {
+                const pt = points.get(this.parseRef(ps[1]));
+                if (pt) {
+                  axes.set(inst.id, pt);
+                  let angle = 0;
+                  if (ps.length >= 3) {
+                    const dirInst = rawInstances.get(this.parseRef(ps[2]));
+                    if (dirInst && dirInst.name === "DIRECTION") {
+                      const dp = this.resolveDirectionXY(dirInst.params);
+                      if (dp) angle = Math.atan2(dp.y, dp.x) * 180 / Math.PI;
+                    }
+                  }
+                  axisDetails.set(inst.id, {
+                    center: pt,
+                    angleDeg: angle
+                  });
+                }
+              }
+            } else if (inst.name === "DRAUGHTING_PRE_DEFINED_COLOUR") {
+              if (inst.params.length > 0) {
+                const cname = P21Reader.unquote(inst.params[0]).toLowerCase();
+                const cmap = {
+                  "red": "#ff0000",
+                  "green": "#00ff00",
+                  "blue": "#0000ff",
+                  "yellow": "#ffff00",
+                  "cyan": "#00ffff",
+                  "magenta": "#ff00ff",
+                  "white": "#ffffff",
+                  "black": "#000000"
+                };
+                colors.set(inst.id, cmap[cname] || "#00ffff");
+              }
+            } else if (inst.name === "COLOUR_RGB") {
+              if (inst.params.length >= 4) {
+                const r = Math.round(parseFloat(inst.params[1]) * 255);
+                const g = Math.round(parseFloat(inst.params[2]) * 255);
+                const b = Math.round(parseFloat(inst.params[3]) * 255);
+                colors.set(inst.id, SxfConstants.rgbToHex(r, g, b));   // 【修正 0.209】rgb() の形は色として読めず黒になっていた
+              }
+            } else if (inst.name === "DRAUGHTING_PRE_DEFINED_CURVE_FONT") {
+              if (inst.params.length > 0) curveFonts.set(inst.id, P21Reader.unquote(inst.params[0]));
+            } else if (inst.name === "LENGTH_MEASURE_WITH_UNIT") {
+              if (inst.params.length > 0) {
+                const val = inst.params[0].trim();
+                const pStart = val.indexOf('('),
+                  pEnd = val.lastIndexOf(')');
+                if (pStart >= 0 && pEnd > pStart) widths.set(inst.id, parseFloat(val.substring(pStart + 1, pEnd)));
+              }
+            } else if (inst.name === "PLANAR_BOX") {
+              if (inst.params.length >= 3) {
+                const w = parseFloat(inst.params[1]),
+                  h = parseFloat(inst.params[2]);
+                if (w > sheetWidth) {
+                  sheetWidth = w;
+                  sheetHeight = h;
+                }
+              }
+            }
+          }
+          for (const inst of rawInstances.values()) {
+            if (inst.name === "CURVE_STYLE" && inst.params.length >= 4) {
+              curveStyles.set(inst.id, {
+                color: colors.get(this.parseRef(inst.params[3])) || "#000000",
+                lineType: curveFonts.get(this.parseRef(inst.params[1])) || "CONTINUOUS",
+                widthMm: widths.get(this.parseRef(inst.params[2])) || 0.25
+              });
+            } else if (inst.name === "PRESENTATION_STYLE_ASSIGNMENT" && inst.params.length > 0) {
+              for (const ref of this.parseRefList(inst.params[0])) {
+                if (curveStyles.has(ref)) {
+                  styleAssignments.set(inst.id, curveStyles.get(ref));
+                  break;
+                }
+              }
+            } else if (inst.name === "LINE" && inst.params.length >= 3) {
+              const start = points.get(this.parseRef(inst.params[1]));
+              const vecInst = rawInstances.get(this.parseRef(inst.params[2]));
+              if (start && vecInst && vecInst.name === "VECTOR" && vecInst.params.length >= 3) {
+                const dirInst = rawInstances.get(this.parseRef(vecInst.params[1]));
+                const mag = parseFloat(vecInst.params[2]);
+                if (dirInst && dirInst.name === "DIRECTION") {
+                  const dp = this.resolveDirectionXY(dirInst.params);
+                  if (dp) {
+                    const len = Math.sqrt(dp.x * dp.x + dp.y * dp.y);
+                    if (len > 0) lineGeoms.set(inst.id, {
+                      start: start,
+                      direction: new Point2D(dp.x / len, dp.y / len),
+                      length: mag
+                    });
+                  }
+                }
+              }
+            } else if (inst.name === "CIRCLE" && inst.params.length >= 3) {
+              const center = axes.get(this.parseRef(inst.params[1]));
+              if (center) circleGeoms.set(inst.id, {
+                center: center,
+                radius: parseFloat(inst.params[2])
+              });
+            } else if (inst.name === "POLYLINE" && inst.params.length >= 2) {
+              const pts = this.parseRefList(inst.params[1]).map(ref => points.get(ref)).filter(p => p);
+              if (pts.length >= 2) polylineGeoms.set(inst.id, pts);
+            } else if (inst.name === "COMPOSITE_CURVE_SEGMENT" && inst.params.length >= 3) {
+              compositeSegments.set(inst.id, this.parseRef(inst.params[2]));
+            } else if (inst.name === "COMPOSITE_CURVE" && inst.params.length >= 2) {
+              compositeCurves.set(inst.id, this.parseRefList(inst.params[1]));
+            } else if (inst.name === "SYMBOL_TARGET" && inst.params.length >= 4) {
+              symbolTargets.set(inst.id, [this.parseRef(inst.params[1])]);
+              symbolTargetScales.set(inst.id, [parseFloat(inst.params[2]), parseFloat(inst.params[3])]);
+            } else if (inst.name === "SYMBOL_REPRESENTATION_MAP" && inst.params.length >= 2) {
+              // 【追加 0.112】部分図の写像元 (原点の配置と、図形一式を持つ表現)
+              symbolRepMaps.set(inst.id, {
+                originRef: this.parseRef(inst.params[0]),
+                repRef: this.parseRef(inst.params[1])
+              });
+            } else if (inst.name === "DRAUGHTING_SUBFIGURE_REPRESENTATION" && inst.params.length >= 2) {
+              // 【追加 0.112】部分図に属する図形要素の一覧
+              subfigReps.set(inst.id, this.parseRefList(inst.params[1]));
+            } else if (inst.name === "PRE_DEFINED_TERMINATOR_SYMBOL" && inst.params.length > 0) {
+              // 寸法線の端末記号 (矢印・斜線など)
+              symbolTypeNames.set(inst.id, {
+                kind: "terminator",
+                name: P21Reader.unquote(inst.params[0])
+              });
+            } else if (inst.name === "PRE_DEFINED_POINT_MARKER_SYMBOL" && inst.params.length > 0) {
+              // 【追加 0.113】点マーカー ('dot' など)。
+              // 端末記号とは別物で、矢印として描いてはいけない。
+              symbolTypeNames.set(inst.id, {
+                kind: "marker",
+                name: P21Reader.unquote(inst.params[0])
+              });
+            } else if (inst.name === "PLANAR_EXTENT" && inst.params.length >= 3) {
+              planarExtents.set(inst.id, {
+                w: parseFloat(inst.params[1]),
+                h: parseFloat(inst.params[2])
+              });
+            } else if (inst.name === "TEXT_STYLE_FOR_DEFINED_FONT" && inst.params.length > 0) {
+              const c = colors.get(this.parseRef(inst.params[0]));
+              if (c) textStyleColors.set(inst.id, c);
+            } else if (inst.name === "ANNOTATION_FILL_AREA" && inst.params.length >= 1) {
+              const refs = this.parseRefList(inst.params[inst.params.length > 1 ? 1 : 0]);
+              if (refs.length > 0) fillAreaBoundaries.set(inst.id, refs);
+            }
+          }
+          for (const inst of rawInstances.values()) {
+            if (inst.name === "TRIMMED_CURVE" && inst.params.length >= 6) {
+              const basisRef = this.parseRef(inst.params[1]);
+              const masterRep = inst.params[5].trim();
+              if (lineGeoms.has(basisRef)) {
+                const lg = lineGeoms.get(basisRef);
+                if (masterRep.includes("CARTESIAN")) {
+                  const s = points.get(this.extractRefFromTrim(inst.params[2])) || lg.start;
+                  const e = points.get(this.extractRefFromTrim(inst.params[3])) || new Point2D(lg.start.x + lg.direction.x * lg.length, lg.start.y + lg.direction.y * lg.length);
+                  trimmedCurves.set(inst.id, [s, e]);
+                } else {
+                  let p1 = this.extractParamValue(inst.params[2]),
+                    p2 = this.extractParamValue(inst.params[3]);
+                  if (isNaN(p1)) p1 = 0;
+                  if (isNaN(p2)) p2 = lg.length;
+                  trimmedCurves.set(inst.id, [new Point2D(lg.start.x + lg.direction.x * p1, lg.start.y + lg.direction.y * p1), new Point2D(lg.start.x + lg.direction.x * p2, lg.start.y + lg.direction.y * p2)]);
+                }
+              } else if (circleGeoms.has(basisRef)) {
+                const cg = circleGeoms.get(basisRef);
+                const sa = this.extractParamValue(inst.params[2]),
+                  ea = this.extractParamValue(inst.params[3]);
+                // 【重大バグ修正】STEP標準のsense_agreementフラグ(.T./.F.)を全く読んでおらず、
+                // .F.(逆方向)の円ベースTRIMMED_CURVEが常に本来と逆の掃引方向(補角側)で
+                // 描画されていた。実データで.F.のケースを確認し、開始・終了角をスワップする。
+                const senseAgreement = inst.params.length > 4 ? inst.params[4].trim() : '.T.';
+                if (!isNaN(sa) && !isNaN(ea)) {
+                  let saDeg = sa * 180 / Math.PI,
+                    eaDeg = ea * 180 / Math.PI;
+                  if (senseAgreement === '.F.') {
+                    const tmp = saDeg;
+                    saDeg = eaDeg;
+                    eaDeg = tmp;
+                  }
+                  trimmedCurves.set(inst.id, [cg.center.x, cg.center.y, cg.radius, saDeg, eaDeg]);
+                }
+              }
+            } else if (inst.name === "DEFINED_SYMBOL" && inst.params.length >= 3) {
+              const symbolRef = this.parseRef(inst.params[1]),
+                targetRef = this.parseRef(inst.params[2]);
+              const targetAxisRefs = symbolTargets.get(targetRef),
+                targetScales = symbolTargetScales.get(targetRef);
+              if (targetAxisRefs && targetScales) {
+                const axisRef = targetAxisRefs[0],
+                  tip = axes.get(axisRef) || points.get(axisRef),
+                  ap = axisDetails.get(axisRef);
+                if (tip) {
+                  const angle = ap ? ap.angleDeg * Math.PI / 180 : 0;
+                  // 【追加 0.113】記号の種類を持たせる。
+                  // 0.112 まで種類を見ておらず、全ての DEFINED_SYMBOL を
+                  // 矢印として描いていた。
+                  const sym = symbolTypeNames.get(symbolRef);
+                  arrowGeoms.set(inst.id, {
+                    tip: tip,
+                    direction: new Point2D(Math.cos(angle), Math.sin(angle)),
+                    scaleX: targetScales[0],
+                    scaleY: targetScales[1],
+                    kind: sym ? sym.kind : "marker",
+                    symName: sym ? sym.name : ""
+                  });
+                }
+              }
+            } else if (inst.name === "TEXT_LITERAL_WITH_EXTENT" && inst.params.length >= 3) {
+              const txt = P21Reader.unquote(inst.params[1]),
+                ptRef = this.parseRef(inst.params[2]);
+              const pt = points.get(ptRef) || axes.get(ptRef),
+                ap = axisDetails.get(ptRef);
+              // 【追加 0.117】書出し方向 (STEP の text_path)。
+              //   .RIGHT. / .LEFT. = 横書き、 .DOWN. / .UP. = 縦書き。
+              // 縦書きだと PLANAR_EXTENT の幅と高さの意味が入れ替わるので、
+              // ここで拾っておく必要がある (下の extent の扱いを参照)。
+              const pathEnum = inst.params.length >= 5 ? String(inst.params[4]).trim().toUpperCase() : '';
+              if (pt && txt) textGeoms.set(inst.id, {
+                text: txt,
+                position: pt,
+                extentRef: inst.params.length >= 7 ? this.parseRef(inst.params[6]) : -1,
+                rotationDeg: ap ? ap.angleDeg : 0,
+                vertical: pathEnum === '.DOWN.' || pathEnum === '.UP.'
+              });
+            }
+          }
+          const entities = [],
+            entityToInstanceId = new Map(),
+            instanceIdToLayer = new Map();
+          for (const inst of rawInstances.values()) {
+            if (inst.name.includes("STYLED_ITEM") && inst.params.length >= 2) {
+              const geomRef = this.parseRef(inst.params[inst.params.length - 1]),
+                styleRefs = this.parseRefList(inst.params[inst.params.length - 2]);
+              let color = "#000000",
+                lineTypeName = "CONTINUOUS",
+                lineWidth = 0.25;
+              for (const ref of styleRefs) {
+                if (styleAssignments.has(ref)) {
+                  const sa = styleAssignments.get(ref);
+                  color = sa.color;
+                  lineTypeName = this.mapCurveFontToLineType(sa.lineType);
+                  lineWidth = sa.widthMm;
+                  break;
+                }
+              }
+              const props = EntityProperties.of("0", color, lineTypeName, lineWidth);
+              const entity = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, arrowGeoms, fillAreaBoundaries, sheetWidth);
+              if (entity) {
+                entities.push(entity);
+                entityToInstanceId.set(entity, inst.id);
+              }
+              if (textGeoms.has(geomRef)) {
+                const textGeom = textGeoms.get(geomRef);
+                let textColor = "#000000";
+                for (const ref of styleRefs) {
+                  if (textStyleColors.has(ref)) {
+                    textColor = textStyleColors.get(ref);
+                    break;
+                  }
+                  if (styleAssignments.has(ref)) {
+                    textColor = styleAssignments.get(ref).color;
+                    break;
+                  }
+                }
+                // =====================================================================================
+                // 【重大修正 0.117】縦書きのとき PLANAR_EXTENT の幅と高さは
+                // 意味が入れ替わる。
+                //
+                // PLANAR_EXTENT(名前, 幅, 高さ) は「文字が占める外接矩形」であって
+                // 文字高そのものではない。横書きなら 幅=文字列長 / 高さ=文字高、
+                // 縦書きなら 幅=文字高 / 高さ=文字列長 になる。
+                // 0.116 まで常に高さを文字高として読んでいたため、縦書きの
+                // 文字列が「文字数ぶん巨大な横書き」として描かれていた。
+                // 実データ (texttest.p21):
+                //   PLANAR_EXTENT(' ',1200,8700) の縦書き 3 件が
+                //   文字高 87mm / 49.5mm と解釈されていた (正しくは 12mm)。
+                //   同じ図面の SFC 版は 25 文字すべて 12mm。
+                // これは 0.103 で SFC 側に入れた修正 (text_string_feature の
+                // [6]/[7] が縦書きで入れ替わる) と全く同じ話で、
+                // AP202 側だけ手当てが漏れていた。
+                // =====================================================================================
+                const extent = planarExtents.get(textGeom.extentRef);
+                const isVert = !!textGeom.vertical;
+                let th = 3.5, fitLen = 0;
+                if (extent) {
+                  th = isVert ? extent.w : extent.h;
+                  fitLen = isVert ? extent.h : extent.w;
+                }
+                const textEntity = new CadText(new Point2D(textGeom.position.x, textGeom.position.y), th, textGeom.text, textGeom.rotationDeg, 1.0, "", 0, 0, new Point2D(textGeom.position.x, textGeom.position.y), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
+                // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
+                if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
+                entities.push(textEntity);
+                entityToInstanceId.set(textEntity, inst.id);
+              }
+            } else if (inst.name === "PRESENTATION_LAYER_ASSIGNMENT" && inst.params.length >= 3) {
+              const layerName = P21Reader.unquote(inst.params[0]);
+              if (!layerName.startsWith("$$SXF_dummy")) {
+                layers[layerName] = new CadLayer(layerName, CadColor.byIndex(7), true, true);
+                for (const ref of this.parseRefList(inst.params[2])) instanceIdToLayer.set(ref, layerName);
+              }
+            }
+          }
+          // 【変更 0.112】差し替えの最中に entityToInstanceId を書き換えるので、
+          // 反復対象は先に配列へ写してから回す。
+          // 【性能改善 0.120】replaceEntityProps() 内の entities.indexOf(old) は
+          // 配列の線形探索で、この差し替えはレイヤを持つほぼ全要素に対して行われる
+          // ため、要素数の多い AP202 モードの STEP では実質 O(要素数²) になっていた。
+          // entity→index の対応表を一度だけ作っておき、差し替えのたびに O(1) で
+          // 引けるようにする(replaceEntityProps 側で差し替え後の対応も更新する)。
+          const entityIndexMap = new Map();
+          entities.forEach((e, i) => entityIndexMap.set(e, i));
+          for (const [entity, instId] of [...entityToInstanceId.entries()]) {
+            if (instanceIdToLayer.has(instId)) {
+              const layerName = instanceIdToLayer.get(instId),
+                oldProps = entity.properties();
+              this.replaceEntityProps(entities, entity, EntityProperties.of(layerName, oldProps.color, oldProps.lineTypeName, oldProps.lineWeightMm), entityToInstanceId, entityIndexMap);
+            }
+          }
+          for (const inst of rawInstances.values()) {
+            if (inst.name === "DIMENSION_CALLOUT_RELATIONSHIP" && inst.params.length >= 4) {
+              const linearDimMeta = complexMeta.get(this.parseRef(inst.params[2]));
+              if (!linearDimMeta || !linearDimMeta.types.has("LINEAR_DIMENSION")) continue;
+              let dimStart, dimEnd, dimText = "",
+                textPos, dimCurveInstanceId = -1;
+              for (const ref of linearDimMeta.calloutRefs) {
+                const refMeta = complexMeta.get(ref);
+                if (refMeta && refMeta.types.has("DIMENSION_CURVE") && rawInstances.has(ref)) {
+                  dimCurveInstanceId = ref;
+                  const geomRef = this.parseRef(rawInstances.get(ref).params[rawInstances.get(ref).params.length - 1]);
+                  if (trimmedCurves.has(geomRef) && trimmedCurves.get(geomRef).length === 2) {
+                    dimStart = trimmedCurves.get(geomRef)[0];
+                    dimEnd = trimmedCurves.get(geomRef)[1];
+                  }
+                }
+                if (refMeta && refMeta.types.has("ANNOTATION_TEXT_OCCURRENCE") && rawInstances.has(ref)) {
+                  const geomRef = this.parseRef(rawInstances.get(ref).params[rawInstances.get(ref).params.length - 1]);
+                  if (textGeoms.has(geomRef)) {
+                    dimText = textGeoms.get(geomRef).text;
+                    textPos = textGeoms.get(geomRef).position;
+                  }
+                }
+              }
+              if (dimStart && dimEnd) {
+                const layerName = instanceIdToLayer.get(dimCurveInstanceId) || "0";
+                const midPt = new Point2D((dimStart.x + dimEnd.x) / 2, (dimStart.y + dimEnd.y) / 2);
+                entities.push(new CadDimension("", midPt, textPos || midPt, dimStart, dimEnd, 0, dimText, NaN, NaN, EntityProperties.of(layerName, "#000000", "CONTINUOUS", 0.25)));
+              }
+            }
+          }
+          // =============================================================================================
+          // 【重大修正 0.112】部分図の写像 (MAPPED_ITEM) を適用する
+          //
+          // SXF の AP202 モードでは、図形は「モデル座標」で書かれ、用紙のどこに
+          // どの縮尺で載せるかを MAPPED_ITEM が持っている:
+          //   #157540 = ( … MAPPED_ITEM(#157490, #157530) … )
+          //   #157490 = SYMBOL_REPRESENTATION_MAP(#157470, #157480)      写像元
+          //   #157480 = DRAUGHTING_SUBFIGURE_REPRESENTATION('$$SXF_FM_-GLay-0-', (図形…))
+          //   #157530 = SYMBOL_TARGET(' ', #157520, 0.005, 0.005)        配置先と倍率
+          // 0.005 は縮尺 1/200 のこと。
+          //
+          // 0.111 まではこの写像を全く見ていなかったため、図形はモデル座標
+          // (実データで 0〜90,141mm) のまま、用紙は A3 (420×297mm) として扱われ、
+          // 図面全体が用紙のはるか外に置かれていた。解析自体は成功するので
+          // ステータスバーには「図形 1,708 / レイヤ 10」と出るのに、
+          // サムネイルも主表示も真っ白、という症状になっていた。
+          // AP202 モードの P21 は全滅で、フィーチャモードの P21 だけが
+          // 正しく出ていたため、これまでの回帰試験では見つからなかった
+          // (手持ちの試験ファイルがフィーチャモードばかりだった)。
+          //
+          // 直し方は、同じ図面の SFC (フィーチャモード) 版と同じ形にすること。
+          // 写像に属する図形をブロックへ入れ、倍率付きの CadInsert で用紙に貼る。
+          // 描画時の座標変換は既存の実績あるコードがそのまま効く。
+          // =============================================================================================
+          {
+            // 【性能改善 0.120】以前は MAPPED_ITEM 1 件ごとに entities 全体を
+            // 走査して inBlock/rest へ振り分け、そのたびに entities を作り直して
+            // いたため、写像の数だけ配列全体を舐める O(要素数×写像数) になって
+            // いた。写像→対象インスタンス id の対応を先に 1 回で集約してから、
+            // entities は 1 回だけ走査する形に変える。
+            // (同じインスタンス id が複数の写像の itemRefs に載っている場合、
+            //  従来コードは「先に処理した写像が先取りする」動きだったので、
+            //  対応表への登録も先勝ちにして挙動を合わせる。)
+            let mapSeq = 0;
+            const mapInfos = [];
+            const refToMapInfo = new Map();
+            for (const meta of complexMeta.values()) {
+              if (!meta || !meta.mappedItem) continue;
+              const srm = symbolRepMaps.get(meta.mappedItem[0]);
+              const tgtRef = meta.mappedItem[1];
+              if (!srm) continue;
+              const itemRefs = subfigReps.get(srm.repRef);
+              if (!itemRefs || itemRefs.length === 0) continue;
+              const tScale = symbolTargetScales.get(tgtRef);
+              if (!tScale) continue;
+              const sx = tScale[0],
+                sy = tScale[1];
+              if (!isFinite(sx) || !isFinite(sy) || sx === 0 || sy === 0) continue;
+              const tAxisRef = symbolTargets.has(tgtRef) ? symbolTargets.get(tgtRef)[0] : -1;
+              const tAxis = axisDetails.get(tAxisRef);
+              const mAxis = axisDetails.get(srm.originRef);
+              const tPt = tAxis ? tAxis.center : (points.get(tAxisRef) || new Point2D(0, 0));
+              const mPt = mAxis ? mAxis.center : (points.get(srm.originRef) || new Point2D(0, 0));
+              const rotDeg = (tAxis ? tAxis.angleDeg : 0) - (mAxis ? mAxis.angleDeg : 0);
+              const blockName = '*SXF_MAP' + (++mapSeq);
+              const info = { blockName, mPt, tPt, sx, sy, rotDeg, inBlock: [] };
+              mapInfos.push(info);
+              for (const ref of itemRefs) if (!refToMapInfo.has(ref)) refToMapInfo.set(ref, info);
+            }
+            if (mapInfos.length) {
+              const rest = [];
+              for (const e of entities) {
+                const iid = entityToInstanceId.get(e);
+                const info = iid !== undefined ? refToMapInfo.get(iid) : undefined;
+                if (info) info.inBlock.push(e);
+                else rest.push(e);
+              }
+              entities.length = 0;
+              for (const x of rest) entities.push(x);   // 【修正 0.185】引数に広げない (大きな図面で失敗した)
+              for (const info of mapInfos) {
+                if (info.inBlock.length === 0) continue;
+                // 写像元の原点をブロックの基準点にすると、CadInsert 側の座標変換
+                // (基準点を引いて倍率と回転をかけ、配置点へ足す) が
+                // STEP の写像の定義とそのまま一致する。
+                blocks[info.blockName] = new CadBlock(info.blockName, new Point2D(info.mPt.x, info.mPt.y), info.inBlock);
+                entities.push(new CadInsert(info.blockName, new Point2D(info.tPt.x, info.tPt.y), info.sx, info.sy, info.rotDeg,
+                  EntityProperties.of("0", "#ffffff", "CONTINUOUS", 0.25)));
+              }
+            }
+          }
+          DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
+          const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
+          const expanded = [...entities];
+          DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
+          DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+          const paperLayouts = [];
+          if (sheetWidth > 0 && sheetHeight > 0) {
+            const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
+            paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
+          }
+          return new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+        }
+        // -------------------------------------------------------------------------------------------------
+        /**
+         * Parse AP202 instances, handling complex multi-type entities.
+         * Complex entities: #id=(\nTYPE1()\nTYPE2()\n...\nSTYLED_ITEM(params)\n);
+         * Also populates complexMeta with type tags and DRAUGHTING_CALLOUT refs for complex entities.
+         */
+        static parseAp202Instances(dataSection, instances, complexMeta) {
+          let pos = 0;
+          while (pos < dataSection.length) {
+            while (pos < dataSection.length && /\s/.test(dataSection[pos])) pos++;
+            if (pos >= dataSection.length || dataSection.startsWith("ENDSEC", pos)) break;
+            if (dataSection.startsWith("/*", pos)) {
+              // 【バグ修正 0.131】閉じていないコメントで無限ループしていた。
+              // 以前は indexOf("*/") の戻り値に 2 を足していたため、'*/' が
+              // 見つからないと -1 + 2 = 1、つまり pos がデータ部の先頭付近まで
+              // 巻き戻っていた。そこから 1 文字ずつ前進走査して同じ '/*' に
+              // 戻り、また 1 へ落ちる、を延々繰り返す。
+              // ワーカーのタイムアウト(主表示 30 秒・サムネイル 8 秒)で最後は
+              // 打ち切られるが、その間 CPU を 1 コア占有したうえ、利用者には
+              // 「複雑すぎるか破損しています」という実態とずれた説明が出る。
+              // 閉じていない以上そこから先は全てコメントの中なので、読むものは
+              // 残っていない。ここで打ち切る (フィーチャモード側の
+              // P21Reader.parseInstances は元から同じ扱いになっている)。
+              const commentEnd = dataSection.indexOf("*/", pos + 2);
+              if (commentEnd < 0) break;
+              pos = commentEnd + 2;
+              continue;
+            }
+            if (dataSection[pos] !== '#') {
+              pos++;
+              continue;
+            }
+            const eqIdx = dataSection.indexOf('=', pos);
+            if (eqIdx < 0) break;
+            const id = parseInt(dataSection.substring(pos + 1, eqIdx).trim());
+            let afterEq = eqIdx + 1;
+            while (afterEq < dataSection.length && /\s/.test(dataSection[afterEq])) afterEq++;
+            if (dataSection[afterEq] === '(') {
+              const closeParen = P21Reader.findMatchingParen(dataSection, afterEq);
+              if (closeParen < 0) break;
+              const body = dataSection.substring(afterEq + 1, closeParen).trim();
+              const types = new Set(),
+                calloutRefs = [];
+              let scanPos = 0;
+              while (scanPos < body.length) {
+                let nameStart = scanPos;
+                while (nameStart < body.length && !/[A-Za-z_]/.test(body[nameStart])) nameStart++;
+                if (nameStart >= body.length) break;
+                let nameEnd = nameStart;
+                while (nameEnd < body.length && /[A-Za-z0-9_]/.test(body[nameEnd])) nameEnd++;
+                const typeName = body.substring(nameStart, nameEnd);
+                let parenStart = nameEnd;
+                while (parenStart < body.length && /\s/.test(body[parenStart])) parenStart++;
+                if (parenStart < body.length && body[parenStart] === '(') {
+                  types.add(typeName);
+                  if (typeName === "DRAUGHTING_CALLOUT") {
+                    const pe = P21Reader.findMatchingParen(body, parenStart);
+                    if (pe >= 0) calloutRefs.push(...this.parseRefList(body.substring(parenStart + 1, pe)));
+                  }
+                  const pe = P21Reader.findMatchingParen(body, parenStart);
+                  scanPos = pe >= 0 ? pe + 1 : body.length;
+                } else {
+                  scanPos = nameEnd;
+                }
+              }
+              // 【追加 0.112】MAPPED_ITEM(写像, 配置先) の引数を拾っておく。
+              // SXF の AP202 モードでは、図面全体がこの複合インスタンスで
+              // 包まれており、ここに縮尺と配置位置が入っている。
+              // 0.111 まで、複合インスタンスは STYLED_ITEM を含むものしか
+              // instances に登録しておらず、MAPPED_ITEM だけのものは
+              // types に名前が残るだけで引数が捨てられていた。
+              let mappedItem = null;
+              const mapIdx = body.indexOf("MAPPED_ITEM");
+              if (mapIdx >= 0) {
+                const mpS = body.indexOf('(', mapIdx),
+                  mpE = P21Reader.findMatchingParen(body, mpS);
+                if (mpS >= 0 && mpE >= 0) {
+                  const mp = P21Reader.parseParamList(body.substring(mpS + 1, mpE));
+                  if (mp.length >= 2) mappedItem = [this.parseRef(mp[0]), this.parseRef(mp[1])];
+                }
+              }
+              if (types.size > 0) complexMeta.set(id, {
+                types,
+                calloutRefs,
+                mappedItem
+              });
+              const styledIdx = body.indexOf("STYLED_ITEM");
+              if (styledIdx >= 0) {
+                const pStart = body.indexOf('(', styledIdx),
+                  pEnd = P21Reader.findMatchingParen(body, pStart);
+                if (pStart >= 0 && pEnd >= 0) instances.set(id, {
+                  id,
+                  name: "STYLED_ITEM",
+                  params: P21Reader.parseParamList(body.substring(pStart + 1, pEnd))
+                });
+              }
+              const nextSemi = dataSection.indexOf(';', closeParen);
+              if (nextSemi < 0) break;
+              pos = nextSemi + 1;
+            } else {
+              // 【修正 0.209】引用符の中の ; では切らない ('A;B' のような文字で、その後ろの #nn を別の実体と読み違えていた)
+              let semi = afterEq, inQ = false;
+              while (semi < dataSection.length) {
+                const ch = dataSection[semi];
+                if (ch === "'") inQ = !inQ;
+                else if (ch === ';' && !inQ) break;
+                semi++;
+              }
+              const line = dataSection.substring(afterEq, semi).trim();
+              pos = semi + 1;
+              const pStart = line.indexOf('('),
+                pEnd = line.lastIndexOf(')');
+              if (pStart >= 0 && pEnd > pStart) {
+                instances.set(id, {
+                  id,
+                  name: line.substring(0, pStart).trim(),
+                  params: P21Reader.parseParamList(line.substring(pStart + 1, pEnd))
+                });
+              }
+            }
+          }
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseRef(s) {
+          s = s.trim();
+          if (s === "$" || s === "*") return -1;
+          if (s.startsWith("#")) return parseInt(s.substring(1));
+          if (s.startsWith("(")) {
+            const r = this.parseRefList(s);
+            return r.length > 0 ? r[0] : -1;
+          }
+          return parseInt(s) || -1;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseRefList(s) {
+          s = s.trim();
+          if (s.startsWith("(")) s = s.slice(1, -1);
+          return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !isNaN(p));
+        }
+        // -------------------------------------------------------------------------------------------------
+        static resolveCartesianPoint(ps) {
+          if (ps.length < 2) return null;
+          const pts = ps[1].replace(/[()]/g, '').split(',');
+          return pts.length >= 2 ? new Point2D(parseFloat(pts[0]), parseFloat(pts[1])) : null;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static resolveDirectionXY(ps) {
+          return this.resolveCartesianPoint(ps);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static extractRefFromTrim(s) {
+          const r = s.replace(/[()]/g, '').trim();
+          return r.startsWith('#') ? parseInt(r.substring(1)) : -1;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static extractParamValue(s) {
+          const m = s.match(/PARAMETER_VALUE\s*\(([^)]+)\)/i);
+          return m ? parseFloat(m[1]) : NaN;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static mapCurveFontToLineType(f) {
+          const l = (f || "").toLowerCase();
+          return l === "chain" ? "CENTER" : l === "chain double dash" ? "PHANTOM" : l === "dashed" ? "DASHED" : l === "dotted" ? "DOT" : "CONTINUOUS";
+        }
+        // -------------------------------------------------------------------------------------------------
+        // 【変更 0.112】idMap を受け取れるようにした。
+        // この関数は要素を「作り直して差し替える」ので、呼んだあとは
+        // 元のオブジェクトを鍵にした対応表が全部引けなくなる。
+        // 0.111 まではそれで実害が無かったが、0.112 で入れた
+        // 「どの要素がどの部分図に属するか」の照合が、レイヤ割り当ての
+        // あとに走るため、差し替え後のオブジェクトで引けず 1 件も
+        // 一致しなかった (実測 inBlock 0 / 1740)。
+        // 差し替えたら対応表も付け替える。
+        static replaceEntityProps(entities, old, newProps, idMap, entityIndex) {
+          // 【性能改善 0.120】entityIndex (entity→index の Map) を渡された場合は
+          // それで引く。渡されなければ従来どおり indexOf にフォールバックする。
+          const idx = entityIndex ? entityIndex.get(old) : entities.indexOf(old);
+          if (idx === undefined || idx < 0) return;
+          if (old instanceof CadLine) entities[idx] = new CadLine(old.startPt, old.endPt, newProps);
+          else if (old instanceof CadArc) entities[idx] = new CadArc(old.centerPt, old.r, old.sa, old.ea, newProps, old.isCw);
+          else if (old instanceof CadCircle) entities[idx] = new CadCircle(old.centerPt, old.r, newProps);
+          else if (old instanceof CadPolyline) entities[idx] = new CadPolyline(old.verticesArr, old.closedFlag, newProps);
+          // 【修正 0.117】縦書きフラグと文字列長を引き継ぐ。
+          // ここは要素を作り直す関数なので、渡し忘れた属性は黙って消える。
+          // 0.117 で AP202 の縦書きを読めるようにしたが、レイヤ割り当てで
+          // この関数を通った時点で isVert が落ち、文字高だけ正しいのに
+          // 縦書きが横へ流れる状態になっていた (実測 縦書き 3 件 → 0 件)。
+          else if (old instanceof CadText) {
+            const nt = new CadText(old.pos, old.h, old.txt, old.rot, old.wf, old.style, old.ha, old.va, old.alignPt, !!old.isVert, newProps);
+            if (isFinite(old.fitW) && old.fitW > 0) nt.fitW = old.fitW;
+            if (isFinite(old.fitSp) && old.fitSp !== 0) nt.fitSp = old.fitSp;
+            entities[idx] = nt;
+          }
+          // 【追加 0.185】塗りつぶし (CadHatch) にもレイヤーを付ける。0.184 は作り直す種類に無く、
+          // 塗りつぶしだけがいつもレイヤー "0" のままで、レイヤーを隠しても消えなかった。
+          else if (old instanceof CadHatch) {
+            const nh = Object.assign(Object.create(Object.getPrototypeOf(old)), old);
+            nh._props = newProps;
+            entities[idx] = nh;
+          }
+          if (entities[idx] !== old && entityIndex) {
+            entityIndex.delete(old);
+            entityIndex.set(entities[idx], idx);
+          }
+          if (idMap && entities[idx] !== old && idMap.has(old)) {
+            idMap.set(entities[idx], idMap.get(old));
+            idMap.delete(old);
+          }
+        }
+        // -------------------------------------------------------------------------------------------------
+        static resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, arrowGeoms, fillAreaBoundaries, sheetWidthMm) {
+          const tc = trimmedCurves.get(geomRef);
+          if (tc) {
+            if (tc.length === 2) return new CadLine(tc[0], tc[1], props);
+            if (tc.length === 5) return new CadArc(new Point2D(tc[0], tc[1]), tc[2], tc[3], tc[4], props);
+          }
+          if (circleGeoms.has(geomRef)) return new CadCircle(circleGeoms.get(geomRef).center, circleGeoms.get(geomRef).radius, props);
+          if (polylineGeoms.has(geomRef)) return new CadPolyline(polylineGeoms.get(geomRef).map(p => new CadPolyline.Vertex(p)), false, props);
+          if (compositeCurves.has(geomRef)) {
+            const allPts = [];
+            for (const segRef of compositeCurves.get(geomRef)) {
+              const basisRef = compositeSegments.get(segRef);
+              if (polylineGeoms.has(basisRef)) {
+                const sPts = polylineGeoms.get(basisRef);
+                if (allPts.length === 0) allPts.push(...sPts);
+                else allPts.push(...sPts.slice(1));
+              } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {
+                const tPts = trimmedCurves.get(basisRef);
+                if (allPts.length === 0) allPts.push(tPts[0], tPts[1]);
+                else allPts.push(tPts[1]);
+              }
+            }
+            if (allPts.length >= 2) return new CadPolyline(allPts.map(p => new CadPolyline.Vertex(p)), false, props);
+          }
+          if (arrowGeoms.has(geomRef)) {
+            const arrow = arrowGeoms.get(geomRef);
+            // =========================================================================================
+            // 【重大修正 0.113】記号の種類で描き分ける。
+            //
+            // 0.112 まで、DEFINED_SYMBOL は種類を見ずに全部「矢印」として
+            // 描いていた。ところが手元のサンプル 19 個の AP202 P21 を調べると、
+            // DEFINED_SYMBOL は 209 個すべてが
+            // PRE_DEFINED_POINT_MARKER_SYMBOL('dot') = 点マーカーであり、
+            // 本物の端末記号 (PRE_DEFINED_TERMINATOR_SYMBOL) は 1 つも無かった。
+            // つまり、これまで描かれていた矢印はすべて誤りだった。
+            // 0.112 で P21 が表示されるようになった結果、それが
+            // 「寸法線に付いた大きな矢羽根」として見えるようになった。
+            // 同じ図面の SFC 版にはこの記号が一切描かれない。
+            // =========================================================================================
+            if (arrow.kind !== "terminator") {
+              // 点マーカー。実寸で描く (倍率がそのまま大きさ)。
+              // 1/100 の図面では用紙上 0.01mm 相当となり、SFC 版と同じく
+              // 実質見えない。1:1 の図面なら見える大きさで出る。
+              const r = Math.abs(arrow.scaleX) * 0.5;
+              if (!(r > 0)) return null;
+              const pts = [];
+              for (let i = 0; i < 8; i++) {
+                const a = 2 * Math.PI * i / 8;
+                pts.push(new CadPolyline.Vertex(new Point2D(arrow.tip.x + r * Math.cos(a), arrow.tip.y + r * Math.sin(a))));
+              }
+              return new CadPolyline(pts, true, props);
+            }
+            // 端末記号 (矢印)。大きさは SYMBOL_TARGET の倍率そのもの。
+            // 0.112 まではここで「モデル座標の広がり ÷ 用紙幅」を掛けていたが、
+            // それは MAPPED_ITEM の写像を適用していなかった時代の帳尻合わせで、
+            // 0.112 で写像を正しく適用した今は二重補正になる。
+            const arrowLen = Math.abs(arrow.scaleX);
+            const cos = Math.cos(15 * Math.PI / 180),
+              sin = Math.sin(15 * Math.PI / 180);
+            const tip = arrow.tip,
+              dx = arrow.direction.x,
+              dy = arrow.direction.y;
+            const lw = new Point2D(tip.x - (cos * dx - sin * dy) * arrowLen, tip.y - (cos * dy + sin * dx) * arrowLen);
+            const rw = new Point2D(tip.x - (cos * dx + sin * dy) * arrowLen, tip.y - (cos * dy - sin * dx) * arrowLen);
+            return new CadPolyline([new CadPolyline.Vertex(lw), new CadPolyline.Vertex(tip), new CadPolyline.Vertex(rw)], false, props);
+          }
+          if (fillAreaBoundaries.has(geomRef)) {
+            const bounds = [];
+            for (const bRef of fillAreaBoundaries.get(geomRef)) {
+              if (polylineGeoms.has(bRef)) bounds.push([...polylineGeoms.get(bRef)]);
+              else if (circleGeoms.has(bRef)) {
+                const cg = circleGeoms.get(bRef),
+                  pts = [];
+                for (let i = 0; i <= 36; i++) pts.push(new Point2D(cg.center.x + cg.radius * Math.cos(2 * Math.PI * i / 36), cg.center.y + cg.radius * Math.sin(2 * Math.PI * i / 36)));
+                bounds.push(pts);
+              } else if (compositeCurves.has(bRef)) {
+                const allPts2 = [];
+                for (const segRef of compositeCurves.get(bRef)) {
+                  const basisRef = compositeSegments.get(segRef);
+                  if (polylineGeoms.has(basisRef)) {
+                    const sPts = polylineGeoms.get(basisRef);
+                    if (allPts2.length === 0) allPts2.push(...sPts);
+                    else allPts2.push(...sPts.slice(1));
+                  } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {
+                    const tPts = trimmedCurves.get(basisRef);
+                    if (allPts2.length === 0) allPts2.push(tPts[0], tPts[1]);
+                    else allPts2.push(tPts[1]);
+                  }
+                }
+                if (allPts2.length >= 3) bounds.push(allPts2);
+              }
+            }
+            if (bounds.length > 0) return new CadHatch(bounds, 0, "", 0, 1.0, props);
+          }
+          return null;
+        }
+      }

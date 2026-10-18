@@ -1,0 +1,391 @@
+        // -------------------------------------------------------------------------------------------------
+        // =================================================================================================
+        // 左ペインのツリー (v0.90 で仮想スクロール化)
+        //
+        // 0.89 は全ノードを DOM に持っていた。大規模な電子成果品では数千〜数万ノードに
+        // なり、初期描画・検索・開閉のたびに全 DOM を触るため体感が重かった。
+        // 0.90 では
+        //   ・全ノードを「フラットな配列(nodes)」+「可視インデックス配列(visible)」で保持
+        //   ・実際に DOM 化するのはスクロール位置から見える 40 行程度だけ
+        //   ・行の高さを固定(--tree-row-h)して位置計算を O(1) にする
+        // という構成にした。ノード数に関係なく DOM 数が一定になる。
+        //
+        // 操作感は 0.89 と同じ(エクスプローラー風):
+        //   ・行全体がクリック/ホバー対象、▶/▼ だけが開閉
+        //   ・フォルダのダブルクリック / Enter で開閉
+        //   ・キーボード ↑↓←→ / Home / End / Enter
+        // =================================================================================================
+        const TreeView = {
+          rootEl: null,
+          canvasEl: null,
+          nodes: [],        // 先行順(pre-order)の全ノード
+          visible: [],      // 表示対象の nodes インデックス
+          rowH: 22,
+          selectedId: null,
+          idIndex: new Map(),
+          filterText: '',
+          _renderedRange: [-1, -1],
+
+          // ツリーを組み直す。成果品を読み込んだときに 1 回だけ呼ぶ。
+          //
+          // ここで作るのは「行の一次元配列」(TreeView.nodes) で、階層は
+          // 各行が持つ深さと親番号で表す。1 万件規模でも軽く動かすために、
+          // 実際に DOM を作るのは画面に見えている範囲だけ (仮想スクロール)。
+          // 描画は rebuild() / renderWindow() が担当する。
+          build(treeDataNodes) {
+            const el = document.getElementById('file-tree');
+            TreeView.rootEl = el;
+            el.innerHTML = '<div id="tree-canvas"></div>';
+            TreeView.canvasEl = document.getElementById('tree-canvas');
+            TreeView.nodes = [];
+            TreeView.idIndex = new Map();
+            const walk = (list, depth, parentIdx) => {
+              for (const n of list) {
+                const idx = TreeView.nodes.length;
+                const kids = n.children || [];
+                TreeView.nodes.push({
+                  id: n.id,
+                  text: n.text,
+                  isFolder: n.icon === '📁',
+                  // 【追加 0.104】分類ツリーが作った階層(実在しないフォルダ)と、
+                  // 要領のフォルダ一覧に無い実フォルダを、アイコンで見分けられるようにする。
+                  isGroup: !!n.isGroup,
+                  offSpec: !!n.offSpec,
+                  depth: depth,
+                  parent: parentIdx,
+                  hasKids: kids.length > 0,
+                  collapsed: !!(n.state && n.state.collapsed) && kids.length > 0,
+                  match: true
+                });
+                TreeView.idIndex.set(n.id, idx);
+                walk(kids, depth + 1, idx);
+              }
+            };
+            walk(treeDataNodes, 0, -1);
+            try { TreeAuth.recount(); } catch (e) {}   // 【追加 0.219】フォルダの NG の数
+            const probeH = parseInt(getComputedStyle(document.documentElement)
+              .getPropertyValue('--tree-row-h'), 10);
+            if (probeH > 0) TreeView.rowH = probeH;
+            TreeView.rebuild();
+            el.addEventListener('scroll', TreeView._onScroll, { passive: true });
+            el.addEventListener('click', TreeView._onClick);
+            // 【v0.94】dblclick は使わない。行を作り直すと発火しないため、
+            // _onClick 側で e.detail === 2 を見て判定している。
+            // 併せて、ダブルクリックでの意図しない範囲選択(青反転)を止める。
+            //
+            // 【修正 0.110】ここだけ無名関数で登録していたため、build() のたびに
+            // 別の関数オブジェクトになり、addEventListener の重複排除が効かず
+            // 積み上がっていた。他の 4 つは同じ関数参照なので弾かれる。
+            // 実測: build() を 30 回呼ぶと mousedown だけ 1 → 31 になっていた
+            // (window の resize は同一参照なので 2 のまま。増えていたのは
+            //  resize ではなくこちらだった)。
+            el.addEventListener('mousedown', TreeView._onMouseDown);
+            el.addEventListener('keydown', TreeView._onKeyDown);
+            window.addEventListener('resize', TreeView._onScroll);
+          },
+
+          // 可視ノード一覧を作り直す (折りたたみ・検索の結果を反映)
+          rebuild(keepScroll) {
+            const nodes = TreeView.nodes;
+            const vis = [];
+            for (let i = 0; i < nodes.length; i++) {
+              const n = nodes[i];
+              if (!n.match) continue;
+              if (n.collapsed) {
+                vis.push(i);
+                // 折りたたまれている枝は丸ごと飛ばす
+                const d = n.depth;
+                let j = i + 1;
+                while (j < nodes.length && nodes[j].depth > d) j++;
+                i = j - 1;
+              } else {
+                vis.push(i);
+              }
+            }
+            TreeView.visible = vis;
+            TreeView.canvasEl.style.height = (vis.length * TreeView.rowH) + 'px';
+            TreeView._renderedRange = [-1, -1];
+            TreeView.renderWindow(true);
+          },
+
+          _onScroll() { TreeView.renderWindow(false); },
+          // 【追加 0.110】ダブルクリック時の範囲選択(青反転)を止める。
+          // build() ごとの重複登録を避けるため、名前付きで 1 つだけ持つ。
+          _onMouseDown(ev) { if (ev.detail > 1) ev.preventDefault(); },
+
+          // スクロール位置から見える範囲だけを DOM 化する
+          renderWindow(force) {
+            const el = TreeView.rootEl, vis = TreeView.visible;
+            if (!el) return;
+            const h = el.clientHeight || 400;
+            const BUF = 8;
+            let start = Math.max(0, Math.floor(el.scrollTop / TreeView.rowH) - BUF);
+            let end = Math.min(vis.length, Math.ceil((el.scrollTop + h) / TreeView.rowH) + BUF);
+            if (!force && start === TreeView._renderedRange[0] && end === TreeView._renderedRange[1]) return;
+            TreeView._renderedRange = [start, end];
+            const nodes = TreeView.nodes;
+            let html = '';
+            for (let k = start; k < end; k++) {
+              const n = nodes[vis[k]];
+              const twisty = n.hasKids ? (n.collapsed ? '▶' : '▼') : '';
+              html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') +
+                '" data-id="' + escapeHtml(n.id) + '" data-folder="' + (n.isFolder ? 1 : 0) +
+                '" data-vi="' + k + '"' +
+                (n.hasKids ? ' aria-expanded="' + (n.collapsed ? 'false' : 'true') + '"' : '') +
+                ' style="top:' + (k * TreeView.rowH) + 'px;padding-left:' + (4 + n.depth * 14) + 'px">' +
+                '<span class="tree-twisty' + (n.hasKids ? '' : ' leaf') + '">' + twisty + '</span>' +
+                '<span class="tree-ico">' + TreeView._icon(n) + '</span>' +
+                '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
+                (n.offSpec ? '<span class="tree-offspec" title="要領のフォルダ一覧にない名前です">要領外</span>' : '') +
+                TreeAuth.badgeHtml(n) +   // 【追加 0.219】
+                '</div>';
+            }
+            TreeView.canvasEl.innerHTML = html;
+          },
+
+          // 【追加 0.104】🏷 = XML の分類情報から作った階層(実在するフォルダではない)
+          //               📁 = 実在するフォルダ / 📄 = ファイル
+          _icon(n) {
+            // 【変更 0.210】絵文字をやめ、線画のアイコンにした (ファイルは種類で形と色を分ける)
+            if (n.isGroup) return Icons.html('group');
+            if (n.isFolder) return Icons.html('folder');
+            const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+            const f = i === undefined ? null : AppState.files[i];
+            return Icons.html(Icons.kindOf(f ? f.name : n.text));
+          },
+
+          nodeAt(id) {
+            const i = TreeView.idIndex.get(id);
+            return (i === undefined) ? null : TreeView.nodes[i];
+          },
+
+          setCollapsed(id, collapsed) {
+            const n = TreeView.nodeAt(id);
+            if (!n || !n.hasKids) return false;
+            n.collapsed = collapsed;
+            TreeView.rebuild();
+            return true;
+          },
+
+          expandTo(id) {
+            let i = TreeView.idIndex.get(id);
+            if (i === undefined) return false;
+            let changed = false;
+            let p = TreeView.nodes[i].parent;
+            while (p >= 0) {
+              if (TreeView.nodes[p].collapsed) { TreeView.nodes[p].collapsed = false; changed = true; }
+              p = TreeView.nodes[p].parent;
+            }
+            if (changed) TreeView.rebuild();
+            return true;
+          },
+
+          select(id, scroll) {
+            TreeView.selectedId = id;
+            TreeView.expandTo(id);
+            const vi = TreeView.visible.indexOf(TreeView.idIndex.get(id));
+            if (scroll !== false && vi >= 0) {
+              const el = TreeView.rootEl;
+              const top = vi * TreeView.rowH;
+              const h = el.clientHeight;
+              if (top < el.scrollTop) el.scrollTop = top;
+              else if (top + TreeView.rowH > el.scrollTop + h) el.scrollTop = top + TreeView.rowH - h;
+            }
+            // 【v0.94】以前はここで renderWindow(true) を呼び、選択が変わるたびに
+            // 表示中の行を innerHTML ごと作り直していた。すると 1 回目のクリックで
+            // クリック対象の DOM が消えてしまい、ブラウザが 2 回続いたクリックを
+            // 同じ要素上のものとして扱えず、dblclick イベントが一度も発火しなかった
+            // (実測 0 件)。そのためエクスプローラー標準の「フォルダをダブル
+            // クリックして開閉」が効かなかった。
+            // 選択が変わっただけなら、行を作り直さず class の付け替えだけで済ませる。
+            TreeView.renderWindow(false);
+            TreeView._paintSelection();
+          },
+
+          // 表示中の行の .selected を付け替えるだけ (DOM は作り直さない)
+          _paintSelection() {
+            const rows = TreeView.canvasEl.children;
+            for (let i = 0; i < rows.length; i++) {
+              rows[i].classList.toggle('selected', rows[i].dataset.id === TreeView.selectedId);
+            }
+          },
+
+          // ツリーの行が選ばれたときの入口。
+          //
+          // AppState.files にはファイルもフォルダも入っていて (フォルダは
+          // type:'folder')、fileIdMap から引ければどちらも showPreview に渡す。
+          // フォルダを渡すと folder 戦略が働いて、その配下の一覧が右ペインに出る。
+          // 既に開いている行を選び直したときだけ showPreview を呼ばず選択だけ
+          // 動かすのは、閲覧履歴が同じ項目で埋まるのを避けるため。
+          // 【修正 0.139】選択を先に済ませてから showPreview を呼ぶ。
+          //
+          // showPreview は AppState.currentIndex を先頭で同期的に入れるが、
+          // TreeView.select を呼ぶのは中身を読み込む await のあとだった。
+          // ツリーのキー操作 (_onKeyDown) は起点を TreeView.selectedId から
+          // 取るので、読み込みが終わるまでのあいだに押したキーは同じ起点から
+          // 同じ行を選び直すだけになり、押したぶんだけ動かない。
+          // 実測: ↑ を 6 回連打して 3 行しか動かない (13→12→12→11→11→10)。
+          // ←/→ (プレビュー側) は currentIndex を起点にしているので、
+          // もともとこの取りこぼしは起きていない (6 回で 6 行)。
+          _open(id) {
+            const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id) : -1;
+            TreeView.select(id, true);
+            if (idx >= 0 && idx !== AppState.currentIndex) showPreview(idx);
+          },
+
+          // 【v0.94】Windows エクスプローラーのツリー操作に合わせる。
+          //   ・「▶」「▼」をクリック  → その枝の開閉だけ。選択は動かさない
+          //   ・「📁 名前」をクリック  → その行の選択だけ。開閉はしない
+          //   ・フォルダをダブルクリック → 開閉 (エクスプローラー標準)
+          _onClick(e) {
+            const row = e.target.closest('.tree-row');
+            if (!row) return;
+            const n = TreeView.nodeAt(row.dataset.id);
+            if (!n) return;
+
+            // ▶ / ▼ 部分: 開閉のみ。選択もプレビューも変えない。
+            const tw = e.target.closest('.tree-twisty');
+            if (tw && !tw.classList.contains('leaf')) {
+              TreeView.setCollapsed(n.id, !n.collapsed);
+              return;
+            }
+
+            TreeView.rootEl.focus({ preventScroll: true });
+
+            // ダブルクリックはフォルダの開閉。dblclick イベントに頼らず
+            // click の detail(連続クリック回数) で判定する。行を作り直しても
+            // detail はマウスイベント列から算出されるため取りこぼさない。
+            if (e.detail === 2 && n.hasKids) {
+              TreeView.setCollapsed(n.id, !n.collapsed);
+              return;
+            }
+
+            // 📁 / 📄 と名前の部分: 選択のみ (ファイルならプレビューも開く)
+            TreeView._open(n.id);
+          },
+
+          // ツリーのキーボード操作。Windows エクスプローラーの作法に合わせる。
+          //   ↑ ↓      … 見えている行を 1 つ上/下へ移動
+          //   →        … 閉じた枝なら開く。それ以外は次の行へ
+          //   ←        … 開いた枝なら閉じる。それ以外は一つ前の兄弟へ。
+          //               兄弟が無ければ親の行へ 【変更 0.136】
+          //   Home End … 見えている範囲の先頭/末尾へ
+          //   Enter    … 枝の開閉を切り替える (葉では何もしない)
+          // 移動対象が TreeView.visible (折りたたみを反映した可視行) なのが要点で、
+          // 閉じた枝の中の行は飛ばされる。処理したキーは preventDefault して、
+          // ページ全体のスクロールやショートカットと二重に効かないようにする。
+          _onKeyDown(e) {
+            const vis = TreeView.visible;
+            if (!vis.length) return;
+            let vi = vis.indexOf(TreeView.idIndex.get(TreeView.selectedId));
+            if (vi < 0) vi = 0;
+            const cur = TreeView.nodes[vis[vi]];
+            let handled = true;
+            switch (e.key) {
+              case 'ArrowDown':
+                if (vi + 1 < vis.length) TreeView._open(TreeView.nodes[vis[vi + 1]].id);
+                break;
+              case 'ArrowUp':
+                if (vi - 1 >= 0) TreeView._open(TreeView.nodes[vis[vi - 1]].id);
+                break;
+              case 'ArrowRight':
+                if (cur.hasKids && cur.collapsed) TreeView.setCollapsed(cur.id, false);
+                else if (vi + 1 < vis.length) TreeView._open(TreeView.nodes[vis[vi + 1]].id);
+                break;
+              // 【変更 0.136】枝を閉じる動きは従来どおり。それ以外は
+              // 「一つ前の兄弟 → 無ければ親」の順にした。エクスプローラーは
+              // 無条件に親へ上がるが、ここは葉がファイル(図面)なので、
+              // フォルダ内の 2 件目以降で毎回親まで跳ね上がるのが不便だった。
+              case 'ArrowLeft': {
+                if (cur.hasKids && !cur.collapsed) { TreeView.setCollapsed(cur.id, true); break; }
+                // 可視行を後ろ向きにたどり、最初に見つかる「親が同じ」ノードが
+                // 直前の兄弟。間に挟まるのは開いた兄弟の子孫だけなので確実に当たる。
+                // 親ノード自身に達したら先頭の子だったということで打ち切る。
+                let pv = -1;
+                for (let i = vi - 1; i >= 0; i--) {
+                  const k = vis[i];
+                  if (k === cur.parent) break;
+                  if (TreeView.nodes[k].parent === cur.parent) { pv = k; break; }
+                }
+                if (pv >= 0) TreeView._open(TreeView.nodes[pv].id);
+                else if (cur.parent >= 0) TreeView._open(TreeView.nodes[cur.parent].id);
+                break;
+              }
+              case 'Home':
+                TreeView._open(TreeView.nodes[vis[0]].id);
+                break;
+              case 'End':
+                TreeView._open(TreeView.nodes[vis[vis.length - 1]].id);
+                break;
+              case 'Enter':
+                if (cur.hasKids) TreeView.setCollapsed(cur.id, !cur.collapsed);
+                break;
+              default:
+                handled = false;
+            }
+            if (handled) { e.preventDefault(); e.stopPropagation(); }
+          },
+
+          parentId(id) {
+            const n = TreeView.nodeAt(id);
+            if (!n || n.parent < 0) return null;
+            return TreeView.nodes[n.parent].id;
+          },
+
+          /**
+           * 検索。一致したノードとその祖先だけを表示対象にする。
+           * ノード数に対して O(n) の 2 パスで済ませる。
+           */
+          // 【追加 0.206】検索欄の右に、一致したファイルの数を出す (フォルダ・分類の行は数えない)。
+          // n < 0 で消す。UI改善提案_0204 の 6.3。
+          showHits(n) {
+            TreeView.searchHits = n;
+            const c = document.getElementById('tb-search-count');
+            if (!c) return;
+            c.hidden = n < 0;
+            c.textContent = n < 0 ? '' : (n > 0 ? '一致 ' + n + ' 件' : '一致なし');
+          },
+          filter(q, { scroll = 'top' } = {}) {
+            const v = (q || '').trim().toLowerCase();
+            TreeView.filterText = v;
+            const nodes = TreeView.nodes;
+            if (!v) {
+              for (const n of nodes) n.match = true;
+              TreeView.showHits(-1);   // 【追加 0.206】
+              TreeView.rebuild();
+              updateNavState();  // 0.230: 検索解除後の送り範囲と件数を更新
+              return 0;
+            }
+            let hits = 0, fileHits = 0;
+            for (const n of nodes) {
+              n.match = n.text.toLowerCase().includes(v);
+              if (n.match) { hits++; if (!n.isFolder && !n.isGroup && !n.hasKids) fileHits++; }
+            }
+            TreeView.showHits(fileHits);   // 【追加 0.206】
+            // 後ろから走査して「子孫に一致があれば自分も表示」を伝播させる
+            for (let i = nodes.length - 1; i >= 0; i--) {
+              if (nodes[i].match && nodes[i].parent >= 0) {
+                let p = nodes[i].parent;
+                while (p >= 0 && !nodes[p].match) { nodes[p].match = true; nodes[p].collapsed = false; p = nodes[p].parent; }
+                if (p >= 0) nodes[p].collapsed = false;
+              }
+            }
+            // 一致したフォルダの直下は開いて見せる
+            for (const n of nodes) if (n.match && n.hasKids) n.collapsed = false;
+            TreeView.rebuild();
+            const selected = TreeView.idIndex.get(TreeView.selectedId);
+            if (scroll === 'selected' && TreeView.visible.includes(selected)) TreeView.select(TreeView.selectedId, true);
+            else { TreeView.rootEl.scrollTop = 0; TreeView.renderWindow(true); }
+            updateNavState();  // 0.230: 絞り込み後の送り範囲と件数を更新
+            return hits;
+          }
+        };
+
+        // -------------------------------------------------------------------------------------------------
+        function initTrees(treeDataNodes) {
+          TreeView.build(treeDataNodes);
+          document.getElementById('start-screen').style.display = 'none';
+          document.getElementById('workspace').style.opacity = '1';
+          document.getElementById('toolbar').classList.add('ready');
+          document.getElementById('statusbar').classList.add('ready');
+        }

@@ -1,0 +1,996 @@
+      // =================================================================================================
+      /**
+       * Reads DXF ASCII files and produces a CadDocument.
+       * Supports Japanese encodings (Shift_JIS, EUC-JP) via $DWGCODEPAGE detection.
+       */
+      class DxfReader { // mathacad/rwader/dxf/DxfReader.java
+        // -------------------------------------------------------------------------------------------------
+        // 【修正】引数を buffer に変更し、最初の2行を書き換え
+        static async parse(buffer, providedFileName = null) {
+          const fileName = providedFileName || "unknown.dxf";
+          const u8 = new Uint8Array(buffer);
+          const sentinel = "AutoCAD Binary DXF\r\n\x1A\x00";
+          let isBinary = true;
+          if (u8.length < 22) isBinary = false;
+          else {
+            for (let i = 0; i < 22; i++) {
+              if (u8[i] !== sentinel.charCodeAt(i)) {
+                isBinary = false;
+                break;
+              }
+            }
+          }
+          let codes = [];
+          if (isBinary) {
+            let encoding = 'windows-1252';
+            try {
+              const testCodes = this.tokenizeBinary(buffer, encoding);
+              for (let i = 0; i < testCodes.length - 1; i++) {
+                if (testCodes[i].code === 9 && testCodes[i].value.trim() === "$DWGCODEPAGE") {
+                  encoding = DwgHelpers.dxfCharset(testCodes[i + 1].value);   // 【修正 0.209】
+                  break;
+                }
+                if (testCodes[i].code === 0 && testCodes[i].value.trim() === "ENDSEC") break;
+              }
+            } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
+            codes = this.tokenizeBinary(buffer, encoding);
+          } else {
+            let text = new TextDecoder('utf-8').decode(buffer);
+            // 【追加 0.106】バイト列として正しい UTF-8 かどうかを先に確かめる。
+            // 多バイト文字を含む列がたまたま正しい UTF-8 になることはまず無いので、
+            // 成功したら UTF-8 とみなしてよい。
+            let isValidUtf8 = false;
+            try {
+              new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+              isValidUtf8 = true;
+            } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
+            let encoding = null;
+            const lines = text.split(/\r?\n/);
+            for (let i = 0; i < lines.length - 3; i++) {
+              if (lines[i].trim() === '9' && lines[i + 1].trim().toUpperCase() === '$DWGCODEPAGE') {
+                if (lines[i + 2].trim() === '3') {
+                  const cp = lines[i + 3].trim().toUpperCase().replace('ANSI_', '');
+                  // 【修正 0.106】getCharset() は DWG の数値コードページ用で、
+                  // DXF が書く 'ASCII' 'UTF8' のような名前は表に無く、既定の
+                  // windows-1252 に落ちていた。実データ entities.dxf は
+                  // $DWGCODEPAGE=ASCII だが中身は UTF-8 で、直径記号 ⌀ が
+                  // "âŒ€" に化けていた。名前で分かるものは名前で判定し、
+                  // ASCII 宣言でも中身が UTF-8 として正しければ UTF-8 を使う。
+                  if (cp === 'UTF8' || cp === 'UTF-8') encoding = 'utf-8';
+                  else if (cp === 'ASCII' || cp === 'X3.4-1968' || cp === 'US-ASCII') encoding = isValidUtf8 ? 'utf-8' : 'windows-1252';
+                  // 【修正 0.209】DXF の数字は Windows のコードページ (ANSI_932 = Shift_JIS)。0.208 は DWG の番号の表
+                  // (22 = Shift_JIS など) で引いていたので、ANSI_932 の日本語がすべて windows-1252 として化けていた。
+                  else if (/^\d+$/.test(cp)) encoding = DwgHelpers.dxfCharset(cp);
+                  else if (cp === '932' || cp === 'SJIS' || cp === 'SHIFT_JIS') encoding = 'shift-jis';
+                  else encoding = DwgHelpers.getCharset(cp);
+                  break;
+                }
+              }
+            }
+            // コードページの指定が windows-1252 相当でも、中身が UTF-8 として
+            // 妥当で非 ASCII を含むなら UTF-8 を優先する。
+            if (isValidUtf8 && /[^\x00-\x7F]/.test(text) &&
+              (encoding === 'windows-1252' || encoding === null)) encoding = 'utf-8';
+            if (!encoding) {
+              try {
+                const sjisText = new TextDecoder('shift-jis', {
+                  fatal: false
+                }).decode(buffer);
+                if (/[\ufffd]/.test(text) && !/[\ufffd]/.test(sjisText)) encoding = 'shift-jis';
+              } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
+            }
+            if (encoding) text = new TextDecoder(encoding).decode(buffer);
+            const dxfLines = text.split(/\r?\n/);
+            for (let i = 0; i < dxfLines.length; i += 2) {
+              const codeStr = dxfLines[i].trim();
+              if (!codeStr) continue;
+              const code = parseInt(codeStr);
+              const value = dxfLines[i + 1] !== undefined ? dxfLines[i + 1].trim() : '';
+              codes.push({
+                code,
+                value
+              });
+              if (code === 0 && value.toUpperCase() === "EOF") break;
+            }
+          }
+          const sections = this.splitSections(codes);
+          const header = this.parseHeader(sections['HEADER'] || []);
+          const tables = sections['TABLES'] || [];
+          const layers = this.parseLayers(tables);
+          const lineTypes = this.parseLineTypes(tables);
+          const blocks = this.parseBlocks(sections['BLOCKS'] || []);
+          const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
+          const modelEntities = entResult.modelEntities;
+          const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);
+          DocumentPostProcessor.fillDimensionBlockText(modelEntities, blocks);
+          const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities, blocks);
+          const expanded = [...modelEntities];
+          DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
+          DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+          const blockRecordHandles = this.parseBlockRecordHandles(tables);
+          const layoutPaperSizes = this.parseLayoutPaperSizes(sections['OBJECTS'] || [], blockRecordHandles);
+          let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes);
+          if (paperLayouts.length === 0) {
+            const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
+            if (fallback) paperLayouts.push(fallback);
+          }
+          return new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static tokenizeBinary(buffer, encoding) {
+          const view = new DataView(buffer);
+          const decoder = new TextDecoder(encoding);
+          const codes = [];
+          let offset = 22; // skip sentinel
+          while (offset < view.byteLength) {
+            if (offset + 2 > view.byteLength) break;
+            const code = view.getUint16(offset, true);
+            offset += 2;
+            let valStr = "";
+            if ((code >= 10 && code <= 59) || (code >= 110 && code <= 149) || (code >= 210 && code <= 239) || (code >= 460 && code <= 469) || (code >= 1010 && code <= 1059)) {
+              if (offset + 8 > view.byteLength) break;
+              valStr = String(view.getFloat64(offset, true));
+              offset += 8;
+            } else if ((code >= 60 && code <= 79) || (code >= 170 && code <= 179) || (code >= 270 && code <= 289) || (code >= 370 && code <= 389) || (code >= 400 && code <= 409) || (code >= 1060 && code <= 1070)) {
+              if (offset + 2 > view.byteLength) break;
+              valStr = String(view.getInt16(offset, true));
+              offset += 2;
+            } else if ((code >= 80 && code <= 99) || (code >= 420 && code <= 429) || (code >= 440 && code <= 459) || code === 1071) {
+              if (offset + 4 > view.byteLength) break;
+              valStr = String(view.getInt32(offset, true));
+              offset += 4;
+            } else if (code >= 160 && code <= 169) {
+              if (offset + 8 > view.byteLength) break;
+              valStr = String(view.getBigInt64(offset, true));
+              offset += 8;
+            } else if (code >= 290 && code <= 299) {
+              if (offset + 1 > view.byteLength) break;
+              valStr = String(view.getInt8(offset));
+              offset += 1;
+            } else if (code >= 310 && code <= 319) {
+              if (offset + 1 > view.byteLength) break;
+              let len = view.getUint8(offset);
+              offset++;
+              if (offset + len > view.byteLength) len = view.byteLength - offset;
+              for (let i = 0; i < len; i++) valStr += view.getUint8(offset + i).toString(16).padStart(2, '0');
+              offset += len;
+            } else {
+              let end = offset;
+              while (end < view.byteLength && view.getUint8(end) !== 0) end++;
+              valStr = decoder.decode(new Uint8Array(buffer, offset, end - offset));
+              offset = end + 1;
+            }
+            codes.push({
+              code,
+              value: valStr
+            });
+            if (code === 0 && valStr.trim().toUpperCase() === "EOF") break;
+          }
+          return codes;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static splitSections(codes) {
+          const sections = {};
+          let currentSection = null,
+            expectingName = false,
+            sectionCodes = [];
+          for (const gc of codes) {
+            if (gc.code === 0 && gc.value.trim() === "SECTION") {
+              expectingName = true;
+              currentSection = null;
+              sectionCodes = [];
+            } else if (gc.code === 2 && expectingName) {
+              currentSection = gc.value.trim();
+              expectingName = false;
+              sectionCodes = [];
+            } else if (gc.code === 0 && gc.value.trim() === "ENDSEC") {
+              if (currentSection) sections[currentSection] = sectionCodes;
+              currentSection = null;
+              expectingName = false;
+            } else if (currentSection) {
+              sectionCodes.push(gc);
+            }
+          }
+          return sections;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseHeader(codes) {
+          const vars = {};
+          let currentVar = null;
+          for (const gc of codes) {
+            if (gc.code === 9) currentVar = gc.value.trim();
+            else if (currentVar) vars[currentVar] = gc.value.trim();
+          }
+          return new CadHeader(vars);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseLayers(codes) {
+          const layers = {
+            "0": CadLayer.defaultLayer()
+          };
+          // 【修正 v0.89】TABLE直後の「2 LAYER」(テーブル名)をレイヤ名として拾ってしまい、
+          // どの図面にも "LAYER" という実在しないレイヤが1件必ず生成されていた。
+          // LTYPEテーブル側と同じ inEntry 方式にして、最初の「0 LAYER」以降のみを
+          // レイヤ定義として扱う。
+          let inTable = false,
+            inEntry = false,
+            name = null,
+            color = 7,
+            visible = true,
+            plot = true,
+            lt = "",
+            lw = -1,
+            frozen = false;   // 【追加 0.209】凍結した画層 (70 の 1 ビット目) は描かない (DWG と同じ)
+          // 【修正 0.209】370 は 1/100 mm (DWG の番号ではない)。0.208 は DWG の表で引いていたので 0.13 mm が 0.6 mm になっていた
+          for (let i = 0; i < codes.length; i++) {
+            const gc = codes[i];
+            if (gc.code === 0 && gc.value.trim() === "TABLE") {
+              if (i + 1 < codes.length && codes[i + 1].value.trim() === "LAYER") inTable = true;
+            } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
+              if (inTable && inEntry && name) layers[name] = new CadLayer(name, CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+              inTable = false;
+              inEntry = false;
+              name = null;
+            } else if (inTable) {
+              if (gc.code === 0 && gc.value.trim() === "LAYER") {
+                if (inEntry && name) layers[name] = new CadLayer(name, CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+                inEntry = true;
+                name = null;
+                color = 7;
+                visible = true;
+                plot = true;
+                lt = "";
+                lw = -1;
+                frozen = false;
+              } else if (inEntry) {
+                if (gc.code === 2) name = gc.value.trim();
+                else if (gc.code === 70) frozen = (parseInt(gc.value) & 1) === 1;
+                else if (gc.code === 6) lt = gc.value.trim();
+                else if (gc.code === 62) {
+                  color = parseInt(gc.value);
+                  visible = color >= 0;
+                } else if (gc.code === 290) plot = parseInt(gc.value) !== 0;
+                else if (gc.code === 370) lw = parseInt(gc.value);
+              }
+            }
+          }
+          return layers;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseLineTypes(codes) {
+          const ltypes = {};
+          let inTable = false,
+            inEntry = false,
+            name = null,
+            dashes = [];
+          for (let i = 0; i < codes.length; i++) {
+            const gc = codes[i];
+            if (gc.code === 0 && gc.value.trim() === "TABLE") {
+              if (i + 1 < codes.length && codes[i + 1].value.trim() === "LTYPE") inTable = true;
+            } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
+              if (inTable && inEntry && name && dashes.length > 0) ltypes[name] = dashes;
+              inTable = false;
+              inEntry = false;
+            } else if (inTable) {
+              if (gc.code === 0 && gc.value.trim() === "LTYPE") {
+                if (inEntry && name && dashes.length > 0) ltypes[name] = dashes;
+                inEntry = true;
+                name = null;
+                dashes = [];
+              } else if (inEntry) {
+                if (gc.code === 2) name = gc.value.trim();
+                else if (gc.code === 49) dashes.push(parseFloat(gc.value));
+              }
+            }
+          }
+          return ltypes;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseBlocks(codes) {
+          const blocks = {};
+          let inHdr = false,
+            inEnts = false,
+            bName = null,
+            bx = 0,
+            by = 0,
+            ents = [],
+            eType = null,
+            eCodes = [];
+          const flush = () => {
+            if (eType) {
+              const e = this.handleEntity(eType, eCodes);
+              if (e) ents.push(e);
+            }
+          };
+          for (const gc of codes) {
+            if (!inHdr && !inEnts) {
+              if (gc.code === 0 && gc.value.trim() === "BLOCK") {
+                inHdr = true;
+                bName = null;
+                bx = 0;
+                by = 0;
+                ents = [];
+              }
+            } else if (inHdr) {
+              if (gc.code === 0) {
+                if (gc.value.trim() === "ENDBLK") {
+                  if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
+                  inHdr = false;
+                } else {
+                  inHdr = false;
+                  inEnts = true;
+                  eType = gc.value.trim();
+                  eCodes = [];
+                }
+              } else {
+                if (gc.code === 2) bName = gc.value.trim();
+                else if (gc.code === 10) bx = parseFloat(gc.value);
+                else if (gc.code === 20) by = parseFloat(gc.value);
+              }
+            } else if (inEnts) {
+              if (gc.code === 0) {
+                flush();
+                if (gc.value.trim() === "ENDBLK") {
+                  if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
+                  inEnts = false;
+                } else {
+                  eType = gc.value.trim();
+                  eCodes = [];
+                }
+              } else eCodes.push(gc);
+            }
+          }
+          return blocks;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseEntitiesSplit(codes) {
+          const modelEntities = [],
+            paperEntities = [],
+            paperViewports = [];
+          let currentType = null,
+            currentCodes = [],
+            paperSpace = false;
+          let inPoly = false,
+            polyHdrs = [],
+            verts = [],
+            vrecs = [],
+            polyFlags = 0,
+            polyM = 0,
+            polyN = 0,
+            polyClosed = false,
+            polyPS = false;
+          let seenVp = false;
+          const flush = () => {
+            if (!currentType) return;
+            if (paperSpace && currentType === "VIEWPORT") {
+              const vp = this.parseViewportCodes(currentCodes, seenVp);
+              if (vp) paperViewports.push(vp);
+              seenVp = true;
+            } else {
+              const e = this.handleEntity(currentType, currentCodes);
+              if (e) {
+                if (paperSpace) paperEntities.push(e);
+                else modelEntities.push(e);
+              }
+            }
+          };
+          for (const gc of codes) {
+            if (gc.code === 0) {
+              const nt = gc.value.trim();
+              if (inPoly) {
+                if (nt === "VERTEX") {
+                  if (currentType === "VERTEX") {
+                    verts.push(this.extractVertex(currentCodes));
+                    vrecs.push(this.extractVertexRecord(currentCodes));
+                  }
+                  currentType = "VERTEX";
+                  currentCodes = [];
+                } else if (nt === "SEQEND") {
+                  if (currentType === "VERTEX") {
+                    verts.push(this.extractVertex(currentCodes));
+                    vrecs.push(this.extractVertexRecord(currentCodes));
+                  }
+                  // 【重大バグ修正 0.106】3Dメッシュ(ポリフェイスメッシュ /
+                  // 多角形メッシュ)を、ただの折れ線として読んでいた。
+                  //
+                  // ポリフェイスメッシュ(POLYLINE の 70 に 64 のビット)では、
+                  // 続く VERTEX が 2 種類ある。
+                  //   70 = 192 … 実際の頂点。10/20/30 に座標が入る
+                  //   70 = 128 … 面の定義。71〜74 に頂点番号が入るだけで、
+                  //               10/20/30 は 0 のまま
+                  // 以前は後者も座標付きの頂点として扱っていたため、原点(0,0)へ
+                  // 向かう線が面の数だけ引かれ、図面の一点から放射状に線が
+                  // 伸びる状態になっていた(実データ shade.DXF / AutoCAD.DXF /
+                  // DRACAD.DXF は 46,124 頂点に対し面定義が 41,811 個ある)。
+                  // 面ごとに閉じた輪郭を作るように改めた。
+                  const meshOut = this.buildMeshEntities(vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
+                  if (meshOut) {
+                    for (const e of meshOut) {
+                      if (polyPS) paperEntities.push(e);
+                      else modelEntities.push(e);
+                    }
+                  } else if (verts.length) {
+                    const poly = new CadPolyline(verts, polyClosed, this.extractProps(polyHdrs));
+                    if (polyPS) paperEntities.push(poly);
+                    else modelEntities.push(poly);
+                  }
+                  inPoly = false;
+                  currentType = null;
+                  currentCodes = [];
+                } else {
+                  currentType = nt;
+                  currentCodes = [];
+                }
+                continue;
+              }
+              if (currentType !== null && currentType !== "POLYLINE") flush();
+              if (nt === "POLYLINE") {
+                inPoly = true;
+                polyHdrs = [];
+                verts = [];
+                vrecs = [];
+                polyFlags = 0;
+                polyM = 0;
+                polyN = 0;
+                polyClosed = false;
+                polyPS = false;
+                currentType = "POLYLINE";
+                currentCodes = [];
+                paperSpace = false;
+              } else {
+                currentType = nt;
+                currentCodes = [];
+                paperSpace = false;
+              }
+            } else {
+              currentCodes.push(gc);
+              if (gc.code === 67 && parseInt(gc.value) === 1) paperSpace = true;
+              if (inPoly && currentType === "POLYLINE") {
+                polyHdrs.push(gc);
+                if (gc.code === 70) {
+                  polyFlags = parseInt(gc.value) || 0;
+                  polyClosed = (polyFlags & 1) !== 0;
+                }
+                if (gc.code === 71) polyM = parseInt(gc.value) || 0;
+                if (gc.code === 72) polyN = parseInt(gc.value) || 0;
+                if (gc.code === 67 && parseInt(gc.value) === 1) polyPS = true;
+              }
+            }
+          }
+          if (currentType !== null && !inPoly) flush();
+          return {
+            modelEntities,
+            paperEntities,
+            paperViewports
+          };
+        }
+        // -------------------------------------------------------------------------------------------------
+        static extractVertex(codes) {
+          let x = 0,
+            y = 0,
+            b = 0;
+          for (const gc of codes) {
+            if (gc.code === 10) x = parseFloat(gc.value);
+            else if (gc.code === 20) y = parseFloat(gc.value);
+            else if (gc.code === 42) b = parseFloat(gc.value);
+          }
+          return new CadPolyline.Vertex(new Point2D(x, y), b);
+        }
+        // -------------------------------------------------------------------------------------------------
+        // 【追加 0.106】VERTEX を「種別つき」で取り出す。
+        // メッシュの判定に 70(種別) と 71〜74(面を構成する頂点番号)が要る。
+        static extractVertexRecord(codes) {
+          let x = 0,
+            y = 0,
+            b = 0,
+            flags = 0;
+          const idx = [];
+          for (const gc of codes) {
+            if (gc.code === 10) x = parseFloat(gc.value);
+            else if (gc.code === 20) y = parseFloat(gc.value);
+            else if (gc.code === 42) b = parseFloat(gc.value);
+            else if (gc.code === 70) flags = parseInt(gc.value) || 0;
+            else if (gc.code >= 71 && gc.code <= 74) idx.push(parseInt(gc.value) || 0);
+          }
+          return { x: x, y: y, b: b, flags: flags, idx: idx };
+        }
+        // -------------------------------------------------------------------------------------------------
+        // 【追加 0.106】3D メッシュ(ポリフェイスメッシュ / 多角形メッシュ)を
+        // 面や格子の輪郭に展開する。メッシュでなければ null を返し、
+        // 呼び出し側は従来どおり 1 本の折れ線として扱う。
+        //   polyFlags bit 6 (64) … ポリフェイスメッシュ
+        //   polyFlags bit 4 (16) … M×N の多角形メッシュ (71=M, 72=N)
+        static buildMeshEntities(vrecs, polyFlags, polyM, polyN, props) {
+          if (!vrecs || vrecs.length === 0) return null;
+          const isPolyface = (polyFlags & 64) !== 0;
+          const isMesh = (polyFlags & 16) !== 0;
+          if (!isPolyface && !isMesh) return null;
+          const out = [];
+          if (isPolyface) {
+            // 座標を持つ頂点(70 に 64 のビット)と、面の定義(64 が無い)を分ける
+            const pts = [];
+            const faces = [];
+            for (const v of vrecs) {
+              if ((v.flags & 64) !== 0) pts.push(new Point2D(v.x, v.y));
+              else if ((v.flags & 128) !== 0 && v.idx.length) faces.push(v.idx);
+            }
+            if (pts.length === 0) return null;
+            if (faces.length === 0) {
+              // 面の定義が無ければ頂点だけの折れ線として扱う
+              return null;
+            }
+            for (const f of faces) {
+              const loop = [];
+              for (const raw of f) {
+                const i = Math.abs(raw);
+                if (i >= 1 && i <= pts.length) {
+                  const p = pts[i - 1];
+                  const last = loop.length ? loop[loop.length - 1].point : null;
+                  if (!last || last.x !== p.x || last.y !== p.y) loop.push(new CadPolyline.Vertex(p, 0));
+                }
+              }
+              if (loop.length >= 2) out.push(new CadPolyline(loop, loop.length >= 3, props));
+            }
+            return out.length ? out : null;
+          }
+          // M×N の多角形メッシュ。行と列の線を引く。
+          const m = polyM,
+            n = polyN;
+          const pts = vrecs.filter(v => (v.flags & 128) === 0 || (v.flags & 64) !== 0)
+            .map(v => new Point2D(v.x, v.y));
+          if (m < 2 || n < 2 || pts.length < m * n) return null;
+          for (let i = 0; i < m; i++) {
+            const row = [];
+            for (let j = 0; j < n; j++) row.push(new CadPolyline.Vertex(pts[i * n + j], 0));
+            if (row.length >= 2) out.push(new CadPolyline(row, false, props));
+          }
+          for (let j = 0; j < n; j++) {
+            const col = [];
+            for (let i = 0; i < m; i++) col.push(new CadPolyline.Vertex(pts[i * n + j], 0));
+            if (col.length >= 2) out.push(new CadPolyline(col, false, props));
+          }
+          return out.length ? out : null;
+        }
+        static extractProps(codes) {
+          let h = "0",
+            l = "0",
+            c = 256,
+            lt = "",
+            lw = -1;
+          for (const gc of codes) {
+            if (gc.code === 5) h = gc.value.trim();
+            else if (gc.code === 8) l = gc.value.trim();
+            else if (gc.code === 6) lt = gc.value.trim();
+            else if (gc.code === 62) c = parseInt(gc.value);
+            else if (gc.code === 370) lw = parseInt(gc.value);
+          }
+          let lwMm = -3.0;
+          if (lw === -1) lwMm = -1.0;
+          else if (lw === -2) lwMm = -2.0;
+          else if (lw >= 0) lwMm = lw / 100.0;
+          // 【v0.90】以前は ByLayer(256) を "#FFFFFF" に潰していたため、
+          // 明示的な白(ACI 7)と区別できず、レンダラ側でヒューリスティック判定を
+          // 強いていた。ACI 番号のまま CadColor に持たせる。
+          // 負値は「レイヤー非表示」を意味するので絶対値を採る。
+          return EntityProperties.of(h, l, CadColor.byIndex(c < 0 ? -c : c), lt, lwMm);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static getNum(codes, code, def) {
+          for (const gc of codes)
+            if (gc.code === code) return parseFloat(gc.value);
+          return def;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static getStr(codes, code, def) {
+          for (const gc of codes)
+            if (gc.code === code) return gc.value.trim();
+          return def;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static handleEntity(type, codes) {
+          const p = this.extractProps(codes);
+          if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
+          if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
+          if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);
+          if (type === "POINT") return new CadPoint(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p);
+          if (type === "TEXT") {
+            const px = this.getNum(codes, 10, 0),
+              py = this.getNum(codes, 20, 0);
+            const ax = this.getNum(codes, 11, px),
+              ay = this.getNum(codes, 21, py);
+            return new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, 73, 0), new Point2D(ax, ay), false, p);
+          }
+          if (type === "MTEXT") {
+            let txt = "";
+            for (const gc of codes) {
+              if (gc.code === 3) txt += gc.value;
+            }
+            for (const gc of codes) {
+              if (gc.code === 1) txt += gc.value;
+            }
+            txt = txt.replace(/\\P/g, '\n');
+            // 【修正 0.209】向きは 50 (角度) か、11・21 (文字の進む向き) のどちらかで書かれる。0.208 は 50 だけを見ていた
+            let mrot = this.getNum(codes, 50, NaN);
+            if (!isFinite(mrot)) {
+              const dx = this.getNum(codes, 11, NaN), dy = this.getNum(codes, 21, NaN);
+              mrot = (isFinite(dx) && isFinite(dy) && (dx !== 0 || dy !== 0)) ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
+            }
+            return new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
+          }
+          if (type === "LWPOLYLINE") {
+            const verts = [];
+            let x = 0,
+              y = 0,
+              b = 0,
+              hasP = false;
+            for (const gc of codes) {
+              if (gc.code === 10) {
+                if (hasP) verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
+                x = parseFloat(gc.value);
+                b = 0;
+                hasP = true;
+              }
+              if (gc.code === 20) y = parseFloat(gc.value);
+              if (gc.code === 42) b = parseFloat(gc.value);
+            }
+            if (hasP) verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
+            return new CadPolyline(verts, (this.getNum(codes, 70, 0) & 1) !== 0, p);
+          }
+          if (type === "ELLIPSE") return new CadEllipse(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 41, 0), this.getNum(codes, 42, Math.PI * 2), p);
+          if (type === "INSERT") return new CadInsert(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p);
+          if (type === "DIMENSION") {
+            const fp1X = this.getNum(codes, 13, NaN),
+              fp1Y = this.getNum(codes, 23, NaN),
+              fp2X = this.getNum(codes, 14, NaN),
+              fp2Y = this.getNum(codes, 24, NaN),
+              rot = this.getNum(codes, 50, NaN);
+            return new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.getStr(codes, 1, ""), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
+          }
+          if (type === "SPLINE") {
+            const deg = this.getNum(codes, 71, 3),
+              flags = this.getNum(codes, 70, 0),
+              cpts = [],
+              knts = [],
+              fpts = [];
+            let x = 0,
+              y = 0;
+            for (const gc of codes) {
+              if (gc.code === 10) x = parseFloat(gc.value);
+              if (gc.code === 20) {
+                y = parseFloat(gc.value);
+                cpts.push(new Point2D(x, y));
+              }
+              if (gc.code === 11) x = parseFloat(gc.value);
+              if (gc.code === 21) {
+                y = parseFloat(gc.value);
+                fpts.push(new Point2D(x, y));
+              }
+              if (gc.code === 40) knts.push(parseFloat(gc.value));
+            }
+            return new CadSpline(deg, flags, knts, cpts, fpts, p);
+          }
+          if (type === "HATCH") {
+            // 【バグ修正 0.131】境界の頂点として 10/20 を無条件に拾っていた。
+            // DXF の HATCH では 10/20 は境界の頂点以外にも使われる:
+            //   ・基準点 (elevation point) … 100:AcDbHatch の直後、91 より前
+            //   ・シードポイント            … 98 (個数) の後ろ
+            // 実データ (ODA File Converter が書いた pumping_station) で、
+            // 1 つの HATCH に 10/20 が 50 組あり、その内訳が
+            // 基準点 1 + 境界頂点 42 (7 パス) + シードポイント 7 であることを
+            // グループコード列で直接確認した。
+            //
+            // 実害は 2 つあった。
+            //  ・基準点は必ず (0,0) なので、1 点だけのループとして紛れ込む。
+            //    描画自体はされない (3 点未満のループは描画側で除外される) が、
+            //    CadHatch.bounds() は数えるため、ハッチの外接矩形が必ず原点まで
+            //    広がる。実測では A1 用紙の枠が [5,5,821,549] であるべきところ
+            //    [0,-662,821,549] に膨らみ、図面が用紙の上半分へ押し上げられて
+            //    いた。モデル空間側でも 1 つのハッチが y=-239,799 まで伸びていた。
+            //  ・シードポイントは 98 の後ろに続くため、区切り (93) が来ないまま
+            //    最後のループへ足されてしまう。こちらは実在するループに混ざるので
+            //    実際に描画され、図面を斜めに横切る 1 本の線として見えていた。
+            //
+            // 境界データは 91 (境界パスの数) から始まり、75 (ハッチスタイル) /
+            // 76 / 47 / 98 のいずれかで終わる。その区間の 10/20 だけを拾う。
+            // 91 を持たない書き出しでは区間を判断できないので、その場合だけ
+            // 従来どおり全部拾う (取りこぼすより従来の挙動のままの方が安全)。
+            const gated = codes.some(gc => gc.code === 91);
+            const loops = [];
+            let cL = [];
+            let x = 0,
+              y = 0,
+              inB = !gated;
+            for (const gc of codes) {
+              if (gated) {
+                if (gc.code === 91) { inB = true; continue; }
+                if (inB && (gc.code === 75 || gc.code === 76 || gc.code === 47 || gc.code === 98)) {
+                  inB = false;
+                  if (cL.length) {
+                    loops.push(cL);
+                    cL = [];
+                  }
+                  continue;
+                }
+                if (!inB) continue;
+              }
+              if (gc.code === 93) {
+                if (cL.length) loops.push(cL);
+                cL = [];
+              }
+              if (gc.code === 10) x = parseFloat(gc.value);
+              if (gc.code === 20) {
+                y = parseFloat(gc.value);
+                cL.push(new Point2D(x, y));
+              }
+            }
+            if (cL.length) loops.push(cL);
+            // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
+            // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
+            const hPat = this.getStr(codes, 2, "SOLID");
+            const hSolid = (this.getNum(codes, 70, 0) & 1) === 1 || hPat.trim().toUpperCase() === 'SOLID';
+            let hAng = this.getNum(codes, 52, 0), hSp = NaN;
+            const pa = this.getNum(codes, 53, NaN), pdx = this.getNum(codes, 45, NaN), pdy = this.getNum(codes, 46, NaN);
+            if (isFinite(pa) && isFinite(pdx) && isFinite(pdy)) {
+              const ar = pa * Math.PI / 180;
+              const d = Math.abs(-Math.sin(ar) * pdx + Math.cos(ar) * pdy);
+              if (d > 0) { hSp = d; hAng = pa; }
+            }
+            if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
+            return new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
+          }
+          return null;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parsePaperSpaceViewports(codes) {
+          const res = {};
+          let cBlk = null,
+            isPS = false,
+            inHdr = false,
+            cType = null,
+            eCodes = [],
+            seenVp = false;
+          for (const gc of codes) {
+            if (gc.code === 0 && gc.value.trim() === "BLOCK") {
+              if (isPS && cType === "VIEWPORT" && eCodes.length) {
+                const vp = this.parseViewportCodes(eCodes, seenVp);
+                if (vp) {
+                  res[cBlk] = res[cBlk] || [];
+                  res[cBlk].push(vp);
+                }
+              }
+              cBlk = null;
+              isPS = false;
+              inHdr = true;
+              cType = null;
+              eCodes = [];
+              seenVp = false;
+            } else if (inHdr && gc.code === 2) {
+              cBlk = gc.value.trim();
+              isPS = cBlk.startsWith("*Paper_Space");
+            } else if (inHdr && gc.code === 0) {
+              inHdr = false;
+              if (isPS) {
+                if (gc.value.trim() === "ENDBLK") {
+                  cBlk = null;
+                  isPS = false;
+                } else {
+                  cType = gc.value.trim();
+                  eCodes = [];
+                }
+              }
+            } else if (!inHdr && isPS) {
+              if (gc.code === 0) {
+                if (cType === "VIEWPORT") {
+                  const vp = this.parseViewportCodes(eCodes, seenVp);
+                  if (vp) {
+                    res[cBlk] = res[cBlk] || [];
+                    res[cBlk].push(vp);
+                    seenVp = true;
+                  }
+                }
+                if (gc.value.trim() === "ENDBLK") {
+                  cBlk = null;
+                  isPS = false;
+                  cType = null;
+                  seenVp = false;
+                } else {
+                  cType = gc.value.trim();
+                  eCodes = [];
+                }
+              } else eCodes.push(gc);
+            } else if (gc.code === 0 && gc.value.trim() === "ENDBLK") {
+              inHdr = false;
+              cBlk = null;
+              isPS = false;
+              seenVp = false;
+            }
+          }
+          if (isPS && cType === "VIEWPORT" && eCodes.length) {
+            const vp = this.parseViewportCodes(eCodes, seenVp);
+            if (vp) {
+              res[cBlk] = res[cBlk] || [];
+              res[cBlk].push(vp);
+            }
+          }
+          return res;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseViewportCodes(codes, isSub) {
+          let id = 0,
+            cx = 0,
+            cy = 0,
+            w = 0,
+            h = 0,
+            dcx = 0,
+            dcy = 0,
+            tx = 0,
+            ty = 0,
+            mh = 0;
+          for (const gc of codes) {
+            if (gc.code === 69) id = parseInt(gc.value);
+            else if (gc.code === 10) cx = parseFloat(gc.value);
+            else if (gc.code === 20) cy = parseFloat(gc.value);
+            else if (gc.code === 40) w = parseFloat(gc.value);
+            else if (gc.code === 41) h = parseFloat(gc.value);
+            else if (gc.code === 12) dcx = parseFloat(gc.value);
+            else if (gc.code === 22) dcy = parseFloat(gc.value);
+            else if (gc.code === 17) tx = parseFloat(gc.value);
+            else if (gc.code === 27) ty = parseFloat(gc.value);
+            else if (gc.code === 45) mh = parseFloat(gc.value);
+          }
+          if (id === 1 || (id === 0 && !isSub) || mh <= 0 || h <= 0 || w <= 0) return null;
+          return new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseBlockRecordHandles(codes) {
+          const m = {};
+          let inT = false,
+            inE = false,
+            h = null,
+            n = null;
+          for (let i = 0; i < codes.length; i++) {
+            const gc = codes[i];
+            if (gc.code === 0 && gc.value.trim() === "TABLE") {
+              if (i + 1 < codes.length && codes[i + 1].value.trim() === "BLOCK_RECORD") inT = true;
+            } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
+              if (inT) {
+                if (inE && h && n) m[h] = n;
+                inT = false;
+                inE = false;
+              }
+            } else if (inT) {
+              if (gc.code === 0 && gc.value.trim() === "BLOCK_RECORD") {
+                if (inE && h && n) m[h] = n;
+                inE = true;
+                h = null;
+                n = null;
+              } else if (inE) {
+                if (gc.code === 5) h = gc.value.trim().toUpperCase();
+                else if (gc.code === 2) n = gc.value.trim();
+              }
+            }
+          }
+          return m;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static parseLayoutPaperSizes(codes, brMap) {
+          const sz = [];
+          let inL = false,
+            inPS = false,
+            inLS = false,
+            w = 0,
+            h = 0,
+            rot = 0,
+            tab = -1,
+            isM = false,
+            brH = null,
+            lname = "",
+            units = 1,
+            marg = [0, 0, 0, 0];
+          for (const gc of codes) {
+            if (gc.code === 0) {
+              if (inL && !isM && w > 0 && h > 0 && tab >= 0) sz.push({
+                tab,
+                w,
+                h,
+                rot,
+                name: lname,
+                units,
+                margins: marg,
+                bName: brH ? brMap[brH.toUpperCase()] : null
+              });
+              inL = gc.value.trim() === "LAYOUT";
+              inPS = false;
+              inLS = false;
+              w = 0;
+              h = 0;
+              rot = 0;
+              tab = -1;
+              isM = false;
+              brH = null;
+              lname = "";
+              units = 1;
+              marg = [0, 0, 0, 0];
+            } else if (inL) {
+              if (gc.code === 100) {
+                const sc = gc.value.trim();
+                inPS = (sc === "AcDbPlotSettings");
+                if (sc === "AcDbLayout") {
+                  inLS = true;
+                  inPS = false;
+                }
+              } else if (inPS) {
+                // 【追加 0.135】余白 (40..43) と用紙単位 (72) も拾う。
+                // 用紙の外形を用紙空間の座標へ持ち込むのに要る (PaperLayout.mediaBounds)。
+                if (gc.code === 40) marg[0] = parseFloat(gc.value);
+                else if (gc.code === 41) marg[1] = parseFloat(gc.value);
+                else if (gc.code === 42) marg[2] = parseFloat(gc.value);
+                else if (gc.code === 43) marg[3] = parseFloat(gc.value);
+                else if (gc.code === 44) w = parseFloat(gc.value);
+                else if (gc.code === 45) h = parseFloat(gc.value);
+                else if (gc.code === 72) units = parseInt(gc.value);
+                else if (gc.code === 73) rot = parseInt(gc.value);
+              } else if (inLS) {
+                if (gc.code === 1) {
+                  lname = gc.value.trim();
+                  isM = lname.toUpperCase() === "MODEL";
+                } else if (gc.code === 71) tab = parseInt(gc.value);
+                else if (gc.code === 330) brH = gc.value.trim();
+              }
+            }
+          }
+          if (inL && !isM && w > 0 && h > 0 && tab >= 0) sz.push({
+            tab,
+            w,
+            h,
+            rot,
+            name: lname,
+            units,
+            margins: marg,
+            bName: brH ? brMap[brH.toUpperCase()] : null
+          });
+          return sz.sort((a, b) => a.tab - b.tab);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static buildPaperSpaceLayouts(blocks, vpMap, pEnts, pVps, sizes) {
+          const sMap = {};
+          for (const s of sizes)
+            if (s.bName) sMap[s.bName] = s;
+          const res = [];
+          const build = (ents, vps, sz) => {
+            const validVps = vps.filter(v => v.modelHeight() > 0);
+            if (validVps.length === 0 && ents.length === 0) return null;
+            let fb = null;
+            for (const e of ents) {
+              const b = e.bounds();
+              fb = fb ? fb.expand(b) : b;
+            }
+            for (const v of validVps) {
+              const b = v.paperBounds();
+              fb = fb ? fb.expand(b) : b;
+            }
+            if (!fb) return null;
+            return new PaperLayout(ents, fb, fb, validVps, sz ? sz.w : 0, sz ? sz.h : 0, sz ? sz.rot : 0,
+              sz ? (sz.name || "") : "",
+              sz ? { units: sz.units, margins: sz.margins } : null);
+          };
+          if (pEnts.length || pVps.length) {
+            const sz = sMap["*Paper_Space"];
+            const lay = build(pEnts, pVps, sz);
+            if (lay) res.push({
+              tab: sz ? sz.tab : 0,
+              lay
+            });
+          }
+          for (const [bName, blk] of Object.entries(blocks)) {
+            if (!bName.startsWith("*Paper_Space") || bName === "*Paper_Space") continue;
+            const sz = sMap[bName],
+              lay = build(blk.entities(), vpMap[bName] || [], sz);
+            if (lay) res.push({
+              tab: sz ? sz.tab : 999999,
+              lay
+            });
+          }
+          return res.sort((a, b) => a.tab - b.tab).map(x => x.lay);
+        }
+      }

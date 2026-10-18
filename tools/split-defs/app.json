@@ -1,0 +1,29 @@
+{
+  "dir": "scripts/app",
+  "indent": 8,
+  "parts": [
+    ["00-prelude", null],
+    ["01-cad-renderer", "class CadRenderer"],
+    ["02-app-state", "const HIDDEN_EXTENSIONS"],
+    ["03-thumbnails", "function bumpGalleryGeneration"],
+    ["04-record-table", "const RECORD_TABLE_MAX_ROWS"],
+    ["05-pdf-view", "function isPreviewStale"],
+    ["06-preview", "function showUnsupported"],
+    ["07-ref-strip", "const RefStrip"],
+    ["08-folder-scan", "const loadingStatus"],
+    ["09-class-tree", "const GROUP_ID_SEP"],
+    ["10-tiff", "let globalTiffWorkerUrl"],
+    ["11-file-types-records", "function sniffTextEncoding"],
+    ["12-navigation-refs", "function treeNeighborIndex"],
+    ["13-tree-view", "const TreeView"],
+    ["14-pdf-meta-auth", "const NativePdf"],
+    ["15-file-info", "const FileInfo"],
+    ["16-layers-pages", "const CadLayerSource"],
+    ["17-image-gallery", "const ImageView"],
+    ["18-nav-status", "function parentFolderId"],
+    ["19-toolbar", "function initToolbar"],
+    ["20-touch-ui", "const TouchUI"],
+    ["21-print", "class SvgPrintPath"],
+    ["22-wiring", "function handleDynamicClicks"]
+  ]
+}

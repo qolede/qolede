@@ -1,0 +1,438 @@
+
+      // =================================================================================================
+      // 【追加 0.178】OfficeCore: Excel (xlsx / xls)・Word (docx / doc) を読んで、表示用の要素を作る
+      //   OfficeCore.open(file) → { kind: 'sheet' | 'word', format, info, ... }
+      //   閲覧のみ。数式は再計算せず、ファイルに保存されている計算結果をそのまま出す。
+      // =================================================================================================
+      const OfficeCore = (() => {
+        'use strict';
+        // -------------------------------------------------------------------------------------------------
+        // 共通の部品 (単位・XML・ZIP・色・OLE 複合文書)
+        // -------------------------------------------------------------------------------------------------
+        const EMU_PER_PX = 9525;                 // 96dpi で 1px = 9,525 EMU
+        const ptToPx = (pt) => pt * 96 / 72;
+        // 中身から作る大きさの上限。ZIP の中の 1 部品をこれより大きく展開しない
+        // (壊れたファイル・悪意のあるファイルでメモリを使い切らないため)。
+        const PART_LIMIT = 256 * 1024 * 1024;
+
+        // 利用者にそのまま見せてよい文言を持つ例外
+        class OfficeError extends Error {}
+
+        function decodeXmlBytes(u8) {
+          if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
+          if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
+          return new TextDecoder('utf-8').decode(u8);
+        }
+
+        function parseXml(text, name) {
+          const doc = new DOMParser().parseFromString(text, 'application/xml');
+          const root = doc.documentElement;
+          // 途中で壊れていても、読めたところまでは使う (Office も部分的に開ける)。
+          // 根から壊れていて何も取れないときだけ失敗にする。
+          if (!root || root.localName === 'parsererror' || root.localName === 'html') {
+            throw new OfficeError((name || 'XML') + ' を読めませんでした (XML として壊れています)。');
+          }
+          return doc;
+        }
+
+        // 名前空間の接頭辞はファイルによって違う (w: / ns0: など) ので、要素も属性も
+        // 局所名 (localName) で探す。
+        function kids(el, name) {
+          const out = [];
+          if (!el) return out;
+          for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
+            if (!name || c.localName === name) out.push(c);
+          }
+          return out;
+        }
+        function kid(el, name) {
+          if (!el) return null;
+          for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name) return c;
+          return null;
+        }
+        function path(el, ...names) {
+          for (const n of names) { el = kid(el, n); if (!el) return null; }
+          return el;
+        }
+        function all(el, name) {
+          return el ? Array.from(el.getElementsByTagNameNS('*', name)) : [];
+        }
+        function at(el, name) {
+          if (!el || !el.attributes) return null;
+          const a = el.attributes;
+          for (let i = 0; i < a.length; i++) if (a[i].localName === name) return a[i].value;
+          return null;
+        }
+        // r:id / r:embed など「関係」名前空間の属性だけを見る (同名の素の属性と区別する)
+        function rid(el, name = 'id') {
+          if (!el || !el.attributes) return null;
+          const a = el.attributes;
+          for (let i = 0; i < a.length; i++) {
+            if (a[i].localName === name && /relationships/.test(a[i].namespaceURI || '')) return a[i].value;
+          }
+          return null;
+        }
+        function num(v, d = null) {
+          if (v === null || v === undefined || v === '') return d;
+          const n = Number(v);
+          return isFinite(n) ? n : d;
+        }
+        // <w:b/> <w:b w:val="0"/> のような有無の指定
+        function onOff(el) {
+          if (!el) return undefined;
+          const v = at(el, 'val');
+          return !(v === '0' || v === 'false' || v === 'off' || v === 'none');
+        }
+        function text(el) { return el ? el.textContent : ''; }
+
+        // Excel / OOXML の文字列に入る _x000D_ のような逃がし表記を戻す
+        function unescapeX(s) {
+          return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+        }
+
+        function h(tag, cls, txt) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (txt !== undefined && txt !== null) e.textContent = txt;
+          return e;
+        }
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        function svgEl(tag, attrs) {
+          const e = document.createElementNS(SVG_NS, tag);
+          if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
+          return e;
+        }
+
+        // 書体名は CSS の font-family にそのまま入れるので、引用符や記号を落とす。
+        // 日本語名で入っている書体には英語名も添える (環境によって片方しか
+        // 名前を引けないことがあるため)。
+        const FONT_ALIAS = {
+          'ＭＳ 明朝': 'MS Mincho', 'ＭＳ Ｐ明朝': 'MS PMincho', 'ＭＳ ゴシック': 'MS Gothic',
+          'ＭＳ Ｐゴシック': 'MS PGothic', 'ＭＳ ＵＩ ゴシック': 'MS UI Gothic', '游明朝': 'Yu Mincho',
+          '游ゴシック': 'Yu Gothic', '游ゴシック Light': 'Yu Gothic Light', '游明朝 Light': 'Yu Mincho Light',
+          '游ゴシック Medium': 'Yu Gothic Medium', 'メイリオ': 'Meiryo', 'BIZ UDゴシック': 'BIZ UDGothic',
+          'BIZ UDPゴシック': 'BIZ UDPGothic', 'BIZ UD明朝 Medium': 'BIZ UDMincho Medium',
+          'BIZ UDP明朝 Medium': 'BIZ UDPMincho Medium', 'HG丸ｺﾞｼｯｸM-PRO': 'HGMaruGothicMPRO',
+          'HG明朝E': 'HGMinchoE', 'HGｺﾞｼｯｸE': 'HGGothicE', 'HGP創英角ｺﾞｼｯｸUB': 'HGPSoeiKakugothicUB',
+          'HG創英角ｺﾞｼｯｸUB': 'HGSoeiKakugothicUB', 'HG正楷書体-PRO': 'HGSeikaishotaiPRO'
+        };
+        function cleanFont(n) {
+          if (!n) return null;
+          const s = String(n).replace(/["'\\;{}<>()]/g, '').trim().slice(0, 64);
+          return s || null;
+        }
+        function fontStack(names, serifHint) {
+          const out = [];
+          let serif = !!serifHint;
+          for (const n0 of names) {
+            const n = cleanFont(n0);
+            if (!n || out.includes('"' + n + '"')) continue;
+            out.push('"' + n + '"');
+            if (FONT_ALIAS[n]) out.push('"' + FONT_ALIAS[n] + '"');
+            if (/明朝|Mincho|Century|Times|Serif|Georgia|Garamond|教科書|楷書/i.test(n) && !/Sans/i.test(n)) serif = true;
+          }
+          out.push(serif ? 'serif' : 'sans-serif');
+          return out.join(', ');
+        }
+
+        // ---- ZIP (OOXML の器) ----------------------------------------------------------------------------
+        // 展開は CAD 解析部の SxfZipReader をそのまま使う (同じものを 2 つ持たない)。
+        async function openZip(buffer) {
+          if (typeof SxfZipReader === 'undefined') throw new OfficeError('解析部が読み込まれていません。');
+          const entries = SxfZipReader.listEntries(buffer);
+          const map = new Map();
+          for (const e of entries) map.set(normPart(e.name), e);
+          const z = {
+            has: (n) => map.has(normPart(n)),
+            names: () => Array.from(map.keys()),
+            async bytes(n) {
+              const e = map.get(normPart(n));
+              if (!e) return null;
+              if (e.uSize > PART_LIMIT) throw new OfficeError('ファイルの中の部品が大きすぎるため表示できません (' + n + ')。');
+              if (e.encrypted) throw new OfficeError('暗号化されているため表示できません。');
+              return await SxfZipReader.extract(buffer, e);
+            },
+            async text(n) {
+              const b = await z.bytes(n);
+              return b ? decodeXmlBytes(b) : null;
+            },
+            async xml(n) {
+              const t = await z.text(n);
+              return t === null ? null : parseXml(t, n);
+            }
+          };
+          return z;
+        }
+        function normPart(n) {
+          return String(n).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+        }
+        function relsPathFor(part) {
+          const i = part.lastIndexOf('/');
+          return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';
+        }
+        function resolvePart(base, target) {
+          let t = target;
+          try { t = decodeURIComponent(t); } catch (e) {}
+          t = t.replace(/\\/g, '/');
+          if (t.startsWith('/')) return t.slice(1);
+          const parts = base.split('/');
+          parts.pop();
+          for (const seg of t.split('/')) {
+            if (seg === '..') parts.pop();
+            else if (seg !== '.' && seg !== '') parts.push(seg);
+          }
+          return parts.join('/');
+        }
+        // 部品の関係 (rels) を読む。Map: id → { type (末尾の語), target, external }
+        async function readRels(z, part) {
+          const m = new Map();
+          const doc = await z.xml(relsPathFor(part));
+          if (!doc) return m;
+          for (const r of all(doc, 'Relationship')) {
+            const type = r.getAttribute('Type') || '';
+            const target = r.getAttribute('Target') || '';
+            const ext = (r.getAttribute('TargetMode') || '') === 'External';
+            m.set(r.getAttribute('Id'), {
+              type: type.slice(type.lastIndexOf('/') + 1),
+              target: ext ? target : resolvePart(part, target),
+              external: ext
+            });
+          }
+          return m;
+        }
+        function relOfType(rels, type) {
+          for (const r of rels.values()) if (r.type === type) return r;
+          return null;
+        }
+        // 外へのリンクは http / https / mailto だけを生かす (javascript: などは捨てる)
+        function safeUrl(u) {
+          if (!u) return null;
+          const s = String(u).trim();
+          return /^(https?:|mailto:)/i.test(s) ? s : null;
+        }
+
+        // ---- 画像 ----------------------------------------------------------------------------------------
+        // 中身の先頭から画像の種類を見分ける (拡張子と中身が違うことがあるため)
+        function sniffImage(u8) {
+          if (!u8 || u8.length < 8) return null;
+          if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'png';
+          if (u8[0] === 0xFF && u8[1] === 0xD8) return 'jpeg';
+          if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return 'gif';
+          if (u8[0] === 0x42 && u8[1] === 0x4D) return 'bmp';
+          if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8.length > 12 &&
+            u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'webp';
+          if ((u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 0x2A) || (u8[0] === 0x4D && u8[1] === 0x4D && u8[3] === 0x2A)) return 'tiff';
+          if (u8[0] === 0x01 && u8[1] === 0x00 && u8[2] === 0x00 && u8[3] === 0x00 && u8.length > 44 &&
+            u8[40] === 0x20 && u8[41] === 0x45 && u8[42] === 0x4D && u8[43] === 0x46) return 'emf';
+          if ((u8[0] === 0xD7 && u8[1] === 0xCD && u8[2] === 0xC6 && u8[3] === 0x9A) ||
+            ((u8[0] === 0x01 || u8[0] === 0x02) && u8[1] === 0x00 && u8[2] === 0x09 && u8[3] === 0x00)) return 'wmf';
+          const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(512, u8.length)));
+          if (/<svg[\s>]/i.test(head)) return 'svg';
+          return null;
+        }
+        const IMG_MIME = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
+
+        // 文書 1 つ分の画像の控え。同じ部品は 1 回だけ Blob URL にする。
+        function makeMedia(z, urls) {
+          const cache = new Map();
+          // 【追加 0.185】文書 1 つで取り出す画像の合計に上限 (512 MB)。部品 1 つごとの上限だけでは、
+          // 大きな画像を何十も詰めた文書でメモリーを使い切った。
+          let total = 0;
+          return {
+            // 返り値: { url, kind } / kind は png・jpeg … または emf・wmf・tiff (表示できない)
+            async get(part) {
+              const key = normPart(part);
+              if (cache.has(key)) return cache.get(key);
+              let r = null;
+              try {
+                const b = await z.bytes(part);
+                if (b && total + b.length <= 512 * 1024 * 1024) { total += b.length; r = mediaFromBytes(b, urls, part); }
+              } catch (e) { r = null; }
+              cache.set(key, r);
+              return r;
+            }
+          };
+        }
+        function mediaFromBytes(b, urls, nameHint) {
+          let kind = sniffImage(b);
+          if (!kind && nameHint) {
+            const ext = String(nameHint).split('.').pop().toLowerCase();
+            if (ext === 'emf' || ext === 'wmf') kind = ext;
+          }
+          if (!kind) return { url: null, kind: 'unknown' };
+          if (!IMG_MIME[kind]) return { url: null, kind };
+          if (urls.closed) return { url: null, kind };   // 【追加 0.212】文書はもう閉じている
+          const url = URL.createObjectURL(new Blob([b], { type: IMG_MIME[kind] }));
+          urls.push(url);
+          return { url, kind };
+        }
+        // 表示できない画像 (EMF・WMF など) の代わりに置く枠
+        function imagePlaceholder(kind, wPx, hPx) {
+          const d = h('div', 'oc-ph');
+          if (wPx) d.style.width = wPx + 'px';
+          if (hPx) d.style.height = hPx + 'px';
+          const label = { emf: 'EMF', wmf: 'WMF', tiff: 'TIFF', unknown: '不明な形式' }[kind] || String(kind || '').toUpperCase();
+          d.textContent = '図 (' + label + ' 形式のため表示できません)';
+          d.title = 'この図は ' + label + ' 形式で保存されています。Qolédé はこの形式の図を表示できません。';
+          return d;
+        }
+
+        // ---- 色 ------------------------------------------------------------------------------------------
+        function hex6(s) {
+          if (typeof s !== 'string') return null;
+          s = s.trim();
+          if (/^#?[0-9A-Fa-f]{6}$/.test(s)) return '#' + s.replace('#', '').toUpperCase();
+          if (/^[0-9A-Fa-f]{8}$/.test(s)) return '#' + s.slice(2).toUpperCase();   // Excel の ARGB
+          return null;
+        }
+        function rgbOf(hex) {
+          const n = parseInt(hex.slice(1), 16);
+          return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        }
+        function toHex(r, g, b) {
+          const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+          return ('#' + c(r) + c(g) + c(b)).toUpperCase();
+        }
+        function rgbToHsl(r, g, b) {
+          r /= 255; g /= 255; b /= 255;
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          let hh = 0, s = 0;
+          const l = (mx + mn) / 2;
+          if (mx !== mn) {
+            const d = mx - mn;
+            s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+            if (mx === r) hh = (g - b) / d + (g < b ? 6 : 0);
+            else if (mx === g) hh = (b - r) / d + 2;
+            else hh = (r - g) / d + 4;
+            hh /= 6;
+          }
+          return [hh, s, l];
+        }
+        function hslToRgb(hh, s, l) {
+          if (s === 0) return [l * 255, l * 255, l * 255];
+          const f = (p, q, t) => {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+          };
+          const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+          const p = 2 * l - q;
+          return [f(p, q, hh + 1 / 3) * 255, f(p, q, hh) * 255, f(p, q, hh - 1 / 3) * 255];
+        }
+        // Excel の tint (−1〜1)。明るさだけを動かす。
+        function applyTint(hex, tint) {
+          if (!hex || !tint) return hex;
+          const [r, g, b] = rgbOf(hex);
+          let [hh, s, l] = rgbToHsl(r, g, b);
+          l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
+          return toHex(...hslToRgb(hh, s, l));
+        }
+        // DrawingML の lumMod / lumOff (10 万分率)
+        function lumModOff(hex, mod, off) {
+          const [r, g, b] = rgbOf(hex);
+          let [hh, s, l] = rgbToHsl(r, g, b);
+          l = Math.max(0, Math.min(1, l * mod + off));
+          return toHex(...hslToRgb(hh, s, l));
+        }
+        function mixHex(hex, other, ratio) {
+          const a = rgbOf(hex), b = rgbOf(other);
+          return toHex(a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio, a[2] + (b[2] - a[2]) * ratio);
+        }
+        // Excel の色番号 (indexed)。64 = 文字の既定色、65 = 背景の既定色。
+        const XL_INDEXED = ('000000,FFFFFF,FF0000,00FF00,0000FF,FFFF00,FF00FF,00FFFF,' +
+          '000000,FFFFFF,FF0000,00FF00,0000FF,FFFF00,FF00FF,00FFFF,800000,008000,000080,808000,' +
+          '800080,008080,C0C0C0,808080,9999FF,993366,FFFFCC,CCFFFF,660066,FF8080,0066CC,CCCCFF,' +
+          '000080,FF00FF,FFFF00,00FFFF,800080,800000,008080,0000FF,00CCFF,CCFFFF,CCFFCC,FFFF99,' +
+          '99CCFF,FF99CC,CC99FF,FFCC99,3366FF,33CCCC,99CC00,FFCC00,FF9900,FF6600,666699,969696,' +
+          '003366,339966,003300,333300,993300,993366,333399,333333').split(',').map(s => '#' + s);
+
+        // テーマ (色・書体・線の太さ)
+        function parseTheme(doc) {
+          const th = {
+            colors: { dk1: '#000000', lt1: '#FFFFFF', dk2: '#44546A', lt2: '#E7E6E6', accent1: '#4472C4', accent2: '#ED7D31',
+              accent3: '#A5A5A5', accent4: '#FFC000', accent5: '#5B9BD5', accent6: '#70AD47', hlink: '#0563C1', folHlink: '#954F72' },
+            fonts: { majorLatin: null, majorEa: null, minorLatin: null, minorEa: null },
+            lineW: [9525, 19050, 28575]
+          };
+          if (!doc) return th;
+          const cs = all(doc, 'clrScheme')[0];
+          for (const c of kids(cs)) {
+            const v = kid(c, 'srgbClr'), sys = kid(c, 'sysClr');
+            const hex = v ? hex6(at(v, 'val')) : (sys ? hex6(at(sys, 'lastClr')) : null);
+            if (hex) th.colors[c.localName] = hex;
+          }
+          const fs = all(doc, 'fontScheme')[0];
+          const pick = (f) => {
+            if (!f) return [null, null];
+            const lat = at(kid(f, 'latin'), 'typeface') || null;
+            let ea = at(kid(f, 'ea'), 'typeface') || null;
+            if (!ea) for (const x of kids(f, 'font')) if (at(x, 'script') === 'Jpan') ea = at(x, 'typeface');
+            return [lat, ea];
+          };
+          [th.fonts.majorLatin, th.fonts.majorEa] = pick(kid(fs, 'majorFont'));
+          [th.fonts.minorLatin, th.fonts.minorEa] = pick(kid(fs, 'minorFont'));
+          const ls = all(doc, 'lnStyleLst')[0];
+          const ws = kids(ls, 'ln').map(l => num(at(l, 'w'), 9525));
+          if (ws.length) th.lineW = ws;
+          return th;
+        }
+        // Excel の色指定 (<color rgb|theme|indexed tint>) → #RRGGBB
+        function xlColor(el, theme, indexed) {
+          if (!el) return null;
+          if (at(el, 'auto') === '1' || at(el, 'auto') === 'true') return null;
+          let c = null;
+          const rgb = at(el, 'rgb');
+          if (rgb) c = hex6(rgb);
+          else if (at(el, 'theme') !== null) {
+            const i = num(at(el, 'theme'), 0);
+            const k = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'][i];
+            c = k && theme ? theme.colors[k] : null;
+          } else if (at(el, 'indexed') !== null) {
+            const i = num(at(el, 'indexed'), 64);
+            if (i === 64 || i === 65) return null;
+            c = (indexed && indexed[i]) || XL_INDEXED[i] || null;
+          }
+          const tint = num(at(el, 'tint'), 0);
+          return c && tint ? applyTint(c, tint) : c;
+        }
+        // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
+        const PRST_CLR = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
+          gray: '#808080', grey: '#808080', orange: '#FFA500', lightGray: '#D3D3D3', darkGray: '#A9A9A9', navy: '#000080', cyan: '#00FFFF', magenta: '#FF00FF' };
+        function dmlColor(el, theme, phClr) {
+          // el は solidFill などの親。子の色要素を探す。
+          if (!el) return null;
+          let c = null, node = null;
+          for (const k of kids(el)) {
+            const n = k.localName;
+            if (n === 'srgbClr') { c = hex6(at(k, 'val')); node = k; break; }
+            if (n === 'scrgbClr') { c = toHex(num(at(k, 'r'), 0) / 1000 * 2.55, num(at(k, 'g'), 0) / 1000 * 2.55, num(at(k, 'b'), 0) / 1000 * 2.55); node = k; break; }
+            if (n === 'sysClr') { c = hex6(at(k, 'lastClr')) || (at(k, 'val') === 'window' ? '#FFFFFF' : '#000000'); node = k; break; }
+            if (n === 'prstClr') { c = PRST_CLR[at(k, 'val')] || '#000000'; node = k; break; }
+            if (n === 'schemeClr') {
+              let v = at(k, 'val');
+              v = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' }[v] || v;
+              c = v === 'phClr' ? (phClr || null) : ((theme && theme.colors[v]) || null);
+              node = k;
+              break;
+            }
+          }
+          if (!c || !node) return c ? { color: c, alpha: 1 } : null;
+          let alpha = 1;
+          let mod = 1, off = 0;
+          for (const m of kids(node)) {
+            const v = num(at(m, 'val'), 100000) / 100000;
+            switch (m.localName) {
+              case 'lumMod': mod = v; break;
+              case 'lumOff': off = v; break;
+              case 'tint': c = mixHex(c, '#FFFFFF', 1 - v); break;
+              case 'shade': c = mixHex(c, '#000000', 1 - v); break;
+              case 'alpha': alpha = v; break;
+            }
+          }
+          if (mod !== 1 || off !== 0) c = lumModOff(c, mod, off);
+          return { color: c, alpha };
+        }
+

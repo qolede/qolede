@@ -1,0 +1,1221 @@
+
+      // =================================================================================================
+      // 【新設 0.109】読み飛ばしの記録
+      //
+      // CAD のパーサは「1 要素が壊れていても残りは読める」ように、要素単位で
+      // try/catch し、失敗したものを黙って捨てている。これ自体は正しい方針だが、
+      // 0.108 までは catch (e) {} と書かれているだけで、何個捨てたのかも
+      // 何が起きたのかも外から分からなかった。
+      // 過去に起きた不具合 (DXF の polyface を座標として読んで放射状になった、
+      // P21 が真っ白、PDF サムネイルが罫線だけ) は、いずれも
+      // 「黙って落ちていたことに気付けない」ことが発見を遅らせている。
+      //
+      // ここでは件数と最初の数件だけを覚える。描画は今までどおり続行する。
+      // 数はステータスバーに出すので、「線が足りない気がする」と感じたときに
+      // 読み飛ばしが起きているかどうかを利用者自身が確かめられる。
+      const ParseWarn = {
+        count: 0,
+        samples: [],
+        MAX_SAMPLES: 5,
+        reset() { ParseWarn.count = 0; ParseWarn.samples = []; },
+        skip(where, err) {
+          ParseWarn.count++;
+          if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
+            ParseWarn.samples.push(where + ': ' + ((err && err.message) || err || '不明'));
+          }
+        },
+        snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice() }; }
+      };
+      // =================================================================================================
+      class Point2D { // mathacad/model/Point2D.java
+        constructor(x, y) {
+          this.x = x;
+          this.y = y;
+        }
+        translate(dx, dy) {
+          return new Point2D(this.x + dx, this.y + dy);
+        }
+        distanceTo(other) {
+          return Math.sqrt((other.x - this.x) ** 2 + (other.y - this.y) ** 2);
+        }
+      }
+      // =================================================================================================
+      class Bounds2D { // mathacad/model/Bounds2D.java
+        constructor(minX, minY, maxX, maxY) {
+          this.minX = minX;
+          this.minY = minY;
+          this.maxX = maxX;
+          this.maxY = maxY;
+        }
+        width() {
+          return this.maxX - this.minX;
+        }
+        height() {
+          return this.maxY - this.minY;
+        }
+        expand(b) {
+          return new Bounds2D(
+            Math.min(this.minX, b.minX),
+            Math.min(this.minY, b.minY),
+            Math.max(this.maxX, b.maxX),
+            Math.max(this.maxY, b.maxY)
+          );
+        }
+        static of (x1, y1, x2, y2) {
+          return new Bounds2D(
+            Math.min(x1, x2),
+            Math.min(y1, y2),
+            Math.max(x1, x2),
+            Math.max(y1, y2)
+          );
+        }
+      }
+      // =================================================================================================
+      /**
+       * AutoCAD Color Index (ACI) 標準 256 色パレット。
+       * mathacad/model/property/AciColorTable.java 相当。
+       * 0 = BYBLOCK / 256 = BYLAYER。
+       * 【v0.90】以前は DwgHelpers.dwgColor() の中にローカル配列として置かれており、
+       * 呼び出しのたびに 256 要素の配列を作り直していた(数万エンティティで無視できない)。
+       * mathacad と同じく独立したテーブルに切り出す。
+       */
+      class AciColorTable { // mathacad/model/property/AciColorTable.java
+        static TABLE = [
+          "#000000", // 0: BYBLOCK (black placeholder)
+          "#ff0000", // 1 red
+          "#ffff00", // 2 yellow
+          "#00ff00", // 3 green
+          "#00ffff", // 4 cyan
+          "#0000ff", // 5 blue
+          "#ff00ff", // 6 magenta
+          "#ffffff", // 7 white/black
+          "#808080", // 8 dark grey
+          "#c0c0c0", // 9 light grey
+          "#ff0000", "#ff7f7f", "#a50000", "#a55252", "#7f0000", "#7f3f3f",
+          "#4c0000", "#4c2626", "#260000", "#261313", "#ff3f00", "#ff9f7f", "#a52900", "#a56752",
+          "#7f1f00", "#7f4f3f", "#4c1300", "#4c2f26", "#260900", "#261713", "#ff7f00", "#ffbf7f",
+          "#a55200", "#a57c52", "#7f3f00", "#7f5f3f", "#4c2600", "#4c3926", "#261300", "#261c13",
+          "#ffbf00", "#ffdf7f", "#a57c00", "#a59152", "#7f5f00", "#7f6f3f", "#4c3900", "#4c4226",
+          "#261c00", "#262113", "#ffff00", "#ffff7f", "#a5a500", "#a5a552", "#7f7f00", "#7f7f3f",
+          "#4c4c00", "#4c4c26", "#262600", "#262613", "#bfff00", "#dfff7f", "#7ca500", "#91a552",
+          "#5f7f00", "#6f7f3f", "#394c00", "#424c26", "#1c2600", "#212613", "#7fff00", "#bfff7f",
+          "#52a500", "#7ca552", "#3f7f00", "#5f7f3f", "#264c00", "#394c26", "#132600", "#1c2613",
+          "#3fff00", "#9fff7f", "#29a500", "#67a552", "#1f7f00", "#4f7f3f", "#134c00", "#2f4c26",
+          "#092600", "#172613", "#00ff00", "#7fff7f", "#00a500", "#52a552", "#007f00", "#3f7f3f",
+          "#004c00", "#264c26", "#002600", "#132613", "#00ff3f", "#7fff9f", "#00a529", "#52a567",
+          "#007f1f", "#3f7f4f", "#004c13", "#264c2f", "#002609", "#132617", "#00ff7f", "#7fffbf",
+          "#00a552", "#52a57c", "#007f3f", "#3f7f5f", "#004c26", "#264c39", "#002613", "#13261c",
+          "#00ffbf", "#7fffdf", "#00a57c", "#52a591", "#007f5f", "#3f7f6f", "#004c39", "#264c42",
+          "#00261c", "#132621", "#00ffff", "#7fffff", "#00a5a5", "#52a5a5", "#007f7f", "#3f7f7f",
+          "#004c4c", "#264c4c", "#002626", "#132626", "#00bfff", "#7fdfff", "#007ca5", "#5291a5",
+          "#005f7f", "#3f6f7f", "#00394c", "#26424c", "#001c26", "#132126", "#007fff", "#7fbfff",
+          "#0052a5", "#527ca5", "#003f7f", "#3f5f7f", "#00264c", "#26394c", "#001326", "#131c26",
+          "#003fff", "#7f9fff", "#0029a5", "#5267a5", "#001f7f", "#3f4f7f", "#00134c", "#262f4c",
+          "#000926", "#131726", "#0000ff", "#7f7fff", "#0000a5", "#5252a5", "#00007f", "#3f3f7f",
+          "#00004c", "#26264c", "#000026", "#131326", "#3f00ff", "#9f7fff", "#2900a5", "#6752a5",
+          "#1f007f", "#4f3f7f", "#13004c", "#2f264c", "#090026", "#171326", "#7f00ff", "#bf7fff",
+          "#5200a5", "#7c52a5", "#3f007f", "#5f3f7f", "#26004c", "#39264c", "#130026", "#1c1326",
+          "#bf00ff", "#df7fff", "#7c00a5", "#9152a5", "#5f007f", "#6f3f7f", "#39004c", "#42264c",
+          "#1c0026", "#211326", "#ff00ff", "#ff7fff", "#a500a5", "#a552a5", "#7f007f", "#7f3f7f",
+          "#4c004c", "#4c264c", "#260026", "#261326", "#ff00bf", "#ff7fdf", "#a5007c", "#a55291",
+          "#7f005f", "#7f3f6f", "#4c0039", "#4c2642", "#26001c", "#261321", "#ff007f", "#ff7fbf",
+          "#a50052", "#a5527c", "#7f003f", "#7f3f5f", "#4c0026", "#4c2639", "#260013", "#26131c",
+          "#ff003f", "#ff7f9f", "#a50029", "#a55267", "#7f001f", "#7f3f4f", "#4c0013", "#4c262f",
+          "#260009", "#261317",
+          // 250-255: greys
+          "#333333", "#5b5b5b", "#848484", "#adadad", "#d6d6d6", "#ffffff"
+        ];
+        static hex(index) {
+          if (index === 256) return "#ffffff";       // BYLAYER のプレースホルダ
+          return AciColorTable.TABLE[index] || "#000000";
+        }
+        static rgb(index) {
+          const h = AciColorTable.hex(index);
+          return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+        }
+      }
+      // =================================================================================================
+      /**
+       * mathacad/model/property/CadColor.java 相当。
+       *
+       * 【v0.90 の重要な変更】0.89 までは色を単なる hex 文字列で保持しており、
+       * 「ByLayer(レイヤー色に従う)」という情報がモデルに存在しなかった。そのため
+       * レンダラは「色が #FFFFFF なら ByLayer とみなす」というヒューリスティックで
+       * 代替しており、明示的に白(ACI 7)を指定したエンティティまでレイヤー色に化けていた。
+       * mathacad と同じく ACI 番号を保持し、isByLayer()/isByBlock() で判定する。
+       *
+       * aciIndex: 0=ByBlock, 1..255=標準色, 256=ByLayer, -1=ACI に対応しない実 RGB 指定
+       *           (SXF のユーザー定義色や JWW のペン色など)
+       */
+      class CadColor { // mathacad/model/property/CadColor.java
+        static BY_LAYER = 256;
+        static BY_BLOCK = 0;
+        static RGB = -1;
+        constructor(aciIndex, r, g, b) {
+          this.aciIndex = aciIndex;
+          this.r = r;
+          this.g = g;
+          this.b = b;
+        }
+        static byIndex(aci) {
+          if (!(aci >= 0 && aci <= 256)) aci = 7;
+          const c = AciColorTable.rgb(aci);
+          return new CadColor(aci, c[0], c[1], c[2]);
+        }
+        static byLayer() { return CadColor.byIndex(CadColor.BY_LAYER); }
+        static byBlock() { return CadColor.byIndex(CadColor.BY_BLOCK); }
+        static fromHex(hex, aciIndex = CadColor.RGB) {
+          let h = String(hex || '').trim();
+          if (h.length === 4 && h[0] === '#') h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+          const m = /^#([0-9a-fA-F]{6})$/.exec(h);
+          if (!m) return new CadColor(aciIndex, 0, 0, 0);
+          return new CadColor(aciIndex,
+            parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16));
+        }
+        /** 数値(ACI) / hex 文字列 / CadColor / 構造化複製後のプレーンオブジェクト を受け付ける */
+        static of(v) {
+          if (v instanceof CadColor) return v;
+          if (v === undefined || v === null) return CadColor.byLayer();
+          if (typeof v === 'number') return CadColor.byIndex(v);
+          if (typeof v === 'string') return CadColor.fromHex(v);
+          if (typeof v === 'object' && typeof v.r === 'number') {
+            return new CadColor(v.aciIndex === undefined ? CadColor.RGB : v.aciIndex, v.r, v.g, v.b);
+          }
+          return CadColor.byLayer();
+        }
+        isByLayer() { return this.aciIndex === CadColor.BY_LAYER; }
+        isByBlock() { return this.aciIndex === CadColor.BY_BLOCK; }
+        toHex() {
+          const h = (v) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
+          return '#' + h(this.r) + h(this.g) + h(this.b);
+        }
+      }
+      // =================================================================================================
+      class CadLayer { // mathacad/model/CadLayer.java
+        constructor(name, color, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
+          this.name = name;
+          this.color = CadColor.of(color);   // 【v0.90】hex 文字列 / ACI 番号 / CadColor のいずれも受ける
+          this.visible = visible;
+          this.plottable = plottable;
+          this.lineTypeName = lineTypeName;
+          this.lineWeightMm = lineWeightMm;
+        }
+        static defaultLayer() {
+          return new CadLayer("0", CadColor.byIndex(7), true, true, "", -1.0);
+        }
+      }
+      // =================================================================================================
+      class CadBlock { // mathacad/model/CadBlock.java
+        constructor(name, basePoint, entities) {
+          this._name = name;
+          this.basePt = basePoint;
+          this.entitiesArr = entities || [];
+        }
+        name() {
+          return this._name;
+        }
+        basePoint() {
+          return this.basePt;
+        }
+        entities() {
+          return this.entitiesArr;
+        }
+      }
+      // =================================================================================================
+      // =================================================================================================
+      // 【追加 0.106】DXF/DWG のテキスト制御コードを実際の文字に直す。
+      //
+      // TEXT / ATTRIB / 寸法値では %%d(度) %%c(直径) %%p(公差±) が広く使われ、
+      // 日本の図面でも「φ600」「90°」のように必ず出てくる。これまで置換して
+      // いなかったため、画面には "%%c600" "90%%d" と生のまま出ていた。
+      // MTEXT の積み上げ文字 \S分子^分母; も未処理で、"70\S0.01^ 0.02;" が
+      // そのまま表示されていた。
+      //   %%d → °   %%c → ⌀   %%p → ±   %%% → %
+      //   %%o %%u   → 上線・下線の切り替え。表示できないので取り除く
+      //   %%nnn     → 文字コード指定
+      //   \S a^b;   → a/b   (^ の他に / と # も区切りに使われる)
+      // =================================================================================================
+      function decodeCadTextCodes(s) {
+        if (!s) return s;
+        let t = s;
+        // 積み上げ文字 (MTEXT)。区切りの前後の空白は表示上の詰め物なので落とす。
+        t = t.replace(/\\S([^;^\/#]*)[\^\/#]([^;]*);/g, (m, a, b) => {
+          const num = a.trim(),
+            den = b.trim();
+          if (num && den) return num + '/' + den;
+          return num || den;
+        });
+        // 【追加 0.209】\U+XXXX は Unicode の文字 (コードページに無い文字。R2004 までの DXF や ezdxf などが書く)
+        t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+        // %%nnn は数値の文字コード
+        t = t.replace(/%%(\d{3})/g, (m, n) => {
+          const c = parseInt(n, 10);
+          return (c >= 32 && c <= 255) ? String.fromCharCode(c) : '';
+        });
+        t = t.replace(/%%[dD]/g, '\u00b0')
+          .replace(/%%[cC]/g, '\u2300')
+          .replace(/%%[pP]/g, '\u00b1')
+          .replace(/%%[oOuUkK]/g, '')
+          .replace(/%%%/g, '%');
+        return t;
+      }
+      class CadHeader { // mathacad/model/CadHeader.java
+        constructor(variables) {
+          this.variables = variables || {};
+        }
+        variable(name) {
+          return this.variables[name];
+        }
+        static empty() {
+          return new CadHeader({});
+        }
+      }
+      // =================================================================================================
+      /**
+       * Represents a VIEWPORT entity in paper space.
+       * Defines a "window" into model space at a specific position and scale on the paper.
+       *
+       * @param id           viewport ID (DXF group 69)
+       * @param paperCenter  center position in paper space (DXF groups 10, 20)
+       * @param paperWidth   width in paper space units (DXF group 41)
+       * @param paperHeight  height in paper space units (DXF group 40)
+       * @param modelCenter  view center in model space (DXF groups 12, 22)
+       * @param modelHeight  view height in model space (DXF group 45)
+       */
+      class CadViewport { // mathacad/model/CadViewport.java
+        constructor(id, paperCenter, paperWidth, paperHeight, modelCenter, modelHeight) {
+          this.id = id;
+          this.paperCenterPt = paperCenter;
+          this.paperW = paperWidth;
+          this.paperH = paperHeight;
+          this.modelCenterPt = modelCenter;
+          this.modelH = modelHeight;
+        }
+        paperCenter() {
+          return this.paperCenterPt;
+        }
+        paperWidth() {
+          return this.paperW;
+        }
+        paperHeight() {
+          return this.paperH;
+        }
+        modelCenter() {
+          return this.modelCenterPt;
+        }
+        modelHeight() {
+          return this.modelH;
+        }
+        modelWidth() {
+          return this.paperH === 0 ? 0 : this.modelH * (this.paperW / this.paperH);
+        }
+        paperBounds() {
+          return new Bounds2D(this.paperCenterPt.x - this.paperW / 2,
+            this.paperCenterPt.y - this.paperH / 2,
+            this.paperCenterPt.x + this.paperW / 2,
+            this.paperCenterPt.y + this.paperH / 2);
+        }
+        modelBounds() {
+          const mw = this.modelWidth();
+          return new Bounds2D(this.modelCenterPt.x - mw / 2,
+            this.modelCenterPt.y - this.modelH / 2,
+            this.modelCenterPt.x + mw / 2,
+            this.modelCenterPt.y + this.modelH / 2);
+        }
+      }
+      // =================================================================================================
+      /**
+       * Represents a Paper Space layout with title block entities and viewport definitions.
+       * Used for composed rendering where model space content is viewed through viewports
+       * placed on a paper sheet with title blocks and annotations.
+       *
+       * @param entities       non-viewport entities in paper space (title block, text, lines)
+       * @param frameBounds    overall paper bounds (computed from entities)
+       * @param drawingArea    optional single drawing area (for legacy title-block-only detection)
+       * @param viewports      viewport definitions mapping model space into paper space regions
+       * @param paperWidthMm   actual paper media width in mm (0 if unknown)
+       * @param paperHeightMm  actual paper media height in mm (0 if unknown)
+       * @param plotRotation   plot rotation from AcDbPlotSettings (0=none, 1=90属, 2=180属, 3=270属)
+       * @param plotInfo       {units, margins:[left,bottom,right,top]} from AcDbPlotSettings (0.135)
+       */
+      class PaperLayout { // mathacad/model/PaperLayout.java
+        constructor(entities, frameBounds, drawingArea, viewports = [], paperWidthMm = 0, paperHeightMm = 0, plotRotation = 0, layoutName = '', plotInfo = null) {
+          this.entitiesArr = entities || [];
+          this.frameBds = frameBounds;
+          this.drawingAreaBds = drawingArea;
+          this.viewportsArr = viewports;
+          this.paperW = paperWidthMm;
+          this.paperH = paperHeightMm;
+          this.plotRot = plotRotation;
+          // 【追加 0.132】シート名。DXF は LAYOUT オブジェクト(グループ 1)から
+          // 拾える。分からない形式では空文字のままで、UI 側が「番号 / 総数」
+          // だけを出す。
+          this.layoutName = layoutName || '';
+          // 【追加 0.135】用紙の実寸を用紙空間の座標系へ持ち込むのに要る 2 つ。
+          //   paperUnits … 用紙空間 1 単位が何か (0=inch / 1=mm / 2=pixel)。
+          //     用紙幅・高さ (44/45) は用紙単位に関わらず必ず mm で入っているので、
+          //     用紙空間の座標と比べるにはこの換算が要る。
+          //     (実測: elevations.dwg の 36×24inch シートは 914.4×609.6 と入り、
+          //      用紙空間の図形は 34.7×23.3 = inch。pumping_station は
+          //      841×594 に対し図形が 816×544 = mm。)
+          //   paperMargins … 印字可能領域の余白 (mm)。用紙空間の原点は
+          //     印字可能領域の左下なので、用紙の左下は (-左余白, -下余白) になる。
+          this.paperUnits = plotInfo && typeof plotInfo.units === 'number' ? plotInfo.units : 1;
+          this.paperMargins = (plotInfo && plotInfo.margins) ? plotInfo.margins : null;
+        }
+        // -------------------------------------------------------------------------------------------------
+        // 【追加 0.135】用紙そのものの外形を、用紙空間の座標で返す。
+        // 用紙寸法が分からなければ null。
+        mediaBounds() {
+          if (!this.hasPaperSize()) return null;
+          const w = this.effectiveWidthMm(),
+            h = this.effectiveHeightMm();
+          if (!(w > 0 && h > 0) || !isFinite(w) || !isFinite(h)) return null;
+          // 用紙幅・高さ (mm) を用紙空間の単位へ直す係数。
+          // 【修正 0.139】0=inch とそれ以外、の 2 分岐にしていたため、
+          // 2=pixel が mm の側に紛れ込んでいた。pixel は 1 単位が何 mm かが
+          // 図面から決まらないので、用紙外形を出さない (図形の外接矩形を使う
+          // 0.134 までの見え方に戻る)。実データでは 2 を宣言する図面が
+          // 見つかっていないため、これで絵が変わる図面は無い。
+          let u;
+          if (this.paperUnits === 0) u = 1 / 25.4;
+          else if (this.paperUnits === 1) u = 1;
+          else return null;
+          const m = this.paperMargins || [0, 0, 0, 0];
+          // 回転が 90/270 のときは余白の向きも入れ替わるが、余白は用紙寸法に対して
+          // 小さく (実データでは 0.8〜17.8mm)、外形の大きさは変わらないので、
+          // ここでは向きを入れ替えずに左下の起点としてだけ使う。
+          const x0 = -(m[0] || 0) * u,
+            y0 = -(m[1] || 0) * u;
+          return new Bounds2D(x0, y0, x0 + w * u, y0 + h * u);
+        }
+        entities() {
+          return this.entitiesArr;
+        }
+        name() {
+          return this.layoutName;
+        }
+        frameBounds() {
+          return this.frameBds;
+        }
+        drawingArea() {
+          return this.drawingAreaBds;
+        }
+        viewports() {
+          return this.viewportsArr;
+        }
+        hasViewports() {
+          return this.viewportsArr.length > 0;
+        }
+        hasPaperSize() {
+          return this.paperW > 0 && this.paperH > 0;
+        }
+        effectiveWidthMm() {
+          return (this.plotRot === 1 || this.plotRot === 3) ? this.paperH : this.paperW;
+        }
+        effectiveHeightMm() {
+          return (this.plotRot === 1 || this.plotRot === 3) ? this.paperW : this.paperH;
+        }
+      }
+      // =================================================================================================
+      class EntityProperties { // mathacad/model/entity/EntityProperties.java
+        // Line weight value meaning "use layer's line weight".
+        static LW_BY_LAYER = -1.0;
+        // Line weight value meaning "use block's line weight".
+        static LW_BY_BLOCK = -2.0;
+        // Line weight value meaning "use default line weight".
+        static LW_DEFAULT = -3.0;
+        constructor(handle, layerName, color, lineTypeName, lineWeightMm) {
+          this.handle = handle;
+          this.layerName = layerName;
+          // 【v0.90】色は CadColor で保持する(ByLayer/ByBlock をモデルとして持つため)。
+          // hex 文字列・ACI 番号を渡している既存の呼び出し側はそのまま動く。
+          this.color = CadColor.of(color);
+          this.lineTypeName = lineTypeName;
+          this.lineWeightMm = lineWeightMm;
+        }
+        static defaults() {
+          return new EntityProperties("0", "0", CadColor.byLayer(), "", EntityProperties.LW_BY_LAYER);
+        }
+        isColorByLayer() { return this.color.isByLayer(); }
+        isColorByBlock() { return this.color.isByBlock(); }
+        static of (...args) {
+          if (args.length === 5) {
+            // (handle, layerName, color, lineTypeName, lineWeightMm)
+            return new EntityProperties(args[0], args[1], args[2], args[3], args[4]);
+          } else {
+            // (layerName, color, lineTypeName, lineWeightMm)
+            return new EntityProperties("", args[0], args[1], args[2], args[3]);
+          }
+        }
+      }
+      // =================================================================================================
+      class CadEntity { // mathacad/model/entity/CadEntity.java
+        constructor(props) {
+          this._props = props;
+        }
+        properties() {
+          return this._props;
+        }
+        bounds() {
+          return new Bounds2D(0, 0, 0, 0);
+        }
+      }
+      // =================================================================================================
+      class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
+        constructor(start, end, props) {
+          super(props);
+          this.startPt = start;
+          this.endPt = end;
+        }
+        start() {
+          return this.startPt;
+        }
+        end() {
+          return this.endPt;
+        }
+        bounds() {
+          return new Bounds2D(
+            Math.min(this.startPt.x, this.endPt.x),
+            Math.min(this.startPt.y, this.endPt.y),
+            Math.max(this.startPt.x, this.endPt.x),
+            Math.max(this.startPt.y, this.endPt.y)
+          );
+        }
+      }
+      // =================================================================================================
+      class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.java
+        constructor(center, radius, props) {
+          super(props);
+          this.centerPt = center;
+          this.r = radius;
+        }
+        center() {
+          return this.centerPt;
+        }
+        radius() {
+          return this.r;
+        }
+        bounds() {
+          return new Bounds2D(
+            this.centerPt.x - this.r,
+            this.centerPt.y - this.r,
+            this.centerPt.x + this.r,
+            this.centerPt.y + this.r
+          );
+        }
+      }
+      // =================================================================================================
+      class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
+        constructor(center, radius, startAngle, endAngle, props, isClockwise = false) {
+          super(props);
+          this.centerPt = center;
+          this.r = radius;
+          this.sa = startAngle;
+          this.ea = endAngle;
+          this.isCw = isClockwise;
+        }
+        center() {
+          return this.centerPt;
+        }
+        radius() {
+          return this.r;
+        }
+        startAngle() {
+          return this.sa;
+        }
+        endAngle() {
+          return this.ea;
+        }
+        startPoint() {
+          return new Point2D(
+            this.centerPt.x + this.r * Math.cos(this.sa * Math.PI / 180),
+            this.centerPt.y + this.r * Math.sin(this.sa * Math.PI / 180)
+          );
+        }
+        endPoint() {
+          return new Point2D(
+            this.centerPt.x + this.r * Math.cos(this.ea * Math.PI / 180),
+            this.centerPt.y + this.r * Math.sin(this.ea * Math.PI / 180)
+          );
+        }
+        bounds() {
+          return new Bounds2D(
+            this.centerPt.x - this.r,
+            this.centerPt.y - this.r,
+            this.centerPt.x + this.r,
+            this.centerPt.y + this.r
+          );
+        }
+      }
+      // =================================================================================================
+      class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolyline.java
+        static Vertex = class {
+          constructor(point, bulge = 0) {
+            this.point = point;
+            this.bulge = bulge;
+          }
+          hasBulge() {
+            return Math.abs(this.bulge) > 1e-10;
+          }
+        };
+        constructor(vertices, closed, props) {
+          super(props);
+          this.verticesArr = vertices;
+          this.closedFlag = closed;
+        }
+        vertices() {
+          return this.verticesArr;
+        }
+        closed() {
+          return this.closedFlag;
+        }
+        bounds() {
+          let minX = Infinity;
+          let minY = Infinity;
+          let maxX = -Infinity;
+          let maxY = -Infinity;
+          for (const v of this.verticesArr) {
+            const p = v.point || v;
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+          }
+          return new Bounds2D(minX, minY, maxX, maxY);
+        }
+      }
+      // =================================================================================================
+      /**
+       * DXF SOLID entity: a filled 2D triangle or quadrilateral.
+       * Points p1,p2,p3,p4 define the corners (p4 may equal p3 for a triangle).
+       * Note: DXF SOLID corner ordering is p1, p2, p4, p3 (not sequential).
+       */
+      class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
+        constructor(p1, p2, p3, p4, props) {
+          super(props);
+          this.p1 = p1;
+          this.p2 = p2;
+          this.p3 = p3;
+          this.p4 = p4 || p3;
+        }
+        bounds() {
+          let minX = Math.min(this.p1.x, this.p2.x, this.p3.x, this.p4.x);
+          let minY = Math.min(this.p1.y, this.p2.y, this.p3.y, this.p4.y);
+          let maxX = Math.max(this.p1.x, this.p2.x, this.p3.x, this.p4.x);
+          let maxY = Math.max(this.p1.y, this.p2.y, this.p3.y, this.p4.y);
+          return new Bounds2D(minX, minY, maxX, maxY);
+        }
+      }
+      // =================================================================================================
+      class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
+        constructor(pos, props) {
+          super(props);
+          this.pos = pos;
+        }
+        position() {
+          return this.pos;
+        }
+        bounds() {
+          return new Bounds2D(this.pos.x, this.pos.y, this.pos.x, this.pos.y);
+        }
+      }
+      // =================================================================================================
+      class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.java
+        constructor(blockName, position, scaleX, scaleY, rotation, props) {
+          super(props);
+          // blockName()というアクセサメソッドと同名にできないため、内部フィールドは
+          // _blockNameとする(CadEntity._propsなど本ファイル内の既存の命名規則に合わせる)。
+          this._blockName = blockName;
+          this.pos = position;
+          this.sx = scaleX;
+          this.sy = scaleY;
+          this.rot = rotation;
+        }
+        blockName() {
+          return this._blockName;
+        }
+        position() {
+          return this.pos;
+        }
+        // mathacad/model/entity/CadInsert.java: insertionPoint() のエイリアス。
+        // position()はJS版の既存呼び出し箇所で使われているため残し、
+        // mathacad本来の名前insertionPoint()も新たに使えるようにする。
+        insertionPoint() {
+          return this.pos;
+        }
+        xScale() {
+          return this.sx;
+        }
+        yScale() {
+          return this.sy;
+        }
+        rotation() {
+          return this.rot;
+        }
+        bounds() {
+          // mathacad/model/entity/CadInsert.java: ブロックを展開せずには境界を決められないため、
+          // 挿入点のみの0サイズ境界を返す。実際のINSERT境界は
+          // CadDocument.effectiveBounds() がブロックを解決して計算する。
+          return new Bounds2D(this.pos.x, this.pos.y, this.pos.x, this.pos.y);
+        }
+      }
+      // =================================================================================================
+      class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.java
+        constructor(center, majorAxisEnd, ratio, startParam, endParam, props) {
+          super(props);
+          this.centerPt = center;
+          this.majorEnd = majorAxisEnd;
+          this.ratioVal = ratio;
+          this.sp = startParam;
+          this.ep = endParam;
+        }
+        center() {
+          return this.centerPt;
+        }
+        majorAxisEndpoint() {
+          return this.majorEnd;
+        }
+        minorRatio() {
+          return this.ratioVal;
+        }
+        startParam() {
+          return this.sp;
+        }
+        endParam() {
+          return this.ep;
+        }
+        bounds() {
+          // 【修正 v0.89】majorEnd は「中心からの相対ベクトル」であり中心座標ではない。
+          // 以前は centerPt を減算していたため、原点から遠い位置にある楕円ほど
+          // 半径が原点～中心の距離ぶん過大に評価され、effectiveBounds() が異常に
+          // 膨らみ、fitToScreen() で図面全体が極端に小さく表示される原因になっていた。
+          // (mathacad/model/entity/CadEllipse.java majorAxisLength() と同じ計算に合わせる)
+          const majorLen = Math.sqrt(this.majorEnd.x * this.majorEnd.x + this.majorEnd.y * this.majorEnd.y);
+          const minorLen = majorLen * this.ratioVal;
+          const r = Math.max(Math.abs(majorLen), Math.abs(minorLen));
+          return new Bounds2D(
+            this.centerPt.x - r,
+            this.centerPt.y - r,
+            this.centerPt.x + r,
+            this.centerPt.y + r
+          );
+        }
+      }
+      // =================================================================================================
+      class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.java
+        // mathacad本家の引数順序 (degree, flags, knots, controlPoints, fitPoints, properties) に合わせる。
+        // 以前は独自に weights を持つ構造 (degree, controlPoints, knots, weights, props) になっており、
+        // フィットポイントで定義されたスプラインのデータが失われる/制御点0件でクラッシュしうる問題があった。
+        constructor(degree, flags, knots, controlPoints, fitPoints, props) {
+          super(props);
+          this.deg = degree;
+          this.flagsVal = flags || 0;
+          this.knotsArr = knots;
+          this.cpts = controlPoints || [];
+          this.fitPts = fitPoints || [];
+        }
+        degree() {
+          return this.deg;
+        }
+        flags() {
+          return this.flagsVal;
+        }
+        controlPoints() {
+          return this.cpts;
+        }
+        knots() {
+          return this.knotsArr;
+        }
+        fitPoints() {
+          return this.fitPts;
+        }
+        isClosed() {
+          return (this.flagsVal & 1) !== 0;
+        }
+        isPeriodic() {
+          return (this.flagsVal & 2) !== 0;
+        }
+        bounds() {
+          // mathacad/model/entity/CadSpline.java: 制御点があれば制御点、無ければフィットポイントを使う
+          const points = this.cpts.length ? this.cpts : this.fitPts;
+          if (!points.length) return new Bounds2D(0, 0, 0, 0);
+          let minX = Infinity,
+            minY = Infinity,
+            maxX = -Infinity,
+            maxY = -Infinity;
+          for (const p of points) {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+          }
+          return new Bounds2D(minX, minY, maxX, maxY);
+        }
+      }
+      // =================================================================================================
+      /**
+       * DXF DIMENSION entity.
+       * Dimensions reference an anonymous block (group code 2, typically *D##)
+       * that contains the visual representation (lines, arrowheads, text).
+       * The renderer expands the referenced block, or computes geometry from
+       * definition points if no block is available.
+       *
+       * @param blockName   name of the anonymous block (e.g. "*D1"), empty if unresolved
+       * @param definitionPoint  definition point on the dimension line (DXF 10,20)
+       * @param textMidpoint     middle point of dimension text (DXF 11,21)
+       * @param featurePoint1    first feature/extension line point (DXF 13,23), may be null
+       * @param featurePoint2    second feature/extension line point (DXF 14,24), may be null
+       * @param dimensionType    dimension type flags (DXF 70)
+       * @param dimensionText    user-supplied dimension text (DXF 1)
+       * @param actualMeasurement measured value (DXF 42), NaN if unknown
+       * @param dimRotation      dimension line rotation angle in radians, NaN if unset
+       */
+      class CadDimension extends CadEntity { // mathacad/model/entity/CadDimension.java
+        constructor(blockName, defPoints, textPos, fp1, fp2, dimType, text, measurement, angle, props, textHeight, textRotDeg) {
+          super(props);
+          this.blkName = blockName;
+          this.defPt = defPoints;
+          this.txtPos = textPos;
+          this.fp1 = fp1;
+          this.fp2 = fp2;
+          this.dimType = dimType;
+          this.txt = text;
+          this.meas = measurement;
+          this.ang = angle;
+          // 【修正 0.103】SXFの寸法拘束(*_dim_feature)は末尾10パラメータに
+          // 「文字列・X・Y・文字高・文字列長・文字間隔・回転角・スラント・配置基点・書出し方向」
+          // を持つ。以前はこの文字高を読まず、描画側で「寸法線中点と文字位置の距離×0.7」
+          // という推定値を使っていたため、寸法線から離れた位置に文字を置く図面
+          // (C0DF016Z.SFC の「遠心ボックス-D600 L=19.5m」等)で文字が10倍規模に
+          // 巨大化していた。実測値を保持して描画側で使う。
+          this.txtH = (typeof textHeight === 'number' && isFinite(textHeight) && textHeight > 0) ? textHeight : NaN;
+          this.txtRot = (typeof textRotDeg === 'number' && isFinite(textRotDeg)) ? textRotDeg : NaN;
+        }
+        textHeight() {
+          return this.txtH;
+        }
+        textRotation() {
+          return this.txtRot;
+        }
+        blockName() {
+          return this.blkName;
+        }
+        definitionPoint() {
+          return this.defPt;
+        }
+        textMidpoint() {
+          return this.txtPos;
+        }
+        featurePoint1() {
+          return this.fp1;
+        }
+        featurePoint2() {
+          return this.fp2;
+        }
+        dimensionType() {
+          return this.dimType;
+        }
+        dimensionText() {
+          return this.txt;
+        }
+        actualMeasurement() {
+          return this.meas;
+        }
+        dimRotation() {
+          return this.ang;
+        }
+        bounds() {
+          let minX = Infinity,
+            minY = Infinity,
+            maxX = -Infinity,
+            maxY = -Infinity;
+          const pts = [this.defPt, this.txtPos, this.fp1, this.fp2].filter(p => p);
+          for (const p of pts) {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+          }
+          return new Bounds2D(minX, minY, maxX, maxY);
+        }
+      }
+      // =================================================================================================
+      /**
+       * Represents a hatched/filled area defined by one or more boundary loops.
+       * <p>
+       * Supports:
+       * <ul>
+       *   <li>Solid fill: single color fills the boundary area</li>
+       *   <li>Line-pattern hatching: parallel lines at a given angle and spacing</li>
+       *   <li>Predefined hatching: standard SXF/DXF hatch patterns</li>
+       * </ul>
+       */
+      class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
+        // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
+        // (SOLID=0, LINE_PATTERN=1, PREDEFINED=2)。
+        static HatchType = {
+          SOLID: 0,
+          LINE_PATTERN: 1,
+          PREDEFINED: 2
+        };
+        constructor(boundaryLoops, hatchType, patternName, angle, scale, props) {
+          super(props);
+          this.boundariesArr = boundaryLoops;
+          this.hType = hatchType;
+          this.pattern = patternName;
+          this.ang = angle;
+          this.scl = scale;
+        }
+        boundaries() {
+          return this.boundariesArr;
+        }
+        hatchType() {
+          return this.hType;
+        }
+        patternName() {
+          return this.pattern;
+        }
+        angle() {
+          return this.ang;
+        }
+        spacing() {
+          return this.scl;
+        }
+        bounds() {
+          let minX = Infinity,
+            minY = Infinity,
+            maxX = -Infinity,
+            maxY = -Infinity;
+          for (const loop of this.boundariesArr) {
+            for (const p of loop) {
+              minX = Math.min(minX, p.x);
+              minY = Math.min(minY, p.y);
+              maxX = Math.max(maxX, p.x);
+              maxY = Math.max(maxY, p.y);
+            }
+          }
+          return new Bounds2D(minX, minY, maxX, maxY);
+        }
+      }
+      // =================================================================================================
+      /**
+       * DXF MTEXT entity: multiline text.
+       * Group codes: 10,20=insertion point, 40=height, 1/3=text content,
+       * 50=rotation angle, 71=attachment point, 44=line spacing factor.
+       */
+      class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
+        constructor(insertionPoint, height, text, rotation, referenceWidth, attachmentPoint, styleName, props) {
+          super(props);
+          this.pos = insertionPoint;
+          this.h = height;
+          this.txt = text;
+          this.rot = rotation;
+          this.refW = referenceWidth;
+          this.ap = attachmentPoint;
+          this.style = styleName;
+        }
+        position() {
+          return this.pos;
+        }
+        // mathacad/model/entity/CadMtext.java: insertionPoint() のエイリアス。
+        // position()はJS版の既存呼び出し箇所で使われているため残し、
+        // mathacad本来の名前insertionPoint()も新たに使えるようにする。
+        insertionPoint() {
+          return this.pos;
+        }
+        height() {
+          return this.h;
+        }
+        text() {
+          return this.txt;
+        }
+        rotation() {
+          return this.rot;
+        }
+        referenceWidth() {
+          return this.refW;
+        }
+        attachmentPoint() {
+          return this.ap;
+        }
+        styleName() {
+          return this.style;
+        }
+        lineSpacing() {
+          return 1.2;
+        }
+        bounds() {
+          const w = this.refW > 0 ? this.refW : this.h * this.txt.length * 0.6;
+          return new Bounds2D(this.pos.x, this.pos.y - this.h, this.pos.x + w, this.pos.y);
+        }
+        /**
+         * Strips MTEXT formatting codes to plain text.
+         * AutoCAD MTEXT formatting includes:
+         *   \P = paragraph break, \f...; = TrueType font, \F...; = SHX font,
+         *   \p...; = paragraph settings, \H...; = height, \W...; = width factor,
+         *   \A...; = alignment, \C...; = color, \T...; = tracking,
+         *   \Q...; = oblique angle, \L/\l = underline, \O/\o = overline,
+         *   \K/\k = strikethrough, \N = column break, \~ = non-breaking space,
+         *   {...} = grouping with overrides like {\fArial;text}
+         */
+        plainText() {
+          if (!this.txt) return "";
+          const out = this.txt
+            .replace(/\\P/g, "\n") // paragraph break
+            //.replaceAll("\\\\[fF][^;]*;", "")                // font overrides (\fName|b0|i0;  \Fshx.shx|c1;)
+            //.replaceAll("\\\\p[^;]*;", "")                   // paragraph settings (\pl0.9,t8.4;)
+            .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "") // other formatting codes
+            .replace(/\\[LlOoKk]/g, "") // toggle codes (no semicolon)
+            .replace(/\{\\[^;]*;/g, "") // brace-enclosed overrides ({\fArial;)
+            .replace(/[{}]/g, "") // remaining braces
+            .replace(/\\~/g, " ") // non-breaking space
+            .replace(/\\\\/g, "\\") // escaped backslash
+            .trim();
+          return decodeCadTextCodes(out);
+        }
+      }
+      // =================================================================================================
+      class CadText extends CadEntity {
+        constructor(position, height, text, rotation, widthFactor, style, hAlign, vAlign, alignPoint, arg10, arg11) {
+          // 下位互換性対応：引数が10個の場合は arg10 に props が入る
+          let isVert = false;
+          let props = null;
+          if (typeof arg10 === 'boolean') {
+            isVert = arg10;
+            props = arg11;
+          } else {
+            props = arg10;
+          }
+          super(props);
+          this.pos = position;
+          this.h = height;
+          this.txt = text;
+          this.rot = rotation;
+          this.wf = widthFactor;
+          this.style = style;
+          this.ha = hAlign;
+          this.va = vAlign;
+          this.alignPt = alignPoint;
+          this.isVert = isVert;
+        }
+        effectivePosition() {
+          return (this.ha !== 0 || this.va !== 0) && this.alignPt ? this.alignPt : this.pos;
+        }
+        position() {
+          return this.pos;
+        }
+        alignmentPoint() {
+          return this.alignPt;
+        }
+        height() {
+          return this.h;
+        }
+        text() {
+          return this.txt;
+        }
+        rotation() {
+          return this.rot;
+        }
+        widthFactor() {
+          return this.wf;
+        }
+        hAlign() {
+          return this.ha;
+        }
+        vAlign() {
+          return this.va;
+        }
+        styleName() {
+          return this.style;
+        }
+        verticalStyle() {
+          return this.isVert;
+        }
+        /**
+         * 【機能追加】実データ(Airport.dwg)で、本来プレーンテキストのはずの
+         * CadTextに"{\fArial|b1|i0|c0|p34;...}"のようなMTEXT形式の書式コードが
+         * 埋め込まれているケースを確認した。CadMtext.plainText()と同じロジックで
+         * 除去する(通常のCadTextにはこれらのパターンは出現しないため、
+         * 混入していない場合は実質的に無害)。
+         */
+        plainText() {
+          if (!this.txt) return "";
+          const out = this.txt
+            .replace(/\\P/g, "\n")
+            .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "")
+            .replace(/\\[LlOoKk]/g, "")
+            .replace(/\{\\(?!S)[^;]*;/g, "")
+            .replace(/[{}]/g, "")
+            .replace(/\\~/g, " ")
+            .replace(/\\\\/g, "\\")
+            .trim();
+          return decodeCadTextCodes(out);
+        }
+        bounds() {
+          // Approximate: use position and estimated text width
+          // mathacad/model/entity/CadText.java: text.length() * height * widthFactor * 0.6
+          const estimatedWidth = this.txt.length * this.h * this.wf * 0.6;
+          return new Bounds2D(this.pos.x, this.pos.y, this.pos.x + estimatedWidth, this.pos.y + this.h);
+        }
+      }
+      // =================================================================================================
+      class CadDocument { // mathacad/model/CadDocument.java
+        // -------------------------------------------------------------------------------------------------
+        constructor(header, layers, blocks, entities, paperLayouts, lineTypes) {
+          this._header = header;
+          this._layers = layers;
+          this._blocks = blocks;
+          this._entities = entities;
+          // mathacad/model/CadDocument.java の委譲コンストラクタ(paperLayouts/lineTypes省略時は
+          // List.of()/Map.of())に合わせて安全側のデフォルトを設定する
+          this._paperLayouts = paperLayouts || [];
+          this._lineTypes = lineTypes || {};
+        }
+        // -------------------------------------------------------------------------------------------------
+        header() {
+          return this._header;
+        }
+        // -------------------------------------------------------------------------------------------------
+        layers() {
+          return this._layers;
+        }
+        // -------------------------------------------------------------------------------------------------
+        layer(name) {
+          return this._layers[name] || CadLayer.defaultLayer();
+        }
+        // -------------------------------------------------------------------------------------------------
+        /**
+         * 【v0.90】レイヤーの表示/非表示 UI のために追加。
+         * layer() は未登録のレイヤー名に対して毎回 defaultLayer() を新規生成して返すため、
+         * その戻り値に visible=false を書いても次の描画では元に戻ってしまう。
+         * 実体を _layers に登録して、状態を持てるようにする。
+         */
+        ensureLayer(name) {
+          if (!this._layers[name]) {
+            this._layers[name] = new CadLayer(name, CadColor.byIndex(7), true, true, "", -1.0);
+          }
+          return this._layers[name];
+        }
+        // -------------------------------------------------------------------------------------------------
+        blocks() {
+          return this._blocks;
+        }
+        // -------------------------------------------------------------------------------------------------
+        entities() {
+          return this._entities;
+        }
+        // -------------------------------------------------------------------------------------------------
+        paperLayouts() {
+          return this._paperLayouts;
+        }
+        // -------------------------------------------------------------------------------------------------
+        // 最初に開くレイアウト(シート)の番号。無ければ -1。
+        //
+        // 【重大バグ修正】以前は常に先頭(0番目)のレイアウトを選んでいた。
+        // jw_cadは1ファイル内に複数の「シート」を持てるが、空のシート(未使用の
+        // プレースホルダ)が先頭に来るケースがあり(実データで確認済み:
+        // 10シート中、先頭はエンティティ3件のみでほぼ空、3番目のシートに
+        // 実際のコンテンツ661件が入っていた)、常に先頭を選ぶと実質的に
+        // 空白の画面が表示されてしまっていた。最もエンティティ数が多い
+        // (=実質的な内容を持つ可能性が高い)レイアウトを選ぶことで回避する。
+        // 【変更 0.132】0.131 まではシート切替の UI が無く、ここで選んだ 1 枚しか
+        // 見られなかった。切替を入れたので、これは「最初に開く 1 枚」の意味になる。
+        defaultPaperLayoutIndex() {
+          if (this._paperLayouts.length === 0) return -1;
+          let best = 0;
+          let bestCount = this._paperLayouts[0].entities().length;
+          for (let i = 1; i < this._paperLayouts.length; i++) {
+            const count = this._paperLayouts[i].entities().length;
+            if (count > bestCount) {
+              best = i;
+              bestCount = count;
+            }
+          }
+          return best;
+        }
+        // -------------------------------------------------------------------------------------------------
+        paperLayout() {
+          const i = this.defaultPaperLayoutIndex();
+          return i < 0 ? null : this._paperLayouts[i];
+        }
+        // -------------------------------------------------------------------------------------------------
+        lineTypes() {
+          return this._lineTypes;
+        }
+        // -------------------------------------------------------------------------------------------------
+        bounds() {
+          let result = null;
+          for (const e of this._entities) {
+            const b = e.bounds();
+            result = result ? result.expand(b) : b;
+          }
+          return result || new Bounds2D(0, 0, 0, 0);
+        }
+        // -------------------------------------------------------------------------------------------------
+        /**
+         * Returns bounds expanded by resolving INSERT block contents, with a guard against
+         * INSERT entities with extreme scale factors that would make content invisible.
+         */
+        effectiveBounds() {
+          let result = this.bounds();
+          let baseArea = result.width() * result.height();
+          for (const entity of this._entities) {
+            if (entity instanceof CadInsert) {
+              const block = this._blocks[entity.blockName()];
+              if (block) {
+                const rotRad = entity.rotation() * Math.PI / 180;
+                const cos = Math.cos(rotRad),
+                  sin = Math.sin(rotRad);
+                let insertBounds = null;
+                for (const be of block.entities()) {
+                  const b = CadDocument.transformInsertBounds(be.bounds(), entity, block, cos, sin);
+                  insertBounds = insertBounds ? insertBounds.expand(b) : b;
+                }
+                if (insertBounds) {
+                  const candidate = result.expand(insertBounds);
+                  const candidateArea = candidate.width() * candidate.height();
+                  // 異常なスケール値で図面全体が豆粒になるのを防ぐガード処理
+                  if (baseArea > 0 && candidateArea > baseArea * 10) continue;
+                  result = candidate;
+                }
+              }
+            }
+          }
+          return result;
+        }
+        // -------------------------------------------------------------------------------------------------
+        static transformInsertBounds(b, insert, block, cos, sin) {
+          const sx = insert.sx,
+            sy = insert.sy;
+          const bx = block.basePoint().x,
+            by = block.basePoint().y;
+          const ix = insert.pos.x,
+            iy = insert.pos.y;
+          const xs = [b.minX, b.maxX],
+            ys = [b.minY, b.maxY];
+          let rMinX = Infinity,
+            rMinY = Infinity,
+            rMaxX = -Infinity,
+            rMaxY = -Infinity;
+          for (const x of xs) {
+            for (const y of ys) {
+              const tx = (x - bx) * sx,
+                ty = (y - by) * sy;
+              const rx = tx * cos - ty * sin + ix,
+                ry = tx * sin + ty * cos + iy;
+              rMinX = Math.min(rMinX, rx);
+              rMinY = Math.min(rMinY, ry);
+              rMaxX = Math.max(rMaxX, rx);
+              rMaxY = Math.max(rMaxY, ry);
+            }
+          }
+          return new Bounds2D(rMinX, rMinY, rMaxX, rMaxY);
+        }
+        // -------------------------------------------------------------------------------------------------
+        static transformPt(pt, bx, by, sx, sy, cos, sin, ix, iy) {
+          const dx = (pt.x - bx) * sx,
+            dy = (pt.y - by) * sy;
+          return new Point2D(dx * cos - dy * sin + ix, dx * sin + dy * cos + iy);
+        }
+      }

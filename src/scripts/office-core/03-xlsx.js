@@ -1,0 +1,309 @@
+        // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
+        function safeFormat(v, fmt, o) {
+          try { return NumFmt.format(v, fmt, o); } catch (e) {
+            try { return { text: typeof v === 'number' ? NumFmt.general(v, o && o.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
+          }
+        }
+        // -------------------------------------------------------------------------------------------------
+        // Excel ブック (xlsx / xlsm / xltx) を読む
+        //
+        // 読み取った結果は .xls (BIFF8) と同じ形 (ブックの模型) にそろえ、表の
+        // 描画 (SheetView) は形式を問わず 1 つで済ませる。
+        //   wb.sheets[i] = { name, state, kind, load() → シートの模型 }
+        //   wb.xfs[i]    = { font, fill, border, align, fmt }  (セルの s が指す書式)
+        // -------------------------------------------------------------------------------------------------
+        function decodeRef(ref) {
+          let i = 0, c = 0;
+          const s = String(ref).toUpperCase();
+          while (i < s.length) {
+            const ch = s.charCodeAt(i);
+            if (ch === 36) { i++; continue; }            // $
+            if (ch < 65 || ch > 90) break;
+            c = c * 26 + (ch - 64);
+            i++;
+          }
+          const r = parseInt(s.slice(i).replace(/\$/g, ''), 10);
+          return { r: isFinite(r) ? r : 0, c };
+        }
+        function decodeRange(ref) {
+          const [a, b] = String(ref).split(':');
+          const p = decodeRef(a), q = decodeRef(b || a);
+          return { r1: Math.min(p.r, q.r), c1: Math.min(p.c, q.c), r2: Math.max(p.r, q.r), c2: Math.max(p.c, q.c) };
+        }
+        function colName(c) {
+          let s = '';
+          while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); }
+          return s;
+        }
+
+        function xlFont(el, theme, indexed) {
+          const f = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
+          if (!el) return f;
+          for (const c of kids(el)) {
+            switch (c.localName) {
+              case 'name': case 'rFont': f.name = at(c, 'val'); break;
+              case 'sz': f.sz = num(at(c, 'val'), null); break;
+              case 'b': f.b = onOff(c); break;
+              case 'i': f.i = onOff(c); break;
+              case 'strike': f.strike = onOff(c); break;
+              case 'u': f.u = at(c, 'val') || 'single'; if (f.u === 'none') f.u = null; break;
+              case 'color': f.color = xlColor(c, theme, indexed); break;
+              case 'vertAlign': { const v = at(c, 'val'); f.va = (v === 'superscript' || v === 'subscript') ? v : null; break; }
+            }
+          }
+          return f;
+        }
+
+        async function readXlsx(z, info) {
+          const rootRels = await readRels(z, '');
+          const off = relOfType(rootRels, 'officeDocument');
+          const wbPart = off ? off.target : 'xl/workbook.xml';
+          const wbDoc = await z.xml(wbPart);
+          if (!wbDoc) throw new OfficeError('ブックの本体 (workbook.xml) が見つかりませんでした。');
+          const wbRels = await readRels(z, wbPart);
+          const themeRel = relOfType(wbRels, 'theme');
+          const theme = parseTheme(themeRel ? await z.xml(themeRel.target) : null);
+          const wbPr = all(wbDoc, 'workbookPr')[0];
+          const date1904 = at(wbPr, 'date1904') === '1' || at(wbPr, 'date1904') === 'true';
+          // 共有文字列
+          const sstRel = relOfType(wbRels, 'sharedStrings');
+          const sst = [];
+          if (sstRel) {
+            const sd = await z.xml(sstRel.target);
+            if (sd) for (const si of kids(sd.documentElement, 'si')) sst.push(readRichText(si, theme, null));
+          }
+          // 書式
+          const stRel = relOfType(wbRels, 'styles');
+          const styles = await readXlsxStyles(stRel ? await z.xml(stRel.target) : null, theme);
+          // 共有文字列の書式付き文字の色は、ブックの色番号表で読み直す
+          if (styles.indexed) for (const s of sst) if (s.runs) s.runs.forEach(r => { if (r.fontEl) r.font = xlFont(r.fontEl, theme, styles.indexed); });
+          const media = makeMedia(z, info.urls);
+          const sheets = [];
+          const view = all(wbDoc, 'workbookView')[0];
+          for (const sh of all(wbDoc, 'sheet')) {
+            const r = wbRels.get(rid(sh));
+            const kind = !r ? 'other' : (r.type === 'worksheet' ? 'sheet' : (r.type === 'chartsheet' ? 'chart' : 'other'));
+            const part = r ? r.target : null;
+            sheets.push({
+              name: at(sh, 'name') || '',
+              state: at(sh, 'state') || 'visible',
+              kind,
+              load: kind === 'sheet' ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null
+            });
+          }
+          if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
+          let active = num(at(view, 'activeTab'), 0);
+          if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
+          return { format: 'xlsx', date1904, sheets, active, xfs: styles.xfs, defaultFont: styles.defaultFont, theme };
+        }
+
+        // 文字列 (si / is)。書式付きなら runs に分けて持つ。ふりがな (rPh) は本文に入れない。
+        function readRichText(si, theme, indexed) {
+          const rs = kids(si, 'r');
+          if (!rs.length) {
+            const t = kid(si, 't');
+            return { text: t ? unescapeX(t.textContent) : '' };
+          }
+          const runs = [];
+          let whole = '';
+          const t0 = kid(si, 't');
+          if (t0) { const s = unescapeX(t0.textContent); runs.push({ text: s, font: null }); whole += s; }
+          for (const r of rs) {
+            const t = kid(r, 't');
+            const s = t ? unescapeX(t.textContent) : '';
+            const fe = kid(r, 'rPr');
+            runs.push({ text: s, font: fe ? xlFont(fe, theme, indexed) : null, fontEl: fe });
+            whole += s;
+          }
+          return { text: whole, runs };
+        }
+
+        function readXlsxStyles(doc, theme) {
+          const st = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
+          if (!doc) { st.xfs.push(defaultXf()); return st; }
+          const root = doc.documentElement;
+          const ic = path(root, 'colors', 'indexedColors');
+          if (ic) st.indexed = kids(ic, 'rgbColor').map(c => hex6(at(c, 'rgb')));
+          const fmts = new Map();
+          for (const nf of kids(kid(root, 'numFmts'), 'numFmt')) fmts.set(num(at(nf, 'numFmtId'), 0), at(nf, 'formatCode') || 'General');
+          const fonts = kids(kid(root, 'fonts'), 'font').map(f => xlFont(f, theme, st.indexed));
+          if (fonts[0]) st.defaultFont = { name: fonts[0].name || 'ＭＳ Ｐゴシック', sz: fonts[0].sz || 11 };
+          const fills = kids(kid(root, 'fills'), 'fill').map(f => {
+            const pf = kid(f, 'patternFill');
+            if (pf) {
+              const pt = at(pf, 'patternType');
+              if (!pt || pt === 'none') return null;
+              const fg = xlColor(kid(pf, 'fgColor'), theme, st.indexed);
+              const bg = xlColor(kid(pf, 'bgColor'), theme, st.indexed);
+              if (pt === 'solid') return fg || bg || null;
+              // 網掛けの模様は再現しない。前景と背景の中間の色で塗る。
+              const ratio = { gray125: 0.125, gray0625: 0.0625, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 }[pt] || 0.5;
+              return mixHex(bg || '#FFFFFF', fg || '#000000', ratio);
+            }
+            const gf = kid(f, 'gradientFill');
+            if (gf) {
+              const stop = kids(gf, 'stop')[0];
+              return stop ? xlColor(kid(stop, 'color'), theme, st.indexed) : null;
+            }
+            return null;
+          });
+          const borders = kids(kid(root, 'borders'), 'border').map(b => {
+            const side = (n) => {
+              const e = kid(b, n);
+              const s = at(e, 'style');
+              if (!e || !s || s === 'none') return null;
+              return { style: s, color: xlColor(kid(e, 'color'), theme, st.indexed) || '#000000' };
+            };
+            return { l: side('left') || side('start'), r: side('right') || side('end'), t: side('top'), b: side('bottom') };
+          });
+          for (const xf of kids(kid(root, 'cellXfs'), 'xf')) {
+            const al = kid(xf, 'alignment');
+            const id = num(at(xf, 'numFmtId'), 0);
+            st.xfs.push({
+              font: fonts[num(at(xf, 'fontId'), 0)] || fonts[0] || null,
+              fill: fills[num(at(xf, 'fillId'), 0)] || null,
+              border: borders[num(at(xf, 'borderId'), 0)] || null,
+              align: al ? {
+                h: at(al, 'horizontal'), v: at(al, 'vertical'), wrap: at(al, 'wrapText') === '1' || at(al, 'wrapText') === 'true',
+                indent: num(at(al, 'indent'), 0), rot: num(at(al, 'textRotation'), 0),
+                shrink: at(al, 'shrinkToFit') === '1'
+              } : null,
+              fmt: NumFmt.codeFor(id, fmts)
+            });
+          }
+          if (!st.xfs.length) st.xfs.push(defaultXf());
+          return st;
+        }
+        function defaultXf() {
+          return { font: null, fill: null, border: null, align: null, fmt: 'General' };
+        }
+
+        async function readXlsxSheet(z, part, sst, theme, styles, media, date1904) {
+          const doc = await z.xml(part);
+          if (!doc) throw new OfficeError('シートの中身が見つかりませんでした。');
+          const ws = doc.documentElement;
+          const sh = {
+            rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
+            showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
+          };
+          const sv = path(ws, 'sheetViews', 'sheetView');
+          if (sv) {
+            if (at(sv, 'showGridLines') === '0' || at(sv, 'showGridLines') === 'false') sh.showGrid = false;
+            if (at(sv, 'showZeros') === '0' || at(sv, 'showZeros') === 'false') sh.showZeros = false;
+            const pane = kid(sv, 'pane');
+            if (pane && /frozen/.test(at(pane, 'state') || '')) {
+              sh.freeze = { rows: num(at(pane, 'ySplit'), 0), cols: num(at(pane, 'xSplit'), 0) };
+            }
+          }
+          const fp = kid(ws, 'sheetFormatPr');
+          if (fp) {
+            sh.defRowHt = num(at(fp, 'defaultRowHeight'), null);
+            sh.defColW = num(at(fp, 'defaultColWidth'), null);
+            sh.baseColW = num(at(fp, 'baseColWidth'), 8);
+            sh.zeroHeight = at(fp, 'zeroHeight') === '1';
+          }
+          for (const c of kids(kid(ws, 'cols'), 'col')) {
+            sh.cols.push({
+              min: num(at(c, 'min'), 1), max: Math.min(16384, num(at(c, 'max'), 1)),
+              width: num(at(c, 'width'), null), hidden: at(c, 'hidden') === '1' || at(c, 'hidden') === 'true',
+              s: num(at(c, 's') || at(c, 'style'), 0)
+            });
+          }
+          const data = kid(ws, 'sheetData');
+          let rAuto = 0;
+          for (const row of kids(data, 'row')) {
+            const r = num(at(row, 'r'), rAuto + 1);
+            rAuto = r;
+            const rec = {
+              ht: num(at(row, 'ht'), null),
+              hidden: at(row, 'hidden') === '1' || at(row, 'hidden') === 'true',
+              s: at(row, 'customFormat') === '1' ? num(at(row, 's'), 0) : null,
+              cells: new Map()
+            };
+            let cAuto = 0;
+            for (let ce = row.firstElementChild; ce; ce = ce.nextElementSibling) {
+              if (ce.localName !== 'c') continue;
+              const ref = ce.getAttribute('r');
+              const col = ref ? decodeRef(ref).c : cAuto + 1;
+              cAuto = col;
+              const t = ce.getAttribute('t') || 'n';
+              const s = num(ce.getAttribute('s'), 0);
+              let v = null, rich = null, kind = t;
+              const ve = kid(ce, 'v');
+              if (t === 's') {
+                const e = sst[num(ve ? ve.textContent : null, -1)];
+                if (e) { v = e.text; rich = e.runs || null; }
+                kind = 's';
+              } else if (t === 'inlineStr') {
+                const is = kid(ce, 'is');
+                if (is) { const e = readRichText(is, theme, styles.indexed); v = e.text; rich = e.runs || null; }
+                kind = 's';
+              } else if (t === 'str') { v = ve ? unescapeX(ve.textContent) : ''; kind = 's'; }
+              else if (t === 'b') { v = ve ? ve.textContent.trim() === '1' : null; }
+              else if (t === 'e') { v = ve ? ve.textContent : null; }
+              else if (t === 'd') {
+                // ISO 形式の日付 → 通し番号
+                const ms = ve ? Date.parse(ve.textContent.trim() + (/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(ve.textContent.trim()) || !/T/.test(ve.textContent) ? '' : 'Z')) : NaN;
+                // 【変更 0.200】ブックの日付の基準 (1900 年 / 1904 年) に合わせる (コードレビュー_0184・0193・0199)。
+                // 0.199 までは常に 1900 年基準で数えていたので、1904 年基準のブックでは表示が 1462 日先にずれた。
+                // 1900 年基準の 1900-03-01 より前は、表示側 parts() の 1900-02-29 (Excel にだけある日) の扱いに合わせる。
+                v = !isFinite(ms) ? null : date1904 ? (ms - Date.UTC(1904, 0, 1)) / 86400000
+                  : (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
+                kind = 'n';
+              } else {
+                v = ve ? num(ve.textContent, null) : null;
+                kind = 'n';
+              }
+              if (v === null && !s) continue;
+              rec.cells.set(col, { v, t: kind, s, rich });
+            }
+            sh.rows.set(r, rec);
+          }
+          for (const m of kids(kid(ws, 'mergeCells'), 'mergeCell')) {
+            const g = decodeRange(at(m, 'ref'));
+            if (g.r1 > 0 && g.c1 > 0) sh.merges.push(g);
+          }
+          const rels = await readRels(z, part);
+          for (const hl of kids(kid(ws, 'hyperlinks'), 'hyperlink')) {
+            const rr = rels.get(rid(hl));
+            const url = rr && rr.external ? safeUrl(rr.target) : null;
+            if (!url) continue;
+            const g = decodeRange(at(hl, 'ref'));
+            if (sh.links.size > 200000) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
+            for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 1000); r++) {
+              for (let c = g.c1; c <= Math.min(g.c2, g.c1 + 100); c++) sh.links.set(r + ',' + c, url);
+            }
+          }
+          const dr = kid(ws, 'drawing');
+          if (dr) {
+            const r = rels.get(rid(dr));
+            if (r && !r.external) sh.drawings = await readSheetDrawing(z, r.target, theme, media);
+          }
+          return sh;
+        }
+
+        // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
+        async function readSheetDrawing(z, part, theme, media) {
+          const doc = await z.xml(part);
+          if (!doc) return [];
+          const rels = await readRels(z, part);
+          const out = [];
+          const anchorPos = (e) => e ? {
+            c: num(text(kid(e, 'col')), 0), cOff: num(text(kid(e, 'colOff')), 0),
+            r: num(text(kid(e, 'row')), 0), rOff: num(text(kid(e, 'rowOff')), 0)
+          } : null;
+          for (const a of kids(doc.documentElement)) {
+            const ln = a.localName;
+            if (ln !== 'twoCellAnchor' && ln !== 'oneCellAnchor' && ln !== 'absoluteAnchor') continue;
+            const ext = kid(a, 'ext'), pos = kid(a, 'pos');
+            const node = kids(a).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'AlternateContent'].includes(k.localName));
+            if (!node) continue;
+            out.push({
+              kind: ln, from: anchorPos(kid(a, 'from')), to: anchorPos(kid(a, 'to')),
+              ext: ext ? { cx: num(at(ext, 'cx'), 0), cy: num(at(ext, 'cy'), 0) } : null,
+              pos: pos ? { x: num(at(pos, 'x'), 0), y: num(at(pos, 'y'), 0) } : null,
+              node, ctx: { z, part, rels, theme, media }
+            });
+          }
+          return out;
+        }
