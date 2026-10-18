@@ -21,6 +21,11 @@ for (const f of files) {
   if (!cur || cur.group !== group) { cur = { group, parts: [] }; units.push(cur); }
   cur.parts.push(f);
 }
+// 【追加 0.292】ES モジュールにした所 (index.json の順につなぐもの) も、それぞれ 1 つの単位として検査する
+for (const dir of ['app', 'office-core', 'cad-engine']) {
+  const idx = path.join(srcDir, dir, 'index.json');
+  if (fs.existsSync(idx)) units.push({ group: dir, parts: JSON.parse(fs.readFileSync(idx, 'utf8')).files.map(f => dir + '/' + f) });
+}
 const lineMap = {};   // 出力ファイル名 → [[開始行, 元のファイル]]
 for (const u of units) {
   let text = '', line = 1;

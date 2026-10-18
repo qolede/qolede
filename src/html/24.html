@@ -1,3 +1,5 @@
 </script>
     <!-- ================================================================================================= -->
-    <script>
+    <!-- 【変更 0.292】本体 (アプリケーション全体) は ES モジュールになった。ソースは qolede/src/app/、入口は src/entry/app-main.js。
+         ほかのモジュール (CAD・TIFF・OfficeCore) と同じく、HTML を読み終えた後、DOMContentLoaded の前に動く。 -->
+    <script type="module" src="/src/entry/app-main.js"></script>

@@ -46,7 +46,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 起動画面の HTML | `src/html/02-start-screen.html` |
 | 起動画面の背景・版番号の表示 | `src/scripts/landing.js` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
-| 本体の動き | `src/scripts/app/` の分野ごとのファイル (下の表)。全部で 1 つの即時実行関数で、つなぐ順のまま分けてある |
+| 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.292 から ES モジュール (`index.json` の順につないで 1 つのモジュール。strict モードで動く)。全部で 1 つの即時実行関数で、つなぐ順のまま分けてある。入口は `src/entry/app-main.js` |
 | CAD の読み取り | `src/cad-engine/` (0.288 から ES モジュール。`index.json` の順につないで 1 つのモジュールにし、トップレベルの宣言をすべて export する。00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `src/cad-engine/worker.js`、JWC の接続部は `ezjww-glue.js`。本体側の入口は `src/entry/cad-main.js` (読み取りの部品を window に載せる) |
 | Office・一太郎の読み取りと表示 | `src/office-core/` (0.291 から ES モジュール。`index.json` の順につないで 1 つのモジュールにする。00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口)。本体側の入口は `src/entry/office-main.js` (window.OfficeCore を作る) |
 | TIFF の復号 | `src/tiff/` (0.289 から Vite が組み立てる Worker。`tiff-decoder.js` が復号、`check-memory.js` が展開前のメモリの判定、`worker.js` が Worker の本体)。本体側の入口は `src/entry/tiff-main.js` |
@@ -55,7 +55,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
-### `src/scripts/app/` の中身
+### `src/app/` の中身
 
 | ファイル | 中身 |
 |---|---|
@@ -88,6 +88,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 ## そのほかの道具
 
 ```
+node tests/regress/smoke.mjs <HTML>  # 操作の煙試験 (ボタン・キーを一通り押して、ページのエラーが出ないか)
 npm run typecheck        # TypeScript で型を検査する (コードは変えない。--list で全件を src/ の行で出す)
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる
 npm run build            # Vite を通さずに src/ をつないで dist/Qolédé.html を作る

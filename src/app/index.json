@@ -1,0 +1,28 @@
+{
+  "note": "本体 (アプリケーション全体を囲む即時実行関数)。この順につないで 1 つの ES モジュール (virtual:qd-app) にする。00-prelude で関数が始まり、22-wiring で閉じる。何も export しない。",
+  "files": [
+    "00-prelude.js",
+    "01-cad-renderer.js",
+    "02-app-state.js",
+    "03-thumbnails.js",
+    "04-record-table.js",
+    "05-pdf-view.js",
+    "06-preview.js",
+    "07-ref-strip.js",
+    "08-folder-scan.js",
+    "09-class-tree.js",
+    "10-tiff.js",
+    "11-file-types-records.js",
+    "12-navigation-refs.js",
+    "13-tree-view.js",
+    "14-pdf-meta-auth.js",
+    "15-file-info.js",
+    "16-layers-pages.js",
+    "17-image-gallery.js",
+    "18-nav-status.js",
+    "19-toolbar.js",
+    "20-touch-ui.js",
+    "21-print.js",
+    "22-wiring.js"
+  ]
+}

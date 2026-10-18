@@ -36,7 +36,8 @@ function qoledeAssemble() {
 // 行頭 6 字下げのトップレベルの宣言 (class・function・const・let) を、すべて export する。
 //   virtual:qd-cad-engine   … src/cad-engine/ (0.288 から)
 //   virtual:qd-office-core  … src/office-core/ (0.291 から)
-const CONCAT = { 'virtual:qd-cad-engine': 'cad-engine', 'virtual:qd-office-core': 'office-core' };
+//   virtual:qd-app          … src/app/ (0.292 から。即時実行関数 1 つで、export するものは無い)
+const CONCAT = { 'virtual:qd-cad-engine': 'cad-engine', 'virtual:qd-office-core': 'office-core', 'virtual:qd-app': 'app' };
 function concatModules() {
   return {
     name: 'qolede-concat-modules',
