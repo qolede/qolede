@@ -1,4 +1,4 @@
-import { fontStack, h } from './00-prelude.js';
+import { fontStack, h } from './00-prelude';
 // A4 縦 (96dpi で 794 × 1123 px、上下 25mm・左右 20mm の余白) の用紙に段落と表を流し込む。
 // 用紙からはみ出した段落・表の行は次の用紙へ送る (1 段落が 1 枚より長いときは、その用紙が縦に伸びる)。
 // 【追加 0.257】画像・図形の高さの上限。用紙の中の高さ 935px (1123 − 94 × 2) から、一緒に次の用紙へ送られる見出し
@@ -130,7 +130,7 @@ export async function renderJtd(model, host, stale, urls, sheetNote) {   // 【�
     moved.forEach(x => { page.body.appendChild(x); page.n++; });
     keep = [];
   };
-  const paraEl = (para, cls) => {
+  const paraEl = (para, cls?) => {
     const el = h('p', cls ? 'ofd-p ' + cls : 'ofd-p');
     for (const it of para.items) {
       if (it.rt !== undefined) {
@@ -175,7 +175,7 @@ export async function renderJtd(model, host, stale, urls, sheetNote) {   // 【�
     tail.style.textIndent = '0';   // 続きの行は字下げの 1 行目ではない
     return [half(lo, true), tail];
   };
-  const place = (el, isHeading) => {
+  const place = (el, isHeading?) => {
     page.body.appendChild(el);
     if (page.n && over()) { el.remove(); carryPage(); page.body.appendChild(el); }
     // 【追加 0.276】縦書きで入りきらない段落は、入る所で分けて残りを次の用紙へ
@@ -376,9 +376,9 @@ export async function renderJtd(model, host, stale, urls, sheetNote) {   // 【�
       const l = c.left, rr = i + 1 < r.cells.length ? r.cells[i + 1].left : Math.max(c.right, l + 1);
       return [l, Math.max(rr, l + 1)];
     }));
-    const edges = [...new Set(spans.flat(2))].sort((a, b) => a - b);
+    const edges: any = [...new Set(spans.flat(2))].sort((a: any, b: any) => a - b);
     const col = (x) => { let lo = 0, hi = edges.length; while (lo < hi) { const m = (lo + hi) >> 1; if (edges[m] < x) lo = m + 1; else hi = m; } return lo; };
-    const first = edges[0] || 0, total = Math.max(1, (edges[edges.length - 1] || 1) - first), ncols = Math.max(0, edges.length - 1);
+    const first: any = edges[0] || 0, total = Math.max(1, ((edges[edges.length - 1] || 1) as any) - first), ncols = Math.max(0, edges.length - 1);
     const unit = gridUnit(Math.max(t.width || 0, ...t.rows.flatMap(r => r.cells.map(c => c.right)), 1));   // 【追加 0.261】
     const make = () => {
       const tb = h('table', 'jtd-ftbl'), cg = h('colgroup');
@@ -671,7 +671,7 @@ export async function renderJtd(model, host, stale, urls, sheetNote) {   // 【�
 }
 // 【変更 0.253】sheets: [{ name, model }] (2 枚以上のとき)、active: 一太郎で開いたときに表示するシート。
 // render は current のシートを描く (切り替えは OfficeView.goJtdSheet)。stats も current のシートの数
-export function jtdDoc(model, props, destroy, urls, sheets, active) {   // 【変更 0.252】urls (画像)
+export function jtdDoc(model, props, destroy, urls?, sheets?, active?) {   // 【変更 0.252】urls (画像)
   const list = sheets && sheets.length > 1 ? sheets : null;
   return {
     kind: 'word', format: 'jtd', info: props, pages: 0, destroy,

@@ -1,4 +1,4 @@
-import { XL_INDEXED } from './00-prelude.js';
+import { XL_INDEXED } from './00-prelude';
 // -------------------------------------------------------------------------------------------------
 // Excel の表示形式 (数値・日付の書式記号)
 //
@@ -58,7 +58,7 @@ export const NumFmt = (() => {
   }
 
   function parseSection(s) {
-    const sec = { toks: [], color: null, cond: null, isDate: false, isText: false, isGeneral: false,
+    const sec: any = { toks: [], color: null, cond: null, isDate: false, isText: false, isGeneral: false,
       jp: false, gannen: false, hasDigits: false };
     const T = sec.toks;
     const lit = (x) => {

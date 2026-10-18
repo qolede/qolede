@@ -1,6 +1,6 @@
-import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './00-prelude.js';
-import { NumFmt } from './02-numfmt.js';
-import { defaultXf } from './03-xlsx.js';
+import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './00-prelude';
+import { NumFmt } from './02-numfmt';
+import { defaultXf } from './03-xlsx';
 // -------------------------------------------------------------------------------------------------
 // Excel 97-2003 ブック (.xls / BIFF8) を読む
 //
@@ -36,6 +36,10 @@ export function* biffRecords(u8, start) {
 // CONTINUE をまたいで読むための読み手。文字の途中で分かれ目に来ると、
 // 次の塊の先頭に「1 文字 1 バイトか 2 バイトか」の印が改めて入る。
 export class SegReader {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare segs: any;
+  declare si: number;
+  declare p: number;
   constructor(segs) { this.segs = segs; this.si = 0; this.p = 0; }
   _next() {
     while (this.si < this.segs.length && this.p >= this.segs[this.si].length) { this.si++; this.p = 0; }
@@ -83,7 +87,7 @@ export function decodeBiffChars(u8, p, n, high) {
   return s;
 }
 // XLUnicodeString (長さ 2 バイト) / ShortXLUnicodeString (長さ 1 バイト)
-export function biffString(data, off, shortLen, conts) {
+export function biffString(data, off, shortLen, conts?) {
   const r = new SegReader([data.subarray(off)].concat(conts || []));
   const cch = shortLen ? r.u8() : r.u16();
   const flags = r.u8();
@@ -224,7 +228,7 @@ export function readXlsSheet(u8, pos, sst, fontObjAt) {
     if (!x) { x = { ht: null, hidden: false, s: null, cells: new Map() }; sh.rows.set(r, x); }
     return x;
   };
-  const put = (r, c, v, t, s, rich) => {
+  const put = (r, c, v, t, s, rich?) => {
     if (c > 16384) return;
     rowOf(r + 1).cells.set(c + 1, { v, t, s, rich: rich || null });
   };

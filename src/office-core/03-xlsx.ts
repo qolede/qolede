@@ -1,7 +1,7 @@
-import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude.js';
-import { NumFmt } from './02-numfmt.js';
+import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
+import { NumFmt } from './02-numfmt';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
-export function safeFormat(v, fmt, o) {
+export function safeFormat(v, fmt, o?) {
   try { return NumFmt.format(v, fmt, o); } catch (e) {
     try { return { text: typeof v === 'number' ? NumFmt.general(v, o && o.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
   }

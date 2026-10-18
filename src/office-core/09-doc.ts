@@ -1,6 +1,6 @@
-import { OfficeError, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude.js';
-import { UTF16 } from './04-xls.js';
-import { TW, twPx } from './07-docx.js';
+import { OfficeError, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude';
+import { UTF16 } from './04-xls';
+import { TW, twPx } from './07-docx';
 // -------------------------------------------------------------------------------------------------
 // Word 97-2003 文書 (.doc / .dot) を読む
 //
@@ -267,7 +267,7 @@ export function readDoc(cfb) {
     for (let i = 0; i < n; i++) {
       const cpEnd = tdv.getUint32(sed.fc + (i + 1) * 4, true);
       const fcSepx = tdv.getUint32(sed.fc + (n + 1) * 4 + i * 12 + 2, true);
-      const s = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
+      const s: any = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
       if (fcSepx !== 0xFFFFFFFF && fcSepx + 2 < wd.length) {
         const cb = dv.getUint16(fcSepx, true);
         for (const x of docSprms(wd, fcSepx + 2, fcSepx + 2 + cb)) {

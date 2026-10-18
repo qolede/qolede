@@ -95,7 +95,7 @@ export const Jtd = (() => {
     let ruleMiss = 0;   // 【追加 0.251】ここより前には「見える文字が 2 つ続く所」が無いと分かっている (R6)
     const num = { chapter: 0, section: 0, subsection: 0, listStyle: null, listCounter: 0, c1: 0, c2: 0 };
     const flush = () => { if (run.length) { tokens.push({ kind: 'text', text: run.join('') }); run.length = 0; } };
-    for (let i = header ? 16 : 0; i < u.length;) {
+    for (let i: any = header ? 16 : 0; i < u.length;) {
       const c = u[i];
       // 【追加 0.254】画像の参照 (Codex の観察。クラス 0x0507/0x0012 のレコードと、0x0002 のインラインの置き場所)。
       // 並びがそろっているときだけ印を置き、そのあとは今までどおり読む (本文の文字は変わらない)。frameRef は /Frame の番号
@@ -959,7 +959,7 @@ export const Jtd = (() => {
     if ((!eof && !truncated) || !parts.length) return null;
     const wPx = extW / 100 * 96 / 25.4, hPx = extH / 100 * 96 / 25.4;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${extW} ${extH}" width="${f2(wPx)}" height="${f2(hPx)}" preserveAspectRatio="none" overflow="hidden">${parts.join('')}</svg>`;
-    return { format: 'wmf', width: wPx, height: hPx, texts, svg, unsupportedRecords: [...unsupported].map(n => '0x' + n.toString(16)), approximate: true, truncated: truncated || full };   // 【変更 0.276】truncated
+    return { format: 'wmf', width: wPx, height: hPx, texts, svg, unsupportedRecords: [...unsupported].map(n => '0x' + (n.toString as any)(16)), approximate: true, truncated: truncated || full };   // 【変更 0.276】truncated
   }
   return { parse, fragments, paragraphs, layoutBoxes, textOf, blank, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg)
 })();

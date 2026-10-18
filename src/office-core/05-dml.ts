@@ -1,4 +1,4 @@
-import { EMU_PER_PX, all, at, dmlColor, fontStack, h, imagePlaceholder, kid, kids, num, path, readRels, rid, svgEl } from './00-prelude.js';
+import { EMU_PER_PX, all, at, dmlColor, fontStack, h, imagePlaceholder, kid, kids, num, path, readRels, rid, svgEl } from './00-prelude';
 // -------------------------------------------------------------------------------------------------
 // DrawingML (Excel の図・Word の図形と画像で共通の描き方)
 //
@@ -228,7 +228,7 @@ export const Dml = (() => {
     if (ref && num(at(ref, 'idx'), 0) > 0) return dmlColor(ref, th);
     return null;
   }
-  function lineOf(spPr, style, ctx, isConnector) {
+  function lineOf(spPr, style, ctx, isConnector?) {
     const th = ctx.theme;
     const ln = kid(spPr, 'ln');
     const ref = kid(style, 'lnRef');
@@ -343,7 +343,7 @@ export const Dml = (() => {
       const c = choose(c0);
       if (!c || !['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp'].includes(c.localName)) continue;
       const sp = kid(c, 'spPr') || kid(c, 'grpSpPr');
-      let cx = xfrmOf(sp);
+      let cx: any = xfrmOf(sp);
       if (c.localName === 'graphicFrame') {
         const x = kid(c, 'xfrm');
         if (x) cx = { x: num(at(kid(x, 'off'), 'x'), 0), y: num(at(kid(x, 'off'), 'y'), 0), cx: num(at(kid(x, 'ext'), 'cx'), 0), cy: num(at(kid(x, 'ext'), 'cy'), 0) };
@@ -439,7 +439,7 @@ export const Dml = (() => {
       const doc = rel ? await ctx.z.xml(rel.target) : null;
       if (doc) {
         const t = all(doc, 'title')[0];
-        if (t) title = all(t, 't').map(x => x.textContent).join('');
+        if (t) title = all(t, 't').map((x: any) => x.textContent).join('');
         const pa = all(doc, 'plotArea')[0];
         const ty = kids(pa).find(k => /Chart$/.test(k.localName));
         kind = ty ? ({ barChart: '棒グラフ', bar3DChart: '棒グラフ', lineChart: '折れ線グラフ', line3DChart: '折れ線グラフ',
@@ -491,7 +491,7 @@ export const Dml = (() => {
     const w = Math.max(0, box.w), hh = Math.max(0, box.h);
     const geomP = kid(spPr, 'prstGeom'), geomC = kid(spPr, 'custGeom');
     const isConn = node.localName === 'cxnSp';
-    const g = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst') : 'rect', w, hh, adjOf(geomP));
+    const g: any = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst') : 'rect', w, hh, adjOf(geomP));
     const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
     const line = lineOf(spPr, style, ctx, isConn);
     if (fill || line) {
@@ -549,7 +549,7 @@ export const Dml = (() => {
     return el;
   }
   function hasText(tb) {
-    return all(tb, 't').some(t => t.textContent.length > 0);
+    return all(tb, 't').some((t: any) => t.textContent.length > 0);
   }
   // DrawingML の文字 (a:p / a:r)
   function dmlText(host, tb, style, ctx) {

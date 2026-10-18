@@ -1,8 +1,12 @@
-import { EMU_PER_PX, OfficeError, all, at, fontStack, h, hex6, imagePlaceholder, kid, kids, num, onOff, path, ptToPx, readRels, rid, safeUrl, svgEl, text } from './00-prelude.js';
-import { Dml } from './05-dml.js';
-import { DocxDoc, TW, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, simpleFlow, twPx, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx.js';
+import { EMU_PER_PX, OfficeError, all, at, fontStack, h, hex6, imagePlaceholder, kid, kids, num, onOff, path, ptToPx, readRels, rid, safeUrl, svgEl, text } from './00-prelude';
+import { Dml } from './05-dml';
+import { DocxDoc, TW, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, simpleFlow, twPx, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx';
 // 用紙の並び。改ページ・セクション区切りで次の用紙を作る。
 export class PageFlow {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare host: any;
+  declare pages: any[];
+  declare cur: { el: any; body: any; flow: any; sect: any; fresh: boolean; notes: any[]; firstOfSect: boolean; };
   constructor(host) { this.host = host; this.pages = []; this.cur = null; }
   newPage(sect, firstOfSect) {
     const pg = h('section', 'ofd-page');
@@ -235,7 +239,7 @@ Object.assign(DocxDoc.prototype, {
       el.style.paddingTop = '0';
       if (ctx.prev.ctxSp) ctx.prev.el.style.paddingBottom = '0';
     }
-    const pb = {
+    const pb: any = {
       p: el, stack: [el], P, geo, hasContent: false, lastSpan: null, lastCss: null, split: false,
       get cur() { return this.stack[this.stack.length - 1]; },
       push(e) { this.cur.appendChild(e); this.stack.push(e); this.lastSpan = null; },
@@ -328,7 +332,7 @@ Object.assign(DocxDoc.prototype, {
           break;
         }
         case 'oMath': case 'oMathPara': {
-          const t = all(c, 't').map(x => x.textContent).join('');
+          const t = all(c, 't').map((x: any) => x.textContent).join('');
           if (t) this.text(pb, t, Object.assign({}, R0, { i: true, fA: 'Cambria Math' }), ctx);
           break;
         }
@@ -448,8 +452,8 @@ Object.assign(DocxDoc.prototype, {
     const R = readRPr(rPr, this.runBase(R0, rPr));
     const rb = h('ruby');
     rb.style.cssText = this.runCss(R, pb.P, ctx);
-    rb.appendChild(document.createTextNode(all(base, 't').map(x => x.textContent).join('')));
-    const rtE = h('rt', null, all(rt, 't').map(x => x.textContent).join(''));
+    rb.appendChild(document.createTextNode(all(base, 't').map((x: any) => x.textContent).join('')));
+    const rtE = h('rt', null, all(rt, 't').map((x: any) => x.textContent).join(''));
     rb.appendChild(rtE);
     pb.add(rb);
   },
@@ -791,7 +795,7 @@ Object.assign(DocxDoc.prototype, {
   async vml(c, pb, ctx) {
     for (const s of kids(c)) {
       if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline', 'arc'].includes(s.localName)) continue;
-      const st = vmlStyle(at(s, 'style'));
+      const st: any = vmlStyle(at(s, 'style'));
       const el = await this.vmlShape(s, ctx, st);
       if (!el) continue;
       const w = parseFloat(el.style.width) || 0, hh = parseFloat(el.style.height) || 0;
@@ -849,7 +853,7 @@ Object.assign(DocxDoc.prototype, {
       const sx = w / (cs[0] || 1), sy = hh / (cs[1] || 1);
       for (const c of kids(s)) {
         if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline'].includes(c.localName)) continue;
-        const cst = vmlStyle(at(c, 'style'));
+        const cst: any = vmlStyle(at(c, 'style'));
         const cw = (Number(parseFloat(cst.width)) || 0) * sx, ch = (Number(parseFloat(cst.height)) || 0) * sy;
         const sub = Object.assign({}, cst, { width: cw + 'px', height: ch + 'px' });
         const ce = await this.vmlShape(c, ctx, sub);

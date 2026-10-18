@@ -1,7 +1,7 @@
-import { OfficeError } from './00-prelude.js';
-import { Jtd } from './10-jtd.js';
-import { JtdX } from './11-jtdx.js';
-export function readJtd(bytes, isFragments, boxBytes, embeds, link, presses, viewStyles, fontBytes, headerBytes) {   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
+import { OfficeError } from './00-prelude';
+import { Jtd } from './10-jtd';
+import { JtdX } from './11-jtdx';
+export function readJtd(bytes, isFragments, boxBytes?, embeds?, link?, presses?, viewStyles?, fontBytes?, headerBytes?) {   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
     // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
   const warnings = [];
   // 【追加 0.251】本文の流れが無い・空の壊れた文書 (コードレビュー_0250 の R11)
@@ -130,6 +130,6 @@ export function readJtdSheets(cfb) {
     }
   }
   const sheets = [{ name: rootName || 'Sheet1', bytes: null }];
-  docs.forEach((d, i) => sheets.push({ name: names[i] || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
+  docs.forEach((d, i) => sheets.push(({ name: names[i] || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') } as any)));   // 【変更 0.260】dir: 格納庫の名前
   return { sheets, active };
 }

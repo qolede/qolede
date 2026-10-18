@@ -1,13 +1,13 @@
-import { OfficeError, all, at, h, openZip, readRels, relOfType } from './00-prelude.js';
-import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb.js';
-import { NumFmt } from './02-numfmt.js';
-import { readXlsx } from './03-xlsx.js';
-import { readXls } from './04-xls.js';
-import { SheetView } from './06-sheet-view.js';
-import { DocxDoc } from './07-docx.js';
-import { readDoc, renderDoc } from './09-doc.js';
-import { readJtd, readJtdSheets } from './12-jtd-read.js';
-import { jtdDoc } from './13-jtd-layout.js';
+import { OfficeError, all, at, h, openZip, readRels, relOfType } from './00-prelude';
+import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
+import { NumFmt } from './02-numfmt';
+import { readXlsx } from './03-xlsx';
+import { readXls } from './04-xls';
+import { SheetView } from './06-sheet-view';
+import { DocxDoc } from './07-docx';
+import { readDoc, renderDoc } from './09-doc';
+import { readJtd, readJtdSheets } from './12-jtd-read';
+import { jtdDoc } from './13-jtd-layout';
 export const FILE_LIMIT = 300 * 1024 * 1024;
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
@@ -35,7 +35,7 @@ export async function open(file, buf0) {
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
   const buf = buf0 || await file.arrayBuffer();
   const head = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
-  const urls = [];
+  const urls: any = [];
   // 【変更 0.212】閉じた印 (urls.closed) を立て、閉じた後に読み終わった画像では URL を作らない
   // (外部のコードレビュー_0209 の R2)。0.211 までは、画像の読み出しを待っている間に文書を閉じると、
   // 読み終わった画像の URL を片付け済みの配列に足し、revoke されずに残った。
@@ -266,13 +266,13 @@ export function textTable(text, opts) {
   widths.forEach((w, ci) => {
     if (w) sh.cols.push({ min: ci + 1, max: ci + 1, width: Math.min(60, Math.max(8.43, w * 0.95 + 1.2)), hidden: false, s: 0 });
   });
-  const xf = (h, wrap) => ({ font: null, fill: null, border: null, align: h || wrap ? { h, wrap, v: wrap ? 'top' : undefined } : null, fmt: '@' });
+  const xf = (h, wrap?) => ({ font: null, fill: null, border: null, align: h || wrap ? { h, wrap, v: wrap ? 'top' : undefined } : null, fmt: '@' });
   const wb = {
     format: 'csv', date1904: false, active: 0, defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 },
     xfs: [xf(null), xf('right'), xf(null, true)],
     sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: async () => sh }]
   };
-  const doc = sheetDoc('csv', wb, {}, [], () => {});
+  const doc: any = sheetDoc('csv', wb, {}, [], () => {});
   doc.rowCount = rows.length;
   doc.cut = cut;
   doc.delimiter = delim;

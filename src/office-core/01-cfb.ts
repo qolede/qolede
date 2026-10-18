@@ -1,4 +1,4 @@
-import { OfficeError, all } from './00-prelude.js';
+import { OfficeError, all } from './00-prelude';
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 export function readCfb(buffer) {
   const u8 = new Uint8Array(buffer);
@@ -49,7 +49,7 @@ export function readCfb(buffer) {
     }
     return out;
   };
-  const readBig = (start, size) => {
+  const readBig = (start, size?) => {
     let secs = chain(start, fat);
     // 【修正 0.185】ファイルの外を指す鎖はそこで打ち切る (中身の無い 0 を大量に確保しない)
     const outside = secs.findIndex(s => secOff(s) >= u8.length);
@@ -199,11 +199,11 @@ export function readSummaryInfo(bytes) {
 }
 // docProps/core.xml・app.xml (OOXML の概要)
 export async function readOoxmlProps(z) {
-  const out = {};
+  const out: any = {};
   try {
     const core = await z.xml('docProps/core.xml');
     if (core) {
-      const g = (n) => { const e = all(core, n)[0]; return e ? e.textContent.trim() : ''; };
+      const g = (n) => { const e: any = all(core, n)[0]; return e ? e.textContent.trim() : ''; };
       if (g('title')) out.title = g('title');
       if (g('creator')) out.creator = g('creator');
       if (g('lastModifiedBy')) out.lastModifiedBy = g('lastModifiedBy');
@@ -213,7 +213,7 @@ export async function readOoxmlProps(z) {
     }
     const app = await z.xml('docProps/app.xml');
     if (app) {
-      const g = (n) => { const e = all(app, n)[0]; return e ? e.textContent.trim() : ''; };
+      const g = (n) => { const e: any = all(app, n)[0]; return e ? e.textContent.trim() : ''; };
       if (g('Application')) out.application = g('Application') + (g('AppVersion') ? ' ' + g('AppVersion') : '');
       if (g('Pages')) out.pages = Number(g('Pages'));
     }

@@ -11,7 +11,7 @@ import ts from 'ts5';
 const [dirArg, ...only] = process.argv.slice(2);
 const dir = path.resolve(dirArg);
 const all = fs.readdirSync(dir).filter(f => f.endsWith('.js'));
-const targets = only.length ? only : all.filter(f => f !== 'ezjww-glue.js' && f !== 'worker.js' && f !== 'index.js');
+const targets = only.length ? only : all.filter(f => f !== 'ezjww-glue.js' && f !== 'worker.js');
 
 const program = ts.createProgram(all.map(f => path.join(dir, f)), {
   allowJs: true, checkJs: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,

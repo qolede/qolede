@@ -176,7 +176,7 @@ export const JtdX = (() => {
   const flagOn = (flags, shift) => (flags & ATTR_ON) !== 0 && ((flags >>> shift) & 3) % 3 !== 0;
   // 生の書式 → 見た目。id 20 の最上位ビットが立っていないと 2〜19 は無効。id 2 = 大きさ (1/100 mm)、13 = 下線、15 = 色 (BBGGRR)
   function charStyle(raw) {
-    const s = {};
+    const s: any = {};
     if (!raw) return s;
     const flags = raw.get(20) || 0;
     const on = (flags & ATTR_ON) !== 0;
@@ -226,7 +226,7 @@ export const JtdX = (() => {
           const ts = i + len;
           let k = ts;
           while (k < u.length && u[k] !== INLINE_END && u[k] !== REC) k++;
-          const tok = { kind: 'inline', start: i, textStart: ts, a: u[i + 4] || 0, b: u[i + 5] || 0, text: utf16(u, ts, k) };
+          const tok: any = { kind: 'inline', start: i, textStart: ts, a: u[i + 4] || 0, b: u[i + 5] || 0, text: utf16(u, ts, k) };
           if (k < u.length && u[k] === INLINE_END) {
             const flen = u[k + 1] || 0;
             i = flen >= 2 && k + flen <= u.length && u[k + flen - 1] === TEXT_START ? k + flen : k + 1;
@@ -336,7 +336,7 @@ export const JtdX = (() => {
   // run の anchor は本文の U+0002 (図・枠の目印) の通し番号
   function buildBlocks(units, at) {
     const tokens = tokenize(units);
-    const blocks = [];
+    const blocks: any = [];
     const newPara = () => ({ type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore: false, runs: [] });   // 【変更 0.261】feed: 改行幅
     let para = newPara();
     let align = 'left', indent = null, feed = null, paraAlign = null, paraFmt = null;
@@ -535,7 +535,7 @@ export const JtdX = (() => {
       }
       return { f, next: i };
     };
-    const s = { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
+    const s: any = { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
     for (const [tag, p] of recs) {
       if (tag === 0x1001) {
         const g = group(p, 0, [0, 4, 4, 1, 0, 1, 1, 0]);

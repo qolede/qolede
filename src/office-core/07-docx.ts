@@ -1,4 +1,4 @@
-import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude.js';
+import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude';
 // -------------------------------------------------------------------------------------------------
 // Word 文書 (docx / docm / dotx) を読んで描く
 //
@@ -48,8 +48,8 @@ export function kanjiNum(n, legal) {
   const units = [[10000, '万'], [1000, '千'], [100, '百'], [10, legal ? '拾' : '十']];
   let s = '';
   for (const [u, ch] of units) {
-    const q = Math.floor(n / u);
-    if (q) { s += (q === 1 && u !== 10000 ? '' : (u === 10000 ? kanjiNum(q, legal) : D[q])) + ch; n %= u; }
+    const q = Math.floor(n / (u as any));
+    if (q) { s += (q === 1 && u !== 10000 ? '' : (u === 10000 ? kanjiNum(q, legal) : D[q])) + ch; n %= (u as any); }
   }
   if (n) s += D[n];
   return s;
@@ -58,7 +58,7 @@ export function roman(n) {
   if (n <= 0 || n >= 4000) return String(n);
   const t = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
   let s = '';
-  for (const [v, c] of t) while (n >= v) { s += c; n -= v; }
+  for (const [v, c] of t) while (n >= v) { s += c; n -= (v as any); }
   return s;
 }
 export function letters(n) {
@@ -213,6 +213,31 @@ export function readRPr(el, R0) {
 }
 
 export class DocxDoc {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare z: any;
+  declare info: any;
+  declare urls: any;
+  declare partCache: Map<any, any>;
+  declare part: any;
+  declare doc: any;
+  declare rels: Map<any, any>;
+  declare theme: any;
+  declare defTab: any;
+  declare evenOdd: boolean;
+  declare notes: { fn: Map<any, any>; en: Map<any, any>; fnRels: any; enRels: any; };
+  declare media: { get(part: any): Promise<any>; };
+  declare defP: any;
+  declare defR: any;
+  declare styles: Map<any, any>;
+  declare defParaStyle: any;
+  declare defTableStyle: any;
+  declare cacheP: Map<any, any>;
+  declare cacheR: Map<any, any>;
+  declare cacheT: Map<any, any>;
+  declare abs: Map<any, any>;
+  declare nums: Map<any, any>;
+  declare counters: Map<any, any>;
+  declare numStarted: Set<any>;
   constructor(z, info) {
     this.z = z;
     this.info = info;
@@ -413,7 +438,7 @@ export class DocxDoc {
     if (lvl.fmt === 'bullet') {
       const R = readRPr(lvl.rPr, {});
       const font = R.fA || R.fH || '';
-      text = Array.from(text).map(ch => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
+      text = Array.from(text).map((ch: any) => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
     } else {
       text = text.replace(/%([1-9])/g, (m, d) => {
         const k = Number(d) - 1;

@@ -39,7 +39,7 @@ export function parseXml(text, name) {
 
 // 名前空間の接頭辞はファイルによって違う (w: / ns0: など) ので、要素も属性も
 // 局所名 (localName) で探す。
-export function kids(el, name) {
+export function kids(el, name?) {
   const out = [];
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
@@ -92,14 +92,14 @@ export function unescapeX(s) {
   return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
-export function h(tag, cls, txt) {
+export function h(tag, cls?, txt?) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (txt !== undefined && txt !== null) e.textContent = txt;
   return e;
 }
 export const SVG_NS = 'http://www.w3.org/2000/svg';
-export function svgEl(tag, attrs) {
+export function svgEl(tag, attrs?) {
   const e = document.createElementNS(SVG_NS, tag);
   if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
   return e;
@@ -123,7 +123,7 @@ export function cleanFont(n) {
   const s = String(n).replace(/["'\\;{}<>()]/g, '').trim().slice(0, 64);
   return s || null;
 }
-export function fontStack(names, serifHint) {
+export function fontStack(names, serifHint?) {
   const out = [];
   let serif = !!serifHint;
   for (const n0 of names) {
@@ -191,10 +191,10 @@ export async function readRels(z, part) {
   const doc = await z.xml(relsPathFor(part));
   if (!doc) return m;
   for (const r of all(doc, 'Relationship')) {
-    const type = r.getAttribute('Type') || '';
-    const target = r.getAttribute('Target') || '';
-    const ext = (r.getAttribute('TargetMode') || '') === 'External';
-    m.set(r.getAttribute('Id'), {
+    const type = (r as any).getAttribute('Type') || '';
+    const target = (r as any).getAttribute('Target') || '';
+    const ext = ((r as any).getAttribute('TargetMode') || '') === 'External';
+    m.set((r as any).getAttribute('Id'), {
       type: type.slice(type.lastIndexOf('/') + 1),
       target: ext ? target : resolvePart(part, target),
       external: ext
@@ -269,7 +269,7 @@ export function mediaFromBytes(b, urls, nameHint) {
   return { url, kind };
 }
 // 表示できない画像 (EMF・WMF など) の代わりに置く枠
-export function imagePlaceholder(kind, wPx, hPx) {
+export function imagePlaceholder(kind, wPx?, hPx?) {
   const d = h('div', 'oc-ph');
   if (wPx) d.style.width = wPx + 'px';
   if (hPx) d.style.height = hPx + 'px';
@@ -330,14 +330,14 @@ export function applyTint(hex, tint) {
   const [r, g, b] = rgbOf(hex);
   let [hh, s, l] = rgbToHsl(r, g, b);
   l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
-  return toHex(...hslToRgb(hh, s, l));
+  return toHex(...(hslToRgb(hh, s, l) as [number, number, number]));
 }
 // DrawingML の lumMod / lumOff (10 万分率)
 export function lumModOff(hex, mod, off) {
   const [r, g, b] = rgbOf(hex);
   let [hh, s, l] = rgbToHsl(r, g, b);
   l = Math.max(0, Math.min(1, l * mod + off));
-  return toHex(...hslToRgb(hh, s, l));
+  return toHex(...(hslToRgb(hh, s, l) as [number, number, number]));
 }
 export function mixHex(hex, other, ratio) {
   const a = rgbOf(hex), b = rgbOf(other);
@@ -403,7 +403,7 @@ export function xlColor(el, theme, indexed) {
 // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
 export const PRST_CLR = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', grey: '#808080', orange: '#FFA500', lightGray: '#D3D3D3', darkGray: '#A9A9A9', navy: '#000080', cyan: '#00FFFF', magenta: '#FF00FF' };
-export function dmlColor(el, theme, phClr) {
+export function dmlColor(el, theme, phClr?) {
   // el は solidFill などの親。子の色要素を探す。
   if (!el) return null;
   let c = null, node = null;

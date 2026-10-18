@@ -1,6 +1,6 @@
-import { EMU_PER_PX, fontStack, h, ptToPx } from './00-prelude.js';
-import { colName, safeFormat } from './03-xlsx.js';
-import { Dml } from './05-dml.js';
+import { EMU_PER_PX, fontStack, h, ptToPx } from './00-prelude';
+import { colName, safeFormat } from './03-xlsx';
+import { Dml } from './05-dml';
 // -------------------------------------------------------------------------------------------------
 // シートを表 (table) として描く
 //
@@ -34,6 +34,48 @@ export function borderCss(b) {
 }
 
 export class SheetView {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare wb: any;
+  declare sh: any;
+  declare scroller: any;
+  declare id: string;
+  declare rulesDone: Set<any>;
+  declare rules: any[];
+  declare next: number;
+  declare busy: boolean;
+  declare dead: boolean;
+  declare _onScroll: () => void;
+  declare mdw: number;
+  declare colInfo: Map<any, any>;
+  declare colPx: (c: any) => number;
+  declare rowPx: (r: any) => number;
+  declare cut: boolean;
+  declare maxR: number;
+  declare maxC: number;
+  declare rhW: number;
+  declare hdrH: number;
+  declare totalW: number;
+  declare totalH: number;
+  declare vc: number[];
+  declare vr: number[];
+  declare colLeft: number[];
+  declare rowTop: number[];
+  declare vcIdx: Map<number, number>;
+  declare nextCol: Map<any, any>;
+  declare nextRow: Map<any, any>;
+  declare mergeAt: Map<any, any>;
+  declare covered: Set<any>;
+  declare K: (r: any, c: any) => any;
+  declare frozenR: any;
+  declare frozenC: any;
+  declare styleEl: any;
+  declare tbody: any;
+  declare draw: any;
+  declare root: any;
+  declare wrap: any;
+  declare fzLeft: Map<any, any>;
+  declare fzTop: Map<any, any>;
+  declare drawCtx: any;
   constructor(wb, sh, scroller) {
     this.wb = wb;
     this.sh = sh;
@@ -51,7 +93,7 @@ export class SheetView {
     this.scroller.removeEventListener('scroll', this._onScroll);
   }
   // 組み立てた要素を返す (中身の大部分は後から足していく)
-  async build(drawCtx) {
+  async build(drawCtx?) {
     const wb = this.wb, sh = this.sh;
     const df = wb.defaultFont || { name: 'ＭＳ Ｐゴシック', sz: 11 };
     this.mdw = maxDigitWidth(df.name, df.sz);
