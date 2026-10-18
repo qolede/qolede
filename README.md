@@ -50,8 +50,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | CAD の読み取り | `src/cad-engine/` (0.294 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出す。00-model 図形のモデル・01-post-process・02-sxf SFC・03-p21・04-sxf-hatch・05-dxf・06-dwg・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `worker.ts`、JWC の接続部は `ezjww-glue.js` (クラシックなスクリプトのまま)。本体側の入口は `src/entry/cad-main.ts` (部品を window に載せる)。型は `tsconfig.json` で検査する |
 | Office・一太郎の読み取りと表示 | `src/office-core/` (0.297 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出し、本体が使う `OfficeCore` は `14-open.ts` が作る。00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口)。本体側の入口は `src/entry/office-main.ts` (window.OfficeCore を作る)。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
 | TIFF の復号 | `src/tiff/` (0.295 から TypeScript。Vite が組み立てる Worker。`tiff-decoder.ts` が復号、`check-memory.ts` が展開前のメモリの判定、`worker.ts` が Worker の本体)。本体側の入口は `src/entry/tiff-main.ts` |
-| PDF の表示の起動役 | `src/scripts/qd-pdfium-loader.js` |
-| サニタイザ | `src/scripts/sanitize.js` |
+| PDF の表示の起動役 | `src/pdfium/loader.ts` (0.302 からモジュール。本体の入口が先に読む) |
+| サニタイザ | `src/common/sanitize.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
