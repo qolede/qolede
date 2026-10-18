@@ -1,537 +1,538 @@
-        // -------------------------------------------------------------------------------------------------
-        // Word 文書 (docx / docm / dotx) を読んで描く
-        //
-        // ページの区切り: Word のような正確な割り付けはしない。次の位置でだけ
-        // 用紙を改める。
-        //   ・改ページ (w:br type="page")・段落前で改ページ・セクション区切り
-        //   ・Word が最後に保存したときの改ページ位置 (w:lastRenderedPageBreak)
-        // Word で保存した文書には最後の印が入っているので、だいたい Word と同じ
-        // 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
-        // -------------------------------------------------------------------------------------------------
-        const TW = 20;                              // 1pt = 20 twip
-        const twPx = (t) => ptToPx(t / TW);
-        const HIGHLIGHT = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
-          darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000',
-          darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000', white: '#FFFFFF' };
-        // Symbol / Wingdings の私用領域の文字 → 見た目の近い Unicode
-        const SYM_MAP = {
-          symbol: { 0xB7: '•', 0xA7: '♣', 0xA8: '♦', 0xA9: '♥', 0xAA: '♠', 0xAE: '→', 0xAC: '←', 0xAD: '↑', 0xAF: '↓', 0xB0: '°', 0xB1: '±',
-            0xB4: '×', 0xB8: '÷', 0xD7: '⋅', 0xE0: '◊', 0xA3: '≤', 0xB3: '≥', 0xB9: '≠', 0xBA: '≡', 0xBB: '≈', 0xA5: '∞', 0xD6: '√',
-            0xE5: '∑', 0xF2: '∫', 0xB6: '∂', 0xC6: '∅', 0xCE: '∈', 0xDE: '⇒', 0xDB: '⇔', 0xB2: '″', 0xA2: '′', 0x2D: '−', 0x2A: '∗' },
-          wingdings: { 0x9F: '•', 0xA7: '▪', 0x6C: '●', 0x6D: '❍', 0x6E: '■', 0x6F: '□', 0x70: '◻', 0x71: '❑', 0x72: '❒', 0x75: '◆', 0x76: '❖',
-            0x77: '◆', 0xA1: '○', 0xA4: '◉', 0xA8: '◻', 0xAB: '★', 0xD8: '➢', 0xE0: '➔', 0xE8: '➔', 0xF0: '⇨', 0xFB: '✗', 0xFC: '✓',
-            0xFD: '☒', 0xFE: '☑', 0x4A: '☺', 0x4C: '☹', 0x46: '☞', 0x2A: '✉', 0x28: '☎', 0x3F: '✍', 0x41: '✌', 0x43: '👍' }
-        };
-        const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
-        function mapSymbol(font, code) {
-          const fn = (font || '').toLowerCase();
-          let c = code >= 0xF000 && code <= 0xF0FF ? code - 0xF000 : code;
-          if (/wingdings/.test(fn)) return SYM_MAP.wingdings[c] || '•';
-          if (/symbol/.test(fn)) {
-            if (SYM_MAP.symbol[c]) return SYM_MAP.symbol[c];
-            if (c >= 0x41 && c <= 0x5A) return GREEK[c - 0x41];
-            if (c >= 0x61 && c <= 0x7A) return GREEK[c - 0x61].toLowerCase();
-            return c >= 0x20 && c < 0x7F ? String.fromCharCode(c) : '•';
-          }
-          return code >= 0xF000 && code <= 0xF0FF ? '•' : String.fromCharCode(code);
-        }
+import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude.js';
+// -------------------------------------------------------------------------------------------------
+// Word 文書 (docx / docm / dotx) を読んで描く
+//
+// ページの区切り: Word のような正確な割り付けはしない。次の位置でだけ
+// 用紙を改める。
+//   ・改ページ (w:br type="page")・段落前で改ページ・セクション区切り
+//   ・Word が最後に保存したときの改ページ位置 (w:lastRenderedPageBreak)
+// Word で保存した文書には最後の印が入っているので、だいたい Word と同じ
+// 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
+// -------------------------------------------------------------------------------------------------
+export const TW = 20;                              // 1pt = 20 twip
+export const twPx = (t) => ptToPx(t / TW);
+export const HIGHLIGHT = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
+  darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000',
+  darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000', white: '#FFFFFF' };
+// Symbol / Wingdings の私用領域の文字 → 見た目の近い Unicode
+export const SYM_MAP = {
+  symbol: { 0xB7: '•', 0xA7: '♣', 0xA8: '♦', 0xA9: '♥', 0xAA: '♠', 0xAE: '→', 0xAC: '←', 0xAD: '↑', 0xAF: '↓', 0xB0: '°', 0xB1: '±',
+    0xB4: '×', 0xB8: '÷', 0xD7: '⋅', 0xE0: '◊', 0xA3: '≤', 0xB3: '≥', 0xB9: '≠', 0xBA: '≡', 0xBB: '≈', 0xA5: '∞', 0xD6: '√',
+    0xE5: '∑', 0xF2: '∫', 0xB6: '∂', 0xC6: '∅', 0xCE: '∈', 0xDE: '⇒', 0xDB: '⇔', 0xB2: '″', 0xA2: '′', 0x2D: '−', 0x2A: '∗' },
+  wingdings: { 0x9F: '•', 0xA7: '▪', 0x6C: '●', 0x6D: '❍', 0x6E: '■', 0x6F: '□', 0x70: '◻', 0x71: '❑', 0x72: '❒', 0x75: '◆', 0x76: '❖',
+    0x77: '◆', 0xA1: '○', 0xA4: '◉', 0xA8: '◻', 0xAB: '★', 0xD8: '➢', 0xE0: '➔', 0xE8: '➔', 0xF0: '⇨', 0xFB: '✗', 0xFC: '✓',
+    0xFD: '☒', 0xFE: '☑', 0x4A: '☺', 0x4C: '☹', 0x46: '☞', 0x2A: '✉', 0x28: '☎', 0x3F: '✍', 0x41: '✌', 0x43: '👍' }
+};
+export const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+export function mapSymbol(font, code) {
+  const fn = (font || '').toLowerCase();
+  let c = code >= 0xF000 && code <= 0xF0FF ? code - 0xF000 : code;
+  if (/wingdings/.test(fn)) return SYM_MAP.wingdings[c] || '•';
+  if (/symbol/.test(fn)) {
+    if (SYM_MAP.symbol[c]) return SYM_MAP.symbol[c];
+    if (c >= 0x41 && c <= 0x5A) return GREEK[c - 0x41];
+    if (c >= 0x61 && c <= 0x7A) return GREEK[c - 0x61].toLowerCase();
+    return c >= 0x20 && c < 0x7F ? String.fromCharCode(c) : '•';
+  }
+  return code >= 0xF000 && code <= 0xF0FF ? '•' : String.fromCharCode(code);
+}
 
-        // ---- 番号の書式 ----------------------------------------------------------------------------------
-        const AIUEO = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
-        const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
-        const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
-        const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ';
-        function kanjiNum(n, legal) {
-          const D = legal ? ['〇', '壱', '弐', '参', '四', '伍', '六', '七', '八', '九'] : ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-          if (n <= 0) return D[0];
-          const units = [[10000, '万'], [1000, '千'], [100, '百'], [10, legal ? '拾' : '十']];
-          let s = '';
-          for (const [u, ch] of units) {
-            const q = Math.floor(n / u);
-            if (q) { s += (q === 1 && u !== 10000 ? '' : (u === 10000 ? kanjiNum(q, legal) : D[q])) + ch; n %= u; }
-          }
-          if (n) s += D[n];
-          return s;
-        }
-        function roman(n) {
-          if (n <= 0 || n >= 4000) return String(n);
-          const t = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
-          let s = '';
-          for (const [v, c] of t) while (n >= v) { s += c; n -= v; }
-          return s;
-        }
-        function letters(n) {
-          if (n <= 0) return '';
-          n = Math.min(n, 780);   // 【修正 0.185】Word と同じく ZZ…(30 文字) まで。大きな開始番号で巨大な文字列を作っていた
-          const ch = String.fromCharCode(65 + (n - 1) % 26);
-          return ch.repeat(Math.floor((n - 1) / 26) + 1);
-        }
-        function fmtListNum(n, fmt) {
-          switch (fmt) {
-            case 'decimalZero': return n < 10 ? '0' + n : String(n);
-            case 'upperRoman': return roman(n);
-            case 'lowerRoman': return roman(n).toLowerCase();
-            case 'upperLetter': return letters(n);
-            case 'lowerLetter': return letters(n).toLowerCase();
-            case 'ordinal': return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
-            case 'decimalFullWidth': case 'decimalFullWidth2': return String(n).replace(/\d/g, d => String.fromCharCode(0xFF10 + Number(d)));
-            case 'decimalEnclosedCircle': case 'decimalEnclosedCircleChinese':
-              if (n >= 1 && n <= 20) return String.fromCharCode(0x2460 + n - 1);
-              if (n >= 21 && n <= 35) return String.fromCharCode(0x3251 + n - 21);
-              if (n >= 36 && n <= 50) return String.fromCharCode(0x32B1 + n - 36);
-              return String(n);
-            case 'decimalEnclosedFullstop': return n >= 1 && n <= 20 ? String.fromCharCode(0x2488 + n - 1) : n + '.';
-            case 'decimalEnclosedParen': return n >= 1 && n <= 20 ? String.fromCharCode(0x2474 + n - 1) : '(' + n + ')';
-            case 'aiueo': return AIUEO_H[(n - 1) % 46] || '';
-            case 'aiueoFullWidth': return AIUEO[(n - 1) % 46] || '';
-            case 'iroha': return IROHA_H[(n - 1) % 47] || '';
-            case 'irohaFullWidth': return IROHA[(n - 1) % 47] || '';
-            case 'ideographTraditional': return '甲乙丙丁戊己庚辛壬癸'[(n - 1) % 10] || '';
-            case 'ideographZodiac': case 'ideographZodiacTraditional': return '子丑寅卯辰巳午未申酉戌亥'[(n - 1) % 12] || '';
-            case 'japaneseCounting': case 'chineseCounting': case 'chineseCountingThousand': case 'taiwaneseCounting':
-            case 'taiwaneseCountingThousand': case 'ideographEnclosedCircle': case 'japaneseDigitalTenThousand': return kanjiNum(n, false);
-            case 'japaneseLegal': case 'chineseLegalSimplified': return kanjiNum(n, true);
-            case 'ideographDigital': case 'taiwaneseDigital': return String(n).replace(/\d/g, d => '〇一二三四五六七八九'[Number(d)]);
-            case 'none': return '';
-            default: return String(n);
-          }
-        }
+// ---- 番号の書式 ----------------------------------------------------------------------------------
+export const AIUEO = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
+export const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
+export const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
+export const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ';
+export function kanjiNum(n, legal) {
+  const D = legal ? ['〇', '壱', '弐', '参', '四', '伍', '六', '七', '八', '九'] : ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (n <= 0) return D[0];
+  const units = [[10000, '万'], [1000, '千'], [100, '百'], [10, legal ? '拾' : '十']];
+  let s = '';
+  for (const [u, ch] of units) {
+    const q = Math.floor(n / u);
+    if (q) { s += (q === 1 && u !== 10000 ? '' : (u === 10000 ? kanjiNum(q, legal) : D[q])) + ch; n %= u; }
+  }
+  if (n) s += D[n];
+  return s;
+}
+export function roman(n) {
+  if (n <= 0 || n >= 4000) return String(n);
+  const t = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let s = '';
+  for (const [v, c] of t) while (n >= v) { s += c; n -= v; }
+  return s;
+}
+export function letters(n) {
+  if (n <= 0) return '';
+  n = Math.min(n, 780);   // 【修正 0.185】Word と同じく ZZ…(30 文字) まで。大きな開始番号で巨大な文字列を作っていた
+  const ch = String.fromCharCode(65 + (n - 1) % 26);
+  return ch.repeat(Math.floor((n - 1) / 26) + 1);
+}
+export function fmtListNum(n, fmt) {
+  switch (fmt) {
+    case 'decimalZero': return n < 10 ? '0' + n : String(n);
+    case 'upperRoman': return roman(n);
+    case 'lowerRoman': return roman(n).toLowerCase();
+    case 'upperLetter': return letters(n);
+    case 'lowerLetter': return letters(n).toLowerCase();
+    case 'ordinal': return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+    case 'decimalFullWidth': case 'decimalFullWidth2': return String(n).replace(/\d/g, d => String.fromCharCode(0xFF10 + Number(d)));
+    case 'decimalEnclosedCircle': case 'decimalEnclosedCircleChinese':
+      if (n >= 1 && n <= 20) return String.fromCharCode(0x2460 + n - 1);
+      if (n >= 21 && n <= 35) return String.fromCharCode(0x3251 + n - 21);
+      if (n >= 36 && n <= 50) return String.fromCharCode(0x32B1 + n - 36);
+      return String(n);
+    case 'decimalEnclosedFullstop': return n >= 1 && n <= 20 ? String.fromCharCode(0x2488 + n - 1) : n + '.';
+    case 'decimalEnclosedParen': return n >= 1 && n <= 20 ? String.fromCharCode(0x2474 + n - 1) : '(' + n + ')';
+    case 'aiueo': return AIUEO_H[(n - 1) % 46] || '';
+    case 'aiueoFullWidth': return AIUEO[(n - 1) % 46] || '';
+    case 'iroha': return IROHA_H[(n - 1) % 47] || '';
+    case 'irohaFullWidth': return IROHA[(n - 1) % 47] || '';
+    case 'ideographTraditional': return '甲乙丙丁戊己庚辛壬癸'[(n - 1) % 10] || '';
+    case 'ideographZodiac': case 'ideographZodiacTraditional': return '子丑寅卯辰巳午未申酉戌亥'[(n - 1) % 12] || '';
+    case 'japaneseCounting': case 'chineseCounting': case 'chineseCountingThousand': case 'taiwaneseCounting':
+    case 'taiwaneseCountingThousand': case 'ideographEnclosedCircle': case 'japaneseDigitalTenThousand': return kanjiNum(n, false);
+    case 'japaneseLegal': case 'chineseLegalSimplified': return kanjiNum(n, true);
+    case 'ideographDigital': case 'taiwaneseDigital': return String(n).replace(/\d/g, d => '〇一二三四五六七八九'[Number(d)]);
+    case 'none': return '';
+    default: return String(n);
+  }
+}
 
-        // ---- 書式の読み取り ------------------------------------------------------------------------------
-        function readPPr(el, P0) {
-          if (!el) return P0;
-          const P = Object.assign({}, P0);
-          for (const c of kids(el)) {
-            switch (c.localName) {
-              case 'jc': P.jc = at(c, 'val'); break;
-              case 'ind': {
-                const l = at(c, 'left') ?? at(c, 'start'); if (l !== null) P.indL = num(l, 0);
-                const r = at(c, 'right') ?? at(c, 'end'); if (r !== null) P.indR = num(r, 0);
-                const hg = at(c, 'hanging'), fl = at(c, 'firstLine');
-                if (hg !== null) P.indF = -num(hg, 0); else if (fl !== null) P.indF = num(fl, 0);
-                const lc = at(c, 'leftChars') ?? at(c, 'startChars'); if (lc !== null) P.indLC = num(lc, 0);
-                const hc = at(c, 'hangingChars'), fc = at(c, 'firstLineChars');
-                if (hc !== null) P.indFC = -num(hc, 0); else if (fc !== null) P.indFC = num(fc, 0);
-                const rc = at(c, 'rightChars') ?? at(c, 'endChars'); if (rc !== null) P.indRC = num(rc, 0);
-                break;
-              }
-              case 'spacing': {
-                const g = (n) => at(c, n);
-                if (g('before') !== null) P.spB = num(g('before'), 0);
-                if (g('after') !== null) P.spA = num(g('after'), 0);
-                if (g('beforeLines') !== null) P.spBL = num(g('beforeLines'), 0);
-                if (g('afterLines') !== null) P.spAL = num(g('afterLines'), 0);
-                if (g('line') !== null) { P.line = num(g('line'), 240); P.lineRule = g('lineRule') || 'auto'; }
-                if (g('beforeAutospacing') !== null) P.autoB = g('beforeAutospacing') === '1' || g('beforeAutospacing') === 'true';
-                if (g('afterAutospacing') !== null) P.autoA = g('afterAutospacing') === '1' || g('afterAutospacing') === 'true';
-                break;
-              }
-              case 'numPr': {
-                const il = kid(c, 'ilvl'), ni = kid(c, 'numId');
-                if (ni) P.numId = at(ni, 'val');
-                if (il) P.ilvl = num(at(il, 'val'), 0);
-                break;
-              }
-              case 'pageBreakBefore': P.pbb = onOff(c); break;
-              case 'contextualSpacing': P.ctxSp = onOff(c); break;
-              case 'snapToGrid': P.snap = onOff(c); break;
-              case 'shd': { const fl = at(c, 'fill'); P.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
-              case 'pBdr': {
-                const b = Object.assign({}, P.bdr || {});
-                for (const k of kids(c)) b[k.localName] = readBorder(k);
-                P.bdr = b;
-                break;
-              }
-              case 'tabs': {
-                const t = new Map(P.tabs || []);
-                for (const tb of kids(c, 'tab')) {
-                  const pos = num(at(tb, 'pos'), 0), v = at(tb, 'val');
-                  if (v === 'clear') t.delete(pos); else t.set(pos, { pos, val: v, leader: at(tb, 'leader') });
-                }
-                P.tabs = t;
-                break;
-              }
-              case 'outlineLvl': P.outline = num(at(c, 'val'), null); break;
-              case 'textDirection': P.textDir = at(c, 'val'); break;
-            }
-          }
-          return P;
+// ---- 書式の読み取り ------------------------------------------------------------------------------
+export function readPPr(el, P0) {
+  if (!el) return P0;
+  const P = Object.assign({}, P0);
+  for (const c of kids(el)) {
+    switch (c.localName) {
+      case 'jc': P.jc = at(c, 'val'); break;
+      case 'ind': {
+        const l = at(c, 'left') ?? at(c, 'start'); if (l !== null) P.indL = num(l, 0);
+        const r = at(c, 'right') ?? at(c, 'end'); if (r !== null) P.indR = num(r, 0);
+        const hg = at(c, 'hanging'), fl = at(c, 'firstLine');
+        if (hg !== null) P.indF = -num(hg, 0); else if (fl !== null) P.indF = num(fl, 0);
+        const lc = at(c, 'leftChars') ?? at(c, 'startChars'); if (lc !== null) P.indLC = num(lc, 0);
+        const hc = at(c, 'hangingChars'), fc = at(c, 'firstLineChars');
+        if (hc !== null) P.indFC = -num(hc, 0); else if (fc !== null) P.indFC = num(fc, 0);
+        const rc = at(c, 'rightChars') ?? at(c, 'endChars'); if (rc !== null) P.indRC = num(rc, 0);
+        break;
+      }
+      case 'spacing': {
+        const g = (n) => at(c, n);
+        if (g('before') !== null) P.spB = num(g('before'), 0);
+        if (g('after') !== null) P.spA = num(g('after'), 0);
+        if (g('beforeLines') !== null) P.spBL = num(g('beforeLines'), 0);
+        if (g('afterLines') !== null) P.spAL = num(g('afterLines'), 0);
+        if (g('line') !== null) { P.line = num(g('line'), 240); P.lineRule = g('lineRule') || 'auto'; }
+        if (g('beforeAutospacing') !== null) P.autoB = g('beforeAutospacing') === '1' || g('beforeAutospacing') === 'true';
+        if (g('afterAutospacing') !== null) P.autoA = g('afterAutospacing') === '1' || g('afterAutospacing') === 'true';
+        break;
+      }
+      case 'numPr': {
+        const il = kid(c, 'ilvl'), ni = kid(c, 'numId');
+        if (ni) P.numId = at(ni, 'val');
+        if (il) P.ilvl = num(at(il, 'val'), 0);
+        break;
+      }
+      case 'pageBreakBefore': P.pbb = onOff(c); break;
+      case 'contextualSpacing': P.ctxSp = onOff(c); break;
+      case 'snapToGrid': P.snap = onOff(c); break;
+      case 'shd': { const fl = at(c, 'fill'); P.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
+      case 'pBdr': {
+        const b = Object.assign({}, P.bdr || {});
+        for (const k of kids(c)) b[k.localName] = readBorder(k);
+        P.bdr = b;
+        break;
+      }
+      case 'tabs': {
+        const t = new Map(P.tabs || []);
+        for (const tb of kids(c, 'tab')) {
+          const pos = num(at(tb, 'pos'), 0), v = at(tb, 'val');
+          if (v === 'clear') t.delete(pos); else t.set(pos, { pos, val: v, leader: at(tb, 'leader') });
         }
-        function readBorder(el) {
-          if (!el) return null;
-          const v = at(el, 'val');
-          if (!v || v === 'nil' || v === 'none') return { none: true };
-          return { val: v, sz: num(at(el, 'sz'), 4), color: hex6(at(el, 'color')) || '#000000', space: num(at(el, 'space'), 0) };
-        }
-        function wBorderCss(b) {
-          if (!b || b.none) return 'none';
-          let w = Math.max(0.5, b.sz / 8);
-          let style = 'solid';
-          if (/double|triple|thinThick|thickThin/.test(b.val)) { style = 'double'; w = Math.max(w, 2.25); }
-          else if (/dotted/.test(b.val) && !/Dash/.test(b.val)) style = 'dotted';
-          else if (/dash|Dash/.test(b.val)) style = 'dashed';
-          else if (b.val === 'thick') w = Math.max(w, 1.5);
-          return w + 'pt ' + style + ' ' + (b.color || '#000000');
-        }
-        function readRPr(el, R0) {
-          if (!el) return R0;
-          const R = Object.assign({}, R0);
-          for (const c of kids(el)) {
-            switch (c.localName) {
-              case 'rFonts': {
-                const g = (n) => at(c, n);
-                if (g('ascii')) { R.fA = g('ascii'); R.fAT = null; }
-                if (g('hAnsi')) { R.fH = g('hAnsi'); R.fHT = null; }
-                if (g('eastAsia')) { R.fE = g('eastAsia'); R.fET = null; }
-                if (g('asciiTheme')) R.fAT = g('asciiTheme');
-                if (g('hAnsiTheme')) R.fHT = g('hAnsiTheme');
-                if (g('eastAsiaTheme')) R.fET = g('eastAsiaTheme');
-                break;
-              }
-              case 'b': R.b = onOff(c); break;
-              case 'i': R.i = onOff(c); break;
-              case 'caps': R.caps = onOff(c); break;
-              case 'smallCaps': R.smallCaps = onOff(c); break;
-              case 'strike': R.strike = onOff(c); break;
-              case 'dstrike': R.dstrike = onOff(c); break;
-              case 'vanish': R.vanish = onOff(c); break;
-              case 'color': { const v = at(c, 'val'); R.color = v && v !== 'auto' ? hex6(v) : null; break; }
-              case 'sz': R.sz = num(at(c, 'val'), R.sz); break;
-              case 'highlight': R.hl = HIGHLIGHT[at(c, 'val')] || null; break;
-              case 'u': { const v = at(c, 'val'); R.u = v && v !== 'none' ? v : null; R.uColor = hex6(at(c, 'color')); break; }
-              case 'shd': { const fl = at(c, 'fill'); R.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
-              case 'vertAlign': { const v = at(c, 'val'); R.va = v === 'superscript' || v === 'subscript' ? v : null; break; }
-              case 'em': { const v = at(c, 'val'); R.em = v && v !== 'none' ? v : null; break; }
-              case 'spacing': R.spacing = num(at(c, 'val'), 0); break;
-              case 'position': R.pos = num(at(c, 'val'), 0); break;
-              case 'bdr': R.bdr = readBorder(c); break;
-              case 'w': R.w = num(at(c, 'val'), 100); break;
-            }
-          }
-          return R;
-        }
+        P.tabs = t;
+        break;
+      }
+      case 'outlineLvl': P.outline = num(at(c, 'val'), null); break;
+      case 'textDirection': P.textDir = at(c, 'val'); break;
+    }
+  }
+  return P;
+}
+export function readBorder(el) {
+  if (!el) return null;
+  const v = at(el, 'val');
+  if (!v || v === 'nil' || v === 'none') return { none: true };
+  return { val: v, sz: num(at(el, 'sz'), 4), color: hex6(at(el, 'color')) || '#000000', space: num(at(el, 'space'), 0) };
+}
+export function wBorderCss(b) {
+  if (!b || b.none) return 'none';
+  let w = Math.max(0.5, b.sz / 8);
+  let style = 'solid';
+  if (/double|triple|thinThick|thickThin/.test(b.val)) { style = 'double'; w = Math.max(w, 2.25); }
+  else if (/dotted/.test(b.val) && !/Dash/.test(b.val)) style = 'dotted';
+  else if (/dash|Dash/.test(b.val)) style = 'dashed';
+  else if (b.val === 'thick') w = Math.max(w, 1.5);
+  return w + 'pt ' + style + ' ' + (b.color || '#000000');
+}
+export function readRPr(el, R0) {
+  if (!el) return R0;
+  const R = Object.assign({}, R0);
+  for (const c of kids(el)) {
+    switch (c.localName) {
+      case 'rFonts': {
+        const g = (n) => at(c, n);
+        if (g('ascii')) { R.fA = g('ascii'); R.fAT = null; }
+        if (g('hAnsi')) { R.fH = g('hAnsi'); R.fHT = null; }
+        if (g('eastAsia')) { R.fE = g('eastAsia'); R.fET = null; }
+        if (g('asciiTheme')) R.fAT = g('asciiTheme');
+        if (g('hAnsiTheme')) R.fHT = g('hAnsiTheme');
+        if (g('eastAsiaTheme')) R.fET = g('eastAsiaTheme');
+        break;
+      }
+      case 'b': R.b = onOff(c); break;
+      case 'i': R.i = onOff(c); break;
+      case 'caps': R.caps = onOff(c); break;
+      case 'smallCaps': R.smallCaps = onOff(c); break;
+      case 'strike': R.strike = onOff(c); break;
+      case 'dstrike': R.dstrike = onOff(c); break;
+      case 'vanish': R.vanish = onOff(c); break;
+      case 'color': { const v = at(c, 'val'); R.color = v && v !== 'auto' ? hex6(v) : null; break; }
+      case 'sz': R.sz = num(at(c, 'val'), R.sz); break;
+      case 'highlight': R.hl = HIGHLIGHT[at(c, 'val')] || null; break;
+      case 'u': { const v = at(c, 'val'); R.u = v && v !== 'none' ? v : null; R.uColor = hex6(at(c, 'color')); break; }
+      case 'shd': { const fl = at(c, 'fill'); R.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
+      case 'vertAlign': { const v = at(c, 'val'); R.va = v === 'superscript' || v === 'subscript' ? v : null; break; }
+      case 'em': { const v = at(c, 'val'); R.em = v && v !== 'none' ? v : null; break; }
+      case 'spacing': R.spacing = num(at(c, 'val'), 0); break;
+      case 'position': R.pos = num(at(c, 'val'), 0); break;
+      case 'bdr': R.bdr = readBorder(c); break;
+      case 'w': R.w = num(at(c, 'val'), 100); break;
+    }
+  }
+  return R;
+}
 
-        class DocxDoc {
-          constructor(z, info) {
-            this.z = z;
-            this.info = info;
-            this.urls = info.urls;
-            this.partCache = new Map();
-          }
-          async load() {
-            const z = this.z;
-            const rootRels = await readRels(z, '');
-            const off = relOfType(rootRels, 'officeDocument');
-            this.part = off ? off.target : 'word/document.xml';
-            const doc = await z.xml(this.part);
-            if (!doc) throw new OfficeError('文書の本体 (document.xml) が見つかりませんでした。');
-            this.doc = doc;
-            this.rels = await readRels(z, this.part);
-            const rel = (t) => relOfType(this.rels, t);
-            const thr = rel('theme');
-            this.theme = parseTheme(thr ? await z.xml(thr.target) : null);
-            const st = rel('styles');
-            this.parseStyles(st ? await z.xml(st.target) : null);
-            const nu = rel('numbering');
-            this.parseNumbering(nu ? await z.xml(nu.target) : null);
-            const se = rel('settings');
-            const sd = se ? await z.xml(se.target) : null;
-            this.defTab = 720;
-            this.evenOdd = false;
-            if (sd) {
-              const dt = all(sd, 'defaultTabStop')[0];
-              if (dt) this.defTab = num(at(dt, 'val'), 720) || 720;
-              this.evenOdd = !!onOff(all(sd, 'evenAndOddHeaders')[0]);
-            }
-            this.notes = { fn: new Map(), en: new Map(), fnRels: null, enRels: null };
-            for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']]) {
-              const r = rel(type);
-              if (!r) continue;
-              const nd = await z.xml(r.target);
-              if (!nd) continue;
-              for (const n of kids(nd.documentElement)) this.notes[k].set(at(n, 'id'), n);
-              this.notes[k + 'Rels'] = await readRels(z, r.target);
-            }
-            this.media = makeMedia(z, this.urls);
-          }
+export class DocxDoc {
+  constructor(z, info) {
+    this.z = z;
+    this.info = info;
+    this.urls = info.urls;
+    this.partCache = new Map();
+  }
+  async load() {
+    const z = this.z;
+    const rootRels = await readRels(z, '');
+    const off = relOfType(rootRels, 'officeDocument');
+    this.part = off ? off.target : 'word/document.xml';
+    const doc = await z.xml(this.part);
+    if (!doc) throw new OfficeError('文書の本体 (document.xml) が見つかりませんでした。');
+    this.doc = doc;
+    this.rels = await readRels(z, this.part);
+    const rel = (t) => relOfType(this.rels, t);
+    const thr = rel('theme');
+    this.theme = parseTheme(thr ? await z.xml(thr.target) : null);
+    const st = rel('styles');
+    this.parseStyles(st ? await z.xml(st.target) : null);
+    const nu = rel('numbering');
+    this.parseNumbering(nu ? await z.xml(nu.target) : null);
+    const se = rel('settings');
+    const sd = se ? await z.xml(se.target) : null;
+    this.defTab = 720;
+    this.evenOdd = false;
+    if (sd) {
+      const dt = all(sd, 'defaultTabStop')[0];
+      if (dt) this.defTab = num(at(dt, 'val'), 720) || 720;
+      this.evenOdd = !!onOff(all(sd, 'evenAndOddHeaders')[0]);
+    }
+    this.notes = { fn: new Map(), en: new Map(), fnRels: null, enRels: null };
+    for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']]) {
+      const r = rel(type);
+      if (!r) continue;
+      const nd = await z.xml(r.target);
+      if (!nd) continue;
+      for (const n of kids(nd.documentElement)) this.notes[k].set(at(n, 'id'), n);
+      this.notes[k + 'Rels'] = await readRels(z, r.target);
+    }
+    this.media = makeMedia(z, this.urls);
+  }
 
-          // ---- スタイル --------------------------------------------------------------------------------
-          parseStyles(doc) {
-            this.defP = {};
-            this.defR = { sz: 21 };
-            this.styles = new Map();
-            this.defParaStyle = null;
-            this.defTableStyle = null;
-            this.cacheP = new Map();
-            this.cacheR = new Map();
-            this.cacheT = new Map();
-            if (!doc) return;
-            const dd = all(doc, 'docDefaults')[0];
-            if (dd) {
-              this.defR = readRPr(path(dd, 'rPrDefault', 'rPr'), { sz: 20 });
-              this.defP = readPPr(path(dd, 'pPrDefault', 'pPr'), {});
-            } else this.defR = { sz: 20 };
-            for (const s of kids(doc.documentElement, 'style')) {
-              const id = at(s, 'styleId');
-              const type = at(s, 'type');
-              const cond = new Map();
-              for (const c of kids(s, 'tblStylePr')) cond.set(at(c, 'type'), { pPr: kid(c, 'pPr'), rPr: kid(c, 'rPr'), tblPr: kid(c, 'tblPr'), tcPr: kid(c, 'tcPr'), trPr: kid(c, 'trPr') });
-              this.styles.set(id, { type, basedOn: at(kid(s, 'basedOn'), 'val'), pPr: kid(s, 'pPr'), rPr: kid(s, 'rPr'), tblPr: kid(s, 'tblPr'), tcPr: kid(s, 'tcPr'), cond,
-                name: at(kid(s, 'name'), 'val') || '' });
-              const isDef = at(s, 'default') === '1' || at(s, 'default') === 'true';
-              if (isDef && type === 'paragraph') this.defParaStyle = id;
-              if (isDef && type === 'table') this.defTableStyle = id;
-            }
-          }
-          chain(id) {
-            const out = [];
-            const seen = new Set();
-            while (id && this.styles.has(id) && !seen.has(id) && out.length < 32) {
-              seen.add(id);
-              const s = this.styles.get(id);
-              out.unshift(s);
-              id = s.basedOn;
-            }
-            return out;
-          }
-          styleP(id) {
-            if (!id) return {};
-            let P = this.cacheP.get(id);
-            if (!P) {
-              P = {};
-              for (const s of this.chain(id)) P = readPPr(s.pPr, P);
-              this.cacheP.set(id, P);
-            }
-            return P;
-          }
-          styleR(id) {
-            if (!id) return {};
-            let R = this.cacheR.get(id);
-            if (!R) {
-              R = {};
-              for (const s of this.chain(id)) R = readRPr(s.rPr, R);
-              this.cacheR.set(id, R);
-            }
-            return R;
-          }
-          // 表のスタイル: 表全体の設定と、条件付きの書式 (見出し行・縞模様など)
-          styleT(id) {
-            if (!id) return null;
-            let T = this.cacheT.get(id);
-            if (T) return T;
-            T = { tblPr: [], tcPr: [], pPr: {}, rPr: {}, cond: new Map() };
-            for (const s of this.chain(id)) {
-              if (s.tblPr) T.tblPr.push(s.tblPr);
-              if (s.tcPr) T.tcPr.push(s.tcPr);
-              T.pPr = readPPr(s.pPr, T.pPr);
-              T.rPr = readRPr(s.rPr, T.rPr);
-              for (const [k, v] of s.cond) {
-                const cur = T.cond.get(k) || { pPr: {}, rPr: {}, tblPr: [], tcPr: [] };
-                cur.pPr = readPPr(v.pPr, cur.pPr);
-                cur.rPr = readRPr(v.rPr, cur.rPr);
-                if (v.tblPr) cur.tblPr.push(v.tblPr);
-                if (v.tcPr) cur.tcPr.push(v.tcPr);
-                T.cond.set(k, cur);
-              }
-            }
-            this.cacheT.set(id, T);
-            return T;
-          }
+  // ---- スタイル --------------------------------------------------------------------------------
+  parseStyles(doc) {
+    this.defP = {};
+    this.defR = { sz: 21 };
+    this.styles = new Map();
+    this.defParaStyle = null;
+    this.defTableStyle = null;
+    this.cacheP = new Map();
+    this.cacheR = new Map();
+    this.cacheT = new Map();
+    if (!doc) return;
+    const dd = all(doc, 'docDefaults')[0];
+    if (dd) {
+      this.defR = readRPr(path(dd, 'rPrDefault', 'rPr'), { sz: 20 });
+      this.defP = readPPr(path(dd, 'pPrDefault', 'pPr'), {});
+    } else this.defR = { sz: 20 };
+    for (const s of kids(doc.documentElement, 'style')) {
+      const id = at(s, 'styleId');
+      const type = at(s, 'type');
+      const cond = new Map();
+      for (const c of kids(s, 'tblStylePr')) cond.set(at(c, 'type'), { pPr: kid(c, 'pPr'), rPr: kid(c, 'rPr'), tblPr: kid(c, 'tblPr'), tcPr: kid(c, 'tcPr'), trPr: kid(c, 'trPr') });
+      this.styles.set(id, { type, basedOn: at(kid(s, 'basedOn'), 'val'), pPr: kid(s, 'pPr'), rPr: kid(s, 'rPr'), tblPr: kid(s, 'tblPr'), tcPr: kid(s, 'tcPr'), cond,
+        name: at(kid(s, 'name'), 'val') || '' });
+      const isDef = at(s, 'default') === '1' || at(s, 'default') === 'true';
+      if (isDef && type === 'paragraph') this.defParaStyle = id;
+      if (isDef && type === 'table') this.defTableStyle = id;
+    }
+  }
+  chain(id) {
+    const out = [];
+    const seen = new Set();
+    while (id && this.styles.has(id) && !seen.has(id) && out.length < 32) {
+      seen.add(id);
+      const s = this.styles.get(id);
+      out.unshift(s);
+      id = s.basedOn;
+    }
+    return out;
+  }
+  styleP(id) {
+    if (!id) return {};
+    let P = this.cacheP.get(id);
+    if (!P) {
+      P = {};
+      for (const s of this.chain(id)) P = readPPr(s.pPr, P);
+      this.cacheP.set(id, P);
+    }
+    return P;
+  }
+  styleR(id) {
+    if (!id) return {};
+    let R = this.cacheR.get(id);
+    if (!R) {
+      R = {};
+      for (const s of this.chain(id)) R = readRPr(s.rPr, R);
+      this.cacheR.set(id, R);
+    }
+    return R;
+  }
+  // 表のスタイル: 表全体の設定と、条件付きの書式 (見出し行・縞模様など)
+  styleT(id) {
+    if (!id) return null;
+    let T = this.cacheT.get(id);
+    if (T) return T;
+    T = { tblPr: [], tcPr: [], pPr: {}, rPr: {}, cond: new Map() };
+    for (const s of this.chain(id)) {
+      if (s.tblPr) T.tblPr.push(s.tblPr);
+      if (s.tcPr) T.tcPr.push(s.tcPr);
+      T.pPr = readPPr(s.pPr, T.pPr);
+      T.rPr = readRPr(s.rPr, T.rPr);
+      for (const [k, v] of s.cond) {
+        const cur = T.cond.get(k) || { pPr: {}, rPr: {}, tblPr: [], tcPr: [] };
+        cur.pPr = readPPr(v.pPr, cur.pPr);
+        cur.rPr = readRPr(v.rPr, cur.rPr);
+        if (v.tblPr) cur.tblPr.push(v.tblPr);
+        if (v.tcPr) cur.tcPr.push(v.tcPr);
+        T.cond.set(k, cur);
+      }
+    }
+    this.cacheT.set(id, T);
+    return T;
+  }
 
-          // ---- 箇条書きの番号 -------------------------------------------------------------------------
-          parseNumbering(doc) {
-            this.abs = new Map();
-            this.nums = new Map();
-            this.counters = new Map();
-            this.numStarted = new Set();
-            if (!doc) return;
-            const readLvl = (l) => ({
-              start: num(at(kid(l, 'start'), 'val'), 1),
-              fmt: at(kid(l, 'numFmt'), 'val') || 'decimal',
-              text: kid(l, 'lvlText') ? (at(kid(l, 'lvlText'), 'val') || '') : '',
-              suff: at(kid(l, 'suff'), 'val') || 'tab',
-              restart: kid(l, 'lvlRestart') ? num(at(kid(l, 'lvlRestart'), 'val'), null) : null,
-              isLgl: !!onOff(kid(l, 'isLgl')),
-              jc: at(kid(l, 'lvlJc'), 'val'),
-              pPr: kid(l, 'pPr'),
-              rPr: kid(l, 'rPr')
-            });
-            for (const a of kids(doc.documentElement, 'abstractNum')) {
-              const lv = new Map();
-              for (const l of kids(a, 'lvl')) lv.set(num(at(l, 'ilvl'), 0), readLvl(l));
-              this.abs.set(at(a, 'abstractNumId'), { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
-            }
-            for (const n of kids(doc.documentElement, 'num')) {
-              const ov = new Map();
-              for (const o of kids(n, 'lvlOverride')) {
-                const so = kid(o, 'startOverride'), l = kid(o, 'lvl');
-                ov.set(num(at(o, 'ilvl'), 0), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
-              }
-              this.nums.set(at(n, 'numId'), { abs: at(kid(n, 'abstractNumId'), 'val'), ov });
-            }
-          }
-          lvlOf(numId, ilvl) {
-            const n = this.nums.get(numId);
-            if (!n) return null;
-            let absId = n.abs;
-            let a = this.abs.get(absId);
-            // numStyleLink: スタイル側の番号定義を使う
-            for (let g = 0; a && a.link && g < 4; g++) {
-              const P = this.styleP(a.link);
-              const n2 = P.numId ? this.nums.get(P.numId) : null;
-              if (!n2) break;
-              absId = n2.abs;
-              a = this.abs.get(absId);
-            }
-            if (!a) return null;
-            const o = n.ov.get(ilvl);
-            const lvl = (o && o.lvl) || a.lvls.get(ilvl);
-            return lvl ? { lvl, absId, a, ov: o, n } : null;
-          }
-          // 番号を 1 つ進めて文字を返す
-          nextNumber(numId, ilvl) {
-            const L = this.lvlOf(numId, ilvl);
-            if (!L) return null;
-            const { lvl, absId, a } = L;
-            let cs = this.counters.get(absId);
-            if (!cs) { cs = new Array(9).fill(null); this.counters.set(absId, cs); }
-            const key = numId + ':' + ilvl;
-            if (L.ov && L.ov.start !== null && !this.numStarted.has(key)) { cs[ilvl] = null; this.numStarted.add(key); }
-            const startOf = (k) => {
-              const o = L.n.ov.get(k);
-              if (o && o.start !== null) return o.start;
-              const l = (o && o.lvl) || a.lvls.get(k);
-              return l ? l.start : 1;
-            };
-            cs[ilvl] = cs[ilvl] === null ? startOf(ilvl) : cs[ilvl] + 1;
-            for (let k = ilvl + 1; k < 9; k++) {
-              const l = a.lvls.get(k);
-              if (!l || l.restart === null || l.restart === undefined || l.restart > ilvl) cs[k] = null;
-            }
-            let text = lvl.text;
-            if (lvl.fmt === 'bullet') {
-              const R = readRPr(lvl.rPr, {});
-              const font = R.fA || R.fH || '';
-              text = Array.from(text).map(ch => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
-            } else {
-              text = text.replace(/%([1-9])/g, (m, d) => {
-                const k = Number(d) - 1;
-                const v = cs[k] === null ? startOf(k) : cs[k];
-                const l = (L.n.ov.get(k) && L.n.ov.get(k).lvl) || a.lvls.get(k) || lvl;
-                return fmtListNum(v, lvl.isLgl && k < ilvl ? 'decimal' : l.fmt);
-              });
-            }
-            return { text, lvl };
-          }
+  // ---- 箇条書きの番号 -------------------------------------------------------------------------
+  parseNumbering(doc) {
+    this.abs = new Map();
+    this.nums = new Map();
+    this.counters = new Map();
+    this.numStarted = new Set();
+    if (!doc) return;
+    const readLvl = (l) => ({
+      start: num(at(kid(l, 'start'), 'val'), 1),
+      fmt: at(kid(l, 'numFmt'), 'val') || 'decimal',
+      text: kid(l, 'lvlText') ? (at(kid(l, 'lvlText'), 'val') || '') : '',
+      suff: at(kid(l, 'suff'), 'val') || 'tab',
+      restart: kid(l, 'lvlRestart') ? num(at(kid(l, 'lvlRestart'), 'val'), null) : null,
+      isLgl: !!onOff(kid(l, 'isLgl')),
+      jc: at(kid(l, 'lvlJc'), 'val'),
+      pPr: kid(l, 'pPr'),
+      rPr: kid(l, 'rPr')
+    });
+    for (const a of kids(doc.documentElement, 'abstractNum')) {
+      const lv = new Map();
+      for (const l of kids(a, 'lvl')) lv.set(num(at(l, 'ilvl'), 0), readLvl(l));
+      this.abs.set(at(a, 'abstractNumId'), { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
+    }
+    for (const n of kids(doc.documentElement, 'num')) {
+      const ov = new Map();
+      for (const o of kids(n, 'lvlOverride')) {
+        const so = kid(o, 'startOverride'), l = kid(o, 'lvl');
+        ov.set(num(at(o, 'ilvl'), 0), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
+      }
+      this.nums.set(at(n, 'numId'), { abs: at(kid(n, 'abstractNumId'), 'val'), ov });
+    }
+  }
+  lvlOf(numId, ilvl) {
+    const n = this.nums.get(numId);
+    if (!n) return null;
+    let absId = n.abs;
+    let a = this.abs.get(absId);
+    // numStyleLink: スタイル側の番号定義を使う
+    for (let g = 0; a && a.link && g < 4; g++) {
+      const P = this.styleP(a.link);
+      const n2 = P.numId ? this.nums.get(P.numId) : null;
+      if (!n2) break;
+      absId = n2.abs;
+      a = this.abs.get(absId);
+    }
+    if (!a) return null;
+    const o = n.ov.get(ilvl);
+    const lvl = (o && o.lvl) || a.lvls.get(ilvl);
+    return lvl ? { lvl, absId, a, ov: o, n } : null;
+  }
+  // 番号を 1 つ進めて文字を返す
+  nextNumber(numId, ilvl) {
+    const L = this.lvlOf(numId, ilvl);
+    if (!L) return null;
+    const { lvl, absId, a } = L;
+    let cs = this.counters.get(absId);
+    if (!cs) { cs = new Array(9).fill(null); this.counters.set(absId, cs); }
+    const key = numId + ':' + ilvl;
+    if (L.ov && L.ov.start !== null && !this.numStarted.has(key)) { cs[ilvl] = null; this.numStarted.add(key); }
+    const startOf = (k) => {
+      const o = L.n.ov.get(k);
+      if (o && o.start !== null) return o.start;
+      const l = (o && o.lvl) || a.lvls.get(k);
+      return l ? l.start : 1;
+    };
+    cs[ilvl] = cs[ilvl] === null ? startOf(ilvl) : cs[ilvl] + 1;
+    for (let k = ilvl + 1; k < 9; k++) {
+      const l = a.lvls.get(k);
+      if (!l || l.restart === null || l.restart === undefined || l.restart > ilvl) cs[k] = null;
+    }
+    let text = lvl.text;
+    if (lvl.fmt === 'bullet') {
+      const R = readRPr(lvl.rPr, {});
+      const font = R.fA || R.fH || '';
+      text = Array.from(text).map(ch => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
+    } else {
+      text = text.replace(/%([1-9])/g, (m, d) => {
+        const k = Number(d) - 1;
+        const v = cs[k] === null ? startOf(k) : cs[k];
+        const l = (L.n.ov.get(k) && L.n.ov.get(k).lvl) || a.lvls.get(k) || lvl;
+        return fmtListNum(v, lvl.isLgl && k < ilvl ? 'decimal' : l.fmt);
+      });
+    }
+    return { text, lvl };
+  }
 
-          // ---- 書体・文字の大きさ ----------------------------------------------------------------------
-          themeFont(t) {
-            if (!t) return null;
-            const f = this.theme.fonts;
-            if (/^major/.test(t)) return /EastAsia/.test(t) ? f.majorEa : f.majorLatin;
-            return /EastAsia/.test(t) ? f.minorEa : f.minorLatin;
-          }
-          fontsOf(R) {
-            const a = (R.fAT ? this.themeFont(R.fAT) : null) || R.fA || R.fH || (R.fHT ? this.themeFont(R.fHT) : null);
-            const e = (R.fET ? this.themeFont(R.fET) : null) || R.fE;
-            return [a, e];
-          }
-          szOf(R) { return (R.sz || 20) / 2; }
-          // 行の高さ (pt)。文書グリッド (行数の指定) があれば、その行送りに合わせる。
-          lineHeight(szPt, P, sect, fonts) {
-            const rule = P.lineRule || 'auto';
-            const line = P.line;
-            const nat = szPt * (/游|Yu /.test(fonts.join(' ')) ? 1.73 : (/メイリオ|Meiryo/.test(fonts.join(' ')) ? 1.55 : 1.3));
-            if (line && rule === 'exact') return Math.abs(line) / TW;
-            if (line && rule === 'atLeast') return Math.max(line / TW, gridLh(1));
-            const m = (line || 240) / 240;
-            return gridLh(m);
-            function gridLh(mult) {
-              const g = sect && sect.grid;
-              if (g && g.pitch && P.snap !== false && (g.type === 'lines' || g.type === 'linesAndChars' || g.type === 'snapToChars')) {
-                const need = Math.max(1, Math.ceil(szPt * 1.25 / g.pitch - 0.01));
-                return g.pitch * need * mult;
-              }
-              return nat * mult;
-            }
-          }
-          // 文字の CSS
-          runCss(R, P, ctx) {
-            const d = [];
-            const fonts = this.fontsOf(R);
-            const sz = this.szOf(R);
-            const serif = !fonts[1] || /明朝|Mincho/.test(fonts[1] || '');
-            d.push('font-family:' + fontStack([fonts[0], fonts[1]], serif && !fonts[0]));
-            let fs = sz;
-            if (R.va) fs = sz * 0.65;
-            d.push('font-size:' + fs + 'pt');
-            if (R.b) d.push('font-weight:bold');
-            if (R.i) d.push('font-style:italic');
-            const deco = [];
-            if (R.u) deco.push('underline');
-            if (R.strike || R.dstrike) deco.push('line-through');
-            if (deco.length) {
-              d.push('text-decoration-line:' + deco.join(' '));
-              if (R.u === 'double' || R.dstrike) d.push('text-decoration-style:double');
-              else if (R.u && /dot/i.test(R.u)) d.push('text-decoration-style:dotted');
-              else if (R.u && /dash/i.test(R.u)) d.push('text-decoration-style:dashed');
-              else if (R.u && /wav/i.test(R.u)) d.push('text-decoration-style:wavy');
-              if (R.u && /thick|heavy/i.test(R.u)) d.push('text-decoration-thickness:2px');
-              if (R.uColor) d.push('text-decoration-color:' + R.uColor);
-            }
-            d.push('color:' + (R.color || 'inherit'));
-            if (R.hl) d.push('background-color:' + R.hl);
-            else if (R.shd) d.push('background-color:' + R.shd);
-            if (R.va) d.push('vertical-align:' + (R.va === 'superscript' ? 'super' : 'sub'));
-            else if (R.pos) d.push('vertical-align:' + (R.pos / 2) + 'pt');
-            if (R.caps) d.push('text-transform:uppercase');
-            if (R.smallCaps) d.push('font-variant:small-caps');
-            if (R.spacing) d.push('letter-spacing:' + (R.spacing / TW) + 'pt');
-            if (R.em) d.push('text-emphasis:' + (R.em === 'comma' ? 'filled sesame' : (R.em === 'circle' ? 'open circle' : 'filled dot')) +
-              ';text-emphasis-position:' + (R.em === 'underDot' ? 'under right' : 'over right'));
-            if (R.bdr && !R.bdr.none) d.push('border:' + wBorderCss(R.bdr));
-            if (P) d.push('line-height:' + this.lineHeight(sz, P, ctx.sect, fonts).toFixed(2) + 'pt');
-            return d.join(';');
-          }
-        }
-        // ---- Word 文書の描画 ------------------------------------------------------------------------------
-        function fieldKind(instr) {
-          const m = /^\s*([A-Za-z]+)/.exec(instr || '');
-          return m ? m[1].toUpperCase() : '';
-        }
-        function vmlLen(v) {
-          const m = /^\s*(-?[\d.]+)\s*(pt|in|cm|mm|px|em|pc)?/i.exec(v || '');
-          if (!m) return null;
-          const n = Number(m[1]);
-          switch ((m[2] || 'px').toLowerCase()) {
-            case 'pt': return ptToPx(n);
-            case 'in': return n * 96;
-            case 'cm': return n * 96 / 2.54;
-            case 'mm': return n * 96 / 25.4;
-            case 'pc': return ptToPx(n * 12);
-            case 'em': return n * 16;
-          }
-          return n;
-        }
-        function vmlStyle(s) {
-          const o = {};
-          for (const part of String(s || '').split(';')) {
-            const i = part.indexOf(':');
-            if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
-          }
-          return o;
-        }
-        const VML_COLORS = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
-          gray: '#808080', silver: '#C0C0C0', navy: '#000080', maroon: '#800000', lime: '#00FF00', aqua: '#00FFFF', teal: '#008080',
-          fuchsia: '#FF00FF', purple: '#800080', olive: '#808000', window: '#FFFFFF', windowText: '#000000' };
-        function vmlColor(v) {
-          if (!v) return null;
-          const s = String(v).split(/[\s\[]/)[0].trim();
-          if (/^#[0-9a-f]{3}$/i.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
-          if (/^#[0-9a-f]{6}$/i.test(s)) return s.toUpperCase();
-          return VML_COLORS[s] || VML_COLORS[s.toLowerCase()] || null;
-        }
-        function simpleFlow(host) {
-          return { cur: null, append(el) { host.appendChild(el); }, breakPage() {} };
-        }
+  // ---- 書体・文字の大きさ ----------------------------------------------------------------------
+  themeFont(t) {
+    if (!t) return null;
+    const f = this.theme.fonts;
+    if (/^major/.test(t)) return /EastAsia/.test(t) ? f.majorEa : f.majorLatin;
+    return /EastAsia/.test(t) ? f.minorEa : f.minorLatin;
+  }
+  fontsOf(R) {
+    const a = (R.fAT ? this.themeFont(R.fAT) : null) || R.fA || R.fH || (R.fHT ? this.themeFont(R.fHT) : null);
+    const e = (R.fET ? this.themeFont(R.fET) : null) || R.fE;
+    return [a, e];
+  }
+  szOf(R) { return (R.sz || 20) / 2; }
+  // 行の高さ (pt)。文書グリッド (行数の指定) があれば、その行送りに合わせる。
+  lineHeight(szPt, P, sect, fonts) {
+    const rule = P.lineRule || 'auto';
+    const line = P.line;
+    const nat = szPt * (/游|Yu /.test(fonts.join(' ')) ? 1.73 : (/メイリオ|Meiryo/.test(fonts.join(' ')) ? 1.55 : 1.3));
+    if (line && rule === 'exact') return Math.abs(line) / TW;
+    if (line && rule === 'atLeast') return Math.max(line / TW, gridLh(1));
+    const m = (line || 240) / 240;
+    return gridLh(m);
+    function gridLh(mult) {
+      const g = sect && sect.grid;
+      if (g && g.pitch && P.snap !== false && (g.type === 'lines' || g.type === 'linesAndChars' || g.type === 'snapToChars')) {
+        const need = Math.max(1, Math.ceil(szPt * 1.25 / g.pitch - 0.01));
+        return g.pitch * need * mult;
+      }
+      return nat * mult;
+    }
+  }
+  // 文字の CSS
+  runCss(R, P, ctx) {
+    const d = [];
+    const fonts = this.fontsOf(R);
+    const sz = this.szOf(R);
+    const serif = !fonts[1] || /明朝|Mincho/.test(fonts[1] || '');
+    d.push('font-family:' + fontStack([fonts[0], fonts[1]], serif && !fonts[0]));
+    let fs = sz;
+    if (R.va) fs = sz * 0.65;
+    d.push('font-size:' + fs + 'pt');
+    if (R.b) d.push('font-weight:bold');
+    if (R.i) d.push('font-style:italic');
+    const deco = [];
+    if (R.u) deco.push('underline');
+    if (R.strike || R.dstrike) deco.push('line-through');
+    if (deco.length) {
+      d.push('text-decoration-line:' + deco.join(' '));
+      if (R.u === 'double' || R.dstrike) d.push('text-decoration-style:double');
+      else if (R.u && /dot/i.test(R.u)) d.push('text-decoration-style:dotted');
+      else if (R.u && /dash/i.test(R.u)) d.push('text-decoration-style:dashed');
+      else if (R.u && /wav/i.test(R.u)) d.push('text-decoration-style:wavy');
+      if (R.u && /thick|heavy/i.test(R.u)) d.push('text-decoration-thickness:2px');
+      if (R.uColor) d.push('text-decoration-color:' + R.uColor);
+    }
+    d.push('color:' + (R.color || 'inherit'));
+    if (R.hl) d.push('background-color:' + R.hl);
+    else if (R.shd) d.push('background-color:' + R.shd);
+    if (R.va) d.push('vertical-align:' + (R.va === 'superscript' ? 'super' : 'sub'));
+    else if (R.pos) d.push('vertical-align:' + (R.pos / 2) + 'pt');
+    if (R.caps) d.push('text-transform:uppercase');
+    if (R.smallCaps) d.push('font-variant:small-caps');
+    if (R.spacing) d.push('letter-spacing:' + (R.spacing / TW) + 'pt');
+    if (R.em) d.push('text-emphasis:' + (R.em === 'comma' ? 'filled sesame' : (R.em === 'circle' ? 'open circle' : 'filled dot')) +
+      ';text-emphasis-position:' + (R.em === 'underDot' ? 'under right' : 'over right'));
+    if (R.bdr && !R.bdr.none) d.push('border:' + wBorderCss(R.bdr));
+    if (P) d.push('line-height:' + this.lineHeight(sz, P, ctx.sect, fonts).toFixed(2) + 'pt');
+    return d.join(';');
+  }
+}
+// ---- Word 文書の描画 ------------------------------------------------------------------------------
+export function fieldKind(instr) {
+  const m = /^\s*([A-Za-z]+)/.exec(instr || '');
+  return m ? m[1].toUpperCase() : '';
+}
+export function vmlLen(v) {
+  const m = /^\s*(-?[\d.]+)\s*(pt|in|cm|mm|px|em|pc)?/i.exec(v || '');
+  if (!m) return null;
+  const n = Number(m[1]);
+  switch ((m[2] || 'px').toLowerCase()) {
+    case 'pt': return ptToPx(n);
+    case 'in': return n * 96;
+    case 'cm': return n * 96 / 2.54;
+    case 'mm': return n * 96 / 25.4;
+    case 'pc': return ptToPx(n * 12);
+    case 'em': return n * 16;
+  }
+  return n;
+}
+export function vmlStyle(s) {
+  const o = {};
+  for (const part of String(s || '').split(';')) {
+    const i = part.indexOf(':');
+    if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
+  }
+  return o;
+}
+export const VML_COLORS = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
+  gray: '#808080', silver: '#C0C0C0', navy: '#000080', maroon: '#800000', lime: '#00FF00', aqua: '#00FFFF', teal: '#008080',
+  fuchsia: '#FF00FF', purple: '#800080', olive: '#808000', window: '#FFFFFF', windowText: '#000000' };
+export function vmlColor(v) {
+  if (!v) return null;
+  const s = String(v).split(/[\s\[]/)[0].trim();
+  if (/^#[0-9a-f]{3}$/i.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toUpperCase();
+  return VML_COLORS[s] || VML_COLORS[s.toLowerCase()] || null;
+}
+export function simpleFlow(host) {
+  return { cur: null, append(el) { host.appendChild(el); }, breakPage() {} };
+}
 

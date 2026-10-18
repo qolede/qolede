@@ -1,463 +1,466 @@
-        // -------------------------------------------------------------------------------------------------
-        // シートを表 (table) として描く
-        //
-        // ・列の幅・行の高さは Excel と同じ px にする (列幅は「標準の数字 1 文字の幅」
-        //   を単位にした値で入っているので、既定の書体から 1 文字の幅を決めて掛ける)。
-        // ・罫線は「セルの右と下」を描く。左隣・上隣のセルに付いた罫線もここで拾う
-        //   (Excel ではどちらのセルに付けても同じ線になるため)。
-        // ・行が多いシートは、見えている辺りから順に組み立てる (数万行でも止まらない)。
-        // ・図 (画像・図形) は、列と行の位置から重ね合わせる。
-        // -------------------------------------------------------------------------------------------------
-        let sheetSeq = 0;
-        function maxDigitWidth(name, sz) {
-          const n = name || '';
-          const r = /Calibri/i.test(n) ? 0.477 : (/Arial|Helvetica|Tahoma|Verdana|Segoe/i.test(n) ? 0.53 : 0.55);
-          return Math.max(5, Math.round(ptToPx(sz || 11) * r));
-        }
-        function defaultRowPt(name, sz) {
-          const n = name || '';
-          if (/游|Yu /i.test(n)) return Math.round(sz * 1.7045 * 4) / 4;
-          if (/Calibri/i.test(n)) return Math.round(sz * 1.3636 * 4) / 4;
-          return Math.round(sz * 1.2273 * 4) / 4;
-        }
-        const BORDER_CSS = {
-          thin: [1, 'solid'], medium: [2, 'solid'], thick: [3, 'solid'], dashed: [1, 'dashed'], dotted: [1, 'dotted'],
-          hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
-          mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
-        };
-        function borderCss(b) {
-          const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
-          return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
-        }
+import { EMU_PER_PX, fontStack, h, ptToPx } from './00-prelude.js';
+import { colName, safeFormat } from './03-xlsx.js';
+import { Dml } from './05-dml.js';
+// -------------------------------------------------------------------------------------------------
+// シートを表 (table) として描く
+//
+// ・列の幅・行の高さは Excel と同じ px にする (列幅は「標準の数字 1 文字の幅」
+//   を単位にした値で入っているので、既定の書体から 1 文字の幅を決めて掛ける)。
+// ・罫線は「セルの右と下」を描く。左隣・上隣のセルに付いた罫線もここで拾う
+//   (Excel ではどちらのセルに付けても同じ線になるため)。
+// ・行が多いシートは、見えている辺りから順に組み立てる (数万行でも止まらない)。
+// ・図 (画像・図形) は、列と行の位置から重ね合わせる。
+// -------------------------------------------------------------------------------------------------
+export let sheetSeq = 0;
+export function maxDigitWidth(name, sz) {
+  const n = name || '';
+  const r = /Calibri/i.test(n) ? 0.477 : (/Arial|Helvetica|Tahoma|Verdana|Segoe/i.test(n) ? 0.53 : 0.55);
+  return Math.max(5, Math.round(ptToPx(sz || 11) * r));
+}
+export function defaultRowPt(name, sz) {
+  const n = name || '';
+  if (/游|Yu /i.test(n)) return Math.round(sz * 1.7045 * 4) / 4;
+  if (/Calibri/i.test(n)) return Math.round(sz * 1.3636 * 4) / 4;
+  return Math.round(sz * 1.2273 * 4) / 4;
+}
+export const BORDER_CSS = {
+  thin: [1, 'solid'], medium: [2, 'solid'], thick: [3, 'solid'], dashed: [1, 'dashed'], dotted: [1, 'dotted'],
+  hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
+  mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
+};
+export function borderCss(b) {
+  const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
+  return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
+}
 
-        class SheetView {
-          constructor(wb, sh, scroller) {
-            this.wb = wb;
-            this.sh = sh;
-            this.scroller = scroller;
-            this.id = 'ocs' + (++sheetSeq);
-            this.rulesDone = new Set();
-            this.rules = [];
-            this.next = 0;
-            this.busy = false;
-            this.dead = false;
-            this._onScroll = () => this._maybeMore();
-          }
-          destroy() {
-            this.dead = true;
-            this.scroller.removeEventListener('scroll', this._onScroll);
-          }
-          // 組み立てた要素を返す (中身の大部分は後から足していく)
-          async build(drawCtx) {
-            const wb = this.wb, sh = this.sh;
-            const df = wb.defaultFont || { name: 'ＭＳ Ｐゴシック', sz: 11 };
-            this.mdw = maxDigitWidth(df.name, df.sz);
-            const defRowPx = Math.round(ptToPx(sh.defRowHt || defaultRowPt(df.name, df.sz)));
-            const defColPx = sh.defColW ? Math.round(sh.defColW * this.mdw) : Math.round((sh.baseColW + 0.43) * this.mdw + 5);
-            // 列の情報 (幅・非表示・列の書式)
-            const colInfo = new Map();
-            for (const c of sh.cols) {
-              // 【修正 0.185】min が 0 以下 (負の数) だと上の打ち切りが効かず、何兆回も回った
-              for (let k = Math.max(1, c.min); k <= c.max && k <= 16384; k++) {
-                if (k > 2048 && c.max - c.min > 4096) break;   // 「全列」指定は先頭だけ見れば足りる
-                colInfo.set(k, c);
-              }
-            }
-            this.colInfo = colInfo;
-            this.colPx = (c) => {
-              const ci = colInfo.get(c);
-              if (ci && (ci.hidden)) return 0;
-              if (ci && ci.width !== null && ci.width !== undefined) return Math.round(ci.width * this.mdw);
-              return defColPx;
-            };
-            this.rowPx = (r) => {
-              const ri = sh.rows.get(r);
-              if (ri && ri.hidden) return 0;
-              if (sh.zeroHeight && !(ri && ri.ht)) return 0;
-              if (ri && ri.ht !== null && ri.ht !== undefined) return Math.round(ptToPx(ri.ht));
-              return defRowPx;
-            };
-            // 使われている範囲 (値のあるセル・塗りや罫線のあるセル・結合・図)
-            let maxR = 0, maxC = 0;
-            const visibleStyle = (s) => {
-              const x = wb.xfs[s];
-              return x && (x.fill || (x.border && (x.border.l || x.border.r || x.border.t || x.border.b)));
-            };
-            for (const [r, row] of sh.rows) {
-              for (const [c, cell] of row.cells) {
-                if ((cell.v !== null && cell.v !== '') || visibleStyle(cell.s)) {
-                  if (r > maxR) maxR = r;
-                  if (c > maxC) maxC = c;
-                }
-              }
-            }
-            for (const m of sh.merges) { maxR = Math.max(maxR, m.r2); maxC = Math.max(maxC, m.c2); }
-            for (const d of sh.drawings) {
-              const e = d.to || d.from;
-              if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); }
-            }
-            this.cut = maxC > 1024;
-            maxC = Math.min(maxC, 1024);
-            // 【修正 0.185】行も Excel の最大 (1,048,576 行) で抑える。0.184 は行番号や結合の範囲に
-            // とても大きな値 (例: r="2000000000") が書かれていると、その数だけ行を並べようとして固まった。
-            maxR = Math.min(maxR, 1048576);
-            this.maxR = maxR;
-            this.maxC = maxC;
-            // 見える行・列と、その位置 (px)
-            const vc = [], colLeft = [0];
-            this.rhW = Math.max(32, 12 + String(maxR || 1).length * 8);
-            this.hdrH = 20;
-            let x = this.rhW;
-            for (let c = 1; c <= maxC; c++) {
-              const w = this.colPx(c);
-              colLeft[c] = x;
-              if (w > 0) vc.push(c);
-              x += w;
-            }
-            colLeft[maxC + 1] = x;
-            this.totalW = x;
-            const vr = [], rowTop = [0];
-            let y = this.hdrH;
-            for (let r = 1; r <= maxR; r++) {
-              const hh = this.rowPx(r);
-              rowTop[r] = y;
-              if (hh > 0) vr.push(r);
-              y += hh;
-            }
-            rowTop[maxR + 1] = y;
-            this.totalH = y;
-            this.vc = vc;
-            this.vr = vr;
-            this.colLeft = colLeft;
-            this.rowTop = rowTop;
-            this.vcIdx = new Map(vc.map((c, i) => [c, i]));
-            this.nextCol = new Map();
-            for (let i = 0; i < vc.length; i++) this.nextCol.set(vc[i], vc[i + 1] || 0);
-            this.nextRow = new Map();
-            for (let i = 0; i < vr.length; i++) this.nextRow.set(vr[i], vr[i + 1] || 0);
-            // 結合
-            this.mergeAt = new Map();
-            this.covered = new Set();
-            const K = (r, c) => r * 16385 + c;
-            this.K = K;
-            for (const m of sh.merges) {
-              if (m.r2 - m.r1 > 100000 || m.c2 - m.c1 > 2000) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
-              const rs = vr.filter(r => r >= m.r1 && r <= m.r2), cs = vc.filter(c => c >= m.c1 && c <= Math.min(m.c2, maxC));
-              if (!rs.length || !cs.length) continue;
-              this.mergeAt.set(K(rs[0], cs[0]), { rs: rs.length, cs: cs.length, m, r0: rs[0], c0: cs[0], rl: rs[rs.length - 1], cl: cs[cs.length - 1] });
-              for (const r of rs) for (const c of cs) if (r !== rs[0] || c !== cs[0]) this.covered.add(K(r, c));
-            }
-            // 固定 (ウィンドウ枠の固定)
-            this.frozenR = sh.freeze ? sh.freeze.rows : 0;
-            this.frozenC = sh.freeze ? sh.freeze.cols : 0;
-
-            // 器
-            const root = h('div', 'ocs-root ' + this.id);
-            this.styleEl = h('style');
-            root.appendChild(this.styleEl);
-            if (this.cut) root.appendChild(h('div', 'oc-note', '列が多いため、1,024 列目 (' + colName(1024) + ' 列) までを表示しています。'));
-            const wrap = h('div', 'ocs-wrap');
-            wrap.style.width = this.totalW + 'px';
-            wrap.style.minHeight = this.totalH + 'px';
-            wrap.style.fontFamily = fontStack([df.name]);
-            wrap.style.fontSize = (df.sz || 11) + 'pt';
-            if (!sh.showGrid) wrap.classList.add('ocs-nogrid');
-            const tbl = h('table', 'ocs-grid');
-            tbl.style.width = this.totalW + 'px';
-            const cg = h('colgroup');
-            const c0 = h('col');
-            c0.style.width = this.rhW + 'px';
-            cg.appendChild(c0);
-            for (const c of vc) { const e = h('col'); e.style.width = this.colPx(c) + 'px'; cg.appendChild(e); }
-            tbl.appendChild(cg);
-            const thead = h('thead');
-            const htr = h('tr');
-            htr.style.height = this.hdrH + 'px';
-            htr.appendChild(h('th', 'ocs-corner'));
-            for (const c of vc) {
-              const th = h('th', 'ocs-ch', colName(c));
-              if (c <= this.frozenC) th.classList.add('ocs-fz');
-              htr.appendChild(th);
-            }
-            thead.appendChild(htr);
-            tbl.appendChild(thead);
-            this.tbody = h('tbody');
-            tbl.appendChild(this.tbody);
-            wrap.appendChild(tbl);
-            this.draw = h('div', 'ocs-draw');
-            wrap.appendChild(this.draw);
-            root.appendChild(wrap);
-            this.root = root;
-            this.wrap = wrap;
-            // 固定する列の左端 (行見出しの右から)
-            this.fzLeft = new Map();
-            let fl = this.rhW;
-            for (const c of vc) { if (c > this.frozenC) break; this.fzLeft.set(c, fl); fl += this.colPx(c); }
-            this.fzTop = new Map();
-            let ft = this.hdrH;
-            for (const r of vr) { if (r > this.frozenR) break; this.fzTop.set(r, ft); ft += this.rowPx(r); }
-            if (!maxR || !maxC) {
-              const empty = h('div', 'oc-note', 'このシートには何も入っていません。');
-              root.insertBefore(empty, wrap);
-              wrap.style.display = 'none';
-            }
-            this.drawCtx = drawCtx;
-            return root;
-          }
-          // 画面に入れた後に呼ぶ。最初の分の行を組み、図を置き、以降はスクロールに合わせて足す。
-          async start() {
-            if (this.dead) return;   // 【追加 0.212】destroy 済みなら登録しない
-            this._renderChunk(true);
-            this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
-            await this._placeDrawings();
-            this._maybeMore();
-          }
-          _maybeMore() {
-            if (this.dead || this.busy || this.next >= this.vr.length) return;
-            const last = this.tbody.lastElementChild;
-            const sr = this.scroller.getBoundingClientRect();
-            const lb = last ? last.getBoundingClientRect().bottom : sr.top;
-            if (lb > sr.bottom + Math.max(800, sr.height * 1.5)) return;
-            this.busy = true;
-            requestAnimationFrame(() => {
-              this.busy = false;
-              if (this.dead) return;
-              this._renderChunk(false);
-              this._maybeMore();
-            });
-          }
-          _renderChunk(firstChunk) {
-            const vc = this.vc;
-            const budget = firstChunk ? 6000 : 12000;
-            const perRow = Math.max(1, vc.length);
-            let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / perRow));
-            const frag = document.createDocumentFragment();
-            const end = Math.min(this.vr.length, this.next + n);
-            for (let i = this.next; i < end; i++) frag.appendChild(this._row(this.vr[i]));
-            this.next = end;
-            this.tbody.appendChild(frag);
-            if (this.rules.length) {
-              this.styleEl.textContent += this.rules.join('\n') + '\n';
-              this.rules = [];
-            }
-          }
-          // 書式番号ごとの CSS (書体・色・塗り) は 1 回だけ作る
-          _cls(s) {
-            if (!this.rulesDone.has(s)) {
-              this.rulesDone.add(s);
-              const x = this.wb.xfs[s];
-              const d = [];
-              if (x && x.font) {
-                const fo = x.font;
-                if (fo.name) d.push('font-family:' + fontStack([fo.name]));
-                if (fo.sz) d.push('font-size:' + fo.sz + 'pt');
-                if (fo.b) d.push('font-weight:bold');
-                if (fo.i) d.push('font-style:italic');
-                const deco = [];
-                if (fo.u) deco.push('underline');
-                if (fo.strike) deco.push('line-through');
-                if (deco.length) d.push('text-decoration:' + deco.join(' ') + (fo.u === 'double' ? ';text-decoration-style:double' : ''));
-                if (fo.color) d.push('color:' + fo.color);
-              }
-              if (x && x.fill) d.push('background-color:' + x.fill);
-              if (d.length) this.rules.push('.' + this.id + ' .x' + s + '{' + d.join(';') + '}');
-            }
-            return 'x' + s;
-          }
-          _cell(r, c) {
-            const row = this.sh.rows.get(r);
-            return row ? row.cells.get(c) : undefined;
-          }
-          _xfIndex(r, c) {
-            const cell = this._cell(r, c);
-            if (cell) return cell.s;
-            const row = this.sh.rows.get(r);
-            if (row && row.s !== null && row.s !== undefined) return row.s;
-            const ci = this.colInfo.get(c);
-            return ci && ci.s ? ci.s : 0;
-          }
-          _xf(r, c) {
-            return this.wb.xfs[this._xfIndex(r, c)] || this.wb.xfs[0];
-          }
-          _empty(r, c) {
-            const cell = this._cell(r, c);
-            return !cell || cell.v === null || cell.v === '';
-          }
-          _row(r) {
-            const tr = h('tr');
-            const rh = this.rowPx(r);
-            tr.style.height = rh + 'px';
-            const th = h('th', 'ocs-rh', String(r));
-            if (r <= this.frozenR) { th.classList.add('ocs-fz'); th.style.top = this.fzTop.get(r) + 'px'; }
-            tr.appendChild(th);
-            const K = this.K;
-            const sh = this.sh;
-            for (const c of this.vc) {
-              const key = K(r, c);
-              if (this.covered.has(key)) continue;
-              const merge = this.mergeAt.get(key);
-              const cell = merge ? this._cell(merge.m.r1, merge.m.c1) : this._cell(r, c);
-              const s = merge ? this._xfIndex(merge.m.r1, merge.m.c1) : this._xfIndex(r, c);
-              const xf = this.wb.xfs[s] || this.wb.xfs[0];
-              const td = h('td', this._cls(s));
-              let hPx = rh, wPx = this.colPx(c);
-              let rightC = c, bottomR = r;
-              if (merge) {
-                if (merge.rs > 1) td.rowSpan = merge.rs;
-                if (merge.cs > 1) td.colSpan = merge.cs;
-                hPx = this.rowTop[merge.rl] + this.rowPx(merge.rl) - this.rowTop[merge.r0];
-                wPx = this.colLeft[merge.cl] + this.colPx(merge.cl) - this.colLeft[merge.c0];
-                rightC = merge.cl;
-                bottomR = merge.rl;
-              }
-              // 罫線 (右と下。左端の列・先頭の行だけは左と上も)
-              const b = xf.border;
-              const nc = this.nextCol.get(rightC), nr = this.nextRow.get(bottomR);
-              const rEdge = (merge ? this._xf(merge.r0, rightC).border : b);
-              const re = (rEdge && rEdge.r) || (nc ? (this._xf(r, nc).border || {}).l : null);
-              const bEdge = (merge ? this._xf(bottomR, merge.c0).border : b);
-              const be = (bEdge && bEdge.b) || (nr ? (this._xf(nr, c).border || {}).t : null);
-              if (re) td.style.borderRight = borderCss(re);
-              else {
-                const fc = xf.fill || (nc ? this._xf(r, nc).fill : null);
-                if (fc) td.style.borderRightColor = fc;
-              }
-              if (be) td.style.borderBottom = borderCss(be);
-              else {
-                const fc = xf.fill || (nr ? this._xf(nr, c).fill : null);
-                if (fc) td.style.borderBottomColor = fc;
-              }
-              if (b && b.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
-              if (b && b.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
-              // 固定
-              const fzr = r <= this.frozenR, fzc = c <= this.frozenC;
-              if (fzr || fzc) {
-                td.classList.add('ocs-fzc');
-                if (fzr) td.style.top = this.fzTop.get(r) + 'px';
-                if (fzc) td.style.left = this.fzLeft.get(c) + 'px';
-                if (fzr && fzc) td.style.zIndex = '3';
-              }
-              if (cell && cell.v !== null && cell.v !== '') this._content(td, cell, xf, r, c, hPx, wPx, merge, sh);
-              tr.appendChild(td);
-            }
-            return tr;
-          }
-          _content(td, cell, xf, r, c, hPx, wPx, merge, sh) {
-            const al = xf.align || {};
-            let txt = '', color = null;
-            const fmt = xf.fmt || 'General';
-            if (cell.t === 's') {
-              txt = String(cell.v);
-              if (fmt !== 'General' && fmt !== '@') { const o = safeFormat(txt, fmt); txt = o.text; color = o.color; }
-            } else if (cell.t === 'b') txt = cell.v ? 'TRUE' : 'FALSE';
-            else if (cell.t === 'e') txt = String(cell.v);
-            else if (typeof cell.v === 'number') {
-              if (cell.v === 0 && !sh.showZeros) return;
-              const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: Math.floor(wPx / this.mdw) });
-              txt = o.text;
-              color = o.color;
-            } else txt = String(cell.v);
-            let ha = al.h || 'general';
-            if (ha === 'general') ha = cell.t === 's' ? 'left' : (cell.t === 'b' || cell.t === 'e' ? 'center' : 'right');
-            if (ha === 'centerContinuous') ha = 'center';
-            if (ha === 'fill') ha = 'left';
-            const va = al.v || 'bottom';
-            const wrap = !!al.wrap || ha === 'justify' || ha === 'distributed' || va === 'justify' || va === 'distributed';
-            const div = h('div', 'cv');
-            div.style.height = Math.max(0, hPx - 1) + 'px';
-            div.style.alignItems = va === 'top' ? 'flex-start' : (va === 'center' ? 'center' : (va === 'bottom' ? 'flex-end' : 'stretch'));
-            div.style.justifyContent = ha === 'center' ? 'center' : (ha === 'right' ? 'flex-end' : 'flex-start');
-            const span = h('span', wrap ? 'w' : null);
-            const link = sh.links.get(r + ',' + c);
-            const holder = link ? (() => { const a = h('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
-            if (cell.rich && cell.t === 's' && txt === String(cell.v)) {
-              for (const run of cell.rich) {
-                const rs = h('span', null, run.text);
-                const fo = run.font;
-                if (fo) {
-                  if (fo.name) rs.style.fontFamily = fontStack([fo.name]);
-                  if (fo.sz) rs.style.fontSize = fo.sz + 'pt';
-                  rs.style.fontWeight = fo.b ? 'bold' : 'normal';
-                  rs.style.fontStyle = fo.i ? 'italic' : 'normal';
-                  const deco = [];
-                  if (fo.u) deco.push('underline');
-                  if (fo.strike) deco.push('line-through');
-                  rs.style.textDecoration = deco.length ? deco.join(' ') : 'none';
-                  if (fo.color) rs.style.color = fo.color;
-                  if (fo.va) { rs.style.verticalAlign = fo.va === 'superscript' ? 'super' : 'sub'; rs.style.fontSize = 'smaller'; }
-                }
-                holder.appendChild(rs);
-              }
-            } else holder.appendChild(document.createTextNode(txt));
-            if (color) span.style.color = color;
-            if (wrap) span.style.textAlign = ha === 'justify' || ha === 'distributed' ? 'justify' : ha;
-            if (al.indent) {
-              const ip = Math.round(al.indent * this.mdw * 1.3);
-              if (ha === 'right') span.style.paddingRight = ip + 'px'; else span.style.paddingLeft = ip + 'px';
-            }
-            // 文字の向き
-            const rot = al.rot || 0;
-            if (rot === 255) { span.style.writingMode = 'vertical-rl'; span.style.textOrientation = 'upright'; }
-            else if (rot > 0 && rot <= 180) {
-              const deg = rot <= 90 ? -rot : rot - 90;
-              span.style.transform = 'rotate(' + deg + 'deg)';
-              span.style.whiteSpace = 'nowrap';
-            }
-            // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
-            if (!wrap && !merge && cell.t === 's' && !rot) {
-              const avail = (dir) => {
-                let w = 0, cc = c;
-                for (let k = 0; k < 64; k++) {
-                  cc = this.vc[this.vcIdx.get(cc) + dir];
-                  if (!cc || !this._empty(r, cc) || this.covered.has(this.K(r, cc)) || this.mergeAt.has(this.K(r, cc))) break;
-                  w += this.colPx(cc);
-                }
-                return w;
-              };
-              let left = 0, right = 0;
-              if (ha === 'left') right = avail(1);
-              else if (ha === 'right') left = avail(-1);
-              else if (ha === 'center') { const m = Math.min(avail(1), avail(-1)); left = m; right = m; }
-              if (left || right) {
-                td.classList.add('ov');
-                div.style.width = (wPx + left + right) + 'px';
-                if (left) div.style.marginLeft = (-left) + 'px';
-              }
-            }
-            div.appendChild(span);
-            td.appendChild(div);
-          }
-          async _placeDrawings() {
-            const sh = this.sh;
-            if (!sh.drawings.length) return;
-            const colX = (c0, off) => {
-              const c = c0 + 1;
-              const base = c <= this.maxC + 1 ? this.colLeft[c] : this.colLeft[this.maxC + 1] + (c - this.maxC - 1) * 64;
-              const w = this.colPx(c);
-              return base + Math.min(off / EMU_PER_PX, w || 0);
-            };
-            const rowY = (r0, off) => {
-              const r = r0 + 1;
-              const base = r <= this.maxR + 1 ? this.rowTop[r] : this.rowTop[this.maxR + 1] + (r - this.maxR - 1) * 20;
-              const hh = this.rowPx(r);
-              return base + Math.min(off / EMU_PER_PX, hh || 0);
-            };
-            const df = this.wb.defaultFont || {};
-            for (const d of sh.drawings) {
-              if (this.dead) return;
-              let box;
-              if (d.kind === 'absoluteAnchor' && d.pos && d.ext) {
-                box = { x: this.rhW + d.pos.x / EMU_PER_PX, y: this.hdrH + d.pos.y / EMU_PER_PX, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
-              } else if (d.from) {
-                const x1 = colX(d.from.c, d.from.cOff), y1 = rowY(d.from.r, d.from.rOff);
-                if (d.kind === 'twoCellAnchor' && d.to) box = { x: x1, y: y1, w: colX(d.to.c, d.to.cOff) - x1, h: rowY(d.to.r, d.to.rOff) - y1 };
-                else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
-              }
-              if (!box || box.w <= 0 || box.h <= 0) continue;
-              try {
-                const el = await Dml.render(d.node, box, Object.assign({ defaultSz: 11, defaultFont: df.name }, d.ctx));
-                if (el && !this.dead) this.draw.appendChild(el);
-              } catch (e) { /* 1 つの図が壊れていても他は描く */ }
-            }
-          }
+export class SheetView {
+  constructor(wb, sh, scroller) {
+    this.wb = wb;
+    this.sh = sh;
+    this.scroller = scroller;
+    this.id = 'ocs' + (++sheetSeq);
+    this.rulesDone = new Set();
+    this.rules = [];
+    this.next = 0;
+    this.busy = false;
+    this.dead = false;
+    this._onScroll = () => this._maybeMore();
+  }
+  destroy() {
+    this.dead = true;
+    this.scroller.removeEventListener('scroll', this._onScroll);
+  }
+  // 組み立てた要素を返す (中身の大部分は後から足していく)
+  async build(drawCtx) {
+    const wb = this.wb, sh = this.sh;
+    const df = wb.defaultFont || { name: 'ＭＳ Ｐゴシック', sz: 11 };
+    this.mdw = maxDigitWidth(df.name, df.sz);
+    const defRowPx = Math.round(ptToPx(sh.defRowHt || defaultRowPt(df.name, df.sz)));
+    const defColPx = sh.defColW ? Math.round(sh.defColW * this.mdw) : Math.round((sh.baseColW + 0.43) * this.mdw + 5);
+    // 列の情報 (幅・非表示・列の書式)
+    const colInfo = new Map();
+    for (const c of sh.cols) {
+      // 【修正 0.185】min が 0 以下 (負の数) だと上の打ち切りが効かず、何兆回も回った
+      for (let k = Math.max(1, c.min); k <= c.max && k <= 16384; k++) {
+        if (k > 2048 && c.max - c.min > 4096) break;   // 「全列」指定は先頭だけ見れば足りる
+        colInfo.set(k, c);
+      }
+    }
+    this.colInfo = colInfo;
+    this.colPx = (c) => {
+      const ci = colInfo.get(c);
+      if (ci && (ci.hidden)) return 0;
+      if (ci && ci.width !== null && ci.width !== undefined) return Math.round(ci.width * this.mdw);
+      return defColPx;
+    };
+    this.rowPx = (r) => {
+      const ri = sh.rows.get(r);
+      if (ri && ri.hidden) return 0;
+      if (sh.zeroHeight && !(ri && ri.ht)) return 0;
+      if (ri && ri.ht !== null && ri.ht !== undefined) return Math.round(ptToPx(ri.ht));
+      return defRowPx;
+    };
+    // 使われている範囲 (値のあるセル・塗りや罫線のあるセル・結合・図)
+    let maxR = 0, maxC = 0;
+    const visibleStyle = (s) => {
+      const x = wb.xfs[s];
+      return x && (x.fill || (x.border && (x.border.l || x.border.r || x.border.t || x.border.b)));
+    };
+    for (const [r, row] of sh.rows) {
+      for (const [c, cell] of row.cells) {
+        if ((cell.v !== null && cell.v !== '') || visibleStyle(cell.s)) {
+          if (r > maxR) maxR = r;
+          if (c > maxC) maxC = c;
         }
+      }
+    }
+    for (const m of sh.merges) { maxR = Math.max(maxR, m.r2); maxC = Math.max(maxC, m.c2); }
+    for (const d of sh.drawings) {
+      const e = d.to || d.from;
+      if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); }
+    }
+    this.cut = maxC > 1024;
+    maxC = Math.min(maxC, 1024);
+    // 【修正 0.185】行も Excel の最大 (1,048,576 行) で抑える。0.184 は行番号や結合の範囲に
+    // とても大きな値 (例: r="2000000000") が書かれていると、その数だけ行を並べようとして固まった。
+    maxR = Math.min(maxR, 1048576);
+    this.maxR = maxR;
+    this.maxC = maxC;
+    // 見える行・列と、その位置 (px)
+    const vc = [], colLeft = [0];
+    this.rhW = Math.max(32, 12 + String(maxR || 1).length * 8);
+    this.hdrH = 20;
+    let x = this.rhW;
+    for (let c = 1; c <= maxC; c++) {
+      const w = this.colPx(c);
+      colLeft[c] = x;
+      if (w > 0) vc.push(c);
+      x += w;
+    }
+    colLeft[maxC + 1] = x;
+    this.totalW = x;
+    const vr = [], rowTop = [0];
+    let y = this.hdrH;
+    for (let r = 1; r <= maxR; r++) {
+      const hh = this.rowPx(r);
+      rowTop[r] = y;
+      if (hh > 0) vr.push(r);
+      y += hh;
+    }
+    rowTop[maxR + 1] = y;
+    this.totalH = y;
+    this.vc = vc;
+    this.vr = vr;
+    this.colLeft = colLeft;
+    this.rowTop = rowTop;
+    this.vcIdx = new Map(vc.map((c, i) => [c, i]));
+    this.nextCol = new Map();
+    for (let i = 0; i < vc.length; i++) this.nextCol.set(vc[i], vc[i + 1] || 0);
+    this.nextRow = new Map();
+    for (let i = 0; i < vr.length; i++) this.nextRow.set(vr[i], vr[i + 1] || 0);
+    // 結合
+    this.mergeAt = new Map();
+    this.covered = new Set();
+    const K = (r, c) => r * 16385 + c;
+    this.K = K;
+    for (const m of sh.merges) {
+      if (m.r2 - m.r1 > 100000 || m.c2 - m.c1 > 2000) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
+      const rs = vr.filter(r => r >= m.r1 && r <= m.r2), cs = vc.filter(c => c >= m.c1 && c <= Math.min(m.c2, maxC));
+      if (!rs.length || !cs.length) continue;
+      this.mergeAt.set(K(rs[0], cs[0]), { rs: rs.length, cs: cs.length, m, r0: rs[0], c0: cs[0], rl: rs[rs.length - 1], cl: cs[cs.length - 1] });
+      for (const r of rs) for (const c of cs) if (r !== rs[0] || c !== cs[0]) this.covered.add(K(r, c));
+    }
+    // 固定 (ウィンドウ枠の固定)
+    this.frozenR = sh.freeze ? sh.freeze.rows : 0;
+    this.frozenC = sh.freeze ? sh.freeze.cols : 0;
+
+    // 器
+    const root = h('div', 'ocs-root ' + this.id);
+    this.styleEl = h('style');
+    root.appendChild(this.styleEl);
+    if (this.cut) root.appendChild(h('div', 'oc-note', '列が多いため、1,024 列目 (' + colName(1024) + ' 列) までを表示しています。'));
+    const wrap = h('div', 'ocs-wrap');
+    wrap.style.width = this.totalW + 'px';
+    wrap.style.minHeight = this.totalH + 'px';
+    wrap.style.fontFamily = fontStack([df.name]);
+    wrap.style.fontSize = (df.sz || 11) + 'pt';
+    if (!sh.showGrid) wrap.classList.add('ocs-nogrid');
+    const tbl = h('table', 'ocs-grid');
+    tbl.style.width = this.totalW + 'px';
+    const cg = h('colgroup');
+    const c0 = h('col');
+    c0.style.width = this.rhW + 'px';
+    cg.appendChild(c0);
+    for (const c of vc) { const e = h('col'); e.style.width = this.colPx(c) + 'px'; cg.appendChild(e); }
+    tbl.appendChild(cg);
+    const thead = h('thead');
+    const htr = h('tr');
+    htr.style.height = this.hdrH + 'px';
+    htr.appendChild(h('th', 'ocs-corner'));
+    for (const c of vc) {
+      const th = h('th', 'ocs-ch', colName(c));
+      if (c <= this.frozenC) th.classList.add('ocs-fz');
+      htr.appendChild(th);
+    }
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+    this.tbody = h('tbody');
+    tbl.appendChild(this.tbody);
+    wrap.appendChild(tbl);
+    this.draw = h('div', 'ocs-draw');
+    wrap.appendChild(this.draw);
+    root.appendChild(wrap);
+    this.root = root;
+    this.wrap = wrap;
+    // 固定する列の左端 (行見出しの右から)
+    this.fzLeft = new Map();
+    let fl = this.rhW;
+    for (const c of vc) { if (c > this.frozenC) break; this.fzLeft.set(c, fl); fl += this.colPx(c); }
+    this.fzTop = new Map();
+    let ft = this.hdrH;
+    for (const r of vr) { if (r > this.frozenR) break; this.fzTop.set(r, ft); ft += this.rowPx(r); }
+    if (!maxR || !maxC) {
+      const empty = h('div', 'oc-note', 'このシートには何も入っていません。');
+      root.insertBefore(empty, wrap);
+      wrap.style.display = 'none';
+    }
+    this.drawCtx = drawCtx;
+    return root;
+  }
+  // 画面に入れた後に呼ぶ。最初の分の行を組み、図を置き、以降はスクロールに合わせて足す。
+  async start() {
+    if (this.dead) return;   // 【追加 0.212】destroy 済みなら登録しない
+    this._renderChunk(true);
+    this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
+    await this._placeDrawings();
+    this._maybeMore();
+  }
+  _maybeMore() {
+    if (this.dead || this.busy || this.next >= this.vr.length) return;
+    const last = this.tbody.lastElementChild;
+    const sr = this.scroller.getBoundingClientRect();
+    const lb = last ? last.getBoundingClientRect().bottom : sr.top;
+    if (lb > sr.bottom + Math.max(800, sr.height * 1.5)) return;
+    this.busy = true;
+    requestAnimationFrame(() => {
+      this.busy = false;
+      if (this.dead) return;
+      this._renderChunk(false);
+      this._maybeMore();
+    });
+  }
+  _renderChunk(firstChunk) {
+    const vc = this.vc;
+    const budget = firstChunk ? 6000 : 12000;
+    const perRow = Math.max(1, vc.length);
+    let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / perRow));
+    const frag = document.createDocumentFragment();
+    const end = Math.min(this.vr.length, this.next + n);
+    for (let i = this.next; i < end; i++) frag.appendChild(this._row(this.vr[i]));
+    this.next = end;
+    this.tbody.appendChild(frag);
+    if (this.rules.length) {
+      this.styleEl.textContent += this.rules.join('\n') + '\n';
+      this.rules = [];
+    }
+  }
+  // 書式番号ごとの CSS (書体・色・塗り) は 1 回だけ作る
+  _cls(s) {
+    if (!this.rulesDone.has(s)) {
+      this.rulesDone.add(s);
+      const x = this.wb.xfs[s];
+      const d = [];
+      if (x && x.font) {
+        const fo = x.font;
+        if (fo.name) d.push('font-family:' + fontStack([fo.name]));
+        if (fo.sz) d.push('font-size:' + fo.sz + 'pt');
+        if (fo.b) d.push('font-weight:bold');
+        if (fo.i) d.push('font-style:italic');
+        const deco = [];
+        if (fo.u) deco.push('underline');
+        if (fo.strike) deco.push('line-through');
+        if (deco.length) d.push('text-decoration:' + deco.join(' ') + (fo.u === 'double' ? ';text-decoration-style:double' : ''));
+        if (fo.color) d.push('color:' + fo.color);
+      }
+      if (x && x.fill) d.push('background-color:' + x.fill);
+      if (d.length) this.rules.push('.' + this.id + ' .x' + s + '{' + d.join(';') + '}');
+    }
+    return 'x' + s;
+  }
+  _cell(r, c) {
+    const row = this.sh.rows.get(r);
+    return row ? row.cells.get(c) : undefined;
+  }
+  _xfIndex(r, c) {
+    const cell = this._cell(r, c);
+    if (cell) return cell.s;
+    const row = this.sh.rows.get(r);
+    if (row && row.s !== null && row.s !== undefined) return row.s;
+    const ci = this.colInfo.get(c);
+    return ci && ci.s ? ci.s : 0;
+  }
+  _xf(r, c) {
+    return this.wb.xfs[this._xfIndex(r, c)] || this.wb.xfs[0];
+  }
+  _empty(r, c) {
+    const cell = this._cell(r, c);
+    return !cell || cell.v === null || cell.v === '';
+  }
+  _row(r) {
+    const tr = h('tr');
+    const rh = this.rowPx(r);
+    tr.style.height = rh + 'px';
+    const th = h('th', 'ocs-rh', String(r));
+    if (r <= this.frozenR) { th.classList.add('ocs-fz'); th.style.top = this.fzTop.get(r) + 'px'; }
+    tr.appendChild(th);
+    const K = this.K;
+    const sh = this.sh;
+    for (const c of this.vc) {
+      const key = K(r, c);
+      if (this.covered.has(key)) continue;
+      const merge = this.mergeAt.get(key);
+      const cell = merge ? this._cell(merge.m.r1, merge.m.c1) : this._cell(r, c);
+      const s = merge ? this._xfIndex(merge.m.r1, merge.m.c1) : this._xfIndex(r, c);
+      const xf = this.wb.xfs[s] || this.wb.xfs[0];
+      const td = h('td', this._cls(s));
+      let hPx = rh, wPx = this.colPx(c);
+      let rightC = c, bottomR = r;
+      if (merge) {
+        if (merge.rs > 1) td.rowSpan = merge.rs;
+        if (merge.cs > 1) td.colSpan = merge.cs;
+        hPx = this.rowTop[merge.rl] + this.rowPx(merge.rl) - this.rowTop[merge.r0];
+        wPx = this.colLeft[merge.cl] + this.colPx(merge.cl) - this.colLeft[merge.c0];
+        rightC = merge.cl;
+        bottomR = merge.rl;
+      }
+      // 罫線 (右と下。左端の列・先頭の行だけは左と上も)
+      const b = xf.border;
+      const nc = this.nextCol.get(rightC), nr = this.nextRow.get(bottomR);
+      const rEdge = (merge ? this._xf(merge.r0, rightC).border : b);
+      const re = (rEdge && rEdge.r) || (nc ? (this._xf(r, nc).border || {}).l : null);
+      const bEdge = (merge ? this._xf(bottomR, merge.c0).border : b);
+      const be = (bEdge && bEdge.b) || (nr ? (this._xf(nr, c).border || {}).t : null);
+      if (re) td.style.borderRight = borderCss(re);
+      else {
+        const fc = xf.fill || (nc ? this._xf(r, nc).fill : null);
+        if (fc) td.style.borderRightColor = fc;
+      }
+      if (be) td.style.borderBottom = borderCss(be);
+      else {
+        const fc = xf.fill || (nr ? this._xf(nr, c).fill : null);
+        if (fc) td.style.borderBottomColor = fc;
+      }
+      if (b && b.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
+      if (b && b.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
+      // 固定
+      const fzr = r <= this.frozenR, fzc = c <= this.frozenC;
+      if (fzr || fzc) {
+        td.classList.add('ocs-fzc');
+        if (fzr) td.style.top = this.fzTop.get(r) + 'px';
+        if (fzc) td.style.left = this.fzLeft.get(c) + 'px';
+        if (fzr && fzc) td.style.zIndex = '3';
+      }
+      if (cell && cell.v !== null && cell.v !== '') this._content(td, cell, xf, r, c, hPx, wPx, merge, sh);
+      tr.appendChild(td);
+    }
+    return tr;
+  }
+  _content(td, cell, xf, r, c, hPx, wPx, merge, sh) {
+    const al = xf.align || {};
+    let txt = '', color = null;
+    const fmt = xf.fmt || 'General';
+    if (cell.t === 's') {
+      txt = String(cell.v);
+      if (fmt !== 'General' && fmt !== '@') { const o = safeFormat(txt, fmt); txt = o.text; color = o.color; }
+    } else if (cell.t === 'b') txt = cell.v ? 'TRUE' : 'FALSE';
+    else if (cell.t === 'e') txt = String(cell.v);
+    else if (typeof cell.v === 'number') {
+      if (cell.v === 0 && !sh.showZeros) return;
+      const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: Math.floor(wPx / this.mdw) });
+      txt = o.text;
+      color = o.color;
+    } else txt = String(cell.v);
+    let ha = al.h || 'general';
+    if (ha === 'general') ha = cell.t === 's' ? 'left' : (cell.t === 'b' || cell.t === 'e' ? 'center' : 'right');
+    if (ha === 'centerContinuous') ha = 'center';
+    if (ha === 'fill') ha = 'left';
+    const va = al.v || 'bottom';
+    const wrap = !!al.wrap || ha === 'justify' || ha === 'distributed' || va === 'justify' || va === 'distributed';
+    const div = h('div', 'cv');
+    div.style.height = Math.max(0, hPx - 1) + 'px';
+    div.style.alignItems = va === 'top' ? 'flex-start' : (va === 'center' ? 'center' : (va === 'bottom' ? 'flex-end' : 'stretch'));
+    div.style.justifyContent = ha === 'center' ? 'center' : (ha === 'right' ? 'flex-end' : 'flex-start');
+    const span = h('span', wrap ? 'w' : null);
+    const link = sh.links.get(r + ',' + c);
+    const holder = link ? (() => { const a = h('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
+    if (cell.rich && cell.t === 's' && txt === String(cell.v)) {
+      for (const run of cell.rich) {
+        const rs = h('span', null, run.text);
+        const fo = run.font;
+        if (fo) {
+          if (fo.name) rs.style.fontFamily = fontStack([fo.name]);
+          if (fo.sz) rs.style.fontSize = fo.sz + 'pt';
+          rs.style.fontWeight = fo.b ? 'bold' : 'normal';
+          rs.style.fontStyle = fo.i ? 'italic' : 'normal';
+          const deco = [];
+          if (fo.u) deco.push('underline');
+          if (fo.strike) deco.push('line-through');
+          rs.style.textDecoration = deco.length ? deco.join(' ') : 'none';
+          if (fo.color) rs.style.color = fo.color;
+          if (fo.va) { rs.style.verticalAlign = fo.va === 'superscript' ? 'super' : 'sub'; rs.style.fontSize = 'smaller'; }
+        }
+        holder.appendChild(rs);
+      }
+    } else holder.appendChild(document.createTextNode(txt));
+    if (color) span.style.color = color;
+    if (wrap) span.style.textAlign = ha === 'justify' || ha === 'distributed' ? 'justify' : ha;
+    if (al.indent) {
+      const ip = Math.round(al.indent * this.mdw * 1.3);
+      if (ha === 'right') span.style.paddingRight = ip + 'px'; else span.style.paddingLeft = ip + 'px';
+    }
+    // 文字の向き
+    const rot = al.rot || 0;
+    if (rot === 255) { span.style.writingMode = 'vertical-rl'; span.style.textOrientation = 'upright'; }
+    else if (rot > 0 && rot <= 180) {
+      const deg = rot <= 90 ? -rot : rot - 90;
+      span.style.transform = 'rotate(' + deg + 'deg)';
+      span.style.whiteSpace = 'nowrap';
+    }
+    // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
+    if (!wrap && !merge && cell.t === 's' && !rot) {
+      const avail = (dir) => {
+        let w = 0, cc = c;
+        for (let k = 0; k < 64; k++) {
+          cc = this.vc[this.vcIdx.get(cc) + dir];
+          if (!cc || !this._empty(r, cc) || this.covered.has(this.K(r, cc)) || this.mergeAt.has(this.K(r, cc))) break;
+          w += this.colPx(cc);
+        }
+        return w;
+      };
+      let left = 0, right = 0;
+      if (ha === 'left') right = avail(1);
+      else if (ha === 'right') left = avail(-1);
+      else if (ha === 'center') { const m = Math.min(avail(1), avail(-1)); left = m; right = m; }
+      if (left || right) {
+        td.classList.add('ov');
+        div.style.width = (wPx + left + right) + 'px';
+        if (left) div.style.marginLeft = (-left) + 'px';
+      }
+    }
+    div.appendChild(span);
+    td.appendChild(div);
+  }
+  async _placeDrawings() {
+    const sh = this.sh;
+    if (!sh.drawings.length) return;
+    const colX = (c0, off) => {
+      const c = c0 + 1;
+      const base = c <= this.maxC + 1 ? this.colLeft[c] : this.colLeft[this.maxC + 1] + (c - this.maxC - 1) * 64;
+      const w = this.colPx(c);
+      return base + Math.min(off / EMU_PER_PX, w || 0);
+    };
+    const rowY = (r0, off) => {
+      const r = r0 + 1;
+      const base = r <= this.maxR + 1 ? this.rowTop[r] : this.rowTop[this.maxR + 1] + (r - this.maxR - 1) * 20;
+      const hh = this.rowPx(r);
+      return base + Math.min(off / EMU_PER_PX, hh || 0);
+    };
+    const df = this.wb.defaultFont || {};
+    for (const d of sh.drawings) {
+      if (this.dead) return;
+      let box;
+      if (d.kind === 'absoluteAnchor' && d.pos && d.ext) {
+        box = { x: this.rhW + d.pos.x / EMU_PER_PX, y: this.hdrH + d.pos.y / EMU_PER_PX, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
+      } else if (d.from) {
+        const x1 = colX(d.from.c, d.from.cOff), y1 = rowY(d.from.r, d.from.rOff);
+        if (d.kind === 'twoCellAnchor' && d.to) box = { x: x1, y: y1, w: colX(d.to.c, d.to.cOff) - x1, h: rowY(d.to.r, d.to.rOff) - y1 };
+        else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
+      }
+      if (!box || box.w <= 0 || box.h <= 0) continue;
+      try {
+        const el = await Dml.render(d.node, box, Object.assign({ defaultSz: 11, defaultFont: df.name }, d.ctx));
+        if (el && !this.dead) this.draw.appendChild(el);
+      } catch (e) { /* 1 つの図が壊れていても他は描く */ }
+    }
+  }
+}

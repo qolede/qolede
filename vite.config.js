@@ -35,9 +35,9 @@ function qoledeAssemble() {
 // ファイルの間で名前を import し合わず、同じ有効範囲のまま使う。
 // 行頭 6 字下げのトップレベルの宣言 (class・function・const・let) を、すべて export する。
 //   (src/cad-engine/ は 0.288〜0.292 はこの形。0.293 からファイルごとの本当のモジュール)
-//   virtual:qd-office-core  … src/office-core/ (0.291 から)
+//   (src/office-core/ は 0.291〜0.295 はこの形。0.296 からファイルごとの本当のモジュール)
 //   virtual:qd-app          … src/app/ (0.292 から。即時実行関数 1 つで、export するものは無い)
-const CONCAT = { 'virtual:qd-office-core': 'office-core', 'virtual:qd-app': 'app' };
+const CONCAT = { 'virtual:qd-app': 'app' };
 function concatModules() {
   return {
     name: 'qolede-concat-modules',

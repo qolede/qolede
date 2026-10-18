@@ -1,639 +1,639 @@
-        // -------------------------------------------------------------------------------------------------
-        // 【追加 0.260】一太郎文書の書式 (一太郎文書ファイル解析フォルダの jtd_ezpz.js を移した)
-        //
-        // 移植元: ezpzfile/ezpzfile-jtd (https://github.com/ezpzfile/ezpzfile-jtd) の
-        //   engine/crates/ezpzjtd-core/src/{ssmg,text,style,doc,page}.rs と形式資料 docs/spec/JTD-FORMAT.md。
-        //   Copyright (c) 2026 EZPZ File (https://ezpzfile.com) — MIT License (許諾の全文はファイルの末尾の注釈)。
-        // 読むもの:
-        //   1. /DocumentText のブロック格納庫 (SsmgV.01) を、末尾のディレクトリにしたがって正しい順に組み立て直す
-        //      (大きい文書の QLSTV.01 のピース分割も)。normalize は Jtd.parse にそのまま渡せる一続きの形を返す
-        //   2. 文字の書式 (本文の後ろの書式イベント列): 太字・斜体・大きさ・下線・色・傍点
-        //   3. 段落の書式 (行ヘッダ 0x0010 の TLV): 揃え・字下げ、罫線の行 (0x8F) とセル (0x0030) から表の列の位置
-        //   4. 用紙・余白・字数・行数 (/DocumentViewStyles)
-        // 書き方は jtd_ezpz.js と比べやすいように、なるべくそのまま写した (フォント表と HTML の出力は使わないので外した)。
-        // -------------------------------------------------------------------------------------------------
-        const JtdX = (() => {
-          const be32 = (b, o) => (o + 4 <= b.length ? ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0 : null);
-          const be16 = (b, o) => (o + 2 <= b.length ? (b[o] << 8) | b[o + 1] : null);
-          const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
-          function toUnits(b) {
-            const n = b.length >> 1, u = new Uint16Array(n);
-            for (let i = 0; i < n; i++) u[i] = (b[2 * i] << 8) | b[2 * i + 1];
-            return u;
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.260】一太郎文書の書式 (一太郎文書ファイル解析フォルダの jtd_ezpz.js を移した)
+//
+// 移植元: ezpzfile/ezpzfile-jtd (https://github.com/ezpzfile/ezpzfile-jtd) の
+//   engine/crates/ezpzjtd-core/src/{ssmg,text,style,doc,page}.rs と形式資料 docs/spec/JTD-FORMAT.md。
+//   Copyright (c) 2026 EZPZ File (https://ezpzfile.com) — MIT License (許諾の全文はファイルの末尾の注釈)。
+// 読むもの:
+//   1. /DocumentText のブロック格納庫 (SsmgV.01) を、末尾のディレクトリにしたがって正しい順に組み立て直す
+//      (大きい文書の QLSTV.01 のピース分割も)。normalize は Jtd.parse にそのまま渡せる一続きの形を返す
+//   2. 文字の書式 (本文の後ろの書式イベント列): 太字・斜体・大きさ・下線・色・傍点
+//   3. 段落の書式 (行ヘッダ 0x0010 の TLV): 揃え・字下げ、罫線の行 (0x8F) とセル (0x0030) から表の列の位置
+//   4. 用紙・余白・字数・行数 (/DocumentViewStyles)
+// 書き方は jtd_ezpz.js と比べやすいように、なるべくそのまま写した (フォント表と HTML の出力は使わないので外した)。
+// -------------------------------------------------------------------------------------------------
+export const JtdX = (() => {
+  const be32 = (b, o) => (o + 4 <= b.length ? ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0 : null);
+  const be16 = (b, o) => (o + 2 <= b.length ? (b[o] << 8) | b[o + 1] : null);
+  const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
+  function toUnits(b) {
+    const n = b.length >> 1, u = new Uint16Array(n);
+    for (let i = 0; i < n; i++) u[i] = (b[2 * i] << 8) | b[2 * i + 1];
+    return u;
+  }
+  function concat(parts) {
+    let n = 0;
+    for (const p of parts) n += p.length;
+    const out = new Uint8Array(n);
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+  // ---- 1. SsmgV.01 (整数はビッグエンディアン)
+  //   "SsmgV.01" | u32 サブ数 | u32 ブロックサイズ(256) | u32 ブロック数 | ブロック…
+  //   ディレクトリ: サブごとに u32 番号 | u32 0 | u32 バイト長 | u32 n | u32 n | u32 ブロック番号×n。形が合わなければ null
+  function substreams(b) {
+    if (b.length < 20 || ascii(b, 0, 8) !== 'SsmgV.01') return null;
+    const subCount = be32(b, 8), blockSize = be32(b, 12), blockCount = be32(b, 16);
+    if (!blockSize || !subCount || subCount > 4096) return null;
+    const dir = 20 + blockSize * blockCount;
+    if (dir > b.length) return null;
+    // 【変更 0.280】宣言の長さだけを先に確保して、要る分だけ写す (コードレビュー_0279 の Codex R1)。
+    // 0.279 までは、指されたブロックを全部つないでから切っていたので、同じブロックを何度も指す細工した文書で、
+    // 入力の何千倍もの大きさを確保しにいった。宣言の長さがブロックの合計を超える・範囲外のブロックを指す・
+    // 足りない・全体で入力の 8 倍 (少なくとも 1 MB) を超えるものは、ブロック格納庫として読まない (null。
+    // normalize は元のバイト列を返し、0.259 までと同じ読み方になる)
+    const out = [];
+    const limit = Math.max(b.length * 8, 1 << 20);
+    let total = 0;
+    let o = dir;
+    for (let s = 0; s < subCount; s++) {
+      const len = be32(b, o + 8), n = be32(b, o + 12);
+      if (len === null || n === null || o + 20 + n * 4 > b.length) return null;
+      if (len > n * blockSize) return null;
+      total += len;
+      if (total > limit) return null;
+      const buf = new Uint8Array(len);
+      let w = 0;
+      for (let k = 0; k < n && w < len; k++) {
+        const id = be32(b, o + 20 + k * 4);
+        if (id >= blockCount) return null;
+        const st = 20 + id * blockSize;
+        const part = b.subarray(st, Math.min(st + blockSize, st + (len - w), b.length));
+        buf.set(part, w);
+        w += part.length;
+      }
+      if (w < len) return null;
+      out.push(buf);
+      o += 20 + n * 4;
+    }
+    return out;
+  }
+  // 本文のピース [{ units, style }]。サブストリーム 0 が TextV.01 なら 1 ピース、QLSTV.01 ならピースの一覧
+  function pieces(b) {
+    const subs = substreams(b);
+    if (!subs || !subs.length) return null;
+    const head = subs[0];
+    const piece = (d, n) => {
+      const end = Math.min(n * 2, d.length & ~1);
+      return { units: toUnits(d.subarray(0, end)), style: d.subarray(end) };
+    };
+    if (head.length >= 12 && ascii(head, 0, 8) === 'TextV.01') return [piece(head.subarray(12), be32(head, 8))];
+    if (head.length >= 12 && ascii(head, 0, 8) === 'QLSTV.01') {
+      const count = be32(head, 8), out = [];
+      // 【追加 0.280】同じサブストリームを何度も指しても、本文の合計は入力の 8 倍 (少なくとも 1 MB) まで (Codex R1)
+      const limit = Math.max(b.length * 8, 1 << 20);
+      let total = 0;
+      for (let k = 0; k < count; k++) {
+        const n = be32(head, 12 + k * 8), si = be32(head, 16 + k * 8);
+        if (n === null || si === null || !subs[si]) break;
+        total += Math.min(n * 2, subs[si].length);
+        if (total > limit) return null;
+        out.push(piece(subs[si], n));
+      }
+      return out;
+    }
+    return null;
+  }
+  function documentUnits(b) {
+    const ps = pieces(b);
+    if (!ps) return null;
+    let total = 0;
+    for (const p of ps) total += p.units.length;
+    const units = new Uint16Array(total);
+    let o = 0;
+    for (const p of ps) { units.set(p.units, o); o += p.units.length; }
+    return { units, pieces: ps };
+  }
+  // Jtd.parse にそのまま渡せる一続きの DocumentText (ヘッダ 20 バイト + "TextV.01" + u32 字数 + 本文 + 書式列)。
+  // ブロック格納庫として読めないときは元のバイト列を返す (0.259 までと同じ読み方になる)
+  function normalize(b) {
+    const d = documentUnits(b);
+    if (!d) return b;
+    const n = d.units.length;
+    const style = d.pieces.length === 1 ? d.pieces[0].style : new Uint8Array(0);
+    const out = new Uint8Array(32 + n * 2);
+    const blocks = Math.ceil((12 + n * 2 + style.length) / 256);
+    out.set([0x53, 0x73, 0x6d, 0x67, 0x56, 0x2e, 0x30, 0x31, 0, 0, 0, 1, 0, 0, 1, 0], 0);
+    out[16] = (blocks >>> 24) & 255; out[17] = (blocks >>> 16) & 255; out[18] = (blocks >>> 8) & 255; out[19] = blocks & 255;
+    out.set([0x54, 0x65, 0x78, 0x74, 0x56, 0x2e, 0x30, 0x31], 20);
+    out[28] = (n >>> 24) & 255; out[29] = (n >>> 16) & 255; out[30] = (n >>> 8) & 255; out[31] = n & 255;
+    for (let i = 0; i < n; i++) { out[32 + 2 * i] = d.units[i] >> 8; out[33 + 2 * i] = d.units[i] & 255; }
+    return style.length ? concat([out, style]) : out;
+  }
+  // ---- 2. 文字の書式。書式イベント列 (00 n = n 字そのまま、FE (id len 値)* FF 00 = 1 字分の変更) → [{ start, len, raw }]
+  const ATTR_ON = 0x80000000, ATTR_UNDERLINE = 0x10, ATTR_BASELINE = 0x1000;
+  function styleSpans(b, unitCount, offset) {
+    const spans = [];
+    let state = new Map(), pos = 0;
+    const push = (n) => {
+      if (n <= 0) return;
+      const last = spans[spans.length - 1];
+      if (last && last.raw === state && last.start + last.len === offset + pos) last.len += n;
+      else spans.push({ start: offset + pos, len: n, raw: state });
+      pos += n;
+    };
+    let i = 0;
+    outer: while (i < b.length) {
+      const c = b[i];
+      if (c === 0x00) {
+        const n = be32(b, i + 1);
+        if (n === null) break;
+        push(n);
+        i += 5;
+      } else if (c === 0xfe) {
+        i++;
+        const next = new Map(state);
+        while (i + 1 < b.length && b[i] !== 0xff) {
+          const id = b[i], len = b[i + 1];
+          if (i + 2 + len > b.length) break outer;
+          let v = 0;
+          for (let k = 0; k < len; k++) v = ((v << 8) | b[i + 2 + k]) >>> 0;
+          next.set(id, v);
+          i += 2 + len;
+        }
+        if (b[i] !== 0xff || b[i + 1] !== 0x00) break;
+        i += 2;
+        state = next;
+        push(1);
+      } else break;
+    }
+    if (pos < unitCount) push(unitCount - pos);
+    return spans;
+  }
+  function styleMap(spans) {
+    return function at(unit) {
+      let lo = 0, hi = spans.length;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (spans[m].start + spans[m].len <= unit) lo = m + 1;
+        else hi = m;
+      }
+      const s = spans[lo];
+      return s && s.start <= unit ? s.raw : null;
+    };
+  }
+  const flagOn = (flags, shift) => (flags & ATTR_ON) !== 0 && ((flags >>> shift) & 3) % 3 !== 0;
+  // 生の書式 → 見た目。id 20 の最上位ビットが立っていないと 2〜19 は無効。id 2 = 大きさ (1/100 mm)、13 = 下線、15 = 色 (BBGGRR)
+  function charStyle(raw) {
+    const s = {};
+    if (!raw) return s;
+    const flags = raw.get(20) || 0;
+    const on = (flags & ATTR_ON) !== 0;
+    const g = (k) => (on && raw.has(k) ? raw.get(k) : null);
+    if (flagOn(flags, 26)) s.bold = true;
+    if (flagOn(flags, 28)) s.italic = true;
+    const size = g(2);
+    if (size > 0) s.sizePt = Math.round((size / 35.2778) * 2) / 2;
+    const font = g(3);   // 【追加 0.261】書体の番号 (/Font の項目の番号)
+    if (font !== null && font !== 0xffff) s.font = font;
+    const ul = g(13);
+    if (ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
+    const col = g(15);
+    if (col !== null && col !== 0xffffffff && col !== 0) {
+      const hex = (v) => v.toString(16).padStart(2, '0');
+      s.color = '#' + hex(col & 255) + hex((col >>> 8) & 255) + hex((col >>> 16) & 255);
+    }
+    const bl = g(19);
+    if (bl !== null && flags & ATTR_BASELINE) {
+      const v = bl & 0x8000 ? (bl & 0xffff) - 0x10000 : bl & 0xffff;
+      if (v) s.baseline = v;
+    }
+    if (flags & ATTR_ON && ((flags >>> 24) & 3) >= 2) s.emphasis = ((flags >>> 24) & 3) === 2 ? 'over' : 'under';
+    return s;
+  }
+  const sameLook = (a, b) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&
+    a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font;   // 【変更 0.261】書体も
+  // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
+  //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
+  const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
+  const PARA_END = 0x0a, PAGE_BREAK = 0x0c, ROW_END = 0x0e;
+  const isControl = (u) => u < 0x20 || (u >= 0x7f && u <= 0x9f);
+  const isTextControl = (u) => u === 0x09;
+  function utf16(u, a, b) {
+    let s = '';
+    for (let i = a; i < b; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, Math.min(b, i + 4096)));
+    return s;
+  }
+  function tokenize(u) {
+    const out = [];
+    let i = 0;
+    while (i < u.length) {
+      const w = u[i];
+      if (w === REC && i + 2 < u.length) {
+        const cls = u[i + 1], len = u[i + 2];
+        if (cls === 0x0001 && len >= 3 && i + len <= u.length && u[i + len - 1] === INLINE_TEXT) {
+          const ts = i + len;
+          let k = ts;
+          while (k < u.length && u[k] !== INLINE_END && u[k] !== REC) k++;
+          const tok = { kind: 'inline', start: i, textStart: ts, a: u[i + 4] || 0, b: u[i + 5] || 0, text: utf16(u, ts, k) };
+          if (k < u.length && u[k] === INLINE_END) {
+            const flen = u[k + 1] || 0;
+            i = flen >= 2 && k + flen <= u.length && u[k + flen - 1] === TEXT_START ? k + flen : k + 1;
+          } else i = k;
+          tok.end = i;
+          out.push(tok);
+          continue;
+        }
+        if (len >= 7 && i + len <= u.length && u[i + len - 1] === TEXT_START && u[i + len - 2] === cls && u[i + len - 4] === len) {
+          out.push({ kind: 'record', start: i, end: i + len, cls, payload: u.subarray(i + 3, i + len - 4) });
+          i += len;
+          continue;
+        }
+      }
+      if (isControl(w) && !isTextControl(w)) {
+        if (w !== TEXT_START) out.push({ kind: 'ctrl', start: i, code: w });
+        i++;
+        continue;
+      }
+      const s = i;
+      while (i < u.length && (!isControl(u[i]) || isTextControl(u[i]))) i++;
+      out.push({ kind: 'text', start: s, text: utf16(u, s, i) });
+    }
+    return out;
+  }
+  // 行ヘッダ (class 0x0010) の TLV。0x24 揃え (0 左 / 1 中央 / 2 右)、0x26 字下げ、0x20 改行幅、0x8F 罫線
+  function paraTlv(p) {
+    const out = [];
+    let j = 1;
+    while (j + 1 < p.length) {
+      const tag = p[j];
+      if (tag === 0xffff) break;
+      const n = p[j + 1];
+      out.push({ tag, at: j + 2, values: Array.from(p.subarray(j + 2, Math.min(j + 2 + n, p.length))) });   // 【変更 0.261】at: 値の位置 (行ヘッダの中身の中)
+      j += 2 + n;
+    }
+    return out;
+  }
+  // インラインの種類: 001C 0001 0007 0000 a b 001D
+  const inlineKind = (a, b) => b === 0x82 ? 'ruby' : (a === 1 && b === 0) ? 'hidden' : 'visible';
+  const s16 = (v) => (v & 0x8000 ? v - 0x10000 : v);
+  function indentFromTlv(v) {
+    if (v.length < 5) return null;
+    const i = { mm: v[0] === 1, left: s16(v[1]), right: s16(v[2]), firstLeft: s16(v[3]), firstRight: s16(v[4]) };
+    return i.left || i.right || i.firstLeft || i.firstRight ? i : null;
+  }
+  // 罫線 TLV 0x8F: [幅, 0, x0] のあと 4 語 (style, a, b, dist)、最後だけ 2 語 (style, dist) のことがある
+  function parseRules(v) {
+    const x0 = v[2] || 0, rules = [];
+    let i = 3;
+    while (i + 1 < v.length) {
+      if (i + 3 < v.length) { rules.push({ style: v[i], a: v[i + 1], b: v[i + 2], dist: v[i + 3] }); i += 4; }
+      else { rules.push({ style: v[i], a: 0, b: 0, dist: v[i + 1] }); i += 2; }
+    }
+    return { x0, rules };
+  }
+  const ruled = (row) => row.rules.some((r) => r.style >= 0x10 && r.style & 3);
+  // 【追加 0.261】改行幅 (行ヘッダの TLV 0x20): (種類, 値, …)。行から次の行までの距離。
+  //   1: 0、2: 1/2、3: 1/3、4: 1/4、5: 2/3、6: 3/4、7: ルビ (標準のまま)、8: 値 × 1/100 mm、9: 標準 × 値 / 1000
+  const feedFromTlv = (v) => (v[0] >= 1 && v[0] <= 9 ? { kind: v[0], value: v[1] || 0 } : null);
+  // 【追加 0.261】罫線の線種 (仕様 §4.3)。罫線の項目の 1 語目 (style) と 3 語目 (b) の文字の書式に入っている:
+  //   id 1 縦罫の上半分、2 下半分、3 行の中央の横罫、8 行の下の横罫。2〜16 のほかは種類 1 (細線)。
+  //   v0 は TLV の値の先頭の本文の位置 (ezpzfile-jtd の doc.rs の rule_kinds)
+  function ruleKinds(at, v0, n) {
+    const get = (u, id) => { const m = at(u), k = m && m.get(id); return k >= 2 && k <= 16 ? k : 0; };
+    const out = [];
+    for (let i = 3; i + 1 < n;) {
+      const full = i + 3 < n, u = v0 + i;
+      out.push({
+        up: get(u, 1), down: get(u, 2), mid: get(u, 3), below: get(u, 8),
+        nextMid: full ? get(u + 2, 3) : 0, nextBelow: full ? get(u + 2, 8) : 0, bUp: full ? get(u + 2, 1) : 0, bDown: full ? get(u + 2, 2) : 0
+      });
+      i += full ? 4 : 2;
+    }
+    return out;
+  }
+  // 【追加 0.261】罫線の行が引く線 (格子の単位。罫線の中心)。ezpzfile-jtd の doc.rs の Row::lines を移した。
+  //   項目の中心は x0 + 1 から始まり、次の項目は a + dist + 2 先。style の 0x10/0x20 は縦罫 (0x01 上半分、0x02 下半分)、
+  //   0x04 行の中央の横罫、0x08 行の下の横罫。a はこの項目から右へ a + 1 だけ引く横罫、b は次の項目までの横罫
+  //   (b に 0x10/0x20 があるときは、この項目の横罫の右端 (中心 + a + 1) の縦罫)。
+  //   返り値: { verticals: [[x, 上半分, 下半分, 上の線種, 下の線種]], below: [[x1, x2, 線種]], middle: [[x1, x2, 線種]] } か null
+  function rowLines(x0, rules, kinds) {
+    const out = { verticals: [], below: [], middle: [] };
+    const none = { up: 0, down: 0, mid: 0, below: 0, nextMid: 0, nextBelow: 0, bUp: 0, bDown: 0 };
+    let c = x0 + 1;
+    rules.forEach((r, i) => {
+      const k = (kinds && kinds[i]) || none;
+      const next = c + r.a + r.dist + 2;
+      const v = r.style >= 0x10 ? r.style & 3 : 0;
+      if (v) out.verticals.push([c, !!(v & 1), !!(v & 2), k.up, k.down]);
+      if (r.b >= 0x10 && r.b & 3) out.verticals.push([c + r.a + 1, !!(r.b & 1), !!(r.b & 2), k.bUp, k.bDown]);
+      const own = r.style & 12, toNext = r.b & 12;
+      const push = (bits, x1, x2, km, kb) => {
+        if (x2 <= x1) return;
+        if (bits & 8) out.below.push([x1, x2, kb]);
+        if (bits & 4) out.middle.push([x1, x2, km]);
+      };
+      if (own && r.a > 0) push(own, c, c + r.a + 1, k.mid, k.below);
+      if (toNext) push(toNext, c, next, k.nextMid, k.nextBelow);
+      else if (own && r.a === 0) push(own, c, next, k.mid, k.below);
+      c = next;
+    });
+    return out.verticals.length || out.below.length || out.middle.length ? out : null;
+  }
+  // ブロック: { type: 'paragraph', align, indent, pageBreakBefore, runs: [{ text, style, ruby, inline, anchor? }] }
+  //           { type: 'table', width, rows: [{ x0, rules, ruled, cells: [{ left, right, paragraphs }] }] }
+  // run の anchor は本文の U+0002 (図・枠の目印) の通し番号
+  function buildBlocks(units, at) {
+    const tokens = tokenize(units);
+    const blocks = [];
+    const newPara = () => ({ type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore: false, runs: [] });   // 【変更 0.261】feed: 改行幅
+    let para = newPara();
+    let align = 'left', indent = null, feed = null, paraAlign = null, paraFmt = null;
+    let table = null, row = null, pageBreak = false, anchors = 0;
+    // 【追加 0.262】タブの間隔 (mm)。行ヘッダの TLV 0x2A = [単位 (1 = 1/100 mm), 個数, (種類, 位置) × 個数]。
+    // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
+    // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
+    let tabMm = null;
+    const styleAt = (i) => charStyle(at(i));
+    function pushText(start, s) {
+      let k = 0;
+      for (const ch of s) {
+        const st = styleAt(start + k);
+        const last = para.runs[para.runs.length - 1];
+        if (last && !last.inline && !last.ruby && sameLook(last.style, st)) last.text += ch;
+        else para.runs.push({ text: ch, style: st, ruby: null, inline: false });
+        k += ch.length;
+      }
+    }
+    const resetLineState = () => { align = 'left'; indent = null; feed = null; };
+    // 【追加 0.280】表を作るときに、その前の明示改ページを表に持たせる (コードレビュー_0279 の Codex R3)。
+    // 0.279 までは改ページを表の外の段落に付けるときにしか使わなかったので、表の直前の改ページが表の後の段落へ移っていた
+    const newTable = () => {
+      const t = { type: 'table', width: 0, rows: [], pageBreakBefore: pageBreak };
+      pageBreak = false;
+      return t;
+    };
+    function pushTable(t) {
+      if (!t.rows.length) { if (t.pageBreakBefore) pageBreak = true; return; }   // 【追加 0.280】空の表なら改ページを次へ
+      // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
+      if (t.rows.every((r) => r.cells.length <= 1)) {
+        const from = blocks.length;
+        for (const r of t.rows)
+          for (const c of r.cells) {
+            // 【変更 0.261】行の改行幅と罫線 (rule) を段落に移す。罫線は行の最初の段落に引く
+            if (!c.paragraphs.length) blocks.push(Object.assign(newPara(), { boxed: r.ruled, feed: r.feed, rule: r }));
+            c.paragraphs.forEach((p, k) => blocks.push(Object.assign(p, { boxed: r.ruled, feed: p.feed || r.feed, rule: k ? null : r })));
           }
-          function concat(parts) {
-            let n = 0;
-            for (const p of parts) n += p.length;
-            const out = new Uint8Array(n);
-            let o = 0;
-            for (const p of parts) { out.set(p, o); o += p.length; }
-            return out;
+        // 【追加 0.280】表の改ページは、戻した最初の段落に付ける
+        if (t.pageBreakBefore) { if (blocks.length > from) blocks[from].pageBreakBefore = true; else pageBreak = true; }
+        return;
+      }
+      blocks.push(t);
+    }
+    function closeTable() {
+      if (row) {
+        if (row.cells.length) (table = table || newTable()).rows.push(row);
+        row = null;
+      }
+      if (table) pushTable(table);
+      table = null;
+    }
+    function flushPara(force) {
+      if (!force && !para.runs.length) return;
+      const p = para;
+      para = newPara();
+      p.align = paraAlign !== null ? paraAlign : align;
+      paraAlign = null;
+      [p.indent, p.feed] = paraFmt || [indent, feed];   // 【変更 0.261】改行幅も
+      paraFmt = null;
+      if (row) {
+        p.indent = p.feed = null;   // 行ヘッダはその行 (表の行) のもの
+        const cell = row.cells[row.cells.length - 1];
+        if (cell) { cell.paragraphs.push(p); return; }
+      }
+      if (table) closeTable();
+      p.pageBreakBefore = pageBreak;
+      pageBreak = false;
+      blocks.push(p);
+    }
+    function closeRow() {
+      flushPara(false);
+      if (row) {
+        if (row.cells.length) (table = table || newTable()).rows.push(row);
+        row = null;
+      }
+    }
+    for (const t of tokens) {
+      if (t.kind === 'record' && t.cls === 0x0010) {
+        let a = 'left', ind = null, fd = null, rowSpec = null, rr = null, kinds = null;
+        for (const { tag, at: va, values } of paraTlv(t.payload)) {
+          if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
+          else if (tag === 0x26) ind = indentFromTlv(values);
+          else if (tag === 0x24) a = ['left', 'center', 'right'][values[0] || 0] || 'other';
+          else if (tag === 0x8f) { rowSpec = values[0]; rr = parseRules(values); kinds = ruleKinds(at, t.start + 3 + va, values.length); }   // 【変更 0.261】線種も
+          else if (tag === 0x2a && tabMm === null && values[0] === 1 && values[1] > 0 && values[3] > 0) tabMm = values[3] / 100;   // 【追加 0.262】タブ位置
+        }
+        if (rowSpec === null && !row && para.runs.length) {
+          // 行の途中の行ヘッダ: 段落は続き、新しい状態は次の行から
+          if (paraAlign === null) paraAlign = align;
+          if (paraFmt === null) paraFmt = [indent, feed];
+          align = a;
+          indent = ind;
+          feed = fd;
+          continue;
+        }
+        flushPara(false);
+        if (rowSpec !== null) {
+          closeRow();
+          table = table || newTable();
+          table.width = Math.max(table.width, rowSpec);
+          row = { cells: [], x0: rr.x0, rules: rr.rules, width: rowSpec, feed: fd };   // 【変更 0.261】width・feed・lines
+          row.ruled = ruled(row);
+          row.lines = rowLines(rr.x0, rr.rules, kinds);
+        } else if (!row && table) closeTable();
+        align = a;
+        indent = ind;
+        feed = fd;
+      } else if (t.kind === 'record' && t.cls === 0x0030) {
+        flushPara(false);
+        row = row || { cells: [], x0: 0, rules: [], ruled: false, feed: null, lines: null };
+        row.cells.push({ left: t.payload[1] || 0, right: t.payload[2] || 0, paragraphs: [] });
+      } else if (t.kind === 'record' && t.cls === 0x0020) {
+        closeRow();
+        closeTable();
+      } else if (t.kind === 'text') {
+        pushText(t.start, t.text);
+      } else if (t.kind === 'inline') {
+        const kind = inlineKind(t.a, t.b);
+        if (kind === 'visible') {
+          t.text.split('\x02').forEach((part, j) => {
+            if (j > 0) para.runs.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
+            const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
+            if (text) para.runs.push({ text, style: styleAt(t.textStart), ruby: null, inline: true });
+          });
+        } else if (kind === 'ruby') {
+          const last = para.runs[para.runs.length - 1];
+          if (last && last.anchor === undefined) last.ruby = t.text;
+        }
+      } else if (t.kind === 'ctrl') {
+        if (t.code === PARA_END) {
+          const hasCell = row ? row.cells.length > 0 : true;
+          const nextHasHeader = paraAlign !== null || paraFmt !== null;
+          flushPara(hasCell);
+          if (!row && !nextHasHeader) resetLineState();   // 行ヘッダはその段落だけに効く
+        } else if (t.code === ROW_END) {
+          closeRow();
+          resetLineState();
+        } else if (t.code === PAGE_BREAK) {
+          flushPara(false);
+          if (!row) { closeTable(); pageBreak = true; }
+        } else if (t.code === 0x0000) {
+          closeRow();
+          closeTable();
+        }
+      }
+    }
+    flushPara(false);
+    closeRow();
+    closeTable();
+    const isEmpty = (p) => p.runs.every((r) => !r.text && r.anchor === undefined);
+    while (blocks.length > 1 && blocks[blocks.length - 1].type === 'paragraph' && isEmpty(blocks[blocks.length - 1])) blocks.pop();
+    if (!blocks.length) blocks.push(newPara());
+    blocks.tabMm = tabMm;   // 【追加 0.262】
+    return blocks;
+  }
+  // /DocumentText → ブロック列。ブロック格納庫として読めなければ null
+  function parseBlocks(dt) {
+    const d = documentUnits(dt);
+    if (!d) return null;
+    const spans = [];
+    let off = 0;
+    for (const p of d.pieces) {
+      for (const s of styleSpans(p.style, p.units.length, off)) spans.push(s);
+      off += p.units.length;
+    }
+    return buildBlocks(d.units, styleMap(spans));
+  }
+  // ---- 4. 用紙。/DocumentViewStyles → { paperMm: [幅, 高さ], marginsMm: [上, 下, 左, 右], charsPerLine, linesPerPage, fontPt, vertical }
+  //   レコード 1001 用紙・1002 余白・100B 字数・100D 行数・1006 文字の大きさ。既定値と違う項目だけがマスク付きで入っている
+  function pageSetup(b) {
+    if (!b || b.length < 10 || b[0] !== 0 || b[1] !== 1 || b[2] !== 0 || b[3] !== 2 || b[4] !== 0x10 || b[5] !== 0) return null;
+    const end = Math.min(10 + be32(b, 6), b.length);
+    const recs = [];
+    for (let i = 10; i + 4 <= end;) {
+      const tag = be16(b, i), len = be16(b, i + 2);
+      recs.push([tag, b.subarray(i + 4, Math.min(i + 4 + len, end))]);
+      i += 4 + len;
+    }
+    if (!recs.length) return null;
+    // マスク 1 バイト + 立っているビットの値 (ビット順)。大きさの分からないビットがあれば読むのをやめる
+    const group = (p, at, sizes) => {
+      if (at >= p.length) return null;
+      const mask = p[at];
+      let i = at + 1;
+      const f = [];
+      for (let bit = 0; bit < 8; bit++) {
+        if (!(mask & (1 << bit))) continue;
+        const sz = sizes[bit];
+        if (sz === 1) f[bit] = p[i];
+        else if (sz === 2) f[bit] = be16(p, i);
+        else if (sz === 4) f[bit] = be32(p, i);
+        else return null;
+        if (f[bit] === undefined || f[bit] === null) return null;
+        i += sz;
+      }
+      return { f, next: i };
+    };
+    const s = { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
+    for (const [tag, p] of recs) {
+      if (tag === 0x1001) {
+        const g = group(p, 0, [0, 4, 4, 1, 0, 1, 1, 0]);
+        // 【変更 0.273】幅 (ビット 1)・高さ (ビット 2) は、既定 (A4 縦 210 × 297 mm) と違う方だけが入っている。
+        // A3 横 (420 × 297 mm) は幅だけ。0.272 までは両方そろっていないと A4 縦にしていた
+        if (g) { if (g.f[1] != null) s.paper[0] = g.f[1]; if (g.f[2] != null) s.paper[1] = g.f[2]; }
+      } else if (tag === 0x1002) {
+        const g1 = group(p, 0, [0, 0, 0, 0, 2, 0, 0, 2]);
+        const g2 = g1 && group(p, g1.next, [1, 0, 0, 2, 2, 2, 2, 2]);
+        if (g2) {
+          for (let k = 0; k < 4; k++) if (g2.f[3 + k] != null) s.margins[k] = g2.f[3 + k];
+          if (g2.f[7] != null) s.colGap = g2.f[7];   // 【追加 0.273】段の間 (1/100 mm)
+          // 【変更 0.273】3 つ目のマスク: ビット 0 = 開始ページ番号 (符号付き 32 ビット)、ビット 1 = 段数 − 1、ビット 2 = 不明 (1 バイト)、
+          // ビット 4 = 縦書き。一太郎文書ファイル解析フォルダの 解析_用紙と段組とページ番号の開始.md
+          const m = p[g2.next];
+          if (m !== undefined && !(m & 0x08)) {
+            let i = g2.next + 1;
+            if (m & 1) { const v = be32(p, i); if (v !== null) s.pageStart = v | 0; i += 4; }
+            if (m & 2) { if (p[i] >= 1 && p[i] <= 3) s.columns = p[i] + 1; i += 1; }
+            if (m & 4) i += 1;
+            if (m & 0x10) s.vertical = p[i] === 1;
           }
-          // ---- 1. SsmgV.01 (整数はビッグエンディアン)
-          //   "SsmgV.01" | u32 サブ数 | u32 ブロックサイズ(256) | u32 ブロック数 | ブロック…
-          //   ディレクトリ: サブごとに u32 番号 | u32 0 | u32 バイト長 | u32 n | u32 n | u32 ブロック番号×n。形が合わなければ null
-          function substreams(b) {
-            if (b.length < 20 || ascii(b, 0, 8) !== 'SsmgV.01') return null;
-            const subCount = be32(b, 8), blockSize = be32(b, 12), blockCount = be32(b, 16);
-            if (!blockSize || !subCount || subCount > 4096) return null;
-            const dir = 20 + blockSize * blockCount;
-            if (dir > b.length) return null;
-            // 【変更 0.280】宣言の長さだけを先に確保して、要る分だけ写す (コードレビュー_0279 の Codex R1)。
-            // 0.279 までは、指されたブロックを全部つないでから切っていたので、同じブロックを何度も指す細工した文書で、
-            // 入力の何千倍もの大きさを確保しにいった。宣言の長さがブロックの合計を超える・範囲外のブロックを指す・
-            // 足りない・全体で入力の 8 倍 (少なくとも 1 MB) を超えるものは、ブロック格納庫として読まない (null。
-            // normalize は元のバイト列を返し、0.259 までと同じ読み方になる)
-            const out = [];
-            const limit = Math.max(b.length * 8, 1 << 20);
-            let total = 0;
-            let o = dir;
-            for (let s = 0; s < subCount; s++) {
-              const len = be32(b, o + 8), n = be32(b, o + 12);
-              if (len === null || n === null || o + 20 + n * 4 > b.length) return null;
-              if (len > n * blockSize) return null;
-              total += len;
-              if (total > limit) return null;
-              const buf = new Uint8Array(len);
-              let w = 0;
-              for (let k = 0; k < n && w < len; k++) {
-                const id = be32(b, o + 20 + k * 4);
-                if (id >= blockCount) return null;
-                const st = 20 + id * blockSize;
-                const part = b.subarray(st, Math.min(st + blockSize, st + (len - w), b.length));
-                buf.set(part, w);
-                w += part.length;
-              }
-              if (w < len) return null;
-              out.push(buf);
-              o += 20 + n * 4;
-            }
-            return out;
-          }
-          // 本文のピース [{ units, style }]。サブストリーム 0 が TextV.01 なら 1 ピース、QLSTV.01 ならピースの一覧
-          function pieces(b) {
-            const subs = substreams(b);
-            if (!subs || !subs.length) return null;
-            const head = subs[0];
-            const piece = (d, n) => {
-              const end = Math.min(n * 2, d.length & ~1);
-              return { units: toUnits(d.subarray(0, end)), style: d.subarray(end) };
-            };
-            if (head.length >= 12 && ascii(head, 0, 8) === 'TextV.01') return [piece(head.subarray(12), be32(head, 8))];
-            if (head.length >= 12 && ascii(head, 0, 8) === 'QLSTV.01') {
-              const count = be32(head, 8), out = [];
-              // 【追加 0.280】同じサブストリームを何度も指しても、本文の合計は入力の 8 倍 (少なくとも 1 MB) まで (Codex R1)
-              const limit = Math.max(b.length * 8, 1 << 20);
-              let total = 0;
-              for (let k = 0; k < count; k++) {
-                const n = be32(head, 12 + k * 8), si = be32(head, 16 + k * 8);
-                if (n === null || si === null || !subs[si]) break;
-                total += Math.min(n * 2, subs[si].length);
-                if (total > limit) return null;
-                out.push(piece(subs[si], n));
-              }
-              return out;
-            }
-            return null;
-          }
-          function documentUnits(b) {
-            const ps = pieces(b);
-            if (!ps) return null;
-            let total = 0;
-            for (const p of ps) total += p.units.length;
-            const units = new Uint16Array(total);
-            let o = 0;
-            for (const p of ps) { units.set(p.units, o); o += p.units.length; }
-            return { units, pieces: ps };
-          }
-          // Jtd.parse にそのまま渡せる一続きの DocumentText (ヘッダ 20 バイト + "TextV.01" + u32 字数 + 本文 + 書式列)。
-          // ブロック格納庫として読めないときは元のバイト列を返す (0.259 までと同じ読み方になる)
-          function normalize(b) {
-            const d = documentUnits(b);
-            if (!d) return b;
-            const n = d.units.length;
-            const style = d.pieces.length === 1 ? d.pieces[0].style : new Uint8Array(0);
-            const out = new Uint8Array(32 + n * 2);
-            const blocks = Math.ceil((12 + n * 2 + style.length) / 256);
-            out.set([0x53, 0x73, 0x6d, 0x67, 0x56, 0x2e, 0x30, 0x31, 0, 0, 0, 1, 0, 0, 1, 0], 0);
-            out[16] = (blocks >>> 24) & 255; out[17] = (blocks >>> 16) & 255; out[18] = (blocks >>> 8) & 255; out[19] = blocks & 255;
-            out.set([0x54, 0x65, 0x78, 0x74, 0x56, 0x2e, 0x30, 0x31], 20);
-            out[28] = (n >>> 24) & 255; out[29] = (n >>> 16) & 255; out[30] = (n >>> 8) & 255; out[31] = n & 255;
-            for (let i = 0; i < n; i++) { out[32 + 2 * i] = d.units[i] >> 8; out[33 + 2 * i] = d.units[i] & 255; }
-            return style.length ? concat([out, style]) : out;
-          }
-          // ---- 2. 文字の書式。書式イベント列 (00 n = n 字そのまま、FE (id len 値)* FF 00 = 1 字分の変更) → [{ start, len, raw }]
-          const ATTR_ON = 0x80000000, ATTR_UNDERLINE = 0x10, ATTR_BASELINE = 0x1000;
-          function styleSpans(b, unitCount, offset) {
-            const spans = [];
-            let state = new Map(), pos = 0;
-            const push = (n) => {
-              if (n <= 0) return;
-              const last = spans[spans.length - 1];
-              if (last && last.raw === state && last.start + last.len === offset + pos) last.len += n;
-              else spans.push({ start: offset + pos, len: n, raw: state });
-              pos += n;
-            };
-            let i = 0;
-            outer: while (i < b.length) {
-              const c = b[i];
-              if (c === 0x00) {
-                const n = be32(b, i + 1);
-                if (n === null) break;
-                push(n);
-                i += 5;
-              } else if (c === 0xfe) {
-                i++;
-                const next = new Map(state);
-                while (i + 1 < b.length && b[i] !== 0xff) {
-                  const id = b[i], len = b[i + 1];
-                  if (i + 2 + len > b.length) break outer;
-                  let v = 0;
-                  for (let k = 0; k < len; k++) v = ((v << 8) | b[i + 2 + k]) >>> 0;
-                  next.set(id, v);
-                  i += 2 + len;
-                }
-                if (b[i] !== 0xff || b[i + 1] !== 0x00) break;
-                i += 2;
-                state = next;
-                push(1);
-              } else break;
-            }
-            if (pos < unitCount) push(unitCount - pos);
-            return spans;
-          }
-          function styleMap(spans) {
-            return function at(unit) {
-              let lo = 0, hi = spans.length;
-              while (lo < hi) {
-                const m = (lo + hi) >> 1;
-                if (spans[m].start + spans[m].len <= unit) lo = m + 1;
-                else hi = m;
-              }
-              const s = spans[lo];
-              return s && s.start <= unit ? s.raw : null;
-            };
-          }
-          const flagOn = (flags, shift) => (flags & ATTR_ON) !== 0 && ((flags >>> shift) & 3) % 3 !== 0;
-          // 生の書式 → 見た目。id 20 の最上位ビットが立っていないと 2〜19 は無効。id 2 = 大きさ (1/100 mm)、13 = 下線、15 = 色 (BBGGRR)
-          function charStyle(raw) {
-            const s = {};
-            if (!raw) return s;
-            const flags = raw.get(20) || 0;
-            const on = (flags & ATTR_ON) !== 0;
-            const g = (k) => (on && raw.has(k) ? raw.get(k) : null);
-            if (flagOn(flags, 26)) s.bold = true;
-            if (flagOn(flags, 28)) s.italic = true;
-            const size = g(2);
-            if (size > 0) s.sizePt = Math.round((size / 35.2778) * 2) / 2;
-            const font = g(3);   // 【追加 0.261】書体の番号 (/Font の項目の番号)
-            if (font !== null && font !== 0xffff) s.font = font;
-            const ul = g(13);
-            if (ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
-            const col = g(15);
-            if (col !== null && col !== 0xffffffff && col !== 0) {
-              const hex = (v) => v.toString(16).padStart(2, '0');
-              s.color = '#' + hex(col & 255) + hex((col >>> 8) & 255) + hex((col >>> 16) & 255);
-            }
-            const bl = g(19);
-            if (bl !== null && flags & ATTR_BASELINE) {
-              const v = bl & 0x8000 ? (bl & 0xffff) - 0x10000 : bl & 0xffff;
-              if (v) s.baseline = v;
-            }
-            if (flags & ATTR_ON && ((flags >>> 24) & 3) >= 2) s.emphasis = ((flags >>> 24) & 3) === 2 ? 'over' : 'under';
-            return s;
-          }
-          const sameLook = (a, b) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&
-            a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font;   // 【変更 0.261】書体も
-          // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
-          //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
-          const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
-          const PARA_END = 0x0a, PAGE_BREAK = 0x0c, ROW_END = 0x0e;
-          const isControl = (u) => u < 0x20 || (u >= 0x7f && u <= 0x9f);
-          const isTextControl = (u) => u === 0x09;
-          function utf16(u, a, b) {
-            let s = '';
-            for (let i = a; i < b; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, Math.min(b, i + 4096)));
-            return s;
-          }
-          function tokenize(u) {
-            const out = [];
-            let i = 0;
-            while (i < u.length) {
-              const w = u[i];
-              if (w === REC && i + 2 < u.length) {
-                const cls = u[i + 1], len = u[i + 2];
-                if (cls === 0x0001 && len >= 3 && i + len <= u.length && u[i + len - 1] === INLINE_TEXT) {
-                  const ts = i + len;
-                  let k = ts;
-                  while (k < u.length && u[k] !== INLINE_END && u[k] !== REC) k++;
-                  const tok = { kind: 'inline', start: i, textStart: ts, a: u[i + 4] || 0, b: u[i + 5] || 0, text: utf16(u, ts, k) };
-                  if (k < u.length && u[k] === INLINE_END) {
-                    const flen = u[k + 1] || 0;
-                    i = flen >= 2 && k + flen <= u.length && u[k + flen - 1] === TEXT_START ? k + flen : k + 1;
-                  } else i = k;
-                  tok.end = i;
-                  out.push(tok);
-                  continue;
-                }
-                if (len >= 7 && i + len <= u.length && u[i + len - 1] === TEXT_START && u[i + len - 2] === cls && u[i + len - 4] === len) {
-                  out.push({ kind: 'record', start: i, end: i + len, cls, payload: u.subarray(i + 3, i + len - 4) });
-                  i += len;
-                  continue;
-                }
-              }
-              if (isControl(w) && !isTextControl(w)) {
-                if (w !== TEXT_START) out.push({ kind: 'ctrl', start: i, code: w });
-                i++;
-                continue;
-              }
-              const s = i;
-              while (i < u.length && (!isControl(u[i]) || isTextControl(u[i]))) i++;
-              out.push({ kind: 'text', start: s, text: utf16(u, s, i) });
-            }
-            return out;
-          }
-          // 行ヘッダ (class 0x0010) の TLV。0x24 揃え (0 左 / 1 中央 / 2 右)、0x26 字下げ、0x20 改行幅、0x8F 罫線
-          function paraTlv(p) {
-            const out = [];
-            let j = 1;
-            while (j + 1 < p.length) {
-              const tag = p[j];
-              if (tag === 0xffff) break;
-              const n = p[j + 1];
-              out.push({ tag, at: j + 2, values: Array.from(p.subarray(j + 2, Math.min(j + 2 + n, p.length))) });   // 【変更 0.261】at: 値の位置 (行ヘッダの中身の中)
-              j += 2 + n;
-            }
-            return out;
-          }
-          // インラインの種類: 001C 0001 0007 0000 a b 001D
-          const inlineKind = (a, b) => b === 0x82 ? 'ruby' : (a === 1 && b === 0) ? 'hidden' : 'visible';
-          const s16 = (v) => (v & 0x8000 ? v - 0x10000 : v);
-          function indentFromTlv(v) {
-            if (v.length < 5) return null;
-            const i = { mm: v[0] === 1, left: s16(v[1]), right: s16(v[2]), firstLeft: s16(v[3]), firstRight: s16(v[4]) };
-            return i.left || i.right || i.firstLeft || i.firstRight ? i : null;
-          }
-          // 罫線 TLV 0x8F: [幅, 0, x0] のあと 4 語 (style, a, b, dist)、最後だけ 2 語 (style, dist) のことがある
-          function parseRules(v) {
-            const x0 = v[2] || 0, rules = [];
-            let i = 3;
-            while (i + 1 < v.length) {
-              if (i + 3 < v.length) { rules.push({ style: v[i], a: v[i + 1], b: v[i + 2], dist: v[i + 3] }); i += 4; }
-              else { rules.push({ style: v[i], a: 0, b: 0, dist: v[i + 1] }); i += 2; }
-            }
-            return { x0, rules };
-          }
-          const ruled = (row) => row.rules.some((r) => r.style >= 0x10 && r.style & 3);
-          // 【追加 0.261】改行幅 (行ヘッダの TLV 0x20): (種類, 値, …)。行から次の行までの距離。
-          //   1: 0、2: 1/2、3: 1/3、4: 1/4、5: 2/3、6: 3/4、7: ルビ (標準のまま)、8: 値 × 1/100 mm、9: 標準 × 値 / 1000
-          const feedFromTlv = (v) => (v[0] >= 1 && v[0] <= 9 ? { kind: v[0], value: v[1] || 0 } : null);
-          // 【追加 0.261】罫線の線種 (仕様 §4.3)。罫線の項目の 1 語目 (style) と 3 語目 (b) の文字の書式に入っている:
-          //   id 1 縦罫の上半分、2 下半分、3 行の中央の横罫、8 行の下の横罫。2〜16 のほかは種類 1 (細線)。
-          //   v0 は TLV の値の先頭の本文の位置 (ezpzfile-jtd の doc.rs の rule_kinds)
-          function ruleKinds(at, v0, n) {
-            const get = (u, id) => { const m = at(u), k = m && m.get(id); return k >= 2 && k <= 16 ? k : 0; };
-            const out = [];
-            for (let i = 3; i + 1 < n;) {
-              const full = i + 3 < n, u = v0 + i;
-              out.push({
-                up: get(u, 1), down: get(u, 2), mid: get(u, 3), below: get(u, 8),
-                nextMid: full ? get(u + 2, 3) : 0, nextBelow: full ? get(u + 2, 8) : 0, bUp: full ? get(u + 2, 1) : 0, bDown: full ? get(u + 2, 2) : 0
-              });
-              i += full ? 4 : 2;
-            }
-            return out;
-          }
-          // 【追加 0.261】罫線の行が引く線 (格子の単位。罫線の中心)。ezpzfile-jtd の doc.rs の Row::lines を移した。
-          //   項目の中心は x0 + 1 から始まり、次の項目は a + dist + 2 先。style の 0x10/0x20 は縦罫 (0x01 上半分、0x02 下半分)、
-          //   0x04 行の中央の横罫、0x08 行の下の横罫。a はこの項目から右へ a + 1 だけ引く横罫、b は次の項目までの横罫
-          //   (b に 0x10/0x20 があるときは、この項目の横罫の右端 (中心 + a + 1) の縦罫)。
-          //   返り値: { verticals: [[x, 上半分, 下半分, 上の線種, 下の線種]], below: [[x1, x2, 線種]], middle: [[x1, x2, 線種]] } か null
-          function rowLines(x0, rules, kinds) {
-            const out = { verticals: [], below: [], middle: [] };
-            const none = { up: 0, down: 0, mid: 0, below: 0, nextMid: 0, nextBelow: 0, bUp: 0, bDown: 0 };
-            let c = x0 + 1;
-            rules.forEach((r, i) => {
-              const k = (kinds && kinds[i]) || none;
-              const next = c + r.a + r.dist + 2;
-              const v = r.style >= 0x10 ? r.style & 3 : 0;
-              if (v) out.verticals.push([c, !!(v & 1), !!(v & 2), k.up, k.down]);
-              if (r.b >= 0x10 && r.b & 3) out.verticals.push([c + r.a + 1, !!(r.b & 1), !!(r.b & 2), k.bUp, k.bDown]);
-              const own = r.style & 12, toNext = r.b & 12;
-              const push = (bits, x1, x2, km, kb) => {
-                if (x2 <= x1) return;
-                if (bits & 8) out.below.push([x1, x2, kb]);
-                if (bits & 4) out.middle.push([x1, x2, km]);
-              };
-              if (own && r.a > 0) push(own, c, c + r.a + 1, k.mid, k.below);
-              if (toNext) push(toNext, c, next, k.nextMid, k.nextBelow);
-              else if (own && r.a === 0) push(own, c, next, k.mid, k.below);
-              c = next;
-            });
-            return out.verticals.length || out.below.length || out.middle.length ? out : null;
-          }
-          // ブロック: { type: 'paragraph', align, indent, pageBreakBefore, runs: [{ text, style, ruby, inline, anchor? }] }
-          //           { type: 'table', width, rows: [{ x0, rules, ruled, cells: [{ left, right, paragraphs }] }] }
-          // run の anchor は本文の U+0002 (図・枠の目印) の通し番号
-          function buildBlocks(units, at) {
-            const tokens = tokenize(units);
-            const blocks = [];
-            const newPara = () => ({ type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore: false, runs: [] });   // 【変更 0.261】feed: 改行幅
-            let para = newPara();
-            let align = 'left', indent = null, feed = null, paraAlign = null, paraFmt = null;
-            let table = null, row = null, pageBreak = false, anchors = 0;
-            // 【追加 0.262】タブの間隔 (mm)。行ヘッダの TLV 0x2A = [単位 (1 = 1/100 mm), 個数, (種類, 位置) × 個数]。
-            // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
-            // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
-            let tabMm = null;
-            const styleAt = (i) => charStyle(at(i));
-            function pushText(start, s) {
-              let k = 0;
-              for (const ch of s) {
-                const st = styleAt(start + k);
-                const last = para.runs[para.runs.length - 1];
-                if (last && !last.inline && !last.ruby && sameLook(last.style, st)) last.text += ch;
-                else para.runs.push({ text: ch, style: st, ruby: null, inline: false });
-                k += ch.length;
-              }
-            }
-            const resetLineState = () => { align = 'left'; indent = null; feed = null; };
-            // 【追加 0.280】表を作るときに、その前の明示改ページを表に持たせる (コードレビュー_0279 の Codex R3)。
-            // 0.279 までは改ページを表の外の段落に付けるときにしか使わなかったので、表の直前の改ページが表の後の段落へ移っていた
-            const newTable = () => {
-              const t = { type: 'table', width: 0, rows: [], pageBreakBefore: pageBreak };
-              pageBreak = false;
-              return t;
-            };
-            function pushTable(t) {
-              if (!t.rows.length) { if (t.pageBreakBefore) pageBreak = true; return; }   // 【追加 0.280】空の表なら改ページを次へ
-              // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
-              if (t.rows.every((r) => r.cells.length <= 1)) {
-                const from = blocks.length;
-                for (const r of t.rows)
-                  for (const c of r.cells) {
-                    // 【変更 0.261】行の改行幅と罫線 (rule) を段落に移す。罫線は行の最初の段落に引く
-                    if (!c.paragraphs.length) blocks.push(Object.assign(newPara(), { boxed: r.ruled, feed: r.feed, rule: r }));
-                    c.paragraphs.forEach((p, k) => blocks.push(Object.assign(p, { boxed: r.ruled, feed: p.feed || r.feed, rule: k ? null : r })));
-                  }
-                // 【追加 0.280】表の改ページは、戻した最初の段落に付ける
-                if (t.pageBreakBefore) { if (blocks.length > from) blocks[from].pageBreakBefore = true; else pageBreak = true; }
-                return;
-              }
-              blocks.push(t);
-            }
-            function closeTable() {
-              if (row) {
-                if (row.cells.length) (table = table || newTable()).rows.push(row);
-                row = null;
-              }
-              if (table) pushTable(table);
-              table = null;
-            }
-            function flushPara(force) {
-              if (!force && !para.runs.length) return;
-              const p = para;
-              para = newPara();
-              p.align = paraAlign !== null ? paraAlign : align;
-              paraAlign = null;
-              [p.indent, p.feed] = paraFmt || [indent, feed];   // 【変更 0.261】改行幅も
-              paraFmt = null;
-              if (row) {
-                p.indent = p.feed = null;   // 行ヘッダはその行 (表の行) のもの
-                const cell = row.cells[row.cells.length - 1];
-                if (cell) { cell.paragraphs.push(p); return; }
-              }
-              if (table) closeTable();
-              p.pageBreakBefore = pageBreak;
-              pageBreak = false;
-              blocks.push(p);
-            }
-            function closeRow() {
-              flushPara(false);
-              if (row) {
-                if (row.cells.length) (table = table || newTable()).rows.push(row);
-                row = null;
-              }
-            }
-            for (const t of tokens) {
-              if (t.kind === 'record' && t.cls === 0x0010) {
-                let a = 'left', ind = null, fd = null, rowSpec = null, rr = null, kinds = null;
-                for (const { tag, at: va, values } of paraTlv(t.payload)) {
-                  if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
-                  else if (tag === 0x26) ind = indentFromTlv(values);
-                  else if (tag === 0x24) a = ['left', 'center', 'right'][values[0] || 0] || 'other';
-                  else if (tag === 0x8f) { rowSpec = values[0]; rr = parseRules(values); kinds = ruleKinds(at, t.start + 3 + va, values.length); }   // 【変更 0.261】線種も
-                  else if (tag === 0x2a && tabMm === null && values[0] === 1 && values[1] > 0 && values[3] > 0) tabMm = values[3] / 100;   // 【追加 0.262】タブ位置
-                }
-                if (rowSpec === null && !row && para.runs.length) {
-                  // 行の途中の行ヘッダ: 段落は続き、新しい状態は次の行から
-                  if (paraAlign === null) paraAlign = align;
-                  if (paraFmt === null) paraFmt = [indent, feed];
-                  align = a;
-                  indent = ind;
-                  feed = fd;
-                  continue;
-                }
-                flushPara(false);
-                if (rowSpec !== null) {
-                  closeRow();
-                  table = table || newTable();
-                  table.width = Math.max(table.width, rowSpec);
-                  row = { cells: [], x0: rr.x0, rules: rr.rules, width: rowSpec, feed: fd };   // 【変更 0.261】width・feed・lines
-                  row.ruled = ruled(row);
-                  row.lines = rowLines(rr.x0, rr.rules, kinds);
-                } else if (!row && table) closeTable();
-                align = a;
-                indent = ind;
-                feed = fd;
-              } else if (t.kind === 'record' && t.cls === 0x0030) {
-                flushPara(false);
-                row = row || { cells: [], x0: 0, rules: [], ruled: false, feed: null, lines: null };
-                row.cells.push({ left: t.payload[1] || 0, right: t.payload[2] || 0, paragraphs: [] });
-              } else if (t.kind === 'record' && t.cls === 0x0020) {
-                closeRow();
-                closeTable();
-              } else if (t.kind === 'text') {
-                pushText(t.start, t.text);
-              } else if (t.kind === 'inline') {
-                const kind = inlineKind(t.a, t.b);
-                if (kind === 'visible') {
-                  t.text.split('\x02').forEach((part, j) => {
-                    if (j > 0) para.runs.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
-                    const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
-                    if (text) para.runs.push({ text, style: styleAt(t.textStart), ruby: null, inline: true });
-                  });
-                } else if (kind === 'ruby') {
-                  const last = para.runs[para.runs.length - 1];
-                  if (last && last.anchor === undefined) last.ruby = t.text;
-                }
-              } else if (t.kind === 'ctrl') {
-                if (t.code === PARA_END) {
-                  const hasCell = row ? row.cells.length > 0 : true;
-                  const nextHasHeader = paraAlign !== null || paraFmt !== null;
-                  flushPara(hasCell);
-                  if (!row && !nextHasHeader) resetLineState();   // 行ヘッダはその段落だけに効く
-                } else if (t.code === ROW_END) {
-                  closeRow();
-                  resetLineState();
-                } else if (t.code === PAGE_BREAK) {
-                  flushPara(false);
-                  if (!row) { closeTable(); pageBreak = true; }
-                } else if (t.code === 0x0000) {
-                  closeRow();
-                  closeTable();
-                }
-              }
-            }
-            flushPara(false);
-            closeRow();
-            closeTable();
-            const isEmpty = (p) => p.runs.every((r) => !r.text && r.anchor === undefined);
-            while (blocks.length > 1 && blocks[blocks.length - 1].type === 'paragraph' && isEmpty(blocks[blocks.length - 1])) blocks.pop();
-            if (!blocks.length) blocks.push(newPara());
-            blocks.tabMm = tabMm;   // 【追加 0.262】
-            return blocks;
-          }
-          // /DocumentText → ブロック列。ブロック格納庫として読めなければ null
-          function parseBlocks(dt) {
-            const d = documentUnits(dt);
-            if (!d) return null;
-            const spans = [];
-            let off = 0;
-            for (const p of d.pieces) {
-              for (const s of styleSpans(p.style, p.units.length, off)) spans.push(s);
-              off += p.units.length;
-            }
-            return buildBlocks(d.units, styleMap(spans));
-          }
-          // ---- 4. 用紙。/DocumentViewStyles → { paperMm: [幅, 高さ], marginsMm: [上, 下, 左, 右], charsPerLine, linesPerPage, fontPt, vertical }
-          //   レコード 1001 用紙・1002 余白・100B 字数・100D 行数・1006 文字の大きさ。既定値と違う項目だけがマスク付きで入っている
-          function pageSetup(b) {
-            if (!b || b.length < 10 || b[0] !== 0 || b[1] !== 1 || b[2] !== 0 || b[3] !== 2 || b[4] !== 0x10 || b[5] !== 0) return null;
-            const end = Math.min(10 + be32(b, 6), b.length);
-            const recs = [];
-            for (let i = 10; i + 4 <= end;) {
-              const tag = be16(b, i), len = be16(b, i + 2);
-              recs.push([tag, b.subarray(i + 4, Math.min(i + 4 + len, end))]);
-              i += 4 + len;
-            }
-            if (!recs.length) return null;
-            // マスク 1 バイト + 立っているビットの値 (ビット順)。大きさの分からないビットがあれば読むのをやめる
-            const group = (p, at, sizes) => {
-              if (at >= p.length) return null;
-              const mask = p[at];
-              let i = at + 1;
-              const f = [];
-              for (let bit = 0; bit < 8; bit++) {
-                if (!(mask & (1 << bit))) continue;
-                const sz = sizes[bit];
-                if (sz === 1) f[bit] = p[i];
-                else if (sz === 2) f[bit] = be16(p, i);
-                else if (sz === 4) f[bit] = be32(p, i);
-                else return null;
-                if (f[bit] === undefined || f[bit] === null) return null;
-                i += sz;
-              }
-              return { f, next: i };
-            };
-            const s = { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
-            for (const [tag, p] of recs) {
-              if (tag === 0x1001) {
-                const g = group(p, 0, [0, 4, 4, 1, 0, 1, 1, 0]);
-                // 【変更 0.273】幅 (ビット 1)・高さ (ビット 2) は、既定 (A4 縦 210 × 297 mm) と違う方だけが入っている。
-                // A3 横 (420 × 297 mm) は幅だけ。0.272 までは両方そろっていないと A4 縦にしていた
-                if (g) { if (g.f[1] != null) s.paper[0] = g.f[1]; if (g.f[2] != null) s.paper[1] = g.f[2]; }
-              } else if (tag === 0x1002) {
-                const g1 = group(p, 0, [0, 0, 0, 0, 2, 0, 0, 2]);
-                const g2 = g1 && group(p, g1.next, [1, 0, 0, 2, 2, 2, 2, 2]);
-                if (g2) {
-                  for (let k = 0; k < 4; k++) if (g2.f[3 + k] != null) s.margins[k] = g2.f[3 + k];
-                  if (g2.f[7] != null) s.colGap = g2.f[7];   // 【追加 0.273】段の間 (1/100 mm)
-                  // 【変更 0.273】3 つ目のマスク: ビット 0 = 開始ページ番号 (符号付き 32 ビット)、ビット 1 = 段数 − 1、ビット 2 = 不明 (1 バイト)、
-                  // ビット 4 = 縦書き。一太郎文書ファイル解析フォルダの 解析_用紙と段組とページ番号の開始.md
-                  const m = p[g2.next];
-                  if (m !== undefined && !(m & 0x08)) {
-                    let i = g2.next + 1;
-                    if (m & 1) { const v = be32(p, i); if (v !== null) s.pageStart = v | 0; i += 4; }
-                    if (m & 2) { if (p[i] >= 1 && p[i] <= 3) s.columns = p[i] + 1; i += 1; }
-                    if (m & 4) i += 1;
-                    if (m & 0x10) s.vertical = p[i] === 1;
-                  }
-                }
-              } else if (tag === 0x100b) {
-                const g = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]);
-                if (g && g.f[7] > 0) s.halfChars = g.f[7];
-              } else if (tag === 0x100d) {
-                // 【変更 0.261】行数はビット 1 の u16。ビット 5 の後ろに可変長の一覧が続く文書がある (復命書 2 件: 22 00 38 08 …) ので、
-                // ビット 0・1 だけを読む (jtd_ezpz.js の 0.260 の後の修正)。0.260 は読めずに既定の 40 行にしていた
-                if (p.length && p[0] & 2) {
-                  const v = be16(p, p[0] & 1 ? 2 : 1);
-                  if (v > 0) s.lines = v;
-                }
-              } else if (tag === 0x1006 && p.length && p[0] & 1) {
-                const v = be32(p, 1);
-                if (v > 0) s.font = v;
-              } else if (tag === 0x3106 && p.length >= 3) {
-                // 【追加 0.267】ページ番号。03 00 の後にマスク: bit0 u8 = 出す (1)、bit1 u8 = 揃え (推測)、bit3 u16 = 用紙の下端からの距離 1/100 mm。
-                // 一太郎文書ファイル解析フォルダの 解析_ページ番号.md (sample のページ番号の出る 3 文書だけが 03 00 09 01 07 08)
-                const g = group(p, 2, [1, 1, 0, 2, 0, 0, 0, 0]);
-                if (g && g.f[0] === 1) s.pageNumber = { bottomMm: g.f[3] > 0 ? g.f[3] / 100 : 18, format: '- ? -', start: 1 };
-              }
-            }
-            const mm = (v) => v / 100;
-            let [w, h] = s.paper.map(mm);
-            if (!(w >= 50 && w <= 1500 && h >= 50 && h <= 1500)) [w, h] = [210, 297];
-            let [t, bo, l, r] = s.margins.map(mm);
-            const ok = (a, z, total) => a >= 0 && z >= 0 && a + z < total * 0.9;
-            if (!ok(t, bo, h)) [t, bo] = [30, 30];
-            if (!ok(l, r, w)) [l, r] = [30, 30];
-            const pt = Math.round((s.font / 35.2778) * 2) / 2;
-            // 【追加 0.273】段組。段の幅 = (本文の幅 − 段の間 × (段数 − 1)) ÷ 段数。段の間の記録が無いときは 2 字分 (推測)。
-            // 段の幅が 20 mm に満たないときは段組にしない
-            const fontPt = pt >= 4 && pt <= 100 ? pt : 10.5;
-            let columns = s.columns || 1, colGapMm = s.colGap != null ? s.colGap / 100 : fontPt * 25.4 / 72 * 2;
-            if (columns > 1 && (w - l - r - colGapMm * (columns - 1)) / columns < 20) columns = 1;
-            if (columns === 1) colGapMm = 0;
-            if (s.pageNumber && s.pageStart !== undefined && Math.abs(s.pageStart) < 100000) s.pageNumber.start = s.pageStart;   // 【追加 0.273】
-            return {
-              paperMm: [w, h], marginsMm: [t, bo, l, r],
-              charsPerLine: Math.min(400, Math.max(4, s.halfChars >> 1)),   // 段組のときは 1 段の字数
-              linesPerPage: Math.min(400, Math.max(2, s.lines)),
-              fontPt,
-              columns, colGapMm,   // 【追加 0.273】
-              vertical: s.vertical,
-              pageNumber: s.pageNumber || null   // 【追加 0.267】(0.273 start: 開始ページ番号)
-            };
-          }
-          // 【追加 0.267】/Header → ページ番号の書式 ("?" が番号の位置)。本文と同じブロック格納庫。sample の 10 文書はすべて "- ? -"
-          function pageNumberFormat(b) {
-            const d = b && documentUnits(b);
-            if (!d) return null;
-            let s = '';
-            for (const w of d.units) { if (w === 0) break; if (w >= 0x20) s += String.fromCharCode(w); }
-            return s.includes('?') && s.length <= 40 ? s : null;
-          }
-          // 【追加 0.261】/Font: "FontV.01" | u16 数 | 項目ごとに u16 番号、28 バイト、書体名 (UTF-16BE、0 で終わる)、12 バイト、
-          //   スタイル名 (同じ形)。文字の書式の書体 (id 3) はこの番号を指す (並び順ではない。番号が飛ぶ文書がある)。
-          //   sample の文書で一太郎の PDF の書体の分かれ方と見比べて確かめた。返り値: Map (番号 → 書体名)
-          function fonts(b) {
-            const out = new Map();
-            if (!b || b.length < 10 || ascii(b, 0, 8) !== 'FontV.01') return out;
-            const count = be16(b, 8);
-            let o = 10;
-            const readZ = () => {
-              let s = '';
-              while (o + 1 < b.length) { const w = be16(b, o); o += 2; if (!w) break; s += String.fromCharCode(w); }
-              return s;
-            };
-            for (let k = 0; k < Math.min(count, 256) && o + 30 <= b.length; k++) {
-              const idx = be16(b, o);
-              o += 30;
-              const name = readZ();
-              o += 12;
-              readZ();
-              if (name && !out.has(idx)) out.set(idx, name.slice(0, 64));
-            }
-            return out;
-          }
-          return { normalize, parseBlocks, pageSetup, fonts, pageNumberFormat };   // 【変更 0.267】pageNumberFormat
-        })();
+        }
+      } else if (tag === 0x100b) {
+        const g = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]);
+        if (g && g.f[7] > 0) s.halfChars = g.f[7];
+      } else if (tag === 0x100d) {
+        // 【変更 0.261】行数はビット 1 の u16。ビット 5 の後ろに可変長の一覧が続く文書がある (復命書 2 件: 22 00 38 08 …) ので、
+        // ビット 0・1 だけを読む (jtd_ezpz.js の 0.260 の後の修正)。0.260 は読めずに既定の 40 行にしていた
+        if (p.length && p[0] & 2) {
+          const v = be16(p, p[0] & 1 ? 2 : 1);
+          if (v > 0) s.lines = v;
+        }
+      } else if (tag === 0x1006 && p.length && p[0] & 1) {
+        const v = be32(p, 1);
+        if (v > 0) s.font = v;
+      } else if (tag === 0x3106 && p.length >= 3) {
+        // 【追加 0.267】ページ番号。03 00 の後にマスク: bit0 u8 = 出す (1)、bit1 u8 = 揃え (推測)、bit3 u16 = 用紙の下端からの距離 1/100 mm。
+        // 一太郎文書ファイル解析フォルダの 解析_ページ番号.md (sample のページ番号の出る 3 文書だけが 03 00 09 01 07 08)
+        const g = group(p, 2, [1, 1, 0, 2, 0, 0, 0, 0]);
+        if (g && g.f[0] === 1) s.pageNumber = { bottomMm: g.f[3] > 0 ? g.f[3] / 100 : 18, format: '- ? -', start: 1 };
+      }
+    }
+    const mm = (v) => v / 100;
+    let [w, h] = s.paper.map(mm);
+    if (!(w >= 50 && w <= 1500 && h >= 50 && h <= 1500)) [w, h] = [210, 297];
+    let [t, bo, l, r] = s.margins.map(mm);
+    const ok = (a, z, total) => a >= 0 && z >= 0 && a + z < total * 0.9;
+    if (!ok(t, bo, h)) [t, bo] = [30, 30];
+    if (!ok(l, r, w)) [l, r] = [30, 30];
+    const pt = Math.round((s.font / 35.2778) * 2) / 2;
+    // 【追加 0.273】段組。段の幅 = (本文の幅 − 段の間 × (段数 − 1)) ÷ 段数。段の間の記録が無いときは 2 字分 (推測)。
+    // 段の幅が 20 mm に満たないときは段組にしない
+    const fontPt = pt >= 4 && pt <= 100 ? pt : 10.5;
+    let columns = s.columns || 1, colGapMm = s.colGap != null ? s.colGap / 100 : fontPt * 25.4 / 72 * 2;
+    if (columns > 1 && (w - l - r - colGapMm * (columns - 1)) / columns < 20) columns = 1;
+    if (columns === 1) colGapMm = 0;
+    if (s.pageNumber && s.pageStart !== undefined && Math.abs(s.pageStart) < 100000) s.pageNumber.start = s.pageStart;   // 【追加 0.273】
+    return {
+      paperMm: [w, h], marginsMm: [t, bo, l, r],
+      charsPerLine: Math.min(400, Math.max(4, s.halfChars >> 1)),   // 段組のときは 1 段の字数
+      linesPerPage: Math.min(400, Math.max(2, s.lines)),
+      fontPt,
+      columns, colGapMm,   // 【追加 0.273】
+      vertical: s.vertical,
+      pageNumber: s.pageNumber || null   // 【追加 0.267】(0.273 start: 開始ページ番号)
+    };
+  }
+  // 【追加 0.267】/Header → ページ番号の書式 ("?" が番号の位置)。本文と同じブロック格納庫。sample の 10 文書はすべて "- ? -"
+  function pageNumberFormat(b) {
+    const d = b && documentUnits(b);
+    if (!d) return null;
+    let s = '';
+    for (const w of d.units) { if (w === 0) break; if (w >= 0x20) s += String.fromCharCode(w); }
+    return s.includes('?') && s.length <= 40 ? s : null;
+  }
+  // 【追加 0.261】/Font: "FontV.01" | u16 数 | 項目ごとに u16 番号、28 バイト、書体名 (UTF-16BE、0 で終わる)、12 バイト、
+  //   スタイル名 (同じ形)。文字の書式の書体 (id 3) はこの番号を指す (並び順ではない。番号が飛ぶ文書がある)。
+  //   sample の文書で一太郎の PDF の書体の分かれ方と見比べて確かめた。返り値: Map (番号 → 書体名)
+  function fonts(b) {
+    const out = new Map();
+    if (!b || b.length < 10 || ascii(b, 0, 8) !== 'FontV.01') return out;
+    const count = be16(b, 8);
+    let o = 10;
+    const readZ = () => {
+      let s = '';
+      while (o + 1 < b.length) { const w = be16(b, o); o += 2; if (!w) break; s += String.fromCharCode(w); }
+      return s;
+    };
+    for (let k = 0; k < Math.min(count, 256) && o + 30 <= b.length; k++) {
+      const idx = be16(b, o);
+      o += 30;
+      const name = readZ();
+      o += 12;
+      readZ();
+      if (name && !out.has(idx)) out.set(idx, name.slice(0, 64));
+    }
+    return out;
+  }
+  return { normalize, parseBlocks, pageSetup, fonts, pageNumberFormat };   // 【変更 0.267】pageNumberFormat
+})();

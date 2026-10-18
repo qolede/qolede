@@ -1,132 +1,135 @@
-        function readJtd(bytes, isFragments, boxBytes, embeds, link, presses, viewStyles, fontBytes, headerBytes) {   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
-            // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
-          const warnings = [];
-          // 【追加 0.251】本文の流れが無い・空の壊れた文書 (コードレビュー_0250 の R11)
-          if (!bytes || !bytes.length) throw new OfficeError('一太郎文書として読めませんでした (本文が見つかりません)。');
-          let tokens, formatted = null;   // 【追加 0.260】formatted: 書式付きの本文 { blocks, page } (読めないときは null)
-          if (isFragments) {
-            const fr = Jtd.fragments(bytes);
-            if (!fr.length) throw new OfficeError('一太郎文書として読めませんでした (本文が見つかりません。一太郎 8 より前の形式・圧縮形式などには対応していません)。');
-            tokens = fr.flatMap(Jtd.parse);
-            warnings.push('本文の断片から拾い集めたため、文字の欠け・重なり・順序の違いがあるかもしれません。');
-          } else {
-            // 【変更 0.260】本文のブロック格納庫 (SsmgV.01) を、末尾のディレクトリの順に組み立て直してから読む (jtd_ezpz.js)。
-            // 0.259 までは格納庫を先頭から一続きに読んでいたので、ブロックが順番どおりに並んでいない文書では文字が入れ替わるおそれがあった
-            let whole = bytes;
-            try { whole = JtdX.normalize(bytes); } catch (e) { console.warn('一太郎の本文のブロック:', e); }
-            tokens = Jtd.parse(whole);
-            try {
-              const fb = JtdX.parseBlocks(bytes);
-              if (fb) {
-                let fonts = new Map();   // 【追加 0.261】書体の番号 → 書体名
-                try { fonts = JtdX.fonts(fontBytes); } catch (e) { console.warn('一太郎の書体の表:', e); }
-                formatted = { blocks: fb, page: (viewStyles && JtdX.pageSetup(viewStyles)) || null, fonts };
-                // 【追加 0.267】ページ番号の書式
-                if (formatted.page && formatted.page.pageNumber && headerBytes) {
-                  try { formatted.page.pageNumber.format = JtdX.pageNumberFormat(headerBytes) || formatted.page.pageNumber.format; } catch (e) { console.warn('一太郎のページ番号:', e); }
-                }
-              }
-            } catch (e) { console.warn('一太郎の書式:', e); formatted = null; }
-          }
-          const blocks = Jtd.paragraphs(tokens);
-          let boxes = [];
-          if (boxBytes && boxBytes.length) {
-            try { boxes = Jtd.layoutBoxes(boxBytes).filter(b => !Jtd.blank(Jtd.textOf(b.blocks))); } catch (e) { console.warn('一太郎の枠の文字:', e); }
-          }
-          // 【追加 0.252】埋め込みの画像 (番号順。0.254 で PNG・GIF も)。合わないものは数だけ数えて注意書きに出す
-          const images = [];
-          let unsupported = 0;
-          for (const em of (embeds || []).slice().sort((a, b) => a.n - b.n)) {
-            let im = null;
-            try { im = Jtd.embeddedImage(em.bytes); } catch (e) { im = null; }
-            if (im) { im.n = em.n; im.placement = null; images.push(im); } else unsupported++;
-          }
-          if (unsupported) warnings.push('埋め込みのうち ' + unsupported + ' 個は対応していない形式 (JPEG・PNG・GIF 以外の画像・図・OLE オブジェクトなど) のため表示していません。');
-          // 【追加 0.255】文字枠・図形 (番号順)。読めないものは数だけ数える
-          const vectors = [];
-          const snapTexts = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
-          let badVectors = 0;
-          for (const pr of (presses || []).slice().sort((a, b) => a.n - b.n)) {
-            let v = null;
-            try { v = Jtd.parseEmbeddedPress(pr.bytes); } catch (e) { v = null; }
-            if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }
-            // 【追加 0.275】WMF の描画命令がそのまま入っている図
-            try { v = Jtd.wmfSvg(pr.bytes); } catch (e) { console.warn('一太郎の図 (WMF):', e); v = null; }
-            if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }
-            // 【追加 0.262】図形ではなくビットマップ (DIB) が入っているもの。本文の位置は未確認なので、画像の一覧 (本文の後ろ) に出す
-            let dib = null;
-            try { dib = Jtd.embeddedDib(pr.bytes); } catch (e) { dib = null; }
-            if (dib) { dib.n = pr.n; dib.placement = null; images.push(dib); continue; }
-            // 【追加 0.268】JSSnapShot32 (GCI) の画像と文字。線・図形はまだ描かないので、文字は本文の後ろに一覧で出す
-            let snap = null;
-            try { snap = Jtd.snapshot32(pr.bytes); } catch (e) { snap = null; }
-            if (snap) {
-              // 同じ埋め込みの Contents から画像を取り出せたときは、スナップショットの画像は同じ絵の描き直しなので出さない (二重になる)
-              if (!images.some(im => im.n === pr.n)) for (const im of snap.images) { im.n = pr.n; im.placement = null; images.push(im); }
-              // 【追加 0.270】線・図形・文字を SVG にできたら、ほかの図形 (EMF) と同じ扱いで出す (本文の位置に結べればそこへ、
-              // 結べなければ本文の後ろの「文字枠・図形」の一覧)。そのときは「図の中の文字」の一覧には出さない (二重になる)
-              let g = null;
-              try { g = Jtd.gciSvg(pr.bytes); } catch (e) { g = null; }
-              if (g) { g.n = pr.n; g.geometry = null; vectors.push(g); continue; }
-              if (snap.texts.length) snapTexts.push({ n: pr.n, texts: snap.texts });
-              if (!snap.images.length && !snap.texts.length) badVectors++;
-              continue;
-            }
-            badVectors++;
-          }
-          if (badVectors) warnings.push('文字枠・図形のうち ' + badVectors + ' 個は対応していない形か壊れているため表示していません。');
-          // 【追加 0.254】本文の参照位置と結び付ける (確かなものだけ)
-          if (link && (images.length || vectors.length)) { try { Jtd.linkAnchors(link.info, link.frame, images, tokens, vectors); } catch (e) { console.warn('一太郎の画像の位置:', e); } }
-          const text = Jtd.textOf(blocks);
-          if (!text.trim() && !boxes.length && !images.length) warnings.push('本文の文字を取り出せませんでした (原本が空とは限りません)。');
-          const stats = {
-            chars: text.replace(/[\s​]/g, '').length,
-            ruby: tokens.filter(t => t.kind === 'skipped' && t.selector === 0x82).length,
-            tables: blocks.filter(b => b.rows).length,
-            pageBreaks: blocks.filter(b => b.page).length,
-            boxes: boxes.length,
-            images: images.length,   // 【追加 0.252】
-            placed: images.filter(im => im.placement).length,   // 【追加 0.254】本文の位置に入れた画像
-            vectors: vectors.length,   // 【追加 0.255】文字枠・図形
-            unsupported
-          };
-          return { blocks, boxes, images, vectors, snapTexts, warnings, stats, formatted, anchors: tokens.filter(t => t.kind === 'imageAnchor') };   // 【変更 0.260】formatted・anchors (画像の参照の並び) (0.268 snapTexts)
+import { OfficeError } from './00-prelude.js';
+import { Jtd } from './10-jtd.js';
+import { JtdX } from './11-jtdx.js';
+export function readJtd(bytes, isFragments, boxBytes, embeds, link, presses, viewStyles, fontBytes, headerBytes) {   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
+    // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
+  const warnings = [];
+  // 【追加 0.251】本文の流れが無い・空の壊れた文書 (コードレビュー_0250 の R11)
+  if (!bytes || !bytes.length) throw new OfficeError('一太郎文書として読めませんでした (本文が見つかりません)。');
+  let tokens, formatted = null;   // 【追加 0.260】formatted: 書式付きの本文 { blocks, page } (読めないときは null)
+  if (isFragments) {
+    const fr = Jtd.fragments(bytes);
+    if (!fr.length) throw new OfficeError('一太郎文書として読めませんでした (本文が見つかりません。一太郎 8 より前の形式・圧縮形式などには対応していません)。');
+    tokens = fr.flatMap(Jtd.parse);
+    warnings.push('本文の断片から拾い集めたため、文字の欠け・重なり・順序の違いがあるかもしれません。');
+  } else {
+    // 【変更 0.260】本文のブロック格納庫 (SsmgV.01) を、末尾のディレクトリの順に組み立て直してから読む (jtd_ezpz.js)。
+    // 0.259 までは格納庫を先頭から一続きに読んでいたので、ブロックが順番どおりに並んでいない文書では文字が入れ替わるおそれがあった
+    let whole = bytes;
+    try { whole = JtdX.normalize(bytes); } catch (e) { console.warn('一太郎の本文のブロック:', e); }
+    tokens = Jtd.parse(whole);
+    try {
+      const fb = JtdX.parseBlocks(bytes);
+      if (fb) {
+        let fonts = new Map();   // 【追加 0.261】書体の番号 → 書体名
+        try { fonts = JtdX.fonts(fontBytes); } catch (e) { console.warn('一太郎の書体の表:', e); }
+        formatted = { blocks: fb, page: (viewStyles && JtdX.pageSetup(viewStyles)) || null, fonts };
+        // 【追加 0.267】ページ番号の書式
+        if (formatted.page && formatted.page.pageNumber && headerBytes) {
+          try { formatted.page.pageNumber.format = JtdX.pageNumberFormat(headerBytes) || formatted.page.pageNumber.format; } catch (e) { console.warn('一太郎のページ番号:', e); }
         }
-        // 【追加 0.253】一太郎の「シート」(一太郎文書ファイル解析フォルダの jtd.js の readSheets を移した)。
-        // 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
-        //   /ObjectSheets/SheetInfo: +0 u32 シート数、+36 u32 開いたときに表示するシート (0 始まり)、
-        //     +58 u32 1 枚目の名前の文字数、+62 名前 (UTF-16LE)。
-        //   /ObjectSheets/DocSheet/DocItemInfo: +0 u32 項目数、各項目 = u32 番号、u32 文字数、名前、30 バイト。
-        // どれもサンプル 2 文書で確かめた推測。形が合わなければ名前なし・1 枚目を表示に戻す。返り値: null (シートなし) か
-        // { sheets: [{ name, bytes }] (bytes は 2 枚目から), active }
-        function readJtdSheets(cfb) {
-          const docs = cfb.sub('ObjectSheets', 'DocSheet').filter(n => /^DOCS_\d{4}$/.test(n)).sort()
-            .filter(n => cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'));
-          if (!docs.length) return null;
-          const utf16 = (b, p, n) => p + n * 2 <= b.length ? new TextDecoder('utf-16le').decode(b.subarray(p, p + n * 2)) : null;
-          const names = [];
-          let active = 0, rootName = '';
-          const info = cfb.at('ObjectSheets', 'SheetInfo');
-          if (info && info.length >= 62) {
-            const v = new DataView(info.buffer, info.byteOffset, info.length);
-            const count = v.getUint32(0, true), cur = v.getUint32(36, true), n = v.getUint32(58, true);
-            if (count === docs.length + 1 && cur < count) active = cur;
-            if (n <= 64) rootName = utf16(info, 62, n) || '';
-          }
-          const items = cfb.at('ObjectSheets', 'DocSheet', 'DocItemInfo');
-          if (items && items.length >= 4) {
-            const v = new DataView(items.buffer, items.byteOffset, items.length);
-            let p = 4;
-            for (let i = 0; i < v.getUint32(0, true) && i < docs.length && p + 8 <= items.length; i++) {
-              const n = v.getUint32(p + 4, true);
-              if (n > 64) break;
-              const name = utf16(items, p + 8, n);
-              if (name === null) break;
-              names.push(name);
-              p += 8 + n * 2 + 30;
-            }
-          }
-          const sheets = [{ name: rootName || 'Sheet1', bytes: null }];
-          docs.forEach((d, i) => sheets.push({ name: names[i] || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
-          return { sheets, active };
-        }
+      }
+    } catch (e) { console.warn('一太郎の書式:', e); formatted = null; }
+  }
+  const blocks = Jtd.paragraphs(tokens);
+  let boxes = [];
+  if (boxBytes && boxBytes.length) {
+    try { boxes = Jtd.layoutBoxes(boxBytes).filter(b => !Jtd.blank(Jtd.textOf(b.blocks))); } catch (e) { console.warn('一太郎の枠の文字:', e); }
+  }
+  // 【追加 0.252】埋め込みの画像 (番号順。0.254 で PNG・GIF も)。合わないものは数だけ数えて注意書きに出す
+  const images = [];
+  let unsupported = 0;
+  for (const em of (embeds || []).slice().sort((a, b) => a.n - b.n)) {
+    let im = null;
+    try { im = Jtd.embeddedImage(em.bytes); } catch (e) { im = null; }
+    if (im) { im.n = em.n; im.placement = null; images.push(im); } else unsupported++;
+  }
+  if (unsupported) warnings.push('埋め込みのうち ' + unsupported + ' 個は対応していない形式 (JPEG・PNG・GIF 以外の画像・図・OLE オブジェクトなど) のため表示していません。');
+  // 【追加 0.255】文字枠・図形 (番号順)。読めないものは数だけ数える
+  const vectors = [];
+  const snapTexts = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
+  let badVectors = 0;
+  for (const pr of (presses || []).slice().sort((a, b) => a.n - b.n)) {
+    let v = null;
+    try { v = Jtd.parseEmbeddedPress(pr.bytes); } catch (e) { v = null; }
+    if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }
+    // 【追加 0.275】WMF の描画命令がそのまま入っている図
+    try { v = Jtd.wmfSvg(pr.bytes); } catch (e) { console.warn('一太郎の図 (WMF):', e); v = null; }
+    if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }
+    // 【追加 0.262】図形ではなくビットマップ (DIB) が入っているもの。本文の位置は未確認なので、画像の一覧 (本文の後ろ) に出す
+    let dib = null;
+    try { dib = Jtd.embeddedDib(pr.bytes); } catch (e) { dib = null; }
+    if (dib) { dib.n = pr.n; dib.placement = null; images.push(dib); continue; }
+    // 【追加 0.268】JSSnapShot32 (GCI) の画像と文字。線・図形はまだ描かないので、文字は本文の後ろに一覧で出す
+    let snap = null;
+    try { snap = Jtd.snapshot32(pr.bytes); } catch (e) { snap = null; }
+    if (snap) {
+      // 同じ埋め込みの Contents から画像を取り出せたときは、スナップショットの画像は同じ絵の描き直しなので出さない (二重になる)
+      if (!images.some(im => im.n === pr.n)) for (const im of snap.images) { im.n = pr.n; im.placement = null; images.push(im); }
+      // 【追加 0.270】線・図形・文字を SVG にできたら、ほかの図形 (EMF) と同じ扱いで出す (本文の位置に結べればそこへ、
+      // 結べなければ本文の後ろの「文字枠・図形」の一覧)。そのときは「図の中の文字」の一覧には出さない (二重になる)
+      let g = null;
+      try { g = Jtd.gciSvg(pr.bytes); } catch (e) { g = null; }
+      if (g) { g.n = pr.n; g.geometry = null; vectors.push(g); continue; }
+      if (snap.texts.length) snapTexts.push({ n: pr.n, texts: snap.texts });
+      if (!snap.images.length && !snap.texts.length) badVectors++;
+      continue;
+    }
+    badVectors++;
+  }
+  if (badVectors) warnings.push('文字枠・図形のうち ' + badVectors + ' 個は対応していない形か壊れているため表示していません。');
+  // 【追加 0.254】本文の参照位置と結び付ける (確かなものだけ)
+  if (link && (images.length || vectors.length)) { try { Jtd.linkAnchors(link.info, link.frame, images, tokens, vectors); } catch (e) { console.warn('一太郎の画像の位置:', e); } }
+  const text = Jtd.textOf(blocks);
+  if (!text.trim() && !boxes.length && !images.length) warnings.push('本文の文字を取り出せませんでした (原本が空とは限りません)。');
+  const stats = {
+    chars: text.replace(/[\s​]/g, '').length,
+    ruby: tokens.filter(t => t.kind === 'skipped' && t.selector === 0x82).length,
+    tables: blocks.filter(b => b.rows).length,
+    pageBreaks: blocks.filter(b => b.page).length,
+    boxes: boxes.length,
+    images: images.length,   // 【追加 0.252】
+    placed: images.filter(im => im.placement).length,   // 【追加 0.254】本文の位置に入れた画像
+    vectors: vectors.length,   // 【追加 0.255】文字枠・図形
+    unsupported
+  };
+  return { blocks, boxes, images, vectors, snapTexts, warnings, stats, formatted, anchors: tokens.filter(t => t.kind === 'imageAnchor') };   // 【変更 0.260】formatted・anchors (画像の参照の並び) (0.268 snapTexts)
+}
+// 【追加 0.253】一太郎の「シート」(一太郎文書ファイル解析フォルダの jtd.js の readSheets を移した)。
+// 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
+//   /ObjectSheets/SheetInfo: +0 u32 シート数、+36 u32 開いたときに表示するシート (0 始まり)、
+//     +58 u32 1 枚目の名前の文字数、+62 名前 (UTF-16LE)。
+//   /ObjectSheets/DocSheet/DocItemInfo: +0 u32 項目数、各項目 = u32 番号、u32 文字数、名前、30 バイト。
+// どれもサンプル 2 文書で確かめた推測。形が合わなければ名前なし・1 枚目を表示に戻す。返り値: null (シートなし) か
+// { sheets: [{ name, bytes }] (bytes は 2 枚目から), active }
+export function readJtdSheets(cfb) {
+  const docs = cfb.sub('ObjectSheets', 'DocSheet').filter(n => /^DOCS_\d{4}$/.test(n)).sort()
+    .filter(n => cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'));
+  if (!docs.length) return null;
+  const utf16 = (b, p, n) => p + n * 2 <= b.length ? new TextDecoder('utf-16le').decode(b.subarray(p, p + n * 2)) : null;
+  const names = [];
+  let active = 0, rootName = '';
+  const info = cfb.at('ObjectSheets', 'SheetInfo');
+  if (info && info.length >= 62) {
+    const v = new DataView(info.buffer, info.byteOffset, info.length);
+    const count = v.getUint32(0, true), cur = v.getUint32(36, true), n = v.getUint32(58, true);
+    if (count === docs.length + 1 && cur < count) active = cur;
+    if (n <= 64) rootName = utf16(info, 62, n) || '';
+  }
+  const items = cfb.at('ObjectSheets', 'DocSheet', 'DocItemInfo');
+  if (items && items.length >= 4) {
+    const v = new DataView(items.buffer, items.byteOffset, items.length);
+    let p = 4;
+    for (let i = 0; i < v.getUint32(0, true) && i < docs.length && p + 8 <= items.length; i++) {
+      const n = v.getUint32(p + 4, true);
+      if (n > 64) break;
+      const name = utf16(items, p + 8, n);
+      if (name === null) break;
+      names.push(name);
+      p += 8 + n * 2 + 30;
+    }
+  }
+  const sheets = [{ name: rootName || 'Sheet1', bytes: null }];
+  docs.forEach((d, i) => sheets.push({ name: names[i] || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
+  return { sheets, active };
+}
