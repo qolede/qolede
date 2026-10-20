@@ -7,6 +7,7 @@
     "src/cad-engine/01-post-process.ts",
     "src/office-core/01-cfb.ts",
     "src/office-core/12-jtd-read.ts",
-    "src/office-core/10-jtd.ts"
+    "src/office-core/10-jtd.ts",
+    "src/office-core/11-jtdx.ts"
   ]
 }
