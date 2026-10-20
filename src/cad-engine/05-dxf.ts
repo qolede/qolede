@@ -10,7 +10,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer, providedFileName = null) {
-    const fileName = providedFileName || "unknown.dxf";
     const u8 = new Uint8Array(buffer);
     const sentinel = "AutoCAD Binary DXF\r\n\x1A\x00";
     let isBinary = true;

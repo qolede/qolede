@@ -265,7 +265,6 @@ function decodeCCITT(u8, width, height, mode, t4options, byteAlign) {
   var br = new BitReader(u8);
   var out = new Uint8Array(width * height);
   var ref = [width, width];
-  var is2D = (mode === 4);
   var g3_2d = (mode === 3) && ((t4options & 1) !== 0);
 
   for (var y = 0; y < height; y++) {
@@ -761,7 +760,6 @@ async function decode(buffer, pageIndex) {
       if (predictor === 2 && data === raw) data = raw.slice();
       data = applyPredictor(data, predictor, bwPix, sppPerPlane, bps, le);
       var get = sampleReader(data, bps, le);
-      var perRow = bwPix * sppPerPlane;
       for (var y2 = 0; y2 < bhPix; y2++) {
         var gy2 = by * blockH + y2;
         if (gy2 >= height) break;

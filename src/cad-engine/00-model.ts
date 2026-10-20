@@ -31,7 +31,7 @@ export class Point2D { // mathacad/model/Point2D.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare x: number;
   declare y: number;
-  constructor(x, y) {
+  constructor(x: number, y: number) {
     this.x = x;
     this.y = y;
   }
@@ -49,7 +49,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
   declare minY: number;
   declare maxX: number;
   declare maxY: number;
-  constructor(minX, minY, maxX, maxY) {
+  constructor(minX: number, minY: number, maxX: number, maxY: number) {
     this.minX = minX;
     this.minY = minY;
     this.maxX = maxX;
@@ -164,7 +164,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
   static BY_LAYER = 256;
   static BY_BLOCK = 0;
   static RGB = -1;
-  constructor(aciIndex, r, g, b) {
+  constructor(aciIndex: number, r: number, g: number, b: number) {
     this.aciIndex = aciIndex;
     this.r = r;
     this.g = g;
@@ -212,7 +212,7 @@ export class CadLayer { // mathacad/model/CadLayer.java
   declare plottable: boolean;
   declare lineTypeName: string;
   declare lineWeightMm: number;
-  constructor(name, color, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
+  constructor(name: string, color, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
     this.name = name;
     this.color = CadColor.of(color);   // 【v0.90】hex 文字列 / ACI 番号 / CadColor のいずれも受ける
     this.visible = visible;
@@ -230,7 +230,7 @@ export class CadBlock { // mathacad/model/CadBlock.java
   declare _name: string;
   declare basePt: Point2D;
   declare entitiesArr: CadEntity[];
-  constructor(name, basePoint, entities) {
+  constructor(name: string, basePoint: Point2D, entities) {
     this._name = name;
     this.basePt = basePoint;
     this.entitiesArr = entities || [];
@@ -316,7 +316,7 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare paperH: number;
   declare modelCenterPt: Point2D;
   declare modelH: number;
-  constructor(id, paperCenter, paperWidth, paperHeight, modelCenter, modelHeight) {
+  constructor(id, paperCenter: Point2D, paperWidth: number, paperHeight: number, modelCenter: Point2D, modelHeight: number) {
     this.id = id;
     this.paperCenterPt = paperCenter;
     this.paperW = paperWidth;
@@ -383,7 +383,7 @@ export class PaperLayout { // mathacad/model/PaperLayout.java
   declare layoutName: string;
   declare paperUnits: any;
   declare paperMargins: any;
-  constructor(entities, frameBounds, drawingArea, viewports = [], paperWidthMm = 0, paperHeightMm = 0, plotRotation = 0, layoutName = '', plotInfo = null) {
+  constructor(entities, frameBounds: Bounds2D | null, drawingArea: Bounds2D | null, viewports = [], paperWidthMm = 0, paperHeightMm = 0, plotRotation = 0, layoutName = '', plotInfo = null) {
     this.entitiesArr = entities || [];
     this.frameBds = frameBounds;
     this.drawingAreaBds = drawingArea;
@@ -478,7 +478,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   static LW_BY_BLOCK = -2.0;
   // Line weight value meaning "use default line weight".
   static LW_DEFAULT = -3.0;
-  constructor(handle, layerName, color, lineTypeName, lineWeightMm) {
+  constructor(handle: string, layerName: string, color, lineTypeName: string, lineWeightMm: number) {
     this.handle = handle;
     this.layerName = layerName;
     // 【v0.90】色は CadColor で保持する(ByLayer/ByBlock をモデルとして持つため)。
@@ -506,7 +506,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
 export class CadEntity { // mathacad/model/entity/CadEntity.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _props: EntityProperties;
-  constructor(props) {
+  constructor(props: EntityProperties) {
     this._props = props;
   }
   properties() {
@@ -521,7 +521,7 @@ export class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare startPt: Point2D;
   declare endPt: Point2D;
-  constructor(start, end, props) {
+  constructor(start: Point2D, end: Point2D, props) {
     super(props);
     this.startPt = start;
     this.endPt = end;
@@ -546,7 +546,7 @@ export class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.ja
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare centerPt: Point2D;
   declare r: number;
-  constructor(center, radius, props) {
+  constructor(center: Point2D, radius: number, props) {
     super(props);
     this.centerPt = center;
     this.r = radius;
@@ -574,7 +574,7 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
   declare sa: number;
   declare ea: number;
   declare isCw: boolean;
-  constructor(center, radius, startAngle, endAngle, props, isClockwise = false) {
+  constructor(center: Point2D, radius: number, startAngle: number, endAngle: number, props, isClockwise = false) {
     super(props);
     this.centerPt = center;
     this.r = radius;
@@ -624,7 +624,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
     // 【追加 0.294】TypeScript のための値の宣言
     declare point: Point2D;
     declare bulge: number;
-    constructor(point, bulge = 0) {
+    constructor(point: Point2D, bulge = 0) {
       this.point = point;
       this.bulge = bulge;
     }
@@ -670,7 +670,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
   declare p2: Point2D;
   declare p3: Point2D;
   declare p4: Point2D;
-  constructor(p1, p2, p3, p4, props) {
+  constructor(p1: Point2D, p2: Point2D, p3: Point2D, p4, props) {
     super(props);
     this.p1 = p1;
     this.p2 = p2;
@@ -689,7 +689,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
 export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
-  constructor(pos, props) {
+  constructor(pos: Point2D, props) {
     super(props);
     this.pos = pos;
   }
@@ -708,7 +708,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   declare sx: number;
   declare sy: number;
   declare rot: number;
-  constructor(blockName, position, scaleX, scaleY, rotation, props) {
+  constructor(blockName: string, position: Point2D, scaleX: number, scaleY: number, rotation: number, props) {
     super(props);
     // blockName()というアクセサメソッドと同名にできないため、内部フィールドは
     // _blockNameとする(CadEntity._propsなど本ファイル内の既存の命名規則に合わせる)。
@@ -754,7 +754,7 @@ export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.
   declare ratioVal: number;
   declare sp: any;
   declare ep: any;
-  constructor(center, majorAxisEnd, ratio, startParam, endParam, props) {
+  constructor(center: Point2D, majorAxisEnd: Point2D, ratio: number, startParam, endParam, props) {
     super(props);
     this.centerPt = center;
     this.majorEnd = majorAxisEnd;
@@ -805,7 +805,7 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
   // mathacad本家の引数順序 (degree, flags, knots, controlPoints, fitPoints, properties) に合わせる。
   // 以前は独自に weights を持つ構造 (degree, controlPoints, knots, weights, props) になっており、
   // フィットポイントで定義されたスプラインのデータが失われる/制御点0件でクラッシュしうる問題があった。
-  constructor(degree, flags, knots, controlPoints, fitPoints, props) {
+  constructor(degree: number, flags, knots: number[], controlPoints, fitPoints, props) {
     super(props);
     this.deg = degree;
     this.flagsVal = flags || 0;
@@ -882,7 +882,7 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
   declare ang: any;
   declare txtH: number;
   declare txtRot: number;
-  constructor(blockName, defPoints, textPos, fp1, fp2, dimType, text, measurement, angle, props, textHeight?, textRotDeg?) {
+  constructor(blockName: string, defPoints: Point2D, textPos: Point2D, fp1: Point2D, fp2: Point2D, dimType: number, text: string, measurement, angle, props, textHeight?, textRotDeg?) {
     super(props);
     this.blkName = blockName;
     this.defPt = defPoints;
@@ -975,7 +975,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
     LINE_PATTERN: 1,
     PREDEFINED: 2
   };
-  constructor(boundaryLoops, hatchType, patternName, angle, scale, props) {
+  constructor(boundaryLoops, hatchType: number, patternName, angle, scale, props) {
     super(props);
     this.boundariesArr = boundaryLoops;
     this.hType = hatchType;
@@ -1029,7 +1029,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   declare refW: number;
   declare ap: number;
   declare style: string;
-  constructor(insertionPoint, height, text, rotation, referenceWidth, attachmentPoint, styleName, props) {
+  constructor(insertionPoint: Point2D, height: number, text: string, rotation: number, referenceWidth: number, attachmentPoint: number, styleName: string, props) {
     super(props);
     this.pos = insertionPoint;
     this.h = height;
@@ -1114,7 +1114,7 @@ export class CadText extends CadEntity {
   declare va: number;
   declare alignPt: Point2D;
   declare isVert: boolean;
-  constructor(position, height, text, rotation, widthFactor, style, hAlign, vAlign, alignPoint, arg10, arg11?) {
+  constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D, arg10, arg11?) {
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;
     let props = null;

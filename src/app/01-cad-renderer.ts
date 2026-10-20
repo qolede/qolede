@@ -551,7 +551,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     requestAnimationFrame(() => this.draw());
   }
   // -------------------------------------------------------------------------------------------------
-  setTheme(theme) {
+  setTheme(theme: string) {
     this.theme = theme;
     requestAnimationFrame(() => this.draw());
   }
