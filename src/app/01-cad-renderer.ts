@@ -1,5 +1,7 @@
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { ViewTheme, WheelZoomDir } from './00-prelude';
+// 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
+type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -42,7 +44,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 1 なら従来どおり等倍。2 にすると 2 倍の画素数で描いてブラウザに
   // 縮小させるので、細線のジャギーが取れる。変換行列を同じ倍率にするため
   // 線の太さ・文字の大きさ(いずれも論理座標指定)は見た目が変わらない。
-  constructor(canvas, isThumbnail = false, superSample = 1) {
+  constructor(canvas: HTMLCanvasElement, isThumbnail = false, superSample = 1) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.isThumbnail = isThumbnail;
@@ -147,7 +149,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   } // -----------------------------------------------------------------------------------------------
   // 左ボタン(0)と中ボタン(1)でパン開始。右ボタンは拾わない
   // (ブラウザの右クリックメニューを潰さないため)。
-  _onMouseDown(e) {
+  _onMouseDown(e: MouseEvent) {
     if (e.button === 0 || e.button === 1) {
       this.isDragging = true;
       this.lastX = e.clientX;
@@ -155,7 +157,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   // -------------------------------------------------------------------------------------------------
-  _onMouseMove(e) {
+  _onMouseMove(e: MouseEvent) {
     if (!this.isDragging) return;
     this.panBy(e.clientX - this.lastX, e.clientY - this.lastY);
     this.lastX = e.clientX;
@@ -166,7 +168,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.isDragging = false;
   }
   // -------------------------------------------------------------------------------------------------
-  _onWheel(e) {
+  _onWheel(e: WheelEvent) {
     // 右ペインで図面が表示されているときのホイールは常に拡大縮小
     e.preventDefault();
     e.stopPropagation();
@@ -213,7 +215,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return (this.rot % 180) ? { w: c.h, h: c.w } : c;
   }
   // 実際の画面の点 → 仮の画面の点
-  _toVirtual(sx, sy) {
+  _toVirtual(sx: number, sy: number) {
     const { w, h } = this._csize();
     switch (this.rot) {
       case 90: return [sy, w - sx];
@@ -223,7 +225,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   // 仮の画面を実際の画面へ写す変換 (k は CSS 画素あたりの実画素)。ctx.setTransform にそのまま渡す
-  _rotMatrix(k, w, h) {
+  _rotMatrix(k: number, w: number, h: number) {
     switch (this.rot) {
       case 90: return [0, k, -k, 0, k * w, 0];
       case 180: return [-k, 0, 0, -k, k * w, k * h];
@@ -232,7 +234,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   // 実際の画面での移動量 (dx, dy) だけ図面を動かす (マウスのドラッグと指の操作)
-  panBy(dx, dy) {
+  panBy(dx: number, dy: number) {
     let vx = dx, vy = dy;
     if (this.rot === 90) { vx = dy; vy = -dx; }
     else if (this.rot === 180) { vx = -dx; vy = -dy; }
@@ -242,17 +244,17 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     requestAnimationFrame(() => this.canvas && this.draw());
   }
   // 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。回したら全体に合わせ直す
-  rotateBy(d) {
+  rotateBy(d: number) {
     if (!this.doc || this.isThumbnail) return;
     this.rot = (((this.rot + d) % 360) + 360) % 360;
     this.fitToScreen('both');
   }
   // 図面の幅・高さ (図面の単位) のうち、実際の画面で横になるほう
-  screenSpan(b) {
+  screenSpan(b: Bounds2D) {
     return (this.rot % 180) ? { w: b.height(), h: b.width() } : { w: b.width(), h: b.height() };
   }
   // ----------------------------------------------------------------------------------------------
-  _screenToWorld(sx, sy) {
+  _screenToWorld(sx: number, sy: number) {
     const rx = (sx - this.view.tx) / this.view.scale;
     const ry = -(sy - this.view.ty) / this.view.scale;
     return [rx, ry];
@@ -261,7 +263,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【変更 0.132】第2引数でシート(用紙レイアウト)の番号を指定できるようにした。
   // 省略時は doc.defaultPaperLayoutIndex() が選ぶ「最初に開く 1 枚」。
   // シートを切り替えるときは setSheet() から同じ経路で描き直す。
-  render(doc, sheetIndex?) {
+  render(doc: CadDocument, sheetIndex?: number): void {
     this.doc = doc;
     // 番号を指定されなかった = こちらが勝手に選んだ、という区別。
     // 【追加 0.133】勝手に選んだ用紙が「中身が何も映らない」ときだけ
@@ -288,12 +290,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // ワールド単位のまま読み込まれてしまう。この合成スケールを記録し、線種の
     // 長さ計算にも反映することで、エンティティ本体と線種パターンのスケールを一致させる。
     this._compositionScale = 1.0;
-    const pushEntity = (cache, ent) => {
+    const pushEntity = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
     };
-    const expandAndPush = (cache, ent) => {
+    const expandAndPush = (cache: LayerCache, ent: CadEntity) => {
       if (ent instanceof CadInsert) {
         const block = doc.blocks()[ent.blockName()];
         if (block) {
@@ -362,7 +364,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     // レイヤーパネルから表示/非表示を切り替えられるよう、
     // 実際に使われているレイヤー名を doc に登録しておく
-    const registerLayers = (cache) => {
+    const registerLayers = (cache: LayerCache) => {
       for (const ln in cache) doc.ensureLayer(ln);
     };
     // 【追加 0.133】勝手に選んだ用紙に何も映らないなら、モデル空間で描き直す。
@@ -418,7 +420,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   layerInfo() {
     if (!this.doc) return [];
     const map = new Map();
-    const add = (cache) => {
+    const add = (cache: LayerCache) => {
       for (const ln in cache) {
         const l = this.doc.layer(ln);
         let e = map.get(ln);
@@ -456,7 +458,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // 選択肢に出す文字。「番号 / 総数」は従来の表示と同じ形にしておき、
   // 名前が分かるとき(DXF は LAYOUT に名前が付いている)だけ後ろに添える。
-  sheetLabel(i) {
+  sheetLabel(i: number) {
     const base = (i + 1) + ' / ' + this.sheetCount();
     let nm = '';
     try {
@@ -465,7 +467,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     } catch (e) {}
     return nm ? (base + '  ' + nm) : base;
   }
-  setSheet(i) {
+  setSheet(i: number) {
     if (!this.doc) return;
     if (!(i >= 0 && i < this.sheetCount()) || i === this.sheetIndex()) return;
     // シートごとに用紙の大きさも図形の広がりも違うので、切り替えたら
@@ -475,13 +477,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.render(this.doc, i);
   }
   // -------------------------------------------------------------------------------------------------
-  setLayerVisible(name, visible) {
+  setLayerVisible(name: string, visible: boolean) {
     if (!this.doc) return;
     this.doc.ensureLayer(name).visible = !!visible;
     requestAnimationFrame(() => this.draw());
   }
   // -------------------------------------------------------------------------------------------------
-  setAllLayersVisible(visible, exceptName?) {
+  setAllLayersVisible(visible: boolean, exceptName?: string) {
     if (!this.doc) return;
     for (const info of this.layerInfo()) {
       this.doc.ensureLayer(info.name).visible = (info.name === exceptName) ? true : !!visible;
@@ -521,14 +523,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // -------------------------------------------------------------------------------------------------
   // 画面中心を保ったまま倍率を変える(ツールパレットの ＋/− 用)
-  zoomBy(factor) {
+  zoomBy(factor: number) {
     if (!this.doc) return;
     const { w, h } = this._csize();
     this.zoomAt(w / 2, h / 2, factor);
   }
   // -------------------------------------------------------------------------------------------------
   // sx, sy は実際の画面の点。【変更 0.213】回しているときは仮の画面の点に直す
-  zoomAt(sx, sy, factor) {
+  zoomAt(sx: number, sy: number, factor: number) {
     [sx, sy] = this._toVirtual(sx, sy);
     const next = this.view.scale * factor;
     // 極端な倍率で NaN / 描画不能にならないよう制限する
@@ -577,7 +579,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // (実際、一度 1px を 4px にしてしまい、SFC 2 件で主表示の画素が
   //  変わったのを回帰試験が検出した)、元の値を base として受け取り、
   // 変えるのはサムネイルのときだけにする。
-  _minFontPx(base) {
+  _minFontPx(base: number) {
     // 【変更 0.209】印刷では画面の最小の大きさ (画素) を使わない (紙では 0.8〜1.6 mm の下限になっていた)
     return (this.isThumbnail || (this as any)._printing) ? 0.05 : base;
   }
@@ -670,7 +672,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // (線種パターンの長さ計算をエンティティ本体のスケールに合わせるために必要)。
   // 【追加 0.104】カリング用の可視範囲(世界座標)。画面の上下左右に
   // 画面半分ぶんの余白を足した矩形を返す。
-  _computeCullRect(w, h) {
+  _computeCullRect(w: number, h: number) {
     try {
       const a = this._screenToWorld(0, 0);
       const b = this._screenToWorld(w, h);
@@ -687,7 +689,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   // 図面全体が矩形 r に収まっているか。図面の外接矩形は 1 回だけ求める。
-  _docFitsIn(r) {
+  _docFitsIn(r: { minX: number; minY: number; maxX: number; maxY: number }) {
     let b = this._docBB;
     if (b === undefined) {
       try {
@@ -703,7 +705,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // 図形の外接矩形。毎フレーム計算し直すと(頂点数の多いポリライン等で)
   // かえって重くなるので、図形ごとに 1 回だけ求めて持たせる。
-  static entityBounds(ent) {
+  static entityBounds(ent: CadEntity & { __bb?: Bounds2D | null }) {   // __bb: 外接矩形の控え
     let b = ent.__bb;
     if (b === undefined) {
       try {
@@ -730,7 +732,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //
   // 非表示レイヤ・非印刷レイヤはここで丸ごと飛ばす。レイヤパネルの
   // チェックを外した状態がそのまま描画に効くのはこの判定のため。
-  renderEntitiesByLayer(layerCache, compositionScale = 1.0) {
+  renderEntitiesByLayer(layerCache: LayerCache, compositionScale = 1.0) {
     const cull = this._cullRect;
     // 【性能改善 0.120】この呼び出しの外(背景・枠線など)で ctx の状態が
     // 変わっていても、図形を描き始める最初の 1 個は必ず明示的に設定し直す
@@ -766,7 +768,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // mathacad/renderer/svg/SvgRenderer.java の renderDimensionFromPoints() 相当。
   // ブロックが見つからない寸法線について、寸法タイプ下位4bitで
   // 線形/半径・直径/その他 のどれとして描くかを振り分ける。
-  renderDimensionFromPoints(dim) {
+  renderDimensionFromPoints(dim: CadDimension) {
     const fp1 = dim.featurePoint1(),
       fp2 = dim.featurePoint2(),
       defPt = dim.definitionPoint();
@@ -788,7 +790,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // -------------------------------------------------------------------------------------------------
   // mathacad/renderer/svg/SvgRenderer.java の renderLinearDimFromPoints() 相当。
-  renderLinearDimFromPoints(dim, fp1, fp2, defPt, sw) {
+  renderLinearDimFromPoints(dim: CadDimension, fp1: Point2D, fp2: Point2D, defPt: Point2D, sw: number) {
     const dimY = defPt.y;
     const dimRotation = dim.dimRotation();
     let dl1x, dl1y, dl2x, dl2y;
@@ -819,16 +821,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.drawArrowhead(dl2x, dl2y, dl1x, dl1y, sw);
   }
   // -------------------------------------------------------------------------------------------------
-  renderRadialDimFromPoints(center, onCircle, sw) {
+  renderRadialDimFromPoints(center: Point2D, onCircle: Point2D, sw: number) {
     this.drawDimLine(center.x, center.y, onCircle.x, onCircle.y);
     this.drawArrowhead(onCircle.x, onCircle.y, center.x, center.y, sw);
   }
   // -------------------------------------------------------------------------------------------------
-  renderSimpleDimFromPoints(fp1, fp2) {
+  renderSimpleDimFromPoints(fp1: Point2D, fp2: Point2D) {
     this.drawDimLine(fp1.x, fp1.y, fp2.x, fp2.y);
   }
   // -------------------------------------------------------------------------------------------------
-  drawDimLine(x1, y1, x2, y2) {
+  drawDimLine(x1: number, y1: number, x2: number, y2: number) {
     const a = this.toScreen(x1, y1),
       b = this.toScreen(x2, y2);
     this.ctx.beginPath();
@@ -839,7 +841,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   // mathacad/renderer/svg/SvgRenderer.java の drawArrowhead() 相当。
   // (tipX,tipY)に、(fromX,fromY)から離れる向きの開いた山形矢印を描く。
-  drawArrowhead(tipX, tipY, fromX, fromY, sw) {
+  drawArrowhead(tipX: number, tipY: number, fromX: number, fromY: number, sw: number) {
     let dx = tipX - fromX,
       dy = tipY - fromY;
     const len = Math.sqrt(dx * dx + dy * dy);
@@ -879,7 +881,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 頂点数ぶんの配列が捨てられていたため、そうしたループ側で
   // 使い回しの配列を渡すようにした。out を渡さない既存の呼び出し側は
   // 今までどおり新しい配列を受け取るので、挙動は変わらない。
-  toScreen(x, y, out?) {
+  toScreen(x: number, y: number, out?: number[]) {
     const sx = x * this.view.scale + this.view.tx;
     const sy = -y * this.view.scale + this.view.ty;
     if (out) { out[0] = sx; out[1] = sy; return out; }
@@ -891,7 +893,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 「白(=byLayerのデフォルト解決結果)ならレイヤー色を使う」というヒューリスティックで代替する。
   // 白は白背景キャンバス上で不可視になるため黒に強制し、明るい色は輝度0.55を超えたら
   // 0.45/輝度 の係数で暗く補正して視認性を確保する。
-  static themeBg(theme) {
+  static themeBg(theme: string) {
     return theme === 'white' ? '#ffffff' : '#111111';
   }
   // -------------------------------------------------------------------------------------------------
@@ -910,7 +912,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   ・用紙の寸法と図形の広がりが桁違いの図面 (3D Gas station.dwg は
   //     A3 の宣言に対し図形が 522,840×210,177)。単位の取り違えか
   //     壊れた値なので、用紙外形は使わない。
-  static sheetRect(layout) {
+  static sheetRect(layout: PaperLayout) {
     const fb = layout.frameBounds();
     let mb = null;
     try { mb = layout.mediaBounds(); } catch (e) { mb = null; }
@@ -937,7 +939,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 用紙外形が分かればそれを使うが、用紙からはみ出している図形がある図面
   // (実データ: Little Square は A4 の宣言に対し図形が 703×170) では
   // はみ出しぶんも入れる。開いた瞬間に図形が画面外にあるのは避ける。
-  static sheetViewBounds(layout, sheet) {
+  static sheetViewBounds(layout: PaperLayout, sheet: Bounds2D | null) {
     const fb = layout.frameBounds();
     if (!sheet) return fb;
     return fb ? sheet.expand(fb) : sheet;
@@ -948,7 +950,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   CadColor が ACI 番号を保持するようになったため、
   //   「色が白なら ByLayer」というヒューリスティックは不要。
   // entityColor / layerColor はいずれも CadColor。
-  static resolveColor(entityColor, layerColor, theme) {
+  static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = CadColor.of(entityColor);
     const color = (ec.isByLayer() && layerColor) ? CadColor.of(layerColor) : ec;
     return CadRenderer.resolveDisplayColor(color.toHex(), theme);
@@ -962,7 +964,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 白または黒を既定色に使うため。それ以外の色は作図者の意図なので
   // 見える範囲で元の色に近づける。
   // (0.116 で灰テーマを廃止。以前あった「灰背景」の分岐は削除済み。)
-  static resolveDisplayColor(hex, theme) {
+  static resolveDisplayColor(hex: string | null | undefined, theme: string) {
     theme = theme || 'black';
     const fallback = (theme === 'white') ? '#000000' : '#ffffff';
     if (!hex || typeof hex !== 'string') return fallback;
@@ -975,9 +977,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     let r = parseInt(m[1].slice(0, 2), 16);
     let g = parseInt(m[1].slice(2, 4), 16);
     let b = parseInt(m[1].slice(4, 6), 16);
-    const lum = (v) => (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255;
-    const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-    const out = (r, g, b) => `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    const lum = (v: number[]) => (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255;
+    const toHex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    const out = (r: number, g: number, b: number) => `#${toHex(r)}${toHex(g)}${toHex(b)}`;
     if (theme === 'white') {
       if (r === 255 && g === 255 && b === 255) return '#000000';
       const br = lum([r, g, b]);
@@ -1005,7 +1007,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // mathacad/renderer/svg/SvgRenderer.java の resolveStrokeWidth() 相当。
   // エンティティ自身の線幅がBY_LAYER/DEFAULTの場合はレイヤーの線幅にフォールバックする
   // (以前はこのフォールバックが無く、該当する全エンティティが一律デフォルト線幅になっていた)。
-  resolveStrokeWidth(ent) {
+  resolveStrokeWidth(ent: CadEntity) {
     let lwMm = ent.properties().lineWeightMm;
     if (lwMm === EntityProperties.LW_BY_LAYER || lwMm === EntityProperties.LW_DEFAULT) {
       const layer = this.doc.layer(ent.properties().layerName);
@@ -1028,7 +1030,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   ・$LWDISPLAY が 0(=線幅を表示しない)の DXF では線幅を適用しない
   // ようにした。AutoCAD 自身の既定動作と同じで、推測ではなくファイルの
   // 記載に従う。SXF・JWW・DWG には $ACADVER が無いので従来どおり。
-  static INSUNITS_MM = {
+  static INSUNITS_MM: Record<number, number> = {
     1: 25.4, 2: 304.8, 3: 1609344, 4: 1, 5: 10, 6: 1000, 7: 1e6,
     8: 2.54e-5, 9: 0.0254, 10: 914.4, 14: 100, 15: 10000, 16: 100000
   };
@@ -1052,7 +1054,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       mmPerUnit = 1;
     try {
       const h = this.doc ? this.doc.header() : null;
-      const get = (k) => {
+      const get = (k: string) => {
         if (!h) return undefined;
         if (typeof h.variable === 'function') return h.variable(k);
         if (h.variables) return h.variables[k];
@@ -1074,7 +1076,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // エンティティ自身の線種名が空またはByLayerの場合はレイヤーの線種名にフォールバックする
   // (以前はこのフォールバックが無く、ByLayerの線種を持つエンティティ―実務上非常に多い―が
   // 常に実線として描画されていた)。
-  resolveDashArray(ent) {
+  resolveDashArray(ent: CadEntity): number[] | null {
     let ltName = ent.properties().lineTypeName || "";
     if (ltName === "" || ltName.toLowerCase() === "bylayer") {
       const layer = this.doc.layer(ent.properties().layerName);
@@ -1097,7 +1099,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // xf は CoordinateTransform のインスタンス。Y反転はキャンバスのtoScreen()側で
   // 別途行うため、ここではoffsetX/offsetY/scaleフィールドを直接使い(x()/y()は使わない)、
   // 反転なしの用紙座標への単純平行移動+スケールとして適用する。
-  static composeModelEntities(entities, xf, blocksMap) {
+  static composeModelEntities(entities: CadEntity[], xf: CoordinateTransform, blocksMap: Record<string, CadBlock>) {
     const dummyBlock = new CadBlock("__compose__", new Point2D(0, 0), entities);
     const tx = xf.offsetX * xf.scale,
       ty = xf.offsetY * xf.scale;
@@ -1107,7 +1109,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.103】CADの等幅組版判定。全角(CJK・かな・全角英数・全角記号)は
   // 文字高と同じ幅、それ以外(半角英数記号・半角カナ)は文字高の半分を占める。
-  static isFullWidthChar(ch) {
+  static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0);
     if (c < 0x1100) return false;
     return (c >= 0x1100 && c <= 0x115F) ||
@@ -1134,7 +1136,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //
   // 座標変換は toScreen() が持つので、ここでは「色・線幅・線種」を
   // 決めてから種類ごとの描画に振り分ける、という役割分担にしている。
-  renderEntity(ent, layerColor, compositionScale = 1.0) {
+  renderEntity(ent: CadEntity, layerColor: CadColor, compositionScale = 1.0) {
     const ctx = this.ctx;
     // サムネイルかどうかに関わらず常に適用する（以前はサムネイルのみだった）
     // 【変更 0.115】色の解決もテーマに従う。背景を黒にしたのに
@@ -1177,12 +1179,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // 「点がまばらに散る」はずの線種が「密な点描」のように見えていた。
       // compositionScaleも掛けてエンティティ本体と同じ縮尺に揃えた上で、
       // パターン全体の比率を保ったまま最低限見える大きさへ一括拡大する。
-      const scaled = dashPattern.map(d => Math.abs(d) * effectiveScale);
+      const scaled = dashPattern.map((d: number) => Math.abs(d) * effectiveScale);
       const maxSeg = Math.max(...scaled);
       const MIN_VISIBLE = 1.0;
       finalDashPattern = (maxSeg > 0 && maxSeg < MIN_VISIBLE) ?
-        scaled.map(d => d * (MIN_VISIBLE / maxSeg)) :
-        scaled.map(d => Math.max(0.3, d));
+        scaled.map((d: number) => d * (MIN_VISIBLE / maxSeg)) :
+        scaled.map((d: number) => Math.max(0.3, d));
     }
     {
       const dashKey = finalDashPattern ? finalDashPattern.join(',') : '';
@@ -1659,7 +1661,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【追加 0.190】ezjww の WASM (gzip + base64 の文字列)。初めて JWC を開くときに読んで覚えておく
-export let globalEzjwwPack = null;
+export let globalEzjwwPack: string | null = null;
 export function getEzjwwPack() {
   if (globalEzjwwPack === null) {
     const el = document.getElementById('qd-ezjww-pack');
@@ -1687,19 +1689,19 @@ export function getEzjwwPack() {
 //   最後まで (最大 30 秒) 走り、結果をメイン側で組み立て直してから捨てていた。大きな図面 8 件を
 //   続けて送ると 8 本が同時に動いた。表示用の解析は枠 'preview' で 1 本だけにし、次の解析を
 //   始めるときと、表示を切り替えたとき (showPreview・resetAppState) に前の Worker を止める。
-export const cadParseSlots = new Map();   // 枠の名前 → 取り消す関数
-export function cancelCadParse(slot) {
+export const cadParseSlots = new Map<string, () => void>();   // 枠の名前 → 取り消す関数
+export function cancelCadParse(slot: string) {
   const c = cadParseSlots.get(slot);
   if (c) c();
 }
-export async function parseCadInWorker(file, timeoutMs = 30000, slot = null) { // 30,000ms=30秒
+export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null) { // 30,000ms=30秒
   const MAX_CAD_FILE_SIZE = 50 * 1024 * 1024; // 制限サイズ: 50MB
   if (file.size > MAX_CAD_FILE_SIZE) {
     throw new Error(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
   const ext = file.name.split('.').pop().toLowerCase();
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
-  let aborted = false, abortNow = null;
+  let aborted = false, abortNow: (() => void) | null = null;
   const myCancel = () => { aborted = true; if (abortNow) abortNow(); };
   const release = () => { if (slot && cadParseSlots.get(slot) === myCancel) cadParseSlots.delete(slot); };
   if (slot) { cancelCadParse(slot); cadParseSlots.set(slot, myCancel); }
@@ -1707,7 +1709,7 @@ export async function parseCadInWorker(file, timeoutMs = 30000, slot = null) { /
   let buffer;
   try { buffer = await file.arrayBuffer(); } catch (e) { release(); throw e; }
   if (aborted) { release(); throw abortError(); }
-  const job = new Promise((resolve, reject) => {
+  const job = new Promise<CadDocument>((resolve, reject) => {
     {
       const worker = new window.QdCadWorker();
       abortNow = () => {
@@ -1783,7 +1785,7 @@ export async function parseCadInWorker(file, timeoutMs = 30000, slot = null) { /
 // 必ず例外が発生し、ブロック挿入や用紙レイアウトを含む全てのSFC/P21/DXF/DWG/JWWファイルで
 // 描画が失敗していた。エンティティ復元処理を関数化し、トップレベル・ブロック内・
 // 用紙レイアウト内のいずれでも同じロジックで正しく実クラスへ復元する。
-export function rehydrateEntity(e) {
+export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
   if (!e || !e._props) return null;
   const po = e._props;
   // 【v0.90】構造化複製でプロトタイプが失われるため CadColor を作り直す。
@@ -1795,7 +1797,7 @@ export function rehydrateEntity(e) {
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
   if (e.r !== undefined && e.sa !== undefined) return new CadArc(new Point2D(e.centerPt.x, e.centerPt.y), e.r, e.sa, e.ea, props, e.isCw);
   if (e.r !== undefined && e.sa === undefined) return new CadCircle(new Point2D(e.centerPt.x, e.centerPt.y), e.r, props);
-  if (e.verticesArr) return new CadPolyline(e.verticesArr.map(v => new CadPolyline.Vertex(new Point2D(v.point.x, v.point.y), v.bulge)), e.closedFlag, props);
+  if (e.verticesArr) return new CadPolyline(e.verticesArr.map((v: any) => new CadPolyline.Vertex(new Point2D(v.point.x, v.point.y), v.bulge)), e.closedFlag, props);
   if (e.p1 && e.p2 && e.p3) return new CadSolid(new Point2D(e.p1.x, e.p1.y), new Point2D(e.p2.x, e.p2.y), new Point2D(e.p3.x, e.p3.y), e.p4 ? new Point2D(e.p4.x, e.p4.y) : null, props);
   if (e.txt !== undefined && e.wf !== undefined) {
     const rt = new CadText(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.wf, e.style, e.ha, e.va, e.alignPt ? new Point2D(e.alignPt.x, e.alignPt.y) : null, e.isVert, props);
@@ -1806,17 +1808,17 @@ export function rehydrateEntity(e) {
   }
   if (e.txt !== undefined && e.refW !== undefined) return new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);
   if (e.ratioVal !== undefined) return new CadEllipse(new Point2D(e.centerPt.x, e.centerPt.y), new Point2D(e.majorEnd.x, e.majorEnd.y), e.ratioVal, e.sp, e.ep, props);
-  if (e.cpts !== undefined) return new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map(p => new Point2D(p.x, p.y)), (e.fitPts || []).map(p => new Point2D(p.x, p.y)), props);
+  if (e.cpts !== undefined) return new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map((p: any) => new Point2D(p.x, p.y)), (e.fitPts || []).map((p: any) => new Point2D(p.x, p.y)), props);
   if (e.dimType !== undefined) return new CadDimension(e.blkName, e.defPt ? new Point2D(e.defPt.x, e.defPt.y) : null, e.txtPos ? new Point2D(e.txtPos.x, e.txtPos.y) : null, e.fp1 ? new Point2D(e.fp1.x, e.fp1.y) : null, e.fp2 ? new Point2D(e.fp2.x, e.fp2.y) : null, e.dimType, e.txt, e.meas, e.ang, props, e.txtH, e.txtRot);
-  if (e.boundariesArr !== undefined) return new CadHatch(e.boundariesArr.map(loop => loop.map(p => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
+  if (e.boundariesArr !== undefined) return new CadHatch(e.boundariesArr.map((loop: any[]) => loop.map((p: any) => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
   if (e._blockName !== undefined && e.pos !== undefined) return new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
   if (e.pos !== undefined) return new CadPoint(new Point2D(e.pos.x, e.pos.y), props);
   return new CadEntity(props);
 }
 // -------------------------------------------------------------------------------------------------
-export function rehydrateCadDocument(plain) {
+export function rehydrateCadDocument(plain: any) {   // plain: Worker から届いた CadDocument (プロトタイプの無い入れ物)
   if (!plain) return null;
-  const layers = {};
+  const layers: Record<string, CadLayer> = {};
   if (plain._layers) {
     for (const [name, l] of Object.entries(plain._layers)) {
       // 【重大バグ修正 v0.90】以前は lineTypeName と lineWeightMm を復元して
@@ -1828,20 +1830,20 @@ export function rehydrateCadDocument(plain) {
         (l as any).lineTypeName || "", ((l as any).lineWeightMm === undefined ? -1.0 : (l as any).lineWeightMm));
     }
   }
-  const entities = (plain._entities || []).map(rehydrateEntity).filter(e => e != null);
+  const entities = (plain._entities || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
   // ブロックを実CadBlockへ復元(中のエンティティも再帰的に復元する)
-  const blocks = {};
+  const blocks: Record<string, CadBlock> = {};
   if (plain._blocks) {
     for (const [name, b] of Object.entries(plain._blocks)) {
-      const blockEntities = ((b as any).entitiesArr || []).map(rehydrateEntity).filter(e => e != null);
+      const blockEntities = ((b as any).entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
       const basePt = (b as any).basePt ? new Point2D((b as any).basePt.x, (b as any).basePt.y) : new Point2D(0, 0);
       blocks[name] = new CadBlock((b as any)._name, basePt, blockEntities);
     }
   }
   // 用紙レイアウト・ビューポートを実クラスへ復元
-  const paperLayouts = (plain._paperLayouts || []).map(pl => {
-    const plEntities = (pl.entitiesArr || []).map(rehydrateEntity).filter(e => e != null);
-    const viewports = (pl.viewportsArr || []).map(vp => new CadViewport(
+  const paperLayouts = (plain._paperLayouts || []).map((pl: any) => {
+    const plEntities = (pl.entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+    const viewports = (pl.viewportsArr || []).map((vp: any) => new CadViewport(
       vp.id,
       new Point2D(vp.paperCenterPt.x, vp.paperCenterPt.y),
       vp.paperW, vp.paperH,

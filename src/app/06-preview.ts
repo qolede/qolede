@@ -926,7 +926,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     await TextView.load(fileData, token);
   },
   cad: async (fileData, viewImageEl, token) => {
-    const canvas = document.getElementById('view-cad-drawing');
+    const canvas = document.getElementById('view-cad-drawing') as HTMLCanvasElement;
     canvas.style.display = 'block';
     // 【変更 0.110】自分が作った Renderer をローカルに持つ。
     // 以降は window.currentCadRenderer を読み直さない。読み直すと、
