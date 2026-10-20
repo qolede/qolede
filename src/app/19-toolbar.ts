@@ -10,7 +10,7 @@ import { ViewCmd, goRoot, goUp } from './18-nav-status';
 // ツールパレットの配線
 // =================================================================================================
 export function initToolbar() {
-  const on = (id, fn) => {
+  const on = (id: string, fn: (e: MouseEvent) => void) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('click', fn);
   };
@@ -72,7 +72,7 @@ export function initToolbar() {
   // 多い成果品では速く入力するたびに引っかかりが出るため、入力中は
   // 少し待ってからまとめて絞り込む。IME確定・クリア操作は従来どおり
   // 即時に反映する。
-  let filterTimer = null;
+  let filterTimer: ReturnType<typeof setTimeout> | null = null;
   const runDebounced = () => {
     if (composing) return;
     sc.style.display = si.value.length > 0 ? 'block' : 'none';

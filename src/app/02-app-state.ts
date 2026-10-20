@@ -7,36 +7,49 @@ import { NativePdf, PdfMetadata } from './14-pdf-meta-auth';
 import { SvgLayers } from './15-file-info';
 import { PageBar } from './16-layers-pages';
 // -------------------------------------------------------------------------------------------------
+// 【追加 0.331】型。読み込んだファイル (customPath は成果品の根からの道筋)
+export type ScanFile = File & { customPath?: string };
+/** ツリー・一覧の 1 件 (ファイルかフォルダ。type は image・pdf・cad・office・text・folder など) */
+export interface FileRec {
+  id: string; name: string; type: string; file: ScanFile | null; attrHtml: string; tooltip: string;
+  hasRef: boolean; refFiles: string[]; smartLabel: string;
+  group?: { key: string; values: string[] } | null;   // 分類表示モード用 (v0.95)
+  fields?: [string, string][] | null;                // 管理項目一覧表用 (v0.98)
+  title?: string;                                     // 表題 (v1.00)
+  groupMembers?: string[];                            // 分類のまとまりに入るものの id
+}
+/** 縮小画像を作る予約 1 件 */
+export interface ThumbTask { url: string | null; canvas: HTMLCanvasElement; fileData: FileRec; px: number; gen: number; }
 export const HIDDEN_EXTENSIONS = ['xml', 'dtd', 'xsl', 'xslt', 'xsd', 'html', 'htm', 'ini', 'db'];
 export const AppState = {
-  files: [],
-  fileIdMap: new Map(), // 追加: ID -> Index の高速検索用
-  fileNameMap: new Map(), // 追加: ファイル名(小文字) -> Index の高速検索用
-  fileNameAll: new Map(), // 【追加 0.279】ファイル名(小文字) -> 同じ名前の Index すべて (コードレビュー_0277 の R1)
-  deliveryRoots: [],      // 【追加 0.279】INDEX_*.XML のあるフォルダの id + '/' (成果品の根)
-  deliveryCache: new Map(),
+  files: [] as FileRec[],
+  fileIdMap: new Map<string, number>(), // 追加: ID -> Index の高速検索用
+  fileNameMap: new Map<string, number>(), // 追加: ファイル名(小文字) -> Index の高速検索用
+  fileNameAll: new Map<string, number[]>(), // 【追加 0.279】ファイル名(小文字) -> 同じ名前の Index すべて (コードレビュー_0277 の R1)
+  deliveryRoots: [] as string[],      // 【追加 0.279】INDEX_*.XML のあるフォルダの id + '/' (成果品の根)
+  deliveryCache: new Map<string, string>(),
   // 【追加 0.148】参考図の逆引き索引。
   //   参考図のファイル名(正規化済み) -> その図を参照している写真の Index 配列
   // 写真 → 参考図 の向きは各ファイルの refFiles が持っているが、その逆
   // (「この図を参照している写真はどれか」) を辿る手立てが無かった。
   // 位置図 1 枚を写真 20 枚が参照する構成が普通なので、図の側から写真へ
   // 戻る操作の土台としてここに持つ。作り方は buildRefIndex() を参照。
-  refByMap: new Map(),
+  refByMap: new Map<string, number[]>(),
   // 【追加 0.152】管理XMLに書かれているのに実体が同梱されていない参考図の
   // ファイル名 (正規化済み)。buildRefIndex() が数える。
-  refMissing: [],
+  refMissing: [] as string[],
   // 【追加 0.149】参考図へ飛ぶ直前に見ていた写真の控え。
   //   { from: 写真の Index, to: 飛んだ先の参考図の Index }
   // 「写真に戻る」ボタンを、飛んだ先の参考図でだけ出すために持つ。
   // 飛び先を離れた時点で捨てる (showPreview を参照)。
-  refReturn: null,
+  refReturn: null as { from: number; to: number } | null,
   currentIndex: -1,
-  previewUrl: null,
-  activeUrls: [], // 追加: 生成したBlob URLを漏れなく追跡・破棄するための配列
-  history: [],
+  previewUrl: null as string | null,
+  activeUrls: [] as string[], // 追加: 生成したBlob URLを漏れなく追跡・破棄するための配列
+  history: [] as number[],
   historyPointer: -1,
   isNavigating: false,
-  thumbQueue: [],
+  thumbQueue: [] as ThumbTask[],
   isThumbProcessing: false,
   isThumbPaused: true,
   // 【追加 0.109】サムネイル一覧の世代番号。一覧を作り直すたびに進める。
@@ -62,7 +75,7 @@ export const AppState = {
   }
 };
 // Blob URLを安全に解放し、追跡配列からも削除する共通関数
-export function revokePreviewUrl(url) {
+export function revokePreviewUrl(url: string | null | undefined) {
   if (!url) return;
   URL.revokeObjectURL(url);
   const idx = AppState.activeUrls.indexOf(url);
@@ -71,7 +84,7 @@ export function revokePreviewUrl(url) {
   }
 }
 // -------------------------------------------------------------------------------------------------
-export function createTrackedObjectURL(fileOrBlob) {
+export function createTrackedObjectURL(fileOrBlob: Blob) {
   const url = URL.createObjectURL(fileOrBlob);
   AppState.activeUrls.push(url);
   return url;

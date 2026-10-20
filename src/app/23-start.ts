@@ -34,20 +34,20 @@ import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiri
 // ・同じ文言を連発しないよう、直前と同じメッセージは 5 秒間抑制する。
 (function installGlobalErrorHandlers() {
   let lastMsg = '', lastAt = 0;
-  const notify = (kind, msg) => {
+  const notify = (kind: string, msg: string) => {
     const now = Date.now();
     if (msg === lastMsg && now - lastAt < 5000) return;
     lastMsg = msg; lastAt = now;
     showToast(kind + ': ' + msg, 'error');
   };
-  global.addEventListener('error', (ev) => {
+  global.addEventListener('error', (ev: ErrorEvent) => {
     // <img> 等のリソース読み込み失敗もここに来る (target が Window でない)。
     // それは各所で個別に処理しているので、ここでは拾わない。
     if (ev.target && ev.target !== global) return;
     const m = (ev.error && ev.error.message) || ev.message || '不明なエラー';
     notify('予期しないエラー', String(m).slice(0, 200));
   });
-  global.addEventListener('unhandledrejection', (ev) => {
+  global.addEventListener('unhandledrejection', (ev: PromiseRejectionEvent) => {
     const r = ev.reason;
     const m = (r && r.message) || (typeof r === 'string' ? r : '') || '不明なエラー';
     notify('処理に失敗しました', String(m).slice(0, 200));
@@ -242,13 +242,13 @@ folderBtn.addEventListener('click', async () => {
 //   await QoledeTest.preview('ファイル名')  そのファイルをプレビューに出す (読み込みの終わりは呼ぶ側が待つ)
 if (new URLSearchParams(location.search).has('test')) {
   window.QoledeTest = {
-    async openFiles(files) {
+    async openFiles(files: File[]) {
       folderBtn.style.display = 'none';
       resetAppState();
       await startBuild(files);
       return AppState.files.filter(f => f.type !== 'folder').length;
     },
-    async preview(name) {
+    async preview(name: string) {
       const i = AppState.files.findIndex(f => f.type !== 'folder' && f.name === name);
       if (i >= 0) await showPreview(i, { force: true });
       return i;
@@ -266,7 +266,7 @@ if (new URLSearchParams(location.search).has('test')) {
   const ss = document.getElementById('start-screen');
   if (!ss) return;
   const active = () => ss.style.display !== 'none' && !folderPicking;
-  const hasFiles = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+  const hasFiles = (e: DragEvent) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
   let depth = 0;
   const clear = () => { depth = 0; ss.classList.remove('qd-drop'); };
   ss.addEventListener('dragenter', (e) => {
@@ -297,7 +297,7 @@ if (new URLSearchParams(location.search).has('test')) {
       loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダを落としてください。';
       return;
     }
-    const handleP = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
+    const handleP = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
     lockFolderBtn();   // 落とした直後に動きを止める (0.221 と同じ)
     folderBtn.style.display = 'none';
     resetAppState();
@@ -607,7 +607,7 @@ document.addEventListener('mouseup', () => {
   // 設定し直していた(safeSanitize() の再実行込み)。表示中の内容は
   // 変わらないので、直前と同じノードならサニタイズ・書き換えをせず、
   // 位置合わせ(offsetWidth/Height を読んで画面端で反転させる処理)だけ行う。
-  let lastTooltipNodeId = null;
+  let lastTooltipNodeId: string | null = null;
   treeEl.addEventListener('mousemove', function(e) {
     const titleEl = (e.target as HTMLElement).closest('.title');
     if (titleEl) {

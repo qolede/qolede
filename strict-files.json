@@ -34,6 +34,11 @@
     "src/entry/cad-main.ts",
     "src/entry/office-main.ts",
     "src/entry/tiff-main.ts",
-    "src/tiff/worker.ts"
+    "src/tiff/worker.ts",
+    "src/app/22-wiring.ts",
+    "src/app/19-toolbar.ts",
+    "src/app/02-app-state.ts",
+    "src/app/23-start.ts",
+    "src/app/00-prelude.ts"
   ]
 }

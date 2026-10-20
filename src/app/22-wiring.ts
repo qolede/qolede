@@ -1,7 +1,7 @@
 import { showPreview } from './07-ref-strip';
 // 動的生成要素のイベントデリゲーション処理
 // =========================================================================
-export function handleDynamicClicks(e) {
+export function handleDynamicClicks(e: MouseEvent & { target: HTMLElement }) {
   // 1. ギャラリーアイテムのクリック処理
   const galleryItem = e.target.closest('.gallery-item');
   if (galleryItem) {

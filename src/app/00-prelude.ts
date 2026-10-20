@@ -9,9 +9,9 @@ export const global: any = window;
 // 【変更 0.108】サニタイザは EDelivViewer 名前空間へ移した (旧 window.safeSanitize)。
 // 本体からは今までどおり safeSanitize という名前で呼べるよう、ここで束ねておく。
 export const safeSanitize = (global.EDelivViewer && global.EDelivViewer.sanitize) ||
-  function (h) { return String(h == null ? '' : h).replace(/<[^>]*>/g, ''); };
+  function (h: unknown) { return String(h == null ? '' : h).replace(/<[^>]*>/g, ''); };
 // =================================================================================================
-export function escapeHtml(str) {
+export function escapeHtml(str: unknown) {
   if (typeof str !== 'string') return '';
   return str.replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -21,7 +21,7 @@ export function escapeHtml(str) {
 }
 // =================================================================================================
 // エラーや警告をユーザーに通知するトースト関数
-export function showToast(message, type = 'error') {
+export function showToast(message: string, type = 'error') {
   // コンテナがなければ作成
   let container = document.getElementById('toast-container');
   if (!container) {
@@ -55,7 +55,7 @@ export const ViewTheme = {
   pref: 'black',      // 【追加 0.223】選んだもの (white / black / system)
   KEY: 'edeliv-viewer-theme',
   // 【追加 0.223】OS のダーク・ライト。「システム」を選んでいる間だけ使う。
-  _mq: null,
+  _mq: null as MediaQueryList | null,
   systemTheme() {
     try {
       if (!ViewTheme._mq && window.matchMedia) ViewTheme._mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -79,7 +79,7 @@ export const ViewTheme = {
       else if (mq.addListener) mq.addListener(onChange);
     }
   },
-  apply(choice, silent?) {
+  apply(choice: string, silent?: boolean) {
     ViewTheme.pref = choice;
     const theme = choice === 'system' ? ViewTheme.systemTheme() : choice;
     const changed = theme !== ViewTheme.current || document.body.getAttribute('data-theme') !== theme;
@@ -132,7 +132,7 @@ export const WheelZoomDir = {
     try { v = localStorage.getItem(WheelZoomDir.KEY); } catch (e) {}
     WheelZoomDir.apply(v === 'reversed' ? 'reversed' : 'normal', true);
   },
-  apply(dir, silent?) {
+  apply(dir: string, silent?: boolean) {
     WheelZoomDir.current = dir;
     if (!silent) {
       try { localStorage.setItem(WheelZoomDir.KEY, dir); } catch (e) {}
@@ -155,7 +155,7 @@ export const WheelZoomDir = {
   },
   // deltaY の符号から「今回のホイール操作が拡大方向かどうか」を返す。
   // 向きを反転していれば判定も反転させる。
-  isZoomIn(deltaY) {
+  isZoomIn(deltaY: number) {
     const wheelAway = deltaY < 0; // 奥へ回す(一般的な意味での「上」)
     return WheelZoomDir.current === 'reversed' ? !wheelAway : wheelAway;
   }
@@ -185,12 +185,12 @@ export const ToolbarSize = {
   // 同じ名前で保存する別の版 (Codex 版は 75〜250% を 5% 刻み) と保存先を
   // 分け合うので、選択肢に無い値も入りうる。数でないもの・範囲から大きく
   // 外れたものは 100%。
-  nearest(v) {
+  nearest(v: string | number | null) {
     const n = (v === null || v === '') ? NaN : Number(v);
     if (!isFinite(n) || n < 50 || n > 300) return 100;
     return ToolbarSize.STEPS.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
   },
-  apply(pct, silent?) {
+  apply(pct: number, silent?: boolean) {
     if (!ToolbarSize.STEPS.includes(pct)) pct = 100;
     const changed = pct !== ToolbarSize.current;
     ToolbarSize.current = pct;
