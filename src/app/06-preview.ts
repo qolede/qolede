@@ -149,7 +149,7 @@ export const OoxmlLib = {
 // ここは右ペインへの出し入れ・シートの切り替え (内蔵の表示のみ。ライブラリの Excel は
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
-export const OfficeView: any = {
+const OfficeView_ = {
   el: null,
   doc: null,          // 内蔵の読み取りの結果
   lib: null,          // ライブラリの表示 { kind, viewer }
@@ -488,6 +488,12 @@ export const OfficeView: any = {
     return s;
   }
 };
+// 【追加 0.306】型 (中身は OfficeView_ のとおり。後から足す値はここに足す)
+export type OfficeViewType = typeof OfficeView_ & {
+  jtdReq: any;
+  sheetReq: any;
+};
+export const OfficeView: OfficeViewType = OfficeView_ as OfficeViewType;
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
 //
@@ -500,7 +506,7 @@ export const OfficeView: any = {
 // ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
 // ・とても大きなファイルは先頭の 50 MB だけを表示する。
 // =================================================================================================
-export const TextView: any = {
+const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: 50 * 1024 * 1024,
   ENCODINGS: [['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
@@ -799,6 +805,18 @@ export const TextView: any = {
     return s;
   }
 };
+// 【追加 0.306】型 (中身は TextView_ のとおり。後から足す値はここに足す)
+export type TextViewType = typeof TextView_ & {
+  bar: any;
+  delimiter: any;
+  el: any;
+  encSel: any;
+  mdEl: any;
+  modeBox: any;
+  note: any;
+  wrapChk: any;
+};
+export const TextView: TextViewType = TextView_ as TextViewType;
 // シートを PageBar (下端のページ送りの帯) で切り替える (内蔵の表示のとき)
 export const OfficeSheetSource = {
   count: () => (OfficeView.doc && OfficeView.doc.kind === 'sheet') ? OfficeView.doc.sheets.length : 0,

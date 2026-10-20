@@ -21,7 +21,7 @@ import { updateNavState } from './18-nav-status';
 //   ・フォルダのダブルクリック / Enter で開閉
 //   ・キーボード ↑↓←→ / Home / End / Enter
 // =================================================================================================
-export const TreeView: any = {
+const TreeView_ = {
   rootEl: null,
   canvasEl: null,
   nodes: [],        // 先行順(pre-order)の全ノード
@@ -386,6 +386,11 @@ export const TreeView: any = {
     return hits;
   }
 };
+// 【追加 0.306】型 (中身は TreeView_ のとおり。後から足す値はここに足す)
+export type TreeViewType = typeof TreeView_ & {
+  searchHits: any;
+};
+export const TreeView: TreeViewType = TreeView_ as TreeViewType;
 
 // -------------------------------------------------------------------------------------------------
 export function initTrees(treeDataNodes) {

@@ -451,7 +451,7 @@ export const CadPrint = {
   }
 };
 // -------------------------------------------------------------------------------------------------
-export const PrintUI: any = {
+const PrintUI_ = {
   KEY: 'edeliv-viewer-print',
   // 用紙 (短辺, 長辺) mm。B4 は JIS
   PAPERS: { A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
@@ -1295,5 +1295,13 @@ export const PrintUI: any = {
     if (ok) PrintUI.prepared = true;
     else PrintUI.cleanup();
   }
-};   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
+};
+// 【追加 0.306】型 (中身は PrintUI_ のとおり。後から足す値はここに足す)
+export type PrintUIType = typeof PrintUI_ & {
+  btn: any;
+  cur: any;
+  pop: any;
+  root: any;
+};
+export const PrintUI: PrintUIType = PrintUI_ as PrintUIType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
 

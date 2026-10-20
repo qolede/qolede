@@ -39,7 +39,7 @@ import { StatusBar, ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolde
 //     共通キー優先) を ⚙ の設定 (#settings-pop) へ移す。要素は作り直さず
 //     移すだけなので、id とイベントはそのまま働く。
 // =================================================================================================
-export const TouchUI: any = {
+const TouchUI_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
@@ -1045,3 +1045,13 @@ export const TouchUI: any = {
     el.addEventListener('pointercancel', up);
   }
 };
+// 【追加 0.306】型 (中身は TouchUI_ のとおり。後から足す値はここに足す)
+export type TouchUIType = typeof TouchUI_ & {
+  _coarseMq: any;
+  _menuIndex: any;
+  _rotSig: any;
+  closeMoreMenu: any;
+  closeZoomMenu: any;
+  layoutKey: any;
+};
+export const TouchUI: TouchUIType = TouchUI_ as TouchUIType;
