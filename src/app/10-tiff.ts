@@ -37,8 +37,13 @@ export function tiffMainLimit() {
 // 【整理 0.110】CAD 側と同じく new Promise(async …) をやめ、
 // ファイル読み出しを Promise の外へ出した。
 // 0.153: 主表示・一覧・参考図帯のTIFFを共通の1件キューで処理する。
+// 【追加 0.332】型。TIFF を開くときの指定 (thumbPx: 縮小画像の大きさ、stale: 表示が切り替わったか)
+interface TiffDecodeOpts { thumbPx?: number; stale?: (() => boolean) | null; }
+/** 開いた TIFF の 1 ページ (url は PNG にした Blob の URL) */
+export interface TiffPageResult { url: string; pageCount: number; pageIndex: number; width: number; height: number; info: any; }
+interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }
 export const TiffQueue = {
-  pending: [], busy: false,
+  pending: [] as TiffTask[], busy: false,
   async pump() {
     if (TiffQueue.busy) return;
     TiffQueue.busy = true;
@@ -54,13 +59,13 @@ export const TiffQueue = {
     } finally { TiffQueue.busy = false; }
   }
 };
-export function decodeTiffPage(file, pageIndex = 0, options = {}) {
-  return new Promise((resolve, reject) => {
+export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpts = {}) {
+  return new Promise<TiffPageResult>((resolve, reject) => {
     TiffQueue.pending.push({ file, pageIndex, options, resolve, reject });
     TiffQueue.pump();
   });
 }
-export async function decodeTiffPageNow(file, pageIndex, options) {
+export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
   const MAX_FILE_SIZE = 100 * 1024 * 1024;
   if (file.size > MAX_FILE_SIZE) {
     throw new Error(`ファイルサイズが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のためスキップしました。`);
@@ -71,7 +76,7 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
   } catch (error) {
     throw new Error('ファイルの読み込み中にエラーが発生しました: ' + error.message);
   }
-  return new Promise((resolve, reject) => {
+  return new Promise<TiffPageResult>((resolve, reject) => {
     {
       const worker = new window.QdTiffWorker();
       const timeoutId = setTimeout(() => {
@@ -86,7 +91,7 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
             resolve({ ...e.data, url: URL.createObjectURL(e.data.pngBlob) });
             return;
           }
-          let canvas;
+          let canvas: HTMLCanvasElement;
           try {
             canvas = document.createElement('canvas');
             canvas.width = e.data.width;
@@ -146,7 +151,7 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
 }
 // -------------------------------------------------------------------------------------------------
 // 旧APIとの互換(サムネイル生成などで使用)
-export async function decodeTiffToBlobUrl(file, stale, thumbPx = 256) {
+export async function decodeTiffToBlobUrl(file: Blob, stale: (() => boolean) | null, thumbPx = 256) {
   const r: any = await decodeTiffPage(file, 0, { thumbPx, stale });
   return r.url;
 }

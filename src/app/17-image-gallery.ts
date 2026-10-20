@@ -4,9 +4,9 @@ import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails';
 // 画像(写真・TIFF)の拡大縮小・パン
 // =================================================================================================
 export const ImageView = {
-  el: null,
+  el: null as HTMLImageElement | null,
   init() {
-    ImageView.el = document.getElementById('view-image');
+    ImageView.el = document.getElementById('view-image') as HTMLImageElement;
     // 【追加 0.215】合わせ方 (imgState.fit) が立っていれば、表示領域の大きさが変わったとき・
     // 画像を読み直したとき (TIFF のページ送り・レイヤの切替) に倍率を計算し直す
     // (コードレビュー_0213 の N1、外部のコードレビュー_0213 の R1)
@@ -55,7 +55,7 @@ export const ImageView = {
     return { w: odd ? r.h : r.w, h: odd ? r.w : r.h, cw: r.cw, ch: r.ch };
   },
   // 【追加 0.213】合わせ方ごとの scale。回していなければ 'both' は 1 (object-fit:contain のまま)
-  fitScale(mode) {
+  fitScale(mode: string) {
     const v = ImageView.visualSize();
     if (!(v.w > 0 && v.h > 0)) return 1;
     if (mode === 'width') return v.cw / v.w;
@@ -63,7 +63,7 @@ export const ImageView = {
     return Math.min(v.cw / v.w, v.ch / v.h);
   },
   // 【追加 0.213】90 度ずつ回す (d = 90 で右へ、-90 で左へ)。回したら全体に合わせ直す
-  rotateBy(d) {
+  rotateBy(d: number) {
     const st: any = AppState.imgState;
     st.rot = ((((st.rot || 0) + d) % 360) + 360) % 360;
     ImageView.fit('both');
@@ -74,7 +74,7 @@ export const ImageView = {
   //   それ以外 … 等倍
   // 位置は原点に戻す (端に寄ったまま倍率だけ変わると迷子になるため)。
   // CAD の主表示は別系統 (ViewCmd.fit) なので混同しないこと。
-  fit(mode) {
+  fit(mode: string) {
     // 【変更 0.213】回したあとの見た目の大きさで合わせる (fitScale)
     AppState.imgState.scale = ImageView.fitScale(mode);
     (AppState.imgState as any).fit = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.215】
@@ -82,7 +82,7 @@ export const ImageView = {
     AppState.imgState.ty = 0;
     ImageView.apply();
   },
-  zoomAt(mx, my, factor) {
+  zoomAt(mx: number, my: number, factor: number) {
     const st: any = AppState.imgState;
     const next = st.scale * factor;
     if (next < 0.05 || next > 80) return;
@@ -95,7 +95,7 @@ export const ImageView = {
     st.fit = null;   // 【追加 0.215】手で拡大縮小したら、大きさが変わっても合わせ直さない
     requestAnimationFrame(ImageView.apply);
   },
-  zoomBy(factor) {
+  zoomBy(factor: number) {
     const rect = ImageView.el.parentElement.getBoundingClientRect();
     ImageView.zoomAt(rect.width / 2, rect.height / 2, factor);
   }
@@ -176,7 +176,7 @@ export const Gallery = {
     if (inc) inc.disabled = Gallery.cols >= mx;
     try { localStorage.setItem(Gallery.KEY, String(Gallery.cols)); } catch (e) {}
   },
-  step(d) {
+  step(d: number) {
     const before = Gallery.cols;
     Gallery.cols = Math.max(Gallery.MIN, Math.min(Gallery.maxCols(), Gallery.cols + d));
     Gallery.apply();
@@ -233,7 +233,7 @@ export const Gallery = {
   _timer: 0,
   // 【変更 0.115】force=true で、大きさが変わっていなくても描き直す。
   // 背景テーマを切り替えたときに使う (大きさは同じでも色が変わるため)。
-  rerenderThumbs(force) {
+  rerenderThumbs(force?: boolean) {
     const container = document.getElementById('gallery-container');
     if (!container) return;
     const px = Gallery.thumbPx();

@@ -1,5 +1,6 @@
 import { showToast } from './00-prelude';
 import { AppState } from './02-app-state';
+import type { FileRec } from './02-app-state';
 import { showPreview } from './07-ref-strip';
 import { TreeMode } from './09-class-tree';
 import { TreeView } from './13-tree-view';
@@ -33,7 +34,7 @@ import { updateNavState } from './18-nav-status';
 //     右ペインにその配下の一覧が出るので、行を 1 つずつ順に見ていく
 //     ぶんには飛ばす理由がない。
 // ツリーがまだ無いときだけ、従来の AppState.files 順に落とす。
-export function treeNeighborIndex(dir) {
+export function treeNeighborIndex(dir: number) {
   const nodes = TreeView.nodes;
   if (!nodes || !nodes.length || !TreeView.idIndex.size) return undefined;
   // 【修正 0.139】起点の決め方と、見つからなかったときの戻り値を直した。
@@ -74,7 +75,7 @@ export const NavScope = {
   init() {
     try { const v = localStorage.getItem(NavScope.KEY); if (v === 'folder' || v === 'tree') NavScope.mode = v; } catch (e) {}
   },
-  set(mode) {
+  set(mode: string) {
     NavScope.mode = mode === 'tree' ? 'tree' : 'folder';
     try { localStorage.setItem(NavScope.KEY, NavScope.mode); } catch (e) {}
     try { updateNavState(); } catch (e) {}
@@ -86,7 +87,7 @@ export const NavScope = {
     const pid = TreeMode.parentIds.get(f.id);
     if (!pid) return null;
     const kids = (TreeMode.childIds && TreeMode.childIds.get(pid)) || [];
-    return kids.filter(id => {
+    return kids.filter((id: string) => {
       if (!AppState.fileIdMap.has(id)) return false;
       const d = AppState.files[AppState.fileIdMap.get(id)];
       if (!d || d.type === 'folder') return false;
@@ -112,7 +113,7 @@ export const NavScope = {
     return scope.mode === 'folder' ? { i: scope.index + 1, n: scope.ids.length } : null;
   },
   // 隣の添字。範囲を使わないときは undefined、端なら -1。
-  neighbor(dir) {
+  neighbor(dir: number) {
     const scope = NavScope.effective();
     if (scope.mode !== 'folder') return undefined;
     const j = scope.index + dir;
@@ -160,7 +161,7 @@ export function navNext() {
 //   並べ替えた後に確定し、それ以降に files へ増えるのは分類ツリー用の
 //   擬似フォルダ (末尾へ push) だけなので、既存の添字はずれない。
 // =================================================================================================
-export function normRefName(name) {
+export function normRefName(name: string | null | undefined) {
   if (!name) return '';
   let t = String(name).trim();
   // フォルダ付きで書かれていたら、ファイル名だけにする
@@ -175,10 +176,10 @@ export function normRefName(name) {
 // 成果品が 1 つのときは今までどおり AppState.fileNameMap。INDEX_*.XML のある成果品を 2 つ以上開いたときは、
 // from (参照元の添字) と同じ成果品の中のものだけを返す (別の成果品の同じ名前の図を指さない)。無ければ -1
 // 【追加 0.280】ファイルのパス (customPath) から成果品の根 (deliveryOf と同じ形) を引く。ツリーの id を作る前に使う
-export function deliveryOfPath(customPath) {
+export function deliveryOfPath(customPath: string | null | undefined) {
   return deliveryOf(['root'].concat(String(customPath || '').split('/').filter(p => p !== '').slice(1)).join('/'));
 }
-export function deliveryOf(id) {
+export function deliveryOf(id: string | null | undefined) {
   const s = String(id || '');
   let d = AppState.deliveryCache.get(s);
   if (d !== undefined) return d;
@@ -187,7 +188,7 @@ export function deliveryOf(id) {
   AppState.deliveryCache.set(s, d);
   return d;
 }
-export function refIndexOf(key, from) {
+export function refIndexOf(key: string, from: number) {
   if (!key || !AppState.fileNameMap.has(key)) return -1;
   const f = AppState.files[from];
   if (AppState.deliveryRoots.length < 2 || !f) return AppState.fileNameMap.get(key);
@@ -242,7 +243,7 @@ export function buildRefIndex() {
 // -------------------------------------------------------------------------------------------------
 // 参考図 → その図を参照している写真。Index の配列を返す (無ければ空配列)。
 // 呼び出し側が並べ替えても索引が壊れないよう、控えを返す。
-export function refSourcesOf(fileObj) {
+export function refSourcesOf(fileObj: FileRec | null | undefined) {
   if (!fileObj || !fileObj.name) return [];
   const key = normRefName(fileObj.name);
   const list = AppState.refByMap.get(key);
@@ -264,7 +265,7 @@ export function refSourcesOf(fileObj) {
 //   rawText = text.replace(/<[^>]*>?/gm, '')
 // でタグを落として作っており、描画側もその素の文字列を出す。ここで
 // <span> を返すと、行に生のタグがそのまま並ぶ (実測で確認)。
-export function treeRefMark(f) {
+export function treeRefMark(f: FileRec | null | undefined) {
   if (!f) return '';
   if (f.hasRef) return '  🗺️';
   const n = refSourcesOf(f).length;

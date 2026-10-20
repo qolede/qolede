@@ -1,5 +1,6 @@
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
+import type { FileRec } from './02-app-state';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { refSourcesOf } from './12-navigation-refs';
@@ -21,7 +22,9 @@ import { StatusBar, parentFolderId } from './18-nav-status';
 // =================================================================================================
 export const RECORD_TABLE_MAX_ROWS = 500;   // 描画コスト対策。超えたら件数を明示して打ち切る
 
-export function collectDescendantFiles(nodeId, out) {
+// 【追加 0.332】型。一覧の 1 行 (f: ファイル、i: AppState.files の添字)
+interface RecRow { f: FileRec; i: number; }
+export function collectDescendantFiles(nodeId: string, out: RecRow[]): RecRow[] {
   const kids = TreeMode.childIds.get(nodeId);
   if (!kids) return out;
   for (const id of kids) {
@@ -42,12 +45,12 @@ export function collectDescendantFiles(nodeId, out) {
 // 行のクリックでそのファイルを開く (リスナ登録は呼び出し側)。
 // 項目を持つファイルが 1 つも無ければ、その旨だけを出す。
 // 【追加 0.246】表に載せる行と列 (画面の表と印刷で同じものを使う)
-export function recordTableData(nodeId) {
+export function recordTableData(nodeId: string) {
   const rows = collectDescendantFiles(nodeId, []);
   const withFields = rows.filter(r => r.f.fields && r.f.fields.length);
   // 列は「最初に現れた順」。ファイル名だけは先頭に固定する。
-  const cols = [];
-  const colSet = new Set();
+  const cols: string[] = [];
+  const colSet = new Set<string>();
   for (const r of withFields) {
     for (const [tag] of r.f.fields) {
       if (!colSet.has(tag)) { colSet.add(tag); cols.push(tag); }
@@ -63,20 +66,20 @@ export function recordTableData(nodeId) {
 //   ・要領で決まったフォルダで日本語名が取れないもの → 決まった日本語名
 //   ・いちばん上 (電子成果品のフォルダ) → 「電子成果品一覧」
 //   ・もともと「一覧」で終わる名前には重ねない
-export const RECORD_SPEC_JA = {
+export const RECORD_SPEC_JA: Record<string, string> = {
   PHOTO: '写真', PIC: '写真ファイル', DRA: '参考図', DRAWINGS: '発注図', DRAWINGF: '完成図',
   DRAWING: '図面', MEET: '打合せ簿', PLAN: '施工計画書', OTHRS: 'その他', SPEC: '特記仕様書',
   REPORT: '報告書', BORING: '地質データ', SURVEY: '測量'
 };
 // ツリーに出ている名前 (分類は「護岸工  (12)」の件数を外す)
-export function recordNodeLabel(id) {
+export function recordNodeLabel(id: string) {
   const i = AppState.fileIdMap.get(id);
   const d = (i === undefined) ? null : AppState.files[i];
   const t = (typeof StatusBar !== 'undefined' && StatusBar._label(id)) || (d && d.name) || '';
   // 要領のフォルダは「写真 <PHOTO>」のように出ているので、日本語名だけにする
   return String(t).replace(/\s+\(\d+\)$/, '').replace(/^(.*\S)\s*<[^<>]+>$/, '$1').trim();
 }
-export function recordListTitle(id) {
+export function recordListTitle(id: string) {
   if (id === 'root') return '電子成果品一覧';
   let base = recordNodeLabel(id);
   if (/^[\x21-\x7e]+$/.test(base) && RECORD_SPEC_JA[base.toUpperCase()]) base = RECORD_SPEC_JA[base.toUpperCase()];
@@ -85,20 +88,20 @@ export function recordListTitle(id) {
   return /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff々〆ヶ]$/.test(base) ? base + '一覧' : base + ' の一覧';
 }
 // 場所 (パンくずと同じ並び。いちばん上から選んだものまで)
-export function recordListPlace(id) {
-  const chain = [];
+export function recordListPlace(id: string) {
+  const chain: string[] = [];
   let n = id, guard = 0;
   while (n && guard++ < 200) { chain.unshift(recordNodeLabel(n)); n = parentFolderId(n); }
   return chain.filter(Boolean).join(' › ');
 }
 // 件数の文 (画面と印刷で同じ)
-export function recordCountText(d, shown?) {
+export function recordCountText(d: ReturnType<typeof recordTableData>, shown?: number) {
   return '管理項目 ' + d.withFields.length + ' 件' +
     (shown !== undefined && d.withFields.length > shown ? '（先頭 ' + shown + ' 件を表示）' : '') +
     (d.rows.length !== d.withFields.length ? '　※XMLに項目の無いファイル ' + (d.rows.length - d.withFields.length) + ' 件は除く' : '');
 }
 
-export function buildRecordTableHtml(nodeId) {
+export function buildRecordTableHtml(nodeId: string) {
   const d = recordTableData(nodeId);
   const { rows, withFields, cols } = d;
   if (rows.length === 0) return '';
@@ -133,20 +136,20 @@ export function buildRecordTableHtml(nodeId) {
 // ファイル名ではなく表題(写真タイトル・図面名・打合せ簿名称など)にする。
 // 「P0000001.JPG」より「法面整形 その3」の方が閲覧時に意味がある。
 // ファイル名は残す価値があるので tooltip 側に回す。
-export function galleryCaption(file) {
+export function galleryCaption(file: FileRec | null | undefined) {
   return (file && file.title) ? file.title : (file ? file.name : '');
 }
 
 // 一覧のタイルに出すツールチップの文字列を作る。
 // 管理 XML に図面名などの題目があれば「題目 + 改行 + ファイル名」、
 // 無ければファイル名だけ。題目とファイル名は別物なので両方見せる。
-export function galleryCaptionTooltip(file) {
+export function galleryCaptionTooltip(file: FileRec | null | undefined) {
   if (!file) return '';
   if (file.title) return file.title + '\n' + file.name;
   return file.name;
 }
 
-export function buildGalleryHtmlForFolder(folderId) {
+export function buildGalleryHtmlForFolder(folderId: string) {
   // 【v0.97】右ペインの一覧は「いま表示しているツリーの直下の子」だけを出す。
   //
   // 以前は id の前方一致と階層の深さから子を割り出していた。フォルダ表示では
@@ -158,9 +161,9 @@ export function buildGalleryHtmlForFolder(folderId) {
   // TreeMode がツリーから作った子リストを引くことで、両モードとも
   // 「ツリーで開いたときに出てくるもの」と必ず一致する。
   const kidIds = TreeMode.childIds.get(folderId);
-  let children;
+  let children: { fileData: FileRec; originalIndex: number }[];
   if (kidIds) {
-    children = kidIds.map(id => {
+    children = kidIds.map((id: string) => {
       const i = AppState.fileIdMap.get(id);
       return (i === undefined) ? null : { fileData: AppState.files[i], originalIndex: i };
     }).filter(Boolean);

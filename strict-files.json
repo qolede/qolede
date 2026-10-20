@@ -39,6 +39,11 @@
     "src/app/19-toolbar.ts",
     "src/app/02-app-state.ts",
     "src/app/23-start.ts",
-    "src/app/00-prelude.ts"
+    "src/app/00-prelude.ts",
+    "src/app/10-tiff.ts",
+    "src/app/17-image-gallery.ts",
+    "src/app/12-navigation-refs.ts",
+    "src/app/18-nav-status.ts",
+    "src/app/04-record-table.ts"
   ]
 }

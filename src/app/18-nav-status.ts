@@ -1,5 +1,6 @@
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
+import type { FileRec } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
 import { showPreview } from './07-ref-strip';
@@ -14,7 +15,7 @@ import { TouchUI } from './20-touch-ui';
 // =================================================================================================
 // ナビゲーション状態(ツールバーのボタン活性・◀▶の表示)
 // =================================================================================================
-export function parentFolderId(id) {
+export function parentFolderId(id: string): string | null {
   if (!id || id === 'root') return null;
   // 【修正 0.103】まず表示中のツリーの親子関係を見る。ツリーに無い
   // (=表示対象外の)ものだけ、従来どおり id 文字列から推測する。
@@ -25,7 +26,7 @@ export function parentFolderId(id) {
   return i > 0 ? id.slice(0, i) : 'root';
 }
 
-export function goToId(id) {
+export function goToId(id: string) {
   if (!id) return;
   const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id) : -1;
   if (idx >= 0) showPreview(idx);
@@ -67,9 +68,9 @@ export function hasNextFile() {
 // =================================================================================================
 export const StatusBar = {
   // ファイルを読み直さないよう、諸元は id ごとに控えておく。
-  _cache: new Map(),
+  _cache: new Map<string, string>(),
   _seq: 0,
-  KIND: {
+  KIND: <Record<string, string>>{
     jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG',
     png: 'PNG', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF',
     svg: 'SVG', svgz: 'SVGZ (圧縮した SVG)',   // 【追加 0.250】
@@ -95,11 +96,11 @@ export const StatusBar = {
     StatusBar._count(f);
     StatusBar._detail(f);
   },
-  _label(id) {
+  _label(id: string) {
     const n = TreeView.nodeAt ? TreeView.nodeAt(id) : null;
     return n && n.text ? n.text : null;
   },
-  _count(f) {
+  _count(f: FileRec) {
     const el = document.getElementById('sb-count');
     if (!el) return;
     if (!f) { el.textContent = ''; return; }
@@ -124,7 +125,7 @@ export const StatusBar = {
     }
     el.innerHTML = s;
   },
-  _detail(f) {
+  _detail(f: FileRec) {
     const el = document.getElementById('sb-detail');
     if (!el) return;
     if (!f || !f.file) { el.textContent = ''; return; }
@@ -139,7 +140,7 @@ export const StatusBar = {
     }).catch(() => {});
   },
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
-  _live(f, base) {
+  _live(f: FileRec, base: string) {
     if (f.type === 'office') return base + OfficeView.statusText(f);   // 【追加 0.178】シート・用紙の枚数
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
     if (f.type === 'cad') {
@@ -178,9 +179,9 @@ export const StatusBar = {
     }
     return base;
   },
-  async _build(f) {
+  async _build(f: FileRec) {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
-    const parts = [];
+    const parts: string[] = [];
     parts.push('<span class="sb-k">種類</span> ' + escapeHtml(StatusBar.KIND[ext] || ext.toUpperCase()));
     const px = await FileInfo.pixelSize(f);
     if (px && px.w && px.h) {
@@ -196,13 +197,13 @@ export const StatusBar = {
     }
     return parts.join('<span class="sb-sep">│</span>');
   },
-  async _shotDate(f, ext) {
+  async _shotDate(f: FileRec, ext: string) {
     const isJpeg = ['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext);
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return null;
     try {
       const buf = await f.file.slice(0, 256 * 1024).arrayBuffer();
-      const tags = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
+      const tags: Record<string, unknown> | null = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       const v = tags && (tags['撮影日時'] || tags['デジタル化日時'] || tags['更新日時']);
       if (!v) return null;
       // EXIF は "2023:09:13 15:14:53" 形式。日付だけを出す。
@@ -246,7 +247,7 @@ export function updateNavState() {
 // 表示倍率コマンド(ツールバー・キーボード共通の入口)
 // =================================================================================================
 export const ViewCmd = {
-  fit(mode) {
+  fit(mode: string) {
     if (PdfPane.session) { PdfPane.fit(mode); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.fitToScreen(mode);
@@ -254,7 +255,7 @@ export const ViewCmd = {
     else if (kind === 'office') OfficeView.fit(mode);   // 【追加 0.178】
     else if (kind === 'text') TextView.fit(mode);       // 【追加 0.179】
   },
-  zoom(factor) {
+  zoom(factor: number) {
     if (PdfPane.session) { PdfPane.zoom(factor); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.zoomBy(factor);
@@ -263,7 +264,7 @@ export const ViewCmd = {
     else if (kind === 'text') TextView.zoomBy(factor);       // 【追加 0.179】文字の大きさ
   },
   // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) だけ
-  rotate(d) {
+  rotate(d: number) {
     if (PdfPane.session) { PdfPane.rotateBy(d); TouchUI.updateReadout && TouchUI.updateReadout(); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.rotateBy(d);
