@@ -1,5 +1,8 @@
 import { EMU_PER_PX, fontStack, h, ptToPx } from './00-prelude';
 import { colName, safeFormat } from './03-xlsx';
+import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
+// 【追加 0.320】型。結合したセルの描き方 (左上のセル r0・c0 から rs 行 × cs 列。rl・cl は最後の見える行・列)
+interface SvMerge { rs: number; cs: number; m: XlRange; r0: number; c0: number; rl: number; cl: number; }
 import { Dml } from './05-dml';
 // -------------------------------------------------------------------------------------------------
 // シートを表 (table) として描く
@@ -12,43 +15,43 @@ import { Dml } from './05-dml';
 // ・図 (画像・図形) は、列と行の位置から重ね合わせる。
 // -------------------------------------------------------------------------------------------------
 export let sheetSeq = 0;
-export function maxDigitWidth(name, sz) {
+export function maxDigitWidth(name: string | null | undefined, sz: number | null | undefined) {
   const n = name || '';
   const r = /Calibri/i.test(n) ? 0.477 : (/Arial|Helvetica|Tahoma|Verdana|Segoe/i.test(n) ? 0.53 : 0.55);
   return Math.max(5, Math.round(ptToPx(sz || 11) * r));
 }
-export function defaultRowPt(name, sz) {
+export function defaultRowPt(name: string | null | undefined, sz: number) {
   const n = name || '';
   if (/游|Yu /i.test(n)) return Math.round(sz * 1.7045 * 4) / 4;
   if (/Calibri/i.test(n)) return Math.round(sz * 1.3636 * 4) / 4;
   return Math.round(sz * 1.2273 * 4) / 4;
 }
-export const BORDER_CSS = {
+export const BORDER_CSS: Record<string, [number, string]> = {
   thin: [1, 'solid'], medium: [2, 'solid'], thick: [3, 'solid'], dashed: [1, 'dashed'], dotted: [1, 'dotted'],
   hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
-export function borderCss(b) {
+export function borderCss(b: XlBorderSide) {
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
 }
 
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare wb: any;
-  declare sh: any;
-  declare scroller: any;
+  declare wb: XlWorkbook;
+  declare sh: XlSheet;
+  declare scroller: HTMLElement;
   declare id: string;
-  declare rulesDone: Set<any>;
-  declare rules: any[];
+  declare rulesDone: Set<number>;
+  declare rules: string[];
   declare next: number;
   declare busy: boolean;
   declare dead: boolean;
   declare _onScroll: () => void;
   declare mdw: number;
-  declare colInfo: Map<any, any>;
-  declare colPx: (c: any) => number;
-  declare rowPx: (r: any) => number;
+  declare colInfo: Map<number, XlCol>;
+  declare colPx: (c: number) => number;
+  declare rowPx: (r: number) => number;
   declare cut: boolean;
   declare maxR: number;
   declare maxC: number;
@@ -61,22 +64,22 @@ export class SheetView {
   declare colLeft: number[];
   declare rowTop: number[];
   declare vcIdx: Map<number, number>;
-  declare nextCol: Map<any, any>;
-  declare nextRow: Map<any, any>;
-  declare mergeAt: Map<any, any>;
-  declare covered: Set<any>;
-  declare K: (r: any, c: any) => any;
-  declare frozenR: any;
-  declare frozenC: any;
-  declare styleEl: any;
-  declare tbody: any;
-  declare draw: any;
-  declare root: any;
-  declare wrap: any;
-  declare fzLeft: Map<any, any>;
-  declare fzTop: Map<any, any>;
+  declare nextCol: Map<number, number>;
+  declare nextRow: Map<number, number>;
+  declare mergeAt: Map<number, SvMerge>;
+  declare covered: Set<number>;
+  declare K: (r: number, c: number) => number;
+  declare frozenR: number;
+  declare frozenC: number;
+  declare styleEl: HTMLElement;
+  declare tbody: HTMLElement;
+  declare draw: HTMLElement;
+  declare root: HTMLElement;
+  declare wrap: HTMLElement;
+  declare fzLeft: Map<number, number>;
+  declare fzTop: Map<number, number>;
   declare drawCtx: any;
-  constructor(wb, sh, scroller) {
+  constructor(wb: XlWorkbook, sh: XlSheet, scroller: HTMLElement) {
     this.wb = wb;
     this.sh = sh;
     this.scroller = scroller;
@@ -93,14 +96,14 @@ export class SheetView {
     this.scroller.removeEventListener('scroll', this._onScroll);
   }
   // 組み立てた要素を返す (中身の大部分は後から足していく)
-  async build(drawCtx?) {
+  async build(drawCtx?: any) {
     const wb = this.wb, sh = this.sh;
     const df = wb.defaultFont || { name: 'ＭＳ Ｐゴシック', sz: 11 };
     this.mdw = maxDigitWidth(df.name, df.sz);
     const defRowPx = Math.round(ptToPx(sh.defRowHt || defaultRowPt(df.name, df.sz)));
     const defColPx = sh.defColW ? Math.round(sh.defColW * this.mdw) : Math.round((sh.baseColW + 0.43) * this.mdw + 5);
     // 列の情報 (幅・非表示・列の書式)
-    const colInfo = new Map();
+    const colInfo = new Map<number, XlCol>();
     for (const c of sh.cols) {
       // 【修正 0.185】min が 0 以下 (負の数) だと上の打ち切りが効かず、何兆回も回った
       for (let k = Math.max(1, c.min); k <= c.max && k <= 16384; k++) {
@@ -124,7 +127,7 @@ export class SheetView {
     };
     // 使われている範囲 (値のあるセル・塗りや罫線のあるセル・結合・図)
     let maxR = 0, maxC = 0;
-    const visibleStyle = (s) => {
+    const visibleStyle = (s: number) => {
       const x = wb.xfs[s];
       return x && (x.fill || (x.border && (x.border.l || x.border.r || x.border.t || x.border.b)));
     };
@@ -149,7 +152,7 @@ export class SheetView {
     this.maxR = maxR;
     this.maxC = maxC;
     // 見える行・列と、その位置 (px)
-    const vc = [], colLeft = [0];
+    const vc: number[] = [], colLeft = [0];
     this.rhW = Math.max(32, 12 + String(maxR || 1).length * 8);
     this.hdrH = 20;
     let x = this.rhW;
@@ -161,7 +164,7 @@ export class SheetView {
     }
     colLeft[maxC + 1] = x;
     this.totalW = x;
-    const vr = [], rowTop = [0];
+    const vr: number[] = [], rowTop = [0];
     let y = this.hdrH;
     for (let r = 1; r <= maxR; r++) {
       const hh = this.rowPx(r);
@@ -183,7 +186,7 @@ export class SheetView {
     // 結合
     this.mergeAt = new Map();
     this.covered = new Set();
-    const K = (r, c) => r * 16385 + c;
+    const K = (r: number, c: number) => r * 16385 + c;
     this.K = K;
     for (const m of sh.merges) {
       if (m.r2 - m.r1 > 100000 || m.c2 - m.c1 > 2000) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
@@ -271,7 +274,7 @@ export class SheetView {
       this._maybeMore();
     });
   }
-  _renderChunk(firstChunk) {
+  _renderChunk(firstChunk: boolean) {
     const vc = this.vc;
     const budget = firstChunk ? 6000 : 12000;
     const perRow = Math.max(1, vc.length);
@@ -287,7 +290,7 @@ export class SheetView {
     }
   }
   // 書式番号ごとの CSS (書体・色・塗り) は 1 回だけ作る
-  _cls(s) {
+  _cls(s: number) {
     if (!this.rulesDone.has(s)) {
       this.rulesDone.add(s);
       const x = this.wb.xfs[s];
@@ -309,11 +312,11 @@ export class SheetView {
     }
     return 'x' + s;
   }
-  _cell(r, c) {
+  _cell(r: number, c: number) {
     const row = this.sh.rows.get(r);
     return row ? row.cells.get(c) : undefined;
   }
-  _xfIndex(r, c) {
+  _xfIndex(r: number, c: number) {
     const cell = this._cell(r, c);
     if (cell) return cell.s;
     const row = this.sh.rows.get(r);
@@ -321,14 +324,14 @@ export class SheetView {
     const ci = this.colInfo.get(c);
     return ci && ci.s ? ci.s : 0;
   }
-  _xf(r, c) {
+  _xf(r: number, c: number) {
     return this.wb.xfs[this._xfIndex(r, c)] || this.wb.xfs[0];
   }
-  _empty(r, c) {
+  _empty(r: number, c: number) {
     const cell = this._cell(r, c);
     return !cell || cell.v === null || cell.v === '';
   }
-  _row(r) {
+  _row(r: number) {
     const tr = h('tr');
     const rh = this.rowPx(r);
     tr.style.height = rh + 'px';
@@ -387,8 +390,8 @@ export class SheetView {
     }
     return tr;
   }
-  _content(td, cell, xf, r, c, hPx, wPx, merge, sh) {
-    const al = xf.align || {};
+  _content(td: HTMLElement, cell: XlCell, xf: XlXf, r: number, c: number, hPx: number, wPx: number, merge: SvMerge | undefined, sh: XlSheet) {
+    const al: Partial<XlAlign> = xf.align || {};
     let txt = '', color = null;
     const fmt = xf.fmt || 'General';
     if (cell.t === 's') {
@@ -450,7 +453,7 @@ export class SheetView {
     }
     // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
     if (!wrap && !merge && cell.t === 's' && !rot) {
-      const avail = (dir) => {
+      const avail = (dir: number) => {
         let w = 0, cc = c;
         for (let k = 0; k < 64; k++) {
           cc = this.vc[this.vcIdx.get(cc) + dir];
@@ -475,19 +478,19 @@ export class SheetView {
   async _placeDrawings() {
     const sh = this.sh;
     if (!sh.drawings.length) return;
-    const colX = (c0, off) => {
+    const colX = (c0: number, off: number) => {
       const c = c0 + 1;
       const base = c <= this.maxC + 1 ? this.colLeft[c] : this.colLeft[this.maxC + 1] + (c - this.maxC - 1) * 64;
       const w = this.colPx(c);
       return base + Math.min(off / EMU_PER_PX, w || 0);
     };
-    const rowY = (r0, off) => {
+    const rowY = (r0: number, off: number) => {
       const r = r0 + 1;
       const base = r <= this.maxR + 1 ? this.rowTop[r] : this.rowTop[this.maxR + 1] + (r - this.maxR - 1) * 20;
       const hh = this.rowPx(r);
       return base + Math.min(off / EMU_PER_PX, hh || 0);
     };
-    const df = this.wb.defaultFont || {};
+    const df: Partial<XlWorkbook['defaultFont']> = this.wb.defaultFont || {};
     for (const d of sh.drawings) {
       if (this.dead) return;
       let box;

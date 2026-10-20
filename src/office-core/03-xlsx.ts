@@ -14,6 +14,37 @@ export function safeFormat(v, fmt, o?) {
 //   wb.sheets[i] = { name, state, kind, load() → シートの模型 }
 //   wb.xfs[i]    = { font, fill, border, align, fmt }  (セルの s が指す書式)
 // -------------------------------------------------------------------------------------------------
+// 【追加 0.320】ブックの模型の型 (.xlsx・.xls・CSV のどれを読んでもこの形にそろえる。SheetView が描く)
+export interface XlFont { name: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
+export interface XlBorderSide { style: string; color: string; }
+export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; }
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink?: boolean; }
+/** セルの書式 (fill は塗りの色) */
+export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
+/** 書式付き文字の 1 区切り */
+export interface XlRun { text: string; font: XlFont | null; fontEl?: Element | null; }
+/** セル。t: s 文字 / n 数 / b 真偽 / e エラー。s は wb.xfs の番号 */
+export interface XlCell { v: string | number | boolean | null; t: string; s: number; rich: XlRun[] | null; }
+export interface XlRow { ht: number | null; hidden: boolean; s: number | null; cells: Map<number, XlCell>; }
+export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }
+/** 範囲 (1 始まりの行・列) */
+export interface XlRange { r1: number; c1: number; r2: number; c2: number; }
+export interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }
+/** シートの図 (位置はセルの番地 + EMU のずれ。node は描く要素、ctx は Dml.render に渡すもの) */
+export interface XlDrawing {
+  kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
+  ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; node: Element; ctx: Record<string, any>;
+}
+export interface XlSheet {
+  rows: Map<number, XlRow>; cols: XlCol[]; merges: XlRange[]; links: Map<string, string>; drawings: XlDrawing[];
+  freeze: { rows: number; cols: number } | null; showGrid: boolean; showZeros: boolean;
+  defRowHt: number | null; defColW: number | null; baseColW: number; zeroHeight: boolean;
+}
+export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; }
+export interface XlWorkbook {
+  format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
+  defaultFont: { name: string; sz: number }; theme?: any;
+}
 export function decodeRef(ref) {
   let i = 0, c = 0;
   const s = String(ref).toUpperCase();

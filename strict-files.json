@@ -15,6 +15,8 @@
     "src/cad-engine/08-jww.ts",
     "src/cad-engine/02-sxf.ts",
     "src/cad-engine/05-dxf.ts",
-    "src/cad-engine/06-dwg.ts"
+    "src/cad-engine/06-dwg.ts",
+    "src/office-core/02-numfmt.ts",
+    "src/office-core/06-sheet-view.ts"
   ]
 }

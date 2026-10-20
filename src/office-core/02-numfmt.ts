@@ -1,4 +1,15 @@
 import { XL_INDEXED } from './00-prelude';
+// 【追加 0.320】型。書式記号を切り分けた 1 つ (t が種類: lit 文字 / d 数字の置き場 / dt 日付 / el 経過時間 / fs 秒の小数 など)
+interface NfTok { t: string; s?: string; c?: string; n?: number; u?: string; f?: number; plus?: boolean; min?: boolean; }
+/** 書式の 1 区画 (; で区切った正・負・0・文字列のどれか) */
+interface NfSection {
+  toks: NfTok[]; color: string | null; cond: { op: string; v: number } | null;
+  isDate: boolean; isText: boolean; isGeneral: boolean; jp: boolean; gannen: boolean; hasDigits: boolean; hasAmpm?: boolean;
+  // analyzeNumber が足す: 数値の書式の形
+  pct?: number; frac?: boolean; thousands?: boolean; scale?: number; dec?: number; dotAt?: number; expAt?: number; intEnd?: number;
+}
+/** 日付を年月日・時分秒に分けたもの */
+interface NfParts { y: number; m: number; d: number; wd: number; H: number; M: number; S: number; ms: number; t: number; }
 // -------------------------------------------------------------------------------------------------
 // Excel の表示形式 (数値・日付の書式記号)
 //
@@ -7,7 +18,7 @@ import { XL_INDEXED } from './00-prelude';
 // 桁区切り・[赤] の負数・「"¥"#,##0」などの通貨表記を扱う。
 // -------------------------------------------------------------------------------------------------
 export const NumFmt = (() => {
-  const BUILTIN = {
+  const BUILTIN: Record<number, string> = {
     0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00',
     5: '"¥"#,##0;"¥"\\-#,##0', 6: '"¥"#,##0;[Red]"¥"\\-#,##0', 7: '"¥"#,##0.00;"¥"\\-#,##0.00', 8: '"¥"#,##0.00;[Red]"¥"\\-#,##0.00',
     9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??', 14: 'yyyy/m/d', 15: 'd-mmm-yy', 16: 'd-mmm',
@@ -22,7 +33,7 @@ export const NumFmt = (() => {
     53: 'm"月"d"日"', 54: '[$-411]ggge"年"m"月"d"日"', 55: 'yyyy"年"m"月"', 56: 'm"月"d"日"', 57: '[$-411]ge.m.d',
     58: '[$-411]ggge"年"m"月"d"日"'
   };
-  const COLORS = {
+  const COLORS: Record<string, string> = {
     black: '#000000', blue: '#0000FF', cyan: '#00FFFF', green: '#00FF00', magenta: '#FF00FF', red: '#FF0000',
     white: '#FFFFFF', yellow: '#FFFF00', '黒': '#000000', '青': '#0000FF', '水': '#00FFFF', '緑': '#00FF00',
     '紫': '#FF00FF', '赤': '#FF0000', '白': '#FFFFFF', '黄': '#FFFF00'
@@ -38,10 +49,10 @@ export const NumFmt = (() => {
   const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const JDAY = ['日', '月', '火', '水', '木', '金', '土'];
-  const cache = new Map();
+  const cache = new Map<string, NfSection[]>();
 
-  function splitSections(code) {
-    const out = [];
+  function splitSections(code: string) {
+    const out: string[] = [];
     let cur = '', q = false, br = false;
     for (let i = 0; i < code.length; i++) {
       const c = code[i];
@@ -57,11 +68,11 @@ export const NumFmt = (() => {
     return out;
   }
 
-  function parseSection(s) {
-    const sec: any = { toks: [], color: null, cond: null, isDate: false, isText: false, isGeneral: false,
+  function parseSection(s: string) {
+    const sec: NfSection = { toks: [], color: null, cond: null, isDate: false, isText: false, isGeneral: false,
       jp: false, gannen: false, hasDigits: false };
     const T = sec.toks;
-    const lit = (x) => {
+    const lit = (x: string) => {
       const last = T[T.length - 1];
       if (last && last.t === 'lit') last.s += x; else T.push({ t: 'lit', s: x });
     };
@@ -146,7 +157,7 @@ export const NumFmt = (() => {
   }
 
   // 数値の書式: 整数部・小数部・指数部・分数を見分けておく
-  function analyzeNumber(sec) {
+  function analyzeNumber(sec: NfSection) {
     const T = sec.toks;
     sec.pct = T.filter(t => t.t === 'pct').length;
     const di = T.findIndex(t => t.t === 'dot');
@@ -173,7 +184,7 @@ export const NumFmt = (() => {
     sec.intEnd = intEnd;
   }
 
-  function compile(code) {
+  function compile(code: string) {
     let c = cache.get(code);
     if (!c) {
       c = splitSections(code).slice(0, 4).map(parseSection);
@@ -182,17 +193,17 @@ export const NumFmt = (() => {
     return c;
   }
 
-  function codeFor(id, custom) {
+  function codeFor(id: number, custom: Map<number, string> | null | undefined) {
     if (custom && custom.has(id)) return custom.get(id);
     return BUILTIN[id] !== undefined ? BUILTIN[id] : 'General';
   }
-  function isDateCode(code) {
+  function isDateCode(code: string) {
     const secs = compile(code || 'General');
     return secs[0] && secs[0].isDate;
   }
 
   // General: 列の幅に収まる範囲で、有効桁 15 桁まで
-  function general(v, width) {
+  function general(v: number, width?: number) {
     if (!isFinite(v)) return String(v);
     if (v === 0) return '0';
     const a = Math.abs(v);
@@ -206,7 +217,7 @@ export const NumFmt = (() => {
     }
     return expo(v, 5);
   }
-  function expo(v, d) {
+  function expo(v: number, d: number) {
     let s = v.toExponential(d);   // 1.23457e+11
     let [m, e] = s.split('e');
     if (m.indexOf('.') >= 0) m = m.replace(/0+$/, '').replace(/\.$/, '');
@@ -214,7 +225,7 @@ export const NumFmt = (() => {
     return m + 'E' + (en < 0 ? '-' : '+') + String(Math.abs(en)).padStart(2, '0');
   }
 
-  function pickSection(secs, v) {
+  function pickSection(secs: NfSection[], v: number) {
     const n = secs.length;
     if (secs.some(s => s.cond)) {
       for (let i = 0; i < Math.min(2, n); i++) {
@@ -229,7 +240,7 @@ export const NumFmt = (() => {
     if (v < 0) return { sec: secs[1] || secs[0], abs: n >= 2 };
     return { sec: n >= 3 ? secs[2] : secs[0], abs: false };
   }
-  function test(c, v) {
+  function test(c: { op: string; v: number }, v: number) {
     switch (c.op) {
       case '<': return v < c.v; case '<=': return v <= c.v; case '>': return v > c.v;
       case '>=': return v >= c.v; case '=': return v === c.v; case '<>': return v !== c.v;
@@ -238,7 +249,7 @@ export const NumFmt = (() => {
   }
 
   // ---- 数値 ----------------------------------------------------------------------------------
-  function fmtNumber(v, sec, abs, width) {
+  function fmtNumber(v: number, sec: NfSection, abs: boolean, width?: number) {
     const T = sec.toks;
     if (!sec.hasDigits) {
       // 数字の置き場の無い書式 ("-" だけ等)
@@ -264,7 +275,7 @@ export const NumFmt = (() => {
     // 【修正 0.209】丸めは 15 桁の十進の値で行う (Excel と同じ)。toFixed は 2 進の値で丸めるので、
     // 1.005 が 1.00、2.675 が 2.67 になっていた (Excel は 1.01・2.68)。
     const dd = Math.min(20, sec.dec);
-    const shift = (n, k) => { const [mm, ee = '0'] = String(n).split('e'); return Number(mm + 'e' + (Number(ee) + k)); };
+    const shift = (n: number, k: number) => { const [mm, ee = '0'] = String(n).split('e'); return Number(mm + 'e' + (Number(ee) + k)); };
     let s;
     if (x < 1e15) {
       const rr = shift(Math.round(shift(Number(x.toPrecision(15)), dd)), -dd);
@@ -275,7 +286,7 @@ export const NumFmt = (() => {
     fp = fp || '';
     if (ip === '0') ip = '';
     // 整数部
-    const intToks = [];
+    const intToks: NfTok[] = [];
     for (let i = 0; i < sec.intEnd; i++) intToks.push(T[i]);
     const intOut = fillInt(intToks, ip, sec.thousands);
     // 小数部
@@ -320,7 +331,7 @@ export const NumFmt = (() => {
     return (neg && !isZero ? '-' : '') + out;
   }
   // 整数部の置き場 (0 # ?) に右から数字を詰める。間の文字 (〒の 000-0000 など) も残す。
-  function fillInt(toks, digits, thousands) {
+  function fillInt(toks: NfTok[], digits: string, thousands: boolean) {
     const ph = toks.filter(t => t.t === 'd');
     if (thousands) {
       // 桁区切りがある書式は、数字を区切ってから先頭の置き場へまとめて置く
@@ -341,7 +352,7 @@ export const NumFmt = (() => {
       return out;
     }
     let di = digits.length - 1;
-    const parts = [];
+    const parts: string[] = [];
     let seen = 0;
     for (let k = toks.length - 1; k >= 0; k--) {
       const t = toks[k];
@@ -357,11 +368,11 @@ export const NumFmt = (() => {
     }
     return parts.reverse().join('');
   }
-  function fmtFraction(x, sec) {
+  function fmtFraction(x: number, sec: NfSection) {
     const T = sec.toks;
     const si = T.findIndex(t => t.t === 'slash');
     // 分母の桁数 (?/?? なら 99 まで) か、固定の分母 (?/8)
-    let denToks = [];
+    let denToks: NfTok[] = [];
     for (let i = si + 1; i < T.length && T[i].t === 'd'; i++) denToks.push(T[i]);
     let fixedDen = null;
     const m = /^\s*(\d+)/.exec(T.slice(si + 1).filter(t => t.t === 'lit').map(t => t.s).join(''));
@@ -386,7 +397,7 @@ export const NumFmt = (() => {
     out += nmr + '/' + den;
     return out.trim();
   }
-  function bestFrac(x, maxDen) {
+  function bestFrac(x: number, maxDen: number) {
     let best = [Math.round(x), 1], err = Math.abs(x - best[0]);
     if (err < 1e-10) return best;
     for (let d = 1; d <= maxDen; d++) {
@@ -398,7 +409,7 @@ export const NumFmt = (() => {
   }
 
   // ---- 日付・時刻 -----------------------------------------------------------------------------
-  function parts(v, date1904) {
+  function parts(v: number, date1904: boolean): NfParts {
     let days = Math.floor(v);
     let ms = Math.round((v - days) * 86400000);
     if (ms >= 86400000) { ms -= 86400000; days += 1; }
@@ -410,15 +421,15 @@ export const NumFmt = (() => {
     const d = new Date(t);
     return mk(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCDay(), ms, t);
   }
-  function mk(y, m, d, wd, ms, t) {
+  function mk(y: number, m: number, d: number, wd: number, ms: number, t: number): NfParts {
     return { y, m, d, wd, H: Math.floor(ms / 3600000), M: Math.floor(ms / 60000) % 60, S: Math.floor(ms / 1000) % 60, ms: ms % 1000, t };
   }
-  function era(p) {
+  function era(p: NfParts) {
     const t = isFinite(p.t) ? p.t : Date.UTC(p.y, p.m - 1, p.d);
     for (const e of ERAS) if (t >= e.t) return { e, y: p.y - e.y + 1 };
     return null;
   }
-  function fmtDate(v, sec, date1904) {
+  function fmtDate(v: number, sec: NfSection, date1904: boolean) {
     // 【修正 0.185】9999/12/31 (2958465) より先は日付にしない。とても大きな数に日付の書式が
     // 付いていると、月・曜日の名前が引けずに例外になり、その先の行が出なくなっていた。
     if (v < 0 || v > 2958465) return null;
@@ -428,7 +439,7 @@ export const NumFmt = (() => {
     const p = parts(T.some(t => t.t === 'fs') ? v : Math.round(v * 86400) / 86400, date1904);
     const ampm = sec.hasAmpm;
     let out = '';
-    const pad = (n, k) => String(n).padStart(k, '0');
+    const pad = (n: number, k: number) => String(n).padStart(k, '0');
     // 秒の小数を出すかどうかで、秒の丸め方が変わる
     const fsTok = T.find(t => t.t === 'fs');
     let S = p.S, M = p.M, H = p.H;
@@ -477,7 +488,7 @@ export const NumFmt = (() => {
           break;
         }
         case 'el': {
-          const k = { h: 3600, m: 60, s: 1 }[t.u];
+          const k = ({ h: 3600, m: 60, s: 1 } as Record<string, number>)[t.u];
           out += String(Math.floor((total + 1e-6) / k)).padStart(t.n, '0');
           break;
         }
@@ -496,7 +507,7 @@ export const NumFmt = (() => {
   }
 
   // 返り値: { text, color } / color は書式の [赤] などの色 (無ければ null)
-  function format(v, code, opts) {
+  function format(v: unknown, code: string, opts?: { width?: number; date1904?: boolean }) {
     const o = opts || {};
     const secs = compile(code || 'General');
     if (typeof v === 'string') {
