@@ -1,5 +1,15 @@
 import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
+import type { Bounds2D, CadEntity } from './00-model';
+// 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
+export interface DwgHandleRef { code: number; offset: bigint; }
+/** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
+interface DwgObjInfo {
+  reader: DwgBitReader; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
+  stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number;
+}
+/** LAYOUT から読んだシートの名前・タブ順・用紙 */
+interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
 // ====== DWG Shared Utilities ======
 // =================================================================================================
@@ -21,7 +31,7 @@ export class BaseDwgParser {
   // this.createObjCtx(offset)は内部で既にtype+dsの両方を読み進めてしまう
   // (エンティティ解析フローの都合上)。この違いをdsAlreadyConsumedで
   // 呼び出し側に伝え、二重読み取りによるビット位置ずれを防ぐ。
-  getObjectReaderAndType(offset) {
+  getObjectReaderAndType(offset: number): DwgObjInfo {
     if ((this as any).createObjReader) {
       const r = (this as any).createObjReader(offset);   // 【変更 0.294】派生クラス (Dwg2004Parser) が持つ
       // 【v0.91】ハンドルセクションへジャンプできるよう、type を読む前の
@@ -66,14 +76,14 @@ export class BaseDwgParser {
   // readTU())という違いを吸収する。以前はr.readText()に固定していたため、
   // R2007/2010では本体リーダーの境界を超えてEOF例外になり、ブロック名等が
   // 常に解決できなかった(実データ: blocks_and_tables系ファイルで確認)。
-  readNameString(r, stringReader) {
+  readNameString(r: DwgBitReader, stringReader: DwgBitReader | null): string {
     return stringReader ? stringReader.readTU() : r.readText();
   }
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】ハンドルからレイヤー名を解決する(mathacad Dwg2004/2007/2010Parser の
   // resolveLayerName() 相当)。以前はこのロジックが無く、全エンティティのレイヤー名が
   // 強制的に"0"になっていた。呼び出し元(各バージョンパーサー)はthis.objectMapを持つ前提。
-  resolveLayerName(handle) {
+  resolveLayerName(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return "0";
     // 【性能バグ修正】以前はキャッシュが無く、同じハンドルに対して呼ばれる
     // 度にゼロからビット単位の解析をやり直していた。大量のエンティティが
@@ -126,7 +136,7 @@ export class BaseDwgParser {
   // parseLayers() / parseLayerObject() を、バージョン差を吸収しつつ
   // BaseDwgParser 側へ 1 つにまとめて移植する。
   parseLayers() {
-    const layers = {};
+    const layers: Record<string, CadLayer> = {};
     const ctrl = this.layerCtrl;
     if (ctrl && this.objectMap.has(ctrl)) {
       try {
@@ -195,8 +205,8 @@ export class BaseDwgParser {
   // 用紙幅・高さ・回転もこの並びの途中で取れるが、今は使っていない
   // (現状は外接矩形からの推測値 inferPaperSize を使っており、実測値へ
   //  差し替えると描画結果が変わるため、別の版で扱う)。
-  parseLayoutInfos(psBlockKeyByHandle) {
-    const res = new Map();
+  parseLayoutInfos(psBlockKeyByHandle: Map<bigint, string>) {
+    const res = new Map<string, DwgLayoutInfo>();
     if (!psBlockKeyByHandle || psBlockKeyByHandle.size === 0) return res;
     if (!this.objectMap || !this.objectsData) return res;
     for (const [h, off] of this.objectMap.entries()) {
@@ -310,7 +320,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【v0.91】ハンドルセクションを読むリーダーを返す。R2010 は独立した
   // handleReader、R2004/R2007 は本体リーダーを start+ds へ移動したもの。
-  handleSectionReader(info) {
+  handleSectionReader(info: DwgObjInfo) {
     if (info.handleReader) return info.handleReader;
     info.reader.positionSet(info.start + info.ds);
     return info.reader;
@@ -320,7 +330,7 @@ export class BaseDwgParser {
   // ビットフィールド flag0 の並び(ODA 仕様):
   //   bit0=frozen / bit1=off / bit2=frozen_in_new / bit3=locked
   //   bit4=plotflag / bit5-9=線幅インデックス
-  parseLayerObject(handle) {
+  parseLayerObject(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return null;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
@@ -385,7 +395,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】ハンドルから線種名を解決する(mathacad resolveLineTypeName() 相当)。
   // 以前はこのロジックが無く、全エンティティの線種が強制的に"CONTINUOUS"になっていた。
-  resolveLineTypeName(handle) {
+  resolveLineTypeName(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return "";
     // 【性能バグ修正】上記resolveLayerNameと同じ理由でキャッシュを追加
     this._lineTypeNameCache = this._lineTypeNameCache || new Map();
@@ -423,7 +433,7 @@ export class BaseDwgParser {
   // (mathacad readBlockHeaderName() 相当)。CadInsert/CadDimensionのブロック名解決に必須。
   // 以前はこのロジックが無く、CadInsertのブロック名が常に空文字列だったため、
   // ブロック定義と一切マッチせず、ブロック参照による図形が全く描画されなかった。
-  readBlockHeaderName(handle) {
+  readBlockHeaderName(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return null;
     // 【性能バグ修正】上記resolveLayerNameと同じ理由でキャッシュを追加。
     // 同じブロックが多数回参照される実ファイル(blocks_and_tables系で
@@ -479,7 +489,7 @@ export class BaseDwgParser {
   // isR2010Plus: R2010 以降 (AC1024/AC1027/AC1032) かどうか。
   // DIMENSION の先頭に 1 バイト増えるかどうかの判定に使う (下記参照)。
   // isR2013 とは別物なので注意 (R2010 = AC1024 では isR2013 は false)。
-  parseEntityCommon(r, type, selfH, col, lw, stringReader = null, isR2013 = false, isR2010Plus = false, layerName = "0", lineTypeName = "CONTINUOUS") {
+  parseEntityCommon(r: DwgBitReader, type: number, selfH: bigint, col: number, lw: number, stringReader: DwgBitReader | null = null, isR2013 = false, isR2010Plus = false, layerName = "0", lineTypeName = "CONTINUOUS") {
     let ent = null;
     if (type === 19) { // CadLine
       const z = r.readBit(),
@@ -523,12 +533,12 @@ export class BaseDwgParser {
         numB = hasB ? r.readBL() : 0,
         numV = hasV ? r.readBL() : 0, // 2010用
         numW = hasW ? r.readBL() : 0;
-      const pts = [];
+      const pts: number[][] = [];
       for (let i = 0; i < numP; i++) {
         if (i === 0) pts.push([r.readRD(), r.readRD()]);
         else pts.push(r.read2DD(pts[i - 1][0], pts[i - 1][1]));
       }
-      const bulges = [];
+      const bulges: number[] = [];
       for (let i = 0; i < numB; i++) bulges.push(r.readBD());
       for (let i = 0; i < numV; i++) r.readBL();
       for (let i = 0; i < numW; i++) {
@@ -735,7 +745,7 @@ export class BaseDwgParser {
       r.readDD(1.0);
       r.readDD(1.0); // ins_scale (DD×3、既定1.0)
       r.readDD(0.0); // ins_rotation (DD、既定0.0)
-      const dimTypeMap = {
+      const dimTypeMap: Record<number, number> = {
         20: 6,
         21: 0,
         22: 1,
@@ -761,7 +771,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   declare _scratchBuf8: ArrayBuffer;
   declare _scratchView8: DataView<ArrayBuffer>;
   // -------------------------------------------------------------------------------------------------
-  constructor(data, startBit = 0, endBit = data.length * 8) {
+  constructor(data: Uint8Array, startBit = 0, endBit = data.length * 8) {
     this.data = data;
     this.bitPosition = startBit;
     // 【修正 0.185】終わりの位置はデータの長さを超えない (ファイルの値が大きいと、外を 0 として
@@ -782,7 +792,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     this._scratchView8 = new DataView(this._scratchBuf8);
   }
   // -------------------------------------------------------------------------------------------------
-  setTextCharset(cs) {
+  setTextCharset(cs: string) {
     try {
       this.textDecoder = new TextDecoder(cs);
     } catch (e) { ParseWarn.skip("DwgBitReader.setTextCharset", e); }
@@ -792,7 +802,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return this.bitPosition;
   }
   // -------------------------------------------------------------------------------------------------
-  positionSet(p) {
+  positionSet(p: number) {
     this.bitPosition = p;
   }
   // -------------------------------------------------------------------------------------------------
@@ -810,7 +820,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /** Read N bits as unsigned int. */
-  readBits(n) {
+  readBits(n: number) {
     let r = 0;
     for (let i = 0; i < n; i++) r = (r << 1) | (this.readBit() ? 1 : 0);
     return r;
@@ -875,7 +885,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /** DD: bitdouble with default. */
-  readDD(defVal) {
+  readDD(defVal: number): number {
     const code = this.readBits(2);
     if (code === 0) return defVal;
     if (code === 3) return this.readRD();
@@ -969,7 +979,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /** 2DD: 2 DD with defaults. */
-  read2DD(dx, dy) {
+  read2DD(dx: number, dy: number) {
     return [this.readDD(dx), this.readDD(dy)];
   }
   // -------------------------------------------------------------------------------------------------
@@ -1129,7 +1139,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   //    }
   // -------------------------------------------------------------------------------------------------
   /** Skip N bits. */
-  skip(n) {
+  skip(n: number) {
     this.bitPosition += n;
   }
   // -------------------------------------------------------------------------------------------------
@@ -1155,7 +1165,7 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
    * @param decompressedSize the expected decompressed size
    * @return the decompressed data
    */
-  static decompress(comp, decSize) {
+  static decompress(comp: Uint8Array, decSize: number) {
     const out = new Uint8Array(decSize);
     let inPos = 0,
       outPos = 0;
@@ -1251,7 +1261,7 @@ export class DwgHelpers {
   // 始まりの名前)は複数の異なるブロック間で生の名前が重複しうる。
   // readBlockHeaderName()とparseBlocks()の両方で同じロジックを使うことで、
   // CadInsert.blockName()とblocks{}辞書のキーが必ず一致するようにする。
-  static uniquifyAnonymousBlockName(rawName, handle) {
+  static uniquifyAnonymousBlockName(rawName: string, handle: bigint) {
     // 【v0.91 修正】*Model_Space / *Paper_Space / *Paper_Space0 … は
     // DWG の予約名で、ファイル内に必ず 1 つずつしか存在しない。これらまで
     // ハンドル接尾辞を付けてしまうと、名前で直接引く箇所
@@ -1285,7 +1295,7 @@ export class DwgHelpers {
   // 対象にならないので、この心配がない)。接尾辞は '#' + 連番。DXF 側の
   // *Paper_Space0 のような数字だけの接尾辞にすると、実在する別の
   // BLOCK_HEADER 名と衝突しうるので使わない。
-  static uniqueBlockKey(blocks, name) {
+  static uniqueBlockKey(blocks: Record<string, CadBlock>, name: string) {
     if (!Object.prototype.hasOwnProperty.call(blocks, name)) return name;
     if (!/^\*paper_space/i.test(name)) return name; // 従来どおり上書き
     for (let i = 2; i < 4096; i++) {
@@ -1307,7 +1317,7 @@ export class DwgHelpers {
   // *MODEL_SPACE のほうは parseModelSpaceEntities() が別途読むので足さない
   // (足しても parseBlocks() 側の *Model_Space 除外で落ちるだけ)。
   // 念のため entry 側に同じハンドルがあれば二重には足さない。
-  static appendPaperSpaceHandle(hdrs, psH) {
+  static appendPaperSpaceHandle(hdrs: bigint[], psH: bigint) {
     if (!psH) return;
     for (const h of hdrs)
       if (h === psH) return;
@@ -1320,7 +1330,7 @@ export class DwgHelpers {
   // 検出する。このビューポートはmodelCenter/modelHeightがpaperCenter/
   // paperHeightとほぼ一致するという特徴的なパターンを持つ(単位系の違いを
   // 吸収するため、用紙サイズの20%を閾値とする相対判定を使う)。
-  static isOverallPageViewport(vp) {
+  static isOverallPageViewport(vp: CadViewport) {
     const dx = Math.abs(vp.modelCenter().x - vp.paperCenter().x);
     const dy = Math.abs(vp.modelCenter().y - vp.paperCenter().y);
     const dh = Math.abs(vp.modelHeight() - vp.paperHeight());
@@ -1328,7 +1338,7 @@ export class DwgHelpers {
     return dx < threshold && dy < threshold && dh < threshold;
   }
   // -------------------------------------------------------------------------------------------------
-  static generateMagicSequence(len) {
+  static generateMagicSequence(len: number) {
     const m = new Uint8Array(len);
     let seed = 1;
     for (let i = 0; i < len; i++) {
@@ -1339,17 +1349,17 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
-  static dxfCharset(v) {
+  static dxfCharset(v: string | number | null | undefined) {
     const cp = String(v || '').trim().toUpperCase().replace('ANSI_', '');
     if (cp === 'UTF8' || cp === 'UTF-8') return 'utf-8';
-    const win = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251',
+    const win: Record<number, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251',
       1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
     if (/^\d+$/.test(cp)) return win[parseInt(cp, 10)] || 'windows-1252';
     if (cp === 'SJIS' || cp === 'SHIFT_JIS') return 'shift_jis';
     return 'windows-1252';
   }
-  static getCharset(cp) {
-    const m = {
+  static getCharset(cp: string | number) {
+    const m: Record<string, string> = {
       22: 'shift_jis',
       24: 'big5',
       25: 'euc-kr',
@@ -1363,13 +1373,13 @@ export class DwgHelpers {
     return m[cp] || 'windows-1252';
   }
   // -------------------------------------------------------------------------------------------------
-  static extractString(bytes) {
+  static extractString(bytes: Uint8Array) {
     let len = 0;
     while (len < bytes.length && bytes[len] !== 0) len++;
     return new TextDecoder('windows-1252').decode(bytes.subarray(0, len));
   }
   // -------------------------------------------------------------------------------------------------
-  static findSentinel(data, sentinel) {
+  static findSentinel(data: Uint8Array, sentinel: Uint8Array) {
     for (let i = 0; i <= data.length - sentinel.length; i++) {
       let match = true;
       for (let j = 0; j < sentinel.length; j++) {
@@ -1386,7 +1396,7 @@ export class DwgHelpers {
   // 【変更 0.131】ハンドルは BigInt で扱う (readHandle のコメント参照)。
   // base には 0n や既存のハンドル(BigInt)が渡る。数値が混ざると BigInt との
   // 演算で TypeError になるので、ここで受け口を BigInt に揃えておく。
-  static resolveHandle(ref, base) {
+  static resolveHandle(ref: DwgHandleRef, base: bigint | number) {
     const b = (typeof base === 'bigint') ? base : BigInt(base || 0);
     switch (ref.code) {
       case 2:
@@ -1408,12 +1418,12 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【v0.90】256 色テーブルは AciColorTable へ移動した(呼び出しごとの再生成をやめた)。
-  static dwgColor(index) { // mathacad/model/property/AciColorTable.java
+  static dwgColor(index: number) { // mathacad/model/property/AciColorTable.java
     return AciColorTable.hex(index);
   }
   // -------------------------------------------------------------------------------------------------
-  static dwgLineWeightToMm(lw) {
-    const m = {
+  static dwgLineWeightToMm(lw: number) {
+    const m: Record<number, number> = {
       0: 0,
       1: 0.05,
       2: 0.09,
@@ -1450,14 +1460,15 @@ export class DwgHelpers {
     return m[lw] !== undefined ? m[lw] : 0.25;
   }
   // -------------------------------------------------------------------------------------------------
-  static setEntityProps(entity, handle, layerName, colorIndex, lineTypeName, lineweight) {
+  // 【0.319】ビューポート (CadViewport) も図形と同じ列に入れて返す (用紙空間のブロックの中身。finishDocument で振り分ける)
+  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number) {
     const lwMm = this.dwgLineWeightToMm(lineweight);
     // 【v0.90】DWG も ACI 番号のまま保持する (256=ByLayer / 0=ByBlock)
-    entity._props = EntityProperties.of(handle.toString(16), layerName, CadColor.byIndex(colorIndex), lineTypeName, lwMm);
-    return entity;
+    (entity as CadEntity)._props = EntityProperties.of(handle.toString(16), layerName, CadColor.byIndex(colorIndex), lineTypeName, lwMm);
+    return entity as CadEntity;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseHandlesSection(data, objMap) {
+  static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     let pos = 0;
     while (pos < data.length) {
@@ -1520,7 +1531,7 @@ export class DwgHelpers {
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static finishDocument(entities, blocks, layoutInfos, psHandles, objMap, layers) {
+  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>) {
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
     const expanded = [...entities];
@@ -1528,7 +1539,7 @@ export class DwgHelpers {
     DocumentPostProcessor.deduplicateDimensionTexts(expanded);
     const paperLayouts = [];
     // 用紙サイズの推測 (Java側の inferPaperSize と同等のロジック)
-    const inferPaperSize = (frameBounds) => {
+    const inferPaperSize = (frameBounds: Bounds2D | null) => {
       if (!frameBounds) return [0, 0, 0];
       const boundsW = frameBounds.width();
       const boundsH = frameBounds.height();
@@ -1657,7 +1668,7 @@ export class DwgHelpers {
     // LAYER テーブルに載っていないレイヤー名をエンティティが参照している
     // 場合(壊れたファイル・外部参照など)も、レイヤー表示/非表示 UI が
     // 取りこぼさないよう既定値で登録しておく。
-    const regLayer = (e) => {
+    const regLayer = (e: CadEntity) => {
       const ln = e && e._props ? e._props.layerName : null;
       if (ln && !layerTable[ln]) {
         layerTable[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true, "", -1.0);
@@ -1701,7 +1712,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   declare objectsData: Uint8Array<ArrayBuffer>;
   declare textCharset: string;
   // -------------------------------------------------------------------------------------------------
-  constructor(buffer) {
+  constructor(buffer: ArrayBuffer) {
     super();
     this.fileBuffer = new DataView(buffer);
     this.data = new Uint8Array(buffer);
@@ -1768,7 +1779,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     this.readDataSectionMap(secMapData);
   }
   // -------------------------------------------------------------------------------------------------
-  readSystemSection(offset, expectedType) {
+  readSystemSection(offset: number, expectedType: number) {
     const type = this.fileBuffer.getInt32(offset, true);
     if (type !== expectedType) throw new Error("Invalid section type");
     const decSize = this.fileBuffer.getInt32(offset + 4, true);
@@ -1776,7 +1787,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return DwgDecompressor.decompress(this.data.subarray(offset + 20, offset + 20 + compSize), decSize);
   }
   // -------------------------------------------------------------------------------------------------
-  readDataSectionMap(mapData) {
+  readDataSectionMap(mapData: Uint8Array) {
     const buf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
     const numDesc = buf.getInt32(0, true);
     let pos = 20;
@@ -1842,7 +1853,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     }
   }
   // -------------------------------------------------------------------------------------------------
-  parseHeaderSection(data) {
+  parseHeaderSection(data: Uint8Array) {
     const sentinel = new Uint8Array([0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F]);
     let sPos = DwgHelpers.findSentinel(data, sentinel);
     if (sPos < 0) sPos = 0;
@@ -1865,7 +1876,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     }
   }
   // -------------------------------------------------------------------------------------------------
-  createObjReader(offset) {
+  createObjReader(offset: number) {
     // 【重大バグ修正】offsetがundefined/NaNの場合の無限ループを防止
     // (2007/2010版のcreateObjCtxと同じ原因)
     if (!Number.isInteger(offset) || offset < 0) {
@@ -1887,7 +1898,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   parseBlocks() {
-    const blocks = {};
+    const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
     try {
       const r = this.createObjReader(this.objectMap.get(this.blockCtrl));
@@ -1973,7 +1984,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   parseModelSpaceEntities() {
-    const ents = [];
+    const ents: CadEntity[] = [];
     if (!this.blockCtrl) return ents;
     try {
       const r = this.createObjReader(this.objectMap.get(this.blockCtrl));
@@ -2035,7 +2046,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return ents;
   }
   // -------------------------------------------------------------------------------------------------
-  parseEntity(h) {
+  parseEntity(h: bigint) {
     if (!this.objectMap.has(h)) return null;
     try {
       const r = this.createObjReader(this.objectMap.get(h));
@@ -2146,7 +2157,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   declare psBlockKeyByHandle: Map<any, any>;
   declare objectsData: Uint8Array<ArrayBuffer>;
   // -------------------------------------------------------------------------------------------------
-  constructor(buffer) {
+  constructor(buffer: ArrayBuffer) {
     super();
     this.fileBuffer = new DataView(buffer);
     this.data = new Uint8Array(buffer);
@@ -2180,7 +2191,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
    * Reed-Solomon de-interleaving (NOT real error correction -- just byte reordering).
    * dst[i * dataSize + j] = src[i + j * blockCount]
    */
-  static decodeRs(src, blocks, size) {
+  static decodeRs(src: Uint8Array, blocks: number, size: number) {
     const dst = new Uint8Array(blocks * size);
     for (let i = 0; i < blocks; i++) {
       let b = i;
@@ -2199,7 +2210,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
    * <p>
    * Uses mutable int arrays for src/dst positions to simulate C pointer arithmetic.
    */
-  static decompressR2007(src, dstSize) {
+  static decompressR2007(src: Uint8Array, dstSize: number) {
     const dst = new Uint8Array(dstSize);
     let si = 0,
       di = 0;
@@ -2425,7 +2436,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     }
   }
   // -------------------------------------------------------------------------------------------------
-  readSystemPage(sComp, sUncomp, repeat, fileOff) {
+  readSystemPage(sComp: number | bigint, sUncomp: number | bigint, repeat: number | bigint, fileOff: number) {
     const peSize = ((Number(sComp) + 7) & ~7) * Number(repeat);
     const bc = Math.floor((peSize + 238) / 239);
     const rsSize = (bc * 255 + 7) & ~7;
@@ -2434,7 +2445,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return Number(sComp) < Number(sUncomp) ? Dwg2007Parser.decompressR2007(peData.subarray(0, Number(sComp)), Number(sUncomp)) : peData.subarray(0, Number(sUncomp));
   }
   // -------------------------------------------------------------------------------------------------
-  readDataSection(pages) {
+  readDataSection(pages: { pId: number; cSize: number; uSize: number }[]) {
     const bufs = [];
     let tot = 0;
     for (const p of pages) {
@@ -2462,7 +2473,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // 読み進めない「素の」リーダーを返す。createObjCtxはtype+dsまで読み進めて
   // しまうため(エンティティ解析フローでは都合が良いが)、オブジェクト種別を
   // 自分で読みたい呼び出し元には不向き。サイズデコード処理のみを共有する。
-  createRawObjectReader(offset) {
+  createRawObjectReader(offset: number) {
     if (!Number.isInteger(offset) || offset < 0) {
       throw new Error("createRawObjectReader: 無効なoffset(" + offset + ")");
     }
@@ -2479,7 +2490,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return new DwgBitReader(this.objectsData, pos * 8, (pos + size) * 8);
   }
   // -------------------------------------------------------------------------------------------------
-  createObjCtx(offset) {
+  createObjCtx(offset: number) {
     // 【重大バグ修正】offsetがundefined/NaNの場合、DataView.getUint16等が
     // 暗黙的に0へ変換してしまい、pos(=offset+2など)がNaNになっても
     // 同じ理由で常にオフセット0を読み続けるため、サイズ用の
@@ -2547,7 +2558,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   parseBlocks() {
-    const blocks = {};
+    const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
     try {
       const ctx = this.createObjCtx(this.objectMap.get(this.blockCtrl));
@@ -2627,7 +2638,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   parseModelSpaceEntities() {
-    const ents = [];
+    const ents: CadEntity[] = [];
     if (!this.blockCtrl) return ents;
     try {
       const ctx = this.createObjCtx(this.objectMap.get(this.blockCtrl));
@@ -2682,7 +2693,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return ents;
   }
   // -------------------------------------------------------------------------------------------------
-  parseEntity(h) {
+  parseEntity(h: bigint) {
     if (!this.objectMap.has(h)) return null;
     try {
       const ctx = this.createObjCtx(this.objectMap.get(h));
@@ -2785,7 +2796,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
   declare objectsData: Uint8Array<ArrayBuffer>;
   declare isR2013: boolean;
   // -------------------------------------------------------------------------------------------------
-  constructor(buffer) {
+  constructor(buffer: ArrayBuffer) {
     super();
     this.fileBuffer = new DataView(buffer);
     this.data = new Uint8Array(buffer);
@@ -2914,14 +2925,14 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     }
   }
   // -------------------------------------------------------------------------------------------------
-  readSystemSection(offset, expectedType) {
+  readSystemSection(offset: number, expectedType: number) {
     const type = this.fileBuffer.getInt32(offset, true);
     const decSize = this.fileBuffer.getInt32(offset + 4, true);
     const compSize = this.fileBuffer.getInt32(offset + 8, true);
     return DwgDecompressor.decompress(this.data.subarray(offset + 20, offset + 20 + compSize), decSize);
   }
   // -------------------------------------------------------------------------------------------------
-  createObjCtx(byteOffset) {
+  createObjCtx(byteOffset: number) {
     // 【重大バグ修正】2007版と同じ理由で、無効なbyteOffset(undefined/NaN)は
     // 無限ループを引き起こすため、事前に検出して例外を投げる
     if (!Number.isInteger(byteOffset) || byteOffset < 0) {
@@ -2999,7 +3010,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
   }
   // -------------------------------------------------------------------------------------------------
   parseBlocks() {
-    const blocks = {};
+    const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
     try {
       const ctx = this.createObjCtx(this.objectMap.get(this.blockCtrl));
@@ -3065,7 +3076,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
   }
   // -------------------------------------------------------------------------------------------------
   parseModelSpaceEntities() {
-    const ents = [];
+    const ents: CadEntity[] = [];
     if (!this.blockCtrl) return ents;
     try {
       const ctx = this.createObjCtx(this.objectMap.get(this.blockCtrl));
@@ -3106,7 +3117,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     return ents;
   }
   // -------------------------------------------------------------------------------------------------
-  parseEntity(h) {
+  parseEntity(h: bigint) {
     if (!this.objectMap.has(h)) return null;
     try {
       const ctx = this.createObjCtx(this.objectMap.get(h));
@@ -3201,7 +3212,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
 export class DwgReader { //mathacad/reader/dwg/DwgReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、中身を書き換え
-  static async parse(buffer, providedFileName = null) {
+  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     if (buffer.byteLength < 6) throw new Error("Invalid DWG file: too small.");
     const u8 = new Uint8Array(buffer, 0, 6);
     let vStr = "";
@@ -3212,7 +3223,7 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     // 【v0.91】未対応バージョンのとき、利用者に何が起きたのか分かる日本語の
     // メッセージを出す。以前は "Unsupported DWG version: AC1014" とだけ出て、
     // 「壊れたファイル」なのか「対応していないだけ」なのか判別できなかった。
-    const VER_NAMES = {
+    const VER_NAMES: Record<string, string> = {
       "AC1006": "R10", "AC1009": "R11/R12", "AC1012": "R13",
       "AC1014": "R14 (AutoCAD Release 14)", "AC1015": "AutoCAD 2000/2000i/2002"
     };
