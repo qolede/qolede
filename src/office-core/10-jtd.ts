@@ -15,31 +15,50 @@
 // 【変更 0.249】jtd.js の更新に合わせ、表のセルの区切り (セルの印と 0x0E の行区切り) を表として組み、
 // 枠 (LayoutBoxText) の中の文字を本文の後ろにまとめて出す。
 // -------------------------------------------------------------------------------------------------
+// 【追加 0.312】型。本文の字句 (parse の結果)。kind ごとに使う値が違う
+export interface JtdToken {
+  kind: 'text' | 'inline' | 'skipped' | 'ctrl' | 'cell' | 'imageAnchor';
+  text?: string; selector?: number; code?: number; frameRef?: number; byteStart?: number;
+}
+/** 段落の中の 1 つ (文字、またはルビ付きの文字) */
+export interface JtdItem { text?: string; base?: string; rt?: string; }
+/** 本文の並びの 1 つ: 段落 (items)・改ページ (page)・表 (rows: 行 → セル → 段落の並び)・画像の参照の組 (anchors) */
+export interface JtdBlock { items?: JtdItem[]; page?: boolean; rows?: JtdBlock[][][]; anchors?: JtdToken[]; }
+/** 枠 (LayoutBoxText) の 1 つ */
+export interface JtdBox { index: number; truncated: boolean; blocks: JtdBlock[]; }
+/** 埋め込みの画像。n は埋め込みの番号、placement は本文の位置に結べたときの控え */
+export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; }
+/** 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
+export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
+  approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; }
+/** 段落の頭の自動番号を数える状態 */
+interface JtdNumbering { chapter: number; section: number; subsection: number; listStyle: number | null; listCounter: number; c1: number; c2: number; }
+
 export const Jtd = (() => {
   const MAGIC = 'SsmgV.01', SEGMENT = 'TextV.01';
-  const match = (b, p, s) => p >= 0 && p + s.length <= b.length && [...s].every((c, i) => b[p + i] === c.charCodeAt(0));
-  const control = c => (c < 32 && ![9, 10, 13].includes(c)) || (c >= 127 && c <= 159);
-  const invalid = c => (c >= 0xd800 && c <= 0xdfff) || c === 0xffff;
-  const rule = c => c >= 0xfe00 && c <= 0xfe0f;
-  const visible = c => ((c >= 0x3000 && c <= 0x9fff) || (c >= 0xff01 && c <= 0xff5e) || (c >= 32 && c <= 126)) && !rule(c);
-  const equal = (u, i, a) => i >= 0 && a.every((v, k) => u[i + k] === v);
+  const match = (b: Uint8Array, p: number, s: string) => p >= 0 && p + s.length <= b.length && [...s].every((c, i) => b[p + i] === c.charCodeAt(0));
+  const control = (c: number) => (c < 32 && ![9, 10, 13].includes(c)) || (c >= 127 && c <= 159);
+  const invalid = (c: number) => (c >= 0xd800 && c <= 0xdfff) || c === 0xffff;
+  const rule = (c: number) => c >= 0xfe00 && c <= 0xfe0f;
+  const visible = (c: number) => ((c >= 0x3000 && c <= 0x9fff) || (c >= 0xff01 && c <= 0xff5e) || (c >= 32 && c <= 126)) && !rule(c);
+  const equal = (u: ArrayLike<number>, i: number, a: number[]) => i >= 0 && a.every((v, k) => u[i + k] === v);
   const CELL_CLASS = 0x0030;   // 【追加 0.249】表のセル区切りのレコード。行の区切りは制御コード 0x000E
-  const space = c => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
+  const space = (c: number) => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
     (c >= 0x2008 && c <= 0x200a) || [0x2028, 0x2029, 0x205f, 0x3000].includes(c);
-  const blank = s => [...s].every(ch => space(ch.codePointAt(0)));
-  function charAt(u, i) {
+  const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0)));
+  function charAt(u: ArrayLike<number>, i: number): [string, number] {
     const c = u[i], n = u[i + 1];
     if (c >= 0xd800 && c <= 0xdbff && n >= 0xdc00 && n <= 0xdfff) return [String.fromCharCode(c, n), 2];
     return [invalid(c) ? '�' : String.fromCharCode(c), 1];
   }
-  const circled = n => n >= 1 && n <= 20 ? String.fromCharCode(0x245f + n) : '(' + n + ')';
+  const circled = (n: number) => n >= 1 && n <= 20 ? String.fromCharCode(0x245f + n) : '(' + n + ')';
   // 段落の頭のレコードから、章番号・箇条の番号を補う (一太郎の自動番号の一部)
-  function paragraphPrefix(u, i, st) {
+  function paragraphPrefix(u: Uint16Array, i: number, st: JtdNumbering) {
     if (i < 3 || u[i - 2] !== 0 || u[i - 1] !== 16) return '';
     const total = u[i - 3], start = i + 1 - total;
     if (total < 4 || start < 0 || !equal(u, start, [28, 16, total])) return '';
     const hd = u.slice(start, i + 1);
-    let style = null, level = null;
+    let style: number | null = null, level: number | null = null;
     for (let w = 0; w < hd.length - 2; w++) {
       if (style === null && hd[w] === 0xa3 && hd[w + 1] === 2) style = hd[w + 2];
       if (level === null && hd[w] === 0x50 && hd[w + 1] === 2) level = hd[w + 2];
@@ -64,17 +83,17 @@ export const Jtd = (() => {
     }
     return '';
   }
-  function footer(u, i) {
+  function footer(u: Uint16Array, i: number) {
     if (i < 4 || u[i - 2] !== 0 || ![0, 16, 32, 48].includes(u[i - 1])) return false;
     const n = u[i - 3];
     return n >= 4 && n <= i + 1 && equal(u, i + 1 - n, [28, u[i - 1], n]);
   }
-  function runStart(u, i, has) {
+  function runStart(u: Uint16Array, i: number, has: boolean) {
     return !has || footer(u, i) || [29, 30].includes(u[i - 1]) || u[i - 4] === 30 ||
       u.slice(Math.max(0, i - 12), i).includes(28) || (i <= 16 && !u.slice(0, i).some(c => c === 28 || c === 31));
   }
-  function readInline(u, i) {
-    const out = [];
+  function readInline(u: Uint16Array, i: number): [string, number, boolean] {
+    const out: string[] = [];
     let j = i + 1;
     while (j < u.length) {
       if (u[j] === 30) return [out.join(''), j + 1, true];
@@ -83,19 +102,19 @@ export const Jtd = (() => {
     return [out.join(''), j, false];
   }
   // 本文の流れ (または本文の断片) を、文字・インライン区間・制御コードの並び (tokens) にする
-  function parse(data) {
+  function parse(data: Uint8Array): JtdToken[] {
     const units = new Uint16Array(Math.floor(data.length / 2));
     for (let i = 0; i < units.length; i++) units[i] = data[i * 2] * 256 + data[i * 2 + 1];
     const header = data.length >= 32 && match(data, 0, MAGIC) && match(data, 20, SEGMENT);
     const length = header ? new DataView(data.buffer, data.byteOffset, data.length).getUint32(28, false) : units.length;
     const u = units.subarray(0, header ? Math.min(16 + length, units.length) : units.length);
     const markerless = header && !u.subarray(16).some(c => [28, 29, 31].includes(c));
-    const tokens = [], run = [];
+    const tokens: JtdToken[] = [], run: string[] = [];
     let reading = header, has = false;
     let ruleMiss = 0;   // 【追加 0.251】ここより前には「見える文字が 2 つ続く所」が無いと分かっている (R6)
-    const num = { chapter: 0, section: 0, subsection: 0, listStyle: null, listCounter: 0, c1: 0, c2: 0 };
+    const num: JtdNumbering = { chapter: 0, section: 0, subsection: 0, listStyle: null, listCounter: 0, c1: 0, c2: 0 };
     const flush = () => { if (run.length) { tokens.push({ kind: 'text', text: run.join('') }); run.length = 0; } };
-    for (let i: any = header ? 16 : 0; i < u.length;) {
+    for (let i = header ? 16 : 0; i < u.length;) {
       const c = u[i];
       // 【追加 0.254】画像の参照 (Codex の観察。クラス 0x0507/0x0012 のレコードと、0x0002 のインラインの置き場所)。
       // 並びがそろっているときだけ印を置き、そのあとは今までどおり読む (本文の文字は変わらない)。frameRef は /Frame の番号
@@ -156,8 +175,8 @@ export const Jtd = (() => {
     return tokens;
   }
   // OLE 複合文書でない一太郎文書: ファイルの中の本文の断片 (SsmgV.01 + TextV.01) を拾い集める
-  function fragments(data) {
-    const out = [];
+  function fragments(data: Uint8Array): Uint8Array[] {
+    const out: Uint8Array[] = [];
     let p = 0;
     while (p + 32 <= data.length) {
       if (data[p] === 0x53 && match(data, p, MAGIC) && match(data, p + 20, SEGMENT)) {
@@ -172,9 +191,9 @@ export const Jtd = (() => {
   // tokens を本文の並び (blocks) にする。
   //   段落 = { items: [{ text } | { base, rt }] }、改ページ = { page: true }、
   //   表 = { rows: [[セル = 段落の配列, …], …] } (【追加 0.249】セルの印で始まり、制御コード 0x0E で行が終わる)
-  function paragraphs(tokens) {
-    const out = [];
-    let cur = [], table = null, row = null, cell = null;
+  function paragraphs(tokens: JtdToken[]): JtdBlock[] {
+    const out: JtdBlock[] = [];
+    let cur: JtdItem[] = [], table: JtdBlock | null = null, row: JtdBlock[][] | null = null, cell: JtdBlock[] | null = null;
     const target = () => cell || out;
     const end = () => { target().push({ items: cur }); cur = []; };
     const endCell = () => { if (cell) { if (cur.length || !cell.length) end(); cell = null; } };
@@ -227,8 +246,8 @@ export const Jtd = (() => {
   }
   // 【追加 0.249】枠 (レイアウト枠) の中の文字 (LayoutBoxText)。TextV.01 の区間ごとに 1 つの枠として読む。
   // 区間の境目は OpenJTD の資料 (RFC 0003) と実データで確かめたもの。枠の位置 (用紙の座標) はまだ読めない。
-  function layoutBoxes(data) {
-    const boxes = [];
+  function layoutBoxes(data: Uint8Array): JtdBox[] {
+    const boxes: JtdBox[] = [];
     for (let p = 0; p + 12 <= data.length;) {
       if (!match(data, p, SEGMENT)) { p++; continue; }
       const count = new DataView(data.buffer, data.byteOffset + p + 8, 4).getUint32(0, false);
@@ -249,7 +268,7 @@ export const Jtd = (() => {
     return boxes;
   }
   // 段落・表から見えている文字だけを取り出す (空の枠を除く・文字数を数えるため)
-  function textOf(blocks) {
+  function textOf(blocks: JtdBlock[]): string {
     let s = '';
     for (const b of blocks) {
       if (b.items) for (const x of b.items) s += x.base !== undefined ? x.base : x.text;
@@ -260,7 +279,7 @@ export const Jtd = (() => {
   // 【追加 0.252】埋め込み (/EmbedItems/Embedding N/Contents) の JPEG。解析メモ (analysis_result/images/解析メモ.md) で
   // 観察した形: 先頭 4 バイトが 09 00 01 00、16 バイト目 = 元の画像の場所 (パス) のバイト数 L、JPEG は 42+L から、
   // その直前 4 バイト (リトルエンディアン) が JPEG の長さ。元の場所は読みに行かない。合わなければ null
-  function embeddedJpeg(b) {
+  function embeddedJpeg(b: Uint8Array): JtdImage | null {
     if (!b || b.length < 42 || b[0] !== 9 || b[1] !== 0 || b[2] !== 1 || b[3] !== 0) return null;
     const start = 42 + b[16];
     if (start > b.length) return null;
@@ -309,18 +328,18 @@ export const Jtd = (() => {
   //     パレットは 4 バイトずつ (B・G・R・0) であることを確かめた (下から上として読むと上下が逆になった)。
   //   200 (文字): +24 文字のバイト数、+28 文字数、+32 字送りの配列の長さ、+44 から UTF-16LE の文字。
   // 線・図形 (76/77・193 など) は座標の意味が確かめきれていないので、まだ描かない。形が合わなければ null
-  function snapshot32(b) {
+  function snapshot32(b: Uint8Array): { images: JtdImage[]; texts: { s: string; font: string | null }[] } | null {
     if (!b || b.length < 136 || String.fromCharCode(...b.subarray(0, 12)) !== 'JSSnapShot32' || !equal(b, 44, [0x47, 0x43, 0x49, 0])) return null;
-    const v = new DataView(b.buffer, b.byteOffset, b.length), u = (p) => v.getUint32(p, true);
+    const v = new DataView(b.buffer, b.byteOffset, b.length), u = (p: number) => v.getUint32(p, true);
     if (u(36) !== b.length - 32 || u(60) !== b.length - 128) return null;
-    const images = [], texts = [];
+    const images: JtdImage[] = [], texts: { s: string; x: number; y: number; font: string | null }[] = [];
     let p = 128, count = 0;
     // 【追加 0.269】書体の名前。round4・round5 の解析知見.md: 種別 155 は +12 から LOGFONTW に似た領域で、+12+28 に書体名
     // (UTF-16LE、最大 32 字、NUL まで)。種別 148 は +28 の値が 0 でないとき、レコード先頭 + 16 + その値 の領域の +28 に書体名。
     // 文字 (200) には、その前に最後に出てきた書体名を付ける (出現順の対応で、選択・保存・復元の意味は未確定)。
     // 大きさ (159 の +8)・倍率・回転は単位や向きが確かめられていないので使わない
-    let font = null;
-    const nameAt = (at, end) => {
+    let font: string | null = null;
+    const nameAt = (at: number, end: number) => {
       let s = '';
       for (let i = 0; i < 32 && at + i * 2 + 2 <= end; i++) { const c = v.getUint16(at + i * 2, true); if (!c) break; s += String.fromCharCode(c); }
       return /^[^\x00-\x1f<>"]{1,32}$/.test(s) ? s : null;
@@ -363,7 +382,7 @@ export const Jtd = (() => {
     }
     if (p !== b.length || count !== u(56)) return null;
     // 1 字ずつのレコードが多い (「ｸ」「ﾞ」「ﾗ」「ﾝ」など) ので、同じ Y のものを X の順につないで 1 行にする。行の順は最初に出てきた順
-    const lines = new Map();
+    const lines = new Map<number, { s: string; x: number; y: number; font: string | null }[]>();
     for (const t of texts) { if (!lines.has(t.y)) lines.set(t.y, []); lines.get(t.y).push(t); }
     // 【変更 0.269】行ごとに { s: 文字, font: 書体名 (行の最初の文字のもの。無ければ null) }
     const joined = [...lines.values()].map(l => { l.sort((a, c) => a.x - c.x); return { s: l.map(t => t.s).join(''), font: l[0].font }; }).filter(t => t.s.trim());
@@ -384,27 +403,28 @@ export const Jtd = (() => {
   //     round11 の「GCI の y = FDMText の枠の上 + H − ceil(S / 2)」は、大きさ S の字の上下の中央が y という今の描き方と食い違わない
   //     SVG では rotate(+角度) が一太郎の向き (図 7 の N・S が外向きに並ぶ向き) と合った
   // まだ描かないもの: クリップ (104/105/48)、点 (193)、ほかの未解明のレコード
-  function gciSvg(b) {
-    const v = new DataView(b.buffer, b.byteOffset, b.length), u = (p) => v.getUint32(p, true), I = (p) => v.getInt32(p, true);
+  function gciSvg(b: Uint8Array): JtdVector | null {
+    const v = new DataView(b.buffer, b.byteOffset, b.length), u = (p: number) => v.getUint32(p, true), I = (p: number) => v.getInt32(p, true);
     const W = u(72), H = u(76);
     // 【変更 0.290】上限を 20000 から 100000 にした (見本の文書A.jtd の図は幅 30203 で、描かずに文字の一覧になっていた。round28)
     if (!(W > 0 && H > 0 && W <= 100000 && H <= 100000)) return null;
-    const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const hex = (c) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
-    const penHex = (c) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
+    const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+    const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
+    const penHex = (c: number) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
     let ox = 0, oy = 0, sx = 1, sy = 1, penC = '#000000', penW = 1, dash = false, brush = '#ffffff', textC = '#000000';
-    let font = null, size = null, angle = 0, inPath = false, markR = 18;
+    let font: string | null = null, size: number | null = null, angle = 0, inPath = false, markR = 18;
     // 【追加 0.290】書体の物 (種類 148) と選択 (96)・削除 (101)。148 は +12 が番号、+28 が書体の領域 (+16 からの相対。+28 に書体名)、
     // +36 が書式の領域 (+16 からの相対。+8 が大きさ、+28 が回転 0.1 度) を指す。96 で選んだ書体の物の書体・大きさを文字に使い、
     // 155・159 はその物を書き換える (round28 の gci-text-state.js と同じ追い方)。0.289 までは 155・159 だけを見ていたので、
     // 148 で書体と大きさを決めて 96 で選ぶ図 (見本の文書A.jtd) では、字が既定の大きさ 10 (図の幅 30203 に対して点) になっていた
-    const fobjs = new Map();
-    let fsel = null;
-    const nameAt16 = (q, end) => { let t = ''; for (let i = 0; i < 32 && q + 28 + i * 2 + 2 <= end; i++) { const c = v.getUint16(q + 28 + i * 2, true); if (!c) break; t += String.fromCharCode(c); } return t && !/[\x00-\x1f]/.test(t) ? t : null; };
-    const X = (x) => +((x - ox) * sx).toFixed(2), Y = (y) => +((y - oy) * sy).toFixed(2);
-    const ok = (n) => Number.isFinite(n) && Math.abs(n) < 1e6;
+    type FontObj = { font: string | null; size: number | null; angle: number };
+    const fobjs = new Map<number, FontObj>();
+    let fsel: FontObj | null = null;
+    const nameAt16 = (q: number, end: number) => { let t = ''; for (let i = 0; i < 32 && q + 28 + i * 2 + 2 <= end; i++) { const c = v.getUint16(q + 28 + i * 2, true); if (!c) break; t += String.fromCharCode(c); } return t && !/[\x00-\x1f]/.test(t) ? t : null; };
+    const X = (x: number) => +((x - ox) * sx).toFixed(2), Y = (y: number) => +((y - oy) * sy).toFixed(2);
+    const ok = (n: number) => Number.isFinite(n) && Math.abs(n) < 1e6;
     const st = () => ` stroke="${penC}" stroke-width="${penW.toFixed(2)}"${dash ? ' stroke-dasharray="3 2"' : ''}`;
-    const parts = [], texts = [];
+    const parts: string[] = [], texts: string[] = [];
     for (let p = 128; p + 8 <= b.length;) {
       const n = u(p), t = u(p + 4);
       if (t === 36 && n >= 16) { ox = I(p + 8); oy = I(p + 12); }
@@ -425,7 +445,7 @@ export const Jtd = (() => {
         }
       }
       else if (t === 148 && n >= 40) {
-        const o = { font: null, size: null, angle: 0 }, fp = u(p + 28), mp = u(p + 36);
+        const o: FontObj = { font: null, size: null, angle: 0 }, fp = u(p + 28), mp = u(p + 36);
         if (fp >= 24 && p + 16 + fp + 92 <= p + n) o.font = nameAt16(p + 16 + fp, p + n);
         if (mp >= 24 && p + 16 + mp + 56 <= p + n) { o.size = I(p + 16 + mp + 8); o.angle = I(p + 16 + mp + 28) / 10; }
         fobjs.set(u(p + 12), o);
@@ -445,7 +465,7 @@ export const Jtd = (() => {
         const c = [X(I(p + 8)), Y(I(p + 12)), X(I(p + 16)), Y(I(p + 20))];
         if (c.every(ok)) parts.push(`<line x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"${st()}/>`);
       } else if (t === 195 && n >= 20) {
-        const cnt = u(p + 8), pts = [];
+        const cnt = u(p + 8), pts: number[][] = [];
         if (cnt >= 2 && 20 + cnt * 8 <= n) {
           for (let i = 0; i < cnt; i++) pts.push([X(I(p + 20 + i * 8)), Y(I(p + 24 + i * 8))]);
           if (pts.flat().every(ok)) {
@@ -462,7 +482,7 @@ export const Jtd = (() => {
           else {
             const s0 = Math.atan2(b1, a1), e0 = Math.atan2(b2, a2);
             let d = e0 - s0; while (d <= 0) d += 2 * Math.PI;
-            const P = (a) => `${(cx + rx * Math.cos(a)).toFixed(2)},${(cy + ry * Math.sin(a)).toFixed(2)}`;
+            const P = (a: number) => `${(cx + rx * Math.cos(a)).toFixed(2)},${(cy + ry * Math.sin(a)).toFixed(2)}`;
             parts.push(`<path d="M${P(s0)} A${rx.toFixed(2)},${ry.toFixed(2)} 0 ${d > Math.PI ? 1 : 0} 1 ${P(e0)}" fill="none"${st()}/>`);
           }
         }
@@ -472,10 +492,10 @@ export const Jtd = (() => {
           // 【追加 0.290】字送りの配列 (round27・28)。+24 が文字の領域の長さ (2 × 字数を 4 バイトに切り上げ)、+32 が字送りの領域の長さで、
           // 字数 × 4 なら文字の後ろに 1 字ずつの字送り (符号付き 32 ビット、図の座標の単位) が並ぶ。Z ドライブの 2,162 件はすべてこの長さの関係
           const tb = u(p + 24), db = u(p + 32);
-          const adv = tb === Math.ceil(cnt * 2 / 4) * 4 && db === cnt * 4 && 44 + tb + db <= n ? [] : null;
+          const adv: number[] | null = tb === Math.ceil(cnt * 2 / 4) * 4 && db === cnt * 4 && 44 + tb + db <= n ? [] : null;
           if (adv) for (let i = 0; i < cnt; i++) adv.push(I(p + 44 + tb + i * 4));
           let s = '';
-          const keep = [];   // 描く文字の、レコードの中の番号 (制御文字は描かない)
+          const keep: number[] = [];   // 描く文字の、レコードの中の番号 (制御文字は描かない)
           for (let i = 0; i < cnt; i++) { const c = v.getUint16(p + 44 + i * 2, true); if (c >= 0x20) { s += String.fromCharCode(c); keep.push(i); } }
           const x = X(I(p + 8)), y = Y(I(p + 12)), fs = size > 0 ? size * sx : 10;
           if (s.trim() && ok(x) && ok(y) && ok(fs)) {
@@ -487,11 +507,11 @@ export const Jtd = (() => {
             // 中央 = 左端 + その字の字送りの半分 (x が 1 文字目の中央なので、1 文字目の左端は x − 字送り[0] ÷ 2)。
             // 書体の字幅に任せないので、英字 (Times New Roman など) で始まるレコードがずれる心配も無くなる。サロゲートのある文字列は 0.274 のまま
             const one = [...s].length === 1;
-            let xs = null;
+            let xs: number[] | null = null;
             if (!one && adv && s.length === [...s].length) {
               const rx = I(p + 8);
               let left = rx - adv[0] / 2;
-              const cx = [];
+              const cx: number[] = [];
               for (let i = 0; i < cnt; i++) { cx.push(X(left + adv[i] / 2)); left += adv[i]; }
               xs = keep.map(i => cx[i]);
               if (!xs.every(ok)) xs = null;
@@ -508,7 +528,7 @@ export const Jtd = (() => {
     return { format: 'gci', width: W, height: H, texts, unsupportedRecords: [], approximate: true,
       svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${parts.join('')}</svg>` };
   }
-  function embeddedDib(b) {
+  function embeddedDib(b: Uint8Array): JtdImage | null {
     if (!b || b.length < 72 || !equal(b, 0, [0x44, 0x49, 0x42, 0])) return null;
     const v = new DataView(b.buffer, b.byteOffset, b.length);
     const hs = v.getUint32(32, true), w = v.getInt32(36, true), hh = v.getInt32(40, true);
@@ -529,7 +549,7 @@ export const Jtd = (() => {
     return { width: w, height: h, data, mime: 'image/bmp' };
   }
   // 【追加 0.254】JPEG・PNG・GIF (jtd.js の parseEmbeddedImage を移した)。返り値に mime を足す。合わなければ null
-  function embeddedImage(b) {
+  function embeddedImage(b: Uint8Array): JtdImage | null {
     const jpeg = embeddedJpeg(b);
     if (jpeg) return Object.assign(jpeg, { mime: 'image/jpeg' });
     if (!b || b.length < 42 || !equal(b, 0, [9, 0, 1, 0])) return null;
@@ -540,7 +560,7 @@ export const Jtd = (() => {
     if (length === 0) { if (start + 4 > b.length) return null; length = v.getUint32(start, true); start += 4; }
     const end = start + length;
     if (length < 13 || end > b.length) return null;
-    let width, height, mime;
+    let width: number, height: number, mime: string;
     if (equal(b, start, [137, 80, 78, 71, 13, 10, 26, 10])) {
       let p = start + 8, head = false, pixels = false, ended = false;
       while (p + 12 <= end) {
@@ -596,18 +616,18 @@ export const Jtd = (() => {
   // EmbeddingInfo・Frame の観察の控えめな部分)。寸法が一致し、画像・枠・参照が 1 対 1 のものだけ placement を付ける
   // 【変更 0.255】図形の項目 (クラス名の長さ 0) も読み進める。/Frame の番号は欠番があるので、レコードの中の番号で探す。
   // vectors (文字枠・図形) には placement ではなく geometry (寸法の控え) を付ける
-  function linkAnchors(info, frame, images, tokens, vectors) {
+  function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: JtdImage[], tokens: JtdToken[], vectors: JtdVector[] | null) {
     if (!info || !frame || info.length < 16 || frame.length < 16) return;
     const iv = new DataView(info.buffer, info.byteOffset, info.length), fv = new DataView(frame.buffer, frame.byteOffset, frame.length);
     const count = iv.getUint32(0, true), frames = fv.getUint16(14, false);
     if (count > 10000 || frame.length !== 16 + frames * 60) return;
-    const frameRecords = [];
+    const frameRecords: { r: number; ref: number }[] = [];
     for (let i = 0; i < frames; i++) {
       const r = 16 + i * 60;
       if (fv.getUint16(r, false) !== 0x102 || fv.getUint16(r + 2, false) !== 56) return;
       frameRecords.push({ r, ref: fv.getUint16(r + 6, false) });
     }
-    const links = [];
+    const links: { index: number; frameRef: number; x: number; y: number; width: number; height: number; vector: boolean }[] = [];
     let p = 16;
     for (let i = 0; i < count; i++) {
       if (p + 46 > info.length) return;
@@ -631,25 +651,25 @@ export const Jtd = (() => {
       p = end;
     }
     if (p !== info.length) return;
-    const objs = images.map(im => [im, false]).concat((vectors || []).map(v => [v, true]));
+    const objs: [JtdImage | JtdVector, boolean][] = (images.map(im => [im, false]) as [JtdImage | JtdVector, boolean][]).concat((vectors || []).map(v => [v, true] as [JtdVector, boolean]));
     for (const [im, vec] of objs) {
       const m = links.filter(l => l.index === im.n && l.vector === vec);
       if (m.length !== 1) continue;
       const link = m[0], anchors = tokens.filter(t => t.kind === 'imageAnchor' && t.frameRef === link.frameRef);
       if (anchors.length !== 1 || links.filter(l => l.frameRef === link.frameRef).length !== 1) continue;
       const g = Object.assign({}, link, { anchorByte: anchors[0].byteStart });   // 寸法の単位は 0.01mm
-      if (vec) im.geometry = g;   // 図形は寸法の控えだけ (重ね合わせの位置はまだ分からない)
-      else im.placement = g;
+      if (vec) (im as JtdVector).geometry = g;   // 図形は寸法の控えだけ (重ね合わせの位置はまだ分からない)
+      else (im as JtdImage).placement = g;
     }
   }
   // 【追加 0.255】文字枠・図形 (/EmbedItems/Embedding N/\x03EmbeddedPress の METAFILE > WMF > WMFC > EMF) を SVG にする。
   // 一太郎文書ファイル解析フォルダの jtd.js の parseEmbeddedPress を、書き方も変えずに写した (jtd.js と比べやすいように)。
   // 文書の文字列は esc で文字としてだけ SVG に入れる。合わないものは null
-  const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const bytes = (x) => x instanceof Uint8Array ? x : new Uint8Array(x);
-  function parseEmbeddedPress(input){
+  const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+  const bytes = (x: Uint8Array | ArrayBuffer) => x instanceof Uint8Array ? x : new Uint8Array(x);
+  function parseEmbeddedPress(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const b=bytes(input);if(b.length<218 || b.length>4*1024*1024 || !match(b,0,'METAFILE'))return null;
-    const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true);
+    const v=new DataView(b.buffer,b.byteOffset,b.length),u=(p: number)=>v.getUint32(p,true);
     if(v.getUint16(48,true)!==1 || v.getUint16(50,true)!==9 || v.getUint16(70,true)!==0x626 ||
        v.getUint16(72,true)!==15 || !match(b,76,'WMFC') || u(80)!==1 || u(84)!==0x10000 ||
        u(94)!==1 || u(102)!==0)return null;
@@ -658,23 +678,23 @@ export const Jtd = (() => {
        u(start)!==1 || !match(b,start+40,' EMF') || u(start+48)!==length)return null;
     const headerSize=u(start+4),recordCount=u(start+52);
     if(headerSize<88 || headerSize>length || recordCount<2 || recordCount>10000)return null;
-    const ev=new DataView(b.buffer,b.byteOffset+start,length),I=p=>ev.getInt32(p,true),U=p=>ev.getUint32(p,true);
+    const ev=new DataView(b.buffer,b.byteOffset+start,length),I=(p: number)=>ev.getInt32(p,true),U=(p: number)=>ev.getUint32(p,true);
     const bounds=[I(8),I(12),I(16),I(20)],width=bounds[2]-bounds[0]+1,height=bounds[3]-bounds[1]+1;
     if(width<=0 || height<=0 || width*height>40000000)return null;
-    const frame=[I(24),I(28),I(32),I(36)],objects=new Map(),stack=[],parts=[],texts=[],unsupported=new Set();
+    const frame=[I(24),I(28),I(32),I(36)],objects=new Map<number, any>(),stack: any[]=[],parts: string[]=[],texts: string[]=[],unsupported=new Set<number>();
     const identity=()=>[1,0,0,1,0,0];
-    const mul=(a,c)=>[a[0]*c[0]+a[2]*c[1],a[1]*c[0]+a[3]*c[1],a[0]*c[2]+a[2]*c[3],a[1]*c[2]+a[3]*c[3],a[0]*c[4]+a[2]*c[5]+a[4],a[1]*c[4]+a[3]*c[5]+a[5]];
-    const color=n=>'#'+[n&255,(n>>>8)&255,(n>>>16)&255].map(n=>n.toString(16).padStart(2,'0')).join('');
-    let state={matrix:identity(),brush:'#ffffff',pen:'#000000',penWidth:1,font:null,textColor:'#000000',align:0,fillRule:'evenodd'},p=0,count=0,eof=false;
+    const mul=(a: number[],c: number[])=>[a[0]*c[0]+a[2]*c[1],a[1]*c[0]+a[3]*c[1],a[0]*c[2]+a[2]*c[3],a[1]*c[2]+a[3]*c[3],a[0]*c[4]+a[2]*c[5]+a[4],a[1]*c[4]+a[3]*c[5]+a[5]];
+    const color=(n: number)=>'#'+[n&255,(n>>>8)&255,(n>>>16)&255].map(n=>n.toString(16).padStart(2,'0')).join('');
+    let state: { matrix: number[]; brush: string; pen: string; penWidth: number; font: any; textColor: string; align: number; fillRule: string }={matrix:identity(),brush:'#ffffff',pen:'#000000',penWidth:1,font:null,textColor:'#000000',align:0,fillRule:'evenodd'},p=0,count=0,eof=false;
     const transform=()=>`transform="matrix(${state.matrix.join(' ')})"`;
-    const stock=id=>{
+    const stock=(id: number)=>{
       if(id===0)state.brush='#ffffff';else if(id===4)state.brush='#000000';else if(id===5)state.brush='none';
       else if(id===6){state.pen='#ffffff';state.penWidth=1;}else if(id===7){state.pen='#000000';state.penWidth=1;}else if(id===8)state.pen='none';
       else if(id===14)state.font=null;else unsupported.add(37);
     };
     while(p+8<=length){
       const type=U(p),size=U(p+4);if(size<8 || size%4 || p+size>length || ++count>recordCount)return null;
-      const need=n=>size>=n;
+      const need=(n: number)=>size>=n;
       if(type===1){if(p!==0 || size!==headerSize)return null;}
       else if(type===14){if(size<20 || p+size!==length)return null;eof=true;}
       else if(type===33){if(stack.length>=64)return null;stack.push({...state,matrix:state.matrix.slice()});}
@@ -716,7 +736,7 @@ export const Jtd = (() => {
         if(flags&16){unsupported.add(type);p+=size;continue;}
         const text=new TextDecoder('utf-16le').decode(b.subarray(start+p+offset,start+p+offset+n*2));texts.push(text);
         if(flags!==0 || state.align!==24 || !state.font || U(p+24)!==2){unsupported.add(type);p+=size;continue;}
-        let x=I(p+36);const xs=[];for(let i=0;i<n;i++){xs.push(x);if(dx)x+=I(p+dx+i*4);}
+        let x=I(p+36);const xs: number[]=[];for(let i=0;i<n;i++){xs.push(x);if(dx)x+=I(p+dx+i*4);}
         const font=state.font;if(font.height<=0||font.height>100000)return null;
         parts.push(`<text ${transform()} x="${dx?xs.join(' '):I(p+36)}" y="${I(p+40)}" font-family="${esc(font.name)}, sans-serif" font-size="${font.height}" font-weight="${Math.max(100,Math.min(900,font.weight))}" font-style="${font.italic?'italic':'normal'}" fill="${state.textColor}" xml:space="preserve">${esc(text)}</text>`);
       }else if(type===76){
@@ -738,52 +758,54 @@ export const Jtd = (() => {
   // 文字は Shift_JIS)・ビットマップ (DibStretchBlt・StretchDIB・DibBitBlt)。ペン・ブラシ・書体の作成と選択・削除、SaveDC/RestoreDC、
   // 窓の原点と大きさ、文字の揃え・色、塗りの規則を追う。クリップ・ラスター演算・模様のブラシは近似 (模様は薄い灰色)。
   // 読めない命令は描かずに数える。WMFC (EMF を包んだもの) は parseEmbeddedPress が読むので、ここでは null
-  function wmfSvg(input) {
+  function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const b = bytes(input);
     if (b.length < 72 || b.length > 64 * 1024 * 1024 || !match(b, 0, 'METAFILE')) return null;
     const v = new DataView(b.buffer, b.byteOffset, b.length);
-    const u16 = (p) => v.getUint16(p, true), i16 = (p) => v.getInt16(p, true), u32 = (p) => v.getUint32(p, true);
+    const u16 = (p: number) => v.getUint16(p, true), i16 = (p: number) => v.getInt16(p, true), u32 = (p: number) => v.getUint32(p, true);
     if (u16(48) !== 1 || u16(50) !== 9) return null;
     if (u16(70) === 0x626 && match(b, 76, 'WMFC')) return null;
     const extW = u32(36), extH = u32(40);
     if (!(extW > 0 && extH > 0 && extW <= 300000 && extH <= 300000)) return null;
     const end = Math.min(b.length, 48 + u32(54) * 2);
-    const parts = [], texts = [], unsupported = new Set();
-    const objs = [];   // WMF の物の表 (作ると空いているいちばん小さい番号に入る)
+    const parts: string[] = [], texts: string[] = [], unsupported = new Set<number>();
+    const objs: any[] = [];   // WMF の物の表 (作ると空いているいちばん小さい番号に入る)
     // 【変更 0.276】空き番号は消したときに覚えておき (いちばん小さい番号を取り出せる山)、表は 65535 個まで (番号は u16)。
     // 0.275 は作るたびに表を先頭から探していたので、消さずに作り続ける WMF で時間が件数の 2 乗で増えた (コードレビュー_0275 の 1)。
     // 頭の +58 の物の数は、手元の WMF で 0 のものが多いので使わない
-    const free = [];
-    const freePush = (k) => { let i = free.push(k) - 1; while (i) { const j = (i - 1) >> 1; if (free[j] <= free[i]) break; [free[i], free[j]] = [free[j], free[i]]; i = j; } };
+    const free: number[] = [];
+    const freePush = (k: number) => { let i = free.push(k) - 1; while (i) { const j = (i - 1) >> 1; if (free[j] <= free[i]) break; [free[i], free[j]] = [free[j], free[i]]; i = j; } };
     const freePop = () => {
       const top = free[0], last = free.pop();
       if (free.length) { free[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < free.length && free[l] < free[m]) m = l; if (r < free.length && free[r] < free[m]) m = r; if (m === i) break; [free[i], free[m]] = [free[m], free[i]]; i = m; } }
       return top;
     };
     let full = false;
-    const put = (o) => {
+    const put = (o: any) => {
       const k = free.length ? freePop() : objs.length;
       if (k >= 65535) { full = true; return; }
       objs[k] = o;
     };
-    const color = (p) => '#' + [b[p], b[p + 1], b[p + 2]].map(n => n.toString(16).padStart(2, '0')).join('');
-    let st = { org: [0, 0], ext: null, vorg: [0, 0], vext: null, pen: { c: '#000000', w: 0, s: 0 }, brush: { c: '#ffffff', s: 0 }, font: null, align: 0, text: '#000000', fill: 'evenodd', pos: [0, 0] };
-    const stack = [];
+    const color = (p: number) => '#' + [b[p], b[p + 1], b[p + 2]].map(n => n.toString(16).padStart(2, '0')).join('');
+    // 描画の状態 (窓・ビューポートの原点と大きさ、ペン・ブラシ・書体、文字の揃えと色、塗りの規則、今の位置)
+    type WmfState = { org: number[]; ext: number[] | null; vorg: number[]; vext: number[] | null; pen: any; brush: any; font: any; align: number; text: string; fill: string; pos: number[] };
+    let st: WmfState = { org: [0, 0], ext: null, vorg: [0, 0], vext: null, pen: { c: '#000000', w: 0, s: 0 }, brush: { c: '#ffffff', s: 0 }, font: null, align: 0, text: '#000000', fill: 'evenodd', pos: [0, 0] };
+    const stack: WmfState[] = [];
     // 論理座標 → 図の座標 (1/100 mm)。窓の大きさが分かる前の描画は描かない
     // 【変更 0.277】ビューポート (SetViewportOrg・SetViewportExt) も入れる。窓 → ビューポートは GDI の式 (論理 − 窓の原点) × ビューポートの大きさ
     // ÷ 窓の大きさ + ビューポートの原点。最初に指定されたビューポートの大きさを図の全体とみなす (推測。手元の WMF はビューポートを使わない)。
     // ビューポートの大きさが無いときは 0.276 までと同じ (窓が図の全体。ビューポートの原点は論理の単位でずらす)
-    let vref = null;
+    let vref: number[] | null = null;
     const kx = () => st.vext ? st.vext[0] / st.ext[0] * extW / vref[0] : extW / st.ext[0], ky = () => st.vext ? st.vext[1] / st.ext[1] * extH / vref[1] : extH / st.ext[1];
-    const X = (x) => st.vext ? ((x - st.org[0]) * st.vext[0] / st.ext[0] + st.vorg[0]) * extW / vref[0] : (x - st.org[0] + st.vorg[0]) * extW / st.ext[0];
-    const Y = (y) => st.vext ? ((y - st.org[1]) * st.vext[1] / st.ext[1] + st.vorg[1]) * extH / vref[1] : (y - st.org[1] + st.vorg[1]) * extH / st.ext[1];
+    const X = (x: number) => st.vext ? ((x - st.org[0]) * st.vext[0] / st.ext[0] + st.vorg[0]) * extW / vref[0] : (x - st.org[0] + st.vorg[0]) * extW / st.ext[0];
+    const Y = (y: number) => st.vext ? ((y - st.org[1]) * st.vext[1] / st.ext[1] + st.vorg[1]) * extH / vref[1] : (y - st.org[1] + st.vorg[1]) * extH / st.ext[1];
     const sx = () => Math.abs(kx()), sy = () => Math.abs(ky());
-    const f2 = (n) => (Math.round(n * 100) / 100).toString();
+    const f2 = (n: number) => (Math.round(n * 100) / 100).toString();
     const strokeAttr = () => {
       const pn = st.pen;
       if (pn.s === 5) return ' stroke="none"';
       const w = Math.max(pn.w * sx(), 15);   // 太さ 0 は 1 画素 (0.15 mm にする)
-      const dash = { 1: [6, 3], 2: [1.5, 3], 3: [6, 3, 1.5, 3], 4: [6, 3, 1.5, 3, 1.5, 3] }[pn.s];
+      const dash = ({ 1: [6, 3], 2: [1.5, 3], 3: [6, 3, 1.5, 3], 4: [6, 3, 1.5, 3, 1.5, 3] } as Record<number, number[]>)[pn.s];
       return ` stroke="${pn.c}" stroke-width="${f2(w)}"${dash ? ` stroke-dasharray="${dash.map(d => f2(d * w)).join(' ')}"` : ''} stroke-linejoin="round" stroke-linecap="round"`;
     };
     const fillAttr = () => {
@@ -794,7 +816,7 @@ export const Jtd = (() => {
       return ` fill="${br.c}"`;
     };
     // DIB (BITMAPINFOHEADER から) → BMP の data: URL
-    const dibUrl = (o, lim) => {
+    const dibUrl = (o: number, lim: number) => {
       if (o + 40 > lim) return null;
       const hs = u32(o), w = v.getInt32(o + 4, true), hh = v.getInt32(o + 8, true), bits = u16(o + 14), comp = u32(o + 16), sizeImage = u32(o + 20), used = u32(o + 32);
       const h = Math.abs(hh);
@@ -809,17 +831,17 @@ export const Jtd = (() => {
       dv.setUint32(10, 14 + head, true);
       data.set(b.subarray(o, o + head + len), 14);
       let s = '';
-      for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
+      for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000) as unknown as number[]);
       return { url: 'data:image/bmp;base64,' + btoa(s), w, h, up: hh > 0 };   // 【変更 0.277】画像の大きさと下から上の並びか (切り出しに使う)
     };
     // 【変更 0.277】src: 画像の中の元の四角 { x, y, w, h, bottom } (画素)。画像の一部なら、その四角だけを描く (0.276 までは画像の全体)。
     // StretchDIB は下から上の並びの DIB の原点が左下 (bottom)、DibStretchBlt・DibBitBlt は左上 (GDI の StretchDIBits・StretchBlt と同じ)。
     // 裏返し (幅・高さが負) や画像からはみ出す四角は切り出さない
-    const blit = (im, x, y, w, h, src) => {
+    const blit = (im: { url: string; w: number; h: number; up: boolean } | null, x: number, y: number, w: number, h: number, src: { x: number; y: number; w: number; h: number; bottom?: boolean }) => {
       if (!im || !st.ext) return;
       const x0 = X(x), y0 = Y(y), x1 = X(x + w), y1 = Y(y + h);
       const box = `x="${f2(Math.min(x0, x1))}" y="${f2(Math.min(y0, y1))}" width="${f2(Math.abs(x1 - x0))}" height="${f2(Math.abs(y1 - y0))}" preserveAspectRatio="none"`;
-      let cut = null;
+      let cut: number[] | null = null;
       if (src && src.w > 0 && src.h > 0 && src.x >= 0 && src.y >= 0 && src.x + src.w <= im.w && src.y + src.h <= im.h && (src.x || src.y || src.w !== im.w || src.h !== im.h)) {
         cut = [src.x, src.bottom && im.up ? im.h - src.y - src.h : src.y, src.w, src.h];
       }
@@ -827,12 +849,12 @@ export const Jtd = (() => {
       else parts.push(`<svg ${box} viewBox="${cut.join(' ')}" overflow="hidden"><image width="${im.w}" height="${im.h}" preserveAspectRatio="none" href="${im.url}"/></svg>`);
     };
     const sjis = new TextDecoder('shift_jis'), latin = new TextDecoder('windows-1252');
-    const decode = (a) => ((st.font && st.font.cs === 128) ? sjis : latin).decode(a);
-    const lead = (c) => st.font && st.font.cs === 128 && ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc));
+    const decode = (a: Uint8Array) => ((st.font && st.font.cs === 128) ? sjis : latin).decode(a);
+    const lead = (c: number) => st.font && st.font.cs === 128 && ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc));
     // 【追加 0.276】XML で使えない制御文字 (タブ・改行以外の U+0000〜U+001F と U+007F)。図の SVG は <img> が XML として読むので、
     // 1 字でも入ると図全体が出なかった (コードレビュー_0275 の 2)
     const CTRL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
-    const drawText = (x, y, raw, dx) => {
+    const drawText = (x: number, y: number, raw: Uint8Array, dx: number[] | null) => {
       if (!st.ext || !raw.length) return;
       let s = decode(raw).replace(CTRL, '');
       if (!s.trim()) return;
@@ -844,7 +866,7 @@ export const Jtd = (() => {
       let xs = f2(X(x));
       if (dx && anchor === 'start') {
         // 1 字ずつの送り (Shift_JIS の 2 バイトの字は 2 つの送りの和)。【変更 0.276】制御文字は位置ごと除く
-        const pos = [], chs = []; let cx = x;
+        const pos: string[] = [], chs: string[] = []; let cx = x;
         for (let i = 0; i < raw.length; i++) {
           const two = lead(raw[i]) && i + 1 < raw.length;
           const ch = decode(raw.subarray(i, i + (two ? 2 : 1)));
@@ -859,15 +881,15 @@ export const Jtd = (() => {
       const rot = fnt.esc ? ` transform="rotate(${f2(-fnt.esc / 10)} ${f2(X(x))} ${f2(Y(y))})"` : '';
       parts.push(`<text x="${xs}" y="${f2(Y(y))}" font-size="${f2(fs)}"${fnt.name ? ` font-family="${esc(fnt.name)}, serif"` : ''} font-weight="${fnt.w >= 600 ? 'bold' : 'normal'}"${fnt.it ? ' font-style="italic"' : ''} fill="${st.text}" text-anchor="${anchor}"${base}${rot} xml:space="preserve">${esc(s)}</text>`);
     };
-    const pts = (p, n) => { const a = []; for (let i = 0; i < n; i++) a.push(f2(X(i16(p + i * 4))) + ',' + f2(Y(i16(p + i * 4 + 2)))); return a.join(' '); };
-    const ellipseArc = (p, kind) => {   // Arc (0x817)・Pie (0x81A)・Chord (0x830): yEnd xEnd yStart xStart bottom right top left
+    const pts = (p: number, n: number) => { const a: string[] = []; for (let i = 0; i < n; i++) a.push(f2(X(i16(p + i * 4))) + ',' + f2(Y(i16(p + i * 4 + 2)))); return a.join(' '); };
+    const ellipseArc = (p: number, kind: 'arc' | 'pie' | 'chord') => {   // Arc (0x817)・Pie (0x81A)・Chord (0x830): yEnd xEnd yStart xStart bottom right top left
       const ye = i16(p + 6), xe = i16(p + 8), ys = i16(p + 10), xs = i16(p + 12), bo = i16(p + 14), ri = i16(p + 16), to = i16(p + 18), le = i16(p + 20);
       const cx = (X(le) + X(ri)) / 2, cy = (Y(to) + Y(bo)) / 2, rx = Math.abs(X(ri) - X(le)) / 2, ry = Math.abs(Y(bo) - Y(to)) / 2;
       if (!(rx > 0 && ry > 0)) return;
       const a0 = Math.atan2((Y(ys) - cy) / ry, (X(xs) - cx) / rx), a1 = Math.atan2((Y(ye) - cy) / ry, (X(xe) - cx) / rx);
       const flip = kx() * ky() < 0;   // 【変更 0.277】ビューポートも入れる   // 左回り (WMF の既定) は、上下が反転していなければ画面でも左回り
       let d = flip ? a1 - a0 : a0 - a1; while (d <= 0) d += 2 * Math.PI;
-      const P = (a) => f2(cx + rx * Math.cos(a)) + ',' + f2(cy + ry * Math.sin(a));
+      const P = (a: number) => f2(cx + rx * Math.cos(a)) + ',' + f2(cy + ry * Math.sin(a));
       let path = `M${P(a0)} A${f2(rx)},${f2(ry)} 0 ${d > Math.PI ? 1 : 0} ${flip ? 1 : 0} ${P(a1)}`;
       if (kind === 'pie') path += ` L${f2(cx)},${f2(cy)} Z`; else if (kind === 'chord') path += ' Z';
       parts.push(`<path d="${path}"${kind === 'arc' ? ' fill="none"' : fillAttr()}${strokeAttr()}/>`);
@@ -879,7 +901,7 @@ export const Jtd = (() => {
       // 【追加 0.276】描く物は 20 万個まで。超えたらそこまでを出す (手元の WMF は多くて 1 万 7 千命令。コードレビュー_0275 の 3)
       if (parts.length >= 200000) { truncated = true; break; }
       const q = p + 6;   // 引数の先頭 (WMF の引数は多くが後ろから並ぶ)
-      const need = (n) => size >= 6 + n;
+      const need = (n: number) => size >= 6 + n;
       if (fn === 0) { eof = true; break; }
       const drawable = !!st.ext;
       switch (fn) {
@@ -938,7 +960,7 @@ export const Jtd = (() => {
           if (n <= 0 || o + n > p + size) break;
           const raw = b.subarray(o, o + n);
           o += (n + 1) & ~1;
-          let dx = null;
+          let dx: number[] | null = null;
           if (o + n * 2 <= p + size) { dx = []; for (let i = 0; i < n; i++) dx.push(i16(o + i * 2)); }
           drawText(x, y, raw, dx);
         } break;
@@ -959,7 +981,7 @@ export const Jtd = (() => {
     if ((!eof && !truncated) || !parts.length) return null;
     const wPx = extW / 100 * 96 / 25.4, hPx = extH / 100 * 96 / 25.4;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${extW} ${extH}" width="${f2(wPx)}" height="${f2(hPx)}" preserveAspectRatio="none" overflow="hidden">${parts.join('')}</svg>`;
-    return { format: 'wmf', width: wPx, height: hPx, texts, svg, unsupportedRecords: [...unsupported].map(n => '0x' + (n.toString as any)(16)), approximate: true, truncated: truncated || full };   // 【変更 0.276】truncated
+    return { format: 'wmf', width: wPx, height: hPx, texts, svg, unsupportedRecords: [...unsupported].map(n => '0x' + n.toString(16)), approximate: true, truncated: truncated || full };   // 【変更 0.276】truncated
   }
   return { parse, fragments, paragraphs, layoutBoxes, textOf, blank, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg)
 })();
