@@ -21,14 +21,22 @@ import { updateNavState } from './18-nav-status';
 //   ・フォルダのダブルクリック / Enter で開閉
 //   ・キーボード ↑↓←→ / Home / End / Enter
 // =================================================================================================
+// 【追加 0.333】型。ツリーを組む元のノード (09-class-tree・08-folder-scan が作る)
+export interface TreeDataNode { id: string; text: string; icon?: string; isGroup?: boolean; offSpec?: boolean; state?: { collapsed?: boolean }; children?: TreeDataNode[]; }
+/** ツリーの行 1 つ (parent は親の行番号、match は検索に合ったか) */
+export interface TreeNode {
+  id: string; text: string; isFolder: boolean; isGroup: boolean; offSpec: boolean; depth: number; parent: number;
+  hasKids: boolean; collapsed: boolean; match: boolean;
+  authNg?: number;   // この下の信憑性確認が NG の写真の数 (14-pdf-meta-auth の TreeAuth が数える)
+}
 const TreeView_ = {
-  rootEl: null,
-  canvasEl: null,
-  nodes: [],        // 先行順(pre-order)の全ノード
-  visible: [],      // 表示対象の nodes インデックス
+  rootEl: null as HTMLElement | null,
+  canvasEl: null as HTMLElement | null,
+  nodes: [] as TreeNode[],        // 先行順(pre-order)の全ノード
+  visible: [] as number[],      // 表示対象の nodes インデックス
   rowH: 22,
-  selectedId: null,
-  idIndex: new Map(),
+  selectedId: null as string | null,
+  idIndex: new Map<string, number>(),
   filterText: '',
   _renderedRange: [-1, -1],
 
@@ -38,14 +46,14 @@ const TreeView_ = {
   // 各行が持つ深さと親番号で表す。1 万件規模でも軽く動かすために、
   // 実際に DOM を作るのは画面に見えている範囲だけ (仮想スクロール)。
   // 描画は rebuild() / renderWindow() が担当する。
-  build(treeDataNodes) {
+  build(treeDataNodes: TreeDataNode[]) {
     const el = document.getElementById('file-tree');
     TreeView.rootEl = el;
     el.innerHTML = '<div id="tree-canvas"></div>';
     TreeView.canvasEl = document.getElementById('tree-canvas');
     TreeView.nodes = [];
     TreeView.idIndex = new Map();
-    const walk = (list, depth, parentIdx) => {
+    const walk = (list: TreeDataNode[], depth: number, parentIdx: number) => {
       for (const n of list) {
         const idx = TreeView.nodes.length;
         const kids = n.children || [];
@@ -91,7 +99,7 @@ const TreeView_ = {
   },
 
   // 可視ノード一覧を作り直す (折りたたみ・検索の結果を反映)
-  rebuild(keepScroll?) {
+  rebuild(keepScroll?: boolean) {
     const nodes = TreeView.nodes;
     const vis = [];
     for (let i = 0; i < nodes.length; i++) {
@@ -117,10 +125,10 @@ const TreeView_ = {
   _onScroll() { TreeView.renderWindow(false); },
   // 【追加 0.110】ダブルクリック時の範囲選択(青反転)を止める。
   // build() ごとの重複登録を避けるため、名前付きで 1 つだけ持つ。
-  _onMouseDown(ev) { if (ev.detail > 1) ev.preventDefault(); },
+  _onMouseDown(ev: MouseEvent) { if (ev.detail > 1) ev.preventDefault(); },
 
   // スクロール位置から見える範囲だけを DOM 化する
-  renderWindow(force) {
+  renderWindow(force?: boolean) {
     const el = TreeView.rootEl, vis = TreeView.visible;
     if (!el) return;
     const h = el.clientHeight || 400;
@@ -151,7 +159,7 @@ const TreeView_ = {
 
   // 【追加 0.104】🏷 = XML の分類情報から作った階層(実在するフォルダではない)
   //               📁 = 実在するフォルダ / 📄 = ファイル
-  _icon(n) {
+  _icon(n: TreeNode) {
     // 【変更 0.210】絵文字をやめ、線画のアイコンにした (ファイルは種類で形と色を分ける)
     if (n.isGroup) return Icons.html('group');
     if (n.isFolder) return Icons.html('folder');
@@ -160,12 +168,12 @@ const TreeView_ = {
     return Icons.html(Icons.kindOf(f ? f.name : n.text));
   },
 
-  nodeAt(id) {
+  nodeAt(id: string) {
     const i = TreeView.idIndex.get(id);
     return (i === undefined) ? null : TreeView.nodes[i];
   },
 
-  setCollapsed(id, collapsed) {
+  setCollapsed(id: string, collapsed: boolean) {
     const n = TreeView.nodeAt(id);
     if (!n || !n.hasKids) return false;
     n.collapsed = collapsed;
@@ -173,7 +181,7 @@ const TreeView_ = {
     return true;
   },
 
-  expandTo(id) {
+  expandTo(id: string) {
     let i = TreeView.idIndex.get(id);
     if (i === undefined) return false;
     let changed = false;
@@ -186,7 +194,7 @@ const TreeView_ = {
     return true;
   },
 
-  select(id, scroll) {
+  select(id: string, scroll?: boolean) {
     TreeView.selectedId = id;
     TreeView.expandTo(id);
     const vi = TreeView.visible.indexOf(TreeView.idIndex.get(id));
@@ -212,7 +220,7 @@ const TreeView_ = {
   _paintSelection() {
     const rows = TreeView.canvasEl.children;
     for (let i = 0; i < rows.length; i++) {
-      rows[i].classList.toggle('selected', rows[i].dataset.id === TreeView.selectedId);
+      rows[i].classList.toggle('selected', (rows[i] as HTMLElement).dataset.id === TreeView.selectedId);
     }
   },
 
@@ -233,7 +241,7 @@ const TreeView_ = {
   // 実測: ↑ を 6 回連打して 3 行しか動かない (13→12→12→11→11→10)。
   // ←/→ (プレビュー側) は currentIndex を起点にしているので、
   // もともとこの取りこぼしは起きていない (6 回で 6 行)。
-  _open(id) {
+  _open(id: string) {
     const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id) : -1;
     TreeView.select(id, true);
     if (idx >= 0 && idx !== AppState.currentIndex) showPreview(idx);
@@ -243,14 +251,14 @@ const TreeView_ = {
   //   ・「▶」「▼」をクリック  → その枝の開閉だけ。選択は動かさない
   //   ・「📁 名前」をクリック  → その行の選択だけ。開閉はしない
   //   ・フォルダをダブルクリック → 開閉 (エクスプローラー標準)
-  _onClick(e) {
-    const row = e.target.closest('.tree-row');
+  _onClick(e: MouseEvent) {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('.tree-row');
     if (!row) return;
     const n = TreeView.nodeAt(row.dataset.id);
     if (!n) return;
 
     // ▶ / ▼ 部分: 開閉のみ。選択もプレビューも変えない。
-    const tw = e.target.closest('.tree-twisty');
+    const tw = (e.target as HTMLElement).closest('.tree-twisty');
     if (tw && !tw.classList.contains('leaf')) {
       TreeView.setCollapsed(n.id, !n.collapsed);
       return;
@@ -280,7 +288,7 @@ const TreeView_ = {
   // 移動対象が TreeView.visible (折りたたみを反映した可視行) なのが要点で、
   // 閉じた枝の中の行は飛ばされる。処理したキーは preventDefault して、
   // ページ全体のスクロールやショートカットと二重に効かないようにする。
-  _onKeyDown(e) {
+  _onKeyDown(e: KeyboardEvent) {
     const vis = TreeView.visible;
     if (!vis.length) return;
     let vi = vis.indexOf(TreeView.idIndex.get(TreeView.selectedId));
@@ -332,7 +340,7 @@ const TreeView_ = {
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   },
 
-  parentId(id) {
+  parentId(id: string) {
     const n = TreeView.nodeAt(id);
     if (!n || n.parent < 0) return null;
     return TreeView.nodes[n.parent].id;
@@ -344,14 +352,14 @@ const TreeView_ = {
    */
   // 【追加 0.206】検索欄の右に、一致したファイルの数を出す (フォルダ・分類の行は数えない)。
   // n < 0 で消す。UI改善提案_0204 の 6.3。
-  showHits(n) {
+  showHits(n: number) {
     TreeView.searchHits = n;
     const c = document.getElementById('tb-search-count');
     if (!c) return;
     c.hidden = n < 0;
     c.textContent = n < 0 ? '' : (n > 0 ? '一致 ' + n + ' 件' : '一致なし');
   },
-  filter(q, { scroll = 'top' } = {}) {
+  filter(q: string, { scroll = 'top' }: { scroll?: string } = {}) {
     const v = (q || '').trim().toLowerCase();
     TreeView.filterText = v;
     const nodes = TreeView.nodes;
@@ -388,12 +396,12 @@ const TreeView_ = {
 };
 // 【追加 0.306】型 (中身は TreeView_ のとおり。後から足す値はここに足す)
 export type TreeViewType = typeof TreeView_ & {
-  searchHits: any;
+  searchHits: number;
 };
 export const TreeView: TreeViewType = TreeView_ as TreeViewType;
 
 // -------------------------------------------------------------------------------------------------
-export function initTrees(treeDataNodes) {
+export function initTrees(treeDataNodes: TreeDataNode[]) {
   TreeView.build(treeDataNodes);
   document.getElementById('start-screen').style.display = 'none';
   document.getElementById('workspace').style.opacity = '1';

@@ -44,6 +44,9 @@
     "src/app/17-image-gallery.ts",
     "src/app/12-navigation-refs.ts",
     "src/app/18-nav-status.ts",
-    "src/app/04-record-table.ts"
+    "src/app/04-record-table.ts",
+    "src/app/13-tree-view.ts",
+    "src/app/16-layers-pages.ts",
+    "src/app/11-file-types-records.ts"
   ]
 }

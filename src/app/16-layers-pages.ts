@@ -1,5 +1,6 @@
 import { escapeHtml, showToast } from './00-prelude';
 import { AppState, revokePreviewUrl } from './02-app-state';
+import type { FileRec } from './02-app-state';
 import { isPreviewStale } from './05-pdf-view';
 import { JtdSheetSource, OfficeSheetSource, TextView, showUnsupported } from './06-preview';
 import { decodeTiffPage } from './10-tiff';
@@ -8,6 +9,8 @@ import { ImageView } from './17-image-gallery';
 import { StatusBar } from './18-nav-status';
 // 【変更 0.195】レイヤー化工事写真 (SVG) にも使う。どちらのレイヤかは src() が返す受け口で吸収し、
 // 図面のときの動きは 0.194 と同じ。
+// 【追加 0.333】型。ページ送りの帯 (PageBar) に渡す供給側 (TIFF のページ・CAD のシート・Excel のシートなど)
+export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; }
 export const CadLayerSource = {
   infos() {
     return window.currentCadRenderer.layerInfo().map(i => ({
@@ -15,8 +18,8 @@ export const CadLayerSource = {
       hex: (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff'
     }));
   },
-  setVisible(key, on) { window.currentCadRenderer.setLayerVisible(key, on); },
-  setAll(on, onlyKey?) {
+  setVisible(key: string, on: boolean) { window.currentCadRenderer.setLayerVisible(key, on); },
+  setAll(on: boolean, onlyKey?: string) {
     if (onlyKey !== undefined) window.currentCadRenderer.setAllLayersVisible(false, onlyKey);
     else window.currentCadRenderer.setAllLayersVisible(on);
   },
@@ -27,7 +30,7 @@ export const CadLayerSource = {
   }
 };
 export const LayerPanel = {
-  el: null,
+  el: null as HTMLElement | null,
   open: false,
   init() {
     LayerPanel.el = document.getElementById('overlay-layers');
@@ -83,10 +86,10 @@ export const LayerPanel = {
     html += '</div>';
     LayerPanel.el.innerHTML = html;
   },
-  _onClick(e) {
+  _onClick(e: MouseEvent) {
     const src = LayerPanel.src();
     if (!src) return;
-    const solo = e.target.closest('.lp-solo');
+    const solo = (e.target as HTMLElement).closest<HTMLElement>('.lp-solo');
     if (solo) {
       e.preventDefault();
       e.stopPropagation();
@@ -94,7 +97,7 @@ export const LayerPanel = {
       LayerPanel.render();
       return;
     }
-    const act = e.target.closest('[data-act]');
+    const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (act) {
       const a = act.dataset.act;
       if (a === 'all') src.setAll(true);
@@ -103,12 +106,12 @@ export const LayerPanel = {
       LayerPanel.render();
     }
   },
-  _onChange(e) {
-    const item = e.target.closest('.lp-item');
-    if (!item || e.target.type !== 'checkbox') return;
+  _onChange(e: Event) {
+    const item = (e.target as HTMLInputElement).closest<HTMLElement>('.lp-item');
+    if (!item || (e.target as HTMLInputElement).type !== 'checkbox') return;
     const src = LayerPanel.src();
     if (!src) return;
-    src.setVisible(item.dataset.layer, e.target.checked);
+    src.setVisible(item.dataset.layer, (e.target as HTMLInputElement).checked);
     LayerPanel.render();
   }
 };
@@ -148,14 +151,14 @@ export function currentViewKind() {
 // 従来と同じ情報は畳んだ状態でも見える。
 // =================================================================================================
 export const PageBar = {
-  el: null,
-  sel: null,
-  src: null,
-  _built: null,
+  el: null as HTMLElement | null,
+  sel: null as HTMLSelectElement | null,
+  src: null as PageSource | null,
+  _built: null as string | null,
   init() {
     PageBar.el = document.getElementById('page-bar');
-    PageBar.sel = document.getElementById('page-select');
-    const jump = (pick) => () => {
+    PageBar.sel = document.getElementById('page-select') as HTMLSelectElement;
+    const jump = (pick: (s: PageSource) => number) => () => {
       const s = PageBar.src;
       if (s) s.go(pick(s));
     };
@@ -168,7 +171,7 @@ export const PageBar = {
       if (s) s.go(parseInt(PageBar.sel.value, 10));
     });
   },
-  attach(src) {
+  attach(src: PageSource) {
     PageBar.src = src;
     PageBar._built = null;   // 供給側が変わったら選択肢を作り直す
     PageBar.update();
@@ -208,7 +211,7 @@ export const PageBar = {
     (document.getElementById('page-last') as HTMLButtonElement).disabled = idx >= n - 1;
   },
   // キーボード (PageUp/PageDown) の入口。帯が出ているときだけ効く。
-  step(d) {
+  step(d: number) {
     const s = PageBar.src;
     if (!s || s.count() <= 1) return false;
     s.go(s.index() + d);
@@ -236,9 +239,9 @@ export const PageBar = {
 //   見比べる用途が多いため)。
 // =================================================================================================
 export const TiffPager = {
-  fileData: null, index: 0, count: 1, info: null, size: null,
+  fileData: null as FileRec | null, index: 0, count: 1, info: null as any, size: null as { w: number; h: number } | null,   // info: TIFF の諸元 (tiff-decoder の pageInfo)
   busy: false, request: 0,
-  async load(fileData, pageIndex, viewImageEl, token = AppState.previewToken) {
+  async load(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token = AppState.previewToken) {
     const request = ++TiffPager.request;
     const stale = () => isPreviewStale(token) || request !== TiffPager.request;
     TiffPager.busy = true;
@@ -273,11 +276,11 @@ export const TiffPager = {
       if (request === TiffPager.request) TiffPager.busy = false;
     }
   },
-  async go(i) {
+  async go(i: number) {
     if (TiffPager.busy || !TiffPager.fileData || i < 0 || i >= TiffPager.count || i === TiffPager.index) return;
     const token = AppState.previewToken;
     const keep = Object.assign({}, AppState.imgState);
-    const loaded = await TiffPager.load(TiffPager.fileData, i, document.getElementById('view-image'), token);
+    const loaded = await TiffPager.load(TiffPager.fileData, i, document.getElementById('view-image') as HTMLImageElement, token);
     if (loaded && !isPreviewStale(token)) {
       AppState.imgState = keep;
       ImageView.apply();
@@ -297,8 +300,8 @@ export const TiffPageSource = {
   count: () => TiffPager.count,
   index: () => TiffPager.index,
   // 0.131 までの表示と同じ文字にしてある (畳んだ状態の見え方を変えない)
-  label: (i) => (i + 1) + ' / ' + TiffPager.count,
-  go: (i) => TiffPager.go(i)
+  label: (i: number) => (i + 1) + ' / ' + TiffPager.count,
+  go: (i: number) => TiffPager.go(i)
 };
 
 // CAD のシート(用紙レイアウト)。実体は表示中の CadRenderer が持つ。
@@ -311,11 +314,11 @@ export const CadSheetSource = {
     const R = window.currentCadRenderer;
     return R ? R.sheetIndex() : 0;
   },
-  label: (i) => {
+  label: (i: number) => {
     const R = window.currentCadRenderer;
     return R ? R.sheetLabel(i) : String(i + 1);
   },
-  go: (i) => {
+  go: (i: number) => {
     const R = window.currentCadRenderer;
     if (!R) return;
     R.setSheet(i);

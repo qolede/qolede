@@ -314,7 +314,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
         let recordNode = null;
         if (candidates && candidates.length > 0) {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
-          recordNode = findRecordNode(leaf, folderName);
+          recordNode = findRecordNode(leaf as Node, folderName);
           actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery);
         }
         if (actualFile) {

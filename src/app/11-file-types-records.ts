@@ -11,7 +11,7 @@ import { escapeHtml } from './00-prelude';
 //   ・それ以外は従来どおり Shift_JIS
 // 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
 // 事実上ないので、この向きの誤判定は起きない。
-export function sniffTextEncoding(u8) {
+export function sniffTextEncoding(u8: Uint8Array) {
   if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
   if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
   if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
@@ -40,7 +40,7 @@ export function sniffTextEncoding(u8) {
 // TextDecoder で復号する形にした (先頭 1KB と本体で二重に読んでいた)。
 // BOM は宣言より優先する。UTF-16 の XML では、宣言を UTF-8 として
 // 読もうとすると値に NUL が混ざり、TextDecoder が知らない名前になるため。
-export async function detectEncodingAndReadText(file) {
+export async function detectEncodingAndReadText(file: Blob) {
   const u8 = new Uint8Array(await file.arrayBuffer());
   const hasBom = (u8.length >= 2 && ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF))) ||
     (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF);
@@ -100,7 +100,7 @@ export const FileTypeConfig = {
 export const Icons = {
   PAGE: '<path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
     '<path d="M9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>',
-  SHAPES: {
+  SHAPES: <Record<string, string>>{
     folder: '<path d="M1.5 4a1 1 0 0 1 1-1h3.7l1.5 1.6h5.8a1 1 0 0 1 1 1V12.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="currentColor"/>' +
       '<path d="M1.5 6.2h13" stroke="rgba(0,0,0,.25)" stroke-width="1"/>',
     group: '<path d="M1.8 2.5h5.6l6.6 6.6-5 5-6.6-6.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>' +
@@ -131,7 +131,7 @@ export const Icons = {
   // 【追加 0.213】表示の回転 (左へ・右へ)。kindOf() は返さないので、ファイルの種類とは混ざらない
   ROT: '<path d="M3.2 9.2a5 5 0 1 0 1.5-4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
     '<path d="M4.4 1.8v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',
-  html(kind, label?) {
+  html(kind: string, label?: string) {
     if (kind === 'rotl' || kind === 'rotr') {
       return '<span class="qi qi-' + kind + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
         '><svg viewBox="0 0 16 16" focusable="false"' + (kind === 'rotr' ? ' style="transform:scaleX(-1)"' : '') + '>' + Icons.ROT + '</svg></span>';
@@ -142,7 +142,7 @@ export const Icons = {
       '><svg viewBox="0 0 16 16" focusable="false">' + body + '</svg></span>';
   },
   // ファイル名 (拡張子) から種類を決める
-  kindOf(name) {
+  kindOf(name: string | null | undefined) {
     const ext = String(name || '').split('.').pop().toLowerCase();
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
@@ -157,14 +157,14 @@ export const Icons = {
   }
 };
 // -------------------------------------------------------------------------------------------------
-export function getFileCategory(ext) {
+export function getFileCategory(ext: string) {
   for (const [type, config] of Object.entries(FileTypeConfig)) {
     if (config.exts.includes(ext)) return type;
   }
   return 'unsupported';
 }
 // -------------------------------------------------------------------------------------------------
-export function findRecordNode(startNode, folderName) {
+export function findRecordNode(startNode: Node, folderName: string): ParentNode {
   let p = startNode.parentNode;
   let fileNode = null;
   for (let i = 0; i < 6; i++) {
@@ -206,7 +206,10 @@ export function findRecordNode(startNode, folderName) {
 // 完全一致 → 部分一致 の順で拾う。葉要素だけを見るので、親要素の
 // 「撮影工種区分」が「工種」に誤ヒットすることはない。
 // =================================================================================================
-export const GROUP_SPECS = {
+// 【追加 0.333】型。分類の 1 階層 (tags は探すタグ名の候補) と、分類の定義
+interface GroupLevel { name: string; optional?: boolean; showEmpty?: boolean; tags: string[]; }
+export interface GroupSpec { label: string; folders: string[]; levels: GroupLevel[]; order: Record<string, string[]>; }
+export const GROUP_SPECS: Record<string, GroupSpec> = {
   photo: {
     label: '写真',
     folders: ['photo'],
@@ -254,7 +257,7 @@ export const GROUP_SPECS = {
 };
 
 // フォルダ名から適用する分類定義を選ぶ
-export function groupSpecForFolder(folderName) {
+export function groupSpecForFolder(folderName: string | null | undefined) {
   const f = String(folderName || '').toLowerCase();
   for (const key in GROUP_SPECS) {
     if (GROUP_SPECS[key].folders.includes(f)) return { key: key, spec: GROUP_SPECS[key] };
@@ -267,8 +270,8 @@ export function groupSpecForFolder(folderName) {
 // querySelectorAll を 5 回走らせることになり、写真 1 万枚規模では
 // 読み込み時間に効く。レコードノードごとに 1 回だけ作って使い回す。
 // WeakMap なので XML を捨てたときの解放を妨げない。
-export const _recordLeafCache = new WeakMap();
-export function recordLeaves(node) {
+export const _recordLeafCache = new WeakMap<ParentNode, Element[]>();
+export function recordLeaves(node: ParentNode | null): Element[] {
   if (!node) return [];
   let v = _recordLeafCache.get(node);
   if (v === undefined) {
@@ -279,8 +282,8 @@ export function recordLeaves(node) {
 }
 // タグ名の大文字化も、同じ葉に対して階層数×タグ候補数だけ繰り返していた。
 // 葉の配列ごとに 1 回だけ作る (recordLeaves は同じ配列を返すのでヒットする)。
-export const _upperNameCache = new WeakMap();
-export function leafUpperNames(leaves) {
+export const _upperNameCache = new WeakMap<Element[], string[]>();
+export function leafUpperNames(leaves: Element[]) {
   let u = _upperNameCache.get(leaves);
   if (u === undefined) {
     u = leaves.map(l => l.nodeName.toUpperCase());
@@ -290,7 +293,7 @@ export function leafUpperNames(leaves) {
 }
 
 // レコードから 1 階層分の値を取り出す (完全一致 → 部分一致)
-export function pickLevelValue(leaves, tags) {
+export function pickLevelValue(leaves: Element[], tags: string[]) {
   const names = leafUpperNames(leaves);
   for (const t of tags) {
     const up = t.toUpperCase();
@@ -317,11 +320,11 @@ export function pickLevelValue(leaves, tags) {
 }
 
 // レコード 1 件から分類パスを作る。空の階層は詰める。
-export function extractGroupPath(recordNode, folderName) {
+export function extractGroupPath(recordNode: ParentNode | null, folderName: string) {
   if (!recordNode) return null;
   let hit = groupSpecForFolder(folderName);
   const leaves = recordLeaves(recordNode);
-  const run = (key, spec) => {
+  const run = (key: string, spec: GroupSpec) => {
     const vals = spec.levels.map(lv => pickLevelValue(leaves, lv.tags));
     return vals.some(v => v) ? { key: key, values: vals } : null;
   };
@@ -339,7 +342,7 @@ export function extractGroupPath(recordNode, folderName) {
 }
 
 // -------------------------------------------------------------------------------------------------
-export function extractAttributesHtml(recordNode, actualFileName) {
+export function extractAttributesHtml(recordNode: ParentNode | null, actualFileName: string) {
   if (!recordNode) return "";
   let html = `<div class="attr-row attr-header">属性情報: ${escapeHtml(actualFileName)}</div>`;
   const leaves = recordLeaves(recordNode);
@@ -367,9 +370,9 @@ export function extractAttributesHtml(recordNode, actualFileName) {
 // 【v0.98】管理項目一覧表のために、レコードを [タグ名, 値] の配列で取り出す。
 // extractAttributesHtml() は表示用 HTML を作ってしまうので、表に流し込めない。
 // 同じタグが複数回出てくる場合(参考図など)は「タグ名(2)」として区別する。
-export function extractRecordFields(recordNode) {
+export function extractRecordFields(recordNode: ParentNode | null) {
   if (!recordNode) return null;
-  const out = [];
+  const out: [string, string][] = [];
   const seen = new Map();
   const leaves = recordLeaves(recordNode);
   for (const leaf of leaves) {
@@ -384,7 +387,7 @@ export function extractRecordFields(recordNode) {
   return out.length ? out : null;
 }
 // -------------------------------------------------------------------------------------------------
-export function extractFolderAttributesHtml(xmlDoc, folderName) {
+export function extractFolderAttributesHtml(xmlDoc: Document, folderName: string) {
   let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
   let root = xmlDoc.documentElement;
   const leaves = Array.from(root.querySelectorAll('*')).filter((el: any) => {
@@ -408,7 +411,7 @@ export function extractFolderAttributesHtml(xmlDoc, folderName) {
   return html;
 }
 // -------------------------------------------------------------------------------------------------
-export function extractSmartLabel(recordNode, actualFileName) {
+export function extractSmartLabel(recordNode: ParentNode | null, actualFileName: string) {
   if (!recordNode) return null;
   const leaves = recordLeaves(recordNode);
   const typeTags = ["CLASS", "TYPE", "種類", "区分", "工種"];

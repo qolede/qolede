@@ -883,7 +883,7 @@ export const TreeAuth = {
       }
     }
     if (!touched.size || !TreeView.canvasEl) return;
-    for (const row of TreeView.canvasEl.children) {
+    for (const row of TreeView.canvasEl.children as HTMLCollectionOf<HTMLElement>) {
       if (!touched.has(row.dataset.id)) continue;
       const n = TreeView.nodeAt(row.dataset.id);
       if (!n) continue;
