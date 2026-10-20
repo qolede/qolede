@@ -4,6 +4,8 @@
     "src/cad-engine/09-transform.ts",
     "src/cad-engine/07-sxf-zip.ts",
     "src/cad-engine/04-sxf-hatch.ts",
-    "src/cad-engine/01-post-process.ts"
+    "src/cad-engine/01-post-process.ts",
+    "src/office-core/01-cfb.ts",
+    "src/office-core/12-jtd-read.ts"
   ]
 }
