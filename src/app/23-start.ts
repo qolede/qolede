@@ -415,7 +415,7 @@ window.addEventListener('keydown', (e) => {
   // 【追加 0.178】ライブラリの Excel 表示 (セルの選択) にフォーカスがあるあいだは、
   // 矢印キーなどをセルの移動に使わせる (←→ でファイルが変わらないように)。
   // Esc でフォーカスを外すと、いつものキー操作に戻る。
-  if (OfficeView.ownsKeys(e.target)) {
+  if (OfficeView.ownsKeys(e.target as Element)) {
     if (e.key === 'Escape') { if (document.activeElement && (document.activeElement as any).blur) (document.activeElement as any).blur(); return; }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', ' ', 'Tab', 'Enter', 'Backspace'].includes(e.key)) return;
   }

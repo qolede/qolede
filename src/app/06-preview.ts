@@ -2,6 +2,7 @@ import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 
 import { ViewTheme, escapeHtml, showToast } from './00-prelude';
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import type { FileRec } from './02-app-state';
 import { MdRender, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
 import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
 import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
@@ -29,14 +30,21 @@ export function showUnsupported(message = '電子成果品ビューワは、こ�
 //   ・同梱していない部品 (描画を Worker で行う方式の部品) は、読み込もうとしたら
 //     例外を出す小さな代わりのモジュールにする (既定の使い方では読まれない)。
 // =================================================================================================
+// 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
+export interface OfficeInfo {
+  format: string; kind: string; info: any; sheets: { name: string; state: string; kind: string }[] | null; pages: number;
+  lib?: boolean; lite?: boolean; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
+}
+/** 主表示の組み立て方 (showPreview から呼ぶ) */
+type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token: number) => Promise<void>;
 export const OoxmlLib = {
   DIR: 'qolede-ooxml-0.88.0.claudecode/',
-  scripts: new Map(),
-  urls: new Map(),
+  scripts: new Map<string, Promise<void>>(),
+  urls: new Map<string, string>(),
   files() { return (self as any).QdOoxmlFiles || {}; },
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
   // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。
-  packed: null,
+  packed: null as Promise<void> | null,
   unpack() {
     if (!OoxmlLib.packed) {
       OoxmlLib.packed = (async () => {
@@ -51,12 +59,12 @@ export const OoxmlLib = {
         const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
         const base = 4 + hl;
         const dec = new TextDecoder();
-        const toB64 = (b) => {
+        const toB64 = (b: Uint8Array) => {
           let out = '';
           for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
           return btoa(out);
         };
-        const files = {};
+        const files: Record<string, { t: string; s: string }> = {};
         for (const [name, e] of Object.entries(head)) {
           const part = u8.subarray(base + (e as any).o, base + (e as any).o + (e as any).n);
           files[name] = { t: (e as any).t, s: (e as any).t === 'wasm' ? toB64(part) : dec.decode(part) };
@@ -71,7 +79,7 @@ export const OoxmlLib = {
     }
     return OoxmlLib.packed;
   },
-  loadScript(part) {
+  loadScript(part: string) {
     const packEl = document.getElementById('qd-ooxml-pack');
     if (packEl && (packEl.textContent.length > 0 || OoxmlLib.packed)) return OoxmlLib.unpack();
     if (!OoxmlLib.scripts.has(part)) {
@@ -89,7 +97,7 @@ export const OoxmlLib = {
     }
     return OoxmlLib.scripts.get(part);
   },
-  url(name, depth = 0) {
+  url(name: string, depth = 0): string {
     const hit = OoxmlLib.urls.get(name);
     if (hit) return hit;
     const f = OoxmlLib.files()[name];
@@ -106,7 +114,7 @@ export const OoxmlLib = {
       return u;
     } else {
       if (depth > 64) throw new Error('ライブラリの部品の参照が深すぎます: ' + name);
-      let src = f.s.replace(/@@QD:([^@"'`]+)@@/g, (m, n) => OoxmlLib.url(n, depth + 1));
+      let src = f.s.replace(/@@QD:([^@"'`]+)@@/g, (m: string, n: string) => OoxmlLib.url(n, depth + 1));
       if (/^hyperlink-/.test(name)) src = OoxmlLib.guardLinks(src);
       blob = new Blob([src], { type: 'text/javascript' });
     }
@@ -124,13 +132,13 @@ export const OoxmlLib = {
   // スキームの無い値は開かないようにする。文書の中の「しおり」への移動は
   // 別の経路なので影響しない。
   // 置き換える箇所が見つからないとき (ライブラリの版が変わったとき) は何もしない。
-  guardLinks(src) {
+  guardLinks(src: string) {
     const from = 'return n === null || t.includes(n) ? e : null;';
     if (src.indexOf(from) < 0) { console.warn('ooxml: リンクの制限を入れられませんでした'); return src; }
     return src.replace(from, 'return n !== null && t.includes(n) ? e : null;');
   },
   // kind: 'docx' | 'xlsx' | 'pptx' → そのモジュールの公開物 (DocxScrollViewer など)
-  async module(kind) {
+  async module(kind: string): Promise<any> {   // @silurus/ooxml のモジュール (型の宣言が無い)
     await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind)]);
     return await import(OoxmlLib.url(kind + '.mjs'));
   }
@@ -150,22 +158,22 @@ export const OoxmlLib = {
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
 const OfficeView_ = {
-  el: null,
-  doc: null,          // 内蔵の読み取りの結果
-  lib: null,          // ライブラリの表示 { kind, viewer }
-  file: null,
-  content: null,
-  sheet: null,
+  el: null as HTMLElement | null,
+  doc: null as any,          // 内蔵の読み取りの結果 (OfficeCore.open・textTable。kind でシートか文書かを分ける)
+  lib: null as { kind: string; viewer: any } | null,          // ライブラリの表示 { kind, viewer }
+  file: null as File | null,
+  content: null as HTMLElement | null,
+  sheet: null as any,   // 表示中のシート (OfficeCore の sheet() の結果)
   sheetIndex: 0,
   zoom: 1,
   seq: 0,
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
-  infoCache: new WeakMap(),
+  infoCache: new WeakMap<Blob, OfficeInfo>(),
   init() {
     OfficeView.el = document.getElementById('view-office');
     // 文書の中の「しおり」へのリンク (目次など) は、同じ表示の中で飛ぶ (内蔵の表示)
     OfficeView.el.addEventListener('click', (e) => {
-      const a = e.target.closest && e.target.closest('a[data-anchor]');
+      const a = (e.target as HTMLElement).closest && (e.target as HTMLElement).closest<HTMLElement>('a[data-anchor]');
       if (!a) return;
       e.preventDefault();
       const name = a.dataset.anchor;
@@ -189,7 +197,7 @@ const OfficeView_ = {
       OfficeView.el.classList.remove('oc-has-bar', 'oc-word', 'oc-sheet', 'oc-libview');
     }
   },
-  fail(e) {
+  fail(e: any) {
     // 【追加 0.244】表示しないと決めた文書・シート・画像の URL・スクロールの登録を、その場で片付ける
     // (コードレビュー_0241 の R1)。呼ぶのはどれも今の表示の失敗だと確かめた後 (stale でない) なので、
     // 新しく開いた別の文書は壊さない。seq が進むので、同じ読み込みの残りの処理も古い扱いになって止まる
@@ -200,7 +208,7 @@ const OfficeView_ = {
     if (!(e instanceof OfficeCore.OfficeError)) console.error(e);
     showUnsupported(e instanceof OfficeCore.OfficeError ? e.message : 'この文書を表示できませんでした: ' + (e && e.message));
   },
-  async load(fileData, token) {
+  async load(fileData: FileRec, token: number) {
     OfficeView.dispose();
     const seq = OfficeView.seq;
     const el = OfficeView.el;
@@ -208,7 +216,7 @@ const OfficeView_ = {
     el.style.display = 'block';
     el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
     if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
-    let buf, sn;
+    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any };
     try {
       if (fileData.file.size > 300 * 1024 * 1024) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
       buf = await fileData.file.arrayBuffer();
@@ -245,7 +253,7 @@ const OfficeView_ = {
     // 内蔵の読み取り (xls・doc、またはライブラリが使えない xlsx・docx)
     el.textContent = '';
     el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
-    let doc;
+    let doc: any;   // OfficeCore.open の結果 (kind でシートか文書かを分ける)
     try {
       doc = await OfficeCore.open(fileData.file, buf);
     } catch (e) {
@@ -255,7 +263,7 @@ const OfficeView_ = {
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
     OfficeView.infoCache.set(fileData.file, { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
-      sheets: doc.kind === 'sheet' ? doc.sheets.map(s => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
+      sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
     try {
       if (doc.kind === 'sheet') {
@@ -276,7 +284,7 @@ const OfficeView_ = {
         if (c) c.pages = doc.pages;
         // 【追加 0.253】一太郎のシートが複数あるときは、Excel のシートと同じ下端の帯で切り替える
         if (doc.format === 'jtd' && doc.sheets) {
-          if (c) { c.jtdSheets = doc.sheets.map(x => x.name); c.jtdActive = doc.active; c.jtdCurrent = doc.current; }
+          if (c) { c.jtdSheets = doc.sheets.map((x: { name: string }) => x.name); c.jtdActive = doc.active; c.jtdCurrent = doc.current; }
           el.classList.add('oc-has-bar');
           PageBar.attach(JtdSheetSource);
         }
@@ -289,7 +297,7 @@ const OfficeView_ = {
     }
   },
   // 外部ライブラリで表示する
-  async loadLib(kind, buf, stale) {
+  async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean) {
     const el = OfficeView.el;
     const m = await OoxmlLib.module(kind);
     if (stale()) return;
@@ -302,17 +310,17 @@ const OfficeView_ = {
     const busy = Object.assign(document.createElement('div'), { className: 'oc-loading oc-busy', textContent: '読み込んでいます…' });
     el.appendChild(busy);
     const cache = OfficeView.infoCache.get(OfficeView.file);
-    const base = { useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e) => console.warn('ooxml:', e) };
-    let v;
+    const base = { useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) };
+    let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
       v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
-        onVisiblePageChange: (top, total, done) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } }));
+        onVisiblePageChange: (top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } }));
     } else if (kind === 'pptx') {
       v = new m.PptxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
-        onVisibleSlideChange: (top, total) => { if (cache) cache.pages = total; } }));
+        onVisibleSlideChange: (top: number, total: number) => { if (cache) cache.pages = total; } }));
     } else {
       v = new m.XlsxViewer(host, Object.assign({}, base, { hiddenSheetMode: 'dim',
-        onSheetChange: (i, total) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) {} } }));
+        onSheetChange: (i: number, total: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) {} } }));
     }
     OfficeView.lib = { kind, viewer: v };
     OfficeView.sheetIndex = 0;
@@ -329,7 +337,7 @@ const OfficeView_ = {
     try { StatusBar.update(); } catch (e) {}
   },
   // 【追加 0.179】テキスト表示の「表」の形 (CSV / TSV) を、シートと同じ描き方で出す
-  async showTable(doc, stale) {
+  async showTable(doc: any, stale: () => boolean) {
     OfficeView.dispose();
     const el = OfficeView.el;
     el.style.display = 'block';
@@ -337,7 +345,7 @@ const OfficeView_ = {
     OfficeView.doc = doc;
     await OfficeView.showSheet(0, stale);
   },
-  async showSheet(i, stale) {
+  async showSheet(i: number, stale?: () => boolean) {
     const doc = OfficeView.doc;
     const el = OfficeView.el;
     if (!doc || doc.kind !== 'sheet') return;
@@ -363,7 +371,7 @@ const OfficeView_ = {
     try { StatusBar.update(); } catch (e) {}
   },
   // 【追加 0.253】一太郎のシートを切り替える (描き直す)。文字数などの数・用紙の数も、そのシートのものにする
-  async goJtdSheet(i) {
+  async goJtdSheet(i: number) {
     const doc = OfficeView.doc, box = OfficeView.content;
     if (!doc || doc.format !== 'jtd' || !doc.sheets || !box || i < 0 || i >= doc.sheets.length || i === doc.current) return;
     const token = AppState.previewToken;
@@ -388,7 +396,7 @@ const OfficeView_ = {
     try { StatusBar.update(); } catch (e) {}
     if (c) { try { FileInfo.replaceJtdRows(c); } catch (e) {} }   // 【追加 0.257】属性もいまのシートに (Claude C2)
   },
-  async goSheet(i) {
+  async goSheet(i: number) {
     const doc = OfficeView.doc;
     if (!doc || doc.kind !== 'sheet' || i < 0 || i >= doc.sheets.length || i === OfficeView.sheetIndex) return;
     const token = AppState.previewToken;
@@ -401,7 +409,7 @@ const OfficeView_ = {
     }
     PageBar.update();
   },
-  setZoom(z) {
+  setZoom(z: number) {
     const lib = OfficeView.lib;
     if (lib) { try { lib.viewer.setScale(z); } catch (e) {} return; }
     const el = OfficeView.el, c = OfficeView.content;
@@ -415,7 +423,7 @@ const OfficeView_ = {
     el.scrollLeft = cx * el.scrollWidth - el.clientWidth / 2;
     el.scrollTop = cy * el.scrollHeight - el.clientHeight / 2;
   },
-  zoomBy(f) {
+  zoomBy(f: number) {
     const lib = OfficeView.lib;
     if (lib) {
       try { lib.viewer.setScale(Math.max(0.1, Math.min(8, lib.viewer.getScale() * f))); } catch (e) {}
@@ -423,7 +431,7 @@ const OfficeView_ = {
     }
     OfficeView.setZoom(OfficeView.zoom * f);
   },
-  fit(mode) {
+  fit(mode: string) {
     const lib = OfficeView.lib;
     if (lib) { OfficeView.fitLib(lib.viewer, mode); return; }
     const el = OfficeView.el, c = OfficeView.content;
@@ -433,7 +441,7 @@ const OfficeView_ = {
     if (!w || !hh) return;
     // Word は 1 枚目の用紙の大きさ、Excel は表全体の大きさに合わせる
     let fw = w, fh = hh;
-    const page = c.querySelector && c.querySelector('.ofd-page');
+    const page = c.querySelector && c.querySelector<HTMLElement>('.ofd-page');
     if (page) { fw = page.offsetWidth + 32; fh = page.offsetHeight + 32; }
     const zw = (el.clientWidth - 4) / fw, zh = (el.clientHeight - 4) / fh;
     let z = mode === 'width' ? zw : (mode === 'height' ? zh : Math.min(zw, zh));
@@ -448,7 +456,7 @@ const OfficeView_ = {
   // 1 ページの高さが無いので、今までどおり全体に合わせる。測れないときも全体に合わせる。
   // ※ ライブラリが描く要素の形 (ページごとの枠の中に canvas) に頼っている。@silurus/ooxml の版を
   //   上げたら、縦フィットで 1 ページの高さが表示領域に収まるかを確かめること。
-  async fitLib(v, mode) {
+  async fitLib(v: any, mode: string) {
     try {
       if (mode === 'width') { await v.fitWidth(); return; }
       if (mode === 'height' && OfficeView.lib && OfficeView.lib.kind !== 'xlsx') {
@@ -470,11 +478,11 @@ const OfficeView_ = {
   },
   // ライブラリの Excel 表示は、矢印キーなどでセルを選ぶ。そこにフォーカスが
   // あるあいだは、本体のキー操作 (←→ でファイル移動など) を横取りしない。
-  ownsKeys(target) {
+  ownsKeys(target: Element | null) {
     return !!(OfficeView.lib && OfficeView.lib.kind === 'xlsx' && target && target.closest && target.closest('#view-office'));
   },
   // ステータスバーに足す文字 (シート・ページの枚数)
-  statusText(f) {
+  statusText(f: FileRec) {
     const c = OfficeView.infoCache.get(f.file);
     if (!c || OfficeView.file !== f.file) return '';
     let s = '';
@@ -490,8 +498,8 @@ const OfficeView_ = {
 };
 // 【追加 0.306】型 (中身は OfficeView_ のとおり。後から足す値はここに足す)
 export type OfficeViewType = typeof OfficeView_ & {
-  jtdReq: any;
-  sheetReq: any;
+  jtdReq: number;
+  sheetReq: number;
 };
 export const OfficeView: OfficeViewType = OfficeView_ as OfficeViewType;
 // =================================================================================================
@@ -509,7 +517,7 @@ export const OfficeView: OfficeViewType = OfficeView_ as OfficeViewType;
 const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: 50 * 1024 * 1024,
-  ENCODINGS: [['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
+  ENCODINGS: <[string, string][]>[['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
     ['utf-16le', 'UTF-16LE'], ['utf-16be', 'UTF-16BE']],
   wrap: true,
   size: 15,
@@ -518,8 +526,8 @@ const TextView_ = {
   isMd: false,
   MD_LIMIT: 5 * 1024 * 1024,
   active: false,
-  file: null,
-  bytes: null,
+  file: null as File | null,
+  bytes: null as Uint8Array | null,
   enc: 'auto',
   detected: 'utf-8',
   lines: 0,
@@ -535,8 +543,8 @@ const TextView_ = {
     TextView.el = document.getElementById('view-text');
     TextView.bar = document.getElementById('text-tools');
     TextView.note = document.getElementById('text-note');
-    TextView.encSel = document.getElementById('text-enc');
-    TextView.wrapChk = document.getElementById('text-wrap');
+    TextView.encSel = document.getElementById('text-enc') as HTMLSelectElement;
+    TextView.wrapChk = document.getElementById('text-wrap') as HTMLInputElement;
     TextView.modeBox = document.getElementById('text-mode');
     TextView.mdEl = document.getElementById('view-md');
     try {
@@ -576,7 +584,7 @@ const TextView_ = {
     if (TextView.mdEl) TextView.mdEl.textContent = '';
   },
   // 文字コードを判定する (先頭 4 MB で見る)
-  detect(u8) {
+  detect(u8: Uint8Array) {
     if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
     if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
     if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
@@ -591,7 +599,7 @@ const TextView_ = {
     for (let i = 0; i < m; i++) if (s[i] === 0) { if (i & 1) zOdd++; else zEven++; }
     if (m >= 16 && zEven + zOdd >= m * 0.02) {
       const be = zEven > zOdd * 4, le = zOdd > zEven * 4;
-      const okU = (enc) => { try { new TextDecoder(enc, { fatal: true }).decode(s.subarray(0, m)); return true; } catch (e) { return false; } };
+      const okU = (enc: string) => { try { new TextDecoder(enc, { fatal: true }).decode(s.subarray(0, m)); return true; } catch (e) { return false; } };
       if (le && okU('utf-16le')) return 'utf-16le';
       if (be && okU('utf-16be')) return 'utf-16be';
     }
@@ -601,19 +609,19 @@ const TextView_ = {
       if (s[i] === 0x1B && s[i + 1] === 0x24 && (s[i + 2] === 0x42 || s[i + 2] === 0x40)) esc = true;
     }
     if (!high) return esc ? 'iso-2022-jp' : 'utf-8';
-    const ok = (enc) => { try { return new TextDecoder(enc, { fatal: true }).decode(s); } catch (e) { return null; } };
+    const ok = (enc: string) => { try { return new TextDecoder(enc, { fatal: true }).decode(s); } catch (e) { return null; } };
     if (ok('utf-8') !== null) return 'utf-8';
     const sj = ok('shift_jis'), eu = ok('euc-jp');
     if (sj !== null && eu === null) return 'shift_jis';
     if (eu !== null && sj === null) return 'euc-jp';
     if (sj !== null && eu !== null) {
-      const score = (t) => { let n = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n++; } return n; };
+      const score = (t: string) => { let n = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n++; } return n; };
       return score(eu) > score(sj) ? 'euc-jp' : 'shift_jis';
     }
     return 'shift_jis';   // どれでも読み切れないときは、電子納品の既定の Shift_JIS
   },
   // 中身が文字かどうか (拡張子の分からないファイル用。先頭 64 KB で見る)
-  looksText(u8) {
+  looksText(u8: Uint8Array) {
     if (!u8.length) return false;
     if ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF)) return true;
     let ctl = 0;
@@ -629,7 +637,7 @@ const TextView_ = {
     if (k > 0 && t.length >= 65536) t = t.subarray(0, k + 1);
     try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch (e) { return false; }
   },
-  async tryGuess(fileData, token) {
+  async tryGuess(fileData: FileRec, token: number) {
     const f = fileData.file;
     if (!f || !f.size) return false;
     const head = new Uint8Array(await f.slice(0, 65536).arrayBuffer());
@@ -637,7 +645,7 @@ const TextView_ = {
     await TextView.load(fileData, token, { guessed: true });
     return true;
   },
-  async load(fileData, token, opts?) {
+  async load(fileData: FileRec, token: number, opts?: { guessed?: boolean }) {
     TextView.dispose();
     const seq = TextView.seq;
     const f = fileData.file;
@@ -661,9 +669,9 @@ const TextView_ = {
     richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : 'CSV を表で見る';
     document.getElementById('text-mode-text').title = TextView.isMd ? 'Markdown を文字のまま見る' : 'CSV を文字のまま見る';
     // 文字コードの欄 (自動の行に判定結果を出す)
-    const name = (e) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
+    const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
     TextView.encSel.textContent = '';
-    const add = (v, label) => { const o = document.createElement('option'); o.value = v; o.textContent = label; TextView.encSel.appendChild(o); };
+    const add = (v: string, label: string) => { const o = document.createElement('option'); o.value = v; o.textContent = label; TextView.encSel.appendChild(o); };
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
@@ -685,7 +693,7 @@ const TextView_ = {
     for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) n++;
     if (text.endsWith('\n')) n--;
     TextView.lines = text.length ? n : 0;
-    const notes = [];
+    const notes: string[] = [];
     if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
     if (TextView.cut) notes.push('大きなファイルのため、先頭の 50 MB だけを表示しています');
     const office = document.getElementById('view-office');
@@ -749,7 +757,7 @@ const TextView_ = {
   // 大きな文字列は 2,000 行ずつの塊に分け、画面の外の塊は描かない (content-visibility)。
   // 1 つの塊のままだと、数 MB のログで全体の折り返し計算に十数秒かかっていた。
   // 塊に分けても、文字の選択・コピー・ページ内検索 (Ctrl+F) はそのまま使える。
-  fill(text) {
+  fill(text: string) {
     const el = TextView.el;
     el.textContent = '';
     if (text.length <= 256 * 1024) { el.textContent = text; return; }
@@ -772,14 +780,14 @@ const TextView_ = {
     }
     el.appendChild(frag);
   },
-  setMode(m) {
+  setMode(m: string) {
     if (!TextView.active || TextView.mode === m) return;
     TextView.mode = m;
     if (TextView.isCsv) { TextView.csvMode = m; TextView.save(); }
     if (TextView.isMd) { TextView.mdMode = m; TextView.save(); }
     TextView.render();
   },
-  zoomBy(f) {
+  zoomBy(f: number) {
     if (TextView.mode === 'table') { OfficeView.zoomBy(f); return; }
     const s = Math.round(TextView.size * f);
     TextView.size = Math.max(8, Math.min(48, s === TextView.size ? TextView.size + (f > 1 ? 1 : -1) : s));
@@ -792,11 +800,11 @@ const TextView_ = {
     TextView.save();
     TextView.applyStyle();
   },
-  fit(mode) {
+  fit(mode: string) {
     if (TextView.mode === 'table') OfficeView.fit(mode);
   },
   // ステータスバーに足す文字 (文字コード・行数)
-  statusText(f) {
+  statusText(f: FileRec) {
     if (!TextView.active || TextView.file !== f.file) return '';
     const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
     let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
@@ -807,34 +815,34 @@ const TextView_ = {
 };
 // 【追加 0.306】型 (中身は TextView_ のとおり。後から足す値はここに足す)
 export type TextViewType = typeof TextView_ & {
-  bar: any;
-  delimiter: any;
-  el: any;
-  encSel: any;
-  mdEl: any;
-  modeBox: any;
-  note: any;
-  wrapChk: any;
+  bar: HTMLElement;
+  delimiter: string | null;
+  el: HTMLElement;
+  encSel: HTMLSelectElement;
+  mdEl: HTMLElement;
+  modeBox: HTMLElement;
+  note: HTMLElement;
+  wrapChk: HTMLInputElement;
 };
 export const TextView: TextViewType = TextView_ as TextViewType;
 // シートを PageBar (下端のページ送りの帯) で切り替える (内蔵の表示のとき)
 export const OfficeSheetSource = {
   count: () => (OfficeView.doc && OfficeView.doc.kind === 'sheet') ? OfficeView.doc.sheets.length : 0,
   index: () => OfficeView.sheetIndex,
-  label: (i) => {
+  label: (i: number) => {
     const s = OfficeView.doc.sheets[i];
     return (i + 1) + '. ' + s.name + (s.state !== 'visible' ? ' (非表示)' : '') + (s.kind === 'chart' ? ' (グラフ)' : '');
   },
-  go: (i) => OfficeView.goSheet(i)
+  go: (i: number) => OfficeView.goSheet(i)
 };
 // 【追加 0.253】一太郎のシート (下端の帯の供給側)
 export const JtdSheetSource = {
   count: () => (OfficeView.doc && OfficeView.doc.format === 'jtd' && OfficeView.doc.sheets) ? OfficeView.doc.sheets.length : 0,
   index: () => OfficeView.doc ? OfficeView.doc.current : 0,
-  label: (i) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたときのシート)' : ''),
-  go: (i) => OfficeView.goJtdSheet(i)
+  label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたときのシート)' : ''),
+  go: (i: number) => OfficeView.goJtdSheet(i)
 };
-export const PreviewStrategies = {
+export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
     const ext = fileData.name.split('.').pop().toLowerCase();
     if (ext === 'tif' || ext === 'tiff') {
