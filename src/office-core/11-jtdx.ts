@@ -18,7 +18,7 @@ export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; }
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
-export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; }
+export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; }   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
 export interface JtdxFeed { kind: number; value: number; }
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
@@ -35,7 +35,7 @@ export interface JtdxBlock {
   width?: number; rows?: JtdxRow[];
 }
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
-export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null };
+export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean };   // 【変更 0.351】lineMark: LineMark の行で改行した
 /** 字句 (tokenize の結果) */
 interface JtdxToken { kind: 'inline' | 'record' | 'ctrl' | 'text'; start: number; end?: number; textStart?: number; a?: number; b?: number; text?: string; cls?: number; payload?: Uint16Array; code?: number; }
 /** 用紙の設定 (pageSetup の結果) */
@@ -363,11 +363,43 @@ export const JtdX = (() => {
     });
     return out.verticals.length || out.below.length || out.middle.length ? out : null;
   }
+  // 【追加 0.351】/LineMark → 一太郎が折り返した各行の始まり (本文のコード単位の番号の昇順)。確かめられないときは null。
+  //   一太郎文書ファイル解析フォルダの analysis_result/z_drive/round33〜35 の解析知見.md (round35 の line-prefix.js の readBoundedLinePrefix)。
+  //   先頭の BE16 が形式 (ヘッダーの長さ 10・14・18 バイトを知っている形式だけ)。ヘッダーの後は 4 バイトずつ (BE16 符号付きの差分、BE16 属性)。
+  //   位置は 16 から始まり (正規化した DocumentText のバイト位置 ÷ 2。本文の 1 字目が 16)、正の差分を足すと各行の終わりになる。
+  //   本文の字数 N に対して、ちょうど N + 17 に届いたものだけを使う (1,454 文書のうち約 9 割)。途中で本文を越える・届かない・
+  //   0 以下の差分が出たものは使わない。ヘッダーの最後の 3 つの BE32 (A・B・C) の A − C が 3 の文書は、後半の本文の位置が
+  //   数十字ずれる例がある (round35) ので使わない
+  const LINEMARK_HEADERS: Record<number, number> = { 0x0802: 10, 0x0900: 14, 0x0901: 14, 0x0902: 14, 0x0903: 14, 0x0905: 18, 0x0906: 18, 0x0908: 18, 0x0909: 18, 0x090b: 18, 0x090d: 18, 0x090e: 18, 0x0912: 18, 0x0913: 18 };
+  function lineStarts(b: Uint8Array | null | undefined, bodyUnits: number): number[] | null {
+    if (!b || b.length < 2) return null;
+    const tag = be16(b, 0);
+    if (tag === null) return null;
+    const head = LINEMARK_HEADERS[tag];
+    if (head === undefined || b.length < head || (b.length - head) % 4) return null;
+    if (head >= 14) {
+      const a = be32(b, head - 12), c = be32(b, head - 4);
+      if (a === null || c === null || a - c !== 1) return null;
+    }
+    const limit = bodyUnits + 17, starts: number[] = [];
+    let unit = 16;
+    for (let at = head; at + 4 <= b.length && unit < limit; at += 4) {
+      let d = be16(b, at) ?? 0;
+      if (d & 0x8000) d -= 0x10000;
+      if (d <= 0 || unit + d > limit) return null;
+      starts.push(unit - 16);
+      unit += d;
+    }
+    return unit === limit && starts.length ? starts : null;
+  }
   // ブロック: { type: 'paragraph', align, indent, pageBreakBefore, runs: [{ text, style, ruby, inline, anchor? }] }
   //           { type: 'table', width, rows: [{ x0, rules, ruled, cells: [{ left, right, paragraphs }] }] }
   // run の anchor は本文の U+0002 (図・枠の目印) の通し番号
-  function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | null): JtdxBlocks {
+  function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | null, breaks?: number[] | null): JtdxBlocks {
     const tokens = tokenize(units);
+    // 【追加 0.351】LineMark の行の始まり。段落の途中に来たら、次の文字の前に改行の印 (lineBreak) を入れる
+    let bi = 0, breakPending = false;
+    const passBreaks = (u: number) => { if (!breaks) return; while (bi < breaks.length && breaks[bi] <= u) { breakPending = true; bi++; } };
     const blocks: JtdxBlocks = [];
     const newPara = (): JtdxBlock => ({ type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore: false, runs: [] });   // 【変更 0.261】feed: 改行幅
     let para = newPara();
@@ -381,9 +413,11 @@ export const JtdX = (() => {
     function pushText(start: number, s: string) {
       let k = 0;
       for (const ch of s) {
+        passBreaks(start + k);
+        if (breakPending) { breakPending = false; if (para.runs.length) para.runs.push({ text: '', style: {}, ruby: null, inline: false, lineBreak: true }); }
         const st = styleAt(start + k);
         const last = para.runs[para.runs.length - 1];
-        if (last && !last.inline && !last.ruby && sameLook(last.style, st)) last.text += ch;
+        if (last && !last.inline && !last.ruby && !last.lineBreak && sameLook(last.style, st)) last.text += ch;   // 【変更 0.351】改行の印にはつながない
         else para.runs.push({ text: ch, style: st, ruby: null, inline: false });
         k += ch.length;
       }
@@ -422,6 +456,7 @@ export const JtdX = (() => {
       table = null;
     }
     function flushPara(force: boolean) {
+      breakPending = false;   // 【追加 0.351】段落の始まりは行の始まり
       if (!force && !para.runs.length) return;
       const p = para;
       para = newPara();
@@ -447,6 +482,7 @@ export const JtdX = (() => {
       }
     }
     for (const t of tokens) {
+      if (t.kind !== 'text') passBreaks(t.start);   // 【追加 0.351】
       if (t.kind === 'record' && t.cls === 0x0010) {
         let a = 'left', ind: JtdxIndent | null = null, fd: JtdxFeed | null = null, rowSpec: number | null = null, rr: ReturnType<typeof parseRules> | null = null, kinds: JtdxRuleKind[] | null = null;
         for (const { tag, at: va, values } of paraTlv(t.payload)) {
@@ -496,7 +532,7 @@ export const JtdX = (() => {
           });
         } else if (kind === 'ruby') {
           const last = para.runs[para.runs.length - 1];
-          if (last && last.anchor === undefined) last.ruby = t.text;
+          if (last && last.anchor === undefined && !last.lineBreak) last.ruby = t.text;   // 【変更 0.351】改行の印にはルビを付けない
         }
       } else if (t.kind === 'ctrl') {
         if (t.code === PARA_END) {
@@ -523,10 +559,12 @@ export const JtdX = (() => {
     while (blocks.length > 1 && blocks[blocks.length - 1].type === 'paragraph' && isEmpty(blocks[blocks.length - 1])) blocks.pop();
     if (!blocks.length) blocks.push(newPara());
     blocks.tabMm = tabMm;   // 【追加 0.262】
+    if (breaks) blocks.lineMark = true;   // 【追加 0.351】
     return blocks;
   }
   // /DocumentText → ブロック列。ブロック格納庫として読めなければ null
-  function parseBlocks(dt: Uint8Array): JtdxBlocks | null {
+  // 【変更 0.351】lineMark: /LineMark (あれば、確かめられた行の始まりで改行する)
+  function parseBlocks(dt: Uint8Array, lineMark?: Uint8Array | null): JtdxBlocks | null {
     const d = documentUnits(dt);
     if (!d) return null;
     const spans: { start: number; len: number; raw: JtdxRawStyle }[] = [];
@@ -535,7 +573,9 @@ export const JtdX = (() => {
       for (const s of styleSpans(p.style, p.units.length, off)) spans.push(s);
       off += p.units.length;
     }
-    return buildBlocks(d.units, styleMap(spans));
+    let breaks: number[] | null = null;
+    try { breaks = lineStarts(lineMark, d.units.length); } catch (e) { console.warn('一太郎の LineMark:', e); breaks = null; }
+    return buildBlocks(d.units, styleMap(spans), breaks);
   }
   // ---- 4. 用紙。/DocumentViewStyles → { paperMm: [幅, 高さ], marginsMm: [上, 下, 左, 右], charsPerLine, linesPerPage, fontPt, vertical }
   //   レコード 1001 用紙・1002 余白・100B 字数・100D 行数・1006 文字の大きさ。既定値と違う項目だけがマスク付きで入っている

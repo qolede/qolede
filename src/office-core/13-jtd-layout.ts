@@ -1,6 +1,6 @@
 import { fontStack, h } from './00-prelude';
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './10-jtd';
-import type { JtdxBlock, JtdxBlocks, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow } from './11-jtdx';
+import type { JtdxBlock, JtdxBlocks, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun } from './11-jtdx';
 // 【追加 0.314】型。readJtd (12-jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
@@ -281,6 +281,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 文書にタブ位置の一覧 (0x2A) があればその間隔を桁に直し、無ければ 4 字 (8 桁)
   const tabPitch = ps ? textWMm / ps.charsPerLine * 0.99 : null;   // 【変更 0.273】段組のときは 1 段の幅
   const tabCols = tabPitch && fm.blocks && fm.blocks.tabMm > 0 ? Math.max(1, Math.round(fm.blocks.tabMm / (tabPitch / 2))) : 8;
+  // 【追加 0.351】LineMark の行で改行するか。縦書きの文書では使わない (N_A4TT3_23_28_10.JTD は縦書きの 3 段組で、一太郎の 1 行は
+  // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
+  const useLineMark = !!(fm && fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical));   // 表があって横書きで組む縦書きの文書も
   const fParaEl = (p: JtdxBlock) => {
     const el: JtdRuledEl = h('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
@@ -359,7 +362,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       runs[k] = Object.assign({}, r, { text: t });
       if (t) break;
     }
+    // 【追加 0.351】LineMark の行で改行するとき (fm.blocks.lineMark) は、段落の中で自分では折り返さず (CSS の .jtd-lm)、
+    // 一太郎が折り返した所 (lineBreak) でだけ改行する。2 行目からのタブの桁は、字下げの左端から数え直す
+    if (useLineMark) el.classList.add('jtd-lm');
+    const leftCol = ind && ind.left ? (ind.mm ? (tabPitch ? Math.round(ind.left / 100 / (tabPitch / 2)) : 0) : ind.left) : 0;
     for (const r of runs) {
+      if (r.lineBreak) { if (useLineMark) { el.appendChild(h('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
       if (r.anchor !== undefined) { const a = h('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); el.appendChild(a); continue; }
       let node: Node;
       if (r.ruby) { node = h('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(h('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
@@ -559,6 +567,24 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
   };
   let n = 0;
+  // 【追加 0.351】LineMark の行で改行する段落 (lineBreak の印がある段落) は、1 行ずつの段落に分けて置く。一太郎と同じく段落の途中で
+  // 次の用紙・段へ送れるようにするため (1 つの段落のままだと、用紙に入りきらない長い段落が丸ごと次の用紙へ送られる)。
+  // 2 行目からは 1 行目の字下げを使わず、改ページ・罫線は 1 行目にだけ付ける
+  const lineParts = (b: JtdxBlock): JtdxBlock[] => {
+    if (!useLineMark || !b.runs || !b.runs.some(r => r.lineBreak)) return [b];
+    const parts: JtdxBlock[] = [], ind = b.indent;
+    let cur: JtdxRun[] = [];
+    const mk = (runs: JtdxRun[]): JtdxBlock => {
+      const first = !parts.length;
+      return Object.assign({}, b, {
+        runs, pageBreakBefore: first ? b.pageBreakBefore : false, rule: first ? b.rule : null,
+        indent: first || !ind ? ind : Object.assign({}, ind, { firstLeft: ind.left, firstRight: ind.right })
+      });
+    };
+    for (const r of b.runs) { if (r.lineBreak) { parts.push(mk(cur)); cur = []; } else cur.push(r); }
+    parts.push(mk(cur));
+    return parts;
+  };
   const fFlow = async (blocks: JtdxBlock[]) => {
     for (const b of blocks) {
       if (stale && stale()) return false;
@@ -569,9 +595,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
       else {
         if (b.pageBreakBefore && (page.n || page.ci)) { newPage(); keep = []; }   // 【変更 0.273】2 段目以降にいるときも
-        const el = fParaEl(b);
-        place(el);
-        frameUp(el);
+        for (const part of lineParts(b)) {   // 【変更 0.351】LineMark の行ごと
+          const el = fParaEl(part);
+          place(el);
+          frameUp(el);
+        }
       }
       if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
     }

@@ -96,11 +96,12 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
           return {
             embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表
             header: cfb.at(...base, 'Header'),   // 【追加 0.267】ページ番号の書式
+            lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
             link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame') }
           };
         };
         const rp = partsOf();
-        const root = readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header);   // 【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
+        const root = readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark);   // 【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
         // 【追加 0.253】シート。読めないシートは空のシートとして並べる (ほかのシートは見られるように)
         let found = null;
         try { found = readJtdSheets(cfb); } catch (e) { console.warn('一太郎のシート:', e); found = null; }
@@ -108,7 +109,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
         const sheets = found.sheets.map((x, i) => {
           if (!i) return { name: x.name, model: root };
           let m: JtdModel;
-          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header); }   // 【変更 0.260】シートの格納庫から
+          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark); }   // 【変更 0.260】シートの格納庫から
           catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (e && e.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
           return { name: x.name, model: m };
         });

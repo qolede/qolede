@@ -10,7 +10,7 @@ export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; }
 export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; }
 // 画像・図形・本文の字句の形は Jtd・JtdX (10-jtd・11-jtdx) が決めていて、まだ型を書いていないので any のまま受ける
 export function readJtd(bytes: Uint8Array, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
-  viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null) {   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
+  viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null) {   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
     // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
   const warnings: string[] = [];
   // 【追加 0.251】本文の流れが無い・空の壊れた文書 (コードレビュー_0250 の R11)
@@ -28,7 +28,7 @@ export function readJtd(bytes: Uint8Array, isFragments: boolean, boxBytes?: Uint
     try { whole = JtdX.normalize(bytes); } catch (e) { console.warn('一太郎の本文のブロック:', e); }
     tokens = Jtd.parse(whole);
     try {
-      const fb = JtdX.parseBlocks(bytes);
+      const fb = JtdX.parseBlocks(bytes, lineMarkBytes);   // 【変更 0.351】LineMark の行で改行 (確かめられたときだけ)
       if (fb) {
         let fonts: Map<number, string> = new Map();   // 【追加 0.261】書体の番号 → 書体名
         try { fonts = JtdX.fonts(fontBytes); } catch (e) { console.warn('一太郎の書体の表:', e); }
