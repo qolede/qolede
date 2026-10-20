@@ -1,4 +1,4 @@
-import { CadCircle, CadHatch, CadLine, CadPolyline, Point2D } from './00-model';
+import { CadCircle, CadEntity, CadHatch, CadLine, CadPolyline, Point2D } from './00-model';
 import { SxfConstants } from './02-sxf';
 import { P21Ap202Parser, P21Reader } from './03-p21';
 // =================================================================================================
@@ -13,8 +13,13 @@ import { P21Ap202Parser, P21Reader } from './03-p21';
  * 呼ばれていないため削除する。ハッチ処理(境界解決に entityMap を必要とするため
  * 他と実装形が異なる)だけをこのクラスに残す。
  */
+/** SXF の番号から名前・色を引く表 (Map か、番号をキーにしたオブジェクト)。【追加 0.310】型 */
+export type SxfLookup = Map<number | string, string> | Record<string, string>;
+/** SXF のフィーチャー 1 つ (名前と、文字のままの引数) */
+export interface SxfFeature { name: string; params: string[]; }
+
 export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (parseHatchFeature 相当)
-  static parseHatchFeature(f, entityMap, layerNames, userColors) {
+  static parseHatchFeature(f: SxfFeature, entityMap: Map<number, CadEntity>, layerNames: SxfLookup, userColors: SxfLookup): CadHatch | null {
     const n = f.name.toLowerCase(),
       ps = f.params;
     if (n === "fill_area_style_colour_feature" && ps.length >= 4) {
@@ -37,7 +42,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
   // mathacad/reader/sxf/SxfFeatureParser.java の resolvePredefHatchAngle() と厳密に一致させる。
   // 以前はincludes()の連鎖で近似しており、style_3/style_6は暗黙に0となっていたのは合っていたが、
   // 未知のパターン名に対するdefaultが0になっていた(mathacadは45)。
-  static resolvePredefHatchAngle(patternName) {
+  static resolvePredefHatchAngle(patternName: string): number {
     switch ((patternName || '').toLowerCase()) {
       case 'sxf_hatch_style_1':
         return 45;
@@ -60,17 +65,17 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static extractBoundaries(ps, startIdx, entityMap) {
-    const boundaries = [];
+  static extractBoundaries(ps: string[], startIdx: number, entityMap: Map<number, CadEntity>): Point2D[][] {
+    const boundaries: Point2D[][] = [];
     if (startIdx >= ps.length) return boundaries;
     const count = parseInt(ps[startIdx]),
       refIdx = startIdx + 1;
-    const getPts = (e) => {
+    const getPts = (e: CadEntity | undefined): Point2D[] => {
       if (!e) return [];
-      if (e instanceof CadPolyline) return e.verticesArr.map(v => v.point);
+      if (e instanceof CadPolyline) return e.verticesArr.map((v: { point: Point2D }) => v.point);
       if (e instanceof CadLine) return [e.startPt, e.endPt];
       if (e instanceof CadCircle) {
-        const pts = [];
+        const pts: Point2D[] = [];
         for (let i = 0; i <= 32; i++) pts.push(new Point2D(e.centerPt.x + e.r * Math.cos(2 * Math.PI * i / 32), e.centerPt.y + e.r * Math.sin(2 * Math.PI * i / 32)));
         return pts;
       }

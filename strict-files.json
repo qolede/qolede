@@ -2,6 +2,8 @@
   "note": "型を書き終えたファイル。tools/strict-check.mjs が、型の書かれていない引数・変数が無いかを見張る (0.309 から)。",
   "files": [
     "src/cad-engine/09-transform.ts",
-    "src/cad-engine/07-sxf-zip.ts"
+    "src/cad-engine/07-sxf-zip.ts",
+    "src/cad-engine/04-sxf-hatch.ts",
+    "src/cad-engine/01-post-process.ts"
   ]
 }

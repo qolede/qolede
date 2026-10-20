@@ -1,10 +1,13 @@
-import { CadArc, CadBlock, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model';
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model';
 // =================================================================================================
 /**
  * Post-processing logic shared between DxfReader and DwgReader.
  * Operates on parsed CadEntities to deduplicate dimension texts,
  * resolve vertical text styles, detect paper layouts, and expand blocks.
  */
+/** ブロック名 → ブロック (【追加 0.310】型) */
+export type CadBlocks = Record<string, CadBlock>;
+
 export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.java
   // 【追加 0.294】TypeScript のための値の宣言 (静的な値。式の展開の数を数える)
   declare static _expandOut: number;
@@ -16,8 +19,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * that contain redundant measurements.
    * Uses a height-relative threshold so larger text gets a wider dedup radius.
    */
-  static deduplicateDimensionTexts(entities) {
-    const texts = entities.filter(e => e instanceof CadText && e.text());
+  static deduplicateDimensionTexts(entities: CadEntity[]): void {
+    const texts = entities.filter((e): e is CadText => e instanceof CadText && !!e.text());
     const n = texts.length;
     if (n < 2) return;
     // 【性能改善 0.185】0.184 までは全部の組を比べていた (文字 2 万件で 30 秒ほど。図面の
@@ -27,18 +30,18 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     //   ・高さ × 5 が C を超える文字 (と位置・高さが数でないもの) は「大」として、
     //     どの文字とも比べる (数は全体の 5% ほど)。
     //   ・比べる順番 (i が小さい方から、相手も小さい順) は 0.184 と同じにしてある。
-    const px = new Float64Array(n), py = new Float64Array(n), hh = new Float64Array(n), str = new Array(n);
+    const px = new Float64Array(n), py = new Float64Array(n), hh = new Float64Array(n), str: string[] = new Array(n);
     for (let i = 0; i < n; i++) {
       const t = texts[i], p = t.effectivePosition();
       px[i] = p.x; py[i] = p.y; hh[i] = Math.max(t.height(), 0.001); str[i] = t.text();
     }
-    const hs = [];
+    const hs: number[] = [];
     for (let i = 0; i < n; i++) if (isFinite(hh[i])) hs.push(hh[i]);
     hs.sort((a, b) => a - b);
     const C = hs.length ? hs[Math.floor((hs.length - 1) * 0.95)] * 5 : NaN;
-    const isBig = (i) => !(hh[i] * 5 <= C) || !isFinite(px[i]) || !isFinite(py[i]) || !isFinite(px[i] / C) || !isFinite(py[i] / C);
-    const big = [], cells = new Map();
-    const cellOf = (i) => Math.floor(px[i] / C) + ',' + Math.floor(py[i] / C);
+    const isBig = (i: number) => !(hh[i] * 5 <= C) || !isFinite(px[i]) || !isFinite(py[i]) || !isFinite(px[i] / C) || !isFinite(py[i] / C);
+    const big: number[] = [], cells = new Map<string, number[]>();
+    const cellOf = (i: number) => Math.floor(px[i] / C) + ',' + Math.floor(py[i] / C);
     for (let i = 0; i < n; i++) {
       if (isBig(i)) { big.push(i); continue; }
       const k = cellOf(i);
@@ -47,7 +50,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       c.push(i);
     }
     const removed = new Uint8Array(n);
-    const test = (i, j) => {
+    const test = (i: number, j: number) => {
       if (removed[j]) return;
       const threshold = Math.max(hh[i], hh[j]) * 5;
       const dx = px[i] - px[j], dy = py[i] - py[j];
@@ -60,7 +63,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (removed[i]) continue;
       if (isBig(i)) { for (let j = i + 1; j < n; j++) test(i, j); continue; }
       const cx = Math.floor(px[i] / C), cy = Math.floor(py[i] / C);
-      const cand = [];
+      const cand: number[] = [];
       for (let ax = -1; ax <= 1; ax++) {
         for (let ay = -1; ay <= 1; ay++) {
           const c = cells.get((cx + ax) + ',' + (cy + ay));
@@ -75,7 +78,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // 全て戻り値を受け取っていなかったため、重複除去が実質どこでも効いていなかった。
     // mathacad(Java)のentities.removeAll(toRemove)と同様、配列そのものを破壊的に変更する。
     // (【変更 0.185】splice を 1 件ずつ呼ぶと、消す数が多いとき遅いので、詰め直す形にした)
-    const toRemove = new Set();
+    const toRemove = new Set<CadEntity>();
     for (let i = 0; i < n; i++) if (removed[i]) toRemove.add(texts[i]);
     if (toRemove.size > 0) {
       let w = 0;
@@ -88,7 +91,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * Checks if two text strings represent the same numeric dimension value
    * within a small tolerance (1% relative difference).
    */
-  static areNumericNearDuplicates(textA, textB) {
+  static areNumericNearDuplicates(textA: string, textB: string): boolean {
     const a = textA.replace(/[()（）]/g, "").trim(),
       b = textB.replace(/[()（）]/g, "").trim();
     // 【修正 0.209】文字列の全体が数のときだけ比べる。0.208 は parseFloat で先頭の数だけを見ていたので、
@@ -112,7 +115,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * 3. Adds MTEXT to blocks that have no text entity
    */
   // mathacad/reader/DocumentPostProcessor.java: formatMeasurement()
-  static formatMeasurement(value) {
+  static formatMeasurement(value: number): string {
     if (value === Math.floor(value) && isFinite(value)) {
       return String(Math.trunc(value));
     }
@@ -122,7 +125,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   // mathacad/reader/DocumentPostProcessor.java: estimateDimTextHeight()
-  static estimateDimTextHeight(block) {
+  static estimateDimTextHeight(block: CadBlock): number {
     for (const e of block.entities()) {
       if (e instanceof CadMtext && e.h > 0) return e.h;
     }
@@ -140,12 +143,12 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     return 2.5;
   }
   // -------------------------------------------------------------------------------------------------
-  static fillDimensionBlockText(entities, blocks) {
+  static fillDimensionBlockText(entities: CadEntity[], blocks: CadBlocks): void {
     for (const e of entities) {
       if (!(e instanceof CadDimension)) continue;
       const block = blocks[e.blockName()];
       if (!block) continue;
-      const defPoints = block.entities().filter(be => be instanceof CadPoint).map(pt => pt.pos);
+      const defPoints = block.entities().filter((be: CadEntity): be is CadPoint => be instanceof CadPoint).map((pt: CadPoint) => pt.pos);
       let measurement = null;
       if (defPoints.length >= 2) {
         const dx = defPoints[1].x - defPoints[0].x,
@@ -164,7 +167,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         }
       }
       if (needsTextFill) {
-        const newEnts = block.entities().map(be => {
+        const newEnts = block.entities().map((be: CadEntity) => {
           if (be instanceof CadMtext && !be.text()) {
             return new CadMtext(be.pos, be.h, dimText, be.rot, be.refW, be.ap, be.style, be._props);
           }
@@ -181,8 +184,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   /**
    * Collects block names that are referenced by entities (DIMENSION or INSERT).
    */
-  static collectReferencedBlockNames(entities, blocks) {
-    const referenced = new Set();
+  static collectReferencedBlockNames(entities: CadEntity[], blocks?: CadBlocks): Set<string> {
+    const referenced = new Set<string>();
     for (const e of entities) {
       // 【重大修正・解消済み】CadInsertには以前blockName()というメソッドが無く、
       // e.blockName()を呼ぶと必ず例外が発生していた(CadInsertを含むドキュメントで
@@ -197,7 +200,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * Expands orphaned dimension blocks (*D##) that aren't referenced by DIMENSION entities
    * into the entity list. Also recursively resolves nested INSERTs.
    */
-  static expandOrphanedDimensionBlocks(entities, blocks, referencedBlocks) {
+  static expandOrphanedDimensionBlocks(entities: CadEntity[], blocks: CadBlocks, referencedBlocks: Set<string>): void {
     for (const [name, block] of Object.entries(blocks)) {
       if (name.startsWith("*D") && !referencedBlocks.has(name)) for (const x of this.transformInsertEntities(new CadInsert(name, new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), block, blocks, 0)) entities.push(x);
     }
@@ -208,7 +211,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * is in the given set of vertical text styles.
    * mathacad/reader/DocumentPostProcessor.java: resolveVerticalStyles()
    */
-  static resolveVerticalStyles(entities, verticalStyles) {
+  static resolveVerticalStyles(entities: CadEntity[], verticalStyles: Set<string> | null | undefined): void {
     if (!verticalStyles || verticalStyles.size === 0) return;
     for (let i = 0; i < entities.length; i++) {
       const t = entities[i];
@@ -227,8 +230,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static detectPaperLayout(blocks, referencedBlocks, verticalStyles) {
-    let tb = null;
+  static detectPaperLayout(blocks: CadBlocks, referencedBlocks: Set<string>, verticalStyles: Set<string> | null | undefined): PaperLayout | null {
+    let tb: CadBlock | null = null;
     for (const name of ["A0WAKU", "A1WAKU", "A2WAKU", "A3WAKU", "A4WAKU", "A0", "A1", "A2", "A3", "A4"]) {
       if (blocks[name] && !referencedBlocks.has(name) && blocks[name].entities().length) {
         tb = blocks[name];
@@ -236,7 +239,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       }
     }
     if (!tb)
-      for (const [name, block] of Object.entries(blocks) as [string, any][]) {
+      for (const [name, block] of Object.entries(blocks)) {
         if (name.toUpperCase().match(/TITLE|BORDER|FRAME/) && !referencedBlocks.has(name) && block.entities().length) {
           tb = block;
           break;
@@ -244,7 +247,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       }
     if (!tb) {
       let max = 0;
-      for (const [n, b] of Object.entries(blocks) as [string, any][]) {
+      for (const [n, b] of Object.entries(blocks)) {
         if (!n.startsWith("*") && !referencedBlocks.has(n) && b.entities().length > max) {
           max = b.entities().length;
           tb = b;
@@ -255,14 +258,14 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     const tEnts = this.transformInsertEntities(new CadInsert(tb.name(), new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), tb, blocks, 0);
     if (!tEnts.length) return null;
     this.resolveVerticalStyles(tEnts, verticalStyles);
-    let fb = null;
+    let fb: any = null;
     for (const e of tEnts) {
       if (e instanceof CadLine || e instanceof CadArc || e instanceof CadCircle || e instanceof CadPolyline) fb = fb ? fb.expand(e.bounds()) : e.bounds();
     }
     return fb ? new PaperLayout(tEnts, fb, fb, [], fb.width(), fb.height(), 0) : null;
   }
   // -------------------------------------------------------------------------------------------------
-  static transformInsertEntities(insert, block, blocks, depth, visitedNames?) {
+  static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
     // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた
     // 最終防衛線。1回のトップレベル展開あたりの総呼び出し回数に上限を設け、
@@ -285,14 +288,14 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     if (visitedNames.has(insert.blockName())) return [];
     const nextVisited = new Set(visitedNames);
     nextVisited.add(insert.blockName());
-    const result = [],
+    const result: CadEntity[] = [],
       rotRad = insert.rotation() * Math.PI / 180,
       cos = Math.cos(rotRad),
       sin = Math.sin(rotRad);
     // 【機能追加 v0.90】ブロック内エンティティの色が ByBlock (ACI 0) の場合、
     // AutoCAD の仕様では挿入(INSERT)側の色を使う。CadColor 導入により
     // ByBlock を判定できるようになったので、展開時に解決しておく。
-    const resolveByBlock = (p) => {
+    const resolveByBlock = (p: EntityProperties) => {
       if (!p || !p.color || !p.color.isByBlock || !p.color.isByBlock()) return p;
       const np = EntityProperties.of(p.handle, p.layerName, insert.properties().color, p.lineTypeName, p.lineWeightMm);
       np.sxfColorCode = p.sxfColorCode;
@@ -306,7 +309,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       // 描画全体が失敗したので、1 つずつ足す。
       if (e instanceof CadInsert && blocks[e.blockName()]) for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) result.push(x);
       else {
-        const tp = (pt) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
+        const tp = (pt: Point2D) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
         if (e instanceof CadLine) {
           result.push(new CadLine(tp(e.startPt), tp(e.endPt), resolveByBlock(e._props)));
         } else if (e instanceof CadCircle) {
@@ -326,7 +329,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const rotDeg = Math.atan2(sin, cos) * 180 / Math.PI;
           const isx = insert.xScale(), isy = insert.yScale();
           const mirrored = isx * isy < 0;
-          const mapAng = (a) => Math.atan2(isy * Math.sin(a * Math.PI / 180), isx * Math.cos(a * Math.PI / 180)) * 180 / Math.PI + rotDeg;
+          const mapAng = (a: number) => Math.atan2(isy * Math.sin(a * Math.PI / 180), isx * Math.cos(a * Math.PI / 180)) * 180 / Math.PI + rotDeg;
           const sa = mapAng(e.sa);
           const ea = mirrored ? sa - (e.ea - e.sa) : sa + (e.ea - e.sa);
           // 【修正 v0.89】第6引数 isClockwise を渡し忘れており、ブロック内の
@@ -337,7 +340,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else if (e instanceof CadPolyline) {
           // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する
           const bsign = (insert.xScale() * insert.yScale() < 0) ? -1 : 1;
-          result.push(new CadPolyline(e.verticesArr.map(v => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props)));
+          result.push(new CadPolyline(e.verticesArr.map((v: { point: Point2D; bulge: number }) => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props)));
         } else if (e instanceof CadText) {
           {
             const nt = new CadText(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
@@ -368,7 +371,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else if (e instanceof CadHatch) {
           const newAngle = e.ang + Math.atan2(sin, cos) * 180 / Math.PI;
           const newScale = e.scl * Math.abs(insert.xScale());
-          result.push(new CadHatch(e.boundariesArr.map(loop => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props)));
+          result.push(new CadHatch(e.boundariesArr.map((loop: Point2D[]) => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props)));
         } else if (e instanceof CadDimension) {
           // 【修正 0.209】寸法の向き (ang) は弧度で持っている。度を足していたので、回したブロックの中の寸法が別の向きになっていた
           const newAngle = e.ang + Math.atan2(sin, cos);
