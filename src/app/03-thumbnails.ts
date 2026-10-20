@@ -220,7 +220,7 @@ export const MdRender = {
   HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
   OK_URL: /^(https?:|mailto:)/i,
   md: null,
-  // markdown-it を一度だけ用意する (id="qd-markdown-it" の script が window.QdMarkdownIt を置く)
+  // markdown-it を一度だけ用意する (src/common/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
   engine() {
     if (MdRender.md) return MdRender.md;
     const lib = (window as any).QdMarkdownIt;
