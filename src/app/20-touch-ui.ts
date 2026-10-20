@@ -39,6 +39,16 @@ import { StatusBar, ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolde
 //     共通キー優先) を ⚙ の設定 (#settings-pop) へ移す。要素は作り直さず
 //     移すだけなので、id とイベントはそのまま働く。
 // =================================================================================================
+// 【追加 0.337】型。指の操作の受け口 (表示ごと。TouchUI.gesture の説明を参照)
+interface GestureAdapter {
+  ready(): boolean; fitted(): boolean; canSwipe?(): boolean;
+  pan(dx: number, dy: number): void; zoomAt(x: number, y: number, f: number): void; fit(): void;
+}
+/** いまの指の操作 (n: 指の本数。1 本: 始めた位置 sx・sy と前の位置 lx・ly、lock は swipe か pan。2 本: 中心 cx・cy と指の間 d) */
+interface TouchGesture {
+  n: number; sx?: number; sy?: number; lx?: number; ly?: number; t0?: number; lock?: string | null; moved?: boolean;
+  cx?: number; cy?: number; d?: number;
+}
 const TouchUI_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
@@ -81,13 +91,13 @@ const TouchUI_ = {
     window.addEventListener('resize', schedule);
     layout(); TouchUI.refresh();
   },
-  visibleControl(el) {
+  visibleControl(el: HTMLElement | null) {
     if (!el || el.hidden || !el.getClientRects().length) return false;
     if (el.closest('#sidebar') && (document.body.classList.contains('tree-hidden') ||
         (document.body.classList.contains('tree-drawer') && !document.body.classList.contains('tree-open')))) return false;
     return getComputedStyle(el).visibility !== 'hidden';
   },
-  bindMenuKeys(pop, trigger, close) {
+  bindMenuKeys(pop: HTMLElement, trigger: HTMLElement, close: () => void) {
     pop.addEventListener('keydown', e => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       e.stopPropagation();
@@ -96,15 +106,15 @@ const TouchUI_ = {
       if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Backspace'].includes(e.key)) { e.preventDefault(); return; }
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
       e.preventDefault();
-      const buttons = Array.from(pop.querySelectorAll('button:not([hidden]):not(:disabled)'));
+      const buttons = Array.from(pop.querySelectorAll<HTMLElement>('button:not([hidden]):not(:disabled)'));
       if (!buttons.length) return;
-      const i = buttons.indexOf(document.activeElement);
+      const i = buttons.indexOf(document.activeElement as HTMLElement);
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 :
         (i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
       (buttons[next] as any).focus();
     });
     pop.addEventListener('focusout', e => {
-      if (e.relatedTarget && !pop.contains(e.relatedTarget) && e.relatedTarget !== trigger) close();
+      if (e.relatedTarget && !pop.contains(e.relatedTarget as Node) && e.relatedTarget !== trigger) close();
     });
   },
   openSearch() {
@@ -258,7 +268,7 @@ const TouchUI_ = {
   arrangeToolbar() {
     const dock = document.getElementById('view-dock');
     const pop = document.getElementById('settings-pop');
-    const groupOf = id => { const el = document.getElementById(id); return el ? el.closest('.tb-group') : null; };
+    const groupOf = (id: string) => { const el = document.getElementById(id); return el ? el.closest('.tb-group') : null; };
     // 右下の操作盤: サムネイルの列数 / 拡大縮小・合わせ方 / PDF の表示方式 / レイヤ
     const cols = groupOf('tb-cols-dec');
     const zoom = groupOf('tb-fit-both');
@@ -273,7 +283,7 @@ const TouchUI_ = {
     if (pdf) dock.appendChild(pdf);
     dock.appendChild(layer);
     // 設定: 背景色 / ホイールの向き / ツールバーの大きさ / 共通キー優先
-    const row = (label, node, note) => {
+    const row = (label: string, node: Node | null, note?: string) => {
       if (!node) return;
       const r = document.createElement('div');
       r.className = 'set-row';
@@ -371,12 +381,12 @@ const TouchUI_ = {
       menu.innerHTML = items.map(it => it ? '<button type="button" role="menuitem" data-v="' + it[0] + '">' + it[1] + '</button>'
         : '<div class="zm-sep" role="separator"></div>').join('');
       // 使えない合わせ方は薄くする (元のボタンが無効なとき)
-      const src = { both: 'tb-fit-both', width: 'tb-fit-width', height: 'tb-fit-height', '1': 'tb-zoom-100' };
+      const src: Record<string, string> = { both: 'tb-fit-both', width: 'tb-fit-width', height: 'tb-fit-height', '1': 'tb-zoom-100' };
       document.body.appendChild(menu);
       const close = () => { menu.hidden = true; rb.setAttribute('aria-expanded', 'false'); };
       TouchUI.closeZoomMenu = close;
       TouchUI.bindMenuKeys(menu, rb, close);
-      let anchorRect = null;
+      let anchorRect: DOMRect | null = null;
       const position = () => {
         const r = rb.getBoundingClientRect(), margin = 8, gap = 6;
         anchorRect = r;
@@ -419,7 +429,7 @@ const TouchUI_ = {
           });
           // 区切りは、前後に見える項目があるときだけ
           menu.querySelectorAll('.zm-sep').forEach((sp: any) => {
-            const vis = el => { while (el && (el.hidden || el.classList.contains('zm-sep'))) el = el.nextElementSibling; return el; };
+            const vis = (el: any) => { while (el && (el.hidden || el.classList.contains('zm-sep'))) el = el.nextElementSibling; return el; };
             const prevVis = (() => { let el: any = sp.previousElementSibling; while (el && el.hidden) el = el.previousElementSibling; return el && !el.classList.contains('zm-sep'); })();
             const nx = vis(sp.nextElementSibling);
             sp.hidden = !(prevVis && nx && !nx.classList.contains('zm-sep'));
@@ -608,7 +618,7 @@ const TouchUI_ = {
     }
   },
   // 今の表示の倍率。{ scale: 1 = 100%, mode: 'both'|'width'|'height'|null }。出せないときは null。
-  zoomState() {
+  zoomState(): { scale: number; mode: string | null; rel?: boolean; textPx?: number } | null {   // 【0.337】型
     const s = PdfPane.session;
     if (s && s.pdf) return { scale: s.scale, mode: s.fitMode || null };
     const kind = currentViewKind();
@@ -617,7 +627,7 @@ const TouchUI_ = {
       const nw = el.naturalWidth;
       if (!nw || !r.w) return null;
       const st = AppState.imgState, k = r.w / nw;
-      const near = (a, b) => Math.abs(a - b) < 0.005 * Math.max(1, b);
+      const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * Math.max(1, b);
       let mode = null;
       // 【変更 0.213】回しているときも、回したあとの見た目で合わせ方を判定する
       if (near(st.scale, ImageView.fitScale('both'))) mode = 'both';
@@ -656,7 +666,7 @@ const TouchUI_ = {
     if (z) {
       const p = z.scale * 100;
       const pct = (p < 10 ? p.toFixed(1) : String(Math.round(p))) + '%';
-      const name = { both: '全体', width: '幅', height: '高さ' }[z.mode];
+      const name = ({ both: '全体', width: '幅', height: '高さ' } as Record<string, string>)[z.mode];
       if (z.textPx) t = '文字 ' + z.textPx + 'px';            // 【追加 0.211】
       else if (z.rel) t = z.mode === 'both' ? '全体' : '全体の ' + pct;   // 【追加 0.211】図面
       else t = name ? name + ' · ' + pct : pct;
@@ -753,7 +763,7 @@ const TouchUI_ = {
     const kind = currentViewKind();
     document.body.classList.toggle('view-gallery', kind === 'gallery');   // 【追加 0.210】端の ◀ ▶ を一覧で隠す
     const zoomBtn = document.getElementById('tb-fit-both') as HTMLButtonElement;
-    const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+    const show = (id: string, on: boolean) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('dock-cols', kind === 'gallery');
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
@@ -784,7 +794,7 @@ const TouchUI_ = {
     let hidden = false;
     try { hidden = localStorage.getItem(TouchUI.TREE_KEY) === '1'; } catch (e) {}
     document.body.classList.toggle('tree-hidden', hidden);
-    const applyMode = (initial) => {
+    const applyMode = (initial: boolean) => {
       TouchUI.drawer = !!(mq && mq.matches);
       document.body.classList.toggle('tree-drawer', TouchUI.drawer);
       // 引き出し式になった最初は、ツリーを出しておく (何も選べない画面にしない)
@@ -809,7 +819,7 @@ const TouchUI_ = {
     TouchUI.syncTreeButton();
     TouchUI.relayout();
   },
-  setDrawerOpen(open) {
+  setDrawerOpen(open: boolean) {
     document.body.classList.toggle('tree-open', !!open);
     TouchUI.syncTreeButton();
   },
@@ -845,7 +855,7 @@ const TouchUI_ = {
     const chain = [];
     let id = f.id, guard = 0;
     while (id && guard++ < 200) { chain.unshift(id); id = parentFolderId(id); }
-    const label = (nid) => {
+    const label = (nid: string) => {
       const idx = AppState.fileIdMap.has(nid) ? AppState.fileIdMap.get(nid) : -1;
       const d = idx >= 0 ? AppState.files[idx] : null;
       return StatusBar._label(nid) || (d && d.name) || nid;
@@ -868,7 +878,7 @@ const TouchUI_ = {
   initResizer() {
     const rz = document.getElementById('resizer-h');
     const side = document.getElementById('sidebar');
-    let drag = null, lastTap = 0;
+    let drag: { id: number; x: number; w: number } | null = null, lastTap = 0;
     rz.addEventListener('dblclick', () => TouchUI.toggleTree());
     rz.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
@@ -885,7 +895,7 @@ const TouchUI_ = {
       const max = Math.max(240, window.innerWidth - 260);
       side.style.width = Math.min(max, Math.max(160, drag.w + e.clientX - drag.x)) + 'px';
     });
-    const end = (e) => {
+    const end = (e: PointerEvent) => {
       if (!drag || drag.id !== e.pointerId) return;
       const moved = Math.abs(e.clientX - drag.x) > 4;
       drag = null;
@@ -956,17 +966,17 @@ const TouchUI_ = {
   //   canSwipe() … 内容が横に収まっているか (このときだけ横スワイプでファイルを送る)。
   //                無ければ fitted() で代える
   //   pan(dx, dy) / zoomAt(clientX, clientY, 倍率) / fit()
-  gesture(el, ad) {
+  gesture(el: HTMLElement | null, ad: GestureAdapter) {
     if (!el) return;
-    const pts = new Map();
-    let g = null;          // 今の操作
+    const pts = new Map<number, { x: number; y: number }>();
+    let g: TouchGesture | null = null;          // 今の操作
     let lastTap = { t: 0, x: 0, y: 0 };
     const SLOP = 10, SWIPE = 70, DOUBLE_MS = 320;
     const center = () => {
       const a = Array.from(pts.values());
       return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
     };
-    const startOne = (p, lock) => ({ n: 1, sx: p.x, sy: p.y, lx: p.x, ly: p.y, t0: Date.now(), lock, moved: false });
+    const startOne = (p: { x: number; y: number }, lock: string | null): TouchGesture => ({ n: 1, sx: p.x, sy: p.y, lx: p.x, ly: p.y, t0: Date.now(), lock, moved: false });
     const resetSwipe = () => { el.style.translate = ''; };
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' || !ad.ready()) return;
@@ -1010,7 +1020,7 @@ const TouchUI_ = {
         g.lx = e.clientX; g.ly = e.clientY;
       }
     });
-    const up = (e) => {
+    const up = (e: PointerEvent) => {
       if (e.pointerType !== 'touch' || !pts.has(e.pointerId)) return;
       const p = pts.get(e.pointerId);
       pts.delete(e.pointerId);
