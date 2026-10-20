@@ -1,6 +1,9 @@
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
+import type { SxfFeature, SxfLookup } from './04-sxf-hatch';
+/** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
+type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
 // =================================================================================================
 export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // -------------------------------------------------------------------------------------------------
@@ -30,16 +33,16 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
     [12.0, -3.0]
   ];
   // -------------------------------------------------------------------------------------------------
-  static lineTypeName(code) {
+  static lineTypeName(code: number) {
     return (code >= 1 && code <= SxfConstants.LINE_TYPE_NAMES.length) ? SxfConstants.LINE_TYPE_NAMES[code - 1] : "";
   }
   // -------------------------------------------------------------------------------------------------
-  static lineTypePattern(code) {
+  static lineTypePattern(code: number) {
     return (code >= 1 && code <= SxfConstants.LINE_TYPE_PATTERNS.length) ? SxfConstants.LINE_TYPE_PATTERNS[code - 1] : null;
   }
   // -------------------------------------------------------------------------------------------------
   static buildLineTypeMap() {
-    const map = {};
+    const map: Record<string, any> = {};
     for (let i = 0; i < SxfConstants.LINE_TYPE_PATTERNS.length; i++) {
       if (SxfConstants.LINE_TYPE_PATTERNS[i] !== null) {
         map[SxfConstants.LINE_TYPE_NAMES[i]] = SxfConstants.LINE_TYPE_PATTERNS[i];
@@ -50,7 +53,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // -------------------------------------------------------------------------------------------------
   // SXF/ISO 128系の9種の線幅(mm)。mathacad の LINE_WIDTHS と一致させる。
   static LINE_WIDTHS = [0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 1.40, 2.00];
-  static lineWidthMm(code) {
+  static lineWidthMm(code: number) {
     return (code >= 1 && code <= SxfConstants.LINE_WIDTHS.length) ? SxfConstants.LINE_WIDTHS[code - 1] : 0.25;
   }
   // -------------------------------------------------------------------------------------------------
@@ -58,12 +61,12 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // プレーンオブジェクトだったりし(SFC経路=オブジェクト、P21経路=Map)、
   // Map に対して obj[key] 参照をしていたため P21 ではレイヤ名が常に解決できず
   // 数値文字列("1","2"…)になっていた。両方を受け付ける共通アクセサにする。
-  static lookup(container, key) {
+  static lookup(container: SxfLookup | null | undefined, key: number | string) {
     if (!container) return undefined;
-    if (typeof container.get === 'function') return container.get(key);
-    return container[key];
+    if (typeof (container as Map<number | string, string>).get === 'function') return (container as Map<number | string, string>).get(key);
+    return (container as Record<string, string>)[key];
   }
-  static propsForEntity(layerCode, colorCode, ltCode, lwCode, layerNames, userColors) {
+  static propsForEntity(layerCode: number, colorCode: number, ltCode: number, lwCode: number, layerNames: SxfLookup, userColors: SxfLookup) {
     const layerName = SxfConstants.lookup(layerNames, layerCode) || String(layerCode);
     const color = SxfConstants.resolveColor(colorCode, userColors);
     const lineType = SxfConstants.lineTypeName(ltCode);
@@ -80,21 +83,21 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // 含むSFCで文字色などが化けていた。また userColors の値が "rgb(r,g,b)"
   // 形式だったため CadRenderer.resolveDisplayColor() の #rrggbb 判定を
   // 通らず、白背景上で見えない色の補正が効かなかった。hex に統一する。
-  static resolveColor(code, userColors) {
+  static resolveColor(code: number, userColors: SxfLookup) {
     if (code >= 1 && code <= 16) return SxfConstants.colorByIndex(code);
     const v = SxfConstants.lookup(userColors, code);
     if (v) return v;
     return '#000000';
   }
-  static rgbToHex(r, g, b) {
-    const c = (v) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
+  static rgbToHex(r: number, g: number, b: number) {
+    const c = (v: number) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
     return '#' + c(r) + c(g) + c(b);
   }
   // -------------------------------------------------------------------------------------------------
   // JIS Z 8312 / SXF Ver.3.1 の16色定義(1-16)。mathacad の PREDEFINED_COLORS と
   // 完全一致させる(9-16の拡張色はCSS近似色ではなく規格値そのものを用いる)。
-  static colorByIndex(idx) {
-    const map = {
+  static colorByIndex(idx: number) {
+    const map: Record<number, string> = {
       1: '#000000', // Black
       2: '#ff0000', // Red
       3: '#00ff00', // Green
@@ -118,14 +121,14 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
 // =================================================================================================
 export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer, fileName) {
+  static async parse(buffer: ArrayBuffer, fileName: string) {
     const text = SfcReader.decodeText(buffer);
     const features = SfcReader.extractFeatures(text);
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる
     return SxfFeatureParser.convert(features);
   }
   // -------------------------------------------------------------------------------------------------
-  static decodeText(buffer) {
+  static decodeText(buffer: ArrayBuffer) {
     const u8arr = new Uint8Array(buffer);
     if (u8arr.length >= 3 && u8arr[0] === 0xEF && u8arr[1] === 0xBB && u8arr[2] === 0xBF) {
       return new TextDecoder('utf-8').decode(u8arr.subarray(3));
@@ -141,8 +144,8 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
   static SXF_COMMENT_SUFFIXES = ['SXF3.1*/', 'SXF3*/', 'SXF*/'];
   static SXF_FEATURE_PATTERN = /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s;
-  static extractFeatures(text) {
-    const features = [];
+  static extractFeatures(text: string): SxfFeature[] {
+    const features: SxfFeature[] = [];
     const dataStart = text.indexOf('DATA;');
     if (dataStart < 0) return features;
     const dataSection = text.substring(dataStart);
@@ -211,7 +214,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     return features;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseParams(s) {
+  static parseParams(s: string): string[] {
     const result = [];
     let depth = 0,
       current = '',
@@ -281,14 +284,14 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
 export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   static ARC_SEGMENTS = 32;
   // -------------------------------------------------------------------------------------------------
-  static convert(features, headerVars?) {
-    const layers = {
+  static convert(features: SxfFeature[], headerVars?: Record<string, any>) {
+    const layers: Record<string, CadLayer> = {
       '0': CadLayer.defaultLayer()
     };
-    const blocks = {};
-    const layerNames = {};
+    const blocks: Record<string, CadBlock> = {};
+    const layerNames: Record<string, string> = {};
     const layerNameList = [];
-    const userColors = {};
+    const userColors: Record<string, string> = {};
     let sheetWidth = 0,
       sheetHeight = 0;
     for (const f of features) {
@@ -341,7 +344,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // mathacad/reader/sxf/SxfFeatureParser.java の process() に相当し、
     // 以前はこれらが一切実装されておらずSFC/SXFファイルでブロック・ハッチ・
     // 複合曲線が丸ごと欠落していた。
-    const entityMap = {};
+    const entityMap: Record<string, CadEntity> = {};
     const extraEntities = [];
     const sfigOrgs = [],
       sfigLocates = [],
@@ -352,7 +355,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // 部分図・複合曲線・作図部品の数だけ全走査が走っていた。
     const featureIdIndex = new Map();
     featureIds.forEach((id, i) => { if (!featureIdIndex.has(id)) featureIdIndex.set(id, i); });
-    const featureIdxOf = (id) => { const v = featureIdIndex.get(id); return v === undefined ? -1 : v; };
+    const featureIdxOf = (id: number) => { const v = featureIdIndex.get(id); return v === undefined ? -1 : v; };
     for (const f of features) {
       try {
         if (f.name === 'sfig_org_feature') {
@@ -473,7 +476,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
     // エンティティ一覧を構築(ブロック・複合曲線のメンバーは除外)
-    const entities = [];
+    const entities: CadEntity[] = [];
     for (const idStr in entityMap) {
       const id = parseInt(idStr);
       if (!blockMembers.has(id) && !compositeCurveMembers.has(id)) {
@@ -482,7 +485,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
     entities.push(...extraEntities);
     // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
-    const locatedBlockNames = new Set();
+    const locatedBlockNames = new Set<string>();
     for (const loc of sfigLocates) {
       try {
         const ps = loc.params;
@@ -541,7 +544,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   // -------------------------------------------------------------------------------------------------
   // 孤立ブロック(どのsfig_locate_featureからも参照されないsfig_org_feature)の
   // 中身を、用紙範囲から大きく外れない場合に限って直接エンティティへ取り込む。
-  static appendOrphanBlocks(entities, blocks, locatedBlockNames, sheetWidth, sheetHeight) {
+  static appendOrphanBlocks(entities: CadEntity[], blocks: Record<string, CadBlock>, locatedBlockNames: Set<string>, sheetWidth: number, sheetHeight: number) {
     const hasSheet = sheetWidth > 0 && sheetHeight > 0;
     const marginX = hasSheet ? sheetWidth : 0;
     const marginY = hasSheet ? sheetHeight : 0;
@@ -568,7 +571,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   /**
    * Parses a geometric feature into a CadEntity, or returns null for non-geometric features.
    */
-  static parseGeometricFeature(name, ps, layerNames, userColors) {
+  static parseGeometricFeature(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
     const n = name.toLowerCase();
     // mathacad: point_marker_feature は layer,color,x,y の4パラメータのみ(線種・線幅は1,1固定)。
     // 以前はここが'point_feature'という誤った名前になっており、実際のSXFフィーチャー名
@@ -812,10 +815,10 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   // 以前は寸法種別ごとに固定インデックス(ps[12]/ps[15]など)で文字列を
   // 読んでいたため、角度寸法では文字列の代わりに数値パラメータ('0.000000')が
   // 描画され、しかも文字高を読まないので巨大表示になっていた。
-  static parseDimTextTail(ps, fbX, fbY) {
+  static parseDimTextTail(ps: string[], fbX: number, fbY: number) {
     const i = ps.length - 10;
     if (i < 0) return { txt: '', x: fbX, y: fbY, h: NaN, rot: NaN };
-    const num = (k) => {
+    const num = (k: number) => {
       const v = SxfFeatureParser.parseDouble(ps[k]);
       return isFinite(v) ? v : NaN;
     };
@@ -832,7 +835,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     };
   }
   // mathacad/reader/sxf/SxfFeatureParser.java の parseLinearDim() 相当。
-  static parseLinearDim(ps, layerNames, userColors) {
+  static parseLinearDim(ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
     if (ps.length < 8) return null;
     let x1, y1, x2, y2, fp1x, fp1y, fp2x, fp2y,
       dimText = "",
@@ -876,7 +879,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     return new CadDimension("", new Point2D((x1 + x2) / 2, (y1 + y2) / 2), new Point2D(textX, textY), new Point2D(fp1x, fp1y), new Point2D(fp2x, fp2y), 0, dimText, measurement, NaN,
       SxfConstants.propsForEntity(SxfFeatureParser.parseInt(ps[0]), SxfFeatureParser.parseInt(ps[1]), SxfFeatureParser.parseInt(ps[2]), SxfFeatureParser.parseInt(ps[3]), layerNames, userColors), textH, textRot);
   }
-  static parseMultiEntityExtras(name, ps, layerNames, userColors) {
+  static parseMultiEntityExtras(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
     const n = name.toLowerCase();
     if ((n === 'leader_feature' || n === 'label_feature') && ps.length >= 15) {
       const layer = SxfFeatureParser.parseInt(ps[0]);
@@ -921,17 +924,17 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     return [];
   }
   // -------------------------------------------------------------------------------------------------
-  static stripQuotes(s) {
+  static stripQuotes(s: string) {
     s = s.trim();
     if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
     return s;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseInt(s) {
+  static parseInt(s: string) {
     return parseInt(SxfFeatureParser.stripQuotes(s));
   }
   // -------------------------------------------------------------------------------------------------
-  static parseDouble(s) {
+  static parseDouble(s: string) {
     return parseFloat(SxfFeatureParser.stripQuotes(s));
   }
   // -------------------------------------------------------------------------------------------------
@@ -939,7 +942,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
    * Removes quotes and decodes STEP escape sequences.
    * Used for text content (not numeric parameters).
    */
-  static unquote(s) {
+  static unquote(s: string) {
     return SxfFeatureParser.decodeStepString(SxfFeatureParser.stripQuotes(s));
   }
   // -------------------------------------------------------------------------------------------------
@@ -949,7 +952,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
    * - \X\XX → ISO 8859-1 single byte
    * - '' → ' (STEP quote escaping)
    */
-  static decodeStepString(s) {
+  static decodeStepString(s: string) {
     if (s.indexOf('\\') < 0 && s.indexOf("''") < 0) return s;
     let sb = '';
     let i = 0;
@@ -981,14 +984,14 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     return sb;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseDoubleList(s) {
+  static parseDoubleList(s: string) {
     s = SxfFeatureParser.stripQuotes(s.trim());
     if (s.startsWith('(')) s = s.slice(1);
     if (s.endsWith(')')) s = s.slice(0, -1);
     return s.split(',').map(p => parseFloat(p.trim())).filter(v => !isNaN(v));
   }
   // -------------------------------------------------------------------------------------------------
-  static parseIntList(s) {
+  static parseIntList(s: string) {
     s = SxfFeatureParser.stripQuotes(s.trim());
     if (s.startsWith('(')) s = s.slice(1);
     if (s.endsWith(')')) s = s.slice(0, -1);
@@ -1003,7 +1006,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  static resolveLayerCode(layerStr, layerNames) {
+  static resolveLayerCode(layerStr: string, layerNames: Record<string, string>) {
     const n = parseInt(layerStr);
     if (!isNaN(n)) return n;
     for (const code in layerNames) {
@@ -1013,7 +1016,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   }
   // ---- Composite curve vertex helpers ----
   // -------------------------------------------------------------------------------------------------
-  static appendVertex(allVertices, pt) {
+  static appendVertex(allVertices: SxfVertex[], pt: Point2D) {
     if (allVertices.length === 0) {
       allVertices.push(new CadPolyline.Vertex(pt));
     } else {
@@ -1024,7 +1027,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static appendVertices(allVertices, newVerts) {
+  static appendVertices(allVertices: SxfVertex[], newVerts: SxfVertex[]) {
     if (newVerts.length === 0) return;
     if (allVertices.length === 0) {
       allVertices.push(...newVerts);
@@ -1036,7 +1039,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static appendArcVertices(allVertices, arc) {
+  static appendArcVertices(allVertices: SxfVertex[], arc: CadArc) {
     const sa0 = arc.startAngle() * Math.PI / 180;
     let ea = arc.endAngle() * Math.PI / 180;
     // 【修正 v0.89】時計回り円弧(isCw)を考慮していなかったため、複合曲線に
@@ -1056,7 +1059,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static appendCircleVertices(allVertices, circle) {
+  static appendCircleVertices(allVertices: SxfVertex[], circle: CadCircle) {
     const step = 2 * Math.PI / SxfFeatureParser.ARC_SEGMENTS;
     for (let j = 0; j <= SxfFeatureParser.ARC_SEGMENTS; j++) {
       const a = step * j;
@@ -1067,7 +1070,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static appendEllipseVertices(allVertices, ellipse) {
+  static appendEllipseVertices(allVertices: SxfVertex[], ellipse: CadEllipse) {
     let sa = ellipse.startParam(),
       ea = ellipse.endParam();
     if (ea <= sa) ea += 2 * Math.PI;

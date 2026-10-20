@@ -16,7 +16,7 @@ import { P21Ap202Parser, P21Reader } from './03-p21';
 /** SXF の番号から名前・色を引く表 (Map か、番号をキーにしたオブジェクト)。【追加 0.310】型 */
 export type SxfLookup = Map<number | string, string> | Record<string, string>;
 /** SXF のフィーチャー 1 つ (名前と、文字のままの引数) */
-export interface SxfFeature { name: string; params: string[]; }
+export interface SxfFeature { id?: number; name: string; params: string[]; }   // id は SFC のフィーチャ番号
 
 export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (parseHatchFeature 相当)
   static parseHatchFeature(f: SxfFeature, entityMap: Map<number, CadEntity>, layerNames: SxfLookup, userColors: SxfLookup): CadHatch | null {
