@@ -7,8 +7,16 @@ import { FileTypeConfig } from './11-file-types-records';
 import { PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
 import { TiffPager, currentViewKind } from './16-layers-pages';
 import { StatusBar } from './18-nav-status';
+import type { FileRec } from './02-app-state';
+import type { OfficeInfo } from './06-preview';
+// 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、
+// orig*: 元の style・display・visibility (表示に戻すときに使う))
+interface SvgLayer {
+  el: Element[]; loose?: boolean; name?: string; kind?: string; visible?: boolean; count?: number; key?: string;
+  origStyle?: (string | null)[]; origDisplay?: (string | null)[]; origVis?: (string | null)[];
+}
 export const FileInfo = {
-  fmt(bytes) {
+  fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / 1024 / 1024).toFixed(2) + ' MB';
@@ -16,7 +24,7 @@ export const FileInfo = {
   // 【追加 0.257】一太郎の「シート」と数の行 (0.253・0.249 の行を切り出した)。シートを切り替えたときは
   // replaceJtdRows で、属性の中のこの行だけを差し替える (Claude のコードレビュー_0256 の C2。0.256 は開いたときのまま)
   JTD_TAGS: ['シート', '文字数', 'ルビ', '表', '改ページ', '文字のある枠', '画像', '文字枠・図形'],
-  jtdRows(c) {
+  jtdRows(c: OfficeInfo) {
     let html = '';
     if (c.jtdSheets && c.jtdSheets.length > 1) {   // 【追加 0.253】シート
       const k = c.jtdCurrent || 0;
@@ -24,7 +32,7 @@ export const FileInfo = {
         (k === c.jtdActive ? ' (一太郎で開いたときのシート)' : ' (一太郎で開いたときは ' + (c.jtdActive + 1) + ' 枚目「' + c.jtdSheets[c.jtdActive] + '」)'));
     }
     if (c.stats) {   // 【追加 0.249】jtdviewer.html の「文書の情報」に合わせる
-      const st = c.stats, nf = (v) => Number(v || 0).toLocaleString('ja-JP');
+      const st = c.stats, nf = (v: unknown) => Number(v || 0).toLocaleString('ja-JP');
       html += FileInfo.row('文字数', nf(st.chars) + ' 字 (空白を除く本文)');
       html += FileInfo.row('ルビ', nf(st.ruby) + ' 箇所');
       html += FileInfo.row('表', nf(st.tables) + ' 個');
@@ -36,26 +44,26 @@ export const FileInfo = {
     }
     return html;
   },
-  replaceJtdRows(c) {
+  replaceJtdRows(c: OfficeInfo) {
     const attrEl = document.getElementById('overlay-attr');
     if (!attrEl || !c || c.format !== 'jtd') return;
-    const tagOf = (r) => { const t = r.querySelector('.attr-tag'); return t ? t.textContent : ''; };
+    const tagOf = (r: Element) => { const t = r.querySelector('.attr-tag'); return t ? t.textContent : ''; };
     const rows = Array.from(attrEl.children).filter(r => r.classList.contains('attr-row'));
     const k = rows.findIndex(r => tagOf(r) === '表示の範囲');   // 一太郎の行はこの行の直後に並ぶ
     if (k < 0) return;
-    const old = [];
+    const old: Element[] = [];
     for (let j = k + 1; j < rows.length && FileInfo.JTD_TAGS.includes(tagOf(rows[j])); j++) old.push(rows[j]);
     rows[k].insertAdjacentHTML('afterend', safeSanitize(FileInfo.jtdRows(c)));
     old.forEach(r => r.remove());
   },
-  row(tag, val) {
+  row(tag: string, val: unknown) {
     if (val === undefined || val === null || val === '') return '';
     return `<div class="attr-row"><span class="attr-tag">${escapeHtml(String(tag))}</span> ${escapeHtml(String(val))}</div>`;
   },
-  async head(file, n) {
+  async head(file: Blob, n: number) {
     return new Uint8Array(await file.slice(0, n).arrayBuffer());
   },
-  ascii(u8, from, len) {
+  ascii(u8: Uint8Array, from: number, len: number) {
     let s = '';
     for (let i = from; i < Math.min(u8.length, from + len); i++) s += String.fromCharCode(u8[i]);
     return s;
@@ -73,7 +81,7 @@ export const FileInfo = {
   // 目当てに軽く辿れば十分で、汎用のバイナリDXFパーサは要らない。
   // 想定と違う並びに出会ったら例外にせず null を返す(表示が1行
   // 増えないだけで、他の属性表示には影響しない)。
-  binaryDxfAcadVer(u8) {
+  binaryDxfAcadVer(u8: Uint8Array) {
     let pos = 22; // シグネチャ22バイトの直後から
     let sawAcadVerTag = false;
     for (let i = 0; i < 20 && pos + 2 <= u8.length; i++) {
@@ -88,7 +96,7 @@ export const FileInfo = {
     return null;
   },
   // ---- 文字コードの推定 ------------------------------------------------------------------
-  detectCharset(u8) {
+  detectCharset(u8: Uint8Array) {
     if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'UTF-8 (BOM付き)';
     if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'UTF-16LE (BOM付き)';
     if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'UTF-16BE (BOM付き)';
@@ -107,7 +115,7 @@ export const FileInfo = {
     }
   },
   // ---- 形式ごとの情報 --------------------------------------------------------------------
-  async describeFormat(fileData) {
+  async describeFormat(fileData: FileRec) {
     const file = fileData.file;
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
     const u8 = await FileInfo.head(file, 4096);
@@ -135,7 +143,7 @@ export const FileInfo = {
       // 【追加 0.142】sfz / p2z は ZIP 圧縮された SXF。書庫の情報を先に
       // 出してから、中身を展開して従来と同じ HEADER の読み方をする。
       // 展開に失敗しても書庫の情報だけは出す (何が入っているかは見える)。
-      let sxfBytes = u8;
+      let sxfBytes: Uint8Array = u8;
       let innerKind = ext;
       const isZipped = (ext === 'sfz' || ext === 'p2z') &&
         u8.length >= 2 && u8[0] === 0x50 && u8[1] === 0x4B;
@@ -190,7 +198,7 @@ export const FileInfo = {
       // 符号化されている。日本語は \X2\<UTF-16 の 16 進>\X0\ になり、
       // そのまま出すと「\X2\FF2130DE…\X0\.p21」と見えてしまう。
       // 解析部が図形の文字に使っているデコーダをそのまま使う。
-      const stepStr = (v) => {
+      const stepStr = (v: string | null | undefined) => {
         if (v == null) return v;
         try {
           if (typeof SxfFeatureParser !== 'undefined' &&
@@ -301,7 +309,7 @@ export const FileInfo = {
     } else if (FileTypeConfig.office.exts.includes(ext)) {
       // 【追加 0.178】Excel・Word: 表示のときに読んだ概要 (文書のプロパティ) を出す
       const c = OfficeView.infoCache.get(file);
-      const fmtName = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
+      const fmtName: Record<string, string> = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
         docx: 'Word 文書 (Office Open XML)', doc: 'Word 97-2003 文書', pptx: 'PowerPoint プレゼンテーション (Office Open XML)',
         jtd: '一太郎文書' };   // 【追加 0.247】
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
@@ -332,12 +340,12 @@ export const FileInfo = {
   // まだ読み込んでいない場合に取れないので、ファイル自身から求める。
   // 同じファイルを何度も読まないよう結果を控えておく。
   // Fileを鍵にして、別の成果品の同一IDや遅れて完了した旧処理を分離する。
-  _pxCache: new WeakMap(),
-  async pixelSize(fileData) {
+  _pxCache: new WeakMap<Blob, { w: number; h: number }>(),
+  async pixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     if (!fileData || !fileData.file) return null;
     const key = fileData.file;
     if (FileInfo._pxCache.has(key)) return FileInfo._pxCache.get(key);
-    let r = null;
+    let r: { w: number; h: number } | null = null;
     try {
       r = await FileInfo._readPixelSize(fileData);
     } catch (e) {
@@ -346,7 +354,7 @@ export const FileInfo = {
     if (r) FileInfo._pxCache.set(key, r);
     return r;
   },
-  async _readPixelSize(fileData) {
+  async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
     const f = fileData.file;
     if (ext === 'png') {
@@ -394,14 +402,14 @@ export const FileInfo = {
     return null;
   },
   // 「123 万画素」表記。カタログ等で使われる丸め方に合わせる。
-  megaPixels(w, h) {
+  megaPixels(w: number, h: number) {
     const mp = (w * h) / 10000;
     if (mp >= 100) return Math.round(mp) + ' 万画素';
     if (mp >= 10) return mp.toFixed(1) + ' 万画素';
     return Math.round(w * h / 1000) / 10 + ' 万画素';
   },
-  acadVer(code) {
-    const m = {
+  acadVer(code: string) {
+    const m: Record<string, string> = {
       'AC1006': 'R10', 'AC1009': 'R11/R12', 'AC1012': 'R13', 'AC1014': 'R14',
       'AC1015': '2000/2000i/2002', 'AC1018': '2004/2005/2006',
       'AC1021': '2007/2008/2009', 'AC1024': '2010/2011/2012',
@@ -410,7 +418,7 @@ export const FileInfo = {
     return m[code] || '不明';
   },
   // ---- EXIF ------------------------------------------------------------------------------
-  async exifHtml(fileData) {
+  async exifHtml(fileData: FileRec) {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
     const isJpeg = ['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext);
     const isTiff = ['tif', 'tiff'].includes(ext);
@@ -427,7 +435,7 @@ export const FileInfo = {
     }
   },
   // ---- まとめ ----------------------------------------------------------------------------
-  async html(fileData) {
+  async html(fileData: FileRec) {
     if (!fileData || !fileData.file) return '';
     const f = fileData.file;
     let html = '<div class="attr-row attr-header">ファイル属性</div>';
@@ -448,7 +456,7 @@ export const FileInfo = {
 //  ・IFD0 / ExifIFD / GPSIFD の主要タグのみを人間可読な形にして返す
 // =================================================================================================
 export const Exif = {
-  TAGS: {
+  TAGS: <Record<number, string>>{
     0x010F: 'メーカー', 0x0110: '機種', 0x0112: '向き(Orientation)',
     0x011A: 'X解像度', 0x011B: 'Y解像度', 0x0128: '解像度単位',
     0x0131: 'ソフトウェア', 0x0132: '更新日時', 0x013B: '作成者',
@@ -459,12 +467,12 @@ export const Exif = {
     0x9207: '測光モード', 0x9209: 'フラッシュ', 0xA405: '35mm換算焦点距離',
     0xA434: 'レンズ'
   },
-  GPS_TAGS: {
+  GPS_TAGS: <Record<number, string>>{
     0x0001: 'GPS緯度(N/S)', 0x0002: 'GPS緯度', 0x0003: 'GPS経度(E/W)',
     0x0004: 'GPS経度', 0x0005: 'GPS高度基準', 0x0006: 'GPS高度',
     0x0012: 'GPS測地系', 0x001D: 'GPS日付'
   },
-  fromJpeg(buf) {
+  fromJpeg(buf: ArrayBuffer): Record<string, any> | null {
     const dv = new DataView(buf);
     if (dv.getUint16(0) !== 0xFFD8) return null;
     let off = 2;
@@ -482,10 +490,10 @@ export const Exif = {
     }
     return null;
   },
-  fromTiff(buf) {
+  fromTiff(buf: ArrayBuffer) {
     return Exif._readTiff(new DataView(buf), 0);
   },
-  _readTiff(dv, base) {
+  _readTiff(dv: DataView, base: number): Record<string, any> | null {
     if (base + 8 > dv.byteLength) return null;
     const b0 = dv.getUint8(base), b1 = dv.getUint8(base + 1);
     let le;
@@ -494,17 +502,17 @@ export const Exif = {
     else return null;
     if (dv.getUint16(base + 2, le) !== 42) return null;
     const ifd0 = dv.getUint32(base + 4, le);
-    const out = {};
+    const out: Record<string, any> = {};
     const sub: any = Exif._readIfd(dv, base, base + ifd0, le, Exif.TAGS, out);
     if (sub.exif) Exif._readIfd(dv, base, base + sub.exif, le, Exif.TAGS, out);
     if (sub.gps) {
-      const g = {};
+      const g: Record<string, any> = {};
       Exif._readIfd(dv, base, base + sub.gps, le, Exif.GPS_TAGS, g);
       Exif._formatGps(g, out);
     }
     return out;
   },
-  _readIfd(dv, base, off, le, dict, out) {
+  _readIfd(dv: DataView, base: number, off: number, le: boolean, dict: Record<number, string>, out: Record<string, any>) {
     const links: any = {};
     if (off + 2 > dv.byteLength) return links;
     const count = dv.getUint16(off, le);
@@ -523,8 +531,8 @@ export const Exif = {
     }
     return links;
   },
-  _value(dv, base, entry, type, num, le) {
-    const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+  _value(dv: DataView, base: number, entry: number, type: number, num: number, le: boolean) {
+    const sizes: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
     const sz = sizes[type];
     if (!sz) return null;
     const total = sz * num;
@@ -542,7 +550,7 @@ export const Exif = {
       }
       return s2.trim();
     }
-    const vals = [];
+    const vals: number[] = [];
     for (let i = 0; i < num && i < 8; i++) {
       const q = p + i * sz;
       if (q + sz > dv.byteLength) break;
@@ -560,9 +568,9 @@ export const Exif = {
     }
     return vals.length === 1 ? vals[0] : vals;
   },
-  _pretty(tag, v) {
+  _pretty(tag: number, v: any) {
     if (tag === 0x0112) {
-      return { 1: '通常', 3: '180°回転', 6: '時計回り90°', 8: '反時計回り90°' }[v] || v;
+      return ({ 1: '通常', 3: '180°回転', 6: '時計回り90°', 8: '反時計回り90°' } as Record<number, string>)[v] || v;
     }
     if (tag === 0x829A) return (v < 1 && v > 0) ? ('1/' + Math.round(1 / v) + ' 秒') : (v + ' 秒');
     if (tag === 0x829D) return 'F' + (Math.round(v * 10) / 10);
@@ -571,8 +579,8 @@ export const Exif = {
     if (typeof v === 'number') return Math.round(v * 10000) / 10000;
     return v;
   },
-  _formatGps(g, out) {
-    const dms = (a) => Array.isArray(a) ? (a[0] + a[1] / 60 + a[2] / 3600) : a;
+  _formatGps(g: Record<string, any>, out: Record<string, any>) {
+    const dms = (a: any) => Array.isArray(a) ? (a[0] + a[1] / 60 + a[2] / 3600) : a;
     if (g['GPS緯度'] !== undefined) {
       const lat = dms(g['GPS緯度']);
       const ref = g['GPS緯度(N/S)'] || 'N';
@@ -616,29 +624,29 @@ export const Svgz = {
   // 【変更 0.251】覚えるのは新しい順に CACHE_MAX 件だけ (File → 約束)。0.250 は WeakMap で、鍵の File を
   // データセットが持ち続けるため、展開した中身が全部残っていた (コードレビュー_0250 の R2)。
   // 一覧の縮小画像・関連の帯・信憑性確認は覚えずに展開する (toSvg の第 2 引数を false にする)。
-  cache: new Map(),
+  cache: new Map<Blob, Promise<File>>(),
   CACHE_MAX: 3,
-  isName(name) {
+  isName(name: string | null | undefined) {
     return /\.svgz$/i.test(String(name || ''));
   },
-  isGzip(u8) {
+  isGzip(u8: Uint8Array | null | undefined) {
     return !!u8 && u8.length >= 2 && u8[0] === 0x1F && u8[1] === 0x8B;
   },
   // 【追加 0.279】ファイルの先頭が gzip の印か (拡張子が .svg の gzip を見分ける。コードレビュー_0277 の R3)
-  async sniffGzip(file) {
+  async sniffGzip(file: Blob) {
     try { return Svgz.isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())); } catch (e) { return false; }
   },
   // 先頭が SVG の文書らしいか (UTF-16 の BOM も見る)
   // 【変更 0.251】先頭 64 KB まで見る。0.250 は 4 KB で、長い注記や DOCTYPE の後に <svg が来る SVG を断っていた (R10)
   HEAD_BYTES: 65536,
-  looksSvg(u8) {
+  looksSvg(u8: Uint8Array) {
     const head = u8.subarray(0, Svgz.HEAD_BYTES);
     let enc = 'utf-8';
     if (head.length >= 2 && head[0] === 0xFF && head[1] === 0xFE) enc = 'utf-16le';
     else if (head.length >= 2 && head[0] === 0xFE && head[1] === 0xFF) enc = 'utf-16be';
     return /<svg[\s>:]/i.test(new TextDecoder(enc).decode(head));
   },
-  toSvg(file, remember = true) {
+  toSvg(file: File, remember = true): Promise<File> {
     let p = Svgz.cache.get(file);
     if (p) {
       Svgz.cache.delete(file);   // 新しい側へ並べ直す
@@ -656,14 +664,14 @@ export const Svgz = {
     return p;
   },
   // 【追加 0.251】一覧の縮小画像は 1 件ずつ展開する (見えている分を一度に展開しない。R5)
-  thumbTail: Promise.resolve(),
+  thumbTail: Promise.resolve() as Promise<unknown>,
   // 【変更 0.257】stale: 順番が来たときにもう要らなければ展開せずに AbortError で断る (0251 の N2)
-  thumb(file, stale) {
+  thumb(file: File, stale?: () => boolean): Promise<File> {
     const p = Svgz.thumbTail.then(() => (stale && stale()) ? Promise.reject(new DOMException('', 'AbortError')) : Svgz.toSvg(file, false));
     Svgz.thumbTail = p.then(() => {}, () => {});
     return p;
   },
-  async _toSvg(file) {
+  async _toSvg(file: File): Promise<File> {
     const name = String(file.name || 'image.svgz').replace(/z$/i, '') || 'image.svg';
     const opt = { type: 'image/svg+xml', lastModified: file.lastModified || Date.now() };
     const head = new Uint8Array(await file.slice(0, Svgz.HEAD_BYTES).arrayBuffer());
@@ -672,7 +680,7 @@ export const Svgz = {
       throw new Error('gzip で圧縮した SVG ではありません (gzip の印 1F 8B で始まらず、SVG の文書でもありません)。');
     }
     if (typeof DecompressionStream !== 'function') throw new Error('このブラウザは gzip の展開に対応していないため、SVGZ を開けません。');
-    const chunks = [];
+    const chunks: Uint8Array[] = [];
     let total = 0;
     try {
       const reader = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
@@ -690,7 +698,7 @@ export const Svgz = {
       if (e && e.svgzReason) throw e;
       throw new Error('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。');
     }
-    const blob = new Blob(chunks, opt);
+    const blob = new Blob(chunks as Uint8Array<ArrayBuffer>[], opt);
     if (!Svgz.looksSvg(new Uint8Array(await blob.slice(0, Svgz.HEAD_BYTES).arrayBuffer()))) {
       throw new Error('gzip は展開できましたが、中身が SVG ではありません。');
     }
@@ -726,10 +734,10 @@ export const Svgz = {
 // =================================================================================================
 export const SvgLayers = {
   MAX_BYTES: 256 * 1024 * 1024,
-  doc: null,
-  layers: [],     // { el: [要素], name, kind, visible, count, origStyle: [..] }
+  doc: null as Document | null,
+  layers: [] as SvgLayer[],     // { el: [要素], name, kind, visible, count, origStyle: [..] }
   seq: 0,
-  img: null,
+  img: null as HTMLImageElement | null,
   active() {
     return !!SvgLayers.doc && SvgLayers.layers.length >= 2 && currentViewKind() === 'image';
   },
@@ -739,12 +747,12 @@ export const SvgLayers = {
     SvgLayers.layers = [];
     SvgLayers.img = null;
   },
-  isSvgFile(fileData) {
+  isSvgFile(fileData: FileRec) {
     const ext = String(fileData.name || '').split('.').pop().toLowerCase();
     return ext === 'svg' || ext === 'svgz';   // 【変更 0.250】svgz (load は gzip を展開して読む)
   },
   // 写真・電子小黒板・注釈のどれらしいか (名前・id・class から)
-  classify(s) {
+  classify(s: string) {
     const t = String(s || '').toLowerCase();
     if (!t) return '';
     if (/kokuban|blackboard|black_board|chalk|board|黒板|こくばん/.test(t)) return '電子小黒板';
@@ -752,25 +760,25 @@ export const SvgLayers = {
     if (/photo|picture|pict|shashin|写真|背景|background|\bbg\b|image|img/.test(t)) return '写真';
     return '';
   },
-  _isHidden(el) {
+  _isHidden(el: Element) {
     if (el.getAttribute('display') === 'none' || el.getAttribute('visibility') === 'hidden') return true;
     const st = el.getAttribute('style') || '';
     return /(^|;)\s*display\s*:\s*none/i.test(st) || /(^|;)\s*visibility\s*:\s*hidden/i.test(st);
   },
-  findLayers(root) {
+  findLayers(root: Element) {
     const SVG = 'http://www.w3.org/2000/svg';
     const SKIP = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'script', 'symbol', 'clipPath', 'mask',
       'linearGradient', 'radialGradient', 'pattern', 'filter', 'marker', 'font', 'font-face', 'cursor', 'view']);
     const GROUP = new Set(['g', 'svg', 'image', 'use', 'a', 'switch']);
-    const kids = (el) => Array.from(el.children).filter((c: any) => c.namespaceURI === SVG && !SKIP.has(c.localName));
+    const kids = (el: Element) => Array.from(el.children).filter((c: any) => c.namespaceURI === SVG && !SKIP.has(c.localName));
     let list = kids(root);
     for (let d = 0; d < 3 && list.length === 1 && (list[0] as any).localName !== 'image' && (list[0] as any).localName !== 'use'; d++) {
       const inner = kids(list[0]);
       if (inner.filter((c: any) => GROUP.has(c.localName)).length < 2 && inner.length < 2) break;
       list = inner;
     }
-    const out = [];
-    const loose = [];
+    const out: SvgLayer[] = [];
+    const loose: Element[] = [];
     for (const el of list) {
       if (GROUP.has((el as any).localName)) out.push({ el: [el] });
       else loose.push(el);
@@ -788,7 +796,7 @@ export const SvgLayers = {
       const hint = L.loose ? '' : [label, e.getAttribute('id'), e.getAttribute('class'), e.getAttribute('data-layer'),
         e.getAttribute('data-type')].filter(Boolean).join(' ');
       // J-COMSIA の決まった id (同会の SVG ビューワが見ている名前。見本 2 社とも同じ)
-      const DCP = { dcp_org_img: '写真', dcp_chalkboard_img: '電子小黒板', dcp_annotation: '注釈' };
+      const DCP: Record<string, string> = { dcp_org_img: '写真', dcp_chalkboard_img: '電子小黒板', dcp_annotation: '注釈' };
       const dcp = L.loose ? '' : (DCP[e.getAttribute('id')] || '');
       if (dcp) label = '';
       let kind = dcp || SvgLayers.classify(hint);
@@ -827,14 +835,14 @@ export const SvgLayers = {
   // ファイルを使っていた。電子納品の写真は P0000001.JPG のように名前が重なりやすく、
   // 別の写真を正しい画像のように出しうる。見つからないときは埋め込まない (画像は出ない)。
   // 大文字・小文字は区別しない (Windows で作られ、.JPG と .jpg が混ざるため)。
-  async inlineExternal(doc, fileData, stale) {
+  async inlineExternal(doc: Document, fileData: FileRec, stale: () => boolean) {
     const XL = 'http://www.w3.org/1999/xlink';
     const imgs = Array.from(doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image'));
     const base = String((fileData.file && fileData.file.customPath) || fileData.name || '').split('/');
     base.pop();
-    let index = null;   // 小文字にした完全なパス → ファイル (要るときに 1 回だけ作る)
+    let index: Map<string, FileRec> = null;   // 小文字にした完全なパス → ファイル (要るときに 1 回だけ作る)
     let n = 0;
-    const urls = new Map();   // 【追加 0.280】File → data: URL
+    const urls = new Map<Blob, string | null>();   // 【追加 0.280】File → data: URL
     let total = 0;
     for (const im of imgs) {
       const href = (im as any).getAttribute('href') || (im as any).getAttributeNS(XL, 'href') || '';
@@ -865,9 +873,9 @@ export const SvgLayers = {
       if (url === undefined) {
         if (total + hit.file.size > 256 * 1024 * 1024) continue;
         total += hit.file.size;
-        url = await new Promise((res) => {
+        url = await new Promise<string | null>((res) => {
           const r = new FileReader();
-          r.onload = () => res(r.result);
+          r.onload = () => res(r.result as string);
           r.onerror = () => res(null);
           r.readAsDataURL(hit.file);
         });
@@ -881,13 +889,13 @@ export const SvgLayers = {
     }
     return n;
   },
-  async load(fileData, img, token) {
+  async load(fileData: FileRec, img: HTMLImageElement, token: number) {
     SvgLayers.dispose();
     const seq = SvgLayers.seq;
     const stale = () => isPreviewStale(token) || seq !== SvgLayers.seq;
     const file = fileData.file;
     if (!file || file.size > SvgLayers.MAX_BYTES) return false;
-    let doc = null;
+    let doc: Document = null;
     try {
       // 【変更 0.251】.svgz は閲覧で展開したもの (Svgz が覚えている) を読む。0.250 は圧縮したままの File を
       // 読み直してもう一度展開し、レイヤが無くても描き直していた (コードレビュー_0250 の R3)
@@ -924,9 +932,9 @@ export const SvgLayers = {
     if (inlined) SvgLayers.render();
     return true;
   },
-  _apply(L) {
+  _apply(L: SvgLayer) {
     L.el.forEach((x, i) => {
-      const strip = (s) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')
+      const strip = (s: string | null) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')
         .replace(/(^|;)\s*visibility\s*:\s*hidden\s*(!important)?\s*(?=;|$)/gi, '$1').replace(/^[;\s]+|[;\s]+$/g, '');
       const base = strip(L.origStyle[i]);
       if (L.visible) {
@@ -950,15 +958,15 @@ export const SvgLayers = {
   },
   // ---- レイヤパネルの受け口 (図面と同じ形) ----
   infos() {
-    return SvgLayers.layers.map(L => ({ key: L.key, name: L.name, visible: L.visible, count: null, hex: null }));
+    return SvgLayers.layers.map(L => ({ key: L.key, name: L.name, visible: L.visible, count: null as number | null, hex: null as string | null }));
   },
-  setVisible(key, on) {
+  setVisible(key: string, on: boolean) {
     const L = SvgLayers.layers.find(x => x.key === key);
     if (!L) return;
     L.visible = !!on;
     SvgLayers.render();
   },
-  setAll(on, onlyKey) {
+  setAll(on: boolean, onlyKey?: string) {
     for (const L of SvgLayers.layers) L.visible = (onlyKey !== undefined) ? (L.key === onlyKey) : !!on;
     SvgLayers.render();
   },

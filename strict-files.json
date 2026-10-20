@@ -56,6 +56,7 @@
     "src/app/08-folder-scan.ts",
     "src/app/03-thumbnails.ts",
     "src/app/06-preview.ts",
-    "src/app/01-cad-renderer.ts"
+    "src/app/01-cad-renderer.ts",
+    "src/app/15-file-info.ts"
   ]
 }
