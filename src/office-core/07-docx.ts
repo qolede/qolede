@@ -1,4 +1,42 @@
 import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude';
+import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
+// 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
+export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }
+export interface WTab { pos: number; val: string | null; leader: string | null; }
+/** 段落の書式 (w:pPr を読んだもの。長さは twip) */
+export interface WPPr {
+  jc?: string | null; indL?: number; indR?: number; indF?: number; indLC?: number; indFC?: number; indRC?: number;
+  spB?: number; spA?: number; spBL?: number; spAL?: number; line?: number; lineRule?: string; autoB?: boolean; autoA?: boolean;
+  numId?: string | null; ilvl?: number; pbb?: boolean; ctxSp?: boolean; snap?: boolean; shd?: string | null;
+  bdr?: Record<string, WBorder>; tabs?: Map<number, WTab>; outline?: number | null; textDir?: string | null;
+}
+/** 文字の書式 (w:rPr を読んだもの。f* は書体、f*T はテーマの書体、sz は半ポイント。_css は作った CSS の控え) */
+export interface WRPr {
+  fA?: string | null; fAT?: string | null; fH?: string | null; fHT?: string | null; fE?: string | null; fET?: string | null;
+  b?: boolean; i?: boolean; caps?: boolean; smallCaps?: boolean; strike?: boolean; dstrike?: boolean; vanish?: boolean;
+  color?: string | null; sz?: number; hl?: string | null; u?: string | null; uColor?: string | null; shd?: string | null;
+  va?: string | null; em?: string | null; spacing?: number; pos?: number; bdr?: WBorder | null; w?: number; _css?: string;
+}
+/** スタイル 1 つ (cond は表の条件付き書式: 見出し行・縞模様など) */
+export interface WStyle {
+  type: string | null; basedOn: string | null; pPr: Element | null; rPr: Element | null; tblPr: Element | null; tcPr: Element | null;
+  cond: Map<string, { pPr: Element | null; rPr: Element | null; tblPr: Element | null; tcPr: Element | null; trPr: Element | null }>; name: string;
+}
+/** 表のスタイルを継承の順に重ねたもの */
+export interface WTableStyle {
+  tblPr: Element[]; tcPr: Element[]; pPr: WPPr; rPr: WRPr;
+  cond: Map<string, { pPr: WPPr; rPr: WRPr; tblPr: Element[]; tcPr: Element[] }>;
+}
+/** 箇条書きの 1 段 */
+export interface WLvl {
+  start: number; fmt: string; text: string; suff: string; restart: number | null; isLgl: boolean; jc: string | null;
+  pPr: Element | null; rPr: Element | null;
+}
+interface WNum { abs: string | null; ov: Map<number, { start: number | null; lvl: WLvl | null }>; }
+/** 行の高さを決めるのに使うセクションの値 (文書グリッド) */
+interface WSectGrid { grid?: { pitch?: number; type?: string } | null; }
+/** 中身を流し込む先 (表のセルの中など、改ページしない流れ) */
+export interface WFlow { cur: { notes: any[] } | null; append(el: Node, keep?: boolean): void; breakPage(): void; }
 // -------------------------------------------------------------------------------------------------
 // Word 文書 (docx / docm / dotx) を読んで描く
 //
@@ -10,12 +48,12 @@ import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff
 // 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
 // -------------------------------------------------------------------------------------------------
 export const TW = 20;                              // 1pt = 20 twip
-export const twPx = (t) => ptToPx(t / TW);
-export const HIGHLIGHT = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
+export const twPx = (t: number) => ptToPx(t / TW);
+export const HIGHLIGHT: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
   darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000',
   darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000', white: '#FFFFFF' };
 // Symbol / Wingdings の私用領域の文字 → 見た目の近い Unicode
-export const SYM_MAP = {
+export const SYM_MAP: Record<string, Record<number, string>> = {
   symbol: { 0xB7: '•', 0xA7: '♣', 0xA8: '♦', 0xA9: '♥', 0xAA: '♠', 0xAE: '→', 0xAC: '←', 0xAD: '↑', 0xAF: '↓', 0xB0: '°', 0xB1: '±',
     0xB4: '×', 0xB8: '÷', 0xD7: '⋅', 0xE0: '◊', 0xA3: '≤', 0xB3: '≥', 0xB9: '≠', 0xBA: '≡', 0xBB: '≈', 0xA5: '∞', 0xD6: '√',
     0xE5: '∑', 0xF2: '∫', 0xB6: '∂', 0xC6: '∅', 0xCE: '∈', 0xDE: '⇒', 0xDB: '⇔', 0xB2: '″', 0xA2: '′', 0x2D: '−', 0x2A: '∗' },
@@ -24,7 +62,7 @@ export const SYM_MAP = {
     0xFD: '☒', 0xFE: '☑', 0x4A: '☺', 0x4C: '☹', 0x46: '☞', 0x2A: '✉', 0x28: '☎', 0x3F: '✍', 0x41: '✌', 0x43: '👍' }
 };
 export const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
-export function mapSymbol(font, code) {
+export function mapSymbol(font: string | null, code: number) {
   const fn = (font || '').toLowerCase();
   let c = code >= 0xF000 && code <= 0xF0FF ? code - 0xF000 : code;
   if (/wingdings/.test(fn)) return SYM_MAP.wingdings[c] || '•';
@@ -42,32 +80,32 @@ export const AIUEO = 'アイウエオカキクケコサシスセソタチツテ�
 export const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
 export const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
 export const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ';
-export function kanjiNum(n, legal) {
+export function kanjiNum(n: number, legal: boolean): string {
   const D = legal ? ['〇', '壱', '弐', '参', '四', '伍', '六', '七', '八', '九'] : ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   if (n <= 0) return D[0];
-  const units = [[10000, '万'], [1000, '千'], [100, '百'], [10, legal ? '拾' : '十']];
+  const units: [number, string][] = [[10000, '万'], [1000, '千'], [100, '百'], [10, legal ? '拾' : '十']];
   let s = '';
   for (const [u, ch] of units) {
-    const q = Math.floor(n / (u as any));
-    if (q) { s += (q === 1 && u !== 10000 ? '' : (u === 10000 ? kanjiNum(q, legal) : D[q])) + ch; n %= (u as any); }
+    const q = Math.floor(n / u);
+    if (q) { s += (q === 1 && u !== 10000 ? '' : (u === 10000 ? kanjiNum(q, legal) : D[q])) + ch; n %= u; }
   }
   if (n) s += D[n];
   return s;
 }
-export function roman(n) {
+export function roman(n: number) {
   if (n <= 0 || n >= 4000) return String(n);
-  const t = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  const t: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
   let s = '';
-  for (const [v, c] of t) while (n >= v) { s += c; n -= (v as any); }
+  for (const [v, c] of t) while (n >= v) { s += c; n -= v; }
   return s;
 }
-export function letters(n) {
+export function letters(n: number) {
   if (n <= 0) return '';
   n = Math.min(n, 780);   // 【修正 0.185】Word と同じく ZZ…(30 文字) まで。大きな開始番号で巨大な文字列を作っていた
   const ch = String.fromCharCode(65 + (n - 1) % 26);
   return ch.repeat(Math.floor((n - 1) / 26) + 1);
 }
-export function fmtListNum(n, fmt) {
+export function fmtListNum(n: number, fmt: string) {
   switch (fmt) {
     case 'decimalZero': return n < 10 ? '0' + n : String(n);
     case 'upperRoman': return roman(n);
@@ -99,9 +137,9 @@ export function fmtListNum(n, fmt) {
 }
 
 // ---- 書式の読み取り ------------------------------------------------------------------------------
-export function readPPr(el, P0) {
+export function readPPr(el: Element | null, P0: WPPr): WPPr {
   if (!el) return P0;
-  const P = Object.assign({}, P0);
+  const P: WPPr = Object.assign({}, P0);
   for (const c of kids(el)) {
     switch (c.localName) {
       case 'jc': P.jc = at(c, 'val'); break;
@@ -117,7 +155,7 @@ export function readPPr(el, P0) {
         break;
       }
       case 'spacing': {
-        const g = (n) => at(c, n);
+        const g = (n: string) => at(c, n);
         if (g('before') !== null) P.spB = num(g('before'), 0);
         if (g('after') !== null) P.spA = num(g('after'), 0);
         if (g('beforeLines') !== null) P.spBL = num(g('beforeLines'), 0);
@@ -138,13 +176,13 @@ export function readPPr(el, P0) {
       case 'snapToGrid': P.snap = onOff(c); break;
       case 'shd': { const fl = at(c, 'fill'); P.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
       case 'pBdr': {
-        const b = Object.assign({}, P.bdr || {});
+        const b: Record<string, WBorder> = Object.assign({}, P.bdr || {});
         for (const k of kids(c)) b[k.localName] = readBorder(k);
         P.bdr = b;
         break;
       }
       case 'tabs': {
-        const t = new Map(P.tabs || []);
+        const t = new Map<number, WTab>(P.tabs || []);
         for (const tb of kids(c, 'tab')) {
           const pos = num(at(tb, 'pos'), 0), v = at(tb, 'val');
           if (v === 'clear') t.delete(pos); else t.set(pos, { pos, val: v, leader: at(tb, 'leader') });
@@ -158,13 +196,13 @@ export function readPPr(el, P0) {
   }
   return P;
 }
-export function readBorder(el) {
+export function readBorder(el: Element | null): WBorder | null {
   if (!el) return null;
   const v = at(el, 'val');
   if (!v || v === 'nil' || v === 'none') return { none: true };
   return { val: v, sz: num(at(el, 'sz'), 4), color: hex6(at(el, 'color')) || '#000000', space: num(at(el, 'space'), 0) };
 }
-export function wBorderCss(b) {
+export function wBorderCss(b: WBorder | null | undefined) {
   if (!b || b.none) return 'none';
   let w = Math.max(0.5, b.sz / 8);
   let style = 'solid';
@@ -174,13 +212,13 @@ export function wBorderCss(b) {
   else if (b.val === 'thick') w = Math.max(w, 1.5);
   return w + 'pt ' + style + ' ' + (b.color || '#000000');
 }
-export function readRPr(el, R0) {
+export function readRPr(el: Element | null, R0: WRPr): WRPr {
   if (!el) return R0;
-  const R = Object.assign({}, R0);
+  const R: WRPr = Object.assign({}, R0);
   for (const c of kids(el)) {
     switch (c.localName) {
       case 'rFonts': {
-        const g = (n) => at(c, n);
+        const g = (n: string) => at(c, n);
         if (g('ascii')) { R.fA = g('ascii'); R.fAT = null; }
         if (g('hAnsi')) { R.fH = g('hAnsi'); R.fHT = null; }
         if (g('eastAsia')) { R.fE = g('eastAsia'); R.fET = null; }
@@ -214,31 +252,31 @@ export function readRPr(el, R0) {
 
 export class DocxDoc {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare z: any;
-  declare info: any;
-  declare urls: any;
-  declare partCache: Map<any, any>;
-  declare part: any;
-  declare doc: any;
-  declare rels: Map<any, any>;
-  declare theme: any;
-  declare defTab: any;
+  declare z: OfficeZip;
+  declare info: { urls: OfficeUrls };
+  declare urls: OfficeUrls;
+  declare partCache: Map<string, { doc: Document; rels: Map<string, OfficeRel> } | null>;
+  declare part: string;
+  declare doc: Document;
+  declare rels: Map<string, OfficeRel>;
+  declare theme: OfficeTheme;
+  declare defTab: number;
   declare evenOdd: boolean;
-  declare notes: { fn: Map<any, any>; en: Map<any, any>; fnRels: any; enRels: any; };
-  declare media: { get(part: any): Promise<any>; };
-  declare defP: any;
-  declare defR: any;
-  declare styles: Map<any, any>;
-  declare defParaStyle: any;
-  declare defTableStyle: any;
-  declare cacheP: Map<any, any>;
-  declare cacheR: Map<any, any>;
-  declare cacheT: Map<any, any>;
-  declare abs: Map<any, any>;
-  declare nums: Map<any, any>;
-  declare counters: Map<any, any>;
-  declare numStarted: Set<any>;
-  constructor(z, info) {
+  declare notes: { fn: Map<string, Element>; en: Map<string, Element>; fnRels: Map<string, OfficeRel> | null; enRels: Map<string, OfficeRel> | null; };
+  declare media: OfficeMedia;
+  declare defP: WPPr;
+  declare defR: WRPr;
+  declare styles: Map<string, WStyle>;
+  declare defParaStyle: string | null;
+  declare defTableStyle: string | null;
+  declare cacheP: Map<string, WPPr>;
+  declare cacheR: Map<string, WRPr>;
+  declare cacheT: Map<string, WTableStyle>;
+  declare abs: Map<string, { lvls: Map<number, WLvl>; link: string | null }>;
+  declare nums: Map<string, WNum>;
+  declare counters: Map<string, number[]>;
+  declare numStarted: Set<string>;
+  constructor(z: OfficeZip, info: { urls: OfficeUrls }) {
     this.z = z;
     this.info = info;
     this.urls = info.urls;
@@ -253,7 +291,7 @@ export class DocxDoc {
     if (!doc) throw new OfficeError('文書の本体 (document.xml) が見つかりませんでした。');
     this.doc = doc;
     this.rels = await readRels(z, this.part);
-    const rel = (t) => relOfType(this.rels, t);
+    const rel = (t: string) => relOfType(this.rels, t);
     const thr = rel('theme');
     this.theme = parseTheme(thr ? await z.xml(thr.target) : null);
     const st = rel('styles');
@@ -270,19 +308,19 @@ export class DocxDoc {
       this.evenOdd = !!onOff(all(sd, 'evenAndOddHeaders')[0]);
     }
     this.notes = { fn: new Map(), en: new Map(), fnRels: null, enRels: null };
-    for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']]) {
+    for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']] as ['fn' | 'en', string][]) {
       const r = rel(type);
       if (!r) continue;
       const nd = await z.xml(r.target);
       if (!nd) continue;
       for (const n of kids(nd.documentElement)) this.notes[k].set(at(n, 'id'), n);
-      this.notes[k + 'Rels'] = await readRels(z, r.target);
+      this.notes[(k + 'Rels') as 'fnRels' | 'enRels'] = await readRels(z, r.target);
     }
     this.media = makeMedia(z, this.urls);
   }
 
   // ---- スタイル --------------------------------------------------------------------------------
-  parseStyles(doc) {
+  parseStyles(doc: Document | null) {
     this.defP = {};
     this.defR = { sz: 21 };
     this.styles = new Map();
@@ -300,7 +338,7 @@ export class DocxDoc {
     for (const s of kids(doc.documentElement, 'style')) {
       const id = at(s, 'styleId');
       const type = at(s, 'type');
-      const cond = new Map();
+      const cond: WStyle['cond'] = new Map();
       for (const c of kids(s, 'tblStylePr')) cond.set(at(c, 'type'), { pPr: kid(c, 'pPr'), rPr: kid(c, 'rPr'), tblPr: kid(c, 'tblPr'), tcPr: kid(c, 'tcPr'), trPr: kid(c, 'trPr') });
       this.styles.set(id, { type, basedOn: at(kid(s, 'basedOn'), 'val'), pPr: kid(s, 'pPr'), rPr: kid(s, 'rPr'), tblPr: kid(s, 'tblPr'), tcPr: kid(s, 'tcPr'), cond,
         name: at(kid(s, 'name'), 'val') || '' });
@@ -309,9 +347,9 @@ export class DocxDoc {
       if (isDef && type === 'table') this.defTableStyle = id;
     }
   }
-  chain(id) {
-    const out = [];
-    const seen = new Set();
+  chain(id: string | null) {
+    const out: WStyle[] = [];
+    const seen = new Set<string>();
     while (id && this.styles.has(id) && !seen.has(id) && out.length < 32) {
       seen.add(id);
       const s = this.styles.get(id);
@@ -320,7 +358,7 @@ export class DocxDoc {
     }
     return out;
   }
-  styleP(id) {
+  styleP(id: string | null): WPPr {
     if (!id) return {};
     let P = this.cacheP.get(id);
     if (!P) {
@@ -330,7 +368,7 @@ export class DocxDoc {
     }
     return P;
   }
-  styleR(id) {
+  styleR(id: string | null): WRPr {
     if (!id) return {};
     let R = this.cacheR.get(id);
     if (!R) {
@@ -341,7 +379,7 @@ export class DocxDoc {
     return R;
   }
   // 表のスタイル: 表全体の設定と、条件付きの書式 (見出し行・縞模様など)
-  styleT(id) {
+  styleT(id: string | null): WTableStyle | null {
     if (!id) return null;
     let T = this.cacheT.get(id);
     if (T) return T;
@@ -365,13 +403,13 @@ export class DocxDoc {
   }
 
   // ---- 箇条書きの番号 -------------------------------------------------------------------------
-  parseNumbering(doc) {
+  parseNumbering(doc: Document | null) {
     this.abs = new Map();
     this.nums = new Map();
     this.counters = new Map();
     this.numStarted = new Set();
     if (!doc) return;
-    const readLvl = (l) => ({
+    const readLvl = (l: Element): WLvl => ({
       start: num(at(kid(l, 'start'), 'val'), 1),
       fmt: at(kid(l, 'numFmt'), 'val') || 'decimal',
       text: kid(l, 'lvlText') ? (at(kid(l, 'lvlText'), 'val') || '') : '',
@@ -383,12 +421,12 @@ export class DocxDoc {
       rPr: kid(l, 'rPr')
     });
     for (const a of kids(doc.documentElement, 'abstractNum')) {
-      const lv = new Map();
+      const lv = new Map<number, WLvl>();
       for (const l of kids(a, 'lvl')) lv.set(num(at(l, 'ilvl'), 0), readLvl(l));
       this.abs.set(at(a, 'abstractNumId'), { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
     }
     for (const n of kids(doc.documentElement, 'num')) {
-      const ov = new Map();
+      const ov: WNum['ov'] = new Map();
       for (const o of kids(n, 'lvlOverride')) {
         const so = kid(o, 'startOverride'), l = kid(o, 'lvl');
         ov.set(num(at(o, 'ilvl'), 0), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
@@ -396,7 +434,7 @@ export class DocxDoc {
       this.nums.set(at(n, 'numId'), { abs: at(kid(n, 'abstractNumId'), 'val'), ov });
     }
   }
-  lvlOf(numId, ilvl) {
+  lvlOf(numId: string, ilvl: number) {
     const n = this.nums.get(numId);
     if (!n) return null;
     let absId = n.abs;
@@ -415,7 +453,7 @@ export class DocxDoc {
     return lvl ? { lvl, absId, a, ov: o, n } : null;
   }
   // 番号を 1 つ進めて文字を返す
-  nextNumber(numId, ilvl) {
+  nextNumber(numId: string, ilvl: number) {
     const L = this.lvlOf(numId, ilvl);
     if (!L) return null;
     const { lvl, absId, a } = L;
@@ -423,7 +461,7 @@ export class DocxDoc {
     if (!cs) { cs = new Array(9).fill(null); this.counters.set(absId, cs); }
     const key = numId + ':' + ilvl;
     if (L.ov && L.ov.start !== null && !this.numStarted.has(key)) { cs[ilvl] = null; this.numStarted.add(key); }
-    const startOf = (k) => {
+    const startOf = (k: number) => {
       const o = L.n.ov.get(k);
       if (o && o.start !== null) return o.start;
       const l = (o && o.lvl) || a.lvls.get(k);
@@ -438,9 +476,9 @@ export class DocxDoc {
     if (lvl.fmt === 'bullet') {
       const R = readRPr(lvl.rPr, {});
       const font = R.fA || R.fH || '';
-      text = Array.from(text).map((ch: any) => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
+      text = Array.from(text).map(ch => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
     } else {
-      text = text.replace(/%([1-9])/g, (m, d) => {
+      text = text.replace(/%([1-9])/g, (m: string, d: string) => {
         const k = Number(d) - 1;
         const v = cs[k] === null ? startOf(k) : cs[k];
         const l = (L.n.ov.get(k) && L.n.ov.get(k).lvl) || a.lvls.get(k) || lvl;
@@ -451,20 +489,20 @@ export class DocxDoc {
   }
 
   // ---- 書体・文字の大きさ ----------------------------------------------------------------------
-  themeFont(t) {
+  themeFont(t: string | null) {
     if (!t) return null;
     const f = this.theme.fonts;
     if (/^major/.test(t)) return /EastAsia/.test(t) ? f.majorEa : f.majorLatin;
     return /EastAsia/.test(t) ? f.minorEa : f.minorLatin;
   }
-  fontsOf(R) {
+  fontsOf(R: WRPr) {
     const a = (R.fAT ? this.themeFont(R.fAT) : null) || R.fA || R.fH || (R.fHT ? this.themeFont(R.fHT) : null);
     const e = (R.fET ? this.themeFont(R.fET) : null) || R.fE;
     return [a, e];
   }
-  szOf(R) { return (R.sz || 20) / 2; }
+  szOf(R: WRPr) { return (R.sz || 20) / 2; }
   // 行の高さ (pt)。文書グリッド (行数の指定) があれば、その行送りに合わせる。
-  lineHeight(szPt, P, sect, fonts) {
+  lineHeight(szPt: number, P: WPPr, sect: WSectGrid | null | undefined, fonts: (string | null)[]) {
     const rule = P.lineRule || 'auto';
     const line = P.line;
     const nat = szPt * (/游|Yu /.test(fonts.join(' ')) ? 1.73 : (/メイリオ|Meiryo/.test(fonts.join(' ')) ? 1.55 : 1.3));
@@ -472,7 +510,7 @@ export class DocxDoc {
     if (line && rule === 'atLeast') return Math.max(line / TW, gridLh(1));
     const m = (line || 240) / 240;
     return gridLh(m);
-    function gridLh(mult) {
+    function gridLh(mult: number) {
       const g = sect && sect.grid;
       if (g && g.pitch && P.snap !== false && (g.type === 'lines' || g.type === 'linesAndChars' || g.type === 'snapToChars')) {
         const need = Math.max(1, Math.ceil(szPt * 1.25 / g.pitch - 0.01));
@@ -482,8 +520,8 @@ export class DocxDoc {
     }
   }
   // 文字の CSS
-  runCss(R, P, ctx) {
-    const d = [];
+  runCss(R: WRPr, P: WPPr | null, ctx: { sect?: WSectGrid | null }) {
+    const d: string[] = [];
     const fonts = this.fontsOf(R);
     const sz = this.szOf(R);
     const serif = !fonts[1] || /明朝|Mincho/.test(fonts[1] || '');
@@ -493,7 +531,7 @@ export class DocxDoc {
     d.push('font-size:' + fs + 'pt');
     if (R.b) d.push('font-weight:bold');
     if (R.i) d.push('font-style:italic');
-    const deco = [];
+    const deco: string[] = [];
     if (R.u) deco.push('underline');
     if (R.strike || R.dstrike) deco.push('line-through');
     if (deco.length) {
@@ -521,11 +559,11 @@ export class DocxDoc {
   }
 }
 // ---- Word 文書の描画 ------------------------------------------------------------------------------
-export function fieldKind(instr) {
+export function fieldKind(instr: string | null | undefined) {
   const m = /^\s*([A-Za-z]+)/.exec(instr || '');
   return m ? m[1].toUpperCase() : '';
 }
-export function vmlLen(v) {
+export function vmlLen(v: string | null | undefined) {
   const m = /^\s*(-?[\d.]+)\s*(pt|in|cm|mm|px|em|pc)?/i.exec(v || '');
   if (!m) return null;
   const n = Number(m[1]);
@@ -539,25 +577,25 @@ export function vmlLen(v) {
   }
   return n;
 }
-export function vmlStyle(s) {
-  const o = {};
+export function vmlStyle(s: string | null | undefined) {
+  const o: Record<string, string> = {};
   for (const part of String(s || '').split(';')) {
     const i = part.indexOf(':');
     if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
   }
   return o;
 }
-export const VML_COLORS = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
+export const VML_COLORS: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', silver: '#C0C0C0', navy: '#000080', maroon: '#800000', lime: '#00FF00', aqua: '#00FFFF', teal: '#008080',
   fuchsia: '#FF00FF', purple: '#800080', olive: '#808000', window: '#FFFFFF', windowText: '#000000' };
-export function vmlColor(v) {
+export function vmlColor(v: string | null | undefined) {
   if (!v) return null;
   const s = String(v).split(/[\s\[]/)[0].trim();
   if (/^#[0-9a-f]{3}$/i.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
   if (/^#[0-9a-f]{6}$/i.test(s)) return s.toUpperCase();
   return VML_COLORS[s] || VML_COLORS[s.toLowerCase()] || null;
 }
-export function simpleFlow(host) {
+export function simpleFlow(host: HTMLElement): WFlow {
   return { cur: null, append(el) { host.appendChild(el); }, breakPage() {} };
 }
 
