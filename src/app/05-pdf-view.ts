@@ -3,6 +3,8 @@ import { AppState } from './02-app-state';
 import { showPreview } from './07-ref-strip';
 import { PageBar } from './16-layers-pages';
 import { updateNavState } from './18-nav-status';
+import type { FileRec } from './02-app-state';
+import type { PageSource } from './16-layers-pages';
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.110】表示world の世代番号 (プレビュー版)
 //
@@ -19,7 +21,31 @@ import { updateNavState } from './18-nav-status';
 //   ・await をまたいだら isPreviewStale(token) で「まだ自分の番か」を見る
 //   ・window.currentCadRenderer ではなく、処理開始時に掴んだローカルの
 //     renderer に対して描く (グローバルを読み直さない)
-export function isPreviewStale(token) {
+// 【追加 0.336】型。期限付きの処理 (PdfAsync.operation の結果)
+export interface PdfOperation {
+  cancel(error?: any): void; check(): void; wait<T>(value: T | PromiseLike<T>): Promise<T>;
+  pause(): void; resume(): void; finish(): void;
+}
+/** PDFium が描いた絵 (ページ全体を pw×ph 画素・rot 度で描いたときの (x, y) から w×h の部分) */
+interface PdfBuf { canvas: HTMLCanvasElement | null; x: number; y: number; w: number; h: number; pw: number; ph: number; rot: number; }
+/** ページを今の表示に置いたときの位置と大きさ (canvas の画素) */
+interface PdfGeom { kx: number; ky: number; pw: number; ph: number; x0: number; y0: number; devW: number; devH: number; }
+/** 表示中の PDF 1 つ分 (pdf・worker・loadingTask・renderTask は pdf.js と同じ形の窓口のもの。src/pdfium/loader.ts) */
+export interface PdfSession {
+  token: number; fileData: FileRec; request: number; index: number; requestedIndex: number; scale: number;
+  fitMode: string | null; tx: number; ty: number; rot: number; closed: boolean;
+  pdf: any; worker: any; loadingTask: any; renderTask: any; tail: Promise<unknown>;
+  openOperation: PdfOperation | null; renderOperation: PdfOperation | null; shown: boolean; pageError: string | null;
+  clearPageErrorOnSuccess: boolean;
+  buf?: PdfBuf | null; base?: { width: number; height: number } | null;
+  failed?: { phase: string; index: number; key?: string } | null; autoFails?: number; pageSource?: PageSource;
+}
+/** 表示領域いっぱいの canvas (dev は devicePixelContentBox で測った画面の画素) */
+interface PdfView {
+  canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; cssW: number; cssH: number;
+  dev: { w: number; h: number; cssW: number; cssH: number } | null; ro: ResizeObserver | null; ready: Promise<unknown> | null;
+}
+export function isPreviewStale(token: number) {
   return token !== AppState.previewToken;
 }
 // ファイル種別ごとの「主表示の組み立て方」。
@@ -36,8 +62,8 @@ export function isPreviewStale(token) {
 // destroy()だけでは未解決のPromiseが残るため、待機自体も明示的に解除する。
 export const PdfAsync = {
   OPEN_MS: 30000, RENDER_MS: 30000, INFO_MS: 12000, CLEANUP_MS: 1500,
-  operation(ms, message) {
-    let reason = null, rejectStop, timer = null;
+  operation(ms: number, message: string): PdfOperation {
+    let reason: Error | null = null, rejectStop: (e: any) => void, timer: ReturnType<typeof setTimeout> | null = null;
     let remaining = ms, deadline = 0, paused = false, finished = false;
     const stopped = new Promise((_, reject) => { rejectStop = reject; });
     stopped.catch(() => {});
@@ -56,7 +82,7 @@ export const PdfAsync = {
     return {
       cancel,
       check() { if (reason) throw reason; },
-      wait(value) { return Promise.race([Promise.resolve(value), stopped]); },
+      wait<T>(value: T | PromiseLike<T>) { return Promise.race([Promise.resolve(value), stopped]) as Promise<T>; },
       pause() {
         if (reason || finished || paused) return;
         remaining = Math.max(0, deadline - Date.now());
@@ -71,7 +97,7 @@ export const PdfAsync = {
       finish() { finished = true; clearTimeout(timer); }
     };
   },
-  release(task, worker) {
+  release(task: any, worker: any) {
     // 通常は文書の破棄後にWorkerを閉じる。破棄が停止しても期限で終了する。
     return new Promise<void>((resolve) => {
       let done = false;
@@ -89,15 +115,15 @@ export const PdfAsync = {
   }
 };
 export const PdfPane = {
-  session: null,
-  resizeTimer: null,
-  zoomTimer: null,
-  drag: null,
+  session: null as PdfSession | null,
+  resizeTimer: null as ReturnType<typeof setTimeout> | null,
+  zoomTimer: null as ReturnType<typeof setTimeout> | null,
+  drag: null as { id: number; x: number; y: number } | null,
   host: document.getElementById('view-pdf'),
   stage: document.getElementById('pdf-stage'),
   note: document.getElementById('pdf-note'),
-  current(s) { return PdfPane.session === s && !s.closed && !isPreviewStale(s.token); },
-  release(s) {
+  current(s: PdfSession) { return PdfPane.session === s && !s.closed && !isPreviewStale(s.token); },
+  release(s: PdfSession) {
     if (s.openOperation) s.openOperation.cancel();
     if (s.renderOperation) s.renderOperation.cancel();
     if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) {} }
@@ -128,7 +154,7 @@ export const PdfPane = {
   //           paint() がこの絵を置き直す。倍率と向きが同じなら整数の画素ずつずらすだけなので
   //           ぼやけない。足りない所が見えたら描き足しを頼む (schedule)。
   // =============================================================================
-  view: null,
+  view: null as PdfView | null,
   dropView() {
     const v = PdfPane.view;
     PdfPane.view = null;
@@ -145,9 +171,9 @@ export const PdfPane = {
     c.setAttribute('aria-label', 'PDF');
     PdfPane.stage.replaceChildren(c);
     v = PdfPane.view = { canvas: c, ctx: c.getContext('2d'), cssW: 0, cssH: 0, dev: null, ro: null, ready: null };
-    let first = null;
+    let first: (v?: unknown) => void = null;
     v.ready = new Promise(res => { first = res; setTimeout(res, 250); });
-    const onSize = (entries) => {
+    const onSize = (entries: ResizeObserverEntry[]) => {
       const e = entries[entries.length - 1];
       const d = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
       const r = c.getBoundingClientRect();
@@ -193,7 +219,7 @@ export const PdfPane = {
     const v = PdfPane.view;
     if (!v) return;
     const c = v.canvas, r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    const near = (a, b) => Math.abs(a - b) < 0.01;
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
     let dw, dh;
     // devicePixelContentBox は、CSS の大きさ × devicePixelRatio と 2 画素以上違えば使わない
     // (画面の拡大率を真似る試験用のブラウザなどで、CSS の大きさのまま返すことがある)
@@ -205,7 +231,7 @@ export const PdfPane = {
     v.cssW = r.width; v.cssH = r.height;
   },
   // ページ (寸法 base pt、倍率 scale) を今の表示に置いたときの、canvas の画素での位置と大きさ
-  geometry(s, base, scale) {
+  geometry(s: PdfSession, base: { width: number; height: number }, scale: number): PdfGeom | null {
     const v = PdfPane.view;
     if (!v || !(v.cssW > 0) || !(v.cssH > 0) || !v.canvas.width || !v.canvas.height) return null;
     const devW = v.canvas.width, devH = v.canvas.height;
@@ -217,13 +243,13 @@ export const PdfPane = {
     return { kx, ky, pw, ph, x0, y0, devW, devH };
   },
   // 見えているページの部分 (ページの左上からの画素)。見えていなければ null
-  visible(g) {
+  visible(g: PdfGeom) {
     const x = Math.max(0, -g.x0), y = Math.max(0, -g.y0);
     const x1 = Math.min(g.pw, g.devW - g.x0), y1 = Math.min(g.ph, g.devH - g.y0);
     return x1 > x && y1 > y ? { x, y, x1, y1 } : null;
   },
   // PDFium に頼む部分。見えている範囲の上下左右に 1/4 画面 (512 画素まで) ずつ足し、ページの中に収める
-  region(g) {
+  region(g: PdfGeom) {
     const vis = PdfPane.visible(g);
     if (!vis) return null;
     const m = Math.min(512, Math.round(Math.max(g.devW, g.devH) / 4));
@@ -232,12 +258,12 @@ export const PdfPane = {
     return { x, y, w: x1 - x, h: y1 - y };
   },
   // 今のページの幅 (CSS px、回したあとの向き)。指の横スワイプの判定に使う
-  pageCssWidth(s) {
+  pageCssWidth(s: PdfSession) {
     if (!s || !s.base) return 0;
     return ((s.rot || 0) % 180 !== 0 ? s.base.height : s.base.width) * s.scale;
   },
   // 今の見え方で描く。描いた絵が足りなければ (倍率・向きが違う、見えていない所がある) 描き足しを頼む
-  paint(s, opts: any = {}) {
+  paint(s: PdfSession, opts: { schedule?: boolean } = {}) {
     const v = PdfPane.view;
     if (!v || !s || PdfPane.session !== s) return;
     const ctx = v.ctx, W = v.canvas.width, H = v.canvas.height;
@@ -293,7 +319,7 @@ export const PdfPane = {
   },
   // 【追加 0.239】描画の頼み方の見分け (ページ・ページの画素数・向き・描く四角)
   // 【追加 0.240】次に頼む描画 (合わせ倍率・ページの置き方・描く四角)。render() と paint() で共用する
-  plan(s, base) {
+  plan(s: PdfSession, base: { width: number; height: number }) {
     const w = Math.max(100, PdfPane.stage.clientWidth - 32);
     const h = Math.max(100, PdfPane.stage.clientHeight - 32);
     const odd = (s.rot || 0) % 180 !== 0;
@@ -304,17 +330,17 @@ export const PdfPane = {
     const g = PdfPane.geometry(s, base, drawScale);
     return { fitScale, drawScale, g, region: g && PdfPane.region(g) };
   },
-  requestKey(index, g, rot, r) { return [index, g.pw, g.ph, rot, r.x, r.y, r.w, r.h].join(','); },
+  requestKey(index: number, g: PdfGeom, rot: number, r: { x: number; y: number; w: number; h: number }) { return [index, g.pw, g.ph, rot, r.x, r.y, r.w, r.h].join(','); },
   // 描き足し・描き直しを頼む。動かしている間は待ち、止まって 0.12 秒で描く。
   // 描いている最中は頼まない (描き終えた paint() がもう一度確かめる)
-  schedule(s) {
+  schedule(s: PdfSession) {
     if (s.renderOperation) return;
     clearTimeout(PdfPane.zoomTimer);
     PdfPane.zoomTimer = setTimeout(() => {
       if (PdfPane.current(s) && s.pdf) PdfPane.render(s, s.requestedIndex, { keepError: true });
     }, 120);
   },
-  fail(s, error) {
+  fail(s: PdfSession, error: any) {
     if (!PdfPane.current(s)) return;
     PdfPane.release(s);
     const why = error && error.message ? error.message : '原因を確認できませんでした。';
@@ -329,9 +355,9 @@ export const PdfPane = {
         : ' この環境では標準PDFビューワも無効です。');
     updateNavState();
   },
-  async load(fileData, token) {
+  async load(fileData: FileRec, token: number) {
     PdfPane.dispose();
-    const s = { token, fileData, request: 0, index: 0, requestedIndex: 0, scale: 1,
+    const s: PdfSession = { token, fileData, request: 0, index: 0, requestedIndex: 0, scale: 1,
       fitMode: PdfPane.defaultFit(), tx: 0, ty: 0, rot: 0, closed: false, pdf: null, worker: null,   // 【変更 0.194】縦長の画面は幅に合わせる
       loadingTask: null, renderTask: null, tail: Promise.resolve(),
       openOperation: null, renderOperation: null, shown: false, pageError: null,
@@ -359,7 +385,7 @@ export const PdfPane = {
       });
       // 【変更 0.212】取り消すときも updatePassword(null) で読み込み役に知らせる (コードレビュー_0209 の M4)。
       // 0.211 までは知らせずに先へ進み、読み込み役の中の待ちが PDF の中身を抱えたまま残っていた。
-      s.loadingTask.onPassword = (updatePassword, reason) => {
+      s.loadingTask.onPassword = (updatePassword: (pw: string | null) => void, reason: number) => {
         if (!PdfPane.current(s)) { updatePassword(null); return; }
         try {
           operation.check();
@@ -400,7 +426,7 @@ export const PdfPane = {
   // 残っていた。利用者の操作で描くときは「成功したら案内を消す」意図を
   // s.clearPageErrorOnSuccess に残し、割り込んだ自動の描き直しが引き継ぐ。
   // 意図は、描画の成功か、新しい失敗で片づける。
-  render(s, index, opts: any = {}) {
+  render(s: PdfSession, index: number, opts: { keepError?: boolean } = {}) {
     if (!PdfPane.current(s) || !s.pdf) return Promise.resolve();
     if (!opts.keepError) s.clearPageErrorOnSuccess = true;
     if (!opts.keepError) s.autoFails = 0;   // 【追加 0.240】利用者の操作で描くときは、安全網の数を戻す
@@ -475,8 +501,8 @@ export const PdfPane = {
         PdfPane.applyTransform(s);
         PdfPane.note.textContent = s.pageError || (index + 1) + ' / ' + s.pdf.numPages + ' ページ · ' + Math.round(s.scale * 100) + '%';
         if (!s.pageSource) s.pageSource = { count: () => s.pdf ? s.pdf.numPages : 0,
-          index: () => s.index, label: i => (i + 1) + ' ページ',
-          go: i => { if (PdfPane.current(s) && s.pdf && i >= 0 && i < s.pdf.numPages) PdfPane.render(s, i); } };
+          index: () => s.index, label: (i: number) => (i + 1) + ' ページ',
+          go: (i: number) => { if (PdfPane.current(s) && s.pdf && i >= 0 && i < s.pdf.numPages) PdfPane.render(s, i); } };
         if (PageBar.src !== s.pageSource) PageBar.attach(s.pageSource);
         else if (changedPage) PageBar.update();
       } catch (err) {
@@ -524,7 +550,7 @@ export const PdfPane = {
     s.tail = s.tail.then(run, run);
     return s.tail;
   },
-  fit(mode) {
+  fit(mode: string | null) {
     const s = PdfPane.session;
     if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = mode; PdfPane.render(s, s.requestedIndex); }
   },
@@ -536,12 +562,12 @@ export const PdfPane = {
     return (w > 0 && h > 0 && w < h * 0.85) ? 'width' : 'both';
   },
   // 【変更 0.235】CSS の transform で canvas を動かすのをやめ、canvas の中に描き直す (paint)
-  applyTransform(s) {
+  applyTransform(s: PdfSession) {
     PdfPane.paint(s);
   },
   // 【追加 0.213】90 度ずつ回す (d = 90 で右へ、-90 で左へ)。ページを送っても向きは保つ。
   // 回したら全体に合わせて描き直す (描く画素の数は回す前と同じ)
-  rotateBy(d) {
+  rotateBy(d: number) {
     const s = PdfPane.session;
     if (!s || !s.pdf || !PdfPane.current(s)) return;
     s.rot = ((((s.rot || 0) + d) % 360) + 360) % 360;
@@ -554,7 +580,7 @@ export const PdfPane = {
     PdfPane.stage.classList.remove('is-dragging');
     if (drag && PdfPane.stage.hasPointerCapture(drag.id)) PdfPane.stage.releasePointerCapture(drag.id);
   },
-  zoom(factor, x = 0, y = 0) {
+  zoom(factor: number, x = 0, y = 0) {
     const s = PdfPane.session;
     if (!s || !s.pdf || !PdfPane.current(s)) return;
     const next = Math.max(0.05, Math.min(8, s.scale * factor));
@@ -585,7 +611,7 @@ export const pdfResizeObserver = new ResizeObserver(() => {
 
 
 export const PdfFocus = {
-  handed: false, timer: null, steals: 0, since: 0,
+  handed: false, timer: null as ReturnType<typeof setTimeout> | null, steals: 0, since: 0,
   enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && document.getElementById('view-native').style.display === 'flex'; },
   reclaim() {
     if (!PdfFocus.enabled() || PdfFocus.handed || !document.hasFocus()) return;
@@ -603,8 +629,8 @@ export const PdfFocus = {
 export const PDF_KEY_PRIORITY_KEY = 'edeliv-pdf-key-priority';
 export const PdfDisplay = {
   KEY: 'edeliv-pdf-display',
-  mode: 'pdfjs', activeMode: null, attempt: null,
-  isPdf(f) { return !!(f && f.file && /\.pdf$/i.test(f.name)); },
+  mode: 'pdfjs', activeMode: null as string | null, attempt: null as { file: Blob; tried: Set<string> } | null,
+  isPdf(f: FileRec | null | undefined) { return !!(f && f.file && /\.pdf$/i.test(f.name)); },
   nativeAvailable() { return navigator.pdfViewerEnabled !== false; },
   init() {
     try {
@@ -619,7 +645,7 @@ export const PdfDisplay = {
       }
     } catch (e) {} // 保存不可の環境でも現在のセッションは使える。
   },
-  begin(fileData, options: any = {}) {
+  begin(fileData: FileRec, options: any = {}) {   // options: showPreview のもの (pdfAttempt・pdfMode)
     if (!PdfDisplay.isPdf(fileData)) {
       PdfDisplay.activeMode = null;
       PdfDisplay.attempt = null;
@@ -638,14 +664,14 @@ export const PdfDisplay = {
     document.getElementById('tb-pdf-js').setAttribute('aria-pressed', String(mode === 'pdfjs'));
     document.getElementById('tb-pdf-native').setAttribute('aria-pressed', String(mode === 'native'));
   },
-  select(mode) {
+  select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;
     PdfDisplay.mode = mode;
     try { localStorage.setItem(PdfDisplay.KEY, mode); } catch (e) {}
     if (PdfDisplay.isPdf(AppState.files[AppState.currentIndex])) showPreview(AppState.currentIndex, { force: true });
     else PdfDisplay.update();
   },
-  fallback(mode, token, reason) {
+  fallback(mode: string, token: number, reason: string) {
     const attempt = PdfDisplay.attempt;
     const fileData = AppState.files[AppState.currentIndex];
     if (isPreviewStale(token) || !attempt || !fileData || attempt.file !== fileData.file ||

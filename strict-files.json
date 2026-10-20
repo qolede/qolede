@@ -49,6 +49,7 @@
     "src/app/16-layers-pages.ts",
     "src/app/11-file-types-records.ts",
     "src/app/09-class-tree.ts",
-    "src/app/07-ref-strip.ts"
+    "src/app/07-ref-strip.ts",
+    "src/app/05-pdf-view.ts"
   ]
 }
