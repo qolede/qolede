@@ -5,6 +5,11 @@ import { groupSpecForFolder } from './11-file-types-records';
 import { treeRefMark } from './12-navigation-refs';
 import { TreeView, initTrees } from './13-tree-view';
 import { updateNavState } from './18-nav-status';
+import type { FileRec } from './02-app-state';
+import type { GroupSpec } from './11-file-types-records';
+import type { TreeDataNode } from './13-tree-view';
+// 【追加 0.334】型。分類の入れ物 (children: 値 → 下の入れ物、files: ここに直接入るファイル)
+interface Bucket { children: Map<string, Bucket>; files: TreeDataNode[]; level?: string; value?: string; }
 // =================================================================================================
 // 【v0.95】分類表示モードのツリーを組み立てる
 //
@@ -23,7 +28,7 @@ export const GROUP_ID_SEP = '::g::';   // 実パスには絶対に現れない�
 // 値が数字・英数字だけのコードに見えるときは階層名を前に付ける。
 //   'ボックスカルバート' → そのまま
 //   '001'               → '対象工種 001'
-export function labelForGroup(levelName, value) {
+export function labelForGroup(levelName: string, value: unknown) {
   const v = String(value == null ? '' : value).trim();
   if (!v || !levelName) return v;
   // 全角/半角の英数字・記号だけで、日本語(かな・漢字)を含まない短い値をコードとみなす
@@ -55,7 +60,7 @@ export const SPEC_FOLDER_NAMES = new Set([
 // 打合せ簿・その他資料のサブフォルダは ORG001 … のような連番になる。
 export const SPEC_FOLDER_PATTERNS = [/^ORG\d{3}$/];
 
-export function isSpecFolder(name, folderOrderMap, nodeId) {
+export function isSpecFolder(name: string, folderOrderMap: Record<string, unknown> | null, nodeId: string) {
   const n = String(name || '').toUpperCase();
   if (!n) return true;
   if (SPEC_FOLDER_NAMES.has(n)) return true;
@@ -75,11 +80,11 @@ export function isSpecFolder(name, folderOrderMap, nodeId) {
 // 市販の電子納品ソフトの左ツリーと同じ読み方ができるようにするため。
 // 分類に使える項目が 1 つも無い成果品では produced が false のままになり、
 // 呼び出し側が分類表示を諦めてフォルダ表示のままにする。
-export function buildClassTreeData(nativeTreeData) {
+export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode[] {
   let produced = false;
 
   // 部分木から葉(ファイル)ノードを集める
-  const collectFiles = (node, out) => {
+  const collectFiles = (node: TreeDataNode, out: TreeDataNode[]) => {
     if (!node.children || node.children.length === 0) {
       if (node.icon !== '📁') out.push(node);
       return;
@@ -87,9 +92,9 @@ export function buildClassTreeData(nativeTreeData) {
     node.children.forEach(c => collectFiles(c, out));
   };
 
-  const buildGroups = (fileNodes, spec, baseId) => {
+  const buildGroups = (fileNodes: TreeDataNode[], spec: GroupSpec, baseId: string) => {
     // 各ファイルの分類パス (空は詰める)
-    const entries = [];
+    const entries: { node: TreeDataNode; values: string[] | null }[] = [];
     for (const fn of fileNodes) {
       const idx = AppState.fileIdMap.get(fn.id);
       const meta = (idx === undefined) ? null : AppState.files[idx];
@@ -110,17 +115,17 @@ export function buildClassTreeData(nativeTreeData) {
     // optional の階層は、値が1種類以下なら丸ごと省く
     spec.levels.forEach((lv, li) => {
       if (!lv.optional) return;
-      const distinct = new Set();
+      const distinct = new Set<string>();
       entries.forEach(e => { if (e.values && e.values[li]) distinct.add(e.values[li]); });
       if (distinct.size <= 1) entries.forEach(e => { if (e.values) e.values[li] = ''; });
     });
 
     // 分類情報のないファイルは末尾のバケツへ
-    const ungrouped = [];
-    const rootBucket = { children: new Map(), files: [] };
+    const ungrouped: TreeDataNode[] = [];
+    const rootBucket: Bucket = { children: new Map(), files: [] };
     for (const e of entries) {
       if (!e.values) { ungrouped.push(e.node); continue; }
-      const path = [];
+      const path: { level: string; value: string }[] = [];
       spec.levels.forEach((lv, li) => {
         const v = e.values[li];
         if (v) path.push({ level: lv.name, value: v });
@@ -152,8 +157,8 @@ export function buildClassTreeData(nativeTreeData) {
 
     // 並び順: 基準に定義がある階層はその順、無ければ日本語ロケール順
     // 【変更 0.227】「及び」と「および」の表記の揺れは同じものとして照らし合わせる (コードレビュー_0226 の N1)
-    const normOrder = v => String(v).replace(/および/g, '及び');
-    const sortKeys = (keys, levelName) => {
+    const normOrder = (v: string) => String(v).replace(/および/g, '及び');
+    const sortKeys = (keys: string[], levelName: string) => {
       const fixed = spec.order[levelName] ? spec.order[levelName].map(normOrder) : null;
       return keys.sort((a, b) => {
         if (fixed) {
@@ -168,9 +173,9 @@ export function buildClassTreeData(nativeTreeData) {
 
     let total = 0;
     // ここで作った分類ノードの実体 (id → レコード)
-    const groupRecs = new Map();
-    const emit = (bucket, idPrefix) => {
-      const out = [];
+    const groupRecs = new Map<string, FileRec>();
+    const emit = (bucket: Bucket, idPrefix: string): TreeDataNode[] => {
+      const out: TreeDataNode[] = [];
       const keys = sortKeys([...bucket.children.keys()],
         bucket.children.size ? bucket.children.values().next().value.level : '');
       for (const k of keys) {
@@ -179,10 +184,10 @@ export function buildClassTreeData(nativeTreeData) {
         const kids = emit(b, gid);
         // 件数はこのグループ配下のファイル総数
         let n = 0;
-        const countFiles = x => { n += x.files.length; x.children.forEach(countFiles); };
+        const countFiles = (x: Bucket): void => { n += x.files.length; x.children.forEach(countFiles); };
         countFiles(b);
         const memberIds = kids.map(c => c.id);
-        const groupRec = {
+        const groupRec: FileRec = {
           id: gid, name: k, type: 'folder', file: null,
           attrHtml: '<div class="attr-row attr-header">分類: ' + escapeHtml(b.level) + '</div>' +
             '<div class="attr-row"><span class="attr-tag">' + escapeHtml(b.level) + '</span> ' + escapeHtml(k) + '</div>' +
@@ -210,7 +215,7 @@ export function buildClassTreeData(nativeTreeData) {
 
     const result = emit(rootBucket, baseId);
     // グループノードの groupMembers に、直下のファイルも足しておく
-    const fixMembers = (nodes) => {
+    const fixMembers = (nodes: TreeDataNode[]) => {
       nodes.forEach(nd => {
         if (nd.icon !== '📁') return;
         // 【性能改善 0.104】以前はノードごとに AppState.files を
@@ -239,12 +244,12 @@ export function buildClassTreeData(nativeTreeData) {
     return result;
   };
 
-  const transform = (nodes) => nodes.map(n => {
+  const transform = (nodes: TreeDataNode[]): TreeDataNode[] => nodes.map(n => {
     // フォルダ名 (id の末尾) で分類定義を引く
     const leafName = String(n.id).split('/').pop();
     const hit = (n.icon === '📁') ? groupSpecForFolder(leafName) : null;
     if (hit) {
-      const files = [];
+      const files: TreeDataNode[] = [];
       collectFiles(n, files);
       const withGroup = files.filter(f => {
         const i = AppState.fileIdMap.get(f.id);
@@ -277,7 +282,7 @@ export function buildClassTreeData(nativeTreeData) {
 export const TreeMode = {
   KEY: 'edeliv-viewer-treemode',
   current: 'folder',
-  trees: null,
+  trees: null as Record<string, TreeDataNode[]> | null,   // 'folder' と 'group' のツリー
   hasGroups: false,
   init() {
     let m = null;
@@ -292,20 +297,20 @@ export const TreeMode = {
   },
   // 【v0.97】いま表示しているツリーの「直下の子」を id で持つ。
   // 右ペインの一覧はこれを見るので、ツリーの見え方と必ず一致する。
-  childIds: new Map(),
+  childIds: new Map<string, string[]>(),
   // 【追加 0.103】「一階層上へ(↑)」用の親 id。以前は id 文字列を
   // 最後の '/' で切って親を求めていたため、分類ツリーのグループ id
   // (…::g::…)やフォルダ名に '/' を含まない構成では実際の親と一致せず、
   // ルート→完成図→001→*.sfc で↑を押すと2階層上の「完成図」へ
   // 飛んでいた。表示中のツリーそのものから親子関係を作る。
-  parentIds: new Map(),
+  parentIds: new Map<string, string>(),
   // 【追加 0.104】各ノード配下の「ファイル(葉)」の総数。
   // ステータスバーの「下位合計」に使う。表示のたびに数え直すと
   // ノード数×深さの走査になるので、ツリーを作るときに1回で求める。
-  leafCounts: new Map(),
-  _indexChildren(nodes) {
+  leafCounts: new Map<string, number>(),
+  _indexChildren(nodes: TreeDataNode[]) {
     // 戻り値 = そのリスト配下の葉の総数(後順走査で1回だけ数える)
-    const walk = (list, parentId) => {
+    const walk = (list: TreeDataNode[], parentId: string | undefined): number => {
       let leaves = 0;
       for (const n of list) {
         if (parentId !== undefined) TreeMode.parentIds.set(n.id, parentId);
@@ -327,7 +332,7 @@ export const TreeMode = {
     TreeMode.leafCounts = new Map();
     walk(nodes || [], undefined);
   },
-  apply(mode, silent?) {
+  apply(mode: string, silent?: boolean) {
     if (!TreeMode.trees) return;
     if (mode === 'group' && !TreeMode.hasGroups) mode = 'folder';
     TreeMode.current = mode;
@@ -363,7 +368,7 @@ export const TreeMode = {
   // 表示中のツリーに実在する、いちばん近い祖先の id を返す。
   // グループ id (…::g::…) は末尾の区切りから、実パスは末尾の '/' から
   // 1 段ずつ落とす。どこにも当たらなければ null。
-  _nearestExisting(id) {
+  _nearestExisting(id: string) {
     let t = id;
     for (let i = 0; t && i < 64; i++) {
       if (TreeView.idIndex.has(t)) return t;
