@@ -7,4 +7,4 @@ import * as CadEngine from '../cad-engine/index';
 import CadWorker from '../cad-engine/worker.ts?worker&inline';
 
 Object.assign(globalThis, CadEngine);
-globalThis.QdCadWorker = CadWorker;
+window.QdCadWorker = CadWorker;   // 【変更 0.330】globalThis → window (本体の画面なので同じもの。型を引けるように)

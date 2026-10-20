@@ -36,6 +36,11 @@ declare var pdfjsLib: any;
 declare module 'virtual:qd-office-core' { export const OfficeCore: any; }
 declare module 'virtual:qd-app' {}
 
+// 型の宣言を持たない npm の部品 (src/common/vendor.ts。【追加 0.330】中身は window.QdMarkdownIt から any で使う)
+declare module 'markdown-it' { const MarkdownIt: any; export default MarkdownIt; }
+declare module 'markdown-it-task-lists' { const taskLists: any; export default taskLists; }
+declare module 'markdown-it-footnote' { const footnote: any; export default footnote; }
+
 // 起動画面のスクリプト (src/scripts/landing.js、クラシック) と、本体が window に載せる関数 (0.299)
 declare const APP_VERSION: string;
 declare const APP_UPDATED: string;

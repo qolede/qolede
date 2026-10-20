@@ -28,6 +28,12 @@
     "src/office-core/14-open.ts",
     "src/tiff/tiff-decoder.ts",
     "src/tiff/check-memory.ts",
-    "src/pdfium/loader.ts"
+    "src/pdfium/loader.ts",
+    "src/common/sanitize.ts",
+    "src/common/vendor.ts",
+    "src/entry/cad-main.ts",
+    "src/entry/office-main.ts",
+    "src/entry/tiff-main.ts",
+    "src/tiff/worker.ts"
   ]
 }

@@ -4,4 +4,4 @@
 // 本体の側は、使う前に typeof OfficeCore === 'undefined' を確かめている所がある。
 import { OfficeCore } from '../office-core/index';
 
-globalThis.OfficeCore = OfficeCore;
+window.OfficeCore = OfficeCore;   // 【変更 0.330】globalThis → window (本体の画面なので同じもの。型を引けるように)

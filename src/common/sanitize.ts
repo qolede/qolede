@@ -74,7 +74,7 @@
   // という前提を崩す。file:/http(s): などの特別スキームでは "\" も "/" と
   // 同じ区切りとして正規化されるため、"\" 混じりの類似パターン
   // (例 "/\evil.example") も併せて弾く。
-  var URL_OK = function (v) {
+  var URL_OK = function (v: string) {
     // 【追加 0.209】ブラウザは URL のタブ・改行を取り除いてから読むので、先に同じようにする ("/\t/evil" を弾く)
     v = String(v).replace(/[\u0000-\u001F]/g, '');
     if (/^#/.test(v)) return true;
@@ -83,10 +83,10 @@
     return /^[A-Za-z0-9_\-.%]+$/.test(v);
   };
 
-  function cleanNode(node, doc) {
+  function cleanNode(node: Element, doc: Document) {
     var i;
     for (i = node.childNodes.length - 1; i >= 0; i--) {
-      var child = node.childNodes[i];
+      var child = node.childNodes[i] as Element;   // 要素でないもの (コメント・文字) は下で nodeType を見て分ける
       if (child.nodeType === 8) { node.removeChild(child); continue; }   // コメント
       if (child.nodeType !== 1) continue;                                 // テキストはそのまま
       var tag = child.tagName.toUpperCase();
@@ -144,19 +144,19 @@
     ALLOW_ARIA_ATTR: false,
     ADD_FORBID_CONTENTS: Array.from(DROP_WITH_CONTENT, function (t) { return t.toLowerCase(); })
   };
-  var purifier = null;   // null: まだ調べていない / false: 使えない
+  var purifier: typeof import('dompurify').default | false | null = null;   // null: まだ調べていない / false: 使えない
   function getPurifier() {
     if (purifier !== null) return purifier;
     purifier = false;
     var DP = window.EDelivViewer && window.EDelivViewer.DOMPurify;
     if (!DP || !DP.isSupported || typeof DP.sanitize !== 'function') return purifier;
     // href は従来と同じ URL_OK で判定する (DOMPurify の既定は http(s): や "//" を通す)
-    DP.addHook('uponSanitizeAttribute', function (node, data) {
+    DP.addHook('uponSanitizeAttribute', function (node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }) {
       if (data.attrName === 'href' || data.attrName === 'src') {
         if (!URL_OK(String(data.attrValue == null ? '' : data.attrValue).trim())) data.keepAttr = false;
       }
     });
-    DP.addHook('afterSanitizeAttributes', function (node) {
+    DP.addHook('afterSanitizeAttributes', function (node: Element) {
       if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
         node.setAttribute('rel', 'noopener noreferrer');
       }
@@ -165,7 +165,7 @@
     return purifier;
   }
   // 予備 (DOMPurify が使えないとき): 従来の cleanNode で消毒する
-  function sanitizeBuiltin(html) {
+  function sanitizeBuiltin(html: string) {
     var doc = new DOMParser().parseFromString('<body><div id="__root">' + html + '</div></body>', 'text/html');
     var root = doc.getElementById('__root');
     if (!root) return '';
@@ -173,14 +173,14 @@
     return root.innerHTML;
   }
   // 最後の砦: 全部を文字として出す (タグとして解釈させない)
-  function escapeAll(html) {
+  function escapeAll(html: unknown) {
     return String(html).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   window.EDelivViewer = window.EDelivViewer || {};
   window.EDelivViewer.HtmlSanitizer = {
-    sanitize: function (html) {
+    sanitize: function (html: string | number | null | undefined) {
       if (html == null) return '';
       html = String(html);
       try {
@@ -192,7 +192,7 @@
       }
     },
     // 試験用: どちらで消毒しているか
-    engine: function () { return getPurifier() ? 'DOMPurify ' + getPurifier().version : 'builtin'; }
+    engine: function () { return getPurifier() ? 'DOMPurify ' + (getPurifier() as typeof import('dompurify').default).version : 'builtin'; }
   };
   window.EDelivViewer.sanitize = window.EDelivViewer.HtmlSanitizer.sanitize;
 })();
