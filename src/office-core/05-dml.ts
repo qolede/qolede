@@ -1,4 +1,26 @@
 import { EMU_PER_PX, all, at, dmlColor, fontStack, h, imagePlaceholder, kid, kids, num, path, readRels, rid, svgEl } from './00-prelude';
+import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './00-prelude';
+// 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
+export interface DmlBox { x: number; y: number; w: number; h: number; }
+/** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
+export interface DmlCtx {
+  theme: OfficeTheme; z?: OfficeZip; part?: string; rels?: Map<string, OfficeRel>; media?: OfficeMedia;
+  grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string;
+  renderTxbx?: (host: HTMLElement, content: Element) => void;
+  [k: string]: any;
+}
+type DmlColor = { color: string; alpha: number };
+/** 塗り (単色・グラデーション grad・画像 blip のどれか) */
+export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: Element; }
+interface DmlLineEnd { type: string; w: string; len: string; }
+interface DmlLine { color: string; alpha: number; width: number; dash: string | null; head: DmlLineEnd | null; tail: DmlLineEnd | null; }
+/** 位置・大きさ・回転 (EMU。ch* はグループの子の座標の空間) */
+export interface DmlXfrm {
+  x: number; y: number; cx: number; cy: number; chx: number | null; chy: number | null; chcx: number | null; chcy: number | null;
+  rot: number; flipH: boolean; flipV: boolean;
+}
+/** 形の経路 (open は線だけの形、evenodd は穴あき) */
+interface DmlPath { d: string; open?: boolean; evenodd?: boolean; }
 // -------------------------------------------------------------------------------------------------
 // DrawingML (Excel の図・Word の図形と画像で共通の描き方)
 //
@@ -9,28 +31,28 @@ import { EMU_PER_PX, all, at, dmlColor, fontStack, h, imagePlaceholder, kid, kid
 // -------------------------------------------------------------------------------------------------
 export const Dml = (() => {
   let gradSeq = 0;
-  const f = (n) => Math.round(n * 100) / 100;
+  const f = (n: number) => Math.round(n * 100) / 100;
 
-  function adjOf(geom) {
-    const av = {};
+  function adjOf(geom: Element | null) {
+    const av: Record<string, number> = {};
     for (const gd of kids(kid(geom, 'avLst'), 'gd')) {
       const m = /^val\s+(-?\d+)/.exec(at(gd, 'fmla') || '');
       if (m) av[at(gd, 'name')] = Number(m[1]);
     }
     return av;
   }
-  function rr(w, h, r) {
+  function rr(w: number, h: number, r: number) {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
     return `M${f(r)},0 H${f(w - r)} A${f(r)},${f(r)} 0 0 1 ${f(w)},${f(r)} V${f(h - r)} A${f(r)},${f(r)} 0 0 1 ${f(w - r)},${f(h)} H${f(r)} A${f(r)},${f(r)} 0 0 1 0,${f(h - r)} V${f(r)} A${f(r)},${f(r)} 0 0 1 ${f(r)},0 Z`;
   }
-  function ell(cx, cy, rx, ry) {
+  function ell(cx: number, cy: number, rx: number, ry: number) {
     return `M${f(cx - rx)},${f(cy)} A${f(rx)},${f(ry)} 0 1 0 ${f(cx + rx)},${f(cy)} A${f(rx)},${f(ry)} 0 1 0 ${f(cx - rx)},${f(cy)} Z`;
   }
-  function poly(pts, close = true) {
+  function poly(pts: number[][], close = true) {
     return 'M' + pts.map(p => f(p[0]) + ',' + f(p[1])).join(' L') + (close ? ' Z' : '');
   }
-  function star(n, w, h, inner) {
-    const pts = [];
+  function star(n: number, w: number, h: number, inner: number) {
+    const pts: number[][] = [];
     for (let i = 0; i < n * 2; i++) {
       const a = -Math.PI / 2 + i * Math.PI / n;
       const r = i % 2 ? inner : 1;
@@ -39,9 +61,9 @@ export const Dml = (() => {
     return poly(pts);
   }
   // 既定図形 → SVG の経路。open = 線だけの形 (塗らない)
-  function presetPath(p, w, h, av) {
+  function presetPath(p: string, w: number, h: number, av: Record<string, number>): DmlPath {
     const ss = Math.min(w, h);
-    const a = (n, d) => (av[n] !== undefined ? av[n] : d) / 100000;
+    const a = (n: string, d: number) => (av[n] !== undefined ? av[n] : d) / 100000;
     switch (p) {
       case 'roundRect': case 'flowChartAlternateProcess': return { d: rr(w, h, ss * a('adj', 16667)) };
       case 'flowChartTerminator': return { d: rr(w, h, ss / 2) };
@@ -111,7 +133,7 @@ export const Dml = (() => {
         const s = (av.adj1 !== undefined ? av.adj1 : 16200000) / 60000, e = (av.adj2 !== undefined ? av.adj2 : 0) / 60000;
         let sw = e - s;
         if (sw <= 0) sw += 360;
-        const pt = (deg) => [w / 2 + Math.cos(deg * Math.PI / 180) * w / 2, h / 2 + Math.sin(deg * Math.PI / 180) * h / 2];
+        const pt = (deg: number) => [w / 2 + Math.cos(deg * Math.PI / 180) * w / 2, h / 2 + Math.sin(deg * Math.PI / 180) * h / 2];
         const [x0, y0] = pt(s), [x1, y1] = pt(s + sw);
         const arcd = `M${f(x0)},${f(y0)} A${f(w / 2)},${f(h / 2)} 0 ${sw > 180 ? 1 : 0} 1 ${f(x1)},${f(y1)}`;
         if (p === 'arc' || p === 'blockArc') return { d: arcd, open: true };
@@ -137,7 +159,7 @@ export const Dml = (() => {
       }
       case 'leftBrace': case 'rightBrace': {
         const r = Math.min(h / 4, ss * a('adj1', 8333)), m = h * a('adj2', 50000);
-        const X = (x) => p === 'leftBrace' ? x : w - x;
+        const X = (x: number) => p === 'leftBrace' ? x : w - x;
         return { d: `M${f(X(w))},0 Q${f(X(w / 2))},0 ${f(X(w / 2))},${f(r)} V${f(m - r)} Q${f(X(w / 2))},${f(m)} ${f(X(0))},${f(m)} Q${f(X(w / 2))},${f(m)} ${f(X(w / 2))},${f(m + r)} V${f(h - r)} Q${f(X(w / 2))},${f(h)} ${f(X(w))},${f(h)}`, open: true };
       }
       case 'bracketPair': {
@@ -169,16 +191,16 @@ export const Dml = (() => {
     }
   }
   // 自由曲線 (custGeom)。座標は path の w/h を図の大きさに引き伸ばす。
-  function customPath(geom, w, h) {
-    const out = [];
+  function customPath(geom: Element, w: number, h: number): DmlPath {
+    const out: string[] = [];
     let open = false;
     for (const p of kids(kid(geom, 'pathLst'), 'path')) {
       const pw = num(at(p, 'w'), 0) || 1, ph = num(at(p, 'h'), 0) || 1;
       const sx = w / pw, sy = h / ph;
-      const val = (v, isX) => {
+      const val = (v: string | null, isX: boolean) => {
         const n = Number(v);
         if (isFinite(n)) return n * (isX ? sx : sy);
-        const k = { l: 0, t: 0, r: w, b: h, w, h, wd2: w / 2, hd2: h / 2, hc: w / 2, vc: h / 2 }[v];
+        const k = ({ l: 0, t: 0, r: w, b: h, w, h, wd2: w / 2, hd2: h / 2, hc: w / 2, vc: h / 2 } as Record<string, number>)[v];
         return k !== undefined ? k : 0;
       };
       let cx = 0, cy = 0;
@@ -207,7 +229,7 @@ export const Dml = (() => {
   }
 
   // 塗りと線 (図形の spPr と、図形の既定 style を合わせて決める)
-  function fillOf(spPr, style, ctx) {
+  function fillOf(spPr: Element | null, style: Element | null, ctx: DmlCtx): DmlFill | null {
     const th = ctx.theme;
     for (const c of kids(spPr)) {
       switch (c.localName) {
@@ -228,12 +250,12 @@ export const Dml = (() => {
     if (ref && num(at(ref, 'idx'), 0) > 0) return dmlColor(ref, th);
     return null;
   }
-  function lineOf(spPr, style, ctx, isConnector?) {
+  function lineOf(spPr: Element | null, style: Element | null, ctx: DmlCtx, isConnector?: boolean): DmlLine | null {
     const th = ctx.theme;
     const ln = kid(spPr, 'ln');
     const ref = kid(style, 'lnRef');
     const refIdx = ref ? num(at(ref, 'idx'), 0) : 0;
-    let color = null;
+    let color: DmlColor | null = null;
     let wEmu = ln ? num(at(ln, 'w'), null) : null;
     if (ln) {
       if (kid(ln, 'noFill')) return null;
@@ -247,14 +269,14 @@ export const Dml = (() => {
     }
     if (wEmu === null) wEmu = refIdx > 0 ? (th.lineW[refIdx - 1] || 9525) : 9525;
     const dash = ln ? at(kid(ln, 'prstDash'), 'val') : null;
-    const end = (n) => {
+    const end = (n: string): DmlLineEnd | null => {
       const e = ln ? kid(ln, n) : null;
       const t = e ? at(e, 'type') : null;
       return t && t !== 'none' ? { type: t, w: at(e, 'w') || 'med', len: at(e, 'len') || 'med' } : null;
     };
     return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
   }
-  function dashArray(d, w) {
+  function dashArray(d: string | null, w: number) {
     switch (d) {
       case 'dash': case 'sysDash': return `${f(w * 3)} ${f(w * 3)}`;
       case 'dot': case 'sysDot': return `${f(w)} ${f(w)}`;
@@ -265,13 +287,13 @@ export const Dml = (() => {
     }
     return null;
   }
-  function marker(svg, id, end, color, start) {
+  function marker(svg: SVGElement, id: string, end: DmlLineEnd, color: string, start: boolean) {
     const defs = svg.querySelector('defs') || svg.insertBefore(svgEl('defs'), svg.firstChild);
-    const sz = { sm: 2, med: 3, lg: 5 };
+    const sz: Record<string, number> = { sm: 2, med: 3, lg: 5 };
     const mw = sz[end.w] || 3, ml = sz[end.len] || 3;
     const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: end.type === 'oval' || end.type === 'diamond' ? 5 : 9, refY: 5,
       markerWidth: ml, markerHeight: mw, orient: start ? 'auto-start-reverse' : 'auto', markerUnits: 'strokeWidth' });
-    let shape;
+    let shape: SVGElement;
     if (end.type === 'arrow') shape = svgEl('path', { d: 'M0,0 L10,5 L0,10', fill: 'none', stroke: color, 'stroke-width': 1.5 });
     else if (end.type === 'oval') shape = svgEl('circle', { cx: 5, cy: 5, r: 4, fill: color });
     else if (end.type === 'diamond') shape = svgEl('path', { d: 'M5,0 L10,5 L5,10 L0,5 Z', fill: color });
@@ -282,7 +304,7 @@ export const Dml = (() => {
     return 'url(#' + id + ')';
   }
 
-  function xfrmOf(spPr) {
+  function xfrmOf(spPr: Element | null): DmlXfrm | null {
     const x = kid(spPr, 'xfrm');
     if (!x) return null;
     const o = kid(x, 'off'), e = kid(x, 'ext'), co = kid(x, 'chOff'), ce = kid(x, 'chExt');
@@ -293,7 +315,7 @@ export const Dml = (() => {
       rot: num(at(x, 'rot'), 0) / 60000, flipH: at(x, 'flipH') === '1', flipV: at(x, 'flipV') === '1'
     };
   }
-  function place(el, box, xf) {
+  function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
     el.style.left = f(box.x) + 'px';
     el.style.top = f(box.y) + 'px';
     el.style.width = f(Math.max(0, box.w)) + 'px';
@@ -302,10 +324,10 @@ export const Dml = (() => {
   }
 
   // AlternateContent: 分かる方を選ぶ。スライサーなど知らない図は代替 (Fallback) にする。
-  function choose(node) {
+  function choose(node: Element | null): Element | null {
     if (!node || node.localName !== 'AlternateContent') return node;
     const ch = kid(node, 'Choice');
-    const pick = (e) => e ? kids(e).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp', 'drawing', 'pict'].includes(k.localName)) : null;
+    const pick = (e: Element | null) => e ? kids(e).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp', 'drawing', 'pict'].includes(k.localName)) : null;
     const c = pick(ch);
     if (c && c.localName === 'graphicFrame') {
       const uri = at(path(c, 'graphic', 'graphicData'), 'uri') || '';
@@ -315,7 +337,7 @@ export const Dml = (() => {
   }
 
   // 図 1 つを描く。box は親の座標系での位置 (px)。
-  async function render(node0, box, ctx) {
+  async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<HTMLElement | null> {
     const node = choose(node0);
     if (!node) return null;
     switch (node.localName) {
@@ -327,7 +349,7 @@ export const Dml = (() => {
     return null;
   }
 
-  async function renderGroup(node, box, ctx) {
+  async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
     const g = h('div', 'oc-shape oc-grp');
     const gp = kid(node, 'grpSpPr');
     const xf = xfrmOf(gp);
@@ -343,7 +365,7 @@ export const Dml = (() => {
       const c = choose(c0);
       if (!c || !['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp'].includes(c.localName)) continue;
       const sp = kid(c, 'spPr') || kid(c, 'grpSpPr');
-      let cx: any = xfrmOf(sp);
+      let cx: Pick<DmlXfrm, 'x' | 'y' | 'cx' | 'cy'> | null = xfrmOf(sp);
       if (c.localName === 'graphicFrame') {
         const x = kid(c, 'xfrm');
         if (x) cx = { x: num(at(kid(x, 'off'), 'x'), 0), y: num(at(kid(x, 'off'), 'y'), 0), cx: num(at(kid(x, 'ext'), 'cx'), 0), cy: num(at(kid(x, 'ext'), 'cy'), 0) };
@@ -356,7 +378,7 @@ export const Dml = (() => {
     return g;
   }
 
-  async function renderPic(node, box, ctx) {
+  async function renderPic(node: Element, box: DmlBox, ctx: DmlCtx) {
     const wrap = h('div', 'oc-shape oc-pic');
     const spPr = kid(node, 'spPr');
     const xf = xfrmOf(spPr);
@@ -368,7 +390,7 @@ export const Dml = (() => {
     return wrap;
   }
   // 画像を箱いっぱいに置く (トリミング srcRect も反映)
-  async function fillImage(wrap, bf, box, ctx, xf) {
+  async function fillImage(wrap: HTMLElement, bf: Element | null, box: DmlBox, ctx: DmlCtx, xf: DmlXfrm | null) {
     const blip = kid(bf, 'blip');
     let id = rid(blip, 'embed');
     // SVG 画像があれば、くっきりする方を使う
@@ -401,7 +423,7 @@ export const Dml = (() => {
       }
     }
     if (xf && (xf.flipH || xf.flipV)) img.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
-    const filters = [];
+    const filters: string[] = [];
     if (all(blip, 'grayscl').length) filters.push('grayscale(1)');
     const amf = all(blip, 'alphaModFix')[0];
     if (amf) img.style.opacity = String(num(at(amf, 'amt'), 100000) / 100000);
@@ -409,7 +431,7 @@ export const Dml = (() => {
     wrap.appendChild(img);
   }
 
-  async function renderFrame(node, box, ctx) {
+  async function renderFrame(node: Element, box: DmlBox, ctx: DmlCtx) {
     const gd = path(node, 'graphic', 'graphicData');
     const uri = at(gd, 'uri') || '';
     const el = h('div', 'oc-shape oc-frame');
@@ -431,7 +453,7 @@ export const Dml = (() => {
     return el;
   }
   // グラフ: 描画はせず、種類と表題を示す枠にする
-  async function chartBox(id, ctx) {
+  async function chartBox(id: string | null, ctx: DmlCtx) {
     const d = h('div', 'oc-ph oc-chart');
     let title = '', kind = '';
     try {
@@ -439,20 +461,20 @@ export const Dml = (() => {
       const doc = rel ? await ctx.z.xml(rel.target) : null;
       if (doc) {
         const t = all(doc, 'title')[0];
-        if (t) title = all(t, 't').map((x: any) => x.textContent).join('');
+        if (t) title = all(t, 't').map(x => x.textContent).join('');
         const pa = all(doc, 'plotArea')[0];
         const ty = kids(pa).find(k => /Chart$/.test(k.localName));
-        kind = ty ? ({ barChart: '棒グラフ', bar3DChart: '棒グラフ', lineChart: '折れ線グラフ', line3DChart: '折れ線グラフ',
+        kind = ty ? (({ barChart: '棒グラフ', bar3DChart: '棒グラフ', lineChart: '折れ線グラフ', line3DChart: '折れ線グラフ',
           pieChart: '円グラフ', pie3DChart: '円グラフ', doughnutChart: 'ドーナツグラフ', areaChart: '面グラフ', area3DChart: '面グラフ',
           scatterChart: '散布図', radarChart: 'レーダーチャート', bubbleChart: 'バブルチャート', stockChart: '株価チャート',
-          surfaceChart: '等高線グラフ', surface3DChart: '等高線グラフ' }[ty.localName] || 'グラフ') : 'グラフ';
+          surfaceChart: '等高線グラフ', surface3DChart: '等高線グラフ' } as Record<string, string>)[ty.localName] || 'グラフ') : 'グラフ';
       }
     } catch (e) {}
     d.textContent = '📊 ' + (kind || 'グラフ') + (title ? '「' + title + '」' : '') + ' (グラフの表示には対応していません)';
     return d;
   }
   // SmartArt: Office が保存しておく「描画済みの図形」(diagramDrawing) があればそれを描く
-  async function diagramBox(relIds, box, ctx) {
+  async function diagramBox(relIds: Element | null, box: DmlBox, ctx: DmlCtx) {
     // 【修正 0.185】SmartArt の中に自分自身を指す SmartArt があると、終わりなく描き続けた。深さに上限を置く。
     if ((ctx.dgDepth || 0) >= 4) return h('div', 'oc-ph', 'SmartArt (表示できません)');
     try {
@@ -482,7 +504,7 @@ export const Dml = (() => {
     return h('div', 'oc-ph', 'SmartArt (表示できません)');
   }
 
-  function renderShape(node, box, ctx) {
+  function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
     const spPr = kid(node, 'spPr');
     const style = kid(node, 'style');
     const xf = xfrmOf(spPr);
@@ -491,7 +513,7 @@ export const Dml = (() => {
     const w = Math.max(0, box.w), hh = Math.max(0, box.h);
     const geomP = kid(spPr, 'prstGeom'), geomC = kid(spPr, 'custGeom');
     const isConn = node.localName === 'cxnSp';
-    const g: any = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst') : 'rect', w, hh, adjOf(geomP));
+    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst') : 'rect', w, hh, adjOf(geomP));
     const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
     const line = lineOf(spPr, style, ctx, isConn);
     if (fill || line) {
@@ -534,7 +556,7 @@ export const Dml = (() => {
     const bodyPr = kid(node, 'bodyPr') || kid(tb, 'bodyPr');
     if ((tb && hasText(tb)) || txbx) {
       const t = h('div', 'oc-tx');
-      const ins = (n, d) => num(at(bodyPr, n), d) / EMU_PER_PX;
+      const ins = (n: string, d: number) => num(at(bodyPr, n), d) / EMU_PER_PX;
       t.style.padding = f(ins('tIns', 45720)) + 'px ' + f(ins('rIns', 91440)) + 'px ' + f(ins('bIns', 45720)) + 'px ' + f(ins('lIns', 91440)) + 'px';
       const anc = at(bodyPr, 'anchor') || 't';
       t.style.justifyContent = anc === 'ctr' ? 'center' : (anc === 'b' ? 'flex-end' : 'flex-start');
@@ -548,11 +570,11 @@ export const Dml = (() => {
     }
     return el;
   }
-  function hasText(tb) {
-    return all(tb, 't').some((t: any) => t.textContent.length > 0);
+  function hasText(tb: Element) {
+    return all(tb, 't').some(t => t.textContent.length > 0);
   }
   // DrawingML の文字 (a:p / a:r)
-  function dmlText(host, tb, style, ctx) {
+  function dmlText(host: HTMLElement, tb: Element, style: Element | null, ctx: DmlCtx) {
     const th = ctx.theme;
     const fref = kid(style, 'fontRef');
     const defColor = fref ? dmlColor(fref, th) : null;
@@ -563,7 +585,7 @@ export const Dml = (() => {
       const pe = h('div', 'oc-tp');
       const pPr = kid(p, 'pPr');
       const algn = at(pPr, 'algn');
-      if (algn) pe.style.textAlign = { l: 'left', ctr: 'center', r: 'right', just: 'justify', dist: 'justify' }[algn] || 'left';
+      if (algn) pe.style.textAlign = ({ l: 'left', ctr: 'center', r: 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] || 'left';
       const marL = num(at(pPr, 'marL'), 0), ind = num(at(pPr, 'indent'), 0);
       if (marL) pe.style.paddingLeft = f(marL / EMU_PER_PX) + 'px';
       if (ind) pe.style.textIndent = f(ind / EMU_PER_PX) + 'px';
@@ -585,14 +607,14 @@ export const Dml = (() => {
       host.appendChild(pe);
     }
   }
-  function runStyle(s, rPr, defColor, major, ctx) {
+  function runStyle(s: HTMLElement, rPr: Element | null, defColor: DmlColor | null, major: boolean, ctx: DmlCtx) {
     const th = ctx.theme;
     const sz = num(at(rPr, 'sz'), null);
     s.style.fontSize = (sz ? sz / 100 : (ctx.defaultSz || 11)) + 'pt';
     if (at(rPr, 'b') === '1') s.style.fontWeight = 'bold';
     if (at(rPr, 'i') === '1') s.style.fontStyle = 'italic';
     const u = at(rPr, 'u'), st = at(rPr, 'strike');
-    const deco = [];
+    const deco: string[] = [];
     if (u && u !== 'none') deco.push('underline');
     if (st && st !== 'noStrike') deco.push('line-through');
     if (deco.length) s.style.textDecoration = deco.join(' ');
@@ -600,7 +622,7 @@ export const Dml = (() => {
     if (bl) { s.style.verticalAlign = bl > 0 ? 'super' : 'sub'; s.style.fontSize = 'smaller'; }
     const c = dmlColor(kid(rPr, 'solidFill'), th) || defColor;
     s.style.color = c ? c.color : '#000000';
-    const tf = (e) => {
+    const tf = (e: Element | null) => {
       const v = at(e, 'typeface');
       if (!v) return null;
       if (v === '+mn-lt') return th.fonts.minorLatin;

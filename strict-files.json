@@ -20,6 +20,7 @@
     "src/office-core/06-sheet-view.ts",
     "src/office-core/00-prelude.ts",
     "src/office-core/03-xlsx.ts",
-    "src/office-core/04-xls.ts"
+    "src/office-core/04-xls.ts",
+    "src/office-core/05-dml.ts"
   ]
 }

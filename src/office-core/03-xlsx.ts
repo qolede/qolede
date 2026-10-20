@@ -1,6 +1,7 @@
 import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
 import { NumFmt } from './02-numfmt';
 import type { OfficeMedia, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
+import type { DmlCtx } from './05-dml';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
   try { return NumFmt.format(v, fmt, o); } catch (e) {
@@ -34,7 +35,7 @@ export interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number;
 /** シートの図 (位置はセルの番地 + EMU のずれ。node は描く要素、ctx は Dml.render に渡すもの) */
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
-  ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; node: Element; ctx: Record<string, any>;
+  ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; node: Element; ctx: DmlCtx;
 }
 export interface XlSheet {
   rows: Map<number, XlRow>; cols: XlCol[]; merges: XlRange[]; links: Map<string, string>; drawings: XlDrawing[];
