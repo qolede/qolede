@@ -19,6 +19,7 @@
     "src/office-core/02-numfmt.ts",
     "src/office-core/06-sheet-view.ts",
     "src/office-core/00-prelude.ts",
-    "src/office-core/03-xlsx.ts"
+    "src/office-core/03-xlsx.ts",
+    "src/office-core/04-xls.ts"
   ]
 }
