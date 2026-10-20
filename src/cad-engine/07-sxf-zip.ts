@@ -39,7 +39,7 @@ export class SxfZipReader {
         '中身: ' + entries.map(e => e.name).slice(0, 5).join(', '));
     }
     const bytes = await SxfZipReader.extract(buffer, target);
-    const inner = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const inner = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     const kind = SxfZipReader.sniffKind(bytes, target.name);
     // 図面の名前は、書庫の中の名前ではなく成果品の中でのファイル名を使う。
     // ツリーやステータスバーに出ている名前と食い違わないようにするため。

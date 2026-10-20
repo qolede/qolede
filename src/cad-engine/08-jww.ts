@@ -1,4 +1,4 @@
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 // =================================================================================================
 /**
@@ -11,7 +11,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare view: DataView<any>;
   declare pos: number;
   // -------------------------------------------------------------------------------------------------
-  constructor(buffer) {
+  constructor(buffer: ArrayBuffer) {
     this.view = new DataView(buffer);
     this.pos = 0;
   }
@@ -20,7 +20,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     return this.pos;
   }
   // -------------------------------------------------------------------------------------------------
-  setPosition(pos) {
+  setPosition(pos: number) {
     this.pos = pos;
   }
   // -------------------------------------------------------------------------------------------------
@@ -61,14 +61,14 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   /**
    * Reads a double at an absolute position without changing the current position.
    */
-  peekDouble(position) {
+  peekDouble(position: number) {
     return this.view.getFloat64(position, true);
   }
   // -------------------------------------------------------------------------------------------------
   /**
    * Reads raw bytes.
    */
-  readBytes(len) {
+  readBytes(len: number) {
     if (len < 0 || this.pos + len > this.view.byteLength) throw new Error("EOF");
     const arr = new Uint8Array(this.view.buffer, this.view.byteOffset + this.pos, len);
     this.pos += len;
@@ -124,7 +124,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
    * Searches forward for the byte pattern 0xFF 0xFF followed by a valid class name.
    * Returns the position of the 0xFF 0xFF marker, or -1 if not found.
    */
-  findMfcClassTag(className) {
+  findMfcClassTag(className: string) {
     const nameBytes = new TextEncoder().encode(className);
     const limit = this.view.byteLength - 6 - nameBytes.length;
     for (let i = this.pos; i < limit; i++) {
@@ -149,7 +149,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
 export class MfcClassTracker {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare mapCount: number;
-  declare classAtIndex: {};
+  declare classAtIndex: Record<number, string>;
   // -------------------------------------------------------------------------------------------------
   constructor() {
     this.mapCount = 1;
@@ -160,13 +160,13 @@ export class MfcClassTracker {
   // DWG はオブジェクトの型を「表の何番目か」で持つため、出てきた順に
   // 番号を振らないと型が引けない。registerObject は名前を持たない
   // エントリで、番号だけ進めれば足りる。
-  registerClass(name) {
+  registerClass(name: string) {
     this.classAtIndex[this.mapCount++] = name;
   }
   registerObject() {
     this.mapCount++;
   }
-  classAtIndexStr(index) {
+  classAtIndexStr(index: number) {
     return this.classAtIndex[index];
   }
 }
@@ -187,7 +187,7 @@ export class MfcClassTracker {
 export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
-  static async parse(buffer, providedFileName = null) {
+  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     const reader = new JwwBinaryReader(buffer);
     const magic = String.fromCharCode(...reader.readBytes(8));
     if (magic !== 'JwwData.') throw new Error("Not a JWW file");
@@ -216,8 +216,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (entityStart < 0) throw new Error("Could not find entity data section");
     const entityCount = JwwReader.readMfcCount(reader, entityStart);
     const mfc = new MfcClassTracker();
-    let entities = [];
-    const blocks = {};
+    let entities: CadEntity[] = [];
+    const blocks: Record<string, CadBlock> = {};
     for (let i = 0; i < entityCount; i++) {
       // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
       let className;
@@ -258,7 +258,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
     entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
     DocumentPostProcessor.deduplicateDimensionTexts(entities);
-    const layers = {
+    const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
     for (const e of entities) {
@@ -279,7 +279,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       paperW = pSizes[paperSizeCode][1];
       paperH = pSizes[paperSizeCode][0];
     }
-    let paperLayouts = [];
+    let paperLayouts: PaperLayout[] = [];
     if (paperW > 0 && paperH > 0 && entities.length > 0) {
       paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
       entities = []; // All entities mapped to pages
@@ -311,7 +311,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // みなす。1 要素は最小のもの (CDataTen) でも 35 バイト前後を占めるので、
   // 「残りバイト数 ÷ 16」を超える件数は物理的にありえない。
   // この判定に外れた場合は従来と 1 バイトも変わらない読み方に落ちる。
-  static readMfcCount(reader, tagPos) {
+  static readMfcCount(reader: JwwBinaryReader, tagPos: number) {
     if (tagPos >= 6) {
       reader.setPosition(tagPos);
       const restBytes = reader.remaining();
@@ -328,7 +328,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * Reads an MFC class tag and returns the class name.
    * Handles both new class registrations (0xFFFF) and existing class references (0x8xxx).
    */
-  static readMfcClassTag(reader, mfc) {
+  static readMfcClassTag(reader: JwwBinaryReader, mfc: MfcClassTracker) {
     const tag = reader.readWord();
     if (tag === 0xFFFF) {
       reader.readWord();
@@ -361,7 +361,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static readCDataBase(reader, version) {
+  static readCDataBase(reader: JwwBinaryReader, version: number) {
     const groupNum = reader.readDword();
     // JWW v700 CDataBase: BYTE penAttr + BYTE penColor + BYTE lineStyle (3 separate bytes,
     // not BYTE lineStyle + WORD colorNum as older formats used).
@@ -386,7 +386,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return props;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseEntityInto(reader, className, version, entities) {
+  static parseEntityInto(reader: JwwBinaryReader, className: string, version: number, entities: CadEntity[]) {
     if (className === "CDataSunpou") {
       JwwReader.readCDataBase(reader, version);
       entities.push(JwwReader.parseCDataSen(reader, version));
@@ -398,7 +398,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static parseEntity(reader, className, version) {
+  static parseEntity(reader: JwwBinaryReader, className: string, version: number) {
     if (className === "CDataSen") return JwwReader.parseCDataSen(reader, version);
     if (className === "CDataMoji") return JwwReader.parseCDataMoji(reader, version);
     if (className === "CDataEnko") return JwwReader.parseCDataEnko(reader, version);
@@ -408,12 +408,12 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     throw new Error("Unknown JWW entity type: " + className);
   }
   // -------------------------------------------------------------------------------------------------
-  static parseCDataSen(reader, version) {
+  static parseCDataSen(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
     return new CadLine(new Point2D(reader.readDouble(), reader.readDouble()), new Point2D(reader.readDouble(), reader.readDouble()), p);
   }
   // -------------------------------------------------------------------------------------------------
-  static parseCDataMoji(reader, version) {
+  static parseCDataMoji(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
     const sx = reader.readDouble(),
       sy = reader.readDouble(),
@@ -434,7 +434,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p);
   }
   // -------------------------------------------------------------------------------------------------
-  static parseCDataEnko(reader, version) {
+  static parseCDataEnko(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
     const cx = reader.readDouble(),
       cy = reader.readDouble(),
@@ -456,7 +456,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       // Arc or elliptical arc
       if (Math.abs(ecc - 1.0) < 1e-6) {
         // mathacad同様、負の角度になり得るケースに備えて剰余を二重に取る
-        const norm = (deg) => (((deg % 360) + 360) % 360);
+        const norm = (deg: number) => (((deg % 360) + 360) % 360);
         let startDeg = norm((sa + rot) * 180 / Math.PI);
         let endDeg = norm((sa + arc + rot) * 180 / Math.PI);
         // 【重大バグ修正】arc(掃引角)は負値(時計回り)を取り得るが、start/endを
@@ -478,7 +478,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static parseCDataBlock(reader, version) {
+  static parseCDataBlock(reader: JwwBinaryReader, version: number) {
     // 【重大修正】以前は bNum(double,8B)+dword+dword+insertPt(2×double)+scaleX+scaleY+rot で
     // 計56バイト読んでいたが、mathacadの実構造は rx,ry,sx,sy,rotation(5×double)+blockIndex(dword)
     // の計44バイト。ズレたままだとこのエンティティ以降の解析位置が全てずれ、
@@ -498,7 +498,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * (which are auxiliary and don't appear in DXF output). Only returns CadPoint
    * for explicit point markers (penAttr==100).
    */
-  static parseCDataTen(reader, version) {
+  static parseCDataTen(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
     const px = reader.readDouble(),
       py = reader.readDouble();
@@ -515,7 +515,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseCDataSolid(reader, version) {
+  static parseCDataSolid(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
     // 【重大バグ修正】ファイルのバイト順を p1,p4,p2,p3 とラベル付けしていたが、
     // これは共通のCadSolid描画ロジック(p1→p2→p4→p3の対角順、SXF/DXF由来)と
@@ -540,7 +540,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Block definitions (CDataList) ----
-  static parseBlockDefinitions(reader, mfc, blocks, version) {
+  static parseBlockDefinitions(reader: JwwBinaryReader, mfc: MfcClassTracker, blocks: Record<string, CadBlock>, version: number) {
     if (reader.remaining() < 4) return;
     try {
       const bCnt = reader.readWord();
@@ -553,7 +553,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         reader.readDword();
         const bName = reader.readCString(),
           nCnt = reader.readWord();
-        const bEnts = [];
+        const bEnts: CadEntity[] = [];
         for (let j = 0; j < nCnt; j++) {
           const nCls = JwwReader.readMfcClassTag(reader, mfc);
           if (nCls) try {
@@ -587,7 +587,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * share the same yScale value (>1), that factor is applied to all CadText
    * heights in both the entity list and all block definitions.
    */
-  static applyTextHeightCorrection(entities, blocks) {
+  static applyTextHeightCorrection(entities: CadEntity[], blocks: Record<string, CadBlock>) {
     // Collect yScale values from non-dimension INSERTs
     let unanScale = 0,
       unan = true,
@@ -606,7 +606,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           }
           // Check if any scaled INSERT references a block with text
           if (Math.abs(ys - 1.0) > 0.001 && !hasText)
-            if (b.entities().some(be => be instanceof CadText)) hasText = true;
+            if (b.entities().some((be: CadEntity) => be instanceof CadText)) hasText = true;
         }
       }
     }
@@ -618,7 +618,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // yScale during rendering, which naturally produces the correct paper-mm size.
     for (let i = 0; i < entities.length; i++) {
       if (entities[i] instanceof CadText) {
-        const t = entities[i];
+        const t = entities[i] as CadText;
         // 【修正 0.131】以前は引数 10 個で呼んでおり、縦書きフラグ(isVert)が
         // 常に false へ戻り、文字列長(fitW)・字間(fitSp)も落ちていた。
         // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃える。
@@ -636,7 +636,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static isDimensionLikeBlock(block) {
+  static isDimensionLikeBlock(block: CadBlock) {
     if (block.entities().length > 15) return false;
     let hT = false,
       hL = false,
@@ -654,7 +654,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * Creates paper layouts by detecting vertical separator lines to determine
    * page boundaries. Falls back to a fixed grid if no separators are detected.
    */
-  static createPageLayouts(entities, paperW, paperH) {
+  static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
@@ -683,7 +683,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * Returns split positions (outer edges + interior separator midpoints)
    * and the Y extent of the frame lines, or null if not enough separators found.
    */
-  static detectPageSeparators(entities, paperW) {
+  static detectPageSeparators(entities: CadEntity[], paperW: number) {
     let maxVSpan = 0;
     for (const e of entities) {
       if (e instanceof CadLine) {
@@ -739,7 +739,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static createPagesFromSeparators(entities, paperW, paperH, sep) {
+  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: ReturnType<typeof JwwReader.detectPageSeparators>) {
     const cy = (sep.fMinY + sep.fMaxY) / 2,
       yMin = cy - paperH / 2,
       yMax = cy + paperH / 2;
@@ -761,7 +761,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /**
    * Fallback: fixed grid page tiling with area coverage filtering.
    */
-  static createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY) {
+  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number) {
     const iMin = Math.floor((minX + paperW / 2) / paperW),
       iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
     const jMin = Math.floor((minY + paperH / 2) / paperH),

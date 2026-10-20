@@ -1,4 +1,4 @@
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadEntity, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfConstants, SxfFeatureParser } from './02-sxf';
 // =================================================================================================
@@ -16,9 +16,12 @@ import { SxfConstants, SxfFeatureParser } from './02-sxf';
  * <p>
  * Reference: ISO 10303-21 (STEP Physical File Format), SXF Ver.3.1 Specification
  */
+/** STEP (P21) のインスタンス 1 つ (#id = NAME(params);)。【追加 0.316】型 */
+export interface P21Instance { id: number; name: string; params: string[]; }
+
 export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer, fileName) {
+  static async parse(buffer: ArrayBuffer, fileName: string) {
     const text = this.decodeText(buffer);
     // Extract HEADER metadata
     const headerVars = this.extractHeaderMetadata(text);
@@ -36,7 +39,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static decodeText(buffer) {
+  static decodeText(buffer: ArrayBuffer) {
     const u8arr = new Uint8Array(buffer);
     if (u8arr.length >= 3 && u8arr[0] === 0xEF && u8arr[1] === 0xBB && u8arr[2] === 0xBF) {
       return new TextDecoder('utf-8').decode(u8arr.subarray(3));
@@ -52,8 +55,8 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return new TextDecoder('shift_jis').decode(buffer);
   }
   // -------------------------------------------------------------------------------------------------
-  static extractHeaderMetadata(text) {
-    const vars = {};
+  static extractHeaderMetadata(text: string) {
+    const vars: Record<string, string> = {};
     const headerStart = text.indexOf("HEADER;");
     const headerEnd = text.indexOf("ENDSEC;", Math.max(0, headerStart));
     if (headerStart < 0 || headerEnd < 0) return vars;
@@ -100,7 +103,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return vars;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseInstances(text) {
+  static parseInstances(text: string): P21Instance[] {
     const instances = new Map();
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new Error("P21 file missing DATA section");
@@ -198,7 +201,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return Array.from(instances.values());
   }
   // -------------------------------------------------------------------------------------------------
-  static findMatchingParen(text, openPos) {
+  static findMatchingParen(text: string, openPos: number) {
     let depth = 0,
       inString = false;
     for (let i = openPos; i < text.length; i++) {
@@ -227,7 +230,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return -1;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseParamList(s, sxfQuoting = false) {
+  static parseParamList(s: string, sxfQuoting = false): string[] {
     const result = [];
     let depth = 0,
       current = '',
@@ -278,17 +281,17 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  static stripQuotes(s) {
+  static stripQuotes(s: string) {
     s = s.trim();
     if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
     return s;
   }
   // -------------------------------------------------------------------------------------------------
-  static unquote(s) {
+  static unquote(s: string) {
     return this.decodeStepString(this.stripQuotes(s));
   }
   // -------------------------------------------------------------------------------------------------
-  static decodeStepString(s) {
+  static decodeStepString(s: string) {
     if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
     let sb = '';
     let i = 0;
@@ -329,16 +332,16 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
 // ---- AP202 STEP parsing ----
 export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
-  static parse(text, headerVars) {
+  static parse(text: string, headerVars: Record<string, any>) {
     const rawInstances = new Map();
     const complexMeta = new Map();
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new Error("P21 file missing DATA section");
     this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
-    const layers = {
+    const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
-    const blocks = {};
+    const blocks: Record<string, CadBlock> = {};
     const points = new Map();
     const axes = new Map(),
       axisDetails = new Map();
@@ -393,7 +396,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       } else if (inst.name === "DRAUGHTING_PRE_DEFINED_COLOUR") {
         if (inst.params.length > 0) {
           const cname = P21Reader.unquote(inst.params[0]).toLowerCase();
-          const cmap = {
+          const cmap: Record<string, string> = {
             "red": "#ff0000",
             "green": "#00ff00",
             "blue": "#0000ff",
@@ -773,7 +776,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const mPt = mAxis ? mAxis.center : (points.get(srm.originRef) || new Point2D(0, 0));
         const rotDeg = (tAxis ? tAxis.angleDeg : 0) - (mAxis ? mAxis.angleDeg : 0);
         const blockName = '*SXF_MAP' + (++mapSeq);
-        const info = { blockName, mPt, tPt, sx, sy, rotDeg, inBlock: [] };
+        const info = { blockName, mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[] };
         mapInfos.push(info);
         for (const ref of itemRefs) if (!refToMapInfo.has(ref)) refToMapInfo.set(ref, info);
       }
@@ -816,7 +819,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
    * Complex entities: #id=(\nTYPE1()\nTYPE2()\n...\nSTYLED_ITEM(params)\n);
    * Also populates complexMeta with type tags and DRAUGHTING_CALLOUT refs for complex entities.
    */
-  static parseAp202Instances(dataSection, instances, complexMeta) {
+  static parseAp202Instances(dataSection: string, instances: Map<number, any>, complexMeta: Map<number, any>) {
     let pos = 0;
     while (pos < dataSection.length) {
       while (pos < dataSection.length && /\s/.test(dataSection[pos])) pos++;
@@ -933,7 +936,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static parseRef(s) {
+  static parseRef(s: string) {
     s = s.trim();
     if (s === "$" || s === "*") return -1;
     if (s.startsWith("#")) return parseInt(s.substring(1));
@@ -944,33 +947,33 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return parseInt(s) || -1;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseRefList(s) {
+  static parseRefList(s: string): number[] {
     s = s.trim();
     if (s.startsWith("(")) s = s.slice(1, -1);
     return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !isNaN(p));
   }
   // -------------------------------------------------------------------------------------------------
-  static resolveCartesianPoint(ps) {
+  static resolveCartesianPoint(ps: string[]) {
     if (ps.length < 2) return null;
     const pts = ps[1].replace(/[()]/g, '').split(',');
     return pts.length >= 2 ? new Point2D(parseFloat(pts[0]), parseFloat(pts[1])) : null;
   }
   // -------------------------------------------------------------------------------------------------
-  static resolveDirectionXY(ps) {
+  static resolveDirectionXY(ps: string[]) {
     return this.resolveCartesianPoint(ps);
   }
   // -------------------------------------------------------------------------------------------------
-  static extractRefFromTrim(s) {
+  static extractRefFromTrim(s: string) {
     const r = s.replace(/[()]/g, '').trim();
     return r.startsWith('#') ? parseInt(r.substring(1)) : -1;
   }
   // -------------------------------------------------------------------------------------------------
-  static extractParamValue(s) {
+  static extractParamValue(s: string) {
     const m = s.match(/PARAMETER_VALUE\s*\(([^)]+)\)/i);
     return m ? parseFloat(m[1]) : NaN;
   }
   // -------------------------------------------------------------------------------------------------
-  static mapCurveFontToLineType(f) {
+  static mapCurveFontToLineType(f: string) {
     const l = (f || "").toLowerCase();
     return l === "chain" ? "CENTER" : l === "chain double dash" ? "PHANTOM" : l === "dashed" ? "DASHED" : l === "dotted" ? "DOT" : "CONTINUOUS";
   }
@@ -983,7 +986,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // あとに走るため、差し替え後のオブジェクトで引けず 1 件も
   // 一致しなかった (実測 inBlock 0 / 1740)。
   // 差し替えたら対応表も付け替える。
-  static replaceEntityProps(entities, old, newProps, idMap, entityIndex) {
+  static replaceEntityProps(entities: CadEntity[], old: CadEntity, newProps: EntityProperties, idMap?: Map<CadEntity, number>, entityIndex?: Map<CadEntity, number>) {
     // 【性能改善 0.120】entityIndex (entity→index の Map) を渡された場合は
     // それで引く。渡されなければ従来どおり indexOf にフォールバックする。
     const idx = entityIndex ? entityIndex.get(old) : entities.indexOf(old);
@@ -1020,7 +1023,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, arrowGeoms, fillAreaBoundaries, sheetWidthMm) {
+  // 図形の番号から図形を作る。表はどれも P21 の番号 → 読み取った形 (parse の中で作る)
+  static resolveAp202Geometry(geomRef: number, props: EntityProperties, trimmedCurves: Map<number, any>, polylineGeoms: Map<number, Point2D[]>, compositeCurves: Map<number, any>,
+    compositeSegments: Map<number, any>, circleGeoms: Map<number, any>, textGeoms: Map<number, any>, points: Map<number, Point2D>, arrowGeoms: Map<number, any>, fillAreaBoundaries: Map<number, any>, sheetWidthMm: number) {
     const tc = trimmedCurves.get(geomRef);
     if (tc) {
       if (tc.length === 2) return new CadLine(tc[0], tc[1], props);

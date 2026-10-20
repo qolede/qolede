@@ -10,6 +10,8 @@
     "src/office-core/10-jtd.ts",
     "src/office-core/11-jtdx.ts",
     "src/office-core/13-jtd-layout.ts",
-    "src/cad-engine/00-model.ts"
+    "src/cad-engine/00-model.ts",
+    "src/cad-engine/03-p21.ts",
+    "src/cad-engine/08-jww.ts"
   ]
 }
