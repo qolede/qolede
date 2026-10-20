@@ -12,6 +12,9 @@ import { NativePdf, PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
 import { FileInfo, SvgLayers, Svgz } from './15-file-info';
 import { LayerPanel, PageBar } from './16-layers-pages';
 import { updateNavState } from './18-nav-status';
+import type { FileRec } from './02-app-state';
+// 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
+interface RefCard { key: string; index: number; raw: string; photos: number[]; }
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【追加 0.150】関連の帯 (RefStrip)
@@ -63,32 +66,32 @@ import { updateNavState } from './18-nav-status';
 // =================================================================================================
 export const RefStrip = {
   KEY: 'edeliv-viewer-refstrip',
-  el: null,
-  body: null,
-  openN: null,
+  el: null as HTMLElement | null,
+  body: null as HTMLElement | null,
+  openN: null as HTMLElement | null,
   collapsed: false,
   visible: false, // 札があって帯を出せる状態か
-  obs: null,      // 写真の並びの中だけを見る遅延読み込み
+  obs: null as IntersectionObserver | null,      // 写真の並びの中だけを見る遅延読み込み
   base: '',       // 【追加 0.245】基準の参考図 (正規化した名前)
   keepFor: -1,    // 【追加 0.245】この添字へ帯の中から移るときは基準を保つ
   cardKey: '',    // いま組んである札の鍵
   photoKey: '',   // いま組んである写真の並びの鍵 (= 基準)
-  cards: [],      // { key, index (同梱なしは -1), raw, photos }
-  photos: [],     // 基準の写真の添字
-  cardsEl: null, navEl: null, photosEl: null, menuEl: null,
+  cards: [] as RefCard[],      // { key, index (同梱なしは -1), raw, photos }
+  photos: [] as number[],     // 基準の写真の添字
+  cardsEl: null as HTMLElement | null, navEl: null as HTMLElement | null, photosEl: null as HTMLElement | null, menuEl: null as HTMLElement | null,
   init() {
     RefStrip.el = document.getElementById('ref-strip');
     if (!RefStrip.el) return;
-    RefStrip.body = RefStrip.el.querySelector('.rs-body');
-    RefStrip.openN = RefStrip.el.querySelector('.rs-open-n');
+    RefStrip.body = RefStrip.el.querySelector<HTMLElement>('.rs-body');
+    RefStrip.openN = RefStrip.el.querySelector<HTMLElement>('.rs-open-n');
     let v = null;
     try { v = localStorage.getItem(RefStrip.KEY); } catch (e) {}
     RefStrip.collapsed = (v === '1');
-    RefStrip.el.querySelector('.rs-toggle').onclick = (e) => {
+    RefStrip.el.querySelector<HTMLElement>('.rs-toggle').onclick = (e) => {
       e.stopPropagation();
       RefStrip.setCollapsed(true);
     };
-    RefStrip.el.querySelector('.rs-open').onclick = (e) => {
+    RefStrip.el.querySelector<HTMLElement>('.rs-open').onclick = (e) => {
       e.stopPropagation();
       RefStrip.setCollapsed(false);
     };
@@ -100,7 +103,7 @@ export const RefStrip = {
         !(e.target as HTMLElement).closest('.rs-menu') && !(e.target as HTMLElement).closest('.rs-more')) RefStrip.closeMenu(false);
     }, true);
   },
-  get expanded() {
+  get expanded(): boolean {
     return RefStrip.visible && !RefStrip.collapsed;
   },
   // 成果品を読み直すときに全部捨てる。畳んだ/開いたの設定だけは残す。
@@ -123,9 +126,9 @@ export const RefStrip = {
   // 実測では overflow-x:auto のこの帯の上で回しても scrollLeft は動か
   // なかった (拡大縮小が止まっただけで、帯は動かないまま)。明示的に送る。
   // 【変更 0.245】送るのは写真の並びだけ。
-  onWheel(e) {
+  onWheel(e: WheelEvent) {
     const b = RefStrip.photosEl;
-    if (!b || !RefStrip.expanded || e.target.closest('.rs-menu')) return;
+    if (!b || !RefStrip.expanded || (e.target as HTMLElement).closest('.rs-menu')) return;
     e.preventDefault();   // 帯の上で下の写真が拡大縮小されないように
     if (b.scrollWidth <= b.clientWidth) return;   // 送る先が無い
     // 横の回転(横スクロール付きマウス・トラックパッド)はそのまま使い、
@@ -137,17 +140,17 @@ export const RefStrip = {
   },
   // 【追加 0.245】札を作る元のファイル。参考図を見ていて、開く前の写真が
   // 控えてあるときはその写真 (兄弟の参考図へ移れるように)。それ以外は自分。
-  cardSourceOf(index) {
+  cardSourceOf(index: number) {
     const rr = AppState.refReturn;
     if (rr && rr.to === index && AppState.files[rr.from]) return rr.from;
     return index;
   },
   // 札の並び。自分が参考図なら自分を先頭に、続いて XML に書かれた順の参考図。
   // 同梱されていない参考図も (index:-1 で) 入れる。
-  cardsFor(index) {
-    const cards = [];
-    const seen = new Set();
-    const addKey = (key, raw) => {
+  cardsFor(index: number) {
+    const cards: RefCard[] = [];
+    const seen = new Set<string>();
+    const addKey = (key: string, raw: string) => {
       if (!key || seen.has(key)) return;
       seen.add(key);
       const i = refIndexOf(key, src);   // 【変更 0.279】同じ成果品の中の図 (R1)
@@ -156,11 +159,11 @@ export const RefStrip = {
       if (i >= 0 && photos.length === 0) return;
       cards.push({ key: key, index: i, raw: raw, photos: photos });
     };
-    const addSelf = (i) => {
+    const addSelf = (i: number) => {
       const f = AppState.files[i];
       if (f && f.name && refSourcesOf(f).length > 0) addKey(normRefName(f.name), f.name);
     };
-    const addRefsOf = (i) => {
+    const addRefsOf = (i: number) => {
       const f = AppState.files[i];
       if (f && f.refFiles) f.refFiles.forEach(raw => addKey(normRefName(raw), String(raw).trim()));
     };
@@ -172,8 +175,8 @@ export const RefStrip = {
     return cards;
   },
   // 札から基準を決める。保てるなら保ち、だめなら自分、次に最初の同梱された札。
-  chooseBase(index, cards, keep) {
-    const ok = (k) => cards.some(c => c.key === k && c.index >= 0);
+  chooseBase(index: number, cards: RefCard[], keep: boolean) {
+    const ok = (k: string) => cards.some(c => c.key === k && c.index >= 0);
     if (keep && ok(RefStrip.base)) return RefStrip.base;
     const f = AppState.files[index];
     const self = f && f.name ? normRefName(f.name) : '';
@@ -183,7 +186,7 @@ export const RefStrip = {
   },
   // showPreview から呼ぶ。帯を開いた状態で出せたかを返す
   // (呼び出し側は、出せなかったときだけ右下のボタンを出す)。
-  update(index, fileData) {
+  update(index: number, fileData: FileRec) {
     if (!RefStrip.el) return false;
     const keep = RefStrip.keepFor === index;
     RefStrip.keepFor = -1;
@@ -227,7 +230,7 @@ export const RefStrip = {
     RefStrip.el.classList.toggle('is-collapsed', RefStrip.visible && RefStrip.collapsed);
     if (pane) pane.classList.toggle('has-strip', RefStrip.expanded);
   },
-  setCollapsed(v) {
+  setCollapsed(v: boolean) {
     RefStrip.collapsed = !!v;
     try { localStorage.setItem(RefStrip.KEY, RefStrip.collapsed ? '1' : '0'); } catch (e) {}
     RefStrip.closeMenu(false);
@@ -253,8 +256,8 @@ export const RefStrip = {
       '<button class="rs-nav-prev" title="この参考図の前の写真">◀</button>' +
       '<span class="rs-nav-pos"></span>' +
       '<button class="rs-nav-next" title="この参考図の次の写真">▶</button>';
-    RefStrip.navEl.querySelector('.rs-nav-prev').onclick = (e) => { e.stopPropagation(); RefStrip.step(-1); };
-    RefStrip.navEl.querySelector('.rs-nav-next').onclick = (e) => { e.stopPropagation(); RefStrip.step(1); };
+    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-prev').onclick = (e) => { e.stopPropagation(); RefStrip.step(-1); };
+    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-next').onclick = (e) => { e.stopPropagation(); RefStrip.step(1); };
     RefStrip.photosEl = document.createElement('div');
     RefStrip.photosEl.className = 'rs-photos';
     RefStrip.photosEl.setAttribute('role', 'group');
@@ -306,7 +309,7 @@ export const RefStrip = {
     RefStrip.loadCardThumbs();
   },
   // 札。押すとその参考図を開いて基準にする。同梱なしは案内だけ出して何も変えない。
-  cardTile(card) {
+  cardTile(card: RefCard) {
     const missing = card.index < 0;
     const f = missing ? null : AppState.files[card.index];
     const b = document.createElement('button');
@@ -353,7 +356,7 @@ export const RefStrip = {
     };
     return b;
   },
-  pickCard(card) {
+  pickCard(card: RefCard) {
     RefStrip.closeMenu(false);
     if (card.index < 0) {
       // 押す前から灰色で分かるようにしてあるが、押されたら理由と XML の綴りを出す。
@@ -365,7 +368,7 @@ export const RefStrip = {
   },
   // 【追加 0.245】参考図を開く入口をここにまとめる (札・右下の参考図ボタン・属性の「開く」)。
   // 0.244 までは帯のタイルだけ showPreview を直接呼び、元の写真を控えていなかった。
-  openRef(refIndex) {
+  openRef(refIndex: number) {
     const cur = AppState.currentIndex;
     const rf = AppState.files[refIndex];
     if (!rf) return;
@@ -389,12 +392,12 @@ export const RefStrip = {
     showPreview(refIndex);
   },
   // 帯の中から写真へ移る。基準は保つ。
-  openPhoto(i) {
+  openPhoto(i: number) {
     RefStrip.keepFor = i;
     showPreview(i);
   },
   // 関連写真の送り。参考図を見ているとき (並びの中にいないとき) は ▶ で先頭へ。
-  step(dir) {
+  step(dir: number) {
     const list = RefStrip.photos;
     if (!list.length) return;
     const at = list.indexOf(AppState.currentIndex);
@@ -404,19 +407,19 @@ export const RefStrip = {
     if (j < 0 || j >= list.length) return;
     RefStrip.openPhoto(list[j]);
   },
-  updateNav(index) {
+  updateNav(index: number) {
     const nav = RefStrip.navEl;
     if (!nav) return;
     const list = RefStrip.photos;
     const at = list.indexOf(index);
-    const pos = nav.querySelector('.rs-nav-pos');
+    const pos = nav.querySelector<HTMLElement>('.rs-nav-pos');
     pos.textContent = '写真 ' + (at < 0 ? '–' : (at + 1)) + ' / ' + list.length;
     const bf = AppState.files[refIndexOf(RefStrip.base, index)];   // 【変更 0.279】
     const name = bf ? refLabelOf(bf) : '';
     pos.title = name + ' の写真 ' + list.length + ' 枚' + (at < 0 ? '' : ' のうち ' + (at + 1) + ' 枚目');
     nav.setAttribute('aria-label', 'この参考図の写真の送り: ' + pos.title);
-    nav.querySelector('.rs-nav-prev').disabled = at <= 0;
-    nav.querySelector('.rs-nav-next').disabled = at >= list.length - 1;
+    nav.querySelector<HTMLButtonElement>('.rs-nav-prev').disabled = at <= 0;
+    nav.querySelector<HTMLButtonElement>('.rs-nav-next').disabled = at >= list.length - 1;
     if (RefStrip.photosEl) RefStrip.photosEl.setAttribute('aria-label', name + ' の写真');
   },
   toggleMenu() {
@@ -431,8 +434,8 @@ export const RefStrip = {
       m.setAttribute('role', 'menu');
       m.hidden = true;
       m.addEventListener('keydown', (e) => {
-        const items = [...m.querySelectorAll('.rs-menu-item')];
-        const k = items.indexOf(document.activeElement);
+        const items = [...m.querySelectorAll<HTMLElement>('.rs-menu-item')];
+        const k = items.indexOf(document.activeElement as HTMLElement);
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); RefStrip.closeMenu(true); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (items[k + 1] || items[0]).focus(); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); (items[k - 1] || items[items.length - 1]).focus(); }
@@ -458,20 +461,20 @@ export const RefStrip = {
       m.appendChild(b);
     });
     m.hidden = false;
-    const more = RefStrip.el.querySelector('.rs-more');
+    const more = RefStrip.el.querySelector<HTMLElement>('.rs-more');
     if (more) {
       more.setAttribute('aria-expanded', 'true');
       m.style.left = Math.max(4, more.getBoundingClientRect().left - RefStrip.el.getBoundingClientRect().left) + 'px';
     }
-    const first = m.querySelector('.is-base') || m.querySelector('.rs-menu-item');
+    const first = m.querySelector<HTMLElement>('.is-base') || m.querySelector<HTMLElement>('.rs-menu-item');
     if (first) first.focus();
   },
   // focusBack: 一覧を閉じたら開いたボタンへ戻す (キーで閉じたとき)
-  closeMenu(focusBack) {
+  closeMenu(focusBack: boolean) {
     const m = RefStrip.menuEl;
     if (!m || m.hidden) return;
     m.hidden = true;
-    const more = RefStrip.el && RefStrip.el.querySelector('.rs-more');
+    const more = RefStrip.el && RefStrip.el.querySelector<HTMLElement>('.rs-more');
     if (more) {
       more.setAttribute('aria-expanded', 'false');
       if (focusBack) more.focus();
@@ -485,7 +488,7 @@ export const RefStrip = {
     p.scrollLeft = 0;
     RefStrip.observe();
   },
-  tile(i) {
+  tile(i: number) {
     const f = AppState.files[i];
     const b = document.createElement('button');
     b.className = 'rs-tile';
@@ -505,7 +508,7 @@ export const RefStrip = {
     };
     return b;
   },
-  thumbNode(f, i) {
+  thumbNode(f: FileRec | null, i: number) {
     if (f && f.type === 'image') {
       const img = document.createElement('img');
       img.dataset.i = String(i);
@@ -521,7 +524,7 @@ export const RefStrip = {
     return d;
   },
   // 縮小画像を 1 枚読み込む。TIFF は自前で展開する。
-  loadThumb(el) {
+  loadThumb(el: HTMLImageElement) {
     const f = AppState.files[Number(el.dataset.i)];
     if (!f || !f.file) return;
     const ext = (f.name.split('.').pop() || '').toLowerCase();
@@ -538,7 +541,7 @@ export const RefStrip = {
       });
     } else {
       // 【変更 0.250】SVGZ は展開した SVG を出す
-      const p = ext === 'svgz' ? Svgz.toSvg(f.file, false) : Promise.resolve(f.file);   // 【変更 0.251】覚えない (R2)
+      const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false) : Promise.resolve(f.file);   // 【変更 0.251】覚えない (R2)
       p.then(src => {
         if (!el.isConnected) return;
         const u = createTrackedObjectURL(src);
@@ -551,7 +554,7 @@ export const RefStrip = {
   // 札は多くて 3 枚 (まとめたときは 1 枚) なので、すぐ読み込む。
   loadCardThumbs() {
     if (!RefStrip.cardsEl) return;
-    RefStrip.cardsEl.querySelectorAll('img[data-i]').forEach(el => RefStrip.loadThumb(el));
+    RefStrip.cardsEl.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.loadThumb(el));
   },
   // 写真の並びの中に入ってきたものだけ読み込む。ギャラリーの thumbObserver は
   // root が一覧なのでここでは効かない。並びを root にした別の観測を持つ。
@@ -559,17 +562,17 @@ export const RefStrip = {
     const p = RefStrip.photosEl;
     if (!p) return;
     if (!('IntersectionObserver' in window)) {
-      p.querySelectorAll('img[data-i]').forEach(el => RefStrip.loadThumb(el));
+      p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.loadThumb(el));
       return;
     }
     RefStrip.obs = new IntersectionObserver((ents, o) => {
       ents.forEach(en => {
         if (!en.isIntersecting) return;
         o.unobserve(en.target);
-        RefStrip.loadThumb(en.target);
+        RefStrip.loadThumb(en.target as HTMLImageElement);
       });
     }, { root: p, rootMargin: '0px 200px' });
-    p.querySelectorAll('img[data-i]').forEach(el => RefStrip.obs.observe(el));
+    p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.obs.observe(el));
   },
   disconnectObs() {
     if (RefStrip.obs) {
@@ -579,13 +582,13 @@ export const RefStrip = {
   },
   // 強調を動かし、見えていなければ横に送る。
   // scrollIntoView は祖先も動かしうるので、並びの中だけを自分で送る。
-  mark(index) {
+  mark(index: number) {
     if (!RefStrip.body) return;
     RefStrip.updateNav(index);
     const from = (AppState.refReturn && AppState.refReturn.to === index)
       ? AppState.refReturn.from : -1;
-    let cur = null;
-    RefStrip.body.querySelectorAll('.rs-tile').forEach(t => {
+    let cur: HTMLElement | null = null;
+    RefStrip.body.querySelectorAll<HTMLElement>('.rs-tile').forEach(t => {
       const i = t.dataset.i === undefined ? -2 : Number(t.dataset.i);
       t.classList.toggle('is-current', i === index);
       t.classList.toggle('is-from', i === from && i !== index);
@@ -599,7 +602,7 @@ export const RefStrip = {
     // scrollLeft が 160 になった)。幅が戻ったときは resize で送り直す。
     if (b.clientWidth <= 0) return;
     // 参考図を見ているときは、元の写真が見えるように送る
-    if (!cur && from >= 0) cur = b.querySelector('.rs-tile[data-i="' + from + '"]');
+    if (!cur && from >= 0) cur = b.querySelector<HTMLElement>('.rs-tile[data-i="' + from + '"]');
     if (!cur) return;
     const bx = b.getBoundingClientRect().left;
     const left = cur.getBoundingClientRect().left - bx + b.scrollLeft;
@@ -611,7 +614,7 @@ export const RefStrip = {
 // -------------------------------------------------------------------------------------------------
 // 右下のボタンに出す名前。ツリーと同じ表示名を使い、無ければファイル名。
 // 0.148 までの参考図ボタンと同じ決め方。
-export function refLabelOf(f) {
+export function refLabelOf(f: FileRec | null | undefined) {
   if (!f) return '';
   return f.smartLabel || f.name || '';
 }
@@ -620,7 +623,7 @@ export function refLabelOf(f) {
 // ツリーの表示名は「[施工状況写真] 護岸工 施工状況 1」のように写真区分の
 // 接頭辞が付く。帯では同じ群のタイルに同じ接頭辞が並ぶうえ、幅が 96px
 // しかないので、接頭辞で埋まって肝心の表題が読めなくなる。
-export function refCapOf(f) {
+export function refCapOf(f: FileRec | null | undefined) {
   if (!f) return '';
   return f.title || f.smartLabel || f.name || '';
 }
@@ -632,7 +635,7 @@ export function refCapOf(f) {
 //   📷 写真に戻る: ○○   参考図ボタンで飛んで来たときだけ
 //   🗺️ 参考図: ○○       この写真の参考図へ
 // 0.149 の「この図の写真 (N件)」の一覧は帯に吸収したので無くした。
-export function renderRefButtons(index, fileData) {
+export function renderRefButtons(index: number, fileData: FileRec) {
   const refContainer = document.getElementById('floating-ref-container');
   if (!refContainer) return;
   refContainer.innerHTML = '';
@@ -667,8 +670,8 @@ export function renderRefButtons(index, fileData) {
     // 「位置図.JPG」と「位置図.jpg」、あるいはフォルダ付きと無しの
     // 2 通りで書かれていると、同じ図へ飛ぶ同じ表題のボタンが 2 つ
     // 並んでいた。表示に使う文字列は最初に出てきた書き方のままにする。
-    const uniqueRefs = [];
-    const seenRefs = new Set();
+    const uniqueRefs: string[] = [];
+    const seenRefs = new Set<string>();
     fileData.refFiles.forEach(rn => {
       const k = normRefName(rn);
       if (!k || seenRefs.has(k)) return;
@@ -704,7 +707,7 @@ export function renderRefButtons(index, fileData) {
   }
 }
 // -------------------------------------------------------------------------------------------------
-export async function showPreview(index, options: any = {}) {
+export async function showPreview(index: number, options: any = {}) {   // options: { force } など (PdfDisplay.begin へも渡す)
   if (index < 0 || index >= AppState.files.length) return;
   if (AppState.currentIndex === index && !options.force) {
     // 【修正 v0.89】同じファイルを再選択したとき isNavigating が true のまま
@@ -757,7 +760,7 @@ export async function showPreview(index, options: any = {}) {
     fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(fileData.file);
   }
-  const strategy = PreviewStrategies[fileData.type] || PreviewStrategies.unsupported;
+  const strategy = (PreviewStrategies as Record<string, (f: FileRec, el: HTMLElement, token: number) => unknown>)[fileData.type] || PreviewStrategies.unsupported;
   await strategy(fileData, viewImageEl, token);
   // 【追加 0.110】表示の組み立てに時間がかかっている間に別のファイルへ
   // 移られていたら、この先 (属性パネル・参照図面ボタン・ステータスバー) は
