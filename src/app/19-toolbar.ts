@@ -44,7 +44,7 @@ export function initToolbar() {
   on('tb-zoom-100', () => ViewCmd.actual());
   on('tb-wheel-zoom-dir', () => WheelZoomDir.toggle());
   // 【追加 0.172】ツールバーの大きさ
-  const ts: any = document.getElementById('sb-toolbar-size');
+  const ts = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
   if (ts) ts.addEventListener('change', () => ToolbarSize.apply(Number(ts.value)));
 
   document.getElementById('attr-toggle-btn').addEventListener('click', function() {
@@ -58,7 +58,7 @@ export function initToolbar() {
   });
 
   // ---- ツリー検索 ----
-  const si: any = document.getElementById('tb-search');
+  const si = document.getElementById('tb-search') as HTMLInputElement;
   const sc = document.getElementById('tb-search-clear');
   let composing = false;
   const run = () => {

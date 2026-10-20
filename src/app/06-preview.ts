@@ -707,7 +707,7 @@ export const TextView: any = {
       body.innerHTML = html;
       // 【追加 0.189】脚注の行き来 (#fn-…・#fnref-…) は、アドレスを変えずに表示の中で移動する
       body.addEventListener('click', (ev) => {
-        const a = (ev.target as any).closest && (ev.target as any).closest('a[href^="#"]');
+        const a = (ev.target as HTMLElement).closest && (ev.target as HTMLElement).closest('a[href^="#"]');
         if (!a) return;
         ev.preventDefault();
         const to = body.querySelector('[id="' + CSS.escape(a.getAttribute('href').slice(1)) + '"]');
@@ -863,7 +863,7 @@ export const PreviewStrategies = {
         return;
       }
     }
-    const viewDocEl: any = document.getElementById('view-doc');
+    const viewDocEl = document.getElementById('view-doc') as HTMLIFrameElement;
     viewDocEl.src = AppState.previewUrl;
     viewDocEl.style.display = 'block';
     document.getElementById('view-native').style.display = 'flex';
@@ -907,7 +907,7 @@ export const PreviewStrategies = {
     // 解析を待っている間に別の図面へ切り替わっていた場合に、
     // 「新しい図面の Renderer に古い図面を描く」ことになる。
     const renderer: any = new CadRenderer(canvas, false);
-    (window as any).currentCadRenderer = renderer;
+    window.currentCadRenderer = renderer;
     try {
       const doc: any = await parseCadInWorker(fileData.file, 30000, 'preview');
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
@@ -923,7 +923,7 @@ export const PreviewStrategies = {
       if (isPreviewStale(token)) {
         // 万一グローバルがまだ自分を指していたら、破棄した Renderer への
         // 参照を残さない (ツールバーやレイヤパネルが触りにいくため)。
-        if ((window as any).currentCadRenderer === renderer) (window as any).currentCadRenderer = null;
+        if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
         renderer.destroy();
         return;
       }

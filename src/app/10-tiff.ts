@@ -73,7 +73,7 @@ export async function decodeTiffPageNow(file, pageIndex, options) {
   }
   return new Promise((resolve, reject) => {
     {
-      const worker = new (window as any).QdTiffWorker();
+      const worker = new window.QdTiffWorker();
       const timeoutId = setTimeout(() => {
         worker.terminate();
         reject(new Error('TIFFのデコード処理がタイムアウトしました。データが破損しているか、処理が重すぎます。'));

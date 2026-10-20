@@ -357,7 +357,7 @@ export const TreeMode = {
       else TreeView.select(target, true);
     }
     TreeMode._syncButtons();
-    if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as any).value, { scroll: 'selected' });
+    if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'selected' });
     updateNavState();  // 0.230: 同じファイルを維持した分類切替でも送り表示を更新
   },
   // 表示中のツリーに実在する、いちばん近い祖先の id を返す。
@@ -377,7 +377,7 @@ export const TreeMode = {
   },
   _syncButtons() {
     const bf = document.getElementById('tb-mode-folder');
-    const bg: any = document.getElementById('tb-mode-group');
+    const bg = document.getElementById('tb-mode-group') as HTMLButtonElement;
     if (bf) bf.classList.toggle('active', TreeMode.current === 'folder');
     if (bg) {
       bg.classList.toggle('active', TreeMode.current === 'group');

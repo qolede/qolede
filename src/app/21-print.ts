@@ -500,7 +500,7 @@ export const PrintUI: any = {
         if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
         e.preventDefault();
         e.stopPropagation();
-        if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as any).disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
+        if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
         else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
       } else if (e.key === 'Escape' && !PrintUI.pop.hidden) {
         e.preventDefault();
@@ -509,7 +509,7 @@ export const PrintUI: any = {
       }
     }, true);
     document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !pop.contains((e.target as any)) && e.target !== btn) PrintUI.close();
+      if (!pop.hidden && !pop.contains((e.target as HTMLElement)) && e.target !== btn) PrintUI.close();
     }, true);
     // Edge のメニューなど、パネルを通さずに印刷されたとき
     window.addEventListener('beforeprint', () => {
@@ -536,7 +536,7 @@ export const PrintUI: any = {
     if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
     if (fd.type === 'folder' && PrintUI.shown('view-folder')) return { kind: 'folder', fd };
     if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
-    const r = (window as any).currentCadRenderer;
+    const r = window.currentCadRenderer;
     if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
     if (PrintUI.shown('view-image') && document.getElementById('view-image').getAttribute('src')) return { kind: 'image', fd };
     if (PrintUI.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
@@ -808,7 +808,7 @@ export const PrintUI: any = {
   //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
   //   (外部のコードレビュー_0213 の R2)。
   async prepareImage(cur) {
-    const el: any = document.getElementById('view-image');
+    const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUI.prefs;
     const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
     const rot = (AppState.imgState as any).rot || 0;
@@ -870,7 +870,7 @@ export const PrintUI: any = {
   },
   // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
   prepareImageSync(cur) {
-    const el: any = document.getElementById('view-image');
+    const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUI.prefs;
     const ft = p.footer ? (cur.fd.name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
     const rot = (AppState.imgState as any).rot || 0;

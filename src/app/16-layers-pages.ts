@@ -10,18 +10,18 @@ import { StatusBar } from './18-nav-status';
 // 図面のときの動きは 0.194 と同じ。
 export const CadLayerSource = {
   infos() {
-    return (window as any).currentCadRenderer.layerInfo().map(i => ({
+    return window.currentCadRenderer.layerInfo().map(i => ({
       key: i.name, name: i.name, visible: i.visible, count: i.count,
       hex: (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff'
     }));
   },
-  setVisible(key, on) { (window as any).currentCadRenderer.setLayerVisible(key, on); },
+  setVisible(key, on) { window.currentCadRenderer.setLayerVisible(key, on); },
   setAll(on, onlyKey?) {
-    if (onlyKey !== undefined) (window as any).currentCadRenderer.setAllLayersVisible(false, onlyKey);
-    else (window as any).currentCadRenderer.setAllLayersVisible(on);
+    if (onlyKey !== undefined) window.currentCadRenderer.setAllLayersVisible(false, onlyKey);
+    else window.currentCadRenderer.setAllLayersVisible(on);
   },
   invert() {
-    const r = (window as any).currentCadRenderer;
+    const r = window.currentCadRenderer;
     for (const i of r.layerInfo()) r.doc.ensureLayer(i.name).visible = !i.visible;
     r.draw();
   }
@@ -35,7 +35,7 @@ export const LayerPanel = {
     LayerPanel.el.addEventListener('change', LayerPanel._onChange);
   },
   src() {
-    if (currentViewKind() === 'cad' && !!(window as any).currentCadRenderer && !!(window as any).currentCadRenderer.doc) return CadLayerSource;
+    if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return CadLayerSource;
     if (SvgLayers.active()) return SvgLayers;
     return null;
   },
@@ -202,10 +202,10 @@ export const PageBar = {
       kindEl.hidden = labels[0].indexOf(kind) >= 0;   // 選択肢が「1 ページ」のように言っているときは重ねない
     }
     if (totalEl) totalEl.textContent = '/ ' + n;
-    (document.getElementById('page-first') as any).disabled = idx <= 0;
-    (document.getElementById('page-prev') as any).disabled = idx <= 0;
-    (document.getElementById('page-next') as any).disabled = idx >= n - 1;
-    (document.getElementById('page-last') as any).disabled = idx >= n - 1;
+    (document.getElementById('page-first') as HTMLButtonElement).disabled = idx <= 0;
+    (document.getElementById('page-prev') as HTMLButtonElement).disabled = idx <= 0;
+    (document.getElementById('page-next') as HTMLButtonElement).disabled = idx >= n - 1;
+    (document.getElementById('page-last') as HTMLButtonElement).disabled = idx >= n - 1;
   },
   // キーボード (PageUp/PageDown) の入口。帯が出ているときだけ効く。
   step(d) {
@@ -304,19 +304,19 @@ export const TiffPageSource = {
 // CAD のシート(用紙レイアウト)。実体は表示中の CadRenderer が持つ。
 export const CadSheetSource = {
   count: () => {
-    const R = (window as any).currentCadRenderer;
+    const R = window.currentCadRenderer;
     return R ? R.sheetCount() : 0;
   },
   index: () => {
-    const R = (window as any).currentCadRenderer;
+    const R = window.currentCadRenderer;
     return R ? R.sheetIndex() : 0;
   },
   label: (i) => {
-    const R = (window as any).currentCadRenderer;
+    const R = window.currentCadRenderer;
     return R ? R.sheetLabel(i) : String(i + 1);
   },
   go: (i) => {
-    const R = (window as any).currentCadRenderer;
+    const R = window.currentCadRenderer;
     if (!R) return;
     R.setSheet(i);
     PageBar.update();

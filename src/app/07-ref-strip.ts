@@ -97,7 +97,7 @@ export const RefStrip = {
     // 札の一覧は外を押すか Esc で閉じる
     document.addEventListener('pointerdown', (e) => {
       if (RefStrip.menuEl && !RefStrip.menuEl.hidden &&
-        !(e.target as any).closest('.rs-menu') && !(e.target as any).closest('.rs-more')) RefStrip.closeMenu(false);
+        !(e.target as HTMLElement).closest('.rs-menu') && !(e.target as HTMLElement).closest('.rs-more')) RefStrip.closeMenu(false);
     }, true);
   },
   get expanded() {
@@ -729,9 +729,9 @@ export async function showPreview(index, options: any = {}) {
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;
   }
-  if ((window as any).currentCadRenderer) {
-    (window as any).currentCadRenderer.destroy();
-    (window as any).currentCadRenderer = null;
+  if (window.currentCadRenderer) {
+    window.currentCadRenderer.destroy();
+    window.currentCadRenderer = null;
   }
   AppState.currentIndex = index;
   PdfDisplay.begin(AppState.files[index], options);
@@ -751,8 +751,8 @@ export async function showPreview(index, options: any = {}) {
   document.getElementById('view-text').textContent = '';
   const viewImageEl = document.getElementById('view-image');
   viewImageEl.removeAttribute('src');
-  if (typeof (window as any).resetImageTransform === 'function') (window as any).resetImageTransform();
-  (document.getElementById('view-doc') as any).src = 'about:blank';
+  if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
+  (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
     fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(fileData.file);

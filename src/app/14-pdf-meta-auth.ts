@@ -142,12 +142,12 @@ export const PdfMetadata = {
       const s = PdfPane.session;
       if (s && s.fileData === fileData && s.pdf && PdfPane.current(s)) pdf = s.pdf;
       else {
-        await operation.wait((window as any).ensurePdfJs()); check();
-        worker = (window as any).createPdfWorker();
-        if (!worker || !(window as any).pdfjsLib) throw new Error('PDF情報を取得できません。');
+        await operation.wait(window.ensurePdfJs()); check();
+        worker = window.createPdfWorker();
+        if (!worker || !window.pdfjsLib) throw new Error('PDF情報を取得できません。');
         url = URL.createObjectURL(fileData.file);
-        task = (window as any).pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
-          cMapPacked: true, CMapReaderFactory: (window as any).PdfCMapReaderFactory });
+        task = window.pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
+          cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory });
         task.onPassword = (updatePassword) => {
           operation.cancel(new Error('暗号化PDFの情報はPDFiumで開いて確認してください。'));
           updatePassword(null);   // 【追加 0.212】読み込み役の待ちを終わらせる (コードレビュー_0209 の M4)
@@ -533,9 +533,9 @@ export const AuthList = {
   show() {
     AuthList.el = document.getElementById('overlay-auth');
     AuthList.el.style.display = 'flex';
-    const ps: any = document.getElementById('auth-paper');   // 【追加 0.219】
+    const ps = document.getElementById('auth-paper') as HTMLSelectElement;   // 【追加 0.219】
     if (ps && PrintUI.prefs.authPaper) ps.value = PrintUI.prefs.authPaper;
-    const pc: any = document.getElementById('auth-cols');   // 【追加 0.241】
+    const pc = document.getElementById('auth-cols') as HTMLSelectElement;   // 【追加 0.241】
     if (pc) pc.value = PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std';
     AuthList.run();
   },
@@ -646,7 +646,7 @@ export const AuthList = {
     const dra = rows.filter(x => /(^|\/)PHOTO\/DRA\//i.test(x.path)).length;
     if (dra) sum.textContent += ` (うち参考図 PHOTO/DRA ${dra} 件、写真 ${rows.length - dra} 件)`;
     // 【追加 0.219】調べ終わるまでは印刷できない (「…」の行が紙に出ないように)
-    const pb: any = document.getElementById('auth-print');
+    const pb = document.getElementById('auth-print') as HTMLButtonElement;
     if (pb) {
       pb.disabled = rows.length === 0 || cnt.wait > 0;
       pb.title = rows.length === 0 ? '印刷する写真がありません' : cnt.wait > 0 ? '調べ終わると印刷できます' : 'この一覧を印刷します (Ctrl+P)';
@@ -740,14 +740,14 @@ export const AuthList = {
     const b = document.getElementById('tb-auth');
     if (b) b.addEventListener('click', () => AuthList.toggle());
     document.getElementById('auth-close').addEventListener('click', () => AuthList.hide());
-    document.getElementById('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = (e.target as any).checked; AuthList.render(); });
+    document.getElementById('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = (e.target as HTMLInputElement).checked; AuthList.render(); });
     document.getElementById('auth-csv').addEventListener('click', () => AuthList.csv());
     // 【追加 0.219】印刷 (用紙は印刷の設定と一緒に覚える)
     document.getElementById('auth-print').addEventListener('click', () => PrintUI.run());
-    const ps: any = document.getElementById('auth-paper');
+    const ps = document.getElementById('auth-paper') as HTMLSelectElement;
     ps.addEventListener('change', () => { PrintUI.prefs.authPaper = ps.value; PrintUI.save(); });
     // 【追加 0.241】明細の列。標準は縦、詳しくは横に用紙を合わせる (選び直せる)
-    const pc: any = document.getElementById('auth-cols');
+    const pc = document.getElementById('auth-cols') as HTMLSelectElement;
     pc.addEventListener('change', () => {
       PrintUI.prefs.authCols = pc.value === 'detail' ? 'detail' : 'std';
       const pap = String(ps.value || 'A4-port').split('-')[0];
@@ -755,7 +755,7 @@ export const AuthList = {
       if (Array.from(ps.options).some((o: any) => o.value === want)) { ps.value = want; PrintUI.prefs.authPaper = want; }
       PrintUI.save();
     });
-    document.getElementById('overlay-auth').addEventListener('click', (e) => { if ((e.target as any).id === 'overlay-auth') AuthList.hide(); });
+    document.getElementById('overlay-auth').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'overlay-auth') AuthList.hide(); });
   }
 };
 

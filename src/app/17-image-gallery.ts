@@ -170,8 +170,8 @@ export const Gallery = {
     // 【v0.90】ボタンの意味を「1行あたりの枚数」の増減に一致させた。
     //   －  = 枚数を減らす (= 1枚が大きくなる)
     //   ＋  = 枚数を増やす (= 1枚が小さくなる)
-    const dec: any = document.getElementById('tb-cols-dec');
-    const inc: any = document.getElementById('tb-cols-inc');
+    const dec = document.getElementById('tb-cols-dec') as HTMLButtonElement;
+    const inc = document.getElementById('tb-cols-inc') as HTMLButtonElement;
     if (dec) dec.disabled = Gallery.cols <= Gallery.MIN;
     if (inc) inc.disabled = Gallery.cols >= mx;
     try { localStorage.setItem(Gallery.KEY, String(Gallery.cols)); } catch (e) {}

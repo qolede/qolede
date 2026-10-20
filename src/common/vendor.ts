@@ -10,8 +10,7 @@ import cjFriendly from 'markdown-it-cj-friendly';
 import taskLists from 'markdown-it-task-lists';
 import footnote from 'markdown-it-footnote';
 
-const w = window as any;
-w.EDelivViewer = w.EDelivViewer || {};
-w.EDelivViewer.DOMPurify = DOMPurify;
-w.QdMarkdownIt = { MarkdownIt, cjFriendly, taskLists, footnote };
+window.EDelivViewer = window.EDelivViewer || {};
+window.EDelivViewer.DOMPurify = DOMPurify;
+window.QdMarkdownIt = { MarkdownIt, cjFriendly, taskLists, footnote };
 export {};

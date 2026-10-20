@@ -98,7 +98,7 @@ export const ViewTheme = {
     // 【追加 0.223】同じ色のままなら図面・サムネイルは描き直さない
     // (「黒」から、OS がダークの「システム」へ移ったときなど)
     if (!changed) return;
-    if ((window as any).currentCadRenderer) (window as any).currentCadRenderer.setTheme(theme);
+    if (window.currentCadRenderer) window.currentCadRenderer.setTheme(theme);
     // 【追加 0.115】一覧に出ている CAD サムネイルも描き直す。
     // 大きさは変わらないので force を付けないと素通りしてしまう。
     // 写真・PDF はテーマの影響を受けない (紙や写真そのものの色なので、
@@ -198,7 +198,7 @@ export const ToolbarSize = {
     if (tb) tb.style.setProperty('--tb-scale', String(pct / 100));
     // 【追加 0.194】右下の操作盤・設定・パンくずも同じ大きさにする
     document.documentElement.style.setProperty('--tb-scale', String(pct / 100));
-    const sel: any = document.getElementById('sb-toolbar-size');
+    const sel = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
     if (sel) sel.value = String(pct);
     if (!silent) {
       try { localStorage.setItem(ToolbarSize.KEY, String(pct)); } catch (e) {}

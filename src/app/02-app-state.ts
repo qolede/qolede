@@ -90,7 +90,7 @@ export function resetAppState() {
   ++AppState.datasetGeneration;
   PageBar.hide();
   document.getElementById('view-image').removeAttribute('src');
-  (document.getElementById('view-doc') as any).src = 'about:blank';
+  (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   document.getElementById('view-text').textContent = '';
   releaseGalleryCanvases();
   AppState.files = [];
@@ -111,9 +111,9 @@ export function resetAppState() {
     AppState.activeUrls = [];
   }
   // 【削除 0.299】CAD・TIFF の Worker の URL の後始末。0.288・0.289 から Worker は Vite が作り、この URL は作らなくなった。
-  if ((window as any).currentCadRenderer) {
-    (window as any).currentCadRenderer.destroy();
-    (window as any).currentCadRenderer = null;
+  if (window.currentCadRenderer) {
+    window.currentCadRenderer.destroy();
+    window.currentCadRenderer = null;
   }
   if (AppState.thumbQueue && AppState.thumbQueue.length > 0) {
     AppState.thumbQueue.forEach(task => {
@@ -153,8 +153,8 @@ export function toggleHelp() {
   el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
 }
 // -------------------------------------------------------------------------------------------------
-export const btnBack: any = document.getElementById('btn-back');
-export const btnForward: any = document.getElementById('btn-forward');
+export const btnBack = document.getElementById('btn-back') as HTMLButtonElement;
+export const btnForward = document.getElementById('btn-forward') as HTMLButtonElement;
 // -------------------------------------------------------------------------------------------------
 export function updateHistoryButtons() {
   btnBack.disabled = AppState.historyPointer <= 0;

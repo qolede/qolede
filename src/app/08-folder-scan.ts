@@ -7,7 +7,7 @@ import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs
 import { TreeAuth } from './14-pdf-meta-auth';
 // -------------------------------------------------------------------------------------------------
 export const loadingStatus = document.getElementById('loading-status');
-export const folderBtn: any = document.getElementById('folder-btn');
+export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElement;
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.220】最初のスキャンの進み具合。ネットワークのフォルダでは 1 件ずつの問い合わせが遅く、
 // 「ファイルをスキャン中...」のまま止まって見えたため、件数・経過秒・今のフォルダを出す。

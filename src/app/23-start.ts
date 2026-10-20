@@ -84,7 +84,7 @@ btnForward.addEventListener('click', () => {
 
 // ---- 05-pdf-view.js から ------------------------------------------------------------------------
 PdfPane.host.addEventListener('pointerdown', e => {
-  if (!(e.target as any).closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
+  if (!(e.target as HTMLElement).closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
 });
 PdfPane.stage.addEventListener('pointerdown', e => {
   const s = PdfPane.session;
@@ -130,17 +130,17 @@ window.addEventListener('qd-pdfium-fonts', () => {
 window.addEventListener('blur', PdfFocus.schedule);
 document.getElementById('view-doc').addEventListener('focus', PdfFocus.schedule);
 try {
-  (document.getElementById('pdf-key-priority') as any).checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
+  (document.getElementById('pdf-key-priority') as HTMLInputElement).checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
 } catch (e) {}
 document.getElementById('pdf-key-priority').addEventListener('change', e => {
-  try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, (e.target as any).checked ? 'on' : 'off'); } catch (err) {}
+  try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, (e.target as HTMLInputElement).checked ? 'on' : 'off'); } catch (err) {}
   PdfFocus.handed = false;
   PdfFocus.steals = 0;
   PdfFocus.schedule();
 });
 document.addEventListener('pointerdown', () => { PdfFocus.handed = false; }, true);
 window.addEventListener('keydown', e => {
-  if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as any).tagName) || (e.target as any).isContentEditable) return;
+  if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable) return;
   if (e.key === 'Enter' || ((e.ctrlKey || e.metaKey) && ['f','p'].includes(e.key.toLowerCase()))) {
     PdfFocus.handed = true;
     document.getElementById('view-doc').focus();
@@ -212,7 +212,7 @@ folderBtn.addEventListener('click', async () => {
       }, 800);
     });
     input.addEventListener('change', async (e) => {
-      if (!(e.target as any).files || (e.target as any).files.length === 0) { unlockFolderBtn(); return; }
+      if (!(e.target as HTMLInputElement).files || (e.target as HTMLInputElement).files.length === 0) { unlockFolderBtn(); return; }
       // UIの状態をリセットしてローディング表示に切り替え
       folderBtn.style.display = 'none';
       loadingStatus.innerText = `ファイルをスキャン中...`;
@@ -220,7 +220,7 @@ folderBtn.addEventListener('click', async () => {
       // 1. FileList を配列に変換
       // 2. buildDirectoryAndMetadata が要求する 'customPath' プロパティを
       //    webkitRelativePath からコピーして付与する
-      const filesArray = Array.from((e.target as any).files).map((file: any) => {
+      const filesArray = Array.from((e.target as HTMLInputElement).files).map((file: any) => {
         // webkitRelativePath には "選択したフォルダ名/サブフォルダ/.../ファイル名" が入っている
         file.customPath = file.webkitRelativePath || file.name;
         return file;
@@ -241,7 +241,7 @@ folderBtn.addEventListener('click', async () => {
 //   await QoledeTest.openFiles([File, …])   File の customPath に "フォルダ名/…/ファイル名" を付けて渡す
 //   await QoledeTest.preview('ファイル名')  そのファイルをプレビューに出す (読み込みの終わりは呼ぶ側が待つ)
 if (new URLSearchParams(location.search).has('test')) {
-  (window as any).QoledeTest = {
+  window.QoledeTest = {
     async openFiles(files) {
       folderBtn.style.display = 'none';
       resetAppState();
@@ -339,7 +339,7 @@ if (new URLSearchParams(location.search).has('test')) {
 // ---- 12-navigation-refs.js から ------------------------------------------------------------------------
 NavScope.init();
 // -------------------------------------------------------------------------------------------------
-(window as any).jumpToFileName = function(fileName) {
+window.jumpToFileName = function(fileName) {
   // 【修正 0.148】参考図ファイル名はフォルダ付きで書かれていることが
   // あるので、ファイル名だけに正規化してから索引を引く。
   // これまでは PHOTO/REF/位置図.JPG のような値がそのまま鍵にされ、
@@ -377,7 +377,7 @@ document.getElementById('native-pdf-rescue').addEventListener('click', () => {
 AuthList.init();
 
 // ---- 17-image-gallery.js から ------------------------------------------------------------------------
-(window as any).resetImageTransform = () => ImageView.reset();
+window.resetImageTransform = () => ImageView.reset();
 
 // ---- 19-toolbar.js から ------------------------------------------------------------------------
 document.addEventListener('fullscreenchange', () => {
@@ -391,8 +391,8 @@ document.addEventListener('fullscreenchange', () => {
     btn.textContent = "全画面";
     btn.classList.remove('active');
   }
-  if ((window as any).currentCadRenderer) {
-    setTimeout(() => (window as any).currentCadRenderer && (window as any).currentCadRenderer._onResize(), 120);
+  if (window.currentCadRenderer) {
+    setTimeout(() => window.currentCadRenderer && window.currentCadRenderer._onResize(), 120);
   }
 });
 
@@ -404,12 +404,12 @@ document.addEventListener('fullscreenchange', () => {
 //    (履歴は Alt+←/→ に変更し、先に判定して return する)。
 // =================================================================================================
 window.addEventListener('keydown', (e) => {
-  const tag = (e.target as any).tagName;
+  const tag = (e.target as HTMLElement).tagName;
   // 【追加 0.132】SELECT を加えた。ページ送りの帯にドロップダウンを
   // 置いたため、そこにフォーカスがある状態の ←→ や Space を横取りすると
   // 「選択肢を変えたつもりが隣のファイルへ移動していた」ことになる。
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as any).isContentEditable) {
-    if (e.key === 'Escape') (e.target as any).blur();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement).isContentEditable) {
+    if (e.key === 'Escape') (e.target as HTMLElement).blur();
     return;
   }
   // 【追加 0.178】ライブラリの Excel 表示 (セルの選択) にフォーカスがあるあいだは、
@@ -428,7 +428,7 @@ window.addEventListener('keydown', (e) => {
   const startShown = document.getElementById('start-screen').style.display !== 'none';
   if (startShown && (e.altKey || [' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
     'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(e.key))) return;
-  if ((e.target as any).closest && (e.target as any).closest('#file-tree')) {
+  if ((e.target as HTMLElement).closest && (e.target as HTMLElement).closest('#file-tree')) {
     // ツリーにフォーカスがあるときの ↑↓←→ は TreeView 側で処理済み
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
   }
@@ -524,15 +524,15 @@ document.getElementById('content-pane').addEventListener('wheel', function(e) {
   // ここへ入れ忘れていたため、帯の上でホイールを回すと、下にある写真が
   // 拡大縮小されていた。横送りそのものは帯側の wheel で行う
   // (RefStrip の初期化を参照)。
-  if ((e.target as any).closest('#overlay-attr') || (e.target as any).closest('#view-folder') ||
-    (e.target as any).closest('#view-text') || (e.target as any).closest('#view-doc') || (e.target as any).closest('#view-native') || (e.target as any).closest('#view-pdf') ||
-    (e.target as any).closest('#view-office') ||   // 【追加 0.178】Excel・Word は縦スクロール
-    (e.target as any).closest('#view-md') ||       // 【追加 0.183】Markdown の整形表示
-    (e.target as any).closest('#ref-strip') ||
-    (e.target as any).closest('#floating-ref-container') || (e.target as any).closest('#page-bar')) {
+  if ((e.target as HTMLElement).closest('#overlay-attr') || (e.target as HTMLElement).closest('#view-folder') ||
+    (e.target as HTMLElement).closest('#view-text') || (e.target as HTMLElement).closest('#view-doc') || (e.target as HTMLElement).closest('#view-native') || (e.target as HTMLElement).closest('#view-pdf') ||
+    (e.target as HTMLElement).closest('#view-office') ||   // 【追加 0.178】Excel・Word は縦スクロール
+    (e.target as HTMLElement).closest('#view-md') ||       // 【追加 0.183】Markdown の整形表示
+    (e.target as HTMLElement).closest('#ref-strip') ||
+    (e.target as HTMLElement).closest('#floating-ref-container') || (e.target as HTMLElement).closest('#page-bar')) {
     return; // 既定のスクロールに任せる
   }
-  if ((e.target as any).closest('#view-cad-drawing')) return; // CadRenderer 側で処理済み
+  if ((e.target as HTMLElement).closest('#view-cad-drawing')) return; // CadRenderer 側で処理済み
   const viewImg = document.getElementById('view-image');
   if (viewImg.offsetWidth > 0 && viewImg.getAttribute('src')) {
     e.preventDefault();
@@ -584,7 +584,7 @@ document.addEventListener('mouseup', () => {
   }
   document.getElementById('drag-mask').style.display = 'none';
   document.body.style.userSelect = '';
-  if ((window as any).currentCadRenderer) (window as any).currentCadRenderer._onResize();
+  if (window.currentCadRenderer) window.currentCadRenderer._onResize();
   // 【追加 0.103】右ペインが狭くなったら、サムネイルの列数の上限も下がる。
   Gallery.reflow();
 });
@@ -609,7 +609,7 @@ document.addEventListener('mouseup', () => {
   // 位置合わせ(offsetWidth/Height を読んで画面端で反転させる処理)だけ行う。
   let lastTooltipNodeId = null;
   treeEl.addEventListener('mousemove', function(e) {
-    const titleEl = (e.target as any).closest('.title');
+    const titleEl = (e.target as HTMLElement).closest('.title');
     if (titleEl) {
       const nodeId = titleEl.getAttribute('data-id');
       const idx = AppState.fileIdMap.has(nodeId) ? AppState.fileIdMap.get(nodeId) : -1;

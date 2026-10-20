@@ -223,7 +223,7 @@ export const MdRender = {
   // markdown-it を一度だけ用意する (src/common/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
   engine() {
     if (MdRender.md) return MdRender.md;
-    const lib = (window as any).QdMarkdownIt;
+    const lib = window.QdMarkdownIt;
     if (!lib || !lib.MarkdownIt) throw new Error('markdown-it が読み込まれていません');
     const md = new lib.MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false });
     md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });   // http://・https://・mailto: の付いたものだけ
@@ -845,7 +845,7 @@ export async function renderPdfThumbnail(url, canvas, px, stale) {
   let loadingTask = null;
   let pdfWorker = null;
   // 【v0.90】pdf.js は必要になった時だけ遅延ロードする(オフラインなら諦める)。
-  if (typeof (window as any).ensurePdfJs === 'function') { try { await (window as any).ensurePdfJs(); } catch (e) {} }
+  if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch (e) {} }
   if (typeof pdfjsLib === 'undefined' || !pdfjsLib.getDocument) {
     const icon = document.createElement('div');
     icon.className = 'gallery-icon';
@@ -874,11 +874,11 @@ export async function renderPdfThumbnail(url, canvas, px, stale) {
     const opts: any = {
       url: url,
       cMapPacked: true,
-      CMapReaderFactory: (window as any).PdfCMapReaderFactory,
+      CMapReaderFactory: window.PdfCMapReaderFactory,
       isEvalSupported: false
     };
-    pdfWorker = (typeof (window as any).createPdfWorker === 'function')
-      ? (window as any).createPdfWorker() : null;
+    pdfWorker = (typeof window.createPdfWorker === 'function')
+      ? window.createPdfWorker() : null;
     if (pdfWorker) opts.worker = pdfWorker;
     loadingTask = pdfjsLib.getDocument(opts);
     pdf = await loadingTask.promise;
@@ -921,8 +921,8 @@ export async function renderPdfThumbnail(url, canvas, px, stale) {
         await pdf.destroy();
       } catch (e) {}
     }
-    if (pdfWorker && typeof (window as any).disposePdfWorker === 'function') {
-      (window as any).disposePdfWorker(pdfWorker);
+    if (pdfWorker && typeof window.disposePdfWorker === 'function') {
+      window.disposePdfWorker(pdfWorker);
     }
   }
 }

@@ -148,7 +148,7 @@
   function getPurifier() {
     if (purifier !== null) return purifier;
     purifier = false;
-    var DP = (window as any).EDelivViewer && (window as any).EDelivViewer.DOMPurify;
+    var DP = window.EDelivViewer && window.EDelivViewer.DOMPurify;
     if (!DP || !DP.isSupported || typeof DP.sanitize !== 'function') return purifier;
     // href は従来と同じ URL_OK で判定する (DOMPurify の既定は http(s): や "//" を通す)
     DP.addHook('uponSanitizeAttribute', function (node, data) {
@@ -178,8 +178,8 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  (window as any).EDelivViewer = (window as any).EDelivViewer || {};
-  (window as any).EDelivViewer.HtmlSanitizer = {
+  window.EDelivViewer = window.EDelivViewer || {};
+  window.EDelivViewer.HtmlSanitizer = {
     sanitize: function (html) {
       if (html == null) return '';
       html = String(html);
@@ -194,6 +194,6 @@
     // 試験用: どちらで消毒しているか
     engine: function () { return getPurifier() ? 'DOMPurify ' + getPurifier().version : 'builtin'; }
   };
-  (window as any).EDelivViewer.sanitize = (window as any).EDelivViewer.HtmlSanitizer.sanitize;
+  window.EDelivViewer.sanitize = window.EDelivViewer.HtmlSanitizer.sanitize;
 })();
 export {};

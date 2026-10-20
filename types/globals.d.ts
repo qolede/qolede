@@ -1,6 +1,35 @@
-// 型検査 (tools/typecheck.mjs) のための、ページの中で作るグローバルの宣言。
-// window に後から足す名前 (EDelivViewer・currentCadRenderer など) は、ひとまず any にしておく。
-interface Window { [name: string]: any; }
+// 型検査のための、ページの中で作るグローバルの宣言。
+// 【変更 0.304】window に後から足す名前を 1 つずつ宣言した (0.303 までは window のどの名前も any にしていた)。
+// window に新しい名前を足すときは、ここにも足す。
+interface Window {
+  /** 外に出す窓口 (本体・サニタイザ・DOMPurify)。src/app/22-wiring.ts・src/common/sanitize.ts・src/common/vendor.ts */
+  EDelivViewer: any;
+  /** いま表示している図面の描き手 (src/entry/globals.ts で null にする) */
+  currentCadRenderer: import('../src/app/01-cad-renderer').CadRenderer | null;
+  /** Vite が組み立てた Worker (src/entry/cad-main.ts・tiff-main.ts) */
+  QdCadWorker: new () => Worker;
+  QdTiffWorker: new () => Worker;
+  /** Office・一太郎の読み取り (src/entry/office-main.ts) */
+  OfficeCore: any;
+  /** markdown-it と追加部品 (src/common/vendor.ts) */
+  QdMarkdownIt: { MarkdownIt: any; cjFriendly: any; taskLists: any; footnote: any };
+  /** PDF の描画 (src/pdfium/loader.ts。pdf.js と同じ形の窓口) */
+  QdPdfium: any;
+  pdfjsLib: any;
+  ensurePdfJs: () => Promise<any>;
+  createPdfWorker: () => any;
+  disposePdfWorker: (w?: any) => void;
+  PdfCMapReaderFactory: any;
+  /** 本体が window に載せる関数 (src/app/12-navigation-refs.ts・17-image-gallery.ts) */
+  jumpToFileName: (fileName: string) => void;
+  resetImageTransform: () => void;
+  /** 自動の確かめ用の入口 (?test を付けて開いたとき。src/app/23-start.ts) */
+  QoledeTest: any;
+  /** モジュールの下調べ用 (src/entry/probe.ts) */
+  __qdProbe: any;
+  /** フォルダを選ぶ (File System Access API。TypeScript の dom の型に無い) */
+  showDirectoryPicker?: (options?: any) => Promise<any>;
+}
 declare var pdfjsLib: any;
 
 // vite.config.js の concatModules が作る仮想モジュール (0.291・0.292)

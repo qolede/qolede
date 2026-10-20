@@ -479,13 +479,13 @@
     return task;
   }
 
-  (window as any).QdPdfium = { start, info: () => ({ running: !!worker, generation, hung: hungKeys.size, fonts: Object.assign({}, fontState) }) };
-  (window as any).pdfjsLib = { getDocument, PDFWorker: function () {} };
-  (window as any).ensurePdfJs = () => Promise.resolve((window as any).pdfjsLib);
+  window.QdPdfium = { start, info: () => ({ running: !!worker, generation, hung: hungKeys.size, fonts: Object.assign({}, fontState) }) };
+  window.pdfjsLib = { getDocument, PDFWorker: function () {} };
+  window.ensurePdfJs = () => Promise.resolve(window.pdfjsLib);
   // pdf.js ではサムネイル 1 枚ごとにワーカーを作っていた。PDFium は Worker 1 本を共用するので、
   // 呼び出し側の作り・後片付けは形だけ残す。
-  (window as any).createPdfWorker = () => ({ qdPdfium: true });
-  (window as any).disposePdfWorker = () => {};
-  (window as any).PdfCMapReaderFactory = null;
+  window.createPdfWorker = () => ({ qdPdfium: true });
+  window.disposePdfWorker = () => {};
+  window.PdfCMapReaderFactory = null;
 })();
 export {};

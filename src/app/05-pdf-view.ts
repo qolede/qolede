@@ -79,7 +79,7 @@ export const PdfAsync = {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        try { if (worker) (window as any).disposePdfWorker(worker); } catch (e) {}
+        try { if (worker) window.disposePdfWorker(worker); } catch (e) {}
         resolve();
       };
       const timer = setTimeout(finish, PdfAsync.CLEANUP_MS);
@@ -340,22 +340,22 @@ export const PdfPane = {
     PdfPane.host.style.display = 'flex';
     PdfPane.host.classList.add('pdf-notice');
     PdfPane.note.textContent = 'PDFを読み込み中…';
-    const nativeLink: any = document.getElementById('pdf-native');
+    const nativeLink = document.getElementById('pdf-native') as HTMLAnchorElement;
     nativeLink.hidden = !PdfDisplay.nativeAvailable();
     if (!nativeLink.hidden) nativeLink.href = AppState.previewUrl;
     const url = AppState.previewUrl;
     const operation = s.openOperation = PdfAsync.operation(PdfAsync.OPEN_MS,
       'PDFの読み込みが30秒以内に終わりませんでした。');
     try {
-      await operation.wait((window as any).ensurePdfJs());
+      await operation.wait(window.ensurePdfJs());
       operation.check();
       if (!PdfPane.current(s)) return;
-      if (!(window as any).pdfjsLib) throw new Error('PDF描画ライブラリを読み込めませんでした。');
-      s.worker = (window as any).createPdfWorker();
+      if (!window.pdfjsLib) throw new Error('PDF描画ライブラリを読み込めませんでした。');
+      s.worker = window.createPdfWorker();
       if (!s.worker) throw new Error('PDFの処理を開始できませんでした。');
-      s.loadingTask = (window as any).pdfjsLib.getDocument({
+      s.loadingTask = window.pdfjsLib.getDocument({
         url, worker: s.worker, isEvalSupported: false,
-        cMapPacked: true, CMapReaderFactory: (window as any).PdfCMapReaderFactory
+        cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory
       });
       // 【変更 0.212】取り消すときも updatePassword(null) で読み込み役に知らせる (コードレビュー_0209 の M4)。
       // 0.211 までは知らせずに先へ進み、読み込み役の中の待ちが PDF の中身を抱えたまま残っていた。
@@ -586,7 +586,7 @@ export const pdfResizeObserver = new ResizeObserver(() => {
 
 export const PdfFocus = {
   handed: false, timer: null, steals: 0, since: 0,
-  enabled() { return (document.getElementById('pdf-key-priority') as any).checked && document.getElementById('view-native').style.display === 'flex'; },
+  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && document.getElementById('view-native').style.display === 'flex'; },
   reclaim() {
     if (!PdfFocus.enabled() || PdfFocus.handed || !document.hasFocus()) return;
     const frame = document.getElementById('view-doc');

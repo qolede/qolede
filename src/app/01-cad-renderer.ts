@@ -4,6 +4,7 @@ import { ViewTheme, WheelZoomDir } from './00-prelude';
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare canvas: any;
+  declare fileData: any;   // 【追加 0.304】表示中のファイル (本体の 18-nav-status などが付ける)
   declare ctx: any;
   declare isThumbnail: boolean;
   declare superSample: number;
@@ -480,7 +481,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     requestAnimationFrame(() => this.draw());
   }
   // -------------------------------------------------------------------------------------------------
-  setAllLayersVisible(visible, exceptName) {
+  setAllLayersVisible(visible, exceptName?) {
     if (!this.doc) return;
     for (const info of this.layerInfo()) {
       this.doc.ensureLayer(info.name).visible = (info.name === exceptName) ? true : !!visible;
@@ -1708,7 +1709,7 @@ export async function parseCadInWorker(file, timeoutMs = 30000, slot = null) { /
   if (aborted) { release(); throw abortError(); }
   const job = new Promise((resolve, reject) => {
     {
-      const worker = new (window as any).QdCadWorker();
+      const worker = new window.QdCadWorker();
       abortNow = () => {
         clearTimeout(timeoutId);
         worker.terminate();
