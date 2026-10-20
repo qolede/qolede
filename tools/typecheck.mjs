@@ -81,3 +81,6 @@ if (process.argv.includes('--list')) {
     for (const [k, v] of Object.entries(byFile).sort((a, b) => b[1] - a[1])) console.log(String(v).padStart(6) + '  ' + k);
   }
 }
+
+// 【追加 0.309】型を書き終えたファイル (strict-files.json) の厳しい検査
+execFileSync(process.execPath, [path.join(root, 'tools', 'strict-check.mjs')], { stdio: 'inherit' });

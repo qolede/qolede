@@ -1,17 +1,19 @@
-import { Bounds2D, Point2D } from './00-model';
+import { Bounds2D, CadSpline, CadViewport, Point2D } from './00-model';
 // =================================================================================================
 /**
  * Evaluates B-spline curves using De Boor's algorithm.
  */
 export class CoordinateTransform { // mathacad/transform/CoordinateTransform.java
-  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare offsetX: any;
-  declare offsetY: any;
-  declare maxY: any;
-  declare scale: any;
+  // 【変更 0.309】型を書いた (0.294 では any)
+  declare offsetX: number;
+  declare offsetY: number;
+  declare maxY: number;
+  declare scale: number;
   // 引数の形からJavaの3つのコンストラクタ((bounds,margin,scale) / (bounds,margin) / (offsetX,offsetY,maxY,scale))
   // を判別する。(offsetX,offsetY,maxY,scale)はJavaではprivateでforModelInPaper()/forViewport()専用。
-  constructor(a, b, c, d) {
+  constructor(bounds: Bounds2D, margin: number, scale?: number);
+  constructor(offsetX: number, offsetY: number, maxY: number, scale: number);
+  constructor(a: Bounds2D | number, b: number, c?: number, d?: number) {
     if (a instanceof Bounds2D) {
       const bounds = a,
         margin = b,
@@ -30,7 +32,7 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
   // -------------------------------------------------------------------------------------------------
   // mathacad/transform/CoordinateTransform.java: forModelInPaper()
   // モデル空間をdrawingArea(用紙座標系)へアスペクト比を保って中央寄せで収める変換を作る。
-  static forModelInPaper(modelBounds, drawingArea, paperBounds, margin, outputScale = 1.0) {
+  static forModelInPaper(modelBounds: Bounds2D, drawingArea: Bounds2D, paperBounds: Bounds2D, margin: number, outputScale = 1.0) {
     const fitScaleX = drawingArea.width() / modelBounds.width();
     const fitScaleY = drawingArea.height() / modelBounds.height();
     const fitScale = Math.min(fitScaleX, fitScaleY);
@@ -45,7 +47,7 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
   }
   // -------------------------------------------------------------------------------------------------
   // mathacad/transform/CoordinateTransform.java: forViewport()
-  static forViewport(viewport, paperBounds, margin, outputScale = 1.0) {
+  static forViewport(viewport: CadViewport, paperBounds: Bounds2D, margin: number, outputScale = 1.0) {
     const modelH = viewport.modelHeight();
     const vpScale = modelH > 0 ? viewport.paperHeight() / modelH : 1.0;
     const mc = viewport.modelCenter(),
@@ -56,28 +58,28 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
     return new CoordinateTransform(oX, oY, mY, vpScale * outputScale);
   }
   // -------------------------------------------------------------------------------------------------
-  x(worldX) {
+  x(worldX: number) {
     return (worldX + this.offsetX) * this.scale;
   }
   // -------------------------------------------------------------------------------------------------
   // mathacad同様、SVG/PDF出力用にY軸を反転する(上原点)。キャンバスのtoScreen()は
   // 別途独自にY反転を行うため、キャンバス合成用途ではこのy()ではなくoffsetY/scale
   // フィールドを直接使い、反転なしの用紙Y座標を計算する。
-  y(worldY) {
+  y(worldY: number) {
     return (this.maxY - (worldY + this.offsetY)) * this.scale;
   }
   // -------------------------------------------------------------------------------------------------
-  length(worldLength) {
+  length(worldLength: number) {
     return Math.abs(worldLength) * this.scale;
   }
   // -------------------------------------------------------------------------------------------------
-  transform(world) {
+  transform(world: Point2D) {
     return new Point2D(this.x(world.x), this.y(world.y));
   }
   // -------------------------------------------------------------------------------------------------
   // キャンバス合成専用: Y反転を行わない「用紙座標系」へのオフセット+スケール変換。
   // toScreen()が別途Y反転込みで画面へ写像するため、ここでは反転させない。
-  toPaperPoint(world) {
+  toPaperPoint(world: Point2D) {
     return new Point2D((world.x + this.offsetX) * this.scale, (world.y + this.offsetY) * this.scale);
   }
 }
@@ -91,14 +93,14 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // De Boor 法によるサンプリング結果は毎フレーム(パン・ズームのたび)
   // 再計算する必要が無い。ent.__bb (バウンディングボックス) と同じ要領で
   // エンティティ自身にキャッシュする。
-  static evaluate(spline) {
+  static evaluate(spline: CadSpline & { __splineEvalCache?: Point2D[] }): Point2D[] {
     if (spline.__splineEvalCache !== undefined) return spline.__splineEvalCache;
     const result = SplineEvaluator._evaluateUncached(spline);
     spline.__splineEvalCache = result;
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  static _evaluateUncached(spline) {
+  static _evaluateUncached(spline: CadSpline): Point2D[] {
     const controlPoints = spline.controlPoints();
     if (controlPoints.length === 0) {
       return spline.fitPoints().length === 0 ? [] : spline.fitPoints();
@@ -115,7 +117,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     const tMin = knots[degree];
     const tMax = knots[n];
     const samples = Math.min(Math.max(n * 8, 64), 20000);   // 【修正 0.185】上限 (制御点がとても多いと固まった)
-    const result = [];
+    const result: Point2D[] = [];
     for (let i = 0; i <= samples; i++) {
       let t = tMin + (tMax - tMin) * i / samples;
       t = Math.max(tMin, Math.min(tMax - 1e-10, t));
@@ -125,7 +127,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   }
   // -------------------------------------------------------------------------------------------------
   // De Boor's Algorithm
-  static deBoor(degree, knots, controlPoints, t) {
+  static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {
     const n = controlPoints.length;
     let k = degree;
     // 【性能改善 0.185】区間は二分探索で探す (0.184 は先頭から順に見ていた)。

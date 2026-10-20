@@ -13,9 +13,12 @@ import { P21Reader } from './03-p21';
  * すでに使っている仕組みで、ワーカーの中でも使える。自前の inflate は
  * 持たない (同じものを 2 つ抱えないため)。
  */
+/** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
+export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; }
+
 export class SxfZipReader {
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer, providedFileName = null) {
+  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     // 拡張子が sfz / p2z でも中身が ZIP でないことがある (圧縮せずに
     // 名前だけ変えたもの)。書庫の入口は "PK" なので、そうでなければ
     // 素の SXF として読む。
@@ -48,7 +51,7 @@ export class SxfZipReader {
   // 中央ディレクトリを読んで、書庫に入っているファイルの一覧を返す。
   // (ローカルヘッダを頭から舐めるやり方は、データ記述子付きの書庫で
   //  サイズが 0 になっていて追えないことがあるため使わない)
-  static listEntries(buffer) {
+  static listEntries(buffer: ArrayBuffer): ZipEntry[] {
     const u8 = new Uint8Array(buffer);
     const dv = new DataView(buffer);
     const eocd = SxfZipReader._findEocd(u8);
@@ -64,7 +67,7 @@ export class SxfZipReader {
       if (dv.getUint32(z64, true) !== 0x06064b50) throw new Error('ZIP64 の書庫は読めませんでした。');
       cdOff = Number(dv.getBigUint64(z64 + 48, true));
     }
-    const out = [];
+    const out: ZipEntry[] = [];
     let p = cdOff;
     for (let i = 0; i < 65535 && p + 46 <= u8.length; i++) {
       if (dv.getUint32(p, true) !== 0x02014b50) break;
@@ -99,20 +102,20 @@ export class SxfZipReader {
   // 取り出す 1 件を選ぶ。SXF の規定では中身は 1 ファイルだが、
   // 実物では書庫作成ツールが余計なものを入れていることがあるので、
   // 拡張子で選べるようにしておく。
-  static pickEntry(entries) {
+  static pickEntry(entries: ZipEntry[]): ZipEntry | null {
     const usable = entries.filter(e =>
       !e.name.endsWith('/') &&
       !/^__MACOSX\//.test(e.name) &&
       !/(^|\/)\.[^/]*$/.test(e.name));
     if (usable.length === 0) return null;
-    const byExt = (re) => usable.find(e => re.test(e.name));
+    const byExt = (re: RegExp) => usable.find(e => re.test(e.name));
     return byExt(/\.(sfc|p21|sxf)$/i) || (usable.length === 1 ? usable[0] : null);
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。
   // 属性パネルは中身の形式を見分けるのに先頭 4 KB しか使わないのに、0.211 までは全体 (最大 1 GB)
   // をメイン側で展開していた。
-  static async extract(buffer, entry, want = 0) {
+  static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0): Promise<Uint8Array> {
     if (entry.encrypted) throw new Error('暗号化された ZIP 書庫は開けません。');
     const dv = new DataView(buffer);
     const u8 = new Uint8Array(buffer);
@@ -141,7 +144,7 @@ export class SxfZipReader {
     const ds = new DecompressionStream('deflate-raw');
     const w = ds.writable.getWriter();
     w.write(raw).catch(() => {}); w.close().catch(() => {});
-    const chunks = [];
+    const chunks: Uint8Array[] = [];
     let len = 0;
     const r = ds.readable.getReader();
     // 【修正 0.185】書庫に書かれた大きさ (無ければ 512 MB、最大 1 GB) を超えて展開しない。
@@ -150,7 +153,7 @@ export class SxfZipReader {
     const cap = want > 0 ? Math.min(want, limit) : limit;
     // 【変更 0.212】書庫に書かれた大きさが分かるときは、その大きさの配列へ直接書く。0.211 までは
     // 断片を集めてから 1 本に写したので、展開している間は中身の約 2 倍を持っていた。
-    let out = null;
+    let out: Uint8Array | null = null;
     // 【変更 0.216】先に確保するのは、圧縮した大きさから有り得る分 (Deflate は 1 バイトが最大で約 1,032 バイト)
     // まで。書庫に書かれた大きさは偽れるので、0.215 までは中身 1 KB でも「1 GB」とあれば 1 GB を確保した
     // (コードレビュー_0213 の N5)。足りなくなったら断片を集める方式に移る。
@@ -182,7 +185,7 @@ export class SxfZipReader {
   // 拡張子ではなく FILE_DESCRIPTION の表記で見分ける
   // (フィーチャモード = SFC / AP202 モード = P21)。
   // 分からないときだけ書庫の中の拡張子に頼る。
-  static sniffKind(bytes, entryName) {
+  static sniffKind(bytes: Uint8Array, entryName: string): 'sfc' | 'p21' {
     let head = '';
     const n = Math.min(bytes.length, 2048);
     for (let i = 0; i < n; i++) head += String.fromCharCode(bytes[i]);
@@ -192,7 +195,7 @@ export class SxfZipReader {
     return 'sfc';
   }
   // -------------------------------------------------------------------------------------------------
-  static _findEocd(u8) {
+  static _findEocd(u8: Uint8Array) {
     // 終端レコードは末尾にある。コメントは最大 65535 バイトなので
     // 末尾 64KB + 22 バイトだけ見れば足りる。
     const min = Math.max(0, u8.length - (0xFFFF + 22));
@@ -202,7 +205,7 @@ export class SxfZipReader {
     return -1;
   }
   // -------------------------------------------------------------------------------------------------
-  static _findZip64Locator(u8, eocd) {
+  static _findZip64Locator(u8: Uint8Array, eocd: number) {
     for (let i = eocd - 20; i >= 0 && i > eocd - 4096; i--) {
       if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x06 && u8[i + 3] === 0x07) return i;
     }
@@ -210,14 +213,14 @@ export class SxfZipReader {
   }
   // -------------------------------------------------------------------------------------------------
   // 拡張フィールドから ZIP64 (0x0001) の 8 バイト値を順に取り出す
-  static _zip64Extra(dv, off, len) {
+  static _zip64Extra(dv: DataView, off: number, len: number): number[] | null {
     let p = off;
     const end = off + len;
     while (p + 4 <= end) {
       const id = dv.getUint16(p, true);
       const size = dv.getUint16(p + 2, true);
       if (id === 0x0001) {
-        const vals = [];
+        const vals: number[] = [];
         for (let q = p + 4; q + 8 <= p + 4 + size; q += 8) vals.push(Number(dv.getBigUint64(q, true)));
         return vals;
       }
@@ -226,7 +229,7 @@ export class SxfZipReader {
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  static _decodeName(bytes, isUtf8) {
+  static _decodeName(bytes: Uint8Array, isUtf8: boolean) {
     try {
       return new TextDecoder(isUtf8 ? 'utf-8' : 'shift_jis').decode(bytes);
     } catch (e) {
