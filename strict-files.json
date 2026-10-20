@@ -22,6 +22,7 @@
     "src/office-core/03-xlsx.ts",
     "src/office-core/04-xls.ts",
     "src/office-core/05-dml.ts",
-    "src/office-core/07-docx.ts"
+    "src/office-core/07-docx.ts",
+    "src/office-core/08-page-flow.ts"
   ]
 }

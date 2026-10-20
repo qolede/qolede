@@ -1,25 +1,60 @@
 import { EMU_PER_PX, OfficeError, all, at, fontStack, h, hex6, imagePlaceholder, kid, kids, num, onOff, path, ptToPx, readRels, rid, safeUrl, svgEl, text } from './00-prelude';
 import { Dml } from './05-dml';
 import { DocxDoc, TW, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, simpleFlow, twPx, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx';
+import type { OfficeRel } from './00-prelude';
+import type { DmlCtx } from './05-dml';
+import type { WBorder, WFlow, WPPr, WRPr } from './07-docx';
+// 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
+export interface WSect {
+  pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
+  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
+  headers: Record<string, string | null>; footers: Record<string, string | null>; pgStart: number | null;
+}
+/** 脚注・文末脚注の参照 */
+interface WNoteRef { kind: 'fn' | 'en'; id: string | null; n: number; }
+/** 用紙 1 枚 (flow は中身を足す先。段組みなら段の入れ物) */
+export interface WPage { el: HTMLElement; body: HTMLElement; flow: HTMLElement; sect: WSect; fresh: boolean; notes: WNoteRef[]; firstOfSect: boolean; num?: number; }
+/** 読んでいる途中のフィールド (instr は命令の文字、phase は instr → result) */
+interface WField { instr: string; phase: string; R: WRPr; skip?: boolean; pushed?: WParaBuilder; }
+/** 組んでいる段落 (stack はリンクなどの入れ子、cur はいま足す先) */
+interface WParaBuilder {
+  p: HTMLElement; stack: HTMLElement[]; P: WPPr; geo: { indL: number }; hasContent: boolean;
+  lastSpan: HTMLElement | null; lastCss: string | null; split: boolean; readonly cur: HTMLElement;
+  push(e: HTMLElement): void; pop(): void; add(node: Node, content?: boolean): void; splitPage?: () => Promise<void>;
+}
+/** 描くときの手がかり (本文・表のセル・脚注・ヘッダーで作り直して渡す) */
+interface WRenderCtx {
+  rels: Map<string, OfficeRel>; sect: WSect; allowBreaks: boolean; lrpb?: boolean; fld: WField[]; flow: WFlow;
+  pageEl: () => HTMLElement; stale?: () => boolean; prev: { el: HTMLElement; sid: string | null; ctxSp: boolean } | null;
+  pb?: WParaBuilder; pageNum?: number; numPages?: number; noteNum?: string | number;
+  tblP?: WPPr | null; tblR?: WRPr | null; inTable?: boolean; inShape?: boolean;
+}
+/** 浮動する図の置き方 (rH・rV は基準、off は基準からのずれ px、al は寄せ方) */
+interface WFloatSpec {
+  rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null;
+  wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number };
+}
+/** タブ位置を後で合わせる段落 1 つ分 */
+interface WTabGroup { P: WPPr; tabs: HTMLElement[]; stops?: { pos: number; val: string | null; leader: string | null }[]; }
 // 用紙の並び。改ページ・セクション区切りで次の用紙を作る。
 export class PageFlow {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare host: any;
-  declare pages: any[];
-  declare cur: { el: any; body: any; flow: any; sect: any; fresh: boolean; notes: any[]; firstOfSect: boolean; };
-  constructor(host) { this.host = host; this.pages = []; this.cur = null; }
-  newPage(sect, firstOfSect) {
+  declare host: HTMLElement;
+  declare pages: WPage[];
+  declare cur: WPage;
+  constructor(host: HTMLElement) { this.host = host; this.pages = []; this.cur = null; }
+  newPage(sect: WSect, firstOfSect: boolean) {
     const pg = h('section', 'ofd-page');
     const body = h('div', 'ofd-body');
     pg.appendChild(body);
     this.host.appendChild(pg);
-    const page = { el: pg, body, flow: body, sect, fresh: true, notes: [], firstOfSect: !!firstOfSect };
+    const page: WPage = { el: pg, body, flow: body, sect, fresh: true, notes: [], firstOfSect: !!firstOfSect };
     this.style(page, sect);
     this.pages.push(page);
     this.cur = page;
     return page;
   }
-  style(page, sect) {
+  style(page: WPage, sect: WSect) {
     const pg = page.el;
     const W = twPx(sect.pgW), H = twPx(sect.pgH);
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
@@ -34,7 +69,7 @@ export class PageFlow {
     page.sect = sect;
     this.columns(page, sect);
   }
-  columns(page, sect) {
+  columns(page: WPage, sect: WSect) {
     if (sect.cols > 1) {
       const c = h('div', 'ofd-cols');
       c.style.columnCount = String(sect.cols);
@@ -43,14 +78,14 @@ export class PageFlow {
       page.flow = c;
     } else page.flow = page.body;
   }
-  append(el, content) {
+  append(el: Node, content?: boolean) {
     this.cur.flow.appendChild(el);
     if (content) this.cur.fresh = false;
   }
   breakPage() {
     if (!this.cur.fresh) this.newPage(this.cur.sect, false);
   }
-  section(sect) {
+  section(sect: WSect) {
     if (sect.type === 'continuous' || sect.type === 'nextColumn') { this.columns(this.cur, sect); return; }
     if (this.cur.fresh) { this.style(this.cur, sect); this.cur.firstOfSect = true; }
     else this.newPage(sect, true);
@@ -58,8 +93,8 @@ export class PageFlow {
 }
 
 Object.assign(DocxDoc.prototype, {
-  parseSect(sp) {
-    const s = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
+  parseSect(sp: Element | null): WSect {
+    const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
     if (!sp) return s;
     const pz = kid(sp, 'pgSz');
@@ -86,7 +121,7 @@ Object.assign(DocxDoc.prototype, {
     return s;
   },
   // 内容コントロール (sdt) などの入れ物をほどいて、段落と表の並びにする
-  flatten(el, out) {
+  flatten(el: Element | null, out: Element[]) {
     for (const c of kids(el)) {
       switch (c.localName) {
         case 'p': case 'tbl': out.push(c); break;
@@ -98,14 +133,14 @@ Object.assign(DocxDoc.prototype, {
     return out;
   },
 
-  async render(host, opts) {
+  async render(host: HTMLElement, opts: { lrpb?: boolean; stale?: () => boolean }) {
     this.tabItems = [];
     this.noteCount = { fn: 0, en: 0 };
     this.endList = [];
     const body = all(this.doc, 'body')[0];
     if (!body) throw new OfficeError('文書の本文が見つかりませんでした。');
     const blocks = this.flatten(body, []);
-    const sects = [];
+    const sects: WSect[] = [];
     for (const b of blocks) if (b.localName === 'p') { const sp = path(b, 'pPr', 'sectPr'); if (sp) sects.push(this.parseSect(sp)); }
     sects.push(this.parseSect(kid(body, 'sectPr')));
     // ヘッダー・フッターの指定が無いセクションは、前のセクションのものを使う
@@ -118,7 +153,7 @@ Object.assign(DocxDoc.prototype, {
     this.sects = sects;
     const flow = new PageFlow(host);
     flow.newPage(sects[0], true);
-    const ctx = { rels: this.rels, sect: sects[0], allowBreaks: true, lrpb: opts.lrpb !== false, fld: [], flow,
+    const ctx: WRenderCtx = { rels: this.rels, sect: sects[0], allowBreaks: true, lrpb: opts.lrpb !== false, fld: [], flow,
       pageEl: () => flow.cur.el, stale: opts.stale, prev: null };
     let si = 0, n = 0;
     for (const b of blocks) {
@@ -147,12 +182,12 @@ Object.assign(DocxDoc.prototype, {
     this.layoutTabs();
   },
 
-  async renderBlocks(nodes, ctx) {
-    const blocks = [];
+  async renderBlocks(nodes: Element[], ctx: WRenderCtx) {
+    const blocks: Element[] = [];
     for (const n of nodes) {
       if (n.localName === 'p' || n.localName === 'tbl') blocks.push(n);
       else if (['sdt', 'customXml', 'AlternateContent', 'ins'].includes(n.localName)) {
-        const tmp = [];
+        const tmp: Element[] = [];
         this.flatten(n.localName === 'sdt' ? kid(n, 'sdtContent') : (n.localName === 'AlternateContent' ? (kid(n, 'Choice') || kid(n, 'Fallback')) : n), tmp);
         blocks.push(...tmp);
       }
@@ -164,7 +199,7 @@ Object.assign(DocxDoc.prototype, {
   },
 
   // ---- 段落 ---------------------------------------------------------------------------------
-  paraProps(pPr, ctx) {
+  paraProps(pPr: Element | null, ctx: WRenderCtx) {
     const sid = at(kid(pPr, 'pStyle'), 'val') || this.defParaStyle;
     const isDef = sid === this.defParaStyle;
     // 表のスタイルは「標準」段落スタイルより強く、他の段落スタイルより弱い (Word と同じ)
@@ -188,7 +223,7 @@ Object.assign(DocxDoc.prototype, {
     if (this._charPt === undefined) this._charPt = this.szOf(Object.assign({}, this.defR, this.styleR(this.defParaStyle)));
     return this._charPt;
   },
-  applyP(el, P, markR, ctx) {
+  applyP(el: HTMLElement, P: WPPr, markR: WRPr, ctx: WRenderCtx) {
     const st = el.style;
     const sz = this.szOf(markR);
     const fonts = this.fontsOf(markR);
@@ -197,8 +232,8 @@ Object.assign(DocxDoc.prototype, {
     st.lineHeight = this.lineHeight(sz, P, ctx.sect, fonts).toFixed(2) + 'pt';
     const jc = P.jc;
     if (jc) {
-      const a = { left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', both: 'justify', distribute: 'justify',
-        thaiDistribute: 'justify', lowKashida: 'justify', mediumKashida: 'justify', highKashida: 'justify' }[jc];
+      const a = ({ left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', both: 'justify', distribute: 'justify',
+        thaiDistribute: 'justify', lowKashida: 'justify', mediumKashida: 'justify', highKashida: 'justify' } as Record<string, string>)[jc];
       if (a) st.textAlign = a;
       if (jc === 'distribute') st.textAlignLast = 'justify';
     }
@@ -219,15 +254,15 @@ Object.assign(DocxDoc.prototype, {
       for (const [k, side] of [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']]) {
         const bd = P.bdr[k];
         if (bd && !bd.none) {
-          st['border' + side] = wBorderCss(bd);
-          st['padding' + side] = ((side === 'Top' ? b : side === 'Bottom' ? a : 0) + (bd.space || 0)) + 'pt';
+          (st as unknown as Record<string, string>)['border' + side] = wBorderCss(bd);
+          (st as unknown as Record<string, string>)['padding' + side] = ((side === 'Top' ? b : side === 'Bottom' ? a : 0) + (bd.space || 0)) + 'pt';
         }
       }
     }
     st.tabSize = (this.defTab / TW) + 'pt';
     return { indL };
   },
-  async renderPara(p, ctx, flow) {
+  async renderPara(p: Element, ctx: WRenderCtx, flow: WFlow) {
     const pPr = kid(p, 'pPr');
     const { sid, P, baseR, numInfo } = this.paraProps(pPr, ctx);
     const markR = readRPr(kid(pPr, 'rPr'), baseR);
@@ -239,23 +274,23 @@ Object.assign(DocxDoc.prototype, {
       el.style.paddingTop = '0';
       if (ctx.prev.ctxSp) ctx.prev.el.style.paddingBottom = '0';
     }
-    const pb: any = {
+    const pb: WParaBuilder = {
       p: el, stack: [el], P, geo, hasContent: false, lastSpan: null, lastCss: null, split: false,
       get cur() { return this.stack[this.stack.length - 1]; },
-      push(e) { this.cur.appendChild(e); this.stack.push(e); this.lastSpan = null; },
+      push(e: HTMLElement) { this.cur.appendChild(e); this.stack.push(e); this.lastSpan = null; },
       pop() { if (this.stack.length > 1) this.stack.pop(); this.lastSpan = null; },
-      add(node, content = true) { this.cur.appendChild(node); if (content) this.hasContent = true; this.lastSpan = null; }
+      add(node: Node, content = true) { this.cur.appendChild(node); if (content) this.hasContent = true; this.lastSpan = null; }
     };
     pb.splitPage = async () => {
       if (!ctx.allowBreaks || !flow.breakPage) { pb.add(h('br')); return; }
       if (!pb.hasContent) { flow.breakPage(); return; }
       flow.append(pb.p, true);
       flow.breakPage();
-      const np = pb.p.cloneNode(false);
+      const np = pb.p.cloneNode(false) as HTMLElement;
       np.style.textIndent = '0';
       np.style.paddingTop = '0';
       const ns = [np];
-      for (let i = 1; i < pb.stack.length; i++) { const c = pb.stack[i].cloneNode(false); ns[ns.length - 1].appendChild(c); ns.push(c); }
+      for (let i = 1; i < pb.stack.length; i++) { const c = pb.stack[i].cloneNode(false) as HTMLElement; ns[ns.length - 1].appendChild(c); ns.push(c); }
       pb.p = np;
       pb.stack = ns;
       pb.hasContent = false;
@@ -289,11 +324,11 @@ Object.assign(DocxDoc.prototype, {
     }
     ctx.prev = { el: pb.p, sid, ctxSp: !!P.ctxSp };
   },
-  runBase(R0, rPr) {
+  runBase(R0: WRPr, rPr: Element | null) {
     const rs = at(kid(rPr, 'rStyle'), 'val');
     return rs ? Object.assign({}, R0, this.styleR(rs)) : R0;
   },
-  async renderInline(parent, pb, ctx, R0) {
+  async renderInline(parent: Element | null, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     for (const c of kids(parent)) {
       switch (c.localName) {
         case 'r': await this.renderRun(c, pb, ctx, R0); break;
@@ -339,14 +374,14 @@ Object.assign(DocxDoc.prototype, {
       }
     }
   },
-  fieldValue(kind, ctx) {
+  fieldValue(kind: string, ctx: WRenderCtx) {
     if (kind === 'PAGE') return String(ctx.pageNum !== undefined ? ctx.pageNum : '');
     return String(ctx.numPages !== undefined ? ctx.numPages : '');
   },
-  inHiddenField(ctx) {
+  inHiddenField(ctx: WRenderCtx) {
     return ctx.fld.some(f => f.phase === 'instr' || f.skip);
   },
-  fieldStart(top, pb, ctx) {
+  fieldStart(top: WField, pb: WParaBuilder, ctx: WRenderCtx) {
     if (ctx.fld.some(f => f !== top && (f.phase === 'instr' || f.skip))) return;
     const kind = fieldKind(top.instr);
     if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
@@ -363,7 +398,7 @@ Object.assign(DocxDoc.prototype, {
       }
     }
   },
-  async renderRun(r, pb, ctx, R0) {
+  async renderRun(r: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     const rPr = kid(r, 'rPr');
     const R = readRPr(rPr, this.runBase(R0, rPr));
     const fld = ctx.fld;
@@ -421,7 +456,7 @@ Object.assign(DocxDoc.prototype, {
       }
     }
   },
-  text(pb, s, R, ctx) {
+  text(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
     if (!s) return;
     if (R._css === undefined) R._css = this.runCss(R, pb.P, ctx);
     const css = R._css;
@@ -437,7 +472,7 @@ Object.assign(DocxDoc.prototype, {
     pb.hasContent = true;
   },
   // タブ: 位置の指定 (タブ位置) がある段落だけ、後で幅を測って合わせる
-  tab(pb, R, ctx) {
+  tab(pb: WParaBuilder, R: WRPr, ctx: WRenderCtx) {
     if (pb.P.tabs && pb.P.tabs.size) {
       const t = h('span', 'ofd-tab');
       t.style.cssText = R._css !== undefined ? R._css : (R._css = this.runCss(R, pb.P, ctx));
@@ -445,7 +480,7 @@ Object.assign(DocxDoc.prototype, {
       this.tabItems.push({ span: t, P: pb.P });
     } else this.text(pb, '\t', R, ctx);
   },
-  ruby(c, pb, ctx, R0) {
+  ruby(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     const base = kid(c, 'rubyBase'), rt = kid(c, 'rt');
     const r1 = all(base, 'r')[0];
     const rPr = kid(r1, 'rPr');
@@ -457,7 +492,7 @@ Object.assign(DocxDoc.prototype, {
     rb.appendChild(rtE);
     pb.add(rb);
   },
-  noteRef(c, pb, ctx, R, kind) {
+  noteRef(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R: WRPr, kind: 'fn' | 'en') {
     const id = at(c, 'id');
     const n = ++this.noteCount[kind];
     const s = h('sup', 'ofd-noteref', kind === 'en' ? roman(n).toLowerCase() : String(n));
@@ -466,7 +501,7 @@ Object.assign(DocxDoc.prototype, {
     if (kind === 'en') this.endList.push({ kind, id, n });
     else if (ctx.flow && ctx.flow.cur) ctx.flow.cur.notes.push({ kind, id, n });
   },
-  async renderNotes(list, pageEl, kind) {
+  async renderNotes(list: WNoteRef[], pageEl: HTMLElement, kind: string) {
     if (!list.length) return;
     const box = h('div', 'ofd-notes');
     box.appendChild(h('div', 'ofd-notes-sep'));
@@ -475,7 +510,7 @@ Object.assign(DocxDoc.prototype, {
     for (const it of list.slice()) {
       const el = this.notes[it.kind].get(it.id);
       if (!el) continue;
-      const ctx = { rels: this.notes[it.kind + 'Rels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
+      const ctx: WRenderCtx = { rels: this.notes[it.kind + 'Rels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
         pageEl: () => pageEl, noteNum: it.kind === 'en' ? roman(it.n).toLowerCase() : it.n, prev: null };
       await this.renderBlocks(kids(el), ctx);
     }
@@ -483,7 +518,7 @@ Object.assign(DocxDoc.prototype, {
   },
 
   // ---- ヘッダー・フッター ------------------------------------------------------------------------
-  async partDoc(rId) {
+  async partDoc(rId: string | null) {
     const rel = rId ? this.rels.get(rId) : null;
     if (!rel || rel.external) return null;
     if (this.partCache.has(rel.target)) return this.partCache.get(rel.target);
@@ -492,7 +527,7 @@ Object.assign(DocxDoc.prototype, {
     this.partCache.set(rel.target, r);
     return r;
   },
-  async renderHeaders(pages) {
+  async renderHeaders(pages: WPage[]) {
     let num = 0;
     for (const pg of pages) {
       if (pg.firstOfSect && pg.sect.pgStart !== null) num = pg.sect.pgStart - 1;
@@ -501,14 +536,14 @@ Object.assign(DocxDoc.prototype, {
     for (const pg of pages) {
       const s = pg.sect;
       const kind = (s.titlePg && pg.firstOfSect) ? 'first' : (this.evenOdd && pg.num % 2 === 0 ? 'even' : 'default');
-      for (const [which, refs] of [['hdr', s.headers], ['ftr', s.footers]]) {
+      for (const [which, refs] of [['hdr', s.headers], ['ftr', s.footers]] as [string, Record<string, string | null>][]) {
         const part = await this.partDoc(refs[kind]);
         if (!part) continue;
         const box = h('div', 'ofd-' + which);
         box.style.left = twPx(s.mL) + 'px';
         box.style.right = twPx(s.mR) + 'px';
         if (which === 'hdr') box.style.top = twPx(s.hdr) + 'px'; else box.style.bottom = twPx(s.ftr) + 'px';
-        const ctx = { rels: part.rels, sect: s, allowBreaks: false, fld: [], flow: simpleFlow(box), pageEl: () => pg.el,
+        const ctx: WRenderCtx = { rels: part.rels, sect: s, allowBreaks: false, fld: [], flow: simpleFlow(box), pageEl: () => pg.el,
           pageNum: pg.num, numPages: pages.length, prev: null };
         await this.renderBlocks(kids(part.doc.documentElement), ctx);
         pg.el.appendChild(box);
@@ -517,13 +552,13 @@ Object.assign(DocxDoc.prototype, {
   },
 
   // ---- 表 -----------------------------------------------------------------------------------
-  async renderTable(tbl, ctx) {
+  async renderTable(tbl: Element, ctx: WRenderCtx) {
     const tblPr = kid(tbl, 'tblPr');
     const sid = at(kid(tblPr, 'tblStyle'), 'val') || this.defTableStyle;
     const T = this.styleT(sid) || { tblPr: [], tcPr: [], pPr: {}, rPr: {}, cond: new Map() };
-    const tp = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null };
-    const side = (n) => ({ start: 'left', end: 'right' }[n] || n);
-    const readTblPr = (el) => {
+    const tp: { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null } | null; layout: string | null } = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null };
+    const side = (n: string) => (({ start: 'left', end: 'right' } as Record<string, string>)[n] || n);
+    const readTblPr = (el: Element | null) => {
       if (!el) return;
       for (const k of kids(kid(el, 'tblBorders'))) tp.borders[side(k.localName)] = readBorder(k);
       for (const k of kids(kid(el, 'tblCellMar'))) tp.mar[side(k.localName)] = num(at(k, 'w'), 0);
@@ -536,23 +571,23 @@ Object.assign(DocxDoc.prototype, {
     readTblPr(tblPr);
     const lk = kid(tblPr, 'tblLook');
     const lv = lk ? parseInt(at(lk, 'val') || '0', 16) || 0 : 0x04A0;
-    const flag = (name, bit) => lk && at(lk, name) !== null ? at(lk, name) === '1' : !!(lv & bit);
+    const flag = (name: string, bit: number) => lk && at(lk, name) !== null ? at(lk, name) === '1' : !!(lv & bit);
     const look = { firstRow: flag('firstRow', 0x20), lastRow: flag('lastRow', 0x40), firstCol: flag('firstColumn', 0x80),
       lastCol: flag('lastColumn', 0x100), noH: flag('noHBand', 0x200), noV: flag('noVBand', 0x400) };
     const grid = kids(kid(tbl, 'tblGrid'), 'gridCol').map(g => num(at(g, 'w'), 0));
     const nGrid = grid.length;
     // 行と、各セルの開始列 (グリッド上)
     const rows = [];
-    const rowEls = [];
-    const flatRows = (el) => { for (const c of kids(el)) { if (c.localName === 'tr') rowEls.push(c); else if (c.localName === 'sdt') flatRows(kid(c, 'sdtContent')); else if (c.localName === 'customXml') flatRows(c); } };
+    const rowEls: Element[] = [];
+    const flatRows = (el: Element | null) => { for (const c of kids(el)) { if (c.localName === 'tr') rowEls.push(c); else if (c.localName === 'sdt') flatRows(kid(c, 'sdtContent')); else if (c.localName === 'customXml') flatRows(c); } };
     flatRows(tbl);
     for (const tr of rowEls) {
       const trPr = kid(tr, 'trPr');
       const before = num(at(kid(trPr, 'gridBefore'), 'val'), 0), after = num(at(kid(trPr, 'gridAfter'), 'val'), 0);
-      const cells = [];
+      const cells: { tc: Element; tcPr: Element | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
       let g = before;
-      const tcs = [];
-      const flatCells = (el) => { for (const c of kids(el)) { if (c.localName === 'tc') tcs.push(c); else if (c.localName === 'sdt') flatCells(kid(c, 'sdtContent')); else if (c.localName === 'customXml') flatCells(c); } };
+      const tcs: Element[] = [];
+      const flatCells = (el: Element | null) => { for (const c of kids(el)) { if (c.localName === 'tc') tcs.push(c); else if (c.localName === 'sdt') flatCells(kid(c, 'sdtContent')); else if (c.localName === 'customXml') flatCells(c); } };
       flatCells(tr);
       for (const tc of tcs) {
         const tcPr = kid(tc, 'tcPr');
@@ -626,7 +661,7 @@ Object.assign(DocxDoc.prototype, {
         }
         if (cell.tcPr) tcPrs.push(cell.tcPr);
         // セルの設定 (塗り・罫線・余白・縦位置・文字の向き)
-        const tb = {};
+        const tb: Record<string, WBorder | null> = {};
         let shd = null, va = null, dirV = null, mar = Object.assign({}, tp.mar);
         for (const e of tcPrs) {
           for (const b of kids(kid(e, 'tcBorders'))) tb[side(b.localName)] = readBorder(b);
@@ -636,7 +671,7 @@ Object.assign(DocxDoc.prototype, {
           const d = kid(e, 'textDirection'); if (d) dirV = at(d, 'val');
           for (const m of kids(kid(e, 'tcMar'))) mar[side(m.localName)] = num(at(m, 'w'), 0);
         }
-        const edge = (name, outer, inner, isOuter) => {
+        const edge = (name: string, outer: string, inner: string, isOuter: boolean) => {
           const b = tb[name] || (isOuter ? cb[outer] : cb[inner]);
           return b ? wBorderCss(b) : 'none';
         };
@@ -666,16 +701,16 @@ Object.assign(DocxDoc.prototype, {
   },
 
   // ---- 図 (DrawingML) ------------------------------------------------------------------------
-  dctx(ctx) {
+  dctx(ctx: WRenderCtx): DmlCtx {
     return { theme: this.theme, rels: ctx.rels, media: this.media, z: this.z, defaultSz: 10.5,
-      defaultFont: this.theme.fonts.minorEa, renderTxbx: (host, content) => this.renderTxbx(host, content, ctx) };
+      defaultFont: this.theme.fonts.minorEa, renderTxbx: (host: HTMLElement, content: Element) => this.renderTxbx(host, content, ctx) };
   },
-  renderTxbx(host, content, ctx) {
+  renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;
     const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null });
     return this.renderBlocks(kids(content), sub);
   },
-  async drawing(dr, pb, ctx) {
+  async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {
     const inl = kid(dr, 'inline'), anc = kid(dr, 'anchor');
     const el = inl || anc;
     if (!el) return;
@@ -685,7 +720,7 @@ Object.assign(DocxDoc.prototype, {
     const node = kids(gd)[0];
     if (!node) return;
     const dctx = this.dctx(ctx);
-    let shape;
+    let shape: HTMLElement;
     if (node.localName === 'chart') {
       shape = h('div', 'oc-shape oc-frame');
       shape.appendChild(await Dml.chartBox(rid(node), dctx));
@@ -707,11 +742,11 @@ Object.assign(DocxDoc.prototype, {
       return;
     }
     const posH = kid(anc, 'positionH'), posV = kid(anc, 'positionV');
-    const off = (p) => kid(p, 'posOffset') ? num(text(kid(p, 'posOffset')), 0) / EMU_PER_PX : null;
+    const off = (p: Element | null) => kid(p, 'posOffset') ? num(text(kid(p, 'posOffset')), 0) / EMU_PER_PX : null;
     const wrapEl = kids(anc).find(k => /^wrap/.test(k.localName));
     const wrapName = wrapEl ? wrapEl.localName : 'wrapNone';
     const sp = at(anc, 'simplePos') === '1' ? kid(anc, 'simplePos') : null;
-    const spec = {
+    const spec: WFloatSpec = {
       rH: sp ? 'page' : (at(posH, 'relativeFrom') || 'column'), offH: sp ? num(at(sp, 'x'), 0) / EMU_PER_PX : off(posH), alH: text(kid(posH, 'align')).trim() || null,
       rV: sp ? 'page' : (at(posV, 'relativeFrom') || 'paragraph'), offV: sp ? num(at(sp, 'y'), 0) / EMU_PER_PX : off(posV), alV: text(kid(posV, 'align')).trim() || null,
       wrap: wrapName === 'wrapTopAndBottom' ? 'topBottom' : (wrapName === 'wrapNone' ? 'none' : 'square'),
@@ -724,7 +759,7 @@ Object.assign(DocxDoc.prototype, {
   //   文字列の折り返し「上下」→ 段落の先頭にブロックとして
   //   「四角・外周・内部」→ float で左右に寄せる
   //   「前面・背面」→ 用紙または段落を基準に絶対位置で重ねる
-  placeFloat(spec, shape, w, hh, pb, ctx) {
+  placeFloat(spec: WFloatSpec, shape: HTMLElement, w: number, hh: number, pb: WParaBuilder, ctx: WRenderCtx) {
     const s = ctx.sect;
     const pgW = twPx(s.pgW), pgH = twPx(s.pgH), mL = twPx(s.mL), mR = twPx(s.mR), mT = twPx(s.mT), mB = twPx(s.mB);
     const colW = pgW - mL - mR;
@@ -792,19 +827,19 @@ Object.assign(DocxDoc.prototype, {
   },
 
   // ---- 図 (VML: Word 2003 までの形式から変換された文書に多い) ----------------------------------
-  async vml(c, pb, ctx) {
+  async vml(c: Element, pb: WParaBuilder, ctx: WRenderCtx) {
     for (const s of kids(c)) {
       if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline', 'arc'].includes(s.localName)) continue;
-      const st: any = vmlStyle(at(s, 'style'));
+      const st = vmlStyle(at(s, 'style'));
       const el = await this.vmlShape(s, ctx, st);
       if (!el) continue;
       const w = parseFloat(el.style.width) || 0, hh = parseFloat(el.style.height) || 0;
       if (st.position === 'absolute' && !(st['mso-position-horizontal-relative'] === 'char' && !st['mso-position-vertical-relative'])) {
         const wrap = all(s, 'wrap')[0];
         const wt = wrap ? at(wrap, 'type') : null;
-        const rel = (v, d) => ({ page: 'page', margin: 'margin', text: d, char: 'character', line: 'line',
-          'left-margin-area': 'leftMargin', 'right-margin-area': 'rightMargin', 'top-margin-area': 'topMargin', 'bottom-margin-area': 'bottomMargin' }[v] || d);
-        const spec = {
+        const rel = (v: string | undefined, d: string) => (({ page: 'page', margin: 'margin', text: d, char: 'character', line: 'line',
+          'left-margin-area': 'leftMargin', 'right-margin-area': 'rightMargin', 'top-margin-area': 'topMargin', 'bottom-margin-area': 'bottomMargin' } as Record<string, string>)[v] || d);
+        const spec: WFloatSpec = {
           rH: rel(st['mso-position-horizontal-relative'], 'column'), offH: vmlLen(st['margin-left'] || st.left || '0'),
           alH: st['mso-position-horizontal'] && st['mso-position-horizontal'] !== 'absolute' ? st['mso-position-horizontal'] : null,
           rV: rel(st['mso-position-vertical-relative'], 'paragraph'), offV: vmlLen(st['margin-top'] || st.top || '0'),
@@ -828,7 +863,7 @@ Object.assign(DocxDoc.prototype, {
       }
     }
   },
-  async vmlShape(s, ctx, st, scale) {
+  async vmlShape(s: Element, ctx: WRenderCtx, st: Record<string, string>, scale?: { x: number; y: number }): Promise<HTMLElement> {
     const ln = s.localName;
     let w = vmlLen(st.width) || 0, hh = vmlLen(st.height) || 0;
     if (scale) { w *= scale.x; hh *= scale.y; }
@@ -853,7 +888,7 @@ Object.assign(DocxDoc.prototype, {
       const sx = w / (cs[0] || 1), sy = hh / (cs[1] || 1);
       for (const c of kids(s)) {
         if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline'].includes(c.localName)) continue;
-        const cst: any = vmlStyle(at(c, 'style'));
+        const cst = vmlStyle(at(c, 'style'));
         const cw = (Number(parseFloat(cst.width)) || 0) * sx, ch = (Number(parseFloat(cst.height)) || 0) * sy;
         const sub = Object.assign({}, cst, { width: cw + 'px', height: ch + 'px' });
         const ce = await this.vmlShape(c, ctx, sub);
@@ -906,7 +941,7 @@ Object.assign(DocxDoc.prototype, {
         const op = at(fillEl, 'opacity');
         if (op) g.setAttribute('fill-opacity', String(parseFloat(op) / (/f$/.test(op) ? 65536 : 1)));
         g.setAttribute('stroke', sc || 'none');
-        g.setAttribute('stroke-width', sw);
+        g.setAttribute('stroke-width', String(sw));
         svg.appendChild(g);
         el.appendChild(svg);
       }
@@ -915,7 +950,7 @@ Object.assign(DocxDoc.prototype, {
       if (content) {
         const t = h('div', 'oc-tx');
         const ins = (at(tbx, 'inset') || '7.2pt,3.6pt,7.2pt,3.6pt').split(',');
-        const iv = (i, d) => vmlLen(ins[i] || d) ?? vmlLen(d);
+        const iv = (i: number, d: string) => vmlLen(ins[i] || d) ?? vmlLen(d);
         t.style.padding = iv(1, '3.6pt') + 'px ' + iv(2, '7.2pt') + 'px ' + iv(3, '3.6pt') + 'px ' + iv(0, '7.2pt') + 'px';
         if (/layout-flow:\s*vertical/.test(at(tbx, 'style') || '')) t.style.writingMode = 'vertical-rl';
         this.renderTxbx(t, content, ctx);
@@ -931,9 +966,9 @@ Object.assign(DocxDoc.prototype, {
   // 段落ごとに 1 個目のタブ → 2 個目 … の順に、全段落まとめて測ってから
   // まとめて書く (1 個ずつ測ると、そのたびにレイアウトをやり直すため)。
   layoutTabs() {
-    const byP = new Map();
+    const byP = new Map<HTMLElement, WTabGroup>();
     for (const it of this.tabItems) {
-      const p = it.span.closest('.ofd-p');
+      const p = (it.span as HTMLElement).closest<HTMLElement>('.ofd-p');
       if (!p || !p.isConnected) continue;
       let a = byP.get(p);
       if (!a) { a = { P: it.P, tabs: [] }; byP.set(p, a); }
@@ -941,7 +976,7 @@ Object.assign(DocxDoc.prototype, {
     }
     const defPx = twPx(this.defTab) || 48;
     for (let round = 0; round < 16; round++) {
-      const work = [];
+      const work: [HTMLElement, WTabGroup, HTMLElement][] = [];
       for (const [p, a] of byP) if (a.tabs.length > round) work.push([p, a, a.tabs[round]]);
       if (!work.length) break;
       const reads = work.map(([p, a, t]) => {
