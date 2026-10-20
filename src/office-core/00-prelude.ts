@@ -1,5 +1,26 @@
 // 【変更 0.296】ZIP の展開は CAD の読み取りの SxfZipReader を直に import する (0.295 までは window から名前で使っていた)
 import { SxfZipReader } from '../cad-engine/07-sxf-zip';
+import type { ZipEntry } from '../cad-engine/07-sxf-zip';
+// 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
+export interface OfficeZip {
+  has(n: string): boolean; names(): string[];
+  bytes(n: string): Promise<Uint8Array | null>; text(n: string): Promise<string | null>; xml(n: string): Promise<Document | null>;
+}
+/** 部品の関係 (rels) の 1 つ。type は末尾の語 (worksheet・image など) */
+export interface OfficeRel { type: string; target: string; external: boolean; }
+/** 取り出した画像 (url が null なら表示できない形式。kind は png・jpeg … emf・wmf・tiff・unknown) */
+export interface OfficeMediaRef { url: string | null; kind: string; }
+export interface OfficeMedia { get(part: string): Promise<OfficeMediaRef | null>; }
+/** 作った Blob URL の控え (文書を閉じるときに片付ける。closed は閉じた印) */
+export type OfficeUrls = string[] & { closed?: boolean };
+/** テーマ (色・書体・線の太さ) */
+export interface OfficeTheme {
+  colors: Record<string, string>;
+  fonts: { majorLatin: string | null; majorEa: string | null; minorLatin: string | null; minorEa: string | null };
+  lineW: number[];
+}
+/** XML の要素を探す関数が受けるもの */
+type XmlNode = Element | Document | null | undefined;
 
 // =================================================================================================
 // 【追加 0.178】OfficeCore: Excel (xlsx / xls)・Word (docx / doc) を読んで、表示用の要素を作る
@@ -12,7 +33,7 @@ import { SxfZipReader } from '../cad-engine/07-sxf-zip';
 // 共通の部品 (単位・XML・ZIP・色・OLE 複合文書)
 // -------------------------------------------------------------------------------------------------
 export const EMU_PER_PX = 9525;                 // 96dpi で 1px = 9,525 EMU
-export const ptToPx = (pt) => pt * 96 / 72;
+export const ptToPx = (pt: number) => pt * 96 / 72;
 // 中身から作る大きさの上限。ZIP の中の 1 部品をこれより大きく展開しない
 // (壊れたファイル・悪意のあるファイルでメモリを使い切らないため)。
 export const PART_LIMIT = 256 * 1024 * 1024;
@@ -20,13 +41,13 @@ export const PART_LIMIT = 256 * 1024 * 1024;
 // 利用者にそのまま見せてよい文言を持つ例外
 export class OfficeError extends Error {}
 
-export function decodeXmlBytes(u8) {
+export function decodeXmlBytes(u8: Uint8Array) {
   if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
   if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
   return new TextDecoder('utf-8').decode(u8);
 }
 
-export function parseXml(text, name) {
+export function parseXml(text: string, name?: string) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   const root = doc.documentElement;
   // 途中で壊れていても、読めたところまでは使う (Office も部分的に開ける)。
@@ -39,34 +60,34 @@ export function parseXml(text, name) {
 
 // 名前空間の接頭辞はファイルによって違う (w: / ns0: など) ので、要素も属性も
 // 局所名 (localName) で探す。
-export function kids(el, name?) {
-  const out = [];
+export function kids(el: XmlNode, name?: string) {
+  const out: Element[] = [];
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
     if (!name || c.localName === name) out.push(c);
   }
   return out;
 }
-export function kid(el, name) {
+export function kid(el: XmlNode, name: string): Element | null {
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name) return c;
   return null;
 }
-export function path(el, ...names) {
+export function path(el: XmlNode, ...names: string[]): Element | null {
   for (const n of names) { el = kid(el, n); if (!el) return null; }
-  return el;
+  return el as Element;
 }
-export function all(el, name) {
+export function all(el: XmlNode, name: string): Element[] {
   return el ? Array.from(el.getElementsByTagNameNS('*', name)) : [];
 }
-export function at(el, name) {
+export function at(el: Element | null | undefined, name: string): string | null {
   if (!el || !el.attributes) return null;
   const a = el.attributes;
   for (let i = 0; i < a.length; i++) if (a[i].localName === name) return a[i].value;
   return null;
 }
 // r:id / r:embed など「関係」名前空間の属性だけを見る (同名の素の属性と区別する)
-export function rid(el, name = 'id') {
+export function rid(el: Element | null | undefined, name = 'id'): string | null {
   if (!el || !el.attributes) return null;
   const a = el.attributes;
   for (let i = 0; i < a.length; i++) {
@@ -74,41 +95,41 @@ export function rid(el, name = 'id') {
   }
   return null;
 }
-export function num(v, d = null) {
+export function num(v: string | number | null | undefined, d: number | null = null): number {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);
   return isFinite(n) ? n : d;
 }
 // <w:b/> <w:b w:val="0"/> のような有無の指定
-export function onOff(el) {
+export function onOff(el: Element | null | undefined): boolean {
   if (!el) return undefined;
   const v = at(el, 'val');
   return !(v === '0' || v === 'false' || v === 'off' || v === 'none');
 }
-export function text(el) { return el ? el.textContent : ''; }
+export function text(el: Element | null | undefined) { return el ? el.textContent : ''; }
 
 // Excel / OOXML の文字列に入る _x000D_ のような逃がし表記を戻す
-export function unescapeX(s) {
-  return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+export function unescapeX(s: string) {
+  return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
-export function h(tag, cls?, txt?) {
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (txt !== undefined && txt !== null) e.textContent = txt;
   return e;
 }
 export const SVG_NS = 'http://www.w3.org/2000/svg';
-export function svgEl(tag, attrs?) {
+export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number | null | undefined>): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG_NS, tag);
-  if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
+  if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k] as string);   // 数は setAttribute が文字にする
   return e;
 }
 
 // 書体名は CSS の font-family にそのまま入れるので、引用符や記号を落とす。
 // 日本語名で入っている書体には英語名も添える (環境によって片方しか
 // 名前を引けないことがあるため)。
-export const FONT_ALIAS = {
+export const FONT_ALIAS: Record<string, string> = {
   'ＭＳ 明朝': 'MS Mincho', 'ＭＳ Ｐ明朝': 'MS PMincho', 'ＭＳ ゴシック': 'MS Gothic',
   'ＭＳ Ｐゴシック': 'MS PGothic', 'ＭＳ ＵＩ ゴシック': 'MS UI Gothic', '游明朝': 'Yu Mincho',
   '游ゴシック': 'Yu Gothic', '游ゴシック Light': 'Yu Gothic Light', '游明朝 Light': 'Yu Mincho Light',
@@ -118,13 +139,13 @@ export const FONT_ALIAS = {
   'HG明朝E': 'HGMinchoE', 'HGｺﾞｼｯｸE': 'HGGothicE', 'HGP創英角ｺﾞｼｯｸUB': 'HGPSoeiKakugothicUB',
   'HG創英角ｺﾞｼｯｸUB': 'HGSoeiKakugothicUB', 'HG正楷書体-PRO': 'HGSeikaishotaiPRO'
 };
-export function cleanFont(n) {
+export function cleanFont(n: unknown) {
   if (!n) return null;
   const s = String(n).replace(/["'\\;{}<>()]/g, '').trim().slice(0, 64);
   return s || null;
 }
-export function fontStack(names, serifHint?) {
-  const out = [];
+export function fontStack(names: unknown[], serifHint?: boolean) {
+  const out: string[] = [];
   let serif = !!serifHint;
   for (const n0 of names) {
     const n = cleanFont(n0);
@@ -139,12 +160,12 @@ export function fontStack(names, serifHint?) {
 
 // ---- ZIP (OOXML の器) ----------------------------------------------------------------------------
 // 展開は CAD 解析部の SxfZipReader をそのまま使う (同じものを 2 つ持たない)。
-export async function openZip(buffer) {
+export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   if (typeof SxfZipReader === 'undefined') throw new OfficeError('解析部が読み込まれていません。');
   const entries = SxfZipReader.listEntries(buffer);
-  const map = new Map();
+  const map = new Map<string, ZipEntry>();
   for (const e of entries) map.set(normPart(e.name), e);
-  const z = {
+  const z: OfficeZip = {
     has: (n) => map.has(normPart(n)),
     names: () => Array.from(map.keys()),
     async bytes(n) {
@@ -165,14 +186,14 @@ export async function openZip(buffer) {
   };
   return z;
 }
-export function normPart(n) {
+export function normPart(n: string) {
   return String(n).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
 }
-export function relsPathFor(part) {
+export function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
   return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';
 }
-export function resolvePart(base, target) {
+export function resolvePart(base: string, target: string) {
   let t = target;
   try { t = decodeURIComponent(t); } catch (e) {}
   t = t.replace(/\\/g, '/');
@@ -186,15 +207,15 @@ export function resolvePart(base, target) {
   return parts.join('/');
 }
 // 部品の関係 (rels) を読む。Map: id → { type (末尾の語), target, external }
-export async function readRels(z, part) {
-  const m = new Map();
+export async function readRels(z: OfficeZip, part: string) {
+  const m = new Map<string, OfficeRel>();
   const doc = await z.xml(relsPathFor(part));
   if (!doc) return m;
   for (const r of all(doc, 'Relationship')) {
-    const type = (r as any).getAttribute('Type') || '';
-    const target = (r as any).getAttribute('Target') || '';
-    const ext = ((r as any).getAttribute('TargetMode') || '') === 'External';
-    m.set((r as any).getAttribute('Id'), {
+    const type = r.getAttribute('Type') || '';
+    const target = r.getAttribute('Target') || '';
+    const ext = (r.getAttribute('TargetMode') || '') === 'External';
+    m.set(r.getAttribute('Id'), {
       type: type.slice(type.lastIndexOf('/') + 1),
       target: ext ? target : resolvePart(part, target),
       external: ext
@@ -202,12 +223,12 @@ export async function readRels(z, part) {
   }
   return m;
 }
-export function relOfType(rels, type) {
+export function relOfType(rels: Map<string, OfficeRel>, type: string) {
   for (const r of rels.values()) if (r.type === type) return r;
   return null;
 }
 // 外へのリンクは http / https / mailto だけを生かす (javascript: などは捨てる)
-export function safeUrl(u) {
+export function safeUrl(u: unknown) {
   if (!u) return null;
   const s = String(u).trim();
   return /^(https?:|mailto:)/i.test(s) ? s : null;
@@ -215,7 +236,7 @@ export function safeUrl(u) {
 
 // ---- 画像 ----------------------------------------------------------------------------------------
 // 中身の先頭から画像の種類を見分ける (拡張子と中身が違うことがあるため)
-export function sniffImage(u8) {
+export function sniffImage(u8: Uint8Array | null | undefined) {
   if (!u8 || u8.length < 8) return null;
   if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'png';
   if (u8[0] === 0xFF && u8[1] === 0xD8) return 'jpeg';
@@ -232,20 +253,20 @@ export function sniffImage(u8) {
   if (/<svg[\s>]/i.test(head)) return 'svg';
   return null;
 }
-export const IMG_MIME = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
+export const IMG_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
 
 // 文書 1 つ分の画像の控え。同じ部品は 1 回だけ Blob URL にする。
-export function makeMedia(z, urls) {
-  const cache = new Map();
+export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
+  const cache = new Map<string, OfficeMediaRef | null>();
   // 【追加 0.185】文書 1 つで取り出す画像の合計に上限 (512 MB)。部品 1 つごとの上限だけでは、
   // 大きな画像を何十も詰めた文書でメモリーを使い切った。
   let total = 0;
   return {
     // 返り値: { url, kind } / kind は png・jpeg … または emf・wmf・tiff (表示できない)
-    async get(part) {
+    async get(part: string) {
       const key = normPart(part);
       if (cache.has(key)) return cache.get(key);
-      let r = null;
+      let r: OfficeMediaRef | null = null;
       try {
         const b = await z.bytes(part);
         if (b && total + b.length <= 512 * 1024 * 1024) { total += b.length; r = mediaFromBytes(b, urls, part); }
@@ -255,7 +276,7 @@ export function makeMedia(z, urls) {
     }
   };
 }
-export function mediaFromBytes(b, urls, nameHint) {
+export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: string | null): OfficeMediaRef {
   let kind = sniffImage(b);
   if (!kind && nameHint) {
     const ext = String(nameHint).split('.').pop().toLowerCase();
@@ -264,38 +285,38 @@ export function mediaFromBytes(b, urls, nameHint) {
   if (!kind) return { url: null, kind: 'unknown' };
   if (!IMG_MIME[kind]) return { url: null, kind };
   if (urls.closed) return { url: null, kind };   // 【追加 0.212】文書はもう閉じている
-  const url = URL.createObjectURL(new Blob([b], { type: IMG_MIME[kind] }));
+  const url = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: IMG_MIME[kind] }));
   urls.push(url);
   return { url, kind };
 }
 // 表示できない画像 (EMF・WMF など) の代わりに置く枠
-export function imagePlaceholder(kind, wPx?, hPx?) {
+export function imagePlaceholder(kind: string, wPx?: number, hPx?: number) {
   const d = h('div', 'oc-ph');
   if (wPx) d.style.width = wPx + 'px';
   if (hPx) d.style.height = hPx + 'px';
-  const label = { emf: 'EMF', wmf: 'WMF', tiff: 'TIFF', unknown: '不明な形式' }[kind] || String(kind || '').toUpperCase();
+  const label = ({ emf: 'EMF', wmf: 'WMF', tiff: 'TIFF', unknown: '不明な形式' } as Record<string, string>)[kind] || String(kind || '').toUpperCase();
   d.textContent = '図 (' + label + ' 形式のため表示できません)';
   d.title = 'この図は ' + label + ' 形式で保存されています。Qolédé はこの形式の図を表示できません。';
   return d;
 }
 
 // ---- 色 ------------------------------------------------------------------------------------------
-export function hex6(s) {
+export function hex6(s: string | null | undefined) {
   if (typeof s !== 'string') return null;
   s = s.trim();
   if (/^#?[0-9A-Fa-f]{6}$/.test(s)) return '#' + s.replace('#', '').toUpperCase();
   if (/^[0-9A-Fa-f]{8}$/.test(s)) return '#' + s.slice(2).toUpperCase();   // Excel の ARGB
   return null;
 }
-export function rgbOf(hex) {
+export function rgbOf(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
-export function toHex(r, g, b) {
-  const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+export function toHex(r: number, g: number, b: number) {
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
   return ('#' + c(r) + c(g) + c(b)).toUpperCase();
 }
-export function rgbToHsl(r, g, b) {
+export function rgbToHsl(r: number, g: number, b: number) {
   r /= 255; g /= 255; b /= 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
   let hh = 0, s = 0;
@@ -310,9 +331,9 @@ export function rgbToHsl(r, g, b) {
   }
   return [hh, s, l];
 }
-export function hslToRgb(hh, s, l) {
+export function hslToRgb(hh: number, s: number, l: number) {
   if (s === 0) return [l * 255, l * 255, l * 255];
-  const f = (p, q, t) => {
+  const f = (p: number, q: number, t: number) => {
     if (t < 0) t += 1;
     if (t > 1) t -= 1;
     if (t < 1 / 6) return p + (q - p) * 6 * t;
@@ -325,7 +346,7 @@ export function hslToRgb(hh, s, l) {
   return [f(p, q, hh + 1 / 3) * 255, f(p, q, hh) * 255, f(p, q, hh - 1 / 3) * 255];
 }
 // Excel の tint (−1〜1)。明るさだけを動かす。
-export function applyTint(hex, tint) {
+export function applyTint(hex: string, tint: number) {
   if (!hex || !tint) return hex;
   const [r, g, b] = rgbOf(hex);
   let [hh, s, l] = rgbToHsl(r, g, b);
@@ -333,13 +354,13 @@ export function applyTint(hex, tint) {
   return toHex(...(hslToRgb(hh, s, l) as [number, number, number]));
 }
 // DrawingML の lumMod / lumOff (10 万分率)
-export function lumModOff(hex, mod, off) {
+export function lumModOff(hex: string, mod: number, off: number) {
   const [r, g, b] = rgbOf(hex);
   let [hh, s, l] = rgbToHsl(r, g, b);
   l = Math.max(0, Math.min(1, l * mod + off));
   return toHex(...(hslToRgb(hh, s, l) as [number, number, number]));
 }
-export function mixHex(hex, other, ratio) {
+export function mixHex(hex: string, other: string, ratio: number) {
   const a = rgbOf(hex), b = rgbOf(other);
   return toHex(a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio, a[2] + (b[2] - a[2]) * ratio);
 }
@@ -352,8 +373,8 @@ export const XL_INDEXED = ('000000,FFFFFF,FF0000,00FF00,0000FF,FFFF00,FF00FF,00F
   '003366,339966,003300,333300,993300,993366,333399,333333').split(',').map(s => '#' + s);
 
 // テーマ (色・書体・線の太さ)
-export function parseTheme(doc) {
-  const th = {
+export function parseTheme(doc: Document | null): OfficeTheme {
+  const th: OfficeTheme = {
     colors: { dk1: '#000000', lt1: '#FFFFFF', dk2: '#44546A', lt2: '#E7E6E6', accent1: '#4472C4', accent2: '#ED7D31',
       accent3: '#A5A5A5', accent4: '#FFC000', accent5: '#5B9BD5', accent6: '#70AD47', hlink: '#0563C1', folHlink: '#954F72' },
     fonts: { majorLatin: null, majorEa: null, minorLatin: null, minorEa: null },
@@ -367,7 +388,7 @@ export function parseTheme(doc) {
     if (hex) th.colors[c.localName] = hex;
   }
   const fs = all(doc, 'fontScheme')[0];
-  const pick = (f) => {
+  const pick = (f: Element | null): [string | null, string | null] => {
     if (!f) return [null, null];
     const lat = at(kid(f, 'latin'), 'typeface') || null;
     let ea = at(kid(f, 'ea'), 'typeface') || null;
@@ -382,7 +403,7 @@ export function parseTheme(doc) {
   return th;
 }
 // Excel の色指定 (<color rgb|theme|indexed tint>) → #RRGGBB
-export function xlColor(el, theme, indexed) {
+export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: string[] | null): string | null {
   if (!el) return null;
   if (at(el, 'auto') === '1' || at(el, 'auto') === 'true') return null;
   let c = null;
@@ -401,9 +422,9 @@ export function xlColor(el, theme, indexed) {
   return c && tint ? applyTint(c, tint) : c;
 }
 // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
-export const PRST_CLR = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
+export const PRST_CLR: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', grey: '#808080', orange: '#FFA500', lightGray: '#D3D3D3', darkGray: '#A9A9A9', navy: '#000080', cyan: '#00FFFF', magenta: '#FF00FF' };
-export function dmlColor(el, theme, phClr?) {
+export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: string | null): { color: string; alpha: number } | null {
   // el は solidFill などの親。子の色要素を探す。
   if (!el) return null;
   let c = null, node = null;
@@ -415,7 +436,7 @@ export function dmlColor(el, theme, phClr?) {
     if (n === 'prstClr') { c = PRST_CLR[at(k, 'val')] || '#000000'; node = k; break; }
     if (n === 'schemeClr') {
       let v = at(k, 'val');
-      v = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' }[v] || v;
+      v = ({ tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' } as Record<string, string>)[v] || v;
       c = v === 'phClr' ? (phClr || null) : ((theme && theme.colors[v]) || null);
       node = k;
       break;

@@ -647,7 +647,7 @@ Object.assign(DocxDoc.prototype, {
         if (shd) td.style.backgroundColor = shd;
         if (va) td.style.verticalAlign = va === 'center' ? 'middle' : (va === 'bottom' ? 'bottom' : 'top');
         td.style.padding = twPx(mar.top) + 'px ' + twPx(mar.right) + 'px ' + twPx(mar.bottom) + 'px ' + twPx(mar.left) + 'px';
-        let host = td;
+        let host: HTMLElement = td;
         if (dirV && /tbRl|tbV|tb/.test(dirV)) td.style.writingMode = 'vertical-rl';
         else if (dirV && /btLr/.test(dirV)) {
           td.style.writingMode = 'vertical-rl';

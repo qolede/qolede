@@ -514,12 +514,12 @@ export const Dml = (() => {
         el.appendChild(pic);
       } else if (fill) {
         p.setAttribute('fill', fill.color);
-        if (fill.alpha < 1) p.setAttribute('fill-opacity', f(fill.alpha));
+        if (fill.alpha < 1) p.setAttribute('fill-opacity', String(f(fill.alpha)));
       } else p.setAttribute('fill', 'none');
       if (line) {
         p.setAttribute('stroke', line.color);
-        p.setAttribute('stroke-width', f(line.width));
-        if (line.alpha < 1) p.setAttribute('stroke-opacity', f(line.alpha));
+        p.setAttribute('stroke-width', String(f(line.width)));
+        if (line.alpha < 1) p.setAttribute('stroke-opacity', String(f(line.alpha)));
         const da = dashArray(line.dash, line.width);
         if (da) p.setAttribute('stroke-dasharray', da);
         if (line.tail) p.setAttribute('marker-end', marker(svg, 'ocm' + (++gradSeq), line.tail, line.color, false));

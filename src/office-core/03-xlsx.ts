@@ -1,7 +1,8 @@
 import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
 import { NumFmt } from './02-numfmt';
+import type { OfficeMedia, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
-export function safeFormat(v, fmt, o?) {
+export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
   try { return NumFmt.format(v, fmt, o); } catch (e) {
     try { return { text: typeof v === 'number' ? NumFmt.general(v, o && o.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
   }
@@ -18,7 +19,7 @@ export function safeFormat(v, fmt, o?) {
 export interface XlFont { name: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
 export interface XlBorderSide { style: string; color: string; }
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; }
-export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink?: boolean; }
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }
 /** セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
 /** 書式付き文字の 1 区切り */
@@ -43,9 +44,13 @@ export interface XlSheet {
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; }
 export interface XlWorkbook {
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
-  defaultFont: { name: string; sz: number }; theme?: any;
+  defaultFont: { name: string; sz: number }; theme?: OfficeTheme;
 }
-export function decodeRef(ref) {
+/** 共有文字列 1 つ (書式付きなら runs に分けて持つ) */
+export interface XlRichText { text: string; runs?: XlRun[]; }
+/** 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
+export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: string[] | null; }
+export function decodeRef(ref: string) {
   let i = 0, c = 0;
   const s = String(ref).toUpperCase();
   while (i < s.length) {
@@ -58,19 +63,19 @@ export function decodeRef(ref) {
   const r = parseInt(s.slice(i).replace(/\$/g, ''), 10);
   return { r: isFinite(r) ? r : 0, c };
 }
-export function decodeRange(ref) {
+export function decodeRange(ref: string): XlRange {
   const [a, b] = String(ref).split(':');
   const p = decodeRef(a), q = decodeRef(b || a);
   return { r1: Math.min(p.r, q.r), c1: Math.min(p.c, q.c), r2: Math.max(p.r, q.r), c2: Math.max(p.c, q.c) };
 }
-export function colName(c) {
+export function colName(c: number) {
   let s = '';
   while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); }
   return s;
 }
 
-export function xlFont(el, theme, indexed) {
-  const f = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
+export function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: string[] | null) {
+  const f: XlFont = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
   if (!el) return f;
   for (const c of kids(el)) {
     switch (c.localName) {
@@ -87,7 +92,7 @@ export function xlFont(el, theme, indexed) {
   return f;
 }
 
-export async function readXlsx(z, info) {
+export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promise<XlWorkbook> {
   const rootRels = await readRels(z, '');
   const off = relOfType(rootRels, 'officeDocument');
   const wbPart = off ? off.target : 'xl/workbook.xml';
@@ -100,7 +105,7 @@ export async function readXlsx(z, info) {
   const date1904 = at(wbPr, 'date1904') === '1' || at(wbPr, 'date1904') === 'true';
   // 共有文字列
   const sstRel = relOfType(wbRels, 'sharedStrings');
-  const sst = [];
+  const sst: XlRichText[] = [];
   if (sstRel) {
     const sd = await z.xml(sstRel.target);
     if (sd) for (const si of kids(sd.documentElement, 'si')) sst.push(readRichText(si, theme, null));
@@ -111,7 +116,7 @@ export async function readXlsx(z, info) {
   // 共有文字列の書式付き文字の色は、ブックの色番号表で読み直す
   if (styles.indexed) for (const s of sst) if (s.runs) s.runs.forEach(r => { if (r.fontEl) r.font = xlFont(r.fontEl, theme, styles.indexed); });
   const media = makeMedia(z, info.urls);
-  const sheets = [];
+  const sheets: XlSheetEntry[] = [];
   const view = all(wbDoc, 'workbookView')[0];
   for (const sh of all(wbDoc, 'sheet')) {
     const r = wbRels.get(rid(sh));
@@ -131,13 +136,13 @@ export async function readXlsx(z, info) {
 }
 
 // 文字列 (si / is)。書式付きなら runs に分けて持つ。ふりがな (rPh) は本文に入れない。
-export function readRichText(si, theme, indexed) {
+export function readRichText(si: Element, theme: OfficeTheme | null, indexed: string[] | null): XlRichText {
   const rs = kids(si, 'r');
   if (!rs.length) {
     const t = kid(si, 't');
     return { text: t ? unescapeX(t.textContent) : '' };
   }
-  const runs = [];
+  const runs: XlRun[] = [];
   let whole = '';
   const t0 = kid(si, 't');
   if (t0) { const s = unescapeX(t0.textContent); runs.push({ text: s, font: null }); whole += s; }
@@ -151,8 +156,8 @@ export function readRichText(si, theme, indexed) {
   return { text: whole, runs };
 }
 
-export function readXlsxStyles(doc, theme) {
-  const st = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
+export function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
+  const st: XlStyles = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
   if (!doc) { st.xfs.push(defaultXf()); return st; }
   const root = doc.documentElement;
   const ic = path(root, 'colors', 'indexedColors');
@@ -170,7 +175,7 @@ export function readXlsxStyles(doc, theme) {
       const bg = xlColor(kid(pf, 'bgColor'), theme, st.indexed);
       if (pt === 'solid') return fg || bg || null;
       // 網掛けの模様は再現しない。前景と背景の中間の色で塗る。
-      const ratio = { gray125: 0.125, gray0625: 0.0625, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 }[pt] || 0.5;
+      const ratio = ({ gray125: 0.125, gray0625: 0.0625, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 } as Record<string, number>)[pt] || 0.5;
       return mixHex(bg || '#FFFFFF', fg || '#000000', ratio);
     }
     const gf = kid(f, 'gradientFill');
@@ -181,7 +186,7 @@ export function readXlsxStyles(doc, theme) {
     return null;
   });
   const borders = kids(kid(root, 'borders'), 'border').map(b => {
-    const side = (n) => {
+    const side = (n: string): XlBorderSide | null => {
       const e = kid(b, n);
       const s = at(e, 'style');
       if (!e || !s || s === 'none') return null;
@@ -207,15 +212,15 @@ export function readXlsxStyles(doc, theme) {
   if (!st.xfs.length) st.xfs.push(defaultXf());
   return st;
 }
-export function defaultXf() {
+export function defaultXf(): XlXf {
   return { font: null, fill: null, border: null, align: null, fmt: 'General' };
 }
 
-export async function readXlsxSheet(z, part, sst, theme, styles, media, date1904) {
+export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
   const doc = await z.xml(part);
   if (!doc) throw new OfficeError('シートの中身が見つかりませんでした。');
   const ws = doc.documentElement;
-  const sh = {
+  const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
   };
@@ -247,7 +252,7 @@ export async function readXlsxSheet(z, part, sst, theme, styles, media, date1904
   for (const row of kids(data, 'row')) {
     const r = num(at(row, 'r'), rAuto + 1);
     rAuto = r;
-    const rec = {
+    const rec: XlRow = {
       ht: num(at(row, 'ht'), null),
       hidden: at(row, 'hidden') === '1' || at(row, 'hidden') === 'true',
       s: at(row, 'customFormat') === '1' ? num(at(row, 's'), 0) : null,
@@ -316,12 +321,12 @@ export async function readXlsxSheet(z, part, sst, theme, styles, media, date1904
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
-export async function readSheetDrawing(z, part, theme, media) {
+export async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia): Promise<XlDrawing[]> {
   const doc = await z.xml(part);
   if (!doc) return [];
   const rels = await readRels(z, part);
-  const out = [];
-  const anchorPos = (e) => e ? {
+  const out: XlDrawing[] = [];
+  const anchorPos = (e: Element | null): XlAnchorPos | null => e ? {
     c: num(text(kid(e, 'col')), 0), cOff: num(text(kid(e, 'colOff')), 0),
     r: num(text(kid(e, 'row')), 0), rOff: num(text(kid(e, 'rowOff')), 0)
   } : null;
