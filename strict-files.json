@@ -25,6 +25,8 @@
     "src/office-core/07-docx.ts",
     "src/office-core/08-page-flow.ts",
     "src/office-core/09-doc.ts",
-    "src/office-core/14-open.ts"
+    "src/office-core/14-open.ts",
+    "src/tiff/tiff-decoder.ts",
+    "src/tiff/check-memory.ts"
   ]
 }

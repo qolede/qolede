@@ -15,7 +15,7 @@
 // 教えないブラウザでは 0.160 / 0.161 と同じく上限をかけない。mainLimit を
 // 超える画像は、主表示でも開けないので、一覧でも「省略」(🖼️) ではなく
 // 理由つきの ❌ にする (codex 版の区別と同じ)。
-export function checkTiffMemory(bufferBytes, width, height, thumbPx, mainLimit) {
+export function checkTiffMemory(bufferBytes: number, width: number, height: number, thumbPx: number | null | undefined, mainLimit: number | null | undefined) {
   const pixels = width * height;
   // 【変更 0.161】寸法の不正と大きすぎる画像を分け、大きすぎるときは
   // 打てる手 (別のビューワで元のファイルを開く) を添える。成果品の

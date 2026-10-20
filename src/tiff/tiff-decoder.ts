@@ -18,27 +18,39 @@
 // 【変更 0.295】即時実行関数 (self.TiffDecoder を作る) をやめ、TiffDecoder を export するモジュールにした。
 
 // ---- ビットリーダ (MSB first) ---------------------------------------------------
-function BitReader(u8) {
-  this.d = u8;
-  this.pos = 0;   // bit position
-  this.len = u8.length * 8;
-}
-BitReader.prototype.peek = function (n) {
-  var v = 0, p = this.pos;
-  for (var i = 0; i < n; i++) {
-    var bit = (p + i < this.len) ? ((this.d[(p + i) >> 3] >> (7 - ((p + i) & 7))) & 1) : 0;
-    v = (v << 1) | bit;
+// 【変更 0.328】関数と prototype で作っていたものを class にした (型を書くため。中身は同じ)
+class BitReader {
+  declare d: Uint8Array;
+  declare pos: number;
+  declare len: number;
+  constructor(u8: Uint8Array) {
+    this.d = u8;
+    this.pos = 0;   // bit position
+    this.len = u8.length * 8;
   }
-  return v;
-};
-BitReader.prototype.skip = function (n) { this.pos += n; };
-BitReader.prototype.read = function (n) { var v = this.peek(n); this.pos += n; return v; };
-BitReader.prototype.eof = function () { return this.pos >= this.len; };
-BitReader.prototype.align = function () { this.pos = (this.pos + 7) & ~7; };
+  peek(n: number) {
+    var v = 0, p = this.pos;
+    for (var i = 0; i < n; i++) {
+      var bit = (p + i < this.len) ? ((this.d[(p + i) >> 3] >> (7 - ((p + i) & 7))) & 1) : 0;
+      v = (v << 1) | bit;
+    }
+    return v;
+  }
+  skip(n: number) { this.pos += n; }
+  read(n: number) { var v = this.peek(n); this.pos += n; return v; }
+  eof() { return this.pos >= this.len; }
+  align() { this.pos = (this.pos + 7) & ~7; }
+}
+/** IFD のタグ → 値の並び (数。ASCII (型 2) だけは文字列 1 つ) */
+type TiffTags = Record<number, any[]>;
+/** ページ 1 枚 (IFD) */
+interface TiffPage { tags: TiffTags; width: number; height: number; le: boolean; }
+/** CCITT の引き表 (長さ別: 符号値 → 連続画素数) */
+type CcittTable = Record<number, number>[];
 
 // ---- CCITT 符号表 ---------------------------------------------------------------
 // [run, "ビット列"] の素直な表から、長さ別のルックアップを作る。
-var WHITE_TERM = [
+var WHITE_TERM: [number, string][] = [
   [0, '00110101'], [1, '000111'], [2, '0111'], [3, '1000'], [4, '1011'], [5, '1100'],
   [6, '1110'], [7, '1111'], [8, '10011'], [9, '10100'], [10, '00111'], [11, '01000'],
   [12, '001000'], [13, '000011'], [14, '110100'], [15, '110101'], [16, '101010'],
@@ -53,7 +65,7 @@ var WHITE_TERM = [
   [57, '01011010'], [58, '01011011'], [59, '01001010'], [60, '01001011'], [61, '00110010'],
   [62, '00110011'], [63, '00110100']
 ];
-var WHITE_MAKEUP = [
+var WHITE_MAKEUP: [number, string][] = [
   [64, '11011'], [128, '10010'], [192, '010111'], [256, '0110111'], [320, '00110110'],
   [384, '00110111'], [448, '01100100'], [512, '01100101'], [576, '01101000'],
   [640, '01100111'], [704, '011001100'], [768, '011001101'], [832, '011010010'],
@@ -62,7 +74,7 @@ var WHITE_MAKEUP = [
   [1408, '011011011'], [1472, '010011000'], [1536, '010011001'], [1600, '010011010'],
   [1664, '011000'], [1728, '010011011']
 ];
-var BLACK_TERM = [
+var BLACK_TERM: [number, string][] = [
   [0, '0000110111'], [1, '010'], [2, '11'], [3, '10'], [4, '011'], [5, '0011'],
   [6, '0010'], [7, '00011'], [8, '000101'], [9, '000100'], [10, '0000100'],
   [11, '0000101'], [12, '0000111'], [13, '00000100'], [14, '00000111'], [15, '000011000'],
@@ -79,7 +91,7 @@ var BLACK_TERM = [
   [56, '000000101000'], [57, '000001011000'], [58, '000001011001'], [59, '000000101011'],
   [60, '000000101100'], [61, '000001011010'], [62, '000001100110'], [63, '000001100111']
 ];
-var BLACK_MAKEUP = [
+var BLACK_MAKEUP: [number, string][] = [
   [64, '0000001111'], [128, '000011001000'], [192, '000011001001'], [256, '000001011011'],
   [320, '000000110011'], [384, '000000110100'], [448, '000000110101'],
   [512, '0000001101100'], [576, '0000001101101'], [640, '0000001001010'],
@@ -90,7 +102,7 @@ var BLACK_MAKEUP = [
   [1472, '0000001010101'], [1536, '0000001011010'], [1600, '0000001011011'],
   [1664, '0000001100100'], [1728, '0000001100101']
 ];
-var EXT_MAKEUP = [
+var EXT_MAKEUP: [number, string][] = [
   [1792, '00000001000'], [1856, '00000001100'], [1920, '00000001101'],
   [1984, '000000010010'], [2048, '000000010011'], [2112, '000000010100'],
   [2176, '000000010101'], [2240, '000000010110'], [2304, '000000010111'],
@@ -103,9 +115,9 @@ var EXT_MAKEUP = [
 // FAX 符号は可変長 (2〜14 ビット) のハフマン符号なので、読む側は
 // 「2 ビット読んで表に有るか、無ければ 3 ビット…」と伸ばしながら探す。
 // そのため長さ別に分けた表 byLen[長さ][符号値] = 連続画素数 を作る。
-function buildTable(lists) {
+function buildTable(lists: [number, string][][]) {
   // byLen[len] = { code -> run }
-  var byLen = [];
+  var byLen: CcittTable = [];
   lists.forEach(function (list) {
     list.forEach(function (e) {
       var run = e[0], bits = e[1], len = bits.length;
@@ -125,7 +137,7 @@ var BLACK_TABLE = buildTable([BLACK_TERM, BLACK_MAKEUP, EXT_MAKEUP]);
 // makeup 1728 + terminating 0 のように続くので、terminating が
 // 来るまで足し込む。guard は壊れたデータで無限に回らないための保険。
 // 戻り値 -1 は「表に無い符号が来た」= これ以上読めない、の意。
-function readRun(br, table) {
+function readRun(br: BitReader, table: CcittTable) {
   // makeup を積みながら terminating (<64) が来るまで読む
   var total = 0;
   for (var guard = 0; guard < 64; guard++) {
@@ -145,7 +157,7 @@ function readRun(br, table) {
 }
 
 // 変化点リスト(cur)から 1 行分の 0/1 画素を書き出す
-function fillRow(rowBuf, changes, width) {
+function fillRow(rowBuf: Uint8Array, changes: number[], width: number) {
   var color = 0, pos = 0;
   for (var i = 0; i < changes.length && pos < width; i++) {
     var end = Math.min(changes[i], width);
@@ -162,7 +174,7 @@ function fillRow(rowBuf, changes, width) {
 // 例: 白 10 / 黒 5 / 白 … なら [10, 15, …]。
 // 画素の並びではなく変化点で持つのは、次の行を 2 次元符号で読むときに
 // 参照行として使うためで、CCITT の仕様がその形を前提にしている。
-function decode1DRow(br, width, changes) {
+function decode1DRow(br: BitReader, width: number, changes: number[]) {
   var pos = 0, color = 0;
   while (pos < width) {
     var run = readRun(br, color ? BLACK_TABLE : WHITE_TABLE);
@@ -184,7 +196,7 @@ function decode1DRow(br, width, changes) {
 // 垂直モードなら a1 を b1 からの ±3 画素以内で表し、水平モードなら
 // 1 次元と同じ長さ符号を 2 つ読み、パスモードなら b2 まで進む。
 // ref は 1 つ上の行の変化点配列 (最初の行は「全部白」として空配列)。
-function decode2DRow(br, width, ref, changes) {
+function decode2DRow(br: BitReader, width: number, ref: number[], changes: number[]) {
   // 【修正 0.209】参照行は毎回頭から探さず、前の位置から進める (変化の多い行で 2 乗の時間がかかっていた)
   var a0 = -1, color = 0, i = 0;
   while (a0 < width) {
@@ -245,7 +257,7 @@ function decode2DRow(br, width, ref, changes) {
   return true;
 }
 
-function skipEol(br) {
+function skipEol(br: BitReader) {
   // 000000000001 (12bit) の EOL を、詰めビットを飛ばしつつ読み捨てる
   var skipped = false;
   for (var guard = 0; guard < 64; guard++) {
@@ -261,7 +273,7 @@ function skipEol(br) {
  * CCITT G3/G4 を 1bpp の Uint8Array(0=白,1=黒) に展開する。
  * mode: 2 = modified Huffman, 3 = G3, 4 = G4
  */
-function decodeCCITT(u8, width, height, mode, t4options, byteAlign) {
+function decodeCCITT(u8: Uint8Array, width: number, height: number, mode: number, t4options: number, byteAlign: boolean) {
   var br = new BitReader(u8);
   var out = new Uint8Array(width * height);
   var ref = [width, width];
@@ -269,7 +281,7 @@ function decodeCCITT(u8, width, height, mode, t4options, byteAlign) {
 
   for (var y = 0; y < height; y++) {
     if (br.eof()) break;
-    var changes = [];
+    var changes: number[] = [];
     var ok;
 
     if (mode === 2) {
@@ -297,7 +309,7 @@ function decodeCCITT(u8, width, height, mode, t4options, byteAlign) {
 }
 
 // ---- PackBits -------------------------------------------------------------------
-function decodePackBits(u8, expected) {
+function decodePackBits(u8: Uint8Array, expected: number) {
   var out = new Uint8Array(expected);
   var o = 0, i = 0;
   while (i < u8.length && o < expected) {
@@ -315,7 +327,7 @@ function decodePackBits(u8, expected) {
 }
 
 // ---- LZW (TIFF 版: MSB first, early change) --------------------------------------
-function decodeLZW(u8, expected) {
+function decodeLZW(u8: Uint8Array, expected: number) {
   var out = new Uint8Array(expected);
   var o = 0;
   var dict = new Array(4096);
@@ -365,16 +377,16 @@ function decodeLZW(u8, expected) {
 }
 
 // ---- Deflate --------------------------------------------------------------------
-async function inflate(u8, limit) {
+async function inflate(u8: Uint8Array, limit: number) {
   // 【修正 0.185】limit (このブロックに要る大きさ) を超えて展開しない (圧縮爆弾対策)
   if (!(limit > 0)) limit = MAX_DECODE_BYTES;
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('この環境では Deflate 圧縮の TIFF を展開できません。');
   }
-  var tryOne = async function (fmt) {
+  var tryOne = async function (fmt: CompressionFormat) {
     var ds = new DecompressionStream(fmt);
     var w = ds.writable.getWriter();
-    w.write(u8).catch(function () {}); w.close().catch(function () {});
+    w.write(u8 as Uint8Array<ArrayBuffer>).catch(function () {}); w.close().catch(function () {});
     var chunks = [], r = ds.readable.getReader(), len = 0;
     for (;;) {
       var s = await r.read();
@@ -407,19 +419,19 @@ var REV = (function () {
 // TIFF の FillOrder=2 は「1 バイトの中で下位ビットから並ぶ」という
 // 珍しい格納順で、そのままでは符号表と噛み合わないため入れ替える。
 // REV は 256 通りを先に作っておいた対応表。
-function reverseBits(u8) {
+function reverseBits(u8: Uint8Array) {
   var o = new Uint8Array(u8.length);
   for (var i = 0; i < u8.length; i++) o[i] = REV[u8[i]];
   return o;
 }
 
 // ---- IFD 解析 --------------------------------------------------------------------
-var TYPE_SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+var TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
 
 // budget: 1 つのファイルで読む値の数の残り (【追加 0.185】listPages が全 IFD で共有する)。
 // 0.184 は 1 項目あたり 10 万個までの上限しか無く、全項目が同じ場所を指す細工した
 // 100 KB ほどのファイルで、何十秒も止まり何 GB も使った。
-function readIfd(dv, off, le, budget) {
+function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number }): { tags: TiffTags; next: number } {
   budget = budget || { left: 8000000 };
   // 【バグ修正】count・エントリ・次IFDオフセットはすべてファイル由来の値で、
   // 壊れた/末尾を切り詰めたTIFFでは実際のバッファ長を超えうる。以前は
@@ -430,7 +442,7 @@ function readIfd(dv, off, le, budget) {
   // 静かに打ち切る方針に揃える。
   if (off + 2 > dv.byteLength) return { tags: {}, next: 0 };
   var count = dv.getUint16(off, le);
-  var tags = {};
+  var tags: TiffTags = {};
   for (var i = 0; i < count; i++) {
     var e = off + 2 + i * 12;
     if (e + 12 > dv.byteLength) break;
@@ -482,13 +494,13 @@ function readIfd(dv, off, le, budget) {
 // TIFF のタグ値は常に配列 (要素数 1 のことが多い) だが、単一値として
 // 使いたい場所が多く、その都度書き下すと読みにくい。名前の t1 は
 // 「tag の 1 個目」の意。
-function t1(tags, tag, dflt) {
+function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は数 (ASCII のタグは文字列)
   var v = tags[tag];
   return (v && v.length) ? v[0] : dflt;
 }
 
 /** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。 */
-function listPages(buffer) {
+function listPages(buffer: ArrayBuffer) {
   var dv = new DataView(buffer);
   if (dv.byteLength < 8) throw new Error('TIFFとして短すぎます。');
   var b0 = dv.getUint8(0), b1 = dv.getUint8(1);
@@ -501,15 +513,15 @@ function listPages(buffer) {
   if (magic !== 42) throw new Error('TIFFのマジックナンバーが不正です。');
 
   var off = dv.getUint32(4, le);
-  var pages = [], all = [], guard = 0;
-  var seen = {};
+  var pages: TiffPage[] = [], all: TiffPage[] = [], guard = 0;
+  var seen: Record<number, boolean> = {};
   var budget = { left: 8000000 };
   while (off > 0 && off < dv.byteLength && guard++ < 4096 && !seen[off]) {
     seen[off] = true;
     var r = readIfd(dv, off, le, budget);
     var w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
     var sub = t1(r.tags, 254, 0);
-    var page = { tags: r.tags, width: w, height: h, le: le };
+    var page: TiffPage = { tags: r.tags, width: w, height: h, le: le };
     all.push(page);
     if (w > 0 && h > 0 && !(sub & 1)) pages.push(page);
     off = r.next;
@@ -518,15 +530,15 @@ function listPages(buffer) {
 }
 
 // ---- サンプル取り出し -------------------------------------------------------------
-function sampleReader(bytes, bps, le) {
+function sampleReader(bytes: Uint8Array, bps: number, le: boolean): (i: number) => number {
   // bps に応じて i 番目のサンプルを 0..255 に正規化して返す関数を作る
-  if (bps === 8) return function (i) { return bytes[i]; };
+  if (bps === 8) return function (i: number) { return bytes[i]; };
   // 16bit は上位バイトのみを採る。バイト順で位置が変わる。
-  if (bps === 16) return le ? function (i) { return bytes[i * 2 + 1] | 0; }
-                            : function (i) { return bytes[i * 2] | 0; };
-  if (bps === 1) return function (i) { return ((bytes[i >> 3] >> (7 - (i & 7))) & 1) * 255; };
-  if (bps === 2) return function (i) { return (((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3) * 255 / 3) | 0; };
-  if (bps === 4) return function (i) { return (((bytes[i >> 1] >> (4 - 4 * (i & 1))) & 15) * 255 / 15) | 0; };
+  if (bps === 16) return le ? function (i: number) { return bytes[i * 2 + 1] | 0; }
+                            : function (i: number) { return bytes[i * 2] | 0; };
+  if (bps === 1) return function (i: number) { return ((bytes[i >> 3] >> (7 - (i & 7))) & 1) * 255; };
+  if (bps === 2) return function (i: number) { return (((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3) * 255 / 3) | 0; };
+  if (bps === 4) return function (i: number) { return (((bytes[i >> 1] >> (4 - 4 * (i & 1))) & 15) * 255 / 15) | 0; };
   return function () { return 0; };
 }
 
@@ -542,7 +554,7 @@ function sampleReader(bytes, bps, le) {
 // 灰色や RGB (Deflate・LZW + Predictor 2) で、右へ行くほど値が崩れていた。
 // 16・32 ビットは 1 サンプルを複数バイトで持つので、ファイルのバイト順 (le) で
 // 値に組み立ててから足し、同じ順で書き戻す。桁あふれは切り捨てる (仕様どおり)。
-function applyPredictor(bytes, predictor, width, spp, bps, le) {
+function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp: number, bps: number, le: boolean) {
   if (predictor !== 2) return bytes;
   if (bps === 8) {
     for (var y = 0, rowLen = width * spp; y * rowLen < bytes.length; y++) {
@@ -582,7 +594,7 @@ var MAX_DECODE_BYTES = 500 * 1024 * 1024;
  * pageIndex ページ目を RGBA に展開する。
  * @returns {Promise<{width:number,height:number,rgba:Uint8Array,pageCount:number,pageIndex:number,info:object}>}
  */
-async function decode(buffer, pageIndex) {
+async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var pages = listPages(buffer);
   if (!pages.length) throw new Error('TIFFのページ(IFD)が見つかりません。');
   pageIndex = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
@@ -830,13 +842,13 @@ async function decode(buffer, pageIndex) {
 
 // ステータスバーと属性パネルに出す「TIFF の諸元」を組み立てる。
 // 圧縮方式と測光解釈は数値のままでは伝わらないので日本語名にする。
-function pageInfo(tags, comp, photometric, bps, spp) {
-  var COMP = {
+function pageInfo(tags: TiffTags, comp: number, photometric: number, bps: number, spp: number) {
+  var COMP: Record<number, string> = {
     1: '無圧縮', 2: 'CCITT 1D (Modified Huffman)', 3: 'CCITT Group 3 (T.4)',
     4: 'CCITT Group 4 (T.6)', 5: 'LZW', 6: 'JPEG (旧方式)', 7: 'JPEG',
     8: 'Deflate', 32773: 'PackBits', 32946: 'Deflate'
   };
-  var PHOTO = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr' };
+  var PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr' };
   return {
     compression: COMP[comp] || ('不明 (' + comp + ')'),
     photometric: PHOTO[photometric] || String(photometric),
@@ -844,7 +856,7 @@ function pageInfo(tags, comp, photometric, bps, spp) {
     samplesPerPixel: spp,
     xResolution: t1(tags, 282, null),
     yResolution: t1(tags, 283, null),
-    resolutionUnit: ({ 1: '単位なし', 2: 'inch', 3: 'cm' })[t1(tags, 296, 2)] || null,
+    resolutionUnit: ({ 1: '単位なし', 2: 'inch', 3: 'cm' } as Record<number, string>)[t1(tags, 296, 2)] || null,
     software: t1(tags, 305, null),
     description: t1(tags, 270, null)
   };
@@ -854,7 +866,7 @@ function pageInfo(tags, comp, photometric, bps, spp) {
 // JPEG デコーダを自前で書くのは割に合わないので、Blob にして
 // createImageBitmap へ渡す。ここはワーカーの中で DOM の canvas が
 // 使えないため、OffscreenCanvas がある環境ではそれを使う。
-async function blobToRgbaRaw(blob) {
+async function blobToRgbaRaw(blob: Blob) {
   if (typeof createImageBitmap === 'undefined') {
     throw new Error('この環境ではJPEG圧縮TIFFを展開できません。');
   }
@@ -884,7 +896,7 @@ async function blobToRgbaRaw(blob) {
 export const TiffDecoder = {
   listPages: listPages,
   decode: decode,
-  pageCount: function (buffer) { return listPages(buffer).length; },
+  pageCount: function (buffer: ArrayBuffer) { return listPages(buffer).length; },
   // テスト用に内部関数も公開する
   _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits }
 };
