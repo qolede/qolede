@@ -5,6 +5,15 @@ import { OoxmlLib, TextView } from './06-preview';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { Svgz } from './15-file-info';
 import { Gallery } from './17-image-gallery';
+import type { FileRec, ThumbTask } from './02-app-state';
+// 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
+// __tiff*: TIFF の読み込みの控え)
+export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number };
+export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null };
+/** 文字の縮小画像に描く 1 行 */
+interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
+/** markdown-it の規則が受け取るもの (markdown-it には型の宣言が無いので any) */
+type MdRule = (tokens: any[], i: number, opts: any, env: any, self: any) => string;
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
 // canvas は width/height を 0 にした時点で backing store が捨てられる。
@@ -20,7 +29,7 @@ export function bumpGalleryGeneration() {
   AppState.galleryGeneration = (AppState.galleryGeneration || 0) + 1;
 }
 // 予約が現在の世代のものか。画面から外れたキャンバスも引き続き弾く。
-export function isThumbTaskStale(task) {
+export function isThumbTaskStale(task: ThumbTask) {
   if (task.gen !== undefined && task.gen !== AppState.galleryGeneration) return true;
   if (task.canvas && task.canvas.isConnected === false) return true;
   return false;
@@ -94,7 +103,7 @@ export async function processThumbQueue() {
   }
 }
 // -------------------------------------------------------------------------------------------------
-export function refreshTiffThumbnail(el, fileData, px, onError?) {
+export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number, onError?: (e?: any) => void) {
   const generation = AppState.galleryGeneration;
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
   const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;
@@ -110,7 +119,7 @@ export function refreshTiffThumbnail(el, fileData, px, onError?) {
   }).catch(e => { if (!stale() && e.name !== 'AbortError' && onError) onError(e); });
 }
 // 縮小画像を省略した場合は、画像が壊れているとは判定しない。
-export function showTiffThumbnailError(el, error, className = 'gallery-icon') {
+export function showTiffThumbnailError(el: Element, error: any, className = 'gallery-icon') {
   const icon = document.createElement('div');
   icon.className = className;
   if (error && error.code === 'TIFF_THUMB_SKIPPED') {
@@ -136,7 +145,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(fileData.file);   // 【変更 0.181・0.183】
       if (el.tagName.toLowerCase() === 'img') {
         const ext = fileData.name.split('.').pop().toLowerCase();
-        const showBrokenIcon = (error?) => showTiffThumbnailError(el, error);
+        const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
         if (ext === 'tif' || ext === 'tiff') {
           revokePreviewUrl(url);
           el.__fileIndex = Number(index);
@@ -181,7 +190,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
   rootMargin: '200px'
 });
 // -------------------------------------------------------------------------------------------------
-export async function renderCadThumbnail(file, canvas, px, stale) {
+export async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   try {
     const size = px || 150;
     const doc = await parseCadInWorker(file, 8000);
@@ -216,10 +225,10 @@ export async function renderCadThumbnail(file, canvas, px, stale) {
 // リンクは http・https・mailto だけを新しいタブで開く。画像は読み込まず、代わりの文字を出す。
 // =================================================================================================
 export const MdRender = {
-  esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
+  esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
   HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
   OK_URL: /^(https?:|mailto:)/i,
-  md: null,
+  md: null as any,   // markdown-it の部品 (型の宣言が無い)
   // markdown-it を一度だけ用意する (src/common/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
   engine() {
     if (MdRender.md) return MdRender.md;
@@ -230,27 +239,27 @@ export const MdRender = {
     // URL のすぐ後に和文の句読点・括弧が続くとき (https://example.jp/a。参照)、そこで URL を切る。
     // linkify-it 5 は「。」「、」「（」なども URL の一部とみなすため。
     const CUT = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
-    const cut = (m) => {
+    const cut = (m: any) => {
       const k = m ? m.raw.search(CUT) : -1;
       if (k > 0) { m.raw = m.raw.slice(0, k); m.text = m.raw; m.url = m.url.slice(0, m.url.length - (m.lastIndex - m.index - k)); m.lastIndex = m.index + k; }
       return m;
     };
     const atStart = md.linkify.matchAtStart.bind(md.linkify);
-    md.linkify.matchAtStart = (text) => cut(atStart(text));
+    md.linkify.matchAtStart = (text: string) => cut(atStart(text));
     const matchAll = md.linkify.match.bind(md.linkify);
-    md.linkify.match = (text) => { const r = matchAll(text); return r && r.map(cut); };
+    md.linkify.match = (text: string) => { const r = matchAll(text); return r && r.map(cut); };
     md.use(lib.cjFriendly).use(lib.taskLists).use(lib.footnote);
     // リンク・画像の行き先: http・https・mailto だけ通す (画像は下で代わりの文字にする。data: も描かない)
-    md.validateLink = (url) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim());
+    md.validateLink = (url: string) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim());
     const esc = md.utils.escapeHtml;
     const r = md.renderer.rules;
-    r.image = (tokens, i, opts, env, self) => {
+    r.image = ((tokens, i, opts, env, self) => {
       const tok = tokens[i];
       const src = tok.attrGet('src') || '';
       const alt = self.renderInlineAsText(tok.children || [], opts, env);
       return '<span class="md-img" title="画像は表示しません: ' + esc(src.slice(0, 300)) + '">🖼 ' + esc(alt || src.slice(0, 300)) + '</span>';
-    };
-    r.link_open = (tokens, i, opts, env, self) => {
+    }) as MdRule;
+    r.link_open = ((tokens, i, opts, env, self) => {
       const tok = tokens[i];
       const href = tok.attrGet('href') || '';
       if (/^data:/i.test(href)) { tok.attrs = [['class', 'md-link']]; return '<span class="md-link">'; }
@@ -258,20 +267,20 @@ export const MdRender = {
       tok.attrSet('rel', 'noopener noreferrer');
       tok.attrSet('title', md.normalizeLinkText(href));
       return self.renderToken(tokens, i, opts);
-    };
-    r.link_close = (tokens, i, opts, env, self) => {
+    }) as MdRule;
+    r.link_close = ((tokens, i, opts, env, self) => {
       for (let k = i - 1; k >= 0; k--) {
         if (tokens[k].type === 'link_open' && tokens[k].level === tokens[i].level) return tokens[k].attrGet('class') === 'md-link' ? '</span>' : '</a>';
       }
       return '</a>';
-    };
-    const fence = (tokens, i) => '<pre class="md-code"><code>' + esc(tokens[i].content.replace(/\n$/, '')) + '</code></pre>\n';
+    }) as MdRule;
+    const fence = (tokens: any[], i: number) => '<pre class="md-code"><code>' + esc(tokens[i].content.replace(/\n$/, '')) + '</code></pre>\n';
     r.fence = fence;
     r.code_block = fence;
     r.table_open = () => '<div class="md-table"><table>\n';
     r.table_close = () => '</table></div>\n';
     // 文書の中の <br> だけは改行にする (表の中の改行によく使われる。他の HTML は文字のまま)
-    md.inline.ruler.before('autolink', 'qd_br', (state, silent) => {
+    md.inline.ruler.before('autolink', 'qd_br', (state: any, silent: boolean) => {
       if (state.src.charCodeAt(state.pos) !== 0x3C) return false;
       const m = /^<br\s*\/?>/i.exec(state.src.slice(state.pos, state.pos + 8));
       if (!m) return false;
@@ -290,7 +299,7 @@ export const MdRender = {
     // そのたびに文書の終わりまで探し直して、200 KB の文書で 40 秒ほど固まっていた。
     //   ある位置から探して無ければ、それより後ろから探しても無い。
     //   ある位置から探して c で見つかれば、その位置と c のあいだから探しても c。
-    const closeAt = (state, from) => {
+    const closeAt = (state: any, from: number) => {
       const k = state.__qdClose || (state.__qdClose = { none: Infinity, from: -1, at: -1 });
       if (from >= k.none) return -1;
       if (from >= k.from && from <= k.at) return k.at;
@@ -298,7 +307,7 @@ export const MdRender = {
       if (c < 0) k.none = Math.min(k.none, from); else { k.from = from; k.at = c; }
       return c;
     };
-    md.block.ruler.before('paragraph', 'qd_comment', (state, start, end, silent) => {
+    md.block.ruler.before('paragraph', 'qd_comment', (state: any, start: number, end: number, silent: boolean) => {
       const pos = state.bMarks[start] + state.tShift[start];
       if (state.sCount[start] - state.blkIndent >= 4) return false;
       if (state.src.slice(pos, pos + 4) !== '<!--') return false;
@@ -312,7 +321,7 @@ export const MdRender = {
       state.line = line + 1;
       return true;
     }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
-    md.inline.ruler.before('autolink', 'qd_comment', (state) => {
+    md.inline.ruler.before('autolink', 'qd_comment', (state: any) => {
       if (state.src.charCodeAt(state.pos) !== 0x3C || state.src.slice(state.pos, state.pos + 4) !== '<!--') return false;
       const e = closeAt(state, state.pos + 4);
       if (e < 0) return false;
@@ -322,7 +331,7 @@ export const MdRender = {
     MdRender.md = md;
     return md;
   },
-  render(text) {
+  render(text: string) {
     let src = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');   // コメントは engine() の規則で消す (0.200)
     let head = '';
     // 先頭の --- で囲んだ設定 (YAML) は、コードの塊として出す
@@ -353,14 +362,14 @@ export const TextThumb = {
   HEAD: 24 * 1024,
   MONO: '"BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace',
   SANS: '"BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", "游ゴシック", "Hiragino Sans", sans-serif',
-  async read(file) {
+  async read(file: Blob) {
     const u8 = new Uint8Array(await file.slice(0, TextThumb.HEAD).arrayBuffer());
     let text;
     try { text = new TextDecoder(TextView.detect(u8)).decode(u8); } catch (e) { text = new TextDecoder('shift_jis').decode(u8); }
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     return { text, cut: file.size > u8.length };
   },
-  async render(fileData, canvas, px, stale) {
+  async render(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
     const size = px || 150;
     const file = fileData.file;
     const toIcon = () => {
@@ -402,7 +411,7 @@ export const TextThumb = {
   //     (0.202 までは ``` か ~~~ の行が来るたびに開閉したので、```` の中の ``` で閉じていた)。
   //   ・字下げ 4 文字以上の行 (コード) はそのまま残す。
   //   ・バッククォートで囲んだインラインコードの中のコメントは消さない。
-  fenceStep(st, l) {
+  fenceStep(st: { fence: { ch: string; n: number } | null }, l: string) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
     if (!st.fence) {
       if (!m || (m[1][0] === '`' && m[2].indexOf('`') >= 0)) return false;
@@ -412,9 +421,9 @@ export const TextThumb = {
     if (m && m[1][0] === st.fence.ch && m[1].length >= st.fence.n && !m[2].trim()) { st.fence = null; return true; }
     return false;
   },
-  dropComments(lines) {
-    const out = [];
-    const st = { fence: null };
+  dropComments(lines: string[]) {
+    const out: string[] = [];
+    const st: { fence: { ch: string; n: number } | null } = { fence: null };
     let inC = false;
     for (const l of lines) {
       if (!inC && (TextThumb.fenceStep(st, l) || st.fence || /^( {4}|\t)/.test(l) || l.indexOf('<!--') < 0)) { out.push(l); continue; }
@@ -438,10 +447,10 @@ export const TextThumb = {
     return out;
   },
   // Markdown の行を、描くための { t: 文字, size, bold, color, font, indent } に直す
-  mdLines(text) {
-    const out = [];
-    const fst = { fence: null };   // 0.203: dropComments と同じ囲みの見分け方
-    const plain = (s) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  mdLines(text: string) {
+    const out: MdLine[] = [];
+    const fst: { fence: { ch: string; n: number } | null } = { fence: null };   // 0.203: dropComments と同じ囲みの見分け方
+    const plain = (s: string) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/(\*\*|__|~~|`)/g, '').replace(/(^|[^*])\*(?=\S)([^*]*\S)\*/g, '$1$2').replace(/<br\s*\/?>/gi, ' ');
     let lines = TextThumb.dropComments(text.split(/\r\n|\n|\r/));
     // 先頭の --- で囲んだ設定 (YAML) は描かない
@@ -477,7 +486,7 @@ export const TextThumb = {
     }
     return out;
   },
-  drawLines(ctx, lines, UW, UH) {
+  drawLines(ctx: CanvasRenderingContext2D, lines: MdLine[], UW: number, UH: number) {
     const M = 18, maxW = UW - M * 2;
     let y = M;
     ctx.textBaseline = 'top';
@@ -499,7 +508,7 @@ export const TextThumb = {
       // 右端で折り返す (1 文字ずつの幅は書体ごとに覚えておく)
       let row = '', w = 0;
       const room = maxW - (ln.indent || 0);
-      const cw = (c) => { const key = font + c; let v = widths.get(key); if (v === undefined) { v = ctx.measureText(c).width; widths.set(key, v); } return v; };
+      const cw = (c: string) => { const key = font + c; let v = widths.get(key); if (v === undefined) { v = ctx.measureText(c).width; widths.set(key, v); } return v; };
       for (const c of t) {
         const d = cw(c);
         if (w + d > room && row) {
@@ -516,7 +525,7 @@ export const TextThumb = {
       if (ln.rule) { ctx.fillStyle = '#c8ccd2'; ctx.fillRect(M, y, maxW, 1); y += 4; }
     }
   },
-  drawTable(ctx, text, cut, delim, UW, UH) {
+  drawTable(ctx: CanvasRenderingContext2D, text: string, cut: boolean, delim: string, UW: number, UH: number) {
     const M = 10, RH = 15, FS = 9;
     let { rows } = OfficeCore.parseDelimited(text, delim, 4000);
     if (cut && rows.length > 1) rows = rows.slice(0, -1);     // 途中で切った最後の行は描かない
@@ -525,7 +534,7 @@ export const TextThumb = {
     const nCols = rows.reduce((a, r) => Math.max(a, r.length), 0);
     ctx.textBaseline = 'middle';
     ctx.font = FS + 'px ' + TextThumb.SANS;
-    const widths = [];
+    const widths: number[] = [];
     let total = 0;
     for (let c = 0; c < nCols && total < UW - M * 2; c++) {
       let w = 24;
@@ -586,23 +595,23 @@ export const OfficeThumb = {
   XLSX_H: 480,
   // 【変更 0.212】控えは新しい順に CACHE_MAX 件まで (コードレビュー_0209 の M6)。0.211 までは WeakMap で、
   // 鍵の File をデータセットが持ち続けるので、Office 文書の数だけ canvas が残っていた。
-  cache: new Map(),          // File → { px, canvas } (古いものから捨てる)
+  cache: new Map<Blob, { px: number; canvas: HTMLCanvasElement }>(),          // File → { px, canvas } (古いものから捨てる)
   CACHE_MAX: 200,
   libMissing: false,         // ライブラリのフォルダが無かった (以後は試さない)
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
-  icon(file) {
+  icon(file: File | null) {
     const e = (file && file.name ? file.name.split('.').pop() : '').toLowerCase();
     return /^x/.test(e) ? '📗' : (/^p/.test(e) ? '📙' : '📘');
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
-  async bitmap(kind, buf, px, stale) {
+  async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean) {
     // 【追加 0.244】前の文書が時間切れのまま裏で動いているあいだは作らない (コードレビュー_0241 の R2、案 A)。
     // 同時に残る文書を、時間切れの 1 件と今の 1 件までに抑える。呼び出し元はアイコンにして理由を説明に出す
     if (OfficeThumb.lingering > 0) throw new Error('前の文書の縮小画像を作り終えていないため、アイコンで表示しています。');
     const m = await OoxmlLib.module(kind);
     if (stale()) return null;
     const opts = { useGoogleFonts: false, cjkFallback: 'jp' };
-    let doc = null, timer = 0, timedOut = false;
+    let doc: any = null, timer: ReturnType<typeof setTimeout> | number = 0, timedOut = false;   // doc: @silurus/ooxml の文書
     const work = (async () => {
       if (kind === 'docx') {
         doc = await m.DocxDocument.load(buf, opts);
@@ -643,7 +652,7 @@ export const OfficeThumb = {
   },
   // 【追加 0.182】内蔵の読み取り (OfficeCore) で画面の外に描き、画像 (キャンバス) にする。
   // Word は 1 ページ目、Excel は最初の (選ばれていた) シートの左上。
-  async builtin(file, buf, px, stale) {
+  async builtin(file: File, buf: ArrayBuffer, px: number, stale: () => boolean) {
     const host = document.createElement('div');
     host.className = 'oc-thumb-host';
     host.setAttribute('aria-hidden', 'true');
@@ -651,15 +660,15 @@ export const OfficeThumb = {
     host.style.cssText = 'position:fixed;left:-30000px;top:0;width:' + OfficeThumb.XLSX_W + 'px;height:' +
       OfficeThumb.XLSX_H + 'px;overflow:hidden;background:#fff;color:#000;pointer-events:none;';
     document.body.appendChild(host);
-    let doc = null, view = null;
+    let doc: any = null, view: any = null;   // doc: OfficeCore.open の結果 (kind でシートか Word かを分ける)
     try {
       doc = await OfficeCore.open(file, buf);
       if (stale()) return null;
-      let target, w, h;
+      let target: HTMLElement, w: number, h: number;
       if (doc.kind === 'sheet') {
         host.classList.add('oc-sheet');
         let si = doc.active || 0;
-        if (!doc.sheets[si] || doc.sheets[si].state !== 'visible') si = Math.max(0, doc.sheets.findIndex(x => x.state === 'visible'));
+        if (!doc.sheets[si] || doc.sheets[si].state !== 'visible') si = Math.max(0, doc.sheets.findIndex((x: { state: string }) => x.state === 'visible'));
         view = await doc.sheet(si, host);
         if (!view || stale()) return null;
         host.appendChild(view.root);
@@ -677,7 +686,7 @@ export const OfficeThumb = {
         const enough = () => stale() || box.querySelectorAll('.ofd-page').length > 1;
         try { await doc.render(box, { stale: enough }); } catch (e) { if (!box.querySelector('.ofd-page')) throw e; }
         if (stale()) return null;
-        target = box.querySelector('.ofd-page');
+        target = box.querySelector<HTMLElement>('.ofd-page');
         if (!target) throw new Error('ページを描けませんでした。');
         w = target.offsetWidth; h = target.offsetHeight;
         // 内蔵の描き方は改ページしきれず 1 枚が縦に長くなることがあるので、用紙の比 (A4 縦) で切る
@@ -705,11 +714,11 @@ export const OfficeThumb = {
     'text-decoration-line', 'text-decoration-style', 'overflow', 'transform', 'transform-origin',
     'writing-mode', 'opacity', 'z-index', 'float', 'clear', 'flex-direction', 'flex-wrap',
     'justify-content', 'align-items', 'gap', 'list-style-type', 'object-fit'],
-  async snapshot(el, w, h, px) {
-    const clone = el.cloneNode(true);
-    const src = [el, ...el.querySelectorAll('*')];
-    const dst = [clone, ...clone.querySelectorAll('*')];
-    const imgs = [];
+  async snapshot(el: HTMLElement, w: number, h: number, px: number) {
+    const clone = el.cloneNode(true) as HTMLElement;
+    const src: Element[] = [el, ...el.querySelectorAll('*')];
+    const dst: Element[] = [clone, ...clone.querySelectorAll('*')];
+    const imgs: [HTMLImageElement, Element][] = [];
     for (let i = 0; i < src.length && i < dst.length; i++) {
       const o = src[i], c = dst[i];
       if (o.tagName === 'STYLE' || o.tagName === 'SCRIPT') { c.remove(); continue; }
@@ -718,7 +727,7 @@ export const OfficeThumb = {
       for (const p of OfficeThumb.SNAP_PROPS) t += p + ':' + cs.getPropertyValue(p) + ';';
       c.removeAttribute('class');
       c.setAttribute('style', t);
-      if (o.tagName === 'IMG') imgs.push([o, c]);
+      if (o.tagName === 'IMG') imgs.push([o as HTMLImageElement, c]);
     }
     // 画像は data: URL にする (SVG の中からは blob: を読めないため)
     for (const [o, c] of imgs) {
@@ -763,7 +772,7 @@ export const OfficeThumb = {
     }
   },
   // 覚えておいた画像 (または作った画像) を、タイルのキャンバスへ px の正方形に収めて描く
-  paint(canvas, src, px) {
+  paint(canvas: ThumbCanvas, src: HTMLCanvasElement | ImageBitmap, px: number) {
     const sw = src.width, sh = src.height;
     if (!sw || !sh) return false;
     const k = Math.min(px / sw, px / sh, 1);
@@ -778,10 +787,10 @@ export const OfficeThumb = {
     return true;
   }
 };
-export async function renderOfficeThumbnail(fileData, canvas, px, stale) {
+export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const file = fileData.file;
-  const toIcon = (title?) => {
+  const toIcon = (title?: string) => {
     const icon = document.createElement('div');
     icon.className = 'gallery-icon';
     icon.textContent = OfficeThumb.icon(file);
@@ -795,7 +804,7 @@ export async function renderOfficeThumbnail(fileData, canvas, px, stale) {
     return;
   }
   if (typeof OfficeCore === 'undefined' || file.size > OfficeThumb.MAX_BYTES) { toIcon(); return; }
-  let bmp = null;
+  let bmp: any = null;   // ImageBitmap か canvas
   try {
     const buf = await file.arrayBuffer();
     if (stale()) return;
@@ -835,15 +844,15 @@ export async function renderOfficeThumbnail(fileData, canvas, px, stale) {
     if (bmp && bmp.close) bmp.close();
   }
 }
-export async function renderPdfThumbnail(url, canvas, px, stale) {
+export async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
-  let pdf = null;
+  let pdf: any = null;   // pdf.js と同じ形の窓口のもの
   // 【追加 0.140】読み込みの予約そのものを持っておく。
   // 0.139 までは pdf (解決後の文書) しか片付けていなかったので、
   // getDocument が失敗したときと、解決前にタイルが用済みになって
   // 抜けたときに、予約が持っているワーカーが残ったままだった。
-  let loadingTask = null;
-  let pdfWorker = null;
+  let loadingTask: any = null;
+  let pdfWorker: any = null;
   // 【v0.90】pdf.js は必要になった時だけ遅延ロードする(オフラインなら諦める)。
   if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch (e) {} }
   if (typeof pdfjsLib === 'undefined' || !pdfjsLib.getDocument) {

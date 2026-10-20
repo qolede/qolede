@@ -53,6 +53,7 @@
     "src/app/05-pdf-view.ts",
     "src/app/20-touch-ui.ts",
     "src/app/14-pdf-meta-auth.ts",
-    "src/app/08-folder-scan.ts"
+    "src/app/08-folder-scan.ts",
+    "src/app/03-thumbnails.ts"
   ]
 }
