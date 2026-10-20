@@ -1,6 +1,50 @@
 import { OfficeError, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude';
 import { UTF16 } from './04-xls';
 import { TW, twPx } from './07-docx';
+import type { Cfb } from './01-cfb';
+import type { OfficeUrls } from './00-prelude';
+// 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
+interface DocSprm { sprm: number; p: number; len: number; }
+/** ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
+interface DocPiece { cs: number; ce: number; fc: number; comp: boolean; }
+/** FKP の 1 区切り (ファイルの位置 f0〜f1 に、書式 s〜e が当たる。istd は段落のスタイル) */
+interface DocFkpRun { f0: number; f1: number; s: number; e: number; istd: number; }
+/** スタイル (pap・chp は表の流れの中の書式の位置 [始め, 終わり]) */
+interface DocStyle { sti: number; stk: number; base: number; name: string; pap: number[] | null; chp: number[] | null; }
+/** 文字の書式 (u は下線の種類、va は上付き 1・下付き 2、pic は図の位置、istdC は文字スタイル) */
+export interface DocChp {
+  b: boolean; i: boolean; u: number; strike: boolean; sz: number; color: string | null; hl: string | null; va: number; vanish: boolean;
+  fA: string | null; fE: string | null; spec: boolean; pic: number | null; istdC: number;
+}
+/** 段落の書式 (長さは twip。tdef・shd80・shd は行の書式の位置 [始め, 終わり]) */
+export interface DocPap {
+  istd: number; jc?: number; indL?: number; indR?: number; indF?: number; spB?: number; spA?: number; line?: number; mult?: boolean;
+  inTable?: boolean; ttp?: boolean; itap?: number; innerCell?: boolean; innerTtp?: boolean; pbb?: boolean;
+  tdef?: number[]; rowH?: number; shd80?: number[]; shd?: number[];
+}
+/** セクション (用紙。cpEnd は終わりの文字の位置、pitch は行送り pt) */
+export interface DocSect {
+  cpEnd: number; pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; cols: number; pitch: number | null;
+  vertical?: boolean; pitchRaw?: number; clm?: number;
+}
+/** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) */
+interface DocItem { text?: string; R?: DocChp; pic?: number; note?: number; page?: boolean; br?: boolean; }
+export interface DocPara { P: DocPap; items: DocItem[]; }
+interface DocBrc { w: number; type: number; ico: number; }
+interface DocTapCell {
+  w: number; merged: boolean; first: boolean; vmerge: boolean; vrestart: boolean; valign: number; vertical: boolean;
+  brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;
+}
+/** 表の行の書式 */
+interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; }
+/** 本文の並び (段落か、表の行) */
+interface DocBlock { para?: DocPara; cpEnd?: number; row?: boolean; cells?: DocPara[][]; tap?: DocTap | null; }
+/** readDoc の結果 */
+export interface DocModel { blocks: DocBlock[]; sects: DocSect[]; notes: string[]; txbx: string[]; data: Uint8Array | null; mainLen: number; }
+/** 取り出した図 (url が無ければ表示できない形式) */
+type DocMedia = { url?: string | null; kind: string };
+interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; }
+type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;
 // -------------------------------------------------------------------------------------------------
 // Word 97-2003 文書 (.doc / .dot) を読む
 //
@@ -14,7 +58,7 @@ import { TW, twPx } from './07-docx';
 export const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
 
-export function* docSprms(u8, p, end) {
+export function* docSprms(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
   while (p + 2 <= end) {
     const sprm = u8[p] | (u8[p + 1] << 8);
     p += 2;
@@ -34,7 +78,7 @@ export function* docSprms(u8, p, end) {
   }
 }
 
-export function readDoc(cfb) {
+export function readDoc(cfb: Cfb): DocModel {
   const wd = cfb.stream('WordDocument');
   if (!wd) throw new OfficeError('Word 文書として読めませんでした (WordDocument が見つかりません)。');
   const dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
@@ -50,13 +94,13 @@ export function readDoc(cfb) {
   const csw = dv.getUint16(32, true);
   const lw = 34 + csw * 2 + 2;
   const cslw = dv.getUint16(lw - 2, true);
-  const ccp = (i) => dv.getInt32(lw + 12 + i * 4, true);   // 0:本文 1:脚注 2:ヘッダー 3:マクロ 4:コメント 5:文末脚注 6:テキストボックス 7:ヘッダー内テキストボックス
+  const ccp = (i: number) => dv.getInt32(lw + 12 + i * 4, true);   // 0:本文 1:脚注 2:ヘッダー 3:マクロ 4:コメント 5:文末脚注 6:テキストボックス 7:ヘッダー内テキストボックス
   const fl = lw + cslw * 4 + 2;
-  const pair = (i) => ({ fc: dv.getUint32(fl + i * 8, true), lcb: dv.getUint32(fl + i * 8 + 4, true) });
+  const pair = (i: number) => ({ fc: dv.getUint32(fl + i * 8, true), lcb: dv.getUint32(fl + i * 8 + 4, true) });
 
   // ---- ピース表 ----
   const clx = pair(33);
-  const pieces = [];
+  const pieces: DocPiece[] = [];
   let p = clx.fc;
   const clxEnd = clx.fc + clx.lcb;
   while (p < clxEnd) {
@@ -86,16 +130,16 @@ export function readDoc(cfb) {
     textParts.push(pc.comp ? dec1252.decode(wd.subarray(pc.fc, pc.fc + n)) : UTF16.decode(wd.subarray(pc.fc, pc.fc + n * 2)));
   }
   const allText = textParts.join('');
-  const pieceAt = (cp) => {
+  const pieceAt = (cp: number) => {
     let lo = 0, hi = pieces.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pieces[m].cs <= cp) lo = m; else hi = m - 1; }
     return pieces[lo];
   };
-  const fcOf = (cp) => { const pc = pieceAt(cp); return pc.fc + (cp - pc.cs) * (pc.comp ? 1 : 2); };
+  const fcOf = (cp: number) => { const pc = pieceAt(cp); return pc.fc + (cp - pc.cs) * (pc.comp ? 1 : 2); };
 
   // ---- FKP (書式の表) ----
-  const readBte = (pr, isPap) => {
-    const runs = [];
+  const readBte = (pr: { fc: number; lcb: number }, isPap: boolean) => {
+    const runs: DocFkpRun[] = [];
     if (!pr.lcb) return runs;
     const n = Math.floor((pr.lcb - 4) / 8);
     for (let i = 0; i < n; i++) {
@@ -126,7 +170,7 @@ export function readDoc(cfb) {
     return runs;
   };
   const chpx = readBte(pair(12), false), papx = readBte(pair(13), true);
-  const runAt = (runs, fc) => {
+  const runAt = (runs: DocFkpRun[], fc: number) => {
     let lo = 0, hi = runs.length - 1;
     while (lo <= hi) {
       const m = (lo + hi) >> 1;
@@ -136,7 +180,7 @@ export function readDoc(cfb) {
   };
 
   // ---- 書体名 ----
-  const fonts = [];
+  const fonts: string[] = [];
   const ff = pair(15);
   if (ff.lcb > 4) {
     let q = ff.fc;
@@ -152,7 +196,7 @@ export function readDoc(cfb) {
   }
 
   // ---- スタイル ----
-  const styles = [];
+  const styles: (DocStyle | null)[] = [];
   let defFonts = [0, 0, 0];
   const st = pair(1);
   if (st.lcb > 4) {
@@ -179,24 +223,24 @@ export function readDoc(cfb) {
           upx.push([r + 2, r + 2 + cbu]);
           r += 2 + cbu + (cbu & 1);
         }
-        const sty = { sti, stk, base, name, pap: null, chp: null };
+        const sty: DocStyle = { sti, stk, base, name, pap: null, chp: null };
         if (stk === 1) { if (upx[0]) sty.pap = [upx[0][0] + 2, upx[0][1]]; if (upx[1]) sty.chp = upx[1]; }
         else if (stk === 2) { if (upx[0]) sty.chp = upx[0]; }
         styles.push(sty);
       } catch (e) { styles.push(null); }
     }
   }
-  const chain = (istd) => {
-    const out = [];
+  const chain = (istd: number) => {
+    const out: DocStyle[] = [];
     for (let g = 0; g < 16 && istd !== 0x0FFF && styles[istd]; g++) { out.unshift(styles[istd]); istd = styles[istd].base; }
     return out;
   };
 
   // ---- 書式を当てる ----
-  const baseR = { b: false, i: false, u: 0, strike: false, sz: 20, color: null, hl: null, va: 0, vanish: false,
+  const baseR: DocChp = { b: false, i: false, u: 0, strike: false, sz: 20, color: null, hl: null, va: 0, vanish: false,
     fA: fonts[defFonts[0]] || null, fE: fonts[defFonts[1]] || null, spec: false, pic: null, istdC: 0 };
-  const toggle = (v, cur) => v === 0 ? false : (v === 1 ? true : (v === 0x80 ? cur : !cur));
-  const applyChp = (R, s, e, buf, bdv) => {
+  const toggle = (v: number, cur: boolean) => v === 0 ? false : (v === 1 ? true : (v === 0x80 ? cur : !cur));
+  const applyChp = (R: DocChp, s: number, e: number, buf: Uint8Array, bdv: DataView) => {
     for (const x of docSprms(buf, s, e)) {
       const o = x.p;
       switch (x.sprm) {
@@ -218,15 +262,15 @@ export function readDoc(cfb) {
       }
     }
   };
-  const styleR = new Map();
-  const rOfStyle = (istd) => {
+  const styleR = new Map<number, DocChp>();
+  const rOfStyle = (istd: number) => {
     if (styleR.has(istd)) return styleR.get(istd);
     const R = Object.assign({}, baseR);
     for (const s of chain(istd)) if (s.chp) applyChp(R, s.chp[0], s.chp[1], tbl, tdv);
     styleR.set(istd, R);
     return R;
   };
-  const applyPap = (P, s, e, buf, bdv) => {
+  const applyPap = (P: DocPap, s: number, e: number, buf: Uint8Array, bdv: DataView) => {
     for (const x of docSprms(buf, s, e)) {
       const o = x.p;
       switch (x.sprm) {
@@ -250,24 +294,24 @@ export function readDoc(cfb) {
       }
     }
   };
-  const styleP = new Map();
-  const pOfStyle = (istd) => {
+  const styleP = new Map<number, DocPap>();
+  const pOfStyle = (istd: number) => {
     if (styleP.has(istd)) return styleP.get(istd);
-    const P = { istd };
+    const P: DocPap = { istd };
     for (const s of chain(istd)) if (s.pap) applyPap(P, s.pap[0], s.pap[1], tbl, tdv);
     styleP.set(istd, P);
     return P;
   };
 
   // ---- セクション (用紙) ----
-  const sects = [];
+  const sects: DocSect[] = [];
   const sed = pair(6);
   if (sed.lcb >= 16) {
     const n = Math.floor((sed.lcb - 4) / 16);
     for (let i = 0; i < n; i++) {
       const cpEnd = tdv.getUint32(sed.fc + (i + 1) * 4, true);
       const fcSepx = tdv.getUint32(sed.fc + (n + 1) * 4 + i * 12 + 2, true);
-      const s: any = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
+      const s: DocSect = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
       if (fcSepx !== 0xFFFFFFFF && fcSepx + 2 < wd.length) {
         const cb = dv.getUint16(fcSepx, true);
         for (const x of docSprms(wd, fcSepx + 2, fcSepx + 2 + cb)) {
@@ -294,22 +338,22 @@ export function readDoc(cfb) {
 
   // ---- 段落と文字の組み立て ----
   const mainLen = ccp(0);
-  const props = (cp) => {
+  const props = (cp: number) => {
     const fc = fcOf(cp);
     const pr = runAt(papx, fc);
     return pr;
   };
   // 段落 → 書式付きの文字の並び
-  const fldStack = [];
+  const fldStack: string[] = [];
   let fnNo = 0;
-  const buildPara = (cs, ce) => {
+  const buildPara = (cs: number, ce: number): DocPara => {
     const mark = props(ce);
     const P = Object.assign({}, pOfStyle(mark ? mark.istd : 0));
     if (mark && mark.e > mark.s) applyPap(P, mark.s, mark.e, wd, dv);
     const R0 = rOfStyle(P.istd || 0);
-    const items = [];
-    let lastKey = null;
-    const rCache = new Map();
+    const items: DocItem[] = [];
+    let lastKey: DocChp | null = null;
+    const rCache = new Map<number, DocChp>();
     for (let cp = cs; cp < ce; cp++) {
       const ch = allText.charCodeAt(cp);
       const fc = fcOf(cp);
@@ -352,8 +396,8 @@ export function readDoc(cfb) {
   // 【修正 0.209】セクションの区切り (0x0C) は段落の終わりも兼ねる。0.208 は段落記号 (0x0D) だけを見ていたので、
   // セクションの最後の段落が次のセクションの頭とつながり、余計なページが 1 枚できていた。
   const sedEnds = new Set(sects.map(s => s.cpEnd));
-  const blocks = [];
-  let rowCells = [], cellParas = [];
+  const blocks: DocBlock[] = [];
+  let rowCells: DocPara[][] = [], cellParas: DocPara[] = [];
   let pos = 0;
   for (let cp = 0; cp < mainLen; cp++) {
     const ch = allText.charCodeAt(cp);
@@ -386,8 +430,8 @@ export function readDoc(cfb) {
   if (rowCells.length) blocks.push({ row: true, cells: rowCells, tap: null });
 
   // 脚注・テキストボックスの文字 (書式なし)
-  const plain = (s) => s.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/);
-  const notes = [];
+  const plain = (s: string) => s.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/);
+  const notes: string[] = [];
   const ftnTxt = pair(3);
   if (ccp(1) > 0 && ftnTxt.lcb >= 8) {
     const n = Math.floor(ftnTxt.lcb / 4) - 1;
@@ -398,22 +442,22 @@ export function readDoc(cfb) {
       notes.push(plain(t).filter(x => x.trim()).join('\n'));
     }
   }
-  let txbx = [];
+  let txbx: string[] = [];
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);
   if (ccp(6) > 0) txbx = plain(allText.slice(tbStart, tbStart + ccp(6))).map(s => s.trim()).filter(Boolean);
   return { blocks, sects, notes, txbx, data, mainLen };
 }
 
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
-export function readTap(P, wd, dv) {
+export function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
   if (!P.tdef) return { rowH: P.rowH || 0 };
   const [s] = P.tdef;
   const n = wd[s];
-  const x = [];
+  const x: number[] = [];
   for (let i = 0; i <= n; i++) x.push(dv.getInt16(s + 1 + i * 2, true));
-  const cells = [];
+  const cells: DocTapCell[] = [];
   const tcBase = s + 1 + (n + 1) * 2;
-  const brc80 = (o) => ({ w: wd[o], type: wd[o + 1], ico: wd[o + 2] });
+  const brc80 = (o: number): DocBrc => ({ w: wd[o], type: wd[o + 1], ico: wd[o + 2] });
   for (let i = 0; i < n; i++) {
     const o = tcBase + i * 20;
     const ok = o + 20 <= P.tdef[1];
@@ -444,17 +488,17 @@ export function readTap(P, wd, dv) {
 }
 
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
-export function docPicture(data, off, urls) {
+export function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls) {
   if (!data || off + 68 > data.length) return null;
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const lcb = dv.getUint32(off, true), cbHeader = dv.getUint16(off + 4, true), mm = dv.getUint16(off + 6, true);
   const w = dv.getInt16(off + 28, true) * dv.getUint16(off + 32, true) / 1000;
   const hh = dv.getInt16(off + 30, true) * dv.getUint16(off + 34, true) / 1000;
-  const out = { w: twPx(w), h: twPx(hh), media: null };
+  const out: { w: number; h: number; media: DocMedia | null } = { w: twPx(w), h: twPx(hh), media: null };
   let p = off + cbHeader;
   if (mm === 0x66) p += 1 + data[p];
   const end = Math.min(data.length, off + lcb);
-  const walk = (s, e, depth) => {
+  const walk = (s: number, e: number, depth: number): DocMedia | null => {
     while (s + 8 <= e && depth < 8) {
       const vi = dv.getUint16(s, true), type = dv.getUint16(s + 2, true), len = dv.getUint32(s + 4, true);
       const body = s + 8, bend = Math.min(e, body + len);
@@ -464,9 +508,9 @@ export function docPicture(data, off, urls) {
         const inst = vi >> 4;
         if (type === 0xF01A) return { kind: 'emf' };
         if (type === 0xF01B || type === 0xF01C) return { kind: 'wmf' };
-        const two = { 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] }[type] || [];
+        const two = (<Record<number, number[]>>{ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] })[type] || [];
         let q = body + 16 + (two.includes(inst) ? 16 : 0) + 1;
-        let bytes = data.slice(q, bend);
+        let bytes: Uint8Array = data.slice(q, bend);
         if (type === 0xF01F) bytes = dibToBmp(bytes);
         return mediaFromBytes(bytes, urls, null);
       }
@@ -477,7 +521,7 @@ export function docPicture(data, off, urls) {
   try { out.media = walk(p, end, 0); } catch (e) { out.media = null; }
   return out;
 }
-export function dibToBmp(dib) {
+export function dibToBmp(dib: Uint8Array) {
   if (dib.length < 40) return dib;
   const dv = new DataView(dib.buffer, dib.byteOffset, dib.byteLength);
   const hs = dv.getUint32(0, true), bits = dv.getUint16(14, true), comp = dv.getUint32(16, true);
@@ -494,12 +538,12 @@ export function dibToBmp(dib) {
 }
 
 // .doc の模型を用紙に描く (Word 文書の描き方の簡易版)
-export async function renderDoc(model, host, urls, stale) {
+export async function renderDoc(model: DocModel, host: HTMLElement, urls: OfficeUrls, stale?: (() => boolean) | null) {
   const sect0 = model.sects[0];
   let si = 0;
   let sect = sect0;
-  const pages = [];
-  let page = null;
+  const pages: DocPage[] = [];
+  let page: DocPage = null;
   const newPage = () => {
     const pg = h('section', 'ofd-page');
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
@@ -513,14 +557,14 @@ export async function renderDoc(model, host, urls, stale) {
     pages.push(page);
   };
   newPage();
-  const runCss = (R, P) => {
-    const d = [];
+  const runCss = (R: DocChp, P: DocPap) => {
+    const d: string[] = [];
     d.push('font-family:' + fontStack([R.fA, R.fE], /明朝|Mincho|Century/.test((R.fE || '') + (R.fA || ''))));
     const sz = R.sz / 2;
     d.push('font-size:' + (R.va ? sz * 0.65 : sz) + 'pt');
     if (R.b) d.push('font-weight:bold');
     if (R.i) d.push('font-style:italic');
-    const deco = [];
+    const deco: string[] = [];
     if (R.u) deco.push('underline');
     if (R.strike) deco.push('line-through');
     if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 ? ';text-decoration-style:double' : ''));
@@ -530,17 +574,17 @@ export async function renderDoc(model, host, urls, stale) {
     d.push('line-height:' + lineH(sz, P).toFixed(2) + 'pt');
     return d.join(';');
   };
-  const lineH = (sz, P) => {
+  const lineH = (sz: number, P: DocPap) => {
     const nat = sz * 1.3;
     if (P.line && !P.mult) return P.line < 0 ? -P.line / TW : Math.max(P.line / TW, nat);
     const m = P.line && P.mult ? P.line / 240 : 1;
     if (sect.pitch) return sect.pitch * Math.max(1, Math.ceil(sz * 1.25 / sect.pitch - 0.01)) * m;
     return nat * m;
   };
-  const renderPara = (para, target, allowPage) => {
+  const renderPara: DocRenderPara = (para, target, allowPage) => {
     const { P, items } = para;
     let el = h('p', 'ofd-p');
-    const st = (e) => {
+    const st = (e: HTMLElement) => {
       const s = e.style;
       const jc = ['left', 'center', 'right', 'justify', 'justify'][P.jc || 0] || 'left';
       s.textAlign = jc;
@@ -613,7 +657,7 @@ export async function renderDoc(model, host, urls, stale) {
       if (renderPara(b.para, bodyOf, true)) page.fresh = false;
     } else {
       // 連続する行を 1 つの表にまとめる
-      const rows = [];
+      const rows: DocBlock[] = [];
       while (bi < blocks.length && blocks[bi].row) rows.push(blocks[bi++]);
       bi--;
       page.body.appendChild(renderDocTable(rows, renderPara));
@@ -621,7 +665,7 @@ export async function renderDoc(model, host, urls, stale) {
     }
     if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
   }
-  const tail = (title, list, numbered) => {
+  const tail = (title: string | null, list: string[], numbered: boolean) => {
     if (!list.length) return;
     const box = h('div', 'ofd-notes');
     box.appendChild(h('div', 'ofd-notes-sep'));
@@ -637,7 +681,7 @@ export async function renderDoc(model, host, urls, stale) {
   tail('文書の中のテキストボックス・図形に入っている文字', model.txbx, false);
   return pages;
 }
-export function renderDocTable(rows, renderPara) {
+export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   const table = h('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);
   if (first && first.tap.cells.length) {
@@ -646,7 +690,7 @@ export function renderDocTable(rows, renderPara) {
     if (first.tap.left) table.style.marginLeft = twPx(first.tap.left) + 'px';
   }
   const tbody = h('tbody');
-  const bcss = (b) => {
+  const bcss = (b: DocBrc | null) => {
     if (!b) return '1px solid #000';
     if (b.type === 0 || b.type === 0xFF) return 'none';
     const w = Math.max(0.5, b.w / 8);
