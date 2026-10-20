@@ -5,6 +5,15 @@ import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
 import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttributesHtml, extractGroupPath, extractRecordFields, extractSmartLabel, findRecordNode, getFileCategory, recordLeaves } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
 import { TreeAuth } from './14-pdf-meta-auth';
+import type { ScanFile } from './02-app-state';
+import type { TreeDataNode } from './13-tree-view';
+// 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
+interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; }
+/** 管理 XML から拾ったファイル 1 つの情報 */
+interface FileMeta {
+  html: string; treeExtra: string; hasRef: boolean; refFiles: string[];
+  group: { key: string; values: string[] } | null; fields: [string, string][] | null; title: string;
+}
 // -------------------------------------------------------------------------------------------------
 export const loadingStatus = document.getElementById('loading-status');
 export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElement;
@@ -15,7 +24,7 @@ export const ScanProgress = {
   files: 0, folders: 0, t0: 0, last: 0, path: '',
   start() { ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
   counts() { return 'ファイル ' + ScanProgress.files.toLocaleString() + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString() + ' 件'; },
-  show(force) {
+  show(force: boolean) {
     const now = performance.now();
     if (!force && now - ScanProgress.last < 150) return;   // 書き換えは 0.15 秒に 1 回まで
     ScanProgress.last = now;
@@ -25,15 +34,15 @@ export const ScanProgress = {
   },
   done() { return ScanProgress.counts() + 'を読み込みました。'; }
 };
-export async function getFilesFromDirectoryHandle(dirHandle, path = '') {
-  let files = [];
+export async function getFilesFromDirectoryHandle(dirHandle: any, path = ''): Promise<ScanFile[]> {   // dirHandle: FileSystemDirectoryHandle
+  let files: ScanFile[] = [];
   ScanProgress.path = path;   // 【追加 0.220】
   ScanProgress.show(false);
   for await (const entry of dirHandle.values()) {
     if (entry.kind === 'file') {
       // 【修正 0.185】読めないファイル (使用中・途中で消えたなど) が 1 つあると、
       // フォルダ全体の読み込みが失敗していた。そのファイルだけ飛ばす。
-      let file;
+      let file: ScanFile;
       try { file = await entry.getFile(); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + entry.name, e); continue; }
       file.customPath = path + entry.name;
       files.push(file);
@@ -55,7 +64,7 @@ export async function getFilesFromDirectoryHandle(dirHandle, path = '') {
 export let folderPicking = false;
 
 // 【追加 0.221】起動画面の飾りの動き (泡・ボタンの縁・矢印) を止める / 戻す
-export function setStartStill(on) {
+export function setStartStill(on: boolean) {
   const ss = document.getElementById('start-screen');
   if (ss) ss.classList.toggle('qd-still', !!on);
 }
@@ -90,7 +99,7 @@ export function unlockFolderBtn() {
 //
 // 成功・失敗・0 件の 3 つの行き先をこの関数だけが決める形にして、
 // 失敗と 0 件は必ず選び直せる状態へ戻す。
-export async function startBuild(filesArray) {
+export async function startBuild(filesArray: ScanFile[]) {
   try {
     const ok = await buildDirectoryAndMetadata(filesArray);
     // 表示できるファイルが無かった場合は false が返る。
@@ -103,8 +112,8 @@ export async function startBuild(filesArray) {
   }
 }
 // webkitGetAsEntry でたどる (getAsFileSystemHandle が使えないブラウザ向け)
-export async function readDropEntry(dirEntry, path) {
-  const files = [];
+export async function readDropEntry(dirEntry: any, path: string): Promise<ScanFile[]> {   // dirEntry: FileSystemDirectoryEntry
+  const files: ScanFile[] = [];
   ScanProgress.path = path;
   ScanProgress.show(false);
   const reader = dirEntry.createReader();
@@ -113,8 +122,8 @@ export async function readDropEntry(dirEntry, path) {
     if (!batch.length) break;
     for (const en of batch) {
       if (en.isFile) {
-        let file;
-        try { file = await new Promise((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); continue; }
+        let file: ScanFile;
+        try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); continue; }
         file.customPath = path + en.name;
         files.push(file);
         ScanProgress.files++;
@@ -138,18 +147,18 @@ export async function readDropEntry(dirEntry, path) {
 //   【変更 0.280】成果品 (INDEX_*.XML のあるフォルダ) を 2 つ以上開いたときは、XML と同じ成果品の中の候補だけから
 //   選び、無ければ付けない (null)。0.279 は、候補が 1 つのときや XML の下に無いときに別の成果品のファイルへ
 //   付けていた (コードレビュー_0279 の Codex R2)
-export function pickXmlTarget(cands, xmlDirLower, folderLower, recordNode, xmlDelivery) {
+export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLower: string, recordNode: ParentNode | null, xmlDelivery: string | undefined) {
   if (xmlDelivery !== undefined && AppState.deliveryRoots.length >= 2) {
     cands = cands.filter(c => deliveryOfPath(c.customPath) === xmlDelivery);
     if (!cands.length) return null;
   }
   if (cands.length === 1) return cands[0];
-  const lp = c => c.customPath.toLowerCase();
+  const lp = (c: ScanFile) => c.customPath.toLowerCase();
   let pool = cands.filter(c => lp(c).startsWith(xmlDirLower));
   if (!pool.length) pool = cands;
   if (pool.length > 1 && recordNode) {
-    const hints = [];
-    const hint = (l) => {
+    const hints: string[] = [];
+    const hint = (l: Element) => {
       const v = l.textContent.trim();
       if (v && !v.includes('.') && !/[\/\\]/.test(v) && /フォルダ|FOLDER|DIR/i.test(l.nodeName)) hints.push('/' + v.toLowerCase() + '/');
     };
@@ -171,8 +180,8 @@ export function pickXmlTarget(cands, xmlDirLower, folderLower, recordNode, xmlDe
   return pool.find(c => lp(c).includes('/' + folderLower + '/')) || pool[0];
 }
 export const XML_META_MAX = 16 * 1024 * 1024;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
-export async function buildDirectoryAndMetadata(filesArray) {
-  const fileNameMap = new Map();
+export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
+  const fileNameMap = new Map<string, ScanFile[]>();
   filesArray.forEach(f => {
     let nameLower = f.name.toLowerCase();
     if (!fileNameMap.has(nameLower)) {
@@ -192,7 +201,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
     .map(f => ['root'].concat(f.customPath.split('/').filter(p => p !== '').slice(1, -1)).join('/') + '/')));
   AppState.deliveryCache = new Map();
   loadingStatus.innerText = `XMLメタデータを抽出中...`;
-  let folderOrderMap = {};
+  let folderOrderMap: Record<string, { order: number; jpName: string }> = {};
   let folderOrderCounter = 1;
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {
@@ -237,7 +246,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
           // 並ぶ構成では、全フォルダが最初の 1 件(例:「発注図」)の名前になってしまい、
           // 「発注図 <PHOTO>」「発注図 <OTHRS>」のような表示になっていた。
           // タグ名の接頭辞(写真フォルダ名 → 写真)が一致する兄弟を優先して拾う。
-          const stripFolderSuffix = t => t
+          const stripFolderSuffix = (t: string) => t
             .replace(/ファイルフォルダ名$/, '').replace(/フォルダ名$/, '')
             .replace(/ディレクトリ名$/, '').replace(/フォルダ$/, '');
           const tagPrefix = stripFolderSuffix(tagName);
@@ -274,8 +283,8 @@ export async function buildDirectoryAndMetadata(filesArray) {
       showToast(`XMLファイルの解析に失敗しました: ${xmlFile.name}`, 'warning');
     }
   }
-  let metadataMap = {};
-  let folderMetadataMap = {};
+  let metadataMap: Record<string, FileMeta> = {};
+  let folderMetadataMap: Record<string, { html: string; tooltip: string }> = {};
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {
       loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length})`;
@@ -311,7 +320,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
         let folderLower = folderName.toLowerCase();
         let actualFile = null;
         let candidates = fileNameMap.get(fileNameLower);
-        let recordNode = null;
+        let recordNode: ParentNode | null = null;
         if (candidates && candidates.length > 0) {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
           recordNode = findRecordNode(leaf as Node, folderName);
@@ -328,7 +337,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
           let treeExtraText = smart ? smart.full : "";
           // 【v1.00】表題だけの形。サムネイルのキャプションと分類ツリーで使う。
           let titleText = smart ? smart.title : "";
-          let refFiles = [];
+          let refFiles: string[] = [];
           const allLeavesInRecord = recordLeaves(recordNode);
           for (let l of allLeavesInRecord) {
             let uName = l.nodeName.toUpperCase();
@@ -370,7 +379,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
   if (indexXmlFile && indexXmlFile.parsedDoc) {
     const doc = indexXmlFile.parsedDoc;
     {
-      const pick = (tags) => {
+      const pick = (tags: string[]) => {
         for (const t of tags) {
           const els = doc.getElementsByTagName(t);
           for (const e of els) { const v = e.textContent.replace(/\s+/g, ' ').trim(); if (v) return v; }
@@ -380,7 +389,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
       const pi = (AppState as any).projectInfo;
       pi.name = pick(['工事名称', 'KOUJI_NAME']);
       if (!pi.name) { pi.name = pick(['業務名称', 'GYOUMU_NAME']); if (pi.name) pi.nameLabel = '業務名称'; }
-      const ord = [];
+      const ord: string[] = [];
       ['発注者-大分類', '発注者-中分類', '発注者-小分類'].forEach(t => { const v = pick([t]); if (v && !ord.includes(v)) ord.push(v); });
       pi.orderer = ord.length ? ord.join(' ') : pick(['発注者機関事務所名', '発注者名', '発注者機関名']);
       pi.contractor = pick(['受注者名', '請負者名', '受注者-名称']);
@@ -406,7 +415,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
     rootTooltipHtml = rootAttrHtml;
   }
   loadingStatus.innerText = `ツリーを展開中...`;
-  let treeData = [];
+  let treeData: JsTreeNode[] = [];
   let createdFolders = new Set();
   let fileCounter = 0;
   const visibleFiles = filesArray.filter(f => {
@@ -543,7 +552,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
     }
   });
   // -------------------------------------------------------------------------------------------------
-  let childrenMap = {};
+  let childrenMap: Record<string, JsTreeNode[]> = {};
   treeData.forEach(node => {
     if (!childrenMap[node.parent]) childrenMap[node.parent] = [];
     childrenMap[node.parent].push(node);
@@ -555,16 +564,16 @@ export async function buildDirectoryAndMetadata(filesArray) {
   // buildNativeTreeData() はノード1件ごとに treeData.find() で
   // 全件を線形探索していたため、成果品の点数の2乗で効いていた
   // (10,000 点で読み込み時間の約 26% がここ)。Map で一度に引く。
-  const treeById = new Map();
+  const treeById = new Map<string, JsTreeNode>();
   treeData.forEach(node => treeById.set(node.id, node));
   // -------------------------------------------------------------------------------------------------
   // ネイティブHTMLツリー用のデータ変換
-  function buildNativeTreeData(nodeId) {
+  function buildNativeTreeData(nodeId: string): TreeDataNode | null {
     const jsTreeNode = treeById.get(nodeId);
     if (!jsTreeNode) return null;
     const isFolder = jsTreeNode.icon === "jstree-folder";
     let hasSubFolder = false;
-    let children = [];
+    let children: TreeDataNode[] = [];
     if (childrenMap[nodeId]) {
       hasSubFolder = childrenMap[nodeId].some(child => child.icon === "jstree-folder");
       children = childrenMap[nodeId].map(child => buildNativeTreeData(child.id)).filter(Boolean);
@@ -582,7 +591,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
     if (isFolder && nodeId !== 'root') {
       const code = String(nodeId).split('/').pop();
       let n = 0;
-      const countLeaves = nd => {
+      const countLeaves = (nd: TreeDataNode): void => {
         if (!nd.children || nd.children.length === 0) {
           if (nd.icon !== '📁') n++;
           return;
@@ -604,14 +613,14 @@ export async function buildDirectoryAndMetadata(filesArray) {
       children: children.length > 0 ? children : undefined
     };
   }
-  const nativeTreeData = [];
+  const nativeTreeData: TreeDataNode[] = [];
   if (childrenMap["#"]) {
     childrenMap["#"].forEach(rootNode => {
       const nodeData = buildNativeTreeData(rootNode.id);
       if (nodeData) nativeTreeData.push(nodeData);
     });
   }
-  let sortedTreeIds = [];
+  let sortedTreeIds: string[] = [];
 
   // ツリーを親→子の順(行きがけ順)でたどり、id を並べ直す。
   // これがフォルダ表示の並び順そのものになる。
@@ -619,7 +628,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
   // 「次のファイル/前のファイル」(◀▶ とスペースキー) の移動順は
   // treeNeighborIndex() が TreeView.nodes から決める。分類表示では
   // 画面の並びがこことは違うため、こちらを基準にすると行が飛ぶ。
-  function traverseJsTreeIds(nodeId) {
+  function traverseJsTreeIds(nodeId: string) {
     sortedTreeIds.push(nodeId);
     if (childrenMap[nodeId]) {
       childrenMap[nodeId].forEach(child => traverseJsTreeIds(child.id));
@@ -631,7 +640,7 @@ export async function buildDirectoryAndMetadata(filesArray) {
   // 【性能修正 v0.89】indexOf を比較関数の中で呼ぶと O(n^2 log n) になり、
   // 数千ファイル規模の電子成果品でツリー構築が数十秒単位で固まっていた。
   // 事前に順序表(Map)を作って O(n log n) にする。
-  const orderMap = new Map();
+  const orderMap = new Map<string, number>();
   sortedTreeIds.forEach((id, i) => orderMap.set(id, i));
   AppState.files.sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
   // インデックスマップの構築

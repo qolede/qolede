@@ -8,7 +8,7 @@ import { SvgLayers } from './15-file-info';
 import { PageBar } from './16-layers-pages';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.331】型。読み込んだファイル (customPath は成果品の根からの道筋)
-export type ScanFile = File & { customPath?: string };
+export type ScanFile = File & { customPath?: string; parsedDoc?: Document };   // parsedDoc: 管理 XML を読んだもの (読み込みの間だけ持つ)
 /** ツリー・一覧の 1 件 (ファイルかフォルダ。type は image・pdf・cad・office・text・folder など) */
 export interface FileRec {
   id: string; name: string; type: string; file: ScanFile | null; attrHtml: string; tooltip: string;
