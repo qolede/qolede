@@ -28,10 +28,16 @@
 //   ・取りに行く先は CSP の connect-src で https://cdn.jsdelivr.net だけ許している。
 //     PDF の中身や名前は送らない (送るのは書体のファイルの要求だけ)。
 // =================================================================================================
+// 【追加 0.329】型。Worker に頼んだこと 1 件 (送り直せるよう、中身 args と PDF の目印 key も控える)
+interface PdfReq {
+  resolve: (v: any) => void; reject: (e: any) => void; cmd: string; args: Record<string, any> | null; key: string | null;
+}
+/** 埋め込みから取り出した PDFium の部品 */
+interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | null; serif: Uint8Array | null; }
 (function () {
   'use strict';
-  let worker = null, ready = null, generation = 0, seq = 0, parts = null;
-  const pending = new Map();
+  let worker: Worker | null = null, ready: Promise<number> | null = null, generation = 0, seq = 0, parts: PdfiumParts | null = null;
+  const pending = new Map<number, PdfReq>();
   const liveDocs = new Set<PdfiumDocument>();   // 開いている PdfiumDocument (書体が届いたら開き直す)
   // 【追加 0.200】Worker が固まったときの見張り (コードレビュー_0193・0199 の 1)
   //   Worker は仕事を 1 件ずつ順に処理する。PDFium の描画は同期処理なので、重い・壊れた PDF で
@@ -45,13 +51,13 @@
   //     付け、以後 PDFium では開かない (サムネイルを作るたびに固まらないように)。
   //   ・ほかの開いている PDF は新しい Worker で開き直し、並んでいた要求は送り直す。
   const HANG_MS = 35000, INIT_HANG_MS = 90000;
-  let lastHeard = 0, watchTimer = null;
+  let lastHeard = 0, watchTimer: ReturnType<typeof setInterval> | null = null;
   // 【追加 0.212】手が空いた Worker の作り直し (コードレビュー_0209 の M5)
   //   WASM のメモリーは伸びるだけで縮まないので、大きな PDF を一度開くと、閉じた後もその大きさ
   //   (108 MB の PDF で 448 MB) のまま残っていた。開いている文書も頼みごとも無いまま IDLE_MS 経ち、
   //   WASM のメモリーが IDLE_BYTES を超えていれば、Worker を止める。次に PDF を開くとき起こし直す。
   const IDLE_MS = 30000, IDLE_BYTES = 128 * 1024 * 1024;
-  let lastUse = 0, idleTimer = null, opening = 0;
+  let lastUse = 0, idleTimer: ReturnType<typeof setTimeout> | null = null, opening = 0;
   function touch() {
     lastUse = Date.now();
     if (!idleTimer) idleTimer = setTimeout(idleCheck, IDLE_MS);
@@ -72,11 +78,11 @@
   //   だけの目印で断っていたので、同じ様式で中ほどだけ違う別の PDF まで PDFium で開けなくなった。
   //   部分の目印 (pdfKey) は候補を絞るためだけに使い、一致したときだけ中身全体の目印 (fullKey) を
   //   計算して確かめる。止まった PDF が無いあいだは、全体の目印は計算しない (普段の速さは変わらない)。
-  const hungKeys = new Map();   // 部分の目印 → 止まった PDF の全体の目印の集まり
-  const docKeys = new Map();    // 今の Worker での文書番号 → { key, data } (閉じた文書の分も残す。止まった要求の持ち主を探すため)
-  const fullKeyCache = new WeakMap();
+  const hungKeys = new Map<string, Set<string>>();   // 部分の目印 → 止まった PDF の全体の目印の集まり
+  const docKeys = new Map<number, { key: string; data: ArrayBuffer }>();    // 今の Worker での文書番号 → { key, data } (閉じた文書の分も残す。止まった要求の持ち主を探すため)
+  const fullKeyCache = new WeakMap<ArrayBuffer, string>();
   // 中身全体の目印。32 ビットのハッシュ 2 つ (FNV-1a と、別の掛け数のもの) を合わせて 64 ビットにする。
-  function fullKey(buf) {
+  function fullKey(buf: ArrayBuffer) {
     if (fullKeyCache.has(buf)) return fullKeyCache.get(buf);
     const u8 = new Uint8Array(buf);
     let a = 0x811c9dc5, b = 0x9747b28c;
@@ -88,24 +94,24 @@
     fullKeyCache.set(buf, k);
     return k;
   }
-  function markHung(key, data) {
+  function markHung(key: string | null, data: ArrayBuffer | null) {
     if (!key || !data) return;
     if (!hungKeys.has(key)) hungKeys.set(key, new Set());
     hungKeys.get(key).add(fullKey(data));
   }
-  function isHung(key, data) {
+  function isHung(key: string | null, data: ArrayBuffer | null) {
     const set = key && hungKeys.get(key);
     return !!(set && data && set.has(fullKey(data)));
   }
-  function pdfKey(buf) {
+  function pdfKey(buf: ArrayBuffer) {
     const u8 = new Uint8Array(buf);
     let h = 0x811c9dc5;
-    const mix = (a, b) => { for (let i = a; i < b; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193) >>> 0; } };
+    const mix = (a: number, b: number) => { for (let i = a; i < b; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193) >>> 0; } };
     mix(0, Math.min(u8.length, 65536));
     mix(Math.max(65536, u8.length - 65536), u8.length);
     return u8.length + ':' + h.toString(16);
   }
-  function hungError(message?) {
+  function hungError(message?: string) {
     const e = new Error(message || 'PDF の描画が' + (HANG_MS / 1000) + '秒以上止まったので中断し、描画エンジンを起動し直しました。');
     e.name = 'PdfEngineHung';
     return e;
@@ -140,10 +146,10 @@
     window.dispatchEvent(new CustomEvent('qd-pdfium-restart'));
     restart(list.slice(1), err);
   }
-  async function restart(rest, err) {
+  async function restart(rest: PdfReq[], err: Error) {
     try {
       await start();
-      const map = new Map();   // 古い Worker での文書番号 → 新しい Worker での番号
+      const map = new Map<number, number>();   // 古い Worker での文書番号 → 新しい Worker での番号
       for (const d of Array.from(liveDocs)) {
         if (d._closed) continue;
         const old = d._id;
@@ -177,16 +183,16 @@
   }
 
   // ---- ネットから取ってくる書体 (0.187) ----
-  const FONT_CDN = {
+  const FONT_CDN: Record<string, { url: string; integrity: string; size: number }> = {
     'sans-700': { url: 'https://cdn.jsdelivr.net/npm/@embedpdf/fonts-jp@1.0.0/fonts/NotoSansJP-Bold.otf',
       integrity: 'sha384-F5WlM+/2K8PbWTtrEPnK0aLx+nu5mnZ0HQhLXXo7fifbi1whoE7BHR4ah2pH4cMV', size: 4666284 },
     'serif-700': { url: 'https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-serif-jp@0.4.3/700Bold/NotoSerifJP_700Bold.ttf',
       integrity: 'sha384-X+5RPcC5DFV7TY4V2Nhua+jv7qz5vHijPT+zygKKkVyULKmfe+yNcAtYNRDBOzyN', size: 7677168 }
   };
   const FONT_TIMEOUT_MS = 120000;
-  const netFonts = {};      // 種類 → ArrayBuffer (取れた書体)
-  const fontState = {};     // 種類 → 'loading' | 'ok' | 'failed'
-  async function fetchFont(style) {
+  const netFonts: Record<string, ArrayBuffer> = {};      // 種類 → ArrayBuffer (取れた書体)
+  const fontState: Record<string, string> = {};     // 種類 → 'loading' | 'ok' | 'failed'
+  async function fetchFont(style: string) {
     const src = FONT_CDN[style];
     if (!src || fontState[style]) return;
     if (navigator.onLine === false) return;   // 繋がっていないと分かっているときは試さない (次に求められたら試す)
@@ -248,14 +254,14 @@
     const u8 = new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     const hl = u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24);
     const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
-    const part = (name) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };
+    const part = (name: string) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };
     const font = part('NotoSansJP-Regular-cp932.otf');
     const serif = part('NotoSerifJP-Regular-cp932.ttf');   // 0.192 から
     parts = { script: new TextDecoder().decode(part('pdfium-worker.js')), wasm: part('pdfium.wasm'), font, serif };
     el.textContent = '';
     return parts;
   }
-  function reset(error) {
+  function reset(error: Error) {
     if (worker) { try { worker.terminate(); } catch (e) {} }
     worker = null;
     ready = null;
@@ -264,9 +270,9 @@
     for (const [, q] of pending) q.reject(error);
     pending.clear();
   }
-  function send(cmd, args, transfer?, key?) {
+  function send(cmd: string, args: Record<string, any>, transfer?: Transferable[] | null, key?: string | null) {
     const id = ++seq;
-    const promise = new Promise((resolve, reject) => {
+    const promise = new Promise<any>((resolve, reject) => {
       if (!worker) { reject(new Error('PDF の描画エンジンが動いていません。')); return; }
       if (pending.size === 0) lastHeard = Date.now();   // 手が空いていた Worker に頼んだ時から数える
       // 送り直せるよう、中身も控えておく (0.200)。init は wasm を手放すので控えない。
@@ -277,7 +283,7 @@
     });
     return { id, promise };
   }
-  function resend(q, args) {
+  function resend(q: PdfReq, args: Record<string, any>) {
     if (!worker) { q.reject(new Error('PDF の描画エンジンが動いていません。')); return; }
     const id = ++seq;
     if (pending.size === 0) lastHeard = Date.now();
@@ -286,7 +292,7 @@
     worker.postMessage(Object.assign({ id, cmd: q.cmd }, args));
     watch();
   }
-  function call(cmd, args, transfer?, key?) { return send(cmd, args, transfer, key).promise; }
+  function call(cmd: string, args: Record<string, any>, transfer?: Transferable[] | null, key?: string | null) { return send(cmd, args, transfer, key).promise; }
   function start() {
     if (ready) return ready;
     ready = (async () => {
@@ -317,7 +323,7 @@
         if (gen === generation) reset(new Error('PDF の描画エンジンが止まりました' + (e && e.message ? ': ' + e.message : '。')));
       };
       // wasm と書体は Worker を起こし直すときにも使うので、写しを渡す
-      const extra = {};
+      const extra: Record<string, ArrayBuffer> = {};
       for (const k of Object.keys(netFonts)) extra[k] = netFonts[k].slice(0);
       await call('init', { wasm: p.wasm.slice().buffer, font: p.font ? p.font.slice().buffer : null,
         serif: p.serif ? p.serif.slice().buffer : null, extra });
@@ -329,26 +335,26 @@
 
   class PdfiumPage {
     // 【追加 0.307】TypeScript のための値の宣言
-    declare _doc: any;
-    declare _index: any;
-    declare rotate: any;
-    declare userUnit: any;
-    declare view: any;
-    constructor(doc, index, size) {
+    declare _doc: PdfiumDocument;
+    declare _index: number;
+    declare rotate: number;
+    declare userUnit: number;
+    declare view: number[];
+    constructor(doc: PdfiumDocument, index: number, size: { width: number; height: number }) {
       this._doc = doc;
       this._index = index;
       this.view = [0, 0, size.width, size.height];   // /Rotate を反映した向きの寸法 (pt)
       this.rotate = 0;
       this.userUnit = 1;
     }
-    getViewport(opts) {
+    getViewport(opts?: { scale?: number }) {
       const scale = (opts && opts.scale) || 1;
       return { width: this.view[2] * scale, height: this.view[3] * scale, scale };
     }
-    render(opts) {
+    render(opts: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) {
       const ctx = opts.canvasContext, vp = opts.viewport;
       const doc = this._doc;
-      let id = 0, done = false, cancel = null;
+      let id = 0, done = false, cancel: (() => void) | null = null;
       const promise = new Promise((resolve: any, reject) => {
         cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
         if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
@@ -369,10 +375,10 @@
     }
     // 【追加 0.235】ページ全体を pageWidth×pageHeight 画素で描いたときの (x, y, width, height) の
     // 四角だけを描いて canvasContext に置く。rotate は時計回り 90 度の回数 (0〜3)
-    renderRegion(opts) {
+    renderRegion(opts: { canvasContext: CanvasRenderingContext2D; x: number; y: number; width: number; height: number; pageWidth: number; pageHeight: number; rotate?: number }) {
       const ctx = opts.canvasContext;
       const doc = this._doc;
-      let id = 0, done = false, cancel = null;
+      let id = 0, done = false, cancel: (() => void) | null = null;
       const promise = new Promise((resolve: any, reject) => {
         cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
         if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
@@ -396,14 +402,14 @@
   }
   class PdfiumDocument {
     // 【追加 0.307】TypeScript のための値の宣言
-    declare _closed: any;
-    declare _data: any;
-    declare _gen: any;
-    declare _id: any;
-    declare _key: any;
-    declare _password: any;
-    declare numPages: any;
-    constructor(r, gen, data, password) {
+    declare _closed: boolean;
+    declare _data: ArrayBuffer | null;
+    declare _gen: number;
+    declare _id: number;
+    declare _key: string;
+    declare _password: string | null;
+    declare numPages: number;
+    constructor(r: { doc: number; numPages: number }, gen: number, data: ArrayBuffer, password: string | null) {
       this._id = r.doc; this._gen = gen; this._closed = false; this.numPages = r.numPages;
       this._data = data; this._password = password;   // 書体が届いたときに開き直す材料 (0.187)
       liveDocs.add(this);
@@ -413,13 +419,13 @@
       if (this._gen === -1) throw hungError('この PDF は描画が止まったので、PDFium では表示できません。');
       if (this._gen !== generation) throw new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。');
     }
-    async getPage(n) {
+    async getPage(n: number) {
       this._check();
       if (!(n >= 1 && n <= this.numPages)) throw new Error('ページ番号が範囲外です: ' + n);
       const size = await call('page', { doc: this._id, index: n - 1 });
       return new PdfiumPage(this, n - 1, size);
     }
-    async getMetadata() {
+    async getMetadata(): Promise<{ info: Record<string, any>; metadata: object | null }> {   // metadata は pdf.js の XMP (PDFium では無し)
       this._check();
       const r: any = await call('meta', { doc: this._id });
       const info = Object.assign({}, r.info);
@@ -439,12 +445,12 @@
       if (worker) touch();
     }
   }
-  function getDocument(opts) {
+  function getDocument(opts: { data?: ArrayBuffer | ArrayBufferView | null; url?: string; password?: string | null }) {
     const task: any = { onPassword: null, destroyed: false, _doc: null, _stopWait: null };
     opening++;
     task.promise = (async () => {
       const gen = await start();
-      let data = opts.data;
+      let data: any = opts.data;   // ArrayBuffer か Uint8Array など (下で ArrayBuffer にそろえる)
       if (!data) {
         const res = await fetch(opts.url);
         data = await res.arrayBuffer();
@@ -458,7 +464,7 @@
         const r: any = await call('open', { data, password }, null, key);
         if (r.doc) {
           // 開いている間に Worker が起こし直されることがある (0.200) ので、世代は返事が来た時点のもの
-          const doc: any = new PdfiumDocument(r, gen === generation ? gen : generation, data, password);
+          const doc = new PdfiumDocument(r, gen === generation ? gen : generation, data, password);
           doc._key = key;
           docKeys.set(r.doc, { key, data });
           task._doc = doc;
