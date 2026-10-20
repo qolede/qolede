@@ -15,13 +15,13 @@
 // 読み飛ばしが起きているかどうかを利用者自身が確かめられる。
 export const ParseWarn = {
   count: 0,
-  samples: [],
+  samples: [] as string[],
   MAX_SAMPLES: 5,
   reset() { ParseWarn.count = 0; ParseWarn.samples = []; },
-  skip(where, err) {
+  skip(where: string, err: unknown) {
     ParseWarn.count++;
     if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
-      ParseWarn.samples.push(where + ': ' + ((err && err.message) || err || '不明'));
+      ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
     }
   },
   snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice() }; }
@@ -35,10 +35,10 @@ export class Point2D { // mathacad/model/Point2D.java
     this.x = x;
     this.y = y;
   }
-  translate(dx, dy) {
+  translate(dx: number, dy: number) {
     return new Point2D(this.x + dx, this.y + dy);
   }
-  distanceTo(other) {
+  distanceTo(other: Point2D) {
     return Math.sqrt((other.x - this.x) ** 2 + (other.y - this.y) ** 2);
   }
 }
@@ -61,7 +61,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
   height() {
     return this.maxY - this.minY;
   }
-  expand(b) {
+  expand(b: Bounds2D) {
     return new Bounds2D(
       Math.min(this.minX, b.minX),
       Math.min(this.minY, b.minY),
@@ -69,7 +69,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
       Math.max(this.maxY, b.maxY)
     );
   }
-  static of (x1, y1, x2, y2) {
+  static of (x1: number, y1: number, x2: number, y2: number) {
     return new Bounds2D(
       Math.min(x1, x2),
       Math.min(y1, y2),
@@ -133,11 +133,11 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
     // 250-255: greys
     "#333333", "#5b5b5b", "#848484", "#adadad", "#d6d6d6", "#ffffff"
   ];
-  static hex(index) {
+  static hex(index: number) {
     if (index === 256) return "#ffffff";       // BYLAYER のプレースホルダ
     return AciColorTable.TABLE[index] || "#000000";
   }
-  static rgb(index) {
+  static rgb(index: number) {
     const h = AciColorTable.hex(index);
     return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   }
@@ -170,14 +170,14 @@ export class CadColor { // mathacad/model/property/CadColor.java
     this.g = g;
     this.b = b;
   }
-  static byIndex(aci) {
+  static byIndex(aci: number) {
     if (!(aci >= 0 && aci <= 256)) aci = 7;
     const c = AciColorTable.rgb(aci);
     return new CadColor(aci, c[0], c[1], c[2]);
   }
   static byLayer() { return CadColor.byIndex(CadColor.BY_LAYER); }
   static byBlock() { return CadColor.byIndex(CadColor.BY_BLOCK); }
-  static fromHex(hex, aciIndex = CadColor.RGB) {
+  static fromHex(hex: string, aciIndex = CadColor.RGB) {
     let h = String(hex || '').trim();
     if (h.length === 4 && h[0] === '#') h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
     const m = /^#([0-9a-fA-F]{6})$/.exec(h);
@@ -186,7 +186,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
       parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16));
   }
   /** 数値(ACI) / hex 文字列 / CadColor / 構造化複製後のプレーンオブジェクト を受け付ける */
-  static of(v) {
+  static of(v: CadColor | number | string | { r: number; g: number; b: number; aciIndex?: number } | null | undefined) {   // 最後の形は Worker から戻った (プロトタイプの無い) 色
     if (v instanceof CadColor) return v;
     if (v === undefined || v === null) return CadColor.byLayer();
     if (typeof v === 'number') return CadColor.byIndex(v);
@@ -199,7 +199,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
   isByLayer() { return this.aciIndex === CadColor.BY_LAYER; }
   isByBlock() { return this.aciIndex === CadColor.BY_BLOCK; }
   toHex() {
-    const h = (v) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
+    const h = (v: number) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
     return '#' + h(this.r) + h(this.g) + h(this.b);
   }
 }
@@ -212,7 +212,7 @@ export class CadLayer { // mathacad/model/CadLayer.java
   declare plottable: boolean;
   declare lineTypeName: string;
   declare lineWeightMm: number;
-  constructor(name: string, color, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
+  constructor(name: string, color: CadColor, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
     this.name = name;
     this.color = CadColor.of(color);   // 【v0.90】hex 文字列 / ACI 番号 / CadColor のいずれも受ける
     this.visible = visible;
@@ -230,7 +230,7 @@ export class CadBlock { // mathacad/model/CadBlock.java
   declare _name: string;
   declare basePt: Point2D;
   declare entitiesArr: CadEntity[];
-  constructor(name: string, basePoint: Point2D, entities) {
+  constructor(name: string, basePoint: Point2D, entities: CadEntity[]) {
     this._name = name;
     this.basePt = basePoint;
     this.entitiesArr = entities || [];
@@ -259,20 +259,20 @@ export class CadBlock { // mathacad/model/CadBlock.java
 //   %%nnn     → 文字コード指定
 //   \S a^b;   → a/b   (^ の他に / と # も区切りに使われる)
 // =================================================================================================
-export function decodeCadTextCodes(s) {
+export function decodeCadTextCodes(s: string) {
   if (!s) return s;
   let t = s;
   // 積み上げ文字 (MTEXT)。区切りの前後の空白は表示上の詰め物なので落とす。
-  t = t.replace(/\\S([^;^\/#]*)[\^\/#]([^;]*);/g, (m, a, b) => {
+  t = t.replace(/\\S([^;^\/#]*)[\^\/#]([^;]*);/g, (m: string, a: string, b: string) => {
     const num = a.trim(),
       den = b.trim();
     if (num && den) return num + '/' + den;
     return num || den;
   });
   // 【追加 0.209】\U+XXXX は Unicode の文字 (コードページに無い文字。R2004 までの DXF や ezdxf などが書く)
-  t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
   // %%nnn は数値の文字コード
-  t = t.replace(/%%(\d{3})/g, (m, n) => {
+  t = t.replace(/%%(\d{3})/g, (m: string, n: string) => {
     const c = parseInt(n, 10);
     return (c >= 32 && c <= 255) ? String.fromCharCode(c) : '';
   });
@@ -285,11 +285,11 @@ export function decodeCadTextCodes(s) {
 }
 export class CadHeader { // mathacad/model/CadHeader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare variables: any;
-  constructor(variables) {
+  declare variables: Record<string, any>;
+  constructor(variables: Record<string, any>) {
     this.variables = variables || {};
   }
-  variable(name) {
+  variable(name: string) {
     return this.variables[name];
   }
   static empty() {
@@ -310,13 +310,13 @@ export class CadHeader { // mathacad/model/CadHeader.java
  */
 export class CadViewport { // mathacad/model/CadViewport.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare id: any;
+  declare id: number;
   declare paperCenterPt: Point2D;
   declare paperW: number;
   declare paperH: number;
   declare modelCenterPt: Point2D;
   declare modelH: number;
-  constructor(id, paperCenter: Point2D, paperWidth: number, paperHeight: number, modelCenter: Point2D, modelHeight: number) {
+  constructor(id: number, paperCenter: Point2D, paperWidth: number, paperHeight: number, modelCenter: Point2D, modelHeight: number) {
     this.id = id;
     this.paperCenterPt = paperCenter;
     this.paperW = paperWidth;
@@ -376,14 +376,14 @@ export class PaperLayout { // mathacad/model/PaperLayout.java
   declare entitiesArr: CadEntity[];
   declare frameBds: Bounds2D | null;
   declare drawingAreaBds: Bounds2D | null;
-  declare viewportsArr: any[];
+  declare viewportsArr: CadViewport[];
   declare paperW: number;
   declare paperH: number;
   declare plotRot: number;
   declare layoutName: string;
-  declare paperUnits: any;
-  declare paperMargins: any;
-  constructor(entities, frameBounds: Bounds2D | null, drawingArea: Bounds2D | null, viewports = [], paperWidthMm = 0, paperHeightMm = 0, plotRotation = 0, layoutName = '', plotInfo = null) {
+  declare paperUnits: number;
+  declare paperMargins: number[] | null;
+  constructor(entities: CadEntity[], frameBounds: Bounds2D | null, drawingArea: Bounds2D | null, viewports: CadViewport[] = [], paperWidthMm = 0, paperHeightMm = 0, plotRotation = 0, layoutName = '', plotInfo: { units?: number; margins?: number[] } | null = null) {
     this.entitiesArr = entities || [];
     this.frameBds = frameBounds;
     this.drawingAreaBds = drawingArea;
@@ -478,7 +478,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   static LW_BY_BLOCK = -2.0;
   // Line weight value meaning "use default line weight".
   static LW_DEFAULT = -3.0;
-  constructor(handle: string, layerName: string, color, lineTypeName: string, lineWeightMm: number) {
+  constructor(handle: string, layerName: string, color: CadColor, lineTypeName: string, lineWeightMm: number) {
     this.handle = handle;
     this.layerName = layerName;
     // 【v0.90】色は CadColor で保持する(ByLayer/ByBlock をモデルとして持つため)。
@@ -492,7 +492,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   }
   isColorByLayer() { return this.color.isByLayer(); }
   isColorByBlock() { return this.color.isByBlock(); }
-  static of (...args) {
+  static of (...args: any[]) {   // (handle, layer, color, lineType, lineWeight) か (layer, color, lineType, lineWeight)
     if (args.length === 5) {
       // (handle, layerName, color, lineTypeName, lineWeightMm)
       return new EntityProperties(args[0], args[1], args[2], args[3], args[4]);
@@ -521,7 +521,7 @@ export class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare startPt: Point2D;
   declare endPt: Point2D;
-  constructor(start: Point2D, end: Point2D, props) {
+  constructor(start: Point2D, end: Point2D, props: EntityProperties) {
     super(props);
     this.startPt = start;
     this.endPt = end;
@@ -546,7 +546,7 @@ export class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.ja
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare centerPt: Point2D;
   declare r: number;
-  constructor(center: Point2D, radius: number, props) {
+  constructor(center: Point2D, radius: number, props: EntityProperties) {
     super(props);
     this.centerPt = center;
     this.r = radius;
@@ -574,7 +574,7 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
   declare sa: number;
   declare ea: number;
   declare isCw: boolean;
-  constructor(center: Point2D, radius: number, startAngle: number, endAngle: number, props, isClockwise = false) {
+  constructor(center: Point2D, radius: number, startAngle: number, endAngle: number, props: EntityProperties, isClockwise = false) {
     super(props);
     this.centerPt = center;
     this.r = radius;
@@ -618,8 +618,8 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
 // =================================================================================================
 export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolyline.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare verticesArr: any;
-  declare closedFlag: any;
+  declare verticesArr: InstanceType<typeof CadPolyline.Vertex>[];
+  declare closedFlag: boolean;
   static Vertex = class {
     // 【追加 0.294】TypeScript のための値の宣言
     declare point: Point2D;
@@ -632,7 +632,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
       return Math.abs(this.bulge) > 1e-10;
     }
   };
-  constructor(vertices, closed, props) {
+  constructor(vertices: InstanceType<typeof CadPolyline.Vertex>[], closed: boolean, props: EntityProperties) {
     super(props);
     this.verticesArr = vertices;
     this.closedFlag = closed;
@@ -649,7 +649,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const v of this.verticesArr) {
-      const p = v.point || v;
+      const p: Point2D = v.point || (v as unknown as Point2D);   // 頂点ではなく点そのものが入っていることもある
       minX = Math.min(minX, p.x);
       minY = Math.min(minY, p.y);
       maxX = Math.max(maxX, p.x);
@@ -670,7 +670,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
   declare p2: Point2D;
   declare p3: Point2D;
   declare p4: Point2D;
-  constructor(p1: Point2D, p2: Point2D, p3: Point2D, p4, props) {
+  constructor(p1: Point2D, p2: Point2D, p3: Point2D, p4: Point2D | null, props: EntityProperties) {
     super(props);
     this.p1 = p1;
     this.p2 = p2;
@@ -689,7 +689,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
 export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
-  constructor(pos: Point2D, props) {
+  constructor(pos: Point2D, props: EntityProperties) {
     super(props);
     this.pos = pos;
   }
@@ -708,7 +708,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   declare sx: number;
   declare sy: number;
   declare rot: number;
-  constructor(blockName: string, position: Point2D, scaleX: number, scaleY: number, rotation: number, props) {
+  constructor(blockName: string, position: Point2D, scaleX: number, scaleY: number, rotation: number, props: EntityProperties) {
     super(props);
     // blockName()というアクセサメソッドと同名にできないため、内部フィールドは
     // _blockNameとする(CadEntity._propsなど本ファイル内の既存の命名規則に合わせる)。
@@ -752,9 +752,9 @@ export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.
   declare centerPt: Point2D;
   declare majorEnd: Point2D;
   declare ratioVal: number;
-  declare sp: any;
-  declare ep: any;
-  constructor(center: Point2D, majorAxisEnd: Point2D, ratio: number, startParam, endParam, props) {
+  declare sp: number;
+  declare ep: number;
+  constructor(center: Point2D, majorAxisEnd: Point2D, ratio: number, startParam: number, endParam: number, props: EntityProperties) {
     super(props);
     this.centerPt = center;
     this.majorEnd = majorAxisEnd;
@@ -805,7 +805,7 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
   // mathacad本家の引数順序 (degree, flags, knots, controlPoints, fitPoints, properties) に合わせる。
   // 以前は独自に weights を持つ構造 (degree, controlPoints, knots, weights, props) になっており、
   // フィットポイントで定義されたスプラインのデータが失われる/制御点0件でクラッシュしうる問題があった。
-  constructor(degree: number, flags, knots: number[], controlPoints, fitPoints, props) {
+  constructor(degree: number, flags: number, knots: number[], controlPoints: Point2D[], fitPoints: Point2D[], props: EntityProperties) {
     super(props);
     this.deg = degree;
     this.flagsVal = flags || 0;
@@ -878,11 +878,11 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
   declare fp2: Point2D;
   declare dimType: number;
   declare txt: string;
-  declare meas: any;
-  declare ang: any;
+  declare meas: number;
+  declare ang: number;
   declare txtH: number;
   declare txtRot: number;
-  constructor(blockName: string, defPoints: Point2D, textPos: Point2D, fp1: Point2D, fp2: Point2D, dimType: number, text: string, measurement, angle, props, textHeight?, textRotDeg?) {
+  constructor(blockName: string, defPoints: Point2D, textPos: Point2D, fp1: Point2D, fp2: Point2D, dimType: number, text: string, measurement: number, angle: number, props: EntityProperties, textHeight?: number, textRotDeg?: number) {
     super(props);
     this.blkName = blockName;
     this.defPt = defPoints;
@@ -963,11 +963,11 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
  */
 export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare boundariesArr: any;
+  declare boundariesArr: Point2D[][];
   declare hType: number;
-  declare pattern: any;
-  declare ang: any;
-  declare scl: any;
+  declare pattern: string;
+  declare ang: number;
+  declare scl: number;
   // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
   // (SOLID=0, LINE_PATTERN=1, PREDEFINED=2)。
   static HatchType = {
@@ -975,7 +975,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
     LINE_PATTERN: 1,
     PREDEFINED: 2
   };
-  constructor(boundaryLoops, hatchType: number, patternName, angle, scale, props) {
+  constructor(boundaryLoops: Point2D[][], hatchType: number, patternName: string, angle: number, scale: number, props: EntityProperties) {
     super(props);
     this.boundariesArr = boundaryLoops;
     this.hType = hatchType;
@@ -1029,7 +1029,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   declare refW: number;
   declare ap: number;
   declare style: string;
-  constructor(insertionPoint: Point2D, height: number, text: string, rotation: number, referenceWidth: number, attachmentPoint: number, styleName: string, props) {
+  constructor(insertionPoint: Point2D, height: number, text: string, rotation: number, referenceWidth: number, attachmentPoint: number, styleName: string, props: EntityProperties) {
     super(props);
     this.pos = insertionPoint;
     this.h = height;
@@ -1114,7 +1114,7 @@ export class CadText extends CadEntity {
   declare va: number;
   declare alignPt: Point2D;
   declare isVert: boolean;
-  constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D, arg10, arg11?) {
+  constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;
     let props = null;
@@ -1199,14 +1199,14 @@ export class CadText extends CadEntity {
 // =================================================================================================
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
-  declare _header: any;
-  declare _layers: any;
-  declare _blocks: any;
-  declare _entities: any;
-  declare _paperLayouts: any;
+  declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
+  declare _layers: Record<string, CadLayer>;
+  declare _blocks: Record<string, CadBlock>;
+  declare _entities: CadEntity[];
+  declare _paperLayouts: PaperLayout[];
   declare _lineTypes: any;
   // -------------------------------------------------------------------------------------------------
-  constructor(header, layers, blocks, entities, paperLayouts, lineTypes) {
+  constructor(header: CadHeader | Record<string, any>, layers: Record<string, CadLayer>, blocks: Record<string, CadBlock>, entities: CadEntity[], paperLayouts: PaperLayout[], lineTypes: any) {
     this._header = header;
     this._layers = layers;
     this._blocks = blocks;
@@ -1225,7 +1225,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     return this._layers;
   }
   // -------------------------------------------------------------------------------------------------
-  layer(name) {
+  layer(name: string) {
     return this._layers[name] || CadLayer.defaultLayer();
   }
   // -------------------------------------------------------------------------------------------------
@@ -1235,7 +1235,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
    * その戻り値に visible=false を書いても次の描画では元に戻ってしまう。
    * 実体を _layers に登録して、状態を持てるようにする。
    */
-  ensureLayer(name) {
+  ensureLayer(name: string) {
     if (!this._layers[name]) {
       this._layers[name] = new CadLayer(name, CadColor.byIndex(7), true, true, "", -1.0);
     }
@@ -1329,7 +1329,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  static transformInsertBounds(b, insert, block, cos, sin) {
+  static transformInsertBounds(b: Bounds2D, insert: CadInsert, block: CadBlock, cos: number, sin: number) {
     const sx = insert.sx,
       sy = insert.sy;
     const bx = block.basePoint().x,
@@ -1357,7 +1357,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     return new Bounds2D(rMinX, rMinY, rMaxX, rMaxY);
   }
   // -------------------------------------------------------------------------------------------------
-  static transformPt(pt, bx, by, sx, sy, cos, sin, ix, iy) {
+  static transformPt(pt: Point2D, bx: number, by: number, sx: number, sy: number, cos: number, sin: number, ix: number, iy: number) {
     const dx = (pt.x - bx) * sx,
       dy = (pt.y - by) * sy;
     return new Point2D(dx * cos - dy * sin + ix, dx * sin + dy * cos + iy);
