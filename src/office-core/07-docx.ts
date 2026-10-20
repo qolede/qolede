@@ -276,6 +276,9 @@ export class DocxDoc {
   declare nums: Map<string, WNum>;
   declare counters: Map<string, number[]>;
   declare numStarted: Set<string>;
+  // 08-page-flow が prototype に足すもの (14-open が使う) 【追加 0.327】
+  declare render: (host: HTMLElement, opts: { lrpb?: boolean; stale?: () => boolean }) => Promise<void>;
+  declare pages: { el: HTMLElement }[] | undefined;
   constructor(z: OfficeZip, info: { urls: OfficeUrls }) {
     this.z = z;
     this.info = info;

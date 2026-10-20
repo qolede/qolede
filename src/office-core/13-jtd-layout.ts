@@ -4,7 +4,7 @@ import type { JtdxBlock, JtdxBlocks, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRo
 // 【追加 0.314】型。readJtd (12-jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
-  snapTexts: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;
+  snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
   formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string> } | null; anchors: JtdToken[];
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */

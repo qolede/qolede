@@ -8,14 +8,18 @@ import { DocxDoc } from './07-docx';
 import { readDoc, renderDoc } from './09-doc';
 import { readJtd, readJtdSheets } from './12-jtd-read';
 import { jtdDoc } from './13-jtd-layout';
+import type { OfficeUrls } from './00-prelude';
+import type { DocProps } from './01-cfb';
+import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
+import type { JtdModel, JtdUrls } from './13-jtd-layout';
 export const FILE_LIMIT = 300 * 1024 * 1024;
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
-export async function sniff(buf) {
+export async function sniff(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
-  const out = { zip: true, kind: null, info: {}, sheets: null };
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null } = { zip: true, kind: null, info: {}, sheets: null };
   try {
     const z = await openZip(buf);
     out.info = await readOoxmlProps(z);
@@ -30,12 +34,12 @@ export async function sniff(buf) {
   } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }
   return out;
 }
-export async function open(file, buf0) {
+export async function open(file: File, buf0?: ArrayBuffer | null) {
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
   const buf = buf0 || await file.arrayBuffer();
   const head = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
-  const urls: any = [];
+  const urls: JtdUrls = [];
   // 【変更 0.212】閉じた印 (urls.closed) を立て、閉じた後に読み終わった画像では URL を作らない
   // (外部のコードレビュー_0209 の R2)。0.211 までは、画像の読み出しを待っている間に文書を閉じると、
   // 読み終わった画像の URL を片付け済みの配列に足し、revoke されずに残った。
@@ -79,7 +83,7 @@ export async function open(file, buf0) {
         // 【変更 0.260】格納庫 (根、またはシートの /ObjectSheets/DocSheet/DOCS_nnnn) ごとに、埋め込みの画像・図形、
         // 画像の位置 (EmbeddingInfo・Frame)、枠の文字、用紙を読む (jtd.js の readEmbeds と同じ分け方)。
         // 0.259 は根のものだけを読んで 1 枚目のシートに出していた
-        const partsOf = (...base) => {
+        const partsOf = (...base: string[]) => {
           const embeds = [], presses = [];
           for (const nm of cfb.sub(...base, 'EmbedItems')) {
             const m = /^Embedding (\d+)$/.exec(nm);
@@ -103,7 +107,7 @@ export async function open(file, buf0) {
         if (!found) return jtdDoc(root, props, destroy, urls);
         const sheets = found.sheets.map((x, i) => {
           if (!i) return { name: x.name, model: root };
-          let m;
+          let m: JtdModel;
           try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header); }   // 【変更 0.260】シートの格納庫から
           catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (e && e.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
           return { name: x.name, model: m };
@@ -115,7 +119,7 @@ export async function open(file, buf0) {
         const model = readDoc(cfb);
         return {
           kind: 'word', format: 'doc', info: props, pages: 0, destroy,
-          async render(host, o) {
+          async render(host: HTMLElement, o?: { stale?: () => boolean }) {
             const pages = await renderDoc(model, host, urls, o && o.stale);
             this.pages = pages.length;
             return pages;
@@ -136,13 +140,13 @@ export async function open(file, buf0) {
     throw e;
   }
 }
-export function sheetDoc(format, wb, props, urls, destroy) {
-  let cur = null, req = 0;   // req: 頼まれた順の番号 (0.212)
+export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+  let cur: SheetView | null = null, req = 0;   // req: 頼まれた順の番号 (0.212)
   return {
     kind: 'sheet', format, info: props, sheets: wb.sheets, active: wb.active,
     destroy() { if (cur) cur.destroy(); cur = null; destroy(); },
     // シート 1 枚を描く。返り値の root を画面に入れてから start() を呼ぶ。
-    async sheet(i, scroller) {
+    async sheet(i: number, scroller: HTMLElement) {
       const my = ++req;
       if (cur) { cur.destroy(); cur = null; }
       const s = wb.sheets[i];
@@ -164,10 +168,10 @@ export function sheetDoc(format, wb, props, urls, destroy) {
     }
   };
 }
-export function wordDoc(format, d, props, destroy) {
+export function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => void) {
   return {
     kind: 'word', format, info: props, pages: 0, destroy,
-    async render(host, o) {
+    async render(host: HTMLElement, o?: { lrpb?: boolean; stale?: () => boolean }) {
       await d.render(host, o || {});
       this.pages = d.pages ? d.pages.length : 0;
       return d.pages;
@@ -182,10 +186,10 @@ export function wordDoc(format, d, props, destroy) {
 // 右に寄せる。列の幅は先頭 2,000 行の文字数から決める。
 // -------------------------------------------------------------------------------------------------
 // RFC 4180 の CSV: 「"」で囲んだ欄の中の区切り文字・改行・「""」(引用符そのもの) を扱う
-export function parseDelimited(text, delim, maxCells) {
-  const rows = [];
+export function parseDelimited(text: string, delim: string, maxCells: number) {
+  const rows: string[][] = [];
   const n = text.length;
-  let row = [], i = 0, cells = 0;
+  let row: string[] = [], i = 0, cells = 0;
   while (i < n) {
     let v;
     if (text.charCodeAt(i) === 34) {                 // " で始まる欄
@@ -223,26 +227,26 @@ export function parseDelimited(text, delim, maxCells) {
   if (row.length) rows.push(row);
   return { rows, cut: false };
 }
-export function guessDelimiter(text) {
+export function guessDelimiter(text: string) {
   const head = text.slice(0, 20000).split(/\r\n|\n|\r/).slice(0, 30).join('\n');
-  const count = (ch) => head.split(ch).length - 1;
+  const count = (ch: string) => head.split(ch).length - 1;
   const t = count('\t'), c = count(','), s = count(';');
   if (t > c && t >= s) return '\t';
   if (s > c * 2) return ';';
   return ',';
 }
-export function textTable(text, opts) {
+export function textTable(text: string, opts?: { delimiter?: string; name?: string }) {
   const o = opts || {};
   const delim = o.delimiter || guessDelimiter(text);
   const { rows, cut } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, 3000000);
-  const sh = {
+  const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
   };
   const NUM = /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?%?\s*$/;
-  const widths = [];
+  const widths: number[] = [];
   rows.forEach((r, ri) => {
-    const cells = new Map();
+    const cells = new Map<number, XlCell>();
     let lines = 1;
     for (let ci = 0; ci < r.length; ci++) {
       let v = r[ci];
@@ -266,13 +270,13 @@ export function textTable(text, opts) {
   widths.forEach((w, ci) => {
     if (w) sh.cols.push({ min: ci + 1, max: ci + 1, width: Math.min(60, Math.max(8.43, w * 0.95 + 1.2)), hidden: false, s: 0 });
   });
-  const xf = (h, wrap?) => ({ font: null, fill: null, border: null, align: h || wrap ? { h, wrap, v: wrap ? 'top' : undefined } : null, fmt: '@' });
-  const wb = {
+  const xf = (h: string | null, wrap?: boolean): XlXf => ({ font: null, fill: null, border: null, align: h || wrap ? { h, wrap, v: wrap ? 'top' : undefined } as XlAlign : null, fmt: '@' });   // 字下げ・回転は持たない
+  const wb: XlWorkbook = {
     format: 'csv', date1904: false, active: 0, defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 },
     xfs: [xf(null), xf('right'), xf(null, true)],
     sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: async () => sh }]
   };
-  const doc: any = sheetDoc('csv', wb, {}, [], () => {});
+  const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string } = sheetDoc('csv', wb, {}, [], () => {});
   doc.rowCount = rows.length;
   doc.cut = cut;
   doc.delimiter = delim;
