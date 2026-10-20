@@ -7,6 +7,22 @@ import { GROUP_SPECS } from './11-file-types-records';
 import { TreeView } from './13-tree-view';
 import { FileInfo, Svgz } from './15-file-info';
 import { PrintUI } from './21-print';
+import type { FileRec } from './02-app-state';
+import type { TreeDataNode, TreeNode } from './13-tree-view';
+// 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
+// imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)
+export interface AuthResult {
+  status: string; note?: string; software?: string; shotAt?: string; seg?: string;
+  imgOk?: boolean | null; dateOk?: boolean | null;
+  svg?: boolean; vendor?: string; svgSoftware?: string; svgHash?: string; board?: AuthResult;
+}
+/** 一覧の 1 行 (sec: 0 分類のある写真・1 分類の無い写真・2 参考図・3 PHOTO の外、heads: 分類の見出し) */
+interface AuthRow { idx: number; path: string; r: AuthResult | null; file: File; sec: number; heads: string[]; title: string; }
+interface AuthTarget { idx: number; fd: FileRec; path: string; sec: number; seq: number; heads: string[]; title: string; }
+/** 表示する行 (x と i) か、分類の見出し (head と depth) */
+interface AuthItem { x?: AuthRow; i?: number; head?: string; depth?: number; }
+/** JPEG の APPn 区画 */
+interface JpegApp { m: number; seg: Uint8Array; }
 // -------------------------------------------------------------------------------------------------
 
 // =================================================================================================
@@ -24,17 +40,17 @@ import { PrintUI } from './21-print';
 // =================================================================================================
 // 内蔵ビューワ内部は別オリジンの場合があり、loadを成功判定には使えない。
 export const NativePdf = {
-  timer: null, WAIT_MS: 3000, CONFIRM_MS: 500, MAX_WAIT_MS: 30000,
+  timer: null as ReturnType<typeof setTimeout> | null, WAIT_MS: 3000, CONFIRM_MS: 500, MAX_WAIT_MS: 30000,
   stop() {
     clearTimeout(NativePdf.timer);
     NativePdf.timer = null;
     document.getElementById('native-pdf-help').hidden = true;
   },
-  help(message) {
+  help(message: string) {
     document.getElementById('native-pdf-message').textContent = message;
     document.getElementById('native-pdf-help').hidden = false;
   },
-  inspect(frame) {
+  inspect(frame: HTMLIFrameElement) {
     try {
       const d = frame.contentDocument;
       if (!d) return 'unknown';
@@ -45,14 +61,14 @@ export const NativePdf = {
       return 'unknown';
     } catch (e) { return 'unknown'; }
   },
-  watch(token) {
+  watch(token: number) {
     NativePdf.stop();
     let waited = 0, confirmed = false;
     const check = () => {
       NativePdf.timer = null;
       if (isPreviewStale(token) || PdfDisplay.activeMode !== 'native') return;
       if (document.hidden) { schedule(NativePdf.WAIT_MS); return; }
-      const state = NativePdf.inspect(document.getElementById('view-doc'));
+      const state = NativePdf.inspect(document.getElementById('view-doc') as HTMLIFrameElement);
       if (state === 'ok') { NativePdf.stop(); return; }
       if (state === 'blank') {
         if (!confirmed) { confirmed = true; schedule(NativePdf.CONFIRM_MS); return; }
@@ -70,7 +86,7 @@ export const NativePdf = {
         ? '標準PDFの読み込みが終わりません。別の方式で表示する場合は'
         : '標準PDFの表示状態を確認できません。白画面・ダウンロードになった場合は');
     };
-    const schedule = ms => {
+    const schedule = (ms: number) => {
       NativePdf.timer = setTimeout(() => { if (!document.hidden) waited += ms; check(); }, ms);
     };
     schedule(NativePdf.WAIT_MS);
@@ -78,9 +94,9 @@ export const NativePdf = {
 };
 
 export const PdfMetadata = {
-  cache: new WeakMap(),
-  cancel: null,
-  paper(page) {
+  cache: new WeakMap<Blob, string>(),
+  cancel: null as (() => void) | null,
+  paper(page: { view: number[]; userUnit?: number; rotate?: number }) {
     const box = page.view, unit = page.userUnit || 1;
     let w = Math.abs(box[2] - box[0]) * unit * 25.4 / 72;
     let h = Math.abs(box[3] - box[1]) * unit * 25.4 / 72;
@@ -102,7 +118,7 @@ export const PdfMetadata = {
   // 値は codex 0.160 と同じく元の文字列のまま出す。+09'00 のように末尾の '
   // を省いた書き方 (PDF 2.0) も受け付けているのと揃え、Z00'00 / Z0000 /
   // Z00 も UTC とする。
-  date(value) {
+  date(value: unknown) {
     if (!value) return null;
     const text = String(value);
     const normalized = text.trim().replace(/Z00(?:'?00)?'?$/i, 'Z');
@@ -124,12 +140,12 @@ export const PdfMetadata = {
     } else if (m[4]) result += '（タイムゾーン不明）';
     return result;
   },
-  async html(fileData) {
+  async html(fileData: FileRec) {
     const cached = PdfMetadata.cache.get(fileData.file);
     if (cached) return cached;
     if (PdfMetadata.cancel) PdfMetadata.cancel();
     const token = AppState.previewToken;
-    let task, worker, url, page;
+    let task: any, worker: any, url: string, page: any;   // task・page は pdf.js と同じ形の窓口のもの
     const operation = PdfAsync.operation(PdfAsync.INFO_MS, 'PDF情報の取得が12秒以内に終わりませんでした。');
     const cancel = () => operation.cancel(new Error('PDF情報取得を中止しました。'));
     PdfMetadata.cancel = cancel;
@@ -148,7 +164,7 @@ export const PdfMetadata = {
         url = URL.createObjectURL(fileData.file);
         task = window.pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
           cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory });
-        task.onPassword = (updatePassword) => {
+        task.onPassword = (updatePassword: (pw: string | null) => void) => {
           operation.cancel(new Error('暗号化PDFの情報はPDFiumで開いて確認してください。'));
           updatePassword(null);   // 【追加 0.212】読み込み役の待ちを終わらせる (コードレビュー_0209 の M4)
         };
@@ -219,27 +235,27 @@ export const PdfMetadata = {
 // =================================================================================================
 export const PhotoAuth = {
   MAX_BYTES: 200 * 1024 * 1024,
-  cache: new WeakMap(),
-  pending: new WeakMap(),   // 【追加 0.219】調べている最中の写真 (同じ写真を二重に読まない)
-  LABEL: { ok: 'OK', ng: 'NG', 'ng-img': 'NG(画像)', 'ng-date': 'NG(撮影日時)', partial: '一部未照合', none: '対象外', error: '読めません' },
-  isTarget(name) {
+  cache: new WeakMap<Blob, AuthResult>(),
+  pending: new WeakMap<Blob, Promise<AuthResult>>(),   // 【追加 0.219】調べている最中の写真 (同じ写真を二重に読まない)
+  LABEL: <Record<string, string>>{ ok: 'OK', ng: 'NG', 'ng-img': 'NG(画像)', 'ng-date': 'NG(撮影日時)', partial: '一部未照合', none: '対象外', error: '読めません' },
+  isTarget(name: string) {
     const ext = (String(name).split('.').pop() || '').toLowerCase();
     return ['jpg', 'jpeg', 'jpe', 'svg', 'svgz'].includes(ext);   // 【変更 0.250】svgz
   },
-  hex(buf) {
+  hex(buf: ArrayBuffer | Uint8Array) {
     const u8 = new Uint8Array(buf);
     let s = '';
     for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? '0' : '') + u8[i].toString(16);
     return s;
   },
-  async sha256(u8) {
+  async sha256(u8: Uint8Array) {
     try {
-      if (window.crypto && crypto.subtle) return PhotoAuth.hex(await crypto.subtle.digest('SHA-256', u8));
+      if (window.crypto && crypto.subtle) return PhotoAuth.hex(await crypto.subtle.digest('SHA-256', u8 as Uint8Array<ArrayBuffer>));
     } catch (e) { /* 下の自前の計算へ */ }
     return PhotoAuth.hex(PhotoAuth.sha256js(u8));
   },
   // crypto.subtle が使えない環境 (安全な文脈と見なされない場合) 向けの SHA-256
-  sha256js(data) {
+  sha256js(data: Uint8Array) {
     const K = new Uint32Array([
       0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
       0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -260,7 +276,7 @@ export const PhotoAuth = {
     tv.setUint32(tail.length - 4, bits >>> 0);
     tv.setUint32(tail.length - 8, Math.floor(bits / 0x100000000));
     const W = new Uint32Array(64);
-    const block = (dv, off) => {
+    const block = (dv: DataView, off: number) => {
       for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4);
       for (let i = 16; i < 64; i++) {
         const a = W[i - 15], b = W[i - 2];
@@ -289,9 +305,9 @@ export const PhotoAuth = {
   },
   // JPEG のマーカーを頭から辿る。Exif のサムネイルや MakerNote の中にも FFDA が
   // 現れるので、バイト列を探すのではなく区画の長さで飛ばす。
-  scanJpeg(u8) {
+  scanJpeg(u8: Uint8Array) {
     if (u8.length < 4 || u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
-    const r = { sos: -1, app1: [], appn: [] };   // 【変更 0.225】appn: APP0〜APP15 の区画 { m, seg }
+    const r: { sos: number; app1: Uint8Array[]; appn: JpegApp[] } = { sos: -1, app1: [], appn: [] };   // 【変更 0.225】appn: APP0〜APP15 の区画 { m, seg }
     let off = 2;
     while (off + 4 <= u8.length) {
       if (u8[off] !== 0xFF) return r;
@@ -314,11 +330,11 @@ export const PhotoAuth = {
   // ファイルの頭から順に見て、最初に見つかった DCPMI の区画を使う。
   // 【変更 0.227】値 (64 桁の 16 進) を 1 つ以上拾えた区画を優先し、どの区画にも値が無いときだけ
   // 最初の DCPMI の区画を返す (値の無い区画が前にあっても後ろの値を見るため。コードレビュー_0226 の N9)
-  dcpmiHashes(appn) {
-    let first = null;
+  dcpmiHashes(appn: JpegApp[]): { found: boolean; img?: string; date?: string; seg?: string } {
+    let first: { found: boolean; img?: string; date?: string; seg?: string } = null;
     for (const { m, seg } of appn) {
       if (seg.length < 6 || String.fromCharCode(...seg.subarray(0, 5)) !== 'DCPMI' || seg[5] !== 0) continue;
-      const out = [];
+      const out: string[] = [];
       let run = '';
       for (let i = 6; i < seg.length && out.length < 2; i++) {
         const c = seg[i];
@@ -335,15 +351,15 @@ export const PhotoAuth = {
     return first || { found: false };
   },
   // Exif の ASCII 項目を、ファイルに入っているままのバイト列で取り出す
-  exifRaw(app1) {
+  exifRaw(app1: Uint8Array[]) {
     for (const seg of app1) {
       if (seg.length < 14 || String.fromCharCode(...seg.subarray(0, 4)) !== 'Exif') continue;
       const t = seg.subarray(6);
       const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
       const le = t[0] === 0x49;
-      const u16 = o => dv.getUint16(o, le), u32 = o => dv.getUint32(o, le);
-      const readIfd = (o) => {
-        const tags = new Map();
+      const u16 = (o: number) => dv.getUint16(o, le), u32 = (o: number) => dv.getUint32(o, le);
+      const readIfd = (o: number) => {
+        const tags = new Map<number, { type: number; count: number; at: number }>();
         if (o < 8 || o + 2 > t.length) return tags;
         const cnt = u16(o);
         for (let i = 0; i < cnt; i++) {
@@ -353,7 +369,7 @@ export const PhotoAuth = {
         }
         return tags;
       };
-      const bytesOf = (tg) => {
+      const bytesOf = (tg: { type: number; count: number; at: number } | undefined) => {
         if (!tg || tg.type !== 2) return null;
         const p = tg.count <= 4 ? tg.at : u32(tg.at);
         if (p + tg.count > t.length) return null;
@@ -370,7 +386,7 @@ export const PhotoAuth = {
     }
     return null;
   },
-  async checkJpeg(u8) {
+  async checkJpeg(u8: Uint8Array): Promise<AuthResult> {
     const j = PhotoAuth.scanJpeg(u8);
     if (!j) return { status: 'error', note: 'JPEGとして読めません' };
     const d = PhotoAuth.dcpmiHashes(j.appn);
@@ -406,7 +422,7 @@ export const PhotoAuth = {
       : '画像の信憑性確認・改ざん検知値がありません (撮影日時だけ照合しました)';
     return out;
   },
-  b64(s) {
+  b64(s: string) {
     const bin = atob(s.replace(/\s+/g, ''));
     const u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -416,9 +432,9 @@ export const PhotoAuth = {
   // 【変更 0.200】SVG を XML として読み、その <g> の中の <image> だけを見る (コードレビュー_0199 の 2)。
   // 0.199 までは <g> の位置から文書の残り全体を文字列で探していたため、写真レイヤの JPEG が
   // 外部参照のとき、レイヤの外にある別の埋め込み JPEG を写真として照合することがあった。
-  svgJpeg(doc, id) {
+  svgJpeg(doc: Document, id: string): { u8?: Uint8Array; broken?: boolean; external?: boolean } | null {
     const SVG = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
-    let g = null;
+    let g: Element = null;
     for (const el of doc.getElementsByTagNameNS(SVG, 'g')) { if (el.getAttribute('id') === id) { g = el; break; } }
     if (!g) return null;
     for (const im of g.getElementsByTagNameNS(SVG, 'image')) {
@@ -428,8 +444,8 @@ export const PhotoAuth = {
     }
     return { external: true };
   },
-  async checkSvg(text) {
-    const xmp = (tag) => { const m = new RegExp('<dcpm:' + tag + '>([^<]*)</dcpm:' + tag + '>').exec(text); return m ? m[1].trim() : ''; };
+  async checkSvg(text: string): Promise<AuthResult> {
+    const xmp = (tag: string) => { const m = new RegExp('<dcpm:' + tag + '>([^<]*)</dcpm:' + tag + '>').exec(text); return m ? m[1].trim() : ''; };
     const vendor = xmp('vender'), software = xmp('software'), svgHash = xmp('hashCode');
     let doc = null;
     try {
@@ -468,7 +484,7 @@ export const PhotoAuth = {
     return r;
   },
   // 【変更 0.219】一覧とツリーの裏の処理が同じ写真を同時に調べるときは、先の結果を待つ
-  async check(file) {
+  async check(file: File): Promise<AuthResult | null> {
     if (!file) return null;
     if (PhotoAuth.cache.has(file)) return PhotoAuth.cache.get(file);
     if (PhotoAuth.pending.has(file)) return PhotoAuth.pending.get(file);
@@ -476,8 +492,8 @@ export const PhotoAuth = {
     PhotoAuth.pending.set(file, p);
     try { return await p; } finally { PhotoAuth.pending.delete(file); }
   },
-  async _check(file) {
-    let r;
+  async _check(file: File) {
+    let r: AuthResult;
     try {
       if (file.size > PhotoAuth.MAX_BYTES) r = { status: 'error', note: '大きすぎるため調べていません' };
       else {
@@ -496,13 +512,13 @@ export const PhotoAuth = {
     return r;
   },
   // 【追加 0.219】属性パネルの先頭とツリーのプレビューに出す 1 行
-  icon(r) { return r.status === 'ok' ? '✅ ' : /^ng/.test(r.status) ? '❌ ' : r.status === 'partial' ? '⚠️ ' : ''; },
-  summaryRow(r, more) {
+  icon(r: AuthResult) { return r.status === 'ok' ? '✅ ' : /^ng/.test(r.status) ? '❌ ' : r.status === 'partial' ? '⚠️ ' : ''; },
+  summaryRow(r: AuthResult | null | undefined, more: boolean) {
     if (!r) return '';
     return FileInfo.row('信憑性確認・改ざん検知', PhotoAuth.icon(r) + (PhotoAuth.LABEL[r.status] || r.status) + (more ? ' (詳しくは下の「信憑性確認・改ざん検知」の段)' : ''));
   },
-  mark(ok) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改竄の疑い)' : '—'; },
-  async html(fileData) {
+  mark(ok: boolean | null | undefined) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改竄の疑い)' : '—'; },
+  async html(fileData: FileRec) {
     if (!fileData || !fileData.file || !PhotoAuth.isTarget(fileData.name)) return '';
     const r = await PhotoAuth.check(fileData.file);
     if (!r) return '';
@@ -526,7 +542,7 @@ export const PhotoAuth = {
 
 // 【追加 0.197】信憑性確認・改ざん検知の一覧 (読み込んだ成果品の JPEG・SVG をまとめて調べる)
 export const AuthList = {
-  el: null, rows: [], running: 0, ngOnly: false,
+  el: null as HTMLElement | null, rows: [] as AuthRow[], running: 0, ngOnly: false,
   isOpen() { return !!AuthList.el && AuthList.el.style.display === 'flex'; },
   toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
   hide() { if (AuthList.el) AuthList.el.style.display = 'none'; AuthList.running++; },
@@ -546,10 +562,10 @@ export const AuthList = {
   // 名前 (写真-大分類・写真区分・工種・種別・細別のうち、ツリーに出ているもの) と分類の順番を返す。
   // 同じ分類の中はファイル名の順にする (ツリーは写真タイトルで並ぶが、紙では撮影・整理の順が読みやすい)
   classOrder() {
-    const out = new Map();   // File → { seq: 分類の順番, path }
+    const out = new Map<Blob, { seq: number; path: string[] }>();   // File → { seq: 分類の順番, path }
     if (!TreeMode.hasGroups || !TreeMode.trees || !TreeMode.trees.group) return out;
-    const gseq = new Map();
-    const walk = (nodes, path) => {
+    const gseq = new Map<string, number>();
+    const walk = (nodes: TreeDataNode[], path: string[]) => {
       for (const n of nodes) {
         const i = AppState.fileIdMap.get(n.id);
         const rec = i === undefined ? null : AppState.files[i];
@@ -572,8 +588,8 @@ export const AuthList = {
   // これまでどおり場所の名前順。参考図 (PHOTO/DRA) と PHOTO の外の画像は後ろに見出しを立ててまとめる。
   // sec: 0 = 分類のある写真、1 = 分類の無い写真、2 = 参考図、3 = PHOTO の外
   targets() {
-    const seen = new Set();
-    const out = [];
+    const seen = new Set<Blob>();
+    const out: AuthTarget[] = [];
     const cls = AuthList.classOrder();
     AppState.files.forEach((fd, idx) => {
       if (!fd || fd.type === 'folder' || !fd.file || seen.has(fd.file) || !PhotoAuth.isTarget(fd.name)) return;
@@ -587,11 +603,11 @@ export const AuthList = {
     });
     // 【変更 0.243】分類の並び: 写真区分 (基準に順のあるもの) はツリーと同じ基準の順、それより下の工種・種別・
     // 細別などは、その分類の最初の写真 (ファイル名の順) の順。PHOTO.XML の並びと同じになる (PhotoManager と同じ読み方)
-    const cmpPath = (x, y) => String(x).localeCompare(String(y), 'ja', { numeric: true });
-    const norm = v => String(v).replace(/および/g, '及び');
+    const cmpPath = (x: string, y: string) => String(x).localeCompare(String(y), 'ja', { numeric: true });
+    const norm = (v: string) => String(v).replace(/および/g, '及び');
     const FIXED = new Set(((GROUP_SPECS.photo.order || {})['写真区分'] || []).map(norm));
     const SEP = '\u0001';
-    const firstPath = new Map(), firstSeq = new Map();
+    const firstPath = new Map<string, string>(), firstSeq = new Map<string, number>();
     out.forEach(t => {
       if (t.sec !== 0) return;
       for (let k = 1; k <= t.heads.length; k++) {
@@ -602,7 +618,7 @@ export const AuthList = {
         if (fs === undefined || t.seq < fs) firstSeq.set(key, t.seq);
       }
     });
-    const cmpClass = (a, b) => {
+    const cmpClass = (a: AuthTarget, b: AuthTarget) => {
       const n = Math.min(a.heads.length, b.heads.length);
       for (let k = 0; k < n; k++) {
         if (a.heads[k] === b.heads[k]) continue;
@@ -679,7 +695,7 @@ export const AuthList = {
   },
   // 【追加 0.219】画面と印刷で共通の、表示する行・行の色・行の中身
   visible() {
-    const out = [];
+    const out: AuthItem[] = [];
     AuthList.rows.forEach((x, i) => {
       const st = x.r ? x.r.status : '';
       if (AuthList.ngOnly && !/^ng/.test(st) && st !== 'partial') return;   // 一部未照合も確かめるべき写真として出す (0.200)
@@ -688,9 +704,9 @@ export const AuthList = {
     return out;
   },
   // 【追加 0.241】行の並びに、分類の変わり目の見出し { head, depth } を挟む (画面と印刷で共通)
-  withHeads(list) {
-    const out = [];
-    let prev = [];
+  withHeads(list: AuthItem[]) {
+    const out: AuthItem[] = [];
+    let prev: string[] = [];
     list.forEach(it => {
       const h = it.x.heads || [];
       let d = 0;
@@ -701,13 +717,13 @@ export const AuthList = {
     });
     return out;
   },
-  rowClass(x) {
+  rowClass(x: AuthRow) {
     const st = x.r ? x.r.status : '';
     return st === 'ok' ? 'auth-ok' : /^ng/.test(st) ? 'auth-ng' : st === 'partial' ? 'auth-part' : 'auth-none';
   },
-  cells(x, i) {
+  cells(x: AuthRow, i: number) {
     const st = x.r ? x.r.status : '';
-    const ynd = v => v === true ? '一致' : v === false ? '不一致' : '';
+    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
     return [String(i + 1), x.path.replace(/\//g, '/\u200B'), x.r ? PhotoAuth.LABEL[st] : '…',
       x.r ? ynd(x.r.imgOk) : '', x.r ? ynd(x.r.dateOk) : '', x.r ? (x.r.shotAt || '') : '',
       x.r ? (st === 'partial' ? [[x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software, x.r.note].filter(Boolean).join(' ・ ')
@@ -716,15 +732,15 @@ export const AuthList = {
   csv() {
     // 【変更 0.279】= + - @ (とタブ・CR) で始まる値は、Excel が式として動かさないよう頭に ' を付ける
     // (写真タイトル・作成ソフト・パスは成果品を作った側が書ける。コードレビュー_0277 の R2)
-    const q = s => {
+    const q = (s: unknown) => {
       let t = String(s == null ? '' : s);
       if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
       return '"' + t.replace(/"/g, '""') + '"';
     };
-    const ynd = v => v === true ? '一致' : v === false ? '不一致' : '';
+    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
     const lines = [['No.', 'ファイル', '分類', '写真タイトル', '信憑性確認・改ざん検知', '画像', '撮影日時の値', '撮影日時', '作成ソフト', '備考'].map(q).join(',')];
     AuthList.rows.forEach((x, i) => {
-      const r = x.r || {};
+      const r: Partial<AuthResult> = x.r || {};
       lines.push([i + 1, x.path, (x.heads || []).join(' / '), x.title || '', r.status ? PhotoAuth.LABEL[r.status] : '未', ynd(r.imgOk), ynd(r.dateOk), r.shotAt || '',
         [r.vendor, r.svgSoftware].filter(Boolean).join(' ') || r.software || '', r.note || ''].map(q).join(','));
     });
@@ -779,7 +795,7 @@ export const TreeAuth = {
   KEY: 'edeliv-viewer-tree-auth',
   mode: 'lazy',   // 既定は調べない (作者の指示)
   gen: 0,
-  idsOf: new Map(),   // File → その写真のノード id (同じ File を持つ行が複数あることもある)
+  idsOf: new Map<Blob, string[]>(),   // File → その写真のノード id (同じ File を持つ行が複数あることもある)
   init() {
     try { const v = localStorage.getItem(TreeAuth.KEY); if (v === 'auto' || v === 'lazy') TreeAuth.mode = v; } catch (e) {}
     const pop = document.getElementById('settings-pop');
@@ -813,7 +829,7 @@ export const TreeAuth = {
     });
     if (TreeAuth.mode === 'auto') TreeAuth.scan(g, AppState.datasetGeneration);
   },
-  alive(g, ds) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },
+  alive(g: number, ds: number) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },
   idle() {
     return new Promise<void>((res) => {
       if (window.requestIdleCallback) requestIdleCallback(() => res(), { timeout: 300 });
@@ -821,11 +837,11 @@ export const TreeAuth = {
     });
   },
   // 裏で 1 枚ずつ調べる。ツリーの上から (TreeView.nodes の並び) 調べるので、見えている写真から印が付く
-  async scan(g, ds) {
+  async scan(g: number, ds: number) {
     await TreeAuth.idle();
-    const order = [];
-    const seen = new Set();
-    const take = (id) => {
+    const order: File[] = [];
+    const seen = new Set<Blob>();
+    const take = (id: string) => {
       const i = AppState.fileIdMap.get(id);
       const fd = i === undefined ? null : AppState.files[i];
       if (!fd || fd.type === 'folder' || !fd.file || seen.has(fd.file) || !PhotoAuth.isTarget(fd.name)) return;
@@ -854,7 +870,7 @@ export const TreeAuth = {
       if (r && /^ng/.test(r.status)) for (let p = n.parent; p >= 0; p = nodes[p].parent) nodes[p].authNg++;
     });
   },
-  badgeHtml(n) {
+  badgeHtml(n: TreeNode) {
     if (n.hasKids || n.isFolder || n.isGroup) {
       return n.authNg ? '<span class="tree-auth ng" title="この下に信憑性確認・改ざん検知が NG の写真が ' + n.authNg + ' 枚あります">NG ' + n.authNg + '</span>' : '';
     }
@@ -867,10 +883,10 @@ export const TreeAuth = {
     if (r.status === 'partial') return '<span class="tree-auth part" title="信憑性確認・改ざん検知: 一部未照合">一部</span>';
     return '';
   },
-  onResult(file, r) {
+  onResult(file: Blob, r: AuthResult) {
     const ids = TreeAuth.idsOf.get(file);
     if (!ids || !TreeView.rootEl) return;
-    const touched = new Set();
+    const touched = new Set<string>();
     for (const id of ids) {
       const idx = TreeView.idIndex.get(id);
       if (idx === undefined) continue;
@@ -894,7 +910,7 @@ export const TreeAuth = {
     }
   },
   // ツリーのプレビュー (ツールチップ) に足す 1 行。調べ終わっていなければ空
-  tipHtml(fd) {
+  tipHtml(fd: FileRec) {
     if (!fd || !fd.file || !PhotoAuth.isTarget(fd.name)) return '';
     return PhotoAuth.summaryRow(PhotoAuth.cache.get(fd.file), false);
   }
