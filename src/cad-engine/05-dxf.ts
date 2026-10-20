@@ -1,6 +1,13 @@
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { DwgHelpers } from './06-dwg';
+import type { CadEntity } from './00-model';
+// 【追加 0.318】型。グループコードと値の組
+export interface DxfCode { code: number; value: string; }
+/** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
+interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; }
+/** OBJECTS の LAYOUT から拾った用紙の大きさ */
+interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
 /**
  * Reads DXF ASCII files and produces a CadDocument.
@@ -9,7 +16,7 @@ import { DwgHelpers } from './06-dwg';
 export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
-  static async parse(buffer, providedFileName = null) {
+  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     const u8 = new Uint8Array(buffer);
     const sentinel = "AutoCAD Binary DXF\r\n\x1A\x00";
     let isBinary = true;
@@ -22,7 +29,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
       }
     }
-    let codes = [];
+    let codes: DxfCode[] = [];
     if (isBinary) {
       let encoding = 'windows-1252';
       try {
@@ -119,10 +126,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
   }
   // -------------------------------------------------------------------------------------------------
-  static tokenizeBinary(buffer, encoding) {
+  static tokenizeBinary(buffer: ArrayBuffer, encoding: string) {
     const view = new DataView(buffer);
     const decoder = new TextDecoder(encoding);
-    const codes = [];
+    const codes: DxfCode[] = [];
     let offset = 22; // skip sentinel
     while (offset < view.byteLength) {
       if (offset + 2 > view.byteLength) break;
@@ -171,11 +178,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return codes;
   }
   // -------------------------------------------------------------------------------------------------
-  static splitSections(codes) {
-    const sections = {};
-    let currentSection = null,
+  static splitSections(codes: DxfCode[]) {
+    const sections: Record<string, DxfCode[]> = {};
+    let currentSection: string | null = null,
       expectingName = false,
-      sectionCodes = [];
+      sectionCodes: DxfCode[] = [];
     for (const gc of codes) {
       if (gc.code === 0 && gc.value.trim() === "SECTION") {
         expectingName = true;
@@ -196,9 +203,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return sections;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseHeader(codes) {
-    const vars = {};
-    let currentVar = null;
+  static parseHeader(codes: DxfCode[]) {
+    const vars: Record<string, string> = {};
+    let currentVar: string | null = null;
     for (const gc of codes) {
       if (gc.code === 9) currentVar = gc.value.trim();
       else if (currentVar) vars[currentVar] = gc.value.trim();
@@ -206,8 +213,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return new CadHeader(vars);
   }
   // -------------------------------------------------------------------------------------------------
-  static parseLayers(codes) {
-    const layers = {
+  static parseLayers(codes: DxfCode[]) {
+    const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
     // 【修正 v0.89】TABLE直後の「2 LAYER」(テーブル名)をレイヤ名として拾ってしまい、
@@ -216,7 +223,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // レイヤ定義として扱う。
     let inTable = false,
       inEntry = false,
-      name = null,
+      name: string | null = null,
       color = 7,
       visible = true,
       plot = true,
@@ -259,12 +266,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return layers;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseLineTypes(codes) {
-    const ltypes = {};
+  static parseLineTypes(codes: DxfCode[]) {
+    const ltypes: Record<string, number[]> = {};
     let inTable = false,
       inEntry = false,
-      name = null,
-      dashes = [];
+      name: string | null = null,
+      dashes: number[] = [];
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "TABLE") {
@@ -288,16 +295,16 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return ltypes;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseBlocks(codes) {
-    const blocks = {};
+  static parseBlocks(codes: DxfCode[]) {
+    const blocks: Record<string, CadBlock> = {};
     let inHdr = false,
       inEnts = false,
-      bName = null,
+      bName: string | null = null,
       bx = 0,
       by = 0,
-      ents = [],
-      eType = null,
-      eCodes = [];
+      ents: CadEntity[] = [],
+      eType: string | null = null,
+      eCodes: DxfCode[] = [];
     const flush = () => {
       if (eType) {
         const e = this.handleEntity(eType, eCodes);
@@ -345,17 +352,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return blocks;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseEntitiesSplit(codes) {
-    const modelEntities = [],
-      paperEntities = [],
-      paperViewports = [];
-    let currentType = null,
-      currentCodes = [],
+  static parseEntitiesSplit(codes: DxfCode[]) {
+    const modelEntities: CadEntity[] = [],
+      paperEntities: CadEntity[] = [],
+      paperViewports: CadViewport[] = [];
+    let currentType: string | null = null,
+      currentCodes: DxfCode[] = [],
       paperSpace = false;
     let inPoly = false,
-      polyHdrs = [],
-      verts = [],
-      vrecs = [],
+      polyHdrs: DxfCode[] = [],
+      verts: InstanceType<typeof CadPolyline.Vertex>[] = [],
+      vrecs: DxfVertexRec[] = [],
       polyFlags = 0,
       polyM = 0,
       polyN = 0,
@@ -467,7 +474,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static extractVertex(codes) {
+  static extractVertex(codes: DxfCode[]) {
     let x = 0,
       y = 0,
       b = 0;
@@ -481,7 +488,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.106】VERTEX を「種別つき」で取り出す。
   // メッシュの判定に 70(種別) と 71〜74(面を構成する頂点番号)が要る。
-  static extractVertexRecord(codes) {
+  static extractVertexRecord(codes: DxfCode[]): DxfVertexRec {
     let x = 0,
       y = 0,
       b = 0,
@@ -502,7 +509,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // 呼び出し側は従来どおり 1 本の折れ線として扱う。
   //   polyFlags bit 6 (64) … ポリフェイスメッシュ
   //   polyFlags bit 4 (16) … M×N の多角形メッシュ (71=M, 72=N)
-  static buildMeshEntities(vrecs, polyFlags, polyM, polyN, props) {
+  static buildMeshEntities(vrecs: DxfVertexRec[], polyFlags: number, polyM: number, polyN: number, props: EntityProperties) {
     if (!vrecs || vrecs.length === 0) return null;
     const isPolyface = (polyFlags & 64) !== 0;
     const isMesh = (polyFlags & 16) !== 0;
@@ -553,7 +560,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return out.length ? out : null;
   }
-  static extractProps(codes) {
+  static extractProps(codes: DxfCode[]) {
     let h = "0",
       l = "0",
       c = 256,
@@ -577,19 +584,19 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return EntityProperties.of(h, l, CadColor.byIndex(c < 0 ? -c : c), lt, lwMm);
   }
   // -------------------------------------------------------------------------------------------------
-  static getNum(codes, code, def) {
+  static getNum(codes: DxfCode[], code: number, def: number): number {
     for (const gc of codes)
       if (gc.code === code) return parseFloat(gc.value);
     return def;
   }
   // -------------------------------------------------------------------------------------------------
-  static getStr(codes, code, def) {
+  static getStr(codes: DxfCode[], code: number, def: string): string {
     for (const gc of codes)
       if (gc.code === code) return gc.value.trim();
     return def;
   }
   // -------------------------------------------------------------------------------------------------
-  static handleEntity(type, codes) {
+  static handleEntity(type: string, codes: DxfCode[]) {
     const p = this.extractProps(codes);
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
@@ -743,13 +750,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  static parsePaperSpaceViewports(codes) {
-    const res = {};
-    let cBlk = null,
+  static parsePaperSpaceViewports(codes: DxfCode[]) {
+    const res: Record<string, CadViewport[]> = {};
+    let cBlk: string | null = null,
       isPS = false,
       inHdr = false,
-      cType = null,
-      eCodes = [],
+      cType: string | null = null,
+      eCodes: DxfCode[] = [],
       seenVp = false;
     for (const gc of codes) {
       if (gc.code === 0 && gc.value.trim() === "BLOCK") {
@@ -817,7 +824,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return res;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseViewportCodes(codes, isSub) {
+  static parseViewportCodes(codes: DxfCode[], isSub: boolean) {
     let id = 0,
       cx = 0,
       cy = 0,
@@ -844,12 +851,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
   }
   // -------------------------------------------------------------------------------------------------
-  static parseBlockRecordHandles(codes) {
-    const m = {};
+  static parseBlockRecordHandles(codes: DxfCode[]) {
+    const m: Record<string, string> = {};
     let inT = false,
       inE = false,
-      h = null,
-      n = null;
+      h: string | null = null,
+      n: string | null = null;
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "TABLE") {
@@ -875,8 +882,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return m;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseLayoutPaperSizes(codes, brMap) {
-    const sz = [];
+  static parseLayoutPaperSizes(codes: DxfCode[], brMap: Record<string, string>) {
+    const sz: DxfPaperSize[] = [];
     let inL = false,
       inPS = false,
       inLS = false,
@@ -885,7 +892,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       rot = 0,
       tab = -1,
       isM = false,
-      brH = null,
+      brH: string | null = null,
       lname = "",
       units = 1,
       marg = [0, 0, 0, 0];
@@ -954,12 +961,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return sz.sort((a, b) => a.tab - b.tab);
   }
   // -------------------------------------------------------------------------------------------------
-  static buildPaperSpaceLayouts(blocks, vpMap, pEnts, pVps, sizes) {
-    const sMap = {};
+  static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[]) {
+    const sMap: Record<string, DxfPaperSize> = {};
     for (const s of sizes)
       if (s.bName) sMap[s.bName] = s;
-    const res = [];
-    const build = (ents, vps, sz) => {
+    const res: { tab: number; lay: PaperLayout }[] = [];
+    const build = (ents: CadEntity[], vps: CadViewport[], sz: DxfPaperSize | undefined) => {
       const validVps = vps.filter(v => v.modelHeight() > 0);
       if (validVps.length === 0 && ents.length === 0) return null;
       let fb = null;
@@ -984,7 +991,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         lay
       });
     }
-    for (const [bName, blk] of Object.entries(blocks) as [string, any][]) {
+    for (const [bName, blk] of Object.entries(blocks)) {
       if (!bName.startsWith("*Paper_Space") || bName === "*Paper_Space") continue;
       const sz = sMap[bName],
         lay = build(blk.entities(), vpMap[bName] || [], sz);
