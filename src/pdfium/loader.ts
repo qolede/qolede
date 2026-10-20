@@ -32,7 +32,7 @@
   'use strict';
   let worker = null, ready = null, generation = 0, seq = 0, parts = null;
   const pending = new Map();
-  const liveDocs = new Set();   // 開いている PdfiumDocument (書体が届いたら開き直す)
+  const liveDocs = new Set<PdfiumDocument>();   // 開いている PdfiumDocument (書体が届いたら開き直す)
   // 【追加 0.200】Worker が固まったときの見張り (コードレビュー_0193・0199 の 1)
   //   Worker は仕事を 1 件ずつ順に処理する。PDFium の描画は同期処理なので、重い・壊れた PDF で
   //   止まると、後から送る cancel・close も、次の PDF・サムネイル・PDF 情報もその後ろで待ち続け、
@@ -145,21 +145,21 @@
       await start();
       const map = new Map();   // 古い Worker での文書番号 → 新しい Worker での番号
       for (const d of Array.from(liveDocs)) {
-        if ((d as any)._closed) continue;
-        const old = (d as any)._id;
-        if (isHung((d as any)._key, (d as any)._data)) { (d as any)._gen = -1; continue; }   // 止まった PDF は開き直さない
+        if (d._closed) continue;
+        const old = d._id;
+        if (isHung(d._key, d._data)) { d._gen = -1; continue; }   // 止まった PDF は開き直さない
         try {
-          const r: any = await call('open', { data: (d as any)._data, password: (d as any)._password });
-          if (!r.doc) { (d as any)._gen = -1; continue; }
-          (d as any)._id = r.doc;
-          (d as any)._gen = generation;
-          docKeys.set(r.doc, { key: (d as any)._key, data: (d as any)._data });
+          const r: any = await call('open', { data: d._data, password: d._password });
+          if (!r.doc) { d._gen = -1; continue; }
+          d._id = r.doc;
+          d._gen = generation;
+          docKeys.set(r.doc, { key: d._key, data: d._data });
           map.set(old, r.doc);
-          if ((d as any)._closed) {   // 開き直している間に閉じられた。閉じ終えたら控えも消す (0.212)
+          if (d._closed) {   // 開き直している間に閉じられた。閉じ終えたら控えも消す (0.212)
             const g = generation, id = r.doc;
             call('close', { doc: id }).catch(() => {}).then(() => { if (g === generation) docKeys.delete(id); });
           }
-        } catch (e) { (d as any)._gen = -1; }
+        } catch (e) { d._gen = -1; }
       }
       for (const q of rest) {
         if (q.cmd === 'close' || q.cmd === 'cancel') { q.resolve({}); continue; }
@@ -214,14 +214,14 @@
   // PDFium は文書ごとに書体を覚えるので、新しい書体を使うには開き直す
   async function reopenAll() {
     for (const d of Array.from(liveDocs)) {
-      if ((d as any)._closed || (d as any)._gen !== generation) continue;
+      if (d._closed || d._gen !== generation) continue;
       try {
-        const r: any = await call('open', { data: (d as any)._data, password: (d as any)._password });
+        const r: any = await call('open', { data: d._data, password: d._password });
         if (!r.doc) continue;
-        if ((d as any)._closed || (d as any)._gen !== generation) { call('close', { doc: r.doc }).catch(() => {}); continue; }
-        const old = (d as any)._id, g = generation;
-        (d as any)._id = r.doc;
-        if ((d as any)._key) docKeys.set(r.doc, { key: (d as any)._key, data: (d as any)._data });
+        if (d._closed || d._gen !== generation) { call('close', { doc: r.doc }).catch(() => {}); continue; }
+        const old = d._id, g = generation;
+        d._id = r.doc;
+        if (d._key) docKeys.set(r.doc, { key: d._key, data: d._data });
         // 【変更 0.212】古い番号の控えは閉じ終えたら消す。0.211 までは残り、文書を閉じた後も
         // PDF の中身を Worker を作り直すまで握っていた (コードレビュー_0209 の M7)。
         call('close', { doc: old }).catch(() => {}).then(() => { if (g === generation) docKeys.delete(old); });
@@ -328,26 +328,32 @@
   }
 
   class PdfiumPage {
+    // 【追加 0.307】TypeScript のための値の宣言
+    declare _doc: any;
+    declare _index: any;
+    declare rotate: any;
+    declare userUnit: any;
+    declare view: any;
     constructor(doc, index, size) {
-      (this as any)._doc = doc;
-      (this as any)._index = index;
-      (this as any).view = [0, 0, size.width, size.height];   // /Rotate を反映した向きの寸法 (pt)
-      (this as any).rotate = 0;
-      (this as any).userUnit = 1;
+      this._doc = doc;
+      this._index = index;
+      this.view = [0, 0, size.width, size.height];   // /Rotate を反映した向きの寸法 (pt)
+      this.rotate = 0;
+      this.userUnit = 1;
     }
     getViewport(opts) {
       const scale = (opts && opts.scale) || 1;
-      return { width: (this as any).view[2] * scale, height: (this as any).view[3] * scale, scale };
+      return { width: this.view[2] * scale, height: this.view[3] * scale, scale };
     }
     render(opts) {
       const ctx = opts.canvasContext, vp = opts.viewport;
-      const doc = (this as any)._doc;
+      const doc = this._doc;
       let id = 0, done = false, cancel = null;
       const promise = new Promise((resolve: any, reject) => {
         cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
         if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
         if (doc._gen !== generation || doc._closed) { done = true; reject(new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。')); return; }
-        const req = send('render', { doc: doc._id, index: (this as any)._index, width: vp.width, height: vp.height });
+        const req = send('render', { doc: doc._id, index: this._index, width: vp.width, height: vp.height });
         id = req.id;
         req.promise.then((r: any) => {
           if (done) return;
@@ -365,13 +371,13 @@
     // 四角だけを描いて canvasContext に置く。rotate は時計回り 90 度の回数 (0〜3)
     renderRegion(opts) {
       const ctx = opts.canvasContext;
-      const doc = (this as any)._doc;
+      const doc = this._doc;
       let id = 0, done = false, cancel = null;
       const promise = new Promise((resolve: any, reject) => {
         cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
         if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
         if (doc._gen !== generation || doc._closed) { done = true; reject(new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。')); return; }
-        const req = send('region', { doc: doc._id, index: (this as any)._index, x: opts.x, y: opts.y, width: opts.width, height: opts.height,
+        const req = send('region', { doc: doc._id, index: this._index, x: opts.x, y: opts.y, width: opts.width, height: opts.height,
           pageWidth: opts.pageWidth, pageHeight: opts.pageHeight, rotate: opts.rotate || 0 });
         id = req.id;
         req.promise.then((r: any) => {
@@ -389,36 +395,44 @@
     cleanup() {}
   }
   class PdfiumDocument {
+    // 【追加 0.307】TypeScript のための値の宣言
+    declare _closed: any;
+    declare _data: any;
+    declare _gen: any;
+    declare _id: any;
+    declare _key: any;
+    declare _password: any;
+    declare numPages: any;
     constructor(r, gen, data, password) {
-      (this as any)._id = r.doc; (this as any)._gen = gen; (this as any)._closed = false; (this as any).numPages = r.numPages;
-      (this as any)._data = data; (this as any)._password = password;   // 書体が届いたときに開き直す材料 (0.187)
+      this._id = r.doc; this._gen = gen; this._closed = false; this.numPages = r.numPages;
+      this._data = data; this._password = password;   // 書体が届いたときに開き直す材料 (0.187)
       liveDocs.add(this);
     }
     _check() {
-      if ((this as any)._closed) throw new Error('PDF の文書は閉じられています。');
-      if ((this as any)._gen === -1) throw hungError('この PDF は描画が止まったので、PDFium では表示できません。');
-      if ((this as any)._gen !== generation) throw new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。');
+      if (this._closed) throw new Error('PDF の文書は閉じられています。');
+      if (this._gen === -1) throw hungError('この PDF は描画が止まったので、PDFium では表示できません。');
+      if (this._gen !== generation) throw new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。');
     }
     async getPage(n) {
       this._check();
-      if (!(n >= 1 && n <= (this as any).numPages)) throw new Error('ページ番号が範囲外です: ' + n);
-      const size = await call('page', { doc: (this as any)._id, index: n - 1 });
+      if (!(n >= 1 && n <= this.numPages)) throw new Error('ページ番号が範囲外です: ' + n);
+      const size = await call('page', { doc: this._id, index: n - 1 });
       return new PdfiumPage(this, n - 1, size);
     }
     async getMetadata() {
       this._check();
-      const r: any = await call('meta', { doc: (this as any)._id });
+      const r: any = await call('meta', { doc: this._id });
       const info = Object.assign({}, r.info);
       if (r.version) info.PDFFormatVersion = r.version;
       return { info, metadata: null };
     }
     async destroy() {
-      if ((this as any)._closed) return;
-      (this as any)._closed = true;
+      if (this._closed) return;
+      this._closed = true;
       liveDocs.delete(this);
-      (this as any)._data = null;
-      if ((this as any)._gen === generation && worker) {
-        const id = (this as any)._id, gen = (this as any)._gen;
+      this._data = null;
+      if (this._gen === generation && worker) {
+        const id = this._id, gen = this._gen;
         try { await call('close', { doc: id }); } catch (e) {}
         if (gen === generation) docKeys.delete(id);
       }
