@@ -1,0 +1,432 @@
+// 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { AciColorTable, CadBlock, CadColor, CadDocument, CadLayer, CadViewport, EntityProperties, PaperLayout } from './00-model';
+import { DocumentPostProcessor } from './01-post-process';
+import type { Bounds2D, CadEntity } from './00-model';
+import type { DwgHandleRef, DwgLayoutInfo } from './06-dwg-base';
+// =================================================================================================
+export class DwgHelpers {
+  // -------------------------------------------------------------------------------------------------
+  // 【機能追加】DWG形式の既知の仕様として、無名ブロック("*U"等のアスタリスク
+  // 始まりの名前)は複数の異なるブロック間で生の名前が重複しうる。
+  // readBlockHeaderName()とparseBlocks()の両方で同じロジックを使うことで、
+  // CadInsert.blockName()とblocks{}辞書のキーが必ず一致するようにする。
+  static uniquifyAnonymousBlockName(rawName: string, handle: bigint) {
+    // 【v0.91 修正】*Model_Space / *Paper_Space / *Paper_Space0 … は
+    // DWG の予約名で、ファイル内に必ず 1 つずつしか存在しない。これらまで
+    // ハンドル接尾辞を付けてしまうと、名前で直接引く箇所
+    // (blocks["*Paper_Space"] や bName === "*Paper_Space" の判定)が
+    // 一致しなくなる。予約名は一意化の対象から外す。
+    // 【補足 0.131】この「予約名は一意化しない」判断は「予約名はファイル内に
+    // 1 つずつしか存在しない」という前提に立っているが、これは誤りである。
+    // レイアウト (シート) が複数ある DWG では *Paper_Space という
+    // BLOCK_HEADER がその数だけ存在しうる (実測: pumping_station に 2 つ)。
+    // その結果 blocks{} で後勝ちの上書きが起き、2 枚目以降のシートが消える。
+    // 直すには用紙空間まわりの解析全体に手を入れる必要があり、0.131 では
+    // 見送った。【0.133 で対応】名前ではなく blocks{} へ入れる直前に
+    // キーを一意化する (uniqueBlockKey) 方式にしたので、ここは従来どおり
+    // 予約名をそのまま返してよい。
+    if (rawName && /^\*(Model_Space|Paper_Space)\d*$/i.test(rawName)) return rawName;
+    if (rawName && rawName.startsWith('*')) {
+      return rawName + '_h' + handle.toString(16);
+    }
+    return rawName;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.133】blocks{} へ入れるときのキーを決める。
+  //
+  // DWG はオブジェクトをハンドルで識別するので、BLOCK_HEADER の名前は
+  // 重複してよい。シートが複数ある図面では *Paper_Space という名前の
+  // BLOCK_HEADER が複数存在し (実測: pumping_station に 2 つ)、名前を
+  // そのままキーにすると後勝ちで上書きされ、2 枚目以降のシートが消えていた。
+  //
+  // 一意化の対象は用紙空間だけに絞る。ふつうのブロックは CadInsert が
+  // 名前で引くので、勝手に別名にすると参照が切れる (用紙空間は INSERT の
+  // 対象にならないので、この心配がない)。接尾辞は '#' + 連番。DXF 側の
+  // *Paper_Space0 のような数字だけの接尾辞にすると、実在する別の
+  // BLOCK_HEADER 名と衝突しうるので使わない。
+  static uniqueBlockKey(blocks: Record<string, CadBlock>, name: string) {
+    if (!Object.prototype.hasOwnProperty.call(blocks, name)) return name;
+    if (!/^\*paper_space/i.test(name)) return name; // 従来どおり上書き
+    for (let i = 2; i < 4096; i++) {
+      const k = name + '#' + i;
+      if (!Object.prototype.hasOwnProperty.call(blocks, k)) return k;
+    }
+    return name;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.133】BLOCK_CONTROL のハンドル列の末尾にある *PAPER_SPACE を
+  // 解析対象の一覧へ足す。
+  //
+  // ODA の仕様では、BLOCK_CONTROL のハンドル列は entry を numEntries 個
+  // 並べたあとに *MODEL_SPACE と *PAPER_SPACE の 2 つが続く。この末尾の 2 つは
+  // entry 側には含まれない (実測: pumping_station は BLOCK_HEADER 41 個に対し
+  // entry が 39 個)。0.132 まで entry ぶんしか読んでいなかったため、
+  // 「現在のレイアウト」の用紙空間ブロックを一度も解析していなかった。
+  //
+  // *MODEL_SPACE のほうは parseModelSpaceEntities() が別途読むので足さない
+  // (足しても parseBlocks() 側の *Model_Space 除外で落ちるだけ)。
+  // 念のため entry 側に同じハンドルがあれば二重には足さない。
+  static appendPaperSpaceHandle(hdrs: bigint[], psH: bigint) {
+    if (!psH) return;
+    for (const h of hdrs)
+      if (h === psH) return;
+    hdrs.push(psH);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【機能追加】mathacad Dwg2004Parser.isOverallPageViewport() の移植。
+  // AutoCADが用紙空間に自動生成する「概要ページビューポート」(モデル空間の
+  // 特定範囲ではなく、用紙全体をそのまま映すだけの特殊な最初のビューポート)を
+  // 検出する。このビューポートはmodelCenter/modelHeightがpaperCenter/
+  // paperHeightとほぼ一致するという特徴的なパターンを持つ(単位系の違いを
+  // 吸収するため、用紙サイズの20%を閾値とする相対判定を使う)。
+  static isOverallPageViewport(vp: CadViewport) {
+    const dx = Math.abs(vp.modelCenter().x - vp.paperCenter().x);
+    const dy = Math.abs(vp.modelCenter().y - vp.paperCenter().y);
+    const dh = Math.abs(vp.modelHeight() - vp.paperHeight());
+    const threshold = Math.max(1.0, Math.max(vp.paperWidth(), vp.paperHeight()) * 0.2);
+    return dx < threshold && dy < threshold && dh < threshold;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static generateMagicSequence(len: number) {
+    const m = new Uint8Array(len);
+    let seed = 1;
+    for (let i = 0; i < len; i++) {
+      seed = Math.imul(seed, 0x343FD) + 0x269EC3 | 0;
+      m[i] = (seed >>> 16) & 0xFF;
+    }
+    return m;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
+  static dxfCharset(v: string | number | null | undefined) {
+    const cp = String(v || '').trim().toUpperCase().replace('ANSI_', '');
+    if (cp === 'UTF8' || cp === 'UTF-8') return 'utf-8';
+    const win: Record<number, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251',
+      1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
+    if (/^\d+$/.test(cp)) return win[parseInt(cp, 10)] || 'windows-1252';
+    if (cp === 'SJIS' || cp === 'SHIFT_JIS') return 'shift_jis';
+    return 'windows-1252';
+  }
+  static getCharset(cp: string | number) {
+    const m: Record<string, string> = {
+      22: 'shift_jis',
+      24: 'big5',
+      25: 'euc-kr',
+      28: 'windows-1250',
+      29: 'windows-1251',
+      30: 'windows-1252',
+      31: 'gb2312',
+      38: 'shift_jis',
+      43: 'utf-8'
+    };
+    return m[cp] || 'windows-1252';
+  }
+  // -------------------------------------------------------------------------------------------------
+  static extractString(bytes: Uint8Array) {
+    let len = 0;
+    while (len < bytes.length && bytes[len] !== 0) len++;
+    return new TextDecoder('windows-1252').decode(bytes.subarray(0, len));
+  }
+  // -------------------------------------------------------------------------------------------------
+  static findSentinel(data: Uint8Array, sentinel: Uint8Array) {
+    for (let i = 0; i <= data.length - sentinel.length; i++) {
+      let match = true;
+      for (let j = 0; j < sentinel.length; j++) {
+        if (data[i + j] !== sentinel[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return i;
+    }
+    return -1;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.131】ハンドルは BigInt で扱う (readHandle のコメント参照)。
+  // base には 0n や既存のハンドル(BigInt)が渡る。数値が混ざると BigInt との
+  // 演算で TypeError になるので、ここで受け口を BigInt に揃えておく。
+  static resolveHandle(ref: DwgHandleRef, base: bigint | number) {
+    const b = (typeof base === 'bigint') ? base : BigInt(base || 0);
+    switch (ref.code) {
+      case 2:
+      case 3:
+      case 4:
+      case 5:
+        return ref.offset;
+      case 6:
+        return b + 1n;
+      case 8:
+        return b - 1n;
+      case 0xA:
+        return b + ref.offset;
+      case 0xC:
+        return b - ref.offset;
+      default:
+        return ref.offset;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【v0.90】256 色テーブルは AciColorTable へ移動した(呼び出しごとの再生成をやめた)。
+  static dwgColor(index: number) { // mathacad/model/property/AciColorTable.java
+    return AciColorTable.hex(index);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static dwgLineWeightToMm(lw: number) {
+    const m: Record<number, number> = {
+      0: 0,
+      1: 0.05,
+      2: 0.09,
+      3: 0.13,
+      4: 0.15,
+      5: 0.18,
+      6: 0.2,
+      7: 0.25,
+      8: 0.3,
+      9: 0.35,
+      10: 0.4,
+      11: 0.5,
+      12: 0.53,
+      13: 0.6,
+      14: 0.7,
+      15: 0.8,
+      16: 0.9,
+      17: 1.0,
+      18: 1.06,
+      19: 1.2,
+      20: 1.4,
+      21: 1.58,
+      22: 2.0,
+      23: 2.11
+    };
+    // 【修正 v0.90】DWG/DXF の線幅コードには 29=ByLayer / 30=ByBlock / 31=既定
+    // という特別値があり、未定義(-1)も含めて全て 0.25mm に潰していた。
+    // これらは EntityProperties の LW_BY_LAYER(-1) / LW_BY_BLOCK(-2) /
+    // LW_DEFAULT(-3) として返し、レイヤーの線幅にフォールバックできるようにする。
+    if (lw === 29 || lw === -1) return EntityProperties.LW_BY_LAYER;
+    if (lw === 30 || lw === -2) return EntityProperties.LW_BY_BLOCK;
+    if (lw === 31 || lw === -3) return EntityProperties.LW_DEFAULT;
+    if (lw < 0) return EntityProperties.LW_BY_LAYER;
+    return m[lw] !== undefined ? m[lw] : 0.25;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【0.319】ビューポート (CadViewport) も図形と同じ列に入れて返す (用紙空間のブロックの中身。finishDocument で振り分ける)
+  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number) {
+    const lwMm = this.dwgLineWeightToMm(lineweight);
+    // 【v0.90】DWG も ACI 番号のまま保持する (256=ByLayer / 0=ByBlock)
+    (entity as CadEntity)._props = EntityProperties.of(handle.toString(16), layerName, CadColor.byIndex(colorIndex), lineTypeName, lwMm);
+    return entity as CadEntity;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let pos = 0;
+    while (pos < data.length) {
+      if (pos + 2 > data.length) break;
+      const secSize = view.getUint16(pos, false);
+      pos += 2;
+      if (secSize === 2) break;
+      // 【バグ修正】secSize はファイル由来の 16bit 値で、実際に残っている
+      // データ長より大きいことがある。そのままだと下の do-while が
+      // data[pos++] で範囲外(undefined)を読み続け、0 とみなした値で
+      // ゴミのハンドルを objMap に登録してしまう。実データ長でクランプする。
+      const endPos = Math.min(pos - 2 + secSize, data.length);
+      // 【バグ修正 0.131】ハンドルと位置は「1バイト7ビットの可変長整数」の
+      // 差分として積み上げるが、以前は `r |= (b & 0x7F) << s` と 32bit の
+      // シフトで組み立てていた。5バイト目 (s=28) で上位ビットが符号ビットへ
+      // 食い込むため、2^32 を超えるハンドルを持つファイルでは値が負数に化ける。
+      // 0.119 で readHandle() を `<<8` から `*256` に直したのと全く同じ話で、
+      // ハンドル表側だけ手当てが漏れていた。この 2 つは「表のキー」と
+      // 「参照の解決先」なので、食い違うと参照が 1 つも引けなくなる
+      // (実測: pumping_station.dwg で 13,394 件中 13,267 件のキーが負数になり、
+      //  ブロック表もモデル空間も引けずに図面が真っ白になっていた。
+      //  オブジェクト自身が持つ自己ハンドルと突き合わせて確認済み)。
+      // 【変更 0.131】さらにハンドルは BigInt で積み上げる。実データに 2^53 を
+      // 超えるハンドルが存在し (pumping_station は中央値 1.7e19)、数値のままだと
+      // 別々のハンドルが同じ値に潰れて objMap のキーが衝突する。
+      // 位置(lastLoc)は展開後のオブジェクト節の中の位置なので数値のままでよい。
+      let lastHandle = 0n,
+        lastLoc = 0;
+      while (pos < endPos) {
+        let r: any = 0n,   // 【変更 0.294】BigInt と数を順に入れるので any
+          mulB = 1n,
+          b;
+        do {
+          b = data[pos++];
+          r += BigInt(b & 0x7F) * mulB;
+          mulB *= 128n;
+        } while (b & 0x80);
+        lastHandle += r;
+        r = 0;
+        let mul = 1;
+        do {
+          b = data[pos++];
+          r += (b & 0x7F) * mul;
+          mul *= 128;
+        } while (b & 0x80);
+        // 符号ビットは最終バイトの 0x40。その桁の重みは mul/2 になる。
+        if (b & 0x40) r = -(r - mul / 2);
+        lastLoc += r;
+        // 位置が負・非現実的な値になったら、そのチャンクは信用せず打ち切る
+        // (差分の積み上げなので、以降の値も連鎖して壊れているため)。
+        // ハンドルは BigInt なので大きさの制限は要らない。
+        if (!(lastHandle >= 0n && lastLoc >= 0 && lastLoc <= Number.MAX_SAFE_INTEGER)) break;
+        objMap.set(lastHandle, lastLoc);
+      }
+      // 【変更 0.131】以前は記録を読み終えた位置から 2 バイト進めていた。
+      // 記録がきれいに区切りで終わるファイルでは同じ結果になるが、
+      // 上の打ち切りに入った場合や記録が境界をまたいだ場合に、次のチャンクの
+      // 大きさを読む位置がずれる。チャンクの区切りで必ず同期し直す。
+      pos = endPos + 2; // CRC
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>) {
+    DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
+    const expanded = [...entities];
+    DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
+    DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+    const paperLayouts = [];
+    // 用紙サイズの推測 (Java側の inferPaperSize と同等のロジック)
+    const inferPaperSize = (frameBounds: Bounds2D | null) => {
+      if (!frameBounds) return [0, 0, 0];
+      const boundsW = frameBounds.width();
+      const boundsH = frameBounds.height();
+      const paperSizes = [
+        [1189, 841],
+        [841, 594],
+        [594, 420],
+        [420, 297],
+        [297, 210]
+      ];
+      const w = Math.max(boundsW, boundsH);
+      const h = Math.min(boundsW, boundsH);
+      let bestScore = Infinity;
+      let bestPaperW = 420,
+        bestPaperH = 297;
+      for (const size of paperSizes) {
+        const printableW = size[0] - 40;
+        const printableH = size[1] - 20;
+        const score = Math.abs(printableW - w) + Math.abs(printableH - h);
+        if (score < bestScore) {
+          bestScore = score;
+          bestPaperW = size[0];
+          bestPaperH = size[1];
+        }
+      }
+      if (boundsW >= boundsH) {
+        return [bestPaperW, bestPaperH, 0];
+      } else {
+        return [bestPaperH, bestPaperW, 0];
+      }
+    };
+    const entries = [];
+    // blocks に格納されている *Paper_Space 系のブロックからペーパースペースを構築
+    for (const [bName, blk] of Object.entries(blocks) as [string, any][]) {
+      if (!bName.toUpperCase().startsWith("*PAPER_SPACE")) continue;
+      const psEnts = [];
+      const viewports = [];
+      // エンティティとビューポートを振り分け
+      for (const e of blk.entities()) {
+        if (e instanceof CadViewport) {
+          // 【重大バグ修正】AutoCADが用紙空間に自動生成する「概要ページ
+          // ビューポート」(モデル空間ではなく用紙全体をそのまま映す特殊な
+          // 最初のビューポート)を除外する。以前はこれを通常のビューポートと
+          // 区別せず全て含めていたため、実データ(3D_Gas_station.dwg・
+          // Airport.dwg)で、この概要ビューポートのmodelCenter/modelHeightが
+          // 用紙側の値とほぼ完全に一致する(本来のモデル空間座標を表して
+          // いない)にも関わらずモデル空間全体をこの誤った基準で合成し、
+          // 「1点から放射状に広がる」視覚的破損を引き起こしていた。
+          // Java版のisOverallPageViewport()と同じ判定基準を移植する。
+          //
+          // 【重大バグ修正】さらに実データ(Little_Square.dwg)で、
+          // paperCenterが正確に(0,0)という明らかに異常な値になっている
+          // ビューポートを発見した。これは上記の「概要ページビューポート」
+          // とは異なるパターン(modelCenterとは全く一致しない)だが、
+          // paperHeight自体はmodelHeightと完全一致しており、用紙側の
+          // 位置情報が正しく読み取れていない(未初期化のままゼロになって
+          // いる)ことを示唆する。このようなビューポートも同様に除外しないと、
+          // モデル空間全体を用紙原点付近に誤って合成し、他の正当な
+          // ビューポートと重なって深刻な視覚的破損を引き起こす。
+          const hasZeroPaperCenter = e.paperCenter().x === 0 && e.paperCenter().y === 0 &&
+            Math.abs(e.paperHeight() - e.modelHeight()) < 0.001;
+          if (!DwgHelpers.isOverallPageViewport(e) && !hasZeroPaperCenter) {
+            viewports.push(e);
+          }
+        } else {
+          psEnts.push(e);
+        }
+      }
+      if (psEnts.length === 0 && viewports.length === 0) continue;
+      let frameBounds = null;
+      for (const e of psEnts) {
+        const b = e.bounds();
+        frameBounds = frameBounds ? frameBounds.expand(b) : b;
+      }
+      for (const v of viewports) {
+        const b = v.paperBounds();
+        frameBounds = frameBounds ? frameBounds.expand(b) : b;
+      }
+      if (!frameBounds) continue;
+      let paperW, paperH, plotRotation, tabOrder;
+      // 【変更 0.134】並び順とシート名を LAYOUT から取る。
+      // LAYOUT が見つからなかったブロックは、これまでどおり見つけた順で
+      // 後ろに並べる (10 万を足して、タブ順を持つものより必ず後にする)。
+      const li = layoutInfos ? layoutInfos.get(bName) : null;
+      tabOrder = li ? li.tab : (100000 + entries.length);
+      // 【変更 0.135】用紙の実寸と回転を LAYOUT の実測値から取る。
+      // 0.134 まではここで inferPaperSize() が「外接矩形に一番近い A 判」を
+      // 当て推量していた。実データでは外れることが多く、たとえば
+      // landscape_plan.dwg は 24×36inch (914.4×609.6mm) の図面なのに
+      // A4 (297×210) と推測していた。LAYOUT が無いブロック
+      // (タイトルブロック推定のフォールバックなど) は従来どおり推測を使う。
+      let plotInfo = null;
+      if (li && li.paperW > 0 && li.paperH > 0) {
+        paperW = li.paperW;
+        paperH = li.paperH;
+        plotRotation = li.plotRot || 0;
+        plotInfo = { units: li.units, margins: li.margins };
+      } else {
+        const inferred = inferPaperSize(frameBounds);
+        paperW = inferred[0];
+        paperH = inferred[1];
+        plotRotation = inferred[2];
+      }
+      entries.push({
+        tab: tabOrder,
+        seq: entries.length, // タブ順が同じときに順番がぶれないように
+        lay: new PaperLayout(psEnts, frameBounds, frameBounds, viewports,
+          paperW, paperH, plotRotation, li ? li.name : "", plotInfo)
+      });
+    }
+    // タブ順序でソートして追加
+    entries.sort((a, b) => (a.tab - b.tab) || (a.seq - b.seq));
+    for (const e of entries) {
+      paperLayouts.push(e.lay);
+    }
+    if (paperLayouts.length === 0) {
+      const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
+      if (fallback) paperLayouts.push(fallback);
+    }
+    // 【v0.91 重大バグ修正】ここで常に {"0": defaultLayer()} を渡していたため、
+    // DWG のレイヤー情報(色・線種・線幅・表示状態)が全て捨てられていた。
+    // パーサーが解析したレイヤー表があればそれを使う。
+    const layerTable = (layers && Object.keys(layers).length) ? layers : {
+      "0": CadLayer.defaultLayer()
+    };
+    // LAYER テーブルに載っていないレイヤー名をエンティティが参照している
+    // 場合(壊れたファイル・外部参照など)も、レイヤー表示/非表示 UI が
+    // 取りこぼさないよう既定値で登録しておく。
+    const regLayer = (e: CadEntity) => {
+      const ln = e && e._props ? e._props.layerName : null;
+      if (ln && !layerTable[ln]) {
+        layerTable[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true, "", -1.0);
+      }
+    };
+    for (const e of expanded) regLayer(e);
+    for (const pl of paperLayouts) {
+      for (const e of pl.entities()) regLayer(e);
+    }
+    return new CadDocument({}, layerTable, blocks, expanded, paperLayouts, {});
+  }
+}

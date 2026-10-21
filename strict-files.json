@@ -65,6 +65,13 @@
     "src/app/05-pdf-view.ts",
     "src/app/23-start.ts",
     "src/app/06-preview.ts",
-    "src/app/20-touch-ui.ts"
+    "src/app/20-touch-ui.ts",
+    "src/app/01-cad-parse.ts",
+    "src/cad-engine/06-dwg-base.ts",
+    "src/cad-engine/06-dwg-bits.ts",
+    "src/cad-engine/06-dwg-helpers.ts",
+    "src/cad-engine/06-dwg-2004.ts",
+    "src/cad-engine/06-dwg-2007.ts",
+    "src/cad-engine/06-dwg-2010.ts"
   ]
 }
