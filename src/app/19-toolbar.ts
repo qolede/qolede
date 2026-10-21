@@ -47,19 +47,19 @@ export function initToolbar() {
   const ts = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
   if (ts) ts.addEventListener('change', () => ToolbarSize.apply(Number(ts.value)));
 
-  document.getElementById('attr-toggle-btn').addEventListener('click', function() {
+  document.getElementById('attr-toggle-btn')!.addEventListener('click', function() {
     this.classList.toggle('active');
-    document.getElementById('overlay-attr').classList.toggle('show');
+    document.getElementById('overlay-attr')!.classList.toggle('show');
   });
-  document.getElementById('layer-toggle-btn').addEventListener('click', () => LayerPanel.toggle());
-  document.getElementById('fullscreen-btn').addEventListener('click', () => {
+  document.getElementById('layer-toggle-btn')!.addEventListener('click', () => LayerPanel.toggle());
+  document.getElementById('fullscreen-btn')!.addEventListener('click', () => {
     if (!document.fullscreenElement) document.body.requestFullscreen().catch(err => console.error(err));
     else document.exitFullscreen();
   });
 
   // ---- ツリー検索 ----
   const si = document.getElementById('tb-search') as HTMLInputElement;
-  const sc = document.getElementById('tb-search-clear');
+  const sc = document.getElementById('tb-search-clear')!;
   let composing = false;
   const run = () => {
     if (composing) return;
@@ -76,21 +76,21 @@ export function initToolbar() {
   const runDebounced = () => {
     if (composing) return;
     sc.style.display = si.value.length > 0 ? 'block' : 'none';
-    clearTimeout(filterTimer);
+    clearTimeout(filterTimer!);
     filterTimer = setTimeout(() => { if (TreeView.rootEl) TreeView.filter(si.value); }, 150);
   };
   si.addEventListener('compositionstart', () => { composing = true; });
-  si.addEventListener('compositionend', () => { composing = false; clearTimeout(filterTimer); run(); });
+  si.addEventListener('compositionend', () => { composing = false; clearTimeout(filterTimer!); run(); });
   si.addEventListener('input', runDebounced);
-  sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer); run(); si.focus(); });
+  sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer!); run(); si.focus(); });
   // ボタン本来のEnter/Space操作を、閲覧用ショートカットへ渡さない。
   sc.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
   });
 
   // ---- ◀▶ (矢印そのものだけがクリック対象) ----
-  document.getElementById('nav-prev').addEventListener('click', (e) => { e.stopPropagation(); navPrev(); });
-  document.getElementById('nav-next').addEventListener('click', (e) => { e.stopPropagation(); navNext(); });
+  document.getElementById('nav-prev')!.addEventListener('click', (e) => { e.stopPropagation(); navPrev(); });
+  document.getElementById('nav-next')!.addEventListener('click', (e) => { e.stopPropagation(); navNext(); });
 }
 
 // =================================================================================================
