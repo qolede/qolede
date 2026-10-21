@@ -300,7 +300,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (ind.firstLeft !== ind.left) el.style.textIndent = u(ind.firstLeft - ind.left);
     }
     const fd = feedMm(p.feed);   // 【追加 0.261】段落の改行幅
-    if (fd !== null) el.style.lineHeight = fd.toFixed(2) + 'mm';
+    if (fd !== null) { el.style.lineHeight = fd.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', fd.toFixed(2) + 'mm'); }   // 【変更 0.393】--jtd-plh: 段落の中の文字の行の高さの上限 (CSS)
     // 【追加 0.261】罫線の枠の中の 1 列の行 (段落に戻した行) の罫線
     if (p.rule && p.rule.lines) {
       el.classList.add('jtd-ruled');
@@ -369,7 +369,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
     // 【追加 0.351】LineMark の行で改行するとき (fm.blocks.lineMark) は、段落の中で自分では折り返さず (CSS の .jtd-lm)、
     // 一太郎が折り返した所 (lineBreak) でだけ改行する。2 行目からのタブの桁は、字下げの左端から数え直す
-    if (useLineMark) el.classList.add('jtd-lm');
+    if (useLineMark && !p.free) el.classList.add('jtd-lm');   // 【変更 0.393】LineMark の行が届かない段落は折り返す
     const leftCol = ind && ind.left ? (ind.mm ? (tabPitch ? Math.round(ind.left / 100 / (tabPitch / 2)) : 0) : ind.left) : 0;
     for (const r of runs) {
       if (r.lineBreak) { if (useLineMark) { el.appendChild(h('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
@@ -590,16 +590,24 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     parts.push(mk(cur));
     return parts;
   };
+  // 【追加 0.393】改ページ (000C)。段組の用紙では次の段へ送る (一太郎の改段と同じ。最後の段なら次の用紙)。続けて 2 つあれば 2 段送る。
+  // 今の段が空のときの 1 つ目は送らない (段・用紙の頭での改ページで空の段を作らない)。段組でない用紙は今までどおり次の用紙へ 1 回だけ。
+  // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/claude_repro/解析知見.md の 1
+  const breakBefore = (b: JtdxBlock) => {
+    if (!b.pageBreakBefore) return;
+    if (!page.cols) { if (page.n || page.ci) { newPage(); keep = []; } return; }
+    for (let k = 0; k < (b.pageBreaks || 1); k++) if (k || page.n) { nextColumn(); keep = []; }
+  };
   const fFlow = async (blocks: JtdxBlock[]) => {
     for (const b of blocks) {
       if (stale && stale()) return false;
       if (b.type === 'table') {
         // 【追加 0.280】表の直前の明示改ページ (コードレビュー_0279 の Codex R3。段落と同じ条件)
-        if (b.pageBreakBefore && (page.n || page.ci)) { newPage(); keep = []; }
+        breakBefore(b);   // 【変更 0.393】段組なら次の段へ
         fPlaceTable(fTable(b));
       }
       else {
-        if (b.pageBreakBefore && (page.n || page.ci)) { newPage(); keep = []; }   // 【変更 0.273】2 段目以降にいるときも
+        breakBefore(b);   // 【変更 0.273】2 段目以降にいるときも (0.393 段組なら次の段へ)
         for (const part of lineParts(b)) {   // 【変更 0.351】LineMark の行ごと
           const el = fParaEl(part);
           place(el);

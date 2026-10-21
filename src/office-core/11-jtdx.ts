@@ -28,8 +28,9 @@ export interface JtdxRowLines { verticals: [number, boolean, boolean, number, nu
 export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; }
 export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
-interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; boxed?: boolean; rule?: JtdxRow | null; }
-export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; }
+// 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
+interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
+export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }
 export type JtdxBlock = JtdxPara | JtdxTable;
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
@@ -368,41 +369,47 @@ export const JtdX = (() => {
   //   本文の字数 N に対して、ちょうど N + 17 に届いたものだけを使う (1,454 文書のうち約 9 割)。途中で本文を越える・届かない・
   //   0 以下の差分が出たものは使わない。ヘッダーの最後の 3 つの BE32 (A・B・C) の A − C が 3 の文書は、後半の本文の位置が
   //   数十字ずれる例がある (round35) ので使わない
+  //   【変更 0.393】A − C は見ない。A − C が 3 でも、合計が N + 17 にちょうど届く文書は使う (round36 で「後半が −1 ずれる」とされた
+  //   文書Pは、round37 で表の行の終わり (000E) の数え漏れだったと取り消された)。
+  //   また、A より前で 0 以下の差分が出て止まったときは、そこまでの行 (A より前の行) だけを使う。A より前の行の位置のずれは、
+  //   round36・37 の 20 文書でどれも 0 だった。使った行より後ろの本文は、今までどおり Qolédé が折り返す (段落の free)。
+  //   返り値の end は、行の始まりを使える本文の範囲の終わり (本文のコード単位の番号)。
+  //   一太郎文書ファイル解析フォルダの analysis_result/z_drive/claude_repro/解析知見.md の 3
   const LINEMARK_HEADERS: Record<number, number> = { 0x0802: 10, 0x0900: 14, 0x0901: 14, 0x0902: 14, 0x0903: 14, 0x0905: 18, 0x0906: 18, 0x0908: 18, 0x0909: 18, 0x090b: 18, 0x090d: 18, 0x090e: 18, 0x0912: 18, 0x0913: 18 };
-  function lineStarts(b: Uint8Array | null | undefined, bodyUnits: number): number[] | null {
+  function lineStarts(b: Uint8Array | null | undefined, bodyUnits: number): { starts: number[]; end: number } | null {
     if (!b || b.length < 2) return null;
     const tag = be16(b, 0);
     if (tag === null) return null;
     const head = LINEMARK_HEADERS[tag];
     if (head === undefined || b.length < head || (b.length - head) % 4) return null;
-    if (head >= 14) {
-      const a = be32(b, head - 12), c = be32(b, head - 4);
-      if (a === null || c === null || a - c !== 1) return null;
-    }
+    const a = head >= 14 ? be32(b, head - 12) : null;   // A (10 バイトの形式には無い)
     const limit = bodyUnits + 17, starts: number[] = [];
     let unit = 16;
     for (let at = head; at + 4 <= b.length && unit < limit; at += 4) {
       let d = be16(b, at) ?? 0;
       if (d & 0x8000) d -= 0x10000;
-      if (d <= 0 || unit + d > limit) return null;
+      if (unit + d > limit) return null;
+      if (d <= 0) return a !== null && starts.length >= 2 && (at - head) / 4 <= a ? { starts, end: unit - 16 } : null;   // A より前で止まった
       starts.push(unit - 16);
       unit += d;
     }
-    return unit === limit && starts.length ? starts : null;
+    return unit === limit && starts.length ? { starts, end: unit - 16 } : null;
   }
   // ブロック: { type: 'paragraph', align, indent, pageBreakBefore, runs: [{ text, style, ruby, inline, anchor? }] }
   //           { type: 'table', width, rows: [{ x0, rules, ruled, cells: [{ left, right, paragraphs }] }] }
   // run の anchor は本文の U+0002 (図・枠の目印) の通し番号
-  function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | null, breaks?: number[] | null): JtdxBlocks {
+  function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | null, lm?: { starts: number[]; end: number } | null): JtdxBlocks {
     const tokens = tokenize(units);
     // 【追加 0.351】LineMark の行の始まり。段落の途中に来たら、次の文字の前に改行の印 (lineBreak) を入れる
-    let bi = 0, breakPending = false;
+    // 【変更 0.393】lm.end より後ろの字がある段落は free (Qolédé が折り返す)。lastUnit: 今の段落の最後の字の位置
+    const breaks = lm ? lm.starts : null;
+    let bi = 0, breakPending = false, lastUnit = -1;
     const passBreaks = (u: number) => { if (!breaks) return; while (bi < breaks.length && breaks[bi] <= u) { breakPending = true; bi++; } };
     const blocks: JtdxBlocks = [];
     const newPara = (): JtdxPara => ({ type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore: false, runs: [] });   // 【変更 0.261】feed: 改行幅
     let para = newPara();
     let align = 'left', indent: JtdxIndent | null = null, feed: JtdxFeed | null = null, paraAlign: string | null = null, paraFmt: [JtdxIndent | null, JtdxFeed | null] | null = null;
-    let table: JtdxTable | null = null, row: JtdxRow | null = null, pageBreak = false, anchors = 0;
+    let table: JtdxTable | null = null, row: JtdxRow | null = null, pageBreak = 0, anchors = 0;   // 【変更 0.393】pageBreak: 続けて来た改ページの数
     // 【追加 0.262】タブの間隔 (mm)。行ヘッダの TLV 0x2A = [単位 (1 = 1/100 mm), 個数, (種類, 位置) × 個数]。
     // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
     // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
@@ -412,6 +419,7 @@ export const JtdX = (() => {
       let k = 0;
       for (const ch of s) {
         passBreaks(start + k);
+        lastUnit = start + k;
         if (breakPending) { breakPending = false; if (para.runs.length) para.runs.push({ text: '', style: {}, ruby: null, inline: false, lineBreak: true }); }
         const st = styleAt(start + k);
         const last = para.runs[para.runs.length - 1];
@@ -424,12 +432,13 @@ export const JtdX = (() => {
     // 【追加 0.280】表を作るときに、その前の明示改ページを表に持たせる (コードレビュー_0279 の Codex R3)。
     // 0.279 までは改ページを表の外の段落に付けるときにしか使わなかったので、表の直前の改ページが表の後の段落へ移っていた
     const newTable = () => {
-      const t: JtdxTable = { type: 'table', width: 0, rows: [], pageBreakBefore: pageBreak };
-      pageBreak = false;
+      const t: JtdxTable = { type: 'table', width: 0, rows: [], pageBreakBefore: pageBreak > 0 };
+      if (pageBreak > 1) t.pageBreaks = pageBreak;
+      pageBreak = 0;
       return t;
     };
     function pushTable(t: JtdxTable) {
-      if (!t.rows.length) { if (t.pageBreakBefore) pageBreak = true; return; }   // 【追加 0.280】空の表なら改ページを次へ
+      if (!t.rows.length) { if (t.pageBreakBefore) pageBreak += t.pageBreaks || 1; return; }   // 【追加 0.280】空の表なら改ページを次へ
       // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
       if (t.rows.every((r) => r.cells.length <= 1)) {
         const from = blocks.length;
@@ -440,7 +449,7 @@ export const JtdX = (() => {
             c.paragraphs.forEach((p, k) => blocks.push(Object.assign(p, { boxed: r.ruled, feed: p.feed || r.feed, rule: k ? null : r })));
           }
         // 【追加 0.280】表の改ページは、戻した最初の段落に付ける
-        if (t.pageBreakBefore) { if (blocks.length > from) blocks[from].pageBreakBefore = true; else pageBreak = true; }
+        if (t.pageBreakBefore) { if (blocks.length > from) Object.assign(blocks[from], { pageBreakBefore: true }, t.pageBreaks ? { pageBreaks: t.pageBreaks } : {}); else pageBreak += t.pageBreaks || 1; }
         return;
       }
       blocks.push(t);
@@ -458,6 +467,7 @@ export const JtdX = (() => {
       if (!force && !para.runs.length) return;
       const p = para;
       para = newPara();
+      if (lm && lastUnit >= lm.end) p.free = true;   // 【追加 0.393】
       p.align = paraAlign !== null ? paraAlign : align;
       paraAlign = null;
       [p.indent, p.feed] = paraFmt || [indent, feed];   // 【変更 0.261】改行幅も
@@ -468,8 +478,9 @@ export const JtdX = (() => {
         if (cell) { cell.paragraphs.push(p); return; }
       }
       if (table) closeTable();
-      p.pageBreakBefore = pageBreak;
-      pageBreak = false;
+      p.pageBreakBefore = pageBreak > 0;
+      if (pageBreak > 1) p.pageBreaks = pageBreak;
+      pageBreak = 0;
       blocks.push(p);
     }
     function closeRow() {
@@ -543,7 +554,7 @@ export const JtdX = (() => {
           resetLineState();
         } else if (t.code === PAGE_BREAK) {
           flushPara(false);
-          if (!row) { closeTable(); pageBreak = true; }
+          if (!row) { closeTable(); pageBreak++; }
         } else if (t.code === 0x0000) {
           closeRow();
           closeTable();
@@ -571,7 +582,7 @@ export const JtdX = (() => {
       for (const s of styleSpans(p.style, p.units.length, off)) spans.push(s);
       off += p.units.length;
     }
-    let breaks: number[] | null = null;
+    let breaks: { starts: number[]; end: number } | null = null;
     try { breaks = lineStarts(lineMark, d.units.length); } catch (e) { console.warn('一太郎の LineMark:', e); breaks = null; }
     return buildBlocks(d.units, styleMap(spans), breaks);
   }
@@ -667,7 +678,8 @@ export const JtdX = (() => {
     if (s.pageNumber && s.pageStart !== undefined && Math.abs(s.pageStart) < 100000) s.pageNumber.start = s.pageStart;   // 【追加 0.273】
     return {
       paperMm: [w, h], marginsMm: [t, bo, l, r],
-      charsPerLine: Math.min(400, Math.max(4, s.halfChars >> 1)),   // 段組のときは 1 段の字数
+      // 【変更 0.393】半角の字数 ÷ 2 を切り捨てない (103 半角 = 51.5 字)。round41 で、奇数の文書の PDF の字送りが半字を残した方に合った
+      charsPerLine: Math.min(400, Math.max(4, s.halfChars / 2)),   // 段組のときは 1 段の字数
       linesPerPage: Math.min(400, Math.max(2, s.lines)),
       fontPt,
       columns, colGapMm,   // 【追加 0.273】
