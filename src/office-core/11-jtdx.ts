@@ -68,7 +68,7 @@ export const JtdX = (() => {
     if (b.length < 20 || ascii(b, 0, 8) !== 'SsmgV.01') return null;
     const subCount = be32(b, 8), blockSize = be32(b, 12), blockCount = be32(b, 16);
     if (!blockSize || !subCount || subCount > 4096) return null;
-    const dir = 20 + blockSize * blockCount;
+    const dir = 20 + blockSize * blockCount!;
     if (dir > b.length) return null;
     // 【変更 0.280】宣言の長さだけを先に確保して、要る分だけ写す (コードレビュー_0279 の Codex R1)。
     // 0.279 までは、指されたブロックを全部つないでから切っていたので、同じブロックを何度も指す細工した文書で、
@@ -89,8 +89,8 @@ export const JtdX = (() => {
       let w = 0;
       for (let k = 0; k < n && w < len; k++) {
         const id = be32(b, o + 20 + k * 4);
-        if (id >= blockCount) return null;
-        const st = 20 + id * blockSize;
+        if (id! >= blockCount!) return null;
+        const st = 20 + id! * blockSize;
         const part = b.subarray(st, Math.min(st + blockSize, st + (len - w), b.length));
         buf.set(part, w);
         w += part.length;
@@ -110,13 +110,13 @@ export const JtdX = (() => {
       const end = Math.min(n * 2, d.length & ~1);
       return { units: toUnits(d.subarray(0, end)), style: d.subarray(end) };
     };
-    if (head.length >= 12 && ascii(head, 0, 8) === 'TextV.01') return [piece(head.subarray(12), be32(head, 8))];
+    if (head.length >= 12 && ascii(head, 0, 8) === 'TextV.01') return [piece(head.subarray(12), be32(head, 8)!)];
     if (head.length >= 12 && ascii(head, 0, 8) === 'QLSTV.01') {
       const count = be32(head, 8), out: { units: Uint16Array; style: Uint8Array }[] = [];
       // 【追加 0.280】同じサブストリームを何度も指しても、本文の合計は入力の 8 倍 (少なくとも 1 MB) まで (Codex R1)
       const limit = Math.max(b.length * 8, 1 << 20);
       let total = 0;
-      for (let k = 0; k < count; k++) {
+      for (let k = 0; k < count!; k++) {
         const n = be32(head, 12 + k * 8), si = be32(head, 16 + k * 8);
         if (n === null || si === null || !subs[si]) break;
         total += Math.min(n * 2, subs[si].length);
@@ -216,19 +216,19 @@ export const JtdX = (() => {
     if (flagOn(flags, 26)) s.bold = true;
     if (flagOn(flags, 28)) s.italic = true;
     const size = g(2);
-    if (size > 0) s.sizePt = Math.round((size / 35.2778) * 2) / 2;
+    if (size! > 0) s.sizePt = Math.round((size! / 35.2778) * 2) / 2;
     const font = g(3);   // 【追加 0.261】書体の番号 (/Font の項目の番号)
     if (font !== null && font !== 0xffff) s.font = font;
     const ul = g(13);
-    if (ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
+    if (ul! > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul!;
     const col = g(15);
     if (col !== null && col !== 0xffffffff && col !== 0) {
       const hex = (v: number) => v.toString(16).padStart(2, '0');
-      s.color = '#' + hex(col & 255) + hex((col >>> 8) & 255) + hex((col >>> 16) & 255);
+      s.color = '#' + hex(col! & 255) + hex((col! >>> 8) & 255) + hex((col! >>> 16) & 255);
     }
     const bl = g(19);
     if (bl !== null && flags & ATTR_BASELINE) {
-      const v = bl & 0x8000 ? (bl & 0xffff) - 0x10000 : bl & 0xffff;
+      const v = bl! & 0x8000 ? (bl! & 0xffff) - 0x10000 : bl! & 0xffff;
       if (v) s.baseline = v;
     }
     if (flags & ATTR_ON && ((flags >>> 24) & 3) >= 2) s.emphasis = ((flags >>> 24) & 3) === 2 ? 'over' : 'under';
@@ -323,7 +323,7 @@ export const JtdX = (() => {
   //   id 1 縦罫の上半分、2 下半分、3 行の中央の横罫、8 行の下の横罫。2〜16 のほかは種類 1 (細線)。
   //   v0 は TLV の値の先頭の本文の位置 (ezpzfile-jtd の doc.rs の rule_kinds)
   function ruleKinds(at: (unit: number) => JtdxRawStyle | null, v0: number, n: number): JtdxRuleKind[] {
-    const get = (u: number, id: number) => { const m = at(u), k = m && m.get(id); return k >= 2 && k <= 16 ? k : 0; };
+    const get = (u: number, id: number) => { const m = at(u), k = (m && m.get(id)) as number; return k >= 2 && k <= 16 ? k : 0; };
     const out: JtdxRuleKind[] = [];
     for (let i = 3; i + 1 < n;) {
       const full = i + 3 < n, u = v0 + i;
@@ -414,11 +414,11 @@ export const JtdX = (() => {
       let k = 0;
       for (const ch of s) {
         passBreaks(start + k);
-        if (breakPending) { breakPending = false; if (para.runs.length) para.runs.push({ text: '', style: {}, ruby: null, inline: false, lineBreak: true }); }
+        if (breakPending) { breakPending = false; if (para.runs!.length) para.runs!.push({ text: '', style: {}, ruby: null, inline: false, lineBreak: true }); }
         const st = styleAt(start + k);
-        const last = para.runs[para.runs.length - 1];
+        const last = para.runs![para.runs!.length - 1];
         if (last && !last.inline && !last.ruby && !last.lineBreak && sameLook(last.style, st)) last.text += ch;   // 【変更 0.351】改行の印にはつながない
-        else para.runs.push({ text: ch, style: st, ruby: null, inline: false });
+        else para.runs!.push({ text: ch, style: st, ruby: null, inline: false });
         k += ch.length;
       }
     }
@@ -431,11 +431,11 @@ export const JtdX = (() => {
       return t;
     };
     function pushTable(t: JtdxBlock) {
-      if (!t.rows.length) { if (t.pageBreakBefore) pageBreak = true; return; }   // 【追加 0.280】空の表なら改ページを次へ
+      if (!t.rows!.length) { if (t.pageBreakBefore) pageBreak = true; return; }   // 【追加 0.280】空の表なら改ページを次へ
       // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
-      if (t.rows.every((r) => r.cells.length <= 1)) {
+      if (t.rows!.every((r) => r.cells.length <= 1)) {
         const from = blocks.length;
-        for (const r of t.rows)
+        for (const r of t.rows!)
           for (const c of r.cells) {
             // 【変更 0.261】行の改行幅と罫線 (rule) を段落に移す。罫線は行の最初の段落に引く
             if (!c.paragraphs.length) blocks.push(Object.assign(newPara(), { boxed: r.ruled, feed: r.feed, rule: r }));
@@ -449,7 +449,7 @@ export const JtdX = (() => {
     }
     function closeTable() {
       if (row) {
-        if (row.cells.length) (table = table || newTable()).rows.push(row);
+        if (row.cells.length) (table = table || newTable()).rows!.push(row);
         row = null;
       }
       if (table) pushTable(table);
@@ -457,7 +457,7 @@ export const JtdX = (() => {
     }
     function flushPara(force: boolean) {
       breakPending = false;   // 【追加 0.351】段落の始まりは行の始まり
-      if (!force && !para.runs.length) return;
+      if (!force && !para.runs!.length) return;
       const p = para;
       para = newPara();
       p.align = paraAlign !== null ? paraAlign : align;
@@ -477,7 +477,7 @@ export const JtdX = (() => {
     function closeRow() {
       flushPara(false);
       if (row) {
-        if (row.cells.length) (table = table || newTable()).rows.push(row);
+        if (row.cells.length) (table = table || newTable()).rows!.push(row);
         row = null;
       }
     }
@@ -485,14 +485,14 @@ export const JtdX = (() => {
       if (t.kind !== 'text') passBreaks(t.start);   // 【追加 0.351】
       if (t.kind === 'record' && t.cls === 0x0010) {
         let a = 'left', ind: JtdxIndent | null = null, fd: JtdxFeed | null = null, rowSpec: number | null = null, rr: ReturnType<typeof parseRules> | null = null, kinds: JtdxRuleKind[] | null = null;
-        for (const { tag, at: va, values } of paraTlv(t.payload)) {
+        for (const { tag, at: va, values } of paraTlv(t.payload!)) {
           if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
           else if (tag === 0x26) ind = indentFromTlv(values);
           else if (tag === 0x24) a = ['left', 'center', 'right'][values[0] || 0] || 'other';
           else if (tag === 0x8f) { rowSpec = values[0]; rr = parseRules(values); kinds = ruleKinds(at, t.start + 3 + va, values.length); }   // 【変更 0.261】線種も
           else if (tag === 0x2a && tabMm === null && values[0] === 1 && values[1] > 0 && values[3] > 0) tabMm = values[3] / 100;   // 【追加 0.262】タブ位置
         }
-        if (rowSpec === null && !row && para.runs.length) {
+        if (rowSpec === null && !row && para.runs!.length) {
           // 行の途中の行ヘッダ: 段落は続き、新しい状態は次の行から
           if (paraAlign === null) paraAlign = align;
           if (paraFmt === null) paraFmt = [indent, feed];
@@ -505,10 +505,10 @@ export const JtdX = (() => {
         if (rowSpec !== null) {
           closeRow();
           table = table || newTable();
-          table.width = Math.max(table.width, rowSpec);
-          row = { cells: [], x0: rr.x0, rules: rr.rules, width: rowSpec, feed: fd, ruled: false, lines: null };   // 【変更 0.261】width・feed・lines
+          table.width = Math.max(table.width!, rowSpec);
+          row = { cells: [], x0: rr!.x0, rules: rr!.rules, width: rowSpec, feed: fd, ruled: false, lines: null };   // 【変更 0.261】width・feed・lines
           row.ruled = ruled(row);
-          row.lines = rowLines(rr.x0, rr.rules, kinds);
+          row.lines = rowLines(rr!.x0, rr!.rules, kinds);
         } else if (!row && table) closeTable();
         align = a;
         indent = ind;
@@ -516,23 +516,23 @@ export const JtdX = (() => {
       } else if (t.kind === 'record' && t.cls === 0x0030) {
         flushPara(false);
         row = row || { cells: [], x0: 0, rules: [], ruled: false, feed: null, lines: null };
-        row.cells.push({ left: t.payload[1] || 0, right: t.payload[2] || 0, paragraphs: [] });
+        row.cells.push({ left: t.payload![1] || 0, right: t.payload![2] || 0, paragraphs: [] });
       } else if (t.kind === 'record' && t.cls === 0x0020) {
         closeRow();
         closeTable();
       } else if (t.kind === 'text') {
-        pushText(t.start, t.text);
+        pushText(t.start, t.text!);
       } else if (t.kind === 'inline') {
-        const kind = inlineKind(t.a, t.b);
+        const kind = inlineKind(t.a!, t.b!);
         if (kind === 'visible') {
-          t.text.split('\x02').forEach((part, j) => {
-            if (j > 0) para.runs.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
+          t.text!.split('\x02').forEach((part, j) => {
+            if (j > 0) para.runs!.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
             const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
-            if (text) para.runs.push({ text, style: styleAt(t.textStart), ruby: null, inline: true });
+            if (text) para.runs!.push({ text, style: styleAt(t.textStart!), ruby: null, inline: true });
           });
         } else if (kind === 'ruby') {
-          const last = para.runs[para.runs.length - 1];
-          if (last && last.anchor === undefined && !last.lineBreak) last.ruby = t.text;   // 【変更 0.351】改行の印にはルビを付けない
+          const last = para.runs![para.runs!.length - 1];
+          if (last && last.anchor === undefined && !last.lineBreak) last.ruby = t.text!;   // 【変更 0.351】改行の印にはルビを付けない
         }
       } else if (t.kind === 'ctrl') {
         if (t.code === PARA_END) {
@@ -555,7 +555,7 @@ export const JtdX = (() => {
     flushPara(false);
     closeRow();
     closeTable();
-    const isEmpty = (p: JtdxBlock) => p.runs.every((r) => !r.text && r.anchor === undefined);
+    const isEmpty = (p: JtdxBlock) => p.runs!.every((r) => !r.text && r.anchor === undefined);
     while (blocks.length > 1 && blocks[blocks.length - 1].type === 'paragraph' && isEmpty(blocks[blocks.length - 1])) blocks.pop();
     if (!blocks.length) blocks.push(newPara());
     blocks.tabMm = tabMm;   // 【追加 0.262】
@@ -581,10 +581,10 @@ export const JtdX = (() => {
   //   レコード 1001 用紙・1002 余白・100B 字数・100D 行数・1006 文字の大きさ。既定値と違う項目だけがマスク付きで入っている
   function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     if (!b || b.length < 10 || b[0] !== 0 || b[1] !== 1 || b[2] !== 0 || b[3] !== 2 || b[4] !== 0x10 || b[5] !== 0) return null;
-    const end = Math.min(10 + be32(b, 6), b.length);
+    const end = Math.min(10 + be32(b, 6)!, b.length);
     const recs: [number, Uint8Array][] = [];
     for (let i = 10; i + 4 <= end;) {
-      const tag = be16(b, i), len = be16(b, i + 2);
+      const tag = be16(b, i)!, len = be16(b, i + 2)!;
       recs.push([tag, b.subarray(i + 4, Math.min(i + 4 + len, end))]);
       i += 4 + len;
     }
@@ -599,8 +599,8 @@ export const JtdX = (() => {
         if (!(mask & (1 << bit))) continue;
         const sz = sizes[bit];
         if (sz === 1) f[bit] = p[i];
-        else if (sz === 2) f[bit] = be16(p, i);
-        else if (sz === 4) f[bit] = be32(p, i);
+        else if (sz === 2) f[bit] = be16(p, i)!;
+        else if (sz === 4) f[bit] = be32(p, i)!;
         else return null;
         if (f[bit] === undefined || f[bit] === null) return null;
         i += sz;
@@ -640,11 +640,11 @@ export const JtdX = (() => {
         // ビット 0・1 だけを読む (jtd_ezpz.js の 0.260 の後の修正)。0.260 は読めずに既定の 40 行にしていた
         if (p.length && p[0] & 2) {
           const v = be16(p, p[0] & 1 ? 2 : 1);
-          if (v > 0) s.lines = v;
+          if (v! > 0) s.lines = v!;
         }
       } else if (tag === 0x1006 && p.length && p[0] & 1) {
         const v = be32(p, 1);
-        if (v > 0) s.font = v;
+        if (v! > 0) s.font = v!;
       } else if (tag === 0x3106 && p.length >= 3) {
         // 【追加 0.267】ページ番号。03 00 の後にマスク: bit0 u8 = 出す (1)、bit1 u8 = 揃え (推測)、bit3 u16 = 用紙の下端からの距離 1/100 mm。
         // 一太郎文書ファイル解析フォルダの 解析_ページ番号.md (sample のページ番号の出る 3 文書だけが 03 00 09 01 07 08)
@@ -691,7 +691,7 @@ export const JtdX = (() => {
   function fonts(b: Uint8Array | null | undefined): Map<number, string> {
     const out = new Map<number, string>();
     if (!b || b.length < 10 || ascii(b, 0, 8) !== 'FontV.01') return out;
-    const count = be16(b, 8);
+    const count = be16(b, 8)!;
     let o = 10;
     const readZ = () => {
       let s = '';
@@ -699,7 +699,7 @@ export const JtdX = (() => {
       return s;
     };
     for (let k = 0; k < Math.min(count, 256) && o + 30 <= b.length; k++) {
-      const idx = be16(b, o);
+      const idx = be16(b, o)!;
       o += 30;
       const name = readZ();
       o += 12;

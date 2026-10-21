@@ -41,7 +41,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const vert = !!(ps && ps.vertical && fm && !fm.blocks.some(b => b.type === 'table'));
   const innerH = paperH - padT - padB;
   const nCols = ps && ps.columns > 1 && !vert ? ps.columns : 1;
-  const colGapPx = nCols > 1 ? ps.colGapMm * MM : 0;
+  const colGapPx = nCols > 1 ? ps!.colGapMm * MM : 0;
   const colW = (innerW - colGapPx * (nCols - 1)) / nCols;
   const textWMm = !ps ? 0 : vert ? ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]
     : (ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] - (nCols > 1 ? ps.colGapMm * (nCols - 1) : 0)) / nCols;   // 1 行の長さ (mm)
@@ -85,7 +85,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     (sheetNote ? ' ' + sheetNote : '') +   // 【追加 0.253】
     (model.warnings.length ? ' ' + model.warnings.join(' ') : ''));
   host.appendChild(note);
-  let page: JtdPage = null;
+  let page: JtdPage = null!;   // 最初の newPage で入れる
   let pageCols = nCols;   // 【追加 0.273】これから作る用紙の段数
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
   const newPage = () => {
@@ -102,8 +102,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const ls = textWMm / ps.charsPerLine * 0.99 - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅
       if (Math.abs(ls) < 3) pg.style.setProperty('--jtd-ls', (ls / (ps.fontPt * 25.4 / 72)).toFixed(4) + 'em');   // 【変更 0.282】文字の大きさに比例 (em)   // 半角の文字はこの半分 (CSS の .jtd-h)
       // 【追加 0.262】タブの間隔。文書にタブ位置の一覧があればその間隔、無ければ標準の文字の大きさの 4 字分
-      const tab = fm.blocks && fm.blocks.tabMm > 0 ? fm.blocks.tabMm : ps.fontPt * 25.4 / 72 * 4;
-      pg.style.setProperty('--jtd-tab', tab.toFixed(2) + 'mm');
+      const tab = fm!.blocks && fm!.blocks.tabMm! > 0 ? fm!.blocks.tabMm : ps.fontPt * 25.4 / 72 * 4;
+      pg.style.setProperty('--jtd-tab', tab!.toFixed(2) + 'mm');
     }
     const body = h('div', 'ofd-body');
     pg.appendChild(body);
@@ -146,13 +146,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   const paraEl = (para: JtdBlock, cls?: string) => {
     const el = h('p', cls ? 'ofd-p ' + cls : 'ofd-p');
-    for (const it of para.items) {
+    for (const it of para.items!) {
       if (it.rt !== undefined) {
         const r = h('ruby');
-        r.appendChild(document.createTextNode(it.base));
+        r.appendChild(document.createTextNode(it.base!));
         r.appendChild(h('rt', null, it.rt));
         el.appendChild(r);
-      } else el.appendChild(document.createTextNode(it.text));
+      } else el.appendChild(document.createTextNode(it.text!));
     }
     if (!el.firstChild || !el.textContent) el.textContent = '​';
     return el;
@@ -220,7 +220,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     let table = tableEl();
     page.body.appendChild(table);
     let rows = 0;
-    for (const r of tb.rows) {
+    for (const r of tb.rows!) {
       const tr = rowEl(r);
       table.appendChild(tr);
       if (over() && (rows || page.n)) {
@@ -248,13 +248,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (urls) urls.push(u);
       urlOf.set(im, u);
     }
-    return urlOf.get(im);
+    return urlOf.get(im)!;
   };
   // 【追加 0.254】本文の参照位置の画像。幅は読み取った寸法 (0.01mm)、縦横比は画像どおり。組の中は枠の x の順に横に並べ、
   // 合計の幅が用紙の幅 (余白の内側 642px) を超えるときは同じ割合で縮める。結び付いていない参照は出さない
   const byAnchor = new Map<number, JtdImage>(model.images.filter(im => im.placement).map(im => [im.placement.anchorByte, im]));
   const anchorRow = (b: JtdBlock) => {
-    const ims = b.anchors.map(t => byAnchor.get(t.byteStart)).filter(Boolean).sort((a, c) => a.placement.x - c.placement.x);
+    const ims = b.anchors!.map(t => byAnchor.get(t.byteStart!)).filter((x): x is JtdImage => !!x).sort((a, c) => a.placement.x - c.placement.x);
     if (!ims.length) return null;
     if (urls && urls.closed) return null;
     const gap = 12;
@@ -280,14 +280,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.263】タブの桁。tabPitch = 1 字の字送り (mm。--jtd-ls と同じく 1% 詰め)、tabCols = タブ位置の間隔 (半角の桁)。
   // 文書にタブ位置の一覧 (0x2A) があればその間隔を桁に直し、無ければ 4 字 (8 桁)
   const tabPitch = ps ? textWMm / ps.charsPerLine * 0.99 : null;   // 【変更 0.273】段組のときは 1 段の幅
-  const tabCols = tabPitch && fm.blocks && fm.blocks.tabMm > 0 ? Math.max(1, Math.round(fm.blocks.tabMm / (tabPitch / 2))) : 8;
+  const tabCols = tabPitch && fm!.blocks && fm!.blocks.tabMm! > 0 ? Math.max(1, Math.round(fm!.blocks.tabMm! / (tabPitch / 2))) : 8;
   // 【追加 0.351】LineMark の行で改行するか。縦書きの文書では使わない (N_A4TT3_23_28_10.JTD は縦書きの 3 段組で、一太郎の 1 行は
   // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
   const useLineMark = !!(fm && fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical));   // 表があって横書きで組む縦書きの文書も
   const fParaEl = (p: JtdxBlock) => {
     const el: JtdRuledEl = h('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
-    const ind: JtdxIndent | null = p.indent;
+    const ind: JtdxIndent | null | undefined = p.indent;
     if (ind) {
       const u = (v: number) => ind.mm ? v / 100 + 'mm' : v / 2 + 'em';
       if (ind.left) el.style.paddingInlineStart = u(ind.left);   // 【変更 0.275】行の始まりの側 (横書きは左、縦書きは上)
@@ -312,7 +312,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // タブは一太郎のタブ位置の mm (タブ位置の一覧の間隔 ÷ 桁数 × 桁) まで進む。一太郎の 1 字 (文書F は 3.72 mm) と
     // Qolédé の 1 字 (3.57 mm) の違いで、右の列ほどずれていたのを、タブのところで一太郎の位置に戻す
     let xMm = tabPitch ? col * tabPitch / 2 : 0;
-    const stopMm = tabPitch && fm.blocks && fm.blocks.tabMm > 0 ? fm.blocks.tabMm / tabCols : (tabPitch || 0) / 2;
+    const stopMm = tabPitch && fm!.blocks && fm!.blocks.tabMm! > 0 ? fm!.blocks.tabMm! / tabCols : (tabPitch || 0) / 2;
     const cols = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };
     const plain = (s: string, into: Node) => {
       // 半角の文字 (英数字・記号・半角カナ) は字送りが半分なので、字間も半分にする
@@ -352,7 +352,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     };
     // 【追加 0.282】段落の末尾の空白 (半角・全角) は描かない。行末の空白を次の行へ送る (break-spaces) と、末尾の空白だけの行が
     // 足されてしまう (ある工事は 696 段落のうち 109 段落が空白で終わり、1 枚増えた)。一太郎は末尾の空白で行を足さない
-    const runs = p.runs.slice();
+    const runs = p.runs!.slice();
     for (let k = runs.length - 1; k >= 0; k--) {
       const r = runs[k];
       if (r.anchor !== undefined) continue;
@@ -372,7 +372,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       let node: Node;
       if (r.ruby) { node = h('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(h('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
       else node = withTabs(r.text);   // 【変更 0.263】タブと半角の文字
-      const st: JtdxBlock['runs'][number]['style'] = r.style || {};
+      const st: NonNullable<JtdxBlock['runs']>[number]['style'] = r.style || {};
       const face = st.font !== undefined ? fontNames.get(st.font) : undefined;   // 【追加 0.261】書体
       if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face) {
         const sp = h('span');
@@ -394,14 +394,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.260】書式付きの表 (jtd_ezpz.js の tableHtml を DOM にした)。セルの左端の位置 (字の格子) を全部の行で集めて列にし、
   // セルは次のセルの左端まで広げる。【変更 0.261】表の幅と左の位置は字の格子のとおり。罫線は drawRules が SVG で引く
   const fTable = (t: JtdxBlock) => {
-    const spans = t.rows.map((r) => r.cells.map((c, i) => {
+    const spans = t.rows!.map((r) => r.cells.map((c, i) => {
       const l = c.left, rr = i + 1 < r.cells.length ? r.cells[i + 1].left : Math.max(c.right, l + 1);
       return [l, Math.max(rr, l + 1)];
     }));
     const edges: number[] = [...new Set(spans.flat(2))].sort((a, b) => a - b);
     const col = (x: number) => { let lo = 0, hi = edges.length; while (lo < hi) { const m = (lo + hi) >> 1; if (edges[m] < x) lo = m + 1; else hi = m; } return lo; };
     const first = edges[0] || 0, total = Math.max(1, (edges[edges.length - 1] || 1) - first), ncols = Math.max(0, edges.length - 1);
-    const unit = gridUnit(Math.max(t.width || 0, ...t.rows.flatMap(r => r.cells.map(c => c.right)), 1));   // 【追加 0.261】
+    const unit = gridUnit(Math.max(t.width || 0, ...t.rows!.flatMap(r => r.cells.map(c => c.right)), 1));   // 【追加 0.261】
     const make = () => {
       const tb = h('table', 'jtd-ftbl'), cg = h('colgroup');
       tb.style.width = (total * unit).toFixed(1) + 'px';   // 【追加 0.261】格子のとおりの幅と左の位置
@@ -411,7 +411,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       return tb;
     };
     const gap = (k: number) => { const td = h('td', 'gap'); td.colSpan = k; return td; };
-    const rows = t.rows.map((r, ri) => {
+    const rows = t.rows!.map((r, ri) => {
       const tr: JtdRuledEl = h('tr', r.ruled ? 'ruled' : null);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
       const rh = feedMm(r.feed);
@@ -439,8 +439,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const countMarks = (bs: JtdxBlock[]): number => {
     let k = 0;
     for (const b of bs) {
-      if (b.type === 'table') { for (const r of b.rows) for (const c of r.cells) k += countMarks(c.paragraphs); }
-      else for (const r of b.runs) if (r.anchor !== undefined) k++;
+      if (b.type === 'table') { for (const r of b.rows!) for (const c of r.cells) k += countMarks(c.paragraphs); }
+      else for (const r of b.runs!) if (r.anchor !== undefined) k++;
     }
     return k;
   };
@@ -450,7 +450,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const frameUp = (el: HTMLElement) => {
     if (!useFrames || (urls && urls.closed)) return;
     for (const a of el.querySelectorAll<HTMLElement>('.jtd-anchor')) {
-      const t = model.anchors[+a.dataset.anchor];
+      const t = model.anchors[+a.dataset.anchor!];
       if (!t) continue;
       const objs: [JtdImage | JtdVector, any, boolean][] = (model.images.filter(im => im.placement && im.placement.anchorByte === t.byteStart).map(im => [im, im.placement, false]) as [JtdImage | JtdVector, any, boolean][])
         .concat((model.vectors || []).filter(v => v.geometry && v.geometry.anchorByte === t.byteStart).map(v => [v, v.geometry, true] as [JtdVector, any, boolean]));
@@ -627,8 +627,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const start = Number.isFinite(ps.pageNumber.start) ? ps.pageNumber.start : 1;
     pages.forEach((pg, i) => {
       if (start + i < 1) return;
-      const d = h('div', 'jtd-pageno', ps.pageNumber.format.replace('?', String(start + i)));
-      d.style.bottom = ps.pageNumber.bottomMm + 'mm';
+      const d = h('div', 'jtd-pageno', ps.pageNumber!.format.replace('?', String(start + i)));
+      d.style.bottom = ps.pageNumber!.bottomMm + 'mm';
       pg.el.appendChild(d);
     });
   }
@@ -718,8 +718,8 @@ export function jtdDoc(model: JtdModel, props: any, destroy: () => void, urls?: 
   return {
     kind: 'word', format: 'jtd', info: props, pages: 0, destroy,
     sheets: list ? list.map(x => ({ name: x.name })) : null,
-    active: list ? active : 0,
-    current: list ? active : 0,
+    active: list ? active! : 0,
+    current: list ? active! : 0,
     get stats() { return list ? list[this.current].model.stats : model.stats; },
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
       const k = this.current;

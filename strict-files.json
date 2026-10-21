@@ -51,6 +51,8 @@
     "src/office-core/09-doc.ts",
     "src/office-core/05-dml.ts",
     "src/office-core/02-numfmt.ts",
-    "src/office-core/10-jtd.ts"
+    "src/office-core/10-jtd.ts",
+    "src/office-core/11-jtdx.ts",
+    "src/office-core/13-jtd-layout.ts"
   ]
 }
