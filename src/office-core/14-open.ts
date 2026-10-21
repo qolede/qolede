@@ -19,7 +19,7 @@ export const FILE_LIMIT = 300 * 1024 * 1024;
 export async function sniff(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
-  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null } = { zip: true, kind: null, info: {}, sheets: null };
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ
   try {
     const z = await openZip(buf);
     out.info = await readOoxmlProps(z);
@@ -29,7 +29,7 @@ export async function sniff(buf: ArrayBuffer) {
       out.kind = 'xlsx';
       const wb = await z.xml(main || 'xl/workbook.xml');
       if (wb) out.sheets = all(wb, 'sheet').map(s => ({ name: at(s, 'name') || '', state: at(s, 'state') || 'visible', kind: 'sheet' }));
-    } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) out.kind = 'docx';
+    } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml'); }
     else if (/^ppt\//.test(main) || (!main && z.has('ppt/presentation.xml'))) out.kind = 'pptx';
   } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }
   return out;

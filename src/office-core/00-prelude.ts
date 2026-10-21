@@ -3,7 +3,7 @@ import { SxfZipReader } from '../cad-engine/07-sxf-zip';
 import type { ZipEntry } from '../cad-engine/07-sxf-zip';
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
-  has(n: string): boolean; names(): string[];
+  has(n: string): boolean; names(): string[]; size(n: string): number;   // 【追加 0.394】size: 展開した大きさ (無ければ 0)
   bytes(n: string): Promise<Uint8Array | null>; text(n: string): Promise<string | null>; xml(n: string): Promise<Document | null>;
 }
 /** 部品の関係 (rels) の 1 つ。type は末尾の語 (worksheet・image など) */
@@ -174,6 +174,7 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   const z: OfficeZip = {
     has: (n) => map.has(normPart(n)),
     names: () => Array.from(map.keys()),
+    size: (n) => { const e = map.get(normPart(n)); return e ? e.uSize : 0; },
     async bytes(n) {
       const e = map.get(normPart(n));
       if (!e) return null;

@@ -174,6 +174,11 @@ const OfficeView_ = {
   doc: null as any,          // 内蔵の読み取りの結果 (OfficeCore.open・textTable。kind でシートか文書かを分ける)
   lib: null as { kind: string; viewer: any } | null,          // ライブラリの表示 { kind, viewer }
   file: null as File | null,
+  // 【追加 0.394】表示用ライブラリを待つ長さ (ms)。過ぎたら内蔵の表示にする (書いていない種類は終わるまで待つ)
+  // (この PC で 1 MB ほどの docx は 30〜45 秒かかり、待つのをやめた後もライブラリは働き続けて次の文書を遅らせたので、
+  //  本文 (document.xml) が LIB_MAX_MAIN を超えるものは初めからライブラリを使わない。待つのは念のための上限)
+  LIB_WAIT_MS: { docx: 10000 } as Record<string, number>,
+  LIB_MAX_MAIN: { docx: 1024 * 1024 } as Record<string, number>,
   content: null as HTMLElement | null,
   sheet: null as any,   // 表示中のシート (OfficeCore の sheet() の結果)
   sheetIndex: 0,
@@ -227,7 +232,7 @@ const OfficeView_ = {
     el.style.display = 'block';
     el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
     if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
-    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any };
+    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number };
     try {
       if (fileOf(fileData).size > 300 * 1024 * 1024) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
       buf = await fileOf(fileData).arrayBuffer();
@@ -242,10 +247,27 @@ const OfficeView_ = {
     if (sn.kind) {
       OfficeView.infoCache.set(fileOf(fileData), { format: sn.kind, kind: sn.kind === 'xlsx' ? 'sheet' : (sn.kind === 'pptx' ? 'slides' : 'word'),
         info: sn.info, sheets: sn.sheets, pages: 0, lib: true });
+      // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
+      // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
+      let abandoned = false;
+      const libStale = () => stale() || abandoned;
       try {
-        await OfficeView.loadLib(sn.kind, buf, stale);
+        // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
+        const max = OfficeView.LIB_MAX_MAIN[sn.kind];
+        if (max && (sn.mainSize || 0) > max) { const x = new Error('大きな文書のため'); x.name = 'LibTooBig'; throw x; }
+        const lib = OfficeView.loadLib(sn.kind, buf, libStale);
+        const wait = OfficeView.LIB_WAIT_MS[sn.kind];
+        if (wait) {
+          lib.catch(() => {});   // 待つのをやめた後の失敗は使わない
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => { const x = new Error('時間がかかるため'); x.name = 'LibTimeout'; reject(x); }, wait);
+          });
+          try { await Promise.race([lib, late]); } finally { clearTimeout(timer); }
+        } else await lib;
         return;
       } catch (e) {
+        abandoned = true;
         if (stale()) return;
         if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) {} OfficeView.lib = null; }
         el.classList.remove('oc-libview');
@@ -257,7 +279,8 @@ const OfficeView_ = {
             : 'この PowerPoint のファイルを表示できませんでした: ' + (e && e.message)));
           return;
         }
-        note = missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
+        note = e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
+          : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
       }
     }
