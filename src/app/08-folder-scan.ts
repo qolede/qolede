@@ -5,6 +5,7 @@ import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
 import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttributesHtml, extractGroupPath, extractRecordFields, extractSmartLabel, findRecordNode, getFileCategory, recordLeaves } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
 import { TreeAuth } from './14-pdf-meta-auth';
+import { XmlInTree } from './24-data-tree';
 import type { ScanFile } from './02-app-state';
 import type { TreeDataNode } from './13-tree-view';
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
@@ -419,7 +420,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let fileCounter = 0;
   const visibleFiles = filesArray.filter(f => {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
-    return !HIDDEN_EXTENSIONS.includes(ext);
+    return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS);   // 【変更 0.390】XML は設定で出す (既定で出す)
   });
   if (visibleFiles.length === 0) {
     loadingStatus.innerText = "表示できるファイルがありませんでした。";

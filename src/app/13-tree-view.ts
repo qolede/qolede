@@ -146,7 +146,7 @@ const TreeView_ = {
         '" data-id="' + escapeHtml(n.id) + '" data-folder="' + (n.isFolder ? 1 : 0) +
         '" data-vi="' + k + '"' +
         (n.hasKids ? ' aria-expanded="' + (n.collapsed ? 'false' : 'true') + '"' : '') +
-        ' style="top:' + (k * TreeView.rowH) + 'px;padding-left:' + (4 + n.depth * 14) + 'px">' +
+        ' style="top:' + (k * TreeView.rowH) + 'px;padding-left:' + (4 + n.depth * 14) + 'px;--d:' + n.depth + '">' +   // 【変更 0.390】--d は縦の線の数
         '<span class="tree-twisty' + (n.hasKids ? '' : ' leaf') + '">' + twisty + '</span>' +
         '<span class="tree-ico">' + TreeView._icon(n) + '</span>' +
         '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
@@ -155,6 +155,33 @@ const TreeView_ = {
         '</div>';
     }
     if (TreeView.canvasEl) TreeView.canvasEl.innerHTML = html;
+    TreeView.markGuide();
+  },
+  // 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。線そのものは CSS (.tree-row::before) が --d 本描く。
+  // 選んだ行の入っている枝 (開いたフォルダを選んだときは、その中) の線だけを少し濃くする (.g-on と --g)。
+  markGuide() {
+    const cv = TreeView.canvasEl;
+    if (!cv) return;
+    const nodes = TreeView.nodes, vis = TreeView.visible;
+    const si = TreeView.selectedId == null ? undefined : TreeView.idIndex.get(TreeView.selectedId);
+    let lo = -1, hi = -1, g = -1;
+    if (si !== undefined) {
+      const sn = nodes[si];
+      const b = sn.hasKids && !sn.collapsed ? si : sn.parent;
+      if (b >= 0) {
+        g = nodes[b].depth;
+        lo = b + 1;
+        hi = lo;
+        while (hi < nodes.length && nodes[hi].depth > g) hi++;
+      }
+    }
+    cv.querySelectorAll('.tree-row').forEach(el => {
+      const r = el as HTMLElement;
+      const i = vis[Number(r.dataset.vi)];
+      const on = g >= 0 && i >= lo && i < hi;
+      r.classList.toggle('g-on', on);
+      if (on) r.style.setProperty('--g', String(g)); else r.style.removeProperty('--g');
+    });
   },
 
   // 【追加 0.104】🏷 = XML の分類情報から作った階層(実在するフォルダではない)
@@ -223,6 +250,7 @@ const TreeView_ = {
     for (let i = 0; i < rows.length; i++) {
       rows[i].classList.toggle('selected', (rows[i] as HTMLElement).dataset.id === TreeView.selectedId);
     }
+    TreeView.markGuide();   // 【追加 0.390】
   },
 
   // ツリーの行が選ばれたときの入口。

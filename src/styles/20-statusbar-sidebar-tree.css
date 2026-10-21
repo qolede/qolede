@@ -160,6 +160,17 @@
         background: var(--tree-hover);
       }
 
+      /* 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。--d 本を、親の ▶ の真下に引く。
+         選んだ行の入っている枝の線 (--g 番目) だけ少し濃く (.g-on。TreeView.markGuide) */
+      .tree-row::before, .tree-row.g-on::after {
+        content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none;
+      }
+      .tree-row::before {
+        left: 11px; width: calc(var(--d, 0) * 14px);
+        background: repeating-linear-gradient(to right, var(--tree-guide) 0 1px, transparent 1px 14px);
+      }
+      .tree-row.g-on::after { left: calc(var(--g, 0) * 14px + 11px); width: 1px; background: var(--tree-guide-on); }
+
       .tree-row.selected {
         background: var(--tree-sel);
         box-shadow: inset 0 0 0 1px var(--tree-sel-line);

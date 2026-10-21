@@ -52,7 +52,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | TIFF の復号 | `src/tiff/` (0.295 から TypeScript。Vite が組み立てる Worker。`tiff-decoder.ts` が復号、`check-memory.ts` が展開前のメモリの判定、`worker.ts` が Worker の本体)。本体側の入口は `src/entry/tiff-main.ts` |
 | PDF の表示の起動役 | `src/pdfium/loader.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | サニタイザ | `src/common/sanitize.ts` (0.302 からモジュール。本体の入口が先に読む) |
-| 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
+| 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it。js-yaml は 24-data-tree が npm から直に読む)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
 ### `src/app/` の中身
@@ -83,6 +83,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 21-print | 印刷 (PrintUI・CadPrint) |
 | 22-wiring | クリックのまとめ受け |
 | 23-start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
+| 24-data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 
@@ -119,7 +120,7 @@ npm run dev              # 開発サーバーを起こし、ブラウザで http
 ## 単体試験 (Vitest)
 
 ```
-npm test                 # tests/unit/ の試験 (CAD の読み取り 33 件・一太郎 59 件・doc 3 件、欠けた入力 6 件、画面の側の部品 13 件)
+npm test                 # tests/unit/ の試験 (CAD の読み取り 33 件・一太郎 59 件・doc 3 件、欠けた入力 6 件、画面の側の部品 13 件、JSON・YAML・XML の木 7 件)
 npx vitest run -u        # 読み取りを直して結果が変わったとき、意図どおりなら記録 (__snapshots__) を更新する
 ```
 

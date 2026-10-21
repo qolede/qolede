@@ -117,6 +117,49 @@
       #view-md .md-link { text-decoration: underline dotted; }
       #view-md .md-img { display: inline-block; padding: 0 0.4em; border: 1px dashed rgba(128, 128, 128, 0.6); border-radius: 4px; font-size: 0.9em; opacity: 0.8; }
 
+      /* 【追加 0.390】JSON・YAML・XML の木 (DataTree。#view-md の中に出す)。色は白・黒の地ごとに */
+      #view-md .dt-wrap { --dt-key: #7cb7ff; --dt-str: #a5d6a7; --dt-num: #ffcc80; --dt-lit: #ef9a9a; --dt-attr: #ffd54f; --dt-punc: #9aa0a6;
+        --dt-sel: rgba(100, 160, 255, 0.18); --dt-guide: rgba(255, 255, 255, 0.13); --dt-guide-on: rgba(255, 255, 255, 0.42); --dt-hit: rgba(255, 213, 79, 0.45); --dt-cur: rgba(255, 152, 0, 0.55); }
+      body[data-theme="white"] #view-md .dt-wrap { --dt-key: #0b57b0; --dt-str: #1b6e20; --dt-num: #a24f00; --dt-lit: #b3261e; --dt-attr: #8a5a00; --dt-punc: #6b7076;
+        --dt-sel: rgba(25, 118, 210, 0.12); --dt-guide: rgba(0, 0, 0, 0.12); --dt-guide-on: rgba(0, 0, 0, 0.4); --dt-hit: rgba(255, 213, 79, 0.6); --dt-cur: rgba(255, 152, 0, 0.6); }
+      #view-md .dt-bar {
+        position: sticky; top: -24px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+        margin: -24px -28px 10px; padding: 8px 28px; background: var(--view-panel); border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+        font-size: 12.5px; line-height: 1.4;
+      }
+      #view-md .dt-bar button, #view-md .dt-more {
+        font: inherit; font-size: 12.5px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
+        border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px;
+      }
+      #view-md .dt-bar button:hover, #view-md .dt-more:hover { background: rgba(128, 128, 128, 0.18); }
+      #view-md .dt-find { font: inherit; width: 14em; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+      #view-md .dt-count { opacity: 0.8; min-width: 4em; }
+      #view-md .dt-path { flex: 1 1 12em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85;
+        font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; }
+      #view-md .dt-body { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace;
+        font-size: 0.93em; line-height: 1.6; overflow-wrap: anywhere; }
+      #view-md .dt-h { padding: 0 4px 0 1.2em; text-indent: -1.2em; border-radius: 3px; cursor: default; white-space: pre-wrap; }
+      #view-md .dt-n[aria-expanded] > .dt-h { cursor: pointer; }
+      #view-md .dt-h:hover { background: rgba(128, 128, 128, 0.12); }
+      #view-md .dt-sel > .dt-h { background: var(--dt-sel); }
+      #view-md .dt-h.dt-cur { background: var(--dt-cur); }
+      /* 字下げの縦の線 (VS Code の字下げの目安と同じ考え。開いた枝だけ、選んだ行の入っている枝は少し濃く) */
+      #view-md .dt-k { margin-left: 0.55em; padding-left: 0.85em; border-left: 1px solid var(--dt-guide); }
+      #view-md .dt-k.dt-guide-on { border-left-color: var(--dt-guide-on); }
+      #view-md .dt-k[hidden] { display: none; }
+      #view-md .dt-tg { display: inline-block; width: 1.2em; text-indent: 0; color: var(--dt-punc); }
+      #view-md .dt-key { color: var(--dt-key); }
+      #view-md .dt-idx { color: var(--dt-punc); }
+      #view-md .dt-str { color: var(--dt-str); }
+      #view-md .dt-num { color: var(--dt-num); }
+      #view-md .dt-lit { color: var(--dt-lit); }
+      #view-md .dt-attr { color: var(--dt-attr); }
+      #view-md .dt-punc, #view-md .dt-sum, #view-md .dt-note { color: var(--dt-punc); }
+      #view-md .dt-bad { color: var(--dt-lit); }
+      #view-md .dt-open > .dt-h > .dt-sum, #view-md .dt-n:not(.dt-open) > .dt-h > .dt-ob { display: none; }
+      #view-md .dt-wrap mark { background: var(--dt-hit); color: inherit; border-radius: 2px; }
+      #view-md .dt-more { margin: 2px 0 4px 1.2em; }
+
       /* 【追加 0.179】テキスト表示の操作 (右下に重ねる) */
       #text-tools {
         position: absolute; right: 22px; bottom: 12px; z-index: 56; display: flex; flex-wrap: wrap; align-items: center;

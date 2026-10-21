@@ -37,6 +37,8 @@
         --tree-twisty: #607d8b;
         --tree-twisty-hi: #1565c0;
         --tree-twisty-bg: rgba(21,101,192,0.14);
+        --tree-guide: rgba(0, 0, 0, 0.12);      /* 【追加 0.390】ツリーの縦の線 */
+        --tree-guide-on: rgba(0, 0, 0, 0.4);
         --c-chrome: #eceff1;
         --c-btn: #ffffff;
         --c-btn-hover: #e3f2fd;
@@ -125,6 +127,7 @@
       #text-tools { font-size: 12.5px; padding: 6px 10px; }
       #text-tools select { color: var(--c-text); background: var(--c-input); border: 1px solid var(--c-line); border-radius: 4px; }
       #text-mode button { color: var(--c-text); border-color: var(--c-line); }
+      body[data-theme="white"] #text-note { color: #8a5a00; }   /* 【追加 0.390】白い操作欄の上で読めるように (黄色は薄すぎた) */
       #text-mode button[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent-line); color: #fff; }
       /* 属性パネル: 浮かぶ部品と同じ角と縁 */
       #overlay-attr { background: rgba(26, 29, 32, .92); border: 1px solid #3a4046; border-radius: 10px; }

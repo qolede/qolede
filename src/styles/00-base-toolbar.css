@@ -27,6 +27,8 @@
         --tree-twisty: #9bb0bd;
         --tree-twisty-hi: #8ec7ff;
         --tree-twisty-bg: rgba(142,199,255,0.18);
+        --tree-guide: rgba(255, 255, 255, 0.12);      /* 【追加 0.390】ツリーの縦の線 */
+        --tree-guide-on: rgba(255, 255, 255, 0.4);
 }
 
       body[data-theme="white"] {

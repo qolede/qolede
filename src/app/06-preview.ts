@@ -13,6 +13,7 @@ import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-page
 import { whenParsed } from '../common/dom-parsed';
 import { StatusBar, updateNavState } from './18-nav-status';
 import { PrintUI } from './21-print';
+import { DataTree } from './24-data-tree';
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。') {
   pageEl('unsupported-main').textContent = message;
   pageEl('view-unsupported').style.display = 'flex';
@@ -529,6 +530,8 @@ const TextView_ = {
   csvMode: 'table',
   mdMode: 'md',          // 【追加 0.183】Markdown は整形 (md) か文字 (text) か
   isMd: false,
+  treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
+  treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   MD_LIMIT: 5 * 1024 * 1024,
   active: false,
   file: null as File | null,
@@ -558,6 +561,7 @@ const TextView_ = {
       if (typeof v.size === 'number' && v.size >= 8 && v.size <= 48) TextView.size = v.size;
       if (v.csvMode === 'text' || v.csvMode === 'table') TextView.csvMode = v.csvMode;
       if (v.mdMode === 'text' || v.mdMode === 'md') TextView.mdMode = v.mdMode;
+      if (v.treeMode === 'text' || v.treeMode === 'tree') TextView.treeMode = v.treeMode;
     } catch (e) {}
     TextView.wrapChk.checked = TextView.wrap;
     TextView.wrapChk.addEventListener('change', () => { TextView.wrap = TextView.wrapChk.checked; TextView.save(); TextView.applyStyle(); });
@@ -565,12 +569,12 @@ const TextView_ = {
       TextView.enc = TextView.encSel.value;
       TextView.render();
     });
-    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : 'table'));
+    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : (TextView.treeFmt ? 'tree' : 'table')));
     pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     TextView.applyStyle();
   },
   save() {
-    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode })); } catch (e) {}
+    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, treeMode: TextView.treeMode })); } catch (e) {}
   },
   applyStyle() {
     const el = TextView.el;
@@ -587,6 +591,7 @@ const TextView_ = {
     if (TextView.bar) TextView.bar.hidden = true;
     if (TextView.el) TextView.el.textContent = '';
     if (TextView.mdEl) TextView.mdEl.textContent = '';
+    DataTree.dispose();     // 【追加 0.390】
   },
   // 文字コードを判定する (先頭 4 MB で見る)
   detect(u8: Uint8Array) {
@@ -668,11 +673,14 @@ const TextView_ = {
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
-    TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : 'text');
+    TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
+    TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text'));
     const richBtn = pageEl('text-mode-table');
-    richBtn.textContent = TextView.isMd ? '整形' : '表';
-    richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : 'CSV を表で見る';
-    pageEl('text-mode-text').title = TextView.isMd ? 'Markdown を文字のまま見る' : 'CSV を文字のまま見る';
+    const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
+    richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
+    richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
+    pageEl('text-mode-text').title = what + ' を文字のまま見る';
+    TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : 'Markdown の表示領域');
     // 文字コードの欄 (自動の行に判定結果を出す)
     const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
     TextView.encSel.textContent = '';
@@ -680,7 +688,7 @@ const TextView_ = {
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
-    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd);
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
     TextView.bar.hidden = false;
     await TextView.render();
   },
@@ -708,8 +716,30 @@ const TextView_ = {
       notes.push('大きな Markdown のため、整形せずに文字のまま表示しています');
       mode = 'text';
     }
-    if (mode !== 'md') { mdEl.style.display = 'none'; mdEl.textContent = ''; }
-    if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示
+    // 【追加 0.390】JSON・YAML・XML の木。読み取れなければ理由を出して文字のまま
+    let tree = null;
+    const fmt = TextView.treeFmt;
+    if (mode === 'tree' && fmt) {
+      if (TextView.cut || text.length > DataTree.LIMIT[fmt]) {
+        notes.push('大きなファイルのため、木にせず文字のまま表示しています');
+        mode = 'text';
+      } else {
+        try { tree = DataTree.parse(text, fmt); } catch (e) {
+          notes.push('読み取れないため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
+          mode = 'text';
+        }
+      }
+    }
+    if (mode !== 'md' && mode !== 'tree') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
+    if (mode === 'tree' && tree) {
+      OfficeView.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      DataTree.show(mdEl, tree, TextView.file ? TextView.file.name : '');
+      mdEl.style.display = 'block';
+      mdEl.scrollTop = 0;
+    } else if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示
       OfficeView.dispose();
       office.style.display = 'none';
       TextView.el.style.display = 'none';
@@ -747,7 +777,10 @@ const TextView_ = {
     } else {
       OfficeView.dispose();
       office.style.display = 'none';
-      TextView.fill(text);
+      // 【追加 0.390】1 行に詰めた JSON は、文字の表示でも字下げして整える
+      const pretty = fmt === 'json' && text.length > 200 && TextView.lines <= 2 ? DataTree.pretty(text, fmt) : null;
+      if (pretty) notes.push('1 行に詰めた JSON のため、字下げして表示しています');
+      TextView.fill(pretty || text);
       TextView.el.style.display = 'block';
       TextView.el.scrollTop = 0;
     }
@@ -790,6 +823,7 @@ const TextView_ = {
     TextView.mode = m;
     if (TextView.isCsv) { TextView.csvMode = m; TextView.save(); }
     if (TextView.isMd) { TextView.mdMode = m; TextView.save(); }
+    if (TextView.treeFmt) { TextView.treeMode = m; TextView.save(); }
     TextView.render();
   },
   zoomBy(f: number) {

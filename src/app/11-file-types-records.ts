@@ -89,7 +89,9 @@ export const FileTypeConfig = {
   // 文字として表示する (PreviewStrategies.unsupported)。
   text: {
     exts: ['txt', 'text', 'log', 'csv', 'tsv', 'tab', 'md', 'markdown', 'json', 'yaml', 'yml', 'prj',
-      'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'],
+      'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld',
+      // 【追加 0.390】木の形で見る形式 (DataTree)。XML の仲間 (xsl・xsd・kml・gml) と JSON の仲間
+      'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml'],
     icon: '📝'
   }
 };
@@ -150,7 +152,7 @@ export const Icons = {
     if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab)$/.test(ext)) return 'sheet';
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
-    if (/^(xml|dtd|xsl|xsd)$/.test(ext)) return 'xml';
+    if (/^(xml|dtd|xsl|xslt|xsd|kml|gml)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も
     if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
     if (FileTypeConfig.text.exts.includes(ext)) return 'text';
     return 'other';

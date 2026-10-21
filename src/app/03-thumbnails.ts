@@ -399,12 +399,62 @@ export const TextThumb = {
       ctx.setTransform(k, 0, 0, k, 0, 0);
       if (csv) TextThumb.drawTable(ctx, text, cut, ext === 'csv' ? ',' : '\t', UW, UH);
       else if (ext === 'md' || ext === 'markdown') TextThumb.drawLines(ctx, TextThumb.mdLines(text), UW, UH);
+      else if (TextThumb.DATA.test(ext)) TextThumb.drawLines(ctx, TextThumb.dataLines(text, ext), UW, UH);   // 【追加 0.390】
       else TextThumb.drawLines(ctx, text.split(/\r\n|\n|\r/).slice(0, 120).map(t => ({ t, font: TextThumb.MONO })), UW, UH);
       canvas.__renderedPx = size;
     } catch (err) {
       console.warn('文字の縮小画像:', file && file.name, err);
       if (!stale()) toIcon();
     }
+  },
+  // 【追加 0.390】JSON・YAML・XML: 1 行に詰めたものは字下げして並べ直し、名前・値・記号で色を分ける (行ごとに 1 色)
+  DATA: /^(json|geojson|jsonld|topojson|ndjson|jsonl|yaml|yml|xml|xsl|xslt|xsd|kml|gml)$/,
+  dataLines(text: string, ext: string): MdLine[] {
+    const KEY = '#0b57b0', VAL = '#1b6e20', PUNC = '#8a8f96';
+    let lines = text.split(/\r\n|\n|\r/);
+    const json = /^(json|geojson|jsonld|topojson)$/.test(ext), xml = /^(xml|xsl|xslt|xsd|kml|gml)$/.test(ext);
+    if (lines.length <= 3 && text.length > 120) {
+      if (json) lines = TextThumb.reindentJson(text);
+      else if (xml) lines = TextThumb.reindentXml(text);
+    }
+    return lines.slice(0, 120).map(t => {
+      const u = t.trim();
+      let color: string;
+      if (json || ext === 'ndjson' || ext === 'jsonl') color = /^"[^"]*"\s*:/.test(u) ? KEY : (/^[\[\]{}],?$/.test(u) ? PUNC : VAL);
+      else if (xml) color = /^<[?!]/.test(u) ? PUNC : (/^<[^>]+>[^<]+</.test(u) ? VAL : KEY);
+      else color = /^#/.test(u) ? PUNC : (/^(- )?[^\s:#][^:#]*:(\s|$)/.test(u) ? KEY : VAL);
+      return { t, font: TextThumb.MONO, color };
+    });
+  },
+  // 先頭の一部だけでも並べ直せるよう、読み取らずに記号で字下げする
+  reindentJson(text: string) {
+    const out: string[] = [];
+    let row = '', depth = 0, inStr = false, esc = false;
+    const push = () => { if (row.trim()) out.push('  '.repeat(Math.max(0, depth)) + row.trim()); row = ''; };
+    for (let i = 0; i < text.length && out.length < 130; i++) {
+      const c = text[i];
+      if (inStr) { row += c; if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') { inStr = true; row += c; continue; }
+      if (c === '{' || c === '[') { row += c; push(); depth++; continue; }
+      if (c === '}' || c === ']') { push(); depth--; row = c; continue; }
+      if (c === ',') { row += c; push(); continue; }
+      if (c === ':') { row += ': '; continue; }
+      if (!/\s/.test(c)) row += c;
+    }
+    push();
+    return out;
+  },
+  reindentXml(text: string) {
+    const out: string[] = [];
+    let depth = 0;
+    for (const p of text.replace(/>\s*</g, '>\n<').split('\n').slice(0, 130)) {
+      const u = p.trim();
+      if (!u) continue;
+      if (/^<\//.test(u)) depth--;
+      out.push('  '.repeat(Math.max(0, depth)) + u);
+      if (/^<[^/?!][^>]*>$/.test(u) && !/\/>$/.test(u)) depth++;   // 開くだけの札 (閉じを含む行・空の札は下げない)
+    }
+    return out;
   },
   // 【追加 0.200】HTML のコメントを除く。コードの囲み (``` ~~~) の中はそのまま残す。
   // コメントだけの行は詰める。

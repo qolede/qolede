@@ -73,6 +73,7 @@
     "src/cad-engine/06-dwg-2004.ts",
     "src/cad-engine/06-dwg-2007.ts",
     "src/cad-engine/06-dwg-2010.ts",
-    "src/common/dom-parsed.ts"
+    "src/common/dom-parsed.ts",
+    "src/app/24-data-tree.ts"
   ]
 }

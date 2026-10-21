@@ -15,6 +15,7 @@ import { initToolbar, tooltip } from './19-toolbar';
 import { TouchUI } from './20-touch-ui';
 import { PrintUI, SvgPrintContext } from './21-print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiring';
+import { XmlInTree } from './24-data-tree';
 // =================================================================================================
 // 【追加 0.298】起動時に動かす文 (init の呼び出し・イベントの登録・window への公開)。
 // 0.297 までは各ファイルの中に宣言と混ざって書かれていた。順番はそのままで、ここに集めた (tools/hoist-statements.mjs)。
@@ -683,6 +684,7 @@ initToolbar();
 TouchUI.init();    // 【追加 0.194】
 PrintUI.init();    // 【追加 0.201】
 TreeAuth.init();
+XmlInTree.init();     // 【追加 0.390】
 
 // ---- 22-wiring.js から ------------------------------------------------------------------------
 if (folderAttrContainer) {

@@ -83,6 +83,9 @@ export const StatusBar = {
     json: 'JSON', yaml: 'YAML', yml: 'YAML', prj: '座標系の定義 (PRJ)', tfw: 'ワールドファイル', tifw: 'ワールドファイル',
     tiffw: 'ワールドファイル', jgw: 'ワールドファイル', jpgw: 'ワールドファイル', pgw: 'ワールドファイル', pngw: 'ワールドファイル',
     gfw: 'ワールドファイル', bpw: 'ワールドファイル', wld: 'ワールドファイル',
+    // 【追加 0.390】木の形で見る形式
+    geojson: 'GeoJSON', jsonld: 'JSON-LD', topojson: 'TopoJSON', ndjson: 'NDJSON (1 行 1 件の JSON)', jsonl: 'JSON Lines',
+    xsl: 'XSL (XML の様式)', xslt: 'XSLT (XML の様式)', xsd: 'XML スキーマ', kml: 'KML (地理の XML)', gml: 'GML (地理の XML)',
     // 【追加 0.178】
     xlsx: 'Excel', xlsm: 'Excel (マクロ有効)', xltx: 'Excel テンプレート', xltm: 'Excel テンプレート',
     xls: 'Excel 97-2003', xlt: 'Excel 97-2003 テンプレート', docx: 'Word', docm: 'Word (マクロ有効)',

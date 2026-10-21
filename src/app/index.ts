@@ -22,4 +22,5 @@ export * from './19-toolbar';
 export * from './20-touch-ui';
 export * from './21-print';
 export * from './22-wiring';
+export * from './24-data-tree';   // 【追加 0.390】JSON・YAML・XML の木
 export * from './23-start';

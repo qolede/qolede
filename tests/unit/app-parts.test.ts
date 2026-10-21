@@ -38,7 +38,9 @@ describe('ファイルの種類', () => {
     expect(['xlsx', 'docx', 'doc', 'jtd'].map(cat)).toEqual(['office', 'office', 'office', 'office']);
     expect(['txt', 'md', 'csv'].map(cat)).toEqual(['text', 'text', 'text']);
     // 大文字は呼ぶ側で小文字にしてから渡す (そのままでは表示できない扱い)
-    expect(['JPG', 'xml', 'zip', 'exe'].map(cat)).toEqual(['unsupported', 'unsupported', 'unsupported', 'unsupported']);
+    expect(['JPG', 'zip', 'exe'].map(cat)).toEqual(['unsupported', 'unsupported', 'unsupported']);
+    // 【変更 0.390】XML の仲間と JSON・YAML の仲間は文字 (木の形で見る)
+    expect(['xml', 'kml', 'geojson', 'ndjson', 'yml'].map(cat)).toEqual(['text', 'text', 'text', 'text', 'text']);
   });
   test('Svgz は名前と中身の頭で gzip の SVG を見分ける', () => {
     expect([Svgz.isName('a.svgz'), Svgz.isName('a.svg')]).toEqual([true, false]);

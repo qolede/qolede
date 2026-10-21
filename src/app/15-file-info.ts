@@ -9,6 +9,7 @@ import { TiffPager, currentViewKind } from './16-layers-pages';
 import { StatusBar } from './18-nav-status';
 import type { FileRec } from './02-app-state';
 import type { OfficeInfo } from './06-preview';
+import { DataTree } from './24-data-tree';
 // 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、
 // orig*: 元の style・display・visibility (表示に戻すときに使う))
 interface SvgLayer {
@@ -304,6 +305,13 @@ export const FileInfo = {
       html += FileInfo.row('文字コード', nm + (TextView.enc === 'auto' ? ' (自動判定)' : ' (手動で選択)'));
       html += FileInfo.row('行数', TextView.lines.toLocaleString());
       if (TextView.guessed) html += FileInfo.row('表示', '中身が文字のため、文字として表示');
+      // 【追加 0.390】木の形で見ているときは、形式と節の数・深さ
+      const st = TextView.mode === 'tree' ? DataTree.stats() : null;
+      if (st) {
+        html += FileInfo.row('形式', st.fmt);
+        html += FileInfo.row('木の節の数', st.nodes.toLocaleString() + (st.cut ? ' 以上' : ''));
+        html += FileInfo.row('木の深さ', st.depth.toLocaleString() + (st.cut ? ' 以上' : ''));
+      }
     } else if (['xml', 'txt', 'csv', 'htm', 'html'].includes(ext)) {
       html += FileInfo.row('文字コード', FileInfo.detectCharset(u8));
     } else if (FileTypeConfig.office.exts.includes(ext)) {
