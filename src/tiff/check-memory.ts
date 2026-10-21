@@ -29,9 +29,9 @@ export function checkTiffMemory(bufferBytes: number, width: number, height: numb
   }
   const estimated = bufferBytes + pixels * 16;
   const thumbLimit = 384 * 1024 * 1024;
-  if (mainLimit > 0 && estimated > mainLimit) {
+  if (mainLimit! > 0 && estimated > mainLimit!) {
     throw Object.assign(new Error('画像の展開に必要なメモリ(概算' + Math.round(estimated / 1048576) + 'MiB)が、この PC のメモリ(約' +
-      (mainLimit / 268435456) + 'GB)に合わせた主表示の上限(概算' + Math.round(mainLimit / 1048576) +
+      (mainLimit! / 268435456) + 'GB)に合わせた主表示の上限(概算' + Math.round(mainLimit! / 1048576) +
       'MiB)を超えます。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_MEMORY_LIMIT' });
   }
   if (thumbPx && estimated > thumbLimit) {

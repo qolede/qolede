@@ -26,8 +26,8 @@ export class SxfZipReader {
     if (!(sig.length === 2 && sig[0] === 0x50 && sig[1] === 0x4B)) {
       const head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 2048));
       const kind = SxfZipReader.sniffKind(head, providedFileName || '');
-      if (kind === 'p21') return await P21Reader.parse(buffer, providedFileName);
-      return await SfcReader.parse(buffer, providedFileName);
+      if (kind === 'p21') return await P21Reader.parse(buffer, providedFileName!);
+      return await SfcReader.parse(buffer, providedFileName!);
     }
     const entries = SxfZipReader.listEntries(buffer);
     if (entries.length === 0) {
@@ -87,9 +87,9 @@ export class SxfZipReader {
       if (cSize === 0xFFFFFFFF || uSize === 0xFFFFFFFF || lho === 0xFFFFFFFF) {
         const ex = SxfZipReader._zip64Extra(dv, p + 46 + nameLen, extraLen);
         if (ex) {
-          if (uSize === 0xFFFFFFFF && ex.length > 0) uSize = ex.shift();
-          if (cSize === 0xFFFFFFFF && ex.length > 0) cSize = ex.shift();
-          if (lho === 0xFFFFFFFF && ex.length > 0) lho = ex.shift();
+          if (uSize === 0xFFFFFFFF && ex.length > 0) uSize = ex.shift()!;
+          if (cSize === 0xFFFFFFFF && ex.length > 0) cSize = ex.shift()!;
+          if (lho === 0xFFFFFFFF && ex.length > 0) lho = ex.shift()!;
         }
       }
       out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0 });

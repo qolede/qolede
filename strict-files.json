@@ -24,6 +24,13 @@
     "src/office-core/04-xls.ts",
     "src/office-core/06-sheet-view.ts",
     "src/office-core/12-jtd-read.ts",
-    "src/tiff/worker.ts"
+    "src/tiff/worker.ts",
+    "src/app/02-app-state.ts",
+    "src/app/04-record-table.ts",
+    "src/app/11-file-types-records.ts",
+    "src/cad-engine/07-sxf-zip.ts",
+    "src/office-core/14-open.ts",
+    "src/tiff/check-memory.ts",
+    "src/tiff/tiff-decoder.ts"
   ]
 }

@@ -883,13 +883,13 @@ async function blobToRgbaRaw(blob: Blob) {
   } else {
     throw new Error('この環境ではJPEG圧縮TIFFを展開できません。');
   }
-  cx.drawImage(bmp, 0, 0);
-  var id = cx.getImageData(0, 0, bmp.width, bmp.height);
+  cx!.drawImage(bmp, 0, 0);
+  var id = cx!.getImageData(0, 0, bmp.width, bmp.height);
   return { width: id.width, height: id.height, data: new Uint8Array(id.data.buffer) };
   } finally {
     bmp.close();
-    if (cv) { cv.width = 0; cv.height = 0; }
-    if (cv2) { cv2.width = 0; cv2.height = 0; }
+    if (cv!) { cv.width = 0; cv.height = 0; }
+    if (cv2!) { cv2.width = 0; cv2.height = 0; }
   }
 }
 
