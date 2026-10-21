@@ -1,0 +1,97 @@
+// @vitest-environment happy-dom
+// 【追加 0.376】画面の側 (src/app) の、画面を組まずに試せる部品の単体試験。
+// 今の動き (0.375) をそのまま書き留め、書き直したときに変わったら気づけるようにする。画面の見た目は回帰試験 (tests/regress) で見る。
+import { describe, expect, test } from 'vitest';
+import { escapeHtml } from '../../src/app/00-prelude';
+import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder, sniffTextEncoding } from '../../src/app/11-file-types-records';
+import { normRefName } from '../../src/app/12-navigation-refs';
+import { isSpecFolder, labelForGroup } from '../../src/app/09-class-tree';
+import { parentFolderId } from '../../src/app/18-nav-status';
+import { CadPrint, SvgPrintContext } from '../../src/app/21-print';
+import { FileInfo, Svgz } from '../../src/app/15-file-info';
+
+describe('文字の扱い', () => {
+  test('escapeHtml は HTML の特別な文字を置き換える', () => {
+    expect(escapeHtml('<a href="x">&\'</a>')).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
+  });
+  test('sniffTextEncoding は BOM・UTF-8・Shift_JIS・UTF-16 を見分ける', () => {
+    expect(sniffTextEncoding(new Uint8Array([0xEF, 0xBB, 0xBF, 0x41]))).toBe('utf-8');
+    expect(sniffTextEncoding(new TextEncoder().encode('あいう'))).toBe('utf-8');
+    expect(sniffTextEncoding(new Uint8Array([0x82, 0xA0, 0x82, 0xA2]))).toBe('Shift_JIS');
+    expect(sniffTextEncoding(new Uint8Array([0xFF, 0xFE, 0x41, 0]))).toBe('utf-16le');
+  });
+});
+
+describe('ファイルの種類', () => {
+  test('拡張子 (小文字) から表示の種類を決める', () => {
+    const cat = (e: string) => getFileCategory(e);
+    expect(['jpg', 'tif'].map(cat)).toEqual(['image', 'image']);
+    expect(['dxf', 'sfc', 'p21', 'jww'].map(cat)).toEqual(['cad', 'cad', 'cad', 'cad']);
+    expect(cat('pdf')).toBe('doc');
+    expect(['xlsx', 'docx', 'doc', 'jtd'].map(cat)).toEqual(['office', 'office', 'office', 'office']);
+    expect(['txt', 'md', 'csv'].map(cat)).toEqual(['text', 'text', 'text']);
+    // 大文字は呼ぶ側で小文字にしてから渡す (そのままでは表示できない扱い)
+    expect(['JPG', 'xml', 'zip', 'exe'].map(cat)).toEqual(['unsupported', 'unsupported', 'unsupported', 'unsupported']);
+  });
+  test('Svgz は名前と中身の頭で gzip の SVG を見分ける', () => {
+    expect([Svgz.isName('a.svgz'), Svgz.isName('a.svg')]).toEqual([true, false]);
+    expect([Svgz.isGzip(new Uint8Array([0x1F, 0x8B, 8])), Svgz.isGzip(new Uint8Array([1]))]).toEqual([true, false]);
+  });
+});
+
+describe('管理ファイル (XML) の読み取り', () => {
+  const doc = new DOMParser().parseFromString(
+    '<PHOTO><写真情報><写真ファイル情報><写真ファイル名>P0000001.JPG</写真ファイル名></写真ファイル情報>' +
+    '<撮影工種区分><写真-大分類>工事</写真-大分類><工種>土工</工種></撮影工種区分></写真情報></PHOTO>', 'application/xml');
+  test('ファイル名の要素から、1 件分の要素 (写真情報) を探す', () => {
+    const name = doc.getElementsByTagName('写真ファイル名')[0];
+    const rec = findRecordNode(name.firstChild as Node, 'PHOTO');
+    expect(rec && (rec as Element).nodeName).toBe('写真情報');
+  });
+  test('1 件分の要素から、管理項目を並べて取り出す', () => {
+    const rec = doc.getElementsByTagName('写真情報')[0];
+    expect(extractRecordFields(rec)).toEqual([['写真ファイル名', 'P0000001.JPG'], ['写真-大分類', '工事'], ['工種', '土工']]);
+  });
+  test('フォルダの名前から、分類のツリーの決まりを選ぶ', () => {
+    expect(groupSpecForFolder('PHOTO')!.key).toBe('photo');
+    expect(groupSpecForFolder('DRAWING')!.key).toBe('drawing');
+    expect(groupSpecForFolder(null)).toBe(null);
+  });
+  test('分類の名前と、決まったフォルダの名前', () => {
+    expect([labelForGroup('写真-大分類', '工事'), labelForGroup('工種', ''), labelForGroup('x', null)]).toEqual(['工事', '', '']);
+    expect([isSpecFolder('PHOTO', null, 'root/PHOTO'), isSpecFolder('foo', null, 'root/foo'), isSpecFolder('DRAWING', null, 'root/DRAWING')])
+      .toEqual([true, false, true]);
+  });
+});
+
+describe('移動', () => {
+  test('参考図の名前は、前後の空白・フォルダを除いて小文字でそろえる', () => {
+    expect([normRefName('D0001.P21'), normRefName('d0001.p21'), normRefName(' DRAWING/D0001.SFC '), normRefName(null)])
+      .toEqual(['d0001.p21', 'd0001.p21', 'd0001.sfc', '']);
+  });
+  test('ツリーに無いときの親のフォルダは、パスの 1 つ上 (いちばん上は null)', () => {
+    expect([parentFolderId('root/a/b.jpg'), parentFolderId('root/a'), parentFolderId('root'), parentFolderId('')]).toEqual(['root/a', 'root', null, null]);
+  });
+});
+
+describe('印刷', () => {
+  test('図面の倍率を読みやすい形にする', () => {
+    expect([0.5, 1, 2, 1 / 3, Math.SQRT1_2, 0.42, 0, NaN].map(r => CadPrint.ratioLabel(r)))
+      .toEqual(['1/2', '等倍', '2倍', '1/3', '約 71%', '約 42%', '', '']);
+  });
+  test('SVG の描き先は、線と塗りを path に書き出す (白黒では色の線を黒にする)', () => {
+    const c = new SvgPrintContext({ mono: true });
+    c.strokeStyle = '#ff0000'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(10, 5); c.stroke();
+    c.fillStyle = '#ffffff'; c.fillRect(1, 1, 2, 2);
+    expect(c.finish()).toBe('<path fill="none" stroke="#000000" stroke-width="2" d="M0 0L10 5"/><path fill="#ffffff" stroke="none" d="M1 1L3 1L3 3L1 3Z"/>');
+  });
+});
+
+describe('ファイル情報', () => {
+  test('大きさの書き方', () => {
+    expect([0, 1023, 1024, 1536, 1048576, 5 * 1073741824].map(b => FileInfo.fmt(b)))
+      .toEqual(['0 B', '1023 B', '1.0 KB', '1.5 KB', '1.00 MB', '5120.00 MB']);
+    expect(FileInfo.megaPixels(4000, 3000)).toBe('1200 万画素');
+  });
+});

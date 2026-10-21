@@ -120,7 +120,7 @@ npm run dev              # 開発サーバーを起こし、ブラウザで http
 ## 単体試験 (Vitest)
 
 ```
-npm test                 # tests/unit/ の試験 (CAD の読み取り 33 件・一太郎 59 件・doc 3 件)
+npm test                 # tests/unit/ の試験 (CAD の読み取り 33 件・一太郎 59 件・doc 3 件、欠けた入力 6 件、画面の側の部品 13 件)
 npx vitest run -u        # 読み取りを直して結果が変わったとき、意図どおりなら記録 (__snapshots__) を更新する
 ```
 
