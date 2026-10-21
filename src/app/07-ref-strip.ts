@@ -87,11 +87,11 @@ export const RefStrip = {
     let v = null;
     try { v = localStorage.getItem(RefStrip.KEY); } catch (e) {}
     RefStrip.collapsed = (v === '1');
-    RefStrip.el.querySelector<HTMLElement>('.rs-toggle').onclick = (e) => {
+    RefStrip.el.querySelector<HTMLElement>('.rs-toggle')!.onclick = (e) => {
       e.stopPropagation();
       RefStrip.setCollapsed(true);
     };
-    RefStrip.el.querySelector<HTMLElement>('.rs-open').onclick = (e) => {
+    RefStrip.el.querySelector<HTMLElement>('.rs-open')!.onclick = (e) => {
       e.stopPropagation();
       RefStrip.setCollapsed(false);
     };
@@ -201,13 +201,13 @@ export const RefStrip = {
     RefStrip.closeMenu(false);
     const baseCard = cards.find(c => c.key === base);
     const cardKey = cards.map(c => c.key + (c.index < 0 ? '!' : '')).join('|') + '#' + base;
-    if (!RefStrip.body.firstChild) RefStrip.skeleton();
+    if (!RefStrip.body!.firstChild) RefStrip.skeleton();
     if (cardKey !== RefStrip.cardKey) {
       RefStrip.buildCards();
       RefStrip.cardKey = cardKey;
     }
     if (base !== RefStrip.photoKey) {
-      RefStrip.photos = baseCard.photos;
+      RefStrip.photos = baseCard!.photos;
       RefStrip.buildPhotos();
       RefStrip.photoKey = base;
     }
@@ -216,8 +216,8 @@ export const RefStrip = {
     // (0.244 までの「関連 (N)」は群のタイル数の合計で、どちらとも合わなかった)。
     if (RefStrip.openN) {
       RefStrip.openN.textContent = '🗺️ ' + cards.length + '・📷 ' + RefStrip.photos.length;
-      RefStrip.openN.parentElement.title = '関連の帯を開く (参考図 ' + cards.length +
-        ' 件・' + refLabelOf(AppState.files[baseCard.index]) + ' の写真 ' + RefStrip.photos.length + ' 枚)';
+      RefStrip.openN.parentElement!.title = '関連の帯を開く (参考図 ' + cards.length +
+        ' 件・' + refLabelOf(AppState.files[baseCard!.index]) + ' の写真 ' + RefStrip.photos.length + ' 枚)';
     }
     RefStrip.apply();
     RefStrip.mark(index);
@@ -225,9 +225,9 @@ export const RefStrip = {
   },
   apply() {
     const pane = document.getElementById('content-pane');
-    RefStrip.el.classList.toggle('show', RefStrip.visible);
-    RefStrip.el.classList.toggle('expanded', RefStrip.expanded);
-    RefStrip.el.classList.toggle('is-collapsed', RefStrip.visible && RefStrip.collapsed);
+    RefStrip.el!.classList.toggle('show', RefStrip.visible);
+    RefStrip.el!.classList.toggle('expanded', RefStrip.expanded);
+    RefStrip.el!.classList.toggle('is-collapsed', RefStrip.visible && RefStrip.collapsed);
     if (pane) pane.classList.toggle('has-strip', RefStrip.expanded);
   },
   setCollapsed(v: boolean) {
@@ -244,7 +244,7 @@ export const RefStrip = {
     if (f) renderRefButtons(AppState.currentIndex, f);
   },
   skeleton() {
-    RefStrip.body.innerHTML = '';
+    RefStrip.body!.innerHTML = '';
     RefStrip.cardsEl = document.createElement('div');
     RefStrip.cardsEl.className = 'rs-cards';
     RefStrip.cardsEl.setAttribute('role', 'group');
@@ -256,14 +256,14 @@ export const RefStrip = {
       '<button class="rs-nav-prev" title="この参考図の前の写真">◀</button>' +
       '<span class="rs-nav-pos"></span>' +
       '<button class="rs-nav-next" title="この参考図の次の写真">▶</button>';
-    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-prev').onclick = (e) => { e.stopPropagation(); RefStrip.step(-1); };
-    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-next').onclick = (e) => { e.stopPropagation(); RefStrip.step(1); };
+    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-prev')!.onclick = (e) => { e.stopPropagation(); RefStrip.step(-1); };
+    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-next')!.onclick = (e) => { e.stopPropagation(); RefStrip.step(1); };
     RefStrip.photosEl = document.createElement('div');
     RefStrip.photosEl.className = 'rs-photos';
     RefStrip.photosEl.setAttribute('role', 'group');
-    RefStrip.body.appendChild(RefStrip.cardsEl);
-    RefStrip.body.appendChild(RefStrip.navEl);
-    RefStrip.body.appendChild(RefStrip.photosEl);
+    RefStrip.body!.appendChild(RefStrip.cardsEl);
+    RefStrip.body!.appendChild(RefStrip.navEl);
+    RefStrip.body!.appendChild(RefStrip.photosEl);
     RefStrip.cardKey = '';
     RefStrip.photoKey = '';
   },
@@ -273,7 +273,7 @@ export const RefStrip = {
   // スマホの縦では、札と送りだけで帯が埋まり写真が見えなくなるため。
   compactCards() {
     const n = RefStrip.cards.length;
-    const w = RefStrip.el.clientWidth;
+    const w = RefStrip.el!.clientWidth;
     if (w > 0 && w < 520 && n >= 2) return 'tight';
     if (n >= 4) return true;
     return w > 0 && n >= 2 && n * 92 > w * 0.4;
@@ -320,7 +320,7 @@ export const RefStrip = {
     const label = missing ? card.raw : refLabelOf(f);
     b.title = missing
       ? '参考図: ' + card.raw + '\nこの参考図は電子成果品に含まれていません'
-      : '参考図: ' + label + (f.name ? '\n' + f.name : '') + '\nこの参考図の写真 ' + card.photos.length + ' 枚' +
+      : '参考図: ' + label + (f!.name ? '\n' + f!.name : '') + '\nこの参考図の写真 ' + card.photos.length + ' 枚' +
         (sel ? '\n(いま写真を並べている参考図)' : '');
     if (sel) b.setAttribute('aria-pressed', 'true');
     const th = document.createElement('div');
@@ -412,14 +412,14 @@ export const RefStrip = {
     if (!nav) return;
     const list = RefStrip.photos;
     const at = list.indexOf(index);
-    const pos = nav.querySelector<HTMLElement>('.rs-nav-pos');
+    const pos = nav.querySelector<HTMLElement>('.rs-nav-pos')!;
     pos.textContent = '写真 ' + (at < 0 ? '–' : (at + 1)) + ' / ' + list.length;
     const bf = AppState.files[refIndexOf(RefStrip.base, index)];   // 【変更 0.279】
     const name = bf ? refLabelOf(bf) : '';
     pos.title = name + ' の写真 ' + list.length + ' 枚' + (at < 0 ? '' : ' のうち ' + (at + 1) + ' 枚目');
     nav.setAttribute('aria-label', 'この参考図の写真の送り: ' + pos.title);
-    nav.querySelector<HTMLButtonElement>('.rs-nav-prev').disabled = at <= 0;
-    nav.querySelector<HTMLButtonElement>('.rs-nav-next').disabled = at >= list.length - 1;
+    nav.querySelector<HTMLButtonElement>('.rs-nav-prev')!.disabled = at <= 0;
+    nav.querySelector<HTMLButtonElement>('.rs-nav-next')!.disabled = at >= list.length - 1;
     if (RefStrip.photosEl) RefStrip.photosEl.setAttribute('aria-label', name + ' の写真');
   },
   toggleMenu() {
@@ -434,7 +434,7 @@ export const RefStrip = {
       m.setAttribute('role', 'menu');
       m.hidden = true;
       m.addEventListener('keydown', (e) => {
-        const items = [...m.querySelectorAll<HTMLElement>('.rs-menu-item')];
+        const items = [...m!.querySelectorAll<HTMLElement>('.rs-menu-item')];
         const k = items.indexOf(document.activeElement as HTMLElement);
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); RefStrip.closeMenu(true); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (items[k + 1] || items[0]).focus(); }
@@ -442,7 +442,7 @@ export const RefStrip = {
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.stopPropagation();
         else if (e.key === 'Tab') RefStrip.closeMenu(false);
       });
-      RefStrip.el.appendChild(m);
+      RefStrip.el!.appendChild(m);
       RefStrip.menuEl = m;
     }
     m.innerHTML = '';
@@ -461,10 +461,10 @@ export const RefStrip = {
       m.appendChild(b);
     });
     m.hidden = false;
-    const more = RefStrip.el.querySelector<HTMLElement>('.rs-more');
+    const more = RefStrip.el!.querySelector<HTMLElement>('.rs-more');
     if (more) {
       more.setAttribute('aria-expanded', 'true');
-      m.style.left = Math.max(4, more.getBoundingClientRect().left - RefStrip.el.getBoundingClientRect().left) + 'px';
+      m.style.left = Math.max(4, more.getBoundingClientRect().left - RefStrip.el!.getBoundingClientRect().left) + 'px';
     }
     const first = m.querySelector<HTMLElement>('.is-base') || m.querySelector<HTMLElement>('.rs-menu-item');
     if (first) first.focus();
@@ -483,9 +483,9 @@ export const RefStrip = {
   buildPhotos() {
     RefStrip.disconnectObs();
     const p = RefStrip.photosEl;
-    p.innerHTML = '';
-    RefStrip.photos.forEach(pi => p.appendChild(RefStrip.tile(pi)));
-    p.scrollLeft = 0;
+    p!.innerHTML = '';
+    RefStrip.photos.forEach(pi => p!.appendChild(RefStrip.tile(pi)));
+    p!.scrollLeft = 0;
     RefStrip.observe();
   },
   tile(i: number) {
@@ -517,7 +517,7 @@ export const RefStrip = {
     }
     const d = document.createElement('div');
     d.className = 'rs-icon';
-    const ext = (f && f.name ? f.name.split('.').pop() : '').toLowerCase();
+    const ext = (f && f.name ? f.name.split('.').pop()! : '').toLowerCase();
     d.textContent = (f && f.type === 'cad') || FileTypeConfig.cad.exts.includes(ext)
       ? FileTypeConfig.cad.icon
       : (f && f.type === 'text' ? '📝' : (f && f.type === 'office' ? (/^x/.test(ext) ? '📗' : (/^p/.test(ext) ? '📙' : '📘')) : '📄'));   // 【変更 0.178】
@@ -572,7 +572,7 @@ export const RefStrip = {
         RefStrip.loadThumb(en.target as HTMLImageElement);
       });
     }, { root: p, rootMargin: '0px 200px' });
-    p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.obs.observe(el));
+    p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.obs!.observe(el));
   },
   disconnectObs() {
     if (RefStrip.obs) {
@@ -745,13 +745,13 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   const attrToken = ++AppState.attrToken;
   cancelCadParse('preview');   // 【追加 0.212】前の図面の解析を止める (コードレビュー_0209 の M1)
   PdfFocus.handed = false;
-  clearTimeout(PdfFocus.timer);
+  clearTimeout(PdfFocus.timer!);
   const fileData = AppState.files[index];
   PageBar.hide();
   LayerPanel.hide();
   SvgLayers.dispose();   // 【追加 0.195】
   document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
-  document.getElementById('view-text').textContent = '';
+  document.getElementById('view-text')!.textContent = '';
   const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
   viewImageEl.removeAttribute('src');
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
@@ -770,7 +770,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   processThumbQueue();
   // サニタイズ処理を通して安全に挿入
   const rawHtml = fileData.attrHtml || `<div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
-  const attrEl = document.getElementById('overlay-attr');
+  const attrEl = document.getElementById('overlay-attr')!;
   attrEl.innerHTML = safeSanitize(rawHtml);
   // 【追加 0.152】属性の中の参考図ボタンにも「同梱なし」を出す。
   // このボタンの文字列は XML を解析した時点で作られており、そのときには
@@ -791,7 +791,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
       if (attrToken !== AppState.attrToken || isPreviewStale(token)) return;
       if (extra) attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra));
       // 【追加 0.219】信憑性確認・改ざん検知の結果を先頭の段 (管理XMLの属性情報) にも 1 行で出す
-      const ar = PhotoAuth.isTarget(fileData.name) ? PhotoAuth.cache.get(fileData.file) : null;
+      const ar = PhotoAuth.isTarget(fileData.name) ? PhotoAuth.cache.get(fileData.file!) : null;
       if (ar) {
         const sum = safeSanitize(PhotoAuth.summaryRow(ar, true));
         const hd = attrEl.querySelector('.attr-header');

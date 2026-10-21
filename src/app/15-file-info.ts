@@ -29,7 +29,7 @@ export const FileInfo = {
     if (c.jtdSheets && c.jtdSheets.length > 1) {   // 【追加 0.253】シート
       const k = c.jtdCurrent || 0;
       html += FileInfo.row('シート', c.jtdSheets.length + ' 枚中 ' + (k + 1) + ' 枚目「' + c.jtdSheets[k] + '」' +
-        (k === c.jtdActive ? ' (一太郎で開いたときのシート)' : ' (一太郎で開いたときは ' + (c.jtdActive + 1) + ' 枚目「' + c.jtdSheets[c.jtdActive] + '」)'));
+        (k === c.jtdActive ? ' (一太郎で開いたときのシート)' : ' (一太郎で開いたときは ' + (c.jtdActive! + 1) + ' 枚目「' + c.jtdSheets[c.jtdActive!] + '」)'));
     }
     if (c.stats) {   // 【追加 0.249】jtdviewer.html の「文書の情報」に合わせる
       const st = c.stats, nf = (v: unknown) => Number(v || 0).toLocaleString('ja-JP');
@@ -116,7 +116,7 @@ export const FileInfo = {
   },
   // ---- 形式ごとの情報 --------------------------------------------------------------------
   async describeFormat(fileData: FileRec) {
-    const file = fileData.file;
+    const file = fileData.file!;
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
     const u8 = await FileInfo.head(file, 4096);
     let html = '';
@@ -143,7 +143,7 @@ export const FileInfo = {
       // 【追加 0.142】sfz / p2z は ZIP 圧縮された SXF。書庫の情報を先に
       // 出してから、中身を展開して従来と同じ HEADER の読み方をする。
       // 展開に失敗しても書庫の情報だけは出す (何が入っているかは見える)。
-      let sxfBytes: Uint8Array = u8;
+      let sxfBytes: Uint8Array | null = u8;
       let innerKind = ext;
       const isZipped = (ext === 'sfz' || ext === 'p2z') &&
         u8.length >= 2 && u8[0] === 0x50 && u8[1] === 0x4B;
@@ -344,7 +344,7 @@ export const FileInfo = {
   async pixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     if (!fileData || !fileData.file) return null;
     const key = fileData.file;
-    if (FileInfo._pxCache.has(key)) return FileInfo._pxCache.get(key);
+    if (FileInfo._pxCache.has(key)) return FileInfo._pxCache.get(key)!;
     let r: { w: number; h: number } | null = null;
     try {
       r = await FileInfo._readPixelSize(fileData);
@@ -356,7 +356,7 @@ export const FileInfo = {
   },
   async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
-    const f = fileData.file;
+    const f = fileData.file!;
     if (ext === 'png') {
       const u8 = await FileInfo.head(f, 32);
       if (u8.length < 24) return null;
@@ -424,7 +424,7 @@ export const FileInfo = {
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return '';
     try {
-      const buf = await fileData.file.slice(0, 256 * 1024).arrayBuffer();
+      const buf = await fileData.file!.slice(0, 256 * 1024).arrayBuffer();
       const tags = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       if (!tags || Object.keys(tags).length === 0) return '';
       let html = '<div class="attr-row attr-header">EXIF情報</div>';
@@ -656,7 +656,7 @@ export const Svgz = {
     p = Svgz._toSvg(file);
     if (remember) {
       Svgz.cache.set(file, p);
-      while (Svgz.cache.size > Svgz.CACHE_MAX) Svgz.cache.delete(Svgz.cache.keys().next().value);
+      while (Svgz.cache.size > Svgz.CACHE_MAX) Svgz.cache.delete(Svgz.cache.keys().next().value!);
       // 【変更 0.257】失敗も覚える (0251 の N1)。0.256 は失敗を外していたので、閲覧・属性・信憑性確認がそれぞれ
       // 展開し直した。覚えるのは 3 件までなので増えない
       p.catch(() => {});
@@ -748,7 +748,7 @@ export const SvgLayers = {
     SvgLayers.img = null;
   },
   isSvgFile(fileData: FileRec) {
-    const ext = String(fileData.name || '').split('.').pop().toLowerCase();
+    const ext = String(fileData.name || '').split('.').pop()!.toLowerCase();
     return ext === 'svg' || ext === 'svgz';   // 【変更 0.250】svgz (load は gzip を展開して読む)
   },
   // 写真・電子小黒板・注釈のどれらしいか (名前・id・class から)
@@ -797,7 +797,7 @@ export const SvgLayers = {
         e.getAttribute('data-type')].filter(Boolean).join(' ');
       // J-COMSIA の決まった id (同会の SVG ビューワが見ている名前。見本 2 社とも同じ)
       const DCP: Record<string, string> = { dcp_org_img: '写真', dcp_chalkboard_img: '電子小黒板', dcp_annotation: '注釈' };
-      const dcp = L.loose ? '' : (DCP[e.getAttribute('id')] || '');
+      const dcp = L.loose ? '' : (DCP[e.getAttribute('id')!] || '');
       if (dcp) label = '';
       let kind = dcp || SvgLayers.classify(hint);
       // 名前の無い画像 1 枚だけのレイヤ
@@ -817,7 +817,7 @@ export const SvgLayers = {
       L.origVis = L.el.map(x => x.getAttribute('visibility'));
     });
     // 名前の無い一番下の画像は写真とみなす (写真の上に黒板・注釈を重ねる形のため)
-    if (out.length >= 2 && !out[0].loose && !out[0].kind && /^画像 /.test(out[0].name)) { out[0].kind = '写真'; out[0].name = '写真'; }
+    if (out.length >= 2 && !out[0].loose && !out[0].kind && /^画像 /.test(out[0].name!)) { out[0].kind = '写真'; out[0].name = '写真'; }
     // 同じ名前が並ぶと区別できないので番号を付ける
     const seen = new Map();
     for (const L of out) seen.set(L.name, (seen.get(L.name) || 0) + 1);
@@ -840,7 +840,7 @@ export const SvgLayers = {
     const imgs = Array.from(doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image'));
     const base = String((fileData.file && fileData.file.customPath) || fileData.name || '').split('/');
     base.pop();
-    let index: Map<string, FileRec> = null;   // 小文字にした完全なパス → ファイル (要るときに 1 回だけ作る)
+    let index: Map<string, FileRec> | null = null;   // 小文字にした完全なパス → ファイル (要るときに 1 回だけ作る)
     let n = 0;
     const urls = new Map<Blob, string | null>();   // 【追加 0.280】File → data: URL
     let total = 0;
@@ -851,7 +851,7 @@ export const SvgLayers = {
       try { rel = decodeURIComponent(rel); } catch (e) {}
       rel = rel.replace(/\\/g, '/');
       if (!rel || rel[0] === '/' || /^[a-z]:\//i.test(rel)) continue;   // 絶対パスは成果品の中を指せない
-      let parts = base.slice();
+      let parts: string[] | null = base.slice();
       for (const seg of rel.split('/')) {
         if (!seg || seg === '.') continue;
         if (seg === '..') { if (parts.length > 1) parts.pop(); else { parts = null; break; } }
@@ -866,20 +866,20 @@ export const SvgLayers = {
         }
       }
       const hit = index.get(parts.join('/').toLowerCase());
-      if (!hit || hit.file.size > 64 * 1024 * 1024) continue;
+      if (!hit || hit.file!.size > 64 * 1024 * 1024) continue;
       // 【追加 0.280】同じファイルの data: URL は 1 回だけ作って使い回し、読む合計は 256 MB までにする
       // (コードレビュー_0279 の C6)。0.279 は同じ画像を何度指しても毎回読み、合計の上限も無かった
-      let url = urls.get(hit.file);
+      let url = urls.get(hit.file!);
       if (url === undefined) {
-        if (total + hit.file.size > 256 * 1024 * 1024) continue;
-        total += hit.file.size;
+        if (total + hit.file!.size > 256 * 1024 * 1024) continue;
+        total += hit.file!.size;
         url = await new Promise<string | null>((res) => {
           const r = new FileReader();
           r.onload = () => res(r.result as string);
           r.onerror = () => res(null);
-          r.readAsDataURL(hit.file);
+          r.readAsDataURL(hit.file!);
         });
-        urls.set(hit.file, url);
+        urls.set(hit.file!, url);
       }
       if (stale()) return n;
       if (!url) continue;
@@ -895,14 +895,14 @@ export const SvgLayers = {
     const stale = () => isPreviewStale(token) || seq !== SvgLayers.seq;
     const file = fileData.file;
     if (!file || file.size > SvgLayers.MAX_BYTES) return false;
-    let doc: Document = null;
+    let doc: Document | null = null;
     try {
       // 【変更 0.251】.svgz は閲覧で展開したもの (Svgz が覚えている) を読む。0.250 は圧縮したままの File を
       // 読み直してもう一度展開し、レイヤが無くても描き直していた (コードレビュー_0250 の R3)
       // 【変更 0.279】拡張子が .svg の gzip も同じく Svgz の展開を読む (上限 200 MB)。0.278 まではここで上限なしに
       // 展開し、<img> に出し直していた。今は閲覧 (PreviewStrategies.image) が展開したものを <img> に出している
       const z = Svgz.isName(fileData.name) || await Svgz.sniffGzip(file);
-      let u8 = new Uint8Array(await (z ? await Svgz.toSvg(file) : file).arrayBuffer());
+      let u8: Uint8Array | null = new Uint8Array(await (z ? await Svgz.toSvg(file) : file).arrayBuffer());
       if (stale()) return false;
       let enc = 'utf-8';
       if (u8.length >= 2 && ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF))) enc = u8[0] === 0xFF ? 'utf-16le' : 'utf-16be';
@@ -936,11 +936,11 @@ export const SvgLayers = {
     L.el.forEach((x, i) => {
       const strip = (s: string | null) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')
         .replace(/(^|;)\s*visibility\s*:\s*hidden\s*(!important)?\s*(?=;|$)/gi, '$1').replace(/^[;\s]+|[;\s]+$/g, '');
-      const base = strip(L.origStyle[i]);
+      const base = strip(L.origStyle![i]);
       if (L.visible) {
         if (base) x.setAttribute('style', base); else x.removeAttribute('style');
-        if (L.origDisplay[i] && L.origDisplay[i] !== 'none') x.setAttribute('display', L.origDisplay[i]); else x.removeAttribute('display');
-        if (L.origVis[i] && L.origVis[i] !== 'hidden') x.setAttribute('visibility', L.origVis[i]); else x.removeAttribute('visibility');
+        if (L.origDisplay![i] && L.origDisplay![i] !== 'none') x.setAttribute('display', L.origDisplay![i]); else x.removeAttribute('display');
+        if (L.origVis![i] && L.origVis![i] !== 'hidden') x.setAttribute('visibility', L.origVis![i]); else x.removeAttribute('visibility');
       } else {
         x.setAttribute('style', (base ? base + ';' : '') + 'display:none');
       }

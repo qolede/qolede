@@ -55,6 +55,8 @@
     "src/office-core/11-jtdx.ts",
     "src/office-core/13-jtd-layout.ts",
     "src/app/08-folder-scan.ts",
-    "src/app/13-tree-view.ts"
+    "src/app/13-tree-view.ts",
+    "src/app/15-file-info.ts",
+    "src/app/07-ref-strip.ts"
   ]
 }
