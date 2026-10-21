@@ -1,6 +1,8 @@
 // 型を書き終えたファイルを、厳しい検査で見張る (0.309 で作った)。
 // 【変更 0.353】tsconfig.json を strict にした (null の検査 strictNullChecks だけは外してある)。ここでは null の検査
 // (--strictNullChecks: null・undefined かもしれない値をそのまま使うことを許さない) を足して、済んだファイルを見張る。
+// 【変更 0.373】すべてのファイルが済み、tsconfig.json にも strictNullChecks が入った。この検査はモジュールの欄と同じになったが、
+// 新しく足したファイルを strict-files.json に載せる目印として残す。
 //   node tools/strict-check.mjs            (strict-files.json に載っているファイルだけの指摘を出す。0 件でなければ終了コード 1)
 //   node tools/strict-check.mjs --all      (すべてのファイルの件数。次にどれを詰めるか決めるとき)
 // 型を書き終えたファイルは strict-files.json に足す。npm run typecheck の中でも走る。

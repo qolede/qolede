@@ -1,5 +1,5 @@
 {
-  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict (null の検査だけは tools/strict-check.mjs がファイルごとに見る)。",
+  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -10,7 +10,6 @@
     "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"],
     "types": ["vite/client"],
     "strict": true,
-    "strictNullChecks": false,
     "useUnknownInCatchVariables": false,
     "skipLibCheck": true
   },

@@ -64,6 +64,7 @@
     "src/app/03-thumbnails.ts",
     "src/app/05-pdf-view.ts",
     "src/app/23-start.ts",
-    "src/app/06-preview.ts"
+    "src/app/06-preview.ts",
+    "src/app/20-touch-ui.ts"
   ]
 }

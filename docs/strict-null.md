@@ -1,7 +1,7 @@
 # null の検査 (strictNullChecks) の進め方
 
 0.353 から tsconfig.json は strict。null の検査だけはファイルごとに済ませ、済んだファイルを
-strict-files.json に載せて tools/strict-check.mjs で見張る。全部済んだら tsconfig.json でも入れる。
+strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 で全部のファイルが済み、tsconfig.json にも入れた。
 
 ## 決めごと
 
