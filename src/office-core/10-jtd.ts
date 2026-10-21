@@ -45,7 +45,7 @@ export const Jtd = (() => {
   const CELL_CLASS = 0x0030;   // 【追加 0.249】表のセル区切りのレコード。行の区切りは制御コード 0x000E
   const space = (c: number) => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
     (c >= 0x2008 && c <= 0x200a) || [0x2028, 0x2029, 0x205f, 0x3000].includes(c);
-  const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0)!));
+  const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0) ?? 0));
   function charAt(u: ArrayLike<number>, i: number): [string, number] {
     const c = u[i], n = u[i + 1];
     if (c >= 0xd800 && c <= 0xdbff && n >= 0xdc00 && n <= 0xdfff) return [String.fromCharCode(c, n), 2];
@@ -130,7 +130,8 @@ export const Jtd = (() => {
           if (footer(u, i) && u[i - 1] === CELL_CLASS) {
             let j = tokens.length - 1;
             while (j >= 0 && tokens[j].kind === 'ctrl' && tokens[j].code === 28) j--;
-            if (j >= 0 && tokens[j].kind === 'text' && tokens[j].text!.endsWith('\n')) tokens[j] = { kind: 'text', text: tokens[j].text!.slice(0, -1) };
+            const jt = j >= 0 && tokens[j].kind === 'text' ? tokens[j].text || '' : '';
+            if (jt.endsWith('\n')) tokens[j] = { kind: 'text', text: jt.slice(0, -1) };
             tokens.push({ kind: 'cell' });
           }
           const p = paragraphPrefix(u, i, num);
@@ -197,9 +198,9 @@ export const Jtd = (() => {
     const target = () => cell || out;
     const end = () => { target().push({ items: cur }); cur = []; };
     const endCell = () => { if (cell) { if (cur.length || !cell.length) end(); cell = null; } };
-    const endRow = () => { endCell(); if (row) { table!.rows!.push(row); row = null; } };
+    const endRow = () => { endCell(); if (row) { if (table) (table.rows || (table.rows = [])).push(row); row = null; } };
     // 【変更 0.251】文字の無い表 (図や飾りをセルで作った所) は組まない (コードレビュー_0250 の R9)
-    const endTable = () => { endRow(); if (table) { if (table.rows!.length && !blank(textOf([table]))) out.push(table); table = null; } };
+    const endTable = () => { endRow(); if (table) { if (table.rows && table.rows.length && !blank(textOf([table]))) out.push(table); table = null; } };
     for (let k = 0; k < tokens.length; k++) {
       const t = tokens[k];
       if (t.kind === 'cell') {
@@ -213,8 +214,9 @@ export const Jtd = (() => {
         else if (cur.length && !cur.every(x => x.text !== undefined && blank(x.text))) end();
       } else if (t.kind === 'text') {
         // 表の行が終わった後に文字が来たら、表はそこまで
-        if (table && !row) { if (blank(t.text!)) continue; endTable(); }
-        t.text!.replace(/\r\n?/g, '\n').split(/[\n\v]/).forEach((s, i) => { if (i) end(); if (s) cur.push({ text: s }); });
+        const tx = t.text || '';
+        if (table && !row) { if (blank(tx)) continue; endTable(); }
+        tx.replace(/\r\n?/g, '\n').split(/[\n\v]/).forEach((s, i) => { if (i) end(); if (s) cur.push({ text: s }); });
       } else if (t.kind === 'inline') {
         if (table && !row) endTable();
         const n = tokens[k + 1];
@@ -383,7 +385,7 @@ export const Jtd = (() => {
     if (p !== b.length || count !== u(56)) return null;
     // 1 字ずつのレコードが多い (「ｸ」「ﾞ」「ﾗ」「ﾝ」など) ので、同じ Y のものを X の順につないで 1 行にする。行の順は最初に出てきた順
     const lines = new Map<number, { s: string; x: number; y: number; font: string | null }[]>();
-    for (const t of texts) { if (!lines.has(t.y)) lines.set(t.y, []); lines.get(t.y)!.push(t); }
+    for (const t of texts) { let ln = lines.get(t.y); if (!ln) lines.set(t.y, ln = []); ln.push(t); }
     // 【変更 0.269】行ごとに { s: 文字, font: 書体名 (行の最初の文字のもの。無ければ null) }
     const joined = [...lines.values()].map(l => { l.sort((a, c) => a.x - c.x); return { s: l.map(t => t.s).join(''), font: l[0].font }; }).filter(t => t.s.trim());
     return { images, texts: joined };
@@ -497,7 +499,7 @@ export const Jtd = (() => {
           let s = '';
           const keep: number[] = [];   // 描く文字の、レコードの中の番号 (制御文字は描かない)
           for (let i = 0; i < cnt; i++) { const c = v.getUint16(p + 44 + i * 2, true); if (c >= 0x20) { s += String.fromCharCode(c); keep.push(i); } }
-          const x = X(I(p + 8)), y = Y(I(p + 12)), fs = size! > 0 ? size! * sx : 10;
+          const x = X(I(p + 8)), y = Y(I(p + 12)), fs = size !== null && size > 0 ? size * sx : 10;
           if (s.trim() && ok(x) && ok(y) && ok(fs)) {
             texts.push(s);
             // 【変更 0.274】x は 1 文字目の横の中央 (round13: 字の枠の左 + 大きさの 1/2 が 29/36 例、残り 7 例は 1/4 = 半角の字の中央と
@@ -560,7 +562,7 @@ export const Jtd = (() => {
     if (length === 0) { if (start + 4 > b.length) return null; length = v.getUint32(start, true); start += 4; }
     const end = start + length;
     if (length < 13 || end > b.length) return null;
-    let width!: number, height!: number, mime: string;
+    let width = 0, height = 0, mime: string;
     if (equal(b, start, [137, 80, 78, 71, 13, 10, 26, 10])) {
       let p = start + 8, head = false, pixels = false, ended = false;
       while (p + 12 <= end) {
@@ -777,7 +779,7 @@ export const Jtd = (() => {
     const freePush = (k: number) => { let i = free.push(k) - 1; while (i) { const j = (i - 1) >> 1; if (free[j] <= free[i]) break; [free[i], free[j]] = [free[j], free[i]]; i = j; } };
     const freePop = () => {
       const top = free[0], last = free.pop();
-      if (free.length) { free[0] = last!; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < free.length && free[l] < free[m]) m = l; if (r < free.length && free[r] < free[m]) m = r; if (m === i) break; [free[i], free[m]] = [free[m], free[i]]; i = m; } }
+      if (free.length && last !== undefined) { free[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < free.length && free[l] < free[m]) m = l; if (r < free.length && free[r] < free[m]) m = r; if (m === i) break; [free[i], free[m]] = [free[m], free[i]]; i = m; } }
       return top;
     };
     let full = false;
@@ -796,9 +798,11 @@ export const Jtd = (() => {
     // ÷ 窓の大きさ + ビューポートの原点。最初に指定されたビューポートの大きさを図の全体とみなす (推測。手元の WMF はビューポートを使わない)。
     // ビューポートの大きさが無いときは 0.276 までと同じ (窓が図の全体。ビューポートの原点は論理の単位でずらす)
     let vref: number[] | null = null;
-    const kx = () => st.vext ? st.vext[0] / st.ext![0] * extW / vref![0] : extW / st.ext![0], ky = () => st.vext ? st.vext[1] / st.ext![1] * extH / vref![1] : extH / st.ext![1];
-    const X = (x: number) => st.vext ? ((x - st.org[0]) * st.vext[0] / st.ext![0] + st.vorg[0]) * extW / vref![0] : (x - st.org[0] + st.vorg[0]) * extW / st.ext![0];
-    const Y = (y: number) => st.vext ? ((y - st.org[1]) * st.vext[1] / st.ext![1] + st.vorg[1]) * extH / vref![1] : (y - st.org[1] + st.vorg[1]) * extH / st.ext![1];
+    // 【変更 0.383】窓・ビューポートの大きさが分かる前に呼ばれたときは 1 として計る (呼ぶ側は、窓の大きさが分かってから描く)
+    const E = () => st.ext || [1, 1], VR = () => vref || [1, 1];
+    const kx = () => st.vext ? st.vext[0] / E()[0] * extW / VR()[0] : extW / E()[0], ky = () => st.vext ? st.vext[1] / E()[1] * extH / VR()[1] : extH / E()[1];
+    const X = (x: number) => st.vext ? ((x - st.org[0]) * st.vext[0] / E()[0] + st.vorg[0]) * extW / VR()[0] : (x - st.org[0] + st.vorg[0]) * extW / E()[0];
+    const Y = (y: number) => st.vext ? ((y - st.org[1]) * st.vext[1] / E()[1] + st.vorg[1]) * extH / VR()[1] : (y - st.org[1] + st.vorg[1]) * extH / E()[1];
     const sx = () => Math.abs(kx()), sy = () => Math.abs(ky());
     const f2 = (n: number) => (Math.round(n * 100) / 100).toString();
     const strokeAttr = () => {
@@ -914,7 +918,7 @@ export const Jtd = (() => {
         case 0x012e: if (need(2)) st.align = u16(q); break;
         case 0x0209: if (need(4)) st.text = color(q); break;
         case 0x001e: if (stack.length < 1000) stack.push(JSON.parse(JSON.stringify(st))); break;   // SaveDC (【変更 0.276】1000 段まで。手元の WMF は 2 段まで)
-        case 0x0127: if (need(2)) { let k = i16(q); if (k < 0) { while (k++ < 0 && stack.length) st = stack.pop()!; } else if (k > 0 && k <= stack.length) { st = stack[k - 1]; stack.length = k - 1; } } break;   // RestoreDC (負は相対、【追加 0.277】正は何段目か)
+        case 0x0127: if (need(2)) { let k = i16(q); if (k < 0) { while (k++ < 0 && stack.length) st = stack.pop() || st; } else if (k > 0 && k <= stack.length) { st = stack[k - 1]; stack.length = k - 1; } } break;   // RestoreDC (負は相対、【追加 0.277】正は何段目か)
         case 0x02fa: if (need(10)) put({ t: 'pen', s: u16(q) & 15, w: Math.abs(i16(q + 2)), c: color(q + 6) }); break;
         case 0x02fc: if (need(8)) put({ t: 'brush', s: u16(q), c: color(q + 2) }); break;
         case 0x0142: case 0x01f9: put({ t: 'brush', s: 3, c: '#999999' }); unsupported.add(fn); break;   // 模様のブラシ
