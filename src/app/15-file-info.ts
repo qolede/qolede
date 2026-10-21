@@ -1,6 +1,6 @@
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, safeSanitize } from './00-prelude';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl } from './02-app-state';
 import { isPreviewStale } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
 import { FileTypeConfig } from './11-file-types-records';
@@ -116,7 +116,7 @@ export const FileInfo = {
   },
   // ---- 形式ごとの情報 --------------------------------------------------------------------
   async describeFormat(fileData: FileRec) {
-    const file = fileData.file!;
+    const file = fileOf(fileData);
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
     const u8 = await FileInfo.head(file, 4096);
     let html = '';
@@ -356,7 +356,7 @@ export const FileInfo = {
   },
   async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
-    const f = fileData.file!;
+    const f = fileOf(fileData);
     if (ext === 'png') {
       const u8 = await FileInfo.head(f, 32);
       if (u8.length < 24) return null;
@@ -424,7 +424,7 @@ export const FileInfo = {
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return '';
     try {
-      const buf = await fileData.file!.slice(0, 256 * 1024).arrayBuffer();
+      const buf = await fileOf(fileData).slice(0, 256 * 1024).arrayBuffer();
       const tags = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       if (!tags || Object.keys(tags).length === 0) return '';
       let html = '<div class="attr-row attr-header">EXIF情報</div>';
@@ -866,20 +866,20 @@ export const SvgLayers = {
         }
       }
       const hit = index.get(parts.join('/').toLowerCase());
-      if (!hit || hit.file!.size > 64 * 1024 * 1024) continue;
+      if (!hit || fileOf(hit).size > 64 * 1024 * 1024) continue;
       // 【追加 0.280】同じファイルの data: URL は 1 回だけ作って使い回し、読む合計は 256 MB までにする
       // (コードレビュー_0279 の C6)。0.279 は同じ画像を何度指しても毎回読み、合計の上限も無かった
-      let url = urls.get(hit.file!);
+      let url = urls.get(fileOf(hit));
       if (url === undefined) {
-        if (total + hit.file!.size > 256 * 1024 * 1024) continue;
-        total += hit.file!.size;
+        if (total + fileOf(hit).size > 256 * 1024 * 1024) continue;
+        total += fileOf(hit).size;
         url = await new Promise<string | null>((res) => {
           const r = new FileReader();
           r.onload = () => res(r.result as string);
           r.onerror = () => res(null);
-          r.readAsDataURL(hit.file!);
+          r.readAsDataURL(fileOf(hit));
         });
-        urls.set(hit.file!, url);
+        urls.set(fileOf(hit), url);
       }
       if (stale()) return n;
       if (!url) continue;

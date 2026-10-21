@@ -1,5 +1,5 @@
 import { escapeHtml, pageEl, showToast } from './00-prelude';
-import { AppState, revokePreviewUrl } from './02-app-state';
+import { AppState, fileOf, revokePreviewUrl } from './02-app-state';
 import type { FileRec } from './02-app-state';
 import { isPreviewStale } from './05-pdf-view';
 import { JtdSheetSource, OfficeSheetSource, TextView, showUnsupported } from './06-preview';
@@ -247,7 +247,7 @@ export const TiffPager = {
     TiffPager.busy = true;
     TiffPager.fileData = fileData;
     try {
-      const r: any = await decodeTiffPage(fileData.file!, pageIndex, { stale });
+      const r: any = await decodeTiffPage(fileOf(fileData), pageIndex, { stale });
       if (stale()) { revokePreviewUrl(r.url); return false; }
       const oldUrl = AppState.previewUrl;
       AppState.previewUrl = r.url;

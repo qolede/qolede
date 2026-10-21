@@ -21,6 +21,12 @@ export interface FileRec {
 }
 /** 縮小画像を作る予約 1 件 */
 export interface ThumbTask { url: string | null; canvas: HTMLCanvasElement; fileData: FileRec; px: number; gen: number; }
+// 【追加 0.386】ファイルの中身 (File)。フォルダの記録には無いので、無ければどのファイルかを出す
+// (0.385 までは fileData.file! で「必ずある」として使い、無ければ分かりにくい例外になっていた)
+export function fileOf(fd: FileRec): ScanFile {
+  if (!fd.file) throw new Error('ファイルの中身がありません: ' + fd.name);
+  return fd.file;
+}
 export const HIDDEN_EXTENSIONS = ['xml', 'dtd', 'xsl', 'xslt', 'xsd', 'html', 'htm', 'ini', 'db'];
 export const AppState = {
   files: [] as FileRec[],

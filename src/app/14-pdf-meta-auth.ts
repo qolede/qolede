@@ -1,5 +1,5 @@
 import { escapeHtml, pageEl } from './00-prelude';
-import { AppState } from './02-app-state';
+import { AppState, fileOf } from './02-app-state';
 import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
 import { showPreview } from './07-ref-strip';
 import { GROUP_ID_SEP, TreeMode } from './09-class-tree';
@@ -141,7 +141,7 @@ export const PdfMetadata = {
     return result;
   },
   async html(fileData: FileRec) {
-    const cached = PdfMetadata.cache.get(fileData.file!);
+    const cached = PdfMetadata.cache.get(fileOf(fileData));
     if (cached) return cached;
     if (PdfMetadata.cancel) PdfMetadata.cancel();
     const token = AppState.previewToken;
@@ -161,7 +161,7 @@ export const PdfMetadata = {
         await operation.wait(window.ensurePdfJs()); check();
         worker = window.createPdfWorker();
         if (!worker || !window.pdfjsLib) throw new Error('PDF情報を取得できません。');
-        url = URL.createObjectURL(fileData.file!);
+        url = URL.createObjectURL(fileOf(fileData));
         task = window.pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
           cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory });
         task.onPassword = (updatePassword: (pw: string | null) => void) => {
@@ -195,7 +195,7 @@ export const PdfMetadata = {
       if (info.PDFFormatVersion) html += FileInfo.row('PDF解析バージョン', info.PDFFormatVersion);
       check();
       // メタデータ取得に失敗した場合は、次回もう一度試せるようキャッシュしない。
-      if (metadata) PdfMetadata.cache.set(fileData.file!, html);
+      if (metadata) PdfMetadata.cache.set(fileOf(fileData), html);
       return html;
     } catch (e) {
       return FileInfo.row('PDF詳細情報', e.message);
@@ -637,7 +637,7 @@ export const AuthList = {
   async run() {
     const my = ++AuthList.running;
     const list = AuthList.targets();
-    AuthList.rows = list.map(t => ({ idx: t.idx, path: t.path, r: PhotoAuth.cache.get(t.fd.file!) || null, file: t.fd.file!,
+    AuthList.rows = list.map(t => ({ idx: t.idx, path: t.path, r: PhotoAuth.cache.get(fileOf(t.fd)) || null, file: fileOf(t.fd),
       sec: t.sec, heads: t.heads, title: t.title }));   // 【変更 0.241】分類の見出し・写真タイトル
     AuthList.render();
     for (let i = 0; i < AuthList.rows.length; i++) {

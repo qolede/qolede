@@ -933,7 +933,7 @@ const PrintUI_ = {
   // docx・pptx の表示中のページを印刷用の解像度で描き直す
   async prepareOoxml(cur: PrintCur) {
     const kind = cur.sub;
-    if (kind === 'xlsx') return PrintUI.snapshotCanvas(OfficeView.el!, cur);
+    if (kind === 'xlsx') return PrintUI.snapshotCanvas(OfficeView.el, cur);
     const v = OfficeView.lib!.viewer;
     const idx = Math.max(0, (kind === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0);
     // 【修正 0.205】待つ前にファイルを控える (待つ間に別の文書へ移っても、控えた文書だけを読む)
@@ -1303,7 +1303,7 @@ const PrintUI_ = {
     else if (cur.kind === 'image') ok = PrintUI.prepareImageSync(cur);   // 【変更 0.215】
     else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
     else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUI.prepareLive(cur);
-    else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el!, cur);
+    else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el, cur);
     else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUI.snapshotCanvas(pageEl('view-pdf'), cur);
     if (ok) PrintUI.prepared = true;
     else PrintUI.cleanup();

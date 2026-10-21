@@ -83,20 +83,20 @@ btnForward.addEventListener('click', () => {
 });
 
 // ---- 05-pdf-view.js から ------------------------------------------------------------------------
-PdfPane.host!.addEventListener('pointerdown', e => {
-  if (!(e.target as HTMLElement).closest('a, button, input, select')) PdfPane.host!.focus({ preventScroll: true });
+PdfPane.host.addEventListener('pointerdown', e => {
+  if (!(e.target as HTMLElement).closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
 });
-PdfPane.stage!.addEventListener('pointerdown', e => {
+PdfPane.stage.addEventListener('pointerdown', e => {
   const s = PdfPane.session;
   if (e.pointerType === 'touch') return;   // 【追加 0.194】指は TouchUI が受け持つ (ピンチ・スワイプのため)
   if (!s || !s.pdf || !PdfPane.current(s) || ![0, 1].includes(e.button) || PdfPane.drag) return;
   e.preventDefault();
-  PdfPane.host!.focus({ preventScroll: true });
+  PdfPane.host.focus({ preventScroll: true });
   PdfPane.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  PdfPane.stage!.setPointerCapture(e.pointerId);
-  PdfPane.stage!.classList.add('is-dragging');
+  PdfPane.stage.setPointerCapture(e.pointerId);
+  PdfPane.stage.classList.add('is-dragging');
 });
-PdfPane.stage!.addEventListener('pointermove', e => {
+PdfPane.stage.addEventListener('pointermove', e => {
   const d = PdfPane.drag, s = PdfPane.session;
   if (!d || d.id !== e.pointerId || !s || !PdfPane.current(s)) return;
   s.tx += e.clientX - d.x; s.ty += e.clientY - d.y;
@@ -104,23 +104,23 @@ PdfPane.stage!.addEventListener('pointermove', e => {
   PdfPane.applyTransform(s);
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  PdfPane.stage!.addEventListener(name, (e: any) => {
+  PdfPane.stage.addEventListener(name, (e: any) => {
     if (PdfPane.drag && PdfPane.drag.id === e.pointerId) PdfPane.endDrag();
   });
 }
 window.addEventListener('blur', () => PdfPane.endDrag());
-PdfPane.stage!.addEventListener('wheel', e => {
+PdfPane.stage.addEventListener('wheel', e => {
   const s = PdfPane.session;
   if (!s || !s.pdf || !PdfPane.current(s) || !e.deltaY) return;
   e.preventDefault();
   e.stopPropagation();
-  const r = PdfPane.stage!.getBoundingClientRect();
+  const r = PdfPane.stage.getBoundingClientRect();
   const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1);
   const step = Math.min(4, Math.max(1, Math.abs(delta) / 100));
   const factor = Math.pow(WheelZoomDir.isZoomIn(delta) ? 1.16 : 1 / 1.16, step);
   PdfPane.zoom(factor, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
 }, { passive: false });
-pdfResizeObserver.observe(PdfPane.stage!);
+pdfResizeObserver.observe(PdfPane.stage);
 // 【追加 0.187】ネットから日本語の書体 (明朝・太字) が届いたら、表示中のページを描き直す。
 // 文書は読み込み役 (qd-pdfium-loader) が開き直してあるので、ページを描くだけでよい。
 window.addEventListener('qd-pdfium-fonts', () => {

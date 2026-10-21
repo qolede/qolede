@@ -1,6 +1,6 @@
 import { escapeHtml, pageEl, safeSanitize, showToast } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, revokePreviewUrl, updateHistoryButtons } from './02-app-state';
+import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl, updateHistoryButtons } from './02-app-state';
 import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
 import { OfficeView, PreviewStrategies, TextView } from './06-preview';
@@ -791,7 +791,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
       if (attrToken !== AppState.attrToken || isPreviewStale(token)) return;
       if (extra) attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra));
       // 【追加 0.219】信憑性確認・改ざん検知の結果を先頭の段 (管理XMLの属性情報) にも 1 行で出す
-      const ar = PhotoAuth.isTarget(fileData.name) ? PhotoAuth.cache.get(fileData.file!) : null;
+      const ar = PhotoAuth.isTarget(fileData.name) ? PhotoAuth.cache.get(fileOf(fileData)) : null;
       if (ar) {
         const sum = safeSanitize(PhotoAuth.summaryRow(ar, true));
         const hd = attrEl.querySelector('.attr-header');

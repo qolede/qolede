@@ -1,5 +1,5 @@
 import { escapeHtml, pageEl } from './00-prelude';
-import { AppState } from './02-app-state';
+import { AppState, fileOf } from './02-app-state';
 import type { FileRec } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
@@ -188,12 +188,12 @@ export const StatusBar = {
       parts.push('<span class="sb-k">画素数</span> ' + FileInfo.megaPixels(px.w, px.h) +
         ' (' + px.w + '×' + px.h + ')');
     }
-    parts.push('<span class="sb-k">サイズ</span> ' + FileInfo.fmt(f.file!.size));
+    parts.push('<span class="sb-k">サイズ</span> ' + FileInfo.fmt(fileOf(f).size));
     const shot = await StatusBar._shotDate(f, ext);
     if (shot) parts.push('<span class="sb-k">撮影日(Exif)</span> ' + escapeHtml(shot));
-    else if (f.file!.lastModified) {
+    else if (fileOf(f).lastModified) {
       parts.push('<span class="sb-k">更新日</span> ' +
-        new Date(f.file!.lastModified).toLocaleDateString('ja-JP'));
+        new Date(fileOf(f).lastModified).toLocaleDateString('ja-JP'));
     }
     return parts.join('<span class="sb-sep">│</span>');
   },
@@ -202,7 +202,7 @@ export const StatusBar = {
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return null;
     try {
-      const buf = await f.file!.slice(0, 256 * 1024).arrayBuffer();
+      const buf = await fileOf(f).slice(0, 256 * 1024).arrayBuffer();
       const tags: Record<string, unknown> | null = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       const v = tags && (tags['撮影日時'] || tags['デジタル化日時'] || tags['更新日時']);
       if (!v) return null;

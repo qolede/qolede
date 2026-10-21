@@ -1,6 +1,6 @@
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl } from './02-app-state';
 import { OoxmlLib, TextView } from './06-preview';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { Svgz } from './15-file-info';
@@ -81,7 +81,7 @@ export async function processThumbQueue() {
       // 移動後も描かれていた (0.107 の実測で 12 枚中 1 枚)。
       const stale = () => isThumbTaskStale(task);
       if (task.fileData.type === 'cad') {
-        await renderCadThumbnail(task.fileData.file!, task.canvas, px, stale);
+        await renderCadThumbnail(fileOf(task.fileData), task.canvas, px, stale);
       } else if (task.fileData.type === 'office') {   // 【追加 0.181】
         await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'text') {     // 【追加 0.183】
@@ -108,7 +108,7 @@ export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
   const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;
   el.__requestedPx = px;
-  decodeTiffToBlobUrl(fileData.file!, stale, px).then(url => {
+  decodeTiffToBlobUrl(fileOf(fileData), stale, px).then(url => {
     if (stale()) { revokePreviewUrl(url); return; }
     if (el.__tiffUrl) revokePreviewUrl(el.__tiffUrl);
     el.__tiffUrl = url;
@@ -371,7 +371,7 @@ export const TextThumb = {
   },
   async render(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
     const size = px || 150;
-    const file = fileData.file!;
+    const file = fileOf(fileData);
     const toIcon = () => {
       const icon = document.createElement('div');
       icon.className = 'gallery-icon';
@@ -789,7 +789,7 @@ export const OfficeThumb = {
 };
 export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
-  const file = fileData.file!;
+  const file = fileOf(fileData);
   const toIcon = (title?: string) => {
     const icon = document.createElement('div');
     icon.className = 'gallery-icon';
