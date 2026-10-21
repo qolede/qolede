@@ -739,7 +739,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: ReturnType<typeof JwwReader.detectPageSeparators>) {
+  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>) {
     const cy = (sep.fMinY + sep.fMaxY) / 2,
       yMin = cy - paperH / 2,
       yMax = cy + paperH / 2;

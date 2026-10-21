@@ -1018,7 +1018,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       entityIndex.set(entities[idx], idx);
     }
     if (idMap && entities[idx] !== old && idMap.has(old)) {
-      idMap.set(entities[idx], idMap.get(old));
+      idMap.set(entities[idx], idMap.get(old)!);
       idMap.delete(old);
     }
   }
@@ -1032,13 +1032,13 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       if (tc.length === 5) return new CadArc(new Point2D(tc[0], tc[1]), tc[2], tc[3], tc[4], props);
     }
     if (circleGeoms.has(geomRef)) return new CadCircle(circleGeoms.get(geomRef).center, circleGeoms.get(geomRef).radius, props);
-    if (polylineGeoms.has(geomRef)) return new CadPolyline(polylineGeoms.get(geomRef).map(p => new CadPolyline.Vertex(p)), false, props);
+    if (polylineGeoms.has(geomRef)) return new CadPolyline(polylineGeoms.get(geomRef)!.map(p => new CadPolyline.Vertex(p)), false, props);
     if (compositeCurves.has(geomRef)) {
       const allPts = [];
       for (const segRef of compositeCurves.get(geomRef)) {
         const basisRef = compositeSegments.get(segRef);
         if (polylineGeoms.has(basisRef)) {
-          const sPts = polylineGeoms.get(basisRef);
+          const sPts = polylineGeoms.get(basisRef)!;
           if (allPts.length === 0) allPts.push(...sPts);
           else allPts.push(...sPts.slice(1));
         } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {
@@ -1094,7 +1094,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     if (fillAreaBoundaries.has(geomRef)) {
       const bounds = [];
       for (const bRef of fillAreaBoundaries.get(geomRef)) {
-        if (polylineGeoms.has(bRef)) bounds.push([...polylineGeoms.get(bRef)]);
+        if (polylineGeoms.has(bRef)) bounds.push([...polylineGeoms.get(bRef)!]);
         else if (circleGeoms.has(bRef)) {
           const cg = circleGeoms.get(bRef),
             pts = [];
@@ -1105,7 +1105,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           for (const segRef of compositeCurves.get(bRef)) {
             const basisRef = compositeSegments.get(segRef);
             if (polylineGeoms.has(basisRef)) {
-              const sPts = polylineGeoms.get(basisRef);
+              const sPts = polylineGeoms.get(basisRef)!;
               if (allPts2.length === 0) allPts2.push(...sPts);
               else allPts2.push(...sPts.slice(1));
             } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {

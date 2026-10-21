@@ -763,8 +763,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (isPS && cType === "VIEWPORT" && eCodes.length) {
           const vp = this.parseViewportCodes(eCodes, seenVp);
           if (vp) {
-            res[cBlk] = res[cBlk] || [];
-            res[cBlk].push(vp);
+            res[cBlk!] = res[cBlk!] || [];
+            res[cBlk!].push(vp);
           }
         }
         cBlk = null;
@@ -792,8 +792,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           if (cType === "VIEWPORT") {
             const vp = this.parseViewportCodes(eCodes, seenVp);
             if (vp) {
-              res[cBlk] = res[cBlk] || [];
-              res[cBlk].push(vp);
+              res[cBlk!] = res[cBlk!] || [];
+              res[cBlk!].push(vp);
               seenVp = true;
             }
           }
@@ -817,8 +817,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (isPS && cType === "VIEWPORT" && eCodes.length) {
       const vp = this.parseViewportCodes(eCodes, seenVp);
       if (vp) {
-        res[cBlk] = res[cBlk] || [];
-        res[cBlk].push(vp);
+        res[cBlk!] = res[cBlk!] || [];
+        res[cBlk!].push(vp);
       }
     }
     return res;

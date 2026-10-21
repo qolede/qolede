@@ -31,6 +31,11 @@
     "src/cad-engine/07-sxf-zip.ts",
     "src/office-core/14-open.ts",
     "src/tiff/check-memory.ts",
-    "src/tiff/tiff-decoder.ts"
+    "src/tiff/tiff-decoder.ts",
+    "src/cad-engine/02-sxf.ts",
+    "src/cad-engine/03-p21.ts",
+    "src/cad-engine/05-dxf.ts",
+    "src/cad-engine/06-dwg.ts",
+    "src/cad-engine/08-jww.ts"
   ]
 }

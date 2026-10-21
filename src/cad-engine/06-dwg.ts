@@ -292,11 +292,11 @@ export class BaseDwgParser {
         // モデル空間の LAYOUT (「Model」タブ) は用紙空間ブロックを持たず、
         // ハンドル列も短いので、途中で終端に当たる。これは異常ではないので
         // 読み飛ばし件数には数えず、静かに打ち切る。
-        let key = null;
+        let key: string | null = null;
         for (let i = 0; i < 6 && key === null; i++) {
           let bh;
           try { bh = DwgHelpers.resolveHandle(hr.readHandle(), h); } catch (e) { break; }
-          if (bh && psBlockKeyByHandle.has(bh)) key = psBlockKeyByHandle.get(bh);
+          if (bh && psBlockKeyByHandle.has(bh)) key = psBlockKeyByHandle.get(bh)!;
         }
         if (key === null) continue;
         // 同じブロックを指すレイアウトが 2 つあることは無いはずだが、
@@ -767,7 +767,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   declare data: any;
   declare bitPosition: number;
   declare endBit: number;
-  declare textDecoder: TextDecoder;
+  declare textDecoder: TextDecoder | null;
   declare _scratchBuf8: ArrayBuffer;
   declare _scratchView8: DataView<ArrayBuffer>;
   // -------------------------------------------------------------------------------------------------
@@ -1709,7 +1709,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   declare ltypeCtrl: bigint;
   declare psBlockHandles: any[];
   declare psBlockKeyByHandle: Map<any, any>;
-  declare objectsData: Uint8Array<ArrayBuffer>;
+  declare objectsData: Uint8Array<ArrayBuffer>;   // 読み始めるまでは null (読み始めてからしか使わない)
   declare textCharset: string;
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer) {
@@ -1725,7 +1725,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 【追加 0.134】用紙空間ブロックの「ハンドル → blocks{} のキー」。
     // parseBlocks() が埋め、parseLayoutInfos() が引く。
     this.psBlockKeyByHandle = new Map();
-    this.objectsData = null;
+    this.objectsData = null!;
     this.textCharset = 'windows-1252';
   }
   // -------------------------------------------------------------------------------------------------
@@ -2155,7 +2155,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   declare layerCtrl: bigint;
   declare psBlockHandles: any[];
   declare psBlockKeyByHandle: Map<any, any>;
-  declare objectsData: Uint8Array<ArrayBuffer>;
+  declare objectsData: Uint8Array<ArrayBuffer>;   // 読み始めるまでは null (読み始めてからしか使わない)
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer) {
     super();
@@ -2171,7 +2171,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 【追加 0.134】用紙空間ブロックの「ハンドル → blocks{} のキー」。
     // parseBlocks() が埋め、parseLayoutInfos() が引く。
     this.psBlockKeyByHandle = new Map();
-    this.objectsData = null;
+    this.objectsData = null!;
   }
   // -------------------------------------------------------------------------------------------------
   parse() {
@@ -2793,7 +2793,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
   declare layerCtrl: bigint;
   declare psBlockHandles: any[];
   declare psBlockKeyByHandle: Map<any, any>;
-  declare objectsData: Uint8Array<ArrayBuffer>;
+  declare objectsData: Uint8Array<ArrayBuffer>;   // 読み始めるまでは null (読み始めてからしか使わない)
   declare isR2013: boolean;
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer) {
@@ -2808,7 +2808,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     // 【追加 0.134】用紙空間ブロックの「ハンドル → blocks{} のキー」。
     // parseBlocks() が埋め、parseLayoutInfos() が引く。
     this.psBlockKeyByHandle = new Map();
-    this.objectsData = null;
+    this.objectsData = null!;
     this.isR2013 = false;
   }
   // -------------------------------------------------------------------------------------------------
