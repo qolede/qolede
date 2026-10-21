@@ -13,8 +13,8 @@ import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-page
 import { StatusBar, updateNavState } from './18-nav-status';
 import { PrintUI } from './21-print';
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。') {
-  document.getElementById('unsupported-main').textContent = message;
-  document.getElementById('view-unsupported').style.display = 'flex';
+  document.getElementById('unsupported-main')!.textContent = message;
+  document.getElementById('view-unsupported')!.style.display = 'flex';
 }
 // =================================================================================================
 // 【追加 0.178】外部ライブラリ @silurus/ooxml (xlsx・docx・pptx の表示) の読み込み役
@@ -48,7 +48,7 @@ export const OoxmlLib = {
   unpack() {
     if (!OoxmlLib.packed) {
       OoxmlLib.packed = (async () => {
-        const el = document.getElementById('qd-ooxml-pack');
+        const el = document.getElementById('qd-ooxml-pack')!;
         const b64 = el.textContent.replace(/\s+/g, '');
         const bin = atob(b64);
         const gz = new Uint8Array(bin.length);
@@ -172,12 +172,12 @@ const OfficeView_ = {
   init() {
     OfficeView.el = document.getElementById('view-office');
     // 文書の中の「しおり」へのリンク (目次など) は、同じ表示の中で飛ぶ (内蔵の表示)
-    OfficeView.el.addEventListener('click', (e) => {
+    OfficeView.el!.addEventListener('click', (e) => {
       const a = (e.target as HTMLElement).closest && (e.target as HTMLElement).closest<HTMLElement>('a[data-anchor]');
       if (!a) return;
       e.preventDefault();
       const name = a.dataset.anchor;
-      const t: any = Array.from(OfficeView.el.querySelectorAll('.ofd-bm')).find((s: any) => s.dataset.bm === name);
+      const t: any = Array.from(OfficeView.el!.querySelectorAll('.ofd-bm')).find((s: any) => s.dataset.bm === name);
       if (t) t.scrollIntoView({ block: 'start' });
     });
   },
@@ -202,7 +202,7 @@ const OfficeView_ = {
     // (コードレビュー_0241 の R1)。呼ぶのはどれも今の表示の失敗だと確かめた後 (stale でない) なので、
     // 新しく開いた別の文書は壊さない。seq が進むので、同じ読み込みの残りの処理も古い扱いになって止まる
     OfficeView.dispose();
-    const el = OfficeView.el;
+    const el = OfficeView.el!;
     el.textContent = '';
     el.style.display = 'none';
     if (!(e instanceof OfficeCore.OfficeError)) console.error(e);
@@ -211,15 +211,15 @@ const OfficeView_ = {
   async load(fileData: FileRec, token: number) {
     OfficeView.dispose();
     const seq = OfficeView.seq;
-    const el = OfficeView.el;
+    const el = OfficeView.el!;
     const stale = () => isPreviewStale(token) || seq !== OfficeView.seq;
     el.style.display = 'block';
     el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
     if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any };
     try {
-      if (fileData.file.size > 300 * 1024 * 1024) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
-      buf = await fileData.file.arrayBuffer();
+      if (fileData.file!.size > 300 * 1024 * 1024) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
+      buf = await fileData.file!.arrayBuffer();
       sn = await OfficeCore.sniff(buf);
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
@@ -229,7 +229,7 @@ const OfficeView_ = {
     OfficeView.file = fileData.file;
     let note = null;
     if (sn.kind) {
-      OfficeView.infoCache.set(fileData.file, { format: sn.kind, kind: sn.kind === 'xlsx' ? 'sheet' : (sn.kind === 'pptx' ? 'slides' : 'word'),
+      OfficeView.infoCache.set(fileData.file!, { format: sn.kind, kind: sn.kind === 'xlsx' ? 'sheet' : (sn.kind === 'pptx' ? 'slides' : 'word'),
         info: sn.info, sheets: sn.sheets, pages: 0, lib: true });
       try {
         await OfficeView.loadLib(sn.kind, buf, stale);
@@ -255,14 +255,14 @@ const OfficeView_ = {
     el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
     let doc: any;   // OfficeCore.open の結果 (kind でシートか文書かを分ける)
     try {
-      doc = await OfficeCore.open(fileData.file, buf);
+      doc = await OfficeCore.open(fileData.file!, buf);
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
       return;
     }
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
-    OfficeView.infoCache.set(fileData.file, { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
+    OfficeView.infoCache.set(fileData.file!, { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
     try {
@@ -280,7 +280,7 @@ const OfficeView_ = {
         OfficeView.content = box;
         await doc.render(box, { stale });
         if (stale()) return;
-        const c = OfficeView.infoCache.get(fileData.file);
+        const c = OfficeView.infoCache.get(fileData.file!);
         if (c) c.pages = doc.pages;
         // 【追加 0.253】一太郎のシートが複数あるときは、Excel のシートと同じ下端の帯で切り替える
         if (doc.format === 'jtd' && doc.sheets) {
@@ -298,7 +298,7 @@ const OfficeView_ = {
   },
   // 外部ライブラリで表示する
   async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean) {
-    const el = OfficeView.el;
+    const el = OfficeView.el!;
     const m = await OoxmlLib.module(kind);
     if (stale()) return;
     el.textContent = '';
@@ -309,7 +309,7 @@ const OfficeView_ = {
     // 読み込みが終わるまで「読み込んでいます…」を重ねておく (大きな文書は数秒かかる)
     const busy = Object.assign(document.createElement('div'), { className: 'oc-loading oc-busy', textContent: '読み込んでいます…' });
     el.appendChild(busy);
-    const cache = OfficeView.infoCache.get(OfficeView.file);
+    const cache = OfficeView.infoCache.get(OfficeView.file!);
     const base = { useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) };
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
@@ -339,7 +339,7 @@ const OfficeView_ = {
   // 【追加 0.179】テキスト表示の「表」の形 (CSV / TSV) を、シートと同じ描き方で出す
   async showTable(doc: any, stale: () => boolean) {
     OfficeView.dispose();
-    const el = OfficeView.el;
+    const el = OfficeView.el!;
     el.style.display = 'block';
     el.classList.add('oc-sheet');
     OfficeView.doc = doc;
@@ -347,7 +347,7 @@ const OfficeView_ = {
   },
   async showSheet(i: number, stale?: () => boolean) {
     const doc = OfficeView.doc;
-    const el = OfficeView.el;
+    const el = OfficeView.el!;
     if (!doc || doc.kind !== 'sheet') return;
     if (OfficeView.sheet) { OfficeView.sheet.destroy(); OfficeView.sheet = null; }
     const seq = OfficeView.seq;
@@ -382,7 +382,7 @@ const OfficeView_ = {
     const stale = () => isPreviewStale(token) || seq !== OfficeView.seq || req !== OfficeView.jtdReq;
     doc.current = i;
     box.textContent = '';
-    OfficeView.el.scrollTop = 0;
+    OfficeView.el!.scrollTop = 0;
     try {
       await doc.render(box, { stale });
     } catch (e) {
@@ -390,7 +390,7 @@ const OfficeView_ = {
       showToast('シートを表示できませんでした: ' + e.message, 'error');
     }
     if (stale()) return;
-    const c = OfficeView.infoCache.get(OfficeView.file);
+    const c = OfficeView.infoCache.get(OfficeView.file!);
     if (c) { c.pages = doc.pages; c.stats = doc.stats; c.jtdCurrent = doc.current; }
     PageBar.update();
     try { StatusBar.update(); } catch (e) {}
@@ -412,7 +412,7 @@ const OfficeView_ = {
   setZoom(z: number) {
     const lib = OfficeView.lib;
     if (lib) { try { lib.viewer.setScale(z); } catch (e) {} return; }
-    const el = OfficeView.el, c = OfficeView.content;
+    const el = OfficeView.el!, c = OfficeView.content;
     if (!c) return;
     z = Math.max(0.25, Math.min(4, z));
     // 見ている位置 (中央) を保ったまま倍率を変える
@@ -434,7 +434,7 @@ const OfficeView_ = {
   fit(mode: string) {
     const lib = OfficeView.lib;
     if (lib) { OfficeView.fitLib(lib.viewer, mode); return; }
-    const el = OfficeView.el, c = OfficeView.content;
+    const el = OfficeView.el!, c = OfficeView.content;
     if (!c) return;
     const z0 = OfficeView.zoom;
     const w = c.scrollWidth, hh = c.scrollHeight;
@@ -461,7 +461,7 @@ const OfficeView_ = {
       if (mode === 'width') { await v.fitWidth(); return; }
       if (mode === 'height' && OfficeView.lib && OfficeView.lib.kind !== 'xlsx') {
         const h = OfficeView.libPageHeight();
-        const avail = OfficeView.el.clientHeight - 32;   // 上下の余白と、横のスクロールバーの分
+        const avail = OfficeView.el!.clientHeight - 32;   // 上下の余白と、横のスクロールバーの分
         if (h > 0 && avail > 50) {
           await v.setScale(Math.max(0.1, Math.min(8, v.getScale() * avail / h)));
           return;
@@ -473,7 +473,7 @@ const OfficeView_ = {
   },
   // ライブラリが描いた 1 枚目のページ (canvas を持つ枠) の、画面上の高さ
   libPageHeight() {
-    const c: any = Array.from(OfficeView.el.querySelectorAll('.oc-lib canvas')).find((x: any) => x.getBoundingClientRect().height > 0);
+    const c: any = Array.from(OfficeView.el!.querySelectorAll('.oc-lib canvas')).find((x: any) => x.getBoundingClientRect().height > 0);
     return c && c.parentElement ? c.parentElement.getBoundingClientRect().height : 0;
   },
   // ライブラリの Excel 表示は、矢印キーなどでセルを選ぶ。そこにフォーカスが
@@ -483,7 +483,7 @@ const OfficeView_ = {
   },
   // ステータスバーに足す文字 (シート・ページの枚数)
   statusText(f: FileRec) {
-    const c = OfficeView.infoCache.get(f.file);
+    const c = OfficeView.infoCache.get(f.file!);
     if (!c || OfficeView.file !== f.file) return '';
     let s = '';
     if (c.kind === 'sheet' && c.sheets && c.sheets.length) {
@@ -540,13 +540,13 @@ const TextView_ = {
   seq: 0,
   token: 0,
   init() {
-    TextView.el = document.getElementById('view-text');
-    TextView.bar = document.getElementById('text-tools');
-    TextView.note = document.getElementById('text-note');
+    TextView.el = document.getElementById('view-text')!;
+    TextView.bar = document.getElementById('text-tools')!;
+    TextView.note = document.getElementById('text-note')!;
     TextView.encSel = document.getElementById('text-enc') as HTMLSelectElement;
     TextView.wrapChk = document.getElementById('text-wrap') as HTMLInputElement;
-    TextView.modeBox = document.getElementById('text-mode');
-    TextView.mdEl = document.getElementById('view-md');
+    TextView.modeBox = document.getElementById('text-mode')!;
+    TextView.mdEl = document.getElementById('view-md')!;
     try {
       const v = JSON.parse(localStorage.getItem(TextView.KEY) || '{}');
       if (typeof v.wrap === 'boolean') TextView.wrap = v.wrap;
@@ -560,8 +560,8 @@ const TextView_ = {
       TextView.enc = TextView.encSel.value;
       TextView.render();
     });
-    document.getElementById('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : 'table'));
-    document.getElementById('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
+    document.getElementById('text-mode-table')!.addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : 'table'));
+    document.getElementById('text-mode-text')!.addEventListener('click', () => TextView.setMode('text'));
     TextView.applyStyle();
   },
   save() {
@@ -648,7 +648,7 @@ const TextView_ = {
   async load(fileData: FileRec, token: number, opts?: { guessed?: boolean }) {
     TextView.dispose();
     const seq = TextView.seq;
-    const f = fileData.file;
+    const f = fileData.file!;
     TextView.cut = f.size > TextView.LIMIT;
     const u8 = new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer());
     if (isPreviewStale(token) || seq !== TextView.seq) return;
@@ -664,10 +664,10 @@ const TextView_ = {
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
     TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : 'text');
-    const richBtn = document.getElementById('text-mode-table');
+    const richBtn = document.getElementById('text-mode-table')!;
     richBtn.textContent = TextView.isMd ? '整形' : '表';
     richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : 'CSV を表で見る';
-    document.getElementById('text-mode-text').title = TextView.isMd ? 'Markdown を文字のまま見る' : 'CSV を文字のまま見る';
+    document.getElementById('text-mode-text')!.title = TextView.isMd ? 'Markdown を文字のまま見る' : 'CSV を文字のまま見る';
     // 文字コードの欄 (自動の行に判定結果を出す)
     const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
     TextView.encSel.textContent = '';
@@ -683,7 +683,7 @@ const TextView_ = {
   decode() {
     let dec;
     try { dec = new TextDecoder(TextView.encoding()); } catch (e) { dec = new TextDecoder('shift_jis'); }
-    return dec.decode(TextView.bytes);
+    return dec.decode(TextView.bytes!);
   },
   async render() {
     if (!TextView.active || !TextView.bytes) return;
@@ -696,7 +696,7 @@ const TextView_ = {
     const notes: string[] = [];
     if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
     if (TextView.cut) notes.push('大きなファイルのため、先頭の 50 MB だけを表示しています');
-    const office = document.getElementById('view-office');
+    const office = document.getElementById('view-office')!;
     const mdEl = TextView.mdEl;
     let mode = TextView.mode;
     if (mode === 'md' && text.length > TextView.MD_LIMIT) {
@@ -724,7 +724,7 @@ const TextView_ = {
         const a = (ev.target as HTMLElement).closest && (ev.target as HTMLElement).closest('a[href^="#"]');
         if (!a) return;
         ev.preventDefault();
-        const to = body.querySelector('[id="' + CSS.escape(a.getAttribute('href').slice(1)) + '"]');
+        const to = body.querySelector('[id="' + CSS.escape(a.getAttribute('href')!.slice(1)) + '"]');
         if (to) to.scrollIntoView({ block: 'center' });
       });
       mdEl.textContent = '';
@@ -735,9 +735,9 @@ const TextView_ = {
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
       const doc = OfficeCore.textTable(text, { delimiter: TextView.delimiter, name: TextView.file ? TextView.file.name : 'CSV' });
-      TextView.tableRows = doc.rowCount;
-      TextView.tableCut = doc.cut;
-      if (doc.cut) notes.push('行が多いため、表では先頭の ' + doc.rowCount.toLocaleString() + ' 行を表示しています');
+      TextView.tableRows = doc.rowCount!;
+      TextView.tableCut = doc.cut!;
+      if (doc.cut) notes.push('行が多いため、表では先頭の ' + doc.rowCount!.toLocaleString() + ' 行を表示しています');
       await OfficeView.showTable(doc, () => isPreviewStale(token) || seq !== TextView.seq);
     } else {
       OfficeView.dispose();
@@ -749,8 +749,8 @@ const TextView_ = {
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
-    document.getElementById('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text'));
-    document.getElementById('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
+    document.getElementById('text-mode-table')!.setAttribute('aria-pressed', String(TextView.mode !== 'text'));
+    document.getElementById('text-mode-text')!.setAttribute('aria-pressed', String(TextView.mode === 'text'));
     TextView.wrapChk.disabled = mode !== 'text';
     try { updateNavState(); } catch (e) {}
   },
@@ -844,7 +844,7 @@ export const JtdSheetSource = {
 };
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
-    const ext = fileData.name.split('.').pop().toLowerCase();
+    const ext = fileData.name.split('.').pop()!.toLowerCase();
     if (ext === 'tif' || ext === 'tiff') {
       // 【新規 v0.89】マルチページTIFF対応。
       // 設計方針: TIFFは「図面のラスタ版」として使われることが多いため、
@@ -854,10 +854,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     } else {
       // 【変更 0.279】拡張子が .svg でも中身が gzip なら、.svgz と同じく Svgz で展開して出す (展開後 200 MB まで)。
       // 0.278 までは SvgLayers.load が上限なしで展開していた (コードレビュー_0277 の R3)
-      if (Svgz.isName(fileData.name) || (SvgLayers.isSvgFile(fileData) && await Svgz.sniffGzip(fileData.file))) {
+      if (Svgz.isName(fileData.name) || (SvgLayers.isSvgFile(fileData) && await Svgz.sniffGzip(fileData.file!))) {
         // 【追加 0.250】SVGZ は展開した SVG を出す。開けなければ理由を出す
         let svg;
-        try { svg = await Svgz.toSvg(fileData.file); }
+        try { svg = await Svgz.toSvg(fileData.file!); }
         catch (e) {
           if (!isPreviewStale(token)) showUnsupported('この SVGZ ファイルを表示できません。' + (e && e.message ? e.message : ''));
           return;
@@ -870,7 +870,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.280】先頭の 2 バイトを読む間に別のファイルへ移っていたら、何もしない (コードレビュー_0279 の C1)。
       // 0.279 は、移った先のファイルの URL (文字・図面などでは null) を <img> に入れて、壊れた画像の枠を残していた
       if (isPreviewStale(token)) return;
-      viewImageEl.src = AppState.previewUrl;
+      viewImageEl.src = AppState.previewUrl!;
       viewImageEl.style.display = 'block';
       // 【追加 0.195】レイヤー化工事写真 (SVG) なら、レイヤを切り替えられるようにする
       if (SvgLayers.isSvgFile(fileData)) await SvgLayers.load(fileData, viewImageEl, token);
@@ -890,9 +890,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       }
     }
     const viewDocEl = document.getElementById('view-doc') as HTMLIFrameElement;
-    viewDocEl.src = AppState.previewUrl;
+    viewDocEl.src = AppState.previewUrl!;
     viewDocEl.style.display = 'block';
-    document.getElementById('view-native').style.display = 'flex';
+    document.getElementById('view-native')!.style.display = 'flex';
     if (PdfDisplay.isPdf(fileData)) NativePdf.watch(token);
   },
   folder: async (fileData) => {
@@ -905,8 +905,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // フォルダを渡り歩くと解放されない画素バッファが積み上がる
     // (実測: 12 枚で 3.8MB が離脱したまま残っていた)。
     releaseGalleryCanvases();
-    document.getElementById('folder-attr-container').innerHTML = folderHtml;
-    document.getElementById('view-folder').style.display = 'flex';
+    document.getElementById('folder-attr-container')!.innerHTML = folderHtml;
+    document.getElementById('view-folder')!.style.display = 'flex';
     document.querySelectorAll('#gallery-container [data-file-index]').forEach(el => {
       thumbObserver.observe(el);
     });
@@ -935,7 +935,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     const renderer: any = new CadRenderer(canvas, false);
     window.currentCadRenderer = renderer;
     try {
-      const doc: any = await parseCadInWorker(fileData.file, 30000, 'preview');
+      const doc: any = await parseCadInWorker(fileData.file!, 30000, 'preview');
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
       //
       // 0.110 は「window.currentCadRenderer が自分でなければ destroy」と

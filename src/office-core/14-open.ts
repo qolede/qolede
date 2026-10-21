@@ -236,7 +236,7 @@ export function guessDelimiter(text: string) {
   if (s > c * 2) return ';';
   return ',';
 }
-export function textTable(text: string, opts?: { delimiter?: string; name?: string }) {
+export function textTable(text: string, opts?: { delimiter?: string | null; name?: string }) {
   const o = opts || {};
   const delim = o.delimiter || guessDelimiter(text);
   const { rows, cut } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, 3000000);
