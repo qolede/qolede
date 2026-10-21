@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.362';
+      const APP_VERSION = '0.363';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-21';
       (function () {
@@ -110,7 +110,7 @@
         qdBubblesStarted = true;
         const ss = document.getElementById('start-screen');
         const sky = document.getElementById('qd-sky');
-        const tpl = document.getElementById('qd-bubble-tpl');
+        const tpl = /** @type {HTMLTemplateElement | null} */ (document.getElementById('qd-bubble-tpl'));
         const pops = document.getElementById('qd-pops');   // 【追加 0.238】はじけの層
         const SVGNS = 'http://www.w3.org/2000/svg';
         if (!ss || !sky || !tpl || !tpl.content || !tpl.content.firstElementChild || !sky.animate) return;

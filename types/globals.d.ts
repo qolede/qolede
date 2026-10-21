@@ -41,7 +41,5 @@ declare module 'markdown-it' { const MarkdownIt: any; export default MarkdownIt;
 declare module 'markdown-it-task-lists' { const taskLists: any; export default taskLists; }
 declare module 'markdown-it-footnote' { const footnote: any; export default footnote; }
 
-// 起動画面のスクリプト (src/scripts/landing.js、クラシック) と、本体が window に載せる関数 (0.299)
-declare const APP_VERSION: string;
-declare const APP_UPDATED: string;
+// 本体が window に載せる関数 (0.299)。起動画面のスクリプトの版番号 (APP_VERSION・APP_UPDATED) は app-version.d.ts (0.363)
 declare function jumpToFileName(fileName: string): void;
