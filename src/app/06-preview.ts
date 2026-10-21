@@ -120,8 +120,13 @@ export const OoxmlLib = {
       return u;
     } else {
       if (depth > 64) throw new Error('ライブラリの部品の参照が深すぎます: ' + name);
-      let src = f.s.replace(/@@QD:([^@"'`]+)@@/g, (m: string, n: string) => OoxmlLib.url(n, depth + 1));
-      if (/^hyperlink-/.test(name)) src = OoxmlLib.guardLinks(src);
+      // 【追加 0.391】import() で読む部品は、その import() が動いたときに Blob URL を作る。0.89 から
+      // 「A が B を import() し、B が A を import する」輪があり、先に作ろうとすると終わらない (参照が深すぎる)。
+      (self as any).QdOoxmlUrl ??= (n: string) => OoxmlLib.url(n);
+      let src = f.s.replace(/\bimport\(\s*"@@QD:([^@"'`]+)@@"\s*\)/g, (m: string, n: string) => 'import(self.QdOoxmlUrl(' + JSON.stringify(n) + '))');
+      src = src.replace(/@@QD:([^@"'`]+)@@/g, (m: string, n: string) => OoxmlLib.url(n, depth + 1));
+      // 【変更 0.391】0.89 からリンクの判定は hyperlink-* ではなく別の部品 (bounded-raw-part-cache-*) に入ったので、名前ではなく中身で探す
+      src = OoxmlLib.guardLinks(src);
       blob = new Blob([src], { type: 'text/javascript' });
     }
     const u = URL.createObjectURL(blob);
@@ -137,10 +142,10 @@ export const OoxmlLib = {
   // 一部が相手に送られうる)。内蔵の読み取り (OfficeCore の safeUrl) と同じく、
   // スキームの無い値は開かないようにする。文書の中の「しおり」への移動は
   // 別の経路なので影響しない。
-  // 置き換える箇所が見つからないとき (ライブラリの版が変わったとき) は何もしない。
+  // 置き換える箇所が無い部品は何もしない (どれか 1 つの部品にあることは tools/ooxml-pack.mjs が確かめる)。
   guardLinks(src: string) {
     const from = 'return n === null || t.includes(n) ? e : null;';
-    if (src.indexOf(from) < 0) { console.warn('ooxml: リンクの制限を入れられませんでした'); return src; }
+    if (src.indexOf(from) < 0) return src;
     return src.replace(from, 'return n !== null && t.includes(n) ? e : null;');
   },
   // kind: 'docx' | 'xlsx' | 'pptx' → そのモジュールの公開物 (DocxScrollViewer など)
