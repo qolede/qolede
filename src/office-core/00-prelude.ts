@@ -97,7 +97,7 @@ export function rid(el: Element | null | undefined, name = 'id'): string | null 
 }
 // 【変更 0.357】既定の値 d を数で渡せば数を返す (渡さなければ、読めないときは null)
 export function num(v: string | number | null | undefined, d: number): number;
-export function num(v: string | number | null | undefined, d?: number | null): number | null;
+export function num<D extends number | null | undefined = null>(v: string | number | null | undefined, d?: D): number | D;
 export function num(v: string | number | null | undefined, d: number | null = null): number | null {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);

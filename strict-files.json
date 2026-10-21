@@ -45,6 +45,8 @@
     "src/app/09-class-tree.ts",
     "src/app/19-toolbar.ts",
     "src/app/16-layers-pages.ts",
-    "src/pdfium/loader.ts"
+    "src/pdfium/loader.ts",
+    "src/office-core/07-docx.ts",
+    "src/office-core/08-page-flow.ts"
   ]
 }

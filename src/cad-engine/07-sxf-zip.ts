@@ -26,8 +26,8 @@ export class SxfZipReader {
     if (!(sig.length === 2 && sig[0] === 0x50 && sig[1] === 0x4B)) {
       const head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 2048));
       const kind = SxfZipReader.sniffKind(head, providedFileName || '');
-      if (kind === 'p21') return await P21Reader.parse(buffer, providedFileName!);
-      return await SfcReader.parse(buffer, providedFileName!);
+      if (kind === 'p21') return await P21Reader.parse(buffer, providedFileName);
+      return await SfcReader.parse(buffer, providedFileName);
     }
     const entries = SxfZipReader.listEntries(buffer);
     if (entries.length === 0) {

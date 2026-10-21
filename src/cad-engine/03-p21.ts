@@ -21,7 +21,7 @@ export interface P21Instance { id: number; name: string; params: string[]; }
 
 export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer: ArrayBuffer, fileName: string) {
+  static async parse(buffer: ArrayBuffer, fileName: string | null) {
     const text = this.decodeText(buffer);
     // Extract HEADER metadata
     const headerVars = this.extractHeaderMetadata(text);

@@ -121,7 +121,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
 // =================================================================================================
 export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer: ArrayBuffer, fileName: string) {
+  static async parse(buffer: ArrayBuffer, fileName: string | null) {
     const text = SfcReader.decodeText(buffer);
     const features = SfcReader.extractFeatures(text);
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる

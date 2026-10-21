@@ -5,7 +5,7 @@ export interface DmlBox { x: number; y: number; w: number; h: number; }
 /** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
 export interface DmlCtx {
   theme: OfficeTheme; z?: OfficeZip; part?: string; rels?: Map<string, OfficeRel>; media?: OfficeMedia;
-  grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string;
+  grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string | null;
   renderTxbx?: (host: HTMLElement, content: Element) => void;
   [k: string]: any;
 }
