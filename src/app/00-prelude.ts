@@ -18,6 +18,11 @@ export function pageEl<T extends HTMLElement = HTMLElement>(id: string): T {
   if (!el) throw new Error('ページの部品 #' + id + ' が見つかりません。');
   return el as T;
 }
+// 【追加 0.387】あるはずの値を取り出す。無ければ、何が無いかを出す (0.386 までの ! の代わり)
+export function must<T>(v: T | null | undefined, what: string): T {
+  if (v === null || v === undefined) throw new Error(what + ' がありません。');
+  return v;
+}
 export function escapeHtml(str: unknown) {
   if (typeof str !== 'string') return '';
   return str.replace(/&/g, '&amp;')

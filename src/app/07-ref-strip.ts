@@ -1,4 +1,4 @@
-import { escapeHtml, pageEl, safeSanitize, showToast } from './00-prelude';
+import { escapeHtml, must, pageEl, safeSanitize, showToast } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl, updateHistoryButtons } from './02-app-state';
 import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails';
@@ -87,11 +87,11 @@ export const RefStrip = {
     let v = null;
     try { v = localStorage.getItem(RefStrip.KEY); } catch (e) {}
     RefStrip.collapsed = (v === '1');
-    RefStrip.el.querySelector<HTMLElement>('.rs-toggle')!.onclick = (e) => {
+    must(RefStrip.el.querySelector<HTMLElement>('.rs-toggle'), '関連の帯の「畳む」').onclick = (e) => {
       e.stopPropagation();
       RefStrip.setCollapsed(true);
     };
-    RefStrip.el.querySelector<HTMLElement>('.rs-open')!.onclick = (e) => {
+    must(RefStrip.el.querySelector<HTMLElement>('.rs-open'), '関連の帯の「開く」').onclick = (e) => {
       e.stopPropagation();
       RefStrip.setCollapsed(false);
     };
@@ -187,7 +187,7 @@ export const RefStrip = {
   // showPreview から呼ぶ。帯を開いた状態で出せたかを返す
   // (呼び出し側は、出せなかったときだけ右下のボタンを出す)。
   update(index: number, fileData: FileRec) {
-    if (!RefStrip.el) return false;
+    if (!RefStrip.el || !RefStrip.body) return false;
     const keep = RefStrip.keepFor === index;
     RefStrip.keepFor = -1;
     const cards = RefStrip.cardsFor(index);
@@ -201,13 +201,13 @@ export const RefStrip = {
     RefStrip.closeMenu(false);
     const baseCard = cards.find(c => c.key === base);
     const cardKey = cards.map(c => c.key + (c.index < 0 ? '!' : '')).join('|') + '#' + base;
-    if (!RefStrip.body!.firstChild) RefStrip.skeleton();
+    if (!RefStrip.body.firstChild) RefStrip.skeleton();
     if (cardKey !== RefStrip.cardKey) {
       RefStrip.buildCards();
       RefStrip.cardKey = cardKey;
     }
     if (base !== RefStrip.photoKey) {
-      RefStrip.photos = baseCard!.photos;
+      RefStrip.photos = baseCard ? baseCard.photos : [];
       RefStrip.buildPhotos();
       RefStrip.photoKey = base;
     }
@@ -216,8 +216,9 @@ export const RefStrip = {
     // (0.244 までの「関連 (N)」は群のタイル数の合計で、どちらとも合わなかった)。
     if (RefStrip.openN) {
       RefStrip.openN.textContent = '🗺️ ' + cards.length + '・📷 ' + RefStrip.photos.length;
-      RefStrip.openN.parentElement!.title = '関連の帯を開く (参考図 ' + cards.length +
-        ' 件・' + refLabelOf(AppState.files[baseCard!.index]) + ' の写真 ' + RefStrip.photos.length + ' 枚)';
+      const holder = RefStrip.openN.parentElement, bf = baseCard ? AppState.files[baseCard.index] : null;
+      if (holder) holder.title = '関連の帯を開く (参考図 ' + cards.length +
+        ' 件・' + (bf ? refLabelOf(bf) : '') + ' の写真 ' + RefStrip.photos.length + ' 枚)';
     }
     RefStrip.apply();
     RefStrip.mark(index);
@@ -225,9 +226,11 @@ export const RefStrip = {
   },
   apply() {
     const pane = document.getElementById('content-pane');
-    RefStrip.el!.classList.toggle('show', RefStrip.visible);
-    RefStrip.el!.classList.toggle('expanded', RefStrip.expanded);
-    RefStrip.el!.classList.toggle('is-collapsed', RefStrip.visible && RefStrip.collapsed);
+    const strip = RefStrip.el;
+    if (!strip) return;
+    strip.classList.toggle('show', RefStrip.visible);
+    strip.classList.toggle('expanded', RefStrip.expanded);
+    strip.classList.toggle('is-collapsed', RefStrip.visible && RefStrip.collapsed);
     if (pane) pane.classList.toggle('has-strip', RefStrip.expanded);
   },
   setCollapsed(v: boolean) {
@@ -244,7 +247,9 @@ export const RefStrip = {
     if (f) renderRefButtons(AppState.currentIndex, f);
   },
   skeleton() {
-    RefStrip.body!.innerHTML = '';
+    const body = RefStrip.body;
+    if (!body) return;
+    body.innerHTML = '';
     RefStrip.cardsEl = document.createElement('div');
     RefStrip.cardsEl.className = 'rs-cards';
     RefStrip.cardsEl.setAttribute('role', 'group');
@@ -256,14 +261,14 @@ export const RefStrip = {
       '<button class="rs-nav-prev" title="この参考図の前の写真">◀</button>' +
       '<span class="rs-nav-pos"></span>' +
       '<button class="rs-nav-next" title="この参考図の次の写真">▶</button>';
-    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-prev')!.onclick = (e) => { e.stopPropagation(); RefStrip.step(-1); };
-    RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-next')!.onclick = (e) => { e.stopPropagation(); RefStrip.step(1); };
+    must(RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-prev'), '写真の送りの「前」').onclick = (e) => { e.stopPropagation(); RefStrip.step(-1); };
+    must(RefStrip.navEl.querySelector<HTMLElement>('.rs-nav-next'), '写真の送りの「次」').onclick = (e) => { e.stopPropagation(); RefStrip.step(1); };
     RefStrip.photosEl = document.createElement('div');
     RefStrip.photosEl.className = 'rs-photos';
     RefStrip.photosEl.setAttribute('role', 'group');
-    RefStrip.body!.appendChild(RefStrip.cardsEl);
-    RefStrip.body!.appendChild(RefStrip.navEl);
-    RefStrip.body!.appendChild(RefStrip.photosEl);
+    body.appendChild(RefStrip.cardsEl);
+    body.appendChild(RefStrip.navEl);
+    body.appendChild(RefStrip.photosEl);
     RefStrip.cardKey = '';
     RefStrip.photoKey = '';
   },
@@ -273,7 +278,7 @@ export const RefStrip = {
   // スマホの縦では、札と送りだけで帯が埋まり写真が見えなくなるため。
   compactCards() {
     const n = RefStrip.cards.length;
-    const w = RefStrip.el!.clientWidth;
+    const w = RefStrip.el ? RefStrip.el.clientWidth : 0;
     if (w > 0 && w < 520 && n >= 2) return 'tight';
     if (n >= 4) return true;
     return w > 0 && n >= 2 && n * 92 > w * 0.4;
@@ -320,7 +325,7 @@ export const RefStrip = {
     const label = missing ? card.raw : refLabelOf(f);
     b.title = missing
       ? '参考図: ' + card.raw + '\nこの参考図は電子成果品に含まれていません'
-      : '参考図: ' + label + (f!.name ? '\n' + f!.name : '') + '\nこの参考図の写真 ' + card.photos.length + ' 枚' +
+      : '参考図: ' + label + (f && f.name ? '\n' + f.name : '') + '\nこの参考図の写真 ' + card.photos.length + ' 枚' +
         (sel ? '\n(いま写真を並べている参考図)' : '');
     if (sel) b.setAttribute('aria-pressed', 'true');
     const th = document.createElement('div');
@@ -412,14 +417,15 @@ export const RefStrip = {
     if (!nav) return;
     const list = RefStrip.photos;
     const at = list.indexOf(index);
-    const pos = nav.querySelector<HTMLElement>('.rs-nav-pos')!;
+    const pos = must(nav.querySelector<HTMLElement>('.rs-nav-pos'), '写真の送りの位置');
     pos.textContent = '写真 ' + (at < 0 ? '–' : (at + 1)) + ' / ' + list.length;
     const bf = AppState.files[refIndexOf(RefStrip.base, index)];   // 【変更 0.279】
     const name = bf ? refLabelOf(bf) : '';
     pos.title = name + ' の写真 ' + list.length + ' 枚' + (at < 0 ? '' : ' のうち ' + (at + 1) + ' 枚目');
     nav.setAttribute('aria-label', 'この参考図の写真の送り: ' + pos.title);
-    nav.querySelector<HTMLButtonElement>('.rs-nav-prev')!.disabled = at <= 0;
-    nav.querySelector<HTMLButtonElement>('.rs-nav-next')!.disabled = at >= list.length - 1;
+    const prev = nav.querySelector<HTMLButtonElement>('.rs-nav-prev'), next = nav.querySelector<HTMLButtonElement>('.rs-nav-next');
+    if (prev) prev.disabled = at <= 0;
+    if (next) next.disabled = at >= list.length - 1;
     if (RefStrip.photosEl) RefStrip.photosEl.setAttribute('aria-label', name + ' の写真');
   },
   toggleMenu() {
@@ -427,14 +433,16 @@ export const RefStrip = {
     else RefStrip.openMenu();
   },
   openMenu() {
+    const strip = RefStrip.el;
+    if (!strip) return;
     let m = RefStrip.menuEl;
     if (!m) {
-      m = document.createElement('div');
+      const menu = m = document.createElement('div');
       m.className = 'rs-menu';
       m.setAttribute('role', 'menu');
       m.hidden = true;
       m.addEventListener('keydown', (e) => {
-        const items = [...m!.querySelectorAll<HTMLElement>('.rs-menu-item')];
+        const items = [...menu.querySelectorAll<HTMLElement>('.rs-menu-item')];
         const k = items.indexOf(document.activeElement as HTMLElement);
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); RefStrip.closeMenu(true); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (items[k + 1] || items[0]).focus(); }
@@ -442,7 +450,7 @@ export const RefStrip = {
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.stopPropagation();
         else if (e.key === 'Tab') RefStrip.closeMenu(false);
       });
-      RefStrip.el!.appendChild(m);
+      strip.appendChild(m);
       RefStrip.menuEl = m;
     }
     m.innerHTML = '';
@@ -461,10 +469,10 @@ export const RefStrip = {
       m.appendChild(b);
     });
     m.hidden = false;
-    const more = RefStrip.el!.querySelector<HTMLElement>('.rs-more');
+    const more = strip.querySelector<HTMLElement>('.rs-more');
     if (more) {
       more.setAttribute('aria-expanded', 'true');
-      m.style.left = Math.max(4, more.getBoundingClientRect().left - RefStrip.el!.getBoundingClientRect().left) + 'px';
+      m.style.left = Math.max(4, more.getBoundingClientRect().left - strip.getBoundingClientRect().left) + 'px';
     }
     const first = m.querySelector<HTMLElement>('.is-base') || m.querySelector<HTMLElement>('.rs-menu-item');
     if (first) first.focus();
@@ -483,9 +491,10 @@ export const RefStrip = {
   buildPhotos() {
     RefStrip.disconnectObs();
     const p = RefStrip.photosEl;
-    p!.innerHTML = '';
-    RefStrip.photos.forEach(pi => p!.appendChild(RefStrip.tile(pi)));
-    p!.scrollLeft = 0;
+    if (!p) return;
+    p.innerHTML = '';
+    RefStrip.photos.forEach(pi => p.appendChild(RefStrip.tile(pi)));
+    p.scrollLeft = 0;
     RefStrip.observe();
   },
   tile(i: number) {
@@ -517,7 +526,7 @@ export const RefStrip = {
     }
     const d = document.createElement('div');
     d.className = 'rs-icon';
-    const ext = (f && f.name ? f.name.split('.').pop()! : '').toLowerCase();
+    const ext = (f && f.name ? f.name.split('.').pop() || '' : '').toLowerCase();
     d.textContent = (f && f.type === 'cad') || FileTypeConfig.cad.exts.includes(ext)
       ? FileTypeConfig.cad.icon
       : (f && f.type === 'text' ? '📝' : (f && f.type === 'office' ? (/^x/.test(ext) ? '📗' : (/^p/.test(ext) ? '📙' : '📘')) : '📄'));   // 【変更 0.178】
@@ -565,14 +574,14 @@ export const RefStrip = {
       p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.loadThumb(el));
       return;
     }
-    RefStrip.obs = new IntersectionObserver((ents, o) => {
+    const obs = RefStrip.obs = new IntersectionObserver((ents, o) => {
       ents.forEach(en => {
         if (!en.isIntersecting) return;
         o.unobserve(en.target);
         RefStrip.loadThumb(en.target as HTMLImageElement);
       });
     }, { root: p, rootMargin: '0px 200px' });
-    p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => RefStrip.obs!.observe(el));
+    p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => obs.observe(el));
   },
   disconnectObs() {
     if (RefStrip.obs) {

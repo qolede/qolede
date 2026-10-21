@@ -20,7 +20,8 @@ export interface AuthResult {
 export interface AuthRow { idx: number; path: string; r: AuthResult | null; file: File; sec: number; heads: string[]; title: string; }
 interface AuthTarget { idx: number; fd: FileRec; path: string; sec: number; seq: number; heads: string[]; title: string; }
 /** 表示する行 (x と i) か、分類の見出し (head と depth) */
-export interface AuthItem { x?: AuthRow; i?: number; head?: string; depth?: number; }
+// 【変更 0.387】行と見出しの 2 通りの型に分けた
+export type AuthItem = { x: AuthRow; i: number; head?: undefined; depth?: undefined } | { head: string; depth: number; x?: undefined; i?: undefined };
 /** JPEG の APPn 区画 */
 interface JpegApp { m: number; seg: Uint8Array; }
 // -------------------------------------------------------------------------------------------------
@@ -457,7 +458,8 @@ export const PhotoAuth = {
     if (!photo) return { status: 'none', svg: true, note: 'レイヤー化写真 (写真レイヤ dcp_org_img) ではありません', software: [vendor, software].filter(Boolean).join(' ') };
     if (photo.broken) return { status: 'error', svg: true, note: '写真レイヤの JPEG (base64) を読めません', software: [vendor, software].filter(Boolean).join(' ') };
     if (photo.external) return { status: 'none', svg: true, note: '写真レイヤに JPEG が埋め込まれていません', software: [vendor, software].filter(Boolean).join(' ') };
-    const r: any = await PhotoAuth.checkJpeg(photo.u8!);
+    if (!photo.u8) return { status: 'error', svg: true, note: '写真レイヤの JPEG を読めません', software: [vendor, software].filter(Boolean).join(' ') };
+    const r: any = await PhotoAuth.checkJpeg(photo.u8);
     r.svg = true;
     r.vendor = vendor;
     r.svgSoftware = software;
@@ -486,8 +488,10 @@ export const PhotoAuth = {
   // 【変更 0.219】一覧とツリーの裏の処理が同じ写真を同時に調べるときは、先の結果を待つ
   async check(file: File): Promise<AuthResult | null> {
     if (!file) return null;
-    if (PhotoAuth.cache.has(file)) return PhotoAuth.cache.get(file)!;
-    if (PhotoAuth.pending.has(file)) return PhotoAuth.pending.get(file)!;
+    const done = PhotoAuth.cache.get(file);
+    if (done !== undefined) return done;
+    const waiting = PhotoAuth.pending.get(file);
+    if (waiting) return waiting;
     const p = PhotoAuth._check(file);
     PhotoAuth.pending.set(file, p);
     try { return await p; } finally { PhotoAuth.pending.delete(file); }
@@ -547,8 +551,8 @@ export const AuthList = {
   toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
   hide() { if (AuthList.el) AuthList.el.style.display = 'none'; AuthList.running++; },
   show() {
-    AuthList.el = document.getElementById('overlay-auth');
-    AuthList.el!.style.display = 'flex';
+    const el = AuthList.el = pageEl('overlay-auth');
+    el.style.display = 'flex';
     const ps = document.getElementById('auth-paper') as HTMLSelectElement;   // 【追加 0.219】
     if (ps && PrintUI.prefs.authPaper) ps.value = PrintUI.prefs.authPaper;
     const pc = document.getElementById('auth-cols') as HTMLSelectElement;   // 【追加 0.241】
@@ -576,8 +580,9 @@ export const AuthList = {
           walk(n.children, isGroup && nm !== path[path.length - 1] ? path.concat(nm) : path);
         } else if (rec && rec.file && rec.type !== 'folder' && !out.has(rec.file)) {
           const key = path.join('\u0001');
-          if (!gseq.has(key)) gseq.set(key, gseq.size);
-          out.set(rec.file, { seq: gseq.get(key)!, path });
+          let seq = gseq.get(key);
+          if (seq === undefined) gseq.set(key, seq = gseq.size);
+          out.set(rec.file, { seq, path });
         }
       }
     };
@@ -597,7 +602,7 @@ export const AuthList = {
       const path = String(fd.file.customPath || fd.name);
       const c = cls.get(fd.file);
       const sec = AuthList.REF_RE.test(path) ? 2 : !AuthList.PHOTO_RE.test(path) ? 3 : c ? 0 : 1;
-      const heads = sec === 2 ? ['参考図 (PHOTO/DRA)'] : sec === 3 ? ['PHOTO フォルダの外の画像'] : sec === 0 ? c!.path : [];
+      const heads = sec === 2 ? ['参考図 (PHOTO/DRA)'] : sec === 3 ? ['PHOTO フォルダの外の画像'] : sec === 0 && c ? c.path : [];
       const title = fd.title && fd.title !== fd.name ? String(fd.title) : '';
       out.push({ idx, fd, path, sec, seq: c ? c.seq : 0, heads, title });
     });
@@ -618,17 +623,18 @@ export const AuthList = {
         if (fs === undefined || t.seq < fs) firstSeq.set(key, t.seq);
       }
     });
+    const seqOf = (k: string) => firstSeq.get(k) ?? 0, pathOf = (k: string) => firstPath.get(k) ?? '';
     const cmpClass = (a: AuthTarget, b: AuthTarget) => {
       const n = Math.min(a.heads.length, b.heads.length);
       for (let k = 0; k < n; k++) {
         if (a.heads[k] === b.heads[k]) continue;
         const ka = a.heads.slice(0, k + 1).join(SEP), kb = b.heads.slice(0, k + 1).join(SEP);
-        if (FIXED.has(norm(a.heads[k])) && FIXED.has(norm(b.heads[k]))) return firstSeq.get(ka)! - firstSeq.get(kb)!;
-        return cmpPath(firstPath.get(ka)!, firstPath.get(kb)!) || firstSeq.get(ka)! - firstSeq.get(kb)!;
+        if (FIXED.has(norm(a.heads[k])) && FIXED.has(norm(b.heads[k]))) return seqOf(ka) - seqOf(kb);
+        return cmpPath(pathOf(ka), pathOf(kb)) || seqOf(ka) - seqOf(kb);
       }
       // 片方がもう片方の分類の中の分類にある: 直下の写真と、中の分類 (その最初の写真) を比べる
-      if (a.heads.length < b.heads.length) return cmpPath(a.path, firstPath.get(b.heads.slice(0, n + 1).join(SEP))!) || -1;
-      if (b.heads.length < a.heads.length) return cmpPath(firstPath.get(a.heads.slice(0, n + 1).join(SEP))!, b.path) || 1;
+      if (a.heads.length < b.heads.length) return cmpPath(a.path, pathOf(b.heads.slice(0, n + 1).join(SEP))) || -1;
+      if (b.heads.length < a.heads.length) return cmpPath(pathOf(a.heads.slice(0, n + 1).join(SEP)), b.path) || 1;
       return cmpPath(a.path, b.path);
     };
     out.sort((a, b) => a.sec - b.sec || (a.sec === 0 ? cmpClass(a, b) : cmpPath(a.path, b.path)));
@@ -677,13 +683,13 @@ export const AuthList = {
         tr.className = 'auth-head';
         const td = document.createElement('td');
         td.colSpan = 7;
-        td.style.paddingLeft = (6 + it.depth! * 14) + 'px';
+        td.style.paddingLeft = (6 + it.depth * 14) + 'px';
         td.textContent = it.head;
         tr.appendChild(td);
         frag.appendChild(tr);
         return;
       }
-      const { x, i } = it as { x: AuthRow; i: number };
+      const { x, i } = it;
       const tr = document.createElement('tr');
       tr.className = AuthList.rowClass(x);
       AuthList.cells(x, i).forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
@@ -708,7 +714,7 @@ export const AuthList = {
     const out: AuthItem[] = [];
     let prev: string[] = [];
     list.forEach(it => {
-      const h = it.x!.heads || [];
+      const h = (it.x && it.x.heads) || [];
       let d = 0;
       while (d < h.length && d < prev.length && h[d] === prev[d]) d++;
       for (let k = d; k < h.length; k++) out.push({ head: h[k], depth: k });
@@ -900,8 +906,9 @@ export const TreeAuth = {
     }
     if (!touched.size || !TreeView.canvasEl) return;
     for (const row of TreeView.canvasEl.children as HTMLCollectionOf<HTMLElement>) {
-      if (!touched.has(row.dataset.id!)) continue;
-      const n = TreeView.nodeAt(row.dataset.id!);
+      const id = row.dataset.id;
+      if (!id || !touched.has(id)) continue;
+      const n = TreeView.nodeAt(id);
       if (!n) continue;
       const old = row.querySelector('.tree-auth');
       if (old) old.remove();
