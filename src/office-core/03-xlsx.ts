@@ -120,14 +120,15 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   const sheets: XlSheetEntry[] = [];
   const view = all(wbDoc, 'workbookView')[0];
   for (const sh of all(wbDoc, 'sheet')) {
-    const r = wbRels.get(rid(sh)!);
+    const id = rid(sh);
+    const r = id ? wbRels.get(id) : undefined;
     const kind = !r ? 'other' : (r.type === 'worksheet' ? 'sheet' : (r.type === 'chartsheet' ? 'chart' : 'other'));
     const part = r ? r.target : null;
     sheets.push({
       name: at(sh, 'name') || '',
       state: at(sh, 'state') || 'visible',
       kind,
-      load: kind === 'sheet' ? () => readXlsxSheet(z, part!, sst, theme, styles, media, date1904) : null
+      load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null
     });
   }
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');

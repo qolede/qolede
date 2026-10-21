@@ -109,7 +109,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
         const sheets = found.sheets.map((x, i) => {
           if (!i) return { name: x.name, model: root };
           let m: JtdModel;
-          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir!); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark); }   // 【変更 0.260】シートの格納庫から
+          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir || ''); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark); }   // 【変更 0.260】シートの格納庫から
           catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (e && e.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
           return { name: x.name, model: m };
         });

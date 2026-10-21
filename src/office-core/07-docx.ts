@@ -206,11 +206,12 @@ export function readBorder(el: Element | null): WBorder | null {
 }
 export function wBorderCss(b: WBorder | null | undefined) {
   if (!b || b.none) return 'none';
-  let w = Math.max(0.5, b.sz! / 8);
+  let w = Math.max(0.5, (b.sz || 4) / 8);
+  const val = b.val || 'single';
   let style = 'solid';
-  if (/double|triple|thinThick|thickThin/.test(b.val!)) { style = 'double'; w = Math.max(w, 2.25); }
-  else if (/dotted/.test(b.val!) && !/Dash/.test(b.val!)) style = 'dotted';
-  else if (/dash|Dash/.test(b.val!)) style = 'dashed';
+  if (/double|triple|thinThick|thickThin/.test(val)) { style = 'double'; w = Math.max(w, 2.25); }
+  else if (/dotted/.test(val) && !/Dash/.test(val)) style = 'dotted';
+  else if (/dash|Dash/.test(val)) style = 'dashed';
   else if (b.val === 'thick') w = Math.max(w, 1.5);
   return w + 'pt ' + style + ' ' + (b.color || '#000000');
 }
@@ -318,7 +319,7 @@ export class DocxDoc {
       if (!r) continue;
       const nd = await z.xml(r.target);
       if (!nd) continue;
-      for (const n of kids(nd.documentElement)) this.notes[k].set(at(n, 'id')!, n);
+      for (const n of kids(nd.documentElement)) { const id = at(n, 'id'); if (id) this.notes[k].set(id, n); }
       this.notes[(k + 'Rels') as 'fnRels' | 'enRels'] = await readRels(z, r.target);
     }
     this.media = makeMedia(z, this.urls);
@@ -344,8 +345,9 @@ export class DocxDoc {
       const id = at(s, 'styleId');
       const type = at(s, 'type');
       const cond: WStyle['cond'] = new Map();
-      for (const c of kids(s, 'tblStylePr')) cond.set(at(c, 'type')!, { pPr: kid(c, 'pPr'), rPr: kid(c, 'rPr'), tblPr: kid(c, 'tblPr'), tcPr: kid(c, 'tcPr'), trPr: kid(c, 'trPr') });
-      this.styles.set(id!, { type, basedOn: at(kid(s, 'basedOn'), 'val'), pPr: kid(s, 'pPr'), rPr: kid(s, 'rPr'), tblPr: kid(s, 'tblPr'), tcPr: kid(s, 'tcPr'), cond,
+      for (const c of kids(s, 'tblStylePr')) cond.set(at(c, 'type') || '', { pPr: kid(c, 'pPr'), rPr: kid(c, 'rPr'), tblPr: kid(c, 'tblPr'), tcPr: kid(c, 'tcPr'), trPr: kid(c, 'trPr') });
+      if (!id) continue;   // 【変更 0.382】番号の無いスタイルは引けないので入れない
+      this.styles.set(id, { type, basedOn: at(kid(s, 'basedOn'), 'val'), pPr: kid(s, 'pPr'), rPr: kid(s, 'rPr'), tblPr: kid(s, 'tblPr'), tcPr: kid(s, 'tcPr'), cond,
         name: at(kid(s, 'name'), 'val') || '' });
       const isDef = at(s, 'default') === '1' || at(s, 'default') === 'true';
       if (isDef && type === 'paragraph') this.defParaStyle = id;
@@ -355,9 +357,9 @@ export class DocxDoc {
   chain(id: string | null) {
     const out: WStyle[] = [];
     const seen = new Set<string>();
-    while (id && this.styles.has(id) && !seen.has(id) && out.length < 32) {
+    let s: WStyle | undefined;
+    while (id && (s = this.styles.get(id)) && !seen.has(id) && out.length < 32) {
       seen.add(id);
-      const s = this.styles.get(id)!;
       out.unshift(s);
       id = s.basedOn;
     }
@@ -428,7 +430,8 @@ export class DocxDoc {
     for (const a of kids(doc.documentElement, 'abstractNum')) {
       const lv = new Map<number, WLvl>();
       for (const l of kids(a, 'lvl')) lv.set(num(at(l, 'ilvl'), 0), readLvl(l));
-      this.abs.set(at(a, 'abstractNumId')!, { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
+      const aid = at(a, 'abstractNumId');
+      if (aid) this.abs.set(aid, { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
     }
     for (const n of kids(doc.documentElement, 'num')) {
       const ov: WNum['ov'] = new Map();
@@ -436,21 +439,22 @@ export class DocxDoc {
         const so = kid(o, 'startOverride'), l = kid(o, 'lvl');
         ov.set(num(at(o, 'ilvl'), 0), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
       }
-      this.nums.set(at(n, 'numId')!, { abs: at(kid(n, 'abstractNumId'), 'val'), ov });
+      const nid = at(n, 'numId');
+      if (nid) this.nums.set(nid, { abs: at(kid(n, 'abstractNumId'), 'val'), ov });
     }
   }
   lvlOf(numId: string, ilvl: number) {
     const n = this.nums.get(numId);
     if (!n) return null;
     let absId = n.abs;
-    let a = this.abs.get(absId!);
+    let a = absId ? this.abs.get(absId) : undefined;
     // numStyleLink: スタイル側の番号定義を使う
     for (let g = 0; a && a.link && g < 4; g++) {
       const P = this.styleP(a.link);
       const n2 = P.numId ? this.nums.get(P.numId) : null;
       if (!n2) break;
       absId = n2.abs;
-      a = this.abs.get(absId!);
+      a = absId ? this.abs.get(absId) : undefined;
     }
     if (!a) return null;
     const o = n.ov.get(ilvl);
@@ -461,9 +465,10 @@ export class DocxDoc {
   nextNumber(numId: string, ilvl: number) {
     const L = this.lvlOf(numId, ilvl);
     if (!L) return null;
-    const { lvl, absId, a } = L;
-    let cs = this.counters.get(absId!);
-    if (!cs) { cs = new Array(9).fill(null); this.counters.set(absId!, cs!); }
+    const { lvl, a } = L;
+    const absId = L.absId || '';
+    let cs = this.counters.get(absId);
+    if (!cs) { cs = new Array<number | null>(9).fill(null); this.counters.set(absId, cs); }
     const key = numId + ':' + ilvl;
     if (L.ov && L.ov.start !== null && !this.numStarted.has(key)) { cs[ilvl] = null; this.numStarted.add(key); }
     const startOf = (k: number) => {
@@ -486,7 +491,8 @@ export class DocxDoc {
       text = text.replace(/%([1-9])/g, (m: string, d: string) => {
         const k = Number(d) - 1;
         const v = cs[k] === null ? startOf(k) : cs[k];
-        const l = (L.n.ov.get(k) && L.n.ov.get(k)!.lvl) || a.lvls.get(k) || lvl;
+        const ok = L.n.ov.get(k);
+        const l = (ok && ok.lvl) || a.lvls.get(k) || lvl;
         return fmtListNum(v, lvl.isLgl && k < ilvl ? 'decimal' : l.fmt);
       });
     }

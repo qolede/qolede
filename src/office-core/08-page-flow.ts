@@ -340,7 +340,7 @@ const docxFlow = {
           const anchor = at(c, 'anchor');
           if (!url && !anchor) { await this.renderInline(c, pb, ctx, R0); break; }
           const a = h('a', 'ofd-a');
-          if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.href = '#'; a.dataset.anchor = anchor!; }
+          if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.href = '#'; a.dataset.anchor = anchor || ''; }
           pb.push(a);
           await this.renderInline(c, pb, ctx, R0);
           pb.pop();
@@ -429,9 +429,9 @@ const docxFlow = {
       switch (n) {
         case 't': this.text(pb, c.textContent, R, ctx); break;
         case 'tab': case 'ptab': this.tab(pb, R, ctx); break;
-        case 'br': if (at(c, 'type') === 'page') await pb.splitPage!(); else pb.add(h('br')); break;
+        case 'br': if (at(c, 'type') === 'page' && pb.splitPage) await pb.splitPage(); else pb.add(h('br')); break;
         case 'cr': pb.add(h('br')); break;
-        case 'lastRenderedPageBreak': if (ctx.lrpb) await pb.splitPage!(); break;
+        case 'lastRenderedPageBreak': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
         case 'noBreakHyphen': this.text(pb, '‑', R, ctx); break;
         case 'softHyphen': this.text(pb, '­', R, ctx); break;
         case 'sym': this.text(pb, mapSymbol(at(c, 'font'), parseInt(at(c, 'char') || '0', 16)), R, ctx); break;
@@ -509,7 +509,7 @@ const docxFlow = {
     // 【修正 0.185】写しを回す。脚注の中に脚注の参照があると、回しているうちに
     // 一覧 (endList) が伸び続け、自分を参照する文末脚注では止まらなかった。
     for (const it of list.slice()) {
-      const el = this.notes[it.kind].get(it.id!);
+      const el = it.id ? this.notes[it.kind].get(it.id) : undefined;
       if (!el) continue;
       const ctx: WRenderCtx = { rels: this.notes[(it.kind + 'Rels') as 'fnRels' | 'enRels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
         pageEl: () => pageEl, noteNum: it.kind === 'en' ? roman(it.n).toLowerCase() : it.n, prev: null };
@@ -536,7 +536,7 @@ const docxFlow = {
     }
     for (const pg of pages) {
       const s = pg.sect;
-      const kind = (s.titlePg && pg.firstOfSect) ? 'first' : (this.evenOdd && pg.num! % 2 === 0 ? 'even' : 'default');
+      const kind = (s.titlePg && pg.firstOfSect) ? 'first' : (this.evenOdd && (pg.num || 0) % 2 === 0 ? 'even' : 'default');
       for (const [which, refs] of [['hdr', s.headers], ['ftr', s.footers]] as [string, Record<string, string | null>][]) {
         const part = await this.partDoc(refs[kind]);
         if (!part) continue;
@@ -784,7 +784,7 @@ const docxFlow = {
     if (spec.wrap === 'topBottom') {
       holder.classList.add('ofd-anc-block');
       holder.style.marginLeft = Math.max(0, x - pLeft) + 'px';
-      holder.style.marginTop = (spec.dist.t + (vPara && spec.offV! > 0 ? spec.offV! : 0)) + 'px';
+      holder.style.marginTop = (spec.dist.t + (vPara && spec.offV !== null && spec.offV > 0 ? spec.offV : 0)) + 'px';
       holder.style.marginBottom = spec.dist.b + 'px';
       pb.p.insertBefore(holder, pb.p.firstChild);
       pb.hasContent = true;
@@ -797,7 +797,7 @@ const docxFlow = {
       if (right) holder.style.marginRight = Math.max(0, pgW - mR - (x + w)) + 'px';
       else holder.style.marginLeft = Math.max(0, x - pLeft) + 'px';
       holder.style[right ? 'marginLeft' : 'marginRight'] = Math.max(6, spec.dist[right ? 'l' : 'r']) + 'px';
-      holder.style.marginTop = (vPara && spec.offV! > 0 ? spec.offV! : 0) + 'px';
+      holder.style.marginTop = (vPara && spec.offV !== null && spec.offV > 0 ? spec.offV : 0) + 'px';
       holder.style.marginBottom = spec.dist.b + 'px';
       pb.p.insertBefore(holder, pb.p.firstChild);
       pb.hasContent = true;
@@ -994,7 +994,7 @@ const docxFlow = {
       work.forEach(([p, a, t], i) => {
         const { x, segW } = reads[i];
         const indL = ptToPx((a.P.indL || 0) / TW);
-        if (!a.stops) a.stops = [...a.P.tabs!.values()].filter(s => s.val !== 'clear' && s.val !== 'bar').map(s => ({ pos: twPx(s.pos) - indL, val: s.val, leader: s.leader })).sort((u, v) => u.pos - v.pos);
+        if (!a.stops) a.stops = [...(a.P.tabs || new Map()).values()].filter(s => s.val !== 'clear' && s.val !== 'bar').map(s => ({ pos: twPx(s.pos) - indL, val: s.val, leader: s.leader })).sort((u, v) => u.pos - v.pos);
         const st = a.stops.find(s => s.pos > x + 1);
         let target, kind: string | null = 'left', leader = null;
         if (st) { target = st.pos; kind = st.val; leader = st.leader; }

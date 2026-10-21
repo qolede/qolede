@@ -396,7 +396,7 @@ export const Dml = (() => {
     // SVG 画像があれば、くっきりする方を使う
     for (const e of all(blip, 'svgBlip')) { const s = rid(e, 'embed'); if (s) id = s; }
     const rel = id && ctx.rels ? ctx.rels.get(id) : null;
-    const m = rel && !rel.external ? await ctx.media!.get(rel.target) : null;
+    const m = rel && !rel.external && ctx.media ? await ctx.media.get(rel.target) : null;
     if (!m || !m.url) {
       const ph = imagePlaceholder(m ? m.kind : 'unknown');
       ph.style.width = '100%';
@@ -458,7 +458,7 @@ export const Dml = (() => {
     let title = '', kind = '';
     try {
       const rel = id && ctx.rels ? ctx.rels.get(id) : null;
-      const doc = rel ? await ctx.z!.xml(rel.target) : null;
+      const doc = rel && ctx.z ? await ctx.z.xml(rel.target) : null;
       if (doc) {
         const t = all(doc, 'title')[0];
         if (t) title = all(t, 't').map(x => x.textContent).join('');
@@ -478,15 +478,16 @@ export const Dml = (() => {
     // 【修正 0.185】SmartArt の中に自分自身を指す SmartArt があると、終わりなく描き続けた。深さに上限を置く。
     if ((ctx.dgDepth || 0) >= 4) return h('div', 'oc-ph', 'SmartArt (表示できません)');
     try {
-      const dm = ctx.rels ? ctx.rels.get(rid(relIds, 'dm')!) : null;
-      const dmDoc = dm ? await ctx.z!.xml(dm.target) : null;
+      const z = ctx.z, dmId = rid(relIds, 'dm');
+      const dm = ctx.rels && dmId ? ctx.rels.get(dmId) : null;
+      const dmDoc = dm && z ? await z.xml(dm.target) : null;
       const ext = dmDoc ? all(dmDoc, 'dataModelExt')[0] : null;
       const drId = ext ? at(ext, 'relId') : null;
-      const dr = drId ? ctx.rels!.get(drId) : null;
-      const doc = dr ? await ctx.z!.xml(dr.target) : null;
+      const dr = drId && ctx.rels ? ctx.rels.get(drId) : null;
+      const doc = dr && z ? await z.xml(dr.target) : null;
       const tree = doc ? all(doc, 'spTree')[0] : null;
-      if (tree) {
-        const rels = await readRels(ctx.z!, dr!.target);
+      if (tree && dr && z) {
+        const rels = await readRels(z, dr.target);
         const sub = Object.assign({}, ctx, { rels, dgDepth: (ctx.dgDepth || 0) + 1 });
         const g = h('div', 'oc-shape oc-grp');
         g.style.left = '0'; g.style.top = '0'; g.style.width = '100%'; g.style.height = '100%';
@@ -513,7 +514,7 @@ export const Dml = (() => {
     const w = Math.max(0, box.w), hh = Math.max(0, box.h);
     const geomP = kid(spPr, 'prstGeom'), geomC = kid(spPr, 'custGeom');
     const isConn = node.localName === 'cxnSp';
-    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst')! : 'rect', w, hh, adjOf(geomP));
+    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath((geomP && at(geomP, 'prst')) || 'rect', w, hh, adjOf(geomP));
     const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
     const line = lineOf(spPr, style, ctx, isConn);
     if (fill || line) {
@@ -523,7 +524,7 @@ export const Dml = (() => {
       if (g.evenodd) p.setAttribute('fill-rule', 'evenodd');
       if (fill && fill.grad) {
         const id = 'ocg' + (++gradSeq);
-        const lg = svgEl('linearGradient', { id, gradientTransform: 'rotate(' + f(fill.ang!) + ' .5 .5)' });
+        const lg = svgEl('linearGradient', { id, gradientTransform: 'rotate(' + f(fill.ang ?? 90) + ' .5 .5)' });
         for (const s of fill.grad) lg.appendChild(svgEl('stop', { offset: s.pos, 'stop-color': s.c.color, 'stop-opacity': s.c.alpha }));
         const defs = svgEl('defs');
         defs.appendChild(lg);
@@ -535,8 +536,8 @@ export const Dml = (() => {
         fillImage(pic, fill.blip, box, ctx, null);
         el.appendChild(pic);
       } else if (fill) {
-        p.setAttribute('fill', fill.color!);
-        if (fill.alpha! < 1) p.setAttribute('fill-opacity', String(f(fill.alpha!)));
+        p.setAttribute('fill', fill.color || 'none');
+        if (fill.alpha !== undefined && fill.alpha < 1) p.setAttribute('fill-opacity', String(f(fill.alpha)));
       } else p.setAttribute('fill', 'none');
       if (line) {
         p.setAttribute('stroke', line.color);
@@ -594,7 +595,8 @@ export const Dml = (() => {
       for (const r of kids(p)) {
         if (r.localName === 'br') { pe.appendChild(h('br')); continue; }
         if (r.localName !== 'r' && r.localName !== 'fld') continue;
-        const s = h('span', null, kid(r, 't') ? kid(r, 't')!.textContent : '');
+        const te = kid(r, 't');
+        const s = h('span', null, te ? te.textContent : '');
         runStyle(s, kid(r, 'rPr') || lvl1, defColor, major, ctx);
         pe.appendChild(s);
         any = true;

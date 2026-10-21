@@ -94,24 +94,26 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const root = ents[0];
   if (!root) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした (目次がありません)。');
   // ミニストリーム (小さな流れはここにまとめて入っている)
-  let miniFat: Uint32Array | null = null, miniStream: Uint8Array | null = null;
+  // 【変更 0.382】初めて要るときに読み、読んだものを返す
+  let mini: { fat: Uint32Array; stream: Uint8Array } | null = null;
   const ensureMini = () => {
-    if (miniFat) return;
-    const mf = readBig(miniFatStart);
-    miniFat = new Uint32Array(mf.buffer, mf.byteOffset, Math.floor(mf.length / 4));
-    miniStream = readBig(root.start, root.size);
+    if (!mini) {
+      const mf = readBig(miniFatStart);
+      mini = { fat: new Uint32Array(mf.buffer, mf.byteOffset, Math.floor(mf.length / 4)), stream: readBig(root.start, root.size) };
+    }
+    return mini;
   };
   const readStream = (e: CfbEntry) => {
     if (e.size < miniCutoff) {
-      ensureMini();
-      const secs = chain(e.start, miniFat!);
+      const { fat: miniFat, stream: miniStream } = ensureMini();
+      const secs = chain(e.start, miniFat);
       const out = new Uint8Array(Math.min(e.size, secs.length * miniSize));   // 【修正 0.185】実際にある分だけ
       let p = 0;
       for (const s of secs) {
         if (p >= out.length) break;
         const o = s * miniSize;
         const n = Math.min(miniSize, out.length - p);
-        out.set(miniStream!.subarray(o, o + n), p);
+        out.set(miniStream.subarray(o, o + n), p);
         p += miniSize;
       }
       return out;

@@ -139,7 +139,7 @@ export const NumFmt = (() => {
       // m は前が時、後ろが秒なら「分」
       const dts = T.filter(t => t.t === 'dt' || t.t === 'el');
       dts.forEach((t, k) => {
-        if (t.t !== 'dt' || t.c !== 'm' || t.n! > 2) return;
+        if (t.t !== 'dt' || t.c !== 'm' || (t.n || 0) > 2) return;
         const prev = dts[k - 1], next = dts[k + 1];
         if ((prev && (prev.c === 'h' || (prev.t === 'el' && prev.u === 'h'))) || (next && (next.c === 's' || (next.t === 'el' && next.u === 's')))) t.min = true;
       });
@@ -168,7 +168,7 @@ export const NumFmt = (() => {
     const digitIdx = T.map((t, i) => t.t === 'd' ? i : -1).filter(i => i >= 0);
     // 【修正 0.209】分母を数字で決めた分数 (# ?/8、?/16 など) も分数として扱う
     sec.frac = si >= 0 && digitIdx.some(i => i < si) &&
-      (digitIdx.some(i => i > si) || !!(T[si + 1] && T[si + 1].t === 'lit' && /^\d/.test(T[si + 1].s!)));
+      (digitIdx.some(i => i > si) || !!(T[si + 1] && T[si + 1].t === 'lit' && /^\d/.test(T[si + 1].s || '')));
     const intEnd = di >= 0 ? di : (ei >= 0 ? ei : T.length);
     // 桁区切り: 整数部の数字の間にあるカンマ
     const intDigits = digitIdx.filter(i => i < intEnd);
@@ -196,7 +196,8 @@ export const NumFmt = (() => {
   }
 
   function codeFor(id: number, custom: Map<number, string> | null | undefined) {
-    if (custom && custom.has(id)) return custom.get(id)!;
+    const own = custom ? custom.get(id) : undefined;
+    if (own !== undefined) return own;
     return BUILTIN[id] !== undefined ? BUILTIN[id] : 'General';
   }
   function isDateCode(code: string) {
@@ -365,7 +366,7 @@ export const NumFmt = (() => {
         else ch = t.c === '0' ? '0' : (t.c === '?' ? ' ' : '');
         if (seen === ph.length && di >= 0) { ch = digits.slice(0, di + 1) + ch; di = -1; }
         parts.push(ch);
-      } else if (t.t === 'lit') parts.push(t.s!);
+      } else if (t.t === 'lit') parts.push(t.s || '');
       else if (t.t === 'pct') parts.push('%');
     }
     return parts.reverse().join('');
@@ -454,7 +455,7 @@ export const NumFmt = (() => {
       switch (t.t) {
         case 'lit': out += t.s; break;
         case 'dt': {
-          const n = t.n!;
+          const n = t.n || 1;
           switch (t.c) {
             case 'y': out += n <= 2 ? pad(p.y % 100, 2) : pad(p.y, 4); break;
             case 'm':
@@ -491,10 +492,10 @@ export const NumFmt = (() => {
         }
         case 'el': {
           const k = ({ h: 3600, m: 60, s: 1 } as Record<string, number>)[t.u!];
-          out += String(Math.floor((total + 1e-6) / k)).padStart(t.n!, '0');
+          out += String(Math.floor((total + 1e-6) / k)).padStart(t.n || 1, '0');
           break;
         }
-        case 'fs': out += '.' + String(Math.floor(p.ms / Math.pow(10, 3 - t.n!))).padStart(t.n!, '0'); break;
+        case 'fs': { const fn = t.n || 1; out += '.' + String(Math.floor(p.ms / Math.pow(10, 3 - fn))).padStart(fn, '0'); break; }
         case 'ampm':
           out += t.f === 2 ? (H < 12 ? 'AM' : 'PM') : (H < 12 ? 'A' : 'P');
           break;

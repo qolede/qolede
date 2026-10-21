@@ -232,7 +232,7 @@ export function readDoc(cfb: Cfb): DocModel {
   }
   const chain = (istd: number) => {
     const out: DocStyle[] = [];
-    for (let g = 0; g < 16 && istd !== 0x0FFF && styles[istd]; g++) { out.unshift(styles[istd]!); istd = styles[istd]!.base; }
+    for (let g = 0; g < 16 && istd !== 0x0FFF; g++) { const st = styles[istd]; if (!st) break; out.unshift(st); istd = st.base; }
     return out;
   };
 
@@ -630,11 +630,11 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         continue;
       }
       const s = h('span', null, it.text);
-      s.style.cssText = runCss(it.R!, P);
+      if (it.R) s.style.cssText = runCss(it.R, P);
       el.appendChild(s);
       any = true;
     }
-    const R = firstR ? firstR.R! : { sz: 21 };
+    const R = (firstR && firstR.R) || { sz: 21 };
     el.style.fontSize = (R.sz / 2) + 'pt';
     el.style.lineHeight = lineH(R.sz / 2, P).toFixed(2) + 'pt';
     if (!any) el.appendChild(document.createTextNode('​'));
@@ -648,7 +648,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (stale && stale()) return pages;
     const b = blocks[bi];
     if (b.para) {
-      while (si < model.sects.length - 1 && b.cpEnd! >= model.sects[si].cpEnd) {
+      while (si < model.sects.length - 1 && (b.cpEnd || 0) >= model.sects[si].cpEnd) {
         si++;
         sect = model.sects[si];
         if (!page.fresh) newPage();
@@ -684,10 +684,11 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
 export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   const table = h('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);
-  if (first && first.tap!.cells!.length) {
-    const sum = first.tap!.cells!.reduce((s, c) => s + Math.max(0, c.w), 0);
+  const fcells = first && first.tap && first.tap.cells;
+  if (first && first.tap && fcells && fcells.length) {
+    const sum = fcells.reduce((s, c) => s + Math.max(0, c.w), 0);
     if (sum > 0) table.style.width = twPx(sum) + 'px';
-    if (first.tap!.left) table.style.marginLeft = twPx(first.tap!.left) + 'px';
+    if (first.tap.left) table.style.marginLeft = twPx(first.tap.left) + 'px';
   }
   const tbody = h('tbody');
   const bcss = (b: DocBrc | null) => {
@@ -703,7 +704,8 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     r.tap.cells.forEach((c, ci) => {
       if (!c.vrestart) return;
       for (let k = ri + 1; k < rows.length; k++) {
-        const d = rows[k].tap && rows[k].tap!.cells && rows[k].tap!.cells![ci];
+        const kt = rows[k].tap;
+        const d = kt && kt.cells && kt.cells[ci];
         if (d && d.vmerge && !d.vrestart) { spans[ri][ci]++; spans[k][ci] = 0; } else break;
       }
     });
@@ -711,7 +713,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   rows.forEach((r, ri) => {
     const tr = h('tr');
     if (r.tap && r.tap.rowH) tr.style.height = twPx(Math.abs(r.tap.rowH)) + 'px';
-    r.cells!.forEach((paras, ci) => {
+    (r.cells || []).forEach((paras, ci) => {
       const c = r.tap && r.tap.cells ? r.tap.cells[ci] : null;
       if (c && c.merged) return;
       if (c && spans[ri][ci] === 0) return;
@@ -719,7 +721,8 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
       if (c) {
         if (spans[ri][ci] > 1) td.rowSpan = spans[ri][ci];
         let w = Math.max(0, c.w), k = ci + 1;
-        if (c.first) { while (r.tap!.cells![k] && r.tap!.cells![k].merged) { w += r.tap!.cells![k].w; k++; } td.colSpan = k - ci; }
+        const rc = (r.tap && r.tap.cells) || [];
+        if (c.first) { while (rc[k] && rc[k].merged) { w += rc[k].w; k++; } td.colSpan = k - ci; }
         td.style.width = twPx(w) + 'px';
         if (c.brc) {
           td.style.borderTop = bcss(c.brc.t); td.style.borderBottom = bcss(c.brc.b);

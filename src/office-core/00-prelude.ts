@@ -273,7 +273,8 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
     // 返り値: { url, kind } / kind は png・jpeg … または emf・wmf・tiff (表示できない)
     async get(part: string) {
       const key = normPart(part);
-      if (cache.has(key)) return cache.get(key)!;
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
       let r: OfficeMediaRef | null = null;
       try {
         const b = await z.bytes(part);
@@ -287,7 +288,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
 export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: string | null): OfficeMediaRef {
   let kind = sniffImage(b);
   if (!kind && nameHint) {
-    const ext = String(nameHint).split('.').pop()!.toLowerCase();
+    const ext = (String(nameHint).split('.').pop() || '').toLowerCase();
     if (ext === 'emf' || ext === 'wmf') kind = ext;
   }
   if (!kind) return { url: null, kind: 'unknown' };
@@ -443,7 +444,7 @@ export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: 
     if (n === 'sysClr') { c = hex6(at(k, 'lastClr')) || (at(k, 'val') === 'window' ? '#FFFFFF' : '#000000'); node = k; break; }
     if (n === 'prstClr') { c = PRST_CLR[at(k, 'val')!] || '#000000'; node = k; break; }
     if (n === 'schemeClr') {
-      let v = at(k, 'val')!;
+      let v = at(k, 'val') || '';
       v = ({ tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' } as Record<string, string>)[v] || v;
       c = v === 'phClr' ? (phClr || null) : ((theme && theme.colors[v]) || null);
       node = k;
