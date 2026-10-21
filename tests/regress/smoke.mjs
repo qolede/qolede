@@ -1,6 +1,7 @@
 // 操作の煙試験: 見本のフォルダを開き、ボタンやキーを一通り押して、ページのエラーが出ないかを見る。
 // 画面の比べ合わせはしない (それは run.mjs)。strict モードになった 0.292 で、押したときにだけ動く所を確かめるために作った。
 //   node tests/regress/smoke.mjs <Qolédé0NNN.html>
+//   node tests/regress/smoke.mjs http://localhost:5173/   (【追加 0.375】npm run dev の開発サーバーを試す)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,12 +17,18 @@ const names = files.map(f => path.basename(f));
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = [];
+let skipped = 0;   // 【追加 0.375】数えなかった知らせ (開発サーバーのとき)
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ja-JP' });
-  await ctx.route(/^https?:/, r => r.abort());
+  const dev = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.argv[2]);
+  await ctx.route(/^https?:/, r => (dev && /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(r.request().url()) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 200)); });
+  // 【追加 0.375】開発サーバーでは、PC の通信フィルタ (AdGuard など) が http のページに差し込むもの (外への読み込みと、
+  // 書式の崩れた CSP) で出る知らせは数えない。file:// の版の HTML ではどちらも起きない
+  const injected = (s) => dev && (/^Failed to load resource: net::ERR_FAILED/.test(s) || /Content.Security.Policy directive 'style-src'/.test(s));
+
+  page.on('console', m => { if (m.type() !== 'error') return; if (injected(m.text())) { skipped++; return; } errors.push('console: ' + m.text().slice(0, 200)); });
   page.on('dialog', d => d.dismiss());
   await page.exposeFunction('__qdRead', i => data[i]);
   await page.addInitScript((names) => {
@@ -34,7 +41,7 @@ try {
       } };
     } });
   }, names);
-  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href, { waitUntil: 'load' });
+  await page.goto(dev ? process.argv[2] : pathToFileURL(path.resolve(process.argv[2])).href, { waitUntil: 'load' });
   const step = async (label, fn) => {
     const before = errors.length;
     try { await fn(); } catch (e) { errors.push(label + ': ' + String(e.message).split('\n')[0]); }
@@ -63,5 +70,6 @@ try {
   await step('狭い画面 (タッチ UI)', async () => { await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(800); await page.evaluate(() => window.EDelivViewer.jumpToFileName('P0000002.JPG')); });
   await step('広い画面に戻す', () => page.setViewportSize({ width: 1280, height: 800 }));
 } finally { await browser.close(); }
+if (skipped) console.log('\n(通信フィルタが差し込んだものの知らせ ' + skipped + ' 件は数えていない)');
 console.log(errors.length ? '\nエラー ' + errors.length + ' 件\n' + errors.join('\n') : '\nエラーなし');
 process.exit(0);

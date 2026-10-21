@@ -99,10 +99,23 @@ node tools/deps.mjs <フォルダ>  # つないで使うフォルダの、ファ
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる
 npm run build            # Vite を通さずに src/ をつないで dist/Qolédé.html を作る
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
-npm run dev              # 開発サーバ (http://localhost)。確認は必ず組み立てた HTML を file:// で開いて行う
+npm run dev              # 開発サーバ (http://localhost:5173 をブラウザで開く)。下の「画面を見ながら直す」
 npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰かが HTML を直接直してしまったときの取り込み用
                          #   その後 node tools/split-script.mjs scripts/app.js tools/split-defs/app.json (cad-engine-core・office-core も) で分け直す
 ```
+
+## 画面を見ながら直す (開発サーバー)
+
+```
+npm run dev              # 開発サーバーを起こし、ブラウザで http://localhost:5173/ を開く (止めるのは Ctrl+C)
+```
+
+- `src/` の中のファイルを保存すると、開いているページが自動で読み込み直される (TypeScript・CSS・HTML の断片のどれでも)。
+- 見本のフォルダは、ページの「フォルダを開く」で選ぶ (file:// のときと同じ)。
+- 開発サーバーは http で開くので、file:// で開く配布の HTML とは少しだけ違う (外への通信の止め方・Worker の起こし方)。
+  直し終えたら、いつものとおり版の HTML を作って file:// で確かめる (`node tools/release.mjs` と回帰試験・煙試験)。
+- 開発サーバーの煙試験: `node tests/regress/smoke.mjs http://localhost:5173/` (別の窓で `npm run dev` を起こしておく)。
+  この PC の通信フィルタ (AdGuard) が http のページに差し込むものの知らせは数えない。
 
 ## 単体試験 (Vitest)
 

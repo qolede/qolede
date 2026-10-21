@@ -9,7 +9,7 @@
     "check": "node tools/build.mjs --check",
     "regress": "node tests/regress/run.mjs",
     "compare": "node tests/regress/compare.mjs",
-    "dev": "vite",
+    "dev": "vite --open",
     "build:vite": "vite build",
     "check:vite": "vite build && node tools/build.mjs --same dist/index.html",
     "bump": "node tools/bump.mjs",
