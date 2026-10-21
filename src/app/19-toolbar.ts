@@ -96,5 +96,5 @@ export function initToolbar() {
 // =================================================================================================
 // ツリーのツールチップ(属性のプレビュー)
 // =================================================================================================
-export const tooltip = document.getElementById('custom-tooltip');
+export const tooltip = document.getElementById('custom-tooltip')!;
 
