@@ -10,6 +10,7 @@ import { showPreview } from './07-ref-strip';
 import { NativePdf } from './14-pdf-meta-auth';
 import { FileInfo, SvgLayers, Svgz } from './15-file-info';
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
+import { whenParsed } from '../common/dom-parsed';
 import { StatusBar, updateNavState } from './18-nav-status';
 import { PrintUI } from './21-print';
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。') {
@@ -48,6 +49,7 @@ export const OoxmlLib = {
   unpack() {
     if (!OoxmlLib.packed) {
       OoxmlLib.packed = (async () => {
+        await whenParsed();   // 【追加 0.380】埋め込みを読み終えるまで待つ
         const el = document.getElementById('qd-ooxml-pack')!;
         const b64 = el.textContent.replace(/\s+/g, '');
         const bin = atob(b64);
@@ -79,7 +81,9 @@ export const OoxmlLib = {
     }
     return OoxmlLib.packed;
   },
-  loadScript(part: string) {
+  loadScript(part: string): Promise<unknown> {
+    // 【追加 0.380】HTML を読んでいる途中なら、埋め込みがあるかどうかを読み終えてから決める
+    if (document.readyState === 'loading') return whenParsed().then(() => OoxmlLib.loadScript(part));
     const packEl = document.getElementById('qd-ooxml-pack');
     if (packEl && (packEl.textContent.length > 0 || OoxmlLib.packed)) return OoxmlLib.unpack();
     if (!OoxmlLib.scripts.has(part)) {
@@ -95,7 +99,7 @@ export const OoxmlLib = {
         document.head.appendChild(s);
       }));
     }
-    return OoxmlLib.scripts.get(part);
+    return OoxmlLib.scripts.get(part)!;
   },
   url(name: string, depth = 0): string {
     const hit = OoxmlLib.urls.get(name);

@@ -2,3 +2,6 @@
     <!-- 【変更 0.292】本体 (アプリケーション全体) は ES モジュールになった。ソースは qolede/src/app/、入口は src/entry/app-main.ts。
          ほかのモジュール (CAD・TIFF・OfficeCore) と同じく、HTML を読み終えた後、DOMContentLoaded の前に動く。 -->
     <script type="module" src="/src/entry/app-main.ts"></script>
+    <!-- 【追加 0.380】qd-main-module: 版の HTML では、Vite が 1 つにまとめたモジュール (本体・CAD・TIFF・OfficeCore) を
+         ここへ移し、async で動かす。後ろの大きな埋め込み (Office・PDFium のライブラリ) を読み終えるのを待たずに、本体が動き出す。
+         埋め込みを読む所は、HTML を読み終えてから読む (src/common/dom-parsed.ts)。 -->

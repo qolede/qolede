@@ -1,5 +1,5 @@
 // 【変更 0.302】PDF の描画の起動役は、HTML の中のクラシックなスクリプトから、本体の入口が読むモジュールにした。中身 (window に窓口を作る即時実行関数) は変えていない。
-
+import { whenParsed } from '../common/dom-parsed';
 // =================================================================================================
 // 【追加 0.186】PDF の描画を PDFium (Chrome・Edge の PDF 表示と同じ描画エンジン) に替えた
 //
@@ -244,6 +244,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   // [見出しの長さ 4 バイト][見出し JSON {名前: {o, n}}][本文をつなげたもの] を gzip → base64
   async function unpack(): Promise<PdfiumParts> {
     if (parts) return parts;
+    await whenParsed();   // 【追加 0.380】埋め込みを読み終えるまで待つ
     const el = document.getElementById('qd-pdfium-pack');
     const b64 = el ? el.textContent.replace(/\s+/g, '') : '';
     if (!b64) throw new Error('PDF の描画エンジン (PDFium) がこの HTML に入っていません。');
