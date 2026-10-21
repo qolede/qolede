@@ -871,25 +871,27 @@ async function blobToRgbaRaw(blob: Blob) {
     throw new Error('この環境ではJPEG圧縮TIFFを展開できません。');
   }
   var bmp = await createImageBitmap(blob);
+  let cv: OffscreenCanvas | null = null, cv2: HTMLCanvasElement | null = null;   // 【変更 0.381】後片付けのため try の外で宣言
   try {
   var cx;
   if (typeof OffscreenCanvas !== 'undefined') {
-    var cv = new OffscreenCanvas(bmp.width, bmp.height);
+    cv = new OffscreenCanvas(bmp.width, bmp.height);
     cx = cv.getContext('2d');
   } else if (typeof document !== 'undefined') {
-    var cv2 = document.createElement('canvas');
+    cv2 = document.createElement('canvas');
     cv2.width = bmp.width; cv2.height = bmp.height;
     cx = cv2.getContext('2d');
   } else {
     throw new Error('この環境ではJPEG圧縮TIFFを展開できません。');
   }
-  cx!.drawImage(bmp, 0, 0);
-  var id = cx!.getImageData(0, 0, bmp.width, bmp.height);
+  if (!cx) throw new Error('この環境ではJPEG圧縮TIFFを展開できません (canvas が使えません)。');
+  cx.drawImage(bmp, 0, 0);
+  var id = cx.getImageData(0, 0, bmp.width, bmp.height);
   return { width: id.width, height: id.height, data: new Uint8Array(id.data.buffer) };
   } finally {
     bmp.close();
-    if (cv!) { cv.width = 0; cv.height = 0; }
-    if (cv2!) { cv2.width = 0; cv2.height = 0; }
+    if (cv) { cv.width = 0; cv.height = 0; }
+    if (cv2) { cv2.width = 0; cv2.height = 0; }
   }
 }
 

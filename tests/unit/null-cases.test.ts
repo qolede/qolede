@@ -82,3 +82,17 @@ describe('図面の寸法 (ブロックの無いもの)', () => {
     expect(r.renderLinearDimFromPoints).toHaveBeenCalledWith(expect.anything(), a, b, b, expect.any(Number));
   });
 });
+
+// 【追加 0.381】`!` を確かめる書き方に置き換えた所 (読み取り部)
+import { CoordinateTransform } from '../../src/cad-engine/09-transform';
+import { checkTiffMemory } from '../../src/tiff/check-memory';
+describe('欠けた値の既定 (0.381)', () => {
+  test('座標の変換は、高さ・縮尺が渡されなければ 0・1 にする', () => {
+    const t: any = new (CoordinateTransform as any)(1, 2);
+    expect([t.maxY, t.scale]).toEqual([0, 1]);
+  });
+  test('TIFF のメモリーの上限が分からないときは、上限をかけない', () => {
+    expect(() => checkTiffMemory(1000, 1000, 1000, null, null)).not.toThrow();
+    expect(() => checkTiffMemory(1000, 1000, 1000, null, 1)).toThrow();
+  });
+});

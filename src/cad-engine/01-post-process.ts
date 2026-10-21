@@ -166,6 +166,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           if (!be.text()) needsTextFill = true;
         }
       }
+      const textMid = e.textMidpoint();
       if (needsTextFill) {
         const newEnts = block.entities().map((be: CadEntity) => {
           if (be instanceof CadMtext && !be.text()) {
@@ -174,9 +175,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           return be;
         });
         blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), newEnts);
-      } else if (!hasMtext) {
+      } else if (!hasMtext && textMid) {   // 【変更 0.381】文字の位置の無い寸法には、文字を足さない
         const textHeight = this.estimateDimTextHeight(block);
-        blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(e.textMidpoint()!, textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
+        blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(textMid, textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
       }
     }
   }

@@ -1017,8 +1017,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       entityIndex.delete(old);
       entityIndex.set(entities[idx], idx);
     }
-    if (idMap && entities[idx] !== old && idMap.has(old)) {
-      idMap.set(entities[idx], idMap.get(old)!);
+    const oldId = idMap ? idMap.get(old) : undefined;
+    if (idMap && entities[idx] !== old && oldId !== undefined) {
+      idMap.set(entities[idx], oldId);
       idMap.delete(old);
     }
   }
@@ -1032,13 +1033,14 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       if (tc.length === 5) return new CadArc(new Point2D(tc[0], tc[1]), tc[2], tc[3], tc[4], props);
     }
     if (circleGeoms.has(geomRef)) return new CadCircle(circleGeoms.get(geomRef).center, circleGeoms.get(geomRef).radius, props);
-    if (polylineGeoms.has(geomRef)) return new CadPolyline(polylineGeoms.get(geomRef)!.map(p => new CadPolyline.Vertex(p)), false, props);
+    const pg = polylineGeoms.get(geomRef);
+    if (pg) return new CadPolyline(pg.map(p => new CadPolyline.Vertex(p)), false, props);
     if (compositeCurves.has(geomRef)) {
       const allPts = [];
       for (const segRef of compositeCurves.get(geomRef)) {
         const basisRef = compositeSegments.get(segRef);
-        if (polylineGeoms.has(basisRef)) {
-          const sPts = polylineGeoms.get(basisRef)!;
+        const sPts = polylineGeoms.get(basisRef);
+        if (sPts) {
           if (allPts.length === 0) allPts.push(...sPts);
           else allPts.push(...sPts.slice(1));
         } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {
@@ -1104,8 +1106,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           const allPts2 = [];
           for (const segRef of compositeCurves.get(bRef)) {
             const basisRef = compositeSegments.get(segRef);
-            if (polylineGeoms.has(basisRef)) {
-              const sPts = polylineGeoms.get(basisRef)!;
+            const sPts = polylineGeoms.get(basisRef);
+            if (sPts) {
               if (allPts2.length === 0) allPts2.push(...sPts);
               else allPts2.push(...sPts.slice(1));
             } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {

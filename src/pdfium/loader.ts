@@ -83,7 +83,8 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   const fullKeyCache = new WeakMap<ArrayBuffer, string>();
   // 中身全体の目印。32 ビットのハッシュ 2 つ (FNV-1a と、別の掛け数のもの) を合わせて 64 ビットにする。
   function fullKey(buf: ArrayBuffer) {
-    if (fullKeyCache.has(buf)) return fullKeyCache.get(buf)!;
+    const hit = fullKeyCache.get(buf);
+    if (hit !== undefined) return hit;
     const u8 = new Uint8Array(buf);
     let a = 0x811c9dc5, b = 0x9747b28c;
     for (let i = 0; i < u8.length; i++) {
@@ -96,8 +97,9 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   }
   function markHung(key: string | null, data: ArrayBuffer | null) {
     if (!key || !data) return;
-    if (!hungKeys.has(key)) hungKeys.set(key, new Set());
-    hungKeys.get(key)!.add(fullKey(data));
+    let set = hungKeys.get(key);
+    if (!set) hungKeys.set(key, set = new Set());
+    set.add(fullKey(data));
   }
   function isHung(key: string | null, data: ArrayBuffer | null) {
     const set = key && hungKeys.get(key);
@@ -121,7 +123,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     watchTimer = setInterval(() => {
       if (!worker || pending.size === 0) { clearInterval(watchTimer); watchTimer = null; return; }
       const first = pending.values().next().value;
-      if (Date.now() - lastHeard < (first!.cmd === 'init' ? INIT_HANG_MS : HANG_MS)) return;
+      if (Date.now() - lastHeard < (first && first.cmd === 'init' ? INIT_HANG_MS : HANG_MS)) return;
       hang();
     }, 2000);
   }
@@ -258,8 +260,10 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     const part = (name: string) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };
     const font = part('NotoSansJP-Regular-cp932.otf');
     const serif = part('NotoSerifJP-Regular-cp932.ttf');   // 0.192 から
-    parts = { script: new TextDecoder().decode(part('pdfium-worker.js')!), wasm: part('pdfium.wasm')!, font, serif };
-    el!.textContent = '';
+    const script = part('pdfium-worker.js'), wasm = part('pdfium.wasm');
+    if (!script || !wasm) throw new Error('PDF の描画エンジン (PDFium) の部品が埋め込みにありません。');
+    parts = { script: new TextDecoder().decode(script), wasm, font, serif };
+    if (el) el.textContent = '';
     return parts;
   }
   function reset(error: Error) {
@@ -453,7 +457,8 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const gen = await start();
       let data: any = opts.data;   // ArrayBuffer か Uint8Array など (下で ArrayBuffer にそろえる)
       if (!data) {
-        const res = await fetch(opts.url!);
+        if (!opts.url) throw new Error('PDF のデータも URL もありません。');
+        const res = await fetch(opts.url);
         data = await res.arrayBuffer();
       } else if (data.buffer) data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
       const key = pdfKey(data);

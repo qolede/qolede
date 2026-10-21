@@ -17,10 +17,14 @@ self.onmessage = async function(e) {
        let full, small;
        try {
          full = new OffscreenCanvas(r.width, r.height);
-         full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer, r.rgba.byteOffset, r.rgba.byteLength), r.width, r.height), 0, 0);
+         const fg = full.getContext('2d');
+         if (!fg) throw new Error('サムネイルを描けません (canvas が使えません)。');
+         fg.putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer, r.rgba.byteOffset, r.rgba.byteLength), r.width, r.height), 0, 0);
          const scale = Math.min(1, px / r.width, px / r.height);
          small = new OffscreenCanvas(Math.max(1, Math.round(r.width * scale)), Math.max(1, Math.round(r.height * scale)));
-         small.getContext('2d')!.drawImage(full, 0, 0, small.width, small.height);
+         const sg = small.getContext('2d');
+         if (!sg) throw new Error('サムネイルを描けません (canvas が使えません)。');
+         sg.drawImage(full, 0, 0, small.width, small.height);
          const pngBlob = await small.convertToBlob({ type: 'image/png' });
          self.postMessage({ success: true, pngBlob, width: r.width, height: r.height, pageCount: r.pageCount, pageIndex: r.pageIndex });
          return;

@@ -349,7 +349,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const sfigOrgs = [],
       sfigLocates = [],
       compositeCurveOrgs = [];
-    const featureIds = features.map(f => f.id!);
+    const featureIds = features.map(f => f.id ?? -1);   // 【変更 0.381】番号の無いフィーチャは -1 (SFC では必ずある)
     // 【性能改善 0.104】フィーチャID → 出現位置 の索引。
     // 以前は featureIds.indexOf() で 5 万件の配列を毎回走査しており、
     // 部分図・複合曲線・作図部品の数だけ全走査が走っていた。
@@ -367,7 +367,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         } else {
           const ent = SxfFeatureParser.parseGeometricFeature(f.name, f.params, layerNames, userColors);
           if (ent) {
-            entityMap[f.id!] = ent;
+            if (f.id !== undefined) entityMap[f.id] = ent;
             extraEntities.push(...SxfFeatureParser.parseMultiEntityExtras(f.name, f.params, layerNames, userColors));
           }
         }
@@ -379,7 +379,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // メンバーは (前の org の次) 〜 (この org の手前) になる。
     // ファイル中の出現順に処理する必要があるため sfigOrgs を並べ替える。
     let prevOrgIdx = -1;
-    sfigOrgs.sort((a, b) => featureIdxOf(a.id!) - featureIdxOf(b.id!));
+    sfigOrgs.sort((a, b) => featureIdxOf(a.id ?? -1) - featureIdxOf(b.id ?? -1));
     for (const org of sfigOrgs) {
       try {
         const ps = org.params;
@@ -418,7 +418,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           //
           // 正しく配置すると、実データの A1 図面(841x594)で
           // (20,20)-(821,574) ちょうど 20mm 枠に収まることを確認済み。
-          const orgIdx = featureIdxOf(org.id!);
+          const orgIdx = featureIdxOf(org.id ?? -1);
           if (orgIdx >= 0) {
             const bx = 0, by = 0;   // 部分図の基準点は locate 側が持つ
             for (let i = prevOrgIdx + 1; i < orgIdx; i++) {
@@ -445,7 +445,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         const lt = SxfFeatureParser.parseInt(ps[2]);
         const memberCount = SxfFeatureParser.parseInt(ps[3]);
         if (memberCount <= 0) continue;
-        const orgIdx = featureIdxOf(org.id!);
+        const orgIdx = featureIdxOf(org.id ?? -1);
         if (orgIdx < 0) continue;
         const allVertices = [];
         for (let i = 1; i <= memberCount && orgIdx + i < featureIds.length; i++) {
@@ -471,7 +471,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         }
         if (allVertices.length >= 2) {
           const props = SxfConstants.propsForEntity(layer, color, lt, 1, layerNames, userColors);
-          entityMap[org.id!] = new CadPolyline(allVertices, false, props);
+          if (org.id !== undefined) entityMap[org.id] = new CadPolyline(allVertices, false, props);
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }

@@ -297,7 +297,8 @@ export class BaseDwgParser {
         for (let i = 0; i < 6 && key === null; i++) {
           let bh;
           try { bh = DwgHelpers.resolveHandle(hr.readHandle(), h); } catch (e) { break; }
-          if (bh && psBlockKeyByHandle.has(bh)) key = psBlockKeyByHandle.get(bh)!;
+          const k = bh ? psBlockKeyByHandle.get(bh) : undefined;
+          if (k !== undefined) key = k;
         }
         if (key === null) continue;
         // 同じブロックを指すレイアウトが 2 つあることは無いはずだが、
