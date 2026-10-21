@@ -1,8 +1,6 @@
 // Vite での組み立て。index.html は入れ物で、中身は src/manifest.json の順につないだ HTML に差し替える。
 // 出力は dist/index.html の 1 ファイル (vite-plugin-singlefile が JS と CSS を HTML に入れる)。
 // 【0.288】ES モジュールの入口 (src/entry/*.js) は、HTML の断片の中の <script type="module" src> から入る。
-import fs from 'node:fs';
-import path from 'node:path';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { assemble, sourceFiles, srcDir } from './tools/assemble.mjs';
@@ -31,39 +29,11 @@ function qoledeAssemble() {
   };
 }
 
-// 【追加 0.288】クラシックなスクリプトだったものを、そのフォルダの index.json の順につないで 1 つの ES モジュールにする。
-// ファイルの間で名前を import し合わず、同じ有効範囲のまま使う。
-// 行頭 6 字下げのトップレベルの宣言 (class・function・const・let) を、すべて export する。
-//   (src/cad-engine/ は 0.288〜0.292 はこの形。0.293 からファイルごとの本当のモジュール)
-//   (src/office-core/ は 0.291〜0.295 はこの形。0.296 からファイルごとの本当のモジュール)
-//   (src/app/ は 0.292〜0.298 はこの形。0.299 からファイルごとの本当のモジュール)
-const CONCAT = {};   // 【0.299】すべてファイルごとのモジュールになったので、今は使っていない
-function concatModules() {
-  return {
-    name: 'qolede-concat-modules',
-    resolveId(id) { return CONCAT[id] ? '\0' + id : null; },
-    load(id) {
-      if (!id.startsWith('\0') || !CONCAT[id.slice(1)]) return null;
-      const dir = path.join(srcDir, CONCAT[id.slice(1)]);
-      const { files } = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
-      let code = '';
-      for (const f of files) {
-        const p = path.join(dir, f);
-        this.addWatchFile(p);
-        code += fs.readFileSync(p, 'utf8');
-      }
-      const names = [...code.matchAll(/^ {6}(?:async function|class|function|const|let|var) ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]);
-      return code + '\nexport { ' + names.join(', ') + ' };\n';
-    },
-  };
-}
-
 export default defineConfig({
   base: './',
-  plugins: [concatModules(), qoledeAssemble(), viteSingleFile({ removeViteModuleLoader: true })],
+  plugins: [qoledeAssemble(), viteSingleFile({ removeViteModuleLoader: true })],
   worker: {
     format: 'iife',
-    plugins: () => [concatModules()],
   },
   build: {
     outDir: 'dist',

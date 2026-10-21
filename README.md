@@ -95,13 +95,11 @@ node tools/css-dedupe.mjs src/styles/app.css [--dry]  # 同じセレクタの重
 node tools/strict-check.mjs [--all]  # null の検査 (strictNullChecks) が済んだファイル (strict-files.json) を見張る。--all は全ファイルの残り件数
 npm run typecheck        # TypeScript で型を検査する (コードは変えない。--list で全件を src/ の行で出す)
                          #   つないで使う所 (app・office-core など) と、tsconfig.json のモジュール (cad-engine など) の両方
-node tools/deps.mjs <フォルダ>  # つないで使うフォルダの、ファイルの間の依存を調べる (モジュールに分ける前に)
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる
 npm run build            # Vite を通さずに src/ をつないで dist/Qolédé.html を作る
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
 npm run dev              # 開発サーバ (http://localhost:5173 をブラウザで開く)。下の「画面を見ながら直す」
 npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰かが HTML を直接直してしまったときの取り込み用
-                         #   その後 node tools/split-script.mjs scripts/app.js tools/split-defs/app.json (cad-engine-core・office-core も) で分け直す
 ```
 
 ## 画面を見ながら直す (開発サーバー)

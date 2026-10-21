@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.377 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.377 での変更点 (使い終わった道具と空のフォルダを片付けた。0.376 が土台。作者の依頼・許可)
+   ・型を付けるときに一度だけ使った道具 (tools/ の js2ts・ts-fix-any・ts-fix-optional・ts-dom-types・ts-model-types・
+     ts-object-types・ts-param-types) と、モジュールに分けるときに使った道具 (modularize・deps-check・deps・hoist-statements・
+     toplevel-survey)、昔の分け方の道具と定義 (split-script・split-defs/) を消した (git rm。履歴から戻せる)。
+   ・空のフォルダ src/scripts/app・src/scripts/office-core を消した。vite.config.js の、今は使っていないつなぎの部分 (CONCAT) を消した。
+   ・回帰試験の古い出力 (tests/regress/out、git の外、144 MB) を消した。README の使い方から消した道具を外した。
+   ・配布の HTML の中身は変えていない。版番号を 0.377 にした。
+
+================================================================================
  Qolédé 0.376 (電子成果品/電子納品物ビューワ)
 
  ■ 0.376 での変更点 (画面の側の単体試験を足した。0.375 が土台。作者の依頼)
