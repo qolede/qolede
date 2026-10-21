@@ -61,7 +61,7 @@ export async function processThumbQueue() {
   const generation = AppState.datasetGeneration;
   try {
   while (generation === AppState.datasetGeneration && AppState.thumbQueue.length > 0 && !AppState.isThumbPaused) {
-    const task = AppState.thumbQueue.shift();
+    const task = AppState.thumbQueue.shift()!;
     // 【修正 0.107】別のフォルダへ移ると一覧の DOM は作り直されるが、
     // 積んであったサムネイル生成の予約はそのまま実行され続けていた。
     // 画面に無いキャンバスのために CAD を解析して描くのは丸ごと無駄で、
@@ -81,13 +81,13 @@ export async function processThumbQueue() {
       // 移動後も描かれていた (0.107 の実測で 12 枚中 1 枚)。
       const stale = () => isThumbTaskStale(task);
       if (task.fileData.type === 'cad') {
-        await renderCadThumbnail(task.fileData.file, task.canvas, px, stale);
+        await renderCadThumbnail(task.fileData.file!, task.canvas, px, stale);
       } else if (task.fileData.type === 'office') {   // 【追加 0.181】
         await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'text') {     // 【追加 0.183】
         await TextThumb.render(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.file && task.fileData.file.name.toLowerCase().endsWith('.pdf')) {
-        await renderPdfThumbnail(task.url, task.canvas, px, stale);
+        await renderPdfThumbnail(task.url!, task.canvas, px, stale);
       }
     } catch (err) {
       console.error('サムネイル生成エラー:', err);
@@ -108,7 +108,7 @@ export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
   const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;
   el.__requestedPx = px;
-  decodeTiffToBlobUrl(fileData.file, stale, px).then(url => {
+  decodeTiffToBlobUrl(fileData.file!, stale, px).then(url => {
     if (stale()) { revokePreviewUrl(url); return; }
     if (el.__tiffUrl) revokePreviewUrl(el.__tiffUrl);
     el.__tiffUrl = url;
@@ -144,7 +144,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (!fileData || !fileData.file) return;
       const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(fileData.file);   // 【変更 0.181・0.183】
       if (el.tagName.toLowerCase() === 'img') {
-        const ext = fileData.name.split('.').pop().toLowerCase();
+        const ext = fileData.name.split('.').pop()!.toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
         if (ext === 'tif' || ext === 'tiff') {
           revokePreviewUrl(url);
@@ -371,7 +371,7 @@ export const TextThumb = {
   },
   async render(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
     const size = px || 150;
-    const file = fileData.file;
+    const file = fileData.file!;
     const toIcon = () => {
       const icon = document.createElement('div');
       icon.className = 'gallery-icon';
@@ -390,7 +390,7 @@ export const TextThumb = {
       const k = size / Math.max(UW, UH);
       canvas.width = Math.max(1, Math.round(UW * k));
       canvas.height = Math.max(1, Math.round(UH * k));
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d')!;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -600,7 +600,7 @@ export const OfficeThumb = {
   libMissing: false,         // ライブラリのフォルダが無かった (以後は試さない)
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
   icon(file: File | null) {
-    const e = (file && file.name ? file.name.split('.').pop() : '').toLowerCase();
+    const e = (file && file.name ? file.name.split('.').pop()! : '').toLowerCase();
     return /^x/.test(e) ? '📗' : (/^p/.test(e) ? '📙' : '📘');
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
@@ -664,7 +664,7 @@ export const OfficeThumb = {
     try {
       doc = await OfficeCore.open(file, buf);
       if (stale()) return null;
-      let target: HTMLElement, w: number, h: number;
+      let target: HTMLElement | null, w: number, h: number;
       if (doc.kind === 'sheet') {
         host.classList.add('oc-sheet');
         let si = doc.active || 0;
@@ -736,7 +736,7 @@ export const OfficeThumb = {
         const cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.min(o.naturalWidth || 1, 800));
         cv.height = Math.max(1, Math.round(cv.width * (o.naturalHeight || 1) / (o.naturalWidth || 1)));
-        cv.getContext('2d').drawImage(o, 0, 0, cv.width, cv.height);
+        cv.getContext('2d')!.drawImage(o, 0, 0, cv.width, cv.height);
         c.setAttribute('src', cv.toDataURL('image/png'));
       } catch (e) { c.removeAttribute('src'); }
     }
@@ -761,7 +761,7 @@ export const OfficeThumb = {
       const out = document.createElement('canvas');
       out.width = Math.max(1, Math.round(w * k));
       out.height = Math.max(1, Math.round(h * k));
-      const ctx = out.getContext('2d');
+      const ctx = out.getContext('2d')!;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, out.width, out.height);
       ctx.imageSmoothingQuality = 'high';
@@ -778,7 +778,7 @@ export const OfficeThumb = {
     const k = Math.min(px / sw, px / sh, 1);
     canvas.width = Math.max(1, Math.round(sw * k));
     canvas.height = Math.max(1, Math.round(sh * k));
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = 'high';
@@ -789,7 +789,7 @@ export const OfficeThumb = {
 };
 export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
-  const file = fileData.file;
+  const file = fileData.file!;
   const toIcon = (title?: string) => {
     const icon = document.createElement('div');
     icon.className = 'gallery-icon';
@@ -830,7 +830,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
     OfficeThumb.cache.delete(file);
     OfficeThumb.cache.set(file, { px: size, canvas: keep });
     while (OfficeThumb.cache.size > OfficeThumb.CACHE_MAX) {
-      const oldest = OfficeThumb.cache.keys().next().value;
+      const oldest = OfficeThumb.cache.keys().next().value!;
       const o = OfficeThumb.cache.get(oldest);
       OfficeThumb.cache.delete(oldest);
       if (o && o.canvas) { o.canvas.width = 0; o.canvas.height = 0; }

@@ -59,6 +59,8 @@
     "src/app/15-file-info.ts",
     "src/app/07-ref-strip.ts",
     "src/app/14-pdf-meta-auth.ts",
-    "src/app/21-print.ts"
+    "src/app/21-print.ts",
+    "src/app/01-cad-renderer.ts",
+    "src/app/03-thumbnails.ts"
   ]
 }

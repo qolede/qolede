@@ -27,16 +27,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _scratchPt1: number[];
   declare _scratchPt2: number[];
   declare _byLayerCache: any;
-  declare _viewportClips: any[];
+  declare _viewportClips: any[] | null;
   declare _viewBounds: any;
   declare _sheetRect: any;
   declare _lastVsize: { w: any; h: any; } | { w: any; h: any; };
   declare _sheetIndex: any;
   declare _docBB: any;
-  declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; };
-  declare _lwPol: { show: boolean; mmPerUnit: number; };
+  declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
+  declare _lwPol: { show: boolean; mmPerUnit: number; } | undefined;
   declare _compositionScale: any;
-  declare _dashLastPoint: Point2D;
+  declare _dashLastPoint: Point2D | null;
   declare _dashLastLineType: any;
   declare _dashPhaseOffset: any;
   // -------------------------------------------------------------------------------------------------
@@ -350,7 +350,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       } else if (doc.entities().length > 0 && layout.drawingArea()) {
         const modelBounds = doc.effectiveBounds();
         if (modelBounds.width() > 0.001 && modelBounds.height() > 0.001) {
-          const xf = CoordinateTransform.forModelInPaper(modelBounds, layout.drawingArea(), NEUTRAL_BOUNDS, 0);
+          const xf = CoordinateTransform.forModelInPaper(modelBounds, layout.drawingArea()!, NEUTRAL_BOUNDS, 0);
           const transformed = CadRenderer.composeModelEntities(doc.entities(), xf, doc.blocks());
           for (const t of transformed) pushEntity(this._byLayerCache, t);
           this._compositionScale = xf.scale;
@@ -400,7 +400,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _hasVisibleContent() {
     for (const ln in this._byLayerCache)
       if (this._byLayerCache[ln].length > 0) return true;
-    for (const vpc of this._viewportClips) {
+    for (const vpc of this._viewportClips!) {
       const r = vpc.rect;
       if (!r) continue;
       for (const ln in vpc.layerCache) {
@@ -769,11 +769,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // ブロックが見つからない寸法線について、寸法タイプ下位4bitで
   // 線形/半径・直径/その他 のどれとして描くかを振り分ける。
   renderDimensionFromPoints(dim: CadDimension) {
-    const fp1 = dim.featurePoint1(),
-      fp2 = dim.featurePoint2(),
-      defPt = dim.definitionPoint();
+    const fp1 = dim.featurePoint1()!,
+      fp2 = dim.featurePoint2()!,
+      defPt = dim.definitionPoint()!;
     const baseType = dim.dimensionType() & 0x0F;
-    const textMid = dim.textMidpoint();
+    const textMid = dim.textMidpoint()!;
     const textOffsetY = Math.abs(textMid.y - defPt.y);
     const textOffsetX = Math.abs(textMid.x - defPt.x);
     const textOffset = Math.max(textOffsetY, textOffsetX);
@@ -1110,7 +1110,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.103】CADの等幅組版判定。全角(CJK・かな・全角英数・全角記号)は
   // 文字高と同じ幅、それ以外(半角英数記号・半角カナ)は文字高の半分を占める。
   static isFullWidthChar(ch: string) {
-    const c = ch.codePointAt(0);
+    const c = ch.codePointAt(0)!;
     if (c < 0x1100) return false;
     return (c >= 0x1100 && c <= 0x115F) ||
       (c >= 0x2E80 && c <= 0x303E) ||
@@ -1560,7 +1560,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           // フォントサイズをそのまま引き継いで寸法値が極端に大きく/小さく
           // 表示されることがあった。また textAlign を save/restore の外で
           // 変更しており、以降の描画に状態が漏れていた。
-          const b = this.toScreen(ent.textMidpoint().x, ent.textMidpoint().y);
+          const b = this.toScreen(ent.textMidpoint()!.x, ent.textMidpoint()!.y);
           // 【修正 0.103】SXFが実際に持っている文字高を最優先で使う。
           // 従来の「寸法線中点と文字位置の距離×0.7」という推定は、文字を
           // 寸法線から離して配置する図面で桁違いに大きな文字を生んでいた
@@ -1571,7 +1571,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
             fs = Math.max(this._minFontPx(1), ent.txtH * this.view.scale);
           } else {
             const dp = ent.definitionPoint();
-            const off = dp ? Math.max(Math.abs(ent.textMidpoint().y - dp.y), Math.abs(ent.textMidpoint().x - dp.x)) : 0;
+            const off = dp ? Math.max(Math.abs(ent.textMidpoint()!.y - dp.y), Math.abs(ent.textMidpoint()!.x - dp.x)) : 0;
             fs = Math.max(this._minFontPx(8), (off > 0.001 ? off * 0.7 : 2.5) * this.view.scale);
           }
           ctx.save();
@@ -1699,7 +1699,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   if (file.size > MAX_CAD_FILE_SIZE) {
     throw new Error(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
-  const ext = file.name.split('.').pop().toLowerCase();
+  const ext = file.name.split('.').pop()!.toLowerCase();
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
   let aborted = false, abortNow: (() => void) | null = null;
   const myCancel = () => { aborted = true; if (abortNow) abortNow(); };
