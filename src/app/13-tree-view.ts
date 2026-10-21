@@ -47,7 +47,7 @@ const TreeView_ = {
   // 実際に DOM を作るのは画面に見えている範囲だけ (仮想スクロール)。
   // 描画は rebuild() / renderWindow() が担当する。
   build(treeDataNodes: TreeDataNode[]) {
-    const el = document.getElementById('file-tree');
+    const el = document.getElementById('file-tree')!;
     TreeView.rootEl = el;
     el.innerHTML = '<div id="tree-canvas"></div>';
     TreeView.canvasEl = document.getElementById('tree-canvas');
@@ -117,7 +117,7 @@ const TreeView_ = {
       }
     }
     TreeView.visible = vis;
-    TreeView.canvasEl.style.height = (vis.length * TreeView.rowH) + 'px';
+    TreeView.canvasEl!.style.height = (vis.length * TreeView.rowH) + 'px';
     TreeView._renderedRange = [-1, -1];
     TreeView.renderWindow(true);
   },
@@ -154,7 +154,7 @@ const TreeView_ = {
         TreeAuth.badgeHtml(n) +   // 【追加 0.219】
         '</div>';
     }
-    TreeView.canvasEl.innerHTML = html;
+    TreeView.canvasEl!.innerHTML = html;
   },
 
   // 【追加 0.104】🏷 = XML の分類情報から作った階層(実在するフォルダではない)
@@ -197,13 +197,13 @@ const TreeView_ = {
   select(id: string, scroll?: boolean) {
     TreeView.selectedId = id;
     TreeView.expandTo(id);
-    const vi = TreeView.visible.indexOf(TreeView.idIndex.get(id));
+    const vi = TreeView.visible.indexOf(TreeView.idIndex.get(id)!);
     if (scroll !== false && vi >= 0) {
       const el = TreeView.rootEl;
       const top = vi * TreeView.rowH;
-      const h = el.clientHeight;
-      if (top < el.scrollTop) el.scrollTop = top;
-      else if (top + TreeView.rowH > el.scrollTop + h) el.scrollTop = top + TreeView.rowH - h;
+      const h = el!.clientHeight;
+      if (top < el!.scrollTop) el!.scrollTop = top;
+      else if (top + TreeView.rowH > el!.scrollTop + h) el!.scrollTop = top + TreeView.rowH - h;
     }
     // 【v0.94】以前はここで renderWindow(true) を呼び、選択が変わるたびに
     // 表示中の行を innerHTML ごと作り直していた。すると 1 回目のクリックで
@@ -218,7 +218,7 @@ const TreeView_ = {
 
   // 表示中の行の .selected を付け替えるだけ (DOM は作り直さない)
   _paintSelection() {
-    const rows = TreeView.canvasEl.children;
+    const rows = TreeView.canvasEl!.children;
     for (let i = 0; i < rows.length; i++) {
       rows[i].classList.toggle('selected', (rows[i] as HTMLElement).dataset.id === TreeView.selectedId);
     }
@@ -242,7 +242,7 @@ const TreeView_ = {
   // ←/→ (プレビュー側) は currentIndex を起点にしているので、
   // もともとこの取りこぼしは起きていない (6 回で 6 行)。
   _open(id: string) {
-    const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id) : -1;
+    const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id)! : -1;
     TreeView.select(id, true);
     if (idx >= 0 && idx !== AppState.currentIndex) showPreview(idx);
   },
@@ -254,7 +254,7 @@ const TreeView_ = {
   _onClick(e: MouseEvent) {
     const row = (e.target as HTMLElement).closest<HTMLElement>('.tree-row');
     if (!row) return;
-    const n = TreeView.nodeAt(row.dataset.id);
+    const n = TreeView.nodeAt(row.dataset.id!);
     if (!n) return;
 
     // ▶ / ▼ 部分: 開閉のみ。選択もプレビューも変えない。
@@ -264,7 +264,7 @@ const TreeView_ = {
       return;
     }
 
-    TreeView.rootEl.focus({ preventScroll: true });
+    TreeView.rootEl!.focus({ preventScroll: true });
 
     // ダブルクリックはフォルダの開閉。dblclick イベントに頼らず
     // click の detail(連続クリック回数) で判定する。行を作り直しても
@@ -291,7 +291,7 @@ const TreeView_ = {
   _onKeyDown(e: KeyboardEvent) {
     const vis = TreeView.visible;
     if (!vis.length) return;
-    let vi = vis.indexOf(TreeView.idIndex.get(TreeView.selectedId));
+    let vi = vis.indexOf(TreeView.idIndex.get(TreeView.selectedId!)!);
     if (vi < 0) vi = 0;
     const cur = TreeView.nodes[vis[vi]];
     let handled = true;
@@ -387,9 +387,9 @@ const TreeView_ = {
     // 一致したフォルダの直下は開いて見せる
     for (const n of nodes) if (n.match && n.hasKids) n.collapsed = false;
     TreeView.rebuild();
-    const selected = TreeView.idIndex.get(TreeView.selectedId);
-    if (scroll === 'selected' && TreeView.visible.includes(selected)) TreeView.select(TreeView.selectedId, true);
-    else { TreeView.rootEl.scrollTop = 0; TreeView.renderWindow(true); }
+    const selected = TreeView.idIndex.get(TreeView.selectedId!);
+    if (scroll === 'selected' && TreeView.visible.includes(selected!)) TreeView.select(TreeView.selectedId!, true);
+    else { TreeView.rootEl!.scrollTop = 0; TreeView.renderWindow(true); }
     updateNavState();  // 0.230: 絞り込み後の送り範囲と件数を更新
     return hits;
   }
@@ -403,8 +403,8 @@ export const TreeView: TreeViewType = TreeView_ as TreeViewType;
 // -------------------------------------------------------------------------------------------------
 export function initTrees(treeDataNodes: TreeDataNode[]) {
   TreeView.build(treeDataNodes);
-  document.getElementById('start-screen').style.display = 'none';
-  document.getElementById('workspace').style.opacity = '1';
-  document.getElementById('toolbar').classList.add('ready');
-  document.getElementById('statusbar').classList.add('ready');
+  document.getElementById('start-screen')!.style.display = 'none';
+  document.getElementById('workspace')!.style.opacity = '1';
+  document.getElementById('toolbar')!.classList.add('ready');
+  document.getElementById('statusbar')!.classList.add('ready');
 }

@@ -15,7 +15,7 @@ interface FileMeta {
   group: { key: string; values: string[] } | null; fields: [string, string][] | null; title: string;
 }
 // -------------------------------------------------------------------------------------------------
-export const loadingStatus = document.getElementById('loading-status');
+export const loadingStatus = document.getElementById('loading-status')!;
 export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElement;
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.220】最初のスキャンの進み具合。ネットワークのフォルダでは 1 件ずつの問い合わせが遅く、
@@ -153,7 +153,7 @@ export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLowe
     if (!cands.length) return null;
   }
   if (cands.length === 1) return cands[0];
-  const lp = (c: ScanFile) => c.customPath.toLowerCase();
+  const lp = (c: ScanFile) => c.customPath!.toLowerCase();
   let pool = cands.filter(c => lp(c).startsWith(xmlDirLower));
   if (!pool.length) pool = cands;
   if (pool.length > 1 && recordNode) {
@@ -187,18 +187,18 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     if (!fileNameMap.has(nameLower)) {
       fileNameMap.set(nameLower, []);
     }
-    fileNameMap.get(nameLower).push(f);
+    fileNameMap.get(nameLower)!.push(f);
   });
   let xmlFiles = filesArray.filter(f => f.name.toLowerCase().endsWith('.xml'));
   xmlFiles.sort((a, b) => {
-    let aIsRootIndex = a.customPath.split('/').filter(p => p !== "").length === 2 || a.name.toUpperCase().startsWith('INDEX_');
-    let bIsRootIndex = b.customPath.split('/').filter(p => p !== "").length === 2 || b.name.toUpperCase().startsWith('INDEX_');
+    let aIsRootIndex = a.customPath!.split('/').filter(p => p !== "").length === 2 || a.name.toUpperCase().startsWith('INDEX_');
+    let bIsRootIndex = b.customPath!.split('/').filter(p => p !== "").length === 2 || b.name.toUpperCase().startsWith('INDEX_');
     return aIsRootIndex === bIsRootIndex ? 0 : aIsRootIndex ? -1 : 1;
   });
   // 【追加 0.279】INDEX_*.XML のあるフォルダを成果品の根とする (ツリーの id の形 + '/')。2 つ以上あれば、
   // 参考図などの名前の引き当てを成果品ごとに分ける (コードレビュー_0277 の R1)
   AppState.deliveryRoots = Array.from(new Set(xmlFiles.filter(f => /^INDEX_/i.test(f.name))
-    .map(f => ['root'].concat(f.customPath.split('/').filter(p => p !== '').slice(1, -1)).join('/') + '/')));
+    .map(f => ['root'].concat(f.customPath!.split('/').filter(p => p !== '').slice(1, -1)).join('/') + '/')));
   AppState.deliveryCache = new Map();
   loadingStatus.innerText = `XMLメタデータを抽出中...`;
   let folderOrderMap: Record<string, { order: number; jpName: string }> = {};
@@ -292,11 +292,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     }
     const xmlFile = xmlFiles[i];
     if (!xmlFile.parsedDoc) continue;
-    const pathParts = xmlFile.customPath.split('/').filter(p => p !== "");
+    const pathParts = xmlFile.customPath!.split('/').filter(p => p !== "");
     const folderName = pathParts.length > 1 ? pathParts[pathParts.length - 2].toLowerCase() : "root";
     const doc = xmlFile.parsedDoc;
     const upperName = xmlFile.name.toUpperCase();
-    const xmlDirLower = xmlFile.customPath.toLowerCase().replace(/[^/]*$/, '');   // 【追加 0.279】XML のあるフォルダ (末尾 /)
+    const xmlDirLower = xmlFile.customPath!.toLowerCase().replace(/[^/]*$/, '');   // 【追加 0.279】XML のあるフォルダ (末尾 /)
     const xmlDelivery = deliveryOfPath(xmlFile.customPath);   // 【追加 0.280】XML のある成果品の根
     if (!upperName.startsWith('INDEX_')) {
       let fIdParts = ["root"];
@@ -327,7 +327,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery);
         }
         if (actualFile) {
-          let actualFilePath = actualFile.customPath.toLowerCase();
+          let actualFilePath = actualFile.customPath!.toLowerCase();
           // 【変更 0.280】0.279 の「ファイルに近いフォルダの XML の記録は上書きしない」をやめた (コードレビュー_0279 の C2)。
           // 管理ファイルかどうかを見なかったので、ORG フォルダの中の普通の XML が OTHRS.XML などの記録を必ず
           // 押しのけていた。別の成果品の XML の記録が付かないことは pickXmlTarget で守る。同じ成果品の中では
@@ -365,17 +365,17 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       }
     }
   }
-  let rootName = filesArray.length > 0 ? filesArray[0].customPath.split('/')[0] : "電子成果品";
+  let rootName = filesArray.length > 0 ? filesArray[0].customPath!.split('/')[0] : "電子成果品";
   let rootTooltipHtml = '';
   let rootAttrHtml = '';
   const indexXmlFile = xmlFiles.find(f => {
-    const parts = f.customPath.split('/').filter(p => p !== "");
+    const parts = f.customPath!.split('/').filter(p => p !== "");
     return parts.length === 2 && f.name.toLowerCase().endsWith('.xml');
   }) || xmlFiles.find(f => f.name.toUpperCase().startsWith('INDEX_'));
   // 【追加 0.241】信憑性確認・改ざん検知結果の印刷の表紙に出す工事名称・発注者・受注者
   // (要領の版で要素名が違うので、いくつかの名前を順に探す。見つからなければ空)
   (AppState as any).projectInfo = { name: '', nameLabel: '工事名称', orderer: '', contractor: '',
-    folder: filesArray.length > 0 ? filesArray[0].customPath.split('/')[0] : '' };
+    folder: filesArray.length > 0 ? filesArray[0].customPath!.split('/')[0] : '' };
   if (indexXmlFile && indexXmlFile.parsedDoc) {
     const doc = indexXmlFile.parsedDoc;
     {
@@ -419,7 +419,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let createdFolders = new Set();
   let fileCounter = 0;
   const visibleFiles = filesArray.filter(f => {
-    const ext = f.name.split('.').pop().toLowerCase();
+    const ext = f.name.split('.').pop()!.toLowerCase();
     return !HIDDEN_EXTENSIONS.includes(ext);
   });
   if (visibleFiles.length === 0) {
@@ -453,16 +453,16 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     smartLabel: rootName
   });
   visibleFiles.forEach(f => {
-    let parts = f.customPath.split('/');
+    let parts = f.customPath!.split('/');
     let currentParent = "root";
     for (let i = 1; i < parts.length; i++) {
       let part = parts[i];
       let isFile = (i === parts.length - 1);
       let nodeId = currentParent + "/" + part;
       if (isFile) {
-        let ext = part.split('.').pop().toLowerCase();
+        let ext = part.split('.').pop()!.toLowerCase();
         let category = getFileCategory(ext);
-        let mapKey = f.customPath.toLowerCase();
+        let mapKey = f.customPath!.toLowerCase();
         let meta = metadataMap[mapKey];
         let displayText = '';
         let tooltipHtml = '';
@@ -576,7 +576,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     let children: TreeDataNode[] = [];
     if (childrenMap[nodeId]) {
       hasSubFolder = childrenMap[nodeId].some(child => child.icon === "jstree-folder");
-      children = childrenMap[nodeId].map(child => buildNativeTreeData(child.id)).filter(Boolean);
+      children = childrenMap[nodeId].map(child => buildNativeTreeData(child.id)).filter((n): n is TreeDataNode => !!n);
     }
     let rawText = jsTreeNode.label !== undefined ? jsTreeNode.label : jsTreeNode.text.replace(/<[^>]*>?/gm, '');
     // 【追加 0.104】要領のフォルダ一覧に無いフォルダに印を付ける。
@@ -584,7 +584,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     // 規定外の名前は目で分かるようにしておく。
     let offSpec = false;
     if (isFolder && nodeId !== 'root') {
-      offSpec = !isSpecFolder(String(nodeId).split('/').pop(), folderOrderMap, nodeId);
+      offSpec = !isSpecFolder(String(nodeId).split('/').pop()!, folderOrderMap, nodeId);
     }
     // 【v0.96】フォルダには 要領のフォルダ名 <CODE> と 配下のファイル件数 を添える。
     // 例: 発注図 <DRAWINGS>  (54)  ── 市販ソフトの左ツリーと同じ読み方ができる。
@@ -655,7 +655,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       // 【追加 0.279】同じ名前をすべて持つ (refIndexOf で成果品ごとに選ぶ)
       const k = f.name.toLowerCase();
       if (!AppState.fileNameAll.has(k)) AppState.fileNameAll.set(k, []);
-      AppState.fileNameAll.get(k).push(index);
+      AppState.fileNameAll.get(k)!.push(index);
     }
   });
   // 【追加 0.148】参考図の逆引き索引。添字が確定したここで 1 回だけ作る。
