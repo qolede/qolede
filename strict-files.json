@@ -36,6 +36,8 @@
     "src/cad-engine/03-p21.ts",
     "src/cad-engine/05-dxf.ts",
     "src/cad-engine/06-dwg.ts",
-    "src/cad-engine/08-jww.ts"
+    "src/cad-engine/08-jww.ts",
+    "src/office-core/00-prelude.ts",
+    "src/office-core/03-xlsx.ts"
   ]
 }

@@ -95,13 +95,19 @@ export function rid(el: Element | null | undefined, name = 'id'): string | null 
   }
   return null;
 }
-export function num(v: string | number | null | undefined, d: number | null = null): number {
+// 【変更 0.357】既定の値 d を数で渡せば数を返す (渡さなければ、読めないときは null)
+export function num(v: string | number | null | undefined, d: number): number;
+export function num(v: string | number | null | undefined, d?: number | null): number | null;
+export function num(v: string | number | null | undefined, d: number | null = null): number | null {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);
   return isFinite(n) ? n : d;
 }
 // <w:b/> <w:b w:val="0"/> のような有無の指定
-export function onOff(el: Element | null | undefined): boolean {
+// 【変更 0.357】要素が無ければ undefined (指定なし)
+export function onOff(el: Element): boolean;
+export function onOff(el: Element | null | undefined): boolean | undefined;
+export function onOff(el: Element | null | undefined): boolean | undefined {
   if (!el) return undefined;
   const v = at(el, 'val');
   return !(v === '0' || v === 'false' || v === 'off' || v === 'none');
@@ -215,7 +221,7 @@ export async function readRels(z: OfficeZip, part: string) {
     const type = r.getAttribute('Type') || '';
     const target = r.getAttribute('Target') || '';
     const ext = (r.getAttribute('TargetMode') || '') === 'External';
-    m.set(r.getAttribute('Id'), {
+    m.set(r.getAttribute('Id')!, {
       type: type.slice(type.lastIndexOf('/') + 1),
       target: ext ? target : resolvePart(part, target),
       external: ext
@@ -265,7 +271,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
     // 返り値: { url, kind } / kind は png・jpeg … または emf・wmf・tiff (表示できない)
     async get(part: string) {
       const key = normPart(part);
-      if (cache.has(key)) return cache.get(key);
+      if (cache.has(key)) return cache.get(key)!;
       let r: OfficeMediaRef | null = null;
       try {
         const b = await z.bytes(part);
@@ -279,7 +285,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
 export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: string | null): OfficeMediaRef {
   let kind = sniffImage(b);
   if (!kind && nameHint) {
-    const ext = String(nameHint).split('.').pop().toLowerCase();
+    const ext = String(nameHint).split('.').pop()!.toLowerCase();
     if (ext === 'emf' || ext === 'wmf') kind = ext;
   }
   if (!kind) return { url: null, kind: 'unknown' };
@@ -403,7 +409,7 @@ export function parseTheme(doc: Document | null): OfficeTheme {
   return th;
 }
 // Excel の色指定 (<color rgb|theme|indexed tint>) → #RRGGBB
-export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: string[] | null): string | null {
+export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null): string | null {
   if (!el) return null;
   if (at(el, 'auto') === '1' || at(el, 'auto') === 'true') return null;
   let c = null;
@@ -433,9 +439,9 @@ export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: 
     if (n === 'srgbClr') { c = hex6(at(k, 'val')); node = k; break; }
     if (n === 'scrgbClr') { c = toHex(num(at(k, 'r'), 0) / 1000 * 2.55, num(at(k, 'g'), 0) / 1000 * 2.55, num(at(k, 'b'), 0) / 1000 * 2.55); node = k; break; }
     if (n === 'sysClr') { c = hex6(at(k, 'lastClr')) || (at(k, 'val') === 'window' ? '#FFFFFF' : '#000000'); node = k; break; }
-    if (n === 'prstClr') { c = PRST_CLR[at(k, 'val')] || '#000000'; node = k; break; }
+    if (n === 'prstClr') { c = PRST_CLR[at(k, 'val')!] || '#000000'; node = k; break; }
     if (n === 'schemeClr') {
-      let v = at(k, 'val');
+      let v = at(k, 'val')!;
       v = ({ tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' } as Record<string, string>)[v] || v;
       c = v === 'phClr' ? (phClr || null) : ((theme && theme.colors[v]) || null);
       node = k;

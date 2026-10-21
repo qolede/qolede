@@ -50,7 +50,7 @@ export interface XlWorkbook {
 /** 共有文字列 1 つ (書式付きなら runs に分けて持つ) */
 export interface XlRichText { text: string; runs?: XlRun[]; }
 /** 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
-export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: string[] | null; }
+export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: (string | null)[] | null; }
 export function decodeRef(ref: string) {
   let i = 0, c = 0;
   const s = String(ref).toUpperCase();
@@ -75,7 +75,7 @@ export function colName(c: number) {
   return s;
 }
 
-export function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: string[] | null) {
+export function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null) {
   const f: XlFont = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
   if (!el) return f;
   for (const c of kids(el)) {
@@ -120,14 +120,14 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   const sheets: XlSheetEntry[] = [];
   const view = all(wbDoc, 'workbookView')[0];
   for (const sh of all(wbDoc, 'sheet')) {
-    const r = wbRels.get(rid(sh));
+    const r = wbRels.get(rid(sh)!);
     const kind = !r ? 'other' : (r.type === 'worksheet' ? 'sheet' : (r.type === 'chartsheet' ? 'chart' : 'other'));
     const part = r ? r.target : null;
     sheets.push({
       name: at(sh, 'name') || '',
       state: at(sh, 'state') || 'visible',
       kind,
-      load: kind === 'sheet' ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null
+      load: kind === 'sheet' ? () => readXlsxSheet(z, part!, sst, theme, styles, media, date1904) : null
     });
   }
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
@@ -137,7 +137,7 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
 }
 
 // 文字列 (si / is)。書式付きなら runs に分けて持つ。ふりがな (rPh) は本文に入れない。
-export function readRichText(si: Element, theme: OfficeTheme | null, indexed: string[] | null): XlRichText {
+export function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string | null)[] | null): XlRichText {
   const rs = kids(si, 'r');
   if (!rs.length) {
     const t = kid(si, 't');
@@ -299,15 +299,15 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     sh.rows.set(r, rec);
   }
   for (const m of kids(kid(ws, 'mergeCells'), 'mergeCell')) {
-    const g = decodeRange(at(m, 'ref'));
+    const g = decodeRange(at(m, 'ref')!);
     if (g.r1 > 0 && g.c1 > 0) sh.merges.push(g);
   }
   const rels = await readRels(z, part);
   for (const hl of kids(kid(ws, 'hyperlinks'), 'hyperlink')) {
-    const rr = rels.get(rid(hl));
+    const rr = rels.get(rid(hl)!);
     const url = rr && rr.external ? safeUrl(rr.target) : null;
     if (!url) continue;
-    const g = decodeRange(at(hl, 'ref'));
+    const g = decodeRange(at(hl, 'ref')!);
     if (sh.links.size > 200000) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
     for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 1000); r++) {
       for (let c = g.c1; c <= Math.min(g.c2, g.c1 + 100); c++) sh.links.set(r + ',' + c, url);
@@ -315,7 +315,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   }
   const dr = kid(ws, 'drawing');
   if (dr) {
-    const r = rels.get(rid(dr));
+    const r = rels.get(rid(dr)!);
     if (r && !r.external) sh.drawings = await readSheetDrawing(z, r.target, theme, media);
   }
   return sh;
