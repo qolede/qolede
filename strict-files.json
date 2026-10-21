@@ -43,6 +43,8 @@
     "src/app/17-image-gallery.ts",
     "src/app/18-nav-status.ts",
     "src/app/09-class-tree.ts",
-    "src/app/19-toolbar.ts"
+    "src/app/19-toolbar.ts",
+    "src/app/16-layers-pages.ts",
+    "src/pdfium/loader.ts"
   ]
 }

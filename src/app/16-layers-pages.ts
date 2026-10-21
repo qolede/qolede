@@ -13,18 +13,18 @@ import { StatusBar } from './18-nav-status';
 export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; }
 export const CadLayerSource = {
   infos() {
-    return window.currentCadRenderer.layerInfo().map(i => ({
+    return window.currentCadRenderer!.layerInfo().map(i => ({
       key: i.name, name: i.name, visible: i.visible, count: i.count,
       hex: (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff'
     }));
   },
-  setVisible(key: string, on: boolean) { window.currentCadRenderer.setLayerVisible(key, on); },
+  setVisible(key: string, on: boolean) { window.currentCadRenderer!.setLayerVisible(key, on); },
   setAll(on: boolean, onlyKey?: string) {
-    if (onlyKey !== undefined) window.currentCadRenderer.setAllLayersVisible(false, onlyKey);
-    else window.currentCadRenderer.setAllLayersVisible(on);
+    if (onlyKey !== undefined) window.currentCadRenderer!.setAllLayersVisible(false, onlyKey);
+    else window.currentCadRenderer!.setAllLayersVisible(on);
   },
   invert() {
-    const r = window.currentCadRenderer;
+    const r = window.currentCadRenderer!;
     for (const i of r.layerInfo()) r.doc.ensureLayer(i.name).visible = !i.visible;
     r.draw();
   }
@@ -34,8 +34,8 @@ export const LayerPanel = {
   open: false,
   init() {
     LayerPanel.el = document.getElementById('overlay-layers');
-    LayerPanel.el.addEventListener('click', LayerPanel._onClick);
-    LayerPanel.el.addEventListener('change', LayerPanel._onChange);
+    LayerPanel.el!.addEventListener('click', LayerPanel._onClick);
+    LayerPanel.el!.addEventListener('change', LayerPanel._onChange);
   },
   src() {
     if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return CadLayerSource;
@@ -49,8 +49,8 @@ export const LayerPanel = {
     if (!LayerPanel.available()) return;
     LayerPanel.open = !LayerPanel.open;
     LayerPanel.render();
-    LayerPanel.el.classList.toggle('show', LayerPanel.open);
-    document.getElementById('layer-toggle-btn').classList.toggle('active', LayerPanel.open);
+    LayerPanel.el!.classList.toggle('show', LayerPanel.open);
+    document.getElementById('layer-toggle-btn')!.classList.toggle('active', LayerPanel.open);
   },
   hide() {
     LayerPanel.open = false;
@@ -111,7 +111,7 @@ export const LayerPanel = {
     if (!item || (e.target as HTMLInputElement).type !== 'checkbox') return;
     const src = LayerPanel.src();
     if (!src) return;
-    src.setVisible(item.dataset.layer, (e.target as HTMLInputElement).checked);
+    src.setVisible(item.dataset.layer!, (e.target as HTMLInputElement).checked);
     LayerPanel.render();
   }
 };
@@ -162,13 +162,13 @@ export const PageBar = {
       const s = PageBar.src;
       if (s) s.go(pick(s));
     };
-    document.getElementById('page-first').onclick = jump(() => 0);
-    document.getElementById('page-prev').onclick = jump(s => s.index() - 1);
-    document.getElementById('page-next').onclick = jump(s => s.index() + 1);
-    document.getElementById('page-last').onclick = jump(s => s.count() - 1);
+    document.getElementById('page-first')!.onclick = jump(() => 0);
+    document.getElementById('page-prev')!.onclick = jump(s => s.index() - 1);
+    document.getElementById('page-next')!.onclick = jump(s => s.index() + 1);
+    document.getElementById('page-last')!.onclick = jump(s => s.count() - 1);
     PageBar.sel.addEventListener('change', () => {
       const s = PageBar.src;
-      if (s) s.go(parseInt(PageBar.sel.value, 10));
+      if (s) s.go(parseInt(PageBar.sel!.value, 10));
     });
   },
   attach(src: PageSource) {
@@ -191,12 +191,12 @@ export const PageBar = {
     for (let i = 0; i < n; i++) labels.push(String(s.label(i)));
     const key = labels.join('');
     if (PageBar._built !== key) {
-      PageBar.sel.innerHTML = labels
+      PageBar.sel!.innerHTML = labels
         .map((t, i) => '<option value="' + i + '">' + escapeHtml(t) + '</option>').join('');
       PageBar._built = key;
     }
     const idx = Math.max(0, Math.min(n - 1, s.index()));
-    PageBar.sel.value = String(idx);
+    PageBar.sel!.value = String(idx);
     // 【追加 0.202】ファイルの位置と見分けがつくよう、「ページ」「シート」と総数を添える
     const kindEl = document.getElementById('page-kind'), totalEl = document.getElementById('page-total');
     if (kindEl) {
@@ -247,7 +247,7 @@ export const TiffPager = {
     TiffPager.busy = true;
     TiffPager.fileData = fileData;
     try {
-      const r: any = await decodeTiffPage(fileData.file, pageIndex, { stale });
+      const r: any = await decodeTiffPage(fileData.file!, pageIndex, { stale });
       if (stale()) { revokePreviewUrl(r.url); return false; }
       const oldUrl = AppState.previewUrl;
       AppState.previewUrl = r.url;

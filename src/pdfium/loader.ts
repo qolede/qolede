@@ -79,11 +79,11 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   //   部分の目印 (pdfKey) は候補を絞るためだけに使い、一致したときだけ中身全体の目印 (fullKey) を
   //   計算して確かめる。止まった PDF が無いあいだは、全体の目印は計算しない (普段の速さは変わらない)。
   const hungKeys = new Map<string, Set<string>>();   // 部分の目印 → 止まった PDF の全体の目印の集まり
-  const docKeys = new Map<number, { key: string; data: ArrayBuffer }>();    // 今の Worker での文書番号 → { key, data } (閉じた文書の分も残す。止まった要求の持ち主を探すため)
+  const docKeys = new Map<number, { key: string; data: ArrayBuffer | null }>();    // 今の Worker での文書番号 → { key, data } (閉じた文書の分も残す。止まった要求の持ち主を探すため)
   const fullKeyCache = new WeakMap<ArrayBuffer, string>();
   // 中身全体の目印。32 ビットのハッシュ 2 つ (FNV-1a と、別の掛け数のもの) を合わせて 64 ビットにする。
   function fullKey(buf: ArrayBuffer) {
-    if (fullKeyCache.has(buf)) return fullKeyCache.get(buf);
+    if (fullKeyCache.has(buf)) return fullKeyCache.get(buf)!;
     const u8 = new Uint8Array(buf);
     let a = 0x811c9dc5, b = 0x9747b28c;
     for (let i = 0; i < u8.length; i++) {
@@ -97,7 +97,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   function markHung(key: string | null, data: ArrayBuffer | null) {
     if (!key || !data) return;
     if (!hungKeys.has(key)) hungKeys.set(key, new Set());
-    hungKeys.get(key).add(fullKey(data));
+    hungKeys.get(key)!.add(fullKey(data));
   }
   function isHung(key: string | null, data: ArrayBuffer | null) {
     const set = key && hungKeys.get(key);
@@ -119,9 +119,9 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   function watch() {
     if (watchTimer) return;
     watchTimer = setInterval(() => {
-      if (!worker || pending.size === 0) { clearInterval(watchTimer); watchTimer = null; return; }
+      if (!worker || pending.size === 0) { clearInterval(watchTimer!); watchTimer = null; return; }
       const first = pending.values().next().value;
-      if (Date.now() - lastHeard < (first.cmd === 'init' ? INIT_HANG_MS : HANG_MS)) return;
+      if (Date.now() - lastHeard < (first!.cmd === 'init' ? INIT_HANG_MS : HANG_MS)) return;
       hang();
     }, 2000);
   }
@@ -242,7 +242,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   }
   // 埋め込み (id="qd-pdfium-pack") を展開する。中身は ooxml と同じ形:
   // [見出しの長さ 4 バイト][見出し JSON {名前: {o, n}}][本文をつなげたもの] を gzip → base64
-  async function unpack() {
+  async function unpack(): Promise<PdfiumParts> {
     if (parts) return parts;
     const el = document.getElementById('qd-pdfium-pack');
     const b64 = el ? el.textContent.replace(/\s+/g, '') : '';
@@ -257,8 +257,8 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     const part = (name: string) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };
     const font = part('NotoSansJP-Regular-cp932.otf');
     const serif = part('NotoSerifJP-Regular-cp932.ttf');   // 0.192 から
-    parts = { script: new TextDecoder().decode(part('pdfium-worker.js')), wasm: part('pdfium.wasm'), font, serif };
-    el.textContent = '';
+    parts = { script: new TextDecoder().decode(part('pdfium-worker.js')!), wasm: part('pdfium.wasm')!, font, serif };
+    el!.textContent = '';
     return parts;
   }
   function reset(error: Error) {
@@ -407,9 +407,9 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     declare _gen: number;
     declare _id: number;
     declare _key: string;
-    declare _password: string | null;
+    declare _password: string | null | undefined;
     declare numPages: number;
-    constructor(r: { doc: number; numPages: number }, gen: number, data: ArrayBuffer, password: string | null) {
+    constructor(r: { doc: number; numPages: number }, gen: number, data: ArrayBuffer, password: string | null | undefined) {
       this._id = r.doc; this._gen = gen; this._closed = false; this.numPages = r.numPages;
       this._data = data; this._password = password;   // 書体が届いたときに開き直す材料 (0.187)
       liveDocs.add(this);
@@ -452,7 +452,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const gen = await start();
       let data: any = opts.data;   // ArrayBuffer か Uint8Array など (下で ArrayBuffer にそろえる)
       if (!data) {
-        const res = await fetch(opts.url);
+        const res = await fetch(opts.url!);
         data = await res.arrayBuffer();
       } else if (data.buffer) data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
       const key = pdfKey(data);
