@@ -8,6 +8,8 @@ interface NfSection {
   // analyzeNumber が足す: 数値の書式の形
   pct?: number; frac?: boolean; thousands?: boolean; scale?: number; dec?: number; dotAt?: number; expAt?: number; intEnd?: number;
 }
+/** analyzeNumber を通した数値の書式の区画 (数値の書式の形がそろっている) 【追加 0.364】 */
+type NfNumSection = NfSection & Required<Pick<NfSection, 'pct' | 'thousands' | 'scale' | 'dec' | 'dotAt' | 'expAt' | 'intEnd'>>;
 /** 日付を年月日・時分秒に分けたもの */
 interface NfParts { y: number; m: number; d: number; wd: number; H: number; M: number; S: number; ms: number; t: number; }
 // -------------------------------------------------------------------------------------------------
@@ -137,7 +139,7 @@ export const NumFmt = (() => {
       // m は前が時、後ろが秒なら「分」
       const dts = T.filter(t => t.t === 'dt' || t.t === 'el');
       dts.forEach((t, k) => {
-        if (t.t !== 'dt' || t.c !== 'm' || t.n > 2) return;
+        if (t.t !== 'dt' || t.c !== 'm' || t.n! > 2) return;
         const prev = dts[k - 1], next = dts[k + 1];
         if ((prev && (prev.c === 'h' || (prev.t === 'el' && prev.u === 'h'))) || (next && (next.c === 's' || (next.t === 'el' && next.u === 's')))) t.min = true;
       });
@@ -166,7 +168,7 @@ export const NumFmt = (() => {
     const digitIdx = T.map((t, i) => t.t === 'd' ? i : -1).filter(i => i >= 0);
     // 【修正 0.209】分母を数字で決めた分数 (# ?/8、?/16 など) も分数として扱う
     sec.frac = si >= 0 && digitIdx.some(i => i < si) &&
-      (digitIdx.some(i => i > si) || !!(T[si + 1] && T[si + 1].t === 'lit' && /^\d/.test(T[si + 1].s)));
+      (digitIdx.some(i => i > si) || !!(T[si + 1] && T[si + 1].t === 'lit' && /^\d/.test(T[si + 1].s!)));
     const intEnd = di >= 0 ? di : (ei >= 0 ? ei : T.length);
     // 桁区切り: 整数部の数字の間にあるカンマ
     const intDigits = digitIdx.filter(i => i < intEnd);
@@ -249,7 +251,7 @@ export const NumFmt = (() => {
   }
 
   // ---- 数値 ----------------------------------------------------------------------------------
-  function fmtNumber(v: number, sec: NfSection, abs: boolean, width?: number) {
+  function fmtNumber(v: number, sec: NfNumSection, abs: boolean, width?: number) {
     const T = sec.toks;
     if (!sec.hasDigits) {
       // 数字の置き場の無い書式 ("-" だけ等)
@@ -363,7 +365,7 @@ export const NumFmt = (() => {
         else ch = t.c === '0' ? '0' : (t.c === '?' ? ' ' : '');
         if (seen === ph.length && di >= 0) { ch = digits.slice(0, di + 1) + ch; di = -1; }
         parts.push(ch);
-      } else if (t.t === 'lit') parts.push(t.s);
+      } else if (t.t === 'lit') parts.push(t.s!);
       else if (t.t === 'pct') parts.push('%');
     }
     return parts.reverse().join('');
@@ -409,7 +411,7 @@ export const NumFmt = (() => {
   }
 
   // ---- 日付・時刻 -----------------------------------------------------------------------------
-  function parts(v: number, date1904: boolean): NfParts {
+  function parts(v: number, date1904: boolean | undefined): NfParts {
     let days = Math.floor(v);
     let ms = Math.round((v - days) * 86400000);
     if (ms >= 86400000) { ms -= 86400000; days += 1; }
@@ -429,7 +431,7 @@ export const NumFmt = (() => {
     for (const e of ERAS) if (t >= e.t) return { e, y: p.y - e.y + 1 };
     return null;
   }
-  function fmtDate(v: number, sec: NfSection, date1904: boolean) {
+  function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined) {
     // 【修正 0.185】9999/12/31 (2958465) より先は日付にしない。とても大きな数に日付の書式が
     // 付いていると、月・曜日の名前が引けずに例外になり、その先の行が出なくなっていた。
     if (v < 0 || v > 2958465) return null;
@@ -452,7 +454,7 @@ export const NumFmt = (() => {
       switch (t.t) {
         case 'lit': out += t.s; break;
         case 'dt': {
-          const n = t.n;
+          const n = t.n!;
           switch (t.c) {
             case 'y': out += n <= 2 ? pad(p.y % 100, 2) : pad(p.y, 4); break;
             case 'm':
@@ -488,11 +490,11 @@ export const NumFmt = (() => {
           break;
         }
         case 'el': {
-          const k = ({ h: 3600, m: 60, s: 1 } as Record<string, number>)[t.u];
-          out += String(Math.floor((total + 1e-6) / k)).padStart(t.n, '0');
+          const k = ({ h: 3600, m: 60, s: 1 } as Record<string, number>)[t.u!];
+          out += String(Math.floor((total + 1e-6) / k)).padStart(t.n!, '0');
           break;
         }
-        case 'fs': out += '.' + String(Math.floor(p.ms / Math.pow(10, 3 - t.n))).padStart(t.n, '0'); break;
+        case 'fs': out += '.' + String(Math.floor(p.ms / Math.pow(10, 3 - t.n!))).padStart(t.n!, '0'); break;
         case 'ampm':
           out += t.f === 2 ? (H < 12 ? 'AM' : 'PM') : (H < 12 ? 'A' : 'P');
           break;
@@ -538,7 +540,7 @@ export const NumFmt = (() => {
       for (const t of sec.toks) if (t.t === 'at') out += general(v, o.width); else if (t.t === 'lit') out += t.s;
       return { text: out, color: sec.color };
     }
-    return { text: fmtNumber(v, sec, abs, o.width), color: sec.color };
+    return { text: fmtNumber(v, sec as NfNumSection, abs, o.width), color: sec.color };
   }
   return { format, codeFor, isDateCode, general, BUILTIN };
 })();
