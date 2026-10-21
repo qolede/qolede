@@ -1,4 +1,4 @@
-import { escapeHtml, safeSanitize, showToast } from './00-prelude';
+import { escapeHtml, pageEl, safeSanitize, showToast } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl, updateHistoryButtons } from './02-app-state';
 import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails';
@@ -751,7 +751,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   LayerPanel.hide();
   SvgLayers.dispose();   // 【追加 0.195】
   document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
-  document.getElementById('view-text')!.textContent = '';
+  pageEl('view-text').textContent = '';
   const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
   viewImageEl.removeAttribute('src');
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
@@ -770,7 +770,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   processThumbQueue();
   // サニタイズ処理を通して安全に挿入
   const rawHtml = fileData.attrHtml || `<div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
-  const attrEl = document.getElementById('overlay-attr')!;
+  const attrEl = pageEl('overlay-attr');
   attrEl.innerHTML = safeSanitize(rawHtml);
   // 【追加 0.152】属性の中の参考図ボタンにも「同梱なし」を出す。
   // このボタンの文字列は XML を解析した時点で作られており、そのときには

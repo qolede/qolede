@@ -1,5 +1,5 @@
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { ViewTheme, escapeHtml, showToast } from './00-prelude';
+import { escapeHtml, pageEl, showToast, ViewTheme } from './00-prelude';
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import type { FileRec } from './02-app-state';
@@ -14,8 +14,8 @@ import { whenParsed } from '../common/dom-parsed';
 import { StatusBar, updateNavState } from './18-nav-status';
 import { PrintUI } from './21-print';
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。') {
-  document.getElementById('unsupported-main')!.textContent = message;
-  document.getElementById('view-unsupported')!.style.display = 'flex';
+  pageEl('unsupported-main').textContent = message;
+  pageEl('view-unsupported').style.display = 'flex';
 }
 // =================================================================================================
 // 【追加 0.178】外部ライブラリ @silurus/ooxml (xlsx・docx・pptx の表示) の読み込み役
@@ -50,7 +50,7 @@ export const OoxmlLib = {
     if (!OoxmlLib.packed) {
       OoxmlLib.packed = (async () => {
         await whenParsed();   // 【追加 0.380】埋め込みを読み終えるまで待つ
-        const el = document.getElementById('qd-ooxml-pack')!;
+        const el = pageEl('qd-ooxml-pack');
         const b64 = el.textContent.replace(/\s+/g, '');
         const bin = atob(b64);
         const gz = new Uint8Array(bin.length);
@@ -544,13 +544,13 @@ const TextView_ = {
   seq: 0,
   token: 0,
   init() {
-    TextView.el = document.getElementById('view-text')!;
-    TextView.bar = document.getElementById('text-tools')!;
-    TextView.note = document.getElementById('text-note')!;
+    TextView.el = pageEl('view-text');
+    TextView.bar = pageEl('text-tools');
+    TextView.note = pageEl('text-note');
     TextView.encSel = document.getElementById('text-enc') as HTMLSelectElement;
     TextView.wrapChk = document.getElementById('text-wrap') as HTMLInputElement;
-    TextView.modeBox = document.getElementById('text-mode')!;
-    TextView.mdEl = document.getElementById('view-md')!;
+    TextView.modeBox = pageEl('text-mode');
+    TextView.mdEl = pageEl('view-md');
     try {
       const v = JSON.parse(localStorage.getItem(TextView.KEY) || '{}');
       if (typeof v.wrap === 'boolean') TextView.wrap = v.wrap;
@@ -564,8 +564,8 @@ const TextView_ = {
       TextView.enc = TextView.encSel.value;
       TextView.render();
     });
-    document.getElementById('text-mode-table')!.addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : 'table'));
-    document.getElementById('text-mode-text')!.addEventListener('click', () => TextView.setMode('text'));
+    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : 'table'));
+    pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     TextView.applyStyle();
   },
   save() {
@@ -668,10 +668,10 @@ const TextView_ = {
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
     TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : 'text');
-    const richBtn = document.getElementById('text-mode-table')!;
+    const richBtn = pageEl('text-mode-table');
     richBtn.textContent = TextView.isMd ? '整形' : '表';
     richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : 'CSV を表で見る';
-    document.getElementById('text-mode-text')!.title = TextView.isMd ? 'Markdown を文字のまま見る' : 'CSV を文字のまま見る';
+    pageEl('text-mode-text').title = TextView.isMd ? 'Markdown を文字のまま見る' : 'CSV を文字のまま見る';
     // 文字コードの欄 (自動の行に判定結果を出す)
     const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
     TextView.encSel.textContent = '';
@@ -700,7 +700,7 @@ const TextView_ = {
     const notes: string[] = [];
     if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
     if (TextView.cut) notes.push('大きなファイルのため、先頭の 50 MB だけを表示しています');
-    const office = document.getElementById('view-office')!;
+    const office = pageEl('view-office');
     const mdEl = TextView.mdEl;
     let mode = TextView.mode;
     if (mode === 'md' && text.length > TextView.MD_LIMIT) {
@@ -753,8 +753,8 @@ const TextView_ = {
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
-    document.getElementById('text-mode-table')!.setAttribute('aria-pressed', String(TextView.mode !== 'text'));
-    document.getElementById('text-mode-text')!.setAttribute('aria-pressed', String(TextView.mode === 'text'));
+    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text'));
+    pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
     TextView.wrapChk.disabled = mode !== 'text';
     try { updateNavState(); } catch (e) {}
   },
@@ -896,7 +896,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     const viewDocEl = document.getElementById('view-doc') as HTMLIFrameElement;
     viewDocEl.src = AppState.previewUrl!;
     viewDocEl.style.display = 'block';
-    document.getElementById('view-native')!.style.display = 'flex';
+    pageEl('view-native').style.display = 'flex';
     if (PdfDisplay.isPdf(fileData)) NativePdf.watch(token);
   },
   folder: async (fileData) => {
@@ -909,8 +909,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // フォルダを渡り歩くと解放されない画素バッファが積み上がる
     // (実測: 12 枚で 3.8MB が離脱したまま残っていた)。
     releaseGalleryCanvases();
-    document.getElementById('folder-attr-container')!.innerHTML = folderHtml;
-    document.getElementById('view-folder')!.style.display = 'flex';
+    pageEl('folder-attr-container').innerHTML = folderHtml;
+    pageEl('view-folder').style.display = 'flex';
     document.querySelectorAll('#gallery-container [data-file-index]').forEach(el => {
       thumbObserver.observe(el);
     });

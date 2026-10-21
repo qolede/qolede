@@ -1,4 +1,4 @@
-import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
+import { pageEl, ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
 import { toggleHelp } from './02-app-state';
 import { TreeMode } from './09-class-tree';
 import { navNext, navPrev } from './12-navigation-refs';
@@ -47,19 +47,19 @@ export function initToolbar() {
   const ts = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
   if (ts) ts.addEventListener('change', () => ToolbarSize.apply(Number(ts.value)));
 
-  document.getElementById('attr-toggle-btn')!.addEventListener('click', function() {
+  pageEl('attr-toggle-btn').addEventListener('click', function() {
     this.classList.toggle('active');
-    document.getElementById('overlay-attr')!.classList.toggle('show');
+    pageEl('overlay-attr').classList.toggle('show');
   });
-  document.getElementById('layer-toggle-btn')!.addEventListener('click', () => LayerPanel.toggle());
-  document.getElementById('fullscreen-btn')!.addEventListener('click', () => {
+  pageEl('layer-toggle-btn').addEventListener('click', () => LayerPanel.toggle());
+  pageEl('fullscreen-btn').addEventListener('click', () => {
     if (!document.fullscreenElement) document.body.requestFullscreen().catch(err => console.error(err));
     else document.exitFullscreen();
   });
 
   // ---- ツリー検索 ----
   const si = document.getElementById('tb-search') as HTMLInputElement;
-  const sc = document.getElementById('tb-search-clear')!;
+  const sc = pageEl('tb-search-clear');
   let composing = false;
   const run = () => {
     if (composing) return;
@@ -89,12 +89,12 @@ export function initToolbar() {
   });
 
   // ---- ◀▶ (矢印そのものだけがクリック対象) ----
-  document.getElementById('nav-prev')!.addEventListener('click', (e) => { e.stopPropagation(); navPrev(); });
-  document.getElementById('nav-next')!.addEventListener('click', (e) => { e.stopPropagation(); navNext(); });
+  pageEl('nav-prev').addEventListener('click', (e) => { e.stopPropagation(); navPrev(); });
+  pageEl('nav-next').addEventListener('click', (e) => { e.stopPropagation(); navNext(); });
 }
 
 // =================================================================================================
 // ツリーのツールチップ(属性のプレビュー)
 // =================================================================================================
-export const tooltip = document.getElementById('custom-tooltip')!;
+export const tooltip = pageEl('custom-tooltip');
 

@@ -1,4 +1,4 @@
-import { escapeHtml, showToast } from './00-prelude';
+import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import { showPreview } from './07-ref-strip';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
@@ -15,7 +15,7 @@ interface FileMeta {
   group: { key: string; values: string[] } | null; fields: [string, string][] | null; title: string;
 }
 // -------------------------------------------------------------------------------------------------
-export const loadingStatus = document.getElementById('loading-status')!;
+export const loadingStatus = pageEl('loading-status');
 export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElement;
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.220】最初のスキャンの進み具合。ネットワークのフォルダでは 1 件ずつの問い合わせが遅く、

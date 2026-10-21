@@ -2,7 +2,7 @@
 // 【追加 0.376】画面の側 (src/app) の、画面を組まずに試せる部品の単体試験。
 // 今の動き (0.375) をそのまま書き留め、書き直したときに変わったら気づけるようにする。画面の見た目は回帰試験 (tests/regress) で見る。
 import { describe, expect, test } from 'vitest';
-import { escapeHtml } from '../../src/app/00-prelude';
+import { escapeHtml, pageEl } from '../../src/app/00-prelude';
 import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder, sniffTextEncoding } from '../../src/app/11-file-types-records';
 import { normRefName } from '../../src/app/12-navigation-refs';
 import { isSpecFolder, labelForGroup } from '../../src/app/09-class-tree';
@@ -20,6 +20,13 @@ describe('文字の扱い', () => {
     expect(sniffTextEncoding(new Uint8Array([0x82, 0xA0, 0x82, 0xA2]))).toBe('Shift_JIS');
     expect(sniffTextEncoding(new Uint8Array([0xFF, 0xFE, 0x41, 0]))).toBe('utf-16le');
   });
+});
+
+test('pageEl はページの部品を引き、無ければどの部品が無いかを出す (0.384)', () => {
+  const d = document.createElement('div'); d.id = 'qd-test-el'; document.body.appendChild(d);
+  expect(pageEl('qd-test-el')).toBe(d);
+  expect(() => pageEl('qd-no-such')).toThrow('ページの部品 #qd-no-such が見つかりません。');
+  d.remove();
 });
 
 describe('ファイルの種類', () => {

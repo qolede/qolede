@@ -1,4 +1,4 @@
-import { escapeHtml, showToast } from './00-prelude';
+import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, revokePreviewUrl } from './02-app-state';
 import type { FileRec } from './02-app-state';
 import { isPreviewStale } from './05-pdf-view';
@@ -50,7 +50,7 @@ export const LayerPanel = {
     LayerPanel.open = !LayerPanel.open;
     LayerPanel.render();
     LayerPanel.el!.classList.toggle('show', LayerPanel.open);
-    document.getElementById('layer-toggle-btn')!.classList.toggle('active', LayerPanel.open);
+    pageEl('layer-toggle-btn').classList.toggle('active', LayerPanel.open);
   },
   hide() {
     LayerPanel.open = false;
@@ -162,10 +162,10 @@ export const PageBar = {
       const s = PageBar.src;
       if (s) s.go(pick(s));
     };
-    document.getElementById('page-first')!.onclick = jump(() => 0);
-    document.getElementById('page-prev')!.onclick = jump(s => s.index() - 1);
-    document.getElementById('page-next')!.onclick = jump(s => s.index() + 1);
-    document.getElementById('page-last')!.onclick = jump(s => s.count() - 1);
+    pageEl('page-first').onclick = jump(() => 0);
+    pageEl('page-prev').onclick = jump(s => s.index() - 1);
+    pageEl('page-next').onclick = jump(s => s.index() + 1);
+    pageEl('page-last').onclick = jump(s => s.count() - 1);
     PageBar.sel.addEventListener('change', () => {
       const s = PageBar.src;
       if (s) s.go(parseInt(PageBar.sel!.value, 10));

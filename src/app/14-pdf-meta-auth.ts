@@ -1,4 +1,4 @@
-import { escapeHtml } from './00-prelude';
+import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
 import { showPreview } from './07-ref-strip';
@@ -44,11 +44,11 @@ export const NativePdf = {
   stop() {
     clearTimeout(NativePdf.timer);
     NativePdf.timer = null;
-    document.getElementById('native-pdf-help')!.hidden = true;
+    pageEl('native-pdf-help').hidden = true;
   },
   help(message: string) {
-    document.getElementById('native-pdf-message')!.textContent = message;
-    document.getElementById('native-pdf-help')!.hidden = false;
+    pageEl('native-pdf-message').textContent = message;
+    pageEl('native-pdf-help').hidden = false;
   },
   inspect(frame: HTMLIFrameElement) {
     try {
@@ -655,7 +655,7 @@ export const AuthList = {
     const cnt = { ok: 0, ng: 0, part: 0, none: 0, wait: 0 };
     rows.forEach(x => { if (!x.r) cnt.wait++; else if (x.r.status === 'ok') cnt.ok++; else if (/^ng/.test(x.r.status)) cnt.ng++;
       else if (x.r.status === 'partial') cnt.part++; else cnt.none++; });
-    const sum = document.getElementById('auth-summary')!;
+    const sum = pageEl('auth-summary');
     sum.textContent = rows.length === 0 ? 'JPEG・SVG の写真がありません。'
       : `全 ${rows.length} 件 ・ OK ${cnt.ok} ・ NG ${cnt.ng}` + (cnt.part ? ` ・ 一部未照合 ${cnt.part}` : '') + ` ・ 対象外 ${cnt.none}` + (cnt.wait ? ` ・ 調べています… 残り ${cnt.wait}` : '');
     // 【追加 0.199】PHOTO/DRA の参考図は写真ではないので、内訳を添える
@@ -667,7 +667,7 @@ export const AuthList = {
       pb.disabled = rows.length === 0 || cnt.wait > 0;
       pb.title = rows.length === 0 ? '印刷する写真がありません' : cnt.wait > 0 ? '調べ終わると印刷できます' : 'この一覧を印刷します (Ctrl+P)';
     }
-    const body = document.getElementById('auth-tbody')!;
+    const body = pageEl('auth-tbody');
     body.textContent = '';
     const frag = document.createDocumentFragment();
     AuthList.withHeads(AuthList.visible()).forEach((it) => {
@@ -755,11 +755,11 @@ export const AuthList = {
   init() {
     const b = document.getElementById('tb-auth');
     if (b) b.addEventListener('click', () => AuthList.toggle());
-    document.getElementById('auth-close')!.addEventListener('click', () => AuthList.hide());
-    document.getElementById('auth-ngonly')!.addEventListener('change', (e) => { AuthList.ngOnly = (e.target as HTMLInputElement).checked; AuthList.render(); });
-    document.getElementById('auth-csv')!.addEventListener('click', () => AuthList.csv());
+    pageEl('auth-close').addEventListener('click', () => AuthList.hide());
+    pageEl('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = (e.target as HTMLInputElement).checked; AuthList.render(); });
+    pageEl('auth-csv').addEventListener('click', () => AuthList.csv());
     // 【追加 0.219】印刷 (用紙は印刷の設定と一緒に覚える)
-    document.getElementById('auth-print')!.addEventListener('click', () => PrintUI.run());
+    pageEl('auth-print').addEventListener('click', () => PrintUI.run());
     const ps = document.getElementById('auth-paper') as HTMLSelectElement;
     ps.addEventListener('change', () => { PrintUI.prefs.authPaper = ps.value; PrintUI.save(); });
     // 【追加 0.241】明細の列。標準は縦、詳しくは横に用紙を合わせる (選び直せる)
@@ -771,7 +771,7 @@ export const AuthList = {
       if (Array.from(ps.options).some((o: any) => o.value === want)) { ps.value = want; PrintUI.prefs.authPaper = want; }
       PrintUI.save();
     });
-    document.getElementById('overlay-auth')!.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'overlay-auth') AuthList.hide(); });
+    pageEl('overlay-auth').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'overlay-auth') AuthList.hide(); });
   }
 };
 

@@ -1,3 +1,4 @@
+import { pageEl } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
 import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
 import { PdfDisplay, PdfPane } from './05-pdf-view';
@@ -102,9 +103,9 @@ export function resetAppState() {
   ++AppState.attrToken;
   ++AppState.datasetGeneration;
   PageBar.hide();
-  document.getElementById('view-image')!.removeAttribute('src');
+  pageEl('view-image').removeAttribute('src');
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
-  document.getElementById('view-text')!.textContent = '';
+  pageEl('view-text').textContent = '';
   releaseGalleryCanvases();
   AppState.files = [];
   AppState.currentIndex = -1;
@@ -162,7 +163,7 @@ export function resetAppState() {
 }
 // -------------------------------------------------------------------------------------------------
 export function toggleHelp() {
-  const el = document.getElementById('overlay-help')!;
+  const el = pageEl('overlay-help');
   el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
 }
 // -------------------------------------------------------------------------------------------------

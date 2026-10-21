@@ -1,4 +1,4 @@
-import { escapeHtml } from './00-prelude';
+import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import type { FileRec } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
@@ -221,8 +221,8 @@ export function updateNavState() {
   const root = document.getElementById('tb-root') as HTMLButtonElement;
   if (up) up.disabled = !f || !parentFolderId(f.id);
   if (root) root.disabled = !f || f.id === 'root';
-  document.getElementById('zone-left')!.classList.toggle('disabled', !hasPrevFile());
-  document.getElementById('zone-right')!.classList.toggle('disabled', !hasNextFile());
+  pageEl('zone-left').classList.toggle('disabled', !hasPrevFile());
+  pageEl('zone-right').classList.toggle('disabled', !hasNextFile());
   const kind = currentViewKind();
   const zoomable = (kind === 'cad' || kind === 'image' || (kind === 'office' && !!OfficeView.content) || kind === 'text' ||
     !!(PdfPane.session && PdfPane.session.pdf));   // 【変更 0.178】office を加えた

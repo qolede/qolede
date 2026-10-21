@@ -1,4 +1,4 @@
-import { global, showToast } from './00-prelude';
+import { global, pageEl, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
@@ -551,9 +551,9 @@ const PrintUI_ = {
     if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
     const r = window.currentCadRenderer;
     if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
-    if (PrintUI.shown('view-image') && document.getElementById('view-image')!.getAttribute('src')) return { kind: 'image', fd };
+    if (PrintUI.shown('view-image') && pageEl('view-image').getAttribute('src')) return { kind: 'image', fd };
     if (PrintUI.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
-    if (PrintUI.shown('view-text') && document.getElementById('view-text')!.textContent) return { kind: 'text', fd };
+    if (PrintUI.shown('view-text') && pageEl('view-text').textContent) return { kind: 'text', fd };
     if (PrintUI.shown('view-office')) {
       if (OfficeView.lib) return { kind: 'ooxml', fd, sub: OfficeView.lib.kind };
       if (OfficeView.content) return { kind: 'office', fd };
@@ -1304,7 +1304,7 @@ const PrintUI_ = {
     else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
     else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUI.prepareLive(cur);
     else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el!, cur);
-    else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUI.snapshotCanvas(document.getElementById('view-pdf')!, cur);
+    else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUI.snapshotCanvas(pageEl('view-pdf'), cur);
     if (ok) PrintUI.prepared = true;
     else PrintUI.cleanup();
   }

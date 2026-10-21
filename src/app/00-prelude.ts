@@ -11,6 +11,13 @@ export const global: any = window;
 export const safeSanitize = (global.EDelivViewer && global.EDelivViewer.sanitize) ||
   function (h: unknown) { return String(h == null ? '' : h).replace(/<[^>]*>/g, ''); };
 // =================================================================================================
+// 【追加 0.384】ページにある部品を id で引く。無いときは、どの部品が無いかを出す
+// (0.383 までは document.getElementById(…)! で「必ずある」として使い、無ければ分かりにくい例外になっていた)
+export function pageEl<T extends HTMLElement = HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error('ページの部品 #' + id + ' が見つかりません。');
+  return el as T;
+}
 export function escapeHtml(str: unknown) {
   if (typeof str !== 'string') return '';
   return str.replace(/&/g, '&amp;')

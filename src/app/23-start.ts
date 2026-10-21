@@ -1,4 +1,4 @@
-import { ToolbarSize, ViewTheme, WheelZoomDir, global, safeSanitize, showToast } from './00-prelude';
+import { global, pageEl, safeSanitize, showToast, ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
 import { AppState, btnBack, btnForward, resetAppState, toggleHelp } from './02-app-state';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
@@ -128,11 +128,11 @@ window.addEventListener('qd-pdfium-fonts', () => {
   if (s && s.pdf && PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });
 });
 window.addEventListener('blur', PdfFocus.schedule);
-document.getElementById('view-doc')!.addEventListener('focus', PdfFocus.schedule);
+pageEl('view-doc').addEventListener('focus', PdfFocus.schedule);
 try {
   (document.getElementById('pdf-key-priority') as HTMLInputElement).checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
 } catch (e) {}
-document.getElementById('pdf-key-priority')!.addEventListener('change', e => {
+pageEl('pdf-key-priority').addEventListener('change', e => {
   try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, (e.target as HTMLInputElement).checked ? 'on' : 'off'); } catch (err) {}
   PdfFocus.handed = false;
   PdfFocus.steals = 0;
@@ -143,13 +143,13 @@ window.addEventListener('keydown', e => {
   if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable) return;
   if (e.key === 'Enter' || ((e.ctrlKey || e.metaKey) && ['f','p'].includes(e.key.toLowerCase()))) {
     PdfFocus.handed = true;
-    document.getElementById('view-doc')!.focus();
+    pageEl('view-doc').focus();
     if (e.key === 'Enter') e.preventDefault();
   }
 }, true);
 PdfDisplay.init();
-document.getElementById('tb-pdf-js')!.addEventListener('click', () => PdfDisplay.select('pdfjs'));
-document.getElementById('tb-pdf-native')!.addEventListener('click', () => PdfDisplay.select('native'));
+pageEl('tb-pdf-js').addEventListener('click', () => PdfDisplay.select('pdfjs'));
+pageEl('tb-pdf-native').addEventListener('click', () => PdfDisplay.select('native'));
 
 // ---- 06-preview.js から ------------------------------------------------------------------------
 TextView.init();
@@ -369,7 +369,7 @@ window.jumpToFileName = function(fileName) {
 // 1 度救っただけで、利用者が選んだ「標準PDF」の保存設定まで PDF.js に
 // 書き換えていた。自動の切り替え (fallback) と同じく保存設定は変えない。
 // 既定を変えたいときはツールバーのボタンを使う。
-document.getElementById('native-pdf-rescue')!.addEventListener('click', () => {
+pageEl('native-pdf-rescue').addEventListener('click', () => {
   const i = AppState.currentIndex;
   if (!PdfDisplay.isPdf(AppState.files[i])) return;
   showPreview(i, { force: true, pdfAttempt: PdfDisplay.attempt, pdfMode: 'pdfjs' });
@@ -381,7 +381,7 @@ window.resetImageTransform = () => ImageView.reset();
 
 // ---- 19-toolbar.js から ------------------------------------------------------------------------
 document.addEventListener('fullscreenchange', () => {
-  const btn = document.getElementById('fullscreen-btn')!;
+  const btn = pageEl('fullscreen-btn');
   if (document.fullscreenElement) {
     btn.title = "元のサイズに戻す (F)";
     btn.textContent = "復帰";
@@ -425,7 +425,7 @@ window.addEventListener('keydown', (e) => {
   // フォーカスしたボタンを Space で押すこともできない。Alt + ← → は
   // ブラウザの「戻る / 進む」に任せる。本体はまだ何も開いていない
   // ので、失われる操作は無い。H / ? のヘルプと Esc はそのまま働く。
-  const startShown = document.getElementById('start-screen')!.style.display !== 'none';
+  const startShown = pageEl('start-screen').style.display !== 'none';
   if (startShown && (e.altKey || [' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
     'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(e.key))) return;
   if ((e.target as HTMLElement).closest && (e.target as HTMLElement).closest('#file-tree')) {
@@ -435,7 +435,7 @@ window.addEventListener('keydown', (e) => {
   // 履歴(Alt + ← / →)を最優先で処理する
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    document.getElementById(e.key === 'ArrowLeft' ? 'btn-back' : 'btn-forward')!.click();
+    pageEl(e.key === 'ArrowLeft' ? 'btn-back' : 'btn-forward').click();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザ標準操作を邪魔しない
@@ -477,13 +477,13 @@ window.addEventListener('keydown', (e) => {
       ViewTheme.apply('system'); break;   // 【追加 0.223】
     case 'a':
     case 'A':
-      document.getElementById('attr-toggle-btn')!.click(); break;
+      pageEl('attr-toggle-btn').click(); break;
     case 'l':
     case 'L':
       LayerPanel.toggle(); break;
     case 'f':
     case 'F':
-      document.getElementById('fullscreen-btn')!.click(); break;
+      pageEl('fullscreen-btn').click(); break;
     case 't':   // 【追加 0.194】
     case 'T':
       TouchUI.toggleTree(); break;
@@ -498,16 +498,16 @@ window.addEventListener('keydown', (e) => {
     case '?':
       toggleHelp(); break;
     case 'Escape':
-      if (document.getElementById('overlay-help')!.style.display === 'flex') toggleHelp();
+      if (pageEl('overlay-help').style.display === 'flex') toggleHelp();
       else if (LayerPanel.open) LayerPanel.hide();
-      else if (document.getElementById('overlay-attr')!.classList.contains('show')) {
-        document.getElementById('attr-toggle-btn')!.click();
+      else if (pageEl('overlay-attr').classList.contains('show')) {
+        pageEl('attr-toggle-btn').click();
       }
       break;
     case '/':
       TouchUI.openSearch();
       e.preventDefault();
-      document.getElementById('tb-search')!.focus();
+      pageEl('tb-search').focus();
       break;
   }
 });
@@ -519,7 +519,7 @@ window.addEventListener('keydown', (e) => {
 //  ・左右の◀▶エリア → 何もしない(帯は pointer-events:none)
 //  ・ギャラリー/文書/テキスト → 通常の縦スクロール
 // =================================================================================================
-document.getElementById('content-pane')!.addEventListener('wheel', function(e) {
+pageEl('content-pane').addEventListener('wheel', function(e) {
   // 【修正 0.151】#ref-strip を加えた。0.150 で上端に帯を足したとき、
   // ここへ入れ忘れていたため、帯の上でホイールを回すと、下にある写真が
   // 拡大縮小されていた。横送りそのものは帯側の wheel で行う
@@ -533,7 +533,7 @@ document.getElementById('content-pane')!.addEventListener('wheel', function(e) {
     return; // 既定のスクロールに任せる
   }
   if ((e.target as HTMLElement).closest('#view-cad-drawing')) return; // CadRenderer 側で処理済み
-  const viewImg = document.getElementById('view-image')!;
+  const viewImg = pageEl('view-image');
   if (viewImg.offsetWidth > 0 && viewImg.getAttribute('src')) {
     e.preventDefault();
     const rect = viewImg.parentElement!.getBoundingClientRect();
@@ -547,11 +547,11 @@ document.getElementById('content-pane')!.addEventListener('wheel', function(e) {
 // =================================================================================================
 // 左ペインの幅リサイズ
 // =================================================================================================
-document.getElementById('resizer-h')!.addEventListener('mousedown', (e) => {
+pageEl('resizer-h').addEventListener('mousedown', (e) => {
   AppState.resizer.isResizing = true;
   AppState.resizer.startX = e.clientX;
-  AppState.resizer.startW = document.getElementById('sidebar')!.offsetWidth;
-  document.getElementById('drag-mask')!.style.display = 'block';
+  AppState.resizer.startW = pageEl('sidebar').offsetWidth;
+  pageEl('drag-mask').style.display = 'block';
   document.body.style.userSelect = 'none';
 });
 // 【性能改善 0.120】以前は mousemove のたびに style.width を直接書いて
@@ -569,7 +569,7 @@ document.addEventListener('mousemove', (e) => {
     requestAnimationFrame(() => {
       (AppState.resizer as any).rafScheduled = false;
       if (!AppState.resizer.isResizing) return;
-      document.getElementById('sidebar')!.style.width = (AppState.resizer as any).pendingWidth + 'px';
+      pageEl('sidebar').style.width = (AppState.resizer as any).pendingWidth + 'px';
     });
   }
 });
@@ -580,9 +580,9 @@ document.addEventListener('mouseup', () => {
   // ドラッグ終了時点でまだ次フレーム待ちの可能性がある。_onResize() が
   // 古い幅を読んでしまわないよう、確定値をここで同期的に反映しておく。
   if ((AppState.resizer as any).pendingWidth !== undefined) {
-    document.getElementById('sidebar')!.style.width = (AppState.resizer as any).pendingWidth + 'px';
+    pageEl('sidebar').style.width = (AppState.resizer as any).pendingWidth + 'px';
   }
-  document.getElementById('drag-mask')!.style.display = 'none';
+  pageEl('drag-mask').style.display = 'none';
   document.body.style.userSelect = '';
   if (window.currentCadRenderer) window.currentCadRenderer._onResize();
   // 【追加 0.103】右ペインが狭くなったら、サムネイルの列数の上限も下がる。
@@ -602,7 +602,7 @@ document.addEventListener('mouseup', () => {
   if (host && window.ResizeObserver) new ResizeObserver(kick).observe(host);
 })();
 (function initTooltip() {
-  const treeEl = document.getElementById('file-tree')!;
+  const treeEl = pageEl('file-tree');
   // 【性能改善 0.120】同じ行の上でマウスが動くたびに tooltip.innerHTML を
   // 設定し直していた(safeSanitize() の再実行込み)。表示中の内容は
   // 変わらないので、直前と同じノードならサニタイズ・書き換えをせず、
@@ -642,7 +642,7 @@ document.addEventListener('mouseup', () => {
 // 画像のドラッグ(パン)
 // =================================================================================================
 (function initImageDrag() {
-  const viewImage = document.getElementById('view-image')!;
+  const viewImage = pageEl('view-image');
   viewImage.addEventListener('mousedown', (e) => {
     if (e.button === 0 || e.button === 1) {
       e.preventDefault();

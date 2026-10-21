@@ -1,4 +1,4 @@
-import { escapeHtml } from './00-prelude';
+import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { showPreview } from './07-ref-strip';
 import { Icons } from './11-file-types-records';
@@ -47,7 +47,7 @@ const TreeView_ = {
   // 実際に DOM を作るのは画面に見えている範囲だけ (仮想スクロール)。
   // 描画は rebuild() / renderWindow() が担当する。
   build(treeDataNodes: TreeDataNode[]) {
-    const el = document.getElementById('file-tree')!;
+    const el = pageEl('file-tree');
     TreeView.rootEl = el;
     el.innerHTML = '<div id="tree-canvas"></div>';
     TreeView.canvasEl = document.getElementById('tree-canvas');
@@ -403,8 +403,8 @@ export const TreeView: TreeViewType = TreeView_ as TreeViewType;
 // -------------------------------------------------------------------------------------------------
 export function initTrees(treeDataNodes: TreeDataNode[]) {
   TreeView.build(treeDataNodes);
-  document.getElementById('start-screen')!.style.display = 'none';
-  document.getElementById('workspace')!.style.opacity = '1';
-  document.getElementById('toolbar')!.classList.add('ready');
-  document.getElementById('statusbar')!.classList.add('ready');
+  pageEl('start-screen').style.display = 'none';
+  pageEl('workspace').style.opacity = '1';
+  pageEl('toolbar').classList.add('ready');
+  pageEl('statusbar').classList.add('ready');
 }

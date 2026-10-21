@@ -1,4 +1,4 @@
-import { showToast } from './00-prelude';
+import { pageEl, showToast } from './00-prelude';
 import { AppState } from './02-app-state';
 import { showPreview } from './07-ref-strip';
 import { PageBar } from './16-layers-pages';
@@ -138,7 +138,7 @@ export const PdfPane = {
     clearTimeout(PdfPane.zoomTimer);
     clearTimeout(PdfPane.resizeTimer);
     PdfPane.host!.style.display = 'none';
-    document.getElementById('pdf-native')!.removeAttribute('href');
+    pageEl('pdf-native').removeAttribute('href');
     if (s && s.buf && s.buf.canvas) { s.buf.canvas.width = s.buf.canvas.height = 0; s.buf = null; }   // 0.235
     if (!s || s.closed) return;
     s.closed = true;
@@ -612,7 +612,7 @@ export const pdfResizeObserver = new ResizeObserver(() => {
 
 export const PdfFocus = {
   handed: false, timer: null as ReturnType<typeof setTimeout> | null, steals: 0, since: 0,
-  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && document.getElementById('view-native')!.style.display === 'flex'; },
+  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && pageEl('view-native').style.display === 'flex'; },
   reclaim() {
     if (!PdfFocus.enabled() || PdfFocus.handed || !document.hasFocus()) return;
     const frame = document.getElementById('view-doc');
@@ -621,7 +621,7 @@ export const PdfFocus = {
     if (now - PdfFocus.since >= 1000) { PdfFocus.since = now; PdfFocus.steals = 0; }
     if (++PdfFocus.steals > 5) return;
     frame!.blur();
-    const pane = document.getElementById('content-pane')!;
+    const pane = pageEl('content-pane');
     pane.setAttribute('tabindex', '-1'); pane.focus({ preventScroll: true });
   },
   schedule() { clearTimeout(PdfFocus.timer); PdfFocus.timer = setTimeout(PdfFocus.reclaim, 0); }
@@ -660,9 +660,9 @@ export const PdfDisplay = {
   update() {
     const visible = PdfDisplay.isPdf(AppState.files[AppState.currentIndex]);
     const mode = PdfDisplay.activeMode || PdfDisplay.mode;
-    document.getElementById('tb-pdf-mode')!.hidden = !visible;
-    document.getElementById('tb-pdf-js')!.setAttribute('aria-pressed', String(mode === 'pdfjs'));
-    document.getElementById('tb-pdf-native')!.setAttribute('aria-pressed', String(mode === 'native'));
+    pageEl('tb-pdf-mode').hidden = !visible;
+    pageEl('tb-pdf-js').setAttribute('aria-pressed', String(mode === 'pdfjs'));
+    pageEl('tb-pdf-native').setAttribute('aria-pressed', String(mode === 'native'));
   },
   select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;
