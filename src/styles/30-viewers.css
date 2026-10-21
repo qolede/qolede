@@ -1,0 +1,569 @@
+      /* =========================================================================
+       [CSS] 5. 右メインペイン ＆ 各種ビューワ要素
+       ========================================================================= */
+      #content-pane {
+        /* 【追加 0.150】関連の帯の高さと、その退避量。帯を開くと has-strip が
+           付き、上端のパネルがこのぶん下がる。 */
+        --rs-h: 86px;
+        --strip-off: 0px;
+        flex-grow: 1;
+        background: var(--view-bg);
+        color: var(--view-fg);
+        position: relative;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+        transition: background .15s;
+      }
+
+      #content-pane.has-strip {
+        --strip-off: var(--rs-h);
+      }
+
+      .viewer-element {
+        display: none;
+        max-width: 100%;
+        max-height: 100%;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        transition: filter 0.3s;
+        z-index: 1;
+      }
+
+      #view-pdf { position: relative; flex-direction: column; overflow: hidden; background: var(--view-bg); outline: none; }
+      #view-pdf:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+      .pdf-tools { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 8px 14px; font-size: 12px; text-align: left; color: var(--view-fg); background: var(--view-panel); position: absolute; top: 0; left: 0; right: 0; z-index: 3; }
+      .pdf-tools a { color: inherit; }
+      #view-pdf:not(.pdf-notice) .pdf-tools { display: none; }
+      #pdf-stage { flex: 1 1 0; min-height: 0; overflow: hidden; position: relative; cursor: grab; touch-action: none; user-select: none; }
+      #pdf-stage.is-dragging { cursor: grabbing; }
+      #tb-pdf-mode[hidden] { display: none; }
+      #tb-pdf-mode button { width: auto; padding: 0 calc(8px * var(--tb-scale)); }   /* 【変更 0.172】倍率をかける */
+      /* 【追加 0.172】「共通キー優先」のチェック欄も、ツールバーの大きさに合わせる */
+      #tb-pdf-mode input[type="checkbox"] { width: calc(13px * var(--tb-scale)); height: calc(13px * var(--tb-scale)); }
+      #tb-pdf-mode button[aria-pressed="true"] { background: #2464a5; color: white; }
+      /* 0.235: 表示領域いっぱいの 1 枚の canvas。ページと影は canvas の中に画面の画素ちょうどで描く */
+      #pdf-stage canvas { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; }
+      #view-native { flex-direction: column; }
+      #view-doc { width: 100%; flex: 1 1 0; min-height: 0; border: 0; background: white; }
+      #native-pdf-help { padding: 6px 12px; background: #333; color: white; font-size: 12px; }
+      #native-pdf-help[hidden] { display: none; }
+      iframe.viewer-element {
+        border: none;
+        background: #fff;
+      }
+
+      #view-text {
+        /* font-family: Consolas, Monaco, monospace; */
+        font-size: 15px;
+      }
+
+      /* 【変更 0.179】テキストは等幅の書体で出す (空白で桁をそろえた表のような文書が多いため)。
+         折り返し (tv-nowrap) と文字の大きさは TextView が切り替える。 */
+      #view-text {
+        background: var(--view-panel);
+        color: var(--view-fg);
+        box-sizing: border-box;
+        overflow: auto;
+        white-space: pre-wrap;
+        line-height: 1.5;
+        text-align: left;
+        padding: 24px 28px 64px;
+        font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace;
+        tab-size: 8;
+        overscroll-behavior: contain;
+      }
+      #view-text.tv-nowrap { white-space: pre; }
+      /* 大きな文字列の塊: 画面の外は描かない (TextView.fill) */
+      #view-text .tv-chunk { content-visibility: auto; }
+
+      /* 【追加 0.183】Markdown の整形表示 (TextView の「整形」) */
+      #view-md {
+        background: var(--view-panel); color: var(--view-fg); box-sizing: border-box; overflow: auto; padding: 24px 28px 72px;
+        font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", "游ゴシック", "Hiragino Sans", sans-serif;
+        font-size: 15px; line-height: 1.75; text-align: left; overscroll-behavior: contain; outline: none;
+      }
+      #view-md .md-body { max-width: 52em; margin: 0 auto; overflow-wrap: anywhere; }
+      #view-md h1, #view-md h2, #view-md h3, #view-md h4, #view-md h5, #view-md h6 { line-height: 1.35; margin: 1.4em 0 0.6em; font-weight: bold; }
+      #view-md h1 { font-size: 1.9em; padding-bottom: 0.25em; border-bottom: 1px solid rgba(128, 128, 128, 0.45); }
+      #view-md h2 { font-size: 1.5em; padding-bottom: 0.2em; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+      #view-md h3 { font-size: 1.25em; }
+      #view-md h4 { font-size: 1.08em; }
+      #view-md h5, #view-md h6 { font-size: 1em; }
+      #view-md h6 { opacity: 0.75; }
+      #view-md .md-body > :first-child { margin-top: 0; }
+      #view-md p, #view-md ul, #view-md ol, #view-md blockquote, #view-md pre, #view-md .md-table { margin: 0 0 1em; }
+      #view-md ul, #view-md ol { padding-left: 1.8em; }
+      #view-md li > ul, #view-md li > ol { margin-bottom: 0; }
+      #view-md li.md-task, #view-md li.task-list-item { list-style: none; margin-left: -1.3em; }
+      #view-md li.md-task input, #view-md li.task-list-item input { margin: 0 0.35em 0 0; vertical-align: -0.1em; }
+      #view-md .footnotes { font-size: 0.9em; opacity: 0.85; }   /* 【追加 0.189】脚注 */
+      #view-md .footnote-ref a { text-decoration: none; }
+      #view-md blockquote { padding: 0.1em 1em; border-left: 4px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
+      #view-md blockquote > :last-child { margin-bottom: 0; }
+      #view-md code { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; font-size: 0.9em;
+        padding: 0.1em 0.35em; border-radius: 4px; background: rgba(128, 128, 128, 0.18); }
+      #view-md pre.md-code { padding: 0.8em 1em; border-radius: 6px; background: rgba(128, 128, 128, 0.14); overflow: auto; line-height: 1.5; }
+      #view-md pre.md-code code { padding: 0; background: none; font-size: 0.88em; white-space: pre; }
+      #view-md pre.md-front { opacity: 0.75; }
+      #view-md hr { border: 0; border-top: 1px solid rgba(128, 128, 128, 0.5); margin: 1.5em 0; }
+      #view-md .md-table { overflow-x: auto; }
+      #view-md table { border-collapse: collapse; font-size: 0.95em; }
+      #view-md th, #view-md td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 0.3em 0.7em; vertical-align: top; }
+      #view-md th { background: rgba(128, 128, 128, 0.15); }
+      #view-md a { color: #3d8bfd; }
+      #view-md .md-link { text-decoration: underline dotted; }
+      #view-md .md-img { display: inline-block; padding: 0 0.4em; border: 1px dashed rgba(128, 128, 128, 0.6); border-radius: 4px; font-size: 0.9em; opacity: 0.8; }
+
+      /* 【追加 0.179】テキスト表示の操作 (右下に重ねる) */
+      #text-tools {
+        position: absolute; right: 22px; bottom: 12px; z-index: 56; display: flex; flex-wrap: wrap; align-items: center;
+        justify-content: flex-end; gap: 6px 14px; max-width: calc(100% - 60px); border-radius: 8px; color: #fff; background: rgba(0, 0, 0, 0.62); box-shadow: 0 3px 12px rgba(0, 0, 0, .35);
+        backdrop-filter: blur(3px);
+      }
+      #text-tools[hidden], #text-mode[hidden], #text-note[hidden] { display: none; }
+      #text-tools label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+      #text-tools select { font: inherit; }
+      #text-tools input[type="checkbox"]:disabled + span { opacity: .5; }
+      #text-note { color: #ffd76a; }
+      #text-mode { display: inline-flex; }
+      #text-mode button {
+        font: inherit; padding: 2px 10px; background: transparent; cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.5);
+      }
+      #text-mode button:first-child { border-radius: 4px 0 0 4px; }
+      #text-mode button:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+
+      #view-unsupported {
+        display: none;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        color: #888;
+        font-size: 20px;
+        font-weight: bold;
+        text-align: center;
+        z-index: 1;
+      }
+
+      /* ギャラリー(フォルダ)ビュー: 上揃え・ウインドウ幅いっぱいのリキッド */
+      #view-folder {
+        display: none;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: stretch;
+        width: 100%;
+        height: 100%;
+        color: var(--view-fg);
+        text-align: left;
+        z-index: 1;
+        padding: 16px 18px 40px 18px;
+        box-sizing: border-box;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--view-bg);
+      }
+
+      canvas#view-cad-drawing {
+        touch-action: none;
+        cursor: grab;
+        background: var(--view-bg);
+      }
+
+      canvas#view-cad-drawing:active {
+        cursor: grabbing;
+      }
+
+      img#view-image {
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-drag: none;
+        transform-origin: center center;
+        /* 追加: 拡縮の中心を中央に固定 */
+      }
+
+      img#view-image:active {
+        cursor: grabbing;
+      }
+
+      /* 【変更 v0.89】以前は右ペインの左右10%の帯全体がクリックで前後移動になり、
+         図面のパン操作中に誤ってページが送られていた。帯自体はイベントを
+         透過させ(pointer-events:none)、◀▶アイコンの上だけを操作対象にする。
+         ホイールも帯では拾わない(拡大縮小が優先される)。 */
+      .hit-zone {
+        position: absolute;
+        z-index: 10;
+        background: transparent;
+        pointer-events: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      #zone-left {
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        padding-left: 8px;
+      }
+
+      #zone-right {
+        top: 0;
+        bottom: 0;
+        right: 0;
+        width: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 8px;
+      }
+
+      .nav-arrow {
+        pointer-events: auto;
+        cursor: pointer;
+        font-size: 34px;
+        line-height: 1;
+        width: 44px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        color: rgba(128, 128, 128, 0.55);
+        transition: all 0.15s;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .nav-arrow:hover {
+        color: #1976d2;
+        background: rgba(25, 118, 210, 0.16);
+        opacity: 1;
+      }
+
+      .nav-arrow:active {
+        transform: scale(0.92);
+      }
+
+      .hit-zone.disabled .nav-arrow {
+        display: none;
+      }
+
+      /* =========================================================================
+       [CSS] 5c. Excel・Word の表示 (【追加 0.178】)
+         右ペインの #view-office の中に、Excel は表、Word は用紙を並べる。
+         中身の色・塗りは文書のとおりにする (用紙・セルは白地)。周りは背景色の設定に従う。
+       ========================================================================= */
+      #view-office {
+        display: none;
+        position: relative;
+        overflow: auto;
+        background: var(--view-bg);
+        color: #000;
+        text-align: left;
+        outline: none;
+        overscroll-behavior: contain;
+        box-sizing: border-box;
+      }
+      #view-office:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+      /* 下端のページ送りの帯 (シートの切り替え) に最後の行が隠れないように */
+      #view-office.oc-has-bar { padding-bottom: 64px; }
+      .oc-loading { padding: 24px; color: var(--view-fg); font-size: 14px; }
+      .oc-note {
+        display: inline-block; margin: 8px 12px; padding: 6px 10px; font: 12px/1.5 sans-serif;
+        color: #5d4300; background: #fff4cc; border: 1px solid #e5c76b; border-radius: 4px;
+      }
+      /* 図形・画像 (Excel・Word 共通) */
+      .oc-shape { position: absolute; box-sizing: border-box; }
+      .oc-shape > .oc-geo { position: absolute; left: 0; top: 0; overflow: visible; }
+      .oc-pic { overflow: hidden; }
+      .oc-pic > img { display: block; width: 100%; height: 100%; max-width: none; }
+      .oc-fillpic { position: absolute; inset: 0; }
+      .oc-tx {
+        position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+        box-sizing: border-box; color: #000; line-height: 1.25; overflow-wrap: anywhere; text-indent: 0;
+      }
+      .oc-tp { margin: 0; white-space: pre-wrap; }
+      .oc-ph {
+        box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center;
+        padding: 4px; border: 1px dashed #999; color: #555; font: 12px/1.4 sans-serif; overflow: hidden;
+        background: repeating-linear-gradient(45deg, #fafafa 0 6px, #f0f0f0 6px 12px); text-indent: 0;
+      }
+      .oc-shape > .oc-ph { width: 100%; height: 100%; }
+
+      /* ---- Excel ---- */
+      .ocs-root { display: inline-block; min-width: 100%; vertical-align: top; }
+      .ocs-wrap { position: relative; background: #fff; }
+      .ocs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; color: #000; background: #fff; }
+      .ocs-grid td {
+        padding: 0; border-right: 1px solid #d9d9d9; border-bottom: 1px solid #d9d9d9; overflow: hidden;
+        white-space: nowrap; vertical-align: bottom; line-height: 1.2;
+      }
+      .ocs-nogrid .ocs-grid td { border-right-color: transparent; border-bottom-color: transparent; }
+      .ocs-grid td.ov { overflow: visible; }
+      .ocs-grid .cv { display: flex; box-sizing: border-box; width: 100%; padding: 0 2px; overflow: hidden; }
+      .ocs-grid .cv > span { white-space: pre; }
+      .ocs-grid .cv > span.w { white-space: pre-wrap; width: 100%; overflow-wrap: anywhere; }
+      .ocs-grid a { color: #0563C1; text-decoration: underline; }
+      .ocs-grid th {
+        padding: 0; background: #f3f3f3; color: #444; font: 11px/1 sans-serif; text-align: center;
+        border-right: 1px solid #c8c8c8; border-bottom: 1px solid #c8c8c8; overflow: hidden; white-space: nowrap;
+      }
+      .ocs-grid th.ocs-ch { position: sticky; top: 0; z-index: 4; }
+      .ocs-grid th.ocs-rh { position: sticky; left: 0; z-index: 3; font-size: 10px; }
+      .ocs-grid th.ocs-rh.ocs-fz { z-index: 5; }
+      .ocs-grid th.ocs-corner { position: sticky; top: 0; left: 0; z-index: 6; }
+      .ocs-grid th.ocs-fz { background: #e6eef7; }
+      .ocs-grid td.ocs-fzc { position: sticky; z-index: 2; }
+      .ocs-draw { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
+
+      /* ---- Word ---- */
+      .ofd-doc {
+        display: flex; flex-direction: column; align-items: center; gap: 18px; width: max-content;
+        margin: 0 auto; padding: 18px 18px 72px; box-sizing: border-box;
+      }
+      .ofd-page {
+        position: relative; box-sizing: border-box; display: flex; flex-direction: column; background: #fff; color: #000;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, .35); isolation: isolate; text-align: left;
+        font-family: "Yu Mincho", "游明朝", "MS Mincho", serif; font-size: 10.5pt;
+      }
+      .ofd-vert { writing-mode: vertical-rl; width: fit-content; }
+      .ofd-body { flex: 0 0 auto; }
+      .ofd-cols { column-fill: auto; }
+      .ofd-hdr, .ofd-ftr { position: absolute; z-index: 1; }
+      .ofd-notes { margin-top: auto; padding-top: 6pt; font-size: 9pt; }
+      .ofd-notes-sep { width: 30%; border-top: 0.75pt solid #000; margin-bottom: 3pt; }
+      .ofd-p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; min-height: 0.5em; }
+      /* 【追加 0.247】一太郎文書 (本文だけを A4 縦に仮に組む) */
+      .jtd-page .ofd-p { line-height: 1.8; }
+      .jtd-page rt { font-size: 0.5em; }
+      .ofd-doc > .jtd-note { max-width: 794px; box-sizing: border-box; margin: 0; }
+      /* 【追加 0.249】一太郎文書の表 (セルの区切りだけを細い線で示す) と枠の文字の見出し */
+      .jtd-page .jtd-tbl { border-collapse: collapse; margin: 2pt 0; max-width: 100%; }
+      .jtd-page .jtd-tbl td { border: 0.75px solid #9aa0a6; padding: 1pt 4pt; vertical-align: top; overflow-wrap: anywhere; }
+      .jtd-page .jtd-tbl .ofd-p { line-height: 1.6; }
+      .jtd-page .ofd-p { tab-size: 4; }
+      .jtd-page .jtd-sec { margin-top: 18pt; padding-top: 6pt; border-top: 1px solid #000; font-family: sans-serif; font-weight: bold; }
+      .jtd-page .jtd-sec-note { font-family: sans-serif; font-size: 9pt; color: #555; }
+      .jtd-page .jtd-box { margin-top: 8pt; font-family: sans-serif; font-size: 9pt; color: #555; }
+      .jtd-page .jtd-fig { line-height: 0; }   /* 【追加 0.252】埋め込みの画像 */
+      .jtd-page .jtd-vec { border-style: dashed; background: #fff; }   /* 【追加 0.255】文字枠・図形 */
+      .jtd-page .jtd-imgrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin: 4pt 0; line-height: 0; }   /* 【追加 0.254】本文の位置の画像 */
+      .jtd-page .jtd-img { display: inline-block; max-width: 100%; border: 0.75px solid #ccc; box-sizing: border-box; }
+      /* 【追加 0.260】一太郎文書の書式付きの表示 (行送りは用紙の行数から。表は列の位置どおり、画像・図形は Frame の座標の位置に重ねる) */
+      .jtd-page.jtd-fmt { letter-spacing: var(--jtd-ls, 0); }
+      .jtd-page.jtd-fmt .ofd-p :where(span, ruby) { letter-spacing: var(--jtd-ls, 0); }   /* 【追加 0.282】字間は、その文字の大きさに比例させる (大きさを変えた文字も一太郎と同じ割合で詰める) */
+      .jtd-page.jtd-fmt .jtd-h { letter-spacing: calc(var(--jtd-ls, 0em) / 2); }
+      .jtd-page.jtd-fmt .ofd-p { line-height: var(--jtd-lh, 1.8); overflow-wrap: anywhere; tab-size: var(--jtd-tab, 4); white-space: break-spaces; }   /* 【変更 0.262】タブの間隔 (0.282 行末からはみ出した空白は次の行へ送る。一太郎と同じ) */
+      .jtd-page.jtd-fmt .jtd-sp { display: inline-block; white-space: pre; overflow: clip; letter-spacing: 0; line-height: 0; inline-size: calc(0.5em + var(--jtd-ls, 0em) / 2); }   /* 【追加 0.282】半角の空白の並び (幅は一太郎の半角の字送り) */
+      .jtd-page.jtd-fmt .ofd-p.jtd-lm { white-space: pre; }   /* 【追加 0.351】LineMark の行で改行する段落は、自分では折り返さない (一太郎が折り返した所の <br> だけで改行する) */
+      .jtd-page .jtd-tab { display: inline-block; }   /* 【追加 0.263】タブ (幅は字の桁から決める) */
+      .jtd-page { position: relative; }   /* 【追加 0.267】ページ番号を用紙の下端から測って置く */
+      .jtd-page .jtd-pageno { position: absolute; left: 0; right: 0; text-align: center; line-height: 1; white-space: pre; }
+      .jtd-page .jtd-cols { display: flex; align-items: flex-start; }   /* 【追加 0.273】段組 (段の幅と段の間は JavaScript で決める) */
+      .jtd-page .jtd-col { flex: none; min-width: 0; }
+      .jtd-page .jtd-vbody { writing-mode: vertical-rl; width: fit-content; align-self: flex-end; }   /* 【追加 0.275】縦書きの本文 (右から左へ) */
+      .jtd-page .jtd-ftbl { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0; }
+      .jtd-page .jtd-ftbl td { padding: 0 1px; vertical-align: top; overflow-wrap: anywhere; }
+      /* 【追加 0.261】表の 1 行は本文の 1 行なので、セルの中では折り返さない (はみ出しは見えたままにする。jtd_ezpz.js と同じ) */
+      .jtd-page .jtd-ftbl td .ofd-p { white-space: pre; overflow-wrap: normal; }
+      /* 【変更 0.261】罫線はセルの枠線ではなく、用紙に重ねた SVG (.jtd-rules) で引く */
+      .jtd-page .jtd-rules { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; fill: none; stroke: #222; }
+      .jtd-page .jtd-frame { position: absolute; z-index: 1; display: block; margin: 0; }
+      .jtd-page .jtd-frame.jtd-fvec { z-index: 2; }
+      .ofd-num { text-indent: 0; white-space: pre; }
+      .ofd-a { color: inherit; }
+      .ofd-a:hover { text-decoration: underline; }
+      .ofd-tbl { border-collapse: collapse; table-layout: fixed; margin: 0; }
+      .ofd-tbl td { vertical-align: top; overflow-wrap: anywhere; box-sizing: border-box; }
+      .ofd-tbl tr.ofd-exact > td { overflow: hidden; }
+      .ofd-tbl td.ofd-gap { border: none; padding: 0; }
+      .ofd-btlr { transform: rotate(180deg); }
+      .ofd-inl { display: inline-block; position: relative; vertical-align: bottom; text-indent: 0; line-height: 0; }
+      .ofd-anc { position: relative; display: inline-block; text-indent: 0; line-height: normal; }
+      .ofd-anc-block, .ofd-anc-float { display: block; }
+      .ofd-anc-abs { position: absolute; display: block; }
+      .ofd-inl > .oc-shape, .ofd-anc > .oc-shape { position: absolute; }
+      .ofd-tab { display: inline-block; height: 0.9em; text-indent: 0; vertical-align: baseline; }
+      .ofd-ld-dot { border-bottom: 1.5px dotted currentColor; }
+      .ofd-ld-dash { border-bottom: 1px dashed currentColor; }
+      .ofd-ld-line { border-bottom: 1px solid currentColor; }
+      .ofd-noteref { line-height: 0; }
+      .ofd-docimg { vertical-align: bottom; }
+      .ofd-doc-extra { color: #666; }
+      /* ライブラリ (@silurus/ooxml) で表示するときは、ライブラリが自分でスクロールする */
+      #view-office.oc-libview { overflow: hidden; padding: 0; }
+      .oc-lib { position: relative; width: 100%; height: 100%; }
+      .oc-busy { position: absolute; left: 0; top: 0; z-index: 5; margin: 12px; padding: 8px 14px; border-radius: 4px;
+        background: rgba(0, 0, 0, 0.62); color: #fff; }
+
+      /* =========================================================================
+       [CSS] 5b. マルチページ(TIFF/複数ページ画像)ページャ
+       ========================================================================= */
+      #page-bar {
+        position: absolute;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 55;
+        display: none;
+        align-items: center;
+        gap: 6px;
+        background: rgba(0, 0, 0, 0.62);
+        color: #fff;
+        backdrop-filter: blur(3px);
+        box-shadow: 0 3px 12px rgba(0, 0, 0, .4);
+        /* 【追加 0.134】DWG のシート名が長いことがある
+           (実データ: "1F and typical floor plan 1_100" など)。
+           窓が狭いと帯が図面領域からはみ出すので、はみ出さない上限を付ける。
+           縮む役はドロップダウンだけに任せる (下の flex 指定)。 */
+        max-width: calc(100% - 24px);
+      }
+
+      #page-bar.show {
+        display: flex;
+      }
+
+      #page-bar button {
+        flex: 0 0 auto; /* 【追加 0.134】ボタンは縮ませない */
+        cursor: pointer;
+        font-size: 13px;
+      }
+
+      #page-bar button:disabled {
+        opacity: .35;
+        cursor: not-allowed;
+      }
+
+      /* 【変更 0.132】旧 #page-indicator (文字だけ) をドロップダウンに置き換えた。
+         暗い半透明の帯に載るので、既定の白いフォームではなく帯に馴染む見た目にする。
+         畳んだ状態の文字は白でよいが、開いた一覧 (option) は OS 側が白い背景で
+         描くため、白のままだと文字が読めなくなる。option だけ配色を指定し直す。 */
+      #page-select {
+        /* 【変更 0.134】帯が狭いときに縮む役をここだけに持たせる。
+           min-width は「1 / 8」が読める幅。 */
+        flex: 0 1 auto;
+        min-width: 60px;
+        max-width: 260px;
+        padding: 0 4px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+      }
+
+      #page-select option {
+        color: #111;
+        background: #fff;
+      }
+
+      /* =========================================================================
+       [CSS] 6. 属性情報パネル ＆ ツールチップ
+       ========================================================================= */
+      .attr-row {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        padding: 4px 0;
+        line-height: 1.4;
+        word-break: break-all;
+        font-size: 13px;
+      }
+
+      .attr-row:last-child {
+        border-bottom: none;
+      }
+
+      /* 【追加 0.108】「属性情報が見つかりません」等の補足行。
+         元は style="color:#ccc;" とインラインで書いていたが、サニタイザに
+         style 属性を通さない方針にしたのでクラスへ移した。色は従来と同じ。 */
+      .attr-note {
+        color: #ccc;
+      }
+
+      .attr-tag {
+        font-weight: bold;
+        color: #64b5f6;
+        display: inline-block;
+        margin-right: 8px;
+        vertical-align: top;
+        min-width: 110px;
+      }
+
+      .attr-header {
+        border-bottom: 2px solid #64b5f6;
+        padding-bottom: 4px;
+        margin-bottom: 4px;
+        font-weight: bold;
+        font-size: 14px;
+      }
+
+      .ref-jump-btn {
+        background: #1976d2;
+        color: #fff;
+        border: none;
+        padding: 4px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: bold;
+        margin-left: 5px;
+        transition: background 0.2s;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+      }
+
+      /* 【追加 0.152】実体が同梱されていない参考図。押す前に分かるようにする。
+         押せなくはしない (押すと「見つかりませんでした」と理由が出る)。 */
+      .ref-jump-btn.is-missing {
+        background: #616161;
+        color: rgba(255, 255, 255, 0.85);
+        text-decoration: line-through;
+      }
+
+      .ref-jump-btn.is-missing:hover {
+        background: #757575;
+      }
+
+      .ref-jump-btn:hover {
+        background: #1565c0;
+        transform: translateY(-1px);
+      }
+
+      /* 【変更 0.150】関連の帯 (#ref-strip) が開いているあいだは、その高さぶん
+         下げる。帯は上端に置いたので、そのままだと重なる。--strip-off は
+         #content-pane が持ち、帯の開閉で 0 と帯の高さを行き来する。 */
+      #overlay-attr {
+        position: absolute;
+        top: calc(15px + var(--strip-off, 0px));
+        left: 15px;
+        z-index: 50;
+        padding: 15px;
+        color: #fff;
+        max-height: 80vh;
+        min-width: 250px;
+        max-width: 450px;
+        overflow-y: auto;
+        opacity: 0;
+        transform: translateX(-20px);
+        pointer-events: none;
+        /* 【修正 0.150】transition: all をやめた。all だと top も対象になり、
+           帯の開閉で --strip-off が変わったとき、実測では top が始点 (15px) の
+           まま止まってしまい、パネルが帯の下へ下がらなかった (transition:none
+           にすると即座に 101px になることで確認)。このパネルが実際に動かすのは
+           出入りの opacity と transform だけなので、その 2 つに限る。 */
+        transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      #overlay-attr.show {
+        opacity: 1;
+        transform: translateX(0);
+        pointer-events: auto;
+      }
+

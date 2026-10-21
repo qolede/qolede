@@ -1,0 +1,1068 @@
+      /* =========================================================================
+       [CSS] 2. スタート画面（初回のフォルダ選択画面）
+       ========================================================================= */
+      /* =====================================================================
+         【変更 0.166】起動画面 (ランディングページ) の見た目を作り直した。
+           ・節の頭に大きな通し番号 (01〜05) を置く。
+           ・ボタンは白く塗った丸い札にし、文字と絵文字は墨色にした。
+           ・絵文字は白 (ボタンの中は墨色) の影絵にして、白一色にそろえる。
+           ・書体は Segoe UI / 游ゴシック UI / ヒラギノ角ゴ (codex 0.164 から)。
+         0.164 の .lp-* は、本体のレイヤパネル (.lp-head / .lp-item など) と
+         頭が同じで紛らわしかったので、起動画面のものは .qd-* に改め、
+         すべて #start-screen の中に閉じた。
+         #start-screen 自身がスクロールする箱になる (0.164 から)。
+
+         【変更 0.167】背景を「動くグラデーション」(0.163〜0.166) から、浮かぶ
+         図形のアニメーション (Antigravity Animation) に差し替えた。
+           ・地は墨色 (#0f0e17)、文字は白。図形は canvas (.qd-sky) に描き、
+             画面に貼り付けて、中身だけがその上を流れる。描き方は JavaScript
+             (APP_VERSION の後ろ) を参照。
+           ・図形の色は、0.163〜0.166 のグラデーションの 4 色 (橙・桃・青・緑)。
+             canvas 全体の濃さを 55% にして、白い文字との差を 5:1 以上に保つ
+             (いちばん明るい緑 #23d5ab が 55% で重なっても、白とは 5.1:1)。
+             図形ごとに薄めるのでなく canvas ごと薄めるので、図形どうしが
+             重なっても濃くならない (図形ごとだと、重なった所が 2.5:1 まで落ちる)。
+           ・最初の画面と最後の「これで、見る。」は図形をはっきり見せ、文字の
+             まわりだけ地の色をうっすら重ねる。間の節は地の色の幕 (78%) を
+             かけて図形を遠くに沈め、カードはさらに地の色で塗って本文を守る。
+           ・通し番号とアイコンの札は、グラデーションをやめて白の線にした。
+
+         【変更 0.168】ボタン (「電子成果品フォルダを開く」の 2 つ) に、回りながら
+         光るグラデーションの縁 (Animated Glowing Gradient Border) を付けた。
+           ・ボタンは墨色の札に白い字。縁は 4 色 (橙・桃・青・緑) が回り、
+             同じ色がぼかされて外へにじむ。白く塗った札 (0.166〜0.167) はやめた。
+           ・押せないあいだは、回るのを止め、にじみを消す。
+
+         【変更 0.169】背景の「浮かぶ図形」(Antigravity Animation 由来) を、一から
+         書いた「点の野原」に差し替えた。描き方は JavaScript (APP_VERSION の後ろ)
+         を参照。canvas (.qd-sky) の置き方・濃さ (55%)・色の 4 色・節の幕は
+         0.167 のまま。
+
+         【変更 0.171】背景の「点の野原」を、シャボン玉 (SVG Bubbles を元にした。
+         背景の色は除いた) に差し替えた。玉は #qd-sky の中の SVG。動かし方は
+         JavaScript (APP_VERSION の後ろ) を参照。
+           ・玉の色は起動画面の 4 色。いちばん明るいのは玉の光 (白) なので、玉の層
+             全体の濃さを 40% にして、白い光の上でも白い字との差を 5:1 に保つ
+             (白が 40% で重なった所で 5.0:1。点の野原の 55% より下げた)。
+
+         【変更 0.271】背景のシャボン玉を、マンデルブロ集合の名所巡り (Sightseeing tour
+         of the Mandelbrot set を元にした) に差し替えた。#qd-sky の中の canvas に WebGL で
+         描く。描き方は JavaScript (APP_VERSION の後ろ) を参照。層の濃さ (40%) は 0.171 の
+         まま (元の色にも白に近い所があるので、白が 40% で重なった所で 5.0:1)。
+
+         【変更 0.286】WebGL で描けないとき (地の色にしていたとき) は、0.171〜0.270 の
+         シャボン玉を #qd-sky の中に描く。指定は 0.270 のものを戻した。
+         ===================================================================== */
+      #start-screen {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 9999;
+        box-sizing: border-box;
+        overflow-x: hidden;
+        overflow-y: auto;
+        scroll-behavior: smooth;
+        background: var(--qd-ink);
+        font-family: "Segoe UI", "Yu Gothic UI", "Hiragino Sans", Meiryo, system-ui, sans-serif;
+        line-height: 1.7;
+        text-align: left;
+      }
+
+      #start-screen *,
+      #start-screen *::before,
+      #start-screen *::after {
+        box-sizing: border-box;
+      }
+
+      /* 起動時にキーボードでスクロールできるよう、箱にフォーカスを置く
+         (tabindex="-1")。そのときの枠は出さない。 */
+      #start-screen:focus {
+        outline: none;
+      }
+
+      /* 【追加 0.167】背景の層。画面に貼り付ける。
+         【変更 0.171】canvas (0.167〜0.169) をやめ、シャボン玉の SVG を入れる箱にした。
+         濃さは層ごとにかける (玉どうしが重なっても、層の濃さを超えない)。 */
+      #start-screen .qd-sky {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        overflow: hidden;
+        opacity: 0.4;
+        pointer-events: none;
+      }
+
+      /* 【変更 0.271】背景の層の中の canvas (マンデルブロ集合の名所巡り)。JavaScript が作り、WebGL で描く。
+         大きさは層に合わせ、画素は JavaScript が層の大きさで決める (0.171〜0.270 のシャボン玉の指定は外した)。 */
+      #start-screen .qd-sky canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* 【追加 0.171】シャボン玉 (SVG Bubbles を元にした)。
+         【戻す 0.286】WebGL で描けないときに使うので、0.270 の指定を戻した。
+         #qd-bubble-defs はグラデーションとマスクの置き場 (display: none にすると
+         Firefox でグラデーションが効かないので、大きさ 0 で置く)。
+         .qd-bubble は玉 1 つ (JavaScript が写して増やし、transform で動かす)。 */
+      #start-screen .qd-bubble-defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+      }
+
+      /* 線で描いたアイコン用の指定 (#start-screen svg) を、玉には効かせない */
+      #start-screen .qd-sky svg,
+      #start-screen .qd-pops svg {
+        fill: initial;
+        stroke: none;
+        stroke-width: 1;
+        stroke-linecap: butt;
+        stroke-linejoin: miter;
+      }
+
+      #start-screen .qd-bubble {
+        position: absolute;
+        top: 0;
+        left: 0;
+        overflow: visible;
+        will-change: transform;
+      }
+
+      #start-screen .qd-bubble-body,
+      #start-screen .qd-bubble-splash {
+        transform-origin: 100px 100px;
+      }
+
+      #start-screen .qd-bubble-splash {
+        opacity: 0;
+      }
+
+      /* 【追加 0.238】はじけの層。背景の層 (濃さ 40%) の外に置き、しぶきと輪をはっきり見せる。
+         文字の後ろ (header・main・footer より前) にあり、クリックは通す。 */
+      #start-screen .qd-pops {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        pointer-events: none;
+        opacity: 0.85;
+        color: #ffffff;
+      }
+
+      #start-screen .qd-pop {
+        position: absolute;
+        top: 0;
+        left: 0;
+        overflow: visible;
+      }
+
+      #start-screen .qd-pop > * {
+        transform-origin: 100px 100px;
+        opacity: 0;
+      }
+
+      @media (prefers-color-scheme: light) {
+        #start-screen .qd-pops {
+          color: #15141c;
+          opacity: 0.7;
+        }
+      }
+
+      @media (forced-colors: active) {
+        #start-screen .qd-pops {
+          display: none;
+        }
+      }
+
+      /* 玉は文字の後ろにあるので、JavaScript が玉の上かどうかを調べて付ける */
+      #start-screen.qd-on-bubble {
+        cursor: pointer;
+      }
+
+      /* 中身は背景の上に重ねる */
+      #start-screen > header,
+      #start-screen > main,
+      #start-screen > footer {
+        position: relative;
+      }
+
+      /* 図形をはっきり見せる所 (最初の画面と、最後の「これで、見る。」)。
+         文字のまわりだけ、地の色をうっすら重ねて図形を退かせる。 */
+
+      /* 見出しと説明は、日本語を文節の切れ目で折り返す (Chrome / Edge 119 以降。
+         知らないブラウザは今までどおりの折り返し)。 */
+      #start-screen h1,
+      #start-screen h2,
+      #start-screen h3,
+      #start-screen .qd-lead,
+      #start-screen .qd-intro,
+      #start-screen .qd-cta-title,
+      #start-screen .qd-card p,
+      #start-screen .qd-env dd,
+      #start-screen .qd-keys dd,
+      #start-screen .qd-note {
+        word-break: auto-phrase;
+      }
+
+      #start-screen a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
+      }
+
+      #start-screen a:hover {
+        text-decoration-thickness: 2px;
+      }
+
+      #start-screen a:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+
+      /* 絵文字は影絵にして、まわりの文字と同じ白にする */
+      #start-screen .qd-emoji {
+        font-style: normal;
+        text-shadow: none;
+      }
+
+      /* 「Ｈ ？キー」のように、空白をはさんでも 1 かたまりで折り返す語 */
+      #start-screen .qd-nowrap {
+        white-space: nowrap;
+      }
+
+      /* 線で描いたアイコン */
+      #start-screen svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* ---- 最初の画面 ---------------------------------------------------- */
+      #start-screen .qd-hero {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 0 24px;
+      }
+
+      #start-screen .qd-nav {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+        width: 100%;
+        max-width: 1160px;
+        min-height: 76px;
+        margin: 0 auto;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+      }
+
+      #start-screen .qd-brand {
+        margin-right: auto;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+
+      #start-screen .qd-links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 4px 24px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 14px;
+      }
+
+      #start-screen .qd-links a {
+        text-decoration: none;
+      }
+
+      #start-screen .qd-links a:hover {
+        text-decoration: underline;
+      }
+
+      /* 版番号は右上の丸い札に入れる (codex 0.164 から) */
+      #start-screen .qd-ver {
+        padding: 2px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        border-radius: 999px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+
+      /* 幅が足りなければ、案内のリンクは出さない (下へ進めば同じ順に並ぶ) */
+      @media (max-width: 760px) {
+        #start-screen .qd-links {
+          display: none;
+        }
+      }
+
+      #start-screen .qd-hero-body {
+        flex: 1 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 36px 0 76px;
+        text-align: center;
+      }
+
+      #start-screen .qd-kicker {
+        margin: 0 0 14px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+      }
+
+      /* タイトル。銘を画面いっぱいに大きく出し、「これで、見る。」をその下に置く。
+         大きさは画面の幅と高さの小さいほうに合わせる (横長の低い画面でも
+         最初の画面に収まるように)。 */
+      #start-screen h1,
+      #start-screen .qd-cta-logo {   /* 【追加 0.227】下の「開く」の所の銘も同じ見た目 */
+        margin: 0;
+        font-weight: 700;
+        line-height: 1;
+      }
+
+      #start-screen .qd-wordmark {
+        display: block;
+        padding-right: 0.055em;
+        font-size: clamp(72px, min(19vw, 23vh), 210px);
+        font-weight: 600;
+        line-height: 0.95;
+        letter-spacing: -0.055em;
+      }
+
+      #start-screen .qd-tagline {
+        display: block;
+        margin-top: 22px;
+        font-size: clamp(26px, 3.6vw, 46px);
+        line-height: 1.3;
+        letter-spacing: 0.1em;
+      }
+
+      #start-screen .qd-name {
+        margin: 20px 0 0;
+        font-size: clamp(15px, 1.6vw, 18px);
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+
+      #start-screen .qd-lead {
+        max-width: 860px;
+        margin: 10px 0 0;
+        line-height: 1.85;
+      }
+
+      #start-screen .qd-lead small {
+        font-size: 13px;
+      }
+
+      /* 【変更 0.168】ボタンは墨色の丸い札に白い字。縁は 4 色のグラデーションが
+         回りながら光る (Animated Glowing Gradient Border を元にした)。
+           ::before … ぼかした光 (縁の外へにじむ)
+           ::after  … 縁 (3px) と、墨色の札
+         どちらも z-index: -1 で、ボタンの中 (isolation: isolate) の字の下に敷く。
+
+         元にしたもの: Animated Glowing Gradient Border by Prasen (@StarKnightt)
+           https://codepen.io/StarKnightt/pen/qBvXKwx (2024-01-24 作成)
+           MIT License。著作権表示と許諾の文 (CodePen の License 欄の表記のまま):
+
+           Copyright (c) 2026 by Prasen (https://codepen.io/StarKnightt/pen/qBvXKwx)
+
+           Permission is hereby granted, free of charge, to any person obtaining a copy
+           of this software and associated documentation files (the "Software"), to deal
+           in the Software without restriction, including without limitation the rights
+           to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+           copies of the Software, and to permit persons to whom the Software is
+           furnished to do so, subject to the following conditions:
+
+           The above copyright notice and this permission notice shall be included in
+           all copies or substantial portions of the Software.
+
+           THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+           IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+           FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+           AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+           LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+           OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+           SOFTWARE.
+
+         元から変えた点:
+           ・箱 (div 3 つ) でなく、button 1 つと疑似要素 2 つで作る (HTML は変えない)。
+           ・色は、元の蛍光色 (緑・黄・水色・桃) でなく、起動画面の 4 色にした。
+             最後に最初の色へ戻して、継ぎ目が出ないようにした。
+           ・ボタンの大きさに合わせて、縁を 4px → 3px、ぼかしを 40px → 24px にした。
+           ・押せないとき・動きを抑える設定・ハイコントラストのテーマに合わせた。 */
+      @property --qd-glow-a {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0deg;
+      }
+
+      @keyframes qd-glow-spin {
+        to {
+          --qd-glow-a: 360deg;
+        }
+      }
+
+      #start-screen .qd-btn {
+        position: relative;
+        isolation: isolate;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        max-width: 100%;
+        margin-top: 30px;
+        padding: 18px 38px;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        color: #fff;
+        font: inherit;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.3;
+        letter-spacing: 0.02em;
+        text-shadow: none;
+        cursor: pointer;
+        transition: transform 0.18s;
+      }
+
+      /* --qd-glow は、回す角度 (--qd-glow-a) を動かす疑似要素の側で決める。
+         ボタンの側で決めると、ボタンの角度 (0deg のまま) で中身が固まって
+         受け継がれ、縁が回らない。 */
+      #start-screen .qd-btn::before,
+      #start-screen .qd-btn::after {
+        /* --qd-glow: conic-gradient(from var(--qd-glow-a), #ee7752, #e73c7e, #23a6d5, #23d5ab, #ee7752); */
+        --qd-glow: conic-gradient(
+          from var(--qd-glow-a),
+          hsl(  0deg 100% 50%),
+          hsl( 10deg 100% 50%),
+          hsl( 20deg 100% 50%),
+          hsl( 30deg 100% 50%),
+          hsl( 40deg 100% 50%),
+          hsl( 50deg 100% 50%),
+          hsl( 60deg 100% 50%),
+          hsl( 70deg 100% 50%),
+          hsl( 80deg 100% 50%),
+          hsl( 90deg 100% 50%),
+          hsl(100deg 100% 50%),
+          hsl(110deg 100% 50%),
+          hsl(120deg 100% 50%),
+          hsl(130deg 100% 50%),
+          hsl(140deg 100% 50%),
+          hsl(150deg 100% 50%),
+          hsl(160deg 100% 50%),
+          hsl(170deg 100% 50%),
+          hsl(180deg 100% 50%),
+          hsl(190deg 100% 50%),
+          hsl(200deg 100% 50%),
+          hsl(210deg 100% 50%),
+          hsl(220deg 100% 50%),
+          hsl(230deg 100% 50%),
+          hsl(240deg 100% 50%),
+          hsl(250deg 100% 50%),
+          hsl(260deg 100% 50%),
+          hsl(270deg 100% 50%),
+          hsl(280deg 100% 50%),
+          hsl(290deg 100% 50%),
+          hsl(300deg 100% 50%),
+          hsl(310deg 100% 50%),
+          hsl(320deg 100% 50%),
+          hsl(330deg 100% 50%),
+          hsl(340deg 100% 50%),
+          hsl(350deg 100% 50%),
+          hsl(360deg 100% 50%));
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        animation: qd-glow-spin 4s linear infinite;
+      }
+
+      /* ぼかした光 */
+      #start-screen .qd-btn::before {
+        background: var(--qd-glow);
+        filter: blur(24px);
+        opacity: 0.75;
+        transition: opacity 0.18s;
+      }
+
+      /* 縁と札。中は墨色で塗り (padding-box)、縁の 3px だけグラデーションを見せる */
+      #start-screen .qd-btn::after {
+        border: 3px solid transparent;
+        background: linear-gradient(var(--qd-ink), var(--qd-ink)) padding-box, var(--qd-glow) border-box;
+      }
+
+      #start-screen .qd-btn:hover {
+        transform: translateY(-2px);
+      }
+
+      #start-screen .qd-btn:hover::before {
+        opacity: 1;
+      }
+
+      #start-screen .qd-btn:active {
+        transform: translateY(0);
+      }
+
+      #start-screen .qd-btn:focus-visible {
+        outline: 3px solid #fff;
+        outline-offset: 4px;
+      }
+
+      /* 押した後は無効化する。押せない状態だと見て分かるようにする
+         (【変更 0.168】縁が回るのを止め、にじむ光を消す)。
+         ページ下の「開く」ボタンは上のボタンを押す代わりなので、上のボタンが
+         選択中で押せないあいだは、こちらも押せない見た目にそろえる。
+         :has() を知らないブラウザでも上のボタンの指定が効くよう、
+         :has() を使う指定は別の規則に分けた。 */
+      #start-screen .qd-btn:disabled,
+      #start-screen .qd-btn.is-busy {
+        cursor: progress;
+        opacity: 0.6;
+        transform: none;
+      }
+
+      #start-screen .qd-btn:disabled::before,
+      #start-screen .qd-btn:disabled::after,
+      #start-screen .qd-btn.is-busy::before,
+      #start-screen .qd-btn.is-busy::after {
+        animation-play-state: paused;
+      }
+
+      #start-screen .qd-btn:disabled::before,
+      #start-screen .qd-btn.is-busy::before {
+        opacity: 0;
+      }
+
+      #start-screen:has(#folder-btn:disabled) [data-open-folder] {
+        cursor: progress;
+        opacity: 0.6;
+        transform: none;
+      }
+
+      #start-screen:has(#folder-btn:disabled) [data-open-folder]::before,
+      #start-screen:has(#folder-btn:disabled) [data-open-folder]::after {
+        animation-play-state: paused;
+      }
+
+      #start-screen:has(#folder-btn:disabled) [data-open-folder]::before {
+        opacity: 0;
+      }
+
+      /* 【追加 0.221】フォルダを開くボタンを押した後は、飾りの動きを止める (泡は JavaScript で止める) */
+      #start-screen.qd-still *,
+      #start-screen.qd-still *::before,
+      #start-screen.qd-still *::after {
+        animation-play-state: paused !important;
+      }
+
+      /* 【追加 0.222】フォルダをドラッグしている間の枠と案内 */
+      #start-screen.qd-drop::after {
+        position: fixed;
+        inset: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 3px dashed #fff;
+        border-radius: 16px;
+        font-size: 22px;
+        font-weight: 700;
+        pointer-events: none;
+      }
+
+      #start-screen .qd-drop-hint {
+        margin: 10px 0 0;
+        font-size: 13px;
+        opacity: 0.75;
+      }
+
+      #start-screen #loading-status {
+        margin-top: 16px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      #start-screen #loading-status:empty {
+        margin-top: 0;
+      }
+
+      #start-screen .qd-points {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px 24px;
+        margin: 22px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      #start-screen .qd-points li::before {
+        content: "✓";
+        margin-right: 0.45em;
+      }
+
+      #start-screen .qd-scroll {
+        position: absolute;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        font-size: 11px;
+        letter-spacing: 0.25em;
+        text-decoration: none;
+      }
+
+      #start-screen .qd-scroll svg {
+        width: 24px;
+        height: 24px;
+        animation: qd-bob 2.4s ease-in-out infinite;
+      }
+
+      @keyframes qd-bob {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+
+        50% {
+          transform: translateY(5px);
+        }
+      }
+
+      /* ---- 節 (墨色の幕で図形を沈める) ---------------------------------- */
+      #start-screen .qd-section {
+        padding: 120px 24px;
+        border-top: 1px solid var(--qd-line);
+        background: var(--qd-veil);
+      }
+
+      #start-screen .qd-inner {
+        max-width: 1160px;
+        margin: 0 auto;
+      }
+
+      /* 節の頭: 白い線の通し番号、英語の小見出し、見出し */
+      #start-screen .qd-head {
+        display: flex;
+        align-items: flex-end;
+        gap: 24px;
+        margin: 0 0 48px;
+      }
+
+      #start-screen .qd-num {
+        flex: none;
+        color: transparent;
+        -webkit-text-stroke: 1.5px #fff;
+        font-weight: 700;
+        line-height: 0.8;
+        letter-spacing: -0.05em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #start-screen .qd-eyebrow {
+        margin: 0 0 6px;
+        color: var(--qd-mute);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.3em;
+      }
+
+      #start-screen h2 {
+        margin: 0;
+        font-size: clamp(30px, 4.4vw, 52px);
+        font-weight: 700;
+        line-height: 1.15;
+        letter-spacing: 0.01em;
+      }
+
+      #start-screen .qd-intro {
+        margin: -24px 0 40px;
+        color: var(--qd-mute);
+        font-size: 16px;
+      }
+
+      #start-screen .qd-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+        gap: 20px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      #start-screen .qd-card {
+        padding: 30px 28px 32px;
+        border: 1px solid var(--qd-line);
+        border-radius: 18px;
+        background: var(--qd-card);
+      }
+
+      #start-screen .qd-card h3 {
+        margin: 0 0 10px;
+        font-size: 19px;
+        line-height: 1.4;
+      }
+
+      #start-screen .qd-card p {
+        margin: 0;
+        color: var(--qd-mute);
+      }
+
+      /* 特徴のアイコンは、白い枠の角丸の札に白い線で描く */
+      #start-screen .qd-icon {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 56px;
+        margin-bottom: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      #start-screen .qd-icon svg {
+        width: 30px;
+        height: 30px;
+      }
+
+      /* 使い方は文が長いので、広い画面でも 2 列までにする。
+         番号は白い輪郭だけの数字。 */
+
+      #start-screen .qd-step-no {
+        display: block;
+        margin-bottom: 16px;
+        color: transparent;
+        -webkit-text-stroke: 1px rgba(255, 255, 255, 0.85);
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+
+      /* 対応ファイル形式: 区分を小さく、形式の名前を大きく */
+      #start-screen .qd-formats h3 {
+        margin: 0 0 14px;
+        color: var(--qd-mute);
+        font-size: 13px;
+        letter-spacing: 0.12em;
+      }
+
+      /* 形式の名前は 1 語ずつ折り返す (「・」で行が割れないように) */
+      #start-screen .qd-card .qd-fmt {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 0.5em;
+        margin: 0 0 12px;
+        color: #fff;
+        font-size: clamp(24px, 2.6vw, 32px);
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: 0.02em;
+      }
+
+      #start-screen .qd-env {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        margin: 0;
+        border-top: 1px solid var(--qd-line);
+      }
+
+      #start-screen .qd-env dt,
+      #start-screen .qd-env dd {
+        margin: 0;
+        padding: 20px 0;
+        border-bottom: 1px solid var(--qd-line);
+      }
+
+      #start-screen .qd-env dt {
+        padding-right: 56px;
+        font-weight: 700;
+      }
+
+      #start-screen .qd-env dd {
+        color: var(--qd-mute);
+      }
+
+      @media (max-width: 560px) {
+        #start-screen .qd-env {
+          grid-template-columns: 1fr;
+        }
+
+        #start-screen .qd-env dt {
+          padding-bottom: 0;
+          border-bottom: 0;
+        }
+
+        #start-screen .qd-env dd {
+          padding-top: 4px;
+        }
+      }
+
+      #start-screen .qd-keys {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+        gap: 0 48px;
+        margin: 0;
+      }
+
+      #start-screen .qd-keys div {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--qd-line);
+      }
+
+      #start-screen .qd-keys dt {
+        flex: 0 0 11em;
+        margin: 0;
+      }
+
+      #start-screen .qd-keys dd {
+        margin: 0;
+        color: var(--qd-mute);
+        font-size: 15px;
+      }
+
+      /* キーは、下の縁を厚くしたキーキャップ */
+      #start-screen kbd {
+        display: inline-block;
+        min-width: 2em;
+        padding: 1px 8px;
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        border-bottom-width: 3px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.06);
+        color: #fff;
+        font: inherit;
+        font-size: 13px;
+        line-height: 1.6;
+        text-align: center;
+      }
+
+      #start-screen .qd-note {
+        margin: 24px 0 0;
+        color: var(--qd-mute);
+        font-size: 14px;
+      }
+
+      /* ---- 最後の「これで、見る。」 --------------------------------------- */
+      #start-screen .qd-cta {
+        border-top: 1px solid var(--qd-line);
+        padding: 140px 24px;
+        text-align: center;
+      }
+
+      #start-screen .qd-cta-title {
+        margin: 0;
+        font-size: clamp(44px, 8.5vw, 112px);
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: 0.04em;
+      }
+
+      #start-screen .qd-cta .qd-btn {
+        margin-top: 44px;
+      }
+
+      /* ---- フッター ------------------------------------------------------ */
+      #start-screen .qd-footer {
+        padding: 72px 24px 48px;
+        border-top: 1px solid var(--qd-line);
+        background: var(--qd-ink-deep);
+        color: var(--qd-mute);
+        font-size: 12.5px;
+        line-height: 1.9;
+      }
+
+      #start-screen .qd-footer a {
+        color: #fff;
+      }
+
+      #start-screen .qd-footer-brand {
+        margin: 0 0 32px;
+        color: #fff;
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+
+      #start-screen .qd-legal {
+        display: grid;
+      }
+
+      #start-screen .qd-legal h2 {
+        margin: 0 0 10px;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.5;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+
+      #start-screen .qd-legal p {
+        margin: 0 0 10px;
+      }
+
+      #start-screen .qd-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 24px;
+        margin: 44px 0 0;
+        padding-top: 22px;
+        border-top: 1px solid var(--qd-line);
+      }
+
+      /* 仮の表記 (作者名・配布元・連絡先)。決まったら差し替える。 */
+      #start-screen .qd-todo {
+        text-decoration: underline dotted;
+        cursor: help;
+      }
+
+      /* ---- 狭い画面 (スマホ幅) ------------------------------------------- */
+      @media (max-width: 560px) {
+        #start-screen .qd-hero {
+          padding: 0 20px;
+        }
+
+        #start-screen .qd-nav {
+          min-height: 64px;
+        }
+
+        #start-screen .qd-kicker {
+          font-size: 10px;
+          line-height: 1.8;
+        }
+
+        /* ボタンの文字が途中で折り返さないよう、余白と字を詰める */
+        #start-screen .qd-btn {
+          gap: 10px;
+          padding: 16px 22px;
+          font-size: 16px;
+        }
+
+        #start-screen .qd-section {
+          padding: 80px 20px;
+        }
+
+        #start-screen .qd-head {
+          gap: 16px;
+          margin-bottom: 36px;
+        }
+
+        #start-screen .qd-intro {
+          margin: -16px 0 32px;
+        }
+
+        #start-screen .qd-card {
+          padding: 26px 22px 28px;
+        }
+
+        #start-screen .qd-keys dt {
+          flex-basis: 8.5em;
+        }
+
+        #start-screen .qd-cta {
+          padding: 100px 20px;
+        }
+
+        #start-screen .qd-footer {
+          padding: 56px 20px 40px;
+        }
+      }
+
+      /* 動きを抑える設定にしている利用者には、矢印とボタンの縁を止める。図形は
+         JavaScript が 1 枚だけ描いて止める (散らばった図形と、縁の色は残す)。 */
+      @media (prefers-reduced-motion: reduce) {
+        #start-screen {
+          scroll-behavior: auto;
+        }
+
+        #start-screen .qd-scroll svg {
+          animation: none;
+        }
+
+        #start-screen .qd-btn,
+        #start-screen .qd-btn::before {
+          transition: none;
+        }
+
+        #start-screen .qd-btn::before,
+        #start-screen .qd-btn::after {
+          animation: none;
+        }
+      }
+
+      /* ハイコントラストのテーマでは、OS の色にする。 */
+      @media (forced-colors: active) {
+        #start-screen .qd-sky {
+          display: none;
+        }
+
+        #start-screen,
+        #start-screen .qd-clear,
+        #start-screen .qd-section,
+        #start-screen .qd-footer,
+        #start-screen .qd-icon {
+          background: Canvas;
+        }
+
+        #start-screen .qd-num,
+        #start-screen .qd-step-no {
+          -webkit-text-stroke: 0;
+          color: CanvasText;
+        }
+
+        #start-screen .qd-btn {
+          border: 2px solid ButtonText;
+          background: ButtonFace;
+          color: ButtonText;
+        }
+
+        #start-screen .qd-btn::before,
+        #start-screen .qd-btn::after {
+          display: none;
+        }
+
+        /* 【追加 0.168】絵文字の影絵 (白一色) は、白い地のテーマでは見えなくなる。
+           ハイコントラストのときは、絵文字そのままの色で出す。 */
+        #start-screen .qd-emoji {
+          filter: none;
+        }
+      }
+
+      #workspace {
+        display: flex;
+        flex-grow: 1;
+        overflow: hidden;
+        opacity: 0;
+        transition: opacity 0.3s;
+        background: #fff;
+      }
+

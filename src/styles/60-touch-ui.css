@@ -1,0 +1,423 @@
+      /* =========================================================================
+       [CSS] 9. 指の操作と画面の配置 (【追加 0.194】TouchUI)
+       ========================================================================= */
+      /* パンくず: 今いる場所。どの段も押せばそのフォルダへ移る */
+      #crumbs {
+        display: none;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 2px;
+        min-height: calc(26px * var(--tb-scale));
+        padding: 0 10px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        border-bottom: 1px solid #c3ccd2;
+      }
+      body:has(#toolbar.ready) #crumbs { display: flex; }
+      #crumbs .crumb {
+        border: none;
+        background: none;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font: inherit;
+        cursor: pointer;
+      }
+      #crumbs .crumb:hover { text-decoration: underline; }
+      #crumbs .crumb-sep { padding: 0 1px; }
+      #crumbs .crumb-cur { padding: 2px 6px; font-weight: bold; }
+      /* ツリーの表示 / 非表示 */
+      body.tree-hidden:not(.tree-drawer) #sidebar,
+      body.tree-hidden:not(.tree-drawer) #resizer-h { display: none; }
+      /* 幅の狭い画面: ツリーを左から引き出す */
+      #tree-backdrop { display: none; }
+      body.tree-drawer #workspace { position: relative; }
+      body.tree-drawer #resizer-h { display: none; }
+      body.tree-drawer #sidebar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(86vw, 380px) !important;
+        z-index: 70;
+        transform: translateX(-104%);
+        transition: transform .2s ease;
+        box-shadow: 4px 0 16px rgba(0, 0, 0, .45);
+      }
+      body.tree-drawer.tree-open #sidebar { transform: none; }
+      body.tree-drawer.tree-open #tree-backdrop {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 69;
+        background: rgba(0, 0, 0, .35);
+      }
+      @media (prefers-reduced-motion: reduce) { body.tree-drawer #sidebar { transition: none; } }
+      /* ツリーとの境目: 線は細いまま、つかめる幅を左右に広げる */
+      .resizer-h { position: relative; }
+      .resizer-h::before { content: ""; position: absolute; top: 0; bottom: 0; left: -6px; right: -6px; }
+      .resizer-h.is-dragging { background-color: #1976d2; }
+      /* 右下の操作盤 (表示中のファイル用) */
+      #view-dock {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 56;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: calc(4px * var(--tb-scale));
+        max-width: calc(100% - 24px);
+        padding: calc(4px * var(--tb-scale));
+        border-radius: 10px;
+        background: rgba(236, 239, 241, .92);
+        border: 1px solid #b0bec5;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, .35);
+        color: #333;
+        font-size: calc(1em * var(--tb-scale));
+        user-select: none;
+      }
+      #view-dock[hidden], #view-dock > [hidden] { display: none; }
+      #view-dock .tb-group { border-right: 1px solid #c9d2d8; padding: 0 calc(4px * var(--tb-scale)); }
+      #view-dock .tb-group:last-of-type, #view-dock .tb-group.dock-last { border-right: none; }
+      #view-dock #tb-thumbsize { min-width: 2.6em; text-align: center; }
+      /* 操作盤とページ送りが重ならないよう、操作盤があるときはページ送りをその上の段に置く */
+      #content-pane:has(#view-dock:not([hidden])) #text-tools,
+      #content-pane:has(#view-dock:not([hidden])) #page-bar.show {
+        bottom: calc(24px + 40px * var(--tb-scale));
+      }
+      /* 設定 (⚙) */
+      #settings-pop {
+        position: fixed;
+        top: calc(48px * var(--tb-scale));
+        right: 10px;
+        z-index: 200;
+        width: min(420px, calc(100vw - 20px));
+        max-height: calc(100vh - 80px);
+        overflow: auto;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: #fff;
+        color: #333;
+        border: 1px solid #b0bec5;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+        font-size: 13px;
+      }
+      #settings-pop[hidden] { display: none; }
+      #settings-pop h2 { margin: 0 0 6px; font-size: 14px; }
+      /* 【追加 0.204】設定の右上の × (閉じる) */
+      #settings-pop .pop-close {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: 6px;
+        background: none;
+        color: #607d8b;
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      #settings-pop .pop-close:hover, #settings-pop .pop-close:focus-visible { background: #eceff1; color: #263238; }
+      @media (pointer: coarse) { #settings-pop .pop-close { width: 44px; height: 44px; top: 0; right: 0; } }
+      #settings-pop .set-row { display: grid; align-items: start; padding: 8px 0; border-top: 1px solid #e0e6ea; }
+      #settings-pop .set-label { font-weight: bold; }
+      #settings-pop .set-value { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      #settings-pop .tb-group { border-right: none; padding: 0; }
+      #settings-pop .set-note { font-size: 11.5px; color: #607d8b; line-height: 1.5; }
+      #settings-pop select { font-size: calc(13px * var(--tb-scale)); min-height: calc(28px * var(--tb-scale)); }
+      #settings-pop label { display: inline-flex; align-items: center; gap: 4px; }
+      #settings-pop #sb-toolbar-size { background: #fff; color: #333; border: 1px solid #b0bec5; border-radius: 4px; padding: 0 4px; }
+      /* 指で操作する画面: 触れる部分を指の大きさにする (マウスの画面は今のまま) */
+      @media (pointer: coarse) {
+        #file-tree { font-size: 15px; }
+        #page-bar button { font-size: 15px; }
+        #crumbs { min-height: 36px; font-size: 14px; }
+        #crumbs .crumb, #crumbs .crumb-cur { padding: 8px 8px; }
+        .resizer-h { width: 10px; }
+        .resizer-h::before { left: -10px; right: -10px; }
+        #settings-pop input[type="checkbox"] { width: 22px; height: 22px; }
+      }
+      /* 【追加 0.202】右下の操作盤: ファイルの位置・倍率の表示と選択、ページの見出し */
+      #view-dock .dock-label { padding: 0 calc(6px * var(--tb-scale)); font-size: calc(13px * var(--tb-scale)); white-space: nowrap; }
+      #zoom-readout { min-width: calc(76px * var(--tb-scale)); font-variant-numeric: tabular-nums; }
+      #zoom-readout[hidden] { display: none; }
+      #zoom-menu {
+        display: flex;
+        flex-direction: column;
+        padding: 4px;
+        border-radius: 8px;
+        background: #fff;
+        border: 1px solid #b0bec5;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+      }
+      #zoom-menu[hidden] { display: none; }
+      #zoom-menu button {
+        border: none;
+        background: none;
+        text-align: left;
+        padding: calc(6px * var(--tb-scale)) 10px;
+        font-size: calc(13px * var(--tb-scale));
+        color: #333;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      #zoom-menu button:hover, #zoom-menu button:focus-visible { background: #e3f2fd; }
+      #page-bar .page-kind[hidden] { display: none; }
+      #page-bar .page-kind, #page-bar .page-total { flex: 0 0 auto; font-size: 12px; opacity: .9; white-space: nowrap; }
+      #settings-pop input[type="radio"] { margin: 0 4px 0 0; }
+      @media (pointer: coarse) {
+        :root { --tree-row-h: 44px; }
+        #tb-search-clear { right: 0; align-items: center; justify-content: center; font-size: 20px; }
+        #tb-search-clear[style*="block"] { display: flex !important; }
+        .help-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; top: 6px; right: 6px; }
+        #zoom-menu button { min-height: 44px; }
+        #settings-pop input[type="radio"] { width: 22px; height: 22px; }
+        #settings-pop .set-value label { min-height: 40px; }
+      }
+      /* 【追加 0.201】印刷 (PrintUI)。パネルは ⚙ の設定と同じ形 */
+      #print-pop {
+        position: fixed;
+        top: calc(48px * var(--tb-scale));
+        right: 10px;
+        z-index: 210;
+        width: min(440px, calc(100vw - 20px));
+        max-height: calc(100vh - 80px);
+        overflow: auto;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: #fff;
+        color: #333;
+        border: 1px solid #b0bec5;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+        font-size: 13px;
+      }
+      #print-pop[hidden] { display: none; }
+      #print-pop h2 { margin: 0 0 6px; font-size: 14px; }
+      #print-pop .pr-what { margin: 0 0 6px; word-break: break-all; }
+      #print-pop .set-row { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid #e0e6ea; }
+      #print-pop .set-label { padding-top: 5px; font-weight: bold; }
+      #print-pop .set-value { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      #print-pop .set-note { font-size: 11.5px; color: #607d8b; line-height: 1.5; }
+      #print-pop .pr-notes p { margin: 4px 0; }
+      #print-pop .pr-notes { border-top: 1px solid #e0e6ea; padding-top: 4px; }
+      #print-pop select { font-size: calc(13px * var(--tb-scale)); min-height: calc(28px * var(--tb-scale)); max-width: 100%; }
+      #print-pop label { display: inline-flex; align-items: center; gap: 4px; }
+      #print-pop .pr-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+      #print-pop .pr-btn { min-height: calc(30px * var(--tb-scale)); padding: 0 14px; border-radius: 4px; border: 1px solid #90a4ae; background: #eceff1; color: #263238; cursor: pointer; font-size: 13px; }
+      #print-pop .pr-btn.pr-go { font-weight: bold; }
+      #print-pop .pr-btn:disabled { opacity: .6; cursor: wait; }
+      @media (pointer: coarse) { #print-pop .pr-btn { min-height: 40px; } #print-pop input[type="checkbox"] { width: 22px; height: 22px; } }
+      #print-root { display: none; }
+      /* 【追加 0.246】管理項目一覧の印刷 (prepareRecords)。印刷用の箱 (#print-root) の中でだけ使う */
+      .pr-rec { font: 7.5pt 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .pr-rec .pr-rec-head { border: 0.3mm solid #666; padding: 2.5mm 3.5mm 1.5mm; margin: 0 0 3mm; }
+      .pr-rec h1 { font-size: 14pt; margin: 0 0 1.5mm; letter-spacing: 0.03em; }
+      .pr-rec .pr-rec-line { margin: 0 0 1mm; font-size: 8.5pt; line-height: 1.45; }
+      .pr-rec .pr-rec-item { display: inline-block; margin-right: 6mm; }
+      .pr-rec .pr-rec-item b { font-weight: normal; color: #444; }
+      .pr-rec .pr-rec-tbl { border-collapse: collapse; table-layout: fixed; }
+      .pr-rec .pr-rec-tbl thead { display: table-header-group; }
+      .pr-rec .pr-rec-tbl th, .pr-rec .pr-rec-tbl td { border: 0.2mm solid #999; padding: 0.5mm 1mm; text-align: left; vertical-align: top; overflow-wrap: break-word; color: #000; }
+      .pr-rec .pr-rec-tbl tr { break-inside: avoid; }
+      .pr-rec .pr-rec-tbl .c-no { text-align: right; white-space: nowrap; color: #444; }
+      .pr-rec .pr-rec-tbl td.c-short { white-space: nowrap; }
+      .pr-rec .pr-rec-tbl th { background: #e8eef5; font-weight: bold; overflow-wrap: anywhere; }
+      .pr-rec .pr-rec-tbl.pr-rec-tight th, .pr-rec .pr-rec-tbl.pr-rec-tight td { overflow-wrap: anywhere; white-space: normal; }
+      /* 【追加 0.206】UI改善提案_0204 の第 1 段 (TouchUI.initPhase1)
+         ・⚙ 設定と印刷のパネルは、ツールバーの実際の下端 (--tb-bottom) の下に出す
+         ・設定の見出しは選択肢の上に置き、狭い列での折り返しを無くす
+         ・右下の操作盤の ⛶ ⇔ ⇕ 1:1 は倍率メニューへまとめた (要素は残して隠すだけ)
+         ・指で操作する画面: 押す部分を 44px に、使う頻度の低いボタンは「その他」へ */
+      :root { --tb-scale: 1; --tb-bottom: 48px; }
+      #settings-pop, #print-pop { top: calc(var(--tb-bottom) + 6px); max-height: calc(100vh - var(--tb-bottom) - 16px); }
+      #settings-pop .set-row { grid-template-columns: 1fr; gap: 4px; }
+      #settings-pop .set-label { padding-top: 0; }
+      #view-dock #tb-fit-both, #view-dock #tb-fit-width, #view-dock #tb-fit-height, #view-dock #tb-zoom-100 { display: none; }
+      /* 【追加 0.213】表示の回転。狭くて操作盤が折り返すときは倍率のメニューへ移す */
+      #view-dock.rot-in-menu #dock-rot { display: none; }
+      #view-dock #dock-rotdeg { font-variant-numeric: tabular-nums; padding: 0 2px; }
+      #zoom-menu button:disabled { opacity: .4; cursor: default; background: none; }
+      #zoom-menu .zm-sep { border-top: 1px solid #e0e6ea; margin: 3px 0; }
+      #tb-search-count { font-size: calc(12px * var(--tb-scale)); color: #546e7a; white-space: nowrap; padding-left: calc(4px * var(--tb-scale)); }
+      #tb-search-count[hidden] { display: none; }
+      #tb-more { display: none; }
+      #more-pop {
+        position: fixed;
+        top: calc(var(--tb-bottom) + 6px);
+        right: 10px;
+        z-index: 205;
+        display: flex;
+        flex-direction: column;
+        min-width: 12em;
+        max-height: calc(100vh - var(--tb-bottom) - 16px);
+        overflow: auto;
+        padding: 4px;
+        border-radius: 8px;
+        background: #fff;
+        border: 1px solid #b0bec5;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+      }
+      #more-pop[hidden] { display: none; }
+      #more-pop button {
+        min-height: 44px;
+        border: none;
+        background: none;
+        text-align: left;
+        padding: 6px 12px;
+        font-size: 15px;
+        color: #333;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      #more-pop button:hover, #more-pop button:focus-visible { background: #e3f2fd; }
+      #more-pop button[aria-pressed="true"]::after { font-weight: bold; }
+      #more-pop button[hidden], #more-pop .zm-sep[hidden] { display: none; }
+      #more-pop .zm-sep { border-top: 1px solid #e0e6ea; margin: 3px 0; }
+      @media (pointer: coarse) {
+        #toolbar .tb-btn, #view-dock .tb-btn { min-height: 44px; min-width: 44px; }
+        #tb-search { height: 44px; width: auto; min-width: 120px; flex: 1 1 170px; }
+        #toolbar .tb-group:has(#tb-search) { flex: 1 1 170px; min-width: 0; }
+        #toolbar .tb-search-wrap { flex: 1 1 auto; min-width: 0; }
+        #tb-search-clear { width: 44px; height: 44px; }
+        #page-bar button { width: 44px; height: 44px; }
+        #page-select { min-height: 44px; }
+        #text-tools select, #text-tools button { min-height: 44px; }
+        .tree-twisty { width: 32px; font-size: 14px; }
+        #tb-more { display: inline-flex; }
+        #view-dock .pdf-eng { display: none; }
+        #toolbar #tb-root, #toolbar #attr-toggle-btn, #toolbar #tb-auth, #toolbar #fullscreen-btn,
+        #toolbar #tb-print, #toolbar #tb-help, #toolbar .tb-group.more-only { display: none; }
+      }
+      @media (pointer: coarse) and (max-width: 900px) {
+        #toolbar .tb-group:has(#tb-mode-group) { display: none; }
+      }
+      /* 0.232: 内容の外側に確保する領域。初期設定は重ね表示を維持。 */
+      #viewer-column { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+      #viewer-column > #content-pane { min-width: 0; min-height: 0; flex: 1 1 0; }
+      #viewer-shelf { flex: 0 0 auto; background: var(--c-chrome); color: var(--c-text); }
+      #viewer-shelf:empty { display: none; }
+      #viewer-shelf #view-dock, #viewer-shelf #page-bar, #viewer-shelf #text-tools {
+        position: static; transform: none; width: 100%; max-width: none; box-sizing: border-box;
+        border-radius: 0; box-shadow: none; margin: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;
+      }
+      #viewer-shelf #view-dock > *, #viewer-shelf #page-bar > * { flex-shrink: 0; }
+      #attr-host { position: absolute; top: calc(15px + var(--strip-off, 0px)); left: 15px; z-index: 60;
+        width: min(450px, calc(100% - 30px)); max-height: calc(100% - 30px - var(--strip-off, 0px));
+        display: flex; flex-direction: column; background: var(--c-chrome); color: var(--c-text);
+        border: 1px solid var(--c-line); border-radius: 8px; overflow: hidden; box-sizing: border-box; }
+      #attr-host[hidden] { display: none; }
+      #workspace > #attr-host { position: static; flex: 0 0 320px; width: 320px; max-height: 100%; border-radius: 0; }
+      #attr-host .attr-heading { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 12px; }
+      #attr-close { font: inherit; color: inherit; background: transparent; border: 1px solid var(--c-line); padding: 6px 10px; cursor: pointer; }
+      #attr-host #overlay-attr { position: static; transform: none; min-width: 0; max-width: none;
+        width: 100%; box-sizing: border-box; min-height: 0; max-height: none; flex: 1 1 auto; box-shadow: none; border: 0; border-radius: 0; }
+      #tree-controls { padding: 8px; flex: 0 0 auto; border-bottom: 1px solid var(--c-line); }
+      #tree-controls .tb-group { padding: 3px 0; border: 0; flex-wrap: wrap; }
+      #tree-controls .tb-search-wrap { width: 100%; min-width: 0; }
+      #tree-controls #tb-search { width: 100%; min-width: 0; box-sizing: border-box; }
+      #tree-controls .tb-btn { height: auto; min-height: 36px; white-space: normal; }
+      #tree-controls #tb-search-count { display: none; }
+      #sidebar #file-tree { min-height: 0; }
+      @media print { #attr-host, #viewer-shelf, #tree-controls { display: none !important; } }
+      /* 0.231: 実測した利用可能幅に応じた段階的な整理。隠す操作はその他に残す。 */
+      #toolbar.toolbar-compact #tb-more { display: inline-flex; }
+      #toolbar.toolbar-compact #tb-open, #toolbar.toolbar-compact #tb-root,
+      #toolbar.toolbar-compact #attr-toggle-btn, #toolbar.toolbar-compact #tb-auth,
+      #toolbar.toolbar-compact #fullscreen-btn, #toolbar.toolbar-compact #tb-print,
+      #toolbar.toolbar-compact #tb-help, #toolbar.toolbar-compact .more-only { display: none; }
+      #toolbar.toolbar-small .tb-group:has(#tb-mode-group),
+      #toolbar.toolbar-small .tb-group:has(#btn-back),
+      #toolbar.toolbar-small .tb-group:has(#tb-up) { display: none; }
+      #toolbar.toolbar-small .tb-group:has(#tb-search) { flex: 1 1 140px; min-width: 0; }
+      #toolbar.toolbar-small .tb-search-wrap { width: 100%; min-width: 0; }
+      #toolbar.toolbar-small #tb-search { width: 100%; min-width: 0; box-sizing: border-box; }
+      #toolbar.toolbar-small #tb-search-count { display: none; }
+      #toolbar.toolbar-tiny .tb-group:has(#tb-search) { order: 1; flex-basis: 100%; }
+      #search-state { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
+        flex-shrink: 0; padding: 6px 12px; background: var(--c-chrome); color: var(--c-text);
+        border-bottom: 1px solid var(--c-line); font-size: 13px; }
+      #search-state[hidden] { display: none; }
+      #search-state-text { overflow-wrap: anywhere; min-width: 0; }
+      #search-state button { font: inherit; color: inherit; background: transparent;
+        border: 1px solid var(--c-line); border-radius: 4px; padding: 5px 8px; cursor: pointer; }
+      #content-pane.controls-narrow #view-dock { flex-wrap: nowrap; justify-content: flex-start;
+        left: 12px; right: 12px; max-width: none; overflow-x: auto; box-sizing: border-box; }
+      #content-pane.controls-narrow #view-dock > .tb-group { flex: 0 0 auto; }
+      #content-pane.controls-narrow #page-bar.show { left: 12px; right: 12px; transform: none;
+        max-width: none; box-sizing: border-box; flex-wrap: nowrap; justify-content: flex-start;
+        overflow-x: auto; bottom: calc(12px + var(--dock-h, 46px) + 8px); }
+      #content-pane.controls-narrow #page-bar > * { flex-shrink: 0; }
+      @media print {
+        #search-state { display: none !important; }
+        html.qd-printing, html.qd-printing body {
+          display: block !important; height: auto !important; min-height: 0 !important; max-height: none !important;
+          overflow: visible !important; background: #fff !important; color: #000 !important;
+        }
+        .pr-hide { display: none !important; }
+        .pr-anc {
+          display: block !important; position: static !important; width: auto !important; height: auto !important;
+          min-height: 0 !important; max-height: none !important; overflow: visible !important; transform: none !important;
+          margin: 0 !important; padding: 0 !important; border: 0 !important; background: #fff !important; box-shadow: none !important;
+        }
+        .pr-target {
+          display: block !important; position: static !important; width: auto !important; height: auto !important;
+          max-height: none !important; overflow: visible !important; transform: none !important; inset: auto !important;
+          box-shadow: none !important; zoom: var(--pr-zoom, 1);
+        }
+        #print-root.pr-target { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+        .pr-page { position: relative; overflow: hidden; box-sizing: border-box; background: #fff; break-after: page; break-inside: avoid; }
+        .pr-page:last-child { break-after: auto; }
+        .pr-page svg { width: 100%; height: auto; }
+        .pr-imgpage { display: flex; align-items: center; justify-content: center; }
+        .pr-imgpage img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+        .pr-footer { position: absolute; right: 4mm; bottom: 2.5mm; font: 7pt 'MS Gothic', monospace; color: #555; }
+        .pr-plain, .pr-plain * { color: #000 !important; background-color: transparent !important; }
+        pre.pr-target { white-space: pre-wrap !important; overflow-wrap: anywhere; font-size: 10pt !important; padding: 0 !important; }
+        .pr-target .ofd-page { box-shadow: none !important; margin: 0 !important; break-after: page; }
+        .pr-target .ofd-page:last-child { break-after: auto; }
+        .pr-target .oc-loading, .pr-target .oc-bar { display: none !important; }
+        .pr-target .jtd-note { display: none !important; }   /* 【追加 0.247】一太郎の注意書きは印刷しない */
+        /* 【追加 0.251】画面用の用紙の周りの余白と用紙の間を印刷では外す。用紙が紙とちょうど同じ高さなので、残すと
+           はみ出して最後の用紙の前に白紙が入っていた (コードレビュー_0250 の R1)。Word 97-2003 の内蔵表示にも効く */
+        .pr-target .ofd-doc { padding: 0 !important; gap: 0 !important; }
+        /* 【追加 0.219】信憑性確認・改ざん検知の一覧の印刷 */
+        /* 【変更 0.241】表紙・確認が必要な写真・明細の 3 部 (列は td の class で決める) */
+        .pr-auth { font: 8.5pt 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .pr-auth h1 { font-size: 15pt; text-align: center; margin: 6mm 0 9mm; letter-spacing: 0.05em; }
+        .pr-auth h2 { font-size: 11pt; margin: 0 0 2.5mm; }
+        .pr-auth .pr-auth-bad, .pr-auth .pr-auth-list { break-before: page; }
+        .pr-auth table { border-collapse: collapse; width: 100%; }
+        .pr-auth .pr-auth-info { margin-bottom: 9mm; }
+        .pr-auth .pr-auth-info th, .pr-auth .pr-auth-info td { font-size: 10pt; padding: 1.6mm 2.5mm; border: 0.2mm solid #999; text-align: left; vertical-align: top; }
+        .pr-auth .pr-auth-info th { width: 34mm; background: #e8eef5; white-space: nowrap; font-weight: normal; }
+        .pr-auth .pr-auth-cover h2 { text-align: center; font-weight: normal; font-size: 12pt; }
+        .pr-auth .pr-auth-count { width: auto; margin: 0 auto 2mm; border-top: 0.3mm solid #666; border-bottom: 0.3mm solid #666; }
+        .pr-auth .pr-auth-count th, .pr-auth .pr-auth-count td { font-size: 10pt; padding: 1.4mm 3mm; border: 0; text-align: left; font-weight: normal; white-space: nowrap; }
+        .pr-auth .pr-auth-count td.c-n { text-align: right; min-width: 14mm; font-weight: bold; }
+        .pr-auth .pr-auth-count tr.c-total th, .pr-auth .pr-auth-count tr.c-total td { border-bottom: 0.2mm solid #999; }
+        .pr-auth .pr-auth-count tr.c-bad th, .pr-auth .pr-auth-count tr.c-bad td.c-n { color: #c62828; font-weight: bold; }
+        .pr-auth .pr-auth-count tr.c-part th, .pr-auth .pr-auth-count tr.c-part td.c-n { color: #8a5300; font-weight: bold; }
+        .pr-auth .pr-auth-count td.c-d { color: #333; }
+        .pr-auth .pr-auth-extra { margin-top: 3mm; border-top: 0; }
+        .pr-auth .pr-auth-sum { margin: 3mm 0 0; text-align: center; font-weight: bold; }
+        .pr-auth .pr-auth-how { margin-top: 10mm; text-align: left; font-size: 9pt; }
+        .pr-auth .pr-auth-note { margin: 0; font-size: 8pt; color: #333; line-height: 1.5; }
+        .pr-auth .pr-auth-tbl thead { display: table-header-group; }
+        .pr-auth .pr-auth-tbl th, .pr-auth .pr-auth-tbl td { border: 0.2mm solid #999; padding: 0.6mm 1.2mm; text-align: left; vertical-align: top; }
+        .pr-auth .pr-auth-tbl th { background: #e8eef5; white-space: nowrap; font-weight: bold; }
+        .pr-auth .pr-auth-tbl tr { break-inside: avoid; }
+        .pr-auth .pr-auth-tbl td.c-no { text-align: right; white-space: nowrap; }
+        .pr-auth .pr-auth-tbl td.c-res, .pr-auth .pr-auth-tbl td.c-yn, .pr-auth .pr-auth-tbl td.c-shot, .pr-auth .pr-auth-tbl td.c-file { white-space: nowrap; }
+        .pr-auth .pr-auth-tbl td.c-path, .pr-auth .pr-auth-tbl td.c-soft { overflow-wrap: anywhere; }
+        .pr-auth .pr-auth-tbl tr.pr-auth-head td { background: #eef0f3; font-weight: bold; break-after: avoid; }
+        .pr-auth .pr-auth-tbl tr.auth-ok td.c-res { color: #0d47a1; font-weight: bold; }
+        .pr-auth .pr-auth-tbl tr.auth-ng td { background: #ffe3e3; }
+        .pr-auth .pr-auth-tbl tr.auth-ng td.c-res { color: #c62828; font-weight: bold; }
+        .pr-auth .pr-auth-tbl tr.auth-part td { background: #fff4d6; }
+        .pr-auth .pr-auth-tbl tr.auth-part td.c-res { color: #8a5300; font-weight: bold; }
+        .pr-auth .pr-auth-tbl tr.auth-none td.c-res { color: #555; }
+      }

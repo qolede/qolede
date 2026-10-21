@@ -1,0 +1,272 @@
+      /* =========================================================================
+       [CSS] 2b. ステータスバー (0.104)
+       ========================================================================= */
+      /* 起動画面のあいだは出さない。#toolbar と同じく ready で表示する。 */
+      #statusbar {
+        display: none;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 10px;
+        padding: 3px 10px;
+        line-height: 1.5;
+        /* 【注意 / 0.117 で記述を更新】--view-panel は「図面の地」として選んだ色で、
+           小さい字を載せる面としては暗すぎる (実測コントラスト 3.73)。
+           ここは管理項目一覧表と同じ「読むための面」(--view-table-bg/fg) を使い、
+           白・黒どちらのテーマでも WCAG AA(4.5) 以上を確保する。
+           (0.116 で灰テーマを廃止したので、以前ここにあった
+            「灰テーマで #6e6e6e」という具体例と「3テーマとも」は削除した。) */
+        color: var(--view-table-fg, #eee);
+        border-top: 1px solid var(--view-border, #444);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      #statusbar.ready {
+        display: flex;
+      }
+
+      #sb-spacer {
+        flex: 1 1 auto;
+      }
+
+      /* 諸元は狭いときに先に削れてよい。件数のほうが優先度が高い。 */
+      #sb-detail {
+        flex: 0 1 auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      #sb-count {
+        flex: 0 0 auto;
+      }
+
+      .sb-sep {
+        opacity: 0.45;
+        padding: 0 2px;
+      }
+
+      .sb-k {
+        opacity: 0.7;
+      }
+
+      /* 【追加 0.172】上部ツールバーの大きさを選ぶ欄 (右端)。
+         ツールバーの中に置くと、欄の幅 (約 120px) の分だけツールバーが折り返し
+         やすくなる (幅 1,366〜1,440px の画面では、100% のままでも 2 行になる)。
+         大きさを変えるたびに欄そのものが動いてしまうこともあり、ここに置く。
+         ステータスバーの高さを変えないよう、選ぶ欄は行の高さ (1.5em) に収める。
+         枠は字の色を半分に薄めた色 (白・黒どちらのテーマでも地との差 3:1 以上)。 */
+      .sb-size {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding-left: 10px;
+        border-left: 1px solid var(--view-border, #444);
+        cursor: pointer;
+      }
+
+      #sb-toolbar-size {
+        height: 1.5em;
+        box-sizing: border-box;
+        padding: 0 2px;
+        font: inherit;
+        line-height: 1;
+        color: inherit;
+        background: var(--view-table-bg, #1e1e1e);
+        border: 1px solid var(--view-border, #444);
+        border-color: color-mix(in srgb, currentColor 50%, transparent);
+        border-radius: 3px;
+        cursor: pointer;
+      }
+
+      #sb-toolbar-size:hover {
+        border-color: currentColor;
+      }
+
+      body[data-theme="black"] #sb-toolbar-size {
+        color-scheme: dark;
+      }
+
+      /* 【追加 0.109】解析中に読み飛ばした要素がある場合の見出し。
+         warning 色だが、赤ではなく橙。図面は表示できているので
+         「失敗」ではなく「注意して見てほしい」という強さに留める。
+         背景(#1e1e1e 前後)に対して 6.4:1 で WCAG AA を満たす。 */
+      .sb-warn {
+        opacity: 1;
+        color: #ffb454;
+        font-weight: bold;
+      }
+
+      /* =========================================================================
+       [CSS] 3. 左サイドバー ＆ コントロール群
+       ========================================================================= */
+      /* 【0.101】背景色の切り替えを左ペインにも効かせる。
+         ツリーは小さな字が縦に詰まるので、白・黒どちらのテーマでも
+         本文・選択行が WCAG AA(4.5) 以上になる値にしてある。 */
+      #sidebar {
+        width: 350px;
+        min-width: 160px;
+        flex-shrink: 0;
+        background: var(--tree-bg);
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        box-sizing: border-box;
+        box-shadow: 2px 0 5px rgba(0, 0, 0, 0.25);
+        z-index: 10;
+        color: var(--tree-fg);
+      }
+
+      /* =========================================================================
+       [CSS] 3b. ツリー (Windows エクスプローラー風 / v0.90 で仮想スクロール化)
+       ・行の高さを --tree-row-h に固定し、行を絶対配置する
+         (見えている範囲だけを DOM 化するため、位置計算が O(1) になる)
+       ・行全体が選択・ホバー対象、▶/▼ だけが開閉
+       ・階層のインデントは padding-left をインラインで与える
+       ========================================================================= */
+      #file-tree {
+        flex-grow: 1;
+        overflow: auto;
+        position: relative;
+        font-size: 13px;
+        font-weight: normal !important;
+        padding: 4px 0 12px 0;
+        outline: none;
+        white-space: nowrap;
+        contain: strict;
+      }
+
+      #tree-canvas {
+        position: relative;
+        width: 100%;
+        min-width: 100%;
+      }
+
+      .tree-row {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: var(--tree-row-h);
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        padding-right: 6px;
+        cursor: default;
+        user-select: none;
+        box-sizing: border-box;
+      }
+
+      .tree-row:hover {
+        background: var(--tree-hover);
+      }
+
+      .tree-row.selected {
+        background: var(--tree-sel);
+        box-shadow: inset 0 0 0 1px var(--tree-sel-line);
+        color: var(--tree-sel-fg, var(--tree-fg));
+      }
+
+      #file-tree:focus-within .tree-row.selected {
+        background: var(--tree-sel);
+        box-shadow: inset 0 0 0 2px var(--tree-sel-line);
+      }
+
+      /* 【v0.94】Windows エクスプローラーに合わせて、▶ / ▼ の当たり判定を広げた。
+         以前は 14 x 11px しかなく (行の高さは 22px)、開閉しようとして押し外し、
+         行の「選択」だけが起きる、という取りこぼしが頻発していた。
+         行の高さいっぱい x 16px を当たり判定にして、ホバーで反応を返す。 */
+      .tree-twisty {
+        width: 16px;
+        height: 100%;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--tree-twisty);
+        font-size: 11px;
+        line-height: 1;
+        cursor: pointer;
+        border-radius: 2px;
+      }
+
+      .tree-twisty:hover {
+        color: var(--tree-twisty-hi);
+        background: var(--tree-twisty-bg);
+      }
+
+      /* 子を持たない行でも 16px 分の桁を空けて、階層が縦に揃うようにする */
+      .tree-twisty.leaf {
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      .tree-ico {
+        flex-shrink: 0;
+        text-align: center;
+      }
+
+      .tree-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* 【追加 0.104】要領のフォルダ一覧に無い名前のフォルダに付ける印。
+         色だけに頼らず「要領外」の文字でも示す(色覚特性・白黒印刷への配慮)。
+         赤系の文字色だけだとツリーの地の色によってはコントラストが不足するため、
+         印そのものに地を持たせて、ツリーの背景色に関係なくコントラストが
+         決まるようにする。 */
+      .tree-offspec {
+        flex-shrink: 0;
+        margin-left: 6px;
+        padding: 0 4px;
+        border-radius: 3px;
+        font-size: 9.5px;
+        line-height: 13px;
+        white-space: nowrap;
+        background: #fde8e0;
+        color: #8a2a00;
+        border: 1px solid #d9a48e;
+      }
+
+      body[data-theme="black"] .tree-offspec {
+        background: #3a1a10;
+        color: #ffb894;
+        border-color: #7a4630;
+      }
+
+      /* 【追加 0.219】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)。文字の色は変えず、地を持つ印を付ける。
+         要領外の印と同じく、ツリーの地の色や選んだ行の色に関係なく読めるようにする。 */
+      .tree-auth {
+        flex-shrink: 0;
+        margin-left: 6px;
+        padding: 0 4px;
+        border-radius: 3px;
+        font-size: 9.5px;
+        line-height: 13px;
+        font-weight: bold;
+        white-space: nowrap;
+        border: 1px solid;
+      }
+      .tree-auth.ok { background: #e3f0ff; color: #0d47a1; border-color: #8fb3e6; }
+      .tree-auth.ng { background: #d32f2f; color: #fff; border-color: #b71c1c; }
+      .tree-auth.part { background: #fff3d6; color: #7a4a00; border-color: #e0b860; }
+      body[data-theme="black"] .tree-auth.ok { background: #102a4c; color: #a8ccff; border-color: #3a64a0; }
+      body[data-theme="black"] .tree-auth.ng { background: #c62828; color: #fff; border-color: #ef5350; }
+      body[data-theme="black"] .tree-auth.part { background: #3d2c06; color: #ffd27a; border-color: #8a6a20; }
+
+      /* =========================================================================
+       [CSS] 4. リサイズ用セパレーター
+       ========================================================================= */
+      .resizer-h {
+        width: 6px;
+        cursor: col-resize;
+        flex-shrink: 0;
+        z-index: 100;
+        transition: background-color 0.2s;
+      }
+
+      .resizer-h:hover,
+      .resizer-h:active {
+        background-color: #1976d2;
+      }
+

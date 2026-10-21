@@ -1,0 +1,185 @@
+
+      /* =========================================================================
+       [CSS] 1. ベースレイアウト（画面全体を画面サイズに完全固定）
+       ========================================================================= */
+      /* --- [CSS] 0. テーマ(右ペイン背景色) 変数 -------------------------------
+         白/黒の2テーマ。body に data-theme を付けて切り替える。
+         --view-bg   : 右ペイン(図面・写真・ギャラリー)の背景色
+         --view-fg   : 右ペイン上の文字色
+         --view-panel: ギャラリー/ダッシュボードのカード背景
+      */
+      :root {
+        --tree-row-h: 22px;
+      }
+
+      :root,
+      /* 【v0.98】管理項目一覧表は小さな字が詰まるので、パネル色をそのまま使わず
+         「読むための面」を用意する。表だけは白地/黒地に寄せる。 */
+      body[data-theme="black"] {
+        --view-bg: #111111;
+        --view-fg: #eeeeee;
+        --view-panel: #1e1e1e;
+        --view-table-fg: #eeeeee;
+        --tree-fg: #e8e8e8;
+        --tree-hover: #2f3b47;
+        --tree-sel: #2d4c68;
+        --tree-sel-line: #4d80ad;
+        --tree-twisty: #9bb0bd;
+        --tree-twisty-hi: #8ec7ff;
+        --tree-twisty-bg: rgba(142,199,255,0.18);
+}
+
+      body[data-theme="white"] {
+              --view-table-bg: #ffffff;
+        --tree-bg: #ffffff;
+}
+
+      body {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        margin: 0;
+        /* font-family: system-ui, 'Segoe UI', Meiryo, sans-serif; */
+        background: #222;
+        color: #fff;
+        overflow: hidden;
+      }
+
+      /* =========================================================================
+       [CSS] 1b. 上部ツールパレット
+       【変更 0.172】大きさを利用者が変えられるようにした (80〜250%)。
+         倍率は --tb-scale (1 = 100%)。JavaScript (ToolbarSize) が #toolbar に入れる。
+         ボタン・検索窓・色見本・間隔の寸法は、どれも「100% のときの px ×
+         --tb-scale」で書く。枠線の太さ (1〜2px) には倍率をかけない。
+         #toolbar の文字の大きさも倍率に合わせる (「共通キー優先」と、検索窓の × は
+         これを受け継ぐ)。
+       ========================================================================= */
+      #toolbar {
+        --tb-scale: 1;
+        display: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: calc(4px * var(--tb-scale));
+        padding: calc(5px * var(--tb-scale)) calc(8px * var(--tb-scale));
+        font-size: calc(1em * var(--tb-scale));
+        flex-shrink: 0;
+        user-select: none;
+      }
+
+      #toolbar.ready {
+        display: flex;
+      }
+
+      .tb-group {
+        display: flex;
+        align-items: center;
+        gap: calc(3px * var(--tb-scale));
+        padding: 0 calc(6px * var(--tb-scale));
+        border-right: 1px solid #c9d2d8;
+      }
+
+      .tb-group:last-child {
+        border-right: none;
+      }
+
+      .tb-btn {
+        min-width: calc(34px * var(--tb-scale));
+        height: calc(30px * var(--tb-scale));
+        padding: 0 calc(8px * var(--tb-scale));
+        font-size: calc(14px * var(--tb-scale));
+        line-height: 1;
+        border: 1px solid #b9c3ca;
+        border-radius: calc(5px * var(--tb-scale));
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background .15s, border-color .15s, color .15s;
+      }
+
+      .tb-btn:disabled {
+        cursor: not-allowed;
+      }
+
+      .tb-btn.active {
+        background: #1976d2;
+        border-color: #1565c0;
+        color: #fff;
+      }
+
+      .tb-swatch {
+        width: calc(26px * var(--tb-scale));
+        height: calc(22px * var(--tb-scale));
+        border-radius: calc(4px * var(--tb-scale));
+        border: 2px solid #b9c3ca;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .tb-swatch.active {
+        border-color: #1976d2;
+        box-shadow: 0 0 0 2px rgba(25, 118, 210, .35);
+      }
+
+      /* 【追加 0.223】背景色「システム」: 白と黒を斜めに分けた見本に文字を添える */
+      .tb-swatch.tb-swatch-system {
+        width: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: calc(4px * var(--tb-scale));
+        padding: 0 calc(6px * var(--tb-scale)) 0 calc(2px * var(--tb-scale));
+        background: #fff;
+        color: #222;
+        font: inherit;
+        font-size: calc(12px * var(--tb-scale));
+        white-space: nowrap;
+      }
+      .tb-swatch-system .tb-swatch-chip {
+        width: calc(16px * var(--tb-scale));
+        height: calc(14px * var(--tb-scale));
+        border-radius: calc(2px * var(--tb-scale));
+        border: 1px solid #888;
+        background: linear-gradient(135deg, #fff 50%, #111 50%);
+      }
+
+      #tb-search {
+        width: calc(190px * var(--tb-scale));
+        height: calc(28px * var(--tb-scale));
+        box-sizing: border-box;
+        padding: 0 calc(24px * var(--tb-scale)) 0 calc(8px * var(--tb-scale));
+        border: 1px solid #b9c3ca;
+        border-radius: calc(5px * var(--tb-scale));
+        font-size: calc(13px * var(--tb-scale));
+      }
+
+      .tb-search-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      #tb-search-clear {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        padding: 0;
+        font: inherit;
+        position: absolute;
+        right: calc(6px * var(--tb-scale));
+        cursor: pointer;
+        font-weight: bold;
+        display: none;
+      }
+
+      #tb-search-clear:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+
+      #tb-thumbsize {
+        font-size: calc(12px * var(--tb-scale));
+        min-width: 3.2em;
+        text-align: center;
+        color: #546e7a;
+      }
+

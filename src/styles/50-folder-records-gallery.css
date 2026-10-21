@@ -1,0 +1,256 @@
+      /* =========================================================================
+       [CSS] 8. フォルダダッシュボード ＆ XML階層ツリー
+       ========================================================================= */
+      /* 【修正 v0.89】max-width:900px と margin:auto のため、ギャラリーが
+         中央寄せ・縦中央寄せになり「表示対象が少ないと真ん中に浮く」状態だった。
+         幅はウインドウ追従(リキッド)、位置は上揃えにする。 */
+      #folder-attr-container {
+        width: 100%;
+        max-width: none;
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+        box-shadow: none;
+        border: none;
+        margin: 0;
+      }
+
+      #folder-attr-container .folder-dashboard-header {
+        background: var(--view-panel);
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin-bottom: 8px;
+      }
+
+      .folder-dashboard-header {
+        font-size: 17px;
+        border-bottom: 2px solid #64b5f6;
+        padding-bottom: 10px;
+        margin-bottom: 12px;
+        color: var(--view-fg);
+        font-weight: bold;
+        text-align: left;
+      }
+      /* 【追加 0.246】一覧の表題・場所と件数・「印刷…」 */
+      .rt-head .rt-head-row { display: flex; align-items: center; gap: 12px; }
+      .rt-head .rt-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+      .rt-head .rt-print { flex: 0 0 auto; font-size: 13px; font-weight: normal; }
+      .rt-head .rt-sub { margin-top: 4px; font-size: 12px; font-weight: normal; opacity: .8; overflow-wrap: anywhere; }
+      .rt-head .rt-count { margin-left: 1.2em; white-space: nowrap; }
+      @media print { .rt-head .rt-print { display: none; } }
+
+      /* =========================================================================
+       [CSS] 9c. 管理項目一覧表 (v0.98)
+         列数が多くなるので横スクロールさせる。ヘッダと # 列・ファイル名列は固定。
+         白・黒どちらのテーマでも読めるよう、色は全てテーマ変数から作る。
+       ========================================================================= */
+      .record-table-wrap {
+        overflow: auto;
+        max-height: 60vh;
+        border: 1px solid var(--view-border);
+        border-radius: 6px;
+        background: var(--view-table-bg);
+      }
+
+      .record-table {
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 12px;
+        color: var(--view-table-fg);
+        white-space: nowrap;
+      }
+
+      .record-table th,
+      .record-table td {
+        padding: 5px 10px;
+        border-right: 1px solid var(--view-border);
+        border-bottom: 1px solid var(--view-border);
+        text-align: left;
+        max-width: 280px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .record-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background: var(--view-table-bg);
+        box-shadow: inset 0 -2px 0 #64b5f6;
+        font-weight: bold;
+      }
+
+      /* 行番号は控えめにしたいが、色を固定すると特定テーマで沈む。
+         (実測: #90a4ae は黒テーマ 6.44 に対し 白 2.39 だった)
+         テーマの文字色を薄めて使う。 */
+      .record-table .rt-num {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--view-table-bg);
+        text-align: right;
+        color: var(--view-table-fg);
+        opacity: 0.62;
+        min-width: 34px;
+      }
+
+      .record-table .rt-name {
+        position: sticky;
+        left: 34px;
+        z-index: 2;
+        background: var(--view-table-bg);
+        /* font-family: Consolas, Monaco, monospace; */
+      }
+
+      .record-table thead th.rt-num,
+      .record-table thead th:nth-child(2) {
+        z-index: 4;
+      }
+
+      .record-table tbody tr {
+        cursor: pointer;
+      }
+
+      .record-table tbody tr:nth-child(even) td {
+        background: rgba(128, 128, 128, 0.07);
+      }
+
+      .record-table tbody tr:hover td {
+        background: rgba(100, 181, 246, 0.22);
+      }
+
+      /* =========================================================================
+       [CSS] 9. ギャラリービュー (ダッシュボード統合用)
+       ========================================================================= */
+      /* 1行あたりの枚数(--gallery-cols)をツールバーから変更する。
+         列数指定なので幅はウインドウに自動追従(リキッド)する。 */
+      #gallery-container {
+        display: grid;
+        grid-template-columns: repeat(var(--gallery-cols, 8), minmax(0, 1fr));
+        gap: 12px;
+        margin: 0 0 18px 0;
+        padding-bottom: 16px;
+        border-bottom: 1px dashed var(--view-border);
+        width: 100%;
+        align-content: start;
+      }
+
+      /* 【変更 0.103】説明(ファイル名・写真タイトル)を正方形の外(下)に出した。
+         以前は正方形の中に黒帯で重ねていたため、サムネイルの下端が常に
+         隠れていた。サムネイル全体が見えるようにするのが目的。 */
+      .gallery-item {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .gallery-thumb {
+        width: 100%;
+        aspect-ratio: 1;
+        /* 正方形 */
+        /* 【変更 0.127】フォルダ・テキスト・未対応形式などアイコンのみの
+           タイルも、写真・CAD と同じ真っ白/真っ黒 (--view-bg) に揃えた。
+           以前使っていた --view-thumb-bg (淡いグレー系) はここでしか
+           参照されておらず、変数ごと削除した。 */
+        background: var(--view-bg);
+        border: 2px solid transparent;
+        border-radius: 8px;
+        overflow: hidden;
+        transition: all 0.2s;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+      }
+
+      .gallery-item:hover .gallery-thumb {
+        border-color: #64b5f6;
+        box-shadow: 0 0 15px rgba(100, 181, 246, 0.5);
+        transform: scale(1.05);
+        z-index: 2;
+      }
+
+      /* 【バグ修正 0.121】以前は img/canvas 共通で background:#fff を固定していた。
+         CAD(canvas)は正方形バッファをタイルと同じ正方形に描くため隙間が生じず
+         気付かなかったが、写真(img)は元画像の縦横比がタイル(正方形)と
+         合わないと object-fit:contain で余白ができ、その余白がテーマに関係なく
+         常に白いままだった(黒テーマでもサムネイルだけ白い縁が残る)。
+         PDF(canvas)は「紙は紙の色のまま」という 0.115 の方針を保つため、
+         canvas 側は白のままにする。
+         【修正 0.122】写真(img)の余白は 0.121 では親 .gallery-thumb と同じ
+         --view-thumb-bg(タイルの地色。淡いグレー系)にしていたが、CAD の
+         実際の背景は CadRenderer.themeBg() が返す真っ白(#ffffff)/真っ黒
+         (#111111) = --view-bg であり、--view-thumb-bg とは別の変数だった
+         (CAD は正方形キャンバスがタイル全体を覆うので、この --view-thumb-bg
+         はそもそも見えていない)。「CAD 図面と同様に」という指摘を受け、
+         写真の余白も --view-bg (真っ白/真っ黒) に合わせた。 */
+      .gallery-thumb canvas {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #fff;
+        pointer-events: none;
+      }
+
+      .gallery-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: var(--view-bg);
+        pointer-events: none;
+      }
+
+      .gallery-icon {
+        font-size: 36px;
+        margin-bottom: 8px;
+      }
+
+      /* 【v0.92 バグ修正 → 0.103 で位置変更】
+         かつては正方形の中に黒帯で重ねており、文字色を指定していなかったため
+         白/灰テーマで「黒地に黒文字」になって読めなかった。
+         0.103 では説明を正方形の外に出したので、帯ではなく本文と同じ地の上に
+         置く。文字色は各テーマの --view-fg を使うので、どの背景色でも読める。
+         写真タイトルなど長い文字列が入るため 2 行まで表示する。 */
+      .gallery-name {
+        width: 100%;
+        margin-top: 6px;
+        color: var(--view-fg);
+        line-height: 1.35;
+        /* 2行ぶんの高さを常に確保して、1行の説明と2行の説明が混ざっても
+           次の段の頭がそろうようにする。 */
+        min-height: 2.7em;
+        text-align: center;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+
+      .gallery-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        font-size: 14px;
+        background: #fff;
+        border-radius: 50%;
+        padding: 2px;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+        z-index: 3;
+        line-height: 1;
+      }
+
+      /* リサイズ時のドラッグマスク */
+      .drag-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 9999;
+        display: none;
+      }
+
