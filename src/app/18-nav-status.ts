@@ -20,7 +20,7 @@ export function parentFolderId(id: string): string | null {
   // 【修正 0.103】まず表示中のツリーの親子関係を見る。ツリーに無い
   // (=表示対象外の)ものだけ、従来どおり id 文字列から推測する。
   if (TreeMode.parentIds && TreeMode.parentIds.has(id)) {
-    return TreeMode.parentIds.get(id);
+    return TreeMode.parentIds.get(id)!;
   }
   const i = id.lastIndexOf('/');
   return i > 0 ? id.slice(0, i) : 'root';
@@ -28,7 +28,7 @@ export function parentFolderId(id: string): string | null {
 
 export function goToId(id: string) {
   if (!id) return;
-  const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id) : -1;
+  const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id)! : -1;
   if (idx >= 0) showPreview(idx);
 }
 
@@ -188,12 +188,12 @@ export const StatusBar = {
       parts.push('<span class="sb-k">画素数</span> ' + FileInfo.megaPixels(px.w, px.h) +
         ' (' + px.w + '×' + px.h + ')');
     }
-    parts.push('<span class="sb-k">サイズ</span> ' + FileInfo.fmt(f.file.size));
+    parts.push('<span class="sb-k">サイズ</span> ' + FileInfo.fmt(f.file!.size));
     const shot = await StatusBar._shotDate(f, ext);
     if (shot) parts.push('<span class="sb-k">撮影日(Exif)</span> ' + escapeHtml(shot));
-    else if (f.file.lastModified) {
+    else if (f.file!.lastModified) {
       parts.push('<span class="sb-k">更新日</span> ' +
-        new Date(f.file.lastModified).toLocaleDateString('ja-JP'));
+        new Date(f.file!.lastModified).toLocaleDateString('ja-JP'));
     }
     return parts.join('<span class="sb-sep">│</span>');
   },
@@ -202,7 +202,7 @@ export const StatusBar = {
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return null;
     try {
-      const buf = await f.file.slice(0, 256 * 1024).arrayBuffer();
+      const buf = await f.file!.slice(0, 256 * 1024).arrayBuffer();
       const tags: Record<string, unknown> | null = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       const v = tags && (tags['撮影日時'] || tags['デジタル化日時'] || tags['更新日時']);
       if (!v) return null;
@@ -221,8 +221,8 @@ export function updateNavState() {
   const root = document.getElementById('tb-root') as HTMLButtonElement;
   if (up) up.disabled = !f || !parentFolderId(f.id);
   if (root) root.disabled = !f || f.id === 'root';
-  document.getElementById('zone-left').classList.toggle('disabled', !hasPrevFile());
-  document.getElementById('zone-right').classList.toggle('disabled', !hasNextFile());
+  document.getElementById('zone-left')!.classList.toggle('disabled', !hasPrevFile());
+  document.getElementById('zone-right')!.classList.toggle('disabled', !hasNextFile());
   const kind = currentViewKind();
   const zoomable = (kind === 'cad' || kind === 'image' || (kind === 'office' && !!OfficeView.content) || kind === 'text' ||
     !!(PdfPane.session && PdfPane.session.pdf));   // 【変更 0.178】office を加えた

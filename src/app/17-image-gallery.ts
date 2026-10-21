@@ -18,7 +18,7 @@ export const ImageView = {
   apply() {
     const st: any = AppState.imgState;
     // 【変更 0.213】表示の回転 (st.rot 度、時計回り) を最後に足す。中心のまわりに回る
-    ImageView.el.style.transform = `translate(${st.tx}px, ${st.ty}px) scale(${st.scale})` +
+    ImageView.el!.style.transform = `translate(${st.tx}px, ${st.ty}px) scale(${st.scale})` +
       (st.rot ? ` rotate(${st.rot}deg)` : '');
   },
   reset() {
@@ -41,7 +41,7 @@ export const ImageView = {
   },
   // object-fit:contain で実際に描かれているサイズ
   renderedSize() {
-    const el = ImageView.el;
+    const el = ImageView.el!;
     const cw = el.clientWidth, ch = el.clientHeight;
     const nw = el.naturalWidth || cw, nh = el.naturalHeight || ch;
     if (!nw || !nh) return { w: cw, h: ch, cw, ch };
@@ -86,7 +86,7 @@ export const ImageView = {
     const st: any = AppState.imgState;
     const next = st.scale * factor;
     if (next < 0.05 || next > 80) return;
-    const rect = ImageView.el.parentElement.getBoundingClientRect();
+    const rect = ImageView.el!.parentElement!.getBoundingClientRect();
     const cx = rect.width / 2 + st.tx;
     const cy = rect.height / 2 + st.ty;
     st.tx -= (mx - cx) * (factor - 1);
@@ -96,7 +96,7 @@ export const ImageView = {
     requestAnimationFrame(ImageView.apply);
   },
   zoomBy(factor: number) {
-    const rect = ImageView.el.parentElement.getBoundingClientRect();
+    const rect = ImageView.el!.parentElement!.getBoundingClientRect();
     ImageView.zoomAt(rect.width / 2, rect.height / 2, factor);
   }
 };
@@ -142,7 +142,7 @@ export const Gallery = {
   },
   init() {
     let v = NaN;
-    try { v = parseInt(localStorage.getItem(Gallery.KEY), 10); } catch (e) {}
+    try { v = parseInt(localStorage.getItem(Gallery.KEY)!, 10); } catch (e) {}
     if (!isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.cols = v;
     Gallery.apply();
   },

@@ -38,6 +38,9 @@
     "src/cad-engine/06-dwg.ts",
     "src/cad-engine/08-jww.ts",
     "src/office-core/00-prelude.ts",
-    "src/office-core/03-xlsx.ts"
+    "src/office-core/03-xlsx.ts",
+    "src/app/12-navigation-refs.ts",
+    "src/app/17-image-gallery.ts",
+    "src/app/18-nav-status.ts"
   ]
 }

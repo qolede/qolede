@@ -51,10 +51,10 @@ export function treeNeighborIndex(dir: number) {
   if (cur && TreeView.idIndex.has(cur.id)) curId = cur.id;
   else if (TreeView.selectedId != null && TreeView.idIndex.has(TreeView.selectedId)) curId = TreeView.selectedId;
   if (curId == null) return -1;
-  for (let k = TreeView.idIndex.get(curId) + dir; k >= 0 && k < nodes.length; k += dir) {
+  for (let k = TreeView.idIndex.get(curId)! + dir; k >= 0 && k < nodes.length; k += dir) {
     const n = nodes[k];
     if (!n.match) continue;
-    const idx = AppState.fileIdMap.has(n.id) ? AppState.fileIdMap.get(n.id) : -1;
+    const idx = AppState.fileIdMap.has(n.id) ? AppState.fileIdMap.get(n.id)! : -1;
     if (idx < 0) continue;
     return idx;
   }
@@ -89,17 +89,17 @@ export const NavScope = {
     const kids = (TreeMode.childIds && TreeMode.childIds.get(pid)) || [];
     return kids.filter((id: string) => {
       if (!AppState.fileIdMap.has(id)) return false;
-      const d = AppState.files[AppState.fileIdMap.get(id)];
+      const d = AppState.files[AppState.fileIdMap.get(id)!];
       if (!d || d.type === 'folder') return false;
       if (TreeView.idIndex && TreeView.idIndex.has(id)) {
-        const n = TreeView.nodes[TreeView.idIndex.get(id)];
+        const n = TreeView.nodes[TreeView.idIndex.get(id)!];
         if (n && !n.match) return false;
       }
       return true;
     });
   },
   // 【変更 0.230】表示と移動で、実際に適用される範囲を共有する。
-  effective() {
+  effective(): { mode: 'tree' } | { mode: 'folder'; ids: string[]; index: number } {
     if (NavScope.mode !== 'folder') return { mode: 'tree' };
     const l = NavScope.files();
     const f = AppState.files[AppState.currentIndex];
@@ -191,7 +191,7 @@ export function deliveryOf(id: string | null | undefined) {
 export function refIndexOf(key: string, from: number) {
   if (!key || !AppState.fileNameMap.has(key)) return -1;
   const f = AppState.files[from];
-  if (AppState.deliveryRoots.length < 2 || !f) return AppState.fileNameMap.get(key);
+  if (AppState.deliveryRoots.length < 2 || !f) return AppState.fileNameMap.get(key)!;
   const d = deliveryOf(f.id);
   const hit = (AppState.fileNameAll.get(key) || []).find(i => AppState.files[i] && deliveryOf(AppState.files[i].id) === d);
   return hit === undefined ? -1 : hit;
