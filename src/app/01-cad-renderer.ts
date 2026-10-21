@@ -1,7 +1,7 @@
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { ViewTheme, WheelZoomDir } from './00-prelude';
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
-type LayerCache = Record<string, CadEntity[]>;
+export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)

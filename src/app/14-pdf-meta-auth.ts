@@ -17,10 +17,10 @@ export interface AuthResult {
   svg?: boolean; vendor?: string; svgSoftware?: string; svgHash?: string; board?: AuthResult;
 }
 /** 一覧の 1 行 (sec: 0 分類のある写真・1 分類の無い写真・2 参考図・3 PHOTO の外、heads: 分類の見出し) */
-interface AuthRow { idx: number; path: string; r: AuthResult | null; file: File; sec: number; heads: string[]; title: string; }
+export interface AuthRow { idx: number; path: string; r: AuthResult | null; file: File; sec: number; heads: string[]; title: string; }
 interface AuthTarget { idx: number; fd: FileRec; path: string; sec: number; seq: number; heads: string[]; title: string; }
 /** 表示する行 (x と i) か、分類の見出し (head と depth) */
-interface AuthItem { x?: AuthRow; i?: number; head?: string; depth?: number; }
+export interface AuthItem { x?: AuthRow; i?: number; head?: string; depth?: number; }
 /** JPEG の APPn 区画 */
 interface JpegApp { m: number; seg: Uint8Array; }
 // -------------------------------------------------------------------------------------------------
