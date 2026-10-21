@@ -81,7 +81,7 @@ export const ViewTheme = {
     try { t = localStorage.getItem(ViewTheme.KEY); } catch (e) {}
     // 【変更 0.116】灰を廃止。過去に灰を保存していた人は黒に寄せる。
     // 【変更 0.224】保存が無いときの既定を黒からシステムに (作者の依頼)
-    ViewTheme.apply(['white', 'black', 'system'].includes(t!) ? t! : 'system', true);
+    ViewTheme.apply(t === 'white' || t === 'black' || t === 'system' ? t : 'system', true);
     // 【追加 0.223】開いたまま OS の設定を切り替えたとき、「システム」ならすぐ追従する
     ViewTheme.systemTheme();
     const mq = ViewTheme._mq;

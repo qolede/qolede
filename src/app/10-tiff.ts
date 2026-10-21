@@ -91,20 +91,21 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
             resolve({ ...e.data, url: URL.createObjectURL(e.data.pngBlob) });
             return;
           }
-          let canvas!: HTMLCanvasElement;
+          let canvas: HTMLCanvasElement | null = null;
           try {
-            canvas = document.createElement('canvas');
-            canvas.width = e.data.width;
-            canvas.height = e.data.height;
-            const ctx = canvas.getContext('2d');
+            const cv = canvas = document.createElement('canvas');
+            cv.width = e.data.width;
+            cv.height = e.data.height;
+            const ctx = cv.getContext('2d');
             const imageData = new ImageData(
               new Uint8ClampedArray(e.data.rgba.buffer, e.data.rgba.byteOffset, e.data.rgba.byteLength),
               e.data.width,
               e.data.height
             );
-            ctx!.putImageData(imageData, 0, 0);
-            canvas.toBlob(pngBlob => {
-              canvas.width = 0; canvas.height = 0;
+            if (!ctx) throw new Error('canvas が使えません');
+            ctx.putImageData(imageData, 0, 0);
+            cv.toBlob(pngBlob => {
+              cv.width = 0; cv.height = 0;
               if (pngBlob) {
                 resolve({
                   url: URL.createObjectURL(pngBlob),

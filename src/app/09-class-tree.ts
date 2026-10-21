@@ -124,19 +124,19 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     const ungrouped: TreeDataNode[] = [];
     const rootBucket: Bucket = { children: new Map(), files: [] };
     for (const e of entries) {
-      if (!e.values) { ungrouped.push(e.node); continue; }
+      const values = e.values;
+      if (!values) { ungrouped.push(e.node); continue; }
       const path: { level: string; value: string }[] = [];
       spec.levels.forEach((lv, li) => {
-        const v = e.values![li];
+        const v = values[li];
         if (v) path.push({ level: lv.name, value: v });
       });
       if (path.length === 0) { ungrouped.push(e.node); continue; }
       let cur = rootBucket;
       for (const p of path) {
-        if (!cur.children.has(p.value)) {
-          cur.children.set(p.value, { children: new Map(), files: [], level: p.level, value: p.value });
-        }
-        cur = cur.children.get(p.value)!;
+        let next = cur.children.get(p.value);
+        if (!next) cur.children.set(p.value, next = { children: new Map(), files: [], level: p.level, value: p.value });
+        cur = next;
       }
       cur.files.push(e.node);
     }
@@ -177,9 +177,10 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     const emit = (bucket: Bucket, idPrefix: string): TreeDataNode[] => {
       const out: TreeDataNode[] = [];
       const keys = sortKeys([...bucket.children.keys()],
-        bucket.children.size ? bucket.children.values().next().value!.level! : '');
+        bucket.children.values().next().value?.level || '');
       for (const k of keys) {
-        const b = bucket.children.get(k)!;
+        const b = bucket.children.get(k);
+        if (!b) continue;
         const gid = idPrefix + GROUP_ID_SEP + k;
         const kids = emit(b, gid);
         // 件数はこのグループ配下のファイル総数
@@ -203,7 +204,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         // 【修正 0.104】値がコードだけ (図面の「対象工種」= 001 など) だと
         // 何の階層か分からず、実在するフォルダと見分けもつかない。
         // コードらしい値のときだけ階層名を前に出す。
-        out.push({ id: gid, text: labelForGroup(b.level!, k) + (n > 0 ? '  (' + n + ')' : ''),
+        out.push({ id: gid, text: labelForGroup(b.level || '', k) + (n > 0 ? '  (' + n + ')' : ''),
           icon: '📁', isGroup: true,
           state: { collapsed: true }, children: kids.length ? kids : undefined });
         total += 0;
@@ -356,7 +357,7 @@ export const TreeMode = {
     initTrees(TreeMode.trees[mode]);
     const target = TreeMode._nearestExisting(keep);
     if (target) {
-      const idx = AppState.fileIdMap.has(target) ? AppState.fileIdMap.get(target)! : -1;
+      const idx = AppState.fileIdMap.get(target) ?? -1;
       // 同じ行なら選択だけ、別の行に寄せたならプレビューも合わせる
       if (target !== keep && idx >= 0) showPreview(idx);
       else TreeView.select(target, true);

@@ -143,7 +143,7 @@ export const Icons = {
   },
   // ファイル名 (拡張子) から種類を決める
   kindOf(name: string | null | undefined) {
-    const ext = String(name || '').split('.').pop()!.toLowerCase();
+    const ext = (String(name || '').split('.').pop() || '').toLowerCase();
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';

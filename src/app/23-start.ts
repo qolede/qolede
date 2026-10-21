@@ -175,7 +175,9 @@ folderBtn.addEventListener('click', async () => {
   lockFolderBtn();
   if ('showDirectoryPicker' in window) {
     try {
-      const dirHandle = await window.showDirectoryPicker!();
+      const picker = window.showDirectoryPicker;
+      if (!picker) throw new Error('フォルダを選ぶ画面が使えません');
+      const dirHandle = await picker.call(window);
       folderBtn.style.display = 'none';
       resetAppState();
       ScanProgress.start();   // 【変更 0.220】「ファイルをスキャン中...」の代わりに件数を出す
@@ -212,7 +214,8 @@ folderBtn.addEventListener('click', async () => {
       }, 800);
     });
     input.addEventListener('change', async (e) => {
-      if (!(e.target as HTMLInputElement).files || (e.target as HTMLInputElement).files!.length === 0) { unlockFolderBtn(); return; }
+      const picked = (e.target as HTMLInputElement).files;
+      if (!picked || picked.length === 0) { unlockFolderBtn(); return; }
       // UIの状態をリセットしてローディング表示に切り替え
       folderBtn.style.display = 'none';
       loadingStatus.innerText = `ファイルをスキャン中...`;
@@ -220,7 +223,7 @@ folderBtn.addEventListener('click', async () => {
       // 1. FileList を配列に変換
       // 2. buildDirectoryAndMetadata が要求する 'customPath' プロパティを
       //    webkitRelativePath からコピーして付与する
-      const filesArray = Array.from((e.target as HTMLInputElement).files!).map((file: any) => {
+      const filesArray = Array.from(picked).map((file: any) => {
         // webkitRelativePath には "選択したフォルダ名/サブフォルダ/.../ファイル名" が入っている
         file.customPath = file.webkitRelativePath || file.name;
         return file;
@@ -278,7 +281,7 @@ if (new URLSearchParams(location.search).has('test')) {
   ss.addEventListener('dragover', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();   // 落とせる場所にする (しないとブラウザがファイルを開いてしまう)
-    e.dataTransfer!.dropEffect = active() ? 'copy' : 'none';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = active() ? 'copy' : 'none';
   });
   ss.addEventListener('dragleave', () => { if (--depth <= 0) clear(); });
   ss.addEventListener('drop', (e) => {
@@ -286,7 +289,7 @@ if (new URLSearchParams(location.search).has('test')) {
     e.preventDefault();
     clear();
     if (!active()) return;
-    const items = Array.from(e.dataTransfer!.items || []).filter(it => it.kind === 'file');
+    const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
     if (items.length !== 1) {
       loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけ落としてください。' : 'フォルダを落としてください。';
       return;
@@ -331,7 +334,7 @@ if (new URLSearchParams(location.search).has('test')) {
   window.addEventListener('dragover', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
-    if (ss.style.display === 'none') e.dataTransfer!.dropEffect = 'none';
+    if (ss.style.display === 'none' && e.dataTransfer) e.dataTransfer.dropEffect = 'none';
   });
   window.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
 })();
@@ -536,7 +539,7 @@ pageEl('content-pane').addEventListener('wheel', function(e) {
   const viewImg = pageEl('view-image');
   if (viewImg.offsetWidth > 0 && viewImg.getAttribute('src')) {
     e.preventDefault();
-    const rect = viewImg.parentElement!.getBoundingClientRect();
+    const rect = (viewImg.parentElement || viewImg).getBoundingClientRect();
     const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
     // 【変更 0.123】向きは WheelZoomDir (ツールバーで反転可能) に従う。CAD 側と揃える。
     const factor = WheelZoomDir.isZoomIn(e.deltaY) ? Math.pow(1.16, step) : Math.pow(1 / 1.16, step);
@@ -611,8 +614,8 @@ document.addEventListener('mouseup', () => {
   treeEl.addEventListener('mousemove', function(e) {
     const titleEl = (e.target as HTMLElement).closest('.title');
     if (titleEl) {
-      const nodeId = titleEl.getAttribute('data-id')!;
-      const idx = AppState.fileIdMap.has(nodeId) ? AppState.fileIdMap.get(nodeId)! : -1;
+      const nodeId = titleEl.getAttribute('data-id') || '';
+      const idx = AppState.fileIdMap.get(nodeId) ?? -1;
       const fileData = idx >= 0 ? AppState.files[idx] : null;
       if (fileData && fileData.tooltip) {
         if (lastTooltipNodeId !== nodeId) {

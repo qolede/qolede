@@ -27,3 +27,14 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
 | office-core/00-prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
 | office-core/05-dml.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
 | app/01-cad-renderer.ts (renderDimensionFromPoints) | 点の欠けた寸法で例外 (図面の描画が止まりうる) | 寸法線の点が欠けていたら描かない。定義点・文字の位置が欠けていたら寸法線の点で代える |
+
+## `!` の置き換え (0.381〜0.388)
+
+0.373 の時点で 701 か所あった `!` (「必ずある」の印) を、値を確かめる書き方に置き換えた。
+- 読み取り部 (CAD・TIFF・PDFium・Office・一太郎): 値が欠けた壊れたファイルでは、飛ばす・既定の値にする・理由を出す。
+- 画面の側: ページの部品は `pageEl(id)`、ファイルの中身は `fileOf(fd)`、あるはずの値は `must(値, '何')` で取り出す。
+  無ければ、何が無いかを書いた例外になる (0.380 までは「null のプロパティは読めない」という分かりにくい例外)。
+- 段落と表 (JtdxPara・JtdxTable)、1 本と 2 本の指 (TouchGesture)、写真の行と見出し (AuthItem) は、2 通りの型に分けた。
+
+残した `!` は 6 か所。どれも「最初に使う前に必ず入れる」値の初期値 (`null!`):
+DWG の読み取りの objectsData (06-dwg-2004・2007・2010)、docx・doc・一太郎の組版の最初の用紙 (08-page-flow・09-doc・13-jtd-layout)。

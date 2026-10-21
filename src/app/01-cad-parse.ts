@@ -41,7 +41,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   if (file.size > MAX_CAD_FILE_SIZE) {
     throw new Error(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
-  const ext = file.name.split('.').pop()!.toLowerCase();
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
   let aborted = false, abortNow: (() => void) | null = null;
   const myCancel = () => { aborted = true; if (abortNow) abortNow(); };

@@ -52,7 +52,7 @@ export function recordTableData(nodeId: string) {
   const cols: string[] = [];
   const colSet = new Set<string>();
   for (const r of withFields) {
-    for (const [tag] of r.f.fields!) {
+    for (const [tag] of r.f.fields || []) {
       if (!colSet.has(tag)) { colSet.add(tag); cols.push(tag); }
     }
   }
@@ -194,7 +194,7 @@ export function buildGalleryHtmlForFolder(folderId: string) {
       content = `<canvas data-file-index="${i}"></canvas>`;
     } else if (file.type === 'office') {
       // 【追加 0.178】Excel は緑、Word は青、PowerPoint は橙の本
-      const oe = file.name.split('.').pop()!.toLowerCase();
+      const oe = (file.name.split('.').pop() || '').toLowerCase();
       // 【変更 0.181】新しい形式 (拡張子が 4 文字: xlsx・docm・ppsx など) は縮小画像を作る。
       // 作れなかったときは renderOfficeThumbnail がアイコンに差し替える。
       content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'jtd', 'jtt'].includes(oe))   // 【変更 0.182】古い形式も (0.247 一太郎も)

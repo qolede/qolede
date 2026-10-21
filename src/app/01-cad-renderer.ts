@@ -350,7 +350,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       } else if (doc.entities().length > 0 && layout.drawingArea()) {
         const modelBounds = doc.effectiveBounds();
         if (modelBounds.width() > 0.001 && modelBounds.height() > 0.001) {
-          const xf = CoordinateTransform.forModelInPaper(modelBounds, layout.drawingArea()!, NEUTRAL_BOUNDS, 0);
+          const xf = CoordinateTransform.forModelInPaper(modelBounds, layout.drawingArea() || modelBounds, NEUTRAL_BOUNDS, 0);
           const transformed = CadRenderer.composeModelEntities(doc.entities(), xf, doc.blocks());
           for (const t of transformed) pushEntity(this._byLayerCache, t);
           this._compositionScale = xf.scale;
@@ -400,7 +400,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _hasVisibleContent() {
     for (const ln in this._byLayerCache)
       if (this._byLayerCache[ln].length > 0) return true;
-    for (const vpc of this._viewportClips!) {
+    for (const vpc of this._viewportClips || []) {
       const r = vpc.rect;
       if (!r) continue;
       for (const ln in vpc.layerCache) {
@@ -1113,7 +1113,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.103】CADの等幅組版判定。全角(CJK・かな・全角英数・全角記号)は
   // 文字高と同じ幅、それ以外(半角英数記号・半角カナ)は文字高の半分を占める。
   static isFullWidthChar(ch: string) {
-    const c = ch.codePointAt(0)!;
+    const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
     return (c >= 0x1100 && c <= 0x115F) ||
       (c >= 0x2E80 && c <= 0x303E) ||
@@ -1558,12 +1558,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // これが斜めの「矢印のような」余計な線として見えていた。延長線・寸法線・
         // 矢印(開いた山形)を正しく再現する。
         this.renderDimensionFromPoints(ent);
-        if (ent.dimensionText()) {
+        const tm = ent.textMidpoint();
+        if (ent.dimensionText() && tm) {   // 【変更 0.388】文字の位置の無い寸法は、寸法の文字を描かない
           // 【修正 v0.89】font を指定していなかったため、直前に描いた図形の
           // フォントサイズをそのまま引き継いで寸法値が極端に大きく/小さく
           // 表示されることがあった。また textAlign を save/restore の外で
           // 変更しており、以降の描画に状態が漏れていた。
-          const b = this.toScreen(ent.textMidpoint()!.x, ent.textMidpoint()!.y);
+          const b = this.toScreen(tm.x, tm.y);
           // 【修正 0.103】SXFが実際に持っている文字高を最優先で使う。
           // 従来の「寸法線中点と文字位置の距離×0.7」という推定は、文字を
           // 寸法線から離して配置する図面で桁違いに大きな文字を生んでいた
@@ -1574,7 +1575,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
             fs = Math.max(this._minFontPx(1), ent.txtH * this.view.scale);
           } else {
             const dp = ent.definitionPoint();
-            const off = dp ? Math.max(Math.abs(ent.textMidpoint()!.y - dp.y), Math.abs(ent.textMidpoint()!.x - dp.x)) : 0;
+            const off = dp ? Math.max(Math.abs(tm.y - dp.y), Math.abs(tm.x - dp.x)) : 0;
             fs = Math.max(this._minFontPx(8), (off > 0.001 ? off * 0.7 : 2.5) * this.view.scale);
           }
           ctx.save();

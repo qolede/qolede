@@ -13,29 +13,34 @@ import { StatusBar } from './18-nav-status';
 export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; }
 export const CadLayerSource = {
   infos() {
-    return window.currentCadRenderer!.layerInfo().map(i => ({
+    const r = window.currentCadRenderer;
+    if (!r) return [];
+    return r.layerInfo().map(i => ({
       key: i.name, name: i.name, visible: i.visible, count: i.count,
       hex: (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff'
     }));
   },
-  setVisible(key: string, on: boolean) { window.currentCadRenderer!.setLayerVisible(key, on); },
+  setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setLayerVisible(key, on); },
   setAll(on: boolean, onlyKey?: string) {
-    if (onlyKey !== undefined) window.currentCadRenderer!.setAllLayersVisible(false, onlyKey);
-    else window.currentCadRenderer!.setAllLayersVisible(on);
+    const r = window.currentCadRenderer;
+    if (!r) return;
+    if (onlyKey !== undefined) r.setAllLayersVisible(false, onlyKey);
+    else r.setAllLayersVisible(on);
   },
   invert() {
-    const r = window.currentCadRenderer!;
+    const r = window.currentCadRenderer;
+    if (!r) return;
     for (const i of r.layerInfo()) r.doc.ensureLayer(i.name).visible = !i.visible;
     r.draw();
   }
 };
 export const LayerPanel = {
-  el: null as HTMLElement | null,
+  // 【変更 0.388】レイヤーの欄は使うときに引く
+  get el() { return pageEl('overlay-layers'); },
   open: false,
   init() {
-    LayerPanel.el = document.getElementById('overlay-layers');
-    LayerPanel.el!.addEventListener('click', LayerPanel._onClick);
-    LayerPanel.el!.addEventListener('change', LayerPanel._onChange);
+    LayerPanel.el.addEventListener('click', LayerPanel._onClick);
+    LayerPanel.el.addEventListener('change', LayerPanel._onChange);
   },
   src() {
     if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return CadLayerSource;
@@ -49,7 +54,7 @@ export const LayerPanel = {
     if (!LayerPanel.available()) return;
     LayerPanel.open = !LayerPanel.open;
     LayerPanel.render();
-    LayerPanel.el!.classList.toggle('show', LayerPanel.open);
+    LayerPanel.el.classList.toggle('show', LayerPanel.open);
     pageEl('layer-toggle-btn').classList.toggle('active', LayerPanel.open);
   },
   hide() {
@@ -111,7 +116,7 @@ export const LayerPanel = {
     if (!item || (e.target as HTMLInputElement).type !== 'checkbox') return;
     const src = LayerPanel.src();
     if (!src) return;
-    src.setVisible(item.dataset.layer!, (e.target as HTMLInputElement).checked);
+    if (item.dataset.layer) src.setVisible(item.dataset.layer, (e.target as HTMLInputElement).checked);
     LayerPanel.render();
   }
 };
@@ -152,12 +157,11 @@ export function currentViewKind() {
 // =================================================================================================
 export const PageBar = {
   el: null as HTMLElement | null,
-  sel: null as HTMLSelectElement | null,
+  get sel() { return pageEl<HTMLSelectElement>('page-select'); },   // 【変更 0.388】使うときに引く
   src: null as PageSource | null,
   _built: null as string | null,
   init() {
     PageBar.el = document.getElementById('page-bar');
-    PageBar.sel = document.getElementById('page-select') as HTMLSelectElement;
     const jump = (pick: (s: PageSource) => number) => () => {
       const s = PageBar.src;
       if (s) s.go(pick(s));
@@ -168,7 +172,7 @@ export const PageBar = {
     pageEl('page-last').onclick = jump(s => s.count() - 1);
     PageBar.sel.addEventListener('change', () => {
       const s = PageBar.src;
-      if (s) s.go(parseInt(PageBar.sel!.value, 10));
+      if (s) s.go(parseInt(PageBar.sel.value, 10));
     });
   },
   attach(src: PageSource) {
@@ -191,12 +195,12 @@ export const PageBar = {
     for (let i = 0; i < n; i++) labels.push(String(s.label(i)));
     const key = labels.join('');
     if (PageBar._built !== key) {
-      PageBar.sel!.innerHTML = labels
+      PageBar.sel.innerHTML = labels
         .map((t, i) => '<option value="' + i + '">' + escapeHtml(t) + '</option>').join('');
       PageBar._built = key;
     }
     const idx = Math.max(0, Math.min(n - 1, s.index()));
-    PageBar.sel!.value = String(idx);
+    PageBar.sel.value = String(idx);
     // 【追加 0.202】ファイルの位置と見分けがつくよう、「ページ」「シート」と総数を添える
     const kindEl = document.getElementById('page-kind'), totalEl = document.getElementById('page-total');
     if (kindEl) {

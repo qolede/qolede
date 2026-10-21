@@ -1,3 +1,4 @@
+import { must } from './00-prelude';
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl } from './02-app-state';
@@ -61,7 +62,8 @@ export async function processThumbQueue() {
   const generation = AppState.datasetGeneration;
   try {
   while (generation === AppState.datasetGeneration && AppState.thumbQueue.length > 0 && !AppState.isThumbPaused) {
-    const task = AppState.thumbQueue.shift()!;
+    const task = AppState.thumbQueue.shift();
+    if (!task) break;
     // 【修正 0.107】別のフォルダへ移ると一覧の DOM は作り直されるが、
     // 積んであったサムネイル生成の予約はそのまま実行され続けていた。
     // 画面に無いキャンバスのために CAD を解析して描くのは丸ごと無駄で、
@@ -86,8 +88,8 @@ export async function processThumbQueue() {
         await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'text') {     // 【追加 0.183】
         await TextThumb.render(task.fileData, task.canvas, px, stale);
-      } else if (task.fileData.file && task.fileData.file.name.toLowerCase().endsWith('.pdf')) {
-        await renderPdfThumbnail(task.url!, task.canvas, px, stale);
+      } else if (task.fileData.file && task.fileData.file.name.toLowerCase().endsWith('.pdf') && task.url) {
+        await renderPdfThumbnail(task.url, task.canvas, px, stale);
       }
     } catch (err) {
       console.error('サムネイル生成エラー:', err);
@@ -144,7 +146,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (!fileData || !fileData.file) return;
       const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(fileData.file);   // 【変更 0.181・0.183】
       if (el.tagName.toLowerCase() === 'img') {
-        const ext = fileData.name.split('.').pop()!.toLowerCase();
+        const ext = (fileData.name.split('.').pop() || '').toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
         if (ext === 'tif' || ext === 'tiff') {
           revokePreviewUrl(url);
@@ -390,7 +392,7 @@ export const TextThumb = {
       const k = size / Math.max(UW, UH);
       canvas.width = Math.max(1, Math.round(UW * k));
       canvas.height = Math.max(1, Math.round(UH * k));
-      const ctx = canvas.getContext('2d')!;
+      const ctx = must(canvas.getContext('2d'), '描画の canvas');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -600,7 +602,7 @@ export const OfficeThumb = {
   libMissing: false,         // ライブラリのフォルダが無かった (以後は試さない)
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
   icon(file: File | null) {
-    const e = (file && file.name ? file.name.split('.').pop()! : '').toLowerCase();
+    const e = (file && file.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
     return /^x/.test(e) ? '📗' : (/^p/.test(e) ? '📙' : '📘');
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
@@ -736,7 +738,7 @@ export const OfficeThumb = {
         const cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.min(o.naturalWidth || 1, 800));
         cv.height = Math.max(1, Math.round(cv.width * (o.naturalHeight || 1) / (o.naturalWidth || 1)));
-        cv.getContext('2d')!.drawImage(o, 0, 0, cv.width, cv.height);
+        must(cv.getContext('2d'), '描画の canvas').drawImage(o, 0, 0, cv.width, cv.height);
         c.setAttribute('src', cv.toDataURL('image/png'));
       } catch (e) { c.removeAttribute('src'); }
     }
@@ -761,7 +763,7 @@ export const OfficeThumb = {
       const out = document.createElement('canvas');
       out.width = Math.max(1, Math.round(w * k));
       out.height = Math.max(1, Math.round(h * k));
-      const ctx = out.getContext('2d')!;
+      const ctx = must(out.getContext('2d'), '描画の canvas');
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, out.width, out.height);
       ctx.imageSmoothingQuality = 'high';
@@ -778,7 +780,7 @@ export const OfficeThumb = {
     const k = Math.min(px / sw, px / sh, 1);
     canvas.width = Math.max(1, Math.round(sw * k));
     canvas.height = Math.max(1, Math.round(sh * k));
-    const ctx = canvas.getContext('2d')!;
+    const ctx = must(canvas.getContext('2d'), '描画の canvas');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = 'high';
@@ -830,7 +832,8 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
     OfficeThumb.cache.delete(file);
     OfficeThumb.cache.set(file, { px: size, canvas: keep });
     while (OfficeThumb.cache.size > OfficeThumb.CACHE_MAX) {
-      const oldest = OfficeThumb.cache.keys().next().value!;
+      const oldest = OfficeThumb.cache.keys().next().value;
+      if (!oldest) break;
       const o = OfficeThumb.cache.get(oldest);
       OfficeThumb.cache.delete(oldest);
       if (o && o.canvas) { o.canvas.width = 0; o.canvas.height = 0; }

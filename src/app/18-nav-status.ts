@@ -20,7 +20,7 @@ export function parentFolderId(id: string): string | null {
   // 【修正 0.103】まず表示中のツリーの親子関係を見る。ツリーに無い
   // (=表示対象外の)ものだけ、従来どおり id 文字列から推測する。
   if (TreeMode.parentIds && TreeMode.parentIds.has(id)) {
-    return TreeMode.parentIds.get(id)!;
+    return TreeMode.parentIds.get(id) ?? null;
   }
   const i = id.lastIndexOf('/');
   return i > 0 ? id.slice(0, i) : 'root';
@@ -28,7 +28,7 @@ export function parentFolderId(id: string): string | null {
 
 export function goToId(id: string) {
   if (!id) return;
-  const idx = AppState.fileIdMap.has(id) ? AppState.fileIdMap.get(id)! : -1;
+  const idx = AppState.fileIdMap.get(id) ?? -1;
   if (idx >= 0) showPreview(idx);
 }
 

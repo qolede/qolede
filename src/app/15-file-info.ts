@@ -29,7 +29,7 @@ export const FileInfo = {
     if (c.jtdSheets && c.jtdSheets.length > 1) {   // 【追加 0.253】シート
       const k = c.jtdCurrent || 0;
       html += FileInfo.row('シート', c.jtdSheets.length + ' 枚中 ' + (k + 1) + ' 枚目「' + c.jtdSheets[k] + '」' +
-        (k === c.jtdActive ? ' (一太郎で開いたときのシート)' : ' (一太郎で開いたときは ' + (c.jtdActive! + 1) + ' 枚目「' + c.jtdSheets[c.jtdActive!] + '」)'));
+        (k === c.jtdActive ? ' (一太郎で開いたときのシート)' : ' (一太郎で開いたときは ' + ((c.jtdActive || 0) + 1) + ' 枚目「' + c.jtdSheets[c.jtdActive || 0] + '」)'));
     }
     if (c.stats) {   // 【追加 0.249】jtdviewer.html の「文書の情報」に合わせる
       const st = c.stats, nf = (v: unknown) => Number(v || 0).toLocaleString('ja-JP');
@@ -344,7 +344,8 @@ export const FileInfo = {
   async pixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     if (!fileData || !fileData.file) return null;
     const key = fileData.file;
-    if (FileInfo._pxCache.has(key)) return FileInfo._pxCache.get(key)!;
+    const hit = FileInfo._pxCache.get(key);
+    if (hit !== undefined) return hit;
     let r: { w: number; h: number } | null = null;
     try {
       r = await FileInfo._readPixelSize(fileData);
@@ -656,7 +657,7 @@ export const Svgz = {
     p = Svgz._toSvg(file);
     if (remember) {
       Svgz.cache.set(file, p);
-      while (Svgz.cache.size > Svgz.CACHE_MAX) Svgz.cache.delete(Svgz.cache.keys().next().value!);
+      for (const k of Svgz.cache.keys()) { if (Svgz.cache.size <= Svgz.CACHE_MAX) break; Svgz.cache.delete(k); }
       // 【変更 0.257】失敗も覚える (0251 の N1)。0.256 は失敗を外していたので、閲覧・属性・信憑性確認がそれぞれ
       // 展開し直した。覚えるのは 3 件までなので増えない
       p.catch(() => {});
@@ -748,7 +749,7 @@ export const SvgLayers = {
     SvgLayers.img = null;
   },
   isSvgFile(fileData: FileRec) {
-    const ext = String(fileData.name || '').split('.').pop()!.toLowerCase();
+    const ext = (String(fileData.name || '').split('.').pop() || '').toLowerCase();
     return ext === 'svg' || ext === 'svgz';   // 【変更 0.250】svgz (load は gzip を展開して読む)
   },
   // 写真・電子小黒板・注釈のどれらしいか (名前・id・class から)
@@ -817,7 +818,7 @@ export const SvgLayers = {
       L.origVis = L.el.map(x => x.getAttribute('visibility'));
     });
     // 名前の無い一番下の画像は写真とみなす (写真の上に黒板・注釈を重ねる形のため)
-    if (out.length >= 2 && !out[0].loose && !out[0].kind && /^画像 /.test(out[0].name!)) { out[0].kind = '写真'; out[0].name = '写真'; }
+    if (out.length >= 2 && !out[0].loose && !out[0].kind && /^画像 /.test(out[0].name || '')) { out[0].kind = '写真'; out[0].name = '写真'; }
     // 同じ名前が並ぶと区別できないので番号を付ける
     const seen = new Map();
     for (const L of out) seen.set(L.name, (seen.get(L.name) || 0) + 1);
@@ -936,11 +937,13 @@ export const SvgLayers = {
     L.el.forEach((x, i) => {
       const strip = (s: string | null) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')
         .replace(/(^|;)\s*visibility\s*:\s*hidden\s*(!important)?\s*(?=;|$)/gi, '$1').replace(/^[;\s]+|[;\s]+$/g, '');
-      const base = strip(L.origStyle![i]);
+      const os = L.origStyle || [], od = L.origDisplay || [], ov = L.origVis || [];
+      const base = strip(os[i]);
       if (L.visible) {
         if (base) x.setAttribute('style', base); else x.removeAttribute('style');
-        if (L.origDisplay![i] && L.origDisplay![i] !== 'none') x.setAttribute('display', L.origDisplay![i]); else x.removeAttribute('display');
-        if (L.origVis![i] && L.origVis![i] !== 'hidden') x.setAttribute('visibility', L.origVis![i]); else x.removeAttribute('visibility');
+        const d = od[i], v = ov[i];
+        if (d && d !== 'none') x.setAttribute('display', d); else x.removeAttribute('display');
+        if (v && v !== 'hidden') x.setAttribute('visibility', v); else x.removeAttribute('visibility');
       } else {
         x.setAttribute('style', (base ? base + ';' : '') + 'display:none');
       }
