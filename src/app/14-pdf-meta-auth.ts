@@ -42,7 +42,7 @@ interface JpegApp { m: number; seg: Uint8Array; }
 export const NativePdf = {
   timer: null as ReturnType<typeof setTimeout> | null, WAIT_MS: 3000, CONFIRM_MS: 500, MAX_WAIT_MS: 30000,
   stop() {
-    clearTimeout(NativePdf.timer!);
+    clearTimeout(NativePdf.timer);
     NativePdf.timer = null;
     document.getElementById('native-pdf-help')!.hidden = true;
   },

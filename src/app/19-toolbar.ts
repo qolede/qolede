@@ -76,13 +76,13 @@ export function initToolbar() {
   const runDebounced = () => {
     if (composing) return;
     sc.style.display = si.value.length > 0 ? 'block' : 'none';
-    clearTimeout(filterTimer!);
+    clearTimeout(filterTimer);
     filterTimer = setTimeout(() => { if (TreeView.rootEl) TreeView.filter(si.value); }, 150);
   };
   si.addEventListener('compositionstart', () => { composing = true; });
-  si.addEventListener('compositionend', () => { composing = false; clearTimeout(filterTimer!); run(); });
+  si.addEventListener('compositionend', () => { composing = false; clearTimeout(filterTimer); run(); });
   si.addEventListener('input', runDebounced);
-  sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer!); run(); si.focus(); });
+  sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer); run(); si.focus(); });
   // ボタン本来のEnter/Space操作を、閲覧用ショートカットへ渡さない。
   sc.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();

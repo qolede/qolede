@@ -43,3 +43,7 @@ declare module 'markdown-it-footnote' { const footnote: any; export default foot
 
 // 本体が window に載せる関数 (0.299)。起動画面のスクリプトの版番号 (APP_VERSION・APP_UPDATED) は app-version.d.ts (0.363)
 declare function jumpToFileName(fileName: string): void;
+
+// 【追加 0.370】clearTimeout・clearInterval は null も受ける (ブラウザは何もしない)。タイマーの控えを「無いときは null」にしているため
+declare function clearTimeout(id: number | null | undefined): void;
+declare function clearInterval(id: number | null | undefined): void;

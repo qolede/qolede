@@ -745,7 +745,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   const attrToken = ++AppState.attrToken;
   cancelCadParse('preview');   // 【追加 0.212】前の図面の解析を止める (コードレビュー_0209 の M1)
   PdfFocus.handed = false;
-  clearTimeout(PdfFocus.timer!);
+  clearTimeout(PdfFocus.timer);
   const fileData = AppState.files[index];
   PageBar.hide();
   LayerPanel.hide();

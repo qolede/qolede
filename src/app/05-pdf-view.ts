@@ -137,8 +137,8 @@ export const PdfPane = {
     PdfPane.endDrag();
     clearTimeout(PdfPane.zoomTimer);
     clearTimeout(PdfPane.resizeTimer);
-    PdfPane.host.style.display = 'none';
-    document.getElementById('pdf-native').removeAttribute('href');
+    PdfPane.host!.style.display = 'none';
+    document.getElementById('pdf-native')!.removeAttribute('href');
     if (s && s.buf && s.buf.canvas) { s.buf.canvas.width = s.buf.canvas.height = 0; s.buf = null; }   // 0.235
     if (!s || s.closed) return;
     s.closed = true;
@@ -158,8 +158,8 @@ export const PdfPane = {
   dropView() {
     const v = PdfPane.view;
     PdfPane.view = null;
-    if (v) { try { v.ro.disconnect(); } catch (e) {} v.canvas.width = v.canvas.height = 0; }
-    PdfPane.stage.replaceChildren();
+    if (v) { try { v.ro!.disconnect(); } catch (e) {} v.canvas.width = v.canvas.height = 0; }
+    PdfPane.stage!.replaceChildren();
   },
   // 表示用の canvas を用意し、画面の画素数が分かるまで待つ (最初の ResizeObserver の知らせ)
   ensureView() {
@@ -169,9 +169,9 @@ export const PdfPane = {
     const c = document.createElement('canvas');
     c.setAttribute('role', 'img');
     c.setAttribute('aria-label', 'PDF');
-    PdfPane.stage.replaceChildren(c);
-    v = PdfPane.view = { canvas: c, ctx: c.getContext('2d'), cssW: 0, cssH: 0, dev: null, ro: null, ready: null };
-    let first: (v?: unknown) => void = null;
+    PdfPane.stage!.replaceChildren(c);
+    v = PdfPane.view = { canvas: c, ctx: c.getContext('2d')!, cssW: 0, cssH: 0, dev: null, ro: null, ready: null };
+    let first: ((v?: unknown) => void) | null = null;
     v.ready = new Promise(res => { first = res; setTimeout(res, 250); });
     const onSize = (entries: ResizeObserverEntry[]) => {
       const e = entries[entries.length - 1];
@@ -180,7 +180,7 @@ export const PdfPane = {
       v.dev = d ? { w: d.inlineSize, h: d.blockSize, cssW: r.width, cssH: r.height } : null;
       const before = { w: v.cssW, h: v.cssH, dw: c.width, dh: c.height };
       PdfPane.syncView();
-      first();
+      first!();
       const s = PdfPane.session;
       if (!s || !s.pdf || !PdfPane.current(s) || PdfPane.view !== v) return;
       if (before.dw === c.width && before.dh === c.height && before.w === v.cssW && before.h === v.cssH) return;
@@ -303,7 +303,7 @@ export const PdfPane = {
     let covered = exact;
     if (exact) {
       const vis = PdfPane.visible(g);
-      covered = !vis || (b.x <= vis.x && b.y <= vis.y && b.x + b.w >= vis.x1 && b.y + b.h >= vis.y1);
+      covered = !vis || (b!.x <= vis.x && b!.y <= vis.y && b!.x + b!.w >= vis.x1 && b!.y + b!.h >= vis.y1);
     } else if (!PdfPane.visible(g)) covered = true;
     // 【変更 0.239】失敗したのと全く同じ頼み方になるときだけ頼まない (R2)。動かせば 1 回だけ試す
     // 【追加 0.240】安全網: 自動の描き直しが続けて 3 回失敗したら、利用者が操作するまで頼まない
@@ -313,15 +313,15 @@ export const PdfPane = {
     if (!covered && s.failed && s.failed.index === s.requestedIndex) {
       if (s.failed.phase === 'page') return;
       const next = PdfPane.plan(s, s.base);
-      if (next.region && PdfPane.requestKey(s.requestedIndex, next.g, rot, next.region) === s.failed.key) return;
+      if (next.region && PdfPane.requestKey(s.requestedIndex, next.g!, rot, next.region) === s.failed.key) return;
     }
     if (!covered) PdfPane.schedule(s);
   },
   // 【追加 0.239】描画の頼み方の見分け (ページ・ページの画素数・向き・描く四角)
   // 【追加 0.240】次に頼む描画 (合わせ倍率・ページの置き方・描く四角)。render() と paint() で共用する
   plan(s: PdfSession, base: { width: number; height: number }) {
-    const w = Math.max(100, PdfPane.stage.clientWidth - 32);
-    const h = Math.max(100, PdfPane.stage.clientHeight - 32);
+    const w = Math.max(100, PdfPane.stage!.clientWidth - 32);
+    const h = Math.max(100, PdfPane.stage!.clientHeight - 32);
     const odd = (s.rot || 0) % 180 !== 0;
     const bw = odd ? base.height : base.width, bh = odd ? base.width : base.height;
     const fitScale = s.fitMode ? (s.fitMode === 'width' ? w / bw :
@@ -348,8 +348,8 @@ export const PdfPane = {
     if (error && error.name !== 'PasswordCancelledError' &&
         PdfDisplay.fallback('native', s.token, 'PDFiumで表示できませんでした: ' + why)) return;
     PageBar.hide();
-    PdfPane.host.classList.add('pdf-notice');
-    PdfPane.note.textContent = 'PDFを表示できませんでした。' + why +
+    PdfPane.host!.classList.add('pdf-notice');
+    PdfPane.note!.textContent = 'PDFを表示できませんでした。' + why +
       (PdfDisplay.nativeAvailable()
         ? ' ツールバーで表示方式を選び直すか、標準PDFビューワで開いてください。'
         : ' この環境では標準PDFビューワも無効です。');
@@ -363,12 +363,12 @@ export const PdfPane = {
       openOperation: null, renderOperation: null, shown: false, pageError: null,
       clearPageErrorOnSuccess: false };
     PdfPane.session = s;
-    PdfPane.host.style.display = 'flex';
-    PdfPane.host.classList.add('pdf-notice');
-    PdfPane.note.textContent = 'PDFを読み込み中…';
+    PdfPane.host!.style.display = 'flex';
+    PdfPane.host!.classList.add('pdf-notice');
+    PdfPane.note!.textContent = 'PDFを読み込み中…';
     const nativeLink = document.getElementById('pdf-native') as HTMLAnchorElement;
     nativeLink.hidden = !PdfDisplay.nativeAvailable();
-    if (!nativeLink.hidden) nativeLink.href = AppState.previewUrl;
+    if (!nativeLink.hidden) nativeLink.href = AppState.previewUrl!;
     const url = AppState.previewUrl;
     const operation = s.openOperation = PdfAsync.operation(PdfAsync.OPEN_MS,
       'PDFの読み込みが30秒以内に終わりませんでした。');
@@ -444,8 +444,8 @@ export const PdfPane = {
       const operation = s.renderOperation = PdfAsync.operation(PdfAsync.RENDER_MS,
         'PDFページの描画が30秒以内に終わりませんでした。');
       try {
-        PdfPane.host.classList.add('pdf-notice');
-        PdfPane.note.textContent = retainedError || 'ページを描画中…';
+        PdfPane.host!.classList.add('pdf-notice');
+        PdfPane.note!.textContent = retainedError || 'ページを描画中…';
         page = await operation.wait(s.pdf.getPage(index + 1));
         operation.check();
         if (stale()) return;
@@ -468,20 +468,20 @@ export const PdfPane = {
         // 【変更 0.239】今の位置 (s.tx・s.ty) で計算する。0.235 は合わせ表示のとき 0 に置き換えていたので、
         // 合わせ表示のままドラッグすると動かす前の真ん中を描き続けた (コードレビュー_0235 の R1)。
         // 真ん中に戻すのは fit() が合わせ直すときだけ
-        if (region) failed = ({ phase: 'region', index, key: PdfPane.requestKey(index, g, s.rot || 0, region) } as any);
+        if (region) failed = ({ phase: 'region', index, key: PdfPane.requestKey(index, g!, s.rot || 0, region) } as any);
         if (region) {
           canvas = document.createElement('canvas');
           canvas.width = region.w;
           canvas.height = region.h;
           renderTask = s.renderTask = page.renderRegion({ canvasContext: canvas.getContext('2d'),
             x: region.x, y: region.y, width: region.w, height: region.h,
-            pageWidth: g.pw, pageHeight: g.ph, rotate: (s.rot || 0) / 90 });
+            pageWidth: g!.pw, pageHeight: g!.ph, rotate: (s.rot || 0) / 90 });
           await operation.wait(renderTask.promise);
           operation.check();
           if (stale()) return;
         }
         if (s.buf && s.buf.canvas && s.buf.canvas !== canvas) s.buf.canvas.width = s.buf.canvas.height = 0;
-        s.buf = { canvas: region ? canvas : null, x: region ? region.x : 0, y: region ? region.y : 0,
+        s.buf = { canvas: region ? canvas! : null, x: region ? region.x : 0, y: region ? region.y : 0,
           w: region ? region.w : 0, h: region ? region.h : 0, pw: g ? g.pw : 0, ph: g ? g.ph : 0, rot: s.rot || 0 };
         s.base = { width: base.width, height: base.height };
         s.failed = null;
@@ -497,9 +497,9 @@ export const PdfPane = {
         // 自動の描き直しでは、読まれる前に失敗の案内を消さない。
         s.pageError = retainedError || null;
         s.clearPageErrorOnSuccess = false;
-        PdfPane.host.classList.toggle('pdf-notice', !!s.pageError);
+        PdfPane.host!.classList.toggle('pdf-notice', !!s.pageError);
         PdfPane.applyTransform(s);
-        PdfPane.note.textContent = s.pageError || (index + 1) + ' / ' + s.pdf.numPages + ' ページ · ' + Math.round(s.scale * 100) + '%';
+        PdfPane.note!.textContent = s.pageError || (index + 1) + ' / ' + s.pdf.numPages + ' ページ · ' + Math.round(s.scale * 100) + '%';
         if (!s.pageSource) s.pageSource = { count: () => s.pdf ? s.pdf.numPages : 0,
           index: () => s.index, label: (i: number) => (i + 1) + ' ページ',
           go: (i: number) => { if (PdfPane.current(s) && s.pdf && i >= 0 && i < s.pdf.numPages) PdfPane.render(s, i); } };
@@ -533,8 +533,8 @@ export const PdfPane = {
           PdfPane.applyTransform(s);
           s.pageError = (index + 1) + ' ページを表示できませんでした。' +
             (err && err.message ? err.message : '') + ' 表示中は ' + (s.index + 1) + ' ページです。';
-          PdfPane.host.classList.add('pdf-notice');
-          PdfPane.note.textContent = s.pageError;
+          PdfPane.host!.classList.add('pdf-notice');
+          PdfPane.note!.textContent = s.pageError;
           console.error('PDF page:', err);
         }
       } finally {
@@ -577,8 +577,8 @@ export const PdfPane = {
   endDrag() {
     const drag = PdfPane.drag;
     PdfPane.drag = null;
-    PdfPane.stage.classList.remove('is-dragging');
-    if (drag && PdfPane.stage.hasPointerCapture(drag.id)) PdfPane.stage.releasePointerCapture(drag.id);
+    PdfPane.stage!.classList.remove('is-dragging');
+    if (drag && PdfPane.stage!.hasPointerCapture(drag.id)) PdfPane.stage!.releasePointerCapture(drag.id);
   },
   zoom(factor: number, x = 0, y = 0) {
     const s = PdfPane.session;
@@ -612,7 +612,7 @@ export const pdfResizeObserver = new ResizeObserver(() => {
 
 export const PdfFocus = {
   handed: false, timer: null as ReturnType<typeof setTimeout> | null, steals: 0, since: 0,
-  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && document.getElementById('view-native').style.display === 'flex'; },
+  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && document.getElementById('view-native')!.style.display === 'flex'; },
   reclaim() {
     if (!PdfFocus.enabled() || PdfFocus.handed || !document.hasFocus()) return;
     const frame = document.getElementById('view-doc');
@@ -620,8 +620,8 @@ export const PdfFocus = {
     const now = Date.now();
     if (now - PdfFocus.since >= 1000) { PdfFocus.since = now; PdfFocus.steals = 0; }
     if (++PdfFocus.steals > 5) return;
-    frame.blur();
-    const pane = document.getElementById('content-pane');
+    frame!.blur();
+    const pane = document.getElementById('content-pane')!;
     pane.setAttribute('tabindex', '-1'); pane.focus({ preventScroll: true });
   },
   schedule() { clearTimeout(PdfFocus.timer); PdfFocus.timer = setTimeout(PdfFocus.reclaim, 0); }
@@ -655,14 +655,14 @@ export const PdfDisplay = {
     PdfDisplay.attempt = inherited && inherited.file === fileData.file
       ? inherited : { file: fileData.file, tried: new Set() };
     PdfDisplay.activeMode = options.pdfMode || PdfDisplay.mode;
-    PdfDisplay.attempt.tried.add(PdfDisplay.activeMode);
+    PdfDisplay.attempt!.tried.add(PdfDisplay.activeMode!);
   },
   update() {
     const visible = PdfDisplay.isPdf(AppState.files[AppState.currentIndex]);
     const mode = PdfDisplay.activeMode || PdfDisplay.mode;
-    document.getElementById('tb-pdf-mode').hidden = !visible;
-    document.getElementById('tb-pdf-js').setAttribute('aria-pressed', String(mode === 'pdfjs'));
-    document.getElementById('tb-pdf-native').setAttribute('aria-pressed', String(mode === 'native'));
+    document.getElementById('tb-pdf-mode')!.hidden = !visible;
+    document.getElementById('tb-pdf-js')!.setAttribute('aria-pressed', String(mode === 'pdfjs'));
+    document.getElementById('tb-pdf-native')!.setAttribute('aria-pressed', String(mode === 'native'));
   },
   select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;

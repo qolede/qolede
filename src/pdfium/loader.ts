@@ -119,7 +119,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   function watch() {
     if (watchTimer) return;
     watchTimer = setInterval(() => {
-      if (!worker || pending.size === 0) { clearInterval(watchTimer!); watchTimer = null; return; }
+      if (!worker || pending.size === 0) { clearInterval(watchTimer); watchTimer = null; return; }
       const first = pending.values().next().value;
       if (Date.now() - lastHeard < (first!.cmd === 'init' ? INIT_HANG_MS : HANG_MS)) return;
       hang();
