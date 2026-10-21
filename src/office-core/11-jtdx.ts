@@ -626,7 +626,9 @@ export const JtdX = (() => {
         if (g) { if (g.f[1] != null) s.paper[0] = g.f[1]; if (g.f[2] != null) s.paper[1] = g.f[2]; }
       } else if (tag === 0x1002) {
         const g1 = group(p, 0, [0, 0, 0, 0, 2, 0, 0, 2]);
-        const g2 = g1 && group(p, g1.next, [1, 0, 0, 2, 2, 2, 2, 2]);
+        // 【変更 0.396】2 つ目のマスクのビット 2 は 2 バイト (値は 500 だけ。意味は分からないので使わない)。0.395 までは幅が分からず、
+        // ビット 2 の立つ文書 (Z の 1,511 文書のうち 83) は余白・段組を読まず 30 mm・1 段にしていた。analysis_result/z_drive/round42
+        const g2 = g1 && group(p, g1.next, [1, 0, 2, 2, 2, 2, 2, 2]);
         if (g2) {
           for (let k = 0; k < 4; k++) if (g2.f[3 + k] != null) s.margins[k] = g2.f[3 + k];
           if (g2.f[7] != null) s.colGap = g2.f[7];   // 【追加 0.273】段の間 (1/100 mm)
