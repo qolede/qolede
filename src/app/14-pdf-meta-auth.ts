@@ -547,6 +547,7 @@ export const PhotoAuth = {
 // 【追加 0.197】信憑性確認・改ざん検知の一覧 (読み込んだ成果品の JPEG・SVG をまとめて調べる)
 export const AuthList = {
   el: null as HTMLElement | null, rows: [] as AuthRow[], running: 0, ngOnly: false,
+  PARALLEL: 4,   // 【追加 0.393】同時に調べる枚数
   isOpen() { return !!AuthList.el && AuthList.el.style.display === 'flex'; },
   toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
   hide() { if (AuthList.el) AuthList.el.style.display = 'none'; AuthList.running++; },
@@ -646,14 +647,22 @@ export const AuthList = {
     AuthList.rows = list.map(t => ({ idx: t.idx, path: t.path, r: PhotoAuth.cache.get(fileOf(t.fd)) || null, file: fileOf(t.fd),
       sec: t.sec, heads: t.heads, title: t.title }));   // 【変更 0.241】分類の見出し・写真タイトル
     AuthList.render();
-    for (let i = 0; i < AuthList.rows.length; i++) {
-      if (my !== AuthList.running) return;
-      const row = AuthList.rows[i];
-      if (!row.r) {
+    // 【変更 0.393】PARALLEL 枚ずつ並べて調べる (0.392 までは 1 枚ずつ)。ファイルを読む・JPEG の区画をたどる・
+    // ハッシュを計る (crypto.subtle は画面の外で動く) を重ねられるので速くなる
+    const rows = AuthList.rows;
+    let next = 0, last = performance.now();
+    const runner = async () => {
+      while (my === AuthList.running) {
+        const i = next++;
+        if (i >= rows.length) return;
+        const row = rows[i];
+        if (row.r) continue;
         row.r = await PhotoAuth.check(row.file);
-        if (i % 10 === 9 || i === AuthList.rows.length - 1) AuthList.render();
+        // 一覧の表は全部を組み直すので、組み直しは 0.5 秒に 1 回まで (0.392 までは 10 枚ごと。553 枚で 55 回組み直していた)
+        if (performance.now() - last > 500 && my === AuthList.running) { AuthList.render(); last = performance.now(); }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: AuthList.PARALLEL }, runner));
     if (my === AuthList.running) AuthList.render();
   },
   render() {
