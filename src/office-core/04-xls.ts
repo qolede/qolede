@@ -91,7 +91,7 @@ export const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 【�
 export function decodeBiffChars(u8: Uint8Array, p: number, n: number, high: number) {
   if (high) return UTF16.decode(u8.subarray(p, p + n * 2));
   let s = '';
-  for (let i = 0; i < n; i += 4096) s += String.fromCharCode.apply(null, u8.subarray(p + i, p + Math.min(n, i + 4096)));
+  for (let i = 0; i < n; i += 4096) s += String.fromCharCode.apply(null, u8.subarray(p + i, p + Math.min(n, i + 4096)) as unknown as number[]);
   return s;
 }
 // XLUnicodeString (長さ 2 バイト) / ShortXLUnicodeString (長さ 1 バイト)

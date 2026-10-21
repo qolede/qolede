@@ -683,10 +683,10 @@ TreeAuth.init();
 
 // ---- 22-wiring.js から ------------------------------------------------------------------------
 if (folderAttrContainer) {
-  folderAttrContainer.addEventListener('click', handleDynamicClicks);
+  folderAttrContainer.addEventListener('click', handleDynamicClicks as EventListener);
 }
 if (overlayAttr) {
-  overlayAttr.addEventListener('click', handleDynamicClicks);
+  overlayAttr.addEventListener('click', handleDynamicClicks as EventListener);
 }
 // =================================================================================================
 // === 外から呼ぶ必要のあるものだけを EDelivViewer に載せる ===

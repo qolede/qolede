@@ -1,4 +1,6 @@
-// 型を書き終えたファイルを、厳しい検査 (--noImplicitAny: 型の書かれていない引数・変数を許さない) で見張る (0.309 で作った)。
+// 型を書き終えたファイルを、厳しい検査で見張る (0.309 で作った)。
+// 【変更 0.353】tsconfig.json を strict にした (null の検査 strictNullChecks だけは外してある)。ここでは null の検査
+// (--strictNullChecks: null・undefined かもしれない値をそのまま使うことを許さない) を足して、済んだファイルを見張る。
 //   node tools/strict-check.mjs            (strict-files.json に載っているファイルだけの指摘を出す。0 件でなければ終了コード 1)
 //   node tools/strict-check.mjs --all      (すべてのファイルの件数。次にどれを詰めるか決めるとき)
 // 型を書き終えたファイルは strict-files.json に足す。npm run typecheck の中でも走る。
@@ -9,7 +11,7 @@ import { root } from './assemble.mjs';
 
 const list = JSON.parse(fs.readFileSync(path.join(root, 'strict-files.json'), 'utf8')).files;
 let out = '';
-try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--noImplicitAny'], { encoding: 'utf8', maxBuffer: 1 << 27 }); }
+try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--strictNullChecks'], { encoding: 'utf8', maxBuffer: 1 << 27 }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 const errs = out.split('\n').filter(l => / error TS/.test(l)).map(l => l.replace(/\((\d+),\d+\)/, ':$1'));
 if (process.argv.includes('--all')) {

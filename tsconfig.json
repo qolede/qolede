@@ -1,5 +1,5 @@
 {
-  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。まだ JS のまま checkJs で検査する。",
+  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict (null の検査だけは tools/strict-check.mjs がファイルごとに見る)。",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -9,7 +9,9 @@
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"],
     "types": ["vite/client"],
-    "strict": false,
+    "strict": true,
+    "strictNullChecks": false,
+    "useUnknownInCatchVariables": false,
     "skipLibCheck": true
   },
   "include": ["src/cad-engine/**/*", "src/office-core/**/*", "src/app/**/*", "src/common/**/*", "src/pdfium/**/*", "src/tiff/**/*", "src/entry/**/*", "types/*.d.ts"],

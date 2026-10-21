@@ -1,4 +1,4 @@
-// 1 つのファイルについて、厳しい検査 (--noImplicitAny) の指摘を、元の行と並べて出す (型を手で書くときの手元の一覧)。
+// 1 つのファイルについて、厳しい検査 (【変更 0.353】--strictNullChecks。0.352 までは --noImplicitAny) の指摘を、元の行と並べて出す (型を手で書くときの手元の一覧)。
 //   node tools/strict-lines.mjs src/cad-engine/03-p21.ts
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { root } from './assemble.mjs';
 
 const target = process.argv[2].replace(/\\/g, '/');
 let out = '';
-try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--noImplicitAny'], { encoding: 'utf8', maxBuffer: 1 << 27 }); }
+try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--strictNullChecks'], { encoding: 'utf8', maxBuffer: 1 << 27 }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 const lines = fs.readFileSync(path.join(root, target), 'utf8').split('\n');
 const seen = new Map();

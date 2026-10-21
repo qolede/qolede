@@ -752,7 +752,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   SvgLayers.dispose();   // 【追加 0.195】
   document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
   document.getElementById('view-text').textContent = '';
-  const viewImageEl = document.getElementById('view-image');
+  const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
   viewImageEl.removeAttribute('src');
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';

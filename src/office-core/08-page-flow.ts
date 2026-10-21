@@ -92,7 +92,8 @@ export class PageFlow {
   }
 }
 
-Object.assign(DocxDoc.prototype, {
+// 【変更 0.353】DocxDoc の prototype に足すもの。this を DocxDoc として型を検査する (noImplicitThis)
+const docxFlow = {
   parseSect(sp: Element | null): WSect {
     const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
@@ -510,7 +511,7 @@ Object.assign(DocxDoc.prototype, {
     for (const it of list.slice()) {
       const el = this.notes[it.kind].get(it.id);
       if (!el) continue;
-      const ctx: WRenderCtx = { rels: this.notes[it.kind + 'Rels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
+      const ctx: WRenderCtx = { rels: this.notes[(it.kind + 'Rels') as 'fnRels' | 'enRels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
         pageEl: () => pageEl, noteNum: it.kind === 'en' ? roman(it.n).toLowerCase() : it.n, prev: null };
       await this.renderBlocks(kids(el), ctx);
     }
@@ -555,7 +556,7 @@ Object.assign(DocxDoc.prototype, {
   async renderTable(tbl: Element, ctx: WRenderCtx) {
     const tblPr = kid(tbl, 'tblPr');
     const sid = at(kid(tblPr, 'tblStyle'), 'val') || this.defTableStyle;
-    const T = this.styleT(sid) || { tblPr: [], tcPr: [], pPr: {}, rPr: {}, cond: new Map() };
+    const T = this.styleT(sid) || { tblPr: [] as Element[], tcPr: [] as Element[], pPr: {}, rPr: {}, cond: new Map() };
     const tp: { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null } | null; layout: string | null } = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null };
     const side = (n: string) => (({ start: 'left', end: 'right' } as Record<string, string>)[n] || n);
     const readTblPr = (el: Element | null) => {
@@ -1007,4 +1008,16 @@ Object.assign(DocxDoc.prototype, {
       });
     }
   }
-});
+} satisfies ThisType<DocxDoc>;
+Object.assign(DocxDoc.prototype, docxFlow);
+// 【追加 0.353】型。上で足したもの (docxFlow) と、描くときに覚えておく値
+type DocxFlowMethods = typeof docxFlow;
+declare module './07-docx' {
+  interface DocxDoc extends DocxFlowMethods {
+    tabItems: { span: HTMLElement; P: WPPr }[];
+    noteCount: { fn: number; en: number };
+    endList: WNoteRef[];
+    sects: WSect[];
+    _charPt: number | undefined;
+  }
+}

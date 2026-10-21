@@ -61,7 +61,7 @@ export const OoxmlLib = {
         const dec = new TextDecoder();
         const toB64 = (b: Uint8Array) => {
           let out = '';
-          for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+          for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000) as unknown as number[]);
           return btoa(out);
         };
         const files: Record<string, { t: string; s: string }> = {};
