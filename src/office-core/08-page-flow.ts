@@ -704,7 +704,7 @@ const docxFlow = {
   // ---- 図 (DrawingML) ------------------------------------------------------------------------
   dctx(ctx: WRenderCtx): DmlCtx {
     return { theme: this.theme, rels: ctx.rels, media: this.media, z: this.z, defaultSz: 10.5,
-      defaultFont: this.theme.fonts.minorEa, renderTxbx: (host: HTMLElement, content: Element) => this.renderTxbx(host, content, ctx) };
+      defaultFont: this.theme.fonts.minorEa, renderTxbx: (host: HTMLElement, content: Element | null) => this.renderTxbx(host, content, ctx) };
   },
   renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;

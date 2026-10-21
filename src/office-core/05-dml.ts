@@ -6,7 +6,7 @@ export interface DmlBox { x: number; y: number; w: number; h: number; }
 export interface DmlCtx {
   theme: OfficeTheme; z?: OfficeZip; part?: string; rels?: Map<string, OfficeRel>; media?: OfficeMedia;
   grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string | null;
-  renderTxbx?: (host: HTMLElement, content: Element) => void;
+  renderTxbx?: (host: HTMLElement, content: Element | null) => void;
   [k: string]: any;
 }
 type DmlColor = { color: string; alpha: number };
@@ -37,7 +37,7 @@ export const Dml = (() => {
     const av: Record<string, number> = {};
     for (const gd of kids(kid(geom, 'avLst'), 'gd')) {
       const m = /^val\s+(-?\d+)/.exec(at(gd, 'fmla') || '');
-      if (m) av[at(gd, 'name')] = Number(m[1]);
+      if (m) av[at(gd, 'name')!] = Number(m[1]);
     }
     return av;
   }
@@ -200,7 +200,7 @@ export const Dml = (() => {
       const val = (v: string | null, isX: boolean) => {
         const n = Number(v);
         if (isFinite(n)) return n * (isX ? sx : sy);
-        const k = ({ l: 0, t: 0, r: w, b: h, w, h, wd2: w / 2, hd2: h / 2, hc: w / 2, vc: h / 2 } as Record<string, number>)[v];
+        const k = ({ l: 0, t: 0, r: w, b: h, w, h, wd2: w / 2, hd2: h / 2, hc: w / 2, vc: h / 2 } as Record<string, number>)[v!];
         return k !== undefined ? k : 0;
       };
       let cx = 0, cy = 0;
@@ -237,7 +237,7 @@ export const Dml = (() => {
         case 'solidFill': return dmlColor(c, th);
         case 'pattFill': return dmlColor(kid(c, 'fgClr'), th) || dmlColor(kid(c, 'bgClr'), th);
         case 'gradFill': {
-          const gs = kids(kid(c, 'gsLst'), 'gs').map(g => ({ pos: num(at(g, 'pos'), 0) / 100000, c: dmlColor(g, th) })).filter(g => g.c);
+          const gs = kids(kid(c, 'gsLst'), 'gs').map(g => ({ pos: num(at(g, 'pos'), 0) / 100000, c: dmlColor(g, th) })).filter((g): g is { pos: number; c: DmlColor } => !!g.c);
           if (!gs.length) return null;
           const lin = kid(c, 'lin');
           return { grad: gs, ang: lin ? num(at(lin, 'ang'), 0) / 60000 : 90, color: gs[0].c.color, alpha: gs[0].c.alpha };
@@ -274,7 +274,7 @@ export const Dml = (() => {
       const t = e ? at(e, 'type') : null;
       return t && t !== 'none' ? { type: t, w: at(e, 'w') || 'med', len: at(e, 'len') || 'med' } : null;
     };
-    return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
+    return { color: color!.color, alpha: color!.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
   }
   function dashArray(d: string | null, w: number) {
     switch (d) {
@@ -324,7 +324,7 @@ export const Dml = (() => {
   }
 
   // AlternateContent: 分かる方を選ぶ。スライサーなど知らない図は代替 (Fallback) にする。
-  function choose(node: Element | null): Element | null {
+  function choose(node: Element | null): Element | null | undefined {
     if (!node || node.localName !== 'AlternateContent') return node;
     const ch = kid(node, 'Choice');
     const pick = (e: Element | null) => e ? kids(e).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp', 'drawing', 'pict'].includes(k.localName)) : null;
@@ -396,7 +396,7 @@ export const Dml = (() => {
     // SVG 画像があれば、くっきりする方を使う
     for (const e of all(blip, 'svgBlip')) { const s = rid(e, 'embed'); if (s) id = s; }
     const rel = id && ctx.rels ? ctx.rels.get(id) : null;
-    const m = rel && !rel.external ? await ctx.media.get(rel.target) : null;
+    const m = rel && !rel.external ? await ctx.media!.get(rel.target) : null;
     if (!m || !m.url) {
       const ph = imagePlaceholder(m ? m.kind : 'unknown');
       ph.style.width = '100%';
@@ -458,7 +458,7 @@ export const Dml = (() => {
     let title = '', kind = '';
     try {
       const rel = id && ctx.rels ? ctx.rels.get(id) : null;
-      const doc = rel ? await ctx.z.xml(rel.target) : null;
+      const doc = rel ? await ctx.z!.xml(rel.target) : null;
       if (doc) {
         const t = all(doc, 'title')[0];
         if (t) title = all(t, 't').map(x => x.textContent).join('');
@@ -478,15 +478,15 @@ export const Dml = (() => {
     // 【修正 0.185】SmartArt の中に自分自身を指す SmartArt があると、終わりなく描き続けた。深さに上限を置く。
     if ((ctx.dgDepth || 0) >= 4) return h('div', 'oc-ph', 'SmartArt (表示できません)');
     try {
-      const dm = ctx.rels ? ctx.rels.get(rid(relIds, 'dm')) : null;
-      const dmDoc = dm ? await ctx.z.xml(dm.target) : null;
+      const dm = ctx.rels ? ctx.rels.get(rid(relIds, 'dm')!) : null;
+      const dmDoc = dm ? await ctx.z!.xml(dm.target) : null;
       const ext = dmDoc ? all(dmDoc, 'dataModelExt')[0] : null;
       const drId = ext ? at(ext, 'relId') : null;
-      const dr = drId ? ctx.rels.get(drId) : null;
-      const doc = dr ? await ctx.z.xml(dr.target) : null;
+      const dr = drId ? ctx.rels!.get(drId) : null;
+      const doc = dr ? await ctx.z!.xml(dr.target) : null;
       const tree = doc ? all(doc, 'spTree')[0] : null;
       if (tree) {
-        const rels = await readRels(ctx.z, dr.target);
+        const rels = await readRels(ctx.z!, dr!.target);
         const sub = Object.assign({}, ctx, { rels, dgDepth: (ctx.dgDepth || 0) + 1 });
         const g = h('div', 'oc-shape oc-grp');
         g.style.left = '0'; g.style.top = '0'; g.style.width = '100%'; g.style.height = '100%';
@@ -513,7 +513,7 @@ export const Dml = (() => {
     const w = Math.max(0, box.w), hh = Math.max(0, box.h);
     const geomP = kid(spPr, 'prstGeom'), geomC = kid(spPr, 'custGeom');
     const isConn = node.localName === 'cxnSp';
-    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst') : 'rect', w, hh, adjOf(geomP));
+    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath(geomP ? at(geomP, 'prst')! : 'rect', w, hh, adjOf(geomP));
     const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
     const line = lineOf(spPr, style, ctx, isConn);
     if (fill || line) {
@@ -523,7 +523,7 @@ export const Dml = (() => {
       if (g.evenodd) p.setAttribute('fill-rule', 'evenodd');
       if (fill && fill.grad) {
         const id = 'ocg' + (++gradSeq);
-        const lg = svgEl('linearGradient', { id, gradientTransform: 'rotate(' + f(fill.ang) + ' .5 .5)' });
+        const lg = svgEl('linearGradient', { id, gradientTransform: 'rotate(' + f(fill.ang!) + ' .5 .5)' });
         for (const s of fill.grad) lg.appendChild(svgEl('stop', { offset: s.pos, 'stop-color': s.c.color, 'stop-opacity': s.c.alpha }));
         const defs = svgEl('defs');
         defs.appendChild(lg);
@@ -535,8 +535,8 @@ export const Dml = (() => {
         fillImage(pic, fill.blip, box, ctx, null);
         el.appendChild(pic);
       } else if (fill) {
-        p.setAttribute('fill', fill.color);
-        if (fill.alpha < 1) p.setAttribute('fill-opacity', String(f(fill.alpha)));
+        p.setAttribute('fill', fill.color!);
+        if (fill.alpha! < 1) p.setAttribute('fill-opacity', String(f(fill.alpha!)));
       } else p.setAttribute('fill', 'none');
       if (line) {
         p.setAttribute('stroke', line.color);
@@ -594,7 +594,7 @@ export const Dml = (() => {
       for (const r of kids(p)) {
         if (r.localName === 'br') { pe.appendChild(h('br')); continue; }
         if (r.localName !== 'r' && r.localName !== 'fld') continue;
-        const s = h('span', null, kid(r, 't') ? kid(r, 't').textContent : '');
+        const s = h('span', null, kid(r, 't') ? kid(r, 't')!.textContent : '');
         runStyle(s, kid(r, 'rPr') || lvl1, defColor, major, ctx);
         pe.appendChild(s);
         any = true;
@@ -607,7 +607,7 @@ export const Dml = (() => {
       host.appendChild(pe);
     }
   }
-  function runStyle(s: HTMLElement, rPr: Element | null, defColor: DmlColor | null, major: boolean, ctx: DmlCtx) {
+  function runStyle(s: HTMLElement, rPr: Element | null, defColor: DmlColor | null, major: boolean | null, ctx: DmlCtx) {
     const th = ctx.theme;
     const sz = num(at(rPr, 'sz'), null);
     s.style.fontSize = (sz ? sz / 100 : (ctx.defaultSz || 11)) + 'pt';

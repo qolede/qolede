@@ -23,3 +23,4 @@ strict-files.json に載せて tools/strict-check.mjs で見張る。全部済�
 | office-core/14-open.ts (readJtd(cfb.stream('DocumentText')!)) | 本文の流れが無い一太郎ファイルで readJtd が null を読んで例外になる (いまは読み込み失敗として出る) |
 | office-core/03-xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む |
 | office-core/00-prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る |
+| office-core/05-dml.ts (lineOf の color!) | 線の書式が lnRef (idx > 0) だけで色の子が無いと、color が null のまま color.color を読んで例外になる |

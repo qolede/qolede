@@ -47,6 +47,8 @@
     "src/app/16-layers-pages.ts",
     "src/pdfium/loader.ts",
     "src/office-core/07-docx.ts",
-    "src/office-core/08-page-flow.ts"
+    "src/office-core/08-page-flow.ts",
+    "src/office-core/09-doc.ts",
+    "src/office-core/05-dml.ts"
   ]
 }
