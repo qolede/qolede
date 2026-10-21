@@ -688,7 +688,7 @@ export const JtdX = (() => {
   // 【追加 0.261】/Font: "FontV.01" | u16 数 | 項目ごとに u16 番号、28 バイト、書体名 (UTF-16BE、0 で終わる)、12 バイト、
   //   スタイル名 (同じ形)。文字の書式の書体 (id 3) はこの番号を指す (並び順ではない。番号が飛ぶ文書がある)。
   //   sample の文書で一太郎の PDF の書体の分かれ方と見比べて確かめた。返り値: Map (番号 → 書体名)
-  function fonts(b: Uint8Array | null): Map<number, string> {
+  function fonts(b: Uint8Array | null | undefined): Map<number, string> {
     const out = new Map<number, string>();
     if (!b || b.length < 10 || ascii(b, 0, 8) !== 'FontV.01') return out;
     const count = be16(b, 8);

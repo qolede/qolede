@@ -194,7 +194,7 @@ export const NumFmt = (() => {
   }
 
   function codeFor(id: number, custom: Map<number, string> | null | undefined) {
-    if (custom && custom.has(id)) return custom.get(id);
+    if (custom && custom.has(id)) return custom.get(id)!;
     return BUILTIN[id] !== undefined ? BUILTIN[id] : 'General';
   }
   function isDateCode(code: string) {

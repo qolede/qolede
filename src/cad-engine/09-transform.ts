@@ -25,8 +25,8 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
     } else {
       this.offsetX = a;
       this.offsetY = b;
-      this.maxY = c;
-      this.scale = d;
+      this.maxY = c!;
+      this.scale = d!;
     }
   }
   // -------------------------------------------------------------------------------------------------

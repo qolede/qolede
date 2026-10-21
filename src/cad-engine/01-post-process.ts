@@ -176,7 +176,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), newEnts);
       } else if (!hasMtext) {
         const textHeight = this.estimateDimTextHeight(block);
-        blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(e.textMidpoint(), textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
+        blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(e.textMidpoint()!, textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
       }
     }
   }

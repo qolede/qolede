@@ -872,17 +872,17 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
 export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimension.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare blkName: string;
-  declare defPt: Point2D;
-  declare txtPos: Point2D;
-  declare fp1: Point2D;
-  declare fp2: Point2D;
+  declare defPt: Point2D | null;
+  declare txtPos: Point2D | null;
+  declare fp1: Point2D | null;
+  declare fp2: Point2D | null;
   declare dimType: number;
   declare txt: string;
   declare meas: number;
   declare ang: number;
   declare txtH: number;
   declare txtRot: number;
-  constructor(blockName: string, defPoints: Point2D, textPos: Point2D, fp1: Point2D, fp2: Point2D, dimType: number, text: string, measurement: number, angle: number, props: EntityProperties, textHeight?: number, textRotDeg?: number) {
+  constructor(blockName: string, defPoints: Point2D | null, textPos: Point2D | null, fp1: Point2D | null, fp2: Point2D | null, dimType: number, text: string, measurement: number, angle: number, props: EntityProperties, textHeight?: number, textRotDeg?: number) {
     super(props);
     this.blkName = blockName;
     this.defPt = defPoints;
@@ -940,7 +940,7 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
-    const pts = [this.defPt, this.txtPos, this.fp1, this.fp2].filter(p => p);
+    const pts = [this.defPt, this.txtPos, this.fp1, this.fp2].filter((p): p is Point2D => !!p);
     for (const p of pts) {
       minX = Math.min(minX, p.x);
       minY = Math.min(minY, p.y);
@@ -1112,9 +1112,9 @@ export class CadText extends CadEntity {
   declare style: string;
   declare ha: number;
   declare va: number;
-  declare alignPt: Point2D;
+  declare alignPt: Point2D | null;
   declare isVert: boolean;
-  constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
+  constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D | null, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;
     let props = null;

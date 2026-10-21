@@ -14,6 +14,16 @@
     "src/entry/office-main.ts",
     "src/entry/probe.ts",
     "src/entry/tiff-main.ts",
-    "src/office-core/index.ts"
+    "src/office-core/index.ts",
+    "src/app/00-prelude.ts",
+    "src/app/10-tiff.ts",
+    "src/app/22-wiring.ts",
+    "src/cad-engine/01-post-process.ts",
+    "src/cad-engine/09-transform.ts",
+    "src/office-core/01-cfb.ts",
+    "src/office-core/04-xls.ts",
+    "src/office-core/06-sheet-view.ts",
+    "src/office-core/12-jtd-read.ts",
+    "src/tiff/worker.ts"
   ]
 }

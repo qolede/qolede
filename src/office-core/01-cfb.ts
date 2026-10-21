@@ -104,14 +104,14 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const readStream = (e: CfbEntry) => {
     if (e.size < miniCutoff) {
       ensureMini();
-      const secs = chain(e.start, miniFat);
+      const secs = chain(e.start, miniFat!);
       const out = new Uint8Array(Math.min(e.size, secs.length * miniSize));   // 【修正 0.185】実際にある分だけ
       let p = 0;
       for (const s of secs) {
         if (p >= out.length) break;
         const o = s * miniSize;
         const n = Math.min(miniSize, out.length - p);
-        out.set(miniStream.subarray(o, o + n), p);
+        out.set(miniStream!.subarray(o, o + n), p);
         p += miniSize;
       }
       return out;

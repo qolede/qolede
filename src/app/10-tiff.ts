@@ -91,7 +91,7 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
             resolve({ ...e.data, url: URL.createObjectURL(e.data.pngBlob) });
             return;
           }
-          let canvas: HTMLCanvasElement;
+          let canvas!: HTMLCanvasElement;
           try {
             canvas = document.createElement('canvas');
             canvas.width = e.data.width;
@@ -102,7 +102,7 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
               e.data.width,
               e.data.height
             );
-            ctx.putImageData(imageData, 0, 0);
+            ctx!.putImageData(imageData, 0, 0);
             canvas.toBlob(pngBlob => {
               canvas.width = 0; canvas.height = 0;
               if (pngBlob) {

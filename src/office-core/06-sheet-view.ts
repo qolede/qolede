@@ -456,7 +456,7 @@ export class SheetView {
       const avail = (dir: number) => {
         let w = 0, cc = c;
         for (let k = 0; k < 64; k++) {
-          cc = this.vc[this.vcIdx.get(cc) + dir];
+          cc = this.vc[this.vcIdx.get(cc)! + dir];
           if (!cc || !this._empty(r, cc) || this.covered.has(this.K(r, cc)) || this.mergeAt.has(this.K(r, cc))) break;
           w += this.colPx(cc);
         }

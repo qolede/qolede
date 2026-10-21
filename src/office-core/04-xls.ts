@@ -2,7 +2,7 @@ import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './00-prelude';
 import { NumFmt } from './02-numfmt';
 import { defaultXf } from './03-xlsx';
 import type { Cfb } from './01-cfb';
-import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook } from './03-xlsx';
+import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
 export interface BiffRecord { type: number; data: Uint8Array; conts: Uint8Array[]; }
 /** FONT レコード (icv は色の番号) */
@@ -193,7 +193,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
   const fontAt = (i: number) => fonts[i >= 4 ? i - 1 : i] || fonts[0] || null;
   const fontObjs = fonts.map(f => ({ name: f.name, sz: f.sz, b: f.b, i: f.i, strike: f.strike, u: f.u, va: f.va, color: color(f.icv) }));
   const fontObjAt = (i: number): XlFont => fontObjs[i >= 4 ? i - 1 : i] || fontObjs[0] || null;
-  const xfs = xfRaw.map(d => {
+  const xfs = xfRaw.map((d): XlXf => {
     const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
     const b6 = d[6], b8 = d[8];
     const w10 = dv.getUint32(10, true), w14 = dv.getUint32(14, true), w18 = dv.getUint16(18, true);
