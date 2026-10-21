@@ -299,15 +299,18 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     sh.rows.set(r, rec);
   }
   for (const m of kids(kid(ws, 'mergeCells'), 'mergeCell')) {
-    const g = decodeRange(at(m, 'ref')!);
+    const ref = at(m, 'ref');
+    if (!ref) continue;   // 【修正 0.374】範囲の無い結合は飛ばす (0.373 までは "null" を範囲として読んでいた)
+    const g = decodeRange(ref);
     if (g.r1 > 0 && g.c1 > 0) sh.merges.push(g);
   }
   const rels = await readRels(z, part);
   for (const hl of kids(kid(ws, 'hyperlinks'), 'hyperlink')) {
-    const rr = rels.get(rid(hl)!);
+    const id = rid(hl), ref = at(hl, 'ref');
+    const rr = id ? rels.get(id) : null;
     const url = rr && rr.external ? safeUrl(rr.target) : null;
-    if (!url) continue;
-    const g = decodeRange(at(hl, 'ref')!);
+    if (!url || !ref) continue;   // 【修正 0.374】関係 ID・範囲の無いリンクは飛ばす
+    const g = decodeRange(ref);
     if (sh.links.size > 200000) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
     for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 1000); r++) {
       for (let c = g.c1; c <= Math.min(g.c2, g.c1 + 100); c++) sh.links.set(r + ',' + c, url);
@@ -315,7 +318,8 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   }
   const dr = kid(ws, 'drawing');
   if (dr) {
-    const r = rels.get(rid(dr)!);
+    const id = rid(dr);
+    const r = id ? rels.get(id) : null;
     if (r && !r.external) sh.drawings = await readSheetDrawing(z, r.target, theme, media);
   }
   return sh;

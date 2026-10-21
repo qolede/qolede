@@ -221,7 +221,9 @@ export async function readRels(z: OfficeZip, part: string) {
     const type = r.getAttribute('Type') || '';
     const target = r.getAttribute('Target') || '';
     const ext = (r.getAttribute('TargetMode') || '') === 'External';
-    m.set(r.getAttribute('Id')!, {
+    const id = r.getAttribute('Id');
+    if (!id) continue;   // 【修正 0.374】Id の無い関係は引けないので入れない (0.373 までは null のキーで入れていた)
+    m.set(id, {
       type: type.slice(type.lastIndexOf('/') + 1),
       target: ext ? target : resolvePart(part, target),
       external: ext

@@ -16,12 +16,14 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
 4. `!` を付けたが、実は null が来うる (例外や変な表示になりうる) と見えた所は、下の「直す候補」に書く。
    strict が済んだ後、動きを変える直しとして別に相談する。
 
-## 直す候補 (動きを変える直し。strict が済んでから)
+## 直す候補 (動きを変える直し)
 
-| 場所 | 何が起きうるか |
-| --- | --- |
-| office-core/14-open.ts (readJtd(cfb.stream('DocumentText')!)) | 本文の流れが無い一太郎ファイルで readJtd が null を読んで例外になる (いまは読み込み失敗として出る) |
-| office-core/03-xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む |
-| office-core/00-prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る |
-| office-core/05-dml.ts (lineOf の color!) | 線の書式が lnRef (idx > 0) だけで色の子が無いと、color が null のまま color.color を読んで例外になる |
-| app/01-cad-renderer.ts (renderDimensionFromPoints の fp1・fp2・defPt・textMidpoint の !) | ブロックの無い寸法で点の欠けたもの (DXF などで null の点) が来ると、textMid.y などを読んで例外になる |
+0.374 で下の 5 か所を直した (試験は tests/unit/null-cases.test.ts)。
+
+| 場所 | 何が起きえたか | 0.374 の直し |
+| --- | --- | --- |
+| office-core/14-open.ts (readJtd(cfb.stream('DocumentText')!)) | 本文の流れが無い一太郎ファイル | readJtd が前から null を確かめて「本文が見つかりません」と出していた (動きは同じ)。readJtd が null を受ける型にし、! を外した |
+| office-core/03-xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む | 範囲・関係 ID の無い結合・リンク・図は飛ばす |
+| office-core/00-prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
+| office-core/05-dml.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
+| app/01-cad-renderer.ts (renderDimensionFromPoints) | 点の欠けた寸法で例外 (図面の描画が止まりうる) | 寸法線の点が欠けていたら描かない。定義点・文字の位置が欠けていたら寸法線の点で代える |

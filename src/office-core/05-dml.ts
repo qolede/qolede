@@ -263,7 +263,7 @@ export const Dml = (() => {
       if (sf) color = sf.localName === 'gradFill' ? dmlColor(kids(kid(sf, 'gsLst'), 'gs')[0], th) : dmlColor(sf, th);
     }
     if (!color) {
-      if (refIdx > 0) color = dmlColor(ref, th);
+      if (refIdx > 0) color = dmlColor(ref, th) || { color: '#000000', alpha: 1 };   // 【修正 0.374】lnRef に色が無ければ黒 (0.373 までは例外)
       else if (!ln) return null;
       else color = { color: '#000000', alpha: 1 };
     }
@@ -274,7 +274,7 @@ export const Dml = (() => {
       const t = e ? at(e, 'type') : null;
       return t && t !== 'none' ? { type: t, w: at(e, 'w') || 'med', len: at(e, 'len') || 'med' } : null;
     };
-    return { color: color!.color, alpha: color!.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
+    return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
   }
   function dashArray(d: string | null, w: number) {
     switch (d) {

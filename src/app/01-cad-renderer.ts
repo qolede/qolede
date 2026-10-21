@@ -769,11 +769,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // ブロックが見つからない寸法線について、寸法タイプ下位4bitで
   // 線形/半径・直径/その他 のどれとして描くかを振り分ける。
   renderDimensionFromPoints(dim: CadDimension) {
-    const fp1 = dim.featurePoint1()!,
-      fp2 = dim.featurePoint2()!,
-      defPt = dim.definitionPoint()!;
+    const fp1 = dim.featurePoint1(),
+      fp2 = dim.featurePoint2();
+    // 【修正 0.374】点の欠けた寸法は描かない (0.373 までは null の点を読んで例外になり、図面の描画が止まりえた)。
+    // 定義点・文字の位置が無いときは、寸法線の点で代える
+    if (!fp1 || !fp2) return;
+    const defPt = dim.definitionPoint() || fp2;
     const baseType = dim.dimensionType() & 0x0F;
-    const textMid = dim.textMidpoint()!;
+    const textMid = dim.textMidpoint() || defPt;
     const textOffsetY = Math.abs(textMid.y - defPt.y);
     const textOffsetX = Math.abs(textMid.x - defPt.x);
     const textOffset = Math.max(textOffsetY, textOffsetX);
