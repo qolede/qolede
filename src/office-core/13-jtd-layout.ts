@@ -630,7 +630,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     return true;
   };
   newPage();
-  if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) return pages;   // 【変更 0.260】書式付きで読めたときはその組み方
+  // 【変更 0.400】途中で止めたときも、組めた用紙の罫線は引く。縮小画像は 1 枚目だけ組んで止めるので、0.399 までは罫線が無かった
+  if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !vert && !(urls && urls.closed)) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
   if (fm && !vert) drawRules();   // 【変更 0.275】縦書きの罫線はまだ引かない   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)
