@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.396';
+      const APP_VERSION = '0.399';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-22';
       (function () {
@@ -389,6 +389,8 @@
       //     【変更 0.286】地の色だけにせず、0.270 までのシャボン玉 (qdStartBubbles。上) を描く。
       //   ・【追加 0.272】WebGL を CPU でまかなう環境 (ハードウェア アクセラレーションを切ったときなど) でも
       //     描かない (failIfMajorPerformanceCaveat。画面全体を計算し続けるので重くなる)。【変更 0.286】このときもシャボン玉を描く。
+      //     【変更 0.399】このときもマンデルブロ集合を描く。ただし canvas の画素を縦横半分にし、30 枚/秒にする。
+      //     シャボン玉は WebGL がまったく使えないときと、途中で失われたときだけ。
       // =================================================================================================
       (function () {
         const ss = document.getElementById('start-screen');
@@ -499,11 +501,30 @@
 
         const canvas = document.createElement('canvas');
         let gl = null;
+        // 【変更 0.399】CPU で描く環境 (failIfMajorPerformanceCaveat で断られる) でもシャボン玉にせず、
+        // 画素を縦横半分 (数で 1/4) に減らし、30 枚/秒で描く。元の codepen は描けるのに Qolédé ではシャボン玉に
+        // なる、と分かったため (GPU の処理が落ちたあと・GPU が使えないと判断されたときの Edge など)。
+        let soft = false;
+        function getGL(caveat) {
+          const opt = { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: caveat };   // 【変更 0.272】
+          try {
+            return canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
+          } catch (e) { return null; }
+        }
+        gl = getGL(true);
+        if (!gl) { gl = getGL(false); soft = !!gl; }
+        if (!gl) {
+          console.info('[Qolédé] 起動画面の背景: WebGL を使えないので、シャボン玉を描きます');
+          qdStartBubbles();   // 【変更 0.286】地の色だけにせず、シャボン玉を描く
+          return;
+        }
+        const SCALE = soft ? 0.5 : 1;            // 【追加 0.399】canvas の画素の倍率 (CSS で層いっぱいに広げる)
+        const MIN_STEP = soft ? 33 : STEP;       // 【追加 0.399】描く間隔の下限 (ミリ秒)
         try {
-          const opt = { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true };   // 【変更 0.272】CPU で描く環境では使わない
-          gl = canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
-        } catch (e) { gl = null; }
-        if (!gl) { qdStartBubbles(); return; }   // 【変更 0.286】地の色だけにせず、シャボン玉を描く
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          console.info('[Qolédé] 起動画面の背景: WebGL' + (soft ? ' (CPU で描く環境なので、粗めに描きます)' : '') + ' ' +
+            gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        } catch (e) {}
 
         function compile(src, type) {
           const sh = gl.createShader(type);
@@ -546,8 +567,8 @@
 
         function resize() {
           const box = sky.getBoundingClientRect();
-          const w = Math.max(1, Math.round(box.width || window.innerWidth));
-          const h = Math.max(1, Math.round(box.height || window.innerHeight));
+          const w = Math.max(1, Math.round((box.width || window.innerWidth) * SCALE));    // 【変更 0.399】× SCALE
+          const h = Math.max(1, Math.round((box.height || window.innerHeight) * SCALE));
           if (canvas.width !== w || canvas.height !== h) {
             canvas.width = w;
             canvas.height = h;
@@ -599,7 +620,7 @@
           last = now;
           colorT += dt;
           tourT += dt;
-          if (now - lastDraw >= STEP) {
+          if (now - lastDraw >= MIN_STEP) {   // 【変更 0.399】STEP → MIN_STEP
             lastDraw = now;
             draw();
           }
