@@ -676,11 +676,20 @@ export const Jtd = (() => {
        v.getUint16(72,true)!==15 || !match(b,76,'WMFC') || u(80)!==1 || u(84)!==0x10000 ||
        u(94)!==1 || u(102)!==0)return null;
     const start=110,length=u(106),end=start+length;
-    if(length<108 || end>b.length || u(98)!==length || 66+u(66)*2!==end ||
-       u(start)!==1 || !match(b,start+40,' EMF') || u(start+48)!==length)return null;
-    const headerSize=u(start+4),recordCount=u(start+52);
-    if(headerSize<88 || headerSize>length || recordCount<2 || recordCount>10000)return null;
+    if(length<108 || end>b.length || u(98)!==length || 66+u(66)*2!==end)return null;
+    return emfSvg(b,start,length,10000,false);
+  }
+  // 【追加 0.405】EMF そのもの (b の start から length バイト) を SVG にする。0.404 までは parseEmbeddedPress の中にあったものを、
+  // 書き方を変えずに切り出した (RTF の \emfblip の図にも使う)。maxRecords: 命令の数の上限。
+  // more: 一太郎の図形では使わない命令も描く (RTF の図。Word・GDI+ の EMF に多いベジエ・折れ線・複数の多角形・四角・楕円・線・
+  // ペン (CreatePen)・揃えや型の違う文字)。一太郎の図形 (more なし) の結果は 0.404 までと同じ
+  function emfSvg(b: Uint8Array,start: number,length: number,maxRecords: number,more: boolean): JtdVector | null {
+    const end=start+length;
+    if(length<108 || start<0 || end>b.length)return null;
     const ev=new DataView(b.buffer,b.byteOffset+start,length),I=(p: number)=>ev.getInt32(p,true),U=(p: number)=>ev.getUint32(p,true);
+    if(U(0)!==1 || !match(b,start+40,' EMF') || U(48)!==length)return null;
+    const headerSize=U(4),recordCount=U(52);
+    if(headerSize<88 || headerSize>length || recordCount<2 || recordCount>maxRecords)return null;
     const bounds=[I(8),I(12),I(16),I(20)],width=bounds[2]-bounds[0]+1,height=bounds[3]-bounds[1]+1;
     if(width<=0 || height<=0 || width*height>40000000)return null;
     const frame=[I(24),I(28),I(32),I(36)],objects=new Map<number, any>(),stack: any[]=[],parts: string[]=[],texts: string[]=[],unsupported=new Set<number>();
@@ -689,6 +698,8 @@ export const Jtd = (() => {
     const color=(n: number)=>'#'+[n&255,(n>>>8)&255,(n>>>16)&255].map(n=>n.toString(16).padStart(2,'0')).join('');
     let state: { matrix: number[]; brush: string; pen: string; penWidth: number; font: any; textColor: string; align: number; fillRule: string }={matrix:identity(),brush:'#ffffff',pen:'#000000',penWidth:1,font:null,textColor:'#000000',align:0,fillRule:'evenodd'},p=0,count=0,eof=false;
     const transform=()=>`transform="matrix(${state.matrix.join(' ')})"`;
+    let pos=[0,0];   // 【追加 0.405】今の位置 (more のときだけ使う)
+    const sw=()=>state.penWidth>0?`stroke-width="${state.penWidth}"`:'stroke-width="1" vector-effect="non-scaling-stroke"';   // 【追加 0.405】幅 0 のペンは画面の 1 画素
     const stock=(id: number)=>{
       if(id===0)state.brush='#ffffff';else if(id===4)state.brush='#000000';else if(id===5)state.brush='none';
       else if(id===6){state.pen='#ffffff';state.penWidth=1;}else if(id===7){state.pen='#000000';state.penWidth=1;}else if(id===8)state.pen='none';
@@ -731,6 +742,44 @@ export const Jtd = (() => {
         if(!need(28))return null;const n=U(p+24);if(n<2||n>10000||28+n*4>size)return null;
         const points=Array.from({length:n},(_,i)=>`${ev.getInt16(p+28+i*4,true)},${ev.getInt16(p+30+i*4,true)}`).join(' ');
         parts.push(`<polygon points="${points}" ${transform()} fill="${state.brush}" fill-rule="${state.fillRule}" stroke="${state.pen}" stroke-width="${state.penWidth}" stroke-linejoin="round"/>`);
+      }else if(more && (type===84) && need(76) && !(U(p+52)&16) && state.font && U(p+44)>0 && U(p+44)<=10000 && U(p+48)>=76 && U(p+48)+U(p+44)*2<=size){
+        // 【追加 0.405】RTF の EMF の文字: 揃え (左・中・右、上・基準線) は TextAlign のとおり。字間 (dx) は使わない
+        const n=U(p+44),offset=U(p+48),text=new TextDecoder('utf-16le').decode(b.subarray(start+p+offset,start+p+offset+n*2));texts.push(text);
+        const font=state.font,al=state.align,anchor=(al&6)===6?'middle':((al&6)===2?'end':'start'),base=(al&24)===24?'alphabetic':((al&8)?'text-after-edge':'text-before-edge');
+        const fh=font.height>0&&font.height<=100000?font.height:12;
+        parts.push(`<text ${transform()} x="${I(p+36)}" y="${I(p+40)}" text-anchor="${anchor}" dominant-baseline="${base}" font-family="${esc(font.name)}, sans-serif" font-size="${fh}" font-weight="${Math.max(100,Math.min(900,font.weight||400))}" font-style="${font.italic?'italic':'normal'}" fill="${state.textColor}" xml:space="preserve">${esc(text)}</text>`);
+      }else if(more && [85,87,88,89,91,90].includes(type) && need(28)){
+        // 【追加 0.405】RTF の EMF: ベジエ (85・88)・折れ線 (87・89)・複数の多角形 (91)・複数の折れ線 (90)。座標は 16 ビット
+        const poly=type===91||type===90,np=poly?U(p+24):1,n=U(p+(poly?28:24)),q0=p+(poly?32+np*4:28);
+        if(n>0&&n<=100000&&np>0&&np<=10000&&q0-p+n*4<=size){
+          const pt=(i: number)=>`${ev.getInt16(q0+i*4,true)},${ev.getInt16(q0+i*4+2,true)}`;
+          let d='';
+          if(type===85||type===88){
+            const s0=type===88?`M${pos[0]},${pos[1]} C`:`M${pt(0)} C`;d=s0;
+            for(let i=type===88?0:1;i<n;i++)d+=' '+pt(i);
+            if(type===88&&n>=1)pos=[ev.getInt16(q0+(n-1)*4,true),ev.getInt16(q0+(n-1)*4+2,true)];
+          }else if(type===87||type===89){
+            d=(type===89?`M${pos[0]},${pos[1]} L`:'M')+Array.from({length:n},(_,i)=>pt(i)).join(' L');
+            if(type===89)pos=[ev.getInt16(q0+(n-1)*4,true),ev.getInt16(q0+(n-1)*4+2,true)];
+          }else{
+            let k=0;
+            for(let j=0;j<np;j++){const c=U(p+32+j*4);if(c<1||k+c>n)break;d+='M'+Array.from({length:c},(_,i)=>pt(k+i)).join(' L')+(type===91?' Z':'');k+=c;}
+          }
+          const fill=type===91?state.brush:'none';
+          parts.push(`<path d="${d}" ${transform()} fill="${fill}" fill-rule="${state.fillRule}" stroke="${state.pen}" ${sw()} stroke-linejoin="round"/>`);
+        }else unsupported.add(type);
+      }else if(more && (type===42||type===43) && need(24)){
+        // 【追加 0.405】楕円 (42)・四角 (43)
+        const x0=I(p+8),y0=I(p+12),x1=I(p+16),y1=I(p+20);
+        parts.push(type===42?`<ellipse cx="${(x0+x1)/2}" cy="${(y0+y1)/2}" rx="${Math.abs(x1-x0)/2}" ry="${Math.abs(y1-y0)/2}" ${transform()} fill="${state.brush}" stroke="${state.pen}" ${sw()}/>`
+          :`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" ${transform()} fill="${state.brush}" stroke="${state.pen}" ${sw()}/>`);
+      }else if(more && type===27 && need(16)){pos=[I(p+8),I(p+12)];}
+      else if(more && type===54 && need(16)){
+        const x=I(p+8),y=I(p+12);
+        parts.push(`<line x1="${pos[0]}" y1="${pos[1]}" x2="${x}" y2="${y}" ${transform()} stroke="${state.pen}" ${sw()}/>`);pos=[x,y];
+      }else if(more && type===38 && need(28)){
+        // 【追加 0.405】CreatePen (形 PS_NULL = 5 は線なし)
+        objects.set(U(p+8),{kind:'pen',color:(U(p+12)&15)===5?'none':color(U(p+24)),width:I(p+16)});
       }else if(type===84){
         if(!need(76))return null;const n=U(p+44),offset=U(p+48),flags=U(p+52),dx=U(p+72);
         if(n>10000||offset<76||offset+n*2>size || (dx && (dx<76||dx+n*4>size)))return null;
@@ -746,7 +795,7 @@ export const Jtd = (() => {
         if(!need(100))return null;if(U(p+40)!==0x00aa0029)unsupported.add(type);
       }else if(type===10 || type===12){if(!need(16))return null;if(I(p+8)!==0||I(p+12)!==0)unsupported.add(type);}
       else if(type===18){if(!need(12))return null;if(U(p+8)!==1)unsupported.add(type);}
-      else if(![28,58,70,98].includes(type))unsupported.add(type);
+      else if(!(more?[28,58,70,98,59,60,61,62,65,75,48,30,67,68]:[28,58,70,98]).includes(type))unsupported.add(type);
       p+=size;
     }
     if(!eof||p!==length||count!==recordCount||stack.length)return null;
@@ -987,5 +1036,5 @@ export const Jtd = (() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${extW} ${extH}" width="${f2(wPx)}" height="${f2(hPx)}" preserveAspectRatio="none" overflow="hidden">${parts.join('')}</svg>`;
     return { format: 'wmf', width: wPx, height: hPx, texts, svg, unsupportedRecords: [...unsupported].map(n => '0x' + n.toString(16)), approximate: true, truncated: truncated || full };   // 【変更 0.276】truncated
   }
-  return { parse, fragments, paragraphs, layoutBoxes, textOf, blank, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg)
+  return { parse, fragments, paragraphs, layoutBoxes, textOf, blank, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg, emfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg、0.405 emfSvg)
 })();

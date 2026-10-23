@@ -1,0 +1,679 @@
+import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
+import { dibToBmp } from './09-doc';
+import { Jtd } from './10-jtd';
+import type { OfficeUrls } from './00-prelude';
+import type { DocProps } from './01-cfb';
+import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './09-doc';
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.405】RTF (リッチテキスト形式。.rtf) を読む
+//
+// 制御語と { } の組を順に読み、.doc の読み取り (09-doc) と同じ模型 (段落・表の行・セクション・脚注) にして、
+// 描くのは renderDoc に任せる。仕様は Microsoft の Rich Text Format (RTF) Specification 1.9.1。
+// 文字: \'xx は書体の文字セット (\fcharset。128 なら Shift_JIS) で、無ければ \ansicpg の符号で読む。\u は Unicode
+//   (後ろの代わりの文字 \ucN 個を飛ばす)。2 バイト文字の 2 バイト目がそのままの ASCII で書かれていても読む。
+// 書式: 書体 (\loch・\hich は半角、\dbch は全角の書体)・大きさ・太字・斜体・下線・取り消し線・色・蛍光ペン・上付き・下付き・
+//   隠し文字、段落の揃え・字下げ・段落の前後の間隔・行間、改ページ、用紙と余白・段数・行送り (\sectlinegrid)。
+// 表: \trowd〜\row の行。セルの右端 (\cellx)・罫線 (種類・太さ・色)・塗り・縦の揃え・縦書き・結合 (横・縦)・行の高さ。
+//   入れ子の表は外の表のセルの中の段落として並べる。
+// 図: \pict の PNG・JPEG・BMP (DIB) と、EMF・WMF (一太郎の図形と同じ読み方で SVG にする)。浮動する図 (\shp) は本文の
+//   その位置に出し、テキストボックス (\shptxt) の文字は末尾にまとめて出す。脚注は末尾に番号を付けて出す。
+// 出さないもの: ヘッダー・フッター、注釈、スタイルの表 (Word の RTF は段落ごとに書式をすべて書くので使わない)、
+//   箇条書きの自動番号 (Word が書く \listtext の番号はそのまま出す)、フィールドの命令 (結果の文字だけ出す)。
+// -------------------------------------------------------------------------------------------------
+
+/** 書体の表の 1 つ (cp は \'xx を読む符号のラベル) */
+interface RtfFont { name: string; cp: string | null; }
+/** 組 ({ }) ごとの状態 */
+interface RtfState {
+  dest: string;            // 文字の行き先: body・note・shptxt・skip・pict・fonttbl・colortbl・info:<名前>
+  R: DocChp;               // 文字の書式 (書き換えるときは写してから)
+  fA: number; fE: number;  // 半角・全角の書体の番号
+  fmode: number;           // 0: 指定なし 1: \loch・\hich 2: \dbch
+  uc: number;              // \u の後ろで飛ばす文字の数
+  P: DocPap;               // 段落の書式 (書き換えるときは写してから)
+  inTable: boolean;
+  shp: { inst: boolean } | null;
+}
+/** 読んでいる途中の図 */
+interface RtfPict { type: string; picw: number; pich: number; goalW: number; goalH: number; sx: number; sy: number; bytes: Uint8Array; n: number; hi: number; }
+
+const CHARSET_CP: Record<number, string> = {
+  77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 130: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254',
+  163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250'
+};
+const CPG_CP: Record<number, string> = {
+  437: 'ibm866', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 10000: 'macintosh', 10001: 'shift_jis', 65001: 'utf-8'
+};
+const cpgLabel = (n: number) => CPG_CP[n] || (n >= 1250 && n <= 1258 ? 'windows-' + n : null);
+// 2 バイト文字の 1 バイト目か (2 バイト目を待つか)
+const DBCS = new Set(['shift_jis', 'gbk', 'big5', 'euc-kr']);
+const isLead = (cp: string, b: number) => cp === 'shift_jis' ? ((b >= 0x81 && b <= 0x9F) || (b >= 0xE0 && b <= 0xFC)) : (b >= 0x81 && b <= 0xFE);
+// 中身を読まずに飛ばす組 (\* が無くても)
+const SKIP = new Set(['stylesheet', 'header', 'headerl', 'headerr', 'headerf', 'footer', 'footerl', 'footerr', 'footerf', 'nonshppict',
+  'xe', 'tc', 'txe', 'rxe', 'revtbl', 'filetbl', 'listtable', 'listoverridetable', 'rsidtbl', 'annotation', 'atnid', 'atnauthor', 'atndate',
+  'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'protusertbl', 'userprops', 'nonesttables', 'fldinst', 'datafield', 'objdata', 'objclass',
+  'pgdsctbl', 'template', 'keywords', 'comment', 'doccomm', 'hlinkbase', 'pnseclvl', 'pn', 'pntxta', 'pntxtb', 'background', 'themedata',
+  'colorschememapping', 'latentstyles', 'datastore', 'xmlnstbl', 'generator', 'falt', 'panose', 'bkmkstart', 'bkmkend']);
+const INFO = new Set(['title', 'subject', 'author', 'operator', 'creatim', 'revtim', 'company', 'manager']);
+// 記号の制御語
+const SYMBOL: Record<string, string> = {
+  emdash: '—', endash: '–', bullet: '•', lquote: '‘', rquote: '’', ldblquote: '“', rdblquote: '”', emspace: ' ', enspace: ' ',
+  qmspace: ' ', zwj: '‍', zwnj: '‌', ltrmark: '‎', rtlmark: '‏', zwbo: '​', zwnbo: '﻿'
+};
+const BORDER_TYPE: Record<string, number> = { brdrnone: 0, brdrnil: 0, brdrtbl: 0, brdrdb: 3, brdrtriple: 3, brdrthtnsg: 3, brdrtnthsg: 3 };
+
+export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: DocProps; stats: Record<string, number> } {
+  const n = u8.length;
+  // ---- 文書全体の値 ----
+  let ansiCp = 'windows-1252', deff = 0;
+  const fonts = new Map<number, RtfFont>();
+  const colors: (string | null)[] = [];
+  let colorCur: number[] | null = null;
+  let fontNo = -1, fontCp: string | null = null, fontName: number[] = [];
+  const decoders = new Map<string, TextDecoder>();
+  const decode = (cp: string, bytes: number[]) => {
+    let d = decoders.get(cp);
+    if (!d) {
+      try { d = new TextDecoder(cp); } catch (e) { d = new TextDecoder('windows-1252'); }
+      decoders.set(cp, d);
+    }
+    return d.decode(new Uint8Array(bytes));
+  };
+  const info: DocProps = {};
+  const infoText = new Map<string, string>();
+  const infoDate = new Map<string, number[]>();
+  // ---- 用紙 (文書の既定 → \sectd で戻る値) ----
+  const docSect: DocSect = { cpEnd: Infinity, pgW: 12240, pgH: 15840, mT: 1440, mB: 1440, mL: 1800, mR: 1800, cols: 1, pitch: null };
+  let sect: DocSect = Object.assign({}, docSect);
+  let gridOn = false, gridPitch = 0;
+  const sects: DocSect[] = [];
+  // ---- 本文 ----
+  const blocks: DocModel['blocks'] = [];
+  const notes: string[] = [];
+  const txbx: string[] = [];
+  let items: DocItem[] = [];
+  let lastR: DocChp | null = null;
+  let cellParas: DocPara[] = [], rowCells: DocPara[][] = [];
+  let paraCount = 0, noteNo = 0, chars = 0, images = 0, rows = 0;
+  let noteBuf = '', boxBuf = '';
+  // 表の行の定義 (\trowd で始め、\cellx でセルを 1 つ足す)
+  // cb・cf・pct: 塗りの背景色・模様の色・模様の割合 (1/100 %)。\cellx で 1 つの色 (shd) にまとめる
+  type CellDef = Omit<DocTapCell, 'w' | 'brc'> & { brc: Record<'t' | 'l' | 'b' | 'r', DocBrc | null>; cb?: string | null; cf?: string | null; pct?: number };
+  const newCell = (): CellDef => ({ merged: false, first: false, vmerge: false, vrestart: false, valign: 0, vertical: false, brc: { t: null, l: null, b: null, r: null } });
+  let rowDef = { left: 0, rowH: 0, right: [] as number[], cells: [] as CellDef[], brd: {} as Record<string, DocBrc> };
+  let cellDef = newCell();
+  let brc: DocBrc | null = null;   // \brdrX が書き換える罫線
+  // 塗り: 模様の色 (無ければ黒) を割合だけ、背景色 (無ければ白) に重ねた色
+  const cellShade = (c: CellDef) => {
+    const pct = Math.max(0, Math.min(10000, c.pct || 0)) / 10000;
+    if (!c.cb && !(pct > 0)) return;
+    const rgb = (x: string | null | undefined, d: number) => x ? [1, 3, 5].map(k => parseInt(x.slice(k, k + 2), 16)) : [d, d, d];
+    const f = rgb(c.cf, 0), bk = rgb(c.cb, 255);
+    const m = f.map((v, k) => v * pct + bk[k] * (1 - pct));
+    if (m.every(v => v > 254.5)) return;
+    c.shd = toHex(m[0], m[1], m[2]);
+  };
+  const newBrc = (): DocBrc => ({ w: 0, type: 1, ico: 0, color: null });
+
+  const baseR = (): DocChp => ({ b: false, i: false, u: 0, strike: false, sz: 24, color: null, hl: null, va: 0, vanish: false,
+    fA: null, fE: null, spec: false, pic: null, istdC: 0 });
+  const baseP = (): DocPap => ({ istd: 0 });
+  let st: RtfState = { dest: 'body', R: baseR(), fA: 0, fE: 0, fmode: 0, uc: 1, P: baseP(), inTable: false, shp: null };
+  const stack: RtfState[] = [];
+  // R は出した文字が指しているので、書き換えるときはいつも写す。P は段落の終わりで写すので、組が自分で持っていれば書き換えてよい
+  let ownP = true;
+  const ownStack: boolean[] = [];
+  const editR = () => { st.R = Object.assign({}, st.R); lastR = null; return st.R; };
+  const editP = () => { if (!ownP) { st.P = Object.assign({}, st.P); ownP = true; } return st.P; };
+
+  // ---- 文字を出す ----
+  let bytes: number[] = [];   // まだ読んでいない \'xx・8 ビットの文字
+  let bytesCp = '';
+  const fontCpOf = () => {
+    const f = fonts.get(st.fmode === 2 ? st.fE : st.fA);
+    return (f && f.cp) || ansiCp;
+  };
+  // 2 バイト文字の 2 バイト目を待っているか (バイトを足すたびに決める。並びを毎回数え直すと、長い文で遅くなる)
+  let trail = false;
+  const needTrail = () => trail;
+  const flush = () => {
+    if (!bytes.length) return;
+    const s = decode(bytesCp, bytes);
+    bytes = [];
+    trail = false;
+    put(s);
+  };
+  const pushByte = (b: number) => {
+    const cp = fontCpOf();
+    if (bytes.length && cp !== bytesCp && !trail) flush();
+    if (!bytes.length) bytesCp = cp;
+    bytes.push(b);
+    trail = trail ? false : DBCS.has(bytesCp) && isLead(bytesCp, b);
+  };
+  const fontName0 = (no: number) => { const f = fonts.get(no); return f ? f.name : null; };
+  const put = (s: string) => {
+    if (!s) return;
+    switch (st.dest) {
+      case 'body': {
+        if (st.R.vanish) return;
+        chars += s.length;
+        const R = st.R;
+        if (lastR === R && items.length && items[items.length - 1].text !== undefined) items[items.length - 1].text += s;
+        else {
+          // 書体の名前はここで入れる (表を読み終えてから \f を書く RTF もあるので)
+          if (R.fA === null) R.fA = fontName0(st.fA) || fontName0(deff);
+          if (R.fE === null) R.fE = fontName0(st.fE) || R.fA;
+          items.push({ text: s, R });
+          lastR = R;
+        }
+        return;
+      }
+      case 'note': noteBuf += s; return;
+      case 'shptxt': boxBuf += s; return;
+      case 'fonttbl': return;   // 書体の名前はバイトのまま集める (下の text)
+      default:
+        if (st.dest.startsWith('info:')) infoText.set(st.dest, (infoText.get(st.dest) || '') + s);
+    }
+  };
+  const text = (c: number) => {
+    // 書体の表・色の表は ; で 1 つが終わる
+    if (st.dest === 'fonttbl') {
+      if (c === 0x3B) {
+        if (fontNo >= 0) fonts.set(fontNo, { name: decode(fontCp || ansiCp, fontName).trim(), cp: fontCp });
+        fontNo = -1; fontCp = null; fontName = [];
+      } else if (fontNo >= 0) fontName.push(c);
+      return;
+    }
+    if (st.dest === 'colortbl') {
+      if (c === 0x3B) { colors.push(colorCur ? toHex(colorCur[0], colorCur[1], colorCur[2]) : null); colorCur = null; }
+      return;
+    }
+    if (st.dest === 'skip' || st.dest === 'pict' || st.dest === 'shpinst') return;
+    if (c >= 0x80 || needTrail()) { pushByte(c); return; }
+    flush();
+    put(String.fromCharCode(c));
+  };
+  // ---- 段落・セル・行・セクションの終わり ----
+  const endPara = (into: 'block' | 'cell') => {
+    flush();
+    if (st.dest === 'note') { noteBuf += '\n'; return; }
+    if (st.dest === 'shptxt') { boxBuf += '\n'; return; }
+    if (st.dest !== 'body') return;
+    const para: DocPara = { P: Object.assign({}, st.P), items };
+    items = [];
+    lastR = null;
+    if (into === 'cell' || st.inTable) cellParas.push(para);
+    else { blocks.push({ para, cpEnd: paraCount }); paraCount++; }
+  };
+  const endCell = () => {
+    if (st.dest !== 'body') return;
+    endPara('cell');
+    rowCells.push(cellParas);
+    cellParas = [];
+  };
+  const endRow = () => {
+    if (st.dest !== 'body') return;
+    flush();
+    if (items.length) endCell();
+    if (cellParas.length) { rowCells.push(cellParas); cellParas = []; }
+    const cells: DocTapCell[] = [];
+    let x = rowDef.left;
+    rowDef.cells.forEach((c, i) => {
+      const r = rowDef.right[i];
+      const last = i === rowDef.cells.length - 1;
+      const side = (k: 't' | 'l' | 'b' | 'r') => c.brc[k] || rowDef.brd[k === 't' || k === 'b' ? k : (k === 'l' ? (i ? 'v' : 'l') : (last ? 'r' : 'v'))]
+        || (k === 't' || k === 'b' ? rowDef.brd.h : null) || { w: 0, type: 0, ico: 0 };
+      cells.push(Object.assign({}, c, { w: r - x, brc: { t: side('t'), l: side('l'), b: side('b'), r: side('r') } }));
+      x = r;
+    });
+    blocks.push({ row: true, cells: rowCells, tap: { left: rowDef.left, cells, rowH: rowDef.rowH } });
+    rowCells = [];
+    rows++;
+  };
+  const endSect = () => {
+    flush();
+    if (items.length) endPara('block');
+    sects.push(Object.assign({}, sect, { cpEnd: paraCount, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null }));
+  };
+  // ---- 図 ----
+  let pict: RtfPict | null = null;
+  const pictByte = (b: number) => {
+    const p = pict!;
+    if (p.n >= p.bytes.length) { const nb = new Uint8Array(Math.max(1024, p.bytes.length * 2)); nb.set(p.bytes); p.bytes = nb; }
+    p.bytes[p.n++] = b;
+  };
+  const pictHex = (c: number) => {
+    const v = c >= 0x30 && c <= 0x39 ? c - 0x30 : ((c | 0x20) >= 0x61 && (c | 0x20) <= 0x66 ? (c | 0x20) - 0x57 : -1);
+    if (v < 0) return;
+    const p = pict!;
+    if (p.hi < 0) p.hi = v; else { pictByte(p.hi * 16 + v); p.hi = -1; }
+  };
+  const svgUrl = (svg: string) => {
+    if (urls.closed) return null;
+    const u = URL.createObjectURL(new Blob([svg], { type: IMG_MIME.svg }));
+    urls.push(u);
+    return u;
+  };
+  const endPict = (p: RtfPict) => {
+    if (st.dest !== 'body' && st.dest !== 'shpinst') return;   // 本文の図と、本文に置いた図形の図 (脚注・テキストボックスの図は出さない)
+    const data = p.bytes.subarray(0, p.n);
+    const meta = p.type === 'emf' || p.type === 'wmf';
+    // 大きさ (px)。\picwgoal は twip、\picw は画像なら画素、メタファイルなら 0.01 mm
+    const px = (goal: number, raw: number, s: number) => (goal > 0 ? goal / 15 : (meta ? raw / 2540 * 96 : raw)) * s / 100;
+    const w = px(p.goalW, p.picw, p.sx), h = px(p.goalH, p.pich, p.sy);
+    const img: DocImg = { url: null, kind: p.type || 'unknown', w, h };
+    if (p.type === 'png' || p.type === 'jpeg') img.url = mediaFromBytes(data, urls, null).url;
+    else if (p.type === 'dib') img.url = mediaFromBytes(dibToBmp(data), urls, null).url;
+    else if (p.type === 'emf') {
+      const v = Jtd.emfSvg(data, 0, data.length, 200000, true);
+      if (v) img.url = svgUrl(v.svg);
+    } else if (p.type === 'wmf') {
+      // 置ける形 (placeable) の頭 22 バイトは外し、一太郎の図形と同じ "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) を付ける
+      let body = data;
+      if (body.length > 22 && body[0] === 0xD7 && body[1] === 0xCD && body[2] === 0xC6 && body[3] === 0x9A) body = body.subarray(22);
+      // EMF を包んだ WMF (注釈の WMFC に EMF が分けて入っている。Word が EMF の図の代わりに書く) は、中の EMF で描く。
+      // 描けなければ、WMFC の注釈を外した WMF の命令で描く (一太郎の WMF の読み方は WMFC があると読まないので)
+      const split = splitWmfc(body);
+      if (split.emf) {
+        const v = Jtd.emfSvg(split.emf, 0, split.emf.length, 200000, true);
+        if (v) img.url = svgUrl(v.svg);
+      }
+      body = split.wmf;
+      const ew = p.picw > 0 ? p.picw : Math.round(p.goalW * 2540 / 1440), eh = p.pich > 0 ? p.pich : Math.round(p.goalH * 2540 / 1440);
+      if (!img.url && ew > 0 && eh > 0 && body.length >= 18) {
+        const wrap = new Uint8Array(48 + body.length);
+        wrap.set([0x4D, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4C, 0x45]);
+        const dv = new DataView(wrap.buffer);
+        dv.setUint32(32, 8, true);   // 写像モード (MM_ANISOTROPIC)
+        dv.setUint32(36, ew, true);
+        dv.setUint32(40, eh, true);
+        wrap.set(body, 48);
+        const v = Jtd.wmfSvg(wrap);
+        if (v) img.url = svgUrl(v.svg);
+      }
+    }
+    flush();
+    items.push({ img });
+    lastR = null;
+    images++;
+  };
+
+  // ---- 制御語 ----
+  const toggleOn = (has: boolean, v: number) => !has || v !== 0;
+  const control = (word: string, has: boolean, v: number) => {
+    if (st.dest === 'skip' || st.dest === 'shpinst') return;
+    if (st.dest === 'pict' && pict) {
+      switch (word) {
+        case 'pngblip': pict.type = 'png'; return;
+        case 'jpegblip': pict.type = 'jpeg'; return;
+        case 'emfblip': pict.type = 'emf'; return;
+        case 'wmetafile': pict.type = 'wmf'; return;
+        case 'dibitmap': pict.type = 'dib'; return;
+        case 'wbitmap': pict.type = 'ddb'; return;
+        case 'macpict': pict.type = 'pict'; return;
+        case 'pmmetafile': pict.type = 'os2'; return;
+        case 'picw': pict.picw = v; return;
+        case 'pich': pict.pich = v; return;
+        case 'picwgoal': pict.goalW = v; return;
+        case 'pichgoal': pict.goalH = v; return;
+        case 'picscalex': pict.sx = v || 100; return;
+        case 'picscaley': pict.sy = v || 100; return;
+      }
+      return;
+    }
+    if (st.dest === 'fonttbl') {
+      if (word === 'f') { fontNo = v; fontCp = null; fontName = []; }
+      else if (word === 'fcharset') fontCp = v === 1 ? null : (v === 0 || v === 2 ? 'windows-1252' : CHARSET_CP[v] || null);   // 0 (ANSI) は \ansicpg932 の文書でも Windows-1252
+      else if (word === 'cpg') fontCp = cpgLabel(v) || fontCp;
+      return;
+    }
+    if (st.dest === 'colortbl') {
+      if (word === 'red' || word === 'green' || word === 'blue') {
+        colorCur = colorCur || [0, 0, 0];
+        colorCur[word === 'red' ? 0 : word === 'green' ? 1 : 2] = v;
+      }
+      return;
+    }
+    if (st.dest === 'skip:info' || st.dest.startsWith('info:')) {
+      if (word === 'nofpages') info.pages = v;
+      else if (word === 'yr' || word === 'mo' || word === 'dy' || word === 'hr' || word === 'min') {
+        const d = infoDate.get(st.dest) || [0, 1, 1, 0, 0];
+        d[['yr', 'mo', 'dy', 'hr', 'min'].indexOf(word)] = v;
+        infoDate.set(st.dest, d);
+      }
+      return;
+    }
+    const body = st.dest === 'body';
+    switch (word) {
+      // 文書
+      case 'ansicpg': ansiCp = cpgLabel(v) || ansiCp; return;
+      case 'mac': ansiCp = 'macintosh'; return;
+      case 'deff': deff = v; st.fA = st.fE = v; return;
+      case 'paperw': docSect.pgW = sect.pgW = v; return;
+      case 'paperh': docSect.pgH = sect.pgH = v; return;
+      case 'margl': docSect.mL = sect.mL = v; return;
+      case 'margr': docSect.mR = sect.mR = v; return;
+      case 'margt': docSect.mT = sect.mT = v; return;
+      case 'margb': docSect.mB = sect.mB = v; return;
+      // セクション
+      case 'sectd': sect = Object.assign({}, docSect); gridOn = false; gridPitch = 0; return;
+      case 'pgwsxn': sect.pgW = v; return;
+      case 'pghsxn': sect.pgH = v; return;
+      case 'marglsxn': sect.mL = v; return;
+      case 'margrsxn': sect.mR = v; return;
+      case 'margtsxn': sect.mT = v; return;
+      case 'margbsxn': sect.mB = v; return;
+      case 'cols': sect.cols = Math.max(1, v); return;
+      case 'sectlinegrid': gridPitch = v; return;
+      case 'sectspecifyl': case 'sectspecifycl': gridOn = true; return;
+      case 'sect': if (body) endSect(); return;
+      // 段落
+      case 'pard': st.P = baseP(); ownP = true; st.inTable = false; return;
+      case 'par': endPara('block'); return;
+      case 'intbl': st.inTable = true; editP().inTable = true; return;
+      case 'cell': endCell(); return;
+      case 'nestcell': case 'nestrow': endPara('cell'); return;
+      case 'row': endRow(); return;
+      case 'ql': editP().jc = 0; return;
+      case 'qc': editP().jc = 1; return;
+      case 'qr': editP().jc = 2; return;
+      case 'qj': editP().jc = 3; return;
+      case 'qd': editP().jc = 4; return;
+      case 'li': case 'lin': editP().indL = v; return;
+      case 'ri': case 'rin': editP().indR = v; return;
+      case 'fi': editP().indF = v; return;
+      case 'sb': editP().spB = v; return;
+      case 'sa': editP().spA = v; return;
+      case 'sl': editP().line = v; return;
+      case 'slmult': editP().mult = v === 1; return;
+      case 'pagebb': editP().pbb = toggleOn(has, v); return;
+      case 's': editP().istd = v; return;
+      // 表の行の定義
+      case 'trowd': if (!body) return; rowDef = { left: 0, rowH: 0, right: [], cells: [], brd: {} }; cellDef = newCell(); brc = null; return;
+      case 'trleft': if (body) rowDef.left = v; return;
+      case 'trrh': if (body) rowDef.rowH = v; return;
+      case 'trbrdrt': case 'trbrdrl': case 'trbrdrb': case 'trbrdrr': case 'trbrdrh': case 'trbrdrv':
+        brc = rowDef.brd[word.slice(6)] = newBrc(); return;
+      case 'clbrdrt': case 'clbrdrl': case 'clbrdrb': case 'clbrdrr':
+        brc = cellDef.brc[word.slice(6) as 't' | 'l' | 'b' | 'r'] = newBrc(); return;
+      case 'brdrt': case 'brdrl': case 'brdrb': case 'brdrr': case 'brdrbtw': case 'brdrbar': case 'box': brc = newBrc(); return;   // 段落の罫線は描かない
+      case 'brdrw': if (brc) brc.w = v * 0.4; return;   // twip → 1/8 pt
+      case 'brdrcf': if (brc) brc.color = colors[v] || null; return;
+      case 'clcbpat': cellDef.cb = colors[v] || null; return;
+      case 'clcfpat': cellDef.cf = colors[v] || null; return;
+      case 'clshdng': cellDef.pct = v; return;
+      case 'clvertalt': cellDef.valign = 0; return;
+      case 'clvertalc': cellDef.valign = 1; return;
+      case 'clvertalb': cellDef.valign = 2; return;
+      case 'cltxtbrl': case 'cltxtbrlv': case 'cltxtdtbrl': cellDef.vertical = true; return;
+      case 'clmgf': cellDef.first = true; return;
+      case 'clmrg': cellDef.merged = true; return;
+      case 'clvmgf': cellDef.vmerge = true; cellDef.vrestart = true; return;
+      case 'clvmrg': cellDef.vmerge = true; return;
+      case 'cellx': if (!body) return; cellShade(cellDef); rowDef.right.push(v); rowDef.cells.push(cellDef); cellDef = newCell(); brc = null; return;
+      // 文字
+      case 'plain': {
+        const R = editR();
+        Object.assign(R, baseR());
+        st.fA = st.fE = deff; st.fmode = 0;
+        return;
+      }
+      case 'b': editR().b = toggleOn(has, v); return;
+      case 'i': editR().i = toggleOn(has, v); return;
+      case 'strike': case 'striked': editR().strike = toggleOn(has, v); return;
+      case 'v': editR().vanish = toggleOn(has, v); return;
+      case 'ul': case 'uld': case 'uldash': case 'uldashd': case 'uldashdd': case 'ulw': case 'ulth': case 'ulwave': case 'ulhwave':
+      case 'ulthd': case 'ulthdash': case 'ulldash': case 'ululdbwave':
+        editR().u = toggleOn(has, v) ? 1 : 0; return;
+      case 'uldb': editR().u = toggleOn(has, v) ? 3 : 0; return;
+      case 'ulnone': editR().u = 0; return;
+      case 'fs': editR().sz = v > 0 ? v : 24; return;
+      case 'cf': editR().color = colors[v] || null; return;
+      case 'highlight': case 'chcbpat': editR().hl = v ? colors[v] || null : null; return;
+      case 'super': editR().va = 1; return;
+      case 'sub': editR().va = 2; return;
+      case 'nosupersub': editR().va = 0; return;
+      case 'up': editR().va = v > 0 ? 1 : 0; return;
+      case 'dn': editR().va = v > 0 ? 2 : 0; return;
+      case 'loch': case 'hich': st.fmode = 1; return;
+      case 'dbch': st.fmode = 2; return;
+      case 'rtlch': case 'ltrch': st.fmode = 0; return;
+      case 'f': case 'af': {
+        if (word === 'af' && !st.fmode) return;   // \rtlch の後ろの \af は右から左の文字の書体
+        flush();
+        const name = fontName0(v);
+        const R = editR();
+        if (st.fmode === 2) { st.fE = v; R.fE = name; }
+        else if (st.fmode === 1) { st.fA = v; R.fA = name; }
+        else { st.fA = st.fE = v; R.fA = R.fE = name; }   // \loch・\dbch の無い RTF (Mac など) は 1 つの書体で両方
+        return;
+      }
+      // 文字の代わりのもの
+      case 'tab': flush(); put('\t'); return;
+      case 'line': case 'column': flush(); if (st.dest === 'body') { items.push({ br: true }); lastR = null; } else put('\n'); return;
+      case 'page': flush(); if (st.dest === 'body' && !st.inTable) { items.push({ page: true }); lastR = null; } return;
+      case 'chftn': flush(); if (st.dest === 'body') { items.push({ note: ++noteNo, R: st.R }); lastR = null; } return;
+      case 'uc': st.uc = Math.max(0, v); return;
+      case 'u': flush(); put(String.fromCharCode(v < 0 ? v + 65536 : v)); skip = st.uc; return;
+      default:
+        if (SYMBOL[word]) { flush(); put(SYMBOL[word]); return; }
+        // 罫線の種類 (\brdrs・\brdrdb など)
+        if (brc && /^brdr/.test(word) && word !== 'brdrsp') brc.type = BORDER_TYPE[word] ?? 1;
+    }
+  };
+  // 組の頭の制御語 (行き先)。返り値が false なら普通の制御語として読む
+  const destination = (word: string, starred: boolean) => {
+    if (word === 'fonttbl' || word === 'colortbl') { st.dest = word; return true; }
+    if (word === 'info') { st.dest = 'skip:info'; return true; }
+    if (st.dest === 'skip:info') {
+      if (INFO.has(word)) { st.dest = 'info:' + word; return true; }
+      if (word === 'nofpages') return false;
+      st.dest = 'skip';
+      return true;
+    }
+    if (word === 'pict') {
+      pict = { type: '', picw: 0, pich: 0, goalW: 0, goalH: 0, sx: 100, sy: 100, bytes: new Uint8Array(1024), n: 0, hi: -1 };
+      pictOwner = stack.length;
+      st.dest = 'pict';
+      return true;
+    }
+    if (word === 'footnote') { flush(); noteBuf = ''; st.dest = 'note'; noteStart = stack.length; return true; }
+    if (word === 'shp' || word === 'shpgrp') { st.shp = { inst: false }; return false; }
+    if (word === 'shpinst') { if (st.shp) st.shp.inst = true; st.dest = 'shpinst'; return true; }
+    if (word === 'shptxt') { st.dest = 'shptxt'; boxBuf = ''; boxStart = stack.length; return true; }
+    if (word === 'shprslt') { if (st.shp && st.shp.inst) st.dest = 'skip'; return true; }
+    if (word === 'shppict') return true;   // \* だが、図はここにある (\nonshppict が古い読み手への代わり)
+    if (SKIP.has(word) || starred) { st.dest = 'skip'; return true; }
+    return false;
+  };
+  let pictOwner = -1, noteStart = -1, boxStart = -1;
+  let skip = 0;   // \u の後ろで飛ばす残りの文字
+
+  // ---- 読む ----
+  if (!(u8[0] === 0x7B && u8[1] === 0x5C && u8[2] === 0x72 && u8[3] === 0x74 && u8[4] === 0x66)) throw new OfficeError('RTF の文書として読めませんでした。');
+  let i = 0, groupHead = false, starred = false;
+  while (i < n) {
+    const c = u8[i];
+    if (c === 0x7B) {   // {
+      flush();
+      skip = 0;
+      stack.push(st);
+      ownStack.push(ownP);
+      st = Object.assign({}, st);
+      ownP = false;
+      lastR = null;
+      groupHead = true; starred = false;
+      i++;
+      continue;
+    }
+    if (c === 0x7D) {   // }
+      flush();
+      skip = 0;
+      const was = st;
+      if (was.dest === 'pict' && pict && stack.length === pictOwner) { const p = pict; pict = null; pictOwner = -1; st = stack.pop()!; ownP = ownStack.pop()!; endPict(p); i++; continue; }
+      if (was.dest === 'note' && stack.length === noteStart) { notes.push(noteBuf.replace(/^\s+|\s+$/g, '')); noteBuf = ''; noteStart = -1; }
+      if (was.dest === 'shptxt' && stack.length === boxStart) { const t = boxBuf.trim(); if (t) txbx.push(t); boxBuf = ''; boxStart = -1; }
+      if (was.dest === 'fonttbl' && fontNo >= 0 && fontName.length) { fonts.set(fontNo, { name: decode(fontCp || ansiCp, fontName).replace(/;$/, '').trim(), cp: fontCp }); }
+      if (stack.length) { st = stack.pop()!; ownP = ownStack.pop()!; }
+      if (was.dest === 'fonttbl' && st.dest !== 'fonttbl') { fontNo = -1; fontName = []; }
+      lastR = null;
+      groupHead = false;
+      i++;
+      continue;
+    }
+    if (c === 0x5C) {   // \
+      const d = u8[i + 1];
+      if (d === undefined) break;
+      const isAlpha = (x: number) => (x >= 0x61 && x <= 0x7A) || (x >= 0x41 && x <= 0x5A);
+      if (isAlpha(d)) {
+        let j = i + 1;
+        while (j < n && isAlpha(u8[j]) && j - i < 34) j++;
+        const word = String.fromCharCode(...u8.subarray(i + 1, j));
+        let has = false, v = 0, neg = false;
+        if (u8[j] === 0x2D && u8[j + 1] >= 0x30 && u8[j + 1] <= 0x39) { neg = true; j++; }
+        while (j < n && u8[j] >= 0x30 && u8[j] <= 0x39) { v = v * 10 + (u8[j] - 0x30); has = true; j++; if (v > 1e10) v = 1e10; }
+        if (neg) v = -v;
+        if (u8[j] === 0x20) j++;
+        i = j;
+        if (word === 'bin') {   // 生のバイトが v 個続く
+          const end = Math.min(n, i + Math.max(0, v));
+          if (st.dest === 'pict' && pict) for (let k = i; k < end; k++) pictByte(u8[k]);
+          i = end;
+          groupHead = false;
+          continue;
+        }
+        if (skip > 0 && word !== 'u') { skip--; groupHead = false; continue; }
+        flush();
+        if (groupHead) {
+          groupHead = false;
+          if (destination(word, starred)) { starred = false; continue; }
+          starred = false;
+        }
+        control(word, has, v);
+        continue;
+      }
+      // 記号 1 文字の制御
+      i += 2;
+      if (d === 0x27) {   // \'xx
+        const hx = (x: number) => x >= 0x30 && x <= 0x39 ? x - 0x30 : ((x | 0x20) >= 0x61 && (x | 0x20) <= 0x66 ? (x | 0x20) - 0x57 : -1);
+        const a = hx(u8[i]), b = hx(u8[i + 1]);
+        if (a < 0 || b < 0) continue;
+        i += 2;
+        groupHead = false;
+        if (skip > 0) { skip--; continue; }
+        if (st.dest === 'fonttbl' || st.dest === 'colortbl') { text(a * 16 + b); continue; }
+        if (st.dest === 'skip' || st.dest === 'pict' || st.dest === 'shpinst' || st.dest === 'skip:info') continue;
+        pushByte(a * 16 + b);
+        continue;
+      }
+      if (d === 0x2A) { starred = true; continue; }   // \* (groupHead のまま)
+      groupHead = false;
+      if (skip > 0) { skip--; continue; }
+      if (d === 0x5C || d === 0x7B || d === 0x7D) { text(d); continue; }
+      if (d === 0x7E) { flush(); put(' '); continue; }   // \~
+      if (d === 0x5F) { flush(); put('‑'); continue; }   // \_
+      if (d === 0x2D) continue;                                // \- (任意の改行位置)
+      if (d === 0x0A || d === 0x0D) { control('par', false, 0); continue; }   // \ + 改行 = \par
+      if (d === 0x09) { control('tab', false, 0); continue; }
+      continue;
+    }
+    if (c === 0x0D || c === 0x0A) { i++; continue; }
+    groupHead = false;
+    if (st.dest === 'pict' && pict) { pictHex(c); i++; continue; }
+    if (skip > 0) { skip--; i++; continue; }
+    if (c === 0x09) { flush(); put('\t'); i++; continue; }
+    text(c);
+    i++;
+  }
+  flush();
+  if (items.length) endPara('block');
+  if (cellParas.length || rowCells.length) endRow();
+  sects.push(Object.assign({}, sect, { cpEnd: Infinity, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null }));
+  alignGrid(blocks);
+  // 文書の属性
+  const it = (k: string) => { const s = infoText.get('info:' + k); return s ? s.trim() : undefined; };
+  const dt = (k: string) => { const d = infoDate.get('info:' + k); return d && d[0] ? new Date(d[0], d[1] - 1, d[2], d[3], d[4]) : undefined; };
+  const put2 = <K extends keyof DocProps>(k: K, v: DocProps[K] | undefined) => { if (v !== undefined && v !== '') info[k] = v; };
+  put2('title', it('title')); put2('subject', it('subject')); put2('creator', it('author')); put2('lastModifiedBy', it('operator'));
+  put2('created', dt('creatim')); put2('modified', dt('revtim'));
+  return { blocks, sects, notes, txbx, data: null, mainLen: chars, info, stats: { chars, paragraphs: paraCount, rows, images, notes: notes.length, sections: sects.length } };
+}
+
+// 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は
+// ほかの行よりセルが少ない。renderDocTable は列の位置を表の頭の行で決めるので、そのままでは列がずれる。
+// 全部の行の境目を集め、境目をまたぐセルは「結合の頭 (first) + 続き (merged)」に分ける (中身は頭のセルに残す)
+function alignGrid(blocks: DocModel['blocks']) {
+  for (let s = 0; s < blocks.length; s++) {
+    if (!blocks[s].row) continue;
+    let e = s;
+    while (e + 1 < blocks.length && blocks[e + 1].row) e++;
+    const rows = blocks.slice(s, e + 1);
+    s = e;
+    const edges: number[] = [];
+    for (const r of rows) {
+      const t = r.tap;
+      if (!t || !t.cells) continue;
+      let x = t.left || 0;
+      for (const c of t.cells) { x += c.w; edges.push(x); }
+    }
+    edges.sort((a, b) => a - b);
+    const grid: number[] = [];
+    for (const x of edges) if (!grid.length || x - grid[grid.length - 1] > 20) grid.push(x);
+    if (grid.length > 200) continue;   // 境目がばらばらな表は、そろえない
+    for (const r of rows) {
+      const t = r.tap;
+      if (!t || !t.cells) continue;
+      const cells: DocTapCell[] = [], paras: DocPara[][] = [];
+      let x = t.left || 0;
+      t.cells.forEach((c, i) => {
+        const x1 = x + c.w;
+        const cut = grid.filter(g => g > x + 20 && g < x1 - 20);
+        if (!cut.length) { cells.push(c); paras.push((r.cells || [])[i] || []); x = x1; return; }
+        let a = x;
+        [...cut, x1].forEach((b, k) => {
+          cells.push(Object.assign({}, c, { w: b - a, first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true }));
+          paras.push(k === 0 ? (r.cells || [])[i] || [] : []);
+          a = b;
+        });
+        x = x1;
+      });
+      t.cells = cells;
+      r.cells = paras;
+    }
+  }
+}
+
+// WMF (頭 18 バイト + 命令) から、EMF を包んだ注釈 (META_ESCAPE の MFCOMMENT、識別子 "WMFC"。MS-WMF 2.3.3.1) を取り出す。
+// 返り値: emf は注釈をつないだ EMF (無ければ null)、wmf は注釈を外した WMF (頭の大きさの欄も直す)
+function splitWmfc(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8Array } {
+  if (b.length < 18) return { emf: null, wmf: b };
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const chunks: Uint8Array[] = [], keep: Uint8Array[] = [b.subarray(0, 18)];
+  let total = 0, emfSize = 0, p = 18, dropped = false;
+  while (p + 6 <= b.length) {
+    const size = dv.getUint32(p, true) * 2, fn = dv.getUint16(p + 4, true);
+    if (size < 6 || p + size > b.length) { keep.push(b.subarray(p)); break; }
+    const isWmfc = fn === 0x626 && size >= 44 && dv.getUint16(p + 6, true) === 0x0F &&
+      b[p + 10] === 0x57 && b[p + 11] === 0x4D && b[p + 12] === 0x46 && b[p + 13] === 0x43 && dv.getUint32(p + 14, true) === 1;
+    if (isWmfc) {
+      const cur = dv.getUint32(p + 32, true);
+      emfSize = dv.getUint32(p + 40, true);
+      if (44 + cur <= size) { chunks.push(b.subarray(p + 44, p + 44 + cur)); total += cur; }
+      dropped = true;
+    } else keep.push(b.subarray(p, p + size));
+    p += size;
+  }
+  let emf: Uint8Array | null = null;
+  if (chunks.length && total === emfSize && total > 0) {
+    emf = new Uint8Array(total);
+    let o = 0;
+    for (const c of chunks) { emf.set(c, o); o += c.length; }
+  }
+  if (!dropped) return { emf, wmf: b };
+  const len = keep.reduce((n, x) => n + x.length, 0);
+  const wmf = new Uint8Array(len);
+  let o = 0;
+  for (const x of keep) { wmf.set(x, o); o += x.length; }
+  new DataView(wmf.buffer).setUint32(6, len / 2, true);   // 全体の大きさ (語の数)
+  return { emf, wmf };
+}

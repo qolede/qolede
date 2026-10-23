@@ -27,11 +27,14 @@ export interface DocSect {
   cpEnd: number; pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; cols: number; pitch: number | null;
   vertical?: boolean; pitchRaw?: number; clm?: number;
 }
-/** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) */
-interface DocItem { text?: string; R?: DocChp; pic?: number; note?: number; page?: boolean; br?: boolean; }
+/** 【追加 0.405】読み終えた図 (RTF。url が無ければ表示できない形式。w・h は px) */
+export interface DocImg { url: string | null; kind: string; w: number; h: number; }
+/** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) 【変更 0.405】img (RTF の図) */
+export interface DocItem { text?: string; R?: DocChp; pic?: number; img?: DocImg; note?: number; page?: boolean; br?: boolean; }
 export interface DocPara { P: DocPap; items: DocItem[]; }
-interface DocBrc { w: number; type: number; ico: number; }
-interface DocTapCell {
+/** 罫線 (w は 1/8 pt、type 0 は無し・3 は二重、ico は色の番号。【追加 0.405】color は RTF の色) */
+export interface DocBrc { w: number; type: number; ico: number; color?: string | null; }
+export interface DocTapCell {
   w: number; merged: boolean; first: boolean; vmerge: boolean; vrestart: boolean; valign: number; vertical: boolean;
   brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;
 }
@@ -616,6 +619,19 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         any = true;
         continue;
       }
+      if (it.img) {   // 【追加 0.405】RTF の図
+        const m = it.img;
+        if (m.url) {
+          const img = h('img', 'ofd-docimg');
+          img.alt = '';
+          img.src = m.url;
+          if (m.w > 0) img.style.width = m.w + 'px';
+          if (m.h > 0) img.style.height = m.h + 'px';
+          el.appendChild(img);
+        } else el.appendChild(imagePlaceholder(m.kind, m.w || 160, m.h || 80));
+        any = true;
+        continue;
+      }
       if (it.pic !== undefined) {
         const pic = docPicture(model.data, it.pic, urls);
         if (pic && pic.media && pic.media.url) {
@@ -695,7 +711,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     if (!b) return '1px solid #000';
     if (b.type === 0 || b.type === 0xFF) return 'none';
     const w = Math.max(0.5, b.w / 8);
-    return (b.type === 3 ? Math.max(w, 2.25) + 'pt double ' : w + 'pt solid ') + (DOC_ICO[b.ico] || '#000000');
+    return (b.type === 3 ? Math.max(w, 2.25) + 'pt double ' : w + 'pt solid ') + (b.color || DOC_ICO[b.ico] || '#000000');   // 【変更 0.405】color
   };
   // 縦の結合: 同じ列位置で「続き」の印が付いたセルを数える
   const spans = rows.map(r => (r.tap && r.tap.cells) ? r.tap.cells.map(() => 1) : []);

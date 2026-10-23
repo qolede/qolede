@@ -197,7 +197,7 @@ export function buildGalleryHtmlForFolder(folderId: string) {
       const oe = (file.name.split('.').pop() || '').toLowerCase();
       // 【変更 0.181】新しい形式 (拡張子が 4 文字: xlsx・docm・ppsx など) は縮小画像を作る。
       // 作れなかったときは renderOfficeThumbnail がアイコンに差し替える。
-      content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'jtd', 'jtt'].includes(oe))   // 【変更 0.182】古い形式も (0.247 一太郎も)
+      content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'jtd', 'jtt', 'rtf'].includes(oe))   // 【変更 0.182】古い形式も (0.247 一太郎も、0.405 RTF も)
         ? `<canvas data-file-index="${i}"></canvas>`
         : `<div class="gallery-icon">${Icons.html(Icons.kindOf(file.name))}</div>`;   // 【変更 0.210】
     } else if (file.type === 'unsupported') {

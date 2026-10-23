@@ -8,6 +8,7 @@ import { DocxDoc } from './07-docx';
 import { readDoc, renderDoc } from './09-doc';
 import { readJtd, readJtdSheets } from './12-jtd-read';
 import { jtdDoc } from './13-jtd-layout';
+import { readRtf } from './15-rtf';
 import type { OfficeUrls } from './00-prelude';
 import type { DocProps } from './01-cfb';
 import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
@@ -133,7 +134,18 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
     // 【変更 0.251】.jttc も (断片が無ければ一太郎の文言で断る。コードレビュー_0250 の R11)
     if (/\.(jtd|jtt|jttc)$/i.test(file.name || '')) return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy);
     const t = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)));
-    if (/^\{\\rtf/.test(t)) throw new OfficeError('このファイルの中身は RTF 形式です。RTF の表示には対応していません。');
+    // 【変更 0.405】RTF を読む (0.404 までは「対応していません」と断っていた)。描くのは .doc と同じ renderDoc
+    if (/^\{\\rtf/.test(t)) {
+      const model = readRtf(new Uint8Array(buf), urls);
+      return {
+        kind: 'word', format: 'rtf', info: model.info, pages: 0, stats: model.stats, destroy,
+        async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+          const pages = await renderDoc(model, host, urls, o && o.stale);
+          this.pages = pages.length;
+          return pages;
+        }
+      };
+    }
     if (/^\s*</.test(t)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
   } catch (e) {

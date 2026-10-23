@@ -319,7 +319,7 @@ export const FileInfo = {
       const c = OfficeView.infoCache.get(file);
       const fmtName: Record<string, string> = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
         docx: 'Word 文書 (Office Open XML)', doc: 'Word 97-2003 文書', pptx: 'PowerPoint プレゼンテーション (Office Open XML)',
-        jtd: '一太郎文書' };   // 【追加 0.247】
+        jtd: '一太郎文書', rtf: 'リッチテキスト形式 (RTF)' };   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
@@ -337,6 +337,7 @@ export const FileInfo = {
         if (inf.pages) html += FileInfo.row(c.format === 'jtd' ? 'ページ数 (一太郎の記録)' : 'ページ数 (Word の記録)', inf.pages);   // 【変更 0.251】R12
         html += FileInfo.row('表示の方法', c.lib ? '表示用ライブラリ (@silurus/ooxml)' : (c.lite ? '内蔵の読み取り (簡易表示)' : '内蔵の読み取り'));
         if (c.format === 'jtd') html += FileInfo.row('表示の範囲', '本文の文字・ルビ・改ページ・表と、用紙・余白・行数、文字の書体・大きさ・太字・下線・色、段落の揃え・字下げ・行送り、表の罫線と線の種類 (読み取れた文書のみ)、埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形 (位置の分かるものは用紙の上に重ねる)、枠の中の文字 (セルの結合・文字の回り込み・縦書き・ヘッダー・脚注・原本のページ割りは再現しない。原本の改行位置は、確かめられた横書きの文書だけ再現)');   // 【変更 0.389】改行位置 (0.351 から)   // 【追加 0.247】(0.249 で表と枠、0.260 で書式、0.261 で書体・行送り・罫線)
+        if (c.format === 'rtf') html += FileInfo.row('表示の範囲', '本文の文字と書式 (書体・大きさ・太字・斜体・下線・取り消し線・色・上付き・下付き)、段落の揃え・字下げ・行間、改ページ、用紙・余白・段数・行送り、表 (罫線・塗り・結合)、図 (PNG・JPEG・BMP・EMF・WMF。EMF・WMF は近似)、脚注とテキストボックスの文字 (末尾にまとめる) (ヘッダー・フッター・文字の回り込み・図の位置・自動の箇条書きの番号は再現しない)');   // 【追加 0.405】
         if (c.format === 'jtd') html += FileInfo.jtdRows(c);   // 【変更 0.257】シートと数の行は jtdRows に (切り替えで差し替える)
       }
     }

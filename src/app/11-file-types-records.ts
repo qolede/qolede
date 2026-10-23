@@ -81,7 +81,8 @@ export const FileTypeConfig = {
   office: {
     exts: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot',
       'pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm', 'ppt', 'pps', 'pot',
-      'jtd', 'jtt', 'jttc'],   // 【追加 0.247】一太郎 (本文だけの簡易表示)
+      'jtd', 'jtt', 'jttc',   // 【追加 0.247】一太郎 (本文だけの簡易表示)
+      'rtf'],   // 【追加 0.405】RTF
     icon: '📄'
   },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・

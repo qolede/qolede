@@ -14,3 +14,4 @@ export * from './11-jtdx';
 export * from './12-jtd-read';
 export * from './13-jtd-layout';
 export * from './14-open';
+export * from './15-rtf';
