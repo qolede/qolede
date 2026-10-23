@@ -6,7 +6,7 @@ import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttribut
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
 import { TreeAuth } from './14-pdf-meta-auth';
 import { XmlInTree } from './24-data-tree';
-import type { ScanFile } from './02-app-state';
+import type { ScanFile } from './02-file-rec';
 import type { TreeDataNode } from './13-tree-view';
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
 interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; }

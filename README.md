@@ -61,7 +61,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 |---|---|
 | 00-prelude | トースト、表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ |
 | 01-cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
-| 02-app-state | 状態 (AppState)、履歴のボタン |
+| 02-file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
+| 02-app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
 | 03-thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
 | 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
 | 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
@@ -77,13 +78,14 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 15-file-info | 属性の表示 (FileInfo)、EXIF、SVGZ、SVG のレイヤ |
 | 16-layers-pages | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | 17-image-gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
-| 18-nav-status | 移動のボタンの状態、ステータスバー、表示の操作 (ViewCmd) |
-| 19-toolbar | ツールバーの配線、ツールチップ |
+| 18-nav-status | 移動のボタンの状態、履歴の ← → のボタン、ステータスバー、表示の操作 (ViewCmd) |
+| 19-toolbar | ツールバーの配線、ツールチップ、ヘルプの表示 |
 | 20-touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
 | 21-print | 印刷 (PrintUI・CadPrint) |
 | 22-wiring | クリックのまとめ受け |
 | 23-start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 | 24-data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
+| 25-dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 

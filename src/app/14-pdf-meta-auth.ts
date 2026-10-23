@@ -1,5 +1,6 @@
 import { escapeHtml, pageEl } from './00-prelude';
-import { AppState, fileOf } from './02-app-state';
+import { AppState } from './02-app-state';
+import { fileOf } from './02-file-rec';
 import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
 import { showPreview } from './07-ref-strip';
 import { GROUP_ID_SEP, TreeMode } from './09-class-tree';
@@ -7,7 +8,7 @@ import { GROUP_SPECS } from './11-file-types-records';
 import { TreeView } from './13-tree-view';
 import { FileInfo, Svgz } from './15-file-info';
 import { PrintUI } from './21-print';
-import type { FileRec } from './02-app-state';
+import type { FileRec } from './02-file-rec';
 import type { TreeDataNode, TreeNode } from './13-tree-view';
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
 // imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)

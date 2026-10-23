@@ -1,12 +1,13 @@
 import { must } from './00-prelude';
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl } from './02-app-state';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { fileOf } from './02-file-rec';
 import { OoxmlLib, TextView } from './06-preview';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { Svgz } from './15-file-info';
 import { Gallery } from './17-image-gallery';
-import type { FileRec, ThumbTask } from './02-app-state';
+import type { FileRec, ThumbTask } from './02-file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number };

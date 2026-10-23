@@ -1,13 +1,14 @@
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, safeSanitize } from './00-prelude';
-import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl } from './02-app-state';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { fileOf } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
 import { FileTypeConfig } from './11-file-types-records';
 import { PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
 import { TiffPager, currentViewKind } from './16-layers-pages';
 import { StatusBar } from './18-nav-status';
-import type { FileRec } from './02-app-state';
+import type { FileRec } from './02-file-rec';
 import type { OfficeInfo } from './06-preview';
 import { DataTree } from './24-data-tree';
 // 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、

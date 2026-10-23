@@ -1,0 +1,84 @@
+import { pageEl } from './00-prelude';
+import { cancelCadParse } from './01-cad-renderer';
+import { AppState, revokePreviewUrl } from './02-app-state';
+import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
+import { PdfDisplay, PdfPane } from './05-pdf-view';
+import { OfficeView, TextView } from './06-preview';
+import { RefStrip } from './07-ref-strip';
+import { NativePdf, PdfMetadata } from './14-pdf-meta-auth';
+import { SvgLayers } from './15-file-info';
+import { PageBar } from './16-layers-pages';
+// =================================================================================================
+// 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。
+//   表示を止め、状態を空にする。状態の部品 (02-app-state) が表示の部品を読まなくて済むよう、上の段に出した。
+// =================================================================================================
+export function resetAppState() {
+  NativePdf.stop();
+  if (PdfMetadata.cancel) PdfMetadata.cancel();
+  PdfPane.dispose();
+  OfficeView.dispose();   // 【追加 0.178】
+  TextView.dispose();     // 【追加 0.179】
+  SvgLayers.dispose();    // 【追加 0.195】
+  cancelCadParse('preview');   // 【追加 0.212】
+  ++AppState.previewToken;
+  ++AppState.attrToken;
+  ++AppState.datasetGeneration;
+  PageBar.hide();
+  pageEl('view-image').removeAttribute('src');
+  (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
+  pageEl('view-text').textContent = '';
+  releaseGalleryCanvases();
+  AppState.files = [];
+  AppState.currentIndex = -1;
+  PdfDisplay.activeMode = null;
+  PdfDisplay.attempt = null;
+  PdfDisplay.update();
+  AppState.history = [];
+  AppState.historyPointer = -1;
+  AppState.isNavigating = false;
+  if (AppState.previewUrl) {
+    revokePreviewUrl(AppState.previewUrl);
+    AppState.previewUrl = null;
+  }
+  // 追加: 追跡している全URLを一括で確実に破棄する
+  if (AppState.activeUrls) {
+    AppState.activeUrls.forEach(url => URL.revokeObjectURL(url));
+    AppState.activeUrls = [];
+  }
+  // 【削除 0.299】CAD・TIFF の Worker の URL の後始末。0.288・0.289 から Worker は Vite が作り、この URL は作らなくなった。
+  if (window.currentCadRenderer) {
+    window.currentCadRenderer.destroy();
+    window.currentCadRenderer = null;
+  }
+  if (AppState.thumbQueue && AppState.thumbQueue.length > 0) {
+    AppState.thumbQueue.forEach(task => {
+      if (task.url) URL.revokeObjectURL(task.url);
+    });
+  }
+  AppState.thumbQueue = [];
+  AppState.fileIdMap.clear();
+  AppState.fileNameMap.clear();
+  AppState.fileNameAll.clear();   // 【追加 0.279】
+  AppState.deliveryRoots = [];
+  AppState.deliveryCache = new Map();
+  AppState.refByMap.clear();   // 【追加 0.148】
+  AppState.refMissing = [];    // 【追加 0.152】
+  AppState.refReturn = null;   // 【追加 0.149】
+  // 【追加 0.150】関連の帯も捨てる。畳んだ/開いたの設定だけは残す。
+  if (RefStrip.el) RefStrip.reset();   // 【変更 0.245】基準・札もまとめて捨てる
+  // AppState.thumbQueue = []; // ← 重複リセットを削除
+  // 実行中ループの所有フラグは、そのループの finally で解除する。
+  AppState.isThumbPaused = true;
+  document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
+  const galleryContainer = document.getElementById('gallery-container');
+  if (galleryContainer) {
+    galleryContainer.remove();
+  }
+  const fileTreeEl = document.getElementById('file-tree');
+  if (fileTreeEl) fileTreeEl.innerHTML = ''; // ツリー要素をクリア
+  if (typeof thumbObserver !== 'undefined') {
+    thumbObserver.disconnect();
+  }
+  // 【追加 0.109】別の成果品を読み込むので、着手済みの予約も全部無効にする
+  bumpGalleryGeneration();
+}

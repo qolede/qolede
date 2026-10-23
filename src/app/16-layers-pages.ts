@@ -1,6 +1,7 @@
 import { escapeHtml, pageEl, showToast } from './00-prelude';
-import { AppState, fileOf, revokePreviewUrl } from './02-app-state';
-import type { FileRec } from './02-app-state';
+import { AppState, revokePreviewUrl } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
 import { JtdSheetSource, OfficeSheetSource, TextView, showUnsupported } from './06-preview';
 import { decodeTiffPage } from './10-tiff';

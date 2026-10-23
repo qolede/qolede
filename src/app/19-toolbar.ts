@@ -1,5 +1,4 @@
 import { pageEl, ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
-import { toggleHelp } from './02-app-state';
 import { TreeMode } from './09-class-tree';
 import { navNext, navPrev } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
@@ -97,4 +96,8 @@ export function initToolbar() {
 // ツリーのツールチップ(属性のプレビュー)
 // =================================================================================================
 export const tooltip = pageEl('custom-tooltip');
-
+// 【変更 0.408】ヘルプの表示の切り替え。0.407 までは 02-app-state にあった
+export function toggleHelp() {
+  const el = pageEl('overlay-help');
+  el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
+}

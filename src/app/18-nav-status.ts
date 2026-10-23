@@ -1,6 +1,7 @@
 import { escapeHtml, pageEl } from './00-prelude';
-import { AppState, fileOf } from './02-app-state';
-import type { FileRec } from './02-app-state';
+import { AppState } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
 import { showPreview } from './07-ref-strip';
@@ -294,4 +295,12 @@ export const ViewCmd = {
     else if (kind === 'text') TextView.actual();         // 【追加 0.179】
   }
 };
-
+// 【変更 0.408】履歴の ← → のボタン。0.407 までは 02-app-state にあった
+// -------------------------------------------------------------------------------------------------
+export const btnBack = document.getElementById('btn-back') as HTMLButtonElement;
+export const btnForward = document.getElementById('btn-forward') as HTMLButtonElement;
+// -------------------------------------------------------------------------------------------------
+export function updateHistoryButtons() {
+  btnBack.disabled = AppState.historyPointer <= 0;
+  btnForward.disabled = AppState.historyPointer >= AppState.history.length - 1;
+}

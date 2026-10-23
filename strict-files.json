@@ -26,6 +26,7 @@
     "src/office-core/12-jtd-read.ts",
     "src/tiff/worker.ts",
     "src/app/02-app-state.ts",
+    "src/app/02-file-rec.ts",
     "src/app/04-record-table.ts",
     "src/app/11-file-types-records.ts",
     "src/cad-engine/07-sxf-zip.ts",
@@ -75,6 +76,7 @@
     "src/cad-engine/06-dwg-2007.ts",
     "src/cad-engine/06-dwg-2010.ts",
     "src/common/dom-parsed.ts",
-    "src/app/24-data-tree.ts"
+    "src/app/24-data-tree.ts",
+    "src/app/25-dataset-reset.ts"
   ]
 }

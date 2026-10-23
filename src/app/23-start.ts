@@ -1,5 +1,8 @@
 import { global, pageEl, safeSanitize, showToast, ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
-import { AppState, btnBack, btnForward, resetAppState, toggleHelp } from './02-app-state';
+import { AppState } from './02-app-state';
+import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './18-nav-status';
+import { resetAppState } from './25-dataset-reset';
+import { toggleHelp, initToolbar, tooltip } from './19-toolbar';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
 import { OfficeView, TextView } from './06-preview';
 import { RefStrip, showPreview } from './07-ref-strip';
@@ -10,8 +13,6 @@ import { TreeView } from './13-tree-view';
 import { AuthList, TreeAuth } from './14-pdf-meta-auth';
 import { LayerPanel, PageBar } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
-import { ViewCmd, goRoot, goUp } from './18-nav-status';
-import { initToolbar, tooltip } from './19-toolbar';
 import { TouchUI } from './20-touch-ui';
 import { PrintUI, SvgPrintContext } from './21-print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiring';

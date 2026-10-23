@@ -3,7 +3,7 @@ import { AppState } from './02-app-state';
 import { showPreview } from './07-ref-strip';
 import { PageBar } from './16-layers-pages';
 import { updateNavState } from './18-nav-status';
-import type { FileRec } from './02-app-state';
+import type { FileRec } from './02-file-rec';
 import type { PageSource } from './16-layers-pages';
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.110】表示world の世代番号 (プレビュー版)

@@ -1,8 +1,9 @@
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, showToast, ViewTheme } from './00-prelude';
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl } from './02-app-state';
-import type { FileRec } from './02-app-state';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
 import { MdRender, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
 import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
 import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';

@@ -1,6 +1,6 @@
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
-import type { FileRec } from './02-app-state';
+import type { FileRec } from './02-file-rec';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { refSourcesOf } from './12-navigation-refs';

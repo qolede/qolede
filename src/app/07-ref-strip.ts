@@ -1,6 +1,8 @@
 import { escapeHtml, must, pageEl, safeSanitize, showToast } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, fileOf, revokePreviewUrl, updateHistoryButtons } from './02-app-state';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import { updateHistoryButtons, updateNavState } from './18-nav-status';
 import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
 import { OfficeView, PreviewStrategies, TextView } from './06-preview';
@@ -11,8 +13,7 @@ import { TreeView } from './13-tree-view';
 import { NativePdf, PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
 import { FileInfo, SvgLayers, Svgz } from './15-file-info';
 import { LayerPanel, PageBar } from './16-layers-pages';
-import { updateNavState } from './18-nav-status';
-import type { FileRec } from './02-app-state';
+import type { FileRec } from './02-file-rec';
 // 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
 interface RefCard { key: string; index: number; raw: string; photos: number[]; }
 // -------------------------------------------------------------------------------------------------

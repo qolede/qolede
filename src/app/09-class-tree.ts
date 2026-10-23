@@ -5,7 +5,7 @@ import { groupSpecForFolder } from './11-file-types-records';
 import { treeRefMark } from './12-navigation-refs';
 import { TreeView, initTrees } from './13-tree-view';
 import { updateNavState } from './18-nav-status';
-import type { FileRec } from './02-app-state';
+import type { FileRec } from './02-file-rec';
 import type { GroupSpec } from './11-file-types-records';
 import type { TreeDataNode } from './13-tree-view';
 // 【追加 0.334】型。分類の入れ物 (children: 値 → 下の入れ物、files: ここに直接入るファイル)

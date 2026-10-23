@@ -1,6 +1,7 @@
 // 本体の部品をまとめて読み込む。【追加 0.299】23-start が最後に読まれ、起動時の処理を動かす。
 export * from './00-prelude';
 export * from './01-cad-renderer';
+export * from './02-file-rec';      // 【追加 0.408】型と fileOf
 export * from './02-app-state';
 export * from './03-thumbnails';
 export * from './04-record-table';
@@ -23,4 +24,5 @@ export * from './20-touch-ui';
 export * from './21-print';
 export * from './22-wiring';
 export * from './24-data-tree';   // 【追加 0.390】JSON・YAML・XML の木
+export * from './25-dataset-reset';   // 【追加 0.408】フォルダを読み込む前の後片付け
 export * from './23-start';
