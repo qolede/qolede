@@ -92,7 +92,7 @@ export const StatusBar = {
     dotx: 'Word テンプレート', dotm: 'Word テンプレート', doc: 'Word 97-2003', dot: 'Word 97-2003 テンプレート',
     pptx: 'PowerPoint', pptm: 'PowerPoint (マクロ有効)', potx: 'PowerPoint テンプレート', potm: 'PowerPoint テンプレート',
     ppsx: 'PowerPoint スライド ショー', ppsm: 'PowerPoint スライド ショー', ppt: 'PowerPoint 97-2003', pps: 'PowerPoint 97-2003', pot: 'PowerPoint 97-2003',
-    jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)',   // 【追加 0.247】
+    jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',   // 【追加 0.247】(0.406 jtdc)
     rtf: 'リッチテキスト (RTF)'   // 【追加 0.405】
   },
   update() {

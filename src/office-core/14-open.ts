@@ -8,6 +8,7 @@ import { DocxDoc } from './07-docx';
 import { readDoc, renderDoc } from './09-doc';
 import { readJtd, readJtdSheets } from './12-jtd-read';
 import { jtdDoc } from './13-jtd-layout';
+import { unwrapJtdc } from './15-jtd-lh5';
 import { readRtf } from './15-rtf';
 import type { OfficeUrls } from './00-prelude';
 import type { DocProps } from './01-cfb';
@@ -74,9 +75,19 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
         : '古い形式の文書 (先頭が DOC) のようです。この形式には対応していません。');
     }
     if (head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0) {
-      const cfb = readCfb(buf);
+      let cfb = readCfb(buf);
+      // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc)。/JSCompDocument を展開した中身 (普通の一太郎文書) を読む。
+      // 文書の概要情報 (作成者など) は外側にあるので、外側のものを使う
+      const outerProps = cfb.has('JSCompDocument') ? readSummaryInfo(cfb.stream('\u0005SummaryInformation')) : null;
+      const packed = cfb.has('JSCompDocument') ? cfb.stream('JSCompDocument') : null;
+      if (packed) {
+        const inner = unwrapJtdc(packed);
+        cfb = readCfb(inner.buffer.slice(inner.byteOffset, inner.byteOffset + inner.byteLength) as ArrayBuffer);
+        if (cfb.has('JSCompDocument')) throw new OfficeError('圧縮した一太郎文書の中がさらに圧縮されているため、表示できません。');
+        if (!cfb.has('DocumentText')) throw new OfficeError('圧縮した一太郎文書を展開しましたが、本文がありませんでした。');
+      }
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
-      const props = readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
+      const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
       if (cfb.has('Workbook') || cfb.has('Book')) return sheetDoc('xls', readXls(cfb), props, urls, destroy);
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
@@ -116,7 +127,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
         });
         return jtdDoc(root, props, destroy, urls, sheets, found.active);
       }
-      if (cfb.has('JSCompDocument') || cfb.has('JustCompressedDocument')) throw new OfficeError('一太郎の圧縮形式 (.jttc など) には対応していません。');
+      if (cfb.has('JustCompressedDocument')) throw new OfficeError('この形の一太郎の圧縮形式には対応していません。');   // 【変更 0.406】/JSCompDocument は上で展開する
       if (cfb.has('WordDocument')) {
         const model = readDoc(cfb);
         return {
@@ -132,7 +143,8 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
     }
     // 【追加 0.247】OLE 複合文書でない一太郎文書は、本文の断片を拾い集める
     // 【変更 0.251】.jttc も (断片が無ければ一太郎の文言で断る。コードレビュー_0250 の R11)
-    if (/\.(jtd|jtt|jttc)$/i.test(file.name || '')) return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy);
+    if (/\.(jtd|jtt|jttc|jtdc)$/i.test(file.name || ''))   // 【変更 0.406】.jtdc も
+      return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy);
     const t = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)));
     // 【変更 0.405】RTF を読む (0.404 までは「対応していません」と断っていた)。描くのは .doc と同じ renderDoc
     if (/^\{\\rtf/.test(t)) {

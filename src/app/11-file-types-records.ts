@@ -81,7 +81,7 @@ export const FileTypeConfig = {
   office: {
     exts: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot',
       'pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm', 'ppt', 'pps', 'pot',
-      'jtd', 'jtt', 'jttc',   // 【追加 0.247】一太郎 (本文だけの簡易表示)
+      'jtd', 'jtt', 'jttc', 'jtdc',   // 【追加 0.247】一太郎 (本文だけの簡易表示)。【変更 0.406】圧縮した一太郎文書 (.jtdc)
       'rtf'],   // 【追加 0.405】RTF
     icon: '📄'
   },
@@ -151,7 +151,7 @@ export const Icons = {
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';
     if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab)$/.test(ext)) return 'sheet';
-    if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も
+    if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
     if (/^(xml|dtd|xsl|xslt|xsd|kml|gml)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も
     if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
