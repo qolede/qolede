@@ -1,6 +1,6 @@
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { groupSpecForFolder } from './11-file-types-records';
 import { treeRefMark } from './12-navigation-refs';
 import { TreeView, initTrees } from './13-tree-view';

@@ -6,7 +6,7 @@ import type { FileRec } from './02-file-rec';
 import { releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
 import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
 import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { NativePdf } from './14-pdf-meta-auth';
 import { SvgLayers, Svgz } from './15-file-info';
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';

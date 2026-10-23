@@ -5,7 +5,7 @@ import type { FileRec } from './02-file-rec';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { NavScope, treeNeighborIndex } from './12-navigation-refs';

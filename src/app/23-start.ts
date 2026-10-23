@@ -6,7 +6,8 @@ import { toggleHelp, initToolbar, tooltip } from './19-toolbar';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
-import { RefStrip, showPreview } from './07-ref-strip';
+import { RefStrip } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { TreeMode } from './09-class-tree';
 import { NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
@@ -677,6 +678,7 @@ ToolbarSize.init();   // 【追加 0.172】
 LayerPanel.init();
 Gallery.init();
 PageBar.init();
+RefStrip.open = showPreview;   // 【追加 0.410】
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();

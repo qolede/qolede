@@ -1,6 +1,6 @@
 import { pageEl, showToast } from './00-prelude';
 import { AppState } from './02-app-state';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { PageBar } from './16-layers-pages';
 import { updateNavState } from './18-nav-status';
 import type { FileRec } from './02-file-rec';

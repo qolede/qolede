@@ -70,6 +70,7 @@
     "src/app/06-ooxml-lib.ts",
     "src/app/06-office-view.ts",
     "src/app/06-text-view.ts",
+    "src/app/07-show-preview.ts",
     "src/app/20-touch-ui.ts",
     "src/app/01-cad-parse.ts",
     "src/cad-engine/06-dwg-base.ts",

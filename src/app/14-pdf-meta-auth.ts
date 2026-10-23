@@ -2,7 +2,7 @@ import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { GROUP_ID_SEP, TreeMode } from './09-class-tree';
 import { GROUP_SPECS } from './11-file-types-records';
 import { TreeView } from './13-tree-view';

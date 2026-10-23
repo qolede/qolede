@@ -1,4 +1,3 @@
-import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { pageEl } from './00-prelude';
 import { whenParsed } from '../common/dom-parsed';
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない

@@ -1,7 +1,7 @@
 import { showToast } from './00-prelude';
 import { AppState } from './02-app-state';
 import type { FileRec } from './02-file-rec';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { TreeMode } from './09-class-tree';
 import { TreeView } from './13-tree-view';
 import { updateNavState } from './18-nav-status';

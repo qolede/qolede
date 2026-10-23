@@ -1,6 +1,6 @@
 import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
 import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttributesHtml, extractGroupPath, extractRecordFields, extractSmartLabel, findRecordNode, getFileCategory, recordLeaves } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';

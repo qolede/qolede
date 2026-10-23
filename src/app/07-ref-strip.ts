@@ -1,20 +1,10 @@
-import { escapeHtml, must, pageEl, safeSanitize, showToast } from './00-prelude';
-import { cancelCadParse } from './01-cad-renderer';
+import { escapeHtml, must, showToast } from './00-prelude';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import { updateHistoryButtons, updateNavState } from './18-nav-status';
-import { processThumbQueue, showTiffThumbnailError } from './03-thumbnails';
-import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
-import { PreviewStrategies } from './06-preview';
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
+import { showTiffThumbnailError } from './03-thumbnails';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { FileTypeConfig } from './11-file-types-records';
 import { normRefName, refIndexOf, refSourcesOf } from './12-navigation-refs';
-import { TreeView } from './13-tree-view';
-import { NativePdf, PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
-import { FileInfo, SvgLayers, Svgz } from './15-file-info';
-import { LayerPanel, PageBar } from './16-layers-pages';
+import { Svgz } from './15-file-info';
 import type { FileRec } from './02-file-rec';
 // 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
 interface RefCard { key: string; index: number; raw: string; photos: number[]; }
@@ -69,6 +59,8 @@ interface RefCard { key: string; index: number; raw: string; photos: number[]; }
 // =================================================================================================
 export const RefStrip = {
   KEY: 'edeliv-viewer-refstrip',
+  // 【追加 0.410】写真・参考図を開く関数。23-start が showPreview を渡す (帯から主表示の部品を直に読まないため)
+  open: null as ((index: number) => unknown) | null,
   el: null as HTMLElement | null,
   body: null as HTMLElement | null,
   openN: null as HTMLElement | null,
@@ -397,12 +389,12 @@ export const RefStrip = {
       from = AppState.refReturn.from;
     }
     AppState.refReturn = (from >= 0 && from !== refIndex) ? { from: from, to: refIndex } : null;
-    showPreview(refIndex);
+    if (RefStrip.open) RefStrip.open(refIndex);
   },
   // 帯の中から写真へ移る。基準は保つ。
   openPhoto(i: number) {
     RefStrip.keepFor = i;
-    showPreview(i);
+    if (RefStrip.open) RefStrip.open(i);
   },
   // 関連写真の送り。参考図を見ているとき (並びの中にいないとき) は ▶ で先頭へ。
   step(dir: number) {
@@ -717,105 +709,4 @@ export function renderRefButtons(index: number, fileData: FileRec) {
       refContainer.appendChild(btn);
     });
   }
-}
-// -------------------------------------------------------------------------------------------------
-export async function showPreview(index: number, options: any = {}) {   // options: { force } など (PdfDisplay.begin へも渡す)
-  if (index < 0 || index >= AppState.files.length) return;
-  if (AppState.currentIndex === index && !options.force) {
-    // 【修正 v0.89】同じファイルを再選択したとき isNavigating が true のまま
-    // 残り、次の通常選択が履歴に積まれなくなっていた。
-    AppState.isNavigating = false;
-    updateHistoryButtons();
-    return;
-  }
-  if (!AppState.isNavigating && !options.force) {
-    AppState.history.splice(AppState.historyPointer + 1);
-    AppState.history.push(index);
-    AppState.historyPointer++;
-  }
-  AppState.isNavigating = false;
-  updateHistoryButtons();
-  NativePdf.stop();
-  if (PdfMetadata.cancel) PdfMetadata.cancel();
-  PdfPane.dispose();
-  OfficeView.dispose();   // 【追加 0.178】
-  TextView.dispose();     // 【追加 0.179】
-  if (AppState.previewUrl) {
-    revokePreviewUrl(AppState.previewUrl);
-    AppState.previewUrl = null;
-  }
-  if (window.currentCadRenderer) {
-    window.currentCadRenderer.destroy();
-    window.currentCadRenderer = null;
-  }
-  AppState.currentIndex = index;
-  PdfDisplay.begin(AppState.files[index], options);
-  PdfDisplay.update();
-  // 【追加 0.110】この表示の世代番号。await をまたぐ処理は、
-  // 自分の番がまだ続いているかをこの番号で確かめる。
-  const token = ++AppState.previewToken;
-  const attrToken = ++AppState.attrToken;
-  cancelCadParse('preview');   // 【追加 0.212】前の図面の解析を止める (コードレビュー_0209 の M1)
-  PdfFocus.handed = false;
-  clearTimeout(PdfFocus.timer);
-  const fileData = AppState.files[index];
-  PageBar.hide();
-  LayerPanel.hide();
-  SvgLayers.dispose();   // 【追加 0.195】
-  document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
-  pageEl('view-text').textContent = '';
-  const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
-  viewImageEl.removeAttribute('src');
-  if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
-  (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
-  if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
-    fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
-    AppState.previewUrl = createTrackedObjectURL(fileData.file);
-  }
-  const strategy = (PreviewStrategies as Record<string, (f: FileRec, el: HTMLElement, token: number) => unknown>)[fileData.type] || PreviewStrategies.unsupported;
-  await strategy(fileData, viewImageEl, token);
-  // 【追加 0.110】表示の組み立てに時間がかかっている間に別のファイルへ
-  // 移られていたら、この先 (属性パネル・参照図面ボタン・ステータスバー) は
-  // すべて古い情報なので、書かずに終える。
-  if (isPreviewStale(token)) return;
-  AppState.isThumbPaused = false;
-  processThumbQueue();
-  // サニタイズ処理を通して安全に挿入
-  const rawHtml = fileData.attrHtml || `<div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
-  const attrEl = pageEl('overlay-attr');
-  attrEl.innerHTML = safeSanitize(rawHtml);
-  // 【追加 0.152】属性の中の参考図ボタンにも「同梱なし」を出す。
-  // このボタンの文字列は XML を解析した時点で作られており、そのときには
-  // まだ逆引き索引もファイル名の索引も無い。差し込んだ後の DOM を見て
-  // 印を付けるのが、解析側に手を入れずに済む一番素直な方法。
-  attrEl.querySelectorAll('.ref-jump-btn[data-filename]').forEach((b: any) => {
-    const nm = b.getAttribute('data-filename') || '';
-    if (refIndexOf(normRefName(nm), index) >= 0) return;   // 【変更 0.279】
-    b.classList.add('is-missing');
-    b.title = 'この参考図は電子成果品に含まれていません';
-    b.textContent = '🗺️ ' + nm + ' (同梱なし)';
-  });
-  // 【追加 v0.89】XML由来の属性に続けて、ファイル自身の属性(形式・バージョン・
-  // 文字コード等)と EXIF を非同期で追記する。表示中のファイルが切り替わって
-  // いたら破棄する(遅延して古い情報が出るのを防ぐ)。
-  if (fileData.file) {
-    FileInfo.html(fileData).then(extra => {
-      if (attrToken !== AppState.attrToken || isPreviewStale(token)) return;
-      if (extra) attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra));
-      // 【追加 0.219】信憑性確認・改ざん検知の結果を先頭の段 (管理XMLの属性情報) にも 1 行で出す
-      const ar = PhotoAuth.isTarget(fileData.name) ? PhotoAuth.cache.get(fileOf(fileData)) : null;
-      if (ar) {
-        const sum = safeSanitize(PhotoAuth.summaryRow(ar, true));
-        const hd = attrEl.querySelector('.attr-header');
-        if (hd) hd.insertAdjacentHTML('afterend', sum); else attrEl.insertAdjacentHTML('afterbegin', sum);
-      }
-    }).catch(() => {});
-  }
-  // 【変更 0.150】関連の帯を先に更新し、右下のボタンはその結果で決める。
-  RefStrip.update(index, fileData);
-  renderRefButtons(index, fileData);
-  // ツリーの選択状態を同期(祖先を自動展開してスクロール)
-  if (TreeView.rootEl) TreeView.select(fileData.id, true);
-  // ツールバーの状態(上へ/ルート/前後ボタン)を更新
-  updateNavState();
 }

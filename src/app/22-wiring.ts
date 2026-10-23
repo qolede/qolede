@@ -1,4 +1,4 @@
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 // 動的生成要素のイベントデリゲーション処理
 // =========================================================================
 export function handleDynamicClicks(e: MouseEvent & { target: HTMLElement }) {

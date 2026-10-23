@@ -1,6 +1,6 @@
 import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
-import { showPreview } from './07-ref-strip';
+import { showPreview } from './07-show-preview';
 import { Icons } from './11-file-types-records';
 import { TreeAuth } from './14-pdf-meta-auth';
 import { updateNavState } from './18-nav-status';
