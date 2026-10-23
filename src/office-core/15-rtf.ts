@@ -1,7 +1,9 @@
 import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './09-doc';
 import { Jtd } from './10-jtd';
+import { shapesOf } from './16-rtf-shape';
 import type { OfficeUrls } from './00-prelude';
+import type { RtfShapeCtx } from './16-rtf-shape';
 import type { DocProps } from './01-cfb';
 import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './09-doc';
 // -------------------------------------------------------------------------------------------------
@@ -97,7 +99,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   let items: DocItem[] = [];
   let lastR: DocChp | null = null;
   let cellParas: DocPara[] = [], rowCells: DocPara[][] = [];
-  let paraCount = 0, noteNo = 0, chars = 0, images = 0, rows = 0;
+  let paraCount = 0, noteNo = 0, chars = 0, images = 0, rows = 0, shapes = 0;
   let noteBuf = '', boxBuf = '';
   // 表の行の定義 (\trowd で始め、\cellx でセルを 1 つ足す)
   // cb・cf・pct: 塗りの背景色・模様の色・模様の割合 (1/100 %)。\cellx で 1 つの色 (shd) にまとめる
@@ -175,7 +177,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
         return;
       }
       case 'note': noteBuf += s; return;
-      case 'shptxt': boxBuf += s; return;
+      case 'shptxt': if (!boxSz) boxSz = st.R.sz; boxBuf += s; return;
       case 'fonttbl': return;   // 書体の名前はバイトのまま集める (下の text)
       default:
         if (st.dest.startsWith('info:')) infoText.set(st.dest, (infoText.get(st.dest) || '') + s);
@@ -194,6 +196,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       if (c === 0x3B) { colors.push(colorCur ? toHex(colorCur[0], colorCur[1], colorCur[2]) : null); colorCur = null; }
       return;
     }
+    if (st.dest === 'sn') { snBuf += String.fromCharCode(c); return; }   // 【追加 0.417】図形の性質の名前と値
+    if (st.dest === 'sv') { svBuf += String.fromCharCode(c); return; }
     if (st.dest === 'skip' || st.dest === 'pict' || st.dest === 'shpinst') return;
     if (c >= 0x80 || needTrail()) { pushByte(c); return; }
     flush();
@@ -262,7 +266,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     return u;
   };
   const endPict = (p: RtfPict) => {
-    if (st.dest !== 'body' && st.dest !== 'shpinst') return;   // 本文の図と、本文に置いた図形の図 (脚注・テキストボックスの図は出さない)
+    // 本文の図と、図形の図 (脚注・テキストボックスの図は出さない)。【変更 0.417】図形の中の図 (図の枠の pib) は図形に持たせる
+    const inShape = shapeStack.length > 0 && (st.dest === 'shpinst' || st.dest === 'sv');
+    if (st.dest !== 'body' && !inShape) return;
     const data = p.bytes.subarray(0, p.n);
     const meta = p.type === 'emf' || p.type === 'wmf';
     // 大きさ (px)。\picwgoal は twip、\picw は画像なら画素、メタファイルなら 0.01 mm
@@ -299,16 +305,25 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
         if (v) img.url = svgUrl(v.svg);
       }
     }
+    images++;
+    if (inShape) { const c = shapeStack[shapeStack.length - 1].ctx; if (!c.img && (c.props.shapeType === '75' || /^pib/.test(svName))) c.img = img; return; }
     flush();
     items.push({ img });
     lastR = null;
-    images++;
   };
 
   // ---- 制御語 ----
   const toggleOn = (has: boolean, v: number) => !has || v !== 0;
   const control = (word: string, has: boolean, v: number) => {
-    if (st.dest === 'skip' || st.dest === 'shpinst' || st.dest === 'upr') return;
+    if (st.dest === 'shpinst' && shapeStack.length) {   // 【追加 0.417】図形の位置
+      const ctl = shapeStack[shapeStack.length - 1].ctx.ctl;
+      const m = /^shp(left|top|right|bottom|z|wr|fblwtxt)$/.exec(word);
+      if (m) ctl[m[1] === 'fblwtxt' ? 'below' : m[1]] = v;
+      else if (/^shpbx(page|margin|column|ignore)$/.test(word)) ctl.bx = word.slice(5);
+      else if (/^shpby(page|margin|para|ignore)$/.test(word)) ctl.by = word.slice(5);
+      return;
+    }
+    if (st.dest === 'skip' || st.dest === 'shpinst' || st.dest === 'sn' || st.dest === 'sv' || st.dest === 'upr') return;
     if (st.dest === 'pict' && pict) {
       switch (word) {
         case 'pngblip': pict.type = 'png'; return;
@@ -492,15 +507,28 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       return true;
     }
     if (word === 'footnote') { flush(); noteBuf = ''; st.dest = 'note'; noteStart = stack.length; return true; }
-    if (word === 'shp' || word === 'shpgrp') { st.shp = { inst: false }; return false; }
+    if (word === 'shp' || word === 'shpgrp') {   // 【変更 0.417】図形を読む
+      flush();
+      st.shp = { inst: false };
+      shapeStack.push({ ctx: { grp: word === 'shpgrp', ctl: {}, props: {}, children: [], text: '', textSz: 0, img: null }, depth: stack.length });
+      return false;
+    }
+    if (st.dest === 'shpinst' && shapeStack.length) {
+      if (word === 'sp') return true;
+      if (word === 'sn') { st.dest = 'sn'; snBuf = ''; return true; }
+      if (word === 'sv') { st.dest = 'sv'; svBuf = ''; svName = snBuf.trim(); svStart = stack.length; return true; }
+    }
     if (word === 'shpinst') { if (st.shp) st.shp.inst = true; st.dest = 'shpinst'; return true; }
-    if (word === 'shptxt') { st.dest = 'shptxt'; boxBuf = ''; boxStart = stack.length; return true; }
+    if (word === 'shptxt') { st.dest = 'shptxt'; boxBuf = ''; boxSz = 0; boxStart = stack.length; return true; }
     if (word === 'shprslt') { if (st.shp && st.shp.inst) st.dest = 'skip'; return true; }
     if (word === 'shppict') return true;   // \* だが、図はここにある (\nonshppict が古い読み手への代わり)
     if (SKIP.has(word) || starred) { st.dest = 'skip'; return true; }
     return false;
   };
   let pictOwner = -1, noteStart = -1, boxStart = -1;
+  // 【追加 0.417】読んでいる図形 (\shp・\shpgrp の組。depth は組の深さ)、図形の性質の名前と値、テキストボックスの文字の大きさ
+  const shapeStack: { ctx: RtfShapeCtx; depth: number }[] = [];
+  let snBuf = '', svBuf = '', svName = '', svStart = -1, boxSz = 0;
   let skip = 0;   // \u の後ろで飛ばす残りの文字
 
   // ---- 読む ----
@@ -526,10 +554,22 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       const was = st;
       if (was.dest === 'pict' && pict && stack.length === pictOwner) { const p = pict; pict = null; pictOwner = -1; st = stack.pop()!; ownP = ownStack.pop()!; endPict(p); i++; continue; }
       if (was.dest === 'note' && stack.length === noteStart) { notes.push(noteBuf.replace(/^\s+|\s+$/g, '')); noteBuf = ''; noteStart = -1; }
-      if (was.dest === 'shptxt' && stack.length === boxStart) { const t = boxBuf.trim(); if (t) txbx.push(t); boxBuf = ''; boxStart = -1; }
+      if (was.dest === 'shptxt' && stack.length === boxStart) {
+        const t = boxBuf.trim();
+        // 【変更 0.417】図形の中の文字は図形に持たせる (描けない所の図形の文字だけ、末尾にまとめる)
+        if (shapeStack.length) { const c = shapeStack[shapeStack.length - 1].ctx; c.text = t; c.textSz = boxSz; } else if (t) txbx.push(t);
+        boxBuf = ''; boxStart = -1;
+      }
+      if (was.dest === 'sv' && stack.length === svStart && shapeStack.length) { shapeStack[shapeStack.length - 1].ctx.props[svName] = svBuf.trim(); svStart = -1; }
+      const shapeEnd = shapeStack.length && stack.length === shapeStack[shapeStack.length - 1].depth ? shapeStack.pop()!.ctx : null;
       if (was.dest === 'fonttbl' && fontNo >= 0 && fontName.length) { fonts.set(fontNo, { name: decode(fontCp || ansiCp, fontName).replace(/;$/, '').trim(), cp: fontCp }); }
       if (stack.length) { st = stack.pop()!; ownP = ownStack.pop()!; }
       if (was.dest === 'fonttbl' && st.dest !== 'fonttbl') { fontNo = -1; fontName = []; }
+      if (shapeEnd) {
+        if (shapeStack.length) shapeStack[shapeStack.length - 1].ctx.children.push(shapeEnd);   // グループの中
+        else if (st.dest === 'body') { const list = shapesOf(shapeEnd); if (list.length) { items.push({ shapes: list }); shapes += list.length; } }
+        else if (shapeEnd.text) txbx.push(shapeEnd.text);
+      }
       lastR = null;
       groupHead = false;
       i++;
@@ -612,7 +652,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const put2 = <K extends keyof DocProps>(k: K, v: DocProps[K] | undefined) => { if (v !== undefined && v !== '') info[k] = v; };
   put2('title', it('title')); put2('subject', it('subject')); put2('creator', it('author')); put2('lastModifiedBy', it('operator'));
   put2('created', dt('creatim')); put2('modified', dt('revtim'));
-  return { blocks, sects, notes, txbx, data: null, mainLen: chars, info, stats: { chars, paragraphs: paraCount, rows, images, notes: notes.length, sections: sects.length } };
+  return { blocks, sects, notes, txbx, data: null, mainLen: chars, info, stats: { chars, paragraphs: paraCount, rows, images, shapes, notes: notes.length, sections: sects.length } };
 }
 
 // 【追加 0.414】前に続けて始まるセクション (\sbknone。Word の「現在の位置から開始」) を、前のセクションとつなぐ。

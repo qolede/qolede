@@ -1,7 +1,9 @@
 import { OfficeError, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude';
 import { UTF16 } from './04-xls';
 import { TW, twPx } from './07-docx';
+import { drawShape } from './16-rtf-shape';
 import type { Cfb } from './01-cfb';
+import type { DocShape } from './16-rtf-shape';
 import type { OfficeUrls } from './00-prelude';
 // 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
 interface DocSprm { sprm: number; p: number; len: number; }
@@ -30,7 +32,7 @@ export interface DocSect {
 /** 【追加 0.405】読み終えた図 (RTF。url が無ければ表示できない形式。w・h は px) */
 export interface DocImg { url: string | null; kind: string; w: number; h: number; }
 /** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) 【変更 0.405】img (RTF の図) */
-export interface DocItem { text?: string; R?: DocChp; pic?: number; img?: DocImg; note?: number; page?: boolean; br?: boolean; }
+export interface DocItem { text?: string; R?: DocChp; pic?: number; img?: DocImg; shapes?: DocShape[]; note?: number; page?: boolean; br?: boolean; }   // 【変更 0.417】shapes (RTF の図形)
 export interface DocPara { P: DocPap; items: DocItem[]; }
 /** 罫線 (w は 1/8 pt、type 0 は無し・3 は二重、ico は色の番号。【追加 0.405】color は RTF の色) */
 export interface DocBrc { w: number; type: number; ico: number; color?: string | null; }
@@ -602,7 +604,9 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (P.spB) el.style.paddingTop = (P.spB / TW) + 'pt';
     let any = false;
     const firstR = items.find(x => x.R);
+    const shapes: DocShape[] = [];   // 【追加 0.417】段落を置いてから、用紙に重ねる図形
     for (const it of items) {
+      if (it.shapes) { shapes.push(...it.shapes); continue; }
       if (it.page) {
         if (!allowPage) { el.appendChild(h('br')); continue; }
         if (any) { target().appendChild(el); page.fresh = false; }
@@ -655,6 +659,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     el.style.lineHeight = lineH(R.sz / 2, P).toFixed(2) + 'pt';
     if (!any) el.appendChild(document.createTextNode('​'));
     target().appendChild(el);
+    for (const s of shapes) drawShape(s, el, page.el, { l: twPx(sect.mL), t: twPx(sect.mT) }, twPx(P.indL || 0));
     return any;
   };
   const bodyOf = () => page.body;
@@ -729,11 +734,15 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   rows.forEach((r, ri) => {
     const tr = h('tr');
     if (r.tap && r.tap.rowH) tr.style.height = twPx(Math.abs(r.tap.rowH)) + 'px';
+    let xAcc = (r.tap && r.tap.left) || 0;   // 【追加 0.417】セルの左端 (余白から。RTF の図形の位置に使う)
     (r.cells || []).forEach((paras, ci) => {
       const c = r.tap && r.tap.cells ? r.tap.cells[ci] : null;
+      const cx = xAcc;
+      if (c) xAcc += Math.max(0, c.w);
       if (c && c.merged) return;
       if (c && spans[ri][ci] === 0) return;
       const td = h('td');
+      td.dataset.x = String(twPx(cx));
       if (c) {
         if (spans[ri][ci] > 1) td.rowSpan = spans[ri][ci];
         let w = Math.max(0, c.w), k = ci + 1;

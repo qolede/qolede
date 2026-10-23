@@ -432,6 +432,9 @@
       .ofd-tbl td { vertical-align: top; overflow-wrap: anywhere; box-sizing: border-box; }
       .ofd-tbl tr.ofd-exact > td { overflow: hidden; }
       .ofd-tbl td.ofd-gap { border: none; padding: 0; }
+      .ofd-shape { position: absolute; pointer-events: none; transform-origin: center; }   /* 【追加 0.417】RTF の図形 (用紙の上に重ねる) */
+      .ofd-shape-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+      .ofd-shape-text { position: absolute; inset: 0; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3; }
       .ofd-btlr { transform: rotate(180deg); }
       .ofd-inl { display: inline-block; position: relative; vertical-align: bottom; text-indent: 0; line-height: 0; }
       .ofd-anc { position: relative; display: inline-block; text-indent: 0; line-height: normal; }
