@@ -745,6 +745,14 @@ export const OfficeThumb = {
         w = target.offsetWidth; h = target.offsetHeight;
         // 内蔵の描き方は改ページしきれず 1 枚が縦に長くなることがあるので、用紙の比 (A4 縦) で切る
         h = Math.min(h, Math.round(w * 297 / 210));
+        // 【追加 0.416】一太郎の罫線 (.jtd-rules の線) は、縮めた画像で 1 画素になる太さ以上にする。罫線は 1 px 足らずの細い線
+        // (0.93 px など) なので、縮小画像の大きさ (用紙の約 3 分の 1) に縮めると薄い灰色になり、罫線が無いように見えていた
+        const k = Math.min(1, px / Math.max(w, h));
+        if (k < 1) {
+          for (const ln of target.querySelectorAll('.jtd-rules [stroke-width]')) {
+            if (parseFloat(ln.getAttribute('stroke-width') || '0') < 1 / k) ln.setAttribute('stroke-width', (1 / k).toFixed(2));
+          }
+        }
       }
       if (!w || !h) throw new Error('大きさが 0 です。');
       return await OfficeThumb.snapshot(target, w, h, px);
