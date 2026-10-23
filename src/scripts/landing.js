@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.417';
+      const APP_VERSION = '0.418';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-24';
       (function () {
@@ -558,11 +558,19 @@
         // 画素を縦横半分 (数で 1/4) に減らし、30 枚/秒で描く。元の codepen は描けるのに Qolédé ではシャボン玉に
         // なる、と分かったため (GPU の処理が落ちたあと・GPU が使えないと判断されたときの Edge など)。
         let soft = false;
+        // 【追加 0.418】WebGL を取れなかったわけ (ブラウザが webglcontextcreationerror で知らせる文)。コンソールに出す
+        let createError = '';
+        canvas.addEventListener('webglcontextcreationerror', function (e) { createError = /** @type {WebGLContextEvent} */ (e).statusMessage || ''; });
         function getGL(caveat) {
           const opt = { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: caveat };   // 【変更 0.272】
+          createError = '';
+          let g = null;
           try {
-            return canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
-          } catch (e) { return null; }
+            g = canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
+          } catch (e) { createError = String(e && e.message || e); }
+          if (!g) console.info('[Qolédé] 起動画面の背景: WebGL を取れませんでした (failIfMajorPerformanceCaveat: ' + caveat + ')' +
+            (createError ? ' ' + createError : ''));   // 【追加 0.418】
+          return g;
         }
         gl = getGL(true);
         if (!gl) { gl = getGL(false); soft = !!gl; }
@@ -575,7 +583,8 @@
         const MIN_STEP = soft ? 33 : STEP;       // 【追加 0.399】描く間隔の下限 (ミリ秒)
         try {
           const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-          console.info('[Qolédé] 起動画面の背景: WebGL' + (soft ? ' (CPU で描く環境なので、粗めに描きます)' : '') + ' ' +
+          // 【変更 0.418】「CPU で描く環境」→「性能に制約がある環境」(断られるわけは CPU で描くときだけとは限らない)
+          console.info('[Qolédé] 起動画面の背景: WebGL' + (soft ? ' (ブラウザが性能に制約があると答えたので、粗めに描きます)' : '') + ' ' +
             gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
         } catch (e) {}
 
@@ -608,7 +617,8 @@
           uT = gl.getUniformLocation(prog, 'time');
           uI = gl.getUniformLocation(prog, 'iter');   // 【追加 0.415】
         } catch (e) {
-          console.warn('[Qolédé] 起動画面の背景を描けませんでした:', e && e.message);
+          console.warn('[Qolédé] 起動画面の背景を描けないので、シャボン玉を描きます (シェーダーの用意に失敗):', e && e.message,
+            gl.isContextLost() ? '(WebGL が失われている)' : '');   // 【変更 0.418】わけを足した
           qdStartBubbles();   // 【変更 0.286】
           return;
         }
@@ -739,6 +749,8 @@
         canvas.addEventListener('webglcontextlost', function (e) {
           e.preventDefault();
           const shown = running && ss.style.display !== 'none';
+          // 【追加 0.418】起動画面を閉じるときに自分で手放した (stop の loseContext) のでなければ、コンソールに出す
+          if (running) console.warn('[Qolédé] 起動画面の背景: 描いている途中で WebGL が失われました' + (shown ? '。シャボン玉に替えます' : ''));
           stop();
           if (shown) qdStartBubbles();   // 【変更 0.286】起動画面を出しているうちに失われたら、シャボン玉に替える
         });
