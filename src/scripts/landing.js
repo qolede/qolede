@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.414';
+      const APP_VERSION = '0.415';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-24';
       (function () {
@@ -379,6 +379,8 @@
       //   ・色の移ろいに使う時間は、描き始めからの経過にした (元は performance.now())。
       //   ・名所の表 (POI) と、寄り引きを指数で補う式は元のまま。元の状態機械は、巡った時間から今の区間と
       //     位置を求める形に書き直した。
+      //     【変更 0.415】名所を表の順でなく、くじで選んで巡る (同じ名所は続けない)。名所ごとに全体へ引いてから次へ行く。
+      //     繰り返しの回数は、元の 60 回を浅い所で残し、深い名所では 120・180・240 回に増やす (CPU で描く環境は 60 回のまま)。
       //   ・【変更 0.272】描くのは requestAnimationFrame の毎コマ (60Hz の画面で 60 枚/秒。元は setInterval で
       //     20 ミリ秒ごと)。120Hz 以上の画面では、15 ミリ秒より短い間隔では描かない。
       //   ・【変更 0.285】クリックしても止めない (元と 0.271〜0.284 は、起動画面のリンクやボタンの上でない所を
@@ -397,74 +399,123 @@
         const sky = document.getElementById('qd-sky');
         if (!ss || !sky) return;
         const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-        const NB_ITER = 60;     // 繰り返しの回数 (整数)
+        const NB_ITER = 60;     // 繰り返しの回数 (整数)。【変更 0.415】名所ごとに 60・120・180・240 から選ぶ (下の iterFor)。これは浅い所の回数
+        const MAX_ITER = 240;   // 【追加 0.415】繰り返しの回数の上限 (シェーダーのループの上限)
         const FOV = '1.0';      // 見える範囲の半分の幅 ÷ 高さ
         const STEP = 15;        // 描く間隔の下限 (ミリ秒)。【変更 0.272】20 → 15 (60Hz の画面で毎コマ描く)
 
-        // 巡る名所 (元のまま)。x・y は中心、z は高さ (小さいほど寄る)、duration はそこまでの時間、wait は着いてから待つ時間
-        const POI = [
-          { x: -0.5, y: 0, z: 5, duration: 4000, wait: 2000 },
-          { x: -0.08281250000000001, y: -0.65625, z: 1, duration: 2000, wait: 500 },
-          { x: 0.23212580240193906, y: -0.5949556709546434, z: 0.56, duration: 2000 },
-          { x: 0.4131094930683646, y: -0.27767836557259273, z: 0.29, duration: 2000 },
-          { x: 0.3651805323359944, y: 0, z: 0.29, duration: 4000 },
-          { x: 0.2609, y: 0, z: 0.01, duration: 4000 },
-          { x: 0.260910844255071, y: 0.0018815379395498522, z: 0.0013, duration: 2000, wait: 2000 },
-          { x: 0.3919887414197095, y: 0, z: 0.78, duration: 2000, wait: 500 },
-          { x: 0.47, y: 0.29, z: 1.5, duration: 1000 },
-          { x: 0.38, y: 0.50, z: 0.5, duration: 1000 },
-          { x: 0.359887443993058, y: 0.586849692419685, z: 0.0036, duration: 3000, wait: 2000 },
-          { x: 0.3591751442720101, y: 0.5880694650739761, z: 0.0036, duration: 1000 },
-          { x: 0.3598244708372448, y: 0.5889377305741905, z: 0.0036, duration: 1000 },
-          { x: 0.36006750102055657, y: 0.5902175182420433, z: 0.00017, duration: 2000, wait: 2000 },
-          { x: 0.36006750102055657, y: 0.5902175182420433, z: 2.0, duration: 4000 },
-          { x: -0.756, y: 0.12450252543226688, z: 2.0, duration: 2000 },
-          { x: -0.756, y: 0.12450252543226688, z: 0.27, duration: 2000 },
-          { x: -0.7479536372653206, y: 0.12450252543226688, z: 0.005019824996531184, duration: 4000, wait: 2000 },
-          { x: -0.7479536372653206, y: 0.12450252543226688, z: 2, duration: 4000 },
-          { x: -1.996378165001725, y: 0, z: 3, duration: 2000 },
-          { x: -1.996378165001725, y: 0, z: 0.01, duration: 4000, wait: 2000 },
-          { x: -1.996378165001725, y: 0, z: 0.0001, duration: 4000, wait: 2000 },
-          { x: -1.6268759631564824, y: 0, z: 1.5, duration: 4000 },
-          { x: -1.40223811694657, y: 0, z: 0.7809246147438568, duration: 2000 },
-          { x: -1.3953509537990478, y: 0, z: 0.075, duration: 2000 },
-          { x: -1.4153762519736488, y: -0.04345155845238676, z: 0.01, duration: 4000 },
-          { x: -1.4191580626304106, y: -0.04617646064308192, z: 0.0026, duration: 4000 },
-          { x: -1.419258106974251, y: -0.04738699720354962, z: 0.00094, duration: 4000, wait: 2000 },
-          { x: -1.419258106974251, y: -0.04738699720354962, z: 0.027, duration: 4000, wait: 2000 },
-          // 【追加 0.281】ここから先は マンデルブロ集合_名所.txt の名所。名所ごとに、寄って待ち、全体へ引く。
+        // 【変更 0.415】0.414 までは下の名所を表の順に巡り、最後まで行くと先頭へ戻った。0.415 からは、名所 (COURSES の 1 項目。
+        // 寄って行く道のりの止まり所の並び) をくじで選んで巡る。名所を 1 つ見たら全体 (HOME) へ引き、次の名所を選ぶ。
+        // 同じ名所は、全部を 1 回ずつ見終わるまで選ばない。見終わって引き直すときも、いま見た名所を最初にはしない。
+        // 止まり所の x・y は中心、z は高さ (横幅。小さいほど寄る)、duration はそこまでの時間、wait は着いてから待つ時間
+        const START = { x: -0.5, y: 0, z: 5 };                     // 描き始め (元の POI の先頭)。「動きを抑える」設定ではこれだけを描く
+        const HOME = { x: -0.5, y: 0, z: 3, duration: 3000 };      // 名所を見たら引いて戻る全体
+        const COURSES = [
+          // 元 (Dillon) の巡り。0.414 までの POI (元の名所の表) の 2〜29 番目を、全体へ引く所で 5 つに分けた (値は元のまま)。
+          // 15・19 番目 (高さ 2 へ引く所) は HOME へ引くのに替えた
+          [
+            { x: -0.08281250000000001, y: -0.65625, z: 1, duration: 2000, wait: 500 },
+            { x: 0.23212580240193906, y: -0.5949556709546434, z: 0.56, duration: 2000 },
+            { x: 0.4131094930683646, y: -0.27767836557259273, z: 0.29, duration: 2000 },
+            { x: 0.3651805323359944, y: 0, z: 0.29, duration: 4000 },
+            { x: 0.2609, y: 0, z: 0.01, duration: 4000 },
+            { x: 0.260910844255071, y: 0.0018815379395498522, z: 0.0013, duration: 2000, wait: 2000 }
+          ],
+          [
+            { x: 0.3919887414197095, y: 0, z: 0.78, duration: 2000, wait: 500 },
+            { x: 0.47, y: 0.29, z: 1.5, duration: 1000 },
+            { x: 0.38, y: 0.50, z: 0.5, duration: 1000 },
+            { x: 0.359887443993058, y: 0.586849692419685, z: 0.0036, duration: 3000, wait: 2000 },
+            { x: 0.3591751442720101, y: 0.5880694650739761, z: 0.0036, duration: 1000 },
+            { x: 0.3598244708372448, y: 0.5889377305741905, z: 0.0036, duration: 1000 },
+            { x: 0.36006750102055657, y: 0.5902175182420433, z: 0.00017, duration: 2000, wait: 2000 }
+          ],
+          [
+            { x: -0.756, y: 0.12450252543226688, z: 2.0, duration: 2000 },
+            { x: -0.756, y: 0.12450252543226688, z: 0.27, duration: 2000 },
+            { x: -0.7479536372653206, y: 0.12450252543226688, z: 0.005019824996531184, duration: 4000, wait: 2000 }
+          ],
+          [
+            { x: -1.996378165001725, y: 0, z: 3, duration: 2000 },
+            { x: -1.996378165001725, y: 0, z: 0.01, duration: 4000, wait: 2000 },
+            { x: -1.996378165001725, y: 0, z: 0.0001, duration: 4000, wait: 2000 }
+          ],
+          [
+            { x: -1.6268759631564824, y: 0, z: 1.5, duration: 4000 },
+            { x: -1.40223811694657, y: 0, z: 0.7809246147438568, duration: 2000 },
+            { x: -1.3953509537990478, y: 0, z: 0.075, duration: 2000 },
+            { x: -1.4153762519736488, y: -0.04345155845238676, z: 0.01, duration: 4000 },
+            { x: -1.4191580626304106, y: -0.04617646064308192, z: 0.0026, duration: 4000 },
+            { x: -1.419258106974251, y: -0.04738699720354962, z: 0.00094, duration: 4000, wait: 2000 },
+            { x: -1.419258106974251, y: -0.04738699720354962, z: 0.027, duration: 4000, wait: 2000 }
+          ],
+          // 【追加 0.281】ここから先は マンデルブロ集合_名所.txt の名所。
           // teoria.com「Benoit」の places (rMin〜rMax・iMin〜iMax は 1e-14 単位の整数) を中心と幅 (= z) に換算したもの。
-          // 繰り返し 60 回のこのシェーダーでは一色にしか見えない深いもの・float で描けない深さのものは入れていない
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: 0.36739930760177, y: 0.13874497229521, z: 0.00453, duration: 10000, wait: 2000 },   // Colliding galaxies
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: 0.35570398193595, y: 0.34483826982583, z: 0.00192, duration: 10000, wait: 2000 },   // Eastern spiral
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: 0.30681327858069, y: 0.03049182071978, z: 0.000329, duration: 10000, wait: 2000 },   // Elephant
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -1.7859839712748, y: -0.00001045676339, z: 0.000725, duration: 10000, wait: 2000 },   // Far away
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: 0.36672058798946, y: 0.13372274179531, z: 0.00192, duration: 10000, wait: 2000 },   // Feux d'artifice
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -1.74437785262005, y: 0.02202301619154, z: 0.00192, duration: 10000, wait: 2000 },   // Fractal patterns
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -0.74740138435313, y: -0.0808838087032, z: 0.00526, duration: 10000, wait: 2000 },   // Heads
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -1.53644366919397, y: 0.0036219260464, z: 0.526, duration: 10000, wait: 2000 },   // Laser beam
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: 0.04068619514488, y: -0.62862746434101, z: 0.00192, duration: 10000, wait: 2000 },   // Southern spirals
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -1.74828135986113, y: -0.000004444651, z: 0.00346, duration: 10000, wait: 2000 },   // Time travel
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -1.74801775771134, y: 0.00167190964709, z: 0.00062, duration: 10000, wait: 2000 },   // Wave
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
+          // 【変更 0.415】0.414 までは、繰り返し 60 回では一色にしか見えない深いもの・float で描けない深さのものは入れていなかった。
+          // 繰り返しを深さで増やしたので (iterFor)、0.415 で残りの places からも足した (下の「0.415」の印のもの)
+          [{ x: 0.36739930760177, y: 0.13874497229521, z: 0.00453, duration: 10000, wait: 2000 }],   // Colliding galaxies
+          [{ x: 0.35570398193595, y: 0.34483826982583, z: 0.00192, duration: 10000, wait: 2000 }],   // Eastern spiral
+          [{ x: 0.30681327858069, y: 0.03049182071978, z: 0.000329, duration: 10000, wait: 2000 }],   // Elephant
+          [{ x: -1.7859839712748, y: -0.00001045676339, z: 0.000725, duration: 10000, wait: 2000 }],   // Far away
+          [{ x: 0.36672058798946, y: 0.13372274179531, z: 0.00192, duration: 10000, wait: 2000 }],   // Feux d'artifice
+          [{ x: -1.74437785262005, y: 0.02202301619154, z: 0.00192, duration: 10000, wait: 2000 }],   // Fractal patterns
+          [{ x: -0.74740138435313, y: -0.0808838087032, z: 0.00526, duration: 10000, wait: 2000 }],   // Heads
+          [{ x: -1.53644366919397, y: 0.0036219260464, z: 0.526, duration: 10000, wait: 2000 }],   // Laser beam
+          [{ x: 0.04068619514488, y: -0.62862746434101, z: 0.00192, duration: 10000, wait: 2000 }],   // Southern spirals
+          [{ x: -1.74828135986113, y: -0.000004444651, z: 0.00346, duration: 10000, wait: 2000 }],   // Time travel
+          [{ x: -1.74801775771134, y: 0.00167190964709, z: 0.00062, duration: 10000, wait: 2000 }],   // Wave
+          [{ x: -0.76288216438206, y: 0.0826897424409, z: 0.000343, duration: 10000, wait: 2000 }],   // 0.415 Crazy comet (幅 0.000314 を float の精度の分だけ引いた)
+          [{ x: 0.37081578296743, y: 0.13753372586215, z: 0.00337, duration: 10000, wait: 2000 }],   // 0.415 Fern forest
+          [{ x: 0.36638794792305, y: 0.1341649158937, z: 0.000249, duration: 10000, wait: 2000 }],   // 0.415 Flowers
+          [{ x: 0.37181570246951, y: -0.26927974939367, z: 0.000593, duration: 10000, wait: 2000 }],   // 0.415 Gentle storms
+          [{ x: -0.74748998075569, y: -0.08297505783125, z: 0.000343, duration: 10000, wait: 2000 }],   // 0.415 Going down (= Lizard's tail。幅 0.000329 を引いた)
+          [{ x: 0.33663238459403, y: 0.39274947009541, z: 0.000183, duration: 10000, wait: 2000 }],   // 0.415 Les fees sont d'exquisses danseuses
+          [{ x: -0.52318202107441, y: 0.52631410390594, z: 0.00107, duration: 10000, wait: 2000 }],   // 0.415 Stardust (= Les sons et le parfums tournent dans l'air du soir)
+          [
+            { x: -0.41576635260954, y: -0.57464294889966, z: 0.00346, duration: 10000, wait: 2000 },   // 0.415 South view
+            { x: -0.41628125545324, y: -0.57507750284067, z: 0.00107, duration: 3000, wait: 2000 }     // 0.415 Le vent dans la plaine (South view のすぐ近く)
+          ],
+          [{ x: -0.10935060285607, y: -0.89480982209782, z: 0.00192, duration: 10000, wait: 2000 }],   // 0.415 Red sky, black trees
+          [{ x: -1.0007567196453, y: -0.28077861715777, z: 0.00107, duration: 10000, wait: 2000 }],   // 0.415 Sea horses
+          [{ x: -0.76009516889637, y: 0.0804937724841, z: 0.00107, duration: 10000, wait: 2000 }],   // 0.415 Spiral
+          [{ x: 0.31594981465545, y: -0.04182008631084, z: 0.000293, duration: 10000, wait: 2000 }],   // 0.415 Strange creatures
+          [{ x: -0.75144006275564, y: -0.02934884736315, z: 0.000593, duration: 10000, wait: 2000 }],   // 0.415 Sun bay
+          [{ x: -1.3442974345178, y: 0.05542717759916, z: 0.0168, duration: 8000, wait: 2000 }],   // 0.415 Surrounded
+          [{ x: -0.54148027986385, y: 0.58281593042776, z: 0.000593, duration: 10000, wait: 2000 }],   // 0.415 Under the sea
           // paulbourke.net のズーム列 (ズーム4 は一色になるので除く)。中心はそのまま、z は 5 倍ずつ寄る 5 段目 (3125 倍) を全体幅 3 から割り出したもの
-          { x: -0.170337, y: -1.06506, z: 0.00096, duration: 10000, wait: 2000 },   // Paul Bourke ズーム1 (触手・稲妻)
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: 0.42884, y: -0.231345, z: 0.00096, duration: 10000, wait: 2000 },   // Paul Bourke ズーム2
-          { x: -0.5, y: 0, z: 3, duration: 3000 },
-          { x: -1.62917, y: -0.0203968, z: 0.00096, duration: 10000, wait: 2000 },   // Paul Bourke ズーム3
-          { x: -0.5, y: 0, z: 3, duration: 3000 }
+          [{ x: -0.170337, y: -1.06506, z: 0.00096, duration: 10000, wait: 2000 }],   // Paul Bourke ズーム1 (触手・稲妻)
+          [{ x: 0.42884, y: -0.231345, z: 0.00096, duration: 10000, wait: 2000 }],   // Paul Bourke ズーム2
+          [{ x: -1.62917, y: -0.0203968, z: 0.00096, duration: 10000, wait: 2000 }],   // Paul Bourke ズーム3
+          // 【追加 0.415】FractalSet の Explore (https://www.fractalset.com/explore) の Mandelbrot の名所。各ページの
+          // centerX・centerY・zoom を使う。FractalSet の zoom は、画面の短い辺に 4 ÷ zoom の幅が入る倍率なので、
+          // 横長 (16:10) の画面で同じ範囲が見えるよう z = 6.4 ÷ zoom にした。float の精度を超えるものは引いた。
+          // 倍率がもっと深くて (100 万倍〜) float では描けないもの (Needle Coast・Golden Tendril Field・bertbaron の 6 つ・
+          // Seahorse Valley) と、Satellite Island と同じ中心の Crystal Lattice は入れていない
+          [{ x: 0.2894, y: 0.01258, z: 0.00152, duration: 10000, wait: 2000 }],   // Elephant Valley (4,200 倍)
+          [{ x: -1.7686774605423412, y: 0.00423684791873126, z: 0.0032, duration: 10000, wait: 2000 }],   // Mini Mandelbrot Island (2,000 倍)
+          [{ x: -0.7453, y: 0.113, z: 0.000343, duration: 10000, wait: 2000 }],   // Feigenbaum Spiral (30,000 倍。float の精度の分だけ引いた)
+          [{ x: -0.15252, y: 1.03971, z: 0.00533, duration: 10000, wait: 2000 }],   // Lightning Filaments (1,200 倍)
+          [{ x: -0.748176, y: 0.099351, z: 0.000356, duration: 10000, wait: 2000 }],   // Double Spiral Basin (18,000 倍)
+          [{ x: -0.5024, y: 0.5629, z: 0.256, duration: 4000, wait: 2000 }],   // Starburst Bay (25 倍)
+          [{ x: -0.52813, y: 0.52814, z: 0.00256, duration: 10000, wait: 2000 }],   // Coral Rift (2,500 倍)
+          [{ x: -0.7472, y: 0.1104, z: 0.000427, duration: 10000, wait: 2000 }],   // Satellite Island (15,000 倍)
+          [{ x: -0.74543, y: 0.11301, z: 0.00457, duration: 10000, wait: 2000 }],   // Black Cardioid Shore (1,400 倍)
+          [{ x: -0.1226, y: 0.7449, z: 0.64, duration: 4000, wait: 2000 }],   // Period-3 Spiral (10 倍)
+          [{ x: -0.72733, y: 0.18901, z: 0.000457, duration: 10000, wait: 2000 }],   // San Marco Bay (14,000 倍)
+          [{ x: -0.74732, y: 0.10758, z: 0.000533, duration: 10000, wait: 2000 }],   // Deep Spiral Cluster (12,000 倍)
+          [{ x: -0.74792, y: 0.11534, z: 0.000674, duration: 10000, wait: 2000 }],   // Neon Radials (9,500 倍)
+          [{ x: 0.3706242334225288, y: -0.6704283318780464, z: 0.00128, duration: 10000, wait: 2000 }],   // Diamond Cross Junction (5,000 倍)
+          [{ x: 0.25987352282496196, y: 0.001632983045490581, z: 0.000923, duration: 10000, wait: 2000 }],   // East Gate (6,932 倍)
+          // 【追加 0.415】Wikimedia Commons の「Mandel zoom」の列 (Wolfgang Beyer。英語版 Wikipedia の Mandelbrot set の
+          // ギャラリーの絵)。各ファイルの説明の center と diameter of the image (= z) を使い、00 (全体) から順に寄る。
+          // 06 から先は float の精度を超えるので 05 まで。https://commons.wikimedia.org/wiki/File:Mandel_zoom_00_mandelbrot_set.jpg ほか
+          [
+            { x: -0.87591, y: 0.20464, z: 0.53184, duration: 3000, wait: 1000 },        // 01 head and shoulder
+            { x: -0.759856, y: 0.125547, z: 0.051579, duration: 3000, wait: 1000 },     // 02 seehorse valley
+            { x: -0.743030, y: 0.126433, z: 0.016110, duration: 3000, wait: 1000 },     // 03 seehorse
+            { x: -0.7435669, y: 0.1314023, z: 0.0022878, duration: 4000, wait: 1000 },  // 04 seehorse tail
+            { x: -0.74364990, y: 0.13188204, z: 0.00073801, duration: 4000, wait: 2000 } // 05 tail part
+          ]
         ];
 
         const VS = 'attribute vec2 position;\nvoid main() { gl_Position = vec4(position, 0.0, 1.0); }\n';
@@ -474,7 +525,7 @@
           '#else',
           'precision mediump float;',
           '#endif',
-          '#define NB_ITER ' + NB_ITER,
+          '#define MAX_ITER ' + MAX_ITER,
           '#define FOV ' + FOV,
           'uniform float width;',
           'uniform float height;',
@@ -482,9 +533,11 @@
           'uniform float yc;',
           'uniform float z;      // 高さ',
           'uniform float time;',
+          'uniform float iter;   // 繰り返しの回数 (0.415。名所ごとに変える)',
           'vec3 fn(vec2 z0) {',
           '  vec2 w = vec2(0.0, 0.0);',
-          '  for (int k = 0; k < NB_ITER; ++k) {',
+          '  for (int k = 0; k < MAX_ITER; ++k) {',
+          '    if (float(k) >= iter) break;',
           '    w = vec2(w.x * w.x - w.y * w.y, 2.0 * w.x * w.y) + z0;',
           '    if (length(w) > 2.0) break;   // 集合の外',
           '  }',
@@ -533,7 +586,7 @@
           if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader');
           return sh;
         }
-        let uW, uH, uX, uY, uZ, uT;
+        let uW, uH, uX, uY, uZ, uT, uI;
         try {
           const prog = gl.createProgram();
           gl.attachShader(prog, compile(VS, gl.VERTEX_SHADER));
@@ -553,6 +606,7 @@
           uY = gl.getUniformLocation(prog, 'yc');
           uZ = gl.getUniformLocation(prog, 'z');
           uT = gl.getUniformLocation(prog, 'time');
+          uI = gl.getUniformLocation(prog, 'iter');   // 【追加 0.415】
         } catch (e) {
           console.warn('[Qolédé] 起動画面の背景を描けませんでした:', e && e.message);
           qdStartBubbles();   // 【変更 0.286】
@@ -561,7 +615,6 @@
         sky.appendChild(canvas);
 
         let running = true, still = false, mo = null, raf = 0;   // 【変更 0.285】クリックで止める paused を外した
-        let tourT = 0;       // 巡った時間
         let colorT = 0;      // 色の移ろいの時間
         let last = 0, lastDraw = -Infinity;
 
@@ -579,36 +632,76 @@
           if (reduce || still) draw();
         }
 
-        // 巡った時間 t (ミリ秒) のときの中心と高さ。区間 i は POI[i] から POI[i + 1] へ (最後は先頭へ戻る)。
-        let TOTAL = 0;
-        for (let i = 0; i < POI.length; i++) {
-          const d = POI[(i + 1) % POI.length];
-          TOTAL += d.duration + (d.wait || 0);
+        // 【変更 0.415】名所をくじで選んで巡る。0.414 までは、巡った時間から表の中の区間と位置を求めていた。
+        // いまの区間は from から to へ。legT はその区間に入ってからの時間 (to の duration で着き、wait だけ待つ)。
+        // 寄り引きの式は元の MandelMove のまま (下の where)。
+        let bag = [];          // まだ選んでいない名所の番号 (末尾から取る)
+        let lastCourse = -1;   // いま見ている (見た) 名所
+        let queue = [];        // いまの名所の、まだ着いていない止まり所 (最後は HOME)
+        let iter = NB_ITER;    // いまの繰り返しの回数
+        let from = START, to = nextStop(), legT = 0;
+
+        // 繰り返しの回数は、名所のいちばん深い所の高さで決める。深いほど境目のすぐ近くまで外へ出ないので、60 回では
+        // 一色になる。回数は 60 の倍数にする (内側の点は周期 2・3・4・5・6 で回るので、回数を変えても内側の色が変わりにくい)。
+        // 変えるのは全体 (HOME) にいるときだけ。CPU で描く環境 (soft) では重くなるので 60 回のまま
+        function iterFor(course) {
+          if (soft) return NB_ITER;
+          let z = Infinity;
+          for (let i = 0; i < course.length; i++) z = Math.min(z, course[i].z);
+          return z >= 0.05 ? 60 : z >= 3e-3 ? 120 : z >= 8e-4 ? 180 : MAX_ITER;
         }
-        function at(t) {
-          t %= TOTAL;
-          for (let i = 0; i < POI.length; i++) {
-            const a = POI[i], b = POI[(i + 1) % POI.length];
-            if (t < b.duration) {
-              // 寄り引きは指数で補う (高さが 1 区間で大きく変わらないときは、まっすぐ動く)。元の MandelMove のまま。
-              const kt = Math.log(b.z / a.z);
-              const k = Math.abs(kt) > 0.1 ? (a.z / (a.z - b.z)) * (1 - Math.exp(kt * t / b.duration)) : t / b.duration;
-              return { x: b.x * k + a.x * (1 - k), y: b.y * k + a.y * (1 - k), z: b.z * k + a.z * (1 - k) };
+        // 次の名所をくじで選ぶ。全部を 1 回ずつ見るまで同じものは選ばず、引き直したときも、いま見た名所を最初にしない
+        function pickCourse() {
+          if (!bag.length) {
+            for (let i = 0; i < COURSES.length; i++) bag.push(i);
+            for (let i = bag.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              const t = bag[i]; bag[i] = bag[j]; bag[j] = t;
             }
-            t -= b.duration;
-            if (t < (b.wait || 0)) return b;
-            t -= (b.wait || 0);
+            if (bag.length > 1 && bag[bag.length - 1] === lastCourse) {
+              const t = bag[0]; bag[0] = bag[bag.length - 1]; bag[bag.length - 1] = t;
+            }
           }
-          return POI[0];
+          lastCourse = bag.pop();
+          return COURSES[lastCourse];
+        }
+        function nextStop() {
+          if (!queue.length) {
+            const c = pickCourse();
+            iter = iterFor(c);
+            queue = c.concat([HOME]);
+          }
+          return queue.shift();
+        }
+        // dt (ミリ秒) だけ進める
+        function advance(dt) {
+          legT += dt;
+          for (;;) {
+            const span = to.duration + (to.wait || 0);
+            if (legT < span) break;
+            legT -= span;
+            from = to;
+            to = nextStop();
+          }
+        }
+        // いまの中心と高さ
+        function where() {
+          const a = from, b = to, t = legT;
+          if (t >= b.duration) return b;
+          // 寄り引きは指数で補う (高さが 1 区間で大きく変わらないときは、まっすぐ動く)。元の MandelMove のまま。
+          const kt = Math.log(b.z / a.z);
+          const k = Math.abs(kt) > 0.1 ? (a.z / (a.z - b.z)) * (1 - Math.exp(kt * t / b.duration)) : t / b.duration;
+          return { x: b.x * k + a.x * (1 - k), y: b.y * k + a.y * (1 - k), z: b.z * k + a.z * (1 - k) };
         }
 
         function draw() {
           if (!running || gl.isContextLost()) return;
-          const p = reduce ? POI[0] : at(tourT);
+          const p = reduce ? START : where();   // 【変更 0.415】
           gl.uniform1f(uX, p.x);
           gl.uniform1f(uY, p.y);
           gl.uniform1f(uZ, p.z);
           gl.uniform1f(uT, colorT);
+          gl.uniform1f(uI, reduce ? NB_ITER : iter);   // 【追加 0.415】
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
 
@@ -619,7 +712,7 @@
           const dt = last ? Math.min(now - last, 100) : 0;
           last = now;
           colorT += dt;
-          tourT += dt;
+          advance(dt);   // 【変更 0.415】
           if (now - lastDraw >= MIN_STEP) {   // 【変更 0.399】STEP → MIN_STEP
             lastDraw = now;
             draw();
