@@ -78,11 +78,13 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       let cfb = readCfb(buf);
       // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc)。/JSCompDocument を展開した中身 (普通の一太郎文書) を読む。
       // 文書の概要情報 (作成者など) は外側にあるので、外側のものを使う
-      const outerProps = cfb.has('JSCompDocument') ? readSummaryInfo(cfb.stream('\u0005SummaryInformation')) : null;
+      // 【変更 0.414】外側に概要情報が無いとき (readSummaryInfo は空の {} を返す) は、中のものを使う。0.406 は {} でも外側を使っていた
+      let outerProps: DocProps | null = cfb.has('JSCompDocument') ? readSummaryInfo(cfb.stream('\u0005SummaryInformation')) : null;
+      if (outerProps && !Object.keys(outerProps).length) outerProps = null;
       const packed = cfb.has('JSCompDocument') ? cfb.stream('JSCompDocument') : null;
       if (packed) {
         const inner = unwrapJtdc(packed);
-        cfb = readCfb(inner.buffer.slice(inner.byteOffset, inner.byteOffset + inner.byteLength) as ArrayBuffer);
+        cfb = readCfb(inner.buffer as ArrayBuffer);   // 【変更 0.414】展開した結果は自分だけの配列 (先頭から全部) なので、写さずに渡す (0.406 は写していて、展開した大きさの分だけ一時にメモリが多く要った)
         if (cfb.has('JSCompDocument')) throw new OfficeError('圧縮した一太郎文書の中がさらに圧縮されているため、表示できません。');
         if (!cfb.has('DocumentText')) throw new OfficeError('圧縮した一太郎文書を展開しましたが、本文がありませんでした。');
       }

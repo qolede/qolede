@@ -25,7 +25,7 @@ import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSec
 interface RtfFont { name: string; cp: string | null; }
 /** 組 ({ }) ごとの状態 */
 interface RtfState {
-  dest: string;            // 文字の行き先: body・note・shptxt・skip・pict・fonttbl・colortbl・info:<名前>
+  dest: string;            // 文字の行き先: body・note・shptxt・skip・pict・fonttbl・colortbl・info:<名前> (0.414 upr: \upr の中)
   R: DocChp;               // 文字の書式 (書き換えるときは写してから)
   fA: number; fE: number;  // 半角・全角の書体の番号
   fmode: number;           // 0: 指定なし 1: \loch・\hich 2: \dbch
@@ -87,6 +87,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   let sect: DocSect = Object.assign({}, docSect);
   let gridOn = false, gridPitch = 0;
   const sects: DocSect[] = [];
+  // 【追加 0.414】セクションが前のセクションに続けて始まるか (\sbknone。Word の「現在の位置から開始」)。sects と同じ並び
+  let sectCont = false;
+  const conts: boolean[] = [];
   // ---- 本文 ----
   const blocks: DocModel['blocks'] = [];
   const notes: string[] = [];
@@ -130,6 +133,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   let bytes: number[] = [];   // まだ読んでいない \'xx・8 ビットの文字
   let bytesCp = '';
   const fontCpOf = () => {
+    // 【追加 0.414】文書の情報 (\info の題名・作成者など) は書体を持たないので、\ansicpg の符号で読む。0.405〜0.413 は既定の書体
+    // (日本語の Word の RTF では文字セット 0 の Century など) の Windows-1252 で読み、作成者が「²“¡C」のように化けていた
+    if (st.dest.startsWith('info:')) return ansiCp;
     const f = fonts.get(st.fmode === 2 ? st.fE : st.fA);
     return (f && f.cp) || ansiCp;
   };
@@ -234,6 +240,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     flush();
     if (items.length) endPara('block');
     sects.push(Object.assign({}, sect, { cpEnd: paraCount, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null }));
+    conts.push(sectCont);
   };
   // ---- 図 ----
   let pict: RtfPict | null = null;
@@ -301,7 +308,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   // ---- 制御語 ----
   const toggleOn = (has: boolean, v: number) => !has || v !== 0;
   const control = (word: string, has: boolean, v: number) => {
-    if (st.dest === 'skip' || st.dest === 'shpinst') return;
+    if (st.dest === 'skip' || st.dest === 'shpinst' || st.dest === 'upr') return;
     if (st.dest === 'pict' && pict) {
       switch (word) {
         case 'pngblip': pict.type = 'png'; return;
@@ -336,6 +343,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     }
     if (st.dest === 'skip:info' || st.dest.startsWith('info:')) {
       if (word === 'nofpages') info.pages = v;
+      // 【追加 0.414】題名・作成者などの \u (0.405〜0.413 は読まずに、後ろの代わりの文字 (? など) を出していた)
+      else if (word === 'u') { put(String.fromCharCode(v < 0 ? v + 65536 : v)); skip = st.uc; }
+      else if (word === 'uc') st.uc = Math.max(0, v);
       else if (word === 'yr' || word === 'mo' || word === 'dy' || word === 'hr' || word === 'min') {
         const d = infoDate.get(st.dest) || [0, 1, 1, 0, 0];
         d[['yr', 'mo', 'dy', 'hr', 'min'].indexOf(word)] = v;
@@ -356,7 +366,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       case 'margt': docSect.mT = sect.mT = v; return;
       case 'margb': docSect.mB = sect.mB = v; return;
       // セクション
-      case 'sectd': sect = Object.assign({}, docSect); gridOn = false; gridPitch = 0; return;
+      case 'sectd': sect = Object.assign({}, docSect); gridOn = false; gridPitch = 0; sectCont = false; return;
+      case 'sbknone': sectCont = true; return;   // 【追加 0.414】
+      case 'sbkpage': case 'sbkcol': case 'sbkeven': case 'sbkodd': sectCont = false; return;
       case 'pgwsxn': sect.pgW = v; return;
       case 'pghsxn': sect.pgH = v; return;
       case 'marglsxn': sect.mL = v; return;
@@ -468,9 +480,11 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (st.dest === 'skip:info') {
       if (INFO.has(word)) { st.dest = 'info:' + word; return true; }
       if (word === 'nofpages') return false;
-      st.dest = 'skip';
+      // 【追加 0.414】\upr は同じ項目の ANSI 版と Unicode 版 (\*\ud) の組。Unicode 版だけを読む (Word が ® などのある作成者に書く)
+      st.dest = word === 'upr' ? 'upr' : 'skip';
       return true;
     }
+    if (st.dest === 'upr') { st.dest = word === 'ud' ? 'skip:info' : 'skip'; return true; }
     if (word === 'pict') {
       pict = { type: '', picw: 0, pich: 0, goalW: 0, goalH: 0, sx: 100, sy: 100, bytes: new Uint8Array(1024), n: 0, hi: -1 };
       pictOwner = stack.length;
@@ -589,6 +603,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   if (items.length) endPara('block');
   if (cellParas.length || rowCells.length) endRow();
   sects.push(Object.assign({}, sect, { cpEnd: Infinity, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null }));
+  conts.push(sectCont);
+  joinContinuous(blocks, sects, conts);
   alignGrid(blocks);
   // 文書の属性
   const it = (k: string) => { const s = infoText.get('info:' + k); return s ? s.trim() : undefined; };
@@ -597,6 +613,37 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   put2('title', it('title')); put2('subject', it('subject')); put2('creator', it('author')); put2('lastModifiedBy', it('operator'));
   put2('created', dt('creatim')); put2('modified', dt('revtim'));
   return { blocks, sects, notes, txbx, data: null, mainLen: chars, info, stats: { chars, paragraphs: paraCount, rows, images, notes: notes.length, sections: sects.length } };
+}
+
+// 【追加 0.414】前に続けて始まるセクション (\sbknone。Word の「現在の位置から開始」) を、前のセクションとつなぐ。
+// renderDoc はセクションごとに新しい用紙にするので、0.405〜0.413 は続けて始まるセクションのたびに改ページしていた
+// (tests/rtf/P21lib.rtf は 172 か所が \sbknone で、117 枚になっていた)。Word は余白の違うセクションも同じ用紙に続けて組むので、
+// 左右の余白の違いは段落の字下げ (表は左の位置) に移す。上下の余白は、Word でも次の用紙から効くので、つないだ固まりの頭のものを使う。
+// 用紙の大きさ・段数・行送りが違うものは、今までどおり改ページする (renderDoc は 1 枚の用紙の中で段数を変えられない)
+function joinContinuous(blocks: DocModel['blocks'], sects: DocSect[], conts: boolean[]) {
+  const samePage = (a: DocSect, b: DocSect) => a.pgW === b.pgW && a.pgH === b.pgH && a.cols === b.cols && a.pitch === b.pitch;
+  // 各セクションをつなぐ先 (つないだ固まりの頭のセクションの番号)
+  const head = sects.map((_, k) => k);
+  for (let k = 1; k < sects.length; k++) if (conts[k] && samePage(sects[head[k - 1]], sects[k])) head[k] = head[k - 1];
+  if (head.every((g, k) => g === k)) return;
+  // 余白の違いを字下げに移す。段落の cpEnd は段落の通し番号。表の行は、renderDoc と同じく前の段落のセクションに入れる
+  let k = 0, last = -1;
+  for (const b of blocks) {
+    if (b.para) last = b.cpEnd ?? last;
+    while (k < sects.length - 1 && last >= sects[k].cpEnd) k++;
+    const base = sects[head[k]], s = sects[k];
+    const dL = s.mL - base.mL, dR = s.mR - base.mR;
+    if (!dL && !dR) continue;
+    if (b.para) b.para.P = Object.assign({}, b.para.P, { indL: (b.para.P.indL || 0) + dL, indR: (b.para.P.indR || 0) + dR });
+    else if (b.tap) b.tap.left = (b.tap.left || 0) + dL;
+  }
+  // セクションをつなぐ (固まりの頭に、固まりの最後の終わりの位置を持たせる)
+  const out: DocSect[] = [];
+  sects.forEach((s, i) => {
+    if (head[i] === i) out.push(Object.assign({}, s));
+    else out[out.length - 1].cpEnd = s.cpEnd;
+  });
+  sects.splice(0, sects.length, ...out);
 }
 
 // 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は

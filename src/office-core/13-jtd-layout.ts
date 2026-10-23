@@ -402,7 +402,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.italic) sp.style.fontStyle = 'italic';
         if (st.sizePt) sp.style.fontSize = st.sizePt + 'pt';
         if (st.color) sp.style.color = st.color;
-        if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; }
+        if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; sp.classList.add('jtd-ul'); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
         if (st.emphasis) { sp.style.textEmphasis = 'filled dot'; sp.style.textEmphasisPosition = st.emphasis + ' right'; }
         sp.appendChild(node);
         node = sp;
