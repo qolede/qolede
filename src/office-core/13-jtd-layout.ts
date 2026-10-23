@@ -376,6 +376,22 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.anchor !== undefined) { const a = h('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); el.appendChild(a); continue; }
       let node: Node;
       if (r.ruby) { node = h('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(h('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
+      else if (r.style && r.style.scaleX && !r.style.scaleY && !r.text.includes('\t')) {
+        // 【追加 0.401】横の倍率 (縦は 100 %)。1 字ずつ、幅を倍率どおりにした箱に入れ、字の形を横に縮める (CSS の .jtd-sx)。
+        // 箱にするのは、字の形を縮めるだけ (transform) では行の中で占める幅が元のまま残るため。1 字ずつなので箱の間で折り返せる。
+        // 縦の倍率もある字 (小さい字・ふりがな) は、縦の位置の合わせ方を確かめていないので今までどおり
+        const f = document.createDocumentFragment(), k = r.style.scaleX / 100;
+        for (const ch of r.text) {
+          const half = /[ -~｡-ﾟ]/.test(ch);
+          const b = h('span', 'jtd-sx', ch);
+          b.style.setProperty('--jtd-sx', String(k));
+          if (half) b.style.setProperty('--jtd-cw', '0.5');
+          f.appendChild(b);
+          col += half ? 1 : 2;
+          if (tabPitch) xMm += (half ? 1 : 2) * tabPitch / 2;
+        }
+        node = f;
+      }
       else node = withTabs(r.text);   // 【変更 0.263】タブと半角の文字
       const st: JtdxPara['runs'][number]['style'] = r.style || {};
       const face = st.font !== undefined ? fontNames.get(st.font) : undefined;   // 【追加 0.261】書体

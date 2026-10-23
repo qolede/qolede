@@ -407,7 +407,9 @@
       .jtd-page.jtd-fmt .ofd-p { line-height: var(--jtd-lh, 1.8); overflow-wrap: anywhere; tab-size: var(--jtd-tab, 4); white-space: break-spaces; }   /* 【変更 0.262】タブの間隔 (0.282 行末からはみ出した空白は次の行へ送る。一太郎と同じ) */
       .jtd-page.jtd-fmt .jtd-sp { display: inline-block; white-space: pre; overflow: clip; letter-spacing: 0; line-height: 0; inline-size: calc(0.5em + var(--jtd-ls, 0em) / 2); }   /* 【追加 0.282】半角の空白の並び (幅は一太郎の半角の字送り) */
       .jtd-page.jtd-fmt .ofd-p span { line-height: min(var(--jtd-plh, var(--jtd-lh, 1.8em)), 1em); }   /* 【追加 0.393】書体を変えた文字の行の高さを文字の大きさまでにする。段落と違う書体の文字は、高さは同じでも基準線の位置が違うので、行の高さ (1 行の送り) のままだと行が少し (16 px の字で 0.7 px) 高くなり、40 行で用紙からあふれた (他県調査の復命書が 2 枚 → 3 枚)。一太郎の行は書体を混ぜても 1 行の送りのまま */
-      .jtd-page.jtd-fmt .ofd-p.jtd-lm { white-space: pre; }   /* 【追加 0.351】LineMark の行で改行する段落は、自分では折り返さない (一太郎が折り返した所の <br> だけで改行する) */
+      .jtd-page.jtd-fmt .ofd-p.jtd-lm { white-space: pre; }
+      /* 【追加 0.401】横の倍率のある字。箱の幅 = 字の幅 × 倍率 + 字間、字の形は左端を基準に横に縮める (--jtd-sx: 倍率、--jtd-cw: 字の幅 (半角は 0.5 字)) */
+      .jtd-page .ofd-p .jtd-sx { display: inline-block; width: calc(var(--jtd-cw, 1) * var(--jtd-sx, 1) * 1em + var(--jtd-ls, 0em) * var(--jtd-cw, 1)); letter-spacing: 0; transform: scaleX(var(--jtd-sx, 1)); transform-origin: 0 0; text-indent: 0; white-space: pre; }   /* 【追加 0.351】LineMark の行で改行する段落は、自分では折り返さない (一太郎が折り返した所の <br> だけで改行する) */
       .jtd-page .jtd-tab { display: inline-block; }   /* 【追加 0.263】タブ (幅は字の桁から決める) */
       .jtd-page { position: relative; }   /* 【追加 0.267】ページ番号を用紙の下端から測って置く */
       .jtd-page .jtd-pageno { position: absolute; left: 0; right: 0; text-align: center; line-height: 1; white-space: pre; }

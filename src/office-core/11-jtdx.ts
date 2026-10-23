@@ -16,7 +16,7 @@
 /** 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
-export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; }
+export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; }   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
 export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; }   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
@@ -231,10 +231,17 @@ export const JtdX = (() => {
       if (v) s.baseline = v;
     }
     if (flags & ATTR_ON && ((flags >>> 24) & 3) >= 2) s.emphasis = ((flags >>> 24) & 3) === 2 ? 'over' : 'under';
+    // 【追加 0.401】id 4 = 横の倍率 (%)、id 5 = 縦の倍率 (%)。0 は倍率の指定を外したもの (100 % と同じに扱う)。
+    // 「全角の字を半分の幅で書く」は横 50・縦 100 (文書Gの「（平成１２年１２月現在）」は 04 01 32 05 01 64)。
+    // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/round45
+    const sx = g(4), sy = g(5);
+    if (sx !== null && sx > 0 && sx !== 100 && sx <= 400) s.scaleX = sx;
+    if (sy !== null && sy > 0 && sy !== 100 && sy <= 400) s.scaleY = sy;
     return s;
   }
   const sameLook = (a: JtdxCharStyle, b: JtdxCharStyle) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&
-    a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font;   // 【変更 0.261】書体も
+    a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font &&   // 【変更 0.261】書体も
+    a.scaleX === b.scaleX && a.scaleY === b.scaleY;   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
   // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
   //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
   const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
