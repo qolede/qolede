@@ -19,6 +19,8 @@ interface Ent {
   kc?: Ent[];              // 子 (一度作ったら使い回す)
   el?: HTMLElement;        // 画面の行 (作ったとき)
   bad?: string;            // NDJSON の読み取れない行の理由
+  up?: Ent;                // 親 (検索で当たった行までの並びを作る・循環を見つける)。【追加 0.407】
+  loop?: Ent;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
 }
 type Fmt = 'json' | 'yaml' | 'xml' | 'ndjson';
 interface Parsed { fmt: Fmt; top: Ent[]; xml: boolean; }
@@ -69,6 +71,7 @@ export const DataTree = {
   OPEN_ALL_MAX: 20000,      // 「すべて開く」で作る行の上限
   SMALL: 400,               // これより節が少なければ最初からすべて開く
   WALK_MAX: 300000,         // 検索で辿る節の上限 (YAML の別名で膨らむもの対策)
+  OPEN_FIRST_MAX: 2000,     // 【追加 0.407】最初に上の段の枝を開くとき、作る行の上限
   HIT_MAX: 5000,
   LIMIT: <Record<Fmt, number>>{ json: 20 * 1024 * 1024, ndjson: 20 * 1024 * 1024, xml: 20 * 1024 * 1024, yaml: 5 * 1024 * 1024 },
   cur: null as Parsed | null,
@@ -80,6 +83,7 @@ export const DataTree = {
   hitAt: -1,
   hitCut: false,
   timer: 0,
+  root: null as Ent | null,   // 【追加 0.407】上の段を子に持つ見えない根 (上の段も CHUNK 件ずつ出すため)
   // 拡張子が木で見られる形式か
   formatOf(ext: string): Fmt | null { return EXT_FMT[ext] || null; },
   formatName(ext: string) { const f = EXT_FMT[ext]; return f ? FMT_NAME[f] : ''; },
@@ -165,10 +169,21 @@ export const DataTree = {
     return { k: null, v: n, p: name ? (base ? base + '/' : '') + name : base, d };
   },
   // ---- 子 ----
+  // 【追加 0.407】子は親を覚える。子の値が祖先のどれかと同じ (YAML の別名の循環) なら印を付け、枝にしない。
+  //   0.406 までは a: &a { next: *a } を a.next.next… と際限なく開き、検索・属性の欄の集計が上限まで辿っていた。
+  //   別の枝から同じ値を指すだけ (循環でない共有) は、今までどおりどちらでも開ける。
   kids(e: Ent): Ent[] {
     if (e.kc) return e.kc;
     let out: Ent[] = [];
     const v = e.v;
+    const link = (c: Ent) => {
+      c.up = e;
+      const x = c.v;
+      if (x !== null && typeof x === 'object' && !(x instanceof Node)) {
+        for (let a: Ent | undefined = e; a; a = a.up) if (a.v === x) { c.loop = a; break; }
+      }
+      return c;
+    };
     if (v instanceof Node) {
       if (Xml.leafText(v) === null) {
         const ks = Xml.kids(v);
@@ -182,21 +197,34 @@ export const DataTree = {
             seen.set(c.nodeName, i);
             nm = c.nodeName + ((cnt.get(c.nodeName) || 0) > 1 ? '[' + i + ']' : '');
           }
-          return DataTree.xmlEnt(c, e.p, e.d + 1, nm);
+          return link(DataTree.xmlEnt(c, e.p, e.d + 1, nm));
         });
       }
     } else if (Array.isArray(v)) {
-      out = v.map((x, i) => ({ k: String(i), idx: true, v: x, p: e.p + '[' + i + ']', d: e.d + 1 }));
+      out = v.map((x, i) => link({ k: String(i), idx: true, v: x, p: e.p + '[' + i + ']', d: e.d + 1 }));
     } else if (isObj(v)) {
-      out = Object.keys(v).map(k => ({ k, v: v[k], d: e.d + 1,
+      out = Object.keys(v).map(k => link({ k, v: v[k], d: e.d + 1,
         p: IDENT.test(k) ? (e.p ? e.p + '.' : '') + k : e.p + '[' + JSON.stringify(k) + ']' }));
     }
     e.kc = out;
     return out;
   },
+  // 【追加 0.407】子の数 (子の行を作らずに数える)
+  kidCount(e: Ent) {
+    const v = e.v;
+    if (v instanceof Node) return Xml.leafText(v) === null ? Xml.kids(v).length : 0;
+    if (Array.isArray(v)) return v.length;
+    return isObj(v) ? Object.keys(v).length : 0;
+  },
+  // 【追加 0.407】行の並び (上の段から e まで)。見えない根 (d < 0) は含めない
+  chainOf(e: Ent) {
+    const out: Ent[] = [];
+    for (let a: Ent | undefined = e; a && a.d >= 0; a = a.up) out.push(a);
+    return out.reverse();
+  },
   isBranch(e: Ent) {
     const v = e.v;
-    if (e.bad) return false;
+    if (e.bad || e.loop) return false;
     if (v instanceof Node) return (v.nodeType === 1 || v.nodeType === 9) && Xml.leafText(v) === null;
     if (Array.isArray(v)) return v.length > 0;
     return isObj(v) && Object.keys(v).length > 0;
@@ -286,6 +314,7 @@ export const DataTree = {
     }
     if (e.k !== null) out.push(S(e.idx ? 'dt-idx' : 'dt-key', e.k), S('dt-punc', ': '));
     if (e.bad) { out.push(S('dt-str', String(v)), S('dt-bad', '  読み取れない行: ' + e.bad)); return out; }
+    if (e.loop) { out.push(S('dt-punc', '↻ '), S('dt-note', (e.loop.p || '(全体)') + ' と同じ (循環しているため開きません)')); return out; }
     if (!DataTree.isBranch(e)) out.push(...DataTree.valueSpans(v));
     else out.push(S('dt-punc dt-ob', Array.isArray(v) ? '[' : '{'));   // 開いているときだけ見える
     return out;
@@ -362,11 +391,26 @@ export const DataTree = {
     host.textContent = '';
     host.appendChild(wrap);
     DataTree.body = body;
-    for (const e of p.top) body.appendChild(DataTree.row(e));
-    // 小さければすべて開く。大きければ上の段だけ開く
+    // 【追加 0.407】上の段も、見えない根の子として CHUNK 件ずつ出す。0.406 までは全部の行を一度に作っていた
+    //   (ファイル全体が配列の JSON や NDJSON は、中身がそのまま上の段になる)
+    const root: Ent = { k: null, v: null, p: '', d: -1, kc: p.top, el: wrap };
+    DataTree.root = root;
+    DataTree.ents.set(wrap, root);
+    DataTree.fill(root, body, DataTree.CHUNK);
+    // 小さければすべて開く。大きければ上の段の枝を、作る行が OPEN_FIRST_MAX に収まる所まで開く
     const small = DataTree.countUpTo(p.top, DataTree.SMALL) < DataTree.SMALL;
     if (small) DataTree.openAll();
-    else for (const e of p.top) if (DataTree.isBranch(e)) DataTree.setOpen(e, true);
+    else {
+      let budget = DataTree.OPEN_FIRST_MAX;
+      for (const e of p.top) {
+        if (!e.el) break;
+        if (!DataTree.isBranch(e)) continue;
+        const n = Math.min(DataTree.kidCount(e), DataTree.CHUNK);
+        if (n > budget) break;
+        DataTree.setOpen(e, true);
+        budget -= n;
+      }
+    }
     if (p.top.length === 1 && !small) {
       for (const c of DataTree.kids(p.top[0]).slice(0, 50)) if (DataTree.isBranch(c) && DataTree.kids(c).length <= 50) DataTree.setOpen(c, true);
     }
@@ -375,6 +419,7 @@ export const DataTree = {
     clearTimeout(DataTree.timer);
     DataTree.cur = null;
     DataTree.body = null;
+    DataTree.root = null;
     DataTree.host = null;
     DataTree.sel = null;
     DataTree.q = '';
@@ -469,13 +514,18 @@ export const DataTree = {
   },
   isOpen(e: Ent) { return !!e.el && e.el.getAttribute('aria-expanded') === 'true'; },
   toggle(e: Ent) { DataTree.setOpen(e, !DataTree.isOpen(e)); },
+  // 節を max まで数える。【追加 0.407】積むと max に届く枝は、子を作らずにそこで max を返す。
+  //   0.406 までは子を push(...子) で一度に積んでいたので、子が 15 万件ほどあると引数の数の上限で投げていた
   countUpTo(list: Ent[], max: number) {
+    if (list.length >= max) return max;
     let n = 0;
     const st = list.slice();
     while (st.length && n < max) {
       const e = st.pop() as Ent;
       n++;
-      if (DataTree.isBranch(e)) st.push(...DataTree.kids(e));
+      if (!DataTree.isBranch(e)) continue;
+      if (n + st.length + DataTree.kidCount(e) >= max) return max;
+      for (const c of DataTree.kids(e)) st.push(c);
     }
     return n;
   },
@@ -549,22 +599,25 @@ export const DataTree = {
     if (!q) { DataTree.note(''); return; }
     const low = q.toLowerCase();
     let seen = 0;
-    // 道筋 (行の並び) を持ちながら深さ優先で辿る
-    const st: Ent[][] = p.top.slice().reverse().map(e => [e]);
+    // 深さ優先で辿る。【追加 0.407】行の並びは当たったときだけ親から作る (0.406 までは 1 段ごとに並びを写していた)
+    const st: Ent[] = p.top.slice().reverse();
     while (st.length) {
-      const chain = st.pop() as Ent[];
-      const e = chain[chain.length - 1];
+      const e = st.pop() as Ent;
       if (++seen > DataTree.WALK_MAX) { DataTree.hitCut = true; break; }
       if (DataTree.textOf(e).toLowerCase().indexOf(low) >= 0) {
-        DataTree.hits.push(chain);
+        DataTree.hits.push(DataTree.chainOf(e));
         if (DataTree.hits.length >= DataTree.HIT_MAX) { DataTree.hitCut = true; break; }
       }
       if (DataTree.isBranch(e)) {
         const ks = DataTree.kids(e);
-        for (let i = ks.length - 1; i >= 0; i--) st.push(chain.concat(ks[i]));
+        for (let i = ks.length - 1; i >= 0; i--) st.push(ks[i]);
       }
     }
-    if (!DataTree.hits.length) { DataTree.note('見つかりません'); return; }
+    if (!DataTree.hits.length) {
+      // 【追加 0.407】途中で打ち切ったときは、無いとは言わない
+      DataTree.note(DataTree.hitCut ? '大きいため ' + DataTree.WALK_MAX.toLocaleString() + ' 節まで探しましたが、見つかりません' : '見つかりません');
+      return;
+    }
     DataTree.step(1);
   },
   step(dir: number) {
@@ -584,6 +637,12 @@ export const DataTree = {
   },
   // 上から順に枝を開き、行を作る
   reveal(chain: Ent[]) {
+    // 【追加 0.407】上の段の行がまだ無ければ (CHUNK 件より後ろ)、根から出す
+    const root = DataTree.root, top = chain[0];
+    if (top && !top.el && root && DataTree.body) {
+      const at = root.kc ? root.kc.indexOf(top) : -1;
+      if (at >= 0) DataTree.fill(root, DataTree.body, Math.ceil((at + 1) / DataTree.CHUNK) * DataTree.CHUNK);
+    }
     for (let i = 0; i < chain.length - 1; i++) {
       const e = chain[i], next = chain[i + 1];
       DataTree.setOpen(e, true);

@@ -758,13 +758,21 @@ const TextView_ = {
         }
       }
     }
+    // 【追加 0.407】木を作れなかったときも、読み取れないときと同じく文字のまま出す (0.406 までは show を囲んでいなかった)
+    if (mode === 'tree' && tree) {
+      try { DataTree.show(mdEl, tree, TextView.file ? TextView.file.name : ''); } catch (e) {
+        console.warn('木の表示:', e);
+        notes.push('木にできなかったため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
+        mode = 'text';
+        tree = null;
+      }
+    }
     if (mode !== 'md' && mode !== 'tree') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
     if (mode === 'tree' && tree) {
       OfficeView.dispose();
       office.style.display = 'none';
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
-      DataTree.show(mdEl, tree, TextView.file ? TextView.file.name : '');
       mdEl.style.display = 'block';
       mdEl.scrollTop = 0;
     } else if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示

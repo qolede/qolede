@@ -56,3 +56,68 @@ describe('検索', () => {
     host.remove();
   });
 });
+
+// 【追加 0.407】コードレビュー (2026-10-23) の 3 件。tests/review-src-20261023 の再現を「直っている」形にしたもの
+describe('大きいもの・循環 (0.407)', () => {
+  const mount = () => { const host = document.createElement('div'); document.body.appendChild(host); return host; };
+  test('YAML の循環は開かずに祖先を指し、その後ろの兄弟も探せる。循環でない共有は両方で開ける', () => {
+    const p = DataTree.parse('a: &a\n  next: *a\nz: needle\n', 'yaml');
+    const next = DataTree.kids(p.top[0])[0];
+    expect(next.loop).toBe(p.top[0]);
+    expect(DataTree.isBranch(next)).toBe(false);
+    const host = mount();
+    DataTree.show(host, p, 'c.yaml');
+    expect(DataTree.stats()).toMatchObject({ nodes: 3, depth: 2, cut: false });
+    DataTree.search('needle');
+    expect(DataTree.hits.map(c => c[c.length - 1].p)).toEqual(['z']);
+    DataTree.dispose();
+    host.remove();
+    const q = DataTree.parse('b: &b\n  x: 1\nc: *b\nd: *b\n', 'yaml');
+    expect(q.top.map(e => DataTree.isBranch(e))).toEqual([true, true, true]);
+  });
+  test('深い JSON (深さ 1,000) は今までどおり辿れる', () => {
+    let t = '"end"';
+    for (let i = 0; i < 1000; i++) t = '{"k":' + t + '}';
+    const host = mount();
+    DataTree.show(host, DataTree.parse(t, 'json'), 'd.json');
+    expect(DataTree.stats()).toMatchObject({ depth: 1000, cut: false });
+    DataTree.search('end');
+    expect(DataTree.hits.length).toBe(1);
+    expect(DataTree.hits[0].length).toBe(1000);
+    DataTree.dispose();
+    host.remove();
+  });
+  test('子が 15 万件の配列でも投げずに出し、1,000 件と続きのボタンにする', () => {
+    const p = DataTree.parse(JSON.stringify({ items: Array(150000).fill(0) }), 'json');
+    expect(DataTree.countUpTo(p.top, DataTree.SMALL)).toBe(DataTree.SMALL);
+    const host = mount();
+    expect(() => DataTree.show(host, p, 'w.json')).not.toThrow();
+    const box = (p.top[0].el as HTMLElement).querySelector(':scope > .dt-k') as HTMLElement;
+    expect(box.querySelectorAll(':scope > .dt-n').length).toBe(1000);
+    expect(box.querySelector(':scope > .dt-more')).not.toBeNull();
+    DataTree.dispose();
+    host.remove();
+  });
+  test('上の段も 1,000 件ずつ出し、後ろの当たりへは検索で行ける', () => {
+    for (const [text, fmt] of [
+      [JSON.stringify(Array.from({ length: 1500 }, (_, i) => ({ id: 'v' + i }))), 'json'],
+      [Array.from({ length: 1500 }, (_, i) => JSON.stringify({ id: 'v' + i })).join('\n'), 'ndjson'],
+      [JSON.stringify(Object.fromEntries(Array.from({ length: 1500 }, (_, i) => ['k' + i, 'v' + i]))), 'json']
+    ] as const) {
+      const host = mount();
+      const p = DataTree.parse(text, fmt);
+      DataTree.show(host, p, 't');
+      const body = host.querySelector('.dt-body') as HTMLElement;
+      expect(body.querySelectorAll(':scope > .dt-n').length).toBe(1000);
+      expect(body.querySelector(':scope > .dt-more')).not.toBeNull();
+      expect(body.querySelectorAll('.dt-n').length).toBeLessThanOrEqual(1000 + DataTree.OPEN_FIRST_MAX);
+      DataTree.search('v1234');
+      expect(DataTree.hits.length).toBe(1);
+      const e = DataTree.hits[0][DataTree.hits[0].length - 1];
+      expect(e.el && e.el.isConnected).toBe(true);
+      expect(DataTree.sel).toBe(e);
+      DataTree.dispose();
+      host.remove();
+    }
+  });
+});
