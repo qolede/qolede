@@ -289,8 +289,7 @@
         #view-md .dt-bar button, #view-md .dt-find, #view-md .dt-more { min-height: 44px; }   /* 【追加 0.390】木の操作 */
         #view-md .dt-h { padding-top: 4px; padding-bottom: 4px; }
         .tree-twisty { width: 32px; font-size: 14px; }
-        .tree-row::before { left: 19px; }   /* 【追加 0.390】縦の線を広い ▶ の真下に */
-        .tree-row.g-on::after { left: calc(var(--g, 0) * 14px + 19px); }
+        :root { --tree-guide-x: 19px; }   /* 【追加 0.390】縦の線を広い ▶ の真下に (【変更 0.411】.tree-guide と共通の変数に) */
         #tb-more { display: inline-flex; }
         #view-dock .pdf-eng { display: none; }
         #toolbar #tb-root, #toolbar #attr-toggle-btn, #toolbar #tb-auth, #toolbar #fullscreen-btn,

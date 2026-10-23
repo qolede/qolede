@@ -160,16 +160,18 @@
         background: var(--tree-hover);
       }
 
-      /* 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。--d 本を、親の ▶ の真下に引く。
-         選んだ行の入っている枝の線 (--g 番目) だけ少し濃く (.g-on。TreeView.markGuide) */
-      .tree-row::before, .tree-row.g-on::after {
-        content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none;
+      /* 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。深さの数だけ、親の ▶ の真下に引く。
+         選んだ行の入っている枝の線 (--g 番目) だけ少し濃く (.g-on。TreeView.markGuide)
+         【変更 0.411】線は 1 本ずつの枠線 (.tree-guide の border-left) で描く。0.390 は 1 つの繰り返しの模様 (repeating-linear-gradient) と
+         幅 1px の塗りで描いていたが、模様と塗りは画面の画素に合わせて丸められず、表示倍率 125%・175% などで線が 1 画素と 2 画素
+         (225% では 2 画素と 3 画素) に分かれた。枠線の太さはブラウザが画面の画素に揃えるので、どの線も同じ太さになる。 */
+      .tree-guide, .tree-row.g-on::after {
+        position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none;
       }
-      .tree-row::before {
-        left: 11px; width: calc(var(--d, 0) * 14px);
-        background: repeating-linear-gradient(to right, var(--tree-guide) 0 1px, transparent 1px 14px);
+      .tree-guide { left: calc(var(--i, 0) * 14px + var(--tree-guide-x)); border-left: 1px solid var(--tree-guide); }
+      .tree-row.g-on::after {
+        content: ""; left: calc(var(--g, 0) * 14px + var(--tree-guide-x)); border-left: 1px solid var(--tree-guide-on);
       }
-      .tree-row.g-on::after { left: calc(var(--g, 0) * 14px + 11px); width: 1px; background: var(--tree-guide-on); }
 
       .tree-row.selected {
         background: var(--tree-sel);

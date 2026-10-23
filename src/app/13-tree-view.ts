@@ -141,12 +141,16 @@ const TreeView_ = {
     let html = '';
     for (let k = start; k < end; k++) {
       const n = nodes[vis[k]];
+      // 【追加 0.411】字下げの縦の線を 1 本ずつの枠線で描く (.tree-guide)。0.390 の繰り返しの模様では、表示倍率 125% などで線が 1 画素と 2 画素に分かれた
+      let guides = '';
+      for (let i = 0; i < n.depth; i++) guides += '<i class="tree-guide" style="--i:' + i + '"></i>';
       const twisty = n.hasKids ? (n.collapsed ? '▶' : '▼') : '';
       html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') +
         '" data-id="' + escapeHtml(n.id) + '" data-folder="' + (n.isFolder ? 1 : 0) +
         '" data-vi="' + k + '"' +
         (n.hasKids ? ' aria-expanded="' + (n.collapsed ? 'false' : 'true') + '"' : '') +
-        ' style="top:' + (k * TreeView.rowH) + 'px;padding-left:' + (4 + n.depth * 14) + 'px;--d:' + n.depth + '">' +   // 【変更 0.390】--d は縦の線の数
+        ' style="top:' + (k * TreeView.rowH) + 'px;padding-left:' + (4 + n.depth * 14) + 'px">' +   // 【変更 0.411】--d (縦の線の数) をやめ、線は guides
+        guides +
         '<span class="tree-twisty' + (n.hasKids ? '' : ' leaf') + '">' + twisty + '</span>' +
         '<span class="tree-ico">' + TreeView._icon(n) + '</span>' +
         '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
@@ -157,7 +161,7 @@ const TreeView_ = {
     if (TreeView.canvasEl) TreeView.canvasEl.innerHTML = html;
     TreeView.markGuide();
   },
-  // 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。線そのものは CSS (.tree-row::before) が --d 本描く。
+  // 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。線そのものは行の中の .tree-guide (0.411 から。0.390 は .tree-row::before)。
   // 選んだ行の入っている枝 (開いたフォルダを選んだときは、その中) の線だけを少し濃くする (.g-on と --g)。
   markGuide() {
     const cv = TreeView.canvasEl;
