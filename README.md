@@ -66,7 +66,10 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 03-thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
 | 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
 | 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
-| 06-preview | 表示の振り分け (PreviewStrategies)、Office・テキストの表示 |
+| 06-preview | 表示の振り分け (PreviewStrategies) |
+| 06-ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
+| 06-office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
+| 06-text-view | テキストの表示 (TextView)。0.409 から |
 | 07-ref-strip | 関連の帯 (写真と参考図)、プレビューの入口 (showPreview) |
 | 08-folder-scan | フォルダの読み込み、管理 XML の読み取り |
 | 09-class-tree | 分類表示のツリー |

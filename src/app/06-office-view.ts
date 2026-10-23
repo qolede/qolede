@@ -1,0 +1,416 @@
+import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { escapeHtml, pageEl, showToast } from './00-prelude';
+import { AppState } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
+import { isPreviewStale } from './05-pdf-view';
+import { FileInfo } from './15-file-info';
+import { PageBar } from './16-layers-pages';
+import { StatusBar } from './18-nav-status';
+import { OoxmlLib } from './06-ooxml-lib';
+import { showUnsupported } from './06-preview';
+// 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
+// 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
+export interface OfficeInfo {
+  format: string; kind: string; info: any; sheets: { name: string; state: string; kind: string }[] | null; pages: number;
+  lib?: boolean; lite?: boolean; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
+}
+// =================================================================================================
+// 【追加 0.178】Excel・Word・PowerPoint の表示 (閲覧のみ)
+//
+// 2 つの読み取り方を併用する。
+//   ・新しい形式 (xlsx・docx・pptx): 外部ライブラリ @silurus/ooxml (同じフォルダの
+//     qolede-ooxml-*/ に置く。読み込み役は OoxmlLib)。Excel・Word と同じ割り付けで
+//     Canvas に描く。
+//   ・古い形式 (xls・doc): ライブラリは読めないので、内蔵の読み取り OfficeCore
+//     (別の script 要素 office-core) で表として / 用紙の形で描く。
+//   ・ライブラリのフォルダが無い・ライブラリで開けなかった xlsx・docx は、内蔵の
+//     読み取りで「簡易表示」する (pptx は内蔵の読み取りが無いので案内だけ出す)。
+// ここは右ペインへの出し入れ・シートの切り替え (内蔵の表示のみ。ライブラリの Excel は
+// 自前のシート見出しを持つ)・拡大縮小を受け持つ。
+// =================================================================================================
+const OfficeView_ = {
+  // 【変更 0.386】表示の部品は使うときに引く (無ければどの部品が無いかを出す)
+  get el() { return pageEl('view-office'); },
+  doc: null as any,          // 内蔵の読み取りの結果 (OfficeCore.open・textTable。kind でシートか文書かを分ける)
+  lib: null as { kind: string; viewer: any } | null,          // ライブラリの表示 { kind, viewer }
+  file: null as File | null,
+  // 【追加 0.394】表示用ライブラリを待つ長さ (ms)。過ぎたら内蔵の表示にする (書いていない種類は終わるまで待つ)
+  // (この PC で 1 MB ほどの docx は 30〜45 秒かかり、待つのをやめた後もライブラリは働き続けて次の文書を遅らせたので、
+  //  本文 (document.xml) が LIB_MAX_MAIN を超えるものは初めからライブラリを使わない。待つのは念のための上限)
+  LIB_WAIT_MS: { docx: 10000 } as Record<string, number>,
+  LIB_MAX_MAIN: { docx: 1024 * 1024 } as Record<string, number>,
+  content: null as HTMLElement | null,
+  sheet: null as any,   // 表示中のシート (OfficeCore の sheet() の結果)
+  sheetIndex: 0,
+  zoom: 1,
+  seq: 0,
+  // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
+  infoCache: new WeakMap<Blob, OfficeInfo>(),
+  init() {
+    // 文書の中の「しおり」へのリンク (目次など) は、同じ表示の中で飛ぶ (内蔵の表示)
+    OfficeView.el.addEventListener('click', (e) => {
+      const a = (e.target as HTMLElement).closest && (e.target as HTMLElement).closest<HTMLElement>('a[data-anchor]');
+      if (!a) return;
+      e.preventDefault();
+      const name = a.dataset.anchor;
+      const t: any = Array.from(OfficeView.el.querySelectorAll('.ofd-bm')).find((s: any) => s.dataset.bm === name);
+      if (t) t.scrollIntoView({ block: 'start' });
+    });
+  },
+  dispose() {
+    ++OfficeView.seq;
+    if (OfficeView.sheet) { try { OfficeView.sheet.destroy(); } catch (e) {} }
+    if (OfficeView.doc) { try { OfficeView.doc.destroy(); } catch (e) {} }
+    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (e) {} }
+    OfficeView.sheet = null;
+    OfficeView.doc = null;
+    OfficeView.lib = null;
+    OfficeView.file = null;
+    OfficeView.content = null;
+    OfficeView.zoom = 1;
+    if (OfficeView.el) {
+      OfficeView.el.textContent = '';
+      OfficeView.el.classList.remove('oc-has-bar', 'oc-word', 'oc-sheet', 'oc-libview');
+    }
+  },
+  fail(e: any) {
+    // 【追加 0.244】表示しないと決めた文書・シート・画像の URL・スクロールの登録を、その場で片付ける
+    // (コードレビュー_0241 の R1)。呼ぶのはどれも今の表示の失敗だと確かめた後 (stale でない) なので、
+    // 新しく開いた別の文書は壊さない。seq が進むので、同じ読み込みの残りの処理も古い扱いになって止まる
+    OfficeView.dispose();
+    const el = OfficeView.el;
+    el.textContent = '';
+    el.style.display = 'none';
+    if (!(e instanceof OfficeCore.OfficeError)) console.error(e);
+    showUnsupported(e instanceof OfficeCore.OfficeError ? e.message : 'この文書を表示できませんでした: ' + (e && e.message));
+  },
+  async load(fileData: FileRec, token: number) {
+    OfficeView.dispose();
+    const seq = OfficeView.seq;
+    const el = OfficeView.el;
+    const stale = () => isPreviewStale(token) || seq !== OfficeView.seq;
+    el.style.display = 'block';
+    el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
+    if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
+    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number };
+    try {
+      if (fileOf(fileData).size > 300 * 1024 * 1024) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
+      buf = await fileOf(fileData).arrayBuffer();
+      sn = await OfficeCore.sniff(buf);
+    } catch (e) {
+      if (!stale()) OfficeView.fail(e);
+      return;
+    }
+    if (stale()) return;
+    OfficeView.file = fileData.file;
+    let note = null;
+    if (sn.kind) {
+      OfficeView.infoCache.set(fileOf(fileData), { format: sn.kind, kind: sn.kind === 'xlsx' ? 'sheet' : (sn.kind === 'pptx' ? 'slides' : 'word'),
+        info: sn.info, sheets: sn.sheets, pages: 0, lib: true });
+      // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
+      // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
+      let abandoned = false;
+      const libStale = () => stale() || abandoned;
+      try {
+        // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
+        const max = OfficeView.LIB_MAX_MAIN[sn.kind];
+        if (max && (sn.mainSize || 0) > max) { const x = new Error('大きな文書のため'); x.name = 'LibTooBig'; throw x; }
+        const lib = OfficeView.loadLib(sn.kind, buf, libStale);
+        const wait = OfficeView.LIB_WAIT_MS[sn.kind];
+        if (wait) {
+          lib.catch(() => {});   // 待つのをやめた後の失敗は使わない
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => { const x = new Error('時間がかかるため'); x.name = 'LibTimeout'; reject(x); }, wait);
+          });
+          try { await Promise.race([lib, late]); } finally { clearTimeout(timer); }
+        } else await lib;
+        return;
+      } catch (e) {
+        abandoned = true;
+        if (stale()) return;
+        if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) {} OfficeView.lib = null; }
+        el.classList.remove('oc-libview');
+        console.warn('ooxml library:', e);
+        const missing = /見つかりません/.test(String(e && e.message));
+        if (sn.kind === 'pptx') {
+          OfficeView.fail(new OfficeCore.OfficeError(missing
+            ? 'PowerPoint の表示用ライブラリを読み込めませんでした。'   // 【変更 0.279】ライブラリは HTML の中にある (R5)
+            : 'この PowerPoint のファイルを表示できませんでした: ' + (e && e.message)));
+          return;
+        }
+        note = e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
+          : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
+          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
+      }
+    }
+    // 内蔵の読み取り (xls・doc、またはライブラリが使えない xlsx・docx)
+    el.textContent = '';
+    el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
+    let doc: any;   // OfficeCore.open の結果 (kind でシートか文書かを分ける)
+    try {
+      doc = await OfficeCore.open(fileOf(fileData), buf);
+    } catch (e) {
+      if (!stale()) OfficeView.fail(e);
+      return;
+    }
+    if (stale()) { doc.destroy(); return; }
+    OfficeView.doc = doc;
+    OfficeView.infoCache.set(fileOf(fileData), { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
+      sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
+    if (note) showToast(note, 'warn');
+    try {
+      if (doc.kind === 'sheet') {
+        el.classList.add('oc-sheet');
+        await OfficeView.showSheet(doc.active, stale);
+        if (stale()) return;
+        if (doc.sheets.length > 1) { el.classList.add('oc-has-bar'); PageBar.attach(OfficeSheetSource); }
+      } else {
+        el.classList.add('oc-word');
+        el.textContent = '';
+        const box = document.createElement('div');
+        box.className = 'ofd-doc';
+        el.appendChild(box);
+        OfficeView.content = box;
+        await doc.render(box, { stale });
+        if (stale()) return;
+        const c = OfficeView.infoCache.get(fileOf(fileData));
+        if (c) c.pages = doc.pages;
+        // 【追加 0.253】一太郎のシートが複数あるときは、Excel のシートと同じ下端の帯で切り替える
+        if (doc.format === 'jtd' && doc.sheets) {
+          if (c) { c.jtdSheets = doc.sheets.map((x: { name: string }) => x.name); c.jtdActive = doc.active; c.jtdCurrent = doc.current; }
+          el.classList.add('oc-has-bar');
+          PageBar.attach(JtdSheetSource);
+        }
+        // 用紙が右ペインより広いときは幅に合わせる
+        const w = box.scrollWidth, avail = el.clientWidth;
+        if (w > avail && avail > 100) OfficeView.setZoom(Math.max(0.25, (avail - 4) / w));
+      }
+    } catch (e) {
+      if (!stale()) OfficeView.fail(e);
+    }
+  },
+  // 外部ライブラリで表示する
+  async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean) {
+    const el = OfficeView.el;
+    const m = await OoxmlLib.module(kind);
+    if (stale()) return;
+    el.textContent = '';
+    el.classList.add('oc-libview');
+    const host = document.createElement('div');
+    host.className = 'oc-lib';
+    el.appendChild(host);
+    // 読み込みが終わるまで「読み込んでいます…」を重ねておく (大きな文書は数秒かかる)
+    const busy = Object.assign(document.createElement('div'), { className: 'oc-loading oc-busy', textContent: '読み込んでいます…' });
+    el.appendChild(busy);
+    const cache = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
+    const base = { useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) };
+    let v: any;   // @silurus/ooxml の表示
+    if (kind === 'docx') {
+      v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
+        onVisiblePageChange: (top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } }));
+    } else if (kind === 'pptx') {
+      v = new m.PptxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
+        onVisibleSlideChange: (top: number, total: number) => { if (cache) cache.pages = total; } }));
+    } else {
+      v = new m.XlsxViewer(host, Object.assign({}, base, { hiddenSheetMode: 'dim',
+        onSheetChange: (i: number, total: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) {} } }));
+    }
+    OfficeView.lib = { kind, viewer: v };
+    OfficeView.sheetIndex = 0;
+    // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
+    await v.load(buf.slice(0));
+    if (stale()) return;
+    OfficeView.content = host;
+    // Word・PowerPoint は、PDF と同じく 1 ページ全体が見える大きさで開く
+    // (ライブラリの既定は「幅に合わせる」で、横長の右ペインではページの上だけが見える)
+    if (kind !== 'xlsx') await OfficeView.fitLib(v, 'page');
+    busy.remove();
+    if (cache && kind === 'pptx' && v.slideCount) cache.pages = v.slideCount;
+    if (cache && kind === 'docx' && v.pageCount) cache.pages = v.pageCount;
+    try { StatusBar.update(); } catch (e) {}
+  },
+  // 【追加 0.179】テキスト表示の「表」の形 (CSV / TSV) を、シートと同じ描き方で出す
+  async showTable(doc: any, stale: () => boolean) {
+    OfficeView.dispose();
+    const el = OfficeView.el;
+    el.style.display = 'block';
+    el.classList.add('oc-sheet');
+    OfficeView.doc = doc;
+    await OfficeView.showSheet(0, stale);
+  },
+  async showSheet(i: number, stale?: () => boolean) {
+    const doc = OfficeView.doc;
+    const el = OfficeView.el;
+    if (!doc || doc.kind !== 'sheet') return;
+    if (OfficeView.sheet) { OfficeView.sheet.destroy(); OfficeView.sheet = null; }
+    const seq = OfficeView.seq;
+    // 【追加 0.212】頼んだ順の番号 (コードレビュー_0209 の M2)。0.211 までは、シートを組み立てて
+    // いる間にもう一度切り替えると (▶ の 2 回押し・PageDown の連打)、2 回とも描いて先の分を
+    // OfficeView.sheet から上書きし、destroy しなかった。スクロールの登録が残り、シートの
+    // 中身を抱えたまま画面に無い表へ行を足し続けた。後から頼まれた分があれば自分は捨てる。
+    const req = OfficeView.sheetReq = (OfficeView.sheetReq || 0) + 1;
+    const s = await doc.sheet(i, el);
+    if ((stale && stale()) || seq !== OfficeView.seq || req !== OfficeView.sheetReq || !s) { if (s) s.destroy(); return; }
+    if (OfficeView.sheet && OfficeView.sheet !== s) { OfficeView.sheet.destroy(); OfficeView.sheet = null; }
+    el.textContent = '';
+    el.appendChild(s.root);
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+    OfficeView.sheet = s;
+    OfficeView.sheetIndex = i;
+    OfficeView.content = s.root;
+    s.root.style.zoom = OfficeView.zoom === 1 ? '' : String(OfficeView.zoom);
+    await s.start();
+    try { StatusBar.update(); } catch (e) {}
+  },
+  // 【追加 0.253】一太郎のシートを切り替える (描き直す)。文字数などの数・用紙の数も、そのシートのものにする
+  async goJtdSheet(i: number) {
+    const doc = OfficeView.doc, box = OfficeView.content;
+    if (!doc || doc.format !== 'jtd' || !doc.sheets || !box || i < 0 || i >= doc.sheets.length || i === doc.current) return;
+    const token = AppState.previewToken;
+    const seq = OfficeView.seq;
+    // 【追加 0.257】頼んだ順の番号 (Codex のコードレビュー_0256 の R1)。0.256 は同じ文書の中の切り替えを見分けず、
+    // 長いシートを描いている間に別のシートを選ぶと、先の描き込みが再開して新しいシートの後ろに用紙を足した
+    const req = OfficeView.jtdReq = (OfficeView.jtdReq || 0) + 1;
+    const stale = () => isPreviewStale(token) || seq !== OfficeView.seq || req !== OfficeView.jtdReq;
+    doc.current = i;
+    box.textContent = '';
+    OfficeView.el.scrollTop = 0;
+    try {
+      await doc.render(box, { stale });
+    } catch (e) {
+      console.error(e);
+      showToast('シートを表示できませんでした: ' + e.message, 'error');
+    }
+    if (stale()) return;
+    const c = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
+    if (c) { c.pages = doc.pages; c.stats = doc.stats; c.jtdCurrent = doc.current; }
+    PageBar.update();
+    try { StatusBar.update(); } catch (e) {}
+    if (c) { try { FileInfo.replaceJtdRows(c); } catch (e) {} }   // 【追加 0.257】属性もいまのシートに (Claude C2)
+  },
+  async goSheet(i: number) {
+    const doc = OfficeView.doc;
+    if (!doc || doc.kind !== 'sheet' || i < 0 || i >= doc.sheets.length || i === OfficeView.sheetIndex) return;
+    const token = AppState.previewToken;
+    const seq = OfficeView.seq;
+    try {
+      await OfficeView.showSheet(i, () => isPreviewStale(token) || seq !== OfficeView.seq);
+    } catch (e) {
+      console.error(e);
+      showToast('シートを表示できませんでした: ' + e.message, 'error');
+    }
+    PageBar.update();
+  },
+  setZoom(z: number) {
+    const lib = OfficeView.lib;
+    if (lib) { try { lib.viewer.setScale(z); } catch (e) {} return; }
+    const el = OfficeView.el, c = OfficeView.content;
+    if (!c) return;
+    z = Math.max(0.25, Math.min(4, z));
+    // 見ている位置 (中央) を保ったまま倍率を変える
+    const cx = (el.scrollLeft + el.clientWidth / 2) / (el.scrollWidth || 1);
+    const cy = (el.scrollTop + el.clientHeight / 2) / (el.scrollHeight || 1);
+    OfficeView.zoom = z;
+    c.style.zoom = z === 1 ? '' : String(z);
+    el.scrollLeft = cx * el.scrollWidth - el.clientWidth / 2;
+    el.scrollTop = cy * el.scrollHeight - el.clientHeight / 2;
+  },
+  zoomBy(f: number) {
+    const lib = OfficeView.lib;
+    if (lib) {
+      try { lib.viewer.setScale(Math.max(0.1, Math.min(8, lib.viewer.getScale() * f))); } catch (e) {}
+      return;
+    }
+    OfficeView.setZoom(OfficeView.zoom * f);
+  },
+  fit(mode: string) {
+    const lib = OfficeView.lib;
+    if (lib) { OfficeView.fitLib(lib.viewer, mode); return; }
+    const el = OfficeView.el, c = OfficeView.content;
+    if (!c) return;
+    const z0 = OfficeView.zoom;
+    const w = c.scrollWidth, hh = c.scrollHeight;
+    if (!w || !hh) return;
+    // Word は 1 枚目の用紙の大きさ、Excel は表全体の大きさに合わせる
+    let fw = w, fh = hh;
+    const page = c.querySelector && c.querySelector<HTMLElement>('.ofd-page');
+    if (page) { fw = page.offsetWidth + 32; fh = page.offsetHeight + 32; }
+    const zw = (el.clientWidth - 4) / fw, zh = (el.clientHeight - 4) / fh;
+    let z = mode === 'width' ? zw : (mode === 'height' ? zh : Math.min(zw, zh));
+    if (!page && mode !== 'height') z = Math.min(z, Math.max(1, z0));
+    OfficeView.setZoom(z);
+    if (mode !== 'width') el.scrollTop = 0;
+  },
+  // ライブラリの表示を合わせる。ページ全体のときは、ページの端が切れないよう少し小さくする
+  // (ライブラリの fitPage はページ間の余白を含めずに合わせるため、下端がわずかに隠れる)。
+  // 【変更 0.200】縦フィットを全体フィットと分けた (コードレビュー_0193・0199)。ライブラリには高さに
+  // 合わせる操作が無いので、描かれている 1 枚目のページの高さを測って倍率を出す。Excel (シート) には
+  // 1 ページの高さが無いので、今までどおり全体に合わせる。測れないときも全体に合わせる。
+  // ※ ライブラリが描く要素の形 (ページごとの枠の中に canvas) に頼っている。@silurus/ooxml の版を
+  //   上げたら、縦フィットで 1 ページの高さが表示領域に収まるかを確かめること。
+  async fitLib(v: any, mode: string) {
+    try {
+      if (mode === 'width') { await v.fitWidth(); return; }
+      if (mode === 'height' && OfficeView.lib && OfficeView.lib.kind !== 'xlsx') {
+        const h = OfficeView.libPageHeight();
+        const avail = OfficeView.el.clientHeight - 32;   // 上下の余白と、横のスクロールバーの分
+        if (h > 0 && avail > 50) {
+          await v.setScale(Math.max(0.1, Math.min(8, v.getScale() * avail / h)));
+          return;
+        }
+      }
+      await v.fitPage();
+      await v.setScale(v.getScale() * 0.96);
+    } catch (e) {}
+  },
+  // ライブラリが描いた 1 枚目のページ (canvas を持つ枠) の、画面上の高さ
+  libPageHeight() {
+    const c: any = Array.from(OfficeView.el.querySelectorAll('.oc-lib canvas')).find((x: any) => x.getBoundingClientRect().height > 0);
+    return c && c.parentElement ? c.parentElement.getBoundingClientRect().height : 0;
+  },
+  // ライブラリの Excel 表示は、矢印キーなどでセルを選ぶ。そこにフォーカスが
+  // あるあいだは、本体のキー操作 (←→ でファイル移動など) を横取りしない。
+  ownsKeys(target: Element | null) {
+    return !!(OfficeView.lib && OfficeView.lib.kind === 'xlsx' && target && target.closest && target.closest('#view-office'));
+  },
+  // ステータスバーに足す文字 (シート・ページの枚数)
+  statusText(f: FileRec) {
+    const c = OfficeView.infoCache.get(fileOf(f));
+    if (!c || OfficeView.file !== f.file) return '';
+    let s = '';
+    if (c.kind === 'sheet' && c.sheets && c.sheets.length) {
+      const sh = c.sheets[OfficeView.sheetIndex];
+      s = '<span class="sb-sep">│</span><span class="sb-k">シート</span> ' + (OfficeView.sheetIndex + 1) + ' / ' + c.sheets.length +
+        (sh ? ' ' + escapeHtml(sh.name) : '');
+    } else if (c.kind === 'word' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">' + (c.lib ? 'ページ' : '用紙') + '</span> ' + c.pages;
+    else if (c.kind === 'slides' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">スライド</span> ' + c.pages;
+    if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">簡易表示</span>';
+    return s;
+  }
+};
+// 【追加 0.306】型 (中身は OfficeView_ のとおり。後から足す値はここに足す)
+export type OfficeViewType = typeof OfficeView_ & {
+  jtdReq: number;
+  sheetReq: number;
+};
+export const OfficeView: OfficeViewType = OfficeView_ as OfficeViewType;
+// シートを PageBar (下端のページ送りの帯) で切り替える (内蔵の表示のとき)
+export const OfficeSheetSource = {
+  count: () => (OfficeView.doc && OfficeView.doc.kind === 'sheet') ? OfficeView.doc.sheets.length : 0,
+  index: () => OfficeView.sheetIndex,
+  label: (i: number) => {
+    const s = OfficeView.doc.sheets[i];
+    return (i + 1) + '. ' + s.name + (s.state !== 'visible' ? ' (非表示)' : '') + (s.kind === 'chart' ? ' (グラフ)' : '');
+  },
+  go: (i: number) => OfficeView.goSheet(i)
+};
+// 【追加 0.253】一太郎のシート (下端の帯の供給側)
+export const JtdSheetSource = {
+  count: () => (OfficeView.doc && OfficeView.doc.format === 'jtd' && OfficeView.doc.sheets) ? OfficeView.doc.sheets.length : 0,
+  index: () => OfficeView.doc ? OfficeView.doc.current : 0,
+  label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたときのシート)' : ''),
+  go: (i: number) => OfficeView.goJtdSheet(i)
+};

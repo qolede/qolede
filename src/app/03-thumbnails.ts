@@ -3,7 +3,8 @@ import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
-import { OoxmlLib, TextView } from './06-preview';
+import { OoxmlLib } from './06-ooxml-lib';
+import { TextView } from './06-text-view';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { Svgz } from './15-file-info';
 import { Gallery } from './17-image-gallery';

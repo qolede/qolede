@@ -1,7 +1,8 @@
 import { escapeHtml, pageEl, ToolbarSize } from './00-prelude';
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
-import { OfficeView, TextView } from './06-preview';
+import { OfficeView } from './06-office-view';
+import { TextView } from './06-text-view';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { NavScope, navNext, navPrev } from './12-navigation-refs';

@@ -1,0 +1,374 @@
+import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { escapeHtml, pageEl } from './00-prelude';
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
+import { MdRender } from './03-thumbnails';
+import { isPreviewStale } from './05-pdf-view';
+import { updateNavState } from './18-nav-status';
+import { DataTree } from './24-data-tree';
+import { OfficeView } from './06-office-view';
+// 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
+// =================================================================================================
+// 【追加 0.179】テキストファイルの表示 (TextView)
+//
+// ・txt・csv・log などを、文字のまま (等幅の書体で) 表示する。
+// ・文字コードは自動で判定する (BOM → UTF-16 の NUL の並び → JIS の ESC → UTF-8 として
+//   正しいか → EUC-JP と Shift_JIS は、復号してひらがな・漢字が多く出る方)。
+//   判定を誤ったときのために、右下の欄で手動でも選べる。
+// ・折り返しの有無と文字の大きさ (+ − 0・ツールバー) を変えられる。この 2 つは覚えておく。
+// ・CSV / TSV は、表 (Excel と同じ描き方) と文字のどちらでも見られる。
+// ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
+// ・とても大きなファイルは先頭の 50 MB だけを表示する。
+// =================================================================================================
+const TextView_ = {
+  KEY: 'edeliv-viewer-text-view',
+  LIMIT: 50 * 1024 * 1024,
+  ENCODINGS: <[string, string][]>[['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
+    ['utf-16le', 'UTF-16LE'], ['utf-16be', 'UTF-16BE']],
+  wrap: true,
+  size: 15,
+  csvMode: 'table',
+  mdMode: 'md',          // 【追加 0.183】Markdown は整形 (md) か文字 (text) か
+  isMd: false,
+  treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
+  treeFmt: null as ReturnType<typeof DataTree.formatOf>,
+  MD_LIMIT: 5 * 1024 * 1024,
+  active: false,
+  file: null as File | null,
+  bytes: null as Uint8Array | null,
+  enc: 'auto',
+  detected: 'utf-8',
+  lines: 0,
+  cut: false,
+  isCsv: false,
+  mode: 'text',
+  tableRows: 0,
+  tableCut: false,
+  guessed: false,
+  seq: 0,
+  token: 0,
+  init() {
+    TextView.el = pageEl('view-text');
+    TextView.bar = pageEl('text-tools');
+    TextView.note = pageEl('text-note');
+    TextView.encSel = document.getElementById('text-enc') as HTMLSelectElement;
+    TextView.wrapChk = document.getElementById('text-wrap') as HTMLInputElement;
+    TextView.modeBox = pageEl('text-mode');
+    TextView.mdEl = pageEl('view-md');
+    try {
+      const v = JSON.parse(localStorage.getItem(TextView.KEY) || '{}');
+      if (typeof v.wrap === 'boolean') TextView.wrap = v.wrap;
+      if (typeof v.size === 'number' && v.size >= 8 && v.size <= 48) TextView.size = v.size;
+      if (v.csvMode === 'text' || v.csvMode === 'table') TextView.csvMode = v.csvMode;
+      if (v.mdMode === 'text' || v.mdMode === 'md') TextView.mdMode = v.mdMode;
+      if (v.treeMode === 'text' || v.treeMode === 'tree') TextView.treeMode = v.treeMode;
+    } catch (e) {}
+    TextView.wrapChk.checked = TextView.wrap;
+    TextView.wrapChk.addEventListener('change', () => { TextView.wrap = TextView.wrapChk.checked; TextView.save(); TextView.applyStyle(); });
+    TextView.encSel.addEventListener('change', () => {
+      TextView.enc = TextView.encSel.value;
+      TextView.render();
+    });
+    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : (TextView.treeFmt ? 'tree' : 'table')));
+    pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
+    TextView.applyStyle();
+  },
+  save() {
+    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, treeMode: TextView.treeMode })); } catch (e) {}
+  },
+  applyStyle() {
+    const el = TextView.el;
+    el.style.fontSize = TextView.size + 'px';
+    el.classList.toggle('tv-nowrap', !TextView.wrap);
+    if (TextView.mdEl) TextView.mdEl.style.fontSize = TextView.size + 'px';
+  },
+  dispose() {
+    ++TextView.seq;
+    TextView.active = false;
+    TextView.file = null;
+    TextView.bytes = null;
+    TextView.guessed = false;
+    if (TextView.bar) TextView.bar.hidden = true;
+    if (TextView.el) TextView.el.textContent = '';
+    if (TextView.mdEl) TextView.mdEl.textContent = '';
+    DataTree.dispose();     // 【追加 0.390】
+  },
+  // 文字コードを判定する (先頭 4 MB で見る)
+  detect(u8: Uint8Array) {
+    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
+    if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
+    if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
+    let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
+    // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る
+    if (s.length < u8.length) { const k = s.lastIndexOf(0x0A); if (k > 0) s = s.subarray(0, k + 1); }
+    // BOM の無い UTF-16。文字のファイルに 0 のバイトは普通は無いので、0 がある程度あって
+    // 偶数番目か奇数番目のどちらかに偏っていれば UTF-16 とみる (半角の文字は上のバイトが 0。
+    // 日本語が多いと 0 は少ないが、偏りは残る)。念のため UTF-16 として読めるかも確かめる。
+    let zEven = 0, zOdd = 0;
+    const m = Math.min(s.length, 8192) & ~1;
+    for (let i = 0; i < m; i++) if (s[i] === 0) { if (i & 1) zOdd++; else zEven++; }
+    if (m >= 16 && zEven + zOdd >= m * 0.02) {
+      const be = zEven > zOdd * 4, le = zOdd > zEven * 4;
+      const okU = (enc: string) => { try { new TextDecoder(enc, { fatal: true }).decode(s.subarray(0, m)); return true; } catch (e) { return false; } };
+      if (le && okU('utf-16le')) return 'utf-16le';
+      if (be && okU('utf-16be')) return 'utf-16be';
+    }
+    let high = false, esc = false;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] >= 0x80) { high = true; break; }
+      if (s[i] === 0x1B && s[i + 1] === 0x24 && (s[i + 2] === 0x42 || s[i + 2] === 0x40)) esc = true;
+    }
+    if (!high) return esc ? 'iso-2022-jp' : 'utf-8';
+    const ok = (enc: string) => { try { return new TextDecoder(enc, { fatal: true }).decode(s); } catch (e) { return null; } };
+    if (ok('utf-8') !== null) return 'utf-8';
+    const sj = ok('shift_jis'), eu = ok('euc-jp');
+    if (sj !== null && eu === null) return 'shift_jis';
+    if (eu !== null && sj === null) return 'euc-jp';
+    if (sj !== null && eu !== null) {
+      const score = (t: string) => { let n = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n++; } return n; };
+      return score(eu) > score(sj) ? 'euc-jp' : 'shift_jis';
+    }
+    return 'shift_jis';   // どれでも読み切れないときは、電子納品の既定の Shift_JIS
+  },
+  // 中身が文字かどうか (拡張子の分からないファイル用。先頭 64 KB で見る)
+  looksText(u8: Uint8Array) {
+    if (!u8.length) return false;
+    if ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF)) return true;
+    let ctl = 0;
+    for (let i = 0; i < u8.length; i++) {
+      const b = u8[i];
+      if (b === 0) return false;
+      if (b < 0x20 && b !== 0x09 && b !== 0x0A && b !== 0x0D && b !== 0x0C && b !== 0x1A && b !== 0x1B) ctl++;
+    }
+    if (ctl > u8.length * 0.005) return false;
+    const enc = TextView.detect(u8);
+    let t = u8;
+    const k = t.lastIndexOf(0x0A);
+    if (k > 0 && t.length >= 65536) t = t.subarray(0, k + 1);
+    try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch (e) { return false; }
+  },
+  async tryGuess(fileData: FileRec, token: number) {
+    const f = fileData.file;
+    if (!f || !f.size) return false;
+    const head = new Uint8Array(await f.slice(0, 65536).arrayBuffer());
+    if (isPreviewStale(token) || !TextView.looksText(head)) return false;
+    await TextView.load(fileData, token, { guessed: true });
+    return true;
+  },
+  async load(fileData: FileRec, token: number, opts?: { guessed?: boolean }) {
+    TextView.dispose();
+    const seq = TextView.seq;
+    const f = fileOf(fileData);
+    TextView.cut = f.size > TextView.LIMIT;
+    const u8 = new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer());
+    if (isPreviewStale(token) || seq !== TextView.seq) return;
+    TextView.active = true;
+    TextView.file = f;
+    TextView.bytes = u8;
+    TextView.token = token;
+    TextView.guessed = !!(opts && opts.guessed);
+    TextView.detected = TextView.detect(u8);
+    TextView.enc = 'auto';
+    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
+    TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
+    TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
+    TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
+    TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text'));
+    const richBtn = pageEl('text-mode-table');
+    const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
+    richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
+    richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
+    pageEl('text-mode-text').title = what + ' を文字のまま見る';
+    TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : 'Markdown の表示領域');
+    // 文字コードの欄 (自動の行に判定結果を出す)
+    const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
+    TextView.encSel.textContent = '';
+    const add = (v: string, label: string) => { const o = document.createElement('option'); o.value = v; o.textContent = label; TextView.encSel.appendChild(o); };
+    add('auto', '自動 (' + name(TextView.detected) + ')');
+    for (const [v, label] of TextView.ENCODINGS) add(v, label);
+    TextView.encSel.value = 'auto';
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
+    TextView.bar.hidden = false;
+    await TextView.render();
+  },
+  encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },
+  decode() {
+    let dec;
+    try { dec = new TextDecoder(TextView.encoding()); } catch (e) { dec = new TextDecoder('shift_jis'); }
+    return dec.decode(TextView.bytes || new Uint8Array(0));
+  },
+  async render() {
+    if (!TextView.active || !TextView.bytes) return;
+    const seq = TextView.seq, token = TextView.token;
+    const text = TextView.decode();
+    let n = 1;
+    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) n++;
+    if (text.endsWith('\n')) n--;
+    TextView.lines = text.length ? n : 0;
+    const notes: string[] = [];
+    if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
+    if (TextView.cut) notes.push('大きなファイルのため、先頭の 50 MB だけを表示しています');
+    const office = pageEl('view-office');
+    const mdEl = TextView.mdEl;
+    let mode = TextView.mode;
+    if (mode === 'md' && text.length > TextView.MD_LIMIT) {
+      notes.push('大きな Markdown のため、整形せずに文字のまま表示しています');
+      mode = 'text';
+    }
+    // 【追加 0.390】JSON・YAML・XML の木。読み取れなければ理由を出して文字のまま
+    let tree = null;
+    const fmt = TextView.treeFmt;
+    if (mode === 'tree' && fmt) {
+      if (TextView.cut || text.length > DataTree.LIMIT[fmt]) {
+        notes.push('大きなファイルのため、木にせず文字のまま表示しています');
+        mode = 'text';
+      } else {
+        try { tree = DataTree.parse(text, fmt); } catch (e) {
+          notes.push('読み取れないため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
+          mode = 'text';
+        }
+      }
+    }
+    // 【追加 0.407】木を作れなかったときも、読み取れないときと同じく文字のまま出す (0.406 までは show を囲んでいなかった)
+    if (mode === 'tree' && tree) {
+      try { DataTree.show(mdEl, tree, TextView.file ? TextView.file.name : ''); } catch (e) {
+        console.warn('木の表示:', e);
+        notes.push('木にできなかったため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
+        mode = 'text';
+        tree = null;
+      }
+    }
+    if (mode !== 'md' && mode !== 'tree') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
+    if (mode === 'tree' && tree) {
+      OfficeView.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      mdEl.style.display = 'block';
+      mdEl.scrollTop = 0;
+    } else if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示
+      OfficeView.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      const body = document.createElement('div');
+      body.className = 'md-body';
+      // 【追加 0.185】万一整形に失敗しても、真っ白にせず文字のまま出す
+      let html;
+      try { html = MdRender.render(text); } catch (e) {
+        console.warn('Markdown の整形:', e);
+        notes.push('整形できなかったため、文字のまま表示しています');
+        html = '<pre class="md-code"><code>' + MdRender.esc(text) + '</code></pre>';
+      }
+      body.innerHTML = html;
+      // 【追加 0.189】脚注の行き来 (#fn-…・#fnref-…) は、アドレスを変えずに表示の中で移動する
+      body.addEventListener('click', (ev) => {
+        const a = (ev.target as HTMLElement).closest && (ev.target as HTMLElement).closest('a[href^="#"]');
+        if (!a) return;
+        ev.preventDefault();
+        const to = body.querySelector('[id="' + CSS.escape((a.getAttribute('href') || '').slice(1)) + '"]');
+        if (to) to.scrollIntoView({ block: 'center' });
+      });
+      mdEl.textContent = '';
+      mdEl.appendChild(body);
+      mdEl.style.display = 'block';
+      mdEl.scrollTop = 0;
+    } else if (mode === 'table') {
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      const doc = OfficeCore.textTable(text, { delimiter: TextView.delimiter, name: TextView.file ? TextView.file.name : 'CSV' });
+      TextView.tableRows = doc.rowCount ?? 0;
+      TextView.tableCut = !!doc.cut;
+      if (doc.cut) notes.push('行が多いため、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString() + ' 行を表示しています');
+      await OfficeView.showTable(doc, () => isPreviewStale(token) || seq !== TextView.seq);
+    } else {
+      OfficeView.dispose();
+      office.style.display = 'none';
+      // 【追加 0.390】1 行に詰めた JSON は、文字の表示でも字下げして整える
+      const pretty = fmt === 'json' && text.length > 200 && TextView.lines <= 2 ? DataTree.pretty(text, fmt) : null;
+      if (pretty) notes.push('1 行に詰めた JSON のため、字下げして表示しています');
+      TextView.fill(pretty || text);
+      TextView.el.style.display = 'block';
+      TextView.el.scrollTop = 0;
+    }
+    if (isPreviewStale(token) || seq !== TextView.seq) return;
+    TextView.note.textContent = notes.join('。');
+    TextView.note.hidden = !notes.length;
+    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text'));
+    pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
+    TextView.wrapChk.disabled = mode !== 'text';
+    try { updateNavState(); } catch (e) {}
+  },
+  // 大きな文字列は 2,000 行ずつの塊に分け、画面の外の塊は描かない (content-visibility)。
+  // 1 つの塊のままだと、数 MB のログで全体の折り返し計算に十数秒かかっていた。
+  // 塊に分けても、文字の選択・コピー・ページ内検索 (Ctrl+F) はそのまま使える。
+  fill(text: string) {
+    const el = TextView.el;
+    el.textContent = '';
+    if (text.length <= 256 * 1024) { el.textContent = text; return; }
+    const frag = document.createDocumentFragment();
+    const lh = TextView.size * 1.5;
+    for (let start = 0; start < text.length;) {
+      let end = start, n = 0;
+      while (n < 2000) {
+        const k = text.indexOf('\n', end);
+        if (k < 0) { end = text.length; n++; break; }
+        end = k + 1;
+        n++;
+      }
+      const d = document.createElement('div');
+      d.className = 'tv-chunk';
+      d.textContent = text.slice(start, end);
+      d.style.containIntrinsicSize = 'auto ' + Math.ceil(n * lh) + 'px';
+      frag.appendChild(d);
+      start = end;
+    }
+    el.appendChild(frag);
+  },
+  setMode(m: string) {
+    if (!TextView.active || TextView.mode === m) return;
+    TextView.mode = m;
+    if (TextView.isCsv) { TextView.csvMode = m; TextView.save(); }
+    if (TextView.isMd) { TextView.mdMode = m; TextView.save(); }
+    if (TextView.treeFmt) { TextView.treeMode = m; TextView.save(); }
+    TextView.render();
+  },
+  zoomBy(f: number) {
+    if (TextView.mode === 'table') { OfficeView.zoomBy(f); return; }
+    const s = Math.round(TextView.size * f);
+    TextView.size = Math.max(8, Math.min(48, s === TextView.size ? TextView.size + (f > 1 ? 1 : -1) : s));
+    TextView.save();
+    TextView.applyStyle();
+  },
+  actual() {
+    if (TextView.mode === 'table') { OfficeView.setZoom(1); return; }
+    TextView.size = 15;
+    TextView.save();
+    TextView.applyStyle();
+  },
+  fit(mode: string) {
+    if (TextView.mode === 'table') OfficeView.fit(mode);
+  },
+  // ステータスバーに足す文字 (文字コード・行数)
+  statusText(f: FileRec) {
+    if (!TextView.active || TextView.file !== f.file) return '';
+    const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
+    let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
+      '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString();
+    if (TextView.cut) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';
+    return s;
+  }
+};
+// 【追加 0.306】型 (中身は TextView_ のとおり。後から足す値はここに足す)
+export type TextViewType = typeof TextView_ & {
+  bar: HTMLElement;
+  delimiter: string | null;
+  el: HTMLElement;
+  encSel: HTMLSelectElement;
+  mdEl: HTMLElement;
+  modeBox: HTMLElement;
+  note: HTMLElement;
+  wrapChk: HTMLInputElement;
+};
+export const TextView: TextViewType = TextView_ as TextViewType;
