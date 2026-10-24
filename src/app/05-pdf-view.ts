@@ -504,8 +504,8 @@ export const PdfPane = {
         PdfPane.applyTransform(s);
         PdfPane.note.textContent = s.pageError || (index + 1) + ' / ' + s.pdf.numPages + ' ページ · ' + Math.round(s.scale * 100) + '%';
         if (!s.pageSource) s.pageSource = { count: () => s.pdf ? s.pdf.numPages : 0,
-          index: () => s.index, label: (i: number) => String(i + 1),   // 【変更 0.462】TIFF と同じ書き方 (札「ページ」と「/ 総数」は帯が出す)
-          go: (i: number) => { if (PdfPane.current(s) && s.pdf && i >= 0 && i < s.pdf.numPages) PdfPane.render(s, i); } };
+          index: () => s.requestedIndex, label: (i: number) => String(i + 1),   // 【変更 0.463】描いている途中の次・前は、頼んだページから数える   // 【変更 0.462】TIFF と同じ書き方 (札「ページ」と「/ 総数」は帯が出す)
+          go: (i: number) => { if (PdfPane.current(s) && s.pdf && i >= 0 && i < s.pdf.numPages) { PdfPane.render(s, i); PageBar.update(); } } };   // 【変更 0.463】頼んだ番号を帯にすぐ出す
         if (PageBar.src !== s.pageSource) PageBar.attach(s.pageSource);
         else if (changedPage) PageBar.update();
       } catch (err) {

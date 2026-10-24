@@ -43,6 +43,7 @@ const OfficeView_ = {
   content: null as HTMLElement | null,
   sheet: null as any,   // 表示中のシート (OfficeCore の sheet() の結果)
   sheetIndex: 0,
+  sheetTarget: -1,   // 【追加 0.463】切り替えている途中のシート (無ければ -1)。次・前はここから数える
   zoom: 1,
   seq: 0,
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
@@ -64,6 +65,7 @@ const OfficeView_ = {
     if (OfficeView.doc) { try { OfficeView.doc.destroy(); } catch (e) {} }
     if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (e) {} }
     OfficeView.sheet = null;
+    OfficeView.sheetTarget = -1;   // 【追加 0.463】
     OfficeView.doc = null;
     OfficeView.lib = null;
     OfficeView.file = null;
@@ -293,15 +295,20 @@ const OfficeView_ = {
   },
   async goSheet(i: number) {
     const doc = OfficeView.doc;
-    if (!doc || doc.kind !== 'sheet' || i < 0 || i >= doc.sheets.length || i === OfficeView.sheetIndex) return;
+    // 【変更 0.463】切り替えの途中に押された次・前も、頼まれたシートから数える (UI改善提案_Qolede0455 の 4.3)。0.462 までは
+    // 描き終えてから sheetIndex を書いたので、続けて押すと同じシートを何度も頼んだ
+    if (!doc || doc.kind !== 'sheet' || i < 0 || i >= doc.sheets.length || i === OfficeSheetSource.index()) return;
     const token = AppState.previewToken;
     const seq = OfficeView.seq;
+    OfficeView.sheetTarget = i;
+    PageBar.update();
     try {
       await OfficeView.showSheet(i, () => isPreviewStale(token) || seq !== OfficeView.seq);
     } catch (e) {
       console.error(e);
       showToast('シートを表示できませんでした: ' + e.message, 'error');
     }
+    if (OfficeView.sheetTarget === i) OfficeView.sheetTarget = -1;
     PageBar.update();
   },
   setZoom(z: number) {
@@ -400,7 +407,7 @@ export const OfficeView: OfficeViewType = OfficeView_ as OfficeViewType;
 // シートを PageBar (下端のページ送りの帯) で切り替える (内蔵の表示のとき)
 export const OfficeSheetSource = {
   count: () => (OfficeView.doc && OfficeView.doc.kind === 'sheet') ? OfficeView.doc.sheets.length : 0,
-  index: () => OfficeView.sheetIndex,
+  index: () => OfficeView.sheetTarget >= 0 ? OfficeView.sheetTarget : OfficeView.sheetIndex,   // 【変更 0.463】
   label: (i: number) => {
     const s = OfficeView.doc.sheets[i];
     return (i + 1) + '. ' + s.name + (s.state !== 'visible' ? ' (非表示)' : '') + (s.kind === 'chart' ? ' (グラフ)' : '');

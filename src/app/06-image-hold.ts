@@ -11,15 +11,28 @@ export const ImageHold = {
   get el() { return pageEl<HTMLImageElement>('view-image'); },
   holding: 0,
   holdTimer: 0 as ReturnType<typeof setTimeout> | 0,
-  holdPrevious(token: number) {
+  // 【変更 0.463】薄くするときに「読み込み中: 次のファイル名」の札も出す (残した写真を新しいファイルと取り違えないため。
+  // UI改善提案_Qolede0455 の 4.1・UI操作設計提案_0454 の 3.4)
+  holdPrevious(token: number, name = '') {
     ImageHold.holding = token;
     clearTimeout(ImageHold.holdTimer);
-    ImageHold.holdTimer = setTimeout(() => { if (ImageHold.holding === token) ImageHold.el.classList.add('qd-pending'); }, 150);
+    ImageHold.holdTimer = setTimeout(() => {
+      if (ImageHold.holding !== token) return;
+      ImageHold.el.classList.add('qd-pending');
+      const host = ImageHold.el.parentElement;
+      if (!host) return;
+      let b = document.getElementById('qd-loading-badge');
+      if (!b) { b = document.createElement('div'); b.id = 'qd-loading-badge'; b.setAttribute('role', 'status'); host.appendChild(b); }
+      b.textContent = '読み込み中: ' + name + ' (薄く見えているのは前の写真)';
+      b.hidden = false;
+    }, 150);
   },
   endHold() {
     ImageHold.holding = 0;
     clearTimeout(ImageHold.holdTimer);
     ImageHold.el.classList.remove('qd-pending');
+    const b = document.getElementById('qd-loading-badge');
+    if (b) b.hidden = true;
   },
   isHolding() { return ImageHold.holding !== 0; },
   async show(url: string, stale: () => boolean) {

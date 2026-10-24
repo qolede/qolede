@@ -193,6 +193,39 @@ export const PageBar = {
       const s = PageBar.src;
       if (s) s.go(parseInt(PageBar.sel.value, 10));
     });
+    // 【追加 0.463】ページ (PDF・TIFF) は番号を打ち込んで Enter で移る (Edge の PDF 表示と同じ。UI改善提案_Qolede0455 の 7・
+    // UI操作設計提案_0454 の 8.2・操作性の改善案_0418 の 4-A)。打っている途中では移らない。範囲の外・空は、その場で知らせて
+    // 移らない。Esc で元の番号に戻す。シートは名前で選ぶので、今までどおりドロップダウン
+    const inp = document.createElement('input');
+    inp.id = 'page-input';
+    inp.type = 'text';
+    inp.inputMode = 'numeric';
+    inp.autocomplete = 'off';
+    inp.hidden = true;
+    PageBar.sel.after(inp);
+    const reset = () => { const s = PageBar.src; inp.classList.remove('is-bad'); if (s) inp.value = String(s.index() + 1); PageBar.inputTitle(); };
+    inp.addEventListener('focus', () => inp.select());
+    inp.addEventListener('blur', reset);
+    inp.addEventListener('keydown', (e) => {
+      const s = PageBar.src;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); reset(); inp.blur(); return; }
+      if (e.key !== 'Enter' || !s) return;
+      e.preventDefault();
+      const t = inp.value.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+      const n = /^[0-9]+$/.test(t) ? parseInt(t, 10) : NaN;
+      if (!(n >= 1 && n <= s.count())) {
+        inp.classList.add('is-bad');
+        inp.title = '1 から ' + s.count() + ' までの番号を入れて Enter を押してください (Esc で元に戻す)';
+        return;
+      }
+      inp.classList.remove('is-bad');
+      s.go(n - 1);
+      inp.blur();
+    });
+  },
+  inputTitle() {
+    const inp = document.getElementById('page-input');
+    if (inp) inp.title = 'ページの番号を入れて Enter で移る (Esc で元に戻す)';
   },
   attach(src: PageSource) {
     PageBar.src = src;
@@ -233,6 +266,14 @@ export const PageBar = {
         ['page-next', '次の' + kind + ' (PageDown)'], ['page-last', '最後の' + kind + ' (Ctrl+End)']];
       for (const [id, t] of tip) { const b = document.getElementById(id); if (b && b.title !== t) b.title = t; }
       if (PageBar.sel.title !== kind + 'を選ぶ') PageBar.sel.title = kind + 'を選ぶ';
+      // 【追加 0.463】ページは番号の欄、シートはドロップダウン
+      const inp = document.getElementById('page-input') as HTMLInputElement | null;
+      if (inp) {
+        const usePage = kind === 'ページ';
+        inp.hidden = !usePage;
+        PageBar.sel.hidden = usePage;
+        if (usePage && document.activeElement !== inp) { inp.value = String(idx + 1); inp.classList.remove('is-bad'); PageBar.inputTitle(); }
+      }
     }
     if (totalEl) totalEl.textContent = '/ ' + n;
     (document.getElementById('page-first') as HTMLButtonElement).disabled = idx <= 0;
@@ -263,6 +304,7 @@ export const PageBar = {
     TiffPager.fileData = null;
     TiffPager.index = 0;
     TiffPager.want = -1;   // 【追加 0.461】
+    TiffPager.loading = -1;   // 【追加 0.463】
     TiffPager.count = 1;
     TiffPager.info = null;
     TiffPager.size = null;
@@ -282,10 +324,15 @@ export const TiffPager = {
   // 【追加 0.461】展開している間に頼まれたページ (無ければ -1)。0.460 までは展開中の PageDown を捨てていたので、
   // 連打しても 1 ページずつしか進まなかった (操作性の改善案_0418 の 1-F)。展開が終わったら、最後に頼まれたページへ進む
   want: -1,
+  // 【追加 0.463】いま展開しているページ (無ければ -1)。次・前はここから数える (UI改善提案_Qolede0455 の 4.2)。
+  // 0.462 までは、1 回目の「次」の展開中に押した 2 回目の「次」も表示済みのページから数えたので、次・次が 2 ページ目で止まり、
+  // 次・前は範囲外 (-1) になって捨てられた
+  loading: -1,
   async load(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token = AppState.previewToken) {
     const request = ++TiffPager.request;
     const stale = () => isPreviewStale(token) || request !== TiffPager.request;
     TiffPager.busy = true;
+    TiffPager.loading = pageIndex;   // 【追加 0.463】
     TiffPager.fileData = fileData;
     try {
       const r: any = await decodeTiffPage(fileOf(fileData), pageIndex, { stale });
@@ -321,6 +368,7 @@ export const TiffPager = {
     } finally {
       if (request === TiffPager.request) {
         TiffPager.busy = false;
+        TiffPager.loading = -1;   // 【追加 0.463】
         const w = TiffPager.want;
         TiffPager.want = -1;
         if (w >= 0 && w !== TiffPager.index && !isPreviewStale(token)) setTimeout(() => TiffPager.go(w), 0);
@@ -351,7 +399,8 @@ export const TiffPager = {
 // =================================================================================================
 export const TiffPageSource = {
   count: () => TiffPager.count,
-  index: () => TiffPager.want >= 0 ? TiffPager.want : TiffPager.index,   // 【変更 0.461】頼まれているページから数える
+  // 【変更 0.463】頼まれたページ → 展開中のページ → 表示中のページ の順に、送りの起点にする
+  index: () => TiffPager.want >= 0 ? TiffPager.want : TiffPager.loading >= 0 ? TiffPager.loading : TiffPager.index,   // 【変更 0.461】頼まれているページから数える
   // 0.131 までの表示と同じ文字にしてある (畳んだ状態の見え方を変えない)
   label: (i: number) => String(i + 1),   // 【変更 0.462】「1 / 3」をやめた (帯の後ろの「/ 3」と総数が重なっていた)
   go: (i: number) => TiffPager.go(i)

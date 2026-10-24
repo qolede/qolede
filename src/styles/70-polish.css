@@ -451,3 +451,15 @@
       .help-first > div { border: 1px solid var(--c-line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
       .help-first b { font-size: 14px; }
       .help-first span { font-size: 12.5px; line-height: 1.5; }
+      /* 【追加 0.463】前の写真を残して次を読んでいる間の札 (表示の上の真ん中) */
+      #qd-loading-badge { position: absolute; top: calc(10px + var(--strip-off, 0px)); left: 50%; transform: translateX(-50%); z-index: 58;
+        background: rgba(0, 0, 0, 0.72); color: #fff; padding: 4px 12px; border-radius: 6px; font-size: 13px; pointer-events: none;
+        max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #qd-loading-badge[hidden] { display: none; }
+      /* 【追加 0.463】ページの番号の欄 (PDF・TIFF) */
+      #page-input { width: 3.6em; height: calc(28px * var(--tb-scale)); box-sizing: border-box; text-align: center; font: inherit;
+        font-variant-numeric: tabular-nums; background: var(--c-input); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 6px; }
+      #page-input:focus-visible { outline: 2px solid var(--c-accent-line); outline-offset: 1px; }
+      #page-input.is-bad { border-color: #d32f2f; outline-color: #d32f2f; }
+      #page-input[hidden], #page-select[hidden] { display: none; }
+      @media (pointer: coarse) { #page-input { min-height: 44px; } }

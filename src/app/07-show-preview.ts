@@ -34,6 +34,10 @@ export const SETTLE_MS = 120;
 // (ここから TouchUI・StatusBar を読むと読み合いになるため。RefStrip.open と同じやり方)
 export const PreviewHooks = { selected: null as ((f: FileRec) => void) | null };
 let lastShowAt = -Infinity;
+// 【追加 0.463】押しっぱなしの間も、写真は LONG_HOLD_MS ごとに 1 枚開いて見せる (UI改善提案_Qolede0455 の 4.5・0454 の 3.3)。
+// 0.462 までは 120 ms より短い間隔で押し続けると、離すまで 1 枚も出なかった
+const LONG_HOLD_MS = 400;
+let lastLoadAt = -Infinity;
 // -------------------------------------------------------------------------------------------------
 export async function showPreview(index: number, options: any = {}) {   // options: { force } など (PdfDisplay.begin へも渡す)
   if (index < 0 || index >= AppState.files.length) return;
@@ -81,7 +85,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (TreeView.rootEl) TreeView.select(fileData.id, true);
   if (PreviewHooks.selected) { try { PreviewHooks.selected(fileData); } catch (e) {} }
   const now = performance.now();
-  const burst = !options.force && now - lastShowAt < SETTLE_MS;
+  const burst = !options.force && now - lastShowAt < SETTLE_MS &&
+    !(fileData.type === 'image' && now - lastLoadAt >= LONG_HOLD_MS);
   lastShowAt = now;
   // 【追加 0.461】写真から写真へ送るときは、次の写真を描けるまで前の写真を残す (1-B)。0.460 までは先に消したので、
   // 大きな写真 (10〜20 MB) では 0.2〜0.35 秒のあいだ画面が空になった。TIFF は Worker で展開してから差し替える。
@@ -93,7 +98,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   SvgLayers.dispose();   // 【追加 0.195】
   document.querySelectorAll('.viewer-element').forEach((el: any) => { if (!(keepImage && el === viewImageEl)) el.style.display = 'none'; });
   pageEl('view-text').textContent = '';
-  if (keepImage) ImageHold.holdPrevious(token);
+  if (keepImage) ImageHold.holdPrevious(token, fileData.name);
   else { ImageHold.endHold(); viewImageEl.removeAttribute('src'); }
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
@@ -101,11 +106,32 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(fileData.file);
   }
+  // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。
+  // 0.462 までは描き終えてから入れたので、前の写真を残している間・PDF や図面を読んでいる間は、前のファイルの属性が見えていた。
+  // ファイル自身から読む属性 (EXIF など) は、今までどおり描き終えてから足す
+  {
+    const attrEl = pageEl('overlay-attr');
+    // サニタイズ処理を通して安全に挿入
+    const rawHtml = fileData.attrHtml || `<div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
+    attrEl.innerHTML = safeSanitize(rawHtml);
+    // 【追加 0.152】属性の中の参考図ボタンにも「同梱なし」を出す。
+    // このボタンの文字列は XML を解析した時点で作られており、そのときには
+    // まだ逆引き索引もファイル名の索引も無い。差し込んだ後の DOM を見て
+    // 印を付けるのが、解析側に手を入れずに済む一番素直な方法。
+    attrEl.querySelectorAll('.ref-jump-btn[data-filename]').forEach((b: any) => {
+      const nm = b.getAttribute('data-filename') || '';
+      if (refIndexOf(normRefName(nm), index) >= 0) return;   // 【変更 0.279】
+      b.classList.add('is-missing');
+      b.title = 'この参考図は電子成果品に含まれていません';
+      b.textContent = '🗺️ ' + nm + ' (同梱なし)';
+    });
+  }
   // 【追加 0.461】続けて送られている間は、少し待ってまだ自分の番なら開く (1-C)
   if (burst) {
     await new Promise(r => setTimeout(r, SETTLE_MS));
     if (isPreviewStale(token)) return;
   }
+  lastLoadAt = performance.now();
   const strategy = (PreviewStrategies as Record<string, (f: FileRec, el: HTMLElement, token: number) => unknown>)[fileData.type] || PreviewStrategies.unsupported;
   // 【修正 0.439】組み立てが投げても (読み込んだ後でファイルが消えた・変わったときの NotReadableError など)、
   // この先の属性・帯・ツリーの選択の更新は続ける。0.418 までは例外のまま抜け、前のファイルの属性と帯が残った。
@@ -125,21 +151,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (isPreviewStale(token)) return;
   AppState.isThumbPaused = false;
   processThumbQueue();
-  // サニタイズ処理を通して安全に挿入
-  const rawHtml = fileData.attrHtml || `<div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
-  const attrEl = pageEl('overlay-attr');
-  attrEl.innerHTML = safeSanitize(rawHtml);
-  // 【追加 0.152】属性の中の参考図ボタンにも「同梱なし」を出す。
-  // このボタンの文字列は XML を解析した時点で作られており、そのときには
-  // まだ逆引き索引もファイル名の索引も無い。差し込んだ後の DOM を見て
-  // 印を付けるのが、解析側に手を入れずに済む一番素直な方法。
-  attrEl.querySelectorAll('.ref-jump-btn[data-filename]').forEach((b: any) => {
-    const nm = b.getAttribute('data-filename') || '';
-    if (refIndexOf(normRefName(nm), index) >= 0) return;   // 【変更 0.279】
-    b.classList.add('is-missing');
-    b.title = 'この参考図は電子成果品に含まれていません';
-    b.textContent = '🗺️ ' + nm + ' (同梱なし)';
-  });
+  const attrEl = pageEl('overlay-attr');   // 【変更 0.463】中身は描く前に入れた (下の「属性を先に」)
   // 【追加 v0.89】XML由来の属性に続けて、ファイル自身の属性(形式・バージョン・
   // 文字コード等)と EXIF を非同期で追記する。表示中のファイルが切り替わって
   // いたら破棄する(遅延して古い情報が出るのを防ぐ)。
