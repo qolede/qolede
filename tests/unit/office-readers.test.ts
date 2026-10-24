@@ -44,3 +44,11 @@ describe('一太郎の読み取り', () => {
 describe('Office の読み取り', () => {
   for (const full of others) test.skipIf(!fs.existsSync(full))(path.basename(full), async () => { expect(await openFile(full)).toMatchSnapshot(); }, 60000);
 });
+// 【追加 0.448】外の見本のうち、いくつ見つかって試したかを試験の名前に出す (一太郎は sample のフォルダにある .jtd の数)。
+// 環境変数 QD_REQUIRE_SAMPLES=1 のときは、一太郎の見本のフォルダが無い・Office の見本が欠けていれば失敗にする。
+{
+  const missing = others.filter(f => !fs.existsSync(f)).map(f => path.basename(f));
+  test(`外の見本 (一太郎・Office): 一太郎 ${jtds.length} 件 (${fs.existsSync(JTD_DIR) ? 'フォルダあり' : 'フォルダが無い'})、Office ${others.length} 件中 ${others.length - missing.length} 件を試した`, () => {
+    if (process.env.QD_REQUIRE_SAMPLES) { expect(fs.existsSync(JTD_DIR)).toBe(true); expect(missing).toEqual([]); }
+  });
+}

@@ -36,9 +36,14 @@ run('型の検査 (typecheck)', node, ['tools/typecheck.mjs'], (code, out) => {
   return { ok, show: ok ? tail(out, 2) : out };
 });
 run('import の向き (deps-check)', node, ['tools/deps-check.mjs'], (code, out) => ({ ok: code === 0, show: out }));
-run('単体試験 (vitest)', node, [path.join('node_modules', 'vitest', 'vitest.mjs'), 'run'], (code, out) => {
-  const m = /Tests\s+(.*)/.exec(out.replace(/\x1b\[[0-9;]*m/g, ''));
-  return { ok: code === 0, note: m ? m[1].trim() : '', show: code === 0 ? (m ? 'Tests ' + m[1] : 'ok') : tail(out, 40) };
+run('単体試験 (vitest)', node, [path.join('node_modules', 'vitest', 'vitest.mjs'), 'run', '--reporter=verbose'], (code, out) => {
+  out = out.replace(/\x1b\[[0-9;]*m/g, '');
+  const m = /Tests\s+(.*)/.exec(out);
+  // 【追加 0.448】外の見本をいくつ試したか (tests/unit の「外の見本」の試験の名前)
+  const samples = out.split('\n').filter(l => /外の見本/.test(l)).map(l => l.replace(/^.*> /, '').replace(/\s+\d+ms$/, '').trim());
+  const show = (code === 0 ? (m ? 'Tests ' + m[1] : 'ok') : out.split('\n').filter(l => /FAIL|×|Error|expected/.test(l)).slice(0, 40).join('\n')) +
+    (samples.length ? '\n' + samples.join('\n') : '');
+  return { ok: code === 0, note: m ? m[1].trim() : '', show };
 });
 const built = run('組み立て (vite build)', node, [path.join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], (code, out) => {
   const ok = code === 0 && fs.existsSync(path.join(root, 'dist', 'index.html'));

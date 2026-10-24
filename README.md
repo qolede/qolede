@@ -150,6 +150,10 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 
 - 見本の図面・文書を読み、図形の種類ごとの数・範囲・本文の文字数などを記録と比べる。表示は試さない (回帰試験で見る)。
 - 見本は repo の外 (`../電子成果品CADsample`・`../../一太郎文書ファイル解析/sample`)。無いものは飛ばす。
+- 【0.448 から】repo の中の小さな見本 (`tests/fixtures/`。`node tests/fixtures/make.mjs` で作る): DXF・SFC・SFZ・RTF・docx・xlsx・管理ファイル (PHOTO.XML)。
+  試験は `tests/unit/fixtures.test.ts`。外の見本と違い、無ければ飛ばさずに失敗する (どの PC でも必ず走る)。
+- 外の見本をいくつ試したかは、試験の名前「外の見本 (CAD): 33 件中 33 件を試した」などに出る (`npm run verify` のまとめにも出る)。
+  `QD_REQUIRE_SAMPLES=1` を付けて走らせると、外の見本が欠けていれば失敗にする。
 - xlsx・docx は試験用の DOM (happy-dom) では正しく読めないので含めていない。
 
 ## 回帰試験

@@ -53,3 +53,11 @@ describe('CAD の読み取り', () => {
     }, 60000);
   }
 });
+// 【追加 0.448】外の見本のうち、いくつ見つかって試したかを試験の名前に出す (無いものは上で飛ばしている)。
+// 環境変数 QD_REQUIRE_SAMPLES=1 のときは、無い見本があれば失敗にする。
+{
+  const missing = FILES.filter(f => !fs.existsSync(path.join(DIR, f)));
+  test(`外の見本 (CAD): ${FILES.length} 件中 ${FILES.length - missing.length} 件を試した` + (missing.length ? ` (無い: ${missing.slice(0, 3).join('・')}${missing.length > 3 ? ' など' : ''})` : ''), () => {
+    if (process.env.QD_REQUIRE_SAMPLES) expect(missing).toEqual([]);
+  });
+}
