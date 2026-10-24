@@ -152,22 +152,53 @@ function noteCross(to: number) {
   NavScope.cross = (di !== undefined && AppState.files[di] ? AppState.files[di].name : '') || (n && n.text) || '';
   NavScope.crossUntil = Date.now() + 1500;
 }
-export function navPrev() {
-  const sc = NavScope.neighbor(-1);
-  if (sc !== undefined) { if (sc >= 0) showPreview(sc); else endToast('この一覧の最初のファイルです'); return; }
-  const t = treeNeighborIndex(-1);
-  // 【変更 0.462】ツリーの最初でも知らせる (0.461 までは何も起きず、押せたのかどうか分からなかった)
-  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } else if (t === -1) endToast('ツリーの最初です'); return; }
-  if (AppState.currentIndex - 1 >= 0) showPreview(AppState.currentIndex - 1);
+// 【変更 0.464】移る先を開く showPreview の約束 (Promise) を返す。押しっぱなしで「表示しながら送る」(NavHold) が、描き終えるのを待つため。
+//   opts.noSettle … 続けて押されても間引かずに開く (NavHold の 'show')
+export function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknown> {
+  const go = (i: number) => showPreview(i, opts.noSettle ? { noSettle: true } : {});
+  const sc = NavScope.neighbor(dir);
+  if (sc !== undefined) {
+    if (sc >= 0) return go(sc);
+    endToast(dir < 0 ? 'この一覧の最初のファイルです' : 'この一覧の最後のファイルです');
+    return Promise.resolve();
+  }
+  const t = treeNeighborIndex(dir);
+  // 【変更 0.462】ツリーの最初・最後でも知らせる (0.461 までは何も起きず、押せたのかどうか分からなかった)
+  if (t !== undefined) {
+    if (t >= 0) { noteCross(t); return go(t); }
+    if (t === -1) endToast(dir < 0 ? 'ツリーの最初です' : 'ツリーの最後です');
+    return Promise.resolve();
+  }
+  const k = AppState.currentIndex + dir;
+  return k >= 0 && k < AppState.files.length ? go(k) : Promise.resolve();
 }
+export function navPrev(opts: { noSettle?: boolean } = {}) { return navStep(-1, opts); }
+export function navNext(opts: { noSettle?: boolean } = {}) { return navStep(1, opts); }
 // -------------------------------------------------------------------------------------------------
-export function navNext() {
-  const sc = NavScope.neighbor(1);
-  if (sc !== undefined) { if (sc >= 0) showPreview(sc); else endToast('この一覧の最後のファイルです'); return; }
-  const t = treeNeighborIndex(1);
-  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } else if (t === -1) endToast('ツリーの最後です'); return; }
-  if (AppState.currentIndex + 1 < AppState.files.length) showPreview(AppState.currentIndex + 1);
-}
+// 【追加 0.464】← → ・Space を押しっぱなしにしたときの送り方 (作者の依頼)。⚙ で選ぶ。
+//   'skip'        … 止まったところだけ表示 (速い)。途中は選択と位置だけを動かし、0.4 秒ごとに写真を 1 枚見せる (0.461・0.463)
+//   'show' (既定) … 1 つずつ表示しながら送る。前のファイルを描き終えてから次へ進み、描いている間に来たキーの自動の繰り返しは
+//                   捨てる (溜めない)。写真は前の写真を残して差し替える
+export const NavHold = {
+  KEY: 'edeliv-viewer-hold-mode',
+  mode: 'show',   // 既定は「1 つずつ表示しながら送る」(作者の決め)
+  busy: false,
+  init() {
+    try { const v = localStorage.getItem(NavHold.KEY); if (v === 'skip' || v === 'show') NavHold.mode = v; } catch (e) {}
+  },
+  set(mode: string) {
+    NavHold.mode = mode === 'skip' ? 'skip' : 'show';
+    try { localStorage.setItem(NavHold.KEY, NavHold.mode); } catch (e) {}
+  },
+  // キーの入口 (23-start の keydown)。repeat はキーの自動の繰り返しか
+  key(dir: number, repeat: boolean) {
+    if (NavHold.mode !== 'show') { navStep(dir); return; }
+    if (repeat && NavHold.busy) return;   // 描いている間の自動の繰り返しは溜めずに捨てる
+    NavHold.busy = true;
+    const done = () => requestAnimationFrame(() => { NavHold.busy = false; });   // 描いた絵が画面に出てから次を受ける
+    navStep(dir, { noSettle: true }).then(done, done);
+  }
+};
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【追加 0.148】参考図の逆引き索引

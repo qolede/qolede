@@ -12,7 +12,7 @@ import { PreviewHooks, showPreview } from './07-show-preview';
 import { StatusBar } from './18-status-bar';
 import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { TreeMode } from './09-class-tree';
-import { NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
+import { NavHold, NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -348,6 +348,7 @@ if (new URLSearchParams(location.search).has('test')) {
 
 // ---- 12-navigation-refs.js から ------------------------------------------------------------------------
 NavScope.init();
+NavHold.init();   // 【追加 0.464】
 // -------------------------------------------------------------------------------------------------
 window.jumpToFileName = function(fileName) {
   // 【修正 0.148】参考図ファイル名はフォルダ付きで書かれていることが
@@ -467,9 +468,9 @@ window.addEventListener('keydown', (e) => {
   switch (e.key) {
     case 'ArrowRight':
     case ' ':
-      e.preventDefault(); navNext(); break;
+      e.preventDefault(); NavHold.key(1, e.repeat); break;   // 【変更 0.464】押しっぱなしの送り方 (NavHold) に従う
     case 'ArrowLeft':
-      e.preventDefault(); navPrev(); break;
+      e.preventDefault(); NavHold.key(-1, e.repeat); break;
     case 'Backspace':
       e.preventDefault(); goUp(); break;
     case 'Home':

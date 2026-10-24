@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.464 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.464 での変更点 (押しっぱなしで 1 つずつ表示しながら送る。0.463 が土台。作者の依頼)
+   ・⚙ に「押しっぱなしの送り方」を足した。「1 つずつ表示しながら送る」(既定。作者の決め) と「止まったところだけ表示 (速い)」
+     (0.461・0.463 の間引き) から選ぶ。前者では ← → ・Space を押し続けると、前のファイル (写真・文書・図面) を描き終えてから次へ
+     進み、描いている間に来たキーの自動の繰り返しは溜めずに捨てる (離した後に勝手に送り続けない)。写真は前の写真を残して差し替える
+     (0.461 の ImageHold)。1 回ずつ押したとき・◀ ▶・スワイプの動きは、どちらでも同じ。選んだものは次回も使う。
+   ・そのため、送りの入口 navPrev・navNext を navStep にまとめ、開く処理の約束 (Promise) を返すようにした (NavHold が描き終えるのを待つ)。
+   ・ヘルプの「Space / ←→」の行と、⚙ の選択肢の説明 (ツールチップ) に書いた。
+   ・版番号を 0.464 にした。
+
+================================================================================
  Qolédé 0.463 (電子成果品/電子納品物ビューワ)
 
  ■ 0.463 での変更点 (送りの正しさと読み込み中の見せ方。0.462 が土台。作者の依頼で、UI改善提案_Qolede0455_20261024.md と
@@ -1778,7 +1790,7 @@
          だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.463</title>
+    <title>Qolédé 0.464</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

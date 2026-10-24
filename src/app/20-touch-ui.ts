@@ -6,7 +6,7 @@ import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
-import { NavScope, navNext, navPrev } from './12-navigation-refs';
+import { NavHold, NavScope, navNext, navPrev } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { LayerPanel, currentViewKind } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
@@ -501,6 +501,18 @@ const TouchUI_ = {
       r.querySelectorAll('input[name="nav-scope"]').forEach((x: any) => {
         x.checked = x.value === NavScope.mode;
         x.addEventListener('change', () => { if (x.checked) NavScope.set(x.value); });
+      });
+      // 【追加 0.464】← → ・Space を押しっぱなしにしたときの送り方 (NavHold)
+      const h = document.createElement('div');
+      h.className = 'set-row';
+      h.innerHTML = '<span class="set-label">押しっぱなしの送り方</span><div class="set-value">' +
+        '<label title="途中は選択と位置だけを動かし、止めたファイルを開く (写真は 0.4 秒ごとに 1 枚見せる)"><input type="radio" name="hold-mode" value="skip"> 止まったところだけ表示 (速い)</label>' +
+        '<label title="1 つずつ描き終えてから次へ進む。重いファイルではゆっくりになる (既定)"><input type="radio" name="hold-mode" value="show"> 1 つずつ表示しながら送る (既定)</label>' +
+        '<span class="set-note">← → ・Space を押し続けたときの動きです。既定の「表示しながら送る」では、前のファイルを描き終えてから次へ進みます (描いている間のキーの繰り返しは溜めません)。「止まったところだけ表示」では途中を飛ばし、止めたファイルを開きます (写真は 0.4 秒ごとに 1 枚見せる)。1 回ずつ押したときは、どちらも同じです</span></div>';
+      r.after(h);
+      h.querySelectorAll('input[name="hold-mode"]').forEach((x: any) => {
+        x.checked = x.value === NavHold.mode;
+        x.addEventListener('change', () => { if (x.checked) NavHold.set(x.value); });
       });
     }
     // 開く: 別の成果品フォルダを開くため、起動画面に戻る

@@ -85,7 +85,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (TreeView.rootEl) TreeView.select(fileData.id, true);
   if (PreviewHooks.selected) { try { PreviewHooks.selected(fileData); } catch (e) {} }
   const now = performance.now();
-  const burst = !options.force && now - lastShowAt < SETTLE_MS &&
+  const burst = !options.force && !options.noSettle && now - lastShowAt < SETTLE_MS &&   // 【変更 0.464】noSettle (NavHold の 'show')
     !(fileData.type === 'image' && now - lastLoadAt >= LONG_HOLD_MS);
   lastShowAt = now;
   // 【追加 0.461】写真から写真へ送るときは、次の写真を描けるまで前の写真を残す (1-B)。0.460 までは先に消したので、
