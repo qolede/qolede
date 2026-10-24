@@ -1288,10 +1288,16 @@ export class CadDocument { // mathacad/model/CadDocument.java
     return this._lineTypes;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.439】範囲の 4 つの値がすべて有限か。Math.min・max は NaN を広げるので、座標に NaN (DXF の nan・
+  // DWG の読み位置のずれなど) が 1 つあるだけで図面全体の範囲が NaN になり、何も描かれなかった。
+  static finiteBounds(b: Bounds2D | null | undefined): b is Bounds2D {
+    return !!b && Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);
+  }
   bounds() {
     let result = null;
     for (const e of this._entities) {
       const b = e.bounds();
+      if (!CadDocument.finiteBounds(b)) continue;   // 【修正 0.439】
       result = result ? result.expand(b) : b;
     }
     return result || new Bounds2D(0, 0, 0, 0);
@@ -1314,6 +1320,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
           let insertBounds = null;
           for (const be of block.entities()) {
             const b = CadDocument.transformInsertBounds(be.bounds(), entity, block, cos, sin);
+            if (!CadDocument.finiteBounds(b)) continue;   // 【修正 0.439】
             insertBounds = insertBounds ? insertBounds.expand(b) : b;
           }
           if (insertBounds) {

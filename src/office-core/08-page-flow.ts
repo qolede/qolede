@@ -708,7 +708,9 @@ const docxFlow = {
   },
   renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;
-    const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null });
+    // 【修正 0.439】フィールドの山 (fld) は本文と分ける。テキストボックスは本文と並んで描くので、共有すると
+    // 中の PAGE などのフィールドの途中で、本文側が「隠れたフィールドの中」と見て後ろの字を飛ばした。
+    const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] });
     return this.renderBlocks(kids(content), sub);
   },
   async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {

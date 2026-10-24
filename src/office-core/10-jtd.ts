@@ -92,10 +92,11 @@ export const Jtd = (() => {
     return !has || footer(u, i) || [29, 30].includes(u[i - 1]) || u[i - 4] === 30 ||
       u.slice(Math.max(0, i - 12), i).includes(28) || (i <= 16 && !u.slice(0, i).some(c => c === 28 || c === 31));
   }
-  function readInline(u: Uint16Array, i: number): [string, number, boolean] {
+  // 【変更 0.439】max まで探す (既定は末尾まで)
+  function readInline(u: Uint16Array, i: number, max = u.length): [string, number, boolean] {
     const out: string[] = [];
     let j = i + 1;
-    while (j < u.length) {
+    while (j < max) {
       if (u[j] === 30) return [out.join(''), j + 1, true];
       if (!control(u[j])) { const [s, n] = charAt(u, j); out.push(s); j += n; } else j++;
     }
@@ -147,7 +148,10 @@ export const Jtd = (() => {
         const sel = equal(u, i - 6, [28, 1, 7, 0, 0]) && [1, 3, 19].includes(u[i - 1]) ? u[i - 1] : null;
         const skip = u[i - 1] === 28 || equal(u, i - 6, [28, 1, 7, 0, 1]);
         if (sel !== null || skip) {
-          const [s, j, closed] = readInline(u, i);
+          // 【修正 0.439】読み飛ばす区間 (sel が無いとき) は、閉じが 257 単位の内にあるときしか使わないので、そこまでしか
+          // 探さない (結果は 0.418 と同じ)。0.418 までは末尾まで探し、閉じていない 0x1D が多い本文で 2 乗に遅くなった
+          // (細工した 320 KB で 33 秒)。sel があるときは、閉じていなければ末尾まで進むので 2 乗にはならない。
+          const [s, j, closed] = readInline(u, i, sel !== null ? u.length : Math.min(u.length, i + 258));
           if (sel !== null) { if (s) tokens.push({ kind: 'inline', selector: sel, text: s }); has = true; i = j; continue; }
           if (closed && j - i <= 257) { tokens.push({ kind: 'skipped', selector: u[i - 1], text: s }); i = j; continue; }
         }

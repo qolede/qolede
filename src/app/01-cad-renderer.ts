@@ -295,11 +295,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
     };
+    const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】展開する図形の数は図面全体で数える
     const expandAndPush = (cache: LayerCache, ent: CadEntity) => {
       if (ent instanceof CadInsert) {
         const block = doc.blocks()[ent.blockName()];
         if (block) {
-          const transformed = DocumentPostProcessor.transformInsertEntities(ent, block, doc.blocks(), 0);
+          const transformed = expand(ent, block, doc.blocks());
           for (const t of transformed) pushEntity(cache, t);
           return;
         }
@@ -1220,8 +1221,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         dashSegStart = new Point2D(c.x + r * Math.cos(saRad), c.y + r * Math.sin(saRad));
         dashSegEnd = new Point2D(c.x + r * Math.cos(eaRad), c.y + r * Math.sin(eaRad));
         let sweep = ent.isCw ? (saRad - eaRad) : (eaRad - saRad);
-        while (sweep < 0) sweep += Math.PI * 2;
-        while (sweep > Math.PI * 2) sweep -= Math.PI * 2;
+        // 【修正 0.439】足し引きの繰り返しでなく剰余で 0〜2π に収める。角度がとても大きい (Infinity・1e17 など) と、
+        // 0.418 までの while が終わらず画面が固まった。有限でなければ破線の位相は引き継がない。
+        const TAU = Math.PI * 2;
+        if (!Number.isFinite(sweep)) sweep = 0;
+        else if (sweep < 0) { sweep %= TAU; if (sweep < 0) sweep += TAU; }
+        else if (sweep > TAU) { sweep %= TAU; if (sweep === 0) sweep = TAU; }
         dashSegLenPx = Math.abs(r) * sweep * this.view.scale;
       }
       const EPS_PX = 1.5; // 画面上でこの距離未満なら「同じ点」とみなす

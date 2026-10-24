@@ -246,12 +246,13 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     JwwReader.applyTextHeightCorrection(entities, blocks);
     const expanded = [];
     const toRemove = new Set();
+    const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
     // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
     for (const e of entities) {
       if (e instanceof CadInsert) {
         const b = blocks[e.blockName()];
         if (b) {
-          for (const x of DocumentPostProcessor.transformInsertEntities(e, b, blocks, 0)) expanded.push(x);   // 【修正 0.185】
+          for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
           toRemove.add(e);
         }
       }

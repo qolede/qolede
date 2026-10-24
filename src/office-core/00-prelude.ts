@@ -180,7 +180,13 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
       if (!e) return null;
       if (e.uSize > PART_LIMIT) throw new OfficeError('ファイルの中の部品が大きすぎるため表示できません (' + n + ')。');
       if (e.encrypted) throw new OfficeError('暗号化されているため表示できません。');
-      return await SxfZipReader.extract(buffer, e);
+      // 【変更 0.439】大きさの記録が 0 (不明) の部品も、展開した量で PART_LIMIT を守る
+      try {
+        return await SxfZipReader.extract(buffer, e, 0, PART_LIMIT);
+      } catch (err: any) {
+        if (err && err.tooLarge) throw new OfficeError('ファイルの中の部品が大きすぎるため表示できません (' + n + ')。');
+        throw err;
+      }
     },
     async text(n) {
       const b = await z.bytes(n);

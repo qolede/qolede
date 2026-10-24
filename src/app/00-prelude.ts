@@ -23,6 +23,16 @@ export function must<T>(v: T | null | undefined, what: string): T {
   if (v === null || v === undefined) throw new Error(what + ' がありません。');
   return v;
 }
+// 【追加 0.439】先頭だけを切り出したバイト列の末尾に、書きかけの UTF-8 の字 (先頭バイトと、足りない続きのバイト)
+// があれば落とす。文字コードの判定で、切った所が字の途中だと UTF-8 として読めず Shift_JIS と見誤ったため。
+export function trimUtf8Tail(s: Uint8Array): Uint8Array {
+  let i = s.length - 1, cont = 0;
+  while (i >= 0 && cont < 3 && (s[i] & 0xC0) === 0x80) { i--; cont++; }
+  if (i < 0) return s;
+  const b = s[i];
+  const need = b >= 0xF0 && b < 0xF8 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+  return need > 1 && cont + 1 < need ? s.subarray(0, i) : s;
+}
 export function escapeHtml(str: unknown) {
   if (typeof str !== 'string') return '';
   return str.replace(/&/g, '&amp;')

@@ -5,7 +5,7 @@ import { fileOf } from './02-file-rec';
 import { updateHistoryButtons, updateNavState } from './18-nav-status';
 import { processThumbQueue } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
-import { PreviewStrategies } from './06-preview';
+import { PreviewStrategies, showUnsupported } from './06-preview';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { normRefName, refIndexOf } from './12-navigation-refs';
@@ -74,7 +74,17 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     AppState.previewUrl = createTrackedObjectURL(fileData.file);
   }
   const strategy = (PreviewStrategies as Record<string, (f: FileRec, el: HTMLElement, token: number) => unknown>)[fileData.type] || PreviewStrategies.unsupported;
-  await strategy(fileData, viewImageEl, token);
+  // 【修正 0.439】組み立てが投げても (読み込んだ後でファイルが消えた・変わったときの NotReadableError など)、
+  // この先の属性・帯・ツリーの選択の更新は続ける。0.418 までは例外のまま抜け、前のファイルの属性と帯が残った。
+  try {
+    await strategy(fileData, viewImageEl, token);
+  } catch (e: any) {
+    if (isPreviewStale(token)) return;
+    console.warn('[Qolédé] 表示の組み立てに失敗しました:', e);
+    document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
+    showUnsupported('このファイルを読めませんでした。ファイルが移動・削除・変更されたかもしれません。' +
+      (e && e.message ? ' (' + e.message + ')' : ''));
+  }
   // 【追加 0.110】表示の組み立てに時間がかかっている間に別のファイルへ
   // 移られていたら、この先 (属性パネル・参照図面ボタン・ステータスバー) は
   // すべて古い情報なので、書かずに終える。

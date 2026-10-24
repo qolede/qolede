@@ -115,7 +115,10 @@ export class SxfZipReader {
   // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。
   // 属性パネルは中身の形式を見分けるのに先頭 4 KB しか使わないのに、0.211 までは全体 (最大 1 GB)
   // をメイン側で展開していた。
-  static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0): Promise<Uint8Array> {
+  // 【追加 0.439】maxBytes (バイト数) を渡すと、展開した中身がそれを超えたとき、黙って切らずに例外 (tooLarge) にする。
+  // 書庫に書かれた大きさは 0 (不明) と偽れるので、呼び出し側の上限を大きさの記録だけで見ると素通りした
+  // (Office の部品の上限 256 MB を、大きさ 0 の部品が通り、512 MB まで展開した)。
+  static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
     if (entry.encrypted) throw new Error('暗号化された ZIP 書庫は開けません。');
     const dv = new DataView(buffer);
     const u8 = new Uint8Array(buffer);
@@ -149,7 +152,8 @@ export class SxfZipReader {
     const r = ds.readable.getReader();
     // 【修正 0.185】書庫に書かれた大きさ (無ければ 512 MB、最大 1 GB) を超えて展開しない。
     // 0.184 は展開した量を見ておらず、小さな書庫が何 GB にも膨らむ「圧縮爆弾」で落ちた。
-    const limit = Math.min(entry.uSize > 0 ? entry.uSize : 512 * 1024 * 1024, 1024 * 1024 * 1024);
+    let limit = Math.min(entry.uSize > 0 ? entry.uSize : 512 * 1024 * 1024, 1024 * 1024 * 1024);
+    if (maxBytes > 0) limit = Math.min(limit, maxBytes + 1);   // 【追加 0.439】1 バイト多く読めたら超えている
     const cap = want > 0 ? Math.min(want, limit) : limit;
     // 【変更 0.212】書庫に書かれた大きさが分かるときは、その大きさの配列へ直接書く。0.211 までは
     // 断片を集めてから 1 本に写したので、展開している間は中身の約 2 倍を持っていた。
@@ -173,6 +177,9 @@ export class SxfZipReader {
       if (out) out.set(part, len); else chunks.push(part);
       len += k;
       if (len >= cap) { try { await r.cancel(); } catch (e) {} break; }
+    }
+    if (maxBytes > 0 && !(want > 0) && len > maxBytes) {   // 【追加 0.439】
+      throw Object.assign(new Error('ZIP 書庫の中身が大きすぎます (' + entry.name + ')。'), { tooLarge: true });
     }
     if (out) return len === out.length ? out : out.slice(0, len);
     const res = new Uint8Array(len);

@@ -435,7 +435,8 @@ window.addEventListener('keydown', (e) => {
   const startShown = pageEl('start-screen').style.display !== 'none';
   if (startShown && (e.altKey || [' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
     'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(e.key))) return;
-  if ((e.target as HTMLElement).closest && (e.target as HTMLElement).closest('#file-tree')) {
+  if (!e.altKey && !e.ctrlKey && !e.metaKey &&   // 【修正 0.439】Alt + ← → はツリーにフォーカスがあっても履歴へ
+    (e.target as HTMLElement).closest && (e.target as HTMLElement).closest('#file-tree')) {
     // ツリーにフォーカスがあるときの ↑↓←→ は TreeView 側で処理済み
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
   }

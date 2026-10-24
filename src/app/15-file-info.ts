@@ -1,5 +1,5 @@
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, safeSanitize } from './00-prelude';
+import { escapeHtml, safeSanitize, trimUtf8Tail } from './00-prelude';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
@@ -109,7 +109,8 @@ export const FileInfo = {
     if (m) return m[1] + ' (宣言)';
     // UTF-8 として妥当かどうかで判定
     try {
-      new TextDecoder('utf-8', { fatal: true }).decode(u8.subarray(0, Math.min(u8.length, 4096) & ~3));
+      // 【修正 0.439】4096 バイト目が字の途中でも誤らないよう、末尾の書きかけの字を落としてから読む
+      new TextDecoder('utf-8', { fatal: true }).decode(trimUtf8Tail(u8.subarray(0, Math.min(u8.length, 4096))));
       let hasMulti = false;
       for (let i = 0; i < u8.length; i++) if (u8[i] >= 0x80) { hasMulti = true; break; }
       return hasMulti ? 'UTF-8(推定)' : 'ASCII';

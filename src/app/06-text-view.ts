@@ -1,5 +1,5 @@
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, pageEl } from './00-prelude';
+import { escapeHtml, pageEl, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { MdRender } from './03-thumbnails';
@@ -101,6 +101,8 @@ const TextView_ = {
     let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
     // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る
     if (s.length < u8.length) { const k = s.lastIndexOf(0x0A); if (k > 0) s = s.subarray(0, k + 1); }
+    // 【修正 0.439】改行の無い文書 (1 行の JSON など) や、先頭だけを渡されたとき (looksText) の、末尾の書きかけの字を落とす
+    s = trimUtf8Tail(s);
     // BOM の無い UTF-16。文字のファイルに 0 のバイトは普通は無いので、0 がある程度あって
     // 偶数番目か奇数番目のどちらかに偏っていれば UTF-16 とみる (半角の文字は上のバイトが 0。
     // 日本語が多いと 0 は少ないが、偏りは残る)。念のため UTF-16 として読めるかも確かめる。
@@ -145,6 +147,7 @@ const TextView_ = {
     let t = u8;
     const k = t.lastIndexOf(0x0A);
     if (k > 0 && t.length >= 65536) t = t.subarray(0, k + 1);
+    if (enc === 'utf-8' && t.length >= 65536) t = trimUtf8Tail(t);   // 【追加 0.439】改行の無いとき
     try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch (e) { return false; }
   },
   async tryGuess(fileData: FileRec, token: number) {

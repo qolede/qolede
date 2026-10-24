@@ -18,8 +18,13 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const dv = new DataView(buffer);
   const sig = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
   for (let i = 0; i < 8; i++) if (u8[i] !== sig[i]) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした。');
-  const secSize = 1 << dv.getUint16(30, true);
-  const miniSize = 1 << dv.getUint16(32, true);
+  // 【修正 0.439】セクタの大きさの指数を確かめる。規格では 9 (512 バイト) か 12 (4096 バイト)、ミニは 6 (64 バイト)。
+  // 少し外れた書き手も読めるよう 7〜16 (ミニはそれより小さい 2 以上) を受ける。0.418 までは確かめず、1 KB の細工した
+  // ファイルで 2 GB の FAT の表を確保した (30)。0・1・31 では英語の例外が画面に出た。
+  const secShift = dv.getUint16(30, true), miniShift = dv.getUint16(32, true);
+  if (secShift < 7 || secShift > 16 || miniShift < 2 || miniShift >= secShift) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした (セクタの大きさが正しくありません)。');
+  const secSize = 1 << secShift;
+  const miniSize = 1 << miniShift;
   const nFat = dv.getUint32(44, true);
   const dirStart = dv.getUint32(48, true);
   // 【修正 0.185】規格で 4096 に決まっている値。ファイルの値をそのまま使うと、とても大きな値のとき

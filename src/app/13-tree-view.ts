@@ -322,6 +322,9 @@ const TreeView_ = {
   // 閉じた枝の中の行は飛ばされる。処理したキーは preventDefault して、
   // ページ全体のスクロールやショートカットと二重に効かないようにする。
   _onKeyDown(e: KeyboardEvent) {
+    // 【修正 0.439】Alt・Ctrl などとの組み合わせは扱わない (Alt + ← → は閲覧履歴。23-start が受ける)。
+    // 0.418 までは修飾キーを見ずに ← → をツリーの移動に使い、ツリーを触った後は履歴が効かなかった。
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const vis = TreeView.visible;
     if (!vis.length) return;
     let vi = TreeView.selectedId ? vis.indexOf(TreeView.idIndex.get(TreeView.selectedId) ?? -1) : -1;

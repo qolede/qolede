@@ -551,10 +551,23 @@ export const AuthList = {
   PARALLEL: 4,   // 【追加 0.393】同時に調べる枚数
   isOpen() { return !!AuthList.el && AuthList.el.style.display === 'flex'; },
   toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
-  hide() { if (AuthList.el) AuthList.el.style.display = 'none'; AuthList.running++; },
+  backFocus: null as HTMLElement | null,
+  hide() {
+    if (AuthList.el) AuthList.el.style.display = 'none';
+    AuthList.running++;
+    // 【追加 0.439】開く前にフォーカスのあった所 (ツリーなど) へ戻す
+    const b = AuthList.backFocus;
+    AuthList.backFocus = null;
+    if (b && b.isConnected && typeof b.focus === 'function') b.focus();
+  },
   show() {
     const el = AuthList.el = pageEl('overlay-auth');
     el.style.display = 'flex';
+    // 【追加 0.439】フォーカスを一覧 (閉じるボタン) へ移す。ツリーにフォーカスが残ったままだと、
+    // ツリーが先に ↑↓ などを受け取り、一覧の裏でファイルが切り替わった。
+    AuthList.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    const close = document.getElementById('auth-close');
+    if (close) close.focus();
     const ps = document.getElementById('auth-paper') as HTMLSelectElement;   // 【追加 0.219】
     if (ps && PrintUI.prefs.authPaper) ps.value = PrintUI.prefs.authPaper;
     const pc = document.getElementById('auth-cols') as HTMLSelectElement;   // 【追加 0.241】

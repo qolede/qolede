@@ -202,8 +202,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * into the entity list. Also recursively resolves nested INSERTs.
    */
   static expandOrphanedDimensionBlocks(entities: CadEntity[], blocks: CadBlocks, referencedBlocks: Set<string>): void {
+    const expand = this.expandBudget();   // 【変更 0.439】
     for (const [name, block] of Object.entries(blocks)) {
-      if (name.startsWith("*D") && !referencedBlocks.has(name)) for (const x of this.transformInsertEntities(new CadInsert(name, new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), block, blocks, 0)) entities.push(x);
+      if (name.startsWith("*D") && !referencedBlocks.has(name)) for (const x of expand(new CadInsert(name, new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), block, blocks)) entities.push(x);
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -266,6 +267,22 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     return fb ? new PaperLayout(tEnts, fb, fb, [], fb.width(), fb.height(), 0) : null;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.439】1 つの図面の中で、上の段の INSERT をいくつ展開しても、作る図形の合計を EXPAND_DOC_MAX までにする。
+  // transformInsertEntities の上限 (200 万) は上の段の展開 1 回ごとに 0 に戻るので、100 万件になる部分図の INSERT を
+  // 上の段に N 個並べた小さな DXF で、N × 100 万件 (何 GB) を作れた。図面ごとに 1 つ作り、上の段の展開はこれを通す。
+  static EXPAND_DOC_MAX = 2000000;
+  static expandBudget(): (insert: CadInsert, block: CadBlock, blocks: CadBlocks) => CadEntity[] {
+    let used = 0, warned = false;
+    return (insert, block, blocks) => {
+      if (used > DocumentPostProcessor.EXPAND_DOC_MAX) {
+        if (!warned) { warned = true; console.warn('[Qolédé] 部分図 (ブロック) を展開した図形が多すぎるため、残りの展開を省きました。'); }
+        return [];
+      }
+      const r = DocumentPostProcessor.transformInsertEntities(insert, block, blocks, 0);
+      used += r.length;
+      return r;
+    };
+  }
   static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
     // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた
