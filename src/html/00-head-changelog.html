@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.477 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.477 での変更点 (一太郎の改ページの後ろの空の行。0.476 が土台。作者の依頼「一太郎文書の再現性を上げる」の続き)
+   ・改ページ (000C) のすぐ後ろの改行 (000A) を、次のページの頭の空の行にしないようにした。この改行は、改ページの印のある行の終わり。
+     0.476 までは次のページの頭に空の行が 1 行入り、そのぶん本文が押し出されていた (文書Lの目次のページは
+     最後の 1 行が次のページへ送られていた)。sample の PDF のある 39 組で、本文の枚数が PDF と同じ文書が 33 組から 34 組になった
+     (文書Q が 19 枚 → 20 枚)。悪くなった文書は無い。
+   ・OLE のシート (Excel・Word などを埋め込んだシート) の名前を /ObjectSheets/OleSheet/ItemInfo から読み、シートの帯に出すようにした
+     (一太郎文書ファイル解析フォルダの round64)。0.476 までは「Sheet2」などの仮の名前だった (文書M.jtd は「地図」)。
+     中身はこれまでどおり表示しないが、空のシートの説明にアプリケーション名 (Microsoft Excel ワークシートなど) を書く。
+
+================================================================================
  Qolédé 0.476 (電子成果品/電子納品物ビューワ)
 
  ■ 0.476 での変更点 (GeoJSON・KML・GML を地図に描けるようにした。インターネットに繋がっているときだけ。0.475 が土台。作者の依頼)
@@ -1886,7 +1898,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.476</title>
+    <title>Qolédé 0.477</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

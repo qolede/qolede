@@ -498,7 +498,12 @@ export const JtdX = (() => {
         row = null;
       }
     }
+    // 【追加 0.477】改ページ (000C) のすぐ後ろの改行 (000A) は、改ページの印のある行の終わり。次のページの頭に空の行を作らない。
+    // sample の文書Q は、改ページの後ろの空の行のぶん本文が押し出されて 19 枚だったのが PDF と同じ 20 枚になった (sample 39 組で本文の枚数が PDF と合うのは 33 → 34 組)
+    let afterBreak = false;
     for (const t of tokens) {
+      const wasAfterBreak = afterBreak;
+      afterBreak = false;
       if (t.kind !== 'text') passBreaks(t.start);   // 【追加 0.351】
       if (t.kind === 'record' && t.cls === 0x0010) {
         let a = 'left', ind: JtdxIndent | null = null, fd: JtdxFeed | null = null, rowSpec: number | null = null, rr: ReturnType<typeof parseRules> | null = null, kinds: JtdxRuleKind[] | null = null;
@@ -552,7 +557,9 @@ export const JtdX = (() => {
           if (last && last.anchor === undefined && !last.lineBreak) last.ruby = t.text || null;   // 【変更 0.351】改行の印にはルビを付けない
         }
       } else if (t.kind === 'ctrl') {
-        if (t.code === PARA_END) {
+        if (t.code === PARA_END && wasAfterBreak && !row && !para.runs.length) {
+          // 改ページの印の行の終わり
+        } else if (t.code === PARA_END) {
           const hasCell = row ? row.cells.length > 0 : true;
           const nextHasHeader = paraAlign !== null || paraFmt !== null;
           flushPara(hasCell);
@@ -562,7 +569,7 @@ export const JtdX = (() => {
           resetLineState();
         } else if (t.code === PAGE_BREAK) {
           flushPara(false);
-          if (!row) { closeTable(); pageBreak++; }
+          if (!row) { closeTable(); pageBreak++; afterBreak = true; }
         } else if (t.code === 0x0000) {
           closeRow();
           closeTable();

@@ -129,7 +129,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
         const empty = (why: string): JtdModel => ({ blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: [why], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } });
         const sheets = found.sheets.map((x) => {
           if (x.root) return { name: x.name, model: root };
-          if (x.ole) return { name: x.name, model: empty('このシートは OLE のシートで、表示に対応していません。') };
+          if (x.ole) return { name: x.name, model: empty('このシートは OLE のシート' + (x.app ? ' (' + x.app + ')' : '') + 'で、表示に対応していません。') };   // 【変更 0.477】アプリケーション名
           if (!x.bytes) return { name: x.name, model: empty('このシートには本文がありません (一太郎の文書でも空のシートです)。') };
           let m: JtdModel;
           try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir || ''); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark); }   // 【変更 0.260】シートの格納庫から

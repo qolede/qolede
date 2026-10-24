@@ -8,7 +8,7 @@ export interface JtdPart { n: number; bytes: Uint8Array; }
 export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; }
 /** 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
-export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; }
+export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; app?: string; }   // 【変更 0.477】app: OLE のシートのアプリケーション名
 // 画像・図形・本文の字句の形は Jtd・JtdX (10-jtd・11-jtdx) が決めていて、まだ型を書いていないので any のまま受ける
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
   viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null) {   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
@@ -143,6 +143,24 @@ function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
     }
     if (p !== items.length) return null;
   }
+  // 【追加 0.477】/ObjectSheets/OleSheet/ItemInfo (round64): +0 LE32 項目数、項目ごとに LE32 (256)、LE32 (2)、LE32 格納庫の番号、
+  // LE32 シート名の字数、シート名 (UTF-16LE)、LE32 アプリケーション名の字数、アプリケーション名、86 バイト。SheetInfo の種類 1 の参照の番号は
+  // この並びの何番目か。読み切れなければ名前なし (中身は表示しないので、名前だけに使う)
+  const oleItems: { name: string; app: string }[] = [];
+  const oi = cfb.at('ObjectSheets', 'OleSheet', 'ItemInfo');
+  if (oi && oi.length >= 4) {
+    const v = new DataView(oi.buffer, oi.byteOffset, oi.length);
+    let p = 4;
+    const str = () => { if (p + 4 > oi.length) return null; const k = v.getUint32(p, true); if (k > 256 || p + 4 + k * 2 > oi.length) return null; const t = utf16(oi, p + 4, k).replace(/\0+$/, ''); p += 4 + k * 2; return t; };
+    for (let i = 0, cnt = v.getUint32(0, true); i < cnt && i < 256; i++) {
+      if (p + 12 > oi.length) break;
+      p += 12;
+      const name = str(), app = name === null ? null : str();
+      if (name === null || app === null || p + 86 > oi.length) break;
+      p += 86;
+      oleItems.push({ name, app });
+    }
+  }
   const dirs = cfb.sub('ObjectSheets', 'DocSheet');
   const sheets: JtdSheet[] = [];
   let roots = 0;
@@ -156,7 +174,10 @@ function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
       const dir = dirs.find(d => d.toUpperCase() === want);
       if (!dir) return null;
       sheets.push({ name: it.name || 'Sheet' + (k + 1), dir, bytes: cfb.at('ObjectSheets', 'DocSheet', dir, 'DocumentText') || null });
-    } else if (type === 1) sheets.push({ name: 'Sheet' + (k + 1), bytes: null, ole: true });
+    } else if (type === 1) {
+      const it = oleItems[ref];   // 【変更 0.477】OLE のシートの名前とアプリケーション名 (round64)
+      sheets.push({ name: (it && it.name) || 'Sheet' + (k + 1), bytes: null, ole: true, app: it ? it.app : undefined });
+    }
     else return null;
   }
   if (roots !== 1) return null;
