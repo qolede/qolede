@@ -91,7 +91,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 15-exif・15-svgz・15-svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info) |
 | 16-layers-pages | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | 17-image-gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
-| 18-nav-status | 移動のボタンの状態、履歴の ← → のボタン、ステータスバー、表示の操作 (ViewCmd) |
+| 18-nav-status | 移動のボタンの状態、履歴の ← → のボタン、表示の操作 (ViewCmd) |
+| 18-status-bar | 下の状態表示 (StatusBar)。0.451 から (0.450 までは 18-nav-status) |
 | 19-toolbar | ツールバーの配線、ツールチップ、ヘルプの表示 |
 | 20-touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
 | 21-print | 印刷 (PrintUI・CadPrint) |

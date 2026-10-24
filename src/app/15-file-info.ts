@@ -9,7 +9,7 @@ import { FileTypeConfig } from './11-file-types-records';
 import { PdfMetadata } from './14-pdf-meta';
 import { PhotoAuth } from './14-photo-auth';
 import { TiffPager } from './16-layers-pages';
-import { StatusBar } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 import type { FileRec } from './02-file-rec';
 import type { OfficeInfo } from './06-office-view';
 import { DataTree } from './24-data-tree';

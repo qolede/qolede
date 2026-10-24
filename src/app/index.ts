@@ -32,6 +32,7 @@ export * from './15-svg-layers';
 export * from './16-layers-pages';
 export * from './17-image-gallery';
 export * from './18-nav-status';
+export * from './18-status-bar';    // 【追加 0.451】StatusBar (0.450 までは 18-nav-status)
 export * from './19-toolbar';
 export * from './20-touch-ui';
 export * from './21-print';

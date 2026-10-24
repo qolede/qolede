@@ -4,7 +4,8 @@ import type { FileRec } from './02-file-rec';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { refSourcesOf } from './12-navigation-refs';
-import { StatusBar, parentFolderId } from './18-nav-status';
+import { parentFolderId } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【v0.98】管理項目一覧表

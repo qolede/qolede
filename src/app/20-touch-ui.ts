@@ -10,7 +10,8 @@ import { NavScope, navNext, navPrev } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { LayerPanel, currentViewKind } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
-import { StatusBar, ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status';
+import { ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 // =================================================================================================
 // 初期化
 // =================================================================================================

@@ -1,0 +1,172 @@
+// 【追加 0.451】下の状態表示 (StatusBar)。0.450 までは 18-nav-status.ts にあった (中身は変えずに移した)。
+// 状態表示のためだけに 18-nav-status (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
+import { OfficeView } from './06-office-view';
+import { TextView } from './06-text-view';
+import { TreeMode } from './09-class-tree';
+import { Icons } from './11-file-types-records';
+import { TreeView } from './13-tree-view';
+import { Exif } from './15-exif';
+import { FileInfo } from './15-file-info';
+// =================================================================================================
+// 【新設 0.104】ステータスバー
+//   左 : 選択中のノードの件数 (フォルダなら 直下/下位合計、ファイルなら 何件中の何件目)
+//   右 : 選択中のファイルの諸元 (種類・画素数・サイズ・撮影日(Exif))
+//   市販ソフトの下端表示に合わせたもの。閲覧の邪魔にならないよう1行に収める。
+// =================================================================================================
+export const StatusBar = {
+  // ファイルを読み直さないよう、諸元は id ごとに控えておく。
+  _cache: new Map<string, string>(),
+  _seq: 0,
+  KIND: <Record<string, string>>{
+    jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG',
+    png: 'PNG', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF',
+    svg: 'SVG', svgz: 'SVGZ (圧縮した SVG)',   // 【追加 0.250】
+    pdf: 'PDF', sfc: 'SXF(SFC)', p21: 'SXF(P21)', sxf: 'SXF',
+    sfz: 'SXF(SFZ)', p2z: 'SXF(P2Z)',
+    dxf: 'DXF', dwg: 'DWG', jww: 'JWW', jwc: 'JWC',
+    xml: 'XML', txt: 'テキスト', csv: 'CSV', htm: 'HTML', html: 'HTML',
+    // 【追加 0.179】
+    text: 'テキスト', log: 'テキスト (ログ)', tsv: 'TSV', tab: 'TSV', md: 'Markdown', markdown: 'Markdown',
+    json: 'JSON', yaml: 'YAML', yml: 'YAML', prj: '座標系の定義 (PRJ)', tfw: 'ワールドファイル', tifw: 'ワールドファイル',
+    tiffw: 'ワールドファイル', jgw: 'ワールドファイル', jpgw: 'ワールドファイル', pgw: 'ワールドファイル', pngw: 'ワールドファイル',
+    gfw: 'ワールドファイル', bpw: 'ワールドファイル', wld: 'ワールドファイル',
+    // 【追加 0.390】木の形で見る形式
+    geojson: 'GeoJSON', jsonld: 'JSON-LD', topojson: 'TopoJSON', ndjson: 'NDJSON (1 行 1 件の JSON)', jsonl: 'JSON Lines',
+    xsl: 'XSL (XML の様式)', xslt: 'XSLT (XML の様式)', xsd: 'XML スキーマ', kml: 'KML (地理の XML)', gml: 'GML (地理の XML)',
+    // 【追加 0.178】
+    xlsx: 'Excel', xlsm: 'Excel (マクロ有効)', xltx: 'Excel テンプレート', xltm: 'Excel テンプレート',
+    xls: 'Excel 97-2003', xlt: 'Excel 97-2003 テンプレート', docx: 'Word', docm: 'Word (マクロ有効)',
+    dotx: 'Word テンプレート', dotm: 'Word テンプレート', doc: 'Word 97-2003', dot: 'Word 97-2003 テンプレート',
+    pptx: 'PowerPoint', pptm: 'PowerPoint (マクロ有効)', potx: 'PowerPoint テンプレート', potm: 'PowerPoint テンプレート',
+    ppsx: 'PowerPoint スライド ショー', ppsm: 'PowerPoint スライド ショー', ppt: 'PowerPoint 97-2003', pps: 'PowerPoint 97-2003', pot: 'PowerPoint 97-2003',
+    jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',   // 【追加 0.247】(0.406 jtdc)
+    rtf: 'リッチテキスト (RTF)'   // 【追加 0.405】
+  },
+  update() {
+    const f = AppState.files[AppState.currentIndex];
+    StatusBar._count(f);
+    StatusBar._detail(f);
+  },
+  _label(id: string) {
+    const n = TreeView.nodeAt ? TreeView.nodeAt(id) : null;
+    return n && n.text ? n.text : null;
+  },
+  _count(f: FileRec) {
+    const el = document.getElementById('sb-count');
+    if (!el) return;
+    if (!f) { el.textContent = ''; return; }
+    const name = StatusBar._label(f.id) || f.name || '';
+    if (f.type === 'folder') {
+      const kids = TreeMode.childIds.get(f.id);
+      const total = TreeMode.leafCounts.get(f.id);
+      let s = '<span>' + Icons.html('folder') + ' ' + escapeHtml(name) + '</span>';   // 【変更 0.210】
+      if (kids) s += '<span class="sb-sep">│</span>直下 ' + kids.length + ' 件';
+      if (total !== undefined) s += '<span class="sb-sep">／</span>下位合計 ' + total + ' 件';
+      el.innerHTML = s;
+      return;
+    }
+    const pid = TreeMode.parentIds.get(f.id);
+    const sibs = pid ? (TreeMode.childIds.get(pid) || []) : [];
+    const i = sibs.indexOf(f.id);
+    let s = '<span>' + Icons.html(Icons.kindOf(f.name)) + ' ' + escapeHtml(name) + '</span>';   // 【変更 0.210】
+    if (pid) {
+      const pname = StatusBar._label(pid);
+      if (pname) s += '<span class="sb-sep">│</span>' + escapeHtml(pname);
+      if (i >= 0) s += '<span class="sb-sep">│</span>' + sibs.length + ' 件中 ' + (i + 1) + ' 件目';
+    }
+    el.innerHTML = s;
+  },
+  _detail(f: FileRec) {
+    const el = document.getElementById('sb-detail');
+    if (!el) return;
+    if (!f || !f.file) { el.textContent = ''; return; }
+    const seq = ++StatusBar._seq;
+    const cached = StatusBar._cache.get(f.id);
+    if (cached !== undefined) { el.innerHTML = StatusBar._live(f, cached); return; }
+    el.textContent = '';
+    StatusBar._build(f).then(s => {
+      StatusBar._cache.set(f.id, s);
+      // 読んでいるあいだに別のファイルへ移っていたら書き換えない。
+      if (seq === StatusBar._seq) el.innerHTML = StatusBar._live(f, s);
+    }).catch(() => {});
+  },
+  // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
+  _live(f: FileRec, base: string) {
+    if (f.type === 'office') return base + OfficeView.statusText(f);   // 【追加 0.178】シート・用紙の枚数
+    if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
+    if (f.type === 'cad') {
+      const R = window.currentCadRenderer;
+      if (R && R.doc && R.fileData === f) {
+        try {
+          // doc.entities() は部分図・ブロックを展開する前の数なので、
+          // SFC では「2」のような実感と合わない値になる。実際に描いている
+          // 図形はレイヤ別キャッシュに入っているので、そちらを数える。
+          const n = R.drawableCount();
+          if (n > 0) {
+            base += '<span class="sb-sep">│</span><span class="sb-k">図形</span> ' + n.toLocaleString();
+          } else {
+            // 【追加 0.131】0 件のときは「図形 0」とだけ出していた。
+            // 画面が真っ白なのに理由が分からない、という状態になるので、
+            // 読み飛ばしと同じ警告色ではっきり書く。解析自体は済んでいて
+            // 要素も取れているのに描けていない場合は、その件数も添える。
+            const raw = R.doc.entities().length;
+            base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">表示できる図形がありません</span>' +
+              (raw > 0 ? '<span class="sb-sep">│</span><span class="sb-k">解析済み</span> ' + raw.toLocaleString() : '');
+          }
+          const lyr = R.layerInfo().length;
+          if (lyr) base += '<span class="sb-sep">│</span><span class="sb-k">レイヤ</span> ' + lyr;
+          // 【追加 0.109】解析中に読み飛ばした要素があれば件数を出す。
+          // 「線が足りない気がする」ときに、黙って捨てられたものが
+          // あったのかどうかを利用者自身が確かめられるようにする。
+          const w = R.doc.parseWarn;
+          if (w && w.count > 0) {
+            base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">読み飛ばし</span> ' +
+              w.count.toLocaleString();
+          }
+        } catch (e) {
+          console.debug('StatusBar: CAD情報の取得に失敗', e);
+        }
+      }
+    }
+    return base;
+  },
+  async _build(f: FileRec) {
+    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    const parts: string[] = [];
+    parts.push('<span class="sb-k">種類</span> ' + escapeHtml(StatusBar.KIND[ext] || ext.toUpperCase()));
+    const px = await FileInfo.pixelSize(f);
+    if (px && px.w && px.h) {
+      parts.push('<span class="sb-k">画素数</span> ' + FileInfo.megaPixels(px.w, px.h) +
+        ' (' + px.w + '×' + px.h + ')');
+    }
+    parts.push('<span class="sb-k">サイズ</span> ' + FileInfo.fmt(fileOf(f).size));
+    const shot = await StatusBar._shotDate(f, ext);
+    if (shot) parts.push('<span class="sb-k">撮影日(Exif)</span> ' + escapeHtml(shot));
+    else if (fileOf(f).lastModified) {
+      parts.push('<span class="sb-k">更新日</span> ' +
+        new Date(fileOf(f).lastModified).toLocaleDateString('ja-JP'));
+    }
+    return parts.join('<span class="sb-sep">│</span>');
+  },
+  async _shotDate(f: FileRec, ext: string) {
+    const isJpeg = ['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext);
+    const isTiff = ['tif', 'tiff'].includes(ext);
+    if (!isJpeg && !isTiff) return null;
+    try {
+      const buf = await fileOf(f).slice(0, 256 * 1024).arrayBuffer();
+      const tags: Record<string, unknown> | null = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
+      const v = tags && (tags['撮影日時'] || tags['デジタル化日時'] || tags['更新日時']);
+      if (!v) return null;
+      // EXIF は "2023:09:13 15:14:53" 形式。日付だけを出す。
+      const m = /^(\d{4})[:\-](\d{2})[:\-](\d{2})/.exec(String(v));
+      return m ? m[1] + '-' + m[2] + '-' + m[3] : String(v);
+    } catch (e) {
+      return null;
+    }
+  }
+};
+

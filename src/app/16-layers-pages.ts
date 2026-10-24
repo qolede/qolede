@@ -9,7 +9,7 @@ import { TextView } from './06-text-view';
 import { decodeTiffPage } from './10-tiff';
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { ImageView } from './17-image-gallery';
-import { StatusBar } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 // 【変更 0.450】下の見出しは 0.449 まで 15-file-info.ts の終わりにあった (レイヤーの欄はこのファイル)
 // =================================================================================================
 // ============================ v0.89 UI レイヤ ====================================================

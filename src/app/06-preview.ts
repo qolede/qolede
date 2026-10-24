@@ -12,7 +12,7 @@ import { NativePdf } from './14-pdf-meta';   // 【変更 0.450】0.449 まで�
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
-import { StatusBar } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 import { PrintUI } from './21-print';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';

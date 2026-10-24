@@ -6,7 +6,7 @@ import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
 import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { PageBar } from './16-layers-pages';
-import { StatusBar } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 import { OoxmlLib } from './06-ooxml-lib';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
