@@ -437,4 +437,12 @@
         z-index: 1000; white-space: pre; text-align: center; line-height: 1.8;
         border-color: var(--qd-text-edge); background: rgba(var(--qd-veil-rgb), 0.96); color: var(--qd-text);
       }
-    
+          /* 【追加 0.461】参考図のボタン (写真に戻る・参考図) は操作盤の上に積む。0.460 までは右下 18px に置き、操作盤 (z-index 56) の
+         上に重なって、ファイル送りの ▶ と位置の表示を覆っていた (操作性の改善案_0418 の 1-G)。ページ送り・文字の帯があればその上 */
+      #content-pane:has(#view-dock:not([hidden])) #floating-ref-container { bottom: calc(12px + var(--dock-h, 46px) + 8px); }
+      #content-pane:has(#view-dock:not([hidden])):has(#page-bar.show) #floating-ref-container,
+      #content-pane:has(#view-dock:not([hidden])):has(#text-tools:not([hidden])) #floating-ref-container {
+        bottom: calc(12px + var(--dock-h, 46px) + 8px + 40px * var(--tb-scale) + 8px);
+      }
+      /* 【追加 0.461】次の写真を展開している間は、残した前の写真を少し薄くする (0.15 秒たっても出ないとき) */
+      img#view-image.qd-pending { opacity: 0.55; transition: opacity 0.15s; }

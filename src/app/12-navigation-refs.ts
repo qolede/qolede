@@ -56,6 +56,8 @@ export function treeNeighborIndex(dir: number) {
     if (!n.match) continue;
     const idx = AppState.fileIdMap.get(n.id) ?? -1;
     if (idx < 0) continue;
+    // 【追加 0.461】送る範囲が「ファイルだけ」のときは、フォルダ (分類のまとまり) の行を飛ばす
+    if (NavScope.mode === 'files' && AppState.files[idx] && AppState.files[idx].type === 'folder') continue;
     return idx;
   }
   return -1;   // ツリーはあるが、この向きにはもう行が無い
@@ -69,14 +71,19 @@ export function treeNeighborIndex(dir: number) {
 //   'tree'          … 0.201 までと同じ。ツリーの並びで、フォルダも含めて送る。
 // フォルダ (一覧) を表示しているときは、どちらでもツリーの並びで送る。
 // 検索で絞り込んでいるときは、隠れているファイルを飛ばす。
+// 【追加 0.461】'files' … ツリーの並びで、フォルダの行を飛ばしてファイルだけを送る。フォルダの端では隣のフォルダの
+//                     最初のファイルへ続けて進み、またいだときは操作盤の位置の表示に「→ フォルダ名」を少し出す
+//                     (操作性の改善案_0418 の 1-I。既定は今までどおり 'tree'。作者の決め)。
 export const NavScope = {
   KEY: 'edeliv-viewer-nav-scope',
   mode: 'tree',   // 【変更 0.224】既定をツリーの順に (作者の依頼)
+  cross: '',      // 【追加 0.461】「ファイルだけ」でフォルダをまたいだときに出す、入ったフォルダの名前
+  crossUntil: 0,
   init() {
-    try { const v = localStorage.getItem(NavScope.KEY); if (v === 'folder' || v === 'tree') NavScope.mode = v; } catch (e) {}
+    try { const v = localStorage.getItem(NavScope.KEY); if (v === 'folder' || v === 'tree' || v === 'files') NavScope.mode = v; } catch (e) {}
   },
   set(mode: string) {
-    NavScope.mode = mode === 'tree' ? 'tree' : 'folder';
+    NavScope.mode = mode === 'tree' || mode === 'files' ? mode : 'folder';
     try { localStorage.setItem(NavScope.KEY, NavScope.mode); } catch (e) {}
     try { updateNavState(); } catch (e) {}
   },
@@ -124,11 +131,24 @@ export const NavScope = {
 // -------------------------------------------------------------------------------------------------
 // ツリーがまだ無いときの保険。ここも 0.138 でフォルダを飛ばさなくした。
 // 【変更 0.202】送る範囲が「同じフォルダ」のときは NavScope に従い、端では知らせて止まる。
+// 【追加 0.461】「ファイルだけ」で別のフォルダへ入るときに、その名前を覚える (TouchUI.updateFilePos が出す)
+function noteCross(to: number) {
+  if (NavScope.mode !== 'files' || !TreeMode.parentIds) return;
+  const a = AppState.files[AppState.currentIndex], b = AppState.files[to];
+  if (!a || !b || a.type === 'folder') return;
+  const pa = TreeMode.parentIds.get(a.id), pb = TreeMode.parentIds.get(b.id);
+  if (!pb || pa === pb) return;
+  const n = TreeView.nodeAt ? TreeView.nodeAt(pb) : null;
+  const di = AppState.fileIdMap.get(pb);
+  // フォルダの名前 (ツリーの行の文字は「DOCS (15)」のように件数を含むので、記録の名前を先に使う)
+  NavScope.cross = (di !== undefined && AppState.files[di] ? AppState.files[di].name : '') || (n && n.text) || '';
+  NavScope.crossUntil = Date.now() + 1500;
+}
 export function navPrev() {
   const sc = NavScope.neighbor(-1);
   if (sc !== undefined) { if (sc >= 0) showPreview(sc); else showToast('この一覧の最初のファイルです', 'warn'); return; }
   const t = treeNeighborIndex(-1);
-  if (t !== undefined) { if (t >= 0) showPreview(t); return; }
+  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } return; }
   if (AppState.currentIndex - 1 >= 0) showPreview(AppState.currentIndex - 1);
 }
 // -------------------------------------------------------------------------------------------------
@@ -136,7 +156,7 @@ export function navNext() {
   const sc = NavScope.neighbor(1);
   if (sc !== undefined) { if (sc >= 0) showPreview(sc); else showToast('この一覧の最後のファイルです', 'warn'); return; }
   const t = treeNeighborIndex(1);
-  if (t !== undefined) { if (t >= 0) showPreview(t); return; }
+  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } return; }
   if (AppState.currentIndex + 1 < AppState.files.length) showPreview(AppState.currentIndex + 1);
 }
 // -------------------------------------------------------------------------------------------------

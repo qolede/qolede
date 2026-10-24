@@ -17,6 +17,7 @@ import { PrintUI } from './21-print';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { ImageView } from './17-image-gallery';
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -49,8 +50,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.280】先頭の 2 バイトを読む間に別のファイルへ移っていたら、何もしない (コードレビュー_0279 の C1)。
       // 0.279 は、移った先のファイルの URL (文字・図面などでは null) を <img> に入れて、壊れた画像の枠を残していた
       if (isPreviewStale(token)) return;
-      viewImageEl.src = AppState.previewUrl || '';
-      viewImageEl.style.display = 'block';
+      // 【変更 0.461】展開し終えてから入れる (前の写真はそれまで残す)
+      if (!await ImageView.show(AppState.previewUrl || '', () => isPreviewStale(token))) return;
       // 【追加 0.195】レイヤー化工事写真 (SVG) なら、レイヤを切り替えられるようにする
       if (SvgLayers.isSvgFile(fileData)) await SvgLayers.load(fileData, viewImageEl, token);
     }

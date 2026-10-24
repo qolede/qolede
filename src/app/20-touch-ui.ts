@@ -492,7 +492,10 @@ const TouchUI_ = {
       r.innerHTML = '<span class="set-label">ファイルを送る範囲</span><div class="set-value">' +
         '<label><input type="radio" name="nav-scope" value="folder"> 同じフォルダ (分類表示では同じ分類) のファイルだけ</label>' +
         '<label><input type="radio" name="nav-scope" value="tree"> ツリーの順 (フォルダも含む)</label>' +
-        '<span class="set-note">← → ・◀ ▶ ・左右のスワイプで移る範囲です。「同じフォルダのファイルだけ」では、フォルダの最後で止まります</span></div>';
+        // 【追加 0.461】フォルダの行を飛ばし、隣のフォルダへ続けて進む (操作性の改善案_0418 の 1-I)
+        '<label><input type="radio" name="nav-scope" value="files"> ファイルだけ (フォルダをまたいで続ける)</label>' +
+        '<span class="set-note">← → ・◀ ▶ ・左右のスワイプで移る範囲です。「同じフォルダのファイルだけ」では、フォルダの最後で止まります。' +
+        '「ファイルだけ」では一覧の画面に止まらず、隣のフォルダの最初のファイルへ進みます</span></div>';
       const first = pop.querySelector('.set-row');
       pop.insertBefore(r, first || null);
       r.querySelectorAll('input[name="nav-scope"]').forEach((x: any) => {
@@ -741,7 +744,15 @@ const TouchUI_ = {
     g.hidden = !on;
     if (on) {
       const grouped = TreeMode.current === 'group';
-      const label = pos ? (grouped ? '分類内 ' : 'フォルダ内 ') + pos.i + ' / ' + pos.n : 'ツリー順';
+      const files = NavScope.mode === 'files';   // 【追加 0.461】
+      let label = pos ? (grouped ? '分類内 ' : 'フォルダ内 ') + pos.i + ' / ' + pos.n : (files ? 'ファイル順' : 'ツリー順');
+      // 【追加 0.461】「ファイルだけ」でフォルダをまたいだ直後は、入ったフォルダの名前を 1.5 秒出す
+      const left = NavScope.crossUntil - Date.now();
+      if (files && left > 0 && NavScope.cross) {
+        label = '→ ' + NavScope.cross;
+        clearTimeout(TouchUI._crossTimer);
+        TouchUI._crossTimer = setTimeout(() => TouchUI.updateFilePos(), left + 20);
+      }
       const descriptionText = label + (TreeView.filterText ? ' (絞込中)' : '');
       const labelEl = pageEl('dock-filepos');
       labelEl.textContent = label; labelEl.title = descriptionText;
@@ -749,7 +760,8 @@ const TouchUI_ = {
       (document.getElementById('dock-prev') as any).disabled = !hasPrevFile();
       (document.getElementById('dock-next') as any).disabled = !hasNextFile();
       for (const [dir, word, key] of [['prev', '前', '←'], ['next', '次', '→']]) {
-        const description = pos ? '同じ' + (grouped ? '分類' : 'フォルダ') + 'の' + word + 'のファイル' : 'ツリー順の' + word + 'の項目（フォルダを含む）';
+        const description = pos ? '同じ' + (grouped ? '分類' : 'フォルダ') + 'の' + word + 'のファイル'
+          : files ? 'ツリー順の' + word + 'のファイル（フォルダをまたぐ）' : 'ツリー順の' + word + 'の項目（フォルダを含む）';
         for (const id of ['dock-' + dir, 'nav-' + dir]) {
           const button = document.getElementById(id);
           if (button) {
@@ -1066,6 +1078,7 @@ const TouchUI_ = {
 // 【追加 0.306】型 (中身は TouchUI_ のとおり。後から足す値はここに足す)
 export type TouchUIType = typeof TouchUI_ & {
   _coarseMq: any;
+  _crossTimer: any;
   _menuIndex: any;
   _rotSig: any;
   closeMoreMenu: any;

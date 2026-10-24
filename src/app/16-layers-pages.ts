@@ -247,6 +247,7 @@ export const PageBar = {
     TiffPager.busy = false;
     TiffPager.fileData = null;
     TiffPager.index = 0;
+    TiffPager.want = -1;   // 【追加 0.461】
     TiffPager.count = 1;
     TiffPager.info = null;
     TiffPager.size = null;
@@ -263,6 +264,9 @@ export const PageBar = {
 export const TiffPager = {
   fileData: null as FileRec | null, index: 0, count: 1, info: null as any, size: null as { w: number; h: number } | null,   // info: TIFF の諸元 (tiff-decoder の pageInfo)
   busy: false, request: 0,
+  // 【追加 0.461】展開している間に頼まれたページ (無ければ -1)。0.460 までは展開中の PageDown を捨てていたので、
+  // 連打しても 1 ページずつしか進まなかった (操作性の改善案_0418 の 1-F)。展開が終わったら、最後に頼まれたページへ進む
+  want: -1,
   async load(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token = AppState.previewToken) {
     const request = ++TiffPager.request;
     const stale = () => isPreviewStale(token) || request !== TiffPager.request;
@@ -280,6 +284,7 @@ export const TiffPager = {
       TiffPager.size = { w: r.width, h: r.height };
       viewImageEl.src = r.url;
       viewImageEl.style.display = 'block';
+      ImageView.endHold();   // 【追加 0.461】前の写真を残していたら、ここで差し替わる
       if (oldUrl) revokePreviewUrl(oldUrl);
       PageBar.attach(TiffPageSource);
       return true;
@@ -288,18 +293,29 @@ export const TiffPager = {
       console.error('TIFF decode error:', e);
       showToast('TIFF画像を表示できませんでした: ' + e.message, 'error');
       // ページ送り失敗時は直前の正常なページを保持する。
-      if (viewImageEl.style.display !== 'block') {
+      // 【変更 0.461】前のファイルの写真を残しているとき (ImageView.isHolding) も、残したままにせず案内を出す
+      if (viewImageEl.style.display !== 'block' || ImageView.isHolding()) {
+        ImageView.endHold();
+        viewImageEl.style.display = 'none';
+        viewImageEl.removeAttribute('src');
         if (AppState.previewUrl) revokePreviewUrl(AppState.previewUrl);
         AppState.previewUrl = null;
         showUnsupported('TIFF画像を表示できませんでした。' + e.message);
       }
       return false;
     } finally {
-      if (request === TiffPager.request) TiffPager.busy = false;
+      if (request === TiffPager.request) {
+        TiffPager.busy = false;
+        const w = TiffPager.want;
+        TiffPager.want = -1;
+        if (w >= 0 && w !== TiffPager.index && !isPreviewStale(token)) setTimeout(() => TiffPager.go(w), 0);
+      }
     }
   },
   async go(i: number) {
-    if (TiffPager.busy || !TiffPager.fileData || i < 0 || i >= TiffPager.count || i === TiffPager.index) return;
+    if (!TiffPager.fileData || i < 0 || i >= TiffPager.count) return;
+    if (TiffPager.busy) { TiffPager.want = i; PageBar.update(); return; }   // 【変更 0.461】捨てずに覚える
+    if (i === TiffPager.index) return;
     const token = AppState.previewToken;
     const keep = Object.assign({}, AppState.imgState);
     const loaded = await TiffPager.load(TiffPager.fileData, i, document.getElementById('view-image') as HTMLImageElement, token);
@@ -320,7 +336,7 @@ export const TiffPager = {
 // =================================================================================================
 export const TiffPageSource = {
   count: () => TiffPager.count,
-  index: () => TiffPager.index,
+  index: () => TiffPager.want >= 0 ? TiffPager.want : TiffPager.index,   // 【変更 0.461】頼まれているページから数える
   // 0.131 までの表示と同じ文字にしてある (畳んだ状態の見え方を変えない)
   label: (i: number) => (i + 1) + ' / ' + TiffPager.count,
   go: (i: number) => TiffPager.go(i)

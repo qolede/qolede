@@ -3,6 +3,7 @@ import { cancelCadParse } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import { updateHistoryButtons, updateNavState } from './18-nav-status';
+import { StatusBar } from './18-status-bar';
 import { processThumbQueue } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
 import { PreviewStrategies } from './06-preview';
@@ -15,13 +16,23 @@ import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0
 import { PhotoAuth } from './14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from './15-svgz';
 import { LayerPanel, PageBar } from './16-layers-pages';
 import type { FileRec } from './02-file-rec';
 import { RefStrip, renderRefButtons } from './07-ref-strip';
+import { ImageView } from './17-image-gallery';
+import { TouchUI } from './20-touch-ui';
 // =================================================================================================
 // 【変更 0.410】ファイルを開いて主表示に出す入口 (showPreview)。0.409 までは 07-ref-strip にあり、関連の帯と表示の振り分け
 //   (06-preview) が互いを読み合っていた。帯は RefStrip.open (23-start が showPreview を渡す) から開く。中身は変えていない。
 // =================================================================================================
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.461】送りの間引き (操作性の改善案_0418 の 1-C)。前の showPreview から SETTLE_MS より短い間に次が来たら
+// (← → の押しっぱなし・◀ ▶ の連打・ツリーの ↑↓ の押しっぱなし)、選択と位置の表示だけを動かし、中身を開くのは
+// SETTLE_MS のあいだ次が来なかったときだけにする。0.460 までは途中のファイルも 1 つずつ開き、大きな写真が続くと
+// 1 回に 100 ms ほどかかって押しっぱなしでも 1 秒に 10 枚ほどしか進まなかった。
+export const SETTLE_MS = 120;
+let lastShowAt = -Infinity;
 // -------------------------------------------------------------------------------------------------
 export async function showPreview(index: number, options: any = {}) {   // options: { force } など (PdfDisplay.begin へも渡す)
   if (index < 0 || index >= AppState.files.length) return;
@@ -63,18 +74,36 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   PdfFocus.handed = false;
   clearTimeout(PdfFocus.timer);
   const fileData = AppState.files[index];
+  // 【追加 0.461】選択と位置の表示 (ツリー・操作盤の ◀ ▶ と位置・パンくず・ステータスバーの左) を、中身を描く前に動かす
+  // (操作性の改善案_0418 の 1-A)。0.460 までは中身を描き終えてから動かしたので、PDF・図面・Office では数秒遅れた。
+  // 終わりの updateNavState() で、もう一度すべてを合わせ直す。
+  if (TreeView.rootEl) TreeView.select(fileData.id, true);
+  try { TouchUI.updateFilePos(); TouchUI.updateCrumbs(); StatusBar._count(fileData); } catch (e) {}
+  const now = performance.now();
+  const burst = !options.force && now - lastShowAt < SETTLE_MS;
+  lastShowAt = now;
+  // 【追加 0.461】写真から写真へ送るときは、次の写真を描けるまで前の写真を残す (1-B)。0.460 までは先に消したので、
+  // 大きな写真 (10〜20 MB) では 0.2〜0.35 秒のあいだ画面が空になった。TIFF は Worker で展開してから差し替える。
+  const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
+  const keepImage = fileData.type === 'image' && viewImageEl.style.display === 'block' && !!viewImageEl.getAttribute('src') &&
+    !SvgLayers.isSvgFile(fileData) && !Svgz.isName(fileData.name);
   PageBar.hide();
   LayerPanel.hide();
   SvgLayers.dispose();   // 【追加 0.195】
-  document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
+  document.querySelectorAll('.viewer-element').forEach((el: any) => { if (!(keepImage && el === viewImageEl)) el.style.display = 'none'; });
   pageEl('view-text').textContent = '';
-  const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
-  viewImageEl.removeAttribute('src');
+  if (keepImage) ImageView.holdPrevious(token);
+  else { ImageView.endHold(); viewImageEl.removeAttribute('src'); }
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
     fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(fileData.file);
+  }
+  // 【追加 0.461】続けて送られている間は、少し待ってまだ自分の番なら開く (1-C)
+  if (burst) {
+    await new Promise(r => setTimeout(r, SETTLE_MS));
+    if (isPreviewStale(token)) return;
   }
   const strategy = (PreviewStrategies as Record<string, (f: FileRec, el: HTMLElement, token: number) => unknown>)[fileData.type] || PreviewStrategies.unsupported;
   // 【修正 0.439】組み立てが投げても (読み込んだ後でファイルが消えた・変わったときの NotReadableError など)、
@@ -85,6 +114,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     if (isPreviewStale(token)) return;
     console.warn('[Qolédé] 表示の組み立てに失敗しました:', e);
     document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
+    ImageView.endHold();   // 【追加 0.461】
     showUnsupported('このファイルを読めませんでした。ファイルが移動・削除・変更されたかもしれません。' +
       (e && e.message ? ' (' + e.message + ')' : ''));
   }
