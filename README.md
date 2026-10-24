@@ -100,6 +100,8 @@ node tests/regress/smoke.mjs <HTML>  # 操作の煙試験 (ボタン・キーを
 node tests/regress/styles-compare.mjs <前の HTML> <新しい HTML>  # 13 の場面の全要素の計算後のスタイルを比べる (CSS を直したとき)
 node tools/css-dedupe.mjs src/styles/<ファイル>.css [--dry]  # 同じセレクタの重複を、見た目を変えずにまとめる
 node tools/strict-check.mjs [--all]  # null の検査 (strictNullChecks) が済んだファイル (strict-files.json) を見張る。--all は全ファイルの残り件数
+npm run deps             # import の向きを確かめる (tools/deps-check.mjs。0.440 から)。決まりに反するもの・新しい回り込みがあれば止まる
+                         #   回り込みを減らしたら node tools/deps-check.mjs --update で基準 (tools/deps-baseline.json) を減らす
 npm run typecheck        # TypeScript で型を検査する (コードは変えない。--list で全件を src/ の行で出す)
                          #   つないで使う所 (app・office-core など) と、tsconfig.json のモジュール (cad-engine など) の両方
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる

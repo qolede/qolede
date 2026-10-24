@@ -15,6 +15,7 @@
     "bump": "node tools/bump.mjs",
     "release": "node tools/release.mjs",
     "typecheck": "node tools/typecheck.mjs",
+    "deps": "node tools/deps-check.mjs",
     "test": "vitest run"
   },
   "devDependencies": {
