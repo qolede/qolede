@@ -15,3 +15,6 @@ export * from './12-jtd-read';
 export * from './13-jtd-layout';
 export * from './14-open';
 export * from './15-rtf';
+export * from './17-units';        // 【追加 0.442】TW・twPx (0.441 までは 07-docx)
+export * from './17-word-model';   // 【追加 0.442】DocModel などの型 (0.441 までは 09-doc)
+export * from './19-dib';          // 【追加 0.442】dibToBmp (0.441 までは 09-doc)

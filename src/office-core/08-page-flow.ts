@@ -1,6 +1,7 @@
 import { EMU_PER_PX, OfficeError, all, at, fontStack, h, hex6, imagePlaceholder, kid, kids, num, onOff, path, ptToPx, readRels, rid, safeUrl, svgEl, text } from './00-prelude';
 import { Dml } from './05-dml';
-import { DocxDoc, TW, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, simpleFlow, twPx, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx';
+import { DocxDoc, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx';
+import { TW, twPx } from './17-units';
 import type { OfficeRel } from './00-prelude';
 import type { DmlCtx } from './05-dml';
 import type { WBorder, WFlow, WPPr, WRPr } from './07-docx';

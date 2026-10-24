@@ -1,10 +1,13 @@
 import { OfficeError, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude';
 import { UTF16 } from './04-xls';
-import { TW, twPx } from './07-docx';
+import { TW, twPx } from './17-units';
+import { dibToBmp } from './19-dib';
 import { drawShape } from './16-rtf-shape';
 import type { Cfb } from './01-cfb';
 import type { DocShape } from './16-rtf-shape';
 import type { OfficeUrls } from './00-prelude';
+// 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は 17-word-model.ts へ、dibToBmp は 19-dib.ts へ移した
+import type { DocChp, DocPap, DocSect, DocImg, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel } from './17-word-model';
 // 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
 interface DocSprm { sprm: number; p: number; len: number; }
 /** ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
@@ -13,39 +16,6 @@ interface DocPiece { cs: number; ce: number; fc: number; comp: boolean; }
 interface DocFkpRun { f0: number; f1: number; s: number; e: number; istd: number; }
 /** スタイル (pap・chp は表の流れの中の書式の位置 [始め, 終わり]) */
 interface DocStyle { sti: number; stk: number; base: number; name: string; pap: number[] | null; chp: number[] | null; }
-/** 文字の書式 (u は下線の種類、va は上付き 1・下付き 2、pic は図の位置、istdC は文字スタイル) */
-export interface DocChp {
-  b: boolean; i: boolean; u: number; strike: boolean; sz: number; color: string | null; hl: string | null; va: number; vanish: boolean;
-  fA: string | null; fE: string | null; spec: boolean; pic: number | null; istdC: number;
-}
-/** 段落の書式 (長さは twip。tdef・shd80・shd は行の書式の位置 [始め, 終わり]) */
-export interface DocPap {
-  istd: number; jc?: number; indL?: number; indR?: number; indF?: number; spB?: number; spA?: number; line?: number; mult?: boolean;
-  inTable?: boolean; ttp?: boolean; itap?: number; innerCell?: boolean; innerTtp?: boolean; pbb?: boolean;
-  tdef?: number[]; rowH?: number; shd80?: number[]; shd?: number[];
-}
-/** セクション (用紙。cpEnd は終わりの文字の位置、pitch は行送り pt) */
-export interface DocSect {
-  cpEnd: number; pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; cols: number; pitch: number | null;
-  vertical?: boolean; pitchRaw?: number; clm?: number;
-}
-/** 【追加 0.405】読み終えた図 (RTF。url が無ければ表示できない形式。w・h は px) */
-export interface DocImg { url: string | null; kind: string; w: number; h: number; }
-/** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) 【変更 0.405】img (RTF の図) */
-export interface DocItem { text?: string; R?: DocChp; pic?: number; img?: DocImg; shapes?: DocShape[]; note?: number; page?: boolean; br?: boolean; }   // 【変更 0.417】shapes (RTF の図形)
-export interface DocPara { P: DocPap; items: DocItem[]; }
-/** 罫線 (w は 1/8 pt、type 0 は無し・3 は二重、ico は色の番号。【追加 0.405】color は RTF の色) */
-export interface DocBrc { w: number; type: number; ico: number; color?: string | null; }
-export interface DocTapCell {
-  w: number; merged: boolean; first: boolean; vmerge: boolean; vrestart: boolean; valign: number; vertical: boolean;
-  brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;
-}
-/** 表の行の書式 */
-interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; }
-/** 本文の並び (段落か、表の行) */
-interface DocBlock { para?: DocPara; cpEnd?: number; row?: boolean; cells?: DocPara[][]; tap?: DocTap | null; }
-/** readDoc の結果 */
-export interface DocModel { blocks: DocBlock[]; sects: DocSect[]; notes: string[]; txbx: string[]; data: Uint8Array | null; mainLen: number; }
 /** 取り出した図 (url が無ければ表示できない形式) */
 type DocMedia = { url?: string | null; kind: string };
 interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; }
@@ -524,21 +494,6 @@ export function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrl
     return null;
   };
   try { out.media = walk(p, end, 0); } catch (e) { out.media = null; }
-  return out;
-}
-export function dibToBmp(dib: Uint8Array) {
-  if (dib.length < 40) return dib;
-  const dv = new DataView(dib.buffer, dib.byteOffset, dib.byteLength);
-  const hs = dv.getUint32(0, true), bits = dv.getUint16(14, true), comp = dv.getUint32(16, true);
-  let pal = dv.getUint32(32, true);
-  if (!pal && bits <= 8) pal = 1 << bits;
-  const off = 14 + hs + pal * 4 + (comp === 3 && hs === 40 ? 12 : 0);
-  const out = new Uint8Array(14 + dib.length);
-  const o = new DataView(out.buffer);
-  out[0] = 0x42; out[1] = 0x4D;
-  o.setUint32(2, out.length, true);
-  o.setUint32(10, off, true);
-  out.set(dib, 14);
   return out;
 }
 

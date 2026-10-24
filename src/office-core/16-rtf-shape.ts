@@ -1,6 +1,6 @@
 import { h, imagePlaceholder, svgEl } from './00-prelude';
-import { twPx } from './07-docx';
-import type { DocImg } from './09-doc';
+import { twPx } from './17-units';
+import type { DocImg } from './17-word-model';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.417】RTF の図形 (\shp・\shpgrp) を読み、用紙の上に重ねて描く
 //

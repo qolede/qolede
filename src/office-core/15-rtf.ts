@@ -1,11 +1,11 @@
 import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
-import { dibToBmp } from './09-doc';
+import { dibToBmp } from './19-dib';
 import { Jtd } from './10-jtd';
 import { shapesOf } from './16-rtf-shape';
 import type { OfficeUrls } from './00-prelude';
 import type { RtfShapeCtx } from './16-rtf-shape';
 import type { DocProps } from './01-cfb';
-import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './09-doc';
+import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './17-word-model';   // 【変更 0.442】0.441 までは 09-doc から
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.405】RTF (リッチテキスト形式。.rtf) を読む
 //

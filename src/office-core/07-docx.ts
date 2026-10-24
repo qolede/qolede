@@ -1,5 +1,6 @@
 import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
+import { TW, twPx } from './17-units';   // 【変更 0.442】0.441 まではここで決めていた
 // 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
 export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }   // none でなければ val・sz・color・space がそろう
 export interface WTab { pos: number; val: string | null; leader: string | null; }
@@ -47,8 +48,6 @@ export interface WFlow { cur: { notes: any[] } | null; append(el: Node, keep?: b
 // Word で保存した文書には最後の印が入っているので、だいたい Word と同じ
 // 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
 // -------------------------------------------------------------------------------------------------
-export const TW = 20;                              // 1pt = 20 twip
-export const twPx = (t: number) => ptToPx(t / TW);
 export const HIGHLIGHT: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
   darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000',
   darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000', white: '#FFFFFF' };
