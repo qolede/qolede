@@ -40,7 +40,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | 直したいもの | ファイル |
 |---|---|
-| 版番号・更新日 | `src/scripts/landing.js` の `APP_VERSION`・`APP_UPDATED` (`npm run bump` が書き換える) |
+| 版番号・更新日 | `src/scripts/landing.js` の `APP_VERSION`・`APP_UPDATED` と `src/html/00-head-changelog.html` の `<title>` (どれも `npm run bump` が書き換える) |
 | 変更履歴 | `src/html/00-head-changelog.html` (0.280 までは `../改訂履歴_Qolédé.txt`) |
 | `<head>` の meta・CSP | `src/html/00-head-changelog.html` の後半 |
 | 見た目 (CSS) | `src/styles/*.css` (画面の部分ごとに 8 つ。docs/css.md) |

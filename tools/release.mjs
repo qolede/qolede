@@ -13,6 +13,9 @@ const nnnn = ver.padStart(4, '0');
 const head = fs.readFileSync(path.join(srcDir, 'html', '00-head-changelog.html'), 'utf8');
 const top = /Qolédé 0\.(\d+) \(/.exec(head);
 if (!top || top[1] !== ver) { console.error(`変更履歴の一番上 (0.${top && top[1]}) と APP_VERSION (0.${ver}) が合わない`); process.exit(1); }
+// 【追加 0.454】タブの題名 (<title>) も同じ版か。bump が書き換えるので、手で APP_VERSION だけ直したときに止まる
+const title = /<title>([^<]*)<\/title>/.exec(head);
+if (!title || title[1] !== 'Qolédé 0.' + ver) { console.error(`<title> (${title && title[1]}) が「Qolédé 0.${ver}」と合わない (src/html/00-head-changelog.html)`); process.exit(1); }
 if (head.includes('(ここに、何をなぜ変えたかを書く。')) { console.error('変更履歴の欄がまだ書かれていない (src/html/00-head-changelog.html)'); process.exit(1); }
 
 const dest = path.resolve(root, '..', 'Qolédé' + nnnn + '.html');

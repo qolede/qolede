@@ -8,13 +8,14 @@
       // 版番号の実体はこの APP_VERSION だけ。起動画面の版番号の欄 (#app-version など) の
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
+      // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.451';
+      const APP_VERSION = '0.454';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-24';
       (function () {
-        // 【変更 0.166】タブの題名 (document.title) は書き換えない。<title> の
-        // 「Qolédé」のまま (0.164 までは「電子成果品ビューワ0.164」にしていた)。
+        // 【変更 0.166】タブの題名 (document.title) は書き換えない (0.164 までは「電子成果品ビューワ0.164」にしていた)。
+        // 【変更 0.454】題名の版番号は HTML の <title> に初めから書いてある (bump が入れる)。
         // 版番号は、起動画面の右上の札 (#app-version) と下端 (#qd-footer-ver) に入れる。
         const el = document.getElementById('app-version');
         if (el) el.textContent = APP_VERSION;

@@ -1,5 +1,6 @@
 // 版を上げる。src/scripts/landing.js の APP_VERSION・APP_UPDATED を書き換え、
 // src/html/00-head-changelog.html の先頭に、その版の変更点を書く欄を足す。
+// 【追加 0.454】同じファイルの <title> も「Qolédé 0.NNN」に書き換える (release が APP_VERSION と照らし合わせる)。
 //   node tools/bump.mjs          (両フォルダにある Qolédé0NNN.html と今の版のうち、最も大きい版 + 1)
 //   node tools/bump.mjs 0290     (版を指定する。割り当てられた版番号があるときはこちら)
 import fs from 'node:fs';
@@ -34,6 +35,7 @@ js = js.replace(/const APP_VERSION = '[^']*';/, `const APP_VERSION = '${ver}';`)
 fs.writeFileSync(landing, js);
 
 let h = fs.readFileSync(head, 'utf8');
+h = h.replace(/<title>[^<]*<\/title>/, `<title>Qolédé ${ver}</title>`);
 const SEP = '='.repeat(80);
 const at = h.indexOf(SEP + '\n') + SEP.length + 1;
 const entry = ` Qolédé ${ver} (電子成果品/電子納品物ビューワ)\n\n ■ ${ver} での変更点 (ここに、何をなぜ変えたかを書く。0.${cur} が土台)\n   ・版番号を ${ver} にした。\n\n${SEP}\n`;
