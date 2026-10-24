@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.470';
+      const APP_VERSION = '0.471';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-25';
       (function () {
@@ -106,6 +106,11 @@
       //   ・「動きを抑える」設定のときは、玉を散らして置くだけにする (動かさず、はじけない)。
       // =================================================================================================
       let qdBubblesStarted = false;
+      // 【追加 0.471】シャボン玉を止める関数 (動いている間だけ入る)。背景を選び直したとき (下の qdApplySky) に呼ぶ
+      let qdBubblesStop = null;
+      function qdStopBubbles() {
+        if (qdBubblesStop) qdBubblesStop();
+      }
       function qdStartBubbles() {
         if (qdBubblesStarted) return;
         qdBubblesStarted = true;
@@ -267,9 +272,17 @@
 
         let running = true, mo = null, still = false;   // 【追加 0.221】still: フォルダを開く操作中で止めている
         const bubbles = [];
+        let onClick = null, onMove = null, onLeave = null;   // 【追加 0.471】起動画面に付けた受け手 (止めるときに外す)
 
         function stop() {
           running = false;
+          // 【追加 0.471】背景を選び直したときに、もう一度始められるようにする
+          qdBubblesStarted = false;
+          if (qdBubblesStop === stop) qdBubblesStop = null;
+          if (onClick) ss.removeEventListener('click', onClick);
+          if (onMove) ss.removeEventListener('pointermove', onMove);
+          if (onLeave) ss.removeEventListener('pointerleave', onLeave);
+          onClick = onMove = onLeave = null;
           if (mo) mo.disconnect();
           mo = null;
           window.removeEventListener('resize', measure);
@@ -282,6 +295,7 @@
           if (pops) pops.textContent = '';   // 【追加 0.238】
         }
 
+        qdBubblesStop = stop;   // 【追加 0.471】
         measure();
         // 玉の数は画面の広さに合わせる (1280×720 で 25 個、スマホ幅で 8 個)
         const count = Math.round(Math.min(25, Math.max(8, width * height / (1280*720/25))));
@@ -311,7 +325,8 @@
         function onTarget(e) {
           return !(e.target && e.target.closest && e.target.closest(INTERACTIVE));
         }
-        ss.addEventListener('click', function (e) {
+        // 【変更 0.471】受け手を変数に入れ、止めるとき (stop) に外す
+        onClick = function (e) {
           if (!running || still || !onTarget(e)) return;   // 【変更 0.221】止めている間ははじけない
           if (window.getSelection && String(window.getSelection())) return;   // 文字を選んだとき
           const b = bubbleAt(e.clientX, e.clientY);
@@ -319,10 +334,11 @@
             b.pop();
             ss.classList.remove('qd-on-bubble');
           }
-        });
+        };
+        ss.addEventListener('click', onClick);
         // 玉の上ではマウスの形を指にする (1 コマに 1 回だけ調べる)
         let hoverEvent = null, hoverRaf = 0;
-        ss.addEventListener('pointermove', function (e) {
+        onMove = function (e) {
           if (!running || still || e.pointerType !== 'mouse') return;   // 【変更 0.221】
           hoverEvent = e;
           if (hoverRaf) return;
@@ -332,10 +348,12 @@
             const ev = hoverEvent;
             ss.classList.toggle('qd-on-bubble', onTarget(ev) && !!bubbleAt(ev.clientX, ev.clientY));
           });
-        }, { passive: true });
-        ss.addEventListener('pointerleave', function () {
+        };
+        ss.addEventListener('pointermove', onMove, { passive: true });
+        onLeave = function () {
           ss.classList.remove('qd-on-bubble');
-        });
+        };
+        ss.addEventListener('pointerleave', onLeave);
       }
       // =================================================================================================
       // 【変更 0.271】起動画面の背景: マンデルブロ集合の名所巡り (Sightseeing tour of the Mandelbrot set を元にした)
@@ -395,8 +413,15 @@
       //     【変更 0.399】このときもマンデルブロ集合を描く。ただし canvas の画素を縦横半分にし、30 枚/秒にする。
       //     シャボン玉は WebGL がまったく使えないときと、途中で失われたときだけ。
       //     【変更 0.438】途中で失われたときは、3 秒までブラウザが戻すのを待ち、戻ったら作り直して続ける (3 回まで)。
+      //   ・【変更 0.471】すぐに動かす関数 (IIFE) をやめ、qdStartTour にした。背景の選択 (下の qdApplySky) が呼ぶ。
+      //     止めるときは qdStopTour (canvas を取り除き、WebGL を手放す)。
       // =================================================================================================
-      (function () {
+      let qdTourStop = null;   // 【追加 0.471】名所巡りを止める関数 (動いている間だけ入る)
+      function qdStopTour() {
+        if (qdTourStop) qdTourStop();
+      }
+      function qdStartTour() {
+        if (qdTourStop) return;
         const ss = document.getElementById('start-screen');
         const sky = document.getElementById('qd-sky');
         if (!ss || !sky) return;
@@ -699,6 +724,7 @@
           return;
         }
         sky.appendChild(canvas);
+        qdTourStop = stop;   // 【追加 0.471】
 
         let running = true, still = false, mo = null, raf = 0;   // 【変更 0.285】クリックで止める paused を外した
         // 【追加 0.438】WebGL が失われて、戻るのを待っている間は true。待つのは RESTORE_WAIT ミリ秒まで、戻すのは RESTORE_MAX 回まで
@@ -816,6 +842,7 @@
 
         function stop() {
           running = false;
+          if (qdTourStop === stop) qdTourStop = null;   // 【追加 0.471】
           if (raf) cancelAnimationFrame(raf);
           raf = 0;
           if (restoreTimer) clearTimeout(restoreTimer);   // 【追加 0.438】
@@ -892,5 +919,62 @@
         if (reduce) { draw(); return; }
         start();
         // 【変更 0.285】0.271〜0.284 にあった、クリックで巡るのを止める・続ける動き (ss の click) は外した
+      }
+      // =================================================================================================
+      // 【追加 0.471】起動画面の背景を選ぶ (作者の依頼)。「マンデルブロ集合の名所巡り」(既定)・「シャボン玉」・「単色」
+      // (地の墨色だけ) から、右上の札の隣の「背景」の欄で選ぶ。選んだものは localStorage (キー qd-sky) に覚え、次に開いたときも使う。
+      // 名所巡りを選んでも WebGL で描けないときは、0.470 までと同じくシャボン玉になる。
+      // JavaScript を切っているときは「背景」を出さない (HTML では hidden にしてある)。
+      // =================================================================================================
+      const QdSky = {
+        KEY: 'qd-sky',
+        BGS: ['tour', 'bubbles', 'plain'],
+        bg: 'tour',
+        load() {
+          let v = null;
+          try { v = JSON.parse(localStorage.getItem(QdSky.KEY) || 'null'); } catch (e) {}
+          if (v && typeof v === 'object') {
+            if (QdSky.BGS.indexOf(v.bg) >= 0) QdSky.bg = v.bg;
+          }
+        },
+        save() {
+          try { localStorage.setItem(QdSky.KEY, JSON.stringify({ bg: QdSky.bg })); } catch (e) {}
+        }
+      };
+      // 選んだ背景で描き直す (今の背景を止めてから始める)
+      function qdApplySky() {
+        qdStopTour();
+        qdStopBubbles();
+        const ss = document.getElementById('start-screen');
+        if (!ss || ss.style.display === 'none') return;
+        if (QdSky.bg === 'tour') qdStartTour();
+        else if (QdSky.bg === 'bubbles') qdStartBubbles();
+      }
+      (function () {
+        QdSky.load();
+        const set = /** @type {HTMLDetailsElement | null} */ (document.getElementById('qd-skyset'));
+        const bgSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('qd-sky-bg'));
+        if (set && bgSel) {
+          set.hidden = false;
+          bgSel.value = QdSky.bg;
+          bgSel.addEventListener('change', function () {
+            if (QdSky.BGS.indexOf(bgSel.value) < 0) return;
+            QdSky.bg = bgSel.value;
+            QdSky.save();
+            qdApplySky();
+          });
+          // 開いた欄は、外をクリックしたとき・Esc で閉じる
+          document.addEventListener('click', function (e) {
+            if (set.open && !set.contains(/** @type {Node} */ (e.target))) set.open = false;
+          });
+          set.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && set.open) {
+              set.open = false;
+              const sm = set.querySelector('summary');
+              if (sm) sm.focus();
+            }
+          });
+        }
+        qdApplySky();
       })();
     

@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.471 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.471 での変更点 (起動画面の背景を選べるようにした。0.470 が土台。作者の依頼)
+   ・起動画面の右上 (版番号の札の隣) に「背景の設定」の丸い札を置き、押すと開く欄で、背景を「マンデルブロ集合の名所巡り」(既定)・
+     「シャボン玉」・「単色」(地の墨色だけ) から選べるようにした。選ぶとすぐに替わり、選んだものは localStorage (キー qd-sky) に
+     覚えて、次に開いたときも使う。欄は、外をクリックするか Esc で閉じる。
+   ・名所巡りを選んでも WebGL で描けないとき・途中で失われて戻らないときは、0.470 までと同じくシャボン玉になる。
+   ・中の作り: 名所巡りをすぐ動かす関数 (IIFE) から qdStartTour・qdStopTour にし、シャボン玉にも qdStopBubbles を足して、
+     止めてからもう一度始められるようにした (起動画面に付けたクリックなどの受け手も、止めるときに外す)。選んだ背景で描き直すのは qdApplySky。
+   ・JavaScript を切っているときは、背景の設定の札を出さない (HTML では hidden)。
+
+================================================================================
  Qolédé 0.470 (電子成果品/電子納品物ビューワ)
 
  ■ 0.470 での変更点 (起動画面の背景の名所巡りに名所を足した。0.460 が土台 (0.464 の上に載せ直した)。作者の依頼)
@@ -1804,7 +1816,7 @@
          だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.470</title>
+    <title>Qolédé 0.471</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

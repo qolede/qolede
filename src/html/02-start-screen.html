@@ -90,6 +90,19 @@
             <li><a href="#qd-keys">キーボード操作</a></li>
           </ul>
           <span class="qd-ver" id="app-version" title="版番号">0.000</span>
+          <!-- 【追加 0.471】背景の設定 (名所巡り・シャボン玉・単色)。JavaScript が hidden を外す (切っているときは出さない) -->
+          <details class="qd-skyset" id="qd-skyset" hidden>
+            <summary title="背景の設定" aria-label="背景の設定"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg></summary>
+            <div class="qd-skyset-panel">
+              <label class="qd-skyset-row">背景
+                <select id="qd-sky-bg">
+                  <option value="tour">マンデルブロ集合の名所巡り</option>
+                  <option value="bubbles">シャボン玉</option>
+                  <option value="plain">単色</option>
+                </select>
+              </label>
+            </div>
+          </details>
         </nav>
 
         <div class="qd-hero-body">

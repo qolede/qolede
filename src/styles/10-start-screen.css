@@ -305,6 +305,73 @@
         white-space: nowrap;
       }
 
+      /* 【追加 0.471】背景の設定 (版番号の札の隣)。押すと下に欄が開く */
+      #start-screen .qd-skyset {
+        position: relative;
+      }
+
+      #start-screen .qd-skyset[hidden] {
+        display: none;
+      }
+
+      #start-screen .qd-skyset > summary {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border: 1px solid var(--qd-text-edge, rgba(255, 255, 255, 0.8));   /* 版番号の札と同じ (70-polish の色の札) */
+        border-radius: 999px;
+        cursor: pointer;
+        list-style: none;
+      }
+
+      #start-screen .qd-skyset > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      #start-screen .qd-skyset > summary:hover,
+      #start-screen .qd-skyset[open] > summary {
+        background: var(--qd-soft-bg, rgba(255, 255, 255, 0.06));
+      }
+
+      #start-screen .qd-skyset > summary svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      #start-screen .qd-skyset-panel {
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        z-index: 2;
+        display: grid;
+        gap: 10px;
+        min-width: 260px;
+        padding: 14px 16px;
+        border: 1px solid var(--qd-line, rgba(255, 255, 255, 0.14));
+        border-radius: 12px;
+        background: var(--qd-card, rgba(25, 24, 35, 0.9));
+        color: var(--qd-text, #fff);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        font-size: 13px;
+      }
+
+      #start-screen .qd-skyset-row {
+        display: grid;
+        gap: 4px;
+      }
+
+      #start-screen .qd-skyset select {
+        width: 100%;
+        padding: 4px 6px;
+        border: 1px solid var(--qd-soft-line, rgba(255, 255, 255, 0.4));
+        border-radius: 6px;
+        background: var(--qd-ink, #0f0e17);
+        color: var(--qd-text, #fff);
+        font: inherit;
+      }
+
       /* 幅が足りなければ、案内のリンクは出さない (下へ進めば同じ順に並ぶ) */
       @media (max-width: 760px) {
         #start-screen .qd-links {
