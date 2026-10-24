@@ -4,6 +4,7 @@ export * from './01-cad-renderer';
 export * from './02-file-rec';      // 【追加 0.408】型と fileOf
 export * from './02-app-state';
 export * from './03-thumbnails';
+export * from './03-md-render';    // 【追加 0.443】MdRender (0.442 までは 03-thumbnails)
 export * from './04-record-table';
 export * from './05-pdf-view';
 export * from './06-ooxml-lib';     // 【追加 0.410】0.409 で 06-preview から分けたもの

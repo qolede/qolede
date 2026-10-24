@@ -5,6 +5,7 @@ import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-sta
 import { fileOf } from './02-file-rec';
 import { OoxmlLib } from './06-ooxml-lib';
 import { TextView } from './06-text-view';
+import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { Svgz } from './15-file-info';
 import { Gallery } from './17-image-gallery';
@@ -15,8 +16,6 @@ export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileInd
 export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null };
 /** 文字の縮小画像に描く 1 行 */
 interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
-/** markdown-it の規則が受け取るもの (markdown-it には型の宣言が無いので any) */
-type MdRule = (tokens: any[], i: number, opts: any, env: any, self: any) => string;
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
 // canvas は width/height を 0 にした時点で backing store が捨てられる。
@@ -218,142 +217,6 @@ export async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: nu
   }
 }
 // -------------------------------------------------------------------------------------------------
-// =================================================================================================
-// 【追加 0.183】Markdown を整形して表示する (md・markdown)
-//
-// 【変更 0.189】自前の読み取りをやめ、同梱の markdown-it (0.278 から 14.3.3。id="qd-markdown-it") で HTML にする。
-//   CommonMark に沿い、表・取り消し線・チェック付き箇条書き・脚注・参照リンク・文字参照にも対応。
-//   日本語の強調 (**「重要」**です) は markdown-it-cj-friendly で正しく太字にする。
-//   自前の版は "[a](" の繰り返しなどで長さの 2 乗の時間がかかり、画面が固まることがあった。
-// 文書の中の HTML はそのまま文字として出す (<br> だけは改行にする)。スクリプトは動かない。
-// リンクは http・https・mailto だけを新しいタブで開く。画像は読み込まず、代わりの文字を出す。
-// =================================================================================================
-export const MdRender = {
-  esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
-  HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
-  OK_URL: /^(https?:|mailto:)/i,
-  md: null as any,   // markdown-it の部品 (型の宣言が無い)
-  // markdown-it を一度だけ用意する (src/common/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
-  engine() {
-    if (MdRender.md) return MdRender.md;
-    const lib = window.QdMarkdownIt;
-    if (!lib || !lib.MarkdownIt) throw new Error('markdown-it が読み込まれていません');
-    const md = new lib.MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false });
-    md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });   // http://・https://・mailto: の付いたものだけ
-    // URL のすぐ後に和文の句読点・括弧が続くとき (https://example.jp/a。参照)、そこで URL を切る。
-    // linkify-it 5 は「。」「、」「（」なども URL の一部とみなすため。
-    const CUT = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
-    const cut = (m: any) => {
-      const k = m ? m.raw.search(CUT) : -1;
-      if (k > 0) { m.raw = m.raw.slice(0, k); m.text = m.raw; m.url = m.url.slice(0, m.url.length - (m.lastIndex - m.index - k)); m.lastIndex = m.index + k; }
-      return m;
-    };
-    const atStart = md.linkify.matchAtStart.bind(md.linkify);
-    md.linkify.matchAtStart = (text: string) => cut(atStart(text));
-    const matchAll = md.linkify.match.bind(md.linkify);
-    md.linkify.match = (text: string) => { const r = matchAll(text); return r && r.map(cut); };
-    md.use(lib.cjFriendly).use(lib.taskLists).use(lib.footnote);
-    // リンク・画像の行き先: http・https・mailto だけ通す (画像は下で代わりの文字にする。data: も描かない)
-    md.validateLink = (url: string) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim());
-    const esc = md.utils.escapeHtml;
-    const r = md.renderer.rules;
-    r.image = ((tokens, i, opts, env, self) => {
-      const tok = tokens[i];
-      const src = tok.attrGet('src') || '';
-      const alt = self.renderInlineAsText(tok.children || [], opts, env);
-      return '<span class="md-img" title="画像は表示しません: ' + esc(src.slice(0, 300)) + '">🖼 ' + esc(alt || src.slice(0, 300)) + '</span>';
-    }) as MdRule;
-    r.link_open = ((tokens, i, opts, env, self) => {
-      const tok = tokens[i];
-      const href = tok.attrGet('href') || '';
-      if (/^data:/i.test(href)) { tok.attrs = [['class', 'md-link']]; return '<span class="md-link">'; }
-      tok.attrSet('target', '_blank');
-      tok.attrSet('rel', 'noopener noreferrer');
-      tok.attrSet('title', md.normalizeLinkText(href));
-      return self.renderToken(tokens, i, opts);
-    }) as MdRule;
-    r.link_close = ((tokens, i, opts, env, self) => {
-      for (let k = i - 1; k >= 0; k--) {
-        if (tokens[k].type === 'link_open' && tokens[k].level === tokens[i].level) return tokens[k].attrGet('class') === 'md-link' ? '</span>' : '</a>';
-      }
-      return '</a>';
-    }) as MdRule;
-    const fence = (tokens: any[], i: number) => '<pre class="md-code"><code>' + esc(tokens[i].content.replace(/\n$/, '')) + '</code></pre>\n';
-    r.fence = fence;
-    r.code_block = fence;
-    r.table_open = () => '<div class="md-table"><table>\n';
-    r.table_close = () => '</table></div>\n';
-    // 文書の中の <br> だけは改行にする (表の中の改行によく使われる。他の HTML は文字のまま)
-    md.inline.ruler.before('autolink', 'qd_br', (state: any, silent: boolean) => {
-      if (state.src.charCodeAt(state.pos) !== 0x3C) return false;
-      const m = /^<br\s*\/?>/i.exec(state.src.slice(state.pos, state.pos + 8));
-      if (!m) return false;
-      if (!silent) state.push('hardbreak', 'br', 0);
-      state.pos += m[0].length;
-      return true;
-    });
-    // 【変更 0.200】HTML のコメント (<!-- … -->) は出さない。0.199 までは解析の前に文書全体から
-    // 正規表現で消していたため、コードの塊やインラインコードの中のコメント (HTML・XML の説明の
-    // コード例) まで消えていた (コードレビュー_0193・0199)。markdown-it の規則にすると、コードは
-    // 先に切り出されるので中には届かない。
-    //   ブロック: 行頭 (字下げ 3 文字まで) の <!-- から --> までの塊。--> の後ろに文が続くなら段落として扱う。
-    //   閉じの無い <!-- は文字のまま出す。
-    //   インライン: 文中の <!-- … -->。
-    // 【変更 0.209】閉じの --> を探した結果を覚えておく。閉じの無い <!-- が何万も並ぶと、
-    // そのたびに文書の終わりまで探し直して、200 KB の文書で 40 秒ほど固まっていた。
-    //   ある位置から探して無ければ、それより後ろから探しても無い。
-    //   ある位置から探して c で見つかれば、その位置と c のあいだから探しても c。
-    const closeAt = (state: any, from: number) => {
-      const k = state.__qdClose || (state.__qdClose = { none: Infinity, from: -1, at: -1 });
-      if (from >= k.none) return -1;
-      if (from >= k.from && from <= k.at) return k.at;
-      const c = state.src.indexOf('-->', from);
-      if (c < 0) k.none = Math.min(k.none, from); else { k.from = from; k.at = c; }
-      return c;
-    };
-    md.block.ruler.before('paragraph', 'qd_comment', (state: any, start: number, end: number, silent: boolean) => {
-      const pos = state.bMarks[start] + state.tShift[start];
-      if (state.sCount[start] - state.blkIndent >= 4) return false;
-      if (state.src.slice(pos, pos + 4) !== '<!--') return false;
-      const close = closeAt(state, pos + 4);
-      if (close < 0) return false;   // 閉じが無ければ文字のまま出す (0.199 までと同じ)
-      let line = start;
-      while (line < end - 1 && state.eMarks[line] < close + 3) line++;
-      if (state.eMarks[line] < close + 3) return false;   // この塊 (引用・箇条書きの中など) の外で閉じている
-      if (state.src.slice(close + 3, state.eMarks[line]).trim()) return false;
-      if (silent) return true;
-      state.line = line + 1;
-      return true;
-    }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
-    md.inline.ruler.before('autolink', 'qd_comment', (state: any) => {
-      if (state.src.charCodeAt(state.pos) !== 0x3C || state.src.slice(state.pos, state.pos + 4) !== '<!--') return false;
-      const e = closeAt(state, state.pos + 4);
-      if (e < 0) return false;
-      state.pos = e + 3;
-      return true;
-    });
-    MdRender.md = md;
-    return md;
-  },
-  render(text: string) {
-    let src = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');   // コメントは engine() の規則で消す (0.200)
-    let head = '';
-    // 先頭の --- で囲んだ設定 (YAML) は、コードの塊として出す
-    const lines = src.split('\n', 82);
-    if (/^---\s*$/.test(lines[0] || '')) {
-      const k = lines.findIndex((l, i) => i > 0 && i < 80 && /^(---|\.\.\.)\s*$/.test(l));
-      if (k > 0) {
-        head = '<pre class="md-code md-front"><code>' + MdRender.esc(lines.slice(1, k).join('\n')) + '</code></pre>';
-        let p = 0;
-        for (let n = 0; n <= k; n++) p = src.indexOf('\n', p) + 1;
-        src = p > 0 ? src.slice(p) : '';
-      }
-    }
-    // 脚注の id が画面の他の部品と重ならないよう、文書ごとの印を付ける
-    return head + MdRender.engine().render(src, { docId: 'qdmd' + (++MdRender.seq) });
-  },
-  seq: 0
-};
 // =================================================================================================
 // 【追加 0.183】文字ファイルの縮小画像 (ギャラリー)
 //

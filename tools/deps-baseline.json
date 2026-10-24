@@ -41,7 +41,6 @@
     "app/06-preview.ts -> app/18-nav-status.ts",
     "app/06-preview.ts -> app/21-print.ts",
     "app/06-text-view.ts -> app/00-prelude.ts",
-    "app/06-text-view.ts -> app/03-thumbnails.ts",
     "app/06-text-view.ts -> app/05-pdf-view.ts",
     "app/06-text-view.ts -> app/06-office-view.ts",
     "app/06-text-view.ts -> app/18-nav-status.ts",

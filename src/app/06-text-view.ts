@@ -2,7 +2,7 @@ import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 
 import { escapeHtml, pageEl, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
-import { MdRender } from './03-thumbnails';
+import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 までは 03-thumbnails から
 import { isPreviewStale } from './05-pdf-view';
 import { updateNavState } from './18-nav-status';
 import { DataTree } from './24-data-tree';

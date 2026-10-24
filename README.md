@@ -65,6 +65,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 02-file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
 | 02-app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
 | 03-thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
+| 03-md-render | Markdown を HTML にする (MdRender)。主表示と縮小画像が使う。0.443 から |
 | 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
 | 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
 | 06-preview | 表示の振り分け (PreviewStrategies) |
