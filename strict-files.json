@@ -88,6 +88,8 @@
     "src/office-core/19-dib.ts",
     "src/app/03-md-render.ts",
     "src/app/00-view-prefs.ts",
-    "src/app/06-unsupported.ts"
+    "src/app/06-unsupported.ts",
+    "src/cad-engine/02-sxf-constants.ts",
+    "src/cad-engine/03-p21-text.ts"
   ]
 }

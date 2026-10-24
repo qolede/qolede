@@ -1,6 +1,6 @@
 import { CadCircle, CadEntity, CadHatch, CadLine, CadPolyline, Point2D } from './00-model';
-import { SxfConstants } from './02-sxf';
-import { P21Ap202Parser, P21Reader } from './03-p21';
+import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
+import { p21RefList, p21Unquote } from './03-p21-text';   // 【変更 0.446】0.445 までは P21Reader・P21Ap202Parser (03-p21) から
 // =================================================================================================
 // =================================================================================================
 /**
@@ -28,7 +28,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     } else if (n === "externally_defined_hatch_feature" && ps.length >= 6) {
       const boundaries = this.extractBoundaries(ps, 5, entityMap);
       if (boundaries.length) {
-        const pattern = P21Reader.unquote(ps[4]);
+        const pattern = p21Unquote(ps[4]);
         const angle = SxfHatchParser.resolvePredefHatchAngle(pattern);
         return new CadHatch(boundaries, CadHatch.HatchType.PREDEFINED, pattern, angle, 5.0, SxfConstants.propsForEntity(parseInt(ps[0]), parseInt(ps[1]), parseInt(ps[2]), parseInt(ps[3]), layerNames, userColors));
       }
@@ -82,7 +82,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
       return [];
     };
     if (refIdx < ps.length && ps[refIdx].startsWith("(")) {
-      for (const ref of P21Ap202Parser.parseRefList(ps[refIdx])) {
+      for (const ref of p21RefList(ps[refIdx])) {
         const pts = getPts(entityMap.get(ref));
         if (pts.length) boundaries.push(pts);
       }

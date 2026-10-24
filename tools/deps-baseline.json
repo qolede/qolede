@@ -99,10 +99,6 @@
     "app/21-print.ts -> app/06-office-view.ts",
     "app/21-print.ts -> app/06-text-view.ts",
     "app/21-print.ts -> app/14-pdf-meta-auth.ts",
-    "app/21-print.ts -> app/16-layers-pages.ts",
-    "cad-engine/02-sxf.ts -> cad-engine/04-sxf-hatch.ts",
-    "cad-engine/03-p21.ts -> cad-engine/02-sxf.ts",
-    "cad-engine/04-sxf-hatch.ts -> cad-engine/02-sxf.ts",
-    "cad-engine/04-sxf-hatch.ts -> cad-engine/03-p21.ts"
+    "app/21-print.ts -> app/16-layers-pages.ts"
   ]
 }

@@ -2,7 +2,9 @@
 export * from './00-model';
 export * from './01-post-process';
 export * from './02-sxf';
+export * from './02-sxf-constants';   // 【追加 0.446】SxfConstants (0.445 までは 02-sxf)
 export * from './03-p21';
+export * from './03-p21-text';        // 【追加 0.446】P21 の値の文字の読み方
 export * from './04-sxf-hatch';
 export * from './05-dxf';
 export * from './06-dwg';

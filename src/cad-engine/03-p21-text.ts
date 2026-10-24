@@ -1,0 +1,51 @@
+// 【追加 0.446】P21 (STEP) の値の文字の読み方: 引用符を外す・\X2\ などの符号を戻す・参照の並び (#1,#2) を数にする。
+// P21 の読み取り (03-p21) と SXF のハッチ (04-sxf-hatch) が使う。0.445 までは P21Reader・P21Ap202Parser の中にあり、
+// ハッチはこのために P21 の読み取りを丸ごと読んでいた。中身は変えずに移した (P21Reader などには渡す口を残した)。
+export function p21StripQuotes(s: string) {
+  s = s.trim();
+  if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
+  return s;
+}
+export function p21Unquote(s: string) {
+  return p21DecodeStepString(p21StripQuotes(s));
+}
+export function p21DecodeStepString(s: string) {
+  if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
+  let sb = '';
+  let i = 0;
+  while (i < s.length) {
+    if (i === 0 && s.startsWith("\\'") && s.endsWith("\\'") && s.length >= 4) {
+      s = s.slice(2, -2);
+      continue;
+    }
+    if (s.startsWith("\\X2\\", i)) {
+      let end = s.indexOf("\\X0\\", i + 4);
+      if (end < 0) {
+        sb += s.substring(i);
+        break;
+      }
+      let hex = s.substring(i + 4, end);
+      for (let j = 0; j + 3 < hex.length; j += 4) {
+        // 【修正 0.185】16 進でない値は文字として残す (例外でファイル全体の読み込みが止まっていた)
+        const hx = hex.substring(j, j + 4);
+        sb += /^[0-9A-Fa-f]{4}$/.test(hx) ? String.fromCodePoint(parseInt(hx, 16)) : hx;
+      }
+      i = end + 4;
+    } else if (s.startsWith("\\X\\", i) && i + 5 <= s.length && /^[0-9A-Fa-f]{2}$/.test(s.substring(i + 3, i + 5))) {
+      sb += String.fromCharCode(parseInt(s.substring(i + 3, i + 5), 16));
+      i += 5;
+    } else if (s.charAt(i) === "'" && i + 1 < s.length && s.charAt(i + 1) === "'") {
+      sb += "'";
+      i += 2;
+    } else {
+      sb += s.charAt(i);
+      i++;
+    }
+  }
+  return sb;
+}
+export function p21RefList(s: string): number[] {
+  s = s.trim();
+  if (s.startsWith("(")) s = s.slice(1, -1);
+  return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !isNaN(p));
+}

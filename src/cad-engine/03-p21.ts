@@ -1,6 +1,8 @@
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadEntity, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
-import { SxfConstants, SxfFeatureParser } from './02-sxf';
+import { SxfFeatureParser } from './02-sxf';
+import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
+import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote } from './03-p21-text';
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**
@@ -281,51 +283,12 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  static stripQuotes(s: string) {
-    s = s.trim();
-    if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
-    return s;
-  }
+  // 【変更 0.446】stripQuotes・unquote・decodeStepString の中身は 03-p21-text.ts へ移した (渡す口)
+  static stripQuotes(s: string) { return p21StripQuotes(s); }
   // -------------------------------------------------------------------------------------------------
-  static unquote(s: string) {
-    return this.decodeStepString(this.stripQuotes(s));
-  }
+  static unquote(s: string) { return p21Unquote(s); }
   // -------------------------------------------------------------------------------------------------
-  static decodeStepString(s: string) {
-    if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
-    let sb = '';
-    let i = 0;
-    while (i < s.length) {
-      if (i === 0 && s.startsWith("\\'") && s.endsWith("\\'") && s.length >= 4) {
-        s = s.slice(2, -2);
-        continue;
-      }
-      if (s.startsWith("\\X2\\", i)) {
-        let end = s.indexOf("\\X0\\", i + 4);
-        if (end < 0) {
-          sb += s.substring(i);
-          break;
-        }
-        let hex = s.substring(i + 4, end);
-        for (let j = 0; j + 3 < hex.length; j += 4) {
-          // 【修正 0.185】16 進でない値は文字として残す (例外でファイル全体の読み込みが止まっていた)
-          const hx = hex.substring(j, j + 4);
-          sb += /^[0-9A-Fa-f]{4}$/.test(hx) ? String.fromCodePoint(parseInt(hx, 16)) : hx;
-        }
-        i = end + 4;
-      } else if (s.startsWith("\\X\\", i) && i + 5 <= s.length && /^[0-9A-Fa-f]{2}$/.test(s.substring(i + 3, i + 5))) {
-        sb += String.fromCharCode(parseInt(s.substring(i + 3, i + 5), 16));
-        i += 5;
-      } else if (s.charAt(i) === "'" && i + 1 < s.length && s.charAt(i + 1) === "'") {
-        sb += "'";
-        i += 2;
-      } else {
-        sb += s.charAt(i);
-        i++;
-      }
-    }
-    return sb;
-  }
+  static decodeStepString(s: string) { return p21DecodeStepString(s); }
 }
 // =================================================================================================
 // P21 AP202モード専用パーサー
@@ -947,11 +910,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return parseInt(s) || -1;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseRefList(s: string): number[] {
-    s = s.trim();
-    if (s.startsWith("(")) s = s.slice(1, -1);
-    return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !isNaN(p));
-  }
+  // 【変更 0.446】中身は 03-p21-text.ts へ移した (渡す口)
+  static parseRefList(s: string): number[] { return p21RefList(s); }
   // -------------------------------------------------------------------------------------------------
   static resolveCartesianPoint(ps: string[]) {
     if (ps.length < 2) return null;
