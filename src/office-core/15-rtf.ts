@@ -570,6 +570,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
         else if (st.dest === 'body') { const list = shapesOf(shapeEnd); if (list.length) { items.push({ shapes: list }); shapes += list.length; } }
         else if (shapeEnd.text) txbx.push(shapeEnd.text);
       }
+      // 【追加 0.420】文書の外の組 ({\rtf1 …}) が閉じたら終わり。ワードパッドは最後の } の後ろに NUL (0x00) を 1 つ書くので、
+      // 0.419 までは読み続けて本文の末尾に NUL を足し、縮小画像を作る SVG が XML として読めずにアイコンになっていた
+      if (!stack.length) break;
       lastR = null;
       groupHead = false;
       i++;
@@ -636,6 +639,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (st.dest === 'pict' && pict) { pictHex(c); i++; continue; }
     if (skip > 0) { skip--; i++; continue; }
     if (c === 0x09) { flush(); put('\t'); i++; continue; }
+    if (c < 0x20) { i++; continue; }   // 【追加 0.420】そのままの制御文字は本文の文字ではない (RTF の仕様)
     text(c);
     i++;
   }

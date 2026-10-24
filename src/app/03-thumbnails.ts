@@ -807,7 +807,8 @@ export const OfficeThumb = {
     clone.style.left = '0px';
     clone.style.top = '0px';
     clone.style.margin = '0px';
-    const xml = new XMLSerializer().serializeToString(clone);
+    // 【変更 0.420】XML に入れられない文字 (NUL などの制御文字) は外す。1 つでもあると SVG 全体が読めず、アイコンになっていた
+    const xml = new XMLSerializer().serializeToString(clone).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '');
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' +
       '<foreignObject x="0" y="0" width="100%" height="100%">' +
       '<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:' + w + 'px;height:' + h +
