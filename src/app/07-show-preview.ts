@@ -5,7 +5,8 @@ import { fileOf } from './02-file-rec';
 import { updateHistoryButtons, updateNavState } from './18-nav-status';
 import { processThumbQueue } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
-import { PreviewStrategies, showUnsupported } from './06-preview';
+import { PreviewStrategies } from './06-preview';
+import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { normRefName, refIndexOf } from './12-navigation-refs';

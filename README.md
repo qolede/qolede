@@ -70,6 +70,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
 | 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
 | 06-preview | 表示の振り分け (PreviewStrategies) |
+| 06-unsupported | 「表示できません」の案内 (showUnsupported)。0.445 から (0.444 までは 06-preview) |
 | 06-ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
 | 06-office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
 | 06-text-view | テキストの表示 (TextView)。0.409 から |

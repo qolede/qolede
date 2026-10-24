@@ -3,7 +3,7 @@ import { AppState, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
-import { showUnsupported } from './06-preview';
+import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { JtdSheetSource, OfficeSheetSource } from './06-office-view';
 import { TextView } from './06-text-view';
 import { decodeTiffPage } from './10-tiff';

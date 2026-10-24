@@ -8,7 +8,7 @@ import { FileInfo } from './15-file-info';
 import { PageBar } from './16-layers-pages';
 import { StatusBar } from './18-nav-status';
 import { OoxmlLib } from './06-ooxml-lib';
-import { showUnsupported } from './06-preview';
+import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {

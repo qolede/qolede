@@ -12,6 +12,7 @@ export * from './06-ooxml-lib';     // 【追加 0.410】0.409 で 06-preview �
 export * from './06-office-view';
 export * from './06-text-view';
 export * from './06-preview';
+export * from './06-unsupported';  // 【追加 0.445】showUnsupported (0.444 までは 06-preview)
 export * from './07-ref-strip';
 export * from './07-show-preview';   // 【追加 0.410】
 export * from './08-folder-scan';

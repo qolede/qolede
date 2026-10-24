@@ -15,12 +15,9 @@ import { StatusBar } from './18-nav-status';
 import { PrintUI } from './21-print';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
+import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
-export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。') {
-  pageEl('unsupported-main').textContent = message;
-  pageEl('view-unsupported').style.display = 'flex';
-}
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
 type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token: number) => Promise<void>;
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
