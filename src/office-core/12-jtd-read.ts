@@ -6,8 +6,9 @@ import type { Cfb } from './01-cfb';
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
 export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; }
-/** 一太郎のシート 1 枚 (bytes は 2 枚目から。1 枚目は根の /DocumentText) */
-export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; }
+/** 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
+ *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
+export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; }
 // 画像・図形・本文の字句の形は Jtd・JtdX (10-jtd・11-jtdx) が決めていて、まだ型を書いていないので any のまま受ける
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
   viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null) {   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
@@ -111,7 +112,60 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
 //   /ObjectSheets/DocSheet/DocItemInfo: +0 u32 項目数、各項目 = u32 番号、u32 文字数、名前、30 バイト。
 // どれもサンプル 2 文書で確かめた推測。形が合わなければ名前なし・1 枚目を表示に戻す。返り値: null (シートなし) か
 // { sheets: [{ name, bytes }] (bytes は 2 枚目から), active }
+// 【追加 0.460】/ObjectSheets/SheetInfo の並びのとおりに読む (一太郎文書ファイル解析フォルダの round63 の 6・7。SheetInfo のある 221 文書で
+// 名前・参照・格納庫が全部そろった)。0.459 までの読み方 (+36・+58・+62 の決まった位置、格納庫の名前の順、10 進の DOCS_nnnn) は
+// シートが 2 枚のときしか合わず、3 枚以上で開くシートを読み違え、名前と本文が入れ替わる文書・16 進の格納庫 (DOCS_000A) を落とす文書があった。
+//   SheetInfo: +0 LE32 シート数 N、+4 から 16 バイト × N (LE16 種類、LE16 参照の番号、12 バイトの 0)、A = 4 + 16N に LE32 開くシート
+//     (並びの何番目か)、A + 22 に LE32 根のシートの名前の字数 M、A + 26 から名前 (UTF-16LE)、最後に 8 バイト。
+//     種類 2 = 根のシート (1 つだけ)、0 = DocItemInfo の何番目の項目か、1 = OLE のシート (表示しない)。
+//   DocItemInfo: +0 LE32 項目数、項目ごとに LE32 (フラグの候補)、LE32 名前の字数 n、名前 (UTF-16LE)、30 バイト (先頭の LE32 が格納庫の番号。
+//     DOCS_ + 16 進 4 桁)。形が合わなければ null (下の今までの読み方に戻る)
+function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
+  const info = cfb.at('ObjectSheets', 'SheetInfo'), items = cfb.at('ObjectSheets', 'DocSheet', 'DocItemInfo');
+  if (!info || info.length < 4) return null;
+  const vi = new DataView(info.buffer, info.byteOffset, info.length);
+  const n = vi.getUint32(0, true), a = 4 + 16 * n;
+  if (n < 1 || n > 256 || a + 26 > info.length) return null;
+  const sel = vi.getUint32(a, true), m = vi.getUint32(a + 22, true);
+  if (m > 64 || a + 26 + 2 * m + 8 !== info.length) return null;
+  const utf16 = (b: Uint8Array, p: number, k: number) => new TextDecoder('utf-16le').decode(b.subarray(p, p + k * 2));
+  const rootName = utf16(info, a + 26, m).replace(/\0+$/, '');
+  const docItems: { name: string; id: number }[] = [];
+  if (items && items.length >= 4) {
+    const v = new DataView(items.buffer, items.byteOffset, items.length);
+    let p = 4;
+    for (let i = 0, cnt = v.getUint32(0, true); i < cnt; i++) {
+      if (p + 8 > items.length) return null;
+      const k = v.getUint32(p + 4, true), at = p + 8 + k * 2;
+      if (k > 64 || at + 30 > items.length) return null;
+      docItems.push({ name: utf16(items, p + 8, k).replace(/\0+$/, ''), id: v.getUint32(at, true) });
+      p = at + 30;
+    }
+    if (p !== items.length) return null;
+  }
+  const dirs = cfb.sub('ObjectSheets', 'DocSheet');
+  const sheets: JtdSheet[] = [];
+  let roots = 0;
+  for (let k = 0; k < n; k++) {
+    const type = vi.getUint16(4 + 16 * k, true), ref = vi.getUint16(6 + 16 * k, true);
+    if (type === 2) { roots++; sheets.push({ name: rootName || 'Sheet' + (k + 1), bytes: null, root: true }); }
+    else if (type === 0) {
+      const it = docItems[ref];
+      if (!it || it.id > 0xffff) return null;
+      const want = 'DOCS_' + it.id.toString(16).toUpperCase().padStart(4, '0');
+      const dir = dirs.find(d => d.toUpperCase() === want);
+      if (!dir) return null;
+      sheets.push({ name: it.name || 'Sheet' + (k + 1), dir, bytes: cfb.at('ObjectSheets', 'DocSheet', dir, 'DocumentText') || null });
+    } else if (type === 1) sheets.push({ name: 'Sheet' + (k + 1), bytes: null, ole: true });
+    else return null;
+  }
+  if (roots !== 1) return null;
+  return { sheets, active: sel < n ? sel : sheets.findIndex(s => s.root) };
+}
 export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
+  let byInfo: { sheets: JtdSheet[]; active: number } | null = null;
+  try { byInfo = sheetsByInfo(cfb); } catch (e) { byInfo = null; }
+  if (byInfo) return byInfo.sheets.length > 1 ? byInfo : null;
   const docs = cfb.sub('ObjectSheets', 'DocSheet').filter(n => /^DOCS_\d{4}$/.test(n)).sort()
     .filter(n => cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'));
   if (!docs.length) return null;
@@ -138,7 +192,7 @@ export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } 
       p += 8 + n * 2 + 30;
     }
   }
-  const sheets: JtdSheet[] = [{ name: rootName || 'Sheet1', bytes: null }];
+  const sheets: JtdSheet[] = [{ name: rootName || 'Sheet1', bytes: null, root: true }];
   docs.forEach((d, i) => sheets.push({ name: names[i] || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
   return { sheets, active };
 }

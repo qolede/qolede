@@ -93,7 +93,11 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       if (cfb.has('Workbook') || cfb.has('Book')) return sheetDoc('xls', readXls(cfb), props, urls, destroy);
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
-      if (cfb.has('DocumentText')) {   // 【変更 0.249】枠の文字も (0.252 埋め込みの画像も)
+      // 【変更 0.460】根に /DocumentText が無く、シート (/ObjectSheets/DocSheet/DOCS_nnnn) にだけ本文がある文書も一太郎として開く
+      // (1 枚目のシートが空。文書O2・文書O3・新旧差異・文書O4。
+      // 0.459 までは「ブックや文書がありません」と断り、縮小画像も作れなかった。一太郎文書ファイル解析フォルダの round62)
+      const rootText = cfb.has('DocumentText');
+      if (rootText || cfb.sub('ObjectSheets', 'DocSheet').some(n => /^DOCS_[0-9A-F]{4}$/i.test(n) && !!cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'))) {   // 【変更 0.249】枠の文字も (0.252 埋め込みの画像も)
         // 【変更 0.260】格納庫 (根、またはシートの /ObjectSheets/DocSheet/DOCS_nnnn) ごとに、埋め込みの画像・図形、
         // 画像の位置 (EmbeddingInfo・Frame)、枠の文字、用紙を読む (jtd.js の readEmbeds と同じ分け方)。
         // 0.259 は根のものだけを読んで 1 枚目のシートに出していた
@@ -115,13 +119,18 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
           };
         };
         const rp = partsOf();
-        const root = readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark);   // 【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
+        const root: JtdModel = rootText ? readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark)
+          : { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートには本文がありません (一太郎の文書でも空のシートです)。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } };   // 【変更 0.460】根に本文が無いときは空のシート。【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
         // 【追加 0.253】シート。読めないシートは空のシートとして並べる (ほかのシートは見られるように)
         let found = null;
         try { found = readJtdSheets(cfb); } catch (e) { console.warn('一太郎のシート:', e); found = null; }
-        if (!found) return jtdDoc(root, props, destroy, urls);
-        const sheets = found.sheets.map((x, i) => {
-          if (!i) return { name: x.name, model: root };
+        if (!found) { if (!rootText) throw new OfficeError('一太郎の文書として読めませんでした (本文がありません)。'); return jtdDoc(root, props, destroy, urls); }   // 【変更 0.460】
+        // 【変更 0.460】根のシートは x.root (並びの頭とは限らない)。本文の無いシート・OLE のシートは、そう書いた空のシートとして並べる
+        const empty = (why: string): JtdModel => ({ blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: [why], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } });
+        const sheets = found.sheets.map((x) => {
+          if (x.root) return { name: x.name, model: root };
+          if (x.ole) return { name: x.name, model: empty('このシートは OLE のシートで、表示に対応していません。') };
+          if (!x.bytes) return { name: x.name, model: empty('このシートには本文がありません (一太郎の文書でも空のシートです)。') };
           let m: JtdModel;
           try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir || ''); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark); }   // 【変更 0.260】シートの格納庫から
           catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (e && e.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }

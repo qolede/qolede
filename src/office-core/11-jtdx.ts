@@ -158,6 +158,7 @@ export const JtdX = (() => {
     const spans: { start: number; len: number; raw: JtdxRawStyle }[] = [];
     let state: JtdxRawStyle = new Map(), pos = 0;
     const push = (n: number) => {
+      n = Math.min(n, unitCount - pos);   // 【変更 0.460】本文の字数を越えない (round62。8 文書で、本文の書式の後ろに残るバイトを繰り返しの命令と取り違え、次のピースに重なる長い範囲を作っていた。見た目は変わらない)
       if (n <= 0) return;
       const last = spans[spans.length - 1];
       if (last && last.raw === state && last.start + last.len === offset + pos) last.len += n;
@@ -165,7 +166,7 @@ export const JtdX = (() => {
       pos += n;
     };
     let i = 0;
-    outer: while (i < b.length) {
+    outer: while (i < b.length && pos < unitCount) {
       const c = b[i];
       if (c === 0x00) {
         const n = be32(b, i + 1);

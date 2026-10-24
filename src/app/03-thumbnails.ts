@@ -593,6 +593,17 @@ export const OfficeThumb = {
         target = host; w = OfficeThumb.XLSX_W; h = OfficeThumb.XLSX_H;
       } else {
         host.classList.add('oc-word');
+        // 【追加 0.460】一太郎のシートのある文書で、開いたときのシートが空 (字・表・画像・図形・枠が無い) なら、空でない最初のシート
+        // (開いたときのシートの次から順に、最後まで行ったら頭から) で縮小画像を作る。0.459 までは 文書O1.jtd の縮小画像が
+        // 空のシート「空き」で白紙になっていた。文書の表示で開くシートは変えない
+        if (doc.format === 'jtd' && doc.sheets && doc.sheets.length > 1) {
+          const empty = () => { const s = doc.stats || {}; return !(s.chars || s.tables || s.images || s.vectors || s.boxes); };
+          if (empty()) {
+            const n = doc.sheets.length, from = doc.current;
+            for (let k = 1; k < n; k++) { doc.current = (from + k) % n; if (!empty()) break; }
+            if (empty()) doc.current = from;
+          }
+        }
         host.style.height = 'auto';
         host.style.width = '2400px';   // 用紙が縮まないよう、十分な幅を与える
         host.style.overflow = 'visible';
