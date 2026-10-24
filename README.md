@@ -60,7 +60,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | ファイル | 中身 |
 |---|---|
-| 00-prelude | トースト、表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ |
+| 00-prelude | ページの部品を引く (pageEl・must)、トースト、文字の置き換え。画面の部品を import しない |
+| 00-view-prefs | 表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ。0.444 から (0.443 までは 00-prelude) |
 | 01-cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
 | 02-file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
 | 02-app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |

@@ -1,4 +1,5 @@
-import { global, pageEl, safeSanitize, showToast, ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
+import { global, pageEl, safeSanitize, showToast } from './00-prelude';
+import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './18-nav-status';
 import { resetAppState } from './25-dataset-reset';
@@ -673,6 +674,8 @@ document.addEventListener('mouseup', () => {
 })();
 
 // ---- 20-touch-ui.js から ------------------------------------------------------------------------
+// 【追加 0.444】表示の色が変わったら、一覧に出ている CAD サムネイルも描き直す (0.443 までは ViewTheme.apply の中で直に呼んでいた)
+ViewTheme.onThemeChange = () => Gallery.rerenderThumbs(true);
 ViewTheme.init();
 WheelZoomDir.init();
 ToolbarSize.init();   // 【追加 0.172】

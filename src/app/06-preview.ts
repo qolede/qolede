@@ -1,4 +1,5 @@
-import { pageEl, showToast, ViewTheme } from './00-prelude';
+import { pageEl, showToast } from './00-prelude';
+import { ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';

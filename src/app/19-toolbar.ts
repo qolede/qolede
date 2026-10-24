@@ -1,4 +1,5 @@
-import { pageEl, ToolbarSize, ViewTheme, WheelZoomDir } from './00-prelude';
+import { pageEl } from './00-prelude';
+import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { TreeMode } from './09-class-tree';
 import { navNext, navPrev } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';

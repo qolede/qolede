@@ -86,6 +86,7 @@
     "src/office-core/17-units.ts",
     "src/office-core/17-word-model.ts",
     "src/office-core/19-dib.ts",
-    "src/app/03-md-render.ts"
+    "src/app/03-md-render.ts",
+    "src/app/00-view-prefs.ts"
   ]
 }

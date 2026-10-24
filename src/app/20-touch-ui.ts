@@ -1,4 +1,5 @@
-import { escapeHtml, pageEl, ToolbarSize } from './00-prelude';
+import { escapeHtml, pageEl } from './00-prelude';
+import { ToolbarSize } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
