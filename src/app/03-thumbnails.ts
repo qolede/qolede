@@ -776,7 +776,8 @@ export const OfficeThumb = {
     'text-decoration-line', 'text-decoration-style', 'overflow', 'transform', 'transform-origin',
     'writing-mode', 'opacity', 'z-index', 'float', 'clear', 'flex-direction', 'flex-wrap',
     'justify-content', 'align-items', 'gap', 'list-style-type', 'object-fit',
-    'fill', 'stroke'],   // 【追加 0.400】SVG の線の色 (一太郎の罫線は .jtd-rules の stroke を受け継ぐので、class を外すと線が見えなくなっていた)
+    'fill', 'stroke',   // 【追加 0.400】SVG の線の色 (一太郎の罫線は .jtd-rules の stroke を受け継ぐので、class を外すと線が見えなくなっていた)
+    'isolation'],   // 【追加 0.423】用紙 (.ofd-page) の isolation。無いと RTF の「文字の背面」の図形 (z-index: -1) が用紙の白の下に潜って消えていた
   async snapshot(el: HTMLElement, w: number, h: number, px: number) {
     const clone = el.cloneNode(true) as HTMLElement;
     const src: Element[] = [el, ...el.querySelectorAll('*')];

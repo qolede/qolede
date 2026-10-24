@@ -140,7 +140,18 @@ export function drawShape(s: DocShape, para: HTMLElement, page: HTMLElement, mar
   const cellX = cell ? parseFloat(cell.dataset.x || '0') || 0 : 0;
   const fromCell = !!cell && s.inCell && s.bx !== 'page';
   const x0 = inPara ? (fromCell ? 0 : -cellX - (s.bx === 'page' ? marginPx.l : 0)) - indL : (s.bx === 'page' ? 0 : marginPx.l);
-  const y0 = inPara ? 0 : (s.by === 'page' ? 0 : marginPx.t);
+  // 【追加 0.423】用紙・余白から測る図形は、段落のある「ページ」の高さまで下げる。renderDoc は高さでは改ページしないので、
+  //   Word が自分で改ページした文書では 1 つの用紙が何ページ分にも伸び、0.417〜0.421 では 2 ページ目以降の段落の図形も
+  //   1 ページ目の上に出ていた。段落の上端が用紙 1 枚の高さ (minHeight) の何枚分の所にあるかで数える (原本の改ページの位置とは
+  //   少しずれる)。表のセルの中の段落は、表を組み終えるまで用紙に入っていないので 0 枚目のまま
+  let pageTop = 0;
+  if (!inPara && para.isConnected && page.contains(para)) {
+    let top = 0;
+    for (let e: HTMLElement | null = para; e && e !== page; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
+    const pgH = parseFloat(page.style.minHeight) || 0;
+    if (pgH > 0 && top > 0) pageTop = Math.floor(top / pgH) * pgH;
+  }
+  const y0 = inPara ? 0 : pageTop + (s.by === 'page' ? 0 : marginPx.t);
   const L = x0 + twPx(s.x), T = y0 + twPx(s.y), W = Math.max(1, twPx(s.w)), H = Math.max(1, twPx(s.h));
   const box = h('div', 'ofd-shape');
   box.style.cssText = `left:${L.toFixed(2)}px;top:${T.toFixed(2)}px;width:${W.toFixed(2)}px;height:${H.toFixed(2)}px;z-index:${s.behind ? -1 : 2}`;
