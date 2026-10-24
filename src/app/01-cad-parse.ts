@@ -146,6 +146,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     // 【修正 0.103】Workerからの構造化複製で fitW が失われないよう明示的に復元する。
     if (isFinite(e.fitW) && e.fitW > 0) rt.fitW = e.fitW;
     if (isFinite(e.fitSp) && e.fitSp !== 0) rt.fitSp = e.fitSp;
+    if (e.literal) rt.literal = true;   // 【追加 0.475】
     return rt;
   }
   if (e.txt !== undefined && e.refW !== undefined) return new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);

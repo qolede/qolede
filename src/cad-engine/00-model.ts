@@ -1114,6 +1114,8 @@ export class CadText extends CadEntity {
   declare va: number;
   declare alignPt: Point2D | null;
   declare isVert: boolean;
+  // 【追加 0.475】SXF・JWW の文字 (DXF の MTEXT の書式を持たない)。plainText で書式の除去をしない
+  declare literal?: boolean;
   constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D | null, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;
@@ -1178,6 +1180,9 @@ export class CadText extends CadEntity {
    */
   plainText() {
     if (!this.txt) return "";
+    // 【修正 0.475】SXF・JWW の文字 (literal) には書式の除去をかけない。0.474 までは「{1}のように{番号}」(見本の
+    // 天空率表.p21) の { } が消え、「C:\Plan」の \P が改行になった。%%d などの置き換えは今までどおり
+    if (this.literal) return decodeCadTextCodes(this.txt.trim());
     const out = this.txt
       .replace(/\\P/g, "\n")
       .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "")

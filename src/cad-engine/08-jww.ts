@@ -283,7 +283,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     let paperLayouts: PaperLayout[] = [];
     if (paperW > 0 && paperH > 0 && entities.length > 0) {
       paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
-      entities = []; // All entities mapped to pages
+      // 【修正 0.475】用紙が 1 枚もできなかったときは、図形をモデル空間に残す。0.474 までは用紙 0 枚・図形 0 件になり、
+      // 何も描かれなかった (中身が用紙の 1.1 倍を超え、仕切り線が無く、どの升目も用紙の 1 割に届かないとき)
+      if (paperLayouts.length) entities = []; // All entities mapped to pages
     }
     const header = new CadHeader({
       "$JWWVERSION": String(version),
@@ -432,7 +434,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     let h = sizeY;
     if (h <= 0) h = Math.abs(sizeX);
     if (h <= 0) h = 2.5;
-    return new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p);
+    return Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
   }
   // -------------------------------------------------------------------------------------------------
   static parseCDataEnko(reader: JwwBinaryReader, version: number) {
@@ -632,6 +634,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           t.ha, t.va, t.alignPt, !!t.isVert, t._props);
         if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
         if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
+        if (t.literal) nt.literal = true;   // 【追加 0.475】
         entities[i] = nt;
       }
     }
@@ -768,6 +771,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const jMin = Math.floor((minY + paperH / 2) / paperH),
       jMax = Math.floor((maxY + paperH / 2 - 0.001) / paperH);
     const lays = [];
+    // 【追加 0.475】升目が多すぎるとき (遠く離れた図形が 1 つあるなど) は割り付けない (呼び出し側がモデル空間に残す)。
+    // 0.474 までは升目の数 (離れた距離の 2 乗) × 図形の数だけ調べ、(1e6, 1e6) の線 1 本で 1 分を超えた
+    if (!((iMax - iMin + 1) * (jMax - jMin + 1) <= 400)) return [];
     for (let j = jMax; j >= jMin; j--) {
       for (let i = iMin; i <= iMax; i++) {
         const pMinX = i * paperW - paperW / 2,

@@ -440,7 +440,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const pts = this.parseRefList(inst.params[1]).map(ref => points.get(ref)).filter(p => p);
         if (pts.length >= 2) polylineGeoms.set(inst.id, pts);
       } else if (inst.name === "COMPOSITE_CURVE_SEGMENT" && inst.params.length >= 3) {
-        compositeSegments.set(inst.id, this.parseRef(inst.params[2]));
+        // 【変更 0.475】向き (same_sense) も持つ。.F. の区間は、元の曲線を逆にたどる
+        compositeSegments.set(inst.id, { ref: this.parseRef(inst.params[2]), same: String(inst.params[1]).trim().toUpperCase() !== '.F.' });
       } else if (inst.name === "COMPOSITE_CURVE" && inst.params.length >= 2) {
         compositeCurves.set(inst.id, this.parseRefList(inst.params[1]));
       } else if (inst.name === "SYMBOL_TARGET" && inst.params.length >= 4) {
@@ -514,7 +515,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
               saDeg = eaDeg;
               eaDeg = tmp;
             }
-            trimmedCurves.set(inst.id, [cg.center.x, cg.center.y, cg.radius, saDeg, eaDeg]);
+            // 【変更 0.475】.F. で入れ替えたものは、反時計回りに描く向きと曲線の向きが逆 (複合曲線の点列にするとき使う)
+            trimmedCurves.set(inst.id, Object.assign([cg.center.x, cg.center.y, cg.radius, saDeg, eaDeg], { rev: senseAgreement === '.F.' }));
           }
         }
       } else if (inst.name === "DEFINED_SYMBOL" && inst.params.length >= 3) {
@@ -626,6 +628,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           const textEntity = new CadText(new Point2D(textGeom.position.x, textGeom.position.y), th, textGeom.text, textGeom.rotationDeg, 1.0, "", 0, 0, new Point2D(textGeom.position.x, textGeom.position.y), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
           // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
           if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
+          textEntity.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
           entities.push(textEntity);
           entityToInstanceId.set(textEntity, inst.id);
         }
@@ -964,6 +967,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       const nt = new CadText(old.pos, old.h, old.txt, old.rot, old.wf, old.style, old.ha, old.va, old.alignPt, !!old.isVert, newProps);
       if (isFinite(old.fitW) && old.fitW > 0) nt.fitW = old.fitW;
       if (isFinite(old.fitSp) && old.fitSp !== 0) nt.fitSp = old.fitSp;
+      if (old.literal) nt.literal = true;   // 【追加 0.475】
       entities[idx] = nt;
     }
     // 【追加 0.185】塗りつぶし (CadHatch) にもレイヤーを付ける。0.184 は作り直す種類に無く、
@@ -984,6 +988,47 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.475】複合曲線 (COMPOSITE_CURVE) を 1 本の点列にする (線の図形と、塗りの境界の両方で使う)。
+  // 0.474 までは折れ線と線分の区間しか見ず、円弧の区間 (円の TRIMMED_CURVE) を飛ばし、逆向き (same_sense = .F.) の区間も
+  // 元の向きのまま足していた。見本の mensekihyo.p21 では、半円 2 つの複合曲線 (円) と、半円と折れ線の複合曲線が、線も塗りも
+  // 消えていた。円弧は 5 度ごとの点にする (SFC の appendArcVertices と同じ考え方)。前の区間の終わりと次の区間の始まりが
+  // 同じ点なら 1 つにまとめる。
+  static compositePoints(segRefs: number[], compositeSegments: Map<number, any>, polylineGeoms: Map<number, Point2D[]>, trimmedCurves: Map<number, any>): Point2D[] {
+    const out: Point2D[] = [];
+    for (const segRef of segRefs) {
+      const seg = compositeSegments.get(segRef);
+      if (!seg) continue;
+      let pts: Point2D[] | null = null;
+      const pl = polylineGeoms.get(seg.ref);
+      const tc = trimmedCurves.get(seg.ref);
+      if (pl) pts = pl.slice();
+      else if (tc && tc.length === 2) pts = [tc[0], tc[1]];
+      else if (tc && tc.length === 5) {
+        const [cx, cy, r, sa, ea] = tc as number[];
+        let sweep = ea - sa;
+        if (!Number.isFinite(sweep) || !(r > 0)) continue;
+        sweep %= 360;
+        if (sweep <= 0) sweep += 360;
+        const n = Math.max(4, Math.ceil(sweep / 5));
+        pts = [];
+        for (let i = 0; i <= n; i++) {
+          const a = (sa + sweep * i / n) * Math.PI / 180;
+          pts.push(new Point2D(cx + r * Math.cos(a), cy + r * Math.sin(a)));
+        }
+        if (tc.rev) pts.reverse();   // 反時計回りに並べた点を、曲線の向きに直す
+      }
+      if (!pts || !pts.length) continue;
+      if (seg.same === false) pts.reverse();
+      if (out.length) {
+        const a = out[out.length - 1], b = pts[0];
+        const eps = 1e-6 * Math.max(1, Math.abs(a.x), Math.abs(a.y));
+        if (Math.abs(a.x - b.x) <= eps && Math.abs(a.y - b.y) <= eps) pts.shift();
+      }
+      for (const p of pts) out.push(p);
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
   // 図形の番号から図形を作る。表はどれも P21 の番号 → 読み取った形 (parse の中で作る)
   static resolveAp202Geometry(geomRef: number, props: EntityProperties, trimmedCurves: Map<number, any>, polylineGeoms: Map<number, Point2D[]>, compositeCurves: Map<number, any>,
     compositeSegments: Map<number, any>, circleGeoms: Map<number, any>, textGeoms: Map<number, any>, points: Map<number, Point2D>, arrowGeoms: Map<number, any>, fillAreaBoundaries: Map<number, any>, sheetWidthMm: number) {
@@ -996,19 +1041,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const pg = polylineGeoms.get(geomRef);
     if (pg) return new CadPolyline(pg.map(p => new CadPolyline.Vertex(p)), false, props);
     if (compositeCurves.has(geomRef)) {
-      const allPts = [];
-      for (const segRef of compositeCurves.get(geomRef)) {
-        const basisRef = compositeSegments.get(segRef);
-        const sPts = polylineGeoms.get(basisRef);
-        if (sPts) {
-          if (allPts.length === 0) allPts.push(...sPts);
-          else allPts.push(...sPts.slice(1));
-        } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {
-          const tPts = trimmedCurves.get(basisRef);
-          if (allPts.length === 0) allPts.push(tPts[0], tPts[1]);
-          else allPts.push(tPts[1]);
-        }
-      }
+      const allPts = P21Ap202Parser.compositePoints(compositeCurves.get(geomRef), compositeSegments, polylineGeoms, trimmedCurves);   // 【変更 0.475】
       if (allPts.length >= 2) return new CadPolyline(allPts.map(p => new CadPolyline.Vertex(p)), false, props);
     }
     if (arrowGeoms.has(geomRef)) {
@@ -1063,19 +1096,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           for (let i = 0; i <= 36; i++) pts.push(new Point2D(cg.center.x + cg.radius * Math.cos(2 * Math.PI * i / 36), cg.center.y + cg.radius * Math.sin(2 * Math.PI * i / 36)));
           bounds.push(pts);
         } else if (compositeCurves.has(bRef)) {
-          const allPts2 = [];
-          for (const segRef of compositeCurves.get(bRef)) {
-            const basisRef = compositeSegments.get(segRef);
-            const sPts = polylineGeoms.get(basisRef);
-            if (sPts) {
-              if (allPts2.length === 0) allPts2.push(...sPts);
-              else allPts2.push(...sPts.slice(1));
-            } else if (trimmedCurves.has(basisRef) && trimmedCurves.get(basisRef).length === 2) {
-              const tPts = trimmedCurves.get(basisRef);
-              if (allPts2.length === 0) allPts2.push(tPts[0], tPts[1]);
-              else allPts2.push(tPts[1]);
-            }
-          }
+          const allPts2 = P21Ap202Parser.compositePoints(compositeCurves.get(bRef), compositeSegments, polylineGeoms, trimmedCurves);   // 【変更 0.475】
           if (allPts2.length >= 3) bounds.push(allPts2);
         }
       }

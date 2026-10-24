@@ -227,6 +227,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         // 0.117 と同じ落とし穴に嵌まらないようにしておく。
         if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW;
         if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
+        if (t.literal) nt.literal = true;   // 【追加 0.475】
         entities[i] = nt;
       }
     }
@@ -365,6 +366,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             // 【修正 0.103】文字列長も部分図の縮尺を受ける。
             if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * Math.abs(insert.xScale());
             if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());
+            if (e.literal) nt.literal = true;   // 【追加 0.475】
             result.push(nt);
           }
         } else if (e instanceof CadMtext) {

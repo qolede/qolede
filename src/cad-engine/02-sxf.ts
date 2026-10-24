@@ -2,6 +2,7 @@ import { CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimensio
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
+import { p21DecodeStepString } from './03-p21-text';   // 【追加 0.475】
 import type { SxfFeature, SxfLookup } from './04-sxf-hatch';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
 type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
@@ -581,6 +582,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         SxfConstants.propsForEntity(layer, color, 1, 1, layerNames, userColors));
       // 文字列長(図面上で占めるべき長さ[mm])を保持し、描画側で等幅組版に使う。
       if (isFinite(fitLen) && fitLen > 0) t.fitW = fitLen;
+      t.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
       // 文字間隔([8])。「元設計図」のように字間を空けた表題文字で必要。
       const fitSp = ps.length > 8 ? SxfFeatureParser.parseDouble(ps[8]) : 0;
       if (isFinite(fitSp) && fitSp !== 0) t.fitSp = fitSp;
@@ -779,7 +781,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         const textH = SxfFeatureParser.parseDouble(ps[14]);
         // mathacad: ps.size()>17の場合、文字角度(度)が追加パラメータとして存在する
         const textAngleDeg = ps.length > 17 ? SxfFeatureParser.parseDouble(ps[17]) : 0;
-        return [new CadText(new Point2D(textX, textY), textH, txt, textAngleDeg, 1.0, '', 0, 0, new Point2D(textX, textY), props)];
+        return [Object.assign(new CadText(new Point2D(textX, textY), textH, txt, textAngleDeg, 1.0, '', 0, 0, new Point2D(textX, textY), props), { literal: true })];   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
       }
     }
     // mathacad: balloon_feature(丸囲み引出線注記)の引出線ポリライン+文字部分
@@ -803,7 +805,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           const textX = SxfFeatureParser.parseDouble(ps[15]);
           const textY = SxfFeatureParser.parseDouble(ps[16]);
           const textH = SxfFeatureParser.parseDouble(ps[17]);
-          extras.push(new CadText(new Point2D(textX, textY), textH, txt, 0, 1.0, '', 0, 0, new Point2D(textX, textY), props));
+          extras.push(Object.assign(new CadText(new Point2D(textX, textY), textH, txt, 0, 1.0, '', 0, 0, new Point2D(textX, textY), props), { literal: true }));   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
         }
       }
       return extras;
@@ -839,37 +841,9 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
    * - \X\XX → ISO 8859-1 single byte
    * - '' → ' (STEP quote escaping)
    */
-  static decodeStepString(s: string) {
-    if (s.indexOf('\\') < 0 && s.indexOf("''") < 0) return s;
-    let sb = '';
-    let i = 0;
-    while (i < s.length) {
-      if (s.startsWith("\\X2\\", i)) {
-        let end = s.indexOf("\\X0\\", i + 4);
-        if (end < 0) {
-          sb += s.substring(i);
-          break;
-        }
-        let hex = s.substring(i + 4, end);
-        for (let j = 0; j + 3 < hex.length; j += 4) {
-          let cp = parseInt(hex.substring(j, j + 4), 16);
-          sb += String.fromCodePoint(cp);
-        }
-        i = end + 4;
-      } else if (s.startsWith("\\X\\", i) && i + 5 <= s.length) {
-        let hex = s.substring(i + 3, i + 5);
-        sb += String.fromCharCode(parseInt(hex, 16));
-        i += 5;
-      } else if (s.charAt(i) === '\'' && i + 1 < s.length && s.charAt(i + 1) === '\'') {
-        sb += '\'';
-        i += 2;
-      } else {
-        sb += s.charAt(i);
-        i++;
-      }
-    }
-    return sb;
-  }
+  // 【変更 0.475】中身は P21 と同じもの (03-p21-text の p21DecodeStepString) を使う。0.474 までは別に持っていて、0.185 で
+  // P21 側だけ直した不具合 (\X2\ の中が 16 進でないと例外になり、その文字が丸ごと消える) が SFC 側に残っていた
+  static decodeStepString(s: string) { return p21DecodeStepString(s); }
   // -------------------------------------------------------------------------------------------------
   static parseDoubleList(s: string) {
     s = SxfFeatureParser.stripQuotes(s.trim());
