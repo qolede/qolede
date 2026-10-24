@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.424';
+      const APP_VERSION = '0.438';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-24';
       (function () {
@@ -393,6 +393,7 @@
       //     描かない (failIfMajorPerformanceCaveat。画面全体を計算し続けるので重くなる)。【変更 0.286】このときもシャボン玉を描く。
       //     【変更 0.399】このときもマンデルブロ集合を描く。ただし canvas の画素を縦横半分にし、30 枚/秒にする。
       //     シャボン玉は WebGL がまったく使えないときと、途中で失われたときだけ。
+      //     【変更 0.438】途中で失われたときは、3 秒までブラウザが戻すのを待ち、戻ったら作り直して続ける (3 回まで)。
       // =================================================================================================
       (function () {
         const ss = document.getElementById('start-screen');
@@ -616,7 +617,9 @@
           return sh;
         }
         let uW, uH, uX, uY, uZ, uT, uI;
-        try {
+        // 【変更 0.438】シェーダー・四角の頂点・uniform の場所を用意する。WebGL が失われて戻ったとき (webglcontextrestored) にも
+        // 作り直すので関数にした。失敗したら例外を投げる
+        function setupGL() {
           const prog = gl.createProgram();
           gl.attachShader(prog, compile(VS, gl.VERTEX_SHADER));
           gl.attachShader(prog, compile(FS, gl.FRAGMENT_SHADER));
@@ -636,6 +639,9 @@
           uZ = gl.getUniformLocation(prog, 'z');
           uT = gl.getUniformLocation(prog, 'time');
           uI = gl.getUniformLocation(prog, 'iter');   // 【追加 0.415】
+        }
+        try {
+          setupGL();
         } catch (e) {
           console.warn('[Qolédé] 起動画面の背景を描けないので、シャボン玉を描きます (シェーダーの用意に失敗):', e && e.message,
             gl.isContextLost() ? '(WebGL が失われている)' : '');   // 【変更 0.418】わけを足した
@@ -645,6 +651,9 @@
         sky.appendChild(canvas);
 
         let running = true, still = false, mo = null, raf = 0;   // 【変更 0.285】クリックで止める paused を外した
+        // 【追加 0.438】WebGL が失われて、戻るのを待っている間は true。待つのは RESTORE_WAIT ミリ秒まで、戻すのは RESTORE_MAX 回まで
+        let lost = false, lostCount = 0, restoreTimer = 0;
+        const RESTORE_WAIT = 3000, RESTORE_MAX = 3;
         let colorT = 0;      // 色の移ろいの時間
         let last = 0, lastDraw = -Infinity;
 
@@ -737,7 +746,7 @@
 
         function frame(now) {
           raf = 0;
-          if (!running || still) return;
+          if (!running || still || lost) return;   // 【変更 0.438】lost
           // 隠れていたタブから戻ったときなどに、一気に先へ飛ばない
           const dt = last ? Math.min(now - last, 100) : 0;
           last = now;
@@ -750,7 +759,7 @@
           raf = requestAnimationFrame(frame);
         }
         function start() {
-          if (reduce || raf || !running || still) return;
+          if (reduce || raf || !running || still || lost) return;   // 【変更 0.438】lost
           last = 0;
           raf = requestAnimationFrame(frame);
         }
@@ -759,6 +768,8 @@
           running = false;
           if (raf) cancelAnimationFrame(raf);
           raf = 0;
+          if (restoreTimer) clearTimeout(restoreTimer);   // 【追加 0.438】
+          restoreTimer = 0;
           if (mo) mo.disconnect();
           mo = null;
           window.removeEventListener('resize', resize);
@@ -766,13 +777,47 @@
           try { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (e) {}
         }
 
-        canvas.addEventListener('webglcontextlost', function (e) {
-          e.preventDefault();
+        // 【変更 0.438】描いている途中で WebGL が失われたら (GPU の処理が落ちた・ドライバが更新されたなど)、すぐにシャボン玉に
+        // 替えず、ブラウザが戻すのを待つ (preventDefault で、戻してほしいと伝える)。戻ったらシェーダーなどを作り直して、
+        // 続きから巡る。RESTORE_WAIT ミリ秒たっても戻らないとき・RESTORE_MAX 回を超えて失われたとき・作り直しに失敗したときは、
+        // 0.437 までと同じく止めて canvas を取り除き、起動画面を出していればシャボン玉に替える。
+        // 0.437 までは、失われたらすぐにシャボン玉に替えていた (一時的に失われただけでも、その起動の間はシャボン玉のまま)。
+        function giveUp(why) {
           const shown = running && ss.style.display !== 'none';
-          // 【追加 0.418】起動画面を閉じるときに自分で手放した (stop の loseContext) のでなければ、コンソールに出す
-          if (running) console.warn('[Qolédé] 起動画面の背景: 描いている途中で WebGL が失われました' + (shown ? '。シャボン玉に替えます' : ''));
+          console.warn('[Qolédé] 起動画面の背景: ' + why + (shown ? '。シャボン玉に替えます' : ''));
           stop();
           if (shown) qdStartBubbles();   // 【変更 0.286】起動画面を出しているうちに失われたら、シャボン玉に替える
+        }
+        canvas.addEventListener('webglcontextlost', function (e) {
+          e.preventDefault();
+          // 起動画面を閉じるときに自分で手放した (stop の loseContext) ときは何もしない
+          if (!running) return;
+          lostCount++;
+          if (lostCount > RESTORE_MAX) { giveUp('WebGL が ' + lostCount + ' 回失われたので、戻すのをやめました'); return; }
+          console.warn('[Qolédé] 起動画面の背景: 描いている途中で WebGL が失われました。戻るのを待ちます (' + lostCount + ' 回目)');   // 【追加 0.418】
+          lost = true;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          if (restoreTimer) clearTimeout(restoreTimer);
+          restoreTimer = setTimeout(function () {
+            restoreTimer = 0;
+            if (running && lost) giveUp('WebGL が ' + (RESTORE_WAIT / 1000) + ' 秒たっても戻りませんでした');
+          }, RESTORE_WAIT);
+        });
+        canvas.addEventListener('webglcontextrestored', function () {
+          if (!running || !lost) return;
+          if (restoreTimer) clearTimeout(restoreTimer);
+          restoreTimer = 0;
+          try {
+            setupGL();
+          } catch (e) {
+            giveUp('WebGL は戻りましたが、シェーダーの用意に失敗しました (' + (e && e.message) + ')');
+            return;
+          }
+          lost = false;
+          console.info('[Qolédé] 起動画面の背景: WebGL が戻ったので、続きから描きます');
+          resize();
+          if (reduce || still) draw(); else start();
         });
 
         resize();
