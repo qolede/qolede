@@ -1,0 +1,187 @@
+// =================================================================================================
+// 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
+// 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
+// 書庫の扱いを 1 か所にし、Office が CAD の読み取りに頼らないよう、中身はそのままここへ移した。
+// SFZ・P2Z の中のどのファイルを SFC・P21 として読むかは、今までどおり SxfZipReader の役目。
+// ほかの分野 (app・office-core・cad-engine) を import しない (tools/deps-check.mjs で見張る)。
+//
+// 展開は DecompressionStream('deflate-raw') に任せる。TIFF の Deflate で
+// すでに使っている仕組みで、ワーカーの中でも使える。自前の inflate は
+// 持たない (同じものを 2 つ抱えないため)。
+// =================================================================================================
+/** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
+export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; }
+
+export class ZipReader {
+  // -------------------------------------------------------------------------------------------------
+  // 中央ディレクトリを読んで、書庫に入っているファイルの一覧を返す。
+  // (ローカルヘッダを頭から舐めるやり方は、データ記述子付きの書庫で
+  //  サイズが 0 になっていて追えないことがあるため使わない)
+  static listEntries(buffer: ArrayBuffer): ZipEntry[] {
+    const u8 = new Uint8Array(buffer);
+    const dv = new DataView(buffer);
+    const eocd = ZipReader._findEocd(u8);
+    if (eocd < 0) throw new Error('ZIP 書庫として読めませんでした (終端レコードがありません)。');
+    const count = dv.getUint16(eocd + 10, true);
+    let cdOff = dv.getUint32(eocd + 16, true);
+    const cdSize = dv.getUint32(eocd + 12, true);
+    // ZIP64: 0xFFFFFFFF は「本当の値は ZIP64 側にある」の合図
+    if (cdOff === 0xFFFFFFFF || cdSize === 0xFFFFFFFF || count === 0xFFFF) {
+      const loc = ZipReader._findZip64Locator(u8, eocd);
+      if (loc < 0) throw new Error('ZIP64 の書庫は読めませんでした。');
+      const z64 = Number(dv.getBigUint64(loc + 8, true));
+      if (dv.getUint32(z64, true) !== 0x06064b50) throw new Error('ZIP64 の書庫は読めませんでした。');
+      cdOff = Number(dv.getBigUint64(z64 + 48, true));
+    }
+    const out: ZipEntry[] = [];
+    let p = cdOff;
+    for (let i = 0; i < 65535 && p + 46 <= u8.length; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const flags = dv.getUint16(p + 8, true);
+      const method = dv.getUint16(p + 10, true);
+      let cSize = dv.getUint32(p + 20, true);
+      let uSize = dv.getUint32(p + 24, true);
+      const nameLen = dv.getUint16(p + 28, true);
+      const extraLen = dv.getUint16(p + 30, true);
+      const cmtLen = dv.getUint16(p + 32, true);
+      let lho = dv.getUint32(p + 42, true);
+      const nameBytes = u8.subarray(p + 46, p + 46 + nameLen);
+      // 名前の文字コード: ビット 11 が立っていれば UTF-8、でなければ
+      // 作成環境の符号 (日本語 Windows では Shift_JIS) が普通。
+      const name = ZipReader._decodeName(nameBytes, (flags & 0x800) !== 0);
+      // ZIP64 の拡張フィールドから本当のサイズ・位置を拾う
+      if (cSize === 0xFFFFFFFF || uSize === 0xFFFFFFFF || lho === 0xFFFFFFFF) {
+        const ex = ZipReader._zip64Extra(dv, p + 46 + nameLen, extraLen);
+        if (ex) {
+          if (uSize === 0xFFFFFFFF && ex.length > 0) uSize = ex.shift() ?? uSize;
+          if (cSize === 0xFFFFFFFF && ex.length > 0) cSize = ex.shift() ?? cSize;
+          if (lho === 0xFFFFFFFF && ex.length > 0) lho = ex.shift() ?? lho;
+        }
+      }
+      out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0 });
+      p += 46 + nameLen + extraLen + cmtLen;
+      if (out.length >= count && count > 0) break;
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。
+  // 属性パネルは中身の形式を見分けるのに先頭 4 KB しか使わないのに、0.211 までは全体 (最大 1 GB)
+  // をメイン側で展開していた。
+  // 【追加 0.439】maxBytes (バイト数) を渡すと、展開した中身がそれを超えたとき、黙って切らずに例外 (tooLarge) にする。
+  // 書庫に書かれた大きさは 0 (不明) と偽れるので、呼び出し側の上限を大きさの記録だけで見ると素通りした
+  // (Office の部品の上限 256 MB を、大きさ 0 の部品が通り、512 MB まで展開した)。
+  static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
+    if (entry.encrypted) throw new Error('暗号化された ZIP 書庫は開けません。');
+    const dv = new DataView(buffer);
+    const u8 = new Uint8Array(buffer);
+    // 【追加 0.217】位置と大きさが書庫の中に収まるかを先に確かめる (外部のコードレビュー_0216 の R1)
+    const bad = () => new Error('ZIP 書庫が途中で切れているか、中身の大きさの記録が正しくありません。');
+    if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) ||
+      entry.lho + 30 > u8.length) throw bad();
+    if (dv.getUint32(entry.lho, true) !== 0x04034b50) {
+      throw new Error('ZIP 書庫の中身の位置が正しくありません。');
+    }
+    const nameLen = dv.getUint16(entry.lho + 26, true);
+    const extraLen = dv.getUint16(entry.lho + 28, true);
+    const start = entry.lho + 30 + nameLen + extraLen;
+    // 【変更 0.217】記録された圧縮後の大きさが書庫の残りより大きければ、末尾で切り詰めて続けず、断る。
+    // 0.216 までは切り詰めて続けたので、偽の圧縮後の大きさを先の確保の基準に使えた (外部のコードレビュー_0216 の R1)。
+    if (start > u8.length || start + entry.cSize > u8.length) throw bad();
+    const raw = u8.subarray(start, start + entry.cSize);
+    if (entry.method === 0) return raw;          // 無圧縮
+    if (entry.method !== 8) {
+      throw new Error('未対応の ZIP 圧縮方式です (method=' + entry.method + ')。' +
+        '対応しているのは 無圧縮 と Deflate です。');
+    }
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('この環境では ZIP 圧縮された SXF を展開できません。');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const w = ds.writable.getWriter();
+    w.write(raw).catch(() => {}); w.close().catch(() => {});
+    const chunks: Uint8Array[] = [];
+    let len = 0;
+    const r = ds.readable.getReader();
+    // 【修正 0.185】書庫に書かれた大きさ (無ければ 512 MB、最大 1 GB) を超えて展開しない。
+    // 0.184 は展開した量を見ておらず、小さな書庫が何 GB にも膨らむ「圧縮爆弾」で落ちた。
+    let limit = Math.min(entry.uSize > 0 ? entry.uSize : 512 * 1024 * 1024, 1024 * 1024 * 1024);
+    if (maxBytes > 0) limit = Math.min(limit, maxBytes + 1);   // 【追加 0.439】1 バイト多く読めたら超えている
+    const cap = want > 0 ? Math.min(want, limit) : limit;
+    // 【変更 0.212】書庫に書かれた大きさが分かるときは、その大きさの配列へ直接書く。0.211 までは
+    // 断片を集めてから 1 本に写したので、展開している間は中身の約 2 倍を持っていた。
+    let out: Uint8Array | null = null;
+    // 【変更 0.216】先に確保するのは、圧縮した大きさから有り得る分 (Deflate は 1 バイトが最大で約 1,032 バイト)
+    // まで。書庫に書かれた大きさは偽れるので、0.215 までは中身 1 KB でも「1 GB」とあれば 1 GB を確保した
+    // (コードレビュー_0213 の N5)。足りなくなったら断片を集める方式に移る。
+    if (!(want > 0) && entry.uSize > 0) {
+      // 【変更 0.217】基準は確かめた実際の圧縮データの量 (raw.length) にし、さらに 64 MB を上限にする
+      // (外部のコードレビュー_0216 の R1)。大きな中身は、足りなくなったところで断片を集める方式に移る。
+      const first = Math.min(cap, raw.length * 1032 + 1024, 64 * 1024 * 1024);
+      try { out = new Uint8Array(first); } catch (e) { out = null; }
+    }
+    for (;;) {
+      const s = await r.read();
+      if (s.done) break;
+      const v = s.value;
+      const k = Math.min(v.length, cap - len);
+      const part = k === v.length ? v : v.subarray(0, k);
+      if (out && len + k > out.length) { chunks.push(out.subarray(0, len)); out = null; }   // 【追加 0.216】
+      if (out) out.set(part, len); else chunks.push(part);
+      len += k;
+      if (len >= cap) { try { await r.cancel(); } catch (e) {} break; }
+    }
+    if (maxBytes > 0 && !(want > 0) && len > maxBytes) {   // 【追加 0.439】
+      throw Object.assign(new Error('ZIP 書庫の中身が大きすぎます (' + entry.name + ')。'), { tooLarge: true });
+    }
+    if (out) return len === out.length ? out : out.slice(0, len);
+    const res = new Uint8Array(len);
+    let off = 0;
+    for (const c of chunks) { res.set(c, off); off += c.length; }
+    return res;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static _findEocd(u8: Uint8Array) {
+    // 終端レコードは末尾にある。コメントは最大 65535 バイトなので
+    // 末尾 64KB + 22 バイトだけ見れば足りる。
+    const min = Math.max(0, u8.length - (0xFFFF + 22));
+    for (let i = u8.length - 22; i >= min; i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) return i;
+    }
+    return -1;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static _findZip64Locator(u8: Uint8Array, eocd: number) {
+    for (let i = eocd - 20; i >= 0 && i > eocd - 4096; i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x06 && u8[i + 3] === 0x07) return i;
+    }
+    return -1;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 拡張フィールドから ZIP64 (0x0001) の 8 バイト値を順に取り出す
+  static _zip64Extra(dv: DataView, off: number, len: number): number[] | null {
+    let p = off;
+    const end = off + len;
+    while (p + 4 <= end) {
+      const id = dv.getUint16(p, true);
+      const size = dv.getUint16(p + 2, true);
+      if (id === 0x0001) {
+        const vals: number[] = [];
+        for (let q = p + 4; q + 8 <= p + 4 + size; q += 8) vals.push(Number(dv.getBigUint64(q, true)));
+        return vals;
+      }
+      p += 4 + size;
+    }
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static _decodeName(bytes: Uint8Array, isUtf8: boolean) {
+    try {
+      return new TextDecoder(isUtf8 ? 'utf-8' : 'shift_jis').decode(bytes);
+    } catch (e) {
+      let s = '';
+      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return s;
+    }
+  }
+}

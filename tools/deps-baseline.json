@@ -1,8 +1,6 @@
 {
   "note": "今ある決まりの例外と回り込み。node tools/deps-check.mjs --update で書き直す。増やさないこと。",
-  "rules": [
-    "Office の読み取りは、画面と CAD を読まない: office-core/00-prelude.ts -> cad-engine/07-sxf-zip.ts"
-  ],
+  "rules": [],
   "cycles": [
     "app/00-prelude.ts -> app/17-image-gallery.ts",
     "app/01-cad-renderer.ts -> app/00-prelude.ts",

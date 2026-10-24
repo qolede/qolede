@@ -1,6 +1,7 @@
-// 【変更 0.296】ZIP の展開は CAD の読み取りの SxfZipReader を直に import する (0.295 までは window から名前で使っていた)
-import { SxfZipReader } from '../cad-engine/07-sxf-zip';
-import type { ZipEntry } from '../cad-engine/07-sxf-zip';
+// 【変更 0.441】ZIP の展開は共通の ZipReader (common/zip.ts) を使う。0.296〜0.440 は CAD の読み取りの SxfZipReader を import していた
+// (0.295 までは window から名前で使っていた)
+import { ZipReader } from '../common/zip';
+import type { ZipEntry } from '../common/zip';
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
   has(n: string): boolean; names(): string[]; size(n: string): number;   // 【追加 0.394】size: 展開した大きさ (無ければ 0)
@@ -165,10 +166,9 @@ export function fontStack(names: unknown[], serifHint?: boolean) {
 }
 
 // ---- ZIP (OOXML の器) ----------------------------------------------------------------------------
-// 展開は CAD 解析部の SxfZipReader をそのまま使う (同じものを 2 つ持たない)。
+// 展開は共通の ZipReader (common/zip.ts) を使う (同じものを 2 つ持たない)。0.440 までは CAD の SxfZipReader だった。
 export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
-  if (typeof SxfZipReader === 'undefined') throw new OfficeError('解析部が読み込まれていません。');
-  const entries = SxfZipReader.listEntries(buffer);
+  const entries = ZipReader.listEntries(buffer);
   const map = new Map<string, ZipEntry>();
   for (const e of entries) map.set(normPart(e.name), e);
   const z: OfficeZip = {
@@ -182,7 +182,7 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
       if (e.encrypted) throw new OfficeError('暗号化されているため表示できません。');
       // 【変更 0.439】大きさの記録が 0 (不明) の部品も、展開した量で PART_LIMIT を守る
       try {
-        return await SxfZipReader.extract(buffer, e, 0, PART_LIMIT);
+        return await ZipReader.extract(buffer, e, 0, PART_LIMIT);
       } catch (err: any) {
         if (err && err.tooLarge) throw new OfficeError('ファイルの中の部品が大きすぎるため表示できません (' + n + ')。');
         throw err;
