@@ -100,6 +100,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 23-start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 | 24-data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
 | 25-dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
+| 26-geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 

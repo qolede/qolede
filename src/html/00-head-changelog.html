@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.476 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.476 での変更点 (GeoJSON・KML・GML を地図に描けるようにした。インターネットに繋がっているときだけ。0.475 が土台。作者の依頼)
+   ・GeoJSON (.geojson、中身の頭が GeoJSON らしい .json)・KML・GML は、文字の表示の帯に「地図」が増える (整形・文字・地図)。
+     新しいファイル src/app/26-geo-map.ts (GeoMap)。#view-md (木と同じ所) に出す。選んだ形は今までどおり覚える。
+     - 地図の部品は Leaflet 1.9.4 (BSD-2-Clause) を同梱 (npm の同じ版を Vite が束ねる。CSS は地図を出すときに入れる)。
+       背景は国土地理院の地理院タイル (標準地図・写真を切り替え)。出典は地図の左下に出す。
+     - オフライン (navigator.onLine が false) のときは「オフラインのため、地図は表示できません」と出す (作者の指示)。
+       繋がっていても地図の画像が 1 枚も読めないときは「地図の画像を読めません」と重ねて出す (地物は描く)。
+     - 外へ出るのは背景の地図の画像だけ。CSP に img-src https://cyberjapandata.gsi.go.jp だけを足した。
+       ファイルの中身はどこへも送らない (見ている範囲は、地図の画像を読むときに国土地理院に伝わる)。
+     - KML は Placemark ごとに読む (名前・説明・ExtendedData を属性に)。GML は図形 (Point・LineString・Curve・Polygon・
+       Surface・Multi…) を探し、持ち主の要素の値を属性にする。座標の順は座標系の名前で決める (EPSG:4326・6668・
+       fguid:jgd2011.bl などは緯度・経度)。平面直角座標と、経緯度の範囲に入らない座標は描かずに理由を出す。
+     - 面・線・点の順に重ね、点や線を押すと属性の吹き出し (textContent で作る)。+ − 0 とホイールで拡大縮小、「全体」で合わせる。
+       矢印のキーは今までどおりファイルの送りに使う (地図の矢印のキーは切った)。
+   ・起動画面の対応形式・ライセンスの表 (Leaflet・地理院タイル)・謝辞、ヘルプに地図を書いた。Leaflet の使用許諾の全文を
+     src/html/23-leaflet-note.html に置いた (src/manifest.json に足した)。属性の欄に地図の地物の数。印刷は画面のまま。
+   ・単体試験 tests/unit/geo-map.test.ts (5 件) と回帰試験の見本 kml (木の表示sample/工事の範囲.kml・基準点.gml も足した)。
+     HTML は約 290 KB 増えた。版番号を 0.476 にした。
+
+================================================================================
  Qolédé 0.475 (電子成果品/電子納品物ビューワ)
 
  ■ 0.475 での変更点 (全体のコードレビューの、見本で確かめてから直す CAD の件。0.473 が土台 (0.460 の上で作り、載せ直した)。作者の「つづけて」。
@@ -1859,10 +1881,12 @@
          通信のどれでも読み込まれない (文書の中のリンクを利用者が開くのは別で、止めない)。
          インラインのスクリプト・Worker・wasm で動く作りなので、その分は許可している。
          【変更 0.187】PDF に足りない日本語の書体 (明朝・太字) を取ってくるため、通信 (connect-src)
-         だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。 -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+         だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。
+         【変更 0.476】GeoJSON・KML・GML の地図 (オンラインのときだけ) の背景に、国土地理院の地理院タイルの画像
+         (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.475</title>
+    <title>Qolédé 0.476</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

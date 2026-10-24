@@ -623,7 +623,7 @@ const PrintUI_ = {
         break;
       }
       case 'text': case 'md': case 'office': {
-        const what = cur.kind === 'md' && TextView.mode === 'tree' ? '木 (開いている枝のまま)' : { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];   // 【変更 0.390】
+        const what = cur.kind === 'md' && TextView.mode === 'map' ? '地図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'tree' ? '木 (開いている枝のまま)' : { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];   // 【変更 0.390】
         h += '<p class="pr-what">' + what + ': ' + name + '</p>';
         const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
         if (isWordPages) note.push('Word の文書は、文書の用紙の大きさで全ページを印刷します。');

@@ -1,0 +1,330 @@
+// =================================================================================================
+// 【追加 0.476】GeoJSON・KML・GML を地図に描く (GeoMap)。インターネットに繋がっているときだけ (作者の指示)
+//
+// TextView の「地図」で使う。地図の部品は同梱の Leaflet 1.9.4 (BSD-2-Clause)、背景は国土地理院の地理院タイル。
+//   ・背景の地図の画像だけを cyberjapandata.gsi.go.jp から読む (CSP の img-src で、ここだけ許している)。
+//     中身 (座標や属性) はどこへも送らない。地図の画像を読むときに、見ている場所の範囲は地理院に伝わる。
+//   ・繋がっていない (navigator.onLine が false・地図の画像が 1 枚も読めない) ときは「表示できません」と出す。
+//   ・座標は経緯度だけ (GeoJSON・KML は経度,緯度、GML は座標系の名前から緯度・経度の順を決める)。
+//     平面直角座標など経緯度でないものは描かずに理由を出す。
+//   ・属性の吹き出しは textContent で作る (中身を HTML として読まない)。
+// =================================================================================================
+import * as L from 'leaflet';
+import leafletCss from 'leaflet/dist/leaflet.css?inline';
+
+type Pos = [number, number];   // [経度, 緯度]
+type Geom =
+  | { type: 'Point'; coordinates: Pos }
+  | { type: 'LineString'; coordinates: Pos[] }
+  | { type: 'Polygon'; coordinates: Pos[][] }
+  | { type: 'GeometryCollection'; geometries: Geom[] };
+interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null }
+interface Conv { features: Feat[]; notes: string[] }
+
+const GEO_EXT = ['geojson', 'kml', 'gml'];
+const TILES = {
+  std: { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', max: 18, label: '標準地図' },
+  photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', max: 18, label: '写真' }
+};
+const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
+
+const okLonLat = (p: Pos) => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+const localOf = (n: Node) => (n as Element).localName || n.nodeName;
+const kidsByName = (el: Element, name: string) => Array.from(el.children).filter(c => localOf(c) === name);
+// 名前空間の接頭辞 (gml: など) によらず、要素の名前 (localName) で子孫を探す
+const allIn = (el: Element | Document) => Array.from(el.getElementsByTagName('*'));
+const byLocal = (el: Element | Document, name: string) => allIn(el).filter(e => localOf(e) === name);
+const firstDeep = (el: Element, name: string) => byLocal(el, name)[0] || null;
+const textOf = (el: Element | null) => (el && el.textContent || '').trim();
+
+export const GeoMap = {
+  map: null as L.Map | null,
+  host: null as HTMLElement | null,
+  ro: null as ResizeObserver | null,
+  bounds: null as L.LatLngBounds | null,
+  count: 0,
+  base: 'std' as keyof typeof TILES,
+  // ---- どのファイルを地図にできるか ----
+  // .json は中身の頭が GeoJSON らしいときだけ
+  isGeo(ext: string, text?: string) {
+    if (GEO_EXT.includes(ext)) return true;
+    if (ext === 'json' && text) return /"type"\s*:\s*"(FeatureCollection|Feature)"/.test(text.slice(0, 4096));
+    return false;
+  },
+  // ---- 読み取り (どれも GeoJSON の形にそろえる) ----
+  convert(text: string, ext: string): Conv {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    if (ext === 'kml') return GeoMap.fromKml(text);
+    if (ext === 'gml') return GeoMap.fromGml(text);
+    return GeoMap.fromGeoJson(text);
+  },
+  fromGeoJson(text: string): Conv {
+    const v = JSON.parse(text);
+    const notes: string[] = [];
+    const crs = v && v.crs && v.crs.properties && String(v.crs.properties.name || '');
+    if (crs && !/(CRS84|4326|6668|4612|6697)$/.test(crs)) notes.push('座標系 ' + crs + ' は経緯度でないかもしれません');
+    let feats: Feat[] = [];
+    if (v && v.type === 'FeatureCollection' && Array.isArray(v.features)) feats = v.features;
+    else if (v && v.type === 'Feature') feats = [v];
+    else if (v && typeof v.type === 'string' && v.coordinates) feats = [{ type: 'Feature', properties: {}, geometry: v }];
+    return { features: feats.filter(f => f && typeof f === 'object'), notes };
+  },
+  xml(text: string) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML として読み取れません');
+    return doc;
+  },
+  // KML: Placemark ごとに 1 つ。座標は「経度,緯度[,高さ]」を空白で区切って並べたもの
+  fromKml(text: string): Conv {
+    const doc = GeoMap.xml(text);
+    const coords = (el: Element | null): Pos[] => textOf(el).split(/\s+/).filter(Boolean)
+      .map(t => t.split(',').map(Number)).map(a => [a[0], a[1]] as Pos);
+    const geom = (g: Element): Geom | null => {
+      switch (localOf(g)) {
+        case 'Point': { const c = coords(firstDeep(g, 'coordinates'))[0]; return c ? { type: 'Point', coordinates: c } : null; }
+        case 'LineString': case 'LinearRing': return { type: 'LineString', coordinates: coords(firstDeep(g, 'coordinates')) };
+        case 'Polygon': {
+          const rings = [...kidsByName(g, 'outerBoundaryIs'), ...kidsByName(g, 'innerBoundaryIs')].map(b => coords(firstDeep(b, 'coordinates')));
+          return { type: 'Polygon', coordinates: rings };
+        }
+        case 'MultiGeometry': return { type: 'GeometryCollection', geometries: Array.from(g.children).map(geom).filter((x): x is Geom => !!x) };
+        default: return null;
+      }
+    };
+    const features: Feat[] = [];
+    for (const pm of byLocal(doc, 'Placemark')) {
+      const props: Record<string, unknown> = {};
+      const nm = kidsByName(pm, 'name')[0], ds = kidsByName(pm, 'description')[0];
+      if (nm) props['名前'] = textOf(nm);
+      if (ds) props['説明'] = textOf(ds);
+      for (const d of byLocal(pm, 'Data')) props[d.getAttribute('name') || '?'] = textOf(firstDeep(d, 'value'));
+      for (const d of byLocal(pm, 'SimpleData')) props[d.getAttribute('name') || '?'] = textOf(d);
+      const g = Array.from(pm.children).map(geom).find(x => x);
+      features.push({ type: 'Feature', properties: props, geometry: g || null });
+    }
+    return { features, notes: [] };
+  },
+  // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
+  // 座標の順は座標系の名前で決める (EPSG:4326・6668 などは緯度・経度。名前の無いときは値の大きさで見る)
+  fromGml(text: string): Conv {
+    const doc = GeoMap.xml(text);
+    const notes: string[] = [];
+    let plane = false;
+    const srsOf = (el: Element | null): string => {
+      for (let e = el; e; e = e.parentElement) { const s = e.getAttribute('srsName'); if (s) return s; }
+      return '';
+    };
+    const nums = (el: Element | null) => textOf(el).split(/[\s,]+/).filter(Boolean).map(Number);
+    const pts = (el: Element, dimHint?: number): Pos[] => {
+      const srs = srsOf(el);
+      if (/(66[6-8]\d|24[4-6]\d|JGD2011\s*\/\s*Japan Plane|平面直角)/.test(srs) && !/6668/.test(srs)) { plane = true; return []; }
+      const dim = Number(el.getAttribute('srsDimension') || (el.closest('[srsDimension]') || el).getAttribute('srsDimension')) || dimHint || 2;
+      let raw: number[] = [];
+      const pl = localOf(el) === 'posList' || localOf(el) === 'pos' || localOf(el) === 'coordinates' ? el : null;
+      if (pl) raw = nums(pl);
+      else {
+        const list = firstDeep(el, 'posList');
+        if (list) raw = nums(list);
+        else {
+          const pos = byLocal(el, 'pos');
+          if (pos.length) raw = pos.flatMap(p => nums(p).slice(0, dim));
+          else raw = nums(firstDeep(el, 'coordinates'));
+        }
+      }
+      const out: number[][] = [];
+      for (let i = 0; i + 1 < raw.length; i += dim) out.push([raw[i], raw[i + 1]]);
+      // 緯度・経度の順か: 座標系の名前 (CRS84 は経度・緯度)、無ければ日本の範囲で見分ける
+      const latFirst = /CRS84/i.test(srs) ? false
+        : /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs) ? true
+          : out.length ? (Math.abs(out[0][0]) <= 90 && Math.abs(out[0][1]) > 90) || (out[0][0] >= 20 && out[0][0] <= 46 && out[0][1] >= 122 && out[0][1] <= 154) : false;
+      return out.map(a => (latFirst ? [a[1], a[0]] : [a[0], a[1]]) as Pos);
+    };
+    const GEOMS = ['Point', 'LineString', 'Curve', 'Polygon', 'Surface', 'LinearRing', 'MultiPoint', 'MultiCurve', 'MultiSurface', 'MultiLineString', 'MultiPolygon'];
+    const geom = (g: Element): Geom | null => {
+      switch (localOf(g)) {
+        case 'Point': { const p = pts(g)[0]; return p ? { type: 'Point', coordinates: p } : null; }
+        case 'LineString': case 'Curve': case 'LinearRing': return { type: 'LineString', coordinates: pts(g) };
+        case 'Polygon': case 'Surface': {
+          const rings = byLocal(g, 'LinearRing').map(r => pts(r));
+          return { type: 'Polygon', coordinates: rings.length ? rings : [pts(g)] };
+        }
+        default: {   // Multi…: 中の図形をまとめる
+          const inPoly = (c: Element) => { for (let p = c.parentElement; p && p !== g; p = p.parentElement) if (['Polygon', 'Surface'].includes(localOf(p))) return true; return false; };
+          const inner = allIn(g).filter(c => ['Point', 'LineString', 'Curve', 'Polygon', 'Surface'].includes(localOf(c)) && !inPoly(c));
+          return { type: 'GeometryCollection', geometries: inner.map(geom).filter((x): x is Geom => !!x) };
+        }
+      }
+    };
+    const features: Feat[] = [];
+    const all = allIn(doc).filter(e => GEOMS.includes(localOf(e)));
+    // 別の図形の中にある図形 (Polygon の中の LinearRing など) は外側の図形で描く
+    const tops = all.filter(e => { for (let p = e.parentElement; p; p = p.parentElement) if (GEOMS.includes(localOf(p))) return false; return true; });
+    for (const g of tops) {
+      // 持ち主の地物: 図形を持つ属性の要素の、その上の要素
+      const prop = g.parentElement, owner = prop && prop.parentElement;
+      const props: Record<string, unknown> = {};
+      if (owner && owner !== doc.documentElement) {
+        props['種類'] = localOf(owner);
+        for (const c of Array.from(owner.children)) {
+          if (c === prop || c.children.length) continue;
+          const t = textOf(c);
+          if (t) props[localOf(c)] = t;
+        }
+        const id = owner.getAttributeNS('http://www.opengis.net/gml/3.2', 'id') || owner.getAttribute('gml:id');
+        if (id) props['gml:id'] = id;
+      }
+      features.push({ type: 'Feature', properties: props, geometry: geom(g) });
+    }
+    if (plane) notes.push('平面直角座標の図形は地図に描けません (経緯度の図形だけを描きました)');
+    return { features, notes };
+  },
+  // 経緯度でない点を落とす。描ける地物の数を返す
+  clean(c: Conv) {
+    let bad = 0;
+    const fix = (g: Geom | null): Geom | null => {
+      if (!g) return null;
+      if (g.type === 'Point') { if (okLonLat(g.coordinates)) return g; bad++; return null; }
+      if (g.type === 'LineString') { const p = g.coordinates.filter(okLonLat); bad += g.coordinates.length - p.length; return p.length ? { type: 'LineString', coordinates: p } : null; }
+      if (g.type === 'Polygon') { const r = g.coordinates.map(x => x.filter(okLonLat)).filter(x => x.length >= 3); return r.length ? { type: 'Polygon', coordinates: r } : null; }
+      if (g.type === 'GeometryCollection') { const k = g.geometries.map(fix).filter((x): x is Geom => !!x); return k.length ? { type: 'GeometryCollection', geometries: k } : null; }
+      return g;   // GeoJSON の Multi… などは Leaflet に任せる
+    };
+    const out = c.features.map(f => ({ ...f, properties: f.properties || {}, geometry: fix(f.geometry) })).filter(f => f.geometry);
+    if (bad) c.notes.push('経緯度の範囲に入らない座標 ' + bad.toLocaleString() + ' 点は描いていません');
+    return out;
+  },
+  // ---- 画面 ----
+  online() { return navigator.onLine !== false; },
+  message(host: HTMLElement, title: string, body: string) {
+    const box = document.createElement('div');
+    box.className = 'gm-msg';
+    const h = document.createElement('div');
+    h.className = 'gm-msg-title';
+    h.textContent = title;
+    const p = document.createElement('div');
+    p.textContent = body;
+    box.append(h, p);
+    host.appendChild(box);
+    return box;
+  },
+  // host (#view-md) に地図を出す。返り値は帯に出す知らせ
+  show(host: HTMLElement, text: string, ext: string): string[] {
+    GeoMap.dispose();
+    GeoMap.host = host;
+    host.textContent = '';
+    host.classList.add('md-map');
+    if (!GeoMap.online()) {
+      GeoMap.message(host, 'オフラインのため、地図は表示できません',
+        '地図はインターネットに繋がっているときだけ使えます (背景の地図を国土地理院から読むため)。「整形」(木の形) と「文字」はオフラインでも使えます。');
+      return [];
+    }
+    let c: Conv;
+    try { c = GeoMap.convert(text, ext); } catch (e) {
+      GeoMap.message(host, '地図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      return [];
+    }
+    const feats = GeoMap.clean(c);
+    GeoMap.count = feats.length;
+    if (!feats.length) {
+      GeoMap.message(host, '地図に描けるものがありません', c.notes.length ? c.notes.join('。') : '経緯度の点・線・面が見つかりませんでした。');
+      return [];
+    }
+    if (!document.getElementById('qd-leaflet-css')) {
+      const st = document.createElement('style');
+      st.id = 'qd-leaflet-css';
+      st.textContent = leafletCss;
+      document.head.appendChild(st);
+    }
+    const bar = document.createElement('div');
+    bar.className = 'gm-bar';
+    const btn = (label: string, title: string, fn: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const baseBtns = (Object.keys(TILES) as (keyof typeof TILES)[]).map(k => {
+      const b = btn(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => GeoMap.setBase(k));
+      b.dataset.base = k;
+      return b;
+    });
+    const info = document.createElement('span');
+    info.className = 'gm-info';
+    info.textContent = feats.length.toLocaleString() + ' 件の地物';
+    bar.append(btn('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, info);
+    const el = document.createElement('div');
+    el.className = 'gm-map';
+    host.append(bar, el);
+    // 出典 (国土地理院) は左下に出す (右下は文字の表示の帯と重なるため)
+    const map = L.map(el, { keyboard: false, zoomControl: true, attributionControl: false, preferCanvas: feats.length > 2000 });
+    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
+    GeoMap.map = map;
+    GeoMap.setBase(GeoMap.base);
+    // 面・線・点の順に重ねる (点が面の下に隠れて押せなくなるため)
+    const rank = (f: Feat) => { const t = f.geometry ? f.geometry.type : ''; return t === 'Point' ? 2 : (t === 'LineString' ? 1 : 0); };
+    feats.sort((a, b) => rank(a) - rank(b));
+    const layer = L.geoJSON(feats as any, {
+      style: () => ({ color: '#e8590c', weight: 3, opacity: 0.9, fillOpacity: 0.25 }),
+      pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 7, color: '#7a2900', weight: 2, fillColor: '#ff7a1a', fillOpacity: 0.95 }),
+      onEachFeature: (f, ly) => {
+        const pr = (f && (f as any).properties) || {};
+        const keys = Object.keys(pr);
+        if (!keys.length) return;
+        ly.bindPopup(() => GeoMap.popup(pr), { maxWidth: 360, maxHeight: 320 });
+      }
+    }).addTo(map);
+    GeoMap.bounds = layer.getBounds();
+    GeoMap.fit();
+    GeoMap.ro = new ResizeObserver(() => { if (GeoMap.map) GeoMap.map.invalidateSize(); });
+    GeoMap.ro.observe(el);
+    return c.notes;
+  },
+  setBase(k: keyof typeof TILES) {
+    const map = GeoMap.map;
+    if (!map) return;
+    GeoMap.base = k;
+    map.eachLayer(l => { if (l instanceof L.TileLayer) map.removeLayer(l); });
+    let ok = 0, ng = 0, warned = false;
+    const t = L.tileLayer(TILES[k].url, { maxZoom: 18, maxNativeZoom: TILES[k].max, attribution: ATTR, crossOrigin: false });
+    t.on('tileload', () => { ok++; });
+    t.on('tileerror', () => {
+      ng++;
+      if (!ok && ng >= 4 && !warned && GeoMap.host) {
+        warned = true;
+        const m = GeoMap.message(GeoMap.host, '地図の画像を読めません', 'インターネットに繋がっていないか、国土地理院のサーバに届きません。地物は描いていますが、背景の地図は出ません。');
+        m.classList.add('gm-msg-over');
+      }
+    });
+    t.addTo(map);
+    t.bringToBack();
+    if (GeoMap.host) GeoMap.host.querySelectorAll('.gm-bar [data-base]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.base === k)));
+  },
+  popup(pr: Record<string, unknown>) {
+    const t = document.createElement('table');
+    t.className = 'gm-pop';
+    for (const k of Object.keys(pr).slice(0, 60)) {
+      const tr = document.createElement('tr');
+      const th = document.createElement('th'), td = document.createElement('td');
+      th.textContent = k;
+      const v = pr[k];
+      td.textContent = v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v);
+      tr.append(th, td);
+      t.appendChild(tr);
+    }
+    return t;
+  },
+  fit() {
+    const map = GeoMap.map, b = GeoMap.bounds;
+    if (!map || !b || !b.isValid()) return;
+    map.fitBounds(b, { padding: [24, 24], maxZoom: 17 });
+  },
+  zoomBy(f: number) { if (GeoMap.map) { if (f > 1) GeoMap.map.zoomIn(); else GeoMap.map.zoomOut(); } },
+  dispose() {
+    if (GeoMap.ro) { GeoMap.ro.disconnect(); GeoMap.ro = null; }
+    if (GeoMap.map) { try { GeoMap.map.remove(); } catch (e) {} GeoMap.map = null; }
+    if (GeoMap.host) GeoMap.host.classList.remove('md-map');
+    GeoMap.host = null;
+    GeoMap.bounds = null;
+    GeoMap.count = 0;
+  }
+};

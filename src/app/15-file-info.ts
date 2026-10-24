@@ -15,6 +15,7 @@ import type { OfficeInfo } from './06-office-view';
 import { DataTree } from './24-data-tree';
 import { Exif } from './15-exif';
 import { Svgz } from './15-svgz';
+import { GeoMap } from './26-geo-map';
 export const FileInfo = {
   fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';
@@ -306,6 +307,7 @@ export const FileInfo = {
       html += FileInfo.row('行数', TextView.lines.toLocaleString());
       if (TextView.guessed) html += FileInfo.row('表示', '中身が文字のため、文字として表示');
       // 【追加 0.390】木の形で見ているときは、形式と節の数・深さ
+      if (TextView.mode === 'map' && GeoMap.count) html += FileInfo.row('地図の地物', GeoMap.count.toLocaleString() + ' 件 (背景は国土地理院の地図)');   // 【追加 0.476】
       const st = TextView.mode === 'tree' ? DataTree.stats() : null;
       if (st) {
         html += FileInfo.row('形式', st.fmt);
