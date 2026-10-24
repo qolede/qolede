@@ -2,7 +2,8 @@ import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import { showPreview } from './07-show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
-import { detectEncodingAndReadText, extractAttributesHtml, extractFolderAttributesHtml, extractGroupPath, extractRecordFields, extractSmartLabel, findRecordNode, getFileCategory, recordLeaves } from './11-file-types-records';
+import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './11-file-types-records';
+import type { RecordItem } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
 import { TreeAuth } from './14-pdf-meta-auth';
 import { XmlInTree } from './24-data-tree';
@@ -14,6 +15,7 @@ interface JsTreeNode { id: string; parent: string; text: string; label?: string;
 interface FileMeta {
   html: string; treeExtra: string; hasRef: boolean; refFiles: string[];
   group: { key: string; values: string[] } | null; fields: [string, string][] | null; title: string;
+  attrs: RecordItem[];   // 【追加 0.449】管理ファイルの項目 (html・refFiles・fields はここから作る)
 }
 // -------------------------------------------------------------------------------------------------
 export const loadingStatus = pageEl('loading-status');
@@ -284,7 +286,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     }
   }
   let metadataMap: Record<string, FileMeta> = {};
-  let folderMetadataMap: Record<string, { html: string; tooltip: string }> = {};
+  let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {
       loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length})`;
@@ -305,10 +307,13 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let relativePath = targetFolderId.replace(/^root\//, '').toLowerCase().replace(/\/$/, '');
       let folderDispName = folderOrderMap[relativePath] && folderOrderMap[relativePath].jpName ? folderOrderMap[relativePath].jpName : folderName.toUpperCase();
       if (!folderMetadataMap[targetFolderId] || upperName === folderName.toUpperCase() + '.XML') {
-        let safeAttrHtml = extractFolderAttributesHtml(doc, folderDispName);
+        // 【変更 0.449】項目をデータとして取り出してから HTML にする
+        const folderItems = extractFolderItems(doc);
+        let safeAttrHtml = folderItemsHtml(folderDispName, folderItems);
         folderMetadataMap[targetFolderId] = {
           html: safeAttrHtml,
-          tooltip: safeAttrHtml
+          tooltip: safeAttrHtml,
+          attrs: folderItems
         };
       }
     }
@@ -332,23 +337,15 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 管理ファイルかどうかを見なかったので、ORG フォルダの中の普通の XML が OTHRS.XML などの記録を必ず
           // 押しのけていた。別の成果品の XML の記録が付かないことは pickXmlTarget で守る。同じ成果品の中では
           // 0.278 までと同じく、後の記録で上書きする
-          let attrHtml = extractAttributesHtml(recordNode, textVal);
+          // 【変更 0.449】項目をデータ (RecordItem) として 1 回だけ取り出し、属性の HTML・参考図・一覧表の項目をそこから作る。
+          // 0.448 までは、それぞれが同じ葉をたどっていた (中身は同じ)
+          const items = extractRecordItems(recordNode, textVal);
+          let attrHtml = recordNode ? recordItemsHtml(textVal, items) : "";
           const smart = extractSmartLabel(recordNode, textVal);
           let treeExtraText = smart ? smart.full : "";
           // 【v1.00】表題だけの形。サムネイルのキャプションと分類ツリーで使う。
           let titleText = smart ? smart.title : "";
-          let refFiles: string[] = [];
-          const allLeavesInRecord = recordLeaves(recordNode);
-          for (let l of allLeavesInRecord) {
-            let uName = l.nodeName.toUpperCase();
-            let pName = l.parentNode ? l.parentNode.nodeName.toUpperCase() : "";
-            let v = l.textContent.trim().replace(/ /g, ' ');
-            if (v && v.includes('.') && v.toLowerCase() !== textVal.toLowerCase()) {
-              if (uName.includes('REF') || uName.includes('参考') || pName.includes('REF') || pName.includes('参考')) {
-                refFiles.push(v);
-              }
-            }
-          }
+          const refFiles = items.filter(it => it.isRef).map(it => it.value);
           metadataMap[actualFilePath] = {
             html: attrHtml,
             treeExtra: treeExtraText,
@@ -357,9 +354,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             // 【v0.95】分類表示モード用。写真なら 写真-大分類/写真区分/工種/種別/細別
             group: extractGroupPath(recordNode, folderName),
             // 【v0.98】管理項目一覧表用
-            fields: extractRecordFields(recordNode),
+            fields: recordFieldsOf(items),
             // 【v1.00】表題だけ(種類の接頭辞なし)
-            title: titleText
+            title: titleText,
+            attrs: items   // 【追加 0.449】
           };
         }
       }
@@ -368,6 +366,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let rootName = filesArray.length > 0 ? (filesArray[0].customPath || filesArray[0].name).split('/')[0] : "電子成果品";
   let rootTooltipHtml = '';
   let rootAttrHtml = '';
+  let rootAttrs: RecordItem[] | null = null;   // 【追加 0.449】
   const indexXmlFile = xmlFiles.find(f => {
     const parts = (f.customPath || f.name).split('/').filter(p => p !== "");
     return parts.length === 2 && f.name.toLowerCase().endsWith('.xml');
@@ -405,7 +404,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
       }
     }
-    rootAttrHtml = extractFolderAttributesHtml(doc, rootName);
+    rootAttrs = extractFolderItems(doc);   // 【変更 0.449】項目をデータとして取り出してから HTML にする
+    rootAttrHtml = folderItemsHtml(rootName, rootAttrs);
     // 【修正 0.185】中の名前はエスケープ済みなので、エスケープした名前で探す。置き換え後の文字は関数で返す
     // ("$&" などが特別な意味にならないように)
     rootAttrHtml = rootAttrHtml.replace('フォルダ情報: ' + escapeHtml(rootName), () => '全体情報: ' + escapeHtml(rootName));
@@ -450,7 +450,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     tooltip: rootTooltipHtml,
     hasRef: false,
     refFiles: [],
-    smartLabel: rootName
+    smartLabel: rootName,
+    attrs: rootAttrs   // 【追加 0.449】
   });
   visibleFiles.forEach(f => {
     let parts = (f.customPath || f.name).split('/');
@@ -504,7 +505,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           smartLabel: smartLabel,
           group: meta ? meta.group : null,  // 【v0.95】分類表示モード用
           fields: meta ? meta.fields : null, // 【v0.98】管理項目一覧表用
-          title: (meta && meta.title) ? meta.title : '' // 【v1.00】表題
+          title: (meta && meta.title) ? meta.title : '', // 【v1.00】表題
+          attrs: meta ? meta.attrs : null   // 【追加 0.449】管理ファイルの項目
         });
       } else {
         if (!createdFolders.has(nodeId)) {
@@ -544,7 +546,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             tooltip: folderAttrHtml,
             hasRef: false,
             refFiles: [],
-            smartLabel: folderDispName
+            smartLabel: folderDispName,
+            attrs: folderMetadata ? folderMetadata.attrs : null   // 【追加 0.449】
           });
         }
       }

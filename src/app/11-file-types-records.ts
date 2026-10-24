@@ -345,53 +345,66 @@ export function extractGroupPath(recordNode: ParentNode | null, folderName: stri
 }
 
 // -------------------------------------------------------------------------------------------------
-export function extractAttributesHtml(recordNode: ParentNode | null, actualFileName: string) {
-  if (!recordNode) return "";
+// 【変更 0.449】管理ファイルの項目を、まずデータ (RecordItem の並び) として取り出し、属性の欄の HTML・管理項目一覧表の
+// [タグ名, 値]・参考図の一覧は、そこから作る。0.448 までは extractAttributesHtml (HTML)・extractRecordFields (一覧表)・
+// 08-folder-scan (参考図) が、それぞれ同じ葉をたどって別々に作っていた。並び・中身は 0.448 までと同じ。
+/** 管理ファイルの 1 件の項目 (tag: 要素の名前、value: 値、isRef: 参考図など、別のファイルを指す値) 【追加 0.449】 */
+export interface RecordItem { tag: string; value: string; isRef: boolean; }
+// 1 件分の要素の葉を、出てくる順に取り出す。空の値は飛ばす。同じ名前の項目もそのまま並べる
+export function extractRecordItems(recordNode: ParentNode | null, actualFileName: string): RecordItem[] {
+  const out: RecordItem[] = [];
+  for (const leaf of recordLeaves(recordNode)) {
+    const val = (leaf.textContent || '').trim().replace(/ /g, ' ');
+    if (!val) continue;
+    const upperNodeName = leaf.nodeName.toUpperCase();
+    const pName = leaf.parentNode ? leaf.parentNode.nodeName.toUpperCase() : "";
+    let isRef = false;
+    if (val.includes('.') && val.toLowerCase() !== actualFileName.toLowerCase()) {
+      if (upperNodeName.includes('REF') || upperNodeName.includes('参考') || pName.includes('REF') || pName.includes('参考')) {
+        isRef = true;
+      }
+    }
+    out.push({ tag: leaf.nodeName, value: val, isRef });
+  }
+  return out;
+}
+// 属性の欄の HTML (参考図は開くボタンにする)
+export function recordItemsHtml(actualFileName: string, items: RecordItem[]) {
   let html = `<div class="attr-row attr-header">属性情報: ${escapeHtml(actualFileName)}</div>`;
-  const leaves = recordLeaves(recordNode);
-  for (let leaf of leaves) {
-    let val = leaf.textContent.trim().replace(/ /g, ' ');
-    if (val) {
-      let upperNodeName = leaf.nodeName.toUpperCase();
-      let pName = leaf.parentNode ? leaf.parentNode.nodeName.toUpperCase() : "";
-      let isRefFile = false;
-      if (val.includes('.') && val.toLowerCase() !== actualFileName.toLowerCase()) {
-        if (upperNodeName.includes('REF') || upperNodeName.includes('参考') || pName.includes('REF') || pName.includes('参考')) {
-          isRefFile = true;
-        }
-      }
-      if (isRefFile) {
-        html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> <button class="ref-jump-btn" data-filename="${escapeHtml(val)}">🗺️ ${escapeHtml(val)} を開く</button></div>`;
-      } else {
-        html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(leaf.nodeName)}</span> ${escapeHtml(val)}</div>`;
-      }
+  for (const it of items) {
+    if (it.isRef) {
+      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> <button class="ref-jump-btn" data-filename="${escapeHtml(it.value)}">🗺️ ${escapeHtml(it.value)} を開く</button></div>`;
+    } else {
+      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
     }
   }
   return html;
 }
-// -------------------------------------------------------------------------------------------------
-// 【v0.98】管理項目一覧表のために、レコードを [タグ名, 値] の配列で取り出す。
-// extractAttributesHtml() は表示用 HTML を作ってしまうので、表に流し込めない。
-// 同じタグが複数回出てくる場合(参考図など)は「タグ名(2)」として区別する。
-export function extractRecordFields(recordNode: ParentNode | null) {
-  if (!recordNode) return null;
+// 【v0.98】管理項目一覧表のための [タグ名, 値] の並び。
+// 同じタグが複数回出てくる場合(参考図など)は「タグ名(2)」として区別する。項目が無ければ null
+export function recordFieldsOf(items: RecordItem[]): [string, string][] | null {
   const out: [string, string][] = [];
-  const seen = new Map();
-  const leaves = recordLeaves(recordNode);
-  for (const leaf of leaves) {
-    const val = leaf.textContent.trim().replace(/ /g, ' ');
-    if (!val) continue;
-    let tag = leaf.nodeName;
-    const n = (seen.get(tag) || 0) + 1;
-    seen.set(tag, n);
-    if (n > 1) tag = tag + '(' + n + ')';
-    out.push([tag, val]);
+  const seen = new Map<string, number>();
+  for (const it of items) {
+    const n = (seen.get(it.tag) || 0) + 1;
+    seen.set(it.tag, n);
+    out.push([n > 1 ? it.tag + '(' + n + ')' : it.tag, it.value]);
   }
   return out.length ? out : null;
 }
+export function extractAttributesHtml(recordNode: ParentNode | null, actualFileName: string) {
+  if (!recordNode) return "";
+  return recordItemsHtml(actualFileName, extractRecordItems(recordNode, actualFileName));
+}
 // -------------------------------------------------------------------------------------------------
-export function extractFolderAttributesHtml(xmlDoc: Document, folderName: string) {
-  let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
+// 【v0.98】管理項目一覧表のために、レコードを [タグ名, 値] の配列で取り出す (【変更 0.449】recordFieldsOf で作る)
+export function extractRecordFields(recordNode: ParentNode | null) {
+  if (!recordNode) return null;
+  return recordFieldsOf(extractRecordItems(recordNode, ''));
+}
+// -------------------------------------------------------------------------------------------------
+// 【変更 0.449】フォルダの管理ファイル (INDEX_ 以外の XML) の、記録の外の項目もデータとして取り出してから HTML にする
+export function extractFolderItems(xmlDoc: Document): RecordItem[] {
   let root = xmlDoc.documentElement;
   const leaves = Array.from(root.querySelectorAll('*')).filter((el: any) => {
     if (el.children.length > 0) return false;
@@ -405,13 +418,20 @@ export function extractFolderAttributesHtml(xmlDoc: Document, folderName: string
     if (depth > 2) return false;
     return true;
   });
+  const out: RecordItem[] = [];
   for (let leaf of leaves) {
-    let val = (leaf as any).textContent.trim().replace(/ /g, ' ');
-    if (val) {
-      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml((leaf as any).nodeName)}</span> ${escapeHtml(val)}</div>`;
-    }
+    let val = (leaf.textContent || '').trim().replace(/ /g, ' ');
+    if (val) out.push({ tag: leaf.nodeName, value: val, isRef: false });
   }
+  return out;
+}
+export function folderItemsHtml(folderName: string, items: RecordItem[]) {
+  let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
+  for (const it of items) html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
   return html;
+}
+export function extractFolderAttributesHtml(xmlDoc: Document, folderName: string) {
+  return folderItemsHtml(folderName, extractFolderItems(xmlDoc));
 }
 // -------------------------------------------------------------------------------------------------
 export function extractSmartLabel(recordNode: ParentNode | null, actualFileName: string) {
