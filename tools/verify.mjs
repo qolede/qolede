@@ -1,0 +1,71 @@
+// 【追加 0.447】版を出す前の確かめを、まとめて走らせる。
+//   npm run verify                         型の検査・import の向き・単体試験・組み立て・回帰試験・煙試験
+//   npm run verify -- --base <フォルダ>     回帰試験の結果を、前の版の結果 (tests/regress/out/<前の版> など) と比べる
+//   npm run verify -- --quick              回帰試験と煙試験を飛ばす (ブラウザを使わないものだけ)
+// 0.446 までは、この 6 つを手で順に回していた。どれかが通らなければ、最後に 1 で終わる。
+// 組み立てた HTML は dist/index.html (版の HTML は今までどおり npm run release で出す)。
+// 回帰試験の画面は tests/regress/out/verify に撮る。前の版と比べたとき、起動画面 (start) は版番号の欄の分だけ必ず違うので、
+// start だけが違うときは「通った」とする。
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { root } from './assemble.mjs';
+
+const args = process.argv.slice(2);
+const quick = args.includes('--quick');
+const bi = args.indexOf('--base');
+const base = bi >= 0 ? path.resolve(args[bi + 1] || '') : null;
+if (base && !fs.existsSync(path.join(base, 'results.json'))) { console.error('比べる結果が見つからない: ' + base); process.exit(1); }
+
+const node = process.execPath;
+const results = [];
+function run(name, cmd, cmdArgs, judge) {
+  const t0 = Date.now();
+  console.log('\n== ' + name);
+  const r = spawnSync(cmd, cmdArgs, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, shell: false });
+  const out = (r.stdout || '') + (r.stderr || '');
+  const res = judge(r.status, out);
+  console.log(res.show.trimEnd());
+  results.push({ name, ok: res.ok, note: res.note || '', sec: ((Date.now() - t0) / 1000).toFixed(0) });
+  return res.ok;
+}
+const tail = (s, n) => s.trimEnd().split('\n').slice(-n).join('\n');
+
+run('型の検査 (typecheck)', node, ['tools/typecheck.mjs'], (code, out) => {
+  const ok = code === 0 && /^エラー 0 件/m.test(out) && /モジュール \(tsconfig\.json\): エラー 0 件/.test(out) && /指摘 0 件/.test(out);
+  return { ok, show: ok ? tail(out, 2) : out };
+});
+run('import の向き (deps-check)', node, ['tools/deps-check.mjs'], (code, out) => ({ ok: code === 0, show: out }));
+run('単体試験 (vitest)', node, [path.join('node_modules', 'vitest', 'vitest.mjs'), 'run'], (code, out) => {
+  const m = /Tests\s+(.*)/.exec(out.replace(/\x1b\[[0-9;]*m/g, ''));
+  return { ok: code === 0, note: m ? m[1].trim() : '', show: code === 0 ? (m ? 'Tests ' + m[1] : 'ok') : tail(out, 40) };
+});
+const built = run('組み立て (vite build)', node, [path.join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], (code, out) => {
+  const ok = code === 0 && fs.existsSync(path.join(root, 'dist', 'index.html'));
+  return { ok, show: ok ? 'dist/index.html ' + fs.statSync(path.join(root, 'dist', 'index.html')).size + ' バイト' : out };
+});
+if (!quick && built) {
+  const outDir = path.join(root, 'tests', 'regress', 'out', 'verify');
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  const html = path.join(outDir, 'qolede.html');
+  fs.copyFileSync(path.join(root, 'dist', 'index.html'), html);
+  run('回帰試験 (画面を撮る)', node, ['tests/regress/run.mjs', html, outDir], (code, out) => {
+    const skipped = (out.match(/飛ばし|読めない/g) || []).length;
+    return { ok: code === 0 || code === null, note: skipped ? '飛ばした見本あり' : '', show: tail(out, 3) };
+  });
+  if (base) {
+    run('前の版と比べる (compare)', node, ['tests/regress/compare.mjs', base, outDir], (code, out) => {
+      const diff = out.split('\n').filter(l => l.trim() && !/同じ$/.test(l));
+      const ok = diff.every(l => /^start\s/.test(l));
+      return { ok, note: diff.length ? diff.map(l => l.trim()).join('; ') : '全部同じ', show: diff.join('\n') || '全部同じ' };
+    });
+  }
+  run('煙試験 (smoke)', node, ['tests/regress/smoke.mjs', html], (code, out) => ({ ok: /エラーなし/.test(out), show: tail(out, 4) }));
+}
+
+console.log('\n-- まとめ');
+for (const r of results) console.log((r.ok ? '  ok  ' : '  NG  ') + r.name.padEnd(28) + r.sec.padStart(4) + ' 秒  ' + r.note);
+if (quick) console.log('  (--quick: 回帰試験と煙試験は飛ばした)');
+else if (!base) console.log('  (--base を付けると、前の版の回帰試験の結果と比べる)');
+process.exit(results.every(r => r.ok) ? 0 : 1);

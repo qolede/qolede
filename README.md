@@ -22,6 +22,7 @@ npm run bump                 # 版を 1 つ上げる (両フォルダの最大�
                              #   src/scripts/landing.js の APP_VERSION・APP_UPDATED が変わり、
                              #   src/html/00-head-changelog.html の先頭に変更点の欄ができる
 (src/ を直す。変更点の欄に、何をなぜ変えたかを書く)
+npm run verify -- --base tests/regress/out/<前の版>   # 確かめをまとめて走らせる (0.447 から。下の「まとめて確かめる」)
 npm run release              # Vite で組み立てて ../Qolédé0NNN.html を出す (既にある版は上書きしない)
 npm run regress -- ../Qolédé0NNN.html tests/regress/out/0NNN     # 回帰試験 (画面を撮る)
 npm run compare -- tests/regress/out/<前の版> tests/regress/out/0NNN   # 前の版と画素で比べる
@@ -96,6 +97,17 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 25-dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
+
+## まとめて確かめる (npm run verify)
+
+```
+npm run verify                                    # 型の検査・import の向き・単体試験・組み立て・回帰試験・煙試験
+npm run verify -- --base tests/regress/out/0NNN   # 回帰試験の画面を前の版の結果と比べる (起動画面 start だけの違いは通す)
+npm run verify -- --quick                         # ブラウザを使わないものだけ (回帰試験と煙試験を飛ばす)
+```
+
+- どれかが通らなければ、最後の「まとめ」に NG と出て 1 で終わる。通ってから `npm run release` で版の HTML を出す。
+- 回帰試験の画面は `tests/regress/out/verify/` に撮る。版を出した後は、いつもどおり版の HTML でも `npm run regress` を走らせて基準を残す。
 
 ## そのほかの道具
 
