@@ -8,7 +8,8 @@ import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver 
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { RefStrip } from './07-ref-strip';
-import { showPreview } from './07-show-preview';
+import { PreviewHooks, showPreview } from './07-show-preview';
+import { StatusBar } from './18-status-bar';
 import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { TreeMode } from './09-class-tree';
 import { NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
@@ -392,7 +393,7 @@ window.resetImageTransform = () => ImageView.reset();
 document.addEventListener('fullscreenchange', () => {
   const btn = pageEl('fullscreen-btn');
   if (document.fullscreenElement) {
-    btn.title = "元のサイズに戻す (F)";
+    btn.title = "全画面表示を元に戻す (F)";
     btn.textContent = "復帰";
     btn.classList.add('active');
   } else {
@@ -446,6 +447,15 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
     pageEl(e.key === 'ArrowLeft' ? 'btn-back' : 'btn-forward').click();
+    return;
+  }
+  // 【追加 0.462】ほかのアプリでおなじみのキーを足す (操作性の改善案_0418 の 5.3・4-E。今までのキーはそのまま)
+  //   Alt + ↑ … 1 つ上のフォルダへ (エクスプローラー)   Alt + Enter … 属性 (エクスプローラーのプロパティ)
+  //   Ctrl + Home / End … 最初 / 最後のページ・シート (ページ送りの帯が出ているときだけ)
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowUp') { e.preventDefault(); goUp(); return; }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'Enter') { e.preventDefault(); pageEl('attr-toggle-btn').click(); return; }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Home' || e.key === 'End')) {
+    if (PageBar.jump(e.key === 'Home' ? 'first' : 'last')) e.preventDefault();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザ標準操作を邪魔しない
@@ -529,6 +539,35 @@ window.addEventListener('keydown', (e) => {
 //  ・左右の◀▶エリア → 何もしない(帯は pointer-events:none)
 //  ・ギャラリー/文書/テキスト → 通常の縦スクロール
 // =================================================================================================
+// 【追加 0.462】マウスの「戻る」「進む」ボタン (ボタン 3・4) で閲覧履歴を戻る / 進む (エクスプローラー・ブラウザと同じ)。
+// ブラウザ自身の「戻る」にさせると、読み込んだ成果品を離れようとするので止める。起動画面ではブラウザに任せる
+window.addEventListener('mouseup', (e) => {
+  if ((e.button !== 3 && e.button !== 4) || pageEl('start-screen').style.display !== 'none') return;
+  e.preventDefault();
+  pageEl(e.button === 3 ? 'btn-back' : 'btn-forward').click();
+});
+// 【追加 0.462】Ctrl + ホイール (トラックパッドのピンチも Edge ではこれで届く) は、どの表示でも拡大縮小にする
+// (操作性の改善案_0418 の 2-A)。0.461 までは Excel (ライブラリが自分で受ける) と写真・図面・PDF だけで、Word・一太郎・
+// RTF・doc・テキスト・Markdown の上ではビューワが受けず、ブラウザが画面全体 (ツールバーごと) を拡大した。
+// 一覧ではサムネイルの大きさを変える (エクスプローラーの Ctrl + ホイールでアイコンの大きさが変わるのに倣う)。
+let galleryWheel = 0;
+pageEl('content-pane').addEventListener('wheel', function(e) {
+  if (!e.ctrlKey || e.defaultPrevented || !e.deltaY) return;
+  const t = e.target as HTMLElement;
+  if (t.closest('#view-folder')) {
+    e.preventDefault();
+    galleryWheel += e.deltaY;
+    if (Math.abs(galleryWheel) < 50) return;
+    Gallery.step(WheelZoomDir.isZoomIn(galleryWheel) ? -1 : 1);   // 拡大の向きなら 1 行の枚数を減らす (大きく)
+    galleryWheel = 0;
+    return;
+  }
+  if (t.closest('#view-office') || t.closest('#view-text') || t.closest('#view-md')) {
+    e.preventDefault();
+    const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
+    ViewCmd.zoom(Math.pow(WheelZoomDir.isZoomIn(e.deltaY) ? 1.1 : 1 / 1.1, step));
+  }
+}, { passive: false });   // Excel (ライブラリ) は自分で受けて止めるので、その後に回る (defaultPrevented で飛ばす)
 pageEl('content-pane').addEventListener('wheel', function(e) {
   // 【修正 0.151】#ref-strip を加えた。0.150 で上端に帯を足したとき、
   // ここへ入れ忘れていたため、帯の上でホイールを回すと、下にある写真が
@@ -597,6 +636,7 @@ document.addEventListener('mouseup', () => {
   if (window.currentCadRenderer) window.currentCadRenderer._onResize();
   // 【追加 0.103】右ペインが狭くなったら、サムネイルの列数の上限も下がる。
   Gallery.reflow();
+  TouchUI.saveTreeWidth();   // 【追加 0.462】
 });
 
 // 【追加 0.103】ウインドウの大きさが変わったら列数の上限を計算し直す。
@@ -684,6 +724,8 @@ LayerPanel.init();
 Gallery.init();
 PageBar.init();
 RefStrip.open = showPreview;   // 【追加 0.410】
+// 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
+PreviewHooks.selected = (f) => { TouchUI.updateFilePos(); TouchUI.updateCrumbs(); StatusBar._count(f); };
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();

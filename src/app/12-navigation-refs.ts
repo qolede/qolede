@@ -132,6 +132,14 @@ export const NavScope = {
 // ツリーがまだ無いときの保険。ここも 0.138 でフォルダを飛ばさなくした。
 // 【変更 0.202】送る範囲が「同じフォルダ」のときは NavScope に従い、端では知らせて止まる。
 // 【追加 0.461】「ファイルだけ」で別のフォルダへ入るときに、その名前を覚える (TouchUI.updateFilePos が出す)
+// 【追加 0.462】送りの端の知らせ。押しっぱなしで同じ知らせが続かないよう、1.5 秒に 1 回だけ出す
+let lastEndToast = 0;
+function endToast(msg: string) {
+  const now = Date.now();
+  if (now - lastEndToast < 1500) return;
+  lastEndToast = now;
+  showToast(msg, 'warn');
+}
 function noteCross(to: number) {
   if (NavScope.mode !== 'files' || !TreeMode.parentIds) return;
   const a = AppState.files[AppState.currentIndex], b = AppState.files[to];
@@ -146,17 +154,18 @@ function noteCross(to: number) {
 }
 export function navPrev() {
   const sc = NavScope.neighbor(-1);
-  if (sc !== undefined) { if (sc >= 0) showPreview(sc); else showToast('この一覧の最初のファイルです', 'warn'); return; }
+  if (sc !== undefined) { if (sc >= 0) showPreview(sc); else endToast('この一覧の最初のファイルです'); return; }
   const t = treeNeighborIndex(-1);
-  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } return; }
+  // 【変更 0.462】ツリーの最初でも知らせる (0.461 までは何も起きず、押せたのかどうか分からなかった)
+  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } else if (t === -1) endToast('ツリーの最初です'); return; }
   if (AppState.currentIndex - 1 >= 0) showPreview(AppState.currentIndex - 1);
 }
 // -------------------------------------------------------------------------------------------------
 export function navNext() {
   const sc = NavScope.neighbor(1);
-  if (sc !== undefined) { if (sc >= 0) showPreview(sc); else showToast('この一覧の最後のファイルです', 'warn'); return; }
+  if (sc !== undefined) { if (sc >= 0) showPreview(sc); else endToast('この一覧の最後のファイルです'); return; }
   const t = treeNeighborIndex(1);
-  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } return; }
+  if (t !== undefined) { if (t >= 0) { noteCross(t); showPreview(t); } else if (t === -1) endToast('ツリーの最後です'); return; }
   if (AppState.currentIndex + 1 < AppState.files.length) showPreview(AppState.currentIndex + 1);
 }
 // -------------------------------------------------------------------------------------------------

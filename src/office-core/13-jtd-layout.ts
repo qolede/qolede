@@ -758,7 +758,7 @@ export function jtdDoc(model: JtdModel, props: any, destroy: () => void, urls?: 
       let note = '';
       if (list) {
         note = 'この文書にはシートが ' + list.length + ' 枚あり、いまは ' + (k + 1) + ' 枚目「' + list[k].name + '」を表示しています' +
-          (k === active ? ' (一太郎で開いたときに表示されるシート)' : '') + '。ほかのシートは下の帯で切り替えられます。';
+          (k === active ? ' (一太郎で開いたときに表示されるシート)' : '') + '。ほかのシートは右下の帯で切り替えられます。';
       }
       const pages = await renderJtd(m, host, o && o.stale, urls, note);
       if (!(o && o.stale && o.stale())) this.pages = pages.length;   // 【変更 0.257】止めた描き込みは書かない (R1)

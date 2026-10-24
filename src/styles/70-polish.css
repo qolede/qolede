@@ -446,3 +446,8 @@
       }
       /* 【追加 0.461】次の写真を展開している間は、残した前の写真を少し薄くする (0.15 秒たっても出ないとき) */
       img#view-image.qd-pending { opacity: 0.55; transition: opacity 0.15s; }
+      /* 【追加 0.462】ヘルプの頭の「よく使う 6 つ」(操作性の改善案_0418 の 5-D) */
+      .help-first { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 6px 0 14px; }
+      .help-first > div { border: 1px solid var(--c-line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+      .help-first b { font-size: 14px; }
+      .help-first span { font-size: 12.5px; line-height: 1.5; }

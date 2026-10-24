@@ -411,6 +411,6 @@ export const OfficeSheetSource = {
 export const JtdSheetSource = {
   count: () => (OfficeView.doc && OfficeView.doc.format === 'jtd' && OfficeView.doc.sheets) ? OfficeView.doc.sheets.length : 0,
   index: () => OfficeView.doc ? OfficeView.doc.current : 0,
-  label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたときのシート)' : ''),
+  label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたとき)' : ''),   // 【変更 0.462】札「シート」と重ねない
   go: (i: number) => OfficeView.goJtdSheet(i)
 };

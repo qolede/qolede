@@ -3,7 +3,6 @@ import { cancelCadParse } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import { updateHistoryButtons, updateNavState } from './18-nav-status';
-import { StatusBar } from './18-status-bar';
 import { processThumbQueue } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
 import { PreviewStrategies } from './06-preview';
@@ -20,8 +19,7 @@ import { Svgz } from './15-svgz';
 import { LayerPanel, PageBar } from './16-layers-pages';
 import type { FileRec } from './02-file-rec';
 import { RefStrip, renderRefButtons } from './07-ref-strip';
-import { ImageView } from './17-image-gallery';
-import { TouchUI } from './20-touch-ui';
+import { ImageHold } from './06-image-hold';
 // =================================================================================================
 // 【変更 0.410】ファイルを開いて主表示に出す入口 (showPreview)。0.409 までは 07-ref-strip にあり、関連の帯と表示の振り分け
 //   (06-preview) が互いを読み合っていた。帯は RefStrip.open (23-start が showPreview を渡す) から開く。中身は変えていない。
@@ -32,6 +30,9 @@ import { TouchUI } from './20-touch-ui';
 // SETTLE_MS のあいだ次が来なかったときだけにする。0.460 までは途中のファイルも 1 つずつ開き、大きな写真が続くと
 // 1 回に 100 ms ほどかかって押しっぱなしでも 1 秒に 10 枚ほどしか進まなかった。
 export const SETTLE_MS = 120;
+// 【変更 0.462】選んだ直後に動かす表示 (操作盤の位置・パンくず・ステータスバーの左)。23-start が入れる
+// (ここから TouchUI・StatusBar を読むと読み合いになるため。RefStrip.open と同じやり方)
+export const PreviewHooks = { selected: null as ((f: FileRec) => void) | null };
 let lastShowAt = -Infinity;
 // -------------------------------------------------------------------------------------------------
 export async function showPreview(index: number, options: any = {}) {   // options: { force } など (PdfDisplay.begin へも渡す)
@@ -78,7 +79,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   // (操作性の改善案_0418 の 1-A)。0.460 までは中身を描き終えてから動かしたので、PDF・図面・Office では数秒遅れた。
   // 終わりの updateNavState() で、もう一度すべてを合わせ直す。
   if (TreeView.rootEl) TreeView.select(fileData.id, true);
-  try { TouchUI.updateFilePos(); TouchUI.updateCrumbs(); StatusBar._count(fileData); } catch (e) {}
+  if (PreviewHooks.selected) { try { PreviewHooks.selected(fileData); } catch (e) {} }
   const now = performance.now();
   const burst = !options.force && now - lastShowAt < SETTLE_MS;
   lastShowAt = now;
@@ -92,8 +93,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   SvgLayers.dispose();   // 【追加 0.195】
   document.querySelectorAll('.viewer-element').forEach((el: any) => { if (!(keepImage && el === viewImageEl)) el.style.display = 'none'; });
   pageEl('view-text').textContent = '';
-  if (keepImage) ImageView.holdPrevious(token);
-  else { ImageView.endHold(); viewImageEl.removeAttribute('src'); }
+  if (keepImage) ImageHold.holdPrevious(token);
+  else { ImageHold.endHold(); viewImageEl.removeAttribute('src'); }
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
@@ -114,7 +115,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     if (isPreviewStale(token)) return;
     console.warn('[Qolédé] 表示の組み立てに失敗しました:', e);
     document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
-    ImageView.endHold();   // 【追加 0.461】
+    ImageHold.endHold();   // 【追加 0.461】
     showUnsupported('このファイルを読めませんでした。ファイルが移動・削除・変更されたかもしれません。' +
       (e && e.message ? ' (' + e.message + ')' : ''));
   }

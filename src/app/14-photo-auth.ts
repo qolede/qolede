@@ -325,7 +325,7 @@ export const PhotoAuth = {
     if (!r) return '';
     return FileInfo.row('信憑性確認・改ざん検知', PhotoAuth.icon(r) + (PhotoAuth.LABEL[r.status] || r.status) + (more ? ' (詳しくは下の「信憑性確認・改ざん検知」の段)' : ''));
   },
-  mark(ok: boolean | null | undefined) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改竄の疑い)' : '—'; },
+  mark(ok: boolean | null | undefined) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改ざんの疑い)' : '—'; },
   async html(fileData: FileRec) {
     if (!fileData || !fileData.file || !PhotoAuth.isTarget(fileData.name)) return '';
     const r = await PhotoAuth.check(fileData.file);
@@ -340,7 +340,7 @@ export const PhotoAuth = {
     if (r.vendor || r.svgSoftware) h += FileInfo.row('作成ソフト (SVG)', [r.vendor, r.svgSoftware].filter(Boolean).join(' '));
     if (r.software && !r.svg) h += FileInfo.row('撮影ソフト', r.software);
     if (r.seg) h += FileInfo.row('信憑性確認・改ざん検知値の区画', r.seg + (r.svg ? ' (写真レイヤの JPEG)' : ''));   // 【追加 0.225】
-    if (r.svgHash) h += FileInfo.row('SVG 全体の改竄検知値', '照合していません (計算方法が非公開のため、注釈の書き換えは見分けられません)');
+    if (r.svgHash) h += FileInfo.row('SVG 全体の改ざん検知値', '照合していません (計算方法が非公開のため、注釈の書き換えは見分けられません)');
     if (r.status !== 'none' && r.status !== 'error') {
       h += FileInfo.row('この照合について', 'J-COMSIA の公式ツールではありません。写真を外へ送らず手元で計算しています。認定ソフトかどうか (ベンダーチェック) は調べていません。');
     }

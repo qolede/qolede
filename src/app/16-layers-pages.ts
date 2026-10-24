@@ -9,6 +9,7 @@ import { TextView } from './06-text-view';
 import { decodeTiffPage } from './10-tiff';
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { ImageView } from './17-image-gallery';
+import { ImageHold } from './06-image-hold';
 import { StatusBar } from './18-status-bar';
 // 【変更 0.450】下の見出しは 0.449 まで 15-file-info.ts の終わりにあった (レイヤーの欄はこのファイル)
 // =================================================================================================
@@ -224,13 +225,27 @@ export const PageBar = {
     if (kindEl) {
       const kind = (s === CadSheetSource || s === OfficeSheetSource || s === JtdSheetSource) ? 'シート' : 'ページ';   // 【変更 0.253】一太郎のシート
       kindEl.textContent = kind;
-      kindEl.hidden = labels[0].indexOf(kind) >= 0;   // 選択肢が「1 ページ」のように言っているときは重ねない
+      // 【変更 0.462】札は常に出す。0.461 までは選択肢の文字に「ページ」「シート」が含まれると隠したので、一太郎では
+      // 「(開いたときのシート)」に引っかかって札が消えていた。選択肢の側から「ページ」の言葉を外した (TIFF・PDF は番号だけ)
+      kindEl.hidden = false;
+      // 【追加 0.462】ボタンの説明に、何を送るか (ページ・シート) とキーを書く (操作性の改善案_0418 の 4-E)
+      const tip: [string, string][] = [['page-first', '最初の' + kind + ' (Ctrl+Home)'], ['page-prev', '前の' + kind + ' (PageUp)'],
+        ['page-next', '次の' + kind + ' (PageDown)'], ['page-last', '最後の' + kind + ' (Ctrl+End)']];
+      for (const [id, t] of tip) { const b = document.getElementById(id); if (b && b.title !== t) b.title = t; }
+      if (PageBar.sel.title !== kind + 'を選ぶ') PageBar.sel.title = kind + 'を選ぶ';
     }
     if (totalEl) totalEl.textContent = '/ ' + n;
     (document.getElementById('page-first') as HTMLButtonElement).disabled = idx <= 0;
     (document.getElementById('page-prev') as HTMLButtonElement).disabled = idx <= 0;
     (document.getElementById('page-next') as HTMLButtonElement).disabled = idx >= n - 1;
     (document.getElementById('page-last') as HTMLButtonElement).disabled = idx >= n - 1;
+  },
+  // 【追加 0.462】最初 / 最後のページ・シートへ (Ctrl + Home / End)。帯が出ているときだけ効く
+  jump(where: 'first' | 'last') {
+    const s = PageBar.src;
+    if (!s || s.count() <= 1) return false;
+    s.go(where === 'first' ? 0 : s.count() - 1);
+    return true;
   },
   // キーボード (PageUp/PageDown) の入口。帯が出ているときだけ効く。
   step(d: number) {
@@ -284,7 +299,7 @@ export const TiffPager = {
       TiffPager.size = { w: r.width, h: r.height };
       viewImageEl.src = r.url;
       viewImageEl.style.display = 'block';
-      ImageView.endHold();   // 【追加 0.461】前の写真を残していたら、ここで差し替わる
+      ImageHold.endHold();   // 【追加 0.461】前の写真を残していたら、ここで差し替わる
       if (oldUrl) revokePreviewUrl(oldUrl);
       PageBar.attach(TiffPageSource);
       return true;
@@ -293,9 +308,9 @@ export const TiffPager = {
       console.error('TIFF decode error:', e);
       showToast('TIFF画像を表示できませんでした: ' + e.message, 'error');
       // ページ送り失敗時は直前の正常なページを保持する。
-      // 【変更 0.461】前のファイルの写真を残しているとき (ImageView.isHolding) も、残したままにせず案内を出す
-      if (viewImageEl.style.display !== 'block' || ImageView.isHolding()) {
-        ImageView.endHold();
+      // 【変更 0.461】前のファイルの写真を残しているとき (ImageHold.isHolding) も、残したままにせず案内を出す
+      if (viewImageEl.style.display !== 'block' || ImageHold.isHolding()) {
+        ImageHold.endHold();
         viewImageEl.style.display = 'none';
         viewImageEl.removeAttribute('src');
         if (AppState.previewUrl) revokePreviewUrl(AppState.previewUrl);
@@ -338,7 +353,7 @@ export const TiffPageSource = {
   count: () => TiffPager.count,
   index: () => TiffPager.want >= 0 ? TiffPager.want : TiffPager.index,   // 【変更 0.461】頼まれているページから数える
   // 0.131 までの表示と同じ文字にしてある (畳んだ状態の見え方を変えない)
-  label: (i: number) => (i + 1) + ' / ' + TiffPager.count,
+  label: (i: number) => String(i + 1),   // 【変更 0.462】「1 / 3」をやめた (帯の後ろの「/ 3」と総数が重なっていた)
   go: (i: number) => TiffPager.go(i)
 };
 

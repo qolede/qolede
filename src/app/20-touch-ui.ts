@@ -366,7 +366,7 @@ const TouchUI_ = {
       const rb = document.createElement('button');
       rb.className = 'tb-btn';
       rb.id = 'zoom-readout';
-      rb.title = '今の合わせ方と倍率。押すと合わせ方と倍率を選べます';
+      rb.title = '今の合わせ方と倍率。押すと合わせ方と倍率を選べます (0 で全体に合わせる)';
       rb.setAttribute('aria-haspopup', 'menu');
       rb.setAttribute('aria-expanded', 'false');
       out.after(rb);
@@ -491,11 +491,11 @@ const TouchUI_ = {
       r.className = 'set-row';
       r.innerHTML = '<span class="set-label">ファイルを送る範囲</span><div class="set-value">' +
         '<label><input type="radio" name="nav-scope" value="folder"> 同じフォルダ (分類表示では同じ分類) のファイルだけ</label>' +
-        '<label><input type="radio" name="nav-scope" value="tree"> ツリーの順 (フォルダも含む)</label>' +
+        '<label><input type="radio" name="nav-scope" value="tree"> ツリーの順 (フォルダにも止まる)</label>' +
         // 【追加 0.461】フォルダの行を飛ばし、隣のフォルダへ続けて進む (操作性の改善案_0418 の 1-I)
-        '<label><input type="radio" name="nav-scope" value="files"> ファイルだけ (フォルダをまたいで続ける)</label>' +
+        '<label><input type="radio" name="nav-scope" value="files"> ツリーの順でファイルだけ (フォルダには止まらない)</label>' +
         '<span class="set-note">← → ・◀ ▶ ・左右のスワイプで移る範囲です。「同じフォルダのファイルだけ」では、フォルダの最後で止まります。' +
-        '「ファイルだけ」では一覧の画面に止まらず、隣のフォルダの最初のファイルへ進みます</span></div>';
+        '「ツリーの順」の 2 つは、どちらもツリーのすべての行を上から順に (閉じたフォルダの中にも入って) たどり、違いはフォルダの行 (一覧の画面) に止まるかどうかだけです</span></div>';
       const first = pop.querySelector('.set-row');
       pop.insertBefore(r, first || null);
       r.querySelectorAll('input[name="nav-scope"]').forEach((x: any) => {
@@ -546,10 +546,10 @@ const TouchUI_ = {
     pop.hidden = true;
     // 【変更 0.211】見出しでまとめた (UI洗練化提案_0209 の 3)
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
-      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-root', 'ルートへ'], ['tb-up', '1階層上へ'],
+      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-print', '印刷'],
-      'アプリ', ['tb-open', '別の成果品を開く'], ['tb-help', 'ヘルプ(キー操作)']];
+      'アプリ', ['tb-open', '別の成果品を開く'], ['tb-help', '操作のヘルプ']];
     pop.innerHTML = items.map(it => typeof it === 'string'
       ? '<div class="mp-head" role="presentation">' + it + '</div>'
       : '<button type="button" role="menuitem" data-for="' + it[0] + '" data-kind="' + (it[2] || '') + '">' + it[1] + '</button>').join('');
@@ -746,6 +746,20 @@ const TouchUI_ = {
       const grouped = TreeMode.current === 'group';
       const files = NavScope.mode === 'files';   // 【追加 0.461】
       let label = pos ? (grouped ? '分類内 ' : 'フォルダ内 ') + pos.i + ' / ' + pos.n : (files ? 'ファイル順' : 'ツリー順');
+      // 【追加 0.462】ツリー順・ファイル順でも、今のフォルダの中で何件目かを出す (「3 / 15 · DOCS」。操作性の改善案_0418 の 1-J)。
+      // 数は、ステータスバーの左と同じくそのフォルダ (分類) の直下のファイルで数える。番号を先に置き、長い名前は「…」で切る
+      const cur = AppState.files[AppState.currentIndex];
+      if (!pos && cur && cur.type !== 'folder' && TreeMode.parentIds) {
+        const pid = TreeMode.parentIds.get(cur.id);
+        const sibs = pid ? (TreeMode.childIds.get(pid) || []).filter((id: string) => {
+          const k = AppState.fileIdMap.get(id);
+          return k !== undefined && AppState.files[k] && AppState.files[k].type !== 'folder';
+        }) : [];
+        const at = sibs.indexOf(cur.id);
+        const di = pid ? AppState.fileIdMap.get(pid) : undefined;
+        const pname = di !== undefined && AppState.files[di] ? AppState.files[di].name : '';
+        if (at >= 0) label = (at + 1) + ' / ' + sibs.length + (pname ? ' · ' + pname : '');
+      }
       // 【追加 0.461】「ファイルだけ」でフォルダをまたいだ直後は、入ったフォルダの名前を 1.5 秒出す
       const left = NavScope.crossUntil - Date.now();
       if (files && left > 0 && NavScope.cross) {
@@ -753,15 +767,15 @@ const TouchUI_ = {
         clearTimeout(TouchUI._crossTimer);
         TouchUI._crossTimer = setTimeout(() => TouchUI.updateFilePos(), left + 20);
       }
-      const descriptionText = label + (TreeView.filterText ? ' (絞込中)' : '');
+      const descriptionText = (pos ? '' : (files ? 'ツリーの順でファイルだけ: ' : 'ツリーの順 (フォルダにも止まる): ')) + label + (TreeView.filterText ? ' (絞込中)' : '');
       const labelEl = pageEl('dock-filepos');
       labelEl.textContent = label; labelEl.title = descriptionText;
       g.setAttribute('role', 'group'); g.setAttribute('aria-label', descriptionText);
       (document.getElementById('dock-prev') as any).disabled = !hasPrevFile();
       (document.getElementById('dock-next') as any).disabled = !hasNextFile();
-      for (const [dir, word, key] of [['prev', '前', '←'], ['next', '次', '→']]) {
+      for (const [dir, word, key] of [['prev', '前', '←'], ['next', '次', '→・Space']]) {
         const description = pos ? '同じ' + (grouped ? '分類' : 'フォルダ') + 'の' + word + 'のファイル'
-          : files ? 'ツリー順の' + word + 'のファイル（フォルダをまたぐ）' : 'ツリー順の' + word + 'の項目（フォルダを含む）';
+          : files ? 'ツリーの順で' + word + 'のファイル (フォルダには止まらない)' : 'ツリーの順で' + word + 'の項目 (フォルダにも止まる)';
         for (const id of ['dock-' + dir, 'nav-' + dir]) {
           const button = document.getElementById(id);
           if (button) {
@@ -893,9 +907,18 @@ const TouchUI_ = {
   // -----------------------------------------------------------------------------------------------
   // ツリーとの境目: マウスの処理 (mousedown 等) はそのまま。指は Pointer Events で受ける。
   // ダブルクリック・ダブルタップでツリーを畳む / 戻す。
+  // 【追加 0.462】ツリーの幅を覚えて、次に開いたときに戻す (操作性の改善案_0418 の 6-D。0.461 までは読み直すと戻った)
+  WIDTH_KEY: 'edeliv-viewer-tree-width',
+  saveTreeWidth() {
+    const w = pageEl('sidebar').offsetWidth;
+    if (w >= 160) { try { localStorage.setItem(TouchUI.WIDTH_KEY, String(w)); } catch (e) {} }
+  },
   initResizer() {
     const rz = pageEl('resizer-h');
     const side = pageEl('sidebar');
+    let saved = NaN;
+    try { saved = parseInt(localStorage.getItem(TouchUI.WIDTH_KEY) || '', 10); } catch (e) {}
+    if (saved >= 160) side.style.width = Math.min(Math.max(240, window.innerWidth - 260), saved) + 'px';
     let drag: { id: number; x: number; w: number } | null = null, lastTap = 0;
     rz.addEventListener('dblclick', () => TouchUI.toggleTree());
     rz.addEventListener('pointerdown', (e) => {
@@ -918,7 +941,7 @@ const TouchUI_ = {
       const moved = Math.abs(e.clientX - drag.x) > 4;
       drag = null;
       rz.classList.remove('is-dragging');
-      if (moved) { lastTap = 0; TouchUI.relayout(); }
+      if (moved) { lastTap = 0; TouchUI.relayout(); TouchUI.saveTreeWidth(); }
     };
     rz.addEventListener('pointerup', end);
     rz.addEventListener('pointercancel', end);

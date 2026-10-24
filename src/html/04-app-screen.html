@@ -5,16 +5,16 @@
          ===================================================================== -->
     <div id="toolbar">
       <div class="tb-group">
-        <button class="tb-btn" id="tb-tree" aria-pressed="true" title="ツリーの表示/非表示(T)">ツリー</button>
+        <button class="tb-btn" id="tb-tree" aria-pressed="true" title="ツリーを表示 / 隠す (T)">ツリー</button>
         <button class="tb-btn" id="tb-open" title="別の電子成果品(電子納品物)フォルダを開く(起動画面に戻る)">別の成果品を開く</button>
       </div>
       <div class="tb-group">
-        <button class="tb-btn" id="tb-root" title="ルートフォルダへ(Home)">ルート</button>
-        <button class="tb-btn" id="tb-up" title="1階層上へ(Backspace)">↑&nbsp;上へ</button>
+        <button class="tb-btn" id="tb-root" title="ルートフォルダへ (Home)">ルート</button>
+        <button class="tb-btn" id="tb-up" title="1 つ上のフォルダ (一覧) へ (Backspace・Alt+↑)">↑&nbsp;上へ</button>
       </div>
       <div class="tb-group">
-        <button class="tb-btn" id="btn-back" disabled title="閲覧履歴を戻る(Alt+←)">←&nbsp;履歴</button>
-        <button class="tb-btn" id="btn-forward" disabled title="閲覧履歴を進む(Alt+→)">履歴&nbsp;→</button>
+        <button class="tb-btn" id="btn-back" disabled title="閲覧履歴を戻る (Alt+←・マウスの戻るボタン)">←&nbsp;履歴</button>
+        <button class="tb-btn" id="btn-forward" disabled title="閲覧履歴を進む (Alt+→・マウスの進むボタン)">履歴&nbsp;→</button>
       </div>
       <div class="tb-group" title="ツリーの並べ方">
         <button class="tb-btn active" id="tb-mode-group" title="XMLの分類情報でまとめて表示">分類</button>
@@ -28,28 +28,28 @@
         <span id="tb-search-count" hidden></span>
       </div>
       <div class="tb-group">
-        <button class="tb-btn" id="attr-toggle-btn" title="属性情報パネルの表示/非表示(A)">属性</button>
-        <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知(K)">信憑性確認</button>
-        <button class="tb-btn" id="layer-toggle-btn" title="レイヤの表示/非表示(L)">レイヤ</button>
-        <button class="tb-btn" id="fullscreen-btn" title="全画面表示/復帰(F)">全画面</button>
+        <button class="tb-btn" id="attr-toggle-btn" title="属性を表示 / 隠す (A・Alt+Enter)">属性</button>
+        <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知 (K)">信憑性確認</button>
+        <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
+        <button class="tb-btn" id="fullscreen-btn" title="全画面表示 / 元に戻す (F)">全画面</button>
       </div>
-      <div class="tb-group" title="右ペインの背景色">
-        <button class="tb-swatch" id="tb-bg-white" style="background:#fff" title="背景色:白"></button>
-        <button class="tb-swatch active" id="tb-bg-black" style="background:#111" title="背景色:黒"></button>
-        <button class="tb-swatch tb-swatch-system" id="tb-bg-system" title="背景色:システム(システム設定に合わせる)"><span class="tb-swatch-chip"></span>システム</button>
+      <div class="tb-group" title="表示の背景色">
+        <button class="tb-swatch" id="tb-bg-white" style="background:#fff" title="背景色: 白 (1)"></button>
+        <button class="tb-swatch active" id="tb-bg-black" style="background:#111" title="背景色: 黒 (2)"></button>
+        <button class="tb-swatch tb-swatch-system" id="tb-bg-system" title="背景色: システム (Windows のダーク・ライトに合わせる) (3)"><span class="tb-swatch-chip"></span>システム</button>
       </div>
-      <div class="tb-group" title="ギャラリーの 1 行あたりのサムネイル枚数">
+      <div class="tb-group" title="サムネイルの大きさ">
         <button class="tb-btn" id="tb-cols-dec" title="行当たり枚数減少(サムネイル拡大)">－</button>
         <span id="tb-thumbsize">8列</span>
         <button class="tb-btn" id="tb-cols-inc" title="行当たり枚数増加(サムネイル縮小)">＋</button>
       </div>
       <div class="tb-group" title="表示倍率">
-        <button class="tb-btn" id="tb-fit-both" title="縦横フィット(0)">⛶</button>
-        <button class="tb-btn" id="tb-fit-width" title="横フィット">⇔</button>
-        <button class="tb-btn" id="tb-fit-height" title="縦フィット">⇕</button>
-        <button class="tb-btn" id="tb-zoom-out" title="縮小(-)">−</button>
-        <button class="tb-btn" id="tb-zoom-in" title="拡大(+)">＋</button>
-        <button class="tb-btn" id="tb-zoom-100" title="等倍(100%)に戻す">1:1</button>
+        <button class="tb-btn" id="tb-fit-both" title="全体に合わせる (0)">⛶</button>
+        <button class="tb-btn" id="tb-fit-width" title="幅に合わせる">⇔</button>
+        <button class="tb-btn" id="tb-fit-height" title="高さに合わせる">⇕</button>
+        <button class="tb-btn" id="tb-zoom-out" title="縮小 (-・Ctrl+ホイール)">−</button>
+        <button class="tb-btn" id="tb-zoom-in" title="拡大 (+・Ctrl+ホイール)">＋</button>
+        <button class="tb-btn" id="tb-zoom-100" title="100% (等倍)">1:1</button>
       </div>
       <div class="tb-group" id="tb-pdf-mode" role="group" aria-label="PDF表示方式" hidden>
         <button class="tb-btn" id="tb-pdf-js" aria-pressed="true" title="PDFium：ドラッグ移動・ホイール拡大縮小・共通ショートカット">PDFium</button>
@@ -60,8 +60,8 @@
         <button class="tb-btn" id="tb-wheel-zoom-dir">⇈</button>
       </div>
       <div class="tb-group">
-        <button class="tb-btn" id="tb-settings" aria-expanded="false" aria-controls="settings-pop" title="設定(背景色・ホイールの向き・ボタンの大きさ・標準PDFのキー)">⚙</button>
-        <button class="tb-btn" id="tb-help" title="キーボードショートカットヘルプ(H)">？</button>
+        <button class="tb-btn" id="tb-settings" aria-expanded="false" aria-controls="settings-pop" title="設定 (送る範囲・背景色・ホイールの向き・ボタンの大きさ・配置など)">⚙</button>
+        <button class="tb-btn" id="tb-help" title="操作のヘルプ (H)">？</button>
       </div>
     </div>
 
@@ -129,10 +129,10 @@
         <div id="floating-ref-container"></div>
 
         <div id="zone-left" class="hit-zone">
-          <div class="nav-arrow" id="nav-prev" title="ツリーの一つ前の項目 (←)">◀</div>
+          <div class="nav-arrow" id="nav-prev" title="ツリーの順で前の項目 (フォルダにも止まる) (←)">◀</div>
         </div>
         <div id="zone-right" class="hit-zone">
-          <div class="nav-arrow" id="nav-next" title="ツリーの次の項目 (→)">▶</div>
+          <div class="nav-arrow" id="nav-next" title="ツリーの順で次の項目 (フォルダにも止まる) (→・Space)">▶</div>
         </div>
 
         <!-- 【変更 0.132】複数ページ画像(マルチページTIFF)と、複数シートを持つ
@@ -143,13 +143,13 @@
         <!-- 【追加 0.194】表示中のファイル用の操作盤。中身は TouchUI.arrangeToolbar() がツールバーから移す -->
         <div id="view-dock" role="toolbar" aria-label="表示の操作" hidden></div>
         <div id="page-bar">
-          <button id="page-first" title="先頭へ">|◀</button>
-          <button id="page-prev" title="前へ (PageUp)">◀</button>
+          <button id="page-first" title="最初のページ (Ctrl+Home)">|◀</button>
+          <button id="page-prev" title="前のページ (PageUp)">◀</button>
           <span class="page-kind" id="page-kind">ページ</span>
           <select id="page-select" title="ページ / シートを選ぶ"></select>
           <span class="page-total" id="page-total"></span>
-          <button id="page-next" title="次へ (PageDown)">▶</button>
-          <button id="page-last" title="最後へ">▶|</button>
+          <button id="page-next" title="次のページ (PageDown)">▶</button>
+          <button id="page-last" title="最後のページ (Ctrl+End)">▶|</button>
         </div>
       </div> <!-- id="content-pane" -->
     </div> <!-- id="workspace" -->
@@ -184,21 +184,30 @@
     <div id="overlay-help">
       <div class="help-card">
         <span class="help-close" id="help-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
-        <h2>キーボードショートカット</h2>
+        <h2>操作のヘルプ</h2>
         <p>PDFium：ドラッグで移動、ホイールでマウス位置を中心に拡大縮小。PageUp/Downでページ送り。
         ツールバーで標準PDFへ切り替えると検索・文字選択・印刷ができる。白画面の場合はPDFiumに切り替えてください。
         表示に失敗した場合は、各方式を自動で1回ずつ試す。自動切替では保存設定を変更しない。</p>
         <p>標準PDFで「共通キー優先」をONにすると、クリック後のフォーカスを外側へ戻す。
         Enter・Ctrl+F・Ctrl+PでPDF側へ操作を渡せる。文字選択や検索を使う際はOFFを推奨。
         標準表示が無効な端末で「標準PDFビューワで開く」を使うとダウンロードになる場合がある。</p>
+        <!-- 【追加 0.462】まず知ってほしい 6 つ (操作性の改善案_0418 の 5-D) -->
+        <div class="help-first" aria-label="よく使う操作">
+          <div><b>送る</b><span>← → ・Space、右下の ◀ ▶</span></div>
+          <div><b>拡大縮小</b><span>ホイール (写真・図面)、Ctrl + ホイール (どこでも)、+ − 0</span></div>
+          <div><b>動かす</b><span>ドラッグ (写真・図面・PDF)</span></div>
+          <div><b>一覧へ戻る</b><span>Backspace、上の「一覧へ」</span></div>
+          <div><b>属性</b><span>A</span></div>
+          <div><b>信憑性確認</b><span>K</span></div>
+        </div>
         <div class="help-grid">
-          <span class="help-key">➡ Space / ⬅</span><span>次 / 前のファイルへ (既定では「ツリーの順 (フォルダも含む)」。⚙ の設定で「同じフォルダの中だけ」「ファイルだけ (フォルダをまたぐ)」にできる)。押しっぱなしにすると選択だけが進み、止めたファイルを開く</span>
-          <span class="help-key">Alt + ⬅ ➡</span><span>閲覧履歴の戻る / 進む</span>
-          <span class="help-key">Backspace</span><span>1階層上のフォルダへ</span>
+          <span class="help-key">➡ Space / ⬅</span><span>次 / 前のファイルへ (既定では「ツリーの順 (フォルダにも止まる)」。⚙ の設定で「同じフォルダの中だけ」「ツリーの順でファイルだけ」にできる)。押しっぱなしにすると選択だけが進み、止めたファイルを開く</span>
+          <span class="help-key">Alt + ⬅ ➡</span><span>閲覧履歴の戻る / 進む (マウスの戻る・進むボタンでも)</span>
+          <span class="help-key">Backspace・Alt + ⬆</span><span>1 つ上のフォルダ (一覧) へ</span>
           <span class="help-key">Home</span><span>ルートフォルダへ</span>
-          <span class="help-key">PageUp / Down</span><span>複数ページ画像のページ送り・図面 / Excel / 一太郎のシートの切り替え</span>
+          <span class="help-key">PageUp / Down</span><span>PDF・複数ページ画像のページ送り・図面 / Excel / 一太郎のシートの切り替え。Ctrl + Home / End で最初 / 最後</span>
           <span class="help-key">+ − 0</span><span>拡大 / 縮小 / 全体に合わせる</span>
-          <span class="help-key">A</span><span>属性パネルの表示 / 非表示</span>
+          <span class="help-key">A・Alt + Enter</span><span>属性の表示 / 非表示</span>
           <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)</span>
           <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
           <span class="help-key">ツリーの OK・NG</span><span>写真の信憑性確認・改ざん検知の結果。開いた写真と、K の一覧で調べた写真に付きます。青OK・赤 NG・黄「一部」(一部未照合)。対象外の写真には付かない。フォルダの「NG 3」はその下のNGの数</span>
@@ -210,12 +219,12 @@
           <span class="help-key">H ?</span><span>このヘルプの表示 / 非表示</span>
           <span class="help-key">Ctrl + P</span><span>印刷パネルを開く (ツールバーの印刷のボタンと同じ。もう一度押すと印刷)</span>
           <span class="help-key">Esc</span><span>開いているパネルを閉じる</span>
-          <span class="help-key">ホイール</span><span>図面/写真: 拡大縮小 ／ ギャラリー: 縦スクロール</span>
+          <span class="help-key">ホイール</span><span>写真・図面・TIFF・PDF (見る): 拡大縮小 ／ 文書・表・テキスト・一覧: 縦スクロール ／ Ctrl + ホイールは、どの表示でも拡大縮小 (一覧ではサムネイルの大きさ)</span>
           <span class="help-key">ドラッグ</span><span>図面/写真: 表示位置の移動 (パン)</span>
           <span class="help-key">指の操作</span><span>図面・写真・PDF: 1 本指で移動、2本指のピンチで拡大縮小、ダブルタップで全体 ⇔ 拡大。全体を表示しているときは左右に払うと前 / 次のファイルへ</span>
           <span class="help-key">パンくず</span><span>ツールバーの下の「今いる場所」。フォルダ名を押すと、そのフォルダへ移る</span>
-          <span class="help-key">ファイルを送る範囲</span><span>← → ・◀ ▶ ・スワイプは、既定では「ツリーの順 (フォルダも含む)」 に送る。⚙ の設定で「同じフォルダのファイルだけ」にすると、フォルダの端で止まる。「ファイルだけ」にすると一覧の画面に止まらず、隣のフォルダの最初のファイルへ進む</span>
-          <span class="help-key">ファイルの位置・倍率</span><span>操作盤の右端の◀▶で送る。「ツリー順」はフォルダを含み件数は出さない。「フォルダ内 n / m」「分類内 n / m」はその範囲のファイル位置で、端で止まる。倍率の表示を押すと合わせ方と倍率を選べる</span>
+          <span class="help-key">ファイルを送る範囲</span><span>← → ・◀ ▶ ・スワイプは、既定では「ツリーの順 (フォルダにも止まる)」に送る。ツリーのすべての行を上から順に (閉じたフォルダの中にも入って) たどり、フォルダの行では一覧を出す。「ツリーの順でファイルだけ」は同じ順で、フォルダの行には止まらない (違いはそれだけ)。「同じフォルダのファイルだけ」にすると、フォルダの端で止まる</span>
+          <span class="help-key">ファイルの位置・倍率</span><span>操作盤の右端の◀▶で送る。「3 / 15 · DOCS」はツリーの順で送るときの、今のフォルダの中のファイルの位置 (フォルダをまたいで送れる)。「フォルダ内 n / m」「分類内 n / m」はその範囲のファイル位置で、端で止まる。倍率の表示を押すと合わせ方と倍率を選べる</span>
           <span class="help-key">別の成果品を開く</span><span>別の電子成果品(電子納品物)フォルダを開くため、起動画面に戻る</span>
           <span class="help-key">名前で検索・ /</span><span>ツリーを開き、上部の検索欄へ移動する。分類／フォルダの切替もツリー上部にある。検索の件数はファイルのみで、フォルダ・分類名は数えない</span>
           <span class="help-key">操作盤</span><span>拡大縮小・回転・PDF方式・レイヤ・一覧列数を表示する。⚙ の「操作盤を内容の外の下端に置く」で配置を変更できる。狭い場合は可変操作を上段へ移し、送りは最下段右端に残る</span>

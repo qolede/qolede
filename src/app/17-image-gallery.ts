@@ -39,33 +39,6 @@ export const ImageView = {
     st.scale = sc;
     ImageView.apply();
   },
-  // 【追加 0.461】次の写真を描けるまで前の写真を残す (操作性の改善案_0418 の 1-B)。
-  //   holdPrevious … showPreview が前の写真を消さずに残すときに呼ぶ。0.15 秒たっても次が出なければ薄くする
-  //   show        … 見えない Image で展開し終えてから <img> に入れる。その間に別のファイルへ移っていたら入れない
-  //   endHold     … 残すのをやめる (次を出した・別の種類へ移った・読めなかった)
-  holding: 0,
-  holdTimer: 0 as ReturnType<typeof setTimeout> | 0,
-  holdPrevious(token: number) {
-    ImageView.holding = token;
-    clearTimeout(ImageView.holdTimer);
-    ImageView.holdTimer = setTimeout(() => { if (ImageView.holding === token) ImageView.el.classList.add('qd-pending'); }, 150);
-  },
-  endHold() {
-    ImageView.holding = 0;
-    clearTimeout(ImageView.holdTimer);
-    ImageView.el.classList.remove('qd-pending');
-  },
-  isHolding() { return ImageView.holding !== 0; },
-  async show(url: string, stale: () => boolean) {
-    const pre = new Image();
-    pre.src = url;
-    try { await pre.decode(); } catch (e) {}   // 読めない画像も、今までどおり <img> に入れて壊れた印を出す
-    if (stale()) { pre.src = ''; return false; }
-    ImageView.el.src = url;
-    ImageView.el.style.display = 'block';
-    ImageView.endHold();
-    return true;
-  },
   // object-fit:contain で実際に描かれているサイズ
   renderedSize() {
     const el = ImageView.el;
