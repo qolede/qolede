@@ -362,8 +362,17 @@
         gap: 4px;
       }
 
-      #start-screen .qd-skyset-row[hidden] {
+      #start-screen .qd-skyset-row[hidden],
+      #start-screen .qd-skyset-check[hidden] {
         display: none;
+      }
+
+      /* 【追加 0.473】「ゆっくり回す」 */
+      #start-screen .qd-skyset-check {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
       }
 
       #start-screen .qd-skyset select {

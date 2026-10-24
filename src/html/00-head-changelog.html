@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.473 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.473 での変更点 (名所巡りで、注目点を中心に絵全体をゆっくり回す。0.472 が土台。作者の依頼)
+   ・名所巡りの絵全体を、画面の中心 (いま寄っている注目点) を軸に、120 秒で 1 回りの速さでゆっくり回すようにした
+     (AMIX「深淵フラクタル」の回り方にならった)。寄り引きと名所の選び方は今までどおり。
+   ・背景の設定の欄に「ゆっくり回す」を足した (既定は回す。名所巡りのときだけ出す)。切ると、その角度で止まる。
+     背景・色と一緒に localStorage (キー qd-sky) に覚える。
+   ・「動きを抑える」設定のときは回さない (0.472 までと同じ 1 枚)。
+   ・シェーダーでは、画面の中心からの位置を角度 ang だけ回してから複素平面の点にする。
+
+================================================================================
  Qolédé 0.472 (電子成果品/電子納品物ビューワ)
 
  ■ 0.472 での変更点 (名所巡りの色の付け方を選べるようにした。0.471 が土台。作者の依頼)
@@ -41,6 +52,7 @@
      FractalSet のギャラリー・Deep Zoom Examples は、使える名所は 0.415 までに入れてあり、ほかは深すぎるか Burning Ship など
      別の図形。mandelbrot.page は名所の一覧が無い。Robot Moon・Mandelbrot Neocities・Paul Bourke・teoria.com・AMIX は 0.421 までに
      調べたとおり。GitHub・Fractal Forums・Rosetta Code・Agnes Scott の IFS のページは、名所の座標の一覧ではなかった。
+
 ================================================================================
  Qolédé 0.464 (電子成果品/電子納品物ビューワ)
 
@@ -1831,7 +1843,7 @@
          だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.472</title>
+    <title>Qolédé 0.473</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

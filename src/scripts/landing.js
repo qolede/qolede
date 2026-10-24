@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.472';
+      const APP_VERSION = '0.473';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-25';
       (function () {
@@ -413,6 +413,8 @@
       //     【変更 0.399】このときもマンデルブロ集合を描く。ただし canvas の画素を縦横半分にし、30 枚/秒にする。
       //     シャボン玉は WebGL がまったく使えないときと、途中で失われたときだけ。
       //     【変更 0.438】途中で失われたときは、3 秒までブラウザが戻すのを待ち、戻ったら作り直して続ける (3 回まで)。
+      //   ・【追加 0.473】注目点 (画面の中心) を軸に、絵全体をゆっくり回す (120 秒で 1 回り。作者の依頼。AMIX「深淵フラクタル」の
+      //     回り方にならった)。背景の設定の「ゆっくり回す」で切れる (切るとその角度で止まる)。「動きを抑える」設定では回さない。
       //   ・【変更 0.471】すぐに動かす関数 (IIFE) をやめ、qdStartTour にした。背景の選択 (下の qdApplySky) が呼ぶ。
       //     止めるときは qdStopTour (canvas を取り除き、WebGL を手放す)。
       // =================================================================================================
@@ -631,6 +633,7 @@
           'uniform float time;',
           'uniform float iter;   // 繰り返しの回数 (0.415。名所ごとに変える)',
           'uniform float scheme; // 色の付け方 (0.472。SCHEMES の番号。0 は元の色)',
+          'uniform float ang;    // 回す角度 (0.473。ラジアン)',
           '#define TAU 6.2831853',
           // 【追加 0.472】余弦の色の帯 (Inigo Quilez「Palettes」の a + b cos(2π(c t + d)))
           'vec3 pal(float t, vec3 a, vec3 b, vec3 c, vec3 d) { return a + b * cos(TAU * (c * t + d)); }',
@@ -687,6 +690,8 @@
           'void main() {',
           '  vec2 center = vec2(width, height) / 2.0;',
           '  vec2 uv = (gl_FragCoord.xy - center) / width * z * FOV;',
+          '  float ca = cos(ang), sa = sin(ang);',
+          '  uv = vec2(ca * uv.x - sa * uv.y, sa * uv.x + ca * uv.y);   // 画面の中心 (注目点) を軸に回す (0.473)',
           '  gl_FragColor = vec4(fn(uv + vec2(xc, yc), z * FOV / width), 1.0);',
           '}'
         ].join('\n');
@@ -734,7 +739,7 @@
           if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader');
           return sh;
         }
-        let uW, uH, uX, uY, uZ, uT, uI, uS;
+        let uW, uH, uX, uY, uZ, uT, uI, uS, uA;
         // 【変更 0.438】シェーダー・四角の頂点・uniform の場所を用意する。WebGL が失われて戻ったとき (webglcontextrestored) にも
         // 作り直すので関数にした。失敗したら例外を投げる
         function setupGL() {
@@ -758,6 +763,7 @@
           uT = gl.getUniformLocation(prog, 'time');
           uI = gl.getUniformLocation(prog, 'iter');   // 【追加 0.415】
           uS = gl.getUniformLocation(prog, 'scheme');   // 【追加 0.472】
+          uA = gl.getUniformLocation(prog, 'ang');   // 【追加 0.473】
         }
         try {
           setupGL();
@@ -776,6 +782,8 @@
         let lost = false, lostCount = 0, restoreTimer = 0;
         const RESTORE_WAIT = 3000, RESTORE_MAX = 3;
         let colorT = 0;      // 色の移ろいの時間
+        let angle = 0;       // 【追加 0.473】回した角度 (ラジアン)。回すのを切ったら、その角度で止まる
+        const SPIN = Math.PI * 2 / 120000;   // 【追加 0.473】回す速さ (ラジアン/ミリ秒。120 秒で 1 回り)
         let last = 0, lastDraw = -Infinity;
 
         function resize() {
@@ -863,6 +871,7 @@
           gl.uniform1f(uT, colorT);
           gl.uniform1f(uI, reduce ? NB_ITER : iter);   // 【追加 0.415】
           gl.uniform1f(uS, QdSky.schemeIndex());   // 【追加 0.472】色の付け方
+          gl.uniform1f(uA, reduce ? 0 : angle);   // 【追加 0.473】
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
 
@@ -874,6 +883,7 @@
           last = now;
           colorT += dt;
           advance(dt);   // 【変更 0.415】
+          if (QdSky.rotate) angle = (angle + dt * SPIN) % (Math.PI * 2);   // 【追加 0.473】
           if (now - lastDraw >= MIN_STEP) {   // 【変更 0.399】STEP → MIN_STEP
             lastDraw = now;
             draw();
@@ -1002,6 +1012,7 @@
         BGS: ['tour', 'bubbles', 'plain'],
         bg: 'tour',
         scheme: 'dillon',   // 【追加 0.472】
+        rotate: true,       // 【追加 0.473】注目点を中心にゆっくり回す (既定は回す)
         schemeIndex() {
           for (let i = 0; i < QD_SCHEMES.length; i++) if (QD_SCHEMES[i].id === QdSky.scheme) return i;
           return 0;
@@ -1012,10 +1023,11 @@
           if (v && typeof v === 'object') {
             if (QdSky.BGS.indexOf(v.bg) >= 0) QdSky.bg = v.bg;
             if (QD_SCHEMES.some(function (c) { return c.id === v.scheme; })) QdSky.scheme = v.scheme;
+            if (typeof v.rotate === 'boolean') QdSky.rotate = v.rotate;
           }
         },
         save() {
-          try { localStorage.setItem(QdSky.KEY, JSON.stringify({ bg: QdSky.bg, scheme: QdSky.scheme })); } catch (e) {}
+          try { localStorage.setItem(QdSky.KEY, JSON.stringify({ bg: QdSky.bg, scheme: QdSky.scheme, rotate: QdSky.rotate })); } catch (e) {}
         }
       };
       // 【追加 0.472】色の付け方を変えたとき、止まっている名所巡り (「動きを抑える」・フォルダを開く操作中) を描き直す
@@ -1035,9 +1047,12 @@
         const bgSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('qd-sky-bg'));
         const scSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('qd-sky-scheme'));
         const scRow = document.getElementById('qd-sky-scheme-row');
-        // 【追加 0.472】「色」は名所巡りを選んでいるときだけ出す
+        const rotBox = /** @type {HTMLInputElement | null} */ (document.getElementById('qd-sky-rotate'));
+        const rotRow = document.getElementById('qd-sky-rotate-row');
+        // 【追加 0.472】「色」は名所巡りを選んでいるときだけ出す。【変更 0.473】「ゆっくり回す」も
         function showRows() {
           if (scRow) scRow.hidden = QdSky.bg !== 'tour';
+          if (rotRow) rotRow.hidden = QdSky.bg !== 'tour';
         }
         if (set && bgSel) {
           set.hidden = false;
@@ -1061,6 +1076,13 @@
               QdSky.scheme = scSel.value;
               QdSky.save();
               if (qdTourRedraw) qdTourRedraw();   // 動いているときは次のコマから新しい色になる
+            });
+          }
+          if (rotBox) {   // 【追加 0.473】
+            rotBox.checked = QdSky.rotate;
+            rotBox.addEventListener('change', function () {
+              QdSky.rotate = rotBox.checked;
+              QdSky.save();
             });
           }
           showRows();
