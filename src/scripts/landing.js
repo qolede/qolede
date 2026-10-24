@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.464';
+      const APP_VERSION = '0.470';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-25';
       (function () {
@@ -537,7 +537,56 @@
           [
             { x: -1.25066, y: 0.02012, z: 0.00146, duration: 10000, wait: 2000 },   // Seahorse's Horn (Neocities)
             { x: -1.25066, y: 0.02012, z: 0.000693, duration: 3000, wait: 2000 }    // Scepter Crown (Robot Moon)
-          ]
+          ],
+          // 【追加 0.470】Princeton 大学 COS 126 の Mandelbrot Set Gallery (https://www.cs.princeton.edu/~wayne/mandel/gallery/)。
+          // 各絵の「(左下) to (右上)」の角から中心を出す。絵は縦横同じ幅なので、横長 (16:10) の画面で縦が同じ範囲になるよう
+          // z = 高さ × 1.6 (横の方が広い絵は横幅) にした。全体の絵 (mandel・newcolors)、浅くて全体と変わらないもの (polar1・
+          // randel・turquoiseArches・beach)、float では描けない深さのもの (double_spiral・linesofsnowmen・tipdark・toes_in_ocean)、
+          // 近くにある名所と同じに見えるもの (glowingantenna・mydata1・trippin)、繰り返し 240 回でもほぼ一色のもの (toxicswamp・sunset) は入れていない
+          [{ x: -0.84905, y: 0.21045, z: 0.00144, duration: 10000, wait: 2000 }],   // 3Dblues
+          [{ x: 0.263165, y: 0.0025, z: 0.000544, duration: 10000, wait: 2000 }],   // black_hole
+          [{ x: -0.4649, y: -0.5648, z: 0.00064, duration: 10000, wait: 2000 }],   // blue-spiral
+          [{ x: -0.76835, y: 0.1077, z: 0.00496, duration: 10000, wait: 2000 }],   // blue_spiral
+          [{ x: 0.10684, y: -0.63675, z: 0.0136, duration: 8000, wait: 2000 }],   // blue_vortex
+          [{ x: -0.63, y: 0.685, z: 0.016, duration: 8000, wait: 2000 }],   // boogie_man
+          [{ x: -1.239, y: -0.374, z: 0.352, duration: 4000, wait: 2000 }],   // electric
+          [{ x: -0.104, y: 0.93488, z: 0.00864, duration: 10000, wait: 2000 }],   // eye
+          [{ x: 0.29335, y: 0.01935, z: 0.00368, duration: 10000, wait: 2000 }],   // gnarled_spruce
+          [{ x: -1.3575, y: 0.0715, z: 0.008, duration: 10000, wait: 2000 }],   // inverted-spinalcord
+          [{ x: -0.67033, y: -0.45795, z: 0.0008, duration: 10000, wait: 2000 }],   // iris
+          [{ x: 0.413, y: -0.154, z: 0.032, duration: 8000, wait: 2000 }],   // italy
+          [{ x: 0.39725, y: -0.1335, z: 0.0048, duration: 10000, wait: 2000 }],   // jer
+          [{ x: -0.1285, y: 0.8865, z: 0.023, duration: 8000, wait: 2000 }],   // lavaflow
+          [{ x: -0.2955, y: -0.6555, z: 0.04, duration: 8000, wait: 2000 }],   // mand-zoomed-gray
+          [{ x: -1.425, y: 0, z: 0.32, duration: 4000, wait: 2000 }],   // mandme
+          [{ x: 0.292, y: -0.618, z: 0.32, duration: 4000, wait: 2000 }],   // mandross
+          [{ x: 0.4434, y: 0.3759, z: 0.0256, duration: 8000, wait: 2000 }],   // mini
+          [{ x: -1.09195, y: 0.239425, z: 0.0132, duration: 8000, wait: 2000 }],   // mydata3
+          [{ x: -0.86284, y: 0.24084, z: 0.0384, duration: 8000, wait: 2000 }],   // ocean
+          [{ x: -1.25625, y: -0.38125, z: 0.012, duration: 8000, wait: 2000 }],   // pnelson
+          [{ x: -0.6745, y: -0.3605, z: 0.008, duration: 10000, wait: 2000 }],   // purplewhirlwind
+          [{ x: 0.3742, y: -0.59055, z: 0.142, duration: 4000, wait: 2000 }],   // rainbow-rooster
+          [{ x: 0.425, y: 0.225, z: 0.08, duration: 8000, wait: 2000 }],   // rednight
+          [{ x: -1, y: 0.35, z: 0.8, duration: 4000, wait: 2000 }],   // solarflare
+          [{ x: -0.37325, y: 0.65995, z: 0.0024, duration: 10000, wait: 2000 }],   // star
+          [{ x: -0.1039, y: 0.935015, z: 0.000432, duration: 10000, wait: 2000 }],   // weird
+          // 【追加 0.470】Sci-Pi の Mandelbrot Gallery (https://www.sci-pi.org.uk/mandel/mandel_gallery/)。角から中心と幅を出す (Princeton と同じ)。
+          // Banner はページの上の 3:1 の絵。幅が 1e-5 より細かいもの (Four Spirals・Square・Surrounded by Spirals など 10 枚) は入れていない
+          [{ x: -0.735, y: 0.1835, z: 0.03, duration: 8000, wait: 2000 }],   // Banner
+          [{ x: -1.0258, y: 0.3525, z: 0.15, duration: 4000, wait: 2000 }],   // A Thread
+          [{ x: -0.74765, y: 0.07885, z: 0.00112, duration: 10000, wait: 2000 }],   // A Spiral
+          [{ x: -0.56285, y: 0.64175, z: 0.0325, duration: 8000, wait: 2000 }],   // Snowflake five-fold
+          [{ x: -0.746, y: 0.1007, z: 0.0016, duration: 10000, wait: 2000 }],   // Intricate detail
+          [{ x: -1.03, y: 0, z: 1.66, duration: 4000, wait: 2000 }],   // Head of the Mandel-beetle
+          [{ x: -0.771855, y: 0.106955, z: 0.00101, duration: 10000, wait: 2000 }],   // A Double Spiral
+          [{ x: -0.2137, y: 0.6843, z: 0.0202, duration: 8000, wait: 2000 }],   // A Triple Spiral
+          [{ x: 0.27475, y: -0.48525, z: 0.004, duration: 10000, wait: 2000 }],   // A Quadruple Spiral
+          [{ x: -1.257225, y: 0.038355, z: 0.00264, duration: 10000, wait: 2000 }],   // Spirals with Spikes
+          [{ x: -0.74715, y: 0.10025, z: 0.00208, duration: 10000, wait: 2000 }],   // Black Hole
+          // 【追加 0.470】Mandelbrot Gallery (https://mandelbrot.silversky.dev/gallery/)。各絵のリンクの re・im・width を使う。
+          // ほかの 10 枚は float では描けない深さ
+          [{ x: 0.256031023167726, y: -0.000754629203726269, z: 0.000172, duration: 10000, wait: 2000 }],   // Spiral and Black Hole (幅 0.0000858 を float の精度の分だけ引いた)
+          [{ x: -0.0428468094251668, y: 0.989750194475645, z: 0.000343, duration: 10000, wait: 2000 }],   // Flashy Minibrot (幅 0.000225 を float の精度の分だけ引いた)
         ];
 
         const VS = 'attribute vec2 position;\nvoid main() { gl_Position = vec4(position, 0.0, 1.0); }\n';

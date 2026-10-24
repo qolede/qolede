@@ -1,6 +1,20 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.470 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.470 での変更点 (起動画面の背景の名所巡りに名所を足した。0.460 が土台 (0.464 の上に載せ直した)。作者の依頼)
+   ・作者が挙げたサイトから、座標と大きさが分かり、今の 58 の名所と重ならないものを 40 足して 98 の名所にした。
+     出典と換算は src/scripts/landing.js の名所の表の注釈に書いた。どれも、起動画面と同じ計算 (float・名所ごとの繰り返し回数) で
+     描いて、見えることを確かめた。
+       - Princeton 大学 COS 126 の Mandelbrot Set Gallery https://www.cs.princeton.edu/~wayne/mandel/gallery/ : 27 (各絵の角の座標から)
+       - Sci-Pi の Mandelbrot Gallery https://www.sci-pi.org.uk/mandel/mandel_gallery/ : 11 (同じく角の座標から)
+       - Mandelbrot Gallery https://mandelbrot.silversky.dev/gallery/ : 2 (Spiral and Black Hole・Flashy Minibrot。float の精度の分だけ引いた)
+     入れなかったもの: float (32 ビット) では描けない深さのもの、全体とほぼ同じ浅いもの、繰り返し 240 回でも一色のもの。
+     FractalSet のギャラリー・Deep Zoom Examples は、使える名所は 0.415 までに入れてあり、ほかは深すぎるか Burning Ship など
+     別の図形。mandelbrot.page は名所の一覧が無い。Robot Moon・Mandelbrot Neocities・Paul Bourke・teoria.com・AMIX は 0.421 までに
+     調べたとおり。GitHub・Fractal Forums・Rosetta Code・Agnes Scott の IFS のページは、名所の座標の一覧ではなかった。
+================================================================================
  Qolédé 0.464 (電子成果品/電子納品物ビューワ)
 
  ■ 0.464 での変更点 (押しっぱなしで 1 つずつ表示しながら送る。0.463 が土台。作者の依頼)
@@ -1790,7 +1804,7 @@
          だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.464</title>
+    <title>Qolédé 0.470</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>
