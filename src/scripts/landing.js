@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.471';
+      const APP_VERSION = '0.472';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-25';
       (function () {
@@ -630,21 +630,64 @@
           'uniform float z;      // 高さ',
           'uniform float time;',
           'uniform float iter;   // 繰り返しの回数 (0.415。名所ごとに変える)',
-          'vec3 fn(vec2 z0) {',
+          'uniform float scheme; // 色の付け方 (0.472。SCHEMES の番号。0 は元の色)',
+          '#define TAU 6.2831853',
+          // 【追加 0.472】余弦の色の帯 (Inigo Quilez「Palettes」の a + b cos(2π(c t + d)))
+          'vec3 pal(float t, vec3 a, vec3 b, vec3 c, vec3 d) { return a + b * cos(TAU * (c * t + d)); }',
+          'vec3 rainbow(float t) { return pal(t, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67)); }',
+          'vec3 ice(float t) { return pal(t, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.3, 0.2, 0.2)); }',
+          'vec3 fn(vec2 z0, float px) {',
           '  vec2 w = vec2(0.0, 0.0);',
+          '  vec2 dw = vec2(0.0, 0.0);   // w を c で微分したもの (距離の見積もり。ネオン)',
+          '  float n = 0.0;              // 外へ出るまでの回数',
+          '  float trap = 1e10;          // 軌道が十字 (実軸・虚軸) に最も近づいた距離',
+          '  bool esc = false;',
           '  for (int k = 0; k < MAX_ITER; ++k) {',
           '    if (float(k) >= iter) break;',
+          '    dw = 2.0 * vec2(w.x * dw.x - w.y * dw.y, w.x * dw.y + w.y * dw.x) + vec2(1.0, 0.0);',
           '    w = vec2(w.x * w.x - w.y * w.y, 2.0 * w.x * w.y) + z0;',
-          '    if (length(w) > 2.0) break;   // 集合の外',
+          '    trap = min(trap, min(abs(w.x), abs(w.y)));',
+          '    if (scheme < 0.5) { if (length(w) > 2.0) break; }   // 集合の外 (元のまま)',
+          '    else if (dot(w, w) > 256.0) { esc = true; break; }   // なめらかにするため、半径 16 まで回す',
+          '    n += 1.0;',
           '  }',
-          '  w.x = cos(w.x + 10.0 * sin(time / 5500.0));',
-          '  w.y = sin(w.y + 10.0 * sin(time / 6123.0));',
-          '  return vec3((w + 1.0) / 2.0, abs(w.x * w.y));',
+          '  if (scheme < 0.5) {',
+          '    w.x = cos(w.x + 10.0 * sin(time / 5500.0));',
+          '    w.y = sin(w.y + 10.0 * sin(time / 6123.0));',
+          '    return vec3((w + 1.0) / 2.0, abs(w.x * w.y));',
+          '  }',
+          '  if (!esc) return scheme > 5.5 && scheme < 6.5 ? vec3(0.0) : vec3(0.04, 0.04, 0.06);   // 集合の内側',
+          '  float nu = n - log2(log2(dot(w, w))) + 4.0;   // なめらかな回数 (連続ポテンシャル)',
+          '  float sh = time / 40000.0;                     // 色をゆっくり移ろわせる',
+          '  vec3 col;',
+          '  if (scheme < 1.5) col = rainbow(nu * 0.03 + sh);',
+          '  else if (scheme < 2.5) col = pal(nu * 0.03 + sh, vec3(0.5), vec3(0.5), vec3(1.0, 0.7, 0.4), vec3(0.0, 0.15, 0.2));',
+          '  else if (scheme < 3.5) col = pal(nu * 0.03 + sh, vec3(0.8, 0.5, 0.4), vec3(0.2, 0.4, 0.2), vec3(2.0, 1.0, 1.0), vec3(0.0, 0.25, 0.25));',
+          '  else if (scheme < 4.5) col = ice(nu * 0.03 + sh);',
+          '  else if (scheme < 5.5) {   // 縞: 回数を 16 で割った余りで色を段に分け、1 回おきに暗くする',
+          '    col = rainbow(floor(mod(n, 16.0)) / 16.0 + sh) * (mod(n, 2.0) >= 1.0 ? 0.75 : 1.0);',
+          '  } else if (scheme < 6.5) {   // 白黒の縞: 回数の偶奇',
+          '    col = mod(n, 2.0) >= 1.0 ? vec3(1.0) : vec3(0.1, 0.1, 0.12);',
+          '  } else if (scheme < 7.5) {   // 偏角: 外へ出たときの角度',
+          '    col = rainbow(atan(w.y, w.x) / TAU + 0.5 + sh) * (0.55 + 0.45 * cos(nu * 0.25));',
+          '  } else if (scheme < 8.5) {   // 軌道捕捉: 十字に近づいた距離',
+          '    col = ice(log(trap + 1e-6) * 0.18 + sh) * min(1.0, 0.25 + 1.2 * exp(-trap * 6.0));',
+          '  } else if (scheme < 9.5) {   // ネオン: 境目からの距離の見積もりで光らせる',
+          '    float r = length(w);',
+          '    float de = 0.5 * r * log(r) / max(length(dw), 1e-30);',
+          '    float g = exp(-de / px / 6.0);',
+          '    col = min(vec3(1.0), rainbow(nu * 0.02 + sh) * (0.12 + g * 1.3) + g * g * 0.35);',
+          '  } else {   // 四象限: 外へ出たときの実部・虚部の符号',
+          '    vec3 q = w.x > 0.0 ? (w.y > 0.0 ? vec3(0.95, 0.35, 0.3) : vec3(0.98, 0.8, 0.25))',
+          '                       : (w.y > 0.0 ? vec3(0.25, 0.6, 0.95) : vec3(0.35, 0.85, 0.5));',
+          '    col = q * (0.6 + 0.4 * cos(nu * 0.3));',
+          '  }',
+          '  return col;',
           '}',
           'void main() {',
           '  vec2 center = vec2(width, height) / 2.0;',
           '  vec2 uv = (gl_FragCoord.xy - center) / width * z * FOV;',
-          '  gl_FragColor = vec4(fn(uv + vec2(xc, yc)), 1.0);',
+          '  gl_FragColor = vec4(fn(uv + vec2(xc, yc), z * FOV / width), 1.0);',
           '}'
         ].join('\n');
 
@@ -691,7 +734,7 @@
           if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader');
           return sh;
         }
-        let uW, uH, uX, uY, uZ, uT, uI;
+        let uW, uH, uX, uY, uZ, uT, uI, uS;
         // 【変更 0.438】シェーダー・四角の頂点・uniform の場所を用意する。WebGL が失われて戻ったとき (webglcontextrestored) にも
         // 作り直すので関数にした。失敗したら例外を投げる
         function setupGL() {
@@ -714,6 +757,7 @@
           uZ = gl.getUniformLocation(prog, 'z');
           uT = gl.getUniformLocation(prog, 'time');
           uI = gl.getUniformLocation(prog, 'iter');   // 【追加 0.415】
+          uS = gl.getUniformLocation(prog, 'scheme');   // 【追加 0.472】
         }
         try {
           setupGL();
@@ -725,6 +769,7 @@
         }
         sky.appendChild(canvas);
         qdTourStop = stop;   // 【追加 0.471】
+        qdTourRedraw = function () { if (reduce || still) draw(); };   // 【追加 0.472】
 
         let running = true, still = false, mo = null, raf = 0;   // 【変更 0.285】クリックで止める paused を外した
         // 【追加 0.438】WebGL が失われて、戻るのを待っている間は true。待つのは RESTORE_WAIT ミリ秒まで、戻すのは RESTORE_MAX 回まで
@@ -817,6 +862,7 @@
           gl.uniform1f(uZ, p.z);
           gl.uniform1f(uT, colorT);
           gl.uniform1f(uI, reduce ? NB_ITER : iter);   // 【追加 0.415】
+          gl.uniform1f(uS, QdSky.schemeIndex());   // 【追加 0.472】色の付け方
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
 
@@ -842,7 +888,7 @@
 
         function stop() {
           running = false;
-          if (qdTourStop === stop) qdTourStop = null;   // 【追加 0.471】
+          if (qdTourStop === stop) { qdTourStop = null; qdTourRedraw = null; }   // 【追加 0.471】【変更 0.472】
           if (raf) cancelAnimationFrame(raf);
           raf = 0;
           if (restoreTimer) clearTimeout(restoreTimer);   // 【追加 0.438】
@@ -926,21 +972,54 @@
       // 名所巡りを選んでも WebGL で描けないときは、0.470 までと同じくシャボン玉になる。
       // JavaScript を切っているときは「背景」を出さない (HTML では hidden にしてある)。
       // =================================================================================================
+      // 【追加 0.472】名所巡りの色の付け方 (作者の依頼)。番号はシェーダーの scheme。名前は「背景の設定」の「色」に出す。
+      // 参考にしたもの (式は書き直した。コードは写していない):
+      //   ・元の色: Dillon の codepen の colorSchema 0 (0.271 から)
+      //   ・なめらか (連続ポテンシャル)・縞 (回数の余り)・白黒の縞 (回数の偶奇): Wikipedia「Plotting algorithms for the Mandelbrot set」、
+      //     azisava「マンデルブロ集合を描く」(https://azisava.sakura.ne.jp/mandelbrot/algorithm.html)、Ultra Fractal の Smooth の説明
+      //   ・色の帯 (虹・夕焼け・珊瑚・氷): Inigo Quilez「Palettes」(https://iquilezles.org/articles/palettes/) の a + b cos(2π(c t + d)) と、そこに載っている係数
+      //   ・偏角・ネオン: FractalSet「How fractal colors work」(https://www.fractalset.com/learn/how-fractal-colors-work) の Angle・Neon。
+      //     ネオンは、境目からの距離の見積もり (外の距離の推定。Wikipedia 同上) で境目の近くを光らせる
+      //   ・軌道捕捉 (十字): Wikipedia 同上の Orbit traps
+      //   ・四象限: Edda Aardvark「Mandelbrot Colouring Algorithms」(https://www.eddaardvark.co.uk/python_patterns/schemes.html) の Quadrants
+      //   ヒストグラムで色を均す方法は、画面全体の回数を数えてから塗る 2 度の描画が要るので入れていない。
+      //   元の色のほかは、集合の内側を黒に近い色にし、外は色を 40 秒ほどでゆっくり移ろわせる。
+      const QD_SCHEMES = [
+        { id: 'dillon', name: '元の色 (名所巡りの元の作者の色)' },
+        { id: 'rainbow', name: '虹 (なめらか)' },
+        { id: 'sunset', name: '夕焼け (なめらか)' },
+        { id: 'coral', name: '珊瑚 (なめらか)' },
+        { id: 'ice', name: '氷 (なめらか)' },
+        { id: 'bands', name: '縞 (回数の余り)' },
+        { id: 'parity', name: '白黒の縞 (回数の偶奇)' },
+        { id: 'angle', name: '偏角 (外へ出た向き)' },
+        { id: 'trap', name: '軌道捕捉 (十字)' },
+        { id: 'neon', name: 'ネオン (境目を光らせる)' },
+        { id: 'quad', name: '四象限' }
+      ];
       const QdSky = {
         KEY: 'qd-sky',
         BGS: ['tour', 'bubbles', 'plain'],
         bg: 'tour',
+        scheme: 'dillon',   // 【追加 0.472】
+        schemeIndex() {
+          for (let i = 0; i < QD_SCHEMES.length; i++) if (QD_SCHEMES[i].id === QdSky.scheme) return i;
+          return 0;
+        },
         load() {
           let v = null;
           try { v = JSON.parse(localStorage.getItem(QdSky.KEY) || 'null'); } catch (e) {}
           if (v && typeof v === 'object') {
             if (QdSky.BGS.indexOf(v.bg) >= 0) QdSky.bg = v.bg;
+            if (QD_SCHEMES.some(function (c) { return c.id === v.scheme; })) QdSky.scheme = v.scheme;
           }
         },
         save() {
-          try { localStorage.setItem(QdSky.KEY, JSON.stringify({ bg: QdSky.bg })); } catch (e) {}
+          try { localStorage.setItem(QdSky.KEY, JSON.stringify({ bg: QdSky.bg, scheme: QdSky.scheme })); } catch (e) {}
         }
       };
+      // 【追加 0.472】色の付け方を変えたとき、止まっている名所巡り (「動きを抑える」・フォルダを開く操作中) を描き直す
+      let qdTourRedraw = null;
       // 選んだ背景で描き直す (今の背景を止めてから始める)
       function qdApplySky() {
         qdStopTour();
@@ -954,6 +1033,12 @@
         QdSky.load();
         const set = /** @type {HTMLDetailsElement | null} */ (document.getElementById('qd-skyset'));
         const bgSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('qd-sky-bg'));
+        const scSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('qd-sky-scheme'));
+        const scRow = document.getElementById('qd-sky-scheme-row');
+        // 【追加 0.472】「色」は名所巡りを選んでいるときだけ出す
+        function showRows() {
+          if (scRow) scRow.hidden = QdSky.bg !== 'tour';
+        }
         if (set && bgSel) {
           set.hidden = false;
           bgSel.value = QdSky.bg;
@@ -961,8 +1046,24 @@
             if (QdSky.BGS.indexOf(bgSel.value) < 0) return;
             QdSky.bg = bgSel.value;
             QdSky.save();
+            showRows();
             qdApplySky();
           });
+          if (scSel) {
+            QD_SCHEMES.forEach(function (c) {
+              const o = document.createElement('option');
+              o.value = c.id;
+              o.textContent = c.name;
+              scSel.appendChild(o);
+            });
+            scSel.value = QdSky.scheme;
+            scSel.addEventListener('change', function () {
+              QdSky.scheme = scSel.value;
+              QdSky.save();
+              if (qdTourRedraw) qdTourRedraw();   // 動いているときは次のコマから新しい色になる
+            });
+          }
+          showRows();
           // 開いた欄は、外をクリックしたとき・Esc で閉じる
           document.addEventListener('click', function (e) {
             if (set.open && !set.contains(/** @type {Node} */ (e.target))) set.open = false;

@@ -1,6 +1,21 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.472 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.472 での変更点 (名所巡りの色の付け方を選べるようにした。0.471 が土台。作者の依頼)
+   ・背景の設定の欄に「色」を足し、名所巡りの色の付け方を 11 から選べるようにした (背景が名所巡りのときだけ出す)。既定は今までの
+     「元の色」(Dillon の codepen の色)。選ぶと次のコマから替わり、背景と一緒に localStorage (キー qd-sky) に覚える。
+       - 虹・夕焼け・珊瑚・氷: 回数を連続の値にならし (連続ポテンシャル)、Inigo Quilez の余弦の色の帯 (a + b cos(2π(c t + d))) で塗る
+       - 縞 (回数の余り 16 で段に分ける)・白黒の縞 (回数の偶奇。azisava「マンデルブロ集合を描く」)
+       - 偏角 (外へ出たときの向き。FractalSet の Angle)・軌道捕捉 (軌道が十字に最も近づいた距離。Orbit traps)
+       - ネオン (境目からの距離の見積もりで、境目の近くを光らせる。FractalSet の Neon)・四象限 (外へ出たときの実部・虚部の符号。Edda Aardvark の Quadrants)
+     元の色のほかは、集合の内側を黒に近い色にし、外の色を 40 秒ほどの周期でゆっくり移ろわせる。出典は src/scripts/landing.js の QD_SCHEMES の注釈。
+   ・入れなかったもの: ヒストグラムで色を均す方法 (画面全体の回数を数えてから塗るので、1 度の描画ではできない)。
+   ・シェーダーは、元の色のときは 0.471 までと同じ計算 (半径 2 で外と決める)。ほかの色では半径 16 まで回し (なめらかにするため)、
+     微分 (距離の見積もり) と十字への距離を一緒に数える。
+
+================================================================================
  Qolédé 0.471 (電子成果品/電子納品物ビューワ)
 
  ■ 0.471 での変更点 (起動画面の背景を選べるようにした。0.470 が土台。作者の依頼)
@@ -1816,7 +1831,7 @@
          だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.471</title>
+    <title>Qolédé 0.472</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

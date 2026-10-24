@@ -362,6 +362,10 @@
         gap: 4px;
       }
 
+      #start-screen .qd-skyset-row[hidden] {
+        display: none;
+      }
+
       #start-screen .qd-skyset select {
         width: 100%;
         padding: 4px 6px;
