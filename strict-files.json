@@ -60,7 +60,6 @@
     "src/app/13-tree-view.ts",
     "src/app/15-file-info.ts",
     "src/app/07-ref-strip.ts",
-    "src/app/14-pdf-meta-auth.ts",
     "src/app/21-print.ts",
     "src/app/01-cad-renderer.ts",
     "src/app/03-thumbnails.ts",
@@ -90,6 +89,13 @@
     "src/app/00-view-prefs.ts",
     "src/app/06-unsupported.ts",
     "src/cad-engine/02-sxf-constants.ts",
-    "src/cad-engine/03-p21-text.ts"
+    "src/cad-engine/03-p21-text.ts",
+    "src/app/14-pdf-meta.ts",
+    "src/app/14-photo-auth.ts",
+    "src/app/14-auth-list.ts",
+    "src/app/14-tree-auth.ts",
+    "src/app/15-exif.ts",
+    "src/app/15-svgz.ts",
+    "src/app/15-svg-layers.ts"
   ]
 }

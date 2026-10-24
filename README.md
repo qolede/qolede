@@ -83,8 +83,12 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 11-file-types-records | 文字コードの推定、拡張子の分類 (FileTypeConfig)、管理 XML の記録から項目を拾う |
 | 12-navigation-refs | ← → の移動先、参考図の対応 |
 | 13-tree-view | 左のツリー (TreeView) |
-| 14-pdf-meta-auth | PDF の属性、写真の信憑性確認 (PhotoAuth・AuthList・TreeAuth) |
-| 15-file-info | 属性の表示 (FileInfo)、EXIF、SVGZ、SVG のレイヤ |
+| 14-pdf-meta | 標準 PDF の窓口 (NativePdf)、PDF の属性 (PdfMetadata)。0.450 から (0.449 までは 14-pdf-meta-auth) |
+| 14-photo-auth | 写真 1 枚の信憑性確認・改ざん検知 (PhotoAuth)。0.450 から |
+| 14-auth-list | 信憑性確認の一覧 (AuthList)。0.450 から |
+| 14-tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
+| 15-file-info | 属性の表示 (FileInfo) |
+| 15-exif・15-svgz・15-svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info) |
 | 16-layers-pages | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | 17-image-gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
 | 18-nav-status | 移動のボタンの状態、履歴の ← → のボタン、ステータスバー、表示の操作 (ViewCmd) |

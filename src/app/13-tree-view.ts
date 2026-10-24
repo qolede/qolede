@@ -2,7 +2,7 @@ import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { showPreview } from './07-show-preview';
 import { Icons } from './11-file-types-records';
-import { TreeAuth } from './14-pdf-meta-auth';
+import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { updateNavState } from './18-nav-status';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
@@ -27,7 +27,7 @@ export interface TreeDataNode { id: string; text: string; icon?: string; isGroup
 export interface TreeNode {
   id: string; text: string; isFolder: boolean; isGroup: boolean; offSpec: boolean; depth: number; parent: number;
   hasKids: boolean; collapsed: boolean; match: boolean;
-  authNg?: number;   // この下の信憑性確認が NG の写真の数 (14-pdf-meta-auth の TreeAuth が数える)
+  authNg?: number;   // この下の信憑性確認が NG の写真の数 (14-tree-auth の TreeAuth が数える。0.449 までは 14-pdf-meta-auth)
 }
 const TreeView_ = {
   rootEl: null as HTMLElement | null,

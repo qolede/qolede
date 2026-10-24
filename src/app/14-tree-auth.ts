@@ -1,0 +1,151 @@
+// 【追加 0.450】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)。
+// 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { escapeHtml } from './00-prelude';
+import { AppState } from './02-app-state';
+import { TreeView } from './13-tree-view';
+import type { FileRec } from './02-file-rec';
+import type { TreeNode } from './13-tree-view';
+import { PhotoAuth } from './14-photo-auth';
+import type { AuthResult } from './14-photo-auth';
+// =================================================================================================
+// 【追加 0.219】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)
+//
+// 写真の行の末尾に、OK は青地の「OK」、NG は赤地の「NG」、一部未照合は黄地の「一部」を付ける。
+// 対象外 (J-COMSIA 方式の値が無い) と読めない写真には付けない。行の文字の色は変えない
+// (選んだ行の地や黒の背景で青・赤の文字が読みにくくなるのと、色の見分けにくい人のため)。
+// フォルダ・分類の行には、その下の NG の数を「NG 3」と出す (畳んだ枝の中の NG も見つかる)。
+//
+// 印は調べ終わった写真 (PhotoAuth.cache) にだけ付ける。成果品を開いたとき (最初のファイルの
+// スキャン) には調べない (作者の指示。写真をすべて読むと CD やネットワークのフォルダで重い)。
+// 開いた写真と、信憑性確認・改ざん検知の一覧で調べた写真に印が付く (lazy、既定)。
+// ⚙ の設定で auto を選んだときだけ、ツリーを組み終えた後に裏で 1 枚ずつ調べる。
+//
+// ツリーは見えている行だけを DOM にしている (TreeView.renderWindow)。結果が出たら、その行と
+// 祖先の行が画面にあれば印だけ差し替える (行を作り直すとダブルクリックが効かなくなるため。v0.94)。
+// =================================================================================================
+export const TreeAuth = {
+  KEY: 'edeliv-viewer-tree-auth',
+  mode: 'lazy',   // 既定は調べない (作者の指示)
+  gen: 0,
+  idsOf: new Map<Blob, string[]>(),   // File → その写真のノード id (同じ File を持つ行が複数あることもある)
+  init() {
+    try { const v = localStorage.getItem(TreeAuth.KEY); if (v === 'auto' || v === 'lazy') TreeAuth.mode = v; } catch (e) {}
+    const pop = document.getElementById('settings-pop');
+    if (!pop) return;
+    const r = document.createElement('div');
+    r.className = 'set-row';
+    r.innerHTML = '<span class="set-label">ツリーの検証の印</span><div class="set-value">' +
+      '<label><input type="radio" name="tree-auth" value="lazy"> 開いた写真と、信憑性確認・改ざん検知の一覧で調べた写真に付ける</label>' +
+      '<label><input type="radio" name="tree-auth" value="auto"> 成果品を開いたら、裏ですべての写真を調べて付ける</label>' +
+      '<span class="set-note">青の OK・赤の NG・黄の「一部」(一部未照合)。対象外の写真には付きません。一覧 (K キー) を一度開けば、すべての写真に付きます。下を選ぶと写真をすべて読むので、CD やネットワークのフォルダでは重くなります</span></div>';
+    pop.appendChild(r);
+    r.querySelectorAll('input[name="tree-auth"]').forEach((x: any) => {
+      x.checked = x.value === TreeAuth.mode;
+      x.addEventListener('change', () => {
+        if (!x.checked) return;
+        TreeAuth.mode = x.value;
+        try { localStorage.setItem(TreeAuth.KEY, TreeAuth.mode); } catch (e) {}
+        if (TreeAuth.mode === 'auto') TreeAuth.scan(++TreeAuth.gen, AppState.datasetGeneration);
+        else TreeAuth.gen++;
+      });
+    });
+  },
+  // 成果品のツリーを組み終えたときに呼ぶ
+  start() {
+    const g = ++TreeAuth.gen;
+    TreeAuth.idsOf = new Map();
+    AppState.files.forEach(fd => {
+      if (!fd || fd.type === 'folder' || !fd.file || !PhotoAuth.isTarget(fd.name)) return;
+      const l = TreeAuth.idsOf.get(fd.file);
+      if (l) l.push(fd.id); else TreeAuth.idsOf.set(fd.file, [fd.id]);
+    });
+    if (TreeAuth.mode === 'auto') TreeAuth.scan(g, AppState.datasetGeneration);
+  },
+  alive(g: number, ds: number) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },
+  idle() {
+    return new Promise<void>((res) => {
+      if ((window as Partial<Window>).requestIdleCallback) requestIdleCallback(() => res(), { timeout: 300 });
+      else setTimeout(res, 0);
+    });
+  },
+  // 裏で 1 枚ずつ調べる。ツリーの上から (TreeView.nodes の並び) 調べるので、見えている写真から印が付く
+  async scan(g: number, ds: number) {
+    await TreeAuth.idle();
+    const order: File[] = [];
+    const seen = new Set<Blob>();
+    const take = (id: string) => {
+      const i = AppState.fileIdMap.get(id);
+      const fd = i === undefined ? null : AppState.files[i];
+      if (!fd || fd.type === 'folder' || !fd.file || seen.has(fd.file) || !PhotoAuth.isTarget(fd.name)) return;
+      seen.add(fd.file);
+      order.push(fd.file);
+    };
+    (TreeView.nodes || []).forEach(n => take(n.id));
+    AppState.files.forEach(fd => { if (fd) take(fd.id); });
+    for (const file of order) {
+      if (!TreeAuth.alive(g, ds)) return;
+      if (PhotoAuth.cache.has(file)) continue;
+      await TreeAuth.idle();
+      if (!TreeAuth.alive(g, ds)) return;
+      await PhotoAuth.check(file);
+    }
+  },
+  // TreeView.build の後に呼ぶ。フォルダの NG の数を数え直す
+  recount() {
+    const nodes = TreeView.nodes;
+    for (const n of nodes) n.authNg = 0;
+    nodes.forEach((n, idx) => {
+      if (n.hasKids) return;
+      const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+      const fd = i === undefined ? null : AppState.files[i];
+      const r = fd && fd.file ? PhotoAuth.cache.get(fd.file) : null;
+      if (r && /^ng/.test(r.status)) for (let p = n.parent; p >= 0; p = nodes[p].parent) nodes[p].authNg!++;
+    });
+  },
+  badgeHtml(n: TreeNode) {
+    if (n.hasKids || n.isFolder || n.isGroup) {
+      return n.authNg ? '<span class="tree-auth ng" title="この下に信憑性確認・改ざん検知が NG の写真が ' + n.authNg + ' 枚あります">NG ' + n.authNg + '</span>' : '';
+    }
+    const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+    const fd = i === undefined ? null : AppState.files[i];
+    const r = fd && fd.file ? PhotoAuth.cache.get(fd.file) : null;
+    if (!r) return '';
+    if (r.status === 'ok') return '<span class="tree-auth ok" title="信憑性確認・改ざん検知: OK">OK</span>';
+    if (/^ng/.test(r.status)) return '<span class="tree-auth ng" title="信憑性確認・改ざん検知: ' + escapeHtml(PhotoAuth.LABEL[r.status]) + '">NG</span>';
+    if (r.status === 'partial') return '<span class="tree-auth part" title="信憑性確認・改ざん検知: 一部未照合">一部</span>';
+    return '';
+  },
+  onResult(file: Blob, r: AuthResult) {
+    const ids = TreeAuth.idsOf.get(file);
+    if (!ids || !TreeView.rootEl) return;
+    const touched = new Set<string>();
+    for (const id of ids) {
+      const idx = TreeView.idIndex.get(id);
+      if (idx === undefined) continue;
+      touched.add(id);
+      if (/^ng/.test(r.status)) {
+        for (let p = TreeView.nodes[idx].parent; p >= 0; p = TreeView.nodes[p].parent) {
+          TreeView.nodes[p].authNg = (TreeView.nodes[p].authNg || 0) + 1;
+          touched.add(TreeView.nodes[p].id);
+        }
+      }
+    }
+    if (!touched.size || !TreeView.canvasEl) return;
+    for (const row of TreeView.canvasEl.children as HTMLCollectionOf<HTMLElement>) {
+      const id = row.dataset.id;
+      if (!id || !touched.has(id)) continue;
+      const n = TreeView.nodeAt(id);
+      if (!n) continue;
+      const old = row.querySelector('.tree-auth');
+      if (old) old.remove();
+      const h = TreeAuth.badgeHtml(n);
+      if (h) row.insertAdjacentHTML('beforeend', h);
+    }
+  },
+  // ツリーのプレビュー (ツールチップ) に足す 1 行。調べ終わっていなければ空
+  tipHtml(fd: FileRec) {
+    if (!fd || !fd.file || !PhotoAuth.isTarget(fd.name)) return '';
+    return PhotoAuth.summaryRow(PhotoAuth.cache.get(fd.file), false);
+  }
+};
+

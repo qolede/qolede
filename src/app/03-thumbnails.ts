@@ -7,7 +7,7 @@ import { OoxmlLib } from './06-ooxml-lib';
 import { TextView } from './06-text-view';
 import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
 import { decodeTiffToBlobUrl } from './10-tiff';
-import { Svgz } from './15-file-info';
+import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Gallery } from './17-image-gallery';
 import type { FileRec, ThumbTask } from './02-file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、

@@ -1,0 +1,279 @@
+// 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
+// 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { pageEl } from './00-prelude';
+import { AppState } from './02-app-state';
+import { fileOf } from './02-file-rec';
+import { showPreview } from './07-show-preview';
+import { GROUP_ID_SEP, TreeMode } from './09-class-tree';
+import { GROUP_SPECS } from './11-file-types-records';
+import { PrintUI } from './21-print';
+import type { FileRec } from './02-file-rec';
+import type { TreeDataNode } from './13-tree-view';
+import { PhotoAuth } from './14-photo-auth';
+import type { AuthResult } from './14-photo-auth';
+/** 一覧の 1 行 (sec: 0 分類のある写真・1 分類の無い写真・2 参考図・3 PHOTO の外、heads: 分類の見出し) */
+export interface AuthRow { idx: number; path: string; r: AuthResult | null; file: File; sec: number; heads: string[]; title: string; }
+interface AuthTarget { idx: number; fd: FileRec; path: string; sec: number; seq: number; heads: string[]; title: string; }
+/** 表示する行 (x と i) か、分類の見出し (head と depth) */
+// 【変更 0.387】行と見出しの 2 通りの型に分けた
+export type AuthItem = { x: AuthRow; i: number; head?: undefined; depth?: undefined } | { head: string; depth: number; x?: undefined; i?: undefined };
+
+// 【追加 0.197】信憑性確認・改ざん検知の一覧 (読み込んだ成果品の JPEG・SVG をまとめて調べる)
+export const AuthList = {
+  el: null as HTMLElement | null, rows: [] as AuthRow[], running: 0, ngOnly: false,
+  PARALLEL: 4,   // 【追加 0.393】同時に調べる枚数
+  isOpen() { return !!AuthList.el && AuthList.el.style.display === 'flex'; },
+  toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
+  backFocus: null as HTMLElement | null,
+  hide() {
+    if (AuthList.el) AuthList.el.style.display = 'none';
+    AuthList.running++;
+    // 【追加 0.439】開く前にフォーカスのあった所 (ツリーなど) へ戻す
+    const b = AuthList.backFocus;
+    AuthList.backFocus = null;
+    if (b && b.isConnected && typeof b.focus === 'function') b.focus();
+  },
+  show() {
+    const el = AuthList.el = pageEl('overlay-auth');
+    el.style.display = 'flex';
+    // 【追加 0.439】フォーカスを一覧 (閉じるボタン) へ移す。ツリーにフォーカスが残ったままだと、
+    // ツリーが先に ↑↓ などを受け取り、一覧の裏でファイルが切り替わった。
+    AuthList.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    const close = document.getElementById('auth-close');
+    if (close) close.focus();
+    const ps = document.getElementById('auth-paper') as HTMLSelectElement;   // 【追加 0.219】
+    if (ps && PrintUI.prefs.authPaper) ps.value = PrintUI.prefs.authPaper;
+    const pc = document.getElementById('auth-cols') as HTMLSelectElement;   // 【追加 0.241】
+    if (pc) pc.value = PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std';
+    AuthList.run();
+  },
+  // 【追加 0.241】写真 (PHOTO の下)、参考図 (PHOTO/DRA)
+  PHOTO_RE: /(^|\/)PHOTO\//i,
+  REF_RE: /(^|\/)PHOTO\/DRA\//i,
+  // 【追加 0.241】ツリーの「分類」表示 (TreeMode.trees.group) を上からたどり、写真ごとに、その上の分類の
+  // 名前 (写真-大分類・写真区分・工種・種別・細別のうち、ツリーに出ているもの) と分類の順番を返す。
+  // 同じ分類の中はファイル名の順にする (ツリーは写真タイトルで並ぶが、紙では撮影・整理の順が読みやすい)
+  classOrder() {
+    const out = new Map<Blob, { seq: number; path: string[] }>();   // File → { seq: 分類の順番, path }
+    if (!TreeMode.hasGroups || !TreeMode.trees || !TreeMode.trees.group) return out;
+    const gseq = new Map<string, number>();
+    const walk = (nodes: TreeDataNode[], path: string[]) => {
+      for (const n of nodes) {
+        const i = AppState.fileIdMap.get(n.id);
+        const rec = i === undefined ? null : AppState.files[i];
+        if (n.children && n.children.length) {
+          const isGroup = String(n.id).includes(GROUP_ID_SEP);
+          // 【変更 0.243】親と同じ名前の分類 (種別と細別が同じなど) は見出しを重ねない
+          const nm = isGroup ? ((rec && rec.name) || String(n.text || '')) : '';
+          walk(n.children, isGroup && nm !== path[path.length - 1] ? path.concat(nm) : path);
+        } else if (rec && rec.file && rec.type !== 'folder' && !out.has(rec.file)) {
+          const key = path.join('\u0001');
+          let seq = gseq.get(key);
+          if (seq === undefined) gseq.set(key, seq = gseq.size);
+          out.set(rec.file, { seq, path });
+        }
+      }
+    };
+    walk(TreeMode.trees.group, []);
+    return out;
+  },
+  // 【変更 0.241】並びを写真の分類 (ツリーの「分類」表示と同じ順) にした。分類の無い成果品は
+  // これまでどおり場所の名前順。参考図 (PHOTO/DRA) と PHOTO の外の画像は後ろに見出しを立ててまとめる。
+  // sec: 0 = 分類のある写真、1 = 分類の無い写真、2 = 参考図、3 = PHOTO の外
+  targets() {
+    const seen = new Set<Blob>();
+    const out: AuthTarget[] = [];
+    const cls = AuthList.classOrder();
+    AppState.files.forEach((fd, idx) => {
+      if (!fd || fd.type === 'folder' || !fd.file || seen.has(fd.file) || !PhotoAuth.isTarget(fd.name)) return;
+      seen.add(fd.file);
+      const path = String(fd.file.customPath || fd.name);
+      const c = cls.get(fd.file);
+      const sec = AuthList.REF_RE.test(path) ? 2 : !AuthList.PHOTO_RE.test(path) ? 3 : c ? 0 : 1;
+      const heads = sec === 2 ? ['参考図 (PHOTO/DRA)'] : sec === 3 ? ['PHOTO フォルダの外の画像'] : sec === 0 && c ? c.path : [];
+      const title = fd.title && fd.title !== fd.name ? String(fd.title) : '';
+      out.push({ idx, fd, path, sec, seq: c ? c.seq : 0, heads, title });
+    });
+    // 【変更 0.243】分類の並び: 写真区分 (基準に順のあるもの) はツリーと同じ基準の順、それより下の工種・種別・
+    // 細別などは、その分類の最初の写真 (ファイル名の順) の順。PHOTO.XML の並びと同じになる (PhotoManager と同じ読み方)
+    const cmpPath = (x: string, y: string) => String(x).localeCompare(String(y), 'ja', { numeric: true });
+    const norm = (v: string) => String(v).replace(/および/g, '及び');
+    const FIXED = new Set(((GROUP_SPECS.photo.order || {})['写真区分'] || []).map(norm));
+    const SEP = '\u0001';
+    const firstPath = new Map<string, string>(), firstSeq = new Map<string, number>();
+    out.forEach(t => {
+      if (t.sec !== 0) return;
+      for (let k = 1; k <= t.heads.length; k++) {
+        const key = t.heads.slice(0, k).join(SEP);
+        const fp = firstPath.get(key);
+        if (fp === undefined || cmpPath(t.path, fp) < 0) firstPath.set(key, t.path);
+        const fs = firstSeq.get(key);
+        if (fs === undefined || t.seq < fs) firstSeq.set(key, t.seq);
+      }
+    });
+    const seqOf = (k: string) => firstSeq.get(k) ?? 0, pathOf = (k: string) => firstPath.get(k) ?? '';
+    const cmpClass = (a: AuthTarget, b: AuthTarget) => {
+      const n = Math.min(a.heads.length, b.heads.length);
+      for (let k = 0; k < n; k++) {
+        if (a.heads[k] === b.heads[k]) continue;
+        const ka = a.heads.slice(0, k + 1).join(SEP), kb = b.heads.slice(0, k + 1).join(SEP);
+        if (FIXED.has(norm(a.heads[k])) && FIXED.has(norm(b.heads[k]))) return seqOf(ka) - seqOf(kb);
+        return cmpPath(pathOf(ka), pathOf(kb)) || seqOf(ka) - seqOf(kb);
+      }
+      // 片方がもう片方の分類の中の分類にある: 直下の写真と、中の分類 (その最初の写真) を比べる
+      if (a.heads.length < b.heads.length) return cmpPath(a.path, pathOf(b.heads.slice(0, n + 1).join(SEP))) || -1;
+      if (b.heads.length < a.heads.length) return cmpPath(pathOf(a.heads.slice(0, n + 1).join(SEP)), b.path) || 1;
+      return cmpPath(a.path, b.path);
+    };
+    out.sort((a, b) => a.sec - b.sec || (a.sec === 0 ? cmpClass(a, b) : cmpPath(a.path, b.path)));
+    return out;
+  },
+  async run() {
+    const my = ++AuthList.running;
+    const list = AuthList.targets();
+    AuthList.rows = list.map(t => ({ idx: t.idx, path: t.path, r: PhotoAuth.cache.get(fileOf(t.fd)) || null, file: fileOf(t.fd),
+      sec: t.sec, heads: t.heads, title: t.title }));   // 【変更 0.241】分類の見出し・写真タイトル
+    AuthList.render();
+    // 【変更 0.393】PARALLEL 枚ずつ並べて調べる (0.392 までは 1 枚ずつ)。ファイルを読む・JPEG の区画をたどる・
+    // ハッシュを計る (crypto.subtle は画面の外で動く) を重ねられるので速くなる
+    const rows = AuthList.rows;
+    let next = 0, last = performance.now();
+    const runner = async () => {
+      while (my === AuthList.running) {
+        const i = next++;
+        if (i >= rows.length) return;
+        const row = rows[i];
+        if (row.r) continue;
+        row.r = await PhotoAuth.check(row.file);
+        // 一覧の表は全部を組み直すので、組み直しは 0.5 秒に 1 回まで (0.392 までは 10 枚ごと。553 枚で 55 回組み直していた)
+        if (performance.now() - last > 500 && my === AuthList.running) { AuthList.render(); last = performance.now(); }
+      }
+    };
+    await Promise.all(Array.from({ length: AuthList.PARALLEL }, runner));
+    if (my === AuthList.running) AuthList.render();
+  },
+  render() {
+    const rows = AuthList.rows;
+    const cnt = { ok: 0, ng: 0, part: 0, none: 0, wait: 0 };
+    rows.forEach(x => { if (!x.r) cnt.wait++; else if (x.r.status === 'ok') cnt.ok++; else if (/^ng/.test(x.r.status)) cnt.ng++;
+      else if (x.r.status === 'partial') cnt.part++; else cnt.none++; });
+    const sum = pageEl('auth-summary');
+    sum.textContent = rows.length === 0 ? 'JPEG・SVG の写真がありません。'
+      : `全 ${rows.length} 件 ・ OK ${cnt.ok} ・ NG ${cnt.ng}` + (cnt.part ? ` ・ 一部未照合 ${cnt.part}` : '') + ` ・ 対象外 ${cnt.none}` + (cnt.wait ? ` ・ 調べています… 残り ${cnt.wait}` : '');
+    // 【追加 0.199】PHOTO/DRA の参考図は写真ではないので、内訳を添える
+    const dra = rows.filter(x => /(^|\/)PHOTO\/DRA\//i.test(x.path)).length;
+    if (dra) sum.textContent += ` (うち参考図 PHOTO/DRA ${dra} 件、写真 ${rows.length - dra} 件)`;
+    // 【追加 0.219】調べ終わるまでは印刷できない (「…」の行が紙に出ないように)
+    const pb = document.getElementById('auth-print') as HTMLButtonElement;
+    if (pb) {
+      pb.disabled = rows.length === 0 || cnt.wait > 0;
+      pb.title = rows.length === 0 ? '印刷する写真がありません' : cnt.wait > 0 ? '調べ終わると印刷できます' : 'この一覧を印刷します (Ctrl+P)';
+    }
+    const body = pageEl('auth-tbody');
+    body.textContent = '';
+    const frag = document.createDocumentFragment();
+    AuthList.withHeads(AuthList.visible()).forEach((it) => {
+      // 【追加 0.241】分類の見出し行 (押しても何もしない)
+      if (it.head !== undefined) {
+        const tr = document.createElement('tr');
+        tr.className = 'auth-head';
+        const td = document.createElement('td');
+        td.colSpan = 7;
+        td.style.paddingLeft = (6 + it.depth * 14) + 'px';
+        td.textContent = it.head;
+        tr.appendChild(td);
+        frag.appendChild(tr);
+        return;
+      }
+      const { x, i } = it;
+      const tr = document.createElement('tr');
+      tr.className = AuthList.rowClass(x);
+      AuthList.cells(x, i).forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+      tr.title = 'クリックでこの写真を開きます';
+      tr.addEventListener('click', () => { AuthList.hide(); showPreview(x.idx); });
+      frag.appendChild(tr);
+    });
+    body.appendChild(frag);
+  },
+  // 【追加 0.219】画面と印刷で共通の、表示する行・行の色・行の中身
+  visible() {
+    const out: AuthItem[] = [];
+    AuthList.rows.forEach((x, i) => {
+      const st = x.r ? x.r.status : '';
+      if (AuthList.ngOnly && !/^ng/.test(st) && st !== 'partial') return;   // 一部未照合も確かめるべき写真として出す (0.200)
+      out.push({ x, i });
+    });
+    return out;
+  },
+  // 【追加 0.241】行の並びに、分類の変わり目の見出し { head, depth } を挟む (画面と印刷で共通)
+  withHeads(list: AuthItem[]) {
+    const out: AuthItem[] = [];
+    let prev: string[] = [];
+    list.forEach(it => {
+      const h = (it.x && it.x.heads) || [];
+      let d = 0;
+      while (d < h.length && d < prev.length && h[d] === prev[d]) d++;
+      for (let k = d; k < h.length; k++) out.push({ head: h[k], depth: k });
+      prev = h;
+      out.push(it);
+    });
+    return out;
+  },
+  rowClass(x: AuthRow) {
+    const st = x.r ? x.r.status : '';
+    return st === 'ok' ? 'auth-ok' : /^ng/.test(st) ? 'auth-ng' : st === 'partial' ? 'auth-part' : 'auth-none';
+  },
+  cells(x: AuthRow, i: number) {
+    const st = x.r ? x.r.status : '';
+    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
+    return [String(i + 1), x.path.replace(/\//g, '/\u200B'), x.r ? PhotoAuth.LABEL[st] : '…',
+      x.r ? ynd(x.r.imgOk) : '', x.r ? ynd(x.r.dateOk) : '', x.r ? (x.r.shotAt || '') : '',
+      x.r ? (st === 'partial' ? [[x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software, x.r.note].filter(Boolean).join(' ・ ')
+        : ([x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software || x.r.note || '')) : ''];
+  },
+  csv() {
+    // 【変更 0.279】= + - @ (とタブ・CR) で始まる値は、Excel が式として動かさないよう頭に ' を付ける
+    // (写真タイトル・作成ソフト・パスは成果品を作った側が書ける。コードレビュー_0277 の R2)
+    const q = (s: unknown) => {
+      let t = String(s == null ? '' : s);
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+      return '"' + t.replace(/"/g, '""') + '"';
+    };
+    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
+    const lines = [['No.', 'ファイル', '分類', '写真タイトル', '信憑性確認・改ざん検知', '画像', '撮影日時の値', '撮影日時', '作成ソフト', '備考'].map(q).join(',')];
+    AuthList.rows.forEach((x, i) => {
+      const r: Partial<AuthResult> = x.r || {};
+      lines.push([i + 1, x.path, (x.heads || []).join(' / '), x.title || '', r.status ? PhotoAuth.LABEL[r.status] : '未', ynd(r.imgOk), ynd(r.dateOk), r.shotAt || '',
+        [r.vendor, r.svgSoftware].filter(Boolean).join(' ') || r.software || '', r.note || ''].map(q).join(','));
+    });
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '信憑性確認・改ざん検知結果.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
+  init() {
+    const b = document.getElementById('tb-auth');
+    if (b) b.addEventListener('click', () => AuthList.toggle());
+    pageEl('auth-close').addEventListener('click', () => AuthList.hide());
+    pageEl('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = (e.target as HTMLInputElement).checked; AuthList.render(); });
+    pageEl('auth-csv').addEventListener('click', () => AuthList.csv());
+    // 【追加 0.219】印刷 (用紙は印刷の設定と一緒に覚える)
+    pageEl('auth-print').addEventListener('click', () => PrintUI.run());
+    const ps = document.getElementById('auth-paper') as HTMLSelectElement;
+    ps.addEventListener('change', () => { PrintUI.prefs.authPaper = ps.value; PrintUI.save(); });
+    // 【追加 0.241】明細の列。標準は縦、詳しくは横に用紙を合わせる (選び直せる)
+    const pc = document.getElementById('auth-cols') as HTMLSelectElement;
+    pc.addEventListener('change', () => {
+      PrintUI.prefs.authCols = pc.value === 'detail' ? 'detail' : 'std';
+      const pap = String(ps.value || 'A4-port').split('-')[0];
+      const want = pap + (PrintUI.prefs.authCols === 'detail' ? '-land' : '-port');
+      if (Array.from(ps.options).some((o: any) => o.value === want)) { ps.value = want; PrintUI.prefs.authPaper = want; }
+      PrintUI.save();
+    });
+    pageEl('overlay-auth').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'overlay-auth') AuthList.hide(); });
+  }
+};
+

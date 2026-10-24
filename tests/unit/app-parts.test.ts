@@ -8,7 +8,8 @@ import { normRefName } from '../../src/app/12-navigation-refs';
 import { isSpecFolder, labelForGroup } from '../../src/app/09-class-tree';
 import { parentFolderId } from '../../src/app/18-nav-status';
 import { CadPrint, SvgPrintContext } from '../../src/app/21-print';
-import { FileInfo, Svgz } from '../../src/app/15-file-info';
+import { FileInfo } from '../../src/app/15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../../src/app/15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 
 describe('文字の扱い', () => {
   test('escapeHtml は HTML の特別な文字を置き換える', () => {

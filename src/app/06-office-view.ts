@@ -4,7 +4,7 @@ import { AppState } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
-import { FileInfo } from './15-file-info';
+import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { PageBar } from './16-layers-pages';
 import { StatusBar } from './18-nav-status';
 import { OoxmlLib } from './06-ooxml-lib';

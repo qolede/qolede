@@ -7,11 +7,11 @@ import { OfficeView } from './06-office-view';
 import { OoxmlLib } from './06-ooxml-lib';
 import { TextView } from './06-text-view';
 import { Icons } from './11-file-types-records';
-import { AuthList } from './14-pdf-meta-auth';
+import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { TiffPager } from './16-layers-pages';
 import type { LayerCache } from './01-cad-renderer';
 import type { FileRec } from './02-file-rec';
-import type { AuthItem, AuthRow } from './14-pdf-meta-auth';
+import type { AuthItem, AuthRow } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUI.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }

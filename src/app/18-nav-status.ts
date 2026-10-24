@@ -10,7 +10,8 @@ import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { NavScope, treeNeighborIndex } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
-import { Exif, FileInfo } from './15-file-info';
+import { Exif } from './15-exif';   // 【変更 0.450】0.449 までは 15-file-info から
+import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { LayerPanel, currentViewKind } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
 import { TouchUI } from './20-touch-ui';

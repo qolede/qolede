@@ -21,8 +21,14 @@ export * from './10-tiff';
 export * from './11-file-types-records';
 export * from './12-navigation-refs';
 export * from './13-tree-view';
-export * from './14-pdf-meta-auth';
+export * from './14-pdf-meta';      // 【変更 0.450】0.449 までの 14-pdf-meta-auth を 4 つに分けた
+export * from './14-photo-auth';
+export * from './14-auth-list';
+export * from './14-tree-auth';
 export * from './15-file-info';
+export * from './15-exif';         // 【追加 0.450】Exif・Svgz・SvgLayers (0.449 までは 15-file-info)
+export * from './15-svgz';
+export * from './15-svg-layers';
 export * from './16-layers-pages';
 export * from './17-image-gallery';
 export * from './18-nav-status';

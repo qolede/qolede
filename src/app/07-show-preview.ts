@@ -11,8 +11,10 @@ import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { normRefName, refIndexOf } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
-import { NativePdf, PdfMetadata, PhotoAuth } from './14-pdf-meta-auth';
-import { FileInfo, SvgLayers } from './15-file-info';
+import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { PhotoAuth } from './14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { LayerPanel, PageBar } from './16-layers-pages';
 import type { FileRec } from './02-file-rec';
 import { RefStrip, renderRefButtons } from './07-ref-strip';

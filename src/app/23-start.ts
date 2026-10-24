@@ -13,7 +13,8 @@ import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, lo
 import { TreeMode } from './09-class-tree';
 import { NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
-import { AuthList, TreeAuth } from './14-pdf-meta-auth';
+import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
 import { TouchUI } from './20-touch-ui';

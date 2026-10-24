@@ -5,7 +5,7 @@ import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
 import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './11-file-types-records';
 import type { RecordItem } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
-import { TreeAuth } from './14-pdf-meta-auth';
+import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { XmlInTree } from './24-data-tree';
 import type { ScanFile } from './02-file-rec';
 import type { TreeDataNode } from './13-tree-view';

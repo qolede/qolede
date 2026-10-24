@@ -6,8 +6,8 @@ import { PdfDisplay, PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { RefStrip } from './07-ref-strip';
-import { NativePdf, PdfMetadata } from './14-pdf-meta-auth';
-import { SvgLayers } from './15-file-info';
+import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { PageBar } from './16-layers-pages';
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。

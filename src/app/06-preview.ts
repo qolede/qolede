@@ -8,8 +8,9 @@ import { releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
 import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
 import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
 import { showPreview } from './07-show-preview';
-import { NativePdf } from './14-pdf-meta-auth';
-import { SvgLayers, Svgz } from './15-file-info';
+import { NativePdf } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
 import { StatusBar } from './18-nav-status';
 import { PrintUI } from './21-print';

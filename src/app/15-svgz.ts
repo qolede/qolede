@@ -1,0 +1,97 @@
+// 【追加 0.450】SVGZ (gzip で圧縮した SVG) を展開する (Svgz)。
+// 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+// =================================================================================================
+// 【追加 0.250】SVGZ (SVG を gzip で圧縮したもの)
+//
+// サーバーから届くときは Content-Encoding で展開されるが、ここでは手元のファイルを Blob URL で
+// <img> に渡すので、ブラウザは展開してくれない。DecompressionStream('gzip') で展開した SVG を
+// File にして返し、閲覧・縮小画像・信憑性確認はそれを SVG として使う。同じファイルは 1 度だけ
+// 展開する (WeakMap に約束を持つ)。中身が gzip でなく素の SVG なら、そのまま SVG として返す。
+// 読めないときは、利用者に見せる理由を message に入れた Error を投げる。
+// =================================================================================================
+export const Svgz = {
+  MAX_BYTES: 200 * 1024 * 1024,   // 展開後の上限
+  // 【変更 0.251】覚えるのは新しい順に CACHE_MAX 件だけ (File → 約束)。0.250 は WeakMap で、鍵の File を
+  // データセットが持ち続けるため、展開した中身が全部残っていた (コードレビュー_0250 の R2)。
+  // 一覧の縮小画像・関連の帯・信憑性確認は覚えずに展開する (toSvg の第 2 引数を false にする)。
+  cache: new Map<Blob, Promise<File>>(),
+  CACHE_MAX: 3,
+  isName(name: string | null | undefined) {
+    return /\.svgz$/i.test(String(name || ''));
+  },
+  isGzip(u8: Uint8Array | null | undefined) {
+    return !!u8 && u8.length >= 2 && u8[0] === 0x1F && u8[1] === 0x8B;
+  },
+  // 【追加 0.279】ファイルの先頭が gzip の印か (拡張子が .svg の gzip を見分ける。コードレビュー_0277 の R3)
+  async sniffGzip(file: Blob) {
+    try { return Svgz.isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())); } catch (e) { return false; }
+  },
+  // 先頭が SVG の文書らしいか (UTF-16 の BOM も見る)
+  // 【変更 0.251】先頭 64 KB まで見る。0.250 は 4 KB で、長い注記や DOCTYPE の後に <svg が来る SVG を断っていた (R10)
+  HEAD_BYTES: 65536,
+  looksSvg(u8: Uint8Array) {
+    const head = u8.subarray(0, Svgz.HEAD_BYTES);
+    let enc = 'utf-8';
+    if (head.length >= 2 && head[0] === 0xFF && head[1] === 0xFE) enc = 'utf-16le';
+    else if (head.length >= 2 && head[0] === 0xFE && head[1] === 0xFF) enc = 'utf-16be';
+    return /<svg[\s>:]/i.test(new TextDecoder(enc).decode(head));
+  },
+  toSvg(file: File, remember = true): Promise<File> {
+    let p = Svgz.cache.get(file);
+    if (p) {
+      Svgz.cache.delete(file);   // 新しい側へ並べ直す
+      Svgz.cache.set(file, p);
+      return p;
+    }
+    p = Svgz._toSvg(file);
+    if (remember) {
+      Svgz.cache.set(file, p);
+      for (const k of Svgz.cache.keys()) { if (Svgz.cache.size <= Svgz.CACHE_MAX) break; Svgz.cache.delete(k); }
+      // 【変更 0.257】失敗も覚える (0251 の N1)。0.256 は失敗を外していたので、閲覧・属性・信憑性確認がそれぞれ
+      // 展開し直した。覚えるのは 3 件までなので増えない
+      p.catch(() => {});
+    }
+    return p;
+  },
+  // 【追加 0.251】一覧の縮小画像は 1 件ずつ展開する (見えている分を一度に展開しない。R5)
+  thumbTail: Promise.resolve() as Promise<unknown>,
+  // 【変更 0.257】stale: 順番が来たときにもう要らなければ展開せずに AbortError で断る (0251 の N2)
+  thumb(file: File, stale?: () => boolean): Promise<File> {
+    const p = Svgz.thumbTail.then(() => (stale && stale()) ? Promise.reject(new DOMException('', 'AbortError')) : Svgz.toSvg(file, false));
+    Svgz.thumbTail = p.then(() => {}, () => {});
+    return p;
+  },
+  async _toSvg(file: File): Promise<File> {
+    const name = String(file.name || 'image.svgz').replace(/z$/i, '') || 'image.svg';
+    const opt = { type: 'image/svg+xml', lastModified: file.lastModified || Date.now() };
+    const head = new Uint8Array(await file.slice(0, Svgz.HEAD_BYTES).arrayBuffer());
+    if (!Svgz.isGzip(head)) {
+      if (Svgz.looksSvg(head)) return new File([file], name, opt);
+      throw new Error('gzip で圧縮した SVG ではありません (gzip の印 1F 8B で始まらず、SVG の文書でもありません)。');
+    }
+    if (typeof DecompressionStream !== 'function') throw new Error('このブラウザは gzip の展開に対応していないため、SVGZ を開けません。');
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      const reader = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > Svgz.MAX_BYTES) {
+          reader.cancel().catch(() => {});
+          throw Object.assign(new Error('展開すると ' + Math.round(Svgz.MAX_BYTES / 1048576) + ' MB を超えるため開きません。'), { svgzReason: true });
+        }
+        chunks.push(value);
+      }
+    } catch (e) {
+      if (e && e.svgzReason) throw e;
+      throw new Error('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。');
+    }
+    const blob = new Blob(chunks as Uint8Array<ArrayBuffer>[], opt);
+    if (!Svgz.looksSvg(new Uint8Array(await blob.slice(0, Svgz.HEAD_BYTES).arrayBuffer()))) {
+      throw new Error('gzip は展開できましたが、中身が SVG ではありません。');
+    }
+    return new File([blob], name, opt);
+  }
+};
