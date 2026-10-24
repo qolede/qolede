@@ -9,7 +9,7 @@
       // 文字列は JavaScript を切っている場合の控えなので、次からはここだけ直せばよい。
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // =================================================================================================
-      const APP_VERSION = '0.420';
+      const APP_VERSION = '0.421';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-24';
       (function () {
@@ -483,9 +483,11 @@
           [{ x: -1.3442974345178, y: 0.05542717759916, z: 0.0168, duration: 8000, wait: 2000 }],   // 0.415 Surrounded
           [{ x: -0.54148027986385, y: 0.58281593042776, z: 0.000593, duration: 10000, wait: 2000 }],   // 0.415 Under the sea
           // paulbourke.net のズーム列 (ズーム4 は一色になるので除く)。中心はそのまま、z は 5 倍ずつ寄る 5 段目 (3125 倍) を全体幅 3 から割り出したもの
+          // 【変更 0.421】繰り返しを増やした (0.415) のでズーム4 も見えるようになり、足した
           [{ x: -0.170337, y: -1.06506, z: 0.00096, duration: 10000, wait: 2000 }],   // Paul Bourke ズーム1 (触手・稲妻)
           [{ x: 0.42884, y: -0.231345, z: 0.00096, duration: 10000, wait: 2000 }],   // Paul Bourke ズーム2
           [{ x: -1.62917, y: -0.0203968, z: 0.00096, duration: 10000, wait: 2000 }],   // Paul Bourke ズーム3
+          [{ x: -0.761574, y: -0.0847596, z: 0.00096, duration: 10000, wait: 2000 }],   // 0.421 Paul Bourke ズーム4 (渦巻き)
           // 【追加 0.415】FractalSet の Explore (https://www.fractalset.com/explore) の Mandelbrot の名所。各ページの
           // centerX・centerY・zoom を使う。FractalSet の zoom は、画面の短い辺に 4 ÷ zoom の幅が入る倍率なので、
           // 横長 (16:10) の画面で同じ範囲が見えるよう z = 6.4 ÷ zoom にした。float の精度を超えるものは引いた。
@@ -515,6 +517,23 @@
             { x: -0.743030, y: 0.126433, z: 0.016110, duration: 3000, wait: 1000 },     // 03 seehorse
             { x: -0.7435669, y: 0.1314023, z: 0.0022878, duration: 4000, wait: 1000 },  // 04 seehorse tail
             { x: -0.74364990, y: 0.13188204, z: 0.00073801, duration: 4000, wait: 2000 } // 05 tail part
+          ],
+          // 【追加 0.421】Robot Moon「The Mandelbrot Set」(https://robotmoon.com/mandelbrot-set/) の名所。中心の座標が
+          // 書いてあるものだけ。z は各名所の絵の札の span (横幅)。Wikimedia Commons の列と同じ所 (Upside-Down 25-Spoke
+          // Seahorse など) と、float では描けない深さのもの (10 の -5 乗より細かい) は入れていない
+          [{ x: -0.77568377, y: 0.13646737, z: 0.0016, duration: 10000, wait: 2000 }],   // Double Spiral Nexus
+          [{ x: -0.658448, y: -0.466852, z: 0.000867, duration: 10000, wait: 2000 }],   // Snowflake
+          [{ x: -1.401155, y: 0, z: 0.0867, duration: 6000, wait: 2000 }],   // Feigenbaum Cascade
+          // 【追加 0.421】Mandelbrot Neocities の Gallery (https://mandelbrot.neocities.org/gallery) の名所。各絵のリンクの
+          // x・y・z を使う。z は正方形の画面の縦横に 4 × z の幅が入る値なので、横長 (16:10) の画面で縦が同じ範囲になるよう
+          // 幅 = 6.4 × z にした。10 の -5 乗より深いもの (Wormhole・Galaxies など 11 枚) は float で描けないので入れていない。
+          // Seahorse's Horn は、Robot Moon の Scepter Crown (同じ中心で、もう少し寄る) へ続けて 1 つの名所にした
+          [{ x: -0.7451968299999999, y: 0.10186988500000009, z: 0.0378, duration: 6000, wait: 2000 }],   // Seahorse Valley
+          [{ x: 0.27205033514905763, y: 0.006118038612346085, z: 0.0154, duration: 8000, wait: 2000 }],   // Elephant Valley
+          [{ x: -0.0875937321188787, y: 0.6550902802386774, z: 0.0142, duration: 8000, wait: 2000 }],   // Triple Spiral Valley
+          [
+            { x: -1.25066, y: 0.02012, z: 0.00146, duration: 10000, wait: 2000 },   // Seahorse's Horn (Neocities)
+            { x: -1.25066, y: 0.02012, z: 0.000693, duration: 3000, wait: 2000 }    // Scepter Crown (Robot Moon)
           ]
         ];
 
