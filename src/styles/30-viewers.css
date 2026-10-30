@@ -179,6 +179,31 @@
         line-height: 1.7; background: var(--view-panel); }
       #view-md .gm-msg-title { font-weight: bold; font-size: 1.1em; margin-bottom: 6px; }
       #view-md .gm-msg-over { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); margin: 0; z-index: 1000; }
+      /* 【追加 0.480】LandXML の図 (LandXmlDraw。#view-md の中に出す)。色は白・黒の地ごとに */
+      #view-md .ld-view { position: relative; overflow: hidden; background: var(--view-panel); }
+      #view-md .ld-svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
+        --ld-a: #ff9f40; --ld-g: #7bd88f; --ld-d: #ff9f40; --ld-grid: rgba(255, 255, 255, 0.14); --ld-lab: #b5bcc4; --ld-tin: rgba(255, 255, 255, 0.28); --ld-pt: #74c0fc; }
+      body[data-theme="white"] #view-md .ld-svg { --ld-a: #d9480f; --ld-g: #2b8a3e; --ld-d: #d9480f; --ld-grid: rgba(0, 0, 0, 0.12); --ld-lab: #4a5258; --ld-tin: rgba(0, 0, 0, 0.3); --ld-pt: #1971c2; }
+      #view-md .ld-svg.ld-drag { cursor: grabbing; }
+      #view-md .ld-svg path, #view-md .ld-svg polyline, #view-md .ld-svg line, #view-md .ld-svg circle { vector-effect: non-scaling-stroke; }
+      #view-md .ld-tin { fill: none; stroke: var(--ld-tin); stroke-width: 0.6; }
+      #view-md .ld-align { fill: none; stroke: var(--ld-a); stroke-width: 2; stroke-linejoin: round; opacity: 0.75; }
+      #view-md .ld-align.on { stroke-width: 3; opacity: 1; }
+      #view-md .ld-tick { stroke: var(--ld-a); stroke-width: 1.2; }
+      #view-md .ld-pt { fill: var(--ld-pt); stroke: var(--view-panel); stroke-width: 1.5; }
+      #view-md .ld-design { fill: none; stroke: var(--ld-d); stroke-width: 2.5; stroke-linejoin: round; }
+      #view-md .ld-ground { fill: none; stroke: var(--ld-g); stroke-width: 1.8; stroke-dasharray: 6 4; }
+      #view-md .ld-sect { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+      #view-md .ld-sect.ld-exist { stroke-dasharray: 6 4; stroke-width: 1.8; }
+      #view-md .ld-cl { stroke: var(--ld-grid); stroke-width: 1.2; stroke-dasharray: 2 4; }
+      #view-md .ld-grid { stroke: var(--ld-grid); stroke-width: 1; }
+      #view-md .ld-scale { stroke: var(--ld-lab); stroke-width: 3; }
+      #view-md .ld-lab { fill: var(--ld-lab); font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--view-panel); stroke-width: 3px; stroke-linejoin: round; }
+      #view-md .ld-axes { pointer-events: none; }
+      #view-md .ld-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; border-top: 1px solid rgba(128, 128, 128, 0.35); font-size: 12px; }
+      #view-md .ld-legend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }
+      #view-md .ld-bar select { font: inherit; font-size: 12.5px; max-width: 16em; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; padding: 1px 4px; }
+      #view-md .ld-bar button:disabled { opacity: 0.45; cursor: default; }
       #view-md .gm-pop { border-collapse: collapse; font-size: 12px; }
       #view-md .gm-pop th, #view-md .gm-pop td { border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
       #view-md .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
@@ -200,11 +225,11 @@
         border: 1px solid rgba(255, 255, 255, 0.5);
       }
       #text-mode button:first-child { border-radius: 4px 0 0 4px; }
-      #text-mode button:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+      #text-mode button:last-child { border-left: none; }
       /* 【追加 0.476】3 つ目の「地図」。隠れているときは「文字」を右端として角を丸める */
       #text-mode button[hidden] { display: none; }
       #text-mode button + button { border-left: none; }
-      #text-mode button:has(+ button[hidden]) { border-radius: 0 4px 4px 0; }
+      #text-mode button:not(:has(~ button:not([hidden]))) { border-radius: 0 4px 4px 0; }   /* 見えている最後のボタンの右を丸める (0.480) */
 
       #view-unsupported {
         display: none;

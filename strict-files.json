@@ -98,6 +98,7 @@
     "src/app/15-svgz.ts",
     "src/app/15-svg-layers.ts",
     "src/app/18-status-bar.ts",
-    "src/app/26-geo-map.ts"
+    "src/app/26-geo-map.ts",
+    "src/app/27-landxml-draw.ts"
   ]
 }

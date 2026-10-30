@@ -7,6 +7,7 @@ import { isPreviewStale } from './05-pdf-view';
 import { updateNavState } from './18-nav-status';
 import { DataTree } from './24-data-tree';
 import { GeoMap } from './26-geo-map';
+import { LandXmlDraw } from './27-landxml-draw';
 import { OfficeView } from './06-office-view';
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -33,6 +34,7 @@ const TextView_ = {
   isMd: false,
   treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
+  isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
   ext: '',
   MD_LIMIT: 5 * 1024 * 1024,
@@ -64,7 +66,7 @@ const TextView_ = {
       if (typeof v.size === 'number' && v.size >= 8 && v.size <= 48) TextView.size = v.size;
       if (v.csvMode === 'text' || v.csvMode === 'table') TextView.csvMode = v.csvMode;
       if (v.mdMode === 'text' || v.mdMode === 'md') TextView.mdMode = v.mdMode;
-      if (v.treeMode === 'text' || v.treeMode === 'tree' || v.treeMode === 'map') TextView.treeMode = v.treeMode;
+      if (v.treeMode === 'text' || v.treeMode === 'tree' || v.treeMode === 'map' || v.treeMode === 'draw') TextView.treeMode = v.treeMode;
     } catch (e) {}
     TextView.wrapChk.checked = TextView.wrap;
     TextView.wrapChk.addEventListener('change', () => { TextView.wrap = TextView.wrapChk.checked; TextView.save(); TextView.applyStyle(); });
@@ -75,6 +77,7 @@ const TextView_ = {
     pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : (TextView.treeFmt ? 'tree' : 'table')));
     pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     pageEl('text-mode-map').addEventListener('click', () => TextView.setMode('map'));   // 【追加 0.476】
+    pageEl('text-mode-draw').addEventListener('click', () => TextView.setMode('draw'));   // 【追加 0.480】
     TextView.applyStyle();
   },
   save() {
@@ -97,6 +100,7 @@ const TextView_ = {
     if (TextView.mdEl) TextView.mdEl.textContent = '';
     DataTree.dispose();     // 【追加 0.390】
     GeoMap.dispose();       // 【追加 0.476】
+    LandXmlDraw.dispose();  // 【追加 0.480】
   },
   // 文字コードを判定する (先頭 4 MB で見る)
   detect(u8: Uint8Array) {
@@ -187,6 +191,11 @@ const TextView_ = {
     TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, 4096)));
     TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text'));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
+    // 【追加 0.480】LandXML は「図」も (根の要素が LandXML のとき)
+    TextView.isLx = ext === 'xml' && LandXmlDraw.isLandXml(new TextDecoder('utf-8').decode(u8.subarray(0, 8192)));
+    if (TextView.mode === 'draw' && !TextView.isLx) TextView.mode = 'tree';
+    const drawBtn = pageEl('text-mode-draw');
+    drawBtn.hidden = !TextView.isLx;
     const mapBtn = pageEl('text-mode-map');
     mapBtn.hidden = !TextView.isGeo;
     mapBtn.title = (TextView.isGeo ? DataTree.formatName(ext) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
@@ -255,8 +264,17 @@ const TextView_ = {
       }
     }
     if (mode !== 'map') GeoMap.dispose();   // 【追加 0.476】
-    if (mode !== 'md' && mode !== 'tree' && mode !== 'map') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
-    if (mode === 'map') {   // 【追加 0.476】地図 (オンラインのときだけ。繋がっていなければ「表示できません」を出す)
+    if (mode !== 'draw') LandXmlDraw.dispose();   // 【追加 0.480】
+    if (mode !== 'md' && mode !== 'tree' && mode !== 'map' && mode !== 'draw') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
+    if (mode === 'draw') {   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
+      DataTree.dispose();
+      OfficeView.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      mdEl.style.display = 'flex';
+      notes.push(...LandXmlDraw.show(mdEl, text));
+    } else if (mode === 'map') {   // 【追加 0.476】地図 (オンラインのときだけ。繋がっていなければ「表示できません」を出す)
       DataTree.dispose();
       OfficeView.dispose();
       office.style.display = 'none';
@@ -319,8 +337,9 @@ const TextView_ = {
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
-    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map'));
+    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map' && TextView.mode !== 'draw'));
     pageEl('text-mode-map').setAttribute('aria-pressed', String(TextView.mode === 'map'));
+    pageEl('text-mode-draw').setAttribute('aria-pressed', String(TextView.mode === 'draw'));
     pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
     TextView.wrapChk.disabled = mode !== 'text';
     try { updateNavState(); } catch (e) {}
@@ -362,6 +381,7 @@ const TextView_ = {
   zoomBy(f: number) {
     if (TextView.mode === 'table') { OfficeView.zoomBy(f); return; }
     if (TextView.mode === 'map') { GeoMap.zoomBy(f); return; }   // 【追加 0.476】
+    if (TextView.mode === 'draw') { LandXmlDraw.zoomBy(f); return; }   // 【追加 0.480】
     const s = Math.round(TextView.size * f);
     TextView.size = Math.max(8, Math.min(48, s === TextView.size ? TextView.size + (f > 1 ? 1 : -1) : s));
     TextView.save();
@@ -370,6 +390,7 @@ const TextView_ = {
   actual() {
     if (TextView.mode === 'table') { OfficeView.setZoom(1); return; }
     if (TextView.mode === 'map') { GeoMap.fit(); return; }   // 【追加 0.476】
+    if (TextView.mode === 'draw') { LandXmlDraw.fit(); return; }   // 【追加 0.480】
     TextView.size = 15;
     TextView.save();
     TextView.applyStyle();
@@ -377,6 +398,7 @@ const TextView_ = {
   fit(mode: string) {
     if (TextView.mode === 'table') OfficeView.fit(mode);
     if (TextView.mode === 'map') GeoMap.fit();   // 【追加 0.476】
+    if (TextView.mode === 'draw') LandXmlDraw.fit();   // 【追加 0.480】
   },
   // ステータスバーに足す文字 (文字コード・行数)
   statusText(f: FileRec) {

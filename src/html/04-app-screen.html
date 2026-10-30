@@ -103,7 +103,7 @@
         <!-- 【追加 0.179】テキスト表示の操作 (TextView)。文字コード・折り返し・CSV の表 / 文字 -->
         <div id="text-tools" role="toolbar" aria-label="テキストの表示" hidden>
           <span id="text-note" role="status" hidden></span>
-          <span id="text-mode" role="group" aria-label="表示の形" hidden><button type="button" id="text-mode-table" aria-pressed="false" title="CSV を表で見る">表</button><button type="button" id="text-mode-text" aria-pressed="true" title="CSV を文字のまま見る">文字</button><button type="button" id="text-mode-map" aria-pressed="false" title="地図" hidden>地図</button></span>
+          <span id="text-mode" role="group" aria-label="表示の形" hidden><button type="button" id="text-mode-table" aria-pressed="false" title="CSV を表で見る">表</button><button type="button" id="text-mode-text" aria-pressed="true" title="CSV を文字のまま見る">文字</button><button type="button" id="text-mode-map" aria-pressed="false" title="地図" hidden>地図</button><button type="button" id="text-mode-draw" aria-pressed="false" title="LandXML を平面・縦断・横断の図で見る" hidden>図</button></span>
           <label title="文字コード (文字化けするときは切り替えてください)">文字コード <select id="text-enc"></select></label>
           <label title="長い行を右端で折り返す"><input type="checkbox" id="text-wrap"><span>折り返す</span></label>
         </div>
@@ -231,7 +231,7 @@
           <span class="help-key">属性の配置</span><span>⚙ の「属性を右側に固定」は、引き出し式でない画面でツリーを除く幅が900px以上の場合に適用する。それ以外は内容に重ねる。「閉じる」または属性内のEscで閉じる</span>
           <span class="help-key">テキスト</span><span>文字コード操作欄で文字コード・折り返しを切り替え。+ − 0 で文字の大きさ。CSV は表 / 文字を切り替え</span>
           <span class="help-key">JSON / YAML / XML</span><span>「整形」で木の形、「文字」で元の文字。枝を押して開閉、「すべて開く / すべて閉じる」、検索欄で名前と値を探す (Enter で次、Shift + Enter で前)。行を選ぶと道筋が出て、道筋や値をコピーできる。読み取れないファイルは理由を添えて文字のまま出す。XML の外部の DTD・XSL は読みに行かない。XML をツリーに出すかは ⚙ の設定</span>
-          <span class="help-key">LandXML</span><span>i-Construction の 3 次元設計データ (J-LandXML・LandXML 1.2) は、木の上に概要 (規格・適用基準・作成ソフト・単位・座標系・線形・縦断・横断・座標点・面の数) を出し、要素の名前に日本語の名前を灰色で添える (Alignment 線形 など)。日本語の名前でも検索できる</span>
+          <span class="help-key">LandXML</span><span>i-Construction の 3 次元設計データ (J-LandXML・LandXML 1.2) は、木の上に概要 (規格・適用基準・作成ソフト・単位・座標系・線形・縦断・横断・座標点・面の数) を出し、要素の名前に日本語の名前を灰色で添える (Alignment 線形 など)。日本語の名前でも検索できる。「図」では、平面 (線形・測点の目盛り・座標点・面の三角形。北が上)・縦断 (計画の縦断線形・地盤線。縦の倍率を選べる)・横断 (◀ ▶ と測点の欄で測点を送る) を描く。ホイールか + − で拡大縮小、ドラッグで移動、0 か「全体」で全体に合わせる。ネットには繋がず、オフラインでも使える。緩和曲線は交点を通る曲線で近い形に略して描く</span>
           <span class="help-key">地図 (GeoJSON / KML / GML)</span><span>インターネットに繋がっているときだけ「地図」で、国土地理院の地図 (標準地図・写真) の上に点・線・面を描く。ホイールと + − で拡大縮小、ドラッグで移動、0 か「全体」で全体に合わせる。点や線を押すと属性が出る。経緯度の座標だけ描ける (平面直角座標は描かない)。背景の地図の画像を読むとき、見ている範囲は国土地理院に伝わる (ファイルの中身は送らない)。オフラインでは「表示できません」と出す</span>
           <span class="help-key">Excel / Word / PowerPoint</span><span>閲覧のみ。ホイールでスクロール、+ − 0 で拡大 / 縮小 / 合わせる。Excel のセルを選んでいるあいだの矢印キーはセルの移動 (Esc で戻る)</span>
           <span class="help-key">RTF</span><span>閲覧のみ (.rtf)。本文の文字と書式・段落・改ページ・用紙・表・図 (PNG・JPEG・BMP・EMF・WMF) を Word 97-2003 (.doc) と同じ簡易表示で出す。Shift_JIS の日本語・Unicode の文字を読む。図形 (四角・楕円・線と矢印・かっこ・テキストボックス) は用紙の上に重ねる。脚注は末尾にまとめる (ヘッダー・フッター・文字の回り込みは再現しない)</span>

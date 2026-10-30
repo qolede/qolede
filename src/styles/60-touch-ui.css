@@ -286,7 +286,7 @@
         #page-bar button { width: 44px; height: 44px; }
         #page-select { min-height: 44px; }
         #text-tools select, #text-tools button { min-height: 44px; }
-        #view-md .dt-bar button, #view-md .dt-find, #view-md .dt-more { min-height: 44px; }   /* 【追加 0.390】木の操作 */
+        #view-md .dt-bar button, #view-md .dt-find, #view-md .dt-more, #view-md .ld-bar button, #view-md .ld-bar select { min-height: 44px; }   /* 【追加 0.390】木の操作 */
         #view-md .dt-h { padding-top: 4px; padding-bottom: 4px; }
         .tree-twisty { width: 32px; font-size: 14px; }
         :root { --tree-guide-x: 19px; }   /* 【追加 0.390】縦の線を広い ▶ の真下に (【変更 0.411】.tree-guide と共通の変数に) */
@@ -384,7 +384,7 @@
         .pr-target .ofd-page:last-child { break-after: auto; }
         .pr-target .oc-loading, .pr-target .oc-bar { display: none !important; }
         .pr-target .jtd-note { display: none !important; }   /* 【追加 0.247】一太郎の注意書きは印刷しない */
-        .pr-target .dt-bar, .pr-target .dt-more { display: none !important; }
+        .pr-target .dt-bar, .pr-target .dt-more, .pr-target .ld-bar { display: none !important; }
         .pr-target .dt-k { border-left-color: #ccc !important; }   /* 【追加 0.390】木の操作は印刷しない */
         /* 【追加 0.251】画面用の用紙の周りの余白と用紙の間を印刷では外す。用紙が紙とちょうど同じ高さなので、残すと
            はみ出して最後の用紙の前に白紙が入っていた (コードレビュー_0250 の R1)。Word 97-2003 の内蔵表示にも効く */

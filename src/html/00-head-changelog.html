@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.480 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.480 での変更点 (LandXML・J-LandXML を平面・縦断・横断の図で見られるようにした。0.479 が土台。作者の依頼)
+   ・LandXML (.xml。根の要素が LandXML のもの) の文字の帯に「図」が増える (整形・文字・図)。新しいファイル
+     src/app/27-landxml-draw.ts (LandXmlDraw)。#view-md に SVG で描く。ネットには繋がず、部品も増やさない (オフラインで使える)。
+     - 平面: 線形 (直線・円弧・緩和曲線・折れ線・Chain)、測点の目盛りと名前 (20 m ごとは No.n。長い線形は間引く)、座標点 (CgPoint)、
+       面 (TIN) の三角形の辺 (重なりは 1 本にまとめ、12 万本まで)、縮尺の棒、北の向き。北が上、東が右。座標は LandXML の「北 東 高さ」の順。
+       大きな座標でもずれないよう、範囲の左下を原点にして描く。点が 30 万を超える面は描かない (知らせを出す)。
+     - 縦断: 計画の縦断線形 (PVI と縦断曲線。放物線・円は 2 次曲線で略す) と、地盤線 (ProfSurf)。縦の倍率 (自動・×1 … ×100) を選べる。
+       目盛りの格子 (測点・標高) は拡大縮小に合わせて刻みが変わる。
+     - 横断: 測点ごとの横断面 (計画 DesignCrossSectSurf と現況 CrossSectSurf)。◀ ▶ と測点の欄で送る。送っても大きさが変わらないよう、
+       すべての測点が入る範囲で合わせる。面の名前の凡例に日本語の名前 (Carriageway 車道 など) を添える。縦の倍率 ×1・×2・×5。
+     - 線形が 2 本以上のときは線形を選べる。縦断・横断の無い文書は、その切り替えを押せなくする (理由を title に出す)。
+     - 操作: ホイール・ドラッグ・2 本指の広げ縮めで拡大縮小と移動 (マウスと指で並びは同じ)。+ − 0 と「全体」。
+       図の上でマウスを動かすと、座標 (北 X・東 Y / 測点・標高 / 中心からの距離・標高) を帯に出す。
+     - 緩和曲線は交点 (PI) を通る 2 次曲線で近い形に略して描く (厳密な形ではない)。経緯度でなく平面直角座標のまま描く。
+     - 図はすべて textContent と属性で作る (中身を HTML として読まない)。印刷は画面のまま (帯は印刷しない)。
+   ・単体試験 tests/unit/landxml-draw.test.ts (8 件)。回帰試験の見本 木の表示sample/設計データ.xml を、線形 (直線・緩和曲線・円弧)・
+     縦断曲線つきの縦断・横断 7 測点・座標点・面に作り直した (J-LandXML Ver.1.8 の要素の名前の形。実データではない)。
+     文字の帯のボタンの角の丸めを、見えている最後のボタンにそろえた。版番号を 0.480 にした。
+
+================================================================================
  Qolédé 0.479 (電子成果品/電子納品物ビューワ)
 
  ■ 0.479 での変更点 (LandXML を木で見やすくした。0.476 が土台。作者の依頼)
@@ -1913,7 +1935,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.479</title>
+    <title>Qolédé 0.480</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

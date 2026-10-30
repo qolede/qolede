@@ -41,4 +41,5 @@ export * from './22-wiring';
 export * from './24-data-tree';   // 【追加 0.390】JSON・YAML・XML の木
 export * from './25-dataset-reset';   // 【追加 0.408】フォルダを読み込む前の後片付け
 export * from './26-geo-map';   // 【追加 0.476】GeoJSON・KML・GML の地図 (オンラインのときだけ)
+export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './23-start';
