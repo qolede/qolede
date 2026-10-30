@@ -22,6 +22,7 @@ interface Cg { name: string; code: string; p: P2; z: number | null }
 interface Model {
   aligns: Align[]; cg: Cg[]; tin: string; tinFaces: number; tinPts: number;
   org: P2; planBox: Box | null; notes: string[];
+  gl: GlTin[]; glZ: [number, number]; sum: [string, string][] | null;   // 【追加 0.482】大きなファイルの面 (WebGL で描く)・概要
 }
 type Tab = 'plan' | 'prof' | 'sect';
 
@@ -173,7 +174,7 @@ const Read = {
     }
     return out;
   },
-  model(doc: Document): Model {
+  model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];
     const aligns: Align[] = [];
     for (const al of all(doc, 'Alignment')) {
@@ -229,6 +230,7 @@ const Read = {
     for (const a of aligns) for (const p of a.plan) box = grow(box, p[0], p[1]);
     for (const g of cg) box = grow(box, g.p[0], g.p[1]);
     if (drawTin) for (const ps of surfPts) for (const q of ps) box = grow(box, q.p[0], q.p[1]);
+    if (extra) { box = grow(box, extra.x0, extra.y0); box = grow(box, extra.x1, extra.y1); }
     const org: P2 = box ? [box.x0, box.y0] : [0, 0];
     let tin = '';
     if (drawTin) {
@@ -254,7 +256,7 @@ const Read = {
       if (parts.length >= 120000) notes.push('三角形が多いので、辺は先頭の 12 万本だけ描いています');
       tin = parts.join('');
     }
-    return { aligns, cg, tin, tinFaces, tinPts, org, planBox: box, notes };
+    return { aligns, cg, tin, tinFaces, tinPts, org, planBox: box, notes, gl: [], glZ: [0, 1], sum: null };
   }
 };
 
@@ -268,6 +270,7 @@ class Stage {
   scaled: ((k: number) => void)[] = [];
   axesFn: ((st: Stage) => void) | null = null;
   readout: ((wx: number, wy: number) => string) | null = null;
+  onApply: (() => void) | null = null;
   info: HTMLElement;
   ro: ResizeObserver;
   down = new Map<number, [number, number]>();
@@ -356,12 +359,267 @@ class Stage {
     this.svg.setAttribute('viewBox', [this.cx - w / 2, this.cy - h / 2, w, h].join(' '));
     for (const f of this.scaled) f(this.k);
     if (this.axesFn) { this.axes.textContent = ''; this.axesFn(this); }
+    if (this.onApply) this.onApply();
   }
   // 見えている範囲 (世界の座標)
   view(): Box { const w = this.W / this.k / 2, h = this.H / this.k / 2; return { x0: this.cx - w, x1: this.cx + w, y0: this.cy - h, y1: this.cy + h }; }
   dispose() {
     this.ro.disconnect();
     this.svg.remove();
+  }
+}
+
+// ---- 大きなファイル (面の点・三角形が数百万): 流し読みして、WebGL で陰影つきの高さの図にする ----
+// 【追加 0.482】DOMParser は数百 MB の XML を読めないので、ファイルを少しずつ読み、Pnts・Faces の中身だけを数に直して取り出す。
+// 残り (単位・座標系・線形・縦断・横断・座標点など) は小さいので、これまでどおり DOMParser で読む。
+class Chunks<T extends Float64Array | Uint32Array> {
+  private list: T[] = [];
+  private cur: T;
+  private at = 0;
+  n = 0;
+  constructor(private make: (n: number) => T, private size: number) { this.cur = make(size); this.list.push(this.cur); }
+  push(v: number) {
+    if (this.at === this.size) { this.cur = this.make(this.size); this.list.push(this.cur); this.at = 0; }
+    this.cur[this.at++] = v;
+    this.n++;
+  }
+  get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
+}
+interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number }
+interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
+const BIG_BYTES = 20 * 1024 * 1024;
+
+const Large = {
+  async scan(file: File, alive: () => boolean, progress: (frac: number, info: string) => void): Promise<{ rest: string; tins: RawTin[]; box: Box | null; zmin: number; zmax: number } | null> {
+    const reader = file.stream().getReader();
+    let dec = new TextDecoder('utf-8');
+    let first = true;
+    let buf = '', rest = '';
+    let mode: 'out' | 'pnts' | 'faces' = 'out';
+    let cur: RawTin | null = null;
+    const tins: RawTin[] = [];
+    let box: Box | null = null, zmin = Infinity, zmax = -Infinity;
+    const reP = /<P\b([^>]*)>([^<]*)<\/P>/g, reF = /<F\b([^>]*)>([^<]*)<\/F>/g;
+    const mk = (): RawTin => ({ pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), ids: null, n: 0, skipped: 0 });
+    const takePoints = (t: RawTin, part: string) => {
+      reP.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = reP.exec(part))) {
+        const a = m[2].trim().split(/\s+/);
+        const north = parseFloat(a[0]), east = parseFloat(a[1]), z = parseFloat(a[2]);
+        if (!fin(north) || !fin(east)) continue;
+        const k = m[1].indexOf('id="');
+        const id = k >= 0 ? m[1].slice(k + 4, m[1].indexOf('"', k + 4)) : String(t.n + 1);
+        if (!t.ids && id !== String(t.n + 1)) {          // 番号が 1, 2, 3 … と並ばないときは、番号の表を作る
+          t.ids = new Map();
+          for (let i = 1; i <= t.n; i++) t.ids.set(String(i), i - 1);
+        }
+        if (t.ids) t.ids.set(id, t.n);
+        t.pts.push(east); t.pts.push(north); t.pts.push(fin(z) ? z : 0);
+        t.n++;
+        box = grow(box, east, north);
+        if (fin(z)) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
+      }
+    };
+    const takeFaces = (t: RawTin, part: string) => {
+      reF.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = reF.exec(part))) {
+        if (m[1] && /\bi="1"/.test(m[1])) continue;     // 見えない三角形
+        const a = m[2].trim().split(/\s+/);
+        if (a.length < 3) continue;
+        let i0: number, i1: number, i2: number;
+        if (t.ids) { i0 = t.ids.get(a[0]) ?? -1; i1 = t.ids.get(a[1]) ?? -1; i2 = t.ids.get(a[2]) ?? -1; }
+        else { i0 = parseInt(a[0], 10) - 1; i1 = parseInt(a[1], 10) - 1; i2 = parseInt(a[2], 10) - 1; }
+        if (!(i0 >= 0 && i0 < t.n && i1 >= 0 && i1 < t.n && i2 >= 0 && i2 < t.n)) { t.skipped++; continue; }
+        t.faces.push(i0); t.faces.push(i1); t.faces.push(i2);
+      }
+    };
+    const run = () => {
+      for (;;) {
+        if (mode === 'out') {
+          const mm = /<(Pnts|Faces)[\s>]/.exec(buf);
+          if (!mm) { const keep = Math.min(buf.length, 16); rest += buf.slice(0, buf.length - keep); buf = buf.slice(buf.length - keep); return; }
+          const gt = buf.indexOf('>', mm.index);
+          if (gt < 0) { rest += buf.slice(0, mm.index); buf = buf.slice(mm.index); return; }
+          rest += buf.slice(0, mm.index);
+          const selfClose = buf[gt - 1] === '/';
+          rest += '<' + mm[1] + '/>';
+          buf = buf.slice(gt + 1);
+          if (selfClose) continue;
+          if (mm[1] === 'Pnts') { cur = mk(); tins.push(cur); mode = 'pnts'; } else { mode = 'faces'; }
+        } else {
+          const close = mode === 'pnts' ? '</Pnts>' : '</Faces>';
+          const end = buf.indexOf(close);
+          const tag = mode === 'pnts' ? '</P>' : '</F>';
+          const upto = end >= 0 ? end : (buf.lastIndexOf(tag) >= 0 ? buf.lastIndexOf(tag) + tag.length : 0);
+          if (cur && upto > 0) { const part = buf.slice(0, upto); if (mode === 'pnts') takePoints(cur, part); else takeFaces(cur, part); }
+          if (end >= 0) { buf = buf.slice(end + close.length); mode = 'out'; continue; }
+          buf = buf.slice(upto);
+          return;
+        }
+      }
+    };
+    let read = 0, lastYield = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (first) {          // 先頭の宣言の文字コード (Shift_JIS など) に合わせる
+        first = false;
+        const head = new TextDecoder('latin1').decode(value.subarray(0, 300));
+        const e = /encoding="([^"]+)"/i.exec(head);
+        if (e) { try { dec = new TextDecoder(e[1]); } catch (err) { /* 知らない名前は UTF-8 のまま */ } }
+      }
+      read += value.length;
+      buf += dec.decode(value, { stream: true });
+      run();
+      if (read - lastYield > 8 * 1024 * 1024) {      // 8 MB ごとに画面へ制御を返し、進み具合を出す
+        lastYield = read;
+        if (!alive()) { await reader.cancel(); return null; }
+        const np = tins.reduce((s, t) => s + t.n, 0), nf = tins.reduce((s, t) => s + t.faces.n / 3, 0);
+        progress(read / file.size, '点 ' + np.toLocaleString() + ' ・ 三角形 ' + Math.floor(nf).toLocaleString());
+        await new Promise<void>(r => setTimeout(r, 0));
+      }
+    }
+    buf += dec.decode();
+    run();
+    rest += buf;
+    return { rest, tins, box, zmin, zmax };
+  },
+  // 原点 org を引いた Float32 の頂点 (東, -北, 高さ-最低) と三角形の番号にする
+  toGl(t: RawTin, org: P2, zmin: number): GlTin | null {
+    if (t.n < 3 || t.faces.n < 3) return null;
+    const pos = new Float32Array(t.n * 3);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < t.n; i++) {
+      const z = t.pts.get(i * 3 + 2) - zmin;
+      pos[i * 3] = t.pts.get(i * 3) - org[0];
+      pos[i * 3 + 1] = -(t.pts.get(i * 3 + 1) - org[1]);
+      pos[i * 3 + 2] = z;
+      if (z < lo) lo = z;
+      if (z > hi) hi = z;
+    }
+    const idx = new Uint32Array(t.faces.n);
+    for (let i = 0; i < idx.length; i++) idx[i] = t.faces.get(i);
+    return { pos, idx, zmin: lo, zmax: hi, nPts: t.n, nTri: idx.length / 3 };
+  }
+};
+
+// WebGL2 で三角形を高さの色と陰影で塗る (ネットには繋がず、部品も増やさない)
+const GL_VS = `#version 300 es
+in vec3 aPos;
+uniform vec2 uC;
+uniform float uK;
+uniform vec2 uWH;
+out vec3 vP;
+void main() {
+  vP = vec3(aPos.x, -aPos.y, aPos.z);
+  gl_Position = vec4((aPos.x - uC.x) * uK * 2.0 / uWH.x, -(aPos.y - uC.y) * uK * 2.0 / uWH.y, 0.0, 1.0);
+}`;
+const GL_FS = `#version 300 es
+precision highp float;
+in vec3 vP;
+uniform vec2 uZ;
+uniform float uEx;
+out vec4 o;
+vec3 ramp(float t) {
+  vec3 a = vec3(0.20, 0.35, 0.65), b = vec3(0.25, 0.62, 0.45), c = vec3(0.90, 0.85, 0.40), d = vec3(0.62, 0.38, 0.22);
+  if (t < 0.33) return mix(a, b, t / 0.33);
+  if (t < 0.66) return mix(b, c, (t - 0.33) / 0.33);
+  return mix(c, d, (t - 0.66) / 0.34);
+}
+void main() {
+  vec3 p = vec3(vP.xy, vP.z * uEx);
+  vec3 n = cross(dFdx(p), dFdy(p));
+  float l = length(n);
+  n = l > 1e-12 ? n / l : vec3(0.0, 0.0, 1.0);
+  if (n.z < 0.0) n = -n;
+  float s = 0.50 + 0.50 * max(dot(n, normalize(vec3(-0.5, 0.5, 0.75))), 0.0);
+  float t = clamp((vP.z - uZ.x) / max(uZ.y - uZ.x, 1e-6), 0.0, 1.0);
+  o = vec4(ramp(t) * s, 1.0);
+}`;
+class TinGl {
+  canvas: HTMLCanvasElement;
+  gl: WebGL2RenderingContext | null;
+  prog: WebGLProgram | null = null;
+  parts: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number; zmin: number; zmax: number }[] = [];
+  raf = 0;
+  stage: Stage;
+  constructor(view: HTMLElement, st: Stage, tins: GlTin[], zmin: number, zmax: number) {
+    this.stage = st;
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'ld-gl';
+    view.insertBefore(this.canvas, st.svg);
+    this.gl = this.canvas.getContext('webgl2', { antialias: false, alpha: true, preserveDrawingBuffer: false });
+    const gl = this.gl;
+    if (!gl) return;
+    const sh = (type: number, src: string) => {
+      const s = gl.createShader(type);
+      if (!s) throw new Error('シェーダを作れません');
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'シェーダの誤り');
+      return s;
+    };
+    const prog = gl.createProgram();
+    if (!prog) throw new Error('プログラムを作れません');
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, GL_VS));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, GL_FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'リンクの誤り');
+    this.prog = prog;
+    const loc = gl.getAttribLocation(prog, 'aPos');
+    for (const t of tins) {
+      const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, t.pos, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, t.idx, gl.STATIC_DRAW);
+      this.parts.push({ vao, vb, ib, n: t.idx.length, zmin, zmax });
+    }
+    gl.bindVertexArray(null);
+    this.zr = [zmin, zmax];
+  }
+  zr: [number, number] = [0, 1];
+  get ok() { return !!this.gl && !!this.prog; }
+  schedule() {
+    if (this.raf || !this.ok) return;
+    this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
+  }
+  draw() {
+    const gl = this.gl, st = this.stage;
+    if (!gl || !this.prog) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(st.W * dpr)), h = Math.max(1, Math.round(st.H * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(this.prog);
+    gl.uniform2f(gl.getUniformLocation(this.prog, 'uC'), st.cx, st.cy);
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'uK'), st.k);
+    gl.uniform2f(gl.getUniformLocation(this.prog, 'uWH'), st.W, st.H);
+    gl.uniform2f(gl.getUniformLocation(this.prog, 'uZ'), this.zr[0], this.zr[1]);
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'uEx'), 2.0);
+    for (const p of this.parts) {
+      gl.bindVertexArray(p.vao);
+      gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0);
+    }
+    gl.bindVertexArray(null);
+  }
+  dispose() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    const gl = this.gl;
+    if (gl) {
+      for (const p of this.parts) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); gl.deleteVertexArray(p.vao); }
+      if (this.prog) gl.deleteProgram(this.prog);
+      const ext = gl.getExtension('WEBGL_lose_context');
+      if (ext) ext.loseContext();
+    }
+    this.canvas.remove();
   }
 }
 
@@ -376,14 +634,16 @@ export const LandXmlDraw = {
   sectAt: 0,
   vex: 0,   // 縦断の縦の倍率 (0 は自動)
   vexS: 1,  // 横断の縦の倍率
-  // 読み取った中身 (単体試験用)
+  // 読み取った中身・流し読み (単体試験用)
   read(doc: Document) { return Read.model(doc); },
+  scan: Large.scan,
+  toGl: Large.toGl,
   // LandXML の文書か (木の「図」のボタンを出すかの判定に使う。先頭の一部だけで見る)
   isLandXml(head: string) { return /<LandXML[\s>]/i.test(head); },
   // 図の部品が描けるものがあるか (タブごと)
   avail(m: Model): Record<Tab, boolean> {
     return {
-      plan: m.aligns.some(a => a.plan.length > 1) || m.cg.length > 0 || m.tin !== '',
+      plan: m.aligns.some(a => a.plan.length > 1) || m.cg.length > 0 || m.tin !== '' || m.gl.length > 0,
       prof: m.aligns.some(a => a.profs.length > 0),
       sect: m.aligns.some(a => a.sects.some(s => s.surfs.length))
     };
@@ -411,7 +671,10 @@ export const LandXmlDraw = {
       LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。');
       return [];
     }
-    const m = Read.model(doc);
+    return LandXmlDraw.finish(host, Read.model(doc));
+  },
+  // 小さな文書も大きな文書も、読み取った後は同じ
+  finish(host: HTMLElement, m: Model): string[] {
     LandXmlDraw.model = m;
     const av = LandXmlDraw.avail(m);
     if (!av.plan && !av.prof && !av.sect) {
@@ -423,13 +686,78 @@ export const LandXmlDraw = {
     LandXmlDraw.build();
     return m.notes;
   },
+  gen: 0,
+  gl: null as TinGl | null,
+  // 【追加 0.482】大きなファイル (面の点・三角形が数百万): 流し読みして、面は WebGL で描く
+  async showLarge(host: HTMLElement, file: File): Promise<void> {
+    LandXmlDraw.dispose();
+    const my = ++LandXmlDraw.gen;
+    host.textContent = '';
+    host.classList.add('md-map');
+    LandXmlDraw.host = host;
+    const box = document.createElement('div');
+    box.className = 'gm-msg';
+    const h = document.createElement('div');
+    h.className = 'gm-msg-title';
+    h.textContent = '大きな LandXML を読んでいます';
+    const bar = document.createElement('progress');
+    bar.max = 1; bar.value = 0;
+    bar.style.width = '100%';
+    const p = document.createElement('div');
+    p.setAttribute('role', 'status');
+    p.textContent = fmt(file.size / 1048576, 0) + ' MB。点と三角形を数えながら読みます。';
+    box.append(h, bar, p);
+    host.appendChild(box);
+    const alive = () => LandXmlDraw.gen === my && LandXmlDraw.host === host;
+    try {
+      const r = await Large.scan(file, alive, (frac, info) => { bar.value = frac; p.textContent = Math.round(frac * 100) + ' %  ' + info; });
+      if (!r || !alive()) return;
+      const doc = new DOMParser().parseFromString(r.rest, 'application/xml');
+      if (doc.getElementsByTagName('parsererror').length) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。'); return; }
+      const m = Read.model(doc, r.box);
+      let lo = Infinity, hi = -Infinity;
+      for (const t of r.tins) {
+        const g = Large.toGl(t, m.org, r.zmin);
+        if (!g) continue;
+        m.gl.push(g);
+        lo = Math.min(lo, g.zmin); hi = Math.max(hi, g.zmax);
+        m.tinPts += g.nPts; m.tinFaces += g.nTri;
+        if (t.skipped) m.notes.push('三角形のうち ' + t.skipped.toLocaleString() + ' 枚は、点の番号が見つからないので描いていません');
+      }
+      if (m.gl.length) m.glZ = [lo, hi];
+      const rows = LandXml.summary(doc) || [];
+      if (m.tinPts) rows.push(['面の点と三角形', '点 ' + m.tinPts.toLocaleString() + ' ・ 三角形 ' + m.tinFaces.toLocaleString()]);
+      rows.push(['ファイルの大きさ', fmt(file.size / 1048576, 1) + ' MB']);
+      m.sum = rows;
+      host.textContent = '';
+      host.classList.add('md-map');
+      LandXmlDraw.finish(host, m);
+    } catch (e) {
+      if (!alive()) return;
+      host.textContent = '';
+      LandXmlDraw.message(host, '図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。');
+    }
+  },
+  stopStage() {
+    if (LandXmlDraw.gl) { LandXmlDraw.gl.dispose(); LandXmlDraw.gl = null; }
+    if (LandXmlDraw.stage) { LandXmlDraw.stage.dispose(); LandXmlDraw.stage = null; }
+  },
   // 帯と図を作り直す
   build() {
     const host = LandXmlDraw.host, m = LandXmlDraw.model;
     if (!host || !m) return;
-    if (LandXmlDraw.stage) { LandXmlDraw.stage.dispose(); LandXmlDraw.stage = null; }
+    LandXmlDraw.stopStage();
     host.textContent = '';
     host.classList.add('md-map');
+    if (m.sum) {   // 大きなファイルの概要 (木が使えないので、ここに出す)
+      const d = document.createElement('details');
+      d.className = 'ld-sum';
+      const sm = document.createElement('summary');
+      sm.textContent = '概要';
+      d.appendChild(sm);
+      d.appendChild(LandXml.box(m.sum));
+      host.appendChild(d);
+    }
     const av = LandXmlDraw.avail(m);
     const bar = document.createElement('div');
     bar.className = 'gm-bar ld-bar';
@@ -523,6 +851,13 @@ export const LandXmlDraw = {
     st.svg.setAttribute('aria-label', '平面図');
     const box: Box | null = m.planBox ? { x0: 0, y0: -(m.planBox.y1 - oy), x1: m.planBox.x1 - ox, y1: 0 } : null;
     if (m.tin) el('path', { class: 'ld-tin', d: m.tin }, g);
+    let glNote = '';
+    if (m.gl.length && st.svg.parentElement) {
+      try {
+        const tg = new TinGl(st.svg.parentElement, st, m.gl, m.glZ[0], m.glZ[1]);
+        if (tg.ok) { LandXmlDraw.gl = tg; st.onApply = () => tg.schedule(); } else { tg.dispose(); glNote = 'この環境では WebGL2 が使えないため、面は描けません'; }
+      } catch (e) { glNote = '面を描けませんでした (' + ((e as Error).message || e) + ')'; }
+    }
     m.aligns.forEach((a, ai) => {
       if (a.plan.length < 2) return;
       const pts = a.plan.map(W);
@@ -575,7 +910,8 @@ export const LandXmlDraw = {
     const n: string[] = [];
     if (m.aligns.some(a => a.plan.length > 1)) n.push('線形 ' + m.aligns.filter(a => a.plan.length > 1).length);
     if (m.cg.length) n.push('座標点 ' + m.cg.length.toLocaleString());
-    if (m.tin) n.push('面の三角形 ' + m.tinFaces.toLocaleString());
+    if (m.tin || m.gl.length) n.push('面の点 ' + m.tinPts.toLocaleString() + ' ・ 三角形 ' + m.tinFaces.toLocaleString());
+    if (glNote) n.push(glNote);
     info.textContent = n.join(' ・ ');
   },
   // ---- 縦断 ----
@@ -635,7 +971,8 @@ export const LandXmlDraw = {
     info.textContent = (cur.name || '測点') + ' (' + fmt(cur.sta, 3) + ' m) ・ ' + (LandXmlDraw.sectAt + 1) + ' / ' + ss.length;
   },
   dispose() {
-    if (LandXmlDraw.stage) { LandXmlDraw.stage.dispose(); LandXmlDraw.stage = null; }
+    LandXmlDraw.gen++;   // 読み込み中の大きなファイルは、ここで止める
+    LandXmlDraw.stopStage();
     if (LandXmlDraw.host) LandXmlDraw.host.classList.remove('md-map');
     LandXmlDraw.host = null;
     LandXmlDraw.model = null;

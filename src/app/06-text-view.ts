@@ -236,6 +236,14 @@ const TextView_ = {
     const office = pageEl('view-office');
     const mdEl = TextView.mdEl;
     let mode = TextView.mode;
+    // 【追加 0.482】大きな LandXML (木にできない大きさ) は、木ではなく図 (流し読み) で見る
+    const bigLx = TextView.isLx && (TextView.cut || text.length > DataTree.LIMIT.xml);
+    if (bigLx && mode === 'tree') { mode = 'draw'; TextView.mode = 'draw'; }
+    if (bigLx && mode === 'draw') {   // 図はファイル全体を読む (文字だけが先頭の 50 MB)
+      const k = notes.indexOf('大きなファイルのため、先頭の 50 MB だけを表示しています');
+      if (k >= 0) notes.splice(k, 1);
+      notes.push('大きな LandXML のため、図はファイル全体を流し読みして描いています (木はありません)');
+    }
     if (mode === 'md' && text.length > TextView.MD_LIMIT) {
       notes.push('大きな Markdown のため、整形せずに文字のまま表示しています');
       mode = 'text';
@@ -273,7 +281,8 @@ const TextView_ = {
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
       mdEl.style.display = 'flex';
-      notes.push(...LandXmlDraw.show(mdEl, text));
+      if (bigLx && TextView.file) void LandXmlDraw.showLarge(mdEl, TextView.file);   // 【追加 0.482】全体を流し読みする
+      else notes.push(...LandXmlDraw.show(mdEl, text));
     } else if (mode === 'map') {   // 【追加 0.476】地図 (オンラインのときだけ。繋がっていなければ「表示できません」を出す)
       DataTree.dispose();
       OfficeView.dispose();
@@ -406,7 +415,7 @@ const TextView_ = {
     const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
     let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
       '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString();
-    if (TextView.cut) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';
+    if (TextView.cut && TextView.mode !== 'draw') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';   // 【変更 0.482】図は全体を読む
     return s;
   }
 };

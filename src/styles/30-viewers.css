@@ -181,7 +181,11 @@
       #view-md .gm-msg-over { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); margin: 0; z-index: 1000; }
       /* 【追加 0.480】LandXML の図 (LandXmlDraw。#view-md の中に出す)。色は白・黒の地ごとに */
       #view-md .ld-view { position: relative; overflow: hidden; background: var(--view-panel); }
-      #view-md .ld-svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
+      #view-md .ld-gl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+      #view-md .ld-sum { flex: 0 0 auto; padding: 4px 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; }
+      #view-md .ld-sum summary { cursor: pointer; }
+      #view-md .ld-sum .dt-lx { margin: 6px 0 4px; }
+      #view-md .ld-svg { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
         --ld-a: #ff9f40; --ld-g: #7bd88f; --ld-d: #ff9f40; --ld-grid: rgba(255, 255, 255, 0.14); --ld-lab: #b5bcc4; --ld-tin: rgba(255, 255, 255, 0.28); --ld-pt: #74c0fc; }
       body[data-theme="white"] #view-md .ld-svg { --ld-a: #d9480f; --ld-g: #2b8a3e; --ld-d: #d9480f; --ld-grid: rgba(0, 0, 0, 0.12); --ld-lab: #4a5258; --ld-tin: rgba(0, 0, 0, 0.3); --ld-pt: #1971c2; }
       #view-md .ld-svg.ld-drag { cursor: grabbing; }
