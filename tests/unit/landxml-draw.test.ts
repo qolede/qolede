@@ -79,9 +79,60 @@ describe('LandXML の図: 判定と表示', () => {
     LandXmlDraw.show(host, '<LandXML><Alignments><Alignment name="x"><CoordGeom><Line><Start>0 0</Start><End>0 100</End></Line></CoordGeom></Alignment></Alignments></LandXML>');
     expect(host.querySelector('.ld-bar')).not.toBeNull();
     expect(host.querySelectorAll('.ld-align').length).toBe(1);
-    const tabs = Array.from(host.querySelectorAll('.ld-bar button')).slice(0, 3) as HTMLButtonElement[];
-    expect(tabs.map(b => b.disabled)).toEqual([false, true, true]);   // 縦断・横断は無いので押せない
+    const tabs = Array.from(host.querySelectorAll('.ld-bar button')).slice(0, 5) as HTMLButtonElement[];
+    expect(tabs.map(b => b.textContent)).toEqual(['平面', '3D', '地図', '縦断', '横断']);
+    expect(tabs.map(b => b.disabled)).toEqual([false, true, false, true, true]);   // 面が無いので 3D は押せない。縦断・横断も無い
     LandXmlDraw.dispose();
     host.remove();
+  });
+});
+
+describe('LandXML の図: 3D と地図の重ね描き (0.484)', () => {
+  const TIN = '<Surfaces><Surface name="s"><Definition surfType="TIN"><Pnts><P id="1">0 0 10</P><P id="2">0 100 12</P><P id="3">100 0 14</P><P id="4">100 100 16</P></Pnts>' +
+    '<Faces><F>1 2 3</F><F>2 4 3</F></Faces></Definition></Surface></Surfaces>';
+  const LINE = '<Alignments><Alignment name="a" staStart="0"><CoordGeom><Line><Start>0 0</Start><End>100 0</End></Line></CoordGeom>' +
+    '<Profile><ProfAlign name="p"><PVI>0 11</PVI><PVI>100 15</PVI></ProfAlign></Profile></Alignment></Alignments>';
+  test('小さな面も WebGL 用にし、高さは最低を 0 にする。線形には縦断の計画の高さを付ける', () => {
+    const m = read(TIN + LINE);
+    expect(m.gl.length).toBe(1);
+    expect(m.gl[0].nTri).toBe(2);
+    expect(m.zBase).toBe(10);
+    expect(Array.from(m.gl[0].pos.slice(0, 3)).map(v => Math.abs(v))).toEqual([0, 0, 0]);   // 点 1 は原点 (北を下向きにするので -0 になる)
+    const sc = LandXmlDraw.scene(m);
+    expect(sc.zr).toEqual([0, 6]);
+    expect(sc.lines[0].z).not.toBeNull();
+    expect((sc.lines[0].z || []).map(v => Math.round(v * 100) / 100)).toEqual([11, 15]);   // 始点 (測点 0) と終点 (測点 100)
+  });
+  test('面が無ければ 3D は押せない。地図は平面があれば押せる', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    LandXmlDraw.show(host, '<LandXML>' + LINE + '</LandXML>');
+    const b = Array.from(host.querySelectorAll('.ld-bar button')).slice(0, 5) as HTMLButtonElement[];
+    expect(b.map(x => x.disabled)).toEqual([false, true, false, false, true]);   // 3D (面なし) と横断 (なし) は押せない。縦断はある
+    LandXmlDraw.dispose();
+    host.remove();
+  });
+  const showTab = (cs: string, tab: 'map' | 'd3') => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    LandXmlDraw.tab = tab;
+    LandXmlDraw.show(host, '<LandXML>' + cs + TIN + LINE + '</LandXML>');
+    const t = host.textContent || '';
+    LandXmlDraw.dispose();
+    host.remove();
+    LandXmlDraw.tab = 'plan';
+    return t;
+  };
+  test('地図に重ねられないときは理由を出す (座標系が分からない・旧日本測地系・オフライン)', () => {
+    expect(showTab('<CoordinateSystem name="どこか"/>', 'map')).toContain('座標系が平面直角座標');
+    expect(showTab('<CoordinateSystem name="x" epsgCode="30169" horizontalDatum="TD"/>', 'map')).toContain('旧日本測地系');
+    expect(showTab('<CoordinateSystem name="JGD2011 / Japan Plane Rectangular CS IX"/>', 'map')).toContain('標準地図');   // 重ねられる (背景の切り替えが出る。この試験の環境では地図の部品がうまく動かなくても、理由が出るだけで落ちない)
+    const online = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try { expect(showTab('<CoordinateSystem name="x" epsgCode="6676"/>', 'map')).toContain('オフラインのため、地図は表示できません'); }
+    finally { if (online) Object.defineProperty(Navigator.prototype, 'onLine', online); delete (navigator as unknown as Record<string, unknown>).onLine; }
+  });
+  test('WebGL2 が無い環境の 3D は、理由を出して落ちない', () => {
+    expect(showTab('', 'd3')).toContain('3D を描けません');
   });
 });

@@ -22,11 +22,11 @@ interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry:
 interface Conv { features: Feat[]; notes: string[] }
 
 const GEO_EXT = ['geojson', 'kml', 'gml'];
-const TILES = {
+export const TILES = {
   std: { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', max: 18, label: '標準地図' },
   photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', max: 18, label: '写真' }
 };
-const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
+export const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
 
 const okLonLat = (p: Pos) => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const localOf = (n: Node) => (n as Element).localName || n.nodeName;
@@ -36,6 +36,16 @@ const allIn = (el: Element | Document) => Array.from(el.getElementsByTagName('*'
 const byLocal = (el: Element | Document, name: string) => allIn(el).filter(e => localOf(e) === name);
 const firstDeep = (el: Element, name: string) => byLocal(el, name)[0] || null;
 const textOf = (el: Element | null) => (el && el.textContent || '').trim();
+
+// Leaflet の CSS は、地図を出すときに 1 度だけ入れる (【追加 0.484】LandXML の地図とそろえて使う)
+export function ensureLeafletCss() {
+  if (!document.getElementById('qd-leaflet-css')) {
+    const st = document.createElement('style');
+    st.id = 'qd-leaflet-css';
+    st.textContent = leafletCss;
+    document.head.appendChild(st);
+  }
+}
 
 export const GeoMap = {
   map: null as L.Map | null,
@@ -229,12 +239,7 @@ export const GeoMap = {
       GeoMap.message(host, '地図に描けるものがありません', c.notes.length ? c.notes.join('。') : '経緯度の点・線・面が見つかりませんでした。');
       return [];
     }
-    if (!document.getElementById('qd-leaflet-css')) {
-      const st = document.createElement('style');
-      st.id = 'qd-leaflet-css';
-      st.textContent = leafletCss;
-      document.head.appendChild(st);
-    }
+    ensureLeafletCss();
     const bar = document.createElement('div');
     bar.className = 'gm-bar';
     const btn = (label: string, title: string, fn: () => void) => {

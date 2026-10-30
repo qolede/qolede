@@ -11,6 +11,10 @@
 //     2 次曲線で近い形に略して描く (厳密な形ではない)。
 // =================================================================================================
 import { LandXml } from './24-data-tree';
+import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
+import type { GlTin, Scene, SceneLine } from './29-landxml-gl';
+import { Jpr } from './28-jpr';
+import type { CsInfo } from './28-jpr';
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -23,8 +27,9 @@ interface Model {
   aligns: Align[]; cg: Cg[]; tin: string; tinFaces: number; tinPts: number;
   org: P2; planBox: Box | null; notes: string[];
   gl: GlTin[]; glZ: [number, number]; sum: [string, string][] | null;   // 【追加 0.482】大きなファイルの面 (WebGL で描く)・概要
+  cs: CsInfo; zBase: number;   // 【追加 0.484】座標系 (地図に重ねる)・面や線の高さの基準 (最低の高さ)
 }
-type Tab = 'plan' | 'prof' | 'sect';
+type Tab = 'plan' | 'd3' | 'map' | 'prof' | 'sect';
 
 const NS = 'http://www.w3.org/2000/svg';
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
@@ -200,17 +205,17 @@ const Read = {
       if (a.length >= 2 && fin(a[0]) && fin(a[1])) cg.push({ name: g.getAttribute('name') || '', code: g.getAttribute('code') || '', p: [a[1], a[0]], z: a.length > 2 && fin(a[2]) ? a[2] : null });
     }
     // 面 (TIN): 点の数が多すぎるものは描かない
-    const surfPts: { id: string; p: P2 }[][] = [];
+    const surfPts: { id: string; p: P2; z: number }[][] = [];
     const faces: string[][][] = [];
     let tinPts = 0, tinFaces = 0;
     for (const sf of all(doc, 'Surface')) {
       const def = kid(sf, 'Definition');
       if (!def) continue;
-      const ps: { id: string; p: P2 }[] = [];
+      const ps: { id: string; p: P2; z: number }[] = [];
       const pn = kid(def, 'Pnts');
       for (const p of pn ? kids(pn, 'P') : []) {
         const a = nums(p.textContent);
-        if (a.length >= 2 && fin(a[0]) && fin(a[1])) ps.push({ id: p.getAttribute('id') || String(ps.length + 1), p: [a[1], a[0]] });
+        if (a.length >= 2 && fin(a[0]) && fin(a[1])) ps.push({ id: p.getAttribute('id') || String(ps.length + 1), p: [a[1], a[0]], z: fin(a[2]) ? a[2] : 0 });
       }
       const fs: string[][] = [];
       const fc = kid(def, 'Faces');
@@ -256,7 +261,38 @@ const Read = {
       if (parts.length >= 120000) notes.push('三角形が多いので、辺は先頭の 12 万本だけ描いています');
       tin = parts.join('');
     }
-    return { aligns, cg, tin, tinFaces, tinPts, org, planBox: box, notes, gl: [], glZ: [0, 1], sum: null };
+    // 小さな面は、ここで WebGL 用の頂点・三角形にもする (大きな面は流し読みで作る)。高さは最低を 0 にする
+    const gl: GlTin[] = [];
+    let zBase = 0, glZ: [number, number] = [0, 1];
+    if (drawTin) {
+      let zmin = Infinity, zmax = -Infinity;
+      for (const ps of surfPts) for (const q of ps) { if (q.z < zmin) zmin = q.z; if (q.z > zmax) zmax = q.z; }
+      zBase = zmin;
+      glZ = [0, Math.max(zmax - zmin, 1e-6)];
+      surfPts.forEach((ps, si) => {
+        if (ps.length < 3 || !faces[si].length) return;
+        const index = new Map<string, number>();
+        const pos = new Float32Array(ps.length * 3);
+        ps.forEach((q, i) => { index.set(q.id, i); pos[i * 3] = q.p[0] - org[0]; pos[i * 3 + 1] = -(q.p[1] - org[1]); pos[i * 3 + 2] = q.z - zmin; });
+        const idx: number[] = [];
+        for (const f of faces[si]) {
+          const a = index.get(f[0]), b = index.get(f[1]), c = index.get(f[2]);
+          if (a !== undefined && b !== undefined && c !== undefined) idx.push(a, b, c);
+        }
+        if (idx.length) gl.push({ pos, idx: Uint32Array.from(idx), zmin: 0, zmax: glZ[1], nPts: ps.length, nTri: idx.length / 3 });
+      });
+    } else {          // 面が無いときの高さの基準は、座標点と縦断の計画の最低
+      const zs: number[] = [];
+      for (const c of cg) if (c.z !== null) zs.push(c.z);
+      for (const a of aligns) for (const pf of a.profs) if (!pf.ground) for (const q of pf.pts) zs.push(q[1]);
+      if (zs.length) zBase = Math.min(...zs);
+    }
+    const cse = all(doc, 'CoordinateSystem')[0];
+    const cs = Jpr.info({
+      name: cse ? cse.getAttribute('name') : null, desc: cse ? cse.getAttribute('desc') : null, horizontalDatum: cse ? cse.getAttribute('horizontalDatum') : null,
+      horizontalCoordinateSystemName: cse ? cse.getAttribute('horizontalCoordinateSystemName') : null, epsgCode: cse ? cse.getAttribute('epsgCode') : null
+    });
+    return { aligns, cg, tin, tinFaces, tinPts, org, planBox: box, notes, gl, glZ, sum: null, cs, zBase };
   }
 };
 
@@ -386,7 +422,6 @@ class Chunks<T extends Float64Array | Uint32Array> {
   get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
 }
 interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number }
-interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
 const BIG_BYTES = 20 * 1024 * 1024;
 
 const Large = {
@@ -505,124 +540,6 @@ const Large = {
   }
 };
 
-// WebGL2 で三角形を高さの色と陰影で塗る (ネットには繋がず、部品も増やさない)
-const GL_VS = `#version 300 es
-in vec3 aPos;
-uniform vec2 uC;
-uniform float uK;
-uniform vec2 uWH;
-out vec3 vP;
-void main() {
-  vP = vec3(aPos.x, -aPos.y, aPos.z);
-  gl_Position = vec4((aPos.x - uC.x) * uK * 2.0 / uWH.x, -(aPos.y - uC.y) * uK * 2.0 / uWH.y, 0.0, 1.0);
-}`;
-const GL_FS = `#version 300 es
-precision highp float;
-in vec3 vP;
-uniform vec2 uZ;
-uniform float uEx;
-out vec4 o;
-vec3 ramp(float t) {
-  vec3 a = vec3(0.20, 0.35, 0.65), b = vec3(0.25, 0.62, 0.45), c = vec3(0.90, 0.85, 0.40), d = vec3(0.62, 0.38, 0.22);
-  if (t < 0.33) return mix(a, b, t / 0.33);
-  if (t < 0.66) return mix(b, c, (t - 0.33) / 0.33);
-  return mix(c, d, (t - 0.66) / 0.34);
-}
-void main() {
-  vec3 p = vec3(vP.xy, vP.z * uEx);
-  vec3 n = cross(dFdx(p), dFdy(p));
-  float l = length(n);
-  n = l > 1e-12 ? n / l : vec3(0.0, 0.0, 1.0);
-  if (n.z < 0.0) n = -n;
-  float s = 0.50 + 0.50 * max(dot(n, normalize(vec3(-0.5, 0.5, 0.75))), 0.0);
-  float t = clamp((vP.z - uZ.x) / max(uZ.y - uZ.x, 1e-6), 0.0, 1.0);
-  o = vec4(ramp(t) * s, 1.0);
-}`;
-class TinGl {
-  canvas: HTMLCanvasElement;
-  gl: WebGL2RenderingContext | null;
-  prog: WebGLProgram | null = null;
-  parts: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number; zmin: number; zmax: number }[] = [];
-  raf = 0;
-  stage: Stage;
-  constructor(view: HTMLElement, st: Stage, tins: GlTin[], zmin: number, zmax: number) {
-    this.stage = st;
-    this.canvas = document.createElement('canvas');
-    this.canvas.className = 'ld-gl';
-    view.insertBefore(this.canvas, st.svg);
-    this.gl = this.canvas.getContext('webgl2', { antialias: false, alpha: true, preserveDrawingBuffer: false });
-    const gl = this.gl;
-    if (!gl) return;
-    const sh = (type: number, src: string) => {
-      const s = gl.createShader(type);
-      if (!s) throw new Error('シェーダを作れません');
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'シェーダの誤り');
-      return s;
-    };
-    const prog = gl.createProgram();
-    if (!prog) throw new Error('プログラムを作れません');
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, GL_VS));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, GL_FS));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'リンクの誤り');
-    this.prog = prog;
-    const loc = gl.getAttribLocation(prog, 'aPos');
-    for (const t of tins) {
-      const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-      gl.bufferData(gl.ARRAY_BUFFER, t.pos, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, t.idx, gl.STATIC_DRAW);
-      this.parts.push({ vao, vb, ib, n: t.idx.length, zmin, zmax });
-    }
-    gl.bindVertexArray(null);
-    this.zr = [zmin, zmax];
-  }
-  zr: [number, number] = [0, 1];
-  get ok() { return !!this.gl && !!this.prog; }
-  schedule() {
-    if (this.raf || !this.ok) return;
-    this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
-  }
-  draw() {
-    const gl = this.gl, st = this.stage;
-    if (!gl || !this.prog) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(st.W * dpr)), h = Math.max(1, Math.round(st.H * dpr));
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(this.prog);
-    gl.uniform2f(gl.getUniformLocation(this.prog, 'uC'), st.cx, st.cy);
-    gl.uniform1f(gl.getUniformLocation(this.prog, 'uK'), st.k);
-    gl.uniform2f(gl.getUniformLocation(this.prog, 'uWH'), st.W, st.H);
-    gl.uniform2f(gl.getUniformLocation(this.prog, 'uZ'), this.zr[0], this.zr[1]);
-    gl.uniform1f(gl.getUniformLocation(this.prog, 'uEx'), 2.0);
-    for (const p of this.parts) {
-      gl.bindVertexArray(p.vao);
-      gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0);
-    }
-    gl.bindVertexArray(null);
-  }
-  dispose() {
-    if (this.raf) cancelAnimationFrame(this.raf);
-    const gl = this.gl;
-    if (gl) {
-      for (const p of this.parts) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); gl.deleteVertexArray(p.vao); }
-      if (this.prog) gl.deleteProgram(this.prog);
-      const ext = gl.getExtension('WEBGL_lose_context');
-      if (ext) ext.loseContext();
-    }
-    this.canvas.remove();
-  }
-}
-
 const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#d6336c', '#0c8599', '#f08c00', '#5c7cfa'];
 
 export const LandXmlDraw = {
@@ -642,8 +559,9 @@ export const LandXmlDraw = {
   isLandXml(head: string) { return /<LandXML[\s>]/i.test(head); },
   // 図の部品が描けるものがあるか (タブごと)
   avail(m: Model): Record<Tab, boolean> {
+    const plan = m.aligns.some(a => a.plan.length > 1) || m.cg.length > 0 || m.tin !== '' || m.gl.length > 0;
     return {
-      plan: m.aligns.some(a => a.plan.length > 1) || m.cg.length > 0 || m.tin !== '' || m.gl.length > 0,
+      plan, d3: m.gl.length > 0, map: plan,
       prof: m.aligns.some(a => a.profs.length > 0),
       sect: m.aligns.some(a => a.sects.some(s => s.surfs.length))
     };
@@ -688,6 +606,9 @@ export const LandXmlDraw = {
   },
   gen: 0,
   gl: null as TinGl | null,
+  gl3: null as Gl3d | null,
+  mapo: null as MapOverlay | null,
+  vex3: 1.5,    // 3D の縦の倍率
   // 【追加 0.482】大きなファイル (面の点・三角形が数百万): 流し読みして、面は WebGL で描く
   async showLarge(host: HTMLElement, file: File): Promise<void> {
     LandXmlDraw.dispose();
@@ -724,7 +645,7 @@ export const LandXmlDraw = {
         m.tinPts += g.nPts; m.tinFaces += g.nTri;
         if (t.skipped) m.notes.push('三角形のうち ' + t.skipped.toLocaleString() + ' 枚は、点の番号が見つからないので描いていません');
       }
-      if (m.gl.length) m.glZ = [lo, hi];
+      if (m.gl.length) { m.glZ = [lo, hi]; m.zBase = r.zmin; }
       const rows = LandXml.summary(doc) || [];
       if (m.tinPts) rows.push(['面の点と三角形', '点 ' + m.tinPts.toLocaleString() + ' ・ 三角形 ' + m.tinFaces.toLocaleString()]);
       rows.push(['ファイルの大きさ', fmt(file.size / 1048576, 1) + ' MB']);
@@ -739,6 +660,8 @@ export const LandXmlDraw = {
     }
   },
   stopStage() {
+    if (LandXmlDraw.gl3) { LandXmlDraw.gl3.dispose(); LandXmlDraw.gl3 = null; }
+    if (LandXmlDraw.mapo) { LandXmlDraw.mapo.dispose(); LandXmlDraw.mapo = null; }
     if (LandXmlDraw.gl) { LandXmlDraw.gl.dispose(); LandXmlDraw.gl = null; }
     if (LandXmlDraw.stage) { LandXmlDraw.stage.dispose(); LandXmlDraw.stage = null; }
   },
@@ -771,7 +694,8 @@ export const LandXmlDraw = {
       b.addEventListener('click', fn);
       return b;
     };
-    const tabs: [Tab, string, string][] = [['plan', '平面', '平面図 (線形・座標点・面)'], ['prof', '縦断', '縦断図'], ['sect', '横断', '横断図 (測点を送って見る)']];
+    const tabs: [Tab, string, string][] = [['plan', '平面', '平面図 (線形・座標点・面)'], ['d3', '3D', '3D (面を斜めから見る。ドラッグで回す)'],
+      ['map', '地図', '国土地理院の地図に重ねる (インターネットに繋がっているときだけ)'], ['prof', '縦断', '縦断図'], ['sect', '横断', '横断図 (測点を送って見る)']];
     for (const [t, label, title] of tabs) {
       bar.appendChild(btn(label, av[t] ? title : title + ' はこの文書にありません', () => { LandXmlDraw.tab = t; LandXmlDraw.build(); }, LandXmlDraw.tab === t, !av[t]));
     }
@@ -784,10 +708,10 @@ export const LandXmlDraw = {
       s.addEventListener('change', () => on(s.value));
       return s;
     };
-    const withProf = m.aligns.map((a, i) => ({ a, i })).filter(x => LandXmlDraw.tab === 'plan' || (LandXmlDraw.tab === 'prof' ? x.a.profs.length : x.a.sects.length));
-    if (withProf.length > 1) {
+    const withProf = m.aligns.map((a, i) => ({ a, i })).filter(x => LandXmlDraw.tab !== 'prof' && LandXmlDraw.tab !== 'sect' || (LandXmlDraw.tab === 'prof' ? x.a.profs.length : x.a.sects.length));
+    if (withProf.length > 1 && LandXmlDraw.tab !== 'd3' && LandXmlDraw.tab !== 'map') {
       bar.appendChild(sel(withProf.map(x => [String(x.i), x.a.name]), String(LandXmlDraw.alignAt), v => { LandXmlDraw.alignAt = Number(v); LandXmlDraw.sectAt = 0; LandXmlDraw.build(); }, '線形'));
-    } else if (withProf.length === 1 && LandXmlDraw.alignAt !== withProf[0].i && LandXmlDraw.tab !== 'plan') {
+    } else if (withProf.length === 1 && LandXmlDraw.alignAt !== withProf[0].i && (LandXmlDraw.tab === 'prof' || LandXmlDraw.tab === 'sect')) {
       LandXmlDraw.alignAt = withProf[0].i;
     }
     const al = m.aligns[LandXmlDraw.alignAt];
@@ -795,6 +719,21 @@ export const LandXmlDraw = {
       const o: [string, string][] = [['0', '縦 自動']];
       for (const v of [1, 2, 5, 10, 20, 50, 100]) o.push([String(v), '縦 ×' + v]);
       bar.appendChild(sel(o, String(LandXmlDraw.vex), v => { LandXmlDraw.vex = Number(v); LandXmlDraw.build(); }, '縦の倍率'));
+    }
+    if (LandXmlDraw.tab === 'd3') {
+      bar.appendChild(sel([1, 1.5, 2, 3, 5].map(v => [String(v), '縦 ×' + v] as [string, string]), String(LandXmlDraw.vex3), v => { LandXmlDraw.vex3 = Number(v); if (LandXmlDraw.gl3) LandXmlDraw.gl3.setVex(Number(v)); }, '縦の倍率 (高さの強調)'));
+    }
+    if (LandXmlDraw.tab === 'map') {
+      const baseBtns = (['std', 'photo'] as const).map(k => {
+        const b = btn(k === 'std' ? '標準地図' : '写真', '背景を国土地理院の' + (k === 'std' ? '標準地図' : '写真') + 'にする', () => {
+          if (LandXmlDraw.mapo) LandXmlDraw.mapo.setBase(k);
+          LandXmlDraw.mapBase = k;
+          baseBtns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        }, LandXmlDraw.mapBase === k);
+        return b;
+      });
+      for (const b of baseBtns) bar.appendChild(b);
+      bar.appendChild(sel([['0.3', '面 薄い'], ['0.6', '面 ふつう'], ['1', '面 濃い']], String(LandXmlDraw.mapAlpha), v => { LandXmlDraw.mapAlpha = Number(v); if (LandXmlDraw.mapo) LandXmlDraw.mapo.setAlpha(Number(v)); }, '面の濃さ'));
     }
     if (LandXmlDraw.tab === 'sect' && al) {
       const ss = al.sects.filter(s => s.surfs.length);
@@ -812,6 +751,8 @@ export const LandXmlDraw = {
     const view = document.createElement('div');
     view.className = 'gm-map ld-view';
     host.append(bar, view);
+    if (LandXmlDraw.tab === 'd3') { LandXmlDraw.show3d(m, view, info); return; }
+    if (LandXmlDraw.tab === 'map') { LandXmlDraw.showMap(m, view, info); return; }
     const st = new Stage(view, info);
     LandXmlDraw.stage = st;
     if (LandXmlDraw.tab === 'plan') LandXmlDraw.drawPlan(m, st, info);
@@ -821,11 +762,94 @@ export const LandXmlDraw = {
     requestAnimationFrame(() => { if (LandXmlDraw.stage === st) { st.measure(); LandXmlDraw.fit(); } });   // 組んだ直後は大きさが決まっていないことがあるため、もう 1 度合わせる
   },
   fitBox: null as Box | null,
+  mapBase: 'std' as 'std' | 'photo',
+  mapAlpha: 0.6,
   fit() {
+    if (LandXmlDraw.gl3) { LandXmlDraw.gl3.fit(); return; }
+    if (LandXmlDraw.mapo) { LandXmlDraw.mapo.fit(); return; }
     const st = LandXmlDraw.stage;
     if (st) { st.fit(LandXmlDraw.fitBox); }
   },
-  zoomBy(f: number) { if (LandXmlDraw.stage) LandXmlDraw.stage.zoomBy(f); },
+  zoomBy(f: number) {
+    if (LandXmlDraw.gl3) { LandXmlDraw.gl3.zoomBy(f); return; }
+    if (LandXmlDraw.mapo) { LandXmlDraw.mapo.zoomBy(f); return; }
+    if (LandXmlDraw.stage) LandXmlDraw.stage.zoomBy(f);
+  },
+  // 3D と地図に渡すもの (点・面は原点と高さの基準を引いた Float32、線形は縦断の計画の高さを付ける)
+  scene(m: Model): Scene {
+    const [ox, oy] = m.org;
+    const w = m.planBox ? Math.max(m.planBox.x1 - ox, 1) : 1, h = m.planBox ? Math.max(m.planBox.y1 - oy, 1) : 1;
+    const lines: SceneLine[] = [];
+    let z0 = m.gl.length ? m.glZ[0] : Infinity, z1 = m.gl.length ? m.glZ[1] : -Infinity;
+    for (const a of m.aligns) {
+      if (a.plan.length < 2) continue;
+      const pf = a.profs.find(p => !p.ground);
+      let z: number[] | null = null;
+      if (pf && pf.pts.length) {
+        const pts = pf.pts.slice().sort((p, q) => p[0] - q[0]);
+        z = a.plan.map((_, i) => {
+          const sta = a.staStart + a.cum[i];
+          if (sta <= pts[0][0]) return pts[0][1];
+          for (let k = 1; k < pts.length; k++) {
+            if (sta <= pts[k][0]) { const t = (sta - pts[k - 1][0]) / ((pts[k][0] - pts[k - 1][0]) || 1); return pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t; }
+          }
+          return pts[pts.length - 1][1];
+        });
+        for (const v of z) { z0 = Math.min(z0, v - m.zBase); z1 = Math.max(z1, v - m.zBase); }
+      }
+      lines.push({ name: a.name, en: a.plan, z });
+    }
+    for (const c of m.cg) if (c.z !== null) { z0 = Math.min(z0, c.z - m.zBase); z1 = Math.max(z1, c.z - m.zBase); }
+    if (!isFinite(z0) || !isFinite(z1)) { z0 = 0; z1 = 1; }
+    return {
+      org: m.org, zBase: m.zBase, tins: m.gl, zr: m.gl.length ? m.glZ : [z0, z1], box: { w, h, z0, z1 },
+      lines, cg: m.cg.map(c => ({ name: c.name, code: c.code, e: c.p[0], n: c.p[1], z: c.z })),
+      zone: m.cs.zone, datum: m.cs.datum, csText: m.cs.text
+    };
+  },
+  // ---- 3D ----
+  show3d(m: Model, view: HTMLElement, info: HTMLElement) {
+    try {
+      const g = new Gl3d(view, LandXmlDraw.scene(m), info);
+      if (!g.ok) { g.dispose(); LandXmlDraw.message(view, '3D を描けません', 'この環境では WebGL2 が使えません' + (g.err ? ' (' + g.err + ')' : '') + '。'); return; }
+      g.setVex(LandXmlDraw.vex3);
+      LandXmlDraw.gl3 = g;
+      info.textContent = 'ドラッグで回転 ・ Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 三角形 ' + m.tinFaces.toLocaleString();
+    } catch (e) {
+      LandXmlDraw.message(view, '3D を描けません', '(' + ((e as Error).message || e) + ')');
+    }
+  },
+  // ---- 国土地理院の地図に重ねる (オンラインのときだけ) ----
+  showMap(m: Model, view: HTMLElement, info: HTMLElement) {
+    const cs = m.cs;
+    if (navigator.onLine === false) {
+      LandXmlDraw.message(view, 'オフラインのため、地図は表示できません', '地図への重ね描きは、インターネットに繋がっているときだけ使えます (背景の地図を国土地理院から読むため)。「平面」「3D」「縦断」「横断」はオフラインでも使えます。');
+      return;
+    }
+    if (cs.zone === null) {
+      LandXmlDraw.message(view, '地図に重ねられません', '座標系が平面直角座標 (第 I〜XIX 系) と分からないため、緯度経度に直せません' + (cs.text ? ' (座標系: ' + cs.text + ')' : ' (座標系の記述がありません)') + '。');
+      return;
+    }
+    if (cs.datum === 'tokyo') {
+      LandXmlDraw.message(view, '地図に重ねられません', '旧日本測地系 (Tokyo Datum) の座標は、世界測地系の地図と数百 m ずれるため、重ねていません。');
+      return;
+    }
+    const sc = LandXmlDraw.scene(m);
+    const [clat, clon] = Jpr.toLatLon(cs.zone, sc.org[1] + sc.box.h / 2, sc.org[0] + sc.box.w / 2);
+    if (!(clat > 20 && clat < 46.6 && clon > 122 && clon < 154.5)) {
+      LandXmlDraw.message(view, '地図に重ねられません', '座標を第 ' + cs.zone + ' 系として直すと、日本の範囲の外 (北緯 ' + clat.toFixed(2) + '・東経 ' + clon.toFixed(2) + ') になります。座標系が合っているか確かめてください。');
+      return;
+    }
+    try {
+      const mo = new MapOverlay(view, sc, info);
+      mo.setAlpha(LandXmlDraw.mapAlpha);
+      if (LandXmlDraw.mapBase !== 'std') mo.setBase(LandXmlDraw.mapBase);
+      LandXmlDraw.mapo = mo;
+      info.textContent = '第 ' + cs.zone + ' 系' + (cs.datum === 'unknown' ? ' (測地系が分からないので世界測地系として)' : '') + ' ・ 緯度 ' + clat.toFixed(4) + ' 経度 ' + clon.toFixed(4) + (mo.note ? ' ・ ' + mo.note : '');
+    } catch (e) {
+      LandXmlDraw.message(view, '地図に重ねられません', '(' + ((e as Error).message || e) + ')');
+    }
+  },
   // 目盛りの格子 (縦断・横断。世界の y は -標高×倍率)
   grid(st: Stage, vex: number, xl: (v: number) => string, zl: (v: number) => string) {
     const v = st.view();
@@ -854,8 +878,11 @@ export const LandXmlDraw = {
     let glNote = '';
     if (m.gl.length && st.svg.parentElement) {
       try {
-        const tg = new TinGl(st.svg.parentElement, st, m.gl, m.glZ[0], m.glZ[1]);
-        if (tg.ok) { LandXmlDraw.gl = tg; st.onApply = () => tg.schedule(); } else { tg.dispose(); glNote = 'この環境では WebGL2 が使えないため、面は描けません'; }
+        const cv = document.createElement('canvas');
+        cv.className = 'ld-gl';
+        st.svg.parentElement.insertBefore(cv, st.svg);
+        const tg = new TinGl(cv, m.gl, m.glZ, -1, 2);
+        if (tg.ok) { LandXmlDraw.gl = tg; st.onApply = () => tg.later(() => tg.render(st.cx, st.cy, st.k, st.W, st.H, 1)); } else { tg.dispose(); glNote = 'この環境では WebGL2 が使えないため、面は描けません'; }
       } catch (e) { glNote = '面を描けませんでした (' + ((e as Error).message || e) + ')'; }
     }
     m.aligns.forEach((a, ai) => {
