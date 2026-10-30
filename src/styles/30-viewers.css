@@ -159,6 +159,11 @@
       #view-md .dt-open > .dt-h > .dt-sum, #view-md .dt-n:not(.dt-open) > .dt-h > .dt-ob { display: none; }
       #view-md .dt-wrap mark { background: var(--dt-hit); color: inherit; border-radius: 2px; }
       #view-md .dt-more { margin: 2px 0 4px 1.2em; }
+      /* 【追加 0.479】LandXML の概要 (木の上) */
+      #view-md .dt-lx { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0 0 12px; padding: 8px 12px;
+        border: 1px solid rgba(128, 128, 128, 0.4); border-radius: 6px; font-size: 0.9em; line-height: 1.5; }
+      #view-md .dt-lx > div { display: contents; }
+      #view-md .dt-lx-k { color: var(--dt-punc); }
 
       /* 【追加 0.476】GeoJSON・KML・GML の地図 (GeoMap。#view-md の中に出す) */
       #view-md.md-map { padding: 0; overflow: hidden; flex-direction: column; }
