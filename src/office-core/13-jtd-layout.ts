@@ -376,15 +376,21 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.anchor !== undefined) { const a = h('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); el.appendChild(a); continue; }
       let node: Node;
       if (r.ruby) { node = h('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(h('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
-      else if (r.style && r.style.scaleX && !r.style.scaleY && !r.text.includes('\t')) {
-        // 【追加 0.401】横の倍率 (縦は 100 %)。1 字ずつ、幅を倍率どおりにした箱に入れ、字の形を横に縮める (CSS の .jtd-sx)。
+      else if (r.style && (r.style.scaleX || r.style.scaleY) && !r.text.includes('\t')) {
+        // 【追加 0.401】横の倍率。1 字ずつ、幅を倍率どおりにした箱に入れ、字の形を横に縮める (CSS の .jtd-sx)。
         // 箱にするのは、字の形を縮めるだけ (transform) では行の中で占める幅が元のまま残るため。1 字ずつなので箱の間で折り返せる。
-        // 縦の倍率もある字 (小さい字・ふりがな) は、縦の位置の合わせ方を確かめていないので今までどおり
-        const f = document.createDocumentFragment(), k = r.style.scaleX / 100;
+        // 【変更 0.481】縦の倍率も。字の形は基準線から上へ伸ばす。縦に伸ばした字は、行送りの指定が無い行 (表の行など) では行を高くし、
+        // 行送りの指定がある行では高くしない (指定のとおりで、字が重なってもよい)。一太郎ビューア 2022 で確かめた
+        // (analysis_result/computer_use_probe/縦倍率と行送りの対照実験.md)
+        const f = document.createDocumentFragment(), k = (r.style.scaleX || 100) / 100, ky = (r.style.scaleY || 100) / 100;
         for (const ch of r.text) {
           const half = /[ -~｡-ﾟ]/.test(ch);
           const b = h('span', 'jtd-sx', ch);
           b.style.setProperty('--jtd-sx', String(k));
+          if (ky !== 1) {
+            b.style.setProperty('--jtd-sy', String(ky));
+            if (ky > 1 && fd === null) b.classList.add('jtd-sy-up');
+          }
           if (half) b.style.setProperty('--jtd-cw', '0.5');
           f.appendChild(b);
           col += half ? 1 : 2;
