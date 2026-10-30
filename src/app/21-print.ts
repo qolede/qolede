@@ -945,7 +945,9 @@ const PrintUI_ = {
     PrintUI.checkSame(cur);
     const buf = await file.arrayBuffer();
     PrintUI.checkSame(cur);
-    const opts = { useGoogleFonts: false, cjkFallback: 'jp' };
+    const lg = OfficeView.lib && OfficeView.lib.legacy;   // 【追加 0.485】古い形式 (doc・ppt) は、開いたときと同じ旧形式の読みで読み直す
+    const opts = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp' }, lg ? await OoxmlLib.legacy(lg) : {});
+    PrintUI.checkSame(cur);
     const dpi = PrintUI.dpi();
     let doc = null, bmp = null;
     try {

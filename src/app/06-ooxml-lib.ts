@@ -94,6 +94,13 @@ export const OoxmlLib = {
       OoxmlLib.urls.set(name, u);
       f.s = '';
       return u;
+    } else if (/^(legacy-[a-z]+-source-module|[a-z]+-source-worker).mjs$/.test(name)) {
+      // 【追加 0.485】旧形式の読みの本体 (legacy-*-source-module) と、それを開く Worker が読み込む本体側の窓口 (*-source-worker)。どちらも他の部品を読まない自己完結の 1 本で、data: URL で渡す。file:// のページから起こした
+      // Worker (data: URL) は Blob URL を読めない (tools/ooxml-pack.mjs の説明を参照)
+      const u = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(f.s);
+      OoxmlLib.urls.set(name, u);
+      f.s = '';
+      return u;
     } else {
       if (depth > 64) throw new Error('ライブラリの部品の参照が深すぎます: ' + name);
       // 【追加 0.391】import() で読む部品は、その import() が動いたときに Blob URL を作る。0.89 から
@@ -125,6 +132,21 @@ export const OoxmlLib = {
     return src.replace(from, 'return n !== null && t.includes(n) ? e : null;');
   },
   // kind: 'docx' | 'xlsx' | 'pptx' → そのモジュールの公開物 (DocxScrollViewer など)
+  // 【追加 0.485】古い形式 (doc・xls・ppt) を読む部品 (@silurus/ooxml-legacy-office)。ext: 'doc' | 'xls' | 'ppt'。
+  // 返すのは { legacyDoc } などの、表示のオプションにそのまま渡せるもの。使うときに読む (読んでも何も取りに行かない)
+  async legacy(ext: string): Promise<Record<string, unknown>> {
+    await OoxmlLib.loadScript('common');
+    const m = await import(OoxmlLib.url(ext + '.mjs'));
+    const key = 'legacy' + ext[0].toUpperCase() + ext.slice(1);
+    return { [key]: m[key] };
+  },
+  // 古い形式の種類 (中身が OLE の複合文書で、名前の末尾が doc・xls・ppt の仲間)。違っていても、ライブラリが断るだけ
+  legacyKind(name: string, buf: ArrayBuffer): 'doc' | 'xls' | 'ppt' | null {
+    const h = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    if (!(h[0] === 0xD0 && h[1] === 0xCF && h[2] === 0x11 && h[3] === 0xE0)) return null;
+    const e = (name.split('.').pop() || '').toLowerCase();
+    return /^(doc|dot)$/.test(e) ? 'doc' : /^(xls|xlt)$/.test(e) ? 'xls' : /^(ppt|pps|pot)$/.test(e) ? 'ppt' : null;
+  },
   async module(kind: string): Promise<any> {   // @silurus/ooxml のモジュール (型の宣言が無い)
     await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind)]);
     return await import(OoxmlLib.url(kind + '.mjs'));

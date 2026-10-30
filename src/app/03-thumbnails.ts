@@ -521,13 +521,13 @@ export const OfficeThumb = {
     return /^x/.test(e) ? '📗' : (/^p/.test(e) ? '📙' : '📘');
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
-  async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean) {
+  async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean, legacy: string | null = null) {
     // 【追加 0.244】前の文書が時間切れのまま裏で動いているあいだは作らない (コードレビュー_0241 の R2、案 A)。
     // 同時に残る文書を、時間切れの 1 件と今の 1 件までに抑える。呼び出し元はアイコンにして理由を説明に出す
     if (OfficeThumb.lingering > 0) throw new Error('前の文書の縮小画像を作り終えていないため、アイコンで表示しています。');
     const m = await OoxmlLib.module(kind);
     if (stale()) return null;
-    const opts = { useGoogleFonts: false, cjkFallback: 'jp' };
+    const opts = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp' }, legacy ? await OoxmlLib.legacy(legacy) : {});   // 【追加 0.485】legacy: 古い形式の読み
     let doc: any = null, timer: ReturnType<typeof setTimeout> | number = 0, timedOut = false;   // doc: @silurus/ooxml の文書
     const work = (async () => {
       if (kind === 'docx') {
@@ -749,11 +749,22 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
     if (stale()) return;
     const sn: any = await OfficeCore.sniff(buf);
     const isNew = sn && ['docx', 'xlsx', 'pptx'].includes(sn.kind);
+    // 【追加 0.485】古い形式 (doc・xls・ppt) は旧形式の読みで試し、断られたら内蔵の読み取りに戻る (ppt は断られたらアイコン)
+    const legacy = sn && !sn.zip && !OfficeThumb.libMissing ? OoxmlLib.legacyKind(file.name, buf) : null;
+    if (legacy) {
+      try {
+        bmp = await OfficeThumb.bitmap(({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy], buf.slice(0), size, stale, legacy);
+      } catch (e) {
+        if (/見つかりません/.test(String(e && e.message))) OfficeThumb.libMissing = true;
+        bmp = null;
+        if (legacy === 'ppt') { toIcon(); return; }
+      }
+    }
     // 【追加 0.182】古い形式 (xls・doc) と、ライブラリが無いときの xlsx・docx は内蔵の読み取りで
-    if (!isNew || OfficeThumb.libMissing) {
+    if (!bmp && (!isNew || OfficeThumb.libMissing)) {
       if (sn && sn.kind === 'pptx') { toIcon(); return; }
       bmp = await OfficeThumb.builtin(file, buf, size, stale);
-    } else {
+    } else if (!bmp) {
       try {
         bmp = await OfficeThumb.bitmap(sn.kind, buf.slice(0), size, stale);
       } catch (e) {

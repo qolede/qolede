@@ -1,6 +1,29 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.485 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.485 での変更点 (古い形式の doc・xls・ppt を、表示用ライブラリの旧形式の読みでも開く。0.484 が土台。作者の依頼)
+   ・@silurus/ooxml には、古い形式 (Word・Excel・PowerPoint 97-2003) を読む別部品 @silurus/ooxml-legacy-office (MIT。実験的で、対応する範囲だけ読み、
+     範囲の外は「対応外」と断る。0.89.7 は本体と同じ版でそろえる) がある。同梱して、「まず旧形式の読みで開き、断られたら内蔵の読み取り (OfficeCore) に戻る」
+     形にした。比較 (reports/ooxml旧形式読みの比較_0485.md) では、読める文書は罫線付きの表 (doc)・グラフ (xls)・図形と箇条書き (ppt) が内蔵より正確に出た。
+     一方、実物の見本 11 件のうち旧形式の読みで開けたのは 3 件 (doc 2・xls 1) で、残り 8 件は断られた (暗号化・Word 95 以前・文字だけの .DOC の 3 件は内蔵の読み取りでも開けない)。
+     Office で作った試験用の 3 件 (doc・xls・ppt) は全部開けた。断られる文書が多いので、置き換えずに先に試す形にした。
+   ・ppt (PowerPoint 97-2003) は今まで「対応していません」の案内だけだった。対応する範囲の ppt (Office で作った試験用の 1 件) は、スライドとして出せる
+     (見本の実物 組織図.ppt は断られるので、これまでの案内のまま)。縮小画像と印刷 (表示中のページを高い解像度で描き直す所) も、開いたときと同じ読みで読み直す。
+   ・断られた doc・xls は、利用者から見て 0.484 と同じ表示 (内蔵の読み取り) になる。ppt は 0.484 と同じ案内。暗号化・Word 95 以前・OLE でないもの (.DOC の名前の文字ファイル) も同じ。
+   ・埋め込みの作り方 (tools/ooxml-pack.mjs --legacy <legacy-office の dist>): 旧形式の部品を同じ qd-ooxml-pack に入れる。大きさは +約 2.2 MB (HTML は 18.3 MB → 20.7 MB)。
+     file:// のページから起こした Worker (data: URL) は Blob URL を読めないので、旧形式の読みの本体 (legacy-*-source-module) と、Worker が最初に読む本体側の
+     窓口 (*-source-worker) は data: URL で渡す。wasm (1 MB 超) も data: で渡すため、本体の検査 (設定の文字列は 8192 字まで・moduleUrl は http・https・file・blob だけ) の
+     上限を 4 M 字に上げて data: を足す (model-source-*・*-source-worker・legacy-source-* の 9 か所。置き換えの数は作るときに表示する)。版を上げるときは、
+     置き換えの数と、doc・xls・ppt が開くことを確かめる (本体と旧形式の部品の版は、そろえないと本体が断る)。
+   ・OoxmlLib に legacy(ext)・legacyKind(名前, 中身) を足した。OfficeView.loadLib・OfficeThumb.bitmap・PrintUI.prepareOoxml は legacy を受け取り、
+     旧形式の読み ({ legacyDoc }・{ legacyXls }・{ legacyPpt }) を表示のオプションに足す。使うときまで読まない (旧形式を開かなければ wasm 3 本は展開もしない)。
+   ・使用許諾: @silurus/ooxml-legacy-office は MIT (Copyright (c) 2026 Yuki Yokotani)。Rust の部品は MIT・Apache-2.0・MIT OR Apache-2.0・Unicode License v3 ほか
+     (zopfli は Apache-2.0)。GPLv3 と組み合わせられ、AGPL は無い。画面の「ライセンス」「使用ソフトウェアと謝辞」の表・ソースの入手先・起動画面の注釈に足した。
+   ・版番号を 0.485 にした。
+
+================================================================================
  Qolédé 0.484 (電子成果品/電子納品物ビューワ)
 
  ■ 0.484 での変更点 (LandXML の 3D の回転表示と、国土地理院の地図への重ね描き。0.482 が土台。作者の依頼)
@@ -2010,7 +2033,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.484</title>
+    <title>Qolédé 0.485</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

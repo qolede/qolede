@@ -33,7 +33,7 @@ const OfficeView_ = {
   // 【変更 0.386】表示の部品は使うときに引く (無ければどの部品が無いかを出す)
   get el() { return pageEl('view-office'); },
   doc: null as any,          // 内蔵の読み取りの結果 (OfficeCore.open・textTable。kind でシートか文書かを分ける)
-  lib: null as { kind: string; viewer: any } | null,          // ライブラリの表示 { kind, viewer }
+  lib: null as { kind: string; viewer: any; legacy?: string | null } | null,          // ライブラリの表示 { kind, viewer, legacy (古い形式 doc・xls・ppt のとき) }
   file: null as File | null,
   // 【追加 0.394】表示用ライブラリを待つ長さ (ms)。過ぎたら内蔵の表示にする (書いていない種類は終わるまで待つ)
   // (この PC で 1 MB ほどの docx は 30〜45 秒かかり、待つのをやめた後もライブラリは働き続けて次の文書を遅らせたので、
@@ -107,8 +107,12 @@ const OfficeView_ = {
     if (stale()) return;
     OfficeView.file = fileData.file;
     let note = null;
-    if (sn.kind) {
-      OfficeView.infoCache.set(fileOf(fileData), { format: sn.kind, kind: sn.kind === 'xlsx' ? 'sheet' : (sn.kind === 'pptx' ? 'slides' : 'word'),
+    // 【追加 0.485】古い形式 (doc・xls・ppt) は、まず表示用ライブラリの旧形式の読みで開く。断られたら (対応する範囲の外、
+    // 暗号化など) 内蔵の読み取りに戻る (ppt は内蔵の読み取りが無いので、これまでどおりの案内)
+    const legacy = !sn.zip ? OoxmlLib.legacyKind(fileOf(fileData).name, buf) : null;
+    const libKind = sn.kind || (legacy ? ({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy] : null);
+    if (libKind) {
+      OfficeView.infoCache.set(fileOf(fileData), { format: libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
         info: sn.info, sheets: sn.sheets, pages: 0, lib: true });
       // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
       // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
@@ -116,10 +120,10 @@ const OfficeView_ = {
       const libStale = () => stale() || abandoned;
       try {
         // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
-        const max = OfficeView.LIB_MAX_MAIN[sn.kind];
+        const max = OfficeView.LIB_MAX_MAIN[libKind];
         if (max && (sn.mainSize || 0) > max) { const x = new Error('大きな文書のため'); x.name = 'LibTooBig'; throw x; }
-        const lib = OfficeView.loadLib(sn.kind, buf, libStale);
-        const wait = OfficeView.LIB_WAIT_MS[sn.kind];
+        const lib = OfficeView.loadLib(libKind, buf, libStale, legacy);
+        const wait = OfficeView.LIB_WAIT_MS[libKind];
         if (wait) {
           lib.catch(() => {});   // 待つのをやめた後の失敗は使わない
           let timer: ReturnType<typeof setTimeout> | null = null;
@@ -136,13 +140,13 @@ const OfficeView_ = {
         el.classList.remove('oc-libview');
         console.warn('ooxml library:', e);
         const missing = /見つかりません/.test(String(e && e.message));
-        if (sn.kind === 'pptx') {
+        if (libKind === 'pptx' && !legacy) {
           OfficeView.fail(new OfficeCore.OfficeError(missing
             ? 'PowerPoint の表示用ライブラリを読み込めませんでした。'   // 【変更 0.279】ライブラリは HTML の中にある (R5)
             : 'この PowerPoint のファイルを表示できませんでした: ' + (e && e.message)));
           return;
         }
-        note = e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
+        note = legacy ? null : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
       }
@@ -194,9 +198,10 @@ const OfficeView_ = {
     }
   },
   // 外部ライブラリで表示する
-  async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean) {
+  async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean, legacy: string | null = null) {
     const el = OfficeView.el;
     const m = await OoxmlLib.module(kind);
+    const lg = legacy ? await OoxmlLib.legacy(legacy) : {};   // 【追加 0.485】古い形式の読み
     if (stale()) return;
     el.textContent = '';
     el.classList.add('oc-libview');
@@ -207,7 +212,7 @@ const OfficeView_ = {
     const busy = Object.assign(document.createElement('div'), { className: 'oc-loading oc-busy', textContent: '読み込んでいます…' });
     el.appendChild(busy);
     const cache = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
-    const base = { useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) };
+    const base = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) }, lg);
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
       v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
@@ -219,7 +224,7 @@ const OfficeView_ = {
       v = new m.XlsxViewer(host, Object.assign({}, base, { hiddenSheetMode: 'dim',
         onSheetChange: (i: number, total: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) {} } }));
     }
-    OfficeView.lib = { kind, viewer: v };
+    OfficeView.lib = { kind, viewer: v, legacy };
     OfficeView.sheetIndex = 0;
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
     await v.load(buf.slice(0));
