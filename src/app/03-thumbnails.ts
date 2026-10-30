@@ -756,6 +756,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
         bmp = await OfficeThumb.bitmap(({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy], buf.slice(0), size, stale, legacy);
       } catch (e) {
         if (/見つかりません/.test(String(e && e.message))) OfficeThumb.libMissing = true;
+        console.warn('Office の縮小画像 (旧形式の読み):', file.name, e);
         bmp = null;
         if (legacy === 'ppt') { toIcon(); return; }
       }
