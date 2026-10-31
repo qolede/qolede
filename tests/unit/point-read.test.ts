@@ -155,3 +155,51 @@ describe('点の並びの見分け', () => {
     expect(PointRead.looksLikePoints('a,b\n1,2\n3,4\n')).toBe(false);
   });
 });
+
+describe('OBJ・PTX (段階 B)', () => {
+  test('OBJ: 頂点だけを点にし、0〜1 の色は 255 倍する', async () => {
+    const obj = '# mesh\nv 1 2 3 1 0 0\nv 4 5 6 0 1 0\nvn 0 0 1\nvt 0 0\nf 1 2 1\n';
+    const ps = await PointRead.read(file(obj, 'a.obj'));
+    expect(ps!.n).toBe(2);
+    expect(ps!.max).toEqual([4, 5, 6]);
+    expect(Array.from(ps!.col!.slice(0, 3))).toEqual([255, 0, 0]);
+    expect(ps!.notes.join('')).toContain('面 1 個');
+  });
+  test('OBJ: 色が無ければ色なし', async () => {
+    const ps = await PointRead.read(file('v 1 2 3\nv 4 5 6\n', 'a.obj'));
+    expect(ps!.n).toBe(2);
+    expect(ps!.col).toBeNull();
+  });
+  const ptx = (m: string) => '2\n1\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n' + m + '1 2 3 0.5 255 0 0\n';
+  test('PTX: 行列で全体の座標へ移し、走査の見出しを読み飛ばす', async () => {
+    // 平行移動 (100, 200, 300) の行列 (4 行目)
+    const ps = await PointRead.read(file(ptx('1 0 0 0\n0 1 0 0\n0 0 1 0\n100 200 300 1\n').replace('2\n1\n', '1\n2\n') + '4 5 6 0.7 0 255 0\n', 'a.ptx'));
+    expect(ps!.n).toBe(2);
+    expect(ps!.min).toEqual([101, 202, 303]);
+    expect(ps!.max).toEqual([104, 205, 306]);
+    expect(Array.from(ps!.col!.slice(0, 3))).toEqual([255, 0, 0]);
+  });
+  test('PTX: 0 0 0 の点 (計測できなかった点) は飛ばす', async () => {
+    const t = '1\n2\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n0 0 0 0\n7 8 9 0.5\n';
+    const ps = await PointRead.read(file(t, 'a.ptx'));
+    expect(ps!.n).toBe(1);
+    expect(ps!.min).toEqual([7, 8, 9]);
+  });
+});
+
+describe('COPC (段階 B)', () => {
+  test('全部入る上限なら、全部の節を読む', async () => {
+    const ps = await PointRead.read(fx('copc7.laz'));
+    expect(ps!.n).toBe(2000);
+    expect(ps!.format).toContain('COPC');
+    expect(Array.from(ps!.col!.slice(0, 3))).toEqual([200, 100, 50]);
+    expect(ps!.notes.length).toBe(0);
+  });
+  test('上限が小さければ、浅い節だけを読んで知らせる', async () => {
+    const ps = await PointRead.read(fx('copc7.laz'), { cap: 600 });
+    expect(ps!.n).toBeGreaterThanOrEqual(300);
+    expect(ps!.n).toBeLessThanOrEqual(600);
+    expect(ps!.total).toBe(2000);
+    expect(ps!.notes.join('')).toContain('浅い階層');
+  });
+});

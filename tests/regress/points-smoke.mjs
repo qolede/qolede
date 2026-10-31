@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const html = process.argv[2], dir = process.argv[3], shots = process.argv[4];
-const names = fs.readdirSync(dir).filter(n => /\.(las|laz|ply|pcd|xyz|pts|csv)$/i.test(n));
+const names = fs.readdirSync(dir).filter(n => /\.(las|laz|ply|pcd|ptx|obj|xyz|pts|csv)$/i.test(n));
 const data = names.map(n => fs.readFileSync(path.join(dir, n)).toString('base64'));
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

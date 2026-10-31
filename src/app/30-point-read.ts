@@ -30,11 +30,11 @@ export interface ReadOpts {
   alive?: () => boolean;                              // false になったら止める
   progress?: (frac: number, info: string) => void;
 }
-type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'text';
+type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'text';
 interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
 
 export const POINT_CAP = 5_000_000;
-const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
+const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 
 // 時間がたったら画面に譲る (読みながら進み具合と操作を保つ)
@@ -247,6 +247,7 @@ async function readLas(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
 // ---- LAZ (laz-perf) ----
 type LazPerfMod = {
   HEAPU8: Uint8Array; _malloc(n: number): number; _free(p: number): void;
+  ChunkDecoder: new () => { open(fmt: number, len: number, p: number): void; getPoint(dest: number): void; delete(): void };
   LASZip: new () => { open(p: number, n: number): void; getPoint(dest: number): void; getCount(): number; getPointLength(): number; getPointFormat(): number; delete(): void };
 };
 let lazPromise: Promise<LazPerfMod> | null = null;
@@ -258,11 +259,72 @@ function loadLazPerf(): Promise<LazPerfMod> {
   }
   return lazPromise;
 }
+// ---- COPC (八分木の LAZ): 階層 (どの節にどれだけ点があるか) を読み、浅い節から上限まで取り出す ----
+// 節ごとに圧縮した塊なので、ファイル全体を WASM のメモリに置かずに済む (1.5 GB を超える COPC も読める)。
+interface CopcNode { d: number; x: number; y: number; z: number; off: number; size: number; n: number }
+async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at: number; len: number }, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const dv = new DataView(head);
+  const rootOff = Number(dv.getBigUint64(info.at + 40, true)), rootSize = Number(dv.getBigUint64(info.at + 48, true));
+  const nodes: CopcNode[] = [];
+  const pages: [number, number][] = [[rootOff, rootSize]];
+  for (let q = 0; q < pages.length; q++) {
+    if (!o.alive()) return null;
+    if (pages.length > 100000) throw new Error('COPC の階層が大きすぎます');
+    const [off, size] = pages[q];
+    const b = new DataView(await file.slice(off, off + size).arrayBuffer());
+    for (let i = 0; i + 32 <= b.byteLength; i += 32) {
+      const n = b.getInt32(i + 28, true), at = Number(b.getBigUint64(i + 16, true)), sz = b.getInt32(i + 24, true);
+      if (n < 0) pages.push([at, sz]);                                   // 子の頁
+      else if (n > 0) nodes.push({ d: b.getInt32(i, true), x: b.getInt32(i + 4, true), y: b.getInt32(i + 8, true), z: b.getInt32(i + 12, true), off: at, size: sz, n });
+    }
+  }
+  if (!nodes.length) throw new Error('COPC に点の入った節がありません');
+  // 浅い節から、上限を超えない範囲で取る (同じ深さの中は並びのまま)
+  nodes.sort((a, b) => a.d - b.d);
+  const pick: CopcNode[] = [];
+  let sum = 0, maxD = 0, total = 0;
+  for (const nd of nodes) total += nd.n;
+  for (const nd of nodes) { if (sum + nd.n > o.cap) continue; pick.push(nd); sum += nd.n; if (nd.d > maxD) maxD = nd.d; }
+  if (!pick.length) throw new Error('上限 ' + o.cap.toLocaleString() + ' 点では最初の節も入りません');
+  const lp = await loadLazPerf();
+  const recLen = h.recLen, pdrf = h.pdrf;
+  const sp = new Sampler(o.cap, sum, POINT_RGB_AT[pdrf] !== undefined, true, true);
+  const sink = new ColShift(sp, 0);
+  let done = 0, shiftSet = false;
+  const dest = lp._malloc(recLen);
+  try {
+    for (let q = 0; q < pick.length; q++) {
+      if (!o.alive()) return null;
+      const nd = pick[q];
+      const buf = new Uint8Array(await file.slice(nd.off, nd.off + nd.size).arrayBuffer());
+      const ptr = lp._malloc(buf.length);
+      const dec = new lp.ChunkDecoder();
+      const recs = new Uint8Array(nd.n * recLen);
+      try {
+        lp.HEAPU8.set(buf, ptr);
+        dec.open(pdrf, recLen, ptr);
+        for (let i = 0; i < nd.n; i++) { dec.getPoint(dest); recs.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
+      } finally { dec.delete(); lp._free(ptr); }
+      if (!shiftSet) { sink.shift = colScaleOf(recs.buffer, h); shiftSet = true; }   // 色の枠 (8 ビットか 16 ビットか) は先頭の節で見分ける
+      const rdv = new DataView(recs.buffer);
+      for (let i = 0; i < nd.n; i++) lasPointRaw(rdv, i * recLen, h, sink);
+      done += nd.n;
+      o.progress(done / sum, done.toLocaleString() + ' / ' + sum.toLocaleString() + ' 点 (深さ ' + nd.d + ')');
+      await yieldUi();
+    }
+  } finally { lp._free(dest); }
+  sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
+  sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+  const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString() + ' 点のうち ' + sum.toLocaleString() + ' 点)'] : [];
+  return sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes);
+}
 export const LAZ_MAX_BYTES = 1_500_000_000;
 async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
   const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
   const h = lasHeader(head, file.size);
   if (!h.laszip) throw new Error('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
+  const copc = h.vlrs.find(v => v.user === 'copc' && v.id === 1 && v.len >= 56);
+  if (copc) return readCopc(file, h, head, copc, o);
   if (file.size > LAZ_MAX_BYTES) throw new Error('LAZ が大きすぎます (' + Math.round(file.size / 1048576).toLocaleString() + ' MB。展開できるのは約 1,500 MB まで)。LAS に直してください');
   if (!h.count) throw new Error('点がありません');
   const lp = await loadLazPerf();
@@ -626,6 +688,113 @@ async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
   return sp.finish(total, 'PCD (binary)', []);
 }
 
+// ---- 行ごとに流し読みする共通の部分 (PTX・OBJ) ----
+async function streamLines(file: File, o: Required<ReadOpts>, onLine: (line: string) => void): Promise<boolean> {
+  const reader = file.stream().getReader();
+  const td = new TextDecoder('utf-8');
+  let rest = '', done = 0, n = 0;
+  for (;;) {
+    if (!o.alive()) { void reader.cancel(); return false; }
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    done += value.length;
+    const text = rest + td.decode(value, { stream: true });
+    let a = 0, nl: number;
+    while ((nl = text.indexOf('\n', a)) >= 0) { onLine(text.slice(a, nl)); a = nl + 1; n++; }
+    rest = text.slice(a);
+    o.progress(Math.min(1, done / file.size), n.toLocaleString() + ' 行');
+    await yieldUi();
+  }
+  if (rest.trim()) onLine(rest);
+  return true;
+}
+// 1 行の長さの平均から、行の数を見積もる
+async function estimateLines(file: File): Promise<number> {
+  const head = new TextDecoder('utf-8').decode(await file.slice(0, 1 << 16).arrayBuffer());
+  const ls = head.split('\n').slice(1, 200);
+  const avg = Math.max(8, ls.reduce((a, l) => a + l.length + 1, 0) / Math.max(1, ls.length));
+  return Math.ceil(file.size / avg);
+}
+
+// ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
+async function readObj(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const est = await estimateLines(file);
+  const sp = new Sampler(o.cap, est, true, false, false);
+  const k = sp.step;
+  let idx = 0, bad = 0, colMax = 0, faces = 0;
+  // 色が 0〜1 の小数 (MeshLab など) か 0〜255 かを、先頭の頂点で見分ける
+  let mx = 0;
+  for (const l of new TextDecoder('utf-8').decode(await file.slice(0, 1 << 16).arrayBuffer()).split('\n')) {
+    if (!l.startsWith('v ')) continue;
+    const t = l.trim().split(/\s+/);
+    if (t.length >= 7) mx = Math.max(mx, Number(t[4]), Number(t[5]), Number(t[6]));
+  }
+  const csc = mx > 0 && mx <= 1 ? 255 : 1;
+  const ok = await streamLines(file, o, line => {
+    if (line.charCodeAt(0) === 102 && line.charCodeAt(1) === 32) { faces++; return; }   // f
+    if (line.charCodeAt(0) !== 118 || line.charCodeAt(1) !== 32) return;               // v だけ (vn・vt は除く)
+    if (k > 1 && idx++ % k !== 0) return;
+    const t = line.trim().split(/\s+/);
+    const x = Number(t[1]), y = Number(t[2]), z = Number(t[3]);
+    if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
+    const hasC = t.length >= 7;
+    const cv = (q: number) => (hasC ? Math.min(255, Math.round(Number(t[q]) * csc)) : 0);
+    const r = cv(4), g = cv(5), b = cv(6);
+    if (r > colMax) colMax = r;
+    if (g > colMax) colMax = g;
+    if (b > colMax) colMax = b;
+    sp.add(x, y, z, r, g, b, 0, 0);
+  });
+  if (!ok) return null;
+  const notes = ['OBJ は頂点だけを点として表示しています (面 ' + faces.toLocaleString() + ' 個は描きません)'];
+  if (bad) notes.push(bad.toLocaleString() + ' 行は数として読めず、飛ばしました');
+  const ps = sp.finish(idx || sp.n, 'OBJ (頂点)', notes);
+  if (ps && ps.col && colMax <= 0) ps.col = null;
+  return ps;
+}
+
+// ---- PTX (Leica Cyclone): 走査ごとの見出し 10 行+点。点は走査の 4x4 の行列で全体の座標へ ----
+async function readPtx(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const est = await estimateLines(file);
+  const sp = new Sampler(o.cap, est, true, true, false);
+  const k = sp.step;
+  let hdr = 0, cols = 0, rows = 0, left = 0, idx = 0, scans = 0, colMax = 0;
+  const m = new Float64Array(16);   // 行列 4 行 (行が先)
+  const c = new Float64Array(3);
+  void c;
+  const ok = await streamLines(file, o, line => {
+    const t = line.trim();
+    if (t === '') return;
+    if (left > 0) {
+      left--;
+      if (k > 1 && idx++ % k !== 0) return;
+      const a = t.split(/\s+/);
+      const x0 = Number(a[0]), y0 = Number(a[1]), z0 = Number(a[2]);
+      if (!(fin(x0) && fin(y0) && fin(z0)) || (x0 === 0 && y0 === 0 && z0 === 0)) return;   // 0 0 0 は計測できなかった点
+      const x = x0 * m[0] + y0 * m[4] + z0 * m[8] + m[12];
+      const y = x0 * m[1] + y0 * m[5] + z0 * m[9] + m[13];
+      const z = x0 * m[2] + y0 * m[6] + z0 * m[10] + m[14];
+      const r = a.length >= 7 ? Number(a[4]) : 0, g = a.length >= 7 ? Number(a[5]) : 0, b = a.length >= 7 ? Number(a[6]) : 0;
+      if (r > colMax) colMax = r;
+      sp.add(x, y, z, r, g, b, Number(a[3]) || 0, 0);
+      return;
+    }
+    // 見出し: 1 列数・2 行数・3〜6 走査の位置と軸・7〜10 行列
+    hdr++;
+    if (hdr === 1) cols = Number(t);
+    else if (hdr === 2) rows = Number(t);
+    else if (hdr >= 7 && hdr <= 10) {
+      const a = t.split(/\s+/).map(Number);
+      for (let q = 0; q < 4; q++) m[(hdr - 7) * 4 + q] = a[q];
+      if (hdr === 10) { hdr = 0; left = cols * rows; scans++; }
+    }
+  });
+  if (!ok) return null;
+  const ps = sp.finish(idx || sp.n, 'PTX (走査 ' + scans + ')', []);
+  if (ps && ps.col && colMax <= 0) ps.col = null;
+  return ps;
+}
+
 export const PointRead = {
   exts: Object.keys(EXT_FMT),
   fmtOf(name: string): Fmt | null { return EXT_FMT[(name.split('.').pop() || '').toLowerCase()] || null; },
@@ -638,6 +807,8 @@ export const PointRead = {
     if (fmt === 'laz') return readLaz(file, o);
     if (fmt === 'ply') return readPly(file, o);
     if (fmt === 'pcd') return readPcd(file, o);
+    if (fmt === 'ptx') return readPtx(file, o);
+    if (fmt === 'obj') return readObj(file, o);
     return readText(file, file.name, o);
   },
   lzf: lzfDecompress,
