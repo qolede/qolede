@@ -1,5 +1,6 @@
 // 【変更 0.441】ZIP の展開は共通の ZipReader (common/zip.ts) を使う。0.296〜0.440 は CAD の読み取りの SxfZipReader を import していた
 // (0.295 までは window から名前で使っていた)
+import { OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { ZipReader } from '../common/zip';
 import type { ZipEntry } from '../common/zip';
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
@@ -37,7 +38,7 @@ export const EMU_PER_PX = 9525;                 // 96dpi で 1px = 9,525 EMU
 export const ptToPx = (pt: number) => pt * 96 / 72;
 // 中身から作る大きさの上限。ZIP の中の 1 部品をこれより大きく展開しない
 // (壊れたファイル・悪意のあるファイルでメモリを使い切らないため)。
-export const PART_LIMIT = 256 * 1024 * 1024;
+export const PART_LIMIT = OFFICE_PART_BYTES;
 
 // 利用者にそのまま見せてよい文言を持つ例外
 export class OfficeError extends Error {}
@@ -285,7 +286,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
       let r: OfficeMediaRef | null = null;
       try {
         const b = await z.bytes(part);
-        if (b && total + b.length <= 512 * 1024 * 1024) { total += b.length; r = mediaFromBytes(b, urls, part); }
+        if (b && total + b.length <= OFFICE_MEDIA_TOTAL_BYTES) { total += b.length; r = mediaFromBytes(b, urls, part); }
       } catch (e) { r = null; }
       cache.set(key, r);
       return r;

@@ -1,3 +1,4 @@
+import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, all } from './00-prelude';
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
@@ -44,7 +45,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     if (s >= 0xFFFFFFFA) break;
     fatSecs.push(s);
   }
-  for (let guard = 0; difatSec < 0xFFFFFFFA && fatSecs.length < nFatMax && guard < 100000; guard++) {
+  for (let guard = 0; difatSec < 0xFFFFFFFA && fatSecs.length < nFatMax && guard < CFB_DIFAT_SECTORS; guard++) {
     if (difatSeen.has(difatSec)) break;
     difatSeen.add(difatSec);
     const o = secOff(difatSec);
@@ -128,7 +129,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   // 根の直下にある名前だけを集める (埋め込みオブジェクトの中の同名の流れと混ぜない)
   const top = new Map<string, CfbEntry>();
   const walk = (i: number, depth: number): void => {
-    if (i >= ents.length || i === 0xFFFFFFFF || depth > 64) return;
+    if (i >= ents.length || i === 0xFFFFFFFF || depth > CFB_TREE_DEPTH) return;
     const e = ents[i];
     if (!e || top.has(e.name.toLowerCase())) return;
     top.set(e.name.toLowerCase(), e);
@@ -140,7 +141,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const kidsOf = (start: number) => {
     const out: CfbEntry[] = [], seen = new Set<number>();
     const go = (i: number, depth: number): void => {
-      if (i >= ents.length || i === 0xFFFFFFFF || depth > 64 || seen.has(i)) return;
+      if (i >= ents.length || i === 0xFFFFFFFF || depth > CFB_TREE_DEPTH || seen.has(i)) return;
       seen.add(i);
       const e = ents[i];
       if (!e || !e.type) return;

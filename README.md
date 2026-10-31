@@ -53,6 +53,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | TIFF の復号 | `src/tiff/` (0.295 から TypeScript。Vite が組み立てる Worker。`tiff-decoder.ts` が復号、`check-memory.ts` が展開前のメモリの判定、`worker.ts` が Worker の本体)。本体側の入口は `src/entry/tiff-main.ts` |
 | PDF の表示の起動役 | `src/pdfium/loader.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | ZIP 書庫の読み取り | `src/common/zip.ts` (0.441 から。Office の器と SFZ・P2Z が使う。ほかの分野を import しない) |
+| 上限の値 (ファイルの大きさ・展開後の大きさ・点数・階層など) | `src/common/limits.ts` の台帳 (0.516 から)。新しい上限もここに足す。`tests/unit/limits.test.ts` が src に残ったリテラルを見張る |
 | サニタイザ | `src/common/sanitize.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it。js-yaml は 24-data-tree が npm から直に読む)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |

@@ -1,3 +1,4 @@
+import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
 
 /* =====================================================================================
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)
@@ -356,7 +357,7 @@ function decodeLZW(u8: Uint8Array, expected: number) {
     bitPos += bitLen;
     return v;
   }
-  for (var guard = 0; guard < 1 << 26; guard++) {
+  for (var guard = 0; guard < TIFF_LZW_CODES; guard++) {
     var code = next();
     if (code === 257) break;               // EOI
     if (code === 256) { resetDict(); bitLen = 9; prev = null; continue; }
@@ -434,7 +435,7 @@ var TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7:
 // 0.184 は 1 項目あたり 10 万個までの上限しか無く、全項目が同じ場所を指す細工した
 // 100 KB ほどのファイルで、何十秒も止まり何 GB も使った。
 function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number }): { tags: TiffTags; next: number } {
-  budget = budget || { left: 8000000 };
+  budget = budget || { left: TIFF_TAG_VALUE_BUDGET };
   // 【バグ修正】count・エントリ・次IFDオフセットはすべてファイル由来の値で、
   // 壊れた/末尾を切り詰めたTIFFでは実際のバッファ長を超えうる。以前は
   // 数値型(ASCII以外)の読み取りだけ dv.byteLength と突き合わせていたが、
@@ -467,7 +468,7 @@ function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number
       }
       vals = [s];
     } else {
-      var limit = Math.max(0, Math.min(num, 100000, budget.left));
+      var limit = Math.max(0, Math.min(num, TIFF_TAG_VALUES, budget.left));
       budget.left -= limit;
       for (var j = 0; j < limit; j++) {
         var q = p + j * (TYPE_SIZE[type] || 1);
@@ -517,8 +518,8 @@ function listPages(buffer: ArrayBuffer) {
   var off = dv.getUint32(4, le);
   var pages: TiffPage[] = [], all: TiffPage[] = [], guard = 0;
   var seen: Record<number, boolean> = {};
-  var budget = { left: 8000000 };
-  while (off > 0 && off < dv.byteLength && guard++ < 4096 && !seen[off]) {
+  var budget = { left: TIFF_TAG_VALUE_BUDGET };
+  while (off > 0 && off < dv.byteLength && guard++ < TIFF_IFD_PAGES && !seen[off]) {
     seen[off] = true;
     var r = readIfd(dv, off, le, budget);
     var w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
@@ -591,7 +592,7 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
 // ブロック単位(タイル/ストリップ)の両方で同じ値を使う。
 // 現実の上限との関係: 画素数の上限は 120e6 なので、RGBA(4サンプル)の
 // 最大構成でも 480MB でこの値に収まる。
-var MAX_DECODE_BYTES = 500 * 1024 * 1024;
+var MAX_DECODE_BYTES = TIFF_DECODE_BYTES;
 /**
  * pageIndex ページ目を RGBA に展開する。
  * @returns {Promise<{width:number,height:number,rgba:Uint8Array,pageCount:number,pageIndex:number,info:object}>}
@@ -604,7 +605,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var tags = pg.tags, le = pg.le;
   var width = pg.width, height = pg.height;
   if (!(width > 0 && height > 0)) throw new Error('画像サイズが不正です。');
-  if (width * height > 120e6) throw new Error('画像が大きすぎます (' + width + '×' + height + ')。');
+  if (width * height > TIFF_PIXELS) throw new Error('画像が大きすぎます (' + width + '×' + height + ')。');
 
   var comp = t1(tags, 259, 1);
   var photometric = t1(tags, 262, comp === 4 || comp === 3 || comp === 2 ? 0 : 1);

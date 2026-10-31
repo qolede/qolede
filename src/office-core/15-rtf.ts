@@ -1,3 +1,4 @@
+import { EMF_RECORDS_RTF } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './19-dib';
 import { Jtd } from './10-jtd';
@@ -278,7 +279,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (p.type === 'png' || p.type === 'jpeg') img.url = mediaFromBytes(data, urls, null).url;
     else if (p.type === 'dib') img.url = mediaFromBytes(dibToBmp(data), urls, null).url;
     else if (p.type === 'emf') {
-      const v = Jtd.emfSvg(data, 0, data.length, 200000, true);
+      const v = Jtd.emfSvg(data, 0, data.length, EMF_RECORDS_RTF, true);
       if (v) img.url = svgUrl(v.svg);
     } else if (p.type === 'wmf') {
       // 置ける形 (placeable) の頭 22 バイトは外し、一太郎の図形と同じ "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) を付ける
@@ -288,7 +289,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       // 描けなければ、WMFC の注釈を外した WMF の命令で描く (一太郎の WMF の読み方は WMFC があると読まないので)
       const split = splitWmfc(body);
       if (split.emf) {
-        const v = Jtd.emfSvg(split.emf, 0, split.emf.length, 200000, true);
+        const v = Jtd.emfSvg(split.emf, 0, split.emf.length, EMF_RECORDS_RTF, true);
         if (v) img.url = svgUrl(v.svg);
       }
       body = split.wmf;

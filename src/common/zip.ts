@@ -1,3 +1,4 @@
+import { ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
 // 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
@@ -35,7 +36,7 @@ export class ZipReader {
     }
     const out: ZipEntry[] = [];
     let p = cdOff;
-    for (let i = 0; i < 65535 && p + 46 <= u8.length; i++) {
+    for (let i = 0; i < ZIP_ENTRIES && p + 46 <= u8.length; i++) {
       if (dv.getUint32(p, true) !== 0x02014b50) break;
       const flags = dv.getUint16(p + 8, true);
       const method = dv.getUint16(p + 10, true);
@@ -105,7 +106,7 @@ export class ZipReader {
     const r = ds.readable.getReader();
     // 【修正 0.185】書庫に書かれた大きさ (無ければ 512 MB、最大 1 GB) を超えて展開しない。
     // 0.184 は展開した量を見ておらず、小さな書庫が何 GB にも膨らむ「圧縮爆弾」で落ちた。
-    let limit = Math.min(entry.uSize > 0 ? entry.uSize : 512 * 1024 * 1024, 1024 * 1024 * 1024);
+    let limit = Math.min(entry.uSize > 0 ? entry.uSize : ZIP_UNKNOWN_SIZE_BYTES, ZIP_EXPAND_BYTES);
     if (maxBytes > 0) limit = Math.min(limit, maxBytes + 1);   // 【追加 0.439】1 バイト多く読めたら超えている
     const cap = want > 0 ? Math.min(want, limit) : limit;
     // 【変更 0.212】書庫に書かれた大きさが分かるときは、その大きさの配列へ直接書く。0.211 までは
@@ -117,7 +118,7 @@ export class ZipReader {
     if (!(want > 0) && entry.uSize > 0) {
       // 【変更 0.217】基準は確かめた実際の圧縮データの量 (raw.length) にし、さらに 64 MB を上限にする
       // (外部のコードレビュー_0216 の R1)。大きな中身は、足りなくなったところで断片を集める方式に移る。
-      const first = Math.min(cap, raw.length * 1032 + 1024, 64 * 1024 * 1024);
+      const first = Math.min(cap, raw.length * 1032 + 1024, ZIP_FIRST_ALLOC_BYTES);
       try { out = new Uint8Array(first); } catch (e) { out = null; }
     }
     for (;;) {

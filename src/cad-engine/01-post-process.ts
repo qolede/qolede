@@ -1,3 +1,4 @@
+import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model';
 // =================================================================================================
 /**
@@ -271,7 +272,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   // 【追加 0.439】1 つの図面の中で、上の段の INSERT をいくつ展開しても、作る図形の合計を EXPAND_DOC_MAX までにする。
   // transformInsertEntities の上限 (200 万) は上の段の展開 1 回ごとに 0 に戻るので、100 万件になる部分図の INSERT を
   // 上の段に N 個並べた小さな DXF で、N × 100 万件 (何 GB) を作れた。図面ごとに 1 つ作り、上の段の展開はこれを通す。
-  static EXPAND_DOC_MAX = 2000000;
+  static EXPAND_DOC_MAX = CAD_EXPAND_DOC_ENTITIES;
   static expandBudget(): (insert: CadInsert, block: CadBlock, blocks: CadBlocks) => CadEntity[] {
     let used = 0, warned = false;
     return (insert, block, blocks) => {
@@ -292,11 +293,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // ことを防ぐ。
     if (depth === 0) { this._expandCallCount = 0; this._expandOut = 0; }
     this._expandCallCount = (this._expandCallCount || 0) + 1;
-    if (this._expandCallCount > 100000) return [];
+    if (this._expandCallCount > CAD_EXPAND_CALLS) return [];
     // 【追加 0.185】1 回の展開で作る図形の数にも上限 (200 万)。入れ子の部分図を何段も
     // 重ねると、小さなファイルから何億もの図形ができてしまうため。
-    if ((this._expandOut || 0) > 2000000) return [];
-    if (depth > 10) return [];
+    if ((this._expandOut || 0) > CAD_EXPAND_ONE_ENTITIES) return [];
+    if (depth > CAD_EXPAND_DEPTH) return [];
     // 【重大バグ修正】以前は深さ制限(10)のみで循環参照を防いでいたが、
     // 実データ(3D_Gas_station.dwg)で、複数の異なる無名ブロックが"*U"という
     // 同一の(切り詰められた)名前でblocks辞書に衝突し、結果として人為的な

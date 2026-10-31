@@ -1,3 +1,4 @@
+import { DOCX_LIB_MAIN_BYTES, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState } from './02-app-state';
@@ -39,7 +40,7 @@ const OfficeView_ = {
   // (この PC で 1 MB ほどの docx は 30〜45 秒かかり、待つのをやめた後もライブラリは働き続けて次の文書を遅らせたので、
   //  本文 (document.xml) が LIB_MAX_MAIN を超えるものは初めからライブラリを使わない。待つのは念のための上限)
   LIB_WAIT_MS: { docx: 10000 } as Record<string, number>,
-  LIB_MAX_MAIN: { docx: 1024 * 1024 } as Record<string, number>,
+  LIB_MAX_MAIN: { docx: DOCX_LIB_MAIN_BYTES } as Record<string, number>,
   content: null as HTMLElement | null,
   sheet: null as any,   // 表示中のシート (OfficeCore の sheet() の結果)
   sheetIndex: 0,
@@ -97,7 +98,7 @@ const OfficeView_ = {
     if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number };
     try {
-      if (fileOf(fileData).size > 300 * 1024 * 1024) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
+      if (fileOf(fileData).size > OFFICE_FILE_BYTES) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
       buf = await fileOf(fileData).arrayBuffer();
       sn = await OfficeCore.sniff(buf);
     } catch (e) {

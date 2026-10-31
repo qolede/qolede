@@ -1,4 +1,5 @@
 // 【変更 0.302】PDF の描画の起動役は、HTML の中のクラシックなスクリプトから、本体の入口が読むモジュールにした。中身 (window に窓口を作る即時実行関数) は変えていない。
+import { PDFIUM_IDLE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { whenParsed } from '../common/dom-parsed';
 // =================================================================================================
 // 【追加 0.186】PDF の描画を PDFium (Chrome・Edge の PDF 表示と同じ描画エンジン) に替えた
@@ -56,7 +57,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   //   WASM のメモリーは伸びるだけで縮まないので、大きな PDF を一度開くと、閉じた後もその大きさ
   //   (108 MB の PDF で 448 MB) のまま残っていた。開いている文書も頼みごとも無いまま IDLE_MS 経ち、
   //   WASM のメモリーが IDLE_BYTES を超えていれば、Worker を止める。次に PDF を開くとき起こし直す。
-  const IDLE_MS = 30000, IDLE_BYTES = 128 * 1024 * 1024;
+  const IDLE_MS = 30000, IDLE_BYTES = PDFIUM_IDLE_BYTES;
   let lastUse = 0, idleTimer: ReturnType<typeof setTimeout> | null = null, opening = 0;
   function touch() {
     lastUse = Date.now();

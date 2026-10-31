@@ -1,3 +1,4 @@
+import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB } from '../common/limits';   // 【変更 0.516】上限は台帳から
 // -------------------------------------------------------------------------------------------------
 // 【削除 0.299】let globalTiffWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // Workerにも同じ関数を渡し、Canvasや展開配列を確保する前に判定する。
@@ -24,7 +25,7 @@
 export function tiffMainLimit() {
   let gb = 0;
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) {}
-  return gb > 0 && gb < 8 ? gb * 256 * 1024 * 1024 : 0;
+  return gb > 0 && gb < 8 ? gb * TIFF_MEMORY_BYTES_PER_GB : 0;
 }
 // -------------------------------------------------------------------------------------------------
 // 【変更 0.289】TIFF の復号の Worker は、Vite が組み立てたもの (qolede/src/tiff/worker.js) を
@@ -66,7 +67,7 @@ export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpt
   });
 }
 export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
-  const MAX_FILE_SIZE = 100 * 1024 * 1024;
+  const MAX_FILE_SIZE = TIFF_FILE_BYTES;
   if (file.size > MAX_FILE_SIZE) {
     throw new Error(`ファイルサイズが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のためスキップしました。`);
   }

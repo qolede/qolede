@@ -1,3 +1,4 @@
+import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { global, must, pageEl, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
@@ -849,8 +850,8 @@ const PrintUI_ = {
   rotatedCanvas(el: HTMLImageElement, rot: number) {
     const nw = el.naturalWidth, nh = el.naturalHeight;
     if (!(nw > 0 && nh > 0)) throw new Error('表示中の画像の大きさが分かりません。');
-    const SIDE = 16384;
-    const k = Math.min(1, Math.sqrt(24e6 / (nw * nh)), SIDE / nw, SIDE / nh);
+    const SIDE = PRINT_IMAGE_SIDE_PX;
+    const k = Math.min(1, Math.sqrt(PRINT_IMAGE_PIXELS / (nw * nh)), SIDE / nw, SIDE / nh);
     const iw = Math.max(1, Math.round(nw * k)), ih = Math.max(1, Math.round(nh * k));
     const odd = rot % 180 !== 0;
     const c = document.createElement('canvas');

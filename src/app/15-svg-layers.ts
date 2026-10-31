@@ -1,5 +1,6 @@
 // 【追加 0.450】レイヤー化工事写真 (SVG) のレイヤの表示 / 非表示 (SvgLayers)。
 // 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { SVG_LAYERS_BYTES, SVG_LINKED_IMAGE_BYTES, SVG_LINKED_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
@@ -41,7 +42,7 @@ interface SvgLayer {
 // ● 状態はファイルごとに戻る (図面のレイヤと同じ)。
 // =================================================================================================
 export const SvgLayers = {
-  MAX_BYTES: 256 * 1024 * 1024,
+  MAX_BYTES: SVG_LAYERS_BYTES,
   doc: null as Document | null,
   layers: [] as SvgLayer[],     // { el: [要素], name, kind, visible, count, origStyle: [..] }
   seq: 0,
@@ -174,12 +175,12 @@ export const SvgLayers = {
         }
       }
       const hit = index.get(parts.join('/').toLowerCase());
-      if (!hit || fileOf(hit).size > 64 * 1024 * 1024) continue;
+      if (!hit || fileOf(hit).size > SVG_LINKED_IMAGE_BYTES) continue;
       // 【追加 0.280】同じファイルの data: URL は 1 回だけ作って使い回し、読む合計は 256 MB までにする
       // (コードレビュー_0279 の C6)。0.279 は同じ画像を何度指しても毎回読み、合計の上限も無かった
       let url = urls.get(fileOf(hit));
       if (url === undefined) {
-        if (total + fileOf(hit).size > 256 * 1024 * 1024) continue;
+        if (total + fileOf(hit).size > SVG_LINKED_TOTAL_BYTES) continue;
         total += fileOf(hit).size;
         url = await new Promise<string | null>((res) => {
           const r = new FileReader();

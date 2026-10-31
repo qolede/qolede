@@ -1,0 +1,108 @@
+// 【追加 0.516】上限の台帳。壊れたファイル・悪意のあるファイルでメモリや時間を使い切らないための上限を、ここに集める。
+// 値はそれぞれの場所に書いてあったものと同じ (0.516 では 1 つも変えていない)。なぜその値かは、使う場所の注釈に書いてある。
+// 新しい上限はここに足す。src のあちこちにリテラルで書くと tests/unit/limits.test.ts が止める。
+// ほかの分野を import しない (Worker のバンドルからも読むので、定数と小さなヘルパーだけを置く)。
+const KB = 1024;
+const MB = 1024 * 1024;
+
+// ---- Office・一太郎 ----
+export const OFFICE_FILE_BYTES = 300 * MB;           // 開くファイルの大きさ
+export const OFFICE_PART_BYTES = 256 * MB;           // ZIP の中の 1 部品を展開した大きさ
+export const OFFICE_MEDIA_TOTAL_BYTES = 512 * MB;    // 1 文書から取り出す画像の合計
+export const OFFICE_THUMB_FILE_BYTES = 80 * MB;      // 縮小画像を作るファイルの大きさ
+export const DOCX_LIB_MAIN_BYTES = 1 * MB;           // 表示用ライブラリに任せる docx の本文の大きさ
+export const JTDC_EXPANDED_BYTES = 256 * MB;         // 圧縮した一太郎文書を展開した大きさ
+export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
+export const CFB_TREE_DEPTH = 64;                    // 複合文書の目次をたどる深さ
+export const CFB_DIFAT_SECTORS = 100000;             // 複合文書の DIFAT をたどる回数
+export const OOXML_LIB_IMPORT_DEPTH = 64;            // 表示用ライブラリの部品の参照の深さ
+export const SHEET_COLS = 16384;                     // シートの列の数 (Excel の最大)
+export const SHEET_ROWS = 1048576;                   // シートの行の数 (Excel の最大)
+export const SHEET_LINKS = 200000;                   // シートのリンクの数
+export const SHEET_MERGE_ROWS = 100000;              // 1 つの結合の行の数
+export const SHEET_MERGE_COLS = 2000;                // 1 つの結合の列の数
+export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
+export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
+export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数
+export const JTD_DRAW_SIDE = 100000;                 // 一太郎の図の幅・高さ
+export const JTD_FRAMES = 10000;                     // 一太郎の図の枠の表の件数
+export const METAFILE_EMF_WRAP_BYTES = 4 * MB;       // METAFILE に包んだ EMF の大きさ
+export const METAFILE_WMF_WRAP_BYTES = 64 * MB;      // METAFILE に包んだ WMF の大きさ
+export const EMF_RECORDS_JTD = 10000;                // 一太郎の EMF のレコードの数
+export const EMF_RECORDS_RTF = 200000;               // RTF の EMF のレコードの数
+export const EMF_POLY_ITEMS = 10000;                 // EMF の 1 つの図形の点・折れ線・文字の数
+export const EMF_POLY_POINTS = 100000;               // EMF の折れ線の点の合計
+export const EMF_FONT_HEIGHT = 100000;               // EMF の文字の高さ
+export const WMF_EXTENT = 300000;                    // WMF の範囲の幅・高さ
+export const WMF_DIB_BYTES = 24 * MB;                // WMF の中の DIB の大きさ
+export const WMF_RECORDS = 2000000;                  // WMF のレコードの数
+export const WMF_SVG_PARTS = 200000;                 // WMF から作る SVG の部品の数
+
+// ---- ZIP ----
+export const ZIP_ENTRIES = 65535;                    // 目次の件数
+export const ZIP_UNKNOWN_SIZE_BYTES = 512 * MB;      // 大きさの記録が無い中身を展開する上限
+export const ZIP_EXPAND_BYTES = 1024 * MB;           // 中身を展開する上限
+export const ZIP_FIRST_ALLOC_BYTES = 64 * MB;        // 展開の前に先に確保する上限
+
+// ---- CAD ----
+export const CAD_FILE_BYTES = 50 * MB;               // 解析するファイルの大きさ
+export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分図を展開して作る図形の合計
+export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
+export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数
+export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の深さ
+export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
+export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
+
+// ---- TIFF ----
+export const TIFF_FILE_BYTES = 100 * MB;             // 開くファイルの大きさ
+export const TIFF_PIXELS = 120e6;                    // 1 ページの画素数
+export const TIFF_DECODE_BYTES = 500 * MB;           // 展開するデータの大きさ
+export const TIFF_THUMB_MEMORY_BYTES = 384 * MB;     // 縮小画像を作るときの概算メモリ
+export const TIFF_MEMORY_BYTES_PER_GB = 256 * MB;    // PC のメモリ 1 GB あたりの主表示の概算メモリ
+export const TIFF_TAG_VALUE_BUDGET = 8000000;        // 1 ファイルで読むタグの値の合計
+export const TIFF_TAG_VALUES = 100000;               // 1 つのタグで読む値の数
+export const TIFF_IFD_PAGES = 4096;                  // たどる IFD の数
+export const TIFF_LZW_CODES = 1 << 26;               // LZW の 1 ブロックで読む符号の数
+
+// ---- テキスト・データ ----
+export const TEXT_FILE_BYTES = 50 * MB;              // テキストとして読む大きさ (超えたら先頭だけ)
+export const MARKDOWN_BYTES = 5 * MB;                // Markdown を整形する大きさ
+export const XML_META_BYTES = 16 * MB;               // 管理ファイルとして読む XML の大きさ
+export const DATA_TREE_BYTES = 20 * MB;              // JSON・NDJSON・XML を木にする大きさ
+export const DATA_TREE_YAML_BYTES = 5 * MB;          // YAML を木にする大きさ
+export const DATA_TREE_OPEN_ALL_ROWS = 20000;        // 「すべて開く」で作る行の数
+export const DATA_TREE_OPEN_FIRST_ROWS = 2000;       // 最初に上の段の枝を開くときに作る行の数
+export const DATA_TREE_WALK_NODES = 300000;          // 検索で辿る節の数
+export const DATA_TREE_HITS = 5000;                  // 検索で拾う件数
+export const DATA_TREE_VALUE_CHARS = 20000;          // 1 つの値を出す文字数
+export const RECORD_TABLE_ROWS = 500;                // 管理項目一覧表の行の数
+
+// ---- 画像・SVG・写真 ----
+export const SVGZ_EXPANDED_BYTES = 200 * MB;         // SVGZ を展開した大きさ
+export const SVG_LAYERS_BYTES = 256 * MB;            // レイヤの表示で読む SVG の大きさ
+export const SVG_LINKED_IMAGE_BYTES = 64 * MB;       // SVG が指す画像 1 つの大きさ
+export const SVG_LINKED_TOTAL_BYTES = 256 * MB;      // SVG が指す画像の合計
+export const PHOTO_AUTH_BYTES = 200 * MB;            // 信憑性確認で読む写真の大きさ
+export const PRINT_IMAGE_SIDE_PX = 16384;            // 印刷用に作る画像の 1 辺
+export const PRINT_IMAGE_PIXELS = 24e6;              // 印刷用に作る画像の画素数
+
+// ---- LandXML ----
+export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を描く点の数
+export const LANDXML_TIN_EDGES = 120000;             // 面の三角形の辺を描く本数
+export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
+export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
+
+// ---- PDF ----
+export const PDFIUM_IDLE_BYTES = 128 * MB;           // 使っていないときに Worker を止める WASM のメモリの大きさ
+
+/** 掛け算の結果が limit を超えるなら (数でないときも) RangeError を投げ、超えなければ結果を返す。確保の前に大きさを確かめる */
+export function checkedMul(a: number, b: number, limit: number): number {
+  const n = a * b;
+  if (!(n <= limit)) throw new RangeError('大きすぎます (' + a + ' × ' + b + '、上限 ' + limit + ')');
+  return n;
+}
+/** n バイトの配列を確保する。n が 0 以上の整数で limit 以下でなければ、確保せずに RangeError を投げる */
+export function checkedAlloc(n: number, limit: number): Uint8Array {
+  if (!Number.isInteger(n) || n < 0 || n > limit) throw new RangeError('確保する大きさが範囲の外です (' + n + '、上限 ' + limit + ')');
+  return new Uint8Array(n);
+}

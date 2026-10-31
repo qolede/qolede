@@ -1,3 +1,4 @@
+import { XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import { showPreview } from './07-show-preview';
@@ -182,7 +183,7 @@ export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLowe
   }
   return pool.find(c => lp(c).includes('/' + folderLower + '/')) || pool[0];
 }
-export const XML_META_MAX = 16 * 1024 * 1024;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
+export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const fileNameMap = new Map<string, ScanFile[]>();
   filesArray.forEach(f => {

@@ -1,3 +1,4 @@
+import { SHEET_COLS, SHEET_LINKS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
 import { NumFmt } from './02-numfmt';
 import type { OfficeMedia, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
@@ -244,7 +245,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   }
   for (const c of kids(kid(ws, 'cols'), 'col')) {
     sh.cols.push({
-      min: num(at(c, 'min'), 1), max: Math.min(16384, num(at(c, 'max'), 1)),
+      min: num(at(c, 'min'), 1), max: Math.min(SHEET_COLS, num(at(c, 'max'), 1)),
       width: num(at(c, 'width'), null), hidden: at(c, 'hidden') === '1' || at(c, 'hidden') === 'true',
       s: num(at(c, 's') || at(c, 'style'), 0)
     });
@@ -312,7 +313,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     const url = rr && rr.external ? safeUrl(rr.target) : null;
     if (!url || !ref) continue;   // 【修正 0.374】関係 ID・範囲の無いリンクは飛ばす
     const g = decodeRange(ref);
-    if (sh.links.size > 200000) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
+    if (sh.links.size > SHEET_LINKS) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
     for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 1000); r++) {
       for (let c = g.c1; c <= Math.min(g.c2, g.c1 + 100); c++) sh.links.set(r + ',' + c, url);
     }

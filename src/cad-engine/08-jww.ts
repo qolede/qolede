@@ -1,3 +1,4 @@
+import { JWW_BLOCK_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 // =================================================================================================
@@ -547,7 +548,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (reader.remaining() < 4) return;
     try {
       const bCnt = reader.readWord();
-      if (bCnt <= 0 || bCnt > 10000) return;
+      if (bCnt <= 0 || bCnt > JWW_BLOCK_ENTRIES) return;
       for (let i = 0; i < bCnt; i++) {
         if (JwwReader.readMfcClassTag(reader, mfc) !== "CDataList") break;
         JwwReader.readCDataBase(reader, version);

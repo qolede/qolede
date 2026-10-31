@@ -1,4 +1,5 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
+import { CAD_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../cad-engine/index';
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
@@ -37,7 +38,7 @@ export function cancelCadParse(slot: string) {
   if (c) c();
 }
 export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null) { // 30,000ms=30秒
-  const MAX_CAD_FILE_SIZE = 50 * 1024 * 1024; // 制限サイズ: 50MB
+  const MAX_CAD_FILE_SIZE = CAD_FILE_BYTES; // 制限サイズ: 50MB
   if (file.size > MAX_CAD_FILE_SIZE) {
     throw new Error(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }

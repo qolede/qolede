@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './00-model';
 import { DwgBitReader } from './06-dwg-bits';
 import { DwgHelpers } from './06-dwg-helpers';
@@ -170,7 +171,7 @@ export class BaseDwgParser {
         for (let i = 0; i < numReactors; i++) hr.readHandle();
         if (!xDicMissing) hr.readHandle();
         // 【安全策】壊れたファイルでは numEntries が巨大値になりうるので上限を設ける
-        const n = Math.max(0, Math.min(numEntries, 65536));
+        const n = Math.max(0, Math.min(numEntries, DWG_LAYER_ENTRIES));
         for (let i = 0; i < n; i++) {
           const h = DwgHelpers.resolveHandle(hr.readHandle(), ctrl);
           const lay = this.parseLayerObject(h);

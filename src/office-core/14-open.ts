@@ -1,3 +1,4 @@
+import { CSV_CELLS, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, all, at, h, openZip, readRels, relOfType } from './00-prelude';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
 import { NumFmt } from './02-numfmt';
@@ -14,7 +15,7 @@ import type { OfficeUrls } from './00-prelude';
 import type { DocProps } from './01-cfb';
 import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
 import type { JtdModel, JtdUrls } from './13-jtd-layout';
-export const FILE_LIMIT = 300 * 1024 * 1024;
+export const FILE_LIMIT = OFFICE_FILE_BYTES;
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
@@ -278,7 +279,7 @@ export function guessDelimiter(text: string) {
 export function textTable(text: string, opts?: { delimiter?: string | null; name?: string }) {
   const o = opts || {};
   const delim = o.delimiter || guessDelimiter(text);
-  const { rows, cut } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, 3000000);
+  const { rows, cut } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, CSV_CELLS);
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false

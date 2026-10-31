@@ -1,0 +1,108 @@
+// 【追加 0.516】上限の台帳 (src/common/limits.ts) の試験。値が動いていないこと、確保の前に弾くヘルパー、src に上限のリテラルが残っていないこと。
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import * as L from '../../src/common/limits';
+
+const MB = 1024 * 1024;
+
+describe('台帳の値', () => {
+  test('主な上限は 0.508 までの値のまま', () => {
+    expect(L.OFFICE_FILE_BYTES).toBe(300 * MB);
+    expect(L.OFFICE_PART_BYTES).toBe(256 * MB);
+    expect(L.OFFICE_MEDIA_TOTAL_BYTES).toBe(512 * MB);
+    expect(L.JTDC_EXPANDED_BYTES).toBe(256 * MB);
+    expect(L.ZIP_UNKNOWN_SIZE_BYTES).toBe(512 * MB);
+    expect(L.ZIP_EXPAND_BYTES).toBe(1024 * MB);
+    expect(L.ZIP_FIRST_ALLOC_BYTES).toBe(64 * MB);
+    expect(L.CAD_FILE_BYTES).toBe(50 * MB);
+    expect(L.TIFF_FILE_BYTES).toBe(100 * MB);
+    expect(L.TIFF_DECODE_BYTES).toBe(500 * MB);
+    expect(L.TIFF_MEMORY_BYTES_PER_GB).toBe(268435456);
+    expect(L.TIFF_PIXELS).toBe(120000000);
+    expect(L.SVGZ_EXPANDED_BYTES).toBe(200 * MB);
+    expect(L.PHOTO_AUTH_BYTES).toBe(200 * MB);
+    expect(L.TEXT_FILE_BYTES).toBe(50 * MB);
+    expect(L.SHEET_ROWS).toBe(1048576);
+    expect(L.SHEET_COLS).toBe(16384);
+  });
+});
+
+describe('確保の前に弾くヘルパー', () => {
+  test('checkedMul は上限ちょうどまで通し、超えたら投げる', () => {
+    expect(L.checkedMul(10, 10, 100)).toBe(100);
+    expect(() => L.checkedMul(10, 11, 100)).toThrow(RangeError);
+  });
+  test('checkedMul は桁あふれの大きさも、数でないものも弾く', () => {
+    expect(() => L.checkedMul(0xFFFFFFFF, 0xFFFFFFFF, 2 ** 31)).toThrow(RangeError);
+    expect(() => L.checkedMul(Infinity, 2, 100)).toThrow(RangeError);
+    expect(() => L.checkedMul(NaN, 2, 100)).toThrow(RangeError);
+  });
+  test('checkedAlloc は確保した配列を返し、範囲の外は確保しない', () => {
+    expect(L.checkedAlloc(16, 16)).toHaveLength(16);
+    expect(L.checkedAlloc(0, 16)).toHaveLength(0);
+    for (const n of [17, -1, 1.5, NaN, Infinity]) expect(() => L.checkedAlloc(n, 16)).toThrow(RangeError);
+  });
+});
+
+// src に上限らしいリテラルが残っていないかを見る。残すものは下の表に理由と一緒に書く (上限でないもの・別の理由で動かさないもの)。
+// [ファイル (src からの位置), 行に含まれる文字 (省略でそのファイルの全部), 理由]
+const ALLOW: [string, string | null, string][] = [
+  ['app/30-point-read.ts', null, '0.515 の別の直し (PCD・COPC の上限) と衝突しないよう今回は触らない。POINT_CAP・LAZ_MAX_BYTES などは合流の後で台帳へ'],
+  ['app/01-cad-renderer.ts', '7: 1e6', '単位の換算の表'],
+  ['app/03-thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
+  ['app/06-text-view.ts', '4 * 1024 * 1024', '文字コードの推定に使う先頭の長さ'],
+  ['app/06-text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
+  ['app/06-text-view.ts', 'text.length <= 256 * 1024', '一度に入れるか分けて入れるかの境目'],
+  ['app/15-file-info.ts', 'bytes < 1024 * 1024', '大きさの表示の単位'],
+  ['app/15-file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
+  ['app/15-file-info.ts', '256 * 1024', '先頭だけ読む長さ'],
+  ['app/18-status-bar.ts', '256 * 1024', '先頭だけ読む長さ'],
+  ['app/27-landxml-draw.ts', 'K_MAX = 1e7', '拡大率の範囲'],
+  ['app/27-landxml-draw.ts', '8 * 1024 * 1024', '流し読みで画面に順番を返す間隔'],
+  ['app/28-jpr.ts', '30161', 'EPSG の番号'],
+  ['cad-engine/08-jww.ts', 's < 1000000', '縮尺の値の確かめ'],
+  ['office-core/02-numfmt.ts', 'ms >= 86400000', '1 日のミリ秒'],
+  ['office-core/02-numfmt.ts', 'v > 2958465', 'Excel の日付の最大 (形式の決まり)'],
+  ['office-core/10-jtd.ts', 'Math.abs(n) < 1e6', '座標の値の確かめ'],
+  ['office-core/10-jtd.ts', 'Math.abs(n)>1e7', '座標の値の確かめ'],
+  ['office-core/10-jtd.ts', 'Math.abs(n)>1e8', '座標の値の確かめ'],
+  ['office-core/10-jtd.ts', 'k >= 65535', 'WMF の部品の番号の範囲 (形式の決まり)'],
+  ['office-core/11-jtdx.ts', 'Math.abs(s.pageStart) < 100000', '開始ページの値の確かめ'],
+  ['tiff/check-memory.ts', 'pixels / 1e6', '文言の単位 (百万画素)'],
+];
+
+// 上限らしい形: N * 1024、268435456、比較の相手の 5 桁以上の数、1e6 以上の指数の書き方、3 桁区切りの数
+const SUSPECT = /\b\d+\s*\*\s*1024\b|\b268435456\b|[<>]=?\s*\d{5,}\b|\b\d+(\.\d+)?e[6-9]\b|\b\d{1,3}(_\d{3})+\b/;
+
+function codeLines(file: string): string[] {
+  return fs.readFileSync(file, 'utf8').split('\n')
+    .map(l => /^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l.replace(/\s\/\/ .*$/, ''));
+}
+function sources(dir: string, out: string[] = []): string[] {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 'vendor') sources(p, out); }
+    else if (/\.ts$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+describe('src に上限のリテラルを残さない', () => {
+  const src = path.resolve('src');
+  test('台帳の外にある上限らしいリテラルは、許可の表にあるものだけ', () => {
+    const used = new Set<number>();
+    const left: string[] = [];
+    for (const f of sources(src)) {
+      const rel = path.relative(src, f).split(path.sep).join('/');
+      if (rel === 'common/limits.ts') continue;
+      codeLines(f).forEach((l, i) => {
+        if (!SUSPECT.test(l)) return;
+        const k = ALLOW.findIndex(([af, s]) => af === rel && (s === null || l.includes(s)));
+        if (k >= 0) used.add(k); else left.push(rel + ':' + (i + 1) + ': ' + l.trim().slice(0, 120));
+      });
+    }
+    expect(left).toEqual([]);
+    expect(ALLOW.filter((_, k) => !used.has(k)).map(a => a[0] + ' ' + a[1])).toEqual([]);   // もう要らない許可は消す
+  });
+});

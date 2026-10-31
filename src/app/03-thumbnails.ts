@@ -1,3 +1,4 @@
+import { OFFICE_THUMB_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { must } from './00-prelude';
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
@@ -506,7 +507,7 @@ export const TextThumb = {
 // 作った画像は File ごとに覚えておき、列数の変更で作り直さずに済むようにする。
 // =================================================================================================
 export const OfficeThumb = {
-  MAX_BYTES: 80 * 1024 * 1024,
+  MAX_BYTES: OFFICE_THUMB_FILE_BYTES,
   TIMEOUT_MS: 30000,
   XLSX_W: 640,               // Excel はこの大きさ (CSS px) で左上を描いてから縮める
   XLSX_H: 480,

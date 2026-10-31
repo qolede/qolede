@@ -7,6 +7,7 @@
 //   ・検索は画面ではなく読み取った中身を辿り、当たった所の枝を開いて印を付ける (閉じた枝は Ctrl+F では見つからないため)。
 //   ・読み取れないときは parse が投げる。TextView が文字の表示に切り替えて理由を出す。
 // =================================================================================================
+import { DATA_TREE_BYTES, DATA_TREE_HITS, DATA_TREE_OPEN_ALL_ROWS, DATA_TREE_OPEN_FIRST_ROWS, DATA_TREE_VALUE_CHARS, DATA_TREE_WALK_NODES, DATA_TREE_YAML_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { loadAll } from 'js-yaml';
 
 /** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
@@ -68,12 +69,12 @@ const Xml = {
 
 export const DataTree = {
   CHUNK: 1000,              // 1 つの枝で一度に出す子の数
-  OPEN_ALL_MAX: 20000,      // 「すべて開く」で作る行の上限
+  OPEN_ALL_MAX: DATA_TREE_OPEN_ALL_ROWS,      // 「すべて開く」で作る行の上限
   SMALL: 400,               // これより節が少なければ最初からすべて開く
-  WALK_MAX: 300000,         // 検索で辿る節の上限 (YAML の別名で膨らむもの対策)
-  OPEN_FIRST_MAX: 2000,     // 【追加 0.407】最初に上の段の枝を開くとき、作る行の上限
-  HIT_MAX: 5000,
-  LIMIT: <Record<Fmt, number>>{ json: 20 * 1024 * 1024, ndjson: 20 * 1024 * 1024, xml: 20 * 1024 * 1024, yaml: 5 * 1024 * 1024 },
+  WALK_MAX: DATA_TREE_WALK_NODES,         // 検索で辿る節の上限 (YAML の別名で膨らむもの対策)
+  OPEN_FIRST_MAX: DATA_TREE_OPEN_FIRST_ROWS,     // 【追加 0.407】最初に上の段の枝を開くとき、作る行の上限
+  HIT_MAX: DATA_TREE_HITS,
+  LIMIT: <Record<Fmt, number>>{ json: DATA_TREE_BYTES, ndjson: DATA_TREE_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES },
   cur: null as Parsed | null,
   host: null as HTMLElement | null,
   body: null as HTMLElement | null,
@@ -272,7 +273,7 @@ export const DataTree = {
   span(cls: string, t: string) {
     const s = document.createElement('span');
     s.className = cls;
-    s.textContent = t.length > 20000 ? t.slice(0, 20000) + ' …(全 ' + t.length.toLocaleString() + ' 文字)' : t;
+    s.textContent = t.length > DATA_TREE_VALUE_CHARS ? t.slice(0, DATA_TREE_VALUE_CHARS) + ' …(全 ' + t.length.toLocaleString() + ' 文字)' : t;
     return s;
   },
   valueSpans(v: unknown): HTMLElement[] {

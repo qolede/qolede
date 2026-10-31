@@ -7,6 +7,7 @@
 //     インターネットに繋がっているときだけ (繋がっていなければ「表示できません」)。背景の地図の画像だけを地理院から読む。
 //   ・どれもネットには繋がず (地図の背景の画像を除く)、部品は増やさない。中身は textContent と属性で作る。
 // =================================================================================================
+import { LANDXML_MAP_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
@@ -408,7 +409,7 @@ export class Gl3d {
 
 // ---- 国土地理院の地図への重ね描き ----
 const R_MERC = 6378137;
-const MAP_CG_MAX = 20000;   // 【追加 0.506】地図に載せる座標点の上限 (これを超えたら間引く。Leaflet の部品を点の数だけ作るため)
+const MAP_CG_MAX = LANDXML_MAP_POINTS;   // 【追加 0.506】地図に載せる座標点の上限 (これを超えたら間引く。Leaflet の部品を点の数だけ作るため)
 const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
 const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
 

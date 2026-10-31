@@ -1,3 +1,4 @@
+import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------
@@ -269,7 +270,7 @@ export const Jtd = (() => {
       const blocks = paragraphs(parse(wrapped));
       boxes.push({ index: boxes.length, truncated: end < declaredEnd, blocks });
       p = Math.max(end, p + 12);
-      if (boxes.length > 100000) break;
+      if (boxes.length > JTD_LAYOUT_BOXES) break;
     }
     return boxes;
   }
@@ -316,7 +317,7 @@ export const Jtd = (() => {
       }
       p += size;
     }
-    if (!sawScan || !width || !height || width * height > 40000000) return null;
+    if (!sawScan || !width || !height || width * height > JTD_IMAGE_PIXELS) return null;
     return { width, height, data: b.slice(start, end) };
   }
   // 【追加 0.262】\x03EmbeddedPress に直接入っているビットマップ (DIB)。一太郎文書ファイル解析フォルダの
@@ -352,7 +353,7 @@ export const Jtd = (() => {
     };
     while (p + 8 <= b.length) {
       const size = u(p), type = u(p + 4);
-      if (size < 8 || size % 4 || p + size > b.length || ++count > 200000) return null;
+      if (size < 8 || size % 4 || p + size > b.length || ++count > JTD_SNAPSHOT_RECORDS) return null;
       if (type === 155 && size >= 12 + 28 + 2) font = nameAt(p + 40, p + size) || font;
       else if (type === 148 && size >= 32 && u(p + 28)) {
         const at = p + 16 + u(p + 28) + 28;
@@ -361,7 +362,7 @@ export const Jtd = (() => {
       if (type === 199 && size >= 92) {
         const q = p + 28, data = u(p + 24);
         const w = v.getInt32(q + 16, true), h = v.getInt32(q + 20, true), stride = u(q + 24), bits = u(q + 32), po = u(q + 44), px = u(q + 48);
-        if (w > 0 && h > 0 && w * h <= 40000000 && (bits === 8 || bits === 24 || bits === 32) && 28 + data === size && px + stride * h === data &&
+        if (w > 0 && h > 0 && w * h <= JTD_IMAGE_PIXELS && (bits === 8 || bits === 24 || bits === 32) && 28 + data === size && px + stride * h === data &&
             stride >= Math.ceil(w * bits / 8) && (bits !== 8 || (po + 1024 <= px))) {
           // BMP にする (高さを負にして「上から下」、1 行は 4 バイトの倍数にそろえる)
           const row = Math.ceil(w * bits / 32) * 4, pal = bits === 8 ? 1024 : 0;
@@ -413,7 +414,7 @@ export const Jtd = (() => {
     const v = new DataView(b.buffer, b.byteOffset, b.length), u = (p: number) => v.getUint32(p, true), I = (p: number) => v.getInt32(p, true);
     const W = u(72), H = u(76);
     // 【変更 0.290】上限を 20000 から 100000 にした (見本の文書A.jtd の図は幅 30203 で、描かずに文字の一覧になっていた。round28)
-    if (!(W > 0 && H > 0 && W <= 100000 && H <= 100000)) return null;
+    if (!(W > 0 && H > 0 && W <= JTD_DRAW_SIDE && H <= JTD_DRAW_SIDE)) return null;
     const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
     const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
     const penHex = (c: number) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
@@ -540,7 +541,7 @@ export const Jtd = (() => {
     const hs = v.getUint32(32, true), w = v.getInt32(36, true), hh = v.getInt32(40, true);
     const planes = v.getUint16(44, true), bits = v.getUint16(46, true), comp = v.getUint32(48, true), used = v.getUint32(64, true);
     const h = Math.abs(hh);
-    if (hs !== 40 || planes !== 1 || w <= 0 || !h || w * h > 40000000) return null;
+    if (hs !== 40 || planes !== 1 || w <= 0 || !h || w * h > JTD_IMAGE_PIXELS) return null;
     if (![1, 4, 8, 16, 24, 32].includes(bits) || !(comp === 0 || (comp === 3 && (bits === 16 || bits === 32)))) return null;
     const colors = bits <= 8 ? (used && used <= 1 << bits ? used : 1 << bits) : 0;
     const start = 72 + (comp === 3 ? 12 : 0) + colors * 4;
@@ -602,7 +603,7 @@ export const Jtd = (() => {
           const w = v.getUint16(p + 4, true), hh = v.getUint16(p + 6, true);
           if (!w || !hh || v.getUint16(p, true) + w > width || v.getUint16(p + 2, true) + hh > height) return null;
           total += w * hh;
-          if (total > 40000000) return null;
+          if (total > JTD_IMAGE_PIXELS) return null;
           const packed = b[p + 8];
           p += 9;
           if (packed & 128) p += 3 * (2 ** ((packed & 7) + 1));
@@ -615,7 +616,7 @@ export const Jtd = (() => {
       if (!ended || !frames) return null;
       mime = 'image/gif';
     } else return null;
-    if (!width || !height || width * height > 40000000) return null;
+    if (!width || !height || width * height > JTD_IMAGE_PIXELS) return null;
     return { width, height, mime, data: b.slice(start, end) };
   }
   // 【追加 0.254】画像と本文の参照を結び付ける (jtd.js の linkImageAnchors を移した。OpenJTD の rjtd-model の
@@ -626,7 +627,7 @@ export const Jtd = (() => {
     if (!info || !frame || info.length < 16 || frame.length < 16) return;
     const iv = new DataView(info.buffer, info.byteOffset, info.length), fv = new DataView(frame.buffer, frame.byteOffset, frame.length);
     const count = iv.getUint32(0, true), frames = fv.getUint16(14, false);
-    if (count > 10000 || frame.length !== 16 + frames * 60) return;
+    if (count > JTD_FRAMES || frame.length !== 16 + frames * 60) return;
     const frameRecords: { r: number; ref: number }[] = [];
     for (let i = 0; i < frames; i++) {
       const r = 16 + i * 60;
@@ -674,14 +675,14 @@ export const Jtd = (() => {
   const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
   const bytes = (x: Uint8Array | ArrayBuffer) => x instanceof Uint8Array ? x : new Uint8Array(x);
   function parseEmbeddedPress(input: Uint8Array | ArrayBuffer): JtdVector | null {
-    const b=bytes(input);if(b.length<218 || b.length>4*1024*1024 || !match(b,0,'METAFILE'))return null;
+    const b=bytes(input);if(b.length<218 || b.length>METAFILE_EMF_WRAP_BYTES || !match(b,0,'METAFILE'))return null;
     const v=new DataView(b.buffer,b.byteOffset,b.length),u=(p: number)=>v.getUint32(p,true);
     if(v.getUint16(48,true)!==1 || v.getUint16(50,true)!==9 || v.getUint16(70,true)!==0x626 ||
        v.getUint16(72,true)!==15 || !match(b,76,'WMFC') || u(80)!==1 || u(84)!==0x10000 ||
        u(94)!==1 || u(102)!==0)return null;
     const start=110,length=u(106),end=start+length;
     if(length<108 || end>b.length || u(98)!==length || 66+u(66)*2!==end)return null;
-    return emfSvg(b,start,length,10000,false);
+    return emfSvg(b,start,length,EMF_RECORDS_JTD,false);
   }
   // 【追加 0.405】EMF そのもの (b の start から length バイト) を SVG にする。0.404 までは parseEmbeddedPress の中にあったものを、
   // 書き方を変えずに切り出した (RTF の \emfblip の図にも使う)。maxRecords: 命令の数の上限。
@@ -695,7 +696,7 @@ export const Jtd = (() => {
     const headerSize=U(4),recordCount=U(52);
     if(headerSize<88 || headerSize>length || recordCount<2 || recordCount>maxRecords)return null;
     const bounds=[I(8),I(12),I(16),I(20)],width=bounds[2]-bounds[0]+1,height=bounds[3]-bounds[1]+1;
-    if(width<=0 || height<=0 || width*height>40000000)return null;
+    if(width<=0 || height<=0 || width*height>JTD_IMAGE_PIXELS)return null;
     const frame=[I(24),I(28),I(32),I(36)],objects=new Map<number, any>(),stack: any[]=[],parts: string[]=[],texts: string[]=[],unsupported=new Set<number>();
     const identity=()=>[1,0,0,1,0,0];
     const mul=(a: number[],c: number[])=>[a[0]*c[0]+a[2]*c[1],a[1]*c[0]+a[3]*c[1],a[0]*c[2]+a[2]*c[3],a[1]*c[2]+a[3]*c[3],a[0]*c[4]+a[2]*c[5]+a[4],a[1]*c[4]+a[3]*c[5]+a[5]];
@@ -743,19 +744,19 @@ export const Jtd = (() => {
       else if(type===22){if(!need(12))return null;state.align=U(p+8);}
       else if(type===24){if(!need(12))return null;state.textColor=color(U(p+8));}
       else if(type===86){
-        if(!need(28))return null;const n=U(p+24);if(n<2||n>10000||28+n*4>size)return null;
+        if(!need(28))return null;const n=U(p+24);if(n<2||n>EMF_POLY_ITEMS||28+n*4>size)return null;
         const points=Array.from({length:n},(_,i)=>`${ev.getInt16(p+28+i*4,true)},${ev.getInt16(p+30+i*4,true)}`).join(' ');
         parts.push(`<polygon points="${points}" ${transform()} fill="${state.brush}" fill-rule="${state.fillRule}" stroke="${state.pen}" stroke-width="${state.penWidth}" stroke-linejoin="round"/>`);
-      }else if(more && (type===84) && need(76) && !(U(p+52)&16) && state.font && U(p+44)>0 && U(p+44)<=10000 && U(p+48)>=76 && U(p+48)+U(p+44)*2<=size){
+      }else if(more && (type===84) && need(76) && !(U(p+52)&16) && state.font && U(p+44)>0 && U(p+44)<=EMF_POLY_ITEMS && U(p+48)>=76 && U(p+48)+U(p+44)*2<=size){
         // 【追加 0.405】RTF の EMF の文字: 揃え (左・中・右、上・基準線) は TextAlign のとおり。字間 (dx) は使わない
         const n=U(p+44),offset=U(p+48),text=new TextDecoder('utf-16le').decode(b.subarray(start+p+offset,start+p+offset+n*2));texts.push(text);
         const font=state.font,al=state.align,anchor=(al&6)===6?'middle':((al&6)===2?'end':'start'),base=(al&24)===24?'alphabetic':((al&8)?'text-after-edge':'text-before-edge');
-        const fh=font.height>0&&font.height<=100000?font.height:12;
+        const fh=font.height>0&&font.height<=EMF_FONT_HEIGHT?font.height:12;
         parts.push(`<text ${transform()} x="${I(p+36)}" y="${I(p+40)}" text-anchor="${anchor}" dominant-baseline="${base}" font-family="${esc(font.name)}, sans-serif" font-size="${fh}" font-weight="${Math.max(100,Math.min(900,font.weight||400))}" font-style="${font.italic?'italic':'normal'}" fill="${state.textColor}" xml:space="preserve">${esc(text)}</text>`);
       }else if(more && [85,87,88,89,91,90].includes(type) && need(28)){
         // 【追加 0.405】RTF の EMF: ベジエ (85・88)・折れ線 (87・89)・複数の多角形 (91)・複数の折れ線 (90)。座標は 16 ビット
         const poly=type===91||type===90,np=poly?U(p+24):1,n=U(p+(poly?28:24)),q0=p+(poly?32+np*4:28);
-        if(n>0&&n<=100000&&np>0&&np<=10000&&q0-p+n*4<=size){
+        if(n>0&&n<=EMF_POLY_POINTS&&np>0&&np<=EMF_POLY_ITEMS&&q0-p+n*4<=size){
           const pt=(i: number)=>`${ev.getInt16(q0+i*4,true)},${ev.getInt16(q0+i*4+2,true)}`;
           let d='';
           if(type===85||type===88){
@@ -786,13 +787,13 @@ export const Jtd = (() => {
         objects.set(U(p+8),{kind:'pen',color:(U(p+12)&15)===5?'none':color(U(p+24)),width:I(p+16)});
       }else if(type===84){
         if(!need(76))return null;const n=U(p+44),offset=U(p+48),flags=U(p+52),dx=U(p+72);
-        if(n>10000||offset<76||offset+n*2>size || (dx && (dx<76||dx+n*4>size)))return null;
+        if(n>EMF_POLY_ITEMS||offset<76||offset+n*2>size || (dx && (dx<76||dx+n*4>size)))return null;
         // Glyph indices are not Unicode. Do not manufacture readable text from them.
         if(flags&16){unsupported.add(type);p+=size;continue;}
         const text=new TextDecoder('utf-16le').decode(b.subarray(start+p+offset,start+p+offset+n*2));texts.push(text);
         if(flags!==0 || state.align!==24 || !state.font || U(p+24)!==2){unsupported.add(type);p+=size;continue;}
         let x=I(p+36);const xs: number[]=[];for(let i=0;i<n;i++){xs.push(x);if(dx)x+=I(p+dx+i*4);}
-        const font=state.font;if(font.height<=0||font.height>100000)return null;
+        const font=state.font;if(font.height<=0||font.height>EMF_FONT_HEIGHT)return null;
         parts.push(`<text ${transform()} x="${dx?xs.join(' '):I(p+36)}" y="${I(p+40)}" font-family="${esc(font.name)}, sans-serif" font-size="${font.height}" font-weight="${Math.max(100,Math.min(900,font.weight))}" font-style="${font.italic?'italic':'normal'}" fill="${state.textColor}" xml:space="preserve">${esc(text)}</text>`);
       }else if(type===76){
         // DSTCOPY touches no pixels; EMF+ fallback uses it for its bounds.
@@ -815,13 +816,13 @@ export const Jtd = (() => {
   // 読めない命令は描かずに数える。WMFC (EMF を包んだもの) は parseEmbeddedPress が読むので、ここでは null
   function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const b = bytes(input);
-    if (b.length < 72 || b.length > 64 * 1024 * 1024 || !match(b, 0, 'METAFILE')) return null;
+    if (b.length < 72 || b.length > METAFILE_WMF_WRAP_BYTES || !match(b, 0, 'METAFILE')) return null;
     const v = new DataView(b.buffer, b.byteOffset, b.length);
     const u16 = (p: number) => v.getUint16(p, true), i16 = (p: number) => v.getInt16(p, true), u32 = (p: number) => v.getUint32(p, true);
     if (u16(48) !== 1 || u16(50) !== 9) return null;
     if (u16(70) === 0x626 && match(b, 76, 'WMFC')) return null;
     const extW = u32(36), extH = u32(40);
-    if (!(extW > 0 && extH > 0 && extW <= 300000 && extH <= 300000)) return null;
+    if (!(extW > 0 && extH > 0 && extW <= WMF_EXTENT && extH <= WMF_EXTENT)) return null;
     const end = Math.min(b.length, 48 + u32(54) * 2);
     const parts: string[] = [], texts: string[] = [], unsupported = new Set<number>();
     const objs: any[] = [];   // WMF の物の表 (作ると空いているいちばん小さい番号に入る)
@@ -877,11 +878,11 @@ export const Jtd = (() => {
       if (o + 40 > lim) return null;
       const hs = u32(o), w = v.getInt32(o + 4, true), hh = v.getInt32(o + 8, true), bits = u16(o + 14), comp = u32(o + 16), sizeImage = u32(o + 20), used = u32(o + 32);
       const h = Math.abs(hh);
-      if (hs < 40 || hs > 124 || w <= 0 || !h || w * h > 40000000 || ![1, 4, 8, 16, 24, 32].includes(bits) || comp > 3) return null;
+      if (hs < 40 || hs > 124 || w <= 0 || !h || w * h > JTD_IMAGE_PIXELS || ![1, 4, 8, 16, 24, 32].includes(bits) || comp > 3) return null;
       const colors = bits <= 8 ? (used && used <= 1 << bits ? used : 1 << bits) : 0;
       const head = hs + (comp === 3 && hs === 40 ? 12 : 0) + colors * 4;
       const len = comp === 1 || comp === 2 ? sizeImage : Math.ceil(w * bits / 32) * 4 * h;
-      if (!len || o + head + len > lim || head + len > 24 * 1024 * 1024) return null;
+      if (!len || o + head + len > lim || head + len > WMF_DIB_BYTES) return null;
       const data = new Uint8Array(14 + head + len), dv = new DataView(data.buffer);
       data[0] = 0x42; data[1] = 0x4d;
       dv.setUint32(2, data.length, true);
@@ -954,9 +955,9 @@ export const Jtd = (() => {
     let p = 66, count = 0, eof = false, truncated = false;
     while (p + 6 <= end) {
       const size = u32(p) * 2, fn = u16(p + 4);
-      if (size < 6 || p + size > end || ++count > 2000000) return null;
+      if (size < 6 || p + size > end || ++count > WMF_RECORDS) return null;
       // 【追加 0.276】描く物は 20 万個まで。超えたらそこまでを出す (手元の WMF は多くて 1 万 7 千命令。コードレビュー_0275 の 3)
-      if (parts.length >= 200000) { truncated = true; break; }
+      if (parts.length >= WMF_SVG_PARTS) { truncated = true; break; }
       const q = p + 6;   // 引数の先頭 (WMF の引数は多くが後ろから並ぶ)
       const need = (n: number) => size >= 6 + n;
       if (fn === 0) { eof = true; break; }

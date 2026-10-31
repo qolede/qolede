@@ -1,3 +1,4 @@
+import { RECORD_TABLE_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
 import type { FileRec } from './02-file-rec';
@@ -21,7 +22,7 @@ import { StatusBar } from './18-status-bar';
 //           空だけの列は出さない。要領が違っても定義を書き足さずに追従できる。
 //   ・行をクリックすると、そのファイルを開く。
 // =================================================================================================
-export const RECORD_TABLE_MAX_ROWS = 500;   // 描画コスト対策。超えたら件数を明示して打ち切る
+export const RECORD_TABLE_MAX_ROWS = RECORD_TABLE_ROWS;   // 描画コスト対策。超えたら件数を明示して打ち切る
 
 // 【追加 0.332】型。一覧の 1 行 (f: ファイル、i: AppState.files の添字)
 interface RecRow { f: FileRec; i: number; }

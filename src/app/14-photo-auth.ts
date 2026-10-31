@@ -1,5 +1,6 @@
 // 【追加 0.450】工事写真の信憑性確認・改ざん検知 (PhotoAuth)。写真 1 枚を調べる。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { PHOTO_AUTH_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from './02-file-rec';
@@ -39,7 +40,7 @@ interface JpegApp { m: number; seg: Uint8Array; }
 // 行わず、写真に書かれたソフト名を出すだけにした。
 // =================================================================================================
 export const PhotoAuth = {
-  MAX_BYTES: 200 * 1024 * 1024,
+  MAX_BYTES: PHOTO_AUTH_BYTES,
   cache: new WeakMap<Blob, AuthResult>(),
   pending: new WeakMap<Blob, Promise<AuthResult>>(),   // 【追加 0.219】調べている最中の写真 (同じ写真を二重に読まない)
   LABEL: <Record<string, string>>{ ok: 'OK', ng: 'NG', 'ng-img': 'NG(画像)', 'ng-date': 'NG(撮影日時)', partial: '一部未照合', none: '対象外', error: '読めません' },

@@ -1,3 +1,4 @@
+import { OOXML_LIB_IMPORT_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from './00-prelude';
 import { whenParsed } from '../common/dom-parsed';
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
@@ -102,7 +103,7 @@ export const OoxmlLib = {
       f.s = '';
       return u;
     } else {
-      if (depth > 64) throw new Error('ライブラリの部品の参照が深すぎます: ' + name);
+      if (depth > OOXML_LIB_IMPORT_DEPTH) throw new Error('ライブラリの部品の参照が深すぎます: ' + name);
       // 【追加 0.391】import() で読む部品は、その import() が動いたときに Blob URL を作る。0.89 から
       // 「A が B を import() し、B が A を import する」輪があり、先に作ろうとすると終わらない (参照が深すぎる)。
       (self as any).QdOoxmlUrl ??= (n: string) => OoxmlLib.url(n);

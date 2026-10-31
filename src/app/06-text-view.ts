@@ -1,3 +1,4 @@
+import { MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
@@ -26,7 +27,7 @@ import { OfficeView } from './06-office-view';
 // =================================================================================================
 const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
-  LIMIT: 50 * 1024 * 1024,
+  LIMIT: TEXT_FILE_BYTES,
   ENCODINGS: <[string, string][]>[['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
     ['utf-16le', 'UTF-16LE'], ['utf-16be', 'UTF-16BE']],
   wrap: true,
@@ -40,7 +41,7 @@ const TextView_ = {
   isPts: false,          // 【追加 0.503】csv・txt などが点の並び (x y z) なら「点群」も
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
   ext: '',
-  MD_LIMIT: 5 * 1024 * 1024,
+  MD_LIMIT: MARKDOWN_BYTES,
   active: false,
   file: null as File | null,
   bytes: null as Uint8Array | null,

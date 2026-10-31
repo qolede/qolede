@@ -10,6 +10,7 @@
 //   ・座標は LandXML の「北 東 高さ」の順で、画面では 東 を右、北 を上にする。緩和曲線は交点 (PI) を通る
 //     2 次曲線で近い形に略して描く (厳密な形ではない)。
 // =================================================================================================
+import { LANDXML_GRID_LINES, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './24-data-tree';
 import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
 import type { GlTin, Scene, SceneLine } from './29-landxml-gl';
@@ -35,7 +36,7 @@ type Tab = 'plan' | 'd3' | 'map' | 'prof' | 'sect';
 const NS = 'http://www.w3.org/2000/svg';
 const K_MIN = 1e-9, K_MAX = 1e7;   // 拡大率の範囲 (1 m あたりの画素)。【追加 0.506】上の限りは、目盛りの間隔が座標の桁に埋もれないように
 const CG_DOTS = 5000;              // 【追加 0.506】座標点がこれより多いときは、1 点ごとの部品にせず 1 本の path で描く
-const GRID_MAX = 300;              // 【追加 0.506】目盛りの線の数の上限
+const GRID_MAX = LANDXML_GRID_LINES;              // 【追加 0.506】目盛りの線の数の上限
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element, name: string) => kids(el, name)[0] || null;
 const all = (el: Element | Document, name: string) => Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
@@ -235,7 +236,7 @@ const Read = {
       tinPts += ps.length; tinFaces += fs.length;
       surfPts.push(ps); faces.push(fs);
     }
-    const TIN_MAX = 300000;
+    const TIN_MAX = LANDXML_TIN_EDGE_POINTS;
     // 【変更 0.506】点が多いときは辺の線だけを省く。0.503 までは面そのものを描かず、20 MB より小さい文書 (流し読みに回らない) で 30 万点を超えると面が消えた
     const drawTin = tinPts > 0 && tinPts <= TIN_MAX, hasTin = tinPts > 0;
     if (tinPts > TIN_MAX) notes.push('面の点が多い (' + tinPts.toLocaleString() + ' 点) ので、面の三角形の辺は描いていません');
@@ -262,12 +263,12 @@ const Read = {
             const pa = idx.get(a), pb = idx.get(b);
             if (!pa || !pb) continue;
             parts.push('M' + (pa[0] - org[0]).toFixed(2) + ' ' + (-(pa[1] - org[1])).toFixed(2) + 'L' + (pb[0] - org[0]).toFixed(2) + ' ' + (-(pb[1] - org[1])).toFixed(2));
-            if (parts.length >= 120000) break;
+            if (parts.length >= LANDXML_TIN_EDGES) break;
           }
-          if (parts.length >= 120000) break;
+          if (parts.length >= LANDXML_TIN_EDGES) break;
         }
       });
-      if (parts.length >= 120000) notes.push('三角形が多いので、辺は先頭の 12 万本だけ描いています');
+      if (parts.length >= LANDXML_TIN_EDGES) notes.push('三角形が多いので、辺は先頭の 12 万本だけ描いています');
       tin = parts.join('');
     }
     // 小さな面は、ここで WebGL 用の頂点・三角形にもする (大きな面は流し読みで作る)。高さは最低を 0 にする

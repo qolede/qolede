@@ -1,3 +1,4 @@
+import { SHEET_COLS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { EMU_PER_PX, fontStack, h, ptToPx } from './00-prelude';
 import { colName, safeFormat } from './03-xlsx';
 import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
@@ -106,7 +107,7 @@ export class SheetView {
     const colInfo = new Map<number, XlCol>();
     for (const c of sh.cols) {
       // 【修正 0.185】min が 0 以下 (負の数) だと上の打ち切りが効かず、何兆回も回った
-      for (let k = Math.max(1, c.min); k <= c.max && k <= 16384; k++) {
+      for (let k = Math.max(1, c.min); k <= c.max && k <= SHEET_COLS; k++) {
         if (k > 2048 && c.max - c.min > 4096) break;   // 「全列」指定は先頭だけ見れば足りる
         colInfo.set(k, c);
       }
@@ -148,7 +149,7 @@ export class SheetView {
     maxC = Math.min(maxC, 1024);
     // 【修正 0.185】行も Excel の最大 (1,048,576 行) で抑える。0.184 は行番号や結合の範囲に
     // とても大きな値 (例: r="2000000000") が書かれていると、その数だけ行を並べようとして固まった。
-    maxR = Math.min(maxR, 1048576);
+    maxR = Math.min(maxR, SHEET_ROWS);
     this.maxR = maxR;
     this.maxC = maxC;
     // 見える行・列と、その位置 (px)
@@ -189,7 +190,7 @@ export class SheetView {
     const K = (r: number, c: number) => r * 16385 + c;
     this.K = K;
     for (const m of sh.merges) {
-      if (m.r2 - m.r1 > 100000 || m.c2 - m.c1 > 2000) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
+      if (m.r2 - m.r1 > SHEET_MERGE_ROWS || m.c2 - m.c1 > SHEET_MERGE_COLS) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
       const rs = vr.filter(r => r >= m.r1 && r <= m.r2), cs = vc.filter(c => c >= m.c1 && c <= Math.min(m.c2, maxC));
       if (!rs.length || !cs.length) continue;
       this.mergeAt.set(K(rs[0], cs[0]), { rs: rs.length, cs: cs.length, m, r0: rs[0], c0: cs[0], rl: rs[rs.length - 1], cl: cs[cs.length - 1] });

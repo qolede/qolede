@@ -1,3 +1,4 @@
+import { SHEET_COLS, SHEET_LINKS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './00-prelude';
 import { NumFmt } from './02-numfmt';
 import { defaultXf } from './03-xlsx';
@@ -237,7 +238,7 @@ export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontOb
     return x;
   };
   const put = (r: number, c: number, v: XlCell['v'], t: string, s: number, rich?: XlRun[] | null) => {
-    if (c > 16384) return;
+    if (c > SHEET_COLS) return;
     rowOf(r + 1).cells.set(c + 1, { v, t, s, rich: rich || null });
   };
   const richOf = (e: BiffSst | undefined) => {
@@ -275,7 +276,7 @@ export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontOb
           break;
         }
         case 0x007D:                                                // COLINFO
-          sh.cols.push({ min: dv.getUint16(0, true) + 1, max: Math.min(16384, dv.getUint16(2, true) + 1),
+          sh.cols.push({ min: dv.getUint16(0, true) + 1, max: Math.min(SHEET_COLS, dv.getUint16(2, true) + 1),
             width: dv.getUint16(4, true) / 256, hidden: !!(dv.getUint16(8, true) & 1), s: dv.getUint16(6, true) });
           break;
         case 0x0055: sh.baseColW = dv.getUint16(0, true); break;                  // DEFCOLWIDTH
@@ -379,6 +380,6 @@ export function readBiffLink(d: Uint8Array, sh: XlSheet) {
     }
   }
   url = safeUrl(url ? url.replace(/\0+$/, '') : null);
-  if (!url || sh.links.size > 200000) return;
+  if (!url || sh.links.size > SHEET_LINKS) return;
   for (let r = r1; r <= Math.min(r2, r1 + 1000); r++) for (let c = c1; c <= Math.min(c2, c1 + 100); c++) sh.links.set(r + ',' + c, url);
 }
