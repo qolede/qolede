@@ -5,6 +5,7 @@
 //   ・インターネットに繋がっているときだけ背景の地図が出る (点は繋がっていなくても描ける)。ネットへ出るのは地図の画像の取得だけ。
 //   ・色は PointView の色の付け方 (RGB・高さ・強度・分類) に合わせる。図は textContent と属性で作る。
 // =================================================================================================
+import { POINT_MAP_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
 import * as L from 'leaflet';
 import { TILES, ATTR, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
@@ -14,7 +15,7 @@ export type PointColor = 'rgb' | 'height' | 'inten' | 'class';
 const R = 6378137;
 const mercX = (lon: number) => R * lon * Math.PI / 180;
 const mercY = (lat: number) => R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
-export const MAP_MAX_POINTS = 300000;
+export const MAP_MAX_POINTS = POINT_MAP_POINTS;
 
 const RAMP: number[][] = [[43, 64, 191], [26, 179, 191], [115, 217, 77], [250, 217, 51], [230, 51, 38]];
 const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77], 7: [242, 77, 204], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 17: [242, 204, 51] };

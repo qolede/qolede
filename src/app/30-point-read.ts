@@ -9,6 +9,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
+import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
 import lazGlue from '../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
 
@@ -34,7 +35,7 @@ export interface ReadOpts {
 type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'e57' | 'text';
 interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
 
-export const POINT_CAP = 5_000_000;
+export const POINT_CAP = POINT_CLOUD_POINTS;
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 
@@ -208,7 +209,7 @@ function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
   const rgb = POINT_RGB_AT[h.pdrf];
   if (rgb === undefined) return 1;
   const dv = new DataView(buf);
-  const n = Math.min(Math.floor(buf.byteLength / h.recLen), 20000);
+  const n = Math.min(Math.floor(buf.byteLength / h.recLen), LAS_COLOR_PROBE_POINTS);
   let m = 0;
   for (let i = 0; i < n; i++) {
     const o = i * h.recLen + rgb;
@@ -233,7 +234,7 @@ async function readLas(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
   const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
   const h = lasHeader(head, file.size);
   if (!h.count) throw new Error('点がありません');
-  const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * 20000)).arrayBuffer();
+  const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * LAS_COLOR_PROBE_POINTS)).arrayBuffer();
   const shift = colScaleOf(first, h);
   const sp = new Sampler(o.cap, h.count, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
   const sink = new ColShift(sp, shift);
@@ -284,7 +285,7 @@ function loadLazPerf(): Promise<LazPerfMod> {
 }
 // 【追加 0.515】点のレコードを一度に置くバイト列の上限。点数もレコード長もファイルの値なので、積を確かめてから確保する。
 // 上限 500 万点でも、1 点 200 バイトまでは収まる (レコード長そのものは追加の項目があるので絞らない)
-const LAS_BLOCK_MAX_BYTES = 1_000_000_000;
+const LAS_BLOCK_MAX_BYTES = LAS_BLOCK_BYTES;
 function lasBlockBytes(n: number, recLen: number): number {
   const bytes = n * recLen;
   if (bytes > LAS_BLOCK_MAX_BYTES) throw new Error('点のレコードが大きすぎます (' + n.toLocaleString() + ' 点 × ' + recLen.toLocaleString() + ' バイト)');
@@ -300,7 +301,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   const pages: [number, number][] = [[rootOff, rootSize]];
   for (let q = 0; q < pages.length; q++) {
     if (!o.alive()) return null;
-    if (pages.length > 100000) throw new Error('COPC の階層が大きすぎます');
+    if (pages.length > COPC_HIERARCHY_PAGES) throw new Error('COPC の階層が大きすぎます');
     const [off, size] = pages[q];
     const b = new DataView(await file.slice(off, off + size).arrayBuffer());
     for (let i = 0; i + 32 <= b.byteLength; i += 32) {
@@ -352,7 +353,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   if (ps) ps.cs = lasCs(head, h.vlrs);
   return ps;
 }
-export const LAZ_MAX_BYTES = 1_500_000_000;
+export const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
 async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
   const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
   const h = lasHeader(head, file.size);
@@ -380,7 +381,7 @@ async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     const hh: LasHeader = { ...h, recLen, pdrf: z.getPointFormat() & 0x3f };
     dest = lp._malloc(recLen);
     // 色の枠 (8 ビットか 16 ビットか) は、先頭の 2 万点で見分ける
-    const probe = Math.min(count, 20000);
+    const probe = Math.min(count, LAS_COLOR_PROBE_POINTS);
     const sample = new Uint8Array(lasBlockBytes(probe, recLen));
     for (let i = 0; i < probe; i++) { z.getPoint(dest); sample.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
     z.delete(); z = new lp.LASZip(); z.open(ptr, file.size);
@@ -597,8 +598,8 @@ async function readPly(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
 
 // ---- PCD ----
 // 【追加 0.515】展開後の大きさはファイルの値なので、確保の前に確かめる。LZF は 3 バイトの指示で最大 264 バイトにしかならない (88 倍)
-const PCD_UNPACKED_MAX_BYTES = 1_000_000_000;
-const LZF_MAX_RATIO = 88;
+const PCD_UNPACKED_MAX_BYTES = PCD_UNPACKED_BYTES;
+const LZF_MAX_RATIO = PCD_LZF_RATIO;
 function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
   if (outLen > PCD_UNPACKED_MAX_BYTES) throw new Error('圧縮された PCD が大きすぎます (展開後 ' + Math.round(outLen / 1048576).toLocaleString() + ' MB)');
   if (outLen > src.length * LZF_MAX_RATIO) throw new Error('PCD の圧縮が壊れています');
@@ -697,7 +698,7 @@ async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     }
   };
   if (data === 'binary_compressed') {
-    if (bodyLen > 1_000_000_000) throw new Error('圧縮された PCD が大きすぎます');
+    if (bodyLen > PCD_COMPRESSED_BYTES) throw new Error('圧縮された PCD が大きすぎます');
     const all = new Uint8Array(await file.slice(bodyAt, file.size).arrayBuffer());
     const dv0 = new DataView(all.buffer, all.byteOffset, all.byteLength);
     const cs = dv0.getUint32(0, true), us = dv0.getUint32(4, true);
@@ -935,7 +936,7 @@ async function readE57(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
   const hd = new DataView(await file.slice(0, 48).arrayBuffer());
   if (hd.byteLength < 48 || String.fromCharCode(...new Uint8Array(hd.buffer, 0, 8)) !== 'ASTM-E57') throw new Error('E57 ファイルではありません (先頭が ASTM-E57 ではない)');
   const xmlOff = Number(hd.getBigUint64(24, true)), xmlLen = Number(hd.getBigUint64(32, true));
-  if (xmlLen > 64 * 1024 * 1024) throw new Error('E57 の XML が大きすぎます');
+  if (xmlLen > E57_XML_BYTES) throw new Error('E57 の XML が大きすぎます');
   const xml = new TextDecoder('utf-8').decode(await e57Read(file, e57Logical(xmlOff), xmlLen));
   const scans = e57Scans(xml);
   let total = 0;

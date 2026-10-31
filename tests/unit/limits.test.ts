@@ -7,7 +7,7 @@ import * as L from '../../src/common/limits';
 const MB = 1024 * 1024;
 
 describe('台帳の値', () => {
-  test('主な上限は 0.508 までの値のまま', () => {
+  test('主な上限は台帳に移す前の値のまま', () => {
     expect(L.OFFICE_FILE_BYTES).toBe(300 * MB);
     expect(L.OFFICE_PART_BYTES).toBe(256 * MB);
     expect(L.OFFICE_MEDIA_TOTAL_BYTES).toBe(512 * MB);
@@ -25,6 +25,16 @@ describe('台帳の値', () => {
     expect(L.TEXT_FILE_BYTES).toBe(50 * MB);
     expect(L.SHEET_ROWS).toBe(1048576);
     expect(L.SHEET_COLS).toBe(16384);
+    expect(L.POINT_CLOUD_POINTS).toBe(5000000);
+    expect(L.LAZ_FILE_BYTES).toBe(1500000000);
+    expect(L.LAS_BLOCK_BYTES).toBe(1000000000);
+    expect(L.PCD_UNPACKED_BYTES).toBe(1000000000);
+    expect(L.PCD_COMPRESSED_BYTES).toBe(1000000000);
+    expect(L.PCD_LZF_RATIO).toBe(88);
+    expect(L.COPC_HIERARCHY_PAGES).toBe(100000);
+    expect(L.LAS_COLOR_PROBE_POINTS).toBe(20000);
+    expect(L.E57_XML_BYTES).toBe(64 * MB);
+    expect(L.POINT_MAP_POINTS).toBe(300000);
   });
 });
 
@@ -48,7 +58,11 @@ describe('確保の前に弾くヘルパー', () => {
 // src に上限らしいリテラルが残っていないかを見る。残すものは下の表に理由と一緒に書く (上限でないもの・別の理由で動かさないもの)。
 // [ファイル (src からの位置), 行に含まれる文字 (省略でそのファイルの全部), 理由]
 const ALLOW: [string, string | null, string][] = [
-  ['app/30-point-read.ts', null, '0.515 の別の直し (PCD・COPC の上限) と衝突しないよう今回は触らない。POINT_CAP・LAZ_MAX_BYTES などは合流の後で台帳へ'],
+  ['app/30-point-read.ts', '64 * 1024 + 375', 'LAS の先頭だけ読む長さ'],
+  ['app/30-point-read.ts', '(4 * 1024 * 1024)', '少しずつ読む 1 回の長さ'],
+  ['app/30-point-read.ts', 'e57Read(file, pos, 4 * 1024 * 1024)', 'E57 を少しずつ読む 1 回の長さ'],
+  ['app/30-point-read.ts', 'val < 32767', 'GeoTIFF の EPSG の番号の範囲 (形式の決まり)'],
+  ['app/30-point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],
   ['app/01-cad-renderer.ts', '7: 1e6', '単位の換算の表'],
   ['app/03-thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/06-text-view.ts', '4 * 1024 * 1024', '文字コードの推定に使う先頭の長さ'],

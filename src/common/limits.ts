@@ -91,6 +91,18 @@ export const LANDXML_TIN_EDGES = 120000;             // 面の三角形の辺を
 export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
 export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
 
+// ---- 点群 ----
+export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
+export const LAZ_FILE_BYTES = 1_500_000_000;         // 展開して読む LAZ の大きさ
+export const LAS_BLOCK_BYTES = 1_000_000_000;        // COPC・LAZ の点のレコードを置く大きさ (点数 × レコード長)
+export const LAS_COLOR_PROBE_POINTS = 20000;         // 色の枠を見分けるために先に見る点の数
+export const COPC_HIERARCHY_PAGES = 100000;          // COPC の階層のページの数
+export const PCD_UNPACKED_BYTES = 1_000_000_000;     // 圧縮した PCD を展開した大きさ
+export const PCD_COMPRESSED_BYTES = 1_000_000_000;   // 圧縮した PCD の本体の大きさ
+export const PCD_LZF_RATIO = 88;                     // LZF で理屈の上ありえる展開の倍率
+export const E57_XML_BYTES = 64 * MB;                // E57 の XML の大きさ
+export const POINT_MAP_POINTS = 300000;              // 地図に重ねる点の数
+
 // ---- PDF ----
 export const PDFIUM_IDLE_BYTES = 128 * MB;           // 使っていないときに Worker を止める WASM のメモリの大きさ
 
