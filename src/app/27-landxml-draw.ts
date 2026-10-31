@@ -10,6 +10,7 @@
 //   ・座標は LandXML の「北 東 高さ」の順で、画面では 東 を右、北 を上にする。緩和曲線は交点 (PI) を通る
 //     2 次曲線で近い形に略して描く (厳密な形ではない)。
 // =================================================================================================
+import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
 import { LANDXML_GRID_LINES, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './24-data-tree';
 import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
@@ -436,7 +437,8 @@ interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: M
 
 const Large = {
   async scan(file: File, alive: () => boolean, progress: (frac: number, info: string) => void): Promise<{ rest: string; tins: RawTin[]; box: Box | null; zmin: number; zmax: number } | null> {
-    const reader = file.stream().getReader();
+    // 【変更 0.571】流し読みと進み具合は共通の土台で。8 MB ごとに必ず譲るので、譲る間隔は 0
+    const ctx = readerContext(alive, progress, 0);
     let dec = new TextDecoder('utf-8');
     let first = true;
     let buf = '', rest = '';
@@ -507,9 +509,7 @@ const Large = {
       }
     };
     let read = 0, lastYield = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    const whole = await streamBytes(file, async value => {
       if (first) {          // 先頭の宣言の文字コード (Shift_JIS など) に合わせる
         first = false;
         const head = new TextDecoder('latin1').decode(value.subarray(0, 300));
@@ -521,12 +521,13 @@ const Large = {
       run();
       if (read - lastYield > 8 * 1024 * 1024) {      // 8 MB ごとに画面へ制御を返し、進み具合を出す
         lastYield = read;
-        if (!alive()) { await reader.cancel(); return null; }
+        if (!ctx.alive()) return false;
         const np = tins.reduce((s, t) => s + t.n, 0), nf = tins.reduce((s, t) => s + t.faces.n / 3, 0);
-        progress(read / file.size, '点 ' + np.toLocaleString() + ' ・ 三角形 ' + Math.floor(nf).toLocaleString());
-        await new Promise<void>(r => setTimeout(r, 0));
+        ctx.progress(read / file.size, '点 ' + np.toLocaleString() + ' ・ 三角形 ' + Math.floor(nf).toLocaleString());
+        await ctx.yield();
       }
-    }
+    });
+    if (!whole) return null;
     buf += dec.decode();
     run();
     rest += buf;

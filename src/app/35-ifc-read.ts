@@ -8,6 +8,7 @@
 //   ・プロパティ・数量・材料・分類は IfcRelDefinesByProperties・IfcRelDefinesByType・IfcRelAssociates* から引く。
 // 画面の部品を読まない (試験から直に呼ぶ)。
 // =================================================================================================
+import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
 import { IFC_ENTITIES, IFC_YIELD_BYTES } from '../common/limits';
 import { p21DecodeStepString } from '../cad-engine/03-p21-text';
 
@@ -440,29 +441,24 @@ function latLong(v: unknown) {
 }
 
 /** ファイルを流し読みして組み立てる。古くなったら null を返す */
-export async function readIfc(file: Blob, enc: string, alive: () => boolean, progress?: (done: number, all: number) => void): Promise<IfcModel | null> {
+export async function readIfc(file: Blob, enc: string, alive: () => boolean, progress?: (frac: number, info: string) => void): Promise<IfcModel | null> {
   const sc = new IfcScanner();
   let dec: TextDecoder;
   try { dec = new TextDecoder(enc); } catch (e) { dec = new TextDecoder('utf-8'); }
-  const r = file.stream().getReader();
+  // 【変更 0.571】流し読みと進み具合は共通の土台で。量ごとに必ず譲るので、譲る間隔は 0
+  const ctx = readerContext(alive, progress, 0);
   let done = 0, last = 0;
-  try {
-    for (;;) {
-      const x = await r.read();
-      if (!alive()) return null;
-      if (x.done) break;
-      sc.feed(dec.decode(x.value, { stream: true }));
-      done += x.value.length;
-      if (done - last > IFC_YIELD_BYTES) {   // 画面が固まらないように、ときどき手を離す
-        last = done;
-        if (progress) progress(done, file.size);
-        await new Promise(res => setTimeout(res));
-        if (!alive()) return null;
-      }
+  const whole = await streamBytes(file, async value => {
+    sc.feed(dec.decode(value, { stream: true }));
+    done += value.length;
+    if (done - last > IFC_YIELD_BYTES) {   // 画面が固まらないように、ときどき手を離す
+      last = done;
+      ctx.progress(done / file.size, '');
+      await ctx.yield();
+      if (!ctx.alive()) return false;
     }
-    sc.feed(dec.decode());
-  } finally {
-    try { r.cancel(); } catch (e) { /* 読み終えた後は何もしない */ }
-  }
+  }, { after: () => ctx.alive() });
+  if (!whole) return null;
+  sc.feed(dec.decode());
   return new IfcModel(sc);
 }

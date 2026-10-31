@@ -42,7 +42,7 @@ export const IfcView = {
     IfcView.wrap = wrap;
     let m: IfcModel | null = null;
     try {
-      m = await readIfc(file, enc, () => alive() && seq === IfcView.seq, (done, all) => { wrap.textContent = 'IFC を読んでいます… ' + Math.round(done / all * 100) + ' %'; });
+      m = await readIfc(file, enc, () => alive() && seq === IfcView.seq, frac => { wrap.textContent = 'IFC を読んでいます… ' + Math.round(frac * 100) + ' %'; });
     } catch (e) {
       console.warn('IFC の読み取り:', e);
       if (seq === IfcView.seq) { wrap.textContent = ''; wrap.appendChild(el('div', 'ifc-msg', 'IFC を読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を見られます。')); }
