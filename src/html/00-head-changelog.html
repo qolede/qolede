@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.563 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.563 での変更点 (0.562 が土台。リファクタリングの R8 の第 1 段。動きは変えていない)
+   ・エラーの種類 UserError (対応していない・大きすぎるなど) と FormatError (壊れている・その形式ではない) を src/common/errors.ts に作った。name も文言も Error と同じ。OfficeError は UserError の仲間にした。
+   ・点群の読み取りの 40 か所 (UserError 15・FormatError 25) と ZIP の 15 か所 (UserError 8・FormatError 7) に当てた。文言は一字も変えていない。Worker をまたぐ所と画面の側は今回触っていない。
+
+================================================================================
  Qolédé 0.562 (電子成果品/電子納品物ビューワ)
 
  ■ 0.562 での変更点 (0.561 が土台。リファクタリングの R7。動きは変えていない)
@@ -2433,7 +2440,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.562</title>
+    <title>Qolédé 0.563</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

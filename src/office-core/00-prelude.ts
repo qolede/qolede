@@ -1,6 +1,7 @@
 // 【変更 0.441】ZIP の展開は共通の ZipReader (common/zip.ts) を使う。0.296〜0.440 は CAD の読み取りの SxfZipReader を import していた
 // (0.295 までは window から名前で使っていた)
 import { OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { UserError } from '../common/errors';
 import { ZipReader } from '../common/zip';
 import type { ZipEntry } from '../common/zip';
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
@@ -41,7 +42,7 @@ export const ptToPx = (pt: number) => pt * 96 / 72;
 export const PART_LIMIT = OFFICE_PART_BYTES;
 
 // 利用者にそのまま見せてよい文言を持つ例外
-export class OfficeError extends Error {}
+export class OfficeError extends UserError {}   // 【変更 0.563】利用者向けのエラーの 1 つ
 
 export function decodeXmlBytes(u8: Uint8Array) {
   if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
