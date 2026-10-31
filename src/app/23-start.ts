@@ -1,5 +1,6 @@
 import { global, pageEl, safeSanitize, showToast } from './00-prelude';
-import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './18-nav-status';
 import { resetAppState } from './25-dataset-reset';
@@ -122,6 +123,12 @@ PdfPane.stage.addEventListener('wheel', e => {
   e.preventDefault();
   e.stopPropagation();
   const r = PdfPane.stage.getBoundingClientRect();
+  // 【追加 0.514】文書モードでは、ページの中を上下に動かし、端で次 / 前のページへ (PdfPane.scrollBy)
+  if (!e.ctrlKey && ViewMode.of('pdf') === 'doc') {
+    const d = ViewMode.pixels(e, r.height);
+    PdfPane.scrollBy(d.dx, d.dy);
+    return;
+  }
   const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1);
   const step = Math.min(4, Math.max(1, Math.abs(delta) / 100));
   const factor = Math.pow(WheelZoomDir.isZoomIn(delta) ? 1.16 : 1 / 1.16, step);
@@ -511,6 +518,9 @@ window.addEventListener('keydown', (e) => {
     case 'k':   // 【追加 0.197】
     case 'K':
       AuthList.toggle(); break;
+    case 'm':   // 【追加 0.514】操作のモード (図面・写真 ⇔ 文書) を切り替える
+    case 'M':
+      TouchUI.toggleMode(); break;
     case 'r':   // 【追加 0.213】表示を右へ 90 度 (Shift+R で左へ)。CapsLock の R は右へ
     case 'R':
       ViewCmd.rotate(e.shiftKey ? -90 : 90); break;
@@ -553,8 +563,12 @@ window.addEventListener('mouseup', (e) => {
 // 一覧ではサムネイルの大きさを変える (エクスプローラーの Ctrl + ホイールでアイコンの大きさが変わるのに倣う)。
 let galleryWheel = 0;
 pageEl('content-pane').addEventListener('wheel', function(e) {
-  if (!e.ctrlKey || e.defaultPrevented || !e.deltaY) return;
+  if (e.defaultPrevented || !e.deltaY) return;
   const t = e.target as HTMLElement;
+  // 【追加 0.514】図面モードの文書・表・文字は、Ctrl なしのホイールでも拡大縮小する
+  const drawDoc = !e.ctrlKey && ViewMode.of('office') === 'draw' && !!TouchUI.modeKind() &&
+    !!(t.closest('#view-office') || t.closest('#view-text') || t.closest('#view-md'));
+  if (!e.ctrlKey && !drawDoc) return;
   if (t.closest('#view-folder')) {
     e.preventDefault();
     galleryWheel += e.deltaY;
@@ -588,6 +602,14 @@ pageEl('content-pane').addEventListener('wheel', function(e) {
   if (viewImg.offsetWidth > 0 && viewImg.getAttribute('src')) {
     e.preventDefault();
     const rect = (viewImg.parentElement || viewImg).getBoundingClientRect();
+    // 【追加 0.514】文書モードでは、写真を上下 (Shift で左右) に動かす
+    if (!e.ctrlKey && ViewMode.of('image') === 'doc') {
+      const d = ViewMode.pixels(e, rect.height);
+      AppState.imgState.tx -= d.dx;
+      AppState.imgState.ty -= d.dy;
+      requestAnimationFrame(ImageView.apply);
+      return;
+    }
     const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
     // 【変更 0.123】向きは WheelZoomDir (ツールバーで反転可能) に従う。CAD 側と揃える。
     const factor = WheelZoomDir.isZoomIn(e.deltaY) ? Math.pow(1.16, step) : Math.pow(1 / 1.16, step);
@@ -688,6 +710,38 @@ document.addEventListener('mouseup', () => {
     lastTooltipNodeId = null;
     tooltip.style.display = 'none';
   });
+})();
+
+// =================================================================================================
+// 【追加 0.514】図面モードの文書・表・文字は、左ドラッグでつかんで動かす (文字の選択はできなくなるので、文書モードに戻す)。
+// Excel (ライブラリ) のセルの上は、セルを選べるよう今までどおり
+// =================================================================================================
+(function initGrabScroll() {
+  let g: { el: HTMLElement; x: number; y: number; l: number; t: number } | null = null;
+  const scroller = (from: HTMLElement | null, stop: HTMLElement) => {
+    for (let el = from; el && el !== stop.parentElement; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && /(auto|scroll)/.test(cs.overflow + cs.overflowX + cs.overflowY)) return el;
+    }
+    return stop;
+  };
+  pageEl('content-pane').addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || ViewMode.of('office') !== 'draw' || !TouchUI.modeKind()) return;
+    const t = e.target as HTMLElement;
+    const host = t.closest<HTMLElement>('#view-office, #view-text, #view-md');
+    if (!host || t.closest('a, button, input, select, textarea, label')) return;
+    if (OfficeView.lib && OfficeView.lib.kind === 'xlsx') return;
+    const el = scroller(t, host);
+    e.preventDefault();
+    g = { el, x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop };
+    document.body.classList.add('qd-grabbing');
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!g) return;
+    g.el.scrollLeft = g.l - (e.clientX - g.x);
+    g.el.scrollTop = g.t - (e.clientY - g.y);
+  });
+  window.addEventListener('mouseup', () => { if (g) { g = null; document.body.classList.remove('qd-grabbing'); } });
 })();
 
 // =================================================================================================

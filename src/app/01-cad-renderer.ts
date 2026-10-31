@@ -1,5 +1,6 @@
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
@@ -173,6 +174,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     e.preventDefault();
     e.stopPropagation();
     const rect = this.canvas.getBoundingClientRect();
+    // 【追加 0.514】文書モードでは、ホイールで上下 (Shift で左右) に動かす。Ctrl + ホイールはどちらのモードでも拡大縮小
+    if (!e.ctrlKey && ViewMode.of('cad') === 'doc') {
+      const d = ViewMode.pixels(e, rect.height);
+      this.panBy(-d.dx, -d.dy);
+      return;
+    }
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     // トラックパッドの細かいスクロールでも急激に変化しないよう deltaY に比例させる

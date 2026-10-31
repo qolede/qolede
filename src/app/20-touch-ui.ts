@@ -1,4 +1,5 @@
 import { escapeHtml, pageEl } from './00-prelude';
+import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { ToolbarSize } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
@@ -69,7 +70,75 @@ const TouchUI_ = {
     TouchUI.attachGestures();
     TouchUI.initPhase2();
     TouchUI.initPhase3();
+    TouchUI.initMode();   // 【追加 0.514】(操作盤の可変の操作の先頭に入れるので、initStableDock より前)
     TouchUI.initStableDock();
+  },
+  // -----------------------------------------------------------------------------------------------
+  // 【追加 0.514】操作のモード (図面・写真 / 文書。00-view-mode の ViewMode)。操作盤の左端に置く。
+  // 選べるのは、写真・TIFF・図面・PDF (見る)・Office・一太郎・RTF・文字のとき。一覧・標準PDF・未対応では出さない
+  modeKind(): string | null {
+    const k = currentViewKind();
+    if (PdfPane.session && PdfPane.session.pdf) return 'pdf';
+    if (k === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? 'image' : null;
+    if (k === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc ? 'cad' : null;
+    if (k === 'office') return OfficeView.content ? 'office' : null;
+    if (k === 'text') return 'text';
+    return null;
+  },
+  toggleMode() {
+    const k = TouchUI.modeKind();
+    if (!k) return;
+    ViewMode.set(ViewMode.of(k) === 'draw' ? 'doc' : 'draw');
+  },
+  initMode() {
+    const dock = pageEl('view-dock');
+    const g = document.createElement('div');
+    g.className = 'tb-group';
+    g.id = 'dock-mode';
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', '操作のモード');
+    g.hidden = true;
+    g.innerHTML = '<button type="button" class="tb-btn" id="mode-draw" aria-pressed="false" title="図面・写真モード: ホイールで拡大縮小、ドラッグで全方向に移動 (M で切り替え)">図面</button>' +
+      '<button type="button" class="tb-btn" id="mode-doc" aria-pressed="false" title="文書モード: ホイールで上下にスクロール (Shift + ホイールで左右)、Ctrl + ホイールで拡大縮小 (M で切り替え)">文書</button>' +
+      '<button type="button" class="tb-btn" id="mode-auto" title="ファイルの種類から選ぶのに戻す (写真・図面は図面、文書・表・文字は文書、PDF は横長・大きな用紙なら図面)">自動</button>';
+    dock.insertBefore(g, dock.firstChild);
+    pageEl('mode-draw').addEventListener('click', () => ViewMode.set('draw'));
+    pageEl('mode-doc').addEventListener('click', () => ViewMode.set('doc'));
+    pageEl('mode-auto').addEventListener('click', () => ViewMode.set('auto'));
+    ViewMode.listeners.push(() => { TouchUI.updateMode(); TouchUI.modeNote(); });
+  },
+  updateMode() {
+    const g = document.getElementById('dock-mode');
+    if (!g) return;
+    const k = TouchUI.modeKind();
+    g.hidden = !k;
+    const m = k ? ViewMode.of(k) : null;
+    document.body.classList.toggle('vm-draw', m === 'draw');
+    document.body.classList.toggle('vm-doc', m === 'doc');
+    if (!k) return;
+    const auto = ViewMode.pref === 'auto';
+    for (const [id, v] of [['mode-draw', 'draw'], ['mode-doc', 'doc']]) {
+      const b = pageEl(id);
+      const on = m === v;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+      const t = (v === 'draw' ? '図面' : '文書') + (on && auto ? ' (自動)' : '');
+      if (b.textContent !== t) b.textContent = t;
+    }
+    pageEl('mode-auto').hidden = auto;
+    g.title = '操作のモード: ' + (m === 'draw' ? '図面・写真' : '文書') + (auto ? ' (ファイルの種類から自動で選んだもの)' : ' (選んだもの。次のファイルでも同じ)');
+  },
+  // 切り替えたときに 1.6 秒だけ、表示の上の真ん中にモードの意味を出す
+  modeNote() {
+    const k = TouchUI.modeKind();
+    if (!k) return;
+    const host = pageEl('content-pane');
+    let n = document.getElementById('qd-mode-note');
+    if (!n) { n = document.createElement('div'); n.id = 'qd-mode-note'; n.setAttribute('role', 'status'); host.appendChild(n); }
+    n.textContent = ViewMode.of(k) === 'draw' ? '図面・写真モード: ホイールで拡大縮小・ドラッグで移動' : '文書モード: ホイールでスクロール・Ctrl + ホイールで拡大縮小';
+    n.hidden = false;
+    clearTimeout(TouchUI._modeNoteTimer);
+    TouchUI._modeNoteTimer = setTimeout(() => { if (n) n.hidden = true; }, 1600);
   },
   // 0.233: DOM順とTab順を揃え、可変操作だけをスクロールする。
   initStableDock() {
@@ -813,6 +882,7 @@ const TouchUI_ = {
     TouchUI.updateFilePos();    // 【追加 0.202】
     TouchUI.updateReadout();    // 【追加 0.202】
     TouchUI.updateRot();        // 【追加 0.213】
+    TouchUI.updateMode();       // 【追加 0.514】
     const dock = pageEl('view-dock');
     const tools = document.getElementById('dock-tools');
     const anyTools = Array.from((tools || dock).children).some((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
@@ -1114,6 +1184,7 @@ const TouchUI_ = {
 export type TouchUIType = typeof TouchUI_ & {
   _coarseMq: any;
   _crossTimer: any;
+  _modeNoteTimer: any;
   _menuIndex: any;
   _rotSig: any;
   closeMoreMenu: any;

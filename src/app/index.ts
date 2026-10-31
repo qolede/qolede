@@ -1,6 +1,7 @@
 // 本体の部品をまとめて読み込む。【追加 0.299】23-start が最後に読まれ、起動時の処理を動かす。
 export * from './00-prelude';
 export * from './00-view-prefs';   // 【追加 0.444】ViewTheme・WheelZoomDir・ToolbarSize (0.443 までは 00-prelude)
+export * from './00-view-mode';    // 【追加 0.514】操作のモード (図面・写真 / 文書)
 export * from './01-cad-renderer';
 export * from './02-file-rec';      // 【追加 0.408】型と fileOf
 export * from './02-app-state';

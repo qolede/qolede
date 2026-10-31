@@ -1,4 +1,5 @@
 import { pageEl, showToast } from './00-prelude';
+import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { AppState } from './02-app-state';
 import { showPreview } from './07-show-preview';
 import { PageBar } from './16-layers-pages';
@@ -360,6 +361,7 @@ export const PdfPane = {
   },
   async load(fileData: FileRec, token: number) {
     PdfPane.dispose();
+    ViewMode.pdfDraw = false;   // 【追加 0.514】前の PDF の判定を持ち越さない (1 ページ目を描いたら決め直す)
     const s: PdfSession = { token, fileData, request: 0, index: 0, requestedIndex: 0, scale: 1,
       fitMode: PdfPane.defaultFit(), tx: 0, ty: 0, rot: 0, closed: false, pdf: null, worker: null,   // 【変更 0.194】縦長の画面は幅に合わせる
       loadingTask: null, renderTask: null, tail: Promise.resolve(),
@@ -496,6 +498,16 @@ export const PdfPane = {
         if (fitScale !== null && s.fitMode) s.scale = drawScale;
         const changedPage = s.index !== index;
         s.index = index;
+        // 【追加 0.514】自動のときの操作のモード: 1 ページ目が横長か、長い辺が 1000 pt (A3 の短い辺より長い) を超えれば図面
+        if (!s.shown) {
+          const draw = base.width > base.height || Math.max(base.width, base.height) > 1000;
+          if (ViewMode.pdfDraw !== draw) { ViewMode.pdfDraw = draw; try { updateNavState(); } catch (e) {} }
+          // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
+          if (ViewMode.of('pdf') === 'doc') {
+            const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;
+            if (ph + 32 > H) s.ty = ph / 2 + 16 - H / 2;
+          }
+        }
         s.shown = true;   // 【追加 0.160】1 ページでも出せたか (下の catch を参照)
         // 自動の描き直しでは、読まれる前に失敗の案内を消さない。
         s.pageError = retainedError || null;
@@ -562,6 +574,8 @@ export const PdfPane = {
   defaultFit() {
     const st = PdfPane.stage;
     const w = st ? st.clientWidth : 0, h = st ? st.clientHeight : 0;
+    // 【追加 0.514】文書モードで開くときは幅に合わせ、ホイールでページを読み進められるようにする
+    if (ViewMode.of('pdf') === 'doc') return 'width';
     return (w > 0 && h > 0 && w < h * 0.85) ? 'width' : 'both';
   },
   // 【変更 0.235】CSS の transform で canvas を動かすのをやめ、canvas の中に描き直す (paint)
@@ -576,6 +590,37 @@ export const PdfPane = {
     s.rot = ((((s.rot || 0) + d) % 360) + 360) % 360;
     PdfPane.applyTransform(s);
     PdfPane.fit('both');
+  },
+  // 【追加 0.514】文書モードのホイール: ページの中を上下 (Shift で左右) に動かす。ページの端まで来て、さらに同じ向きに
+  // 回したら (1 ノッチほど)、次 / 前のページの上端 / 下端から出す。ファイルの端は越えない (次のファイルへは移らない)
+  over: 0, overAt: 0,
+  scrollBy(dx: number, dy: number) {
+    const s = PdfPane.session;
+    if (!s || !s.pdf || !s.base || !PdfPane.current(s)) return;
+    const W = PdfPane.stage.clientWidth, H = PdfPane.stage.clientHeight, M = 16;
+    const odd = (s.rot || 0) % 180 !== 0;
+    const pw = (odd ? s.base.height : s.base.width) * s.scale, ph = (odd ? s.base.width : s.base.height) * s.scale;
+    const lim = (size: number, view: number) => size + 2 * M <= view ? [0, 0] : [view / 2 - M - size / 2, size / 2 + M - view / 2];
+    const [x0, x1] = lim(pw, W), [y0, y1] = lim(ph, H);
+    const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    const ty = s.ty - dy, tx = s.tx - dx;
+    s.tx = clamp(tx, x0, x1);
+    const ny = clamp(ty, y0, y1);
+    const now = Date.now();
+    if (now - PdfPane.overAt > 600 || Math.sign(PdfPane.over) !== Math.sign(dy)) PdfPane.over = 0;
+    PdfPane.overAt = now;
+    if (dy && ny === s.ty && ny !== ty) {   // もう端にいて、さらに同じ向き
+      PdfPane.over += dy;
+      const n = s.pdf.numPages, i = s.requestedIndex + (dy > 0 ? 1 : -1);
+      if (Math.abs(PdfPane.over) >= 100 && i >= 0 && i < n) {
+        PdfPane.over = 0;
+        s.ty = dy > 0 ? y1 : y0;   // 次のページは上端、前のページは下端から
+        if (s.pageSource) s.pageSource.go(i); else PdfPane.render(s, i);
+        return;
+      }
+    }
+    s.ty = ny;
+    PdfPane.applyTransform(s);
   },
   endDrag() {
     const drag = PdfPane.drag;

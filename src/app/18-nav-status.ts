@@ -131,7 +131,13 @@ export const ViewCmd = {
     if (PdfPane.session) { PdfPane.actual(); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.zoomActualSize();
-    else if (kind === 'image') { AppState.imgState.scale = ImageView.fitScale('both'); (AppState.imgState as any).fit = 'both'; AppState.imgState.tx = 0; AppState.imgState.ty = 0; ImageView.apply(); }
+    else if (kind === 'image') {
+      // 【修正 0.514】写真の「100% (等倍)」は、画像の 1 画素を画面の 1 画素 (CSS) で出す。0.513 までは全体に合わせていた
+      // (ボタンの名前と動きが違っていた。UI改善提案_Qolede0455 の 9.1・UI操作設計提案_0454 の 10.1)
+      const r = ImageView.renderedSize(), nw = ImageView.el ? ImageView.el.naturalWidth : 0;
+      AppState.imgState.scale = nw > 0 && r.w > 0 ? nw / r.w : ImageView.fitScale('both');
+      (AppState.imgState as any).fit = null; AppState.imgState.tx = 0; AppState.imgState.ty = 0; ImageView.apply();
+    }
     else if (kind === 'office') OfficeView.setZoom(1);   // 【追加 0.178】
     else if (kind === 'text') TextView.actual();         // 【追加 0.179】
     else if (kind === 'points') PointView.fit();         // 【追加 0.503】
