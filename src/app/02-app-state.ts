@@ -19,6 +19,7 @@ export const AppState = {
   // 【追加 0.152】管理XMLに書かれているのに実体が同梱されていない参考図の
   // ファイル名 (正規化済み)。buildRefIndex() が数える。
   refMissing: [] as string[],
+  fileMissing: [] as string[],   // 【追加 0.557】管理 XML に書かれているのに実体が無いファイル (参考図は refMissing)
   // 【追加 0.149】参考図へ飛ぶ直前に見ていた写真の控え。
   //   { from: 写真の Index, to: 飛んだ先の参考図の Index }
   // 「写真に戻る」ボタンを、飛んだ先の参考図でだけ出すために持つ。

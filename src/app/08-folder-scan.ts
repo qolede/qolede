@@ -3,7 +3,7 @@ import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import { showPreview } from './07-show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
-import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './11-file-types-records';
+import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './11-file-types-records';
 import type { RecordItem } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
 import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -286,6 +286,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       showToast(`XMLファイルの解析に失敗しました: ${xmlFile.name}`, 'warning');
     }
   }
+  AppState.fileMissing = [];   // 【追加 0.557】
   let metadataMap: Record<string, FileMeta> = {};
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   for (let i = 0; i < xmlFiles.length; i++) {
@@ -332,6 +333,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           recordNode = findRecordNode(leaf as Node, folderName);
           actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery);
         }
+        // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
+        if (!actualFile && namesDeliveredFile((leaf as Element).nodeName, textVal)) AppState.fileMissing.push(textVal);
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
           // 【変更 0.280】0.279 の「ファイルに近いフォルダの XML の記録は上書きしない」をやめた (コードレビュー_0279 の C2)。
@@ -708,6 +711,14 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       const m = AppState.refMissing;
       const head = m.slice(0, 3).join('、');
       showToast('管理XMLに書かれた参考図 ' + m.length + ' 件が、電子成果品に' +
+        '含まれていません (' + head + (m.length > 3 ? ' ほか ' + (m.length - 3) + ' 件' : '') + ')',
+        'warning');
+    }
+    // 【追加 0.557】参考図のほかのファイルの欠落も同じ形で知らせる
+    if (AppState.fileMissing.length > 0) {
+      const m = Array.from(new Set(AppState.fileMissing));
+      const head = m.slice(0, 3).join('、');
+      showToast('管理XMLに書かれたファイル ' + m.length + ' 件が、電子成果品に' +
         '含まれていません (' + head + (m.length > 3 ? ' ほか ' + (m.length - 3) + ' 件' : '') + ')',
         'warning');
     }

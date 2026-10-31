@@ -359,6 +359,11 @@ export function extractGroupPath(recordNode: ParentNode | null, folderName: stri
   return null;
 }
 
+// 【追加 0.557】管理ファイルの葉が、成果品の中のファイルを指すものか (図面ファイル名・写真ファイル名・打合せ簿オリジナルファイル名など)。
+// 日本語名は除く。参考図は参考図の知らせ (refMissing) が数えるので除く
+export function namesDeliveredFile(tag: string, value: string) {
+  return /ファイル名$/.test(tag) && !/日本語名|参考/.test(tag) && /\.[A-Za-z0-9]{1,5}$/.test(value);
+}
 // -------------------------------------------------------------------------------------------------
 // 【変更 0.449】管理ファイルの項目を、まずデータ (RecordItem の並び) として取り出し、属性の欄の HTML・管理項目一覧表の
 // [タグ名, 値]・参考図の一覧は、そこから作る。0.448 までは extractAttributesHtml (HTML)・extractRecordFields (一覧表)・
@@ -449,9 +454,19 @@ export function extractFolderAttributesHtml(xmlDoc: Document, folderName: string
   return folderItemsHtml(folderName, extractFolderItems(xmlDoc));
 }
 // -------------------------------------------------------------------------------------------------
+// 【追加 0.557】1 つの記録に同じ形の塊がいくつもあるとき (打合せ簿のオリジナルファイル情報など)、ほかのファイルの塊の葉を除く。
+// 0.552 までは記録の葉を前から見ていたので、2 つ目以降のファイルにも 1 つ目の日本語名と内容が付いていた
+function ownLeaves(recordNode: ParentNode, actualFileName: string) {
+  const leaves = recordLeaves(recordNode);
+  const self = leaves.find(l => (l.textContent || '').trim() === actualFileName);
+  const own = self ? self.parentNode as Element | null : null;
+  if (!own || own === recordNode || !own.parentNode) return leaves;
+  const others = Array.from(own.parentNode.children).filter(c => c !== own && c.nodeName === own.nodeName);
+  return others.length ? leaves.filter(l => !others.some(o => o.contains(l))) : leaves;
+}
 export function extractSmartLabel(recordNode: ParentNode | null, actualFileName: string) {
   if (!recordNode) return null;
-  const leaves = recordLeaves(recordNode);
+  const leaves = ownLeaves(recordNode, actualFileName);
   const typeTags = ["CLASS", "TYPE", "種類", "区分", "工種"];
   const titleTags = ["TITLE", "名称", "タイトル", "DRAWING", "図面", "SUBJECT", "被写体", "件名", "品名"];
   const jpnNameTags = ["JPN", "日本語名"];

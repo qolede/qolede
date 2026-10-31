@@ -1,6 +1,23 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.557 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.557 での変更点 (手元の成果品で見つけた題名の取り違えと、実体の無いファイルの知らせ)
+   ・1 つの記録に複数のファイルがあるとき (打合せ簿・その他のオリジナルファイル情報)、2 つ目以降にも 1 つ目の日本語名と内容の題名が付いていた。
+     そのファイル自身の塊を見て、ほかのファイルの塊を読まないようにした (src/app/11-file-types-records.ts の ownLeaves)。
+     例: M0001_02.PDF は「ゴールデンウィーク休工届の提出：鏡」から「ゴールデンウィーク休工届の提出：ゴールデンウィークの届出書（○○○○その2）」に。
+   ・管理ファイルに書いてあって実体の無いファイルを、読み込みの後に 1 度だけ知らせるようにした。これまでは参考図だけで、ほかは木に出ないだけだった。
+ ■ 決めたこと
+   ・直すのは題名だけ。属性の欄は記録全体を出すままにした。記録の情報 (打合せ簿の日付など) は全部のファイルに関わるので、塊ごとに分けない。
+   ・実体を数えるのは「…ファイル名」で終わる項目で、日本語名と参考図は除く。参考図は今までの知らせが数えるので、二重にしない。
+   ・塊が 1 つだけの記録 (写真・図面など) の題名は変えない。
+ ■ 確認結果
+   ・単体試験 tests/unit/record-label.test.ts、見本 tests/fixtures/MEET.XML。
+   ・手元の成果品: PDF 141 件のうち「鏡」で終わる題名が 141 件から 73 件に (2 つ目以降の 68 件が自分の題名になった)。実体の無いファイルの知らせは 30 件 (DRAWINGS 26・PHOTO 3・MEET 1)。
+   ・未確認: 手で画面を操作したときの知らせの見え方。手元のほかの成果品と、ほかの機関の成果品。
+
+================================================================================
  Qolédé 0.556 (電子成果品/電子納品物ビューワ)
 
  ■ 0.556 での変更点 (画面の改良案 U14。0.549 が土台)
@@ -2383,7 +2400,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.556</title>
+    <title>Qolédé 0.557</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>
