@@ -40,6 +40,11 @@
         flex: 0 0 auto;
       }
 
+      /* 【追加 0.528】操作のモード。諸元より先に削らない。 */
+      #sb-mode {
+        flex: 0 0 auto;
+      }
+
       .sb-sep {
         opacity: 0.45;
         padding: 0 2px;

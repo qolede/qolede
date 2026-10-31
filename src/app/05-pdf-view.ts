@@ -361,7 +361,7 @@ export const PdfPane = {
   },
   async load(fileData: FileRec, token: number) {
     PdfPane.dispose();
-    ViewMode.pdfDraw = false;   // 【追加 0.514】前の PDF の判定を持ち越さない (1 ページ目を描いたら決め直す)
+    ViewMode.setPdfPage(null);   // 【追加 0.514】前の PDF の判定を持ち越さない (1 ページ目を描いたら決め直す)
     const s: PdfSession = { token, fileData, request: 0, index: 0, requestedIndex: 0, scale: 1,
       fitMode: PdfPane.defaultFit(), tx: 0, ty: 0, rot: 0, closed: false, pdf: null, worker: null,   // 【変更 0.194】縦長の画面は幅に合わせる
       loadingTask: null, renderTask: null, tail: Promise.resolve(),
@@ -498,10 +498,10 @@ export const PdfPane = {
         if (fitScale !== null && s.fitMode) s.scale = drawScale;
         const changedPage = s.index !== index;
         s.index = index;
-        // 【追加 0.514】自動のときの操作のモード: 1 ページ目が横長か、長い辺が 1000 pt (A3 の短い辺より長い) を超えれば図面
+        // 【追加 0.514】自動のときの操作のモード。判定は ViewMode.setPdfPage。【変更 0.528】大きさも理由に出すので、判定が同じでも操作盤を更新する
         if (!s.shown) {
-          const draw = base.width > base.height || Math.max(base.width, base.height) > 1000;
-          if (ViewMode.pdfDraw !== draw) { ViewMode.pdfDraw = draw; try { updateNavState(); } catch (e) {} }
+          ViewMode.setPdfPage({ w: base.width, h: base.height });
+          try { updateNavState(); } catch (e) {}
           // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
           if (ViewMode.of('pdf') === 'doc') {
             const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;

@@ -100,7 +100,7 @@ const TouchUI_ = {
     g.hidden = true;
     g.innerHTML = '<button type="button" class="tb-btn" id="mode-draw" aria-pressed="false" title="図面・写真モード: ホイールで拡大縮小、ドラッグで全方向に移動 (M で切り替え)">図面</button>' +
       '<button type="button" class="tb-btn" id="mode-doc" aria-pressed="false" title="文書モード: ホイールで上下にスクロール (Shift + ホイールで左右)、Ctrl + ホイールで拡大縮小 (M で切り替え)">文書</button>' +
-      '<button type="button" class="tb-btn" id="mode-auto" title="ファイルの種類から選ぶのに戻す (写真・図面は図面、文書・表・文字は文書、PDF は横長・大きな用紙なら図面)">自動</button>';
+      '<button type="button" class="tb-btn" id="mode-auto" aria-pressed="false">自動</button>';
     dock.insertBefore(g, dock.firstChild);
     pageEl('mode-draw').addEventListener('click', () => ViewMode.set('draw'));
     pageEl('mode-doc').addEventListener('click', () => ViewMode.set('doc'));
@@ -115,18 +115,32 @@ const TouchUI_ = {
     const m = k ? ViewMode.of(k) : null;
     document.body.classList.toggle('vm-draw', m === 'draw');
     document.body.classList.toggle('vm-doc', m === 'doc');
-    if (!k) return;
+    const sb = document.getElementById('sb-mode');
+    if (sb) sb.hidden = !k;
+    if (!k || !m) return;
     const auto = ViewMode.pref === 'auto';
+    // 【変更 0.528】自動のときは「自動」のボタンが光り、判定の結果を「自動・文書」と出す (これまでは図面・文書のボタンに「(自動)」を足し、自動のボタンを隠していた)
     for (const [id, v] of [['mode-draw', 'draw'], ['mode-doc', 'doc']]) {
       const b = pageEl(id);
-      const on = m === v;
+      const on = !auto && m === v;
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', String(on));
-      const t = (v === 'draw' ? '図面' : '文書') + (on && auto ? ' (自動)' : '');
-      if (b.textContent !== t) b.textContent = t;
     }
-    pageEl('mode-auto').hidden = auto;
-    g.title = '操作のモード: ' + (m === 'draw' ? '図面・写真' : '文書') + (auto ? ' (ファイルの種類から自動で選んだもの)' : ' (選んだもの。次のファイルでも同じ)');
+    const label = ViewMode.label(m), why = ViewMode.why(k);
+    const a = pageEl('mode-auto');
+    a.classList.toggle('active', auto);
+    a.setAttribute('aria-pressed', String(auto));
+    const badge = auto ? '自動・' + (m === 'draw' ? '図面' : '文書') : '自動';
+    if (a.textContent !== badge) a.textContent = badge;
+    a.title = auto ? '自動で' + label + 'モードにしています。' + why + ' (M で切り替え)'
+      : 'ファイルの種類から選ぶのに戻す (写真・図面は図面、文書・表・文字は文書、PDF は横長・大きな用紙なら図面)。今のファイルなら: ' + why;
+    g.title = '操作のモード: ' + label + (auto ? ' (ファイルの種類から自動で選んだもの)' : ' (選んだもの。次のファイルでも同じ)');
+    // 【追加 0.528】今のモードを下の状態表示にも出しておく
+    if (sb) {
+      const t = 'モード ' + label + (auto ? ' (自動)' : '');
+      if (sb.textContent !== t) sb.innerHTML = '<span class="sb-k">モード</span> ' + label + (auto ? ' (自動)' : '');
+      sb.title = auto ? '操作のモード: 自動で' + label + '。' + why : '操作のモード: ' + label + ' (選んだもの。次のファイルでも同じ)';
+    }
   },
   // 切り替えたときに 1.6 秒だけ、表示の上の真ん中にモードの意味を出す
   modeNote() {

@@ -9,9 +9,11 @@
 // 読み合いを増やさないよう、ここは何も読まない。種類 (kind) は呼ぶ側が渡す。
 // =================================================================================================
 export type ViewModeName = 'draw' | 'doc';
+const PDF_DRAW_LONG_PT = 1000;
 export const ViewMode = {
   pref: 'auto' as 'auto' | ViewModeName,
-  pdfDraw: false,   // 表示中の PDF の 1 ページ目が図面向きか (05-pdf-view が入れる)
+  pdfDraw: false,   // 表示中の PDF の 1 ページ目が図面向きか (setPdfPage が入れる)
+  pdfSize: null as { w: number, h: number } | null,   // 【追加 0.528】判定に使った 1 ページ目の大きさ (pt)。描くまでは null
   listeners: [] as (() => void)[],
   // kind: 'image' | 'cad' | 'pdf' | 'office' | 'text' | 'gallery' など
   autoFor(kind: string): ViewModeName {
@@ -21,6 +23,29 @@ export const ViewMode = {
   },
   of(kind: string): ViewModeName {
     return ViewMode.pref === 'auto' ? ViewMode.autoFor(kind) : ViewMode.pref;
+  },
+  // 【追加 0.528】PDF の判定をここに集めた (これまでは 05-pdf-view)。理由を why で同じ基準から言うため。null は判定を消す。
+  // 1 ページ目が横長か、長い辺が 1000 pt (A3 の短い辺より長い) を超えれば図面
+  setPdfPage(size: { w: number, h: number } | null) {
+    ViewMode.pdfSize = size;
+    ViewMode.pdfDraw = !!size && (size.w > size.h || Math.max(size.w, size.h) > PDF_DRAW_LONG_PT);
+  },
+  label(m: ViewModeName) { return m === 'draw' ? '図面・写真' : '文書'; },
+  // 【追加 0.528】自動ならなぜそのモードになるのか (ツールチップに出す)
+  why(kind: string) {
+    if (kind === 'image') return '写真・画像なので図面・写真';
+    if (kind === 'cad') return '図面なので図面・写真';
+    if (kind === 'office') return 'Office・一太郎などの文書なので文書';
+    if (kind === 'text') return '文字のファイルなので文書';
+    if (kind !== 'pdf') return '';
+    const z = ViewMode.pdfSize;
+    if (!z) return 'PDF の 1 ページ目を描くまでは文書';
+    const mm = (pt: number) => Math.round(pt * 25.4 / 72);
+    const page = 'PDF の 1 ページ目は ' + mm(z.w) + ' × ' + mm(z.h) + ' mm: ';
+    const limit = mm(PDF_DRAW_LONG_PT) + ' mm';
+    if (z.w > z.h) return page + '横長なので図面・写真';
+    if (Math.max(z.w, z.h) > PDF_DRAW_LONG_PT) return page + '長い辺が ' + limit + ' を超えるので図面・写真';
+    return page + '横長でなく長い辺が ' + limit + ' 以内なので文書';
   },
   set(p: 'auto' | ViewModeName) {
     ViewMode.pref = p;

@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.534 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.534 での変更点 (画面の改良案 U6。0.529 が土台)
+   ・操作のモードが「自動」のとき、今どちらで動いているかが分からなかった (切り替えた時の 1.6 秒の表示のあとは手がかりが無い)。
+     自動のボタンをいつも出し、自動の間はそのボタンを光らせて判定の結果を「自動・文書」「自動・図面」と出す。
+     これまでは図面・文書のボタンに「(自動)」を足して自動のボタンを隠していたが、選んだ状態と自動の状態が同じ見た目で紛れるので、光るのを 3 つのうち 1 つにした。
+   ・今のモードを下の状態表示にも常に出す (「モード 文書 (自動)」)。モードの選べない一覧・標準 PDF などでは出さない。
+   ・判定の理由をツールチップに出す (自動のボタンと状態表示)。PDF は 1 ページ目の大きさを mm で添える (例: 「PDF の 1 ページ目は 297 × 210 mm: 横長なので図面・写真」)。
+     自動でないときは、自動のボタンのツールチップに「今のファイルなら」どちらになるかを出す。
+   ・PDF の判定を ViewMode.setPdfPage に移した。基準は変えていない (横長か、長い辺が 1000 pt を超えれば図面)。理由の文を同じ基準から作るため。
+   ・モードを保存しないこと、M キー、ホイールとドラッグの意味は変えていない。
+
+================================================================================
  Qolédé 0.529 (電子成果品/電子納品物ビューワ)
 
  ■ 0.529 での変更点 (0.525 が土台。リファクタリングの第 2 段階 R2。ふつうの動きは変えていない)
@@ -2253,7 +2266,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.529</title>
+    <title>Qolédé 0.534</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

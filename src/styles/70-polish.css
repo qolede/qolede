@@ -482,7 +482,6 @@
       /* 【追加 0.514】操作のモード (図面・写真 / 文書)。図面モードの文書・表・文字はつかんで動かせる形のカーソルに */
       #dock-mode .tb-btn.active { background: var(--c-accent, #1976d2); color: #fff; border-color: var(--c-accent-line); }
       #dock-mode #mode-auto { font-size: 0.85em; }
-      #dock-mode .tb-btn[hidden] { display: none; }
       body.vm-draw #view-office, body.vm-draw #view-text, body.vm-draw #view-md { cursor: grab; }
       body.qd-grabbing, body.qd-grabbing * { cursor: grabbing !important; user-select: none; }
       #qd-mode-note { position: absolute; top: calc(10px + var(--strip-off, 0px)); left: 50%; transform: translateX(-50%); z-index: 59;
