@@ -103,10 +103,12 @@
         <!-- 【追加 0.179】テキスト表示の操作 (TextView)。文字コード・折り返し・CSV の表 / 文字 -->
         <div id="text-tools" role="toolbar" aria-label="テキストの表示" hidden>
           <span id="text-note" role="status" hidden></span>
-          <span id="text-mode" role="group" aria-label="表示の形" hidden><button type="button" id="text-mode-table" aria-pressed="false" title="CSV を表で見る">表</button><button type="button" id="text-mode-text" aria-pressed="true" title="CSV を文字のまま見る">文字</button><button type="button" id="text-mode-map" aria-pressed="false" title="地図" hidden>地図</button><button type="button" id="text-mode-draw" aria-pressed="false" title="LandXML を平面・縦断・横断の図で見る" hidden>図</button></span>
+          <span id="text-mode" role="group" aria-label="表示の形" hidden><button type="button" id="text-mode-table" aria-pressed="false" title="CSV を表で見る">表</button><button type="button" id="text-mode-text" aria-pressed="true" title="CSV を文字のまま見る">文字</button><button type="button" id="text-mode-map" aria-pressed="false" title="地図" hidden>地図</button><button type="button" id="text-mode-points" aria-pressed="false" title="点の並び (x y z) を 3D の点群で見る" hidden>点群</button><button type="button" id="text-mode-draw" aria-pressed="false" title="LandXML を平面・縦断・横断の図で見る" hidden>図</button></span>
           <label title="文字コード (文字化けするときは切り替えてください)">文字コード <select id="text-enc"></select></label>
           <label title="長い行を右端で折り返す"><input type="checkbox" id="text-wrap"><span>折り返す</span></label>
         </div>
+        <!-- 【追加 0.503】3D 点群の表示 (PointView)。tabindex は矢印キーでの回転用 -->
+        <div id="view-points" class="viewer-element" tabindex="0" aria-label="3D 点群の表示領域"></div>
         <canvas id="view-cad-drawing" class="viewer-element"></canvas>
         <div id="view-unsupported" class="viewer-element">
           <div id="unsupported-main">電子成果品ビューワは、このファイル形式のプレビューに対応していません。</div>

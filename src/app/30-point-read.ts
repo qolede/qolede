@@ -1,0 +1,655 @@
+// =================================================================================================
+// 【追加 0.503】3D 点群の読み取り (PointRead): LAS・LAZ・XYZ/PTS/CSV/TXT・PLY・PCD (作者の依頼。調査は reports/点群表示の調査_0486.md)
+//
+// 数百 MB〜GB 級の点群を、ファイルを少しずつ読みながら画面に出せる数 (既定 500 万点) まで間引く。
+//   ・LAS は点が固定長なので、ブロックごとに読んで、等間隔 (N 点に 1 点) で取る。
+//   ・LAZ は laz-perf (Apache-2.0。WASM 214 KB) で展開する。ファイル全体を WASM のメモリに置くので、約 1.5 GB まで。
+//   ・XYZ・PTS・CSV・TXT は行ごとに流し読みする。行の数は大きさから見積もり、見積もりが外れても 500 万点に収める。
+//   ・PLY (ASCII・binary)・PCD (ASCII・binary・binary_compressed) は頂点だけを読む。
+// 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
+// 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
+// =================================================================================================
+import lazGlue from '../vendor/lazperf/laz-perf.glue.js.txt?raw';
+import lazWasmB64 from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
+
+export interface PointSet {
+  n: number;                        // 取った点の数
+  total: number;                    // ファイルにあった点の数 (分かるとき。分からなければ読んだ数)
+  pos: Float32Array;                // 3n。原点 org からの差 (東・北・高さ の順にファイルの x, y, z)
+  col: Uint8Array | null;           // 3n の RGB
+  inten: Float32Array | null;       // n。0〜1 にそろえた強度
+  cls: Uint8Array | null;           // n。LAS の分類 (0〜255)
+  org: [number, number, number];
+  min: [number, number, number];    // 読んだ全部の点の範囲 (間引く前)
+  max: [number, number, number];
+  format: string;                   // 'LAS 1.2 (点形式 3)' など
+  notes: string[];                  // 帯に出す知らせ
+}
+export interface ReadOpts {
+  cap?: number;                                       // 取る点の上限 (既定 500 万)
+  alive?: () => boolean;                              // false になったら止める
+  progress?: (frac: number, info: string) => void;
+}
+type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'text';
+interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
+
+export const POINT_CAP = 5_000_000;
+const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
+const fin = (n: number) => typeof n === 'number' && isFinite(n);
+
+// 時間がたったら画面に譲る (読みながら進み具合と操作を保つ)
+let lastYield = 0;
+const yieldUi = async () => {
+  const t = performance.now();
+  if (t - lastYield < 40) return;
+  await new Promise(r => setTimeout(r, 0));
+  lastYield = performance.now();
+};
+
+// ---- 間引き: 取る点の上限 cap を超えないよう、等間隔 (stride) で取る。想定より多ければ、残りは一様な乱数で入れ替える ----
+class Sampler implements Sink {
+  n = 0;                // 取った数
+  taken = 0;            // stride で受け取った数
+  pos: Float32Array; col: Uint8Array | null = null; inten: Float32Array | null = null; cls: Uint8Array | null = null;
+  org: [number, number, number] | null = null;
+  min: [number, number, number] = [Infinity, Infinity, Infinity];
+  max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  private cap: number;
+  private stride: number;
+  private hasCol = false; private hasInten = false; private hasCls = false;
+  private rng = 0x2545F491;
+  private colMax = 0;
+  private iMin = Infinity; private iMax = -Infinity;
+  constructor(cap: number, expected: number, withCol: boolean, withInten: boolean, withCls: boolean) {
+    this.cap = cap;
+    this.stride = Math.max(1, Math.ceil(expected / cap));
+    const alloc = Math.max(16, Math.min(cap, Math.ceil(expected / this.stride) + 1024));
+    this.pos = new Float32Array(alloc * 3);
+    if (withCol) { this.col = new Uint8Array(alloc * 3); }
+    if (withInten) { this.inten = new Float32Array(alloc); }
+    if (withCls) { this.cls = new Uint8Array(alloc); }
+    this.room = alloc;
+  }
+  room: number;
+  get step() { return this.stride; }
+  private rand() { let x = this.rng; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.rng = x >>> 0; return this.rng / 4294967296; }
+  private grow() {
+    const m = Math.min(this.cap, this.room * 2);
+    const g = <T extends Float32Array | Uint8Array>(a: T, k: number): T => { const b = new (a.constructor as any)(m * k) as T; b.set(a); return b; };
+    this.pos = g(this.pos, 3);
+    if (this.col) this.col = g(this.col, 3);
+    if (this.inten) this.inten = g(this.inten, 1);
+    if (this.cls) this.cls = g(this.cls, 1);
+    this.room = m;
+  }
+  add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) {
+    if (!(fin(x) && fin(y) && fin(z))) return;
+    if (x < this.min[0]) this.min[0] = x;
+    if (x > this.max[0]) this.max[0] = x;
+    if (y < this.min[1]) this.min[1] = y;
+    if (y > this.max[1]) this.max[1] = y;
+    if (z < this.min[2]) this.min[2] = z;
+    if (z > this.max[2]) this.max[2] = z;
+    if (!this.org) this.org = [x, y, z];
+    let at: number;
+    if (this.n < this.cap) {
+      if (this.n === this.room) this.grow();
+      at = this.n++;
+      this.taken++;
+    } else {
+      this.taken++;
+      at = Math.floor(this.rand() * this.taken);
+      if (at >= this.cap) return;
+    }
+    const o = this.org;
+    this.pos[at * 3] = x - o[0]; this.pos[at * 3 + 1] = y - o[1]; this.pos[at * 3 + 2] = z - o[2];
+    if (this.col) {
+      this.col[at * 3] = r; this.col[at * 3 + 1] = g; this.col[at * 3 + 2] = b;
+      this.hasCol = true;
+      if (r > this.colMax) this.colMax = r;
+      if (g > this.colMax) this.colMax = g;
+      if (b > this.colMax) this.colMax = b;
+    }
+    if (this.inten) {
+      this.inten[at] = i; this.hasInten = true;
+      if (i < this.iMin) this.iMin = i;
+      if (i > this.iMax) this.iMax = i;
+    }
+    if (this.cls) { this.cls[at] = c; this.hasCls = true; }
+  }
+  // 色が 16 ビット (最大が 255 を超える) なら 8 ビットにする。強度は 0〜1 にそろえる。原点は範囲の中心へ寄せる
+  finish(total: number, format: string, notes: string[]): PointSet | null {
+    const n = this.n;
+    if (!n || !this.org) return null;
+    const pos = this.pos.slice(0, n * 3);
+    const mid: [number, number, number] = [(this.min[0] + this.max[0]) / 2, (this.min[1] + this.max[1]) / 2, (this.min[2] + this.max[2]) / 2];
+    const org: [number, number, number] = [Math.round(mid[0]), Math.round(mid[1]), Math.round(mid[2])];
+    const d = [this.org[0] - org[0], this.org[1] - org[1], this.org[2] - org[2]];
+    for (let k = 0; k < n; k++) { pos[k * 3] += d[0]; pos[k * 3 + 1] += d[1]; pos[k * 3 + 2] += d[2]; }
+    let col: Uint8Array | null = null;
+    if (this.col && this.hasCol && this.colMax > 0) {
+      col = this.col.slice(0, n * 3);
+    }
+    let inten: Float32Array | null = null;
+    if (this.inten && this.hasInten && this.iMax > this.iMin) {
+      inten = this.inten.slice(0, n);
+      const k = 1 / (this.iMax - this.iMin);
+      for (let q = 0; q < n; q++) inten[q] = (inten[q] - this.iMin) * k;
+    }
+    let cls: Uint8Array | null = null;
+    if (this.cls && this.hasCls) {
+      cls = this.cls.slice(0, n);
+      let any = false;
+      for (let q = 0; q < n; q++) if (cls[q] > 1) { any = true; break; }
+      if (!any) cls = null;     // すべて「未分類」なら使わない
+    }
+    return { n, total: Math.max(total, this.n), pos, col, inten, cls, org, min: this.min, max: this.max, format, notes };
+  }
+}
+// ---- LAS / LAZ ----
+interface LasHeader {
+  ver: string; hdrSize: number; dataOff: number; nVlr: number; pdrf: number; recLen: number; count: number;
+  sc: [number, number, number]; off: [number, number, number]; laszip: boolean; sys: string; vlrs: { user: string; id: number; at: number; len: number }[];
+}
+const POINT_RGB_AT: Record<number, number> = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 };
+const POINT_LEN: Record<number, number> = { 0: 20, 1: 28, 2: 26, 3: 34, 4: 57, 5: 63, 6: 30, 7: 36, 8: 38, 9: 59, 10: 67 };
+const ascii = (dv: DataView, at: number, len: number) => {
+  let s = '';
+  for (let i = 0; i < len; i++) { const c = dv.getUint8(at + i); if (!c) break; s += String.fromCharCode(c); }
+  return s;
+};
+function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
+  const dv = new DataView(buf);
+  if (buf.byteLength < 227 || ascii(dv, 0, 4) !== 'LASF') throw new Error('LAS ファイルではありません (先頭が LASF ではない)');
+  const major = dv.getUint8(24), minor = dv.getUint8(25);
+  const hdrSize = dv.getUint16(94, true), dataOff = dv.getUint32(96, true), nVlr = dv.getUint32(100, true);
+  let pdrf = dv.getUint8(104) & 0x3f;
+  const recLen = dv.getUint16(105, true);
+  let count = dv.getUint32(107, true);
+  if (major === 1 && minor >= 4 && hdrSize >= 375 && buf.byteLength >= 375) {
+    const big = dv.getBigUint64(247, true);
+    if (count === 0 || big > BigInt(count)) count = Number(big);
+  }
+  const sc: [number, number, number] = [dv.getFloat64(131, true), dv.getFloat64(139, true), dv.getFloat64(147, true)];
+  const off: [number, number, number] = [dv.getFloat64(155, true), dv.getFloat64(163, true), dv.getFloat64(171, true)];
+  const vlrs: LasHeader['vlrs'] = [];
+  let at = hdrSize, laszip = false;
+  for (let i = 0; i < nVlr && at + 54 <= buf.byteLength; i++) {
+    const user = ascii(dv, at + 2, 16), id = dv.getUint16(at + 18, true), len = dv.getUint16(at + 20, true);
+    vlrs.push({ user, id, at: at + 54, len });
+    if (user === 'laszip encoded' && id === 22204) laszip = true;
+    at += 54 + len;
+  }
+  if (!(POINT_LEN[pdrf] !== undefined) || recLen < POINT_LEN[pdrf]) throw new Error('対応していない LAS の点形式です (形式 ' + pdrf + '、1 点 ' + recLen + ' バイト)');
+  if (!laszip) { const avail = Math.floor((fileSize - dataOff) / recLen); if (count === 0 || count > avail) count = avail; }
+  return { ver: major + '.' + minor, hdrSize, dataOff, nVlr, pdrf, recLen, count, sc, off, laszip, sys: ascii(dv, 26, 32), vlrs };
+}
+// 色が 16 ビット (最大が 255 を超える) の点群は、読みながら 8 ビットへ縮める。
+// 最大値は先に分からないので、まず先頭の 2 万点で、0〜255 の枠か 0〜65535 の枠かを見分ける
+function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
+  const rgb = POINT_RGB_AT[h.pdrf];
+  if (rgb === undefined) return 1;
+  const dv = new DataView(buf);
+  const n = Math.min(Math.floor(buf.byteLength / h.recLen), 20000);
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * h.recLen + rgb;
+    m = Math.max(m, dv.getUint16(o, true), dv.getUint16(o + 2, true), dv.getUint16(o + 4, true));
+  }
+  return m > 255 ? 8 : 0;   // 右へ寄せるビット数
+}
+class ColShift implements Sink {      // 16 ビットの色を 8 ビットにする窓
+  constructor(private s: Sink, public shift: number) {}
+  add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) { this.s.add(x, y, z, r >> this.shift, g >> this.shift, b >> this.shift, i, c); }
+}
+function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
+  const x = dv.getInt32(o, true) * h.sc[0] + h.off[0], y = dv.getInt32(o + 4, true) * h.sc[1] + h.off[1], z = dv.getInt32(o + 8, true) * h.sc[2] + h.off[2];
+  const cls = h.pdrf < 6 ? dv.getUint8(o + 15) & 0x1f : dv.getUint8(o + 16);
+  const rgb = POINT_RGB_AT[h.pdrf];
+  let r = 0, g = 0, b = 0;
+  if (rgb !== undefined && o + rgb + 6 <= dv.byteLength) { r = dv.getUint16(o + rgb, true); g = dv.getUint16(o + rgb + 2, true); b = dv.getUint16(o + rgb + 4, true); }
+  sink.add(x, y, z, r, g, b, dv.getUint16(o + 12, true), cls);
+}
+
+async function readLas(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
+  const h = lasHeader(head, file.size);
+  if (!h.count) throw new Error('点がありません');
+  const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * 20000)).arrayBuffer();
+  const shift = colScaleOf(first, h);
+  const sp = new Sampler(o.cap, h.count, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
+  const sink = new ColShift(sp, shift);
+  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / h.recLen));
+  const notes: string[] = [];
+  for (let i = 0; i < h.count; i += per) {
+    if (!o.alive()) return null;
+    const m = Math.min(per, h.count - i);
+    const buf = await file.slice(h.dataOff + i * h.recLen, h.dataOff + (i + m) * h.recLen).arrayBuffer();
+    const dv = new DataView(buf);
+    const k = sp.step;
+    // 等間隔で取る点だけを読む (N 点に 1 点)
+    let j = k > 1 ? ((k - (i % k)) % k) : 0;
+    for (; j < m; j += k) lasPointRaw(dv, j * h.recLen, h, sink);
+    o.progress((i + m) / h.count, (i + m).toLocaleString() + ' / ' + h.count.toLocaleString() + ' 点');
+    await yieldUi();
+  }
+  // 範囲はヘッダーの値 (間引く前の全体) を使う
+  sp.min = [h.off[0], h.off[1], h.off[2]]; sp.max = [h.off[0], h.off[1], h.off[2]];
+  {
+    const dv = new DataView(head);
+    sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
+    sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+  }
+  const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes);
+  return ps;
+}
+
+// ---- LAZ (laz-perf) ----
+type LazPerfMod = {
+  HEAPU8: Uint8Array; _malloc(n: number): number; _free(p: number): void;
+  LASZip: new () => { open(p: number, n: number): void; getPoint(dest: number): void; getCount(): number; getPointLength(): number; getPointFormat(): number; delete(): void };
+};
+let lazPromise: Promise<LazPerfMod> | null = null;
+function loadLazPerf(): Promise<LazPerfMod> {
+  if (!lazPromise) {
+    const bin = Uint8Array.from(atob(lazWasmB64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+    const factory = new Function(lazGlue + '\n;return createLazPerf;')() as (o: object) => Promise<LazPerfMod>;
+    lazPromise = factory({ wasmBinary: bin });
+  }
+  return lazPromise;
+}
+export const LAZ_MAX_BYTES = 1_500_000_000;
+async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
+  const h = lasHeader(head, file.size);
+  if (!h.laszip) throw new Error('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
+  if (file.size > LAZ_MAX_BYTES) throw new Error('LAZ が大きすぎます (' + Math.round(file.size / 1048576).toLocaleString() + ' MB。展開できるのは約 1,500 MB まで)。LAS に直してください');
+  if (!h.count) throw new Error('点がありません');
+  const lp = await loadLazPerf();
+  let ptr = 0, dest = 0;
+  let z: InstanceType<LazPerfMod['LASZip']> | null = null;
+  try {
+    ptr = lp._malloc(file.size);
+    if (!ptr) throw new Error('メモリが足りません');
+    for (let a = 0; a < file.size; a += 16 * 1024 * 1024) {
+      if (!o.alive()) return null;
+      const buf = new Uint8Array(await file.slice(a, Math.min(file.size, a + 16 * 1024 * 1024)).arrayBuffer());
+      lp.HEAPU8.set(buf, ptr + a);          // メモリが増えると HEAPU8 が作り直されるので、そのつど取り直す
+      o.progress(0.1 * Math.min(1, (a + buf.length) / file.size), 'LAZ を読んでいます');
+    }
+    z = new lp.LASZip();
+    z.open(ptr, file.size);
+    const recLen = z.getPointLength();
+    const count = Math.min(h.count, z.getCount() || h.count);
+    const hh: LasHeader = { ...h, recLen, pdrf: z.getPointFormat() & 0x3f };
+    dest = lp._malloc(recLen);
+    // 色の枠 (8 ビットか 16 ビットか) は、先頭の 2 万点で見分ける
+    const probe = Math.min(count, 20000);
+    const sample = new Uint8Array(probe * recLen);
+    for (let i = 0; i < probe; i++) { z.getPoint(dest); sample.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
+    z.delete(); z = new lp.LASZip(); z.open(ptr, file.size);
+    const shift = colScaleOf(sample.buffer, hh);
+    const sp = new Sampler(o.cap, count, POINT_RGB_AT[hh.pdrf] !== undefined, true, true);
+    const sink = new ColShift(sp, shift);
+    const k = sp.step;
+    for (let i = 0; i < count; i++) {
+      z.getPoint(dest);
+      if (i % k === 0) lasPointRaw(new DataView(lp.HEAPU8.buffer, dest, recLen), 0, hh, sink);
+      if ((i & 0xFFFF) === 0xFFFF) {
+        if (!o.alive()) return null;
+        o.progress(0.1 + 0.9 * i / count, i.toLocaleString() + ' / ' + count.toLocaleString() + ' 点');
+        await yieldUi();
+      }
+    }
+    const dv = new DataView(head);
+    sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
+    sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+    return sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
+  } finally {
+    try { if (z) z.delete(); } catch { /* 無視 */ }
+    if (dest) lp._free(dest);
+    if (ptr) lp._free(ptr);
+  }
+}
+
+// ---- 文字の点群 (XYZ・PTS・CSV・TXT) ----
+const HEAD_NAMES: Record<string, string> = {
+  x: 'x', y: 'y', z: 'z', easting: 'x', northing: 'y', east: 'x', north: 'y', lon: 'x', lat: 'y', longitude: 'x', latitude: 'y',
+  r: 'r', g: 'g', b: 'b', red: 'r', green: 'g', blue: 'b',
+  i: 'i', intensity: 'i', i_value: 'i', reflectance: 'i', class: 'c', classification: 'c'
+};
+function detectDelim(line: string): string | RegExp {
+  if (line.includes('\t')) return '\t';
+  if (line.includes(',')) return ',';
+  if (line.includes(';')) return ';';
+  return /\s+/;
+}
+const isNum = (s: string) => s !== '' && isFinite(Number(s));
+async function readText(file: File, name: string, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
+  const dec0 = new TextDecoder('utf-8').decode(sizeHead);
+  const lines0 = dec0.split(/\r?\n/).slice(0, 200).filter(l => l.trim() !== '');
+  if (!lines0.length) throw new Error('中身がありません');
+  // 1 行の長さの平均から、行の数を見積もる
+  const avgLen = Math.max(8, lines0.slice(1, 150).reduce((a, l) => a + l.length + 1, 0) / Math.max(1, lines0.slice(1, 150).length));
+  const est = Math.ceil(file.size / avgLen);
+  const delim = detectDelim(lines0.find(l => isNum(l.trim().split(/[\s,;\t]+/)[0] ?? '') && l.trim().split(/[\s,;\t]+/).length >= 3) || lines0[lines0.length - 1]);
+  const split = (l: string) => typeof delim === 'string' ? l.split(delim) : l.trim().split(delim);
+  // 先頭の見出し行 (数でない行)・PTS の点数の行を飛ばす
+  let skip = 0, names: string[] | null = null;
+  for (const l of lines0) {
+    const t = split(l.trim());
+    if (t.length === 1 && isNum(t[0]) && ext === 'pts') { skip++; continue; }
+    if (t.length >= 3 && !isNum(t[0].trim()) && !isNum((t[1] || '').trim()) ) { names = t.map(s => s.trim().toLowerCase().replace(/[^a-z_0-9]/g, '')); skip++; }
+    break;
+  }
+  // 列の割り当て: 見出しの名前 → なければ列の数で決める
+  const sample = lines0.slice(skip).map(l => split(l.trim()));
+  const row = sample.find(t => t.length >= 3 && t.filter(isNum).length >= 3) || [];
+  const ncol = row.length;
+  const col: Record<string, number> = {};
+  if (names) names.forEach((nm, k) => { const key = HEAD_NAMES[nm]; if (key && col[key] === undefined) col[key] = k; });
+  if (col.x === undefined || col.y === undefined || col.z === undefined) {
+    // 数の列だけを数える (点名などの文字の列は飛ばす)
+    const nums = row.map((s, k) => isNum(s.trim()) ? k : -1).filter(k => k >= 0);
+    if (nums.length < 3) throw new Error('x y z の数の列が見つかりません');
+    col.x = nums[0]; col.y = nums[1]; col.z = nums[2];
+    const rest = nums.slice(3);
+    const ints = (k: number) => sample.every(t => !t[k] || (isNum(t[k].trim()) && Number.isInteger(Number(t[k])) && Number(t[k]) >= 0 && Number(t[k]) <= 255));
+    if (ext === 'pts' && rest.length >= 4) { col.i = rest[0]; col.r = rest[1]; col.g = rest[2]; col.b = rest[3]; }
+    else if (rest.length === 1) { col.i = rest[0]; }
+    else if (rest.length >= 3 && ints(rest[0]) && ints(rest[1]) && ints(rest[2])) { col.r = rest[0]; col.g = rest[1]; col.b = rest[2]; if (rest[3] !== undefined && !names) col.i = rest[3]; }
+  }
+  const hasCol = col.r !== undefined && col.g !== undefined && col.b !== undefined;
+  const sp = new Sampler(o.cap, est, hasCol, col.i !== undefined, col.c !== undefined);
+  const k = sp.step;
+  const reader = file.stream().getReader();
+  const td = new TextDecoder('utf-8');
+  let rest = '', lineNo = 0, done = 0, bad = 0, skipLeft = skip, c16 = 0;
+  const num = (t: string[], key: string) => (col[key] === undefined ? 0 : Number(t[col[key]]));
+  const lineProc = (line: string) => {
+    if (skipLeft > 0) { skipLeft--; return; }
+    if (line === '' || line === '\r') return;
+    const idx = lineNo++;
+    if (k > 1 && idx % k !== 0) return;
+    const t = split(line.trim());
+    const x = Number(t[col.x]), y = Number(t[col.y]), z = Number(t[col.z]);
+    if (!(fin(x) && fin(y) && fin(z)) || t[col.x] === '') { bad++; return; }
+    const r = num(t, 'r'), g = num(t, 'g'), b = num(t, 'b');
+    if (r > c16) c16 = r;
+    if (g > c16) c16 = g;
+    if (b > c16) c16 = b;
+    sp.add(x, y, z, Math.min(255, r) | 0, Math.min(255, g) | 0, Math.min(255, b) | 0, num(t, 'i'), num(t, 'c'));
+  };
+  for (;;) {
+    if (!o.alive()) { void reader.cancel(); return null; }
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    done += value.length;
+    const text = rest + td.decode(value, { stream: true });
+    let a = 0, nl: number;
+    while ((nl = text.indexOf('\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
+    rest = text.slice(a);
+    o.progress(Math.min(1, done / file.size), lineNo.toLocaleString() + ' 点');
+    await yieldUi();
+  }
+  if (rest.trim()) lineProc(rest);
+  void ncol;
+  // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
+  const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString() + ' 行は数として読めず、飛ばしました'] : []);
+  if (ps && ps.col && c16 <= 1) ps.col = null;
+  return ps;
+}
+
+// ---- PLY ----
+const PLY_TYPES: Record<string, [number, string]> = {
+  char: [1, 'getInt8'], int8: [1, 'getInt8'], uchar: [1, 'getUint8'], uint8: [1, 'getUint8'],
+  short: [2, 'getInt16'], int16: [2, 'getInt16'], ushort: [2, 'getUint16'], uint16: [2, 'getUint16'],
+  int: [4, 'getInt32'], int32: [4, 'getInt32'], uint: [4, 'getUint32'], uint32: [4, 'getUint32'],
+  float: [4, 'getFloat32'], float32: [4, 'getFloat32'], double: [8, 'getFloat64'], float64: [8, 'getFloat64']
+};
+async function readPly(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
+  const txt = new TextDecoder('latin1').decode(head);
+  const e = txt.indexOf('end_header');
+  if (!txt.startsWith('ply') || e < 0) throw new Error('PLY ファイルではありません');
+  let bodyAt = e + 'end_header'.length;
+  if (txt[bodyAt] === '\r') bodyAt++;
+  if (txt[bodyAt] === '\n') bodyAt++;
+  const lines = txt.slice(0, e).split(/\r?\n/);
+  let fmt = 'ascii';
+  const elems: { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] }[] = [];
+  for (const l of lines) {
+    const t = l.trim().split(/\s+/);
+    if (t[0] === 'format') fmt = t[1];
+    else if (t[0] === 'element') elems.push({ name: t[1], n: Number(t[2]), props: [] });
+    else if (t[0] === 'property' && elems.length) {
+      const el = elems[elems.length - 1];
+      if (t[1] === 'list') el.props.push({ name: t[4], type: t[3], list: [t[2], t[3]] }); else el.props.push({ name: t[2], type: t[1] });
+    }
+  }
+  const v = elems[0];
+  if (!v || v.name !== 'vertex') throw new Error('PLY の最初の要素が頂点ではないため、読めません');
+  if (v.props.some(p => p.list)) throw new Error('頂点にリストの項目がある PLY には対応していません');
+  const idx = (names: string[]) => v.props.findIndex(p => names.includes(p.name));
+  const ix = idx(['x']), iy = idx(['y']), iz = idx(['z']);
+  if (ix < 0 || iy < 0 || iz < 0) throw new Error('PLY に x y z がありません');
+  const ir = idx(['red', 'r', 'diffuse_red']), ig = idx(['green', 'g', 'diffuse_green']), ib = idx(['blue', 'b', 'diffuse_blue']);
+  const ii = idx(['intensity', 'scalar_intensity', 'scalar_Intensity']);
+  const hasCol = ir >= 0 && ig >= 0 && ib >= 0;
+  const sp = new Sampler(o.cap, v.n, hasCol, ii >= 0, false);
+  const k = sp.step;
+  const colMaxType = hasCol ? v.props[ir].type : 'uchar';
+  const shift = (colMaxType === 'ushort' || colMaxType === 'uint16') ? 8 : 0;
+  const sink = new ColShift(sp, shift);
+  const fcol = hasCol && (colMaxType === 'float' || colMaxType === 'float32' || colMaxType === 'double');
+  if (fmt === 'ascii') {
+    const reader = file.stream().getReader();
+    const td = new TextDecoder('utf-8');
+    let rest = '', pos = 0, row = 0, first = true, done = 0;
+    for (;;) {
+      if (!o.alive()) { void reader.cancel(); return null; }
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      done += value.length;
+      let text = rest + td.decode(value, { stream: true });
+      if (first) { first = false; text = text.slice(bodyAt); }
+      let a = 0, nl: number;
+      while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) {
+        if (row % k === 0) {
+          const t = text.slice(a, nl).trim().split(/\s+/);
+          const cv = (q: number) => fcol ? Math.round(Number(t[q]) * 255) : Number(t[q]);
+          sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
+        }
+        row++; a = nl + 1;
+      }
+      rest = text.slice(a);
+      pos = row;
+      o.progress(Math.min(1, done / file.size), pos.toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点');
+      await yieldUi();
+      if (row >= v.n) { void reader.cancel(); break; }
+    }
+    return sp.finish(v.n, 'PLY (ASCII)', []);
+  }
+  const little = fmt === 'binary_little_endian';
+  if (!little && fmt !== 'binary_big_endian') throw new Error('PLY の形式 ' + fmt + ' には対応していません');
+  const offs: number[] = []; let rec = 0;
+  for (const p of v.props) { offs.push(rec); const t = PLY_TYPES[p.type]; if (!t) throw new Error('PLY の型 ' + p.type + ' には対応していません'); rec += t[0]; }
+  const get = (dv: DataView, o2: number, q: number): number => {
+    const t = PLY_TYPES[v.props[q].type];
+    return (dv as any)[t[1]](o2 + offs[q], little);
+  };
+  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / rec));
+  for (let i = 0; i < v.n; i += per) {
+    if (!o.alive()) return null;
+    const m = Math.min(per, v.n - i);
+    const dv = new DataView(await file.slice(bodyAt + i * rec, bodyAt + (i + m) * rec).arrayBuffer());
+    for (let j = 0; j < m; j++) {
+      if ((i + j) % k !== 0) continue;
+      const q = j * rec;
+      const cv = (c: number) => fcol ? Math.round(get(dv, q, c) * 255) : get(dv, q, c);
+      sink.add(get(dv, q, ix), get(dv, q, iy), get(dv, q, iz), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? get(dv, q, ii) : 0, 0);
+    }
+    o.progress((i + m) / v.n, (i + m).toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点');
+    await yieldUi();
+  }
+  return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')', []);
+}
+
+// ---- PCD ----
+function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
+  const out = new Uint8Array(outLen);
+  let i = 0, o = 0;
+  while (i < src.length) {
+    const ctrl = src[i++];
+    if (ctrl < 32) {
+      const n = ctrl + 1;
+      if (o + n > outLen || i + n > src.length) throw new Error('PCD の圧縮が壊れています');
+      out.set(src.subarray(i, i + n), o); i += n; o += n;
+    } else {
+      let len = ctrl >> 5;
+      if (len === 7) len += src[i++];
+      let ref = o - ((ctrl & 0x1f) << 8) - 1 - src[i++];
+      len += 2;
+      if (ref < 0 || o + len > outLen) throw new Error('PCD の圧縮が壊れています');
+      while (len--) out[o++] = out[ref++];
+    }
+  }
+  if (o !== outLen) throw new Error('PCD の圧縮が壊れています');
+  return out;
+}
+async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const head = new Uint8Array(await file.slice(0, 1 << 14).arrayBuffer());
+  const txt = new TextDecoder('latin1').decode(head);
+  const m = /\n\s*DATA\s+(\w+)\s*\r?\n/.exec('\n' + txt);
+  if (!m) throw new Error('PCD ファイルではありません');
+  const bodyAt = m.index + m[0].length - 1;          // 先頭に足した 1 文字ぶん
+  const h: Record<string, string[]> = {};
+  for (const l of ('\n' + txt).slice(0, m.index + 1).split(/\r?\n/)) { const t = l.trim().split(/\s+/); if (t[0] && !t[0].startsWith('#')) h[t[0].toUpperCase()] = t.slice(1); }
+  const fields = h.FIELDS || [], sizes = (h.SIZE || []).map(Number), types = h.TYPE || [], counts = (h.COUNT || fields.map(() => '1')).map(Number);
+  const npts = Number((h.POINTS || [])[0]) || Number((h.WIDTH || ['0'])[0]) * Number((h.HEIGHT || ['1'])[0]);
+  const data = m[1].toLowerCase();
+  const fi = (n: string) => fields.indexOf(n);
+  const ix = fi('x'), iy = fi('y'), iz = fi('z');
+  if (ix < 0 || iy < 0 || iz < 0) throw new Error('PCD に x y z がありません');
+  let irgb = fi('rgb'); if (irgb < 0) irgb = fi('rgba');
+  const iint = fi('intensity');
+  const sp = new Sampler(o.cap, npts, irgb >= 0, iint >= 0, false);
+  const k = sp.step;
+  const offs: number[] = []; let rec = 0;
+  fields.forEach((_, q) => { offs.push(rec); rec += sizes[q] * counts[q]; });
+  const rd = (dv: DataView, base: number, q: number): number => {
+    const t = types[q], s = sizes[q];
+    if (t === 'F') return s === 4 ? dv.getFloat32(base, true) : dv.getFloat64(base, true);
+    if (t === 'U') return s === 1 ? dv.getUint8(base) : s === 2 ? dv.getUint16(base, true) : dv.getUint32(base, true);
+    return s === 1 ? dv.getInt8(base) : s === 2 ? dv.getInt16(base, true) : dv.getInt32(base, true);
+  };
+  const addRgb = (u: number) => [(u >> 16) & 255, (u >> 8) & 255, u & 255];
+  const put = (x: number, y: number, z: number, packed: number | null, inten: number) => {
+    const c = packed === null ? [0, 0, 0] : addRgb(packed);
+    sp.add(x, y, z, c[0], c[1], c[2], inten, 0);
+  };
+  if (data === 'ascii') {
+    const reader = file.stream().getReader();
+    const td = new TextDecoder('utf-8');
+    let rest = '', row = 0, first = true, done = 0;
+    for (;;) {
+      if (!o.alive()) { void reader.cancel(); return null; }
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      done += value.length;
+      let text = rest + td.decode(value, { stream: true });
+      if (first) { first = false; text = text.slice(bodyAt); }
+      let a = 0, nl: number;
+      while ((nl = text.indexOf('\n', a)) >= 0) {
+        if (text.slice(a, nl).trim() !== '') {
+          if (row % k === 0) {
+            const t = text.slice(a, nl).trim().split(/\s+/);
+            let packed: number | null = null;
+            if (irgb >= 0) { const v = Number(t[irgb]); packed = types[irgb] === 'F' ? new Uint32Array(new Float32Array([v]).buffer)[0] : v; }
+            put(Number(t[ix]), Number(t[iy]), Number(t[iz]), packed, iint >= 0 ? Number(t[iint]) : 0);
+          }
+          row++;
+        }
+        a = nl + 1;
+      }
+      rest = text.slice(a);
+      o.progress(Math.min(1, done / file.size), row.toLocaleString() + ' 点');
+      await yieldUi();
+    }
+    return sp.finish(row, 'PCD (ASCII)', []);
+  }
+  if (data !== 'binary' && data !== 'binary_compressed') throw new Error('PCD の DATA ' + m[1] + ' には対応していません');
+  const bodyLen = file.size - bodyAt;
+  const each = (dv: DataView, n: number, at: (j: number, q: number) => number) => {
+    for (let j = 0; j < n; j++) {
+      if (j % k !== 0) continue;
+      const x = rd(dv, at(j, ix), ix), y = rd(dv, at(j, iy), iy), z = rd(dv, at(j, iz), iz);
+      if (!(fin(x) && fin(y) && fin(z))) continue;
+      let packed: number | null = null;
+      if (irgb >= 0) { const bp = at(j, irgb); packed = types[irgb] === 'F' ? new Uint32Array([dv.getUint32(bp, true)])[0] : dv.getUint32(bp, true); }
+      put(x, y, z, packed, iint >= 0 ? rd(dv, at(j, iint), iint) : 0);
+    }
+  };
+  if (data === 'binary_compressed') {
+    if (bodyLen > 1_000_000_000) throw new Error('圧縮された PCD が大きすぎます');
+    const all = new Uint8Array(await file.slice(bodyAt, file.size).arrayBuffer());
+    const dv0 = new DataView(all.buffer, all.byteOffset, all.byteLength);
+    const cs = dv0.getUint32(0, true), us = dv0.getUint32(4, true);
+    const raw = lzfDecompress(all.subarray(8, 8 + cs), us);
+    const n = Math.floor(us / rec);
+    // 列ごとに並んでいる (全部の x、全部の y …)
+    const colOff: number[] = []; let acc = 0;
+    fields.forEach((_, q) => { colOff.push(acc); acc += sizes[q] * counts[q] * n; });
+    each(new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n, (j, q) => colOff[q] + j * sizes[q] * counts[q]);
+    return sp.finish(n, 'PCD (binary_compressed)', []);
+  }
+  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / rec));
+  const total = npts || Math.floor(bodyLen / rec);
+  for (let i = 0; i < total; i += per) {
+    if (!o.alive()) return null;
+    const cnt = Math.min(per, total - i);
+    const dv = new DataView(await file.slice(bodyAt + i * rec, bodyAt + (i + cnt) * rec).arrayBuffer());
+    const kk = k;
+    for (let j = 0; j < cnt; j++) {
+      if ((i + j) % kk !== 0) continue;
+      const x = rd(dv, j * rec + offs[ix], ix), y = rd(dv, j * rec + offs[iy], iy), z = rd(dv, j * rec + offs[iz], iz);
+      if (!(fin(x) && fin(y) && fin(z))) continue;
+      let packed: number | null = null;
+      if (irgb >= 0) packed = dv.getUint32(j * rec + offs[irgb], true);
+      put(x, y, z, packed, iint >= 0 ? rd(dv, j * rec + offs[iint], iint) : 0);
+    }
+    o.progress((i + cnt) / total, (i + cnt).toLocaleString() + ' / ' + total.toLocaleString() + ' 点');
+    await yieldUi();
+  }
+  return sp.finish(total, 'PCD (binary)', []);
+}
+
+export const PointRead = {
+  exts: Object.keys(EXT_FMT),
+  fmtOf(name: string): Fmt | null { return EXT_FMT[(name.split('.').pop() || '').toLowerCase()] || null; },
+  async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {
+    const fmt = PointRead.fmtOf(file.name);
+    if (!fmt) throw new Error('対応していない点群の形式です');
+    const o: Required<ReadOpts> = { cap: opts.cap || POINT_CAP, alive: opts.alive || (() => true), progress: opts.progress || (() => {}) };
+    lastYield = performance.now();
+    if (fmt === 'las') return readLas(file, o);
+    if (fmt === 'laz') return readLaz(file, o);
+    if (fmt === 'ply') return readPly(file, o);
+    if (fmt === 'pcd') return readPcd(file, o);
+    return readText(file, file.name, o);
+  },
+  lzf: lzfDecompress,
+  // 文字の先頭が、点の並び (数が 3 つ以上の行が続く) に見えるか。csv・txt に「点群」を出すかの判定
+  looksLikePoints(head: string): boolean {
+    const lines = head.split(/\r?\n/).filter(l => l.trim() !== '').slice(0, 40);
+    let ok = 0, total = 0;
+    for (const l of lines.slice(1)) {         // 先頭は見出しや点数のことがあるので数えない
+      total++;
+      const t = l.trim().split(/[\s,;\t]+/);
+      if (t.filter(isNum).length >= 3) ok++;
+    }
+    return total >= 2 && ok >= total * 0.8;
+  }
+};

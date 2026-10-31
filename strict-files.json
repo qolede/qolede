@@ -101,6 +101,8 @@
     "src/app/26-geo-map.ts",
     "src/app/27-landxml-draw.ts",
     "src/app/28-jpr.ts",
-    "src/app/29-landxml-gl.ts"
+    "src/app/29-landxml-gl.ts",
+    "src/app/30-point-read.ts",
+    "src/app/31-point-view.ts"
   ]
 }

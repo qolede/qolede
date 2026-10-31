@@ -578,6 +578,7 @@ pageEl('content-pane').addEventListener('wheel', function(e) {
     (e.target as HTMLElement).closest('#view-text') || (e.target as HTMLElement).closest('#view-doc') || (e.target as HTMLElement).closest('#view-native') || (e.target as HTMLElement).closest('#view-pdf') ||
     (e.target as HTMLElement).closest('#view-office') ||   // 【追加 0.178】Excel・Word は縦スクロール
     (e.target as HTMLElement).closest('#view-md') ||       // 【追加 0.183】Markdown の整形表示
+    (e.target as HTMLElement).closest('#view-points') ||   // 【追加 0.503】点群 (PointView が自分で受ける)
     (e.target as HTMLElement).closest('#ref-strip') ||
     (e.target as HTMLElement).closest('#floating-ref-container') || (e.target as HTMLElement).closest('#page-bar')) {
     return; // 既定のスクロールに任せる

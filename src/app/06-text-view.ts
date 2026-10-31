@@ -8,6 +8,8 @@ import { updateNavState } from './18-nav-status';
 import { DataTree } from './24-data-tree';
 import { GeoMap } from './26-geo-map';
 import { LandXmlDraw } from './27-landxml-draw';
+import { PointRead } from './30-point-read';   // 【追加 0.503】
+import { PointView } from './31-point-view';
 import { OfficeView } from './06-office-view';
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -35,6 +37,7 @@ const TextView_ = {
   treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
+  isPts: false,          // 【追加 0.503】csv・txt などが点の並び (x y z) なら「点群」も
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
   ext: '',
   MD_LIMIT: 5 * 1024 * 1024,
@@ -78,6 +81,7 @@ const TextView_ = {
     pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     pageEl('text-mode-map').addEventListener('click', () => TextView.setMode('map'));   // 【追加 0.476】
     pageEl('text-mode-draw').addEventListener('click', () => TextView.setMode('draw'));   // 【追加 0.480】
+    pageEl('text-mode-points').addEventListener('click', () => TextView.setMode('points'));   // 【追加 0.503】
     TextView.applyStyle();
   },
   save() {
@@ -101,6 +105,7 @@ const TextView_ = {
     DataTree.dispose();     // 【追加 0.390】
     GeoMap.dispose();       // 【追加 0.476】
     LandXmlDraw.dispose();  // 【追加 0.480】
+    PointView.dispose();    // 【追加 0.503】
   },
   // 文字コードを判定する (先頭 4 MB で見る)
   detect(u8: Uint8Array) {
@@ -194,6 +199,10 @@ const TextView_ = {
     // 【追加 0.480】LandXML は「図」も (根の要素が LandXML のとき)
     TextView.isLx = ext === 'xml' && LandXmlDraw.isLandXml(new TextDecoder('utf-8').decode(u8.subarray(0, 8192)));
     if (TextView.mode === 'draw' && !TextView.isLx) TextView.mode = 'tree';
+    // 【追加 0.503】点の並びなら「点群」も (csv・tsv・txt。保存した表示が点群でも、点の並びでなければ戻す)
+    TextView.isPts = ['csv', 'tsv', 'tab', 'txt'].includes(ext) && PointRead.looksLikePoints(new TextDecoder('utf-8').decode(u8.subarray(0, 16384)));
+    if (TextView.mode === 'points' && !TextView.isPts) TextView.mode = TextView.isCsv ? 'table' : 'text';
+    pageEl('text-mode-points').hidden = !TextView.isPts;
     const drawBtn = pageEl('text-mode-draw');
     drawBtn.hidden = !TextView.isLx;
     const mapBtn = pageEl('text-mode-map');
@@ -212,7 +221,8 @@ const TextView_ = {
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
-    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
+    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt || TextView.isPts);
     TextView.bar.hidden = false;
     await TextView.render();
   },
@@ -273,8 +283,17 @@ const TextView_ = {
     }
     if (mode !== 'map') GeoMap.dispose();   // 【追加 0.476】
     if (mode !== 'draw') LandXmlDraw.dispose();   // 【追加 0.480】
-    if (mode !== 'md' && mode !== 'tree' && mode !== 'map' && mode !== 'draw') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
-    if (mode === 'draw') {   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
+    if (mode !== 'points') PointView.dispose();   // 【追加 0.503】
+    if (mode !== 'md' && mode !== 'tree' && mode !== 'map' && mode !== 'draw' && mode !== 'points') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
+    if (mode === 'points' && TextView.file) {   // 【追加 0.503】点の並びを 3D の点群で (ファイル全体を流し読みする)
+      DataTree.dispose();
+      OfficeView.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      mdEl.style.display = 'flex';
+      void PointView.show(mdEl, TextView.file, () => !isPreviewStale(token) && seq === TextView.seq);
+    } else if (mode === 'draw') {   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
       DataTree.dispose();
       OfficeView.dispose();
       office.style.display = 'none';
@@ -346,7 +365,8 @@ const TextView_ = {
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
-    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map' && TextView.mode !== 'draw'));
+    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map' && TextView.mode !== 'draw' && TextView.mode !== 'points'));
+    pageEl('text-mode-points').setAttribute('aria-pressed', String(TextView.mode === 'points'));
     pageEl('text-mode-map').setAttribute('aria-pressed', String(TextView.mode === 'map'));
     pageEl('text-mode-draw').setAttribute('aria-pressed', String(TextView.mode === 'draw'));
     pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
@@ -391,6 +411,7 @@ const TextView_ = {
     if (TextView.mode === 'table') { OfficeView.zoomBy(f); return; }
     if (TextView.mode === 'map') { GeoMap.zoomBy(f); return; }   // 【追加 0.476】
     if (TextView.mode === 'draw') { LandXmlDraw.zoomBy(f); return; }   // 【追加 0.480】
+    if (TextView.mode === 'points') { PointView.zoomBy(f); return; }   // 【追加 0.503】
     const s = Math.round(TextView.size * f);
     TextView.size = Math.max(8, Math.min(48, s === TextView.size ? TextView.size + (f > 1 ? 1 : -1) : s));
     TextView.save();
@@ -400,6 +421,7 @@ const TextView_ = {
     if (TextView.mode === 'table') { OfficeView.setZoom(1); return; }
     if (TextView.mode === 'map') { GeoMap.fit(); return; }   // 【追加 0.476】
     if (TextView.mode === 'draw') { LandXmlDraw.fit(); return; }   // 【追加 0.480】
+    if (TextView.mode === 'points') { PointView.fit(); return; }   // 【追加 0.503】
     TextView.size = 15;
     TextView.save();
     TextView.applyStyle();
@@ -408,6 +430,7 @@ const TextView_ = {
     if (TextView.mode === 'table') OfficeView.fit(mode);
     if (TextView.mode === 'map') GeoMap.fit();   // 【追加 0.476】
     if (TextView.mode === 'draw') LandXmlDraw.fit();   // 【追加 0.480】
+    if (TextView.mode === 'points') PointView.fit();   // 【追加 0.503】
   },
   // ステータスバーに足す文字 (文字コード・行数)
   statusText(f: FileRec) {
@@ -415,7 +438,7 @@ const TextView_ = {
     const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
     let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
       '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString();
-    if (TextView.cut && TextView.mode !== 'draw') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';   // 【変更 0.482】図は全体を読む
+    if (TextView.cut && TextView.mode !== 'draw' && TextView.mode !== 'points') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';   // 【変更 0.482】図は全体を読む
     return s;
   }
 };

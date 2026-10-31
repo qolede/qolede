@@ -1,0 +1,82 @@
+// 点群の表示の煙試験 (0.503): 点群のファイルを開き、回転・移動・拡大縮小・キー・色の切り替えを押して、エラーが出ないかを見る。
+//   node tests/regress/points-smoke.mjs <Qolédé0NNN.html か dist/index.html> <点群のフォルダ> [画面を撮るフォルダ]
+// 点群のフォルダには terrain.las・terrain.laz・survey.csv・cube.ply などを置く (tests/fixtures/points の *.laz でも動く)。
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const html = process.argv[2], dir = process.argv[3], shots = process.argv[4];
+const names = fs.readdirSync(dir).filter(n => /\.(las|laz|ply|pcd|xyz|pts|csv)$/i.test(n));
+const data = names.map(n => fs.readFileSync(path.join(dir, n)).toString('base64'));
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const errors = [];
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ja-JP' });
+  await ctx.route(/^https?:/, r => r.abort());
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 200)); });
+  await page.exposeFunction('__qdRead', i => data[i]);
+  await page.addInitScript((names) => {
+    window.showDirectoryPicker = async () => ({ kind: 'directory', name: 'PC', async *values() {
+      for (let i = 0; i < names.length; i++) yield { kind: 'file', name: names[i], getFile: async () => {
+        const b = atob(await window.__qdRead(i)), u = new Uint8Array(b.length);
+        for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k);
+        return new File([u], names[i], { lastModified: 0 });
+      } };
+    } });
+  }, names);
+  await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
+  const step = async (label, fn) => {
+    const before = errors.length;
+    try { await fn(); } catch (e) { errors.push(label + ': ' + String(e.message).split('\n')[0]); }
+    await page.waitForTimeout(400);
+    console.log((errors.length > before ? 'NG ' : 'ok ') + label);
+  };
+  const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
+  await step('フォルダを開く', async () => { await page.locator('#folder-btn').first().click({ timeout: 3000 }); await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 }); });
+  for (const n of names) {
+    await step('開く ' + n, async () => {
+      await page.evaluate(n => { window.EDelivViewer.jumpToFileName(n); }, n);
+      await page.waitForFunction(() => { const v = document.getElementById('view-points'); return getComputedStyle(v).display !== 'none' && (v.querySelector('canvas') || v.querySelector('.pv-msg-title')); }, null, { timeout: 60000 }).catch(() => {});
+      await page.waitForTimeout(800);
+      const t = await page.evaluate(() => { const v = document.getElementById('view-points'); return { disp: getComputedStyle(v).display, canvas: !!v.querySelector('canvas'), msg: (v.querySelector('.pv-msg-title') || {}).textContent || '', info: (v.querySelector('.pv-info') || {}).textContent || '' }; });
+      console.log('   ', n, JSON.stringify(t));
+      if (/csv$/i.test(n)) return;
+      if (!t.canvas) throw new Error('点群の画面が出ない: ' + t.msg);
+      await shot(n.replace(/\W/g, '_') + '-1');
+    });
+  }
+  for (const n of names.filter(n => /\.(csv|txt)$/i.test(n))) {
+    await step('「点群」ボタン ' + n, async () => {
+      await page.evaluate(n => window.EDelivViewer.jumpToFileName(n), n);
+      await page.waitForTimeout(1000);
+      await page.locator('#text-mode-points').click({ timeout: 5000 });
+      await page.waitForSelector('#view-md canvas', { timeout: 30000 });
+      await page.waitForTimeout(800);
+      const info = await page.evaluate(() => (document.querySelector('#view-md .pv-info') || {}).textContent || '');
+      console.log('   ', n, info);
+      if (!/テキスト/.test(info)) throw new Error('点群にならない: ' + info);
+      await shot('csv-' + n.replace(/\W/g, '_'));
+      await page.locator('#text-mode-text').click();
+    });
+  }
+  const first = names.find(n => /\.las$/i.test(n)) || names[0];
+  await page.evaluate(n => window.EDelivViewer.jumpToFileName(n), first);
+  await page.waitForTimeout(2500);
+  const box = await page.locator('#view-points canvas').boundingBox().catch(() => null);
+  if (box) {
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    await step('左ドラッグで回転', async () => { await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 150, cy - 60, { steps: 8 }); await page.mouse.up(); await shot('rot'); });
+    await step('Shift+ドラッグで移動', async () => { await page.keyboard.down('Shift'); await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 80, cy + 40, { steps: 6 }); await page.mouse.up(); await page.keyboard.up('Shift'); await shot('pan'); });
+    await step('ホイールで拡大', async () => { await page.mouse.move(cx, cy); await page.mouse.wheel(0, -300); await shot('zoom'); });
+    await step('キー: 矢印・+ −・0・1・2', async () => { await page.locator('#view-points').focus(); for (const k of ['ArrowLeft', 'ArrowUp', 'Shift+ArrowRight', '+', '-', '1', '2', '0']) await page.keyboard.press(k); });
+    await step('色: 高さ・強度・分類', async () => { for (const v of ['height', 'inten', 'class', 'rgb']) { await page.locator('.pv-tools select').first().selectOption(v); await page.waitForTimeout(200); await shot('color-' + v); } });
+    await step('背景・全体・真上・X↔Y', async () => { for (const t of ['背景', '全体', '真上', '側面']) await page.locator('.pv-tools button', { hasText: t }).click(); await page.locator('.pv-tools input').check(); await shot('top-swap'); });
+    await step('ツールバーのズーム', async () => { await page.locator('#tb-zoom-in').click().catch(() => {}); await page.locator('#tb-fit-both').click().catch(() => {}); });
+    await step('← キーでファイル送り (画面の外)', async () => { await page.locator('#file-tree').focus().catch(() => {}); await page.keyboard.press('ArrowDown'); });
+  }
+} finally { await browser.close(); }
+console.log(errors.length ? '\nエラー ' + errors.length + ' 件\n' + errors.join('\n') : '\nエラーなし');

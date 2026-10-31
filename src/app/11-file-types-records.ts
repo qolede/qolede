@@ -85,6 +85,11 @@ export const FileTypeConfig = {
       'rtf'],   // 【追加 0.405】RTF
     icon: '📄'
   },
+  // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
+  points: {
+    exts: ['las', 'laz', 'ply', 'pcd', 'xyz', 'pts'],
+    icon: '☁'
+  },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
   // 座標系の定義 (prj) も中身は文字。これら以外の拡張子でも、中身が文字なら
   // 文字として表示する (PreviewStrategies.unsupported)。
@@ -123,6 +128,7 @@ export const Icons = {
     text: 'PAGE<path d="M5.5 7h5M5.5 9h5M5.5 11h3.5" stroke="currentColor" stroke-width="1.1"/>',
     archive: 'PAGE<path d="M7.5 2v1.2M8.5 3.4v1.2M7.5 4.8V6M8.5 6.2v1.2" stroke="currentColor" stroke-width="1"/>' +
       '<rect x="6.6" y="8" width="2.8" height="3.2" rx=".5" fill="none" stroke="currentColor" stroke-width="1"/>',
+    points: 'PAGE<circle cx="6" cy="8" r=".9" fill="currentColor"/><circle cx="9.6" cy="7" r=".9" fill="currentColor"/><circle cx="8" cy="10.2" r=".9" fill="currentColor"/><circle cx="10.6" cy="11" r=".9" fill="currentColor"/><circle cx="5.8" cy="11.6" r=".9" fill="currentColor"/>',
     other: 'PAGE',
     print: '<path d="M4.5 6V2.2h7V6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
       '<path d="M4.5 11.5H2.6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10.8a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
@@ -155,6 +161,7 @@ export const Icons = {
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
     if (/^(xml|dtd|xsl|xslt|xsd|kml|gml)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も
     if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
+    if (FileTypeConfig.points.exts.includes(ext)) return 'points';   // 【追加 0.503】
     if (FileTypeConfig.text.exts.includes(ext)) return 'text';
     return 'other';
   }

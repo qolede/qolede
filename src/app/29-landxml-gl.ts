@@ -23,7 +23,7 @@ export interface Scene {
   lines: SceneLine[]; cg: SceneCg[]; zone: number | null; datum: string; csText: string;
 }
 
-const compile = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
+export const compile = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
   const sh = (type: number, src: string) => {
     const s = gl.createShader(type);
     if (!s) throw new Error('シェーダを作れません');
@@ -155,21 +155,21 @@ export class TinGl {
 }
 
 // ---- 3D ----
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // 列を先にした 4×4 (WebGL の並び)
-const perspective = (fovy: number, aspect: number, n: number, f: number) => {
+export const perspective = (fovy: number, aspect: number, n: number, f: number) => {
   const t = 1 / Math.tan(fovy / 2);
   return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
 };
-const lookAt = (eye: V3, c: V3, up: V3) => {
+export const lookAt = (eye: V3, c: V3, up: V3) => {
   const f = norm(sub(c, eye)), s = norm(cross(f, up)), u = cross(s, f);
   return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
 };
-const mul = (a: Float32Array, b: Float32Array) => {
+export const mul = (a: Float32Array, b: Float32Array) => {
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0;

@@ -1,0 +1,404 @@
+// =================================================================================================
+// 【追加 0.503】3D 点群の表示 (PointView): WebGL2 で点を描き、回転・移動・拡大縮小ができる (作者の依頼)
+//
+// 読み取りと間引きは PointRead (30-point-read.ts)。ここは画面の部分で、ネットには繋がず、部品も増やさない。
+//   ・回転: 左ドラッグ / 1 本指ドラッグ / ← → ↑ ↓
+//   ・移動: 右ドラッグ・Shift+左ドラッグ / 2 本指ドラッグ / Shift+矢印
+//   ・拡大縮小: ホイール / ピンチ / + −    ・全体: 0・ダブルクリック・「全体」    ・真上: 1 (「真上」)
+//   ・色: 色 (RGB)・高さ・強度・分類。点の大きさ、背景の明暗、X と Y の入れ替え (測量の X=北・Y=東)。
+//   ・図は textContent と属性で作る (中身を HTML として読まない)。
+// =================================================================================================
+import { fileOf } from './02-file-rec';
+import type { FileRec } from './02-file-rec';
+import { PointRead } from './30-point-read';
+import type { PointSet } from './30-point-read';
+import { compile, lookAt, mul, perspective } from './29-landxml-gl';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
+
+type Mode = 'rgb' | 'height' | 'inten' | 'class';
+const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
+
+const VS = `#version 300 es
+in vec3 aPos;
+in vec3 aCol;
+in float aInt;
+in float aCls;
+uniform mat4 uVP;
+uniform float uSize;
+uniform vec2 uZ;
+uniform int uMode;
+uniform bool uSwap;
+out vec3 vC;
+vec3 ramp(float t) {
+  vec3 a = vec3(0.17, 0.25, 0.75), b = vec3(0.10, 0.70, 0.75), c = vec3(0.45, 0.85, 0.30), d = vec3(0.98, 0.85, 0.20), e = vec3(0.90, 0.20, 0.15);
+  if (t < 0.25) return mix(a, b, t / 0.25);
+  if (t < 0.5) return mix(b, c, (t - 0.25) / 0.25);
+  if (t < 0.75) return mix(c, d, (t - 0.5) / 0.25);
+  return mix(d, e, (t - 0.75) / 0.25);
+}
+vec3 cls(float k) {
+  int i = int(k + 0.5);
+  if (i == 2) return vec3(0.65, 0.50, 0.30);
+  if (i == 3) return vec3(0.55, 0.80, 0.40);
+  if (i == 4) return vec3(0.30, 0.70, 0.30);
+  if (i == 5) return vec3(0.10, 0.50, 0.20);
+  if (i == 6) return vec3(0.90, 0.35, 0.30);
+  if (i == 7) return vec3(0.95, 0.30, 0.80);
+  if (i == 9) return vec3(0.25, 0.50, 0.95);
+  if (i == 10) return vec3(0.50, 0.50, 0.60);
+  if (i == 11) return vec3(0.40, 0.40, 0.40);
+  if (i == 17) return vec3(0.95, 0.80, 0.20);
+  if (i == 1) return vec3(0.75, 0.75, 0.75);
+  return vec3(0.60, 0.60, 0.70);
+}
+void main() {
+  vec3 p = uSwap ? aPos.yxz : aPos;
+  gl_Position = uVP * vec4(p, 1.0);
+  gl_PointSize = uSize;
+  if (uMode == 0) vC = aCol;
+  else if (uMode == 1) vC = ramp(clamp((aPos.z - uZ.x) / max(uZ.y - uZ.x, 1e-6), 0.0, 1.0));
+  else if (uMode == 2) vC = vec3(aInt) * 0.9 + 0.1;
+  else vC = cls(aCls);
+}`;
+const FS = `#version 300 es
+precision mediump float;
+in vec3 vC;
+out vec4 o;
+void main() { o = vec4(vC, 1.0); }`;
+
+export const PointView = {
+  host: null as HTMLElement | null,
+  gen: 0,
+  ps: null as PointSet | null,
+  canvas: null as HTMLCanvasElement | null,
+  gl: null as WebGL2RenderingContext | null,
+  prog: null as WebGLProgram | null,
+  vao: null as WebGLVertexArrayObject | null,
+  bufs: [] as WebGLBuffer[],
+  raf: 0,
+  ro: null as ResizeObserver | null,
+  cleanup: [] as (() => void)[],
+  // 視点: 目標 (原点からの差) ・ 向き (yaw: Z 軸まわり、pitch: 仰角) ・ 距離
+  tg: [0, 0, 0] as number[], yaw: -Math.PI / 2, pitch: Math.PI / 6, dist: 100, radius: 100,
+  mode: 'rgb' as Mode,
+  size: 2,
+  dark: true,
+  swap: false,
+  info: null as HTMLElement | null,
+  hint: null as HTMLElement | null,
+  modeSel: null as HTMLSelectElement | null,
+
+  // host に点群の画面を作って、file を読み込んで出す。返り値は読み込みを終えたときに解ける (止められたら null)
+  async show(host: HTMLElement, file: File, alive: () => boolean = () => true): Promise<PointSet | null> {
+    PointView.dispose();
+    const my = ++PointView.gen;
+    const live = () => PointView.gen === my && alive();
+    host.textContent = '';
+    host.classList.add('pv-host');
+    PointView.host = host;
+    const wrap = document.createElement('div');
+    wrap.className = 'pv-wrap';
+    const msg = document.createElement('div');
+    msg.className = 'pv-msg';
+    const bar = document.createElement('div');
+    bar.className = 'pv-bar';
+    const fill = document.createElement('i');
+    bar.appendChild(fill);
+    const txt = document.createElement('div');
+    txt.textContent = '点群を読み込んでいます…';
+    msg.append(txt, bar);
+    wrap.appendChild(msg);
+    host.appendChild(wrap);
+    try {
+      const ps = await PointRead.read(file, {
+        alive: live,
+        progress: (f, s) => { fill.style.width = Math.round(f * 100) + '%'; txt.textContent = '点群を読み込んでいます… ' + s; }
+      });
+      if (!live()) return null;
+      if (!ps) throw new Error('読み取れる点がありませんでした');
+      wrap.textContent = '';
+      PointView.build(wrap, ps);
+      return ps;
+    } catch (e) {
+      if (!live()) return null;
+      wrap.textContent = '';
+      const box = document.createElement('div');
+      box.className = 'pv-msg';
+      const h = document.createElement('div');
+      h.className = 'pv-msg-title';
+      h.textContent = '点群を表示できません';
+      const p = document.createElement('div');
+      p.textContent = (e as Error).message || String(e);
+      box.append(h, p);
+      wrap.appendChild(box);
+      return null;
+    }
+  },
+
+  build(wrap: HTMLElement, ps: PointSet) {
+    PointView.ps = ps;
+    const P = PointView;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'pv-canvas';
+    wrap.appendChild(canvas);
+    P.canvas = canvas;
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+    if (!gl) {
+      const box = document.createElement('div');
+      box.className = 'pv-msg';
+      box.textContent = 'この環境では WebGL2 が使えないため、点群を描けません';
+      wrap.appendChild(box);
+      return;
+    }
+    P.gl = gl;
+    const prog = compile(gl, VS, FS);
+    P.prog = prog;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const attr = (name: string, data: ArrayBufferView | null, size: number, type: number, normalized: boolean, fallback: number[]) => {
+      const loc = gl.getAttribLocation(prog, name);
+      if (loc < 0) return;
+      if (data) {
+        const b = gl.createBuffer();
+        if (b) P.bufs.push(b);
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, type, normalized, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(loc);
+        gl.vertexAttrib4f(loc, fallback[0], fallback[1], fallback[2], fallback[3] ?? 0);
+      }
+    };
+    attr('aPos', ps.pos, 3, gl.FLOAT, false, [0, 0, 0, 1]);
+    attr('aCol', ps.col, 3, gl.UNSIGNED_BYTE, true, [0.8, 0.8, 0.8, 1]);
+    attr('aInt', ps.inten, 1, gl.FLOAT, false, [0.5, 0, 0, 1]);
+    attr('aCls', ps.cls, 1, gl.UNSIGNED_BYTE, false, [0, 0, 0, 1]);
+    gl.bindVertexArray(null);
+    P.vao = vao;
+    gl.enable(gl.DEPTH_TEST);
+
+    // 画面の操作の部品
+    const tools = document.createElement('div');
+    tools.className = 'pv-tools';
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, title?: string) => {
+      const e = document.createElement(tag);
+      if (text !== undefined) e.textContent = text;
+      if (title) e.title = title;
+      return e;
+    };
+    const modes: Mode[] = ['height'];
+    if (ps.col) modes.unshift('rgb');
+    if (ps.inten) modes.push('inten');
+    if (ps.cls) modes.push('class');
+    P.mode = modes[0];
+    const sel = mk('select', undefined, '点の色の付け方');
+    for (const m of modes) { const o = mk('option', MODE_LABEL[m]); o.value = m; sel.appendChild(o); }
+    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.schedule(); });
+    P.modeSel = sel;
+    const sz = mk('select', undefined, '点の大きさ');
+    [1, 2, 3, 4, 6].forEach(v => { const o = mk('option', '点 ' + v); o.value = String(v); if (v === P.size) o.selected = true; sz.appendChild(o); });
+    sz.addEventListener('change', () => { P.size = Number(sz.value); P.schedule(); });
+    const btn = (text: string, title: string, fn: () => void) => { const b = mk('button', text, title); b.type = 'button'; b.addEventListener('click', () => { fn(); P.focus(); }); return b; };
+    const bg = btn('背景', '背景の明暗を切り替える', () => { P.dark = !P.dark; P.schedule(); });
+    const sw = mk('label', undefined, '測量の座標 (X が北・Y が東) のときは入れ替える');
+    const swc = mk('input'); swc.type = 'checkbox';
+    swc.addEventListener('change', () => { P.swap = swc.checked; P.fit(); });
+    sw.append(swc, document.createTextNode('X↔Y'));
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, sw);
+    wrap.appendChild(tools);
+    const info = mk('div'); info.className = 'pv-info'; info.setAttribute('role', 'status');
+    P.info = info;
+    wrap.appendChild(info);
+    const hint = mk('div', 'ドラッグで回転 ・ 右ドラッグ / Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 0 で全体');
+    hint.className = 'pv-hint';
+    P.hint = hint;
+    wrap.appendChild(hint);
+
+    // 表示の範囲
+    const mn = ps.min, mx = ps.max;
+    const lines = [
+      ps.format + ' ・ 表示 ' + ps.n.toLocaleString() + ' 点' + (ps.total > ps.n ? ' / 全体 ' + ps.total.toLocaleString() + ' 点 (間引き)' : ''),
+      '範囲 X ' + (mx[0] - mn[0]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m ・ Y ' + (mx[1] - mn[1]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m ・ 高さ ' + mn[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' 〜 ' + mx[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' m'
+    ].concat(ps.notes);
+    for (const l of lines) { const d = mk('div', l); info.appendChild(d); }
+
+    P.fit();
+    P.bind(canvas, wrap);
+    const ro = new ResizeObserver(() => P.schedule());
+    ro.observe(wrap);
+    P.ro = ro;
+    P.schedule();
+  },
+
+  focus() { if (PointView.host) PointView.host.focus({ preventScroll: true }); },
+
+  // 全体が見えるよう、目標と距離を合わせる
+  fit() {
+    const ps = PointView.ps;
+    if (!ps) return;
+    const c = PointView.center();
+    const r = Math.max(1e-6, PointView.radiusOf());
+    PointView.tg = c;
+    PointView.radius = r;
+    PointView.dist = r * 2.2;
+    PointView.schedule();
+  },
+  center(): number[] {
+    const ps = PointView.ps as PointSet;
+    const mid = (a: number) => (ps.min[a] + ps.max[a]) / 2 - ps.org[a];
+    const c = [mid(0), mid(1), mid(2)];
+    return PointView.swap ? [c[1], c[0], c[2]] : c;
+  },
+  radiusOf() {
+    const ps = PointView.ps as PointSet;
+    return Math.hypot(ps.max[0] - ps.min[0], ps.max[1] - ps.min[1], ps.max[2] - ps.min[2]) / 2;
+  },
+  top() { PointView.yaw = -Math.PI / 2; PointView.pitch = Math.PI / 2 - 0.0001; PointView.fit(); },
+  side() { PointView.yaw = -Math.PI / 2; PointView.pitch = 0; PointView.fit(); },
+  zoomBy(f: number) {
+    PointView.dist = Math.min(PointView.radius * 60, Math.max(PointView.radius * 0.001, PointView.dist / f));
+    PointView.schedule();
+  },
+  rotate(dyaw: number, dpitch: number) {
+    PointView.yaw += dyaw;
+    PointView.pitch = Math.max(-Math.PI / 2 + 0.0001, Math.min(Math.PI / 2 - 0.0001, PointView.pitch + dpitch));
+    PointView.schedule();
+  },
+  // 画面の右・上へ dx, dy 画素ぶん動かす (見ているものが動く向き)
+  pan(dx: number, dy: number) {
+    const P = PointView;
+    const h = P.canvas ? P.canvas.clientHeight || 1 : 1;
+    const k = 2 * P.dist * Math.tan(Math.PI / 8) / h;   // 1 画素の長さ (目標の距離で)
+    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), sp = Math.sin(P.pitch), cp = Math.cos(P.pitch);
+    // 視線は (cos p cos y, cos p sin y, sin p) の逆向き。画面の右は (-sin y, cos y, 0)、上は (-sin p cos y, -sin p sin y, cos p)
+    const rx = -sy, ry = cy;
+    const ux = -sp * cy, uy = -sp * sy, uz = cp;
+    P.tg[0] -= (rx * dx - ux * dy) * k;
+    P.tg[1] -= (ry * dx - uy * dy) * k;
+    P.tg[2] -= (-uz * dy) * k;
+    P.schedule();
+  },
+
+  bind(canvas: HTMLCanvasElement, wrap: HTMLElement) {
+    const P = PointView;
+    const host = P.host as HTMLElement;
+    const ptr = new Map<number, [number, number]>();
+    let pinch = 0, mx = 0, my = 0;
+    const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, opt?: AddEventListenerOptions) => {
+      t.addEventListener(type, fn as EventListener, opt);
+      P.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opt));
+    };
+    on<PointerEvent>(canvas, 'pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      ptr.set(e.pointerId, [e.clientX, e.clientY]);
+      pinch = 0; mx = e.clientX; my = e.clientY;
+      P.focus();
+    });
+    on<PointerEvent>(canvas, 'pointermove', e => {
+      const prev = ptr.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      ptr.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptr.size >= 2) {                           // 2 本指: 移動とピンチ
+        const [a, b] = Array.from(ptr.values());
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch > 0 && d > 0) P.zoomBy(d / pinch);
+        pinch = d;
+        P.pan(dx / 2, dy / 2);
+      } else if (e.buttons & 2 || e.shiftKey || e.ctrlKey) {   // 右ドラッグ・Shift/Ctrl+ドラッグ: 移動
+        P.pan(dx, dy);
+      } else {                                       // 左ドラッグ・1 本指: 回転
+        P.rotate(-dx * 0.006, dy * 0.006);
+      }
+    });
+    const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
+    on<PointerEvent>(canvas, 'pointerup', up);
+    on<PointerEvent>(canvas, 'pointercancel', up);
+    on<MouseEvent>(canvas, 'contextmenu', e => e.preventDefault());
+    on<WheelEvent>(canvas, 'wheel', e => {
+      e.preventDefault();
+      P.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2);   // 0.484 の 3D と同じ刻み
+    }, { passive: false });
+    on<MouseEvent>(canvas, 'dblclick', () => P.fit());
+    void mx; void my;
+    // キーボード: 画面にフォーカスがあるあいだは ← → が前後のファイルへ行かないよう、ここで受け止める
+    on<KeyboardEvent>(host, 'keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = Math.PI / 36;
+      let hit = true;
+      switch (e.key) {
+        case 'ArrowLeft': e.shiftKey ? P.pan(40, 0) : P.rotate(step, 0); break;
+        case 'ArrowRight': e.shiftKey ? P.pan(-40, 0) : P.rotate(-step, 0); break;
+        case 'ArrowUp': e.shiftKey ? P.pan(0, 40) : P.rotate(0, -step); break;
+        case 'ArrowDown': e.shiftKey ? P.pan(0, -40) : P.rotate(0, step); break;
+        case '+': case '=': P.zoomBy(1.25); break;
+        case '-': case '_': P.zoomBy(0.8); break;
+        case '0': P.fit(); break;
+        case '1': P.top(); break;
+        case '2': P.side(); break;
+        default: hit = false;
+      }
+      if (hit) { e.preventDefault(); e.stopPropagation(); }
+    });
+    wrap.setAttribute('role', 'img');
+    wrap.setAttribute('aria-label', '3D 点群の表示');
+  },
+
+  schedule() {
+    if (PointView.raf || !PointView.gl) return;
+    PointView.raf = requestAnimationFrame(() => { PointView.raf = 0; PointView.draw(); });
+  },
+  draw() {
+    const P = PointView, gl = P.gl, canvas = P.canvas, ps = P.ps;
+    if (!gl || !canvas || !P.prog || !ps || !P.vao) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    const bg = P.dark ? [0.08, 0.09, 0.11] : [0.96, 0.96, 0.97];
+    gl.clearColor(bg[0], bg[1], bg[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const cp = Math.cos(P.pitch), sp = Math.sin(P.pitch);
+    const eye = [P.tg[0] + P.dist * cp * Math.cos(P.yaw), P.tg[1] + P.dist * cp * Math.sin(P.yaw), P.tg[2] + P.dist * sp];
+    const near = Math.max(P.dist * 0.002, P.radius * 1e-4), far = P.dist + P.radius * 6;
+    const vp = mul(perspective(Math.PI / 4, w / h, near, far), lookAt(eye as [number, number, number], P.tg as [number, number, number], [0, 0, 1]));
+    gl.useProgram(P.prog);
+    gl.uniformMatrix4fv(gl.getUniformLocation(P.prog, 'uVP'), false, vp);
+    gl.uniform1f(gl.getUniformLocation(P.prog, 'uSize'), Math.max(1, P.size * dpr));
+    gl.uniform2f(gl.getUniformLocation(P.prog, 'uZ'), ps.min[2] - ps.org[2], ps.max[2] - ps.org[2]);
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uMode'), { rgb: 0, height: 1, inten: 2, class: 3 }[P.mode]);
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uSwap'), P.swap ? 1 : 0);
+    gl.bindVertexArray(P.vao);
+    gl.drawArrays(gl.POINTS, 0, ps.n);
+    gl.bindVertexArray(null);
+  },
+
+  dispose() {
+    const P = PointView;
+    P.gen++;
+    if (P.raf) cancelAnimationFrame(P.raf);
+    P.raf = 0;
+    for (const f of P.cleanup) { try { f(); } catch { /* 無視 */ } }
+    P.cleanup = [];
+    if (P.ro) { P.ro.disconnect(); P.ro = null; }
+    const gl = P.gl;
+    if (gl) {
+      for (const b of P.bufs) gl.deleteBuffer(b);
+      if (P.vao) gl.deleteVertexArray(P.vao);
+      if (P.prog) gl.deleteProgram(P.prog);
+      const ext = gl.getExtension('WEBGL_lose_context');
+      if (ext) ext.loseContext();
+    }
+    P.bufs = []; P.vao = null; P.prog = null; P.gl = null; P.canvas = null; P.ps = null;
+    if (P.host) { P.host.classList.remove('pv-host'); P.host.textContent = ''; }
+    P.host = null; P.info = null; P.hint = null; P.modeSel = null;
+  },
+
+  // 表示の振り分け (06-preview) から呼ぶ
+  async load(fileData: FileRec, alive: () => boolean) {
+    const host = document.getElementById('view-points');
+    if (!host) return;
+    host.style.display = 'flex';
+    await PointView.show(host, fileOf(fileData), alive);
+  }
+};

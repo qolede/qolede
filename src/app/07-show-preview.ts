@@ -9,6 +9,7 @@ import { PreviewStrategies } from './06-preview';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
+import { PointView } from './31-point-view';   // 【追加 0.503】
 import { normRefName, refIndexOf } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -60,6 +61,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   PdfPane.dispose();
   OfficeView.dispose();   // 【追加 0.178】
   TextView.dispose();     // 【追加 0.179】
+  PointView.dispose();    // 【追加 0.503】
   if (AppState.previewUrl) {
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;
@@ -103,7 +105,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
-    fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
+    fileData.type !== 'points' && fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(fileData.file);
   }
   // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。

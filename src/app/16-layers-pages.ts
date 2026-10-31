@@ -150,6 +150,7 @@ export function currentViewKind() {
   if (f.type === 'doc') return 'doc';
   if (f.type === 'text') return 'text';
   if (f.type === 'office') return 'office';   // 【追加 0.178】
+  if (f.type === 'points') return 'points';   // 【追加 0.503】
   if (TextView.active) return 'text';          // 【追加 0.179】拡張子の分からない文字のファイル
   return 'other';
 }
