@@ -20,7 +20,7 @@ export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: numb
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
 export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; }   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
-export interface JtdxFeed { kind: number; value: number; raw?: number[]; }   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
+export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
 export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number; }
 /** 罫線の行が引く線 (格子の単位) */
@@ -334,10 +334,17 @@ export const JtdX = (() => {
   // 種類 7 (ルビ用かもしれないが、自然な例が無く、意味が分からない) は今までどおり標準 (feedMm の default)。
   // 後ろの組の種類がそれ以外 (10〜254) のときと、値が 2 つしかないときは今までどおり前の組。
   // どの場合も、4 つの値は raw に残す (表示に使う組を決めたあとも、解析で追えるように)
+  // 【変更 0.524】値が 4 つあるときは、前の組を「段落の中で折り返した行から次の行への送り」(wrap)、後ろの組を「段落の最後の行から次の段落への送り」とする。
+  // 自然に折り返す sample/文書R.jtd の前半・後半を 4/12・12/4・12/12 mm に変えた写しを一太郎ビューア 2022 で
+  // 見比べた。前だけ +8mm で 2 行目と次の段落が下がり、後ろだけ +8mm で 2 行目は動かず次の段落だけが下がり、両方で加算された
+  // (analysis_result/computer_use_probe/自然折返しの行送り対照_20261031.md)。1 行の段落では後ろの組だけが効くので、0.481 の観察と矛盾しない。
+  // 前の組が種類 1〜9 以外 (0・255 ほか) なら wrap は null (標準)。後ろの組が 10〜254 のときと、値が 2 つしかないときは、前の組を両方に使う (wrap は付けない)
   const feedFromTlv = (v: number[]): JtdxFeed | null => {
+    const pair = (k: number, x: number) => k >= 1 && k <= 9 ? { kind: k, value: x || 0 } : null;
     if (v.length >= 4) {
-      if (!v[2] || v[2] === 255) return null;
-      if (v[2] >= 1 && v[2] <= 9) return { kind: v[2], value: v[3] || 0, raw: v.slice(0, 4) };
+      const raw = v.slice(0, 4), first = pair(v[0], v[1]);
+      if (!v[2] || v[2] === 255) return first ? { kind: 0, value: 0, raw, wrap: first } : null;
+      if (v[2] >= 1 && v[2] <= 9) return { kind: v[2], value: v[3] || 0, raw, wrap: first };
     }
     return v[0] >= 1 && v[0] <= 9 ? { kind: v[0], value: v[1] || 0, raw: v.slice(0, 4) } : null;
   };

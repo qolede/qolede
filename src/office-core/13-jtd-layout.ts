@@ -61,8 +61,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       case 4: return n / 4;
       case 5: return n * 2 / 3;
       case 6: return n * 3 / 4;
-      case 8: return f.value > 0 ? f.value / 100 : null;
-      case 9: return f.value > 0 ? n * f.value / 1000 : null;
+      case 8: return f.value > 0 ? f.value / 100 : 0;   // 【変更 0.517】値 0 は標準へ戻さず、種類 1 と同じ送り 0 (一太郎ビューア 2022 の合成対照。自然な例は無い)
+      case 9: return f.value > 0 ? n * f.value / 1000 : 0;
       default: return null;
     }
   };
@@ -300,7 +300,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (ind.firstLeft !== ind.left) el.style.textIndent = u(ind.firstLeft - ind.left);
     }
     const fd = feedMm(p.feed);   // 【追加 0.261】段落の改行幅
-    if (fd !== null) { el.style.lineHeight = fd.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', fd.toFixed(2) + 'mm'); }   // 【変更 0.393】--jtd-plh: 段落の中の文字の行の高さの上限 (CSS)
+    const fw = p.feed && p.feed.wrap !== undefined && ps ? (p.feed.wrap ? feedMm(p.feed.wrap) : null) : fd;   // 【追加 0.524】段落の中の折返しの行送り (前の組)
+    const lh = p.feed && p.feed.wrap !== undefined && ps ? (fw !== null ? fw : pitchMm) : fd;
+    if (lh !== null) { el.style.lineHeight = lh.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', lh.toFixed(2) + 'mm'); }   // 【変更 0.393】--jtd-plh: 段落の中の文字の行の高さの上限 (CSS)
+    // 最後の行から次の段落への送り (後ろの組) は、行の高さとの差を下の余白で足す
+    if (p.feed && p.feed.wrap !== undefined && ps && lh !== null) {
+      const end = fd !== null ? fd : pitchMm;
+      if (Math.abs(end - lh) > 0.005) el.style.marginBottom = (end - lh).toFixed(2) + 'mm';
+    }
     // 【追加 0.261】罫線の枠の中の 1 列の行 (段落に戻した行) の罫線
     if (p.rule && p.rule.lines) {
       el.classList.add('jtd-ruled');
