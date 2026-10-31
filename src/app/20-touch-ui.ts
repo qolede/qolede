@@ -1,6 +1,6 @@
 import { escapeHtml, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { ToolbarSize } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
@@ -163,7 +163,7 @@ const TouchUI_ = {
     dock.append(tools, file);
     const layout = () => {
       const width = dock.parentElement ? dock.parentElement.clientWidth : 0;
-      const scale = ToolbarSize.current / 100;
+      const scale = ToolbarSize.scale();
       const stacked = width < 720 * scale;
       const compact = width - 40 < 230 * scale;
       if (dock.classList.contains('dock-stacked') !== stacked || dock.classList.contains('dock-compact') !== compact) TouchUI.closeZoomMenu?.();
@@ -396,6 +396,24 @@ const TouchUI_ = {
       g.className = 'tb-group';
       if (sel) g.appendChild(sel);
       row('ボタンの大きさ', g, '上のツールバーと右下の操作盤のボタンをまとめて変えます');
+    }
+    // 【追加 0.549】画面の文字の大きさ
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const sel = document.createElement('select');
+      sel.id = 'set-ui-text';
+      sel.setAttribute('aria-label', '文字の大きさ');
+      for (const [v, t] of [['small', '小'], ['mid', '中'], ['large', '大']]) {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        sel.appendChild(o);
+      }
+      sel.value = UiText.current;
+      sel.addEventListener('change', () => UiText.apply(sel.value));
+      g.appendChild(sel);
+      row('文字の大きさ', g, 'ツリー・下の状態表示・属性・ヘルプ・ボタンをまとめて変えます。図面や文書の中身は変わりません。次回も使います');
     }
     const keyBox = document.getElementById('pdf-key-priority');
     const keyLabel = keyBox ? keyBox.closest('label') : null;
@@ -819,7 +837,7 @@ const TouchUI_ = {
     // (外部のコードレビュー_0216 の R2)。
     const coarse = (TouchUI._coarseMq || (TouchUI._coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null));
     const sig = on + '|' + dock.hidden + '|' + (host ? host.clientWidth : 0) + '|' +
-      ToolbarSize.current + '|' + (coarse && coarse.matches ? 1 : 0) + '|' +
+      ToolbarSize.scale() + '|' + (coarse && coarse.matches ? 1 : 0) + '|' +
       (tools ? Array.from(tools.children).map((c: any) => c.hidden ? 0 : 1).join('') + '|' + tools.textContent : '');
     if (sig === TouchUI._rotSig) return;
     TouchUI._rotSig = sig;

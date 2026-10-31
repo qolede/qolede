@@ -489,3 +489,11 @@
       #qd-mode-note { position: absolute; top: calc(10px + var(--strip-off, 0px)); left: 50%; transform: translateX(-50%); z-index: 59;
         background: rgba(0, 0, 0, 0.78); color: #fff; padding: 5px 14px; border-radius: 6px; font-size: 13px; pointer-events: none; white-space: nowrap; }
       #qd-mode-note[hidden] { display: none; }
+      /* 【追加 0.549】画面の文字の大きさ (UiText)。器の幅は変えず、中身に zoom を掛ける。印刷には効かせない */
+      @media screen {
+        #file-tree, #statusbar, #overlay-attr, #attr-host .attr-heading, #overlay-layers, #overlay-help .help-body, .auth-card > .auth-note, .auth-bar, .auth-scroll {
+          zoom: var(--ui-text, 1);
+        }
+        /* ボタンは --tb-scale で大きくなるので、二重に掛けない (検索窓・パンくずも --tb-scale で変わるので上に入れない) */
+        .auth-bar .tb-btn { zoom: calc(1 / var(--ui-text, 1)); }
+      }

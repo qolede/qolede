@@ -127,6 +127,32 @@ export const WheelZoomDir = {
 // 寸法の掛け算は CSS 側で行う ([CSS] 1b を参照)。
 // 選択内容は ViewTheme と同じく localStorage に保存し、次回起動時も
 // 維持する。
+// 【追加 0.549】画面の文字の大きさ (改良案 U12)。小・中・大。中が今までの見た目。図面や文書の中身は変えない (それぞれの拡大縮小がある)。
+// ツリー・下の状態表示などは CSS の zoom (--ui-text)、ツールバーと操作盤は --tb-scale に掛ける。選んだ値は次回も使う
+export const UiText = {
+  current: 'mid',
+  KEY: 'edeliv-viewer-ui-text',
+  SCALES: <Record<string, number>>{ small: 0.9, mid: 1, large: 1.15 },
+  scale() { return UiText.SCALES[UiText.current] || 1; },
+  init() {
+    let v = null;
+    try { v = localStorage.getItem(UiText.KEY); } catch (e) {}
+    UiText.apply(v || 'mid', true);
+  },
+  apply(name: string, silent?: boolean) {
+    if (!Object.prototype.hasOwnProperty.call(UiText.SCALES, name)) name = 'mid';
+    const changed = name !== UiText.current;
+    UiText.current = name;
+    document.documentElement.style.setProperty('--ui-text', String(UiText.scale()));
+    ToolbarSize.setScale();
+    const sel = document.getElementById('set-ui-text') as HTMLSelectElement | null;
+    if (sel) sel.value = name;
+    if (!silent) {
+      try { localStorage.setItem(UiText.KEY, name); } catch (e) {}
+    }
+    if (changed && !silent) window.dispatchEvent(new Event('resize'));
+  }
+};
 export const ToolbarSize = {
   current: 100,
   KEY: 'edeliv-viewer-toolbar-size',
@@ -147,14 +173,19 @@ export const ToolbarSize = {
     if (!isFinite(n) || n < 50 || n > 300) return 100;
     return ToolbarSize.STEPS.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
   },
+  // 【追加 0.549】ボタンの大きさ × 文字の大きさ
+  scale() { return ToolbarSize.current / 100 * UiText.scale(); },
+  setScale() {
+    const tb = document.getElementById('toolbar');
+    if (tb) tb.style.setProperty('--tb-scale', String(ToolbarSize.scale()));
+    // 【追加 0.194】右下の操作盤・設定・パンくずも同じ大きさにする
+    document.documentElement.style.setProperty('--tb-scale', String(ToolbarSize.scale()));
+  },
   apply(pct: number, silent?: boolean) {
     if (!ToolbarSize.STEPS.includes(pct)) pct = 100;
     const changed = pct !== ToolbarSize.current;
     ToolbarSize.current = pct;
-    const tb = document.getElementById('toolbar');
-    if (tb) tb.style.setProperty('--tb-scale', String(pct / 100));
-    // 【追加 0.194】右下の操作盤・設定・パンくずも同じ大きさにする
-    document.documentElement.style.setProperty('--tb-scale', String(pct / 100));
+    ToolbarSize.setScale();
     const sel = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
     if (sel) sel.value = String(pct);
     if (!silent) {
