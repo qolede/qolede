@@ -1,3 +1,5 @@
+import { bundled, bundledBlobUrl, bundledDataUrl, bundledWasmUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
+import type { BundledSource, BundledUrl } from '../common/bundled-code';
 import { OOXML_LIB_IMPORT_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from './00-prelude';
 import { whenParsed } from '../common/dom-parsed';
@@ -20,7 +22,7 @@ import { applyLinkGuard, resolveOoxmlRefs } from '../common/lib-patches.mjs';   
 export const OoxmlLib = {
   DIR: 'qolede-ooxml-0.88.0.claudecode/',   // 【注記 0.515】埋め込みが無いときだけ見る古い置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
   scripts: new Map<string, Promise<void>>(),
-  urls: new Map<string, string>(),
+  urls: new Map<string, BundledUrl>(),
   files() { return (self as any).QdOoxmlFiles || {}; },
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
   // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。
@@ -81,25 +83,25 @@ export const OoxmlLib = {
     }
     return loading;
   },
-  url(name: string, depth = 0): string {
+  url(name: string, depth = 0): BundledUrl {
     const hit = OoxmlLib.urls.get(name);
     if (hit) return hit;
     const f = OoxmlLib.files()[name];
-    let blob;
+    let code: BundledSource;
     if (!f) {
-      blob = new Blob(['throw new Error(' + JSON.stringify('Qolédé に同梱していない部品です: ' + name) + ');'], { type: 'text/javascript' });
+      code = bundled('throw new Error(' + JSON.stringify('Qolédé に同梱していない部品です: ' + name) + ');');
     } else if (f.t === 'wasm') {
       // wasm は data: URL で渡す。ライブラリの解析用 Worker は data: URL なら
       // 取得 (fetch) せずにその場で読み込む。file:// のページから作った Worker は
       // Blob URL も file:// も取得できないため、この形にする。
-      const u = 'data:application/wasm;base64,' + f.s;
+      const u = bundledWasmUrl(bundled(f.s));
       OoxmlLib.urls.set(name, u);
       f.s = '';
       return u;
     } else if (/^(legacy-[a-z]+-source-module|[a-z]+-source-worker).mjs$/.test(name)) {
       // 【追加 0.485】旧形式の読みの本体 (legacy-*-source-module) と、それを開く Worker が読み込む本体側の窓口 (*-source-worker)。どちらも他の部品を読まない自己完結の 1 本で、data: URL で渡す。file:// のページから起こした
       // Worker (data: URL) は Blob URL を読めない (tools/ooxml-pack.mjs の説明を参照)
-      const u = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(f.s);
+      const u = bundledDataUrl(bundled(f.s));
       OoxmlLib.urls.set(name, u);
       f.s = '';
       return u;
@@ -111,9 +113,9 @@ export const OoxmlLib = {
       let src = resolveOoxmlRefs(f.s, (n: string) => OoxmlLib.url(n, depth + 1));
       // 【変更 0.391】0.89 からリンクの判定は hyperlink-* ではなく別の部品 (bounded-raw-part-cache-*) に入ったので、名前ではなく中身で探す
       src = OoxmlLib.guardLinks(src, name);
-      blob = new Blob([src], { type: 'text/javascript' });
+      code = bundled(src);
     }
-    const u = URL.createObjectURL(blob);
+    const u = bundledBlobUrl(code);
     OoxmlLib.urls.set(name, u);
     if (f) f.s = '';          // 本文の文字列はもう要らない (メモリを返す)
     return u;
@@ -134,7 +136,7 @@ export const OoxmlLib = {
   // 返すのは { legacyDoc } などの、表示のオプションにそのまま渡せるもの。使うときに読む (読んでも何も取りに行かない)
   async legacy(ext: string): Promise<Record<string, unknown>> {
     await OoxmlLib.loadScript('common');
-    const m = await import(OoxmlLib.url(ext + '.mjs'));
+    const m = await importBundled(OoxmlLib.url(ext + '.mjs'));
     const key = 'legacy' + ext[0].toUpperCase() + ext.slice(1);
     return { [key]: m[key] };
   },
@@ -147,6 +149,6 @@ export const OoxmlLib = {
   },
   async module(kind: string): Promise<any> {   // @silurus/ooxml のモジュール (型の宣言が無い)
     await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind)]);
-    return await import(OoxmlLib.url(kind + '.mjs'));
+    return await importBundled(OoxmlLib.url(kind + '.mjs'));
   }
 };

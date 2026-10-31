@@ -63,12 +63,12 @@ describe('N2: COPC の節の大きさ', () => {
 });
 
 describe('M2: 文字からコードを作る所', () => {
-  test('src (同梱の部品を除く) では CAD の Worker の 1 か所だけで、中身は同梱の定数', () => {
+  test('src (同梱の部品を除く) では bundled-code.ts の 1 か所だけで、中身は同梱の定数', () => {   // 【変更 0.566】0.565 までは CAD の Worker の中
     const hits = appSources.filter(f => /new Function\(|\beval\)?\(/.test(fs.readFileSync(f, 'utf8')));
-    expect(hits.map(f => f.replace(/\\/g, '/'))).toEqual(['src/cad-engine/worker.ts']);
-    const src = fs.readFileSync(hits[0], 'utf8');
+    expect(hits.map(f => f.replace(/\\/g, '/'))).toEqual(['src/common/bundled-code.ts']);
+    const src = fs.readFileSync('src/cad-engine/worker.ts', 'utf8');
     expect(src).toContain("import ezjwwGlue from './ezjww-glue.js?raw';");
-    expect(src.match(/\beval\)?\(.*/g)).toEqual(["eval)(ezjwwEvalSource(ezjwwGlue));"]);
+    expect(src).toContain('evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)))');
   });
   test('laz-perf の接続部も、埋め込みの ooxml の部品も Function・eval を使わない', () => {
     expect(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8')).not.toMatch(/new Function\(|\beval\(/);

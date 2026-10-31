@@ -1,4 +1,5 @@
 // 【変更 0.302】PDF の描画の起動役は、HTML の中のクラシックなスクリプトから、本体の入口が読むモジュールにした。中身 (window に窓口を作る即時実行関数) は変えていない。
+import { bundled, bundledBlobUrl, startBundledWorker } from '../common/bundled-code';   // 【追加 0.566】
 import { PDFIUM_IDLE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { whenParsed } from '../common/dom-parsed';
 // =================================================================================================
@@ -303,9 +304,9 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     if (ready) return ready;
     ready = (async () => {
       const p = await unpack();
-      const url = URL.createObjectURL(new Blob([p.script], { type: 'text/javascript' }));
+      const url = bundledBlobUrl(bundled(p.script));
       try {
-        worker = new Worker(url, { name: 'qolede-pdfium' });
+        worker = startBundledWorker(url, 'qolede-pdfium');
       } finally {
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       }

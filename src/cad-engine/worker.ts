@@ -2,12 +2,13 @@
 // 読み取り部 (./index.js。0.293 からファイルごとのモジュール) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
 // 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
 // 文字として実行し、JwcReader を取り出す。
+import { bundled, evalBundled } from '../common/bundled-code';   // 【追加 0.566】
 import * as E from './index';
 import { ezjwwEvalSource } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import ezjwwGlue from './ezjww-glue.js?raw';
 
 Object.assign(self, E);
-const JwcReader = (0, eval)(ezjwwEvalSource(ezjwwGlue));
+const JwcReader: any = evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)));
 
 self.onmessage = async function (e) {
   const { buffer, fileName, ext, ezjwwPack } = e.data;

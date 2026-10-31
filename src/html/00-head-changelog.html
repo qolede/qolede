@@ -15,13 +15,14 @@
          blob: と data: だけに絞る。http・https のサイトは、画像・書体・スクリプト・
          通信のどれでも読み込まれない (文書の中のリンクを利用者が開くのは別で、止めない)。
          インラインのスクリプト・Worker・wasm で動く作りなので、その分は許可している。
+         【変更 0.566】script-src に許しているものの理由は src/common/bundled-code.ts にまとめた。
          【変更 0.187】PDF に足りない日本語の書体 (明朝・太字) を取ってくるため、通信 (connect-src)
          だけ https://cdn.jsdelivr.net を許した。画像・書体・スクリプトとしては読み込まない。
          【変更 0.476】GeoJSON・KML・GML の地図 (オンラインのときだけ) の背景に、国土地理院の地理院タイルの画像
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.565</title>
+    <title>Qolédé 0.566</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

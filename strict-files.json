@@ -92,6 +92,7 @@
     "src/app/24-landxml-summary.ts",
     "src/app/25-dataset-reset.ts",
     "src/common/zip.ts",
+    "src/common/bundled-code.ts",
     "src/office-core/17-units.ts",
     "src/office-core/17-word-model.ts",
     "src/office-core/19-dib.ts",
