@@ -1155,3 +1155,13 @@
         background: #fff;
       }
 
+      /* 【追加 0.556】背景の設定の見出しと補足 */
+      #start-screen .qd-skyset-head {
+        font-weight: bold;
+      }
+
+      #start-screen .qd-skyset-note {
+        font-size: 11px;
+        line-height: 1.5;
+        opacity: 0.75;
+      }

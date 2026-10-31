@@ -92,8 +92,10 @@
           <span class="qd-ver" id="app-version" title="版番号">0.000</span>
           <!-- 【追加 0.471】背景の設定 (名所巡り・シャボン玉・単色)。JavaScript が hidden を外す (切っているときは出さない) -->
           <details class="qd-skyset" id="qd-skyset" hidden>
-            <summary title="背景の設定" aria-label="背景の設定"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg></summary>
+            <summary title="起動画面の見た目" aria-label="起動画面の見た目"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="M21 16l-5-5-9 9" /></svg></summary>
             <div class="qd-skyset-panel">
+              <!-- 【追加 0.556】閲覧中の設定 (⚙) とは別のものだと分かるように -->
+              <div class="qd-skyset-head">起動画面の見た目</div>
               <label class="qd-skyset-row">背景
                 <select id="qd-sky-bg">
                   <option value="tour">マンデルブロ集合の名所巡り</option>
@@ -107,6 +109,7 @@
               </label>
               <!-- 【追加 0.473】注目点を中心にゆっくり回す -->
               <label class="qd-skyset-check" id="qd-sky-rotate-row"><input type="checkbox" id="qd-sky-rotate" checked> ゆっくり回す</label>
+              <div class="qd-skyset-note">選んだものは保存されます。閲覧中の設定は、フォルダを開いたあとの ⚙ にあります</div>
             </div>
           </details>
         </nav>

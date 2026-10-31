@@ -351,6 +351,38 @@ const TouchUI_ = {
   },
   // -----------------------------------------------------------------------------------------------
   // ツールバーの整理
+  // 【追加 0.556】設定の各行に、保存されるかを小さく添える (改良案 U14)。行は別々のファイルの初期化で足されるので、開くときにまとめて付ける。
+  // ⚙ の行はどれも localStorage に保存する。保存しないのは操作のモードだけで、切り替えは操作盤と M キーのまま、ここには説明の行だけを置く
+  tagSettings() {
+    const pop = pageEl('settings-pop');
+    const tag = (r: Element, text: string, title: string) => {
+      const l = r.querySelector('.set-label');
+      if (!l || l.querySelector('.set-keep')) return;
+      const s = document.createElement('span');
+      s.className = 'set-keep';
+      s.textContent = text;
+      s.title = title;
+      l.appendChild(s);
+    };
+    if (!document.getElementById('set-mode-note')) {
+      const r = document.createElement('div');
+      r.className = 'set-row';
+      r.id = 'set-mode-note';
+      const l = document.createElement('span');
+      l.className = 'set-label';
+      l.textContent = '操作のモード';
+      const v = document.createElement('div');
+      v.className = 'set-value';
+      const n = document.createElement('span');
+      n.className = 'set-note';
+      n.textContent = '図面・文書・自動。右下の操作盤か M キーで切り替えます。開き直すと自動に戻ります';
+      v.appendChild(n);
+      r.append(l, v);
+      pop.appendChild(r);
+      tag(r, 'この閲覧だけ', '保存しません。開き直すと自動に戻ります');
+    }
+    pop.querySelectorAll('.set-row').forEach(r => tag(r, '保存される', 'このブラウザに保存され、次回も使います'));
+  },
   arrangeToolbar() {
     const dock = pageEl('view-dock');
     const pop = pageEl('settings-pop');
@@ -413,7 +445,7 @@ const TouchUI_ = {
       sel.value = UiText.current;
       sel.addEventListener('change', () => UiText.apply(sel.value));
       g.appendChild(sel);
-      row('文字の大きさ', g, 'ツリー・下の状態表示・属性・ヘルプ・ボタンをまとめて変えます。図面や文書の中身は変わりません。次回も使います');
+      row('文字の大きさ', g, 'ツリー・下の状態表示・属性・ヘルプ・ボタンをまとめて変えます。図面や文書の中身は変わりません');
     }
     const keyBox = document.getElementById('pdf-key-priority');
     const keyLabel = keyBox ? keyBox.closest('label') : null;
@@ -433,6 +465,7 @@ const TouchUI_ = {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const open = pop.hidden;
+      if (open) TouchUI.tagSettings();   // 【追加 0.556】
       pop.hidden = !open;
       btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
       btn.setAttribute('aria-expanded', String(open));

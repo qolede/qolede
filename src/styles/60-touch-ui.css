@@ -125,6 +125,9 @@
       @media (pointer: coarse) { #settings-pop .pop-close { width: 44px; height: 44px; top: 0; right: 0; } }
       #settings-pop .set-row { display: grid; align-items: start; padding: 8px 0; border-top: 1px solid #e0e6ea; }
       #settings-pop .set-label { font-weight: bold; }
+      /* 【追加 0.556】保存されるかの札 */
+      #settings-pop .set-keep { margin-left: 8px; font-size: 10.5px; font-weight: normal; color: #607d8b; }
+      #settings-pop #set-mode-note .set-keep { color: #b45309; }
       #settings-pop .set-value { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
       #settings-pop .tb-group { border-right: none; padding: 0; }
       #settings-pop .set-note { font-size: 11.5px; color: #607d8b; line-height: 1.5; }
