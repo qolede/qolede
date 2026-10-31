@@ -1,0 +1,140 @@
+// =================================================================================================
+// 【追加 0.521】点群を国土地理院の地図に重ねる (PointMap。PointView の「地図」から使う)
+//   ・平面直角座標 (JGD2011 の第 I〜XIX 系) の点を、緯度経度に直して地理院タイルの上に点で描く (28-jpr.ts の変換)。
+//   ・点は多くて 30 万点に間引いて描く (範囲の格子 17×17 だけを正確に変換し、あいだは補間する。数 km の範囲で誤差は 1 mm より小さい)。
+//   ・インターネットに繋がっているときだけ背景の地図が出る (点は繋がっていなくても描ける)。ネットへ出るのは地図の画像の取得だけ。
+//   ・色は PointView の色の付け方 (RGB・高さ・強度・分類) に合わせる。図は textContent と属性で作る。
+// =================================================================================================
+import * as L from 'leaflet';
+import { TILES, ATTR, ensureLeafletCss } from './26-geo-map';
+import { Jpr } from './28-jpr';
+import type { PointSet } from './30-point-read';
+
+export type PointColor = 'rgb' | 'height' | 'inten' | 'class';
+const R = 6378137;
+const mercX = (lon: number) => R * lon * Math.PI / 180;
+const mercY = (lat: number) => R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+export const MAP_MAX_POINTS = 300000;
+
+const RAMP: number[][] = [[43, 64, 191], [26, 179, 191], [115, 217, 77], [250, 217, 51], [230, 51, 38]];
+const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77], 7: [242, 77, 204], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 17: [242, 204, 51] };
+export const rampRgb = (t: number): number[] => {
+  const x = Math.min(0.9999, Math.max(0, t)) * (RAMP.length - 1), i = Math.floor(x), f = x - i;
+  return [0, 1, 2].map(k => RAMP[i][k] + (RAMP[i + 1][k] - RAMP[i][k]) * f);
+};
+
+export class PointMap {
+  map: L.Map | null = null;
+  tile: L.TileLayer | null = null;
+  cv: HTMLCanvasElement | null = null;
+  mx: Float64Array; my: Float64Array;
+  idx: Uint32Array;
+  rgb: Uint8Array;
+  raf = 0;
+  size = 2;
+  base: keyof typeof TILES = 'std';
+  constructor(private host: HTMLElement, private ps: PointSet, private zone: number, swap: boolean, mode: PointColor) {
+    ensureLeafletCss();
+    // 間引く
+    const stride = Math.max(1, Math.ceil(ps.n / MAP_MAX_POINTS));
+    const m = Math.ceil(ps.n / stride);
+    this.idx = new Uint32Array(m);
+    for (let i = 0; i < m; i++) this.idx[i] = i * stride;
+    // 範囲の格子 (ファイルの全体の範囲) だけを正確に変換する
+    const [x0, y0] = [ps.min[0], ps.min[1]], w = ps.max[0] - ps.min[0], h = ps.max[1] - ps.min[1];
+    const G = 17;
+    const gx = new Float64Array(G * G), gy = new Float64Array(G * G);
+    let lat0 = 90, lat1 = -90, lon0 = 180, lon1 = -180;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const ex = x0 + w * i / (G - 1), ey = y0 + h * j / (G - 1);
+      const [lat, lon] = swap ? Jpr.toLatLon(zone, ex, ey) : Jpr.toLatLon(zone, ey, ex);   // 引数は (X 北, Y 東)
+      if (!isFinite(lat) || !isFinite(lon)) throw new Error('緯度経度に直せない座標です (系の選び方を確かめてください)');
+      gx[j * G + i] = mercX(lon); gy[j * G + i] = mercY(lat);
+      lat0 = Math.min(lat0, lat); lat1 = Math.max(lat1, lat); lon0 = Math.min(lon0, lon); lon1 = Math.max(lon1, lon);
+    }
+    if (lat0 < 20 || lat1 > 46 || lon0 < 122 || lon1 > 154) throw new Error('日本の外になります (第 ' + zone + ' 系では、この座標は地図に載りません。系か X↔Y を確かめてください)');
+    this.mx = new Float64Array(m); this.my = new Float64Array(m);
+    for (let q = 0; q < m; q++) {
+      const k = this.idx[q];
+      const ex = ps.pos[k * 3] + ps.org[0], ey = ps.pos[k * 3 + 1] + ps.org[1];
+      const u = Math.min(G - 1.000001, Math.max(0, (ex - x0) / (w || 1) * (G - 1))), v = Math.min(G - 1.000001, Math.max(0, (ey - y0) / (h || 1) * (G - 1)));
+      const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = j * G + i;
+      this.mx[q] = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + G] * (1 - fu) * fv + gx[a + G + 1] * fu * fv;
+      this.my[q] = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + G] * (1 - fu) * fv + gy[a + G + 1] * fu * fv;
+    }
+    this.rgb = new Uint8Array(m * 3);
+    this.recolor(mode);
+    // 地図
+    const el = document.createElement('div');
+    el.className = 'pv-map';
+    host.appendChild(el);
+    const map = L.map(el, { zoomControl: true, attributionControl: false, zoomAnimation: false, keyboard: false, zoomSnap: 0.25 });
+    this.map = map;
+    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
+    this.setBase(this.base);
+    const cv = document.createElement('canvas');
+    cv.className = 'pv-map-pts';
+    map.getContainer().appendChild(cv);
+    this.cv = cv;
+    map.fitBounds(L.latLngBounds([lat0, lon0], [lat1, lon1]), { padding: [30, 30] });
+    map.on('move zoom resize', () => this.schedule());
+    this.schedule();
+  }
+  setBase(k: keyof typeof TILES) {
+    this.base = k;
+    if (!this.map) return;
+    if (this.tile) this.tile.remove();
+    this.tile = L.tileLayer(TILES[k].url, { maxZoom: 18, maxNativeZoom: TILES[k].max, attribution: ATTR, crossOrigin: false }).addTo(this.map);
+  }
+  // 色を付け直す (PointView の色の付け方と同じ)
+  recolor(mode: PointColor) {
+    const ps = this.ps, rgb = this.rgb;
+    const z0 = ps.min[2] - ps.org[2], z1 = ps.max[2] - ps.org[2];
+    for (let q = 0; q < this.idx.length; q++) {
+      const k = this.idx[q];
+      let c: number[];
+      if (mode === 'rgb' && ps.col) c = [ps.col[k * 3], ps.col[k * 3 + 1], ps.col[k * 3 + 2]];
+      else if (mode === 'inten' && ps.inten) { const v = Math.round(255 * (0.1 + 0.9 * ps.inten[k])); c = [v, v, v]; }
+      else if (mode === 'class' && ps.cls) c = CLASS_RGB[ps.cls[k]] || [153, 153, 179];
+      else c = rampRgb((ps.pos[k * 3 + 2] - z0) / Math.max(z1 - z0, 1e-6));
+      rgb[q * 3] = c[0]; rgb[q * 3 + 1] = c[1]; rgb[q * 3 + 2] = c[2];
+    }
+    this.schedule();
+  }
+  schedule() {
+    if (this.raf || !this.map) return;
+    this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
+  }
+  draw() {
+    const map = this.map, cv = this.cv;
+    if (!map || !cv) return;
+    const sz = map.getSize(), W = Math.max(1, Math.round(sz.x)), H = Math.max(1, Math.round(sz.y));
+    // 地図の動きに合わせ、キャンバスは常に地図の左上に置く
+    L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+    const c = cv.getContext('2d');
+    if (!c) return;
+    const img = c.createImageData(W, H), d = img.data;
+    const scale = 256 * Math.pow(2, map.getZoom()), E = Math.PI * R;
+    const o = map.getPixelBounds().min;
+    if (!o) return;
+    const r = this.size, mx = this.mx, my = this.my, rgb = this.rgb;
+    for (let q = 0; q < mx.length; q++) {
+      const px = Math.round((mx[q] + E) / (2 * E) * scale - o.x), py = Math.round((E - my[q]) / (2 * E) * scale - o.y);
+      if (px < 0 || py < 0 || px + r > W || py + r > H) continue;
+      for (let dy = 0; dy < r; dy++) for (let dx = 0; dx < r; dx++) {
+        const a = ((py + dy) * W + px + dx) * 4;
+        d[a] = rgb[q * 3]; d[a + 1] = rgb[q * 3 + 1]; d[a + 2] = rgb[q * 3 + 2]; d[a + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+  }
+  dispose() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    if (this.map) { this.map.remove(); this.map = null; }
+    this.cv = null;
+    const el = this.host.querySelector('.pv-map');
+    if (el) el.remove();
+  }
+}

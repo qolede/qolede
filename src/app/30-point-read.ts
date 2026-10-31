@@ -24,17 +24,18 @@ export interface PointSet {
   max: [number, number, number];
   format: string;                   // 'LAS 1.2 (点形式 3)' など
   notes: string[];                  // 帯に出す知らせ
+  cs?: string;                      // 座標系の手がかり (LAS の GeoTIFF の EPSG 番号 'EPSG:6674' や WKT の文字)。地図に重ねるときの系の推定に使う
 }
 export interface ReadOpts {
   cap?: number;                                       // 取る点の上限 (既定 500 万)
   alive?: () => boolean;                              // false になったら止める
   progress?: (frac: number, info: string) => void;
 }
-type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'text';
+type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'e57' | 'text';
 interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
 
 export const POINT_CAP = 5_000_000;
-const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
+const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 
 // 時間がたったら画面に譲る (読みながら進み具合と操作を保つ)
@@ -147,6 +148,23 @@ class Sampler implements Sink {
   }
 }
 // ---- LAS / LAZ ----
+// 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字
+function lasCs(buf: ArrayBuffer, vlrs: { user: string; id: number; at: number; len: number }[]): string {
+  const dv = new DataView(buf);
+  let wkt = '';
+  for (const v of vlrs) {
+    if (v.at + v.len > buf.byteLength) continue;
+    if (v.user === 'LASF_Projection' && v.id === 34735 && v.len >= 8) {
+      const n = dv.getUint16(v.at + 6, true);
+      for (let i = 0; i < n && 8 + i * 8 + 8 <= v.len; i++) {
+        const o = v.at + 8 + i * 8;
+        if (dv.getUint16(o, true) === 3072 && dv.getUint16(o + 2, true) === 0) { const val = dv.getUint16(o + 6, true); if (val > 0 && val < 32767) return 'EPSG:' + val; }
+      }
+    }
+    if (v.user === 'LASF_Projection' && (v.id === 2112 || v.id === 2111) && !wkt) wkt = ascii(dv, v.at, Math.min(v.len, 4000));
+  }
+  return wkt;
+}
 interface LasHeader {
   ver: string; hdrSize: number; dataOff: number; nVlr: number; pdrf: number; recLen: number; count: number;
   sc: [number, number, number]; off: [number, number, number]; laszip: boolean; sys: string; vlrs: { user: string; id: number; at: number; len: number }[];
@@ -241,6 +259,7 @@ async function readLas(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
   }
   const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes);
+  if (ps) ps.cs = lasCs(head, h.vlrs);
   return ps;
 }
 
@@ -329,7 +348,9 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
   sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString() + ' 点のうち ' + sum.toLocaleString() + ' 点)'] : [];
-  return sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes);
+  const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes);
+  if (ps) ps.cs = lasCs(head, h.vlrs);
+  return ps;
 }
 export const LAZ_MAX_BYTES = 1_500_000_000;
 async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
@@ -379,7 +400,9 @@ async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     const dv = new DataView(head);
     sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
     sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
-    return sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
+    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
+    if (ps) ps.cs = lasCs(head, h.vlrs);
+    return ps;
   } finally {
     try { if (z) z.delete(); } catch { /* 無視 */ }
     if (dest) lp._free(dest);
@@ -814,6 +837,189 @@ async function readPtx(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
   return ps;
 }
 
+// ---- E57 (ASTM E2807): ページごとの CRC (4 バイト) を除いた並びを読み、XML の見出しと、ビットで詰めた CompressedVector の点を取り出す ----
+// 対応: cartesianX/Y/Z (Float・ScaledInteger・Integer)、sphericalRange/Azimuth/Elevation、colorRed/Green/Blue、intensity、走査の位置・向き (pose)。
+// 複数の走査 (data3D) は全部読んで全体の座標に移す。CRC の検査はしない。
+const E57_PAGE = 1024, E57_PAY = 1020;
+const e57Logical = (phys: number) => Math.floor(phys / E57_PAGE) * E57_PAY + (phys % E57_PAGE);
+async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> {
+  const p0 = Math.floor(a / E57_PAY), p1 = Math.floor((a + len - 1) / E57_PAY);
+  const raw = new Uint8Array(await file.slice(p0 * E57_PAGE, (p1 + 1) * E57_PAGE).arrayBuffer());
+  const out = new Uint8Array(len);
+  let w = 0;
+  for (let p = p0; p <= p1 && w < len; p++) {
+    const lo = Math.max(a, p * E57_PAY), hi = Math.min(a + len, (p + 1) * E57_PAY);
+    const src = (p - p0) * E57_PAGE + (lo - p * E57_PAY);
+    if (src >= raw.length) break;
+    const part = raw.subarray(src, Math.min(raw.length, src + (hi - lo)));
+    out.set(part, w);
+    w += part.length;
+    if (part.length < hi - lo) break;
+  }
+  return out.subarray(0, w);
+}
+interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }
+interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null }
+const attrNum = (e: Element, k: string, d: number) => { const v = e.getAttribute(k); return v === null || v === '' ? d : Number(v); };
+function e57Scans(xml: string): E57Scan[] {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('E57 の XML を読めません: ' + xml.slice(0, 60));
+  const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
+  const d3 = kid(doc.documentElement, 'data3D');
+  if (!d3) throw new Error('E57 に 3D の点 (data3D) がありません');
+  const out: E57Scan[] = [];
+  for (const sc of Array.from(d3.children)) {
+    const pts = kid(sc, 'points');
+    const proto = pts && kid(pts, 'prototype');
+    if (!pts || !proto) continue;
+    const fields: E57Field[] = [];
+    for (const f of Array.from(proto.children)) {
+      const type = f.getAttribute('type');
+      const name = f.localName;
+      if (type === 'Float') {
+        const single = f.getAttribute('precision') === 'single';
+        fields.push({ name, kind: single ? 'f32' : 'f64', bits: single ? 32 : 64, min: 0, max: 0, scale: 1, offset: 0, scaled: false });
+      } else if (type === 'Integer' || type === 'ScaledInteger') {
+        const mn = attrNum(f, 'minimum', 0), mx = attrNum(f, 'maximum', 0);
+        const bits = mx > mn ? Math.ceil(Math.log2(mx - mn + 1)) : 0;
+        if (bits > 45) throw new Error('E57 の整数の幅 ' + bits + ' ビットには対応していません');
+        const sc2 = type === 'ScaledInteger';
+        fields.push({ name, kind: 'int', bits, min: mn, max: mx, scale: sc2 ? attrNum(f, 'scale', 1) : 1, offset: sc2 ? attrNum(f, 'offset', 0) : 0, scaled: sc2 });
+      }
+    }
+    const num = (e: Element | null, n: string) => { const c = e && kid(e, n); return c ? Number(c.textContent) || 0 : 0; };
+    const pose = kid(sc, 'pose');
+    const tr = pose && kid(pose, 'translation'), ro = pose && kid(pose, 'rotation');
+    out.push({
+      fileOffset: attrNum(pts, 'fileOffset', 0), count: attrNum(pts, 'recordCount', 0), fields,
+      t: [num(tr, 'x'), num(tr, 'y'), num(tr, 'z')],
+      q: ro ? [num(ro, 'w'), num(ro, 'x'), num(ro, 'y'), num(ro, 'z')] : null
+    });
+  }
+  if (!out.length) throw new Error('E57 に点の並び (CompressedVector) がありません');
+  return out;
+}
+// 1 本のバイトストリームから値を取り出す (整数は下の桁から詰めてある。組をまたぐので、途中の桁は覚えておく)
+class E57Stream {
+  acc = 0; nb = 0; keep: number[] = [];
+  vals: number[] = [];
+  constructor(public f: E57Field) {}
+  feed(b: Uint8Array) {
+    const f = this.f;
+    if (f.kind !== 'int') {
+      const size = f.bits / 8;
+      let data = b;
+      if (this.keep.length) { data = new Uint8Array(this.keep.length + b.length); data.set(this.keep); data.set(b, this.keep.length); this.keep = []; }
+      const m = Math.floor(data.length / size), dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      for (let i = 0; i < m; i++) this.vals.push(size === 4 ? dv.getFloat32(i * 4, true) : dv.getFloat64(i * 8, true));
+      for (let i = m * size; i < data.length; i++) this.keep.push(data[i]);
+      return;
+    }
+    const bits = f.bits;
+    if (bits === 0) return;
+    const mod = Math.pow(2, bits);
+    for (let i = 0; i < b.length; i++) {
+      this.acc += b[i] * Math.pow(2, this.nb);
+      this.nb += 8;
+      while (this.nb >= bits) {
+        const v = this.acc % mod;
+        this.acc = (this.acc - v) / mod;
+        this.nb -= bits;
+        this.vals.push(v);
+      }
+    }
+  }
+  value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }
+}
+async function readE57(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+  const hd = new DataView(await file.slice(0, 48).arrayBuffer());
+  if (hd.byteLength < 48 || String.fromCharCode(...new Uint8Array(hd.buffer, 0, 8)) !== 'ASTM-E57') throw new Error('E57 ファイルではありません (先頭が ASTM-E57 ではない)');
+  const xmlOff = Number(hd.getBigUint64(24, true)), xmlLen = Number(hd.getBigUint64(32, true));
+  if (xmlLen > 64 * 1024 * 1024) throw new Error('E57 の XML が大きすぎます');
+  const xml = new TextDecoder('utf-8').decode(await e57Read(file, e57Logical(xmlOff), xmlLen));
+  const scans = e57Scans(xml);
+  let total = 0;
+  for (const s of scans) total += s.count;
+  if (!total) throw new Error('点がありません');
+  const has = (n: string) => scans.some(s => s.fields.some(f => f.name === n));
+  const withCol = has('colorRed') && has('colorGreen') && has('colorBlue');
+  const sp = new Sampler(o.cap, total, withCol, has('intensity'), false);
+  const k = sp.step;
+  let idx = 0;
+  const notes: string[] = [];
+  for (let si = 0; si < scans.length; si++) {
+    const sc = scans[si];
+    const names = sc.fields.map(f => f.name);
+    const cart = names.includes('cartesianX') && names.includes('cartesianY') && names.includes('cartesianZ');
+    const sph = names.includes('sphericalRange') && names.includes('sphericalAzimuth') && names.includes('sphericalElevation');
+    if (!cart && !sph) { notes.push('走査 ' + (si + 1) + ' は x y z も球座標も無いため、飛ばしました'); continue; }
+    const streams = sc.fields.map(f => new E57Stream(f));
+    const at = (n: string) => streams.findIndex(s => s.f.name === n);
+    const ix = at(cart ? 'cartesianX' : 'sphericalRange'), iy = at(cart ? 'cartesianY' : 'sphericalAzimuth'), iz = at(cart ? 'cartesianZ' : 'sphericalElevation');
+    const ir = at('colorRed'), ig = at('colorGreen'), ib = at('colorBlue'), ii = at('intensity');
+    // 色の最大 (Integer の maximum。255 なら 8 ビット、65535 なら 16 ビット)
+    const cmax = (j: number) => (j >= 0 && streams[j].f.kind === 'int' && streams[j].f.max > 0 ? streams[j].f.max + streams[j].f.min : 255);
+    const hdr = new DataView((await e57Read(file, e57Logical(sc.fileOffset), 32)).buffer);   // 見出し 32 バイト: 種類・全体の長さ・データの先頭・索引の先頭
+    if (hdr.getUint8(0) !== 1) throw new Error('E57 の点の区画の見出しが壊れています');
+    let pos = e57Logical(Number(hdr.getBigUint64(16, true)));
+    const q = sc.q, t = sc.t;
+    let emitted = 0;
+    const emit = (n: number) => {
+      for (let r = 0; r < n; r++) {
+        const take = k === 1 || idx % k === 0;
+        idx++;
+        emitted++;
+        if (!take) continue;
+        const a = streams[ix].value(streams[ix].vals[r]), b = streams[iy].value(streams[iy].vals[r]), c = streams[iz].value(streams[iz].vals[r]);
+        let x = a, y = b, z = c;
+        if (!cart) { const ce = Math.cos(c); x = a * ce * Math.cos(b); y = a * ce * Math.sin(b); z = a * Math.sin(c); }
+        if (q) {   // 走査の向き (四元数 w x y z)
+          const [w, qx, qy, qz] = q;
+          const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+          x += w * tx + (qy * tz - qz * ty); y += w * ty + (qz * tx - qx * tz); z += w * tz + (qx * ty - qy * tx);
+        }
+        x += t[0]; y += t[1]; z += t[2];
+        const cv = (j: number) => (j >= 0 ? (cmax(j) === 65535 ? streams[j].value(streams[j].vals[r]) >> 8 : Math.min(255, Math.round(streams[j].value(streams[j].vals[r]) * 255 / cmax(j)))) : 0);
+        sp.add(x, y, z, cv(ir), cv(ig), cv(ib), ii >= 0 ? streams[ii].value(streams[ii].vals[r]) : 0, 0);
+      }
+      for (const s of streams) s.vals = s.vals.slice(n);
+    };
+    let buf = new Uint8Array(0);
+    let ended = false;
+    while (emitted < sc.count && !ended) {
+      if (!o.alive()) return null;
+      // 続きを 4 MB ずつ足す
+      const more = await e57Read(file, pos, 4 * 1024 * 1024).catch(() => new Uint8Array(0));
+      if (!more.length) { ended = true; }
+      else { const nb = new Uint8Array(buf.length + more.length); nb.set(buf); nb.set(more, buf.length); buf = nb; pos += more.length; }
+      let off = 0;
+      while (buf.length - off >= 4 && emitted < sc.count) {
+        const pt = buf[off], plen = (buf[off + 2] | (buf[off + 3] << 8)) + 1;
+        if (buf.length - off < plen) break;
+        if (pt === 1) {   // データの組 (packet): 本数・各本の長さ・各本の中身
+          const dv = new DataView(buf.buffer, buf.byteOffset + off, plen);
+          const cnt = dv.getUint16(4, true);
+          if (cnt !== streams.length) throw new Error('E57 の組の本数 ' + cnt + ' が見出しの項目数 ' + streams.length + ' と合いません');
+          let p = 6 + 2 * cnt;
+          for (let j = 0; j < cnt; j++) { const l = dv.getUint16(6 + 2 * j, true); streams[j].feed(buf.subarray(off + p, off + p + l)); p += l; }
+          let ready = Infinity;
+          for (const s of streams) if (s.f.kind !== 'int' || s.f.bits > 0) ready = Math.min(ready, s.vals.length);
+          if (ready === Infinity) ready = sc.count - emitted;
+          for (const s of streams) if (s.f.kind === 'int' && s.f.bits === 0) while (s.vals.length < ready) s.vals.push(0);   // 全部同じ値の項目は中身が無い
+          ready = Math.min(ready, sc.count - emitted);
+          if (ready > 0) emit(ready);
+        }
+        off += plen;
+      }
+      buf = buf.subarray(off);
+      o.progress(Math.min(1, idx / total), idx.toLocaleString() + ' / ' + total.toLocaleString() + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
+      await yieldUi();
+    }
+    if (emitted < sc.count) throw new Error('E57 の点の列が途中で終わっています (' + emitted.toLocaleString() + ' / ' + sc.count.toLocaleString() + ' 点)');
+  }
+  return sp.finish(total, 'E57 (走査 ' + scans.length + ')', notes);
+}
+
 export const PointRead = {
   exts: Object.keys(EXT_FMT),
   fmtOf(name: string): Fmt | null { return EXT_FMT[(name.split('.').pop() || '').toLowerCase()] || null; },
@@ -828,6 +1034,7 @@ export const PointRead = {
     if (fmt === 'pcd') return readPcd(file, o);
     if (fmt === 'ptx') return readPtx(file, o);
     if (fmt === 'obj') return readObj(file, o);
+    if (fmt === 'e57') return readE57(file, o);
     return readText(file, file.name, o);
   },
   lzf: lzfDecompress,

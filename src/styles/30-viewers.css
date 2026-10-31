@@ -696,3 +696,9 @@
       .pv-info { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.5; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; max-width: calc(100% - 16px); }
       .pv-hint { position: absolute; right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 11.5px; background: rgba(30, 30, 30, 0.6); color: #ddd; pointer-events: none; }
       @media (max-width: 760px) { .pv-hint { display: none; } }
+      .pv-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+      .pv-tools input[type="range"] { width: 110px; }
+      .pv-tools button[aria-pressed="true"] { background: #2464a5; color: #fff; }
+      .pv-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; background: #dfe3e6; }
+      .pv-map-pts { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 450; }
+      .pv-tools, .pv-info, .pv-hint { z-index: 1000; }

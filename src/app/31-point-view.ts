@@ -12,7 +12,9 @@ import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { PointRead } from './30-point-read';
 import type { PointSet } from './30-point-read';
-import { compile, lookAt, mul, perspective } from './29-landxml-gl';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
+import { compile, lookAt, mul, perspective } from './29-landxml-gl';
+import { Jpr } from './28-jpr';
+import { PointMap } from './32-point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
@@ -27,6 +29,7 @@ uniform float uSize;
 uniform vec2 uZ;
 uniform int uMode;
 uniform bool uSwap;
+uniform vec3 uClip;   // 断面: 軸 (0 X・1 Y・2 高さ。負なら無し)・下限・上限 (原点からの差)
 out vec3 vC;
 vec3 ramp(float t) {
   vec3 a = vec3(0.17, 0.25, 0.75), b = vec3(0.10, 0.70, 0.75), c = vec3(0.45, 0.85, 0.30), d = vec3(0.98, 0.85, 0.20), e = vec3(0.90, 0.20, 0.15);
@@ -51,6 +54,10 @@ vec3 cls(float k) {
   return vec3(0.60, 0.60, 0.70);
 }
 void main() {
+  if (uClip.x >= -0.5) {
+    float cv = uClip.x < 0.5 ? aPos.x : (uClip.x < 1.5 ? aPos.y : aPos.z);
+    if (cv < uClip.y || cv > uClip.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  }
   vec3 p = uSwap ? aPos.yxz : aPos;
   gl_Position = uVP * vec4(p, 1.0);
   gl_PointSize = uSize;
@@ -83,9 +90,30 @@ export const PointView = {
   size: 2,
   dark: true,
   swap: false,
+  // 断面 (薄い板): 軸 (-1 は無し)・位置 (0〜1)・厚さ (m)
+  clipAxis: -1,
+  clipAt: 0.5,
+  clipTh: 1,
+  // 距離の測定: 測る点 (原点からの差。ファイルの x y z のまま) を 2 つまで
+  measuring: false,
+  picks: [] as number[][],
+  vp: null as Float32Array | null,
+  ov: null as HTMLCanvasElement | null,
   info: null as HTMLElement | null,
   hint: null as HTMLElement | null,
   modeSel: null as HTMLSelectElement | null,
+  measBtn: null as HTMLButtonElement | null,
+  mapBtn: null as HTMLButtonElement | null,
+  // 地図 (平面直角座標の点を国土地理院の地図に重ねる)
+  pmap: null as PointMap | null,
+  mapOn: false,
+  zone: null as number | null,
+  mapBox: null as HTMLElement | null,
+  zoneSel: null as HTMLSelectElement | null,
+  baseSel: null as HTMLSelectElement | null,
+  mapInfo: null as HTMLElement | null,
+  clipInfo: null as HTMLElement | null,
+  measInfo: null as HTMLElement | null,
 
   // host に点群の画面を作って、file を読み込んで出す。返り値は読み込みを終えたときに解ける (止められたら null)
   async show(host: HTMLElement, file: File, alive: () => boolean = () => true): Promise<PointSet | null> {
@@ -193,7 +221,7 @@ export const PointView = {
     P.mode = modes[0];
     const sel = mk('select', undefined, '点の色の付け方');
     for (const m of modes) { const o = mk('option', MODE_LABEL[m]); o.value = m; sel.appendChild(o); }
-    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.schedule(); });
+    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.schedule(); if (P.pmap) P.pmap.recolor(P.mode); });
     P.modeSel = sel;
     const sz = mk('select', undefined, '点の大きさ');
     [1, 2, 3, 4, 6].forEach(v => { const o = mk('option', '点 ' + v); o.value = String(v); if (v === P.size) o.selected = true; sz.appendChild(o); });
@@ -202,10 +230,43 @@ export const PointView = {
     const bg = btn('背景', '背景の明暗を切り替える', () => { P.dark = !P.dark; P.schedule(); });
     const sw = mk('label', undefined, '測量の座標 (X が北・Y が東) のときは入れ替える');
     const swc = mk('input'); swc.type = 'checkbox';
-    swc.addEventListener('change', () => { P.swap = swc.checked; P.fit(); });
+    swc.addEventListener('change', () => { P.swap = swc.checked; P.fit(); if (P.mapOn) P.setMap(true); });
     sw.append(swc, document.createTextNode('X↔Y'));
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, sw);
+    const meas = btn('測定', '2 点をクリックして距離を測る (もう一度押すと終わる)', () => { P.setMeasure(!P.measuring); });
+    meas.setAttribute('aria-pressed', 'false');
+    const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
+    for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
+    const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
+    const clipTh = mk('select', undefined, '断面の厚さ'); clipTh.hidden = true;
+    for (const v of [0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50]) { const o = mk('option', '厚さ ' + v + ' m'); o.value = String(v); if (v === P.clipTh) o.selected = true; clipTh.appendChild(o); }
+    const clipChange = () => {
+      P.clipAxis = Number(clipSel.value); P.clipAt = Number(clipAt.value) / 1000; P.clipTh = Number(clipTh.value);
+      clipAt.hidden = clipTh.hidden = P.clipAxis < 0;
+      P.showClipInfo(); P.schedule();
+    };
+    clipSel.addEventListener('change', () => { clipChange(); if (P.clipAxis === 0) { P.yaw = 0; P.pitch = 0; P.fit(); } else if (P.clipAxis === 1) P.side(); else if (P.clipAxis === 2) P.top(); });
+    clipAt.addEventListener('input', clipChange);
+    clipTh.addEventListener('change', () => { clipChange(); P.focus(); });
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, sw, meas, clipSel, clipAt, clipTh);
+    P.measBtn = meas;
+    // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
+    const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
+    mapBtn.setAttribute('aria-pressed', 'false');
+    const zoneSel = mk('select', undefined, '平面直角座標系 (地図に重ねるときの系)');
+    { const o = mk('option', '系を選ぶ'); o.value = ''; zoneSel.appendChild(o); }
+    for (let z = 1; z <= 19; z++) { const o = mk('option', '第 ' + z + ' 系'); o.value = String(z); zoneSel.appendChild(o); }
+    const guess = P.guessZone(ps);
+    if (guess) zoneSel.value = String(guess);
+    P.zone = guess;
+    zoneSel.hidden = true;
+    zoneSel.addEventListener('change', () => { P.zone = zoneSel.value ? Number(zoneSel.value) : null; if (P.mapOn) P.setMap(true); });
+    const baseSel = mk('select', undefined, '地図の背景'); baseSel.hidden = true;
+    for (const [v, t] of [['std', '標準地図'], ['photo', '写真']]) { const o = mk('option', t); o.value = v; baseSel.appendChild(o); }
+    baseSel.addEventListener('change', () => { if (P.pmap) P.pmap.setBase(baseSel.value as 'std' | 'photo'); });
+    tools.append(mapBtn, zoneSel, baseSel);
+    P.zoneSel = zoneSel; P.baseSel = baseSel; P.mapBtn = mapBtn;
     wrap.appendChild(tools);
+    const ov = mk('canvas'); ov.className = 'pv-over'; wrap.appendChild(ov); P.ov = ov;
     const info = mk('div'); info.className = 'pv-info'; info.setAttribute('role', 'status');
     P.info = info;
     wrap.appendChild(info);
@@ -221,6 +282,10 @@ export const PointView = {
       '範囲 X ' + (mx[0] - mn[0]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m ・ Y ' + (mx[1] - mn[1]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m ・ 高さ ' + mn[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' 〜 ' + mx[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' m'
     ].concat(ps.notes);
     for (const l of lines) { const d = mk('div', l); info.appendChild(d); }
+    P.clipInfo = mk('div'); P.clipInfo.hidden = true; info.appendChild(P.clipInfo);
+    P.measInfo = mk('div'); P.measInfo.hidden = true; info.appendChild(P.measInfo);
+    P.mapInfo = mk('div'); P.mapInfo.hidden = true; info.appendChild(P.mapInfo);
+    P.mapBox = wrap;
 
     P.fit();
     P.bind(canvas, wrap);
@@ -283,7 +348,7 @@ export const PointView = {
     const P = PointView;
     const host = P.host as HTMLElement;
     const ptr = new Map<number, [number, number]>();
-    let pinch = 0, mx = 0, my = 0;
+    let pinch = 0, mx = 0, my = 0, moved = 0;
     const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, opt?: AddEventListenerOptions) => {
       t.addEventListener(type, fn as EventListener, opt);
       P.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opt));
@@ -291,13 +356,14 @@ export const PointView = {
     on<PointerEvent>(canvas, 'pointerdown', e => {
       canvas.setPointerCapture(e.pointerId);
       ptr.set(e.pointerId, [e.clientX, e.clientY]);
-      pinch = 0; mx = e.clientX; my = e.clientY;
+      pinch = 0; mx = e.clientX; my = e.clientY; moved = 0;
       P.focus();
     });
     on<PointerEvent>(canvas, 'pointermove', e => {
       const prev = ptr.get(e.pointerId);
       if (!prev) return;
       const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      moved += Math.abs(dx) + Math.abs(dy);
       ptr.set(e.pointerId, [e.clientX, e.clientY]);
       if (ptr.size >= 2) {                           // 2 本指: 移動とピンチ
         const [a, b] = Array.from(ptr.values());
@@ -312,7 +378,7 @@ export const PointView = {
       }
     });
     const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
-    on<PointerEvent>(canvas, 'pointerup', up);
+    on<PointerEvent>(canvas, 'pointerup', e => { const click = moved < 5 && ptr.size === 1 && P.measuring && e.button === 0; up(e); if (click) P.pick(e.clientX, e.clientY); });
     on<PointerEvent>(canvas, 'pointercancel', up);
     on<MouseEvent>(canvas, 'contextmenu', e => e.preventDefault());
     on<WheelEvent>(canvas, 'wheel', e => {
@@ -321,6 +387,7 @@ export const PointView = {
     }, { passive: false });
     on<MouseEvent>(canvas, 'dblclick', () => P.fit());
     void mx; void my;
+    on<KeyboardEvent>(host, 'keydown', e => { if (e.key === 'Escape' && P.measuring) { P.setMeasure(false); e.stopPropagation(); } });
     // キーボード: 画面にフォーカスがあるあいだは ← → が前後のファイルへ行かないよう、ここで受け止める
     on<KeyboardEvent>(host, 'keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -368,9 +435,141 @@ export const PointView = {
     gl.uniform2f(gl.getUniformLocation(P.prog, 'uZ'), ps.min[2] - ps.org[2], ps.max[2] - ps.org[2]);
     gl.uniform1i(gl.getUniformLocation(P.prog, 'uMode'), { rgb: 0, height: 1, inten: 2, class: 3 }[P.mode]);
     gl.uniform1i(gl.getUniformLocation(P.prog, 'uSwap'), P.swap ? 1 : 0);
+    const cl = P.clipRange();
+    gl.uniform3f(gl.getUniformLocation(P.prog, 'uClip'), P.clipAxis, cl[0], cl[1]);
+    P.vp = vp;
     gl.bindVertexArray(P.vao);
     gl.drawArrays(gl.POINTS, 0, ps.n);
     gl.bindVertexArray(null);
+    P.drawOverlay();
+  },
+
+  // 断面の下限・上限 (原点からの差。軸ごと)
+  clipRange(): [number, number] {
+    const ps = PointView.ps;
+    if (!ps || PointView.clipAxis < 0) return [0, 0];
+    const a = PointView.clipAxis, lo = ps.min[a] - ps.org[a], hi = ps.max[a] - ps.org[a];
+    const c = lo + (hi - lo) * PointView.clipAt, h = PointView.clipTh / 2;
+    return [c - h, c + h];
+  },
+  showClipInfo() {
+    const P = PointView, ps = P.ps;
+    if (!P.clipInfo || !ps) return;
+    P.clipInfo.hidden = P.clipAxis < 0;
+    if (P.clipAxis < 0) return;
+    const r = P.clipRange(), a = P.clipAxis, org = ps.org[a];
+    P.clipInfo.textContent = '断面 ' + ['X', 'Y', '高さ'][a] + ' = ' + (org + (r[0] + r[1]) / 2).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' m ・ 厚さ ' + P.clipTh + ' m (この板の点だけを表示)';
+  },
+
+  // ---- 地図 ----
+  // LAS の座標系の手がかり (EPSG 番号・WKT の文字) から、平面直角座標の系を見つける
+  guessZone(ps: PointSet): number | null {
+    const cs = ps.cs || '';
+    if (!cs) return null;
+    const m = /EPSG[^0-9]{0,6}(\d{4,5})/i.exec(cs) || /^(\d{4,5})$/.exec(cs);
+    return Jpr.info({ name: cs, epsgCode: m ? m[1] : '' }).zone;
+  },
+  setMap(on: boolean) {
+    const P = PointView, ps = P.ps;
+    if (!ps || !P.mapBox) return;
+    if (P.pmap) { P.pmap.dispose(); P.pmap = null; }
+    P.mapOn = on;
+    if (P.mapBtn) P.mapBtn.setAttribute('aria-pressed', String(on));
+    if (P.zoneSel) P.zoneSel.hidden = !on;
+    if (P.baseSel) P.baseSel.hidden = !on;
+    if (P.canvas) P.canvas.style.display = on ? 'none' : 'block';
+    if (P.ov) P.ov.style.display = on ? 'none' : 'block';
+    const mi = P.mapInfo;
+    if (mi) mi.hidden = !on;
+    if (!on) { P.schedule(); return; }
+    if (!P.zone) { if (mi) mi.textContent = '地図: 平面直角座標系 (第 I〜XIX 系) を選んでください'; return; }
+    try {
+      P.pmap = new PointMap(P.mapBox, ps, P.zone, P.swap, P.mode);
+      if (P.baseSel) P.pmap.setBase(P.baseSel.value as 'std' | 'photo');
+      if (mi) mi.textContent = '地図: 第 ' + P.zone + ' 系 (JGD2011) として重ねています' + (navigator.onLine ? '' : ' (インターネットに繋がっていないため、背景の地図は出ません)') + ' ・ 向きが合わなければ X↔Y か系を変えてください';
+    } catch (e) {
+      if (mi) mi.textContent = '地図に重ねられません: ' + ((e as Error).message || String(e));
+    }
+  },
+
+  // ---- 距離の測定 ----
+  setMeasure(on: boolean) {
+    const P = PointView;
+    P.measuring = on;
+    P.picks = [];
+    if (P.measBtn) P.measBtn.setAttribute('aria-pressed', String(on));
+    if (P.canvas) P.canvas.style.cursor = on ? 'crosshair' : '';
+    if (P.hint) P.hint.textContent = on ? '測定中: 点をクリック (2 点で距離。3 回目で測り直し) ・ 回転などの操作はそのまま使えます' : 'ドラッグで回転 ・ 右ドラッグ / Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 0 で全体';
+    P.showMeasure();
+    P.schedule();
+  },
+  // クリックした場所に一番近い (手前の) 点を取る。見えている点 (断面の外は除く) だけが対象
+  pick(cx: number, cy: number) {
+    const P = PointView, ps = P.ps, vp = P.vp, cv = P.canvas;
+    if (!ps || !vp || !cv) return;
+    const r = cv.getBoundingClientRect();
+    const px = cx - r.left, py = cy - r.top, W = r.width, H = r.height;
+    const R2 = 14 * 14;
+    const cl = P.clipRange(), ca = P.clipAxis;
+    let best = -1, bw = Infinity;
+    const pos = ps.pos;
+    for (let i = 0; i < ps.n; i++) {
+      let x = pos[i * 3], y = pos[i * 3 + 1];
+      const z = pos[i * 3 + 2];
+      if (ca >= 0) { const v = ca === 0 ? x : ca === 1 ? y : z; if (v < cl[0] || v > cl[1]) continue; }
+      if (P.swap) { const t = x; x = y; y = t; }
+      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+      if (w <= 0) continue;
+      const sx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, sy = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
+      const dx = (sx * 0.5 + 0.5) * W - px, dy = (0.5 - sy * 0.5) * H - py;
+      if (dx * dx + dy * dy > R2) continue;
+      if (w < bw) { bw = w; best = i; }
+    }
+    if (best < 0) return;
+    if (P.picks.length >= 2) P.picks = [];
+    P.picks.push([pos[best * 3], pos[best * 3 + 1], pos[best * 3 + 2]]);
+    P.showMeasure();
+    P.schedule();
+  },
+  showMeasure() {
+    const P = PointView, el = P.measInfo;
+    if (!el) return;
+    el.hidden = !P.measuring;
+    if (!P.measuring) return;
+    const f = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
+    if (P.picks.length < 2) { el.textContent = '測定: ' + (P.picks.length ? '2 点目をクリック' : '1 点目をクリック'); return; }
+    const [a, b] = P.picks, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    el.textContent = '距離 ' + f(Math.hypot(dx, dy, dz)) + ' m ・ 水平 ' + f(Math.hypot(dx, dy)) + ' m ・ 高低差 ' + f(dz) + ' m';
+  },
+  drawOverlay() {
+    const P = PointView, ov = P.ov, cv = P.canvas, vp = P.vp;
+    if (!ov || !cv || !vp) return;
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (ov.width !== Math.round(W * dpr) || ov.height !== Math.round(H * dpr)) { ov.width = Math.round(W * dpr); ov.height = Math.round(H * dpr); }
+    const c = ov.getContext('2d');
+    if (!c) return;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    if (!P.measuring) return;
+    const pts: [number, number][] = [];
+    for (const p of P.picks) {
+      const x = P.swap ? p[1] : p[0], y = P.swap ? p[0] : p[1], z = p[2];
+      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+      if (w <= 0) continue;
+      pts.push([((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w * 0.5 + 0.5) * W, (0.5 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w * 0.5) * H]);
+    }
+    c.lineWidth = 2; c.strokeStyle = '#ffcc00'; c.fillStyle = '#ffcc00';
+    if (pts.length === 2) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); c.lineTo(pts[1][0], pts[1][1]); c.stroke(); }
+    for (const q of pts) { c.beginPath(); c.arc(q[0], q[1], 5, 0, Math.PI * 2); c.stroke(); }
+    if (pts.length === 2 && P.picks.length === 2) {
+      const a = P.picks[0], b = P.picks[1];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const t = d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' m';
+      c.font = '13px sans-serif';
+      const mx = (pts[0][0] + pts[1][0]) / 2, my = (pts[0][1] + pts[1][1]) / 2, tw = c.measureText(t).width;
+      c.fillStyle = 'rgba(0,0,0,0.75)'; c.fillRect(mx - tw / 2 - 5, my - 20, tw + 10, 20);
+      c.fillStyle = '#ffcc00'; c.fillText(t, mx - tw / 2, my - 5);
+    }
   },
 
   dispose() {
@@ -391,7 +590,10 @@ export const PointView = {
     }
     P.bufs = []; P.vao = null; P.prog = null; P.gl = null; P.canvas = null; P.ps = null;
     if (P.host) { P.host.classList.remove('pv-host'); P.host.textContent = ''; }
-    P.host = null; P.info = null; P.hint = null; P.modeSel = null;
+    P.host = null; P.info = null; P.hint = null; P.modeSel = null; P.measBtn = null; P.clipInfo = null; P.measInfo = null; P.ov = null; P.vp = null;
+    P.measuring = false; P.picks = []; P.clipAxis = -1;
+    if (P.pmap) { P.pmap.dispose(); P.pmap = null; }
+    P.mapOn = false; P.mapBox = null; P.zoneSel = null; P.baseSel = null; P.mapInfo = null; P.mapBtn = null; P.zone = null;
   },
 
   // 表示の振り分け (06-preview) から呼ぶ

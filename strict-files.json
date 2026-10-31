@@ -103,6 +103,7 @@
     "src/app/28-jpr.ts",
     "src/app/29-landxml-gl.ts",
     "src/app/30-point-read.ts",
-    "src/app/31-point-view.ts"
+    "src/app/31-point-view.ts",
+    "src/app/32-point-map.ts"
   ]
 }

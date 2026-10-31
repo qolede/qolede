@@ -87,7 +87,7 @@ export const FileTypeConfig = {
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
   points: {
-    exts: ['las', 'laz', 'ply', 'pcd', 'ptx', 'obj', 'xyz', 'pts'],
+    exts: ['las', 'laz', 'ply', 'pcd', 'ptx', 'obj', 'e57', 'xyz', 'pts'],
     icon: '☁'
   },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
