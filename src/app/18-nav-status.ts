@@ -1,3 +1,4 @@
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
@@ -82,9 +83,9 @@ export function updateNavState() {
   if (lb) lb.disabled = !LayerPanel.available();   // 【変更 0.195】レイヤー化工事写真も
   if (kind === 'gallery') Gallery.apply();
   // 【追加 0.104】選択が変わるたびにステータスバーを更新する。
-  try { StatusBar.update(); } catch (e) {}
+  try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   // 【追加 0.194】右下の操作盤・パンくず・引き出し式のツリー
-  try { TouchUI.refresh(); } catch (e) {}
+  try { TouchUI.refresh(); } catch (e) { devLog('TouchUI.refresh', e); }
 }
 
 // =================================================================================================

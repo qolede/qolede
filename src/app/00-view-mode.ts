@@ -1,3 +1,4 @@
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 // =================================================================================================
 // 【追加 0.514】表示の動かし方 (操作のモード)。操作性の改善案_0418 の 2-B、UI改善提案_Qolede0455 の 5、
 // UI操作設計提案_0454 の 6。ファイルの種類 (表示の仕方) とは別に、ホイールとドラッグの意味だけを決める。
@@ -49,7 +50,7 @@ export const ViewMode = {
   },
   set(p: 'auto' | ViewModeName) {
     ViewMode.pref = p;
-    for (const f of ViewMode.listeners) { try { f(); } catch (e) {} }
+    for (const f of ViewMode.listeners) { try { f(); } catch (e) { devLog('ViewMode のリスナー', e); } }
   },
   // ホイールの量を画面の画素に直す (行・ページ単位で来るものもある)
   pixels(e: WheelEvent, pageH: number) {

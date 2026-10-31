@@ -1,3 +1,4 @@
+import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { escapeHtml, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
@@ -250,9 +251,9 @@ const TouchUI_ = {
     pageEl('settings-pop').appendChild(row);
     const pin: any = document.getElementById('layout-pin-attr'), bottom: any = document.getElementById('layout-bottom-dock');
     for (const input of [pin, bottom]) {
-      try { (input as any).checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) {}
+      try { (input as any).checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
       input.addEventListener('change', () => {
-        try { localStorage.setItem('edeliv-' + input.id, (input as any).checked ? '1' : '0'); } catch (e) {}
+        try { localStorage.setItem('edeliv-' + input.id, (input as any).checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
         apply();
       });
     }
@@ -805,7 +806,7 @@ const TouchUI_ = {
     if (kind === 'office' || kind === 'text') {
       const lib = OfficeView.lib;
       let z = null;
-      if (lib) { try { z = lib.viewer.getScale(); } catch (e) {} } else if (OfficeView.content) z = OfficeView.zoom;
+      if (lib) { try { z = lib.viewer.getScale(); } catch (e) { ignored('拡大率を読めなければ表示を更新しないだけ', e); } } else if (OfficeView.content) z = OfficeView.zoom;
       return (typeof z === 'number' && z > 0) ? { scale: z, mode: null } : null;
     }
     return null;
@@ -972,7 +973,7 @@ const TouchUI_ = {
   initTree() {
     const mq = window.matchMedia ? window.matchMedia(TouchUI.DRAWER_MQ) : null;
     let hidden = false;
-    try { hidden = localStorage.getItem(TouchUI.TREE_KEY) === '1'; } catch (e) {}
+    try { hidden = localStorage.getItem(TouchUI.TREE_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     document.body.classList.toggle('tree-hidden', hidden);
     const applyMode = (initial: boolean) => {
       TouchUI.drawer = !!(mq && mq.matches);
@@ -995,7 +996,7 @@ const TouchUI_ = {
     if (TouchUI.drawer) { TouchUI.setDrawerOpen(!document.body.classList.contains('tree-open')); return; }
     const hidden = !document.body.classList.contains('tree-hidden');
     document.body.classList.toggle('tree-hidden', hidden);
-    try { localStorage.setItem(TouchUI.TREE_KEY, hidden ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(TouchUI.TREE_KEY, hidden ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     TouchUI.syncTreeButton();
     TouchUI.relayout();
   },
@@ -1015,7 +1016,7 @@ const TouchUI_ = {
   relayout() {
     requestAnimationFrame(() => {
       window.dispatchEvent(new Event('resize'));
-      try { Gallery.reflow(); } catch (e) {}
+      try { Gallery.reflow(); } catch (e) { devLog('Gallery.reflow', e); }
     });
   },
   // -----------------------------------------------------------------------------------------------
@@ -1060,13 +1061,13 @@ const TouchUI_ = {
   WIDTH_KEY: 'edeliv-viewer-tree-width',
   saveTreeWidth() {
     const w = pageEl('sidebar').offsetWidth;
-    if (w >= 160) { try { localStorage.setItem(TouchUI.WIDTH_KEY, String(w)); } catch (e) {} }
+    if (w >= 160) { try { localStorage.setItem(TouchUI.WIDTH_KEY, String(w)); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); } }
   },
   initResizer() {
     const rz = pageEl('resizer-h');
     const side = pageEl('sidebar');
     let saved = NaN;
-    try { saved = parseInt(localStorage.getItem(TouchUI.WIDTH_KEY) || '', 10); } catch (e) {}
+    try { saved = parseInt(localStorage.getItem(TouchUI.WIDTH_KEY) || '', 10); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     if (saved >= 160) side.style.width = Math.min(Math.max(240, window.innerWidth - 260), saved) + 'px';
     let drag: { id: number; x: number; w: number } | null = null, lastTap = 0;
     rz.addEventListener('dblclick', () => TouchUI.toggleTree());
@@ -1173,7 +1174,7 @@ const TouchUI_ = {
       if (e.pointerType !== 'touch' || !ad.ready()) return;
       e.preventDefault();
       e.stopPropagation();
-      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      try { el.setPointerCapture(e.pointerId); } catch (err) { ignored('捕まえられなくてもドラッグは動く', err); }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
         g = startOne({ x: e.clientX, y: e.clientY }, null);

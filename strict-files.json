@@ -80,6 +80,7 @@
     "src/cad-engine/06-dwg-2010.ts",
     "src/common/dom-parsed.ts",
     "src/app/24-data-tree.ts",
+    "src/common/ignore.ts",
     "src/app/24-data-show.ts",
     "src/app/24-data-search.ts",
     "src/app/24-data-open.ts",

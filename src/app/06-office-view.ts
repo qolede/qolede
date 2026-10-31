@@ -1,3 +1,4 @@
+import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, showToast } from './00-prelude';
@@ -62,9 +63,9 @@ const OfficeView_ = {
   },
   dispose() {
     ++OfficeView.seq;
-    if (OfficeView.sheet) { try { OfficeView.sheet.destroy(); } catch (e) {} }
-    if (OfficeView.doc) { try { OfficeView.doc.destroy(); } catch (e) {} }
-    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (e) {} }
+    if (OfficeView.sheet) { try { OfficeView.sheet.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
+    if (OfficeView.doc) { try { OfficeView.doc.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
+    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
     OfficeView.sheet = null;
     OfficeView.sheetTarget = -1;   // 【追加 0.463】
     OfficeView.doc = null;
@@ -138,7 +139,7 @@ const OfficeView_ = {
       } catch (e) {
         abandoned = true;
         if (stale()) return;
-        if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) {} OfficeView.lib = null; }
+        if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) { ignored('片付けの失敗は次の表示に影響しない', x); } OfficeView.lib = null; }
         el.classList.remove('oc-libview');
         console.warn('ooxml library:', e);
         const missing = /見つかりません/.test(String(e && e.message));
@@ -224,7 +225,7 @@ const OfficeView_ = {
         onVisibleSlideChange: (top: number, total: number) => { if (cache) cache.pages = total; } }));
     } else {
       v = new m.XlsxViewer(host, Object.assign({}, base, { hiddenSheetMode: 'dim',
-        onSheetChange: (i: number, total: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) {} } }));
+        onSheetChange: (i: number, total: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); } } }));
     }
     OfficeView.lib = { kind, viewer: v, legacy };
     OfficeView.sheetIndex = 0;
@@ -238,7 +239,7 @@ const OfficeView_ = {
     busy.remove();
     if (cache && kind === 'pptx' && v.slideCount) cache.pages = v.slideCount;
     if (cache && kind === 'docx' && v.pageCount) cache.pages = v.pageCount;
-    try { StatusBar.update(); } catch (e) {}
+    try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   },
   // 【追加 0.179】テキスト表示の「表」の形 (CSV / TSV) を、シートと同じ描き方で出す
   async showTable(doc: any, stale: () => boolean) {
@@ -272,7 +273,7 @@ const OfficeView_ = {
     OfficeView.content = s.root;
     s.root.style.zoom = OfficeView.zoom === 1 ? '' : String(OfficeView.zoom);
     await s.start();
-    try { StatusBar.update(); } catch (e) {}
+    try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   },
   // 【追加 0.253】一太郎のシートを切り替える (描き直す)。文字数などの数・用紙の数も、そのシートのものにする
   async goJtdSheet(i: number) {
@@ -297,8 +298,8 @@ const OfficeView_ = {
     const c = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
     if (c) { c.pages = doc.pages; c.stats = doc.stats; c.jtdCurrent = doc.current; }
     PageBar.update();
-    try { StatusBar.update(); } catch (e) {}
-    if (c) { try { FileInfo.replaceJtdRows(c); } catch (e) {} }   // 【追加 0.257】属性もいまのシートに (Claude C2)
+    try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
+    if (c) { try { FileInfo.replaceJtdRows(c); } catch (e) { devLog('FileInfo.replaceJtdRows', e); } }   // 【追加 0.257】属性もいまのシートに (Claude C2)
   },
   async goSheet(i: number) {
     const doc = OfficeView.doc;
@@ -320,7 +321,7 @@ const OfficeView_ = {
   },
   setZoom(z: number) {
     const lib = OfficeView.lib;
-    if (lib) { try { lib.viewer.setScale(z); } catch (e) {} return; }
+    if (lib) { try { lib.viewer.setScale(z); } catch (e) { ignored('拡大できなければ今の倍率のまま', e); } return; }
     const el = OfficeView.el, c = OfficeView.content;
     if (!c) return;
     z = Math.max(0.25, Math.min(4, z));
@@ -335,7 +336,7 @@ const OfficeView_ = {
   zoomBy(f: number) {
     const lib = OfficeView.lib;
     if (lib) {
-      try { lib.viewer.setScale(Math.max(0.1, Math.min(8, lib.viewer.getScale() * f))); } catch (e) {}
+      try { lib.viewer.setScale(Math.max(0.1, Math.min(8, lib.viewer.getScale() * f))); } catch (e) { ignored('拡大できなければ今の倍率のまま', e); }
       return;
     }
     OfficeView.setZoom(OfficeView.zoom * f);
@@ -378,7 +379,7 @@ const OfficeView_ = {
       }
       await v.fitPage();
       await v.setScale(v.getScale() * 0.96);
-    } catch (e) {}
+    } catch (e) { ignored('合わせられなければ今の倍率のまま', e); }
   },
   // ライブラリが描いた 1 枚目のページ (canvas を持つ枠) の、画面上の高さ
   libPageHeight() {

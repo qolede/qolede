@@ -1,3 +1,4 @@
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { escapeHtml, pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { showPreview } from './07-show-preview';
@@ -76,7 +77,7 @@ const TreeView_ = {
       }
     };
     walk(treeDataNodes, 0, -1);
-    try { TreeAuth.recount(); } catch (e) {}   // 【追加 0.219】フォルダの NG の数
+    try { TreeAuth.recount(); } catch (e) { devLog('TreeAuth.recount', e); }   // 【追加 0.219】フォルダの NG の数
     const probeH = parseInt(getComputedStyle(document.documentElement)
       .getPropertyValue('--tree-row-h'), 10);
     if (probeH > 0) TreeView.rowH = probeH;

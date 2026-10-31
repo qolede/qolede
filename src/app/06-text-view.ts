@@ -1,3 +1,4 @@
+import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, trimUtf8Tail } from './00-prelude';
@@ -77,7 +78,7 @@ const TextView_ = {
       if (v.csvMode === 'text' || v.csvMode === 'table') TextView.csvMode = v.csvMode;
       if (v.mdMode === 'text' || v.mdMode === 'md') TextView.mdMode = v.mdMode;
       if (v.treeMode === 'text' || v.treeMode === 'tree' || v.treeMode === 'map' || v.treeMode === 'draw') TextView.treeMode = v.treeMode;
-    } catch (e) {}
+    } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     TextView.wrapChk.checked = TextView.wrap;
     TextView.wrapChk.addEventListener('change', () => { TextView.wrap = TextView.wrapChk.checked; TextView.save(); TextView.applyStyle(); });
     TextView.encSel.addEventListener('change', () => {
@@ -92,7 +93,7 @@ const TextView_ = {
     TextView.applyStyle();
   },
   save() {
-    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, treeMode: TextView.treeMode })); } catch (e) {}
+    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, treeMode: TextView.treeMode })); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
   },
   applyStyle() {
     const el = TextView.el;
@@ -406,7 +407,7 @@ const TextView_ = {
     pageEl('text-mode-draw').setAttribute('aria-pressed', String(TextView.mode === 'draw'));
     pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
     TextView.wrapChk.disabled = mode !== 'text';
-    try { updateNavState(); } catch (e) {}
+    try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
   },
   // 大きな文字列は 2,000 行ずつの塊に分け、画面の外の塊は描かない (content-visibility)。
   // 1 つの塊のままだと、数 MB のログで全体の折り返し計算に十数秒かかっていた。

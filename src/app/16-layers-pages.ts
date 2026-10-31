@@ -1,3 +1,4 @@
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, safeCssColor, showToast } from './00-prelude';
 import { AppState, revokePreviewUrl } from './02-app-state';
@@ -415,8 +416,8 @@ export const CadSheetSource = {
     R.setSheet(i);
     PageBar.update();
     // シートが変わると図形数・レイヤ数も変わる
-    try { StatusBar.update(); } catch (e) {}
-    try { LayerPanel.render(); } catch (e) {}
+    try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
+    try { LayerPanel.render(); } catch (e) { devLog('LayerPanel.render', e); }
   }
 };
 

@@ -1,5 +1,6 @@
 // 【追加 0.450】工事写真の信憑性確認・改ざん検知 (PhotoAuth)。写真 1 枚を調べる。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { PHOTO_AUTH_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
@@ -317,7 +318,7 @@ export const PhotoAuth = {
       r = { status: 'error', note: e && e.message ? e.message : String(e) };
     }
     PhotoAuth.cache.set(file, r);
-    try { TreeAuth.onResult(file, r); } catch (e) {}   // 【追加 0.219】ツリーの印
+    try { TreeAuth.onResult(file, r); } catch (e) { devLog('TreeAuth.onResult', e); }   // 【追加 0.219】ツリーの印
     return r;
   },
   // 【追加 0.219】属性パネルの先頭とツリーのプレビューに出す 1 行

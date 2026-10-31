@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+// 【追加 0.562】空の catch の補助 (src/common/ignore.ts) の試験と、残っている空の catch の見張り。
+// 新しい空の catch を足すと、下の表と合わなくなって落ちる。ignored(理由, e) か devLog(場所, e) を使う。減らしたら表も減らす。
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test, vi } from 'vitest';
+import { devLog, ignored } from '../../src/common/ignore';
+import { ViewMode } from '../../src/app/00-view-mode';
+
+const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
+  e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
+const EMPTY = /catch\s*(\([^)]*\))?\s*\{\s*(\/\/[^\n]*\n\s*)?\}|\.catch\(\s*\(\s*\w*\s*\)\s*=>\s*(\{\s*\}|null|undefined|false|true)\s*\)/g;
+
+// 残している空の catch の数 (ファイルごと)
+const LEFT: Record<string, number> = {
+  'app/01-cad-renderer.ts': 2,
+  'app/03-thumbnails.ts': 7,
+  'app/05-pdf-view.ts': 1,
+  'app/06-image-hold.ts': 1,
+  'app/06-office-view.ts': 1,
+  'app/07-ref-strip.ts': 2,
+  'app/07-show-preview.ts': 1,
+  'app/09-class-tree.ts': 2,
+  'app/10-tiff.ts': 1,
+  'app/11-file-types-records.ts': 3,
+  'app/12-navigation-refs.ts': 5,
+  'app/14-pdf-meta.ts': 1,
+  'app/14-tree-auth.ts': 2,
+  'app/15-file-info.ts': 1,
+  'app/15-svg-layers.ts': 1,
+  'app/15-svgz.ts': 2,
+  'app/17-image-gallery.ts': 2,
+  'app/18-status-bar.ts': 1,
+  'app/21-print.ts': 9,
+  'app/23-start.ts': 2,
+  'app/24-data-show.ts': 1,
+  'app/24-xml-in-tree.ts': 2,
+  'app/26-geo-map.ts': 2,
+  'cad-engine/00-model.ts': 1,
+  'common/zip.ts': 3,
+  'office-core/00-prelude.ts': 1,
+  'office-core/01-cfb.ts': 2,
+  'office-core/05-dml.ts': 2,
+  'pdfium/loader.ts': 7,
+  'scripts/landing.js': 6,
+  'tiff/tiff-decoder.ts': 3,
+};
+
+describe('空の catch の見張り', () => {
+  test('ファイルごとの数は表のとおり', () => {
+    const now: Record<string, number> = {};
+    for (const f of walk('src').filter(x => /\.(ts|js|mjs)$/.test(x) && !/\.d\.ts$/.test(x))) {
+      const n = (fs.readFileSync(f, 'utf8').match(EMPTY) || []).length;
+      if (n) now[path.relative('src', f).split(path.sep).join('/')] = n;
+    }
+    expect(now).toEqual(LEFT);
+  });
+});
+
+describe('補助', () => {
+  test('ignored は何もしない', () => {
+    const d = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    expect(ignored('理由', new Error('x'))).toBeUndefined();
+    expect(d).not.toHaveBeenCalled();
+    d.mockRestore();
+  });
+  test('devLog は console.debug にだけ出し、投げない', () => {
+    const d = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const w = vi.spyOn(console, 'warn'), e = vi.spyOn(console, 'error');
+    const err = new Error('x');
+    expect(() => devLog('場所', err)).not.toThrow();
+    expect(d).toHaveBeenCalledWith('[Qolédé] 場所:', err);
+    expect(w).not.toHaveBeenCalled();
+    expect(e).not.toHaveBeenCalled();
+    d.mockRestore(); w.mockRestore(); e.mockRestore();
+  });
+  test('ViewMode のリスナーが投げても、次のリスナーは呼ばれ、例外は外に出ない', () => {
+    const d = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const save = ViewMode.listeners.slice();
+    let called = 0;
+    ViewMode.listeners.length = 0;
+    ViewMode.listeners.push(() => { throw new Error('x'); }, () => { called++; });
+    expect(() => ViewMode.set(ViewMode.pref)).not.toThrow();
+    expect(called).toBe(1);
+    expect(d).toHaveBeenCalled();
+    ViewMode.listeners.length = 0;
+    ViewMode.listeners.push(...save);
+    d.mockRestore();
+  });
+});

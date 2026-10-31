@@ -1,3 +1,4 @@
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
@@ -87,7 +88,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   // (操作性の改善案_0418 の 1-A)。0.460 までは中身を描き終えてから動かしたので、PDF・図面・Office では数秒遅れた。
   // 終わりの updateNavState() で、もう一度すべてを合わせ直す。
   if (TreeView.rootEl) TreeView.select(fileData.id, true);
-  if (PreviewHooks.selected) { try { PreviewHooks.selected(fileData); } catch (e) {} }
+  if (PreviewHooks.selected) { try { PreviewHooks.selected(fileData); } catch (e) { devLog('PreviewHooks.selected', e); } }
   const now = performance.now();
   const burst = !options.force && !options.noSettle && now - lastShowAt < SETTLE_MS &&   // 【変更 0.464】noSettle (NavHold の 'show')
     !(fileData.type === 'image' && now - lastLoadAt >= LONG_HOLD_MS);

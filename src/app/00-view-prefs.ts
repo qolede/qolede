@@ -1,3 +1,4 @@
+import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 // 【追加 0.444】表示の設定: 表示の色 (ViewTheme)・ホイールの向き (WheelZoomDir)・ツールバーの大きさ (ToolbarSize)。
 // 選んだものは localStorage に覚える (キーは今までどおり)。0.443 までは 00-prelude.ts にあった。中身は変えずに移し、
 // 色を変えたときの一覧の描き直しだけを、23-start が渡す関数 (ViewTheme.onThemeChange) にした。
@@ -16,14 +17,14 @@ export const ViewTheme = {
   systemTheme() {
     try {
       if (!ViewTheme._mq && window.matchMedia) ViewTheme._mq = window.matchMedia('(prefers-color-scheme: dark)');
-    } catch (e) {}
+    } catch (e) { ignored('テーマの見張りが作れなくても表示はできる', e); }
     // 判定できないブラウザでは今までの既定の黒にする
     if (!ViewTheme._mq || ViewTheme._mq.media === 'not all') return 'black';
     return ViewTheme._mq.matches ? 'black' : 'white';
   },
   init() {
     let t = null;
-    try { t = localStorage.getItem(ViewTheme.KEY); } catch (e) {}
+    try { t = localStorage.getItem(ViewTheme.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     // 【変更 0.116】灰を廃止。過去に灰を保存していた人は黒に寄せる。
     // 【変更 0.224】保存が無いときの既定を黒からシステムに (作者の依頼)
     ViewTheme.apply(t === 'white' || t === 'black' || t === 'system' ? t : 'system', true);
@@ -43,7 +44,7 @@ export const ViewTheme = {
     ViewTheme.current = theme;
     document.body.setAttribute('data-theme', theme);
     if (!silent) {
-      try { localStorage.setItem(ViewTheme.KEY, choice); } catch (e) {}
+      try { localStorage.setItem(ViewTheme.KEY, choice); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     }
     ['white', 'black', 'system'].forEach(t => {
       const b = document.getElementById('tb-bg-' + t);
@@ -66,9 +67,7 @@ export const ViewTheme = {
     // 起動時にはまだ一覧が無い。それ以外の失敗も表示を妨げないよう、丸ごと try で囲う。
     try {
       if (ViewTheme.onThemeChange) ViewTheme.onThemeChange(theme);
-    } catch (e) {
-      // 起動時にはまだ一覧が無い。それ以外の失敗も表示を妨げない。
-    }
+    } catch (e) { devLog('ViewTheme.onThemeChange', e); }   // 起動時にはまだ一覧が無い。それ以外の失敗も表示を妨げない。
   }
 };
 // =================================================================================================
@@ -86,13 +85,13 @@ export const WheelZoomDir = {
   KEY: 'edeliv-viewer-wheel-zoom-dir',
   init() {
     let v = null;
-    try { v = localStorage.getItem(WheelZoomDir.KEY); } catch (e) {}
+    try { v = localStorage.getItem(WheelZoomDir.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     WheelZoomDir.apply(v === 'reversed' ? 'reversed' : 'normal', true);
   },
   apply(dir: string, silent?: boolean) {
     WheelZoomDir.current = dir;
     if (!silent) {
-      try { localStorage.setItem(WheelZoomDir.KEY, dir); } catch (e) {}
+      try { localStorage.setItem(WheelZoomDir.KEY, dir); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     }
     const b = document.getElementById('tb-wheel-zoom-dir');
     if (b) {
@@ -136,7 +135,7 @@ export const UiText = {
   scale() { return UiText.SCALES[UiText.current] || 1; },
   init() {
     let v = null;
-    try { v = localStorage.getItem(UiText.KEY); } catch (e) {}
+    try { v = localStorage.getItem(UiText.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     UiText.apply(v || 'mid', true);
   },
   apply(name: string, silent?: boolean) {
@@ -148,7 +147,7 @@ export const UiText = {
     const sel = document.getElementById('set-ui-text') as HTMLSelectElement | null;
     if (sel) sel.value = name;
     if (!silent) {
-      try { localStorage.setItem(UiText.KEY, name); } catch (e) {}
+      try { localStorage.setItem(UiText.KEY, name); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     }
     if (changed && !silent) window.dispatchEvent(new Event('resize'));
   }
@@ -159,7 +158,7 @@ export const ToolbarSize = {
   STEPS: [80, 90, 100, 110, 125, 150, 175, 200, 250], // 選べる大きさ (%)。HTML の #sb-toolbar-size と同じ
   init() {
     let v = null;
-    try { v = localStorage.getItem(ToolbarSize.KEY); } catch (e) {}
+    try { v = localStorage.getItem(ToolbarSize.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     // 【変更 0.224】まだ選んでいなければ、指で操作する画面でも 100% から始める
     // (0.194〜0.223 は指の画面だけ 125% にしていた。作者の依頼で既定を揃えた)
     ToolbarSize.apply(ToolbarSize.nearest(v), true);
@@ -189,7 +188,7 @@ export const ToolbarSize = {
     const sel = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
     if (sel) sel.value = String(pct);
     if (!silent) {
-      try { localStorage.setItem(ToolbarSize.KEY, String(pct)); } catch (e) {}
+      try { localStorage.setItem(ToolbarSize.KEY, String(pct)); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     }
     // ツールパレットの高さが変わると、その下の作業領域の高さも変わる。
     // 図面・ツリー・関連の帯は窓の大きさの変化 (resize) で測り直すので、

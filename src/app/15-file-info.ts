@@ -1,5 +1,6 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // 15-exif・15-svgz・15-svg-layers に分けた (中身は変えずに移した)。
+import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';
 import { escapeHtml, safeSanitize, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
@@ -464,9 +465,9 @@ export const FileInfo = {
     html += FileInfo.row('格納パス', f.customPath || '');
     html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
-    try { html += await FileInfo.describeFormat(fileData); } catch (e) {}
-    try { html += await FileInfo.exifHtml(fileData); } catch (e) {}
-    try { html += await PhotoAuth.html(fileData); } catch (e) {}   // 【追加 0.197】
+    try { html += await FileInfo.describeFormat(fileData); } catch (e) { devLog('FileInfo.describeFormat', e); }
+    try { html += await FileInfo.exifHtml(fileData); } catch (e) { devLog('FileInfo.exifHtml', e); }
+    try { html += await PhotoAuth.html(fileData); } catch (e) { devLog('PhotoAuth.html', e); }   // 【追加 0.197】
     return html;
   }
 };

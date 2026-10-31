@@ -1,3 +1,4 @@
+import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { pageEl, showToast } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { AppState } from './02-app-state';
@@ -106,7 +107,7 @@ export const PdfAsync = {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        try { if (worker) window.disposePdfWorker(worker); } catch (e) {}
+        try { if (worker) window.disposePdfWorker(worker); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); }
         resolve();
       };
       const timer = setTimeout(finish, PdfAsync.CLEANUP_MS);
@@ -128,7 +129,7 @@ export const PdfPane = {
   release(s: PdfSession) {
     if (s.openOperation) s.openOperation.cancel();
     if (s.renderOperation) s.renderOperation.cancel();
-    if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) {} }
+    if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
     const task = s.loadingTask, worker = s.worker;
     s.loadingTask = s.worker = s.pdf = null;
     return PdfAsync.release(task, worker);
@@ -160,7 +161,7 @@ export const PdfPane = {
   dropView() {
     const v = PdfPane.view;
     PdfPane.view = null;
-    if (v) { try { if (v.ro) v.ro.disconnect(); } catch (e) {} v.canvas.width = v.canvas.height = 0; }
+    if (v) { try { if (v.ro) v.ro.disconnect(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } v.canvas.width = v.canvas.height = 0; }
     PdfPane.stage.replaceChildren();
   },
   // 表示用の canvas を用意し、画面の画素数が分かるまで待つ (最初の ResizeObserver の知らせ)
@@ -405,7 +406,7 @@ export const PdfPane = {
             operation.cancel(Object.assign(new Error('パスワード入力をキャンセルしました。'), { name: 'PasswordCancelledError' }));
             updatePassword(null);
           }
-        } catch (e) { operation.cancel(e); try { updatePassword(null); } catch (e2) {} }
+        } catch (e) { operation.cancel(e); try { updatePassword(null); } catch (e2) { ignored('片付けの失敗は次の表示に影響しない', e2); } }
       };
       const pdf = await operation.wait(s.loadingTask.promise);
       operation.check();
@@ -439,7 +440,7 @@ export const PdfPane = {
     const request = ++s.request;
     const stale = () => !PdfPane.current(s) || request !== s.request;
     if (s.renderOperation) s.renderOperation.cancel();
-    if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) {} }
+    if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
     const run = async () => {
       if (stale()) return;
       // 【変更 0.240】失敗は段階付きで覚える (コードレビュー_0239 の R1)
@@ -501,7 +502,7 @@ export const PdfPane = {
         // 【追加 0.514】自動のときの操作のモード。判定は ViewMode.setPdfPage。【変更 0.528】大きさも理由に出すので、判定が同じでも操作盤を更新する
         if (!s.shown) {
           ViewMode.setPdfPage({ w: base.width, h: base.height });
-          try { updateNavState(); } catch (e) {}
+          try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
           // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
           if (ViewMode.of('pdf') === 'doc') {
             const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;
@@ -521,7 +522,7 @@ export const PdfPane = {
         if (PageBar.src !== s.pageSource) PageBar.attach(s.pageSource);
         else if (changedPage) PageBar.update();
       } catch (err) {
-        if (renderTask) { try { renderTask.cancel(); } catch (e) {} }
+        if (renderTask) { try { renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
         if (stale() || err.name === 'RenderingCancelledException') {
           // 新しい描画に置き換わっただけ。何もしない。
         } else if (!s.shown || err.name === 'PdfEngineHung') {
@@ -559,7 +560,7 @@ export const PdfPane = {
         if (canvas) canvas.width = canvas.height = 0;
         // 【追加 0.235】描いている間に動かされて、まだ足りない所が見えていれば描き足しを頼む
         if (!stale() && !s.renderOperation && s.base) PdfPane.paint(s);
-        try { if (page) page.cleanup(); } catch (e) {}
+        try { if (page) page.cleanup(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); }
       }
     };
     s.tail = s.tail.then(run, run);
@@ -701,7 +702,7 @@ export const PdfDisplay = {
           localStorage.setItem(PdfDisplay.KEY, PdfDisplay.mode);
         }
       }
-    } catch (e) {} // 保存不可の環境でも現在のセッションは使える。
+    } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); } // 保存不可の環境でも現在のセッションは使える。
   },
   begin(fileData: FileRec, options: any = {}) {   // options: showPreview のもの (pdfAttempt・pdfMode)
     if (!PdfDisplay.isPdf(fileData)) {
@@ -727,7 +728,7 @@ export const PdfDisplay = {
   select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;
     PdfDisplay.mode = mode;
-    try { localStorage.setItem(PdfDisplay.KEY, mode); } catch (e) {}
+    try { localStorage.setItem(PdfDisplay.KEY, mode); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     if (PdfDisplay.isPdf(AppState.files[AppState.currentIndex])) showPreview(AppState.currentIndex, { force: true });
     else PdfDisplay.update();
   },
