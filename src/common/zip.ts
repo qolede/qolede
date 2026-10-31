@@ -1,4 +1,4 @@
-import { ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
+import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
 // 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
@@ -34,6 +34,12 @@ export class ZipReader {
       if (dv.getUint32(z64, true) !== 0x06064b50) throw new Error('ZIP64 の書庫は読めませんでした。');
       cdOff = Number(dv.getBigUint64(z64 + 48, true));
     }
+    return ZipReader._readCentral(u8, dv, cdOff, count);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.537】目次 (中央ディレクトリ) の 1 件ずつを読む。listEntries (全体が手元にあるとき) と、
+  // 大きな書庫を丸ごと読まずに目次だけ取り出す listEntriesOfBlob が共有する (中身は 0.536 までの listEntries のまま)。
+  static _readCentral(u8: Uint8Array, dv: DataView, cdOff: number, count: number): ZipEntry[] {
     const out: ZipEntry[] = [];
     let p = cdOff;
     for (let i = 0; i < ZIP_ENTRIES && p + 46 <= u8.length; i++) {
@@ -64,6 +70,49 @@ export class ZipReader {
       if (out.length >= count && count > 0) break;
     }
     return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.537】書庫のファイル (Blob) を丸ごと読まずに、末尾と目次だけ読んで一覧を返す (納品 ZIP は数百 MB〜数 GB になる)。
+  // 1 件ずつ取り出すのは extractOfBlob。
+  static async listEntriesOfBlob(blob: Blob): Promise<ZipEntry[]> {
+    const size = blob.size;
+    const tailLen = Math.min(size, 0xFFFF + 22 + 8192);   // 終端レコード + コメントの最大 + ZIP64 の記録の分
+    const tailStart = size - tailLen;
+    const tail = new Uint8Array(await blob.slice(tailStart).arrayBuffer());
+    const tdv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+    const eocd = ZipReader._findEocd(tail);
+    if (eocd < 0) throw new Error('ZIP 書庫として読めませんでした (終端レコードがありません)。');
+    let count = tdv.getUint16(eocd + 10, true);
+    let cdSize = tdv.getUint32(eocd + 12, true);
+    let cdOff = tdv.getUint32(eocd + 16, true);
+    if (cdOff === 0xFFFFFFFF || cdSize === 0xFFFFFFFF || count === 0xFFFF) {
+      const loc = ZipReader._findZip64Locator(tail, eocd);
+      if (loc < 0) throw new Error('ZIP64 の書庫は読めませんでした。');
+      const z64 = Number(tdv.getBigUint64(loc + 8, true));
+      let rec: DataView;
+      if (z64 >= tailStart) rec = new DataView(tail.buffer, tail.byteOffset + (z64 - tailStart), 56);
+      else rec = new DataView(await blob.slice(z64, z64 + 56).arrayBuffer());
+      if (rec.getUint32(0, true) !== 0x06064b50) throw new Error('ZIP64 の書庫は読めませんでした。');
+      count = Number(rec.getBigUint64(32, true));
+      cdSize = Number(rec.getBigUint64(40, true));
+      cdOff = Number(rec.getBigUint64(48, true));
+    }
+    if (!(Number.isSafeInteger(cdOff) && Number.isSafeInteger(cdSize) && cdOff >= 0 && cdSize >= 0 && cdOff + cdSize <= size) || cdSize > ZIP_CENTRAL_BYTES) {
+      throw new Error('ZIP 書庫の目次の位置か大きさが正しくありません。');
+    }
+    const cd = new Uint8Array(await blob.slice(cdOff, cdOff + cdSize).arrayBuffer());
+    return ZipReader._readCentral(cd, new DataView(cd.buffer, cd.byteOffset, cd.byteLength), 0, count);
+  }
+  // 【追加 0.537】目次の 1 件を、書庫のファイル (Blob) から必要な範囲だけ読んで展開する。want・maxBytes は extract と同じ
+  static async extractOfBlob(blob: Blob, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
+    const bad = () => new Error('ZIP 書庫が途中で切れているか、中身の大きさの記録が正しくありません。');
+    if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) || entry.lho + 30 > blob.size) throw bad();
+    const hd = new DataView(await blob.slice(entry.lho, entry.lho + 30).arrayBuffer());
+    if (hd.byteLength < 30 || hd.getUint32(0, true) !== 0x04034b50) throw new Error('ZIP 書庫の中身の位置が正しくありません。');
+    const end = entry.lho + 30 + hd.getUint16(26, true) + hd.getUint16(28, true) + entry.cSize;
+    if (end > blob.size) throw bad();
+    const buf = await blob.slice(entry.lho, end).arrayBuffer();
+    return ZipReader.extract(buf, { ...entry, lho: 0 }, want, maxBytes);
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。

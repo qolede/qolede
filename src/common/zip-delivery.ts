@@ -1,0 +1,78 @@
+// =================================================================================================
+// 【追加 0.537】ZIP の納品物の読み取り (画面に触らない部分)。ZIP の目次を読み、中身を 1 件ずつ取り出して、
+// フォルダを読んだときと同じ形のファイル (customPath は「ZIP の名前/中のパス」) の並びにする。
+//   ・ZIP 全体を 1 度にメモリへ読まず、1 件ずつ必要な範囲だけ読んで展開する。展開した中身の合計には上限 (ZIP_DELIVERY_BYTES) がある。
+//   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、知らせの文を返す。ZIP の中の ZIP は開かない。
+// 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/34-zip-open.ts。ほかの分野を import しない。
+// =================================================================================================
+import { ZIP_DELIVERY_BYTES } from './limits';
+import { ZipReader } from './zip';
+import type { ZipEntry } from './zip';
+
+/** 納品 ZIP から取り出した 1 件。customPath は「ZIP の名前/中のパス」 */
+export type ZipFile = File & { customPath?: string };
+export interface ZipOpened { rootName: string; files: ZipFile[]; notes: string[]; }
+
+/** ZIP 内のパスを「/ 区切り・先頭の / なし」にそろえる。危ないもの (.. の段・ドライブ名) は null */
+export function cleanEntryPath(name: string): string | null {
+  const parts = name.replace(/\\/g, '/').split('/').filter(p => p !== '' && p !== '.');
+  if (!parts.length) return null;
+  if (parts.some(p => p === '..') || /^[A-Za-z]:$/.test(parts[0])) return null;
+  return parts.join('/');
+}
+
+/** ZIP の名前 (拡張子なし) をフォルダの名前にする */
+export function zipRootName(fileName: string): string {
+  const n = fileName.replace(/\.zip$/i, '').replace(/[\\/]/g, '_').trim();
+  return n || '電子成果品';
+}
+
+export const ZipDelivery = {
+  isZipName(name: string) { return /\.zip$/i.test(name); },
+  // ZIP を読んで、中のファイルの並びにする。onProgress は (取り出した件数, 全件数, 今のパス)
+  async read(zip: Blob & { name?: string }, onProgress: (done: number, total: number, path: string) => void = () => {}): Promise<ZipOpened> {
+    const entries = await ZipReader.listEntriesOfBlob(zip);
+    const rootName = zipRootName(zip.name || '');
+    const notes: string[] = [];
+    const files: ZipFile[] = [];
+    const seen = new Set<string>();
+    const work: { e: ZipEntry; path: string }[] = [];
+    let unsafe = 0, dir = 0, dup = 0;
+    for (const e of entries) {
+      if (/[\\/]$/.test(e.name)) { dir++; continue; }
+      const path = cleanEntryPath(e.name);
+      if (path === null) { unsafe++; continue; }
+      if (/^__MACOSX\//.test(path)) continue;
+      if (seen.has(path.toLowerCase())) { dup++; continue; }
+      seen.add(path.toLowerCase());
+      work.push({ e, path });
+    }
+    // オンライン電子納品では PRODUCT フォルダを ZIP にする (chkres.pdf はその外)。PRODUCT の直下に管理ファイル (INDEX_C.XML など) が
+    // あるときは、PRODUCT の中身を成果品の根として並べる (PRODUCT のまま開くと、フォルダの名前が要領に無いものとして扱われる)
+    const wrapper = work.some(w => /^PRODUCT\/INDEX_[A-Z]+\.XML$/i.test(w.path)) ? 'PRODUCT/' : '';
+    if (wrapper) for (const w of work) if (w.path.slice(0, wrapper.length).toUpperCase() === wrapper) w.path = w.path.slice(wrapper.length);
+    let total = 0, enc = 0, bad = 0, capped = 0;
+    const lastModified = (zip as File).lastModified || 0;
+    for (let i = 0; i < work.length; i++) {
+      const { e, path } = work[i];
+      onProgress(i, work.length, path);
+      if (e.encrypted) { enc++; continue; }
+      if (total + e.uSize > ZIP_DELIVERY_BYTES) { capped = work.length - i; break; }
+      let bytes: Uint8Array;
+      try { bytes = await ZipReader.extractOfBlob(zip, e); }
+      catch (err: any) { console.warn('ZIP の中身を取り出せませんでした:', path, err); bad++; continue; }
+      total += bytes.length;
+      const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified }) as ZipFile;
+      f.customPath = rootName + '/' + path;
+      files.push(f);
+    }
+    onProgress(work.length, work.length, '');
+    if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、残り ' + capped.toLocaleString() + ' 件は開いていません');
+    if (enc) notes.push('暗号化された ' + enc + ' 件は開けません');
+    if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');
+    if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');
+    if (dup) notes.push('同じパスの重複 ' + dup + ' 件は最初のものだけ開きました');
+    void dir;
+    return { rootName, files, notes };
+  },
+};

@@ -9,6 +9,7 @@ import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver 
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { VideoView } from './32-video-view';   // 【追加 0.525】
+import { ZipDelivery } from './34-zip-open';   // 【追加 0.537】
 import { RefStrip } from './07-ref-strip';
 import { PreviewHooks, showPreview } from './07-show-preview';
 import { StatusBar } from './18-status-bar';
@@ -185,6 +186,8 @@ window.addEventListener('resize', () => {
 });
 
 // ---- 08-folder-scan.js から ------------------------------------------------------------------------
+// 【追加 0.537】ZIP のまま納品された成果品を開く
+pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) void ZipDelivery.pick(); });
 folderBtn.addEventListener('click', async () => {
   if (folderPicking) return;   // 連打・二重起動をここで止める
   lockFolderBtn();
@@ -306,13 +309,17 @@ if (new URLSearchParams(location.search).has('test')) {
     if (!active()) return;
     const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
     if (items.length !== 1) {
-      loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけ落としてください。' : 'フォルダを落としてください。';
+      loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけ落としてください。' : 'フォルダか ZIP を落としてください。';
       return;
     }
     const it: any = items[0];
     const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
+    // 【追加 0.537】ZIP ファイル 1 つを落としたときは、その中身を成果品として開く
+    // (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く。「.zip」という名前のフォルダは entry で除く)
+    const zf: File | null = it.getAsFile ? it.getAsFile() : null;
+    if (zf && ZipDelivery.isZipName(zf.name) && !(entry && entry.isDirectory)) { void ZipDelivery.open(zf); return; }
     if (entry && !entry.isDirectory) {
-      loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダを落としてください。';
+      loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) を落としてください。';
       return;
     }
     const handleP = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);

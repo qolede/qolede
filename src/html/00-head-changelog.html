@@ -1,6 +1,26 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.537 (電子成果品/電子納品物ビューワ)
+
+  ■ 0.537 での変更点 (ZIP の納品物を開く。電子納品データの対応可否検討_0510 の優先 3。作者の依頼)
+   ・オンライン電子納品実施要領 R7.3 は、PRODUCT フォルダと chkres.pdf を ZIP にして転送すると定める。その ZIP を、解凍せずにフォルダと同じように開けるようにした。
+     起動画面の「ZIP を開く」か、ZIP ファイルを起動画面へ落とす (フォルダと同じ流れ。ツリー・一覧・分類・信憑性確認もそのまま使える)。
+   ・作り: ZIP の目次 (中央ディレクトリ) だけを先に読み、中身を 1 件ずつ必要な範囲だけ読んで展開する。ZIP 全体を 1 度にメモリへ読まないので、数 GB の ZIP でも目次は読める
+     (src/common/zip.ts の listEntriesOfBlob・extractOfBlob。ZIP64 に対応)。展開した結果は、フォルダを読んだときと同じ形のファイルにして startBuild へ渡す (src/common/zip-delivery.ts、画面の部分は src/app/34-zip-open.ts)。
+   ・開いたあと、暗号化された中身・取り出せない中身・危ないパスを飛ばしたときは、その件数を上のお知らせに出す。
+ 【決めたこと】
+   ・展開した合計の上限は 2,048 MB (src/common/limits.ts の ZIP_DELIVERY_BYTES)。BIM/CIM 要領の圧縮前 4 GB の半分で、ブラウザーのメモリを守るため。超えたら、そこまでを開いて「残り N 件は開いていません」と知らせる。
+   ・ツリーの根の名前は ZIP の名前。ZIP の直下の PRODUCT フォルダに INDEX_C.XML などの管理ファイルがあるときは、PRODUCT の中身を根として並べる (chkres.pdf は根の直下のまま)。
+     PRODUCT のまま開くと、フォルダの名前が要領に無いもの (要領外) として扱われるため。
+   ・パスは「/」にそろえ、「..」の段やドライブ名のあるものは飛ばす。ZIP の名前の文字コードは、UTF-8 のフラグがあれば UTF-8、無ければ Shift_JIS (日本語 Windows の ZIP 作成ソフト)。
+   ・フォルダの中にある ZIP は、自動では開かない (Office や CAD の書庫もあるため)。開くのは利用者が選んだ・落とした ZIP 1 つだけで、ZIP の中の ZIP は開かない。
+   ・展開は ZIP を丸ごと取り込む (ツリーや信憑性確認が File を直に使うため)。中身を開いたときにだけ展開する遅延の方式は、今回はやめた。
+ 【確認結果】
+   ・tests/unit/zip-delivery.test.ts (目次・Shift_JIS の名前・無圧縮・重複・危ないパス・暗号化・PRODUCT の外し方)、tests/regress/zip-smoke.mjs (Edge で、ボタンと落とし込みの両方から開く)。
+   ・実際の電子納品の ZIP (情報共有システムから出たもの) は未確認。
+
+================================================================================
  Qolédé 0.536 (電子成果品/電子納品物ビューワ)
 
   ■ 0.536 での変更点 (ボーリング交換用データの柱状図。電子納品データの対応可否検討_0510 の優先 2。作者の依頼)
@@ -2286,7 +2306,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.536</title>
+    <title>Qolédé 0.537</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

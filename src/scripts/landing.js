@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.536';
+      const APP_VERSION = '0.537';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-31';
       (function () {
@@ -543,7 +543,7 @@
           // ギャラリーの絵)。各ファイルの説明の center と diameter of the image (= z) を使い、00 (全体) から順に寄る。
           // 06 から先は float の精度を超えるので 05 まで。https://commons.wikimedia.org/wiki/File:Mandel_zoom_00_mandelbrot_set.jpg ほか
           [
-            { x: -0.87591, y: 0.20464, z: 0.53184, duration: 3000, wait: 1000 },        // 01 head and shoulder
+            { x: -0.87591, y: 0.20464, z: 0.53784, duration: 3000, wait: 1000 },        // 01 head and shoulder
             { x: -0.759856, y: 0.125547, z: 0.051579, duration: 3000, wait: 1000 },     // 02 seehorse valley
             { x: -0.743030, y: 0.126433, z: 0.016110, duration: 3000, wait: 1000 },     // 03 seehorse
             { x: -0.7435669, y: 0.1314023, z: 0.0022878, duration: 4000, wait: 1000 },  // 04 seehorse tail
