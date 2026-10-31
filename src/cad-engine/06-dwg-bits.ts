@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { ParseWarn } from './00-model';
 // =================================================================================================
 export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
@@ -52,7 +53,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // ---- Primitive bit reading ----
   /** Read a single bit (B). */
   readBit() {
-    if (this.bitPosition >= this.endBit || this.bitPosition < 0) throw new Error("EOF"); // ← バッファオーバーラン防止を追加 (【0.185】負の位置も)
+    if (this.bitPosition >= this.endBit || this.bitPosition < 0) throw new FormatError("EOF"); // ← バッファオーバーラン防止を追加 (【0.185】負の位置も)
     const b = (this.data[this.bitPosition >> 3] >> (7 - (this.bitPosition & 7))) & 1;
     this.bitPosition++;
     return b === 1;
@@ -244,7 +245,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
       s = 0,
       b;
     do {
-      if (s >= 35) throw new Error("MC: 継続バイトが多すぎます");
+      if (s >= 35) throw new FormatError("MC: 継続バイトが多すぎます");
       b = this.readUnsignedByte();
       r |= (b & 0x7F) << s;
       s += 7;
@@ -258,7 +259,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
       s = 0,
       b;
     do {
-      if (s >= 35) throw new Error("MC: 継続バイトが多すぎます");
+      if (s >= 35) throw new FormatError("MC: 継続バイトが多すぎます");
       b = this.readUnsignedByte();
       r |= (b & 0x7F) << s;
       s += 7;
@@ -416,7 +417,7 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
     // nextByte() 経由で読み、バッファ終端に達したら例外にして呼び出し元の
     // try/catch (ParseWarn.skip 等)に処理を委ねる。
     const nextByte = () => {
-      if (inPos >= comp.length) throw new Error("DwgDecompressor: 圧縮データが途中で終わっています");
+      if (inPos >= comp.length) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
       return comp[inPos++];
     };
     // Read initial literal run
@@ -426,7 +427,7 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
      */
     const getLitLen = () => {
       let op = comp[inPos];
-      if (op === undefined) throw new Error("DwgDecompressor: 圧縮データが途中で終わっています");
+      if (op === undefined) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
       if (op > 0x0F) return 0;
       inPos++;
       let run = 0;

@@ -1,3 +1,4 @@
+import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadEntity, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfFeatureParser } from './02-sxf';
@@ -108,7 +109,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
   static parseInstances(text: string): P21Instance[] {
     const instances = new Map();
     const dataStart = text.indexOf("DATA;");
-    if (dataStart < 0) throw new Error("P21 file missing DATA section");
+    if (dataStart < 0) throw new FormatError("P21 file missing DATA section");
     const dataSection = text.substring(dataStart + 5);
     const len = dataSection.length;
     // 【重大な性能バグ修正 0.106】P21 が全く表示されない原因。
@@ -299,7 +300,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const rawInstances = new Map();
     const complexMeta = new Map();
     const dataStart = text.indexOf("DATA;");
-    if (dataStart < 0) throw new Error("P21 file missing DATA section");
+    if (dataStart < 0) throw new FormatError("P21 file missing DATA section");
     this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
     const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()

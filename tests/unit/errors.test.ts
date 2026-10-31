@@ -6,6 +6,9 @@ import { FormatError, UserError } from '../../src/common/errors';
 import { ZipReader } from '../../src/common/zip';
 import { PointRead } from '../../src/app/30-point-read';
 import { OfficeError } from '../../src/office-core/00-prelude';
+import { DwgReader, JwwReader } from '../../src/cad-engine/index';
+import { TiffDecoder } from '../../src/tiff/tiff-decoder';
+import { checkTiffMemory } from '../../src/tiff/check-memory';
 
 describe('型', () => {
   test('name と message は Error と同じ', () => {
@@ -28,6 +31,39 @@ describe('型', () => {
     const e = Object.assign(new UserError('a'), { tooLarge: true });
     expect(e).toBeInstanceOf(UserError);
     expect(e.tooLarge).toBe(true);
+  });
+});
+
+describe('Worker をまたぐ所 (0.567)', () => {
+  // Worker は message (TIFF は code も) だけを postMessage で渡す。クラスは渡らないので、画面の側の見分けはこれまでどおり
+  test('TIFF の code と文言は変わらない', () => {
+    const big = (() => { try { checkTiffMemory(0, 20000, 20000, null, null); } catch (e) { return e as any; } return null; })();
+    expect(big).toBeInstanceOf(UserError);
+    expect(big.code).toBe('TIFF_SIZE_LIMIT');
+    expect(big.name).toBe('Error');
+    expect(big.message).toContain('このビューワで展開できるのは120百万画素までです');
+    const skip = (() => { try { checkTiffMemory(500 * 1024 * 1024, 100, 100, 256, null); } catch (e) { return e as any; } return null; })();
+    expect(skip.code).toBe('TIFF_THUMB_SKIPPED');
+    expect(skip.message).toBe('大きい画像のため縮小画像を省略しました (100×100)。');
+  });
+  test('TIFF の形式の誤りは FormatError、BigTIFF は UserError', () => {
+    const err = (b: number[]) => { try { TiffDecoder.listPages(new Uint8Array(b).buffer); } catch (e) { return e as Error; } return null; };
+    expect(err([1, 2])).toBeInstanceOf(FormatError);
+    expect(err([1, 2])?.message).toBe('TIFFとして短すぎます。');
+    const bt = err([0x49, 0x49, 43, 0, 8, 0, 0, 0]);
+    expect(bt).toBeInstanceOf(UserError);
+    expect(bt?.message).toBe('BigTIFF形式には対応していません。');
+  });
+  test('CAD の英語の文言もそのまま', async () => {
+    const e = await Promise.resolve().then(() => JwwReader.parse(new TextEncoder().encode('NotJww..xxxxxxxxxxxx').buffer, 'a.jww')).catch(x => x);
+    expect(e.message).toBeTruthy();
+    const d = await Promise.resolve().then(() => DwgReader.parse(new ArrayBuffer(2), 'a.dwg')).catch(x => x);
+    expect(d).toBeInstanceOf(FormatError);
+    expect(d.message).toBe('Invalid DWG file: too small.');
+  });
+  test('当てた後も、文言で比べている所は無い', () => {
+    const files = ['03-p21', '06-dwg', '06-dwg-2004', '06-dwg-2007', '06-dwg-2010', '06-dwg-bits', '07-sxf-zip', '08-jww'].map(n => 'src/cad-engine/' + n + '.ts');
+    for (const f of files) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/\.message\s*(===|!==|==)|instanceof Error\b/);
   });
 });
 
@@ -56,5 +92,6 @@ describe('当てた throw', () => {
     };
     expect(count('src/app/30-point-read.ts')).toMatchSnapshot();
     expect(count('src/common/zip.ts')).toMatchSnapshot();
+    expect(count('src/tiff/tiff-decoder.ts')).toMatchSnapshot();
   });
 });

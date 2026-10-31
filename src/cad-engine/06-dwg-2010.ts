@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { CadBlock, CadDimension, CadInsert, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -172,7 +173,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     // 【重大バグ修正】2007版と同じ理由で、無効なbyteOffset(undefined/NaN)は
     // 無限ループを引き起こすため、事前に検出して例外を投げる
     if (!Number.isInteger(byteOffset) || byteOffset < 0) {
-      throw new Error("createObjCtx: 無効なbyteOffset(" + byteOffset + ")");
+      throw new FormatError("createObjCtx: 無効なbyteOffset(" + byteOffset + ")");
     }
     const buf = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
     let size = 0,

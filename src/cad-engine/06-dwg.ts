@@ -1,5 +1,6 @@
 // 【変更 0.379】DWG の読み取り。読み取り部の本体 (DwgReader) だけをここに置き、ほかは 06-dwg-*.ts に分けた。
 // 前と同じ名前で使えるように、分けたものもここから export する。
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { Dwg2004Parser } from './06-dwg-2004';
 import { Dwg2007Parser } from './06-dwg-2007';
 import { Dwg2010Parser } from './06-dwg-2010';
@@ -22,7 +23,7 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、中身を書き換え
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
-    if (buffer.byteLength < 6) throw new Error("Invalid DWG file: too small.");
+    if (buffer.byteLength < 6) throw new FormatError("Invalid DWG file: too small.");
     const u8 = new Uint8Array(buffer, 0, 6);
     let vStr = "";
     for (let i = 0; i < 6; i++) vStr += String.fromCharCode(u8[i]);
@@ -37,7 +38,7 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
       "AC1014": "R14 (AutoCAD Release 14)", "AC1015": "AutoCAD 2000/2000i/2002"
     };
     const known = VER_NAMES[vStr];
-    throw new Error(
+    throw new UserError(
       "このDWGは未対応のバージョンです: " + vStr + (known ? " = " + known : "") +
       "。対応しているのは AutoCAD 2004以降 (AC1018 / AC1021 / AC1024 / AC1027 / AC1032) です。" +
       "DXF または SXF(P21/SFC)に変換してからご覧ください" +

@@ -1,3 +1,4 @@
+import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { SfcReader } from './02-sxf';
 import { P21Reader } from './03-p21';
 import { ZipReader } from '../common/zip';
@@ -33,11 +34,11 @@ export class SxfZipReader {
     }
     const entries = SxfZipReader.listEntries(buffer);
     if (entries.length === 0) {
-      throw new Error('ZIP 書庫の中にファイルが見つかりませんでした。');
+      throw new FormatError('ZIP 書庫の中にファイルが見つかりませんでした。');
     }
     const target = SxfZipReader.pickEntry(entries);
     if (!target) {
-      throw new Error('ZIP 書庫の中に SXF (SFC / P21) が見つかりませんでした。' +
+      throw new FormatError('ZIP 書庫の中に SXF (SFC / P21) が見つかりませんでした。' +
         '中身: ' + entries.map(e => e.name).slice(0, 5).join(', '));
     }
     const bytes = await SxfZipReader.extract(buffer, target);

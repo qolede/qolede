@@ -1,3 +1,4 @@
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PIXELS, TIFF_THUMB_MEMORY_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 // TIFF の展開の前に、寸法とメモリの概算で開けるかを決める。【移動 0.289】本体の 10-tiff.js から移した
 // (0.288 までは関数の文字を Worker のコードにつないでいた)。Worker の中でだけ使う。
@@ -22,21 +23,21 @@ export function checkTiffMemory(bufferBytes: number, width: number, height: numb
   // 打てる手 (別のビューワで元のファイルを開く) を添える。成果品の
   // 作り直しは求めない (codex 0.161 の案内の考え方と同じ)。
   if (!(width > 0 && height > 0 && Number.isFinite(pixels))) {
-    throw Object.assign(new Error('画像の寸法が不正です (' + width + '×' + height + ')。'), { code: 'TIFF_SIZE_LIMIT' });
+    throw Object.assign(new FormatError('画像の寸法が不正です (' + width + '×' + height + ')。'), { code: 'TIFF_SIZE_LIMIT' });
   }
   if (pixels > TIFF_PIXELS) {
-    throw Object.assign(new Error('画像が大きすぎます (' + width + '×' + height + '、約' + Math.round(pixels / 1e6) +
+    throw Object.assign(new UserError('画像が大きすぎます (' + width + '×' + height + '、約' + Math.round(pixels / 1e6) +
       '百万画素)。このビューワで展開できるのは120百万画素までです。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_SIZE_LIMIT' });
   }
   const estimated = bufferBytes + pixels * 16;
   const thumbLimit = TIFF_THUMB_MEMORY_BYTES;
   const limit = mainLimit || 0;   // 【変更 0.381】上限が分からないときは 0 (かけない)
   if (limit > 0 && estimated > limit) {
-    throw Object.assign(new Error('画像の展開に必要なメモリ(概算' + Math.round(estimated / 1048576) + 'MiB)が、この PC のメモリ(約' +
+    throw Object.assign(new UserError('画像の展開に必要なメモリ(概算' + Math.round(estimated / 1048576) + 'MiB)が、この PC のメモリ(約' +
       (limit / TIFF_MEMORY_BYTES_PER_GB) + 'GB)に合わせた主表示の上限(概算' + Math.round(limit / 1048576) +
       'MiB)を超えます。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_MEMORY_LIMIT' });
   }
   if (thumbPx && estimated > thumbLimit) {
-    throw Object.assign(new Error('大きい画像のため縮小画像を省略しました (' + width + '×' + height + ')。'), { code: 'TIFF_THUMB_SKIPPED' });
+    throw Object.assign(new UserError('大きい画像のため縮小画像を省略しました (' + width + '×' + height + ')。'), { code: 'TIFF_THUMB_SKIPPED' });
   }
 }

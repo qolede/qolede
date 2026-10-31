@@ -1,3 +1,4 @@
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
 
 /* =====================================================================================
@@ -382,7 +383,7 @@ async function inflate(u8: Uint8Array, limit: number) {
   // 【修正 0.185】limit (このブロックに要る大きさ) を超えて展開しない (圧縮爆弾対策)
   if (!(limit > 0)) limit = MAX_DECODE_BYTES;
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('この環境では Deflate 圧縮の TIFF を展開できません。');
+    throw new UserError('この環境では Deflate 圧縮の TIFF を展開できません。');
   }
   var tryOne = async function (fmt: CompressionFormat) {
     var ds = new DecompressionStream(fmt);
@@ -505,15 +506,15 @@ function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は
 /** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。 */
 function listPages(buffer: ArrayBuffer) {
   var dv = new DataView(buffer);
-  if (dv.byteLength < 8) throw new Error('TIFFとして短すぎます。');
+  if (dv.byteLength < 8) throw new FormatError('TIFFとして短すぎます。');
   var b0 = dv.getUint8(0), b1 = dv.getUint8(1);
   var le;
   if (b0 === 0x49 && b1 === 0x49) le = true;
   else if (b0 === 0x4D && b1 === 0x4D) le = false;
-  else throw new Error('TIFFのバイト順マーク(II/MM)がありません。');
+  else throw new FormatError('TIFFのバイト順マーク(II/MM)がありません。');
   var magic = dv.getUint16(2, le);
-  if (magic === 43) throw new Error('BigTIFF形式には対応していません。');
-  if (magic !== 42) throw new Error('TIFFのマジックナンバーが不正です。');
+  if (magic === 43) throw new UserError('BigTIFF形式には対応していません。');
+  if (magic !== 42) throw new FormatError('TIFFのマジックナンバーが不正です。');
 
   var off = dv.getUint32(4, le);
   var pages: TiffPage[] = [], all: TiffPage[] = [], guard = 0;
@@ -599,13 +600,13 @@ var MAX_DECODE_BYTES = TIFF_DECODE_BYTES;
  */
 async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var pages = listPages(buffer);
-  if (!pages.length) throw new Error('TIFFのページ(IFD)が見つかりません。');
+  if (!pages.length) throw new FormatError('TIFFのページ(IFD)が見つかりません。');
   pageIndex = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
   var pg = pages[pageIndex];
   var tags = pg.tags, le = pg.le;
   var width = pg.width, height = pg.height;
-  if (!(width > 0 && height > 0)) throw new Error('画像サイズが不正です。');
-  if (width * height > TIFF_PIXELS) throw new Error('画像が大きすぎます (' + width + '×' + height + ')。');
+  if (!(width > 0 && height > 0)) throw new FormatError('画像サイズが不正です。');
+  if (width * height > TIFF_PIXELS) throw new UserError('画像が大きすぎます (' + width + '×' + height + ')。');
 
   var comp = t1(tags, 259, 1);
   var photometric = t1(tags, 262, comp === 4 || comp === 3 || comp === 2 ? 0 : 1);
@@ -614,7 +615,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   // 値だと後段の width*height*spp のバッファ確保が肥大化する。現実の CAD
   // 成果物で使われる形式(グレースケール/RGB/RGBA/パレット程度)を大きく
   // 超えないよう上限を設ける。
-  if (!(spp > 0 && spp <= 32)) throw new Error('SamplesPerPixelの値が不正です (' + spp + ')。');
+  if (!(spp > 0 && spp <= 32)) throw new FormatError('SamplesPerPixelの値が不正です (' + spp + ')。');
   var bpsArr = tags[258] && tags[258].length ? tags[258] : [1];
   var bps = bpsArr[0];
   var planar = t1(tags, 284, 1);
@@ -634,7 +635,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   if (comp === 7 || comp === 6) {
     var jOffs = tags[324] || tags[273] || [];
     var jCnts = tags[325] || tags[279] || [];
-    if (!jOffs.length) throw new Error('JPEG圧縮TIFFのデータ位置が不明です。');
+    if (!jOffs.length) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
     var jTileW = t1(tags, 322, 0), jTileH = t1(tags, 323, 0);
     var jTiled = jTileW > 0 && jTileH > 0;
     var jRps = t1(tags, 278, height);
@@ -704,7 +705,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
     blocksAcross = 1;
     blocksDown = Math.ceil(height / rps);
   }
-  if (!offsets.length) throw new Error('画像データの位置(StripOffsets/TileOffsets)がありません。');
+  if (!offsets.length) throw new FormatError('画像データの位置(StripOffsets/TileOffsets)がありません。');
 
   var planes = (planar === 2) ? spp : 1;
   var sppPerPlane = (planar === 2) ? 1 : spp;
@@ -717,7 +718,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   // ワーカーの try/catch に拾われるが、「確保を試みる前に弾く」という
   // 0.119 の方針からは漏れていた。ブロック側と同じ上限を使う。
   if (width * height * spp > MAX_DECODE_BYTES) {
-    throw new Error('画像データが大きすぎます (' + width + '×' + height +
+    throw new UserError('画像データが大きすぎます (' + width + '×' + height +
       ' × ' + spp + ' サンプル)。');
   }
   var samples = new Uint8Array(width * height * spp);
@@ -747,7 +748,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       // のバッファ確保を試みることになるため、展開前に上限を設ける。
       // 【変更 0.131】上限値を MAX_DECODE_BYTES に切り出した(ページ全体の
       // 確保にも同じ上限を使うため。2 か所の値がずれないようにする)。
-      if (expected > MAX_DECODE_BYTES) throw new Error('画像データのブロックサイズが大きすぎます。');
+      if (expected > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
 
       var data;
       if (comp === 1) data = raw;
@@ -756,7 +757,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       else if (comp === 8 || comp === 32946) data = await inflate(raw, expected);
       else if (comp === 2 || comp === 3 || comp === 4) {
         // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
-        if (bwPix * bhPix > MAX_DECODE_BYTES) throw new Error('画像データのブロックサイズが大きすぎます。');
+        if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
         var mode = comp;
         var byteAlign = (comp === 2) ? true : ((comp === 3 ? (t4opt & 4) : (t6opt & 4)) !== 0);
         var bits = decodeCCITT(raw, bwPix, bhPix, mode, t4opt, byteAlign);
@@ -775,7 +776,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
         }
         continue;
       } else {
-        throw new Error('未対応の圧縮方式です (Compression=' + comp + ')。');
+        throw new UserError('未対応の圧縮方式です (Compression=' + comp + ')。');
       }
 
       // 【修正 0.191】無圧縮のときの data はファイルの中身そのもの (raw) なので、差分を戻すと
@@ -894,7 +895,7 @@ function jpegSize(u8: Uint8Array) {
 // 使えないため、OffscreenCanvas がある環境ではそれを使う。
 async function blobToRgbaRaw(blob: Blob) {
   if (typeof createImageBitmap === 'undefined') {
-    throw new Error('この環境ではJPEG圧縮TIFFを展開できません。');
+    throw new UserError('この環境ではJPEG圧縮TIFFを展開できません。');
   }
   var bmp = await createImageBitmap(blob);
   let cv: OffscreenCanvas | null = null, cv2: HTMLCanvasElement | null = null;   // 【変更 0.381】後片付けのため try の外で宣言
@@ -908,9 +909,9 @@ async function blobToRgbaRaw(blob: Blob) {
     cv2.width = bmp.width; cv2.height = bmp.height;
     cx = cv2.getContext('2d');
   } else {
-    throw new Error('この環境ではJPEG圧縮TIFFを展開できません。');
+    throw new UserError('この環境ではJPEG圧縮TIFFを展開できません。');
   }
-  if (!cx) throw new Error('この環境ではJPEG圧縮TIFFを展開できません (canvas が使えません)。');
+  if (!cx) throw new UserError('この環境ではJPEG圧縮TIFFを展開できません (canvas が使えません)。');
   cx.drawImage(bmp, 0, 0);
   var id = cx.getImageData(0, 0, bmp.width, bmp.height);
   return { width: id.width, height: id.height, data: new Uint8Array(id.data.buffer) };

@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { CadBlock, CadDimension, CadInsert, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -104,7 +105,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // -------------------------------------------------------------------------------------------------
   readSystemSection(offset: number, expectedType: number) {
     const type = this.fileBuffer.getInt32(offset, true);
-    if (type !== expectedType) throw new Error("Invalid section type");
+    if (type !== expectedType) throw new FormatError("Invalid section type");
     const decSize = this.fileBuffer.getInt32(offset + 4, true);
     const compSize = this.fileBuffer.getInt32(offset + 8, true);
     return DwgDecompressor.decompress(this.data.subarray(offset + 20, offset + 20 + compSize), decSize);
@@ -203,7 +204,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 【重大バグ修正】offsetがundefined/NaNの場合の無限ループを防止
     // (2007/2010版のcreateObjCtxと同じ原因)
     if (!Number.isInteger(offset) || offset < 0) {
-      throw new Error("createObjReader: 無効なoffset(" + offset + ")");
+      throw new FormatError("createObjReader: 無効なoffset(" + offset + ")");
     }
     const view = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
     let size = 0,

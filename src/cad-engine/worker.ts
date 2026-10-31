@@ -2,6 +2,7 @@
 // 読み取り部 (./index.js。0.293 からファイルごとのモジュール) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
 // 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
 // 文字として実行し、JwcReader を取り出す。
+import { UserError } from '../common/errors';   // 【追加 0.567】
 import { bundled, evalBundled } from '../common/bundled-code';   // 【追加 0.566】
 import * as E from './index';
 import { ezjwwEvalSource } from '../common/lib-patches.mjs';   // 【追加 0.529】
@@ -34,7 +35,7 @@ self.onmessage = async function (e) {
       // 【追加 0.190】DOS 版 Jw_cad の JWC
       doc = await JwcReader.parse(buffer, fileName, ezjwwPack);
     } else {
-      throw new Error('未対応のCAD形式: ' + ext);
+      throw new UserError('未対応のCAD形式: ' + ext);
     }
     // 【追加 0.109】読み飛ばした件数を一緒に返す。
     // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。

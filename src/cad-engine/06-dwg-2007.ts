@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { CadBlock, CadDimension, CadInsert, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -358,7 +359,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // 自分で読みたい呼び出し元には不向き。サイズデコード処理のみを共有する。
   createRawObjectReader(offset: number) {
     if (!Number.isInteger(offset) || offset < 0) {
-      throw new Error("createRawObjectReader: 無効なoffset(" + offset + ")");
+      throw new FormatError("createRawObjectReader: 無効なoffset(" + offset + ")");
     }
     const view = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
     let size = 0,
@@ -380,7 +381,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // do...whileループが終了条件(高位ビット)を満たす限り無限ループに陥る。
     // (実データで確認: 無効ハンドル0を誤って解決しようとして発生)
     if (!Number.isInteger(offset) || offset < 0) {
-      throw new Error("createObjCtx: 無効なoffset(" + offset + ")");
+      throw new FormatError("createObjCtx: 無効なoffset(" + offset + ")");
     }
     const view = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
     let size = 0,

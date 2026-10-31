@@ -1,3 +1,4 @@
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { JWW_BLOCK_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
@@ -70,7 +71,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
    * Reads raw bytes.
    */
   readBytes(len: number) {
-    if (len < 0 || this.pos + len > this.view.byteLength) throw new Error("EOF");
+    if (len < 0 || this.pos + len > this.view.byteLength) throw new FormatError("EOF");
     const arr = new Uint8Array(this.view.buffer, this.view.byteOffset + this.pos, len);
     this.pos += len;
     return arr;
@@ -191,9 +192,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     const reader = new JwwBinaryReader(buffer);
     const magic = String.fromCharCode(...reader.readBytes(8));
-    if (magic !== 'JwwData.') throw new Error("Not a JWW file");
+    if (magic !== 'JwwData.') throw new FormatError("Not a JWW file");
     const version = reader.readDword();
-    if (version < 200) throw new Error("JWW version too old");
+    if (version < 200) throw new UserError("JWW version too old");
     const memo = reader.readCString();
     const paperSizeCode = reader.readDword();
     reader.readDword(); // m_nWriteGLay
@@ -214,7 +215,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const pos = reader.findMfcClassTag(cn);
       if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
     }
-    if (entityStart < 0) throw new Error("Could not find entity data section");
+    if (entityStart < 0) throw new FormatError("Could not find entity data section");
     const entityCount = JwwReader.readMfcCount(reader, entityStart);
     const mfc = new MfcClassTracker();
     let entities: CadEntity[] = [];
@@ -409,7 +410,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (className === "CDataBlock") return JwwReader.parseCDataBlock(reader, version);
     if (className === "CDataTen") return JwwReader.parseCDataTen(reader, version);
     if (className === "CDataSolid") return JwwReader.parseCDataSolid(reader, version);
-    throw new Error("Unknown JWW entity type: " + className);
+    throw new FormatError("Unknown JWW entity type: " + className);
   }
   // -------------------------------------------------------------------------------------------------
   static parseCDataSen(reader: JwwBinaryReader, version: number) {
