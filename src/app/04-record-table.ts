@@ -1,5 +1,5 @@
 import { RECORD_TABLE_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { escapeHtml } from './00-prelude';
+import { SafeHtml, html, raw } from '../common/html';   // 【追加 0.547】
 import { AppState } from './02-app-state';
 import type { FileRec } from './02-file-rec';
 import { TreeMode } from './09-class-tree';
@@ -103,35 +103,21 @@ export function recordCountText(d: ReturnType<typeof recordTableData>, shown?: n
     (d.rows.length !== d.withFields.length ? '　※XMLに項目の無いファイル ' + (d.rows.length - d.withFields.length) + ' 件は除く' : '');
 }
 
-export function buildRecordTableHtml(nodeId: string) {
+export function buildRecordTableHtml(nodeId: string): SafeHtml {
   const d = recordTableData(nodeId);
   const { rows, withFields, cols } = d;
-  if (rows.length === 0) return '';
+  if (rows.length === 0) return html``;
   if (withFields.length === 0) {
     // 【変更 0.210】見出しと大きな注記をやめ、1 行の注記だけにした
-    return '<div class="mgmt-empty">※ このフォルダのファイルに紐づく管理 XML の項目はありません</div>';
+    return html`<div class="mgmt-empty">※ このフォルダのファイルに紐づく管理 XML の項目はありません</div>`;
   }
   const shown = withFields.slice(0, RECORD_TABLE_MAX_ROWS);
   // 【変更 0.246】表題をフォルダ名からの「○○一覧」にし、場所・件数を下に、右に「印刷…」
-  let html = '<div class="folder-dashboard-header rt-head"><div class="rt-head-row"><span class="rt-title">' + escapeHtml(recordListTitle(nodeId)) + '</span>' +
-    '<button type="button" class="tb-btn rt-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div>' +
-    '<div class="rt-sub">' + escapeHtml(recordListPlace(nodeId)) + '<span class="rt-count">' + escapeHtml(recordCountText(d, shown.length)) + '</span></div></div>';
-  html += '<div class="record-table-wrap"><table class="record-table"><thead><tr>';
-  html += '<th class="rt-num">#</th><th>ファイル名</th>';
-  for (const c of cols) html += '<th>' + escapeHtml(c) + '</th>';
-  html += '</tr></thead><tbody>';
-  shown.forEach((r, n) => {
+  const body = shown.map((r, n) => {
     const map = new Map(r.f.fields);
-    html += '<tr data-preview-index="' + r.i + '"><td class="rt-num">' + (n + 1) + '</td>' +
-      '<td class="rt-name">' + escapeHtml(r.f.name) + '</td>';
-    for (const c of cols) {
-      const v = map.get(c);
-      html += '<td>' + (v ? escapeHtml(v) : '') + '</td>';
-    }
-    html += '</tr>';
+    return html`<tr data-preview-index="${r.i}"><td class="rt-num">${n + 1}</td><td class="rt-name">${r.f.name}</td>${cols.map(c => html`<td>${map.get(c) || ''}</td>`)}</tr>`;
   });
-  html += '</tbody></table></div>';
-  return html;
+  return html`<div class="folder-dashboard-header rt-head"><div class="rt-head-row"><span class="rt-title">${recordListTitle(nodeId)}</span><button type="button" class="tb-btn rt-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div><div class="rt-sub">${recordListPlace(nodeId)}<span class="rt-count">${recordCountText(d, shown.length)}</span></div></div><div class="record-table-wrap"><table class="record-table"><thead><tr><th class="rt-num">#</th><th>ファイル名</th>${cols.map(c => html`<th>${c}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 // 【v1.00】管理ファイル(*.xml)に載っているファイルは、キャプションを
@@ -151,7 +137,7 @@ export function galleryCaptionTooltip(file: FileRec | null | undefined) {
   return file.name;
 }
 
-export function buildGalleryHtmlForFolder(folderId: string) {
+export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
   // 【v0.97】右ペインの一覧は「いま表示しているツリーの直下の子」だけを出す。
   //
   // 以前は id の前方一致と階層の深さから子を割り出していた。フォルダ表示では
@@ -181,59 +167,57 @@ export function buildGalleryHtmlForFolder(folderId: string) {
         return childParts === parentParts + 1;
       });
   }
-  if (children.length === 0) return '';
-  let html = '<div id="gallery-container">';
-  children.forEach(item => {
+  if (children.length === 0) return html``;
+  const icon = (kind: string) => html`<div class="gallery-icon">${raw(Icons.html(kind))}</div>`;
+  const items = children.map(item => {
     const file = item.fileData;
     const i = item.originalIndex;
-    let content = '';
+    let content: SafeHtml;
     if (file.type === 'folder') {
-      content = '<div class="gallery-icon">' + Icons.html('folder') + '</div>';   // 【変更 0.210】
+      content = icon('folder');   // 【変更 0.210】
     } else if (file.type === 'image') {
-      content = `<img data-file-index="${i}" />`;
+      content = html`<img data-file-index="${i}" />`;
     } else if (file.type === 'text') {
       // 【変更 0.183】文字ファイルも縮小画像を作る (TextThumb)。空のときはアイコンに差し替える
-      content = `<canvas data-file-index="${i}"></canvas>`;
+      content = html`<canvas data-file-index="${i}"></canvas>`;
     } else if (file.type === 'office') {
       // 【追加 0.178】Excel は緑、Word は青、PowerPoint は橙の本
       const oe = (file.name.split('.').pop() || '').toLowerCase();
       // 【変更 0.181】新しい形式 (拡張子が 4 文字: xlsx・docm・ppsx など) は縮小画像を作る。
       // 作れなかったときは renderOfficeThumbnail がアイコンに差し替える。
       content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'ppt', 'pps', 'pot', 'jtd', 'jtt', 'rtf'].includes(oe))   // 【変更 0.485】ppt・pps・pot も (旧形式の読みで作れたものだけ。作れなければアイコン)。【変更 0.182】古い形式も (0.247 一太郎も、0.405 RTF も)
-        ? `<canvas data-file-index="${i}"></canvas>`
-        : `<div class="gallery-icon">${Icons.html(Icons.kindOf(file.name))}</div>`;   // 【変更 0.210】
+        ? html`<canvas data-file-index="${i}"></canvas>`
+        : icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'video') {
-      content = `<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.525】描けなければアイコンに差し替える
+      content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.525】描けなければアイコンに差し替える
     } else if (file.type === 'unsupported') {
-      content = `<div class="gallery-icon">${Icons.html(Icons.kindOf(file.name))}</div>`;   // 【変更 0.210】
+      content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'cad' || (file.file && file.file.name.toLowerCase().endsWith('.pdf'))) {
-      content = `<canvas data-file-index="${i}"></canvas>`;
+      content = html`<canvas data-file-index="${i}"></canvas>`;
     } else {
-      content = `<div class="gallery-icon">${Icons.html(Icons.kindOf(file.name))}</div>`;   // 【変更 0.210】
+      content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
     }
     // 【変更 0.152】参考図には「参照している写真の枚数」を出す。ツリーと
     // 揃える。写真であり参考図でもある (別の写真から参照されている) 場合は
     // 🗺️ を優先する。写真の側の印は 0.151 までと同じ。
-    let badge = '';
+    let badge = html``;
     if (file.hasRef) {
-      badge = '<div class="gallery-badge">🗺️</div>';
+      badge = html`<div class="gallery-badge">🗺️</div>`;
     } else {
       const nSrc = refSourcesOf(file).length;
       if (nSrc > 0) {
-        badge = '<div class="gallery-badge" title="この図を参照している写真 ' +
-          nSrc + ' 枚">📷' + nSrc + '</div>';
+        badge = html`<div class="gallery-badge" title="この図を参照している写真 ${nSrc} 枚">📷${nSrc}</div>`;
       }
     }
-    html += `
-            <div class="gallery-item" data-preview-index="${i}" title="${escapeHtml(galleryCaptionTooltip(file))}">
+    return html`
+            <div class="gallery-item" data-preview-index="${i}" title="${galleryCaptionTooltip(file)}">
               <div class="gallery-thumb">
                 ${content}
                 ${badge}
               </div>
-              <div class="gallery-name">${escapeHtml(galleryCaption(file))}</div>
+              <div class="gallery-name">${galleryCaption(file)}</div>
             </div>
           `;
   });
-  html += '</div>';
-  return html;
+  return html`<div id="gallery-container">${items}</div>`;
 }

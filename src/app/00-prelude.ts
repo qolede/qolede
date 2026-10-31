@@ -1,3 +1,4 @@
+import { escapeHtml } from '../common/html';
 
       // =================================================================================================
 // 【変更 0.298】アプリケーション全体を囲んでいた即時実行関数 ((function(global) { … })(window)) をやめ、
@@ -39,14 +40,7 @@ export function trimUtf8Tail(s: Uint8Array): Uint8Array {
   const need = b >= 0xF0 && b < 0xF8 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
   return need > 1 && cont + 1 < need ? s.subarray(0, i) : s;
 }
-export function escapeHtml(str: unknown) {
-  if (typeof str !== 'string') return '';
-  return str.replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+export { escapeHtml };   // 【変更 0.547】中身は common/html.ts へ移した
 // =================================================================================================
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {

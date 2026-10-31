@@ -1,4 +1,5 @@
-import { escapeHtml, pageEl, safeCssColor, showToast } from './00-prelude';
+import { html, setHtml } from '../common/html';   // 【追加 0.547】
+import { pageEl, safeCssColor, showToast } from './00-prelude';
 import { AppState, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
@@ -88,27 +89,14 @@ export const LayerPanel = {
     if (!src) { LayerPanel.el.innerHTML = ''; return; }
     const infos = src.infos();
     const shown = infos.filter(i => i.visible).length;
-    let html = '<div class="lp-head">レイヤ<span class="lp-count">' +
-      shown + ' / ' + infos.length + ' 表示</span></div>' +
-      '<div class="lp-actions">' +
-      '<button data-act="all">全表示</button>' +
-      '<button data-act="none">全非表示</button>' +
-      '<button data-act="invert">反転</button>' +
-      '</div><div class="lp-list">';
-    if (!infos.length) {
-      html += '<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>';
-    }
-    for (const i of infos) {
-      html += '<label class="lp-item' + (i.visible ? '' : ' off') + '" data-layer="' + escapeHtml(i.key) + '">' +
-        '<input type="checkbox"' + (i.visible ? ' checked' : '') + '>' +
-        (i.hex ? '<span class="lp-swatch" style="background:' + escapeHtml(safeCssColor(i.hex, '#ffffff')) + '"></span>' : '') +
-        '<span class="lp-name" title="' + escapeHtml(i.name) + '">' + escapeHtml(i.name) + '</span>' +
-        (i.count != null ? '<span class="lp-num">' + i.count + '</span>' : '') +
-        '<span class="lp-solo" data-solo="' + escapeHtml(i.key) + '">単独</span>' +
-        '</label>';
-    }
-    html += '</div>';
-    LayerPanel.el.innerHTML = html;
+    setHtml(LayerPanel.el, html`<div class="lp-head">レイヤ<span class="lp-count">${shown} / ${infos.length} 表示</span></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
+      infos.length ? infos.map(i => html`<label class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><input type="checkbox"${i.visible ? ' checked' : ''}>${
+        i.hex ? html`<span class="lp-swatch" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
+      }<span class="lp-name" title="${i.name}">${i.name}</span>${
+        i.count != null ? html`<span class="lp-num">${i.count}</span>` : ''
+      }<span class="lp-solo" data-solo="${i.key}">単独</span></label>`)
+      : html`<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>`
+    }</div>`);
   },
   _onClick(e: MouseEvent) {
     const src = LayerPanel.src();
@@ -249,8 +237,7 @@ export const PageBar = {
     for (let i = 0; i < n; i++) labels.push(String(s.label(i)));
     const key = labels.join('');
     if (PageBar._built !== key) {
-      PageBar.sel.innerHTML = labels
-        .map((t, i) => '<option value="' + i + '">' + escapeHtml(t) + '</option>').join('');
+      setHtml(PageBar.sel, html`${labels.map((t, i) => html`<option value="${i}">${t}</option>`)}`);
       PageBar._built = key;
     }
     const idx = Math.max(0, Math.min(n - 1, s.index()));

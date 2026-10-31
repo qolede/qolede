@@ -37,7 +37,7 @@ const htmlFiles = walk('src').filter(f => /\.html$/.test(f) && !/00-head-changel
 
 interface Sink { file: string; match: string; method: string; why: string; count?: number }
 const SINKS = JSON.parse(fs.readFileSync('tests/unit/html-sinks.json', 'utf8')) as Sink[];
-const SINK = /\.innerHTML\s*\+?=(?!=)|\.outerHTML\s*=(?!=)|insertAdjacentHTML|document\.write|\bsrcdoc\b|\bDOMParser\b|createContextualFragment|setHTMLUnsafe|\.bindPopup\(|\.bindTooltip\(|\.setPopupContent\(|\.setTooltipContent\(/;
+const SINK = /\.innerHTML\s*\+?=(?!=)|\.outerHTML\s*=(?!=)|insertAdjacentHTML|document\.write|\bsrcdoc\b|\bDOMParser\b|createContextualFragment|setHTMLUnsafe|\.bindPopup\(|\.bindTooltip\(|\.setPopupContent\(|\.setTooltipContent\(|\bsetHtml\(|\braw\(/;   // 【変更 0.547】html テンプレートの setHtml・raw も数える
 
 describe('HTML を入れる出口の台帳', () => {
   // 行番号ではなく、ファイルと行の断片で照合する。合う断片が複数なら一番長いもの
@@ -58,7 +58,7 @@ describe('HTML を入れる出口の台帳', () => {
   });
   test('台帳の 1 件ずつに、方法と理由がある', () => {
     for (const s of SINKS) {
-      expect(['escape', 'sanitize', 'textContent', 'fixed', 'parse-only'], s.match).toContain(s.method);
+      expect(['escape', 'sanitize', 'textContent', 'fixed', 'parse-only', 'template', 'raw'], s.match).toContain(s.method);
       expect(s.why.length, s.match).toBeGreaterThan(0);
     }
   });

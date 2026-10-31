@@ -1,3 +1,4 @@
+import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from './00-prelude';
 import { ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
@@ -84,16 +85,15 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     if (PdfDisplay.isPdf(fileData)) NativePdf.watch(token);
   },
   folder: async (fileData) => {
-    let folderHtml = buildGalleryHtmlForFolder(fileData.id);
     // 【v0.98】XML の構造ダンプ(dashboardHtml)をやめ、管理項目一覧表を出す。
-    folderHtml += buildRecordTableHtml(fileData.id);
+    const folderHtml = html`${buildGalleryHtmlForFolder(fileData.id)}${buildRecordTableHtml(fileData.id)}`;
     // 【修正 0.107】innerHTML を差し替える前に、今出ているサムネイルの
     // 画素バッファを明示的に捨てる。DOM から外すだけでは回収が GC 任せに
     // なり、スーパーサンプリングで 1 枚あたり最大 2.4MB あるため、
     // フォルダを渡り歩くと解放されない画素バッファが積み上がる
     // (実測: 12 枚で 3.8MB が離脱したまま残っていた)。
     releaseGalleryCanvases();
-    pageEl('folder-attr-container').innerHTML = folderHtml;
+    setHtml(pageEl('folder-attr-container'), folderHtml);
     pageEl('view-folder').style.display = 'flex';
     document.querySelectorAll('#gallery-container [data-file-index]').forEach(el => {
       thumbObserver.observe(el);

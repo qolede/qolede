@@ -6,12 +6,6 @@
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/06-preview.ts",
-  "match": "pageEl('folder-attr-container').innerHTML = folderHtml",
-  "method": "escape",
-  "why": "一覧と管理項目の表。ファイル名と項目の値は buildGalleryHtmlForFolder・buildRecordTableHtml の中で escapeHtml。残りは数"
- },
- {
   "file": "app/06-text-view.ts",
   "match": "body.innerHTML = safeSanitizeMarkdown(html)",
   "method": "sanitize",
@@ -154,25 +148,6 @@
   "match": "LayerPanel.el.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
- },
- {
-  "file": "app/16-layers-pages.ts",
-  "match": "LayerPanel.el.innerHTML = html",
-  "method": "escape",
-  "why": "レイヤの名前・キーは escapeHtml。色は safeCssColor で形を確かめて escapeHtml (0.542)"
- },
- {
-  "file": "app/16-layers-pages.ts",
-  "match": "PageBar.sel.innerHTML = labels",
-  "method": "escape",
-  "why": "ページの題は escapeHtml"
- },
- {
-  "file": "app/18-status-bar.ts",
-  "match": "el.innerHTML = s;",
-  "method": "escape",
-  "why": "名前は escapeHtml。残りは数",
-  "count": 2
  },
  {
   "file": "app/18-status-bar.ts",
@@ -377,5 +352,61 @@
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "common/html.ts",
+  "match": "el.innerHTML = h.value",
+  "method": "template",
+  "why": "setHtml の中。html か raw の結果 (SafeHtml) だけが来る"
+ },
+ {
+  "file": "common/html.ts",
+  "match": "export function raw(",
+  "method": "raw",
+  "why": "raw の定義"
+ },
+ {
+  "file": "common/html.ts",
+  "match": "export function setHtml(",
+  "method": "template",
+  "why": "setHtml の定義"
+ },
+ {
+  "file": "app/06-preview.ts",
+  "match": "setHtml(pageEl('folder-attr-container'), folderHtml)",
+  "method": "template",
+  "why": "一覧と管理項目の表。値は html テンプレートがエスケープする"
+ },
+ {
+  "file": "app/16-layers-pages.ts",
+  "match": "setHtml(LayerPanel.el,",
+  "method": "template",
+  "why": "レイヤの名前・キーは html テンプレートがエスケープ。色は safeCssColor で確かめてからエスケープ"
+ },
+ {
+  "file": "app/16-layers-pages.ts",
+  "match": "setHtml(PageBar.sel,",
+  "method": "template",
+  "why": "ページの題は html テンプレートがエスケープ"
+ },
+ {
+  "file": "app/18-status-bar.ts",
+  "match": "setHtml(el, html`<span>${raw(Icons.html(",
+  "method": "raw",
+  "why": "raw は固定のアイコンの SVG だけ。名前は html テンプレートがエスケープ",
+  "count": 1
+ },
+ {
+  "file": "app/18-status-bar.ts",
+  "match": "setHtml(el, html`<span>${raw(Icons.html('folder'))}",
+  "method": "raw",
+  "why": "raw は固定のアイコンの SVG だけ。名前は html テンプレートがエスケープ",
+  "count": 1
+ },
+ {
+  "file": "app/04-record-table.ts",
+  "match": "const icon = (kind: string) => html`",
+  "method": "raw",
+  "why": "raw は固定のアイコンの SVG だけ"
  }
 ]

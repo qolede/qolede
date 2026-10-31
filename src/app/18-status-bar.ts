@@ -1,5 +1,6 @@
 // 【追加 0.451】下の状態表示 (StatusBar)。0.450 までは 18-nav-status.ts にあった (中身は変えずに移した)。
 // 状態表示のためだけに 18-nav-status (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
+import { html, raw, setHtml } from '../common/html';   // 【追加 0.547】
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
 import { fileOf } from './02-file-rec';
@@ -65,22 +66,18 @@ export const StatusBar = {
     if (f.type === 'folder') {
       const kids = TreeMode.childIds.get(f.id);
       const total = TreeMode.leafCounts.get(f.id);
-      let s = '<span>' + Icons.html('folder') + ' ' + escapeHtml(name) + '</span>';   // 【変更 0.210】
-      if (kids) s += '<span class="sb-sep">│</span>直下 ' + kids.length + ' 件';
-      if (total !== undefined) s += '<span class="sb-sep">／</span>下位合計 ' + total + ' 件';
-      el.innerHTML = s;
+      setHtml(el, html`<span>${raw(Icons.html('folder'))} ${name}</span>${
+        kids ? html`<span class="sb-sep">│</span>直下 ${kids.length} 件` : ''}${
+        total !== undefined ? html`<span class="sb-sep">／</span>下位合計 ${total} 件` : ''}`);   // 【変更 0.210】
       return;
     }
     const pid = TreeMode.parentIds.get(f.id);
     const sibs = pid ? (TreeMode.childIds.get(pid) || []) : [];
     const i = sibs.indexOf(f.id);
-    let s = '<span>' + Icons.html(Icons.kindOf(f.name)) + ' ' + escapeHtml(name) + '</span>';   // 【変更 0.210】
-    if (pid) {
-      const pname = StatusBar._label(pid);
-      if (pname) s += '<span class="sb-sep">│</span>' + escapeHtml(pname);
-      if (i >= 0) s += '<span class="sb-sep">│</span>' + sibs.length + ' 件中 ' + (i + 1) + ' 件目';
-    }
-    el.innerHTML = s;
+    const pname = pid ? StatusBar._label(pid) : null;
+    setHtml(el, html`<span>${raw(Icons.html(Icons.kindOf(f.name)))} ${name}</span>${
+      pname ? html`<span class="sb-sep">│</span>${pname}` : ''}${
+      pid && i >= 0 ? html`<span class="sb-sep">│</span>${sibs.length} 件中 ${i + 1} 件目` : ''}`);   // 【変更 0.210】
   },
   _detail(f: FileRec) {
     const el = document.getElementById('sb-detail');

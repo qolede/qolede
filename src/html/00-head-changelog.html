@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.547 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.547 での変更点 (0.543 が土台。リファクタリングの R5。動きは変えていない)
+   ・自動でエスケープする html テンプレートを src/common/html.ts に作った。値は既定でエスケープし、HTML として入れるときだけ raw で明示する。結果は SafeHtml という型で、setHtml で入れる。エスケープのし忘れを、書き方で防ぐため。
+   ・escapeHtml は common/html.ts に移した。中身は同じで、00-prelude からも今までどおり使える。
+   ・ギャラリー・管理項目一覧表・レイヤの欄・ページ送りの選択肢・状態表示の場所をこの書き方に移した。結果の文字列は移す前の記録と同じ (tests/unit/html-migrate.test.ts)。
+   ・出口の台帳と見張りの試験は setHtml・raw も数える。
+
+================================================================================
  Qolédé 0.543 (電子成果品/電子納品物ビューワ)
 
  ■ 0.543 での変更点 (IFC の属性と階層、土質試験の表。電子納品データの対応可否検討の #4 の (C) と E)
@@ -2336,7 +2345,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.543</title>
+    <title>Qolédé 0.547</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>
