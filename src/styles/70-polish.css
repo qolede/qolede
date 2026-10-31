@@ -383,6 +383,20 @@
       #start-screen .qd-card p a { color: inherit; }
       /* 文字: 本文 15px・行間 1.8、輪郭の大きな番号は少し小さく */
       #start-screen .qd-card p { font-size: 15px; line-height: 1.8; }
+      /* 【追加 0.494】対応形式: 要点 1 行だけを常に出し、拡張子と詳しい説明は畳む (開け閉めの印はフッターの qd-fold と同じ ▸) */
+      #start-screen .qd-card p.qd-fmt-sum { margin: 0 0 8px; }
+      #start-screen .qd-fmt-more > summary {
+        cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 32px;
+        color: var(--qd-mute); font-size: 14px; font-weight: 600;
+      }
+      #start-screen .qd-fmt-more > summary::-webkit-details-marker { display: none; }
+      #start-screen .qd-fmt-more > summary::before { content: "▸"; transition: transform .15s; }
+      #start-screen .qd-fmt-more[open] > summary::before { transform: rotate(90deg); }
+      #start-screen .qd-fmt-more > summary:hover { color: var(--qd-text); }
+      #start-screen .qd-fmt-more > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+      #start-screen .qd-fmt-more > .qd-ext { margin: 6px 0 10px; }
+      #start-screen .qd-fmt-more > p:not(.qd-ext) { margin: 0 0 8px; color: var(--qd-mute); font-size: 14.5px; }
+      @media (prefers-reduced-motion: reduce) { #start-screen .qd-fmt-more > summary::before { transition: none; } }
       #start-screen .qd-num { font-size: clamp(56px, 7.5vw, 100px); }
       /* フッター: 開け閉めできる見出し */
       #start-screen .qd-legal { grid-template-columns: 1fr; gap: 12px; }

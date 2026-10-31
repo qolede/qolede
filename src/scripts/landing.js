@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.486';
+      const APP_VERSION = '0.494';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-10-31';
       (function () {
@@ -24,12 +24,13 @@
         if (fv) fv.textContent = APP_VERSION + ' (' + APP_UPDATED + ' 更新)';
       })();
       // 【追加 0.214】起動画面のライセンスと謝辞は畳んであるので、印刷するときだけ開き、終わったら戻す
+      // 【変更 0.494】対応形式の「拡張子と詳しい説明」(details.qd-fmt-more) も同じように開く
       (function () {
         let opened = [];
         window.addEventListener('beforeprint', () => {
           const ss = document.getElementById('start-screen');
           if (!ss || ss.style.display === 'none') return;
-          opened = Array.from(ss.querySelectorAll('details.qd-fold:not([open])'));
+          opened = Array.from(ss.querySelectorAll('details.qd-fold:not([open]), details.qd-fmt-more:not([open])'));
           opened.forEach(d => { d.open = true; });
         });
         window.addEventListener('afterprint', () => { opened.forEach(d => { d.open = false; }); opened = []; });
