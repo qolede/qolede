@@ -1,6 +1,26 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.536 (電子成果品/電子納品物ビューワ)
+
+  ■ 0.536 での変更点 (ボーリング交換用データの柱状図。電子納品データの対応可否検討_0510 の優先 2。作者の依頼)
+   ・地質・土質調査成果電子納品要領 R8.2 の「ボーリング交換用データ」(BEDnnnn.XML。DTD は BED0500) を、柱状図で見られるようにした
+     (src/app/33-boring-draw.ts の BoringDraw)。XML を開いたとき、BED なら TextView の「図」の場所に「柱状図」のボタンが出る (木・文字はそのまま)。
+   ・欄は、標高・深度・地層 (略式の模様と記号)・土質名・色調・相対密度/稠度・N値 (点と折れ線、50 回で 30 cm 入らないときは「50/貫入量 cm」)・観察記事・試料・孔内水位 (横線)。
+     コア採取率・RQD・岩級・硬軟・風化・割れ目は、データがあるときだけ右に欄を足す (記号は判定表から引く)。上に調査名・孔口標高・総削孔長・位置などを出す。
+   ・縦の縮尺は「縦を縮める/伸ばす/標準に戻す」と、ツールバーの + − 0 で変える。
+   ・BED かの見分けは、DOCTYPE の「BEDnnnn.DTD」か、根が「ボーリング情報」で標題情報を持つこと。BORING.XML (管理ファイル) は柱状図にならない。
+ 【決めたこと】
+   ・要素名は DTD (チェックシステムの bed0500.dtd) と令和 8 年版の見本 (bedxxxxr0802.xml) から確かめた。旧版 (BED0210 など) も同じ要素名なので、同じ読みで描く。
+   ・模様は JIS の記号そのままではなく、土質名の語 (礫・砂・シルト・粘土・有機質・岩・盛土) と記号の頭文字からの略式。記号の文字は原データのまま出す。
+   ・相対密度・稠度は、状態の文字があればそれを出し、無ければ「密度 20」「稠度 10」のようにコードのまま出す (コード表が今ある要領の PDF から見つけられなかったため。意味は付けない)。
+   ・描いた図は白地の紙の見た目 (暗い配色でも読めるように)。図は textContent と属性で作る。
+   ・印刷と PDF 化は今回の対象にしない。
+ 【確認結果】
+   ・tests/unit/boring-draw.test.ts (読み取りの単体試験、外の見本 1 件)、tests/regress/boring-smoke.mjs (Edge で見本を開く: 描画・縮尺・文字との行き来)。
+   ・実際の成果品の BED は未確認 (見本は要領付属の架空データ)。
+
+================================================================================
  Qolédé 0.534 (電子成果品/電子納品物ビューワ)
 
  ■ 0.534 での変更点 (画面の改良案 U6。0.529 が土台)
@@ -2266,7 +2286,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.534</title>
+    <title>Qolédé 0.536</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

@@ -45,6 +45,7 @@ export * from './26-geo-map';   // 【追加 0.476】GeoJSON・KML・GML の地�
 export * from './30-point-read';   // 【追加 0.503】
 export * from './31-point-view';
 export * from './32-video-view';
+export * from './33-boring-draw';   // 【追加 0.536】ボーリング交換用データの柱状図
 export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './28-jpr';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度
 export * from './29-landxml-gl';   // 【追加 0.484】LandXML の面の WebGL (3D・地図への重ね描き)

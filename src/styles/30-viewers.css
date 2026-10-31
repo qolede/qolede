@@ -167,6 +167,14 @@
 
       /* 【追加 0.476】GeoJSON・KML・GML の地図 (GeoMap。#view-md の中に出す) */
       #view-md.md-map { padding: 0; overflow: hidden; flex-direction: column; }
+      /* 【追加 0.536】ボーリング柱状図 (BoringDraw)。紙のように白地で、縦横にスクロールする */
+      #view-md .bd-wrap { flex: 1; min-height: 0; overflow: auto; background: var(--view-panel); }
+      #view-md .bd-head { display: flex; flex-wrap: wrap; gap: 2px 22px; padding: 8px 12px; font-size: 13px; }
+      #view-md .bd-head b { font-weight: 600; opacity: .7; margin-right: 2px; }
+      #view-md .bd-bar { display: flex; gap: 6px; padding: 0 12px 6px; position: sticky; left: 0; }
+      #view-md .bd-bar button { font-size: 12px; padding: 2px 10px; cursor: pointer; }
+      #view-md .bd-sheet { background: #fff; color: #222; display: inline-block; margin: 0 12px 12px; border: 1px solid #999; }
+      #view-md .bd-sheet svg { display: block; }
       #view-md .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
         border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
       #view-md .gm-bar button { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
