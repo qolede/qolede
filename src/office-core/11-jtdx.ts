@@ -20,7 +20,7 @@ export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: numb
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
 export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; }   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
-export interface JtdxFeed { kind: number; value: number; }
+export interface JtdxFeed { kind: number; value: number; raw?: number[]; }   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
 export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number; }
 /** 罫線の行が引く線 (格子の単位) */
@@ -328,13 +328,18 @@ export const JtdX = (() => {
   // 【変更 0.481】値は 2 組あり、表示に効くのは後ろの組。後ろが 0/0 なら文書の標準の行送り (前の組にも、直前の行の値にも戻らない)。
   // 一太郎ビューア 2022 で、前の組・後ろの組だけを変えた写しを見比べて確かめた (一太郎文書ファイル解析フォルダの
   // analysis_result/computer_use_probe/自然な非対称行送りの対照実験.md。[6,0,5,0]・[8,500,8,800]・[8,650,0,0] の 3 原本)。
-  // 後ろの組の種類が 1〜9 でも 0/0 でもないとき (255 など。確かめていない) と、値が 2 つしかないときは今までどおり前の組
+  // 【変更 0.496】後ろの組の種類が 0 または 255 のときも、標準の行送りにする。255/0 は 0/0 と見分けられず、前の組にも戻らない
+  // (sample/文書K.jtd の [9,900,255,0]。前の組を 900→1800 にしても、後ろを 0/0 にしても同じ配置で、1/0 や 8/1200 とは違った。
+  // analysis_result/computer_use_probe/行送り255と罫線行の対照実験.md)。種類 0 も標準に戻る候補 (直前の値を引き継がない)。
+  // 種類 7 (ルビ用かもしれないが、自然な例が無く、意味が分からない) は今までどおり標準 (feedMm の default)。
+  // 後ろの組の種類がそれ以外 (10〜254) のときと、値が 2 つしかないときは今までどおり前の組。
+  // どの場合も、4 つの値は raw に残す (表示に使う組を決めたあとも、解析で追えるように)
   const feedFromTlv = (v: number[]): JtdxFeed | null => {
     if (v.length >= 4) {
-      if (!v[2] && !v[3]) return null;
-      if (v[2] >= 1 && v[2] <= 9) return { kind: v[2], value: v[3] || 0 };
+      if (!v[2] || v[2] === 255) return null;
+      if (v[2] >= 1 && v[2] <= 9) return { kind: v[2], value: v[3] || 0, raw: v.slice(0, 4) };
     }
-    return v[0] >= 1 && v[0] <= 9 ? { kind: v[0], value: v[1] || 0 } : null;
+    return v[0] >= 1 && v[0] <= 9 ? { kind: v[0], value: v[1] || 0, raw: v.slice(0, 4) } : null;
   };
   // 【追加 0.261】罫線の線種 (仕様 §4.3)。罫線の項目の 1 語目 (style) と 3 語目 (b) の文字の書式に入っている:
   //   id 1 縦罫の上半分、2 下半分、3 行の中央の横罫、8 行の下の横罫。2〜16 のほかは種類 1 (細線)。
