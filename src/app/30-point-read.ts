@@ -9,6 +9,8 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
+import { readerContext } from '../common/reader-context';   // 【追加 0.568】
+import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
 import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
@@ -42,14 +44,8 @@ export const POINT_CAP = POINT_CLOUD_POINTS;
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 
-// 時間がたったら画面に譲る (読みながら進み具合と操作を保つ)
-let lastYield = 0;
-const yieldUi = async () => {
-  const t = performance.now();
-  if (t - lastYield < 40) return;
-  await new Promise(r => setTimeout(r, 0));
-  lastYield = performance.now();
-};
+// 【変更 0.568】画面に譲るのは文脈の o.yield() で (読みながら進み具合と操作を保つ)。0.567 まではモジュールで 1 つの lastYield だった
+type PointCtx = ReaderContext & { cap: number };
 
 // ---- 間引き: 取る点の上限 cap を超えないよう、等間隔 (stride) で取る。想定より多ければ、残りは一様な乱数で入れ替える ----
 class Sampler implements Sink {
@@ -233,7 +229,7 @@ function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
   sink.add(x, y, z, r, g, b, dv.getUint16(o + 12, true), cls);
 }
 
-async function readLas(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
   const h = lasHeader(head, file.size);
   if (!h.count) throw new FormatError('点がありません');
@@ -253,7 +249,7 @@ async function readLas(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     let j = k > 1 ? ((k - (i % k)) % k) : 0;
     for (; j < m; j += k) lasPointRaw(dv, j * h.recLen, h, sink);
     o.progress((i + m) / h.count, (i + m).toLocaleString() + ' / ' + h.count.toLocaleString() + ' 点');
-    await yieldUi();
+    await o.yield();
   }
   // 範囲はヘッダーの値 (間引く前の全体) を使う
   sp.min = [h.off[0], h.off[1], h.off[2]]; sp.max = [h.off[0], h.off[1], h.off[2]];
@@ -297,7 +293,7 @@ function lasBlockBytes(n: number, recLen: number): number {
 // ---- COPC (八分木の LAZ): 階層 (どの節にどれだけ点があるか) を読み、浅い節から上限まで取り出す ----
 // 節ごとに圧縮した塊なので、ファイル全体を WASM のメモリに置かずに済む (1.5 GB を超える COPC も読める)。
 interface CopcNode { d: number; x: number; y: number; z: number; off: number; size: number; n: number }
-async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at: number; len: number }, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at: number; len: number }, o: PointCtx): Promise<PointSet | null> {
   const dv = new DataView(head);
   const rootOff = Number(dv.getBigUint64(info.at + 40, true)), rootSize = Number(dv.getBigUint64(info.at + 48, true));
   const nodes: CopcNode[] = [];
@@ -346,7 +342,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
       for (let i = 0; i < nd.n; i++) lasPointRaw(rdv, i * recLen, h, sink);
       done += nd.n;
       o.progress(done / sum, done.toLocaleString() + ' / ' + sum.toLocaleString() + ' 点 (深さ ' + nd.d + ')');
-      await yieldUi();
+      await o.yield();
     }
   } finally { lp._free(dest); }
   sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
@@ -357,7 +353,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   return ps;
 }
 export const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
-async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
   const h = lasHeader(head, file.size);
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
@@ -398,7 +394,7 @@ async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
       if ((i & 0xFFFF) === 0xFFFF) {
         if (!o.alive()) return null;
         o.progress(0.1 + 0.9 * i / count, i.toLocaleString() + ' / ' + count.toLocaleString() + ' 点');
-        await yieldUi();
+        await o.yield();
       }
     }
     const dv = new DataView(head);
@@ -427,7 +423,7 @@ function detectDelim(line: string): string | RegExp {
   return /\s+/;
 }
 const isNum = (s: string) => s !== '' && isFinite(Number(s));
-async function readText(file: File, name: string, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {
   const ext = (name.split('.').pop() || '').toLowerCase();
   const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
   const dec0 = new TextDecoder('utf-8').decode(sizeHead);
@@ -494,7 +490,7 @@ async function readText(file: File, name: string, o: Required<ReadOpts>): Promis
     while ((nl = text.indexOf('\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
     rest = text.slice(a);
     o.progress(Math.min(1, done / file.size), lineNo.toLocaleString() + ' 点');
-    await yieldUi();
+    await o.yield();
   }
   if (rest.trim()) lineProc(rest);
   void ncol;
@@ -511,7 +507,7 @@ const PLY_TYPES: Record<string, [number, string]> = {
   int: [4, 'getInt32'], int32: [4, 'getInt32'], uint: [4, 'getUint32'], uint32: [4, 'getUint32'],
   float: [4, 'getFloat32'], float32: [4, 'getFloat32'], double: [8, 'getFloat64'], float64: [8, 'getFloat64']
 };
-async function readPly(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
   const txt = new TextDecoder('latin1').decode(head);
   const e = txt.indexOf('end_header');
@@ -569,7 +565,7 @@ async function readPly(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
       rest = text.slice(a);
       pos = row;
       o.progress(Math.min(1, done / file.size), pos.toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点');
-      await yieldUi();
+      await o.yield();
       if (row >= v.n) { void reader.cancel(); break; }
     }
     return sp.finish(v.n, 'PLY (ASCII)', []);
@@ -594,7 +590,7 @@ async function readPly(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
       sink.add(get(dv, q, ix), get(dv, q, iy), get(dv, q, iz), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? get(dv, q, ii) : 0, 0);
     }
     o.progress((i + m) / v.n, (i + m).toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点');
-    await yieldUi();
+    await o.yield();
   }
   return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')', []);
 }
@@ -626,7 +622,7 @@ function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
   if (o !== outLen) throw new FormatError('PCD の圧縮が壊れています');
   return out;
 }
-async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 14).arrayBuffer());
   const txt = new TextDecoder('latin1').decode(head);
   const m = /\n\s*DATA\s+(\w+)\s*\r?\n/.exec('\n' + txt);
@@ -683,7 +679,7 @@ async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
       }
       rest = text.slice(a);
       o.progress(Math.min(1, done / file.size), row.toLocaleString() + ' 点');
-      await yieldUi();
+      await o.yield();
     }
     return sp.finish(row, 'PCD (ASCII)', []);
   }
@@ -729,13 +725,13 @@ async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
       put(x, y, z, packed, iint >= 0 ? rd(dv, j * rec + offs[iint], iint) : 0);
     }
     o.progress((i + cnt) / total, (i + cnt).toLocaleString() + ' / ' + total.toLocaleString() + ' 点');
-    await yieldUi();
+    await o.yield();
   }
   return sp.finish(total, 'PCD (binary)', []);
 }
 
 // ---- 行ごとに流し読みする共通の部分 (PTX・OBJ) ----
-async function streamLines(file: File, o: Required<ReadOpts>, onLine: (line: string) => void): Promise<boolean> {
+async function streamLines(file: File, o: PointCtx, onLine: (line: string) => void): Promise<boolean> {
   const reader = file.stream().getReader();
   const td = new TextDecoder('utf-8');
   let rest = '', done = 0, n = 0;
@@ -749,7 +745,7 @@ async function streamLines(file: File, o: Required<ReadOpts>, onLine: (line: str
     while ((nl = text.indexOf('\n', a)) >= 0) { onLine(text.slice(a, nl)); a = nl + 1; n++; }
     rest = text.slice(a);
     o.progress(Math.min(1, done / file.size), n.toLocaleString() + ' 行');
-    await yieldUi();
+    await o.yield();
   }
   if (rest.trim()) onLine(rest);
   return true;
@@ -763,7 +759,7 @@ async function estimateLines(file: File): Promise<number> {
 }
 
 // ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
-async function readObj(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
   const est = await estimateLines(file);
   const sp = new Sampler(o.cap, est, true, false, false);
   const k = sp.step;
@@ -800,7 +796,7 @@ async function readObj(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
 }
 
 // ---- PTX (Leica Cyclone): 走査ごとの見出し 10 行+点。点は走査の 4x4 の行列で全体の座標へ ----
-async function readPtx(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
   const est = await estimateLines(file);
   const sp = new Sampler(o.cap, est, true, true, false);
   const k = sp.step;
@@ -935,7 +931,7 @@ class E57Stream {
   }
   value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }
 }
-async function readE57(file: File, o: Required<ReadOpts>): Promise<PointSet | null> {
+async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const hd = new DataView(await file.slice(0, 48).arrayBuffer());
   if (hd.byteLength < 48 || String.fromCharCode(...new Uint8Array(hd.buffer, 0, 8)) !== 'ASTM-E57') throw new FormatError('E57 ファイルではありません (先頭が ASTM-E57 ではない)');
   const xmlOff = Number(hd.getBigUint64(24, true)), xmlLen = Number(hd.getBigUint64(32, true));
@@ -1017,7 +1013,7 @@ async function readE57(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
       }
       buf = buf.subarray(off);
       o.progress(Math.min(1, idx / total), idx.toLocaleString() + ' / ' + total.toLocaleString() + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
-      await yieldUi();
+      await o.yield();
     }
     if (emitted < sc.count) throw new FormatError('E57 の点の列が途中で終わっています (' + emitted.toLocaleString() + ' / ' + sc.count.toLocaleString() + ' 点)');
   }
@@ -1030,8 +1026,7 @@ export const PointRead = {
   async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {
     const fmt = PointRead.fmtOf(file.name);
     if (!fmt) throw new UserError('対応していない点群の形式です');
-    const o: Required<ReadOpts> = { cap: opts.cap || POINT_CAP, alive: opts.alive || (() => true), progress: opts.progress || (() => {}) };
-    lastYield = performance.now();
+    const o: PointCtx = { ...readerContext(opts.alive, opts.progress), cap: opts.cap || POINT_CAP };
     if (fmt === 'las') return readLas(file, o);
     if (fmt === 'laz') return readLaz(file, o);
     if (fmt === 'ply') return readPly(file, o);
