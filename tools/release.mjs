@@ -5,18 +5,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'vite';
-import { root, srcDir } from './assemble.mjs';
+import { currentChangePath, root, srcDir } from './assemble.mjs';
 
 const js = fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8');
 const ver = /const APP_VERSION = '0\.(\d+)';/.exec(js)[1];
 const nnnn = ver.padStart(4, '0');
 const head = fs.readFileSync(path.join(srcDir, 'html', '00-head-changelog.html'), 'utf8');
-const top = /Qolédé 0\.(\d+) \(/.exec(head);
-if (!top || top[1] !== ver) { console.error(`変更履歴の一番上 (0.${top && top[1]}) と APP_VERSION (0.${ver}) が合わない`); process.exit(1); }
+// 【変更 0.564】変更履歴は docs/changes/0NNN.md
+if (!fs.existsSync(currentChangePath())) { console.error('変更点のファイルが無い: ' + currentChangePath()); process.exit(1); }
+const change = fs.readFileSync(currentChangePath(), 'utf8');
+const top = /Qolédé 0\.(\d+) \(/.exec(change);
+if (!top || top[1] !== ver) { console.error(`変更点のファイルの版 (0.${top && top[1]}) と APP_VERSION (0.${ver}) が合わない`); process.exit(1); }
+if (change.includes('-->')) { console.error('変更点のファイルに注釈の閉じる記号がある (HTML の注釈が途中で閉じる)'); process.exit(1); }
 // 【追加 0.454】タブの題名 (<title>) も同じ版か。bump が書き換えるので、手で APP_VERSION だけ直したときに止まる
 const title = /<title>([^<]*)<\/title>/.exec(head);
 if (!title || title[1] !== 'Qolédé 0.' + ver) { console.error(`<title> (${title && title[1]}) が「Qolédé 0.${ver}」と合わない (src/html/00-head-changelog.html)`); process.exit(1); }
-if (head.includes('(ここに、何をなぜ変えたかを書く。')) { console.error('変更履歴の欄がまだ書かれていない (src/html/00-head-changelog.html)'); process.exit(1); }
+if (change.includes('(ここに、何をなぜ変えたかを書く。')) { console.error('変更点の欄がまだ書かれていない (' + currentChangePath() + ')'); process.exit(1); }
 
 const dest = path.resolve(root, '..', 'Qolédé' + nnnn + '.html');
 const other = path.resolve(root, '..', '..', '一太郎文書ファイル解析', 'Qolédé' + nnnn + '.html');

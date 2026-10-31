@@ -20,7 +20,7 @@ PowerShell で `node` が見つからないときは、新しい PowerShell を�
 ```
 npm run bump                 # 版を 1 つ上げる (両フォルダの最大の版 + 1)。割り当ての版があれば npm run bump -- 0290
                              #   src/scripts/landing.js の APP_VERSION・APP_UPDATED が変わり、
-                             #   src/html/00-head-changelog.html の先頭に変更点の欄ができる
+                             #   docs/changes/0NNN.md に変更点の欄ができる
 (src/ を直す。変更点の欄に、何をなぜ変えたかを書く)
 npm run verify -- --base tests/regress/out/<前の版>   # 確かめをまとめて走らせる (0.447 から。下の「まとめて確かめる」)
 npm run release              # Vite で組み立てて ../Qolédé0NNN.html を出す (既にある版は上書きしない)
@@ -31,7 +31,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 ```
 
 - JS の注釈や文字に `<script` と書かない (`script#…` などにする)。スクリプトの中に `<!--` があると、その後の `<script` のせいで HTML の読み方が変わり、スクリプトが閉じなくなる。`release` がこれを見つけて止める。
-- `release` は、変更点の欄が書かれていないとき・変更履歴の一番上の版と APP_VERSION が合わないとき・同じ版の HTML が既にあるときは止まる。
+- `release` は、変更点の欄が書かれていないとき・`docs/changes/0NNN.md` が無いか版が APP_VERSION と合わないとき・同じ版の HTML が既にあるときは止まる。
 - 回帰試験の基準が無いときは、前の版で先に `npm run regress -- ../Qolédé<前の版>.html tests/regress/out/<前の版>` を走らせる。
 - 比べて違いが出たら `tests/regress/out/0NNN/diff-<名前>.png` に赤く出る。直した所だけが違うことを確かめる。起動画面は版番号の欄の幅の分だけ必ず違う。
 - 改行は LF (`.gitattributes` で決めてある)。
@@ -41,7 +41,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 直したいもの | ファイル |
 |---|---|
 | 版番号・更新日 | `src/scripts/landing.js` の `APP_VERSION`・`APP_UPDATED` と `src/html/00-head-changelog.html` の `<title>` (どれも `npm run bump` が書き換える) |
-| 変更履歴 | `src/html/00-head-changelog.html` (0.280 までは `../改訂履歴_Qolédé.txt`) |
+| 変更履歴 | `docs/changes/0NNN.md` (版ごとに 1 ファイル。0.564 から。組み立てのときに今の版の欄だけが HTML の冒頭に入る)。0.280 までは `../改訂履歴_Qolédé.txt` |
 | `<head>` の meta・CSP | `src/html/00-head-changelog.html` の後半 |
 | 見た目 (CSS) | `src/styles/*.css` (画面の部分ごとに 8 つ。docs/css.md) |
 | 起動画面の HTML | `src/html/02-start-screen.html` |
