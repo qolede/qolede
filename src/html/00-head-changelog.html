@@ -1,6 +1,21 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.548 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.548 での変更点 (画面の改良案 U5。0.547 が土台)
+   ・ツールバーと操作盤の全部の操作を、ファイルの種類ごとに実際に開いて洗い出した (記録は ../reports/ツールバーの分類_0548.md)。
+     改良案の書かれた 0.514 の HTML の見た目とは違い、レイヤ・サムネイルの列数・拡大縮小はすでに操作盤にあって文脈で隠れていた。ツールバーに常に見えるのは 13 個。
+   ・残りの中で、その成果品では使えないと確かに言える 2 つだけを隠した。
+     信憑性確認のボタン: 調べる写真 (JPEG・SVG) が 1 枚も無い成果品で隠す。K キーは今までどおり開く。
+     分類・フォルダの切り替え: 分類の情報を持つ XML が無い成果品で隠す (フォルダしか選べないので切り替えにならない)。
+   ・文脈で隠した操作は「その他」のメニューにも出さない。
+ 【決めたこと】
+   ・どちらも成果品ごとに決まるもので、ファイルを移っても現れたり消えたりしない。ボタンの場所が動くと手が迷うので、ファイルごとに変わる隠し方はツールバーでは増やさない。
+   ・ルート・上へ・履歴は、押せないときも隠さない (押せるかどうかが移動のたびに変わる)。
+   ・アイコンだけのボタンの扱い (ツールチップの遅れ・ラベルの併記) は今回は変えていない。標準のツールチップの遅れは変えられず、自前で作るか字を足すかの判断が要るため。
+
+================================================================================
  Qolédé 0.547 (電子成果品/電子納品物ビューワ)
 
  ■ 0.547 での変更点 (0.543 が土台。リファクタリングの R5。動きは変えていない)
@@ -2345,7 +2360,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.547</title>
+    <title>Qolédé 0.548</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

@@ -47,6 +47,16 @@ export const AuthList = {
     if (pc) pc.value = PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std';
     AuthList.run();
   },
+  // 【追加 0.548】調べる対象 (JPEG・SVG) が成果品にあるか。操作盤の更新のたびに呼ばれるので、一覧が同じ間は数え直さない
+  _has: { files: null as unknown, n: -1, on: false },
+  hasTargets() {
+    const c = AuthList._has, fs = AppState.files;
+    if (c.files !== fs || c.n !== fs.length) {
+      c.files = fs; c.n = fs.length;
+      c.on = fs.some(fd => !!fd && fd.type !== 'folder' && !!fd.file && PhotoAuth.isTarget(fd.name));
+    }
+    return c.on;
+  },
   // 【追加 0.241】写真 (PHOTO の下)、参考図 (PHOTO/DRA)
   PHOTO_RE: /(^|\/)PHOTO\//i,
   REF_RE: /(^|\/)PHOTO\/DRA\//i,

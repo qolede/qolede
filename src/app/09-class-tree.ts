@@ -392,6 +392,12 @@ export const TreeMode = {
         ? '写真は 写真区分→工種→種別→細別、図面は 図面種類→工種 でまとめて表示します'
         : 'この成果品には分類情報を持つ XML がありません';
     }
+    // 【追加 0.548】分類の無い成果品では選ぶものが無いので、分類・フォルダの切り替えごと隠す
+    if (bf && bg) {
+      bf.hidden = bg.hidden = !TreeMode.hasGroups;
+      const g = bg.closest<HTMLElement>('.tb-group');
+      if (g) g.hidden = !TreeMode.hasGroups;
+    }
   },
   toggle() { TreeMode.apply(TreeMode.current === 'group' ? 'folder' : 'group'); }
 };

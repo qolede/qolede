@@ -401,6 +401,7 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
   showPreview(i, { force: true, pdfAttempt: PdfDisplay.attempt, pdfMode: 'pdfjs' });
 });
 AuthList.init();
+TouchUI.authAvailable = () => AuthList.hasTargets();   // 【追加 0.548】
 
 // ---- 17-image-gallery.js から ------------------------------------------------------------------------
 window.resetImageTransform = () => ImageView.reset();

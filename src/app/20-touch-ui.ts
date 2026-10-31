@@ -662,7 +662,7 @@ const TouchUI_ = {
       TouchUI.closeZoomMenu?.();
       pop.querySelectorAll('button[data-for]').forEach((b: any) => {
         const o: any = document.getElementById(b.getAttribute('data-for'));
-        if (!o) { b.hidden = true; return; }
+        if (!o || o.hidden) { b.hidden = true; return; }   // 【変更 0.548】文脈で隠した操作は「その他」にも出さない
         b.hidden = TouchUI.visibleControl(o);
         b.disabled = !!o.disabled;
         const k = b.getAttribute('data-kind');
@@ -893,6 +893,8 @@ const TouchUI_ = {
     show('dock-cols', kind === 'gallery');
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
+    // 【追加 0.548】調べる写真が 1 枚も無い成果品では、信憑性確認のボタンを隠す (K キーは今までどおり開く)
+    show('tb-auth', !TouchUI.authAvailable || TouchUI.authAvailable());
     TouchUI.updateFilePos();    // 【追加 0.202】
     TouchUI.updateReadout();    // 【追加 0.202】
     TouchUI.updateRot();        // 【追加 0.213】
@@ -1199,6 +1201,7 @@ export type TouchUIType = typeof TouchUI_ & {
   _coarseMq: any;
   _crossTimer: any;
   _modeNoteTimer: any;
+  authAvailable?: () => boolean;   // 【追加 0.548】23-start が渡す
   _menuIndex: any;
   _rotSig: any;
   closeMoreMenu: any;
