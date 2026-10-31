@@ -300,7 +300,12 @@ const TextView_ = {
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
       mdEl.style.display = 'flex';
-      if (bigLx && TextView.file) void LandXmlDraw.showLarge(mdEl, TextView.file);   // 【追加 0.482】全体を流し読みする
+      // 【追加 0.482】全体を流し読みする。【変更 0.506】読み終えてから分かった知らせも帯に出す
+      if (bigLx && TextView.file) void LandXmlDraw.showLarge(mdEl, TextView.file, more => {
+        if (seq !== TextView.seq || TextView.mode !== 'draw') return;
+        TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');
+        TextView.note.hidden = false;
+      });
       else notes.push(...LandXmlDraw.show(mdEl, text));
     } else if (mode === 'map') {   // 【追加 0.476】地図 (オンラインのときだけ。繋がっていなければ「表示できません」を出す)
       DataTree.dispose();
@@ -367,6 +372,8 @@ const TextView_ = {
     TextView.note.hidden = !notes.length;
     pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map' && TextView.mode !== 'draw' && TextView.mode !== 'points'));
     pageEl('text-mode-points').setAttribute('aria-pressed', String(TextView.mode === 'points'));
+    // 【修正 0.506】木にできない大きな LandXML では「整形」を押せなくする。0.503 までは押すと木にならず、ファイル全体を読み直していた
+    (pageEl('text-mode-table') as HTMLButtonElement).disabled = bigLx;
     pageEl('text-mode-map').setAttribute('aria-pressed', String(TextView.mode === 'map'));
     pageEl('text-mode-draw').setAttribute('aria-pressed', String(TextView.mode === 'draw'));
     pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));

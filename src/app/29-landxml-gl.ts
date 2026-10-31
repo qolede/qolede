@@ -10,6 +10,7 @@
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
+import { WheelZoomDir } from './00-view-prefs';
 
 export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
 type P2 = [number, number];
@@ -322,7 +323,7 @@ export class Gl3d {
   bind() {
     const c = this.canvas;
     c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+    c.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); this.down.set(e.pointerId, [e.clientX, e.clientY]); this.lastPinch = 0; });
     c.addEventListener('pointermove', e => {
       const p = this.down.get(e.pointerId);
@@ -407,6 +408,7 @@ export class Gl3d {
 
 // ---- 国土地理院の地図への重ね描き ----
 const R_MERC = 6378137;
+const MAP_CG_MAX = 20000;   // 【追加 0.506】地図に載せる座標点の上限 (これを超えたら間引く。Leaflet の部品を点の数だけ作るため)
 const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
 const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
 
@@ -421,8 +423,15 @@ export class MapOverlay {
   secLat = 1.2;
   tile: L.TileLayer | null = null;
   note = '';
-  // 平面直角座標 → (緯度, 経度)
+  ro: ResizeObserver | null = null;
+  bounds: L.LatLngBounds | null = null;
   constructor(private view: HTMLElement, private scene: Scene, private info: HTMLElement) {
+    // 【修正 0.506】組み立ての途中で投げても (緯度経度に直せない座標など)、作りかけの地図を残さない
+    try { this.build(); } catch (e) { this.dispose(); throw e; }
+  }
+  // 平面直角座標 → (緯度, 経度)
+  private build() {
+    const { view, scene } = this;
     const zone = scene.zone;
     if (!zone) return;
     ensureLeafletCss();
@@ -474,9 +483,16 @@ export class MapOverlay {
     const latlng = (e: number, n: number): L.LatLngTuple => Jpr.toLatLon(zone, n, e);
     for (const ln of scene.lines) {
       if (ln.en.length < 2) continue;
-      L.polyline(ln.en.map(p => latlng(p[0], p[1])), { color: '#ff7a1a', weight: 4, opacity: 0.95 }).bindTooltip(ln.name, { sticky: true }).addTo(map);
+      // 【修正 0.506】吹き出しは文字列を渡すと Leaflet が HTML として入れる。線形の名前はファイルの中身なので、要素で渡す
+      // (0.484 〜 0.503 は、名前に img の onerror などを書いた LandXML で、線形にポインターを当てるとスクリプトが動いた)
+      const tip = document.createElement('span');
+      tip.textContent = ln.name;
+      L.polyline(ln.en.map(p => latlng(p[0], p[1])), { color: '#ff7a1a', weight: 4, opacity: 0.95 }).bindTooltip(tip, { sticky: true }).addTo(map);
     }
-    for (const c of scene.cg) {
+    const cgStep = Math.ceil(scene.cg.length / MAP_CG_MAX) || 1;
+    if (cgStep > 1) this.note = '座標点が多いので ' + cgStep + ' 点に 1 点だけ描いています';
+    for (let i = 0; i < scene.cg.length; i += cgStep) {
+      const c = scene.cg[i];
       const m = L.circleMarker(latlng(c.e, c.n), { radius: 7, color: '#fff', weight: 2, fillColor: '#1c7ed6', fillOpacity: 0.95 }).addTo(map);
       m.bindPopup(() => { const d = document.createElement('div'); d.textContent = c.name + (c.code ? ' (' + c.code + ')' : '') + (c.z !== null ? ' ・ 標高 ' + c.z.toFixed(3) + ' m' : ''); return d; });
     }
@@ -486,9 +502,11 @@ export class MapOverlay {
     this.bounds = L.latLngBounds([sw, ne, se, nw]);
     map.fitBounds(this.bounds, { padding: [24, 24], maxZoom: 18 });
     map.on('move zoom resize viewreset', () => this.schedule());
+    // 【修正 0.506】ツリーの幅を変えたときなど、枠の大きさが変わったら地図に知らせる (Leaflet が見るのは窓の大きさだけ)。0.503 までは地図の端が灰色のまま、面の位置もずれた
+    this.ro = new ResizeObserver(() => { if (this.map) { this.map.invalidateSize(); this.schedule(); } });
+    this.ro.observe(el);
     this.schedule();
   }
-  bounds: L.LatLngBounds | null = null;
   setBase(k: keyof typeof TILES) {
     const map = this.map;
     if (!map) return;
@@ -523,6 +541,7 @@ export class MapOverlay {
   }
   dispose() {
     if (this.raf) cancelAnimationFrame(this.raf);
+    if (this.ro) { this.ro.disconnect(); this.ro = null; }
     if (this.tin) { this.tin.dispose(); this.tin = null; }
     if (this.map) { try { this.map.remove(); } catch (e) { /* 片付けの失敗は無視 */ } this.map = null; }
     this.view.querySelectorAll('.ld-map').forEach(e => e.remove());

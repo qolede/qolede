@@ -15,6 +15,7 @@ import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
 import type { GlTin, Scene, SceneLine } from './29-landxml-gl';
 import { Jpr } from './28-jpr';
 import type { CsInfo } from './28-jpr';
+import { WheelZoomDir } from './00-view-prefs';
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -32,6 +33,9 @@ interface Model {
 type Tab = 'plan' | 'd3' | 'map' | 'prof' | 'sect';
 
 const NS = 'http://www.w3.org/2000/svg';
+const K_MIN = 1e-9, K_MAX = 1e7;   // 拡大率の範囲 (1 m あたりの画素)。【追加 0.506】上の限りは、目盛りの間隔が座標の桁に埋もれないように
+const CG_DOTS = 5000;              // 【追加 0.506】座標点がこれより多いときは、1 点ごとの部品にせず 1 本の path で描く
+const GRID_MAX = 300;              // 【追加 0.506】目盛りの線の数の上限
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element, name: string) => kids(el, name)[0] || null;
 const all = (el: Element | Document, name: string) => Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
@@ -128,18 +132,22 @@ const Read = {
   profile(pr: Element): Prof[] {
     const out: Prof[] = [];
     for (const pa of kids(pr, 'ProfAlign')) {
-      const vs: { kind: string; sta: number; z: number; len: number }[] = [];
+      const vs: { kind: string; sta: number; z: number; lenIn: number; lenOut: number }[] = [];
       for (const c of Array.from(pa.children)) {
-        if (c.localName !== 'PVI' && c.localName !== 'ParaCurve' && c.localName !== 'CircCurve') continue;
+        // 【変更 0.506】UnsymParaCurve (前後で長さの違う放物線) も読む。0.503 までは読み飛ばし、その変化点が線から消えて折れ方が変わった
+        if (c.localName !== 'PVI' && c.localName !== 'ParaCurve' && c.localName !== 'CircCurve' && c.localName !== 'UnsymParaCurve') continue;
         const a = nums(c.textContent);
         if (a.length < 2 || !fin(a[0]) || !fin(a[1])) continue;
-        vs.push({ kind: c.localName, sta: a[0], z: a[1], len: Number(c.getAttribute('length')) || 0 });
+        const len = Number(c.getAttribute('length')) || 0;
+        vs.push({ kind: c.localName, sta: a[0], z: a[1],
+          lenIn: c.localName === 'UnsymParaCurve' ? Number(c.getAttribute('lengthIn')) || 0 : len / 2,
+          lenOut: c.localName === 'UnsymParaCurve' ? Number(c.getAttribute('lengthOut')) || 0 : len / 2 });
       }
       const pts: P2[] = [];
       vs.forEach((v, i) => {
         const prev = vs[i - 1], next = vs[i + 1];
-        if (v.kind === 'PVI' || !prev || !next || !(v.len > 0)) { pts.push([v.sta, v.z]); return; }
-        const x0 = Math.max(prev.sta, v.sta - v.len / 2), x2 = Math.min(next.sta, v.sta + v.len / 2);
+        if (v.kind === 'PVI' || !prev || !next || !(v.lenIn + v.lenOut > 0)) { pts.push([v.sta, v.z]); return; }
+        const x0 = Math.max(prev.sta, v.sta - v.lenIn), x2 = Math.min(next.sta, v.sta + v.lenOut);
         const z0 = prev.z + (v.z - prev.z) * (x0 - prev.sta) / ((v.sta - prev.sta) || 1);
         const z2 = v.z + (next.z - v.z) * (x2 - v.sta) / ((next.sta - v.sta) || 1);
         for (let j = 0; j <= 16; j++) {
@@ -204,7 +212,7 @@ const Read = {
       const a = nums(g.textContent);
       if (a.length >= 2 && fin(a[0]) && fin(a[1])) cg.push({ name: g.getAttribute('name') || '', code: g.getAttribute('code') || '', p: [a[1], a[0]], z: a.length > 2 && fin(a[2]) ? a[2] : null });
     }
-    // 面 (TIN): 点の数が多すぎるものは描かない
+    // 面 (TIN): 点の数が多すぎるものは、SVG の辺だけを描かない (WebGL の面は描く)
     const surfPts: { id: string; p: P2; z: number }[][] = [];
     const faces: string[][][] = [];
     let tinPts = 0, tinFaces = 0;
@@ -228,13 +236,14 @@ const Read = {
       surfPts.push(ps); faces.push(fs);
     }
     const TIN_MAX = 300000;
-    const drawTin = tinPts > 0 && tinPts <= TIN_MAX;
-    if (tinPts > TIN_MAX) notes.push('面の点が多い (' + tinPts.toLocaleString() + ' 点) ので、面の三角形は描いていません');
+    // 【変更 0.506】点が多いときは辺の線だけを省く。0.503 までは面そのものを描かず、20 MB より小さい文書 (流し読みに回らない) で 30 万点を超えると面が消えた
+    const drawTin = tinPts > 0 && tinPts <= TIN_MAX, hasTin = tinPts > 0;
+    if (tinPts > TIN_MAX) notes.push('面の点が多い (' + tinPts.toLocaleString() + ' 点) ので、面の三角形の辺は描いていません');
     // 範囲と原点 (大きな座標でも描きがずれないよう、原点を引いて描く)
     let box: Box | null = null;
     for (const a of aligns) for (const p of a.plan) box = grow(box, p[0], p[1]);
     for (const g of cg) box = grow(box, g.p[0], g.p[1]);
-    if (drawTin) for (const ps of surfPts) for (const q of ps) box = grow(box, q.p[0], q.p[1]);
+    if (hasTin) for (const ps of surfPts) for (const q of ps) box = grow(box, q.p[0], q.p[1]);
     if (extra) { box = grow(box, extra.x0, extra.y0); box = grow(box, extra.x1, extra.y1); }
     const org: P2 = box ? [box.x0, box.y0] : [0, 0];
     let tin = '';
@@ -264,7 +273,7 @@ const Read = {
     // 小さな面は、ここで WebGL 用の頂点・三角形にもする (大きな面は流し読みで作る)。高さは最低を 0 にする
     const gl: GlTin[] = [];
     let zBase = 0, glZ: [number, number] = [0, 1];
-    if (drawTin) {
+    if (hasTin) {
       let zmin = Infinity, zmax = -Infinity;
       for (const ps of surfPts) for (const q of ps) { if (q.z < zmin) zmin = q.z; if (q.z > zmax) zmax = q.z; }
       zBase = zmin;
@@ -282,10 +291,11 @@ const Read = {
         if (idx.length) gl.push({ pos, idx: Uint32Array.from(idx), zmin: 0, zmax: glZ[1], nPts: ps.length, nTri: idx.length / 3 });
       });
     } else {          // 面が無いときの高さの基準は、座標点と縦断の計画の最低
-      const zs: number[] = [];
-      for (const c of cg) if (c.z !== null) zs.push(c.z);
-      for (const a of aligns) for (const pf of a.profs) if (!pf.ground) for (const q of pf.pts) zs.push(q[1]);
-      if (zs.length) zBase = Math.min(...zs);
+      // 【修正 0.506】Math.min(...配列) は要素が十数万を超えると呼び出しの上限を超えて止まる
+      let lo = Infinity;
+      for (const c of cg) if (c.z !== null && c.z < lo) lo = c.z;
+      for (const a of aligns) for (const pf of a.profs) if (!pf.ground) for (const q of pf.pts) if (q[1] < lo) lo = q[1];
+      if (isFinite(lo)) zBase = lo;
     }
     const cse = all(doc, 'CoordinateSystem')[0];
     const cs = Jpr.info({
@@ -327,7 +337,7 @@ class Stage {
     svg.addEventListener('wheel', ev => {
       ev.preventDefault();
       const r = svg.getBoundingClientRect();
-      this.zoomAt(ev.clientX - r.left, ev.clientY - r.top, ev.deltaY < 0 ? 1.2 : 1 / 1.2);
+      this.zoomAt(ev.clientX - r.left, ev.clientY - r.top, WheelZoomDir.isZoomIn(ev.deltaY) ? 1.2 : 1 / 1.2);   // 【変更 0.506】ホイールの向きの設定に従う
     }, { passive: false });
     svg.addEventListener('pointerdown', ev => {
       svg.setPointerCapture(ev.pointerId);
@@ -377,14 +387,14 @@ class Stage {
     this.measure();
     if (!b) { this.cx = 0; this.cy = 0; this.k = 1; this.apply(); return; }
     const bw = Math.max(b.x1 - b.x0, 1e-6), bh = Math.max(b.y1 - b.y0, 1e-6);
-    this.k = Math.max(1e-9, Math.min((this.W - pad * 2) / bw, (this.H - pad * 2) / bh));
+    this.k = Math.min(K_MAX, Math.max(K_MIN, Math.min((this.W - pad * 2) / bw, (this.H - pad * 2) / bh)));
     this.cx = (b.x0 + b.x1) / 2;
     this.cy = (b.y0 + b.y1) / 2;
     this.apply();
   }
   zoomAt(px: number, py: number, f: number) {
     const [wx, wy] = this.toWorld(px, py);
-    this.k = Math.max(1e-9, this.k * f);
+    this.k = Math.min(K_MAX, Math.max(K_MIN, this.k * f));
     this.cx = wx - (px - this.W / 2) / this.k;
     this.cy = wy - (py - this.H / 2) / this.k;
     this.apply();
@@ -422,7 +432,6 @@ class Chunks<T extends Float64Array | Uint32Array> {
   get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
 }
 interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number }
-const BIG_BYTES = 20 * 1024 * 1024;
 
 const Large = {
   async scan(file: File, alive: () => boolean, progress: (frac: number, info: string) => void): Promise<{ rest: string; tins: RawTin[]; box: Box | null; zmin: number; zmax: number } | null> {
@@ -443,14 +452,15 @@ const Large = {
         const a = m[2].trim().split(/\s+/);
         const north = parseFloat(a[0]), east = parseFloat(a[1]), z = parseFloat(a[2]);
         if (!fin(north) || !fin(east)) continue;
-        const k = m[1].indexOf('id="');
-        const id = k >= 0 ? m[1].slice(k + 4, m[1].indexOf('"', k + 4)) : String(t.n + 1);
+        // 【変更 0.506】単一引用符の属性と、uuid="…" のように id で終わる別の属性を見分ける
+        const im = /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(m[1]);
+        const id = im ? (im[1] ?? im[2]) : String(t.n + 1);
         if (!t.ids && id !== String(t.n + 1)) {          // 番号が 1, 2, 3 … と並ばないときは、番号の表を作る
           t.ids = new Map();
           for (let i = 1; i <= t.n; i++) t.ids.set(String(i), i - 1);
         }
         if (t.ids) t.ids.set(id, t.n);
-        t.pts.push(east); t.pts.push(north); t.pts.push(fin(z) ? z : 0);
+        t.pts.push(east); t.pts.push(north); t.pts.push(fin(z) ? z : NaN);   // 【変更 0.506】高さの無い点は NaN (toGl で最低の高さにする)
         t.n++;
         box = grow(box, east, north);
         if (fin(z)) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
@@ -460,7 +470,7 @@ const Large = {
       reF.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = reF.exec(part))) {
-        if (m[1] && /\bi="1"/.test(m[1])) continue;     // 見えない三角形
+        if (m[1] && /\bi\s*=\s*["']1["']/.test(m[1])) continue;     // 見えない三角形
         const a = m[2].trim().split(/\s+/);
         if (a.length < 3) continue;
         let i0: number, i1: number, i2: number;
@@ -502,7 +512,7 @@ const Large = {
       if (first) {          // 先頭の宣言の文字コード (Shift_JIS など) に合わせる
         first = false;
         const head = new TextDecoder('latin1').decode(value.subarray(0, 300));
-        const e = /encoding="([^"]+)"/i.exec(head);
+        const e = /encoding\s*=\s*["']([^"']+)["']/i.exec(head);   // 【変更 0.506】単一引用符の宣言も
         if (e) { try { dec = new TextDecoder(e[1]); } catch (err) { /* 知らない名前は UTF-8 のまま */ } }
       }
       read += value.length;
@@ -519,6 +529,8 @@ const Large = {
     buf += dec.decode();
     run();
     rest += buf;
+    // 【修正 0.506】高さの無い面 (2 次元の TIN) では zmin が Infinity のままで、頂点の高さも色も無限大になり何も描けなかった
+    if (!isFinite(zmin)) { zmin = 0; zmax = 0; }
     return { rest, tins, box, zmin, zmax };
   },
   // 原点 org を引いた Float32 の頂点 (東, -北, 高さ-最低) と三角形の番号にする
@@ -527,7 +539,7 @@ const Large = {
     const pos = new Float32Array(t.n * 3);
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < t.n; i++) {
-      const z = t.pts.get(i * 3 + 2) - zmin;
+      const raw = t.pts.get(i * 3 + 2), z = raw === raw ? raw - zmin : 0;
       pos[i * 3] = t.pts.get(i * 3) - org[0];
       pos[i * 3 + 1] = -(t.pts.get(i * 3 + 1) - org[1]);
       pos[i * 3 + 2] = z;
@@ -589,7 +601,15 @@ export const LandXmlDraw = {
       LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。');
       return [];
     }
-    return LandXmlDraw.finish(host, Read.model(doc));
+    // 【修正 0.506】読み取りや図の組み立てが投げても、理由を出す (0.503 までは TextView まで例外が抜け、帯も図も出ないままになった)
+    try {
+      return LandXmlDraw.finish(host, Read.model(doc));
+    } catch (e) {
+      LandXmlDraw.stopStage();
+      host.textContent = '';
+      LandXmlDraw.message(host, '図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      return [];
+    }
   },
   // 小さな文書も大きな文書も、読み取った後は同じ
   finish(host: HTMLElement, m: Model): string[] {
@@ -610,7 +630,8 @@ export const LandXmlDraw = {
   mapo: null as MapOverlay | null,
   vex3: 1.5,    // 3D の縦の倍率
   // 【追加 0.482】大きなファイル (面の点・三角形が数百万): 流し読みして、面は WebGL で描く
-  async showLarge(host: HTMLElement, file: File): Promise<void> {
+  // 【変更 0.506】onNotes: 読み終えてから分かった知らせ (描かなかった三角形の数など) を帯へ渡す。0.503 までは捨てていた
+  async showLarge(host: HTMLElement, file: File, onNotes?: (notes: string[]) => void): Promise<void> {
     LandXmlDraw.dispose();
     const my = ++LandXmlDraw.gen;
     host.textContent = '';
@@ -652,7 +673,8 @@ export const LandXmlDraw = {
       m.sum = rows;
       host.textContent = '';
       host.classList.add('md-map');
-      LandXmlDraw.finish(host, m);
+      const notes = LandXmlDraw.finish(host, m);
+      if (notes.length && onNotes) onNotes(notes);
     } catch (e) {
       if (!alive()) return;
       host.textContent = '';
@@ -669,6 +691,10 @@ export const LandXmlDraw = {
   build() {
     const host = LandXmlDraw.host, m = LandXmlDraw.model;
     if (!host || !m) return;
+    // 【追加 0.506】作り直しでボタンや欄が消えても、押していた部品へフォーカスを戻す (キーで続けて送れるように)
+    const foEl = document.activeElement as HTMLElement | null;
+    const foTitle = foEl && host.contains(foEl) && foEl.closest('.ld-bar') ? foEl.title : '';
+    LandXmlDraw.fitBox = null;
     LandXmlDraw.stopStage();
     host.textContent = '';
     host.classList.add('md-map');
@@ -709,10 +735,13 @@ export const LandXmlDraw = {
       return s;
     };
     const withProf = m.aligns.map((a, i) => ({ a, i })).filter(x => LandXmlDraw.tab !== 'prof' && LandXmlDraw.tab !== 'sect' || (LandXmlDraw.tab === 'prof' ? x.a.profs.length : x.a.sects.length));
+    // 【修正 0.506】今の線形に縦断 (横断) が無ければ、ある線形へ移す。0.503 までは線形が 2 本以上あると移らず、図が空のままだった
+    if (withProf.length && !withProf.some(x => x.i === LandXmlDraw.alignAt) && (LandXmlDraw.tab === 'prof' || LandXmlDraw.tab === 'sect')) {
+      LandXmlDraw.alignAt = withProf[0].i;
+      LandXmlDraw.sectAt = 0;
+    }
     if (withProf.length > 1 && LandXmlDraw.tab !== 'd3' && LandXmlDraw.tab !== 'map') {
       bar.appendChild(sel(withProf.map(x => [String(x.i), x.a.name]), String(LandXmlDraw.alignAt), v => { LandXmlDraw.alignAt = Number(v); LandXmlDraw.sectAt = 0; LandXmlDraw.build(); }, '線形'));
-    } else if (withProf.length === 1 && LandXmlDraw.alignAt !== withProf[0].i && (LandXmlDraw.tab === 'prof' || LandXmlDraw.tab === 'sect')) {
-      LandXmlDraw.alignAt = withProf[0].i;
     }
     const al = m.aligns[LandXmlDraw.alignAt];
     if (LandXmlDraw.tab === 'prof') {
@@ -739,9 +768,11 @@ export const LandXmlDraw = {
       const ss = al.sects.filter(s => s.surfs.length);
       bar.appendChild(sel([1, 2, 5].map(v => [String(v), '縦 ×' + v] as [string, string]), String(LandXmlDraw.vexS), v => { LandXmlDraw.vexS = Number(v); LandXmlDraw.build(); }, '縦の倍率'));
       if (LandXmlDraw.sectAt >= ss.length) LandXmlDraw.sectAt = 0;
-      const go = (d: number) => { LandXmlDraw.sectAt = (LandXmlDraw.sectAt + d + ss.length) % ss.length; LandXmlDraw.build(); };
+      // 【変更 0.506】測点を送っても、拡大した位置を保つ (同じ位置で見比べるため。0.503 までは送るたびに全体へ戻った)
+      const keep = () => { const s = LandXmlDraw.stage; LandXmlDraw.keepView = s ? { cx: s.cx, cy: s.cy, k: s.k } : null; };
+      const go = (d: number) => { keep(); LandXmlDraw.sectAt = (LandXmlDraw.sectAt + d + ss.length) % ss.length; LandXmlDraw.build(); };
       bar.appendChild(btn('◀', '前の測点', () => go(-1)));
-      bar.appendChild(sel(ss.slice(0, 5000).map((s, i) => [String(i), (s.name || '測点') + ' (' + fmt(s.sta, 3) + ' m)']), String(LandXmlDraw.sectAt), v => { LandXmlDraw.sectAt = Number(v); LandXmlDraw.build(); }, '測点'));
+      bar.appendChild(sel(ss.slice(0, 5000).map((s, i) => [String(i), (s.name || '測点') + ' (' + fmt(s.sta, 3) + ' m)']), String(LandXmlDraw.sectAt), v => { keep(); LandXmlDraw.sectAt = Number(v); LandXmlDraw.build(); }, '測点'));
       bar.appendChild(btn('▶', '次の測点', () => go(1)));
     }
     bar.appendChild(btn('全体', '全体が入るように合わせる (0)', () => LandXmlDraw.fit()));
@@ -751,6 +782,7 @@ export const LandXmlDraw = {
     const view = document.createElement('div');
     view.className = 'gm-map ld-view';
     host.append(bar, view);
+    if (foTitle) { const f = Array.from(bar.children).find(c => (c as HTMLElement).title === foTitle) as HTMLElement | undefined; if (f) f.focus({ preventScroll: true }); }
     if (LandXmlDraw.tab === 'd3') { LandXmlDraw.show3d(m, view, info); return; }
     if (LandXmlDraw.tab === 'map') { LandXmlDraw.showMap(m, view, info); return; }
     const st = new Stage(view, info);
@@ -758,10 +790,14 @@ export const LandXmlDraw = {
     if (LandXmlDraw.tab === 'plan') LandXmlDraw.drawPlan(m, st, info);
     else if (LandXmlDraw.tab === 'prof' && al) LandXmlDraw.drawProfile(al, st, info);
     else if (LandXmlDraw.tab === 'sect' && al) LandXmlDraw.drawSection(al, st, info, host);
+    const kv = LandXmlDraw.keepView;
+    LandXmlDraw.keepView = null;
+    if (kv) { st.cx = kv.cx; st.cy = kv.cy; st.k = kv.k; st.apply(); return; }
     LandXmlDraw.fit();
     requestAnimationFrame(() => { if (LandXmlDraw.stage === st) { st.measure(); LandXmlDraw.fit(); } });   // 組んだ直後は大きさが決まっていないことがあるため、もう 1 度合わせる
   },
   fitBox: null as Box | null,
+  keepView: null as { cx: number; cy: number; k: number } | null,
   mapBase: 'std' as 'std' | 'photo',
   mapAlpha: 0.6,
   fit() {
@@ -787,13 +823,15 @@ export const LandXmlDraw = {
       let z: number[] | null = null;
       if (pf && pf.pts.length) {
         const pts = pf.pts.slice().sort((p, q) => p[0] - q[0]);
+        // 【変更 0.506】測点は増える一方なので、探す位置を前へ進めるだけにする (線の点 × 縦断の点の 2 乗にしない)
+        let k = 1;
         z = a.plan.map((_, i) => {
           const sta = a.staStart + a.cum[i];
           if (sta <= pts[0][0]) return pts[0][1];
-          for (let k = 1; k < pts.length; k++) {
-            if (sta <= pts[k][0]) { const t = (sta - pts[k - 1][0]) / ((pts[k][0] - pts[k - 1][0]) || 1); return pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t; }
-          }
-          return pts[pts.length - 1][1];
+          while (k < pts.length && sta > pts[k][0]) k++;
+          if (k >= pts.length) return pts[pts.length - 1][1];
+          const t = (sta - pts[k - 1][0]) / ((pts[k][0] - pts[k - 1][0]) || 1);
+          return pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t;
         });
         for (const v of z) { z0 = Math.min(z0, v - m.zBase); z1 = Math.max(z1, v - m.zBase); }
       }
@@ -855,13 +893,18 @@ export const LandXmlDraw = {
     const v = st.view();
     const sx = niceStep(110 / st.k), sz = niceStep(60 / st.k / vex);
     const fs = 11 / st.k, g = st.axes;
+    // 【修正 0.506】足していく形だと、間隔が座標の桁に埋もれたとき (測点 1e18 の点 1 つ、とても大きな拡大) に値が増えず、ループが終わらなかった
     const x0 = Math.ceil(v.x0 / sx) * sx;
-    for (let x = x0; x <= v.x1; x += sx) {
+    for (let i = 0; i < GRID_MAX; i++) {
+      const x = x0 + i * sx;
+      if (!(x <= v.x1)) break;
       el('line', { class: 'ld-grid', x1: x, x2: x, y1: v.y0, y2: v.y1 }, g);
       el('text', { class: 'ld-lab', x: x + 3 / st.k, y: v.y1 - 4 / st.k, 'font-size': fs }, g, xl(x));
     }
     const z0 = Math.ceil(-v.y1 / vex / sz) * sz, z1 = -v.y0 / vex;
-    for (let z = z0; z <= z1; z += sz) {
+    for (let i = 0; i < GRID_MAX; i++) {
+      const z = z0 + i * sz;
+      if (!(z <= z1)) break;
       const y = -z * vex;
       el('line', { class: 'ld-grid', x1: v.x0, x2: v.x1, y1: y, y2: y }, g);
       el('text', { class: 'ld-lab', x: v.x0 + 4 / st.k, y: y - 3 / st.k, 'font-size': fs }, g, zl(z));
@@ -918,7 +961,13 @@ export const LandXmlDraw = {
       st.scaled.push(k => { nm.setAttribute('x', String(pts[0][0] + 6 / k)); nm.setAttribute('y', String(pts[0][1] - 16 / k)); nm.setAttribute('font-size', String(12 / k)); });
     });
     const showNames = m.cg.length <= 300;
-    for (const c of m.cg) {
+    // 【修正 0.506】座標点が多いときは 1 本の path にする。0.503 までは点ごとに部品を作り、拡大縮小のたびに全部を書き換えたので、十万点で固まった
+    if (m.cg.length > CG_DOTS) {
+      const parts: string[] = [];
+      for (const c of m.cg) { const [x, y] = W(c.p); parts.push('M' + x.toFixed(2) + ' ' + y.toFixed(2) + 'h0'); }
+      el('path', { class: 'ld-pts', d: parts.join('') }, g);
+    }
+    if (m.cg.length <= CG_DOTS) for (const c of m.cg) {
       const [x, y] = W(c.p);
       const dot = el('circle', { class: 'ld-pt', cx: x, cy: y }, g);
       const lab = showNames && c.name ? el('text', { class: 'ld-lab', x, y }, g, c.name + (c.z !== null ? ' ' + fmt(c.z, 3) : '')) : null;

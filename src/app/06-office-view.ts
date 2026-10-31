@@ -112,8 +112,9 @@ const OfficeView_ = {
     const legacy = !sn.zip ? OoxmlLib.legacyKind(fileOf(fileData).name, buf) : null;
     const libKind = sn.kind || (legacy ? ({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy] : null);
     if (libKind) {
-      OfficeView.infoCache.set(fileOf(fileData), { format: libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
-        info: sn.info, sheets: sn.sheets, pages: 0, lib: true });
+      // 【修正 0.506】古い形式は、形式の名前と文書のプロパティを元の形式のものにする (0.485 〜 0.503 は .doc が「Word 文書 (Office Open XML)」と出て、表題・作成者も消えた)
+      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
+        info: legacy ? OfficeCore.oleProps(buf) : sn.info, sheets: sn.sheets, pages: 0, lib: true });
       // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
       // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
       let abandoned = false;

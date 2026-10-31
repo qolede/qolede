@@ -760,6 +760,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
         bmp = null;
         if (legacy === 'ppt') { toIcon(); return; }
       }
+      if (!bmp && stale()) return;   // 【修正 0.506】古くなって作らなかった分を、内蔵の読み取りでもう一度作らない
     }
     // 【追加 0.182】古い形式 (xls・doc) と、ライブラリが無いときの xlsx・docx は内蔵の読み取りで
     if (!bmp && (!isNew || OfficeThumb.libMissing)) {

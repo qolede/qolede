@@ -312,7 +312,7 @@ export function readDoc(cfb: Cfb): DocModel {
   if (!sects.length) sects.push({ cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null });
 
   // ---- 段落と文字の組み立て ----
-  const mainLen = ccp(0);
+  const mainLen = Math.min(ccp(0), allText.length);   // 【修正 0.506】FIB の値を本文の文字数で抑える (細工した値で 21 億回まわった)
   const props = (cp: number) => {
     const fc = fcOf(cp);
     const pr = runAt(papx, fc);
@@ -411,11 +411,14 @@ export function readDoc(cfb: Cfb): DocModel {
   if (ccp(1) > 0 && ftnTxt.lcb >= 8) {
     const n = Math.floor(ftnTxt.lcb / 4) - 1;
     const base = mainLen;
-    for (let i = 0; i < n; i++) {
-      const a = tdv.getUint32(ftnTxt.fc + i * 4, true), b = tdv.getUint32(ftnTxt.fc + (i + 1) * 4, true);
-      const t = allText.slice(base + a, base + b).replace(/^\x02/, '');
-      notes.push(plain(t).filter(x => x.trim()).join('\n'));
-    }
+    // 【修正 0.506】脚注の表が表の流れの外を指していても、本文は開く (脚注だけを諦める)
+    try {
+      for (let i = 0; i < n; i++) {
+        const a = tdv.getUint32(ftnTxt.fc + i * 4, true), b = tdv.getUint32(ftnTxt.fc + (i + 1) * 4, true);
+        const t = allText.slice(base + a, base + b).replace(/^\x02/, '');
+        notes.push(plain(t).filter(x => x.trim()).join('\n'));
+      }
+    } catch (e) { console.warn('doc の脚注:', e); }
   }
   let txbx: string[] = [];
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);

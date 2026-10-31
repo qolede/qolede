@@ -1127,7 +1127,8 @@ const PrintUI_ = {
     const count = (rows: AuthRow[]) => {
       const c: Record<string, number> = {};
       STAT.forEach(k => { c[k] = 0; });
-      rows.forEach(x => { const st = x.r ? x.r.status : 'error'; c[STAT.includes(st) ? st : 'error']++; });
+      c.wait = 0;   // 【修正 0.506】まだ調べていない写真は「読めません」に数えない (ブラウザーのメニューからの印刷は、調べ終わる前にも来る)
+      rows.forEach(x => { if (!x.r) { c.wait++; return; } const st = x.r.status; c[STAT.includes(st) ? st : 'error']++; });
       return c;
     };
     const photos = all.filter(x => x.sec < 2), refs = all.filter(x => x.sec === 2), others = all.filter(x => x.sec === 3);
@@ -1163,6 +1164,7 @@ const PrintUI_ = {
     line(ct, 'NG(撮影日時)', c['ng-date'], '撮影日時が一致しない', c['ng-date'] ? 'c-bad' : '');
     if (c.partial) line(ct, '一部未照合', c.partial, 'レイヤー化写真の一部の画像だけ照合できた', 'c-part');
     line(ct, '対象外', c.none, 'J-COMSIA 方式の信憑性確認・改ざん検知値が無い');
+    if (c.wait) line(ct, '未確認', c.wait, '印刷の時点でまだ調べ終わっていない (この結果は途中までのもの)', 'c-bad');
     if (c.error) line(ct, '読めません', c.error, 'ファイルが壊れているなどで読めない');
     cover.appendChild(ct);
     if (refs.length || others.length) {

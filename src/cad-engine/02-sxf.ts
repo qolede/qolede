@@ -371,7 +371,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         entities.push(entityMap[idStr]);
       }
     }
-    entities.push(...extraEntities);
+    for (const e of extraEntities) entities.push(e);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
     // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
     const locatedBlockNames = new Set<string>();
     for (const loc of sfigLocates) {
@@ -452,7 +452,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           continue; // 用紙から大きく外れる → 座標系が違う可能性が高いので取り込まない
         }
       }
-      entities.push(...ents);
+      for (const e of ents) entities.push(e);   // 【修正 0.506】
     }
   }
   // -------------------------------------------------------------------------------------------------

@@ -389,7 +389,9 @@ async function inflate(u8: Uint8Array, limit: number) {
     w.write(u8 as Uint8Array<ArrayBuffer>).catch(function () {}); w.close().catch(function () {});
     var chunks = [], r = ds.readable.getReader(), len = 0;
     for (;;) {
-      var s = await r.read();
+      // 【修正 0.506】途中で切れたストリームは、読めた分を返す (LZW・PackBits と同じ。0.503 まではページ全体が失敗した)
+      var s;
+      try { s = await r.read(); } catch (e) { if (len > 0) break; throw e; }
       if (s.done) break;
       chunks.push(s.value); len += s.value.length;
       if (len >= limit) { try { await r.cancel(); } catch (e) {} break; }
@@ -641,6 +643,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
     var jAcross = jTiled ? Math.ceil(width / jTileW) : 1;
     var jTables = tags[347];
     var out = new Uint8Array(width * height * 4);
+    var jDone = 0, jErr: unknown = null;   // 【追加 0.506】展開できたブロックの数と、最後の失敗
     for (var jb = 0; jb < jOffs.length; jb++) {
       var jso = jOffs[jb], jsc = (jCnts.length > jb) ? jCnts[jb] : (u8all.length - jso);
       if (jso >= u8all.length) continue;
@@ -657,8 +660,14 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       } else {
         jbuf = strip.slice();
       }
-      var px = await blobToRgbaRaw(new Blob([jbuf], { type: 'image/jpeg' }));
+      // 【修正 0.506】JPEG が名乗る寸法を先に確かめる (メモリーの判定はタグの寸法で済んでいるので、ここで大きく確保させない)
+      var jSize = jpegSize(jbuf);
+      if (jSize && jSize.w * jSize.h > Math.max(width * height, jBlockW * jBlockH) * 4) { jErr = new Error('JPEG の寸法 (' + jSize.w + '×' + jSize.h + ') が TIFF の寸法と合いません。'); continue; }
+      // 【修正 0.506】壊れたブロックは飛ばして残りを描く。全部だめなときだけ失敗にする
+      var px;
+      try { px = await blobToRgbaRaw(new Blob([jbuf], { type: 'image/jpeg' })); } catch (e) { jErr = e; continue; }
       if (!px) continue;
+      jDone++;
       var bx0 = (jb % jAcross) * jBlockW;
       var by0 = ((jb / jAcross) | 0) * jBlockH;
       for (var yy = 0; yy < px.height; yy++) {
@@ -673,6 +682,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
         }
       }
     }
+    if (!jDone && jErr) throw jErr;
     return { width: width, height: height, rgba: out, pageCount: pages.length, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) };
   }
 
@@ -862,6 +872,21 @@ function pageInfo(tags: TiffTags, comp: number, photometric: number, bps: number
   };
 }
 
+// 【追加 0.506】JPEG が名乗る寸法 (SOF) を読む。見つからなければ null
+function jpegSize(u8: Uint8Array) {
+  var i = 2;
+  while (i + 9 < u8.length) {
+    if (u8[i] !== 0xFF) { i++; continue; }
+    var m = u8[i + 1];
+    if (m === 0xFF) { i++; continue; }
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: (u8[i + 5] << 8) | u8[i + 6], w: (u8[i + 7] << 8) | u8[i + 8] };
+    if (m === 0xDA || m === 0xD9) return null;
+    if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01) { i += 2; continue; }
+    i += 2 + ((u8[i + 2] << 8) | u8[i + 3]);
+  }
+  return null;
+}
+
 // JPEG 圧縮された TIFF を、ブラウザのデコーダに任せて RGBA 画素へ展開する。
 // JPEG デコーダを自前で書くのは割に合わないので、Blob にして
 // createImageBitmap へ渡す。ここはワーカーの中で DOM の canvas が
@@ -900,5 +925,5 @@ export const TiffDecoder = {
   decode: decode,
   pageCount: function (buffer: ArrayBuffer) { return listPages(buffer).length; },
   // テスト用に内部関数も公開する
-  _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits }
+  _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize }
 };

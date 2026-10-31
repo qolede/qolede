@@ -128,7 +128,8 @@ export const GeoMap = {
     const pts = (el: Element, dimHint?: number): Pos[] => {
       const srs = srsOf(el);
       if (/(66[6-8]\d|24[4-6]\d|JGD2011\s*\/\s*Japan Plane|平面直角)/.test(srs) && !/6668/.test(srs)) { plane = true; return []; }
-      const dim = Number(el.getAttribute('srsDimension') || (el.closest('[srsDimension]') || el).getAttribute('srsDimension')) || dimHint || 2;
+      const dim0 = Number(el.getAttribute('srsDimension') || (el.closest('[srsDimension]') || el).getAttribute('srsDimension')) || dimHint || 2;
+      const dim = dim0 >= 2 && dim0 <= 4 && Number.isInteger(dim0) ? dim0 : 2;   // 【修正 0.506】負の値 (srsDimension="-1") で下のループが終わらなかった
       let raw: number[] = [];
       const pl = localOf(el) === 'posList' || localOf(el) === 'pos' || localOf(el) === 'coordinates' ? el : null;
       if (pl) raw = nums(pl);
@@ -193,6 +194,9 @@ export const GeoMap = {
     let bad = 0;
     const fix = (g: Geom | null): Geom | null => {
       if (!g) return null;
+      // 【修正 0.506】座標の無い図形 (GeoJSON の書き誤り) を飛ばす。0.503 までは例外になり、地図も理由も出なかった
+      if ((g.type === 'Point' || g.type === 'LineString' || g.type === 'Polygon') && !Array.isArray(g.coordinates)) { bad++; return null; }
+      if (g.type === 'GeometryCollection' && !Array.isArray(g.geometries)) return null;
       if (g.type === 'Point') { if (okLonLat(g.coordinates)) return g; bad++; return null; }
       if (g.type === 'LineString') { const p = g.coordinates.filter(okLonLat); bad += g.coordinates.length - p.length; return p.length ? { type: 'LineString', coordinates: p } : null; }
       if (g.type === 'Polygon') { const r = g.coordinates.map(x => x.filter(okLonLat)).filter(x => x.length >= 3); return r.length ? { type: 'Polygon', coordinates: r } : null; }
@@ -268,7 +272,9 @@ export const GeoMap = {
     // 面・線・点の順に重ねる (点が面の下に隠れて押せなくなるため)
     const rank = (f: Feat) => { const t = f.geometry ? f.geometry.type : ''; return t === 'Point' ? 2 : (t === 'LineString' ? 1 : 0); };
     feats.sort((a, b) => rank(a) - rank(b));
-    const layer = L.geoJSON(feats as any, {
+    // 【修正 0.506】Leaflet が断る図形 (知らない種類・Multi… の座標の誤り) でも、作りかけの地図を残さず理由を出す
+    let layer: L.GeoJSON;
+    try { layer = L.geoJSON(feats as any, {
       style: () => ({ color: '#e8590c', weight: 3, opacity: 0.9, fillOpacity: 0.25 }),
       pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 7, color: '#7a2900', weight: 2, fillColor: '#ff7a1a', fillOpacity: 0.95 }),
       onEachFeature: (f, ly) => {
@@ -277,7 +283,14 @@ export const GeoMap = {
         if (!keys.length) return;
         ly.bindPopup(() => GeoMap.popup(pr), { maxWidth: 360, maxHeight: 320 });
       }
-    }).addTo(map);
+    }).addTo(map); } catch (e) {
+      try { map.remove(); } catch (x) {}
+      GeoMap.map = null;
+      GeoMap.count = 0;
+      host.textContent = '';
+      GeoMap.message(host, '地図にできません', '図形を読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      return [];
+    }
     GeoMap.bounds = layer.getBounds();
     GeoMap.fit();
     GeoMap.ro = new ResizeObserver(() => { if (GeoMap.map) GeoMap.map.invalidateSize(); });

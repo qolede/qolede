@@ -191,7 +191,7 @@ const docxFlow = {
       else if (['sdt', 'customXml', 'AlternateContent', 'ins'].includes(n.localName)) {
         const tmp: Element[] = [];
         this.flatten(n.localName === 'sdt' ? kid(n, 'sdtContent') : (n.localName === 'AlternateContent' ? (kid(n, 'Choice') || kid(n, 'Fallback')) : n), tmp);
-        blocks.push(...tmp);
+        for (const b of tmp) blocks.push(b);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
       }
     }
     for (const b of blocks) {

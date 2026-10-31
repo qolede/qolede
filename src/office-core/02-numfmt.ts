@@ -439,7 +439,12 @@ export const NumFmt = (() => {
     const T = sec.toks;
     // 【修正 0.209】秒の小数を出さないときは、先に秒へ丸めてから日付に分ける。0.208 は日付を決めたあとで
     // 秒を丸めていたので、0 時の直前が「同じ日の 24:00:00」になっていた。
-    const p = parts(T.some(t => t.t === 'fs') ? v : Math.round(v * 86400) / 86400, date1904);
+    // 【修正 0.506】秒の小数を出すときも、出す桁へ先に丸める (mm:ss.0 が切り捨てになっていた)。経過時間 ([h] など) も丸めた後の値から作る
+    // (1:59:59.6 を [h]:mm:ss にすると、時は切り捨て・分と秒は繰り上がりで 1:00:00 になっていた)
+    const fsT = T.find(t => t.t === 'fs');
+    const rk = Math.pow(10, fsT ? Math.min(3, fsT.n || 1) : 0);
+    const vr = Math.round(v * 86400 * rk) / rk / 86400;
+    const p = parts(vr, date1904);
     const ampm = sec.hasAmpm;
     let out = '';
     const pad = (n: number, k: number) => String(n).padStart(k, '0');
@@ -450,7 +455,7 @@ export const NumFmt = (() => {
       S += 1;
       if (S === 60) { S = 0; M += 1; if (M === 60) { M = 0; H += 1; } }
     }
-    const total = v * 86400;
+    const total = vr * 86400;
     for (const t of T) {
       switch (t.t) {
         case 'lit': out += t.s; break;

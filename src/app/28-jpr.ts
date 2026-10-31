@@ -92,7 +92,12 @@ export const Jpr = {
   info(attrs: { name?: string | null; desc?: string | null; horizontalDatum?: string | null; horizontalCoordinateSystemName?: string | null; epsgCode?: string | null }): CsInfo {
     const name = attrs.name || '', desc = attrs.desc || '', hcs = attrs.horizontalCoordinateSystemName || '', epsg = (attrs.epsgCode || '').replace(/^EPSG:/i, '').trim();
     const dt = (attrs.horizontalDatum || '').toLowerCase();
-    let datum: CsInfo['datum'] = /jgd|wgs|itrf/.test(dt) || (!dt && !/tokyo/i.test(name)) ? 'jgd' : (/^td$|tokyo|日本測地系/.test(dt) ? 'tokyo' : 'unknown');
+    // 【修正 0.506】測地系の見分け。0.503 までは (1) 測地系の欄が空で名前が Tokyo のとき「分からない」になり、世界測地系として数百 m ずらして重ねた
+    // (2) 日本測地系 2000・2011 (JGD の日本語の名前) を旧日本測地系と取り違えて断った (3) 説明 (desc) を見なかった
+    const JGD = /jgd|wgs|itrf|世界測地系|日本測地系\s*20(00|11)/i, TOKYO = /tokyo|旧日本測地系|日本測地系/i;
+    const others = name + ' ' + desc + ' ' + hcs;
+    let datum: CsInfo['datum'] = dt ? (JGD.test(dt) ? 'jgd' : /^td$/.test(dt) || TOKYO.test(dt) ? 'tokyo' : 'unknown')
+      : (!JGD.test(others) && TOKYO.test(others) ? 'tokyo' : 'jgd');
     let zone: number | null = null;
     const e = Number(epsg);
     if (e >= 6669 && e <= 6687) zone = e - 6668;
@@ -100,11 +105,14 @@ export const Jpr = {
     else if (e >= 30161 && e <= 30179) { zone = e - 30160; datum = 'tokyo'; }
     const fromRoman = (r: string) => { const i = ROMAN.indexOf(r.toUpperCase()); return i >= 0 ? i + 1 : null; };
     if (zone === null) {
-      let m = /Plane Rectangular(?: CS)?\s+(?:Zone\s+)?([IVX]+|\d+)\b/i.exec(name);
-      if (m) zone = /^\d+$/.test(m[1]) ? Number(m[1]) : fromRoman(m[1]);
-      if (zone === null && (m = /第\s*(\d+)\s*系/.exec(name + ' ' + desc))) zone = Number(m[1]);
-      if (zone === null && (m = /平面直角座標系?\s*([IVX]+)\s*系?/.exec(name + ' ' + desc))) zone = fromRoman(m[1]);
-      if (zone === null && (m = /^\s*(\d{1,2})\s*(?:\(\s*[XY]\s*,\s*[XY]\s*\))?\s*$/.exec(hcs))) zone = Number(m[1]);
+      // 【変更 0.506】名前・説明・系の名前のどれに書いてあっても読む。全角 (第９系・Ⅸ) と「第 9 座標系」「IX(X,Y)」も
+      const num = (t: string) => (/^\d+$/.test(t) ? Number(t) : fromRoman(t));
+      const txt = (name + ' ' + desc + ' ' + hcs).normalize('NFKC');
+      let m = /Plane Rectangular(?: CS)?\s+(?:Zone\s+)?([IVX]+|\d+)\b/i.exec(txt);
+      if (m) zone = num(m[1]);
+      if (zone === null && (m = /第\s*(\d+|[IVX]+)\s*(?:座標)?系/.exec(txt))) zone = num(m[1]);
+      if (zone === null && (m = /平面直角座標系?\s*([IVX]+)\s*系?/.exec(txt))) zone = fromRoman(m[1]);
+      if (zone === null && (m = /^\s*(\d{1,2}|[IVX]+)\s*(?:\(\s*[XY]\s*,\s*[XY]\s*\))?\s*$/.exec(hcs.normalize('NFKC')))) zone = num(m[1]);
     }
     if (zone !== null && (zone < 1 || zone > 19)) zone = null;
     return { zone, datum, text: [name, hcs, attrs.horizontalDatum].filter(Boolean).join(' ・ ') };

@@ -36,6 +36,10 @@ export async function sniff(buf: ArrayBuffer) {
   } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }
   return out;
 }
+// 【追加 0.506】OLE の複合文書 (doc・xls・ppt) の文書のプロパティ。表示用ライブラリの旧形式の読みで開くときの属性の欄に使う。読めなければ null
+export function oleProps(buf: ArrayBuffer): DocProps | null {
+  try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch (e) { return null; }
+}
 export async function open(file: File, buf0?: ArrayBuffer | null) {
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
@@ -318,4 +322,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open, sniff, textTable, parseDelimited, OfficeError, NumFmt };   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open, sniff, oleProps, textTable, parseDelimited, OfficeError, NumFmt };   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
