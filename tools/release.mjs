@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'vite';
 import { currentChangePath, root, srcDir } from './assemble.mjs';
+import { addToManifest, hashLine, manifestLine, sha256Of } from './release-hash.mjs';
 
 const js = fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8');
 const ver = /const APP_VERSION = '0\.(\d+)';/.exec(js)[1];
@@ -50,4 +51,10 @@ if (out.includes(13)) { console.error('CR が含まれている (改行は LF �
 }
 fs.writeFileSync(dest, out, { flag: 'wx' });
 console.log(dest + ' ' + out.length + ' バイト');
+// 【追加 0.565】版の HTML のハッシュを残す。npm run repro で組み立て直して確かめられる
+const hash = sha256Of(out);
+fs.writeFileSync(dest + '.sha256', hashLine(hash, path.basename(dest)), { flag: 'wx' });
+const day = /const APP_UPDATED = '([^']*)';/.exec(js)[1];
+addToManifest(path.join(root, 'docs', 'releases.txt'), manifestLine(ver, hash, out.length, day));
+console.log('sha256 ' + hash);
 console.log('次: 回帰試験 (node tests/regress/run.mjs ...) で前の版と比べ、git commit する');

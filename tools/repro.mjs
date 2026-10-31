@@ -1,0 +1,45 @@
+// 【追加 0.565】再現ビルドの確認。Vite で 2 回組み立て、バイト単位で同じかを確かめる。
+//   npm run repro            (作業ツリーがきれいなときだけ。git の HEAD のソースで組み立てたと言えるように)
+//   npm run repro -- --dirty (直している途中でも走らせる)
+// 版の HTML (../Qolédé0NNN.html) があれば、それとも比べる。版の HTML を作った後でソースを直していなければ同じになる。
+// APP_UPDATED はソースに書いてあるので、組み立て直しても変わらない。揺れがあれば最初に違う位置を出して 1 で終わる。
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { build } from 'vite';
+import { root, srcDir } from './assemble.mjs';
+import { sha256Of } from './release-hash.mjs';
+
+if (!process.argv.includes('--dirty')) {
+  const st = execSync('git status --porcelain', { cwd: root, encoding: 'utf8' }).trim();
+  if (st) { console.error('作業ツリーがきれいではありません (--dirty で走らせられます):\n' + st); process.exit(1); }
+}
+const once = async () => {
+  await build({ root, logLevel: 'warn' });
+  return fs.readFileSync(path.join(root, 'dist', 'index.html'));
+};
+const where = (a, b) => {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
+  return n;
+};
+const show = (label, a, b) => {
+  const i = where(a, b);
+  console.error(`${label}: ${i} バイト目から違う (大きさ ${a.length} / ${b.length})`);
+  console.error('  A: ' + JSON.stringify(a.subarray(Math.max(0, i - 40), i + 60).toString('utf8')));
+  console.error('  B: ' + JSON.stringify(b.subarray(Math.max(0, i - 40), i + 60).toString('utf8')));
+};
+const a = await once(), b = await once();
+let ok = true;
+if (!a.equals(b)) { show('2 回の組み立て', a, b); ok = false; }
+else console.log(`2 回の組み立ては同じ: ${a.length} バイト sha256 ${sha256Of(a)}`);
+
+const ver = /const APP_VERSION = '0\.(\d+)';/.exec(fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8'))[1];
+const rel = path.resolve(root, '..', 'Qolédé' + ver.padStart(4, '0') + '.html');
+if (fs.existsSync(rel)) {
+  const c = fs.readFileSync(rel);
+  if (!a.equals(c)) { show('版の HTML との比較', a, c); ok = false; }
+  else console.log('版の HTML と同じ: ' + path.basename(rel));
+} else console.log('版の HTML はまだありません: ' + path.basename(rel));
+if (!ok) process.exit(1);
+console.log('再現できました');

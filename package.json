@@ -14,6 +14,7 @@
     "check:vite": "vite build && node tools/build.mjs --same dist/index.html",
     "bump": "node tools/bump.mjs",
     "release": "node tools/release.mjs",
+    "repro": "node tools/repro.mjs",
     "typecheck": "node tools/typecheck.mjs",
     "deps": "node tools/deps-check.mjs",
     "verify": "node tools/verify.mjs",
