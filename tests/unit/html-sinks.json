@@ -361,6 +361,12 @@
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.526 から)"
  },
  {
+  "file": "app/37-soil-table.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "土質試験の XML を読むだけ。読んだ値は textContent でしか画面に入れない"
+ },
+ {
   "file": "common/sanitize.ts",
   "match": "new DOMParser().parseFromString('<body><div id=\"__root\">'",
   "method": "parse-only",

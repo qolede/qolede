@@ -102,7 +102,8 @@ export const FileTypeConfig = {
     exts: ['txt', 'text', 'log', 'csv', 'tsv', 'tab', 'md', 'markdown', 'json', 'yaml', 'yml', 'prj',
       'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld',
       // 【追加 0.390】木の形で見る形式 (DataTree)。XML の仲間 (xsl・xsd・kml・gml) と JSON の仲間
-      'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml'],
+      'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml',
+      'ifc'],   // 【追加 0.543】IFC (IfcView)
     icon: '📝'
   }
 };

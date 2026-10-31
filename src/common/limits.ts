@@ -103,6 +103,10 @@ export const PCD_UNPACKED_BYTES = 1_000_000_000;     // 圧縮した PCD を展�
 export const PCD_COMPRESSED_BYTES = 1_000_000_000;   // 圧縮した PCD の本体の大きさ
 export const PCD_LZF_RATIO = 88;                     // LZF で理屈の上ありえる展開の倍率
 export const E57_XML_BYTES = 64 * MB;                // E57 の XML の大きさ
+export const IFC_ENTITIES = 5_000_000;                // IFC で持つ行の数 (形状の行は数えるだけなので含まない)。0.543 から
+export const IFC_YIELD_BYTES = 16 * MB;               // IFC を流し読みするとき、画面に手を離す間隔
+export const IFC_TREE_PAGE = 500;                    // IFC の木に一度に出す子の数
+export const IFC_SEARCH_HITS = 10000;                // IFC の検索で覚えておく当たりの数
 export const POINT_MAP_POINTS = 300000;              // 地図に重ねる点の数
 
 // ---- PDF ----

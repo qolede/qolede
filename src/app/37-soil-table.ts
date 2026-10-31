@@ -1,0 +1,296 @@
+// =================================================================================================
+// 【追加 0.543】土質試験結果一覧表データ (SOILTESTLIST、ST0100〜ST0500) と、データシート交換用データ (A1202_04 など) の表 (SoilTable。TextView の「表」)
+//
+// 地質・土質調査成果電子納品要領の付属資料の XML を、木ではなく表で読めるようにする。
+//   ・一覧表: 試料 1 つを 1 行に。列は実際に値のある項目だけ。繰り返す試験 (せん断・圧密など) は 1 つの欄に改行で重ねる。
+//   ・データシート: 試験の種類が約 70 あり DTD がそれぞれ違うので、種類ごとの列は決めず、要素の並びから組み立てる。
+//     1 つきりの項目は「項目 値」の表、繰り返す要素は 1 行 1 件の表にする。グラフは数えるだけ (描かない)。
+//   ・中身はすべて textContent で入れる (HTML として読まない)。
+// 画面の外の部品を読まない。
+// =================================================================================================
+const kids = (e: Element) => Array.from(e.children);
+const kid = (e: Element | null | undefined, name: string) => (e ? kids(e).find(c => c.localName === name) : undefined) || null;
+const val = (e: Element | null | undefined, name: string) => { const k = kid(e, name); return k ? (k.textContent || '').trim() : ''; };
+const el = (tag: string, cls?: string, text?: string) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+export type SoilKind = 'list' | 'sheet';
+
+// 一覧表の項目の単位 (ST の様式)。版で変わった透水係数と密度は unitOf で見分ける
+const UNITS: Record<string, string> = {
+  自然含水比: '%', 飽和度: '%', 石分: '%', 礫分: '%', 砂分: '%', シルト分: '%', 粘土分: '%', 細粒分: '%', 最大粒径: 'mm', D50: 'mm', D10: 'mm',
+  液性限界: '%', 塑性限界: '%', 塑性指数: '', 圧密降伏応力: 'kN/m²', 体積圧縮係数: 'm²/kN', 圧密係数: 'cm²/d', 圧力範囲: 'kN/m²',
+  一軸圧縮強さ: 'kN/m²', 破壊ひずみ: '%', せん断強さ_全応力: 'kN/m²', せん断抵抗角_全応力: '°', せん断強さ_有効応力: 'kN/m²', せん断抵抗角_有効応力: '°',
+  最適含水比: '%', 膨張比: '%', 貫入試験後含水比: '%', 平均CBR: '%', 修正CBR: '%', 締固め度: '%', コーン指数qc: 'kN/m²', 上端深度: 'm', 下端深度: 'm'
+};
+const DENSITY = /^(湿潤密度|乾燥密度|土粒子密度|最大乾燥密度)$/;
+export function soilUnit(name: string, ver: number) {
+  if (DENSITY.test(name)) return ver >= 5 ? 'Mg/m³' : 'g/cm³';   // R8.2 (ST0500) から Mg/m³
+  if (name === '透水係数') return ver >= 4 ? 'm/s' : 'cm/s';     // ST0400 から m/s
+  return UNITS[name] || '';
+}
+
+export interface SoilColumn { group: string; key: string; label: string; unit: string }
+export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: string[][]; notes: string[] }
+
+/** 一覧表の中身を、表にできる形にする */
+export function readSoilList(root: Element): SoilList {
+  const ver = parseFloat(root.getAttribute('DTD_version') || '') || 0;
+  const title = kid(root, '標題情報');
+  const pos = kid(title, '位置情報') || title;
+  const head: [string, string][] = [];
+  const add = (k: string, v: string) => { if (v) head.push([k, v]); };
+  for (const k of ['調査名', '整理年月日', '土質試験責任者', '整理担当者', '調査業者名', '発注機関名称', '試験機関名称']) add(k, val(title, k));
+  add('地点名', val(pos, '地点名')); add('フォルダ名', val(pos, 'フォルダ名'));
+  const dms = (n: string) => { const d = kid(pos, n); return d ? val(d, n + '_度') + '°' + val(d, n + '_分') + '′' + val(d, n + '_秒') + '″' : ''; };
+  add('経度', dms('経度')); add('緯度', dms('緯度')); add('標高', val(pos, '標高') ? val(pos, '標高') + ' m' : '');
+  const local = kids(pos || root).filter(c => c.localName === 'ローカル座標').map(c => val(c, '座標定義') + '=' + val(c, '座標')).filter(s => s !== '=').join('、');
+  add('ローカル座標', local);
+
+  const tests = kids(root).filter(c => c.localName === '試験情報');
+  // 列を、出てきた順に集める (入れ子はたどって葉にする)
+  const cols = new Map<string, SoilColumn>();
+  const rowsCells: Map<string, string[]>[] = [];
+  const walk = (e: Element, group: string, prefix: string, sink: Map<string, string[]>) => {
+    const ch = kids(e);
+    if (!ch.length) {
+      const v = (e.textContent || '').trim();
+      if (!v) return;
+      const key = group + '/' + prefix + e.localName;
+      if (!cols.has(key)) cols.set(key, { group, key, label: e.localName, unit: soilUnit(e.localName, ver) });
+      const a = sink.get(key);
+      if (a) a.push(v); else sink.set(key, [v]);
+      return;
+    }
+    for (const c of ch) walk(c, group, prefix, sink);
+  };
+  for (const t of tests) {
+    const sink = new Map<string, string[]>();
+    for (const g of kids(t)) {
+      if (g.localName === 'その他') {   // 項目名と試験値の組は、項目名を列にする
+        const nm = val(g, '項目名'), v = val(g, '試験値');
+        if (!nm && !v) continue;
+        const key = 'その他/' + nm;
+        if (!cols.has(key)) cols.set(key, { group: 'その他', key, label: nm || '(項目名なし)', unit: '' });
+        const a = sink.get(key);
+        if (a) a.push(v); else sink.set(key, [v]);
+      } else walk(g, g.localName, '', sink);
+    }
+    rowsCells.push(sink);
+  }
+  // 試料の列は左に寄せる (出てきた順のままだと、最初の試料に無い項目が右へ飛ぶ)
+  const order = ['試料情報', '分類', '一般', '粒度', 'コンシステンシー特性', '圧密', '一軸圧縮', 'せん断', '締固め', 'CBR', 'コーン指数', '透水', 'その他'];
+  const rank = (g: string) => { const i = order.indexOf(g); return i < 0 ? order.length : i; };
+  const list = Array.from(cols.values()).map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.group) - rank(b.c.group) || a.i - b.i).map(x => x.c);
+  const rows = rowsCells.map(s => list.map(c => (s.get(c.key) || []).join('\n')));
+  const notes: string[] = [];
+  if (!tests.length) notes.push('試験情報が入っていません');
+  return { head, cols: list, rows, notes };
+}
+
+export interface SheetBlock { title: string; kv: [string, string][]; table?: { cols: string[]; rows: string[][] }; blocks: SheetBlock[] }
+
+/** データシートの要素の並びを、見出しつきの塊にする */
+export function readSheetBlock(e: Element, title: string, graphs: { n: number }): SheetBlock {
+  const b: SheetBlock = { title, kv: [], blocks: [] };
+  const groups: [string, Element[]][] = [];
+  for (const c of kids(e)) {
+    if (c.localName === 'グラフ') { graphs.n++; continue; }
+    const g = groups.find(x => x[0] === c.localName);
+    if (g) g[1].push(c); else groups.push([c.localName, [c]]);
+  }
+  for (const [name, list] of groups) {
+    const leaf = list.every(c => !c.children.length);
+    if (leaf) {
+      const vs = list.map(c => (c.textContent || '').trim()).filter(Boolean);
+      if (vs.length) b.kv.push([name, vs.join(', ')]);
+      continue;
+    }
+    if (list.length === 1) { b.blocks.push(readSheetBlock(list[0], name, graphs)); continue; }
+    const flat = list.every(c => isFlat(c));
+    if (flat) {
+      const t = flatTable(list);
+      if (t.rows.length) b.blocks.push({ title: name + ' (' + list.length + ' 件)', kv: [], blocks: [], table: t });
+    } else {
+      list.forEach((c, i) => b.blocks.push(readSheetBlock(c, name + ' ' + (i + 1), graphs)));
+    }
+  }
+  return b;
+}
+// 1 行に畳める (同じ名前の要素を内側に繰り返さない)
+function isFlat(e: Element): boolean {
+  const names = new Set<string>();
+  for (const c of kids(e)) {
+    if (c.localName === 'グラフ') return false;
+    if (names.has(c.localName) && c.children.length) return false;
+    names.add(c.localName);
+    if (c.children.length && !isFlat(c)) return false;
+  }
+  return true;
+}
+function flatTable(list: Element[]) {
+  const cols: string[] = [];
+  const rows = list.map(e => {
+    const m = new Map<string, string[]>();
+    const walk = (x: Element, p: string) => {
+      for (const c of kids(x)) {
+        if (c.children.length) { walk(c, p + c.localName + ' '); continue; }
+        const k = p + c.localName;
+        const v = (c.textContent || '').trim();
+        if (!cols.includes(k) && v) cols.push(k);
+        const a = m.get(k);
+        if (a) a.push(v); else m.set(k, [v]);
+      }
+    };
+    walk(e, '');
+    return m;
+  });
+  return { cols, rows: rows.map(m => cols.map(c => (m.get(c) || []).filter(Boolean).join(', '))) };
+}
+
+export const SoilTable = {
+  host: null as HTMLElement | null,
+  wrap: null as HTMLElement | null,
+  fontSize: 13,
+  /** 先頭の文字から種類を見分ける (DOCTYPE の DTD の名前か、根の要素) */
+  kindOf(head: string): SoilKind | null {
+    if (/<!DOCTYPE\s+SOILTESTLIST\b|<SOILTESTLIST\b/.test(head)) return 'list';
+    if (/SYSTEM\s+["'][AB]\d{4}_\d{2}\.DTD["']/i.test(head)) return 'sheet';
+    return null;
+  },
+  show(host: HTMLElement, text: string): string[] {
+    SoilTable.dispose();
+    host.textContent = '';
+    host.classList.add('md-map');
+    SoilTable.host = host;
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const wrap = el('div', 'sl-wrap');
+    wrap.style.fontSize = SoilTable.fontSize + 'px';
+    host.appendChild(wrap);
+    SoilTable.wrap = wrap;
+    const err = doc.getElementsByTagName('parsererror')[0];
+    if (err || !doc.documentElement) {
+      wrap.appendChild(el('div', 'ifc-msg', 'XML として読み取れませんでした。「文字」で中身を見られます。'));
+      return [];
+    }
+    const root = doc.documentElement;
+    return root.localName === 'SOILTESTLIST' ? SoilTable.list(wrap, root) : SoilTable.sheet(wrap, root);
+  },
+  headBox(pairs: [string, string][]) {
+    const box = el('div', 'sl-head');
+    for (const [k, v] of pairs) {
+      const d = el('div');
+      d.append(el('b', '', k), document.createTextNode(' ' + v));
+      box.appendChild(d);
+    }
+    return box;
+  },
+  list(wrap: HTMLElement, root: Element): string[] {
+    const m = readSoilList(root);
+    wrap.appendChild(el('h3', 'sl-title', '土質試験結果一覧表'));
+    wrap.appendChild(SoilTable.headBox(m.head));
+    const t = el('table', 'sl-t');
+    const thead = el('thead');
+    const r1 = el('tr'), r2 = el('tr');
+    let prev = '', cur: HTMLTableCellElement | null = null;
+    for (const c of m.cols) {
+      if (c.group !== prev) {
+        cur = el('th', 'sl-g', c.group) as HTMLTableCellElement;
+        cur.colSpan = 1;
+        cur.scope = 'colgroup';
+        r1.appendChild(cur);
+        prev = c.group;
+      } else if (cur) cur.colSpan++;
+      const th = el('th', '', c.label.replace(/_/g, ' ')) as HTMLTableCellElement;
+      th.scope = 'col';
+      if (c.unit) { th.appendChild(el('br')); th.appendChild(el('span', 'sl-u', c.unit)); }
+      r2.appendChild(th);
+    }
+    thead.append(r1, r2);
+    const tb = el('tbody');
+    for (const row of m.rows) {
+      const tr = el('tr');
+      for (const v of row) tr.appendChild(el('td', /^[-+.\dEe\n]+$/.test(v) ? 'sl-num' : '', v));
+      tb.appendChild(tr);
+    }
+    t.append(thead, tb);
+    const scroller = el('div', 'sl-scroll');
+    scroller.appendChild(t);
+    wrap.appendChild(scroller);
+    const comments = kids(root).filter(c => c.localName === 'コメント').map(c => (c.textContent || '').trim()).filter(Boolean);
+    if (comments.length) { wrap.appendChild(el('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(el('p', 'sl-note', s)); }
+    return m.notes;
+  },
+  sheet(wrap: HTMLElement, root: Element): string[] {
+    const title = kid(root, '標題情報');
+    const name = val(title, '試験名称') || root.localName.replace(/データシート情報$/, '').replace(/_/g, '・');
+    wrap.appendChild(el('h3', 'sl-title', name));
+    if (title) {
+      const pos = kid(title, '位置情報');
+      const pairs: [string, string][] = [];
+      for (const c of kids(title)) if (!c.children.length && (c.textContent || '').trim()) pairs.push([c.localName, (c.textContent || '').trim()]);
+      if (pos) for (const k of ['地点名', 'フォルダ名', '標高', '試料番号', '試料連番', '上端深度', '下端深度']) { const v = val(pos, k); if (v) pairs.push([k, v]); }
+      wrap.appendChild(SoilTable.headBox(pairs));
+    }
+    const graphs = { n: 0 };
+    const test = kid(root, '試験情報');
+    if (test) SoilTable.block(wrap, readSheetBlock(test, '', graphs), 0);
+    else wrap.appendChild(el('div', 'sl-note', '試験情報が入っていません'));
+    const comments = kids(root).filter(c => c.localName === 'コメント').map(c => (c.textContent || '').trim()).filter(Boolean);
+    if (comments.length) { wrap.appendChild(el('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(el('p', 'sl-note', s)); }
+    return graphs.n ? ['グラフ ' + graphs.n + ' 件は表にしていません (「整形」の木で値を見られます)'] : [];
+  },
+  block(parent: HTMLElement, b: SheetBlock, depth: number) {
+    if (b.title) parent.appendChild(el('h4', 'sl-sec sl-d' + Math.min(depth, 3), b.title.replace(/_/g, ' ')));
+    if (b.kv.length) {
+      const t = el('table', 'sl-t sl-kv');
+      const tb = el('tbody');
+      for (const [k, v] of b.kv) {
+        const tr = el('tr');
+        const th = el('th', '', k.replace(/_/g, ' ')) as HTMLTableCellElement;
+        th.scope = 'row';
+        tr.append(th, el('td', '', v));
+        tb.appendChild(tr);
+      }
+      t.appendChild(tb);
+      parent.appendChild(t);
+    }
+    if (b.table) {
+      const t = el('table', 'sl-t');
+      const thead = el('thead');
+      const hr = el('tr');
+      for (const c of b.table.cols) { const th = el('th', '', c.replace(/_/g, ' ')) as HTMLTableCellElement; th.scope = 'col'; hr.appendChild(th); }
+      thead.appendChild(hr);
+      const tb = el('tbody');
+      for (const row of b.table.rows) {
+        const tr = el('tr');
+        for (const v of row) tr.appendChild(el('td', /^[-+.\dEe]+$/.test(v) ? 'sl-num' : '', v));
+        tb.appendChild(tr);
+      }
+      t.append(thead, tb);
+      const scroller = el('div', 'sl-scroll');
+      scroller.appendChild(t);
+      parent.appendChild(scroller);
+    }
+    for (const k of b.blocks) SoilTable.block(parent, k, depth + 1);
+  },
+  zoomBy(f: number) {
+    const s = Math.round(SoilTable.fontSize * f);
+    SoilTable.fontSize = Math.max(9, Math.min(32, s === SoilTable.fontSize ? s + (f > 1 ? 1 : -1) : s));
+    if (SoilTable.wrap) SoilTable.wrap.style.fontSize = SoilTable.fontSize + 'px';
+  },
+  fit() {
+    SoilTable.fontSize = 13;
+    if (SoilTable.wrap) SoilTable.wrap.style.fontSize = '13px';
+  },
+  dispose() {
+    if (SoilTable.host) SoilTable.host.classList.remove('md-map');
+    SoilTable.host = null;
+    SoilTable.wrap = null;
+  }
+};

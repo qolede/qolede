@@ -175,6 +175,49 @@
       #view-md .bd-bar button { font-size: 12px; padding: 2px 10px; cursor: pointer; }
       #view-md .bd-sheet { background: #fff; color: #222; display: inline-block; margin: 0 12px 12px; border: 1px solid #999; }
       #view-md .bd-sheet svg { display: block; }
+
+      /* 【追加 0.543】IFC の階層と属性 (IfcView)、土質試験の表 (SoilTable) */
+      #view-md .ifc-wrap, #view-md .sl-wrap { flex: 1; min-height: 0; background: var(--view-panel); }
+      #view-md .ifc-wrap { display: flex; flex-direction: column; padding: 0; }
+      #view-md .ifc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+      #view-md .ifc-bar button, #view-md .ifc-more { font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+      #view-md .ifc-bar button:hover, #view-md .ifc-more:hover { background: rgba(128, 128, 128, 0.18); }
+      #view-md .ifc-find { font: inherit; width: 18em; max-width: 100%; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+      #view-md .ifc-count { opacity: 0.8; }
+      #view-md .ifc-body { flex: 1; min-height: 0; display: flex; }
+      #view-md .ifc-tree { flex: 1 1 45%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-right: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
+      #view-md .ifc-side { flex: 1 1 55%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
+      #view-md .ifc-h { display: flex; gap: 6px; align-items: baseline; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+      #view-md .ifc-h:hover { background: rgba(128, 128, 128, 0.12); }
+      #view-md .ifc-sel > .ifc-h { background: rgba(100, 160, 255, 0.25); }
+      #view-md .ifc-tg { flex: none; width: 1em; opacity: 0.7; text-align: center; }
+      #view-md .ifc-ty { flex: none; font-size: 0.82em; opacity: 0.65; }
+      #view-md .ifc-cnt { flex: none; font-size: 0.82em; opacity: 0.55; }
+      #view-md .ifc-k { margin-left: 0.55em; padding-left: 0.6em; border-left: 1px solid rgba(128, 128, 128, 0.3); }
+      #view-md .ifc-k[hidden] { display: none; }
+      #view-md .ifc-more { margin: 2px 0 4px 1.2em; }
+      #view-md .ifc-title, #view-md .sl-title { margin: 0 0 4px; font-size: 1.15em; font-weight: 600; }
+      #view-md .ifc-path { margin: 0 0 8px; font-size: 0.86em; opacity: 0.7; overflow-wrap: anywhere; }
+      #view-md .ifc-sec, #view-md .sl-sec { margin: 12px 0 4px; font-size: 1em; font-weight: 600; }
+      #view-md .ifc-none, #view-md .sl-note { margin: 6px 0; opacity: 0.75; }
+      #view-md .ifc-msg { padding: 12px; }
+      #view-md table.ifc-t, #view-md table.sl-t { border-collapse: collapse; font-size: 1em; width: auto; margin: 0; }
+      #view-md .ifc-t th, #view-md .ifc-t td, #view-md .sl-t th, #view-md .sl-t td { padding: 2px 8px; border: 1px solid rgba(128, 128, 128, 0.35); vertical-align: top; }
+      #view-md .ifc-t th, #view-md .sl-kv th { font-weight: 400; text-align: left; white-space: nowrap; background: rgba(128, 128, 128, 0.12); }
+      #view-md .ifc-t td { overflow-wrap: anywhere; }
+      #view-md .ifc-num, #view-md .sl-t td.sl-num { text-align: right; font-variant-numeric: tabular-nums; }
+      #view-md .sl-wrap { overflow: auto; padding: 10px 14px 120px; }   /* 下の操作盤に隠れないように */
+      #view-md .sl-head { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0 0 10px; font-size: 0.95em; }
+      #view-md .sl-head b { font-weight: 600; opacity: 0.7; }
+      #view-md .sl-scroll { overflow-x: auto; max-width: 100%; }
+      #view-md .sl-t thead th { font-weight: 600; text-align: center; white-space: nowrap; background: rgba(128, 128, 128, 0.15); }
+      #view-md .sl-t th.sl-g { background: rgba(128, 128, 128, 0.25); }
+      #view-md .sl-u { font-weight: 400; font-size: 0.85em; opacity: 0.75; }
+      #view-md .sl-t td { white-space: pre-line; }
+      @media (max-width: 720px) {
+        #view-md .ifc-body { flex-direction: column; }
+        #view-md .ifc-tree { border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+      }
       #view-md .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
         border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
       #view-md .gm-bar button { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;

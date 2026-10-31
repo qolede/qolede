@@ -1,6 +1,26 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.543 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.543 での変更点 (IFC の属性と階層、土質試験の表。電子納品データの対応可否検討の #4 の (C) と E)
+   ・.ifc を開けるようにした。TextView の「階層」が既定で、左に空間の木 (事業 → 敷地 → 建物 → 階 → 部材 → 開口。IFC4x3 の橋・道路も同じ関係で並ぶ)、右に選んだ物の属性を出す
+     (src/app/35-ifc-read.ts・36-ifc-view.ts)。属性は GlobalId・名前・タグ・プロパティセット・数量・型・材料・分類。何も選んでいないときは、スキーマ・作成元・単位・種類ごとの件数。
+     検索 (名前・種類・GlobalId)、上下左右のキーで木を移れる。「文字」で STEP の文字のまま見られる。
+   ・土質試験結果一覧表データ (SOILTESTLIST。ST0100〜ST0500) と、データシート交換用データ (A1202_04.DTD など 66 種) の XML に「表」を足した (src/app/37-soil-table.ts)。
+     一覧表は試料 1 つが 1 行で、値のある項目だけを列にし、繰り返す試験 (せん断など) は 1 つの欄に重ねる。データシートは 1 つきりの項目を項目と値の表に、繰り返す要素を 1 行 1 件の表にする。
+ ■ 決めたこと
+   ・IFC の形状は描かない。形状には web-ifc (wasm) が要り、単一ファイルが 1〜2 MB 増えて使用許諾の確認も要る。まず自前で読める属性と階層だけにした。
+   ・IFC は流し読みし、座標・面・見た目の行は数えるだけで持たない。大きなファイルの大半はこの行で、持つと数百 MB で苦しくなるため。引数は使うときに読む。持つ行は 500 万まで。
+   ・データシートは種類ごとに列を決めない。DTD が 66 あり、要素の並びから組み立てれば全部に効くため。グラフは数えて知らせるだけにした (値は「整形」の木で見られる)。
+   ・一覧表の単位は版で分ける。密度は ST0500 から Mg/m³ (それより前は g/cm³)、透水係数は ST0400 から m/s (それより前は cm/s)。
+ ■ つまずいた点
+   ・断片に分けて流し読みすると、注釈の印 (/* と */) が境目で割れて文が 1 つ消えた。1 文字ずつ渡す試験で見つかり、1 つ前の文字を持ち越すようにした。
+ ■ 確認結果
+   ・単体試験 tests/unit/ifc-soil.test.ts (手で組み立てた IFC とデータシート)、煙試験 tests/regress/ifc-soil-smoke.mjs。一覧表は電子納品チェックシステムの様式の例 (Shift_JIS、ST0500) でも確かめた。
+   ・未確認: 実物の IFC と実物のデータシートはこの PC に無い。列の単位は要領の様式の文字を機械で読めなかったので、DTD の注記と土質試験の通例から書いた。
+
+================================================================================
  Qolédé 0.542 (電子成果品/電子納品物ビューワ)
 
  ■ 0.542 での変更点 (0.537 が土台。作者の依頼で、R10 で挙げた危なそうな出口 3 つを直した)
@@ -2316,7 +2336,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.542</title>
+    <title>Qolédé 0.543</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

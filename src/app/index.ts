@@ -47,6 +47,9 @@ export * from './31-point-view';
 export * from './32-video-view';
 export * from './34-zip-open';   // 【追加 0.537】ZIP の納品物を開く
 export * from './33-boring-draw';   // 【追加 0.536】ボーリング交換用データの柱状図
+export * from './35-ifc-read';   // 【追加 0.543】IFC の読み取り
+export * from './36-ifc-view';   // 【追加 0.543】IFC の階層と属性
+export * from './37-soil-table';   // 【追加 0.543】土質試験の表
 export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './28-jpr';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度
 export * from './29-landxml-gl';   // 【追加 0.484】LandXML の面の WebGL (3D・地図への重ね描き)

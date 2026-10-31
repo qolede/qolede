@@ -10,6 +10,8 @@ import { DataTree } from './24-data-tree';
 import { GeoMap } from './26-geo-map';
 import { LandXmlDraw } from './27-landxml-draw';
 import { BoringDraw } from './33-boring-draw';   // 【追加 0.536】
+import { IfcView } from './36-ifc-view';   // 【追加 0.543】
+import { SoilKind, SoilTable } from './37-soil-table';   // 【追加 0.543】
 import { PointRead } from './30-point-read';   // 【追加 0.503】
 import { PointView } from './31-point-view';
 import { OfficeView } from './06-office-view';
@@ -40,6 +42,8 @@ const TextView_ = {
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
   isBed: false,          // 【追加 0.536】ボーリング交換用データ (BEDnnnn.XML) は「図」で柱状図
+  isIfc: false,          // 【追加 0.543】.ifc は「階層」(空間の木と属性) が既定
+  soilKind: null as SoilKind | null,   // 【追加 0.543】土質試験結果一覧表データ・データシート交換用データは「表」も
   isPts: false,          // 【追加 0.503】csv・txt などが点の並び (x y z) なら「点群」も
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
   ext: '',
@@ -109,6 +113,8 @@ const TextView_ = {
     GeoMap.dispose();       // 【追加 0.476】
     LandXmlDraw.dispose();  // 【追加 0.480】
     BoringDraw.dispose();   // 【追加 0.536】
+    IfcView.dispose();      // 【追加 0.543】
+    SoilTable.dispose();    // 【追加 0.543】
     PointView.dispose();    // 【追加 0.503】
   },
   // 文字コードを判定する (先頭 4 MB で見る)
@@ -198,21 +204,24 @@ const TextView_ = {
     TextView.ext = ext;
     // 【追加 0.476】地図にできるか (.json は中身の頭が GeoJSON らしいときだけ)
     TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, 4096)));
-    TextView.mode = TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text'));
+    TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
+    TextView.mode = TextView.isIfc ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
     // 【追加 0.480】LandXML は「図」も (根の要素が LandXML のとき)
     TextView.isLx = ext === 'xml' && LandXmlDraw.isLandXml(new TextDecoder('utf-8').decode(u8.subarray(0, 8192)));
     // 【追加 0.536】ボーリング交換用データは、柱状図を「図」で (DOCTYPE の BEDnnnn.DTD か、ボーリング情報の根で見分ける)
     TextView.isBed = ext === 'xml' && !TextView.isLx && BoringDraw.isBed(new TextDecoder('utf-8').decode(u8.subarray(0, 8192)));
-    if (TextView.mode === 'draw' && !TextView.isLx && !TextView.isBed) TextView.mode = 'tree';
+    // 【追加 0.543】土質試験の XML は「表」で (DOCTYPE で見分ける)
+    TextView.soilKind = ext === 'xml' && !TextView.isLx && !TextView.isBed ? SoilTable.kindOf(new TextDecoder('utf-8').decode(u8.subarray(0, 8192))) : null;
+    if (TextView.mode === 'draw' && !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc) TextView.mode = 'tree';
     // 【追加 0.503】点の並びなら「点群」も (csv・tsv・txt。保存した表示が点群でも、点の並びでなければ戻す)
     TextView.isPts = ['csv', 'tsv', 'tab', 'txt'].includes(ext) && PointRead.looksLikePoints(new TextDecoder('utf-8').decode(u8.subarray(0, 16384)));
     if (TextView.mode === 'points' && !TextView.isPts) TextView.mode = TextView.isCsv ? 'table' : 'text';
     pageEl('text-mode-points').hidden = !TextView.isPts;
     const drawBtn = pageEl('text-mode-draw');
-    drawBtn.hidden = !TextView.isLx && !TextView.isBed;
-    drawBtn.textContent = TextView.isBed ? '柱状図' : '図';
-    drawBtn.title = TextView.isBed ? 'ボーリング交換用データを柱状図で見る' : 'LandXML を平面・縦断・横断の図で見る';
+    drawBtn.hidden = !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc;
+    drawBtn.textContent = TextView.isIfc ? '階層' : (TextView.soilKind ? '表' : (TextView.isBed ? '柱状図' : '図'));
+    drawBtn.title = TextView.isIfc ? 'IFC の階層と属性を見る (形状は描きません)' : (TextView.soilKind === 'list' ? '土質試験結果一覧表を表で見る' : (TextView.soilKind ? 'データシートを表で見る' : (TextView.isBed ? 'ボーリング交換用データを柱状図で見る' : 'LandXML を平面・縦断・横断の図で見る')));
     const mapBtn = pageEl('text-mode-map');
     mapBtn.hidden = !TextView.isGeo;
     mapBtn.title = (TextView.isGeo ? DataTree.formatName(ext) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
@@ -220,7 +229,7 @@ const TextView_ = {
     const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
     richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
     richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
-    pageEl('text-mode-text').title = what + ' を文字のまま見る';
+    pageEl('text-mode-text').title = (TextView.isIfc ? 'IFC' : what) + ' を文字のまま見る';
     TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : 'Markdown の表示領域');
     // 文字コードの欄 (自動の行に判定結果を出す)
     const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
@@ -230,7 +239,7 @@ const TextView_ = {
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
     richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
-    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt || TextView.isPts);
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt || TextView.isPts || TextView.isIfc);
     TextView.bar.hidden = false;
     await TextView.render();
   },
@@ -262,6 +271,10 @@ const TextView_ = {
       if (k >= 0) notes.splice(k, 1);
       notes.push('大きな LandXML のため、図はファイル全体を流し読みして描いています (木はありません)');
     }
+    if (TextView.isIfc && mode === 'draw') {   // 【追加 0.543】階層はファイル全体を流し読みする (文字だけが先頭の 50 MB)
+      const k = notes.indexOf('大きなファイルのため、先頭の 50 MB だけを表示しています');
+      if (k >= 0) notes.splice(k, 1);
+    }
     if (mode === 'md' && text.length > TextView.MD_LIMIT) {
       notes.push('大きな Markdown のため、整形せずに文字のまま表示しています');
       mode = 'text';
@@ -290,7 +303,7 @@ const TextView_ = {
       }
     }
     if (mode !== 'map') GeoMap.dispose();   // 【追加 0.476】
-    if (mode !== 'draw') { LandXmlDraw.dispose(); BoringDraw.dispose(); }   // 【変更 0.536】   // 【追加 0.480】
+    if (mode !== 'draw') { LandXmlDraw.dispose(); BoringDraw.dispose(); IfcView.dispose(); SoilTable.dispose(); }   // 【変更 0.536】【変更 0.543】   // 【追加 0.480】
     if (mode !== 'points') PointView.dispose();   // 【追加 0.503】
     if (mode !== 'md' && mode !== 'tree' && mode !== 'map' && mode !== 'draw' && mode !== 'points') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
     if (mode === 'points' && TextView.file) {   // 【追加 0.503】点の並びを 3D の点群で (ファイル全体を流し読みする)
@@ -314,6 +327,12 @@ const TextView_ = {
         TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');
         TextView.note.hidden = false;
       });
+      else if (TextView.isIfc && TextView.file) void IfcView.show(mdEl, TextView.file, TextView.encoding(), () => !isPreviewStale(token) && seq === TextView.seq, more => {   // 【追加 0.543】
+        if (seq !== TextView.seq || TextView.mode !== 'draw') return;
+        TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');
+        TextView.note.hidden = false;
+      });
+      else if (TextView.soilKind) notes.push(...SoilTable.show(mdEl, text));   // 【追加 0.543】
       else if (TextView.isBed) notes.push(...BoringDraw.show(mdEl, text));   // 【追加 0.536】柱状図
       else notes.push(...LandXmlDraw.show(mdEl, text));
     } else if (mode === 'map') {   // 【追加 0.476】地図 (オンラインのときだけ。繋がっていなければ「表示できません」を出す)
@@ -426,7 +445,7 @@ const TextView_ = {
   zoomBy(f: number) {
     if (TextView.mode === 'table') { OfficeView.zoomBy(f); return; }
     if (TextView.mode === 'map') { GeoMap.zoomBy(f); return; }   // 【追加 0.476】
-    if (TextView.mode === 'draw') { if (TextView.isBed) BoringDraw.zoomBy(f); else LandXmlDraw.zoomBy(f); return; }   // 【追加 0.480】【変更 0.536】柱状図
+    if (TextView.mode === 'draw') { if (TextView.isIfc) IfcView.zoomBy(f); else if (TextView.soilKind) SoilTable.zoomBy(f); else if (TextView.isBed) BoringDraw.zoomBy(f); else LandXmlDraw.zoomBy(f); return; }   // 【追加 0.480】【変更 0.536】柱状図
     if (TextView.mode === 'points') { PointView.zoomBy(f); return; }   // 【追加 0.503】
     const s = Math.round(TextView.size * f);
     TextView.size = Math.max(8, Math.min(48, s === TextView.size ? TextView.size + (f > 1 ? 1 : -1) : s));
@@ -436,7 +455,7 @@ const TextView_ = {
   actual() {
     if (TextView.mode === 'table') { OfficeView.setZoom(1); return; }
     if (TextView.mode === 'map') { GeoMap.fit(); return; }   // 【追加 0.476】
-    if (TextView.mode === 'draw') { if (TextView.isBed) BoringDraw.fit(); else LandXmlDraw.fit(); return; }   // 【追加 0.480】【変更 0.536】
+    if (TextView.mode === 'draw') { if (TextView.isIfc) IfcView.fit(); else if (TextView.soilKind) SoilTable.fit(); else if (TextView.isBed) BoringDraw.fit(); else LandXmlDraw.fit(); return; }   // 【追加 0.480】【変更 0.536】
     if (TextView.mode === 'points') { PointView.fit(); return; }   // 【追加 0.503】
     TextView.size = 15;
     TextView.save();
@@ -445,7 +464,7 @@ const TextView_ = {
   fit(mode: string) {
     if (TextView.mode === 'table') OfficeView.fit(mode);
     if (TextView.mode === 'map') GeoMap.fit();   // 【追加 0.476】
-    if (TextView.mode === 'draw') { if (TextView.isBed) BoringDraw.fit(); else LandXmlDraw.fit(); }   // 【追加 0.480】【変更 0.536】
+    if (TextView.mode === 'draw') { if (TextView.isIfc) IfcView.fit(); else if (TextView.soilKind) SoilTable.fit(); else if (TextView.isBed) BoringDraw.fit(); else LandXmlDraw.fit(); }   // 【追加 0.480】【変更 0.536】
     if (TextView.mode === 'points') PointView.fit();   // 【追加 0.503】
   },
   // ステータスバーに足す文字 (文字コード・行数)
