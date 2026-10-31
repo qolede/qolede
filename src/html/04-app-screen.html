@@ -109,6 +109,8 @@
         </div>
         <!-- 【追加 0.503】3D 点群の表示 (PointView)。tabindex は矢印キーでの回転用 -->
         <div id="view-points" class="viewer-element" tabindex="0" aria-label="3D 点群の表示領域"></div>
+        <!-- 【追加 0.525】動画の再生 (VideoView)。自動では再生しない -->
+        <video id="view-video" class="viewer-element" controls playsinline preload="metadata" tabindex="0" aria-label="動画の表示領域"></video>
         <canvas id="view-cad-drawing" class="viewer-element"></canvas>
         <div id="view-unsupported" class="viewer-element">
           <div id="unsupported-main">電子成果品ビューワは、このファイル形式のプレビューに対応していません。</div>

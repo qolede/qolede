@@ -8,6 +8,7 @@ import { toggleHelp, initToolbar, tooltip } from './19-toolbar';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
+import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { RefStrip } from './07-ref-strip';
 import { PreviewHooks, showPreview } from './07-show-preview';
 import { StatusBar } from './18-status-bar';
@@ -436,6 +437,11 @@ window.addEventListener('keydown', (e) => {
   if (OfficeView.ownsKeys(e.target as Element)) {
     if (e.key === 'Escape') { if (document.activeElement && (document.activeElement as any).blur) (document.activeElement as any).blur(); return; }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', ' ', 'Tab', 'Enter', 'Backspace'].includes(e.key)) return;
+  }
+  // 【追加 0.525】動画にフォーカスがあるあいだの矢印と Space は、再生の操作 (ブラウザーの標準)
+  if (VideoView.ownsKeys(e.target as Element)) {
+    if (e.key === 'Escape') { (e.target as HTMLElement).blur(); return; }
+    if (!e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '].includes(e.key)) return;
   }
   // 【追加 0.164】起動画面 (ランディングページ) を出しているあいだは、
   // スクロールに使うキーと Alt の組み合わせを本体の操作に回さない。

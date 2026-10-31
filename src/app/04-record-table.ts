@@ -202,6 +202,8 @@ export function buildGalleryHtmlForFolder(folderId: string) {
       content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'ppt', 'pps', 'pot', 'jtd', 'jtt', 'rtf'].includes(oe))   // 【変更 0.485】ppt・pps・pot も (旧形式の読みで作れたものだけ。作れなければアイコン)。【変更 0.182】古い形式も (0.247 一太郎も、0.405 RTF も)
         ? `<canvas data-file-index="${i}"></canvas>`
         : `<div class="gallery-icon">${Icons.html(Icons.kindOf(file.name))}</div>`;   // 【変更 0.210】
+    } else if (file.type === 'video') {
+      content = `<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.525】描けなければアイコンに差し替える
     } else if (file.type === 'unsupported') {
       content = `<div class="gallery-icon">${Icons.html(Icons.kindOf(file.name))}</div>`;   // 【変更 0.210】
     } else if (file.type === 'cad' || (file.file && file.file.name.toLowerCase().endsWith('.pdf'))) {

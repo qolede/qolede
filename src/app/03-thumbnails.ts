@@ -8,6 +8,8 @@ import { OoxmlLib } from './06-ooxml-lib';
 import { TextView } from './06-text-view';
 import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
 import { decodeTiffToBlobUrl } from './10-tiff';
+import { Icons } from './11-file-types-records';
+import { drawVideoThumbnail } from './32-video-view';   // 【追加 0.525】
 import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Gallery } from './17-image-gallery';
 import type { FileRec, ThumbTask } from './02-file-rec';
@@ -90,6 +92,15 @@ export async function processThumbQueue() {
         await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'text') {     // 【追加 0.183】
         await TextThumb.render(task.fileData, task.canvas, px, stale);
+      } else if (task.fileData.type === 'video' && task.url) {   // 【追加 0.525】
+        if (await drawVideoThumbnail(task.url, task.canvas, px, stale)) {
+          (task.canvas as ThumbCanvas).__renderedPx = px;
+        } else if (!stale() && task.canvas.parentNode) {
+          const icon = document.createElement('div');
+          icon.className = 'gallery-icon';
+          icon.innerHTML = Icons.html('video');
+          task.canvas.parentNode.replaceChild(icon, task.canvas);
+        }
       } else if (task.fileData.file && task.fileData.file.name.toLowerCase().endsWith('.pdf') && task.url) {
         await renderPdfThumbnail(task.url, task.canvas, px, stale);
       }

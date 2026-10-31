@@ -1,6 +1,27 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.525 (電子成果品/電子納品物ビューワ)
+
+  ■ 0.525 での変更点 (動画の再生。電子納品データの対応可否検討_0510 の優先 1。作者の依頼)
+   ・デジタル写真管理情報基準 R5.3 が「動画ファイルの記録形式は MP4 形式等」と定めているので、動画を主表示で再生できるようにした
+     (src/app/32-video-view.ts の VideoView)。ブラウザー標準の video 要素なので、部品は増やさず、ネットにも繋がない。ファイル全体を読み込まないので、大きな動画でも開ける。
+   ・種類「動画」を加えた: mp4・m4v・mov・webm・ogv・mkv・3gp・avi・wmv・asf・mpg・mpeg・mts・m2ts (src/app/11-file-types-records.ts)。
+   ・再生できないとき (WMV・AVI・MPEG-2、環境によっては H.265 の MP4 など) は「このブラウザーでは再生できません」と案内する。
+   ・一覧の縮小画像は、1 秒先 (短い動画は真ん中) のコマを描く。先頭のコマは黒いことが多いため。描けない動画はアイコンにする。
+   ・属性と下の状態の欄に、長さと映像の大きさを出す。
+ 【決めたこと】
+   ・再生できない形式を拡張子で断らない。同じ .mp4 でも中身の符号化で決まるので、まず試してブラウザーが断ったら案内する。ただし種類には入れる (ツリーのアイコンと案内の文を揃えるため)。
+   ・音が出るので自動では再生しない。
+   ・動画をクリックしてフォーカスがあるあいだは、← → と Space を再生の操作に使う (0.178 の Excel と同じ考え方)。Esc で外すと、いつものファイル送りに戻る。フォーカスが無ければ、← → は今までどおりファイルを送る。
+   ・次のファイルへ移るとき・別の成果品を開くときは、止めて手放す。隠すだけでは音が鳴り続ける。
+   ・印刷と拡大縮小は対象にしない (印刷は今までの案内のまま)。
+ 【つまずいた点】
+   ・右下の操作盤が、video の操作の右側 (音量・全画面) に重なった。動画の高さを操作盤の分だけ減らして避けた。
+ 【確認結果】
+   ・tests/regress/video-smoke.mjs (Edge で H.264 の MP4 と WebM を録って開く): 再生・キー・案内・止まること・一覧の縮小画像。実物の工事動画では未確認。
+
+================================================================================
  Qolédé 0.524 (電子成果品/電子納品物ビューワ)
 
  ■ 0.524 での変更点 (一太郎の行送りの前の組と後ろの組。0.507 の続き。作者の依頼。analysis_result/computer_use_probe の「自然折返しの行送り対照_20261031.md」「行送り値ゼロの対照実験.md」ほか)
@@ -2219,7 +2240,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.524</title>
+    <title>Qolédé 0.525</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

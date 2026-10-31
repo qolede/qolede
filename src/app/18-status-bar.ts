@@ -6,6 +6,7 @@ import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
+import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { TreeView } from './13-tree-view';
@@ -44,7 +45,8 @@ export const StatusBar = {
     pptx: 'PowerPoint', pptm: 'PowerPoint (マクロ有効)', potx: 'PowerPoint テンプレート', potm: 'PowerPoint テンプレート',
     ppsx: 'PowerPoint スライド ショー', ppsm: 'PowerPoint スライド ショー', ppt: 'PowerPoint 97-2003', pps: 'PowerPoint 97-2003', pot: 'PowerPoint 97-2003',
     jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',   // 【追加 0.247】(0.406 jtdc)
-    rtf: 'リッチテキスト (RTF)'   // 【追加 0.405】
+    rtf: 'リッチテキスト (RTF)',   // 【追加 0.405】
+    mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)'   // 【追加 0.525】
   },
   update() {
     const f = AppState.files[AppState.currentIndex];
@@ -97,6 +99,7 @@ export const StatusBar = {
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
   _live(f: FileRec, base: string) {
     if (f.type === 'office') return base + OfficeView.statusText(f);   // 【追加 0.178】シート・用紙の枚数
+    if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
     if (f.type === 'cad') {
       const R = window.currentCadRenderer;

@@ -19,6 +19,7 @@ import { TextView } from './06-text-view';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ImageHold } from './06-image-hold';
 import { PointView } from './31-point-view';   // 【追加 0.503】
+import { VideoView } from './32-video-view';   // 【追加 0.525】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -171,6 +172,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD・XYZ・PTS)
   points: async (fileData, viewImageEl, token) => {
     await PointView.load(fileData, () => !isPreviewStale(token));
+  },
+  // 【追加 0.525】動画
+  video: async (fileData, viewImageEl, token) => {
+    await VideoView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
   // 【追加 0.178】Excel・Word
   office: async (fileData, viewImageEl, token) => {

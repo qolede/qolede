@@ -104,6 +104,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 28-jpr | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
 | 29-landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
 | 27-landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |
+| 32-video-view | 動画の再生 (VideoView)、一覧の縮小画像。ブラウザー標準の video 要素。0.525 から |
 | 26-geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。

@@ -5,6 +5,7 @@ import { escapeHtml, safeSanitize, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
+import { VideoView, formatDuration } from './32-video-view';   // 【追加 0.525】
 import { FileTypeConfig } from './11-file-types-records';
 import { PdfMetadata } from './14-pdf-meta';
 import { PhotoAuth } from './14-photo-auth';
@@ -316,6 +317,14 @@ export const FileInfo = {
       }
     } else if (['xml', 'txt', 'csv', 'htm', 'html'].includes(ext)) {
       html += FileInfo.row('文字コード', FileInfo.detectCharset(u8));
+    } else if (FileTypeConfig.video.exts.includes(ext)) {
+      // 【追加 0.525】動画: 再生のために読んだ長さと大きさ
+      html += FileInfo.row('形式', '動画 (' + ext.toUpperCase() + ')');
+      const inf = VideoView.file === file ? VideoView.info : null;
+      if (inf) {
+        html += FileInfo.row('長さ', formatDuration(inf.duration));
+        html += FileInfo.row('映像の大きさ', inf.width + ' × ' + inf.height + ' px');
+      }
     } else if (FileTypeConfig.office.exts.includes(ext)) {
       // 【追加 0.178】Excel・Word: 表示のときに読んだ概要 (文書のプロパティ) を出す
       const c = OfficeView.infoCache.get(file);

@@ -679,6 +679,10 @@
       }
 
 
+      /* 【追加 0.525】動画の再生 (VideoView)。縦横比を保って収める。右下の操作盤が再生の操作 (音量・全画面) に重なるので、その分だけ上に収める */
+      #view-video { width: 100%; height: calc(100% - var(--dock-h, 46px) - 24px); margin: 0 0 auto; object-fit: contain; background: #000; outline: none; }
+      #view-video:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+
       /* 【追加 0.503】3D 点群の表示 (PointView。#view-points の中、または #view-md の中に出す) */
       #view-points { position: relative; overflow: hidden; background: var(--view-panel); outline: none; }
       #view-points:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
