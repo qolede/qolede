@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.560 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.560 での変更点 (0.559 が土台。リファクタリングの R4。動きは変えていない)
+   ・24-data-tree.ts を分ける 3 段目。状態を 24-data-state.ts、行の見た目と作り方を 24-data-rows.ts、開閉と選択を 24-data-open.ts、検索を 24-data-search.ts に出した。
+   ・textOf と headSpans が読んでいた DataTree.cur を引数にした。DataTree からは今までどおり読める。
+
+================================================================================
  Qolédé 0.559 (電子成果品/電子納品物ビューワ)
 
  ■ 0.559 での変更点 (0.558 が土台。リファクタリングの R4。動きは変えていない)
@@ -2413,7 +2420,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.559</title>
+    <title>Qolédé 0.560</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>

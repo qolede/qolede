@@ -1,0 +1,94 @@
+// 【変更 0.560】24-data-tree.ts から分けた: 木の中の検索 (中身は同じ)。LandXML の日本語の名前でも探すかは引数の cur で決める。
+import { DataOpen } from './24-data-open';
+import { DataParse, Xml } from './24-data-parse';
+import type { Ent, Parsed } from './24-data-parse';
+import { DataRows } from './24-data-rows';
+import { St } from './24-data-state';
+import { LandXml } from './24-landxml-summary';
+
+export const DataSearch = {
+  // 検索に使う、行の文字
+  textOf(e: Ent, cur: Parsed | null) {
+    const v = e.v;
+    if (v instanceof Node) {
+      if (v.nodeType === 1) {
+        let s = v.nodeName;
+        if (cur && cur.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + (LandXml.PROPS[(v as Element).getAttribute('label') || ''] || '');   // 【追加 0.479】日本語の名前でも探せる
+        for (const a of Array.from((v as Element).attributes)) s += ' ' + a.name + '=' + a.value;
+        const t = Xml.leafText(v);
+        return t ? s + ' ' + t : s;
+      }
+      return v.nodeValue || (v.nodeType === 10 ? (v as DocumentType).name : '');
+    }
+    const s = (e.k !== null ? e.k + ' ' : '');
+    if (v === null || typeof v !== 'object') return s + String(v);
+    return s;
+  },
+  // ---- 検索 ----
+  search(q: string) {
+    St.q = q = q.trim();
+    St.hits = [];
+    St.hitAt = -1;
+    St.hitCut = false;
+    const body = St.body, p = St.cur;
+    if (!body || !p) return;
+    body.querySelectorAll('.dt-h').forEach(h => DataRows.markHead(h as HTMLElement));
+    body.querySelectorAll('.dt-cur').forEach(x => x.classList.remove('dt-cur'));
+    if (!q) { St.note(''); return; }
+    const low = q.toLowerCase();
+    let seen = 0;
+    // 深さ優先で辿る。【追加 0.407】行の並びは当たったときだけ親から作る (0.406 までは 1 段ごとに並びを写していた)
+    const st: Ent[] = p.top.slice().reverse();
+    while (st.length) {
+      const e = st.pop() as Ent;
+      if (++seen > St.WALK_MAX) { St.hitCut = true; break; }
+      if (DataSearch.textOf(e, p).toLowerCase().indexOf(low) >= 0) {
+        St.hits.push(DataParse.chainOf(e));
+        if (St.hits.length >= St.HIT_MAX) { St.hitCut = true; break; }
+      }
+      if (DataParse.isBranch(e)) {
+        const ks = DataParse.kids(e);
+        for (let i = ks.length - 1; i >= 0; i--) st.push(ks[i]);
+      }
+    }
+    if (!St.hits.length) {
+      // 【追加 0.407】途中で打ち切ったときは、無いとは言わない
+      St.note(St.hitCut ? '大きいため ' + St.WALK_MAX.toLocaleString() + ' 節まで探しましたが、見つかりません' : '見つかりません');
+      return;
+    }
+    DataSearch.step(1);
+  },
+  step(dir: number) {
+    const n = St.hits.length;
+    if (!n) return;
+    St.hitAt = (St.hitAt + dir + n) % n;
+    const chain = St.hits[St.hitAt];
+    DataSearch.reveal(chain);
+    const e = chain[chain.length - 1];
+    if (St.body) St.body.querySelectorAll('.dt-cur').forEach(x => x.classList.remove('dt-cur'));
+    if (e.el) {
+      const h = e.el.querySelector(':scope > .dt-h');
+      if (h) { h.classList.add('dt-cur'); h.scrollIntoView({ block: 'center' }); }
+      DataOpen.select(e);
+    }
+    St.note((St.hitAt + 1).toLocaleString() + ' / ' + n.toLocaleString() + (St.hitCut ? ' 以上' : '') + ' 件');
+  },
+  // 上から順に枝を開き、行を作る
+  reveal(chain: Ent[]) {
+    // 【追加 0.407】上の段の行がまだ無ければ (CHUNK 件より後ろ)、根から出す
+    const root = St.root, top = chain[0];
+    if (top && !top.el && root && St.body) {
+      const at = root.kc ? root.kc.indexOf(top) : -1;
+      if (at >= 0) DataRows.fill(root, St.body, Math.ceil((at + 1) / St.CHUNK) * St.CHUNK);
+    }
+    for (let i = 0; i < chain.length - 1; i++) {
+      const e = chain[i], next = chain[i + 1];
+      DataOpen.setOpen(e, true);
+      if (!next.el) {
+        const box = DataRows.kidsBox(e);
+        const at = DataParse.kids(e).indexOf(next);
+        if (box && at >= 0) DataRows.fill(e, box, Math.ceil((at + 1) / St.CHUNK) * St.CHUNK);
+      }
+    }
+  },
+};
