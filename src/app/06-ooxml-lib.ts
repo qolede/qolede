@@ -16,7 +16,7 @@ import { whenParsed } from '../common/dom-parsed';
 //     例外を出す小さな代わりのモジュールにする (既定の使い方では読まれない)。
 // =================================================================================================
 export const OoxmlLib = {
-  DIR: 'qolede-ooxml-0.88.0.claudecode/',
+  DIR: 'qolede-ooxml-0.88.0.claudecode/',   // 【注記 0.515】埋め込みが無いときだけ見る古い置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
   scripts: new Map<string, Promise<void>>(),
   urls: new Map<string, string>(),
   files() { return (self as any).QdOoxmlFiles || {}; },
@@ -125,7 +125,8 @@ export const OoxmlLib = {
   // 一部が相手に送られうる)。内蔵の読み取り (OfficeCore の safeUrl) と同じく、
   // スキームの無い値は開かないようにする。文書の中の「しおり」への移動は
   // 別の経路なので影響しない。
-  // 置き換える箇所が無い部品は何もしない (どれか 1 つの部品にあることは tools/ooxml-pack.mjs が確かめる)。
+  // 置き換える箇所が無い部品は何もしない (ほとんどの部品には無いので例外にはできない)。ちょうど 1 つの部品にあることは
+  // tools/ooxml-pack.mjs が確かめて、違えば組み立てを止める。入れた後の埋め込みは tests/unit/review-0514.test.ts が確かめる。
   guardLinks(src: string) {
     const from = 'return n === null || t.includes(n) ? e : null;';
     if (src.indexOf(from) < 0) return src;

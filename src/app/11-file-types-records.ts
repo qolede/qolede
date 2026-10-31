@@ -62,7 +62,7 @@ export async function detectEncodingAndReadText(file: Blob) {
 // -------------------------------------------------------------------------------------------------
 export const FileTypeConfig = {
   doc: {
-    exts: ['pdf'],
+    exts: ['pdf'],   // 【注記 0.515】PDF だけ。sandbox の無い iframe で開くので、足すときは 06-preview の doc の注記を読む (試験 review-0514 で固定)
     icon: '📄'
   },
   image: {

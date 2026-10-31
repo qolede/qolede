@@ -8,7 +8,7 @@ export const global: any = window;
 // 【変更 0.108】サニタイザは EDelivViewer 名前空間へ移した (旧 window.safeSanitize)。
 // 本体からは今までどおり safeSanitize という名前で呼べるよう、ここで束ねておく。
 export const safeSanitize = (global.EDelivViewer && global.EDelivViewer.sanitize) ||
-  function (h: unknown) { return String(h == null ? '' : h).replace(/<[^>]*>/g, ''); };
+  function (h: unknown) { return escapeHtml(String(h == null ? '' : h)); };   // 【変更 0.515】サニタイザが無いときは、タグを正規表現で消さず全部を文字にする
 // =================================================================================================
 // 【追加 0.384】ページにある部品を id で引く。無いときは、どの部品が無いかを出す
 // (0.383 までは document.getElementById(…)! で「必ずある」として使い、無ければ分かりにくい例外になっていた)

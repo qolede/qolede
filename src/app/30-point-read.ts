@@ -253,11 +253,23 @@ type LazPerfMod = {
 let lazPromise: Promise<LazPerfMod> | null = null;
 function loadLazPerf(): Promise<LazPerfMod> {
   if (!lazPromise) {
-    const bin = Uint8Array.from(atob(lazWasmB64.replace(/\s+/g, '')), c => c.charCodeAt(0));
-    const factory = new Function(lazGlue + '\n;return createLazPerf;')() as (o: object) => Promise<LazPerfMod>;
-    lazPromise = factory({ wasmBinary: bin });
+    lazPromise = (async () => {
+      const bin = Uint8Array.from(atob(lazWasmB64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+      // 【変更 0.515】new Function をやめ、同梱の接続部をモジュールとして読む (本体で文字からコードを作らない。接続部の中にも Function・eval は無い)。
+      // Blob URL でなく data: URL にしたのは、単体試験の Node でも同じ道を通すため
+      const m = await import(/* @vite-ignore */ 'data:text/javascript;charset=utf-8,' + encodeURIComponent(lazGlue + '\n;export default createLazPerf;'));
+      return (m.default as (o: object) => Promise<LazPerfMod>)({ wasmBinary: bin });
+    })();
   }
   return lazPromise;
+}
+// 【追加 0.515】点のレコードを一度に置くバイト列の上限。点数もレコード長もファイルの値なので、積を確かめてから確保する。
+// 上限 500 万点でも、1 点 200 バイトまでは収まる (レコード長そのものは追加の項目があるので絞らない)
+const LAS_BLOCK_MAX_BYTES = 1_000_000_000;
+function lasBlockBytes(n: number, recLen: number): number {
+  const bytes = n * recLen;
+  if (bytes > LAS_BLOCK_MAX_BYTES) throw new Error('点のレコードが大きすぎます (' + n.toLocaleString() + ' 点 × ' + recLen.toLocaleString() + ' バイト)');
+  return bytes;
 }
 // ---- COPC (八分木の LAZ): 階層 (どの節にどれだけ点があるか) を読み、浅い節から上限まで取り出す ----
 // 節ごとに圧縮した塊なので、ファイル全体を WASM のメモリに置かずに済む (1.5 GB を超える COPC も読める)。
@@ -296,10 +308,11 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
     for (let q = 0; q < pick.length; q++) {
       if (!o.alive()) return null;
       const nd = pick[q];
+      const recBytes = lasBlockBytes(nd.n, recLen);
       const buf = new Uint8Array(await file.slice(nd.off, nd.off + nd.size).arrayBuffer());
       const ptr = lp._malloc(buf.length);
       const dec = new lp.ChunkDecoder();
-      const recs = new Uint8Array(nd.n * recLen);
+      const recs = new Uint8Array(recBytes);
       try {
         lp.HEAPU8.set(buf, ptr);
         dec.open(pdrf, recLen, ptr);
@@ -347,7 +360,7 @@ async function readLaz(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     dest = lp._malloc(recLen);
     // 色の枠 (8 ビットか 16 ビットか) は、先頭の 2 万点で見分ける
     const probe = Math.min(count, 20000);
-    const sample = new Uint8Array(probe * recLen);
+    const sample = new Uint8Array(lasBlockBytes(probe, recLen));
     for (let i = 0; i < probe; i++) { z.getPoint(dest); sample.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
     z.delete(); z = new lp.LASZip(); z.open(ptr, file.size);
     const shift = colScaleOf(sample.buffer, hh);
@@ -560,7 +573,12 @@ async function readPly(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
 }
 
 // ---- PCD ----
+// 【追加 0.515】展開後の大きさはファイルの値なので、確保の前に確かめる。LZF は 3 バイトの指示で最大 264 バイトにしかならない (88 倍)
+const PCD_UNPACKED_MAX_BYTES = 1_000_000_000;
+const LZF_MAX_RATIO = 88;
 function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
+  if (outLen > PCD_UNPACKED_MAX_BYTES) throw new Error('圧縮された PCD が大きすぎます (展開後 ' + Math.round(outLen / 1048576).toLocaleString() + ' MB)');
+  if (outLen > src.length * LZF_MAX_RATIO) throw new Error('PCD の圧縮が壊れています');
   const out = new Uint8Array(outLen);
   let i = 0, o = 0;
   while (i < src.length) {
@@ -643,6 +661,7 @@ async function readPcd(file: File, o: Required<ReadOpts>): Promise<PointSet | nu
     return sp.finish(row, 'PCD (ASCII)', []);
   }
   if (data !== 'binary' && data !== 'binary_compressed') throw new Error('PCD の DATA ' + m[1] + ' には対応していません');
+  if (!(rec > 0)) throw new Error('PCD の SIZE・COUNT が正しくありません');   // 【追加 0.515】0 だと点の数が無限になり、固まる
   const bodyLen = file.size - bodyAt;
   const each = (dv: DataView, n: number, at: (j: number, q: number) => number) => {
     for (let j = 0; j < n; j++) {

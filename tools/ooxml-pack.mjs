@@ -77,6 +77,8 @@ for (const n of names) {
 const LINK_GUARD = 'return n === null || t.includes(n) ? e : null;';
 const guarded = names.filter((n) => !n.endsWith('.wasm') && parts[names.indexOf(n)].toString('utf8').includes(LINK_GUARD));
 if (guarded.length !== 1) { console.error('リンクの制限を入れる所が ' + guarded.length + ' か所あります。OoxmlLib.guardLinks を直してください。'); process.exit(1); }
+// 【追加 0.515】旧形式の読みの設定の検査を緩める所が見つからないときも止める (data: URL が通らず、旧形式を読めなくなる)
+if (legacy && count.guard === 0) { console.error('読み手の設定の検査を置き換える所がありません。convert を直してください。'); process.exit(1); }
 const h = Buffer.from(JSON.stringify(head), 'utf8');
 const len = Buffer.alloc(4);
 len.writeUInt32LE(h.length, 0);
