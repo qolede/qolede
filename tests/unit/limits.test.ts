@@ -59,7 +59,7 @@ describe('確保の前に弾くヘルパー', () => {
 // [ファイル (src からの位置), 行に含まれる文字 (省略でそのファイルの全部), 理由]
 const ALLOW: [string, string | null, string][] = [
   ['app/30-point-read.ts', '64 * 1024 + 375', 'LAS の先頭だけ読む長さ'],
-  ['app/30-point-read.ts', '(4 * 1024 * 1024)', '少しずつ読む 1 回の長さ'],
+  ['common/reader-context.ts', '(4 * 1024 * 1024)', '少しずつ読む 1 回の長さ'],
   ['app/30-point-read.ts', 'e57Read(file, pos, 4 * 1024 * 1024)', 'E57 を少しずつ読む 1 回の長さ'],
   ['app/30-point-read.ts', 'val < 32767', 'GeoTIFF の EPSG の番号の範囲 (形式の決まり)'],
   ['app/30-point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],

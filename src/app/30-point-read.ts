@@ -9,7 +9,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { readerContext } from '../common/reader-context';   // 【追加 0.568】
+import { chunkedRead, readerContext } from '../common/reader-context';   // 【追加 0.568】
 import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
@@ -237,20 +237,14 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   const shift = colScaleOf(first, h);
   const sp = new Sampler(o.cap, h.count, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
   const sink = new ColShift(sp, shift);
-  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / h.recLen));
   const notes: string[] = [];
-  for (let i = 0; i < h.count; i += per) {
-    if (!o.alive()) return null;
-    const m = Math.min(per, h.count - i);
-    const buf = await file.slice(h.dataOff + i * h.recLen, h.dataOff + (i + m) * h.recLen).arrayBuffer();
-    const dv = new DataView(buf);
+  const whole = await chunkedRead(file, o, h.dataOff, h.recLen, h.count, (dv, i, m) => {
     const k = sp.step;
     // 等間隔で取る点だけを読む (N 点に 1 点)
     let j = k > 1 ? ((k - (i % k)) % k) : 0;
     for (; j < m; j += k) lasPointRaw(dv, j * h.recLen, h, sink);
-    o.progress((i + m) / h.count, (i + m).toLocaleString() + ' / ' + h.count.toLocaleString() + ' 点');
-    await o.yield();
-  }
+  });
+  if (!whole) return null;
   // 範囲はヘッダーの値 (間引く前の全体) を使う
   sp.min = [h.off[0], h.off[1], h.off[2]]; sp.max = [h.off[0], h.off[1], h.off[2]];
   {
@@ -578,20 +572,15 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     const t = PLY_TYPES[v.props[q].type];
     return (dv as any)[t[1]](o2 + offs[q], little);
   };
-  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / rec));
-  for (let i = 0; i < v.n; i += per) {
-    if (!o.alive()) return null;
-    const m = Math.min(per, v.n - i);
-    const dv = new DataView(await file.slice(bodyAt + i * rec, bodyAt + (i + m) * rec).arrayBuffer());
+  const whole = await chunkedRead(file, o, bodyAt, rec, v.n, (dv, i, m) => {
     for (let j = 0; j < m; j++) {
       if ((i + j) % k !== 0) continue;
       const q = j * rec;
       const cv = (c: number) => fcol ? Math.round(get(dv, q, c) * 255) : get(dv, q, c);
       sink.add(get(dv, q, ix), get(dv, q, iy), get(dv, q, iz), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? get(dv, q, ii) : 0, 0);
     }
-    o.progress((i + m) / v.n, (i + m).toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点');
-    await o.yield();
-  }
+  });
+  if (!whole) return null;
   return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')', []);
 }
 
@@ -709,12 +698,8 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     each(new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n, (j, q) => colOff[q] + j * sizes[q] * counts[q]);
     return sp.finish(n, 'PCD (binary_compressed)', []);
   }
-  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / rec));
   const total = npts || Math.floor(bodyLen / rec);
-  for (let i = 0; i < total; i += per) {
-    if (!o.alive()) return null;
-    const cnt = Math.min(per, total - i);
-    const dv = new DataView(await file.slice(bodyAt + i * rec, bodyAt + (i + cnt) * rec).arrayBuffer());
+  const whole = await chunkedRead(file, o, bodyAt, rec, total, (dv, i, cnt) => {
     const kk = k;
     for (let j = 0; j < cnt; j++) {
       if ((i + j) % kk !== 0) continue;
@@ -724,9 +709,8 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
       if (irgb >= 0) packed = dv.getUint32(j * rec + offs[irgb], true);
       put(x, y, z, packed, iint >= 0 ? rd(dv, j * rec + offs[iint], iint) : 0);
     }
-    o.progress((i + cnt) / total, (i + cnt).toLocaleString() + ' / ' + total.toLocaleString() + ' 点');
-    await o.yield();
-  }
+  });
+  if (!whole) return null;
   return sp.finish(total, 'PCD (binary)', []);
 }
 

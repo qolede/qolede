@@ -20,3 +20,20 @@ export function readerContext(alive?: () => boolean, progress?: (frac: number, i
     },
   };
 }
+
+/**
+ * 【追加 0.569】固定長のレコードを少しずつ読む (LAS・PLY の binary・PCD の binary)。
+ * 1 回に 4 MB 分ずつ、alive を見て、読んで onBlock に渡し、進み具合を出して、譲る。中断したら false を返す。
+ * onBlock の i は何番目のレコードからか、m はその回のレコードの数。
+ */
+export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number, recLen: number, count: number, onBlock: (dv: DataView, i: number, m: number) => void): Promise<boolean> {
+  const per = Math.max(1, Math.floor((4 * 1024 * 1024) / recLen));
+  for (let i = 0; i < count; i += per) {
+    if (!ctx.alive()) return false;
+    const m = Math.min(per, count - i);
+    onBlock(new DataView(await file.slice(start + i * recLen, start + (i + m) * recLen).arrayBuffer()), i, m);
+    ctx.progress((i + m) / count, (i + m).toLocaleString() + ' / ' + count.toLocaleString() + ' 点');
+    await ctx.yield();
+  }
+  return true;
+}
