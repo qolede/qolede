@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.500 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.500 での変更点 (起動画面の説明を今の機能に合わせる。0.494 が土台。作者の依頼「添付文書を改善」に合わせた見直し)
+   ・起動画面の説明の 5 か所を直した (src/html/02-start-screen.html)。動きは変わらない。
+     - 「工事写真信憑性確認(改竄検知:SHA-256)」→「工事写真の信憑性確認・改ざん検知(SHA-256)」。画面の言葉「信憑性確認・改ざん検知」にそろえた (0.494 で畳んだ説明の中)。
+     - オフラインの説明に、国土地理院の地図への描画 (GeoJSON・KML・GML・LandXML) はインターネットにつながっているときだけ、と足した。
+     - メモリの説明に、大きな TIFF 画像だけでなく 3 次元設計データ (LandXML) も足した。
+     - 次 / 前のファイルの説明: 既定の動きを「フォルダにも止まる」と書き、送る範囲の選択肢の名前を ⚙ の表示「ツリーの順でファイルだけ」「同じフォルダのファイルだけ」に合わせた。
+     - 「ツールパレット」→「ツールバー」。画面の言葉にそろえた。
+   ・添付文書 (ReadMe!!・FAQ・License) の 0.500 向けの案は、電子成果品ビューワーの 添付文書 フォルダの 0.500 に置く。
+   ・版番号を 0.500 にした。
+
+================================================================================
  Qolédé 0.494 (電子成果品/電子納品物ビューワ)
 
  ■ 0.494 での変更点 (起動画面の対応ファイル形式の細かい説明を畳む。0.486 が土台。作者の依頼: 説明書きが多すぎる)
@@ -2050,7 +2063,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.494</title>
+    <title>Qolédé 0.500</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>
