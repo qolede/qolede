@@ -9,7 +9,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { chunkedRead, readerContext } from '../common/reader-context';   // 【追加 0.568】
+import { chunkedRead, readerContext, streamText } from '../common/reader-context';   // 【追加 0.568】
 import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
@@ -456,9 +456,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const hasCol = col.r !== undefined && col.g !== undefined && col.b !== undefined;
   const sp = new Sampler(o.cap, est, hasCol, col.i !== undefined, col.c !== undefined);
   const k = sp.step;
-  const reader = file.stream().getReader();
-  const td = new TextDecoder('utf-8');
-  let rest = '', lineNo = 0, done = 0, bad = 0, skipLeft = skip, c16 = 0;
+  let lineNo = 0, bad = 0, skipLeft = skip, c16 = 0;
   const num = (t: string[], key: string) => (col[key] === undefined ? 0 : Number(t[col[key]]));
   const lineProc = (line: string) => {
     if (skipLeft > 0) { skipLeft--; return; }
@@ -474,18 +472,15 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     if (b > c16) c16 = b;
     sp.add(x, y, z, Math.min(255, r) | 0, Math.min(255, g) | 0, Math.min(255, b) | 0, num(t, 'i'), num(t, 'c'));
   };
-  for (;;) {
-    if (!o.alive()) { void reader.cancel(); return null; }
-    const { value, done: end } = await reader.read();
-    if (end) break;
-    done += value.length;
-    const text = rest + td.decode(value, { stream: true });
-    let a = 0, nl: number;
-    while ((nl = text.indexOf('\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
-    rest = text.slice(a);
-    o.progress(Math.min(1, done / file.size), lineNo.toLocaleString() + ' 点');
-    await o.yield();
-  }
+  const rest = await streamText(file, o, {
+    onText: text => {
+      let a = 0, nl: number;
+      while ((nl = text.indexOf('\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
+      return a;
+    },
+    info: () => lineNo.toLocaleString() + ' 点',
+  });
+  if (rest === null) return null;
   if (rest.trim()) lineProc(rest);
   void ncol;
   // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
@@ -537,31 +532,25 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const sink = new ColShift(sp, shift);
   const fcol = hasCol && (colMaxType === 'float' || colMaxType === 'float32' || colMaxType === 'double');
   if (fmt === 'ascii') {
-    const reader = file.stream().getReader();
-    const td = new TextDecoder('utf-8');
-    let rest = '', pos = 0, row = 0, first = true, done = 0;
-    for (;;) {
-      if (!o.alive()) { void reader.cancel(); return null; }
-      const { value, done: end } = await reader.read();
-      if (end) break;
-      done += value.length;
-      let text = rest + td.decode(value, { stream: true });
-      if (first) { first = false; text = text.slice(bodyAt); }
-      let a = 0, nl: number;
-      while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) {
-        if (row % k === 0) {
-          const t = text.slice(a, nl).trim().split(/\s+/);
-          const cv = (q: number) => fcol ? Math.round(Number(t[q]) * 255) : Number(t[q]);
-          sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
+    let row = 0;
+    const rest = await streamText(file, o, {
+      skip: bodyAt,
+      onText: text => {
+        let a = 0, nl: number;
+        while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) {
+          if (row % k === 0) {
+            const t = text.slice(a, nl).trim().split(/\s+/);
+            const cv = (q: number) => fcol ? Math.round(Number(t[q]) * 255) : Number(t[q]);
+            sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
+          }
+          row++; a = nl + 1;
         }
-        row++; a = nl + 1;
-      }
-      rest = text.slice(a);
-      pos = row;
-      o.progress(Math.min(1, done / file.size), pos.toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点');
-      await o.yield();
-      if (row >= v.n) { void reader.cancel(); break; }
-    }
+        return a;
+      },
+      info: () => row.toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点',
+      stop: () => row >= v.n,
+    });
+    if (rest === null) return null;
     return sp.finish(v.n, 'PLY (ASCII)', []);
   }
   const little = fmt === 'binary_little_endian';
@@ -643,33 +632,28 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     sp.add(x, y, z, c[0], c[1], c[2], inten, 0);
   };
   if (data === 'ascii') {
-    const reader = file.stream().getReader();
-    const td = new TextDecoder('utf-8');
-    let rest = '', row = 0, first = true, done = 0;
-    for (;;) {
-      if (!o.alive()) { void reader.cancel(); return null; }
-      const { value, done: end } = await reader.read();
-      if (end) break;
-      done += value.length;
-      let text = rest + td.decode(value, { stream: true });
-      if (first) { first = false; text = text.slice(bodyAt); }
-      let a = 0, nl: number;
-      while ((nl = text.indexOf('\n', a)) >= 0) {
-        if (text.slice(a, nl).trim() !== '') {
-          if (row % k === 0) {
-            const t = text.slice(a, nl).trim().split(/\s+/);
-            let packed: number | null = null;
-            if (irgb >= 0) { const v = Number(t[irgb]); packed = types[irgb] === 'F' ? new Uint32Array(new Float32Array([v]).buffer)[0] : v; }
-            put(Number(t[ix]), Number(t[iy]), Number(t[iz]), packed, iint >= 0 ? Number(t[iint]) : 0);
+    let row = 0;
+    const rest = await streamText(file, o, {
+      skip: bodyAt,
+      onText: text => {
+        let a = 0, nl: number;
+        while ((nl = text.indexOf('\n', a)) >= 0) {
+          if (text.slice(a, nl).trim() !== '') {
+            if (row % k === 0) {
+              const t = text.slice(a, nl).trim().split(/\s+/);
+              let packed: number | null = null;
+              if (irgb >= 0) { const v = Number(t[irgb]); packed = types[irgb] === 'F' ? new Uint32Array(new Float32Array([v]).buffer)[0] : v; }
+              put(Number(t[ix]), Number(t[iy]), Number(t[iz]), packed, iint >= 0 ? Number(t[iint]) : 0);
+            }
+            row++;
           }
-          row++;
+          a = nl + 1;
         }
-        a = nl + 1;
-      }
-      rest = text.slice(a);
-      o.progress(Math.min(1, done / file.size), row.toLocaleString() + ' 点');
-      await o.yield();
-    }
+        return a;
+      },
+      info: () => row.toLocaleString() + ' 点',
+    });
+    if (rest === null) return null;
     return sp.finish(row, 'PCD (ASCII)', []);
   }
   if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + m[1] + ' には対応していません');
@@ -716,21 +700,16 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
 
 // ---- 行ごとに流し読みする共通の部分 (PTX・OBJ) ----
 async function streamLines(file: File, o: PointCtx, onLine: (line: string) => void): Promise<boolean> {
-  const reader = file.stream().getReader();
-  const td = new TextDecoder('utf-8');
-  let rest = '', done = 0, n = 0;
-  for (;;) {
-    if (!o.alive()) { void reader.cancel(); return false; }
-    const { value, done: end } = await reader.read();
-    if (end) break;
-    done += value.length;
-    const text = rest + td.decode(value, { stream: true });
-    let a = 0, nl: number;
-    while ((nl = text.indexOf('\n', a)) >= 0) { onLine(text.slice(a, nl)); a = nl + 1; n++; }
-    rest = text.slice(a);
-    o.progress(Math.min(1, done / file.size), n.toLocaleString() + ' 行');
-    await o.yield();
-  }
+  let n = 0;
+  const rest = await streamText(file, o, {
+    onText: text => {
+      let a = 0, nl: number;
+      while ((nl = text.indexOf('\n', a)) >= 0) { onLine(text.slice(a, nl)); a = nl + 1; n++; }
+      return a;
+    },
+    info: () => n.toLocaleString() + ' 行',
+  });
+  if (rest === null) return false;
   if (rest.trim()) onLine(rest);
   return true;
 }

@@ -1,5 +1,6 @@
 // 【追加 0.568】読み取りの共通の土台。中断の確かめ (alive)・進み具合 (progress)・画面に譲る (yield) を 1 つの形にする。
 // ほかの分野を import しない。
+import { ignored } from './ignore';
 
 export interface ReaderContext {
   alive(): boolean;                                // false になったら止める
@@ -36,4 +37,47 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
     await ctx.yield();
   }
   return true;
+}
+
+/**
+ * 【追加 0.570】ファイルを流して読む。before・after は読む前・読んだ後の確かめで、false なら止める。
+ * onChunk が false を返すと中断、'stop' を返すと読み終わった扱いで止める。止めるときと例外のときは必ず cancel する。
+ * 最後まで読んだか 'stop' なら true、中断なら false を返す。
+ */
+export async function streamBytes(file: Blob, onChunk: (b: Uint8Array) => Promise<boolean | 'stop' | void> | boolean | 'stop' | void, opts: { before?: () => boolean; after?: () => boolean } = {}): Promise<boolean> {
+  const reader = file.stream().getReader();
+  try {
+    for (;;) {
+      if (opts.before && !opts.before()) { await reader.cancel(); return false; }
+      const { value, done } = await reader.read();
+      if (opts.after && !opts.after()) { await reader.cancel(); return false; }
+      if (done) return true;
+      const r = await onChunk(value);
+      if (r === false) { await reader.cancel(); return false; }
+      if (r === 'stop') { await reader.cancel(); return true; }
+    }
+  } catch (e) {
+    void reader.cancel().catch(err => ignored('元の例外の方を伝える', err));
+    throw e;
+  }
+}
+
+/**
+ * 【追加 0.570】UTF-8 の文字として流して読む (点群の文字の形式)。onText は読み終えた位置を返す。残りは次の回に回す。
+ * skip は最初の回に飛ばす文字の数。回ごとに alive を見て、進み具合を出して、譲る。
+ * 最後に残った文字を返す。中断なら null。
+ */
+export async function streamText(file: Blob, ctx: ReaderContext, o: { skip?: number; onText: (text: string) => number; info: () => string; stop?: () => boolean }): Promise<string | null> {
+  const td = new TextDecoder('utf-8');
+  let rest = '', done = 0, first = true;
+  const ok = await streamBytes(file, async value => {
+    done += value.length;
+    let text = rest + td.decode(value, { stream: true });
+    if (first) { first = false; if (o.skip) text = text.slice(o.skip); }
+    rest = text.slice(o.onText(text));
+    ctx.progress(Math.min(1, done / file.size), o.info());
+    await ctx.yield();
+    if (o.stop && o.stop()) return 'stop';
+  }, { before: () => ctx.alive() });
+  return ok ? rest : null;
 }
