@@ -9,6 +9,13 @@ export const global: any = window;
 // 本体からは今までどおり safeSanitize という名前で呼べるよう、ここで束ねておく。
 export const safeSanitize = (global.EDelivViewer && global.EDelivViewer.sanitize) ||
   function (h: unknown) { return escapeHtml(String(h == null ? '' : h)); };   // 【変更 0.515】サニタイザが無いときは、タグを正規表現で消さず全部を文字にする
+// 【追加 0.542】Markdown の出力用 (許可の一覧が違う。common/sanitize.ts)
+export const safeSanitizeMarkdown = (global.EDelivViewer && global.EDelivViewer.sanitizeMarkdown) ||
+  function (h: unknown) { return escapeHtml(String(h == null ? '' : h)); };
+// 【追加 0.542】style に入れる色の値を確かめる。#rgb・#rgba・#rrggbb・#rrggbbaa・rgb()・rgba()・hsl()・hsla() の数の形だけを通し、ほかは fallback にする
+const N = '\\s*[0-9]+(?:\\.[0-9]+)?%?\\s*';
+const CSS_COLOR = new RegExp('^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\\(' + N + ',' + N + ',' + N + '(?:,' + N + ')?\\))$', 'i');
+export function safeCssColor(v: unknown, fallback: string) { return typeof v === 'string' && CSS_COLOR.test(v.trim()) ? v.trim() : fallback; }
 // =================================================================================================
 // 【追加 0.384】ページにある部品を id で引く。無いときは、どの部品が無いかを出す
 // (0.383 までは document.getElementById(…)! で「必ずある」として使い、無ければ分かりにくい例外になっていた)

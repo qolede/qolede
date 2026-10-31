@@ -1,6 +1,6 @@
 import { MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, pageEl, trimUtf8Tail } from './00-prelude';
+import { escapeHtml, pageEl, safeSanitizeMarkdown, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 までは 03-thumbnails から
@@ -345,7 +345,7 @@ const TextView_ = {
         notes.push('整形できなかったため、文字のまま表示しています');
         html = '<pre class="md-code"><code>' + MdRender.esc(text) + '</code></pre>';
       }
-      body.innerHTML = html;
+      body.innerHTML = safeSanitizeMarkdown(html);   // 【変更 0.542】markdown-it の規則に加えて、入れる前に消毒する
       // 【追加 0.189】脚注の行き来 (#fn-…・#fnref-…) は、アドレスを変えずに表示の中で移動する
       body.addEventListener('click', (ev) => {
         const a = (ev.target as HTMLElement).closest && (ev.target as HTMLElement).closest('a[href^="#"]');

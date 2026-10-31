@@ -1,4 +1,4 @@
-import { escapeHtml, pageEl, showToast } from './00-prelude';
+import { escapeHtml, pageEl, safeCssColor, showToast } from './00-prelude';
 import { AppState, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
@@ -101,7 +101,7 @@ export const LayerPanel = {
     for (const i of infos) {
       html += '<label class="lp-item' + (i.visible ? '' : ' off') + '" data-layer="' + escapeHtml(i.key) + '">' +
         '<input type="checkbox"' + (i.visible ? ' checked' : '') + '>' +
-        (i.hex ? '<span class="lp-swatch" style="background:' + escapeHtml(i.hex) + '"></span>' : '') +
+        (i.hex ? '<span class="lp-swatch" style="background:' + escapeHtml(safeCssColor(i.hex, '#ffffff')) + '"></span>' : '') +
         '<span class="lp-name" title="' + escapeHtml(i.name) + '">' + escapeHtml(i.name) + '</span>' +
         (i.count != null ? '<span class="lp-num">' + i.count + '</span>' : '') +
         '<span class="lp-solo" data-solo="' + escapeHtml(i.key) + '">単独</span>' +

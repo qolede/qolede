@@ -679,6 +679,16 @@ export const PdfDisplay = {
   KEY: 'edeliv-pdf-display',
   mode: 'pdfjs', activeMode: null as string | null, attempt: null as { file: Blob; tried: Set<string> } | null,
   isPdf(f: FileRec | null | undefined) { return !!(f && f.file && /\.pdf$/i.test(f.name)); },
+  // 【追加 0.542】#view-doc は sandbox の無い iframe なので、種類を application/pdf に固定した Blob を渡す。ファイルの種類が空のとき、ブラウザが中身から HTML と見なさないように
+  pdfBlob(file: Blob) { return file.slice(0, file.size, 'application/pdf'); },
+  // 【追加 0.542】中身が PDF か。PDF の読み手は前に余分なバイトがあっても開くので、先頭 1024 バイトの中の %PDF- を見る。読めないときは true (固定した種類で開いて、ブラウザに任せる)
+  async looksPdf(file: Blob) {
+    try {
+      const b = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+      for (let i = 0; i + 5 <= b.length; i++) if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46 && b[i + 4] === 0x2D) return true;
+      return false;
+    } catch (e) { return true; }
+  },
   nativeAvailable() { return navigator.pdfViewerEnabled !== false; },
   init() {
     try {

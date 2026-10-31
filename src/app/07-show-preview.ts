@@ -108,7 +108,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
     fileData.type !== 'points' && fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
-    AppState.previewUrl = createTrackedObjectURL(fileData.file);
+    AppState.previewUrl = createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : fileData.file);   // 【変更 0.542】PDF は種類を固定する
   }
   // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。
   // 0.462 までは描き終えてから入れたので、前の写真を残している間・PDF や図面を読んでいる間は、前のファイルの属性が見えていた。

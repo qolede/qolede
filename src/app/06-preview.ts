@@ -70,6 +70,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         }
         return;
       }
+      // 【追加 0.542】拡張子が .pdf でも中身が PDF でないものは、iframe に入れない
+      const isPdfBody = await PdfDisplay.looksPdf(fileOf(fileData));
+      if (isPreviewStale(token)) return;
+      if (!isPdfBody) { showUnsupported('このファイルは PDF として読めません (中身が PDF ではありません)。'); return; }
     }
     // 【注記 0.515】この iframe には sandbox が無く、blob: の中身はこのページと同じ権限で動く。
     // PDF だから安全なので、FileTypeConfig.doc に PDF 以外の形式を足さない (足すなら、ここの作りを見直す)

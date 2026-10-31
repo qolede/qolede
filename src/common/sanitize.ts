@@ -83,6 +83,14 @@
     return /^[A-Za-z0-9_\-.%]+$/.test(v);
   };
 
+  // 【追加 0.542】Markdown の出力の許可の一覧。上の一覧は属性パネル向けで、http(s) のリンク・チェックボックス・脚注・表の寄せを落とすので分ける。
+  // リンクは http・https・mailto・ページ内 (#) だけ、input は checkbox だけ、style は text-align だけ。
+  var MD_TAGS = new Set(Array.from(ALLOWED_TAGS).concat(['SECTION', 'INPUT', 'LABEL']));
+  var MD_ATTR = new Set(Array.from(ALLOWED_ATTR).concat(['style', 'type', 'checked', 'disabled', 'start', 'for']));
+  var MD_URL_OK = function (v: string) { return /^(https?:|mailto:|#)/i.test(String(v).replace(/[\u0000-\u0020]/g, '')); };
+  var MD_STYLE_OK = function (v: string) { return /^\s*text-align\s*:\s*(left|right|center)\s*;?\s*$/i.test(String(v)); };
+  var mdMode = false;   // sanitizeMarkdown の間だけ true
+
   function cleanNode(node: Element, doc: Document) {
     var i;
     for (i = node.childNodes.length - 1; i >= 0; i--) {
@@ -104,7 +112,8 @@
         node.removeChild(child);
         continue;
       }
-      if (!isHtml || !ALLOWED_TAGS.has(tag)) {
+      if (mdMode && tag === 'INPUT' && String(child.getAttribute('type')).toLowerCase() !== 'checkbox') { node.removeChild(child); continue; }
+      if (!isHtml || !(mdMode ? MD_TAGS : ALLOWED_TAGS).has(tag)) {
         // 許可外タグは中身のテキストだけを残して自身を取り除く
         cleanNode(child, doc);
         var frag = doc.createDocumentFragment();
@@ -116,9 +125,10 @@
         var at = child.attributes[a];
         var nm = at.name.toLowerCase();
         var val = at.value == null ? '' : String(at.value);
-        var ok = ALLOWED_ATTR.has(nm) || nm.indexOf(ALLOWED_DATA_PREFIX) === 0;
+        var ok = (mdMode ? MD_ATTR : ALLOWED_ATTR).has(nm) || nm.indexOf(ALLOWED_DATA_PREFIX) === 0;
         if (ok && nm.indexOf('on') === 0) ok = false;
-        if (ok && (nm === 'href' || nm === 'src')) ok = URL_OK(val.trim());
+        if (ok && (nm === 'href' || nm === 'src')) ok = mdMode ? nm === 'href' && MD_URL_OK(val) : URL_OK(val.trim());
+        if (ok && nm === 'style') ok = MD_STYLE_OK(val);
         if (!ok) child.removeAttribute(at.name);
       }
       if (tag === 'A' && child.getAttribute('target') === '_blank') {
@@ -144,6 +154,13 @@
     ALLOW_ARIA_ATTR: false,
     ADD_FORBID_CONTENTS: Array.from(DROP_WITH_CONTENT, function (t) { return t.toLowerCase(); })
   };
+  var MD_PURIFY_CFG = {
+    ALLOWED_TAGS: Array.from(MD_TAGS, function (t) { return t.toLowerCase(); }),
+    ALLOWED_ATTR: Array.from(MD_ATTR),
+    ALLOW_DATA_ATTR: true,
+    ALLOW_ARIA_ATTR: false,
+    ADD_FORBID_CONTENTS: PURIFY_CFG.ADD_FORBID_CONTENTS
+  };
   var purifier: typeof import('dompurify').default | false | null = null;   // null: まだ調べていない / false: 使えない
   function getPurifier() {
     if (purifier !== null) return purifier;
@@ -153,13 +170,16 @@
     // href は従来と同じ URL_OK で判定する (DOMPurify の既定は http(s): や "//" を通す)
     DP.addHook('uponSanitizeAttribute', function (node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }) {
       if (data.attrName === 'href' || data.attrName === 'src') {
-        if (!URL_OK(String(data.attrValue == null ? '' : data.attrValue).trim())) data.keepAttr = false;
+        var v = String(data.attrValue == null ? '' : data.attrValue);
+        if (!(mdMode ? data.attrName === 'href' && MD_URL_OK(v) : URL_OK(v.trim()))) data.keepAttr = false;
       }
+      if (data.attrName === 'style' && !MD_STYLE_OK(String(data.attrValue))) data.keepAttr = false;
     });
     DP.addHook('afterSanitizeAttributes', function (node: Element) {
       if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
         node.setAttribute('rel', 'noopener noreferrer');
       }
+      if (mdMode && node.tagName === 'INPUT' && String(node.getAttribute('type')).toLowerCase() !== 'checkbox' && node.parentNode) node.parentNode.removeChild(node);
     });
     purifier = DP;
     return purifier;
@@ -191,9 +211,23 @@
         try { return sanitizeBuiltin(html); } catch (e2) { return escapeAll(html); }
       }
     },
+    // 【追加 0.542】markdown-it の出力を入れる前に通す。許可の一覧だけが sanitize と違う
+    sanitizeMarkdown: function (html: string | number | null | undefined) {
+      if (html == null) return '';
+      html = String(html);
+      mdMode = true;
+      try {
+        var DP = getPurifier();
+        if (DP) return String(DP.sanitize(html, MD_PURIFY_CFG));
+        return sanitizeBuiltin(html);
+      } catch (e) {
+        try { return sanitizeBuiltin(html); } catch (e2) { return escapeAll(html); }
+      } finally { mdMode = false; }
+    },
     // 試験用: どちらで消毒しているか
     engine: function () { return getPurifier() ? 'DOMPurify ' + (getPurifier() as typeof import('dompurify').default).version : 'builtin'; }
   };
   window.EDelivViewer.sanitize = window.EDelivViewer.HtmlSanitizer.sanitize;
+  window.EDelivViewer.sanitizeMarkdown = window.EDelivViewer.HtmlSanitizer.sanitizeMarkdown;
 })();
 export {};

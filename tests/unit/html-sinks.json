@@ -1,0 +1,375 @@
+[
+ {
+  "file": "app/03-thumbnails.ts",
+  "match": "icon.innerHTML = Icons.html('video')",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/06-preview.ts",
+  "match": "pageEl('folder-attr-container').innerHTML = folderHtml",
+  "method": "escape",
+  "why": "一覧と管理項目の表。ファイル名と項目の値は buildGalleryHtmlForFolder・buildRecordTableHtml の中で escapeHtml。残りは数"
+ },
+ {
+  "file": "app/06-text-view.ts",
+  "match": "body.innerHTML = safeSanitizeMarkdown(html)",
+  "method": "sanitize",
+  "why": "Markdown。markdown-it の html: false とリンクの絞り込みに加えて、safeSanitizeMarkdown を通す (0.542)"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "RefStrip.body.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "body.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "RefStrip.navEl.innerHTML =",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "c.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "more.innerHTML =",
+  "method": "escape",
+  "why": "参考図の名前は escapeHtml。残りは数"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "m.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "b.innerHTML =",
+  "method": "escape",
+  "why": "題名とファイル名は escapeHtml。残りは数"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "p.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "refContainer.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "backBtn.innerHTML =",
+  "method": "escape",
+  "why": "題名は escapeHtml"
+ },
+ {
+  "file": "app/07-ref-strip.ts",
+  "match": "btn.innerHTML =",
+  "method": "escape",
+  "why": "題名は escapeHtml"
+ },
+ {
+  "file": "app/07-show-preview.ts",
+  "match": "attrEl.innerHTML = safeSanitize(rawHtml)",
+  "method": "sanitize",
+  "why": "safeSanitize を通してから入れる"
+ },
+ {
+  "file": "app/07-show-preview.ts",
+  "match": "attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra))",
+  "method": "sanitize",
+  "why": "safeSanitize を通してから入れる"
+ },
+ {
+  "file": "app/07-show-preview.ts",
+  "match": "hd.insertAdjacentHTML('afterend', sum)",
+  "method": "sanitize",
+  "why": "2 行前の safeSanitize の結果 (sum) を入れる"
+ },
+ {
+  "file": "app/08-folder-scan.ts",
+  "match": "new DOMParser().parseFromString(cleanText, \"text/xml\")",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/13-tree-view.ts",
+  "match": "el.innerHTML = '<div id=\"tree-canvas\"></div>'",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/13-tree-view.ts",
+  "match": "TreeView.canvasEl.innerHTML = html",
+  "method": "escape",
+  "why": "名前と id は escapeHtml。アイコンと印は固定の文字列"
+ },
+ {
+  "file": "app/14-photo-auth.ts",
+  "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/14-tree-auth.ts",
+  "match": "r.innerHTML = '<span class=\"set-label\">ツリーの検証の印",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/14-tree-auth.ts",
+  "match": "row.insertAdjacentHTML('beforeend', h)",
+  "method": "escape",
+  "why": "badgeHtml。固定の文字列と数、固定の表の文字 (escapeHtml)"
+ },
+ {
+  "file": "app/15-file-info.ts",
+  "match": "rows[k].insertAdjacentHTML('afterend', safeSanitize(FileInfo.jtdRows(c)))",
+  "method": "sanitize",
+  "why": "safeSanitize を通してから入れる"
+ },
+ {
+  "file": "app/15-svg-layers.ts",
+  "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
+  "method": "parse-only",
+  "why": "解析して属性を変え、書き出して img に入れる。img の SVG はスクリプトが動かない"
+ },
+ {
+  "file": "app/16-layers-pages.ts",
+  "match": "LayerPanel.el.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/16-layers-pages.ts",
+  "match": "LayerPanel.el.innerHTML = html",
+  "method": "escape",
+  "why": "レイヤの名前・キーは escapeHtml。色は safeCssColor で形を確かめて escapeHtml (0.542)"
+ },
+ {
+  "file": "app/16-layers-pages.ts",
+  "match": "PageBar.sel.innerHTML = labels",
+  "method": "escape",
+  "why": "ページの題は escapeHtml"
+ },
+ {
+  "file": "app/18-status-bar.ts",
+  "match": "el.innerHTML = s;",
+  "method": "escape",
+  "why": "名前は escapeHtml。残りは数",
+  "count": 2
+ },
+ {
+  "file": "app/18-status-bar.ts",
+  "match": "el.innerHTML = StatusBar._live(f, cached)",
+  "method": "escape",
+  "why": "_build・_live の値は escapeHtml か数"
+ },
+ {
+  "file": "app/18-status-bar.ts",
+  "match": "el.innerHTML = StatusBar._live(f, s)",
+  "method": "escape",
+  "why": "_build・_live の値は escapeHtml か数"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "g.innerHTML = '<button type=\"button\" class=\"tb-btn\" id=\"mode-draw\"",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "host.innerHTML = '<div class=\"attr-heading\">",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "row.innerHTML = '<span class=\"set-label\">閲覧領域の配置",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "fg.innerHTML = '<button class=\"tb-btn\" id=\"dock-prev\"",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "menu.innerHTML = items.map",
+  "method": "fixed",
+  "why": "コードの中の固定の表"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "pj.innerHTML =",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "pn.innerHTML =",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "r.innerHTML = '<span class=\"set-label\">ファイルを送る範囲",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "h.innerHTML = '<span class=\"set-label\">押しっぱなしの送り方",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "pop.innerHTML = items.map",
+  "method": "fixed",
+  "why": "コードの中の固定の表"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "set.innerHTML = Icons.html('gear')",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "g.innerHTML = '<button type=\"button\" class=\"tb-btn\" id=\"dock-rotl\"",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "sb.innerHTML = '<span class=\"sb-k\">モード</span>",
+  "method": "fixed",
+  "why": "ViewMode.label の固定の文字だけ。ファイルの中身は入らない (0.528 から)"
+ },
+ {
+  "file": "app/20-touch-ui.ts",
+  "match": "host.innerHTML = parts.join(",
+  "method": "escape",
+  "why": "名前と id は escapeHtml"
+ },
+ {
+  "file": "app/21-print.ts",
+  "match": "btn.innerHTML = Icons.html('print')",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/21-print.ts",
+  "match": "pop.innerHTML = h",
+  "method": "escape",
+  "why": "名前と文は esc。残りは固定の文字列と数"
+ },
+ {
+  "file": "app/21-print.ts",
+  "match": "pg.innerHTML = res.svg",
+  "method": "escape",
+  "why": "図面の文字・色・書体は SvgPrintContext.esc、座標は数、画像は canvas の toDataURL"
+ },
+ {
+  "file": "app/23-start.ts",
+  "match": "tooltip.innerHTML = safeSanitize(",
+  "method": "sanitize",
+  "why": "safeSanitize を通してから入れる"
+ },
+ {
+  "file": "app/24-data-tree.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析して、木は textContent で作る"
+ },
+ {
+  "file": "app/24-data-tree.ts",
+  "match": "r.innerHTML = '<span class=\"set-label\">XML のファイル",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
+ },
+ {
+  "file": "app/25-dataset-reset.ts",
+  "match": "fileTreeEl.innerHTML = ''",
+  "method": "fixed",
+  "why": "空にするだけ"
+ },
+ {
+  "file": "app/26-geo-map.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/26-geo-map.ts",
+  "match": "ly.bindPopup(() => GeoMap.popup(pr)",
+  "method": "textContent",
+  "why": "要素を渡す。中身は textContent (試験あり)"
+ },
+ {
+  "file": "app/27-landxml-draw.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/27-landxml-draw.ts",
+  "match": "new DOMParser().parseFromString(r.rest, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/29-landxml-gl.ts",
+  "match": ".bindTooltip(tip, { sticky: true })",
+  "method": "textContent",
+  "why": "要素を渡す。中身は textContent (試験あり)"
+ },
+ {
+  "file": "app/29-landxml-gl.ts",
+  "match": "m.bindPopup(() =>",
+  "method": "textContent",
+  "why": "要素を渡す。中身は textContent (試験あり)"
+ },
+ {
+  "file": "app/30-point-read.ts",
+  "match": "new DOMParser().parseFromString(xml, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/33-boring-draw.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.526 から)"
+ },
+ {
+  "file": "common/sanitize.ts",
+  "match": "new DOMParser().parseFromString('<body><div id=\"__root\">'",
+  "method": "parse-only",
+  "why": "サニタイザの内蔵の予備。解析した木から許したものだけを残す"
+ },
+ {
+  "file": "office-core/00-prelude.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ }
+]
