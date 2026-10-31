@@ -3,10 +3,11 @@
 // 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
 // 文字として実行し、JwcReader を取り出す。
 import * as E from './index';
+import { ezjwwEvalSource } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import ezjwwGlue from './ezjww-glue.js?raw';
 
 Object.assign(self, E);
-const JwcReader = (0, eval)(ezjwwGlue + '\n;JwcReader;');
+const JwcReader = (0, eval)(ezjwwEvalSource(ezjwwGlue));
 
 self.onmessage = async function (e) {
   const { buffer, fileName, ext, ezjwwPack } = e.data;

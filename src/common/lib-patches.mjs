@@ -1,0 +1,104 @@
+// 【追加 0.529】パッチの台帳。同梱ライブラリのソース文字列を書き換える所を、ここに宣言する。
+//   ・実行時の書き換えは、このモジュールの関数だけが行う。ほかの場所でライブラリの文字列を書き換えない
+//     (tests/unit/lib-patches.test.ts が、台帳の外の書き換えを見張る)。
+//   ・ビルド時の書き換え (BUILD_PATCHES) は tools/ooxml-pack.mjs がこの宣言のとおりに行い、数が合わなければ出力せずに止まる。
+//   ・置換の結果は 0.528 までと同じ。変えたのは、数が合わないときに無言で進まないことだけ。
+// tools/ から node でそのまま読むので、TypeScript にせず .mjs にしている。
+// ほかの分野を import しない (Worker のバンドルからも読む)。
+//
+// 【注記】OoxmlLib.DIR の qolede-ooxml-0.88.0.claudecode/ は、埋め込みが無いときだけ読む古い置き場の名前で、ライブラリの版ではない
+// (埋め込みの実体は下の OOXML.version)。そのフォルダは実際にあり、名前を変えると読みに行く先が変わるので、直さずに残す。
+
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.89.7' };
+export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
+export const EZJWW = { name: 'ezjww', version: '0.7.6' };
+
+// ---- 実行時の書き換え ----
+// 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
+export const LINK_GUARD = {
+  id: 'ooxml-link-guard', lib: OOXML, part: 'bounded-raw-part-cache-B8t03tSP.js',
+  find: 'return n === null || t.includes(n) ? e : null;',
+  replace: 'return n !== null && t.includes(n) ? e : null;',
+  expected: 1,
+  onMismatch: '実行時に例外 (部品を読まない)。埋め込みは試験と tools/ooxml-pack.mjs が先に確かめる',
+};
+
+// 実行時の書き換えの一覧 (報告と試験のため)。関数は下にある
+export const RUNTIME_PATCHES = [
+  LINK_GUARD,
+  { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
+  { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
+  { id: 'lazperf-export', lib: LAZPERF, find: '(末尾に付け足す)', replace: ';export default createLazPerf;', expected: 1, onMismatch: 'createLazPerf が無ければ読み込みの例外。試験で確かめる' },
+  { id: 'ezjww-eval', lib: EZJWW, find: '(末尾に付け足す)', replace: ';JwcReader;', expected: 1, onMismatch: 'JwcReader が無ければ実行の例外。試験で確かめる' },
+];
+
+/**
+ * リンクの制限を入れる。ほとんどの部品には対象が無いので、対象の部品 (LINK_GUARD.part) 以外で 0 か所なら何もしない。
+ * 対象の部品で 1 か所でないとき、どの部品でも 2 か所以上あるときは例外にする。
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyLinkGuard(src, name) {
+  const n = src.split(LINK_GUARD.find).length - 1;
+  if (n > LINK_GUARD.expected || (name === LINK_GUARD.part && n !== LINK_GUARD.expected)) {
+    throw new Error('ライブラリのリンクの制限を入れる所が ' + n + ' か所あります (部品 ' + name + ')。');
+  }
+  return n ? src.replace(LINK_GUARD.find, () => LINK_GUARD.replace) : src;
+}
+/**
+ * 部品の中の「@@QD:名前@@」を実際の URL にする。import() は、動いたときに URL を作るよう self.QdOoxmlUrl を呼ぶ形にする
+ * @param {string} src
+ * @param {(name: string) => string} urlOf
+ * @returns {string}
+ */
+export function resolveOoxmlRefs(src, urlOf) {
+  const s = src.replace(/\bimport\(\s*"@@QD:([^@"'`]+)@@"\s*\)/g, (m, n) => 'import(self.QdOoxmlUrl(' + JSON.stringify(n) + '))');
+  return s.replace(/@@QD:([^@"'`]+)@@/g, (m, n) => urlOf(n));
+}
+/** laz-perf の接続部を、data: URL で読めるモジュールの本文にする
+ * @param {string} glue
+ * @returns {string} */
+export function lazGlueModule(glue) { return glue + '\n;export default createLazPerf;'; }
+/** ezjww の接続部を、実行すると JwcReader を返す本文にする
+ * @param {string} glue
+ * @returns {string} */
+export function ezjwwEvalSource(glue) { return glue + '\n;JwcReader;'; }
+
+// ---- ビルド時の書き換え (tools/ooxml-pack.mjs。出来上がりは src/vendor/packs/qd-ooxml-pack.b64 に入っている) ----
+// find: 探す形。replacer(have): 置き換えの関数を返す (have は同梱する部品の名前。null を返した所は元のままで、数えない)。
+// when: これに合う部品だけ置き換える。group: 同じ印を作るものは合計で数える。
+// expected: 埋め込み全体での数 (after に合う数)。gone: 埋め込みに残っていてはいけない形。合わなければ pack は出力せずに止まり、試験も落ちる。
+// 旧形式 Office 用の検査の緩和は、これまで「9 か所」と言っていたが、数えると文字数の上限 4 + data: の許可 6 = 10 か所。
+const CONFIG_CHECK = /config string is too long|moduleUrl: new Set/;
+export const BUILD_GROUPS = {
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 287, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+};
+export const BUILD_PATCHES = [
+  { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
+    find: /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)"\.\/([^"\/]+)"/g,
+    replacer: () => (/** @type {string} */ m, /** @type {string} */ pre, /** @type {string} */ n) => pre + '"@@QD:' + n + '@@"' },
+  // 【0.485】旧形式の読み手は、本体との共通部分を裸の名前で import する
+  { id: 'ooxml-ref-companion', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
+    find: /(\bfrom\s*)"@silurus\/ooxml\/internal\/companion"/g,
+    replacer: () => (/** @type {string} */ m, /** @type {string} */ pre) => pre + '"@@QD:internal-companion.mjs@@"' },
+  // new URL("x", import.meta.url).href で指す wasm と Worker のモジュール (0.89 から)。数式の mathjax-stix2.js・assets/ の下は元のまま
+  { id: 'ooxml-ref-url', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
+    find: /new URL\("(?:\.\/)?([^"\/]+)", import\.meta\.url\)\.href/g,
+    replacer: (/** @type {Set<string>} */ have) => (/** @type {string} */ m, /** @type {string} */ n) => (
+      have.has(n) && /\.wasm$|-worker\.mjs$|^legacy-[a-z]+-source-module\.mjs$/.test(n) ? '"@@QD:' + n + '@@"' : null) },
+  // Vite の ?worker&inline が作る「Blob URL で Worker を起こし、だめなら data: URL」の前半を file:// で飛ばす (file:// のページから作った Worker は Blob URL を読めない)
+  { id: 'ooxml-worker-file', lib: OOXML, expected: 7, onMismatch: 'pack を止める',
+    find: /if \(([A-Za-z_$][\w$]*) = ([A-Za-z_$][\w$]*) && \(self\.URL \|\| self\.webkitURL\)\.createObjectURL\(\2\), !\1\) throw "";/g,
+    after: /location\.protocol !== "file:" && [A-Za-z_$][\w$]* && \(self\.URL/g,
+    replacer: () => (/** @type {string} */ m, /** @type {string} */ r, /** @type {string} */ t) => `if (${r} = location.protocol !== "file:" && ${t} && (self.URL || self.webkitURL).createObjectURL(${t}), !${r}) throw "";` },
+  // 【0.485】旧形式の部品は data: URL で渡すので、読み手の設定の検査 (文字列 8192 字まで・moduleUrl の頭は http・https・file・blob) を、検査を持つ部品だけ緩める (wasm は 1 MB を超える)
+  { id: 'ooxml-config-length', lib: OOXML, expected: 4, when: CONFIG_CHECK, onMismatch: 'pack を止める',
+    find: /\bs = 8192, c = 32, l = 8192\b/,
+    after: /\bs = 4194304, c = 32, l = 4194304\b/g,
+    replacer: () => () => 's = 4194304, c = 32, l = 4194304' },
+  { id: 'ooxml-config-data', lib: OOXML, expected: 6, when: CONFIG_CHECK, onMismatch: 'pack を止める',
+    find: /"file:",(\s*)"blob:"(\s*)\]/g,
+    after: /"file:",\s*"blob:",\s*"data:"\s*\]/g,
+    replacer: () => (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ b) => '"file:",' + a + '"blob:",' + a + '"data:"' + b + ']' },
+];

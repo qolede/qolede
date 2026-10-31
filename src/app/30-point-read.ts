@@ -10,6 +10,7 @@
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
 import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
+import { lazGlueModule } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import lazGlue from '../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
 
@@ -277,7 +278,7 @@ function loadLazPerf(): Promise<LazPerfMod> {
       const bin = Uint8Array.from(atob(lazWasmB64.replace(/\s+/g, '')), c => c.charCodeAt(0));
       // 【変更 0.515】new Function をやめ、同梱の接続部をモジュールとして読む (本体で文字からコードを作らない。接続部の中にも Function・eval は無い)。
       // Blob URL でなく data: URL にしたのは、単体試験の Node でも同じ道を通すため
-      const m = await import(/* @vite-ignore */ 'data:text/javascript;charset=utf-8,' + encodeURIComponent(lazGlue + '\n;export default createLazPerf;'));
+      const m = await import(/* @vite-ignore */ 'data:text/javascript;charset=utf-8,' + encodeURIComponent(lazGlueModule(lazGlue)));
       return (m.default as (o: object) => Promise<LazPerfMod>)({ wasmBinary: bin });
     })();
   }

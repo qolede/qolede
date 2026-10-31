@@ -68,7 +68,7 @@ describe('M2: 文字からコードを作る所', () => {
     expect(hits.map(f => f.replace(/\\/g, '/'))).toEqual(['src/cad-engine/worker.ts']);
     const src = fs.readFileSync(hits[0], 'utf8');
     expect(src).toContain("import ezjwwGlue from './ezjww-glue.js?raw';");
-    expect(src.match(/\beval\)?\(.*/g)).toEqual(["eval)(ezjwwGlue + '\\n;JwcReader;');"]);
+    expect(src.match(/\beval\)?\(.*/g)).toEqual(["eval)(ezjwwEvalSource(ezjwwGlue));"]);
   });
   test('laz-perf の接続部も、埋め込みの ooxml の部品も Function・eval を使わない', () => {
     expect(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8')).not.toMatch(/new Function\(|\beval\(/);

@@ -1,0 +1,144 @@
+// 【追加 0.529】パッチの台帳 (src/common/lib-patches.mjs) の試験。台帳の数と埋め込みの中身が合うこと、台帳の外で書き換えていないこと。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { spawnSync } from 'node:child_process';
+import { describe, expect, test } from 'vitest';
+import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, OOXML, RUNTIME_PATCHES, applyLinkGuard, ezjwwEvalSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+
+function packParts(): Record<string, string> {
+  const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
+  const hl = u.readUInt32LE(0);
+  const head = JSON.parse(u.subarray(4, 4 + hl).toString()) as Record<string, { t: string; o: number; n: number }>;
+  const out: Record<string, string> = {};
+  for (const [name, e] of Object.entries(head)) if (e.t === 'js') out[name] = u.subarray(4 + hl + e.o, 4 + hl + e.o + e.n).toString();
+  return out;
+}
+const parts = packParts();
+const all = Object.values(parts);
+const count = (re: RegExp) => { const g = new RegExp(re.source, 'g'); return all.reduce((a, s) => a + (s.match(g) || []).length, 0); };
+
+describe('ビルド時の書き換えと埋め込み', () => {
+  for (const p of BUILD_PATCHES) {
+    if (p.group) continue;
+    test(p.id + ': 置き換えた形が ' + p.expected + ' か所あり、元の形は残っていない', () => {
+      expect(count(p.after!)).toBe(p.expected);
+      expect(count(p.find)).toBe(0);
+    });
+  }
+  test('旧形式 Office 用の検査の緩和は 4 + 6 = 10 か所', () => {
+    const n = BUILD_PATCHES.filter(p => p.when).map(p => p.expected);
+    expect(n).toEqual([4, 6]);
+  });
+  for (const [g, d] of Object.entries(BUILD_GROUPS)) {
+    test(g + ': 参照の印が ' + d.expected + ' か所あり、元の形は残っていない', () => {
+      expect(count(d.after)).toBe(d.expected);
+      for (const re of d.gone) expect(count(re)).toBe(0);
+    });
+  }
+  test('tools/ooxml-pack.mjs は、書き換えを台帳の宣言でだけ行う', () => {
+    const src = fs.readFileSync('tools/ooxml-pack.mjs', 'utf8');
+    expect(src.match(/\bsrc\s*=\s*src\.replace\(/g)).toEqual(['src = src.replace(']);
+    expect(src).toContain('src.replace(p.find,');
+  });
+  test('tools/ooxml-pack.mjs は、数が台帳と合わなければ出力せずに止まる', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-pack-'));
+    try {
+      const d1 = path.join(dir, 'a'), d2 = path.join(dir, 'b'), out = path.join(dir, 'out.b64');
+      fs.mkdirSync(d1); fs.mkdirSync(d2);
+      fs.writeFileSync(path.join(d1, 'x.mjs'), [
+        'import "./y.mjs";', 'import z from "@silurus/ooxml/internal/companion";',
+        'const u = new URL("a.wasm", import.meta.url).href; const k = new URL("mathjax.js", import.meta.url).href;',
+        'if (r = t && (self.URL || self.webkitURL).createObjectURL(t), !r) throw "";',
+        '// config string is too long', 'var s = 8192, c = 32, l = 8192;', 'var a = ["file:", "blob:"];',
+      ].join('\n'));
+      fs.writeFileSync(path.join(d1, 'a.wasm'), '');
+      fs.writeFileSync(path.join(d1, 'y.mjs'), '');
+      fs.writeFileSync(path.join(d1, LINK_GUARD.part), LINK_GUARD.find);
+      const r = spawnSync(process.execPath, ['tools/ooxml-pack.mjs', d1, out, '--legacy', d2], { encoding: 'utf8' });
+      expect(r.status).toBe(1);
+      // 宣言の 1 つずつが小さな部品で実際に効いて、数えられている
+      expect(r.stderr).toContain('ooxml-worker-file 1 (台帳は 7)');
+      expect(r.stderr).toContain('ooxml-config-length 1 (台帳は 4)');
+      expect(r.stderr).toContain('ooxml-config-data 1 (台帳は 6)');
+      expect(r.stderr).toContain('ooxml-refs 3 (台帳は 287)');
+      expect(fs.existsSync(out)).toBe(false);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('実行時の書き換え', () => {
+  test('リンクの制限の対象は、台帳に書いた 1 つの部品に 1 か所だけ', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(LINK_GUARD.find)).map(([n]) => n)).toEqual([LINK_GUARD.part]);
+    const after = applyLinkGuard(parts[LINK_GUARD.part], LINK_GUARD.part);
+    expect(after).not.toContain(LINK_GUARD.find);
+    expect(after.split(LINK_GUARD.replace).length - 1).toBe(1);
+  });
+  test('置き換えの結果は 0.528 までの書き方と同じ', () => {
+    const s = parts[LINK_GUARD.part];
+    expect(applyLinkGuard(s, LINK_GUARD.part)).toBe(s.replace('return n === null || t.includes(n) ? e : null;', 'return n !== null && t.includes(n) ? e : null;'));
+  });
+  test('対象の無い部品はそのまま。対象の部品に無いとき・2 か所あるときは例外', () => {
+    expect(applyLinkGuard('const a = 1;', 'other.js')).toBe('const a = 1;');
+    expect(applyLinkGuard(LINK_GUARD.find)).toBe(LINK_GUARD.replace);
+    expect(() => applyLinkGuard('const a = 1;', LINK_GUARD.part)).toThrow(/0 か所/);
+    expect(() => applyLinkGuard(LINK_GUARD.find + LINK_GUARD.find, 'other.js')).toThrow(/2 か所/);
+  });
+  test('参照の印は import() と URL に分けて差し替える', () => {
+    expect(resolveOoxmlRefs('import("@@QD:a.mjs@@");from "@@QD:b.mjs@@";', n => 'blob:' + n))
+      .toBe('import(self.QdOoxmlUrl("a.mjs"));from "blob:b.mjs";');
+    let left = 0;
+    for (const s of all) if (/@@QD:/.test(resolveOoxmlRefs(s, () => 'blob:x'))) left++;
+    expect(left).toBe(0);
+  });
+  test('laz-perf と ezjww の付け足しが指す名前は、接続部にある', () => {
+    const laz = fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8');
+    expect(laz).toMatch(/\bcreateLazPerf\b/);
+    expect(lazGlueModule(laz).endsWith('\n;export default createLazPerf;')).toBe(true);
+    const jw = fs.readFileSync('src/cad-engine/ezjww-glue.js', 'utf8');
+    expect(jw).toMatch(/^const JwcReader = \{/m);
+    expect(ezjwwEvalSource(jw).endsWith('\n;JwcReader;')).toBe(true);
+  });
+  test('台帳に書いた版は、同梱の注記の版と同じ', () => {
+    const lic = fs.readFileSync('src/html/26-ooxml-license.html', 'utf8');
+    expect(lic).toContain('data-lib="' + OOXML.name + ' ' + OOXML.version + '"');
+    expect(lic).toContain(OOXML.legacy + ' ' + OOXML.version);
+    expect(fs.readFileSync('src/html/23-lazperf-note.html', 'utf8')).toContain(LAZPERF.name + ' ' + LAZPERF.version);
+    expect(fs.readFileSync('src/html/18-ezjww-note.html', 'utf8')).toContain('data-lib="' + EZJWW.name + ' ' + EZJWW.version + '"');
+  });
+  test('台帳の宣言は、対象・期待する数・失敗時の扱いを持つ', () => {
+    for (const p of [...RUNTIME_PATCHES, ...BUILD_PATCHES]) {
+      expect(p.lib && p.lib.name && p.lib.version, p.id).toBeTruthy();
+      expect(p.onMismatch, p.id).toBeTruthy();
+      expect(p.find, p.id).toBeTruthy();
+    }
+    for (const p of [...RUNTIME_PATCHES]) expect(p.expected, p.id).toBeTruthy();
+    for (const p of BUILD_PATCHES) expect(p.expected || (p.group && BUILD_GROUPS[p.group as keyof typeof BUILD_GROUPS].expected), p.id).toBeTruthy();
+  });
+});
+
+describe('台帳の外で書き換えない', () => {
+  const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
+  const sources = walk('src').filter(f => /\.(ts|js|mjs)$/.test(f)).filter(f => !f.endsWith('lib-patches.mjs'));
+  // 注釈を除いた行
+  const code = (f: string) => fs.readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+
+  test('台帳の文字列は、ほかのソースに無い', () => {
+    const marks = [LINK_GUARD.find, LINK_GUARD.replace, '@@QD:', ';export default createLazPerf', ';JwcReader;', 'QdOoxmlUrl("'];
+    for (const f of sources) for (const m of marks) expect(code(f).includes(m), f + ' ' + m).toBe(false);
+  });
+  test('ライブラリの本文の文字列 (?raw) は、決まった所からだけ読む', () => {
+    const raw = sources.flatMap(f => (code(f).match(/from '[^']+\?raw'/g) || []).map(m => path.basename(f) + ' ' + m)).sort();
+    expect(raw).toEqual([
+      "30-point-read.ts from '../vendor/lazperf/laz-perf.glue.js.txt?raw'",
+      "30-point-read.ts from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
+      "worker.ts from './ezjww-glue.js?raw'",
+    ]);
+  });
+  test('読んだ本文に手を加えるときは台帳の関数を通す', () => {
+    const edit = /\b(lazGlue|ezjwwGlue)\s*\+|\b(lazGlue|ezjwwGlue)\.(replace|split|replaceAll)\(|\bf\.s\.(replace|replaceAll|split)\(/;
+    expect(sources.filter(f => edit.test(code(f)))).toEqual([]);
+  });
+});
