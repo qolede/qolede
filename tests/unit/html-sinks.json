@@ -270,7 +270,7 @@
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/24-data-tree.ts",
+  "file": "app/24-data-parse.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析して、木は textContent で作る"

@@ -8,70 +8,15 @@
 //   ・読み取れないときは parse が投げる。TextView が文字の表示に切り替えて理由を出す。
 // =================================================================================================
 import { DATA_TREE_BYTES, DATA_TREE_HITS, DATA_TREE_OPEN_ALL_ROWS, DATA_TREE_OPEN_FIRST_ROWS, DATA_TREE_VALUE_CHARS, DATA_TREE_WALK_NODES, DATA_TREE_YAML_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { loadAll } from 'js-yaml';
-import { LandXml } from './24-landxml-summary';   // 【変更 0.558】0.557 まではこのファイルにあった
+import { DataParse, FMT_NAME, Xml, isObj } from './24-data-parse';   // 【変更 0.559】型と読み取りは 24-data-parse.ts
+import type { Ent, Fmt, Parsed } from './24-data-parse';
+import { LandXml } from './24-landxml-summary';   // 【変更 0.558】0.558 まではこのファイルにあった
 import { XmlInTree } from './24-xml-in-tree';
 
 export { LandXml, XmlInTree };
 
-/** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
-interface Ent {
-  k: string | null;        // 名前 (JSON の鍵・配列の番号・NDJSON の行)。XML は null
-  v: unknown;              // 値 (XML は Node)
-  p: string;               // 道筋 (帯に出す・コピーする)
-  d: number;               // 深さ (上の段が 0)
-  idx?: boolean;           // 配列の番号
-  kc?: Ent[];              // 子 (一度作ったら使い回す)
-  el?: HTMLElement;        // 画面の行 (作ったとき)
-  bad?: string;            // NDJSON の読み取れない行の理由
-  up?: Ent;                // 親 (検索で当たった行までの並びを作る・循環を見つける)。【追加 0.407】
-  loop?: Ent;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
-}
-type Fmt = 'json' | 'yaml' | 'xml' | 'ndjson';
-interface Parsed { fmt: Fmt; top: Ent[]; xml: boolean; landxml?: [string, string][] | null; }   // landxml: 【追加 0.479】LandXML の概要
-
-// 拡張子 → 木で見る形式
-const EXT_FMT: Record<string, Fmt> = {
-  json: 'json', geojson: 'json', jsonld: 'json', topojson: 'json',
-  ndjson: 'ndjson', jsonl: 'ndjson',
-  yaml: 'yaml', yml: 'yaml',
-  xml: 'xml', xsl: 'xml', xslt: 'xml', xsd: 'xml', kml: 'xml', gml: 'xml'
-};
-const FMT_NAME: Record<Fmt, string> = { json: 'JSON', yaml: 'YAML', xml: 'XML', ndjson: 'NDJSON' };
-
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node);
-const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
-
-// ---- XML の節の扱い ----
-const Xml = {
-  // 空白だけの文字は出さない
-  kids(n: Node) {
-    const out: Node[] = [];
-    for (const c of Array.from(n.childNodes)) {
-      if (c.nodeType === 3 && !(c.nodeValue || '').trim()) continue;
-      out.push(c);
-    }
-    return out;
-  },
-  // 子が文字 (CDATA を含む) 1 つだけの要素は「名前 : 値」の 1 行にまとめる
-  leafText(n: Node) {
-    if (n.nodeType !== 1) return null;
-    const k = Xml.kids(n);
-    if (!k.length) return '';
-    if (k.length === 1 && (k[0].nodeType === 3 || k[0].nodeType === 4)) return (k[0].nodeValue || '').trim();
-    return null;
-  },
-  // ブラウザが読み取りの誤りを入れた parsererror から、行・桁と理由を取り出す
-  errorOf(doc: Document) {
-    const pe = doc.getElementsByTagName('parsererror')[0];
-    if (!pe) return null;
-    const t = pe.textContent || '';
-    const m = /line (\d+) at column (\d+):\s*([^\n]*)/.exec(t);
-    return m ? m[1] + ' 行 ' + m[2] + ' 桁: ' + m[3].trim() : (t.trim().split('\n')[0] || 'XML として読み取れません');
-  }
-};
-
 export const DataTree = {
+  ...DataParse,
   CHUNK: 1000,              // 1 つの枝で一度に出す子の数
   OPEN_ALL_MAX: DATA_TREE_OPEN_ALL_ROWS,      // 「すべて開く」で作る行の上限
   SMALL: 400,               // これより節が少なければ最初からすべて開く
@@ -89,173 +34,6 @@ export const DataTree = {
   hitCut: false,
   timer: 0,
   root: null as Ent | null,   // 【追加 0.407】上の段を子に持つ見えない根 (上の段も CHUNK 件ずつ出すため)
-  // 拡張子が木で見られる形式か
-  formatOf(ext: string): Fmt | null { return EXT_FMT[ext] || null; },
-  formatName(ext: string) { const f = EXT_FMT[ext]; return f ? FMT_NAME[f] : ''; },
-  // ---- 読み取り (読み取れなければ投げる) ----
-  parse(text: string, fmt: Fmt): Parsed {
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    if (fmt === 'xml') {
-      const doc = new DOMParser().parseFromString(text, 'application/xml');
-      const err = Xml.errorOf(doc);
-      if (err) throw new Error(err);
-      return { fmt, xml: true, landxml: LandXml.summary(doc),
-        top: Xml.kids(doc).map(n => DataTree.xmlEnt(n, '', 0, n.nodeType === 1 ? n.nodeName : null)) };
-    }
-    let root: Ent;
-    if (fmt === 'json') {
-      let v: unknown;
-      try { v = JSON.parse(text); } catch (e) { throw new Error(DataTree.jsonError(text, e as Error)); }
-      root = { k: null, v, p: '', d: -1 };
-    } else if (fmt === 'ndjson') {
-      const rows: Ent[] = [];
-      const lines = text.split(/\r\n|\n|\r/);
-      let good = 0;
-      lines.forEach((l, i) => {
-        if (!l.trim()) return;
-        const e: Ent = { k: (i + 1) + ' 行', v: null, p: (i + 1) + ' 行', d: 0 };
-        try { e.v = JSON.parse(l); good++; } catch (err) { e.bad = (err as Error).message; e.v = l; }
-        rows.push(e);
-      });
-      if (rows.length && !good) throw new Error('どの行も JSON として読み取れません');
-      return { fmt, xml: false, top: rows };
-    } else {
-      let docs: unknown[];
-      try { docs = loadAll(text); } catch (e: any) {
-        const m = e && e.mark;
-        throw new Error(m ? (m.line + 1) + ' 行 ' + (m.column + 1) + ' 桁: ' + (e.reason || e.message) : String(e && e.message || e));
-      }
-      if (docs.length === 1) root = { k: null, v: docs[0], p: '', d: -1 };
-      else return { fmt, xml: false, top: docs.map((v, i) => ({ k: '文書 ' + (i + 1), v, p: '文書 ' + (i + 1), d: 0 })) };
-    }
-    // 上の段が入れ物なら、その中身を上の段として並べる
-    if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataTree.kids(root) };
-    return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0 }] };
-  },
-  // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
-  jsonError(text: string, e: Error) {
-    let i = 0;
-    const ws = () => { while (i < text.length && ' \t\r\n'.indexOf(text[i]) >= 0) i++; };
-    const fail = (): never => { throw i; };
-    const value = (): void => {
-      ws();
-      const c = text[i];
-      if (c === '{' || c === '[') {
-        const close = c === '{' ? '}' : ']';
-        i++; ws();
-        if (text[i] === close) { i++; return; }
-        for (;;) {
-          if (c === '{') { ws(); if (text[i] !== '"') fail(); value(); ws(); if (text[i] !== ':') fail(); i++; }
-          value(); ws();
-          if (text[i] === ',') { i++; ws(); if (text[i] === close) fail(); continue; }
-          if (text[i] === close) { i++; return; }
-          fail();
-        }
-      }
-      if (c === '"') {
-        for (i++; i < text.length && text[i] !== '"'; i++) { if (text[i] === '\\') i++; else if (text[i] < ' ') fail(); }
-        if (i >= text.length) fail();
-        i++;
-        return;
-      }
-      const m = /^(true|false|null|-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?)/.exec(text.slice(i, i + 400));
-      if (!m) fail();
-      else i += m[0].length;
-    };
-    try { value(); ws(); if (i < text.length) fail(); } catch (at) {
-      if (typeof at !== 'number') return e.message;
-      const before = text.slice(0, at);
-      const line = before.split('\n').length, col = at - before.lastIndexOf('\n');
-      const ch = at < text.length ? '「' + text[at] + '」' : 'ファイルの終わり';
-      return line + ' 行 ' + col + ' 桁: ' + ch + ' を読めません';
-    }
-    return e.message;
-  },
-  xmlEnt(n: Node, base: string, d: number, name: string | null): Ent {
-    return { k: null, v: n, p: name ? (base ? base + '/' : '') + name : base, d };
-  },
-  // ---- 子 ----
-  // 【追加 0.407】子は親を覚える。子の値が祖先のどれかと同じ (YAML の別名の循環) なら印を付け、枝にしない。
-  //   0.406 までは a: &a { next: *a } を a.next.next… と際限なく開き、検索・属性の欄の集計が上限まで辿っていた。
-  //   別の枝から同じ値を指すだけ (循環でない共有) は、今までどおりどちらでも開ける。
-  kids(e: Ent): Ent[] {
-    if (e.kc) return e.kc;
-    let out: Ent[] = [];
-    const v = e.v;
-    const link = (c: Ent) => {
-      c.up = e;
-      const x = c.v;
-      if (x !== null && typeof x === 'object' && !(x instanceof Node)) {
-        for (let a: Ent | undefined = e; a; a = a.up) if (a.v === x) { c.loop = a; break; }
-      }
-      return c;
-    };
-    if (v instanceof Node) {
-      if (Xml.leafText(v) === null) {
-        const ks = Xml.kids(v);
-        // 同じ名前の兄弟が 2 つ以上あれば、道筋に [番号] を付ける
-        const cnt = new Map<string, number>(), seen = new Map<string, number>();
-        for (const c of ks) if (c.nodeType === 1) cnt.set(c.nodeName, (cnt.get(c.nodeName) || 0) + 1);
-        out = ks.map(c => {
-          let nm: string | null = null;
-          if (c.nodeType === 1) {
-            const i = (seen.get(c.nodeName) || 0) + 1;
-            seen.set(c.nodeName, i);
-            nm = c.nodeName + ((cnt.get(c.nodeName) || 0) > 1 ? '[' + i + ']' : '');
-          }
-          return link(DataTree.xmlEnt(c, e.p, e.d + 1, nm));
-        });
-      }
-    } else if (Array.isArray(v)) {
-      out = v.map((x, i) => link({ k: String(i), idx: true, v: x, p: e.p + '[' + i + ']', d: e.d + 1 }));
-    } else if (isObj(v)) {
-      out = Object.keys(v).map(k => link({ k, v: v[k], d: e.d + 1,
-        p: IDENT.test(k) ? (e.p ? e.p + '.' : '') + k : e.p + '[' + JSON.stringify(k) + ']' }));
-    }
-    e.kc = out;
-    return out;
-  },
-  // 【追加 0.407】子の数 (子の行を作らずに数える)
-  kidCount(e: Ent) {
-    const v = e.v;
-    if (v instanceof Node) return Xml.leafText(v) === null ? Xml.kids(v).length : 0;
-    if (Array.isArray(v)) return v.length;
-    return isObj(v) ? Object.keys(v).length : 0;
-  },
-  // 【追加 0.407】行の並び (上の段から e まで)。見えない根 (d < 0) は含めない
-  chainOf(e: Ent) {
-    const out: Ent[] = [];
-    for (let a: Ent | undefined = e; a && a.d >= 0; a = a.up) out.push(a);
-    return out.reverse();
-  },
-  isBranch(e: Ent) {
-    const v = e.v;
-    if (e.bad || e.loop) return false;
-    if (v instanceof Node) return (v.nodeType === 1 || v.nodeType === 9) && Xml.leafText(v) === null;
-    if (Array.isArray(v)) return v.length > 0;
-    return isObj(v) && Object.keys(v).length > 0;
-  },
-  summary(e: Ent) {
-    const v = e.v;
-    if (v instanceof Node) {
-      const n = (v as Element).childElementCount || 0;
-      return n ? '… ' + n.toLocaleString() + ' 要素' : '…';
-    }
-    if (Array.isArray(v)) return '[ ' + v.length.toLocaleString() + ' 件 ]';
-    // 閉じた入れ物には、最初の幾つかの「名前: 値」を添える (どの行か見分けやすいように)
-    const o = v as Record<string, unknown>, ks = Object.keys(o);
-    const pre: string[] = [];
-    let len = 0;
-    for (const k of ks) {
-      const x = o[k];
-      if (x !== null && typeof x === 'object') continue;
-      const t = k + ': ' + (typeof x === 'string' ? x : String(x));
-      if (len + t.length > 60) break;
-      pre.push(t); len += t.length;
-      if (pre.length >= 3) break;
-    }
-    return '{ ' + ks.length.toLocaleString() + ' 項目 }' + (pre.length ? '  ' + pre.join(', ') : '');
-  },
   // 検索に使う、行の文字
   textOf(e: Ent) {
     const v = e.v;
@@ -697,11 +475,6 @@ export const DataTree = {
       s.textContent = '';
       s.appendChild(frag);
     });
-  },
-  // ---- 文字の表示 (JSON は字下げして整える) ----
-  pretty(text: string, fmt: Fmt) {
-    if (fmt !== 'json') return null;
-    try { return JSON.stringify(JSON.parse(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text), null, 2); } catch (e) { return null; }
   },
   // 属性の欄に出す概要 (形式・節の数・深さ)
   stats() {

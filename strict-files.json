@@ -80,6 +80,7 @@
     "src/cad-engine/06-dwg-2010.ts",
     "src/common/dom-parsed.ts",
     "src/app/24-data-tree.ts",
+    "src/app/24-data-parse.ts",
     "src/app/24-xml-in-tree.ts",
     "src/app/24-landxml-summary.ts",
     "src/app/25-dataset-reset.ts",
