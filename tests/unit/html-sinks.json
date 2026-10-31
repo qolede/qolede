@@ -276,7 +276,7 @@
   "why": "解析して、木は textContent で作る"
  },
  {
-  "file": "app/24-data-tree.ts",
+  "file": "app/24-xml-in-tree.ts",
   "match": "r.innerHTML = '<span class=\"set-label\">XML のファイル",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"

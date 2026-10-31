@@ -9,6 +9,10 @@
 // =================================================================================================
 import { DATA_TREE_BYTES, DATA_TREE_HITS, DATA_TREE_OPEN_ALL_ROWS, DATA_TREE_OPEN_FIRST_ROWS, DATA_TREE_VALUE_CHARS, DATA_TREE_WALK_NODES, DATA_TREE_YAML_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { loadAll } from 'js-yaml';
+import { LandXml } from './24-landxml-summary';   // 【変更 0.558】0.557 まではこのファイルにあった
+import { XmlInTree } from './24-xml-in-tree';
+
+export { LandXml, XmlInTree };
 
 /** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
 interface Ent {
@@ -712,131 +716,5 @@ export const DataTree = {
       if (DataTree.isBranch(e)) for (const c of DataTree.kids(e)) st.push([c, d + 1]);
     }
     return { fmt: p.landxml ? 'LandXML (3 次元設計データの XML)' : FMT_NAME[p.fmt], nodes: n, depth, cut };   // 【変更 0.479】LandXML
-  }
-};
-// -------------------------------------------------------------------------------------------------
-// 【追加 0.390】XML をツリーに出すか (⚙ の設定)。0.389 までは XML・DTD・XSL などをツリーに出していなかった
-// (HIDDEN_EXTENSIONS)。木の形で見られるようになったので、既定で XML (管理ファイルを含む) を出す。
-// DTD・XSL・HTML などは今までどおり隠す。切り替えは次にフォルダを開いたときから効く。
-// -------------------------------------------------------------------------------------------------
-export const XmlInTree = {
-  KEY: 'edeliv-viewer-xml-in-tree',
-  show: true,
-  init() {
-    try { const v = localStorage.getItem(XmlInTree.KEY); if (v === '0' || v === '1') XmlInTree.show = v === '1'; } catch (e) {}
-    const pop = document.getElementById('settings-pop');
-    if (!pop) return;
-    const r = document.createElement('div');
-    r.className = 'set-row';
-    r.innerHTML = '<span class="set-label">XML のファイル</span><div class="set-value">' +
-      '<label><input type="checkbox" id="xml-in-tree"> 管理ファイルなどの XML もツリーと一覧に出す</label>' +
-      '<span class="set-note">XML は木の形で見られます。切り替えは、次にフォルダを開いたときから効きます。DTD・XSL は出しません</span></div>';
-    pop.appendChild(r);
-    const c = r.querySelector('#xml-in-tree') as HTMLInputElement | null;
-    if (!c) return;
-    c.checked = XmlInTree.show;
-    c.addEventListener('change', () => {
-      XmlInTree.show = c.checked;
-      try { localStorage.setItem(XmlInTree.KEY, c.checked ? '1' : '0'); } catch (e) {}
-    });
-  },
-  // ツリーに出さない拡張子か
-  hides(ext: string, hidden: string[]) { return hidden.includes(ext) && !(ext === 'xml' && XmlInTree.show); }
-};
-// -------------------------------------------------------------------------------------------------
-// 【追加 0.479】LandXML (i-Construction の 3 次元設計データ。J-LandXML・LandXML 1.2) を見やすくする (作者の依頼)
-//   ・木の上に概要 (規格の版・適用基準・作成ソフト・単位・座標系・線形・縦断・横断・座標点・面の数) を出す。
-//   ・要素の名前に日本語の名前を灰色で添える (Alignment → 線形 など)。日本語の名前でも検索できる。
-//   ・Property は「label = value」の 1 行にする (J-LandXML の追加の情報)。
-//   中身は今までの XML と同じ木で、読み取りは DOMParser のまま。
-// -------------------------------------------------------------------------------------------------
-export const LandXml = {
-  NAMES: <Record<string, string>>{
-    LandXML: '3 次元設計データ', Units: '単位', Metric: 'メートル法', Imperial: 'ヤード・ポンド法',
-    CoordinateSystem: '座標系', Project: '工事', Application: '作成ソフト', Author: '作成者',
-    Alignments: '線形の一覧', Alignment: '線形', CoordGeom: '平面線形', Line: '直線', Curve: '円弧', Spiral: '緩和曲線',
-    IrregularLine: '折れ線', Chain: '線の並び', Start: '始点 (北・東)', End: '終点 (北・東)', Center: '中心 (北・東)', PI: '交点 (北・東)',
-    StaEquation: '測点の付け替え', Profile: '縦断', ProfAlign: '縦断線形', ProfSurf: '縦断の地盤線', PVI: '縦断変化点 (測点・高さ)',
-    ParaCurve: '縦断曲線 (放物線。測点・高さ)', CircCurve: '縦断曲線 (円。測点・高さ)', CrossSects: '横断の一覧', CrossSect: '横断',
-    CrossSectSurf: '横断の地盤', DesignCrossSectSurf: '横断の計画', CrossSectPnt: '横断の点 (中心からの距離・高さ)',
-    Superelevation: '片勾配', CgPoints: '座標点の一覧', CgPoint: '座標点 (北・東・高さ)', Surfaces: '面の一覧', Surface: '面',
-    Definition: '面の定義', Pnts: '点の一覧', P: '点 (北・東・高さ)', Faces: '三角形の一覧', F: '三角形 (点の番号)',
-    SourceData: '元のデータ', Breaklines: '分断線の一覧', Breakline: '分断線', Boundaries: '境界の一覧', Boundary: '境界',
-    PntList2D: '点の並び (北・東)', PntList3D: '点の並び (北・東・高さ)', Feature: '追加の情報', Property: '項目',
-    Roadways: '道路の一覧', Roadway: '道路', PlanFeatures: '平面の地物の一覧', PlanFeature: '平面の地物',
-    Parcels: '区画の一覧', Parcel: '区画', Monuments: '標識の一覧', Monument: '標識', GradeModel: '計画面',
-    Survey: '測量', Watersheds: '流域', PipeNetworks: '管路網', Volume: '土量',
-    // J-LandXML (Ver.1.8 の仕様書の要素)
-    AlignPIs: '交点の一覧', AlignPI: '交点 (IP)', Speeds: '速度の一覧', DesignSpeed: '設計速度', FullSuperelev: '片勾配の全幅',
-    FullSuperSta: '片勾配のすりつけの終わりの測点', RunoffSta: 'すりつけの測点', BeginRunoffSta: 'すりつけの始まりの測点',
-    BeginRunoutSta: '片勾配の始まりの測点', EndofRunoutSta: '片勾配の終わりの測点', StartofRunoutSta: '片勾配の始まりの測点'
-  },
-  // J-LandXML の Property の label の日本語の名前 (仕様書で確かめられた名前だけ)
-  PROPS: <Record<string, string>>{
-    applicationCriterion: '適用基準', projectPhase: '事業の段階', stratumMainData: '地層の主なデータ', differTP: 'T.P との差',
-    alignmentRefs: '参照する線形', profAlignRefs: '参照する縦断線形', sta: '測点', tangentDirectionAngle: '接線の方向角',
-    classification: '道路の規格', trafficVolume: '計画交通量', side: '左右', method: '線形の作り方', main: '主な間隔', sub: '細かい間隔',
-    normalCrown: '標準の横断勾配', singleLaneRoad: '1 車線の道路', useSlopeList: '勾配の一覧を使う', slopeValue: '勾配の値 (測点・%)',
-    widthLeftValue: '左の幅 (測点・幅)', widthRightValue: '右の幅 (測点・幅)', pavementClass: '舗装の区分', xSectType: '横断の種類',
-    bulkingFactorL: '土量変化率 L', bulkingFactorC: '土量変化率 C', codeCriterion: 'コードの基準', accountingLength: '延長の計上'
-  },
-  // J-LandXML の名前の値 (Feature の name・Surface の desc・横断の面の name) の日本語の名前
-  VALUES: <Record<string, string>>{
-    Horizontal: '平面線形の作り方', Interval: '測点の間隔', SuperelevationConfig: '片勾配の設定', WideningList: '拡幅の一覧', SlopeList: '勾配の一覧',
-    ReverseCrown: '逆勾配', FlatSta: '勾配 0 の測点', IntermediatePnts: '中間点', WidthStakePnts: '幅杭', AreaPnts: '面積の点', Formation: '施工基面',
-    material: '材料', Carriageway: '車道', CenterStrip: '中央帯', MarginalStrip: '側帯', Pavement: '舗装', SlopeFill: '盛土ののり面', SubBase: '路盤',
-    SubGrade: '路床', ExistingGround: '現況地盤', FinishedGrade: '仕上げ面', Excavation: '掘削', TargetPnts: '標定点'
-  },
-  // 要素の名前に添える日本語 (要素の名前と、name・desc の値の分)
-  hint(el: Element) {
-    const base = LandXml.NAMES[el.localName] || '';
-    const v = LandXml.VALUES[el.getAttribute('name') || ''] || LandXml.VALUES[el.getAttribute('desc') || ''] || '';
-    return base && v ? base + ' (' + v + ')' : (base || v);
-  },
-  // LandXML の文書なら概要の [名前, 値] を返す (違えば null)
-  summary(doc: Document): [string, string][] | null {
-    const root = doc.documentElement;
-    if (!root || root.localName !== 'LandXML') return null;
-    const all = Array.from(doc.getElementsByTagName('*'));
-    const cnt = new Map<string, number>();
-    const first = new Map<string, Element>();
-    for (const e of all) {
-      const n = e.localName;
-      cnt.set(n, (cnt.get(n) || 0) + 1);
-      if (!first.has(n)) first.set(n, e);
-    }
-    const out: [string, string][] = [];
-    const at = (n: string, ...names: string[]) => { const e = first.get(n); return e ? names.map(a => e.getAttribute(a)).filter(Boolean).join(' ・ ') : ''; };
-    const ver = root.getAttribute('version') || (/LandXML-([\d.]+)/.exec(root.namespaceURI || '') || [])[1] || '';
-    out.push(['規格', 'LandXML ' + ver]);
-    const crit = all.find(e => e.localName === 'Property' && e.getAttribute('label') === 'applicationCriterion');
-    if (crit) out.push(['適用基準', (crit.getAttribute('value') || '').replace(/^MlitLandXmlVer\.?/, 'J-LandXML Ver.')]);
-    if (first.has('Project')) out.push(['工事', at('Project', 'name')]);
-    if (first.has('Application')) out.push(['作成ソフト', at('Application', 'name', 'manufacturer', 'version')]);
-    const m = first.get('Metric') || first.get('Imperial');
-    if (m) out.push(['単位', [m.getAttribute('linearUnit'), m.getAttribute('angularUnit')].filter(Boolean).join(' ・ ')]);
-    if (first.has('CoordinateSystem')) out.push(['座標系', at('CoordinateSystem', 'name', 'horizontalDatum', 'verticalDatum', 'epsgCode')]);
-    const n = (k: string) => (cnt.get(k) || 0).toLocaleString();
-    const parts: [string, string][] = [['Alignment', '線形'], ['ProfAlign', '縦断線形'], ['CrossSect', '横断'], ['CgPoint', '座標点'], ['Surface', '面']];
-    const have = parts.filter(([k]) => cnt.get(k)).map(([k, jp]) => jp + ' ' + n(k));
-    if (have.length) out.push(['中身', have.join(' ・ ')]);
-    if (cnt.get('P') || cnt.get('F')) out.push(['面の点と三角形', '点 ' + n('P') + ' ・ 三角形 ' + n('F')]);
-    return out.filter(r => r[1].trim());
-  },
-  box(rows: [string, string][]) {
-    const d = document.createElement('div');
-    d.className = 'dt-lx';
-    d.setAttribute('role', 'group');
-    d.setAttribute('aria-label', 'LandXML の概要');
-    for (const [k, v] of rows) {
-      const r = document.createElement('div');
-      const a = document.createElement('span'), b = document.createElement('span');
-      a.className = 'dt-lx-k';
-      a.textContent = k;
-      b.textContent = v;
-      r.append(a, b);
-      d.appendChild(r);
-    }
-    return d;
   }
 };

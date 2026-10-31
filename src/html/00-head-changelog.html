@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
+ Qolédé 0.558 (電子成果品/電子納品物ビューワ)
+
+ ■ 0.558 での変更点 (0.557 が土台。リファクタリングの R4。動きは変えていない)
+   ・24-data-tree.ts を分ける 1 段目。LandXml を 24-landxml-summary.ts に、XmlInTree を 24-xml-in-tree.ts に出した。24-data-tree.ts からも今までどおり使える。
+   ・分ける前のコードの結果を tests/unit/data-tree-net.test.ts に記録した (show の DOM・検索・stats・kids・parse)。これと比べながら分ける。
+
+================================================================================
  Qolédé 0.557 (電子成果品/電子納品物ビューワ)
 
  ■ 0.557 での変更点 (手元の成果品で見つけた題名の取り違えと、実体の無いファイルの知らせ)
@@ -2400,7 +2407,7 @@
          (img-src https://cyberjapandata.gsi.go.jp) だけを許した。通信・スクリプトとしては読み込まない。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; connect-src 'self' file: blob: data: https://cdn.jsdelivr.net; img-src 'self' file: blob: data: https://cyberjapandata.gsi.go.jp; script-src 'self' file: blob: data: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' file: blob: data: 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qolédé 0.557</title>
+    <title>Qolédé 0.558</title>
     <meta name="description" content="Qolédé これで、見る。電子成果品/電子納品物ビューワ：電子納品された図面・写真・文書を、フォルダごとまとめて閲覧できます。">
 
     <style>
