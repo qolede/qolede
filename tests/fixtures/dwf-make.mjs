@@ -13,9 +13,9 @@ const i32 = u32;
 const u16 = (v) => [v & 255, (v >> 8) & 255];
 const asc = (s) => Array.from(Buffer.from(s, 'utf8'));
 
-function makeZip(files) {
+function makeZip(files, base = 0) {
   const locals = [], centrals = [];
-  let off = 0;
+  let off = base;
   for (const [name, data0] of files) {
     const nm = Buffer.from(name, 'utf8'), data = Buffer.from(data0), body = deflateRawSync(data);
     const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x800, 6); lh.writeUInt16LE(8, 8);
@@ -25,7 +25,7 @@ function makeZip(files) {
     locals.push(lh, nm, body); centrals.push(ch, nm); off += 30 + nm.length + body.length;
   }
   const cd = Buffer.concat(centrals), eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(files.length, 8); eocd.writeUInt16LE(files.length, 10); eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(off, 16);
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(files.length, 8); eocd.writeUInt16LE(files.length, 10); eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(off, 16);   // 中央の目次の位置も base を含む
   return Buffer.concat([...locals, cd, eocd]);
 }
 
@@ -71,7 +71,7 @@ const manifest = `<?xml version="1.0" encoding="UTF-8"?>
 <dwf:Manifest version="6.0" xmlns:dwf="DWF-Manifest:6.0"><dwf:Sections>
 <dwf:Section type="com.autodesk.dwf.ePlot" name="s1" title="平面図"><dwf:Resources>
 <dwf:Resource role="descriptor" mime="text/xml" href="s1/descriptor.xml"/>
-<dwf:GraphicResource role="2d streaming graphics" mime="application/x-w2d" href="s1/a.w2d"/>
+<dwf:GraphicResource dwf:role="2d streaming graphics" dwf:mime="application/x-w2d" dwf:href="s1\a.w2d"/>
 </dwf:Resources></dwf:Section>
 <dwf:Section type="com.autodesk.dwf.ePlot" name="s2" title="立面図"><dwf:Resources>
 <dwf:GraphicResource role="2d streaming graphics" mime="application/x-w2d" href="s1/a.w2d" />
@@ -83,8 +83,9 @@ const eplot = `<ePlot:Page version="1.0" name="平面図 A" plotOrder="1" xmlns:
 <ePlot:Paper units="in" width="11" height="8.5" color="255 255 255"/>
 <ePlot:Resources><ePlot:GraphicResource role="2d streaming graphics" mime="application/x-w2d" href="s1/a.w2d"
  transform="0.01 0 0 0  0 0.01 0 0  0 0 1 0  1 1 0 1"/></ePlot:Resources></ePlot:Page>`;
-const pack = (name) => Buffer.concat([Buffer.from('(DWF V06.00)'), makeZip([
-  ['manifest.xml', manifest], ['s1/descriptor.xml', eplot], ['s1/a.w2d', name], ['s3/a.w3d', 'x']])]);
+// 実物は ZIP の位置を見出しの 12 バイトを含めて数える (base = 12)
+const pack = (name, base = 12) => Buffer.concat([Buffer.from('(DWF V06.00)'), makeZip([
+  ['manifest.xml', manifest], ['s1/descriptor.xml', eplot], ['s1/a.w2d', name], ['s3/a.w3d', 'x']], base)]);
 
 // DWFx: 1 in = 96。ページは 96 x 192
 const fpage = `<FixedPage Width="96" Height="192" xmlns="http://schemas.microsoft.com/xps/2005/06" xml:lang="ja">
@@ -113,7 +114,7 @@ const dwfx = makeZip([
   ['Documents/1/F.fdoc', '<FixedDocument xmlns="http://schemas.microsoft.com/xps/2005/06"><PageContent Source="Pages/1.fpage"/></FixedDocument>'],
   ['Documents/1/Pages/1.fpage', fpage]]);
 
-for (const [name, data] of [['s.w2d', w2d], ['z.w2d', w2dZ], ['legacy.dwf', legacy], ['pack.dwf', pack(w2d)], ['min.dwfx', dwfx]]) {
+for (const [name, data] of [['s.w2d', w2d], ['z.w2d', w2dZ], ['legacy.dwf', legacy], ['pack.dwf', pack(w2d)], ['pack-rel.dwf', pack(w2d, 0)], ['min.dwfx', dwfx]]) {
   fs.writeFileSync(path.join(here, name), data);
   console.log(name, data.length, 'バイト');
 }

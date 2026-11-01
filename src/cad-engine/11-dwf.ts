@@ -22,7 +22,17 @@ export function* xmlTags(s: string): Generator<XmlTag> {
   while ((m = re.exec(s))) {
     if (!m[2]) continue;
     const attrs: Record<string, string> = {};
-    if (m[3]) { attrRe.lastIndex = 0; let a; while ((a = attrRe.exec(m[3]))) attrs[a[1]] = unescapeXml(a[2] ?? a[3]); }
+    if (m[3]) {
+      attrRe.lastIndex = 0;
+      let a;
+      while ((a = attrRe.exec(m[3]))) {
+        const v = unescapeXml(a[2] ?? a[3]);
+        attrs[a[1]] = v;   // x:Key はこの形で引く
+        // 実物の manifest は dwf:role・dwf:href と接頭辞を付ける。接頭辞なしでも引けるようにする
+        const c = a[1].indexOf(':');
+        if (c > 0 && a[1].slice(0, c) !== 'xmlns') attrs[a[1].slice(c + 1)] ??= v;
+      }
+    }
     const local = m[2].slice(m[2].indexOf(':') + 1);
     yield { name: local, attrs, open: !m[1], close: !!m[1] || !!m[4] };
   }
@@ -560,8 +570,12 @@ export class DwfReader {
     const u8 = new Uint8Array(buffer);
     const k = DwfReader.kind(u8);
     if (k.kind === 'package') {
-      const body = buffer.slice(12);
-      if (new Uint8Array(body, 0, Math.min(2, body.byteLength))[0] === 0x50) return readPackage(body, k.version);
+      if (u8[12] === 0x50 && u8[13] === 0x4b) {
+        // 実物 (AutoCAD 2005) の ZIP の位置は見出しの 12 バイトを含めて数える。見出しを除いて数える書き手も受ける
+        let whole: ZipEntry[] = [];
+        try { whole = ZipReader.listEntries(buffer); } catch (e) { /* 除いて数える形を試す */ }
+        return readPackage(whole.length ? buffer : buffer.slice(12), k.version);
+      }
       return readStream(u8, 'DWF');   // V06 でも ZIP でなければ流れとして読む
     }
     if (k.kind === 'legacy') return readStream(u8, 'DWF');

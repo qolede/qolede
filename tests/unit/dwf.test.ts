@@ -95,6 +95,9 @@ describe('DWF 6', () => {
     expect(ls[1].name()).toBe('立面図');
     expect(doc.entities().length).toBe(0);
   });
+  test('ZIP の位置を見出しを除いて数える形も読む', async () => {
+    expect((await DwfReader.parse(ab('pack-rel.dwf'))).paperLayouts().length).toBe(2);
+  });
   test('3D だけの書庫は案内を出す', async () => {
     await expect(DwfReader.parse(new TextEncoder().encode('xxx').buffer)).rejects.toThrow('DWF');
   });
