@@ -39,7 +39,7 @@ try {
   // ---- IFC ----
   await open('sample.ifc');
   const b1 = await btn();
-  check('IFC は「階層」が既定', !b1.hidden && b1.label === '階層' && b1.pressed === 'true', JSON.stringify(b1));
+  check('IFC は「3D・階層」が既定', !b1.hidden && b1.label === '3D・階層' && b1.pressed === 'true', JSON.stringify(b1));
   await page.waitForSelector('#view-md .ifc-tree .ifc-n', { timeout: 10000 });
   const names1 = await page.evaluate(() => [...document.querySelectorAll('#view-md .ifc-tree .ifc-name')].map(x => x.textContent));
   check('階層が階まで開く', ['Site A', 'Building', '1F'].every(n => names1.includes(n)), JSON.stringify(names1));
@@ -67,14 +67,12 @@ try {
   await page.locator('#view-md .ifc-find').fill('存在しない');
   await page.locator('#view-md .ifc-find').press('Enter');
   check('見つからないと出る', /見つかりません/.test(await page.locator('#view-md .ifc-count').innerText()));
-  const note = await page.evaluate(() => document.getElementById('text-note').textContent);
-  check('形状は描かないと知らせる', /形状は描かず/.test(note), note);
   await page.locator('#text-mode-text').click();
   await page.waitForTimeout(400);
   check('「文字」で中身', await page.evaluate(() => !document.querySelector('#view-md .ifc-wrap') && /IFCPROJECT/.test(document.getElementById('view-text').textContent)));
   await page.locator('#text-mode-draw').click();
   await page.waitForSelector('#view-md .ifc-tree .ifc-n', { timeout: 10000 });
-  check('「階層」に戻れる', true);
+  check('「3D・階層」に戻れる', true);
 
   // ---- 一覧表 ----
   await open('STB0001.XML');

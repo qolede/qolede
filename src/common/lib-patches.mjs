@@ -12,6 +12,7 @@
 export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.89.7' };
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 export const EZJWW = { name: 'ezjww', version: '0.7.6' };
+export const WEBIFC = { name: 'web-ifc', version: '0.0.78' };   // 【追加 0.590】
 
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
@@ -29,6 +30,7 @@ export const RUNTIME_PATCHES = [
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'lazperf-export', lib: LAZPERF, find: '(末尾に付け足す)', replace: ';export default createLazPerf;', expected: 1, onMismatch: 'createLazPerf が無ければ読み込みの例外。試験で確かめる' },
+  { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
   { id: 'ezjww-eval', lib: EZJWW, find: '(末尾に付け足す)', replace: ';JwcReader;', expected: 1, onMismatch: 'JwcReader が無ければ実行の例外。試験で確かめる' },
 ];
 
@@ -60,6 +62,10 @@ export function resolveOoxmlRefs(src, urlOf) {
  * @param {string} glue
  * @returns {string} */
 export function lazGlueModule(glue) { return glue + '\n;export default createLazPerf;'; }
+/** 【追加 0.590】web-ifc の接続部を、data: URL で読めるモジュールの本文にする
+ * @param {string} glue
+ * @returns {string} */
+export function webIfcGlueModule(glue) { return glue + '\n;export default WebIFCWasm2;'; }
 /** ezjww の接続部を、実行すると JwcReader を返す本文にする
  * @param {string} glue
  * @returns {string} */

@@ -21,7 +21,7 @@ export interface SceneCg { name: string; code: string; e: number; n: number; z: 
 /** 3D と地図の重ね描きに渡すもの。tins の頂点は (東 - org[0], -(北 - org[1]), 高さ - zBase) */
 export interface Scene {
   org: P2; zBase: number; tins: GlTin[]; zr: [number, number];
-  box: { w: number; h: number; z0: number; z1: number };   // 範囲の大きさ (東西・南北・高さ。org・zBase を引いた後)
+  box: { w: number; h: number; z0: number; z1: number; x0?: number; y0?: number };   // 範囲の大きさ (東西・南北・高さ。org・zBase を引いた後)。x0・y0 は範囲の始まり (省くと 0。0.590 の IFC だけが使う)
   lines: SceneLine[]; cg: SceneCg[]; zone: number | null; datum: string; csText: string;
 }
 
@@ -230,7 +230,7 @@ export class Gl3d {
   lastPinch = 0;
   ro: ResizeObserver | null = null;
   err = '';
-  constructor(private view: HTMLElement, private scene: Scene, private info: HTMLElement) {
+  constructor(protected view: HTMLElement, protected scene: Scene, private info: HTMLElement) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'ld-gl3d';
     this.canvas.setAttribute('role', 'img');
@@ -294,7 +294,7 @@ export class Gl3d {
   // 全体が入る向きと距離に戻す
   fit() {
     const b = this.scene.box;
-    this.target = [b.w / 2, b.h / 2, (b.z0 + b.z1) / 2 * this.vex];
+    this.target = [(b.x0 || 0) + b.w / 2, (b.y0 || 0) + b.h / 2, (b.z0 + b.z1) / 2 * this.vex];
     this.radius = Math.max(1e-3, Math.hypot(b.w, b.h, (b.z1 - b.z0) * this.vex) / 2);
     this.dist = this.radius * 2.4;
     this.yaw = 0.6;
@@ -350,6 +350,11 @@ export class Gl3d {
     if (this.raf || !this.ok) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
+  protected bgColor() {
+    const dark = getComputedStyle(this.view).getPropertyValue('--view-panel').trim();
+    const bg = /^#([0-9a-f]{6})$/i.exec(dark);
+    return bg ? [parseInt(bg[1].slice(0, 2), 16), parseInt(bg[1].slice(2, 4), 16), parseInt(bg[1].slice(4, 6), 16)].map(v => v / 255) : [0.12, 0.12, 0.12];
+  }
   draw() {
     const gl = this.gl, progT = this.progT, progF = this.progF;
     if (!gl || !progT || !progF) return;
@@ -357,9 +362,7 @@ export class Gl3d {
     const w = Math.max(1, Math.round(this.W * dpr)), h = Math.max(1, Math.round(this.H * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     gl.viewport(0, 0, w, h);
-    const dark = getComputedStyle(this.view).getPropertyValue('--view-panel').trim();
-    const bg = /^#([0-9a-f]{6})$/i.exec(dark);
-    const c = bg ? [parseInt(bg[1].slice(0, 2), 16), parseInt(bg[1].slice(2, 4), 16), parseInt(bg[1].slice(4, 6), 16)].map(v => v / 255) : [0.12, 0.12, 0.12];
+    const c = this.bgColor();
     gl.clearColor(c[0], c[1], c[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01), far = this.dist + this.radius * 3;

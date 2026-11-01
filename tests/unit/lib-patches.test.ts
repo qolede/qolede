@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, OOXML, RUNTIME_PATCHES, applyLinkGuard, ezjwwEvalSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, ezjwwEvalSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 
 function packParts(): Record<string, string> {
   const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
@@ -105,6 +105,7 @@ describe('実行時の書き換え', () => {
     expect(lic).toContain('data-lib="' + OOXML.name + ' ' + OOXML.version + '"');
     expect(lic).toContain(OOXML.legacy + ' ' + OOXML.version);
     expect(fs.readFileSync('src/html/23-lazperf-note.html', 'utf8')).toContain(LAZPERF.name + ' ' + LAZPERF.version);
+    expect(fs.readFileSync('src/html/23-webifc-note.html', 'utf8')).toContain(WEBIFC.name + ' ' + WEBIFC.version);
     expect(fs.readFileSync('src/html/18-ezjww-note.html', 'utf8')).toContain('data-lib="' + EZJWW.name + ' ' + EZJWW.version + '"');
   });
   test('台帳の宣言は、対象・期待する数・失敗時の扱いを持つ', () => {
@@ -126,7 +127,7 @@ describe('台帳の外で書き換えない', () => {
   const code = (f: string) => fs.readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
 
   test('台帳の文字列は、ほかのソースに無い', () => {
-    const marks = [LINK_GUARD.find, LINK_GUARD.replace, '@@QD:', ';export default createLazPerf', ';JwcReader;', 'QdOoxmlUrl("'];
+    const marks = [LINK_GUARD.find, LINK_GUARD.replace, '@@QD:', ';export default createLazPerf', ';export default WebIFCWasm2', ';JwcReader;', 'QdOoxmlUrl("'];
     for (const f of sources) for (const m of marks) expect(code(f).includes(m), f + ' ' + m).toBe(false);
   });
   test('ライブラリの本文の文字列 (?raw) は、決まった所からだけ読む', () => {
@@ -134,6 +135,8 @@ describe('台帳の外で書き換えない', () => {
     expect(raw).toEqual([
       "30-point-read.ts from '../vendor/lazperf/laz-perf.glue.js.txt?raw'",
       "30-point-read.ts from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
+      "40-ifc-geom.ts from '../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",
+      "40-ifc-geom.ts from '../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
       "worker.ts from './ezjww-glue.js?raw'",
     ]);
   });

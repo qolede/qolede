@@ -107,7 +107,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 28-jpr | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
 | 29-landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
 | 34-zip-open | ZIP の納品物を開く (ZipDelivery)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
-| 35-ifc-read・36-ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性の表示 (IfcView。TextView の「階層」)。形状は描かない。0.543 から |
+| 35-ifc-read・36-ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性・3D の並び (IfcView。TextView の「3D・階層」)。0.543 から |
+| 40-ifc-geom・41-ifc-gl | IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて起こす) と、その 3D (IfcGl。Gl3d を継ぐ。選択の光り・クリックで選ぶ)。同梱の作り方は `tools/webifc-pack.mjs`。煙試験は `tests/regress/ifc-geom-smoke.mjs`。0.590 から |
 | 37-soil-table | 土質試験結果一覧表データ (SOILTESTLIST)・データシート交換用データの表 (SoilTable。TextView の「表」)。0.543 から |
 | 33-boring-draw | ボーリング交換用データ (BEDnnnn.XML) の柱状図 (BoringDraw。TextView の「柱状図」)。深度を縦軸に地層・N値・観察記事などを SVG で描く。0.526 から |
 | 27-landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |

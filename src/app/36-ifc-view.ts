@@ -3,10 +3,12 @@
 //
 // 左に空間の階層の木 (事業 → 敷地 → 建物 → 階 → 部材)、右に選んだ物の属性・プロパティ・数量・材料・分類を出す。
 // 何も選んでいないときの右は、ファイルの概要と種類ごとの件数。中身はすべて textContent で入れる (HTML として読まない)。
-// 形状は描かない (35-ifc-read の注釈を参照)。
+// 【追加 0.590】真ん中に形状の 3D (41-ifc-gl)。木で選んだ物が光り、3D でクリックした物を木で選ぶ。形状の取り出しは 40-ifc-geom。
 // =================================================================================================
-import { IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../common/limits';
+import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../common/limits';
 import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, valueText } from './35-ifc-read';
+import { IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './40-ifc-geom';
+import { IfcGl } from './41-ifc-gl';
 
 const el = (tag: string, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -29,6 +31,14 @@ export const IfcView = {
   hit: -1,
   fontSize: 13,
   seq: 0,
+  // 【追加 0.590】形状
+  gl: null as IfcGl | null,
+  glInfo: null as HTMLElement | null,
+  elems: [] as IfcElem[],            // 通し番号 → 物
+  ordOf: new Map<number, number>(),  // STEP の番号 → 通し番号
+  noShape: new Set<number>(),        // 取り出しを試して形が無かった物
+  file: null as Blob | null,
+  note: null as ((m: string[]) => void) | null,
   async show(host: HTMLElement, file: Blob, enc: string, alive: () => boolean, note: (m: string[]) => void) {
     IfcView.dispose();
     const seq = IfcView.seq;
@@ -50,11 +60,14 @@ export const IfcView = {
     }
     if (!m || seq !== IfcView.seq) return;
     IfcView.model = m;
+    IfcView.file = file;
+    IfcView.note = note;
     IfcView.layout();
-    const notes = ['形状は描かず、属性と階層だけを表示しています'];
+    const notes: string[] = [];
     if (m.over) notes.push('物が多いため、途中までを表示しています');
     if (!m.roots.length) notes.push('IfcProject がありません。階層に入っていない物だけを一覧にしています');
-    note(notes);
+    if (notes.length) note(notes);
+    IfcView.startGeom();
   },
   layout() {
     const m = IfcView.model, wrap = IfcView.wrap;
@@ -64,6 +77,8 @@ export const IfcView = {
     const btn = (t: string, fn: () => void) => { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
     btn('概要', () => IfcView.select(null));
     btn('全部閉じる', () => IfcView.closeAll());
+    btn('全体を見る', () => { if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); } });
+    btn('選んだ物へ寄る', () => IfcView.focusSel());
     const find = el('input', 'ifc-find') as HTMLInputElement;
     find.type = 'search';
     find.placeholder = '名前・種類・GlobalId で探す';
@@ -85,7 +100,11 @@ export const IfcView = {
     tree.addEventListener('keydown', IfcView.onKey);
     const side = el('div', 'ifc-side');
     side.tabIndex = 0;
-    body.append(tree, side);
+    const glBox = el('div', 'ifc-gl');
+    IfcView.glInfo = el('div', 'ifc-gl-info');
+    IfcView.glInfo.setAttribute('role', 'status');
+    glBox.appendChild(IfcView.glInfo);
+    body.append(tree, glBox, side);
     wrap.append(bar, body);
     IfcView.tree = tree;
     IfcView.side = side;
@@ -194,6 +213,7 @@ export const IfcView = {
     IfcView.sel = id;
     side.textContent = '';
     side.scrollTop = 0;
+    IfcView.lightUp(id);
     if (id === null) { IfcView.overview(side); return; }
     const row = IfcView.reveal(id);
     if (row) { row.classList.add('ifc-sel'); (row.querySelector(':scope > .ifc-h') as HTMLElement).scrollIntoView({ block: 'nearest' }); }
@@ -207,6 +227,124 @@ export const IfcView = {
       side.appendChild(s.rows.length ? IfcView.table(s.rows) : el('div', 'ifc-none', '(項目なし)'));
     }
     if (!d.sections.length) side.appendChild(el('div', 'ifc-none', 'プロパティ・数量・材料・分類は付いていません'));
+    if (IfcView.noShape.has(id)) side.appendChild(el('div', 'ifc-none', 'この物の形状は web-ifc で面にできませんでした (線だけの形状など)。3D には出ていません'));
+  },
+  // 【追加 0.590】選んだ物と、その配下で形のある物の通し番号
+  ordsUnder(id: number) {
+    const m = IfcView.model, out: number[] = [];
+    if (!m) return out;
+    const seen = new Set<number>(), st = [id];
+    while (st.length) {
+      const k = st.pop() as number;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const o = IfcView.ordOf.get(k);
+      if (o !== undefined) out.push(o);
+      for (const c of m.kids(k)) st.push(c);
+    }
+    return out;
+  },
+  lightUp(id: number | null) {
+    if (IfcView.gl) IfcView.gl.setSelected(id === null ? [] : IfcView.ordsUnder(id));
+  },
+  focusSel() {
+    const gl = IfcView.gl;
+    if (!gl || IfcView.sel === null) return;
+    const ords = IfcView.ordsUnder(IfcView.sel);
+    if (!ords.length) return;
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const o of ords) {
+      const x = IfcView.elems[o].box;
+      for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], x[i]); b[i + 3] = Math.max(b[i + 3], x[i + 3]); }
+    }
+    gl.focus(b);
+    gl.touched = true;
+  },
+  // 【追加 0.590】形状を読み始める。大きなファイルはボタンを押してから (wasm の中の解析は途中で手を離せない)
+  startGeom() {
+    const m = IfcView.model, file = IfcView.file, info = IfcView.glInfo;
+    if (!m || !file || !info) return;
+    const ids = m.products();
+    if (!ids.length) { info.textContent = '形状を持つ物がありません'; return; }
+    if (file.size > IFC_GEOM_FILE_BYTES) { info.textContent = 'ファイルが大きすぎるので形状は読みません (' + Math.round(IFC_GEOM_FILE_BYTES / 1048576) + ' MB まで)。階層と属性は見られます'; return; }
+    if (file.size <= IFC_GEOM_AUTO_BYTES) { void IfcView.loadGeom(ids); return; }
+    info.textContent = '大きなファイル (' + Math.round(file.size / 1048576) + ' MB) なので、形状はまだ読んでいません。読んでいる間、画面が止まることがあります';
+    const b = el('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
+    b.type = 'button';
+    b.addEventListener('click', () => { b.remove(); void IfcView.loadGeom(ids); });
+    (info.parentElement as HTMLElement).appendChild(b);
+  },
+  async loadGeom(ids: number[]) {
+    const m = IfcView.model, file = IfcView.file, info = IfcView.glInfo;
+    if (!m || !file || !info) return;
+    const box = info.parentElement as HTMLElement;
+    const gl = new IfcGl(box, info);
+    if (!gl.ready) {
+      info.textContent = 'この環境では WebGL2 が使えないので、形状は描けません。階層と属性は見られます' + (gl.err ? ' (' + gl.err + ')' : '');
+      gl.dispose();
+      return;
+    }
+    IfcView.gl = gl;
+    const seq = IfcView.seq, alive = () => seq === IfcView.seq;
+    gl.onPick = ord => { const e = IfcView.elems[ord]; IfcView.select(e ? e.id : null); };
+    info.textContent = '形状の部品を用意しています…';
+    await new Promise(r => setTimeout(r, 30));   // 木を先に見せる
+    if (!alive()) return;
+    let res: IfcGeomResult | null = null;
+    let lastFit = 0;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!alive()) return;
+      res = await readIfcGeometry(bytes, ids, m.counts.has('IFCALIGNMENT'), {
+        alive,
+        batch: b => gl.addBatch(b),
+        element: e => {
+          IfcView.elems[e.ord] = e;
+          IfcView.ordOf.set(e.id, e.ord);
+          gl.reserve(e.ord + 1);
+          gl.grow(e.box[0], e.box[1], e.box[2], e.box[3], e.box[4], e.box[5]);
+        },
+        progress: (done, total) => {
+          info.textContent = done ? '形状を取り出しています… ' + done.toLocaleString() + ' / ' + total.toLocaleString() : 'IFC を解析しています…';
+          const now = performance.now();
+          if (now - lastFit > 500) { lastFit = now; gl.refit(); }
+        },
+      });
+    } catch (e) {
+      console.warn('IFC の形状:', e);
+      if (alive()) info.textContent = '形状を読み取れませんでした (' + ((e as Error).message || e) + ')。階層と属性は見られます';
+      return;
+    }
+    if (!res || !alive()) return;
+    for (const d of res.lines) gl.addLine(d);
+    gl.refit();
+    const main = gl.touched ? null : mainBox(IfcView.elems);
+    if (main) gl.focus(main);
+    if (IfcView.sel !== null) IfcView.lightUp(IfcView.sel);
+    for (const id of res.empty) IfcView.noShape.add(id);
+    info.textContent = res.elems.toLocaleString() + ' 物 ・ ' + res.tris.toLocaleString() + ' 三角形' + (res.lines.length ? ' ・ 線形 ' + res.lines.length + ' 本 (橙)' : '') + (main ? ' ・ 離れた小さな物は最初の視野から外しました (「全体を見る」で全部)' : '') + ' ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ';
+    const notes = IfcView.geomNotes(res);
+    if (notes.length && IfcView.note) IfcView.note(notes);
+  },
+  // 【追加 0.590】描けなかったものを帯で知らせる
+  geomNotes(res: IfcGeomResult) {
+    const m = IfcView.model as IfcModel, out: string[] = [];
+    const byType = (ids: number[]) => {
+      const c = new Map<string, number>();
+      for (const id of ids) { const t = ifcTypeName(m.type(id)); c.set(t, (c.get(t) || 0) + 1); }
+      return Array.from(c).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0] + ' ' + x[1].toLocaleString()).join('、') + (c.size > 6 ? ' ほか' : '');
+    };
+    // 線形は線で描いたので、面にならなくても知らせない
+    const empty = res.lines.length ? res.empty.filter(id => !/^IFCALIGNMENT/.test(m.type(id))) : res.empty;
+    if (empty.length) out.push('形状を面にできなかった物が ' + empty.length.toLocaleString() + ' 件あります: ' + byType(empty) + ' (線だけの形状や、web-ifc が扱わない形状)');
+    if (res.failed.length) out.push('形状の取り出しに失敗した物が ' + res.failed.length.toLocaleString() + ' 件あります: ' + byType(res.failed));
+    if (res.stopped) out.push('web-ifc が途中で止まったため、形状は途中までです (' + res.stopped + ')');
+    if (res.rest > 0) out.push('形状が多いため、' + res.rest.toLocaleString() + ' 件は読んでいません');
+    if (m.over) out.push('行が多く、形状を試したのは途中までの物だけです');
+    if (m.counts.has('IFCRELVOIDSELEMENT')) out.push('開口の切り抜きは web-ifc の計算の結果です。計算できない形では切り抜かれずに出ることがあり、それは見分けられません');
+    if (m.counts.has('IFCSEGMENTEDREFERENCECURVE')) out.push('IfcSegmentedReferenceCurve (カントを含む線) は web-ifc が扱えないので、それに沿う形状は描けず、線形にカントは入りません');
+    if (m.counts.has('IFCIMAGETEXTURE') || m.counts.has('IFCPIXELTEXTURE') || m.counts.has('IFCBLOBTEXTURE')) out.push('テクスチャは貼らず、色だけで描いています');
+    return out;
   },
   // 親を開いて行を作る (閉じた箱の中は、開くまで行が無い)
   reveal(id: number) {
@@ -309,11 +447,14 @@ export const IfcView = {
     if (IfcView.wrap) IfcView.wrap.style.fontSize = IfcView.fontSize + 'px';
   },
   fit() {
+    if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); }
     IfcView.fontSize = 13;
     if (IfcView.wrap) IfcView.wrap.style.fontSize = '13px';
   },
   dispose() {
     IfcView.seq++;
+    if (IfcView.gl) { IfcView.gl.dispose(); IfcView.gl = null; }
+    IfcView.glInfo = null; IfcView.elems = []; IfcView.ordOf = new Map(); IfcView.noShape = new Set(); IfcView.file = null; IfcView.note = null;
     if (IfcView.host) IfcView.host.classList.remove('md-map');
     IfcView.host = null; IfcView.wrap = null; IfcView.tree = null; IfcView.side = null; IfcView.count = null; IfcView.model = null;
     IfcView.rows = new Map(); IfcView.sel = null; IfcView.hits = []; IfcView.hit = -1;

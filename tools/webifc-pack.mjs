@@ -1,0 +1,45 @@
+// 【追加 0.590】web-ifc の wasm と接続の JS を、src/vendor/webifc に gzip + base64 で置き、使用許諾の注釈を作る。
+//   node tools/webifc-pack.mjs     (node_modules/web-ifc から作る。package.json で版を固定している)
+// web-ifc-api.js (5.9 MB) の大半は全スキーマの定数 (約 5.6 MB) で、形状を取り出すだけなら要らない。
+// esbuild が束ねた中から単一スレッド用の接続部 (dist/web-ifc.js、約 200 KB) だけを、書き換えずに切り出す。
+// 部品の呼び方は src/app/40-ifc-geom.ts。切り出す印が見つからなければ、何も書かずに止まる。
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { root, srcDir } from './assemble.mjs';
+import { WEBIFC } from '../src/common/lib-patches.mjs';
+
+const pkg = path.join(root, 'node_modules', 'web-ifc');
+const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
+if (ver !== WEBIFC.version) throw new Error('web-ifc の版が台帳と違います: ' + ver + ' と ' + WEBIFC.version);
+const api = fs.readFileSync(path.join(pkg, 'web-ifc-api.js'), 'utf8').replace(/\r\n/g, '\n');
+const mark = api.indexOf('// dist/web-ifc.js\n');
+const from = api.indexOf('var WebIFCWasm2 = (() => {', mark);
+const end = api.indexOf('})();\n    if (typeof exports === "object"', from);
+if (mark < 0 || from < 0 || end < 0) throw new Error('web-ifc-api.js に単一スレッド用の接続部が見つかりません');
+const glue = api.slice(from, end + '})();'.length) + '\n';
+const wasm = fs.readFileSync(path.join(pkg, 'web-ifc.wasm'));
+const out = path.join(srcDir, 'vendor', 'webifc');
+fs.mkdirSync(out, { recursive: true });
+const pack = (name, buf) => {
+  const gz = zlib.gzipSync(buf, { level: 9 });
+  fs.writeFileSync(path.join(out, name), gz.toString('base64') + '\n');
+  console.log(name + ': ' + buf.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' → base64 ' + Math.ceil(gz.length / 3 * 4).toLocaleString() + ' バイト');
+};
+pack('web-ifc.glue.gz.b64.txt', Buffer.from(glue));
+pack('web-ifc.wasm.gz.b64.txt', wasm);
+
+const license = fs.readFileSync(path.join(pkg, 'LICENSE.md'), 'utf8').replace(/\r\n/g, '\n').replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const sha = crypto.createHash('sha256').update(wasm).digest('hex');
+fs.writeFileSync(path.join(srcDir, 'html', '23-webifc-note.html'), `    <!-- =================================================================================================
+     【追加 0.590】IFC の形状を三角形にする ${WEBIFC.name} ${WEBIFC.version} (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ 0.78、npm の web-ifc 0.0.78)。
+     Emscripten で作った WASM (web-ifc.wasm、${wasm.length.toLocaleString()} バイト、SHA-256 ${sha}) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) を、
+     書き換えずに gzip + base64 にして src/vendor/webifc に置き、IFC の形状を読むとき (src/app/40-ifc-geom.ts) に初めて展開する。起動時には読まない。作り方は tools/webifc-pack.mjs。
+     全スキーマの定数と複数スレッド用の部品は含めない。これらのソースは上のタグから入手できる。使用許諾は次のとおり (Mozilla Public License 2.0)。
+
+ ---- ${WEBIFC.name} ${WEBIFC.version} (LICENSE.md) ----
+
+${license}
+     ================================================================================================= -->
+`);

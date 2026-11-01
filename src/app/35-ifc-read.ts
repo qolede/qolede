@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.543】IFC (ISO 16739、IFC2x3・IFC4・IFC4x3) の読み取り (IfcRead): 形状は読まず、属性と階層だけを取り出す
 //
-// IFC は STEP (ISO 10303-21) の文字なので自前で読める。形状 (web-ifc の wasm が要る) は扱わない。
+// IFC は STEP (ISO 10303-21) の文字なので自前で読める。形状 (web-ifc の wasm が要る) はここでは扱わない (0.590 から 40-ifc-geom)。
 //   ・ファイルは流し読みする。座標や面などの形状の行は数えるだけで捨てる (数百 MB でも持たないように)。
 //   ・行の中身 (引数) は、使うときに初めて読む。
 //   ・階層は IfcRelAggregates・IfcRelNests・IfcRelContainedInSpatialStructure・IfcRelVoidsElement から作る。
@@ -28,10 +28,13 @@ const DROP = new Set(('IFCCARTESIANPOINT IFCDIRECTION IFCVECTOR IFCAXIS1PLACEMEN
   'IFCPRESENTATIONLAYERASSIGNMENT IFCPRESENTATIONLAYERWITHSTYLE IFCGEOMETRICREPRESENTATIONCONTEXT IFCGEOMETRICREPRESENTATIONSUBCONTEXT ' +
   'IFCRELSPACEBOUNDARY IFCRELSPACEBOUNDARY1STLEVEL IFCRELSPACEBOUNDARY2NDLEVEL IFCRELCONNECTSELEMENTS IFCRELCONNECTSPATHELEMENTS IFCRELCONNECTSPORTS IFCRELCONNECTSPORTTOELEMENT IFCCONNECTIONSURFACEGEOMETRY IFCCONNECTIONCURVEGEOMETRY').split(' '));
 
+const NO_MESH = /^IFC(REL|PROPERTY|OPENINGELEMENT|OPENINGSTANDARDCASE|VOIDINGFEATURE|SPACE$)/;   // 【追加 0.590】
+
 /** 流し読み: 文字の断片を渡すと、文 (; まで) ごとに一覧へ入れる。文字列と注釈の中の ; では切らない */
 export class IfcScanner {
   ents = new Map<number, { type: string; raw: string }>();
   counts = new Map<string, number>();
+  shapes = new Set<number>();   // 【追加 0.590】IfcProductDefinitionShape の番号 (形状を持つ物を見分ける。行そのものは持たない)
   head: { desc: IfcVal[]; name: IfcVal[]; schema: string } = { desc: [], name: [], schema: '' };
   total = 0;
   over = false;      // 持てる行数を超えた
@@ -86,6 +89,7 @@ export class IfcScanner {
     const type = s.slice(t, par).trim().toUpperCase() || 'COMPLEX';   // #1=(IFCA()IFCB()) は COMPLEX とだけ数える
     this.total++;
     this.counts.set(type, (this.counts.get(type) || 0) + 1);
+    if (type === 'IFCPRODUCTDEFINITIONSHAPE') this.shapes.add(id);
     if (DROP.has(type) || type === 'COMPLEX') return;
     if (this.ents.size >= IFC_ENTITIES) { this.over = true; return; }
     this.ents.set(id, { type, raw: s.slice(par + 1, s.lastIndexOf(')')) });
@@ -202,6 +206,7 @@ export class IfcModel {
   kidsOf = new Map<number, number[]>();
   parent = new Map<number, number>();
   roots: number[] = [];
+  shapes: Set<number>;   // 【追加 0.590】
   loose: number[] = [];      // 階層に入っていない物
   private props = new Map<number, number[]>();
   private typeOf = new Map<number, number>();
@@ -209,7 +214,7 @@ export class IfcModel {
   private cls = new Map<number, number[]>();
   private units = new Map<string, string>();
   constructor(s: IfcScanner) {
-    this.ents = s.ents; this.counts = s.counts; this.head = s.head; this.total = s.total; this.over = s.over;
+    this.ents = s.ents; this.counts = s.counts; this.head = s.head; this.total = s.total; this.over = s.over; this.shapes = s.shapes;
     const link = (p: unknown, list: unknown) => {
       const pid = refOf(p);
       if (pid === null || !Array.isArray(list)) return;
@@ -272,6 +277,17 @@ export class IfcModel {
     if (!e) return [];
     if (!e.args) e.args = parseIfcArgs(e.raw);
     return e.args;
+  }
+  /** 【追加 0.590】形を取り出す相手: Representation (7 番目の引数) が IfcProductDefinitionShape を指す物。
+   *  開口と空間は描かない (web-ifc の StreamAllMeshes と同じ。開口は壁などから切り抜かれた結果が出る) */
+  products() {
+    const out: number[] = [];
+    for (const [id, e] of this.ents) {
+      if (NO_MESH.test(e.type) || !/^\s*'/.test(e.raw)) continue;
+      const r = refOf(this.args(id)[6]);
+      if (r !== null && this.shapes.has(r)) out.push(id);
+    }
+    return out;
   }
   kids(id: number) { return this.kidsOf.get(id) || []; }
   type(id: number) { return this.ents.get(id)?.type || ''; }

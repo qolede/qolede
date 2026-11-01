@@ -185,8 +185,11 @@
       #view-md .ifc-find { font: inherit; width: 18em; max-width: 100%; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
       #view-md .ifc-count { opacity: 0.8; }
       #view-md .ifc-body { flex: 1; min-height: 0; display: flex; }
-      #view-md .ifc-tree { flex: 1 1 45%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-right: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
-      #view-md .ifc-side { flex: 1 1 55%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
+      #view-md .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-right: 1px solid rgba(128, 128, 128, 0.35); }
+      #view-md .ifc-gl-info { position: absolute; left: 8px; top: 6px; right: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
+      #view-md .ifc-gl-load { position: absolute; left: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+      #view-md .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-right: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
+      #view-md .ifc-side { flex: 0 1 28%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
       #view-md .ifc-h { display: flex; gap: 6px; align-items: baseline; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
       #view-md .ifc-h:hover { background: rgba(128, 128, 128, 0.12); }
       #view-md .ifc-sel > .ifc-h { background: rgba(100, 160, 255, 0.25); }
@@ -216,7 +219,9 @@
       #view-md .sl-t td { white-space: pre-line; }
       @media (max-width: 720px) {
         #view-md .ifc-body { flex-direction: column; }
-        #view-md .ifc-tree { border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        #view-md .ifc-gl { flex: 0 0 45%; border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        #view-md .ifc-tree { flex: 1 1 25%; border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        #view-md .ifc-side { flex: 1 1 30%; }
       }
       #view-md .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
         border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }

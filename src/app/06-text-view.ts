@@ -44,7 +44,7 @@ const TextView_ = {
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
   isBed: false,          // 【追加 0.536】ボーリング交換用データ (BEDnnnn.XML) は「図」で柱状図
-  isIfc: false,          // 【追加 0.543】.ifc は「階層」(空間の木と属性) が既定
+  isIfc: false,          // 【追加 0.543】.ifc は「3D・階層」(形状と空間の木と属性) が既定
   soilKind: null as SoilKind | null,   // 【追加 0.543】土質試験結果一覧表データ・データシート交換用データは「表」も
   isPts: false,          // 【追加 0.503】csv・txt などが点の並び (x y z) なら「点群」も
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
@@ -227,8 +227,8 @@ const TextView_ = {
     pageEl('text-mode-points').hidden = !TextView.isPts;
     const drawBtn = pageEl('text-mode-draw');
     drawBtn.hidden = !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc;
-    drawBtn.textContent = TextView.isIfc ? '階層' : (TextView.soilKind ? '表' : (TextView.isBed ? '柱状図' : '図'));
-    drawBtn.title = TextView.isIfc ? 'IFC の階層と属性を見る (形状は描きません)' : (TextView.soilKind === 'list' ? '土質試験結果一覧表を表で見る' : (TextView.soilKind ? 'データシートを表で見る' : (TextView.isBed ? 'ボーリング交換用データを柱状図で見る' : 'LandXML を平面・縦断・横断の図で見る')));
+    drawBtn.textContent = TextView.isIfc ? '3D・階層' : (TextView.soilKind ? '表' : (TextView.isBed ? '柱状図' : '図'));
+    drawBtn.title = TextView.isIfc ? 'IFC の形状と階層・属性を見る' : (TextView.soilKind === 'list' ? '土質試験結果一覧表を表で見る' : (TextView.soilKind ? 'データシートを表で見る' : (TextView.isBed ? 'ボーリング交換用データを柱状図で見る' : 'LandXML を平面・縦断・横断の図で見る')));
     const mapBtn = pageEl('text-mode-map');
     mapBtn.hidden = !TextView.isGeo;
     mapBtn.title = (TextView.isGeo ? (ext === 'xml' ? 'GML' : DataTree.formatName(ext)) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';

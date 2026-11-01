@@ -25,6 +25,7 @@ const ALLOW: [string, string, string][] = [
 const SOURCES: [string, string][] = [
   ['cad-engine/worker.ts', 'bundled(ezjwwEvalSource(ezjwwGlue))'],
   ['app/30-point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
+  ['app/40-ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
   ['pdfium/loader.ts', 'bundled(p.script)'],
   ['app/06-ooxml-lib.ts', 'bundled(f.s)'],   // wasm
   ['app/06-ooxml-lib.ts', 'bundled(f.s)'],   // Worker が読む部品

@@ -1,0 +1,259 @@
+// =================================================================================================
+// 【追加 0.590】IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて展開する)。描くのは 41-ifc-gl
+//
+//   ・web-ifc の全スキーマの JS (約 5.6 MB) は読まない。接続部と wasm だけを同梱し、wasm の関数を直に呼ぶ。作り方は tools/webifc-pack.mjs。
+//   ・物ごとに GetFlatMesh を呼び、IFC_GEOM_SLICE_MS ごとに画面へ手を離す。StreamAllMeshes は同じ処理を一度に回すだけで、
+//     途中で手を離せない (物の一覧は 35-ifc-read の products で、開口と空間を除くところも同じにしてある)。
+//     wasm の中の 1 回の呼び出し (OpenModel と、大きな 1 物) の間は固まる。接続部が Worker を受け付けない組み立てなので、ここは避けられない。
+//   ・物 1 つの失敗は数えて次へ進む。wasm 自体が止まったら、そこまでの形を残して知らせる。
+//   ・ファイルごとに wasm を起こし直す。wasm のメモリは縮まないので、大きな IFC の後で持ち続けないように。
+// 座標: web-ifc は高さが y の座標で返す。Gl3d に合わせて高さを z にする (x, y, z) → (x, -z, y)。
+// 画面の部品を読まない (試験から直に呼ぶ)。
+// =================================================================================================
+import glueGz from '../vendor/webifc/web-ifc.glue.gz.b64.txt?raw';
+import wasmGz from '../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw';
+import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';
+import { webIfcGlueModule } from '../common/lib-patches.mjs';
+import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../common/limits';
+
+type Vec<T> = { size(): number; get(i: number): T };
+type Placed = { color: { x: number; y: number; z: number; w: number }; geometryExpressID: number; flatTransformation: number[] };
+type Geometry = { GetVertexData(): number; GetVertexDataSize(): number; GetIndexData(): number; GetIndexDataSize(): number; delete(): void };
+type Curve = { points: Vec<{ x: number; y: number; z: number }> };
+interface WebIfcMod {
+  HEAPU8: Uint8Array; HEAPF32: Float32Array; HEAPU32: Uint32Array;
+  SetLogLevel(n: number): void;
+  OpenModel(s: object, read: (dest: number, off: number, size: number) => number): number;
+  CloseModel(id: number): void;
+  GetFlatMesh(id: number, expressId: number, scale: boolean): { geometries: Vec<Placed>; delete?(): void };
+  GetGeometry(id: number, geomId: number): Geometry;
+  GetAllAlignments(id: number): Vec<{ PlacementExpressId: number; Absolute: { curves: Vec<Curve> } }>;
+  GetCoordinationMatrix(id: number): number[];
+  GetWorldTransformMatrix(id: number, placement: number): number[];
+}
+
+const unpack = async (b64: string) => {
+  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+};
+let partsPromise: Promise<{ factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array }> | null = null;
+function loadParts() {
+  if (!partsPromise) {
+    partsPromise = (async () => {
+      const [g, bin] = await Promise.all([unpack(glueGz), unpack(wasmGz)]);
+      const m = await importBundled(bundledDataUrl(bundled(webIfcGlueModule(new TextDecoder().decode(g)))));
+      return { factory: m.default, bin };
+    })();
+    partsPromise.catch(() => { partsPromise = null; });
+  }
+  return partsPromise;
+}
+/** wasm を起こす (試験からも呼ぶ) */
+export async function startWebIfc(): Promise<WebIfcMod> {
+  const { factory, bin } = await loadParts();
+  const mod = await factory({ noInitialRun: true, wasmBinary: bin });
+  mod.SetLogLevel(6);   // 形にできない物の知らせは数えて画面に出すので、コンソールには出さない
+  return mod;
+}
+// web-ifc-api.js の CreateSettings の既定と同じ。原点へ寄せるのだけ変える (平面直角座標の大きな値で Float32 の桁が足りないので)
+const SETTINGS = {
+  ALLOW_INCOMPATIBLE_SCHEMA_ALIASES: true, COORDINATE_TO_ORIGIN: true, CIRCLE_SEGMENTS: 12, TAPE_SIZE: 67108864, MEMORY_LIMIT: 2147483648,
+  LINEWRITER_BUFFER: 1e4, TOLERANCE_PLANE_INTERSECTION: 1e-4, TOLERANCE_PLANE_DEVIATION: 1e-4, TOLERANCE_BACK_DEVIATION_DISTANCE: 1e-4,
+  TOLERANCE_INSIDE_OUTSIDE_PERIMETER: 1e-10, TOLERANCE_SCALAR_EQUALITY: 1e-4, PLANE_REFIT_ITERATIONS: 1, BOOLEAN_UNION_THRESHOLD: 150,
+};
+
+export const IFC_VERTEX_BYTES = 32;   // 位置 3f・法線 3f・色 4ub・物の通し番号 1f
+export interface IfcBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean }
+export interface IfcElem { id: number; ord: number; tris: number; box: [number, number, number, number, number, number] }
+export interface IfcGeomSink {
+  alive(): boolean;
+  /** 描ける分がたまったら渡す。data と idx はここで手放す */
+  batch(b: IfcBatch): void;
+  /** 物 1 つの形ができた */
+  element(e: IfcElem): void;
+  progress(done: number, total: number): void;
+}
+export interface IfcGeomResult {
+  elems: number; tris: number;
+  empty: number[];      // 形にならなかった物 (線だけの形状など)
+  failed: number[];     // 取り出しで例外になった物
+  rest: number;         // 上限や wasm の停止で試さなかった物
+  stopped: string;      // wasm が止まったときの知らせ
+  lines: Float32Array[];   // 線形 (x, y, z の並び。高さが z)
+}
+
+const yieldNow = () => new Promise<void>(r => setTimeout(r, 0));
+
+class Writer {
+  cap = 1 << 14;
+  data = new ArrayBuffer(this.cap * IFC_VERTEX_BYTES);
+  f = new Float32Array(this.data);
+  u = new Uint8Array(this.data);
+  idx = new Uint32Array(this.cap * 3);
+  nV = 0; nI = 0;
+  constructor(public alpha: boolean, private out: (b: IfcBatch) => void) {}
+  room(v: number, i: number) {
+    if (this.nV && this.nV + v > IFC_GEOM_BATCH_VERTS) this.flush();
+    if (this.nV + v > this.cap) {
+      this.cap = Math.max(this.cap * 2, this.nV + v);
+      const d = new ArrayBuffer(this.cap * IFC_VERTEX_BYTES);
+      new Uint8Array(d).set(this.u.subarray(0, this.nV * IFC_VERTEX_BYTES));
+      this.data = d; this.f = new Float32Array(d); this.u = new Uint8Array(d);
+    }
+    if (this.nI + i > this.idx.length) {
+      const x = new Uint32Array(Math.max(this.idx.length * 2, this.nI + i));
+      x.set(this.idx.subarray(0, this.nI));
+      this.idx = x;
+    }
+  }
+  flush() {
+    if (!this.nV) return;
+    this.out({ data: this.data.slice(0, this.nV * IFC_VERTEX_BYTES), nV: this.nV, idx: this.idx.slice(0, this.nI), alpha: this.alpha });
+    this.nV = 0; this.nI = 0;
+  }
+}
+
+/** 形状を取り出す。ids は 35-ifc-read の products。読み止めたら (alive が偽) null */
+export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
+  const mod = await startWebIfc();
+  if (!sink.alive()) return null;
+  sink.progress(0, ids.length);
+  await yieldNow();
+  if (!sink.alive()) return null;
+  const model = mod.OpenModel(SETTINGS, (dest, off, size) => {
+    const n = Math.max(0, Math.min(bytes.byteLength - off, size));
+    mod.HEAPU8.set(bytes.subarray(off, off + n), dest);
+    return n;
+  });
+  if (model < 0) throw new Error('web-ifc がファイルを開けませんでした');
+  const res: IfcGeomResult = { elems: 0, tris: 0, empty: [], failed: [], rest: 0, stopped: '', lines: [] };
+  const opaque = new Writer(false, b => sink.batch(b)), trans = new Writer(true, b => sink.batch(b));
+  let t0 = performance.now();
+  let i = 0;
+  for (; i < ids.length; i++) {
+    if (performance.now() - t0 > IFC_GEOM_SLICE_MS) {
+      sink.progress(i, ids.length);
+      await yieldNow();
+      if (!sink.alive()) { closeModel(mod, model); return null; }
+      t0 = performance.now();
+    }
+    if (res.tris >= IFC_GEOM_TRIS) break;
+    try {
+      if (!addElement(mod, model, ids[i], res, opaque, trans, sink)) res.empty.push(ids[i]);
+    } catch (e) {
+      if (e instanceof WebAssembly.RuntimeError) { res.stopped = e.message || String(e); res.failed.push(ids[i]); i++; break; }
+      console.warn('IFC の形状 #' + ids[i] + ':', e);
+      res.failed.push(ids[i]);
+    }
+  }
+  res.rest = ids.length - i;
+  opaque.flush(); trans.flush();
+  if (hasAlignment && !res.stopped) {
+    try { res.lines = readAlignments(mod, model); } catch (e) { console.warn('IFC の線形:', e); }
+  }
+  sink.progress(ids.length, ids.length);
+  closeModel(mod, model);
+  return res;
+}
+const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch (e) { /* 止まった wasm は閉じられない。捨てるので構わない */ } };
+
+function addElement(mod: WebIfcMod, model: number, id: number, res: IfcGeomResult, opaque: Writer, trans: Writer, sink: IfcGeomSink) {
+  const fm = mod.GetFlatMesh(model, id, true);
+  const box: IfcElem['box'] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  const ord = res.elems;
+  let tris = 0;
+  const n = fm.geometries.size();
+  for (let g = 0; g < n; g++) {
+    const pg = fm.geometries.get(g);
+    const geom = mod.GetGeometry(model, pg.geometryExpressID);
+    const nv = geom.GetVertexDataSize() / 6, ni = geom.GetIndexDataSize();
+    if (nv && ni) {
+      const c = pg.color, t = pg.flatTransformation;
+      const w = c.w < 0.999 ? trans : opaque;
+      w.room(nv, ni);
+      const base = w.nV;
+      const src = mod.HEAPF32, si = mod.HEAPU32;
+      let s = geom.GetVertexData() / 4, o = base * 8, b = base * IFC_VERTEX_BYTES + 24;
+      const cr = Math.round(c.x * 255), cg = Math.round(c.y * 255), cb = Math.round(c.z * 255), ca = Math.round(c.w * 255);
+      const f = w.f, u = w.u;
+      for (let v = 0; v < nv; v++, s += 6, o += 8, b += IFC_VERTEX_BYTES) {
+        const x = src[s], y = src[s + 1], z = src[s + 2], nx = src[s + 3], ny = src[s + 4], nz = src[s + 5];
+        const X = t[0] * x + t[4] * y + t[8] * z + t[12], Y = t[1] * x + t[5] * y + t[9] * z + t[13], Z = t[2] * x + t[6] * y + t[10] * z + t[14];
+        const px = X, py = -Z, pz = Y;
+        f[o] = px; f[o + 1] = py; f[o + 2] = pz;
+        f[o + 3] = t[0] * nx + t[4] * ny + t[8] * nz;
+        f[o + 4] = -(t[2] * nx + t[6] * ny + t[10] * nz);
+        f[o + 5] = t[1] * nx + t[5] * ny + t[9] * nz;
+        u[b] = cr; u[b + 1] = cg; u[b + 2] = cb; u[b + 3] = ca;
+        f[o + 7] = ord;
+        if (px < box[0]) box[0] = px; if (py < box[1]) box[1] = py; if (pz < box[2]) box[2] = pz;
+        if (px > box[3]) box[3] = px; if (py > box[4]) box[4] = py; if (pz > box[5]) box[5] = pz;
+      }
+      const ip = geom.GetIndexData() / 4;
+      const dst = w.idx;
+      for (let k = 0; k < ni; k++) dst[w.nI + k] = base + si[ip + k];
+      w.nI += ni; w.nV += nv;
+      tris += ni / 3;
+    }
+    geom.delete();
+  }
+  if (fm.delete) fm.delete();
+  if (!tris) return false;
+  res.elems++;
+  res.tris += tris;
+  sink.element({ id, ord, tris, box });
+  return true;
+}
+
+// 線形は面にならない (IfcAlignment は形を持たない) ので、web-ifc が計算した 3D の線を重ねる。
+// 線の点は「原点へ寄せた分」は入っているが、線形自身の置き場所 (ObjectPlacement) が入っていない。形と揃うよう、ここで掛ける。
+// 置き場所の行列は高さが z の座標 (ファイルのまま) なので、いったん寄せる前の z の座標に戻して掛ける
+function readAlignments(mod: WebIfcMod, model: number) {
+  const out: Float32Array[] = [];
+  const list = mod.GetAllAlignments(model);
+  for (let a = 0; a < list.size(); a++) {
+    const al = list.get(a);
+    const curves = al.Absolute.curves, c0 = mod.GetCoordinationMatrix(model), w = mod.GetWorldTransformMatrix(model, al.PlacementExpressId);
+    const cx = c0[12], cy = c0[13], cz = c0[14];
+    for (let c = 0; c < curves.size(); c++) {
+      const pts = curves.get(c).points;
+      const n = pts.size();
+      if (n < 2) continue;
+      const d = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const p = pts.get(i);
+        const x = p.x - cx, y = -(p.z - cz), z = p.y - cy;   // 高さが z の、寄せる前の座標
+        const X = w[0] * x + w[4] * y + w[8] * z + w[12], Y = w[1] * x + w[5] * y + w[9] * z + w[13], Z = w[2] * x + w[6] * y + w[10] * z + w[14];
+        d[i * 3] = X + cx; d[i * 3 + 1] = Y - cz; d[i * 3 + 2] = Z + cy;
+      }
+      out.push(d);
+    }
+  }
+  return out;
+}
+
+/** 最初に見せる範囲。形の大半から遠く離れた小さな物 (原点や測地基準の印など) があると全体が点になるので、
+ *  三角形の 95 % を占める物の範囲が全体の 3 分の 1 より小さいときだけ、その範囲を返す。それ以外は null (全体を見せる) */
+export function mainBox(elems: IfcElem[]): number[] | null {
+  if (elems.length < 3) return null;
+  const mid = (i: number) => {   // 三角形の数で重みを付けた中央
+    const s = elems.map(e => [(e.box[i] + e.box[i + 3]) / 2, e.tris]).sort((a, b) => a[0] - b[0]);
+    const half = s.reduce((a, x) => a + x[1], 0) / 2;
+    let c = 0;
+    for (const x of s) { c += x[1]; if (c >= half) return x[0]; }
+    return 0;
+  };
+  const m = [mid(0), mid(1), mid(2)];
+  const near = elems.map(e => ({ e, d: Math.hypot((e.box[0] + e.box[3]) / 2 - m[0], (e.box[1] + e.box[4]) / 2 - m[1], (e.box[2] + e.box[5]) / 2 - m[2]) })).sort((a, b) => a.d - b.d);
+  const total = elems.reduce((a, e) => a + e.tris, 0);
+  const all = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], box = all.slice();
+  let c = 0;
+  const widen = (b: number[], x: number[]) => { for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], x[i]); b[i + 3] = Math.max(b[i + 3], x[i + 3]); } };
+  for (const n of near) {
+    widen(all, n.e.box);
+    if (c < total * 0.95) widen(box, n.e.box);
+    c += n.e.tris;
+  }
+  const size = (b: number[]) => Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+  return size(box) * 3 < size(all) ? box : null;
+}
