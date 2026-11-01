@@ -35,6 +35,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sheetRect: any;
   declare _lastVsize: { w: any; h: any; } | { w: any; h: any; };
   declare _sheetIndex: any;
+  declare _paperMmPerUnit: number;   // 【追加 0.601】今のシートの用紙座標 1 単位の mm
   declare _docBB: any;
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
   declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
@@ -327,6 +328,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const layouts = doc.paperLayouts();
     const layout = (this._sheetIndex >= 0 && this._sheetIndex < layouts.length)
       ? layouts[this._sheetIndex] : null;
+    this._paperMmPerUnit = CadRenderer.paperMmPerUnit(layout);
     const NEUTRAL_BOUNDS = new Bounds2D(0, 0, 1, 1); // margin/用紙原点シフト無効化用の中立値
     if (layout && layout.hasViewports()) {
       // renderPaperSpaceWithViewports() 相当
@@ -1058,6 +1060,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // mathacad/renderer/svg/SvgRenderer.java の resolveStrokeWidth() 相当。
   // エンティティ自身の線幅がBY_LAYER/DEFAULTの場合はレイヤーの線幅にフォールバックする
   // (以前はこのフォールバックが無く、該当する全エンティティが一律デフォルト線幅になっていた)。
+  /**
+   * 【追加 0.601】用紙座標 1 単位の mm。用紙の単位がインチのシートは 25.4、ほかは 1。
+   * DWG は $INSUNITS を持たないので、0.600 まではインチの用紙でも mm とみなし、用紙空間の図形 (寸法など) の線が 25 倍の太さで上限に張り付いていた。
+   */
+  static paperMmPerUnit(layout: { paperUnits?: number; hasPaperSize?: () => boolean } | null | undefined) {
+    return layout && layout.paperUnits === 0 && layout.hasPaperSize && layout.hasPaperSize() ? 25.4 : 1;
+  }
+  // -------------------------------------------------------------------------------------------------
   resolveStrokeWidth(ent: CadEntity) {
     let lwMm = ent.properties().lineWeightMm;
     if (lwMm === EntityProperties.LW_BY_LAYER || lwMm === EntityProperties.LW_DEFAULT) {
@@ -1216,7 +1226,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【修正 0.106】mm → 図面単位 の換算を入れ、線幅を表示しない図面では
     // 一律の細線にする。上限もキャンバスの大きさに対する割合で決める
     // (従来は固定 8px で、A1 相当の図面でも 8px は 5mm 以上に相当した)。
-    const lwScale = (this.scaleLineWeight ? effectiveScale : (this.fitScale * compositionScale)) / pol.mmPerUnit;
+    // 【修正 0.601】図面の単位が分からない形式 (mmPerUnit が 1 のまま) では、シートの用紙の単位で換算する。印刷は別に換算している
+    const unitMm = pol.mmPerUnit === 1 && !(this as any)._printing ? (this._paperMmPerUnit || 1) : pol.mmPerUnit;
+    const lwScale = (this.scaleLineWeight ? effectiveScale : (this.fitScale * compositionScale)) / unitMm;
     // 【変更 0.209】印刷では上限を設けない (紙の上の mm のまま。1.4 mm の線が 0.84〜1.2 mm に細っていた)
     const cap = (this as any)._printing ? Infinity : Math.max(2, Math.min(6, (this.canvas.width || 900) * 0.004));
     const fixedPx = pol.pxPerMm && !this.scaleLineWeight && !(this as any)._printing ? Math.min(8, 1 + (lw - (pol.pxBaseMm || 0)) * pol.pxPerMm) : 0;   // 【追加 0.596】

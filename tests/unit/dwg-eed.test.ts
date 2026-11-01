@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // 【追加 0.600】DWG の拡張データ (EED) のあるブロック定義を捨てない。
 // AC1018 の小さな実物を試験のために作るのは難しいので、読み手を台本に置き換えて parseBlocks の流れを試す。
 // 外の見本 (samples/dgn の DWG) があれば、未定義の挿入が無いことも確かめる。
@@ -53,6 +54,17 @@ describe('拡張データのあるブロック', () => {
     expect(Object.keys(blocks).sort()).toEqual(['PLAIN', '_ArchTick']);
     expect(blocks._ArchTick.entities().length).toBe(1);
     expect(blocks._ArchTick.basePoint().x).toBe(1);
+  });
+});
+
+describe('用紙の単位', () => {
+  test('インチの用紙だけ 25.4、ほかは 1', async () => {
+    const { CadRenderer } = await import('../../src/app/01-cad-renderer');
+    const L = (paperUnits: number, size = true) => ({ paperUnits, hasPaperSize: () => size });
+    expect(CadRenderer.paperMmPerUnit(L(0))).toBe(25.4);
+    expect(CadRenderer.paperMmPerUnit(L(1))).toBe(1);
+    expect(CadRenderer.paperMmPerUnit(L(0, false))).toBe(1);
+    expect(CadRenderer.paperMmPerUnit(null)).toBe(1);
   });
 });
 
