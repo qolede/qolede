@@ -1,0 +1,3 @@
+# 【追加 0.594】スタックは既定の 1 MB も要らない。表は 2 KB ほどで、再帰もしない。
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=65536"]

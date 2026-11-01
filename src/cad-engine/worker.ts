@@ -5,6 +5,7 @@
 import { UserError } from '../common/errors';   // 【追加 0.567】
 import { bundled, evalBundled } from '../common/bundled-code';   // 【追加 0.566】
 import * as E from './index';
+import { prepareInflate } from './11-dwf-inflate-wasm';   // 【追加 0.594】
 import { ezjwwEvalSource } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import ezjwwGlue from './ezjww-glue.js?raw';
 
@@ -12,8 +13,9 @@ Object.assign(self, E);
 const JwcReader: any = evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)));
 
 self.onmessage = async function (e) {
-  const { buffer, fileName, ext, ezjwwPack } = e.data;
+  const { buffer, fileName, ext, ezjwwPack, inflatePack } = e.data;
   try {
+    await prepareInflate(inflatePack);   // 【追加 0.594】DWF・DGN のときだけ届く
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
     E.ParseWarn.reset();
     let doc;

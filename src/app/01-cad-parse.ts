@@ -12,6 +12,15 @@ export function getEzjwwPack() {
   }
   return globalEzjwwPack;
 }
+// 【追加 0.594】inflate の WASM (gzip + base64)。DWF・DGN を開くときに読む
+let inflatePack: string | null = null;
+function getInflatePack() {
+  if (inflatePack === null) {
+    const el = document.getElementById('qd-inflate-pack');
+    inflatePack = el ? el.textContent.replace(/s+/g, '') : '';
+  }
+  return inflatePack;
+}
 // -------------------------------------------------------------------------------------------------
 // 【変更 0.288】CAD 解析の Worker は、Vite が組み立てたもの (src/cad-engine/worker.js) を
 // window.QdCadWorker として受け取って起こす。0.287 までの getCadWorkerUrl() は、
@@ -113,7 +122,8 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
         fileName: file.name,
         ext: ext,
         // 【追加 0.190】JWC のときだけ ezjww の WASM (gzip + base64) を渡す
-        ezjwwPack: ext === 'jwc' ? getEzjwwPack() : undefined
+        ezjwwPack: ext === 'jwc' ? getEzjwwPack() : undefined,
+        inflatePack: ext === 'dwf' || ext === 'dwfx' || ext === 'w2d' || ext === 'dgn' ? getInflatePack() : undefined   // 【追加 0.594】
       }, [buffer]);
     }
   });

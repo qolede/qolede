@@ -1,0 +1,12 @@
+# 【追加 0.594】Rust で書いて WebAssembly にする部品。第三者の crate は使わない (reports/Rust_WebAssembly置き換え計画_0594.md の 5 節)。
+# 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
+[workspace]
+resolver = "2"
+members = ["inflate"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

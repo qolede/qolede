@@ -29,8 +29,15 @@ function huff(lengths: ArrayLike<number>, n: number): Huff {
   return { count, symbol };
 }
 const broken = () => new FormatError('W2D の圧縮データが壊れています。');
+// 【追加 0.594】展開の差し替え口。11-dwf-inflate-wasm が Rust の版を入れる。null を返したときは TypeScript の版で読む
+export type InflateEngine = (input: Uint8Array, start: number, prefix: Uint8Array) => Expanded | null;
+let inflateEngine: InflateEngine | null = null;
+export function useInflateEngine(f: InflateEngine | null) { inflateEngine = f; }
 /** DEFLATE を展開する。prefix は辞書 (距離の参照先)。返すのは prefix を除いた分 */
 export function inflateRaw(input: Uint8Array, start: number, prefix: Uint8Array): Expanded {
+  return (inflateEngine && inflateEngine(input, start, prefix)) || inflateRawTs(input, start, prefix);
+}
+export function inflateRawTs(input: Uint8Array, start: number, prefix: Uint8Array): Expanded {
   let p = start, bits = 0, nb = 0;
   const out = new Out(prefix);
   const need = (k: number) => {

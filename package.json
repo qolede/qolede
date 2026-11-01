@@ -18,7 +18,8 @@
     "typecheck": "node tools/typecheck.mjs",
     "deps": "node tools/deps-check.mjs",
     "verify": "node tools/verify.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "wasm": "node tools/wasm-build.mjs"
   },
   "devDependencies": {
     "@types/leaflet": "1.9.22",
