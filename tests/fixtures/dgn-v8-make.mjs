@@ -31,6 +31,11 @@ const page = (objs) => {
   return Buffer.concat([h, deflateSync(body)]);
 };
 const sj = Buffer.from([0x90, 0x7d, 0x96, 0xca]);
+function nameAttr(s) {
+  const nm = Buffer.concat([Buffer.from([0xff, 0xfd]), Buffer.from(s, 'utf16le')]);
+  const a = Buffer.alloc(12 + nm.length + (nm.length % 2)); a[0] = a.length / 2 - 1; a[1] = 0x10; a.writeUInt16LE(0x56d2, 2); w32(a, 4, 1); w32(a, 8, nm.length); nm.copy(a, 12);
+  return a;
+}
 const graphics = [
   gfx(3, 0x88, (b) => { wf(b, 0x68, 10); wf(b, 0x70, 10); wf(b, 0x78, 100); wf(b, 0x80, 200); }),
   gfx(4, 0x70 + 48, (b) => { w32(b, 0x68, 3); [0, 0, 100, 0, 100, 100].forEach((v, i) => wf(b, 0x70 + i * 8, v + 10)); }),
@@ -43,7 +48,14 @@ const graphics = [
     wf(b, 0x90, 0); wf(b, 0x98, 10); wf(b, 0xa0, 10);
     sj.copy(b, 0xaa);
   }),
-  gfx(35, 0x100, () => {}),     // 共有セル (描かない)
+  // 共有セルの配置: 名前 CELL、90 度回して 2 倍、原点 (uor 110,110)。部品の線は (0,0)-(10,0)
+  obj(35, 0x100, (b) => {
+    w32(b, 0x0c, 64); w32(b, 0x2c, 0); w32(b, 0x30, 0); w32(b, 0x34, 3);
+    [0, 2, 0, -2, 0, 0, 0, 0, 2].forEach((v, i) => wf(b, 0xa0 + i * 8, v));
+    wf(b, 0x100 - 24, 110); wf(b, 0x100 - 16, 110);
+  }, nameAttr('CELL')),
+  gfx(35, 0x100, () => {}),     // 定義の無い共有セル (描かない)
+  gfx(3, 0x88, (b) => { wf(b, 0x68, 0); wf(b, 0x70, -9e8); wf(b, 0x78, 0); wf(b, 0x80, 9e8); }),   // 無限に伸びた補助線
   gfx(2, 0xc0, () => {}),       // セルの見出し (描かない)
 ];
 // レベルの表: 型 95、名前は属性 0x56d2
@@ -52,6 +64,10 @@ const nm = Buffer.concat([Buffer.from([0xff, 0xfd]), Buffer.from('壁', 'utf16le
 w32(name, 8, nm.length); nm.copy(name, 12);
 const level = obj(95, 0x68, (b) => { w32(b, 0x0c, 1); w32(b, 0x20, 64); w32(b, 0x40, 0); w32(b, 0x44, 2); w32(b, 0x48, 3); }, name);
 
+const cellDef = obj(34, 0x100, (b) => { b.writeUInt32LE((34 | 0x20000000) >>> 0, 0); }, nameAttr('CELL'));
+cellDef.writeUInt32LE((34 | 0x20000000) >>> 0, 0);
+const cellPart = gfx(3, 0x88, (b) => { wf(b, 0x68, 0); wf(b, 0x70, 0); wf(b, 0x78, 10); wf(b, 0x80, 0); });
+cellPart.writeUInt32LE((3 | 0x40000000) >>> 0, 0);
 const mh = (() => {   // 型 66: 2D の印、原点 (10,10)、10 UOR = 1 マスター
   const b = Buffer.alloc(0xe8);
   w32(b, 0, 66 | 0x00800000); w32(b, 4, b.length / 2);
@@ -61,7 +77,7 @@ const mh = (() => {   // 型 66: 2D の印、原点 (10,10)、10 UOR = 1 マス�
 const ixBody = (() => {
   const nameB = Buffer.from('my', 'utf16le'), e = Buffer.alloc(32 + nameB.length);
   e.writeUInt16LE(e.length, 0x10); e.writeUInt16LE(nameB.length, 0x12); nameB.copy(e, 32);
-  const h = Buffer.alloc(12); w32(h, 0, 0xaa00ba11); w32(h, 4, 4); w32(h, 8, 1);
+  const h = Buffer.alloc(16); w32(h, 0, 0xaa00ba11); w32(h, 4, 4); w32(h, 8, 1);
   return deflateSync(Buffer.concat([h, e]));
 })();
 
@@ -73,7 +89,7 @@ const tree = { name: 'Root Entry', type: 5, kids: [
   { name: 'Dgn~H', data: big(Buffer.from('x')) },
   { name: 'Dgn~S', data: big(Buffer.from('x')) },
   { name: 'Dgn^Ix', kids: [{ name: 'Dgn~Mix', data: big(ixBody) }] },
-  { name: 'Dgn^Nm', kids: [{ name: '$1', data: big(page([level])) }] },
+  { name: 'Dgn^Nm', kids: [{ name: '$1', data: big(page([level, cellDef, cellPart])) }] },
   { name: 'Dgn-Md', kids: [{ name: '#000000', kids: [
     { name: 'Dgn~Mh', data: big(mh) },
     { name: 'Dgn^G', kids: [{ name: '$1', data: big(page(graphics)) }] }] }] }] };

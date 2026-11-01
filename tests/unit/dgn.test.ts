@@ -3,9 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { dgnReadVax, dgnReadI32 } from '../../src/cad-engine/10-dgn-v7';
+import { dgnReadVax, dgnReadI32, tightenDgnArcs } from '../../src/cad-engine/10-dgn-v7';
 import { DgnReader } from '../../src/cad-engine/12-dgn-v8';
-import { ParseWarn } from '../../src/cad-engine/00-model';
+import { CadArc, CadLine, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/00-model';
 
 const DIR = path.resolve(__dirname, '../fixtures/dgn');
 const ab = (full: string) => { const u = fs.readFileSync(full); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
@@ -117,6 +117,17 @@ describe('V7 3D は XY へ投影', () => {
     const e: any = only(doc, 'CadEllipse')[0];
     expect(Math.hypot(e.majorAxisEndpoint().x, e.majorAxisEndpoint().y)).toBeCloseTo(5, 3);
     expect(e.minorRatio()).toBeLessThan(1e-3);
+  });
+});
+
+describe('円弧の範囲', () => {
+  test('図面からはみ出す円弧だけ折線にする', () => {
+    const pr = EntityProperties.defaults();
+    const small = new CadArc(new Point2D(0, 0), 1, 0, 90, pr), far = new CadArc(new Point2D(0, 1000), 1000, 269, 271, pr), l = new CadLine(new Point2D(-1, 0), new Point2D(5, 5), pr);
+    const out = tightenDgnArcs([small, far, l]);
+    expect(out[0]).toBe(small);
+    expect(out[1].constructor.name).toBe('CadPolyline');
+    expect(out[2]).toBe(l);
   });
 });
 

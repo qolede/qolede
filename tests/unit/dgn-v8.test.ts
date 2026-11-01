@@ -18,8 +18,8 @@ describe('V8', () => {
   test('図形・単位・レベルの名前・By Level の色', async () => {
     ParseWarn.reset();
     const doc = await DgnReader.parse(ab(path.resolve(__dirname, '../fixtures/dgn/v8-min.dgn')));
-    expect(ParseWarn.samples).toEqual(['DGN V8: 共有セルの配置 1 件は描いていません']);
-    expect(kinds(doc.entities())).toEqual({ CadLine: 1, CadPolyline: 2, CadCircle: 1, CadArc: 1, CadText: 1 });
+    expect(ParseWarn.samples).toEqual(['DGN V8: 無限に伸びた補助線 1 本は描いていません', 'DGN V8: 定義が見つからない共有セルの配置 1 件は描いていません']);
+    expect(kinds(doc.entities())).toEqual({ CadLine: 2, CadPolyline: 2, CadCircle: 1, CadArc: 1, CadText: 1 });
     expect(doc.header().variable('$DGNVERSION')).toBe('V8 2D');
     expect(Object.keys(doc.layers())).toEqual(['壁']);
     const l: any = only(doc, 'CadLine')[0];
@@ -34,6 +34,14 @@ describe('V8', () => {
     const t: any = only(doc, 'CadText')[0];
     expect(t.text()).toBe('図面');
     expect(t.height()).toBeCloseTo(2);
+  });
+  test('共有セルの配置: 定義の部品に回転・拡大・原点をかける', async () => {
+    const doc = await DgnReader.parse(ab(path.resolve(__dirname, '../fixtures/dgn/v8-min.dgn')));
+    const l: any = only(doc, 'CadLine')[1];
+    expect([l.start().x, l.start().y]).toEqual([10, 10]);    // 原点 (110-10)/10
+    expect(l.end().x).toBeCloseTo(10);
+    expect(l.end().y).toBeCloseTo(8);                        // (10,0) を 2 倍して回す: 20 UOR = 2 マスター
+    expect(l.properties().layerName).toBe('壁');
   });
   test('文字の読み方', () => {
     const u = (a: number[]) => new Uint8Array(a);

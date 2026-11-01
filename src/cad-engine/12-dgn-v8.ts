@@ -2,9 +2,9 @@
 // 3D は XY へ投影する。形式の決まりは ezdgn (https://github.com/monozukuri-ai/ezdgn、MIT、(c) 2026 neka-nat) の文書 docs/v8 とソースで確かめ、
 // コードは写さずに書いた。複合文書の部品は office-core にもあるが、CAD の読み取りは Office を読まない決まりなので、読むだけの小さなものをここに持つ。
 import { FormatError, UserError } from '../common/errors';
-import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../common/limits';
+import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './00-model';
-import { cadCurvePoints, cadEllipseEntity, dgnDefaultColors, DgnV7Reader } from './10-dgn-v7';
+import { cadCurvePoints, cadEllipseEntity, dgnDefaultColors, DgnV7Reader, tightenDgnArcs } from './10-dgn-v7';
 import { inflateRaw } from './11-dwf-inflate';
 
 type Xy = [number, number];
@@ -181,13 +181,53 @@ class ModelReader {
   skipped = { shared: 0, dim: 0 };
   cache = new Map<string, EntityProperties>();
   colors = dgnDefaultColors();
-  constructor(public scale: number, public origin: number[], public levels: Map<number, Level>, public usedLayers: Set<string>) {}
+  // 【追加 0.593】共有セルの配置の変換 (x' = a x + b y + ox。ox, oy はマスター単位)。部品は定義の原点からの UOR
+  xf: { a: number; b: number; c: number; d: number; ox: number; oy: number } | null = null;
+  cellSym: { style: number; weight: number; color: number } | null = null;
+  depth = 0;
+  count = 0;
+  constructor(public scale: number, public origin: number[], public levels: Map<number, Level>, public usedLayers: Set<string>, public defs: Map<string, V8Obj[]> = new Map()) {}
   pt(d: DataView, o: number): Xy {
-    return [(d.getFloat64(o, true) - this.origin[0]) * this.scale, (d.getFloat64(o + 8, true) - this.origin[1]) * this.scale];
+    const x = d.getFloat64(o, true), y = d.getFloat64(o + 8, true), m = this.xf;
+    if (m) return [m.ox + (m.a * x + m.b * y) * this.scale, m.oy + (m.c * x + m.d * y) * this.scale];
+    return [(x - this.origin[0]) * this.scale, (y - this.origin[1]) * this.scale];
+  }
+  /** 方向 (長さはマスター単位) に、配置の回転と拡大をかける */
+  vec(x: number, y: number): Xy {
+    const m = this.xf;
+    return m ? [m.a * x + m.b * y, m.c * x + m.d * y] : [x, y];
+  }
+  /** 共有セルの配置: 定義の部品を、変換をかけて描く。入れ子もある */
+  sharedCell(o: V8Obj) {
+    const b = o.bytes, name = nameLinkage(o), parts = this.defs.get(name);
+    if (!parts || o.attr < 0xa0 + 72 + 24 || o.attr > b.length) { this.skipped.shared++; return; }
+    if (this.depth >= CAD_EXPAND_DEPTH || this.count >= CAD_EXPAND_DOC_ENTITIES) { this.skipped.shared++; return; }
+    const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const r = [0, 1, 3, 4].map(i => d.getFloat64(0xa0 + i * 8, true));
+    if (!r.every(isFinite)) { this.skipped.shared++; return; }
+    const at = this.pt(d, o.attr - 24), saved = this.xf, savedSym = this.cellSym;
+    const lin = (x: number, y: number): Xy => (saved ? [saved.a * x + saved.b * y, saved.c * x + saved.d * y] : [x, y]);
+    const c0 = lin(r[0], r[2]), c1 = lin(r[1], r[3]);
+    this.xf = { a: c0[0], c: c0[1], b: c1[0], d: c1[1], ox: at[0], oy: at[1] };
+    this.cellSym = { style: u32(b, 0x2c), weight: u32(b, 0x30), color: u32(b, 0x34) };
+    this.depth++;
+    for (let i = 0; i < parts.length; i++) {
+      try { this.element(parts[i], parts, i); } catch (e) { ParseWarn.skip('DGN V8 共有セル ' + name, e); }
+      this.count++;
+    }
+    this.depth--;
+    this.xf = saved;
+    this.cellSym = savedSym;
   }
   props(o: V8Obj) {
     const b = o.bytes, lv = u32(b, 0x0c), level = this.levels.get(lv);
     let style = u32(b, 0x2c), weight = u32(b, 0x30), color = u32(b, 0x34);
+    // 0xfffffffe はセルに従う。共有セルの配置の属性を使う
+    if (this.cellSym) {
+      if (style === 0xfffffffe) style = this.cellSym.style;
+      if (weight === 0xfffffffe) weight = this.cellSym.weight;
+      if (color === 0xfffffffe) color = this.cellSym.color;
+    }
     // 0xffffffff はレベルに従う、0xfffffffe はセルに従う (セルの色は持たないので既定)
     if (style === 0xffffffff) style = level ? level.style : 0;
     if (weight === 0xffffffff) weight = level ? level.weight : 0;
@@ -241,7 +281,8 @@ class ModelReader {
         const start = arc ? d.getFloat64(0x68, true) * 180 / Math.PI : 0;
         let sweep = arc ? d.getFloat64(0x70, true) * 180 / Math.PI : 360;
         if (sweep === 0) sweep = 360;
-        const e = cadEllipseEntity({ c: this.pt(d, cOff), ux: prim * ax[0], uy: prim * ax[1], vx: sec * ax[2], vy: sec * ax[3], start, sweep }, this.props(o));
+        const u = this.vec(prim * ax[0], prim * ax[1]), v = this.vec(sec * ax[2], sec * ax[3]);
+        const e = cadEllipseEntity({ c: this.pt(d, cOff), ux: u[0], uy: u[1], vx: v[0], vy: v[1], start, sweep }, this.props(o));
         if (e) this.out.push(e);
         return;
       }
@@ -250,18 +291,20 @@ class ModelReader {
         if (start + n > b.length) throw new Error('文字が足りない');
         const str = decodeDgn8Text(b.subarray(start, start + n));
         if (!str) return;
-        const wm = d.getFloat64(0x70, true), hm = d.getFloat64(0x78, true), h = hm * 6 / 1000 * this.scale;
+        const wm = d.getFloat64(0x70, true), hm = d.getFloat64(0x78, true);
+        const m = this.xf, h = hm * 6 / 1000 * this.scale * (m ? Math.hypot(m.b, m.d) : 1);
         if (!(h > 0)) return;
         // 2D は回転 (ラジアン)。3D は向きの 6 つの実数の先頭が文字の方向
-        const rot = three ? Math.atan2(d.getFloat64(0x88, true), d.getFloat64(0x80, true)) : d.getFloat64(0x90, true);
+        const rot = (three ? Math.atan2(d.getFloat64(0x88, true), d.getFloat64(0x80, true)) : d.getFloat64(0x90, true)) + (m ? Math.atan2(m.c, m.a) : 0);
         const p = this.pt(d, three ? 0xb0 : 0x98);
         const t = new CadText(new Point2D(p[0], p[1]), h, str, rot * 180 / Math.PI, hm > 0 && wm > 0 ? wm / hm : 1, '', 0, 0, null, false, this.props(o));
         t.literal = true;
         this.out.push(t);
         return;
       }
-      case 35: this.skipped.shared++; return;
-      case 36: this.skipped.dim++; return;
+      case 34: return;   // 定義の見出し (部品は定義の表から引く)
+      case 35: this.sharedCell(o); return;
+      case 33: case 36: this.skipped.dim++; return;
       case 105: this.mesh(o, objs, i); return;
       default: return;   // 見出し (セル 2・文字ノード 7・複合 12・14・B スプライン 27) は部品を描く。ほかは描くものが無い
     }
@@ -288,16 +331,42 @@ class ModelReader {
   }
 }
 
+/**
+ * 【追加 0.593】実物に、長さ 7,800 万単位ほどの線がある (無限に伸ばした補助線)。これを範囲に入れると図面が点になる。
+ * ほかの図形の広がりの 1000 倍より長い線だけ外す。それより短い離れた図形は、ファイルにあるとおりに描く。
+ */
+function dropInfiniteLines(ents: CadEntity[]) {
+  const isLong = (e: CadEntity, limit: number) => { const b = e.bounds(); return e instanceof CadLine && Math.max(b.width(), b.height()) > limit; };
+  const sizes = ents.map(e => { const b = e.bounds(); return Math.max(b.width(), b.height()); }).filter(isFinite).sort((a, b) => a - b);
+  if (sizes.length < 2 || !(sizes[sizes.length - 1] > DGN_INFINITE_LINE)) return ents;
+  let lim = DGN_INFINITE_LINE;
+  const rest = ents.filter(e => !isLong(e, lim));
+  if (!rest.length) return ents;
+  const bd = new CadDocument({}, {}, {}, rest, [], {}).bounds();
+  lim = Math.max(lim, 1000 * Math.max(bd.width(), bd.height()));
+  const kept = ents.filter(e => !isLong(e, lim));
+  if (kept.length < ents.length) ParseWarn.skip('DGN V8', new Error('無限に伸びた補助線 ' + (ents.length - kept.length) + ' 本は描いていません'));
+  return kept;
+}
+
 export class DgnV8Reader {
   static parse(buffer: ArrayBuffer) {
     const cf = readCompound(new Uint8Array(buffer));
     const names = Array.from(cf.files.keys());
     if (!cf.files.has('/Dgn~H') || !names.some(n => n.startsWith('/Dgn-Md/'))) throw new UserError('この複合文書は DGN V8 ではありません。');
-    // レベルの表
-    const levels = new Map<number, Level>();
+    // レベルの表と、共有セルの定義 (型 34 の見出しに部品が続く。どちらも名前の頁にある)
+    const levels = new Map<number, Level>(), defs = new Map<string, V8Obj[]>();
     for (const n of sortedPages(names.filter(x => x.startsWith('/Dgn^Nm/')))) {
       try {
-        for (const o of pageObjects(cf.read(n) as Uint8Array)) {
+        const objs = pageObjects(cf.read(n) as Uint8Array);
+        for (let i = 0; i < objs.length; i++) {
+          const o = objs[i];
+          if (o.type === 34) {
+            const name = nameLinkage(o), parts: V8Obj[] = [];
+            for (let j = i + 1; j < objs.length && objs[j].role === 0x40000000; j++) parts.push(objs[j]);
+            if (name) defs.set(name, parts);
+            continue;
+          }
           if (o.type !== 95 || o.bytes.length < 0x60 || u32(o.bytes, 0x0c) !== 1) continue;
           levels.set(u32(o.bytes, 0x20), { name: nameLinkage(o) || '', style: u32(o.bytes, 0x40), weight: u32(o.bytes, 0x44), color: u32(o.bytes, 0x48) });
         }
@@ -308,7 +377,7 @@ export class DgnV8Reader {
     const ix = cf.read('/Dgn^Ix/Dgn~Mix');
     if (ix) try {
       const b = zlib(ix, 0), cnt = u32(b, 8);
-      let p = 12;
+      let p = 16;   // 実物の目次の見出しは 16 バイト
       for (let i = 0; i < cnt && p + 32 <= b.length; i++) {
         const id = u32(b, p + 4), len = u16(b, p + 0x10), nl = u16(b, p + 0x12);
         if (len < 32 || p + len > b.length) break;
@@ -334,7 +403,7 @@ export class DgnV8Reader {
         const scale = uor > 0 && isFinite(uor) ? 1 / uor : 1;
         const is2d = (u32(h, off) & 0x00800000) !== 0;
         if (!dim || !is2d) dim = is2d ? 'V8 2D' : 'V8 3D (XY へ投影)';
-        const m = new ModelReader(scale, origin.every(isFinite) ? origin : [0, 0], levels, used);
+        const m = new ModelReader(scale, origin.every(isFinite) ? origin : [0, 0], levels, used, defs);
         for (const page of sortedPages(names.filter(x => x.startsWith(st + '/Dgn^G/')))) {
           const objs = pageObjects(cf.read(page) as Uint8Array);
           for (let i = 0; i < objs.length; i++) {
@@ -342,10 +411,10 @@ export class DgnV8Reader {
           }
         }
         shared += m.skipped.shared; dims += m.skipped.dim;
-        if (m.out.length) sheets.push({ name: modelNames.get(st) || st.slice(st.lastIndexOf('#')), ents: m.out, unit: scale });
+        if (m.out.length) sheets.push({ name: modelNames.get(st) || st.slice(st.lastIndexOf('#')), ents: tightenDgnArcs(dropInfiniteLines(m.out)), unit: scale });
       } catch (e) { ParseWarn.skip('DGN V8 ' + st, e); }
     }
-    if (shared) ParseWarn.skip('DGN V8', new Error('共有セルの配置 ' + shared + ' 件は描いていません'));
+    if (shared) ParseWarn.skip('DGN V8', new Error('定義が見つからない共有セルの配置 ' + shared + ' 件は描いていません'));
     if (dims) ParseWarn.skip('DGN V8', new Error('寸法の要素 ' + dims + ' 件は描いていません'));
     if (!sheets.length) throw new UserError('この DGN から図形を読めませんでした。');
     const layers: Record<string, CadLayer> = {};

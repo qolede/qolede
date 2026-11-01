@@ -99,6 +99,31 @@ export function cadEllipseEntity(g: CadEllipseGeom, props: EntityProperties): Ca
   return clean.length < 2 ? null : new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), full, props);
 }
 
+/**
+ * 【追加 0.593】CadArc の範囲は円全体で数える。半径の大きな短い円弧があると、全体を出したときに図面が小さくなる (実物 06944)。
+ * 円弧の本当の広がりで図面の範囲を求め、そこからはみ出す円弧だけ折線に直す。
+ */
+export function tightenDgnArcs(ents: CadEntity[]) {
+  const pts = (a: CadArc) => {
+    const c = a.center(), r = a.radius(), n = Math.max(4, Math.ceil((a.endAngle() - a.startAngle()) / 360 * 128)), o: Xy[] = [];
+    for (let i = 0; i <= n; i++) { const t = (a.startAngle() + (a.endAngle() - a.startAngle()) * i / n) * Math.PI / 180; o.push([c.x + r * Math.cos(t), c.y + r * Math.sin(t)]); }
+    return o;
+  };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x: number, y: number) => { if (isFinite(x) && isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } };
+  for (const e of ents) {
+    if (e instanceof CadArc) for (const p of pts(e)) add(p[0], p[1]);
+    else { const b = e.bounds(); add(b.minX, b.minY); add(b.maxX, b.maxY); }
+  }
+  const m = Math.max(x1 - x0, y1 - y0) * 0.25;   // 普通の円弧は描き方を変えない
+  return ents.map(e => {
+    if (!(e instanceof CadArc)) return e;
+    const b = e.bounds();
+    if (b.minX >= x0 - m && b.minY >= y0 - m && b.maxX <= x1 + m && b.maxY <= y1 + m) return e;
+    return new CadPolyline(pts(e).map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), false, e.properties());
+  });
+}
+
 export class DgnV7Reader {
   declare b: Uint8Array;
   declare three: boolean;
@@ -190,7 +215,7 @@ export class DgnV7Reader {
       const name = DgnV7Reader.levelName(lv);
       layers[name] = new CadLayer(name, CadColor.byIndex(7), true, true);
     }
-    const doc = new CadDocument(new CadHeader({}), layers, {}, this.out, [], LINE_TYPES);
+    const doc = new CadDocument(new CadHeader({}), layers, {}, tightenDgnArcs(this.out), [], LINE_TYPES);
     // 線幅は mm。DGN の座標はマスター単位 (m のことも mm のこともある) なので、図面の広がりを A1 の紙に当てて換算する
     const bd = doc.bounds(), span = Math.max(bd.width(), bd.height());
     (doc.header() as CadHeader).variables = {
