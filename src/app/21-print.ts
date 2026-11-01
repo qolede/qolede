@@ -99,6 +99,8 @@ export class SvgPrintContext {
   get lineWidth() { return this.st.lineWidth; } set lineWidth(v) { if (v > 0 && isFinite(v)) this.st.lineWidth = v; }
   get lineDashOffset() { return this.st.lineDashOffset; } set lineDashOffset(v) { if (isFinite(v)) this.st.lineDashOffset = v; }
   get globalAlpha() { return this.st.globalAlpha; } set globalAlpha(v) { if (v >= 0 && v <= 1) this.st.globalAlpha = v; }
+  // 【追加 0.579】false のとき画像に補間をかけない (SVG の image-rendering)。save・restore で戻る
+  get imageSmoothingEnabled() { return this.st.smooth !== false; } set imageSmoothingEnabled(v) { this.st.smooth = !!v; }
   get font() { return this.st.font; } set font(v) { this.st.font = v; }
   get textAlign() { return this.st.textAlign; } set textAlign(v) { this.st.textAlign = v; }
   get textBaseline() { return this.st.textBaseline; } set textBaseline(v) { this.st.textBaseline = v; }
@@ -299,7 +301,7 @@ export class SvgPrintContext {
     } catch (err) { return; }
     this._flush();
     this.out.push('<image transform="matrix(' + this.st.m.map(SvgPrintContext.n).join(' ') + ')" x="' + SvgPrintContext.n(dx) + '" y="' + SvgPrintContext.n(dy) +
-      '" width="' + SvgPrintContext.n(dw) + '" height="' + SvgPrintContext.n(dh) + '" preserveAspectRatio="none" href="' + url + '"/>');
+      '" width="' + SvgPrintContext.n(dw) + '" height="' + SvgPrintContext.n(dh) + '" preserveAspectRatio="none"' + (this.st.smooth === false ? ' style="image-rendering:pixelated"' : '') + ' href="' + url + '"/>');
   }
   // 書き終えた SVG 本体 (<svg> の中身)
   finish() {
@@ -373,6 +375,7 @@ export const CadPrint = {
     const p = CadPrint.plan(src, o);
     const U = CadPrint.U;
     const ctx = new SvgPrintContext({ mono: o.mono });
+    (ctx as any).pxPerUnit = 300 / 25.4 / U;   // 【追加 0.579】拡大か縮小かは 300 dpi の紙として決める
     (SvgPrintContext as any).seq++;
     const W = p.PW * U, H = p.PH * U;
     const fake = { width: W, height: H, clientWidth: W, clientHeight: H, getContext: () => ctx };

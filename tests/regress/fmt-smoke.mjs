@@ -104,6 +104,26 @@ await page.locator('#print-pop button', { hasText: '印刷' }).last().click({ ti
 await page.waitForTimeout(1200);
 check('印刷の SVG に画像が入る', await page.evaluate(() => window.__printed === true));
 await page.keyboard.press('Escape');
+// 【追加 0.579】小さな 2 値の画像を大きく拡大しても、画素の境目が崩れない (画面と印刷)
+await openFile('crisp.p21');
+await page.waitForTimeout(1000);
+const edge = await page.evaluate(() => {
+  const r = window.currentCadRenderer, c = r.canvas, k = c.width / c.clientWidth, g = c.getContext('2d');
+  const a = r.toScreen(10, 90), b = r.toScreen(170, 90), y = Math.round(a[1] * k), x0 = Math.round(a[0] * k) + 2, x1 = Math.round(b[0] * k) - 2;
+  const d = g.getImageData(x0, y, x1 - x0, 1).data;
+  let gray = 0, black = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i] < 40) black++; else if (d[i] < 215) gray++; }
+  return { gray, black, w: x1 - x0 };
+});
+check('拡大しても境目に灰色が出ない', edge.gray <= 2 && edge.black > edge.w / 3, JSON.stringify(edge));
+await shot('crisp');
+await page.evaluate(() => { window.__printed = null; window.print = () => { const m = document.querySelector('#print-root svg image'); window.__printed = m ? m.getAttribute('style') : ''; }; });
+await page.keyboard.press('Control+p');
+await page.waitForTimeout(600);
+await page.locator('#print-pop button', { hasText: '印刷' }).last().click({ timeout: 5000 }).catch(e => console.log('印刷のボタン: ' + e.message.split('\n')[0]));
+await page.waitForTimeout(1200);
+check('印刷も補間なし', (await page.evaluate(() => window.__printed || '')).includes('pixelated'));
+await page.keyboard.press('Escape');
 // 5. JPEG のラスタ
 await openFile('photo.p21');
 await page.waitForTimeout(1000);

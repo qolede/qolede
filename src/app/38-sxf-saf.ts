@@ -12,7 +12,7 @@ import type { FileRec } from './02-file-rec';
 import { sniffTextEncoding } from './11-file-types-records';
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
-export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string> }
+export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[] }
 const local = (e: Element) => e.localName || e.nodeName;
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
@@ -23,27 +23,46 @@ export const SxfSaf = {
     if (doc.getElementsByTagName('parsererror').length) throw new Error('XML として読み取れません');
     const root = doc.documentElement;
     if (!root || local(root) !== 'SxfAttributeXML') throw new Error('根の要素が SxfAttributeXML ではありません');
-    const all = Array.from(root.getElementsByTagName('*'));
-    const sets: SafSet[] = all.filter(e => local(e) === 'AttributeSet').map(e => ({
+    // 【変更 0.579】属性セットは根の直下。Ver.3.0 は Figure の直下に AttributeSet を直に書く形もある (3.1 は AttrSetRef)。
+    // 直に書いたものは名前・版・設計者が同じなら 1 つのセットとして数える
+    const kids = (e: Element) => Array.from(e.children);
+    const sets: SafSet[] = kids(root).filter(e => local(e) === 'AttributeSet').map(e => ({
       id: (e.textContent || '').trim(), name: e.getAttribute('name') || '', version: e.getAttribute('version') || '', designedBy: e.getAttribute('designedBy') || '', figures: 0 }));
-    const figs = all.filter(e => local(e) === 'Figure');
-    const images = new Map<string, string>();
+    const inlineSet = (e: Element) => {
+      const name = e.getAttribute('name') || '', version = e.getAttribute('version') || '', designedBy = e.getAttribute('designedBy') || '';
+      let st = sets.find(x => x.name === name && x.version === version && x.designedBy === designedBy);
+      if (!st) { st = { id: '', name, version, designedBy, figures: 0 }; sets.push(st); }
+      return st;
+    };
+    const figs = kids(root).filter(e => local(e) === 'Figure');
+    const images = new Map<string, string>(), files: string[] = [];
     for (const f of figs) {
-      const inside = Array.from(f.getElementsByTagName('*'));
-      const seen = new Set<string>();
-      for (const r of inside) if (local(r) === 'AttrSetRef') seen.add(r.getAttribute('id') || '');
-      for (const s of sets) if (seen.has(s.id)) s.figures++;
-      const img = inside.find(a => local(a) === 'Attr' && a.getAttribute('name') === '画像');
+      const seen = new Set<SafSet>();
+      for (const c of kids(f)) {
+        const st = local(c) === 'AttrSetRef' ? sets.find(x => x.id === (c.getAttribute('id') || '')) : (local(c) === 'AttributeSet' ? inlineSet(c) : null);
+        if (st) seen.add(st);
+      }
+      seen.forEach(st => { st.figures++; });
       const id = f.getAttribute('id');
-      if (img && id && (img.textContent || '').trim()) images.set(id, (img.textContent || '').trim());
+      for (const a of Array.from(f.getElementsByTagName('*'))) {
+        if (local(a) !== 'Attr') continue;
+        const nm = a.getAttribute('name'), val = (a.textContent || '').trim();
+        if (!val) continue;
+        if (nm === '画像' && id) images.set(id, val);
+        if (nm === 'ファイル名') files.push(val);
+      }
     }
-    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images };
+    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images, files };
   },
+  // 【追加 0.579】UTF-8 (BOM 付きも) と Shift_JIS
+  decode(u8: Uint8Array) { return new TextDecoder(sniffTextEncoding(u8)).decode(u8); },
   // 同じフォルダの同じ名前の SAF (大文字小文字は問わない。「図面.SAF」と「図面.P21.SAF」)
-  find(fileData: FileRec): FileRec | null {
+  // 【変更 0.579】$$ATRF$$ に属性ファイルの名前があれば、それを先に探す
+  find(fileData: FileRec, named?: string): FileRec | null {
     const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
     const low = fileData.name.toLowerCase();
-    for (const nm of [low.replace(/\.[^.]*$/, '') + '.saf', low + '.saf']) {
+    const first = named ? [(named.split(/[\\/]/).pop() || named).toLowerCase()] : [];
+    for (const nm of [...first, low.replace(/\.[^.]*$/, '') + '.saf', low + '.saf']) {
       for (const i of AppState.fileNameAll.get(nm) || []) {
         const r = AppState.files[i];
         if (r && r.file && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) return r;
@@ -62,27 +81,29 @@ export const SxfSaf = {
       if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
     }
   },
-  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>) {
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = []) {
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
     if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
     if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString() + ' 件' +
       (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : ''));
     else if (safNote) h += row('SXF 属性', safNote);
+    const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
+    if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString() + ' 件' : ''));
     if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚');
     return h;
   },
   // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す
   async prepare(fileData: FileRec, doc: CadDocument) {
     let saf: SafInfo | null = null, note = '';
-    const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData) : null;
+    const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
     if (rec && rec.file) {
       try {
         const u8 = new Uint8Array(await rec.file.arrayBuffer());
-        saf = SxfSaf.parse(new TextDecoder(sniffTextEncoding(u8)).decode(u8));
+        saf = SxfSaf.parse(SxfSaf.decode(u8));
         SxfSaf.applyImages(doc, saf);
       } catch (e) { note = rec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
     }
-    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle);
+    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles);
   }
 };

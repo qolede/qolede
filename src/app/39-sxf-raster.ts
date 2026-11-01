@@ -53,6 +53,8 @@ export const SxfRasterView = {
       d[i + 3] = a;
     }
   },
+  // 【追加 0.579】滑らかにするのは縮小するときだけ
+  smoothFor(drawnPx: number, imagePx: number) { return drawnPx <= imagePx; },
   kindOf(h: Uint8Array) {
     if ((h[0] === 0x49 && h[1] === 0x49 && h[2] === 0x2A) || (h[0] === 0x4D && h[1] === 0x4D && h[3] === 0x2A)) return 'tiff';
     if (h[0] === 0xFF && h[1] === 0xD8) return 'jpeg';

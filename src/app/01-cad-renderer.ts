@@ -801,6 +801,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const color = (ctx as any).mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);
         ctx.save();
         ctx.setLineDash([]);
+        // 【追加 0.579】2 値の画像を拡大するときは補間をかけない。倍率は描く先の画素で決める (印刷は pxPerUnit)
+        if (img.mono) ctx.imageSmoothingEnabled = SxfRasterView.smoothFor(Math.hypot(c[0] - o[0], c[1] - o[1]) * ((ctx as any).pxPerUnit || window.devicePixelRatio || 1), img.cv.width);
         ctx.transform(c[0] - o[0], c[1] - o[1], a[0] - o[0], a[1] - o[1], o[0], o[1]);
         ctx.drawImage(img.mono ? SxfRasterView.tinted(img, color) : img.cv, 0, 0, 1, 1);
         ctx.restore();

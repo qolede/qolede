@@ -138,6 +138,44 @@ describe('ラスタの本体 (0.576)', () => {
   });
 });
 
+describe('0.579', () => {
+  test('拡大は補間なし、縮小は滑らか', () => {
+    expect(SxfRasterView.smoothFor(320, 16)).toBe(false);
+    expect(SxfRasterView.smoothFor(320, 4096)).toBe(true);
+    expect(SxfRasterView.smoothFor(16, 16)).toBe(true);
+  });
+  test('添付名の欄', () => {
+    expect(SxfFeatureParser.parseAttrName('$$ATRF$$100$$b.saf')).toMatchObject({ kind: 'ATRF', figId: '100', saf: 'b.saf' });
+    expect(SxfFeatureParser.parseAttrName('$$ATRF$$100')).toMatchObject({ saf: '' });
+    expect(SxfFeatureParser.parseAttrName('$$ATRF$$100$$a$$b')).toBeNull();
+    expect(SxfFeatureParser.parseAttrName('$$ATRU$$1$$図$$高さ$$12.5$$LEN$$m')).toMatchObject({ name: '図', attr: '高さ', value: '12.5', type: 'LEN', unit: 'm' });
+    expect(SxfFeatureParser.parseAttrName('$$ATRU$$1')).toMatchObject({ figId: '1', attr: '' });
+    expect(SxfFeatureParser.parseAttrName('$$ATRU$$1$$$$高さ')).toBeNull();
+    expect(SxfFeatureParser.parseAttrName('$$ATRU$$1$$a$$b$$c$$d$$e$$f')).toBeNull();
+    expect(SxfFeatureParser.parseAttrName('$$ATRS$$9$$表題_事業名$$STR')).toMatchObject({ kind: 'ATRS', attr: '表題_事業名', type: 'STR' });
+    expect(SxfFeatureParser.parseAttrName('$$ATRS$$9')).toBeNull();
+  });
+  test('SAF: Ver.3.0 の直に書いた AttributeSet、AttrGroup の中、ファイル名', () => {
+    const s = SxfSaf.parse('<SxfAttributeXML version="3.0" date="d" sxfFile="x.sfc" application="a">' +
+      '<Figure id="1" name="a"><AttributeSet name="旧" version="0" designedBy="SCADEC"><Attr name="画像">x.tif</Attr></AttributeSet></Figure>' +
+      '<Figure id="2" name="b"><AttributeSet name="旧" version="0" designedBy="SCADEC"><AttrGroup name="g"><Attr name="ファイル名">note.txt</Attr></AttrGroup></AttributeSet></Figure>' +
+      '</SxfAttributeXML>');
+    expect(s.sets.map(x => [x.name, x.figures])).toEqual([['旧', 2]]);
+    expect(s.images.get('1')).toBe('x.tif');
+    expect(s.files).toEqual(['note.txt']);
+    expect(SxfSaf.rowsFor(s, '', 0)).toContain('添付の参照');
+    expect(SxfSaf.rowsFor(s, '', 0)).toContain('note.txt');
+  });
+  test('SAF の文字コード: UTF-8 (BOM 付き) と Shift_JIS', () => {
+    const body = '<SxfAttributeXML version="3.1"><AttributeSet name="画" version="1" designedBy="x">1</AttributeSet></SxfAttributeXML>';
+    const bom = new Uint8Array([0xEF, 0xBB, 0xBF, ...new TextEncoder().encode(body)]);
+    expect(SxfSaf.parse(SxfSaf.decode(bom)).sets[0].name).toBe('画');
+    const [pre, post] = body.split('画'), asc = (t: string) => [...t].map(c => c.charCodeAt(0));
+    const sj = new Uint8Array([...asc(pre), 0x89, 0xE6, ...asc(post)]);
+    expect(SxfSaf.parse(SxfSaf.decode(sj)).sets[0].name).toBe('画');
+  });
+});
+
 describe('3D PDF', () => {
   test('3D の印を見分ける', async () => {
     expect(Pdf3d.scan('<< /Subtype /3D >>')).toBe(true);

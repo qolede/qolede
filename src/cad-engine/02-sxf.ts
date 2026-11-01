@@ -3,7 +3,7 @@ import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { p21DecodeStepString } from './03-p21-text';   // 【追加 0.475】
-import type { SxfRaster } from './00-model';   // 【追加 0.575】
+import type { SxfAttrName, SxfRaster } from './00-model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './04-sxf-hatch';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
 type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
@@ -445,6 +445,12 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
     const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】
     if (tt.length) sxfDoc._sxfTitle = tt;
+    // 【追加 0.579】添付名に書かれた SAF の名前と、ATRU の属性「ファイル名」
+    for (const bn of Object.keys(blocks)) {
+      const a = SxfFeatureParser.parseAttrName(bn);
+      if (a && a.saf && !sxfDoc._sxfSafName) sxfDoc._sxfSafName = a.saf;
+      if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (sxfDoc._sxfFiles = sxfDoc._sxfFiles || []).push(a.value);
+    }
     return sxfDoc;
   }
   // -------------------------------------------------------------------------------------------------
@@ -455,7 +461,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const out: SxfRaster[] = [];
     for (const name of Object.keys(blocks)) {
       const a = SxfFeatureParser.parseAttrName(name);
-      if (!a || (a.kind === 'ATRU' && a.attr !== '画像')) continue;
+      if (!a || a.kind === 'ATRS' || (a.kind === 'ATRU' && a.attr !== '画像')) continue;
       const frame = blocks[name].entities().find(e => e instanceof CadPolyline && e.vertices().length >= 4);
       if (!frame) continue;
       frame.properties().rasterIdx = out.length;
@@ -465,12 +471,23 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
     return out;
   }
-  // 属性付加機構の名前を分ける (附属書 属性付加機構編 2-4)。途中は省略できない決まりなので、順に読むだけ
-  static parseAttrName(raw: string) {
+  // 属性付加機構の名前を分ける (附属書 属性付加機構編 2-4)。【変更 0.579】欄の数の決まりを見る:
+  //   ATRF: 図形識別番号 [$$属性ファイル名]
+  //   ATRU: 図形識別番号 [$$図形名称 [$$属性名 [$$属性値 [$$属性タイプ [$$単位]]]]]。後ろからしか省略できない (途中は空にできない)
+  //   ATRS: 図形識別番号 $$属性名 [$$属性タイプ [$$単位]]
+  // 決まりに合わないものは属性の名前と見ない (null)
+  static parseAttrName(raw: string): SxfAttrName | null {
     const s = /\\X/.test(raw) ? p21DecodeStepString(raw) : raw;
     const p = s.split('$$');
-    if (p[0] !== '' || (p[1] !== 'ATRU' && p[1] !== 'ATRF')) return null;
-    return { kind: p[1] as 'ATRU' | 'ATRF', figId: p[2] || '', name: p[1] === 'ATRU' ? (p[3] || '') : '', attr: p[1] === 'ATRU' ? (p[4] || '') : '', value: p[1] === 'ATRU' ? (p[5] || '') : '' };
+    if (p[0] !== '' || !/^ATR[UFS]$/.test(p[1] || '')) return null;
+    const f = p.slice(2);
+    const max = p[1] === 'ATRU' ? 6 : (p[1] === 'ATRF' ? 2 : 4);
+    if (!f.length || f.length > max || f.some(v => v === '') || (p[1] === 'ATRS' && f.length < 2)) return null;
+    const base = { kind: p[1] as SxfAttrName['kind'], figId: f[0], name: '', attr: '', value: '', type: '', unit: '', saf: '' };
+    if (p[1] === 'ATRF') base.saf = f[1] || '';
+    else if (p[1] === 'ATRU') { base.name = f[1] || ''; base.attr = f[2] || ''; base.value = f[3] || ''; base.type = f[4] || ''; base.unit = f[5] || ''; }
+    else { base.attr = f[1]; base.type = f[2] || ''; base.unit = f[3] || ''; }
+    return base;
   }
   // -------------------------------------------------------------------------------------------------
   // 孤立ブロック(どのsfig_locate_featureからも参照されないsfig_org_feature)の
