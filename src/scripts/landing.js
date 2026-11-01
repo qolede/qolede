@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.596';
+      const APP_VERSION = '0.597';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-11-01';
       (function () {
@@ -1196,9 +1196,257 @@
         }
         start();
       }
+      // =================================================================================================
+      // 【追加 0.597】起動画面の背景: 水面
+      //
+      // 水面がゆっくり揺れ、ポインターでなぞると波紋が広がり、光が滑る絵。#qd-sky の中に canvas (WebGL2) を作って描く。
+      // 「液体のように揺れて金属のように光る背景」という見た目だけを手がかりに、中身は一から自前で書いた。
+      // 外の部品もコードも画像も使わない (CDN も同梱もしない)。使った考え方は、よく知られた次の 2 つだけ。
+      //   ・波の式: 高さ h と速さ v を持つ格子で、隣 4 つの平均との差で v を引き、h に v を足し、少しずつ減らす (2 次元の波動方程式の差分)。
+      //   ・描き方: 高さの傾きから面の向きを出し、光の向きとの内積で明るさ、反射の向きとの内積の累乗で光沢を付ける。
+      //   ・色は元の作品のように写真でなく、起動画面の明暗に合わせて白と黒 (暗い配色は白、明るい配色は黒)。濃さは明るさを不透明度にして、
+      //     地は起動画面の地 (--qd-ink) のまま。層 (#qd-sky) の濃さ 40% で薄まるので、文字との差 5:1 は変わらない。
+      //   ・ポインターが動くと波紋、クリックで大きな波、ときどき雨粒が落ちる。「動きを抑える」設定のときは 1 枚だけ描く。
+      //   ・浮動小数点の描き込み (EXT_color_buffer_float) が無いときは、粒子と線に替える。
+      // =================================================================================================
+      let qdWaterStop = null;   // 水面を止める関数 (動いている間だけ入る)
+      function qdStopWater() {
+        if (qdWaterStop) qdWaterStop();
+      }
+      function qdStartWater() {
+        if (qdWaterStop) return;
+        const ss = document.getElementById('start-screen');
+        const sky = document.getElementById('qd-sky');
+        if (!ss || !sky) return;
+        const canvas = document.createElement('canvas');
+        const gl = /** @type {WebGL2RenderingContext | null} */ (canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false }));
+        if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
+          console.info('[Qolédé] 起動画面の背景: 水面を描けないので、粒子と線を描きます');
+          qdStartParticles();
+          return;
+        }
+        const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [contenteditable]';
+        const VS = '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
+        // 1 刻み: r = 高さ, g = 速さ。drop は (x, y, 半径, 強さ)。x・y は 0〜1
+        const FS_STEP = '#version 300 es\nprecision highp float;in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 px;uniform vec4 drop;uniform float aspect;' +
+          'void main(){vec2 c=texture(s,uv).rg;' +
+          'float l=texture(s,uv-vec2(px.x,0.)).r,r=texture(s,uv+vec2(px.x,0.)).r,d=texture(s,uv-vec2(0.,px.y)).r,u=texture(s,uv+vec2(0.,px.y)).r;' +
+          'float v=c.g+(0.25*(l+r+d+u)-c.r)*0.9;v*=0.995;float h=(c.r+v)*0.9995;' +
+          'if(drop.w!=0.){vec2 q=(uv-drop.xy)*vec2(aspect,1.);h+=drop.w*exp(-dot(q,q)/(drop.z*drop.z));}' +
+          'o=vec4(h,v,0.,1.);}';
+        // 描く: 傾きから向きを出す。明るさ = 面の向きと光、光沢 = 反射の向きと視線。色は col (白か黒) で、濃さを不透明度にする
+        const FS_DRAW = '#version 300 es\nprecision highp float;in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 px;uniform vec3 col;uniform float t;uniform float aspect;' +
+          'void main(){float l=texture(s,uv-vec2(px.x,0.)).r,r=texture(s,uv+vec2(px.x,0.)).r,d=texture(s,uv-vec2(0.,px.y)).r,u=texture(s,uv+vec2(0.,px.y)).r;' +
+          'vec2 sl=vec2(r-l,u-d)*7.;' +
+          // 揺れ続ける広い起伏 (波紋が無いときも液体に見えるように)。ゆっくり動く 3 つの波の重なりの傾き
+          'vec2 q=uv*vec2(aspect,1.)*3.;vec2 w=vec2(cos(q.x*1.3+t*.23+sin(q.y*.9+t*.17)),cos(q.y*1.1-t*.19+sin(q.x*.8-t*.13)))*.06;' +
+          'vec3 n=normalize(vec3(-(sl+w),1.));vec3 L=normalize(vec3(-.4,.55,.75));vec3 V=vec3(0.,0.,1.);' +
+          'float dif=max(dot(n,L),0.);float sp=pow(max(dot(reflect(-L,n),V),0.),48.);' +
+          'float rim=pow(1.-n.z,1.6);float a=clamp(.10+.35*dif+.75*sp+1.4*rim,0.,1.);' +
+          'o=vec4(col*a,a);}';
+        function sh(type, src) {
+          const s = gl.createShader(type);
+          if (!s) return null;
+          gl.shaderSource(s, src); gl.compileShader(s);
+          return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+        }
+        function prog(fs) {
+          const v = sh(gl.VERTEX_SHADER, VS), f = sh(gl.FRAGMENT_SHADER, fs);
+          const p = gl.createProgram();
+          if (!v || !f || !p) return null;
+          gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+          return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+        }
+        const pStep = prog(FS_STEP), pDraw = prog(FS_DRAW);
+        if (!pStep || !pDraw) {
+          console.warn('[Qolédé] 起動画面の背景: 水面のシェーダーを用意できないので、粒子と線を描きます');
+          qdStartParticles();
+          return;
+        }
+        const U = (p, n) => gl.getUniformLocation(p, n);
+        const uStep = { s: U(pStep, 's'), px: U(pStep, 'px'), drop: U(pStep, 'drop'), aspect: U(pStep, 'aspect') };
+        const uDraw = { s: U(pDraw, 's'), px: U(pDraw, 'px'), col: U(pDraw, 'col'), t: U(pDraw, 't'), aspect: U(pDraw, 'aspect') };
+        const vao = gl.createVertexArray();
+        /** @type {{tex: WebGLTexture, fbo: WebGLFramebuffer}[]} */
+        let buf = [];
+        let gw = 2, gh = 2, cur = 0, raf = 0, last = 0, acc = 0, rainAt = 0, t0 = 0;
+        let running = true, still = false, mo = null;
+        /** @type {number[]} 次の刻みで落とす (x, y, 半径, 強さ) の列 */
+        let drops = [];
+        let rgb = [1, 1, 1];
+
+        function readColor() {
+          const v = getComputedStyle(ss).getPropertyValue('--qd-ink').trim();
+          let r = 15, g = 14, b = 23;
+          const m = /^#([0-9a-f]{6})$/i.exec(v);
+          if (m) { const n = parseInt(m[1], 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+          const dark = (0.299 * r + 0.587 * g + 0.114 * b) < 128;
+          rgb = dark ? [1, 1, 1] : [0, 0, 0];
+        }
+        function mk() {
+          const tex = gl.createTexture(), fbo = gl.createFramebuffer();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, gw, gh, 0, gl.RG, gl.HALF_FLOAT, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+          return { tex: /** @type {WebGLTexture} */ (tex), fbo: /** @type {WebGLFramebuffer} */ (fbo) };
+        }
+        function freeBuf() {
+          buf.forEach(function (b) { gl.deleteTexture(b.tex); gl.deleteFramebuffer(b.fbo); });
+          buf = [];
+        }
+        function resize() {
+          const box = sky.getBoundingClientRect();
+          const w = Math.max(1, box.width || window.innerWidth), h = Math.max(1, box.height || window.innerHeight);
+          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
+          // 波の格子は短い辺が 200 ほど (細かすぎると重く、波が速く見えない)
+          const k = 200 / Math.min(w, h);
+          gw = Math.max(32, Math.round(w * k)); gh = Math.max(32, Math.round(h * k));
+          freeBuf();
+          buf = [mk(), mk()];
+          cur = 0;
+          if (reduce) { drops.push(0.35, 0.45, 0.05, 0.5, 0.7, 0.6, 0.04, -0.4); settle(); }
+          if (!raf) draw(performance.now());
+        }
+        // 「動きを抑える」: 何刻みか進めて 1 枚だけ描く
+        function settle() {
+          for (let i = 0; i < 40; i++) step();
+        }
+        function step() {
+          const a = buf[cur], b = buf[1 - cur];
+          gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo);
+          gl.viewport(0, 0, gw, gh);
+          gl.useProgram(pStep);
+          gl.bindTexture(gl.TEXTURE_2D, a.tex);
+          gl.uniform1i(uStep.s, 0);
+          gl.uniform2f(uStep.px, 1 / gw, 1 / gh);
+          gl.uniform1f(uStep.aspect, gw / gh);
+          const d = drops.length ? drops.splice(0, 4) : [0, 0, 1, 0];
+          gl.uniform4f(uStep.drop, d[0], d[1], d[2], d[3]);
+          gl.bindVertexArray(vao);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          cur = 1 - cur;
+        }
+        function draw(now) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.useProgram(pDraw);
+          gl.bindTexture(gl.TEXTURE_2D, buf[cur].tex);
+          gl.uniform1i(uDraw.s, 0);
+          gl.uniform2f(uDraw.px, 1 / gw, 1 / gh);
+          gl.uniform3f(uDraw.col, rgb[0], rgb[1], rgb[2]);
+          gl.uniform1f(uDraw.t, (now - t0) / 1000);
+          gl.uniform1f(uDraw.aspect, gw / gh);
+          gl.bindVertexArray(vao);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        function frame(now) {
+          raf = 0;
+          if (!running || still) return;
+          const dt = last ? Math.min(now - last, 100) : 0;   // 隠れていたタブから戻っても先へ飛ばない
+          last = now;
+          acc += dt;
+          // 波は 60 刻み/秒の決まった速さで進める (画面の速さに左右されない)
+          let n = 0;
+          while (acc >= 1000 / 60 && n < 3) { acc -= 1000 / 60; n++; if (now > rainAt) { rain(now); } step(); }
+          if (acc > 100) acc = 0;
+          draw(now);
+          raf = requestAnimationFrame(frame);
+        }
+        function rain(now) {
+          rainAt = now + 700 + Math.random() * 1800;
+          drops.push(Math.random(), Math.random(), 0.012 + Math.random() * 0.012, 0.35 + Math.random() * 0.25);
+        }
+        function start() {
+          if (reduce || raf || !running || still) return;
+          last = 0; acc = 0;
+          raf = requestAnimationFrame(frame);
+        }
+        function target(e) { return !(e.target && e.target.closest && e.target.closest(INTERACTIVE)); }
+        let px0 = -1, py0 = -1;
+        function pos(e) {
+          const box = sky.getBoundingClientRect();
+          return [(e.clientX - box.left) / Math.max(1, box.width), 1 - (e.clientY - box.top) / Math.max(1, box.height)];
+        }
+        function onMove(e) {
+          if (!target(e) || reduce) { px0 = -1; return; }
+          const p = pos(e);
+          if (px0 >= 0) {
+            // 動いた道筋に沿って、小さな波源を置く (速く動かしても途切れない)
+            const dx = (p[0] - px0) * (gw / gh), dy = p[1] - py0;
+            const m = Math.min(4, Math.ceil(Math.hypot(dx, dy) / 0.02));
+            for (let i = 1; i <= m && drops.length < 160; i++) drops.push(px0 + (p[0] - px0) * i / m, py0 + (p[1] - py0) * i / m, 0.018, 0.12);
+          }
+          px0 = p[0]; py0 = p[1];
+        }
+        function onLeave() { px0 = -1; }
+        function onClick(e) {
+          if (!target(e) || reduce) return;
+          const p = pos(e);
+          drops.push(p[0], p[1], 0.04, 1.2);
+        }
+        function stop() {
+          running = false;
+          if (qdWaterStop === stop) qdWaterStop = null;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          if (mo) mo.disconnect();
+          mo = null;
+          window.removeEventListener('resize', resize);
+          ss.removeEventListener('pointermove', onMove);
+          ss.removeEventListener('pointerleave', onLeave);
+          ss.removeEventListener('click', onClick);
+          canvas.removeEventListener('webglcontextlost', lost);
+          if (colorMq) colorMq.removeEventListener('change', recolor);
+          freeBuf();
+          canvas.remove();
+          const ext = gl.getExtension('WEBGL_lose_context');
+          if (ext) ext.loseContext();
+        }
+        function lost(e) {
+          e.preventDefault();
+          console.warn('[Qolédé] 起動画面の背景: 水面の描画中に WebGL が失われたので、粒子と線に替えます');
+          stop();
+          qdStartParticles();
+        }
+        function recolor() { readColor(); if (!raf) draw(performance.now()); }
+        const colorMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+
+        qdWaterStop = stop;
+        t0 = performance.now();
+        readColor();
+        sky.appendChild(canvas);
+        canvas.addEventListener('webglcontextlost', lost);
+        resize();
+        window.addEventListener('resize', resize);
+        ss.addEventListener('pointermove', onMove);
+        ss.addEventListener('pointerleave', onLeave);
+        ss.addEventListener('click', onClick);
+        if (colorMq) colorMq.addEventListener('change', recolor);
+        // 起動画面を閉じたら止める。ボタンを押している間 (qd-still) は止め、外れたら続ける。色の札が変わったら読み直す
+        if (window.MutationObserver) {
+          mo = new MutationObserver(function () {
+            if (ss.style.display === 'none') { stop(); return; }
+            const s = ss.classList.contains('qd-still');
+            if (s !== still) { still = s; if (!still) start(); }
+            recolor();
+          });
+          mo.observe(ss, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+          mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+        }
+        start();
+      }
       const QdSky = {
         KEY: 'qd-sky',
-        BGS: ['tour', 'bubbles', 'particles', 'plain'],
+        BGS: ['tour', 'bubbles', 'particles', 'water', 'plain'],
         bg: 'tour',
         scheme: 'dillon',   // 【追加 0.472】
         rotate: true,       // 【追加 0.473】注目点を中心にゆっくり回す (既定は回す)
@@ -1226,11 +1474,13 @@
         qdStopTour();
         qdStopBubbles();
         qdStopParticles();   // 【追加 0.595】
+        qdStopWater();   // 【追加 0.597】
         const ss = document.getElementById('start-screen');
         if (!ss || ss.style.display === 'none') return;
         if (QdSky.bg === 'tour') qdStartTour();
         else if (QdSky.bg === 'bubbles') qdStartBubbles();
         else if (QdSky.bg === 'particles') qdStartParticles();   // 【追加 0.595】
+        else if (QdSky.bg === 'water') qdStartWater();   // 【追加 0.597】
       }
       (function () {
         QdSky.load();
