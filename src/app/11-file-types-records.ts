@@ -74,7 +74,7 @@ export const FileTypeConfig = {
   },
   cad: {
     // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
-    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc'],
+    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'dgn'],
     icon: '📐'
   },
   // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)
@@ -485,7 +485,7 @@ export function extractSmartLabel(recordNode: ParentNode | null, actualFileName:
     const exts = ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',
       'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
-      '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc'
+      '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc', '.dgn'
     ];
     if (exts.some(ext => lowerVal.endsWith(ext))) continue;
     if (!foundType && typeTags.some(t => nName.includes(t))) {

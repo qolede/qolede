@@ -11,3 +11,4 @@ export * from './06-dwg';
 export * from './07-sxf-zip';
 export * from './08-jww';
 export * from './09-transform';
+export * from './10-dgn-v7';            // 【追加 0.585】DGN V7

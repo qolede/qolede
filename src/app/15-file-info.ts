@@ -143,6 +143,16 @@ export const FileInfo = {
       const ver = FileInfo.ascii(u8, 0, 6);
       html += FileInfo.row('形式', 'DWG (AutoCAD 図面)');
       html += FileInfo.row('バージョン', ver + ' (' + FileInfo.acadVer(ver) + ')');
+    } else if (ext === 'dgn') {
+      // 【追加 0.585】先頭のバイトで見分ける。単位は TCB (V7 だけ)
+      const kind = (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02 ? (u8[0] === 0x08 ? 'V7 2D' : 'V7 3D (XY へ投影して表示)')
+        : (u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0 ? 'V8' : '不明');
+      html += FileInfo.row('形式', 'DGN (MicroStation 図面)');
+      html += FileInfo.row('バージョン', kind);
+      if (kind.startsWith('V7') && u8.length >= 1122) {
+        const unit = FileInfo.ascii(u8, 1120, 2).replace(/[^ -~]/g, '').trim();
+        if (unit) html += FileInfo.row('マスター単位', unit);
+      }
     } else if (ext === 'sfc' || ext === 'p21' || ext === 'sxf' ||
       ext === 'sfz' || ext === 'p2z') {
       // 【追加 0.142】sfz / p2z は ZIP 圧縮された SXF。書庫の情報を先に

@@ -29,7 +29,7 @@ export const StatusBar = {
     svg: 'SVG', svgz: 'SVGZ (圧縮した SVG)',   // 【追加 0.250】
     pdf: 'PDF', sfc: 'SXF(SFC)', p21: 'SXF(P21)', sxf: 'SXF',
     sfz: 'SXF(SFZ)', p2z: 'SXF(P2Z)',
-    dxf: 'DXF', dwg: 'DWG', jww: 'JWW', jwc: 'JWC',
+    dxf: 'DXF', dwg: 'DWG', jww: 'JWW', jwc: 'JWC', dgn: 'DGN',
     xml: 'XML', txt: 'テキスト', csv: 'CSV', htm: 'HTML', html: 'HTML',
     // 【追加 0.179】
     text: 'テキスト', log: 'テキスト (ログ)', tsv: 'TSV', tab: 'TSV', md: 'Markdown', markdown: 'Markdown',

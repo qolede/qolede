@@ -31,6 +31,8 @@ self.onmessage = async function (e) {
       doc = await E.DwgReader.parse(buffer, fileName);
     } else if (ext === 'jww') {
       doc = await E.JwwReader.parse(buffer, fileName);
+    } else if (ext === 'dgn') {
+      doc = await E.DgnReader.parse(buffer, fileName);   // 【追加 0.585】
     } else if (ext === 'jwc') {
       // 【追加 0.190】DOS 版 Jw_cad の JWC
       doc = await JwcReader.parse(buffer, fileName, ezjwwPack);

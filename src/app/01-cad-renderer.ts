@@ -1118,6 +1118,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const iu = parseInt(String(get('$INSUNITS') || '0').trim(), 10);
       const mm = CadRenderer.INSUNITS_MM[iu];
       if (mm > 0) mmPerUnit = mm;
+      // 【追加 0.585】単位を宣言しない形式 (DGN) は、読み取り部が図面の広がりから決めた値を渡す
+      const given = Number(get('$MMPERUNIT'));
+      if (given > 0 && isFinite(given)) mmPerUnit = given;
     } catch (e) {}
     this._lwPol = { show: show, mmPerUnit: mmPerUnit };
     return this._lwPol;
