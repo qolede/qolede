@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.594';
+      const APP_VERSION = '0.595';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-11-01';
       (function () {
@@ -1008,9 +1008,197 @@
         { id: 'neon', name: 'ネオン (境目を光らせる)' },
         { id: 'quad', name: '四象限' }
       ];
+      // =================================================================================================
+      // 【追加 0.595】起動画面の背景: 粒子と線 (particles.js を元にした)
+      //
+      // 粒子がゆっくり漂い、近い粒子どうしを線で結ぶ絵。#qd-sky の中に canvas (2D) を作って描く。
+      // 元の particles.js は使わず (CDN も同梱もしない)、考え方だけ同じにして自前で書いた。
+      //   ・粒の数は画面の広さに合わせる。動きは端で反対側へ回り込む。
+      //   ・近い粒どうしを線で結び、遠いほど薄くする。
+      //   ・ポインターを近づけると、その周りの粒へ線が伸びる (元の grab)。クリックで粒が数個増える (元の push)。
+      //   ・色は元の赤系や白でなく、起動画面の明暗に合わせて白と黒 (暗い配色は白、明るい配色は黒)。
+      //     地は起動画面の地 (--qd-ink) のまま。層 (#qd-sky) の濃さ 40% で薄まるので、canvas の中は濃いめに描く
+      //     (いちばん濃くても層の 40% なので、文字との差 5:1 は変わらない)。
+      //   ・「動きを抑える」設定のときは、動かさず 1 枚だけ描く。ボタンを押している間 (qd-still) は止める。
+      //
+      // 元にしたもの: particles.js by Vincent Garreau (@VincentGarreau)
+      //   https://github.com/VincentGarreau/particles.js ・ https://codepen.io/VincentGarreau/pen/bGxvQd
+      //   MIT License。著作権表示と許諾の文:
+      //
+      //   The MIT License (MIT)
+      //
+      //   Copyright (c) 2015, Vincent Garreau
+      //
+      //   Permission is hereby granted, free of charge, to any person obtaining a copy
+      //   of this software and associated documentation files (the "Software"), to deal
+      //   in the Software without restriction, including without limitation the rights
+      //   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+      //   copies of the Software, and to permit persons to whom the Software is
+      //   furnished to do so, subject to the following conditions:
+      //
+      //   The above copyright notice and this permission notice shall be included in
+      //   all copies or substantial portions of the Software.
+      //
+      //   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+      //   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+      //   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+      //   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+      //   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+      //   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+      //   SOFTWARE.
+      // =================================================================================================
+      let qdParticlesStop = null;   // 粒子を止める関数 (動いている間だけ入る)
+      function qdStopParticles() {
+        if (qdParticlesStop) qdParticlesStop();
+      }
+      function qdStartParticles() {
+        if (qdParticlesStop) return;
+        const ss = document.getElementById('start-screen');
+        const sky = document.getElementById('qd-sky');
+        if (!ss || !sky) return;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [contenteditable]';
+        const LINK = 150;       // 線で結ぶ距離 (px)
+        const GRAB = 170;       // ポインターから線を伸ばす距離 (px)
+        const SPEED = 36;       // 粒の速さ (px/秒)
+        const MAX = 220;        // 粒の数の上限 (クリックで増やしても)
+        /** @type {{x:number,y:number,vx:number,vy:number,r:number,a:number}[]} */
+        const ps = [];
+        let w = 0, h = 0, dpr = 1, raf = 0, last = 0, running = true, still = false;
+        let mx = -1e4, my = -1e4;
+        let rgb = '255,255,255';
+        let mo = null;
+
+        function readColor() {
+          // 起動画面の地 (--qd-ink) が暗ければ白、明るければ黒
+          const v = getComputedStyle(ss).getPropertyValue('--qd-ink').trim();
+          let r = 15, g = 14, b = 23;
+          const m = /^#([0-9a-f]{6})$/i.exec(v);
+          if (m) { const n = parseInt(m[1], 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+          rgb = (0.299 * r + 0.587 * g + 0.114 * b) < 128 ? '255,255,255' : '0,0,0';
+        }
+        function make(x, y) {
+          const ang = Math.random() * Math.PI * 2;
+          const sp = SPEED * (0.4 + Math.random() * 0.6);
+          return { x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 1 + Math.random() * 2.5, a: 0.7 + Math.random() * 0.3 };
+        }
+        function resize() {
+          const box = sky.getBoundingClientRect();
+          w = Math.max(1, box.width || window.innerWidth);
+          h = Math.max(1, box.height || window.innerHeight);
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+          const want = Math.round(Math.min(110, Math.max(30, w * h / 14000)));
+          while (ps.length < want) ps.push(make(Math.random() * w, Math.random() * h));
+          if (ps.length > want && ps.length <= want + 8) { /* クリックで増えた分は残す */ } else if (ps.length > want + 8) ps.length = want + 8;
+          if (!raf) draw();
+        }
+        function draw() {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, w, h);
+          ctx.lineWidth = 1;
+          for (let i = 0; i < ps.length; i++) {
+            const p = ps[i];
+            for (let j = i + 1; j < ps.length; j++) {
+              const q = ps[j];
+              const dx = p.x - q.x, dy = p.y - q.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 >= LINK * LINK) continue;
+              ctx.strokeStyle = 'rgba(' + rgb + ',' + (1 - Math.sqrt(d2) / LINK).toFixed(3) + ')';
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+            }
+            const gx = p.x - mx, gy = p.y - my;
+            const g2 = gx * gx + gy * gy;
+            if (g2 < GRAB * GRAB) {
+              ctx.strokeStyle = 'rgba(' + rgb + ',' + (1 - Math.sqrt(g2) / GRAB).toFixed(3) + ')';
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
+            }
+          }
+          for (let i = 0; i < ps.length; i++) {
+            const p = ps[i];
+            ctx.fillStyle = 'rgba(' + rgb + ',' + p.a.toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        function frame(now) {
+          raf = 0;
+          if (!running || still) return;
+          const dt = last ? Math.min(now - last, 100) / 1000 : 0;   // 隠れていたタブから戻っても先へ飛ばない
+          last = now;
+          for (let i = 0; i < ps.length; i++) {
+            const p = ps[i];
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            if (p.x < -10) p.x = w + 10; else if (p.x > w + 10) p.x = -10;   // 端で反対側へ回り込む
+            if (p.y < -10) p.y = h + 10; else if (p.y > h + 10) p.y = -10;
+          }
+          draw();
+          raf = requestAnimationFrame(frame);
+        }
+        function start() {
+          if (reduce || raf || !running || still) return;
+          last = 0;
+          raf = requestAnimationFrame(frame);
+        }
+        function target(e) { return !(e.target && e.target.closest && e.target.closest(INTERACTIVE)); }
+        function onMove(e) {
+          if (!target(e)) { mx = my = -1e4; return; }
+          const box = sky.getBoundingClientRect();
+          mx = e.clientX - box.left; my = e.clientY - box.top;
+          if (reduce) draw();
+        }
+        function onLeave() { mx = my = -1e4; if (reduce) draw(); }
+        function onClick(e) {
+          if (!target(e) || reduce) return;
+          const box = sky.getBoundingClientRect();
+          for (let i = 0; i < 4 && ps.length < MAX; i++) ps.push(make(e.clientX - box.left, e.clientY - box.top));
+        }
+        function stop() {
+          running = false;
+          if (qdParticlesStop === stop) qdParticlesStop = null;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          if (mo) mo.disconnect();
+          mo = null;
+          window.removeEventListener('resize', resize);
+          ss.removeEventListener('pointermove', onMove);
+          ss.removeEventListener('pointerleave', onLeave);
+          ss.removeEventListener('click', onClick);
+          if (colorMq) colorMq.removeEventListener('change', recolor);
+          canvas.remove();
+          ps.length = 0;
+        }
+        function recolor() { readColor(); if (!raf) draw(); }
+        const colorMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+
+        qdParticlesStop = stop;
+        readColor();
+        sky.appendChild(canvas);
+        resize();
+        window.addEventListener('resize', resize);
+        ss.addEventListener('pointermove', onMove);
+        ss.addEventListener('pointerleave', onLeave);
+        ss.addEventListener('click', onClick);
+        if (colorMq) colorMq.addEventListener('change', recolor);
+        // 起動画面を閉じたら止める。ボタンを押している間 (qd-still) は止め、外れたら続ける。色の札が変わったら読み直す
+        if (window.MutationObserver) {
+          mo = new MutationObserver(function () {
+            if (ss.style.display === 'none') { stop(); return; }
+            const s = ss.classList.contains('qd-still');
+            if (s !== still) { still = s; if (!still) start(); }
+            recolor();
+          });
+          mo.observe(ss, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+          mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+        }
+        start();
+      }
       const QdSky = {
         KEY: 'qd-sky',
-        BGS: ['tour', 'bubbles', 'plain'],
+        BGS: ['tour', 'bubbles', 'particles', 'plain'],
         bg: 'tour',
         scheme: 'dillon',   // 【追加 0.472】
         rotate: true,       // 【追加 0.473】注目点を中心にゆっくり回す (既定は回す)
@@ -1037,10 +1225,12 @@
       function qdApplySky() {
         qdStopTour();
         qdStopBubbles();
+        qdStopParticles();   // 【追加 0.595】
         const ss = document.getElementById('start-screen');
         if (!ss || ss.style.display === 'none') return;
         if (QdSky.bg === 'tour') qdStartTour();
         else if (QdSky.bg === 'bubbles') qdStartBubbles();
+        else if (QdSky.bg === 'particles') qdStartParticles();   // 【追加 0.595】
       }
       (function () {
         QdSky.load();
