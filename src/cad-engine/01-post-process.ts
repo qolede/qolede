@@ -321,6 +321,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       np.sxfColorCode = p.sxfColorCode;
       np.penAttr = p.penAttr;
       np.penNumber = p.penNumber;
+      if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
       return np;
     };
     for (const e0 of block.entities()) {

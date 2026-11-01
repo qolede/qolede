@@ -472,6 +472,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   declare color: CadColor;
   declare lineTypeName: string;
   declare lineWeightMm: number;
+  declare rasterIdx?: number;   // 【追加 0.575】SXF のラスタの存在範囲を示す折線のとき、CadDocument._sxfRasters の番号
   // Line weight value meaning "use layer's line weight".
   static LW_BY_LAYER = -1.0;
   // Line weight value meaning "use block's line weight".
@@ -1202,8 +1203,14 @@ export class CadText extends CadEntity {
   }
 }
 // =================================================================================================
+// 【追加 0.575】SXF のラスタ 1 枚。SXF Ver.3.1 に専用のフィーチャは無く、共通属性セット編 3-4 の「画像フィーチャ」として
+// 存在範囲の折線 (5 点) を作図グループに入れ、そのグループに属性「画像」(値はファイル名) を付ける。
+// 付け方は 2 つ: グループ名に書く $$ATRU$$図形識別番号$$図形名称$$画像$$ファイル名$$STR と、
+// 属性ファイル (SAF) に書く $$ATRF$$図形識別番号。後者の file は SAF を読むまで null。
+export interface SxfRaster { figId: string; name: string; file: string | null; }
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare _sxfRasters?: SxfRaster[];
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
   declare _blocks: Record<string, CadBlock>;

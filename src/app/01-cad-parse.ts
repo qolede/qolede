@@ -137,6 +137,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   props.penAttr = po.penAttr;
   props.penNumber = po.penNumber;
   props.sxfColorCode = po.sxfColorCode;
+  if (po.rasterIdx !== undefined) props.rasterIdx = po.rasterIdx;   // 【追加 0.575】
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
   if (e.r !== undefined && e.sa !== undefined) return new CadArc(new Point2D(e.centerPt.x, e.centerPt.y), e.r, e.sa, e.ea, props, e.isCw);
   if (e.r !== undefined && e.sa === undefined) return new CadCircle(new Point2D(e.centerPt.x, e.centerPt.y), e.r, props);
@@ -204,5 +205,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   // 見るようになったので、CadHeader として復元する。
   const hdrVars = (plain._header && plain._header.variables) ? plain._header.variables :
     (plain._header && typeof plain._header === 'object' ? plain._header : {});
-  return new CadDocument(new CadHeader(hdrVars), layers, blocks, entities, paperLayouts, plain._lineTypes);
+  const rdoc = new CadDocument(new CadHeader(hdrVars), layers, blocks, entities, paperLayouts, plain._lineTypes);
+  if (plain._sxfRasters) rdoc._sxfRasters = plain._sxfRasters;   // 【追加 0.575】
+  return rdoc;
 }

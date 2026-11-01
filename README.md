@@ -112,6 +112,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 33-boring-draw | ボーリング交換用データ (BEDnnnn.XML) の柱状図 (BoringDraw。TextView の「柱状図」)。深度を縦軸に地層・N値・観察記事などを SVG で描く。0.526 から |
 | 27-landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |
 | 32-video-view | 動画の再生 (VideoView)、一覧の縮小画像。ブラウザー標準の video 要素。0.525 から |
+| 05-pdf-3d | 3D PDF の案内 (Pdf3d)。0.575 から |
+| 38-sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
 | 26-geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。

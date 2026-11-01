@@ -23,7 +23,7 @@ const EXT_FMT: Record<string, Fmt> = {
   json: 'json', geojson: 'json', jsonld: 'json', topojson: 'json',
   ndjson: 'ndjson', jsonl: 'ndjson',
   yaml: 'yaml', yml: 'yaml',
-  xml: 'xml', xsl: 'xml', xslt: 'xml', xsd: 'xml', kml: 'xml', gml: 'xml'
+  xml: 'xml', xsl: 'xml', xslt: 'xml', xsd: 'xml', kml: 'xml', gml: 'xml', saf: 'xml'
 };
 export const FMT_NAME: Record<Fmt, string> = { json: 'JSON', yaml: 'YAML', xml: 'XML', ndjson: 'NDJSON' };
 

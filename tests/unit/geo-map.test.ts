@@ -32,10 +32,10 @@ describe('読み取り', () => {
     expect(c.features[0].geometry).toEqual({ type: 'Point', coordinates: [135.123, 35.123] });
     expect(c.features[1].geometry).toEqual({ type: 'LineString', coordinates: [[138.1, 37.1], [138.2, 37.2]] });
   });
-  test('平面直角座標の GML は描かずに知らせる', () => {
+  test('平面直角座標の GML は、系が分かれば緯度経度に直す (0.575。0.574 までは描かなかった)', () => {
     const c = GeoMap.convert('<gml:Point xmlns:gml="http://www.opengis.net/gml/3.2" srsName="EPSG:6676"><gml:pos>-12345.6 6789.0</gml:pos></gml:Point>', 'gml');
-    expect(GeoMap.clean(c).length).toBe(0);
-    expect(c.notes.join()).toContain('平面直角座標');
+    expect(GeoMap.clean(c).length).toBe(1);
+    expect(c.plane).toMatchObject({ auto: 8, need: false });
   });
   test('経緯度の範囲に入らない座標は落とす', () => {
     const c = GeoMap.convert(JSON.stringify({ type: 'FeatureCollection', features: [

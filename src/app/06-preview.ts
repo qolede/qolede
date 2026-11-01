@@ -21,6 +21,8 @@ import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444
 import { ImageHold } from './06-image-hold';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
+import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
+import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -61,6 +63,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   },
   doc: async (fileData, viewImageEl, token) => {
     if (PdfDisplay.isPdf(fileData)) {
+      void Pdf3d.notice(fileOf(fileData), () => isPreviewStale(token));   // 【追加 0.575】
       if (PdfDisplay.activeMode === 'pdfjs') {
         await PdfPane.load(fileData, token);
         return;
@@ -137,6 +140,13 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (isPreviewStale(token)) {
         // 万一グローバルがまだ自分を指していたら、破棄した Renderer への
         // 参照を残さない (ツールバーやレイヤパネルが触りにいくため)。
+        if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
+        renderer.destroy();
+        return;
+      }
+      // 【追加 0.575】同じ名前の SAF を読み、属性の欄の行を作る。ATRF のラスタの枠はここで青くなる
+      renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
+      if (isPreviewStale(token)) {
         if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
         renderer.destroy();
         return;

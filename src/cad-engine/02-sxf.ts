@@ -3,6 +3,7 @@ import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { p21DecodeStepString } from './03-p21-text';   // 【追加 0.475】
+import type { SxfRaster } from './00-model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './04-sxf-hatch';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
 type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
@@ -169,6 +170,8 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
  * Converts parsed SXF feature instances into CadEntity objects.
  * Handles all geometric feature types defined in SXF Ver.3.1.
  */
+// 【追加 0.575】実装規約 1-9 (2) の既定義色の青
+export function markRasterBlue(props: EntityProperties) { props.color = CadColor.of('#0000FF'); }
 export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   static ARC_SEGMENTS = 32;
   // -------------------------------------------------------------------------------------------------
@@ -372,6 +375,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       }
     }
     for (const e of extraEntities) entities.push(e);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
+    const sxfRasters = SxfFeatureParser.tagRasters(blocks);   // 【追加 0.575】
     // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
     const locatedBlockNames = new Set<string>();
     for (const loc of sfigLocates) {
@@ -427,7 +431,34 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded);
-    return new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
+    return sxfDoc;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.575】ラスタ (画像フィーチャ) を探す。名前が $$ATRU$$ か $$ATRF$$ の作図グループのうち、折線を持つもの。
+  // 実装規約 1-9 (2): ラスタを表示できないときは存在範囲の矩形を青い線で描く。
+  // ATRF は属性「画像」が SAF にあるので、ここでは印だけ付ける (色を変えるのは SAF を読んだ本体の側: markRasterBlue)
+  static tagRasters(blocks: Record<string, CadBlock>): SxfRaster[] {
+    const out: SxfRaster[] = [];
+    for (const name of Object.keys(blocks)) {
+      const a = SxfFeatureParser.parseAttrName(name);
+      if (!a || (a.kind === 'ATRU' && a.attr !== '画像')) continue;
+      const frame = blocks[name].entities().find(e => e instanceof CadPolyline && e.vertices().length >= 4);
+      if (!frame) continue;
+      frame.properties().rasterIdx = out.length;
+      const file = a.kind === 'ATRU' ? a.value : null;
+      if (file) markRasterBlue(frame.properties());
+      out.push({ figId: a.figId, name: a.name, file });
+    }
+    return out;
+  }
+  // 属性付加機構の名前を分ける (附属書 属性付加機構編 2-4)。途中は省略できない決まりなので、順に読むだけ
+  static parseAttrName(raw: string) {
+    const s = /\\X/.test(raw) ? p21DecodeStepString(raw) : raw;
+    const p = s.split('$$');
+    if (p[0] !== '' || (p[1] !== 'ATRU' && p[1] !== 'ATRF')) return null;
+    return { kind: p[1] as 'ATRU' | 'ATRF', figId: p[2] || '', name: p[1] === 'ATRU' ? (p[3] || '') : '', attr: p[1] === 'ATRU' ? (p[4] || '') : '', value: p[1] === 'ATRU' ? (p[5] || '') : '' };
   }
   // -------------------------------------------------------------------------------------------------
   // 孤立ブロック(どのsfig_locate_featureからも参照されないsfig_org_feature)の

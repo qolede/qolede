@@ -288,6 +288,12 @@
   "why": "空にするだけ"
  },
  {
+  "file": "app/38-sxf-saf.ts",
+  "match": "new DOMParser().parseFromString(text, 'application/xml')",
+  "method": "parse-only",
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
   "file": "app/26-geo-map.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",

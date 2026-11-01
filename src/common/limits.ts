@@ -107,6 +107,7 @@ export const IFC_ENTITIES = 5_000_000;                // IFC で持つ行の数 
 export const IFC_YIELD_BYTES = 16 * MB;               // IFC を流し読みするとき、画面に手を離す間隔
 export const IFC_TREE_PAGE = 500;                    // IFC の木に一度に出す子の数
 export const IFC_SEARCH_HITS = 10000;                // IFC の検索で覚えておく当たりの数
+export const PDF_3D_SCAN_BYTES = 4 * MB;             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
 export const POINT_MAP_POINTS = 300000;              // 地図に重ねる点の数
 
 // ---- PDF ----

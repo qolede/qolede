@@ -5,12 +5,13 @@
 //   ・背景の地図の画像だけを cyberjapandata.gsi.go.jp から読む (CSP の img-src で、ここだけ許している)。
 //     中身 (座標や属性) はどこへも送らない。地図の画像を読むときに、見ている場所の範囲は地理院に伝わる。
 //   ・繋がっていない (navigator.onLine が false・地図の画像が 1 枚も読めない) ときは「表示できません」と出す。
-//   ・座標は経緯度だけ (GeoJSON・KML は経度,緯度、GML は座標系の名前から緯度・経度の順を決める)。
-//     平面直角座標など経緯度でないものは描かずに理由を出す。
+//   ・座標は経緯度 (GeoJSON・KML は経度,緯度、GML は座標系の名前から緯度・経度の順を決める)。
+//     【変更 0.575】GML の平面直角座標は、系を座標系の名前から決め (決まらなければ利用者が選ぶ)、28-jpr.ts で緯度経度に直して描く。
 //   ・属性の吹き出しは textContent で作る (中身を HTML として読まない)。
 // =================================================================================================
 import * as L from 'leaflet';
 import leafletCss from 'leaflet/dist/leaflet.css?inline';
+import { Jpr } from './28-jpr';
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -19,7 +20,9 @@ type Geom =
   | { type: 'Polygon'; coordinates: Pos[][] }
   | { type: 'GeometryCollection'; geometries: Geom[] };
 interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null }
-interface Conv { features: Feat[]; notes: string[] }
+// plane: 平面直角座標があったとき。auto は座標系の名前から決めた系 (1 つに決まらなければ null)、need は系を選ばないと描けない図形があること
+interface Conv { features: Feat[]; notes: string[]; plane?: { auto: number | null; need: boolean; outside: number } }
+export interface PlaneOpts { zone?: number | null; swap?: boolean }
 
 const GEO_EXT = ['geojson', 'kml', 'gml'];
 export const TILES = {
@@ -36,6 +39,22 @@ const allIn = (el: Element | Document) => Array.from(el.getElementsByTagName('*'
 const byLocal = (el: Element | Document, name: string) => allIn(el).filter(e => localOf(e) === name);
 const firstDeep = (el: Element, name: string) => byLocal(el, name)[0] || null;
 const textOf = (el: Element | null) => (el && el.textContent || '').trim();
+// 【追加 0.575】座標系の名前 (srsName) が平面直角か。系が読めれば番号、読めなければ zone は null。経緯度なら null を返す
+//   EPSG:6669〜6687・2443〜2461、fguid:jgd2011.pr.7、JGD2011 / Japan Plane Rectangular CS VII、JGD2000 / 9 (X, Y)、平面直角座標系第 9 系 など
+export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean } | null {
+  const s = srs.normalize('NFKC');
+  const m = /EPSG(?:\/\d+\/|[^0-9]{0,12})(\d{4,5})\b/i.exec(s) || /^\s*(\d{4,5})\s*$/.exec(s);
+  if (m) {
+    const inf = Jpr.info({ epsgCode: m[1] });
+    return inf.zone === null ? null : { zone: inf.zone, tokyo: inf.datum === 'tokyo' };
+  }
+  const pr = /\.pr(?:\.|\b)\s*(\d{1,2})?/i.exec(s);
+  if (pr) { const z = Number(pr[1]); return { zone: z >= 1 && z <= 19 ? z : null, tokyo: false }; }
+  const xy = /(?:^|[\s/])(\d{1,2}|[IVX]+)\s*\(\s*[XY]\s*,\s*[XY]\s*\)/i.exec(s);
+  if (xy) return { zone: Jpr.info({ horizontalCoordinateSystemName: xy[1] }).zone, tokyo: false };
+  if (/Plane Rectangular|平面直角|第\s*(\d+|[IVX]+)\s*(座標)?系/i.test(s)) return { zone: Jpr.info({ name: s }).zone, tokyo: /tokyo|旧日本測地系/i.test(s) };
+  return null;
+}
 
 // Leaflet の CSS は、地図を出すときに 1 度だけ入れる (【追加 0.484】LandXML の地図とそろえて使う)
 export function ensureLeafletCss() {
@@ -54,18 +73,29 @@ export const GeoMap = {
   bounds: null as L.LatLngBounds | null,
   count: 0,
   base: 'std' as keyof typeof TILES,
+  // 【追加 0.575】平面直角の GML で利用者が選んだ系と X↔Y (同じ文書を見ている間だけ覚える)
+  planeText: null as string | null,
+  planeExt: '',
+  zone: null as number | null,
+  swap: false,
   // ---- どのファイルを地図にできるか ----
   // .json は中身の頭が GeoJSON らしいときだけ
   isGeo(ext: string, text?: string) {
     if (GEO_EXT.includes(ext)) return true;
     if (ext === 'json' && text) return /"type"\s*:\s*"(FeatureCollection|Feature)"/.test(text.slice(0, 4096));
+    if (ext === 'xml' && text) return GeoMap.looksGml(text);   // 【追加 0.575】
     return false;
   },
+  // 【追加 0.575】拡張子が .xml でも中身が GML か (gml の名前空間があり、座標の要素を持つ)。JPGIS 準拠の成果はこの形
+  looksGml(text: string) {
+    return /xmlns(?::\w+)?\s*=\s*["'][^"']*(?:opengis\.net\/gml|isotc211\.org\/\d+\/gml)/i.test(text) &&
+      /<(?:[\w.-]+:)?(?:pos|posList|coordinates)[\s>]/.test(text);
+  },
   // ---- 読み取り (どれも GeoJSON の形にそろえる) ----
-  convert(text: string, ext: string): Conv {
+  convert(text: string, ext: string, opts: PlaneOpts = {}): Conv {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     if (ext === 'kml') return GeoMap.fromKml(text);
-    if (ext === 'gml') return GeoMap.fromGml(text);
+    if (ext === 'gml' || ext === 'xml') return GeoMap.fromGml(text, opts);
     return GeoMap.fromGeoJson(text);
   },
   fromGeoJson(text: string): Conv {
@@ -116,10 +146,12 @@ export const GeoMap = {
   },
   // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
   // 座標の順は座標系の名前で決める (EPSG:4326・6668 などは緯度・経度。名前の無いときは値の大きさで見る)
-  fromGml(text: string): Conv {
+  fromGml(text: string, opts: PlaneOpts = {}): Conv {
     const doc = GeoMap.xml(text);
     const notes: string[] = [];
-    let plane = false;
+    // 【変更 0.575】平面直角座標は系が分かれば緯度経度に直す。0.574 までは描かずに理由を出していた
+    const zones = new Set<number>();
+    let need = false, tokyo = false, outside = 0, sawPlane = false;
     const srsOf = (el: Element | null): string => {
       for (let e = el; e; e = e.parentElement) { const s = e.getAttribute('srsName'); if (s) return s; }
       return '';
@@ -127,7 +159,8 @@ export const GeoMap = {
     const nums = (el: Element | null) => textOf(el).split(/[\s,]+/).filter(Boolean).map(Number);
     const pts = (el: Element, dimHint?: number): Pos[] => {
       const srs = srsOf(el);
-      if (/(66[6-8]\d|24[4-6]\d|JGD2011\s*\/\s*Japan Plane|平面直角)/.test(srs) && !/6668/.test(srs)) { plane = true; return []; }
+      const pl0 = planeOfSrs(srs);
+      if (pl0 && pl0.tokyo) { tokyo = true; return []; }
       const dim0 = Number(el.getAttribute('srsDimension') || (el.closest('[srsDimension]') || el).getAttribute('srsDimension')) || dimHint || 2;
       const dim = dim0 >= 2 && dim0 <= 4 && Number.isInteger(dim0) ? dim0 : 2;   // 【修正 0.506】負の値 (srsDimension="-1") で下のループが終わらなかった
       let raw: number[] = [];
@@ -144,6 +177,21 @@ export const GeoMap = {
       }
       const out: number[][] = [];
       for (let i = 0; i + 1 < raw.length; i += dim) out.push([raw[i], raw[i + 1]]);
+      // 座標系の名前が無くても、値が経緯度の範囲を明らかに超えていれば平面直角とみる (系は選んでもらう)
+      const plane = pl0 || (!srs && out.some(a => Math.abs(a[0]) > 180 || Math.abs(a[1]) > 180) ? { zone: null, tokyo: false } : null);
+      if (plane) {
+        sawPlane = true;
+        if (plane.zone) zones.add(plane.zone);
+        const zone = opts.zone || plane.zone;
+        if (!zone) { need = true; return []; }
+        const res: Pos[] = [];
+        for (const a of out) {
+          const [lat, lon] = opts.swap ? Jpr.toLatLon(zone, a[1], a[0]) : Jpr.toLatLon(zone, a[0], a[1]);   // 引数は (X 北, Y 東)
+          if (isFinite(lat) && isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) res.push([lon, lat]);
+          else outside++;
+        }
+        return res;
+      }
       // 緯度・経度の順か: 座標系の名前 (CRS84 は経度・緯度)、無ければ日本の範囲で見分ける
       const latFirst = /CRS84/i.test(srs) ? false
         : /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs) ? true
@@ -186,8 +234,9 @@ export const GeoMap = {
       }
       features.push({ type: 'Feature', properties: props, geometry: geom(g) });
     }
-    if (plane) notes.push('平面直角座標の図形は地図に描けません (経緯度の図形だけを描きました)');
-    return { features, notes };
+    if (tokyo) notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません');
+    if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString() + ' 点は描いていません (系か X↔Y を確かめてください)');
+    return { features, notes, plane: sawPlane ? { auto: zones.size === 1 ? [...zones][0] : null, need, outside } : undefined };
   },
   // 経緯度でない点を落とす。描ける地物の数を返す
   clean(c: Conv) {
@@ -223,7 +272,10 @@ export const GeoMap = {
   },
   // host (#view-md) に地図を出す。返り値は帯に出す知らせ
   show(host: HTMLElement, text: string, ext: string): string[] {
-    GeoMap.dispose();
+    GeoMap.tearDown();
+    if (GeoMap.planeText !== text) { GeoMap.zone = null; GeoMap.swap = false; }   // 別の文書 (文字コードの選び直しを含む) なら選び直す
+    GeoMap.planeText = text;
+    GeoMap.planeExt = ext;
     GeoMap.host = host;
     host.textContent = '';
     host.classList.add('md-map');
@@ -233,14 +285,23 @@ export const GeoMap = {
       return [];
     }
     let c: Conv;
-    try { c = GeoMap.convert(text, ext); } catch (e) {
+    try { c = GeoMap.convert(text, ext, { zone: GeoMap.zone, swap: GeoMap.swap }); } catch (e) {
       GeoMap.message(host, '地図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
       return [];
     }
     const feats = GeoMap.clean(c);
     GeoMap.count = feats.length;
     if (!feats.length) {
-      GeoMap.message(host, '地図に描けるものがありません', c.notes.length ? c.notes.join('。') : '経緯度の点・線・面が見つかりませんでした。');
+      if (c.plane) {   // 【追加 0.575】系を選べば描けるかもしれないので、選ぶ欄は残す
+        const b0 = document.createElement('div');
+        b0.className = 'gm-bar';
+        b0.append(...GeoMap.planeTools(c));
+        host.appendChild(b0);
+      }
+      const ask = !!(c.plane && c.plane.need && !GeoMap.zone);
+      GeoMap.message(host, ask ? '平面直角座標系を選んでください' : '地図に描けるものがありません',
+        ask ? '座標系の名前から系 (第 I〜XIX 系) を決められませんでした。上の欄で選ぶと地図に描きます。' :
+          (c.notes.length ? c.notes.join('。') : '経緯度の点・線・面が見つかりませんでした。'));
       return [];
     }
     ensureLeafletCss();
@@ -260,7 +321,7 @@ export const GeoMap = {
     const info = document.createElement('span');
     info.className = 'gm-info';
     info.textContent = feats.length.toLocaleString() + ' 件の地物';
-    bar.append(btn('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, info);
+    bar.append(btn('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
     const el = document.createElement('div');
     el.className = 'gm-map';
     host.append(bar, el);
@@ -296,6 +357,27 @@ export const GeoMap = {
     GeoMap.ro = new ResizeObserver(() => { if (GeoMap.map) GeoMap.map.invalidateSize(); });
     GeoMap.ro.observe(el);
     return c.notes;
+  },
+  // 【追加 0.575】平面直角の系を選ぶ欄と X↔Y (0.521 の点群の地図と同じ作り)
+  planeTools(c: Conv): HTMLElement[] {
+    const redo = () => { const h = GeoMap.host; if (h && GeoMap.planeText !== null) GeoMap.show(h, GeoMap.planeText, GeoMap.planeExt); };
+    const sel = document.createElement('select');
+    sel.title = '平面直角座標系 (第 I〜XIX 系)';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = c.plane && c.plane.auto ? '第 ' + c.plane.auto + ' 系 (座標系の名前から)' : '系を選ぶ';
+    sel.appendChild(none);
+    for (let z = 1; z <= 19; z++) { const o = document.createElement('option'); o.value = String(z); o.textContent = '第 ' + z + ' 系'; sel.appendChild(o); }
+    sel.value = GeoMap.zone ? String(GeoMap.zone) : '';
+    sel.addEventListener('change', () => { GeoMap.zone = sel.value ? Number(sel.value) : null; redo(); });
+    const lb = document.createElement('label');
+    lb.title = '座標の並びを入れ替える (X と Y、北と東)';
+    const ck = document.createElement('input');
+    ck.type = 'checkbox';
+    ck.checked = GeoMap.swap;
+    ck.addEventListener('change', () => { GeoMap.swap = ck.checked; redo(); });
+    lb.append(ck, ' X↔Y');
+    return [sel, lb];
   },
   setBase(k: keyof typeof TILES) {
     const map = GeoMap.map;
@@ -338,6 +420,12 @@ export const GeoMap = {
   },
   zoomBy(f: number) { if (GeoMap.map) { if (f > 1) GeoMap.map.zoomIn(); else GeoMap.map.zoomOut(); } },
   dispose() {
+    GeoMap.tearDown();
+    GeoMap.planeText = null;
+    GeoMap.zone = null;
+    GeoMap.swap = false;
+  },
+  tearDown() {
     if (GeoMap.ro) { GeoMap.ro.disconnect(); GeoMap.ro = null; }
     if (GeoMap.map) { try { GeoMap.map.remove(); } catch (e) {} GeoMap.map = null; }
     if (GeoMap.host) GeoMap.host.classList.remove('md-map');

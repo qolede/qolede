@@ -103,6 +103,8 @@ export const FileTypeConfig = {
       'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld',
       // 【追加 0.390】木の形で見る形式 (DataTree)。XML の仲間 (xsl・xsd・kml・gml) と JSON の仲間
       'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml',
+      'kmz',   // 【追加 0.575】KML の ZIP (TextView が中の KML を出す)
+      'saf',   // 【追加 0.575】SXF の属性ファイル (中身は XML)
       'ifc'],   // 【追加 0.543】IFC (IfcView)
     icon: '📝'
   }
@@ -166,7 +168,7 @@ export const Icons = {
     if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab)$/.test(ext)) return 'sheet';
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
-    if (/^(xml|dtd|xsl|xslt|xsd|kml|gml)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も
+    if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も
     if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
     if (FileTypeConfig.points.exts.includes(ext)) return 'points';   // 【追加 0.503】
     if (FileTypeConfig.video.exts.includes(ext)) return 'video';   // 【追加 0.525】

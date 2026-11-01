@@ -18,6 +18,7 @@ import { DataTree } from './24-data-tree';
 import { Exif } from './15-exif';
 import { Svgz } from './15-svgz';
 import { GeoMap } from './26-geo-map';
+import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 export const FileInfo = {
   fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';
@@ -262,6 +263,7 @@ export const FileInfo = {
       html += FileInfo.row('形式', 'PDF');
       if (m) html += FileInfo.row('PDFバージョン（ヘッダー）', m[1]);
       html += await PdfMetadata.html(fileData);
+      if (await Pdf3d.detect(file)) html += FileInfo.row('3D', Pdf3d.MESSAGE);   // 【追加 0.575】
     } else if (ext === 'tif' || ext === 'tiff') {
       const le = u8[0] === 0x49 && u8[1] === 0x49;
       html += FileInfo.row('形式', 'TIFF');
@@ -466,6 +468,8 @@ export const FileInfo = {
     html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
     try { html += await FileInfo.describeFormat(fileData); } catch (e) { devLog('FileInfo.describeFormat', e); }
+    const cr: any = window.currentCadRenderer;   // 【追加 0.575】図面を開いたときに作った SXF 属性・ラスタの行 (エスケープ済み)
+    if (cr && cr.fileData === fileData && cr.sxfRows) html += cr.sxfRows;
     try { html += await FileInfo.exifHtml(fileData); } catch (e) { devLog('FileInfo.exifHtml', e); }
     try { html += await PhotoAuth.html(fileData); } catch (e) { devLog('PhotoAuth.html', e); }   // 【追加 0.197】
     return html;

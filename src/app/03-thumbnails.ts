@@ -257,6 +257,7 @@ export const TextThumb = {
       icon.textContent = '📝';
       if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
     };
+    if (/\.kmz$/i.test(fileData.name)) { toIcon(); return; }   // 【追加 0.575】中身は ZIP
     try {
       const { text, cut } = await TextThumb.read(file);
       if (stale()) return;
@@ -285,11 +286,11 @@ export const TextThumb = {
     }
   },
   // 【追加 0.390】JSON・YAML・XML: 1 行に詰めたものは字下げして並べ直し、名前・値・記号で色を分ける (行ごとに 1 色)
-  DATA: /^(json|geojson|jsonld|topojson|ndjson|jsonl|yaml|yml|xml|xsl|xslt|xsd|kml|gml)$/,
+  DATA: /^(json|geojson|jsonld|topojson|ndjson|jsonl|yaml|yml|xml|xsl|xslt|xsd|kml|gml|saf)$/,
   dataLines(text: string, ext: string): MdLine[] {
     const KEY = '#0b57b0', VAL = '#1b6e20', PUNC = '#8a8f96';
     let lines = text.split(/\r\n|\n|\r/);
-    const json = /^(json|geojson|jsonld|topojson)$/.test(ext), xml = /^(xml|xsl|xslt|xsd|kml|gml)$/.test(ext);
+    const json = /^(json|geojson|jsonld|topojson)$/.test(ext), xml = /^(xml|xsl|xslt|xsd|kml|gml|saf)$/.test(ext);
     if (lines.length <= 3 && text.length > 120) {
       if (json) lines = TextThumb.reindentJson(text);
       else if (xml) lines = TextThumb.reindentXml(text);

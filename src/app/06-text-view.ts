@@ -16,6 +16,7 @@ import { SoilKind, SoilTable } from './37-soil-table';   // 【追加 0.543】
 import { PointRead } from './30-point-read';   // 【追加 0.503】
 import { PointView } from './31-point-view';
 import { OfficeView } from './06-office-view';
+import { ZipReader } from '../common/zip';   // 【追加 0.575】KMZ
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -48,6 +49,7 @@ const TextView_ = {
   isPts: false,          // 【追加 0.503】csv・txt などが点の並び (x y z) なら「点群」も
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
   ext: '',
+  loadNote: '',          // 【追加 0.575】読み込みのときに分かった知らせ (読めなかった KMZ)
   MD_LIMIT: MARKDOWN_BYTES,
   active: false,
   file: null as File | null,
@@ -187,8 +189,11 @@ const TextView_ = {
     TextView.dispose();
     const seq = TextView.seq;
     const f = fileOf(fileData);
-    TextView.cut = f.size > TextView.LIMIT;
-    const u8 = new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer());
+    const ext0 = (fileData.name.split('.').pop() || '').toLowerCase();
+    TextView.cut = ext0 !== 'kmz' && f.size > TextView.LIMIT;
+    TextView.loadNote = '';
+    // 【追加 0.575】KMZ は中の KML (doc.kml、無ければ最初の .kml) を、KML と同じに見せる
+    const u8 = ext0 === 'kmz' ? await TextView.kmzBytes(f) : new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer());
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     TextView.active = true;
     TextView.file = f;
@@ -197,14 +202,15 @@ const TextView_ = {
     TextView.guessed = !!(opts && opts.guessed);
     TextView.detected = TextView.detect(u8);
     TextView.enc = 'auto';
-    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0;   // 読めなかった KMZ は理由の文字を出す
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
     TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
     TextView.ext = ext;
     // 【追加 0.476】地図にできるか (.json は中身の頭が GeoJSON らしいときだけ)
-    TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, 4096)));
+    // 【変更 0.575】.xml は中身が GML なら。根の要素の属性が長いことがあるので頭の 64 KB を見る
+    TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, ext === 'xml' ? 65536 : 4096)));
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
     TextView.mode = TextView.isIfc ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
@@ -225,7 +231,7 @@ const TextView_ = {
     drawBtn.title = TextView.isIfc ? 'IFC の階層と属性を見る (形状は描きません)' : (TextView.soilKind === 'list' ? '土質試験結果一覧表を表で見る' : (TextView.soilKind ? 'データシートを表で見る' : (TextView.isBed ? 'ボーリング交換用データを柱状図で見る' : 'LandXML を平面・縦断・横断の図で見る')));
     const mapBtn = pageEl('text-mode-map');
     mapBtn.hidden = !TextView.isGeo;
-    mapBtn.title = (TextView.isGeo ? DataTree.formatName(ext) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
+    mapBtn.title = (TextView.isGeo ? (ext === 'xml' ? 'GML' : DataTree.formatName(ext)) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
     const richBtn = pageEl('text-mode-table');
     const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
     richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
@@ -244,6 +250,19 @@ const TextView_ = {
     TextView.bar.hidden = false;
     await TextView.render();
   },
+  // 【追加 0.575】KMZ の中の KML を取り出す。読めないときは理由を文字にして返す (loadNote が立つ)
+  async kmzBytes(f: File) {
+    try {
+      const es = await ZipReader.listEntriesOfBlob(f);
+      const kmls = es.filter(e => /\.kml$/i.test(e.name));
+      const ent = kmls.find(e => /(^|\/)doc\.kml$/i.test(e.name)) || kmls[0];
+      if (!ent) throw new Error('中に KML がありません');
+      return await ZipReader.extractOfBlob(f, ent, 0, TextView.LIMIT);
+    } catch (e) {
+      TextView.loadNote = 'KMZ を読めませんでした';
+      return new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e));
+    }
+  },
   encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },
   decode() {
     let dec;
@@ -259,6 +278,7 @@ const TextView_ = {
     if (text.endsWith('\n')) n--;
     TextView.lines = text.length ? n : 0;
     const notes: string[] = [];
+    if (TextView.loadNote) notes.push(TextView.loadNote);
     if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
     if (TextView.cut) notes.push('大きなファイルのため、先頭の 50 MB だけを表示しています');
     const office = pageEl('view-office');

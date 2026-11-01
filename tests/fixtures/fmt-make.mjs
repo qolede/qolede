@@ -1,0 +1,81 @@
+// 【追加 0.575】平面直角の GML・KMZ・SAF・ラスタ付きの図面・3D 注釈付きの PDF の小さな見本を作る。
+//   node tests/fixtures/fmt-make.mjs     (作り直す。中身はいつも同じになる)
+// どれも試験のために書いたもので、実物の写しではない。tests/unit/fmt575.test.ts と tests/regress/fmt-smoke.mjs が読む。
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildZip } from './zip-make.mjs';
+
+const here = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fmt');
+fs.mkdirSync(here, { recursive: true });
+const put = (name, data) => { fs.writeFileSync(path.join(here, name), data); console.log(name, data.length, 'バイト'); };
+const B = s => Buffer.from(s, 'utf8');
+
+// GML の本体 (第 9 系の皇居のあたり: X -35000 m、Y -6000 m)
+const gml = (srs) => `<?xml version="1.0" encoding="UTF-8"?>
+<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:f="urn:fixture">
+<gml:featureMember><f:P><f:name>点</f:name><f:loc><gml:Point${srs ? ` srsName="${srs}"` : ''}><gml:pos>-35000 -6000</gml:pos></gml:Point></f:loc></f:P></gml:featureMember>
+<gml:featureMember><f:L><f:loc><gml:LineString${srs ? ` srsName="${srs}"` : ''}><gml:posList>-35000 -6000 -35100 -6100</gml:posList></gml:LineString></f:loc></f:L></gml:featureMember>
+</gml:FeatureCollection>
+`;
+put('plane-epsg.gml', B(gml('EPSG:6677')));          // 系が分かる
+put('CL01B3001.XML', B(gml('fguid:jgd2011.pr.9')));  // 拡張子が .xml の JPGIS の形
+put('plane-nosrs.gml', B(gml('')));                  // 系を選ぶ
+
+put('min.kmz', buildZip([
+  { name: 'files/note.txt', data: B('添付') },
+  { name: 'doc.kml', data: B('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>起点</name><Point><coordinates>139.75,35.68,0</coordinates></Point></Placemark></Document></kml>') }
+]));
+
+// SAF (附属書 属性付加機構編 3 の形)。図形 100 が画像
+const saf = `<?xml version="1.0" encoding="UTF-8"?>
+<SxfAttributeXML version="3.1" date="2026-11-01" sxfFile="raster.p21" application="fixture">
+<AttributeSet name="フィーチャ定義属性セット" version="1.0" designedBy="SCADEC">1</AttributeSet>
+<AttributeSet name="計画設計" version="2.1" designedBy="試験">2</AttributeSet>
+<Figure id="100" name="図面の写し"><AttrSetRef id="1"><Attr name="画像">R0002.TIF</Attr></AttrSetRef></Figure>
+<Figure id="200" name="断面"><AttrSetRef id="2"><AttrGroup name="測点情報"><Attr name="現地盤高" type="LEN" unit="m">12.5</Attr></AttrGroup></AttrSetRef></Figure>
+</SxfAttributeXML>
+`;
+put('raster.saf', B(saf));
+
+// ラスタ付きの図面 (フィーチャの形)。ATRU の 1 枚と ATRF の 1 枚と、線 1 本
+// 存在範囲の折線は、共通属性セット編 3-4 のとおり左下から用紙の上で時計回りの 5 点
+const drawing = (kind) => {
+  const lines = [
+    `#1 = drawing_sheet_feature('sheet','3','1','0','0')`,
+    `#2 = layer_feature('kabe','1')`,
+    `#3 = line_feature('1','1','1','1','10.0','10.0','200.0','150.0')`,
+    `#10 = polyline_feature('1','1','1','1','5','(20.0,20.0,100.0,100.0,20.0)','(20.0,80.0,80.0,20.0,20.0)')`,
+    `#11 = sfig_org_feature('$$ATRU$$50$$写し$$画像$$R0001.TIF$$STR','2')`,
+    `#12 = sfig_locate_feature('1','$$ATRU$$50$$写し$$画像$$R0001.TIF$$STR','0.0','0.0','0.0','1.0','1.0')`,
+    `#20 = polyline_feature('1','1','1','1','5','(120.0,120.0,190.0,190.0,120.0)','(20.0,80.0,80.0,20.0,20.0)')`,
+    `#21 = sfig_org_feature('$$ATRF$$100','2')`,
+    `#22 = sfig_locate_feature('1','$$ATRF$$100','0.0','0.0','0.0','1.0','1.0')`
+  ];
+  const body = lines.map(l => `/*SXF3.1\n${l}\nSXF3.1*/`).join('\n');
+  if (kind === 'p21') return `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 feature_mode'),'2;1');\nFILE_NAME('raster.p21','2026-11-01T00:00:00',('fixture'),('fixture'),'fixture','fixture','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\n${body}\nENDSEC;\nEND-ISO-10303-21;\n`;
+  return `ISO-10303-21;\nHEADER;\nFILE_NAME('raster.sfc');\nENDSEC;\nDATA;\n${body}\nENDSEC;\nEND-ISO-10303-21;\n`;
+};
+put('raster.p21', B(drawing('p21')));
+// SFC の文字は Shift_JIS (附属書 SFC 編)
+const sjis = s => { const m = { 写: [0x8E, 0xCA], し: [0x82, 0xB5], 画: [0x89, 0xE6], 像: [0x91, 0x9C] }; return Buffer.from([...s].flatMap(c => m[c] || [c.charCodeAt(0)])); };
+put('raster.sfc', sjis(drawing('sfc')));
+
+// 3D 注釈付きの PDF (1 ページ。注釈の中身のデータは空)
+const pdf = (annot) => {
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]' + (annot ? ' /Annots [4 0 R]' : '') + ' >>'
+  ];
+  if (annot) objs.push('<< /Type /Annot /Subtype /3D /Rect [10 10 190 190] /3DD 5 0 R >>', '<< /Type /3D /Subtype /U3D /Length 0 >>\nstream\n\nendstream');
+  let s = '%PDF-1.7\n';
+  const off = [];
+  objs.forEach((o, i) => { off.push(s.length); s += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = s.length;
+  s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('');
+  s += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  return Buffer.from(s, 'latin1');
+};
+put('model3d.pdf', pdf(true));
+put('plain.pdf', pdf(false));
