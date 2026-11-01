@@ -224,6 +224,14 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return r;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.600】拡張データ (EED) を読み飛ばす。0.599 までは、あると定義を捨てるか読むのをやめていた (AutoCAD の注釈のブロックなど) */
+  static skipEed(r: { readBS(): number; readHandle(): unknown; skip(n: number): void }) {
+    for (let n = r.readBS(); n > 0; n = r.readBS()) {
+      r.readHandle();
+      r.skip(n * 8);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
   parseBlocks() {
     const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
@@ -233,8 +241,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       r.readBS();
       const ds = r.readRL();
       r.readHandle();
-      const eed = r.readBS();
-      if (eed > 0) return blocks; // minimal skip
+      Dwg2004Parser.skipEed(r);   // 【修正 0.600】
       const numReactors = r.readBL();
       const xD = r.readBit();
       const numEntries = r.readBL();
@@ -257,8 +264,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         if (br.readBS() !== 49) continue;
         const bds = br.readRL();
         br.readHandle();
-        const beed = br.readBS();
-        if (beed > 0) continue;
+        Dwg2004Parser.skipEed(br);   // 【修正 0.600】拡張データのあるブロック定義を捨てていた
         const bReac = br.readBL();
         const bxD = br.readBit();
         const rawBName = br.readText();
@@ -318,8 +324,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       r.readBS();
       const ds = r.readRL();
       r.readHandle();
-      const eed = r.readBS();
-      if (eed > 0) return ents;
+      Dwg2004Parser.skipEed(r);   // 【修正 0.600】
       const numReactors = r.readBL();
       const xD = r.readBit();
       const numEntries = r.readBL();
@@ -334,8 +339,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       br.readBS();
       const bds = br.readRL();
       br.readHandle();
-      const beed = br.readBS();
-      if (beed > 0) return ents;
+      Dwg2004Parser.skipEed(br);   // 【修正 0.600】
       const bReac = br.readBL();
       const bxD = br.readBit();
       br.readText();
