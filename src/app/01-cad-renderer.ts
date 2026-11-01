@@ -37,7 +37,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sheetIndex: any;
   declare _docBB: any;
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
-  declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; } | undefined;
+  declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
   declare _compositionScale: any;
   declare _dashLastPoint: Point2D | null;
   declare _dashLastLineType: any;
@@ -1103,7 +1103,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this._lwPol !== undefined) return this._lwPol;
     let show = true,
       mmPerUnit = 1;
-    let pxPerMm: number | undefined;
+    let pxPerMm: number | undefined, pxBaseMm: number | undefined;
     try {
       const h = this.doc ? this.doc.header() : null;
       const get = (k: string) => {
@@ -1124,9 +1124,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (given > 0 && isFinite(given)) mmPerUnit = given;
       // 【追加 0.596】DGN の太さは段階 (0〜31) で、画面では拡大しても変わらない画素の太さ。図面の大きさや用紙から求めない
       const px = Number(get('$LWPXPERMM'));
-      if (px > 0 && isFinite(px)) pxPerMm = px;
+      if (px > 0 && isFinite(px)) { pxPerMm = px; pxBaseMm = Number(get('$LWPXBASEMM')) || 0; }   // 【変更 0.599】基準の太さが 1 画素
     } catch (e) {}
-    this._lwPol = { show: show, mmPerUnit: mmPerUnit, pxPerMm };
+    this._lwPol = { show: show, mmPerUnit: mmPerUnit, pxPerMm, pxBaseMm };
     return this._lwPol;
   }
   // -------------------------------------------------------------------------------------------------
@@ -1219,7 +1219,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const lwScale = (this.scaleLineWeight ? effectiveScale : (this.fitScale * compositionScale)) / pol.mmPerUnit;
     // 【変更 0.209】印刷では上限を設けない (紙の上の mm のまま。1.4 mm の線が 0.84〜1.2 mm に細っていた)
     const cap = (this as any)._printing ? Infinity : Math.max(2, Math.min(6, (this.canvas.width || 900) * 0.004));
-    const fixedPx = pol.pxPerMm && !this.scaleLineWeight && !(this as any)._printing ? Math.min(8, lw * pol.pxPerMm) : 0;   // 【追加 0.596】
+    const fixedPx = pol.pxPerMm && !this.scaleLineWeight && !(this as any)._printing ? Math.min(8, 1 + (lw - (pol.pxBaseMm || 0)) * pol.pxPerMm) : 0;   // 【追加 0.596】
     const newLineWidth = this.isThumbnail ? 1.0 : fixedPx ||
       (pol.show ? Math.min(cap, Math.max(0.6, lw * lwScale)) : 1.0);
     if (this._lastLineWidth !== newLineWidth) {

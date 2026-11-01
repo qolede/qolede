@@ -53,11 +53,13 @@ export function dgnReadVax(b: Uint8Array, o: number) {
 }
 
 /**
- * 【追加 0.596】太さの段階 0〜31 を mm にする。段階の幅はファイルに無く MicroStation 側の設定なので、一定の割合で増やす。
- * 画面は DGN_LW_PX_PER_MM を掛けて、段階 0 が 1 画素、1 段で 0.5 画素ずつ太くする (拡大しても変わらない)。印刷はこの mm のまま。
+ * 【追加 0.596、変更 0.599】太さの段階 0〜31 を mm にする (印刷はこの mm)。段階の幅はファイルに無く MicroStation 側の設定なので、一定の割合で増やす。
+ * 画面は段階 0 が 1 画素、1 段で 0.25 画素ずつ太くする (拡大しても変わらない)。mm の 1 段 0.09 が画面の 0.25 画素に当たる。
  */
-export const dgnWeightMm = (w: number) => 0.18 + 0.09 * w;
-export const DGN_LW_PX_PER_MM = 1 / 0.18;
+const DGN_WEIGHT_BASE_MM = 0.18, DGN_WEIGHT_STEP_MM = 0.09;
+export const dgnWeightMm = (w: number) => DGN_WEIGHT_BASE_MM + DGN_WEIGHT_STEP_MM * w;
+export const DGN_LW_BASE_MM = DGN_WEIGHT_BASE_MM;
+export const DGN_LW_PX_PER_MM = 0.25 / DGN_WEIGHT_STEP_MM;
 
 /** 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
 export function cadCurvePoints(p: Xy[]): Xy[] {
@@ -229,7 +231,8 @@ export class DgnV7Reader {
       $DGNVERSION: this.three ? 'V7 3D (XY へ投影)' : 'V7 2D',
       $DGNMASTERUNIT: unit,
       $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1,
-      $LWPXPERMM: DGN_LW_PX_PER_MM
+      $LWPXPERMM: DGN_LW_PX_PER_MM,
+      $LWPXBASEMM: DGN_LW_BASE_MM
     };
     return doc;
   }

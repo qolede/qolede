@@ -4,7 +4,7 @@
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './00-model';
-import { cadCurvePoints, cadEllipseEntity, dgnDefaultColors, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './10-dgn-v7';
+import { cadCurvePoints, cadEllipseEntity, dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './10-dgn-v7';
 import { inflateRaw } from './11-dwf-inflate';
 
 type Xy = [number, number];
@@ -429,7 +429,7 @@ export class DgnV8Reader {
     const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, LINE_TYPES);
     let span = 0;
     for (const s of sheets) { const b = new CadDocument({}, {}, {}, s.ents, [], {}).bounds(); span = Math.max(span, b.width(), b.height()); }
-    (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM };
+    (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM, $LWPXBASEMM: DGN_LW_BASE_MM };
     return doc;
   }
 }
