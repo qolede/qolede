@@ -52,6 +52,13 @@ export function dgnReadVax(b: Uint8Array, o: number) {
   return sign * (1 + frac / 36028797018963968) * Math.pow(2, exp - 129);
 }
 
+/**
+ * 【追加 0.596】太さの段階 0〜31 を mm にする。段階の幅はファイルに無く MicroStation 側の設定なので、一定の割合で増やす。
+ * 画面は DGN_LW_PX_PER_MM を掛けて、段階 0 が 1 画素、1 段で 0.5 画素ずつ太くする (拡大しても変わらない)。印刷はこの mm のまま。
+ */
+export const dgnWeightMm = (w: number) => 0.18 + 0.09 * w;
+export const DGN_LW_PX_PER_MM = 1 / 0.18;
+
 /** 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
 export function cadCurvePoints(p: Xy[]): Xy[] {
   if (p.length < 6) return p;
@@ -221,7 +228,8 @@ export class DgnV7Reader {
     (doc.header() as CadHeader).variables = {
       $DGNVERSION: this.three ? 'V7 3D (XY へ投影)' : 'V7 2D',
       $DGNMASTERUNIT: unit,
-      $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1
+      $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1,
+      $LWPXPERMM: DGN_LW_PX_PER_MM
     };
     return doc;
   }
@@ -355,7 +363,7 @@ export class DgnV7Reader {
     let p = this.propsCache.get(key);
     if (!p) {
       const c = this.colors[color];
-      p = EntityProperties.of(DgnV7Reader.levelName(r.level), new CadColor(CadColor.RGB, c[0], c[1], c[2]), style ? 'DGN_' + style : '', 0.13 + 0.14 * weight);
+      p = EntityProperties.of(DgnV7Reader.levelName(r.level), new CadColor(CadColor.RGB, c[0], c[1], c[2]), style ? 'DGN_' + style : '', dgnWeightMm(weight));
       this.propsCache.set(key, p);
       this.levels.add(r.level);
     }

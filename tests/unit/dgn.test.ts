@@ -45,7 +45,8 @@ describe('V7 2D', () => {
     const p = l.properties();
     expect([p.color.r, p.color.g, p.color.b]).toEqual([10, 20, 30]);
     expect(p.lineTypeName).toBe('DGN_2');
-    expect(p.lineWeightMm).toBeCloseTo(0.55);
+    expect(p.lineWeightMm).toBeCloseTo(0.45);   // 段階 3
+    expect(doc.header().variable('$LWPXPERMM') * p.lineWeightMm).toBeCloseTo(2.5);   // 画面では 2.5 画素
     expect(doc.header().variable('$DGNMASTERUNIT')).toBe('m');
     expect(doc.header().variable('$MMPERUNIT')).toBeGreaterThan(0);
   });

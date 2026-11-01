@@ -4,7 +4,7 @@
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './00-model';
-import { cadCurvePoints, cadEllipseEntity, dgnDefaultColors, DgnV7Reader, tightenDgnArcs } from './10-dgn-v7';
+import { cadCurvePoints, cadEllipseEntity, dgnDefaultColors, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './10-dgn-v7';
 import { inflateRaw } from './11-dwf-inflate';
 
 type Xy = [number, number];
@@ -239,7 +239,7 @@ class ModelReader {
     let p = this.cache.get(key);
     if (!p) {
       const c = color < 256 ? this.colors[color] : null;
-      p = EntityProperties.of(name, c ? new CadColor(CadColor.RGB, c[0], c[1], c[2]) : CadColor.byIndex(7), style ? 'DGN_' + style : '', 0.13 + 0.14 * weight);
+      p = EntityProperties.of(name, c ? new CadColor(CadColor.RGB, c[0], c[1], c[2]) : CadColor.byIndex(7), style ? 'DGN_' + style : '', dgnWeightMm(weight));
       this.cache.set(key, p);
       this.usedLayers.add(name);
     }
@@ -429,7 +429,7 @@ export class DgnV8Reader {
     const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, LINE_TYPES);
     let span = 0;
     for (const s of sheets) { const b = new CadDocument({}, {}, {}, s.ents, [], {}).bounds(); span = Math.max(span, b.width(), b.height()); }
-    (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1 };
+    (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM };
     return doc;
   }
 }
