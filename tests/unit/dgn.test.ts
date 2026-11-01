@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DgnReader, dgnReadVax, dgnReadI32 } from '../../src/cad-engine/10-dgn-v7';
+import { dgnReadVax, dgnReadI32 } from '../../src/cad-engine/10-dgn-v7';
+import { DgnReader } from '../../src/cad-engine/12-dgn-v8';
 import { ParseWarn } from '../../src/cad-engine/00-model';
 
 const DIR = path.resolve(__dirname, '../fixtures/dgn');
@@ -120,8 +121,7 @@ describe('V7 3D は XY へ投影', () => {
 });
 
 describe('守り', () => {
-  test('V8 と DGN でないものは案内を出す', async () => {
-    await expect(DgnReader.parse(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).buffer)).rejects.toThrow('V8');
+  test('DGN でないものは案内を出す', async () => {
     await expect(DgnReader.parse(new Uint8Array([1, 2, 3, 4]).buffer)).rejects.toThrow('DGN');
   });
   test('途中で切れたファイルでも読めた分を返す', async () => {

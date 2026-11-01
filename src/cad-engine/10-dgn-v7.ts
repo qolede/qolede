@@ -4,7 +4,7 @@
 //   ・座標は 32 ビットの中端 (16 ビットの語を入れ替えた並び)、実数は VAX の D 浮動小数。
 //   ・セルの部品・複合の部品は、見出しの後ろに設計座標 (展開済み) で並ぶ。だから見出しは読み飛ばし、部品を普通の図形として描く。
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
-import { FormatError, UserError } from '../common/errors';
+import { FormatError } from '../common/errors';
 import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './00-model';
 
 /** レコード 1 件。bytes は 4 バイトの見出しを含む */
@@ -51,6 +51,22 @@ export function dgnReadVax(b: Uint8Array, o: number) {
   const frac = (hi0 & 0x7fffff) * 4294967296 + lo0;
   return sign * (1 + frac / 36028797018963968) * Math.pow(2, exp - 129);
 }
+
+/** 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
+export function cadCurvePoints(p: Xy[]): Xy[] {
+  if (p.length < 6) return p;
+  const out: Xy[] = [p[2]];
+  for (let i = 2; i < p.length - 3; i++) {
+    const p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
+    for (let k = 1; k <= 8; k++) {
+      const t = k / 8, t2 = t * t, t3 = t2 * t;
+      const f = (c: 0 | 1) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3);
+      out.push([f(0), f(1)]);
+    }
+  }
+  return out;
+}
+export const dgnDefaultColors = () => DEFAULT_COLORS;
 
 /** 【追加 0.586】中心 c、t=0 の方向 u、t=90° の方向 v の楕円 (start・sweep は度の媒介変数) を図形にする。DWF も使う */
 export interface CadEllipseGeom { c: Xy; ux: number; uy: number; vx: number; vy: number; start: number; sweep: number; }
@@ -372,20 +388,8 @@ export class DgnV7Reader {
     this.polyline(pts, true, this.props(r));
   }
 
-  /** 型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
   curve(r: DgnRecord, xf: DgnXf | null) {
-    const p = this.verts(r, xf);
-    if (p.length < 6) { this.polyline(p, false, this.props(r)); return; }
-    const out: Xy[] = [p[2]];
-    for (let i = 2; i < p.length - 3; i++) {
-      const p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
-      for (let k = 1; k <= 8; k++) {
-        const t = k / 8, t2 = t * t, t3 = t2 * t;
-        const f = (c: 0 | 1) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3);
-        out.push([f(0), f(1)]);
-      }
-    }
-    this.polyline(out, false, this.props(r));
+    this.polyline(cadCurvePoints(this.verts(r, xf)), false, this.props(r));
   }
 
   /** 楕円・円弧の幾何: 中心 c、t=0 の方向 u (主軸)、t=90° の方向 v (副軸)、t は度の始めと掃引 */
@@ -546,20 +550,5 @@ export class DgnV7Reader {
       out.push([d[deg][0] / d[deg][2], d[deg][1] / d[deg][2]]);
     }
     return out;
-  }
-}
-
-/** 入口。先頭のバイトで V7 2D・3D・V8 を見分ける */
-export class DgnReader {
-  static kind(u8: Uint8Array): 'V7 2D' | 'V7 3D' | 'V8' | '' {
-    if (u8.length >= 4 && (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02) return u8[0] === 0x08 ? 'V7 2D' : 'V7 3D';
-    if (u8.length >= 8 && u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0) return 'V8';
-    return '';
-  }
-  static async parse(buffer: ArrayBuffer, _fileName: string | null = null) {
-    const kind = DgnReader.kind(new Uint8Array(buffer, 0, Math.min(8, buffer.byteLength)));
-    if (kind === 'V8') throw new UserError('この DGN は V8 形式です。V8 の表示はまだありません。');
-    if (!kind) throw new FormatError('DGN の形ではありません。');
-    return DgnV7Reader.parse(buffer);
   }
 }
