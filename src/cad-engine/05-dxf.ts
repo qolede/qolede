@@ -1,6 +1,7 @@
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { DwgHelpers } from './06-dwg';
+import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './06-dwg-hatch';
 import type { CadEntity } from './00-model';
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
@@ -14,6 +15,7 @@ interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: s
  * Supports Japanese encodings (Shift_JIS, EUC-JP) via $DWGCODEPAGE detection.
  */
 export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
+  declare static _imageDefs: Map<string, string>;   // 【追加 0.580】IMAGEDEF のハンドル → ファイル名
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
@@ -78,8 +80,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
       // コードページの指定が windows-1252 相当でも、中身が UTF-8 として
       // 妥当で非 ASCII を含むなら UTF-8 を優先する。
-      if (isValidUtf8 && /[^\x00-\x7F]/.test(text) &&
-        (encoding === 'windows-1252' || encoding === null)) encoding = 'utf-8';
+      // 【変更 0.580】宣言が何であっても同じ。ANSI_932 や ANSI_1250 と宣言した UTF-8 の DXF がある (R2007 以降の書き出し)。
+      // Shift_JIS の日本語が UTF-8 として正しい並びになることは、まず無い
+      // 途中が欠けて少しだけ正しくない UTF-8 も同じに扱う。本当の Shift_JIS を UTF-8 として読むと、大半が置換文字になる
+      let nonAscii = 0, bad = 0;
+      for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        if (c >= 0x80) { nonAscii++; if (c === 0xFFFD) bad++; }
+      }
+      if (nonAscii > 0 && (isValidUtf8 || bad * 100 < nonAscii)) encoding = 'utf-8';
       if (!encoding) {
         try {
           const sjisText = new TextDecoder('shift-jis', {
@@ -103,6 +112,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     }
     const sections = this.splitSections(codes);
+    this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
     const header = this.parseHeader(sections['HEADER'] || []);
     const tables = sections['TABLES'] || [];
     const layers = this.parseLayers(tables);
@@ -303,13 +313,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       bx = 0,
       by = 0,
       ents: CadEntity[] = [],
-      eType: string | null = null,
-      eCodes: DxfCode[] = [];
-    const flush = () => {
-      if (eType) {
-        const e = this.handleEntity(eType, eCodes);
-        if (e) ents.push(e);
-      }
+      body: DxfCode[] = [];
+    // 【バグ修正 0.580】ブロックの中身も ENTITIES と同じ読み方にする。0.579 までブロックの中の POLYLINE は
+    // VERTEX ごと捨てられていた (POLYLINE の図枠や部品が消えていた)
+    const finish = () => {
+      const r = this.parseEntitiesSplit(body);
+      ents = r.modelEntities.concat(r.paperEntities);
+      if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
     };
     for (const gc of codes) {
       if (!inHdr && !inEnts) {
@@ -319,6 +329,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           bx = 0;
           by = 0;
           ents = [];
+          body = [];
         }
       } else if (inHdr) {
         if (gc.code === 0) {
@@ -328,8 +339,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           } else {
             inHdr = false;
             inEnts = true;
-            eType = gc.value.trim();
-            eCodes = [];
+            body.push(gc);
           }
         } else {
           if (gc.code === 2) bName = gc.value.trim();
@@ -337,16 +347,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           else if (gc.code === 20) by = parseFloat(gc.value);
         }
       } else if (inEnts) {
-        if (gc.code === 0) {
-          flush();
-          if (gc.value.trim() === "ENDBLK") {
-            if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
-            inEnts = false;
-          } else {
-            eType = gc.value.trim();
-            eCodes = [];
-          }
-        } else eCodes.push(gc);
+        if (gc.code === 0 && gc.value.trim() === "ENDBLK") {
+          finish();
+          inEnts = false;
+        } else body.push(gc);
       }
     }
     return blocks;
@@ -378,8 +382,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       } else {
         const e = this.handleEntity(currentType, currentCodes);
         if (e) {
-          if (paperSpace) paperEntities.push(e);
-          else modelEntities.push(e);
+          // 【変更 0.580】1 つの図形から複数の図形が出ることがある (3DFACE・MLINE・MINSERT・IMAGE)
+          const list = Array.isArray(e) ? e : [e];
+          for (const x of list) {
+            if (paperSpace) paperEntities.push(x);
+            else modelEntities.push(x);
+          }
         }
       }
     };
@@ -412,14 +420,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
             // 伸びる状態になっていた(実データ shade.DXF / AutoCAD.DXF /
             // DRACAD.DXF は 46,124 頂点に対し面定義が 41,811 個ある)。
             // 面ごとに閉じた輪郭を作るように改めた。
-            const meshOut = this.buildMeshEntities(vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
+            const meshOut = DwgHelpers.buildMeshEntities(vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
             if (meshOut) {
               for (const e of meshOut) {
                 if (polyPS) paperEntities.push(e);
                 else modelEntities.push(e);
               }
             } else if (verts.length) {
-              const poly = new CadPolyline(verts, polyClosed, this.extractProps(polyHdrs));
+              // 【追加 0.580】曲線にしたポリラインの制御点 (頂点のフラグ 16) は描かない
+              const shown = verts.filter((_, i) => (vrecs[i].flags & 16) === 0);
+              const poly = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
+              this.flipByCodes(poly, polyHdrs);
               if (polyPS) paperEntities.push(poly);
               else modelEntities.push(poly);
             }
@@ -504,66 +515,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return { x: x, y: y, b: b, flags: flags, idx: idx };
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.106】3D メッシュ(ポリフェイスメッシュ / 多角形メッシュ)を
-  // 面や格子の輪郭に展開する。メッシュでなければ null を返し、
-  // 呼び出し側は従来どおり 1 本の折れ線として扱う。
-  //   polyFlags bit 6 (64) … ポリフェイスメッシュ
-  //   polyFlags bit 4 (16) … M×N の多角形メッシュ (71=M, 72=N)
-  static buildMeshEntities(vrecs: DxfVertexRec[], polyFlags: number, polyM: number, polyN: number, props: EntityProperties) {
-    if (!vrecs || vrecs.length === 0) return null;
-    const isPolyface = (polyFlags & 64) !== 0;
-    const isMesh = (polyFlags & 16) !== 0;
-    if (!isPolyface && !isMesh) return null;
-    const out = [];
-    if (isPolyface) {
-      // 座標を持つ頂点(70 に 64 のビット)と、面の定義(64 が無い)を分ける
-      const pts = [];
-      const faces = [];
-      for (const v of vrecs) {
-        if ((v.flags & 64) !== 0) pts.push(new Point2D(v.x, v.y));
-        else if ((v.flags & 128) !== 0 && v.idx.length) faces.push(v.idx);
-      }
-      if (pts.length === 0) return null;
-      if (faces.length === 0) {
-        // 面の定義が無ければ頂点だけの折れ線として扱う
-        return null;
-      }
-      for (const f of faces) {
-        const loop = [];
-        for (const raw of f) {
-          const i = Math.abs(raw);
-          if (i >= 1 && i <= pts.length) {
-            const p = pts[i - 1];
-            const last = loop.length ? loop[loop.length - 1].point : null;
-            if (!last || last.x !== p.x || last.y !== p.y) loop.push(new CadPolyline.Vertex(p, 0));
-          }
-        }
-        if (loop.length >= 2) out.push(new CadPolyline(loop, loop.length >= 3, props));
-      }
-      return out.length ? out : null;
-    }
-    // M×N の多角形メッシュ。行と列の線を引く。
-    const m = polyM,
-      n = polyN;
-    const pts = vrecs.filter(v => (v.flags & 128) === 0 || (v.flags & 64) !== 0)
-      .map(v => new Point2D(v.x, v.y));
-    if (m < 2 || n < 2 || pts.length < m * n) return null;
-    for (let i = 0; i < m; i++) {
-      const row = [];
-      for (let j = 0; j < n; j++) row.push(new CadPolyline.Vertex(pts[i * n + j], 0));
-      if (row.length >= 2) out.push(new CadPolyline(row, false, props));
-    }
-    for (let j = 0; j < n; j++) {
-      const col = [];
-      for (let i = 0; i < m; i++) col.push(new CadPolyline.Vertex(pts[i * n + j], 0));
-      if (col.length >= 2) out.push(new CadPolyline(col, false, props));
-    }
-    return out.length ? out : null;
-  }
   static extractProps(codes: DxfCode[]) {
     let h = "0",
       l = "0",
       c = 256,
+      tc = -1,   // 【追加 0.580】実 RGB (420)
       lt = "",
       lw = -1;
     for (const gc of codes) {
@@ -571,6 +527,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (gc.code === 8) l = gc.value.trim();
       else if (gc.code === 6) lt = gc.value.trim();
       else if (gc.code === 62) c = parseInt(gc.value);
+      else if (gc.code === 420) tc = parseInt(gc.value);
       else if (gc.code === 370) lw = parseInt(gc.value);
     }
     let lwMm = -3.0;
@@ -581,7 +538,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 明示的な白(ACI 7)と区別できず、レンダラ側でヒューリスティック判定を
     // 強いていた。ACI 番号のまま CadColor に持たせる。
     // 負値は「レイヤー非表示」を意味するので絶対値を採る。
-    return EntityProperties.of(h, l, CadColor.byIndex(c < 0 ? -c : c), lt, lwMm);
+    const color = tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(c < 0 ? -c : c);
+    return EntityProperties.of(h, l, color, lt, lwMm);
   }
   // -------------------------------------------------------------------------------------------------
   static getNum(codes: DxfCode[], code: number, def: number): number {
@@ -596,18 +554,163 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return def;
   }
   // -------------------------------------------------------------------------------------------------
-  static handleEntity(type: string, codes: DxfCode[]) {
+  // 【追加 0.580】押し出し 210・220・230 が (0,0,-1) の図形を図面の座標へ直す
+  static flipByCodes(e: CadEntity, codes: DxfCode[]) {
+    const z = this.getNum(codes, 230, 1);
+    if (z < 0) DwgHelpers.flipOcs(e, [this.getNum(codes, 210, 0), this.getNum(codes, 220, 0), z]);
+    return e;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】OBJECTS の IMAGEDEF のファイル名
+  static parseImageDefs(codes: DxfCode[]) {
+    const m = new Map<string, string>();
+    let inDef = false, h = "", name = "";
+    const flush = () => { if (inDef && h && name) m.set(h.toUpperCase(), name); };
+    for (const gc of codes) {
+      if (gc.code === 0) { flush(); inDef = gc.value.trim() === "IMAGEDEF"; h = ""; name = ""; }
+      else if (inDef && gc.code === 5) h = gc.value.trim();
+      else if (inDef && gc.code === 1) name = gc.value.trim();
+    }
+    flush();
+    return m;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】HATCH の境界を順に読む。91 (境界の数) の後に、92 (種類)・折れ線または辺の列が続く。
+  // 0.579 は 10・20 の組を全部頂点として拾っていたので、円弧の辺の中心やスプラインの制御点まで線でつないでいた
+  static readHatchPaths(codes: DxfCode[]) {
+    const i91 = codes.findIndex(gc => gc.code === 91);
+    if (i91 < 0) return null;
+    const loops: Point2D[][] = [];
+    let i = i91 + 1;
+    const n = parseInt(codes[i91].value) || 0;
+    const num = () => parseFloat(codes[i++].value);
+    const is = (c: number) => i < codes.length && codes[i].code === c;
+    const pt = (cx: number) => {
+      let x = 0, y = 0;
+      if (is(cx)) x = num();
+      if (is(cx + 10)) y = num();
+      return new Point2D(x, y);
+    };
+    for (let k = 0; k < n; k++) {
+      while (i < codes.length && codes[i].code !== 92) { if (codes[i].code === 75 || codes[i].code === 98) return loops; i++; }
+      if (i >= codes.length) break;
+      const flag = parseInt(codes[i++].value) || 0;
+      const loop: Point2D[] = [];
+      if (flag & 2) {
+        let hasB = false, closed = false, cnt = 0;
+        while (i < codes.length && codes[i].code !== 10) {
+          const c = codes[i].code;
+          if (c === 72) hasB = parseInt(codes[i].value) !== 0;
+          else if (c === 73) closed = parseInt(codes[i].value) !== 0;
+          else if (c === 93) cnt = parseInt(codes[i].value) || 0;
+          else if (c === 97 || c === 92) break;
+          i++;
+        }
+        const pts: Point2D[] = [], bs: number[] = [];
+        for (let j = 0; j < cnt && is(10); j++) {
+          pts.push(pt(10));
+          bs.push(is(42) ? num() : 0);
+        }
+        appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
+      } else {
+        const ne = is(93) ? parseInt(codes[i++].value) || 0 : 0;
+        for (let j = 0; j < ne; j++) {
+          while (i < codes.length && codes[i].code !== 72 && codes[i].code !== 97) i++;
+          if (!is(72)) break;
+          const ty = parseInt(codes[i++].value) || 0;
+          if (ty === 1) {
+            const p = pt(10), q = pt(11);
+            appendEdge(loop, [p, q]);
+          } else if (ty === 2) {
+            const c = pt(10), r = is(40) ? num() : 0, sa = is(50) ? num() : 0, ea = is(51) ? num() : 360, ccw = is(73) ? num() !== 0 : true;
+            appendEdge(loop, arcEdgePoints(c.x, c.y, r, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
+          } else if (ty === 3) {
+            const c = pt(10), m = pt(11), ra = is(40) ? num() : 1, sa = is(50) ? num() : 0, ea = is(51) ? num() : 360, ccw = is(73) ? num() !== 0 : true;
+            appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
+          } else if (ty === 4) {
+            const deg = is(94) ? num() : 3;
+            while (i < codes.length && ![40, 10].includes(codes[i].code) && codes[i].code !== 97) i++;
+            const knots: number[] = [], ctrl: Point2D[] = [], ws: number[] = [], fit: Point2D[] = [];
+            while (is(40)) knots.push(num());
+            while (is(10)) { ctrl.push(pt(10)); if (is(42)) ws.push(num()); }
+            if (is(97)) { const c97 = i; const nf = parseInt(codes[i].value) || 0; if (i + 1 < codes.length && codes[i + 1].code === 11) { i++; for (let q = 0; q < nf && is(11); q++) fit.push(pt(11)); } else i = c97; }
+            if (is(12)) pt(12);
+            if (is(13)) pt(13);
+            appendEdge(loop, splineEdgePoints(deg, knots, ctrl, ws.length === ctrl.length ? ws : null) || (fit.length >= 2 ? fit : ctrl));
+          } else break;
+        }
+      }
+      if (loop.length) loops.push(loop);
+    }
+    return loops;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static handleEntity(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
+    const e = this.handleEntity0(type, codes);
+    if (e && !Array.isArray(e)) this.flipByCodes(e, codes);
+    return e;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static handleEntity0(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
     const p = this.extractProps(codes);
+    // 【追加 0.580】SOLID・TRACE・3DFACE・ATTRIB・MINSERT・LEADER・MLINE・IMAGE (DWG と揃えた)
+    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
+    if (type === "SOLID" || type === "TRACE") return new CadSolid(P(10), P(11), P(12), P(13), p);
+    if (type === "3DFACE") return DwgHelpers.faceEdges([10, 11, 12, 13].map(c => { const q = P(c); return [q.x, q.y, 0]; }), this.getNum(codes, 70, 0), p);
+    if (type === "ATTRIB" && (this.getNum(codes, 70, 0) & 1)) return null;
+    if (type === "INSERT" && this.getNum(codes, 70, 1) * this.getNum(codes, 71, 1) > 1) {
+      const n = Math.min(this.getNum(codes, 70, 1), 1024), m = Math.min(this.getNum(codes, 71, 1), 1024);
+      const dx = this.getNum(codes, 44, 0), dy = this.getNum(codes, 45, 0), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = P(10);
+      const out: CadEntity[] = [];
+      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+        const u = i * dx, v = j * dy;
+        out.push(this.flipByCodes(new CadInsert(this.getStr(codes, 2, ""), new Point2D(o.x + u * c - v * s, o.y + u * s + v * c), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p), codes));
+      }
+      return out;
+    }
+    if (type === "LEADER") {
+      const verts = [];
+      let x = 0;
+      for (const gc of codes) {
+        if (gc.code === 10) x = parseFloat(gc.value);
+        else if (gc.code === 20) verts.push(new CadPolyline.Vertex(new Point2D(x, parseFloat(gc.value)), 0));
+      }
+      return verts.length >= 2 ? new CadPolyline(verts, false, p) : null;
+    }
+    if (type === "MLINE") {
+      const nl = this.getNum(codes, 73, 0), closed = (this.getNum(codes, 71, 0) & 2) !== 0;
+      const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
+      for (let j = 0; j < nl; j++) lines.push([]);
+      let vx = 0, vy = 0, mx = 0, my = 0, li = -1, first = true, x = 0;
+      for (const gc of codes) {
+        if (gc.code === 11) x = parseFloat(gc.value);
+        else if (gc.code === 21) { vx = x; vy = parseFloat(gc.value); li = -1; }
+        else if (gc.code === 13) x = parseFloat(gc.value);
+        else if (gc.code === 23) { mx = x; my = parseFloat(gc.value); }
+        else if (gc.code === 74) { li++; first = true; }
+        else if (gc.code === 41 && first && li >= 0 && li < nl) {
+          const d = parseFloat(gc.value);
+          lines[li].push(new CadPolyline.Vertex(new Point2D(vx + mx * d, vy + my * d), 0));
+          first = false;
+        }
+      }
+      return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, p));
+    }
+    if (type === "IMAGE") {
+      const ins = P(10), u = P(11), v = P(12), size = P(13);
+      const name = (this._imageDefs && this._imageDefs.get(this.getStr(codes, 340, "").toUpperCase())) || "";
+      return DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
+    }
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
     if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);
     if (type === "POINT") return new CadPoint(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p);
-    if (type === "TEXT") {
+    if (type === "TEXT" || type === "ATTRIB") {
       const px = this.getNum(codes, 10, 0),
         py = this.getNum(codes, 20, 0);
       const ax = this.getNum(codes, 11, px),
         ay = this.getNum(codes, 21, py);
-      return new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, 73, 0), new Point2D(ax, ay), false, p);
+      return new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
     }
     if (type === "MTEXT") {
       let txt = "";
@@ -733,6 +836,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
       }
       if (cL.length) loops.push(cL);
+      // 【変更 0.580】辺の種類どおりに読めれば、そちらを使う (読めなければ上の拾い方のまま)
+      let paths: Point2D[][] | null = null;
+      try { paths = this.readHatchPaths(codes); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
+      if (paths && paths.length) { loops.length = 0; for (const l of paths) loops.push(l); }
       // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
       // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
       const hPat = this.getStr(codes, 2, "SOLID");

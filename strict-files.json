@@ -75,6 +75,8 @@
     "src/cad-engine/06-dwg-base.ts",
     "src/cad-engine/06-dwg-bits.ts",
     "src/cad-engine/06-dwg-helpers.ts",
+    "src/cad-engine/06-dwg-2000.ts",
+    "src/cad-engine/06-dwg-hatch.ts",
     "src/cad-engine/06-dwg-2004.ts",
     "src/cad-engine/06-dwg-2007.ts",
     "src/cad-engine/06-dwg-2010.ts",

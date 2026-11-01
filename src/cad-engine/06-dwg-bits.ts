@@ -10,6 +10,9 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   declare textDecoder: TextDecoder | null;
   declare _scratchBuf8: ArrayBuffer;
   declare _scratchView8: DataView<ArrayBuffer>;
+  declare preR2000: boolean;   // 【追加 0.580】R13・R14 は BT・BE を使わず、BD と 3BD で書く
+  declare lastRgb: number | null;   // 【追加 0.580】直前の readENC の実 RGB (無ければ null)
+  declare lastHasBook: boolean;     // 【追加 0.580】直前の readENC が色見本の参照を持つか (ハンドル部に 1 つ増える)
   // -------------------------------------------------------------------------------------------------
   constructor(data: Uint8Array, startBit = 0, endBit = data.length * 8) {
     this.data = data;
@@ -23,6 +26,9 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     // 一度も呼ばないオブジェクトが大半で、毎回の TextDecoder 生成が
     // 無駄になっていた。
     this.textDecoder = null;
+    this.preR2000 = false;
+    this.lastRgb = null;
+    this.lastHasBook = false;
     // 【性能改善 0.120】readRD()/readDD() は 8 バイトの一時 ArrayBuffer+DataView を
     // 読み取りのたびに新規確保していた。RD は座標・半径・角度など図面中の
     // ほぼ全ての実数値で使われ、DWG 1 件で数百万回呼ばれうるため、使い回せる
@@ -36,6 +42,10 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     try {
       this.textDecoder = new TextDecoder(cs);
     } catch (e) { ParseWarn.skip("DwgBitReader.setTextCharset", e); }
+  }
+  // 【追加 0.580】作ってある TextDecoder を渡す。0.579 までは setTextCharset がオブジェクト 1 件ごとに作り直していた
+  setDecoder(d: TextDecoder) {
+    this.textDecoder = d;
   }
   // -------------------------------------------------------------------------------------------------
   position() {
@@ -106,17 +116,16 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return code === 0 ? this.readRL() : code === 1 ? this.readUnsignedByte() : 0;
   }
   // -------------------------------------------------------------------------------------------------
-  /** BLL: bitlonglong (64 bits compressed, R24+). */
-  //    long readBLL() {
-  //        int length = read3B();
-  //        long result = 0;
-  //        int shift = 0;
-  //        for (int i = 0; i < length; i++) {
-  //            result |= ((long) readUnsignedByte()) << shift;
-  //            shift += 8;
-  //        }
-  //        return result;
-  //    }
+  /** BLL: bitlonglong (R2010 以降の図形の代理図形の大きさ)。【追加 0.580】 */
+  readBLL() {
+    const length = this.read3B();
+    let result = 0, mul = 1;
+    for (let i = 0; i < length; i++) {
+      result += this.readUnsignedByte() * mul;
+      mul *= 256;
+    }
+    return result;
+  }
   // -------------------------------------------------------------------------------------------------
   /** BD: bitdouble. */
   readBD() {
@@ -162,7 +171,12 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // ---- Raw types ----
   /** RC: raw char (8 bits, unsigned). */
   readUnsignedByte() {
-    return this.readBits(8);
+    // 【性能改善 0.580】1 ビットずつ読まない。実数・ハンドルのほとんどがここを通る
+    const p = this.bitPosition;
+    if (p < 0 || p + 8 > this.endBit) throw new FormatError("EOF");
+    const i = p >> 3, s = p & 7, d = this.data;
+    this.bitPosition = p + 8;
+    return s === 0 ? d[i] : ((d[i] << s) | (d[i + 1] >> (8 - s))) & 0xFF;
   }
   // -------------------------------------------------------------------------------------------------
   /** RS: raw short (16 bits, little-endian). */
@@ -225,11 +239,13 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // -------------------------------------------------------------------------------------------------
   /** BE: BitExtrusion. */
   readBE() {
+    if (this.preR2000) return this.read3BD();
     return this.readBit() ? [0, 0, 1] : this.read3BD();
   }
   // -------------------------------------------------------------------------------------------------
   /** BT: BitThickness. */
   readBT() {
+    if (this.preR2000) return this.readBD();
     return this.readBit() ? 0 : this.readBD();
   }
   // -------------------------------------------------------------------------------------------------
@@ -355,12 +371,16 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Color types ----
-  /** ENC: entity color (R2004+). Returns color index (0-256). */
+  /** ENC: entity color (R2004+). Returns color index (0-256).
+   * 【バグ修正 0.580】0x8000 は実 RGB (BL)、0x4000 は色見本の参照 (値はハンドル部)、0x2000 は透過 (BL) で、
+   * RGB が透過より先。0.579 までは 0x4000 で BL、0x8000 で 1 バイトを読んでいて、実 RGB を持つ図形の読み位置が
+   * ずれ、続く値が壊れて図形ごと落ちていた (colorwh.dwg の SOLID が 35,840 件すべて消えていた)。 */
   readENC() {
     const c = this.readBS();
-    if (c & 0x4000) this.readBL();
+    this.lastRgb = null;
+    this.lastHasBook = (c & 0x4000) !== 0;
+    if ((c & 0x8000) && !this.lastHasBook) this.lastRgb = this.readBL() & 0xFFFFFF;
     if (c & 0x2000) this.readBL();
-    if (c & 0x8000) this.readUnsignedByte();
     return c & 0x1FF;
   }
   // -------------------------------------------------------------------------------------------------

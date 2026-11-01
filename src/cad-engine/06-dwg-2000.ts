@@ -1,0 +1,161 @@
+// 【追加 0.580】DWG の R13 (AC1012)・R14 (AC1014)・R2000 (AC1015) の読み取り。
+// 器は単純で、ファイルの先頭の位置表から節の位置を引く (圧縮も暗号も無い)。オブジェクトの位置はファイルの先頭からの位置。
+// 図形の読み方は BaseDwgParser が版を見て切り替える。決まりは ODA の DWG 仕様書と、ezdwg (MIT) の CHANGELOG に書かれた失敗の型で確かめた。
+import { FormatError } from '../common/errors';
+import { CadBlock, ParseWarn, Point2D } from './00-model';
+import type { CadEntity } from './00-model';
+import { BaseDwgParser } from './06-dwg-base';
+import { DwgBitReader } from './06-dwg-bits';
+import { DwgHelpers } from './06-dwg-helpers';
+
+export class Dwg2000Parser extends BaseDwgParser {
+  declare data: Uint8Array<ArrayBuffer>;
+  declare objectMap: Map<any, any>;
+  declare layerCtrl: bigint;
+  declare psBlockHandles: bigint[];
+  declare psBlockKeyByHandle: Map<any, any>;
+  declare objectsData: Uint8Array<ArrayBuffer>;
+  // -------------------------------------------------------------------------------------------------
+  constructor(buffer: ArrayBuffer) {
+    super();
+    this.data = new Uint8Array(buffer);
+    this.objectMap = new Map();
+    this.blockCtrl = 0n;
+    this.layerCtrl = 0n;
+    this.psBlockHandles = [];
+    this.psBlockKeyByHandle = new Map();
+    this.objectsData = this.data;
+    this.ver = parseInt(String.fromCharCode(this.data[4], this.data[5]), 10);
+    this.isR2013 = false;
+  }
+  // -------------------------------------------------------------------------------------------------
+  parse() {
+    this.readFileHeader();
+    const blocks = this.parseBlocks();
+    const entities = this.parseModelSpaceEntities();
+    return DwgHelpers.finishDocument(entities, blocks,
+      this.parseLayoutInfos(this.psBlockKeyByHandle),
+      this.psBlockHandles, this.objectMap, this.parseLayers(), this.parseLineTypes());
+  }
+  // -------------------------------------------------------------------------------------------------
+  readFileHeader() {
+    const view = new DataView(this.data.buffer, this.data.byteOffset, this.data.byteLength);
+    if (this.data.length < 0x40) throw new FormatError("DWG のファイルの先頭が短すぎます");
+    this.textDecoder = new TextDecoder(DwgHelpers.getCharset(view.getInt16(0x13, true)));
+    const n = view.getInt32(0x15, true);
+    const sec = new Map<number, [number, number]>();
+    for (let i = 0; i < n && i < 16; i++) {
+      const p = 0x19 + i * 9;
+      if (p + 9 > this.data.length) break;
+      sec.set(this.data[p], [view.getUint32(p + 1, true), view.getUint32(p + 5, true)]);
+    }
+    const slice = (no: number) => {
+      const s = sec.get(no);
+      if (!s) return null;
+      const end = Math.min(s[0] + s[1], this.data.length);
+      return s[0] < end ? this.data.subarray(s[0], end) : null;
+    };
+    const handles = slice(2);
+    if (!handles) throw new FormatError("DWG のオブジェクトの表が見つかりません");
+    DwgHelpers.parseHandlesSection(handles, this.objectMap);
+    this.readClasses(slice(1));
+    this.scanObjectTypes();
+  }
+  // -------------------------------------------------------------------------------------------------
+  createObjReader(offset: number) {
+    if (!Number.isInteger(offset) || offset < 0) throw new FormatError("createObjReader: 無効なoffset(" + offset + ")");
+    const d = this.data;
+    let size = 0, shift = 0, word, pos = offset;
+    do {
+      word = d[pos] | (d[pos + 1] << 8);
+      pos += 2;
+      size |= (word & 0x7FFF) << shift;
+      shift += 15;
+    } while ((word & 0x8000) && shift < 45);
+    const r = new DwgBitReader(d, pos * 8, (pos + size) * 8);
+    if (this.textDecoder) r.setDecoder(this.textDecoder);
+    r.preR2000 = this.ver <= 14;
+    return r;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // BLOCK_HEADER を読む。中身は最初・最後の図形のハンドルと、図形ごとの「次」でたどる
+  readBlockHeader(h: bigint) {
+    const info = this.getObjectReaderAndType(this.objectMap.get(h));
+    if (info.type !== 49) return null;
+    const { numReactors, xDicMissing } = this._objHead(info);
+    const r = info.reader;
+    const name = r.readText();
+    r.readBit();   // 64 フラグ
+    r.readBS();    // 外部参照の番号
+    r.readBit();   // 外部参照に依存
+    r.readBit();   // 無名
+    r.readBit();   // 属性あり
+    const isXref = r.readBit(), overlaid = r.readBit();
+    if (this.ver >= 15) r.readBit();
+    const basePt = r.read3BD();
+    const hr = this.handleSectionReader(info);
+    hr.readHandle();   // 親
+    for (let i = 0; i < numReactors; i++) hr.readHandle();
+    if (!xDicMissing) hr.readHandle();
+    hr.readHandle();   // NULL
+    hr.readHandle();   // BLOCK
+    let first = 0n, last = 0n;
+    if (!isXref && !overlaid) {
+      first = DwgHelpers.resolveHandle(hr.readHandle(), h);
+      last = DwgHelpers.resolveHandle(hr.readHandle(), h);
+    }
+    return { name, basePt, first, last };
+  }
+  // -------------------------------------------------------------------------------------------------
+  readControlEntries() {
+    const info = this.getObjectReaderAndType(this.objectMap.get(this.blockCtrl));
+    const { numReactors, xDicMissing } = this._objHead(info);
+    const nEnt = info.reader.readBL();
+    const hr = this.handleSectionReader(info);
+    hr.readHandle();
+    for (let i = 0; i < numReactors; i++) hr.readHandle();
+    if (!xDicMissing) hr.readHandle();
+    const hdrs: bigint[] = [];
+    for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl));
+    const msH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
+    const psH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
+    return { hdrs, msH, psH };
+  }
+  // -------------------------------------------------------------------------------------------------
+  entitiesOf(first: bigint, last: bigint) {
+    const ents: CadEntity[] = [];
+    if (first && last) this.walkChain(first, last, h => BaseDwgParser.collectEntity(ents, this.parseEntity(h)));
+    return ents;
+  }
+  // -------------------------------------------------------------------------------------------------
+  parseBlocks() {
+    const blocks: Record<string, CadBlock> = {};
+    if (!this.blockCtrl) return blocks;
+    try {
+      const { hdrs, psH } = this.readControlEntries();
+      if (psH) this.psBlockHandles.push(psH);
+      DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
+      for (const h of hdrs) {
+        if (!this.objectMap.has(h)) continue;
+        let b = null;
+        try { b = this.readBlockHeader(h); } catch (e) { ParseWarn.skip("Dwg2000Parser.readBlockHeader", e); }
+        if (!b || /^\*model_space/i.test(b.name)) continue;
+        const bName = DwgHelpers.uniquifyAnonymousBlockName(b.name, h);
+        const bKey = DwgHelpers.uniqueBlockKey(blocks, bName);
+        blocks[bKey] = new CadBlock(bKey, new Point2D(b.basePt[0], b.basePt[1]), this.entitiesOf(b.first, b.last));
+        if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);
+      }
+    } catch (e) { ParseWarn.skip("Dwg2000Parser.parseBlocks", e); }
+    return blocks;
+  }
+  // -------------------------------------------------------------------------------------------------
+  parseModelSpaceEntities() {
+    if (!this.blockCtrl) return [];
+    try {
+      const { msH } = this.readControlEntries();
+      const b = this.readBlockHeader(msH);
+      if (b) return this.entitiesOf(b.first, b.last);
+    } catch (e) { ParseWarn.skip("Dwg2000Parser.parseModelSpaceEntities", e); }
+    return [];
+  }
+}

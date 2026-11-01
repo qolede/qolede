@@ -53,6 +53,7 @@ export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼
 export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の深さ
 export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
 export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
+export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形の中の件数 (ハッチの頂点・引出線の点など。0.580)
 
 // ---- TIFF ----
 export const TIFF_FILE_BYTES = 100 * MB;             // 開くファイルの大きさ

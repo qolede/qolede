@@ -58,6 +58,7 @@ describe('確保の前に弾くヘルパー', () => {
 // src に上限らしいリテラルが残っていないかを見る。残すものは下の表に理由と一緒に書く (上限でないもの・別の理由で動かさないもの)。
 // [ファイル (src からの位置), 行に含まれる文字 (省略でそのファイルの全部), 理由]
 const ALLOW: [string, string | null, string][] = [
+  ['cad-engine/06-dwg-hatch.ts', 'Math.abs(v) <= 1e8', '接線らしい実数の範囲 (形式の見分け)'],
   ['app/30-point-read.ts', '64 * 1024 + 375', 'LAS の先頭だけ読む長さ'],
   ['common/reader-context.ts', '(4 * 1024 * 1024)', '少しずつ読む 1 回の長さ'],
   ['app/30-point-read.ts', 'e57Read(file, pos, 4 * 1024 * 1024)', 'E57 を少しずつ読む 1 回の長さ'],

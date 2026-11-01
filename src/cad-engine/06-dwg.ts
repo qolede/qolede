@@ -1,6 +1,7 @@
 // 【変更 0.379】DWG の読み取り。読み取り部の本体 (DwgReader) だけをここに置き、ほかは 06-dwg-*.ts に分けた。
 // 前と同じ名前で使えるように、分けたものもここから export する。
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
+import { Dwg2000Parser } from './06-dwg-2000';
 import { Dwg2004Parser } from './06-dwg-2004';
 import { Dwg2007Parser } from './06-dwg-2007';
 import { Dwg2010Parser } from './06-dwg-2010';
@@ -13,8 +14,7 @@ import { Dwg2010Parser } from './06-dwg-2010';
  * AutoCAD 2007-2009 (AC1021) via {@link Dwg2007Parser}, and
  * AutoCAD 2010-2025 (AC1024/AC1027/AC1032) via {@link Dwg2010Parser}.
  * <p>
- * AutoCAD 2000-2002 (AC1015) and R14 (AC1014) are not yet supported as DWG;
- * use DXF format instead.
+ * R13 (AC1012), R14 (AC1014) and AutoCAD 2000-2002 (AC1015) via {@link Dwg2000Parser} (0.580).
  * <p>
  * Supported entity types: LINE, CIRCLE, ARC, LWPOLYLINE, TEXT, MTEXT,
  * INSERT, POINT, SOLID, DIMENSION, ELLIPSE, SPLINE.
@@ -27,6 +27,8 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     const u8 = new Uint8Array(buffer, 0, 6);
     let vStr = "";
     for (let i = 0; i < 6; i++) vStr += String.fromCharCode(u8[i]);
+    // 【追加 0.580】R13・R14・R2000
+    if (vStr === "AC1012" || vStr === "AC1014" || vStr === "AC1015") return new Dwg2000Parser(buffer).parse();
     if (vStr === "AC1018") return new Dwg2004Parser(buffer).parse();
     if (vStr === "AC1021") return new Dwg2007Parser(buffer).parse();
     if (vStr === "AC1024" || vStr === "AC1027" || vStr === "AC1032") return new Dwg2010Parser(buffer).parse();
@@ -34,13 +36,12 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     // メッセージを出す。以前は "Unsupported DWG version: AC1014" とだけ出て、
     // 「壊れたファイル」なのか「対応していないだけ」なのか判別できなかった。
     const VER_NAMES: Record<string, string> = {
-      "AC1006": "R10", "AC1009": "R11/R12", "AC1012": "R13",
-      "AC1014": "R14 (AutoCAD Release 14)", "AC1015": "AutoCAD 2000/2000i/2002"
+      "AC1006": "R10", "AC1009": "R11/R12"
     };
     const known = VER_NAMES[vStr];
     throw new UserError(
       "このDWGは未対応のバージョンです: " + vStr + (known ? " = " + known : "") +
-      "。対応しているのは AutoCAD 2004以降 (AC1018 / AC1021 / AC1024 / AC1027 / AC1032) です。" +
+      "。対応しているのは R13 以降 (AC1012 / AC1014 / AC1015 / AC1018 / AC1021 / AC1024 / AC1027 / AC1032) です。" +
       "DXF または SXF(P21/SFC)に変換してからご覧ください" +
       "(電子納品要領ではCAD製図データはSXFが標準です)。"
     );
@@ -49,6 +50,7 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
 export * from './06-dwg-base';
 export * from './06-dwg-bits';
 export * from './06-dwg-helpers';
+export * from './06-dwg-2000';
 export * from './06-dwg-2004';
 export * from './06-dwg-2007';
 export * from './06-dwg-2010';

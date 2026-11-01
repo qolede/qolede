@@ -1,5 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { AciColorTable, CadBlock, CadColor, CadDocument, CadLayer, CadViewport, EntityProperties, PaperLayout } from './00-model';
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import type { Bounds2D, CadEntity } from './00-model';
 import type { DwgHandleRef, DwgLayoutInfo } from './06-dwg-base';
@@ -205,16 +205,140 @@ export class DwgHelpers {
     if (lw === 29 || lw === -1) return EntityProperties.LW_BY_LAYER;
     if (lw === 30 || lw === -2) return EntityProperties.LW_BY_BLOCK;
     if (lw === 31 || lw === -3) return EntityProperties.LW_DEFAULT;
-    if (lw < 0) return EntityProperties.LW_BY_LAYER;
+    // 【修正 0.580】24〜28 は表に無い。0.579 は 0.25 mm にしていたが、見本では同じ図形の DXF が ByLayer (building.dwg は線の 8 割が 28)
+    if (lw < 0 || (lw >= 24 && lw <= 28)) return EntityProperties.LW_BY_LAYER;
     return m[lw] !== undefined ? m[lw] : 0.25;
   }
   // -------------------------------------------------------------------------------------------------
   // 【0.319】ビューポート (CadViewport) も図形と同じ列に入れて返す (用紙空間のブロックの中身。finishDocument で振り分ける)
-  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number) {
+  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number, rgb: number | null = null) {
     const lwMm = this.dwgLineWeightToMm(lineweight);
     // 【v0.90】DWG も ACI 番号のまま保持する (256=ByLayer / 0=ByBlock)
-    (entity as CadEntity)._props = EntityProperties.of(handle.toString(16), layerName, CadColor.byIndex(colorIndex), lineTypeName, lwMm);
+    // 【追加 0.580】実 RGB を持つ図形はその色で描く
+    const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : CadColor.byIndex(colorIndex);
+    (entity as CadEntity)._props = EntityProperties.of(handle.toString(16), layerName, color, lineTypeName, lwMm);
     return entity as CadEntity;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】押し出しが (0,0,-1) の図形は、その座標系の X が図面の X と逆を向く。鏡に映した部品に多い。
+  // 0.579 までは押し出しを読み捨てていて、鏡に映した円・円弧・折れ線・ブロックが反対側に描かれた。斜めの押し出しは今までどおり無視する
+  static flipOcs(e: CadEntity, ex: number[] | null | undefined) {
+    if (!ex || !(ex[2] < 0) || Math.abs(ex[0]) > 1e-6 || Math.abs(ex[1]) > 1e-6) return;
+    const fx = (p: Point2D) => new Point2D(-p.x, p.y);
+    if (e instanceof CadArc) {
+      const sa = e.sa, ea = e.ea;
+      e.centerPt = fx(e.centerPt); e.sa = 180 - ea; e.ea = 180 - sa;
+    } else if (e instanceof CadCircle) e.centerPt = fx(e.centerPt);
+    else if (e instanceof CadPolyline) e.verticesArr = e.verticesArr.map(v => new CadPolyline.Vertex(fx(v.point), -v.bulge));
+    else if (e instanceof CadSolid) { e.p1 = fx(e.p1); e.p2 = fx(e.p2); e.p3 = fx(e.p3); e.p4 = fx(e.p4); }
+    else if (e instanceof CadInsert) { e.pos = fx(e.pos); e.sx = -e.sx; e.rot = -e.rot; }
+    else if (e instanceof CadText) { DwgHelpers.flipText(e); }
+    else if (e instanceof CadHatch) e.boundariesArr = e.boundariesArr.map(l => l.map(fx));
+  }
+  static flipText(e: CadText) {
+    const a: any = e;
+    if (a.pos) a.pos = new Point2D(-a.pos.x, a.pos.y);
+    if (a.align) a.align = new Point2D(-a.align.x, a.align.y);
+    if (typeof a.rot === 'number') a.rot = 180 - a.rot;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
+  static faceEdges(p: number[][], inv: number, props: EntityProperties) {
+    const pts = p.map(q => new Point2D(q[0], q[1]));
+    const same = pts[2].x === pts[3].x && pts[2].y === pts[3].y;
+    const list = same ? pts.slice(0, 3) : pts;
+    const V = CadPolyline.Vertex;
+    if (!(inv & 15)) return [new CadPolyline(list.map(q => new V(q, 0)), true, props)];
+    const out: CadPolyline[] = [];
+    for (let i = 0; i < list.length; i++) {
+      if (inv & (1 << i)) continue;
+      out.push(new CadPolyline([new V(list[i], 0), new V(list[(i + 1) % list.length], 0)], false, props));
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】外部の画像 (IMAGE) は図面の中に本体が無いので、枠とファイル名を描く
+  static imageOutline(ins: number[], u: number[], v: number[], size: number[], name: string, props: EntityProperties): CadEntity[] {
+    const P = (a: number, b: number) => new Point2D(ins[0] + u[0] * a + v[0] * b, ins[1] + u[1] * a + v[1] * b);
+    const w = size[0], h = size[1], V = CadPolyline.Vertex;
+    const out: CadEntity[] = [new CadPolyline([new V(P(0, 0), 0), new V(P(w, 0), 0), new V(P(w, h), 0), new V(P(0, h), 0)], true, props)];
+    const base = name ? String(name).split(/[\\/]/).pop() : '';
+    if (base) {
+      const ch = Math.hypot(v[0], v[1]) * h * 0.04;
+      if (ch > 0) out.push(new CadText(P(w * 0.02, h * 0.04), ch, '[画像] ' + base, Math.atan2(u[1], u[0]) * 180 / Math.PI, 1, "", 0, 0, P(w * 0.02, h * 0.04), props));
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】3D メッシュを面や格子の輪郭に展開する (0.106 で DxfReader に足したものをここへ移し、DWG も使う)。
+  // メッシュでなければ null を返す。
+  //   polyFlags bit 6 (64) … ポリフェイスメッシュ
+  //   polyFlags bit 4 (16) … M×N の多角形メッシュ (71=M, 72=N)
+  static buildMeshEntities(vrecs: { x: number; y: number; b: number; flags: number; idx: number[] }[], polyFlags: number, polyM: number, polyN: number, props: EntityProperties) {
+    if (!vrecs || vrecs.length === 0) return null;
+    const isPolyface = (polyFlags & 64) !== 0;
+    const isMesh = (polyFlags & 16) !== 0;
+    if (!isPolyface && !isMesh) return null;
+    const out = [];
+    if (isPolyface) {
+      // 座標を持つ頂点(70 に 64 のビット)と、面の定義(64 が無い)を分ける
+      const pts = [];
+      const faces = [];
+      for (const v of vrecs) {
+        if ((v.flags & 64) !== 0) pts.push(new Point2D(v.x, v.y));
+        else if ((v.flags & 128) !== 0 && v.idx.length) faces.push(v.idx);
+      }
+      if (pts.length === 0) return null;
+      if (faces.length === 0) {
+        // 面の定義が無ければ頂点だけの折れ線として扱う
+        return null;
+      }
+      for (const f of faces) {
+        const loop = [];
+        for (const raw of f) {
+          const i = Math.abs(raw);
+          if (i >= 1 && i <= pts.length) {
+            const p = pts[i - 1];
+            const last = loop.length ? loop[loop.length - 1].point : null;
+            if (!last || last.x !== p.x || last.y !== p.y) loop.push(new CadPolyline.Vertex(p, 0));
+          }
+        }
+        if (loop.length >= 2) out.push(new CadPolyline(loop, loop.length >= 3, props));
+      }
+      return out.length ? out : null;
+    }
+    // M×N の多角形メッシュ。行と列の線を引く。
+    const m = polyM,
+      n = polyN;
+    const pts = vrecs.filter(v => (v.flags & 128) === 0 || (v.flags & 64) !== 0)
+      .map(v => new Point2D(v.x, v.y));
+    if (m < 2 || n < 2 || pts.length < m * n) return null;
+    for (let i = 0; i < m; i++) {
+      const row = [];
+      for (let j = 0; j < n; j++) row.push(new CadPolyline.Vertex(pts[i * n + j], 0));
+      if (row.length >= 2) out.push(new CadPolyline(row, false, props));
+    }
+    for (let j = 0; j < n; j++) {
+      const col = [];
+      for (let i = 0; i < m; i++) col.push(new CadPolyline.Vertex(pts[i * n + j], 0));
+      if (col.length >= 2) out.push(new CadPolyline(col, false, props));
+    }
+    return out.length ? out : null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】文字列のストリームの範囲を、データの終わりの印から出す (AcDb:Classes で使う。オブジェクトと同じ決まり)
+  static stringStreamRange(data: Uint8Array, start: number, end: number): [number, number] | null {
+    const fb = end - 1;
+    if (fb < start || ((data[fb >> 3] >> (7 - (fb & 7))) & 1) !== 1) return null;
+    const rd = (p: number) => {
+      let v = 0;
+      for (let i = 0; i < 16; i++) { const q = p + i; v = (v * 2) + ((data[q >> 3] >> (7 - (q & 7))) & 1); }
+      return ((v >> 8) & 0xFF) | ((v & 0xFF) << 8);
+    };
+    let size = rd(fb - 16), info = 17;
+    if (size & 0x8000) { size = (size & 0x7FFF) | (rd(fb - 32) << 15); info += 16; }
+    const e = end - info, st = e - size;
+    return st >= start && st < e ? [st, e] : null;
   }
   // -------------------------------------------------------------------------------------------------
   static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
@@ -280,7 +404,7 @@ export class DwgHelpers {
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>) {
+  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}) {
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
     const expanded = [...entities];
@@ -427,6 +551,7 @@ export class DwgHelpers {
     for (const pl of paperLayouts) {
       for (const e of pl.entities()) regLayer(e);
     }
-    return new CadDocument({}, layerTable, blocks, expanded, paperLayouts, {});
+    // 【変更 0.580】線種の表を渡す (0.579 は空で、DWG の破線がすべて実線になっていた)
+    return new CadDocument({}, layerTable, blocks, expanded, paperLayouts, lineTypes);
   }
 }

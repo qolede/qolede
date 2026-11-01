@@ -1,6 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { CadBlock, CadDimension, CadInsert, ParseWarn, Point2D } from './00-model';
+import { CadBlock, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
 import { DwgBitReader } from './06-dwg-bits';
@@ -56,6 +56,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // parseBlocks() が埋め、parseLayoutInfos() が引く。
     this.psBlockKeyByHandle = new Map();
     this.objectsData = null!;
+    this.ver = 21;
   }
   // -------------------------------------------------------------------------------------------------
   parse() {
@@ -66,7 +67,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // LAYOUT から読んだシート名・タブ順をここで渡す。
     return DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers());
+      this.psBlockHandles, this.objectMap, this.parseLayers(), this.parseLineTypes());
   }
   // -------------------------------------------------------------------------------------------------
   // ==== R2007 Container Format ====
@@ -273,6 +274,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     const sb = new DataView(secMapData.buffer, secMapData.byteOffset, secMapData.byteLength);
     let p = 0;
     let headerData = null; // 【重大バグ修正】ループ外のif(headerData)で参照するため、ここで宣言する
+    let classData = null;
     while (p + 64 <= sb.byteLength) {
       const nLen = sb.getBigInt64(p + 32, true),
         pCnt = sb.getBigInt64(p + 56, true);
@@ -296,6 +298,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       if (sName === "AcDb:AcDbObjects") this.objectsData = this.readDataSection(pages);
       else if (sName === "AcDb:Handles") DwgHelpers.parseHandlesSection(this.readDataSection(pages), this.objectMap);
       else if (sName === "AcDb:Header") headerData = this.readDataSection(pages);
+      else if (sName === "AcDb:Classes") classData = this.readDataSection(pages);
     }
     // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
     // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
@@ -309,15 +312,11 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       if (sPos < 0) sPos = 0;
       else sPos += 16;
     }
-    for (const [h, off] of this.objectMap.entries()) {
-      try {
-        const ctx = this.createObjCtx(off);
-        if (ctx.type === 48) this.blockCtrl = h;
-        // 【v0.91】LAYER_CONTROL(型 50)を探していなかったため、
-        // R2007/R2010 では parseLayers() が起動すらできなかった。
-        else if (ctx.type === 50) this.layerCtrl = h;
-      } catch (e) { ParseWarn.skip("Dwg2007Parser.readFileHeader", e); }
-    }
+    this.maintRelease = this.data[0x0B];
+    this.readClasses(classData);
+    // 【v0.91】LAYER_CONTROL(型 50)を探していなかったため、
+    // R2007/R2010 では parseLayers() が起動すらできなかった。
+    this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
   readSystemPage(sComp: number | bigint, sUncomp: number | bigint, repeat: number | bigint, fileOff: number) {
@@ -504,10 +503,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         bCtx.reader.readHandle();
         const oHdrs = [];
         for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(bCtx.reader.readHandle(), h));
-        const ents = [];
+        const ents: CadEntity[] = [];
         for (const eh of oHdrs) {
-          const ent = this.parseEntity(eh);
-          if (ent) ents.push(ent);
+          BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
         }
         // 【変更 0.133】同名の *Paper_Space が複数あるので、入れる直前に
         // キーを一意化する (ふつうのブロックは従来どおり後勝ちの上書き)。
@@ -570,85 +568,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const oHdrs = [];
       for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(bCtx.reader.readHandle(), msH));
       for (const eh of oHdrs) {
-        const ent = this.parseEntity(eh);
-        if (ent) ents.push(ent);
+        BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
       }
     } catch (e) { ParseWarn.skip("Dwg2007Parser.parseModelSpaceEntities", e); }
     return ents;
-  }
-  // -------------------------------------------------------------------------------------------------
-  parseEntity(h: bigint) {
-    if (!this.objectMap.has(h)) return null;
-    try {
-      const ctx = this.createObjCtx(this.objectMap.get(h));
-      const r = ctx.reader;
-      // 2007固有のエンティティヘッダ読み込み
-      const selfH = DwgHelpers.resolveHandle(r.readHandle(), 0n);
-      let eed = r.readBS();
-      while (eed > 0) {
-        r.readHandle();
-        r.skip(eed * 8);
-        eed = r.readBS();
-      }
-      if (r.readBit()) {
-        const gSize = r.readRL();
-        r.skip(gSize * 8);
-      }
-      const mode = r.readBB(),
-        reac = r.readBL(),
-        xD = r.readBit(),
-        col = r.readENC();
-      r.readBD();
-      const ltF = r.readBB(),
-        plF = r.readBB();
-      const matF = r.readBB();
-      const shF = r.readUnsignedByte();
-      r.readBS();
-      const lw = r.readUnsignedByte();
-      // 共通の図形解析ロジックへ委譲(2007では文字列読み取りにctx.stringReaderを渡す)
-      let entity = this.parseEntityCommon(r, ctx.type, selfH, col, lw, ctx.stringReader, false);
-      if (!entity) return null;
-      // 【機能追加】ハンドルストリーム(ctx.start+ctx.ds)にジャンプし、レイヤー名・
-      // 線種名を正しく解決する(以前はこの部分が欠落していた)
-      r.positionSet(ctx.start + ctx.ds);
-      const hasOwner = (mode === 0);
-      if (hasOwner) r.readHandle();
-      for (let i = 0; i < reac; i++) r.readHandle();
-      if (!xD) r.readHandle();
-      const layerHandle = DwgHelpers.resolveHandle(r.readHandle(), selfH);
-      const layerName = this.resolveLayerName(layerHandle);
-      let lineTypeName = "";
-      if (ltF === 3) {
-        const ltHandle = DwgHelpers.resolveHandle(r.readHandle(), selfH);
-        lineTypeName = this.resolveLineTypeName(ltHandle);
-      }
-      if (plF === 3) r.readHandle();
-      if (matF === 3) r.readHandle(); // R2007+: マテリアルハンドル
-      if (shF === 3) r.readHandle(); // R2007+: シャドウハンドル
-      entity = DwgHelpers.setEntityProps(entity, selfH, layerName, col, lineTypeName, lw);
-      // CadInsert/CadDimensionのブロック名解決(Dwg2004Parserと同様のロジック)
-      if (entity instanceof CadInsert && ctx.type === 7) {
-        if (this.insertHasAttribs) {
-          for (let i = 0; i < (this.insertOwnedObjectCount || 0); i++) r.readHandle();
-          r.readHandle(); // SEQENDハンドル
-        }
-        const blockHeaderHandle = DwgHelpers.resolveHandle(r.readHandle(), selfH);
-        const blockName = this.readBlockHeaderName(blockHeaderHandle);
-        if (blockName) {
-          entity = new CadInsert(blockName, entity.insertionPoint(), entity.xScale(), entity.yScale(), entity.rotation(), entity.properties());
-        }
-      }
-      if (entity instanceof CadDimension && ctx.type >= 20 && ctx.type <= 26) {
-        r.readHandle(); // DIMSTYLEハンドル(スキップ)
-        const blockHeaderHandle = DwgHelpers.resolveHandle(r.readHandle(), selfH);
-        const blockName = this.readBlockHeaderName(blockHeaderHandle);
-        if (blockName) {
-          entity = new CadDimension(blockName, entity.definitionPoint(), entity.textMidpoint(), entity.featurePoint1(), entity.featurePoint2(), entity.dimensionType(), entity.dimensionText(), entity.actualMeasurement(), entity.dimRotation(), entity.properties(), entity.txtH, entity.txtRot);
-        }
-      }
-      return entity;
-    } catch (e) {
-      return null;
-    }
   }
 }

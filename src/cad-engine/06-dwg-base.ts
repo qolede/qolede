@@ -1,15 +1,32 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { DWG_ITEM_COUNT, DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './00-model';
+import type { CadEntity } from './00-model';
 import { DwgBitReader } from './06-dwg-bits';
+import { readDwgHatch } from './06-dwg-hatch';
 import { DwgHelpers } from './06-dwg-helpers';
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
 export interface DwgObjInfo {
   reader: DwgBitReader; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
-  stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number;
+  stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number; selfH?: bigint;
 }
+/** 【追加 0.580】図形の共通の見出しを読んだ結果 (版の違いは _openEntity の中で吸収する) */
+export interface DwgEntityHead {
+  info: DwgObjInfo; r: DwgBitReader; sr: DwgBitReader | null; type: number; selfH: bigint;
+  mode: number; reac: number; xDicMissing: boolean; col: number; rgb: number | null; hasBook: boolean;
+  ltF: number; plF: number; matF: number; shF: number; vis: number; lw: number; noLinks: boolean; byLayerLt: boolean;
+}
+/** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
+interface DwgPending {
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image';
+  hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number;
+  cols?: number; rows?: number; dx?: number; dy?: number;
+  ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
+}
+/** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002 };
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -26,6 +43,15 @@ export class BaseDwgParser {
   declare _layerNameCache: any;
   declare _lineTypeNameCache: any;
   declare _blockHeaderNameCache: any;
+  declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
+  declare classMap: Map<number, number> | undefined;   // 【追加 0.580】クラス番号 → 内部の番号
+  declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
+  declare _pend: DwgPending | null;
+  declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
+  declare layoutHandles: bigint[];   // 【追加 0.580】
+  declare blockCtrl: bigint;
+  declare maintRelease: number;      // 【追加 0.580】ファイルの先頭の保守版の番号 (AcDb:Classes の並びに影響する)
+  declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】バージョンごとに異なるオブジェクト読み取り手段を統一する
   // 共通ヘルパー。Dwg2004Parserのthis.createObjReader(offset)はDwgBitReaderを
@@ -41,7 +67,7 @@ export class BaseDwgParser {
       const start0 = r.position();
       return {
         reader: r,
-        type: r.readBS(),
+        type: this._canonType(r.readBS()),
         dsAlreadyConsumed: false,
         selfHandleAndEedConsumed: false,
         stringReader: null,
@@ -60,7 +86,7 @@ export class BaseDwgParser {
     const isR2010 = this.constructor.name === 'Dwg2010Parser';
     return {
       reader: ctx.reader,
-      type: ctx.type,
+      type: this._canonType(ctx.type),
       dsAlreadyConsumed: true,
       selfHandleAndEedConsumed: isR2010,
       stringReader: ctx.stringReader,
@@ -69,8 +95,36 @@ export class BaseDwgParser {
       // 移動して読む。両者の違いをここで吸収する。
       handleReader: ctx.handleReader || null,
       start: ctx.start,
-      ds: ctx.ds
+      ds: ctx.ds,
+      selfH: ctx.selfH
     };
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】クラス番号の図形を、固定の番号と同じ読み方に寄せる。R2000 までの LWPOLYLINE・HATCH はクラス番号で書かれる
+  _canonType(t: number) {
+    if (t < 500 || !this.classMap) return t;
+    const c = this.classMap.get(t);
+    return c === undefined ? t : c;
+  }
+  // 【追加 0.580】表のオブジェクトの共通の見出し (0.579 までは同じ処理が 6 か所にあった)。
+  // R13・R14 は自己ハンドルの後に大きさ (RL) があり、R2004 より前は外部辞書の有無のビットが無い (いつも持つ)
+  _objHead(info: DwgObjInfo) {
+    const r = info.reader;
+    if (!info.dsAlreadyConsumed && this.ver >= 15) info.ds = r.readRL();
+    if (!info.selfHandleAndEedConsumed) {
+      r.readHandle();
+      let eed = r.readBS();
+      while (eed > 0) {
+        r.readHandle();
+        r.skip(eed * 8);
+        eed = r.readBS();
+      }
+    }
+    if (this.ver <= 14) info.ds = r.readRL();
+    const numReactors = r.readBL();
+    const xDicMissing = this.ver >= 18 ? r.readBit() : false;
+    if (this.ver >= 27) r.readBit();   // has_ds_data
+    return { numReactors, xDicMissing };
   }
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】名前文字列を読む共通ヘルパー。R2004以前はT型(本体リーダーから
@@ -98,26 +152,10 @@ export class BaseDwgParser {
     if (this._layerNameCache.has(handle)) return this._layerNameCache.get(handle);
     let result = "0";
     try {
-      const {
-        reader: r,
-        type,
-        dsAlreadyConsumed,
-        selfHandleAndEedConsumed,
-        stringReader
-      } = this.getObjectReaderAndType(this.objectMap.get(handle));
+      const info = this.getObjectReaderAndType(this.objectMap.get(handle));
+      const { reader: r, type, stringReader } = info;
       if (type === 51) { // LAYERオブジェクトである場合のみ
-        if (!dsAlreadyConsumed) r.readRL(); // dataSizeBits(2004のみ未読のため読む)
-        if (!selfHandleAndEedConsumed) {
-          r.readHandle(); // self handle
-          let eed = r.readBS();
-          while (eed > 0) {
-            r.readHandle();
-            r.skip(eed * 8);
-            eed = r.readBS();
-          }
-        }
-        r.readBL(); // numReactors
-        r.readBit(); // xDicMissing
+        this._objHead(info);
         const name = this.readNameString(r, stringReader);
         result = name || "0";
       }
@@ -144,27 +182,7 @@ export class BaseDwgParser {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(ctrl));
         const r = info.reader;
-        // 【v0.91】R2004 は ds をここで初めて読む。handleSectionReader() が
-        // start+ds へジャンプできるよう info 側にも書き戻す。
-        if (!info.dsAlreadyConsumed) info.ds = r.readRL();
-        if (!info.selfHandleAndEedConsumed) {
-          r.readHandle();
-          let eed = r.readBS();
-          while (eed > 0) {
-            r.readHandle();
-            r.skip(eed * 8);
-            eed = r.readBS();
-          }
-        }
-        const numReactors = r.readBL();
-        const xDicMissing = r.readBit();
-        // 【v0.91 重大バグ修正】R2013+(AC1027/AC1032)は非エンティティ共通
-        // データに has_ds_data ビットが 1 個増える。これを読み飛ばさないと
-        // 以降のビット位置が 1 ビットずれ、numEntries が壊れた巨大値になり
-        // レイヤー解析が丸ごと失敗していた(実データ: arc_2013.dwg・
-        // polyline2d_line_2013.dwg で確認)。同じ処理が parseBlocks() 側には
-        // 既にあり、レイヤー側だけ抜けていた。
-        if (this.isR2013) r.readBit();
+        const { numReactors, xDicMissing } = this._objHead(info);
         const numEntries = r.readBL();
         const hr = this.handleSectionReader(info);
         hr.readHandle(); // parent
@@ -211,11 +229,9 @@ export class BaseDwgParser {
     const res = new Map<string, DwgLayoutInfo>();
     if (!psBlockKeyByHandle || psBlockKeyByHandle.size === 0) return res;
     if (!this.objectMap || !this.objectsData) return res;
-    for (const [h, off] of this.objectMap.entries()) {
-      if (off < 0 || off >= this.objectsData.length) continue;
-      // 型を見るだけの走査。ここで転ぶオブジェクトは図面の中身とは
-      // 関係がない (ハンドル表に載っているだけの壊れた位置など) ので、
-      // 利用者向けの「読み飛ばし件数」には数えない。
+    // 【変更 0.580】LAYOUT の一覧は scanObjectTypes が作ってある (全オブジェクトをもう 1 度開かない)
+    for (const h of this.layoutHandles || []) {
+      const off = this.objectMap.get(h);
       let info;
       try {
         info = this.getObjectReaderAndType(off);
@@ -224,19 +240,7 @@ export class BaseDwgParser {
       try {
         const r = info.reader,
           S = info.stringReader;
-        if (!info.dsAlreadyConsumed) info.ds = r.readRL();
-        if (!info.selfHandleAndEedConsumed) {
-          r.readHandle(); // self handle
-          let eed = r.readBS();
-          while (eed > 0) {
-            r.readHandle();
-            r.skip(eed * 8);
-            eed = r.readBS();
-          }
-        }
-        const numReactors = r.readBL();
-        const xDicMissing = r.readBit();
-        if (this.isR2013) r.readBit(); // has_ds_data (R2013+)
+        const { numReactors, xDicMissing } = this._objHead(info);
         // R2007 以降は文字列が別ストリームなので本体側では読まない
         const T = () => {
           if (!S) r.readText();
@@ -268,9 +272,11 @@ export class BaseDwgParser {
         r.readBD(); // 尺度 (147)
         r.readBD();
         r.readBD(); // 用紙イメージ原点 (148,149)
-        r.readBS();
-        r.readBS();
-        r.readBS(); // シェード出力 (76,77,78)
+        if (this.ver >= 18) {   // 【変更 0.580】シェード出力は R2004 から
+          r.readBS();
+          r.readBS();
+          r.readBS(); // シェード出力 (76,77,78)
+        }
         // --- AcDbLayout ---
         let name;
         if (S) {
@@ -339,32 +345,42 @@ export class BaseDwgParser {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
       if (info.type !== 51) return null; // LAYER 以外は無視する
       const r = info.reader;
-      if (!info.dsAlreadyConsumed) info.ds = r.readRL(); // 【v0.91】上記と同じ
-      if (!info.selfHandleAndEedConsumed) {
-        r.readHandle();
-        let eed = r.readBS();
-        while (eed > 0) {
-          r.readHandle();
-          r.skip(eed * 8);
-          eed = r.readBS();
-        }
-      }
-      const numReactors = r.readBL();
-      const xDicMissing = r.readBit();
-      if (this.isR2013) r.readBit(); // 【v0.91】has_ds_data(上記と同じ)
+      const { numReactors, xDicMissing } = this._objHead(info);
       const entryName = this.readNameString(r, info.stringReader);
       if (!entryName) return null;
       r.readBit(); // 64bit フラグ
       // R2004 以前のみ xrefindex_plus1(BS)が存在する。R2007 以降は無い。
       if (!info.dsAlreadyConsumed) r.readBS();
       r.readBit(); // xDep
-      const flag0 = r.readBS();
-      const frozen = (flag0 & 1) !== 0;
-      const on = (flag0 & 2) === 0; // bit1 が立っていると OFF
-      const plotflag = (flag0 & 16) !== 0;
-      const linewt = (flag0 >> 5) & 0x1F;
-      r.readBS(); // 未使用(テストファイルでは常に 0)
-      let colorIndex = Math.abs(r.readCMC());
+      // 【追加 0.580】R13・R14 は 4 つのビットで持ち、線幅と印刷の有無が無い
+      let frozen, on, plotflag = true, linewt = 29;
+      if (this.ver <= 14) {
+        frozen = r.readBit();
+        on = !r.readBit();   // 立っていると OFF (R14 の見本の DXF と比べて確かめた)
+        r.readBit();
+        r.readBit();
+      } else {
+        const flag0 = r.readBS();
+        frozen = (flag0 & 1) !== 0;
+        on = (flag0 & 2) === 0; // bit1 が立っていると OFF
+        plotflag = (flag0 & 16) !== 0;
+        linewt = (flag0 >> 5) & 0x1F;
+      }
+      // 色。【変更 0.580】R2004 以降の CMC は、番号 BS (いつも 0)・値 BL (上の 1 バイトが種類)・RC。
+      // 0.579 は BS を 2 つ読んで値の下 2 バイトを番号として使っていたので、実 RGB の画層の色が別の色になった。
+      // R2000 までは番号の BS だけで、負の番号は非表示の印
+      let layerColor: CadColor | null = null;
+      let colorIndex;
+      if (this.ver >= 18) {
+        r.readBS();
+        const cv = r.readBL();
+        colorIndex = cv & 0xFF;
+        if (((cv >>> 24) & 0xFF) === 0xC2) layerColor = new CadColor(CadColor.RGB, (cv >> 16) & 255, (cv >> 8) & 255, cv & 255);
+      } else {
+        const raw = r.readCMC();
+        if (raw < 0) on = false;
+        colorIndex = Math.abs(raw);
+      }
       if (colorIndex === 0) colorIndex = 7;
       const upper = entryName.toUpperCase();
       // DEFPOINTS は AutoCAD の慣例で「表示はするが印刷しない」レイヤー
@@ -389,7 +405,7 @@ export class BaseDwgParser {
           }
         }
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLayerObject", e); }
-      return new CadLayer(entryName, CadColor.byIndex(colorIndex),
+      return new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
         on && !frozen, plottable, layerLineType, lwMm);
     } catch (e) {
       return null;
@@ -405,26 +421,10 @@ export class BaseDwgParser {
     if (this._lineTypeNameCache.has(handle)) return this._lineTypeNameCache.get(handle);
     let result = "";
     try {
-      const {
-        reader: r,
-        type,
-        dsAlreadyConsumed,
-        selfHandleAndEedConsumed,
-        stringReader
-      } = this.getObjectReaderAndType(this.objectMap.get(handle));
-      if (type === 52) { // LTYPEオブジェクトである場合のみ
-        if (!dsAlreadyConsumed) r.readRL();
-        if (!selfHandleAndEedConsumed) {
-          r.readHandle();
-          let eed = r.readBS();
-          while (eed > 0) {
-            r.readHandle();
-            r.skip(eed * 8);
-            eed = r.readBS();
-          }
-        }
-        r.readBL();
-        r.readBit();
+      const info = this.getObjectReaderAndType(this.objectMap.get(handle));
+      const { reader: r, type, stringReader } = info;
+      if (type === 57) { // LTYPEオブジェクトである場合のみ。【バグ修正 0.580】LTYPE は 57 (52 は STYLE_CONTROL)。0.579 は線種の名前が 1 つも引けていなかった
+        this._objHead(info);
         result = this.readNameString(r, stringReader);
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.resolveLineTypeName", e); }
@@ -450,26 +450,10 @@ export class BaseDwgParser {
       // visualization_-_conference_room.dwg等)で、この問題により
       // CadInsertのブロック名が空文字列・文字化け・途中切れ・EOF例外の
       // いずれかになっていたことを確認した。
-      const {
-        reader: r,
-        type,
-        dsAlreadyConsumed,
-        selfHandleAndEedConsumed,
-        stringReader
-      } = this.getObjectReaderAndType(this.objectMap.get(handle));
+      const info = this.getObjectReaderAndType(this.objectMap.get(handle));
+      const { reader: r, type, stringReader } = info;
       if (type === 49) { // BLOCK_HEADERオブジェクトである場合のみ
-        if (!dsAlreadyConsumed) r.readRL();
-        if (!selfHandleAndEedConsumed) {
-          r.readHandle();
-          let eed = r.readBS();
-          while (eed > 0) {
-            r.readHandle();
-            r.skip(eed * 8);
-            eed = r.readBS();
-          }
-        }
-        r.readBL();
-        r.readBit();
+        this._objHead(info);
         result = this.readNameString(r, stringReader);
         // 【重大バグ修正】DWG形式の既知の仕様として、無名ブロック("*U"等の
         // アスタリスク始まりの名前)は複数の異なるブロック間で生の名前が
@@ -488,57 +472,419 @@ export class BaseDwgParser {
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  // 各バージョン共通の図形解析ロジック
-  // isR2010Plus: R2010 以降 (AC1024/AC1027/AC1032) かどうか。
-  // DIMENSION の先頭に 1 バイト増えるかどうかの判定に使う (下記参照)。
-  // isR2013 とは別物なので注意 (R2010 = AC1024 では isR2013 は false)。
-  parseEntityCommon(r: DwgBitReader, type: number, selfH: bigint, col: number, lw: number, stringReader: DwgBitReader | null = null, isR2013 = false, isR2010Plus = false, layerName = "0", lineTypeName = "CONTINUOUS") {
+  // 【追加 0.580】図形の共通の見出しを読む。0.579 までは Dwg2004/2007/2010Parser がそれぞれ持っていた処理を 1 つにし、
+  // R13・R14・R2000 の並びも足した。版ごとの違い (ODA 仕様書 20.4.1。R13 は ezdwg の CHANGELOG の注意書きでも確かめた):
+  //   大きさ RL … R2000 以降は型の直後、R13・R14 は代理図形の後。  外部辞書の有無 … R2004 から
+  //   画層が ByLayer の線種か (B) … R13・R14 だけ。  前後のリンクの省略 (B) … R2000 まで
+  //   色 … R2004 から ENC、その前は BS。  線種・印刷スタイルのフラグ … R2000 から。  線幅 … R2000 から
+  _openEntity(off: number): DwgEntityHead {
+    const info = this.getObjectReaderAndType(off);
+    const r = info.reader, v = this.ver;
+    if (!info.dsAlreadyConsumed && v >= 15) info.ds = r.readRL();
+    let selfH: bigint;
+    if (info.selfHandleAndEedConsumed) selfH = info.selfH as bigint;
+    else {
+      selfH = DwgHelpers.resolveHandle(r.readHandle(), 0n);
+      let eed = r.readBS();
+      while (eed > 0) {
+        r.readHandle();
+        r.skip(eed * 8);
+        eed = r.readBS();
+      }
+    }
+    // 【バグ修正 0.580】R2010 以降の代理図形の大きさは BLL (0.579 は RL で読み、代理図形を持つ図形が落ちていた)
+    if (r.readBit()) {
+      const gSize = v >= 24 ? r.readBLL() : r.readRL();
+      r.skip(gSize * 8);
+    }
+    if (v <= 14) info.ds = r.readRL();
+    const mode = r.readBB(), reac = r.readBL();
+    const xDicMissing = v >= 18 ? r.readBit() : false;
+    if (v >= 27) r.readBit();   // has_ds_data
+    const byLayerLt = v <= 14 ? r.readBit() : false;
+    const noLinks = v <= 15 ? r.readBit() : true;
+    const col = v >= 18 ? r.readENC() : r.readBS() & 0x1FF;
+    const rgb = v >= 18 ? r.lastRgb : null, hasBook = v >= 18 ? r.lastHasBook : false;
+    r.readBD();   // 線種の尺度
+    const ltF = v >= 15 ? r.readBB() : 0, plF = v >= 15 ? r.readBB() : 0;
+    const matF = v >= 21 ? r.readBB() : 0, shF = v >= 21 ? r.readUnsignedByte() : 0;
+    let vis = 0;
+    if (v >= 24) vis = (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0);
+    r.readBS();   // 非表示
+    const lw = v >= 15 ? r.readUnsignedByte() : 29;
+    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt };
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】共通のハンドルを読み、画層の名前と線種の名前を返す。hr は続きを読むリーダー。
+  // R13〜R2000 は同じブロックの図形が前後のリンクでつながっているので、次の図形を this._next に控える
+  _commonHandles(o: DwgEntityHead) {
+    const hr = this.handleSectionReader(o.info), v = this.ver;
+    if (o.mode === 0) hr.readHandle();   // 所有者
+    for (let i = 0; i < o.reac; i++) hr.readHandle();
+    if (!o.xDicMissing) hr.readHandle();
+    let layerRef = null, ltRef = null;
+    if (v <= 14) {
+      layerRef = hr.readHandle();
+      if (!o.byLayerLt) ltRef = hr.readHandle();
+    }
+    if (v <= 15) {
+      this._next = o.selfH + 1n;   // リンクが省略されているときは、次のハンドルが次の図形
+      if (!o.noLinks) {
+        hr.readHandle();   // 前
+        this._next = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);
+      }
+    }
+    if (o.hasBook) hr.readHandle();   // 【追加 0.580】色見本
+    if (v >= 15) {
+      layerRef = hr.readHandle();
+      if (o.ltF === 3) ltRef = hr.readHandle();
+      if (o.matF === 3) hr.readHandle();
+      if (o.plF === 3) hr.readHandle();
+      if (v >= 21 && o.shF === 3) hr.readHandle();
+      for (let i = 0; i < o.vis; i++) hr.readHandle();
+    }
+    const layerName = this.resolveLayerName(DwgHelpers.resolveHandle(layerRef!, o.selfH));
+    // 【変更 0.580】線種のフラグ: 0 = ByLayer、1 = ByBlock、2 = Continuous、3 = 線種を参照。
+    // 0.579 は 1・2 も ByLayer と同じに扱っていて、実線を指定した図形が破線の画層で破線になった
+    let lineTypeName = "";
+    if (ltRef) lineTypeName = this.resolveLineTypeName(DwgHelpers.resolveHandle(ltRef, o.selfH));
+    else if (o.ltF === 1) lineTypeName = "BYBLOCK";
+    else if (o.ltF === 2) lineTypeName = "CONTINUOUS";
+    return { hr, layerName, lineTypeName };
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 図形 1 つを読む。【変更 0.580】0.579 までは 3 つのパーサがそれぞれ持っていた。ポリラインのメッシュや属性付きのブロックのように
+  // 1 つのオブジェクトから複数の図形が出るので、配列を返すことがある。呼ぶ側は collectEntity で受ける
+  parseEntity(h: bigint): CadEntity | CadEntity[] | null {
+    this._next = 0n;
+    if (!this.objectMap.has(h)) return null;
+    try {
+      const o = this._openEntity(this.objectMap.get(h));
+      if (this.ver >= 18 && !BaseDwgParser.DRAWN.has(o.type)) return null;
+      const dataPos = o.r.position();
+      const { hr, layerName, lineTypeName } = this._commonHandles(o);
+      const hPos = hr.position();
+      o.r.positionSet(dataPos);
+      this._pend = null;
+      const ent = this.parseEntityBody(o);
+      if (!ent) return null;
+      const pend = this._pend as DwgPending | null;
+      const next = this._next;
+      hr.positionSet(hPos);
+      const out = this._entityTail(o, ent as CadEntity | CadViewport, pend, hr, layerName, lineTypeName);
+      this._next = next;
+      return out;
+    } catch (e) {
+      return null;
+    }
+  }
+  static DRAWN = new Set([1, 2, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 44, 45, 47, 77, 78, 1001, 1002]);
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】図形の配列も 1 つも、列へ足す
+  static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
+    if (!e) return;
+    if (Array.isArray(e)) { for (const x of e) ents.push(x); } else ents.push(e);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】R2004 以降はブロック・ポリライン・属性の中身がハンドルの列で並ぶ。R13〜R2000 は最初と最後だけが書かれ、
+  // 途中は図形ごとの「次」でたどる (ezdwg の CHANGELOG の注意書き: 最初・最後と次の参照でたどる)
+  walkChain(first: bigint, last: bigint, visit: (h: bigint) => void) {
+    const seen = new Set<bigint>();
+    let cur = first;
+    while (cur && !seen.has(cur) && this.objectMap.has(cur)) {
+      seen.add(cur);
+      visit(cur);
+      if (cur === last) break;
+      cur = this._next;
+      if (!cur) break;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  _ownedHandles(hr: DwgBitReader, selfH: bigint, owned: number): bigint[] | null {
+    if (this.ver >= 18) {
+      const list: bigint[] = [];
+      const room = (hr.endBit - hr.position()) / 8;   // ハンドルは 1 つ 1 バイト以上。壊れた数で回り続けない
+      if (!(owned >= 0 && owned <= room)) return list;
+      for (let i = 0; i < owned; i++) list.push(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      return list;
+    }
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】ハンドル部の続きを読んで図形を仕上げる
+  _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
+    const selfH = o.selfH;
+    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb);
+    if (o.type >= 20 && o.type <= 26) {
+      const d = ent0 as CadDimension;
+      hr.readHandle();   // DIMSTYLE
+      const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      if (blockName) d.blkName = blockName;
+      return finish(d);
+    }
+    if (pend && (pend.kind === 'insert' || pend.kind === 'minsert')) {
+      const ins = ent0 as CadInsert;
+      const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      if (blockName) ins._blockName = blockName;
+      const out: CadEntity[] = [];
+      if (pend.kind === 'minsert' && (pend.cols! > 1 || pend.rows! > 1)) {
+        const n = Math.min(pend.cols!, 1024), m = Math.min(pend.rows!, 1024), a = ins.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+        for (let j = 0; j < m; j++) {
+          for (let i = 0; i < n; i++) {
+            const dx = i * pend.dx!, dy = j * pend.dy!;
+            out.push(finish(new CadInsert(ins._blockName, new Point2D(ins.pos.x + dx * c - dy * s, ins.pos.y + dx * s + dy * c), ins.sx, ins.sy, ins.rot, ins.properties())));
+          }
+        }
+      } else out.push(finish(ins));
+      if (pend.hasAttribs) this._readAttribs(hr, selfH, pend.owned || 0, out);
+      return out.length === 1 ? out[0] : out;
+    }
+    if (pend && (pend.kind === 'poly2d' || pend.kind === 'poly3d' || pend.kind === 'pface' || pend.kind === 'mesh')) {
+      const recs = this._readVertices(hr, selfH, pend.owned || 0);
+      const props = (finish(new CadPolyline([], false, ent0 as any)) as CadEntity).properties();
+      if (pend.kind === 'pface' || pend.kind === 'mesh') {
+        const flags = pend.kind === 'pface' ? 64 : 16;
+        return DwgHelpers.buildMeshEntities(recs, flags, pend.m || 0, pend.n || 0, props);
+      }
+      // 曲線にした 2D・3D ポリラインの制御点 (頂点のフラグ 16) は描かない
+      const verts = recs.filter(v => (v.flags & 16) === 0).map(v => new CadPolyline.Vertex(new Point2D(v.x, v.y), v.b));
+      if (verts.length < 1) return null;
+      const pl = new CadPolyline(verts, !!pend.closed, props);
+      if (pend.ex) DwgHelpers.flipOcs(pl, pend.ex);
+      return pl;
+    }
+    if (pend && (pend.kind === 'image')) {
+      let name = '';
+      try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
+      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      return DwgHelpers.imageOutline(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, props);
+    }
+    if (Array.isArray(ent0)) {
+      for (const e of ent0) finish(e as CadEntity);
+      return ent0 as CadEntity[];
+    }
+    return finish(ent0);
+  }
+  // -------------------------------------------------------------------------------------------------
+  _readAttribs(hr: DwgBitReader, selfH: bigint, owned: number, out: CadEntity[]) {
+    try {
+      const list = this._ownedHandles(hr, selfH, owned);
+      if (list) {
+        for (const h of list) BaseDwgParser.collectEntity(out, this.parseEntity(h));
+      } else {
+        const first = DwgHelpers.resolveHandle(hr.readHandle(), selfH), last = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        this.walkChain(first, last, h => BaseDwgParser.collectEntity(out, this.parseEntity(h)));
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.attrib", e); }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】ポリラインの頂点を読む。R2004 以降は Owned Object Count の数のハンドル、R13〜R2000 は最初・最後と次の参照
+  _readVertices(hr: DwgBitReader, selfH: bigint, owned: number) {
+    const recs: { x: number; y: number; b: number; flags: number; idx: number[] }[] = [];
+    const list = this._ownedHandles(hr, selfH, owned);
+    const one = (h: bigint) => {
+      const v = this._readVertex(h);
+      if (v) recs.push(v);
+    };
+    if (list) { for (const h of list) one(h); }
+    else {
+      const first = DwgHelpers.resolveHandle(hr.readHandle(), selfH), last = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+      this.walkChain(first, last, one);
+    }
+    return recs;
+  }
+  // -------------------------------------------------------------------------------------------------
+  _readVertex(h: bigint) {
+    this._next = 0n;
+    if (!this.objectMap.has(h)) return null;
+    try {
+      const o = this._openEntity(this.objectMap.get(h));
+      if (this.ver <= 15) {
+        const pos = o.r.position();
+        this._commonHandles(o);
+        o.r.positionSet(pos);
+      }
+      const r = o.r;
+      if (o.type === 14) {
+        const idx = [r.readBS(), r.readBS(), r.readBS(), r.readBS()].filter(i => i !== 0);
+        return { x: 0, y: 0, b: 0, flags: 128, idx };
+      }
+      if (o.type < 10 || o.type > 13) return null;
+      const flags = r.readUnsignedByte(), p = r.read3BD();
+      let b = 0;
+      if (o.type === 10) {
+        const sw = r.readBD();
+        if (sw >= 0) r.readBD();   // 負の開始幅は、終了幅と同じ
+        b = r.readBD();
+        // R2010 以降は接線の前に頂点の番号がある。接線は読まないので、ここでは読み進めない
+      }
+      return { x: p[0], y: p[1], b, flags: o.type === 13 ? (flags | 64 | 128) : flags, idx: [] as number[] };
+    } catch (e) {
+      return null;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】IMAGEDEF (画像の定義) からファイル名を読む
+  _imageDefName(h: bigint) {
+    if (!h || !this.objectMap.has(h)) return '';
+    const info = this.getObjectReaderAndType(this.objectMap.get(h));
+    this._objHead(info);
+    const r = info.reader;
+    r.readBL();    // クラスの版
+    r.readRD(); r.readRD();   // 画像の大きさ
+    return this.readNameString(r, info.stringReader);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】線種の表を読む。0.579 まで DWG の lineTypes は空で、破線の図形がすべて実線で描かれていた。
+  // 型 57 の LTYPE を集める。名前 → 破線の長さの列 (DXF の 49 と同じ)
+  parseLineTypes() {
+    const out: Record<string, number[]> = {};
+    if (!this.objectMap || !this.objectsData) return out;
+    const list: bigint[] = this.ltypeHandles || [];
+    for (const h of list) {
+      try {
+        const info = this.getObjectReaderAndType(this.objectMap.get(h));
+        if (info.type !== 57) continue;
+        this._objHead(info);
+        const r = info.reader, S = info.stringReader;
+        const name = this.readNameString(r, S);
+        r.readBit();
+        if (this.ver <= 18) r.readBS();
+        r.readBit();
+        const textInline = !S;
+        if (textInline) r.readText();   // 説明
+        else S!.readTU();
+        r.readBD();   // 全長
+        r.readUnsignedByte();   // 揃え
+        const n = r.readUnsignedByte();
+        const dashes: number[] = [];
+        for (let i = 0; i < n; i++) {
+          dashes.push(r.readBD());
+          r.readBS(); r.readRD(); r.readRD(); r.readBD(); r.readBD(); r.readBS();
+        }
+        if (name && dashes.length) out[name] = dashes;
+      } catch (e) { ParseWarn.skip("BaseDwgParser.parseLineTypes", e); }
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】オブジェクトの型を 1 回だけ見て、後で要るハンドルを控える。
+  // 0.579 は制御オブジェクトを探す走査と LAYOUT を探す走査で、オブジェクトの全件を 2 回開いていた
+  scanObjectTypes() {
+    this.ltypeHandles = [];
+    this.layoutHandles = [];
+    for (const [h, off] of this.objectMap.entries()) {
+      if (off < 0 || off >= this.objectsData.length) continue;
+      let t;
+      try { t = this.getObjectReaderAndType(off).type; } catch (e) { continue; }
+      if (t === 48) this.blockCtrl = h;
+      else if (t === 50) this.layerCtrl = h;
+      else if (t === 57) this.ltypeHandles.push(h);
+      else if (t === 82) this.layoutHandles.push(h);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】AcDb:Classes を読む。クラス番号 (500 以降) の図形を見分けるのに要る。
+  // R2004 まで: 目印 16 バイト・大きさ RL・[R2004 だけ 最大番号 BS・RC・RC・B]・項目の列。
+  // R2007 以降は文字が文字列のストリームにある (オブジェクトと同じく末尾から位置を出す)。読めなくても図面は読めるので、失敗は黙って飛ばす
+  readClasses(data: Uint8Array | null) {
+    this.classMap = new Map();
+    if (!data || data.length < 24) return;
+    try {
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const size = view.getUint32(16, true);
+      let pos = 20;
+      const v = this.ver;
+      if (v >= 24 && this.maintRelease > 3) pos += 4;
+      let bitSize = 0;
+      if (v >= 21) { bitSize = view.getUint32(pos, true); pos += 4; }
+      const start = pos * 8;
+      const end = v >= 21 ? start + bitSize : Math.min(20 + size, data.length) * 8;
+      let sr: DwgBitReader | null = null;
+      if (v >= 21) {
+        const sb = DwgHelpers.stringStreamRange(data, start, end);
+        if (!sb) return;
+        sr = new DwgBitReader(data, sb[0], sb[1]);
+      }
+      const r = new DwgBitReader(data, start, sr ? sr.position() : end);
+      if (this.textDecoder) r.setDecoder(this.textDecoder);
+      if (v >= 18) { r.readBS(); r.readUnsignedByte(); r.readUnsignedByte(); r.readBit(); }
+      while (r.position() < r.endBit - 16) {
+        const num = r.readBS();
+        r.readBS();
+        let dxf;
+        if (sr) { sr.readTU(); sr.readTU(); dxf = sr.readTU(); }
+        else { r.readText(); r.readText(); dxf = r.readText(); }
+        r.readBit();
+        r.readBS();
+        if (v >= 18) { r.readBL(); r.readBL(); r.readBL(); r.readBL(); r.readBL(); }
+        const c = CLASS_TYPE[(dxf || '').toUpperCase()];
+        if (c !== undefined && num >= 500) this.classMap.set(num, c);
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.readClasses", e); }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 図形の本体を読む。【変更 0.580】版の違いは this.ver で見る
+  parseEntityBody(o: DwgEntityHead): CadEntity | CadViewport | CadEntity[] | null {
+    const r = o.r, type = o.type, stringReader = o.sr, v = this.ver;
+    const pre = v <= 14;
+    r.preR2000 = pre;
+    // 文字列: R2007 以降は文字列のストリーム
+    const T = () => (v >= 21 ? (stringReader ? stringReader.readTU() : "") : r.readText());
+    const P0 = () => EntityProperties.of("0", "#000", "CONTINUOUS", 0.25);
     let ent = null;
     if (type === 19) { // CadLine
-      const z = r.readBit(),
-        sx = r.readRD(),
-        ex = r.readDD(sx),
-        sy = r.readRD(),
-        ey = r.readDD(sy);
-      if (!z) {
-        r.readRD();
-        r.readDD(0);
+      if (pre) {
+        const a = r.read3BD(), b = r.read3BD();
+        ent = new CadLine(new Point2D(a[0], a[1]), new Point2D(b[0], b[1]), P0());
+      } else {
+        const z = r.readBit(),
+          sx = r.readRD(),
+          ex = r.readDD(sx),
+          sy = r.readRD(),
+          ey = r.readDD(sy);
+        if (!z) {
+          r.readRD();
+          r.readDD(0);
+        }
+        r.readBT();
+        r.readBE();
+        ent = new CadLine(new Point2D(sx, sy), new Point2D(ex, ey), P0());
       }
-      r.readBT();
-      r.readBE();
-      ent = new CadLine(new Point2D(sx, sy), new Point2D(ex, ey), EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
     } else if (type === 18) { // CadCircle
       const cx = r.readBD(),
         cy = r.readBD();
       r.readBD();
       const rad = r.readBD();
       r.readBT();
-      r.readBE();
-      ent = new CadCircle(new Point2D(cx, cy), rad, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      const ex = r.readBE();
+      ent = new CadCircle(new Point2D(cx, cy), rad, P0());
+      DwgHelpers.flipOcs(ent, ex);
     } else if (type === 17) { // CadArc
       const cx = r.readBD(),
         cy = r.readBD();
       r.readBD();
       const rad = r.readBD();
       r.readBT();
-      r.readBE();
-      ent = new CadArc(new Point2D(cx, cy), rad, r.readBD() * 180 / Math.PI, r.readBD() * 180 / Math.PI, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      const ex = r.readBE();
+      ent = new CadArc(new Point2D(cx, cy), rad, r.readBD() * 180 / Math.PI, r.readBD() * 180 / Math.PI, P0());
+      DwgHelpers.flipOcs(ent, ex);
     } else if (type === 77) { // CadPolyline
       const f = r.readBS(),
         hasB = (f & 0x10),
         hasW = (f & 0x20),
-        hasV = (f & 0x400), // 2010用
-        isC = (f & 0x200) || (f & 0x01);
+        hasV = (f & 0x400); // 2010用
       if (f & 0x04) r.readBD();
       if (f & 0x08) r.readBD();
-      if (f & 0x02) r.readBT();
+      if (f & 0x02) r.readBD();   // 【修正 0.580】厚みは BD
+      const ex = (f & 0x01) ? r.read3BD() : null;   // 【バグ修正 0.580】フラグ 1 は押し出しを持つ印 (閉じた印は 0x200)
       const numP = r.readBL(),
         numB = hasB ? r.readBL() : 0,
         numV = hasV ? r.readBL() : 0, // 2010用
         numW = hasW ? r.readBL() : 0;
       const pts: number[][] = [];
       for (let i = 0; i < numP; i++) {
-        if (i === 0) pts.push([r.readRD(), r.readRD()]);
+        if (i === 0 || pre) pts.push([r.readRD(), r.readRD()]);
         else pts.push(r.read2DD(pts[i - 1][0], pts[i - 1][1]));
       }
       const bulges: number[] = [];
@@ -549,107 +895,116 @@ export class BaseDwgParser {
         r.readBD();
       }
       const verts = pts.map((p, i) => new CadPolyline.Vertex(new Point2D(p[0], p[1]), bulges[i] || 0));
-      ent = new CadPolyline(verts, !!isC, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      ent = new CadPolyline(verts, !!(f & 0x200), P0());
+      if (ex) DwgHelpers.flipOcs(ent, ex);
     } else if (type === 44) { // CadMtext
       // 【最重要バグ修正】以前はtype===1(TEXT)と同一の(誤った)フィールド
       // レイアウトで処理されており、MTEXT専用の読み取り実装が一度も
-      // 存在しなかった。実データ(blocks_and_tables系ファイルの
-      // 「LIVING ROOM\nHRWD FLOOR」等、\P改行コードを含む部屋ラベル)は
-      // MTEXT型であり、TEXT用のレイアウトで読むとビット位置が完全に
-      // ずれてheight等がガベージ値(1e+167等)になっていた。mathacad
-      // Dwg2004Parser.readMText()(20.4.46 MTEXT (44))の実装を移植する。
+      // 存在しなかった。mathacad Dwg2004Parser.readMText()(20.4.46 MTEXT (44))の実装を移植する。
       const insertPt = r.read3BD();
       r.read3BD(); // extrusion
       const xDir = r.read3BD();
       const rectWidth = r.readBD();
-      // 【重要】rect_heightはR2007以降のみ存在する追加フィールド(R2004には
-      // 無い)。stringReaderの有無でバージョンを判定する(R2004はnull、
-      // R2007以降は非null)。これを読み飛ばさないと後続の全フィールドが
-      // 8バイト分ずれてしまう。
-      if (stringReader) r.readBD(); // rect_height (R2007+のみ)
+      // rect_heightはR2007以降のみ存在する追加フィールド
+      if (v >= 21) r.readBD(); // rect_height (R2007+のみ)
       const textHeight = r.readBD();
       const attachment = r.readBS();
       r.readBS(); // drawingDir
       r.readBD(); // extents height
       r.readBD(); // extents width
-      const textVal = this.readNameString(r, stringReader);
-      r.readBS(); // linespacingStyle
-      r.readBD(); // linespacingFactor
-      r.readBit(); // unknown
+      const textVal = T();
       let rotation = 0;
       if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
-      ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
-    } else if (type === 1) { // CadText
-      // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation・
-      // widthFactor・alignPt・ha/va等は全てハードコードされたスタブ値
-      // (height=5固定等)だった。実際のDWGバイナリに格納されている本来の値を
-      // 一切読んでいなかったため、全てのテキストがheight=5として扱われ、
-      // 用紙空間(インチ単位が多い小さな座標系)でこの値が使われると図面全体を
-      // 覆うほど巨大に描画される「巨大テキスト」バグの直接原因だった
-      // (実データ: blocks_and_tables_-_imperial/metric.dwgのタイトルブロックで
-      // 確認)。mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な
-      // 実装を移植する。dataFlagsビットフラグは「1の場合はデフォルト値を使い
-      // 読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
-      const dataFlags = r.readUnsignedByte();
-      let elevation = 0;
-      if ((dataFlags & 0x01) === 0) elevation = r.readRD();
-      const insertPt = r.read2RD();
-      let alignPt = null;
-      if ((dataFlags & 0x02) === 0) alignPt = r.read2DD(insertPt[0], insertPt[1]);
-      r.readBE(); // extrusion
-      r.readBT(); // thickness
-      let obliqueAngle = 0;
-      if ((dataFlags & 0x04) === 0) obliqueAngle = r.readRD();
-      let rotationAngle = 0;
-      if ((dataFlags & 0x08) === 0) rotationAngle = r.readRD();
-      const height = r.readRD();
-      let widthFactor = 1.0;
-      if ((dataFlags & 0x10) === 0) widthFactor = r.readRD();
-      const textVal = this.readNameString(r, stringReader);
-      let generation = 0;
-      if ((dataFlags & 0x20) === 0) generation = r.readBS();
-      let hAlign = 0;
-      if ((dataFlags & 0x40) === 0) hAlign = r.readBS();
-      let vAlign = 0;
-      if ((dataFlags & 0x80) === 0) vAlign = r.readBS();
+      ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
+    } else if (type === 1 || type === 2) { // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)
+      // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
+      // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
+      // dataFlagsビットフラグは「1の場合はデフォルト値を使い読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
+      let insertPt, alignPt = null, rotationAngle = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, textVal, ex: number[] | null = null;
+      if (pre) {   // 【追加 0.580】R13・R14 は省略の無い並び
+        r.readBD();
+        insertPt = r.read2RD();
+        alignPt = r.read2RD();
+        ex = r.read3BD();
+        r.readBD(); r.readBD();
+        rotationAngle = r.readBD();
+        height = r.readBD();
+        widthFactor = r.readBD();
+        textVal = T();
+        r.readBS();
+        hAlign = r.readBS();
+        vAlign = r.readBS();
+      } else {
+        const dataFlags = r.readUnsignedByte();
+        if ((dataFlags & 0x01) === 0) r.readRD();
+        insertPt = r.read2RD();
+        if ((dataFlags & 0x02) === 0) alignPt = r.read2DD(insertPt[0], insertPt[1]);
+        ex = r.readBE(); // extrusion
+        r.readBT(); // thickness
+        if ((dataFlags & 0x04) === 0) r.readRD();
+        if ((dataFlags & 0x08) === 0) rotationAngle = r.readRD();
+        height = r.readRD();
+        if ((dataFlags & 0x10) === 0) widthFactor = r.readRD();
+        textVal = T();
+        if ((dataFlags & 0x20) === 0) r.readBS();
+        if ((dataFlags & 0x40) === 0) hAlign = r.readBS();
+        if ((dataFlags & 0x80) === 0) vAlign = r.readBS();
+      }
+      if (type === 2) {
+        // 属性: R2010 以降は版 (R2018 は加えて種類)。1 行の属性だけを読む。隠す印 (フラグ 1) が立っていれば描かない
+        if (v >= 24) r.readUnsignedByte();
+        if (v >= 32) { if (r.readUnsignedByte() !== 1) return null; }
+        T();   // タグ
+        r.readBS();
+        const af = r.readUnsignedByte();
+        if (af & 1) return null;
+      }
       const pos = new Point2D(insertPt[0], insertPt[1]);
       const align = alignPt ? new Point2D(alignPt[0], alignPt[1]) : pos;
-      ent = new CadText(pos, height, textVal, rotationAngle * 180 / Math.PI, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
-    } else if (type === 7) { // CadInsert
-      const ip = r.read3BD(),
-        d = r.readBB();
+      ent = new CadText(pos, height, textVal, rotationAngle * 180 / Math.PI, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, P0());
+      DwgHelpers.flipOcs(ent, ex);
+    } else if (type === 7 || type === 8) { // CadInsert・MINSERT
+      const ip = r.read3BD();
       let sx = 1,
         sy = 1;
-      if (d === 0) {
-        sx = r.readRD();
-        sy = r.readDD(sx);
-        r.readDD(sx);
-      } else if (d === 1) {
-        sy = r.readDD(1);
-        r.readDD(1);
-      } else if (d === 2) {
-        sx = r.readRD();
-        sy = sx;
+      if (pre) {
+        sx = r.readBD(); sy = r.readBD(); r.readBD();
+      } else {
+        const d = r.readBB();
+        if (d === 0) {
+          sx = r.readRD();
+          sy = r.readDD(sx);
+          r.readDD(sx);
+        } else if (d === 1) {
+          sy = r.readDD(1);
+          r.readDD(1);
+        } else if (d === 2) {
+          sx = r.readRD();
+          sy = sx;
+        }
       }
       const rot = r.readBD();
-      r.readBE();
-      r.readBit();
-      r.readBL();
-      ent = new CadInsert("", new Point2D(ip[0], ip[1]), sx, sy, rot * 180 / Math.PI, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      const ex = r.read3BD();   // 【バグ修正 0.580】INSERT の押し出しは 3BD (BE ではない)。0.579 までの読み方では「属性あり」が必ず偽になっていた
+      const hasAttribs = r.readBit();
+      // 【変更 0.580】R2004 以降の属性の数は、属性があるときだけ入る
+      const owned = (v >= 18 && hasAttribs) ? r.readBL() : 0;
+      const p: DwgPending = { kind: type === 7 ? 'insert' : 'minsert', hasAttribs, owned };
+      if (type === 8) { p.cols = r.readBS(); p.rows = r.readBS(); p.dx = r.readBD(); p.dy = r.readBD(); }
+      this._pend = p;
+      ent = new CadInsert("", new Point2D(ip[0], ip[1]), sx, sy, rot * 180 / Math.PI, P0());
+      DwgHelpers.flipOcs(ent, ex);
     } else if (type === 34) { // CadViewport
       const cx = r.readBD(),
-        cy = r.readBD(),
-        cz = r.readBD();
+        cy = r.readBD();
+      r.readBD();
       const w = r.readBD(),
         h = r.readBD();
+      if (pre) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
       const viewTarget = r.read3BD();
-      const viewDir = r.read3BD();
-      const viewTwist = r.readBD();
+      r.read3BD(); // view direction
+      r.readBD(); // twist
       const viewHeight = r.readBD();
-      const lensLength = r.readBD();
-      const frontClipZ = r.readBD();
-      const backClipZ = r.readBD();
-      const snapAngle = r.readBD();
+      r.readBD(); r.readBD(); r.readBD(); r.readBD(); // lens, front, back, snap angle
       const viewCenter = r.read2RD();
       const modelCenterX = viewCenter[0] + viewTarget[0];
       const modelCenterY = viewCenter[1] + viewTarget[1];
@@ -657,20 +1012,17 @@ export class BaseDwgParser {
     } else if (type === 27) { // CadPoint (20.4.28 POINT)
       const px = r.readBD(),
         py = r.readBD();
-      r.readBD(); // z
-      r.readBT(); // thickness
-      r.readBE(); // extrusion
-      r.readBD(); // x axis angle
-      ent = new CadPoint(new Point2D(px, py), EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
-    } else if (type === 31) { // CadSolid (20.4.30 SOLID)
+      ent = new CadPoint(new Point2D(px, py), P0());
+    } else if (type === 31 || type === 32) { // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)
       r.readBT(); // thickness
       r.readBD(); // elevation
       const c1 = r.read2RD(),
         c2 = r.read2RD(),
         c3 = r.read2RD(),
         c4 = r.read2RD();
-      r.readBE(); // extrusion
-      ent = new CadSolid(new Point2D(c1[0], c1[1]), new Point2D(c2[0], c2[1]), new Point2D(c3[0], c3[1]), new Point2D(c4[0], c4[1]), EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      const ex = r.readBE(); // extrusion
+      ent = new CadSolid(new Point2D(c1[0], c1[1]), new Point2D(c2[0], c2[1]), new Point2D(c3[0], c3[1]), new Point2D(c4[0], c4[1]), P0());
+      DwgHelpers.flipOcs(ent, ex);
     } else if (type === 35) { // CadEllipse (20.4.36 ELLIPSE)
       const ecx = r.readBD(),
         ecy = r.readBD();
@@ -682,10 +1034,16 @@ export class BaseDwgParser {
       const axisRatio = r.readBD(),
         eSa = r.readBD(),
         eEa = r.readBD();
-      ent = new CadEllipse(new Point2D(ecx, ecy), new Point2D(smX, smY), axisRatio, eSa, eEa, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      ent = new CadEllipse(new Point2D(ecx, ecy), new Point2D(smX, smY), axisRatio, eSa, eEa, P0());
     } else if (type === 36) { // CadSpline (20.4.37 SPLINE)
-      const scenario = r.readBL(),
-        degree = r.readBL();
+      let scenario = r.readBL();
+      // 【バグ修正 0.580】R2013 以降はフラグとパラメータ化の BL が 2 つ増え、種類もこの 2 つで決まる
+      if (v >= 27) {
+        const fl = r.readBL(), kp = r.readBL();
+        if (fl & 1) scenario = 2;
+        if (kp === 15) scenario = 1;
+      }
+      const degree = r.readBL();
       const knots = [],
         controlPoints = [],
         fitPoints = [];
@@ -719,35 +1077,32 @@ export class BaseDwgParser {
             py = r.readBD();
           r.readBD(); // pz
           controlPoints.push(new Point2D(px, py));
+          // 【バグ修正 0.580】重みは制御点ごとに続けて入る (0.579 は全部の制御点の後ろとして読み、有理スプラインの点が壊れた)
+          if (weightPresent) r.readBD();
         }
-        if (weightPresent)
-          for (let i = 0; i < numCtrlPts; i++) r.readBD(); // weight(2Dでは無視)
       }
-      ent = new CadSpline(degree, flags, knots, controlPoints, fitPoints, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      ent = new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
     } else if (type >= 20 && type <= 26) { // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)
       // LibreDWG dwg.spec COMMON_ENTITY_DIMENSION に基づく。
-      // extrusionは3BD(ODA仕様のBEではない)、ins_scale/ins_rotationはDD(既定値1.0/0.0)を使用する。
-      // 【バグ修正 0.131】R2010 以降は先頭に class_version (RC) が 1 バイト増える
-      // (LibreDWG dwg.spec の DIMENSION_COMMON: SINCE(R_2010) FIELD_RC(class_version, 280))。
-      // これを読み飛ばしていなかったため、以降のフィールドが 8 ビットずれ、
-      // 文字位置(11)が桁違いの値になっていた。実測 (Airport.dwg / AC1032) では
-      // 用紙空間の寸法が x=1,020,718,396 という座標を持ち、用紙の外接矩形を
-      // 10 億まで広げていた。この 1 バイトを読むと (16,20)・(16,36) という
-      // 用紙内の妥当な値になり、取りこぼしていた図形も 1 つ増える。
-      // R2007 以前には無いフィールドなので、付けると逆に壊れる
-      // (実測: house_plan.dwg / AC1021 で寸法 54 件の座標が全て 0 になる)。
-      if (isR2010Plus) r.readUnsignedByte(); // class_version (280) R2010+
+      // 【バグ修正 0.131】R2010 以降は先頭に class_version (RC) が 1 バイト増える。
+      // R2007 以前には無いフィールドなので、付けると逆に壊れる (実測: house_plan.dwg / AC1021)。
+      if (v >= 24) r.readUnsignedByte(); // class_version (280) R2010+
       r.read3BD(); // extrusion (210)
       const textMid = r.read2RD(); // text midpoint (11 x,y)
       r.readBD(); // elevation (31)
       r.readUnsignedByte(); // flag1 (RC)
-      const userText = r.readText(); // user text (1)
+      const userText = T(); // user text (1)。【バグ修正 0.580】R2007 以降は文字列のストリームにある。0.579 はデータのビットから読み、値が壊れていた
       r.readBD(); // text rotation (53)
       r.readBD(); // horizontal direction (51)
-      r.readDD(1.0);
-      r.readDD(1.0);
-      r.readDD(1.0); // ins_scale (DD×3、既定1.0)
-      r.readDD(0.0); // ins_rotation (DD、既定0.0)
+      r.readBD(); r.readBD(); r.readBD(); // ins_scale
+      r.readBD(); // ins_rotation
+      let actual = NaN;
+      if (v >= 15) {
+        r.readBS(); r.readBS(); r.readBD();
+        actual = r.readBD();
+      }
+      if (v >= 21) { r.readBit(); r.readBit(); r.readBit(); }
+      r.read2RD(); // 12
       const dimTypeMap: Record<number, number> = {
         20: 6,
         21: 0,
@@ -758,9 +1113,121 @@ export class BaseDwgParser {
         26: 3
       };
       const dimType = dimTypeMap[type] !== undefined ? dimTypeMap[type] : 0;
-      ent = new CadDimension("", new Point2D(textMid[0], textMid[1]), new Point2D(textMid[0], textMid[1]), null, null, dimType, userText, NaN, NaN, EntityProperties.of("0", "#000", "CONTINUOUS", 0.25));
+      // 【追加 0.580】種類ごとの尾部。寸法のブロックが無い図面でも、定義点から寸法線を引ける
+      let def = textMid, fp1 = null, fp2 = null, rot = NaN;
+      const P3 = () => r.read3BD();
+      const toP = (a: number[]) => new Point2D(a[0], a[1]);
+      try {
+        if (type === 21 || type === 22) {   // LINEAR・ALIGNED
+          const a = P3(), b = P3(), c = P3();
+          r.readBD();   // 延長線の角度
+          if (type === 21) rot = r.readBD();
+          def = c; fp1 = a; fp2 = b;
+        } else if (type === 20) {           // ORDINATE
+          const c = P3(), a = P3(), b = P3();
+          r.readUnsignedByte();
+          def = c; fp1 = a; fp2 = b;
+        } else if (type === 23) {           // ANG3PT
+          const c = P3(), a = P3(), b = P3();
+          P3();
+          def = c; fp1 = a; fp2 = b;
+        } else if (type === 24) {           // ANG2LN
+          r.read2RD();
+          const a = P3(), b = P3();
+          P3();
+          const c = P3();
+          def = c; fp1 = a; fp2 = b;
+        } else {                            // RADIUS は 10・15、DIAMETER は 15・10 の順 (見本の DXF と比べて確かめた)
+          const a = P3(), b = P3();
+          r.readBD();
+          def = type === 25 ? a : b;
+        }
+      } catch (e) { ParseWarn.skip("BaseDwgParser.dimension", e); }
+      ent = new CadDimension("", toP(def), new Point2D(textMid[0], textMid[1]), fp1 ? toP(fp1) : null, fp2 ? toP(fp2) : null, dimType, userText, actual, rot, P0());
+    } else if (type === 15 || type === 16) {   // 【追加 0.580】POLYLINE_2D・3D
+      let closed = false, ex: number[] | undefined;
+      if (type === 15) {
+        const f = r.readBS();
+        r.readBS();
+        r.readBD(); r.readBD();
+        r.readBT();
+        r.readBD();
+        ex = r.readBE();
+        closed = (f & 1) !== 0;
+      } else {
+        r.readUnsignedByte();
+        closed = (r.readUnsignedByte() & 1) !== 0;
+      }
+      // Owned Object Count は R2004 から (R2000 で読むと大半の 2D ポリラインが落ちる。ezdwg の CHANGELOG の失敗の型)
+      const owned = v >= 18 ? r.readBL() : 0;
+      this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex };
+      return P0() as any;
+    } else if (type === 29) {                  // 【追加 0.580】POLYLINE_PFACE
+      const nv = r.readBS(), nf = r.readBS();
+      this._pend = { kind: 'pface', m: nv, n: nf, owned: v >= 18 ? r.readBL() : 0 };
+      return P0() as any;
+    } else if (type === 30) {                  // 【追加 0.580】POLYLINE_MESH
+      r.readBS(); r.readBS();
+      const m = r.readBS(), n = r.readBS();
+      r.readBS(); r.readBS();
+      this._pend = { kind: 'mesh', m, n, owned: v >= 18 ? r.readBL() : 0 };
+      return P0() as any;
+    } else if (type === 28) {                  // 【追加 0.580】3DFACE。見える辺を線で描く
+      let p1, p2, p3, p4, inv = 0;
+      if (pre) {
+        p1 = r.read3BD(); p2 = r.read3BD(); p3 = r.read3BD(); p4 = r.read3BD();
+        inv = r.readBS();
+      } else {
+        const noFlags = r.readBit(), zZero = r.readBit();
+        const x = r.readRD(), y = r.readRD(), z = zZero ? 0 : r.readRD();
+        p1 = [x, y, z];
+        const dd = (q: number[]) => [r.readDD(q[0]), r.readDD(q[1]), r.readDD(q[2])];
+        p2 = dd(p1); p3 = dd(p2); p4 = dd(p3);
+        if (!noFlags) inv = r.readBS();
+      }
+      return DwgHelpers.faceEdges([p1, p2, p3, p4], inv, P0());
+    } else if (type === 45) {                  // 【追加 0.580】LEADER。折れ線として描く
+      r.readBit();
+      r.readBS(); r.readBS();
+      const n = r.readBL();
+      if (!(n >= 0 && n <= DWG_ITEM_COUNT)) return null;
+      const verts = [];
+      for (let i = 0; i < n; i++) { const q = r.read3BD(); verts.push(new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)); }
+      ent = verts.length >= 2 ? new CadPolyline(verts, false, P0()) : null;
+    } else if (type === 47) {                  // 【追加 0.580】MLINE。線ごとの折れ線にする
+      r.readBD();
+      r.readUnsignedByte();
+      r.read3BD(); r.read3BD();
+      const oc = r.readBS(), ls = r.readUnsignedByte(), nv = r.readBS();
+      if (!(ls <= 64 && nv <= DWG_ITEM_COUNT)) return null;
+      const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
+      for (let j = 0; j < ls; j++) lines.push([]);
+      for (let i = 0; i < nv; i++) {
+        const q = r.read3BD();
+        r.read3BD();
+        const mi = r.read3BD();
+        for (let j = 0; j < ls; j++) {
+          const ns = r.readBS();
+          let d = 0;
+          for (let k = 0; k < ns; k++) { const t = r.readBD(); if (k === 0) d = t; }
+          const na = r.readBS();
+          for (let k = 0; k < na; k++) r.readBD();
+          lines[j].push(new CadPolyline.Vertex(new Point2D(q[0] + mi[0] * d, q[1] + mi[1] * d), 0));
+        }
+      }
+      const closed = (oc & 3) === 3;
+      return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, P0()));
+    } else if (type === 78) {                  // 【追加 0.580】HATCH
+      if (pre) return null;
+      ent = readDwgHatch(r, stringReader, v, P0());
+    } else if (type === 1001 || type === 1002) {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
+      r.readBL();
+      const ins = r.read3BD(), u = r.read3BD(), vv = r.read3BD();
+      const size = r.read2RD();
+      if (type === 1002) return null;   // WIPEOUT は下を隠すだけ。隠す描き方が無いので描かない
+      this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size };
+      return P0() as any;
     }
-    if (ent) return DwgHelpers.setEntityProps(ent, selfH, layerName, col, lineTypeName, lw);
-    return null;
+    return ent;
   }
 }
