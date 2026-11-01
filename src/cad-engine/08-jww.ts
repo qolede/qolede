@@ -397,6 +397,20 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       entities.push(JwwReader.parseCDataSen(reader, version));
       const text = JwwReader.parseCDataMoji(reader, version);
       if (text.text()) entities.push(text);
+      // 【追加 0.602】Ver4.20 以降の寸法データは、文字のあとに続きがある (jwdatafmt.txt の CDataSunpou::Serialize)。
+      // SXF のモード (WORD)、補助線 1・2 (線)、矢印の点 1・2 と基準点 1・2 (点)。
+      // 以前は読まずに止めていたので、SXF 形式の寸法が入った図面では最初の寸法で読みがずれていた。
+      if (version >= 420) {
+        reader.readWord();   // m_bSxfMode
+        for (let i = 0; i < 2; i++) {
+          const ho = JwwReader.parseCDataSen(reader, version);
+          if (ho.start().x !== ho.end().x || ho.start().y !== ho.end().y) entities.push(ho);
+        }
+        for (let i = 0; i < 4; i++) {
+          const t = JwwReader.parseCDataTen(reader, version);   // 位置合わせのため読む。印は描かない
+          void t;
+        }
+      }
     } else {
       const e = JwwReader.parseEntity(reader, className, version);
       if (e) entities.push(e);
