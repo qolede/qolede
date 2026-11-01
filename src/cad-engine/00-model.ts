@@ -1209,9 +1209,12 @@ export class CadText extends CadEntity {
 // 付け方は 2 つ: グループ名に書く $$ATRU$$図形識別番号$$図形名称$$画像$$ファイル名$$STR と、
 // 属性ファイル (SAF) に書く $$ATRF$$図形識別番号。後者の file は SAF を読むまで null。
 export interface SxfRaster { figId: string; name: string; file: string | null; }
+/** 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */
+export type SxfTitle = Array<[string, string]>;
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
+  declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
   declare _blocks: Record<string, CadBlock>;

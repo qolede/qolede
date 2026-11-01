@@ -62,8 +62,10 @@ export const SxfSaf = {
       if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
     }
   },
-  rowsFor(saf: SafInfo | null, safNote: string, rasters: number) {
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>) {
     let h = '';
+    // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
+    if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
     if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString() + ' 件' +
       (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : ''));
     else if (safNote) h += row('SXF 属性', safNote);
@@ -81,6 +83,6 @@ export const SxfSaf = {
         SxfSaf.applyImages(doc, saf);
       } catch (e) { note = rec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
     }
-    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length);
+    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle);
   }
 };

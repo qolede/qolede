@@ -183,6 +183,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const layerNames: Record<string, string> = {};
     const layerNameList = [];
     const userColors: Record<string, string> = {};
+    const sxfTitle: Array<[string, string]> = [];   // 【追加 0.578】
     let sheetWidth = 0,
       sheetHeight = 0;
     for (const f of features) {
@@ -192,6 +193,15 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
             if (f.params.length >= 5) {
               sheetWidth = SxfFeatureParser.parseDouble(f.params[3]);
               sheetHeight = SxfFeatureParser.parseDouble(f.params[4]);
+            }
+            break;
+          case 'drawing_attribute_feature':   // 【追加 0.578】表題欄の値 (SXF Ver.3.1 フィーチャ仕様編。12 個の並び)
+            if (f.params.length >= 12) {
+              const q = (i: number) => SxfFeatureParser.stripQuotes(f.params[i]).trim();
+              const n = (i: number) => parseInt(q(i), 10) || 0;   // 数も引用符付きで書かれる
+              const [num, total] = q(4).split('$$');
+              sxfTitle.push(['事業名', q(0)], ['工事名', q(1)], ['契約区分', q(2)], ['図面名', q(3)], ['図面番号', total ? num + ' / ' + total : num],
+                ['図面種別', q(5)], ['尺度', q(6)], ['年月日', n(7) ? n(7) + '年' + n(8) + '月' + n(9) + '日' : ''], ['会社名', q(10)], ['事務所名', q(11)]);
             }
             break;
           case 'layer_feature':
@@ -433,6 +443,8 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     DocumentPostProcessor.deduplicateDimensionTexts(expanded);
     const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
     if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
+    const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】
+    if (tt.length) sxfDoc._sxfTitle = tt;
     return sxfDoc;
   }
   // -------------------------------------------------------------------------------------------------

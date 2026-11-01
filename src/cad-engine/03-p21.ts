@@ -778,7 +778,37 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
-    return new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    const tt = this.readTitle(rawInstances);   // 【追加 0.578】
+    if (tt.length) p21Doc._sxfTitle = tt;
+    return p21Doc;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.578】表題欄の値。AP202 では DRAUGHTING_TITLE (図面名)・DRAUGHTING_DRAWING_REVISION (尺度)・CONTRACT (工事名・事業名)・
+  // CONTRACT_TYPE・CALENDAR_DATE (年・日・月の順)・ORGANIZATION (名前は 2 つ目) に分かれて入っている (SXF Ver.3.1 STEP AP202 サブセット編)。
+  // 組織の役割は ORGANIZATION_ROLE の名前 (creator 受注者・owner 発注者) で、DRAUGHTING_ORGANIZATION_ASSIGNMENT が結ぶ。
+  static readTitle(raw: Map<number, P21Instance>): Array<[string, string]> {
+    const out: Array<[string, string]> = [];
+    const str = (inst: P21Instance | undefined, i: number) => inst && inst.params[i] !== undefined && inst.params[i] !== '$' ? p21DecodeStepString(P21Reader.unquote(inst.params[i])).trim() : '';
+    const all = Array.from(raw.values());
+    const first = (name: string) => all.find(i => i.name === name);
+    out.push(['図面名', str(first('DRAUGHTING_TITLE'), 2)]);
+    const contract = first('CONTRACT');
+    out.push(['工事名', str(contract, 0)], ['事業名', str(contract, 1)]);
+    out.push(['契約区分', str(first('CONTRACT_TYPE'), 0)]);
+    out.push(['尺度', str(first('DRAUGHTING_DRAWING_REVISION'), 2)]);
+    const d = first('CALENDAR_DATE');
+    if (d && d.params.length >= 3) {
+      const y = parseInt(d.params[0], 10), dd = parseInt(d.params[1], 10), m = parseInt(d.params[2], 10);
+      if (y) out.push(['年月日', y + '年' + m + '月' + dd + '日']);
+    }
+    for (const a of all) {
+      if (a.name !== 'DRAUGHTING_ORGANIZATION_ASSIGNMENT' || a.params.length < 2) continue;
+      const role = str(raw.get(this.parseRef(a.params[1])), 0);
+      const org = str(raw.get(this.parseRef(a.params[0])), 1);
+      if (role === 'creator') out.push(['会社名', org]); else if (role === 'owner') out.push(['事務所名', org]);
+    }
+    return out.filter(r => r[1]);
   }
   // -------------------------------------------------------------------------------------------------
   /**

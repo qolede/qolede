@@ -83,6 +83,30 @@ put('raster.sfc', sjis(drawing('sfc')));
   put('R0001.TIF', Buffer.concat([hd, ifd, g4]));
 }
 
+// 【追加 0.578】図面表題を持つ図面。SFC は drawing_attribute_feature (Shift_JIS)、P21 は AP202 の形
+{
+  const sj = (...w) => Buffer.from(w.flatMap(v => [v >> 8, v & 255]));
+  const a = s => Buffer.from(s, 'latin1');
+  put('title.sfc', Buffer.concat([
+    a(`ISO-10303-21;\nHEADER;\nFILE_NAME('title.sfc');\nENDSEC;\nDATA;\n/*SXF3.1\n#1 = drawing_sheet_feature('sheet','3','1','0','0')\nSXF3.1*/\n/*SXF3.1\n#2 = layer_feature('kabe','1')\nSXF3.1*/\n/*SXF3.1\n#3 = line_feature('1','1','1','1','10.0','10.0','200.0','150.0')\nSXF3.1*/\n/*SXF3.1\n#4 = drawing_attribute_feature('ROAD','`),
+    sj(0x8BB4, 0x8D48, 0x8E96), a(`','TYPE-A','`), sj(0x95BD, 0x96CA, 0x907D),   // 橋工事・平面図
+    a(`','3$$5','PLAN','1:500','2024','12','25','KOU','OTSU')\nSXF3.1*/\nENDSEC;\nEND-ISO-10303-21;\n`)
+  ]));
+  put('title.p21', B(`ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 AP202_mode'),'2;1');\nFILE_NAME('title.p21','2026-11-01T00:00:00',(''),(''),'fixture','fixture','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\n` + [
+    `#1=DRAUGHTING_DRAWING_REVISION('01',#9,'1:500');`,
+    `#2=DRAUGHTING_TITLE((#1),'JAPANESE','\\X2\\5E73976256F3\\X0\\');`,
+    `#3=CONTRACT_TYPE('\\X2\\5DE54E8B\\X0\\');`,
+    `#4=CONTRACT('\\X2\\6A4B5DE54E8B\\X0\\','\\X2\\90538DEF\\X0\\',#3);`,
+    `#5=CALENDAR_DATE(2024,25,12);`,
+    `#6=ORGANIZATION_ROLE('creator');`,
+    `#7=ORGANIZATION($,'\\X2\\7532793E\\X0\\','');`,
+    `#8=DRAUGHTING_ORGANIZATION_ASSIGNMENT(#7,#6,(#1));`,
+    `#10=ORGANIZATION_ROLE('owner');`,
+    `#11=ORGANIZATION($,'\\X2\\4E594E8B52D96240\\X0\\','');`,
+    `#12=DRAUGHTING_ORGANIZATION_ASSIGNMENT(#11,#10,(#1));`
+  ].join('\n') + `\nENDSEC;\nEND-ISO-10303-21;\n`));
+}
+
 // 3D 注釈付きの PDF (1 ページ。注釈の中身のデータは空)
 const pdf = (annot) => {
   const objs = [

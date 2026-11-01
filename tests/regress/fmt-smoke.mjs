@@ -110,6 +110,18 @@ await page.waitForTimeout(1000);
 const jc = await page.evaluate(() => { const r = window.currentCadRenderer, c = r.canvas, k = c.width / c.clientWidth, p = r.toScreen(95, 25), d = c.getContext('2d').getImageData(Math.round(p[0] * k), Math.round(p[1] * k), 1, 1).data; return [d[0], d[1], d[2]]; });
 check('JPEG のラスタを描く', jc[0] > 150 && jc[1] < 90 && jc[2] < 80, JSON.stringify(jc));
 await shot('raster-jpeg');
+// 【追加 0.578】図面表題が属性の欄に出る (SFC と AP202 の P21)。表題の無い図面には出さない
+check('表題の無い図面には出さない', !(await attr()).includes('表題 '));
+await openFile('title.sfc');
+await page.waitForTimeout(800);
+const ts = await attr();
+await shot('title-sfc');
+check('SFC の表題', ['表題 工事名 橋工事', '表題 図面名 平面図', '表題 図面番号 3 / 5', '表題 尺度 1:500', '表題 年月日 2024年12月25日', '表題 会社名 KOU', '表題 事務所名 OTSU'].every(s => ts.includes(s)), ts.slice(-220));
+await openFile('title.p21');
+await page.waitForTimeout(800);
+const tp = await attr();
+await shot('title-p21');
+check('P21 の表題', ['表題 図面名 平面図', '表題 工事名 橋工事', '表題 事業名 道路', '表題 契約区分 工事', '表題 尺度 1:500', '表題 年月日 2024年12月25日', '表題 会社名 甲社', '表題 事務所名 乙事務所'].every(s => tp.includes(s)), tp.slice(-220));
 // 6. 3D PDF の案内
 await openFile('model3d.pdf');
 await page.waitForTimeout(800);
