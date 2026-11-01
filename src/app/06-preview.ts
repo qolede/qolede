@@ -22,6 +22,7 @@ import { ImageHold } from './06-image-hold';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
+import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
@@ -155,6 +156,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       renderer.setTheme(ViewTheme.current);
       // 【追加 0.104】ステータスバーの「要素」数はここで初めて確定する。
       renderer.fileData = fileData;
+      void SxfRasterView.load(renderer, fileData, doc, () => isPreviewStale(token));   // 【追加 0.576】読めたものから描き足す
       try { StatusBar.update(); } catch (e) {
         console.debug('StatusBar 更新に失敗', e);
       }

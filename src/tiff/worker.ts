@@ -13,7 +13,7 @@ self.onmessage = async function(e) {
      const pg = pages[Math.max(0, Math.min(pages.length - 1, pageIndex))];
      if (pg) checkTiffMemory(buffer.byteLength, pg.width, pg.height, e.data.thumbPx, e.data.mainLimit);
      const r = await TiffDecoder.decode(buffer, pageIndex);
-     const px = e.data.thumbPx;
+     const px = e.data.thumbPx || e.data.holdPx;   // 【変更 0.576】holdPx は図面の中のラスタ。メモリの判定は主表示と同じで、縮めて返す
      if (px && typeof OffscreenCanvas !== 'undefined') {
        let full, small;
        try {
@@ -27,7 +27,7 @@ self.onmessage = async function(e) {
          if (!sg) throw new UserError('サムネイルを描けません (canvas が使えません)。');
          sg.drawImage(full, 0, 0, small.width, small.height);
          const pngBlob = await small.convertToBlob({ type: 'image/png' });
-         self.postMessage({ success: true, pngBlob, width: r.width, height: r.height, pageCount: r.pageCount, pageIndex: r.pageIndex });
+         self.postMessage({ success: true, pngBlob, width: r.width, height: r.height, pageCount: r.pageCount, pageIndex: r.pageIndex, info: r.info });
          return;
        } finally {
          if (full) { full.width = 0; full.height = 0; }

@@ -19,6 +19,10 @@ const page = await ctx.newPage();
 page.on('pageerror', e => check('ページのエラー', false, e.message));
 // フォルダを選ぶ画面の代わりに見本のフォルダを渡す (points-smoke と同じ)
 const names = fs.readdirSync(dir), data = names.map(n => fs.readFileSync(path.join(dir, n)).toString('base64'));
+// 【追加 0.576】JPEG のラスタの見本は、その場でブラウザーに作らせる
+const jpg = await (async () => { const p = await ctx.newPage(); const u = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 80; c.height = 60; const g = c.getContext('2d'); g.fillStyle = '#c03020'; g.fillRect(0, 0, 80, 60); return c.toDataURL('image/jpeg'); }); await p.close(); return u.split(',')[1]; })();
+const jp21 = fs.readFileSync(path.join(dir, 'raster.p21'), 'latin1').replace(/R0001\.TIF/g, 'P0001.JPG');
+names.push('P0001.JPG', 'photo.p21'); data.push(jpg, Buffer.from(jp21, 'latin1').toString('base64'));
 await page.exposeFunction('__qdRead', i => data[i]);
 await page.addInitScript((names) => {
   window.showDirectoryPicker = async () => ({ kind: 'directory', name: 'PC', async *values() {
@@ -73,16 +77,40 @@ await openFile('raster.p21');
 await page.waitForTimeout(800);
 const a = await attr();
 check('属性の欄に SXF 属性', a.includes('SXF 属性') && a.includes('属性セット 2 件') && a.includes('計画設計'), a.slice(-160));
-check('属性の欄にラスタ', a.includes('ラスタ') && a.includes('2 枚'));
+check('属性の欄にラスタの枚数と理由', a.includes('2 枚中 1 枚を表示') && a.includes('R0002.TIF') && a.includes('見つかりません'), a.slice(-90));
 const blue = await page.evaluate(() => {
   const c = document.getElementById('view-cad-drawing'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   let n = 0;
   for (let i = 0; i < d.length; i += 4) if (d[i + 2] - d[i] > 60 && d[i + 2] - d[i + 1] > 60) n++;   // 細い線は地の色と混ざるので、青の強さで数える
   return n;
 });
-check('青い枠を描く', blue > 100, blue + ' 画素');
+check('見つからない 1 枚は青い枠', blue > 100, blue + ' 画素');
+// 左の枠 (R0001.TIF) の中: 黒い四角が線の色で描かれ、四隅の地は透ける。枠は青くない
+const inks = await page.evaluate(() => {
+  const r = window.currentCadRenderer, c = r.canvas, g = c.getContext('2d'), k = c.width / c.clientWidth;
+  const at = (x, y) => { const p = r.toScreen(x, y), d = g.getImageData(Math.round(p[0] * k), Math.round(p[1] * k), 1, 1).data; return [d[0], d[1], d[2]]; };
+  // 枠は x 20〜100、y 20〜80。画像の 4〜11 列 → 真ん中あたりが黒、隅は地 (図面の線は対角に走るので避ける)
+  return { center: at(55, 45), corner: at(95, 25), edge: at(20, 50) };
+});
+check('モノクロの図形は線の色で描く', Math.max(...inks.center) < 130, JSON.stringify(inks.center));
+check('地の部分は透ける', Math.min(...inks.corner) > 230, JSON.stringify(inks.corner));
+check('描けたラスタの枠は青くない', !(inks.edge[2] - inks.edge[0] > 60), JSON.stringify(inks.edge));
 await shot('raster');
-// 5. 3D PDF の案内
+// 印刷でも描く (印刷の SVG に画像が入る)
+await page.evaluate(() => { window.print = () => { window.__printed = !!document.querySelector('#print-root svg image[href^="data:image/png"]'); }; });
+await page.keyboard.press('Control+p');
+await page.waitForTimeout(600);
+await page.locator('#print-pop button', { hasText: '印刷' }).last().click({ timeout: 5000 }).catch(e => console.log('印刷のボタン: ' + e.message.split('\n')[0]));
+await page.waitForTimeout(1200);
+check('印刷の SVG に画像が入る', await page.evaluate(() => window.__printed === true));
+await page.keyboard.press('Escape');
+// 5. JPEG のラスタ
+await openFile('photo.p21');
+await page.waitForTimeout(1000);
+const jc = await page.evaluate(() => { const r = window.currentCadRenderer, c = r.canvas, k = c.width / c.clientWidth, p = r.toScreen(95, 25), d = c.getContext('2d').getImageData(Math.round(p[0] * k), Math.round(p[1] * k), 1, 1).data; return [d[0], d[1], d[2]]; });
+check('JPEG のラスタを描く', jc[0] > 150 && jc[1] < 90 && jc[2] < 80, JSON.stringify(jc));
+await shot('raster-jpeg');
+// 6. 3D PDF の案内
 await openFile('model3d.pdf');
 await page.waitForTimeout(800);
 check('3D PDF の案内', (await attr()).includes('3D モデル'));

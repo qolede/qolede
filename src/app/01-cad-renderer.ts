@@ -1,4 +1,6 @@
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
+import type { RasterImg } from './39-sxf-raster';
 import { ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
@@ -125,6 +127,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 「後片付けは何回呼んでも安全」であるべきなので、呼ぶ側ではなく
     // ここで保証する。
     if (!this.canvas) return;
+    SxfRasterView.free((this as any).rasterImgs);   // 【追加 0.576】
     if (!this.isThumbnail) {
       this.canvas.removeEventListener('mousedown', this._onMouseDown);
       window.removeEventListener('mousemove', this._onMouseMove);
@@ -748,6 +751,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._lastLineWidth = undefined;
     this._lastColor = undefined;
     this._lastDashKey = undefined;
+    const rasters: Map<number, RasterImg> | null = (this as any).rasterImgs || null;   // 【追加 0.576】ほかの図形の下に描く
+    if (rasters && rasters.size) this._drawRasters(layerCache, rasters);
     for (const ln in layerCache) {
       const layer = this.doc.layer(ln);
       if (!layer.visible || !layer.plottable) continue;
@@ -757,6 +762,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._dashLastLineType = null;
       this._dashPhaseOffset = 0;
       for (const ent of layerCache[ln]) {
+        if (rasters) { const ri = ent.properties().rasterIdx; if (ri !== undefined && rasters.has(ri)) continue; }   // 【追加 0.576】描けたラスタの枠は描かない
         if (cull) {
           const b = CadRenderer.entityBounds(ent);
           if (b && (b.maxX < cull.minX || b.minX > cull.maxX ||
@@ -771,6 +777,38 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         this.renderEntity(ent, layer.color, compositionScale);
       }
     }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.576】SXF のラスタ。枠の折線は左下から用紙の上で時計回り (共通属性セット編 3-4) なので、
+  // 画像の左上が第 2 点、右が第 3 点 - 第 2 点、下が第 1 点 - 第 2 点。回転・倍率は折線に入っている。
+  _drawRasters(layerCache: LayerCache, rasters: Map<number, RasterImg>) {
+    const ctx = this.ctx, cull = this._cullRect;
+    for (const ln in layerCache) {
+      const layer = this.doc.layer(ln);
+      if (!layer.visible || !layer.plottable) continue;
+      for (const ent of layerCache[ln]) {
+        const pr = ent.properties(), ri = pr.rasterIdx;
+        const img = ri === undefined ? undefined : rasters.get(ri);
+        if (!img || !(ent instanceof CadPolyline)) continue;
+        const v = ent.vertices();
+        if (v.length < 4) continue;
+        if (cull) {
+          const b = CadRenderer.entityBounds(ent);
+          if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) continue;
+        }
+        const a = this.toScreen(v[0].point.x, v[0].point.y), o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
+        // 紙の白黒印刷では黒、それ以外は図面の線の色
+        const color = (ctx as any).mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.transform(c[0] - o[0], c[1] - o[1], a[0] - o[0], a[1] - o[1], o[0], o[1]);
+        ctx.drawImage(img.mono ? SxfRasterView.tinted(img, color) : img.cv, 0, 0, 1, 1);
+        ctx.restore();
+      }
+    }
+    this._lastLineWidth = undefined;
+    this._lastColor = undefined;
+    this._lastDashKey = undefined;
   }
   // -------------------------------------------------------------------------------------------------
   // mathacad/renderer/svg/SvgRenderer.java の renderDimensionFromPoints() 相当。

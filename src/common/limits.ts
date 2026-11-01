@@ -108,6 +108,9 @@ export const IFC_YIELD_BYTES = 16 * MB;               // IFC を流し読みす�
 export const IFC_TREE_PAGE = 500;                    // IFC の木に一度に出す子の数
 export const IFC_SEARCH_HITS = 10000;                // IFC の検索で覚えておく当たりの数
 export const PDF_3D_SCAN_BYTES = 4 * MB;             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
+export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面の中のラスタ 1 枚を持つ長辺の上限 (画素)
+export const SXF_RASTER_FILE_BYTES = 200 * MB;       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ
+export const SXF_RASTER_TOTAL_BYTES = 256 * MB;      // 【追加 0.576】1 つの図面で持つラスタの合計 (縮めた後の画素)
 export const POINT_MAP_POINTS = 300000;              // 地図に重ねる点の数
 
 // ---- PDF ----

@@ -61,6 +61,28 @@ put('raster.p21', B(drawing('p21')));
 const sjis = s => { const m = { 写: [0x8E, 0xCA], し: [0x82, 0xB5], 画: [0x89, 0xE6], 像: [0x91, 0x9C] }; return Buffer.from([...s].flatMap(c => m[c] || [c.charCodeAt(0)])); };
 put('raster.sfc', sjis(drawing('sfc')));
 
+// 【追加 0.576】G4 の TIFF (16×16。4〜11 行目の 4〜11 列が黒い四角、WhiteIsZero)。図 raster.p21 の R0001.TIF
+{
+  const bits = [];
+  const row = s => bits.push(...s);
+  for (let y = 0; y < 16; y++) {
+    if (y === 4) row('001' + '1011' + '000101' + '1');          // 水平モード: 白 4・黒 8、残りは V0
+    else if (y > 4 && y < 12) row('111');                       // 上の行と同じ
+    else if (y === 12) row('0001' + '1');                       // パスモードで黒を飛ばす
+    else row('1');                                              // 全部白
+  }
+  row('000000000001000000000001');                              // EOFB
+  while (bits.length % 8) bits.push('0');
+  const g4 = Buffer.alloc(bits.length / 8);
+  bits.forEach((b, i) => { if (b === '1') g4[i >> 3] |= 0x80 >> (i & 7); });
+  const tags = [[256, 3, 16], [257, 3, 16], [258, 3, 1], [259, 3, 4], [262, 3, 0], [273, 4, 8 + 2 + 9 * 12 + 4], [277, 3, 1], [278, 3, 16], [279, 4, g4.length]];
+  const ifd = Buffer.alloc(2 + tags.length * 12 + 4);
+  ifd.writeUInt16LE(tags.length, 0);
+  tags.forEach(([t, ty, v], i) => { const p = 2 + i * 12; ifd.writeUInt16LE(t, p); ifd.writeUInt16LE(ty, p + 2); ifd.writeUInt32LE(1, p + 4); if (ty === 3) ifd.writeUInt16LE(v, p + 8); else ifd.writeUInt32LE(v, p + 8); });
+  const hd = Buffer.from([0x49, 0x49, 0x2A, 0, 8, 0, 0, 0]);
+  put('R0001.TIF', Buffer.concat([hd, ifd, g4]));
+}
+
 // 3D 注釈付きの PDF (1 ページ。注釈の中身のデータは空)
 const pdf = (annot) => {
   const objs = [

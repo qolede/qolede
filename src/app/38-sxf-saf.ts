@@ -67,7 +67,7 @@ export const SxfSaf = {
     if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString() + ' 件' +
       (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : ''));
     else if (safNote) h += row('SXF 属性', safNote);
-    if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚 (表示していません)');
+    if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚');
     return h;
   },
   // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す

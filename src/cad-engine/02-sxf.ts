@@ -171,7 +171,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
  * Handles all geometric feature types defined in SXF Ver.3.1.
  */
 // 【追加 0.575】実装規約 1-9 (2) の既定義色の青
-export function markRasterBlue(props: EntityProperties) { props.color = CadColor.of('#0000FF'); }
+export function markRasterBlue(props: EntityProperties) { if (!props.rasterColor) props.rasterColor = props.color; props.color = CadColor.of('#0000FF'); }
 export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   static ARC_SEGMENTS = 32;
   // -------------------------------------------------------------------------------------------------

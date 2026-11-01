@@ -9,6 +9,8 @@ import { Pdf3d } from '../../src/app/05-pdf-3d';
 import { SxfSaf } from '../../src/app/38-sxf-saf';
 import { P21Reader } from '../../src/cad-engine/03-p21';
 import { SfcReader, SxfFeatureParser } from '../../src/cad-engine/02-sxf';
+import { TiffDecoder } from '../../src/tiff/tiff-decoder';
+import { SxfRasterView } from '../../src/app/39-sxf-raster';
 
 const dir = join(__dirname, '../fixtures/fmt');
 const text = (n: string) => readFileSync(join(dir, n), 'utf8');
@@ -90,6 +92,49 @@ describe('SXF のラスタ', () => {
     SxfSaf.applyImages(doc, SxfSaf.parse(text('raster.saf')));
     expect(doc._sxfRasters?.[1].file).toBe('R0002.TIF');
     expect(hex(1)).toEqual([0, 0, 255]);
+  });
+});
+
+describe('ラスタの本体 (0.576)', () => {
+  test('G4 の TIFF を復号できる。黒は四角の中だけ', async () => {
+    const r = await TiffDecoder.decode(buf('R0001.TIF'), 0);
+    expect([r.width, r.height, r.info.bitsPerSample]).toEqual([16, 16, 1]);
+    const black = (x: number, y: number) => r.rgba[(y * 16 + x) * 4] < 128;
+    expect(black(4, 4)).toBe(true);
+    expect(black(11, 11)).toBe(true);
+    expect(black(3, 4)).toBe(false);
+    expect(black(12, 4)).toBe(false);
+    expect(black(4, 3)).toBe(false);
+    expect(black(4, 12)).toBe(false);
+  });
+  test('モノクロの型: 黒は不透明、白は透明、灰は半透明', () => {
+    const d = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 128, 128, 128, 255]);
+    SxfRasterView.maskFrom(d);
+    expect([d[3], d[7]]).toEqual([255, 0]);
+    expect(d[11]).toBeGreaterThan(100);
+    expect(d[11]).toBeLessThan(140);
+  });
+  test('形式は頭のバイトで見分ける', () => {
+    expect(SxfRasterView.kindOf(new Uint8Array([0x49, 0x49, 0x2A, 0]))).toBe('tiff');
+    expect(SxfRasterView.kindOf(new Uint8Array([0x4D, 0x4D, 0, 0x2A]))).toBe('tiff');
+    expect(SxfRasterView.kindOf(new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0]))).toBe('jpeg');
+    expect(SxfRasterView.kindOf(new Uint8Array([0x89, 0x50, 0x4E, 0x47]))).toBe('');
+  });
+  test('ファイル名は変えず、パスだけ外して探す', () => {
+    expect(SxfRasterView.baseName('sub\\R0001.TIF')).toBe('R0001.TIF');
+    expect(SxfRasterView.baseName('R0001.TIF')).toBe('R0001.TIF');
+  });
+  test('属性の欄の文: 枚数と理由', () => {
+    expect(SxfRasterView.summary(2, 2, [])).toBe('2 枚を表示');
+    const s = SxfRasterView.summary(1, 2, [{ file: 'R0002.TIF', reason: '同じフォルダに見つかりません' }]);
+    expect(s).toContain('2 枚中 1 枚を表示');
+    expect(s).toContain('R0002.TIF (同じフォルダに見つかりません)');
+  });
+  test('枠を青くしても元の色を覚える', async () => {
+    const doc = await P21Reader.parse(buf('raster.p21'), 'raster.p21');
+    const f: any = Object.values(doc.blocks()).flatMap(b => b.entities()).find(e => e.properties().rasterIdx === 0);
+    expect(f.properties().rasterColor).toBeTruthy();
+    expect(f.properties().rasterColor.r === 0 && f.properties().rasterColor.b === 255).toBe(false);
   });
 });
 
