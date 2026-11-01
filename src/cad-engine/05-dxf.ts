@@ -35,7 +35,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (isBinary) {
       let encoding = 'windows-1252';
       try {
-        const testCodes = this.tokenizeBinary(buffer, encoding);
+        // 【変更 0.598】文字コードは HEADER にある。全体を読むと、大きなファイルで 2 回分の時間とメモリがかかっていた
+        const testCodes = this.tokenizeBinary(buffer, encoding, true);
         for (let i = 0; i < testCodes.length - 1; i++) {
           if (testCodes[i].code === 9 && testCodes[i].value.trim() === "$DWGCODEPAGE") {
             encoding = DwgHelpers.dxfCharset(testCodes[i + 1].value);   // 【修正 0.209】
@@ -50,33 +51,30 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 【追加 0.106】バイト列として正しい UTF-8 かどうかを先に確かめる。
       // 多バイト文字を含む列がたまたま正しい UTF-8 になることはまず無いので、
       // 成功したら UTF-8 とみなしてよい。
-      let isValidUtf8 = false;
-      try {
+      // 【変更 0.598】正しくないバイトは必ず置換文字 U+FFFD になるので、それが無ければ確かめ直さない
+      let isValidUtf8 = !text.includes('�');
+      if (!isValidUtf8) try {
         new TextDecoder('utf-8', { fatal: true }).decode(buffer);
         isValidUtf8 = true;
       } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
       let encoding = null;
-      const lines = text.split(/\r?\n/);
-      for (let i = 0; i < lines.length - 3; i++) {
-        if (lines[i].trim() === '9' && lines[i + 1].trim().toUpperCase() === '$DWGCODEPAGE') {
-          if (lines[i + 2].trim() === '3') {
-            const cp = lines[i + 3].trim().toUpperCase().replace('ANSI_', '');
-            // 【修正 0.106】getCharset() は DWG の数値コードページ用で、
-            // DXF が書く 'ASCII' 'UTF8' のような名前は表に無く、既定の
-            // windows-1252 に落ちていた。実データ entities.dxf は
-            // $DWGCODEPAGE=ASCII だが中身は UTF-8 で、直径記号 ⌀ が
-            // "âŒ€" に化けていた。名前で分かるものは名前で判定し、
-            // ASCII 宣言でも中身が UTF-8 として正しければ UTF-8 を使う。
-            if (cp === 'UTF8' || cp === 'UTF-8') encoding = 'utf-8';
-            else if (cp === 'ASCII' || cp === 'X3.4-1968' || cp === 'US-ASCII') encoding = isValidUtf8 ? 'utf-8' : 'windows-1252';
-            // 【修正 0.209】DXF の数字は Windows のコードページ (ANSI_932 = Shift_JIS)。0.208 は DWG の番号の表
-            // (22 = Shift_JIS など) で引いていたので、ANSI_932 の日本語がすべて windows-1252 として化けていた。
-            else if (/^\d+$/.test(cp)) encoding = DwgHelpers.dxfCharset(cp);
-            else if (cp === '932' || cp === 'SJIS' || cp === 'SHIFT_JIS') encoding = 'shift-jis';
-            else encoding = DwgHelpers.getCharset(cp);
-            break;
-          }
-        }
+      // 【変更 0.598】行に分けずに探す。14 MB で 170 万行の配列を、これだけのために作っていた
+      const cpLine = this.findCodePage(text);
+      if (cpLine !== null) {
+        const cp = cpLine.trim().toUpperCase().replace('ANSI_', '');
+        // 【修正 0.106】getCharset() は DWG の数値コードページ用で、
+        // DXF が書く 'ASCII' 'UTF8' のような名前は表に無く、既定の
+        // windows-1252 に落ちていた。実データ entities.dxf は
+        // $DWGCODEPAGE=ASCII だが中身は UTF-8 で、直径記号 ⌀ が
+        // "âŒ€" に化けていた。名前で分かるものは名前で判定し、
+        // ASCII 宣言でも中身が UTF-8 として正しければ UTF-8 を使う。
+        if (cp === 'UTF8' || cp === 'UTF-8') encoding = 'utf-8';
+        else if (cp === 'ASCII' || cp === 'X3.4-1968' || cp === 'US-ASCII') encoding = isValidUtf8 ? 'utf-8' : 'windows-1252';
+        // 【修正 0.209】DXF の数字は Windows のコードページ (ANSI_932 = Shift_JIS)。0.208 は DWG の番号の表
+        // (22 = Shift_JIS など) で引いていたので、ANSI_932 の日本語がすべて windows-1252 として化けていた。
+        else if (/^\d+$/.test(cp)) encoding = DwgHelpers.dxfCharset(cp);
+        else if (cp === '932' || cp === 'SJIS' || cp === 'SHIFT_JIS') encoding = 'shift-jis';
+        else encoding = DwgHelpers.getCharset(cp);
       }
       // コードページの指定が windows-1252 相当でも、中身が UTF-8 として
       // 妥当で非 ASCII を含むなら UTF-8 を優先する。
@@ -97,13 +95,22 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           if (/[\ufffd]/.test(text) && !/[\ufffd]/.test(sjisText)) encoding = 'shift-jis';
         } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
       }
-      if (encoding) text = new TextDecoder(encoding).decode(buffer);
-      const dxfLines = text.split(/\r?\n/);
-      for (let i = 0; i < dxfLines.length; i += 2) {
-        const codeStr = dxfLines[i].trim();
+      if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // 【変更 0.598】UTF-8 は読み直さない
+      // 【変更 0.598】行の配列を作らず、1 行ずつ切り出す。改行の扱いは split(/\r?\n/) と同じ
+      let at = 0;
+      const nextLine = () => {
+        let end = text.indexOf('\n', at);
+        if (end < 0) end = text.length;
+        const line = text.slice(at, end > at && text.charCodeAt(end - 1) === 13 ? end - 1 : end);
+        at = end + 1;
+        return line;
+      };
+      while (at <= text.length) {
+        const codeStr = nextLine().trim();
+        const rawValue = at <= text.length ? nextLine() : undefined;
         if (!codeStr) continue;
         const code = parseInt(codeStr);
-        const value = dxfLines[i + 1] !== undefined ? dxfLines[i + 1].trim() : '';
+        const value = rawValue !== undefined ? rawValue.trim() : '';
         codes.push({
           code,
           value
@@ -112,6 +119,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     }
     const sections = this.splitSections(codes);
+    codes = [];   // 【追加 0.598】節に切り出したので手放す
     this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
     const header = this.parseHeader(sections['HEADER'] || []);
     const tables = sections['TABLES'] || [];
@@ -136,7 +144,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
   }
   // -------------------------------------------------------------------------------------------------
-  static tokenizeBinary(buffer: ArrayBuffer, encoding: string) {
+  /** 【追加 0.598】$DWGCODEPAGE の値の行。無ければ null */
+  static findCodePage(text: string) {
+    const m = /(?:^|\n)[^\S\n]*9[^\S\n]*\n[^\S\n]*\$DWGCODEPAGE[^\S\n]*\n[^\S\n]*3[^\S\n]*\n([^\n]*)/i.exec(text);
+    return m ? m[1] : null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.598】headerOnly: 最初の節の終わりで止める (文字コードを探すとき)
+  static tokenizeBinary(buffer: ArrayBuffer, encoding: string, headerOnly = false) {
     const view = new DataView(buffer);
     const decoder = new TextDecoder(encoding);
     const codes: DxfCode[] = [];
@@ -166,13 +181,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (offset + 1 > view.byteLength) break;
         valStr = String(view.getInt8(offset));
         offset += 1;
-      } else if (code >= 310 && code <= 319) {
+      } else if ((code >= 310 && code <= 319) || code === 1004) {
+        // 【変更 0.598】長さつきのバイト列は値を作らずに飛ばす。どこからも使わないのに 1 バイトずつ文字をつないでいて、
+        // 7 MB の ACIS で 700 MB を使っていた (3D Gas station.dxf)
+        // 【バグ修正 0.598】1004 も長さつき。0.597 までは文字列として NUL まで読み、続きをごみの組として読んでいた
         if (offset + 1 > view.byteLength) break;
-        let len = view.getUint8(offset);
-        offset++;
-        if (offset + len > view.byteLength) len = view.byteLength - offset;
-        for (let i = 0; i < len; i++) valStr += view.getUint8(offset + i).toString(16).padStart(2, '0');
-        offset += len;
+        offset += 1 + view.getUint8(offset);
       } else {
         let end = offset;
         while (end < view.byteLength && view.getUint8(end) !== 0) end++;
@@ -184,6 +198,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         value: valStr
       });
       if (code === 0 && valStr.trim().toUpperCase() === "EOF") break;
+      if (headerOnly && code === 0 && valStr.trim() === "ENDSEC") break;
     }
     return codes;
   }
@@ -192,22 +207,21 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const sections: Record<string, DxfCode[]> = {};
     let currentSection: string | null = null,
       expectingName = false,
-      sectionCodes: DxfCode[] = [];
-    for (const gc of codes) {
+      start = 0;
+    // 【変更 0.598】1 組ずつ写さず、範囲でまとめて切り出す
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "SECTION") {
         expectingName = true;
         currentSection = null;
-        sectionCodes = [];
       } else if (gc.code === 2 && expectingName) {
         currentSection = gc.value.trim();
         expectingName = false;
-        sectionCodes = [];
+        start = i + 1;
       } else if (gc.code === 0 && gc.value.trim() === "ENDSEC") {
-        if (currentSection) sections[currentSection] = sectionCodes;
+        if (currentSection) sections[currentSection] = codes.slice(start, i);
         currentSection = null;
         expectingName = false;
-      } else if (currentSection) {
-        sectionCodes.push(gc);
       }
     }
     return sections;
