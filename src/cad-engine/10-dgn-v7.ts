@@ -52,6 +52,37 @@ export function dgnReadVax(b: Uint8Array, o: number) {
   return sign * (1 + frac / 36028797018963968) * Math.pow(2, exp - 129);
 }
 
+/** 【追加 0.586】中心 c、t=0 の方向 u、t=90° の方向 v の楕円 (start・sweep は度の媒介変数) を図形にする。DWF も使う */
+export interface CadEllipseGeom { c: Xy; ux: number; uy: number; vx: number; vy: number; start: number; sweep: number; }
+export function cadEllipsePoints(g: CadEllipseGeom) {
+  const n = Math.max(4, Math.ceil(Math.abs(g.sweep) / 360 * 128)), pts: Xy[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = (g.start + g.sweep * i / n) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+    pts.push([g.c[0] + g.ux * cs + g.vx * sn, g.c[1] + g.uy * cs + g.vy * sn]);
+  }
+  return pts;
+}
+export function cadEllipseEntity(g: CadEllipseGeom, props: EntityProperties): CadEntity | null {
+  const lu = Math.hypot(g.ux, g.uy), lv = Math.hypot(g.vx, g.vy), dot = g.ux * g.vx + g.uy * g.vy, det = g.ux * g.vy - g.uy * g.vx;
+  const big = Math.max(lu, lv), full = Math.abs(g.sweep) >= 360 - 1e-9;
+  const perp = Math.abs(dot) <= big * big * 1e-9;
+  const center = new Point2D(g.c[0], g.c[1]);
+  if (perp && big > 0 && Math.abs(lu - lv) <= big * 1e-9) {
+    // 円・円弧。Y が反転していれば角度の向きも逆になる
+    if (full) return new CadCircle(center, lu, props);
+    const rot = Math.atan2(g.uy, g.ux) * 180 / Math.PI, sgn = det >= 0 ? 1 : -1;
+    const a0 = rot + sgn * g.start, a1 = a0 + sgn * g.sweep;
+    return a1 >= a0 ? new CadArc(center, lu, a0, a1, props) : new CadArc(center, lu, a1, a0, props);
+  }
+  if (perp && big > 0 && full) {
+    const major = lu >= lv ? new Point2D(g.ux, g.uy) : new Point2D(g.vx, g.vy);
+    return new CadEllipse(center, major, Math.min(lu, lv) / big, 0, TAU, props);
+  }
+  // 楕円弧と、斜めに潰れた楕円は折線で描く
+  const clean = cadEllipsePoints(g).filter(p => isFinite(p[0]) && isFinite(p[1]));
+  return clean.length < 2 ? null : new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), full, props);
+}
+
 export class DgnV7Reader {
   declare b: Uint8Array;
   declare three: boolean;
@@ -395,36 +426,9 @@ export class DgnV7Reader {
     return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z)];
   }
 
-  static ellipsePoints(g: { c: Xy; ux: number; uy: number; vx: number; vy: number; start: number; sweep: number }) {
-    const n = Math.max(4, Math.ceil(Math.abs(g.sweep) / 360 * 128)), pts: Xy[] = [];
-    for (let i = 0; i <= n; i++) {
-      const t = (g.start + g.sweep * i / n) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
-      pts.push([g.c[0] + g.ux * cs + g.vx * sn, g.c[1] + g.uy * cs + g.vy * sn]);
-    }
-    return pts;
-  }
-
   ellipseArc(r: DgnRecord, xf: DgnXf | null) {
-    const g = this.ellipseGeom(r, xf), props = this.props(r);
-    const lu = Math.hypot(g.ux, g.uy), lv = Math.hypot(g.vx, g.vy), dot = g.ux * g.vx + g.uy * g.vy, det = g.ux * g.vy - g.uy * g.vx;
-    const big = Math.max(lu, lv), full = Math.abs(g.sweep) >= 360 - 1e-9;
-    const perp = Math.abs(dot) <= big * big * 1e-9;
-    const center = new Point2D(g.c[0], g.c[1]);
-    if (perp && big > 0 && Math.abs(lu - lv) <= big * 1e-9) {
-      // 円・円弧。Y が反転していれば角度の向きも逆になる
-      if (full) { this.out.push(new CadCircle(center, lu, props)); return; }
-      const rot = Math.atan2(g.uy, g.ux) * 180 / Math.PI, sgn = det >= 0 ? 1 : -1;
-      const a0 = rot + sgn * g.start, a1 = a0 + sgn * g.sweep;
-      this.out.push(a1 >= a0 ? new CadArc(center, lu, a0, a1, props) : new CadArc(center, lu, a1, a0, props));
-      return;
-    }
-    if (perp && big > 0 && full) {
-      const major = lu >= lv ? new Point2D(g.ux, g.uy) : new Point2D(g.vx, g.vy);
-      this.out.push(new CadEllipse(center, major, Math.min(lu, lv) / big, 0, TAU, props));
-      return;
-    }
-    // 楕円弧と、投影で斜めに潰れた楕円は折線で描く
-    this.polyline(DgnV7Reader.ellipsePoints(g), full, props);
+    const e = cadEllipseEntity(this.ellipseGeom(r, xf), this.props(r));
+    if (e) this.out.push(e);
   }
 
   text(r: DgnRecord, xf: DgnXf | null) {
@@ -474,7 +478,7 @@ export class DgnV7Reader {
       else if (c.type === LINE) {
         const s = this.stride;
         for (const o of [36, 36 + s]) { const p = this.master(dgnReadI32(c.bytes, o), dgnReadI32(c.bytes, o + 4), xf); loop.push(new Point2D(p[0], p[1])); }
-      } else if (c.type === ARC) for (const p of DgnV7Reader.ellipsePoints(this.ellipseGeom(c, xf))) loop.push(new Point2D(p[0], p[1]));
+      } else if (c.type === ARC) for (const p of cadEllipsePoints(this.ellipseGeom(c, xf))) loop.push(new Point2D(p[0], p[1]));
     }
     if (loop.length >= 3) this.out.push(new CadHatch([loop], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, this.props(h, fill)));
   }

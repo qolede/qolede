@@ -143,6 +143,11 @@ export const FileInfo = {
       const ver = FileInfo.ascii(u8, 0, 6);
       html += FileInfo.row('形式', 'DWG (AutoCAD 図面)');
       html += FileInfo.row('バージョン', ver + ' (' + FileInfo.acadVer(ver) + ')');
+    } else if (ext === 'dwf' || ext === 'dwfx' || ext === 'w2d') {
+      // 【追加 0.586】先頭のバイトで見分ける
+      const m = /^\((DWF|W2D) V(\d\d\.\d\d)/.exec(FileInfo.ascii(u8, 0, 12));
+      html += FileInfo.row('形式', m ? (m[1] === 'W2D' ? 'W2D (DWF の図形の流れ)' : 'DWF (Autodesk Design Web Format)') : 'DWFx (OPC と XPS の DWF)');
+      if (m) html += FileInfo.row('バージョン', m[2]);
     } else if (ext === 'dgn') {
       // 【追加 0.585】先頭のバイトで見分ける。単位は TCB (V7 だけ)
       const kind = (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02 ? (u8[0] === 0x08 ? 'V7 2D' : 'V7 3D (XY へ投影して表示)')

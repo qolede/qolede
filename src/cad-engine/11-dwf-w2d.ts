@@ -1,0 +1,366 @@
+// 【追加 0.586】DWF の W2D の図形の流れを読み、形の一覧 (W2dShape) にする。座標は W2D の論理座標のまま。
+// 紙への変換は 11-dwf.ts がする。決まりは ezdwf (MIT) で確かめ、コードは写さずに書いた。
+import { FormatError } from '../common/errors';
+import { ParseWarn } from './00-model';
+import { expandLz, expandZlib, w2dDefaultColors } from './11-dwf-inflate';
+
+export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
+export type W2dShape =
+  | { k: 'line'; p: number[]; s: W2dStyle }       // p は x, y の並び
+  | { k: 'poly'; p: number[]; s: W2dStyle }
+  | { k: 'fill'; loops: number[][]; s: W2dStyle }
+  | { k: 'tri'; p: number[]; s: W2dStyle }
+  | { k: 'mark'; p: number[]; s: W2dStyle }
+  | { k: 'bez'; p: number[]; s: W2dStyle }
+  | { k: 'ell'; c: number[]; a: number; b: number; start: number; end: number; tilt: number; s: W2dStyle }
+  | { k: 'text'; p: number[]; text: string; h: number; s: W2dStyle };
+
+type Node = string | Node[];
+/** 拡張 ASCII の ( … ) を木にする。文字列は「'」を外したものを { q: } ではなく文字列で返す */
+function parseAscii(b: Uint8Array, start: number, end: number): Node[] {
+  let p = start;
+  const list = (): Node[] => {
+    const out: Node[] = [];
+    p++;
+    while (p < end) {
+      const c = b[p];
+      if (c === 0x29) { p++; return out; }
+      if (c === 0x28) { out.push(list()); continue; }
+      if (c === 0x20 || c === 9 || c === 10 || c === 13 || c === 0x2c) { p++; continue; }
+      if (c === 0x27 || c === 0x22) {
+        const q = c, raw: number[] = [];
+        p++;
+        while (p < end && b[p] !== q) { if (b[p] === 0x5c) p++; raw.push(b[p++]); }
+        p++;
+        out.push(q === 0x22 ? hexText(raw) : decodeBytes(Uint8Array.from(raw)));
+        continue;
+      }
+      if (c === 0x7b) { const s = skipBrace(b, p, end); out.push(s.text); p = s.end; continue; }
+      let s = '';
+      while (p < end && ![0x20, 9, 10, 13, 0x2c, 0x28, 0x29].includes(b[p])) s += String.fromCharCode(b[p++]);
+      out.push(s);
+    }
+    return out;
+  };
+  return list();
+}
+function u32(b: Uint8Array, o: number) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+function hexText(raw: number[]) {
+  const s = String.fromCharCode(...raw);
+  if (raw.length % 4 || /[^0-9a-fA-F]/.test(s)) return s;
+  let out = '';
+  for (let i = 0; i < s.length; i += 4) out += String.fromCharCode(parseInt(s.slice(i, i + 4), 16));
+  return out;
+}
+/** UTF-8 で読めなければ cp932 (日本語の古い DWF) */
+function decodeBytes(b: Uint8Array) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('shift_jis').decode(b); }
+}
+/** 拡張 ASCII の中の { 長さ … } は UTF-16 の文字列 (長さは文字数)。バイト数の書き手もある */
+function skipBrace(b: Uint8Array, p: number, end: number) {
+  if (p + 5 > end) throw new FormatError('W2D の文字列が途中で切れている');
+  const n = u32(b, p + 1), body = p + 5;
+  for (const len of [n * 2, n, n - 1]) {
+    const q = body + len;
+    if (len >= 0 && q < end && b[q] === 0x7d) {
+      let text = '';
+      if (len === n * 2) for (let i = 0; i < n; i++) text += String.fromCharCode(b[body + i * 2] | (b[body + i * 2 + 1] << 8));
+      return { end: q + 1, text };
+    }
+  }
+  throw new FormatError('W2D の文字列の長さが正しくない');
+}
+
+function flatNums(nodes: Node[]): number[] {
+  const out: number[] = [];
+  for (const n of nodes) {
+    if (typeof n === 'string') { const v = Number(n); if (n !== '' && isFinite(v)) out.push(v); } else out.push(...flatNums(n));
+  }
+  return out;
+}
+const PATTERN_DOTS = new Set([3, 17, 23]), PATTERN_DASHDOT = new Set([4, 14, 15, 16, 20, 21, 22, 26, 27, 28]);
+function patternOf(i: number) { return i <= 1 ? '' : PATTERN_DOTS.has(i) ? 'DWF_DOT' : PATTERN_DASHDOT.has(i) ? 'DWF_DASHDOT' : 'DWF_DASH'; }
+function patternName(n: string) {
+  const s = n.toLowerCase();
+  if (!s || s === 'solid' || s === 'null') return '';
+  if (s.includes('dot') && s.includes('dash')) return 'DWF_DASHDOT';
+  return s.includes('dot') ? 'DWF_DOT' : 'DWF_DASH';
+}
+
+export interface W2dResult { shapes: W2dShape[]; version: string; images: number; complete: boolean; }
+
+export function decodeW2d(input: Uint8Array): W2dResult {
+  let b = input, p = 0;
+  const shapes: W2dShape[] = [];
+  let images = 0, complete = true, cx = 0, cy = 0;
+  let colors = w2dDefaultColors(), colorIndex = -1;
+  let visible = true, fill = false;
+  const layers = new Map<number, string>();
+  let st: W2dStyle = { color: null, layer: '0', weight: 0, pattern: '', fontH: 0, fontRot: 0, fontWidth: 1 };
+  // 形は作った時点の style を持つ。変えるときは作り直す (同じものを共有して軽くする)
+  const set = (patch: Partial<W2dStyle>) => { st = { ...st, ...patch }; };
+  const setColorIndex = (i: number) => {
+    colorIndex = i;
+    if (i * 4 + 3 < colors.length) set({ color: colors.slice(i * 4, i * 4 + 4) });
+  };
+  const white = (ch: number) => ch === 0x20 || ch === 9 || ch === 13 || ch === 10;
+  const skipWs = () => { while (p < b.length && white(b[p])) p++; };
+  const eof = () => new FormatError('W2D が途中で切れている');
+  const u8 = () => { if (p >= b.length) throw eof(); return b[p++]; };
+  const i16 = () => { if (p + 2 > b.length) throw eof(); const v = (b[p] | (b[p + 1] << 8)) << 16 >> 16; p += 2; return v; };
+  const ru16 = () => i16() & 0xffff;
+  const i32 = () => { if (p + 4 > b.length) throw eof(); const v = b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24); p += 4; return v; };
+  const ru32 = () => i32() >>> 0;
+  const count = () => { const f = u8(); return f === 0 ? ru16() + 256 : f; };
+  const rel16 = (out: number[]) => { const dx = i16(), dy = i16(); cx += dx; cy += dy; out.push(cx, cy); };
+  const rel32 = (out: number[]) => { const dx = i32(), dy = i32(); cx += dx; cy += dy; out.push(cx, cy); };
+  const pts = (n: number, wide: boolean) => {
+    if (n * (wide ? 8 : 4) > b.length - p) throw eof();
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) (wide ? rel32 : rel16)(out);
+    return out;
+  };
+  const asciiInt = () => {
+    while (p < b.length && (white(b[p]) || b[p] === 0x2c)) p++;
+    const s = p;
+    if (b[p] === 0x2b || b[p] === 0x2d) p++;
+    const d = p;
+    while (p < b.length && b[p] >= 0x30 && b[p] <= 0x39) p++;
+    if (p === d) throw new FormatError('W2D の数が読めない');
+    return Number(String.fromCharCode(...b.subarray(s, p)));
+  };
+  const asciiPts = (n: number) => { const o: number[] = []; for (let i = 0; i < n * 2; i++) o.push(asciiInt()); return o; };
+  const emit = (shape: W2dShape) => { if (visible) shapes.push(shape); };
+  const poly = (points: number[]) => emit(fill ? { k: 'fill', loops: [points], s: st } : { k: 'poly', p: points, s: st });
+  const string = () => {
+    skipWs();
+    const c = b[p];
+    if (c === 0x27) {
+      const raw: number[] = [];
+      p++;
+      for (;;) {
+        if (p >= b.length) throw eof();
+        const x = b[p++];
+        if (x === 0x5c) raw.push(u8());
+        else if (x === 0x27) break;
+        else raw.push(x);
+      }
+      return decodeBytes(Uint8Array.from(raw));
+    }
+    if (c === 0x22) {
+      const raw: number[] = [];
+      p++;
+      while (p < b.length && b[p] !== 0x22) raw.push(b[p++]);
+      p++;
+      return hexText(raw);
+    }
+    if (c === 0x7b) { const s = skipBrace(b, p, b.length); p = s.end; return s.text; }
+    const s0 = p;
+    while (p < b.length && !white(b[p]) && b[p] !== 0x28 && b[p] !== 0x29) p++;
+    return decodeBytes(b.subarray(s0, p));
+  };
+  const skipCountVector = () => { const n = count(); if (!n) throw new FormatError('W2D の文字の指定が正しくない'); for (let i = 1; i < n; i++) count(); };
+  const textShape = (at: number[], text: string, h: number) => { if (text) emit({ k: 'text', p: at, text, h, s: st }); };
+
+  // 見出し
+  skipWs();
+  if (b[p] !== 0x28) throw new FormatError('W2D の見出しがありません。');
+  const scanAscii = (start: number) => {
+    let q = start, depth = 0, quote = 0;
+    while (q < b.length) {
+      const c = b[q];
+      if (quote) { if (c === 0x5c) q++; else if (c === quote) quote = 0; q++; continue; }
+      if (c === 0x27 || c === 0x22) { quote = c; q++; continue; }
+      if (c === 0x28) { depth++; q++; continue; }
+      if (c === 0x29) { q++; if (--depth === 0) return q; continue; }
+      if (c === 0x7b) { q = skipBrace(b, q, b.length).end; continue; }
+      q++;
+    }
+    throw eof();
+  };
+  let end = scanAscii(p);
+  const head = parseAscii(b, p, end);
+  const version = String(head[1] || '').replace(/^V/, '');
+  const vm = /^(\d+)\.(\d+)/.exec(version);
+  const revision = vm ? Number(vm[1]) * 100 + Number(vm[2]) : 0;
+  p = end;
+
+  const ascii = (raw: Node[]) => {
+    const name = raw[0] as string, rest = raw.slice(1);
+    switch (name) {
+      case 'Layer': {
+        const num = Number(rest[0]);
+        if (typeof rest[1] === 'string') layers.set(num, rest[1]);
+        set({ layer: layers.get(num) ?? 'Layer ' + num });
+        return;
+      }
+      case 'Color': { const v = flatNums(rest); if (v.length === 4) { colorIndex = -1; set({ color: v }); } return; }
+      case 'ColorMap': { const v = flatNums(rest.slice(1)); if (v.length >= 4) { colors = v; if (colorIndex >= 0) setColorIndex(colorIndex); } return; }
+      case 'LineWeight': set({ weight: Number(rest[0]) || 0 }); return;
+      case 'LinePattern': set({ pattern: patternName(String(rest[0] ?? '')) }); return;
+      case 'Font': {
+        const patch: Partial<W2dStyle> = {};
+        for (const n of rest) {
+          if (!Array.isArray(n)) continue;
+          if (n[0] === 'Height') patch.fontH = Number(n[1]) || 0;
+          if (n[0] === 'Rotation') patch.fontRot = (Number(n[1]) || 0) * 360 / 65536;
+          if (n[0] === 'Widthscale') patch.fontWidth = (Number(n[1]) || 1024) / 1024;
+        }
+        set(patch);
+        return;
+      }
+      case 'Line': { const v = flatNums(rest); if (v.length === 4) emit({ k: 'line', p: v, s: st }); return; }
+      case 'Polyline': case 'Polygon': {
+        const v = flatNums(rest.slice(1));
+        if (name === 'Polygon') emit({ k: 'fill', loops: [v], s: st }); else emit({ k: 'poly', p: v, s: st });
+        return;
+      }
+      case 'Bezier': { const v = flatNums(rest.slice(1)); emit({ k: 'bez', p: v, s: st }); return; }
+      case 'Text': {
+        const [x, y] = [Number(rest[0]), Number(rest[1])];
+        textShape([x, y], String(rest[2] ?? ''), 0);
+        return;
+      }
+      case 'Image': case 'Group4PNGImage': images++; return;
+      case 'EndOfDWF': p = b.length; return;
+      default: return;   // 情報だけの記録 (作者・作成日・Viewport など)
+    }
+  };
+
+  const extendedBinary = (start: number) => {
+    p = start + 1;
+    const length = ru32(), op = ru16();
+    if (length === 0) {
+      if (op !== 0x10 && op !== 0x11 && op !== 0x123) { complete = false; p = b.length; return; }
+      const ex = op === 0x11 ? expandZlib(b, p) : expandLz(b, p, revision);
+      const trailer = p + ex.consumed;
+      if (b[trailer] !== 0x7d) throw new FormatError('W2D の圧縮の後ろの閉じかっこが無い');
+      const rest = b.subarray(trailer + 1);
+      const next = new Uint8Array(ex.bytes.length + rest.length);
+      next.set(ex.bytes); next.set(rest, ex.bytes.length);
+      b = next; p = 0;
+      return;
+    }
+    const recEnd = start + 5 + length;
+    if (length < 3 || recEnd > b.length || b[recEnd - 1] !== 0x7d) throw new FormatError('W2D の拡張レコードの長さが正しくない');
+    if (op === 1) {
+      const enc = u8(), n = enc === 0 ? 256 : enc;
+      if (p + n * 4 <= recEnd - 1) { colors = Array.from(b.subarray(p, p + n * 4)); if (colorIndex >= 0) setColorIndex(colorIndex); }
+    } else if ((op >= 2 && op <= 9) || op === 0x0c || op === 0x0d) images++;
+    p = recEnd;
+  };
+
+  const single = (op: number) => {
+    switch (op) {
+      case 0x56: visible = true; return;     // V
+      case 0x76: visible = false; return;    // v
+      case 0x46: fill = true; return;        // F
+      case 0x66: fill = false; return;       // f
+      case 0x03: { colorIndex = -1; const c = [u8(), u8(), u8(), u8()]; set({ color: c }); return; }
+      case 0x43: setColorIndex(asciiInt()); return;   // C
+      case 0x63: setColorIndex(u8()); return;   // c
+      case 0x06: {   // 書体
+        const f = ru16(), patch: Partial<W2dStyle> = {};
+        if (f & 1) string();
+        if (f & 2) u8();
+        if (f & 4) u8();
+        if (f & 8) u8();
+        if (f & 0x10) u8();
+        if (f & 0x20) patch.fontH = i32();
+        if (f & 0x40) patch.fontRot = ru16() * 360 / 65536;
+        if (f & 0x80) patch.fontWidth = ru16() / 1024;
+        if (f & 0x100) ru16();
+        if (f & 0x200) ru16();
+        if (f & 0x400) ru32();
+        set(patch);
+        return;
+      }
+      case 0x17: set({ weight: i32() }); return;
+      case 0xac: { const n = count(); set({ layer: layers.get(n) ?? 'Layer ' + n }); return; }
+      case 0xcc: set({ pattern: patternOf(count()) }); return;
+      case 0x4f: cx = i32(); cy = i32(); return;    // O
+      case 0x0c: emit({ k: 'line', p: pts(2, false), s: st }); return;
+      case 0x6c: emit({ k: 'line', p: pts(2, true), s: st }); return;   // l
+      case 0x8c: {
+        const v = pts(count() * 2, false);
+        for (let i = 0; i + 3 < v.length; i += 4) emit({ k: 'line', p: v.slice(i, i + 4), s: st });
+        return;
+      }
+      case 0x4c: emit({ k: 'line', p: asciiPts(2), s: st }); return;   // L
+      case 0x10: poly(pts(count(), false)); return;
+      case 0x14: emit({ k: 'tri', p: pts(count(), false), s: st }); return;
+      case 0x70: poly(pts(count(), true)); return;   // p
+      case 0x74: emit({ k: 'tri', p: pts(count(), true), s: st }); return;   // t
+      case 0x50: poly(asciiPts(asciiInt())); return;   // P
+      case 0x54: emit({ k: 'tri', p: asciiPts(asciiInt()), s: st }); return;   // T
+      case 0x62: emit({ k: 'bez', p: pts(count() * 3 + 1, true), s: st }); return;   // b
+      case 0x02: emit({ k: 'bez', p: pts(count() * 3 + 1, false), s: st }); return;
+      case 0x12: { const c: number[] = []; rel16(c); const r = ru16(); emit({ k: 'ell', c, a: r, b: r, start: 0, end: 65536, tilt: 0, s: st }); return; }
+      case 0x72: { const c: number[] = []; rel32(c); const r = ru32(); emit({ k: 'ell', c, a: r, b: r, start: 0, end: 65536, tilt: 0, s: st }); return; }   // r
+      case 0x92: { const c: number[] = []; rel32(c); const r = ru32(), s = ru16(), e = ru16(); emit({ k: 'ell', c, a: r, b: r, start: s, end: e, tilt: 0, s: st }); return; }
+      case 0x52: { const c = asciiPts(1), r = asciiInt(); emit({ k: 'ell', c, a: r, b: r, start: 0, end: 65536, tilt: 0, s: st }); return; }   // R
+      case 0x65: { const c: number[] = []; rel32(c); const a = ru32(), bb = ru32(), s = ru16(), e = ru16(), t = ru16(); emit({ k: 'ell', c, a, b: bb, start: s, end: e, tilt: t, s: st }); return; }   // e
+      case 0x45: { const c = asciiPts(1), ax = asciiPts(1); emit({ k: 'ell', c, a: ax[0], b: ax[1], start: 0, end: 65536, tilt: 0, s: st }); return; }   // E
+      case 0x78: { const at: number[] = []; rel32(at); textShape(at, string(), 0); return; }   // x
+      case 0x18: {   // 文字 (外枠つき)
+        const at: number[] = []; rel32(at);
+        const text = string();
+        skipCountVector(); skipCountVector();
+        const bx: number[] = [];
+        for (let i = 0; i < 4; i++) rel32(bx);
+        if (revision >= 55) skipCountVector();
+        // 書体の高さが無いときは外枠の左辺の長さを使う
+        textShape(at, text, Math.hypot(bx[6] - bx[0], bx[7] - bx[1]));
+        return;
+      }
+      case 0x07: case 0x67: case 0x11: case 0x71: {   // グーローの塗り・線。色は頂点の平均にする
+        const wide = op === 0x67 || op === 0x71, n = count(), v: number[] = [], c = [0, 0, 0, 0];
+        for (let i = 0; i < n; i++) { (wide ? rel32 : rel16)(v); for (let k = 0; k < 4; k++) c[k] += u8(); }
+        const saved = st;
+        if (n) set({ color: c.map(x => Math.round(x / n)) });
+        emit(op === 0x07 || op === 0x67 ? { k: 'tri', p: v, s: st } : { k: 'poly', p: v, s: st });
+        st = saved;
+        return;
+      }
+      case 0x0b: case 0x6b: {   // 輪郭の組
+        const n = count(), counts: number[] = [];
+        let total = 0;
+        for (let i = 0; i < n; i++) { const c = count(); counts.push(c); total += c; }
+        const v = pts(total, op === 0x6b), loops: number[][] = [];
+        let at = 0;
+        for (const c of counts) { loops.push(v.slice(at, at + c * 2)); at += c * 2; }
+        if (fill) emit({ k: 'fill', loops, s: st }); else for (const l of loops) emit({ k: 'poly', p: l, s: st });
+        return;
+      }
+      case 0x4d: emit({ k: 'mark', p: asciiPts(asciiInt()), s: st }); return;   // M
+      case 0x6d: emit({ k: 'mark', p: pts(count(), true), s: st }); return;   // m
+      case 0x8d: emit({ k: 'mark', p: pts(count(), false), s: st }); return;
+      case 0x47: case 0x53: asciiInt(); return;   // G S
+      case 0x73: ru32(); return;   // s
+      case 0x87: ru16(); return;
+      case 0x4e: ru32(); return;   // N
+      case 0x6e: i16(); return;   // n
+      case 0x0e: return;
+      default: throw new FormatError('W2D の知らない命令 0x' + op.toString(16));
+    }
+  };
+
+  // 途中で読めない記録があれば、そこまでの図形を残して止める
+  while (p < b.length) {
+    skipWs();
+    if (p >= b.length) break;
+    const start = p;
+    try {
+      const c = b[p];
+      if (c === 0x28) { end = scanAscii(p); const raw = parseAscii(b, p, end); p = end; ascii(raw); }
+      else if (c === 0x7b) extendedBinary(p);
+      else { p++; single(c); }
+    } catch (e) {
+      if (!shapes.length) throw e;
+      ParseWarn.skip('W2D (' + start + ')', e);
+      complete = false;
+      break;
+    }
+  }
+  return { shapes, version, images, complete };
+}

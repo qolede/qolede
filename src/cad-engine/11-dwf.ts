@@ -1,0 +1,572 @@
+// 【追加 0.586】DWF 6 (ZIP の中の W2D)・旧 DWF と裸の W2D・DWFx (OPC と XPS の FixedPage) を読み、図形のモデルに直す。
+// 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
+import { FormatError, UserError } from '../common/errors';
+import { ZipReader, ZipEntry } from '../common/zip';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './00-model';
+import { cadEllipseEntity } from './10-dgn-v7';
+import { decodeW2d, W2dShape, W2dStyle } from './11-dwf-w2d';
+
+const LINE_TYPES: Record<string, number[]> = { DWF_DASH: [4, -2], DWF_DOT: [0.5, -1.5], DWF_DASHDOT: [6, -1.5, 0.5, -1.5] };
+const TAU_DEG = 360, FULL_TURN = 0x10000;   // W2D の角度の 1 周
+const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2] >= 250;
+
+// ---- 小さな XML の読み手 (Worker には DOMParser が無い) --------------------------------------------
+export interface XmlTag { name: string; attrs: Record<string, string>; open: boolean; close: boolean; }
+const unescapeXml = (s: string) => s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, e: string) =>
+  e === 'amp' ? '&' : e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'quot' ? '"' : e === 'apos' ? "'" :
+    String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
+export function* xmlTags(s: string): Generator<XmlTag> {
+  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([^\s/>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+  const attrRe = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    if (!m[2]) continue;
+    const attrs: Record<string, string> = {};
+    if (m[3]) { attrRe.lastIndex = 0; let a; while ((a = attrRe.exec(m[3]))) attrs[a[1]] = unescapeXml(a[2] ?? a[3]); }
+    const local = m[2].slice(m[2].indexOf(':') + 1);
+    yield { name: local, attrs, open: !m[1], close: !!m[1] || !!m[4] };
+  }
+}
+export function decodeXml(u: Uint8Array) {
+  if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder('utf-16le').decode(u.subarray(2));
+  if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder('utf-16be').decode(u.subarray(2));
+  return new TextDecoder('utf-8').decode(u);
+}
+
+// ---- 図形を作る ----------------------------------------------------------------------------------
+class Builder {
+  entities: CadEntity[] = [];
+  layerNames = new Set<string>();
+  cache = new Map<string, EntityProperties>();
+  props(layer: string, color: number[] | null, pattern: string, weightMm: number) {
+    const key = layer + '|' + (color ? color.slice(0, 3).join(',') : '') + '|' + pattern + '|' + weightMm.toFixed(3);
+    let p = this.cache.get(key);
+    if (!p) {
+      this.layerNames.add(layer);
+      // 色の指定が無いものは背景の反対の色 (ACI 7)
+      const c = color ? new CadColor(CadColor.RGB, color[0], color[1], color[2]) : CadColor.byIndex(7);
+      p = EntityProperties.of(layer, c, pattern, weightMm > 0 ? weightMm : 0.13);
+      this.cache.set(key, p);
+    }
+    return p;
+  }
+  poly(xy: number[], closed: boolean, props: EntityProperties) {
+    const v = [];
+    for (let i = 0; i + 1 < xy.length; i += 2) if (isFinite(xy[i]) && isFinite(xy[i + 1])) v.push(new CadPolyline.Vertex(new Point2D(xy[i], xy[i + 1])));
+    if (v.length >= 2) this.entities.push(new CadPolyline(v, closed, props));
+  }
+  fill(loops: number[][], props: EntityProperties) {
+    const out = loops.map(l => { const o: Point2D[] = []; for (let i = 0; i + 1 < l.length; i += 2) o.push(new Point2D(l[i], l[i + 1])); return o; }).filter(l => l.length >= 3);
+    if (out.length) this.entities.push(new CadHatch(out, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, props));
+  }
+  text(x: number, y: number, h: number, str: string, rot: number, wf: number, props: EntityProperties) {
+    if (!str || !(h > 0)) return;
+    const t = new CadText(new Point2D(x, y), h, str, rot, wf > 0 ? wf : 1, '', 0, 0, null, false, props);
+    t.literal = true;
+    this.entities.push(t);
+  }
+}
+
+function bezierSample(p: number[]) {
+  const out = [p[0], p[1]];
+  for (let i = 0; i + 7 < p.length; i += 6) {
+    for (let k = 1; k <= 16; k++) {
+      const t = k / 16, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+      out.push(a * p[i] + b * p[i + 2] + c * p[i + 4] + d * p[i + 6], a * p[i + 1] + b * p[i + 3] + c * p[i + 5] + d * p[i + 7]);
+    }
+  }
+  return out;
+}
+
+/** W2D の形を、変換 (a b c d e f: x' = a x + c y + e) をかけて図形にする */
+function shapesToEntities(shapes: W2dShape[], m: number[], b: Builder) {
+  const [ma, mb, mc, md, me, mf] = m;
+  const nominal = Math.sqrt(Math.abs(ma * md - mb * mc));
+  const tr = (p: number[]) => { const o = new Array(p.length); for (let i = 0; i + 1 < p.length; i += 2) { o[i] = ma * p[i] + mc * p[i + 1] + me; o[i + 1] = mb * p[i] + md * p[i + 1] + mf; } return o; };
+  const vec = (x: number, y: number) => [ma * x + mc * y, mb * x + md * y];
+  const propsOf = (s: W2dStyle) => b.props(s.layer, s.color, s.pattern, Math.abs(s.weight) * nominal);
+  for (const s of shapes) {
+    const props = propsOf(s.s);
+    switch (s.k) {
+      case 'line': { const p = tr(s.p); b.entities.push(new CadLine(new Point2D(p[0], p[1]), new Point2D(p[2], p[3]), props)); break; }
+      case 'poly': b.poly(tr(s.p), false, props); break;
+      case 'bez': b.poly(bezierSample(tr(s.p)), false, props); break;
+      case 'fill': if (!isWhite(s.s.color)) b.fill(s.loops.map(tr), props); break;
+      case 'mark': { const p = tr(s.p); for (let i = 0; i + 1 < p.length; i += 2) b.entities.push(new CadPoint(new Point2D(p[i], p[i + 1]), props)); break; }
+      case 'tri': {
+        if (isWhite(s.s.color)) break;
+        const p = tr(s.p);
+        for (let i = 0; i + 5 < p.length; i += 2) b.entities.push(new CadSolid(new Point2D(p[i], p[i + 1]), new Point2D(p[i + 2], p[i + 3]), new Point2D(p[i + 4], p[i + 5]), null, props));
+        break;
+      }
+      case 'ell': {
+        const t = s.tilt * TAU_DEG / 65536 * Math.PI / 180, c = tr(s.c);
+        const u = vec(s.a * Math.cos(t), s.a * Math.sin(t)), v = vec(-s.b * Math.sin(t), s.b * Math.cos(t));
+        const full = s.start === s.end || s.end - s.start >= FULL_TURN;
+        let sweep = (s.end - s.start) * TAU_DEG / 65536;
+        if (sweep < 0) sweep += TAU_DEG;
+        const e = cadEllipseEntity({ c: [c[0], c[1]], ux: u[0], uy: u[1], vx: v[0], vy: v[1], start: full ? 0 : s.start * TAU_DEG / 65536, sweep: full ? TAU_DEG : sweep }, props);
+        if (e) b.entities.push(e);
+        break;
+      }
+      case 'text': {
+        const p = tr(s.p), r = s.s.fontRot * Math.PI / 180;
+        const dir = vec(Math.cos(r), Math.sin(r));
+        const up = vec(-Math.sin(r), Math.cos(r));
+        const h = s.s.fontH ? Math.abs(s.s.fontH) * Math.hypot(up[0], up[1]) : s.h * nominal;
+        b.text(p[0], p[1], h, s.text, Math.atan2(dir[1], dir[0]) * 180 / Math.PI, s.s.fontWidth, props);
+        break;
+      }
+    }
+  }
+}
+
+function shapesBounds(shapes: W2dShape[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (p: number[]) => { for (let i = 0; i + 1 < p.length; i += 2) { if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i]; if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1]; } };
+  for (const s of shapes) {
+    if (s.k === 'fill') s.loops.forEach(add);
+    else if (s.k === 'ell') { const r = Math.max(s.a, s.b); add([s.c[0] - r, s.c[1] - r, s.c[0] + r, s.c[1] + r]); }
+    else add(s.p);
+  }
+  return x0 <= x1 ? [x0, y0, x1, y1] : null;
+}
+
+function finish(b: Builder, layouts: PaperLayout[], vars: Record<string, any>) {
+  const layers: Record<string, CadLayer> = {};
+  for (const n of b.layerNames) layers[n] = new CadLayer(n, CadColor.byIndex(7), true, true);
+  return new CadDocument(new CadHeader(vars), layers, {}, b.entities, layouts, LINE_TYPES);
+}
+const warnImages = (n: number) => { if (n) ParseWarn.skip('DWF', new Error('画像 ' + n + ' 件は描いていません')); };
+
+// ---- 旧 DWF・裸の W2D ----------------------------------------------------------------------------
+function readStream(u: Uint8Array, kind: string) {
+  const r = decodeW2d(u);
+  warnImages(r.images);
+  const b = new Builder();
+  // 紙の情報が無い。原点から遠い図面は、遠い軸だけ 0 へ寄せる
+  const bd = shapesBounds(r.shapes), FAR = 2 ** 30;
+  const sx = bd && (bd[0] >= FAR || bd[2] <= -FAR) ? -bd[0] : 0, sy = bd && (bd[1] >= FAR || bd[3] <= -FAR) ? -bd[1] : 0;
+  shapesToEntities(r.shapes, [1, 0, 0, 1, sx, sy], b);
+  const span = bd ? Math.max(bd[2] - bd[0], bd[3] - bd[1]) : 0;
+  // 線の太さは論理座標の値のまま入っている。mm ではなく図面の単位なので、$MMPERUNIT で 1 にして A1 へ当てない
+  return finish(b, [], { $DWFVERSION: kind + ' ' + r.version, $MMPERUNIT: span > 0 ? 841 / span : 1 });
+}
+
+// ---- DWF 6 ---------------------------------------------------------------------------------------
+class Archive {
+  map = new Map<string, ZipEntry>();
+  constructor(public buffer: ArrayBuffer) { for (const e of ZipReader.listEntries(buffer)) this.map.set(e.name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase(), e); }
+  has(name: string) { return this.map.has(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase()); }
+  async read(name: string) {
+    const e = this.map.get(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase());
+    if (!e) throw new FormatError('書庫の中にありません: ' + name);
+    return ZipReader.extract(this.buffer, e);
+  }
+  names() { return Array.from(this.map.keys()); }
+}
+interface Res { href: string; role: string; mime: string; transform: number[] | null; }
+const resOf = (a: Record<string, string>): Res => ({
+  href: a.href, role: (a.role || '').toLowerCase(), mime: (a.mime || '').toLowerCase(),
+  transform: a.transform ? a.transform.trim().split(/[\s,]+/).map(Number) : null
+});
+const isW2d = (r: Res) => r.role === '2d streaming graphics' || (r.mime === 'application/x-w2d' && !r.role.includes('markup'));
+
+async function readPackage(buffer: ArrayBuffer, version: string) {
+  const ar = new Archive(buffer);
+  interface Sheet { name: string; order: number; w: number; h: number; unit: string; res: Res[]; }
+  const sheets: Sheet[] = [];
+  if (ar.has('manifest.xml')) {
+    const secs: { name: string; title: string; res: Res[] }[] = [];
+    let cur: { name: string; title: string; res: Res[] } | null = null;
+    for (const t of xmlTags(decodeXml(await ar.read('manifest.xml')))) {
+      if (t.name === 'Section') {
+        if (t.open) { cur = { name: t.attrs.name || '', title: t.attrs.title || '', res: [] }; secs.push(cur); }
+        if (t.close) cur = null;
+      } else if (t.open && cur && t.name.endsWith('Resource') && t.attrs.href) cur.res.push(resOf(t.attrs));
+    }
+    for (const sec of secs) {
+      if (!sec.res.some(isW2d)) continue;
+      const sh: Sheet = { name: sec.title || sec.name, order: Infinity, w: 0, h: 0, unit: 'mm', res: sec.res };
+      const desc = sec.res.find(r => r.role === 'descriptor');
+      if (desc && ar.has(desc.href)) {
+        const res: Res[] = [];
+        for (const t of xmlTags(decodeXml(await ar.read(desc.href)))) {
+          if (!t.open) continue;
+          if (t.name === 'Page') { if (isFinite(Number(t.attrs.plotOrder)) && t.attrs.plotOrder) sh.order = Number(t.attrs.plotOrder); if (t.attrs.name) sh.name = t.attrs.name; }
+          else if (t.name === 'Paper') { sh.w = Number(t.attrs.width) || 0; sh.h = Number(t.attrs.height) || 0; sh.unit = (t.attrs.units || 'mm').toLowerCase(); }
+          else if (t.name.endsWith('Resource') && t.attrs.href) res.push(resOf(t.attrs));
+        }
+        if (res.some(isW2d)) sh.res = res;
+      }
+      sheets.push(sh);
+    }
+  }
+  if (!sheets.length) {
+    const w2ds = ar.names().filter(n => n.endsWith('.w2d'));
+    if (!w2ds.length) {
+      if (ar.names().some(n => /\.(hsf|w3d)$/.test(n))) throw new UserError('この DWF は 3D です。3D の DWF の表示はありません。');
+      throw new UserError('この DWF には 2D の図面がありません。');
+    }
+    for (const n of w2ds) sheets.push({ name: n, order: 0, w: 0, h: 0, unit: 'mm', res: [{ href: n, role: '2d streaming graphics', mime: 'application/x-w2d', transform: null }] });
+  }
+  sheets.sort((a, b) => a.order === b.order ? 0 : a.order < b.order ? -1 : 1);   // 順番の無いシートは後ろに、書庫の順で
+  const b = new Builder(), layouts: PaperLayout[] = [];
+  for (const sh of sheets) {
+    // 座標は紙の mm に揃える (モデルの用紙は mm で持つ)
+    const unit = /^in/.test(sh.unit) ? 25.4 : 1;
+    const paperW = sh.w * unit, paperH = sh.h * unit;
+    const decoded: { shapes: W2dShape[]; m: number[] }[] = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of sh.res.filter(isW2d)) {
+      try {
+        const out = decodeW2d(await ar.read(r.href));
+        warnImages(out.images);
+        // DWF の 4x4 は列優先
+        const t = r.transform && r.transform.length === 16 && r.transform.every(isFinite) ? r.transform : null;
+        const m = t ? [t[0] * unit, t[1] * unit, t[4] * unit, t[5] * unit, t[12] * unit, t[13] * unit] : [unit, 0, 0, unit, 0, 0];
+        decoded.push({ shapes: out.shapes, m });
+        const bd = shapesBounds(out.shapes);
+        if (bd) for (const [x, y] of [[bd[0], bd[1]], [bd[0], bd[3]], [bd[2], bd[1]], [bd[2], bd[3]]]) {
+          const X = m[0] * x + m[2] * y + m[4], Y = m[1] * x + m[3] * y + m[5];
+          x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+        }
+      } catch (e) { ParseWarn.skip('DWF ' + r.href, e); }
+    }
+    // 紙の外に丸ごと出ている図面は、形を保ったまま紙の中央へ戻す (AutoCAD の出力に実例があると ezdwf に記録がある)
+    const shift = (lo: number, hi: number, size: number) => size > 0 && (hi < 0 || lo > size) ? (size - lo - hi) / 2 : 0;
+    const sx = paperW ? shift(x0, x1, paperW) : 0, sy = paperH ? shift(y0, y1, paperH) : 0;
+    const pageB = new Builder();
+    pageB.cache = b.cache; pageB.layerNames = b.layerNames;
+    for (const d of decoded) shapesToEntities(d.shapes, [d.m[0], d.m[1], d.m[2], d.m[3], d.m[4] + sx, d.m[5] + sy], pageB);
+    const fb = paperW > 0 && paperH > 0 ? new Bounds2D(0, 0, paperW, paperH) : (x0 <= x1 ? new Bounds2D(x0, y0, x1, y1) : new Bounds2D(0, 0, 1, 1));
+    layouts.push(new PaperLayout(pageB.entities, fb, fb, [], paperW || fb.width(), paperH || fb.height(), 0, sh.name, { units: 1, margins: [0, 0, 0, 0] }));
+  }
+  if (!layouts.some(l => l.entities().length)) throw new UserError('この DWF の図面から図形を読めませんでした。');
+  return finish(b, layouts, { $DWFVERSION: 'DWF ' + version, $MMPERUNIT: 1 });
+}
+
+// ---- DWFx (XPS) ----------------------------------------------------------------------------------
+type Mat = [number, number, number, number, number, number];   // XPS の並び: x' = m11 x + m21 y + dx
+const mul = (a: Mat, b: Mat): Mat => [   // a を先にかけてから b
+  a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3],
+  a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
+  a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+const parseMat = (s: string | undefined): Mat | null => {
+  if (!s) return null;
+  const v = s.trim().split(/[\s,]+/).map(Number);
+  return v.length === 6 && v.every(isFinite) ? v as Mat : null;
+};
+/** XPS の色 #AARRGGBB・#RRGGBB。r, g, b, a を返す */
+export function xpsColor(s: string | undefined): number[] | null {
+  if (!s) return null;
+  const m = /^#([0-9a-fA-F]{6,8})$/.exec(s.trim());
+  if (m) {
+    const h = m[1], has = h.length === 8, n = (i: number) => parseInt(h.substr(i, 2), 16);
+    return has ? [n(2), n(4), n(6), n(0)] : [n(0), n(2), n(4), 255];
+  }
+  const sc = /^sc#\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s]+([\d.]+))?/.exec(s.trim());
+  if (sc) {
+    const g = (v: string) => Math.round(Math.min(1, Math.pow(Number(v), 1 / 2.2)) * 255);
+    return sc[4] ? [g(sc[2]), g(sc[3]), g(sc[4]), Math.round(Number(sc[1]) * 255)] : [g(sc[1]), g(sc[2]), g(sc[3]), 255];
+  }
+  return null;
+}
+function arcSample(x0: number, y0: number, rx: number, ry: number, rotDeg: number, large: boolean, sweep: boolean, x1: number, y1: number, out: number[]) {
+  if (x0 === x1 && y0 === y1) return;
+  if (!(rx > 0 && ry > 0)) { out.push(x1, y1); return; }
+  const r = rotDeg * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+  const dx = (x0 - x1) / 2, dy = (y0 - y1) / 2, xp = cs * dx + sn * dy, yp = -sn * dx + cs * dy;
+  const lam = (xp * xp) / (rx * rx) + (yp * yp) / (ry * ry);
+  if (lam > 1) { const k = Math.sqrt(lam); rx *= k; ry *= k; }
+  const den = rx * rx * yp * yp + ry * ry * xp * xp;
+  const q = Math.sqrt(Math.max(0, (rx * rx * ry * ry - den) / (den || 1))) * (large === sweep ? -1 : 1);
+  const cxp = q * rx * yp / ry, cyp = -q * ry * xp / rx;
+  const cx = cs * cxp - sn * cyp + (x0 + x1) / 2, cy = sn * cxp + cs * cyp + (y0 + y1) / 2;
+  const a0 = Math.atan2((yp - cyp) / ry, (xp - cxp) / rx), a1 = Math.atan2((-yp - cyp) / ry, (-xp - cxp) / rx);
+  let d = a1 - a0;
+  if (sweep && d < 0) d += Math.PI * 2;
+  if (!sweep && d > 0) d -= Math.PI * 2;
+  const n = Math.max(4, Math.ceil(Math.abs(d) / (Math.PI * 2) * 96));
+  for (let i = 1; i <= n; i++) {
+    const t = a0 + d * i / n, X = rx * Math.cos(t), Y = ry * Math.sin(t);
+    out.push(cs * X - sn * Y + cx, sn * X + cs * Y + cy);
+  }
+}
+interface Fig { pts: number[]; closed: boolean; }
+/** XPS の Path の略記 (M L H V C Q S A Z) を、折線の並びにする */
+export function parseXpsData(d: string): Fig[] {
+  const toks = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+  const figs: Fig[] = [];
+  let i = 0, x = 0, y = 0, sx = 0, sy = 0, cur: Fig | null = null, cmd = '', lcx = 0, lcy = 0, lastCurve = false;
+  const num = () => Number(toks[i++]);
+  const isNum = () => i < toks.length && !/^[a-zA-Z]$/.test(toks[i]);
+  const begin = () => { cur = { pts: [x, y], closed: false }; figs.push(cur); };
+  const fig = () => { if (!cur) begin(); return cur as Fig; };
+  const cubic = (a: number, b: number, c: number, e: number, f: number, g: number) => {
+    const o = fig().pts, x0 = x, y0 = y;
+    for (let k = 1; k <= 16; k++) {
+      const t = k / 16, u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t;
+      o.push(A * x0 + B * a + C * c + D * f, A * y0 + B * b + C * e + D * g);
+    }
+    x = f; y = g; lcx = c; lcy = e;
+  };
+  while (i < toks.length) {
+    if (!isNum()) cmd = toks[i++];
+    const rel = cmd >= 'a';
+    const ox = rel ? x : 0, oy = rel ? y : 0;
+    const C = cmd.toUpperCase();
+    if (C === 'F') { i++; continue; }
+    if (C === 'Z') { if (cur) { (cur as Fig).closed = true; x = sx; y = sy; cur = null; } lastCurve = false; continue; }
+    if (!isNum()) throw new FormatError('XPS の Path の Data が読めない: ' + cmd);
+    if (C === 'M') { x = ox + num(); y = oy + num(); sx = x; sy = y; begin(); cmd = rel ? 'l' : 'L'; lastCurve = false; continue; }
+    if (C === 'L') { x = ox + num(); y = oy + num(); fig().pts.push(x, y); lastCurve = false; continue; }
+    if (C === 'H') { x = ox + num(); fig().pts.push(x, y); lastCurve = false; continue; }
+    if (C === 'V') { y = oy + num(); fig().pts.push(x, y); lastCurve = false; continue; }
+    if (C === 'C') { const a = ox + num(), b = oy + num(), c = ox + num(), e = oy + num(), f = ox + num(), g = oy + num(); cubic(a, b, c, e, f, g); lastCurve = true; continue; }
+    if (C === 'S') { const a = lastCurve ? 2 * x - lcx : x, b = lastCurve ? 2 * y - lcy : y, c = ox + num(), e = oy + num(), f = ox + num(), g = oy + num(); cubic(a, b, c, e, f, g); lastCurve = true; continue; }
+    if (C === 'Q') {
+      const a = ox + num(), b = oy + num(), f = ox + num(), g = oy + num();
+      cubic(x + 2 / 3 * (a - x), y + 2 / 3 * (b - y), f + 2 / 3 * (a - f), g + 2 / 3 * (b - g), f, g); lastCurve = false; continue;
+    }
+    if (C === 'A') {
+      const rx = num(), ry = num(), rot = num(), la = num() !== 0, sw = num() !== 0, f = ox + num(), g = oy + num();
+      arcSample(x, y, rx, ry, rot, la, sw, f, g, fig().pts); x = f; y = g; lastCurve = false; continue;
+    }
+    throw new FormatError('XPS の Path の Data の知らない命令: ' + cmd);
+  }
+  return figs;
+}
+const nums = (s: string | undefined) => (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+
+interface PagePart { name: string; widthPx: number; heightPx: number; }
+function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number }): PagePart {
+  const brushes = new Map<string, number[] | null>(), geoms = new Map<string, Fig[]>(), mats = new Map<string, Mat>();
+  const key = (v: string | undefined) => { const m = v && /^\{StaticResource\s+([^}\s]+)\s*\}$/.exec(v.trim()); return m ? m[1] : ''; };
+  const brushOf = (v: string | undefined) => { const k = key(v); return k ? brushes.get(k) ?? null : xpsColor(v); };
+  const k = 25.4 / 96;
+  const page: PagePart = { name: '', widthPx: 0, heightPx: 0 };
+  let base: Mat = [k, 0, 0, -k, 0, 0];
+  const canvases: Mat[] = [];
+  const stack: string[] = [];
+  let inRes = 0;
+  let path: { fill: number[] | null; stroke: number[] | null; thick: number; dash: boolean; figs: Fig[]; m: Mat | null } | null = null;
+  let glyph: { a: Record<string, string>; m: Mat | null; fill: number[] | null } | null = null;
+  let figure: Fig | null = null, geomKey = '', geomFigs: Fig[] | null = null, geomM: Mat | null = null;
+  let segX = 0, segY = 0;
+  const top = () => canvases[canvases.length - 1] || base;
+
+  const addFigures = (s: string | undefined) => { if (s && geomFigs) geomFigs.push(...parseXpsData(s)); };
+  const flushPath = () => {
+    const p = path;
+    path = null;
+    if (!p || !p.figs.length) return;
+    const m = p.m ? mul(p.m, top()) : top();
+    const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+    const conv = (a: number[]) => { const o = new Array(a.length); for (let i = 0; i + 1 < a.length; i += 2) { o[i] = m[0] * a[i] + m[2] * a[i + 1] + m[4]; o[i + 1] = m[1] * a[i] + m[3] * a[i + 1] + m[5]; } return o; };
+    const loops = p.figs.map(f => conv(f.pts));
+    if (p.fill && p.fill[3] > 0 && !isWhite(p.fill)) b.fill(loops, b.props('0', p.fill, '', 0));
+    if (p.stroke && p.stroke[3] > 0) {
+      const props = b.props('0', p.stroke, p.dash ? 'DWF_DASH' : '', p.thick * scale);
+      loops.forEach((l, i) => b.poly(l, p.figs[i].closed, props));
+    }
+  };
+  const flushGlyph = () => {
+    const g = glyph;
+    glyph = null;
+    if (!g) return;
+    let str = g.a.UnicodeString || '';
+    if (str.startsWith('{}')) str = str.slice(2);
+    if (!str) { if (g.a.Indices) warn.glyphsNoText++; return; }
+    if (!g.fill || g.fill[3] === 0) return;
+    const m = g.m ? mul(g.m, top()) : top();
+    const ox = Number(g.a.OriginX) || 0, oy = Number(g.a.OriginY) || 0, em = Number(g.a.FontRenderingEmSize) || 0;
+    const X = m[0] * ox + m[2] * oy + m[4], Y = m[1] * ox + m[3] * oy + m[5];
+    const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
+    b.text(X, Y, em * sy, str, Math.atan2(m[1], m[0]) * 180 / Math.PI, sy > 0 ? sx / sy : 1, b.props('0', g.fill, '', 0));
+  };
+
+  for (const t of xmlTags(xml)) {
+    if (t.open) {
+      const parent = stack[stack.length - 1] || '', a = t.attrs;
+      switch (t.name) {
+        case 'FixedPage': {
+          page.widthPx = Number(a.Width) || 0; page.heightPx = Number(a.Height) || 0; page.name = a.Name || '';
+          base = [k, 0, 0, -k, 0, page.heightPx * k];
+          break;
+        }
+        case 'Canvas': { const m = parseMat(a.RenderTransform) || (key(a.RenderTransform) ? mats.get(key(a.RenderTransform)) : null); canvases.push(m ? mul(m, top()) : top()); break; }
+        case 'ResourceDictionary': inRes++; break;
+        case 'SolidColorBrush': {
+          const c = xpsColor(a.Color);
+          if (a['x:Key']) brushes.set(a['x:Key'], c);
+          if (parent === 'Path.Fill' && path) path.fill = c;
+          if (parent === 'Path.Stroke' && path) path.stroke = c;
+          if (parent === 'Glyphs.Fill' && glyph) glyph.fill = c;
+          break;
+        }
+        case 'ImageBrush': case 'VisualBrush':
+          if (a['x:Key']) brushes.set(a['x:Key'], null);
+          else if (parent === 'Path.Fill') warn.images++;
+          break;
+        case 'GradientStop': {   // 塗りは最初の色で代える
+          const c = xpsColor(a.Color), gp = stack[stack.length - 3];
+          if (path && gp === 'Path.Fill' && !path.fill) path.fill = c;
+          if (path && gp === 'Path.Stroke' && !path.stroke) path.stroke = c;
+          break;
+        }
+        case 'MatrixTransform': {
+          const m = parseMat(a.Matrix);
+          if (m && a['x:Key']) mats.set(a['x:Key'], m);
+          else if (m && parent === 'Canvas.RenderTransform') canvases[canvases.length - 1] = mul(m, canvases[canvases.length - 2] || base);
+          else if (m && parent === 'Path.RenderTransform' && path) path.m = m;
+          else if (m && parent === 'Glyphs.RenderTransform' && glyph) glyph.m = m;
+          else if (m && parent === 'PathGeometry.Transform') geomM = m;
+          break;
+        }
+        case 'Path': {
+          path = {
+            fill: brushOf(a.Fill), stroke: brushOf(a.Stroke), thick: Number(a.StrokeThickness) || 1, dash: !!a.StrokeDashArray,
+            figs: [], m: parseMat(a.RenderTransform) || (key(a.RenderTransform) ? mats.get(key(a.RenderTransform)) ?? null : null)
+          };
+          if (a.Opacity !== undefined && Number(a.Opacity) === 0) { path.fill = null; path.stroke = null; }
+          try {
+            if (key(a.Data)) path.figs = geoms.get(key(a.Data)) || [];
+            else if (a.Data) path.figs = parseXpsData(a.Data);
+          } catch (e) { ParseWarn.skip('XPS Path', e); }
+          break;
+        }
+        case 'Glyphs': glyph = { a, m: parseMat(a.RenderTransform), fill: brushOf(a.Fill) }; break;
+        case 'PathGeometry': {
+          geomKey = a['x:Key'] || ''; geomFigs = []; geomM = parseMat(a.Transform);
+          try { addFigures(a.Figures); } catch (e) { ParseWarn.skip('XPS PathGeometry', e); }
+          break;
+        }
+        case 'PathFigure': {
+          const s = nums(a.StartPoint);
+          figure = { pts: [s[0] || 0, s[1] || 0], closed: a.IsClosed === 'true' };
+          segX = figure.pts[0]; segY = figure.pts[1];
+          if (geomFigs) geomFigs.push(figure);
+          break;
+        }
+        case 'PolyLineSegment': if (figure) { const v = nums(a.Points); figure.pts.push(...v); if (v.length > 1) { segX = v[v.length - 2]; segY = v[v.length - 1]; } } break;
+        case 'PolyBezierSegment': if (figure) {
+          const v = nums(a.Points);
+          for (let i = 0; i + 5 < v.length; i += 6) {
+            const s = bezierSample([segX, segY, v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]]);
+            figure.pts.push(...s.slice(2));
+            segX = v[i + 4]; segY = v[i + 5];
+          }
+        } break;
+        case 'PolyQuadraticBezierSegment': if (figure) {
+          const v = nums(a.Points);
+          for (let i = 0; i + 3 < v.length; i += 4) {
+            const [qx, qy, ex, ey] = [v[i], v[i + 1], v[i + 2], v[i + 3]];
+            const s = bezierSample([segX, segY, segX + 2 / 3 * (qx - segX), segY + 2 / 3 * (qy - segY), ex + 2 / 3 * (qx - ex), ey + 2 / 3 * (qy - ey), ex, ey]);
+            figure.pts.push(...s.slice(2));
+            segX = ex; segY = ey;
+          }
+        } break;
+        case 'ArcSegment': if (figure) {
+          const pt = nums(a.Point), sz = nums(a.Size);
+          arcSample(segX, segY, sz[0], sz[1], Number(a.RotationAngle) || 0, a.IsLargeArc === 'true', a.SweepDirection === 'Clockwise', pt[0], pt[1], figure.pts);
+          segX = pt[0]; segY = pt[1];
+        } break;
+      }
+      if (!t.close) stack.push(t.name);
+    }
+    if (t.close) {
+      if (t.open === false) stack.pop();
+      switch (t.name) {
+        case 'Canvas': canvases.pop(); break;
+        case 'ResourceDictionary': inRes--; break;
+        case 'PathFigure': figure = null; break;
+        case 'PathGeometry': {
+          const figs = geomFigs || [];
+          if (geomM) { const m = geomM; for (const f of figs) for (let i = 0; i + 1 < f.pts.length; i += 2) { const x = f.pts[i], y = f.pts[i + 1]; f.pts[i] = m[0] * x + m[2] * y + m[4]; f.pts[i + 1] = m[1] * x + m[3] * y + m[5]; } }
+          if (geomKey) geoms.set(geomKey, figs);
+          else if (path) path.figs.push(...figs);
+          geomFigs = null; geomKey = ''; geomM = null;
+          break;
+        }
+        case 'Path': flushPath(); break;
+        case 'Glyphs': flushGlyph(); break;
+      }
+    }
+  }
+  void inRes;
+  return page;
+}
+
+async function readDwfx(buffer: ArrayBuffer) {
+  const ar = new Archive(buffer);
+  const names = ar.names();
+  const resolve = (from: string, target: string) => {
+    if (target.startsWith('/')) return target.slice(1);
+    const parts = from.split('/').slice(0, -1);
+    for (const seg of target.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }
+    return parts.join('/');
+  };
+  // 順番は FixedDocumentSequence → FixedDocument → PageContent。無ければ名前の順
+  const pages: string[] = [];
+  for (const seq of names.filter(n => n.endsWith('.fdseq'))) {
+    for (const t of xmlTags(decodeXml(await ar.read(seq)))) {
+      if (t.name !== 'DocumentReference' || !t.open || !t.attrs.Source) continue;
+      const doc = resolve(seq, t.attrs.Source);
+      if (!ar.has(doc)) continue;
+      for (const u of xmlTags(decodeXml(await ar.read(doc)))) {
+        if (u.name === 'PageContent' && u.open && u.attrs.Source) pages.push(resolve(doc, u.attrs.Source));
+      }
+    }
+  }
+  const found = pages.filter(p => ar.has(p));
+  if (!found.length) found.push(...names.filter(n => n.endsWith('.fpage')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+  if (!found.length) {
+    if (names.some(n => n.endsWith('.w2d'))) return readPackage(buffer, 'x');
+    throw new UserError('この DWFx には 2D の図面がありません。');
+  }
+  const shared = new Builder(), layouts: PaperLayout[] = [], warn = { images: 0, glyphsNoText: 0 };
+  for (const f of found) {
+    const b = new Builder();
+    b.cache = shared.cache; b.layerNames = shared.layerNames;
+    try {
+      const pg = drawFixedPage(decodeXml(await ar.read(f)), b, warn);
+      const w = pg.widthPx * 25.4 / 96, h = pg.heightPx * 25.4 / 96;
+      const fb = new Bounds2D(0, 0, w || 1, h || 1);
+      layouts.push(new PaperLayout(b.entities, fb, fb, [], w, h, 0, pg.name, { units: 1, margins: [0, 0, 0, 0] }));
+    } catch (e) { ParseWarn.skip('DWFx ' + f, e); }
+  }
+  warnImages(warn.images);
+  if (warn.glyphsNoText) ParseWarn.skip('DWFx', new Error('文字コードの無い文字 ' + warn.glyphsNoText + ' 件は描いていません'));
+  if (!layouts.length) throw new FormatError('DWFx のページを読めませんでした。');
+  return finish(shared, layouts, { $DWFVERSION: 'DWFx', $MMPERUNIT: 1 });
+}
+
+// ---- 入口 ----------------------------------------------------------------------------------------
+export class DwfReader {
+  /** 先頭のバイトで見分ける。拡張子は当てにしない */
+  static kind(u8: Uint8Array): { kind: 'package' | 'legacy' | 'w2d' | 'dwfx' | ''; version: string } {
+    const head = String.fromCharCode(...u8.subarray(0, 12));
+    const m = /^\((DWF|W2D) V(\d\d)\.(\d\d)\)?/.exec(head);
+    if (m) {
+      const v = m[2] + '.' + m[3];
+      if (m[1] === 'W2D') return { kind: 'w2d', version: v };
+      return { kind: Number(m[2]) >= 6 ? 'package' : 'legacy', version: v };
+    }
+    if (u8[0] === 0x50 && u8[1] === 0x4b) return { kind: 'dwfx', version: '' };
+    return { kind: '', version: '' };
+  }
+  static async parse(buffer: ArrayBuffer, _fileName: string | null = null) {
+    const u8 = new Uint8Array(buffer);
+    const k = DwfReader.kind(u8);
+    if (k.kind === 'package') {
+      const body = buffer.slice(12);
+      if (new Uint8Array(body, 0, Math.min(2, body.byteLength))[0] === 0x50) return readPackage(body, k.version);
+      return readStream(u8, 'DWF');   // V06 でも ZIP でなければ流れとして読む
+    }
+    if (k.kind === 'legacy') return readStream(u8, 'DWF');
+    if (k.kind === 'w2d') return readStream(u8, 'W2D');
+    if (k.kind === 'dwfx') return readDwfx(buffer);
+    throw new FormatError('DWF の形ではありません。');
+  }
+}

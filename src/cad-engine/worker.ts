@@ -31,6 +31,8 @@ self.onmessage = async function (e) {
       doc = await E.DwgReader.parse(buffer, fileName);
     } else if (ext === 'jww') {
       doc = await E.JwwReader.parse(buffer, fileName);
+    } else if (ext === 'dwf' || ext === 'dwfx' || ext === 'w2d') {
+      doc = await E.DwfReader.parse(buffer, fileName);   // 【追加 0.586】
     } else if (ext === 'dgn') {
       doc = await E.DgnReader.parse(buffer, fileName);   // 【追加 0.585】
     } else if (ext === 'jwc') {

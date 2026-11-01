@@ -51,6 +51,7 @@ export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分�
 export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
 export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数
 export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の深さ
+export const W2D_EXPANDED_BYTES = 512 * MB;          // DWF の W2D を展開した後の大きさ
 export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
 export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
 export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形の中の件数 (ハッチの頂点・引出線の点など。0.580)
