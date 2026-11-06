@@ -462,8 +462,9 @@ window.addEventListener('keydown', (e) => {
     'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(e.key))) return;
   if (!e.altKey && !e.ctrlKey && !e.metaKey &&   // 【修正 0.439】Alt + ← → はツリーにフォーカスがあっても履歴へ
     (e.target as HTMLElement).closest && (e.target as HTMLElement).closest('#file-tree')) {
-    // ツリーにフォーカスがあるときの ↑↓←→ は TreeView 側で処理済み
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
+    // ツリーにフォーカスがあるときの ↑↓ などは TreeView 側で処理済み。
+    // 【変更 0.603】← → はツリーでは扱わず、下のファイル送りへ通す (フォーカスの有無で送り・戻しの順が変わらないように)
+    if (['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter'].includes(e.key)) return;
   }
   // 履歴(Alt + ← / →)を最優先で処理する
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
