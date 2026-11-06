@@ -1,7 +1,7 @@
 import { SHEET_COLS, SHEET_LINKS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
 import { NumFmt } from './02-numfmt';
-import type { OfficeMedia, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
+import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DmlCtx } from './05-dml';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
@@ -27,7 +27,7 @@ export interface XlXf { font: XlFont | null; fill: string | null; border: XlBord
 /** 書式付き文字の 1 区切り */
 export interface XlRun { text: string; font: XlFont | null; fontEl?: Element | null; }
 /** セル。t: s 文字 / n 数 / b 真偽 / e エラー。s は wb.xfs の番号 */
-export interface XlCell { v: string | number | boolean | null; t: string; s: number; rich: XlRun[] | null; }
+export interface XlCell { v: string | number | boolean | null; t: string; s: number; rich: XlRun[] | null; f?: string; }   // 【変更 0.614】f: 数式の文字 (ods。セルの上に置くと出る)
 export interface XlRow { ht: number | null; hidden: boolean; s: number | null; cells: Map<number, XlCell>; }
 export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }
 /** 範囲 (1 始まりの行・列) */
@@ -37,6 +37,7 @@ export interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number;
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
   ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; node: Element; ctx: DmlCtx;
+  pic?: OfficeMediaRef;   // 【追加 0.614】画像そのもの (ods の draw:image)。あれば Dml を通さずに箱いっぱいに置く
 }
 export interface XlSheet {
   rows: Map<number, XlRow>; cols: XlCol[]; merges: XlRange[]; links: Map<string, string>; drawings: XlDrawing[];

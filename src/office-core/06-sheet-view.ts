@@ -1,5 +1,6 @@
 import { SHEET_COLS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { EMU_PER_PX, fontStack, h, ptToPx } from './00-prelude';
+import { EMU_PER_PX, fontStack, h, imagePlaceholder, ptToPx } from './00-prelude';
+import type { OfficeMediaRef } from './00-prelude';
 import { colName, safeFormat } from './03-xlsx';
 import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
 // 【追加 0.320】型。結合したセルの描き方 (左上のセル r0・c0 から rs 行 × cs 列。rl・cl は最後の見える行・列)
@@ -32,6 +33,28 @@ export const BORDER_CSS: Record<string, [number, string]> = {
   hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
+// 【追加 0.614】画像を箱いっぱいに置く (ods の draw:image。xlsx の図は Dml.render が描く)
+export function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: number }) {
+  const wrap = h('div', 'oc-shape oc-pic');
+  wrap.style.left = box.x + 'px';
+  wrap.style.top = box.y + 'px';
+  wrap.style.width = box.w + 'px';
+  wrap.style.height = box.h + 'px';
+  if (m.url) {
+    const img = h('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.draggable = false;
+    img.src = m.url;
+    wrap.appendChild(img);
+  } else {
+    const ph = imagePlaceholder(m.kind);
+    ph.style.width = '100%';
+    ph.style.height = '100%';
+    wrap.appendChild(ph);
+  }
+  return wrap;
+}
 export function borderCss(b: XlBorderSide) {
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
@@ -387,6 +410,7 @@ export class SheetView {
         if (fzr && fzc) td.style.zIndex = '3';
       }
       if (cell && cell.v !== null && cell.v !== '') this._content(td, cell, xf, r, c, hPx, wPx, merge, sh);
+      if (cell && cell.f) td.title = '=' + cell.f.replace(/^=/, '');   // 【追加 0.614】数式 (ods)。xlsx・xls は数式を持たない
       tr.appendChild(td);
     }
     return tr;
@@ -505,6 +529,7 @@ export class SheetView {
         else if (d.ext) box = { x: x1, y: y1, w: d.ext.cx / EMU_PER_PX, h: d.ext.cy / EMU_PER_PX };
       }
       if (!box || box.w <= 0 || box.h <= 0) continue;
+      if (d.pic) { this.draw.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
       try {
         const el = await Dml.render(d.node, box, Object.assign({ defaultSz: 11, defaultFont: df.name }, d.ctx));
         if (el && !this.dead) this.draw.appendChild(el);

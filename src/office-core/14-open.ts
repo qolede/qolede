@@ -1,5 +1,6 @@
 import { CSV_CELLS, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, all, at, h, openZip, readRels, relOfType } from './00-prelude';
+import { OfficeError, all, at, decodeXmlBytes, h, openZip, readRels, relOfType } from './00-prelude';
+import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './20-ods';   // 【追加 0.614】
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
 import { NumFmt } from './02-numfmt';
 import { readXlsx } from './03-xlsx';
@@ -22,9 +23,16 @@ export const FILE_LIMIT = OFFICE_FILE_BYTES;
 export async function sniff(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
-  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
   try {
     const z = await openZip(buf);
+    // 【追加 0.614】OpenDocument (ods など)。kind は null のまま (表示用ライブラリには渡さず、内蔵の読み取りで開く)
+    const odf = await odfKindOfZip(z);
+    if (odf) {
+      out.odf = odf;
+      try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch (e) { out.info = {}; }
+      return out;
+    }
     out.info = await readOoxmlProps(z);
     const off = relOfType(await readRels(z, ''), 'officeDocument');
     const main = (off ? off.target : '').toLowerCase();
@@ -54,6 +62,13 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
   try {
     if (head[0] === 0x50 && head[1] === 0x4B) {
       const z = await openZip(buf);
+      // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。odt・odp はまだ読まない
+      const odf = await odfKindOfZip(z);
+      if (odf) {
+        if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
+        const { wb, props } = await openOdsZip(z, urls, 'ods');
+        return sheetDoc('ods', wb, props, urls, destroy);
+      }
       const props = await readOoxmlProps(z);
       const rr = await readRels(z, '');
       const off = relOfType(rr, 'officeDocument');
@@ -173,6 +188,11 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
           return pages;
         }
       };
+    }
+    // 【追加 0.614】1 つの XML の OpenDocument (.fods)。文字コードは XML の宣言どおり (ふつうは UTF-8)
+    if (/^\s*</.test(t) && looksFlatOdf(t)) {
+      const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls);
+      return sheetDoc('fods', wb, props, urls, destroy);
     }
     if (/^\s*</.test(t)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');

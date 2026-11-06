@@ -83,7 +83,8 @@ export const FileTypeConfig = {
     exts: ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot',
       'pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm', 'ppt', 'pps', 'pot',
       'jtd', 'jtt', 'jttc', 'jtdc',   // 【追加 0.247】一太郎 (本文だけの簡易表示)。【変更 0.406】圧縮した一太郎文書 (.jtdc)
-      'rtf'],   // 【追加 0.405】RTF
+      'rtf',   // 【追加 0.405】RTF
+      'ods', 'ots', 'fods'],   // 【追加 0.614】OpenDocument の表計算 (odt・odp はまだ)
     icon: '📄'
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
@@ -166,7 +167,7 @@ export const Icons = {
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';
-    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab)$/.test(ext)) return 'sheet';
+    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods)$/.test(ext)) return 'sheet';   // 【変更 0.614】ods・ots・fods も
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc)$/.test(ext)) return 'doc';   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm)$/.test(ext)) return 'slide';
     if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も

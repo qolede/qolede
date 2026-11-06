@@ -48,6 +48,7 @@ export const StatusBar = {
     ppsx: 'PowerPoint スライド ショー', ppsm: 'PowerPoint スライド ショー', ppt: 'PowerPoint 97-2003', pps: 'PowerPoint 97-2003', pot: 'PowerPoint 97-2003',
     jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',   // 【追加 0.247】(0.406 jtdc)
     rtf: 'リッチテキスト (RTF)',   // 【追加 0.405】
+    ods: 'OpenDocument 表計算', ots: 'OpenDocument 表計算テンプレート', fods: 'OpenDocument 表計算 (フラット XML)',   // 【追加 0.614】
     mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)'   // 【追加 0.525】
   },
   update() {

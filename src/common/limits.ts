@@ -20,6 +20,10 @@ export const SHEET_ROWS = 1048576;                   // シートの行の数 (E
 export const SHEET_LINKS = 200000;                   // シートのリンクの数
 export const SHEET_MERGE_ROWS = 100000;              // 1 つの結合の行の数
 export const SHEET_MERGE_COLS = 2000;                // 1 つの結合の列の数
+// 【追加 0.614】OpenDocument の表計算 (ods)。LibreOffice は空白の行を 100 万行・列を 1 万 6 千列の「繰り返し」で書く
+export const ODS_MATERIAL_REPEAT = 1024;             // 繰り返しのセル・行を 1 つずつ並べる数 (表の描画は 1,024 列まで)
+export const ODS_CELLS = 3000000;                    // 1 枚のシートで並べるセルの数
+export const ODS_FRAMES = 1000;                      // 1 枚のシートで描く画像の枠の数
 export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数

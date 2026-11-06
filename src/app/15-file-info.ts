@@ -357,7 +357,8 @@ export const FileInfo = {
       const c = OfficeView.infoCache.get(file);
       const fmtName: Record<string, string> = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
         docx: 'Word 文書 (Office Open XML)', doc: 'Word 97-2003 文書', pptx: 'PowerPoint プレゼンテーション (Office Open XML)', ppt: 'PowerPoint 97-2003 プレゼンテーション',
-        jtd: '一太郎文書', rtf: 'リッチテキスト形式 (RTF)' };   // 【追加 0.247】(0.405 RTF)
+        jtd: '一太郎文書', rtf: 'リッチテキスト形式 (RTF)',
+        ods: 'OpenDocument 表計算ドキュメント (ODS)', fods: 'OpenDocument 表計算ドキュメント (フラット XML、FODS)' };   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
