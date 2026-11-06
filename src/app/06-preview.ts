@@ -11,7 +11,8 @@ import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
 import { showPreview } from './07-show-preview';
 import { NativePdf } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from './15-svgz';
+import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
 import { StatusBar } from './18-status-bar';
 import { PrintUI } from './21-print';
@@ -40,6 +41,19 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     } else {
       // 【変更 0.279】拡張子が .svg でも中身が gzip なら、.svgz と同じく Svgz で展開して出す (展開後 200 MB まで)。
       // 0.278 までは SvgLayers.load が上限なしで展開していた (コードレビュー_0277 の R3)
+      // 【追加 0.606】JPEG 2000 は PDFium で描いた PNG を出す。読めなければ理由を出す
+      if (Jpx.isName(fileData.name)) {
+        let png;
+        try { png = await Jpx.toPng(fileOf(fileData), { stale: () => isPreviewStale(token) }); }
+        catch (e) {
+          if (!isPreviewStale(token)) showUnsupported('この JPEG 2000 ファイルを表示できません。' + (e && e.message ? e.message : ''));
+          return;
+        }
+        if (isPreviewStale(token)) return;
+        const old = AppState.previewUrl;
+        AppState.previewUrl = createTrackedObjectURL(png);
+        if (old) revokePreviewUrl(old);
+      }
       if (Svgz.isName(fileData.name) || (SvgLayers.isSvgFile(fileData) && await Svgz.sniffGzip(fileOf(fileData)))) {
         // 【追加 0.250】SVGZ は展開した SVG を出す。開けなければ理由を出す
         let svg;

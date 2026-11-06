@@ -17,6 +17,7 @@ import type { OfficeInfo } from './06-office-view';
 import { DataTree } from './24-data-tree';
 import { Exif } from './15-exif';
 import { Svgz } from './15-svgz';
+import { Jpx } from './42-jpx';   // 【追加 0.606】
 import { GeoMap } from './26-geo-map';
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 export const FileInfo = {
@@ -296,6 +297,14 @@ export const FileInfo = {
           if (ti.software) html += FileInfo.row('作成ソフト', ti.software);
           if (ti.description) html += FileInfo.row('説明', ti.description);
         }
+      }
+    } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】
+      const ji = Jpx.parse(new Uint8Array(await file.slice(0, 1 << 20).arrayBuffer()));
+      if (!ji) html += FileInfo.row('形式', 'JPEG 2000 (先頭の欄が読めません)');
+      else {
+        html += FileInfo.row('形式', ji.container === 'jp2' ? 'JPEG 2000 (JP2 / JPX)' : 'JPEG 2000 (コードストリームのみ)');
+        html += FileInfo.row('画素数', ji.width + ' × ' + ji.height + ' px');
+        html += FileInfo.row('成分', ji.components + ' (' + ji.bits + ' ビット)');
       }
     } else if (ext === 'svgz') {   // 【追加 0.250】
       const gz = Svgz.isGzip(u8);
