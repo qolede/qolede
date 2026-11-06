@@ -36,7 +36,7 @@ export const ZipDelivery = {
     const notes: string[] = [];
     const files: ZipFile[] = [];
     const seen = new Set<string>();
-    const work: { e: ZipEntry; path: string }[] = [];
+    let work: { e: ZipEntry; path: string }[] = [];
     let unsafe = 0, dir = 0, dup = 0;
     for (const e of entries) {
       if (/[\\/]$/.test(e.name)) { dir++; continue; }
@@ -50,7 +50,17 @@ export const ZipDelivery = {
     // オンライン電子納品では PRODUCT フォルダを ZIP にする (chkres.pdf はその外)。PRODUCT の直下に管理ファイル (INDEX_C.XML など) が
     // あるときは、PRODUCT の中身を成果品の根として並べる (PRODUCT のまま開くと、フォルダの名前が要領に無いものとして扱われる)
     const wrapper = work.some(w => /^PRODUCT\/INDEX_[A-Z]+\.XML$/i.test(w.path)) ? 'PRODUCT/' : '';
-    if (wrapper) for (const w of work) if (w.path.slice(0, wrapper.length).toUpperCase() === wrapper) w.path = w.path.slice(wrapper.length);
+    if (wrapper) {
+      const inner = new Set<typeof work[number]>();
+      for (const w of work) if (w.path.slice(0, wrapper.length).toUpperCase() === wrapper) { w.path = w.path.slice(wrapper.length); inner.add(w); }
+      // 【追加 0.604】PRODUCT/ を外した後にもう一度重複を調べる。PRODUCT の内と外に同じパスがあると、同じ ID のファイルが 2 つできていた
+      // (コードレビュー_0602 の R4)。PRODUCT の中のものを残し、外のものは重複の件数に数える
+      const innerPaths = new Set<string>();
+      for (const w of inner) innerPaths.add(w.path.toLowerCase());
+      const kept = work.filter(w => inner.has(w) || !innerPaths.has(w.path.toLowerCase()));
+      dup += work.length - kept.length;
+      work = kept;
+    }
     let total = 0, enc = 0, bad = 0, capped = 0;
     const lastModified = (zip as File).lastModified || 0;
     for (let i = 0; i < work.length; i++) {

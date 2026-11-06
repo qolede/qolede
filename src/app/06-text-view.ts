@@ -193,8 +193,12 @@ const TextView_ = {
     TextView.cut = ext0 !== 'kmz' && f.size > TextView.LIMIT;
     TextView.loadNote = '';
     // 【追加 0.575】KMZ は中の KML (doc.kml、無ければ最初の .kml) を、KML と同じに見せる
-    const u8 = ext0 === 'kmz' ? await TextView.kmzBytes(f) : new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer());
+    // 【変更 0.604】KMZ の知らせは、古い読み込みでないことを確かめてから入れる。kmzBytes が共有の loadNote を書いていたので、
+    // 前の KMZ の失敗が次の正しい KMZ を「読めない」扱いにした (コードレビュー_0602 の R5)
+    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
     if (isPreviewStale(token) || seq !== TextView.seq) return;
+    const u8 = got.bytes;
+    TextView.loadNote = got.note;
     TextView.active = true;
     TextView.file = f;
     TextView.bytes = u8;
@@ -250,17 +254,17 @@ const TextView_ = {
     TextView.bar.hidden = false;
     await TextView.render();
   },
-  // 【追加 0.575】KMZ の中の KML を取り出す。読めないときは理由を文字にして返す (loadNote が立つ)
-  async kmzBytes(f: File) {
+  // 【追加 0.575】KMZ の中の KML を取り出す。読めないときは理由を文字にして返す
+  // 【変更 0.604】{ bytes, note } を返す。note (読めなかった知らせ) は呼び出し側が世代を確かめてから loadNote に入れる
+  async kmzBytes(f: File): Promise<{ bytes: Uint8Array; note: string }> {
     try {
       const es = await ZipReader.listEntriesOfBlob(f);
       const kmls = es.filter(e => /\.kml$/i.test(e.name));
       const ent = kmls.find(e => /(^|\/)doc\.kml$/i.test(e.name)) || kmls[0];
       if (!ent) throw new Error('中に KML がありません');
-      return await ZipReader.extractOfBlob(f, ent, 0, TextView.LIMIT);
+      return { bytes: await ZipReader.extractOfBlob(f, ent, 0, TextView.LIMIT), note: '' };
     } catch (e) {
-      TextView.loadNote = 'KMZ を読めませんでした';
-      return new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e));
+      return { bytes: new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e)), note: 'KMZ を読めませんでした' };
     }
   },
   encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },

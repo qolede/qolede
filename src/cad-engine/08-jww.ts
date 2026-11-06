@@ -350,38 +350,51 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  // JWW lineStyle byte → line type name.
-  // 0=solid, 1=dashed, 2=dash-dot(center), 3=dash-dot-dot(phantom), 4-8=user-defined patterns
-  /** Standard JWW line type dash patterns (mm values: positive=dash, negative=gap). */
+  // 【変更 0.604】jw_cad の線種の番号 → 線種の名前 (コードレビュー_0602 の R1)。
+  //   1 実線、2〜4 点線 1〜3、5・6 一点鎖 1・2、7・8 二点鎖 1・2、9 補助線種、11〜15 ランダム線 1〜5、16〜19 倍長線種 6〜9、30 以上 SXF の拡張線種。
+  //   0.603 までは線種を線色 (WORD) の上位バイトから読んでいて、番号はいつも 0 (実線) だった。表も 0 始まりの別の並びだった。
+  //   形は jw_cad の既定の形に近い長さ (用紙の mm) にした。図面の見出しにある形 (m_alLType) はまだ読まない。
+  //   ランダム線 (波線) は描けないので実線、SXF の拡張線種は形の定義を読まないので実線のまま。
+  static JWW_LT_NAMES: Record<number, string> = {
+    2: "JWW_DOT1", 3: "JWW_DOT2", 4: "JWW_DOT3", 5: "JWW_CHAIN1", 6: "JWW_CHAIN2", 7: "JWW_CHAIN3", 8: "JWW_CHAIN4", 9: "JWW_AUX",
+    16: "JWW_W6", 17: "JWW_W7", 18: "JWW_W8", 19: "JWW_W9"
+  };
+  /** 線種の形 (用紙の mm。正 = 線、負 = 空き) */
   static jwwLineTypes() {
-    return {
-      "JWW_DASHED": [2.0, -1.0], // 点線 (short dash)
-      "JWW_CENTER": [8.0, -2.0, 1.0, -2.0], // 一点鎖線
-      "JWW_PHANTOM": [8.0, -2.0, 1.0, -2.0, 1.0, -2.0], // 二点鎖線
-      "JWW_DASH4": [6.0, -1.5, 0.5, -1.5, 0.5, -1.5, 0.5, -1.5], // ランダム線4
-      "JWW_DASH5": [6.0, -2.0, 2.0, -2.0], // ランダム線5
-      "JWW_DASH6": [10.0, -2.0], // ランダム線6
-      "JWW_DASH7": [0.5, -1.0], // ランダム線7 (dots)
-      "JWW_DASH8": [3.0, -1.5, 0.5, -1.5] // ランダム線8
+    const t: Record<string, number[]> = {
+      "JWW_DOT1": [1.0, -0.7],                       // 点線1 (細かい)
+      "JWW_DOT2": [2.0, -1.0],                       // 点線2
+      "JWW_DOT3": [4.0, -1.5],                       // 点線3 (粗い)
+      "JWW_CHAIN1": [6.0, -1.0, 0.5, -1.0],          // 一点鎖1
+      "JWW_CHAIN2": [10.0, -1.5, 1.0, -1.5],         // 一点鎖2
+      "JWW_CHAIN3": [6.0, -1.0, 0.5, -1.0, 0.5, -1.0],   // 二点鎖1
+      "JWW_CHAIN4": [10.0, -1.5, 1.0, -1.5, 1.0, -1.5],  // 二点鎖2
+      "JWW_AUX": [0.5, -1.0]                         // 補助線種
     };
+    // 倍長線種 6〜9 は一点鎖2・二点鎖1・二点鎖2・補助線種の 2 倍の長さ
+    t["JWW_W6"] = t["JWW_CHAIN2"].map(v => v * 2);
+    t["JWW_W7"] = t["JWW_CHAIN3"].map(v => v * 2);
+    t["JWW_W8"] = t["JWW_CHAIN4"].map(v => v * 2);
+    t["JWW_W9"] = t["JWW_AUX"].map(v => v * 2);
+    return t;
   }
   // -------------------------------------------------------------------------------------------------
   static readCDataBase(reader: JwwBinaryReader, version: number) {
-    const groupNum = reader.readDword();
-    // JWW v700 CDataBase: BYTE penAttr + BYTE penColor + BYTE lineStyle (3 separate bytes,
-    // not BYTE lineStyle + WORD colorNum as older formats used).
-    // penColor values >= 100 are offset: actual pen = penColor - 100.
-    const penAttr = reader.readUByte(),
-      colorNum = reader.readUByte(),
-      lineStyle = reader.readUByte();
+    const groupNum = reader.readDword();   // 曲線属性番号
+    // 【修正 0.604】jwdatafmt.txt の CData::Serialize のとおり BYTE 線種・WORD 線色 で読む (コードレビュー_0602 の R1)。
+    // 0.603 までは「属性・色・線種」の 3 バイトと読み、線種は線色の上位バイト (いつも 0) になって、破線もすべて実線で描いていた。
+    // 点 (CDataTen) では線種の BYTE が 100 のとき印つき。その判定に使うので penAttr にも線種の BYTE を入れる。
+    // 線色 100 以上は SXF の拡張線色 (番号 - 100)。
+    const lineStyle = reader.readUByte(),
+      colorNum = reader.readWord();
+    const penAttr = lineStyle;
     const width = version >= 351 ? reader.readWord() : 0;
     const layerNum = reader.readWord(),
       layerGroupNum = reader.readWord(),
       flags = reader.readWord();
     const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
     const lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
-    const ltNames = ["", "JWW_DASHED", "JWW_CENTER", "JWW_PHANTOM", "JWW_DASH4", "JWW_DASH5", "JWW_DASH6", "JWW_DASH7", "JWW_DASH8"];
-    const lineType = ltNames[lineStyle] || "";
+    const lineType = Object.prototype.hasOwnProperty.call(JwwReader.JWW_LT_NAMES, lineStyle) ? JwwReader.JWW_LT_NAMES[lineStyle] : "";
     const colors = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
     const color = colors[pen] || "#000000";
     // jw_cad にも ByLayer は無いので明示色として保持する
@@ -406,9 +419,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           const ho = JwwReader.parseCDataSen(reader, version);
           if (ho.start().x !== ho.end().x || ho.start().y !== ho.end().y) entities.push(ho);
         }
+        // 【変更 0.604】点 4 つのうち前の 2 つは矢印 (線種 100 の印つきの点)。ほかの印つきの点と同じに点として描く (コードレビュー_0602 の R2)。
+        // 後ろの 2 つ (基準点) は位置合わせのため読むだけで描かない
         for (let i = 0; i < 4; i++) {
-          const t = JwwReader.parseCDataTen(reader, version);   // 位置合わせのため読む。印は描かない
-          void t;
+          const t = JwwReader.parseCDataTen(reader, version);
+          if (i < 2 && t) entities.push(t);
         }
       }
     } else {
@@ -434,6 +449,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   static parseCDataMoji(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
+    p.lineTypeName = '';   // 【追加 0.604】文字の線種の BYTE は基点の位置 (線種ではない)
     const sx = reader.readDouble(),
       sy = reader.readDouble(),
       ex = reader.readDouble(),
@@ -503,6 +519,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // の計44バイト。ズレたままだとこのエンティティ以降の解析位置が全てずれ、
     // ファイル内に一つでもブロック挿入(CDataBlock)があると以降の図形が全て壊れる。
     const p = JwwReader.readCDataBase(reader, version);
+    p.lineTypeName = '';   // 【追加 0.604】部品の線種は部品の中の図形が持つ
     const rx = reader.readDouble(),
       ry = reader.readDouble(); // block insertion point (基点)
     const sx = reader.readDouble(),

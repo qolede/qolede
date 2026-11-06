@@ -228,8 +228,48 @@ export const DataParse = {
     return '{ ' + ks.length.toLocaleString() + ' 項目 }' + (pre.length ? '  ' + pre.join(', ') : '');
   },
   // ---- 文字の表示 (JSON は字下げして整える) ----
+  // 【変更 0.604】字面を保ったまま字下げする。JSON.stringify(JSON.parse()) では、安全な整数を超える数 (9007199254740993 など) の
+  // 下の桁が変わって見えていた (第 3 回の別レビューの R8)。正しい JSON かは JSON.parse で確かめ、並べ直しは文字を写すだけにする
   pretty(text: string, fmt: Fmt) {
     if (fmt !== 'json') return null;
-    try { return JSON.stringify(JSON.parse(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text), null, 2); } catch (e) { return null; }
+    const src = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+    try { JSON.parse(src); } catch (e) { return null; }
+    return DataParse.reindentJson(src);
+  },
+  /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
+  reindentJson(src: string) {
+    const out: string[] = [];
+    let depth = 0, i = 0;
+    const nl = () => '\n' + '  '.repeat(depth);
+    const ws = (c: number) => c === 0x20 || c === 9 || c === 10 || c === 13;
+    const nextNonWs = (k: number) => { while (k < src.length && ws(src.charCodeAt(k))) k++; return k; };
+    while (i < src.length) {
+      const c = src[i];
+      if (ws(src.charCodeAt(i))) { i++; continue; }
+      if (c === '"') {
+        let j = i + 1;
+        while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
+        out.push(src.slice(i, j + 1));
+        i = j + 1;
+      } else if (c === '{' || c === '[') {
+        const k = nextNonWs(i + 1);
+        if (src[k] === (c === '{' ? '}' : ']')) { out.push(c + src[k]); i = k + 1; continue; }
+        depth++;
+        out.push(c + nl());
+        i++;
+      } else if (c === '}' || c === ']') {
+        depth--;
+        out.push(nl() + c);
+        i++;
+      } else if (c === ',') { out.push(',' + nl()); i++; }
+      else if (c === ':') { out.push(': '); i++; }
+      else {
+        let j = i;
+        while (j < src.length && !ws(src.charCodeAt(j)) && !',:]}'.includes(src[j])) j++;
+        out.push(src.slice(i, j));
+        i = j;
+      }
+    }
+    return out.join('');
   },
 };

@@ -40,6 +40,8 @@ export function readCompound(u: Uint8Array) {
     return out;
   };
   const big = (start: number, size: number) => {
+    // 【修正 0.604】目次に書かれた大きさで先に確保していた (1.5 KB のファイルで 4 GB。コードレビュー_0602 の D2)。ファイルより長い流れは無い
+    if (size > u.length) throw bad('流れの大きさがファイルより大きい');
     const out = new Uint8Array(size);
     let at = 0;
     for (const s of chain(start, fat)) {
@@ -64,7 +66,9 @@ export function readCompound(u: Uint8Array) {
     };
   };
   const root = entry(0);
-  const miniCut = u32(u, 56);
+  // 【修正 0.604】小さな流れの境 (見出しの 56 バイト目) は決まりで 4096。ほかの値でも 4096 とみなす。
+  // ファイルの値 (0xffffffff など) のままにすると、大きな流れも小さな流れとして読んでいた (コードレビュー_0602 の D2)
+  const miniCut = 4096;
   const miniFat = (() => {
     const first = u32(u, 60);
     if (first >= 0xfffffffc) return new Uint32Array(0);
@@ -74,8 +78,11 @@ export function readCompound(u: Uint8Array) {
   })();
   const miniStream = root.size ? big(root.start, root.size) : new Uint8Array(0);
   const files = new Map<string, { start: number; size: number }>();
+  // 【修正 0.604】見た項目を覚えて 2 度目は入らない。項目の左右が自分を指すと、たどる回数が 2 の 4096 乗になり固まっていた (コードレビュー_0602 の D1)
+  const visited = new Set<number>();
   const walk = (i: number, prefix: string, depth: number) => {
-    if (i >= count || depth > CFB_TREE_DEPTH * 64) return;
+    if (i >= count || depth > CFB_TREE_DEPTH * 64 || visited.has(i)) return;
+    visited.add(i);
     const e = entry(i);
     if (e.left < count) walk(e.left, prefix, depth + 1);
     if (e.right < count) walk(e.right, prefix, depth + 1);
@@ -88,6 +95,7 @@ export function readCompound(u: Uint8Array) {
     const f = files.get(path);
     if (!f) return null;
     if (f.size >= miniCut) return big(f.start, f.size);
+    if (f.size > miniStream.length) throw bad('小さな流れの大きさがルートの流れより大きい');   // 【追加 0.604】D2
     const out = new Uint8Array(f.size);
     let at = 0;
     for (const s of chain(f.start, miniFat)) {

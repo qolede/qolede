@@ -43,13 +43,16 @@ export async function inflateEngineFromWasm(wasm: BufferSource) {
 }
 
 /** gzip + base64 の pack を展開して差し替える。読めなければ TypeScript の版のまま続ける */
+// 【変更 0.604】WASM に差し替えたかを返す (試験で確かめるため)
 export async function prepareInflate(pack: string | null | undefined) {
-  if (!INFLATE_WASM_ENABLED || !pack) return;
+  if (!INFLATE_WASM_ENABLED || !pack) return false;
   try {
     const gz = Uint8Array.from(atob(pack), c => c.charCodeAt(0));
     const wasm = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     useInflateEngine(await inflateEngineFromWasm(wasm));
+    return true;
   } catch (e) {
     console.warn('inflate の WASM を読めないので TypeScript の版で読みます:', e);
+    return false;
   }
 }

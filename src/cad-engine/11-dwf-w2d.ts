@@ -1,6 +1,7 @@
 // 【追加 0.586】DWF の W2D の図形の流れを読み、形の一覧 (W2dShape) にする。座標は W2D の論理座標のまま。
 // 紙への変換は 11-dwf.ts がする。決まりは ezdwf (MIT) で確かめ、コードは写さずに書いた。
-import { FormatError } from '../common/errors';
+import { FormatError, UserError } from '../common/errors';
+import { W2D_ASCII_DEPTH, W2D_EXPANDED_BYTES, W2D_NEST } from '../common/limits';
 import { ParseWarn } from './00-model';
 import { expandLz, expandZlib, w2dDefaultColors } from './11-dwf-inflate';
 
@@ -17,15 +18,17 @@ export type W2dShape =
 
 type Node = string | Node[];
 /** 拡張 ASCII の ( … ) を木にする。文字列は「'」を外したものを { q: } ではなく文字列で返す */
+// 【変更 0.604】括弧の入れ子に上限 (W2D_ASCII_DEPTH)。入れ子 2 万で呼び出しの深さの上限を超えて投げていた (コードレビュー_0602 の W2)
 function parseAscii(b: Uint8Array, start: number, end: number): Node[] {
   let p = start;
-  const list = (): Node[] => {
+  const list = (depth: number): Node[] => {
+    if (depth > W2D_ASCII_DEPTH) throw new FormatError('W2D の括弧の入れ子が深すぎる');
     const out: Node[] = [];
     p++;
     while (p < end) {
       const c = b[p];
       if (c === 0x29) { p++; return out; }
-      if (c === 0x28) { out.push(list()); continue; }
+      if (c === 0x28) { out.push(list(depth + 1)); continue; }
       if (c === 0x20 || c === 9 || c === 10 || c === 13 || c === 0x2c) { p++; continue; }
       if (c === 0x27 || c === 0x22) {
         const q = c, raw: number[] = [];
@@ -42,11 +45,17 @@ function parseAscii(b: Uint8Array, start: number, end: number): Node[] {
     }
     return out;
   };
-  return list();
+  return list(0);
 }
 function u32(b: Uint8Array, o: number) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+/** 【追加 0.604】バイトの並びを 1 バイト 1 文字の文字列にする。fromCharCode(...配列) は引数の数の上限で投げるので 8192 ずつ */
+export function charsOf(raw: ArrayLike<number>, from = 0, to = raw.length) {
+  let s = '';
+  for (let i = from; i < to; i += 8192) s += String.fromCharCode.apply(null, Array.prototype.slice.call(raw, i, Math.min(to, i + 8192)) as number[]);
+  return s;
+}
 function hexText(raw: number[]) {
-  const s = String.fromCharCode(...raw);
+  const s = charsOf(raw);
   if (raw.length % 4 || /[^0-9a-fA-F]/.test(s)) return s;
   let out = '';
   for (let i = 0; i < s.length; i += 4) out += String.fromCharCode(parseInt(s.slice(i, i + 4), 16));
@@ -71,10 +80,15 @@ function skipBrace(b: Uint8Array, p: number, end: number) {
   throw new FormatError('W2D の文字列の長さが正しくない');
 }
 
+// 【変更 0.604】再帰と push(...配列) をやめ、積み木 (stack) で回す。20 万個の数で引数の数の上限を超えて投げていた (W2)
 function flatNums(nodes: Node[]): number[] {
   const out: number[] = [];
-  for (const n of nodes) {
-    if (typeof n === 'string') { const v = Number(n); if (n !== '' && isFinite(v)) out.push(v); } else out.push(...flatNums(n));
+  const stack: { list: Node[]; i: number }[] = [{ list: nodes, i: 0 }];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top.i >= top.list.length) { stack.pop(); continue; }
+    const n = top.list[top.i++];
+    if (typeof n === 'string') { const v = Number(n); if (n !== '' && isFinite(v)) out.push(v); } else stack.push({ list: n, i: 0 });
   }
   return out;
 }
@@ -127,7 +141,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
     const d = p;
     while (p < b.length && b[p] >= 0x30 && b[p] <= 0x39) p++;
     if (p === d) throw new FormatError('W2D の数が読めない');
-    return Number(String.fromCharCode(...b.subarray(s, p)));
+    return Number(charsOf(b, s, p));   // 【変更 0.604】W2
   };
   const asciiPts = (n: number) => { const o: number[] = []; for (let i = 0; i < n * 2; i++) o.push(asciiInt()); return o; };
   const emit = (shape: W2dShape) => { if (visible) shapes.push(shape); };
@@ -227,15 +241,20 @@ export function decodeW2d(input: Uint8Array): W2dResult {
     }
   };
 
+  let nest = 0;
   const extendedBinary = (start: number) => {
     p = start + 1;
     const length = ru32(), op = ru16();
     if (length === 0) {
       if (op !== 0x10 && op !== 0x11 && op !== 0x123) { complete = false; p = b.length; return; }
+      // 【追加 0.604】展開した中にまた圧縮の記録があると、つなぎ直すたびに長くなり、自分に戻る圧縮なら終わらなかった (コードレビュー_0602 の W1)。
+      // 入れ子の回数とつないだ後の長さに上限を置く
+      if (++nest > W2D_NEST) throw new UserError('W2D の圧縮の入れ子が多すぎます。');
       const ex = op === 0x11 ? expandZlib(b, p) : expandLz(b, p, revision);
       const trailer = p + ex.consumed;
       if (b[trailer] !== 0x7d) throw new FormatError('W2D の圧縮の後ろの閉じかっこが無い');
       const rest = b.subarray(trailer + 1);
+      if (ex.bytes.length + rest.length > W2D_EXPANDED_BYTES) throw new UserError('W2D の展開後の大きさが上限を超えました。');
       const next = new Uint8Array(ex.bytes.length + rest.length);
       next.set(ex.bytes); next.set(rest, ex.bytes.length);
       b = next; p = 0;

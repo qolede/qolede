@@ -4,6 +4,7 @@ import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
 import { PdfDisplay, PdfFocus } from './05-pdf-view';
+import { ImageHold } from './06-image-hold';   // 【追加 0.604】
 import { OfficeView } from './06-office-view';
 import { OoxmlLib } from './06-ooxml-lib';
 import { TextView } from './06-text-view';
@@ -827,6 +828,7 @@ const PrintUI_ = {
   //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
   //   (外部のコードレビュー_0213 の R2)。
   async prepareImage(cur: PrintCur) {
+    PrintUI.checkNotHolding();   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUI.prefs;
     const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
@@ -889,6 +891,7 @@ const PrintUI_ = {
   },
   // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
   prepareImageSync(cur: PrintCur) {
+    if (ImageHold.isHolding()) { showToast(PrintUI.HOLD_MSG, 'warn'); return false; }   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUI.prefs;
     const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
@@ -1256,6 +1259,12 @@ const PrintUI_ = {
     PrintUI.markTarget(PrintUI.root);
     return true;
   },
+  // 【追加 0.604】写真を切り替えている途中 (前の写真を薄く残して次を読み込んでいる間) は、画像の印刷を始めない。
+  // 前の画像と次のファイル名の組み合わせで印刷の準備ができていた (コードレビュー_0602 の R6)。文は画面の札「読み込み中: …」に合わせる
+  HOLD_MSG: '読み込み中です (薄く見えているのは前の写真)。表示されてから印刷してください',
+  checkNotHolding() {
+    if (ImageHold.isHolding()) { const e = new Error(PrintUI.HOLD_MSG); e.name = 'PrintHolding'; throw e; }
+  },
   // 【追加 0.205】印刷の準備を始めたときと表示中のファイルが違えば中止する
   checkSame(cur: PrintCur) {
     const i = AppState.currentIndex;
@@ -1268,6 +1277,7 @@ const PrintUI_ = {
     if (PrintUI.busy) return;
     const cur: any = PrintUI.current();
     if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUI.open(); return; }
+    if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUI.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6
     PrintUI.busy = true;
     cur.token = AppState.previewToken;   // 【追加 0.207】
     const go = PrintUI.pop.querySelector('#pr-go');
@@ -1284,6 +1294,7 @@ const PrintUI_ = {
       if (ok) PrintUI.checkSame(cur);
     } catch (e) {
       if (e && e.name === 'PrintMoved') showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
+      else if (e && e.name === 'PrintHolding') showToast(PrintUI.HOLD_MSG, 'warn');   // 【追加 0.604】
       else { console.error(e); showToast('印刷の準備に失敗しました: ' + (e && e.message), 'error'); }
       ok = false;
     }

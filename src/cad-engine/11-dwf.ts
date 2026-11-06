@@ -12,9 +12,14 @@ const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2
 
 // ---- 小さな XML の読み手 (Worker には DOMParser が無い) --------------------------------------------
 export interface XmlTag { name: string; attrs: Record<string, string>; open: boolean; close: boolean; }
-const unescapeXml = (s: string) => s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, e: string) =>
+// 【変更 0.604】0x10FFFF を超える数値参照 (&#99999999;) は元の文字のまま残す。fromCodePoint が投げて XML 全体を読めなかった (コードレビュー_0602 の X1)
+const unescapeXml = (s: string) => s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (whole: string, e: string) =>
   e === 'amp' ? '&' : e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'quot' ? '"' : e === 'apos' ? "'" :
-    String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
+    xmlCodePoint(e, whole));
+function xmlCodePoint(e: string, whole: string) {
+  const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+  return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+}
 export function* xmlTags(s: string): Generator<XmlTag> {
   const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([^\s/>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
   const attrRe = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -366,7 +371,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
   let segX = 0, segY = 0;
   const top = () => canvases[canvases.length - 1] || base;
 
-  const addFigures = (s: string | undefined) => { if (s && geomFigs) geomFigs.push(...parseXpsData(s)); };
+  const addFigures = (s: string | undefined) => { if (s && geomFigs) for (const f of parseXpsData(s)) geomFigs.push(f); };   // 【変更 0.604】push(...配列) をやめた (W2)
   const flushPath = () => {
     const p = path;
     path = null;
@@ -459,7 +464,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
           if (geomFigs) geomFigs.push(figure);
           break;
         }
-        case 'PolyLineSegment': if (figure) { const v = nums(a.Points); figure.pts.push(...v); if (v.length > 1) { segX = v[v.length - 2]; segY = v[v.length - 1]; } } break;
+        case 'PolyLineSegment': if (figure) { const v = nums(a.Points); for (const x of v) figure.pts.push(x); if (v.length > 1) { segX = v[v.length - 2]; segY = v[v.length - 1]; } } break;   // 【変更 0.604】push(...v) は点が 20 万個で投げた (W2)
         case 'PolyBezierSegment': if (figure) {
           const v = nums(a.Points);
           for (let i = 0; i + 5 < v.length; i += 6) {
@@ -495,7 +500,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
           const figs = geomFigs || [];
           if (geomM) { const m = geomM; for (const f of figs) for (let i = 0; i + 1 < f.pts.length; i += 2) { const x = f.pts[i], y = f.pts[i + 1]; f.pts[i] = m[0] * x + m[2] * y + m[4]; f.pts[i + 1] = m[1] * x + m[3] * y + m[5]; } }
           if (geomKey) geoms.set(geomKey, figs);
-          else if (path) path.figs.push(...figs);
+          else if (path) for (const f of figs) path.figs.push(f);   // 【変更 0.604】W2
           geomFigs = null; geomKey = ''; geomM = null;
           break;
         }

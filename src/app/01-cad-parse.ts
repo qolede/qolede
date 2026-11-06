@@ -5,19 +5,22 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocum
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【追加 0.190】ezjww の WASM (gzip + base64 の文字列)。初めて JWC を開くときに読んで覚えておく
 export let globalEzjwwPack: string | null = null;
+// 【追加 0.604】pack の文字から空白 (改行・字下げ) を外す。ezjww と inflate で同じものを使う
+export function packText(t: string | null | undefined) { return (t || '').replace(/\s+/g, ''); }
 export function getEzjwwPack() {
   if (globalEzjwwPack === null) {
     const el = document.getElementById('qd-ezjww-pack');
-    globalEzjwwPack = el ? el.textContent.replace(/\s+/g, '') : '';
+    globalEzjwwPack = el ? packText(el.textContent) : '';
   }
   return globalEzjwwPack;
 }
 // 【追加 0.594】inflate の WASM (gzip + base64)。DWF・DGN を開くときに読む
 let inflatePack: string | null = null;
-function getInflatePack() {
+export function getInflatePack() {
   if (inflatePack === null) {
     const el = document.getElementById('qd-inflate-pack');
-    inflatePack = el ? el.textContent.replace(/s+/g, '') : '';
+    // 【修正 0.604】0.594〜0.602 は /s+/g (「s」の字を消す) と書いていて WASM を一度も読めず、毎回 TypeScript の版で読んでいた (コードレビュー_0602 の R3)
+    inflatePack = el ? packText(el.textContent) : '';
   }
   return inflatePack;
 }

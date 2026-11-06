@@ -26,6 +26,7 @@ export const VideoView = {
   gen: 0,
   file: null as ScanFile | null,
   info: null as VideoInfo | null,
+  detach: null as (() => void) | null,   // 【追加 0.604】今の動画の見張りを外す関数
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const el = pageEl('view-video') as HTMLVideoElement;
@@ -33,11 +34,19 @@ export const VideoView = {
     VideoView.file = file;
     VideoView.info = null;
     el.style.display = 'block';
+    if (VideoView.detach) VideoView.detach();   // 【追加 0.604】前の動画の見張りを外す
     return new Promise<void>(resolve => {
-      const finish = () => {
-        clearTimeout(timer);
+      // 【変更 0.604】画面の側の待ち (resolve) と、見張りを外すこと (detach) を分けた (第 3 回の別レビューの R9)。
+      // 0.603 までは 20 秒の待ちが終わると見張りも外し、後から再生できないと分かっても案内が出なかった。
+      // 待ちが終わった後も、見出しかエラーが届くか、次の動画・後片付けまでは見張る
+      const detach = () => {
         el.removeEventListener('loadedmetadata', onMeta);
         el.removeEventListener('error', onError);
+        if (VideoView.detach === detach) VideoView.detach = null;
+      };
+      const finish = () => {
+        clearTimeout(timer);
+        detach();
         resolve();
       };
       const refuse = () => {
@@ -58,7 +67,8 @@ export const VideoView = {
         if (gen === VideoView.gen && isLive()) refuse();
         finish();
       };
-      const timer = setTimeout(finish, WAIT_MS);
+      const timer = setTimeout(resolve, WAIT_MS);   // 【変更 0.604】待ちだけを終える
+      VideoView.detach = detach;
       el.addEventListener('loadedmetadata', onMeta);
       el.addEventListener('error', onError);
       el.src = url;
@@ -66,6 +76,7 @@ export const VideoView = {
   },
   // 止めて手放す。隠すだけでは音が鳴り続け、ファイルも掴んだままになる
   dispose() {
+    if (VideoView.detach) VideoView.detach();   // 【追加 0.604】
     VideoView.gen++;
     VideoView.file = null;
     VideoView.info = null;
