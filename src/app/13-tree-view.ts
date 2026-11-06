@@ -314,9 +314,11 @@ const TreeView_ = {
 
   // ツリーのキーボード操作。Windows エクスプローラーの作法に合わせる。
   //   ↑ ↓      … 見えている行を 1 つ上/下へ移動
-  //   →        … 閉じた枝なら開く。それ以外は次の行へ
-  //   ←        … 開いた枝なら閉じる。それ以外は一つ前の兄弟へ。
-  //               兄弟が無ければ親の行へ 【変更 0.136】
+  //   ← →      … 【変更 0.603】ここでは扱わず、23-start のファイル送り (NavHold・navStep) に任せる。
+  //               0.602 までは → が「閉じた枝なら開く・それ以外は次の行」、← が「開いた枝なら閉じる・
+  //               それ以外は一つ前の兄弟 (無ければ親)」で、ツリーにフォーカスがあるとき (行をクリックした後)
+  //               だけ ← が送りの逆にならず、フォルダを飛び飛びに渡り、開いたフォルダを順に閉じていた。
+  //               フォーカスが無いときの ← → (ツリーの行きがけ順を 1 行ずつ) と同じ動きにそろえた (作者の依頼)。
   //   Home End … 見えている範囲の先頭/末尾へ
   //   Enter    … 枝の開閉を切り替える (葉では何もしない)
   // 移動対象が TreeView.visible (折りたたみを反映した可視行) なのが要点で、
@@ -339,29 +341,6 @@ const TreeView_ = {
       case 'ArrowUp':
         if (vi - 1 >= 0) TreeView._open(TreeView.nodes[vis[vi - 1]].id);
         break;
-      case 'ArrowRight':
-        if (cur.hasKids && cur.collapsed) TreeView.setCollapsed(cur.id, false);
-        else if (vi + 1 < vis.length) TreeView._open(TreeView.nodes[vis[vi + 1]].id);
-        break;
-      // 【変更 0.136】枝を閉じる動きは従来どおり。それ以外は
-      // 「一つ前の兄弟 → 無ければ親」の順にした。エクスプローラーは
-      // 無条件に親へ上がるが、ここは葉がファイル(図面)なので、
-      // フォルダ内の 2 件目以降で毎回親まで跳ね上がるのが不便だった。
-      case 'ArrowLeft': {
-        if (cur.hasKids && !cur.collapsed) { TreeView.setCollapsed(cur.id, true); break; }
-        // 可視行を後ろ向きにたどり、最初に見つかる「親が同じ」ノードが
-        // 直前の兄弟。間に挟まるのは開いた兄弟の子孫だけなので確実に当たる。
-        // 親ノード自身に達したら先頭の子だったということで打ち切る。
-        let pv = -1;
-        for (let i = vi - 1; i >= 0; i--) {
-          const k = vis[i];
-          if (k === cur.parent) break;
-          if (TreeView.nodes[k].parent === cur.parent) { pv = k; break; }
-        }
-        if (pv >= 0) TreeView._open(TreeView.nodes[pv].id);
-        else if (cur.parent >= 0) TreeView._open(TreeView.nodes[cur.parent].id);
-        break;
-      }
       case 'Home':
         TreeView._open(TreeView.nodes[vis[0]].id);
         break;
