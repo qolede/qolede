@@ -21,6 +21,8 @@ describe('台帳の値', () => {
     expect(L.TIFF_MEMORY_BYTES_PER_GB).toBe(268435456);
     expect(L.TIFF_PIXELS).toBe(120000000);
     expect(L.SVGZ_EXPANDED_BYTES).toBe(200 * MB);
+    expect(L.JPX_PIXELS).toBe(120000000);
+    expect(L.JPX_VIEW_PIXELS).toBe(60000000);
     expect(L.PHOTO_AUTH_BYTES).toBe(200 * MB);
     expect(L.TEXT_FILE_BYTES).toBe(50 * MB);
     expect(L.SHEET_ROWS).toBe(1048576);
@@ -85,6 +87,7 @@ const ALLOW: [string, string | null, string][] = [
   ['office-core/10-jtd.ts', 'k >= 65535', 'WMF の部品の番号の範囲 (形式の決まり)'],
   ['office-core/11-jtdx.ts', 'Math.abs(s.pageStart) < 100000', '開始ページの値の確かめ'],
   ['tiff/check-memory.ts', 'pixels / 1e6', '文言の単位 (百万画素)'],
+  ['app/42-jpx.ts', 'JPX_PIXELS / 1e6', '文言の単位 (百万画素)'],
 ];
 
 // 上限らしい形: N * 1024、268435456、比較の相手の 5 桁以上の数、1e6 以上の指数の書き方、3 桁区切りの数

@@ -4,7 +4,8 @@ import { showTiffThumbnailError } from './03-thumbnails';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { FileTypeConfig } from './11-file-types-records';
 import { normRefName, refIndexOf, refSourcesOf } from './12-navigation-refs';
-import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from './15-svgz';
+import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from './02-file-rec';
 // 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
 interface RefCard { key: string; index: number; raw: string; photos: number[]; }
@@ -545,7 +546,9 @@ export const RefStrip = {
       });
     } else {
       // 【変更 0.250】SVGZ は展開した SVG を出す
-      const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false) : Promise.resolve(f.file);   // 【変更 0.251】覚えない (R2)
+      const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false)
+        : Jpx.isName(f.name) ? Jpx.toPng(f.file, { maxSide: 480, remember: false, stale: () => !el.isConnected })   // 【追加 0.606】
+        : Promise.resolve(f.file);   // 【変更 0.251】覚えない (R2)
       p.then(src => {
         if (!el.isConnected) return;
         const u = createTrackedObjectURL(src);

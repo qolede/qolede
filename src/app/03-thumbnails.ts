@@ -10,7 +10,8 @@ import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 まで�
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { Icons } from './11-file-types-records';
 import { drawVideoThumbnail } from './32-video-view';   // 【追加 0.525】
-import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from './15-svgz';
+import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { Gallery } from './17-image-gallery';
 import type { FileRec, ThumbTask } from './02-file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
@@ -165,6 +166,17 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
           revokePreviewUrl(url);
           el.__fileIndex = Number(index);
           refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
+        } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
+          revokePreviewUrl(url);
+          const gen = AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          Jpx.toPng(fileData.file, { maxSide: Gallery.thumbPx(), remember: false, stale: gone }).then(png => {
+            if (gone()) return;
+            const u = createTrackedObjectURL(png);
+            el.onload = () => revokePreviewUrl(u);
+            el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
+            el.src = u;
+          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
         } else if (ext === 'svgz') {   // 【追加 0.250】展開した SVG を出す
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;   // 【追加 0.251】一覧を作り直した後の結果は捨てる (R5)

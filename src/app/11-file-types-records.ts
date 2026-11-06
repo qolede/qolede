@@ -68,7 +68,8 @@ export const FileTypeConfig = {
   image: {
     exts: ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
-      'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif'
+      'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
+      'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc'   // 【追加 0.606】JPEG 2000 (PDFium で描いて PNG にして出す)
     ],
     icon: '🖼'
   },
@@ -484,7 +485,7 @@ export function extractSmartLabel(recordNode: ParentNode | null, actualFileName:
     let lowerVal = val.toLowerCase();
     const exts = ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',
-      'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
+      'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif', 'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【変更 0.606】
       '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc', '.dgn', '.dwf', '.dwfx'
     ];
     if (exts.some(ext => lowerVal.endsWith(ext))) continue;
