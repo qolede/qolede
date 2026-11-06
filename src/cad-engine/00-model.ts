@@ -970,6 +970,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   declare pattern: string;
   declare ang: number;
   declare scl: number;
+  declare opaque?: boolean;   // 【追加 0.605】JWW の円のソリッド。四角のソリッド (CadSolid) と同じく、濃く塗って輪郭線を引かない
   // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
   // (SOLID=0, LINE_PATTERN=1, PREDEFINED=2)。
   static HatchType = {

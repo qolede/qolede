@@ -166,7 +166,11 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (e.ratioVal !== undefined) return new CadEllipse(new Point2D(e.centerPt.x, e.centerPt.y), new Point2D(e.majorEnd.x, e.majorEnd.y), e.ratioVal, e.sp, e.ep, props);
   if (e.cpts !== undefined) return new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map((p: any) => new Point2D(p.x, p.y)), (e.fitPts || []).map((p: any) => new Point2D(p.x, p.y)), props);
   if (e.dimType !== undefined) return new CadDimension(e.blkName, e.defPt ? new Point2D(e.defPt.x, e.defPt.y) : null, e.txtPos ? new Point2D(e.txtPos.x, e.txtPos.y) : null, e.fp1 ? new Point2D(e.fp1.x, e.fp1.y) : null, e.fp2 ? new Point2D(e.fp2.x, e.fp2.y) : null, e.dimType, e.txt, e.meas, e.ang, props, e.txtH, e.txtRot);
-  if (e.boundariesArr !== undefined) return new CadHatch(e.boundariesArr.map((loop: any[]) => loop.map((p: any) => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
+  if (e.boundariesArr !== undefined) {
+    const h = new CadHatch(e.boundariesArr.map((loop: any[]) => loop.map((p: any) => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
+    if (e.opaque) h.opaque = true;   // 【追加 0.605】
+    return h;
+  }
   if (e._blockName !== undefined && e.pos !== undefined) return new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
   if (e.pos !== undefined) return new CadPoint(new Point2D(e.pos.x, e.pos.y), props);
   return new CadEntity(props);

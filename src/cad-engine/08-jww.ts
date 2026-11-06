@@ -1,6 +1,6 @@
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { JWW_BLOCK_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 // =================================================================================================
 /**
@@ -463,8 +463,13 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       rot = reader.readDouble(), // rotation in radians (not scaled)
       ecc = reader.readDouble(); // ratio (not scaled)
     const full = reader.readDword();
+    return JwwReader.enkoOutline(cx, cy, r, sa, arc, rot, ecc, full !== 0, p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.605】円・円弧・楕円の外形。円弧データと、外形だけで描く円のソリッドで使う (角度は弧度)
+  static enkoOutline(cx: number, cy: number, r: number, sa: number, arc: number, rot: number, ecc: number, isFull: boolean, p: EntityProperties) {
     // Full circle or ellipse
-    if (full !== 0) {
+    if (isFull) {
       if (Math.abs(ecc - 1.0) < 1e-6) {
         return new CadCircle(new Point2D(cx, cy), r, p);
       } else {
@@ -555,7 +560,53 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (p.penNumber === 10) {
       reader.readDword();
     }
+    // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
+    // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。
+    if (p.penAttr >= 101) return JwwReader.circleSolid(p1x, p1y, p2x, p2y, p4x, p4y, p3x, p3y, p);
     return new CadSolid(new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p3x, p3y), new Point2D(p4x, p4y), p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.605】円のソリッド。値は読んだ順に 中心 X・Y、半径、扁平率、傾き角、開始角、円弧角、種類 (角度は弧度)。
+   * 塗りつぶし (CadHatch) の多角形にする。角度は円弧データと同じく傾き角 + 開始角から、円弧角の向き (負は時計回り) に取る。
+   *   線種 101: 種類 100 は全円、0 は扇形、5 は弓形、-1 は外側円弧 (円弧と両端の接線で囲む所。円弧角は 90° 以下)
+   *   線種 105・106: 円環。種類の欄が内側の円の半径。106 の楕円は外と内の差を長軸と短軸で同じにする。全円かは円弧角で決まる
+   *   線種 111 (円周) と仕様に無い線種: 塗り方が分からないので、外形の線だけ描く
+   */
+  static circleSolid(cx: number, cy: number, r: number, ecc: number, rot: number, sa: number, arc: number, kind: number, p: EntityProperties): CadEntity {
+    const style = p.penAttr;
+    const full = (style === 101 && kind === 100) || Math.abs(arc) >= 2 * Math.PI - 1e-9;
+    if (!(r > 0) || !(ecc > 0) || (style !== 101 && style !== 105 && style !== 106)) {
+      return JwwReader.enkoOutline(cx, cy, r, sa, arc, rot, ecc, style === 111 ? kind === 100 : full, p);
+    }
+    const cos = Math.cos(rot), sin = Math.sin(rot);
+    // 楕円の上の点 (k 倍した位置まで出せる。外側円弧の角に使う)
+    const at = (rx: number, ry: number, t: number, k = 1) => {
+      const x = rx * k * Math.cos(t), y = ry * k * Math.sin(t);
+      return new Point2D(cx + x * cos - y * sin, cy + x * sin + y * cos);
+    };
+    const sweep = full ? 2 * Math.PI : arc;
+    const n = Math.max(8, Math.ceil(Math.abs(sweep) / (2 * Math.PI) * 128));
+    const curve = (rx: number, ry: number) => {
+      const pts: Point2D[] = [];
+      for (let i = 0; i <= n; i++) if (!(full && i === n)) pts.push(at(rx, ry, sa + sweep * i / n));
+      return pts;
+    };
+    const outer = curve(r, r * ecc);
+    let loops: Point2D[][];
+    if (style === 105 || style === 106) {
+      const ri = kind, riy = style === 106 ? r * ecc - (r - ri) : ri * ecc;
+      const inner = ri > 0 && riy > 0 ? curve(ri, riy) : [];
+      if (full) loops = inner.length ? [outer, inner] : [outer];
+      else loops = [outer.concat(inner.length ? inner.reverse() : [new Point2D(cx, cy)])];
+    } else if (full || kind === 5) {
+      loops = [outer];
+    } else if (kind === -1 && Math.cos(sweep / 2) > 1e-6) {
+      loops = [outer.concat([at(r, r * ecc, sa + sweep / 2, 1 / Math.cos(sweep / 2))])];
+    } else {
+      loops = [[new Point2D(cx, cy)].concat(outer)];   // 扇形 (仕様に無い種類もここ)
+    }
+    return Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true });
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Block definitions (CDataList) ----
