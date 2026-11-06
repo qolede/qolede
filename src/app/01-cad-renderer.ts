@@ -1683,7 +1683,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           }
           boundaryPath.closePath();
         }
-        if (ent.hType === CadHatch.HatchType.SOLID) {
+        if (ent.opaque) {
+          ctx.fill(boundaryPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
+        } else if (ent.hType === CadHatch.HatchType.SOLID) {
           ctx.save();
           ctx.globalAlpha = 0.3;
           ctx.fill(boundaryPath, 'evenodd');   // 【変更 0.209】中の島 (穴) は塗らない

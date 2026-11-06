@@ -394,7 +394,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else if (e instanceof CadHatch) {
           const newAngle = e.ang + Math.atan2(sin, cos) * 180 / Math.PI;
           const newScale = e.scl * Math.abs(insert.xScale());
-          result.push(new CadHatch(e.boundariesArr.map((loop: Point2D[]) => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props)));
+          const h = new CadHatch(e.boundariesArr.map((loop: Point2D[]) => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props));
+          if (e.opaque) h.opaque = true;   // 【追加 0.605】
+          result.push(h);
         } else if (e instanceof CadDimension) {
           // 【修正 0.209】寸法の向き (ang) は弧度で持っている。度を足していたので、回したブロックの中の寸法が別の向きになっていた
           const newAngle = e.ang + Math.atan2(sin, cos);
