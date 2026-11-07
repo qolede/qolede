@@ -5,7 +5,7 @@
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、知らせの文を返す。ZIP の中の ZIP は開かない。
 // 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/34-zip-open.ts。ほかの分野を import しない。
 // =================================================================================================
-import { ZIP_DELIVERY_BYTES } from './limits';
+import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES } from './limits';
 import { ZipReader } from './zip';
 import type { ZipEntry } from './zip';
 
@@ -82,6 +82,8 @@ export const ZipDelivery = {
     if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');
     if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');
     if (dup) notes.push('同じパスの重複 ' + dup + ' 件は最初のものだけ開きました');
+    // 【追加 0.650】目次の件数の上限を超えた分は開いていないことを知らせる (0.640 までは黙って捨てていた。0.642 のレビューの X03)
+    if (entries.omitted) notes.push('書庫の中身が ' + ZIP_ENTRIES.toLocaleString() + ' 件を超えるため、残り ' + entries.omitted.toLocaleString() + ' 件は開いていません');
     void dir;
     return { rootName, files, notes };
   },

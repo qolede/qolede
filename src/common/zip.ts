@@ -12,19 +12,33 @@ import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES
 // 持たない (同じものを 2 つ抱えないため)。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
-export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; }
+export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32
+/** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
+export type ZipEntryList = ZipEntry[] & { omitted?: number };
+// 【追加 0.650】CRC-32 (ZIP と同じ多項式)。全体を取り出したときに中身が壊れていないかを確かめる (X01)
+let crcTable: Uint32Array | null = null;
+export function crc32(u8: Uint8Array): number {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; }
+  }
+  const t = crcTable;
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
 
 export class ZipReader {
   // -------------------------------------------------------------------------------------------------
   // 中央ディレクトリを読んで、書庫に入っているファイルの一覧を返す。
   // (ローカルヘッダを頭から舐めるやり方は、データ記述子付きの書庫で
   //  サイズが 0 になっていて追えないことがあるため使わない)
-  static listEntries(buffer: ArrayBuffer): ZipEntry[] {
+  static listEntries(buffer: ArrayBuffer): ZipEntryList {
     const u8 = new Uint8Array(buffer);
     const dv = new DataView(buffer);
     const eocd = ZipReader._findEocd(u8);
     if (eocd < 0) throw new FormatError('ZIP 書庫として読めませんでした (終端レコードがありません)。');
-    const count = dv.getUint16(eocd + 10, true);
+    let count = dv.getUint16(eocd + 10, true);
     let cdOff = dv.getUint32(eocd + 16, true);
     const cdSize = dv.getUint32(eocd + 12, true);
     // ZIP64: 0xFFFFFFFF は「本当の値は ZIP64 側にある」の合図
@@ -33,6 +47,7 @@ export class ZipReader {
       if (loc < 0) throw new UserError('ZIP64 の書庫は読めませんでした。');
       const z64 = Number(dv.getBigUint64(loc + 8, true));
       if (dv.getUint32(z64, true) !== 0x06064b50) throw new UserError('ZIP64 の書庫は読めませんでした。');
+      count = Number(dv.getBigUint64(z64 + 32, true));   // 【追加 0.650】ZIP64 の件数も読む (Blob の側と揃える。X03)
       cdOff = Number(dv.getBigUint64(z64 + 48, true));
     }
     return ZipReader._readCentral(u8, dv, cdOff, count);
@@ -40,8 +55,8 @@ export class ZipReader {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.537】目次 (中央ディレクトリ) の 1 件ずつを読む。listEntries (全体が手元にあるとき) と、
   // 大きな書庫を丸ごと読まずに目次だけ取り出す listEntriesOfBlob が共有する (中身は 0.536 までの listEntries のまま)。
-  static _readCentral(u8: Uint8Array, dv: DataView, cdOff: number, count: number): ZipEntry[] {
-    const out: ZipEntry[] = [];
+  static _readCentral(u8: Uint8Array, dv: DataView, cdOff: number, count: number): ZipEntryList {
+    const out: ZipEntryList = [];
     let p = cdOff;
     for (let i = 0; i < ZIP_ENTRIES && p + 46 <= u8.length; i++) {
       if (dv.getUint32(p, true) !== 0x02014b50) break;
@@ -52,6 +67,7 @@ export class ZipReader {
       const nameLen = dv.getUint16(p + 28, true);
       const extraLen = dv.getUint16(p + 30, true);
       const cmtLen = dv.getUint16(p + 32, true);
+      const crc = dv.getUint32(p + 16, true);   // 【追加 0.650】
       let lho = dv.getUint32(p + 42, true);
       const nameBytes = u8.subarray(p + 46, p + 46 + nameLen);
       // 名前の文字コード: ビット 11 が立っていれば UTF-8、でなければ
@@ -66,16 +82,18 @@ export class ZipReader {
           if (lho === 0xFFFFFFFF && ex.length > 0) lho = ex.shift() ?? lho;
         }
       }
-      out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0 });
+      out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0, crc });
       p += 46 + nameLen + extraLen + cmtLen;
       if (out.length >= count && count > 0) break;
     }
+    // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)
+    if (out.length >= ZIP_ENTRIES && p + 4 <= u8.length && dv.getUint32(p, true) === 0x02014b50) out.omitted = count > out.length ? count - out.length : 1;
     return out;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.537】書庫のファイル (Blob) を丸ごと読まずに、末尾と目次だけ読んで一覧を返す (納品 ZIP は数百 MB〜数 GB になる)。
   // 1 件ずつ取り出すのは extractOfBlob。
-  static async listEntriesOfBlob(blob: Blob): Promise<ZipEntry[]> {
+  static async listEntriesOfBlob(blob: Blob): Promise<ZipEntryList> {
     const size = blob.size;
     const tailLen = Math.min(size, 0xFFFF + 22 + 8192);   // 終端レコード + コメントの最大 + ZIP64 の記録の分
     const tailStart = size - tailLen;
@@ -112,6 +130,8 @@ export class ZipReader {
     if (hd.byteLength < 30 || hd.getUint32(0, true) !== 0x04034b50) throw new FormatError('ZIP 書庫の中身の位置が正しくありません。');
     const end = entry.lho + 30 + hd.getUint16(26, true) + hd.getUint16(28, true) + entry.cSize;
     if (end > blob.size) throw bad();
+    // 【追加 0.650】無圧縮で上限を超えるものは、読む前に断る (X02)
+    if (entry.method === 0 && maxBytes > 0 && !(want > 0) && entry.cSize > maxBytes) throw ZipReader._tooLarge(entry);
     const buf = await blob.slice(entry.lho, end).arrayBuffer();
     return ZipReader.extract(buf, { ...entry, lho: 0 }, want, maxBytes);
   }
@@ -140,7 +160,14 @@ export class ZipReader {
     // 0.216 までは切り詰めて続けたので、偽の圧縮後の大きさを先の確保の基準に使えた (外部のコードレビュー_0216 の R1)。
     if (start > u8.length || start + entry.cSize > u8.length) throw bad();
     const raw = u8.subarray(start, start + entry.cSize);
-    if (entry.method === 0) return raw;          // 無圧縮
+    // 【変更 0.650】無圧縮も、全体を取り出すときは上限・大きさの記録・CRC を確かめる。0.640 までは何も見ずに返し、maxBytes が効かなかった (0.642 のレビューの X02)
+    if (entry.method === 0) {
+      if (want > 0) return raw.subarray(0, Math.min(want, raw.length));
+      if (maxBytes > 0 && raw.length > maxBytes) throw ZipReader._tooLarge(entry);
+      if (raw.length !== entry.uSize && !(entry.uSize === 0 && raw.length === 0)) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+      ZipReader._checkCrc(raw, entry);
+      return raw;
+    }
     if (entry.method !== 8) {
       throw new UserError('未対応の ZIP 圧縮方式です (method=' + entry.method + ')。' +
         '対応しているのは 無圧縮 と Deflate です。');
@@ -158,7 +185,10 @@ export class ZipReader {
     // 0.184 は展開した量を見ておらず、小さな書庫が何 GB にも膨らむ「圧縮爆弾」で落ちた。
     let limit = Math.min(entry.uSize > 0 ? entry.uSize : ZIP_UNKNOWN_SIZE_BYTES, ZIP_EXPAND_BYTES);
     if (maxBytes > 0) limit = Math.min(limit, maxBytes + 1);   // 【追加 0.439】1 バイト多く読めたら超えている
-    const cap = want > 0 ? Math.min(want, limit) : limit;
+    // 【変更 0.650】全体を取り出すときは上限より 1 バイト多く読み、流れの終わりまで確かめる。0.640 までは記録の大きさに届いた所で止めて、
+    // 残りを読まずに正しいものとして返していた (記録を 3 と偽った ABCDE が ABC になった。0.642 のレビューの X01)
+    const whole = !(want > 0);
+    const cap = whole ? limit + 1 : Math.min(want, limit);
     // 【変更 0.212】書庫に書かれた大きさが分かるときは、その大きさの配列へ直接書く。0.211 までは
     // 断片を集めてから 1 本に写したので、展開している間は中身の約 2 倍を持っていた。
     let out: Uint8Array | null = null;
@@ -182,14 +212,30 @@ export class ZipReader {
       len += k;
       if (len >= cap) { try { await r.cancel(); } catch (e) {} break; }
     }
-    if (maxBytes > 0 && !(want > 0) && len > maxBytes) {   // 【追加 0.439】
-      throw Object.assign(new UserError('ZIP 書庫の中身が大きすぎます (' + entry.name + ')。'), { tooLarge: true });
+    if (maxBytes > 0 && whole && len > maxBytes) throw ZipReader._tooLarge(entry);   // 【追加 0.439】
+    if (whole && len > limit) {
+      if (entry.uSize > 0 && entry.uSize <= ZIP_EXPAND_BYTES) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+      throw ZipReader._tooLarge(entry);   // 【追加 0.650】展開の上限を超えたものは、切らずに断る
     }
-    if (out) return len === out.length ? out : out.slice(0, len);
-    const res = new Uint8Array(len);
-    let off = 0;
-    for (const c of chunks) { res.set(c, off); off += c.length; }
+    if (whole && entry.uSize > 0 && len !== entry.uSize) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');   // 【追加 0.650】短いもの
+    let res: Uint8Array;
+    if (out) res = len === out.length ? out : out.slice(0, len);
+    else {
+      res = new Uint8Array(len);
+      let off = 0;
+      for (const c of chunks) { res.set(c, off); off += c.length; }
+    }
+    if (whole) ZipReader._checkCrc(res, entry);   // 【追加 0.650】
     return res;
+  }
+  // 【追加 0.650】中身が大きすぎるときの例外 (呼び出し側は tooLarge で見分ける)
+  static _tooLarge(entry: ZipEntry) {
+    return Object.assign(new UserError('ZIP 書庫の中身が大きすぎます (' + entry.name + ')。'), { tooLarge: true });
+  }
+  // 【追加 0.650】中央ディレクトリの CRC-32 と合わなければ壊れているとする (X01)
+  static _checkCrc(u8: Uint8Array, entry: ZipEntry) {
+    // 記録が 0 のものは、CRC を書かない作り手 (この repo の試験の書庫など) とみなして確かめない (中身が空なら CRC も 0)
+    if (typeof entry.crc === 'number' && entry.crc !== 0 && crc32(u8) !== entry.crc) throw new FormatError('ZIP 書庫の中身が壊れています (CRC が合いません: ' + entry.name + ')。');
   }
   // -------------------------------------------------------------------------------------------------
   static _findEocd(u8: Uint8Array) {
