@@ -15,7 +15,7 @@ import { PreviewHooks, showPreview } from './07-show-preview';
 import { StatusBar } from './18-status-bar';
 import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { TreeMode } from './09-class-tree';
-import { NavHold, NavScope, navNext, navPrev, normRefName, refIndexOf } from './12-navigation-refs';
+import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -370,7 +370,7 @@ window.jumpToFileName = function(fileName) {
   // あるので、ファイル名だけに正規化してから索引を引く。
   // これまでは PHOTO/REF/位置図.JPG のような値がそのまま鍵にされ、
   // ファイルが同梱されていても「見つかりません」になっていた。
-  const lowerName = normRefName(fileName);
+  const lowerName = refKey(fileName);   // 【変更 0.622】フォルダ付きならフォルダも見る (第 3 回の別レビューの R7)
   // 【修正後】Mapからの高速取得
   const index = refIndexOf(lowerName, AppState.currentIndex);   // 【変更 0.279】見ている写真と同じ成果品の中の図 (R1)
   if (index !== -1) {

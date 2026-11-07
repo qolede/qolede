@@ -248,13 +248,51 @@ export function deliveryOf(id: string | null | undefined) {
   AppState.deliveryCache.set(s, d);
   return d;
 }
+// 【追加 0.622】参考図の鍵。フォルダ付きで書かれていればフォルダも残す (区切りは /、先頭の ./ と / は外す、小文字)。
+// 0.621 までは normRefName でファイル名だけにしてから引いていたので、A/map.jpg と B/map.jpg があると、
+// B/map.jpg と書かれていても先に見つかった A の図を開いていた (第 3 回の別レビューの R7)
+export function refKey(raw: string | null | undefined) {
+  if (!raw) return '';
+  const parts = String(raw).trim().replace(/\\/g, '/').split('/').map(x => x.trim()).filter(x => x !== '' && x !== '.');
+  return parts.join('/').toLowerCase();
+}
+// 【追加 0.622】ファイルの鍵 (成果品の根からのパス、小文字)。札の基準に使う。refIndexOf で引くとそのファイルだけに当たる
+export function refKeyOfFile(f: FileRec | null | undefined) {
+  if (!f) return '';
+  const id = String(f.id || '');
+  const d = deliveryOf(id);
+  return (id.startsWith(d) ? id.slice(d.length) : id).toLowerCase();
+}
+// 【変更 0.622】key は refKey の形 (フォルダ付きでもよい)。決め方 (第 3 回の別レビューの R7):
+//   1. 同じ名前のファイルを候補にする。成果品が 2 つ以上なら、参照元と同じ成果品の中だけ (0.279 から)
+//   2. フォルダ付きなら、パスの後ろがそのフォルダと名前に合う候補がちょうど 1 つのときそれ。2 つ以上なら決めない (-1)。
+//      1 つも合わなければ (成果品の根からの書き方でないなど) 3 へ
+//   3. 名前だけで引くのは、候補がちょうど 1 つのとき。2 つ以上なら、参照元の写真のフォルダの隣の DRA
+//      (写真管理基準の参考図のフォルダ。PHOTO/PIC の写真なら PHOTO/DRA) の中にちょうど 1 つあればそれ。ほかは決めない (-1)
+//   0.621 までは名前だけで引き、同じ名前が何件あっても 1 つを選んで返していた
 export function refIndexOf(key: string, from: number) {
-  if (!key || !AppState.fileNameMap.has(key)) return -1;
+  if (!key) return -1;
+  const name = key.slice(key.lastIndexOf('/') + 1);
+  let cands = (AppState.fileNameAll.get(name) || []).filter(i => !!AppState.files[i]);
   const f = AppState.files[from];
-  if (AppState.deliveryRoots.length < 2 || !f) return AppState.fileNameMap.get(key) ?? -1;
-  const d = deliveryOf(f.id);
-  const hit = (AppState.fileNameAll.get(key) || []).find(i => AppState.files[i] && deliveryOf(AppState.files[i].id) === d);
-  return hit === undefined ? -1 : hit;
+  if (AppState.deliveryRoots.length >= 2 && f) {
+    const d = deliveryOf(f.id);
+    cands = cands.filter(i => deliveryOf(AppState.files[i].id) === d);
+  }
+  if (cands.length === 0) return -1;
+  const idOf = (i: number) => String(AppState.files[i].id || '').toLowerCase();
+  if (key.includes('/')) {
+    const tail = '/' + key;
+    const hits = cands.filter(i => idOf(i).endsWith(tail));
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) return -1;
+  }
+  if (cands.length === 1) return cands[0];
+  if (!f) return -1;
+  const fid = String(f.id || '').toLowerCase(), dir = fid.slice(0, fid.lastIndexOf('/'));
+  const dra = dir.slice(0, dir.lastIndexOf('/') + 1) + 'dra/';
+  const inDra = cands.filter(i => idOf(i).startsWith(dra));
+  return inDra.length === 1 ? inDra[0] : -1;
 }
 export function buildRefIndex() {
   AppState.refByMap.clear();
@@ -283,20 +321,23 @@ export function buildRefIndex() {
   // 【変更 0.280】成果品を 2 つ以上開いたときは、写真ごとに同じ成果品の中で引けるかを見る (コードレビュー_0279 の
   // C4・Codex R5)。0.279 は全体の名前で見ていたので、A に無い参考図でも B に同じ名前の図があると数えなかった
   // (開こうとすると「見つかりませんでした」になる)。数えるのは成果品ごとに 1 回で、名前に成果品のフォルダ名を添える
+  // 【変更 0.622】写真ごとに、書かれたとおりの鍵 (refKey。フォルダ付きならフォルダも) で引けるかを見る。
+  // 同じ名前の図が 2 つ以上あって決められないものも、開けないので数える (R7)
+  const multi = AppState.deliveryRoots.length >= 2;
   AppState.refByMap.forEach((list, key) => {
-    const raw = rawOf.get(key) || key;
-    if (AppState.deliveryRoots.length < 2) {
-      if (!AppState.fileNameMap.has(key)) AppState.refMissing.push(raw);
-      return;
-    }
-    const seen = new Set();
+    const seen = new Set<string>();
     for (const i of list) {
-      if (refIndexOf(key, i) >= 0) continue;
-      const d = deliveryOf(AppState.files[i].id);
-      if (seen.has(d)) continue;
-      seen.add(d);
-      const dn = d === 'root/' ? (((AppState as any).projectInfo && (AppState as any).projectInfo.folder) || '成果品') : d.replace(/\/$/, '').split('/').pop();
-      AppState.refMissing.push(dn + ' の ' + raw);
+      for (const r of AppState.files[i].refFiles) {
+        const k = refKey(r);
+        if (normRefName(r) !== key || refIndexOf(k, i) >= 0) continue;
+        const d = multi ? deliveryOf(AppState.files[i].id) : '';
+        if (seen.has(d + '|' + k)) continue;
+        seen.add(d + '|' + k);
+        const raw = String(r).trim() || rawOf.get(key) || key;
+        if (!multi) { AppState.refMissing.push(raw); continue; }
+        const dn = d === 'root/' ? (((AppState as any).projectInfo && (AppState as any).projectInfo.folder) || '成果品') : d.replace(/\/$/, '').split('/').pop();
+        AppState.refMissing.push(dn + ' の ' + raw);
+      }
     }
   });
 }
@@ -309,9 +350,10 @@ export function refSourcesOf(fileObj: FileRec | null | undefined) {
   const list = AppState.refByMap.get(key);
   if (!list) return [];
   // 【変更 0.279】成果品が複数あるときは、この図を引き当てる写真 (同じ成果品のもの) だけ (コードレビュー_0277 の R1)
+  // 【変更 0.622】成果品が 1 つでも、書かれた参考図 (フォルダ付きならそのフォルダ) がこの図に当たる写真だけ (R7)
   const me = AppState.fileIdMap.get(fileObj.id);
-  if (AppState.deliveryRoots.length < 2 || me === undefined) return list.slice();
-  return list.filter(i => refIndexOf(key, i) === me);
+  if (me === undefined) return list.slice();
+  return list.filter(i => (AppState.files[i].refFiles || []).some(r => normRefName(r) === key && refIndexOf(refKey(r), i) === me));
 }
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.152】ツリーの行末に付ける参考図の印。

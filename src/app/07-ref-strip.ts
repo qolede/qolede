@@ -3,7 +3,7 @@ import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-sta
 import { showTiffThumbnailError } from './03-thumbnails';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { FileTypeConfig } from './11-file-types-records';
-import { normRefName, refIndexOf, refSourcesOf } from './12-navigation-refs';
+import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './12-navigation-refs';
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from './02-file-rec';
@@ -68,7 +68,7 @@ export const RefStrip = {
   collapsed: false,
   visible: false, // 札があって帯を出せる状態か
   obs: null as IntersectionObserver | null,      // 写真の並びの中だけを見る遅延読み込み
-  base: '',       // 【追加 0.245】基準の参考図 (正規化した名前)
+  base: '',       // 【追加 0.245】基準の参考図 (正規化した名前)。【変更 0.622】同梱された図はその図の鍵 (refKeyOfFile)
   keepFor: -1,    // 【追加 0.245】この添字へ帯の中から移るときは基準を保つ
   cardKey: '',    // いま組んである札の鍵
   photoKey: '',   // いま組んである写真の並びの鍵 (= 基準)
@@ -146,10 +146,14 @@ export const RefStrip = {
   cardsFor(index: number) {
     const cards: RefCard[] = [];
     const seen = new Set<string>();
-    const addKey = (key: string, raw: string) => {
-      if (!key || seen.has(key)) return;
+    // 【変更 0.622】札の鍵は、同梱された図ならその図の鍵 (refKeyOfFile)、無ければ書かれたとおりの鍵 (refKey)。
+    // 0.621 までは名前だけを鍵にしていたので、フォルダ違いの同じ名前の図が 1 枚の札になっていた (第 3 回の別レビューの R7)
+    const addKey = (lookup: string, raw: string) => {
+      if (!lookup) return;
+      const i = refIndexOf(lookup, src);   // 【変更 0.279】同じ成果品の中の図 (R1)
+      const key = i >= 0 ? refKeyOfFile(AppState.files[i]) : lookup;
+      if (seen.has(key)) return;
       seen.add(key);
-      const i = refIndexOf(key, src);   // 【変更 0.279】同じ成果品の中の図 (R1)
       const photos = i >= 0 ? refSourcesOf(AppState.files[i]) : [];
       // 同梱されているのに写真が 1 枚も無いものは札にしない (並べる写真が無いため)
       if (i >= 0 && photos.length === 0) return;
@@ -157,11 +161,11 @@ export const RefStrip = {
     };
     const addSelf = (i: number) => {
       const f = AppState.files[i];
-      if (f && f.name && refSourcesOf(f).length > 0) addKey(normRefName(f.name), f.name);
+      if (f && f.name && refSourcesOf(f).length > 0) addKey(refKeyOfFile(f), f.name);
     };
     const addRefsOf = (i: number) => {
       const f = AppState.files[i];
-      if (f && f.refFiles) f.refFiles.forEach(raw => addKey(normRefName(raw), String(raw).trim()));
+      if (f && f.refFiles) f.refFiles.forEach(raw => addKey(refKey(raw), String(raw).trim()));
     };
     const src = RefStrip.cardSourceOf(index);
     addSelf(src);
@@ -175,7 +179,7 @@ export const RefStrip = {
     const ok = (k: string) => cards.some(c => c.key === k && c.index >= 0);
     if (keep && ok(RefStrip.base)) return RefStrip.base;
     const f = AppState.files[index];
-    const self = f && f.name ? normRefName(f.name) : '';
+    const self = f && f.name ? refKeyOfFile(f) : '';
     if (ok(self)) return self;
     const first = cards.find(c => c.index >= 0);
     return first ? first.key : '';
@@ -373,7 +377,7 @@ export const RefStrip = {
     const cur = AppState.currentIndex;
     const rf = AppState.files[refIndex];
     if (!rf) return;
-    RefStrip.base = normRefName(rf.name);
+    RefStrip.base = refKeyOfFile(rf);   // 【変更 0.622】
     RefStrip.keepFor = refIndex;
     if (cur === refIndex) {
       // 同じ参考図を押しただけ。基準だけ切り替える
@@ -385,7 +389,7 @@ export const RefStrip = {
     // 移るときは、最初の写真を引き継ぐ。どちらでもなければ、いま見ているもの。
     let from = cur;
     const curF = AppState.files[cur];
-    const lists = curF && curF.refFiles && curF.refFiles.some(r => normRefName(r) === RefStrip.base);
+    const lists = curF && curF.refFiles && curF.refFiles.some(r => refIndexOf(refKey(r), cur) === refIndex);   // 【変更 0.622】
     if (!lists && AppState.refReturn && AppState.refReturn.to === cur && AppState.files[AppState.refReturn.from]) {
       from = AppState.refReturn.from;
     }
@@ -680,7 +684,7 @@ export function renderRefButtons(index: number, fileData: FileRec) {
     const uniqueRefs: string[] = [];
     const seenRefs = new Set<string>();
     fileData.refFiles.forEach(rn => {
-      const k = normRefName(rn);
+      const k = refKey(rn);   // 【変更 0.622】フォルダ違いの同じ名前は別のボタンにする (R7)
       if (!k || seenRefs.has(k)) return;
       seenRefs.add(k);
       uniqueRefs.push(rn);
@@ -690,7 +694,7 @@ export function renderRefButtons(index: number, fileData: FileRec) {
       // 【修正 0.148】jumpToFileName と同じ正規化を通す。ここだけ素の
       // toLowerCase() のままだと、フォルダ付きで書かれた参考図はボタンの
       // 表題がファイル名のままなのに押すと開ける、というちぐはぐな状態になる。
-      const lowerRefName = normRefName(refName);
+      const lowerRefName = refKey(refName);   // 【変更 0.622】フォルダ付きならフォルダも見る (R7)
       const targetIndex = refIndexOf(lowerRefName, index);   // 【変更 0.279】同じ成果品の中の図 (R1)
       const targetObj = targetIndex !== -1 ? AppState.files[targetIndex] : null;
       if (targetObj && targetObj.smartLabel) {

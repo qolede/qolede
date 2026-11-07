@@ -12,7 +12,7 @@ import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
-import { normRefName, refIndexOf } from './12-navigation-refs';
+import { refIndexOf, refKey } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { PhotoAuth } from './14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -125,7 +125,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     // 印を付けるのが、解析側に手を入れずに済む一番素直な方法。
     attrEl.querySelectorAll('.ref-jump-btn[data-filename]').forEach((b: any) => {
       const nm = b.getAttribute('data-filename') || '';
-      if (refIndexOf(normRefName(nm), index) >= 0) return;   // 【変更 0.279】
+      if (refIndexOf(refKey(nm), index) >= 0) return;   // 【変更 0.279】【変更 0.622】フォルダ付きならフォルダも見る (R7)
       b.classList.add('is-missing');
       b.title = 'この参考図は電子成果品に含まれていません';
       b.textContent = '🗺️ ' + nm + ' (同梱なし)';
