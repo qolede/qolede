@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
@@ -408,7 +408,7 @@ const TextView_ = {
       const doc = OfficeCore.textTable(text, { delimiter: TextView.delimiter, name: TextView.file ? TextView.file.name : 'CSV' });
       TextView.tableRows = doc.rowCount ?? 0;
       TextView.tableCut = !!doc.cut;
-      if (doc.cut) notes.push('行が多いため、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString() + ' 行を表示しています');
+      if (doc.cut) notes.push('セルが多いため (上限 ' + CSV_CELLS.toLocaleString() + ' セル)、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString() + ' 行を表示しています');   // 【変更 0.651】W02
       await OfficeView.showTable(doc, () => isPreviewStale(token) || seq !== TextView.seq);
     } else {
       OfficeView.dispose();

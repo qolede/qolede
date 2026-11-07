@@ -247,10 +247,13 @@ export function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: ()
 // 右に寄せる。列の幅は先頭 2,000 行の文字数から決める。
 // -------------------------------------------------------------------------------------------------
 // RFC 4180 の CSV: 「"」で囲んだ欄の中の区切り文字・改行・「""」(引用符そのもの) を扱う
+// 【変更 0.651】セルの数の上限は、セルを足すたびに確かめる。上限を超える行は入れずに止め、cut を立てる (0.630 の広範囲詳細レビューの W02)。
+// 0.640 までは行の終わりでしか数えず、1 行の中・最後の行では上限が効かなかった (カンマ 300 万個の 1 行で 300 万 1 セル、cut は false)
 export function parseDelimited(text: string, delim: string, maxCells: number) {
   const rows: string[][] = [];
   const n = text.length;
   let row: string[] = [], i = 0, cells = 0;
+  const add = (v: string) => { if (cells + row.length >= maxCells) return false; row.push(v); return true; };
   while (i < n) {
     let v;
     if (text.charCodeAt(i) === 34) {                 // " で始まる欄
@@ -274,16 +277,15 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
       v = text.slice(i, e);
       i = e;
     }
-    row.push(v);
+    if (!add(v)) return { rows, cut: true };
     if (i >= n) break;
-    if (text[i] === delim) { i++; if (i >= n) row.push(''); continue; }
+    if (text[i] === delim) { i++; if (i >= n && !add('')) return { rows, cut: true }; continue; }
     // 行の終わり (\r\n・\n・\r)
     if (text[i] === '\r' && text[i + 1] === '\n') i++;
     i++;
     rows.push(row);
     cells += row.length;
     row = [];
-    if (cells > maxCells) return { rows, cut: true };
   }
   if (row.length) rows.push(row);
   return { rows, cut: false };

@@ -1,4 +1,4 @@
-import { SHEET_COLS, SHEET_LINKS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { SHEET_COLS, SHEET_LINKS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
 import { NumFmt } from './02-numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
@@ -65,6 +65,11 @@ export function decodeRef(ref: string) {
   }
   const r = parseInt(s.slice(i).replace(/\$/g, ''), 10);
   return { r: isFinite(r) ? r : 0, c };
+}
+// 【追加 0.651】XML Schema の boolean ("1"・"true" が真、"0"・"false" が偽、前後の空白は外す)。無い・ほかの値は既定の値 (0.630 の広範囲詳細レビューの W03)
+export function xsdBool(v: string | null | undefined, def: boolean): boolean {
+  const t = (v ?? '').trim();
+  return t === '1' || t === 'true' ? true : t === '0' || t === 'false' ? false : def;
 }
 export function decodeRange(ref: string): XlRange {
   const [a, b] = String(ref).split(':');
@@ -242,12 +247,12 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     sh.defRowHt = num(at(fp, 'defaultRowHeight'), null);
     sh.defColW = num(at(fp, 'defaultColWidth'), null);
     sh.baseColW = num(at(fp, 'baseColWidth'), 8);
-    sh.zeroHeight = at(fp, 'zeroHeight') === '1';
+    sh.zeroHeight = xsdBool(at(fp, 'zeroHeight'), false);   // 【変更 0.651】"true" も真 (W03)
   }
   for (const c of kids(kid(ws, 'cols'), 'col')) {
     sh.cols.push({
       min: num(at(c, 'min'), 1), max: Math.min(SHEET_COLS, num(at(c, 'max'), 1)),
-      width: num(at(c, 'width'), null), hidden: at(c, 'hidden') === '1' || at(c, 'hidden') === 'true',
+      width: num(at(c, 'width'), null), hidden: xsdBool(at(c, 'hidden'), false),
       s: num(at(c, 's') || at(c, 'style'), 0)
     });
   }
@@ -258,8 +263,8 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     rAuto = r;
     const rec: XlRow = {
       ht: num(at(row, 'ht'), null),
-      hidden: at(row, 'hidden') === '1' || at(row, 'hidden') === 'true',
-      s: at(row, 'customFormat') === '1' ? num(at(row, 's'), 0) : null,
+      hidden: xsdBool(at(row, 'hidden'), false),
+      s: xsdBool(at(row, 'customFormat'), false) ? num(at(row, 's'), 0) : null,   // 【変更 0.651】"true" も真 (W03)
       cells: new Map()
     };
     let cAuto = 0;
@@ -315,8 +320,13 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     if (!url || !ref) continue;   // 【修正 0.374】関係 ID・範囲の無いリンクは飛ばす
     const g = decodeRange(ref);
     if (sh.links.size > SHEET_LINKS) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
-    for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 1000); r++) {
-      for (let c = g.c1; c <= Math.min(g.c2, g.c1 + 100); c++) sh.links.set(r + ',' + c, url);
+    // 【変更 0.651】範囲がシートの中 (行 1〜1,048,576・列 1〜16,384 の整数) でなければ、そのリンクだけ飛ばす。
+    // 0.640 までは確かめず、行が 2^53 だと r + 1 が r のままでループが終わらなかった (0.630 の広範囲詳細レビューの W01)。数える変数も別に持つ
+    const inSheet = (r: number, c: number) => Number.isInteger(r) && Number.isInteger(c) && r >= 1 && c >= 1 && r <= SHEET_ROWS && c <= SHEET_COLS;
+    if (!inSheet(g.r1, g.c1)) continue;
+    const r2 = Math.min(g.r2, SHEET_ROWS), c2 = Math.min(g.c2, SHEET_COLS);
+    for (let dr = 0; dr <= 1000 && g.r1 + dr <= r2; dr++) {
+      for (let dc = 0; dc <= 100 && g.c1 + dc <= c2; dc++) sh.links.set((g.r1 + dr) + ',' + (g.c1 + dc), url);
     }
   }
   const dr = kid(ws, 'drawing');
