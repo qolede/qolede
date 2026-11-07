@@ -309,7 +309,8 @@
   "file": "app/27-landxml-draw.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
-  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+  "count": 2,
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.681 から、一覧の縮小画像 LandXmlDraw.thumb でも同じ形で読む)"
  },
  {
   "file": "app/27-landxml-draw.ts",

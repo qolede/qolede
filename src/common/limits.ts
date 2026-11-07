@@ -103,6 +103,9 @@ export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を
 export const LANDXML_TIN_EDGES = 120000;             // 面の三角形の辺を描く本数
 export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
 export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
+export const LANDXML_THUMB_BYTES = 8 * MB;           // 一覧の縮小画像に図を描くファイルの大きさ (0.681。これより大きいものは文字の縮小画像)
+export const LANDXML_THUMB_FACES = 60000;            // 縮小画像に描く面の三角形の数 (0.681。超えた面は点だけ)
+export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面の点・座標点の数 (0.681。超えた分は間引く)
 
 // ---- 点群 ----
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数

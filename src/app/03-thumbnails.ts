@@ -1,4 +1,4 @@
-import { OFFICE_THUMB_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { must } from './00-prelude';
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
@@ -13,6 +13,7 @@ import { drawVideoThumbnail } from './32-video-view';   // 【追加 0.525】
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { Gallery } from './17-image-gallery';
+import { LandXmlDraw } from './27-landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from './02-file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
@@ -275,6 +276,12 @@ export const TextThumb = {
       if (stale()) return;
       if (!text.trim()) { toIcon(); return; }
       const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+      // 【追加 0.681】LandXML (J-LandXML) は平面の形 (線形・横断・面・座標点) を描く。
+      // 大きいファイル (LANDXML_THUMB_BYTES より大きい) は一覧が遅くならないよう読まず、描けるものが無い・読めないときと同じく文字の縮小画像のまま
+      if (ext === 'xml' && file.size <= LANDXML_THUMB_BYTES && LandXmlDraw.isLandXml(text.slice(0, 8192))) {
+        if (await TextThumb.landXml(file, canvas, size, stale)) return;
+        if (stale()) return;
+      }
       const csv = ['csv', 'tsv', 'tab'].includes(ext);
       // 用紙: 文字は縦長 (320 × 427)、表は横長 (320 × 240) の単位で描き、キャンバスに合わせて縮める
       // (A4 に 10.5 ポイントで印刷したより少し大きめ。一覧の小さなタイルでも行の形が見えるように)
@@ -295,6 +302,21 @@ export const TextThumb = {
     } catch (err) {
       console.warn('文字の縮小画像:', file && file.name, err);
       if (!stale()) toIcon();
+    }
+  },
+  // 【追加 0.681】LandXML の図の縮小画像。描けたら true (失敗は文字の縮小画像に戻すので、ここでは投げない)
+  async landXml(file: Blob, canvas: ThumbCanvas, size: number, stale: () => boolean): Promise<boolean> {
+    try {
+      const u8 = new Uint8Array(await file.arrayBuffer());
+      if (stale()) return false;
+      let text;
+      try { text = new TextDecoder(TextView.detect(u8.subarray(0, TextThumb.HEAD))).decode(u8); } catch (e) { text = new TextDecoder('utf-8').decode(u8); }
+      if (!LandXmlDraw.thumb(text, canvas, size)) return false;
+      canvas.__renderedPx = size;
+      return true;
+    } catch (err) {
+      console.warn('LandXML の縮小画像:', err);
+      return false;
     }
   },
   // 【追加 0.390】JSON・YAML・XML: 1 行に詰めたものは字下げして並べ直し、名前・値・記号で色を分ける (行ごとに 1 色)

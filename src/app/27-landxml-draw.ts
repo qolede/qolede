@@ -11,7 +11,7 @@
 //     2 次曲線で近い形に略して描く (厳密な形ではない)。
 // =================================================================================================
 import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
-import { LANDXML_GRID_LINES, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { LANDXML_GRID_LINES, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './24-data-tree';
 import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
 import type { GlTin, Scene, SceneLine } from './29-landxml-gl';
@@ -556,6 +556,172 @@ const Large = {
 
 const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#d6336c', '#0c8599', '#f08c00', '#5c7cfa'];
 
+// ---- 【追加 0.681】一覧の縮小画像 (Canvas 2D。作者の依頼) ----
+// 文字の縮小画像の代わりに、平面の形を描く。北が上・東が右 (LandXML の座標は「北 東」の順なので入れ替える)。
+//   ・線形: CoordGeom の Line・Curve・Spiral・IrregularLine を Read.coordGeom で折れ線にしたもの (図の表示と同じ略し方)。
+//   ・横断: 測点ごとに、線形に直交する短い線 (横断面の左右の幅) を薄く。
+//   ・面 (TIN): 三角形を薄く塗る。三角形が多い面は点だけを間引いて描く。
+//   ・座標点 (CgPoint): 小さな点。線形の始点 (BP) に丸。右上に北の矢印。
+// 描けるものが 1 つも無いときは false を返す (呼ぶ側が文字の縮小画像に戻す)。
+interface ThumbAlign { pts: P2[]; cum: number[]; sects: { d: number; lo: number; hi: number }[] }
+const Thumb = {
+  collect(doc: Document) {
+    const aligns: ThumbAlign[] = [];
+    for (const al of all(doc, 'Alignment')) {
+      const cg = kid(al, 'CoordGeom');
+      const pts = cg ? Read.coordGeom(cg) : [];
+      if (pts.length < 2) continue;
+      const cum: number[] = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const staStart = Number(al.getAttribute('staStart')) || 0;
+      const sects: ThumbAlign['sects'] = [];
+      const csEl = kid(al, 'CrossSects');
+      // 横断の幅: CrossSectPnt に加えて、PntList2D (現況地盤を点の並びで書く J-LandXML がある) も見る
+      if (csEl) for (const s of kids(csEl, 'CrossSect')) {
+        const sta = Number(s.getAttribute('sta'));
+        if (!fin(sta)) continue;
+        let lo = Infinity, hi = -Infinity;
+        const add = (x: number) => { if (fin(x)) { if (x < lo) lo = x; if (x > hi) hi = x; } };
+        for (const f of Array.from(s.children)) {
+          if (f.localName !== 'CrossSectSurf' && f.localName !== 'DesignCrossSectSurf') continue;
+          for (const q of kids(f, 'CrossSectPnt')) add(nums(q.textContent)[0]);
+          for (const l of kids(f, 'PntList2D')) { const a = nums(l.textContent); for (let i = 0; i + 1 < a.length; i += 2) add(a[i]); }
+        }
+        if (hi > lo) sects.push({ d: sta - staStart, lo, hi });
+      }
+      aligns.push({ pts, cum, sects });
+    }
+    const cg: P2[] = [];
+    for (const g of all(doc, 'CgPoint')) {
+      const a = nums(g.textContent);
+      if (a.length >= 2 && fin(a[0]) && fin(a[1])) cg.push([a[1], a[0]]);
+      if (cg.length >= LANDXML_THUMB_POINTS) break;
+    }
+    // 面: 点 (id → [東, 北]) と三角形。三角形が多い面は点だけ (間引く)
+    const tris: P2[][] = [], dots: P2[] = [];
+    let faceBudget = LANDXML_THUMB_FACES;
+    for (const sf of all(doc, 'Surface')) {
+      const def = kid(sf, 'Definition');
+      const pn = def ? kid(def, 'Pnts') : null;
+      if (!def || !pn) continue;
+      const idx = new Map<string, P2>();
+      for (const p of kids(pn, 'P')) {
+        const a = nums(p.textContent);
+        if (a.length >= 2 && fin(a[0]) && fin(a[1])) idx.set(p.getAttribute('id') || String(idx.size + 1), [a[1], a[0]]);
+      }
+      const fc = kid(def, 'Faces');
+      const fs = fc ? kids(fc, 'F') : [];
+      if (fs.length && fs.length <= faceBudget) {
+        faceBudget -= fs.length;
+        for (const f of fs) {
+          if (f.getAttribute('i') === '1') continue;   // 見えない三角形
+          const t = (f.textContent || '').trim().split(/\s+/);
+          const a = idx.get(t[0]), b = idx.get(t[1]), c = idx.get(t[2]);
+          if (a && b && c) tris.push([a, b, c]);
+        }
+      } else {
+        const step = Math.max(1, Math.ceil(idx.size / LANDXML_THUMB_POINTS));
+        let i = 0;
+        for (const p of idx.values()) if (i++ % step === 0) dots.push(p);
+      }
+    }
+    return { aligns, cg, tris, dots };
+  },
+  // 線形の上で、始点からの距離 d の位置と、法線 (横断の右向き)
+  at(a: ThumbAlign, d: number): { p: P2; n: P2 } | null {
+    const { pts, cum } = a;
+    const total = cum[cum.length - 1];
+    if (!(total > 0) || d < -1e-6 || d > total * 1.02 + 1e-6) return null;
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < d) i++;
+    const p0 = pts[i - 1], p1 = pts[i];
+    const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+    const t = Math.min(1, Math.max(0, (d - cum[i - 1]) / L));
+    return { p: [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t], n: [(p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L] };
+  },
+  draw(doc: Document, canvas: HTMLCanvasElement, size: number): boolean {
+    const m = Thumb.collect(doc);
+    const secs: [P2, P2][] = [];
+    for (const a of m.aligns) for (const s of a.sects) {
+      const q = Thumb.at(a, s.d);
+      if (q) secs.push([[q.p[0] + q.n[0] * s.lo, q.p[1] + q.n[1] * s.lo], [q.p[0] + q.n[0] * s.hi, q.p[1] + q.n[1] * s.hi]]);
+    }
+    let box: Box | null = null;
+    for (const a of m.aligns) for (const p of a.pts) box = grow(box, p[0], p[1]);
+    for (const s of secs) for (const p of s) box = grow(box, p[0], p[1]);
+    for (const p of m.cg) box = grow(box, p[0], p[1]);
+    for (const t of m.tris) for (const p of t) box = grow(box, p[0], p[1]);
+    for (const p of m.dots) box = grow(box, p[0], p[1]);
+    if (!box) return false;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    canvas.width = size;
+    canvas.height = size;
+    const pad = size * 0.08;
+    const b = box;
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const ext = Math.max(w, h);
+    const k = ext > 0 ? (size - pad * 2) / ext : 1;
+    const ox = (size - w * k) / 2, oy = (size - h * k) / 2;
+    const X = (p: P2) => ox + (p[0] - b.x0) * k, Y = (p: P2) => oy + (b.y1 - p[1]) * k;   // 東を右、北を上に
+    const u = size / 120;   // 線の太さの単位 (一覧のタイルは画面の 2 倍ほどの画素で描くので、120 px を 1 とする)
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (m.tris.length) {
+      ctx.beginPath();
+      for (const t of m.tris) { ctx.moveTo(X(t[0]), Y(t[0])); ctx.lineTo(X(t[1]), Y(t[1])); ctx.lineTo(X(t[2]), Y(t[2])); ctx.closePath(); }
+      ctx.fillStyle = '#e6efe0';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110, 150, 100, 0.45)';
+      ctx.lineWidth = 0.4 * u;
+      ctx.stroke();
+    }
+    if (m.dots.length) {
+      ctx.fillStyle = 'rgba(90, 130, 80, 0.55)';
+      const r = Math.max(0.6, 0.5 * u);
+      for (const p of m.dots) ctx.fillRect(X(p) - r / 2, Y(p) - r / 2, r, r);
+    }
+    if (secs.length) {
+      ctx.beginPath();
+      for (const s of secs) { ctx.moveTo(X(s[0]), Y(s[0])); ctx.lineTo(X(s[1]), Y(s[1])); }
+      ctx.strokeStyle = 'rgba(120, 130, 150, 0.55)';
+      ctx.lineWidth = 0.5 * u;
+      ctx.stroke();
+    }
+    m.aligns.forEach((a, i) => {
+      const color = PALETTE[i % PALETTE.length];
+      ctx.beginPath();
+      a.pts.forEach((p, j) => { if (j) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6 * u;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(X(a.pts[0]), Y(a.pts[0]), 1.8 * u, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+    if (m.cg.length) {
+      // 線形の上の測点のこともあるので、白で縁取って線から浮かせる
+      const r = m.cg.length > 2000 ? 0.6 * u : 1.4 * u;
+      ctx.beginPath();
+      for (const p of m.cg) { ctx.moveTo(X(p) + r, Y(p)); ctx.arc(X(p), Y(p), r, 0, Math.PI * 2); }
+      ctx.fillStyle = '#d6336c';
+      ctx.fill();
+      if (m.cg.length <= 2000) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.5 * u; ctx.stroke(); }
+    }
+    // 北の矢印 (右上)
+    const ax = size - pad * 0.9, ay = pad * 0.4, al = pad * 1.1;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay); ctx.lineTo(ax - al * 0.28, ay + al); ctx.lineTo(ax, ay + al * 0.72); ctx.lineTo(ax + al * 0.28, ay + al); ctx.closePath();
+    ctx.fillStyle = 'rgba(60, 70, 80, 0.6)';
+    ctx.fill();
+    return true;
+  }
+};
+
 export const LandXmlDraw = {
   model: null as Model | null,
   stage: null as Stage | null,
@@ -571,6 +737,13 @@ export const LandXmlDraw = {
   toGl: Large.toGl,
   // LandXML の文書か (木の「図」のボタンを出すかの判定に使う。先頭の一部だけで見る)
   isLandXml(head: string) { return /<LandXML[\s>]/i.test(head); },
+  // 【追加 0.681】一覧の縮小画像を canvas に描く。描けるものが無い・XML として読めないときは false (canvas はそのまま)
+  thumb(text: string, canvas: HTMLCanvasElement, size: number): boolean {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) return false;
+    return Thumb.draw(doc, canvas, size);
+  },
   // 図の部品が描けるものがあるか (タブごと)
   avail(m: Model): Record<Tab, boolean> {
     const plan = m.aligns.some(a => a.plan.length > 1) || m.cg.length > 0 || m.tin !== '' || m.gl.length > 0;
