@@ -37,29 +37,29 @@ export function oa(el: Element | null | undefined, name: string): string | null 
   }
   return null;
 }
-function ln(el: Element) {
+export function ln(el: Element) {
   const n = el.localName || el.nodeName;
   const k = n.indexOf(':');
   return k >= 0 ? n.slice(k + 1) : n;
 }
-function okids(el: Element | Document | null | undefined, name?: string): Element[] {
+export function okids(el: Element | Document | null | undefined, name?: string): Element[] {
   const out: Element[] = [];
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (!name || ln(c) === name) out.push(c);
   return out;
 }
-function okid(el: Element | Document | null | undefined, name: string): Element | null {
+export function okid(el: Element | Document | null | undefined, name: string): Element | null {
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (ln(c) === name) return c;
   return null;
 }
-function opath(el: Element | Document | null | undefined, ...names: string[]): Element | null {
+export function opath(el: Element | Document | null | undefined, ...names: string[]): Element | null {
   let e: Element | Document | null | undefined = el;
   for (const n of names) { e = okid(e, n); if (!e) return null; }
   return (e as Element) || null;
 }
 /** 子孫を深さ優先でたどって、名前の合うものを集める (getElementsByTagNameNS を使わない) */
-function odesc(el: Element | null | undefined, name: string, out: Element[] = []): Element[] {
+export function odesc(el: Element | null | undefined, name: string, out: Element[] = []): Element[] {
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
     if (ln(c) === name) out.push(c);
@@ -263,7 +263,7 @@ function collectStyles(set: OdsStyleSet, root: Element | null | undefined) {
     }
   }
 }
-function attrsOf(el: Element | null, into: Record<string, string>) {
+export function attrsOf(el: Element | null, into: Record<string, string>) {
   if (!el || !el.attributes) return;
   for (let i = 0; i < el.attributes.length; i++) {
     let n = el.attributes[i].localName || el.attributes[i].name;

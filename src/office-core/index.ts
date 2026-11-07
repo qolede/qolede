@@ -19,3 +19,4 @@ export * from './17-units';        // 【追加 0.442】TW・twPx (0.441 まで�
 export * from './17-word-model';   // 【追加 0.442】DocModel などの型 (0.441 までは 09-doc)
 export * from './19-dib';          // 【追加 0.442】dibToBmp (0.441 までは 09-doc)
 export * from './20-ods';          // 【追加 0.614】OpenDocument の表計算 (ods・fods)
+export * from './21-odt';          // 【追加 0.684】OpenDocument の文書 (odt・fodt)

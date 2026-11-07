@@ -1,6 +1,8 @@
 import { CSV_CELLS, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, all, at, decodeXmlBytes, h, openZip, readRels, relOfType } from './00-prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './20-ods';   // 【追加 0.614】
+import { flatOdfKind, openFlatOdt, openOdtZip } from './21-odt';   // 【追加 0.684】
+import type { OdtDoc } from './21-odt';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
 import { NumFmt } from './02-numfmt';
 import { readXlsx } from './03-xlsx';
@@ -62,9 +64,10 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
   try {
     if (head[0] === 0x50 && head[1] === 0x4B) {
       const z = await openZip(buf);
-      // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。odt・odp はまだ読まない
+      // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。【追加 0.684】文書 (.odt・.ott)。odp はまだ読まない
       const odf = await odfKindOfZip(z);
       if (odf) {
+        if (odf === 'odt') return odtDoc('odt', await openOdtZip(z, urls), urls, destroy);
         if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
         const { wb, props } = await openOdsZip(z, urls, 'ods');
         return sheetDoc('ods', wb, props, urls, destroy);
@@ -191,6 +194,9 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
     }
     // 【追加 0.614】1 つの XML の OpenDocument (.fods)。文字コードは XML の宣言どおり (ふつうは UTF-8)
     if (/^\s*</.test(t) && looksFlatOdf(t)) {
+      // 【追加 0.684】.fodt (文書)。種類は根の office:mimetype (先頭の 8 KB の中にある)
+      const head8 = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
+      if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
       const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls);
       return sheetDoc('fods', wb, props, urls, destroy);
     }
@@ -226,6 +232,17 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
       if (my !== req) { v.destroy(); return null; }
       cur = v;
       return { root, start: () => v.start(), destroy: () => v.destroy(), view: v };
+    }
+  };
+}
+// 【追加 0.684】OpenDocument の文書。描くのは doc・RTF と同じ renderDoc
+export function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
+  return {
+    kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+      const pages = await renderDoc(model, host, urls, o && o.stale);
+      this.pages = pages.length;
+      return pages;
     }
   };
 }

@@ -189,8 +189,8 @@ describe('ods を開く', () => {
     expect(xf.font).toMatchObject({ name: 'Calibri', sz: 11, b: true, color: '#0000FF' });
     expect(wb.xfs[sh.rows.get(1).cells.get(3).s].fmt).toBe('"¥"#,##0');
   });
-  test('odt・odp はまだ開かない (案内の文言)', async () => {
-    for (const [mime, word] of [['application/vnd.oasis.opendocument.text', 'odt'], ['application/vnd.oasis.opendocument.presentation', 'odp']]) {
+  test('odp はまだ開かない (案内の文言。odt は 0.684 から 21-odt が読む)', async () => {
+    for (const [mime, word] of [['application/vnd.oasis.opendocument.presentation', 'odp']]) {
       const buf = odsBytes(mime);
       await expect(OfficeCore.open(new File([buf], 'a.' + word), buf)).rejects.toThrow(word);
     }
