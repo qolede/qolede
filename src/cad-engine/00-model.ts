@@ -1119,6 +1119,8 @@ export class CadText extends CadEntity {
   declare isVert: boolean;
   // 【追加 0.475】SXF・JWW の文字 (DXF の MTEXT の書式を持たない)。plainText で書式の除去をしない
   declare literal?: boolean;
+  // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
+  declare halfSp?: boolean;
   constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D | null, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;

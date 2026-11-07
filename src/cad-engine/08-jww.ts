@@ -454,10 +454,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       sy = reader.readDouble(),
       ex = reader.readDouble(),
       ey = reader.readDouble();
-    reader.readDword();
+    reader.readDword();   // 文字種 (斜体・太字の加算つき。斜体と太字は描き分けられないので使わない)
     const sizeX = reader.readDouble(),
       sizeY = reader.readDouble();
-    reader.readDouble();
+    const spacing = reader.readDouble();   // 文字間隔
     const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
     const fontName = reader.readCString(),
       text = reader.readCString();
@@ -466,7 +466,33 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     let h = sizeY;
     if (h <= 0) h = Math.abs(sizeX);
     if (h <= 0) h = 2.5;
-    return Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
+    const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
+    JwwReader.applyTextPitch(t, sizeX, h, spacing, Math.hypot(ex - sx, ey - sy));
+    return t;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.616】文字の幅と字間。jw_cad は全角を横のサイズ、半角をその半分で送り、字間も半角のあとは半分にする。
+   * 見本の文字 1,646 個のうち 1,595 個は、この送りの合計が始点から終点までの長さにちょうど合う。
+   * 描画の等幅組み (SXF と同じ fitW・fitSp) に渡す。等幅組みは全角の幅を文字の高さとして組むので、
+   * 横と縦の比を幅の係数 wf にし、長さと字間は wf で割っておく (描画で wf 倍に縮めるため)。
+   * 長さは終点までの距離を使う (送りの合計と少し違う文字 ― Shift_JIS で 2 バイトの「×」や特殊文字 ― も終点に揃う)。
+   */
+  static applyTextPitch(t: CadText, sizeX: number, h: number, spacing: number, endDist: number) {
+    const wf = sizeX > 0 && sizeX / h > 0.1 && sizeX / h < 10 ? sizeX / h : 1;
+    t.wf = wf;
+    const s = Array.from(t.text());
+    if (s.length < 2 && !(spacing > 0)) return;   // 1 文字で字間も無いなら、組む必要がない
+    let len = endDist;
+    if (!(len > 0)) {
+      // 終点が始点と同じとき (古い版など) は、送りの合計から決める
+      const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
+      len = s.reduce((a, ch, i) => a + (full(ch) ? 1 : 0.5) * (sizeX + (i < s.length - 1 ? spacing : 0)), 0);
+    }
+    if (!(len > 0)) return;
+    t.fitW = len / wf;
+    if (spacing > 0) t.fitSp = spacing / wf;
+    t.halfSp = true;
   }
   // -------------------------------------------------------------------------------------------------
   static parseCDataEnko(reader: JwwBinaryReader, version: number) {
@@ -719,6 +745,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
         if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
+        if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         entities[i] = nt;
       }
     }

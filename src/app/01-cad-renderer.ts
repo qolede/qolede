@@ -1506,8 +1506,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // 字間(fitSp)は文字と文字のあいだにのみ入る。
         const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
         const cellPx = s.map(ch => (CadRenderer.isFullWidthChar(ch) ? 1 : 0.5) * fontSize);
-        let sum = sp * Math.max(0, s.length - 1);
-        for (const w of cellPx) sum += w;
+        // 【追加 0.616】JWW (halfSp) は半角の文字のあとの字間が半分
+        const gapPx = s.map((ch, i) => i === s.length - 1 ? 0 : (ent.halfSp && !CadRenderer.isFullWidthChar(ch) ? sp / 2 : sp));
+        let sum = 0;
+        for (let i = 0; i < s.length; i++) sum += cellPx[i] + gapPx[i];
         const totalPx = Math.abs(ent.fitW * this.view.scale);
         // 実測(フォント高から算出した理論値)と文字列長のズレを吸収する。
         // 通常は 1.0 付近で、極端な値は元データ側の異常として無視する。
@@ -1521,7 +1523,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           const cell = cellPx[i] * k;
           const ch = s[i];
           if (ch !== ' ' && ch !== '　') ctx.fillText(ch, cursor + cell / 2, 0);
-          cursor += cell + sp * k;
+          cursor += cell + gapPx[i] * k;
         }
         ctx.restore();
         return;

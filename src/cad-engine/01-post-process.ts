@@ -229,6 +229,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW;
         if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
+        if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         entities[i] = nt;
       }
     }
@@ -370,6 +371,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * Math.abs(insert.xScale());
             if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());
             if (e.literal) nt.literal = true;   // 【追加 0.475】
+            if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             result.push(nt);
           }
         } else if (e instanceof CadMtext) {

@@ -163,6 +163,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (isFinite(e.fitW) && e.fitW > 0) rt.fitW = e.fitW;
     if (isFinite(e.fitSp) && e.fitSp !== 0) rt.fitSp = e.fitSp;
     if (e.literal) rt.literal = true;   // 【追加 0.475】
+    if (e.halfSp) rt.halfSp = true;   // 【追加 0.616】
     return rt;
   }
   if (e.txt !== undefined && e.refW !== undefined) return new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);
