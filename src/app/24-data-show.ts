@@ -1,6 +1,6 @@
 // 【変更 0.561】24-data-tree.ts から分けた: 木の画面を組み立てる所 (中身は同じ。show を小さな部品に分けた)。
 import { DataOpen } from './24-data-open';
-import { DataParse, FMT_NAME, Xml } from './24-data-parse';
+import { DataParse, FMT_NAME, JsonNum, Xml } from './24-data-parse';
 import type { Ent, Parsed } from './24-data-parse';
 import { DataRows } from './24-data-rows';
 import { DataSearch } from './24-data-search';
@@ -142,6 +142,7 @@ export const DataShow = {
       const lt = Xml.leafText(e.v);
       t = lt !== null ? lt : (e.v.nodeType === 1 ? new XMLSerializer().serializeToString(e.v) : (e.v.nodeValue || ''));
     } else if (typeof e.v === 'string') t = e.v;
+    else if (e.v instanceof JsonNum) t = e.v.raw;   // 【追加 0.649】字面のまま写す (D04)
     else { try { t = JSON.stringify(e.v, null, 2); } catch (err) { t = String(e.v); } }
     try {
       await navigator.clipboard.writeText(t);

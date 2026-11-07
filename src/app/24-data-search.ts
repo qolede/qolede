@@ -1,6 +1,6 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 木の中の検索 (中身は同じ)。LandXML の日本語の名前でも探すかは引数の cur で決める。
 import { DataOpen } from './24-data-open';
-import { DataParse, Xml } from './24-data-parse';
+import { DataParse, JsonNum, Xml } from './24-data-parse';
 import type { Ent, Parsed } from './24-data-parse';
 import { DataRows } from './24-data-rows';
 import { St } from './24-data-state';
@@ -21,7 +21,7 @@ export const DataSearch = {
       return v.nodeValue || (v.nodeType === 10 ? (v as DocumentType).name : '');
     }
     const s = (e.k !== null ? e.k + ' ' : '');
-    if (v === null || typeof v !== 'object') return s + String(v);
+    if (v === null || typeof v !== 'object' || v instanceof JsonNum) return s + String(v);   // 【変更 0.649】字面の数でも探せる (D04)
     return s;
   },
   // ---- 検索 ----

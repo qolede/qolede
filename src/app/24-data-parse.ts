@@ -27,7 +27,27 @@ const EXT_FMT: Record<string, Fmt> = {
 };
 export const FMT_NAME: Record<Fmt, string> = { json: 'JSON', yaml: 'YAML', xml: 'XML', ndjson: 'NDJSON' };
 
-export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node);
+// 【追加 0.649】JSON の数を、書かれたとおりの字面で持つ入れ物 (0.622 の詳細追加レビューの D04)。
+// JavaScript の数にすると下の桁が変わる数 (9007199254740993 など) だけをこれにする。木・検索・コピーは raw を使う。
+// JSON.stringify では toJSON が JSON.rawJSON (字面のままの JSON) を返す。rawJSON の無いブラウザーでは数にする (今までと同じ)
+export class JsonNum {
+  constructor(readonly raw: string) {}
+  toString() { return this.raw; }
+  toJSON() {
+    const rawJSON = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;
+    return typeof rawJSON === 'function' ? rawJSON(this.raw) : Number(this.raw);
+  }
+}
+// 下の桁が変わりうる長さの数があるときだけ字面を取る (16 文字以上の数字と小数点の並び。安全な整数の上限 9007199254740991 が 16 桁。ほかは今までどおり速い JSON.parse だけ)
+const LONG_NUM = /[\d.]{16,}/;
+/** JSON.parse。数の字面が JavaScript の数と食い違うものは JsonNum にする。字面を取れないブラウザーでは JSON.parse のまま */
+export function parseJsonExact(text: string): unknown {
+  if (!LONG_NUM.test(text)) return JSON.parse(text);
+  const reviver = (_k: string, v: unknown, ctx?: { source?: string }) =>
+    typeof v === 'number' && ctx && typeof ctx.source === 'string' && String(v) !== ctx.source ? new JsonNum(ctx.source) : v;
+  return (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)(text, reviver);
+}
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node) && !(v instanceof JsonNum);
 const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
 
 // ---- XML の節の扱い ----
@@ -76,7 +96,7 @@ export const DataParse = {
     let root: Ent;
     if (fmt === 'json') {
       let v: unknown;
-      try { v = JSON.parse(text); } catch (e) { throw new Error(DataParse.jsonError(text, e as Error)); }
+      try { v = parseJsonExact(text); } catch (e) { throw new Error(DataParse.jsonError(text, e as Error)); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1 };
     } else if (fmt === 'ndjson') {
       const rows: Ent[] = [];
@@ -85,7 +105,8 @@ export const DataParse = {
       lines.forEach((l, i) => {
         if (!l.trim()) return;
         const e: Ent = { k: (i + 1) + ' 行', v: null, p: (i + 1) + ' 行', d: 0 };
-        try { e.v = JSON.parse(l); good++; } catch (err) { e.bad = (err as Error).message; e.v = l; }
+        try { e.v = parseJsonExact(l); good++; } catch (err) {   // 【変更 0.649】D04
+          e.bad = (err as Error).message; e.v = l; }
         rows.push(e);
       });
       if (rows.length && !good) throw new Error('どの行も JSON として読み取れません');
@@ -219,7 +240,7 @@ export const DataParse = {
     let len = 0;
     for (const k of ks) {
       const x = o[k];
-      if (x !== null && typeof x === 'object') continue;
+      if (x !== null && typeof x === 'object' && !(x instanceof JsonNum)) continue;   // 【変更 0.649】字面の数は値として添える
       const t = k + ': ' + (typeof x === 'string' ? x : String(x));
       if (len + t.length > 60) break;
       pre.push(t); len += t.length;

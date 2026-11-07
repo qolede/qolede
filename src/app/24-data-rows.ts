@@ -1,6 +1,6 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 行の見た目と作り方 (中身は同じ)。LandXML の日本語の名前を添えるかは引数の cur で決める。
 import { DATA_TREE_VALUE_CHARS } from '../common/limits';
-import { DataParse, Xml, isObj } from './24-data-parse';
+import { DataParse, JsonNum, Xml, isObj } from './24-data-parse';
 import type { Ent, Parsed } from './24-data-parse';
 import { St } from './24-data-state';
 import { LandXml } from './24-landxml-summary';
@@ -17,7 +17,7 @@ export const DataRows = {
     const S = DataRows.span;
     if (v === null || v === undefined) return [S('dt-lit', 'null')];
     if (typeof v === 'string') return [S('dt-str', '"' + v + '"')];
-    if (typeof v === 'number' || typeof v === 'bigint') return [S('dt-num', String(v))];
+    if (typeof v === 'number' || typeof v === 'bigint' || v instanceof JsonNum) return [S('dt-num', String(v))];   // 【変更 0.649】JsonNum は字面のまま (D04)
     if (typeof v === 'boolean') return [S('dt-lit', String(v))];
     if (v instanceof Date) return [S('dt-str', isNaN(v.getTime()) ? String(v) : v.toISOString())];
     if (Array.isArray(v)) return [S('dt-punc', '[ ]')];
