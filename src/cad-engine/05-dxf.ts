@@ -1,12 +1,14 @@
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
+import { expandWidePolyline } from './13-wide-polyline';
+import type { WideVertex } from './13-wide-polyline';
 import { DwgHelpers } from './06-dwg';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './06-dwg-hatch';
 import type { CadEntity } from './00-model';
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
-interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; }
+interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; sw?: number; ew?: number; }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -443,6 +445,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
             } else if (verts.length) {
               // 【追加 0.580】曲線にしたポリラインの制御点 (頂点のフラグ 16) は描かない
               const shown = verts.filter((_, i) => (vrecs[i].flags & 16) === 0);
+              // 【追加 0.616】幅のある 2D ポリライン。見出しの 40・41 が既定の幅、頂点の 40・41 がそれを上書きする
+              const dsw = this.getNum(polyHdrs, 40, 0) || 0, dew = this.getNum(polyHdrs, 41, 0) || 0;
+              const recs = vrecs.filter(r => (r.flags & 16) === 0);
+              if ((dsw > 0 || dew > 0 || recs.some(r => (r.sw || 0) > 0 || (r.ew || 0) > 0)) && (polyFlags & 8) === 0 && (polyFlags & 64) === 0) {
+                const wv: WideVertex[] = recs.map(r => { const own = (r.sw || 0) > 0 || (r.ew || 0) > 0; return { x: r.x, y: r.y, bulge: r.b, sw: own ? r.sw || 0 : dsw, ew: own ? r.ew || 0 : dew }; });
+                const wide = expandWidePolyline(wv, polyClosed, this.extractProps(polyHdrs));
+                if (wide) {
+                  for (const e of wide) { this.flipByCodes(e, polyHdrs); if (polyPS) paperEntities.push(e); else modelEntities.push(e); }
+                  inPoly = false; currentType = null; currentCodes = [];
+                  continue;
+                }
+              }
               const poly = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
               this.flipByCodes(poly, polyHdrs);
               if (polyPS) paperEntities.push(poly);
@@ -517,6 +531,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let x = 0,
       y = 0,
       b = 0,
+      sw = 0,
+      ew = 0,
       flags = 0;
     const idx = [];
     for (const gc of codes) {
@@ -524,9 +540,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (gc.code === 20) y = parseFloat(gc.value);
       else if (gc.code === 42) b = parseFloat(gc.value);
       else if (gc.code === 70) flags = parseInt(gc.value) || 0;
+      else if (gc.code === 40) sw = parseFloat(gc.value) || 0;   // 【追加 0.616】幅
+      else if (gc.code === 41) ew = parseFloat(gc.value) || 0;
       else if (gc.code >= 71 && gc.code <= 74) idx.push(parseInt(gc.value) || 0);
     }
-    return { x: x, y: y, b: b, flags: flags, idx: idx };
+    return { x: x, y: y, b: b, flags: flags, idx: idx, sw: sw, ew: ew };
   }
   // -------------------------------------------------------------------------------------------------
   static extractProps(codes: DxfCode[]) {
@@ -744,23 +762,42 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       return new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
     }
     if (type === "LWPOLYLINE") {
-      const verts = [];
+      const verts: InstanceType<typeof CadPolyline.Vertex>[] = [];
+      const wv: WideVertex[] = [];   // 【追加 0.616】幅 (40・41、全体の 43)
       let x = 0,
         y = 0,
         b = 0,
+        sw = 0,
+        ew = 0,
         hasP = false;
+      const cw = this.getNum(codes, 43, 0) || 0;
+      const pushV = () => {
+        verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
+        const own = sw > 0 || ew > 0;
+        wv.push({ x, y, bulge: b, sw: own ? sw : cw, ew: own ? ew : cw });
+      };
       for (const gc of codes) {
         if (gc.code === 10) {
-          if (hasP) verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
+          if (hasP) pushV();
           x = parseFloat(gc.value);
           b = 0;
+          sw = 0;
+          ew = 0;
           hasP = true;
         }
         if (gc.code === 20) y = parseFloat(gc.value);
+        if (gc.code === 40) sw = Math.max(0, parseFloat(gc.value) || 0);
+        if (gc.code === 41) ew = Math.max(0, parseFloat(gc.value) || 0);
         if (gc.code === 42) b = parseFloat(gc.value);
       }
-      if (hasP) verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
-      return new CadPolyline(verts, (this.getNum(codes, 70, 0) & 1) !== 0, p);
+      if (hasP) pushV();
+      const closedL = (this.getNum(codes, 70, 0) & 1) !== 0;
+      const wide = expandWidePolyline(wv, closedL, p);
+      if (wide) {
+        for (const e of wide) this.flipByCodes(e, codes);
+        return wide;
+      }
+      return new CadPolyline(verts, closedL, p);
     }
     if (type === "ELLIPSE") return new CadEllipse(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 41, 0), this.getNum(codes, 42, Math.PI * 2), p);
     if (type === "INSERT") return new CadInsert(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p);

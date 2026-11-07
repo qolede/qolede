@@ -1,4 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { expandWidePolyline, hasWidth } from './13-wide-polyline';
+import type { WideVertex } from './13-wide-polyline';
 import { DWG_ITEM_COUNT, DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
@@ -20,7 +22,8 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide';
+  wide?: WideVertex[];   // 【追加 0.616】幅のある LWPOLYLINE の頂点
   hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number;
   cols?: number; rows?: number; dx?: number; dy?: number;
   ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
@@ -653,6 +656,13 @@ export class BaseDwgParser {
       if (pend.ex) DwgHelpers.flipOcs(pl, pend.ex);
       return pl;
     }
+    if (pend && pend.kind === 'wide') {
+      const props = (finish(new CadPolyline([], false, ent0 as any)) as CadEntity).properties();
+      const out = expandWidePolyline(pend.wide || [], !!pend.closed, props);
+      if (!out) return null;
+      if (pend.ex) for (const e of out) DwgHelpers.flipOcs(e, pend.ex);
+      return out;
+    }
     if (pend && (pend.kind === 'image')) {
       let name = '';
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
@@ -874,7 +884,7 @@ export class BaseDwgParser {
         hasB = (f & 0x10),
         hasW = (f & 0x20),
         hasV = (f & 0x400); // 2010用
-      if (f & 0x04) r.readBD();
+      const cwDwg = (f & 0x04) ? r.readBD() : 0;   // 【追加 0.616】全体の幅
       if (f & 0x08) r.readBD();
       if (f & 0x02) r.readBD();   // 【修正 0.580】厚みは BD
       const ex = (f & 0x01) ? r.read3BD() : null;   // 【バグ修正 0.580】フラグ 1 は押し出しを持つ印 (閉じた印は 0x200)
@@ -890,11 +900,21 @@ export class BaseDwgParser {
       const bulges: number[] = [];
       for (let i = 0; i < numB; i++) bulges.push(r.readBD());
       for (let i = 0; i < numV; i++) r.readBL();
+      const widths: number[][] = [];
       for (let i = 0; i < numW; i++) {
-        r.readBD();
-        r.readBD();
+        widths.push([r.readBD(), r.readBD()]);
       }
       const verts = pts.map((p, i) => new CadPolyline.Vertex(new Point2D(p[0], p[1]), bulges[i] || 0));
+      // 【追加 0.616】幅 (頂点ごと、なければ全体の幅) があれば、ハンドル部のあとで塗りの帯にする
+      const wvs: WideVertex[] = pts.map((p, i) => {
+        const w = widths[i];
+        const own = !!w && (w[0] > 0 || w[1] > 0);
+        return { x: p[0], y: p[1], bulge: bulges[i] || 0, sw: own ? w[0] : cwDwg, ew: own ? w[1] : cwDwg };
+      });
+      if (hasWidth(wvs)) {
+        this._pend = { kind: 'wide', wide: wvs, closed: !!(f & 0x200), ex: ex || undefined };
+        return P0() as any;
+      }
       ent = new CadPolyline(verts, !!(f & 0x200), P0());
       if (ex) DwgHelpers.flipOcs(ent, ex);
     } else if (type === 44) { // CadMtext
