@@ -464,8 +464,11 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     const idx = lineNo++;
     if (k > 1 && idx % k !== 0) return;
     const t = split(line.trim());
+    // 【変更 0.648】空欄は Number('') = 0 になるので、x だけでなく y・z も空欄・欠けを先に確かめる (0.622 の詳細追加レビューの D02)
+    const blank = (q: number) => t[q] === undefined || t[q].trim() === '';
+    if (blank(col.x) || blank(col.y) || blank(col.z)) { bad++; return; }
     const x = Number(t[col.x]), y = Number(t[col.y]), z = Number(t[col.z]);
-    if (!(fin(x) && fin(y) && fin(z)) || t[col.x] === '') { bad++; return; }
+    if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
     const r = num(t, 'r'), g = num(t, 'g'), b = num(t, 'b');
     if (r > c16) c16 = r;
     if (g > c16) c16 = g;
@@ -533,25 +536,28 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const fcol = hasCol && (colMaxType === 'float' || colMaxType === 'float32' || colMaxType === 'double');
   if (fmt === 'ascii') {
     let row = 0;
+    const plyLine = (line: string) => {
+      if (row % k === 0) {
+        const t = line.trim().split(/\s+/);
+        const cv = (q: number) => fcol ? Math.round(Number(t[q]) * 255) : Number(t[q]);
+        sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
+      }
+      row++;
+    };
     const rest = await streamText(file, o, {
       skip: bodyAt,
       onText: text => {
         let a = 0, nl: number;
-        while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) {
-          if (row % k === 0) {
-            const t = text.slice(a, nl).trim().split(/\s+/);
-            const cv = (q: number) => fcol ? Math.round(Number(t[q]) * 255) : Number(t[q]);
-            sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
-          }
-          row++; a = nl + 1;
-        }
+        while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) { plyLine(text.slice(a, nl)); a = nl + 1; }
         return a;
       },
       info: () => row.toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点',
       stop: () => row >= v.n,
     });
     if (rest === null) return null;
-    return sp.finish(v.n, 'PLY (ASCII)', []);
+    // 【追加 0.648】末尾に改行の無い最後の行も読む (0.622 の詳細追加レビューの D03)。頂点の数に達した後の行 (面など) は読まない
+    if (row < v.n && rest.trim()) plyLine(rest);
+    return sp.finish(v.n, 'PLY (ASCII)', row < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString() + ' に対し、' + row.toLocaleString() + ' 点しかありません'] : []);
   }
   const little = fmt === 'binary_little_endian';
   if (!little && fmt !== 'binary_big_endian') throw new UserError('PLY の形式 ' + fmt + ' には対応していません');
@@ -590,6 +596,8 @@ function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
       out.set(src.subarray(i, i + n), o); i += n; o += n;
     } else {
       let len = ctrl >> 5;
+      // 【追加 0.648】長さ・参照の位置のバイトが欠けていたら壊れているとする。欠けると ref が NaN になり、ref < 0 を素通りして 0 を書いていた (D05)
+      if (i + (len === 7 ? 2 : 1) > src.length) throw new FormatError('PCD の圧縮が壊れています');
       if (len === 7) len += src[i++];
       let ref = o - ((ctrl & 0x1f) << 8) - 1 - src[i++];
       len += 2;
@@ -632,29 +640,37 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     sp.add(x, y, z, c[0], c[1], c[2], inten, 0);
   };
   if (data === 'ascii') {
-    let row = 0;
+    // 【変更 0.648】1 行には項目ごとに COUNT 個の値が並ぶので、列の位置は COUNT の累積にする。
+    // 0.622 までは項目の番号をそのまま列の位置にしていて、前に COUNT が 2 以上の項目があると別の値を座標にしていた (0.622 の詳細追加レビューの D01)
+    if (counts.length !== fields.length || counts.some(c => !(Number.isInteger(c) && c > 0))) throw new FormatError('PCD の COUNT が正しくありません');
+    const colAt: number[] = []; let ncols = 0;
+    counts.forEach(c => { colAt.push(ncols); ncols += c; });
+    let row = 0, short = 0;
+    const pcdLine = (line: string) => {
+      if (line.trim() === '') return;
+      if (row % k === 0) {
+        const t = line.trim().split(/\s+/);
+        if (t.length < ncols) short++;   // 値の数が足りない行は、ずれた値を座標にしないよう飛ばす
+        else {
+          let packed: number | null = null;
+          if (irgb >= 0) { const v = Number(t[colAt[irgb]]); packed = types[irgb] === 'F' ? new Uint32Array(new Float32Array([v]).buffer)[0] : v; }
+          put(Number(t[colAt[ix]]), Number(t[colAt[iy]]), Number(t[colAt[iz]]), packed, iint >= 0 ? Number(t[colAt[iint]]) : 0);
+        }
+      }
+      row++;
+    };
     const rest = await streamText(file, o, {
       skip: bodyAt,
       onText: text => {
         let a = 0, nl: number;
-        while ((nl = text.indexOf('\n', a)) >= 0) {
-          if (text.slice(a, nl).trim() !== '') {
-            if (row % k === 0) {
-              const t = text.slice(a, nl).trim().split(/\s+/);
-              let packed: number | null = null;
-              if (irgb >= 0) { const v = Number(t[irgb]); packed = types[irgb] === 'F' ? new Uint32Array(new Float32Array([v]).buffer)[0] : v; }
-              put(Number(t[ix]), Number(t[iy]), Number(t[iz]), packed, iint >= 0 ? Number(t[iint]) : 0);
-            }
-            row++;
-          }
-          a = nl + 1;
-        }
+        while ((nl = text.indexOf('\n', a)) >= 0) { pcdLine(text.slice(a, nl)); a = nl + 1; }
         return a;
       },
       info: () => row.toLocaleString() + ' 点',
     });
     if (rest === null) return null;
-    return sp.finish(row, 'PCD (ASCII)', []);
+    if (rest.trim()) pcdLine(rest);   // 【追加 0.648】末尾に改行の無い最後の行も読む (D03)
+    return sp.finish(row, 'PCD (ASCII)', short ? [short.toLocaleString() + ' 行は値の数が足りず、飛ばしました'] : []);
   }
   if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + m[1] + ' には対応していません');
   if (!(rec > 0)) throw new FormatError('PCD の SIZE・COUNT が正しくありません');   // 【追加 0.515】0 だと点の数が無限になり、固まる
