@@ -31,7 +31,9 @@ export const TILES = {
 };
 export const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
 
-const okLonLat = (p: Pos) => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+// 【変更 0.652】点が配列で、先頭の 2 つが数かも確かめる。null の点 1 つで地図の前処理全体が例外で止まっていた (0.642 の詳細広範囲追加レビューの X05)
+const okLonLat = (p: unknown): p is Pos => Array.isArray(p) && p.length >= 2 && typeof p[0] === 'number' && typeof p[1] === 'number' &&
+  isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const localOf = (n: Node) => (n as Element).localName || n.nodeName;
 const kidsByName = (el: Element, name: string) => Array.from(el.children).filter(c => localOf(c) === name);
 // 名前空間の接頭辞 (gml: など) によらず、要素の名前 (localName) で子孫を探す
@@ -151,32 +153,34 @@ export const GeoMap = {
     const notes: string[] = [];
     // 【変更 0.575】平面直角座標は系が分かれば緯度経度に直す。0.574 までは描かずに理由を出していた
     const zones = new Set<number>();
-    let need = false, tokyo = false, outside = 0, sawPlane = false;
+    let need = false, tokyo = false, outside = 0, sawPlane = false, uneven = 0;
     const srsOf = (el: Element | null): string => {
       for (let e = el; e; e = e.parentElement) { const s = e.getAttribute('srsName'); if (s) return s; }
       return '';
     };
     const nums = (el: Element | null) => textOf(el).split(/[\s,]+/).filter(Boolean).map(Number);
+    // 【変更 0.652】数の並びを持つ要素 (posList・pos・coordinates) を先に決め、その要素自身と祖先から次元・座標系を読む。
+    // 0.640 までは外側の要素から次元を決めていて、posList 自身の srsDimension="3" を見ず、高さを次の経度として読んでいた (0.642 の詳細広範囲追加レビューの X04)
+    const dimOf = (e: Element, dimHint?: number) => {
+      const d0 = Number(e.getAttribute('srsDimension') || (e.closest('[srsDimension]') || e).getAttribute('srsDimension')) || dimHint || 2;
+      return d0 >= 2 && d0 <= 4 && Number.isInteger(d0) ? d0 : 2;   // 【修正 0.506】負の値 (srsDimension="-1") で下のループが終わらなかった
+    };
     const pts = (el: Element, dimHint?: number): Pos[] => {
-      const srs = srsOf(el);
+      const self = localOf(el) === 'posList' || localOf(el) === 'pos' || localOf(el) === 'coordinates' ? el : null;
+      const list = self ? null : firstDeep(el, 'posList');
+      const posEls = self || list ? [] : byLocal(el, 'pos');
+      const coordEl = self || list || posEls.length ? null : firstDeep(el, 'coordinates');
+      const src = self || list || posEls[0] || coordEl || el;
+      const srs = srsOf(src);
       const pl0 = planeOfSrs(srs);
       if (pl0 && pl0.tokyo) { tokyo = true; return []; }
-      const dim0 = Number(el.getAttribute('srsDimension') || (el.closest('[srsDimension]') || el).getAttribute('srsDimension')) || dimHint || 2;
-      const dim = dim0 >= 2 && dim0 <= 4 && Number.isInteger(dim0) ? dim0 : 2;   // 【修正 0.506】負の値 (srsDimension="-1") で下のループが終わらなかった
-      let raw: number[] = [];
-      const pl = localOf(el) === 'posList' || localOf(el) === 'pos' || localOf(el) === 'coordinates' ? el : null;
-      if (pl) raw = nums(pl);
-      else {
-        const list = firstDeep(el, 'posList');
-        if (list) raw = nums(list);
-        else {
-          const pos = byLocal(el, 'pos');
-          if (pos.length) raw = pos.flatMap(p => nums(p).slice(0, dim));
-          else raw = nums(firstDeep(el, 'coordinates'));
-        }
-      }
       const out: number[][] = [];
-      for (let i = 0; i + 1 < raw.length; i += dim) out.push([raw[i], raw[i + 1]]);
+      const take = (raw: number[], dim: number) => {
+        if (raw.length % dim) uneven++;   // 【追加 0.652】数の個数が次元で割り切れない
+        for (let i = 0; i + 1 < raw.length; i += dim) out.push([raw[i], raw[i + 1]]);
+      };
+      if (posEls.length) for (const p of posEls) take(nums(p), dimOf(p, dimHint));   // pos は 1 点ずつ、それぞれの次元で
+      else if (self || list || coordEl) take(nums(self || list || coordEl), dimOf(src, dimHint));
       // 座標系の名前が無くても、値が経緯度の範囲を明らかに超えていれば平面直角とみる (系は選んでもらう)
       const plane = pl0 || (!srs && out.some(a => Math.abs(a[0]) > 180 || Math.abs(a[1]) > 180) ? { zone: null, tokyo: false } : null);
       if (plane) {
@@ -236,6 +240,7 @@ export const GeoMap = {
     }
     if (tokyo) notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません');
     if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString() + ' 点は描いていません (系か X↔Y を確かめてください)');
+    if (uneven) notes.push('座標の数が次元 (srsDimension) で割り切れない並び ' + uneven.toLocaleString() + ' 個があります (余りは描いていません)');   // 【追加 0.652】
     return { features, notes, plane: sawPlane ? { auto: zones.size === 1 ? [...zones][0] : null, need, outside } : undefined };
   },
   // 経緯度でない点を落とす。描ける地物の数を返す
@@ -247,8 +252,18 @@ export const GeoMap = {
       if ((g.type === 'Point' || g.type === 'LineString' || g.type === 'Polygon') && !Array.isArray(g.coordinates)) { bad++; return null; }
       if (g.type === 'GeometryCollection' && !Array.isArray(g.geometries)) return null;
       if (g.type === 'Point') { if (okLonLat(g.coordinates)) return g; bad++; return null; }
-      if (g.type === 'LineString') { const p = g.coordinates.filter(okLonLat); bad += g.coordinates.length - p.length; return p.length ? { type: 'LineString', coordinates: p } : null; }
-      if (g.type === 'Polygon') { const r = g.coordinates.map(x => x.filter(okLonLat)).filter(x => x.length >= 3); return r.length ? { type: 'Polygon', coordinates: r } : null; }
+      // 【変更 0.652】線・輪が配列でないもの (null など) も、その部分だけ数えて飛ばす (X05)
+      const line = (x: unknown): Pos[] => { if (!Array.isArray(x)) { bad++; return []; } const p = x.filter(okLonLat); bad += x.length - p.length; return p; };
+      const rings = (x: unknown): Pos[][] => { if (!Array.isArray(x)) { bad++; return []; } return x.map(line).filter(r => r.length >= 3); };
+      if (g.type === 'LineString') { const p = line(g.coordinates); return p.length ? { type: 'LineString', coordinates: p } : null; }
+      if (g.type === 'Polygon') { const r = rings(g.coordinates); return r.length ? { type: 'Polygon', coordinates: r } : null; }
+      // 【追加 0.652】GeoJSON の Multi… も同じに確かめてから Leaflet に渡す
+      const m = g as unknown as { type: string; coordinates: unknown };
+      if (m.type === 'MultiPoint' || m.type === 'MultiLineString' || m.type === 'MultiPolygon') {
+        if (!Array.isArray(m.coordinates)) { bad++; return null; }
+        const k = m.type === 'MultiPoint' ? line(m.coordinates) : m.type === 'MultiLineString' ? m.coordinates.map(line).filter(x => x.length) : m.coordinates.map(rings).filter(x => x.length);
+        return k.length ? ({ type: m.type, coordinates: k } as unknown as Geom) : null;
+      }
       if (g.type === 'GeometryCollection') { const k = g.geometries.map(fix).filter((x): x is Geom => !!x); return k.length ? { type: 'GeometryCollection', geometries: k } : null; }
       return g;   // GeoJSON の Multi… などは Leaflet に任せる
     };
@@ -289,7 +304,11 @@ export const GeoMap = {
       GeoMap.message(host, '地図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
       return [];
     }
-    const feats = GeoMap.clean(c);
+    let feats: Feat[];
+    try { feats = GeoMap.clean(c); } catch (e) {   // 【追加 0.652】前処理の例外も「地図にできません」で知らせる (X05)
+      GeoMap.message(host, '地図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      return [];
+    }
     GeoMap.count = feats.length;
     if (!feats.length) {
       if (c.plane) {   // 【追加 0.575】系を選べば描けるかもしれないので、選ぶ欄は残す
