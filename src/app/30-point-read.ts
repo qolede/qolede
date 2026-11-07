@@ -738,6 +738,9 @@ async function estimateLines(file: File): Promise<number> {
 }
 
 // ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
+// 【追加 0.653】行の先頭の言葉が v・f か。言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。
+// 0.648 までは「v」と半角空白しか見ず、v の後ろがタブの頂点を知らせずに捨てていた (0.630 の広範囲詳細レビューの W05)
+const OBJ_V = /^[ \t]*v[ \t]/, OBJ_F = /^[ \t]*f[ \t]/;
 async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
   const est = await estimateLines(file);
   const sp = new Sampler(o.cap, est, true, false, false);
@@ -746,14 +749,14 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
   // 色が 0〜1 の小数 (MeshLab など) か 0〜255 かを、先頭の頂点で見分ける
   let mx = 0;
   for (const l of new TextDecoder('utf-8').decode(await file.slice(0, 1 << 16).arrayBuffer()).split('\n')) {
-    if (!l.startsWith('v ')) continue;
+    if (!OBJ_V.test(l)) continue;   // 【変更 0.653】本文と同じ見分け方
     const t = l.trim().split(/\s+/);
     if (t.length >= 7) mx = Math.max(mx, Number(t[4]), Number(t[5]), Number(t[6]));
   }
   const csc = mx > 0 && mx <= 1 ? 255 : 1;
   const ok = await streamLines(file, o, line => {
-    if (line.charCodeAt(0) === 102 && line.charCodeAt(1) === 32) { faces++; return; }   // f
-    if (line.charCodeAt(0) !== 118 || line.charCodeAt(1) !== 32) return;               // v だけ (vn・vt は除く)
+    if (OBJ_F.test(line)) { faces++; return; }   // f
+    if (!OBJ_V.test(line)) return;               // v だけ (vn・vt は除く)。【変更 0.653】タブも
     if (k > 1 && idx++ % k !== 0) return;
     const t = line.trim().split(/\s+/);
     const x = Number(t[1]), y = Number(t[2]), z = Number(t[3]);
@@ -796,7 +799,10 @@ async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
       const y = x0 * m[1] + y0 * m[5] + z0 * m[9] + m[13];
       const z = x0 * m[2] + y0 * m[6] + z0 * m[10] + m[14];
       const r = a.length >= 7 ? Number(a[4]) : 0, g = a.length >= 7 ? Number(a[5]) : 0, b = a.length >= 7 ? Number(a[6]) : 0;
+      // 【変更 0.653】色の有無は赤・緑・青のどれかで見る。0.648 までは赤だけを見て、赤が全点 0 の緑・青の点群の色を捨てていた (W04)
       if (r > colMax) colMax = r;
+      if (g > colMax) colMax = g;
+      if (b > colMax) colMax = b;
       sp.add(x, y, z, r, g, b, Number(a[3]) || 0, 0);
       return;
     }
