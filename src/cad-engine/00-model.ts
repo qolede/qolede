@@ -1187,7 +1187,9 @@ export class CadText extends CadEntity {
     if (!this.txt) return "";
     // 【修正 0.475】SXF・JWW の文字 (literal) には書式の除去をかけない。0.474 までは「{1}のように{番号}」(見本の
     // 天空率表.p21) の { } が消え、「C:\Plan」の \P が改行になった。%%d などの置き換えは今までどおり
-    if (this.literal) return decodeCadTextCodes(this.txt.trim());
+    // 【変更 0.680】先頭・末尾の空白は残す (trim しない)。SXF・JWW の文字は空白で桁を揃えるもの (面積表の「　小  計 =」)
+    // や全角空白の字下げ (「　敷地線を…」) が多く、0.653 までは先頭の空白が消えて桁がずれた。文字列長 (fitW) は空白も数えている
+    if (this.literal) return decodeCadTextCodes(this.txt.replace(/[\r\n]+$/, ''));
     const out = this.txt
       .replace(/\\P/g, "\n")
       .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "")

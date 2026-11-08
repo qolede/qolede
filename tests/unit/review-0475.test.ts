@@ -69,3 +69,40 @@ describe('JWW の用紙の割り付け (C4)', () => {
     expect(performance.now() - t).toBeLessThan(1000);
   });
 });
+
+// 【追加 0.680】P21 の円の置き方の向き (C7) と、SXF・JWW の文字の先頭の空白 (C8 の続き)
+describe('0.680', () => {
+  const P21 = (dir: string) => `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('SCADEC level2 AP202_mode'),'2;1');
+FILE_NAME('t.p21','2026-1-1T0:0:0',(''),(''),'x','x','');
+FILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));
+ENDSEC;
+DATA;
+#10=CARTESIAN_POINT(' ',(0.,0.));
+#20=DIRECTION(' ',(${dir}));
+#30=AXIS2_PLACEMENT_2D(' ',#10,#20);
+#40=CIRCLE(' ',#30,10.);
+#50=TRIMMED_CURVE(' ',#40,(PARAMETER_VALUE(0.)),(PARAMETER_VALUE(1.5707963267949)),.T.,.PARAMETER.);
+#60=STYLED_ITEM((),#50);
+ENDSEC;
+END-ISO-10303-21;
+`;
+  const arcOf = async (dir: string) => {
+    const doc: any = await P21Reader.parse(new TextEncoder().encode(P21(dir)).buffer);
+    return doc.entities().find((e: any) => e.constructor.name === 'CadArc');
+  };
+  test('C7 円の向きが (1, 0) なら 0°→90°、(0, 1) なら 90°→180° の円弧', async () => {
+    const a0: any = await arcOf('1.,0.');
+    expect([Math.round(a0.startAngle()), Math.round(a0.endAngle())]).toEqual([0, 90]);
+    const a1: any = await arcOf('0.,1.');
+    expect([Math.round(a1.startAngle()), Math.round(a1.endAngle())]).toEqual([90, 180]);
+  });
+  test('C8 SXF・JWW の文字の先頭の空白 (桁揃え・字下げ) を消さない', () => {
+    const t = new CadText(new Point2D(0, 0), 1, '　　小  計 =\r\n', 0, 1, '', 0, 0, null, props());
+    t.literal = true;
+    expect(t.plainText()).toBe('　　小  計 =');
+    t.literal = false;
+    expect(t.plainText()).toBe('小  計 =');   // DXF の文字は今までどおり前後を落とす
+  });
+});

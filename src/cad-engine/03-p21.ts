@@ -432,10 +432,14 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           }
         }
       } else if (inst.name === "CIRCLE" && inst.params.length >= 3) {
-        const center = axes.get(this.parseRef(inst.params[1]));
+        const axisRef = this.parseRef(inst.params[1]);
+        const center = axes.get(axisRef);
+        // 【追加 0.680】置き方の向き (ref_direction) の角度。円周上の位置 (媒介変数) の 0 はこの向き。0.653 までは中心だけを取り、
+        // 向きが (1, 0) でない円の TRIMMED_CURVE (円弧) が、回った位置に描かれた
         if (center) circleGeoms.set(inst.id, {
           center: center,
-          radius: parseFloat(inst.params[2])
+          radius: parseFloat(inst.params[2]),
+          angleDeg: axisDetails.get(axisRef)?.angleDeg || 0
         });
       } else if (inst.name === "POLYLINE" && inst.params.length >= 2) {
         const pts = this.parseRefList(inst.params[1]).map(ref => points.get(ref)).filter(p => p);
@@ -509,8 +513,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           // 描画されていた。実データで.F.のケースを確認し、開始・終了角をスワップする。
           const senseAgreement = inst.params.length > 4 ? inst.params[4].trim() : '.T.';
           if (!isNaN(sa) && !isNaN(ea)) {
-            let saDeg = sa * 180 / Math.PI,
-              eaDeg = ea * 180 / Math.PI;
+            // 【変更 0.680】円の置き方の向きの角度を足す
+            const rot = Number.isFinite(cg.angleDeg) ? cg.angleDeg : 0;
+            let saDeg = sa * 180 / Math.PI + rot,
+              eaDeg = ea * 180 / Math.PI + rot;
             if (senseAgreement === '.F.') {
               const tmp = saDeg;
               saDeg = eaDeg;
