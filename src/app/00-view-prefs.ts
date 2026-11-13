@@ -196,3 +196,30 @@ export const ToolbarSize = {
     if (changed && !silent) window.dispatchEvent(new Event('resize'));
   }
 };
+// =================================================================================================
+// 【追加 0.758】JWW の線の色。既定 (print) は印刷向けの色 (線色 1〜7 は黒、8 は灰、9 は薄灰) で、白い地で読みやすい。
+// screen にすると、図面の見出しにある jw_cad の画面表示色 (線色 1 水色・3 緑・5 紫…、ソリッドの任意色) で描く。
+// 画面にも印刷にも効く (印刷は同じ描き方を使う。印刷の「白黒」を選べば白黒のまま)。SXF の拡張線色 (100 以上) はどちらでも図面の色。
+export const JwwColor = {
+  current: 'print',
+  KEY: 'edeliv-viewer-jww-color',
+  // 変わったときに呼ぶ (23-start が一覧の CAD サムネイルの描き直しを入れる)
+  onChange: null as (() => void) | null,
+  init() {
+    let v = null;
+    try { v = localStorage.getItem(JwwColor.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    JwwColor.current = v === 'screen' ? 'screen' : 'print';
+  },
+  apply(v: string) {
+    const next = v === 'screen' ? 'screen' : 'print';
+    if (next === JwwColor.current) return;
+    JwwColor.current = next;
+    try { localStorage.setItem(JwwColor.KEY, next); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+    const sel = document.getElementById('set-jww-color') as HTMLSelectElement | null;
+    if (sel) sel.value = next;
+    if (window.currentCadRenderer) window.currentCadRenderer.setTheme(window.currentCadRenderer.theme);
+    try {
+      if (JwwColor.onChange) JwwColor.onChange();
+    } catch (e) { devLog('JwwColor.onChange', e); }
+  }
+};

@@ -1,7 +1,7 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { escapeHtml, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { JwwColor, ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
@@ -447,6 +447,24 @@ const TouchUI_ = {
       sel.addEventListener('change', () => UiText.apply(sel.value));
       g.appendChild(sel);
       row('文字の大きさ', g, 'ツリー・下の状態表示・属性・ヘルプ・ボタンをまとめて変えます。図面や文書の中身は変わりません');
+    }
+    // 【追加 0.758】JWW の線の色
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const sel = document.createElement('select');
+      sel.id = 'set-jww-color';
+      sel.setAttribute('aria-label', 'JWW の線の色');
+      for (const [v, t] of [['print', '印刷向け (黒・灰)'], ['screen', 'jw_cad の画面の色']]) {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        sel.appendChild(o);
+      }
+      sel.value = JwwColor.current;
+      sel.addEventListener('change', () => JwwColor.apply(sel.value));
+      g.appendChild(sel);
+      row('JWW の線の色', g, '印刷向けは線色 1〜7 を黒、8 を灰、9 を薄灰で描きます。jw_cad の画面の色は、図面に保存された画面の色 (水色・緑・紫など) とソリッドの任意色で描きます。印刷にも効きます');
     }
     const keyBox = document.getElementById('pdf-key-priority');
     const keyLabel = keyBox ? keyBox.closest('label') : null;

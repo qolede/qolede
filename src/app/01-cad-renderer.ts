@@ -2,7 +2,7 @@ import type { HatchPatLine } from '../cad-engine/00-model';   // 【追加 0.706
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import type { RasterImg } from './39-sxf-raster';
-import { ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { JwwColor, ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
@@ -1007,6 +1007,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   CadColor が ACI 番号を保持するようになったため、
   //   「色が白なら ByLayer」というヒューリスティックは不要。
   // entityColor / layerColor はいずれも CadColor。
+  // 【追加 0.758】図形の描く色。JWW の図形は、設定で jw_cad の画面の色 (jwwMode 'screen') を選んだときだけ jwwScreenColor で描く。
+  // ソリッドの任意色 (色番号 10 の RGB) は図面が指定した塗りの色なので、背景に合わせた補正をかけない
+  // (補正すると白抜きのソリッドが白い地で黒い四角になる。0.701 のレビュー「JWW ソリッド色反転」)
+  static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {
+    const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
+    if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();
+    return CadRenderer.resolveColor(jwwScreen ? pr.jwwScreenColor : pr.color, layerColor, theme);
+  }
+  // -------------------------------------------------------------------------------------------------
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
     const ec = CadColor.of(entityColor);
     const color = (ec.isByLayer() && layerColor) ? CadColor.of(layerColor) : ec;
@@ -1258,7 +1267,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // サムネイルかどうかに関わらず常に適用する（以前はサムネイルのみだった）
     // 【変更 0.115】色の解決もテーマに従う。背景を黒にしたのに
     // 「白地向けの色」で描くと、白い線が黒地に沈んで見えなくなる。
-    const color = CadRenderer.resolveColor(ent.properties().color, layerColor, this.theme);
+    // 【追加 0.758】JWW の図形は、設定で jw_cad の画面の色を選んだときだけその色 (jwwScreenColor) で描く
+    const color = CadRenderer.entityColor(ent.properties(), layerColor, this.theme, JwwColor.current);
     // 線幅（LineWeight）の解決とスケール適用。
     // 【重大バグ修正】線幅はエンティティのジオメトリとは別の名前参照値であり、
     // 用紙合成によるジオメトリの縮小(compositionScale)を受けないため、

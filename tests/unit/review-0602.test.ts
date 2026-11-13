@@ -66,7 +66,8 @@ describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
   test('線色は WORD で読む (上位バイトを線種にしない)。線色 100 以上は拡張線色', () => {
     const e = JwwReader.parseCDataSen(rd([line(0, 0, 10, 0, 1, 0x0105)]), 700);
     expect(e.properties().lineTypeName).toBe('');
-    expect(e.properties().penNumber).toBe(0x0105 - 100);
+    // 【変更 0.758】penNumber はファイルの線色番号のまま (ソリッドの任意色 10 の判定に使う。拡張線色 110 を 10 と取り違えない。0.720 のレビュー)
+    expect(e.properties().penNumber).toBe(0x0105);
     expect(JwwReader.parseCDataSen(rd([line(0, 0, 10, 0, 1, 8)]), 700).properties().penNumber).toBe(8);
   });
   test('線種の BYTE が 100 の点は印つき。文字の BYTE (基点の位置) は線種にしない', () => {

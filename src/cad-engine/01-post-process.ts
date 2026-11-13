@@ -370,6 +370,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       np.penNumber = p.penNumber;
       if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
       if (p.rasterColor) np.rasterColor = p.rasterColor;   // 【追加 0.576】
+      if (p.jwwScreenColor) np.jwwScreenColor = p.jwwScreenColor;   // 【追加 0.758】
       return np;
     };
     // 【追加 0.706】縦横の尺度が違う (非一様) ときの線形の部分 (ブロックの座標の差 → 置く先の差)

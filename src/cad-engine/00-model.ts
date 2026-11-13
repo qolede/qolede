@@ -477,6 +477,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   declare color: CadColor;
   declare lineTypeName: string;
   declare lineWeightMm: number;
+  declare jwwScreenColor?: CadColor;   // 【追加 0.758】JWW の jw_cad の画面の色 (設定で選んだときだけ使う。color は印刷向けの色)
   declare rasterColor?: CadColor;   // 【追加 0.576】青くする前の色。モノクロのラスタはこの色で描く
   declare rasterIdx?: number;   // 【追加 0.575】SXF のラスタの存在範囲を示す折線のとき、CadDocument._sxfRasters の番号
   // Line weight value meaning "use layer's line weight".

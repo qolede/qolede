@@ -2,16 +2,21 @@ import { FormatError, UserError } from '../common/errors';   // 【追加 0.567�
 import { JWW_BLOCK_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
+import { SxfConstants } from './02-sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
 // =================================================================================================
 /**
  * Low-level binary reader for JWW (Jw_cad) files.
  * JWW uses little-endian byte order and MFC CArchive serialization.
  * Strings are encoded in Shift_JIS (with UTF-8 fallback validation).
  */
+/** 【追加 0.758】JWW の見出しにある色の表 (#rrggbb)。screen は画面表示色 0〜9、ext は SXF の拡張線色 0〜256 (Ver4.20 以降)。
+ *  width100 は「線幅を 1/100mm 単位とする」の設定 (線描画の最大幅が負の値)。このとき図形ごとの線幅は 1/100 mm */
+export interface JwwColors { screen: string[]; ext: string[] | null; width100?: boolean; }
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare view: DataView<any>;
   declare pos: number;
+  declare colors?: JwwColors | null;   // 【追加 0.758】見出しの色の表 (読めなければ null。図形の色を決めるときに使う)
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer) {
     this.view = new DataView(buffer);
@@ -191,6 +196,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     const reader = new JwwBinaryReader(buffer);
+    reader.colors = JwwReader.readHeaderColors(buffer);   // 【追加 0.758】
     const magic = String.fromCharCode(...reader.readBytes(8));
     if (magic !== 'JwwData.') throw new FormatError("Not a JWW file");
     const version = reader.readDword();
@@ -379,7 +385,70 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return t;
   }
   // -------------------------------------------------------------------------------------------------
-  static readCDataBase(reader: JwwBinaryReader, version: number) {
+  // 【追加 0.758】線色 0〜9 の既定の描き方 (印刷向け。白い地で読みやすい) と、jw_cad の画面表示色の既定値 (見出しが読めない図面に使う。
+  // 見本の .jww は版 2.30〜7.00 のすべてがこの値)。0 は背景色
+  static JWW_PRINT_COLORS = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
+  static JWW_SCREEN_COLORS = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.758】見出しの色の表を読む。jwdatafmt.txt の見出しの並びのとおり先頭から順に読み、
+   * 画面表示色 (色番号 0〜9) と、Ver4.20 以降は SXF 対応拡張線色の画面表示色 (0〜256) を取る。
+   * 図形の読み (途中を飛ばして図形の始まりを探す) とは別の読み手で読むので、ここが失敗しても図形は今までどおり読める。
+   * 色の値 (COLORREF = 0x00BBGGRR) が色として有り得ない、または途中で切れたときは null (既定の色を使う)。
+   */
+  static readHeaderColors(buffer: ArrayBuffer): JwwColors | null {
+    try {
+      const r = new JwwBinaryReader(buffer);
+      r.setPosition(8);
+      const ver = r.readDword();
+      r.readCString();                                  // ファイルメモ
+      r.readDword(); r.readDword();                     // 図面サイズ、書込レイヤグループ
+      r.setPosition(r.position() + 16 * 148);           // レイヤグループ・レイヤ状態
+      for (let i = 0; i < 14 + 5 + 1; i++) r.readDword();   // ダミー 14、寸法関係の設定 5、ダミー 1
+      const width100 = r.readDword() < 0;              // 線描画の最大幅 (負の値は「線幅を 1/100mm 単位とする」)
+      r.readDouble(); r.readDouble(); r.readDouble();   // プリンタ出力範囲の原点、倍率
+      r.readDword(); r.readDword();                     // プリンタ 90° 回転など、目盛設定モード
+      for (let i = 0; i < 5; i++) r.readDouble();       // 目盛の最小間隔・間隔 X Y・基準点 X Y
+      for (let i = 0; i < 16 * 16 + 16; i++) r.readCString();   // レイヤ名、レイヤグループ名
+      r.readDouble(); r.readDouble(); r.readDword(); r.readDouble();   // 日影計算の条件
+      if (ver >= 300) { r.readDouble(); r.readDouble(); }   // 天空図の条件
+      r.readDword();                                    // 2.5D の計算単位
+      for (let i = 0; i < 6; i++) r.readDouble();       // 保存時の画面倍率と原点、範囲記憶倍率と基準点
+      if (ver >= 300) for (let n = 0; n < 8; n++) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }
+      else for (let n = 0; n < 4; n++) { r.readDouble(); r.readDouble(); r.readDouble(); }   // マークジャンプ
+      if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }   // 文字の描画状態
+      for (let i = 0; i < 11; i++) r.readDouble();      // 複線間隔 10、両側複線の留線出
+      const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join('');
+      const ok = (c: number) => c >>> 0 <= 0xFFFFFF;
+      const screen: string[] = [];
+      for (let n = 0; n <= 9; n++) {
+        const c = r.readDword(); r.readDword();         // 画面表示色、線幅
+        if (!ok(c)) return null;
+        screen.push(hex(c));
+      }
+      let ext: string[] | null = null;
+      if (ver >= 420) {
+        // プリンタ出力色 0〜9、線種 2〜9、ランダム線 11〜15、倍長線種 16〜19、実点の描画〜表示のみレイヤの指定 11 個
+        for (let n = 0; n <= 9; n++) { r.readDword(); r.readDword(); r.readDouble(); }
+        for (let i = 0; i < 8 * 4 + 5 * 5 + 4 * 4 + 11; i++) r.readDword();
+        for (let i = 0; i < 5; i++) r.readDword();      // 作図時間、2.5D の視点の設定と水平角 (Ver2.23 以降)
+        for (let i = 0; i < 5 + 4; i++) r.readDouble();   // 2.5D の視点 (Ver2.23 以降)、長さ・矩形・半径の最終値 (Ver2.25 以降)
+        r.readDword(); r.readDword();                   // ソリッドの任意色 (Ver2.30 以降)
+        ext = [];
+        for (let n = 0; n <= 256; n++) {
+          const c = r.readDword(); r.readDword();       // SXF 対応拡張線色の画面表示色、線幅
+          if (!ok(c)) { ext = null; break; }
+          ext.push(hex(c));
+        }
+      }
+      return { screen, ext, width100 };
+    } catch (e) {
+      ParseWarn.skip("JwwReader.readHeaderColors", e);
+      return null;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static readCDataBase(reader: JwwBinaryReader, version: number, isText = false) {
     const groupNum = reader.readDword();   // 曲線属性番号
     // 【修正 0.604】jwdatafmt.txt の CData::Serialize のとおり BYTE 線種・WORD 線色 で読む (コードレビュー_0602 の R1)。
     // 0.603 までは「属性・色・線種」の 3 バイトと読み、線種は線色の上位バイト (いつも 0) になって、破線もすべて実線で描いていた。
@@ -393,14 +462,28 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       layerGroupNum = reader.readWord(),
       flags = reader.readWord();
     const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
-    const lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
+    let lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
+    // 【追加 0.758】図形ごとの線幅 (線色幅 WORD)。見出しが「線幅を 1/100mm 単位とする」の図面で 0 でないときだけ、値 ÷ 100 mm を使う
+    // (0 は線色ごとの幅)。1/100mm 単位でない図面での値の意味は仕様から読み取れないので使わない。文字ではこの WORD は寸法値設定の印
+    if (!isText && width > 0 && reader.colors && reader.colors.width100) lwMm = width / 100;
     const lineType = Object.prototype.hasOwnProperty.call(JwwReader.JWW_LT_NAMES, lineStyle) ? JwwReader.JWW_LT_NAMES[lineStyle] : "";
-    const colors = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
-    const color = colors[pen] || "#000000";
+    // 【変更 0.758】線色 0〜9 は今までどおり印刷向けの色 (1〜7 は黒、8 は灰、9 は薄灰) にし、jw_cad の画面の色を jwwScreenColor に持つ
+    // (設定で切り替える)。線色 100 以上の SXF の拡張線色は、見出しの拡張線色の表 (無ければ SXF の標準 16 色) から引く。
+    // 0.670 までは番号から 100 を引いて 0〜9 の表に当てていたので、SXF の赤も黒になり、白 (8) と牡丹 (9) は灰になっていた。
+    let color: string;
+    let screen: string | null = null;
+    if (colorNum >= 100) {
+      const ext = reader.colors && reader.colors.ext;
+      color = (ext && ext[pen]) || SxfConstants.colorByIndex(pen);
+    } else {
+      color = JwwReader.JWW_PRINT_COLORS[pen] || "#000000";
+      screen = ((reader.colors && reader.colors.screen) || JwwReader.JWW_SCREEN_COLORS)[pen] || null;
+    }
     // jw_cad にも ByLayer は無いので明示色として保持する
     const props = EntityProperties.of(`G${layerGroupNum}-L${layerNum}`, CadColor.fromHex(color, CadColor.RGB), lineType, lwMm);
+    if (screen && screen !== color) props.jwwScreenColor = CadColor.fromHex(screen, CadColor.RGB);
     props.penAttr = penAttr;
-    props.penNumber = pen;
+    props.penNumber = colorNum;   // 【変更 0.758】ファイルの線色番号のまま (ソリッドの任意色 10 の判定に使う。拡張線色 110 を 10 と取り違えない)
     return props;
   }
   // -------------------------------------------------------------------------------------------------
@@ -448,7 +531,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static parseCDataMoji(reader: JwwBinaryReader, version: number) {
-    const p = JwwReader.readCDataBase(reader, version);
+    const p = JwwReader.readCDataBase(reader, version, true);
     p.lineTypeName = '';   // 【追加 0.604】文字の線種の BYTE は基点の位置 (線種ではない)
     const sx = reader.readDouble(),
       sy = reader.readDouble(),
@@ -601,7 +684,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // mathacadは pen==10 のRGB(DWORD)を読み捨てるだけで独自色には使わない。
     // 独自色を適用すると他箇所と色表現(hex文字列)が食い違い、白黒補正等が効かなくなる。
     if (p.penNumber === 10) {
-      reader.readDword();
+      // 【変更 0.758】任意色の RGB (COLORREF)。既定の描き方では今までどおり使わず、jw_cad の画面の色にしたときに使う
+      const c = reader.readDword();
+      if (c >>> 0 <= 0xFFFFFF) p.jwwScreenColor = CadColor.fromHex('#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join(''), CadColor.RGB);
     }
     // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
     // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。

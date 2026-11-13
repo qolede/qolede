@@ -60,6 +60,10 @@ try {
       continue;
     }
     await page.exposeFunction('__qdRead', (i) => data[i].toString('base64'));
+    // 【追加 0.758】設定を変えた場面を撮る: QD_LOCALSTORAGE='{"edeliv-viewer-jww-color":"screen"}' のように、開く前に localStorage へ入れる
+    if (process.env.QD_LOCALSTORAGE) {
+      await page.addInitScript((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); }, JSON.parse(process.env.QD_LOCALSTORAGE));
+    }
     await page.addInitScript((names) => {
       window.showDirectoryPicker = async () => ({
         kind: 'directory', name: 'REGRESS',
