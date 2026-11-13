@@ -60,6 +60,48 @@ export const TreeAuth = {
       if (l) l.push(fd.id); else TreeAuth.idsOf.set(fd.file, [fd.id]);
     });
     if (TreeAuth.mode === 'auto') TreeAuth.scan(g, AppState.datasetGeneration);
+    TreeAuth.updateSummary();   // 【追加 0.683】
+  },
+  // -----------------------------------------------------------------------------------------------
+  // 【追加 0.683】下の状態表示の件数 (改良案 U9)。調べ終わった写真 (PhotoAuth.cache) だけを数える。
+  // ここから写真を調べることはしない (数えるために読むと、CD やネットワークのフォルダで重い)。
+  // 押すと NG・一部未照合だけの一覧を開く (23-start が AuthList.openNg を繋ぐ)
+  _sumFrame: 0,
+  summary() {
+    const s = { total: 0, checked: 0, ng: 0, part: 0 };
+    // 対象外 (J-COMSIA 方式の値が無い普通の写真) は数に入れない (分母からも外す)
+    for (const file of TreeAuth.idsOf.keys()) {
+      const r = PhotoAuth.cache.get(file);
+      if (r && r.status === 'none') continue;
+      s.total++;
+      if (!r) continue;
+      s.checked++;
+      if (/^ng/.test(r.status)) s.ng++;
+      else if (r.status === 'partial') s.part++;
+    }
+    return s;
+  },
+  updateSummary() {
+    if (TreeAuth._sumFrame) return;
+    TreeAuth._sumFrame = requestAnimationFrame(() => {
+      TreeAuth._sumFrame = 0;
+      const el = document.getElementById('sb-auth');
+      if (!el) return;
+      const s = TreeAuth.summary();
+      el.hidden = !s.checked;
+      if (!s.checked) return;
+      // 色だけに頼らないよう、記号と「NG」の字を出す (NG は赤地、一部未照合だけなら黄地。ツリーの印と同じ)
+      el.classList.toggle('sb-auth-bad', s.ng > 0);
+      el.classList.toggle('sb-auth-part', !s.ng && s.part > 0);
+      const parts = [];
+      if (s.ng) parts.push('NG ' + s.ng);
+      if (s.part) parts.push('一部未照合 ' + s.part);
+      const head = parts.length ? '⚠ 信憑性 ' + parts.join('・') : '✓ 信憑性 NG なし';
+      const t = head + ' (調べた ' + s.checked + ' / ' + s.total + ' 枚)';
+      if (el.textContent !== t) el.textContent = t;
+      el.title = '開いた写真と、信憑性確認・改ざん検知の一覧で調べた写真だけを数えています (まだ調べていない写真 ' + (s.total - s.checked) +
+        ' 枚は数に入りません。J-COMSIA 方式の値が無い対象外の写真は、調べた後は数から外します)。押すと NG・一部未照合だけの一覧を開きます (一覧を開くと、まだの写真も調べます)';
+    });
   },
   alive(g: number, ds: number) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },
   idle() {
@@ -116,6 +158,7 @@ export const TreeAuth = {
     return '';
   },
   onResult(file: Blob, r: AuthResult) {
+    TreeAuth.updateSummary();   // 【追加 0.683】
     const ids = TreeAuth.idsOf.get(file);
     if (!ids || !TreeView.rootEl) return;
     const touched = new Set<string>();

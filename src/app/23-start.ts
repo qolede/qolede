@@ -401,7 +401,13 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
   showPreview(i, { force: true, pdfAttempt: PdfDisplay.attempt, pdfMode: 'pdfjs' });
 });
 AuthList.init();
-TouchUI.authAvailable = () => AuthList.hasTargets();   // 【追加 0.548】
+TouchUI.authAvailable = () => AuthList.hasTargets();
+// 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
+{
+  const sa = pageEl('sb-auth');
+  sa.addEventListener('click', () => AuthList.openNg());
+  sa.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+}   // 【追加 0.548】
 
 // ---- 17-image-gallery.js から ------------------------------------------------------------------------
 window.resetImageTransform = () => ImageView.reset();

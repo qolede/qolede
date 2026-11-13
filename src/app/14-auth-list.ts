@@ -23,6 +23,13 @@ export const AuthList = {
   el: null as HTMLElement | null, rows: [] as AuthRow[], running: 0, ngOnly: false,
   PARALLEL: 4,   // 【追加 0.393】同時に調べる枚数
   isOpen() { return !!AuthList.el && AuthList.el.style.display === 'flex'; },
+  // 【追加 0.683】下の状態表示の件数から: NG・一部未照合だけに絞って開く
+  openNg() {
+    AuthList.ngOnly = true;
+    const c = document.getElementById('auth-ngonly') as HTMLInputElement | null;
+    if (c) c.checked = true;
+    if (AuthList.isOpen()) AuthList.render(); else AuthList.show();
+  },
   toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
   backFocus: null as HTMLElement | null,
   hide() {

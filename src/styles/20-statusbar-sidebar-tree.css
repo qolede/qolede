@@ -45,6 +45,43 @@
         flex: 0 0 auto;
       }
 
+      /* 【追加 0.683】信憑性確認の件数。押せるが、ステータスバーの文字と同じ見た目にする */
+      #sb-auth {
+        flex: 0 0 auto;
+        font: inherit;
+        color: inherit;
+        line-height: inherit;
+        background: none;
+        border: 0;
+        border-radius: 4px;
+        padding: 0 6px;
+        margin: 0;
+        cursor: pointer;
+      }
+
+      /* 枠を足すと状態表示の高さが変わるので、印は外側の線 (outline) にする */
+      #sb-auth:hover,
+      #sb-auth:focus-visible {
+        outline: 1px solid currentColor;
+        outline-offset: -1px;
+      }
+
+      #sb-auth.sb-auth-bad {
+        color: #fff;
+        background: #c62828;
+        font-weight: bold;
+      }
+
+      #sb-auth.sb-auth-part {
+        color: #3e2723;
+        background: #ffd54f;
+        font-weight: bold;
+      }
+
+      #sb-auth[hidden] {
+        display: none;
+      }
+
       .sb-sep {
         opacity: 0.45;
         padding: 0 2px;
