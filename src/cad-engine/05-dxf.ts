@@ -112,7 +112,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         const rawValue = at <= text.length ? nextLine() : undefined;
         if (!codeStr) continue;
         const code = parseInt(codeStr);
-        const value = rawValue !== undefined ? rawValue.trim() : '';
+        // 【変更 0.698】文字の値 (1・3) は前後の空白を残す。MTEXT は 3 と 1 をつないで 1 つの文にするので、0.680 までは区切りの位置の空白が消えて語がくっついた (0.653 のレビューの X51)
+        const value = rawValue === undefined ? '' : (code === 1 || code === 3) ? rawValue : rawValue.trim();
         codes.push({
           code,
           value
@@ -255,20 +256,21 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       plot = true,
       lt = "",
       lw = -1,
-      frozen = false;   // 【追加 0.209】凍結した画層 (70 の 1 ビット目) は描かない (DWG と同じ)
+      frozen = false,   // 【追加 0.209】凍結した画層 (70 の 1 ビット目) は描かない (DWG と同じ)
+      tc = -1;   // 【追加 0.698】画層の実 RGB (420)。0.680 までは読まず、62 の色番号の色で描いていた (0.653 のレビューの X52)
     // 【修正 0.209】370 は 1/100 mm (DWG の番号ではない)。0.208 は DWG の表で引いていたので 0.13 mm が 0.6 mm になっていた
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "TABLE") {
         if (i + 1 < codes.length && codes[i + 1].value.trim() === "LAYER") inTable = true;
       } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
-        if (inTable && inEntry && name) layers[name] = new CadLayer(name, CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+        if (inTable && inEntry && name) layers[name] = new CadLayer(name, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
         inTable = false;
         inEntry = false;
         name = null;
       } else if (inTable) {
         if (gc.code === 0 && gc.value.trim() === "LAYER") {
-          if (inEntry && name) layers[name] = new CadLayer(name, CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+          if (inEntry && name) layers[name] = new CadLayer(name, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
           inEntry = true;
           name = null;
           color = 7;
@@ -277,6 +279,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           lt = "";
           lw = -1;
           frozen = false;
+          tc = -1;
         } else if (inEntry) {
           if (gc.code === 2) name = gc.value.trim();
           else if (gc.code === 70) frozen = (parseInt(gc.value) & 1) === 1;
@@ -284,7 +287,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           else if (gc.code === 62) {
             color = parseInt(gc.value);
             visible = color >= 0;
-          } else if (gc.code === 290) plot = parseInt(gc.value) !== 0;
+          } else if (gc.code === 420) tc = parseInt(gc.value);   // 【追加 0.698】X52
+          else if (gc.code === 290) plot = parseInt(gc.value) !== 0;
           else if (gc.code === 370) lw = parseInt(gc.value);
         }
       }
@@ -678,6 +682,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static handleEntity(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
+    // 【追加 0.698】60 が 1 の図形は「表示しない」(DXF の共通の群コード)。0.680 までは見ずに描いていた (0.653 のレビューの X53)
+    for (const gc of codes) if (gc.code === 60 && parseInt(gc.value) === 1) return null;
     const e = this.handleEntity0(type, codes);
     if (e && !Array.isArray(e)) this.flipByCodes(e, codes);
     return e;
