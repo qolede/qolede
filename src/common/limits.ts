@@ -126,6 +126,7 @@ export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
 export const LAZ_FILE_BYTES = 1_500_000_000;         // 展開して読む LAZ の大きさ
 export const LAS_BLOCK_BYTES = 1_000_000_000;        // COPC・LAZ の点のレコードを置く大きさ (点数 × レコード長)
+export const LAS_HEAD_BYTES = 16 * MB;                 // 【追加 0.689】LAS・LAZ の見出しと VLR を読む大きさ (点のデータの先頭まで)
 export const LAS_COLOR_PROBE_POINTS = 20000;         // 色の枠を見分けるために先に見る点の数
 export const COPC_HIERARCHY_PAGES = 100000;          // COPC の階層のページの数
 export const PCD_UNPACKED_BYTES = 1_000_000_000;     // 圧縮した PCD を展開した大きさ

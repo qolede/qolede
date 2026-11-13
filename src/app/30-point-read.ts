@@ -13,7 +13,7 @@ import { chunkedRead, readerContext, streamText } from '../common/reader-context
 import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
-import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
+import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
 import { lazGlueModule } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import lazGlue from '../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
@@ -218,7 +218,21 @@ function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
 }
 class ColShift implements Sink {      // 16 ビットの色を 8 ビットにする窓
   constructor(private s: Sink, public shift: number) {}
-  add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) { this.s.add(x, y, z, r >> this.shift, g >> this.shift, b >> this.shift, i, c); }
+  // 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
+  // 0.680 までは 8 ビットの枠へそのまま入れて下の 8 ビットに丸まり、32768 が 0 になった (0.653 のレビューの X15。LAS の決まりでは色は 16 ビット)
+  private f(v: number) { return this.shift ? v >> this.shift : v > 255 ? v >> 8 : v; }
+  add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) { this.s.add(x, y, z, this.f(r), this.f(g), this.f(b), i, c); }
+}
+// 【追加 0.689】見出しと VLR を、点のデータの先頭まで読む (上限 LAS_HEAD_BYTES)。0.680 までは先頭の約 64 KB だけを読み、
+// それより後ろの VLR にある座標系を見落とした (0.653 のレビューの X16)
+async function lasHeadOf(file: File): Promise<{ head: ArrayBuffer; h: LasHeader }> {
+  let head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
+  let h = lasHeader(head, file.size);
+  if (h.dataOff > head.byteLength && h.dataOff <= Math.min(file.size, LAS_HEAD_BYTES)) {
+    head = await file.slice(0, h.dataOff).arrayBuffer();
+    h = lasHeader(head, file.size);
+  }
+  return { head, h };
 }
 function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
   const x = dv.getInt32(o, true) * h.sc[0] + h.off[0], y = dv.getInt32(o + 4, true) * h.sc[1] + h.off[1], z = dv.getInt32(o + 8, true) * h.sc[2] + h.off[2];
@@ -230,8 +244,7 @@ function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
 }
 
 async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
-  const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
-  const h = lasHeader(head, file.size);
+  const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.count) throw new FormatError('点がありません');
   const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * LAS_COLOR_PROBE_POINTS)).arrayBuffer();
   const shift = colScaleOf(first, h);
@@ -348,8 +361,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
 }
 export const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
 async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
-  const head = await file.slice(0, Math.min(file.size, 64 * 1024 + 375)).arrayBuffer();
-  const h = lasHeader(head, file.size);
+  const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
   const copc = h.vlrs.find(v => v.user === 'copc' && v.id === 1 && v.len >= 56);
   if (copc) return readCopc(file, h, head, copc, o);
@@ -502,11 +514,12 @@ const PLY_TYPES: Record<string, [number, string]> = {
 async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
   const txt = new TextDecoder('latin1').decode(head);
-  const e = txt.indexOf('end_header');
-  if (!txt.startsWith('ply') || e < 0) throw new FormatError('PLY ファイルではありません');
-  let bodyAt = e + 'end_header'.length;
-  if (txt[bodyAt] === '\r') bodyAt++;
-  if (txt[bodyAt] === '\n') bodyAt++;
+  // 【変更 0.689】見出しの終わりは、行全体が end_header の行だけにする。0.680 までは文字の並びを探し、
+  // コメントの中の end_header で見出しを終えて読めなかった (0.653 のレビューの X50)
+  const em = /(^|\n)end_header[ \t]*(\r?\n|$)/.exec(txt);
+  const e = em ? em.index + em[1].length : -1;
+  if (!txt.startsWith('ply') || !em) throw new FormatError('PLY ファイルではありません');
+  const bodyAt = em.index + em[0].length;
   const lines = txt.slice(0, e).split(/\r?\n/);
   let fmt = 'ascii';
   const elems: { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] }[] = [];
@@ -530,17 +543,22 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const hasCol = ir >= 0 && ig >= 0 && ib >= 0;
   const sp = new Sampler(o.cap, v.n, hasCol, ii >= 0, false);
   const k = sp.step;
-  const colMaxType = hasCol ? v.props[ir].type : 'uchar';
-  const shift = (colMaxType === 'ushort' || colMaxType === 'uint16') ? 8 : 0;
-  const sink = new ColShift(sp, shift);
-  const fcol = hasCol && (colMaxType === 'float' || colMaxType === 'float32' || colMaxType === 'double');
+  // 【変更 0.689】色は成分ごとに、その成分の型で 0〜255 にする。0.680 までは赤の型で緑・青も変換し、型の違う成分の色が変わった
+  // (0.680 のレビューの PLY 色の型)。float64 も浮動小数点として扱う (double と同じ型。0.653 のレビューの X17)
+  const toByte = (q: number): ((n: number) => number) => {
+    const t = q >= 0 ? v.props[q].type : 'uchar';
+    if (t === 'float' || t === 'float32' || t === 'double' || t === 'float64') return n => Math.round(n * 255);
+    if (t === 'ushort' || t === 'uint16') return n => n >> 8;
+    return n => n;
+  };
+  const cr = toByte(ir), cg = toByte(ig), cb = toByte(ib);
+  const sink = sp;
   if (fmt === 'ascii') {
     let row = 0;
     const plyLine = (line: string) => {
       if (row % k === 0) {
         const t = line.trim().split(/\s+/);
-        const cv = (q: number) => fcol ? Math.round(Number(t[q]) * 255) : Number(t[q]);
-        sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
+        sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cr(Number(t[ir])) : 0, hasCol ? cg(Number(t[ig])) : 0, hasCol ? cb(Number(t[ib])) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
       }
       row++;
     };
@@ -571,8 +589,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     for (let j = 0; j < m; j++) {
       if ((i + j) % k !== 0) continue;
       const q = j * rec;
-      const cv = (c: number) => fcol ? Math.round(get(dv, q, c) * 255) : get(dv, q, c);
-      sink.add(get(dv, q, ix), get(dv, q, iy), get(dv, q, iz), hasCol ? cv(ir) : 0, hasCol ? cv(ig) : 0, hasCol ? cv(ib) : 0, ii >= 0 ? get(dv, q, ii) : 0, 0);
+      sink.add(get(dv, q, ix), get(dv, q, iy), get(dv, q, iz), hasCol ? cr(get(dv, q, ir)) : 0, hasCol ? cg(get(dv, q, ig)) : 0, hasCol ? cb(get(dv, q, ib)) : 0, ii >= 0 ? get(dv, q, ii) : 0, 0);
     }
   });
   if (!whole) return null;
@@ -930,7 +947,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const withCol = has('colorRed') && has('colorGreen') && has('colorBlue');
   const sp = new Sampler(o.cap, total, withCol, has('intensity'), false);
   const k = sp.step;
-  let idx = 0;
+  let idx = 0, invalid = 0;
   const notes: string[] = [];
   for (let si = 0; si < scans.length; si++) {
     const sc = scans[si];
@@ -942,6 +959,9 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     const at = (n: string) => streams.findIndex(s => s.f.name === n);
     const ix = at(cart ? 'cartesianX' : 'sphericalRange'), iy = at(cart ? 'cartesianY' : 'sphericalAzimuth'), iz = at(cart ? 'cartesianZ' : 'sphericalElevation');
     const ir = at('colorRed'), ig = at('colorGreen'), ib = at('colorBlue'), ii = at('intensity');
+    // 【追加 0.689】座標の無効の印 (E57 の決まり: 0 が有効。直交座標なら 1 は向きだけ、2 は無効)。0 でない点は描かず数を知らせる。
+    // 0.680 までは見ずに、無効な点も実在する点として描き、範囲にも入れていた (0.653 のレビューの X28)
+    const iinv = at(cart ? 'cartesianInvalidState' : 'sphericalInvalidState');
     // 色の最大 (Integer の maximum。255 なら 8 ビット、65535 なら 16 ビット)
     const cmax = (j: number) => (j >= 0 && streams[j].f.kind === 'int' && streams[j].f.max > 0 ? streams[j].f.max + streams[j].f.min : 255);
     const hdr = new DataView((await e57Read(file, e57Logical(sc.fileOffset), 32)).buffer);   // 見出し 32 バイト: 種類・全体の長さ・データの先頭・索引の先頭
@@ -955,6 +975,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
         idx++;
         emitted++;
         if (!take) continue;
+        if (iinv >= 0 && streams[iinv].value(streams[iinv].vals[r]) !== 0) { invalid++; continue; }
         const a = streams[ix].value(streams[ix].vals[r]), b = streams[iy].value(streams[iy].vals[r]), c = streams[iz].value(streams[iz].vals[r]);
         let x = a, y = b, z = c;
         if (!cart) { const ce = Math.cos(c); x = a * ce * Math.cos(b); y = a * ce * Math.sin(b); z = a * Math.sin(c); }
@@ -1002,6 +1023,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     }
     if (emitted < sc.count) throw new FormatError('E57 の点の列が途中で終わっています (' + emitted.toLocaleString() + ' / ' + sc.count.toLocaleString() + ' 点)');
   }
+  if (invalid) notes.push('無効の印の付いた座標 ' + invalid.toLocaleString() + ' 点は描いていません');   // 【追加 0.689】X28
   return sp.finish(total, 'E57 (走査 ' + scans.length + ')', notes);
 }
 
