@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { CSV_CELLS, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
@@ -214,7 +214,8 @@ const TextView_ = {
     TextView.ext = ext;
     // 【追加 0.476】地図にできるか (.json は中身の頭が GeoJSON らしいときだけ)
     // 【変更 0.575】.xml は中身が GML なら。根の要素の属性が長いことがあるので頭の 64 KB を見る
-    TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, ext === 'xml' ? 65536 : 4096)));
+    // 【変更 0.691】.json は 4 MB までを渡し、JSON として読めれば一番外の type で見分ける (0.680 のレビューの GeoJSON 形式判定)
+    TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, ext === 'xml' ? 65536 : ext === 'json' ? GEOJSON_SNIFF_BYTES : 4096)));
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
     TextView.mode = TextView.isIfc ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';

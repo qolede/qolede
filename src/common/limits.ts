@@ -146,7 +146,8 @@ export const PDF_3D_SCAN_BYTES = 4 * MB;             // 【追加 0.575】3D PDF
 export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面の中のラスタ 1 枚を持つ長辺の上限 (画素)
 export const SXF_RASTER_FILE_BYTES = 200 * MB;       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ
 export const SXF_RASTER_TOTAL_BYTES = 256 * MB;      // 【追加 0.576】1 つの図面で持つラスタの合計 (縮めた後の画素)
-export const POINT_MAP_POINTS = 300000;              // 地図に重ねる点の数
+export const POINT_MAP_POINTS = 300000;
+export const GEOJSON_SNIFF_BYTES = 4 * MB;           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 
 // ---- PDF ----
 export const PDFIUM_IDLE_BYTES = 128 * MB;           // 使っていないときに Worker を止める WASM のメモリの大きさ

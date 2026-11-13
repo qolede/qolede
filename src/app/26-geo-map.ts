@@ -19,12 +19,15 @@ type Geom =
   | { type: 'LineString'; coordinates: Pos[] }
   | { type: 'Polygon'; coordinates: Pos[][] }
   | { type: 'GeometryCollection'; geometries: Geom[] };
-interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null }
+// 【変更 0.691】style: KML の描き方 (塗り・輪郭・色)。無ければ決まった色で描く
+interface FeatStyle { fill?: boolean; stroke?: boolean; color?: string; fillColor?: string; opacity?: number; fillOpacity?: number; weight?: number }
+interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null; style?: FeatStyle }
 // plane: 平面直角座標があったとき。auto は座標系の名前から決めた系 (1 つに決まらなければ null)、need は系を選ばないと描けない図形があること
 interface Conv { features: Feat[]; notes: string[]; plane?: { auto: number | null; need: boolean; outside: number } }
 export interface PlaneOpts { zone?: number | null; swap?: boolean }
 
 const GEO_EXT = ['geojson', 'kml', 'gml'];
+const GEOJSON_TYPES = ['FeatureCollection', 'Feature', 'Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection'];   // 【追加 0.691】
 export const TILES = {
   std: { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', max: 18, label: '標準地図' },
   photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', max: 18, label: '写真' }
@@ -84,7 +87,12 @@ export const GeoMap = {
   // .json は中身の頭が GeoJSON らしいときだけ
   isGeo(ext: string, text?: string) {
     if (GEO_EXT.includes(ext)) return true;
-    if (ext === 'json' && text) return /"type"\s*:\s*"(FeatureCollection|Feature)"/.test(text.slice(0, 4096));
+    // 【変更 0.691】.json は JSON として読めれば一番外の type で見分ける (Feature・FeatureCollection・単独の図形)。読めなければ (大きくて途中まで) 文字で探す。
+    // 0.680 までは先頭 4 KB の中に type が無いと地図にできず、属性が長く type が後ろにある GeoJSON で「地図」が出なかった (0.680 のレビューの GeoJSON 形式判定)
+    if (ext === 'json' && text) {
+      try { const v = JSON.parse(text); return !!v && typeof v === 'object' && GEOJSON_TYPES.includes(v.type); } catch (e) { /* 途中まで: 文字で探す */ }
+      return /"type"\s*:\s*"(FeatureCollection|Feature)"/.test(text);
+    }
     if (ext === 'xml' && text) return GeoMap.looksGml(text);   // 【追加 0.575】
     return false;
   },
@@ -109,6 +117,8 @@ export const GeoMap = {
     if (v && v.type === 'FeatureCollection' && Array.isArray(v.features)) feats = v.features;
     else if (v && v.type === 'Feature') feats = [v];
     else if (v && typeof v.type === 'string' && v.coordinates) feats = [{ type: 'Feature', properties: {}, geometry: v }];
+    // 【追加 0.691】単独の GeometryCollection (RFC 7946 の 3.1.8) も地物にする。0.680 までは座標が無いとして空にしていた (0.653 のレビューの X32)
+    else if (v && v.type === 'GeometryCollection' && Array.isArray(v.geometries)) feats = [{ type: 'Feature', properties: {}, geometry: v }];
     return { features: feats.filter(f => f && typeof f === 'object'), notes };
   },
   xml(text: string) {
@@ -133,8 +143,64 @@ export const GeoMap = {
         default: return null;
       }
     };
+    // 【追加 0.691】表示の指定 (visibility): 地物か、その上のフォルダー・文書のどれかが 0 (false) なら描かない (OGC KML 2.2。0.680 のレビューの地図の可視性)
+    const hidden = (el: Element) => {
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const v = kidsByName(e, 'visibility')[0];
+        if (v && /^(0|false)$/i.test(textOf(v).trim())) return true;
+      }
+      return false;
+    };
+    // 【追加 0.691】描き方 (Style・styleUrl・StyleMap の normal) の PolyStyle の fill・outline と色。0.680 までは塗りなしの面も塗っていた (0.680 のレビューの KML ポリゴンの塗り)
+    const styles = new Map<string, Element>();
+    for (const st of byLocal(doc, 'Style')) { const id = st.getAttribute('id'); if (id) styles.set(id, st); }
+    const maps = new Map<string, string>();
+    for (const sm of byLocal(doc, 'StyleMap')) {
+      const id = sm.getAttribute('id');
+      const normal = kidsByName(sm, 'Pair').find(pr => textOf(kidsByName(pr, 'key')[0] || null).trim() === 'normal');
+      const u = normal ? textOf(kidsByName(normal, 'styleUrl')[0] || null).trim() : '';
+      if (id && u) maps.set(id, u);
+    }
+    const styleOf = (pm: Element): Element | null => {
+      const inline = kidsByName(pm, 'Style')[0];
+      if (inline) return inline;
+      let u = textOf(kidsByName(pm, 'styleUrl')[0] || null).trim();
+      for (let i = 0; i < 3 && u.startsWith('#'); i++) {
+        const id = u.slice(1);
+        if (styles.has(id)) return styles.get(id) || null;
+        u = maps.get(id) || '';
+      }
+      return null;
+    };
+    const kmlColor = (el: Element | undefined) => {   // aabbggrr
+      const t = el ? textOf(el).trim() : '';
+      if (!/^[0-9a-f]{8}$/i.test(t)) return null;
+      return { css: '#' + t.slice(6, 8) + t.slice(4, 6) + t.slice(2, 4), a: parseInt(t.slice(0, 2), 16) / 255 };
+    };
+    const featStyle = (pm: Element): FeatStyle | undefined => {
+      const st = styleOf(pm);
+      if (!st) return undefined;
+      const out: FeatStyle = {};
+      const ps = kidsByName(st, 'PolyStyle')[0], ls = kidsByName(st, 'LineStyle')[0];
+      if (ps) {
+        const f = kidsByName(ps, 'fill')[0], o = kidsByName(ps, 'outline')[0];
+        if (f) out.fill = !/^(0|false)$/i.test(textOf(f).trim());
+        if (o) out.stroke = !/^(0|false)$/i.test(textOf(o).trim());
+        const c = kmlColor(kidsByName(ps, 'color')[0]);
+        if (c) { out.fillColor = c.css; out.fillOpacity = c.a; }
+      }
+      if (ls) {
+        const c = kmlColor(kidsByName(ls, 'color')[0]);
+        if (c) { out.color = c.css; out.opacity = c.a; }
+        const w = Number(textOf(kidsByName(ls, 'width')[0] || null));
+        if (w > 0) out.weight = w;
+      }
+      return Object.keys(out).length ? out : undefined;
+    };
     const features: Feat[] = [];
+    let hiddenN = 0;
     for (const pm of byLocal(doc, 'Placemark')) {
+      if (hidden(pm)) { hiddenN++; continue; }
       const props: Record<string, unknown> = {};
       const nm = kidsByName(pm, 'name')[0], ds = kidsByName(pm, 'description')[0];
       if (nm) props['名前'] = textOf(nm);
@@ -142,9 +208,9 @@ export const GeoMap = {
       for (const d of byLocal(pm, 'Data')) props[d.getAttribute('name') || '?'] = textOf(firstDeep(d, 'value'));
       for (const d of byLocal(pm, 'SimpleData')) props[d.getAttribute('name') || '?'] = textOf(d);
       const g = Array.from(pm.children).map(geom).find(x => x);
-      features.push({ type: 'Feature', properties: props, geometry: g || null });
+      features.push({ type: 'Feature', properties: props, geometry: g || null, style: featStyle(pm) });
     }
-    return { features, notes: [] };
+    return { features, notes: hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString() + ' 件は描いていません'] : [] };
   },
   // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
   // 座標の順は座標系の名前で決める (EPSG:4326・6668 などは緯度・経度。名前の無いときは値の大きさで見る)
@@ -179,8 +245,20 @@ export const GeoMap = {
         if (raw.length % dim) uneven++;   // 【追加 0.652】数の個数が次元で割り切れない
         for (let i = 0; i + 1 < raw.length; i += dim) out.push([raw[i], raw[i + 1]]);
       };
-      if (posEls.length) for (const p of posEls) take(nums(p), dimOf(p, dimHint));   // pos は 1 点ずつ、それぞれの次元で
-      else if (self || list || coordEl) take(nums(self || list || coordEl), dimOf(src, dimHint));
+      // 【追加 0.691】coordinates は点の区切り (ts、既定は空白)・成分の区切り (cs、既定は ,)・小数点 (decimal) で読み、点ごとに先頭の 2 つを使う (GML の決まり)。
+      // 0.680 までは空白と , で全部をばらして 2 つずつ組み、高さ付きの点や区切りを変えた coordinates を別の点として読んでいた (0.680 のレビューの GML 座標の組)
+      const ce = self && localOf(self) === 'coordinates' ? self : (!self && !list && !posEls.length ? coordEl : null);
+      if (ce) {
+        const ts = ce.getAttribute('ts') || ' ', cs = ce.getAttribute('cs') || ',', dec = ce.getAttribute('decimal') || '.';
+        const tuples = /^\s+$/.test(ts) ? textOf(ce).trim().split(/\s+/) : textOf(ce).trim().split(ts).map(t => t.trim());
+        for (const tp of tuples) {
+          if (!tp) continue;
+          const c = tp.split(cs).map(x => Number(dec === '.' ? x.trim() : x.trim().split(dec).join('.')));
+          if (c.length >= 2) out.push([c[0], c[1]]); else uneven++;
+        }
+      }
+      else if (posEls.length) for (const p of posEls) take(nums(p), dimOf(p, dimHint));   // pos は 1 点ずつ、それぞれの次元で
+      else if (self || list) take(nums(self || list), dimOf(src, dimHint));
       // 座標系の名前が無くても、値が経緯度の範囲を明らかに超えていれば平面直角とみる (系は選んでもらう)
       const plane = pl0 || (!srs && out.some(a => Math.abs(a[0]) > 180 || Math.abs(a[1]) > 180) ? { zone: null, tokyo: false } : null);
       if (plane) {
@@ -206,10 +284,27 @@ export const GeoMap = {
     const geom = (g: Element): Geom | null => {
       switch (localOf(g)) {
         case 'Point': { const p = pts(g)[0]; return p ? { type: 'Point', coordinates: p } : null; }
-        case 'LineString': case 'Curve': case 'LinearRing': return { type: 'LineString', coordinates: pts(g) };
+        case 'LineString': case 'LinearRing': return { type: 'LineString', coordinates: pts(g) };
+        case 'Curve': {
+          // 【変更 0.691】Curve の segments の区間を順につなぐ (つなぎ目の同じ点は 1 つに)。0.680 までは最初の区間だけを描いていた (0.653 のレビューの X29)
+          const segs = byLocal(g, 'segments')[0];
+          const parts = segs ? Array.from(segs.children).map(sg => pts(sg)) : [pts(g)];
+          const line: Pos[] = [];
+          for (const ps of parts) for (const q of ps) { const last = line[line.length - 1]; if (!last || last[0] !== q[0] || last[1] !== q[1]) line.push(q); }
+          return { type: 'LineString', coordinates: line };
+        }
         case 'Polygon': case 'Surface': {
-          const rings = byLocal(g, 'LinearRing').map(r => pts(r));
-          return { type: 'Polygon', coordinates: rings.length ? rings : [pts(g)] };
+          // 【変更 0.691】外周 (exterior) を先に、内周 (interior) を後に並べる。Surface のパッチが 2 つ以上なら MultiPolygon にする。
+          // 0.680 までは全部の輪を 1 つの Polygon に並べ、2 つ目のパッチの外周を穴として描いていた (0.653 のレビューの X43)
+          const ringsOf = (pg: Element): Pos[][] => {
+            const ext = byLocal(pg, 'exterior').flatMap(e => byLocal(e, 'LinearRing')).map(r => pts(r));
+            const int = byLocal(pg, 'interior').flatMap(e => byLocal(e, 'LinearRing')).map(r => pts(r));
+            const any = ext.length ? ext.concat(int) : byLocal(pg, 'LinearRing').map(r => pts(r));
+            return any.length ? any : [pts(pg)];
+          };
+          const patches = localOf(g) === 'Surface' ? allIn(g).filter(e => ['PolygonPatch', 'Polygon', 'Triangle', 'Rectangle'].includes(localOf(e))) : [];
+          if (patches.length > 1) return ({ type: 'MultiPolygon', coordinates: patches.map(ringsOf) } as unknown as Geom);
+          return { type: 'Polygon', coordinates: ringsOf(patches[0] || g) };
         }
         default: {   // Multi…: 中の図形をまとめる
           const inPoly = (c: Element) => { for (let p = c.parentElement; p && p !== g; p = p.parentElement) if (['Polygon', 'Surface'].includes(localOf(p))) return true; return false; };
@@ -254,7 +349,8 @@ export const GeoMap = {
       if (g.type === 'Point') { if (okLonLat(g.coordinates)) return g; bad++; return null; }
       // 【変更 0.652】線・輪が配列でないもの (null など) も、その部分だけ数えて飛ばす (X05)
       const line = (x: unknown): Pos[] => { if (!Array.isArray(x)) { bad++; return []; } const p = x.filter(okLonLat); bad += x.length - p.length; return p; };
-      const rings = (x: unknown): Pos[][] => { if (!Array.isArray(x)) { bad++; return []; } return x.map(line).filter(r => r.length >= 3); };
+      // 【変更 0.691】外周 (先頭の輪) が描けなければ、その面は描かない (穴を外周にしない)。穴は描けるものだけ残す (0.680 のレビューの地図の外周)
+      const rings = (x: unknown): Pos[][] => { if (!Array.isArray(x)) { bad++; return []; } const r = x.map(line); return r.length && r[0].length >= 3 ? [r[0], ...r.slice(1).filter(h => h.length >= 3)] : []; };
       if (g.type === 'LineString') { const p = line(g.coordinates); return p.length ? { type: 'LineString', coordinates: p } : null; }
       if (g.type === 'Polygon') { const r = rings(g.coordinates); return r.length ? { type: 'Polygon', coordinates: r } : null; }
       // 【追加 0.652】GeoJSON の Multi… も同じに確かめてから Leaflet に渡す
@@ -355,7 +451,12 @@ export const GeoMap = {
     // 【修正 0.506】Leaflet が断る図形 (知らない種類・Multi… の座標の誤り) でも、作りかけの地図を残さず理由を出す
     let layer: L.GeoJSON;
     try { layer = L.geoJSON(feats as any, {
-      style: () => ({ color: '#e8590c', weight: 3, opacity: 0.9, fillOpacity: 0.25 }),
+      // 【変更 0.691】KML の描き方があれば使う (塗りなし・輪郭なし・色)
+      style: (f?: unknown) => {
+        const st: FeatStyle = (f && (f as { style?: FeatStyle }).style) || {};
+        return { color: st.color || '#e8590c', weight: st.weight || 3, opacity: st.opacity ?? 0.9, fillColor: st.fillColor || st.color || '#e8590c',
+          fill: st.fill !== false, stroke: st.stroke !== false, fillOpacity: st.fill === false ? 0 : st.fillOpacity ?? 0.25 };
+      },
       pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 7, color: '#7a2900', weight: 2, fillColor: '#ff7a1a', fillOpacity: 0.95 }),
       onEachFeature: (f, ly) => {
         const pr = (f && (f as any).properties) || {};

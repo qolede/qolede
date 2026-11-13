@@ -47,8 +47,9 @@ describe('X05 GeoJSON の壊れた座標は、その部分だけ飛ばす', () =
       { type: 'GeometryCollection', geometries: [{ type: 'Point', coordinates: null }, { type: 'Point', coordinates: [139, 35] }] },
     ]), 'geojson');
     const f = GeoMap.clean(conv);
-    expect(f.map(x => x.geometry && x.geometry.type)).toEqual(['Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection']);
-    expect((f[1].geometry as unknown as { coordinates: unknown }).coordinates).toEqual([[139, 35]]);
+    // 【変更 0.691】外周 (先頭の輪) が null の Polygon は描かない (穴を外周にしない。0.680 のレビューの地図の外周)
+    expect(f.map(x => x.geometry && x.geometry.type)).toEqual(['MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection']);
+    expect((f[0].geometry as unknown as { coordinates: unknown }).coordinates).toEqual([[139, 35]]);
   });
   test('地図の表示 (show) でも例外にならない (オフラインの案内まで進む)', () => {
     const host = document.createElement('div');
