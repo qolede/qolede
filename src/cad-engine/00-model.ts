@@ -17,14 +17,15 @@ export const ParseWarn = {
   count: 0,
   samples: [] as string[],
   MAX_SAMPLES: 5,
-  reset() { ParseWarn.count = 0; ParseWarn.samples = []; },
+  solids: 0,   // 【追加 0.647】描けなかった 3D のソリッド・サーフェス・メッシュの数
+  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; },
   skip(where: string, err: unknown) {
     ParseWarn.count++;
     if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
       ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
     }
   },
-  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice() }; }
+  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids }; }
 };
 // =================================================================================================
 export class Point2D { // mathacad/model/Point2D.java

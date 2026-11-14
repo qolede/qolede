@@ -47,7 +47,8 @@ export class BaseDwgParser {
   declare _lineTypeNameCache: any;
   declare _blockHeaderNameCache: any;
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
-  declare classMap: Map<number, number> | undefined;   // 【追加 0.580】クラス番号 → 内部の番号
+  declare classMap: Map<number, number> | undefined;
+  declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
   declare _pend: DwgPending | null;
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
@@ -268,6 +269,9 @@ export class BaseDwgParser {
         r.readBD(); // ウィンドウ最小 (48,49)
         r.readBD();
         r.readBD(); // ウィンドウ最大 (140,141)
+        // 【修正 0.634】R13〜R2000 は窓の後ろに、出力するビューの名前 (6) を文字で持つ (R2004 からはハンドルで持つ)。
+        // 0.633 までは読まず、以降の値が 1 つずつずれてファイルの終わりに達していた (data file sample の R14・R2000 の 16 件)
+        if (this.ver < 18) T();
         r.readBD();
         r.readBD(); // 実寸 (142) / 図面単位 (143)
         T(); // 現在のスタイルシート (7)
@@ -563,7 +567,11 @@ export class BaseDwgParser {
     if (!this.objectMap.has(h)) return null;
     try {
       const o = this._openEntity(this.objectMap.get(h));
-      if (this.ver >= 18 && !BaseDwgParser.DRAWN.has(o.type)) return null;
+      if (!BaseDwgParser.DRAWN.has(o.type)) {
+        // 【追加 0.647】3D のソリッド・サーフェス・メッシュは描かないので、件数だけ控えて「図形がありません」の理由に使う
+        if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames && this.classNames.get(o.type)) || ''))) ParseWarn.solids++;
+        if (this.ver >= 18) return null;
+      }
       const dataPos = o.r.position();
       const { hr, layerName, lineTypeName } = this._commonHandles(o);
       const hPos = hr.position();
@@ -581,6 +589,7 @@ export class BaseDwgParser {
       return null;
     }
   }
+  static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   static DRAWN = new Set([1, 2, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 44, 45, 47, 77, 78, 1001, 1002]);
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
@@ -809,29 +818,56 @@ export class BaseDwgParser {
       let bitSize = 0;
       if (v >= 21) { bitSize = view.getUint32(pos, true); pos += 4; }
       const start = pos * 8;
-      const end = v >= 21 ? start + bitSize : Math.min(20 + size, data.length) * 8;
-      let sr: DwgBitReader | null = null;
-      if (v >= 21) {
-        const sb = DwgHelpers.stringStreamRange(data, start, end);
-        if (!sb) return;
-        sr = new DwgBitReader(data, sb[0], sb[1]);
+      if (v < 21) {
+        this._readClassItems(data, start, Math.min(20 + size, data.length) * 8, null);
+        return;
       }
-      const r = new DwgBitReader(data, start, sr ? sr.position() : end);
-      if (this.textDecoder) r.setDecoder(this.textDecoder);
+      // 【変更 0.647】R2007 以降は、ビット数の値から出した終わりの位置が数ビットずれていることがあり (見本の AC1024・AC1027・AC1032 で
+      // 0.646 まではずれたまま文字列の流れが見つからず、クラスの表が空だった)、終わりの位置を前後に動かして、
+      // 番号が 500 から順に並び名前が英数字だけになる読み方を採る
+      const order = [0];
+      for (let d = 1; d <= 64; d++) order.push(d, -d);
+      for (const d of order) {
+        const end = start + bitSize + d;
+        const sb = DwgHelpers.stringStreamRange(data, start, end);
+        if (!sb) continue;
+        const m = new Map<number, number>();
+        if (this._readClassItems(data, start, sb[0], new DwgBitReader(data, sb[0], sb[1]), m)) {
+          for (const [k, c] of m) this.classMap.set(k, c);
+          return;
+        }
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.readClasses", e); }
+  }
+  // 【追加 0.647】クラスの項目の列を読む。番号が 500 から順で名前が妥当なら true。classMap にはクラス番号 → 内部の番号を入れる
+  _readClassItems(data: Uint8Array, start: number, end: number, sr: DwgBitReader | null, out?: Map<number, number>): boolean {
+    const v = this.ver;
+    const r = new DwgBitReader(data, start, end);
+    if (this.textDecoder) r.setDecoder(this.textDecoder);
+    const map = out || this.classMap!;
+    try {
       if (v >= 18) { r.readBS(); r.readUnsignedByte(); r.readUnsignedByte(); r.readBit(); }
+      let expect = 500, n = 0;
       while (r.position() < r.endBit - 16) {
         const num = r.readBS();
         r.readBS();
-        let dxf;
+        let dxf: string;
         if (sr) { sr.readTU(); sr.readTU(); dxf = sr.readTU(); }
         else { r.readText(); r.readText(); dxf = r.readText(); }
         r.readBit();
         r.readBS();
         if (v >= 18) { r.readBL(); r.readBL(); r.readBL(); r.readBL(); r.readBL(); }
+        if (num !== expect || !/^[A-Za-z0-9_$ ]*$/.test(dxf || '')) return false;
+        expect++; n++;
         const c = CLASS_TYPE[(dxf || '').toUpperCase()];
-        if (c !== undefined && num >= 500) this.classMap.set(num, c);
+        if (c !== undefined) map.set(num, c);
+        (this.classNames ||= new Map()).set(num, (dxf || '').toUpperCase());
       }
-    } catch (e) { ParseWarn.skip("BaseDwgParser.readClasses", e); }
+      return !sr || n > 0;
+    } catch (e) {
+      if (!sr) ParseWarn.skip("BaseDwgParser.readClasses", e);
+      return false;
+    }
   }
   // -------------------------------------------------------------------------------------------------
   // 図形の本体を読む。【変更 0.580】版の違いは this.ver で見る

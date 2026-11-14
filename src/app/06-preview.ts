@@ -187,7 +187,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 警告色のトーストで理由の見当だけ伝える。
       if (renderer.drawableCount() === 0) {
         const w = (doc && doc.parseWarn) ? doc.parseWarn.count : 0;
+        const sol = (doc && doc.parseWarn && doc.parseWarn.solids) ? doc.parseWarn.solids : 0;
         showToast('この図面には表示できる図形がありませんでした。' +
+          (sol > 0 ? '3D のソリッド・サーフェス・メッシュが ' + sol.toLocaleString() + ' 個あり、本ビューワは描けません。' : '') +
           (w > 0 ? '解析中に ' + w.toLocaleString() + ' 件を読み飛ばしています。' : '') +
           '3D 主体の図面など、本ビューワが対応していない要素だけで' +
           '構成されている可能性があります。', 'warning');

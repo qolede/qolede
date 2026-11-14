@@ -118,6 +118,9 @@ export const StatusBar = {
             const raw = R.doc.entities().length;
             base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">表示できる図形がありません</span>' +
               (raw > 0 ? '<span class="sb-sep">│</span><span class="sb-k">解析済み</span> ' + raw.toLocaleString() : '');
+            // 【追加 0.647】3D のソリッド・サーフェス・メッシュだけの図面は、描けない個数を添える
+            const sol = R.doc.parseWarn && R.doc.parseWarn.solids;
+            if (sol > 0) base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">3D 図形(未対応)</span> ' + sol.toLocaleString();
           }
           const lyr = R.layerInfo().length;
           if (lyr) base += '<span class="sb-sep">│</span><span class="sb-k">レイヤ</span> ' + lyr;
