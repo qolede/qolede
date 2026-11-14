@@ -1,4 +1,4 @@
-import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB, TIFF_PDF_MAIN_PIXELS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_PIXELS, TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { devLog } from '../common/ignore';   // 【追加 0.685】
 import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
 import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
@@ -188,16 +188,21 @@ async function renderTiffViaPdfium(buffer: ArrayBuffer, pageIndex: number, optio
   if (!window.pdfjsLib) return null;
   const px = options.thumbPx || options.holdPx || 0;
   let w: TiffPdf | null = null;
-  try { w = wrapTiffPage(buffer, pageIndex); } catch (e) { devLog('TIFF を PDF に包めない', e); return null; }
+  // 【変更 0.687】縮小画像では、白黒の CCITT を TIFF_PIXELS (1 億 2000 万画素) より大きくても包む (A0・400〜600 dpi の図面)
+  try { w = wrapTiffPage(buffer, pageIndex, px ? { ccittPixels: TIFF_PANE_PIXELS } : undefined); } catch (e) { devLog('TIFF を PDF に包めない', e); return null; }
   if (!w || !tiffPdfiumWanted(w, !!px)) return null;
-  // メモリの判定は自前と同じ。断られるもの (大きすぎる縮小画像など) は、自前の Worker に同じ理由で断らせる
-  try { checkTiffMemory(buffer.byteLength, w.width, w.height, options.thumbPx, tiffMainLimit()); } catch (e) { return null; }
+  const huge = w.width * w.height > TIFF_PIXELS;   // 自前では開けない大きさ (白黒の CCITT だけ)
+  // メモリの判定は自前と同じ。断られるもの (大きすぎる縮小画像など) は、自前の Worker に同じ理由で断らせる。
+  // 自前で開けない大きさの白黒は、PDFium が縮めて描くだけなので、この判定をしない
+  if (!huge) { try { checkTiffMemory(buffer.byteLength, w.width, w.height, options.thumbPx, tiffMainLimit()); } catch (e) { return null; } }
   if (options.stale && options.stale()) throw Object.assign(new Error('表示が切り替わりました。'), { name: 'AbortError' });
   const scale = px ? Math.min(1, px / w.width, px / w.height) : 1;
   const cw = Math.max(1, Math.round(w.width * scale)), ch = Math.max(1, Math.round(w.height * scale));
   // 部分 (ストリップ・タイル) が画面で薄くなりすぎない倍率で描き、足りない分はキャンバスで縮める (tiff-pdf の pdfRenderScale)。
   // 1 行ストリップなどで原寸に近くなり、TIFF_PDF_MAIN_PIXELS を超えるときは自前に任せる
-  const rs = pdfRenderScale(w, scale);
+  let rs = pdfRenderScale(w, scale);
+  // 自前で開けない大きさの白黒で、ストリップの規則で上げると大きすぎるときは、目標の倍率で直に描く (細い線が薄くなることがある)
+  if (huge && Math.round(w.width * rs) * Math.round(w.height * rs) > TIFF_PDF_MAIN_PIXELS) rs = scale;
   const rw = rs === scale ? cw : Math.max(1, Math.round(w.width * rs)), rh = rs === scale ? ch : Math.max(1, Math.round(w.height * rs));
   if (rw * rh > TIFF_PDF_MAIN_PIXELS) return null;
   const task = window.pdfjsLib.getDocument({ data: w.pdf });

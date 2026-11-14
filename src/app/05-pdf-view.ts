@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { pageEl, showToast } from './00-prelude';
+import { must, pageEl, showToast } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { AppState } from './02-app-state';
 import { showPreview } from './07-show-preview';
@@ -7,6 +7,19 @@ import { PageBar } from './16-layers-pages';
 import { updateNavState } from './18-nav-status';
 import type { FileRec } from './02-file-rec';
 import type { PageSource } from './16-layers-pages';
+import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX, TIFF_OVERVIEW_BAND_PIXELS, TIFF_OVERVIEW_PIXELS, TIFF_OVERVIEW_WORK_PIXELS } from '../common/limits';   // 【追加 0.687】
+// 【追加 0.687】TIFF を PDF に包んだもの (src/tiff/tiff-pdf.ts) を、PDF と同じく見えている範囲だけ描くための出どころ。
+//   data … 包んだ PDF のバイト列 (1 ページ。TIFF の pageIndex ページ目)
+//   stripRows … 1 本のストリップの行数 (RowsPerStrip。タイルや 1 本だけのときは 0)。下見の絵の倍率をストリップの境にそろえるのに使う
+//   keep … ページを送ったときに引き継ぐ見え方 (倍率・合わせ方・位置・向き)
+//   go … TIFF のページを送る (包み直して開き直す)。onFail … PDFium で開けない・描けないとき (呼ぶ側が今までの <img> の作りに戻す)
+//   overview … 下見の絵 (ページ全体を縮めて 1 回だけ描いたもの)。縮めて見るときは PDFium に頼まずにこれを使う
+export interface TiffPaneSource {
+  data: Uint8Array; pageIndex: number; pageCount: number; stripRows: number;
+  keep?: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null;
+  go: (i: number) => void; onFail: (error: any) => void;
+  overview?: HTMLCanvasElement | null;
+}
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.110】表示world の世代番号 (プレビュー版)
 //
@@ -41,6 +54,7 @@ export interface PdfSession {
   clearPageErrorOnSuccess: boolean;
   buf?: PdfBuf | null; base?: { width: number; height: number } | null;
   failed?: { phase: string; index: number; key?: string } | null; autoFails?: number; pageSource?: PageSource;
+  tiff?: TiffPaneSource | null;   // 【追加 0.687】TIFF を描いているとき
 }
 /** 表示領域いっぱいの canvas (dev は devicePixelContentBox で測った画面の画素) */
 interface PdfView {
@@ -126,6 +140,10 @@ export const PdfPane = {
   get stage() { return pageEl('pdf-stage'); },
   get note() { return pageEl('pdf-note'); },
   current(s: PdfSession) { return PdfPane.session === s && !s.closed && !isPreviewStale(s.token); },
+  // 【追加 0.687】操作のモード (ViewMode) を引くときの種類。TIFF は写真・画像と同じ扱い
+  modeKey(s: PdfSession | null): string { return s && s.tiff ? 'image' : 'pdf'; },
+  // 【追加 0.687】ページの数 (TIFF は包んだ PDF ではなく TIFF のページ数)
+  pageCount(s: PdfSession) { return s.tiff ? s.tiff.pageCount : (s.pdf ? s.pdf.numPages : 0); },
   release(s: PdfSession) {
     if (s.openOperation) s.openOperation.cancel();
     if (s.renderOperation) s.renderOperation.cancel();
@@ -143,6 +161,7 @@ export const PdfPane = {
     PdfPane.host.style.display = 'none';
     pageEl('pdf-native').removeAttribute('href');
     if (s && s.buf && s.buf.canvas) { s.buf.canvas.width = s.buf.canvas.height = 0; s.buf = null; }   // 0.235
+    if (s && s.tiff && s.tiff.overview) { s.tiff.overview.width = s.tiff.overview.height = 0; s.tiff.overview = null; }   // 0.687
     if (!s || s.closed) return;
     s.closed = true;
     ++s.request;
@@ -347,6 +366,14 @@ export const PdfPane = {
   },
   fail(s: PdfSession, error: any) {
     if (!PdfPane.current(s)) return;
+    // 【追加 0.687】TIFF は標準PDFへ切り替えず、呼んだ側に今までの作り (<img>) で出し直してもらう
+    if (s.tiff) {
+      const t = s.tiff;
+      devLog('PDFium で TIFF を窓で描けない (今までの作りで出す)', error);
+      PdfPane.dispose();
+      t.onFail(error);
+      return;
+    }
     PdfPane.release(s);
     const why = error && error.message ? error.message : '原因を確認できませんでした。';
     // 手動のパスワード取消では、利用者の意図に反して別方式を開かない。
@@ -360,20 +387,24 @@ export const PdfPane = {
         : ' この環境では標準PDFビューワも無効です。');
     updateNavState();
   },
-  async load(fileData: FileRec, token: number) {
+  // 【変更 0.687】tiff を渡すと、TIFF を包んだ PDF (そのバイト列) を描く。PDF 固有の所 (パスワード・標準PDF・
+  // 操作のモードの PDF の判定) は通らない
+  async load(fileData: FileRec, token: number, tiff: TiffPaneSource | null = null) {
     PdfPane.dispose();
-    ViewMode.setPdfPage(null);   // 【追加 0.514】前の PDF の判定を持ち越さない (1 ページ目を描いたら決め直す)
-    const s: PdfSession = { token, fileData, request: 0, index: 0, requestedIndex: 0, scale: 1,
-      fitMode: PdfPane.defaultFit(), tx: 0, ty: 0, rot: 0, closed: false, pdf: null, worker: null,   // 【変更 0.194】縦長の画面は幅に合わせる
+    if (!tiff) ViewMode.setPdfPage(null);   // 【追加 0.514】前の PDF の判定を持ち越さない (1 ページ目を描いたら決め直す)
+    const keep = tiff && tiff.keep;
+    const s: PdfSession = { token, fileData, request: 0, index: tiff ? tiff.pageIndex : 0, requestedIndex: tiff ? tiff.pageIndex : 0,
+      scale: keep ? keep.scale : 1, fitMode: keep ? keep.fitMode : PdfPane.defaultFit(tiff ? 'image' : 'pdf'),   // 【変更 0.194】縦長の画面は幅に合わせる
+      tx: keep ? keep.tx : 0, ty: keep ? keep.ty : 0, rot: keep ? keep.rot : 0, closed: false, pdf: null, worker: null,
       loadingTask: null, renderTask: null, tail: Promise.resolve(),
       openOperation: null, renderOperation: null, shown: false, pageError: null,
-      clearPageErrorOnSuccess: false };
+      clearPageErrorOnSuccess: false, tiff };
     PdfPane.session = s;
     PdfPane.host.style.display = 'flex';
     PdfPane.host.classList.add('pdf-notice');
-    PdfPane.note.textContent = 'PDFを読み込み中…';
+    PdfPane.note.textContent = tiff ? 'TIFF を読み込み中…' : 'PDFを読み込み中…';
     const nativeLink = document.getElementById('pdf-native') as HTMLAnchorElement;
-    nativeLink.hidden = !PdfDisplay.nativeAvailable();
+    nativeLink.hidden = !!tiff || !PdfDisplay.nativeAvailable();
     if (!nativeLink.hidden) nativeLink.href = AppState.previewUrl || '';
     const url = AppState.previewUrl;
     const operation = s.openOperation = PdfAsync.operation(PdfAsync.OPEN_MS,
@@ -385,14 +416,14 @@ export const PdfPane = {
       if (!window.pdfjsLib) throw new Error('PDF描画ライブラリを読み込めませんでした。');
       s.worker = window.createPdfWorker();
       if (!s.worker) throw new Error('PDFの処理を開始できませんでした。');
-      s.loadingTask = window.pdfjsLib.getDocument({
+      s.loadingTask = window.pdfjsLib.getDocument(tiff ? { data: tiff.data } : {
         url, worker: s.worker, isEvalSupported: false,
         cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory
       });
       // 【変更 0.212】取り消すときも updatePassword(null) で読み込み役に知らせる (コードレビュー_0209 の M4)。
       // 0.211 までは知らせずに先へ進み、読み込み役の中の待ちが PDF の中身を抱えたまま残っていた。
       s.loadingTask.onPassword = (updatePassword: (pw: string | null) => void, reason: number) => {
-        if (!PdfPane.current(s)) { updatePassword(null); return; }
+        if (!PdfPane.current(s) || s.tiff) { updatePassword(null); return; }   // 【変更 0.687】TIFF にパスワードは無い
         try {
           operation.check();
           // 利用者の入力待ちは読み込み時間に数えない。再入力でも残り時間を維持。
@@ -414,7 +445,9 @@ export const PdfPane = {
       s.pdf = pdf;
       operation.finish();
       s.openOperation = null;
-      await PdfPane.render(s, 0);
+      if (s.tiff) await PdfPane.makeOverview(s);   // 【追加 0.687】下見の絵 (作れなくても窓で描けるので先へ進む)
+      if (!PdfPane.current(s)) return;
+      await PdfPane.render(s, s.tiff ? s.tiff.pageIndex : 0);
     } catch (err) {
       if (PdfPane.current(s)) PdfPane.fail(s, err);
     } finally {
@@ -452,7 +485,7 @@ export const PdfPane = {
       try {
         PdfPane.host.classList.add('pdf-notice');
         PdfPane.note.textContent = retainedError || 'ページを描画中…';
-        page = await operation.wait(s.pdf.getPage(index + 1));
+        page = await operation.wait(s.pdf.getPage(s.tiff ? 1 : index + 1));   // 【変更 0.687】TIFF は 1 ページの PDF
         operation.check();
         if (stale()) return;
         const base = page.getViewport({ scale: 1 });
@@ -475,7 +508,11 @@ export const PdfPane = {
         // 合わせ表示のままドラッグすると動かす前の真ん中を描き続けた (コードレビュー_0235 の R1)。
         // 真ん中に戻すのは fit() が合わせ直すときだけ
         if (region && g) failed = ({ phase: 'region', index, key: PdfPane.requestKey(index, g, s.rot || 0, region) } as any);
-        if (region && g) {
+        // 【追加 0.687】TIFF を下見の絵より細かくなく見るときは、PDFium に頼まず、下見の絵からページ全体を作る
+        if (region && g && PdfPane.overviewCovers(s, g)) {
+          canvas = PdfPane.fromOverview(s, g);
+          region.x = 0; region.y = 0; region.w = g.pw; region.h = g.ph;
+        } else if (region && g) {
           canvas = document.createElement('canvas');
           canvas.width = region.w;
           canvas.height = region.h;
@@ -501,10 +538,10 @@ export const PdfPane = {
         s.index = index;
         // 【追加 0.514】自動のときの操作のモード。判定は ViewMode.setPdfPage。【変更 0.528】大きさも理由に出すので、判定が同じでも操作盤を更新する
         if (!s.shown) {
-          ViewMode.setPdfPage({ w: base.width, h: base.height });
+          if (!s.tiff) ViewMode.setPdfPage({ w: base.width, h: base.height });   // 【変更 0.687】TIFF は写真・画像のモード
           try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
           // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
-          if (ViewMode.of('pdf') === 'doc') {
+          if (ViewMode.of(PdfPane.modeKey(s)) === 'doc' && !(s.tiff && s.tiff.keep)) {   // 【変更 0.687】TIFF のページ送りは位置を引き継ぐ
             const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;
             if (ph + 32 > H) s.ty = ph / 2 + 16 - H / 2;
           }
@@ -515,10 +552,15 @@ export const PdfPane = {
         s.clearPageErrorOnSuccess = false;
         PdfPane.host.classList.toggle('pdf-notice', !!s.pageError);
         PdfPane.applyTransform(s);
-        PdfPane.note.textContent = s.pageError || (index + 1) + ' / ' + s.pdf.numPages + ' ページ · ' + Math.round(s.scale * 100) + '%';
-        if (!s.pageSource) s.pageSource = { count: () => s.pdf ? s.pdf.numPages : 0,
+        PdfPane.note.textContent = s.pageError || (index + 1) + ' / ' + PdfPane.pageCount(s) + ' ページ · ' + Math.round(s.scale * 100) + '%';
+        if (!s.pageSource) s.pageSource = { count: () => s.pdf ? PdfPane.pageCount(s) : 0,
           index: () => s.requestedIndex, label: (i: number) => String(i + 1),   // 【変更 0.463】描いている途中の次・前は、頼んだページから数える   // 【変更 0.462】TIFF と同じ書き方 (札「ページ」と「/ 総数」は帯が出す)
-          go: (i: number) => { if (PdfPane.current(s) && s.pdf && i >= 0 && i < s.pdf.numPages) { PdfPane.render(s, i); PageBar.update(); } } };   // 【変更 0.463】頼んだ番号を帯にすぐ出す
+          go: (i: number) => {
+            if (!PdfPane.current(s) || !s.pdf || i < 0 || i >= PdfPane.pageCount(s)) return;
+            // 【追加 0.687】TIFF はページを包み直して開き直す (見え方は引き継ぐ)
+            if (s.tiff) { if (i !== s.index) { s.requestedIndex = i; PageBar.update(); s.tiff.go(i); } return; }
+            PdfPane.render(s, i); PageBar.update();
+          } };   // 【変更 0.463】頼んだ番号を帯にすぐ出す
         if (PageBar.src !== s.pageSource) PageBar.attach(s.pageSource);
         else if (changedPage) PageBar.update();
       } catch (err) {
@@ -572,11 +614,12 @@ export const PdfPane = {
   },
   // 【追加 0.194】開いたときの合わせ方。縦長の表示領域 (縦置きのタブレットなど) では
   // ページ全体に合わせると文字が小さくなるので、幅に合わせて縦に送って読む。
-  defaultFit() {
+  defaultFit(kindIn?: string): string {   // 【変更 0.687】kindIn: 'pdf' か 'image' (TIFF)。省くと表示中のもの
+    const kind = kindIn || PdfPane.modeKey(PdfPane.session);
     const st = PdfPane.stage;
     const w = st ? st.clientWidth : 0, h = st ? st.clientHeight : 0;
     // 【追加 0.514】文書モードで開くときは幅に合わせ、ホイールでページを読み進められるようにする
-    if (ViewMode.of('pdf') === 'doc') return 'width';
+    if (ViewMode.of(kind) === 'doc') return 'width';
     return (w > 0 && h > 0 && w < h * 0.85) ? 'width' : 'both';
   },
   // 【変更 0.235】CSS の transform で canvas を動かすのをやめ、canvas の中に描き直す (paint)
@@ -612,7 +655,7 @@ export const PdfPane = {
     PdfPane.overAt = now;
     if (dy && ny === s.ty && ny !== ty) {   // もう端にいて、さらに同じ向き
       PdfPane.over += dy;
-      const n = s.pdf.numPages, i = s.requestedIndex + (dy > 0 ? 1 : -1);
+      const n = PdfPane.pageCount(s), i = s.requestedIndex + (dy > 0 ? 1 : -1);
       if (Math.abs(PdfPane.over) >= 100 && i >= 0 && i < n) {
         PdfPane.over = 0;
         s.ty = dy > 0 ? y1 : y0;   // 次のページは上端、前のページは下端から
@@ -648,8 +691,111 @@ export const PdfPane = {
   actual() {
     const s = PdfPane.session;
     if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = null; s.scale = 1; PdfPane.render(s, s.requestedIndex); }
+  },
+  // =============================================================================
+  // 【追加 0.687】TIFF の下見の絵 (PDFiumでTIFFを窓だけ描く_案2の検討_0609.md の段階 2)
+  //   PDFium は描くたびに画像を全部復号し直すので、縮めて全体を見るたびに頼むと、A1 の G4 で 0.4〜1.4 秒かかる。
+  //   開いたときにページ全体を 1 回だけ縮めて描き (全体に合わせた大きさの 2 倍、TIFF_OVERVIEW_PIXELS まで)、
+  //   それより細かく見ないあいだは、この絵から作る。細かく見るときだけ、見えている範囲を PDFium に頼む。
+  //   ストリップが画面で端数の画素になると細い線が消えるので、描く倍率はストリップの境にそろえ (k / RowsPerStrip)、
+  //   下見の絵より大きくなった分はキャンバスで縮める。大きな図面 (A0・600 dpi で 5.6 億画素) でも持ちきれるよう、上げた倍率の絵は横長の帯
+  //   (TIFF_OVERVIEW_BAND_PIXELS) ごとに描いてはすぐ縮める。上げた絵の画素数の合計が TIFF_OVERVIEW_WORK_PIXELS を
+  //   超えるときは上げずに描く (細い線が薄くなることがある)。
+  // =============================================================================
+  async makeOverview(s: PdfSession) {
+    const t = s.tiff;
+    if (!t || !s.pdf) return;
+    let band: HTMLCanvasElement | null = null;
+    try {
+      const page = await s.pdf.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const W = base.width, H = base.height;
+      const st = PdfPane.stage, dpr = window.devicePixelRatio || 1;
+      const sw = Math.max(320, (st && st.clientWidth) || 1280) - 32, sh = Math.max(240, (st && st.clientHeight) || 800) - 32;
+      // 回したときも全体に合わせられるよう、縦横を入れ替えた合わせ方の大きい方で決める
+      const fit = Math.max(Math.min(sw / W, sh / H), Math.min(sw / H, sh / W)) * dpr;
+      const want = Math.min(1, fit * 2, Math.sqrt(TIFF_OVERVIEW_PIXELS / (W * H)));
+      // PDFium はストリップ 1 本ずつを画面の画素に合わせて置くので、ストリップが画面で端数の画素になると、細い線が
+      // 消えたり濃くなったりする。ストリップがちょうど整数の画素 (k 画素) になる倍率 k / RowsPerStrip で描けば起きない
+      // (0.685 の測り: 2 行ストリップを 0.5 倍、4 行・8 行を 0.25 倍で描くと、1 本のストリップで描いたものと同じ)。
+      // その倍率が下見の絵より大きいときは、1/n (n は整数) に縮めて下見の絵にする (帯の継ぎ目も画素の境にそろう)
+      let rs = want;
+      const r = t.stripRows;
+      if (r > 0 && r * want < 256) rs = Math.max(1, Math.round(want * r)) / r;
+      if (W * H * rs * rs > TIFF_OVERVIEW_WORK_PIXELS) rs = want;   // 上げると重すぎる: そのまま描く (細い線が薄くなることがある)
+      const n = Math.max(1, Math.ceil(rs / want - 1e-9));
+      const rw = Math.max(1, Math.round(W * rs)), rh = Math.max(1, Math.round(H * rs));
+      const ow = Math.max(1, Math.ceil(rw / n)), oh = Math.max(1, Math.ceil(rh / n));
+      const ovc = document.createElement('canvas');
+      ovc.width = ow; ovc.height = oh;
+      const og = ovc.getContext('2d');
+      if (!og) return;
+      og.imageSmoothingQuality = 'high';
+      // 帯ごとに描いて縮める (一度に持つのは 1 本の帯だけ。PDFium は帯に掛からないストリップを復号しない)
+      const rows = Math.max(n, Math.floor(TIFF_OVERVIEW_BAND_PIXELS / rw / n) * n);
+      band = document.createElement('canvas');
+      for (let y = 0; y < rh; y += rows) {
+        const bh = Math.min(rows, rh - y);
+        if (band.width !== rw || band.height !== bh) { band.width = rw; band.height = bh; }
+        const bg = band.getContext('2d');
+        if (!bg) return;
+        await page.renderRegion({ canvasContext: bg, x: 0, y, width: rw, height: bh, pageWidth: rw, pageHeight: rh }).promise;
+        if (!PdfPane.current(s) || s.tiff !== t) return;
+        og.drawImage(band, 0, 0, rw, bh, 0, y / n, rw / n, bh / n);
+      }
+      t.overview = ovc;
+    } catch (e) {
+      devLog('TIFF の下見の絵を作れない (窓だけで描く)', e);
+    } finally {
+      if (band) band.width = band.height = 0;
+    }
+  },
+  // 今の見え方 (ページを pw×ph 画素で描く) が、下見の絵の細かさに収まるか
+  overviewCovers(s: PdfSession, g: PdfGeom) {
+    const ov = s.tiff && s.tiff.overview;
+    if (!ov) return false;
+    const odd = (s.rot || 0) % 180 !== 0;
+    return g.pw <= (odd ? ov.height : ov.width) + 0.5 && g.ph <= (odd ? ov.width : ov.height) + 0.5;
+  },
+  // 下見の絵から、ページ全体を pw×ph 画素 (回した向き) で作る
+  fromOverview(s: PdfSession, g: PdfGeom) {
+    const ov = must(s.tiff && s.tiff.overview, '下見の絵');
+    const rot = s.rot || 0, odd = rot % 180 !== 0;
+    const c = document.createElement('canvas');
+    c.width = g.pw; c.height = g.ph;
+    const x = c.getContext('2d');
+    if (!x) throw new Error('TIFF を描く canvas が使えません。');
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, g.pw, g.ph);
+    x.imageSmoothingQuality = 'high';
+    x.translate(g.pw / 2, g.ph / 2);
+    x.rotate(rot * Math.PI / 180);
+    const w = odd ? g.ph : g.pw, h = odd ? g.pw : g.ph;
+    x.drawImage(ov, -w / 2, -h / 2, w, h);
+    return c;
+  },
+  // 【追加 0.687】印刷する絵 (TIFF を窓で描いているとき)。表示の向きで、2400 万画素・一辺 16,384 画素までに描いて PNG にする
+  async printImage(): Promise<{ src: string; w: number; h: number } | null> {
+    const s = PdfPane.session;
+    if (!s || !s.tiff || !s.pdf || !s.base || !PdfPane.current(s)) return null;
+    const W = s.base.width, H = s.base.height;
+    const k = Math.min(1, Math.sqrt(PRINT_IMAGE_PIXELS / (W * H)), PRINT_IMAGE_SIDE_PX / W, PRINT_IMAGE_SIDE_PX / H);
+    const rot = s.rot || 0, odd = rot % 180 !== 0;
+    const pw = Math.max(1, Math.round((odd ? H : W) * k)), ph = Math.max(1, Math.round((odd ? W : H) * k));
+    const c = document.createElement('canvas');
+    c.width = pw; c.height = ph;
+    try {
+      const x = c.getContext('2d');
+      if (!x) throw new Error('印刷する画像を作れませんでした (canvas が使えません)。');
+      const page = await s.pdf.getPage(1);
+      await page.renderRegion({ canvasContext: x, x: 0, y: 0, width: pw, height: ph, pageWidth: pw, pageHeight: ph, rotate: rot / 90 }).promise;
+      const blob: Blob | null = await new Promise(res => c.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('印刷する画像を作れませんでした (画像が大きすぎます)。');
+      return { src: URL.createObjectURL(blob), w: pw, h: ph };
+    } finally { c.width = c.height = 0; }
   }
 };
+
 export const pdfResizeObserver = new ResizeObserver(() => {
   clearTimeout(PdfPane.resizeTimer);
   const s = PdfPane.session;

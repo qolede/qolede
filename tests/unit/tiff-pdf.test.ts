@@ -227,6 +227,21 @@ describe('包めないものは null (自前のデコーダーに落とす)', ()
   });
 });
 
+describe('【0.687】白黒の CCITT だけ、上限を上げられる (ccittPixels)', () => {
+  test('2.8 億画素の G4 は、既定では包まず、ccittPixels で包む', () => {
+    const buf = load('g4-huge.tif');
+    expect(wrapTiffPage(buf, 0)).toBeNull();
+    const w = wrapTiffPage(buf, 0, { ccittPixels: 1e9 });
+    expect(w).not.toBeNull();
+    expect(w && [w.width, w.height, w.ccitt]).toEqual([20000, 14000, true]);
+    expect(wrapTiffPage(buf, 0, { ccittPixels: 2e8 })).toBeNull();   // 上げた上限も守る
+  });
+  test('カラーは ccittPixels を渡しても上げない', () => {
+    // 1.2 億画素を超える 8 ビット灰色 (中身は要らない: 寸法で断る)
+    expect(wrapTiffPage(mkTiff({ 256: [20000], 257: [14000], 278: [14000] }), 0, { ccittPixels: 1e9 })).toBeNull();
+  });
+});
+
 describe('壊れたデータで止まらない', () => {
   // 決まった種の擬似乱数で、見本のバイトを書き換える (毎回同じ壊し方)
   let seed = 0x6090;

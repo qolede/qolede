@@ -25,6 +25,9 @@ import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
+import { wrapTiffPage } from '../tiff/tiff-pdf';   // 【追加 0.687】
+import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.687】
+import { TIFF_FILE_BYTES, TIFF_PANE_PIXELS, TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS } from '../common/limits';   // 【追加 0.687】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -37,6 +40,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 設計方針: TIFFは「図面のラスタ版」として使われることが多いため、
       // PDFのような連続スクロール表示にはせず、1ページ=1枚の図面として扱う。
       // ホイールは拡大縮小のまま、ページ送りは下部のページャで行う。
+      // 【追加 0.687】白黒の CCITT (G4 など) は、PDF に包んで PdfPane で見えている範囲だけ描く (TiffPane)。
+      // それ以外と、PDFium で開けないものは今までどおり <img> (TiffPager)
+      if (await TiffPane.show(fileData, 0, viewImageEl, token)) return;
+      if (isPreviewStale(token)) return;
       await TiffPager.load(fileData, 0, viewImageEl, token);
     } else {
       // 【変更 0.279】拡張子が .svg でも中身が gzip なら、.svgz と同じく Svgz で展開して出す (展開後 200 MB まで)。
@@ -218,5 +225,60 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     if (fileData.file && await TextView.tryGuess(fileData, token)) return;
     if (isPreviewStale(token)) return;
     showUnsupported();
+  }
+};
+// =================================================================================================
+// 【追加 0.687】TIFF を PDF に包んで、PDF と同じく見えている範囲だけ描く (PDFiumでTIFFを窓だけ描く_案2の検討_0609.md の段階 1)
+//   ・対象は白黒の CCITT (G2・G3・G4) で、包んだ PDF が TIFF_PDF_PANE_BYTES (64 MB) までのもの。
+//     原寸の絵を作らないので、A1 の G4 で出るまでが約 1.5 秒から 0.5 秒前後に、メモリーも数十 MB になる。
+//   ・描くのは PdfPane (05-pdf-view)。拡大・縮小・回転・ドラッグ・ホイール・指の操作は PDF と同じ作りを使う。
+//     操作のモード (写真・文書) は写真・画像のもの (PdfPane.modeKey)。
+//   ・ページ数・画素数・属性の欄は、今までどおり TiffPager の値を見るので、ここで入れる。
+//   ・ページを送るときは、そのページを包み直して開き直す (見え方は引き継ぐ)。包めないページなら <img> の作りで出す。
+//   ・PDFium で開けない・描けないときは、今までの作り (TiffPager.load) で出し直す。
+// =================================================================================================
+export const TiffPane = {
+  // 窓で描くか (包んだ結果から決める)。PDFium はストリップ 1 本ごとに 1 ms ほどかかるので、ストリップが多い (行数の少ない)
+  // ものは、自前で開ける大きさなら今までの作りの方が速い (A1・300 dpi の 6 行ストリップで 1.7 秒 対 0.75 秒)。
+  // 自前で開けない大きさ (TIFF_PIXELS を超える) は、ストリップが多くても窓で描く
+  wanted(w: { ccitt: boolean; pdf: Uint8Array; blocks: number; width: number; height: number }) {
+    if (!window.pdfjsLib || !w.ccitt || w.pdf.length > TIFF_PDF_PANE_BYTES) return false;
+    return w.width * w.height > TIFF_PIXELS || w.blocks <= TIFF_PANE_STRIPS;
+  },
+  /** 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
+  async show(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token: number,
+    keep: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null = null): Promise<boolean> {
+    if (!window.pdfjsLib) return false;
+    const file = fileOf(fileData);
+    if (file.size > TIFF_FILE_BYTES) return false;
+    let buffer: ArrayBuffer;
+    try { buffer = await file.arrayBuffer(); } catch (e) { return false; }
+    if (isPreviewStale(token)) return true;   // 別のファイルへ移った (何もしない)
+    // 白黒の CCITT は、自前の上限 (1 億 2000 万画素) を超えても包む (原寸の絵を作らないので。A0・600 dpi まで)
+    const w = wrapTiffPage(buffer, pageIndex, { ccittPixels: TIFF_PANE_PIXELS });
+    if (!w || !TiffPane.wanted(w)) return false;
+    TiffPager.fileData = fileData;
+    TiffPager.index = w.pageIndex;
+    TiffPager.count = w.pageCount;
+    TiffPager.size = { w: w.width, h: w.height };
+    TiffPager.info = pageInfo(w.tags, w.comp, w.photometric, w.bps, w.spp);
+    ImageHold.endHold();
+    viewImageEl.style.display = 'none';
+    viewImageEl.removeAttribute('src');
+    const fallback = (i: number) => {
+      if (isPreviewStale(token)) return;
+      void TiffPager.load(fileData, i, viewImageEl, token);
+    };
+    await PdfPane.load(fileData, token, {
+      data: w.pdf, pageIndex: w.pageIndex, pageCount: w.pageCount, keep,
+      stripRows: w.tiled || w.blockH >= w.height ? 0 : w.blockH,
+      go: (i: number) => {
+        const s = PdfPane.session;
+        const k = s ? { scale: s.scale, fitMode: s.fitMode, tx: s.tx, ty: s.ty, rot: s.rot || 0 } : null;
+        void TiffPane.show(fileData, i, viewImageEl, token, k).then(ok => { if (!ok) { PdfPane.dispose(); fallback(i); } });
+      },
+      onFail: () => fallback(w.pageIndex),
+    });
+    return true;
   }
 };

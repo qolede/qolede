@@ -55,6 +55,9 @@ import { XmlInTree } from './24-data-tree';
     // それは各所で個別に処理しているので、ここでは拾わない。
     if (ev.target && ev.target !== global) return;
     const m = (ev.error && ev.error.message) || ev.message || '不明なエラー';
+    // 【追加 0.687】ResizeObserver の知らせが 1 フレームに収まらなかったという、ブラウザーの知らせ (例外ではない。
+    // 次のフレームで届く)。大きな TIFF を窓で描くとき、表示の切り替えと重なって出ることがあった。画面には出さない
+    if (/^ResizeObserver loop/.test(String(m))) { console.debug('[Qolédé] ' + m); return; }
     notify('予期しないエラー', String(m).slice(0, 200));
   });
   global.addEventListener('unhandledrejection', (ev: PromiseRejectionEvent) => {
@@ -126,7 +129,7 @@ PdfPane.stage.addEventListener('wheel', e => {
   e.stopPropagation();
   const r = PdfPane.stage.getBoundingClientRect();
   // 【追加 0.514】文書モードでは、ページの中を上下に動かし、端で次 / 前のページへ (PdfPane.scrollBy)
-  if (!e.ctrlKey && ViewMode.of('pdf') === 'doc') {
+  if (!e.ctrlKey && ViewMode.of(PdfPane.modeKey(s)) === 'doc') {   // 【変更 0.687】窓で描く TIFF は写真・画像のモード
     const d = ViewMode.pixels(e, r.height);
     PdfPane.scrollBy(d.dx, d.dy);
     return;

@@ -79,7 +79,7 @@ const TouchUI_ = {
   // 選べるのは、写真・TIFF・図面・PDF (見る)・Office・一太郎・RTF・文字のとき。一覧・標準PDF・未対応では出さない
   modeKind(): string | null {
     const k = currentViewKind();
-    if (PdfPane.session && PdfPane.session.pdf) return 'pdf';
+    if (PdfPane.session && PdfPane.session.pdf) return PdfPane.modeKey(PdfPane.session);   // 【変更 0.687】窓で描く TIFF は写真・画像のモード
     if (k === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? 'image' : null;
     if (k === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc ? 'cad' : null;
     if (k === 'office') return OfficeView.content ? 'office' : null;

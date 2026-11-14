@@ -3,7 +3,7 @@ import { global, must, pageEl, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
-import { PdfDisplay, PdfFocus } from './05-pdf-view';
+import { PdfDisplay, PdfFocus, PdfPane } from './05-pdf-view';
 import { ImageHold } from './06-image-hold';   // 【追加 0.604】
 import { OfficeView } from './06-office-view';
 import { OoxmlLib } from './06-ooxml-lib';
@@ -558,6 +558,7 @@ const PrintUI_ = {
     if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
     const r = window.currentCadRenderer;
     if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
+    if (PrintUI.tiffPane(fd)) return { kind: 'image', fd };   // 【追加 0.687】窓で描いている TIFF も画像として印刷する
     if (PrintUI.shown('view-image') && pageEl('view-image').getAttribute('src')) return { kind: 'image', fd };
     if (PrintUI.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
     if (PrintUI.shown('view-text') && pageEl('view-text').textContent) return { kind: 'text', fd };
@@ -834,7 +835,12 @@ const PrintUI_ = {
     const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
     const rot = (AppState.imgState as any).rot || 0;
     let img;
-    if (rot) {
+    // 【追加 0.687】窓で描いている TIFF は、原寸の絵が無いので、印刷のときに PDFium で描く (表示の向きで、2400 万画素まで)
+    const tp = PrintUI.tiffPane(cur.fd) ? await PdfPane.printImage() : null;
+    if (tp) {
+      PrintUI.undo.push(() => URL.revokeObjectURL(tp.src));
+      img = PrintUI.imagePage(tp.src, tp.w, tp.h, p.imgPaper, p.imgOrient, ft);
+    } else if (rot) {
       const rr = await PrintUI.rotatedImage(el, rot, must(cur.fd, '印刷するファイル').name);
       PrintUI.undo.push(() => URL.revokeObjectURL(rr.src));
       img = PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
@@ -891,6 +897,8 @@ const PrintUI_ = {
   },
   // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
   prepareImageSync(cur: PrintCur) {
+    // 【追加 0.687】窓で描いている TIFF は、待てないので画面の絵を印刷する (きれいに印刷するには右下の印刷パネルから)
+    if (PrintUI.tiffPane(cur.fd)) return PrintUI.snapshotCanvas(pageEl('view-pdf'), cur);
     if (ImageHold.isHolding()) { showToast(PrintUI.HOLD_MSG, 'warn'); return false; }   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUI.prefs;
@@ -922,6 +930,11 @@ const PrintUI_ = {
     } finally {
       if (c) c.width = c.height = 0;
     }
+  },
+  // 【追加 0.687】fd の TIFF を、PdfPane で窓だけ描いているか
+  tiffPane(fd: FileRec | null) {
+    const s = PdfPane.session;
+    return !!(fd && s && s.tiff && s.pdf && s.fileData === fd && PdfPane.current(s) && PrintUI.shown('view-pdf'));
   },
   // 画面の canvas をそのまま 1 枚に (xlsx・PDFium・パネルを通さないとき)
   snapshotCanvas(container: Element, cur: PrintCur) {

@@ -28,7 +28,12 @@ export interface TiffPdf {
   tiled: boolean; blocks: number; rowsPerStrip: number;
   blockW: number; blockH: number;          // ストリップ・タイル 1 つの大きさ (画素)
 }
-export interface TiffPdfOpts { orient?: boolean; }
+export interface TiffPdfOpts {
+  orient?: boolean;
+  // 【追加 0.687】白黒の CCITT に許す画素数 (既定は自前と同じ TIFF_PIXELS)。原寸の絵を作らずに描く所 (窓で描く主表示・
+  // 縮小画像) が上げる。PDFium は CCITT を 1 画素 1 ビットで持つので、5 億画素でも 70 MB ほど。カラーは上げない
+  ccittPixels?: number;
+}
 
 // ---- BigTIFF の IFD (自前の listPages は BigTIFF を断るので、ここで読む) -------------------------
 const TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8 };
@@ -122,12 +127,12 @@ interface Plan {
   colorSpace: string; decode: string; tiled: boolean; bw: number; bh: number; across: number; down: number;
   offsets: number[]; counts: number[];
 }
-function plan(pg: TiffPage, fileLen: number): Plan | null {
+function plan(pg: TiffPage, fileLen: number, ccittPixels: number): Plan | null {
   const tags = pg.tags, W = pg.width, H = pg.height;
-  if (!(W > 0 && H > 0) || W * H > TIFF_PIXELS) return null;
   const comp = first(tags, 259, 1);
   if (!COMPS.has(comp)) return null;
   const ccitt = comp === 2 || comp === 3 || comp === 4;
+  if (!(W > 0 && H > 0) || W * H > (ccitt ? Math.max(TIFF_PIXELS, ccittPixels) : TIFF_PIXELS)) return null;   // 【変更 0.687】
   const photometric = first(tags, 262, ccitt ? 0 : 1);
   const spp = first(tags, 277, 1);
   const bpsArr: number[] = tags[258] && tags[258].length ? tags[258] : [1];
@@ -237,7 +242,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   const index = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
   const pg = pages[index];
   const u8 = new Uint8Array(buffer);
-  const pl = plan(pg, u8.length);
+  const pl = plan(pg, u8.length, (opts && opts.ccittPixels) || TIFF_PIXELS);
   if (!pl) return null;
   const W = pg.width, H = pg.height, tags = pg.tags;
   const ccitt = pl.comp === 2 || pl.comp === 3 || pl.comp === 4;

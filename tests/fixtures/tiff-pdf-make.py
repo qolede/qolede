@@ -80,6 +80,23 @@ lrgb = np.where(lines[..., None], np.array([200, 0, 0], np.uint8), np.array([255
 tw('rgb-lines-rows1.tif', lrgb, compression='lzw', photometric='rgb', rowsperstrip=1)
 tw('rgb-lines.tif', lrgb, compression='lzw', photometric='rgb')
 
+# ---- 【追加 0.687】窓で描く白黒 (tests/regress/tiff-pane-smoke.mjs) ------------------------------------------
+from PIL import ImageDraw
+Image.MAX_IMAGE_PIXELS = None
+def g4_drawing(name, W, H, pages=1):
+    ims = []
+    for k in range(pages):
+        im = Image.new('1', (W, H), 1)                  # 1 = 白
+        d = ImageDraw.Draw(im)
+        step = max(40, W // 12) + k * 17
+        for x in range(0, W, step): d.line([(x, 0), (x, H)], fill=0, width=2)
+        d.line([(0, 0), (W, H)], fill=0, width=3)
+        d.rectangle([W // 10, H // 10, W // 10 + W // 5 * (k + 1) // pages, H // 5], fill=0)   # ページごとに違う黒い四角
+        ims.append(im)
+    ims[0].save(p(name), compression='group4', save_all=pages > 1, append_images=ims[1:])
+g4_drawing('g4-pages3.tif', 600, 400, pages=3)
+g4_drawing('g4-huge.tif', 20000, 14000)                 # 2.8 億画素 (自前の上限 1.2 億を超える)。白が多いので小さい
+
 # ---- 包めないもの ----------------------------------------------------------------------------
 tw('rgb-planar.tif', np.ascontiguousarray(rgb.transpose(2, 0, 1)), compression='lzw', photometric='rgb', planarconfig='separate')
 rgba = np.concatenate([rgb, (x % 256).astype(np.uint8)[..., None]], axis=-1)
