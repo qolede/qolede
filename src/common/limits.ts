@@ -76,6 +76,8 @@ export const TIFF_TAG_VALUE_BUDGET = 8000000;        // 1 ファイルで読む�
 export const TIFF_TAG_VALUES = 100000;               // 1 つのタグで読む値の数
 export const TIFF_IFD_PAGES = 4096;                  // たどる IFD の数
 export const TIFF_LZW_CODES = 1 << 26;               // LZW の 1 ブロックで読む符号の数
+export const TIFF_PDF_MAIN_PIXELS = 30e6;            // PDFium で原寸に描く主表示の画素数 (これより大きいものは自前で展開する。0.685)
+export const TIFF_PDF_BLOCKS = 65536;                // PDF に包むストリップ・タイルの数 (これより多いものは自前で展開する)
 
 // ---- テキスト・データ ----
 export const TEXT_FILE_BYTES = 50 * MB;              // テキストとして読む大きさ (超えたら先頭だけ)

@@ -1,4 +1,8 @@
-import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB, TIFF_PDF_MAIN_PIXELS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { devLog } from '../common/ignore';   // 【追加 0.685】
+import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
+import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
+import { checkTiffMemory } from '../tiff/check-memory';   // 【追加 0.685】
 // -------------------------------------------------------------------------------------------------
 // 【削除 0.299】let globalTiffWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // Workerにも同じ関数を渡し、Canvasや展開配列を確保する前に判定する。
@@ -77,6 +81,9 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
   } catch (error) {
     throw new Error('ファイルの読み込み中にエラーが発生しました: ' + error.message);
   }
+  // 【追加 0.685】包めて、PDFium に任せる範囲 (縮小画像・カラーの主表示) なら PDFium で描く。だめなら自前の Worker へ
+  const viaPdf = await renderTiffViaPdfium(buffer, pageIndex, options);
+  if (viaPdf) return viaPdf;
   return new Promise<TiffPageResult>((resolve, reject) => {
     {
       const worker = new window.QdTiffWorker();
@@ -156,4 +163,71 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
 export async function decodeTiffToBlobUrl(file: Blob, stale: (() => boolean) | null, thumbPx = 256) {
   const r: any = await decodeTiffPage(file, 0, { thumbPx, stale });
   return r.url;
+}
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.685】TIFF を PDF に包んで PDFium で描く (案 1)
+//   ・縮小画像 (一覧・参考図帯の thumbPx、CAD の中のラスタの holdPx) は、包めるものはすべて PDFium で縮めて描く
+//     (PDFium は画像を描きながら縮めるので、原寸の RGBA を作らない)。
+//   ・主表示は、カラー (RGB・CMYK・パレット・灰色 8 ビット) の LZW・Deflate・PackBits・タイル・1 行ストリップで、
+//     画素数が TIFF_PDF_MAIN_PIXELS 以下のものだけ、原寸で描く。縮めて出すと拡大率の %・印刷・画素数の表示が
+//     ずれるので、それより大きいものは自前のまま。白黒の CCITT の主表示も自前 (原寸なら自前の方が速い)。
+//   ・PDFium が失敗したら null を返し、呼んだ側は自前の Worker で展開する (表示できないとは言わない)。
+//   ・TIFF の順番待ち (TiffQueue) が 1 件ずつなので、PDFium の Worker (1 本) へも 1 件ずつ頼む。
+//   ・ページ数と諸元 (info) は自前のデコーダーの listPages・pageInfo と同じもの。
+// -------------------------------------------------------------------------------------------------
+export function tiffPdfiumWanted(w: TiffPdf, small: boolean) {
+  if (small) return true;
+  if (w.ccitt || (w.bps < 8 && w.photometric !== 3) || w.comp === 7 || w.comp === 1 && !w.tiled && w.rowsPerStrip !== 1) return false;
+  if (w.width * w.height > TIFF_PDF_MAIN_PIXELS) return false;
+  return w.comp === 5 || w.comp === 8 || w.comp === 32946 || w.comp === 32773 || w.tiled || w.rowsPerStrip === 1;
+}
+async function renderTiffViaPdfium(buffer: ArrayBuffer, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult | null> {
+  if (!window.pdfjsLib) return null;
+  const px = options.thumbPx || options.holdPx || 0;
+  let w: TiffPdf | null = null;
+  try { w = wrapTiffPage(buffer, pageIndex); } catch (e) { devLog('TIFF を PDF に包めない', e); return null; }
+  if (!w || !tiffPdfiumWanted(w, !!px)) return null;
+  // メモリの判定は自前と同じ。断られるもの (大きすぎる縮小画像など) は、自前の Worker に同じ理由で断らせる
+  try { checkTiffMemory(buffer.byteLength, w.width, w.height, options.thumbPx, tiffMainLimit()); } catch (e) { return null; }
+  if (options.stale && options.stale()) throw Object.assign(new Error('表示が切り替わりました。'), { name: 'AbortError' });
+  const scale = px ? Math.min(1, px / w.width, px / w.height) : 1;
+  const cw = Math.max(1, Math.round(w.width * scale)), ch = Math.max(1, Math.round(w.height * scale));
+  // 部分 (ストリップ・タイル) が画面で薄くなりすぎない倍率で描き、足りない分はキャンバスで縮める (tiff-pdf の pdfRenderScale)。
+  // 1 行ストリップなどで原寸に近くなり、TIFF_PDF_MAIN_PIXELS を超えるときは自前に任せる
+  const rs = pdfRenderScale(w, scale);
+  const rw = rs === scale ? cw : Math.max(1, Math.round(w.width * rs)), rh = rs === scale ? ch : Math.max(1, Math.round(w.height * rs));
+  if (rw * rh > TIFF_PDF_MAIN_PIXELS) return null;
+  const task = window.pdfjsLib.getDocument({ data: w.pdf });
+  const canvas = document.createElement('canvas');
+  const small = document.createElement('canvas');
+  try {
+    const doc = await task.promise;
+    const page = await doc.getPage(1);
+    canvas.width = rw; canvas.height = rh;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    await page.render({ canvasContext: ctx, viewport: { width: rw, height: rh } }).promise;
+    let outCanvas = canvas;
+    if (rw !== cw || rh !== ch) {
+      small.width = cw; small.height = ch;
+      const sg = small.getContext('2d');
+      if (!sg) return null;
+      sg.imageSmoothingQuality = 'high';
+      sg.drawImage(canvas, 0, 0, cw, ch);
+      outCanvas = small;
+    }
+    const png: Blob | null = await new Promise(res => outCanvas.toBlob(res, 'image/png'));
+    if (!png) return null;
+    return {
+      url: URL.createObjectURL(png), pageCount: w.pageCount, pageIndex: w.pageIndex, width: w.width, height: w.height,
+      info: pageInfo(w.tags, w.comp, w.photometric, w.bps, w.spp),
+    };
+  } catch (e) {
+    devLog('PDFium で TIFF を描けない (自前で展開する)', e);
+    return null;
+  } finally {
+    canvas.width = 0; canvas.height = 0;
+    small.width = 0; small.height = 0;
+    try { await task.destroy(); } catch (e) { devLog('PDFium の文書を閉じられない', e); }
+  }
 }

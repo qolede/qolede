@@ -44,9 +44,9 @@ class BitReader {
   align() { this.pos = (this.pos + 7) & ~7; }
 }
 /** IFD のタグ → 値の並び (数。ASCII (型 2) だけは文字列 1 つ) */
-type TiffTags = Record<number, any[]>;
+export type TiffTags = Record<number, any[]>;   // 【変更 0.685】export (tiff-pdf が使う)
 /** ページ 1 枚 (IFD) */
-interface TiffPage { tags: TiffTags; width: number; height: number; le: boolean; }
+export interface TiffPage { tags: TiffTags; width: number; height: number; le: boolean; }
 /** CCITT の引き表 (長さ別: 符号値 → 連続画素数) */
 type CcittTable = Record<number, number>[];
 
@@ -929,3 +929,5 @@ export const TiffDecoder = {
   // テスト用に内部関数も公開する
   _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize }
 };
+// 【追加 0.685】PDFium で描く経路 (tiff-pdf.ts・本体の 10-tiff) が、ページの一覧と諸元をこのデコーダーと同じものにするために使う
+export { listPages, pageInfo };
