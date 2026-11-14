@@ -151,6 +151,12 @@ export const IFC_GEOM_AUTO_BYTES = 200 * MB;         // これより大きい IF
 export const IFC_GEOM_TRIS = 30_000_000;             // IFC の形状で持つ三角形の数
 export const IFC_GEOM_BATCH_VERTS = 1_000_000;       // 1 つの頂点バッファの頂点の数
 export const IFC_GEOM_SLICE_MS = 30;                 // IFC の形状を取り出すとき、画面に手を離すまでの時間
+// 【追加 0.756】STEP・IGES・BREP (occt-import-js。Worker の中の WASM が全体を一度に読む。途中で止めるには Worker ごと捨てる)
+export const STEP_FILE_BYTES = 256 * MB;             // 形状を読むファイルの大きさ (全体を WASM のメモリに置き、解析の途中の形はその何倍にもなる)
+export const STEP_AUTO_BYTES = 64 * MB;              // これより大きいファイルは、ボタンを押してから読む
+export const STEP_TRIS = 30_000_000;                 // 持つ三角形の数 (IFC と同じ)
+export const STEP_HEAD_BYTES = 256 * 1024;           // 見出し (HEADER) を探す先頭の範囲
+export const STEP_TREE_NODES = 200_000;              // 部品の木に出す行の数
 export const PDF_3D_SCAN_BYTES = 4 * MB;             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
 export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面の中のラスタ 1 枚を持つ長辺の上限 (画素)
 export const SXF_RASTER_FILE_BYTES = 200 * MB;       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ

@@ -116,7 +116,8 @@ export const FileTypeConfig = {
       'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml',
       'kmz',   // 【追加 0.575】KML の ZIP (TextView が中の KML を出す)
       'saf',   // 【追加 0.575】SXF の属性ファイル (中身は XML)
-      'ifc'],   // 【追加 0.543】IFC (IfcView)
+      'ifc',   // 【追加 0.543】IFC (IfcView)
+      'stp', 'step', 'igs', 'iges', 'brep', 'brp'],   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
     icon: '📝'
   }
 };

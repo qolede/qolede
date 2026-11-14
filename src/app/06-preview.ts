@@ -2,6 +2,7 @@ import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from './00-prelude';
 import { ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
+import { isStep3dSchema, readStepHeadOf } from './45-step-read';   // 【追加 0.756】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
@@ -175,6 +176,12 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     await TextView.load(fileData, token);
   },
   cad: async (fileData, viewImageEl, token) => {
+    // 【追加 0.756】.p21 は SXF の図面のほか、3D の STEP (AP203・AP214・AP242 など) のこともある。FILE_SCHEMA で見分け、3D なら StepView で
+    if (/\.p21$/i.test(fileData.name) && fileData.file) {
+      const head = await readStepHeadOf(fileOf(fileData));
+      if (isPreviewStale(token)) return;
+      if (head && isStep3dSchema(head.schema)) { await TextView.load(fileData, token, { step: 'step' }); return; }
+    }
     const canvas = document.getElementById('view-cad-drawing') as HTMLCanvasElement;
     canvas.style.display = 'block';
     // 【変更 0.110】自分が作った Renderer をローカルに持つ。

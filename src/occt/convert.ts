@@ -1,0 +1,119 @@
+// =================================================================================================
+// 【追加 0.756】occt-import-js の読み取り結果 (three.js 向けの JSON) を、IFC の 3D (41-ifc-gl の IfcGl) がそのまま描ける頂点の並びにする。
+// Worker (worker.ts) の中で動き、試験からも直に呼ぶ。画面の部品を読まない。
+//
+//   ・頂点は 1 つ 32 バイト: 位置 3f・法線 3f・色 4ub・部品の通し番号 1f (40-ifc-geom の IFC_VERTEX_BYTES と同じ形。試験で揃えを確かめる)。
+//   ・部品の通し番号 (ord) は meshes の番号。木で選んだ部品を光らせ、3D でクリックした部品を木で選ぶのに使う。
+//   ・座標は変えない。OCCT は高さが z で、IfcGl (Gl3d) も高さが z (IFC は web-ifc が y を高さで返すので 40-ifc-geom で入れ替えている)。
+//     頂点は組み立ての置き場所を掛けた後の座標で返る。単位は linearUnit で mm にそろえる (BREP には効かず、ファイルのまま)。
+//   ・色は面の色 (brep_faces[].color) → 部品の色 (color) → 既定の灰色の順。真っ黒は背景に溶けるので、少しだけ明るくする。
+// =================================================================================================
+import { IFC_GEOM_BATCH_VERTS, STEP_TREE_NODES, STEP_TRIS } from '../common/limits';
+
+export const STEP_VERTEX_BYTES = 32;
+
+type Arr = { array: ArrayLike<number> };
+export interface OcctMesh {
+  name?: string;
+  color?: number[] | null;
+  brep_faces?: { first: number; last: number; color: number[] | null }[];
+  attributes: { position: Arr; normal?: Arr };
+  index: Arr;
+}
+export interface OcctNode { name?: string; meshes?: number[]; children?: OcctNode[] }
+export interface OcctResult { success: boolean; root?: OcctNode; meshes?: OcctMesh[] }
+
+export interface StepBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean }
+export interface StepPart { ord: number; name: string; tris: number; box: [number, number, number, number, number, number]; color: [number, number, number] | null; faces: number }
+export interface StepNode { name: string; meshes: number[]; children: StepNode[] }
+export interface StepGeom {
+  parts: StepPart[];        // ord の順。形の無かった部品も入れる (tris 0)
+  tree: StepNode;
+  batches: StepBatch[];
+  tris: number;
+  rest: number;             // 三角形の上限で読まなかった部品の数
+}
+
+export const STEP_DEFAULT_RGB: [number, number, number] = [0.72, 0.74, 0.78];
+const rgbOf = (c: number[] | null | undefined): [number, number, number] | null =>
+  Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every(v => typeof v === 'number' && isFinite(v)) ? [c[0], c[1], c[2]] : null;
+// 真っ黒 (多くの CAD の既定の書き出し) は背景や陰と見分けられないので、暗い灰色まで持ち上げる
+const lift = (v: number) => Math.round(Math.max(0.16, Math.min(1, v)) * 255);
+
+export function convertOcct(res: OcctResult): StepGeom {
+  const meshes = res.meshes || [];
+  const parts: StepPart[] = [];
+  const batches: StepBatch[] = [];
+  let tris = 0, rest = 0;
+  let cap = 1 << 14, data = new ArrayBuffer(cap * STEP_VERTEX_BYTES), f = new Float32Array(data), u = new Uint8Array(data);
+  let idx = new Uint32Array(cap * 3), nV = 0, nI = 0;
+  const flush = () => {
+    if (!nV) return;
+    batches.push({ data: data.slice(0, nV * STEP_VERTEX_BYTES), nV, idx: idx.slice(0, nI), alpha: false });
+    nV = 0; nI = 0;
+  };
+  const room = (v: number, i: number) => {
+    if (nV && nV + v > IFC_GEOM_BATCH_VERTS) flush();
+    if (nV + v > cap) {
+      cap = Math.max(cap * 2, nV + v);
+      const d = new ArrayBuffer(cap * STEP_VERTEX_BYTES);
+      new Uint8Array(d).set(u.subarray(0, nV * STEP_VERTEX_BYTES));
+      data = d; f = new Float32Array(d); u = new Uint8Array(d);
+    }
+    if (nI + i > idx.length) { const x = new Uint32Array(Math.max(idx.length * 2, nI + i)); x.set(idx.subarray(0, nI)); idx = x; }
+  };
+  for (let ord = 0; ord < meshes.length; ord++) {
+    const m = meshes[ord];
+    const color = rgbOf(m.color);
+    const part: StepPart = { ord, name: m.name || '', tris: 0, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], color, faces: (m.brep_faces || []).length };
+    parts.push(part);
+    const pos = m.attributes && m.attributes.position ? m.attributes.position.array : null;
+    const ix = m.index ? m.index.array : null;
+    if (!pos || !ix) continue;
+    const nv = Math.floor(pos.length / 3), ni = ix.length - ix.length % 3;
+    if (!nv || !ni) continue;
+    if (tris + ni / 3 > STEP_TRIS) { rest = meshes.length - ord; parts.pop(); break; }
+    const nor = m.attributes.normal && m.attributes.normal.array.length >= nv * 3 ? m.attributes.normal.array : null;
+    room(nv, ni);
+    const base = nV, box = part.box;
+    // 頂点ごとの色 (面の色で塗り分ける。面に入らない頂点は部品の色)
+    const col = new Uint8Array(nv * 3);
+    const c0 = color || STEP_DEFAULT_RGB;
+    for (let v = 0; v < nv; v++) { col[v * 3] = lift(c0[0]); col[v * 3 + 1] = lift(c0[1]); col[v * 3 + 2] = lift(c0[2]); }
+    for (const fc of m.brep_faces || []) {
+      const c = rgbOf(fc.color);
+      if (!c) continue;
+      const a = Math.max(0, fc.first | 0), b = Math.min(ni / 3 - 1, fc.last | 0);
+      for (let t = a; t <= b; t++) for (let k = 0; k < 3; k++) {
+        const v = ix[t * 3 + k];
+        if (v < nv) { col[v * 3] = lift(c[0]); col[v * 3 + 1] = lift(c[1]); col[v * 3 + 2] = lift(c[2]); }
+      }
+    }
+    for (let v = 0; v < nv; v++) {
+      const o = (base + v) * 8, b = (base + v) * STEP_VERTEX_BYTES + 24;
+      const x = +pos[v * 3], y = +pos[v * 3 + 1], z = +pos[v * 3 + 2];
+      f[o] = x; f[o + 1] = y; f[o + 2] = z;
+      if (nor) { f[o + 3] = nor[v * 3]; f[o + 4] = nor[v * 3 + 1]; f[o + 5] = nor[v * 3 + 2]; } else { f[o + 3] = 0; f[o + 4] = 0; f[o + 5] = 0; }
+      u[b] = col[v * 3]; u[b + 1] = col[v * 3 + 1]; u[b + 2] = col[v * 3 + 2]; u[b + 3] = 255;
+      f[o + 7] = ord;
+      if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (z < box[2]) box[2] = z;
+      if (x > box[3]) box[3] = x; if (y > box[4]) box[4] = y; if (z > box[5]) box[5] = z;
+    }
+    let bad = 0;
+    for (let k = 0; k < ni; k++) { const v = ix[k]; idx[nI + k] = v < nv ? base + v : (bad++, base); }
+    nI += ni; nV += nv;
+    part.tris = ni / 3;
+    tris += ni / 3;
+  }
+  flush();
+  const ok = new Set(parts.filter(p => p.tris > 0).map(p => p.ord));
+  return { parts, tree: nodeOf(res.root || { meshes: meshes.map((_, i) => i) }, ok, { n: 0 }), batches, tris, rest };
+}
+
+// 木の行の数に上限を設ける (壊れた組み立てで、同じ部品が何十万回も並ぶことがある)
+function nodeOf(n: OcctNode, ok: Set<number>, cnt: { n: number }): StepNode {
+  cnt.n++;
+  const kids: StepNode[] = [];
+  for (const c of n.children || []) { if (cnt.n >= STEP_TREE_NODES) break; kids.push(nodeOf(c, ok, cnt)); }
+  return { name: n.name || '', meshes: (n.meshes || []).filter(i => ok.has(i)), children: kids };
+}

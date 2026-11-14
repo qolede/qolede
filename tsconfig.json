@@ -13,6 +13,6 @@
     "useUnknownInCatchVariables": false,
     "skipLibCheck": true
   },
-  "include": ["src/cad-engine/**/*", "src/office-core/**/*", "src/app/**/*", "src/common/**/*", "src/pdfium/**/*", "src/tiff/**/*", "src/entry/**/*", "types/*.d.ts"],
+  "include": ["src/cad-engine/**/*", "src/office-core/**/*", "src/app/**/*", "src/common/**/*", "src/pdfium/**/*", "src/tiff/**/*", "src/occt/**/*", "src/entry/**/*", "types/*.d.ts"],
   "exclude": ["src/cad-engine/ezjww-glue.js"]
 }

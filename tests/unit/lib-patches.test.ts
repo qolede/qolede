@@ -141,6 +141,8 @@ describe('台帳の外で書き換えない', () => {
       "43-jxl-jxr.ts from '../vendor/jxl/jxl_dec.wasm.gz.b64.txt?raw'",
       "43-jxl-jxr.ts from '../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
       "43-jxl-jxr.ts from '../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
+      "45-step-read.ts from '../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw'",
+      "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",
       "worker.ts from './ezjww-glue.js?raw'",
     ]);
   });

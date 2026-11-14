@@ -15,6 +15,7 @@ export const EZJWW = { name: 'ezjww', version: '0.7.6' };
 export const WEBIFC = { name: 'web-ifc', version: '0.0.78' };   // 【追加 0.590】
 export const JSQUASH_JXL = { name: '@jsquash/jxl', version: '1.3.0' };   // 【追加 0.736】JPEG XL の復号 (libjxl)。接続部は書き換えない
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
+export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追加 0.756】STEP・IGES・BREP
 
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
@@ -33,6 +34,7 @@ export const RUNTIME_PATCHES = [
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'lazperf-export', lib: LAZPERF, find: '(末尾に付け足す)', replace: ';export default createLazPerf;', expected: 1, onMismatch: 'createLazPerf が無ければ読み込みの例外。試験で確かめる' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
+  { id: 'occt-eval', lib: OCCT, find: '(末尾に付け足す)', replace: ';occtimportjs;', expected: 1, onMismatch: 'occtimportjs が無ければ実行の例外。STEP の表示の Worker が失敗を知らせる' },   // 【追加 0.756】
   { id: 'ezjww-eval', lib: EZJWW, find: '(末尾に付け足す)', replace: ';JwcReader;', expected: 1, onMismatch: 'JwcReader が無ければ実行の例外。試験で確かめる' },
 ];
 
@@ -72,6 +74,10 @@ export function webIfcGlueModule(glue) { return glue + '\n;export default WebIFC
  * @param {string} glue
  * @returns {string} */
 export function ezjwwEvalSource(glue) { return glue + '\n;JwcReader;'; }
+/** 【追加 0.756】occt-import-js の接続部 (UMD) を、実行すると factory (occtimportjs) を返す本文にする
+ * @param {string} glue
+ * @returns {string} */
+export function occtEvalSource(glue) { return glue + '\n;occtimportjs;'; }
 
 // ---- ビルド時の書き換え (tools/ooxml-pack.mjs。出来上がりは src/vendor/packs/qd-ooxml-pack.b64 に入っている) ----
 // find: 探す形。replacer(have): 置き換えの関数を返す (have は同梱する部品の名前。null を返した所は元のままで、数えない)。

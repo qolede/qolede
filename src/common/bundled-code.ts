@@ -5,8 +5,8 @@
 // ただの文字列は型で渡せない。bundled() を呼ぶ所も試験の表で決めている。
 //
 // CSP (src/html/00-head-changelog.html) の script-src が次を許しているのは、ここで使うため:
-//   'unsafe-eval'       evalBundled: ezjww の接続部 (クラシックなスクリプト) を CAD の Worker で動かす
-//   'wasm-unsafe-eval'  PDFium・ooxml・laz-perf・ezjww・web-ifc・JPEG XL (@jsquash/jxl 1.3.0)・JPEG XR (@kreijstal/jxrlib-wasm 1.1.0-build.1) の wasm
+//   'unsafe-eval'       evalBundled: ezjww の接続部 (クラシックなスクリプト) を CAD の Worker で、occt-import-js の接続部を STEP の Worker で動かす (0.756)
+//   'wasm-unsafe-eval'  PDFium・ooxml・laz-perf・ezjww・web-ifc・JPEG XL (@jsquash/jxl 1.3.0)・JPEG XR (@kreijstal/jxrlib-wasm 1.1.0-build.1)・occt-import-js 0.0.23 の wasm
 //                       (【追加 0.736】版の台帳は src/common/lib-patches.mjs の JSQUASH_JXL・JXRLIB_WASM)
 //   blob:               bundledBlobUrl: PDFium の Worker、ooxml の部品。Vite が作る CAD・TIFF の Worker (?worker&inline)
 //   data:               bundledDataUrl・importBundledModule: file:// から起こした Worker は blob: を読めないので、ooxml の部品と laz-perf・web-ifc・JPEG XL・JPEG XR の接続部は data: で渡す
