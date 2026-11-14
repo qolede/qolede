@@ -26,8 +26,10 @@ export function checkTiffMemory(bufferBytes: number, width: number, height: numb
     throw Object.assign(new FormatError('画像の寸法が不正です (' + width + '×' + height + ')。'), { code: 'TIFF_SIZE_LIMIT' });
   }
   if (pixels > TIFF_PIXELS) {
-    throw Object.assign(new UserError('画像が大きすぎます (' + width + '×' + height + '、約' + Math.round(pixels / 1e6) +
-      '百万画素)。このビューワで展開できるのは120百万画素までです。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_SIZE_LIMIT' });
+    // 【変更 0.688】画素数の書き方を「百万画素」から「億画素」に変えた (「120百万画素」が「120万画素」と読めてしまった)。
+    // 白黒の図面 (CCITT) と、PC のメモリーに収まるカラーは、0.687・0.688 から窓で描くので、ここへは来ない
+    throw Object.assign(new UserError('画像が大きすぎます (' + width + '×' + height + '、約 ' + (pixels / 1e8).toFixed(2) +
+      ' 億画素)。このビューワで原寸に展開できるのは 1.2 億画素までです。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_SIZE_LIMIT' });
   }
   const estimated = bufferBytes + pixels * 16;
   const thumbLimit = TIFF_THUMB_MEMORY_BYTES;

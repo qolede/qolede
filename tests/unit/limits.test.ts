@@ -86,8 +86,10 @@ const ALLOW: [string, string | null, string][] = [
   ['office-core/10-jtd.ts', 'Math.abs(n)>1e8', '座標の値の確かめ'],
   ['office-core/10-jtd.ts', 'k >= 65535', 'WMF の部品の番号の範囲 (形式の決まり)'],
   ['office-core/11-jtdx.ts', 'Math.abs(s.pageStart) < 100000', '開始ページの値の確かめ'],
-  ['tiff/check-memory.ts', 'pixels / 1e6', '文言の単位 (百万画素)'],
-  ['app/42-jpx.ts', 'JPX_PIXELS / 1e6', '文言の単位 (百万画素)'],
+  ['tiff/check-memory.ts', 'pixels / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
+  ['app/06-preview.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
+  ['app/06-preview.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],
+  ['app/42-jpx.ts', 'JPX_PIXELS / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
 ];
 
 // 上限らしい形: N * 1024、268435456、比較の相手の 5 桁以上の数、1e6 以上の指数の書き方、3 桁区切りの数

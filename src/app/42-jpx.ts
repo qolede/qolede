@@ -130,7 +130,7 @@ export const Jpx = {
     if (!info) throw new Error('JPEG 2000 として読めません (先頭の印または画像の大きさの欄が壊れています)。');
     const pixels = info.width * info.height;
     if (pixels > JPX_PIXELS) {
-      throw new Error('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + Math.round(JPX_PIXELS / 1e6) + ' 百万画素)。');
+      throw new Error('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素)。');   // 【変更 0.688】「百万画素」は「万画素」と読み違えやすい
     }
     let scale = Math.min(1, Math.sqrt(JPX_VIEW_PIXELS / pixels));
     if (maxSide) scale = Math.min(scale, maxSide / Math.max(info.width, info.height));

@@ -41,7 +41,7 @@ describe('Worker をまたぐ所 (0.567)', () => {
     expect(big).toBeInstanceOf(UserError);
     expect(big.code).toBe('TIFF_SIZE_LIMIT');
     expect(big.name).toBe('Error');
-    expect(big.message).toContain('このビューワで展開できるのは120百万画素までです');
+    expect(big.message).toContain('このビューワで原寸に展開できるのは 1.2 億画素までです');   // 【変更 0.688】「百万画素」から「億画素」の書き方に
     const skip = (() => { try { checkTiffMemory(500 * 1024 * 1024, 100, 100, 256, null); } catch (e) { return e as any; } return null; })();
     expect(skip.code).toBe('TIFF_THUMB_SKIPPED');
     expect(skip.message).toBe('大きい画像のため縮小画像を省略しました (100×100)。');

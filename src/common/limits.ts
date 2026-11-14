@@ -78,11 +78,15 @@ export const TIFF_IFD_PAGES = 4096;                  // たどる IFD の数
 export const TIFF_LZW_CODES = 1 << 26;               // LZW の 1 ブロックで読む符号の数
 export const TIFF_PDF_MAIN_PIXELS = 30e6;            // PDFium で原寸に描く主表示の画素数 (これより大きいものは自前で展開する。0.685)
 export const TIFF_PDF_BLOCKS = 65536;                // PDF に包むストリップ・タイルの数 (これより多いものは自前で展開する)
-export const TIFF_PDF_PANE_BYTES = 64 * MB;          // 主表示を PDFium で窓だけ描く、包んだ PDF の大きさ (これより大きいものは今までの作り。0.687)
+export const TIFF_PDF_PANE_BYTES = 100 * MB;         // 主表示を PDFium で窓だけ描く、包んだ PDF の大きさ (これより大きいものは今までの作り。0.687。0.688 で 64 MB から TIFF_FILE_BYTES と同じに)
 export const TIFF_OVERVIEW_PIXELS = 8e6;             // TIFF を窓で描くときの下見の絵の画素数
 export const TIFF_OVERVIEW_BAND_PIXELS = 4e6;        // 下見の絵を描くときの帯 1 本の画素数 (一度に持つ大きさ)
 export const TIFF_OVERVIEW_WORK_PIXELS = 200e6;      // 下見の絵のために細かく描く画素数の合計 (これを超えるときは細かくせずに描く)
 export const TIFF_PANE_STRIPS = 400;                 // 窓で描く白黒の、ストリップの数 (これより多く、自前で開ける大きさなら今までの作りの方が速い)
+export const TIFF_PANE_COLOR_MIN_PIXELS = 30e6;      // カラーを窓で描くのは、これより大きいものだけ (小さいものは原寸の絵の方が軽い。0.688)
+export const TIFF_PANE_COLOR_PIXELS = 400e6;         // カラーを窓で描くときの画素数の上限 (PC のメモリーでさらに下げる。TiffPane.colorLimit)
+export const TIFF_PANE_COLOR_BYTES_PER_PX = 32;      // カラーの上限を PC のメモリーから決める割合 (PC のメモリー ÷ これ = 画素数。8 GB で 2.7 億画素)
+export const TIFF_PANE_BLOCK_PIXELS = 16e6;          // カラーを窓で描くときのストリップ・タイル 1 つの画素数 (大きいと、拡大して少し動かすたびに全部を復号し直す)
 export const TIFF_PANE_PIXELS = 1e9;                 // 白黒の CCITT を窓で描く (原寸の絵を作らない) ときの 1 ページの画素数 (A0・600 dpi で約 5.6 億)
 
 // ---- テキスト・データ ----

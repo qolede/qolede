@@ -97,6 +97,11 @@ def g4_drawing(name, W, H, pages=1):
 g4_drawing('g4-pages3.tif', 600, 400, pages=3)
 g4_drawing('g4-huge.tif', 20000, 14000)                 # 2.8 億画素 (自前の上限 1.2 億を超える)。白が多いので小さい
 
+# 【追加 0.688】3000 万画素を超えるカラー (窓で描く)。ほぼ一色で線だけなので、Deflate で小さくなる
+big = np.full((4500, 7000, 3), (230, 240, 250), np.uint8)
+big[::300] = (200, 0, 0); big[:, ::400] = (0, 0, 160)
+tw('rgb-big-flat.tif', big, compression='zlib', predictor=True, photometric='rgb', tile=(256, 256))
+
 # ---- 包めないもの ----------------------------------------------------------------------------
 tw('rgb-planar.tif', np.ascontiguousarray(rgb.transpose(2, 0, 1)), compression='lzw', photometric='rgb', planarconfig='separate')
 rgba = np.concatenate([rgb, (x % 256).astype(np.uint8)[..., None]], axis=-1)

@@ -1,7 +1,7 @@
 // 【追加 0.687】白黒の TIFF を、PDF に包んで見えている範囲だけ描く (PdfPane の TIFF の出どころ) の煙試験。版の HTML を Edge で開く。
 //   node tests/regress/tiff-pane-smoke.mjs <版の HTML>
 // 見本 (tests/fixtures/tiff-pdf/) を 1 つのフォルダとして開き、次を確かめる。
-//   ・白黒 G4 は窓 (#view-pdf) で出て、<img> は隠れている。カラーは今までどおり <img>。
+//   ・白黒 G4 は窓 (#view-pdf) で出て、<img> は隠れている。小さいカラーは今までどおり <img>、3000 万画素を超えるカラーは窓 (0.688)。
 //   ・自前の上限 (1.2 億画素) を超える G4 (g4-huge.tif。2.8 億画素) も窓で出る。属性の画素数が合う。
 //   ・複数ページ: PageDown で 2 ページ目へ送ると、描いた絵が変わり、帯の番号も変わる。
 //   ・回転: 右へ回すと、ページの縦横が入れ替わって描かれる。
@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const html = process.argv[2];
 if (!html) { console.error('使い方: node tests/regress/tiff-pane-smoke.mjs <版の HTML>'); process.exit(2); }
 const dir = path.join(here, '..', 'fixtures', 'tiff-pdf');
-const names = ['g4.tif', 'g4-pages3.tif', 'g4-huge.tif', 'rgb-lzw.tif'];
+const names = ['g4.tif', 'g4-pages3.tif', 'g4-huge.tif', 'rgb-lzw.tif', 'rgb-big-flat.tif'];
 const data = names.map(n => fs.readFileSync(path.join(dir, n)));
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -97,7 +97,11 @@ const pr = await page.evaluate(async () => {
 row('印刷の絵 (回した向き)', pr.err ? pr.err : pr.kind + ' ' + pr.w + '×' + pr.h, pr.kind === 'image' && pr.w === 400 && pr.h === 600);
 
 s = await open('rgb-lzw.tif');
-row('カラーは <img> のまま', s.img ? '<img>' : (s.pane ? '窓' : '出ない'), s.img && !s.pane);
+row('小さいカラーは <img> のまま', s.img ? '<img>' : (s.pane ? '窓' : '出ない'), s.img && !s.pane);
+
+s = await open('rgb-big-flat.tif');   // 【追加 0.688】3000 万画素を超えるカラーは窓
+row('大きいカラーは窓で出る', s.pane ? '窓' : (s.img ? '<img>' : '出ない'), s.pane && !s.busy);
+row('大きいカラーの画素数', (/画素数[^\n]*/.exec(s.status) || [''])[0], /7000\s*×\s*4500/.test(s.status));
 
 // 一覧の縮小画像: 上限を超える G4 も、壊れた印ではなく絵が出る (PDFium で縮めて描く)
 await page.locator('#crumb-list').click();

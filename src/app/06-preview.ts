@@ -27,7 +27,8 @@ import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../tiff/tiff-pdf';   // 【追加 0.687】
 import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.687】
-import { TIFF_FILE_BYTES, TIFF_PANE_PIXELS, TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS } from '../common/limits';   // 【追加 0.687】
+import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
+  TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS } from '../common/limits';   // 【追加 0.687・0.688】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -41,6 +42,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // PDFのような連続スクロール表示にはせず、1ページ=1枚の図面として扱う。
       // ホイールは拡大縮小のまま、ページ送りは下部のページャで行う。
       // 【追加 0.687】白黒の CCITT (G4 など) は、PDF に包んで PdfPane で見えている範囲だけ描く (TiffPane)。
+      // 【追加 0.688】3000 万画素を超えるカラー・灰色・パレットも
       // それ以外と、PDFium で開けないものは今までどおり <img> (TiffPager)
       if (await TiffPane.show(fileData, 0, viewImageEl, token)) return;
       if (isPreviewStale(token)) return;
@@ -241,9 +243,22 @@ export const TiffPane = {
   // 窓で描くか (包んだ結果から決める)。PDFium はストリップ 1 本ごとに 1 ms ほどかかるので、ストリップが多い (行数の少ない)
   // ものは、自前で開ける大きさなら今までの作りの方が速い (A1・300 dpi の 6 行ストリップで 1.7 秒 対 0.75 秒)。
   // 自前で開けない大きさ (TIFF_PIXELS を超える) は、ストリップが多くても窓で描く
-  wanted(w: { ccitt: boolean; pdf: Uint8Array; blocks: number; width: number; height: number }) {
-    if (!window.pdfjsLib || !w.ccitt || w.pdf.length > TIFF_PDF_PANE_BYTES) return false;
-    return w.width * w.height > TIFF_PIXELS || w.blocks <= TIFF_PANE_STRIPS;
+  wanted(w: { ccitt: boolean; pdf: Uint8Array; blocks: number; width: number; height: number; blockW: number; blockH: number }) {
+    if (!window.pdfjsLib || w.pdf.length > TIFF_PDF_PANE_BYTES) return false;
+    const px = w.width * w.height;
+    if (w.ccitt) return px > TIFF_PIXELS || w.blocks <= TIFF_PANE_STRIPS;
+    // 【追加 0.688】カラー・灰色・パレット: 原寸の絵 (案 1 の PDFium・自前) が重くなる大きさだけ窓で描く。
+    // ストリップ・タイル 1 つが大きいと、拡大して少し動かすたびに、その全部を復号し直すので窓にしない
+    return px > TIFF_PANE_COLOR_MIN_PIXELS && px <= TiffPane.colorLimit() && w.blockW * w.blockH <= TIFF_PANE_BLOCK_PIXELS;
+  },
+  // 【追加 0.688】カラーを窓で描くときの画素数の上限。PDFium はカラーを 1 画素 4 バイトほどで全部復号して持つので、
+  // PC のメモリー (navigator.deviceMemory。分からなければ 8 GB とみなす) の 1/TIFF_PANE_COLOR_BYTES_PER_PX を上限にする
+  // (8 GB で 2.7 億画素、4 GB で 1.3 億画素)。TIFF_PANE_COLOR_PIXELS より上げない (wasm のメモリーは 4 GB まで)
+  colorLimit() {
+    let gb = 0;
+    try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
+    if (!(gb > 0)) gb = 8;
+    return Math.min(TIFF_PANE_COLOR_PIXELS, gb * 1073741824 / TIFF_PANE_COLOR_BYTES_PER_PX);
   },
   /** 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
   async show(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token: number,
@@ -255,8 +270,21 @@ export const TiffPane = {
     try { buffer = await file.arrayBuffer(); } catch (e) { return false; }
     if (isPreviewStale(token)) return true;   // 別のファイルへ移った (何もしない)
     // 白黒の CCITT は、自前の上限 (1 億 2000 万画素) を超えても包む (原寸の絵を作らないので。A0・600 dpi まで)
-    const w = wrapTiffPage(buffer, pageIndex, { ccittPixels: TIFF_PANE_PIXELS });
-    if (!w || !TiffPane.wanted(w)) return false;
+    // 【変更 0.688】カラーも。上限はどの PC でも同じ TIFF_PANE_COLOR_PIXELS で包み、PC のメモリーの上限は下で見る
+    const w = wrapTiffPage(buffer, pageIndex, { ccittPixels: TIFF_PANE_PIXELS, colorPixels: TIFF_PANE_COLOR_PIXELS });
+    if (!w) return false;
+    // 【追加 0.688】自前では開けない大きさ (1.2 億画素超) のカラーで、この PC のメモリーで決めた上限を超えるときは、
+    // 自前の「1.2 億画素まで」ではなく、メモリーが理由だと伝える
+    const px = w.width * w.height, limit = TiffPane.colorLimit();
+    if (!w.ccitt && px > TIFF_PIXELS && px > limit) {
+      let gb = 0;
+      try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
+      showUnsupported('TIFF画像を表示できませんでした。画像が大きすぎます (' + w.width + '×' + w.height + '、約 ' + (px / 1e8).toFixed(2) +
+        ' 億画素)。この PC のメモリー' + (gb > 0 ? ' (約 ' + gb + ' GB)' : '') + 'で開けるカラーの画像は、約 ' + (limit / 1e8).toFixed(2) +
+        ' 億画素までです。メモリーの多い PC で開くか、元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。');
+      return true;
+    }
+    if (!TiffPane.wanted(w)) return false;
     TiffPager.fileData = fileData;
     TiffPager.index = w.pageIndex;
     TiffPager.count = w.pageCount;
@@ -271,7 +299,7 @@ export const TiffPane = {
     };
     await PdfPane.load(fileData, token, {
       data: w.pdf, pageIndex: w.pageIndex, pageCount: w.pageCount, keep,
-      stripRows: w.tiled || w.blockH >= w.height ? 0 : w.blockH,
+      stripRows: w.blockH >= w.height ? 0 : w.blockH,   // 【変更 0.688】タイルも行の境にそろえる
       go: (i: number) => {
         const s = PdfPane.session;
         const k = s ? { scale: s.scale, fitMode: s.fitMode, tx: s.tx, ty: s.ty, rot: s.rot || 0 } : null;

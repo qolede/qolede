@@ -236,6 +236,13 @@ describe('【0.687】白黒の CCITT だけ、上限を上げられる (ccittPix
     expect(w && [w.width, w.height, w.ccitt]).toEqual([20000, 14000, true]);
     expect(wrapTiffPage(buf, 0, { ccittPixels: 2e8 })).toBeNull();   // 上げた上限も守る
   });
+  test('【0.688】カラーは colorPixels で上げる', () => {
+    const tiff = mkTiff({ 256: [20000], 257: [14000], 278: [1], 273: [], 279: [] });
+    expect(wrapTiffPage(tiff, 0, { colorPixels: 1e9 })).toBeNull();   // ストリップの位置が無いので包めない (寸法の判定は通る)
+    const buf = load('rgb-big-flat.tif');
+    expect(wrapTiffPage(buf, 0)).not.toBeNull();                      // 3150 万画素は既定の上限 (1.2 億) の内
+    expect(wrapTiffPage(buf, 0, { colorPixels: 1e7 })).not.toBeNull(); // 上限は TIFF_PIXELS より下げない
+  });
   test('カラーは ccittPixels を渡しても上げない', () => {
     // 1.2 億画素を超える 8 ビット灰色 (中身は要らない: 寸法で断る)
     expect(wrapTiffPage(mkTiff({ 256: [20000], 257: [14000], 278: [14000] }), 0, { ccittPixels: 1e9 })).toBeNull();
