@@ -26,6 +26,7 @@ export interface BoringModel {
   total: number; elev: number | null;
   layers: Layer[]; colors: Band[]; notes: Band[]; dens: Band[];
   spt: SptRow[]; samples: Sample[]; water: Water[]; rock: RockCol[];
+  cosA?: number;   // 【追加 0.695】孔に沿った深度 1 m あたりの鉛直の深さ (削孔角度の cos。鉛直下方が 0°)
 }
 
 // 土質名と記号から、模様の種類を大づかみに決める
@@ -83,13 +84,19 @@ export function readBoring(doc: Document): BoringModel | null {
   if (!core) return null;
   const base = kid(t, 'ボーリング基本情報'), info = kid(t, '調査基本情報');
   const elev = num(txt(base, '孔口標高'));
+  // 【追加 0.695】様式の版 (DTD_version、無ければ DOCTYPE の BEDnnnn.DTD)。BED0400 より前は、総長・地層・貫入量の書き方が違う (0.680 のレビューの旧版 BED 柱状図)
+  const sys = (doc.doctype && doc.doctype.systemId) || '';
+  const dm = /BED(\d)(\d{3})\.DTD/i.exec(sys);
+  const ver = parseFloat(root.getAttribute('DTD_version') || '') || (dm ? Number(dm[1] + dm[2].slice(0, 1)) + Number(dm[2].slice(1)) / 100 : 0);
+  const oldBed = ver > 0 && ver < 4;
+  const totalLen = txt(base, '総削孔長') || txt(base, '総掘進長');   // 【変更 0.695】旧版は総掘進長
   const head: [string, string][] = [];
   const add = (k: string, v: string) => { if (v) head.push([k, v]); };
   add('調査名', txt(info, '調査名'));
   add('事業・工事名', txt(info, '事業工事名'));
   add('ボーリング名', txt(info, 'ボーリング名'));
   add('孔口標高', elev !== null ? elev + ' m' : '');
-  add('総削孔長', txt(base, '総削孔長') ? txt(base, '総削孔長') + ' m' : '');
+  add('総削孔長', totalLen ? totalLen + ' m' : '');
   const ang = txt(base, '角度'), dir = txt(base, '方位');
   if (ang) add('削孔の向き', '角度 ' + ang + '°' + (dir ? '、方位 ' + dir + '°' : ''));
   const ll = kid(t, '経度緯度情報');
@@ -116,6 +123,17 @@ export function readBoring(doc: Document): BoringModel | null {
     layers.push({ top: prev, bottom, text: name, sym, kind: soilKind(name, sym) });
     prev = bottom;
   }
+  // 【追加 0.695】旧版 (BED0210・BED0300) の地層は 土質岩種区分 (_下端深度・_土質岩種区分1・_土質岩種記号1)。0.680 までは読まず、地層の欄が空だった
+  if (!layers.length) {
+    const O = '土質岩種区分';
+    for (const e of kids(core, O)) {
+      const bottom = num(txt(e, O + '_下端深度'));
+      if (bottom === null) continue;
+      const name = txt(e, O + '_' + O + '1'), sym = txt(e, O + '_土質岩種記号1');
+      layers.push({ top: prev, bottom, text: name, sym, kind: soilKind(name, sym) });
+      prev = bottom;
+    }
+  }
   const colors = bands(core, '色調', e => ({ text: txt(e, '色調_色調名') }));
   const notes: Band[] = [];
   for (const e of kids(core, '観察記事')) {
@@ -135,7 +153,8 @@ export function readBoring(doc: Document): BoringModel | null {
   for (const e of kids(core, '標準貫入試験')) {
     const depth = num(txt(e, '標準貫入試験_開始深度')), hits = num(txt(e, '標準貫入試験_合計打撃回数')), pen = num(txt(e, '標準貫入試験_合計貫入量'));
     if (depth === null || hits === null) continue;
-    const p = pen ?? 300;
+    // 【変更 0.695】旧版 (BED0400 より前) の合計貫入量は cm。mm に直す (bed0400.dtd の冒頭の記録)。0.680 までは mm として 10 分の 1 に読んでいた
+    const p = pen === null ? 300 : oldBed ? pen * 10 : pen;
     // 30 cm 入れたときの打撃回数が N値。50 回に達して 30 cm 入らなかったときは「50/貫入量(cm)」と書く
     const plot = p > 0 && p < 300 ? Math.min(50, hits * 300 / p) : hits;
     const label = p < 300 ? hits + '/' + Math.round(p / 10) : String(hits);
@@ -162,9 +181,13 @@ export function readBoring(doc: Document): BoringModel | null {
     if (bs.length) rock.push({ label, bands: bs });
   }
   const last = Math.max(0, ...layers.map(l => l.bottom), ...spt.map(s => s.depth + 0.45));
-  const total = Math.max(num(txt(base, '総削孔長')) ?? 0, last);
+  const total = Math.max(num(totalLen) ?? 0, last);
   if (!layers.length && !spt.length && !rock.length) return null;
-  return { head, total, elev, layers, colors, notes, dens, spt, samples, water, rock };
+  // 【追加 0.695】削孔角度 (鉛直下方 0°・水平 90°・鉛直上方 180°) から、孔に沿った深度の鉛直の成分を出す。標高の欄はこれで計算する。
+  // 0.680 までは角度にかかわらず孔口標高から深度をそのまま引き、水平の孔でも深さ 10 m で 10 m 低いと出していた (0.680 のレビューの柱状図の標高)
+  const angN = num(ang);
+  const cosA = angN !== null && angN >= 0 && angN <= 180 ? Math.cos(angN * Math.PI / 180) : 1;
+  return { head, total, elev, layers, colors, notes, dens, spt, samples, water, rock, cosA };
 }
 
 // ---- 描画 ----------------------------------------------------------------------------------
@@ -223,7 +246,19 @@ export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
   const x0: Record<string, number> = {};
   let x = 0;
   for (const c of cols) { x0[c.key] = x; x += c.w; }
-  const W = x, HEAD = 36, TOP = HEAD, H = HEAD + m.total * ppm + 8;
+  // 【変更 0.695】地表より高い孔内水位 (負の値) があれば、地表の上にその分の場所を取る (0.680 のレビューの孔内水位)。
+  // 観察記事が下へずれて図の外に出るなら、その分だけ図を伸ばす (0.653 のレビューの X19)
+  const above = Math.max(0, ...m.water.map(w => (w.depth !== null && w.depth < 0 ? -w.depth : 0)));
+  const W = x, HEAD = 36, TOP = HEAD + (above > 0 ? above * ppm + 16 : 0);
+  let notesEnd = 0;
+  {
+    let fl = 0;
+    const cols0 = Math.floor((250 - 8) / 6.5);
+    for (const n of m.notes) { const y1 = Math.max(TOP + n.top * ppm, fl); fl = y1 + wrap(n.text, cols0).length * LH + 2; }
+    notesEnd = fl;
+  }
+  const H = Math.max(TOP + m.total * ppm + 8, notesEnd + 8);
+  const cosA = m.cosA ?? 1;
   const yd = (d: number) => TOP + d * ppm;
   const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, xmlns: NS, role: 'img', 'aria-label': 'ボーリング柱状図', 'font-size': FONT, 'font-family': 'sans-serif' }) as SVGSVGElement;
   svg.appendChild(defs());
@@ -239,6 +274,7 @@ export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
     line(x0[c.key], 0, x0[c.key], H, '#888', 0.8);
   }
   line(W, 0, W, H, '#888', 0.8);
+  if (above > 0) line(0, HEAD, W, HEAD, '#555', 1);   // 【追加 0.695】見出しの下 (地表の上の場所との境)
   line(0, TOP, W, TOP, '#555', 1);
   line(0, H - 8, W, H - 8, '#555', 1);
 
@@ -249,7 +285,7 @@ export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
     const y = yd(d);
     line(x0.depth + cw('depth') - 6, y, x0.depth + cw('depth'), y, '#555', 0.8);
     text(d.toFixed(dec), x0.depth + cw('depth') - 8, y + 4, { 'text-anchor': 'end', 'font-size': 11 });
-    if (m.elev !== null) text((m.elev - d).toFixed(2), x0.elev + cw('elev') - 4, y + 4, { 'text-anchor': 'end', 'font-size': 11 });
+    if (m.elev !== null) text((m.elev - d * cosA).toFixed(2), x0.elev + cw('elev') - 4, y + 4, { 'text-anchor': 'end', 'font-size': 11 });   // 【変更 0.695】角度の鉛直の成分
     if (d > 0) line(x0.sym, y, W, y, '#ddd', 0.4);
   }
 
@@ -324,12 +360,20 @@ export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
   }
 
   // 孔内水位: 横線と三角の印 (水位があるものだけ。日付ごとに最後のものを実線にする)
-  const ws = m.water.filter(w => w.depth !== null);
+  // 【変更 0.695】同じ水位を別の日に測ったものは 1 本の線にし、測定日を並べる (0.680 のレビューの水位のラベルの重なり)
+  const ws0 = m.water.filter(w => w.depth !== null);
+  const ws: Water[] = [];
+  for (const w of ws0) {
+    const same = ws.find(x => x.depth === w.depth);
+    if (same) { if (w.date) same.date = same.date ? same.date + '、' + w.date : w.date; }
+    else ws.push({ ...w });
+  }
   ws.forEach((w, i) => {
     const y = yd(w.depth as number), last = i === ws.length - 1;
     line(x0.sym, y, x0.spt, y, '#1c7ed6', last ? 1.4 : 0.8);
     svg.appendChild(el('path', { d: `M${x0.sym + 3} ${y - 9}l8 0l-4 8z`, fill: '#1c7ed6' }));
-    const label = (w.depth as number).toFixed(2) + ' m' + (w.date ? ' (' + w.date + ')' : '');
+    const gl = (w.depth as number) < 0 ? 'GL+' + (-(w.depth as number)).toFixed(2) + ' m' : (w.depth as number).toFixed(2) + ' m';   // 【追加 0.695】地表より高い水位
+    const label = gl + (w.date ? ' (' + w.date + ')' : '');
     svg.appendChild(el('rect', { x: x0.dens + 1, y: y - 14, width: label.length * 5.6 + 4, height: 12, fill: '#fff', opacity: 0.85 }));
     text(label, x0.dens + 3, y - 4, { 'font-size': 10, fill: '#1c7ed6' });
   });

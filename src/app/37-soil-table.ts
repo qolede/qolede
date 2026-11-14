@@ -28,9 +28,10 @@ const UNITS: Record<string, string> = {
   最適含水比: '%', 膨張比: '%', 貫入試験後含水比: '%', 平均CBR: '%', 修正CBR: '%', 締固め度: '%', コーン指数qc: 'kN/m²', 上端深度: 'm', 下端深度: 'm'
 };
 const DENSITY = /^(湿潤密度|乾燥密度|土粒子密度|最大乾燥密度)$/;
+// 【変更 0.695】ver が 0 (版が分からない) のときは、版で変わる単位を出さない (古い単位を決め打ちしない。0.653 のレビューの X48)
 export function soilUnit(name: string, ver: number) {
-  if (DENSITY.test(name)) return ver >= 5 ? 'Mg/m³' : 'g/cm³';   // R8.2 (ST0500) から Mg/m³
-  if (name === '透水係数') return ver >= 4 ? 'm/s' : 'cm/s';     // ST0400 から m/s
+  if (DENSITY.test(name)) return !ver ? '' : ver >= 5 ? 'Mg/m³' : 'g/cm³';   // R8.2 (ST0500) から Mg/m³
+  if (name === '透水係数') return !ver ? '' : ver >= 4 ? 'm/s' : 'cm/s';     // ST0400 から m/s
   return UNITS[name] || '';
 }
 
@@ -38,8 +39,19 @@ export interface SoilColumn { group: string; key: string; label: string; unit: s
 export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: string[][]; notes: string[] }
 
 /** 一覧表の中身を、表にできる形にする */
+// 【追加 0.695】様式の版。DTD_version が無ければ DOCTYPE の DTD の名前 (ST0500.DTD → 5.00) から。0.680 までは無いと 0 とみて、
+// 透水係数に古い単位 cm/s を付けていた (DTD の既定の版は 5.00。0.653 のレビューの X48)
+export function soilVersion(root: Element): number {
+  const v = parseFloat(root.getAttribute('DTD_version') || '');
+  if (v > 0) return v;
+  const doc = root.ownerDocument, sys = (doc && doc.doctype && doc.doctype.systemId) || '';
+  const m = /ST(\d)(\d{3})\.DTD/i.exec(sys);
+  return m ? Number(m[1] + m[2].slice(0, 1)) + Number(m[2].slice(1)) / 100 : 0;
+}
+// 【追加 0.695】-1 が決まった意味を持つ項目 (R8.2 付属資料6 の記入方法 (28)〜(32))。表には意味を出す (0.680 のレビューの土質表の算定不能と NP)
+const SENTINEL: Record<string, string> = { D50: '算定不能', D10: '算定不能', 均等係数: '算定不能', 液性限界: 'NP', 塑性限界: 'NP', 塑性指数: 'NP' };
 export function readSoilList(root: Element): SoilList {
-  const ver = parseFloat(root.getAttribute('DTD_version') || '') || 0;
+  const ver = soilVersion(root);
   const title = kid(root, '標題情報');
   const pos = kid(title, '位置情報') || title;
   const head: [string, string][] = [];
@@ -55,21 +67,27 @@ export function readSoilList(root: Element): SoilList {
   // 列を、出てきた順に集める (入れ子はたどって葉にする)
   const cols = new Map<string, SoilColumn>();
   const rowsCells: Map<string, string[]>[] = [];
-  const walk = (e: Element, group: string, prefix: string, sink: Map<string, string[]>) => {
+  // 【変更 0.695】繰り返す試験 (せん断を 2 件など) は、何件目かの位置に値を置く。0.680 までは値のあるものだけを詰めたので、
+  // 2 件目にしか無い値が 1 件目の条件と並んで見えた (0.653 のレビューの X47)
+  const walk = (e: Element, group: string, prefix: string, sink: Map<string, string[]>, at: number) => {
     const ch = kids(e);
     if (!ch.length) {
-      const v = (e.textContent || '').trim();
+      let v = (e.textContent || '').trim();
       if (!v) return;
+      if (v === '-1' && SENTINEL[e.localName]) v = SENTINEL[e.localName];
       const key = group + '/' + prefix + e.localName;
       if (!cols.has(key)) cols.set(key, { group, key, label: e.localName, unit: soilUnit(e.localName, ver) });
-      const a = sink.get(key);
-      if (a) a.push(v); else sink.set(key, [v]);
+      let a = sink.get(key);
+      if (!a) sink.set(key, a = []);
+      while (a.length < at) a.push('');
+      a[at] = a[at] ? a[at] + ' ' + v : v;
       return;
     }
-    for (const c of ch) walk(c, group, prefix, sink);
+    for (const c of ch) walk(c, group, prefix, sink, at);
   };
   for (const t of tests) {
     const sink = new Map<string, string[]>();
+    const seen = new Map<string, number>();   // 【追加 0.695】同じ名前の試験が何件目か
     for (const g of kids(t)) {
       if (g.localName === 'その他') {   // 項目名と試験値の組は、項目名を列にする
         const nm = val(g, '項目名'), v = val(g, '試験値');
@@ -78,7 +96,11 @@ export function readSoilList(root: Element): SoilList {
         if (!cols.has(key)) cols.set(key, { group: 'その他', key, label: nm || '(項目名なし)', unit: '' });
         const a = sink.get(key);
         if (a) a.push(v); else sink.set(key, [v]);
-      } else walk(g, g.localName, '', sink);
+      } else {
+        const at = seen.get(g.localName) || 0;
+        seen.set(g.localName, at + 1);
+        walk(g, g.localName, '', sink, at);
+      }
     }
     rowsCells.push(sink);
   }
@@ -89,6 +111,7 @@ export function readSoilList(root: Element): SoilList {
   const rows = rowsCells.map(s => list.map(c => (s.get(c.key) || []).join('\n')));
   const notes: string[] = [];
   if (!tests.length) notes.push('試験情報が入っていません');
+  if (!ver) notes.push('様式の版が分からないため、透水係数・密度の単位は出していません');   // 【追加 0.695】X48
   return { head, cols: list, rows, notes };
 }
 
