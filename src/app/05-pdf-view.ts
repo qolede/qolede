@@ -380,6 +380,7 @@ export const PdfPane = {
     if (error && error.name !== 'PasswordCancelledError' &&
         PdfDisplay.fallback('native', s.token, 'PDFiumで表示できませんでした: ' + why)) return;
     PageBar.hide();
+    PdfDisplay.failed(s.token, 'PDFiumで表示できませんでした: ' + why);   // 【追加 0.839】
     PdfPane.host.classList.add('pdf-notice');
     PdfPane.note.textContent = 'PDFを表示できませんでした。' + why +
       (PdfDisplay.nativeAvailable()
@@ -826,7 +827,7 @@ export const PdfFocus = {
 export const PDF_KEY_PRIORITY_KEY = 'edeliv-pdf-key-priority';
 export const PdfDisplay = {
   KEY: 'edeliv-pdf-display',
-  mode: 'pdfjs', activeMode: null as string | null, attempt: null as { file: Blob; tried: Set<string> } | null,
+  mode: 'pdfjs', activeMode: null as string | null, attempt: null as { file: Blob; tried: Set<string>; reason?: string; failed?: boolean } | null,   // 【変更 0.839】reason: 自動で切り替えた理由、failed: どの方式でも出せなかった
   isPdf(f: FileRec | null | undefined) { return !!(f && f.file && /\.pdf$/i.test(f.name)); },
   // 【追加 0.542】#view-doc は sandbox の無い iframe なので、種類を application/pdf に固定した Blob を渡す。ファイルの種類が空のとき、ブラウザが中身から HTML と見なさないように
   pdfBlob(file: Blob) { return file.slice(0, file.size, 'application/pdf'); },
@@ -873,6 +874,27 @@ export const PdfDisplay = {
     pageEl('tb-pdf-js').setAttribute('aria-pressed', String(mode === 'pdfjs'));
     pageEl('tb-pdf-native').setAttribute('aria-pressed', String(mode === 'native'));
   },
+  // 【追加 0.839】下の状態表示に出す、いまの表示の経路 (改良案 U18)。選んだ方式と違う方式で出しているときは自動で切り替えたもの
+  route(f: FileRec) {
+    if (!PdfDisplay.isPdf(f) || !PdfDisplay.attempt || PdfDisplay.attempt.file !== f.file) return null;
+    // どの方式でも出せなかったときは、経路ではなく出せなかったことを出す (0723 L1)
+    if (PdfDisplay.attempt.failed) return { label: '表示できませんでした', warn: true, title: (PdfDisplay.attempt.reason ? PdfDisplay.attempt.reason + ' ' : '') + 'PDFium でも標準PDF でも表示できませんでした' };
+    const mode = PdfDisplay.activeMode || PdfDisplay.mode;
+    const name = mode === 'native' ? '標準PDF' : 'PDFium';
+    const auto = mode !== PdfDisplay.mode;
+    const why = auto && PdfDisplay.attempt.reason ? PdfDisplay.attempt.reason + ' ' : '';
+    return { label: name + (auto ? ' (自動で切り替え)' : ''), warn: auto,
+      title: (auto ? why + '選んでいる方式 (' + (PdfDisplay.mode === 'native' ? '標準PDF' : 'PDFium') + ') では出せなかったため、' + name + 'で表示しています。'
+        : name + 'で表示しています。') + '右下の操作盤の「見る(PDFium)」「検索・印刷(標準)」で切り替えられます' };
+  },
+  // 【追加 0.839】どの方式でも出せなかったとき (失敗の案内を出す所が呼ぶ)
+  failed(token: number, reason?: string) {
+    const a = PdfDisplay.attempt;
+    if (isPreviewStale(token) || !a) return;
+    a.failed = true;
+    if (reason) a.reason = reason;
+    try { updateNavState(); } catch (e) { ignored('状態表示の更新の失敗は表示に影響しない', e); }
+  },
   select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;
     PdfDisplay.mode = mode;
@@ -886,6 +908,7 @@ export const PdfDisplay = {
     if (isPreviewStale(token) || !attempt || !fileData || attempt.file !== fileData.file ||
         attempt.tried.has(mode) || (mode === 'native' && !PdfDisplay.nativeAvailable())) return false;
     attempt.tried.add(mode);
+    attempt.reason = reason;   // 【追加 0.839】下の状態表示のツールチップに出す
     showToast(reason + (mode === 'native' ? ' 標準PDFで表示を試みます。' : ' PDFiumで表示を試みます。'), 'warn');
     // 保存した選択は変えず、同じ表示の救済では各方式を1回だけ試す。
     showPreview(AppState.currentIndex, { force: true, pdfAttempt: attempt, pdfMode: mode });

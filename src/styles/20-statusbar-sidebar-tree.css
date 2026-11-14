@@ -325,3 +325,8 @@
         background-color: #1976d2;
       }
 
+      /* 【追加 0.839】表示の経路。ツールチップがあることが分かるように点線の下線 */
+      .sb-route[title] {
+        text-decoration: underline dotted;
+        cursor: help;
+      }

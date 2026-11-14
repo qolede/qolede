@@ -421,6 +421,7 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
 });
 AuthList.init();
 TouchUI.authAvailable = () => AuthList.hasTargets();
+StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
 // 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
 {
   const sa = pageEl('sb-auth');

@@ -15,7 +15,7 @@ import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
   format: string; kind: string; info: any; sheets: { name: string; state: string; kind: string }[] | null; pages: number;
-  lib?: boolean; lite?: boolean; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
+  lib?: boolean; lite?: boolean; note?: string; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
 }
 // =================================================================================================
 // 【追加 0.178】Excel・Word・PowerPoint の表示 (閲覧のみ)
@@ -167,7 +167,7 @@ const OfficeView_ = {
     }
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
-    OfficeView.infoCache.set(fileOf(fileData), { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
+    OfficeView.infoCache.set(fileOf(fileData), { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
     try {
@@ -407,7 +407,9 @@ const OfficeView_ = {
         (sh ? ' ' + escapeHtml(sh.name) : '');
     } else if (c.kind === 'word' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">' + (c.format === 'odp' || c.format === 'fodp' ? 'スライド' : /^f?od[gi]$/.test(c.format) ? 'ページ' : (c.lib ? 'ページ' : '用紙')) + '</span> ' + c.pages;   // 【変更 0.824】odp はスライド
     else if (c.kind === 'slides' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">スライド</span> ' + c.pages;
-    if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">簡易表示</span>';
+    // 【変更 0.839】表示の経路 (改良案 U18)。ライブラリで出したか、内蔵の簡易表示か。簡易表示の理由はツールチップに
+    if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '内蔵の読み取りで表示しているので、図や細かな書式は出ないことがあります') + '">簡易表示</span>';
+    else if (c.lib) s += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="表示用ライブラリ (@silurus/ooxml) で表示しています">表示 ライブラリ</span>';
     return s;
   }
 };

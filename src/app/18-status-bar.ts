@@ -23,6 +23,8 @@ import { FileInfo } from './15-file-info';
 export const StatusBar = {
   // ファイルを読み直さないよう、諸元は id ごとに控えておく。
   _cache: new Map<string, string>(),
+  // 【追加 0.839】PDF の表示の経路 (05-pdf-view の PdfDisplay.route)。読み合いが回り込まないよう 23-start が渡す
+  pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string } | null),
   _seq: 0,
   KIND: <Record<string, string>>{
     jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG',
@@ -106,7 +108,10 @@ export const StatusBar = {
   },
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
   _live(f: FileRec, base: string) {
-    if (f.type === 'office') return base + OfficeView.statusText(f);   // 【追加 0.178】シート・用紙の枚数
+    if (f.type === 'office') return base + OfficeView.statusText(f);
+    // 【追加 0.839】PDF の表示の経路 (PDFium か標準PDF か。自動で切り替えたときは理由をツールチップに)
+    const pr = StatusBar.pdfRoute ? StatusBar.pdfRoute(f) : null;
+    if (pr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route' + (pr.warn ? ' sb-warn' : '') + '" title="' + escapeHtml(pr.title) + '">表示 ' + escapeHtml(pr.label) + '</span>';   // 【追加 0.178】シート・用紙の枚数
     if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
     if (f.type === 'audio') return base + AudioView.statusText(f.file);   // 【追加 0.740】長さ
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数

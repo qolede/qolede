@@ -54,6 +54,7 @@ export const NativePdf = {
       if (state === 'blank') {
         if (!confirmed) { confirmed = true; schedule(NativePdf.CONFIRM_MS); return; }
         if (!PdfDisplay.fallback('pdfjs', token, '標準PDF表示が空のままです。')) {
+          PdfDisplay.failed(token, '標準PDF表示が空のままです。');   // 【追加 0.839】
           NativePdf.help('PDFiumと標準PDFの両方で表示を確認できませんでした。再試行する場合は');
         }
         return;
