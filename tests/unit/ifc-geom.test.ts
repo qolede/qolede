@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IfcModel, IfcScanner } from '../../src/app/35-ifc-read';
-import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, mainBox, readIfcGeometry } from '../../src/app/40-ifc-geom';
+import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, ifcNormalMatrix, mainBox, readIfcGeometry } from '../../src/app/40-ifc-geom';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 
@@ -85,5 +85,74 @@ describe('同梱の部品', () => {
     const size = (n: string) => readFileSync('src/vendor/webifc/' + n, 'utf8').length;
     expect(size('web-ifc.wasm.gz.b64.txt')).toBeLessThan(900 * 1024);
     expect(size('web-ifc.glue.gz.b64.txt')).toBeLessThan(100 * 1024);
+  });
+});
+
+// 【追加 0.699】0.653 のレビューの X13。非一様な拡大の置き方で、法線を逆転置で変える
+const NU_IFC = (scale2: number) => `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');
+FILE_NAME('nu.ifc','2026-11-14T00:00:00',('Q'),('Q'),'t','t','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0000000000000000000001',$,'P',$,$,$,$,(#6),#2);
+#2=IFCUNITASSIGNMENT((#3));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCCARTESIANPOINT((0.,0.,0.));
+#5=IFCAXIS2PLACEMENT3D(#4,$,$);
+#6=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#5,$);
+#7=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#6,$,.MODEL_VIEW.,$);
+#8=IFCLOCALPLACEMENT($,#5);
+#9=IFCDIRECTION((0.,0.,1.));
+#10=IFCSITE('0000000000000000000010',$,'Site',$,$,#8,$,$,.ELEMENT.,$,$,$,$,$);
+#15=IFCRELAGGREGATES('0000000000000000000015',$,$,$,#1,(#10));
+#17=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000017',$,$,$,(#20),#10);
+#20=IFCBUILDINGELEMENTPROXY('0000000000000000000020',$,'P',$,$,#8,#21,$,$);
+#21=IFCPRODUCTDEFINITIONSHAPE($,$,(#22));
+#22=IFCSHAPEREPRESENTATION(#7,'Body','MappedRepresentation',(#23));
+#23=IFCMAPPEDITEM(#24,#30);
+#24=IFCREPRESENTATIONMAP(#5,#25);
+#25=IFCSHAPEREPRESENTATION(#7,'Body','SweptSolid',(#26));
+#26=IFCEXTRUDEDAREASOLID(#27,#5,#9,1.);
+#27=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#28);
+#28=IFCPOLYLINE((#4,#31,#32,#4));
+#31=IFCCARTESIANPOINT((1.,0.));
+#32=IFCCARTESIANPOINT((0.,1.));
+#30=IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM($,$,#4,2.,$,${scale2},1.);
+ENDSEC;
+END-ISO-10303-21;
+`;
+describe('X13 非一様な拡大の法線', () => {
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  test('逆転置の 3×3: 回転は変えず、非一様な拡大でも面の向きに垂直のまま', () => {
+    const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    expect(ifcNormalMatrix(I)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    const R = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1];   // z 軸まわりの 90° (平行移動は見ない)
+    expect(ifcNormalMatrix(R).map(v => v + 0)).toEqual([0, 1, 0, -1, 0, 0, 0, 0, 1]);
+    const S = [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];   // x だけ 2 倍
+    const m = ifcNormalMatrix(S), e = [1, -1, 0], n = [1, 1, 0];
+    const Ae = [2 * e[0], e[1], e[2]], Mn = [m[0] * n[0] + m[3] * n[1] + m[6] * n[2], m[1] * n[0] + m[4] * n[1] + m[7] * n[2], m[2] * n[0] + m[5] * n[1] + m[8] * n[2]];
+    expect(dot(Ae, Mn)).toBeCloseTo(0, 12);   // 0.680 までの A n では 2.12 (レビューの表のとおり)
+    expect(ifcNormalMatrix([1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])).toEqual([1, 0, 0, 2, 0, 0, 0, 0, 0]);   // 潰れた行列はそのまま
+  });
+  test('本物の web-ifc: 斜めの面のある三角柱を x 2 倍・y 3 倍に置いても、どの頂点の法線も三角形の辺に垂直', async () => {
+    const { res, batches } = await run(new TextEncoder().encode(NU_IFC(3)), [20]);
+    expect(res && res.elems).toBe(1);
+    let worst = 0, tris = 0;
+    for (const b of batches) {
+      const f = new Float32Array(b.data), W = IFC_VERTEX_BYTES / 4;
+      const P = (i: number) => [f[i * W], f[i * W + 1], f[i * W + 2]], N = (i: number) => [f[i * W + 3], f[i * W + 4], f[i * W + 5]];
+      for (let k = 0; k < b.idx.length; k += 3, tris++) {
+        const [p, q, r] = [P(b.idx[k]), P(b.idx[k + 1]), P(b.idx[k + 2])];
+        const e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+        for (const v of [b.idx[k], b.idx[k + 1], b.idx[k + 2]]) for (const e of [e1, e2]) {
+          const n = N(v);
+          worst = Math.max(worst, Math.abs(dot(n, e)) / (Math.hypot(...n) * Math.hypot(...e)));
+        }
+      }
+    }
+    expect(tris).toBeGreaterThanOrEqual(8);
+    expect(worst).toBeLessThan(1e-4);   // 0.680 までは斜めの面で 0.5 を超えた
   });
 });

@@ -157,48 +157,69 @@ export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlign
 }
 const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch (e) { /* 止まった wasm は閉じられない。捨てるので構わない */ } };
 
+// 【追加 0.699】法線に掛ける 3×3 (置き方の行列 t の線の部分 A の逆転置 A^-T。列の順に 9 個)。位置と同じ A を掛けると、
+// 非一様な拡大 (IfcCartesianTransformationOperator3DnonUniform) のときに法線が面に垂直でなくなる (0.653 のレビューの X13)。
+// 回転・鏡映では A^-T = A、一様な拡大では向きが同じなので、今までと同じ向きになる。A が潰れている (行列式がほぼ 0) ときは A のまま
+export function ifcNormalMatrix(t: ArrayLike<number>): number[] {
+  const a = [t[0], t[1], t[2]], b = [t[4], t[5], t[6]], c = [t[8], t[9], t[10]];
+  const cr = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const bc = cr(b, c), ca = cr(c, a), ab = cr(a, b);
+  const det = a[0] * bc[0] + a[1] * bc[1] + a[2] * bc[2];
+  const scale = Math.max(Math.hypot(...a), Math.hypot(...b), Math.hypot(...c));
+  if (!(Math.abs(det) > 1e-12 * scale * scale * scale)) return [...a, ...b, ...c];
+  return [...bc, ...ca, ...ab].map(v => v / det);
+}
+// 【変更 0.699】物 1 つの形を、いったん物ごとの置き場で作り終えてから共有の Writer へ移す。0.680 までは形状ごとに Writer へ書いたので、
+// 2 つ目の形状の取り出しで例外になると、1 つ目の三角形が Writer に残り、次の物の通し番号 (ord) を持って描かれ、選択もいっしょに光った。
+// 三角形の数もバッチと集計で食い違った (0.653 のレビューの X14)。形状と flat mesh は失敗しても必ず手放す
+interface IfcPart { w: Writer; nv: number; ni: number; verts: ArrayBuffer; idx: Uint32Array }
 function addElement(mod: WebIfcMod, model: number, id: number, res: IfcGeomResult, opaque: Writer, trans: Writer, sink: IfcGeomSink) {
   const fm = mod.GetFlatMesh(model, id, true);
   const box: IfcElem['box'] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   const ord = res.elems;
   let tris = 0;
-  const n = fm.geometries.size();
-  for (let g = 0; g < n; g++) {
-    const pg = fm.geometries.get(g);
-    const geom = mod.GetGeometry(model, pg.geometryExpressID);
-    const nv = geom.GetVertexDataSize() / 6, ni = geom.GetIndexDataSize();
-    if (nv && ni) {
-      const c = pg.color, t = pg.flatTransformation;
-      const w = c.w < 0.999 ? trans : opaque;
-      w.room(nv, ni);
-      const base = w.nV;
-      const src = mod.HEAPF32, si = mod.HEAPU32;
-      let s = geom.GetVertexData() / 4, o = base * 8, b = base * IFC_VERTEX_BYTES + 24;
-      const cr = Math.round(c.x * 255), cg = Math.round(c.y * 255), cb = Math.round(c.z * 255), ca = Math.round(c.w * 255);
-      const f = w.f, u = w.u;
-      for (let v = 0; v < nv; v++, s += 6, o += 8, b += IFC_VERTEX_BYTES) {
-        const x = src[s], y = src[s + 1], z = src[s + 2], nx = src[s + 3], ny = src[s + 4], nz = src[s + 5];
-        const X = t[0] * x + t[4] * y + t[8] * z + t[12], Y = t[1] * x + t[5] * y + t[9] * z + t[13], Z = t[2] * x + t[6] * y + t[10] * z + t[14];
-        const px = X, py = -Z, pz = Y;
-        f[o] = px; f[o + 1] = py; f[o + 2] = pz;
-        f[o + 3] = t[0] * nx + t[4] * ny + t[8] * nz;
-        f[o + 4] = -(t[2] * nx + t[6] * ny + t[10] * nz);
-        f[o + 5] = t[1] * nx + t[5] * ny + t[9] * nz;
-        u[b] = cr; u[b + 1] = cg; u[b + 2] = cb; u[b + 3] = ca;
-        f[o + 7] = ord;
-        if (px < box[0]) box[0] = px; if (py < box[1]) box[1] = py; if (pz < box[2]) box[2] = pz;
-        if (px > box[3]) box[3] = px; if (py > box[4]) box[4] = py; if (pz > box[5]) box[5] = pz;
-      }
-      const ip = geom.GetIndexData() / 4;
-      const dst = w.idx;
-      for (let k = 0; k < ni; k++) dst[w.nI + k] = base + si[ip + k];
-      w.nI += ni; w.nV += nv;
-      tris += ni / 3;
+  const parts: IfcPart[] = [];
+  try {
+    const n = fm.geometries.size();
+    for (let g = 0; g < n; g++) {
+      const pg = fm.geometries.get(g);
+      const geom = mod.GetGeometry(model, pg.geometryExpressID);
+      try {
+        const nv = geom.GetVertexDataSize() / 6, ni = geom.GetIndexDataSize();
+        if (!nv || !ni) continue;
+        const c = pg.color, t = pg.flatTransformation, m = ifcNormalMatrix(t);
+        const verts = new ArrayBuffer(nv * IFC_VERTEX_BYTES), f = new Float32Array(verts), u = new Uint8Array(verts);
+        const src = mod.HEAPF32, si = mod.HEAPU32;
+        let s = geom.GetVertexData() / 4, o = 0, b = 24;
+        const cr = Math.round(c.x * 255), cg = Math.round(c.y * 255), cb = Math.round(c.z * 255), ca = Math.round(c.w * 255);
+        for (let v = 0; v < nv; v++, s += 6, o += 8, b += IFC_VERTEX_BYTES) {
+          const x = src[s], y = src[s + 1], z = src[s + 2], nx = src[s + 3], ny = src[s + 4], nz = src[s + 5];
+          const X = t[0] * x + t[4] * y + t[8] * z + t[12], Y = t[1] * x + t[5] * y + t[9] * z + t[13], Z = t[2] * x + t[6] * y + t[10] * z + t[14];
+          const px = X, py = -Z, pz = Y;
+          f[o] = px; f[o + 1] = py; f[o + 2] = pz;
+          f[o + 3] = m[0] * nx + m[3] * ny + m[6] * nz;
+          f[o + 4] = -(m[2] * nx + m[5] * ny + m[8] * nz);
+          f[o + 5] = m[1] * nx + m[4] * ny + m[7] * nz;
+          u[b] = cr; u[b + 1] = cg; u[b + 2] = cb; u[b + 3] = ca;
+          f[o + 7] = ord;
+          if (px < box[0]) box[0] = px; if (py < box[1]) box[1] = py; if (pz < box[2]) box[2] = pz;
+          if (px > box[3]) box[3] = px; if (py > box[4]) box[4] = py; if (pz > box[5]) box[5] = pz;
+        }
+        const ip = geom.GetIndexData() / 4;
+        parts.push({ w: c.w < 0.999 ? trans : opaque, nv, ni, verts, idx: si.slice(ip, ip + ni) });
+        tris += ni / 3;
+      } finally { geom.delete(); }
     }
-    geom.delete();
-  }
-  if (fm.delete) fm.delete();
+  } finally { if (fm.delete) fm.delete(); }
   if (!tris) return false;
+  for (const pt of parts) {
+    const w = pt.w;
+    w.room(pt.nv, pt.ni);
+    const base = w.nV;
+    w.u.set(new Uint8Array(pt.verts), base * IFC_VERTEX_BYTES);
+    for (let k = 0; k < pt.ni; k++) w.idx[w.nI + k] = base + pt.idx[k];
+    w.nI += pt.ni; w.nV += pt.nv;
+  }
   res.elems++;
   res.tris += tris;
   sink.element({ id, ord, tris, box });
