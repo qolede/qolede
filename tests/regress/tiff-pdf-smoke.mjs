@@ -89,6 +89,34 @@ for (const name of names) {
   });
 }
 
+// ---- 【追加 0.686】主表示の BMP: 自前の展開を BMP にして <img> で出した画素が、展開した画素と同じか -------------------
+for (const name of names) {
+  const b64 = fs.readFileSync(path.join(dir, name)).toString('base64');
+  const r = await page.evaluate(async (b64) => {
+    const T = window.QdTiffPdfTest, buf = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+    let o;
+    try { o = await T.TiffDecoder.decode(buf, 0); } catch (e) { return { skip: '自前で展開できない' }; }
+    const bits = T.bmpBitsFor(o.info);
+    if (!bits) return { skip: 'PNG のまま' };
+    const url = URL.createObjectURL(new Blob([T.rgbaToBmp(o.rgba, o.width, o.height, bits)], { type: 'image/bmp' }));
+    try {
+      const im = new Image(); im.src = url; await im.decode();
+      if (im.naturalWidth !== o.width || im.naturalHeight !== o.height) return { bits, max: 999 };
+      const c = document.createElement('canvas'); c.width = o.width; c.height = o.height;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, o.width, o.height).data;
+      let max = 0;
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) {
+        const want = bits === 1 ? (o.rgba[i] & 128 ? 255 : 0) : bits === 8 ? o.rgba[i] : o.rgba[i + k];
+        max = Math.max(max, Math.abs(d[i + k] - want));
+      }
+      return { bits, max };
+    } finally { URL.revokeObjectURL(url); }
+  }, b64);
+  if (r.skip) continue;
+  row('BMP ' + name, r.bits + ' ビット・差の最大 ' + r.max, r.max === 0);
+}
+
 // ---- 縮めて描く: 細い線が消えないか (本体の 10-tiff と同じく pdfRenderScale の倍率で描いてから、キャンバスで縮める) ----
 // 比べる相手は、自前で原寸に展開してキャンバスで縮めたもの。行ごと・列ごとの明るさの平均の差の最大と、全体の濃さの比を見る。
 // 「そのまま」は pdfRenderScale を使わずに目標の倍率で直に描いたもの (参考に出す。1 行ストリップでは線が消え、濃さが 89% まで落ちた)。

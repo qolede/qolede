@@ -95,8 +95,11 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
         clearTimeout(timeoutId);
         worker.terminate();
         if (e.data.success) {
-          if (e.data.pngBlob) {
-            resolve({ ...e.data, url: URL.createObjectURL(e.data.pngBlob) });
+          // 【変更 0.686】imageBlob は主表示の BMP (Worker が作る。src/tiff/bmp.ts)、pngBlob は縮小画像の PNG
+          const made = e.data.imageBlob || e.data.pngBlob;
+          if (made) {
+            const { imageBlob, pngBlob, ...rest } = e.data;
+            resolve({ ...rest, url: URL.createObjectURL(made) });
             return;
           }
           let canvas: HTMLCanvasElement | null = null;

@@ -4,6 +4,7 @@
 import { UserError } from '../common/errors';   // 【追加 0.567】
 import { TiffDecoder } from './tiff-decoder';
 import { checkTiffMemory } from './check-memory';
+import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
 
 self.onmessage = async function(e) {
   try {
@@ -34,6 +35,15 @@ self.onmessage = async function(e) {
          if (small) { small.width = 0; small.height = 0; }
        }
      }
+    // 【追加 0.686】主表示は、PNG にせず無圧縮の BMP にして渡す (本体の 10-tiff は <img> にそのまま出す)。
+    // PNG にする手間 (A1 の G4 で 1.5 秒) が要らなくなる。アルファのありうるものは今までどおり RGBA を渡す (本体が PNG にする)
+    const bits = px ? 0 : bmpBitsFor(r.info);
+    if (bits) {
+      const bmp = rgbaToBmp(r.rgba, r.width, r.height, bits);
+      r.rgba = new Uint8Array(0);   // 写しを作ったので、元の画素は手放す (Worker の中のメモリーを早く空ける)
+      self.postMessage({ success: true, imageBlob: new Blob([bmp], { type: 'image/bmp' }), width: r.width, height: r.height, pageCount: r.pageCount, pageIndex: r.pageIndex, info: r.info });
+      return;
+    }
     // 【変更 0.294】Worker の postMessage (渡すものの一覧つき)。型検査が window の postMessage と取り違えないよう any で呼ぶ
     (self as any).postMessage({
       success: true, width: r.width, height: r.height,
