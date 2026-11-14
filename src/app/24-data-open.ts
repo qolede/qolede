@@ -52,8 +52,10 @@ export const DataOpen = {
       if (!DataParse.isBranch(e) || !e.el) continue;
       DataOpen.setOpen(e, true);
       const ks = DataParse.kids(e);
-      budget -= Math.min(ks.length, St.CHUNK);
-      for (let i = Math.min(ks.length, St.CHUNK) - 1; i >= 0; i--) st.push(ks[i]);
+      // 【変更 0.694】「続きを」で出した行 (1001 件目から) も開く。0.680 までは先頭の CHUNK 件しか見ず、出した後の枝を開かなかった (0.653 のレビューの X18)
+      const shown = Math.max(Math.min(ks.length, St.CHUNK), ks.filter(c => !!c.el).length);
+      budget -= shown;
+      for (let i = shown - 1; i >= 0; i--) st.push(ks[i]);
     }
     if (budget <= 0) St.note('大きいため、途中まで開きました');
   },

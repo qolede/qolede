@@ -125,10 +125,20 @@ const TextView_ = {
     if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
     if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
     if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
+    // 【追加 0.694】XML 宣言の encoding があれば、それを使う (XML の決まり)。0.680 までは見ずに先頭 4 MB で推し量り、
+    // 先頭が ASCII だけの長い Shift_JIS の XML を UTF-8 と見て、後ろの日本語が化けた (0.653 のレビューの X36)
+    {
+      const head = String.fromCharCode.apply(null, Array.from(u8.subarray(0, Math.min(u8.length, 512))));
+      const dm = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*["']([A-Za-z0-9._-]+)["']/.exec(head);
+      if (dm) { try { return new TextDecoder(dm[1]).encoding; } catch (e) { /* 知らない名前: 推し量る */ } }
+    }
     let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
     // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る
     if (s.length < u8.length) { const k = s.lastIndexOf(0x0A); if (k > 0) s = s.subarray(0, k + 1); }
     // 【修正 0.439】改行の無い文書 (1 行の JSON など) や、先頭だけを渡されたとき (looksText) の、末尾の書きかけの字を落とす
+    // 【変更 0.694】UTF-8 の書きかけの末尾を落とすのは UTF-8 かを見るときだけ。Shift_JIS・EUC-JP は落とす前の並びで見る。
+    // 0.680 までは EUC-JP の末尾の字 (ば = a4 d0 の d0) を UTF-8 の書きかけとして落とし、EUC-JP と見られず化けた (0.680 のレビューの EUC 末尾文字)
+    const raw = s;
     s = trimUtf8Tail(s);
     // BOM の無い UTF-16。文字のファイルに 0 のバイトは普通は無いので、0 がある程度あって
     // 偶数番目か奇数番目のどちらかに偏っていれば UTF-16 とみる (半角の文字は上のバイトが 0。
@@ -150,7 +160,12 @@ const TextView_ = {
     if (!high) return esc ? 'iso-2022-jp' : 'utf-8';
     const ok = (enc: string) => { try { return new TextDecoder(enc, { fatal: true }).decode(s); } catch (e) { return null; } };
     if (ok('utf-8') !== null) return 'utf-8';
-    const sj = ok('shift_jis'), eu = ok('euc-jp');
+    // 切った分の最後の字の欠けは 1 バイトまで許す (全体のときは欠けが無い)
+    const okRaw = (enc: string) => {
+      for (const t of raw.length < u8.length ? [raw, raw.subarray(0, raw.length - 1)] : [raw]) { try { return new TextDecoder(enc, { fatal: true }).decode(t); } catch (e) { /* 次 */ } }
+      return null;
+    };
+    const sj = okRaw('shift_jis'), eu = okRaw('euc-jp');
     if (sj !== null && eu === null) return 'shift_jis';
     if (eu !== null && sj === null) return 'euc-jp';
     if (sj !== null && eu !== null) {

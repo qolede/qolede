@@ -48,6 +48,8 @@ function makeBar(p: Parsed) {
   });
   find.addEventListener('keydown', ev => {
     ev.stopPropagation();
+    // 【追加 0.694】日本語の変換中の Enter・Esc は変換に任せる (0.653 のレビューの X35)
+    if (ev.isComposing || ev.keyCode === 229) return;
     if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(St.timer); if (find.value !== St.q) DataSearch.search(find.value); else DataSearch.step(ev.shiftKey ? -1 : 1); }
     if (ev.key === 'Escape' && find.value) { ev.preventDefault(); find.value = ''; DataSearch.search(''); }
   });
@@ -140,10 +142,13 @@ export const DataShow = {
     if (what === 'path') t = e.p;
     else if (e.v instanceof Node) {
       const lt = Xml.leafText(e.v);
-      t = lt !== null ? lt : (e.v.nodeType === 1 ? new XMLSerializer().serializeToString(e.v) : (e.v.nodeValue || ''));
+      // 【変更 0.694】xml:space="preserve" の葉は前後の空白も写す (X33)
+      t = lt !== null ? (Xml.preserve(e.v) ? (e.v.textContent || '') : lt) : (e.v.nodeType === 1 ? new XMLSerializer().serializeToString(e.v) : (e.v.nodeValue || ''));
     } else if (typeof e.v === 'string') t = e.v;
     else if (e.v instanceof JsonNum) t = e.v.raw;   // 【追加 0.649】字面のまま写す (D04)
     else { try { t = JSON.stringify(e.v, null, 2); } catch (err) { t = String(e.v); } }
+    // 【変更 0.694】両方の道でコピーできなかったときは「できませんでした」と知らせる。0.680 までは結果を見ずに「コピーしました」と出した (0.653 のレビューの X34)
+    let ok = true;
     try {
       await navigator.clipboard.writeText(t);
     } catch (err) {
@@ -152,10 +157,10 @@ export const DataShow = {
       ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand('copy'); } catch (err2) {}
+      try { ok = document.execCommand('copy') === true; } catch (err2) { ok = false; }
       ta.remove();
     }
-    St.note(what === 'path' ? '道筋をコピーしました' : '値をコピーしました');
+    St.note(!ok ? 'コピーできませんでした (ブラウザーがクリップボードを使わせませんでした)' : what === 'path' ? '道筋をコピーしました' : '値をコピーしました');
   },
   // 属性の欄に出す概要 (形式・節の数・深さ)
   stats() {

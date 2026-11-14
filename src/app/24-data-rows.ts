@@ -140,17 +140,30 @@ export const DataRows = {
       const tn = s.firstChild;
       if (!tn || tn.nodeType !== 3) return;
       const t = tn.nodeValue || '';
-      let i = t.toLowerCase().indexOf(low);
+      // 【変更 0.694】小文字にして長さが変わる文字 (İ など) があっても、元の文字の位置で印を付ける。0.680 までは小文字にした後の位置を
+      // そのまま元の文字に使い、別の文字に印を付けていた (0.653 のレビューの X20)。1 文字ずつ小文字にして、元の位置との対応表を作る
+      const map: number[] = [];
+      let lowT = '';
+      for (let k = 0; k < t.length;) {
+        const ch = String.fromCodePoint(t.codePointAt(k) as number);
+        const lc = ch.toLowerCase();
+        for (let j = 0; j < lc.length; j++) map.push(k);
+        lowT += lc;
+        k += ch.length;
+      }
+      map.push(t.length);
+      let i = lowT.indexOf(low);
       if (i < 0) return;
       const frag = document.createDocumentFragment();
       let at = 0;
       while (i >= 0) {
-        if (i > at) frag.appendChild(document.createTextNode(t.slice(at, i)));
+        const s0 = map[i], e0 = map[Math.min(i + low.length, map.length - 1)];
+        if (s0 > at) frag.appendChild(document.createTextNode(t.slice(at, s0)));
         const m = document.createElement('mark');
-        m.textContent = t.slice(i, i + q.length);
+        m.textContent = t.slice(s0, Math.max(e0, s0 + 1));
         frag.appendChild(m);
-        at = i + q.length;
-        i = t.toLowerCase().indexOf(low, at);
+        at = Math.max(e0, s0 + 1);
+        i = lowT.indexOf(low, i + Math.max(1, low.length));
       }
       if (at < t.length) frag.appendChild(document.createTextNode(t.slice(at)));
       s.textContent = '';

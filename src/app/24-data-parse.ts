@@ -61,6 +61,22 @@ export const Xml = {
     }
     return out;
   },
+  _errNs: undefined as string | null | undefined,
+  errorNs(): string | null {
+    if (Xml._errNs === undefined) {
+      try { const pe = new DOMParser().parseFromString('<', 'application/xml').getElementsByTagName('parsererror')[0]; Xml._errNs = pe ? pe.namespaceURI : null; }
+      catch (e) { Xml._errNs = null; }
+    }
+    return Xml._errNs ?? null;
+  },
+  // 【追加 0.694】xml:space="preserve" の中か (自分か祖先)。その葉の値は前後の空白も値として写す (0.653 のレビューの X33)
+  preserve(n: Node): boolean {
+    for (let e: Node | null = n; e && e.nodeType === 1; e = e.parentNode) {
+      const v = (e as Element).getAttribute('xml:space');
+      if (v) return v === 'preserve';
+    }
+    return false;
+  },
   // 子が文字 (CDATA を含む) 1 つだけの要素は「名前 : 値」の 1 行にまとめる
   leafText(n: Node) {
     if (n.nodeType !== 1) return null;
@@ -70,8 +86,11 @@ export const Xml = {
     return null;
   },
   // ブラウザが読み取りの誤りを入れた parsererror から、行・桁と理由を取り出す
+  // 【変更 0.694】ブラウザーが入れる parsererror だけを読み取りの誤りとする (名前空間で見分ける)。0.680 までは名前が parsererror の要素なら
+  // 正しい XML の中のデータの要素でも誤りとしていた (0.653 のレビューの X44)。ブラウザーの名前空間は、わざと壊した XML を読んで調べる
   errorOf(doc: Document) {
-    const pe = doc.getElementsByTagName('parsererror')[0];
+    const ns = Xml.errorNs();
+    const pe = Array.from(doc.getElementsByTagName('parsererror')).find(e => ns === null || e.namespaceURI === ns);
     if (!pe) return null;
     const t = pe.textContent || '';
     const m = /line (\d+) at column (\d+):\s*([^\n]*)/.exec(t);

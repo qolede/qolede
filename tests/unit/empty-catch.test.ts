@@ -33,7 +33,6 @@ const LEFT: Record<string, number> = {
   'app/18-status-bar.ts': 1,
   'app/21-print.ts': 9,
   'app/23-start.ts': 2,
-  'app/24-data-show.ts': 1,
   'app/24-xml-in-tree.ts': 2,
   'app/26-geo-map.ts': 2,
   'cad-engine/00-model.ts': 1,

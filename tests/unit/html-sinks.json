@@ -276,6 +276,12 @@
   "why": "解析して、木は textContent で作る"
  },
  {
+  "file": "app/24-data-parse.ts",
+  "match": "new DOMParser().parseFromString('<', 'application/xml')",
+  "method": "parse-only",
+  "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.694)"
+ },
+ {
   "file": "app/24-xml-in-tree.ts",
   "match": "r.innerHTML = '<span class=\"set-label\">XML のファイル",
   "method": "fixed",
