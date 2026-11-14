@@ -31,7 +31,7 @@ const LEFT: Record<string, number> = {
   'app/15-svgz.ts': 2,
   'app/17-image-gallery.ts': 2,
   'app/18-status-bar.ts': 1,
-  'app/21-print.ts': 9,
+  'app/21-print.ts': 8,   // 【変更 0.705】単位の読み取りを mmPerUnitOf の 1 か所にまとめた
   'app/23-start.ts': 2,
   'app/24-xml-in-tree.ts': 2,
   'app/26-geo-map.ts': 2,

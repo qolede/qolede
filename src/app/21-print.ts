@@ -329,12 +329,19 @@ export const CadPrint = {
     const r = (range === 'sheet' && src._sheetRect) ? src._sheetRect : (src._viewBounds || src._sheetRect || src.doc.effectiveBounds());
     return { minX: r.minX, minY: r.minY, maxX: r.maxX, maxY: r.maxY };
   },
+  // 【追加 0.705】図面の 1 単位の mm。図面の単位が分からない形式 (1 のまま) では、画面の線の太さと同じく今のシートの用紙の単位
+  // (インチの用紙は 25.4) を使う。0.701 までは用紙の名前と縮尺の注記で 1 のままにし、36×24 インチの用紙を「36×24mm」、
+  // A3 に合わせる倍率を「約 1167%」(実際は約 46%) と出した (0.701 のレビューの CAD のインチの用紙の印刷縮尺)
+  mmPerUnitOf(src: CadRenderer) {
+    let mm = 1;
+    try { mm = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
+    return mm === 1 ? (src._paperMmPerUnit || 1) : mm;
+  },
   // 図面の用紙の名前 (A1 など)。用紙の外形が分かり、mm 単位のときだけ
   sheetName(src: CadRenderer) {
     const r = src._sheetRect;
     if (!r) return '';
-    let mmPerUnit = 1;
-    try { mmPerUnit = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
+    const mmPerUnit = CadPrint.mmPerUnitOf(src);   // 【変更 0.705】
     const w = (r.maxX - r.minX) * mmPerUnit, h = (r.maxY - r.minY) * mmPerUnit;
     const L = Math.max(w, h), S = Math.min(w, h);
     for (const [name, ps] of Object.entries(PrintUI.PAPERS)) {
@@ -365,11 +372,15 @@ export const CadPrint = {
     const land = o.orient === 'land' || (o.orient !== 'port' && rw >= rh);
     const PW = land ? ps[1] : ps[0], PH = land ? ps[0] : ps[1];
     // 図面の用紙ごと縮小するときは余白無し (図面の用紙の余白がそのまま残る)
-    const margin = (o.range === 'sheet' && src._sheetRect) ? 0 : 7;
-    const scale = Math.min((PW - 2 * margin) / rw, (PH - 2 * margin) / rh);   // 紙の mm / 図面の 1 単位
-    let mmPerUnit = 1;
-    try { mmPerUnit = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
-    return { reg, PW, PH, margin, scale, ratio: scale / mmPerUnit, mmPerUnit };
+    const sheet = o.range === 'sheet' && !!src._sheetRect;
+    const margin = sheet ? 0 : 7;
+    // 【追加 0.705】用紙ごとでフッターを入れるときは、上下に 6 mm 空けて図面を置く (フッターの文字は下の端から 5.4 mm まで)。上下を同じにするので、
+    // 回して置いても図面は真ん中のまま。0.701 までは余白 0 のまま下の端から 3 mm にフッターを重ね、図面の表題欄などを隠した
+    // (0.701 のレビューの CAD 用紙印刷のフッター)。フッターを外せば今までどおり等倍で置く
+    const marginY = sheet && o.footer ? 6 : margin;
+    const scale = Math.min((PW - 2 * margin) / rw, (PH - 2 * marginY) / rh);   // 紙の mm / 図面の 1 単位
+    const mmPerUnit = CadPrint.mmPerUnitOf(src);   // 【変更 0.705】
+    return { reg, PW, PH, margin, marginY, scale, ratio: scale / mmPerUnit, mmPerUnit };
   },
   // SVG の文字列を作る。o: { paper, orient, range, mono, lw, footer, title }
   buildSvg(src: CadRenderer, o: CadPrintOpts) {

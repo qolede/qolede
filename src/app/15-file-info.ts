@@ -231,7 +231,10 @@ export const FileInfo = {
         } catch (e) {}
         return v;   // 解析部が居ないときは従来どおり素のまま
       };
-      const desc = /FILE_DESCRIPTION\s*\(\s*\(\s*'([^']*)'/i.exec(txt);
+      // 【変更 0.705】STEP の文字列の中の引用符は '' と書く (ISO 10303-21)。0.701 までは ' を見たところで文字列が終わるとしたので、
+      // plan''s.p21 のような名前で FILE_NAME の 4 項目がすべて出ず、owner''s file の説明は owner までになった (0.701 のレビューの P21 ヘッダーの引用符)
+      const S = String.raw`'((?:[^']|'')*)'`, L = String.raw`\(((?:'(?:[^']|'')*'|[^)'])*)\)`;
+      const desc = new RegExp(String.raw`FILE_DESCRIPTION\s*\(\s*\(\s*${S}`, 'i').exec(txt);
       if (desc) html += FileInfo.row('FILE_DESCRIPTION', stepStr(desc[1]));
       const lvl = /SXF\s*(?:Ver\.?\s*)?([0-9]+\.[0-9]+)/i.exec(txt);
       if (lvl) html += FileInfo.row('SXFレベル', 'Ver. ' + lvl[1]);
@@ -244,7 +247,7 @@ export const FileInfo = {
       // 誤認するため、リスト2つぶんを読み飛ばしてから5番目を拾う。
       // 【追加 0.127】6 番目の ORIGINATING_SYSTEM(作成システム。
       // 実データでは "Jw_cad" 等)も同じ正規表現で拾えるので表示する。
-      const fn = /FILE_NAME\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*\(([^)]*)\)\s*,\s*\(([^)]*)\)\s*,\s*'([^']*)'\s*,\s*'([^']*)'/i.exec(txt);
+      const fn = new RegExp(String.raw`FILE_NAME\s*\(\s*${S}\s*,\s*${S}\s*,\s*${L}\s*,\s*${L}\s*,\s*${S}\s*,\s*${S}`, 'i').exec(txt);
       if (fn) {
         // 【変更 0.141】4 つとも STEP の文字列なので同じ扱いにする。
         // 実データで符号化が現れるのは原ファイル名 (123 件中 81 件) と

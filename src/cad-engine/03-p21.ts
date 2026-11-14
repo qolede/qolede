@@ -1,5 +1,5 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadEntity, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfFeatureParser } from './02-sxf';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
@@ -316,6 +316,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       styleAssignments = new Map();
     const lineGeoms = new Map(),
       circleGeoms = new Map(),
+      ellipseGeoms = new Map(),   // 【追加 0.705】楕円 (ellipseArc の形)
       polylineGeoms = new Map();
     const trimmedCurves = new Map(),
       compositeSegments = new Map(),
@@ -441,6 +442,13 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           radius: parseFloat(inst.params[2]),
           angleDeg: axisDetails.get(axisRef)?.angleDeg || 0
         });
+      } else if (inst.name === "ELLIPSE" && inst.params.length >= 4) {
+        // 【追加 0.705】楕円 (ELLIPSE: 置き方・semi_axis_1・semi_axis_2)。0.701 までは読まず、楕円と楕円の TRIMMED_CURVE (楕円弧) が
+        // 図面から消えた (0.680 のレビューの P21 の楕円と楕円弧)。全周は図形の番号のまま trimmedCurves に入れる (下の ellipseArc)
+        const axisRef = this.parseRef(inst.params[1]);
+        const center = axes.get(axisRef);
+        const e = center ? P21Ap202Parser.ellipseArc(center, axisDetails.get(axisRef)?.angleDeg || 0, parseFloat(inst.params[2]), parseFloat(inst.params[3]), 0, 2 * Math.PI, false) : null;
+        if (e) { ellipseGeoms.set(inst.id, e); trimmedCurves.set(inst.id, e); }
       } else if (inst.name === "POLYLINE" && inst.params.length >= 2) {
         const pts = this.parseRefList(inst.params[1]).map(ref => points.get(ref)).filter(p => p);
         if (pts.length >= 2) polylineGeoms.set(inst.id, pts);
@@ -503,6 +511,20 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             if (isNaN(p1)) p1 = 0;
             if (isNaN(p2)) p2 = lg.length;
             trimmedCurves.set(inst.id, [new Point2D(lg.start.x + lg.direction.x * p1, lg.start.y + lg.direction.y * p1), new Point2D(lg.start.x + lg.direction.x * p2, lg.start.y + lg.direction.y * p2)]);
+          }
+        } else if (ellipseGeoms.has(basisRef)) {
+          // 【追加 0.705】楕円弧。端は媒介変数 (ラジアン) か、楕円上の点 (媒介変数に直す)。.F. は円弧と同じく始まりと終わりを入れ替える
+          const eg = ellipseGeoms.get(basisRef);
+          const at = (k: number) => {
+            const v = this.extractParamValue(inst.params[k]);
+            if (!isNaN(v)) return v;
+            const pt = points.get(this.extractRefFromTrim(inst.params[k]));
+            return pt ? P21Ap202Parser.ellipseParamOf(eg, pt) : NaN;
+          };
+          const sa = at(2), ea = at(3), rev = (inst.params.length > 4 ? inst.params[4].trim() : '.T.') === '.F.';
+          if (!isNaN(sa) && !isNaN(ea)) {
+            const arc = P21Ap202Parser.ellipseArc(eg.c, eg.deg, eg.a, eg.b, rev ? ea : sa, rev ? sa : ea, rev);
+            if (arc) trimmedCurves.set(inst.id, arc);
           }
         } else if (circleGeoms.has(basisRef)) {
           const cg = circleGeoms.get(basisRef);
@@ -1030,6 +1052,36 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // 元の向きのまま足していた。見本の mensekihyo.p21 では、半円 2 つの複合曲線 (円) と、半円と折れ線の複合曲線が、線も塗りも
   // 消えていた。円弧は 5 度ごとの点にする (SFC の appendArcVertices と同じ考え方)。前の区間の終わりと次の区間の始まりが
   // 同じ点なら 1 つにまとめる。
+  // 【追加 0.705】楕円・楕円弧の形 (CadEllipse に渡す形)。STEP の楕円の点は 中心 + a cos t・x + b sin t・y (x は置き方の向き、y はその左)。
+  // CadEllipse は長軸と短軸の比 (1 以下) で持つので、b > a のときは y を長軸にして媒介変数を π/2 ずらす (t' = t - π/2)
+  static ellipseArc(c: Point2D, deg: number, a: number, b: number, sa: number, ea: number, rev: boolean) {
+    if (!(a > 0 && b > 0) || !Number.isFinite(sa) || !Number.isFinite(ea)) return null;
+    const r = deg * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
+    const swap = b > a, shift = swap ? -Math.PI / 2 : 0;
+    const major = swap ? b : a;
+    return { ell: true as const, cx: c.x, cy: c.y, c, deg, a, b, rev,
+      mx: swap ? -uy * major : ux * major, my: swap ? ux * major : uy * major,
+      ratio: swap ? a / b : b / a, sp: sa + shift, ep: ea + shift };
+  }
+  // 楕円上の点から媒介変数 (ラジアン) を求める
+  static ellipseParamOf(eg: { c: Point2D; deg: number; a: number; b: number }, p: Point2D) {
+    const r = eg.deg * Math.PI / 180, dx = p.x - eg.c.x, dy = p.y - eg.c.y;
+    return Math.atan2((-Math.sin(r) * dx + Math.cos(r) * dy) / eg.b, (Math.cos(r) * dx + Math.sin(r) * dy) / eg.a);
+  }
+  // 楕円弧を点列にする (反時計回りに 5 度ごと。.F. は曲線の向きに並べ直す)
+  static ellipsePoints(tc: { cx: number; cy: number; mx: number; my: number; ratio: number; sp: number; ep: number; rev: boolean }): Point2D[] {
+    let sweep = tc.ep - tc.sp;
+    sweep %= 2 * Math.PI;
+    if (sweep <= 1e-12) sweep += 2 * Math.PI;
+    const n = Math.max(4, Math.ceil(sweep / (5 * Math.PI / 180)));
+    const pts: Point2D[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = tc.sp + sweep * i / n, ct = Math.cos(t), st = Math.sin(t) * tc.ratio;
+      pts.push(new Point2D(tc.cx + tc.mx * ct - tc.my * st, tc.cy + tc.my * ct + tc.mx * st));
+    }
+    if (tc.rev) pts.reverse();
+    return pts;
+  }
   static compositePoints(segRefs: number[], compositeSegments: Map<number, any>, polylineGeoms: Map<number, Point2D[]>, trimmedCurves: Map<number, any>): Point2D[] {
     const out: Point2D[] = [];
     for (const segRef of segRefs) {
@@ -1039,6 +1091,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       const pl = polylineGeoms.get(seg.ref);
       const tc = trimmedCurves.get(seg.ref);
       if (pl) pts = pl.slice();
+      else if (tc && tc.ell) pts = P21Ap202Parser.ellipsePoints(tc);   // 【追加 0.705】
       else if (tc && tc.length === 2) pts = [tc[0], tc[1]];
       else if (tc && tc.length === 5) {
         const [cx, cy, r, sa, ea] = tc as number[];
@@ -1071,6 +1124,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     compositeSegments: Map<number, any>, circleGeoms: Map<number, any>, textGeoms: Map<number, any>, points: Map<number, Point2D>, arrowGeoms: Map<number, any>, fillAreaBoundaries: Map<number, any>, sheetWidthMm: number) {
     const tc = trimmedCurves.get(geomRef);
     if (tc) {
+      // 【追加 0.705】楕円・楕円弧
+      if (tc.ell) return new CadEllipse(new Point2D(tc.cx, tc.cy), new Point2D(tc.mx, tc.my), tc.ratio, tc.sp, tc.ep, props);
       if (tc.length === 2) return new CadLine(tc[0], tc[1], props);
       if (tc.length === 5) return new CadArc(new Point2D(tc[0], tc[1]), tc[2], tc[3], tc[4], props);
     }
@@ -1132,6 +1187,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             pts = [];
           for (let i = 0; i <= 36; i++) pts.push(new Point2D(cg.center.x + cg.radius * Math.cos(2 * Math.PI * i / 36), cg.center.y + cg.radius * Math.sin(2 * Math.PI * i / 36)));
           bounds.push(pts);
+        } else if (trimmedCurves.get(bRef)?.ell) {
+          bounds.push(P21Ap202Parser.ellipsePoints(trimmedCurves.get(bRef)));   // 【追加 0.705】楕円の境界
         } else if (compositeCurves.has(bRef)) {
           const allPts2 = P21Ap202Parser.compositePoints(compositeCurves.get(bRef), compositeSegments, polylineGeoms, trimmedCurves);   // 【変更 0.475】
           if (allPts2.length >= 3) bounds.push(allPts2);

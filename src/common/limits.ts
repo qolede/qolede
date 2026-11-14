@@ -55,6 +55,7 @@ export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品
 
 // ---- CAD ----
 export const CAD_FILE_BYTES = 50 * MB;               // 解析するファイルの大きさ
+export const SAF_FILE_BYTES = 50 * MB;               // 【追加 0.705】図面に合わせて読む SXF の属性ファイル (SAF。XML) の大きさ
 export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分図を展開して作る図形の合計
 export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
 export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数

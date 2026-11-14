@@ -5,6 +5,7 @@
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
 import { markRasterBlue } from '../cad-engine/index';
+import { SAF_FILE_BYTES } from '../common/limits';   // 【追加 0.705】
 import type { CadDocument } from '../cad-engine/index';
 import { escapeHtml } from './00-prelude';
 import { AppState } from './02-app-state';
@@ -97,7 +98,9 @@ export const SxfSaf = {
   async prepare(fileData: FileRec, doc: CadDocument) {
     let saf: SafInfo | null = null, note = '';
     const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
-    if (rec && rec.file) {
+    // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
+    if (rec && rec.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
+    else if (rec && rec.file) {
       try {
         const u8 = new Uint8Array(await rec.file.arrayBuffer());
         saf = SxfSaf.parse(SxfSaf.decode(u8));
