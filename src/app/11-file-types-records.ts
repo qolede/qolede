@@ -47,7 +47,9 @@ export async function detectEncodingAndReadText(file: Blob) {
   let encoding = null;
   if (!hasBom) {
     const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(1024, u8.length)));
-    const m = head.match(/encoding\s*=\s*['"]([^'"]+)['"]/i);
+    // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
+    // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
+    const m = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*['"]([^'"]+)['"]/i.exec(head);
     if (m && m[1]) encoding = m[1];
   }
   if (!encoding) encoding = sniffTextEncoding(u8);

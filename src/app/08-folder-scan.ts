@@ -26,7 +26,8 @@ export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElem
 // 「ファイルをスキャン中...」のまま止まって見えたため、件数・経過秒・今のフォルダを出す。
 export const ScanProgress = {
   files: 0, folders: 0, t0: 0, last: 0, path: '',
-  start() { ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
+  failed: [] as string[],   // 【追加 0.693】読めなかったファイルのパス (0.653 のレビューの X22)
+  start() { ScanProgress.failed = []; ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
   counts() { return 'ファイル ' + ScanProgress.files.toLocaleString() + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString() + ' 件'; },
   show(force: boolean) {
     const now = performance.now();
@@ -36,7 +37,13 @@ export const ScanProgress = {
     loadingStatus.innerText = 'スキャン中: ' + ScanProgress.counts() + ' (' + sec + ' 秒)' +
       (ScanProgress.path ? '\n' + ScanProgress.path : '');
   },
-  done() { return ScanProgress.counts() + 'を読み込みました。'; }
+  done() { return ScanProgress.counts() + 'を読み込みました。' + (ScanProgress.failed.length ? ' (読めないファイル ' + ScanProgress.failed.length.toLocaleString() + ' 件を飛ばしました)' : ''); },
+  // 【追加 0.693】読めたファイルが 0 件のときの文言。読めないファイルがあったときは、空のフォルダと区別する (X22)
+  emptyText() {
+    const f = ScanProgress.failed;
+    return f.length ? 'フォルダ内のファイル ' + f.length.toLocaleString() + ' 件を読めませんでした (' + f.slice(0, 3).join('、') + (f.length > 3 ? ' ほか' : '') + ')。ほかのソフトで開いているか、読む権限が無いかを確かめてください。'
+      : 'フォルダ内にファイルが見つかりませんでした。';
+  }
 };
 export async function getFilesFromDirectoryHandle(dirHandle: any, path = ''): Promise<ScanFile[]> {   // dirHandle: FileSystemDirectoryHandle
   let files: ScanFile[] = [];
@@ -47,7 +54,7 @@ export async function getFilesFromDirectoryHandle(dirHandle: any, path = ''): Pr
       // 【修正 0.185】読めないファイル (使用中・途中で消えたなど) が 1 つあると、
       // フォルダ全体の読み込みが失敗していた。そのファイルだけ飛ばす。
       let file: ScanFile;
-      try { file = await entry.getFile(); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + entry.name, e); continue; }
+      try { file = await entry.getFile(); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + entry.name, e); ScanProgress.failed.push(path + entry.name); continue; }   // 【変更 0.693】数えて知らせる (X22)
       file.customPath = path + entry.name;
       files.push(file);
       ScanProgress.files++;   // 【追加 0.220】
@@ -127,7 +134,7 @@ export async function readDropEntry(dirEntry: any, path: string): Promise<ScanFi
     for (const en of batch) {
       if (en.isFile) {
         let file: ScanFile;
-        try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); continue; }
+        try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); ScanProgress.failed.push(path + en.name); continue; }   // 【変更 0.693】X22
         file.customPath = path + en.name;
         files.push(file);
         ScanProgress.files++;
@@ -151,13 +158,20 @@ export async function readDropEntry(dirEntry: any, path: string): Promise<ScanFi
 //   【変更 0.280】成果品 (INDEX_*.XML のあるフォルダ) を 2 つ以上開いたときは、XML と同じ成果品の中の候補だけから
 //   選び、無ければ付けない (null)。0.279 は、候補が 1 つのときや XML の下に無いときに別の成果品のファイルへ
 //   付けていた (コードレビュー_0279 の Codex R2)
-export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLower: string, recordNode: ParentNode | null, xmlDelivery: string | undefined) {
+// 【変更 0.693】relPath (記録の値がフォルダ付き: B/map.jpg など。小文字・区切りは /) があれば、パスの後ろがそれに合う候補を先に絞る。
+// ちょうど 1 つならそれ。0.653 までは名前だけで選び、A/map.jpg と B/map.jpg があると並び順で付く先が変わった (0.653 のレビュー。既報 R7 に関わる経路)
+export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLower: string, recordNode: ParentNode | null, xmlDelivery: string | undefined, relPath = '') {
   if (xmlDelivery !== undefined && AppState.deliveryRoots.length >= 2) {
     cands = cands.filter(c => deliveryOfPath(c.customPath) === xmlDelivery);
     if (!cands.length) return null;
   }
-  if (cands.length === 1) return cands[0];
   const lp = (c: ScanFile) => (c.customPath || c.name).toLowerCase();
+  if (relPath.includes('/')) {
+    const hit = cands.filter(c => lp(c).endsWith('/' + relPath));
+    if (hit.length === 1) return hit[0];
+    if (hit.length > 1) cands = hit;
+  }
+  if (cands.length === 1) return cands[0];
   let pool = cands.filter(c => lp(c).startsWith(xmlDirLower));
   if (!pool.length) pool = cands;
   if (pool.length > 1 && recordNode) {
@@ -182,6 +196,19 @@ export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLowe
     }
   }
   return pool.find(c => lp(c).includes('/' + folderLower + '/')) || pool[0];
+}
+// 【追加 0.693】XML 宣言の中の encoding だけを消す (X38)。DOMParser には文字にした後で渡すので、宣言の encoding は要らない
+export function stripXmlDeclEncoding(text: string) {
+  return text.replace(/^(\s*<\?xml\b[^?]*?)\s*\bencoding\s*=\s*['"][^'"]+['"]/i, '$1');
+}
+// 【追加 0.693】全体情報の元の管理 XML を選ぶ (X24)。ルート直下の INDEX_*.XML → どこかの INDEX_*.XML (浅い順) → ルート直下のほかの XML。同じ段ではパスの順
+export function pickIndexXml(xmlFiles: ScanFile[]) {
+  const depthOf = (f: ScanFile) => (f.customPath || f.name).split('/').filter(p => p !== '').length;
+  const isIndex = (f: ScanFile) => f.name.toUpperCase().startsWith('INDEX_') && f.name.toLowerCase().endsWith('.xml');
+  const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name);
+  return xmlFiles.filter(f => depthOf(f) === 2 && isIndex(f)).sort(byPath)[0]
+    || xmlFiles.filter(isIndex).sort((a, b) => depthOf(a) - depthOf(b) || byPath(a, b))[0]
+    || xmlFiles.filter(f => depthOf(f) === 2 && f.name.toLowerCase().endsWith('.xml')).sort(byPath)[0];
 }
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
@@ -224,7 +251,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       // 【修正 0.185】消すのは既定の名前空間 (xmlns="…") だけにする。xmlns:xsi="…" まで消すと、
       // xsi:noNamespaceSchemaLocation のような接頭辞付きの属性が宙に浮いて構文エラーになり、
       // その XML の項目がすべて読めなくなっていた。
-      let cleanText = text.replace(/encoding\s*=\s*['"][^'"]+['"]/gi, '').replace(/\bxmlns="[^"]*"/gi, '');
+      // 【変更 0.693】encoding を消すのは先頭の XML 宣言の中だけにする。0.653 までは本文の「encoding="…"」の形まで消し、工事名称などが変わっていた (X38)
+      let cleanText = stripXmlDeclEncoding(text).replace(/\bxmlns="[^"]*"/gi, '');
       const doc = new DOMParser().parseFromString(cleanText, "text/xml");
       // DOMParser固有の構文エラー検知
       const parserError = doc.querySelector('parsererror');
@@ -288,6 +316,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   }
   AppState.fileMissing = [];   // 【追加 0.557】
   let metadataMap: Record<string, FileMeta> = {};
+  // 【追加 0.693】ファイル名の項目 (写真ファイル名など。namesDeliveredFile) で付けた記録か。ほかの項目 (備考などにファイル名と同じ文字があるもの) の記録は、
+  // まだ記録の無いファイルにだけ付け、すでにある記録を上書きしない。0.653 までは別の XML の <備考>map.jpg</備考> で
+  // 正しい写真の題名が置き換わった (0.653 のレビューの「既報に関連する XML 属性の誤割当て」)
+  const strongMeta = new Set<string>();
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {
@@ -331,12 +363,17 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         if (candidates && candidates.length > 0) {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
           recordNode = findRecordNode(leaf as Node, folderName);
-          actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery);
+          const relPath = textVal.replace(/\\/g, '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
+          actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery, relPath);
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
         if (!actualFile && namesDeliveredFile((leaf as Element).nodeName, textVal)) AppState.fileMissing.push(textVal);
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
+          const strong = namesDeliveredFile((leaf as Element).nodeName, textVal);   // 【追加 0.693】
+          if (!strong && metadataMap[actualFilePath]) continue;
+          if (strong) strongMeta.add(actualFilePath);
+          else if (strongMeta.has(actualFilePath)) continue;
           // 【変更 0.280】0.279 の「ファイルに近いフォルダの XML の記録は上書きしない」をやめた (コードレビュー_0279 の C2)。
           // 管理ファイルかどうかを見なかったので、ORG フォルダの中の普通の XML が OTHRS.XML などの記録を必ず
           // 押しのけていた。別の成果品の XML の記録が付かないことは pickXmlTarget で守る。同じ成果品の中では
@@ -371,10 +408,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let rootTooltipHtml = '';
   let rootAttrHtml = '';
   let rootAttrs: RecordItem[] | null = null;   // 【追加 0.449】
-  const indexXmlFile = xmlFiles.find(f => {
-    const parts = (f.customPath || f.name).split('/').filter(p => p !== "");
-    return parts.length === 2 && f.name.toLowerCase().endsWith('.xml');
-  }) || xmlFiles.find(f => f.name.toUpperCase().startsWith('INDEX_'));
+  // 【変更 0.693】全体情報の元は、ルート直下の INDEX_*.XML → どこかの INDEX_*.XML (浅い順) → ルート直下のほかの XML の順に選ぶ (同じ段ではパスの順)。
+  // 0.653 までは、ルート直下の XML なら名前を問わず並び順で最初のものを採り、OTHER.XML が先だと工事名称などが別の XML のものになった (0.653 のレビューの X24)
+  const indexXmlFile = pickIndexXml(xmlFiles);
   // 【追加 0.241】信憑性確認・改ざん検知結果の印刷の表紙に出す工事名称・発注者・受注者
   // (要領の版で要素名が違うので、いくつかの名前を順に探す。見つからなければ空)
   (AppState as any).projectInfo = { name: '', nameLabel: '工事名称', orderer: '', contractor: '',
