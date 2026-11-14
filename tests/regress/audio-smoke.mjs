@@ -57,13 +57,15 @@ try {
   const shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); };
 
   await open('a-打合せ.wav');
+  await page.waitForFunction(() => isFinite(document.getElementById('view-audio-player').duration), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(200);
   let s = await state();
   check('WAVE を開く', s.disp !== 'none' && Math.abs(s.dur - 2) < 0.05 && !s.msg && s.name === 'a-打合せ.wav', JSON.stringify({ disp: s.disp, dur: s.dur }));
   check('自動では再生しない', s.paused);
   check('状態の欄に種類と長さ', /音声 \(WAVE\)/.test(s.sb) && /長さ\s*0:02/.test(s.sb), s.sb.slice(0, 80));
   await shot('wav');
   await page.evaluate(() => document.getElementById('view-audio-player').play());
-  await page.waitForTimeout(700);
+  await page.waitForFunction(() => document.getElementById('view-audio-player').currentTime > 0, null, { timeout: 5000 }).catch(() => {});
   s = await state();
   check('再生が進む', !s.paused && s.t > 0, 't=' + s.t);
   await page.locator('#view-audio-player').focus();
@@ -74,7 +76,7 @@ try {
   check('フォーカス中の → でファイルが変わらない', s.src && s.name === 'a-打合せ.wav');
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('view-unsupported')).display !== 'none', null, { timeout: 8000 }).catch(() => {});
   s = await state();
   check('Esc の後の → で次のファイルへ (再生できない中身は案内)', /再生できません/.test(s.msg) && /WAVE・MP3/.test(s.msg) && s.disp === 'none', s.msg.slice(0, 40));
   await shot('broken-mp3');
@@ -87,7 +89,7 @@ try {
   await page.evaluate(() => window.EDelivViewer.jumpToFileName('PC'));
   await page.waitForTimeout(300);
   await page.locator('#tree-root, #file-tree [data-id="root"], #file-tree .tree-item').first().click({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(2000);
+  await page.waitForFunction(() => document.querySelectorAll('#gallery-container .gallery-item .qi-audio').length >= 2, null, { timeout: 8000 }).catch(() => {});
   const th = await page.evaluate(() => [...document.querySelectorAll('#gallery-container .gallery-item')].map(g => ({ t: g.textContent.trim().slice(0, 16), icon: !!g.querySelector('.qi-audio') })));
   console.log('   一覧', JSON.stringify(th));
   check('一覧に音声のアイコン', th.filter(x => x.icon).length === 2);
