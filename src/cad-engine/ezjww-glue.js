@@ -1,5 +1,5 @@
 
-/* ezjww 0.7.6 (MIT, Copyright (c) 2026 k-tanaka) の wasm-bindgen 接続部。
+/* ezjww 0.7.13 (MIT, Copyright (c) 2026 k-tanaka) の wasm-bindgen 接続部。
    Node 用の読み込み (fs.readFileSync) だけを外し、WASM の中身を引数で受け取る形にした。 */
 function qdEzjwwInstantiate(wasmBytes) {
 const exports = {};

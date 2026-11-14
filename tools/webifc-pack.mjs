@@ -33,7 +33,7 @@ pack('web-ifc.wasm.gz.b64.txt', wasm);
 const license = fs.readFileSync(path.join(pkg, 'LICENSE.md'), 'utf8').replace(/\r\n/g, '\n').replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
 const sha = crypto.createHash('sha256').update(wasm).digest('hex');
 fs.writeFileSync(path.join(srcDir, 'html', '23-webifc-note.html'), `    <!-- =================================================================================================
-     【追加 0.590】IFC の形状を三角形にする ${WEBIFC.name} ${WEBIFC.version} (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ 0.78、npm の web-ifc 0.0.78)。
+     【追加 0.590】IFC の形状を三角形にする ${WEBIFC.name} ${WEBIFC.version} (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ ${WEBIFC.version.replace(/^0\.0\./, '0.')}、npm の web-ifc ${WEBIFC.version})。
      Emscripten で作った WASM (web-ifc.wasm、${wasm.length.toLocaleString()} バイト、SHA-256 ${sha}) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) を、
      書き換えずに gzip + base64 にして src/vendor/webifc に置き、IFC の形状を読むとき (src/app/40-ifc-geom.ts) に初めて展開する。起動時には読まない。作り方は tools/webifc-pack.mjs。
      全スキーマの定数と複数スレッド用の部品は含めない。これらのソースは上のタグから入手できる。使用許諾は次のとおり (Mozilla Public License 2.0)。

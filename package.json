@@ -28,15 +28,15 @@
     "happy-dom": "^21.0.4",
     "occt-import-js": "0.0.23",
     "pixelmatch": "^8.0.0",
-    "playwright-core": "^1.64.1",
+    "playwright-core": "^1.65.1",
     "pngjs": "^7.0.0",
-    "postcss": "^8.5.32",
+    "postcss": "^8.5.33",
     "ts5": "npm:typescript@5.9",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
+    "vite": "^8.3.8",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "^5.0.5",
-    "web-ifc": "0.0.78"
+    "vitest": "^5.1.0",
+    "web-ifc": "0.0.79"
   },
   "dependencies": {
     "dompurify": "3.4.17",

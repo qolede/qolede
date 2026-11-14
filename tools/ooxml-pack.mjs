@@ -67,7 +67,12 @@ if (legacy) {
   const bad = [];
   for (const p of BUILD_PATCHES) {
     if (p.group) groups.set(p.group, groups.get(p.group) + count[p.id]);
-    else if (count[p.id] !== p.expected) bad.push(p.id + ' ' + count[p.id] + ' (台帳は ' + p.expected + ')');
+    else {
+      // 【変更 0.762】after のあるものは、埋め込み全体で置き換えた形の数を数える (試験 lib-patches.test.ts と同じ数え方)。
+      //   旧形式の部品 (legacy-source) は元から "data:" を許す所を 1 つ持っているので、置き換えた回数は台帳より 1 少ない
+      const n = p.after ? parts.reduce((a, b, i) => a + (names[i].endsWith('.wasm') ? 0 : (b.toString('utf8').match(p.after) || []).length), 0) : count[p.id];
+      if (n !== p.expected) bad.push(p.id + ' ' + n + ' (台帳は ' + p.expected + ')');
+    }
   }
   for (const [g, n] of groups) if (n !== BUILD_GROUPS[g].expected) bad.push(g + ' ' + n + ' (台帳は ' + BUILD_GROUPS[g].expected + ')');
   if (bad.length) { console.error('置き換えの数が台帳と合いません: ' + bad.join('、') + '。ライブラリを上げたなら、中身を確かめて src/common/lib-patches.mjs を直してください。'); process.exit(1); }

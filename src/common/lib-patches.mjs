@@ -6,13 +6,14 @@
 // tools/ から node でそのまま読むので、TypeScript にせず .mjs にしている。
 // ほかの分野を import しない (Worker のバンドルからも読む)。
 //
-// 【注記】OoxmlLib.DIR の qolede-ooxml-0.88.0.claudecode/ は、埋め込みが無いときだけ読む古い置き場の名前で、ライブラリの版ではない
-// (埋め込みの実体は下の OOXML.version)。そのフォルダは実際にあり、名前を変えると読みに行く先が変わるので、直さずに残す。
+// 【注記】OoxmlLib.DIR (qolede-ooxml-0.89.11.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
+// (実体は下の OOXML.version) を使うので読まない。【変更 0.762】0.761 までは qolede-ooxml-0.88.0.claudecode/ のままで同梱の版と食い違っていた
+// (レビュー指摘 F2) ので、同梱の版に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
-export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.89.7' };
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.89.11' };
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
-export const EZJWW = { name: 'ezjww', version: '0.7.6' };
-export const WEBIFC = { name: 'web-ifc', version: '0.0.78' };   // 【追加 0.590】
+export const EZJWW = { name: 'ezjww', version: '0.7.13' };
+export const WEBIFC = { name: 'web-ifc', version: '0.0.79' };   // 【追加 0.590】
 export const JSQUASH_JXL = { name: '@jsquash/jxl', version: '1.3.0' };   // 【追加 0.736】JPEG XL の復号 (libjxl)。接続部は書き換えない
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追加 0.756】STEP・IGES・BREP
@@ -20,7 +21,7 @@ export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追�
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
 export const LINK_GUARD = {
-  id: 'ooxml-link-guard', lib: OOXML, part: 'bounded-raw-part-cache-B8t03tSP.js',
+  id: 'ooxml-link-guard', lib: OOXML, part: 'bounded-raw-part-cache-B5a6cGKO.js',
   find: 'return n === null || t.includes(n) ? e : null;',
   replace: 'return n !== null && t.includes(n) ? e : null;',
   expected: 1,
@@ -86,7 +87,7 @@ export function occtEvalSource(glue) { return glue + '\n;occtimportjs;'; }
 // 旧形式 Office 用の検査の緩和は、これまで「9 か所」と言っていたが、数えると文字数の上限 4 + data: の許可 6 = 10 か所。
 const CONFIG_CHECK = /config string is too long|moduleUrl: new Set/;
 export const BUILD_GROUPS = {
-  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 287, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 289, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
 };
 export const BUILD_PATCHES = [
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
