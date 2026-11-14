@@ -738,6 +738,13 @@
       /* 【追加 0.525】動画の再生 (VideoView)。縦横比を保って収める。右下の操作盤が再生の操作 (音量・全画面) に重なるので、その分だけ上に収める */
       #view-video { width: 100%; height: calc(100% - var(--dock-h, 46px) - 24px); margin: 0 0 auto; object-fit: contain; background: #000; outline: none; }
       #view-video:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+      /* 【追加 0.740】音声の再生 (AudioView)。音符のアイコン・ファイル名・再生の操作盤を真ん中に縦に並べる */
+      #view-audio { width: 100%; height: calc(100% - var(--dock-h, 46px) - 24px); flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; }
+      #view-audio-icon { width: 96px; height: 96px; }
+      #view-audio-icon svg { width: 100%; height: 100%; }
+      #view-audio-name { max-width: 100%; font-size: 15px; font-weight: bold; overflow-wrap: anywhere; text-align: center; }
+      #view-audio-player { width: min(560px, 100%); }
+      #view-audio-player:focus-visible { outline: 2px solid #68aaff; outline-offset: 2px; border-radius: 28px; }
 
       /* 【追加 0.503】3D 点群の表示 (PointView。#view-points の中、または #view-md の中に出す) */
       #view-points { position: relative; overflow: hidden; background: var(--view-panel); outline: none; }

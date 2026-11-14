@@ -12,6 +12,7 @@ import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
+import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { refIndexOf, refKey } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
 import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -65,6 +66,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   TextView.dispose();     // 【追加 0.179】
   PointView.dispose();    // 【追加 0.503】
   VideoView.dispose();    // 【追加 0.525】URL を解放する前に手放す
+  AudioView.dispose();    // 【追加 0.740】
   if (AppState.previewUrl) {
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;

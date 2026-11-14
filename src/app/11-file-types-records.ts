@@ -100,6 +100,11 @@ export const FileTypeConfig = {
     exts: ['mp4', 'm4v', 'mov', 'webm', 'ogv', 'mkv', '3gp', 'avi', 'wmv', 'asf', 'mpg', 'mpeg', 'mts', 'm2ts'],
     icon: '🎬'
   },
+  // 【追加 0.740】音声 (AudioView)。動画と同じく、再生できるかは中身の符号化で決まるので、拡張子で断らずに試す
+  audio: {
+    exts: ['wav', 'wave', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'weba'],
+    icon: '🎵'
+  },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
   // 座標系の定義 (prj) も中身は文字。これら以外の拡張子でも、中身が文字なら
   // 文字として表示する (PreviewStrategies.unsupported)。
@@ -143,6 +148,8 @@ export const Icons = {
       '<rect x="6.6" y="8" width="2.8" height="3.2" rx=".5" fill="none" stroke="currentColor" stroke-width="1"/>',
     points: 'PAGE<circle cx="6" cy="8" r=".9" fill="currentColor"/><circle cx="9.6" cy="7" r=".9" fill="currentColor"/><circle cx="8" cy="10.2" r=".9" fill="currentColor"/><circle cx="10.6" cy="11" r=".9" fill="currentColor"/><circle cx="5.8" cy="11.6" r=".9" fill="currentColor"/>',
     video: '<rect x="1.5" y="3" width="13" height="10" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.5 5.8v4.4L10.4 8z" fill="currentColor"/>',   // 【追加 0.525】
+    audio: '<path d="M6 11.6V3.4l7-1.4v8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<ellipse cx="4.3" cy="11.8" rx="1.9" ry="1.5" fill="currentColor"/><ellipse cx="11.3" cy="10.2" rx="1.9" ry="1.5" fill="currentColor"/>',   // 【追加 0.740】音符
     other: 'PAGE',
     print: '<path d="M4.5 6V2.2h7V6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
       '<path d="M4.5 11.5H2.6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10.8a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
@@ -177,6 +184,7 @@ export const Icons = {
     if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
     if (FileTypeConfig.points.exts.includes(ext)) return 'points';   // 【追加 0.503】
     if (FileTypeConfig.video.exts.includes(ext)) return 'video';   // 【追加 0.525】
+    if (FileTypeConfig.audio.exts.includes(ext)) return 'audio';   // 【追加 0.740】
     if (FileTypeConfig.text.exts.includes(ext)) return 'text';
     return 'other';
   }

@@ -1,0 +1,91 @@
+// =================================================================================================
+// 【追加 0.740】音声の再生 (AudioView)。総合改善提案の V5 (標準的フォーマットの MP3・WAVE の穴を埋める)。
+//
+// 32-video-view (VideoView) と同じ作法。ブラウザー標準の audio 要素で再生するので、部品は増やさず、ネットにも繋がない。
+// Blob URL はファイル全体を読み込まないので、長い録音でも開ける。音が出るので自動では再生しない。再生できるかは
+// 中身の符号化で決まるので、拡張子で断らずに試し、ブラウザーが断ったときに案内を出す。
+// =================================================================================================
+import { pageEl } from './00-prelude';
+import { showUnsupported } from './06-unsupported';
+import { formatDuration } from './32-video-view';
+import type { ScanFile } from './02-file-rec';
+
+/** 再生できたときの長さ */
+export interface AudioInfo { duration: number; }
+
+const WAIT_MS = 20000;   // この間に見出しを読めなくても、再生の操作は残す
+
+export const AudioView = {
+  gen: 0,
+  file: null as ScanFile | null,
+  info: null as AudioInfo | null,
+  detach: null as (() => void) | null,   // 今の音声の見張りを外す関数
+  // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
+  load(file: ScanFile, url: string, isLive: () => boolean) {
+    const box = pageEl('view-audio');
+    const el = pageEl('view-audio-player') as HTMLAudioElement;
+    const gen = ++AudioView.gen;
+    AudioView.file = file;
+    AudioView.info = null;
+    pageEl('view-audio-name').textContent = file.name;
+    box.style.display = 'flex';
+    if (AudioView.detach) AudioView.detach();
+    return new Promise<void>(resolve => {
+      // 画面の側の待ち (resolve) と、見張りを外すこと (detach) を分ける (VideoView と同じ)。
+      // 待ちが終わった後も、見出しかエラーが届くか、次の音声・後片付けまでは見張る
+      const detach = () => {
+        el.removeEventListener('loadedmetadata', onMeta);
+        el.removeEventListener('error', onError);
+        if (AudioView.detach === detach) AudioView.detach = null;
+      };
+      const finish = () => {
+        clearTimeout(timer);
+        detach();
+        resolve();
+      };
+      const refuse = () => {
+        box.style.display = 'none';
+        el.removeAttribute('src');
+        el.load();
+        showUnsupported('この音声は、このブラウザーでは再生できません。WAVE・MP3・AAC (m4a)・Ogg・FLAC は再生できます。' +
+          'WMA などは、この音声に対応したソフトで開いてください。');
+      };
+      const onMeta = () => {
+        if (gen === AudioView.gen && isLive()) AudioView.info = { duration: el.duration };
+        finish();
+      };
+      const onError = () => {
+        if (gen === AudioView.gen && isLive()) refuse();
+        finish();
+      };
+      const timer = setTimeout(resolve, WAIT_MS);   // 待ちだけを終える
+      AudioView.detach = detach;
+      el.addEventListener('loadedmetadata', onMeta);
+      el.addEventListener('error', onError);
+      el.src = url;
+    });
+  },
+  // 止めて手放す。隠すだけでは音が鳴り続け、ファイルも掴んだままになる
+  dispose() {
+    if (AudioView.detach) AudioView.detach();
+    AudioView.gen++;
+    AudioView.file = null;
+    AudioView.info = null;
+    const el = document.getElementById('view-audio-player') as HTMLAudioElement | null;
+    if (!el || !el.getAttribute('src')) return;
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+  },
+  // 音声の再生の操作盤にフォーカスがあるあいだは、矢印と Space を再生の操作に使う (←→ でファイルが変わらないように)。Esc で外すと戻る
+  ownsKeys(target: Element | null) {
+    return !!target && target.id === 'view-audio-player';
+  },
+  statusText(file: ScanFile | null) {
+    const inf = AudioView.info;
+    if (!inf || file !== AudioView.file) return '';
+    const len = formatDuration(inf.duration);
+    if (!len) return '';
+    return '<span class="sb-sep">│</span><span class="sb-k">長さ</span> ' + len;
+  }
+};

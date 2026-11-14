@@ -8,6 +8,7 @@ import type { FileRec } from './02-file-rec';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { VideoView } from './32-video-view';   // 【追加 0.525】
+import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { TreeView } from './13-tree-view';
@@ -50,7 +51,8 @@ export const StatusBar = {
     rtf: 'リッチテキスト (RTF)',   // 【追加 0.405】
     ods: 'OpenDocument 表計算', ots: 'OpenDocument 表計算テンプレート', fods: 'OpenDocument 表計算 (フラット XML)',
     odt: 'OpenDocument テキスト', ott: 'OpenDocument テキストテンプレート', fodt: 'OpenDocument テキスト (フラット XML)',   // 【追加 0.684】   // 【追加 0.614】
-    mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)'   // 【追加 0.525】
+    mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)',   // 【追加 0.525】
+    wav: '音声 (WAVE)', wave: '音声 (WAVE)', mp3: '音声 (MP3)', m4a: '音声 (AAC・m4a)', aac: '音声 (AAC)', flac: '音声 (FLAC)', ogg: '音声 (Ogg)', oga: '音声 (Ogg)', opus: '音声 (Opus)', weba: '音声 (WebM)'   // 【追加 0.740】
   },
   update() {
     const f = AppState.files[AppState.currentIndex];
@@ -102,6 +104,7 @@ export const StatusBar = {
   _live(f: FileRec, base: string) {
     if (f.type === 'office') return base + OfficeView.statusText(f);   // 【追加 0.178】シート・用紙の枚数
     if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
+    if (f.type === 'audio') return base + AudioView.statusText(f.file);   // 【追加 0.740】長さ
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
     if (f.type === 'cad') {
       const R = window.currentCadRenderer;

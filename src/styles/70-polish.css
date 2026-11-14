@@ -230,6 +230,7 @@
       .qi-xml { color: #a07ad8; }
       .qi-points { color: #3fb6a8; }   /* 【追加 0.503】 */
       .qi-video { color: #d9627e; }   /* 【追加 0.525】 */
+      .qi-audio { color: #8a6fd6; }   /* 【追加 0.740】 */
       .qi-archive { color: #b48a52; }
       .qi-text, .qi-other { color: #8d9aa3; }
       .tb-btn .qi { font-size: calc(17px * var(--tb-scale)); color: inherit; }

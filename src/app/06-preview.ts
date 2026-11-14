@@ -22,6 +22,7 @@ import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444
 import { ImageHold } from './06-image-hold';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
+import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
@@ -226,6 +227,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   // 【追加 0.525】動画
   video: async (fileData, viewImageEl, token) => {
     await VideoView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
+  },
+  // 【追加 0.740】音声
+  audio: async (fileData, viewImageEl, token) => {
+    await AudioView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
   // 【追加 0.178】Excel・Word
   office: async (fileData, viewImageEl, token) => {

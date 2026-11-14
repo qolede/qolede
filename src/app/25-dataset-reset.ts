@@ -1,4 +1,5 @@
 import { VideoView } from './32-video-view';   // 【追加 0.525】
+import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { pageEl } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
 import { AppState, revokePreviewUrl } from './02-app-state';
@@ -22,6 +23,7 @@ export function resetAppState() {
   TextView.dispose();     // 【追加 0.179】
   SvgLayers.dispose();    // 【追加 0.195】
   VideoView.dispose();    // 【追加 0.525】止めないと音が残る
+  AudioView.dispose();    // 【追加 0.740】
   cancelCadParse('preview');   // 【追加 0.212】
   ++AppState.previewToken;
   ++AppState.attrToken;

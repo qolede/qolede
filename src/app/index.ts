@@ -45,6 +45,7 @@ export * from './26-geo-map';   // 【追加 0.476】GeoJSON・KML・GML の地�
 export * from './30-point-read';   // 【追加 0.503】
 export * from './31-point-view';
 export * from './32-video-view';
+export * from './43-audio-view';   // 【追加 0.740】音声の再生
 export * from './34-zip-open';   // 【追加 0.537】ZIP の納品物を開く
 export * from './33-boring-draw';   // 【追加 0.536】ボーリング交換用データの柱状図
 export * from './35-ifc-read';   // 【追加 0.543】IFC の読み取り
