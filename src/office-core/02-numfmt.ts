@@ -179,6 +179,8 @@ export const NumFmt = (() => {
     const lastDigit = digitIdx.length ? digitIdx[digitIdx.length - 1] : -1;
     const scaleFrom = sec.frac || ei >= 0 ? -1 : (di >= 0 ? Math.max(lastDigit, di) : lastD);
     if (scaleFrom >= 0) for (let i = scaleFrom + 1; i < T.length && T[i].t === 'comma'; i++) scale++;
+    // 【追加 0.700】小数点のすぐ前のカンマ (0,.0 など) も千で割る (Excel の決まり)。0.680 までは数えず、1234000 を 1234000.0 と出していた (0.653 のレビューの未確定の候補)
+    if (!sec.frac && ei < 0 && di > 0) for (let i = di - 1; i > lastD && T[i].t === 'comma'; i--) scale++;
     sec.scale = scale;
     sec.dec = di >= 0 ? digitIdx.filter(i => i > di && (ei < 0 || i < ei)).length : 0;
     sec.dotAt = di;
@@ -393,7 +395,9 @@ export const NumFmt = (() => {
       const maxDen = Math.pow(10, Math.min(4, Math.max(1, denToks.length))) - 1;
       [nmr, den] = bestFrac(f, maxDen);
     }
-    if (nmr === den && den > 0) { ip += 1; nmr = 0; }
+    // 【変更 0.700】分子と分母が同じになったときの繰り上げは、整数部の置き場があるときだけ。無ければ 1/1・8/8 のまま (仮分数)。
+    // 0.680 までは置き場が無くても繰り上げて、1 や 0.999 を ?/? で 0 と出していた (0.653 のレビューの X54)
+    if (hasInt && nmr === den && den > 0) { ip += 1; nmr = 0; }
     let out = '';
     if (hasInt) out += (ip || nmr === 0 ? String(ip) : '') + ' ';
     if (nmr === 0) return hasInt ? String(ip) : '0';
