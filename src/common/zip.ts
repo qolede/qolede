@@ -12,7 +12,14 @@ import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES
 // 持たない (同じものを 2 つ抱えないため)。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
-export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32
+export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
+// 【追加 0.692】CP437 (ZIP の決まりで、UTF-8 の印の無い名前の既定の文字コード) の 0x80〜0xFF
+const CP437_HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
+export function cp437(b: Uint8Array) {
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += b[i] < 0x80 ? String.fromCharCode(b[i]) : CP437_HI[b[i] - 0x80];
+  return s;
+}
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 export type ZipEntryList = ZipEntry[] & { omitted?: number };
 // 【追加 0.650】CRC-32 (ZIP と同じ多項式)。全体を取り出したときに中身が壊れていないかを確かめる (X01)
@@ -57,6 +64,9 @@ export class ZipReader {
   // 大きな書庫を丸ごと読まずに目次だけ取り出す listEntriesOfBlob が共有する (中身は 0.536 までの listEntries のまま)。
   static _readCentral(u8: Uint8Array, dv: DataView, cdOff: number, count: number): ZipEntryList {
     const out: ZipEntryList = [];
+    // 【変更 0.692】名前は全部を読んでから文字コードを決める (下の nameOf)。UTF-8 の印の無い名前は、0.653 までは
+    // いつも Shift_JIS で読み、CP437 (英語版 Windows などの ZIP) の é などが化け、化けた名前どうしがぶつかって片方を開かなかった (0.653 のレビューの X45)
+    const raws: { bytes: Uint8Array; utf8: boolean; uni: string | null }[] = [];
     let p = cdOff;
     for (let i = 0; i < ZIP_ENTRIES && p + 46 <= u8.length; i++) {
       if (dv.getUint32(p, true) !== 0x02014b50) break;
@@ -70,9 +80,11 @@ export class ZipReader {
       const crc = dv.getUint32(p + 16, true);   // 【追加 0.650】
       let lho = dv.getUint32(p + 42, true);
       const nameBytes = u8.subarray(p + 46, p + 46 + nameLen);
-      // 名前の文字コード: ビット 11 が立っていれば UTF-8、でなければ
-      // 作成環境の符号 (日本語 Windows では Shift_JIS) が普通。
-      const name = ZipReader._decodeName(nameBytes, (flags & 0x800) !== 0);
+      const extra = { at: p + 46 + nameLen, len: Math.max(0, Math.min(extraLen, u8.length - (p + 46 + nameLen))) };
+      raws.push({ bytes: nameBytes, utf8: (flags & 0x800) !== 0, uni: ZipReader._unicodePath(u8, dv, extra.at, extra.len, nameBytes) });
+      const name = '';   // 名前は後で入れる
+      // 【追加 0.692】中身ごとの更新日時 (拡張の時刻があればそれ、無ければ DOS の日時)。0.653 までは書庫自体の日時をすべてに付けていた (X49)
+      const mtime = ZipReader._mtime(dv, dv.getUint16(p + 12, true), dv.getUint16(p + 14, true), extra.at, extra.len);
       // ZIP64 の拡張フィールドから本当のサイズ・位置を拾う
       if (cSize === 0xFFFFFFFF || uSize === 0xFFFFFFFF || lho === 0xFFFFFFFF) {
         const ex = ZipReader._zip64Extra(dv, p + 46 + nameLen, extraLen);
@@ -82,10 +94,16 @@ export class ZipReader {
           if (lho === 0xFFFFFFFF && ex.length > 0) lho = ex.shift() ?? lho;
         }
       }
-      out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0, crc });
+      out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0, crc, mtime });
       p += 46 + nameLen + extraLen + cmtLen;
       if (out.length >= count && count > 0) break;
     }
+    // 【追加 0.692】UTF-8 の印の無い名前の文字コードを書庫ごとに決める: どれも Shift_JIS として正しく読めれば Shift_JIS (日本語 Windows の ZIP)、
+    // 1 つでも読めなければ CP437 (ZIP の決まりの既定)。Info-ZIP の Unicode Path (名前の CRC が合うもの) があればそれを使う
+    const legacy = raws.filter(r => !r.utf8 && !r.uni && r.bytes.some(b => b >= 0x80));
+    let sjis = true;
+    for (const r of legacy) { try { new TextDecoder('shift_jis', { fatal: true }).decode(r.bytes); } catch (e) { sjis = false; break; } }
+    raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
     // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)
     if (out.length >= ZIP_ENTRIES && p + 4 <= u8.length && dv.getUint32(p, true) === 0x02014b50) out.omitted = count > out.length ? count - out.length : 1;
     return out;
@@ -241,11 +259,40 @@ export class ZipReader {
   static _findEocd(u8: Uint8Array) {
     // 終端レコードは末尾にある。コメントは最大 65535 バイトなので
     // 末尾 64KB + 22 バイトだけ見れば足りる。
+    // 【変更 0.692】コメントの長さがちょうどファイルの終わりまでになる候補を採る。0.653 までは後ろから最初に見つけた印を採り、
+    // 書庫のコメントの中に終端の印があると、それを終端として中身 0 件と読んでいた (0.653 のレビューの X46)。合う候補が無ければ今までどおり最初の候補
     const min = Math.max(0, u8.length - (0xFFFF + 22));
+    let first = -1;
     for (let i = u8.length - 22; i >= min; i--) {
-      if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) return i;
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) {
+        if (i + 22 + (u8[i + 20] | (u8[i + 21] << 8)) === u8.length) return i;
+        if (first < 0) first = i;
+      }
     }
-    return -1;
+    return first;
+  }
+  // 【追加 0.692】Info-ZIP の Unicode Path (0x7075)。版 1 で、元の名前の CRC-32 が合えば UTF-8 の名前を返す
+  static _unicodePath(u8: Uint8Array, dv: DataView, off: number, len: number, raw: Uint8Array): string | null {
+    for (let q = off; q + 4 <= off + len;) {
+      const id = dv.getUint16(q, true), size = dv.getUint16(q + 2, true);
+      if (id === 0x7075 && size >= 5 && q + 4 + size <= off + len && u8[q + 4] === 1 && dv.getUint32(q + 5, true) === crc32(raw)) {
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(u8.subarray(q + 9, q + 4 + size)); } catch (e) { return null; }
+      }
+      q += 4 + size;
+    }
+    return null;
+  }
+  // 【追加 0.692】更新日時 (ミリ秒)。拡張の時刻 (0x5455 の更新時刻。UTC) があればそれ、無ければ DOS の日時 (時刻帯が無いので、この PC の時刻として読む)
+  static _mtime(dv: DataView, time: number, date: number, off: number, len: number): number | undefined {
+    for (let q = off; q + 4 <= off + len;) {
+      const id = dv.getUint16(q, true), size = dv.getUint16(q + 2, true);
+      if (id === 0x5455 && size >= 5 && q + 4 + size <= off + len && (dv.getUint8(q + 4) & 1)) return dv.getUint32(q + 5, true) * 1000;
+      q += 4 + size;
+    }
+    const y = 1980 + (date >> 9), mo = (date >> 5) & 15, d = date & 31, h = time >> 11, mi = (time >> 5) & 63, sec = (time & 31) * 2;
+    if (!date || mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || sec > 59) return undefined;
+    const t = new Date(y, mo - 1, d, h, mi, sec).getTime();
+    return isFinite(t) ? t : undefined;
   }
   // -------------------------------------------------------------------------------------------------
   static _findZip64Locator(u8: Uint8Array, eocd: number) {

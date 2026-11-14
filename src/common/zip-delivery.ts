@@ -72,7 +72,8 @@ export const ZipDelivery = {
       try { bytes = await ZipReader.extractOfBlob(zip, e); }
       catch (err: any) { console.warn('ZIP の中身を取り出せませんでした:', path, err); bad++; continue; }
       total += bytes.length;
-      const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified }) as ZipFile;
+      // 【変更 0.692】中身ごとの更新日時を付ける (読めなければ書庫の日時)。0.653 までは書庫の日時をすべてに付けていた (0.653 のレビューの X49)
+      const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified: e.mtime ?? lastModified }) as ZipFile;
       f.customPath = rootName + '/' + path;
       files.push(f);
     }
