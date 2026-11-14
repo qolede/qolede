@@ -28,7 +28,11 @@ export const Exif = {
     let off = 2;
     while (off + 4 < dv.byteLength) {
       if (dv.getUint8(off) !== 0xFF) break;
+      // 【追加 0.696】印の前の詰め物の FF は飛ばす (JPEG の決まり T.81 B.1.1.2)。0.680 までは FF の次を印とみて、長さの位置を誤り Exif を見失った (0.680 のレビューの JPEG マーカー)
+      while (off + 2 < dv.byteLength && dv.getUint8(off + 1) === 0xFF) off++;
       const marker = dv.getUint8(off + 1);
+      // 【追加 0.696】長さを持たない印 (TEM・RST0〜7) はその 2 バイトだけ進む
+      if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { off += 2; continue; }
       const size = dv.getUint16(off + 2);
       if (marker === 0xE1) {
         const sig = String.fromCharCode(dv.getUint8(off + 4), dv.getUint8(off + 5),
@@ -57,12 +61,13 @@ export const Exif = {
     if (sub.exif) Exif._readIfd(dv, base, base + sub.exif, le, Exif.TAGS, out);
     if (sub.gps) {
       const g: Record<string, any> = {};
-      Exif._readIfd(dv, base, base + sub.gps, le, Exif.GPS_TAGS, g);
+      Exif._readIfd(dv, base, base + sub.gps, le, Exif.GPS_TAGS, g, true);   // 【変更 0.696】GPS は数のまま (下で度分秒を計算する)
       Exif._formatGps(g, out);
     }
     return out;
   },
-  _readIfd(dv: DataView, base: number, off: number, le: boolean, dict: Record<number, string>, out: Record<string, any>) {
+  // 【変更 0.696】raw なら値を表示の文字にせず数のまま入れる。0.680 までは GPS の度分秒の配列も "35, 30, 0" の文字にしてから計算し、NaN° になった (0.653 のレビューの X10)
+  _readIfd(dv: DataView, base: number, off: number, le: boolean, dict: Record<number, string>, out: Record<string, any>, raw = false) {
     const links: any = {};
     if (off + 2 > dv.byteLength) return links;
     const count = dv.getUint16(off, le);
@@ -76,8 +81,13 @@ export const Exif = {
       if (tag === 0x8825) { links.gps = dv.getUint32(e + 8, le); continue; }
       const name = dict[tag];
       if (!name) continue;
+      // 【追加 0.696】露出時間 (RATIONAL) は分子・分母のまま見る。0.680 までは数にした後で必ず 1/n にし、2/5 秒を 1/3 秒と出していた (0.680 のレビューの EXIF 露出時間)
+      if (tag === 0x829A && type === 5 && num === 1) {
+        const p0 = base + dv.getUint32(e + 8, le);
+        if (p0 + 8 <= dv.byteLength) { const s = Exif._exposure(dv.getUint32(p0, le), dv.getUint32(p0 + 4, le)); if (s) { out[name] = s; continue; } }
+      }
       const v = Exif._value(dv, base, e, type, num, le);
-      if (v !== null && v !== undefined && v !== '') out[name] = Exif._pretty(tag, v);
+      if (v !== null && v !== undefined && v !== '') out[name] = raw ? v : Exif._pretty(tag, v);
     }
     return links;
   },
@@ -118,6 +128,15 @@ export const Exif = {
     }
     return vals.length === 1 ? vals[0] : vals;
   },
+  // 【追加 0.696】露出時間の文字。1 秒未満は約分した分数 (分子が 1 になれば 1/n)、1 秒以上は秒
+  _exposure(a: number, b: number): string | null {
+    if (!b) return null;
+    if (a >= b) return (Math.round(a / b * 100) / 100) + ' 秒';
+    if (!a) return '0 秒';
+    const g = (x: number, y: number): number => (y ? g(y, x % y) : x);
+    const d = g(a, b);
+    return (a / d) + '/' + (b / d) + ' 秒';
+  },
   _pretty(tag: number, v: any) {
     if (tag === 0x0112) {
       return ({ 1: '通常', 3: '180°回転', 6: '時計回り90°', 8: '反時計回り90°' } as Record<number, string>)[v] || v;
@@ -141,7 +160,11 @@ export const Exif = {
       const ref = g['GPS経度(E/W)'] || 'E';
       out['GPS経度'] = ref + ' ' + (Math.round(lon * 1000000) / 1000000) + '°';
     }
-    if (g['GPS高度'] !== undefined) out['GPS高度'] = (Math.round(g['GPS高度'] * 100) / 100) + ' m';
+    // 【変更 0.696】高度基準 (GPSAltitudeRef) が 1 なら海面下 (負の高さ)。0.680 までは見ずに正の値で出していた (0.653 のレビューの X11)
+    if (g['GPS高度'] !== undefined && typeof g['GPS高度'] === 'number') {
+      const below = g['GPS高度基準'] === 1, h = Math.round(g['GPS高度'] * 100) / 100;
+      out['GPS高度'] = (below && h ? '-' : '') + h + ' m' + (below ? ' (海面下)' : '');
+    }
     if (g['GPS日付'] !== undefined) out['GPS日付'] = g['GPS日付'];
   }
 };

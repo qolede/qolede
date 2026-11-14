@@ -31,6 +31,16 @@ export function p21DecodeStepString(s: string) {
         sb += /^[0-9A-Fa-f]{4}$/.test(hx) ? String.fromCodePoint(parseInt(hx, 16)) : hx;
       }
       i = end + 4;
+    } else if (s.startsWith("\\X4\\", i)) {
+      // 【追加 0.696】\X4\ は 8 桁の 16 進で 1 文字 (ISO 10303-21)。0.680 までは文字のまま残していた (0.653 のレビューの X12)
+      const end = s.indexOf("\\X0\\", i + 4);
+      if (end < 0) { sb += s.substring(i); break; }
+      const hex = s.substring(i + 4, end);
+      for (let j = 0; j + 7 < hex.length; j += 8) {
+        const hx = hex.substring(j, j + 8), cp = parseInt(hx, 16);
+        sb += /^[0-9A-Fa-f]{8}$/.test(hx) && cp <= 0x10FFFF ? String.fromCodePoint(cp) : hx;
+      }
+      i = end + 4;
     } else if (s.startsWith("\\X\\", i) && i + 5 <= s.length && /^[0-9A-Fa-f]{2}$/.test(s.substring(i + 3, i + 5))) {
       sb += String.fromCharCode(parseInt(s.substring(i + 3, i + 5), 16));
       i += 5;
