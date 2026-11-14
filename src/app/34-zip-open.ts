@@ -12,7 +12,7 @@
 // =================================================================================================
 import { showToast } from './00-prelude';
 import { resetAppState } from './25-dataset-reset';
-import { folderBtn, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
+import { folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { ZipDelivery as ZipRead } from '../common/zip-delivery';
 
 export const ZipDelivery = {
@@ -48,21 +48,29 @@ export const ZipDelivery = {
     }
   },
   // 「ZIP を開く」: ファイルを選ぶ画面を出す
+  // 【変更 0.704】選ぶ画面を出す前から読み込みの鍵 (lockFolderBtn) を取り、取り消し・失敗では外す。0.701 までは選ぶ画面と getFile() を
+  // 待つ間は鍵を取らず、その間に別のフォルダや ZIP を開き始めると、後から届いた古い選択も初期化と読み込みを始めた (0.680 のレビューの ZIP 選択の競合)
   async pick() {
     const w = window as any;
     if (typeof w.showOpenFilePicker === 'function') {
+      lockFolderBtn();
+      let file: File;
       try {
         const [h] = await w.showOpenFilePicker({ multiple: false, types: [{ description: 'ZIP の電子納品物', accept: { 'application/zip': ['.zip'] } }] });
-        await ZipDelivery.open(await h.getFile());
+        file = await h.getFile();
       } catch (err: any) {
         if (!err || err.name !== 'AbortError') { console.error(err); loadingStatus.innerText = 'ZIP を開けませんでした。'; }
+        unlockFolderBtn();
+        return;
       }
+      await ZipDelivery.open(file);
       return;
     }
+    // 古い作りのブラウザーの <input>: 取り消しが分からないので鍵は取らず、選ばれたときにほかの読み込みが始まっていれば捨てる
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.zip,application/zip';
-    input.addEventListener('change', () => { const f = input.files && input.files[0]; if (f) void ZipDelivery.open(f); });
+    input.addEventListener('change', () => { const f = input.files && input.files[0]; if (f && !folderPicking) void ZipDelivery.open(f); });
     input.click();
   }
 };

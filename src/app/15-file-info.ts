@@ -1,6 +1,7 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // 15-exif・15-svgz・15-svg-layers に分けた (中身は変えずに移した)。
 import { devLog } from '../common/ignore';   // 【追加 0.562】
+import { ZipReader } from '../common/zip';   // 【追加 0.704】
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';
 import { escapeHtml, safeSanitize, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
@@ -179,8 +180,9 @@ export const FileInfo = {
       } else if (isZipped) {
         try {
           if (typeof SxfZipReader === 'undefined') throw new Error('解析部が読み込まれていません');
-          const buf = await file.arrayBuffer();
-          const entries = SxfZipReader.listEntries(buf);
+          // 【変更 0.704】書庫の全体を読まず、目次と取り出す 1 件の範囲だけを読む。0.701 までは属性を出すたびに書庫の全体を
+          // ArrayBuffer にしていた (0.680 のレビューの SXF の属性)
+          const entries = await ZipReader.listEntriesOfBlob(file);
           const target = SxfZipReader.pickEntry(entries);
           if (entries.length > 1) html += FileInfo.row('書庫の中身', entries.length + ' 件');
           if (target) {
@@ -189,7 +191,7 @@ export const FileInfo = {
             html += FileInfo.row('圧縮方式', target.method === 0 ? '無圧縮' :
               (target.method === 8 ? 'Deflate' : 'method=' + target.method));
             // 【変更 0.212】先頭 4 KB だけ展開する (コードレビュー_0209 の M3)
-            const raw = await SxfZipReader.extract(buf, target, 4096);
+            const raw = await ZipReader.extractOfBlob(file, target, 4096);
             sxfBytes = raw.subarray(0, Math.min(raw.length, 4096));
             innerKind = SxfZipReader.sniffKind(raw, target.name);
           } else {

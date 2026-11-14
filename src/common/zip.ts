@@ -21,7 +21,8 @@ export function cp437(b: Uint8Array) {
   return s;
 }
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
-export type ZipEntryList = ZipEntry[] & { omitted?: number };
+// 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
+export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number };
 // 【追加 0.650】CRC-32 (ZIP と同じ多項式)。全体を取り出したときに中身が壊れていないかを確かめる (X01)
 let crcTable: Uint32Array | null = null;
 export function crc32(u8: Uint8Array): number {
@@ -106,6 +107,9 @@ export class ZipReader {
     raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
     // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)
     if (out.length >= ZIP_ENTRIES && p + 4 <= u8.length && dv.getUint32(p, true) === 0x02014b50) out.omitted = count > out.length ? count - out.length : 1;
+    // 【追加 0.704】上限より前に、終端の件数に届かずに目次が終わったら (途中の識別子が違う・固定長の頭が切れている)、足りない件数を返す。
+    // 0.701 までは読めた分だけを黙って返し、後ろのファイルが欠けた成果品を知らせずに開いた (0.701 のレビューの ZIP 目次の途中破損)
+    else if (!out.omitted && count > out.length && out.length < ZIP_ENTRIES) out.broken = count - out.length;
     return out;
   }
   // -------------------------------------------------------------------------------------------------

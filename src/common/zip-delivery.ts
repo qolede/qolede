@@ -5,7 +5,7 @@
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、知らせの文を返す。ZIP の中の ZIP は開かない。
 // 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/34-zip-open.ts。ほかの分野を import しない。
 // =================================================================================================
-import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES } from './limits';
+import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipReader } from './zip';
 import type { ZipEntry } from './zip';
 
@@ -37,11 +37,13 @@ export const ZipDelivery = {
     const files: ZipFile[] = [];
     const seen = new Set<string>();
     let work: { e: ZipEntry; path: string }[] = [];
-    let unsafe = 0, dir = 0, dup = 0;
+    let unsafe = 0, dir = 0, dup = 0, deep = 0;
     for (const e of entries) {
       if (/[\\/]$/.test(e.name)) { dir++; continue; }
       const path = cleanEntryPath(e.name);
       if (path === null) { unsafe++; continue; }
+      // 【追加 0.704】階層が深すぎるパスは開かない。0.701 までは数を見ずに受け、ツリーを作る再帰でスタックが尽きた (0.680 のレビューの ZIP の深いパス)
+      if (path.split('/').length > ZIP_PATH_DEPTH) { deep++; continue; }
       if (/^__MACOSX\//.test(path)) continue;
       if (seen.has(path.toLowerCase())) { dup++; continue; }
       seen.add(path.toLowerCase());
@@ -67,10 +69,16 @@ export const ZipDelivery = {
       const { e, path } = work[i];
       onProgress(i, work.length, path);
       if (e.encrypted) { enc++; continue; }
-      if (total + e.uSize > ZIP_DELIVERY_BYTES) { capped = work.length - i; break; }
+      // 【変更 0.704】展開の残りの量を渡し、大きさの記録が 0 (分からない) のものも合計の上限で止める。0.701 までは記録の大きさだけで
+      // 確かめたので、記録を 0 にしたものは合計の上限を超えて取り込んだ (0.680 のレビューの ZIP 展開上限)
+      const room = ZIP_DELIVERY_BYTES - total;
+      if (room <= 0 || total + e.uSize > ZIP_DELIVERY_BYTES) { capped = work.length - i; break; }
       let bytes: Uint8Array;
-      try { bytes = await ZipReader.extractOfBlob(zip, e); }
-      catch (err: any) { console.warn('ZIP の中身を取り出せませんでした:', path, err); bad++; continue; }
+      try { bytes = await ZipReader.extractOfBlob(zip, e, 0, room); }
+      catch (err: any) {
+        if (err && err.tooLarge && room < ZIP_EXPAND_BYTES) { capped = work.length - i; break; }   // 残りの量を超えた
+        console.warn('ZIP の中身を取り出せませんでした:', path, err); bad++; continue;
+      }
       total += bytes.length;
       // 【変更 0.692】中身ごとの更新日時を付ける (読めなければ書庫の日時)。0.653 までは書庫の日時をすべてに付けていた (0.653 のレビューの X49)
       const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified: e.mtime ?? lastModified }) as ZipFile;
@@ -82,9 +90,12 @@ export const ZipDelivery = {
     if (enc) notes.push('暗号化された ' + enc + ' 件は開けません');
     if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');
     if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');
+    if (deep) notes.push('フォルダの階層が ' + ZIP_PATH_DEPTH + ' を超える ' + deep + ' 件を飛ばしました');
     if (dup) notes.push('同じパスの重複 ' + dup + ' 件は最初のものだけ開きました');
     // 【追加 0.650】目次の件数の上限を超えた分は開いていないことを知らせる (0.640 までは黙って捨てていた。0.642 のレビューの X03)
     if (entries.omitted) notes.push('書庫の中身が ' + ZIP_ENTRIES.toLocaleString() + ' 件を超えるため、残り ' + entries.omitted.toLocaleString() + ' 件は開いていません');
+    // 【追加 0.704】目次が途中で壊れていて読めなかった分を知らせる
+    if (entries.broken) notes.push('書庫の目次が途中で壊れているため、残り ' + entries.broken.toLocaleString() + ' 件は開いていません');
     void dir;
     return { rootName, files, notes };
   },

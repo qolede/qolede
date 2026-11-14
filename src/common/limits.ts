@@ -51,6 +51,7 @@ export const ZIP_EXPAND_BYTES = 1024 * MB;           // 中身を展開する上
 export const ZIP_FIRST_ALLOC_BYTES = 64 * MB;        // 展開の前に先に確保する上限
 export const ZIP_DELIVERY_BYTES = 2048 * MB;         // 【追加 0.537】納品 ZIP を開くとき、中身を展開する合計の上限 (BIM/CIM 要領の圧縮前 4 GB の半分。ブラウザーのメモリのため)
 export const ZIP_CENTRAL_BYTES = 64 * MB;            // 【追加 0.537】ファイルから目次 (中央ディレクトリ) を読むときの大きさの上限
+export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 
 // ---- CAD ----
 export const CAD_FILE_BYTES = 50 * MB;               // 解析するファイルの大きさ
