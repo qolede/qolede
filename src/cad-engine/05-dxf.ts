@@ -1,4 +1,5 @@
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import type { HatchPatLine } from './00-model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './01-post-process';
 import { expandWidePolyline } from './13-wide-polyline';
 import type { WideVertex } from './13-wide-polyline';
@@ -462,7 +463,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
                 }
               }
               const poly = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
-              this.flipByCodes(poly, polyHdrs);
+              // 【変更 0.706】3D ポリライン (70 の 8) の頂点は WCS なので、押し出し方向で裏返さない。0.701 までは負の押し出しで左右反転した
+              // (0.701 のレビューの DXF の 3D ポリライン)
+              if ((polyFlags & 8) === 0) this.flipByCodes(poly, polyHdrs);
               if (polyPS) paperEntities.push(poly);
               else modelEntities.push(poly);
             }
@@ -697,7 +700,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "3DFACE") return DwgHelpers.faceEdges([10, 11, 12, 13].map(c => { const q = P(c); return [q.x, q.y, 0]; }), this.getNum(codes, 70, 0), p);
     if (type === "ATTRIB" && (this.getNum(codes, 70, 0) & 1)) return null;
     if (type === "INSERT" && this.getNum(codes, 70, 1) * this.getNum(codes, 71, 1) > 1) {
-      const n = Math.min(this.getNum(codes, 70, 1), 1024), m = Math.min(this.getNum(codes, 71, 1), 1024);
+      const n0 = this.getNum(codes, 70, 1), m0 = this.getNum(codes, 71, 1);
+      const n = Math.min(n0, 1024), m = Math.min(m0, 1024);
+      // 【追加 0.706】1,024 を超える列・行は描かないので、描かなかった数を読み飛ばしとして知らせる。0.701 までは黙って途中まで描いた
+      // (0.680 のレビューの DXF 配列挿入の上限)
+      if (n0 * m0 > n * m && Number.isFinite(n0 * m0)) {
+        ParseWarn.skip("DxfReader 配列挿入", new Error('列 ' + n0 + '・行 ' + m0 + ' の配列を 1,024 × 1,024 までにしました'));
+        ParseWarn.count += n0 * m0 - n * m - 1;
+      }
       const dx = this.getNum(codes, 44, 0), dy = this.getNum(codes, 45, 0), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = P(10);
       const out: CadEntity[] = [];
       for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
@@ -748,7 +758,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         py = this.getNum(codes, 20, 0);
       const ax = this.getNum(codes, 11, px),
         ay = this.getNum(codes, 21, py);
-      return new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
+      const t = new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
+      // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
+      const mir = this.getNum(codes, 71, 0) & 6;
+      if (mir) t.mirror = mir;
+      return t;
     }
     if (type === "MTEXT") {
       let txt = "";
@@ -765,7 +779,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         const dx = this.getNum(codes, 11, NaN), dy = this.getNum(codes, 21, NaN);
         mrot = (isFinite(dx) && isFinite(dy) && (dx !== 0 || dy !== 0)) ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
       }
-      return new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
+      const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
+      const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
+      if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
+      return mt;
     }
     if (type === "LWPOLYLINE") {
       const verts: InstanceType<typeof CadPolyline.Vertex>[] = [];
@@ -820,7 +837,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         flags = this.getNum(codes, 70, 0),
         cpts = [],
         knts = [],
-        fpts = [];
+        fpts = [],
+        wts: number[] = [];
       let x = 0,
         y = 0;
       for (const gc of codes) {
@@ -835,8 +853,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           fpts.push(new Point2D(x, y));
         }
         if (gc.code === 40) knts.push(parseFloat(gc.value));
+        if (gc.code === 41) wts.push(parseFloat(gc.value));
       }
-      return new CadSpline(deg, flags, knts, cpts, fpts, p);
+      const sp = new CadSpline(deg, flags, knts, cpts, fpts, p);
+      // 【追加 0.706】有理スプライン (70 の 4) の重み (41)。0.701 までは捨てて、重みの違う曲線もすべて重み 1 の形で描いた
+      // (0.680 のレビューの DXF の有理スプライン)。制御点と同じ数で、どれかが 1 でなければ持つ
+      if (wts.length === cpts.length && wts.every(w => w > 0 && Number.isFinite(w)) && wts.some(w => w !== 1)) sp.weights = wts;
+      return sp;
     }
     if (type === "HATCH") {
       // 【バグ修正 0.131】境界の頂点として 10/20 を無条件に拾っていた。
@@ -909,7 +932,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (d > 0) { hSp = d; hAng = pa; }
       }
       if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
-      return new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
+      const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
+      // 【追加 0.706】ハッチングの方式 (75) と、模様の線の組すべて (78 の後)。0.701 までは方式を読まずにいつも 1 つおきに塗り
+      // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
+      const hs = this.getNum(codes, 75, 0);
+      if (hs === 1 || hs === 2) hatch.style = hs;
+      if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = pl; }
+      return hatch;
     }
     return null;
   }
@@ -998,7 +1027,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       dcy = 0,
       tx = 0,
       ty = 0,
-      mh = 0;
+      mh = 0,
+      tw = 0;
     for (const gc of codes) {
       if (gc.code === 69) id = parseInt(gc.value);
       else if (gc.code === 10) cx = parseFloat(gc.value);
@@ -1010,9 +1040,32 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (gc.code === 17) tx = parseFloat(gc.value);
       else if (gc.code === 27) ty = parseFloat(gc.value);
       else if (gc.code === 45) mh = parseFloat(gc.value);
+      else if (gc.code === 51) tw = parseFloat(gc.value);   // 【追加 0.706】ビューの傾き (度)
     }
     if (id === 1 || (id === 0 && !isSub) || mh <= 0 || h <= 0 || w <= 0) return null;
-    return new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
+    const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
+    // 【追加 0.706】ビューの傾き。0.701 までは読まず、傾けたビューポートも傾けずに描いた (0.701 のレビューの DXF ビューの傾斜角)
+    if (Number.isFinite(tw) && Math.abs(tw % 360) > 1e-9) { vp.twist = tw; vp.target = new Point2D(tx, ty); }
+    return vp;
+  }
+  // 【追加 0.706】HATCH の模様の線の組 (78 = 組の数、各組は 53 角度・43/44 基準点・45/46 ずれ・79 破線の数・49 破線の長さ)。値は尺度と角度を掛けた後のもの
+  static hatchPatLines(codes: DxfCode[]): HatchPatLine[] {
+    const out: HatchPatLine[] = [];
+    const i78 = codes.findIndex(gc => gc.code === 78);
+    if (i78 < 0) return out;
+    const want = parseInt(codes[i78].value) || 0;
+    let cur: HatchPatLine | null = null;
+    for (let i = i78 + 1; i < codes.length && out.length <= want; i++) {
+      const gc = codes[i], v = parseFloat(gc.value);
+      if (gc.code === 53) { if (cur) out.push(cur); cur = { a: v, x: 0, y: 0, dx: 0, dy: 0, dash: [] }; }
+      else if (!cur) { if (gc.code === 98 || gc.code === 47) break; }
+      else if (gc.code === 43) cur.x = v; else if (gc.code === 44) cur.y = v;
+      else if (gc.code === 45) cur.dx = v; else if (gc.code === 46) cur.dy = v;
+      else if (gc.code === 49) cur.dash.push(v);
+      else if (gc.code === 98 || gc.code === 47 || gc.code === 1001) break;
+    }
+    if (cur) out.push(cur);
+    return out.slice(0, Math.max(0, want)).filter(l => [l.a, l.x, l.y, l.dx, l.dy].every(Number.isFinite) && l.dash.every(Number.isFinite));
   }
   // -------------------------------------------------------------------------------------------------
   static parseBlockRecordHandles(codes: DxfCode[]) {

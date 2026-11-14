@@ -116,16 +116,25 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     }
     const tMin = knots[degree];
     const tMax = knots[n];
-    const samples = Math.min(Math.max(n * 8, 64), 20000);   // 【修正 0.185】上限 (制御点がとても多いと固まった)
+    const samples = Math.min(Math.max(n * 8, 64), 20000);
+    // 【追加 0.706】有理スプラインは重みで同次座標にして評価する (重みが無ければ今までどおり)
+    const w = spline.weights && spline.weights.length === n ? spline.weights : null;   // 【修正 0.185】上限 (制御点がとても多いと固まった)
     const result: Point2D[] = [];
     for (let i = 0; i <= samples; i++) {
       let t = tMin + (tMax - tMin) * i / samples;
       t = Math.max(tMin, Math.min(tMax - 1e-10, t));
-      result.push(this.deBoor(degree, knots, controlPoints, t));
+      result.push(w ? this.deBoorRational(degree, knots, controlPoints, w, t) : this.deBoor(degree, knots, controlPoints, t));
     }
     return result;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.706】有理の De Boor: (x·w, y·w, w) を同じ漸化式で混ぜ、最後に w で割る (DXF の SPLINE の 41。0.680 のレビューの DXF の有理スプライン)
+  static deBoorRational(degree: number, knots: number[], cp: Point2D[], wts: number[], t: number) {
+    const hp = cp.map((p, i) => new Point2D(p.x * wts[i], p.y * wts[i]));
+    const wp = wts.map(v => new Point2D(v, 0));
+    const a = this.deBoor(degree, knots, hp, t), b = this.deBoor(degree, knots, wp, t);
+    return b.x !== 0 ? new Point2D(a.x / b.x, a.y / b.x) : a;
+  }
   // De Boor's Algorithm
   static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {
     const n = controlPoints.length;

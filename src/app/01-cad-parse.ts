@@ -164,15 +164,26 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (isFinite(e.fitSp) && e.fitSp !== 0) rt.fitSp = e.fitSp;
     if (e.literal) rt.literal = true;   // 【追加 0.475】
     if (e.halfSp) rt.halfSp = true;   // 【追加 0.616】
+    if (e.mirror) rt.mirror = e.mirror;   // 【追加 0.706】
     return rt;
   }
-  if (e.txt !== undefined && e.refW !== undefined) return new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);
+  if (e.txt !== undefined && e.refW !== undefined) {
+    const mt = new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);
+    if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+    return mt;
+  }
   if (e.ratioVal !== undefined) return new CadEllipse(new Point2D(e.centerPt.x, e.centerPt.y), new Point2D(e.majorEnd.x, e.majorEnd.y), e.ratioVal, e.sp, e.ep, props);
-  if (e.cpts !== undefined) return new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map((p: any) => new Point2D(p.x, p.y)), (e.fitPts || []).map((p: any) => new Point2D(p.x, p.y)), props);
+  if (e.cpts !== undefined) {
+    const sp = new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map((p: any) => new Point2D(p.x, p.y)), (e.fitPts || []).map((p: any) => new Point2D(p.x, p.y)), props);
+    if (Array.isArray(e.weights)) sp.weights = e.weights;   // 【追加 0.706】
+    return sp;
+  }
   if (e.dimType !== undefined) return new CadDimension(e.blkName, e.defPt ? new Point2D(e.defPt.x, e.defPt.y) : null, e.txtPos ? new Point2D(e.txtPos.x, e.txtPos.y) : null, e.fp1 ? new Point2D(e.fp1.x, e.fp1.y) : null, e.fp2 ? new Point2D(e.fp2.x, e.fp2.y) : null, e.dimType, e.txt, e.meas, e.ang, props, e.txtH, e.txtRot);
   if (e.boundariesArr !== undefined) {
     const h = new CadHatch(e.boundariesArr.map((loop: any[]) => loop.map((p: any) => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
     if (e.opaque) h.opaque = true;   // 【追加 0.605】
+    if (e.style) h.style = e.style;   // 【追加 0.706】
+    if (Array.isArray(e.patLines)) h.patLines = e.patLines;
     return h;
   }
   if (e._blockName !== undefined && e.pos !== undefined) return new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
@@ -207,13 +218,17 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   // 用紙レイアウト・ビューポートを実クラスへ復元
   const paperLayouts = (plain._paperLayouts || []).map((pl: any) => {
     const plEntities = (pl.entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
-    const viewports = (pl.viewportsArr || []).map((vp: any) => new CadViewport(
-      vp.id,
-      new Point2D(vp.paperCenterPt.x, vp.paperCenterPt.y),
-      vp.paperW, vp.paperH,
-      new Point2D(vp.modelCenterPt.x, vp.modelCenterPt.y),
-      vp.modelH
-    ));
+    const viewports = (pl.viewportsArr || []).map((vp: any) => {
+      const v = new CadViewport(
+        vp.id,
+        new Point2D(vp.paperCenterPt.x, vp.paperCenterPt.y),
+        vp.paperW, vp.paperH,
+        new Point2D(vp.modelCenterPt.x, vp.modelCenterPt.y),
+        vp.modelH
+      );
+      if (vp.twist) { v.twist = vp.twist; v.target = vp.target ? new Point2D(vp.target.x, vp.target.y) : new Point2D(0, 0); }   // 【追加 0.706】
+      return v;
+    });
     const frameBounds = pl.frameBds ? new Bounds2D(pl.frameBds.minX, pl.frameBds.minY, pl.frameBds.maxX, pl.frameBds.maxY) : null;
     const drawingArea = pl.drawingAreaBds ? new Bounds2D(pl.drawingAreaBds.minX, pl.drawingAreaBds.minY, pl.drawingAreaBds.maxX, pl.drawingAreaBds.maxY) : null;
     return new PaperLayout(plEntities, frameBounds, drawingArea, viewports, pl.paperW, pl.paperH, pl.plotRot, pl.layoutName || '',

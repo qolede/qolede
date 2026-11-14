@@ -309,6 +309,8 @@ export class CadHeader { // mathacad/model/CadHeader.java
  * @param modelCenter  view center in model space (DXF groups 12, 22)
  * @param modelHeight  view height in model space (DXF group 45)
  */
+/** 【追加 0.706】ハッチの模様の線の組 1 つ: 角度 (度)・基準点・次の線へのずれ・破線の並び (正は線、負は空き、0 は点。図形の単位) */
+export interface HatchPatLine { a: number; x: number; y: number; dx: number; dy: number; dash: number[] }
 export class CadViewport { // mathacad/model/CadViewport.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare id: number;
@@ -317,6 +319,8 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare paperH: number;
   declare modelCenterPt: Point2D;
   declare modelH: number;
+  declare twist?: number;   // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51、度。反時計回り)
+  declare target?: Point2D;   // 【追加 0.706】ビューの目標点 (17・27。傾けるときの中心)
   constructor(id: number, paperCenter: Point2D, paperWidth: number, paperHeight: number, modelCenter: Point2D, modelHeight: number) {
     this.id = id;
     this.paperCenterPt = paperCenter;
@@ -805,6 +809,7 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
   declare knotsArr: number[];
   declare cpts: Point2D[];
   declare fitPts: Point2D[];
+  declare weights?: number[];   // 【追加 0.706】有理スプラインの重み (DXF の 41。制御点ごと)
   // mathacad本家の引数順序 (degree, flags, knots, controlPoints, fitPoints, properties) に合わせる。
   // 以前は独自に weights を持つ構造 (degree, controlPoints, knots, weights, props) になっており、
   // フィットポイントで定義されたスプラインのデータが失われる/制御点0件でクラッシュしうる問題があった。
@@ -972,6 +977,8 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   declare ang: number;
   declare scl: number;
   declare opaque?: boolean;   // 【追加 0.605】JWW の円のソリッド。四角のソリッド (CadSolid) と同じく、濃く塗って輪郭線を引かない
+  declare style?: number;   // 【追加 0.706】DXF の HATCH の 75 (0 = 1 つおき、1 = いちばん外側だけ、2 = 内側も全部)
+  declare patLines?: HatchPatLine[];   // 【追加 0.706】模様の線の組 (DXF の 78 の後の 53・43・44・45・46・79・49)
   // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
   // (SOLID=0, LINE_PATTERN=1, PREDEFINED=2)。
   static HatchType = {
@@ -1033,6 +1040,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   declare refW: number;
   declare ap: number;
   declare style: string;
+  declare spacing?: number;   // 【追加 0.706】DXF の MTEXT の 44 (行送りの倍率 0.25〜4。無ければ 1)
   constructor(insertionPoint: Point2D, height: number, text: string, rotation: number, referenceWidth: number, attachmentPoint: number, styleName: string, props: EntityProperties) {
     super(props);
     this.pos = insertionPoint;
@@ -1071,7 +1079,9 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     return this.style;
   }
   lineSpacing() {
-    return 1.2;
+    // 【変更 0.706】DXF の 44 (行送りの倍率) を掛ける。0.701 までは 1・2・4 倍のどれも同じ 1.2 だった (0.720 のレビューの DXF MTEXT の行送り)
+    const f = this.spacing;
+    return 1.2 * (typeof f === 'number' && f >= 0.25 && f <= 4 ? f : 1);
   }
   bounds() {
     const w = this.refW > 0 ? this.refW : this.h * this.txt.length * 0.6;
@@ -1122,6 +1132,7 @@ export class CadText extends CadEntity {
   declare literal?: boolean;
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
+  declare mirror?: number;   // 【追加 0.706】DXF の TEXT の 71 (2 = 左右の鏡像、4 = 上下の鏡像)
   constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D | null, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;

@@ -1,3 +1,4 @@
+import type { HatchPatLine } from '../cad-engine/00-model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import type { RasterImg } from './39-sxf-raster';
@@ -336,7 +337,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       for (const vp of layout.viewports()) {
         const xf = CoordinateTransform.forViewport(vp, NEUTRAL_BOUNDS, 0);
         const vpCache = Object.create(null);
-        const transformed = CadRenderer.composeModelEntities(doc.entities(), xf, doc.blocks());
+        // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51): モデルを目標点のまわりに反時計回りに回してから用紙へ置く
+        // (ezdxf の Viewport.get_transformation_matrix と同じ順)。0.701 までは傾きを読まず、傾けたビューも傾けずに描いた
+        const twisted = vp.twist ? CadRenderer.twistEntities(doc, vp.twist, vp.target || new Point2D(0, 0)) : doc.entities();
+        const transformed = CadRenderer.composeModelEntities(twisted, xf, doc.blocks());
         for (const t of transformed) pushEntity(vpCache, t);
         this._viewportClips.push({
           rect: vp.paperBounds(),
@@ -1177,6 +1181,51 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.103】CADの等幅組版判定。全角(CJK・かな・全角英数・全角記号)は
   // 文字高と同じ幅、それ以外(半角英数記号・半角カナ)は文字高の半分を占める。
+  // 【追加 0.706】ハッチングの方式で塗る輪を選ぶ。輪の入れ子の深さ (ほかの輪の中にいくつ入っているか) を 1 度だけ数えて図形に覚える
+  static hatchLoopsForStyle(ent: CadHatch & { __styleLoops?: Point2D[][] }, loops: Point2D[][]) {
+    if (ent.__styleLoops) return ent.__styleLoops;
+    const inside = (p: Point2D, poly: Point2D[]) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    };
+    const depth = loops.length > 400 ? loops.map(() => 0) : loops.map((l, i) => loops.reduce((n, o, k) => n + (k !== i && inside(l[0], o) ? 1 : 0), 0));
+    const max = ent.style === 2 ? 0 : 1;
+    return (ent.__styleLoops = loops.filter((_, i) => depth[i] <= max));
+  }
+  // 【追加 0.706】ハッチの模様の線の組を引く (クリップは呼ぶ側で済ませてある)。線の数は組ごとに 2,000 本まで
+  drawHatchPatLines(ctx: CanvasRenderingContext2D, lines: HatchPatLine[], b: Bounds2D) {
+    const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+    const diag = Math.hypot(b.maxX - b.minX, b.maxY - b.minY);
+    const k = Math.abs(this.view.scale);
+    for (const l of lines) {
+      const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r), nx = -uy, ny = ux;
+      const sp = l.dx * nx + l.dy * ny, along = l.dx * ux + l.dy * uy;   // 次の線までの間隔と、線の向きへのずれ
+      if (!(Math.abs(sp) > diag / 2000)) continue;
+      const c0 = ((cx - l.x) * nx + (cy - l.y) * ny) / sp, half = Math.abs(diag / 2 / sp) + 1;
+      const dash = l.dash.length ? l.dash.map(d => Math.max(Math.abs(d) * k, d === 0 ? 0.5 : 0.01)) : [];
+      const period = l.dash.reduce((s, d) => s + Math.abs(d), 0);
+      ctx.setLineDash(dash.length >= 2 ? dash : []);
+      for (let i = Math.floor(c0 - half); i <= Math.ceil(c0 + half); i++) {
+        const ox = l.x + l.dx * i, oy = l.y + l.dy * i;   // この線の基準点 (破線の始まり)
+        const t0 = (cx - ox) * ux + (cy - oy) * uy;   // 図の真ん中に近い所
+        const s0 = period > 0 ? t0 - diag - ((t0 - diag) % period + period) % period : t0 - diag;   // 破線の周期の頭にそろえる
+        const w1 = this.toScreen(ox + ux * s0, oy + uy * s0, this._scratchPt1);
+        const w2 = this.toScreen(ox + ux * (t0 + diag), oy + uy * (t0 + diag), this._scratchPt2);
+        ctx.beginPath(); ctx.moveTo(w1[0], w1[1]); ctx.lineTo(w2[0], w2[1]); ctx.stroke();
+      }
+      void along;
+    }
+    ctx.setLineDash([]);
+  }
+  // 【追加 0.706】モデルの図形を点 c のまわりに deg 度回す (部分図の展開と同じ変換を使う。文字・円弧の向きも合う)
+  static twistEntities(doc: CadDocument, deg: number, c: Point2D) {
+    const blk = new CadBlock('*VIEWTWIST', c, doc.entities());
+    return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
+  }
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
@@ -1462,6 +1511,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.translate(sx, sy);
       if (Math.abs(ent.rot) > 0.01) ctx.rotate(-ent.rot * Math.PI / 180);
       if (Math.abs(ent.wf - 1.0) > 0.01) ctx.scale(ent.wf, 1);
+      // 【追加 0.706】DXF の TEXT の鏡像 (71 の 2 = 左右、4 = 上下)。挿入点を軸に裏返す
+      if (ent.mirror) ctx.scale(ent.mirror & 2 ? -1 : 1, ent.mirror & 4 ? -1 : 1);
       // 【重大バグ修正】以前はplainText()(改行\nを含みうる)を1回のfillText()
       // 呼び出しでそのまま渡していたが、Canvas APIは\nを改行として解釈しない
       // ため、複数行が全て同じ位置に重なって描画されていた(実データ:
@@ -1676,6 +1727,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const loops = ent.boundaries().filter(loop => loop.length >= 3);
       if (loops.length > 0) {
         const boundaryPath = new Path2D();
+        // 【追加 0.706】ハッチングの方式 (DXF の 75): 1 = いちばん外側の輪とその内の島まで、2 = いちばん外側の輪だけ (中も全部塗る)。
+        // 塗りと模様に使う輪をここで選ぶ (輪郭は全部引く)。0.701 までは方式を見ずにいつも 1 つおきだった (0.680 のレビューの DXF ハッチング方式)
+        const fillLoops = ent.style ? CadRenderer.hatchLoopsForStyle(ent, loops) : loops;
+        const fillPath = fillLoops === loops ? boundaryPath : new Path2D();
+        if (fillPath !== boundaryPath) for (const loop of fillLoops) {
+          const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
+          fillPath.moveTo(p0[0], p0[1]);
+          for (let i = 1; i < loop.length; i++) { const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1); fillPath.lineTo(p[0], p[1]); }
+          fillPath.closePath();
+        }
         for (const loop of loops) {
           const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
           boundaryPath.moveTo(p0[0], p0[1]);
@@ -1686,18 +1747,25 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           boundaryPath.closePath();
         }
         if (ent.opaque) {
-          ctx.fill(boundaryPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
+          ctx.fill(fillPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
         } else if (ent.hType === CadHatch.HatchType.SOLID) {
           ctx.save();
           ctx.globalAlpha = 0.3;
-          ctx.fill(boundaryPath, 'evenodd');   // 【変更 0.209】中の島 (穴) は塗らない
+          ctx.fill(fillPath, 'evenodd');   // 【変更 0.209】中の島 (穴) は塗らない
           ctx.restore();
           ctx.stroke(boundaryPath);
         } else {
           ctx.stroke(boundaryPath);
           ctx.save();
-          ctx.clip(boundaryPath, 'evenodd');   // 【変更 0.209】中の島 (穴) にはハッチ線を引かない
+          ctx.clip(fillPath, 'evenodd');   // 【変更 0.209】中の島 (穴) にはハッチ線を引かない
           const b = ent.bounds();
+          // 【追加 0.706】模様の線の組が 2 つ以上か破線を含むときは、組ごとに基準点・ずれ・破線のとおりに引く (0.701 までは 1 組目だけを実線で引いた。
+          // 0.680 のレビューの DXF の複数線ハッチング)。1 組の実線は今までどおりの引き方
+          if (ent.patLines && (ent.patLines.length > 1 || ent.patLines.some(l => l.dash.length > 0))) {
+            this.drawHatchPatLines(ctx, ent.patLines, b);
+            ctx.restore();
+            return;
+          }
           const angleRad = (ent.ang || 0) * Math.PI / 180;
           const cos = Math.cos(angleRad),
             sin = Math.sin(angleRad);

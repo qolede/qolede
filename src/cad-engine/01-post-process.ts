@@ -286,6 +286,43 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       return r;
     };
   }
+  // 【追加 0.706】楕円 (中心 + u cos t + v sin t。u・v は共役な半径) に線形の変換 (a b; c d) を掛けた楕円を、CadEllipse の形
+  // (長軸の端 mx・my、短軸の比、反時計回りの媒介変数の範囲) で返す。変換した u・v は共役な半径のままなので、t0 だけ回して直交させ、
+  // 長い方を長軸にし、裏返し (短軸が時計回りの側) なら媒介変数の向きを逆にする
+  static linearEllipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number) {
+    const Ux = a * ux + b * uy, Uy = c * ux + d * uy, Vx = a * vx + b * vy, Vy = c * vx + d * vy;
+    const t0 = 0.5 * Math.atan2(2 * (Ux * Vx + Uy * Vy), (Ux * Ux + Uy * Uy) - (Vx * Vx + Vy * Vy));
+    const c0 = Math.cos(t0), s0 = Math.sin(t0);
+    let px = Ux * c0 + Vx * s0, py = Uy * c0 + Vy * s0, qx = -Ux * s0 + Vx * c0, qy = -Uy * s0 + Vy * c0;
+    let a0 = sp - t0, a1 = ep - t0;
+    if (Math.hypot(qx, qy) > Math.hypot(px, py)) {   // 短い方が先に来たら、長い方を長軸にして π/2 ずらす
+      const tx = px, ty = py; px = qx; py = qy; qx = -tx; qy = -ty;
+      a0 -= Math.PI / 2; a1 -= Math.PI / 2;
+    }
+    const len = Math.hypot(px, py), ratio = len > 0 ? Math.hypot(qx, qy) / len : 1;
+    if (px * qy - py * qx < 0) { const t = a0; a0 = -a1; a1 = -t; }   // 裏返し
+    return { mx: px, my: py, ratio, sp: a0, ep: a1 };
+  }
+  // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする
+  static bulgePoints(vs: Array<{ point: Point2D; bulge: number }>, closed: boolean): Point2D[] {
+    const out: Point2D[] = [];
+    const n = vs.length;
+    for (let i = 0; i < n; i++) {
+      const a = vs[i].point;
+      out.push(a);
+      if (i === n - 1 && !closed) break;
+      const b = vs[(i + 1) % n].point, bu = vs[i].bulge;
+      if (!bu) continue;
+      const th = 4 * Math.atan(bu), dx = b.x - a.x, dy = b.y - a.y, ch = Math.hypot(dx, dy);
+      if (!(ch > 0)) continue;
+      const r = ch / (2 * Math.sin(Math.abs(th) / 2)), hmid = r * Math.cos(Math.abs(th) / 2) * Math.sign(bu);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, cx = mx - dy / ch * hmid, cy = my + dx / ch * hmid;
+      const st = Math.atan2(a.y - cy, a.x - cx), k = Math.max(2, Math.ceil(Math.abs(th) / (5 * Math.PI / 180)));
+      for (let j = 1; j < k; j++) { const t = st + th * j / k; out.push(new Point2D(cx + r * Math.cos(t), cy + r * Math.sin(t))); }
+    }
+    if (closed && n > 0) out.push(vs[0].point);
+    return out;
+  }
   static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
     // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた
@@ -316,9 +353,18 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // 【機能追加 v0.90】ブロック内エンティティの色が ByBlock (ACI 0) の場合、
     // AutoCAD の仕様では挿入(INSERT)側の色を使う。CadColor 導入により
     // ByBlock を判定できるようになったので、展開時に解決しておく。
+    // 【変更 0.706】線種・線幅の ByBlock も挿入側から引き継ぎ、レイヤ 0 の図形は挿入側のレイヤに置く (AutoCAD のブロックの決まり)。
+    // 0.701 までは色の ByBlock だけを引き継ぎ、ByBlock の破線・太線は実線・0.25 mm に、レイヤ 0 の図形はレイヤ 0 の色になった
+    // (0.680 のレビューの DXF ブロックの線種線幅・ブロック内のレイヤ 0)
+    const ip = insert.properties();
     const resolveByBlock = (p: EntityProperties) => {
-      if (!p || !p.color || !p.color.isByBlock || !p.color.isByBlock()) return p;
-      const np = EntityProperties.of(p.handle, p.layerName, insert.properties().color, p.lineTypeName, p.lineWeightMm);
+      if (!p) return p;
+      const cBy = !!(p.color && p.color.isByBlock && p.color.isByBlock());
+      const ltBy = String(p.lineTypeName || '').toUpperCase() === 'BYBLOCK';
+      const lwBy = p.lineWeightMm === EntityProperties.LW_BY_BLOCK;
+      const l0 = p.layerName === '0' && !!ip && !!ip.layerName && ip.layerName !== '0';
+      if (!cBy && !ltBy && !lwBy && !l0) return p;
+      const np = EntityProperties.of(p.handle, l0 ? ip.layerName : p.layerName, cBy ? ip.color : p.color, ltBy ? ip.lineTypeName : p.lineTypeName, lwBy ? ip.lineWeightMm : p.lineWeightMm);
       np.sxfColorCode = p.sxfColorCode;
       np.penAttr = p.penAttr;
       np.penNumber = p.penNumber;
@@ -326,17 +372,28 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (p.rasterColor) np.rasterColor = p.rasterColor;   // 【追加 0.576】
       return np;
     };
-    for (const e0 of block.entities()) {
-      const e = e0;
-      // 【修正 0.185】result.push(...配列) は、要素が十数万を超えると呼び出しの上限を超えて
-      // 描画全体が失敗したので、1 つずつ足す。
-      if (e instanceof CadInsert && blocks[e.blockName()]) for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) result.push(x);
-      else {
+    // 【追加 0.706】縦横の尺度が違う (非一様) ときの線形の部分 (ブロックの座標の差 → 置く先の差)
+    const isxU = insert.xScale(), isyU = insert.yScale();
+    const nonUni = Math.abs(Math.abs(isxU) - Math.abs(isyU)) > 1e-9 * Math.max(Math.abs(isxU), Math.abs(isyU));
+    const LA = cos * isxU, LB = -sin * isyU, LC = sin * isxU, LD = cos * isyU;
         const tp = (pt: Point2D) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
+    // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
+    const emit = (e: CadEntity) => {
         if (e instanceof CadLine) {
           result.push(new CadLine(tp(e.startPt), tp(e.endPt), resolveByBlock(e._props)));
         } else if (e instanceof CadCircle) {
+          // 【変更 0.706】縦横の尺度が違うときは楕円にする。0.701 までは X の尺度だけを半径に掛け、(2, 1) で入れた半径 5 の円が 20 × 20 になった
+          // (0.680 のレビューの DXF ブロックの異なる尺度)
+          if (nonUni) {
+            const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, 0, 2 * Math.PI, LA, LB, LC, LD);
+            result.push(new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, resolveByBlock(e._props)));
+          } else
           result.push(new CadCircle(tp(e.centerPt), e.r * Math.abs(insert.xScale()), resolveByBlock(e._props)));
+        } else if (e instanceof CadArc && nonUni) {
+          // 【追加 0.706】縦横の尺度が違うときの円弧は楕円弧にする (反時計回りの範囲で渡す。時計回りの円弧は終わりから始まりへ)
+          const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
+          const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, a0, a1 > a0 ? a1 : a1 + 2 * Math.PI, LA, LB, LC, LD);
+          result.push(new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, resolveByBlock(e._props)));
         } else if (e instanceof CadArc) {
           // 【重大修正】mathacad(DocumentPostProcessor.java)はミラー配置
           // (xScaleとyScaleの符号が異なる場合)で開始・終了角度を負反転+入替する。
@@ -360,6 +417,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           // ミラー配置(スケール符号違い)では掃引方向も反転する。
           const cwFlag = mirrored ? !e.isCw : e.isCw;
           result.push(new CadArc(tp(e.centerPt), e.r * Math.abs(insert.xScale()), sa, ea, resolveByBlock(e._props), cwFlag));   // 【修正 0.209】ByBlock の色
+        } else if (e instanceof CadPolyline && nonUni && e.verticesArr.some((v: { bulge: number }) => !!v.bulge)) {
+          // 【追加 0.706】縦横の尺度が違うときのふくらみ (円弧の区間) は楕円弧になるので、点に分けてから置く
+          result.push(new CadPolyline(DocumentPostProcessor.bulgePoints(e.verticesArr, e.closedFlag).map(pt => new CadPolyline.Vertex(tp(pt), 0)), e.closedFlag, resolveByBlock(e._props)));
         } else if (e instanceof CadPolyline) {
           // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する
           const bsign = (insert.xScale() * insert.yScale() < 0) ? -1 : 1;
@@ -372,14 +432,22 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());
             if (e.literal) nt.literal = true;   // 【追加 0.475】
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
+            if (e.mirror) nt.mirror = e.mirror;   // 【追加 0.706】文字の鏡像の印 (ブロックの鏡像の置き方での文字の扱いは今までどおり)
             result.push(nt);
           }
         } else if (e instanceof CadMtext) {
-          result.push(new CadMtext(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.refW * Math.abs(insert.xScale()), e.ap, e.style, resolveByBlock(e._props)));
+          const mt = new CadMtext(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.refW * Math.abs(insert.xScale()), e.ap, e.style, resolveByBlock(e._props));
+          if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+          result.push(mt);
         } else if (e instanceof CadSolid) {
           result.push(new CadSolid(tp(e.p1), tp(e.p2), tp(e.p3), tp(e.p4), resolveByBlock(e._props)));
         } else if (e instanceof CadPoint) {
           result.push(new CadPoint(tp(e.pos), resolveByBlock(e._props)));
+        } else if (e instanceof CadEllipse && nonUni) {
+          // 【追加 0.706】縦横の尺度が違うときは、長軸・短軸を変えた 2 つの直径から新しい楕円の軸を求める
+          const r = e.ratioVal, ux = e.majorEnd.x, uy = e.majorEnd.y;
+          const q = DocumentPostProcessor.linearEllipse(ux, uy, -uy * r, ux * r, e.sp, e.ep, LA, LB, LC, LD);
+          result.push(new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, resolveByBlock(e._props)));
         } else if (e instanceof CadEllipse) {
           // majorEnd は中心からの相対ベクトルであるため、平行移動を含まない回転・スケールのみを適用する
           const sx = insert.xScale(),
@@ -392,12 +460,22 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const em = sx * sy < 0;
           result.push(new CadEllipse(tp(e.centerPt), newMajorEnd, e.ratioVal, em ? -e.ep : e.sp, em ? -e.sp : e.ep, resolveByBlock(e._props)));
         } else if (e instanceof CadSpline) {
-          result.push(new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map(tp), e.fitPts.map(tp), resolveByBlock(e._props)));
+          const sp = new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map(tp), e.fitPts.map(tp), resolveByBlock(e._props));
+          if (e.weights) sp.weights = e.weights;   // 【追加 0.706】重みはアフィン変換で変わらない
+          result.push(sp);
         } else if (e instanceof CadHatch) {
           const newAngle = e.ang + Math.atan2(sin, cos) * 180 / Math.PI;
           const newScale = e.scl * Math.abs(insert.xScale());
           const h = new CadHatch(e.boundariesArr.map((loop: Point2D[]) => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props));
           if (e.opaque) h.opaque = true;   // 【追加 0.605】
+          if (e.style) h.style = e.style;   // 【追加 0.706】
+          // 【追加 0.706】模様の線の組も置く先へ: 基準点は点として、向き・ずれ・破線の長さは線形の部分 (LA〜LD) で変える
+          if (e.patLines) h.patLines = e.patLines.map(l => {
+            const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
+            const Ux = LA * ux + LB * uy, Uy = LC * ux + LD * uy, k = Math.hypot(Ux, Uy) || 1;
+            const b = tp(new Point2D(l.x, l.y));
+            return { a: Math.atan2(Uy, Ux) * 180 / Math.PI, x: b.x, y: b.y, dx: LA * l.dx + LB * l.dy, dy: LC * l.dx + LD * l.dy, dash: l.dash.map(d => d * k) };
+          });
           result.push(h);
         } else if (e instanceof CadDimension) {
           // 【修正 0.209】寸法の向き (ang) は弧度で持っている。度を足していたので、回したブロックの中の寸法が別の向きになっていた
@@ -411,7 +489,18 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else {
           result.push(e);
         }
-      }
+    };
+    for (const e0 of block.entities()) {
+      const e = e0;
+      if (e instanceof CadInsert && blocks[e.blockName()]) {
+        // 【追加 0.706】縦横の尺度が違う親に、180° の倍数でない向きの子を入れるときは、尺度と回転を掛け合わせて 1 つの INSERT にできない
+        // (順を入れ替えられない)。子を親のブロックの座標で展開してから、親の変換を図形ごとに掛ける。0.701 までは掛け合わせたので、
+        // 90° 回した子の線の長さが変わった (0.680 のレビューの DXF ブロックの異なる尺度)
+        if (nonUni && Math.abs(Math.sin(e.rotation() * Math.PI / 180)) > 1e-12) {
+          const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
+          for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) emit(x);
+        } else for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) result.push(x);
+      } else emit(e);
     }
     this._expandOut = (this._expandOut || 0) + result.length;
     return result;
