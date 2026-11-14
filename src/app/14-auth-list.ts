@@ -171,12 +171,14 @@ export const AuthList = {
   },
   render() {
     const rows = AuthList.rows;
-    const cnt = { ok: 0, ng: 0, part: 0, none: 0, wait: 0 };
+    // 【変更 0.697】読めなかった写真 (error) は対象外と分けて「読めません」と数える。0.680 までは対象外に含め、
+    // 調べられなかった写真を確かめなくてよい写真のように見せた (0.653 のレビューの X42。印刷の集計は分けていた)
+    const cnt = { ok: 0, ng: 0, part: 0, none: 0, err: 0, wait: 0 };
     rows.forEach(x => { if (!x.r) cnt.wait++; else if (x.r.status === 'ok') cnt.ok++; else if (/^ng/.test(x.r.status)) cnt.ng++;
-      else if (x.r.status === 'partial') cnt.part++; else cnt.none++; });
+      else if (x.r.status === 'partial') cnt.part++; else if (x.r.status === 'error') cnt.err++; else cnt.none++; });
     const sum = pageEl('auth-summary');
     sum.textContent = rows.length === 0 ? 'JPEG・SVG の写真がありません。'
-      : `全 ${rows.length} 件 ・ OK ${cnt.ok} ・ NG ${cnt.ng}` + (cnt.part ? ` ・ 一部未照合 ${cnt.part}` : '') + ` ・ 対象外 ${cnt.none}` + (cnt.wait ? ` ・ 調べています… 残り ${cnt.wait}` : '');
+      : `全 ${rows.length} 件 ・ OK ${cnt.ok} ・ NG ${cnt.ng}` + (cnt.part ? ` ・ 一部未照合 ${cnt.part}` : '') + ` ・ 対象外 ${cnt.none}` + (cnt.err ? ` ・ 読めません ${cnt.err}` : '') + (cnt.wait ? ` ・ 調べています… 残り ${cnt.wait}` : '');
     // 【追加 0.199】PHOTO/DRA の参考図は写真ではないので、内訳を添える
     const dra = rows.filter(x => /(^|\/)PHOTO\/DRA\//i.test(x.path)).length;
     if (dra) sum.textContent += ` (うち参考図 PHOTO/DRA ${dra} 件、写真 ${rows.length - dra} 件)`;

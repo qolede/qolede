@@ -51,11 +51,20 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【変更 0.279】拡張子が .svg でも中身が gzip なら、.svgz と同じく Svgz で展開して出す (展開後 200 MB まで)。
       // 0.278 までは SvgLayers.load が上限なしで展開していた (コードレビュー_0277 の R3)
       // 【追加 0.606】JPEG 2000 は PDFium で描いた PNG を出す。読めなければ理由を出す
+      // 【追加 0.697】変換に失敗したら、残していた前の写真と「読み込み中」の札を片付けてから理由を出す。0.680 までは残したままで、
+      // 読み込み中に見え続け、写真の印刷も残している間として止まった (0.653 のレビューの X37。SVGZ も同じ形なので合わせた)。
+      // 古い要求の失敗は isPreviewStale で先に除くので、新しい要求の表示は片付けない
+      const failHeld = (msg: string) => {
+        ImageHold.endHold();
+        viewImageEl.removeAttribute('src');
+        viewImageEl.style.display = 'none';
+        showUnsupported(msg);
+      };
       if (Jpx.isName(fileData.name)) {
         let png;
         try { png = await Jpx.toPng(fileOf(fileData), { stale: () => isPreviewStale(token) }); }
         catch (e) {
-          if (!isPreviewStale(token)) showUnsupported('この JPEG 2000 ファイルを表示できません。' + (e && e.message ? e.message : ''));
+          if (!isPreviewStale(token)) failHeld('この JPEG 2000 ファイルを表示できません。' + (e && e.message ? e.message : ''));
           return;
         }
         if (isPreviewStale(token)) return;
@@ -68,7 +77,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         let svg;
         try { svg = await Svgz.toSvg(fileOf(fileData)); }
         catch (e) {
-          if (!isPreviewStale(token)) showUnsupported('この SVGZ ファイルを表示できません。' + (e && e.message ? e.message : ''));
+          if (!isPreviewStale(token)) failHeld('この SVGZ ファイルを表示できません。' + (e && e.message ? e.message : ''));
           return;
         }
         if (isPreviewStale(token)) return;

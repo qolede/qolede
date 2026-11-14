@@ -85,8 +85,10 @@ export const StatusBar = {
   _detail(f: FileRec) {
     const el = document.getElementById('sb-detail');
     if (!el) return;
-    if (!f || !f.file) { el.textContent = ''; return; }
+    // 【変更 0.697】ファイルの無いもの (フォルダ) へ移ったときも世代を進め、前のファイルの詳細が後から戻らないようにする。
+    // 0.680 までは世代を進める前に戻ったので、読み終えた前の写真の種類・画素数がフォルダの詳細に出た (0.653 のレビューの X27)
     const seq = ++StatusBar._seq;
+    if (!f || !f.file) { el.textContent = ''; return; }
     const cached = StatusBar._cache.get(f.id);
     if (cached !== undefined) { el.innerHTML = StatusBar._live(f, cached); return; }
     el.textContent = '';

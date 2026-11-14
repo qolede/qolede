@@ -183,6 +183,8 @@ export const NavHold = {
   KEY: 'edeliv-viewer-hold-mode',
   mode: 'show',   // 既定は「1 つずつ表示しながら送る」(作者の決め)
   busy: false,
+  seq: 0,   // 【追加 0.697】送りの要求の世代。最新の要求が終わったときだけ busy を解く
+  step: (dir: number, opts?: { noSettle?: boolean }) => navStep(dir, opts),   // 【追加 0.697】送る処理 (試験で差し替える)
   init() {
     try { const v = localStorage.getItem(NavHold.KEY); if (v === 'skip' || v === 'show') NavHold.mode = v; } catch (e) {}
   },
@@ -192,11 +194,14 @@ export const NavHold = {
   },
   // キーの入口 (23-start の keydown)。repeat はキーの自動の繰り返しか
   key(dir: number, repeat: boolean) {
-    if (NavHold.mode !== 'show') { navStep(dir); return; }
+    if (NavHold.mode !== 'show') { NavHold.step(dir); return; }
     if (repeat && NavHold.busy) return;   // 描いている間の自動の繰り返しは溜めずに捨てる
     NavHold.busy = true;
-    const done = () => requestAnimationFrame(() => { NavHold.busy = false; });   // 描いた絵が画面に出てから次を受ける
-    navStep(dir, { noSettle: true }).then(done, done);
+    // 【変更 0.697】古い要求の終わりでは busy を解かない。0.680 までは右・左と続けて押し、右が先に終わると、
+    // 左を描いている間に左の自動の繰り返しが通った (0.653 のレビューの X41)
+    const my = ++NavHold.seq;
+    const done = () => requestAnimationFrame(() => { if (my === NavHold.seq) NavHold.busy = false; });   // 描いた絵が画面に出てから次を受ける
+    NavHold.step(dir, { noSettle: true }).then(done, done);
   }
 };
 // -------------------------------------------------------------------------------------------------

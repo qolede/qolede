@@ -584,6 +584,8 @@ export const PdfPane = {
           // 当て直す (codex 版から)。
           s.clearPageErrorOnSuccess = false;
           s.requestedIndex = s.index;
+          // 【追加 0.697】帯の番号と前後のボタンも表示中のページへ戻す。0.680 までは頼んだページ (2) のまま残った (0.653 のレビューの X40)
+          if (PageBar.src === s.pageSource) PageBar.update();
           // 【変更 0.239】失敗した頼み方だけを覚え、paint() からの同じ頼み直しをしない。0.235 は真偽値で
           // 描き足しを一切止めていたので、ページ送りの失敗の後、表示中のページの描き足しまで止まった (R2)
           s.failed = failed;

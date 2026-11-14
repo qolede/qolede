@@ -239,15 +239,21 @@ export const PhotoAuth = {
   // 【変更 0.200】SVG を XML として読み、その <g> の中の <image> だけを見る (コードレビュー_0199 の 2)。
   // 0.199 までは <g> の位置から文書の残り全体を文字列で探していたため、写真レイヤの JPEG が
   // 外部参照のとき、レイヤの外にある別の埋め込み JPEG を写真として照合することがあった。
-  svgJpeg(doc: Document, id: string): { u8?: Uint8Array; broken?: boolean; external?: boolean } | null {
+  // 【変更 0.697】extra は、照合する 1 枚目の JPEG のほかにそのレイヤで描かれるもの (画像・図形・文字) の数
+  svgJpeg(doc: Document, id: string): { u8?: Uint8Array; broken?: boolean; external?: boolean; extra?: number } | null {
     const SVG = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
     let g: Element | null = null;
     for (const el of doc.getElementsByTagNameNS(SVG, 'g')) { if (el.getAttribute('id') === id) { g = el; break; } }
     if (!g) return null;
+    // 【追加 0.697】1 枚目の JPEG のほかに描かれるものを数える。0.680 までは 1 枚目だけを照合し、その上に照合していない
+    // 別の画像が重なっていても OK と出した (0.701 のレビューの SVG 写真レイヤの複数画像)
+    let drawn = 0;
+    for (const t of ['image', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'foreignObject']) drawn += g.getElementsByTagNameNS(SVG, t).length;
+    const extra = Math.max(0, drawn - 1);
     for (const im of g.getElementsByTagNameNS(SVG, 'image')) {
       const h = (im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '').trim();
       const m = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=\s]+)$/i.exec(h);
-      if (m) { try { return { u8: PhotoAuth.b64(m[1]) }; } catch (e) { return { broken: true }; } }   // 0.203: 読めないことを伝える
+      if (m) { try { return { u8: PhotoAuth.b64(m[1]), extra }; } catch (e) { return { broken: true }; } }   // 0.203: 読めないことを伝える
     }
     return { external: true };
   },
@@ -288,6 +294,12 @@ export const PhotoAuth = {
         r.status = 'partial';
         r.note = '黒板レイヤの画像を照合できませんでした (' + (b.note || PhotoAuth.LABEL[b.status] || b.status) + ')';
       }
+    }
+    // 【追加 0.697】写真・黒板のレイヤに照合していない画像や図形が混ざっていれば、OK を「一部未照合」にしてそのことを書く
+    const extra = (photo.extra || 0) + (board && board.extra ? board.extra : 0);
+    if (extra && r.status === 'ok') {
+      r.status = 'partial';
+      r.note = '写真・黒板のレイヤに、照合していない画像や図形が ' + extra + ' 個あります (照合したのは各レイヤの 1 枚目の JPEG だけです)';
     }
     return r;
   },
