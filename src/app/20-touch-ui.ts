@@ -322,6 +322,7 @@ const TouchUI_ = {
     new MutationObserver(schedule).observe(tb, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('resize', schedule);
     pageEl('search-reset').addEventListener('click', () => {
+      TreeView.kindFilter = '';   // 【追加 0.838】形式の絞り込みも外す
       pageEl('tb-search-clear').click();
       const entry = document.getElementById('tb-search-entry');
       if (entry) entry.focus();
@@ -331,7 +332,10 @@ const TouchUI_ = {
       else if (document.body.classList.contains('tree-hidden')) TouchUI.toggleTree();
       pageEl('file-tree').focus();
     });
-    for (const id of ['search-reset', 'search-show-results']) {
+    // 【追加 0.838】結果を前へ・次へ
+    pageEl('search-prev').addEventListener('click', () => TreeView.stepMatch(-1));
+    pageEl('search-next').addEventListener('click', () => TreeView.stepMatch(1));
+    for (const id of ['search-reset', 'search-show-results', 'search-prev', 'search-next']) {
       pageEl(id).addEventListener('keydown', e => {
         if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
       });
@@ -340,14 +344,33 @@ const TouchUI_ = {
   },
   updateSearchState() {
     const state = pageEl('search-state');
+    // 【追加 0.838】形式のボタンの押した状態と、形式ごとの数 (0 件の形式は隠す)
+    const kinds = document.getElementById('search-kinds');
+    if (kinds) {
+      const counts = TreeView.nodes && TreeView.nodes.length ? TreeView.kindCounts() : {};
+      kinds.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach(b => {
+        const k = b.dataset.kind || '';
+        const on = k === TreeView.kindFilter;
+        b.classList.toggle('active', on);
+        if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
+        if (!k) return;
+        const n = counts[k] || 0;
+        b.hidden = !n && !on;
+        const t = TreeView.KINDS[k].label + ' ' + n;
+        if (b.textContent !== t) b.textContent = t;
+      });
+    }
     const query = TreeView.filterText;
-    state.hidden = !query;
-    if (!query) return;
+    const filtering = TreeView.filtering();   // 【変更 0.838】形式だけで絞っているときも出す
+    state.hidden = !filtering;
+    if (!filtering) return;
     const count = (TreeView as any).searchHits || 0;
     const current = AppState.files[AppState.currentIndex];
     const nodeIndex = current && TreeView.idIndex.get(current.id);
     const excluded = current && (nodeIndex === undefined || !TreeView.nodes[nodeIndex].match);
-    const label = '「' + (document.getElementById('tb-search') as HTMLInputElement).value.trim() + '」' +
+    const kind = TreeView.kindFilter ? TreeView.KINDS[TreeView.kindFilter].label : '';
+    const label = (query ? '「' + (document.getElementById('tb-search') as HTMLInputElement).value.trim() + '」' + (TreeView.deepMatch ? ' (中も)' : '') : '') +
+      (kind ? (query ? '・' : '') + '形式: ' + kind : '') +
       (count ? ' ファイル一致 ' + count + ' 件' : ' 一致するファイルはありません') +
       (excluded ? '。表示中の項目は検索結果の対象外です。' : '');
     const text = pageEl('search-state-text');

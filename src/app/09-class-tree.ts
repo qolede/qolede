@@ -368,7 +368,7 @@ export const TreeMode = {
       else TreeView.select(target, true);
     }
     TreeMode._syncButtons();
-    if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'selected' });
+    if (TreeView.filtering()) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'selected' });
     updateNavState();  // 0.230: 同じファイルを維持した分類切替でも送り表示を更新
     FileOrder.syncUi();   // 【追加 0.768】分類表示の説明の文
   },

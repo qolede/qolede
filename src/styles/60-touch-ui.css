@@ -449,3 +449,10 @@
         .pr-auth .pr-auth-tbl tr.auth-part td.c-res { color: #8a5300; font-weight: bold; }
         .pr-auth .pr-auth-tbl tr.auth-none td.c-res { color: #555; }
       }
+      /* 【追加 0.838】形式で絞る (改良案 U3)。押したものは色と、太字の両方で分かるようにする */
+      #search-kinds { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; margin-top: 4px; }
+      #search-kinds .search-kind { min-height: 0; height: auto; padding: 2px 8px; font-size: calc(12px * var(--tb-scale)); }
+      #search-kinds .search-kind.active { font-weight: bold; text-decoration: underline; }
+      #search-kinds .search-kind[hidden] { display: none; }
+      .search-deep { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 2px; font-size: calc(12px * var(--tb-scale)); }
+      #toolbar #search-kinds, #toolbar .search-deep { display: none; }

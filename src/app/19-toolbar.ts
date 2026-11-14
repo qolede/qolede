@@ -91,6 +91,46 @@ export function initToolbar() {
     if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
   });
 
+  // ---- 【追加 0.838】形式で絞る・名前の合ったフォルダの中も出す (改良案 U3)。押した状態は TouchUI.updateSearchState が合わせる ----
+  const wrap = si.closest('.tb-group');
+  if (wrap) {
+    const kinds = document.createElement('div');
+    kinds.id = 'search-kinds';
+    kinds.setAttribute('role', 'group');
+    kinds.setAttribute('aria-label', '形式で絞る');
+    const keys = [''].concat(Object.keys(TreeView.KINDS));
+    for (const k of keys) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tb-btn search-kind';
+      btn.dataset.kind = k;
+      btn.setAttribute('aria-pressed', String(k === ''));
+      btn.textContent = k ? TreeView.KINDS[k].label : 'すべて';
+      btn.title = k ? TreeView.KINDS[k].label + 'だけをツリーに出す (名前の検索と一緒に使える)' : '形式で絞らない';
+      btn.addEventListener('click', () => {
+        TreeView.kindFilter = k;
+        clearTimeout(filterTimer);
+        if (TreeView.rootEl) TreeView.filter(si.value);
+      });
+      kinds.appendChild(btn);
+    }
+    const deep = document.createElement('label');
+    deep.className = 'search-deep';
+    deep.title = 'オンにすると、名前が合ったフォルダ・分類 (工種・区分など) の下のファイルもすべて結果に入れます。形式と組み合わせると「○○工区の写真だけ」を出せます';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = 'search-deep';
+    deep.append(box, ' 名前が合ったフォルダ・分類は中も出す');
+    box.addEventListener('change', () => {
+      TreeView.deepMatch = box.checked;
+      if (TreeView.rootEl && TreeView.filterText) TreeView.filter(si.value);
+    });
+    for (const el of [kinds, deep] as HTMLElement[]) {
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+      wrap.appendChild(el);
+    }
+  }
+
   // ---- ◀▶ (矢印そのものだけがクリック対象) ----
   pageEl('nav-prev').addEventListener('click', (e) => { e.stopPropagation(); navPrev(); });
   pageEl('nav-next').addEventListener('click', (e) => { e.stopPropagation(); navNext(); });

@@ -39,6 +39,10 @@ const TreeView_ = {
   selectedId: null as string | null,
   idIndex: new Map<string, number>(),
   filterText: '',
+  // 【追加 0.838】形式で絞る (改良案 U3)。'' はすべて。KINDS の鍵。この閲覧の間だけ (保存しない)
+  kindFilter: '',
+  // 【追加 0.838】名前が一致したフォルダ・分類の中を全部出す (既定は切。切のときは今までどおり)
+  deepMatch: false,
   _renderedRange: [-1, -1],
 
   // ツリーを組み直す。成果品を読み込んだときに 1 回だけ呼ぶ。
@@ -368,6 +372,23 @@ const TreeView_ = {
    */
   // 【追加 0.206】検索欄の右に、一致したファイルの数を出す (フォルダ・分類の行は数えない)。
   // n < 0 で消す。UI改善提案_0204 の 6.3。
+  // 【追加 0.838】検索の帯の「前へ・次へ」。ツリーの順で、合ったファイルの行を巡る (端では反対の端へ回る)
+  stepMatch(dir: number) {
+    const ids = TreeView.nodes.filter(n => n.match && !n.isFolder && !n.isGroup && !n.hasKids).map(n => n.id);
+    if (!ids.length) return;
+    const cur = AppState.files[AppState.currentIndex];
+    const at = cur ? ids.indexOf(cur.id) : -1;
+    let next: number;
+    if (at >= 0) next = (at + dir + ids.length) % ids.length;
+    else {
+      // 今の行が結果に無いときは、ツリーの上で今の行より後 (前へなら前) の最初の結果へ
+      const pos = cur ? (TreeView.idIndex.get(cur.id) ?? -1) : -1;
+      const idxs = ids.map(id => TreeView.idIndex.get(id) ?? -1);
+      next = dir > 0 ? idxs.findIndex(i => i > pos) : idxs.map(i => i < pos).lastIndexOf(true);
+      if (next < 0) next = dir > 0 ? 0 : ids.length - 1;
+    }
+    TreeView._open(ids[next]);
+  },
   showHits(n: number) {
     TreeView.searchHits = n;
     const c = document.getElementById('tb-search-count');
@@ -375,11 +396,41 @@ const TreeView_ = {
     c.hidden = n < 0;
     c.textContent = n < 0 ? '' : (n > 0 ? '一致 ' + n + ' 件' : '一致なし');
   },
+  // 【追加 0.838】形式の分け方。Icons.kindOf の種類をまとめる (文書は Word・表・スライド・一太郎)
+  KINDS: <Record<string, { label: string; kinds: string[] }>>{
+    photo: { label: '写真', kinds: ['photo'] },
+    cad: { label: '図面', kinds: ['cad'] },
+    pdf: { label: 'PDF', kinds: ['pdf'] },
+    doc: { label: '文書', kinds: ['doc', 'sheet', 'slide'] },
+    points: { label: '点群', kinds: ['points'] },
+    other: { label: 'その他', kinds: ['xml', 'text', 'archive', 'video', 'other'] }
+  },
+  // ファイルの行の形式 (KINDS の鍵)。フォルダ・分類の行は ''
+  kindKey(n: TreeNode) {
+    if (n.isFolder || n.isGroup || n.hasKids) return '';
+    const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+    const fd = i === undefined ? null : AppState.files[i];
+    const k = Icons.kindOf(fd ? fd.name : n.text);
+    for (const key of Object.keys(TreeView.KINDS)) if (TreeView.KINDS[key].kinds.includes(k)) return key;
+    return 'other';
+  },
+  // 形式ごとのファイルの数 (ボタンに出す。ツリーを組み直すまで覚えておく)
+  _kindCounts: null as null | { nodes: TreeNode[]; counts: Record<string, number> },
+  kindCounts() {
+    const c = TreeView._kindCounts;
+    if (c && c.nodes === TreeView.nodes) return c.counts;
+    const counts: Record<string, number> = {};
+    for (const n of TreeView.nodes) { const k = TreeView.kindKey(n); if (k) counts[k] = (counts[k] || 0) + 1; }
+    TreeView._kindCounts = { nodes: TreeView.nodes, counts };
+    return counts;
+  },
+  filtering() { return !!(TreeView.filterText || TreeView.kindFilter); },
   filter(q: string, { scroll = 'top' }: { scroll?: string } = {}) {
     const v = (q || '').trim().toLowerCase();
     TreeView.filterText = v;
     const nodes = TreeView.nodes;
-    if (!v) {
+    const kind = TreeView.kindFilter;
+    if (!v && !kind) {
       for (const n of nodes) n.match = true;
       TreeView.showHits(-1);   // 【追加 0.206】
       TreeView.rebuild();
@@ -387,10 +438,18 @@ const TreeView_ = {
       return 0;
     }
     let hits = 0, fileHits = 0;
-    for (const n of nodes) {
-      n.match = n.text.toLowerCase().includes(v);
-      if (n.match) { hits++; if (!n.isFolder && !n.isGroup && !n.hasKids) fileHits++; }
-    }
+    // 【変更 0.838】形式で絞るときは、ファイルの行だけが合う (フォルダ・分類は中に合うものがあれば出る)。
+    // 「中を全部出す」のときは、名前の合ったフォルダ・分類の下のファイルも合うことにする
+    const inside = new Uint8Array(nodes.length);
+    nodes.forEach((n, i) => {
+      const own = !v || n.text.toLowerCase().includes(v);
+      const up = n.parent >= 0 && inside[n.parent] === 1;
+      if (TreeView.deepMatch && v && n.hasKids && (own || up)) inside[i] = 1;
+      const isFile = !n.isFolder && !n.isGroup && !n.hasKids;
+      if (kind) n.match = isFile && TreeView.kindKey(n) === kind && (own || (TreeView.deepMatch && up));
+      else n.match = own || (TreeView.deepMatch && up);
+      if (n.match) { hits++; if (isFile) fileHits++; }
+    });
     TreeView.showHits(fileHits);   // 【追加 0.206】
     // 後ろから走査して「子孫に一致があれば自分も表示」を伝播させる
     for (let i = nodes.length - 1; i >= 0; i--) {
