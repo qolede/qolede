@@ -1,0 +1,507 @@
+// =================================================================================================
+// 【追加 0.824】OpenDocument のプレゼンテーション (.odp・.otp・.fodp) を読んで描く
+//
+// スライド (draw:page) ごとに、用紙の大きさ (マスターページのページのレイアウト) の枠を作り、図形を絶対座標で
+// 重ねる。文書の表示 (OfficeView の Word の形: ページ・拡大縮小・縮小画像・印刷) にそのまま乗る。
+// 同梱のライブラリは増やさない。書式の読み (スタイルの継承・文字の書式・段落・箇条書き) は 21-odt と分け合う。
+// 描くもの: 文字の枠 (draw:frame の draw:text-box)、画像 (draw:image)、表 (table:table。文字と罫線)、
+//   図形 (draw:rect・draw:ellipse・draw:circle・draw:line・draw:connector・draw:polyline・draw:polygon・draw:path・
+//   draw:custom-shape。形は四角・角丸・楕円・三角・ひし形・線を描き分け、知らない形は四角にする)、グループ (draw:g)、
+//   回転 (draw:transform)、塗り (単色・グラデーション [線形] ・塗らない)、線 (実線・破線・無し)、図形の中の文字、
+//   スライドの背景 (マスターページと各スライド)、マスターページの飾り (プレースホルダーでない図形)。
+// 出さないもの: ノート、アニメーション、グラフ・OLE (代わりの枠)、影、図形の矢印の先、複雑な式で決まる形の正確な輪郭。
+// 参考にしたもの (コードは写していない): Spuds0588/OpenDocument-Engine-Suite の odp-engine (MIT)。
+// =================================================================================================
+import { ODP_SHAPES, ODT_DEPTH } from '../common/limits';
+import { ignored } from '../common/ignore';
+import { OfficeError, fontStack, h, hex6, imagePlaceholder, makeMedia, mediaFromBytes, num, parseXml, svgEl } from './00-prelude';
+import { ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
+import { addProps, applyText, baseR, collect, listLevel, newProps, odfNumber, papOf } from './21-odt';
+import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
+import type { DocProps } from './01-cfb';
+import type { DocChp } from './17-word-model';
+import type { ListLevel, OdtProps, OdtStyles } from './21-odt';
+
+// ---- 模型 ---------------------------------------------------------------------------------------
+type Fill = { kind: 'none' } | { kind: 'solid'; color: string } | { kind: 'gradient'; from: string; to: string; angle: number } | { kind: 'image'; href: string };
+interface Stroke { color: string; width: number; dash: boolean; }
+/** 段落 1 つ (文字の区切り・揃え・字下げ・前の間隔) */
+interface OdpRun { text: string; R: DocChp; }
+interface OdpPara { runs: OdpRun[]; jc: number; indL: number; indF: number; spB: number; spA: number; line: number | null; }
+interface OdpShape {
+  kind: 'box' | 'ellipse' | 'roundrect' | 'triangle' | 'diamond' | 'line' | 'poly' | 'path' | 'image' | 'table' | 'object' | 'group';
+  x: number; y: number; w: number; h: number; rot: number;   // px と 度 (時計回り)
+  fill: Fill; stroke: Stroke | null;
+  paras: OdpPara[]; vAlign: string; pad: [number, number, number, number];
+  pts?: string; d?: string; vb?: string; closed?: boolean; line?: [number, number, number, number];
+  img?: OfficeMediaRef | null; rows?: OdpPara[][][]; children?: OdpShape[];
+}
+interface OdpSlide { name: string; bg: Fill; shapes: OdpShape[]; }
+export interface OdpModel { w: number; h: number; slides: OdpSlide[]; stats: Record<string, number>; info: DocProps; }
+
+// ---- 読む ---------------------------------------------------------------------------------------
+interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; }
+const px = (s: string | null | undefined) => odfLenPx(s) || 0;
+export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
+  const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
+  const sroot = src.styles ? src.styles.documentElement : null, croot = src.content.documentElement;
+  if (sroot && sroot !== croot) collect(st, sroot);
+  collect(st, croot);
+  // グラデーションと、スタイルの中に入った箇条書きのスタイル (プレゼンテーションのスタイルが持つ)
+  const gradients = new Map<string, Element>();
+  for (const root of [sroot, croot]) {
+    if (!root) continue;
+    for (const sec of okids(root)) {
+      if (ln(sec) !== 'styles' && ln(sec) !== 'automatic-styles') continue;
+      for (const s of okids(sec)) {
+        if (ln(s) === 'gradient' && oa(s, 'name')) gradients.set(oa(s, 'name') || '', s);
+        if (ln(s) === 'style') for (const ls of okids(s, 'list-style')) { const n = oa(ls, 'name'); if (n && !st.lists.has(n)) st.lists.set(n, ls); }
+      }
+    }
+  }
+  // 【追加 0.824】図形描画 (odg) も、同じ draw:page の並び (office:drawing の下) なので同じ描き方で出す
+  // 画像文書 (odi) は office:image の下に枠 (draw:frame) が直に並ぶので、それを 1 ページとして出す
+  const pres = opath(croot, 'body', 'presentation') || opath(croot, 'body', 'drawing');
+  const imageBody = pres ? null : opath(croot, 'body', 'image');
+  if (!pres && !imageBody) throw new OfficeError('OpenDocument のプレゼンテーション・図形描画として読めませんでした (ページがありません)。');
+  const pages = imageBody ? [imageBody] : okids(pres, 'page');
+  // スライドの大きさ: 最初のスライドのマスターページのページのレイアウト
+  const masterOf = (name: string | null) => st.masters.get(name || '') || (st.firstMaster ? st.masters.get(st.firstMaster) : undefined);
+  const m0 = masterOf(pages[0] ? oa(pages[0], 'master-page-name') : null);
+  const lay = m0 ? st.layouts.get(oa(m0, 'page-layout-name') || '') : undefined;
+  const pp = okid(lay, 'page-layout-properties');
+  let W = px(oa(pp, 'page-width')) || 960, H = px(oa(pp, 'page-height')) || 720;
+  if (imageBody && !pp) {
+    // 用紙の無い画像文書は、枠の右端・下端までの大きさにする
+    let r = 0, b = 0;
+    for (const f of okids(imageBody)) { r = Math.max(r, px(oa(f, 'x')) + px(oa(f, 'width'))); b = Math.max(b, px(oa(f, 'y')) + px(oa(f, 'height'))); }
+    if (r > 0 && b > 0) { W = r; H = b; }
+  }
+  let shapeCount = 0, images = 0;
+  // 書式の重ね合わせ (graphic の既定 → graphic・presentation のスタイル)
+  const merge = (a: OdtProps, b: OdtProps) => { for (const k of Object.keys(a) as (keyof OdtProps)[]) Object.assign(a[k], b[k]); return a; };
+  const gCache = new Map<string, OdtProps>();
+  const graphicProps = (el: Element): OdtProps => {
+    const g = styleAttr(el, 'drawing'), p = styleAttr(el, 'presentation');
+    const key = (g || '') + '|' + (p || '');
+    const hit = gCache.get(key);
+    if (hit) return hit;
+    const out = newProps();
+    const def = st.defaults.get('graphic');
+    if (def) addProps(out, def);
+    if (p) merge(out, chainProps('presentation', p));
+    if (g) merge(out, chainProps('graphic', g));
+    gCache.set(key, out);
+    return out;
+  };
+  // draw:style-name と presentation:style-name は局所名が同じなので、名前空間 (無ければ接頭辞) で見分ける
+  function styleAttr(el: Element, ns: 'drawing' | 'presentation'): string | null {
+    for (let i = 0; i < el.attributes.length; i++) {
+      const a = el.attributes[i];
+      const n = a.name;
+      if (!/(^|:)style-name$/.test(n) || /text-style-name$/.test(n)) continue;
+      const uri = a.namespaceURI || '';
+      if (uri ? uri.indexOf(':' + ns + ':') >= 0 : n.startsWith(ns === 'drawing' ? 'draw:' : 'presentation:')) return a.value;
+    }
+    return null;
+  }
+  function chainProps(family: string, name: string): OdtProps {
+    const out = newProps();
+    const fam = st.byFamily.get(family);
+    const chain: Element[] = [];
+    const seen = new Set<string>();
+    let cur: string | null = name;
+    while (cur && fam && !seen.has(cur) && chain.length < 16) { seen.add(cur); const s = fam.get(cur); if (!s) break; chain.unshift(s); cur = oa(s, 'parent-style-name'); }
+    for (const s of chain) { addProps(out, s); const ls = okid(s, 'list-style'); if (ls && oa(ls, 'name')) out.style['list-style-name'] = oa(ls, 'name') || ''; const lsn = oa(s, 'list-style-name'); if (lsn) out.style['list-style-name'] = lsn; }
+    return out;
+  }
+  const fillOf = (g: Record<string, string>): Fill => {
+    const f = g['fill'];
+    if (f === 'none') return { kind: 'none' };
+    if (f === 'gradient') {
+      const gr = gradients.get(g['fill-gradient-name'] || '');
+      if (gr) return { kind: 'gradient', from: hex6(oa(gr, 'start-color')) || '#FFFFFF', to: hex6(oa(gr, 'end-color')) || '#000000', angle: num((oa(gr, 'angle') || '0').replace(/deg$/, ''), 0) };
+    }
+    if (f === 'bitmap') return { kind: 'solid', color: hex6(g['fill-color']) || '#DDDDDD' };   // 模様の画像は描かず、色で
+    if (f === 'solid' || f === 'gradient') return { kind: 'solid', color: hex6(g['fill-color']) || '#729FCF' };
+    return { kind: 'none' };
+  };
+  const strokeOf = (g: Record<string, string>): Stroke | null => {
+    const s = g['stroke'];
+    if (!s || s === 'none') return null;
+    return { color: hex6(g['stroke-color']) || '#000000', width: Math.max(0.75, px(g['stroke-width'])), dash: s === 'dash' };
+  };
+  // 文字 (段落) を読む。base は枠の書式 (graphic の文字の書式)
+  const textCache = new Map<string, Record<string, string>>();
+  const textStyle = (name: string) => {
+    const hit = textCache.get(name);
+    if (hit) return hit;
+    const fam = st.byFamily.get('text');
+    const t: Record<string, string> = {};
+    const s = fam ? fam.get(name) : undefined;
+    if (s) addProps({ ...newProps(), text: t }, s);
+    textCache.set(name, t);
+    return t;
+  };
+  const paraStyle = (name: string | null): OdtProps => name ? chainProps('paragraph', name) : newProps();
+  const readParas = (box: Element, gp: OdtProps, textStyleName: string | null): OdpPara[] => {
+    const out: OdpPara[] = [];
+    const base = baseR();
+    applyText(st, base, gp.text);
+    const frameP = paraStyle(textStyleName);
+    applyText(st, base, frameP.text);
+    const counters = new Map<string, number[]>();
+    const para = (p: Element, lv: ListLevel | null, label: string | null) => {
+      const ps = paraStyle(oa(p, 'style-name'));
+      const R0: DocChp = Object.assign({}, base);
+      applyText(st, R0, ps.text);
+      const P = papOf(Object.assign({}, gp.para, frameP.para, ps.para));
+      const runs: OdpRun[] = [];
+      if (label) runs.push({ text: label + ' ', R: R0 });
+      const walk = (e: Element, R: DocChp, depth: number) => {
+        if (depth > ODT_DEPTH) return;
+        for (let n = e.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3) { const t = (n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '); if (t) runs.push({ text: t, R }); continue; }
+          if (n.nodeType !== 1) continue;
+          const c = n as Element, k = ln(c);
+          if (k === 's') runs.push({ text: ' '.repeat(Math.min(1000, num(oa(c, 'c'), 1))), R });
+          else if (k === 'tab') runs.push({ text: '\t', R });
+          else if (k === 'line-break') runs.push({ text: '\n', R });
+          else if (k === 'span') { const sn = oa(c, 'style-name'); const R2 = sn ? Object.assign({}, R) : R; if (sn) applyText(st, R2, textStyle(sn)); walk(c, R2, depth + 1); }
+          else if (k === 'annotation' || k === 'bookmark' || k === 'note') continue;
+          else walk(c, R, depth + 1);
+        }
+      };
+      walk(p, R0, 0);
+      const tw = (t: number | undefined) => (t || 0) / 15;   // twip → px
+      out.push({ runs: runs.filter(r => !r.R.vanish), jc: P.jc || 0, indL: lv && lv.indL !== null ? tw(lv.indL) : tw(P.indL), indF: lv && lv.indF !== null ? tw(lv.indF) : tw(P.indF),
+        spB: tw(P.spB), spA: tw(P.spA), line: P.line && P.mult ? P.line / 240 : null });
+    };
+    const block = (el: Element, list: { style: string | null; level: number } | null, depth: number) => {
+      if (depth > ODT_DEPTH) return;
+      const k = ln(el);
+      if (k === 'p' || k === 'h') {
+        let lv: ListLevel | null = null, label: string | null = null;
+        if (list) {
+          lv = listLevel(st, list.style, list.level);
+          if (lv && lv.kind === 'bullet') label = lv.bullet;
+          else if (lv && lv.kind === 'number') {
+            const key = list.style || '';
+            const c = counters.get(key) || [];
+            c[list.level - 1] = (c[list.level - 1] || (lv.start - 1)) + 1;
+            c.length = list.level;
+            counters.set(key, c);
+            label = lv.prefix + odfNumber(c[list.level - 1], lv.fmt) + lv.suffix;
+          }
+        }
+        para(el, lv, label);
+        return;
+      }
+      if (k === 'list') {
+        const style = oa(el, 'style-name') || (list ? list.style : null) || gp.style['list-style-name'] || null;
+        const level = list ? list.level + 1 : 1;
+        for (const item of okids(el)) {
+          if (ln(item) !== 'list-item' && ln(item) !== 'list-header') continue;
+          let first = true;
+          for (const c of okids(item)) {
+            if (ln(c) === 'list') block(c, { style, level }, depth + 1);
+            else { block(c, first && ln(item) === 'list-item' ? { style, level } : null, depth + 1); first = false; }
+          }
+        }
+      }
+    };
+    for (const c of okids(box)) block(c, null, 0);
+    return out;
+  };
+  // 位置と回転 (draw:transform="rotate (a) translate (x y)" のときは svg:x・svg:y が無い)
+  const placeOf = (el: Element) => {
+    let x = px(oa(el, 'x')), y = px(oa(el, 'y')), rot = 0;
+    const tf = oa(el, 'transform');
+    if (tf) {
+      const r = /rotate\s*\(\s*(-?[\d.eE+-]+)\s*\)/.exec(tf);
+      const t = /translate\s*\(\s*(-?[\d.]+[a-z]*)\s*,?\s*(-?[\d.]+[a-z]*)\s*\)/.exec(tf);
+      if (r) rot = -Number(r[1]) * 180 / Math.PI;   // ODF は反時計回りのラジアン
+      if (t) { x = px(t[1]); y = px(t[2]); }
+    }
+    return { x, y, w: px(oa(el, 'width')), h: px(oa(el, 'height')), rot };
+  };
+  const media = async (img: Element): Promise<OfficeMediaRef | null> => {
+    const href = oa(img, 'href');
+    if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) return src.media.get(href.replace(/^\.\//, ''));
+    const bin = okid(img, 'binary-data');
+    if (bin && bin.textContent) {
+      try {
+        const raw = atob(bin.textContent.replace(/\s+/g, ''));
+        const u8 = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+        return mediaFromBytes(u8, src.urls, null);
+      } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); }
+    }
+    return { url: null, kind: 'unknown' };
+  };
+  const GEOM: Record<string, OdpShape['kind']> = {
+    ellipse: 'ellipse', 'ooxml-ellipse': 'ellipse', circle: 'ellipse', 'ooxml-flowChartConnector': 'ellipse',
+    'round-rectangle': 'roundrect', 'ooxml-roundRect': 'roundrect', 'round-quadrat': 'roundrect',
+    'isosceles-triangle': 'triangle', 'ooxml-triangle': 'triangle', diamond: 'diamond', 'ooxml-diamond': 'diamond', 'ooxml-flowChartDecision': 'diamond'
+  };
+  const shape = async (el: Element, depth: number): Promise<OdpShape | null> => {
+    if (depth > ODT_DEPTH || shapeCount > ODP_SHAPES) return null;
+    const k = ln(el);
+    const gp = graphicProps(el);
+    const g = gp.graphic;
+    const pl = placeOf(el);
+    const pad: [number, number, number, number] = [px(g['padding-top']), px(g['padding-right']), px(g['padding-bottom']), px(g['padding-left'])];
+    const base: OdpShape = { kind: 'box', ...pl, fill: fillOf(g), stroke: strokeOf(g), paras: [], vAlign: g['textarea-vertical-align'] || 'top', pad };
+    const tsn = oa(el, 'text-style-name');
+    switch (k) {
+      case 'frame': {
+        shapeCount++;
+        const tb = okid(el, 'text-box'), img = okid(el, 'image'), obj = okid(el, 'object') || okid(el, 'object-ole'), tbl = okid(el, 'table');
+        if (tb) return { ...base, paras: readParas(tb, gp, tsn) };
+        if (tbl) {
+          const rows: OdpPara[][][] = [];
+          for (const r of okids(tbl, 'table-row').slice(0, 200)) rows.push(okids(r).filter(c => ln(c) === 'table-cell').slice(0, 50).map(c => readParas(c, gp, null)));
+          return { ...base, kind: 'table', rows };
+        }
+        if (img && !obj) { images++; return { ...base, kind: 'image', img: await media(img) }; }
+        return { ...base, kind: 'object', img: null };
+      }
+      case 'rect': case 'custom-shape': case 'ellipse': case 'circle': {
+        shapeCount++;
+        let kind: OdpShape['kind'] = k === 'ellipse' || k === 'circle' ? 'ellipse' : 'box';
+        if (k === 'rect' && oa(el, 'corner-radius')) kind = 'roundrect';
+        if (k === 'custom-shape') { const eg = okid(el, 'enhanced-geometry'); kind = GEOM[oa(eg, 'type') || ''] || 'box'; }
+        return { ...base, kind, paras: readParas(el, gp, tsn) };
+      }
+      case 'line': case 'connector': {
+        shapeCount++;
+        const x1 = px(oa(el, 'x1')), y1 = px(oa(el, 'y1')), x2 = px(oa(el, 'x2')), y2 = px(oa(el, 'y2'));
+        return { ...base, kind: 'line', x: 0, y: 0, w: 0, h: 0, line: [x1, y1, x2, y2], stroke: base.stroke || { color: '#000000', width: 1, dash: false } };
+      }
+      case 'polyline': case 'polygon': {
+        shapeCount++;
+        return { ...base, kind: 'poly', pts: oa(el, 'points') || '', vb: oa(el, 'viewBox') || ('0 0 ' + pl.w + ' ' + pl.h), closed: k === 'polygon', paras: readParas(el, gp, tsn) };
+      }
+      case 'path': {
+        shapeCount++;
+        return { ...base, kind: 'path', d: oa(el, 'd') || '', vb: oa(el, 'viewBox') || ('0 0 ' + pl.w + ' ' + pl.h), paras: readParas(el, gp, tsn) };
+      }
+      case 'g': {
+        const children: OdpShape[] = [];
+        for (const c of okids(el)) { const s = await shape(c, depth + 1); if (s) children.push(s); }
+        return { ...base, kind: 'group', x: 0, y: 0, w: 0, h: 0, rot: 0, children };
+      }
+      default: return null;
+    }
+  };
+  const PLACEHOLDER = /^(title|outline|subtitle|text|notes|date-time|footer|header|page-number|graphic|object|chart|table|orgchart|page|handout)$/;
+  const bgOf = (styleName: string | null): Fill | null => {
+    if (!styleName) return null;
+    const s = (st.byFamily.get('drawing-page') || new Map()).get(styleName);
+    const dp = okid(s, 'drawing-page-properties');
+    if (!dp || !oa(dp, 'fill')) return null;
+    const g: Record<string, string> = {};
+    for (let i = 0; i < dp.attributes.length; i++) { let n = dp.attributes[i].localName || dp.attributes[i].name; const c = n.indexOf(':'); if (c >= 0) n = n.slice(c + 1); g[n] = dp.attributes[i].value; }
+    return fillOf(g);
+  };
+  const slides: OdpSlide[] = [];
+  for (const pg of pages) {
+    const master = masterOf(oa(pg, 'master-page-name'));
+    const dps = (st.byFamily.get('drawing-page') || new Map()).get(oa(pg, 'style-name') || '');
+    const dpp = okid(dps, 'drawing-page-properties');
+    const bg = bgOf(oa(pg, 'style-name')) || bgOf(master ? oa(master, 'style-name') : null) || { kind: 'solid', color: '#FFFFFF' };
+    const shapes: OdpShape[] = [];
+    // マスターページの飾り (プレースホルダーでないもの)
+    if (master && oa(dpp, 'background-objects-visible') !== 'false') {
+      for (const c of okids(master)) {
+        if (ln(c) === 'notes' || PLACEHOLDER.test(oa(c, 'class') || '')) continue;
+        const s = await shape(c, 0);
+        if (s) shapes.push(s);
+      }
+    }
+    for (const c of okids(pg)) {
+      if (ln(c) === 'notes' || ln(c) === 'forms' || ln(c) === 'animations') continue;
+      // 空のプレースホルダー (文字の無い枠) は、編集のための案内なので描かない
+      if (oa(c, 'placeholder') === 'true') continue;
+      const s = await shape(c, 0);
+      if (s) shapes.push(s);
+    }
+    slides.push({ name: oa(pg, 'name') || '', bg, shapes });
+  }
+  return { w: W, h: H, slides, stats: { slides: slides.length, shapes: shapeCount, images } };
+}
+
+// ---- 描く ---------------------------------------------------------------------------------------
+let gradSeq = 0;
+const runCss = (R: DocChp) => {
+  const d: string[] = ['font-family:' + fontStack([R.fA, R.fE], /明朝|Mincho|Century/.test((R.fE || '') + (R.fA || '')))];
+  d.push('font-size:' + (R.va ? R.sz / 2 * 0.65 : R.sz / 2) + 'pt');
+  if (R.b) d.push('font-weight:bold');
+  if (R.i) d.push('font-style:italic');
+  const deco: string[] = [];
+  if (R.u) deco.push('underline');
+  if (R.strike) deco.push('line-through');
+  if (deco.length) d.push('text-decoration-line:' + deco.join(' '));
+  d.push('color:' + (R.color || '#000000'));
+  if (R.hl) d.push('background-color:' + R.hl);
+  if (R.va) d.push('vertical-align:' + (R.va === 1 ? 'super' : 'sub'));
+  return d.join(';');
+};
+function textBox(paras: OdpPara[], vAlign: string, pad: [number, number, number, number]) {
+  const box = h('div');
+  box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;' +
+    'justify-content:' + (vAlign === 'middle' ? 'center' : (vAlign === 'bottom' ? 'flex-end' : 'flex-start')) + ';padding:' + pad.map(v => v + 'px').join(' ');
+  for (const p of paras) {
+    const e = h('p');
+    e.style.cssText = 'margin:0;white-space:pre-wrap;overflow-wrap:anywhere;text-align:' + (['left', 'center', 'right', 'justify', 'justify'][p.jc] || 'left') +
+      ';padding-left:' + p.indL + 'px;text-indent:' + p.indF + 'px;padding-top:' + p.spB + 'px;padding-bottom:' + p.spA + 'px' + (p.line ? ';line-height:' + (p.line * 1.15).toFixed(2) : ';line-height:1.15');
+    if (!p.runs.length) e.textContent = '​';
+    let maxPt = 0;
+    for (const r of p.runs) { const s = h('span', null, r.text); s.style.cssText = runCss(r.R); e.appendChild(s); maxPt = Math.max(maxPt, r.R.sz / 2); }
+    if (maxPt) e.style.fontSize = maxPt + 'pt';
+    box.appendChild(e);
+  }
+  return box;
+}
+function fillAttr(svg: SVGSVGElement, f: Fill): string {
+  if (f.kind === 'none') return 'none';
+  if (f.kind === 'solid') return f.color;
+  if (f.kind === 'gradient') {
+    // ODF の角度は「上から下」が 0 度で反時計回り。SVG の線形グラデーションの向きに直す
+    const id = 'odpg' + (++gradSeq);
+    const a = f.angle * Math.PI / 180;
+    const dx = -Math.sin(a), dy = Math.cos(a);
+    const lg = svgEl('linearGradient', { id, x1: 0.5 - dx / 2, y1: 0.5 - dy / 2, x2: 0.5 + dx / 2, y2: 0.5 + dy / 2 });
+    lg.appendChild(svgEl('stop', { offset: 0, 'stop-color': f.from }));
+    lg.appendChild(svgEl('stop', { offset: 1, 'stop-color': f.to }));
+    const defs = svgEl('defs');
+    defs.appendChild(lg);
+    svg.appendChild(defs);
+    return 'url(#' + id + ')';
+  }
+  return '#DDDDDD';
+}
+function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
+  if (s.kind === 'group') {
+    const g = h('div');
+    g.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible';
+    for (const c of s.children || []) { const e = drawShape(c); if (e) g.appendChild(e); }
+    return g;
+  }
+  if (s.kind === 'line' && s.line) {
+    const [x1, y1, x2, y2] = s.line;
+    const l = Math.min(x1, x2) - 4, t = Math.min(y1, y2) - 4;
+    const svg = svgEl('svg', { width: Math.abs(x2 - x1) + 8, height: Math.abs(y2 - y1) + 8 });
+    svg.style.cssText = 'position:absolute;overflow:visible;left:' + l + 'px;top:' + t + 'px';
+    const st = s.stroke || { color: '#000000', width: 1, dash: false };
+    svg.appendChild(svgEl('line', { x1: x1 - l, y1: y1 - t, x2: x2 - l, y2: y2 - t, stroke: st.color, 'stroke-width': st.width, 'stroke-dasharray': st.dash ? '6 4' : null }));
+    return svg;
+  }
+  const wrap = h('div');
+  wrap.style.cssText = 'position:absolute;left:' + s.x + 'px;top:' + s.y + 'px;width:' + s.w + 'px;height:' + s.h + 'px;' +
+    (s.rot ? 'transform:rotate(' + s.rot.toFixed(3) + 'deg);transform-origin:0 0;' : '');
+  if (s.kind === 'image') {
+    if (s.img && s.img.url) {
+      const img = h('img');
+      img.alt = '';
+      img.src = s.img.url;
+      img.style.cssText = 'display:block;width:100%;height:100%';
+      wrap.appendChild(img);
+    } else {
+      const ph = imagePlaceholder(s.img ? s.img.kind : 'unknown');
+      ph.style.width = '100%'; ph.style.height = '100%';
+      wrap.appendChild(ph);
+    }
+    return wrap;
+  }
+  if (s.kind === 'object') {
+    const ph = h('div', 'oc-ph', 'グラフ・埋め込みの部品 (表示に対応していません)');
+    ph.style.cssText = 'width:100%;height:100%';
+    wrap.appendChild(ph);
+    return wrap;
+  }
+  if (s.kind === 'table' && s.rows) {
+    const t = h('table');
+    t.style.cssText = 'width:100%;height:100%;border-collapse:collapse;table-layout:fixed';
+    for (const r of s.rows) {
+      const tr = h('tr');
+      for (const c of r) {
+        const td = h('td');
+        td.style.cssText = 'border:1px solid #000;position:relative;vertical-align:top;padding:0';
+        const inner = textBox(c, 'top', [2, 4, 2, 4]);
+        inner.style.position = 'relative';
+        td.appendChild(inner);
+        tr.appendChild(td);
+      }
+      t.appendChild(tr);
+    }
+    wrap.appendChild(t);
+    return wrap;
+  }
+  // 形 (SVG) と、その上の文字
+  const w = Math.max(1, s.w), hh = Math.max(1, s.h);
+  const geo = s.kind !== 'box' || s.fill.kind !== 'none' || s.stroke;
+  if (geo) {
+    const svg = svgEl('svg', { width: w, height: hh, viewBox: s.kind === 'poly' || s.kind === 'path' ? s.vb : '0 0 ' + w + ' ' + hh, preserveAspectRatio: 'none' });
+    svg.style.cssText = 'position:absolute;left:0;top:0;overflow:visible';
+    const fill = fillAttr(svg, s.fill);
+    const stroke = s.stroke ? s.stroke.color : 'none';
+    const sw = s.stroke ? s.stroke.width : 0;
+    const common = { fill, stroke, 'stroke-width': sw, 'stroke-dasharray': s.stroke && s.stroke.dash ? '6 4' : null, 'vector-effect': 'non-scaling-stroke' };
+    let el: SVGElement;
+    if (s.kind === 'ellipse') el = svgEl('ellipse', { cx: w / 2, cy: hh / 2, rx: w / 2, ry: hh / 2, ...common });
+    else if (s.kind === 'roundrect') el = svgEl('rect', { x: 0, y: 0, width: w, height: hh, rx: Math.min(w, hh) / 6, ...common });
+    else if (s.kind === 'triangle') el = svgEl('polygon', { points: [w / 2, 0, w, hh, 0, hh].join(' '), ...common });
+    else if (s.kind === 'diamond') el = svgEl('polygon', { points: [w / 2, 0, w, hh / 2, w / 2, hh, 0, hh / 2].join(' '), ...common });
+    else if (s.kind === 'poly') el = svgEl(s.closed ? 'polygon' : 'polyline', { points: s.pts, ...common, fill: s.closed ? fill : 'none' });
+    else if (s.kind === 'path') el = svgEl('path', { d: s.d, ...common });
+    else el = svgEl('rect', { x: 0, y: 0, width: w, height: hh, ...common });
+    svg.appendChild(el);
+    wrap.appendChild(svg);
+  }
+  if (s.paras.length && s.paras.some(p => p.runs.length)) {
+    // 楕円・三角・ひし形の文字は、形の内側の四角 (文字の領域) に置く (楕円は外の四角の約 15% 内側)
+    const k = s.kind === 'ellipse' ? 0.146 : (s.kind === 'triangle' || s.kind === 'diamond' ? 0.25 : 0);
+    const pad: [number, number, number, number] = k ? [s.pad[0] + hh * k, s.pad[1] + w * k, s.pad[2] + hh * k, s.pad[3] + w * k] : s.pad;
+    wrap.appendChild(textBox(s.paras, s.vAlign, pad));
+  }
+  return wrap;
+}
+/** スライドを 1 枚ずつ用紙の形 (ofd-page) で描く */
+export async function renderOdp(model: OdpModel, host: HTMLElement, stale?: () => boolean) {
+  const pages: { el: HTMLElement }[] = [];
+  for (const sl of model.slides) {
+    if (stale && stale()) break;
+    const pg = h('section', 'ofd-page');
+    pg.style.cssText = 'position:relative;overflow:hidden;padding:0;box-sizing:border-box;width:' + model.w + 'px;height:' + model.h + 'px;min-height:' + model.h + 'px';
+    if (sl.bg.kind === 'solid') pg.style.background = sl.bg.color;
+    else if (sl.bg.kind === 'gradient') pg.style.background = 'linear-gradient(' + (180 - sl.bg.angle) + 'deg,' + sl.bg.from + ',' + sl.bg.to + ')';
+    else pg.style.background = '#FFFFFF';
+    pg.setAttribute('aria-label', 'スライド ' + (pages.length + 1) + (sl.name ? ' ' + sl.name : ''));
+    for (const s of sl.shapes) { const e = drawShape(s); if (e) pg.appendChild(e); }
+    host.appendChild(pg);
+    pages.push({ el: pg });
+    if (pages.length % 10 === 0) await new Promise(r => setTimeout(r, 0));
+  }
+  return pages;
+}
+
+// ---- 入口 ---------------------------------------------------------------------------------------
+export async function openOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpModel> {
+  const content = await z.xml('content.xml');
+  if (!content) throw new OfficeError('OpenDocument のプレゼンテーションとして読めませんでした (content.xml がありません)。');
+  const optional = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odp の ' + n + ' は無くてもスライドを出せる', e); return null; });
+  const styles = await optional('styles.xml');
+  const meta = await optional('meta.xml');
+  const m = await readOdp({ content, styles, media: makeMedia(z, urls), urls });
+  return Object.assign(m, { info: readOdfMeta(meta) });
+}
+export async function openFlatOdp(text: string, urls: OfficeUrls): Promise<OdpModel> {
+  const doc = parseXml(text, 'fodp');
+  const root = doc.documentElement;
+  if (ln(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
+  const kind = odfKindOfMime(oa(root, 'mimetype'));
+  if (kind && kind !== 'odp' && kind !== 'odg' && kind !== 'odi') throw new OfficeError(odfUnsupported(kind));
+  const m = await readOdp({ content: doc, styles: doc, media: null, urls });
+  return Object.assign(m, { info: readOdfMeta(doc) });
+}

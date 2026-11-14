@@ -600,7 +600,7 @@ export const OfficeThumb = {
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
   icon(file: File | null) {
     const e = (file && file.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
-    return /^x|^f?od?s$|^ots$/.test(e) ? '📗' : (/^p/.test(e) ? '📙' : '📘');   // 【変更 0.614】ods・ots・fods も緑
+    return /^x|^f?od?s$|^ots$/.test(e) ? '📗' : (/^p|^f?od[pg]$|^ot[pg]$/.test(e) ? '📙' : '📘');   // 【変更 0.824】odp・odg も橙   // 【変更 0.614】ods・ots・fods も緑
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
   async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean, legacy: string | null = null) {

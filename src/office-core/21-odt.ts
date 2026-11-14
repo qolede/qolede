@@ -15,7 +15,7 @@
 //   odf-kit (GitHubNewbie0/odf-kit、Apache-2.0) の読みの部分。
 // 長さの単位: 模型は twip (1/20 pt)。ODF の長さは odfLenPx で px (96 dpi) にしてから 15 倍する。
 // =================================================================================================
-import { ODT_BLOCKS, ODT_DEPTH, ODT_SPAN } from '../common/limits';
+import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml } from './00-prelude';
 import { attrsOf, ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
@@ -27,7 +27,7 @@ const pxTw = (px: number) => Math.round(px * 15);
 const lenTw = (s: string | null | undefined) => { const px = odfLenPx(s); return px === null ? null : pxTw(px); };
 
 // ---- スタイル ------------------------------------------------------------------------------------
-interface OdtStyles {
+export interface OdtStyles {
   byFamily: Map<string, Map<string, Element>>;   // family → 名前 → style:style
   defaults: Map<string, Element>;                 // family → style:default-style
   lists: Map<string, Element>;                    // text:list-style
@@ -36,7 +36,7 @@ interface OdtStyles {
   fonts: Map<string, string>;                     // style:font-face の名前 → 書体名
   firstMaster: string | null;
 }
-function collect(st: OdtStyles, root: Element | null | undefined) {
+export function collect(st: OdtStyles, root: Element | null | undefined) {
   if (!root) return;
   for (const sec of okids(root)) {
     const n = ln(sec);
@@ -70,9 +70,9 @@ function collect(st: OdtStyles, root: Element | null | undefined) {
   }
 }
 /** スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる */
-interface OdtProps { para: Record<string, string>; text: Record<string, string>; cell: Record<string, string>; table: Record<string, string>; col: Record<string, string>; row: Record<string, string>; graphic: Record<string, string>; style: Record<string, string>; }
-function newProps(): OdtProps { return { para: {}, text: {}, cell: {}, table: {}, col: {}, row: {}, graphic: {}, style: {} }; }
-function propsOf(st: OdtStyles, family: string, name: string | null, withDefault = true): OdtProps {
+export interface OdtProps { para: Record<string, string>; text: Record<string, string>; cell: Record<string, string>; table: Record<string, string>; col: Record<string, string>; row: Record<string, string>; graphic: Record<string, string>; style: Record<string, string>; }
+export function newProps(): OdtProps { return { para: {}, text: {}, cell: {}, table: {}, col: {}, row: {}, graphic: {}, style: {} }; }
+export function propsOf(st: OdtStyles, family: string, name: string | null, withDefault = true): OdtProps {
   const p = newProps();
   const fam = st.byFamily.get(family);
   const chain: Element[] = [];
@@ -92,7 +92,7 @@ function propsOf(st: OdtStyles, family: string, name: string | null, withDefault
   if (own) attrsOf(own, p.style);
   return p;
 }
-function addProps(p: OdtProps, s: Element) {
+export function addProps(p: OdtProps, s: Element) {
   attrsOf(okid(s, 'paragraph-properties'), p.para);
   attrsOf(okid(s, 'text-properties'), p.text);
   attrsOf(okid(s, 'table-cell-properties'), p.cell);
@@ -115,7 +115,7 @@ const ptOf = (s: string | undefined, base: number): number | null => {
   return px === null ? null : px * 0.75;
 };
 /** text-properties を DocChp に重ねる (無い性質は R のまま) */
-function applyText(st: OdtStyles, R: DocChp, t: Record<string, string>) {
+export function applyText(st: OdtStyles, R: DocChp, t: Record<string, string>) {
   const fA = fontName(st, t['font-name'], t['font-family']);
   const fE = fontName(st, t['font-name-asian'], t['font-family-asian']);
   if (fA) R.fA = fA;
@@ -140,11 +140,11 @@ function applyText(st: OdtStyles, R: DocChp, t: Record<string, string>) {
   if (pos) R.va = /^super/.test(pos) ? 1 : (/^sub/.test(pos) ? 2 : Math.sign(parseFloat(pos) || 0) > 0 ? 1 : (Math.sign(parseFloat(pos) || 0) < 0 ? 2 : 0));
   if (t['display'] === 'none') R.vanish = true;
 }
-const baseR = (): DocChp => ({ b: false, i: false, u: 0, strike: false, sz: 24, color: null, hl: null, va: 0, vanish: false, fA: null, fE: null, spec: false, pic: null, istdC: 0 });
+export const baseR = (): DocChp => ({ b: false, i: false, u: 0, strike: false, sz: 24, color: null, hl: null, va: 0, vanish: false, fA: null, fE: null, spec: false, pic: null, istdC: 0 });
 
 // ---- 段落の書式 ----------------------------------------------------------------------------------
 const JC: Record<string, number> = { start: 0, left: 0, center: 1, end: 2, right: 2, justify: 3 };
-function papOf(p: Record<string, string>): DocPap {
+export function papOf(p: Record<string, string>): DocPap {
   const P: DocPap = { istd: 0 };
   if (p['text-align'] && JC[p['text-align']] !== undefined) P.jc = JC[p['text-align']];
   if (P.jc === 3 && p['text-align-last'] === 'justify') P.jc = 4;
@@ -165,8 +165,8 @@ function papOf(p: Record<string, string>): DocPap {
 }
 
 // ---- 箇条書き -----------------------------------------------------------------------------------
-interface ListLevel { kind: 'bullet' | 'number' | 'none'; bullet: string; fmt: string; prefix: string; suffix: string; start: number; indL: number | null; indF: number | null; display: number; }
-function listLevel(st: OdtStyles, styleName: string | null, level: number): ListLevel | null {
+export interface ListLevel { kind: 'bullet' | 'number' | 'none'; bullet: string; fmt: string; prefix: string; suffix: string; start: number; indL: number | null; indF: number | null; display: number; }
+export function listLevel(st: OdtStyles, styleName: string | null, level: number): ListLevel | null {
   const ls = styleName ? st.lists.get(styleName) : undefined;
   if (!ls) return null;
   let e: Element | null = null;
@@ -505,10 +505,10 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         const k = ln(c);
         if (k === 'table-columns' || k === 'table-header-columns' || k === 'table-column-group') { readCols(c); continue; }
         if (k !== 'table-column') continue;
-        const rep = Math.max(1, Math.min(1024, num(oa(c, 'number-columns-repeated'), 1)));
+        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, num(oa(c, 'number-columns-repeated'), 1)));
         const cp = propsOf(st, 'table-column', oa(c, 'style-name'));
         const w = lenTw(cp.col['column-width']) || 0;
-        for (let i = 0; i < rep && widths.length < 1024; i++) widths.push(w);
+        for (let i = 0; i < rep && widths.length < ODT_TABLE_COLS; i++) widths.push(w);
       }
     };
     readCols(el);
@@ -518,7 +518,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       for (const c of okids(p)) {
         const k = ln(c);
         if (k === 'table-rows' || k === 'table-header-rows' || k === 'table-row-group') readRows(c);
-        else if (k === 'table-row') { const rep = Math.max(1, Math.min(100, num(oa(c, 'number-rows-repeated'), 1))); for (let i = 0; i < rep; i++) rowEls.push(c); }
+        else if (k === 'table-row') { const rep = Math.max(1, Math.min(ODT_ROW_REPEAT, num(oa(c, 'number-rows-repeated'), 1))); for (let i = 0; i < rep; i++) rowEls.push(c); }
       }
     };
     readRows(el);
@@ -529,8 +529,9 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     }
     // 縦の結合で覆われるところ: 列 → 残りの行数と、結合の左端の列か (左端でなければ横の結合の続きでもある)
     const vCover = new Map<number, { left: number; head: boolean }>();
+    let cellCount = 0;   // 【追加 0.824】1 つの表のセルの数 (ODT_TABLE_CELLS まで)
     for (const row of rowEls) {
-      if (blocks.length > ODT_BLOCKS || cellWork > ODT_BLOCKS) return;   // 【変更 0.760】セルの中の段落の延べ数も見る
+      if (blocks.length > ODT_BLOCKS || cellWork > ODT_BLOCKS || cellCount > ODT_TABLE_CELLS) return;   // 【変更 0.760】セルの中の段落の延べ数も見る。【変更 0.824】1 つの表のセルの数も
       const rp = propsOf(st, 'table-row', oa(row, 'style-name'));
       const rowH = lenTw(rp.row['row-height']) || lenTw(rp.row['min-row-height']) || 0;
       const cells: DocTapCell[] = [];
@@ -540,11 +541,11 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       for (const ce of okids(row)) {
         const k = ln(ce);
         if (k !== 'table-cell' && k !== 'covered-table-cell') continue;
-        const rep = Math.max(1, Math.min(1024, num(oa(ce, 'number-columns-repeated'), 1)));
+        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, num(oa(ce, 'number-columns-repeated'), 1)));
         // 【追加 0.760】繰り返しのセルの中身は 1 回だけ作って使い回す。0.755 までは繰り返しのたびに作り直し、段落は blocks に入れてすぐ取り除くので
         // blocks.length の上限をすり抜け、「行 ×100・セル ×1024」の繰り返しで数 KB の文書が数百万〜数千万段落を作った
         let repCps: DocPara[] | null = null;
-        for (let r = 0; r < rep && col < 1024 && cellWork <= ODT_BLOCKS; r++) {
+        for (let r = 0; r < rep && col < ODT_TABLE_COLS && cellWork <= ODT_BLOCKS; r++) {
           const w = widths[col] || widths[widths.length - 1] || 1440;
           if (k === 'covered-table-cell') {
             const vc = vCover.get(col);
@@ -560,8 +561,8 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           }
           const cp = propsOf(st, 'table-cell', oa(ce, 'style-name'));
           // 【変更 0.784】結合の数は ODT_SPAN (1,024) までにする。0.762 までは上限が無く、縦の結合の予約を巨大な数だけ積んで固まった
-          // (0.721 のレビューの N1。ODS の読み取りは結合の数を切っていた)
-          const cs = Math.max(1, Math.min(ODT_SPAN, num(oa(ce, 'number-columns-spanned'), 1)));
+          // (0.721 のレビューの N1。ODS の読み取りは結合の数を切っていた)。【変更 0.824】横の結合は、表の残りの列の数でも切る
+          const cs = Math.max(1, Math.min(ODT_SPAN, ODT_TABLE_COLS - col, num(oa(ce, 'number-columns-spanned'), 1)));
           const rs = Math.max(1, Math.min(ODT_SPAN, num(oa(ce, 'number-rows-spanned'), 1)));
           if (rs > 1) for (let j = 0; j < cs; j++) nextV.push([col + j, { left: rs - 1, head: j === 0 }]);   // 次の行から
           const all4 = cp.cell['border'];
@@ -608,6 +609,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         }
       }
       for (const [c, v] of nextV) vCover.set(c, v);
+      cellCount += cells.length;
       blocks.push({ row: true, cells: paras, tap: { left, cells, rowH } });
       rows++;
     }

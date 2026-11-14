@@ -803,9 +803,9 @@ export async function odfKindOfZip(z: OfficeZip): Promise<string | null> {
   return odfKindOfMime(mt);
 }
 export function odfKindOfMime(mt: string | null | undefined): string | null {
-  const m = /^application\/vnd\.oasis\.opendocument\.([a-z]+)(-template)?/.exec((mt || '').trim());
+  const m = /^application\/vnd\.oasis\.opendocument\.([a-z]+(?:-master)?)(-template)?/.exec((mt || '').trim());
   if (!m) return null;
-  return ({ spreadsheet: 'ods', text: 'odt', presentation: 'odp', graphics: 'odg', formula: 'odf', chart: 'odc' } as Record<string, string>)[m[1]] || 'odf';
+  return ({ spreadsheet: 'ods', text: 'odt', presentation: 'odp', graphics: 'odg', formula: 'odf', chart: 'odc', image: 'odi', 'text-master': 'odm', database: 'odb' } as Record<string, string>)[m[1]] || 'odf';   // 【変更 0.824】image・text-master・database
 }
 /** 文書のプロパティ (meta.xml、fods は office:meta) */
 export function readOdfMeta(doc: Document | null): DocProps {
@@ -854,9 +854,7 @@ export async function openFlatOds(text: string, urls: OfficeUrls) {
 export function looksFlatOdf(head: string) {
   return /<office:document[\s>]/.test(head) || /urn:oasis:names:tc:opendocument:xmlns:office/.test(head);
 }
+// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (数式の odf・グラフの odc など) の案内だけ
 export function odfUnsupported(kind: string) {
-  return ({
-    odt: 'OpenDocument の文書 (odt) の表示には、まだ対応していません (表計算の ods は表示できます)。',
-    odp: 'OpenDocument のプレゼンテーション (odp) の表示には、まだ対応していません (表計算の ods は表示できます)。'
-  } as Record<string, string>)[kind] || 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods は表示できます)。';
+  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg は表示できます)。';
 }

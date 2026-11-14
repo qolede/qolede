@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { ODS_CELLS } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
 import { readOds, odfBorder, odfCellAddress, odfDateSerial, odfFormatCode, odfFormulaText, odfLenPx, odfTimeFraction } from '../../src/office-core/20-ods';
 import { NumFmt } from '../../src/office-core/02-numfmt';
@@ -189,8 +190,8 @@ describe('ods を開く', () => {
     expect(xf.font).toMatchObject({ name: 'Calibri', sz: 11, b: true, color: '#0000FF' });
     expect(wb.xfs[sh.rows.get(1).cells.get(3).s].fmt).toBe('"¥"#,##0');
   });
-  test('odp はまだ開かない (案内の文言。odt は 0.684 から 21-odt が読む)', async () => {
-    for (const [mime, word] of [['application/vnd.oasis.opendocument.presentation', 'odp']]) {
+  test('数式の odf は開かない (案内の文言。odt は 0.684・odp と odg は 0.824 から読む)', async () => {
+    for (const [mime, word] of [['application/vnd.oasis.opendocument.formula', 'odf']]) {
       const buf = odsBytes(mime);
       await expect(OfficeCore.open(new File([buf], 'a.' + word), buf)).rejects.toThrow(word);
     }
@@ -231,6 +232,27 @@ describe('画像と広い繰り返し', () => {
       expect(sh.drawings[0].pic.kind).toBe('png');
       expect(sh.rows.size).toBe(1);   // 塗りだけの 1,048,575 行は並べない
     } finally { doc.destroy(); }
+  });
+});
+
+describe('細工した表 (N1)', () => {
+  test('結合と繰り返しが 999999999 でも、すぐに読み終えて丸める', async () => {
+    const body = '<office:body><office:spreadsheet><table:table table:name="悪"><table:table-column table:number-columns-repeated="999999999"/>' +
+      '<table:table-row><table:table-cell office:value-type="string" table:number-columns-spanned="999999999" table:number-rows-spanned="999999999"><text:p>悪</text:p></table:table-cell></table:table-row>' +
+      '<table:table-row table:number-rows-repeated="999999999"><table:table-cell office:value-type="string" table:number-columns-repeated="999999999"><text:p>x</text:p></table:table-cell></table:table-row>' +
+      '</table:table></office:spreadsheet></office:body>';
+    const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
+    const t0 = Date.now();
+    const wb = await readOds({ content: new DOMParser().parseFromString(content, 'application/xml'), styles: null, settings: null, media: null, urls: [], format: 'ods' });
+    const load = wb.sheets[0].load;
+    if (!load) throw new Error('シートが読めない');
+    const sh: any = await load();
+    expect(Date.now() - t0).toBeLessThan(10000);
+    expect(sh.merges[0].c2 - sh.merges[0].c1 + 1).toBeLessThanOrEqual(2000);
+    expect(sh.merges[0].r2 - sh.merges[0].r1 + 1).toBeLessThanOrEqual(100000);
+    // 中身のある行の繰り返しは、シートのセルの数の上限 (ODS_CELLS) まで並べる (0.820 から。それまでは 1,024 回)
+    expect(sh.rows.size * 1024).toBeLessThanOrEqual(ODS_CELLS + 2 * 1024);
+    expect(sh.rows.get(2).cells.size).toBeLessThanOrEqual(1024);
   });
 });
 

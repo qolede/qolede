@@ -31,6 +31,11 @@ export const ODS_FRAMES = 1000;                      // 1 枚のシートで描�
 export const ODT_BLOCKS = 200000;                    // 段落と表の行の数
 export const ODT_SPAN = 1024;                        // 【追加 0.784】表のセルの結合 (number-columns-spanned・number-rows-spanned) の数
 export const ODT_DEPTH = 64;                         // 入れ子 (リスト・表・文字の書式) をたどる深さ
+export const ODP_SHAPES = 20000;                     // 【追加 0.824】プレゼンテーションの図形の数 (全部のスライドで)
+// 【追加 0.824】odt の表 (細工した文書の結合・繰り返しの大きな数で固まらないように。N1)
+export const ODT_TABLE_COLS = 1024;                  // 1 つの表の列の数 (列の繰り返しと横の結合はここまで)
+export const ODT_ROW_REPEAT = 100;                   // 行の繰り返しを並べる数
+export const ODT_TABLE_CELLS = 3000000;              // 1 つの表のセルの数
 export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数

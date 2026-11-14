@@ -2,6 +2,8 @@ import { CSV_CELLS, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 
 import { OfficeError, all, at, decodeXmlBytes, h, openZip, readRels, relOfType } from './00-prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './20-ods';   // 【追加 0.614】
 import { flatOdfKind, openFlatOdt, openOdtZip } from './21-odt';   // 【追加 0.684】
+import { openFlatOdp, openOdpZip, renderOdp } from './22-odp';   // 【追加 0.824】
+import type { OdpModel } from './22-odp';
 import type { OdtDoc } from './21-odt';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
 import { NumFmt } from './02-numfmt';
@@ -68,6 +70,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       const odf = await odfKindOfZip(z);
       if (odf) {
         if (odf === 'odt') return odtDoc('odt', await openOdtZip(z, urls), urls, destroy);
+        if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
         if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
         const { wb, props } = await openOdsZip(z, urls, 'ods');
         return sheetDoc('ods', wb, props, urls, destroy);
@@ -200,6 +203,8 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       // 【追加 0.684】.fodt (文書)。種類は根の office:mimetype (先頭の 8 KB の中にある)
       const head8 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
       if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
+      const fk = flatOdfKind(head8);
+      if (fk === 'odp' || fk === 'odg' || fk === 'odi') return odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls), destroy);   // 【追加 0.824】
       const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls);
       return sheetDoc('fods', wb, props, urls, destroy);
     }
@@ -239,6 +244,17 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
   };
 }
 // 【追加 0.684】OpenDocument の文書。描くのは doc・RTF と同じ renderDoc
+// 【追加 0.824】OpenDocument のプレゼンテーション。スライドを 1 枚ずつ用紙の形で描く (文書と同じ表示に乗る)
+export function odpDoc(format: string, model: OdpModel, destroy: () => void) {
+  return {
+    kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+      const pages = await renderOdp(model, host, o && o.stale);
+      this.pages = pages.length;
+      return pages;
+    }
+  };
+}
 export function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
   return {
     kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,

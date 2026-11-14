@@ -117,9 +117,9 @@ describe('odt を読む', () => {
       expect(doc.stats.images).toBe(1);
     } finally { doc.destroy(); }
   });
-  test('odp はまだ開かない、fodt は同じ読みで開く', async () => {
-    const odp = odtBytes('application/vnd.oasis.opendocument.presentation');
-    await expect(OfficeCore.open(new File([odp], 'a.odp'), odp)).rejects.toThrow('odp');
+  test('数式の odf は開かない、fodt は同じ読みで開く', async () => {
+    const odf = odtBytes('application/vnd.oasis.opendocument.formula');
+    await expect(OfficeCore.open(new File([odf], 'a.odf'), odf)).rejects.toThrow('odf');
     const flat = '<?xml version="1.0" encoding="UTF-8"?><office:document ' + NS + ' office:mimetype="application/vnd.oasis.opendocument.text">' + STYLES + AUTO + BODY + '</office:document>';
     const u8 = B(flat);
     const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;
@@ -128,6 +128,23 @@ describe('odt を読む', () => {
       expect([doc.kind, doc.format]).toEqual(['word', 'fodt']);
       expect(doc.stats).toMatchObject({ tables: 1, notes: 1 });
     } finally { doc.destroy(); }
+  });
+});
+
+describe('細工した表 (N1)', () => {
+  test('結合と繰り返しが 999999999 でも、すぐに読み終えて丸める', async () => {
+    const body = '<office:body><office:text><table:table><table:table-column table:number-columns-repeated="999999999"/>' +
+      '<table:table-row><table:table-cell table:number-columns-spanned="999999999" table:number-rows-spanned="999999999"><text:p>悪</text:p></table:table-cell></table:table-row>' +
+      '<table:table-row table:number-rows-repeated="999999999"><table:table-cell table:number-columns-repeated="999999999"><text:p>x</text:p></table:table-cell></table:table-row>' +
+      '</table:table></office:text></office:body>';
+    const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
+    const t0 = Date.now();
+    const m = await readOdt({ content: new DOMParser().parseFromString(content, 'application/xml'), styles: null, media: null, urls: [] });
+    expect(Date.now() - t0).toBeLessThan(10000);
+    const rows = m.blocks.filter(b => b.row) as any[];
+    expect(rows.length).toBeLessThanOrEqual(101);
+    for (const r of rows) expect(r.tap.cells.length).toBeLessThanOrEqual(1024);
+    expect(rows[0].tap.cells[0]).toMatchObject({ first: true, vrestart: true });
   });
 });
 

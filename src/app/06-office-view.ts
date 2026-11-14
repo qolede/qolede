@@ -405,7 +405,7 @@ const OfficeView_ = {
       const sh = c.sheets[OfficeView.sheetIndex];
       s = '<span class="sb-sep">│</span><span class="sb-k">シート</span> ' + (OfficeView.sheetIndex + 1) + ' / ' + c.sheets.length +
         (sh ? ' ' + escapeHtml(sh.name) : '');
-    } else if (c.kind === 'word' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">' + (c.lib ? 'ページ' : '用紙') + '</span> ' + c.pages;
+    } else if (c.kind === 'word' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">' + (c.format === 'odp' || c.format === 'fodp' ? 'スライド' : /^f?od[gi]$/.test(c.format) ? 'ページ' : (c.lib ? 'ページ' : '用紙')) + '</span> ' + c.pages;   // 【変更 0.824】odp はスライド
     else if (c.kind === 'slides' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">スライド</span> ' + c.pages;
     if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">簡易表示</span>';
     return s;
