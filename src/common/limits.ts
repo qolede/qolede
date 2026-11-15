@@ -114,6 +114,13 @@ export const PRINT_IMAGE_SIDE_PX = 16384;            // 印刷用に作る画像
 export const PRINT_IMAGE_PIXELS = 24e6;              // 印刷用に作る画像の画素数
 export const JPX_PIXELS = 120e6;                     // JPEG 2000 を復号する画素数 (これより大きいものは断る。0.606)
 export const JPX_VIEW_PIXELS = 60e6;                 // JPEG 2000 を表示するときの画素数 (これより大きければ縮めて描く)
+// ---- JPEG XL・JPEG XR (0.736。src/app/43-jxl-jxr.ts) ----
+export const JXL_JXR_FILE_BYTES = 100 * MB;          // 開くファイルの大きさ (TIFF_FILE_BYTES と同じ)
+export const JXL_JXR_HEAD_BYTES = 64 * 1024;         // 幅と高さを読むために先頭から読む長さ (JPEG XR の IFD)
+export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する画素数 (部品が中で 1 画素あたり 30 バイトほど使うので、TIFF より小さい)
+export const JXR_PIXELS = 120e6;                     // JPEG XR を復号する画素数 (TIFF_PIXELS と同じ)
+export const JXR_DECODE_BYTES = 500 * MB;            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
+export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)
 
 // ---- LandXML ----
 export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を描く点の数

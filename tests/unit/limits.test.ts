@@ -25,6 +25,11 @@ describe('台帳の値', () => {
     expect(L.SVGZ_EXPANDED_BYTES).toBe(200 * MB);
     expect(L.JPX_PIXELS).toBe(120000000);
     expect(L.JPX_VIEW_PIXELS).toBe(60000000);
+    expect(L.JXL_JXR_FILE_BYTES).toBe(100 * MB);   // 【追加 0.736】
+    expect(L.JXL_PIXELS).toBe(60000000);
+    expect(L.JXR_PIXELS).toBe(120000000);
+    expect(L.JXR_DECODE_BYTES).toBe(500 * MB);
+    expect(L.JXL_JXR_THUMB_PIXELS).toBe(30000000);
     expect(L.PHOTO_AUTH_BYTES).toBe(200 * MB);
     expect(L.TEXT_FILE_BYTES).toBe(50 * MB);
     expect(L.SHEET_ROWS).toBe(1048576);

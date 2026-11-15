@@ -13,6 +13,8 @@ import { NativePdf } from './14-pdf-meta';   // 【変更 0.450】0.449 まで�
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
+import { FormatError } from '../common/errors';   // 【追加 0.736】
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
 import { StatusBar } from './18-status-bar';
 import { PrintUI } from './21-print';
@@ -37,6 +39,28 @@ type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token:
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    // 【追加 0.736】JPEG XL・JPEG XR は中身の先頭で見分け、同梱の部品で復号して出す (43-jxl-jxr)。
+    // TIFF より先に見る (JPEG XR の先頭 49 49 BC 01 は TIFF に似ていて、拡張子が .tif のこともある)。
+    // 拡張子が .jxl・.jxr などで中身が違うものは、理由を出して止める
+    const jx = await JxlJxr.kindOf(fileOf(fileData));
+    if (isPreviewStale(token)) return;
+    if (jx || JxlJxr.isName(fileData.name)) {
+      const what = JxlJxr.label(jx, fileData.name);
+      let img: Blob;
+      try {
+        if (!jx) throw new FormatError('中身が ' + what + ' ではありません (先頭の印が合いません)。');
+        img = await JxlJxr.toBlob(fileOf(fileData), { stale: () => isPreviewStale(token) });
+      } catch (e: any) {
+        if (!isPreviewStale(token) && !(e && e.name === 'AbortError')) showUnsupported('この ' + what + ' ファイルを表示できません。' + (e && e.message ? e.message : ''));
+        return;
+      }
+      if (isPreviewStale(token)) return;
+      const old = AppState.previewUrl;
+      AppState.previewUrl = createTrackedObjectURL(img);
+      if (old) revokePreviewUrl(old);
+      await ImageHold.show(AppState.previewUrl || '', () => isPreviewStale(token));
+      return;
+    }
     if (ext === 'tif' || ext === 'tiff') {
       // 【新規 v0.89】マルチページTIFF対応。
       // 設計方針: TIFFは「図面のラスタ版」として使われることが多いため、

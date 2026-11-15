@@ -137,6 +137,10 @@ describe('台帳の外で書き換えない', () => {
       "30-point-read.ts from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
       "40-ifc-geom.ts from '../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",
       "40-ifc-geom.ts from '../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
+      "43-jxl-jxr.ts from '../vendor/jxl/jxl_dec.glue.gz.b64.txt?raw'",   // 【追加 0.736】
+      "43-jxl-jxr.ts from '../vendor/jxl/jxl_dec.wasm.gz.b64.txt?raw'",
+      "43-jxl-jxr.ts from '../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
+      "43-jxl-jxr.ts from '../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
       "worker.ts from './ezjww-glue.js?raw'",
     ]);
   });

@@ -26,6 +26,8 @@ const SOURCES: [string, string][] = [
   ['cad-engine/worker.ts', 'bundled(ezjwwEvalSource(ezjwwGlue))'],
   ['app/30-point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
   ['app/40-ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
+  ['app/43-jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XL の接続部
+  ['app/43-jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
   ['pdfium/loader.ts', 'bundled(p.script)'],
   ['app/06-ooxml-lib.ts', 'bundled(f.s)'],   // wasm
   ['app/06-ooxml-lib.ts', 'bundled(f.s)'],   // Worker が読む部品

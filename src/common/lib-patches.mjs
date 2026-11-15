@@ -13,6 +13,8 @@ export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-of
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 export const EZJWW = { name: 'ezjww', version: '0.7.6' };
 export const WEBIFC = { name: 'web-ifc', version: '0.0.78' };   // 【追加 0.590】
+export const JSQUASH_JXL = { name: '@jsquash/jxl', version: '1.3.0' };   // 【追加 0.736】JPEG XL の復号 (libjxl)。接続部は書き換えない
+export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)

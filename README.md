@@ -117,6 +117,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 05-pdf-3d | 3D PDF の案内 (Pdf3d)。0.575 から |
 | 39-sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは 01-cad-renderer の _drawRasters。0.576 から |
 | 38-sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
+| 43-jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (@jsquash/jxl・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
 | 26-geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。

@@ -29,6 +29,7 @@ export const StatusBar = {
     png: 'PNG', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF',
     svg: 'SVG', svgz: 'SVGZ (圧縮した SVG)',   // 【追加 0.250】
     jp2: 'JPEG 2000', j2k: 'JPEG 2000', j2c: 'JPEG 2000', jpx: 'JPEG 2000', jpf: 'JPEG 2000', jpc: 'JPEG 2000',   // 【追加 0.606】
+    jxl: 'JPEG XL', jxr: 'JPEG XR', hdp: 'JPEG XR (HD Photo)', wdp: 'JPEG XR (HD Photo)',   // 【追加 0.736】
     pdf: 'PDF', sfc: 'SXF(SFC)', p21: 'SXF(P21)', sxf: 'SXF',
     sfz: 'SXF(SFZ)', p2z: 'SXF(P2Z)',
     dxf: 'DXF', dwg: 'DWG', jww: 'JWW', jwc: 'JWC', dgn: 'DGN', dwf: 'DWF', dwfx: 'DWFx', w2d: 'W2D',

@@ -71,7 +71,8 @@ export const FileTypeConfig = {
     exts: ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
       'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
-      'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc'   // 【追加 0.606】JPEG 2000 (PDFium で描いて PNG にして出す)
+      'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【追加 0.606】JPEG 2000 (PDFium で描いて PNG にして出す)
+      'jxr', 'hdp', 'wdp'   // 【追加 0.736】JPEG XR (jxl とともに同梱の部品で復号する。43-jxl-jxr)
     ],
     icon: '🖼'
   },
@@ -498,6 +499,7 @@ export function extractSmartLabel(recordNode: ParentNode | null, actualFileName:
     const exts = ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',
       'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif', 'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【変更 0.606】
+      'jxr', 'hdp', 'wdp',   // 【追加 0.736】
       '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc', '.dgn', '.dwf', '.dwfx'
     ];
     if (exts.some(ext => lowerVal.endsWith(ext))) continue;

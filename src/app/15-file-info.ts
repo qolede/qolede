@@ -20,6 +20,7 @@ import { DataTree } from './24-data-tree';
 import { Exif } from './15-exif';
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】
+import { JxlJxr, sniffJxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
 import { GeoMap } from './26-geo-map';
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 export const FileInfo = {
@@ -286,6 +287,17 @@ export const FileInfo = {
       if (m) html += FileInfo.row('PDFバージョン（ヘッダー）', m[1]);
       html += await PdfMetadata.html(fileData);
       if (await Pdf3d.detect(file)) html += FileInfo.row('3D', Pdf3d.MESSAGE);   // 【追加 0.575】
+    } else if (sniffJxlJxr(u8) || JxlJxr.isName(fileData.name)) {   // 【追加 0.736】中身で見分ける (TIFF より先)
+      try {
+        const jh = await JxlJxr.readHead(file);
+        if (!jh) html += FileInfo.row('形式', '不明 (拡張子は ' + JxlJxr.label(null, fileData.name) + ' だが、中身の先頭の印が合わない)');
+        else {
+          html += FileInfo.row('形式', jh.detail);
+          html += FileInfo.row('画素数', jh.width + ' × ' + jh.height + ' px');
+        }
+      } catch (e) {
+        html += FileInfo.row('形式', JxlJxr.label(sniffJxlJxr(u8), fileData.name) + ' (' + (e && e.message ? e.message : String(e)) + ')');
+      }
     } else if (ext === 'tif' || ext === 'tiff') {
       const le = u8[0] === 0x49 && u8[1] === 0x49;
       html += FileInfo.row('形式', 'TIFF');
