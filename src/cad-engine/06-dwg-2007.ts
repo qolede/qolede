@@ -1,5 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { CadBlock, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -77,6 +78,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
    * dst[i * dataSize + j] = src[i + j * blockCount]
    */
   static decodeRs(src: Uint8Array, blocks: number, size: number) {
+    // 【追加 0.760】節の大きさの記録を信じて 2 GB 近くを確保・並べ替えしない
+    if (!(blocks >= 0 && size > 0 && blocks * size <= DWG_SECTION_BYTES)) throw new FormatError('DWG の節の大きさの記録が正しくありません');
     const dst = new Uint8Array(blocks * size);
     for (let i = 0; i < blocks; i++) {
       let b = i;
@@ -96,6 +99,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
    * Uses mutable int arrays for src/dst positions to simulate C pointer arithmetic.
    */
   static decompressR2007(src: Uint8Array, dstSize: number) {
+    if (!(dstSize >= 0) || dstSize > DWG_SECTION_BYTES || dstSize > src.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
     const dst = new Uint8Array(dstSize);
     let si = 0,
       di = 0;

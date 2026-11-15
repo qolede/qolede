@@ -66,6 +66,7 @@ export const W2D_NEST = 16;                          // 【追加 0.604】W2D �
 export const W2D_ASCII_DEPTH = 256;                  // 【追加 0.604】W2D の拡張 ASCII の括弧の入れ子の深さ
 export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
 export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
+export const DWG_SECTION_BYTES = 256 * MB;           // 【追加 0.760】DWG の 1 つの節・ページを展開した後の大きさ (記録を信じて 2 GB 近く確保しないため)
 export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形の中の件数 (ハッチの頂点・引出線の点など。0.580)
 
 // ---- TIFF ----

@@ -144,11 +144,20 @@ export const GeoMap = {
       }
     };
     // 【追加 0.691】表示の指定 (visibility): 地物か、その上のフォルダー・文書のどれかが 0 (false) なら描かない (OGC KML 2.2。0.680 のレビューの地図の可視性)
-    const hidden = (el: Element) => {
-      for (let e: Element | null = el; e; e = e.parentElement) {
-        const v = kidsByName(e, 'visibility')[0];
-        if (v && /^(0|false)$/i.test(textOf(v).trim())) return true;
+    // 【修正 0.760】visibility 要素を 1 回だけ集め、0 (false) を持つ要素を Set にする (各要素の最初の visibility だけ。0.755 までと同じ決まり)。
+    // 0.755 までは地物ごとに先祖の子を全部並べ直したので、Document 直下に N 件あると 2 乗の時間 (8000 件で 3〜6 秒) だった
+    const hiddenSet = new Set<Element>();
+    {
+      const seen = new Set<Element>();
+      for (const v of byLocal(doc, 'visibility')) {
+        const p = v.parentElement;
+        if (!p || seen.has(p)) continue;
+        seen.add(p);
+        if (/^(0|false)$/i.test(textOf(v).trim())) hiddenSet.add(p);
       }
+    }
+    const hidden = (el: Element) => {
+      for (let e: Element | null = el; e; e = e.parentElement) if (hiddenSet.has(e)) return true;
       return false;
     };
     // 【追加 0.691】描き方 (Style・styleUrl・StyleMap の normal) の PolyStyle の fill・outline と色。0.680 までは塗りなしの面も塗っていた (0.680 のレビューの KML ポリゴンの塗り)

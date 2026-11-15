@@ -1,5 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './00-model';
 // =================================================================================================
 export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
@@ -426,6 +427,9 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
    * @return the decompressed data
    */
   static decompress(comp: Uint8Array, decSize: number) {
+    // 【追加 0.760】展開後の大きさの記録を確かめる。0.755 までは記録のまま確保し、数十 KB の細工した DWG が 1 ページで 2 GB 近くを確保した。
+    // この方式の 1 バイトは長くても約 255 倍にしかならないので、圧縮データの 1024 倍 + 64 KB を超える記録は偽り
+    if (!(decSize >= 0) || decSize > DWG_SECTION_BYTES || decSize > comp.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');
     const out = new Uint8Array(decSize);
     let inPos = 0,
       outPos = 0;

@@ -31,7 +31,12 @@ export interface BoringModel {
 
 // 土質名と記号から、模様の種類を大づかみに決める
 export function soilKind(name: string, sym: string): string {
-  const n = name || '';
+  // 【修正 0.760】「礫混じり砂」「粘土質砂」「シルト質砂」のように修飾 (混じり・混り・まじり・質) が付くときは、最後の土質 (主たる土質) を見る。
+  // 0.755 までは礫・粘土・シルト・砂の順に「含まれるか」で決めたので、修飾の側の模様 (礫混じり砂が礫) になった。
+  const full = name || '';
+  const SOILWORD = /礫|粘土|粘性土|シルト|泥|砂|岩|ローム|火山灰|軽石|凝灰|腐植|泥炭|有機|埋土|盛土|埋め土|造成/;
+  const parts = full.split(/混じり|混り|まじり|質/).filter(p => SOILWORD.test(p));
+  const n = parts.length ? parts[parts.length - 1] : full;
   if (/埋土|盛土|埋め土|造成/.test(n)) return 'fill';
   if (/腐植|泥炭|有機/.test(n)) return 'org';
   if (/礫/.test(n) && !/礫岩/.test(n)) return 'gravel';

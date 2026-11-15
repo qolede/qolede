@@ -109,6 +109,7 @@ export function odfTimeFraction(s: string | null | undefined): number | null {
 }
 
 // ---- 表示形式 (number:*-style → Excel の書式記号) -----------------------------------------------
+const digits = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(30, Math.floor(v))) : 0);   // 【追加 0.760】桁数 (0〜30)
 const quoteLit = (s: string) => s ? '"' + s.replace(/"/g, '') + '"' : '';
 const FMT_COLORS: Record<string, string> = { '#FF0000': '[Red]', '#0000FF': '[Blue]', '#00FF00': '[Green]', '#000000': '[Black]', '#FFFFFF': '[White]', '#FFFF00': '[Yellow]', '#FF00FF': '[Magenta]', '#00FFFF': '[Cyan]' };
 /** 表示形式 1 つ (map を含まない) の書式記号。直せない要素があれば null */
@@ -132,8 +133,9 @@ function dataStyleCode(st: Element): string | null {
       }
       case 'fill-character': break;
       case 'number': {
-        const dec = num(oa(e, 'decimal-places'), 0);
-        const minDec = num(oa(e, 'min-decimal-places'), dec);
+        // 【修正 0.760】桁数は 0〜30 に切る (Excel の上限)。0.755 までは number:decimal-places="300000000" で 3 億文字の書式記号を作った
+        const dec = digits(num(oa(e, 'decimal-places'), 0));
+        const minDec = digits(num(oa(e, 'min-decimal-places'), dec));
         const minInt = num(oa(e, 'min-integer-digits'), 1);
         const group = oa(e, 'grouping') === 'true';
         let ip = '0'.repeat(Math.max(0, Math.min(minInt, 30))) || '#';
@@ -149,16 +151,16 @@ function dataStyleCode(st: Element): string | null {
         break;
       }
       case 'scientific-number': {
-        const dec = num(oa(e, 'decimal-places'), 2);
-        const exp = num(oa(e, 'min-exponent-digits'), 2);
+        const dec = digits(num(oa(e, 'decimal-places'), 2));
+        const exp = digits(num(oa(e, 'min-exponent-digits'), 2));
         out += '0' + (dec > 0 ? '.' + '0'.repeat(dec) : '') + 'E+' + '0'.repeat(Math.max(1, exp));
         break;
       }
       case 'fraction': {
         const mi = num(oa(e, 'min-integer-digits'), 0);
         const dv = oa(e, 'denominator-value');
-        const nd = Math.max(1, num(oa(e, 'min-numerator-digits'), 1));
-        const dd = Math.max(1, num(oa(e, 'min-denominator-digits'), 1));
+        const nd = Math.max(1, digits(num(oa(e, 'min-numerator-digits'), 1)));
+        const dd = Math.max(1, digits(num(oa(e, 'min-denominator-digits'), 1)));
         out += (mi > 0 ? '# ' : '') + '?'.repeat(nd) + '/' + (dv ? dv : '?'.repeat(dd));
         break;
       }
@@ -184,7 +186,7 @@ function dataStyleCode(st: Element): string | null {
       }
       case 'minutes': out += long ? 'mm' : 'm'; break;   // 時・秒と並ぶので分と読まれる
       case 'seconds': {
-        const dec = num(oa(e, 'decimal-places'), 0);
+        const dec = digits(num(oa(e, 'decimal-places'), 0));
         out += (long ? 'ss' : 's') + (dec > 0 ? '.' + '0'.repeat(dec) : '');
         break;
       }

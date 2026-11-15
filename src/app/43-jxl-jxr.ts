@@ -416,7 +416,16 @@ export const JxlJxr = {
     const remember = !o.maxSide;
     if (remember) {
       const hit = JxlJxr.cache.get(file);
-      if (hit) { JxlJxr.cache.delete(file); JxlJxr.cache.set(file, hit); return hit; }
+      if (hit) {
+        JxlJxr.cache.delete(file); JxlJxr.cache.set(file, hit);
+        // 【修正 0.760】覚えてある Promise の stale は、それを作った (前の) 呼び出しのもの。前の表示が取り消し済みで AbortError で終わっても、
+        // 今の呼び出しはまだ有効なら、作り直す。0.755 までは、大きい写真の復号中に別の写真へ移ってすぐ戻ると、戻った写真が出なかった
+        // (AbortError は表示側が黙って捨てるため、エラーも出なかった)
+        return hit.catch(e => {
+          if (e && e.name === 'AbortError' && !(o.stale && o.stale())) return JxlJxr.toBlob(file, o);
+          throw e;
+        });
+      }
     }
     const run = JxlJxr.tail.then(() => JxlJxr._toBlob(file, o.maxSide || 0, o.stale));
     JxlJxr.tail = run.catch(e => ignored('順番待ちの列は止めない (失敗は呼んだ側へ run で返る)', e));

@@ -1,6 +1,7 @@
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import type { HatchPatLine } from './00-model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './01-post-process';
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
 import { expandWidePolyline } from './13-wide-polyline';
 import type { WideVertex } from './13-wide-polyline';
 import { DwgHelpers } from './06-dwg';
@@ -394,8 +395,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       polyClosed = false,
       polyPS = false;
     let seenVp = false;
+    // 【追加 0.760】作る図形の合計の上限 (部分図の展開と同じ 200 万)。MINSERT・INSERT の配列 (1024 × 1024 で 105 万個) を並べた数 MB の細工した図面で、
+    // 数億個の図形を作ってメモリー切れになった。超えたら以降は読まず、警告で知らせる
+    let producedTotal = 0, producedWarned = false;
     const flush = () => {
       if (!currentType) return;
+      if (producedTotal > CAD_EXPAND_DOC_ENTITIES) {
+        if (!producedWarned) { producedWarned = true; ParseWarn.skip("DxfReader 図形の総数", new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした')); }
+        return;
+      }
       if (paperSpace && currentType === "VIEWPORT") {
         const vp = this.parseViewportCodes(currentCodes, seenVp);
         if (vp) paperViewports.push(vp);
@@ -405,6 +413,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (e) {
           // 【変更 0.580】1 つの図形から複数の図形が出ることがある (3DFACE・MLINE・MINSERT・IMAGE)
           const list = Array.isArray(e) ? e : [e];
+          producedTotal += list.length;
           for (const x of list) {
             if (paperSpace) paperEntities.push(x);
             else modelEntities.push(x);
@@ -726,7 +735,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       return verts.length >= 2 ? new CadPolyline(verts, false, p) : null;
     }
     if (type === "MLINE") {
-      const nl = this.getNum(codes, 73, 0), closed = (this.getNum(codes, 71, 0) & 2) !== 0;
+      // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。20 億と書いた MLINE で空の配列を 20 億個作ろうとした
+      const nl = Math.max(0, Math.min(64, Math.floor(this.getNum(codes, 73, 0) || 0))), closed = (this.getNum(codes, 71, 0) & 2) !== 0;
       const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
       for (let j = 0; j < nl; j++) lines.push([]);
       let vx = 0, vy = 0, mx = 0, my = 0, li = -1, first = true, x = 0;

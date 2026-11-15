@@ -374,11 +374,16 @@ export class DwgHelpers {
         let r: any = 0n,   // 【変更 0.294】BigInt と数を順に入れるので any
           mulB = 1n,
           b;
+        // 【修正 0.760】ハンドルは最大 64 ビットなので 10 バイトまで (7 ビット × 10)。0x80 が続く入力で BigInt の掛け算が 2 乗に重くなり
+        // (20 万バイトで約 9 秒)、データの外まで読み進んだ。超えたらこのチャンクは信用せず打ち切る
+        let nb = 0, bad = false;
         do {
           b = data[pos++];
+          if (++nb > 10 || pos > endPos + 1) { bad = true; break; }
           r += BigInt(b & 0x7F) * mulB;
           mulB *= 128n;
         } while (b & 0x80);
+        if (bad) break;
         lastHandle += r;
         r = 0;
         let mul = 1;

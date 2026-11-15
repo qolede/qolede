@@ -895,7 +895,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             types.add(typeName);
             if (typeName === "DRAUGHTING_CALLOUT") {
               const pe = P21Reader.findMatchingParen(body, parenStart);
-              if (pe >= 0) calloutRefs.push(...this.parseRefList(body.substring(parenStart + 1, pe)));
+              if (pe >= 0) for (const cr of this.parseRefList(body.substring(parenStart + 1, pe))) calloutRefs.push(cr);   // 【修正 0.760】push(...) は約 10 万個で RangeError
             }
             const pe = P21Reader.findMatchingParen(body, parenStart);
             scanPos = pe >= 0 ? pe + 1 : body.length;

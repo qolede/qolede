@@ -200,7 +200,8 @@ const FULL = '０１２３４５６７８９';
 export function odfNumber(n: number, fmt: string): string {
   if (!fmt) return '';
   const alpha = (up: boolean) => { let s = '', x = n; while (x > 0) { const m = (x - 1) % 26; s = String.fromCharCode((up ? 65 : 97) + m) + s; x = Math.floor((x - 1) / 26); } return s; };
-  const roman = () => { let s = '', x = n; for (const [v, r] of ROMAN) while (x >= v) { s += r; x -= v; } return s; };
+  // 【修正 0.760】1〜3999 の外は算用数字。start-value が巨大 (9e18 以上は x -= 1000 が値を変えず無限ループ) な細工で固まった
+  const roman = () => { if (!(n >= 1 && n <= 3999)) return String(n); let s = '', x = n; for (const [v, r] of ROMAN) while (x >= v) { s += r; x -= v; } return s; };
   switch (fmt) {
     case 'a': return alpha(false);
     case 'A': return alpha(true);
@@ -260,6 +261,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   const notes: string[] = [];
   const txbx: string[] = [];
   let paraCount = 0, chars = 0, rows = 0, images = 0, tables = 0;
+  let cellWork = 0;   // 【追加 0.760】表のセルの中で作った段落の延べ数 (繰り返しも数える。上限は ODT_BLOCKS)
   // 段落のスタイル → 文字の書式・段落の書式 (覚えておく)
   const paraCache = new Map<string, { R: DocChp; P: DocPap; master: string | null; list: string | null }>();
   const paraStyle = (name: string | null) => {
@@ -505,7 +507,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     // 縦の結合で覆われるところ: 列 → 残りの行数と、結合の左端の列か (左端でなければ横の結合の続きでもある)
     const vCover = new Map<number, { left: number; head: boolean }>();
     for (const row of rowEls) {
-      if (blocks.length > ODT_BLOCKS) return;
+      if (blocks.length > ODT_BLOCKS || cellWork > ODT_BLOCKS) return;   // 【変更 0.760】セルの中の段落の延べ数も見る
       const rp = propsOf(st, 'table-row', oa(row, 'style-name'));
       const rowH = lenTw(rp.row['row-height']) || lenTw(rp.row['min-row-height']) || 0;
       const cells: DocTapCell[] = [];
@@ -516,7 +518,10 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         const k = ln(ce);
         if (k !== 'table-cell' && k !== 'covered-table-cell') continue;
         const rep = Math.max(1, Math.min(1024, num(oa(ce, 'number-columns-repeated'), 1)));
-        for (let r = 0; r < rep && col < 1024; r++) {
+        // 【追加 0.760】繰り返しのセルの中身は 1 回だけ作って使い回す。0.755 までは繰り返しのたびに作り直し、段落は blocks に入れてすぐ取り除くので
+        // blocks.length の上限をすり抜け、「行 ×100・セル ×1024」の繰り返しで数 KB の文書が数百万〜数千万段落を作った
+        let repCps: DocPara[] | null = null;
+        for (let r = 0; r < rep && col < 1024 && cellWork <= ODT_BLOCKS; r++) {
           const w = widths[col] || widths[widths.length - 1] || 1440;
           if (k === 'covered-table-cell') {
             const vc = vCover.get(col);
@@ -549,6 +554,13 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           // セルの中身 (段落・リスト。入れ子の表は段落に並べ直す)
           const cps: DocPara[] = [];
           const save = blocks.length;
+          if (repCps) {
+            for (const p of repCps) cps.push(p);
+            cellWork += cps.length + 1;
+            paras.push(cps);
+            col++;
+            continue;
+          }
           for (const c of okids(ce)) {
             if (ln(c) === 'table') {
               await table(c, depth + 1);
@@ -565,6 +577,8 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
             for (const b of blocks.splice(before)) if (b.para) { cps.push(b.para); paraCount--; }
           }
           paras.push(cps);
+          if (rep > 1) repCps = cps;
+          cellWork += cps.length + 1;
           col++;
         }
       }

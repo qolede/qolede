@@ -40,6 +40,13 @@ type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token:
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    // 【移動 0.760】failHeld を先頭へ (0.697 は JPEG 2000・SVGZ だけで使っていた)。JPEG XL・XR の失敗でも、残していた前の写真と「読み込み中」の札を片付けてから理由を出す
+    const failHeld = (msg: string) => {
+      ImageHold.endHold();
+      viewImageEl.removeAttribute('src');
+      viewImageEl.style.display = 'none';
+      showUnsupported(msg);
+    };
     // 【追加 0.736】JPEG XL・JPEG XR は中身の先頭で見分け、同梱の部品で復号して出す (43-jxl-jxr)。
     // TIFF より先に見る (JPEG XR の先頭 49 49 BC 01 は TIFF に似ていて、拡張子が .tif のこともある)。
     // 拡張子が .jxl・.jxr などで中身が違うものは、理由を出して止める
@@ -52,7 +59,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (!jx) throw new FormatError('中身が ' + what + ' ではありません (先頭の印が合いません)。');
         img = await JxlJxr.toBlob(fileOf(fileData), { stale: () => isPreviewStale(token) });
       } catch (e: any) {
-        if (!isPreviewStale(token) && !(e && e.name === 'AbortError')) showUnsupported('この ' + what + ' ファイルを表示できません。' + (e && e.message ? e.message : ''));
+        if (!isPreviewStale(token) && !(e && e.name === 'AbortError')) failHeld('この ' + what + ' ファイルを表示できません。' + (e && e.message ? e.message : ''));
         return;
       }
       if (isPreviewStale(token)) return;
@@ -80,12 +87,6 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.697】変換に失敗したら、残していた前の写真と「読み込み中」の札を片付けてから理由を出す。0.680 までは残したままで、
       // 読み込み中に見え続け、写真の印刷も残している間として止まった (0.653 のレビューの X37。SVGZ も同じ形なので合わせた)。
       // 古い要求の失敗は isPreviewStale で先に除くので、新しい要求の表示は片付けない
-      const failHeld = (msg: string) => {
-        ImageHold.endHold();
-        viewImageEl.removeAttribute('src');
-        viewImageEl.style.display = 'none';
-        showUnsupported(msg);
-      };
       if (Jpx.isName(fileData.name)) {
         let png;
         try { png = await Jpx.toPng(fileOf(fileData), { stale: () => isPreviewStale(token) }); }
@@ -324,6 +325,8 @@ export const TiffPane = {
     if (!w.ccitt && px > TIFF_PIXELS && px > limit) {
       let gb = 0;
       try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
+      // 【修正 0.760】残していた前の写真と「読み込み中」の札も片付ける (0.759 までは残ったままだった)
+      ImageHold.endHold(); viewImageEl.removeAttribute('src'); viewImageEl.style.display = 'none';
       showUnsupported('TIFF画像を表示できませんでした。画像が大きすぎます (' + w.width + '×' + w.height + '、約 ' + (px / 1e8).toFixed(2) +
         ' 億画素)。この PC のメモリー' + (gb > 0 ? ' (約 ' + gb + ' GB)' : '') + 'で開けるカラーの画像は、約 ' + (limit / 1e8).toFixed(2) +
         ' 億画素までです。メモリーの多い PC で開くか、元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。');

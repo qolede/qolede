@@ -49,6 +49,7 @@ export class BaseDwgParser {
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
+  _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
   declare _pend: DwgPending | null;
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
@@ -686,6 +687,10 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   _readAttribs(hr: DwgBitReader, selfH: bigint, owned: number, out: CadEntity[]) {
+    // 【修正 0.760】属性が属性を持つことはない。INSERT の所有ハンドルに自分や互いを指す INSERT を並べた細工で、読み取りが 2 のべきで増え
+    // (呼び出し 300 万回・14 秒)、Worker が 30 秒で打ち切られた。属性を読んでいる最中の INSERT は、自分の属性を読まない
+    if (this._attribDepth >= 1) return;
+    this._attribDepth++;
     try {
       const list = this._ownedHandles(hr, selfH, owned);
       if (list) {
@@ -695,6 +700,7 @@ export class BaseDwgParser {
         this.walkChain(first, last, h => BaseDwgParser.collectEntity(out, this.parseEntity(h)));
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.attrib", e); }
+    finally { this._attribDepth--; }
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】ポリラインの頂点を読む。R2004 以降は Owned Object Count の数のハンドル、R13〜R2000 は最初・最後と次の参照

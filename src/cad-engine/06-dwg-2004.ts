@@ -1,5 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
 import { CadBlock, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -300,7 +301,11 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         const oHdrs = [];
         for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(br.readHandle(), h));
         const ents: CadEntity[] = [];
+        // 【追加 0.760】同じハンドルを何度も並べた細工 (所有ハンドル列) で、同じ図形を読み直して図形が際限なく増えた。ブロックは同じ図形を 2 度持たない
+        const seenEh = new Set<bigint>();
         for (const eh of oHdrs) {
+          if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
+          seenEh.add(eh);
           BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
         }
         // 【変更 0.133】同名の *Paper_Space が複数あるので、入れる直前に
@@ -368,7 +373,10 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       br.readHandle();
       const oHdrs = [];
       for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(br.readHandle(), msH));
+      const seenEh = new Set<bigint>();   // 【追加 0.760】同じハンドルの読み直しを除く
       for (const eh of oHdrs) {
+        if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
+        seenEh.add(eh);
         BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
       }
     } catch (e) { ParseWarn.skip("Dwg2004Parser.parseModelSpaceEntities", e); }

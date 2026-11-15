@@ -332,7 +332,8 @@ export function parseXpsData(d: string): Fig[] {
     const ox = rel ? x : 0, oy = rel ? y : 0;
     const C = cmd.toUpperCase();
     if (C === 'F') { i++; continue; }
-    if (C === 'Z') { if (cur) { (cur as Fig).closed = true; x = sx; y = sy; cur = null; } lastCurve = false; continue; }
+    // 【修正 0.760】Z の後ろに数字が続く壊れた Data (「Z 5」) で、トークンを進めず cmd も変えないため無限ループになった。cmd を空にして、次の数字は「知らない命令」として Path ごとに飛ばす
+    if (C === 'Z') { if (cur) { (cur as Fig).closed = true; x = sx; y = sy; cur = null; } lastCurve = false; cmd = ''; continue; }
     if (!isNum()) throw new FormatError('XPS の Path の Data が読めない: ' + cmd);
     if (C === 'M') { x = ox + num(); y = oy + num(); sx = x; sy = y; begin(); cmd = rel ? 'l' : 'L'; lastCurve = false; continue; }
     if (C === 'L') { x = ox + num(); y = oy + num(); fig().pts.push(x, y); lastCurve = false; continue; }

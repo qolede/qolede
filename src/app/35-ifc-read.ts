@@ -92,7 +92,9 @@ export class IfcScanner {
     if (type === 'IFCPRODUCTDEFINITIONSHAPE') this.shapes.add(id);
     if (DROP.has(type) || type === 'COMPLEX') return;
     if (this.ents.size >= IFC_ENTITIES) { this.over = true; return; }
-    this.ents.set(id, { type, raw: s.slice(par + 1, s.lastIndexOf(')')) });
+    // 【修正 0.760】残す行は元の断片から切り離す。V8 の切り出した文字列は元の断片への参照を持つので、残した行が 1 つでもあると断片ぜんぶが
+    // 解放されず、数百 MB の IFC で JS のヒープがファイル全体ぶんになった (200 KB の断片 3000 個から各 1 行残すだけで 610 MB)
+    this.ents.set(id, { type: detach(type), raw: detach(s.slice(par + 1, s.lastIndexOf(')'))) });
   }
   private headStmt(s: string) {
     const m = /^(FILE_DESCRIPTION|FILE_NAME|FILE_SCHEMA)\s*\(/i.exec(s);
@@ -105,6 +107,9 @@ export class IfcScanner {
   }
 }
 
+// 【追加 0.760】切り出した文字列を元の文字列から切り離す (連結してから切ると、連結した新しい文字列の写しになる)
+const detach = (x: string) => (x + ' ').slice(0, -1);
+const IFC_PROP_ROWS = 5000;   // 【追加 0.760】1 回の表示で作るプロパティの行数の上限
 /** 文の引数 (括弧の中) を値の並びにする */
 export function parseIfcArgs(raw: string): IfcVal[] {
   let i = 0;
@@ -117,7 +122,15 @@ export function parseIfcArgs(raw: string): IfcVal[] {
       i = q < 0 ? n : q + 2;
     }
   };
+  // 【修正 0.760】括弧の入れ子は 64 段まで。超えたら読むのをやめる (以降は空)。0.755 までは「(((((…」を数万段入れるとスタックが溢れ、
+  // IFCREL… の行は IFC 全体が読めず、ほかの種類は表示のところで例外になった
+  let depth = 0;
   const list = (end: string): IfcVal[] => {
+    if (depth >= 64) { i = n; return []; }
+    depth++;
+    try { return list0(end); } finally { depth--; }
+  };
+  const list0 = (end: string): IfcVal[] => {
     const out: IfcVal[] = [];
     for (;;) {
       ws();
@@ -384,6 +397,10 @@ export class IfcModel {
     }
   }
   private propertyRows(id: number, rows: IfcRow[], d: number) {
+    // 【修正 0.760】1 回の表示で作る行数の上限 (5000)。複合プロパティが自分や互いを指すと、深さ 8 の止めがあっても各段の子の数ぶん掛け算で、
+    // 6 個並べて 200 万行・10 個並べれば 1 億行になった
+    if (rows.length > IFC_PROP_ROWS) return;
+    if (rows.length === IFC_PROP_ROWS) { rows.push({ name: '(件数が多いので、ここから先は省きました)', value: '' }); return; }
     const ty = this.type(id), a = this.args(id);
     const nm = '　'.repeat(d) + valueText(a[0]);
     const note = valueText(a[1]);

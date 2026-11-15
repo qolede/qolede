@@ -5,6 +5,7 @@
 //   ・セルの部品・複合の部品は、見出しの後ろに設計座標 (展開済み) で並ぶ。だから見出しは読み飛ばし、部品を普通の図形として描く。
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
 import { FormatError } from '../common/errors';
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
 import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './00-model';
 
 /** レコード 1 件。bytes は 4 バイトの見出しを含む */
@@ -213,7 +214,8 @@ export class DgnV7Reader {
         if (r.type === SC_DEF) { i = defs.endIndex.get(i) ?? i; continue; }
         if (r.type === COMPLEX_SHAPE) { this.fillComplexShape(records, i, null); continue; }
         if (r.type === BS_CURVE) { i = this.bsplineCurve(records, i, null); continue; }
-        if (r.type === SC_INST) { this.sharedCellInstance(r, defs.map); continue; }
+        // 【追加 0.760】共有セルの配置を数えきれないほど並べた細工で、図形が際限なく増えた (DGN V8 は CAD_EXPAND_DOC_ENTITIES で止めている)。V7 も同じ上限にする
+        if (r.type === SC_INST) { if (this.out.length <= CAD_EXPAND_DOC_ENTITIES) this.sharedCellInstance(r, defs.map); continue; }
         if (r.type === DIMENSION) { unsupportedDim++; continue; }
         this.element(r, null);
       } catch (e) { ParseWarn.skip('DGN 型 ' + r.type + ' (' + r.off + ')', e); }

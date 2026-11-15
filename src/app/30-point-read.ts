@@ -118,6 +118,21 @@ class Sampler implements Sink {
     }
     if (this.cls) { this.cls[at] = c; this.hasCls = true; }
   }
+  // 【追加 0.760】LAS 系のヘッダーの範囲 (間引く前の全体) を採る。ただし、有限で min <= max で、読んだ点の範囲を含むときだけ。
+  // 範囲を 0 のまま書き出す道具の LAS では、0.755 までは原点・範囲が 0 になり、視点が (0, 0, 0)・半径 1e-6 で、数万 m 先の点が
+  // 画面に出なかった (理由も出ない)。外れていれば読んだ点の範囲を使う。
+  useHeaderRange(dv: DataView) {
+    const hmax = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
+    const hmin = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+    for (let k = 0; k < 3; k++) {
+      if (!(fin(hmin[k]) && fin(hmax[k]) && hmin[k] <= hmax[k])) return;
+      if (fin(this.min[k]) && fin(this.max[k])) {
+        const tol = 1e-6 * Math.max(1, Math.abs(hmin[k]), Math.abs(hmax[k])) + 1e-3;
+        if (hmin[k] > this.min[k] + tol || hmax[k] < this.max[k] - tol) return;
+      }
+    }
+    this.min = [hmin[0], hmin[1], hmin[2]]; this.max = [hmax[0], hmax[1], hmax[2]];
+  }
   // 色が 16 ビット (最大が 255 を超える) なら 8 ビットにする。強度は 0〜1 にそろえる。原点は範囲の中心へ寄せる
   finish(total: number, format: string, notes: string[]): PointSet | null {
     const n = this.n;
@@ -259,11 +274,9 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   });
   if (!whole) return null;
   // 範囲はヘッダーの値 (間引く前の全体) を使う
-  sp.min = [h.off[0], h.off[1], h.off[2]]; sp.max = [h.off[0], h.off[1], h.off[2]];
   {
     const dv = new DataView(head);
-    sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
-    sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+    sp.useHeaderRange(dv);
   }
   const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes);
   if (ps) ps.cs = lasCs(head, h.vlrs);
@@ -352,8 +365,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
       await o.yield();
     }
   } finally { lp._free(dest); }
-  sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
-  sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+  sp.useHeaderRange(dv);
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString() + ' 点のうち ' + sum.toLocaleString() + ' 点)'] : [];
   const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes);
   if (ps) ps.cs = lasCs(head, h.vlrs);
@@ -404,8 +416,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
       }
     }
     const dv = new DataView(head);
-    sp.max = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
-    sp.min = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
+    sp.useHeaderRange(dv);
     const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
     if (ps) ps.cs = lasCs(head, h.vlrs);
     return ps;
@@ -433,7 +444,10 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const ext = (name.split('.').pop() || '').toLowerCase();
   const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
   const dec0 = new TextDecoder('utf-8').decode(sizeHead);
-  const lines0 = dec0.split(/\r?\n/).slice(0, 200).filter(l => l.trim() !== '');
+  // 【修正 0.760】CR だけで改行した文字 (古い測量機・ロガーの出力) は、CR を改行として読む。0.759 までは全体が 1 行とみなされ、
+  // .xyz は 1 点だけ描いて何も知らせず、見出しのある CSV は「x y z の数の列が見つかりません」になった
+  const crOnly = dec0.includes('\r') && !dec0.includes('\n');
+  const lines0 = dec0.split(/\r\n|\n|\r/).slice(0, 200).filter(l => l.trim() !== '');
   if (!lines0.length) throw new FormatError('中身がありません');
   // 1 行の長さの平均から、行の数を見積もる
   const avgLen = Math.max(8, lines0.slice(1, 150).reduce((a, l) => a + l.length + 1, 0) / Math.max(1, lines0.slice(1, 150).length));
@@ -490,7 +504,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const rest = await streamText(file, o, {
     onText: text => {
       let a = 0, nl: number;
-      while ((nl = text.indexOf('\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
+      while ((nl = text.indexOf(crOnly ? '\r' : '\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
       return a;
     },
     info: () => lineNo.toLocaleString() + ' 点',
