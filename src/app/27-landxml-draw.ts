@@ -189,12 +189,25 @@ const Read = {
     }
     return out;
   },
+  // 平面線形に CoordGeom が無く、交点 (AlignPIs の PI) だけで書かれた線形 (LandXML 1.1 の SDMS など) は、交点を結んだ折れ線にする
+  piPlan(al: Element): P2[] {
+    const out: P2[] = [];
+    for (const api of all(al, 'AlignPI')) {
+      const p = pEN(kid(api, 'PI'));
+      if (p) out.push(p);
+    }
+    return out;
+  },
   model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];
     const aligns: Align[] = [];
     for (const al of all(doc, 'Alignment')) {
       const cg = kid(al, 'CoordGeom');
-      const plan = cg ? Read.coordGeom(cg) : [];
+      let plan = cg ? Read.coordGeom(cg) : [];
+      if (plan.length < 2) {
+        const pi = Read.piPlan(al);
+        if (pi.length >= 2) { plan = pi; notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は曲線の座標が無いので、交点 (PI) を結んだ折れ線で描いています'); }
+      }
       const cum: number[] = [0];
       for (let i = 1; i < plan.length; i++) cum.push(cum[i - 1] + Math.hypot(plan[i][0] - plan[i - 1][0], plan[i][1] - plan[i - 1][1]));
       let total = cum.length ? cum[cum.length - 1] : 0;
@@ -405,6 +418,7 @@ class Stage {
   apply() {
     const w = this.W / this.k, h = this.H / this.k;
     this.svg.setAttribute('viewBox', [this.cx - w / 2, this.cy - h / 2, w, h].join(' '));
+    this.svg.style.setProperty('--ld-px', String(1 / this.k));   // 1 画素の長さ (世界の単位)。文字の縁取り (.ld-lab) の太さに使う
     for (const f of this.scaled) f(this.k);
     if (this.axesFn) { this.axes.textContent = ''; this.axesFn(this); }
     if (this.onApply) this.onApply();
@@ -569,7 +583,8 @@ const Thumb = {
     const aligns: ThumbAlign[] = [];
     for (const al of all(doc, 'Alignment')) {
       const cg = kid(al, 'CoordGeom');
-      const pts = cg ? Read.coordGeom(cg) : [];
+      let pts = cg ? Read.coordGeom(cg) : [];
+      if (pts.length < 2) pts = Read.piPlan(al);   // 交点だけの線形は、交点を結んだ折れ線
       if (pts.length < 2) continue;
       const cum: number[] = [0];
       for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));

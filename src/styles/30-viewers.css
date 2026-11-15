@@ -262,7 +262,7 @@
       #view-md .ld-cl { stroke: var(--ld-grid); stroke-width: 1.2; stroke-dasharray: 2 4; }
       #view-md .ld-grid { stroke: var(--ld-grid); stroke-width: 1; }
       #view-md .ld-scale { stroke: var(--ld-lab); stroke-width: 3; }
-      #view-md .ld-lab { fill: var(--ld-lab); font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--view-panel); stroke-width: 3px; stroke-linejoin: round; }
+      #view-md .ld-lab { fill: var(--ld-lab); font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--view-panel); stroke-width: calc(3 * var(--ld-px, 1)); stroke-linejoin: round; }   /* 縁は画面で 3 画素 (Stage.apply が --ld-px に 1 画素の長さを入れる。0.755 までは世界の長さで 3 だったため、拡大すると縁が巨大になり、文字や線を隠した) */
       #view-md .ld-axes { pointer-events: none; }
       #view-md .ld-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; border-top: 1px solid rgba(128, 128, 128, 0.35); font-size: 12px; }
       #view-md .ld-legend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }

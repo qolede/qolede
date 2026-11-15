@@ -136,3 +136,25 @@ describe('LandXML の図: 3D と地図の重ね描き (0.484)', () => {
     expect(showTab('', 'd3')).toContain('3D を描けません');
   });
 });
+
+describe('LandXML の図: 実データの確かめからの直し (0.755)', () => {
+  test('CoordGeom が無く、交点 (AlignPI) だけの線形は、交点を結んだ折れ線にして知らせる', () => {
+    const m = read('<Alignments><Alignment name="SR658  " length="300" staStart="1000"><AlignPIs>' +
+      '<AlignPI><PI code="1" name="2">1000 2000</PI><Station>1000</Station></AlignPI>' +
+      '<AlignPI><PI code="1" name="4">1100 2100</PI><InSpiral><Spiral length="10"><Start/><PI/><End/></Spiral></InSpiral></AlignPI>' +
+      '<AlignPI><PI code="1" name="6">1100 2300</PI></AlignPI></AlignPIs></Alignment></Alignments>');
+    expect(m.aligns[0].plan).toEqual([[2000, 1000], [2100, 1100], [2300, 1100]]);   // 入れ子の空の PI (座標なし) は飛ばす
+    expect(m.notes.join()).toContain('交点 (PI) を結んだ折れ線');
+    expect(LandXmlDraw.avail(m).plan).toBe(true);
+  });
+  test('Stage は 1 画素の長さを --ld-px に入れる (文字の縁取りが拡大しても太くならない)', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    LandXmlDraw.show(host, '<LandXML><Alignments><Alignment name="x"><CoordGeom><Line><Start>0 0</Start><End>0 100</End></Line></CoordGeom></Alignment></Alignments></LandXML>');
+    const svg = host.querySelector('.ld-svg') as SVGElement | null;
+    expect(svg).not.toBeNull();
+    expect(Number(svg ? svg.style.getPropertyValue('--ld-px') : 'x')).toBeGreaterThan(0);
+    LandXmlDraw.dispose();
+    host.remove();
+  });
+});
