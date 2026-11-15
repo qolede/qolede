@@ -111,6 +111,7 @@ export const SVG_LAYERS_BYTES = 256 * MB;            // レイヤの表示で読
 export const SVG_LINKED_IMAGE_BYTES = 64 * MB;       // SVG が指す画像 1 つの大きさ
 export const SVG_LINKED_TOTAL_BYTES = 256 * MB;      // SVG が指す画像の合計
 export const PHOTO_AUTH_BYTES = 200 * MB;            // 信憑性確認で読む写真の大きさ
+export const FILE_ORDER_EXIF_HEAD_BYTES = 128 * 1024;  // ファイルの順序 (日付順) で撮影時刻を探す JPEG の先頭の大きさ (APP1 は 64 KB まで。0.768)
 export const PRINT_IMAGE_SIDE_PX = 16384;            // 印刷用に作る画像の 1 辺
 export const PRINT_IMAGE_PIXELS = 24e6;              // 印刷用に作る画像の画素数
 export const JPX_PIXELS = 120e6;                     // JPEG 2000 を復号する画素数 (これより大きいものは断る。0.606)

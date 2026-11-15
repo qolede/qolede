@@ -5,6 +5,7 @@ import { groupSpecForFolder } from './11-file-types-records';
 import { treeRefMark } from './12-navigation-refs';
 import { TreeView, initTrees } from './13-tree-view';
 import { updateNavState } from './18-nav-status';
+import { FileOrder } from './47-file-order';   // 【追加 0.768】ファイルの順序
 import type { FileRec } from './02-file-rec';
 import type { GroupSpec } from './11-file-types-records';
 import type { TreeDataNode } from './13-tree-view';
@@ -337,7 +338,11 @@ export const TreeMode = {
     if (!TreeMode.trees) return;
     if (mode === 'group' && !TreeMode.hasGroups) mode = 'folder';
     TreeMode.current = mode;
-    TreeMode._indexChildren(TreeMode.trees[mode]);
+    // 【変更 0.768】表示するのは、元の木 (TreeMode.trees。並べ替えない) から、ファイルの順序 (FileOrder) で直下のファイルを並べた表示の木。
+    // 分類の木は未ソートのフォルダの木から作ってあるので、分類の「読み込み順」がフォルダ側の並べ替えに引きずられない
+    const view = FileOrder.view(mode, TreeMode.trees[mode]);
+    FileOrder.treeMode = mode;
+    TreeMode._indexChildren(view);
     if (!silent) { try { localStorage.setItem(TreeMode.KEY, mode); } catch (e) {} }
     // 現在の選択を覚えておき、切り替え後も同じファイルを選び直す。
     //
@@ -354,7 +359,7 @@ export const TreeMode = {
     //   ・↑(一階層上へ) やステータスバーの件数も噛み合わない
     // という状態になっていた。実在する祖先まで寄せて選び直す。
     const keep = TreeView.selectedId;
-    initTrees(TreeMode.trees[mode]);
+    initTrees(view);
     const target = TreeMode._nearestExisting(keep);
     if (target) {
       const idx = AppState.fileIdMap.get(target) ?? -1;
@@ -365,6 +370,47 @@ export const TreeMode = {
     TreeMode._syncButtons();
     if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'selected' });
     updateNavState();  // 0.230: 同じファイルを維持した分類切替でも送り表示を更新
+    FileOrder.syncUi();   // 【追加 0.768】分類表示の説明の文
+  },
+  // 【追加 0.768】ファイルの順序を変えたときに、いまの表示モードの木を組み直す (左ツリーソート_実装仕様書 5.3・6)。
+  // 変えるのは表示の木の兄弟のファイルの順と、その木から作る索引 (childIds・parentIds・leafCounts・TreeView.nodes・idIndex) だけ。
+  // 選択の id・開いているフォルダ・検索語・プレビューは変えない。行の DOM だけを並べ替えるのではなく木から作り直す (仮想スクロールのため)。
+  // 選んでいる行は、切り替える前と同じ画面の高さに来るようにスクロールする (スクロールの数値だけを保つと別のファイルが見えるため)。
+  reorder() {
+    if (!TreeMode.trees) return;
+    const mode = TreeMode.current;
+    const view = FileOrder.view(mode, TreeMode.trees[mode]);
+    const el = TreeView.rootEl;
+    const collapsed = new Map<string, boolean>();
+    for (const n of TreeView.nodes) if (n.hasKids) collapsed.set(n.id, n.collapsed);
+    const keep = TreeView.selectedId;
+    const scrollTop = el ? el.scrollTop : 0;
+    let selOff: number | null = null;
+    if (keep != null && el) {
+      const vi = TreeView.visible.indexOf(TreeView.idIndex.get(keep) ?? -1);
+      if (vi >= 0) { const off = vi * TreeView.rowH - scrollTop; if (off >= 0 && off < el.clientHeight) selOff = off; }
+    }
+    const active = document.activeElement as HTMLElement | null;
+    TreeMode._indexChildren(view);
+    TreeView.build(view);
+    for (const n of TreeView.nodes) { const c = collapsed.get(n.id); if (c !== undefined && n.hasKids) n.collapsed = c; }
+    TreeView.rebuild();
+    if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'keep' });
+    const target = TreeMode._nearestExisting(keep);
+    if (target) TreeView.selectedId = target;
+    if (el) {
+      const vi = target ? TreeView.visible.indexOf(TreeView.idIndex.get(target) ?? -1) : -1;
+      el.scrollTop = (vi >= 0 && selOff !== null) ? Math.max(0, vi * TreeView.rowH - selOff) : scrollTop;
+    }
+    if (target) TreeView.select(target, true);   // 見えていなければ見える所まで
+    TreeView.renderWindow(true);
+    TreeView._paintSelection();
+    if (active && active !== document.activeElement && active.isConnected) active.focus({ preventScroll: true });   // 選択欄にフォーカスを残す
+    updateNavState();
+    // 右側の一覧 (フォルダ・分類を開いているとき) を新しい順で出し直す。ファイルを開いているときは中身を変えない
+    const cur = AppState.files[AppState.currentIndex];
+    if (cur && cur.type === 'folder') void showPreview(AppState.currentIndex, { force: true });
+    FileOrder.syncUi();
   },
   // 表示中のツリーに実在する、いちばん近い祖先の id を返す。
   // グループ id (…::g::…) は末尾の区切りから、実パスは末尾の '/' から
@@ -401,4 +447,4 @@ export const TreeMode = {
   },
   toggle() { TreeMode.apply(TreeMode.current === 'group' ? 'folder' : 'group'); }
 };
-
+FileOrder.onChange = () => TreeMode.reorder();   // 【追加 0.768】

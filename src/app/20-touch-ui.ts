@@ -14,6 +14,7 @@ import { LayerPanel, currentViewKind } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
 import { ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status';
 import { StatusBar } from './18-status-bar';
+import { FileOrder } from './47-file-order';   // 【追加 0.768】
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -237,7 +238,8 @@ const TouchUI_ = {
     entry.id = 'tb-search-entry'; entry.textContent = '名前で検索'; entry.title = 'ツリーを開いて名前で検索 ( / )';
     const entryGroup = document.createElement('div'); entryGroup.className = 'tb-group';
     searchGroup.before(entryGroup); entryGroup.appendChild(entry);
-    controls.append(modeGroup, searchGroup);
+    // 【変更 0.768】「分類／フォルダ」のすぐ下、検索欄の上に「ファイルの順序」の選択欄を置く
+    controls.append(modeGroup, FileOrder.buildUi(), searchGroup);
     controls.addEventListener('keydown', e => {
       if ((e.target as HTMLElement).tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.stopPropagation();
     });

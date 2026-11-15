@@ -406,7 +406,7 @@ const TreeView_ = {
     const sid = TreeView.selectedId;
     const selected = sid ? TreeView.idIndex.get(sid) : undefined;
     if (scroll === 'selected' && sid && selected !== undefined && TreeView.visible.includes(selected)) TreeView.select(sid, true);
-    else { if (TreeView.rootEl) TreeView.rootEl.scrollTop = 0; TreeView.renderWindow(true); }
+    else if (scroll !== 'keep') { if (TreeView.rootEl) TreeView.rootEl.scrollTop = 0; TreeView.renderWindow(true); }   // 【変更 0.768】'keep' は位置を呼び出し側が決める (TreeMode.reorder)
     updateNavState();  // 0.230: 絞り込み後の送り範囲と件数を更新
     return hits;
   }

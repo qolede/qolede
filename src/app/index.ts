@@ -55,6 +55,8 @@ export * from './41-ifc-gl';   // 【追加 0.590】IFC の形状の 3D
 export * from './42-jpx';   // 【追加 0.606】JPEG 2000
 export * from './43-jxl-jxr';   // 【追加 0.736】JPEG XL・JPEG XR
 export * from './45-step-read';   // 【追加 0.756】STEP・IGES・BREP の読み取り (Worker の occt-import-js)
+export * from './47-tree-sort';   // 【追加 0.768】左ツリーのファイルの並べ替え
+export * from './47-file-order';   // 【追加 0.768】ファイルの順序の選択欄と状態
 export * from './46-step-view';   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
 export * from './37-soil-table';   // 【追加 0.543】土質試験の表
 export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)

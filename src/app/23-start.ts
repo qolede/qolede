@@ -26,6 +26,8 @@ import { TouchUI } from './20-touch-ui';
 import { PrintUI, SvgPrintContext } from './21-print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiring';
 import { XmlInTree } from './24-data-tree';
+import { PhotoAuth } from './14-photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
+import { FileOrder } from './47-file-order';   // 【追加 0.768】
 // =================================================================================================
 // 【追加 0.298】起動時に動かす文 (init の呼び出し・イベントの登録・window への公開)。
 // 0.297 までは各ファイルの中に宣言と混ざって書かれていた。順番はそのままで、ここに集めた (tools/hoist-statements.mjs)。
@@ -368,6 +370,12 @@ if (new URLSearchParams(location.search).has('test')) {
 // ---- 12-navigation-refs.js から ------------------------------------------------------------------------
 NavScope.init();
 NavHold.init();   // 【追加 0.464】
+// 【追加 0.768】ファイルの順序の日付順で、写真の同じ撮影年月日の中を並べる撮影時刻。信憑性確認と同じ読み取り専用の経路 (scanJpeg・exifRaw) で読む
+FileOrder.exifReader = (u8: Uint8Array) => {
+  const j = PhotoAuth.scanJpeg(u8);
+  const r = j ? PhotoAuth.exifRaw(j.app1) : null;
+  return r && r.dto ? new TextDecoder('latin1').decode(r.dto).replace(/ +$/, '') : null;
+};
 // -------------------------------------------------------------------------------------------------
 window.jumpToFileName = function(fileName) {
   // 【修正 0.148】参考図ファイル名はフォルダ付きで書かれていることが

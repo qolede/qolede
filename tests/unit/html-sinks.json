@@ -421,5 +421,11 @@
   "match": "const icon = (kind: string) => html`",
   "method": "raw",
   "why": "raw は固定のアイコンの SVG だけ"
+ },
+ {
+  "file": "app/47-file-order.ts",
+  "match": "g.innerHTML =",
+  "method": "fixed",
+  "why": "固定の文字列と並べ方の名前 (FILE_ORDER_LABEL の固定の文字) だけ。ファイルの中身は入らない (0.768)"
  }
 ]

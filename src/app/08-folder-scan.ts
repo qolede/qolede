@@ -8,6 +8,9 @@ import type { RecordItem } from './11-file-types-records';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
 import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { XmlInTree } from './24-data-tree';
+import { FileOrder } from './47-file-order';   // 【追加 0.768】ファイルの順序
+import { createXmlOrderCollector, detectXmlProfile } from './47-tree-sort';
+import type { SortMeta } from './47-tree-sort';
 import type { ScanFile } from './02-file-rec';
 import type { TreeDataNode } from './13-tree-view';
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
@@ -321,6 +324,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 正しい写真の題名が置き換わった (0.653 のレビューの「既報に関連する XML 属性の誤割当て」)
   const strongMeta = new Set<string>();
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
+  // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
+  // 決まった実ファイルごとに控える。対応表 (47-tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
+  const orderCol = createXmlOrderCollector();
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {
       loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length})`;
@@ -334,6 +340,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     const upperName = xmlFile.name.toUpperCase();
     const xmlDirLower = (xmlFile.customPath || xmlFile.name).toLowerCase().replace(/[^/]*$/, '');   // 【追加 0.279】XML のあるフォルダ (末尾 /)
     const xmlDelivery = deliveryOfPath(xmlFile.customPath);   // 【追加 0.280】XML のある成果品の根
+    const orderProfile = detectXmlProfile(doc);   // 【追加 0.768】ルート要素と DTD で種類を見分ける (無ければ順序の材料にしない)
+    const xmlKey = (xmlFile.customPath || xmlFile.name).toLowerCase();
     if (!upperName.startsWith('INDEX_')) {
       let fIdParts = ["root"];
       for (let j = 1; j < pathParts.length - 1; j++) fIdParts.push(pathParts[j]);
@@ -371,6 +379,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
           const strong = namesDeliveredFile((leaf as Element).nodeName, textVal);   // 【追加 0.693】
+          if (strong && orderProfile) orderCol.note(orderProfile, leaf as Element, xmlKey, xmlDirLower, actualFilePath);   // 【追加 0.768】
           if (!strong && metadataMap[actualFilePath]) continue;
           if (strong) strongMeta.add(actualFilePath);
           else if (strongMeta.has(actualFilePath)) continue;
@@ -458,6 +467,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let treeData: JsTreeNode[] = [];
   let createdFolders = new Set();
   let fileCounter = 0;
+  const sortMeta = new Map<string, SortMeta>();   // 【追加 0.768】ファイルの id → 並べ替えの材料
   const visibleFiles = filesArray.filter(f => {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
     return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS);   // 【変更 0.390】XML は設定で出す (既定で出す)
@@ -521,6 +531,17 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
         if (hasRef) {
           displayText += ` <span style="font-size: 1.1em; margin-left: 4px;" title="参考図あり">🗺️</span>`;
+        }
+        {   // 【追加 0.768】
+          const oi = orderCol.info.get(mapKey);
+          sortMeta.set(nodeId, {
+            name: part, scanOrder: fileCounter,
+            mtime: typeof f.lastModified === 'number' && f.lastModified > 0 ? f.lastModified : null,
+            xml: oi ? { xml: oi.xml, rec: oi.rec, child: oi.child } : null,
+            serial: oi ? oi.serial : null, serialTag: oi ? oi.serialTag : '',
+            day: oi ? oi.day : null, dateTag: oi ? oi.dateTag : '', dateRaw: oi ? oi.dateRaw : '',
+            profile: oi ? oi.profile : '', dup: !!(oi && oi.dup)
+          });
         }
         treeData.push({
           id: nodeId,
@@ -735,6 +756,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const classTreeData = buildClassTreeData(nativeTreeData);
   TreeMode.trees = { folder: nativeTreeData, group: classTreeData };
   TreeMode.hasGroups = classTreeData !== nativeTreeData;
+  FileOrder.setData(sortMeta);   // 【追加 0.768】保存した並べ方を、この成果品で使えるか確かめて当てる (TreeMode.init より前)
 
   loadingStatus.innerText = "画面を構築しています...";
   setTimeout(() => {
