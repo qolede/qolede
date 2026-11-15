@@ -87,34 +87,26 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
    * Decoded from Shift_JIS (validated UTF-8 first to handle misidentified files).
    */
   readCString() {
-    let first = this.readUByte();
-    if (first === 0xFF) {
-      const word = this.readWord();
-      // 【重大バグ修正】長さ拡張マーカー(0xFF)の後に読んだWORDが0xFFFEの場合、
-      // これは文字列長ではなくUTF-16LEのBOM(バイトオーダーマーク)。
-      // Unicode版jw_cad(v10.01以降等)が保存したCStringはこの形式になり、
-      // 以前はこの0xFFFEをそのまま「長さ65534」と誤読し、後続の大量のバイナリ
-      // データを文字列として読み込んでしまい、以降のエンティティ解析が
-      // 完全に破綻していた(文字化けの根本原因)。
+    // 【変更 0.759】長さは MFC の AfxReadStringLength の規則で読む: BYTE (0xFF 未満ならそれが長さ)、0xFF なら WORD、
+    // WORD が 0xFFFE なら Unicode の印で、続けて長さを最初から (BYTE → WORD) 読み直す。WORD が 0xFFFF なら DWORD が長さ。
+    // 0.758 までは Unicode の印のあとの長さを必ず 1 バイトで読み、ANSI の 0xFFFF を長さとしていたので、255 文字以上の
+    // Unicode の文字列と 65,535 バイト以上の文字列で、続くデータの読み位置がずれていた (0.701 と 0.720 のレビュー)。
+    // 【重大バグ修正 (以前)】0xFF の後の WORD が 0xFFFE のときは長さではなく Unicode の印。「長さ 65534」と誤読すると以降が破綻する。
+    let unicode = false;
+    let len = this.readUByte();
+    if (len === 0xFF) {
+      let word = this.readWord();
       if (word === 0xFFFE) {
-        const charCount = this.readUByte();
-        if (charCount === 0) return "";
-        const bytes = this.readBytes(charCount * 2);
-        return new TextDecoder('utf-16le').decode(bytes);
+        unicode = true;
+        len = this.readUByte();
+        word = len === 0xFF ? this.readWord() : -1;
       }
-      const len = word;
-      if (len === 0) return "";
-      const bytes = this.readBytes(len);
-      try {
-        return new TextDecoder('utf-8', {
-          fatal: true
-        }).decode(bytes);
-      } catch (e) {
-        return new TextDecoder('shift_jis').decode(bytes);
-      }
+      if (word >= 0) len = word === 0xFFFF ? this.readDword() >>> 0 : word;
     }
-    const len = first;
     if (len === 0) return "";
+    const byteLen = unicode ? len * 2 : len;
+    if (byteLen > this.remaining()) throw new FormatError("JWW の文字列の長さがファイルの残りを超えています: " + byteLen);
+    if (unicode) return new TextDecoder('utf-16le').decode(this.readBytes(byteLen));
     const bytes = this.readBytes(len);
     // 【修正】mathacadはUTF-8として厳密に妥当か検証したうえでUTF-8を優先し、
     // ダメな場合のみShift_JISにフォールバックする。以前は順序が逆だった。
