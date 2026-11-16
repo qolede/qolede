@@ -412,7 +412,8 @@ export async function readOds(src: OdsSources): Promise<XlWorkbook> {
   // 【追加 0.769】日付の基準 (table:calculation-settings の table:null-date)。1904-01-01 なら数の 0 は 1904 年 1 月 1 日 (Excel の 1904 年基準と同じ)。
   // 0.766 までは見ずに 1899-12-30 として、数で持つ日付が 1462 日ずれた (0.740 のレビューの ODF 日付基準)。ほかの基準は今までどおり 1899-12-30 で読む
   const nullDate = oa(okid(okid(sheetEl, 'calculation-settings'), 'null-date'), 'date-value');
-  const date1904 = /^s*1904-0?1-0?1(?:T|s*$)/.test(nullDate || '');
+  // 【修正 0.857】空白は \s。0.769 の式は s (文字の s) になっていて、前後に空白のある値と、時差の付いた値 (1904-01-01Z) を 1904 年基準と認めなかった (0.802 のレビューの D8)
+  const date1904 = /^\s*1904-0?1-0?1(?:T|Z|[+-]\d|\s*$)/.test(nullDate || '');
   // 書式の表 (xfs)。0 番は Default
   const xfs: XlXf[] = [];
   const xfIdx = new Map<string, number>();

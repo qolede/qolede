@@ -21,8 +21,10 @@ function xmlCodePoint(e: string, whole: string) {
   const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
   return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
 }
+// 【変更 0.857】要素名に「<」を含めない。0.802 までは含めたので、「<」が続くだけの壊れた XML で、各「<」から末尾まで読んで戻るのを繰り返し、
+// 4 万字で 5 秒かかった (文字数の 2 乗。0.802 のレビューの C10)
 export function* xmlTags(s: string): Generator<XmlTag> {
-  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([^\s/>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([^\s/<>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
   const attrRe = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {

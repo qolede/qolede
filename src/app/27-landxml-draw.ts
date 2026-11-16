@@ -12,7 +12,7 @@
 // =================================================================================================
 import { failReason } from '../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
-import { LANDXML_GRID_LINES, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './24-data-tree';
 import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
 import type { GlTin, Scene, SceneLine } from './29-landxml-gl';
@@ -489,7 +489,7 @@ class Chunks<T extends Float64Array | Uint32Array> {
 interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number }
 
 const Large = {
-  async scan(file: File, alive: () => boolean, progress: (frac: number, info: string) => void): Promise<{ rest: string; tins: RawTin[]; box: Box | null; zmin: number; zmax: number } | null> {
+  async scan(file: File, alive: () => boolean, progress: (frac: number, info: string) => void): Promise<{ rest: string; tins: RawTin[]; box: Box | null; zmin: number; zmax: number } | { over: string } | null> {
     // 【変更 0.571】流し読みと進み具合は共通の土台で。8 MB ごとに必ず譲るので、譲る間隔は 0
     const ctx = readerContext(alive, progress, 0);
     let dec = new TextDecoder('utf-8');
@@ -546,16 +546,25 @@ const Large = {
         t.faces.push(i0); t.faces.push(i1); t.faces.push(i2);
       }
     };
+    // 【追加 0.857】面以外の部分 (rest) の長さの上限。0.802 までは上限が無く、面以外が大半のファイル (座標点が数百万点、横断が数万断面、
+    // 接頭辞つきの Pnts で面として見つからないもの) では、ファイルとほぼ同じ長さの文字列をそのまま DOMParser に渡してタブが落ちた。
+    // 約 5 億文字を超えると rest += が RangeError になり、英語の理由が出た (0.802 のレビューの B2)。超えたら読むのをやめて案内する
+    let over = '';
+    const addRest = (s: string) => {
+      if (over) return;
+      if (rest.length + s.length > LANDXML_LARGE_REST_CHARS) { over = '面 (Pnts・Faces) 以外の部分が大きすぎます (' + Math.round(LANDXML_LARGE_REST_CHARS / 1048576) + ' MB まで)。'; rest = ''; return; }
+      rest += s;
+    };
     const run = () => {
       for (;;) {
         if (mode === 'out') {
           const mm = /<((?:[\w.-]+:)?)(Pnts|Faces)[\s>/]/.exec(buf);
-          if (!mm) { const keep = Math.min(buf.length, 16); rest += buf.slice(0, buf.length - keep); buf = buf.slice(buf.length - keep); return; }
+          if (!mm) { const keep = Math.min(buf.length, 16); addRest(buf.slice(0, buf.length - keep)); buf = buf.slice(buf.length - keep); return; }
           const gt = buf.indexOf('>', mm.index);
-          if (gt < 0) { rest += buf.slice(0, mm.index); buf = buf.slice(mm.index); return; }
-          rest += buf.slice(0, mm.index);
+          if (gt < 0) { addRest(buf.slice(0, mm.index)); buf = buf.slice(mm.index); return; }
+          addRest(buf.slice(0, mm.index));
           const selfClose = buf[gt - 1] === '/';
-          rest += '<' + mm[1] + mm[2] + '/>';
+          addRest('<' + mm[1] + mm[2] + '/>');
           buf = buf.slice(gt + 1);
           if (selfClose) continue;
           closeTag = '</' + mm[1] + mm[2] + '>';
@@ -574,6 +583,9 @@ const Large = {
           if (cur && upto > 0) { const part = buf.slice(0, upto); if (mode === 'pnts') takePoints(cur, part); else takeFaces(cur, part); }
           if (end >= 0) { buf = buf.slice(end + close.length); mode = 'out'; continue; }
           buf = buf.slice(upto);
+          // 【追加 0.857】</P> (</F>) も閉じタグも来ないまま 16 MB たまったら、面として読むのをやめる。0.802 までは残り全体をためながら、
+          // 断片が届くたびに先頭から探し直した (読む量の 2 乗。256 MiB で 46 秒。0.802 のレビューの B3)
+          if (upto === 0 && buf.length > LANDXML_LARGE_PENDING_CHARS) over = '面 (Pnts・Faces) の中に、点・三角形の区切りが見つかりません。';
           return;
         }
       }
@@ -589,6 +601,7 @@ const Large = {
       read += value.length;
       buf += dec.decode(value, { stream: true });
       run();
+      if (over) return false;   // 【追加 0.857】
       if (read - lastYield > 8 * 1024 * 1024) {      // 8 MB ごとに画面へ制御を返し、進み具合を出す
         lastYield = read;
         if (!ctx.alive()) return false;
@@ -597,10 +610,12 @@ const Large = {
         await ctx.yield();
       }
     });
+    if (over) return { over };   // 【追加 0.857】
     if (!whole) return null;
     buf += dec.decode();
     run();
-    rest += buf;
+    addRest(buf);
+    if (over) return { over };
     // 【修正 0.506】高さの無い面 (2 次元の TIN) では zmin が Infinity のままで、頂点の高さも色も無限大になり何も描けなかった
     if (!isFinite(zmin)) { zmin = 0; zmax = 0; }
     return { rest, tins, box, zmin, zmax };
@@ -900,6 +915,7 @@ export const LandXmlDraw = {
     try {
       const r = await Large.scan(file, alive, (frac, info) => { bar.value = frac; p.textContent = Math.round(frac * 100) + ' %  ' + info; });
       if (!r || !alive()) return;
+      if ('over' in r) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', r.over + ' 文字としては表示できます。'); return; }   // 【追加 0.857】
       const doc = new DOMParser().parseFromString(r.rest, 'application/xml');
       if (doc.getElementsByTagName('parsererror').length) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。'); return; }
       const m = Read.model(doc, r.box);

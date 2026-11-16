@@ -462,7 +462,10 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
       return run + op + 3;
     };
     const initLit = getLitLen();
-    for (let i = 0; i < initLit; i++) out[outPos++] = nextByte();
+    // 【変更 0.857】出力がいっぱいになったら止める (下の 2 つの輪も)。0.802 までは長さの符号 (0x00 が 1 つ続くごとに 255) のぶんだけ回り続け、
+    // 出力 16 バイトの指定でも、0 が 4 MB 続く入力で 5 秒かかった (0.802 のレビューの C8)
+    const cap = out.length;
+    for (let i = 0; i < initLit && outPos < cap; i++) out[outPos++] = nextByte();
     let op1;
     while ((op1 = nextByte()) !== 0x11) {
       if (op1 < 0x10) break;
@@ -511,9 +514,10 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
       // Copy duplicated bytes from previous output
       // Note: length can exceed offset (overlapping copy is intentional in LZ77)
       let dupFrom = outPos - compOff - 1;
-      for (let i = 0; i < compBytes; i++) out[outPos++] = out[dupFrom++];
+      for (let i = 0; i < compBytes && outPos < cap; i++) out[outPos++] = out[dupFrom++];
       // Copy literal bytes from input
-      for (let i = 0; i < litCount; i++) out[outPos++] = nextByte();
+      for (let i = 0; i < litCount && outPos < cap; i++) out[outPos++] = nextByte();
+      if (outPos >= cap) break;   // 【追加 0.857】
     }
     return out;
   }

@@ -964,12 +964,12 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   static appendVertices(allVertices: SxfVertex[], newVerts: SxfVertex[]) {
     if (newVerts.length === 0) return;
     if (allVertices.length === 0) {
-      allVertices.push(...newVerts);
+      for (const v of newVerts) allVertices.push(v);   // 【修正 0.857】push(...配列) は頂点が十数万を超えると RangeError (0.802 のレビューの C11)
     } else {
       const first = newVerts[0].point;
       const last = allVertices[allVertices.length - 1].point;
       const startIdx = (Math.abs(first.x - last.x) < 0.001 && Math.abs(first.y - last.y) < 0.001) ? 1 : 0;
-      allVertices.push(...newVerts.slice(startIdx));
+      for (let i = startIdx; i < newVerts.length; i++) allVertices.push(newVerts[i]);   // 【修正 0.857】同上
     }
   }
   // -------------------------------------------------------------------------------------------------

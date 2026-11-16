@@ -1,7 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { expandWidePolyline, hasWidth } from './13-wide-polyline';
 import type { WideVertex } from './13-wide-polyline';
-import { DWG_ITEM_COUNT, DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { DwgBitReader } from './06-dwg-bits';
@@ -934,6 +934,8 @@ export class BaseDwgParser {
         numB = hasB ? r.readBL() : 0,
         numV = hasV ? r.readBL() : 0, // 2010用
         numW = hasW ? r.readBL() : 0;
+      // 【追加 0.857】件数の上限。0.802 までは BL をそのまま回した。点 1 つは 4 ビットで書けるので、展開後 256 MB まで許す中身から数億個の点を作れた (0.802 のレビューの C9)
+      if (!(numP <= DWG_POLY_POINTS && numB <= DWG_POLY_POINTS && numV <= DWG_POLY_POINTS && numW <= DWG_POLY_POINTS)) throw new RangeError('LWPOLYLINE の件数が大きすぎます');
       const pts: number[][] = [];
       for (let i = 0; i < numP; i++) {
         if (i === 0 || pre) pts.push([r.readRD(), r.readRD()]);
@@ -1109,12 +1111,14 @@ export class BaseDwgParser {
       const knots = [],
         controlPoints = [],
         fitPoints = [];
+      const weights: number[] = [];   // 【追加 0.857】
       let flags = 0;
       if (scenario === 2) {
         r.readBD(); // fit tolerance
         r.read3BD(); // begin tangent
         r.read3BD(); // end tangent
         const numFitPts = r.readBL();
+        if (!(numFitPts <= DWG_POLY_POINTS)) throw new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.857】上の LWPOLYLINE と同じ
         for (let i = 0; i < numFitPts; i++) {
           const fx = r.readBD(),
             fy = r.readBD();
@@ -1130,6 +1134,7 @@ export class BaseDwgParser {
         const numKnots = r.readBL(),
           numCtrlPts = r.readBL(),
           weightPresent = r.readBit();
+        if (!(numKnots <= DWG_POLY_POINTS && numCtrlPts <= DWG_POLY_POINTS)) throw new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.857】
         if (closed) flags |= 1;
         if (periodic) flags |= 2;
         if (rational) flags |= 4;
@@ -1140,10 +1145,14 @@ export class BaseDwgParser {
           r.readBD(); // pz
           controlPoints.push(new Point2D(px, py));
           // 【バグ修正 0.580】重みは制御点ごとに続けて入る (0.579 は全部の制御点の後ろとして読み、有理スプラインの点が壊れた)
-          if (weightPresent) r.readBD();
+          if (weightPresent) weights.push(r.readBD());
         }
       }
-      ent = new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
+      const sp = new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
+      ent = sp;
+      // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
+      // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)
+      if (weights.length === controlPoints.length && weights.every(w => w > 0 && Number.isFinite(w)) && weights.some(w => w !== 1)) sp.weights = weights;
     } else if (type >= 20 && type <= 26) { // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)
       // LibreDWG dwg.spec COMMON_ENTITY_DIMENSION に基づく。
       // 【バグ修正 0.131】R2010 以降は先頭に class_version (RC) が 1 バイト増える。

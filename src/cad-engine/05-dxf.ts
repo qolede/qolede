@@ -1,7 +1,7 @@
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import type { HatchPatLine } from './00-model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './01-post-process';
-import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
+import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】
 import { expandWidePolyline } from './13-wide-polyline';
 import type { WideVertex } from './13-wide-polyline';
 import { DwgHelpers } from './06-dwg';
@@ -20,6 +20,8 @@ interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: s
  */
 export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _imageDefs: Map<string, string>;   // 【追加 0.580】IMAGEDEF のハンドル → ファイル名
+  declare static _producedTotal: number;      // 【追加 0.857】この図面で作った図形の合計 (parse() ごとに 0 に戻す)
+  declare static _producedWarned: boolean;
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
@@ -130,6 +132,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const tables = sections['TABLES'] || [];
     const layers = this.parseLayers(tables);
     const lineTypes = this.parseLineTypes(tables);
+    // 【変更 0.857】作る図形の合計は、図面 1 つ (全ブロックと ENTITIES) で数える。0.802 までは parseEntitiesSplit を呼ぶたびに 0 から数えたので、
+    // ブロックごとに別の 200 万個ぶんがあり、配列挿入 2 個のブロックを 12 個並べた 2.5 KB の DXF で 2,500 万個・3 GB になった (0.802 のレビューの C3)
+    this._producedTotal = 0; this._producedWarned = false;
     const blocks = this.parseBlocks(sections['BLOCKS'] || []);
     const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
     const modelEntities = entResult.modelEntities;
@@ -320,7 +325,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           dashes = [];
         } else if (inEntry) {
           if (gc.code === 2) name = gc.value.trim();
-          else if (gc.code === 49) dashes.push(parseFloat(gc.value));
+          else if (gc.code === 49 && dashes.length < DXF_LTYPE_DASHES) dashes.push(parseFloat(gc.value));   // 【変更 0.857】個数を切る (DXF の線種の要素は 12 個まで)
         }
       }
     }
@@ -397,11 +402,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let seenVp = false;
     // 【追加 0.760】作る図形の合計の上限 (部分図の展開と同じ 200 万)。MINSERT・INSERT の配列 (1024 × 1024 で 105 万個) を並べた数 MB の細工した図面で、
     // 数億個の図形を作ってメモリー切れになった。超えたら以降は読まず、警告で知らせる
-    let producedTotal = 0, producedWarned = false;
+    // 【変更 0.857】数は parse() 1 回で通して持つ (上の parse() の注)
     const flush = () => {
       if (!currentType) return;
-      if (producedTotal > CAD_EXPAND_DOC_ENTITIES) {
-        if (!producedWarned) { producedWarned = true; ParseWarn.skip("DxfReader 図形の総数", new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした')); }
+      if ((this._producedTotal || 0) > CAD_EXPAND_DOC_ENTITIES) {
+        if (!this._producedWarned) { this._producedWarned = true; ParseWarn.skip("DxfReader 図形の総数", new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした')); }
         return;
       }
       if (paperSpace && currentType === "VIEWPORT") {
@@ -413,7 +418,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (e) {
           // 【変更 0.580】1 つの図形から複数の図形が出ることがある (3DFACE・MLINE・MINSERT・IMAGE)
           const list = Array.isArray(e) ? e : [e];
-          producedTotal += list.length;
+          this._producedTotal = (this._producedTotal || 0) + list.length;
           for (const x of list) {
             if (paperSpace) paperEntities.push(x);
             else modelEntities.push(x);

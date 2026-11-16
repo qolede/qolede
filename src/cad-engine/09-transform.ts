@@ -119,11 +119,18 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     const samples = Math.min(Math.max(n * 8, 64), 20000);
     // 【追加 0.706】有理スプラインは重みで同次座標にして評価する (重みが無ければ今までどおり)
     const w = spline.weights && spline.weights.length === n ? spline.weights : null;   // 【修正 0.185】上限 (制御点がとても多いと固まった)
+    // 【変更 0.857】同次座標の配列は曲線 1 本につき 1 回だけ作る。0.802 までは標本 1 点ごとに全制御点ぶんを作り直したので、
+    // 制御点 2 万個の有理スプライン 1 本 (540 KB の DXF) で 21 秒、画面が固まった (描くたびに。0.802 のレビューの C6)
+    const hp = w ? controlPoints.map((p, i) => new Point2D(p.x * w[i], p.y * w[i])) : null;
+    const wp = w ? w.map(v => new Point2D(v, 0)) : null;
     const result: Point2D[] = [];
     for (let i = 0; i <= samples; i++) {
       let t = tMin + (tMax - tMin) * i / samples;
       t = Math.max(tMin, Math.min(tMax - 1e-10, t));
-      result.push(w ? this.deBoorRational(degree, knots, controlPoints, w, t) : this.deBoor(degree, knots, controlPoints, t));
+      if (hp && wp) {
+        const a = this.deBoor(degree, knots, hp, t), b = this.deBoor(degree, knots, wp, t);
+        result.push(b.x !== 0 ? new Point2D(a.x / b.x, a.y / b.x) : a);
+      } else result.push(this.deBoor(degree, knots, controlPoints, t));
     }
     return result;
   }

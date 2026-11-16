@@ -41,7 +41,9 @@ export const Svgz = {
     const t = new TextDecoder(enc).decode(head);
     if (/<svg[\s>:]/i.test(t)) return true;
     const m = /<([A-Za-z_][\w.-]*):svg[\s>/]/.exec(t);
-    return !!m && new RegExp('xmlns:' + m[1].replace(/[.]/g, '\.') + '\s*=\s*["\']http://www\.w3\.org/2000/svg["\']').test(t);
+    // 【修正 0.857】逆斜線を重ねる。0.769 の式は普通の文字列の中に \s・\. を書いたので s・. になり、「=」の前後に空白や改行のある宣言
+    // (xmlns:p = "…") を SVG と認めなかった (0.802 のレビューの A4)
+    return !!m && new RegExp('xmlns:' + m[1].replace(/[.]/g, '\\.') + '\\s*=\\s*["\']http://www\\.w3\\.org/2000/svg["\']').test(t);
   },
   toSvg(file: File, remember = true): Promise<File> {
     let p = Svgz.cache.get(file);

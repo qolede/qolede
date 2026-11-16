@@ -1,4 +1,4 @@
-import { EMF_RECORDS_RTF } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { EMF_RECORDS_RTF, RTF_GROUP_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
 import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './19-dib';
@@ -574,6 +574,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   while (i < n) {
     const c = u8[i];
     if (c === 0x7B) {   // {
+      // 【追加 0.857】深さの上限。閉じない「{」を並べたファイルで、1 個あたり約 160 バイトの状態を積み続け、11 MB のファイルでヒープが 1.6 GB 増えた (0.802 のレビューの D4)
+      if (stack.length >= RTF_GROUP_DEPTH) throw new OfficeError('RTF の入れ子が深すぎます。');
       flush();
       skip = 0;
       stack.push(st);
