@@ -16,10 +16,14 @@ import ezjwwGlue from './ezjww-glue.js?raw';
 Object.assign(self, E);
 const JwcReader: any = evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)));
 
+// 【追加 0.852】本体は Worker を使い回す (src/app/01-cad-parse.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
+// ファイルをまたいで残してよいのは、読み取り部の定数・JWC の部品 (JwcReader._ez)・inflate の WASM だけ。読み飛ばしの数は毎回数え直す。
+// inflate の WASM は一度用意したら覚えておく (0.851 までは Worker が 1 件ごとに替わったので毎回用意していた)
+let inflateReady = false;
 self.onmessage = async function (e) {
-  const { buffer, fileName, ext, ezjwwPack, inflatePack } = e.data;
+  const { job, buffer, fileName, ext, ezjwwPack, inflatePack } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
-    await prepareInflate(inflatePack);   // 【追加 0.594】DWF・DGN のときだけ届く
+    if (inflatePack && !inflateReady) inflateReady = await prepareInflate(inflatePack);   // 【追加 0.594】DWF・DGN のときだけ届く
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
     E.ParseWarn.reset();
     let doc;
@@ -49,8 +53,8 @@ self.onmessage = async function (e) {
     }
     // 【追加 0.109】読み飛ばした件数を一緒に返す。
     // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
-    self.postMessage({ success: true, doc, warn: E.ParseWarn.snapshot() });
+    self.postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() });
   } catch (err) {
-    self.postMessage({ success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す
+    self.postMessage({ job, success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
   }
 };
