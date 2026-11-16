@@ -521,6 +521,7 @@ export const FileInfo = {
     html += FileInfo.row('ファイル名', fileData.name);
     html += FileInfo.row('格納パス', f.customPath || '');
     html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
+    html += '<div class="attr-row attr-hash"><span class="attr-tag">SHA-256</span> <span class="attr-hash-v">計算を待っています</span></div>';   // 【追加 0.841】中身は FileHash.attach が入れる
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
     try { html += await FileInfo.describeFormat(fileData); } catch (e) { devLog('FileInfo.describeFormat', e); }
     // 【追加 0.802】JPEG XL・TIFF などを、ブラウザと自前のどちらの道で出したか (44-image-entry)

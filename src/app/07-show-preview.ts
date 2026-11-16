@@ -18,6 +18,7 @@ import { TreeView } from './13-tree-view';
 import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { PhotoAuth } from './14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import { FileHash } from './15-file-hash';   // 【追加 0.841】
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from './15-svgz';
 import { LayerPanel, PageBar } from './16-layers-pages';
@@ -166,6 +167,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     FileInfo.html(fileData).then(extra => {
       if (attrToken !== AppState.attrToken || isPreviewStale(token)) return;
       if (extra) attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra));
+      FileHash.attach(attrEl, fileData, () => attrToken === AppState.attrToken && !isPreviewStale(token));   // 【追加 0.841】SHA-256
       // 【追加 0.219】信憑性確認・改ざん検知の結果を先頭の段 (管理XMLの属性情報) にも 1 行で出す
       const ar = PhotoAuth.isTarget(fileData.name) ? PhotoAuth.cache.get(fileOf(fileData)) : null;
       if (ar) {

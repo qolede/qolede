@@ -769,3 +769,11 @@
       .pv-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; background: #dfe3e6; }
       .pv-map-pts { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 450; }
       .pv-tools, .pv-info, .pv-hint { z-index: 1000; }
+
+      /* 【追加 0.841】SHA-256 の行 (FileHash) */
+      .attr-hash-hex { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; word-break: break-all; }
+      .attr-hash-btn { font: inherit; font-size: 0.85em; margin-left: 4px; padding: 1px 8px; cursor: pointer; }
+      .attr-hash-cmp { font-family: ui-monospace, Consolas, monospace; font-size: 0.85em; width: min(100%, 30em); margin-top: 4px; }
+      .attr-hash-res.ok { font-weight: bold; }
+      .attr-hash-res.ng { font-weight: bold; color: #c62828; }
+      .attr-hash-same { margin-top: 4px; font-size: 0.9em; }
