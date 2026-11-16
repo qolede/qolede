@@ -16,6 +16,7 @@
     "release": "node tools/release.mjs",
     "repro": "node tools/repro.mjs",
     "change-ids": "node tools/change-ids.mjs",
+    "unnamed-limits": "node tools/unnamed-limits.mjs",
     "typecheck": "node tools/typecheck.mjs",
     "deps": "node tools/deps-check.mjs",
     "verify": "node tools/verify.mjs",
