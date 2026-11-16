@@ -1,3 +1,4 @@
+import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';   // 【追加 0.850】
 import { escapeHtml } from './00-prelude';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.131】BOM とバイト列から文字コードを推定する。
@@ -12,9 +13,8 @@ import { escapeHtml } from './00-prelude';
 // 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
 // 事実上ないので、この向きの誤判定は起きない。
 export function sniffTextEncoding(u8: Uint8Array) {
-  if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
-  if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
-  if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
+  const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
+  if (bom) return bom;
   let hasNonAscii = false;
   for (let i = 0; i < u8.length; i++) {
     if (u8[i] >= 0x80) { hasNonAscii = true; break; }
@@ -42,15 +42,13 @@ export function sniffTextEncoding(u8: Uint8Array) {
 // 読もうとすると値に NUL が混ざり、TextDecoder が知らない名前になるため。
 export async function detectEncodingAndReadText(file: Blob) {
   const u8 = new Uint8Array(await file.arrayBuffer());
-  const hasBom = (u8.length >= 2 && ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF))) ||
-    (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF);
+  const hasBom = bomEncoding(u8) !== null;   // 【変更 0.850】common/text-encoding に (N4)
   let encoding = null;
   if (!hasBom) {
     const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(1024, u8.length)));
     // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
     // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
-    const m = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*['"]([^'"]+)['"]/i.exec(head);
-    if (m && m[1]) encoding = m[1];
+    encoding = xmlDeclEncoding(head);   // 【変更 0.850】宣言の読みは common/text-encoding に (N4)
   }
   if (!encoding) encoding = sniffTextEncoding(u8);
   // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
