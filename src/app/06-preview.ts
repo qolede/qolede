@@ -314,6 +314,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
 //   ・PDFium で開けない・描けないときは、今までの作り (TiffPager.load) で出し直す。
 // =================================================================================================
 export const TiffPane = {
+  // 【追加 0.825】頼んだ順番。ページを速く送ると show が並んで走り、ファイル全体の読み直しの終わる順が前後して、最後に頼んだページでない
+  // ページが出ることがあった。読み終えたとき、もっと新しい頼みが来ていれば捨てる
+  seq: 0,
   // 窓で描くか (包んだ結果から決める)。PDFium はストリップ 1 本ごとに 1 ms ほどかかるので、ストリップが多い (行数の少ない)
   // ものは、自前で開ける大きさなら今までの作りの方が速い (A1・300 dpi の 6 行ストリップで 1.7 秒 対 0.75 秒)。
   // 自前で開けない大きさ (TIFF_PIXELS を超える) は、ストリップが多くても窓で描く
@@ -340,9 +343,11 @@ export const TiffPane = {
     if (!window.pdfjsLib) return false;
     const file = fileOf(fileData);
     if (file.size > TIFF_FILE_BYTES) return false;
+    const my = ++TiffPane.seq;   // 【追加 0.825】
     let buffer: ArrayBuffer;
     try { buffer = await file.arrayBuffer(); } catch (e) { return false; }
     if (isPreviewStale(token)) return true;   // 別のファイルへ移った (何もしない)
+    if (my !== TiffPane.seq) return true;   // 【追加 0.825】もっと新しいページの頼みが来ている (そちらが描く)
     // 白黒の CCITT は、自前の上限 (1 億 2000 万画素) を超えても包む (原寸の絵を作らないので。A0・600 dpi まで)
     // 【変更 0.688】カラーも。上限はどの PC でも同じ TIFF_PANE_COLOR_PIXELS で包み、PC のメモリーの上限は下で見る
     const w = wrapTiffPage(buffer, pageIndex, { ccittPixels: TIFF_PANE_PIXELS, colorPixels: TIFF_PANE_COLOR_PIXELS, orient: true });   // 【変更 0.766】向きも

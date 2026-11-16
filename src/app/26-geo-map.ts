@@ -134,8 +134,10 @@ export const GeoMap = {
   fromKml(text: string): Conv {
     const doc = GeoMap.xml(text);
     let tracks = 0;   // 【追加 0.814】
-    const coords = (el: Element | null): Pos[] => textOf(el).split(/\s+/).filter(Boolean)
-      .map(t => t.split(',').map(Number)).map(a => [a[0], a[1]] as Pos);
+    // 【修正 0.825】コンマの前後の空白 (手書きの「135.1, 35.1, 0」) は詰めてから区切る。0.824 までは空白で 3 つに割れ、「135.1,」の
+    // 空の緯度が Number('') = 0 になって、緯度 0° (アフリカの沖) に点が出た。空の成分は 0 にせず、その組を捨てる
+    const coords = (el: Element | null): Pos[] => textOf(el).replace(/\s*,\s*/g, ',').split(/\s+/).filter(Boolean)
+      .map(t => t.split(',')).filter(a => a.length >= 2 && a[0] !== '' && a[1] !== '').map(a => [Number(a[0]), Number(a[1])] as Pos);
     const geom = (g: Element): Geom | null => {
       switch (localOf(g)) {
         case 'Point': { const c = coords(firstDeep(g, 'coordinates'))[0]; return c ? { type: 'Point', coordinates: c } : null; }

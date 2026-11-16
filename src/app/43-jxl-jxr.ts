@@ -141,13 +141,13 @@ const JXR_PIXFMT_NAMES: Record<number, string> = {
   0x1E: '128bppRGBAFixedPoint', 0x19: '128bppRGBAFloat', 0x1A: '128bppPRGBAFloat', 0x09: '16bppRGB555', 0x0A: '16bppRGB565', 0x14: '32bppRGB101010', 0x3D: '32bppRGBE',
   0x1C: '32bppCMYK', 0x2C: '40bppCMYKAlpha', 0x1F: '64bppCMYK', 0x2F: '80bppCMYKAlpha',
 };
-export function jxrHead(u8: Uint8Array): { width: number; height: number; format: string } {
+export function jxrHead(u8: Uint8Array): { width: number; height: number; format: string; imageOffset: number } {
   if (u8.length < 8) throw new FormatError('JPEG XR の先頭の欄が短すぎます。');
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const ifd = dv.getUint32(4, true);
   if (ifd + 2 > u8.length) throw new FormatError('JPEG XR の先頭の欄 (IFD) の位置が壊れています。');
   const n = dv.getUint16(ifd, true);
-  let width = 0, height = 0, format = '';
+  let width = 0, height = 0, format = '', imageOffset = -1;
   for (let i = 0; i < n; i++) {
     const e = ifd + 2 + i * 12;
     if (e + 12 > u8.length) break;
@@ -156,9 +156,22 @@ export function jxrHead(u8: Uint8Array): { width: number; height: number; format
     if (tag === 0xBC80) width = val;
     else if (tag === 0xBC81) height = val;
     else if (tag === 0xBC01 && dv.getUint32(e + 4, true) === 16 && val + 16 <= u8.length) format = JXR_PIXFMT_NAMES[u8[val + 15]] || '';
+    else if (tag === 0xBCC0) imageOffset = val;   // 【追加 0.825】符号列 (IMAGE_OFFSET) の位置
   }
   if (!width || !height) throw new FormatError('JPEG XR の先頭の欄に画像の大きさがありません。');
-  return { width, height, format };
+  return { width, height, format, imageOffset };
+}
+// 【追加 0.825】符号列の頭 (ITU-T T.832 の IMAGE_HEADER) から幅・高さを読む。読めなければ null。
+// 「WMPHOTO 」(8 バイト) の後に、版 (4 ビット・1) などの印が 4 バイト続き、3 バイト目の最上位ビットが SHORT_HEADER_FLAG。
+// その後に IMAGE_WIDTH_MINUS1・IMAGE_HEIGHT_MINUS1 が、SHORT_HEADER_FLAG なら 16 ビット、でなければ 32 ビットずつ (ビッグエンディアン) 並ぶ。
+// 手元の見本 12 種 (jxrlib で作ったもの) で、IFD の大きさと一致することを確かめた
+export function jxrCodestreamSize(cs: Uint8Array): { width: number; height: number } | null {
+  if (cs.length < 20) return null;
+  const SIG = [0x57, 0x4D, 0x50, 0x48, 0x4F, 0x54, 0x4F, 0x00];   // WMPHOTO 
+  for (let i = 0; i < 8; i++) if (cs[i] !== SIG[i]) return null;
+  if ((cs[8] >> 4) !== 1) return null;   // 版が 1 でなければ並びが分からないので読まない
+  const dv = new DataView(cs.buffer, cs.byteOffset, cs.byteLength);
+  return (cs[10] & 0x80) ? { width: dv.getUint16(12) + 1, height: dv.getUint16(14) + 1 } : { width: dv.getUint32(12) + 1, height: dv.getUint32(16) + 1 };
 }
 
 /** 先頭の欄を読む。JPEG XL・JPEG XR でなければ null。欄が壊れていれば FormatError */
@@ -172,6 +185,13 @@ export async function readJxHead(file: Blob): Promise<JxHead | null> {
   }
   if (kind === 'jxr') {
     const j = jxrHead(h);
+    // 【追加 0.825】復号は IFD でなく符号列の頭の大きさを使うので、上限の検査には両方の大きい方を使う。0.824 までは IFD の値だけで検査し、
+    // IFD に小さい値・符号列に巨大な値を書いた細工が検査を素通りして、jxrlib が巨大な画素の領域を確保できた
+    if (j.imageOffset >= 0 && j.imageOffset < file.size) {
+      const cs = j.imageOffset + 20 <= h.length ? h.subarray(j.imageOffset, j.imageOffset + 20) : new Uint8Array(await file.slice(j.imageOffset, j.imageOffset + 20).arrayBuffer());
+      const c = jxrCodestreamSize(cs);
+      if (c && c.width * c.height > j.width * j.height) return { kind, width: c.width, height: c.height, detail: 'JPEG XR' + (j.format ? ' (' + j.format + ')' : '') };
+    }
     return { kind, width: j.width, height: j.height, detail: 'JPEG XR' + (j.format ? ' (' + j.format + ')' : '') };
   }
   return null;

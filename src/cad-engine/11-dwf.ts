@@ -1,6 +1,7 @@
 // 【追加 0.586】DWF 6 (ZIP の中の W2D)・旧 DWF と裸の W2D・DWFx (OPC と XPS の FixedPage) を読み、図形のモデルに直す。
 // 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
 import { FormatError, UserError } from '../common/errors';
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.825】
 import { ZipReader, ZipEntry } from '../common/zip';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './00-model';
 import { cadEllipseEntity } from './10-dgn-v7';
@@ -233,7 +234,12 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
   }
   sheets.sort((a, b) => a.order === b.order ? 0 : a.order < b.order ? -1 : 1);   // 順番の無いシートは後ろに、書庫の順で
   const b = new Builder(), layouts: PaperLayout[] = [];
+  // 【追加 0.825】同じ W2D を指すシートは 1 回だけ解読する。図形の合計は CAD_EXPAND_DOC_ENTITIES (200 万) まで。0.824 までは、マニフェストの
+  // Section が同じ W2D を何度も指すと、そのたびに展開・解読して図形を作り、数 MB の細工した DWF で数億個の図形になりえた
+  const w2dCache = new Map<string, ReturnType<typeof decodeW2d>>();
+  let total = 0, capped = false;
   for (const sh of sheets) {
+    if (total > CAD_EXPAND_DOC_ENTITIES) { capped = true; break; }
     // 座標は紙の mm に揃える (モデルの用紙は mm で持つ)
     const unit = /^in/.test(sh.unit) ? 25.4 : 1;
     const paperW = sh.w * unit, paperH = sh.h * unit;
@@ -241,7 +247,8 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const r of sh.res.filter(isW2d)) {
       try {
-        const out = decodeW2d(await ar.read(r.href));
+        let out = w2dCache.get(r.href);
+        if (!out) { out = decodeW2d(await ar.read(r.href)); w2dCache.set(r.href, out); }
         warnImages(out.images);
         // DWF の 4x4 は列優先
         const t = r.transform && r.transform.length === 16 && r.transform.every(isFinite) ? r.transform : null;
@@ -262,7 +269,9 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
     for (const d of decoded) shapesToEntities(d.shapes, [d.m[0], d.m[1], d.m[2], d.m[3], d.m[4] + sx, d.m[5] + sy], pageB);
     const fb = paperW > 0 && paperH > 0 ? new Bounds2D(0, 0, paperW, paperH) : (x0 <= x1 ? new Bounds2D(x0, y0, x1, y1) : new Bounds2D(0, 0, 1, 1));
     layouts.push(new PaperLayout(pageB.entities, fb, fb, [], paperW || fb.width(), paperH || fb.height(), 0, sh.name, { units: 1, margins: [0, 0, 0, 0] }));
+    total += pageB.entities.length;
   }
+  if (capped) ParseWarn.skip('DWF 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りのシートは読みませんでした'));
   if (!layouts.some(l => l.entities().length)) throw new UserError('この DWF の図面から図形を読めませんでした。');
   return finish(b, layouts, { $DWFVERSION: 'DWF ' + version, $MMPERUNIT: 1 });
 }
@@ -362,7 +371,7 @@ export function parseXpsData(d: string): Fig[] {
 const nums = (s: string | undefined) => (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
 
 interface PagePart { name: string; widthPx: number; heightPx: number; }
-function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number }): PagePart {
+function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number; refFigs: number; capped: boolean }): PagePart {
   const brushes = new Map<string, number[] | null>(), geoms = new Map<string, Fig[]>(), mats = new Map<string, Mat>();
   const key = (v: string | undefined) => { const m = v && /^\{StaticResource\s+([^}\s]+)\s*\}$/.exec(v.trim()); return m ? m[1] : ''; };
   const brushOf = (v: string | undefined) => { const k = key(v); return k ? brushes.get(k) ?? null : xpsColor(v); };
@@ -453,7 +462,13 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
           };
           if (a.Opacity !== undefined && Number(a.Opacity) === 0) { path.fill = null; path.stroke = null; }
           try {
-            if (key(a.Data)) path.figs = geoms.get(key(a.Data)) || [];
+            // 【変更 0.825】同じ形 ({StaticResource}) を多数の Path が参照すると、形の数 × Path の数だけ図形を作った。ページの中で参照から作る形の数を
+            // CAD_EXPAND_DOC_ENTITIES までにする
+            if (key(a.Data)) {
+              const g = geoms.get(key(a.Data)) || [];
+              if (warn.refFigs + g.length > CAD_EXPAND_DOC_ENTITIES) { warn.capped = true; path.figs = []; }
+              else { warn.refFigs += g.length; path.figs = g; }
+            }
             else if (a.Data) path.figs = parseXpsData(a.Data);
           } catch (e) { ParseWarn.skip('XPS Path', e); }
           break;
@@ -547,8 +562,10 @@ async function readDwfx(buffer: ArrayBuffer) {
     if (names.some(n => n.endsWith('.w2d'))) return readPackage(buffer, 'x');
     throw new UserError('この DWFx には 2D の図面がありません。');
   }
-  const shared = new Builder(), layouts: PaperLayout[] = [], warn = { images: 0, glyphsNoText: 0 };
+  const shared = new Builder(), layouts: PaperLayout[] = [], warn = { images: 0, glyphsNoText: 0, refFigs: 0, capped: false };
+  let total = 0;   // 【追加 0.825】図形の合計 (ページをまたいで CAD_EXPAND_DOC_ENTITIES まで)
   for (const f of found) {
+    if (total > CAD_EXPAND_DOC_ENTITIES) { warn.capped = true; break; }
     const b = new Builder();
     b.cache = shared.cache; b.layerNames = shared.layerNames;
     try {
@@ -556,8 +573,10 @@ async function readDwfx(buffer: ArrayBuffer) {
       const w = pg.widthPx * 25.4 / 96, h = pg.heightPx * 25.4 / 96;
       const fb = new Bounds2D(0, 0, w || 1, h || 1);
       layouts.push(new PaperLayout(b.entities, fb, fb, [], w, h, 0, pg.name, { units: 1, margins: [0, 0, 0, 0] }));
+      total += b.entities.length;
     } catch (e) { ParseWarn.skip('DWFx ' + f, e); }
   }
+  if (warn.capped) ParseWarn.skip('DWFx 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした'));
   warnImages(warn.images);
   if (warn.glyphsNoText) ParseWarn.skip('DWFx', new Error('文字コードの無い文字 ' + warn.glyphsNoText + ' 件は描いていません'));
   if (!layouts.length) throw new FormatError('DWFx のページを読めませんでした。');

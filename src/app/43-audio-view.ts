@@ -6,6 +6,7 @@
 // 中身の符号化で決まるので、拡張子で断らずに試し、ブラウザーが断ったときに案内を出す。
 // =================================================================================================
 import { pageEl } from './00-prelude';
+import { devLog } from '../common/ignore';   // 【追加 0.825】
 import { showUnsupported } from './06-unsupported';
 import { formatDuration } from './32-video-view';
 import type { ScanFile } from './02-file-rec';
@@ -19,7 +20,8 @@ export const AudioView = {
   gen: 0,
   file: null as ScanFile | null,
   info: null as AudioInfo | null,
-  detach: null as (() => void) | null,   // 今の音声の見張りを外す関数
+  detach: null as (() => void) | null,
+  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (23-start が状態欄の描き直しを入れる)   // 今の音声の見張りを外す関数
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const box = pageEl('view-audio');
@@ -50,15 +52,20 @@ export const AudioView = {
         showUnsupported('この音声は、このブラウザーでは再生できません。WAVE・MP3・AAC (m4a)・Ogg・FLAC は再生できます。' +
           'WMA などは、この音声に対応したソフトで開いてください。');
       };
+      const GEN = () => AudioView.gen;
+      let waited = false;
       const onMeta = () => {
         if (gen === AudioView.gen && isLive()) AudioView.info = { duration: el.duration };
+        // 【追加 0.825】待ち (WAIT_MS) が先に終わった後に見出しが届いたら、状態欄を描き直す。0.824 までは、遅いドライブの長い録音などで
+        // 長さが状態欄に出ず、そのファイルを選び直すまで出なかった
+        if (waited && gen === GEN() && isLive() && AudioView.lateInfo) { try { AudioView.lateInfo(); } catch (e) { devLog('lateInfo', e); } }
         finish();
       };
       const onError = () => {
         if (gen === AudioView.gen && isLive()) refuse();
         finish();
       };
-      const timer = setTimeout(resolve, WAIT_MS);   // 待ちだけを終える
+      const timer = setTimeout(() => { waited = true; resolve(); }, WAIT_MS);   // 待ちだけを終える
       AudioView.detach = detach;
       el.addEventListener('loadedmetadata', onMeta);
       el.addEventListener('error', onError);

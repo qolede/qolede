@@ -423,9 +423,17 @@ export const IfcView = {
     if (us) rows.push({ name: '単位', value: us });
     side.appendChild(IfcView.table(rows));
     side.appendChild(el('h4', 'ifc-sec', '種類ごとの件数'));
-    const list = Array.from(m.counts).sort((a, b) => b[1] - a[1]);
+    // 【変更 0.825】件数の多い 200 種類までを出し、残りは 1 行にまとめる。0.824 までは種類名の数だけ行を作り、種類名がすべて違う細工で
+    // 数十万行の表になって固まった
+    const all = Array.from(m.counts).sort((a, b) => b[1] - a[1]);
+    const list = all.slice(0, 200);
     const t = el('table', 'ifc-t ifc-types');
     const body = el('tbody');
+    if (all.length > list.length) {
+      let rest = 0;
+      for (let i = list.length; i < all.length; i++) rest += all[i][1];
+      list.push(['ほか ' + (all.length - list.length).toLocaleString() + ' 種類', rest]);
+    }
     for (const [ty, c] of list) {
       const tr = el('tr');
       const th = el('th', '', ifcTypeName(ty) + (ifcTypeJp(ty) ? ' (' + ifcTypeJp(ty) + ')' : '')) as HTMLTableCellElement;

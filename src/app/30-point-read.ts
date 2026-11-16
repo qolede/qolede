@@ -13,7 +13,7 @@ import { chunkedRead, readerContext, streamText } from '../common/reader-context
 import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
-import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
+import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
 import { lazGlueModule } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import lazGlue from '../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
@@ -353,6 +353,9 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   const rootOff = Number(dv.getBigUint64(info.at + 40, true)), rootSize = Number(dv.getBigUint64(info.at + 48, true));
   const nodes: CopcNode[] = [];
   const pages: [number, number][] = [[rootOff, rootSize]];
+  // 【追加 0.825】同じ頁・同じ節は 1 回だけ (自分を指す頁や、同じ節を何度も並べた細工で、節が際限なく溜まり点の数も膨らんだ)。
+  // 節の数にも上限 (COPC_NODES) を置く
+  const seenPage = new Set<string>([rootOff + ':' + rootSize]), seenNode = new Set<number>();
   for (let q = 0; q < pages.length; q++) {
     if (!o.alive()) return null;
     if (pages.length > COPC_HIERARCHY_PAGES) throw new UserError('COPC の階層が大きすぎます');
@@ -360,8 +363,12 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
     const b = new DataView(await file.slice(off, off + size).arrayBuffer());
     for (let i = 0; i + 32 <= b.byteLength; i += 32) {
       const n = b.getInt32(i + 28, true), at = Number(b.getBigUint64(i + 16, true)), sz = b.getInt32(i + 24, true);
-      if (n < 0) pages.push([at, sz]);                                   // 子の頁
-      else if (n > 0) nodes.push({ d: b.getInt32(i, true), x: b.getInt32(i + 4, true), y: b.getInt32(i + 8, true), z: b.getInt32(i + 12, true), off: at, size: sz, n });
+      if (n < 0) { const k = at + ':' + sz; if (!seenPage.has(k)) { seenPage.add(k); pages.push([at, sz]); } }   // 子の頁
+      else if (n > 0 && !seenNode.has(at)) {
+        if (nodes.length >= COPC_NODES) throw new UserError('COPC の節が多すぎます');
+        seenNode.add(at);
+        nodes.push({ d: b.getInt32(i, true), x: b.getInt32(i + 4, true), y: b.getInt32(i + 8, true), z: b.getInt32(i + 12, true), off: at, size: sz, n });
+      }
     }
   }
   if (!nodes.length) throw new FormatError('COPC に点の入った節がありません');

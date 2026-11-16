@@ -54,7 +54,7 @@ export class ZipReader {
       const loc = ZipReader._findZip64Locator(u8, eocd);
       if (loc < 0) throw new UserError('ZIP64 の書庫は読めませんでした。');
       const z64 = Number(dv.getBigUint64(loc + 8, true));
-      if (dv.getUint32(z64, true) !== 0x06064b50) throw new UserError('ZIP64 の書庫は読めませんでした。');
+      if (!(z64 >= 0 && z64 + 56 <= u8.length) || dv.getUint32(z64, true) !== 0x06064b50) throw new UserError('ZIP64 の書庫は読めませんでした。');   // 【変更 0.825】位置が書庫の外なら同じ案内
       count = Number(dv.getBigUint64(z64 + 32, true));   // 【追加 0.650】ZIP64 の件数も読む (Blob の側と揃える。X03)
       cdOff = Number(dv.getBigUint64(z64 + 48, true));
     }
@@ -88,7 +88,9 @@ export class ZipReader {
       const mtime = ZipReader._mtime(dv, dv.getUint16(p + 12, true), dv.getUint16(p + 14, true), extra.at, extra.len);
       // ZIP64 の拡張フィールドから本当のサイズ・位置を拾う
       if (cSize === 0xFFFFFFFF || uSize === 0xFFFFFFFF || lho === 0xFFFFFFFF) {
-        const ex = ZipReader._zip64Extra(dv, p + 46 + nameLen, extraLen);
+        // 【修正 0.825】書庫の中に収まるよう切り詰めた長さ (extra.len) を渡す。0.824 までは記録の長さのままで、末尾が切れた壊れた書庫で
+        // 「Offset is outside the bounds of the DataView」という英語のエラーになった (後ろが欠けた成果品の案内にならなかった)
+        const ex = ZipReader._zip64Extra(dv, extra.at, extra.len);
         if (ex) {
           if (uSize === 0xFFFFFFFF && ex.length > 0) uSize = ex.shift() ?? uSize;
           if (cSize === 0xFFFFFFFF && ex.length > 0) cSize = ex.shift() ?? cSize;
@@ -330,7 +332,7 @@ export class ZipReader {
       const size = dv.getUint16(p + 2, true);
       if (id === 0x0001) {
         const vals: number[] = [];
-        for (let q = p + 4; q + 8 <= p + 4 + size; q += 8) vals.push(Number(dv.getBigUint64(q, true)));
+        for (let q = p + 4; q + 8 <= p + 4 + size && q + 8 <= end; q += 8) vals.push(Number(dv.getBigUint64(q, true)));   // 【変更 0.825】欄の長さも拡張の範囲の中だけ
         return vals;
       }
       p += 4 + size;

@@ -829,6 +829,8 @@ Gallery.init();
 PageBar.init();
 RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
+// 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
+AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
 PreviewHooks.selected = (f) => { TouchUI.updateFilePos(); TouchUI.updateCrumbs(); StatusBar._count(f); };
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();

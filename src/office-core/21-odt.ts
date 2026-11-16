@@ -430,13 +430,14 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         else if (lv && lv.kind === 'number') {
           const key = list.style || ownList || '';
           const c = counters.get(key) || [];
-          c[list.level - 1] = (c[list.level - 1] || (lv.start - 1)) + 1;
+          // 【修正 0.825】0 も数として扱う (start-value="1" で 0 にした「やり直し」が、|| で lv.start - 1 に置き換わっていた)
+          c[list.level - 1] = (c[list.level - 1] ?? (lv.start - 1)) + 1;
           c.length = list.level;   // 深いものは次に 1 から
           counters.set(key, c);
           const parts: string[] = [];
           for (let d = Math.max(1, list.level - lv.display + 1); d <= list.level; d++) {
             const l2 = d === list.level ? lv : listLevel(st, key, d);
-            parts.push(odfNumber(c[d - 1] || 1, l2 ? l2.fmt : '1'));
+            parts.push(odfNumber(c[d - 1] ?? 1, l2 ? l2.fmt : '1'));   // 【変更 0.825】0 番も 0 と出す
           }
           label = lv.prefix + parts.join('.') + lv.suffix;
         }

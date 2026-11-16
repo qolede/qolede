@@ -6,6 +6,7 @@
 // 環境による) ので、拡張子で断らずに試し、ブラウザーが断ったときに案内を出す。
 // =================================================================================================
 import { pageEl } from './00-prelude';
+import { devLog } from '../common/ignore';   // 【追加 0.825】
 import { showUnsupported } from './06-unsupported';
 import type { ScanFile } from './02-file-rec';
 
@@ -26,7 +27,8 @@ export const VideoView = {
   gen: 0,
   file: null as ScanFile | null,
   info: null as VideoInfo | null,
-  detach: null as (() => void) | null,   // 【追加 0.604】今の動画の見張りを外す関数
+  detach: null as (() => void) | null,
+  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (23-start が状態欄の描き直しを入れる)   // 【追加 0.604】今の動画の見張りを外す関数
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const el = pageEl('view-video') as HTMLVideoElement;
@@ -60,19 +62,24 @@ export const VideoView = {
       // 見出しが届いた時点でエラーの見張りも外し、後から再生できなくなっても案内が出なかった (0.680 のレビューの動画メタデータ後のエラー)
       let refused = false;
       const settle = () => { clearTimeout(timer); resolve(); };
+      const GEN = () => VideoView.gen;
+      let waited = false;
       const onMeta = () => {
         el.removeEventListener('loadedmetadata', onMeta);
         if (gen !== VideoView.gen || !isLive()) { finish(); return; }
         // 音声だけ読めて映像を読めないとき (H.265 など) は、エラーにならず大きさが 0 になる
         if (!el.videoWidth) { refused = true; refuse(); finish(); return; }
         VideoView.info = { width: el.videoWidth, height: el.videoHeight, duration: el.duration };
+        // 【追加 0.825】待ち (WAIT_MS) が先に終わった後に見出しが届いたら、状態欄を描き直す。0.824 までは、遅いドライブの長い録音などで
+        // 長さが状態欄に出ず、そのファイルを選び直すまで出なかった
+        if (waited && gen === GEN() && isLive() && VideoView.lateInfo) { try { VideoView.lateInfo(); } catch (e) { devLog('lateInfo', e); } }
         settle();
       };
       const onError = () => {
         if (!refused && gen === VideoView.gen && isLive()) { refused = true; refuse(); }
         finish();
       };
-      const timer = setTimeout(resolve, WAIT_MS);   // 【変更 0.604】待ちだけを終える
+      const timer = setTimeout(() => { waited = true; resolve(); }, WAIT_MS);   // 【変更 0.604】待ちだけを終える
       VideoView.detach = detach;
       el.addEventListener('loadedmetadata', onMeta);
       el.addEventListener('error', onError);

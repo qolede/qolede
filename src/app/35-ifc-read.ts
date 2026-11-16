@@ -9,7 +9,7 @@
 // 画面の部品を読まない (試験から直に呼ぶ)。
 // =================================================================================================
 import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
-import { IFC_ENTITIES, IFC_YIELD_BYTES } from '../common/limits';
+import { IFC_ENTITIES, IFC_TYPE_COUNTS, IFC_YIELD_BYTES } from '../common/limits';
 import { p21DecodeStepString } from '../cad-engine/03-p21-text';
 
 export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];
@@ -88,7 +88,9 @@ export class IfcScanner {
     if (par < 0 || !isFinite(id)) return;
     const type = s.slice(t, par).trim().toUpperCase() || 'COMPLEX';   // #1=(IFCA()IFCB()) は COMPLEX とだけ数える
     this.total++;
-    this.counts.set(type, (this.counts.get(type) || 0) + 1);
+    // 【変更 0.825】種類の数は 10000 まで。それより後に出た新しい種類は「(ほかの種類)」にまとめて数える (種類名がすべて違う細工で表が膨らまないよう)
+    const ck = this.counts.has(type) || this.counts.size < IFC_TYPE_COUNTS ? type : '(ほかの種類)';
+    this.counts.set(ck, (this.counts.get(ck) || 0) + 1);
     if (type === 'IFCPRODUCTDEFINITIONSHAPE') this.shapes.add(id);
     if (DROP.has(type) || type === 'COMPLEX') return;
     if (this.ents.size >= IFC_ENTITIES) { this.over = true; return; }
