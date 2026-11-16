@@ -1,5 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.858】
 import { CadBlock, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -271,7 +272,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
       const psH = DwgHelpers.resolveHandle(ctx.handleReader.readHandle(), this.blockCtrl);
       if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
-      for (const h of hdrs) {
+      for (const h of hdrs) try {   // 【修正 0.858】ブロック 1 つずつを try で囲む (1 つ壊れても後ろのブロックを読む。C13)
         if (!this.objectMap.has(h)) continue; // 無効/存在しないハンドルはスキップ
         const bCtx = this.createObjCtx(this.objectMap.get(h));
         if (bCtx.type !== 49) continue;
@@ -302,7 +303,11 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
         const oHdrs = [];
         for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(bCtx.handleReader.readHandle(), h));
         const ents: CadEntity[] = [];
+        // 【追加 0.858】R2004 (0.760) と同じ備え: 同じハンドルを 2 度読まず、図形の数が上限を超えたら止める。0.802 のレビューの C4。
+        const seenEh = new Set<bigint>();
         for (const eh of oHdrs) {
+          if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
+          seenEh.add(eh);
           BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
         }
         // 【変更 0.133】同名の *Paper_Space が複数あるので、入れる直前に
@@ -312,7 +317,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
         // 【追加 0.134】用紙空間だけ「ハンドル → blocks{} のキー」を控える。
         // LAYOUT (シート名・タブ順) と結び付けるのに使う。
         if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);
-      }
+      } catch (e) { ParseWarn.skip("Dwg2010Parser.parseBlocks (ブロック 1 つ)", e); }
     } catch (e) { ParseWarn.skip("Dwg2010Parser.parseBlocks", e); }
     return blocks;
   }
@@ -351,7 +356,11 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
       bCtx.handleReader.readHandle();
       const oHdrs = [];
       for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(bCtx.handleReader.readHandle(), msH));
+      // 【追加 0.858】R2004 (0.760) と同じ備え: 同じハンドルを 2 度読まず、図形の数が上限を超えたら止める。0.802 のレビューの C4。
+      const seenEh = new Set<bigint>();
       for (const eh of oHdrs) {
+        if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
+        seenEh.add(eh);
         BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
       }
     } catch (e) { ParseWarn.skip("Dwg2010Parser.parseModelSpaceEntities", e); }

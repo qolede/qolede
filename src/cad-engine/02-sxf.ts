@@ -1,6 +1,7 @@
 import { CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
+import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { p21DecodeStepString } from './03-p21-text';   // 【追加 0.475】
 import type { SxfAttrName, SxfRaster } from './00-model';   // 【追加 0.575】
@@ -274,6 +275,69 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
+    // 【変更 0.858】複合曲線 (composite_curve_org_feature) と塗り・ハッチングを、実物の SFC の書き方に合わせて読み直した (0.802 のレビューの C1)。
+    //  ・複合曲線定義は、部分図 (sfig_org) と同じ「集合体の定義」で、構成する曲線の後ろに書かれる:
+    //      #440 = polyline_feature(...)   #450 = composite_curve_org_feature('色','線種','線幅','表示')
+    //    0.857 までは 4 番目 (表示 = 1・非表示 = 0) を個数と読み、定義の「次」の 1 要素を取っていた。1 つずれた要素を外形にし、
+    //    線分・円弧をつないだ外形は 1 本目だけになり、非表示の外形は捨てていた。また 1 番目 (色) をレイヤとして読んでいた
+    //  ・塗り・ハッチングは、外形と中抜きを「複合曲線の番号」(出現順の 1, 2, 3…) で指す。フィーチャ番号 (#450) ではない
+    //  ・構成要素は、定義の直前から前へ、端点がつながる曲線を、輪が閉じるまで集める (塗りの外形は閉じている)
+    //  ・塗り・ハッチングは図形の表 (entityMap) に入れ、部分図の中にあるものは部分図のブロックに入る。0.857 までは最後に図面の直下へ足したので、
+    //    1/100 の部分図の中の塗りが、尺度を掛けない大きさで出るはずだった (実際には下の引用符の件で 1 つも作られていなかった)
+    const compositeCurveMembers = new Set<number>();
+    const curveLoops = new Map<number, Point2D[]>();   // 複合曲線の番号 → 外形の点
+    let curveNo = 0;
+    for (const org of compositeCurveOrgs) {
+      curveNo++;
+      try {
+        const ps = org.params;
+        if (ps.length < 4) continue;
+        const color = SxfFeatureParser.parseInt(ps[0]);
+        const lt = SxfFeatureParser.parseInt(ps[1]);
+        const lw = SxfFeatureParser.parseInt(ps[2]);
+        const shown = SxfFeatureParser.parseInt(ps[3]) !== 0;
+        const orgIdx = featureIdxOf(org.id ?? -1);
+        if (orgIdx < 0) continue;
+        const members: { id: number; pts: Point2D[] }[] = [];
+        let head: Point2D | null = null, tail: Point2D | null = null, closed = false;
+        for (let i = orgIdx - 1; i >= 0 && !closed && members.length < SXF_CURVE_MEMBERS; i--) {
+          const memberId = featureIds[i];
+          if (compositeCurveMembers.has(memberId)) break;
+          const fn = features[i].name;
+          if (fn === 'composite_curve_org_feature' || fn === 'sfig_org_feature') break;   // 前の集合体の定義より前へは行かない
+          const pts = SxfFeatureParser.curvePoints(entityMap[memberId]);
+          if (!pts || pts.length < 2) break;   // 曲線でないもの
+          const a = pts[0], b = pts[pts.length - 1];
+          if (!head || !tail) { head = a; tail = b; }
+          else if (SxfFeatureParser.samePt(b, head)) head = a;
+          else if (SxfFeatureParser.samePt(a, head)) head = b;
+          else if (SxfFeatureParser.samePt(a, tail)) tail = b;
+          else if (SxfFeatureParser.samePt(b, tail)) tail = a;
+          else break;   // つながらない曲線は、この複合曲線の要素ではない
+          members.unshift({ id: memberId, pts });
+          closed = SxfFeatureParser.samePt(head, tail);
+        }
+        if (!members.length) continue;
+        const loop = SxfFeatureParser.joinCurves(members.map(m => m.pts));
+        if (loop.length < 2) continue;
+        curveLoops.set(curveNo, loop);
+        for (const m of members) compositeCurveMembers.add(m.id);
+        if (shown && org.id !== undefined) {
+          // 表示する外形は、複合曲線の色・線種・線幅で 1 本の折線にする (レイヤは構成要素のもの)
+          const first = features[featureIdxOf(members[0].id)];
+          const layer = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(first.params[0] || '0'), layerNames);
+          const props = SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors);
+          entityMap[org.id] = new CadPolyline(loop.map(p => new CadPolyline.Vertex(p)), false, props);
+        }
+      } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
+    }
+    for (const id of compositeCurveMembers) delete entityMap[id];   // 構成要素そのものは描かない (部分図にも入れない)
+    for (const f of features) {
+      try {
+        const hatch = SxfHatchParser.parseHatchFeature(f, curveLoops, layerNames, userColors);
+        if (hatch && f.id !== undefined) entityMap[f.id] = hatch;
+      } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
+    }
     // ブロック定義(sfig_org_feature)からCadBlockを構築
     const blockMembers = new Set();
     // 【0.103】直前の org の位置。org はまとまりの終端なので、
@@ -335,47 +399,6 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
-    // 複合曲線(composite_curve_org_feature)からCadPolylineを構築
-    const compositeCurveMembers = new Set();
-    for (const org of compositeCurveOrgs) {
-      try {
-        const ps = org.params;
-        if (ps.length < 4) continue;
-        const layer = SxfFeatureParser.parseInt(ps[0]);
-        const color = SxfFeatureParser.parseInt(ps[1]);
-        const lt = SxfFeatureParser.parseInt(ps[2]);
-        const memberCount = SxfFeatureParser.parseInt(ps[3]);
-        if (memberCount <= 0) continue;
-        const orgIdx = featureIdxOf(org.id ?? -1);
-        if (orgIdx < 0) continue;
-        const allVertices = [];
-        for (let i = 1; i <= memberCount && orgIdx + i < featureIds.length; i++) {
-          const memberId = featureIds[orgIdx + i];
-          const member = entityMap[memberId];
-          if (member instanceof CadPolyline) {
-            SxfFeatureParser.appendVertices(allVertices, member.vertices());
-            compositeCurveMembers.add(memberId);
-          } else if (member instanceof CadLine) {
-            SxfFeatureParser.appendVertex(allVertices, member.start());
-            allVertices.push(new CadPolyline.Vertex(member.end()));
-            compositeCurveMembers.add(memberId);
-          } else if (member instanceof CadArc) {
-            SxfFeatureParser.appendArcVertices(allVertices, member);
-            compositeCurveMembers.add(memberId);
-          } else if (member instanceof CadCircle) {
-            SxfFeatureParser.appendCircleVertices(allVertices, member);
-            compositeCurveMembers.add(memberId);
-          } else if (member instanceof CadEllipse) {
-            SxfFeatureParser.appendEllipseVertices(allVertices, member);
-            compositeCurveMembers.add(memberId);
-          }
-        }
-        if (allVertices.length >= 2) {
-          const props = SxfConstants.propsForEntity(layer, color, lt, 1, layerNames, userColors);
-          if (org.id !== undefined) entityMap[org.id] = new CadPolyline(allVertices, false, props);
-        }
-      } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
-    }
     // エンティティ一覧を構築(ブロック・複合曲線のメンバーは除外)
     const entities: CadEntity[] = [];
     for (const idStr in entityMap) {
@@ -424,17 +447,6 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     if (sheetWidth > 0 && sheetHeight > 0) {
       const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
-    }
-    // 第3パス: ハッチング(塗りつぶし)特徴の処理(境界解決にentityMapが必要なため最後に行う)。
-    // 【修正済】ハッチ処理は境界解決に entityMap(Map) を必要とするため
-    // SxfHatchParser に分離してある。0.88 では存在しないメソッド名を呼んでおり
-    // (呼び出し元の try-catch で握りつぶされ) SFC/SXF のハッチが常に生成されなかった。
-    const entityMapForHatch = new Map(Object.keys(entityMap).map(k => [parseInt(k), entityMap[k]]));
-    for (const f of features) {
-      try {
-        const hatch = SxfHatchParser.parseHatchFeature(f, entityMapForHatch, layerNames, userColors);
-        if (hatch) entities.push(hatch);
-      } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks); // ※SFCはブロックを持たないがパイプライン統一のため
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
@@ -947,6 +959,45 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       if (layerNames[code] === layerStr) return parseInt(code);
     }
     return 0;
+  }
+  // 【追加 0.858】複合曲線の構成要素 1 つを点の列にする (曲線でなければ null)
+  static curvePoints(e: CadEntity | undefined): Point2D[] | null {
+    if (!e) return null;
+    const vs: SxfVertex[] = [];
+    if (e instanceof CadPolyline) return e.vertices().map((v: SxfVertex) => v.point);
+    if (e instanceof CadLine) return [e.start(), e.end()];
+    if (e instanceof CadArc) SxfFeatureParser.appendArcVertices(vs, e);
+    else if (e instanceof CadCircle) SxfFeatureParser.appendCircleVertices(vs, e);
+    else if (e instanceof CadEllipse) SxfFeatureParser.appendEllipseVertices(vs, e);
+    else if (e instanceof CadSpline) return e.controlPoints().length >= 2 ? e.controlPoints() : null;
+    else return null;
+    return vs.map(v => v.point);
+  }
+  // 【追加 0.858】同じ点か (SFC の数は小数 6 桁。大きな座標でも桁落ちで外さないよう、大きさに合わせた幅で見る)
+  static samePt(a: Point2D, b: Point2D) {
+    const eps = Math.max(1e-6, 1e-9 * Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(b.x), Math.abs(b.y)));
+    return Math.abs(a.x - b.x) <= eps && Math.abs(a.y - b.y) <= eps;
+  }
+  // 【追加 0.858】曲線の点の列を、端点でつないで 1 本にする。SFC の複合曲線の要素は、向きがそろっているとは限らない
+  // (実物: 半円の円弧と、その両端を結ぶ折線が、どちらも同じ端から始まる)。つながる向きに裏返して足す
+  static joinCurves(list: Point2D[][]): Point2D[] {
+    const out: Point2D[] = [];
+    list.forEach((pts, k) => {
+      let p = pts;
+      if (out.length) {
+        const last = out[out.length - 1];
+        if (!SxfFeatureParser.samePt(p[0], last) && SxfFeatureParser.samePt(p[p.length - 1], last)) p = p.slice().reverse();
+        else if (k === 1 && !SxfFeatureParser.samePt(p[0], last) && (SxfFeatureParser.samePt(p[0], out[0]) || SxfFeatureParser.samePt(p[p.length - 1], out[0]))) {
+          out.reverse();   // 1 本目の向きが逆だった
+          if (!SxfFeatureParser.samePt(p[0], out[out.length - 1])) p = p.slice().reverse();
+        }
+      }
+      for (let i = 0; i < p.length; i++) {
+        if (i === 0 && out.length && SxfFeatureParser.samePt(p[0], out[out.length - 1])) continue;
+        out.push(p[i]);
+      }
+    });
+    return out;
   }
   // ---- Composite curve vertex helpers ----
   // -------------------------------------------------------------------------------------------------

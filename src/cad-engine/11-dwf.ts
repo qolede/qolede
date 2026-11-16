@@ -325,7 +325,7 @@ function arcSample(x0: number, y0: number, rx: number, ry: number, rotDeg: numbe
     out.push(cs * X - sn * Y + cx, sn * X + cs * Y + cy);
   }
 }
-interface Fig { pts: number[]; closed: boolean; }
+interface Fig { pts: number[]; closed: boolean; noFill?: boolean; }   // 【変更 0.858】noFill = PathFigure の IsFilled="false" (塗りに入れない輪郭)
 /** XPS の Path の略記 (M L H V C Q S A Z) を、折線の並びにする */
 export function parseXpsData(d: string): Fig[] {
   const toks = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
@@ -398,7 +398,10 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
     const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
     const conv = (a: number[]) => { const o = new Array(a.length); for (let i = 0; i + 1 < a.length; i += 2) { o[i] = m[0] * a[i] + m[2] * a[i + 1] + m[4]; o[i + 1] = m[1] * a[i] + m[3] * a[i + 1] + m[5]; } return o; };
     const loops = p.figs.map(f => conv(f.pts));
-    if (p.fill && p.fill[3] > 0 && !isWhite(p.fill)) b.fill(loops, b.props('0', p.fill, '', 0));
+    // 【修正 0.858】IsFilled="false" の PathFigure は塗りに入れない (XPS の決まり。線だけの輪郭)。0.857 までは塗りのある Path の中の
+    //   「線だけ」の図形も塗っていて、無い面が出た (0.701 のレビュー 701-013)。
+    const fillLoops = p.figs.some(f => f.noFill) ? loops.filter((_, i) => !p.figs[i].noFill) : loops;
+    if (p.fill && p.fill[3] > 0 && !isWhite(p.fill) && fillLoops.length) b.fill(fillLoops, b.props('0', p.fill, '', 0));
     if (p.stroke && p.stroke[3] > 0) {
       const props = b.props('0', p.stroke, p.dash ? 'DWF_DASH' : '', p.thick * scale);
       loops.forEach((l, i) => b.poly(l, p.figs[i].closed, props));
@@ -483,7 +486,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
         }
         case 'PathFigure': {
           const s = nums(a.StartPoint);
-          figure = { pts: [s[0] || 0, s[1] || 0], closed: a.IsClosed === 'true' };
+          figure = { pts: [s[0] || 0, s[1] || 0], closed: a.IsClosed === 'true', noFill: a.IsFilled === 'false' || undefined };
           segX = figure.pts[0]; segY = figure.pts[1];
           if (geomFigs) geomFigs.push(figure);
           break;

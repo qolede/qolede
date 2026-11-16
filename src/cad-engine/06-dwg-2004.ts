@@ -258,7 +258,8 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       // 【追加 0.133】末尾の *PAPER_SPACE も解析対象に入れる。詳細は
       // DwgHelpers.appendPaperSpaceHandle() のコメント。
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
-      for (const h of hdrs) {
+      // 【修正 0.858】ブロック見出し 1 つずつを try で囲む。0.857 までは全体で 1 つだったので、1 つ壊れると後ろのブロックが全部無くなった (R2000 はもとから 1 つずつ)。0.802 のレビューの C13。
+      for (const h of hdrs) try {
         if (!this.objectMap.has(h)) continue; // 無効/存在しないハンドルはスキップ
         const br = this.createObjReader(this.objectMap.get(h));
         const bst = br.position();
@@ -315,7 +316,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         // 【追加 0.134】用紙空間だけ「ハンドル → blocks{} のキー」を控える。
         // LAYOUT (シート名・タブ順) と結び付けるのに使う。
         if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);
-      }
+      } catch (e) { ParseWarn.skip("Dwg2004Parser.parseBlocks (ブロック 1 つ)", e); }
     } catch (e) { ParseWarn.skip("Dwg2004Parser.parseBlocks", e); }
     return blocks;
   }
