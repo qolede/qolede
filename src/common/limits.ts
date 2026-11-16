@@ -120,6 +120,7 @@ export const SVG_LAYERS_BYTES = mb(256);            // レイヤの表示で読�
 export const SVG_LINKED_IMAGE_BYTES = mb(64);       // SVG が指す画像 1 つの大きさ
 export const SVG_LINKED_TOTAL_BYTES = mb(256);      // SVG が指す画像の合計
 export const PHOTO_AUTH_BYTES = mb(200);            // 信憑性確認で読む写真の大きさ
+export const PDF_FACTS_SCAN_BYTES = mb(32);         // 【追加 0.843】PDF/A の申告などを探すときに読む大きさ (超えたら先頭と末尾を半分ずつ)
 export const FORMAT_SNIFF_BYTES = 64 * 1024;          // 【追加 0.842】形式を判定するときに読む先頭の大きさ (ZIP の中の名前も見る)
 export const FILE_ORDER_EXIF_HEAD_BYTES = 128 * 1024;  // ファイルの順序 (日付順) で撮影時刻を探す JPEG の先頭の大きさ (APP1 は 64 KB まで。0.768)
 export const PRINT_IMAGE_SIDE_PX = 16384;            // 印刷用に作る画像の 1 辺

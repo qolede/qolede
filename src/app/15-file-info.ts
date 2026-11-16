@@ -25,6 +25,7 @@ import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
 import { GeoMap } from './26-geo-map';
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 import { FormatId } from './15-format-id';   // 【追加 0.842】
+import { PdfFacts } from './15-pdf-facts';   // 【追加 0.843】
 export const FileInfo = {
   fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';
@@ -532,6 +533,11 @@ export const FileInfo = {
         html += FileInfo.row('規格・仕様', fr.spec);
         if (fr.level) html += FileInfo.row('形式の区分', FormatId.levelText(fr.level) + ': ' + fr.why);
         if (fr.mismatch) html += `<div class="attr-row attr-warn"><span class="attr-tag">拡張子</span> ⚠ ${escapeHtml(fr.mismatch)}</div>`;
+        // 【追加 0.843】PDF の簡易な確かめ (改良案 V2)。事実だけを並べる
+        if (/^pdf/.test(fr.key)) {
+          const pf = await PdfFacts.inspect(fileOf(fileData));
+          if (pf) for (const [k, v] of PdfFacts.rows(pf)) html += FileInfo.row(k, v);
+        }
       }
     } catch (e) { devLog('FormatId.detect', e); }
     try { html += await FileInfo.describeFormat(fileData); } catch (e) { devLog('FileInfo.describeFormat', e); }
