@@ -33,6 +33,7 @@ import { FileOrder } from './47-file-order';   // 【追加 0.768】
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
 import { ReadLogView } from './14-read-log-view';   // 【追加 0.861】
 import { TiffRoute } from './10-tiff';   // 【追加 0.866】
+import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -435,6 +436,7 @@ StatusBar.tiffRoute = (f) => {
   if (r === 'self') return { label: 'TIFF (自前の復号)', title: 'Qolédé の中の復号で、ページ全体の絵を作って出しています' };
   return null;
 };
+FormatSummary.init(() => ReadLogView.show('format'));   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
 // 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
 {
   const sa = pageEl('sb-auth');

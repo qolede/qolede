@@ -109,10 +109,14 @@ export const FormatId = {
   std(key: string) {
     try { return QD_FORMAT_STD.find(r => r.key === key) || null; } catch (e) { ignored('一覧なし', e); return null; }
   },
-  async detect(fd: FileRec): Promise<FormatResult | null> {
+  // 【追加 0.867】軽い判定 (light) の覚え。PDF/A の申告を見ていないので、開いたときの判定 (cache) とは分ける
+  lightCache: new WeakMap<Blob, FormatResult | null>(),
+  // light: 先頭と ZIP の目次だけを見る (PDF/A の申告は探さない)。フォルダの集計 (FormatSummary) が使う
+  async detect(fd: FileRec, opts: { light?: boolean } = {}): Promise<FormatResult | null> {
     if (!fd || !fd.file) return null;
     const file = fileOf(fd);
     if (FormatId.cache.has(file)) return FormatId.cache.get(file) || null;
+    if (opts.light && FormatId.lightCache.has(file)) return FormatId.lightCache.get(file) || null;
     const ext = (fd.name.split('.').pop() || '').toLowerCase();
     let res: FormatResult | null = null;
     try {
@@ -127,7 +131,7 @@ export const FormatId = {
         s = FormatId.sniff(both, ext) || s;
       }
       // 【追加 0.843】PDF は PDF/A の申告を見る (申告があれば、その区分にする。適合は調べない)
-      if (s && /^pdf-/.test(s.key)) {
+      if (s && /^pdf-/.test(s.key) && !opts.light) {
         const pf = await PdfFacts.inspect(file);
         const m = pf && /^PDF\/A-(\d)/.exec(pf.pdfa);
         if (pf && m) s = { key: 'pdf-a' + m[1], label: (s.label || 'PDF') + ' (' + pf.pdfa + ' を申告)' };
@@ -149,7 +153,7 @@ export const FormatId = {
       };
       if (!label) res = null;
     } catch (e) { ignored('読めないときは判定なし', e); res = null; }
-    FormatId.cache.set(file, res);
+    if (opts.light) FormatId.lightCache.set(file, res); else FormatId.cache.set(file, res);
     return res;
   },
   badgeClass(level: string) { return level === '標準' ? 'std' : level === '候補' ? 'cand' : level === '未確認' ? 'unk' : 'out'; },

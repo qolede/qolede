@@ -36,8 +36,11 @@ export const ReadLog = {
   counts() {
     let files = 0, problems = 0;
     for (const e of ReadLog.entries.values()) {
+      // 【追加 0.867】形式の照合 (format) で問題でないもの (対象外・未確認) だけの記録は数えない。形式の集計の側で見る
+      const items = Array.from(e.items.entries()).filter(([k, it]) => k !== 'format' || it.problem);
+      if (!items.length) continue;
       files++;
-      for (const it of e.items.values()) if (it.problem) { problems++; break; }
+      if (items.some(([, it]) => it.problem)) problems++;
     }
     return { files, problems };
   },
