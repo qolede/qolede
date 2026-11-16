@@ -498,3 +498,8 @@
         /* ボタンは --tb-scale で大きくなるので、二重に掛けない (検索窓・パンくずも --tb-scale で変わるので上に入れない) */
         .auth-bar .tb-btn { zoom: calc(1 / var(--ui-text, 1)); }
       }
+      /* 【追加 0.845】記号だけのボタンに添える名前。ボタンの大きさ・文字の大きさ (--tb-scale) に従う。詰まった形と設定の切では隠す */
+      .tb-btn .tb-cap { margin-left: 4px; font-size: calc(11px * var(--tb-scale)); font-weight: normal; opacity: 0.85; white-space: nowrap; }
+      body.no-btn-caps .tb-cap,
+      #toolbar.toolbar-compact .tb-cap,
+      #view-dock.dock-compact .tb-cap { display: none; }

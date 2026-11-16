@@ -75,6 +75,55 @@ const TouchUI_ = {
     TouchUI.initPhase3();
     TouchUI.initMode();   // 【追加 0.514】(操作盤の可変の操作の先頭に入れるので、initStableDock より前)
     TouchUI.initStableDock();
+    TouchUI.initCaps();   // 【追加 0.845】(ボタンが全部そろった後)
+  },
+  // -----------------------------------------------------------------------------------------------
+  // 【追加 0.845】記号・アイコンだけのボタンに、小さな名前を添える (改良案 U5 の残り)。
+  // 名前は aria-hidden (読み上げの名前は今の aria-label・中身のまま)。title のキーの表示とキー操作は変えない。
+  // ⚙ の「ボタンの名前」で出さないこともできる (既定は出す。保存する)。ツールバー・操作盤が詰まった形 (compact) では CSS で隠す
+  CAPS_KEY: 'edeliv-viewer-btn-caps',
+  CAPS: <[string, string][]>[['tb-settings', '設定'], ['tb-help', 'ヘルプ'], ['tb-more', 'その他'],
+    ['dock-prev', '前'], ['dock-next', '次'], ['dock-rotl', '左回転'], ['dock-rotr', '右回転'],
+    ['tb-zoom-out', '縮小'], ['tb-zoom-in', '拡大']],
+  initCaps() {
+    for (const [id, text] of TouchUI.CAPS) {
+      const b = document.getElementById(id);
+      if (!b || b.querySelector('.tb-cap')) continue;
+      const s = document.createElement('span');
+      s.className = 'tb-cap';
+      s.setAttribute('aria-hidden', 'true');
+      s.textContent = text;
+      b.appendChild(s);
+    }
+    let on = true;
+    try { on = localStorage.getItem(TouchUI.CAPS_KEY) !== '0'; } catch (e) { ignored('保存できない環境では既定 (出す)', e); }
+    document.body.classList.toggle('no-btn-caps', !on);
+    const pop = document.getElementById('settings-pop');
+    if (!pop || document.getElementById('set-btn-caps')) return;
+    const r = document.createElement('div');
+    r.className = 'set-row';
+    const l = document.createElement('span');
+    l.className = 'set-label';
+    l.textContent = 'ボタンの名前';
+    const v = document.createElement('div');
+    v.className = 'set-value';
+    const lab = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = 'set-btn-caps';
+    box.checked = on;
+    lab.append(box, ' 記号だけのボタンに名前を添える (⚙・？・◀ ▶・回転・拡大縮小など)');
+    const n = document.createElement('span');
+    n.className = 'set-note';
+    n.textContent = '画面が狭くてツールバーや操作盤が詰まったときは、名前を出しません';
+    v.append(lab, n);
+    r.append(l, v);
+    pop.appendChild(r);
+    box.addEventListener('change', () => {
+      document.body.classList.toggle('no-btn-caps', !box.checked);
+      try { localStorage.setItem(TouchUI.CAPS_KEY, box.checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
+      window.dispatchEvent(new Event('resize'));   // ツールバー・操作盤の詰め方を測り直す
+    });
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.514】操作のモード (図面・写真 / 文書。00-view-mode の ViewMode)。操作盤の左端に置く。
