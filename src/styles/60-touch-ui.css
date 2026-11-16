@@ -400,6 +400,7 @@
         .pr-imgpage { display: flex; align-items: center; justify-content: center; }
         .pr-imgpage img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
         .pr-footer { position: absolute; right: 4mm; bottom: 2.5mm; font: 7pt 'MS Gothic', monospace; color: #555; }
+        .pr-failnote { font: 14pt sans-serif; color: #000; line-height: 1.7; }   /* 【追加 0.786】直接印刷で写真を準備できなかったときの 1 枚 */
         .pr-plain, .pr-plain * { color: #000 !important; background-color: transparent !important; }
         pre.pr-target { white-space: pre-wrap !important; overflow-wrap: anywhere; font-size: 10pt !important; padding: 0 !important; }
         .pr-target .ofd-page { box-shadow: none !important; margin: 0 !important; break-after: page; }

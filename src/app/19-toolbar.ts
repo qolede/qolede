@@ -77,9 +77,12 @@ export function initToolbar() {
     if (composing) return;
     sc.style.display = si.value.length > 0 ? 'block' : 'none';
     clearTimeout(filterTimer);
-    filterTimer = setTimeout(() => { if (TreeView.rootEl) TreeView.filter(si.value); }, 150);
+    // 【変更 0.786】実行の直前にも変換中でないかを見る (0.701 のレビューの検索欄 IME 変換中の予約処理)
+    filterTimer = setTimeout(() => { if (!composing && TreeView.rootEl) TreeView.filter(si.value); }, 150);
   };
-  si.addEventListener('compositionstart', () => { composing = true; });
+  // 【変更 0.786】変換が始まったら、変換前の入力で予約した検索を取り消す。0.766 までは予約が残り、150 ms 後に変換中の
+  // 未確定の文字で絞り込んだ (0.701 のレビューの検索欄 IME 変換中の予約処理)。確定したら compositionend で探す
+  si.addEventListener('compositionstart', () => { composing = true; clearTimeout(filterTimer); });
   si.addEventListener('compositionend', () => { composing = false; clearTimeout(filterTimer); run(); });
   si.addEventListener('input', runDebounced);
   sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer); run(); si.focus(); });

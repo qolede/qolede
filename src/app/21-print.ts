@@ -790,6 +790,18 @@ const PrintUI_ = {
     if (footerText) PrintUI.footer(pg, footerText);
     return img;
   },
+  /** 【追加 0.786】印刷できなかったことだけを書いた A4 の 1 枚 (ファイル名も写真も載せない) */
+  failPage() {
+    PrintUI.pageStyle('@page { size: 210mm 297mm; margin: 0; }');
+    const pg = PrintUI.page(210, 297);
+    pg.style.padding = '20mm';
+    const t = document.createElement('div');
+    t.className = 'pr-failnote';
+    t.textContent = '写真を印刷できませんでした。写真の読み込みが終わっていないか、印刷用の画像を作れませんでした。' +
+      '読み込みが終わってから、画面の右下の印刷パネルから印刷してください。';
+    pg.appendChild(t);
+    PrintUI.markTarget(PrintUI.root);
+  },
   // 画面の HTML をそのまま印刷する (文字・Markdown・内蔵の Office・一覧表)
   prepareLive(cur: PrintCur) {
     const p = PrintUI.prefs;
@@ -1368,7 +1380,13 @@ const PrintUI_ = {
     let ok = false;
     if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
     else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
-    else if (cur.kind === 'image') ok = PrintUI.prepareImageSync(cur);   // 【変更 0.215】
+    else if (cur.kind === 'image') {
+      ok = PrintUI.prepareImageSync(cur);   // 【変更 0.215】
+      // 【追加 0.786】写真を準備できなかったとき (切り替えの読み込み中・読めない・回した画像を作れない) は、ビューアーの画面を
+      // 印刷させず、印刷できなかったことだけを書いた 1 枚にする (beforeprint では印刷を止められない)。0.766 までは準備をやめて画面が
+      // そのまま印刷され、前の写真と次のファイル名が紙に並ぶことがあった (0.701 のレビューの画像切替中のブラウザー直接印刷、0.602 の R6 の続き)
+      if (!ok) { PrintUI.cleanup(); PrintUI.failPage(); ok = true; }
+    }
     else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
     else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUI.prepareLive(cur);
     else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el, cur);

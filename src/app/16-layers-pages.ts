@@ -62,6 +62,10 @@ export const LayerPanel = {
   init() {
     LayerPanel.el.addEventListener('click', LayerPanel._onClick);
     LayerPanel.el.addEventListener('change', LayerPanel._onChange);
+    // 【追加 0.786】パネルのボタンの Enter・Space は、ボタンを押すことに使う (ファイルの送りなど全体のキー操作へ渡さない)
+    LayerPanel.el.addEventListener('keydown', (e: KeyboardEvent) => {
+      if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).tagName === 'BUTTON') e.stopPropagation();
+    });
   },
   src() {
     if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return CadLayerSource;
@@ -91,11 +95,13 @@ export const LayerPanel = {
     const infos = src.infos();
     const shown = infos.filter(i => i.visible).length;
     setHtml(LayerPanel.el, html`<div class="lp-head">レイヤ<span class="lp-count">${shown} / ${infos.length} 表示</span></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
-      infos.length ? infos.map(i => html`<label class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><input type="checkbox"${i.visible ? ' checked' : ''}>${
+      // 【変更 0.786】「単独」を、名前の付いた本物のボタンにし、チェックボックスの label の外に置く (Tab で来て Enter・Space で押せる)。
+      // 0.766 までは label の中の span で、キーボードでは選べなかった (0.701 のレビューの CAD レイヤ単独キー操作)
+      infos.length ? infos.map(i => html`<div class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><label class="lp-label"><input type="checkbox"${i.visible ? ' checked' : ''}>${
         i.hex ? html`<span class="lp-swatch" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
       }<span class="lp-name" title="${i.name}">${i.name}</span>${
         i.count != null ? html`<span class="lp-num">${i.count}</span>` : ''
-      }<span class="lp-solo" data-solo="${i.key}">単独</span></label>`)
+      }</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="このレイヤだけを表示">単独</button></div>`)
       : html`<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>`
     }</div>`);
   },
@@ -106,8 +112,10 @@ export const LayerPanel = {
     if (solo) {
       e.preventDefault();
       e.stopPropagation();
+      const had = solo === document.activeElement;   // 【追加 0.786】作り直す前に見る
       src.setAll(false, solo.dataset.solo);
       LayerPanel.render();
+      LayerPanel.refocus('.lp-solo', 'solo', solo.dataset.solo, had);   // 【追加 0.786】
       return;
     }
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
@@ -116,8 +124,15 @@ export const LayerPanel = {
       if (a === 'all') src.setAll(true);
       else if (a === 'none') src.setAll(false);
       else src.invert();
+      const had = act === document.activeElement;
       LayerPanel.render();
+      LayerPanel.refocus('[data-act]', 'act', a, had);   // 【追加 0.786】
     }
+  },
+  /** 【追加 0.786】作り直した後も、押したボタンにフォーカスを戻す (キーボードで続けて操作できるように) */
+  refocus(sel: string, key: string, val: string | undefined, had: boolean) {
+    if (!had || !LayerPanel.el) return;
+    for (const b of Array.from(LayerPanel.el.querySelectorAll<HTMLElement>(sel))) if (b.dataset[key] === val) { b.focus(); return; }
   },
   _onChange(e: Event) {
     const item = (e.target as HTMLInputElement).closest<HTMLElement>('.lp-item');

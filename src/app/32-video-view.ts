@@ -56,15 +56,20 @@ export const VideoView = {
         showUnsupported('この動画は、このブラウザーでは再生できません。MP4 (H.264) と WebM は再生できます。' +
           'WMV・AVI・MPEG-2 などは、この動画に対応したソフトで開いてください。');
       };
+      // 【変更 0.786】見出しを読めた後も、次の動画・後片付けまでエラーを見張る (再生・復号に失敗したら案内を出す)。0.766 までは
+      // 見出しが届いた時点でエラーの見張りも外し、後から再生できなくなっても案内が出なかった (0.680 のレビューの動画メタデータ後のエラー)
+      let refused = false;
+      const settle = () => { clearTimeout(timer); resolve(); };
       const onMeta = () => {
+        el.removeEventListener('loadedmetadata', onMeta);
         if (gen !== VideoView.gen || !isLive()) { finish(); return; }
         // 音声だけ読めて映像を読めないとき (H.265 など) は、エラーにならず大きさが 0 になる
-        if (!el.videoWidth) refuse();
-        else VideoView.info = { width: el.videoWidth, height: el.videoHeight, duration: el.duration };
-        finish();
+        if (!el.videoWidth) { refused = true; refuse(); finish(); return; }
+        VideoView.info = { width: el.videoWidth, height: el.videoHeight, duration: el.duration };
+        settle();
       };
       const onError = () => {
-        if (gen === VideoView.gen && isLive()) refuse();
+        if (!refused && gen === VideoView.gen && isLive()) { refused = true; refuse(); }
         finish();
       };
       const timer = setTimeout(resolve, WAIT_MS);   // 【変更 0.604】待ちだけを終える

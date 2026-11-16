@@ -12,6 +12,7 @@ export interface AuthResult {
   status: string; note?: string; software?: string; shotAt?: string; seg?: string;
   imgOk?: boolean | null; dateOk?: boolean | null;
   svg?: boolean; vendor?: string; svgSoftware?: string; svgHash?: string; board?: AuthResult;
+  orient?: number;   // 【追加 0.786】Exif の向き (Orientation)。照合の対象外なので、説明にだけ使う
 }
 /** JPEG の APPn 区画 */
 interface JpegApp { m: number; seg: Uint8Array; }
@@ -40,6 +41,8 @@ interface JpegApp { m: number; seg: Uint8Array; }
 // J-COMSIA の「ベンダーチェック」(認定ソフトかどうか) は J-COMSIA の名簿が要るので
 // 行わず、写真に書かれたソフト名を出すだけにした。
 // =================================================================================================
+/** 【追加 0.786】Exif の向きの値の説明 (照合の範囲の説明に使う) */
+const ORIENT_TEXT: Record<number, string> = { 2: '左右反転', 3: '180° 回転', 4: '上下反転', 5: '左右反転して 90° 回転', 6: '90° 回転', 7: '左右反転して 270° 回転', 8: '270° 回転' };
 export const PhotoAuth = {
   MAX_BYTES: PHOTO_AUTH_BYTES,
   cache: new WeakMap<Blob, AuthResult>(),
@@ -187,8 +190,10 @@ export const PhotoAuth = {
         const ex = ifd0.get(0x8769);
         const exif = ex ? readIfd(u32(ex.at)) : new Map();
         const sw = bytesOf(ifd0.get(0x0131));
+        const or = ifd0.get(0x0112);   // 【追加 0.786】向き (SHORT 1 個)
         return { dto: bytesOf(exif.get(0x9003)), sub: bytesOf(exif.get(0x9291)),
-          software: sw ? new TextDecoder().decode(sw).replace(/\0+$/, '') : '' };
+          software: sw ? new TextDecoder().decode(sw).replace(/\0+$/, '') : '',
+          orient: or && or.type === 3 && or.count === 1 ? u16(or.at) : 0 };
       } catch (e) { return null; }
     }
     return null;
@@ -200,6 +205,7 @@ export const PhotoAuth = {
     const ex: any = PhotoAuth.exifRaw(j.app1) || {};
     const dto = ex.dto ? new TextDecoder().decode(ex.dto).replace(/\0+$/, '') : '';
     const base: any = { software: ex.software || '', shotAt: dto };
+    if (ex.orient) base.orient = ex.orient;   // 【追加 0.786】
     if (!d.found) return Object.assign(base, { status: 'none', note: 'J-COMSIA方式の信憑性確認・改ざん検知値がありません (普通のカメラの写真か、別の方式の製品の写真)' });
     if (d.seg) base.seg = d.seg;   // 【追加 0.225】値が入っていた区画 (例 APP5)
     if (!d.img && !d.date) return Object.assign(base, { status: 'none', note: '小黒板情報はあるが、J-COMSIA方式の信憑性確認・改ざん検知値がありません' });
@@ -354,6 +360,12 @@ export const PhotoAuth = {
     if (r.vendor || r.svgSoftware) h += FileInfo.row('作成ソフト (SVG)', [r.vendor, r.svgSoftware].filter(Boolean).join(' '));
     if (r.software && !r.svg) h += FileInfo.row('撮影ソフト', r.software);
     if (r.seg) h += FileInfo.row('信憑性確認・改ざん検知値の区画', r.seg + (r.svg ? ' (写真レイヤの JPEG)' : ''));   // 【追加 0.225】
+    // 【追加 0.786】照合するのは画像の圧縮データと撮影日時だけで、向き (Orientation) などほかの Exif の情報は対象外であることを書く。
+    // 0.766 までは書かず、向きだけを書き換えた写真も説明なしに OK と出た (0.701 のレビューの写真照合と表示向き)。照合の方法は変えない
+    if (r.status !== 'none' && r.status !== 'error') {
+      const o = r.orient && r.orient !== 1 ? ' この写真には向きの指定 (' + r.orient + ': ' + (ORIENT_TEXT[r.orient] || '規格外の値') + ') があります。' : '';
+      h += FileInfo.row('照合の範囲', '画像の圧縮データと撮影日時だけを照合しています。向き (Exif の Orientation) などほかの情報は照合の対象外です。' + o);
+    }
     if (r.svgHash) h += FileInfo.row('SVG 全体の改ざん検知値', '照合していません (計算方法が非公開のため、注釈の書き換えは見分けられません)');
     if (r.status !== 'none' && r.status !== 'error') {
       h += FileInfo.row('この照合について', 'J-COMSIA の公式ツールではありません。写真を外へ送らず手元で計算しています。認定ソフトかどうか (ベンダーチェック) は調べていません。');

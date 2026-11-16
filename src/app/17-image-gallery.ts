@@ -247,6 +247,10 @@ export const Gallery = {
     container.querySelectorAll('canvas').forEach((cv: any) => {
       const idx = cv.__fileIndex;
       if (idx === undefined) return;
+      // 【変更 0.786】同じ canvas の予約が待っていれば、二重には積まず、その予約の大きさを今の大きさにする。0.766 までは
+      // 前の予約の大きさのまま作り、列の数を続けて変えると、表示に合わない解像度の縮小画像が残った (0.680 のレビューのギャラリー縮小画像)
+      const waiting = AppState.thumbQueue.find(t => t.canvas === cv);
+      if (waiting) { if (!force || waiting.fileData.type === 'cad') waiting.px = px; return; }
       const prev = cv.__renderedPx || 0;
       if (!force && prev > 0 && Math.max(px, prev) / Math.min(px, prev) < 1.25) return;
       const fileData = AppState.files[idx];
@@ -255,8 +259,6 @@ export const Gallery = {
       // PDF は紙の色、写真は写真そのものの色で、背景テーマの影響を
       // 受けない。作り直しても結果は同じで、解析コストだけが無駄になる。
       if (force && fileData.type !== 'cad') return;
-      // 同じ canvas に対する再生成が二重にキューされないようにする
-      if (AppState.thumbQueue.some(t => t.canvas === cv)) return;
       AppState.thumbQueue.push({
         url: (fileData.type !== 'cad' && fileData.type !== 'office' && fileData.type !== 'text') ? createTrackedObjectURL(fileData.file) : null,
         canvas: cv,
