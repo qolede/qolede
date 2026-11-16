@@ -18,7 +18,7 @@ const res = await page.evaluate(async () => {
   const out = {};
   const S = window.EDelivViewer.HtmlSanitizer, lib = window.QdMarkdownIt;
   out.engine = S.engine();
-  const md = new lib.MarkdownIt({ html: false, linkify: true }).use(lib.cjFriendly).use(lib.taskLists).use(lib.footnote);
+  const md = new lib.MarkdownIt({ html: false, linkify: true }).use(lib.cjkFriendly).use(lib.taskLists).use(lib.footnote);
   const rich = ['# 見出し', '', '[外](https://example.jp/a) [メール](mailto:a@example.jp) <https://example.jp/b>', '',
     '- [x] 済み', '- [ ] まだ', '', '本文[^1]', '', '[^1]: 脚注', '',
     '| 左 | 中 | 右 |', '|:---|:--:|--:|', '| a | b | c |', '', '3. 三', '4. 四', '',

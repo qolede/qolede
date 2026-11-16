@@ -12,7 +12,7 @@ interface Window {
   /** Office・一太郎の読み取り (src/entry/office-main.ts) */
   OfficeCore: any;
   /** markdown-it と追加部品 (src/common/vendor.ts) */
-  QdMarkdownIt: { MarkdownIt: any; cjFriendly: any; taskLists: any; footnote: any };
+  QdMarkdownIt: { MarkdownIt: any; cjkFriendly: any; taskLists: any; footnote: any };
   /** PDF の描画 (src/pdfium/loader.ts。pdf.js と同じ形の窓口) */
   QdPdfium: any;
   pdfjsLib: any;

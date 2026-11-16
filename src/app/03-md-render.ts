@@ -6,9 +6,9 @@ type MdRule = (tokens: any[], i: number, opts: any, env: any, self: any) => stri
 // =================================================================================================
 // 【追加 0.183】Markdown を整形して表示する (md・markdown)
 //
-// 【変更 0.189】自前の読み取りをやめ、同梱の markdown-it (0.278 から 14.3.3。id="qd-markdown-it") で HTML にする。
+// 【変更 0.189】自前の読み取りをやめ、同梱の markdown-it (0.278 から 14.3.3、0.829 から 15.0.3。id="qd-markdown-it") で HTML にする。
 //   CommonMark に沿い、表・取り消し線・チェック付き箇条書き・脚注・参照リンク・文字参照にも対応。
-//   日本語の強調 (**「重要」**です) は markdown-it-cj-friendly で正しく太字にする。
+//   日本語の強調 (**「重要」**です) は markdown-it-cjk-friendly (0.828 までは前身の markdown-it-cj-friendly) で正しく太字にする。
 //   自前の版は "[a](" の繰り返しなどで長さの 2 乗の時間がかかり、画面が固まることがあった。
 // 文書の中の HTML はそのまま文字として出す (<br> だけは改行にする)。スクリプトは動かない。
 // リンクは http・https・mailto だけを新しいタブで開く。画像は読み込まず、代わりの文字を出す。
@@ -36,19 +36,10 @@ export const MdRender = {
     if (!lib || !lib.MarkdownIt) throw new Error('markdown-it が読み込まれていません');
     const md = new lib.MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false });
     md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });   // http://・https://・mailto: の付いたものだけ
-    // URL のすぐ後に和文の句読点・括弧が続くとき (https://example.jp/a。参照)、そこで URL を切る。
-    // linkify-it 5 は「。」「、」「（」なども URL の一部とみなすため。
-    const CUT = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
-    const cut = (m: any) => {
-      const k = m ? m.raw.search(CUT) : -1;
-      if (k > 0) { m.raw = m.raw.slice(0, k); m.text = m.raw; m.url = m.url.slice(0, m.url.length - (m.lastIndex - m.index - k)); m.lastIndex = m.index + k; }
-      return m;
-    };
-    const atStart = md.linkify.matchAtStart.bind(md.linkify);
-    md.linkify.matchAtStart = (text: string) => cut(atStart(text));
-    const matchAll = md.linkify.match.bind(md.linkify);
-    md.linkify.match = (text: string) => { const r = matchAll(text); return r && r.map(cut); };
-    md.use(lib.cjFriendly).use(lib.taskLists).use(lib.footnote);
+    // 【削除 0.829】0.189 から、URL のすぐ後に和文の句読点・括弧が続くとき (https://example.jp/a。参照) にそこで URL を切る
+    // 処理を linkify の match に被せていた (linkify-it 5 は「。」「、」「（」なども URL の一部とみなしたため)。
+    // markdown-it 15 の linkify-it 6 は自分でそこで切るので外した (処理のあり・なしで出力が同じことを確かめた)。
+    md.use(lib.cjkFriendly).use(lib.taskLists).use(lib.footnote);   // 【変更 0.829】cj-friendly (非推奨) を後継の cjk-friendly に替えた
     // リンク・画像の行き先: http・https・mailto だけ通す (画像は下で代わりの文字にする。data: も描かない)
     md.validateLink = (url: string) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim());
     const esc = md.utils.escapeHtml;
