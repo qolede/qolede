@@ -650,7 +650,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
     // 【欠落補完】mathacadのSxfFeatureParser.javaにあるspline_featureがここに存在せず、
     // SFC/SXFファイルのスプラインが常に無視されていた。knotsは空のまま渡す
-    // (SplineEvaluatorのフォールバックにより制御点を直線で結ぶ挙動がmathacadの実際の処理)。
+    // (SplineEvaluatorのフォールバックにより制御点を直線で結ぶ挙動がmathacadの実際の処理)。【変更 0.816】3n+1 個ならベジェのノットを付ける (下)
     if (n === 'spline_feature' && ps.length >= 8) {
       const layer = SxfFeatureParser.parseInt(ps[0]);
       const color = SxfFeatureParser.parseInt(ps[1]);
@@ -661,7 +661,17 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const ctrlPts = [];
       for (let i = 0; i < Math.min(vx.length, vy.length); i++) ctrlPts.push(new Point2D(vx[i], vy[i]));
       if (ctrlPts.length) {
-        return new CadSpline(3, 0, [], ctrlPts, [],
+        // 【変更 0.816】制御点が 3n+1 個なら、つながった 3 次ベジェ曲線 (SXF Ver.3.1 フィーチャ仕様編の spline_feature) として、
+        // 同じ形の B スプラインのノット (両端は 4 重、つなぎ目は 3 重) を付ける。0.766 までは空のノットで、制御点を結ぶ折線になり、
+        // 曲線に乗らない制御点を線が通った (0.740 のレビューの SXF ベジェ曲線の折線化)。3n+1 個でないものは今までどおり制御点を結ぶ
+        const m = (ctrlPts.length - 1) / 3;
+        const knots: number[] = [];
+        if (ctrlPts.length >= 4 && Number.isInteger(m)) {
+          knots.push(0, 0, 0, 0);
+          for (let k = 1; k < m; k++) knots.push(k, k, k);
+          knots.push(m, m, m, m);
+        }
+        return new CadSpline(3, 0, knots, ctrlPts, [],
           SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
       }
     }
