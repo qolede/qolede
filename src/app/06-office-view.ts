@@ -148,7 +148,7 @@ const OfficeView_ = {
         if (libKind === 'pptx' && !legacy) {
           OfficeView.fail(new OfficeCore.OfficeError(missing
             ? 'PowerPoint の表示用ライブラリを読み込めませんでした。'   // 【変更 0.279】ライブラリは HTML の中にある (R5)
-            : 'この PowerPoint のファイルを表示できませんでした: ' + (e && e.message)));
+            : failText('この PowerPoint のファイル', e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
           return;
         }
         note = legacy ? null : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】

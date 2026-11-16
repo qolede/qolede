@@ -96,7 +96,7 @@ try {
     const r = await open(n);
     check(n + ' (16 ビットの灰色)', r.w === 37 && r.p00[0] === r.p00[1] && r.pR[0] > 200, JSON.stringify(r));
   }
-  for (const [n, re] of [['fake.jxr', /JPEG XR ファイルを表示できません。中身が JPEG XR ではありません/], ['fake.jxl', /JPEG XL ファイルを表示できません。中身が JPEG XL ではありません/],
+  for (const [n, re] of [['fake.jxr', /JPEG XR ファイルを表示できません。ファイルが壊れているか、形式が違うようです \(中身が JPEG XR ではありません/], ['fake.jxl', /JPEG XL ファイルを表示できません。ファイルが壊れているか、形式が違うようです \(中身が JPEG XL ではありません/],   // 【変更 0.848】N5 で文の言い回しを種類で揃えた
     ['broken.jxl', /JPEG XL ファイルを表示できません。.+/], ['broken.jxr', /JPEG XR ファイルを表示できません。.+|^$/]]) {
     const r = await open(n);
     check(n + ' は理由を出す (または壊れたまま描く)', (r.msg && re.test(r.msg)) || (n === 'broken.jxr' && r.w === 37), JSON.stringify(r));

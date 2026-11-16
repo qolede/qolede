@@ -10,6 +10,8 @@ export class FormatError extends Error {}
 //   user      理由の文をそのまま出す (利用者向けに書いてある)。「できません」を含まない短い理由には、何を何できないかを頭に付ける
 //   format    「ファイルが壊れているか、形式が違うようです」と添える
 //   internal  利用者のせいにせず「ビューワの不具合かもしれません」と添える
+// 【追加 0.848】決まり (リファクタリング提案 N5): 失敗を画面に出すときは、例外の文を直に足さず failText・failReason を通す。
+//   種類を分けていない読み取り (PDF・柱状図・STEP・ファイル情報など) は、通すと壊れたファイルまで「不具合」と出るので、種類を付けてから移す。
 export type ErrorKind = 'user' | 'format' | 'internal';
 
 export function errorKind(e: unknown): ErrorKind {
