@@ -144,7 +144,9 @@ class Sampler implements Sink {
     const d = [this.org[0] - org[0], this.org[1] - org[1], this.org[2] - org[2]];
     for (let k = 0; k < n; k++) { pos[k * 3] += d[0]; pos[k * 3 + 1] += d[1]; pos[k * 3 + 2] += d[2]; }
     let col: Uint8Array | null = null;
-    if (this.col && this.hasCol && this.colMax > 0) {
+    // 【変更 0.782】色の欄があれば、全点が黒 (0, 0, 0) でも色として持つ。0.760 までは最大が 0 のとき捨て、色の欄の無いものと区別できなかった
+    // (0.701 のレビューの点群の全点黒の RGB)
+    if (this.col && this.hasCol) {
       col = this.col.slice(0, n * 3);
     }
     let inten: Float32Array | null = null;
@@ -850,7 +852,9 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
     const t = l.trim().split(/\s+/);
     if (t.length >= 7) mx = Math.max(mx, Number(t[4]), Number(t[5]), Number(t[6]));
   }
-  const csc = mx > 0 && mx <= 1 ? 255 : 1;
+  // 【変更 0.782】見本の色が 1 を超えなければ 0〜1 の色 (OBJ の頂点の色のふつうの書き方) とみなす。0.760 までは見本が全部黒 (最大 0) だと
+  // 0〜255 とみなし、後ろの (0.5, 0.5, 1) がほとんど黒になった (0.680 のレビューの OBJ の色の見本)
+  const csc = mx <= 1 ? 255 : 1;
   const ok = await streamLines(file, o, line => {
     if (OBJ_F.test(line)) { faces++; return; }   // f
     if (!OBJ_V.test(line)) return;               // v だけ (vn・vt は除く)。【変更 0.653】タブも
@@ -1119,7 +1123,18 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
           for (let j = 0; j < cnt; j++) { const l = dv.getUint16(6 + 2 * j, true); streams[j].feed(buf.subarray(off + p, off + p + l)); p += l; }
           let ready = Infinity;
           for (const s of streams) if (s.f.kind !== 'int' || s.f.bits > 0) ready = Math.min(ready, s.vals.length);
-          if (ready === Infinity) ready = sc.count - emitted;
+          // 【変更 0.782】全部の項目が同じ値 (中身が無い) のときは、宣言の点の数を一度に並べず、6 万 5 千点ずつ並べて読む。0.760 までは
+          // 宣言の点の数 (recordCount) の配列を一度に作り、表示の点の上限より大きな作業メモリーを使った (0.720 のレビューの E57 の定数の項目)
+          if (ready === Infinity) {
+            while (emitted < sc.count) {
+              const step = Math.min(65536, sc.count - emitted);
+              for (const s of streams) { s.vals.length = 0; for (let z = 0; z < step; z++) s.vals.push(0); }
+              emit(step);
+              if (!o.alive()) return null;
+              await o.yield();
+            }
+            ready = 0;
+          }
           for (const s of streams) if (s.f.kind === 'int' && s.f.bits === 0) while (s.vals.length < ready) s.vals.push(0);   // 全部同じ値の項目は中身が無い
           ready = Math.min(ready, sc.count - emitted);
           if (ready > 0) emit(ready);
