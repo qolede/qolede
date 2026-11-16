@@ -81,6 +81,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/03-thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/06-text-view.ts', '4 * 1024 * 1024', '文字コードの推定に使う先頭の長さ'],
   ['app/06-text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
+  ['app/06-text-view.ts', 'head: () => 16384', '点の並びかを見る先頭の長さ (形式の見分けの表。0.851)'],
   ['app/06-text-view.ts', 'text.length <= 256 * 1024', '一度に入れるか分けて入れるかの境目'],
   ['app/15-file-info.ts', 'bytes < 1024 * 1024', '大きさの表示の単位'],
   ['app/15-file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
