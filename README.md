@@ -33,6 +33,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 - JS の注釈や文字に `<script` と書かない (`script#…` などにする)。スクリプトの中に `<!--` があると、その後の `<script` のせいで HTML の読み方が変わり、スクリプトが閉じなくなる。`release` がこれを見つけて止める。
 - `release` は、変更点の欄が書かれていないとき・`docs/changes/0NNN.md` が無いか版が APP_VERSION と合わないとき・同じ版の HTML が既にあるときは止まる。
 - `release` は `../Qolédé0NNN.html.sha256` (sha256sum の書式) と `docs/releases.txt` (版・ハッシュ・バイト数・日付) も出す (0.565 から)。`docs/releases.txt` も一緒にコミットする。
+- `npm run change-ids`: レビューの報告 (`../reports` の `コードレビュー_Qolédé0NNN_…`) の ID と `docs/changes` を照合し、取りかかったレビューで変更点に出ていない ID を出す (0.847 から。`release` も最後に警告として走らせる。`-- --strict` で 1 で終わる。`-- --list` で全部)。
 - `npm run repro`: 2 回組み立ててバイト単位で同じか、版の HTML とも同じかを確かめる。作業ツリーがきれいなときだけ走る (`-- --dirty` で途中でも)。
 - 回帰試験の基準が無いときは、前の版で先に `npm run regress -- ../Qolédé<前の版>.html tests/regress/out/<前の版>` を走らせる。
 - 比べて違いが出たら `tests/regress/out/0NNN/diff-<名前>.png` に赤く出る。直した所だけが違うことを確かめる。起動画面は版番号の欄の幅の分だけ必ず違う。

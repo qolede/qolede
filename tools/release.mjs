@@ -57,4 +57,10 @@ fs.writeFileSync(dest + '.sha256', hashLine(hash, path.basename(dest)), { flag: 
 const day = /const APP_UPDATED = '([^']*)';/.exec(js)[1];
 addToManifest(path.join(root, 'docs', 'releases.txt'), manifestLine(ver, hash, out.length, day));
 console.log('sha256 ' + hash);
+// 【追加 0.847】レビューの ID と変更点の照合 (取り込み漏れの警告。止めはしない)
+{
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, [path.join(root, 'tools', 'change-ids.mjs')], { encoding: 'utf8' });
+  process.stdout.write((r.stdout || '') + (r.stderr || ''));
+}
 console.log('次: 回帰試験 (node tests/regress/run.mjs ...) で前の版と比べ、git commit する');
