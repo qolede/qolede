@@ -41,10 +41,12 @@ export class JsonNum {
     return typeof rawJSON === 'function' ? rawJSON(this.raw) : Number(this.raw);
   }
 }
-// 下の桁が変わりうる長さの数があるときだけ字面を取る (16 文字以上の数字と小数点の並び。安全な整数の上限 9007199254740991 が 16 桁。ほかは今までどおり速い JSON.parse だけ)
+// 下の桁が変わりうる長さの数があるときだけ字面を取る (数字が 16 個以上並ぶもの。間の小数点 1 つは数えない。安全な整数の上限 9007199254740991 が 16 桁。
+// ほかは今までどおり速い JSON.parse だけ)。字面を取る道 (reviver) は、20 MB の GeoJSON で JSON.parse の約 7 倍 (0.2 秒 → 1.4 秒) かかる。
 // 【変更 0.785】3 桁の指数 (1e400・1e-400 など) も字面を取る。0.762 までは数字が 16 文字に満たないと調べず、1e400 を Infinity (書き出すと null)、
 // 1e-400 を 0 にした (0.680 のレビューの JSON の短い指数の精度)
-const LONG_NUM = /[\d.]{16,}|\d[eE][+-]?\d{3}/;
+// 【変更 0.826】0.825 までは小数点も 1 文字に数えたので、15 桁の数 (139.123456789012 のような、倍精度でそのまま戻る座標) だけの GeoJSON でも遅い道に入った
+const LONG_NUM = /\d(?:\.?\d){15}|\d[eE][+-]?\d{3}/;
 /** JSON.parse。数の字面が JavaScript の数と食い違うものは JsonNum にする。字面を取れないブラウザーでは JSON.parse のまま */
 export function parseJsonExact(text: string): unknown {
   if (!LONG_NUM.test(text)) return JSON.parse(text);

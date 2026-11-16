@@ -379,19 +379,19 @@ export const IfcView = {
   reveal(id: number) {
     const m = IfcView.model as IfcModel;
     const path = m.pathOf(id);
-    if (!IfcView.rows.has(path[0]) && m.loose.includes(path[0])) IfcView.setOpen(LOOSE, true);
-    for (const p of path.slice(0, -1)) IfcView.setOpen(p, true);
-    let row = IfcView.rows.get(id);
-    // 数百件ごとに切った続きの中にあるときは、そこまで出す
-    if (!row) {
-      const parent = path.length > 1 ? IfcView.rows.get(path[path.length - 2]) : IfcView.rows.get(LOOSE);
-      const box = parent ? parent.querySelector(':scope > .ifc-k') : null;
-      for (let more = box && box.querySelector(':scope > .ifc-more') as HTMLElement | null; more && !row; more = box && box.querySelector(':scope > .ifc-more') as HTMLElement | null) {
-        more.click();
-        row = IfcView.rows.get(id);
-      }
+    // 【変更 0.826】上から 1 段ずつ、親を開き、その段の行がまだ無ければ「続きを出す」を押して出してから下る。0.825 までは、いちばん下の親の
+    // 続きしか出さなかったので、途中の親が続きの後ろ (同じ親の子が IFC_TREE_PAGE を超えた後ろ) にあると、木が開かず選んだ行も出なかった
+    // (部品を持つ組立てが数千ある階、階層に入っていない物が多い IFC など)
+    const chain = !m.roots.includes(path[0]) && m.loose.includes(path[0]) ? [LOOSE, ...path] : path;
+    for (let k = 0; k < chain.length; k++) {
+      if (k > 0) IfcView.setOpen(chain[k - 1], true);
+      if (IfcView.rows.has(chain[k])) continue;
+      const box = k === 0 ? IfcView.tree : IfcView.rows.get(chain[k - 1])?.querySelector(':scope > .ifc-k') as HTMLElement | null | undefined;
+      if (!box) break;
+      for (let more = box.querySelector(':scope > .ifc-more') as HTMLElement | null; more && !IfcView.rows.has(chain[k]); more = box.querySelector(':scope > .ifc-more') as HTMLElement | null) more.click();
+      if (!IfcView.rows.has(chain[k])) break;
     }
-    return row || null;
+    return IfcView.rows.get(id) || null;
   },
   table(rows: IfcRow[]) {
     const t = el('table', 'ifc-t');
