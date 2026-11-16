@@ -59,7 +59,8 @@ export const StatusBar = {
     odg: 'OpenDocument 図形描画', otg: 'OpenDocument 図形描画テンプレート', fodg: 'OpenDocument 図形描画 (フラット XML)',
     odi: 'OpenDocument 画像', oti: 'OpenDocument 画像テンプレート', fodi: 'OpenDocument 画像 (フラット XML)',
     odc: 'OpenDocument グラフ', otc: 'OpenDocument グラフテンプレート', fodc: 'OpenDocument グラフ (フラット XML)',   // 【追加 0.854】
-    odf: 'OpenDocument 数式', fodf: 'OpenDocument 数式 (フラット XML)',   // 【追加 0.855】   // 【追加 0.824】
+    odf: 'OpenDocument 数式', fodf: 'OpenDocument 数式 (フラット XML)',   // 【追加 0.855】
+    odm: 'OpenDocument マスター文書', otm: 'OpenDocument マスター文書テンプレート',   // 【追加 0.856】   // 【追加 0.824】
     mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)',   // 【追加 0.525】
     wav: '音声 (WAVE)', wave: '音声 (WAVE)', mp3: '音声 (MP3)', m4a: '音声 (AAC・m4a)', aac: '音声 (AAC)', flac: '音声 (FLAC)', ogg: '音声 (Ogg)', oga: '音声 (Ogg)', opus: '音声 (Opus)', weba: '音声 (WebM)'   // 【追加 0.740】
   },
