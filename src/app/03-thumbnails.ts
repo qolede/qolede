@@ -13,6 +13,7 @@ import { drawVideoThumbnail } from './32-video-view';   // 【追加 0.525】
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
+import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
 import { Gallery } from './17-image-gallery';
 import { LandXmlDraw } from './27-landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from './02-file-rec';
@@ -164,40 +165,13 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (el.tagName.toLowerCase() === 'img') {
         const ext = (fileData.name.split('.').pop() || '').toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
-        if (ext === 'tif' || ext === 'tiff' || JxlJxr.isName(fileData.name)) {
-          revokePreviewUrl(url);
-          // 【追加 0.736】中身が JPEG XL・JPEG XR なら同梱の部品で縮めて描く (1 件ずつ・覚えない)。
-          // TIFF より先に中身で見分ける (JPEG XR の先頭は TIFF に似ていて、拡張子が .tif のこともある)
-          const file = fileData.file;
-          const gen = AppState.galleryGeneration;
-          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
-          JxlJxr.kindOf(file).then(jx => {
-            if (gone()) return;
-            if (!jx) {
-              if (JxlJxr.isName(fileData.name)) { showBrokenIcon(new Error('中身が ' + JxlJxr.label(null, fileData.name) + ' ではありません。')); return; }
-              el.__fileIndex = Number(index);
-              refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
-              return;
-            }
-            return JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone }).then(png => {
-              if (gone()) return;
-              const u = createTrackedObjectURL(png);
-              el.onload = () => revokePreviewUrl(u);
-              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-              el.src = u;
-            });
-          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
-        } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
+        // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF は、ブラウザが表示できる形式なら元のファイルをそのまま入れる (44-image-entry)。
+        // ブラウザで出せなかったもの・ブラウザに任せない大きさや多ページの TIFF は、下の自前の道 (selfThumb) で描く
+        if (ImageEntry.handles(fileData.name)) {
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
-          Jpx.toPng(fileData.file, { maxSide: Gallery.thumbPx(), remember: false, stale: gone }).then(png => {
-            if (gone()) return;
-            const u = createTrackedObjectURL(png);
-            el.onload = () => revokePreviewUrl(u);
-            el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-            el.src = u;
-          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
+          ImageEntry.thumb(el, fileData.file, fileData.name, gone, () => selfThumb(el, fileData, index, showBrokenIcon), createTrackedObjectURL, revokePreviewUrl);
         } else if (ext === 'svgz') {   // 【追加 0.250】展開した SVG を出す
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;   // 【追加 0.251】一覧を作り直した後の結果は捨てる (R5)
@@ -237,6 +211,47 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
   root: document.getElementById('view-folder'),
   rootMargin: '200px'
 });
+// 【移動 0.802】TIFF・JPEG XL・JPEG XR・JPEG 2000 の縮小画像を自前の道で描く (0.801 までは thumbObserver の中にあった。中身は変えていない)
+function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIcon: (e?: any) => void) {
+  const fdFile = fileData.file;
+  if (!fdFile) return;
+  const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+  {
+        if (ext === 'tif' || ext === 'tiff' || JxlJxr.isName(fileData.name)) {
+          // 【追加 0.736】中身が JPEG XL・JPEG XR なら同梱の部品で縮めて描く (1 件ずつ・覚えない)。
+          // TIFF より先に中身で見分ける (JPEG XR の先頭は TIFF に似ていて、拡張子が .tif のこともある)
+          const file = fdFile;
+          const gen = AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          JxlJxr.kindOf(file).then(jx => {
+            if (gone()) return;
+            if (!jx) {
+              if (JxlJxr.isName(fileData.name)) { showBrokenIcon(new Error('中身が ' + JxlJxr.label(null, fileData.name) + ' ではありません。')); return; }
+              el.__fileIndex = Number(index);
+              refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
+              return;
+            }
+            return JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone }).then(png => {
+              if (gone()) return;
+              const u = createTrackedObjectURL(png);
+              el.onload = () => revokePreviewUrl(u);
+              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
+              el.src = u;
+            });
+          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
+        } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
+          const gen = AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          Jpx.toPng(fdFile, { maxSide: Gallery.thumbPx(), remember: false, stale: gone }).then(png => {
+            if (gone()) return;
+            const u = createTrackedObjectURL(png);
+            el.onload = () => revokePreviewUrl(u);
+            el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
+            el.src = u;
+          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
+        }
+  }
+}
 // -------------------------------------------------------------------------------------------------
 export async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   try {

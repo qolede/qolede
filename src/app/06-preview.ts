@@ -16,6 +16,8 @@ import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
 import { FormatError } from '../common/errors';   // 【追加 0.736】
+import { ImageEntry, browserTiffInfo } from './44-image-entry';   // 【追加 0.802】
+import { HAS_SELF } from './44-native-img';   // 【追加 0.802】
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
 import { StatusBar } from './18-status-bar';
 import { PrintUI } from './21-print';
@@ -47,6 +49,31 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       viewImageEl.style.display = 'none';
       showUnsupported(msg);
     };
+    // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF・HEIC・AVIF は、ブラウザが表示できる形式ならブラウザに任せる (44-image-entry)。
+    // 判定 (見本を読ませる) は形式ごとに初めてのときだけ。ブラウザで展開できなかったファイルは、覚えて下の自前の道で出す。
+    // 設定「画像は常に自前で表示する」がオンなら、判定もせずに自前の道 (下の今までの組み立て)
+    const file0 = fileOf(fileData);
+    const plan = await ImageEntry.plan(file0, fileData.name);
+    if (isPreviewStale(token)) return;
+    if (plan.fmt && plan.route === 'browser') {
+      if (HAS_SELF[plan.fmt]) {
+        const ok = await ImageEntry.showMain(file0, AppState.previewUrl || '', viewImageEl, () => isPreviewStale(token), () => ImageHold.endHold());
+        if (isPreviewStale(token)) return;
+        if (ok) {
+          // TIFF は属性の欄・印刷の見出しが TiffPager を見るので、1 ページとして入れる (多ページはブラウザに任せない)
+          const ti = plan.fmt === 'tiff' ? browserTiffInfo.get(file0) : null;
+          if (ti) { TiffPager.fileData = fileData; TiffPager.index = 0; TiffPager.count = 1; TiffPager.size = { w: ti.width, h: ti.height }; TiffPager.info = ti.info; }
+          return;
+        }
+      } else {
+        // HEIC・AVIF は自前の道が無い。ブラウザが出せなければ、壊れた画像の印でなく理由を出す
+        const why = await ImageEntry.cannotShow(file0, AppState.previewUrl || '', plan.fmt);
+        if (isPreviewStale(token)) return;
+        if (why) { failHeld(why); return; }
+        ImageEntry.noteShown(file0, 'browser');
+      }
+    }
+    if (plan.fmt && HAS_SELF[plan.fmt]) ImageEntry.noteShown(file0, 'self');
     // 【追加 0.736】JPEG XL・JPEG XR は中身の先頭で見分け、同梱の部品で復号して出す (43-jxl-jxr)。
     // TIFF より先に見る (JPEG XR の先頭 49 49 BC 01 は TIFF に似ていて、拡張子が .tif のこともある)。
     // 拡張子が .jxl・.jxr などで中身が違うものは、理由を出して止める

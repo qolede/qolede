@@ -21,6 +21,7 @@ import { Exif } from './15-exif';
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】
 import { JxlJxr, sniffJxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
+import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
 import { GeoMap } from './26-geo-map';
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 export const FileInfo = {
@@ -518,6 +519,9 @@ export const FileInfo = {
     html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
     try { html += await FileInfo.describeFormat(fileData); } catch (e) { devLog('FileInfo.describeFormat', e); }
+    // 【追加 0.802】JPEG XL・TIFF などを、ブラウザと自前のどちらの道で出したか (44-image-entry)
+    const route = ImageEntry.shownRoute(f);
+    if (route) html += FileInfo.row('表示', route === 'browser' ? 'ブラウザ (このブラウザが表示できる形式)' : '自前 (Qolédé の中の部品で展開)');
     const cr: any = window.currentCadRenderer;   // 【追加 0.575】図面を開いたときに作った SXF 属性・ラスタの行 (エスケープ済み)
     if (cr && cr.fileData === fileData && cr.sxfRows) html += cr.sxfRows;
     try { html += await FileInfo.exifHtml(fileData); } catch (e) { devLog('FileInfo.exifHtml', e); }

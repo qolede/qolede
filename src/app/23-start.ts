@@ -1,5 +1,6 @@
 import { global, pageEl, pressable, safeSanitize, showToast } from './00-prelude';
-import { JwwColor, ToolbarSize, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { ImgSelf, JwwColor, ToolbarSize, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './18-nav-status';
@@ -818,6 +819,8 @@ ToolbarSize.init();   // 【追加 0.172】
 UiText.init();   // 【追加 0.549】
 JwwColor.onChange = () => Gallery.rerenderThumbs(true);   // 【追加 0.758】
 JwwColor.init();
+ImgSelf.init();   // 【追加 0.802】
+NativeImg.forceSelf = () => ImgSelf.current;   // 【追加 0.802】設定がオンなら判定もせずに自前の道
 LayerPanel.init();
 Gallery.init();
 PageBar.init();

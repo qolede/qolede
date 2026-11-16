@@ -1,7 +1,8 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { escapeHtml, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { JwwColor, ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { ImgSelf, JwwColor, ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
@@ -386,6 +387,24 @@ const TouchUI_ = {
     }
     pop.querySelectorAll('.set-row').forEach(r => tag(r, '保存される', 'このブラウザに保存され、次回も使います'));
   },
+  // 【追加 0.802】設定の「画像の表示」に、形式ごとの判定の結果 (対応・非対応・未判定) を並べる
+  renderImgProbe() {
+    const list = document.getElementById('set-img-probe');
+    if (!list) return;
+    const box = document.getElementById('set-img-self') as HTMLInputElement | null;
+    if (box) box.checked = ImgSelf.current;
+    list.textContent = '';
+    for (const s of NativeImg.summary()) {
+      const line = document.createElement('div');
+      line.className = 'set-img-probe-row';
+      line.dataset.fmt = s.fmt;
+      line.dataset.state = s.state;
+      const way = !s.self ? 'ブラウザ (部品なし)' : ImgSelf.current ? '自前 (設定)' : s.state === '対応' ? 'ブラウザ' : s.state === '非対応' ? '自前' : '開いたときに判定';
+      line.textContent = s.label + ': ' + s.state + ' → ' + way;
+      if (s.why) line.title = s.why;
+      list.appendChild(line);
+    }
+  },
   arrangeToolbar() {
     const dock = pageEl('view-dock');
     const pop = pageEl('settings-pop');
@@ -468,6 +487,32 @@ const TouchUI_ = {
       g.appendChild(sel);
       row('JWW の線の色', g, '印刷向けは線色 1〜7 を黒、8 を灰、9 を薄灰で描きます。jw_cad の画面の色は、図面に保存された画面の色 (水色・緑・紫など) とソリッドの任意色で描きます。印刷にも効きます');
     }
+    // 【追加 0.802】画像の表示 (ブラウザ優先・常に自前) と、形式ごとの判定の結果
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group set-img';
+      const lab = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.id = 'set-img-self';
+      box.checked = ImgSelf.current;
+      box.addEventListener('change', () => ImgSelf.apply(box.checked));
+      lab.append(box, document.createTextNode(' 画像は常に自前で表示する'));
+      const list = document.createElement('div');
+      list.id = 'set-img-probe';
+      list.className = 'set-img-probe';
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'tb-btn';
+      check.id = 'set-img-probe-run';
+      check.textContent = 'このブラウザの対応を確かめる';
+      check.addEventListener('click', () => { void NativeImg.probeAll().then(() => TouchUI.renderImgProbe()); });
+      g.append(lab, list, check);
+      row('画像の表示', g, 'オフ (既定) では、JPEG XL・JPEG XR・JPEG 2000・TIFF のうち、このブラウザが表示できる形式はブラウザに任せ、' +
+        'できない形式は Qolédé の中の部品で表示します (多ページ・大きな TIFF はいつも部品で)。オンにすると、いつも部品で表示します (次に開いた画像から)。' +
+        'HEIC・AVIF は部品が無いので、いつもブラウザで表示します');
+      TouchUI.renderImgProbe();
+    }
     const keyBox = document.getElementById('pdf-key-priority');
     const keyLabel = keyBox ? keyBox.closest('label') : null;
     if (keyLabel) {
@@ -487,6 +532,7 @@ const TouchUI_ = {
       e.stopPropagation();
       const open = pop.hidden;
       if (open) TouchUI.tagSettings();   // 【追加 0.556】
+      if (open) TouchUI.renderImgProbe();   // 【追加 0.802】開くたびに、その時点までの判定の結果を出す
       pop.hidden = !open;
       btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
       btn.setAttribute('aria-expanded', String(open));

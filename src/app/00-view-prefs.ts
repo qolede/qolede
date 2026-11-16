@@ -197,6 +197,24 @@ export const ToolbarSize = {
   }
 };
 // =================================================================================================
+// 【追加 0.802】画像は常に自前で表示する (既定はオフ = ブラウザが表示できる形式はブラウザに任せる。44-native-img)。
+// オンにすると、JPEG XL・JPEG XR・JPEG 2000・TIFF は判定もせずに今までの自前の道で出す。次に開いた画像から効く
+export const ImgSelf = {
+  current: false,
+  KEY: 'edeliv-viewer-img-self',
+  init() {
+    let v = null;
+    try { v = localStorage.getItem(ImgSelf.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    ImgSelf.current = v === '1';
+  },
+  apply(on: boolean) {
+    ImgSelf.current = !!on;
+    try { localStorage.setItem(ImgSelf.KEY, on ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+    const box = document.getElementById('set-img-self') as HTMLInputElement | null;
+    if (box) box.checked = ImgSelf.current;
+  }
+};
+// =================================================================================================
 // 【追加 0.758】JWW の線の色。既定 (print) は印刷向けの色 (線色 1〜7 は黒、8 は灰、9 は薄灰) で、白い地で読みやすい。
 // screen にすると、図面の見出しにある jw_cad の画面表示色 (線色 1 水色・3 緑・5 紫…、ソリッドの任意色) で描く。
 // 画面にも印刷にも効く (印刷は同じ描き方を使う。印刷の「白黒」を選べば白黒のまま)。SXF の拡張線色 (100 以上) はどちらでも図面の色。

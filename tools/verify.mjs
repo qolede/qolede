@@ -71,6 +71,7 @@ if (!quick && built) {
   run('TIFF を PDFium で (Edge)', node, ['tests/regress/tiff-pdf-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.685】
   run('TIFF を窓で (Edge)', node, ['tests/regress/tiff-pane-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.687】
   run('JPEG XL・JPEG XR (Edge)', node, ['tests/regress/jxl-jxr-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.736】
+  run('画像のブラウザ・自前の振り分け (Edge)', node, ['tests/regress/native-img-smoke.mjs', html, 'msedge'], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.802】
 }
 
 console.log('\n-- まとめ');

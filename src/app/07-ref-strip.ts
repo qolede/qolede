@@ -6,6 +6,8 @@ import { FileTypeConfig } from './11-file-types-records';
 import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './12-navigation-refs';
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.802】
+import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
 import type { FileRec } from './02-file-rec';
 // 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
 interface RefCard { key: string; index: number; raw: string; photos: number[]; }
@@ -539,6 +541,19 @@ export const RefStrip = {
   loadThumb(el: HTMLImageElement) {
     const f = AppState.files[Number(el.dataset.i)];
     if (!f || !f.file) return;
+    // 【追加 0.802】TIFF・JPEG 2000 などは、ブラウザが表示できる形式なら元のファイルをそのまま入れる (44-image-entry)。
+    // ブラウザに任せないもの・ブラウザで出せなかったものは、今までの自前の道 (loadThumbSelf)
+    if (ImageEntry.handles(f.name)) {
+      const generation = AppState.datasetGeneration;
+      const gone = () => !el.isConnected || generation !== AppState.datasetGeneration;
+      ImageEntry.thumb(el, f.file, f.name, gone, () => RefStrip.loadThumbSelf(el), createTrackedObjectURL, revokePreviewUrl);
+      return;
+    }
+    RefStrip.loadThumbSelf(el);
+  },
+  loadThumbSelf(el: HTMLImageElement) {
+    const f = AppState.files[Number(el.dataset.i)];
+    if (!f || !f.file) return;
     const ext = (f.name.split('.').pop() || '').toLowerCase();
     if (ext === 'tif' || ext === 'tiff') {
       const generation = AppState.datasetGeneration;
@@ -555,6 +570,7 @@ export const RefStrip = {
       // 【変更 0.250】SVGZ は展開した SVG を出す
       const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false)
         : Jpx.isName(f.name) ? Jpx.toPng(f.file, { maxSide: 480, remember: false, stale: () => !el.isConnected })   // 【追加 0.606】
+        : JxlJxr.isName(f.name) ? JxlJxr.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected })   // 【追加 0.802】0.801 までは元のファイルを入れ、Edge では壊れた印になった
         : Promise.resolve(f.file);   // 【変更 0.251】覚えない (R2)
       p.then(src => {
         if (!el.isConnected) return;

@@ -123,6 +123,9 @@ export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する�
 export const JXR_PIXELS = 120e6;                     // JPEG XR を復号する画素数 (TIFF_PIXELS と同じ)
 export const JXR_DECODE_BYTES = 500 * MB;            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
 export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)
+// ---- ブラウザに任せる画像 (0.802。src/app/44-native-img.ts) ----
+export const NATIVE_IMG_PIXELS = 120e6;              // ブラウザに任せる画素数 (これより大きいものは自前の道。TIFF_PIXELS と同じ)
+export const NATIVE_IMG_PROBE_MS = 5000;             // 見本を読ませる判定の待ち時間 (これを過ぎたら「表示できない」)
 
 // ---- LandXML ----
 export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を描く点の数
