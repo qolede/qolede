@@ -1,3 +1,4 @@
+import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -88,7 +89,7 @@ const OfficeView_ = {
     el.textContent = '';
     el.style.display = 'none';
     if (!(e instanceof OfficeCore.OfficeError)) console.error(e);
-    showUnsupported(e instanceof OfficeCore.OfficeError ? e.message : 'この文書を表示できませんでした: ' + (e && e.message));
+    showUnsupported(failText('この文書', e));   // 【変更 0.846】文の言い回しは種類で揃える (OfficeError は利用者向け)
   },
   async load(fileData: FileRec, token: number) {
     OfficeView.dispose();
@@ -294,7 +295,7 @@ const OfficeView_ = {
       await doc.render(box, { stale });
     } catch (e) {
       console.error(e);
-      showToast('シートを表示できませんでした: ' + e.message, 'error');
+      showToast(failText('このシート', e), 'error');
     }
     if (stale()) return;
     const c = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
@@ -319,7 +320,7 @@ const OfficeView_ = {
       await OfficeView.showSheet(i, () => isPreviewStale(token) || seq !== OfficeView.seq);
     } catch (e) {
       console.error(e);
-      showToast('シートを表示できませんでした: ' + e.message, 'error');
+      showToast(failText('このシート', e), 'error');
     }
     if (OfficeView.sheetTarget === i && go === OfficeView.goReq) OfficeView.sheetTarget = -1;
     PageBar.update();

@@ -1,4 +1,5 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
+import { UserError, errorWithKind } from '../common/errors';   // 【追加 0.846】
 import { CAD_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../cad-engine/index';
 // =================================================================================================
@@ -52,7 +53,7 @@ export function cancelCadParse(slot: string) {
 export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null) { // 30,000ms=30秒
   const MAX_CAD_FILE_SIZE = CAD_FILE_BYTES; // 制限サイズ: 50MB
   if (file.size > MAX_CAD_FILE_SIZE) {
-    throw new Error(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
+    throw new UserError(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
@@ -74,7 +75,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
       };
       const timeoutId = setTimeout(() => {
         worker.terminate();
-        reject(new Error('CAD解析がタイムアウトしました。ファイルが複雑すぎるか破損しています。'));
+        reject(new UserError('CAD解析がタイムアウトしました。ファイルが複雑すぎるか破損しています。'));
       }, timeoutMs);
       worker.onmessage = function(e) {
         clearTimeout(timeoutId);
@@ -82,6 +83,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
           success,
           doc,
           error,
+          kind,
           warn
         } = e.data;
         if (success) {
@@ -101,7 +103,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
             reject(rehydrateErr);
           }
         } else {
-          reject(new Error(error));
+          reject(errorWithKind(error, kind));
         }
         worker.terminate();
       };

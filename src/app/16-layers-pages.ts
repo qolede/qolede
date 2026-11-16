@@ -1,3 +1,4 @@
+import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, safeCssColor, showToast } from './00-prelude';
@@ -359,7 +360,7 @@ export const TiffPager = {
     } catch (e) {
       if (stale() || e.name === 'AbortError') return false;
       console.error('TIFF decode error:', e);
-      showToast('TIFF画像を表示できませんでした: ' + e.message, 'error');
+      showToast(failText('この TIFF 画像', e), 'error');
       // ページ送り失敗時は直前の正常なページを保持する。
       // 【変更 0.461】前のファイルの写真を残しているとき (ImageHold.isHolding) も、残したままにせず案内を出す
       if (viewImageEl.style.display !== 'block' || ImageHold.isHolding()) {
@@ -368,7 +369,7 @@ export const TiffPager = {
         viewImageEl.removeAttribute('src');
         if (AppState.previewUrl) revokePreviewUrl(AppState.previewUrl);
         AppState.previewUrl = null;
-        showUnsupported('TIFF画像を表示できませんでした。' + e.message);
+        showUnsupported(failText('この TIFF 画像', e));
       }
       return false;
     } finally {

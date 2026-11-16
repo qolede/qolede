@@ -1,5 +1,6 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
 import { CORE_SCHEMA, NOT_RESOLVED, intCoreTag, loadAll } from 'js-yaml';   // 【変更 0.808】YAML の大きい整数のスキーマ
+import { FormatError } from '../common/errors';   // 【追加 0.846】
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../common/limits';   // 【追加 0.769】
 import { LandXml } from './24-landxml-summary';
 
@@ -158,7 +159,7 @@ export const DataParse = {
     if (fmt === 'xml') {
       const doc = new DOMParser().parseFromString(text, 'application/xml');
       const err = Xml.errorOf(doc);
-      if (err) throw new Error(err);
+      if (err) throw new FormatError(err);
       return { fmt, xml: true, landxml: LandXml.summary(doc),
         top: Xml.kids(doc).map(n => DataParse.xmlEnt(n, '', 0, n.nodeType === 1 ? n.nodeName : null)) };
     }
@@ -166,7 +167,7 @@ export const DataParse = {
     let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
-      try { v = parseJsonExact(text); } catch (e) { throw new Error(DataParse.jsonError(text, e as Error)); }   // 【変更 0.649】D04
+      try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataParse.jsonError(text, e as Error)); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1 };
       dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {
@@ -180,13 +181,13 @@ export const DataParse = {
           e.bad = (err as Error).message; e.v = l; }
         rows.push(e);
       });
-      if (rows.length && !good) throw new Error('どの行も JSON として読み取れません');
+      if (rows.length && !good) throw new FormatError('どの行も JSON として読み取れません');
       return { fmt, xml: false, top: rows };
     } else {
       let docs: unknown[];
       try { docs = loadAll(text, { schema: YAML_SCHEMA }); } catch (e: any) {
         const m = e && e.mark;
-        throw new Error(m ? (m.line + 1) + ' 行 ' + (m.column + 1) + ' 桁: ' + (e.reason || e.message) : String(e && e.message || e));
+        throw new FormatError(m ? (m.line + 1) + ' 行 ' + (m.column + 1) + ' 桁: ' + (e.reason || e.message) : String(e && e.message || e));
       }
       if (docs.length === 1) root = { k: null, v: docs[0], p: '', d: -1 };
       else return { fmt, xml: false, top: docs.map((v, i) => ({ k: '文書 ' + (i + 1), v, p: '文書 ' + (i + 1), d: 0 })) };

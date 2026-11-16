@@ -2,6 +2,7 @@
 // 読み取り部 (./index.js。0.293 からファイルごとのモジュール) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
 // 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
 // 文字として実行し、JwcReader を取り出す。
+import { errorKind } from '../common/errors';   // 【追加 0.846】
 import { UserError } from '../common/errors';   // 【追加 0.567】
 import { bundled, evalBundled } from '../common/bundled-code';   // 【追加 0.566】
 import * as E from './index';
@@ -50,6 +51,6 @@ self.onmessage = async function (e) {
     // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
     self.postMessage({ success: true, doc, warn: E.ParseWarn.snapshot() });
   } catch (err) {
-    self.postMessage({ success: false, error: err.message });
+    self.postMessage({ success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す
   }
 };

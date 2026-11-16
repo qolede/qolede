@@ -1,3 +1,4 @@
+import { UserError, errorWithKind } from '../common/errors';   // 【追加 0.744】
 import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_PIXELS, TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { devLog } from '../common/ignore';   // 【追加 0.685】
 import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
@@ -73,7 +74,7 @@ export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpt
 export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
   const MAX_FILE_SIZE = TIFF_FILE_BYTES;
   if (file.size > MAX_FILE_SIZE) {
-    throw new Error(`ファイルサイズが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のためスキップしました。`);
+    throw new UserError(`ファイルサイズが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のためスキップしました。`);
   }
   let buffer;
   try {
@@ -89,7 +90,7 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
       const worker = new window.QdTiffWorker();
       const timeoutId = setTimeout(() => {
         worker.terminate();
-        reject(new Error('TIFFのデコード処理がタイムアウトしました。データが破損しているか、処理が重すぎます。'));
+        reject(new UserError('TIFFのデコード処理がタイムアウトしました。データが破損しているか、処理が重すぎます。'));
       }, 20000);
       worker.onmessage = function(e) {
         clearTimeout(timeoutId);
@@ -127,7 +128,7 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
                   info: e.data.info || null
                 });
               } else {
-                reject(new Error('CanvasからPNGへの変換に失敗しました。画像が大きすぎる可能性があります。'));
+                reject(new UserError('CanvasからPNGへの変換に失敗しました。画像が大きすぎる可能性があります。'));
               }
             }, 'image/png');
           } catch (canvasErr) {
@@ -135,7 +136,8 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
             reject(new Error('画像の描画処理でエラーが発生しました: ' + canvasErr.message));
           }
         } else {
-          const error: any = new Error('TIFFデコードエラー: ' + e.data.error);
+          // 【変更 0.846】種類の分かる失敗 (利用者向け・壊れている) は文をそのまま、ほかは今までどおり頭に「TIFFデコードエラー」を付ける
+          const error: any = e.data.kind === 'user' || e.data.kind === 'format' ? errorWithKind(e.data.error, e.data.kind) : new Error('TIFFデコードエラー: ' + e.data.error);
           if (e.data.code) error.code = e.data.code;
           reject(error);
         }

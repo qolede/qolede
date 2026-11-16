@@ -1,7 +1,7 @@
 // TIFF の復号の Worker。【追加 0.289】0.288 までは本体の getTiffWorkerUrl() が、script#tiff-decoder-core と
 // checkTiffMemory() の文字をつないで作っていたもの。中身の処理は変えていない。
 // 【変更 0.295】tiff-decoder は TiffDecoder を export するモジュールになった。
-import { UserError } from '../common/errors';   // 【追加 0.567】
+import { UserError, errorKind } from '../common/errors';   // 【追加 0.567】
 import { TiffDecoder } from './tiff-decoder';
 import { checkTiffMemory } from './check-memory';
 import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
@@ -51,6 +51,6 @@ self.onmessage = async function(e) {
       info: r.info, rgba: r.rgba
     }, [r.rgba.buffer]);
   } catch (err) {
-    self.postMessage({ success: false, error: err.message, code: err.code || null });
+    self.postMessage({ success: false, error: err.message, code: err.code || null, kind: errorKind(err) });   // 【変更 0.846】種類も渡す
   }
 };
