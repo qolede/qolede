@@ -142,8 +142,10 @@ export class SheetView {
       if (ci && ci.width !== null && ci.width !== undefined) return Math.round(ci.width * this.mdw);
       return defColPx;
     };
+    const runs = sh.rowRuns || [];
     this.rowPx = (r) => {
-      const ri = sh.rows.get(r);
+      // 【追加 0.818】rows に無い行は、続いた行の高さ・非表示を見る (ods の 1,025 行目からの繰り返し)
+      const ri = sh.rows.get(r) || runs.find(u => r >= u.r1 && r <= u.r2);
       if (ri && ri.hidden) return 0;
       if (sh.zeroHeight && !(ri && ri.ht)) return 0;
       if (ri && ri.ht !== null && ri.ht !== undefined) return Math.round(ptToPx(ri.ht));

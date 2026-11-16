@@ -522,7 +522,10 @@ function cellText(cell: Element, set: OdsStyleSet): CellText {
     if (hit) return hit;
     const chain: Element[] = [];
     const seen = new Set<string>();
-    for (let cur: string | null = name; cur && !seen.has(cur) && chain.length < 16;) {
+    // 【変更 0.818】親は、親の無いスタイルか、一度たどったスタイル (循環) まで全部たどる。0.769 までは 16 段で打ち切り、17 段目から上の
+    // 太字・非表示 (text:display="none") を落とした (0.795 のレビューの文字スタイル継承深度。ODF 1.3 の親の探し方に段の上限は無い)。
+    // たどる数は文字のスタイルの数を超えない
+    for (let cur: string | null = name; cur && !seen.has(cur);) {
       seen.add(cur);
       const st = set.text.get(cur);
       if (!st) break;
@@ -710,7 +713,12 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
         // 【修正 0.769】繰り返しの行の結合。0.766 までは 1 行目にだけ置き、2 行目からは横の結合が消えた (0.680 のレビューの FODS 繰り返し行の結合)
         for (const m of rowMerges) sh.merges.push({ r1: r + i, c1: m.c, r2: r + i + m.sr - 1, c2: m.c + m.sc - 1 });
       } else if (custom && i < ODS_MATERIAL_REPEAT) sh.rows.set(r + i, { ht, hidden, s: null, cells: new Map() });
-      else break;
+      else {
+        // 【追加 0.818】中身の無い高さ・非表示の行が ODS_MATERIAL_REPEAT 行を超えて続くときは、残りを 1 つの続いた行として持つ。
+        // 0.769 までは 1,025 行目から行の情報が無く、非表示のグループの空の行が既定の高さで出た (0.795 のレビューの非表示繰返し行)
+        if (custom && i >= times) (sh.rowRuns || (sh.rowRuns = [])).push({ r1: r + i, r2: Math.min(r + rep0 - 1, SHEET_ROWS), ht, hidden });
+        break;
+      }
     }
     r0 += rep0;
   };
