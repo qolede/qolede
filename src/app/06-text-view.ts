@@ -19,6 +19,7 @@ import { PointRead } from './30-point-read';   // 【追加 0.503】
 import { PointView } from './31-point-view';
 import { OfficeView } from './06-office-view';
 import { ZipReader } from '../common/zip';   // 【追加 0.575】KMZ
+import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';   // 【追加 0.850】
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -142,15 +143,16 @@ const TextView_ = {
   },
   // 文字コードを判定する (先頭 4 MB で見る)
   detect(u8: Uint8Array) {
-    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'utf-8';
-    if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'utf-16le';
-    if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'utf-16be';
+    const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
+    if (bom) return bom;
     // 【追加 0.694】XML 宣言の encoding があれば、それを使う (XML の決まり)。0.680 までは見ずに先頭 4 MB で推し量り、
     // 先頭が ASCII だけの長い Shift_JIS の XML を UTF-8 と見て、後ろの日本語が化けた (0.653 のレビューの X36)
     {
       const head = String.fromCharCode.apply(null, Array.from(u8.subarray(0, Math.min(u8.length, 512))));
-      const dm = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*["']([A-Za-z0-9._-]+)["']/.exec(head);
-      if (dm) { try { return new TextDecoder(dm[1]).encoding; } catch (e) { /* 知らない名前: 推し量る */ } }
+      // 【変更 0.850】宣言の読みは common/text-encoding に (N4)。0.849 までは名前の字を英数字と ._- に限り、<?XML (大文字) を見なかった。
+      // 限った字の外の名前は TextDecoder も知らない (推し量りに下がるのは同じ)。大文字の宣言は XML の決まりの外で、11-file-types-records は前から見ていた
+      const dn = xmlDeclEncoding(head);
+      if (dn) { try { return new TextDecoder(dn).encoding; } catch (e) { /* 知らない名前: 推し量る */ } }
     }
     let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
     // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る

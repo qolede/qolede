@@ -2,6 +2,7 @@
 // 15-exif・15-svgz・15-svg-layers に分けた (中身は変えずに移した)。
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { ZipReader } from '../common/zip';   // 【追加 0.704】
+import { bomEncoding } from '../common/text-encoding';   // 【追加 0.850】
 import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';
 import { escapeHtml, safeSanitize, trimUtf8Tail } from './00-prelude';
 import { fileOf } from './02-file-rec';
@@ -108,9 +109,8 @@ export const FileInfo = {
   },
   // ---- 文字コードの推定 ------------------------------------------------------------------
   detectCharset(u8: Uint8Array) {
-    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return 'UTF-8 (BOM付き)';
-    if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return 'UTF-16LE (BOM付き)';
-    if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return 'UTF-16BE (BOM付き)';
+    const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
+    if (bom) return ({ 'utf-8': 'UTF-8 (BOM付き)', 'utf-16le': 'UTF-16LE (BOM付き)', 'utf-16be': 'UTF-16BE (BOM付き)' } as const)[bom];
     // XML 宣言の encoding= を優先
     const head = FileInfo.ascii(u8, 0, 200);
     const m = /encoding\s*=\s*['"]([\w\-]+)['"]/i.exec(head);
