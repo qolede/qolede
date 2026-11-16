@@ -44,6 +44,7 @@ export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数
 export const JTD_DRAW_SIDE = 100000;                 // 一太郎の図の幅・高さ
+export const RTF_GROUP_DEPTH = 10000;                // RTF の「{」の入れ子の深さ (0.857)
 export const JTD_FRAMES = 10000;                     // 一太郎の図の枠の表の件数
 export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ
 export const METAFILE_WMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ WMF の大きさ
@@ -72,6 +73,7 @@ export const SAF_FILE_BYTES = mb(50);               // 【追加 0.705】図面�
 export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分図を展開して作る図形の合計
 export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
 export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数
+export const DXF_LTYPE_DASHES = 64;                  // DXF の線種 1 つの要素 (49) の数 (規格は 12 個まで。0.857)
 export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の深さ
 export const DGN_INFINITE_LINE = 1000000;            // DGN V8 でこれより長い線は無限の補助線の候補にする (マスター単位)
 export const W2D_EXPANDED_BYTES = mb(512);          // DWF の W2D を展開した後の大きさ
@@ -80,6 +82,7 @@ export const W2D_ASCII_DEPTH = 256;                  // 【追加 0.604】W2D �
 export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
 export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
 export const DWG_SECTION_BYTES = mb(256);           // 【追加 0.760】DWG の 1 つの節・ページを展開した後の大きさ (記録を信じて 2 GB 近く確保しないため)
+export const DWG_POLY_POINTS = 2000000;              // DWG の LWPOLYLINE・SPLINE の点・ノットなどの数 (0.857)
 export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形の中の件数 (ハッチの頂点・引出線の点など。0.580)
 
 // ---- TIFF ----
@@ -145,6 +148,8 @@ export const NATIVE_IMG_PROBE_MS = 5000;             // 見本を読ませる判
 // ---- LandXML ----
 export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を描く点の数
 export const LANDXML_TIN_EDGES = 120000;             // 面の三角形の辺を描く本数
+export const LANDXML_LARGE_REST_CHARS = mb(128);     // 大きな LandXML の、面 (Pnts・Faces) 以外の部分の文字数 (これを DOM にする。0.857)
+export const LANDXML_LARGE_PENDING_CHARS = mb(16);  // 大きな LandXML の面の中で、区切りが来ないままためる文字数 (0.857)
 export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
 export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
 export const LANDXML_THUMB_BYTES = mb(8);           // 一覧の縮小画像に図を描くファイルの大きさ (0.681。これより大きいものは文字の縮小画像)

@@ -1,4 +1,4 @@
-import { CSV_CELLS, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { OfficeError, all, at, decodeXmlBytes, h, openZip, parseXml, readRels, relOfType } from './00-prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './20-ods';   // 【追加 0.614】
@@ -144,15 +144,19 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
         // 【変更 0.260】格納庫 (根、またはシートの /ObjectSheets/DocSheet/DOCS_nnnn) ごとに、埋め込みの画像・図形、
         // 画像の位置 (EmbeddingInfo・Frame)、枠の文字、用紙を読む (jtd.js の readEmbeds と同じ分け方)。
         // 0.259 は根のものだけを読んで 1 枚目のシートに出していた
+        // 【追加 0.857】取り出す埋め込みの件数と合計の上限 (文書 1 つで数える)。目次の「Embedding n」をどれも同じ 1 本の流れに向けると、
+        // その数だけ複写して持つので、1.2 MB のファイル (1,500 件 × 1 MB) で 1.5 GB になった (0.802 のレビューの D3)。超えた分は読まない
+        let embedCount = 0, embedBytes = 0;
         const partsOf = (...base: string[]) => {
           const embeds = [], presses = [];
           for (const nm of cfb.sub(...base, 'EmbedItems')) {
             const m = /^Embedding (\d+)$/.exec(nm);
             if (!m) continue;
+            if (++embedCount > JTD_FRAMES || embedBytes > OFFICE_MEDIA_TOTAL_BYTES) break;
             const bytes = cfb.at(...base, 'EmbedItems', nm, 'Contents');
-            if (bytes) embeds.push({ n: +m[1], bytes });
+            if (bytes) { embeds.push({ n: +m[1], bytes }); embedBytes += bytes.length; }
             const press = cfb.at(...base, 'EmbedItems', nm, '\u0003EmbeddedPress');   // 【追加 0.255】文字枠・図形
-            if (press) presses.push({ n: +m[1], bytes: press });
+            if (press) { presses.push({ n: +m[1], bytes: press }); embedBytes += press.length; }
           }
           return {
             embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表

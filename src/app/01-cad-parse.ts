@@ -236,7 +236,9 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
 // -------------------------------------------------------------------------------------------------
 export function rehydrateCadDocument(plain: any) {   // plain: Worker から届いた CadDocument (プロトタイプの無い入れ物)
   if (!plain) return null;
-  const layers: Record<string, CadLayer> = {};
+  // 【変更 0.857】表は Object.prototype を継がない入れ物にする。constructor・toString という名前のレイヤー・ブロックを引いたとき、
+  // 継いだ関数を「ある」と見なしていた (寸法のブロックで TypeError になり、図面が出なかった。0.802 のレビューの A5)
+  const layers: Record<string, CadLayer> = Object.create(null);
   if (plain._layers) {
     for (const [name, l] of Object.entries(plain._layers)) {
       // 【重大バグ修正 v0.90】以前は lineTypeName と lineWeightMm を復元して
@@ -250,7 +252,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   }
   const entities = (plain._entities || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
   // ブロックを実CadBlockへ復元(中のエンティティも再帰的に復元する)
-  const blocks: Record<string, CadBlock> = {};
+  const blocks: Record<string, CadBlock> = Object.create(null);   // 【変更 0.857】上の layers と同じ
   if (plain._blocks) {
     for (const [name, b] of Object.entries(plain._blocks)) {
       const blockEntities = ((b as any).entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);

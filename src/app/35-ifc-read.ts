@@ -481,14 +481,21 @@ export class IfcModel {
     if (v && typeof v === 'object' && 'ty' in v) { const k = MEASURE_UNIT[(v as { ty: string }).ty]; return k ? this.unitOf(k) : ''; }
     return '';
   }
-  private materialRows(id: number, rows: IfcRow[], d: number) {
-    if (d > 6) return;
+  // 【変更 0.857】行の数とたどる回数に上限を置き、今たどっている番号には戻らない (g)。0.802 までは深さ 7 段で止めるだけだったので、
+  // 自分を 30 回指す IFCMATERIALLIST (数百バイト) で呼び出しが 30^7 回になり、要素を選ぶと画面が固まった。0.760 の複合プロパティの直し (S19) と
+  // 同じ形が、材料の側にだけ残っていた (0.802 のレビューの B1)
+  private materialRows(id: number, rows: IfcRow[], d: number, g: { calls: number; path: Set<number> } = { calls: 0, path: new Set() }) {
+    if (d > 6 || rows.length >= IFC_PROP_ROWS || ++g.calls > IFC_PROP_ROWS * 4 || g.path.has(id)) return;
+    g.path.add(id);
+    try { this.materialRowsOf(id, rows, d, g); } finally { g.path.delete(id); }
+  }
+  private materialRowsOf(id: number, rows: IfcRow[], d: number, g: { calls: number; path: Set<number> }) {
     const ty = this.type(id), a = this.args(id);
-    const sub = (list: unknown) => { if (Array.isArray(list)) for (const x of list) { const r = refOf(x); if (r !== null) this.materialRows(r, rows, d + 1); } };
+    const sub = (list: unknown) => { if (Array.isArray(list)) for (const x of list) { const r = refOf(x); if (r !== null) this.materialRows(r, rows, d + 1, g); } };
     switch (ty) {
       case 'IFCMATERIAL': rows.push({ name: '材料', value: valueText(a[0]) }); break;
       case 'IFCMATERIALLIST': sub(a[0]); break;
-      case 'IFCMATERIALLAYERSETUSAGE': case 'IFCMATERIALPROFILESETUSAGE': { const r = refOf(a[0]); if (r !== null) this.materialRows(r, rows, d + 1); break; }
+      case 'IFCMATERIALLAYERSETUSAGE': case 'IFCMATERIALPROFILESETUSAGE': { const r = refOf(a[0]); if (r !== null) this.materialRows(r, rows, d + 1, g); break; }
       case 'IFCMATERIALLAYERSET': sub(a[0]); break;
       case 'IFCMATERIALLAYER': { const r = refOf(a[0]); rows.push({ name: '層', value: (r !== null ? valueText(this.args(r)[0]) : '(空気層など)'), unit: valueText(a[1]) ? '厚さ ' + valueText(a[1]) + ' ' + this.unitOf('LENGTHUNIT') : '' }); break; }
       case 'IFCMATERIALCONSTITUENTSET': sub(a[2]); break;

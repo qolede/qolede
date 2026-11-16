@@ -25,6 +25,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare scaleLineWeight: boolean;
   declare fitScale: number;
   declare rot: number;
+  declare _inDimBlock: boolean | undefined;   // 【追加 0.857】寸法のブロックの中身を描いている間だけ true
   declare _lastLineWidth: any;
   declare _lastColor: any;
   declare _lastDashKey: any;
@@ -1310,7 +1311,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // compositionScaleも掛けてエンティティ本体と同じ縮尺に揃えた上で、
       // パターン全体の比率を保ったまま最低限見える大きさへ一括拡大する。
       const scaled = dashPattern.map((d: number) => Math.abs(d) * effectiveScale);
-      const maxSeg = Math.max(...scaled);
+      // 【変更 0.857】最大値は 1 つずつ比べて取る。Math.max(...scaled) は要素が約 12 万個を超えると引数が多すぎて RangeError になり、
+      // その線種の図形で描画が止まって図面が出なかった (0.418 のレビューの U18。読み取り側でも個数を切る)
+      let maxSeg = 0;
+      for (const d of scaled) if (d > maxSeg) maxSeg = d;
       const MIN_VISIBLE = 1.0;
       finalDashPattern = (maxSeg > 0 && maxSeg < MIN_VISIBLE) ?
         scaled.map((d: number) => d * (MIN_VISIBLE / maxSeg)) :
@@ -1664,8 +1668,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.stroke();
     } else if (ent instanceof CadDimension) {
       // SvgRenderer/PdfRendererと同様に、匿名ブロック(*D)を展開して描画
-      const block = this.doc.blocks()[ent.blockName()];
+      // 【変更 0.857】寸法のブロックの中にある寸法は、そのブロックをたどらない (下の「測った点から描く」に回す)。
+      // 正規の *D ブロックの中に DIMENSION は無い。0.802 までは上限なしにたどったので、「寸法 2 個が次のブロックを指す」を
+      // N 段つないだ数 KB の DXF で描く回数が 2^N になり (22 段で 629 万回)、縮小画像を作るだけで画面が固まった。
+      // 自分を指す寸法では呼び出しが深くなりすぎて RangeError になり、図面が空になった (0.802 のレビューの A1)
+      const block = this._inDimBlock ? undefined : this.doc.blocks()[ent.blockName()];
       if (block) {
+        this._inDimBlock = true;
+        try {
         // 【重大バグ修正】以前は子要素をrenderEntity()に直接渡すだけで、
         // 子要素自体がCadInsert(端点記号"_ARCHTICK"等への参照)だった
         // 場合の再帰的なブロック展開を一切行っていなかった。renderEntity()
@@ -1686,6 +1696,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           }
           this.renderEntity(bEnt, layerColor, compositionScale);
         }
+        } finally { this._inDimBlock = false; }
       } else if (ent.featurePoint1() && ent.featurePoint2()) {
         // 【重大修正】mathacad/renderer/svg/SvgRenderer.java の
         // renderDimensionFromPoints()/renderLinearDimFromPoints()/drawArrowhead()相当。

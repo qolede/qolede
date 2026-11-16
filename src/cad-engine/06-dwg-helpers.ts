@@ -238,7 +238,9 @@ export class DwgHelpers {
   static flipText(e: CadText) {
     const a: any = e;
     if (a.pos) a.pos = new Point2D(-a.pos.x, a.pos.y);
-    if (a.align) a.align = new Point2D(-a.align.x, a.align.y);
+    // 【修正 0.857】位置合わせ点の欄は alignPt。0.802 までは無い欄 align を見ていたので、押し出しが負の文字 (鏡像の図面・裏返したブロック) で
+    // 中央・右寄せなどの文字だけ位置が反転されず、反対側に出た (0.802 のレビューの C5)
+    if (a.alignPt) a.alignPt = new Point2D(-a.alignPt.x, a.alignPt.y);
     if (typeof a.rot === 'number') a.rot = 180 - a.rot;
   }
   // -------------------------------------------------------------------------------------------------

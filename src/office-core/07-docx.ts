@@ -1,6 +1,12 @@
 import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
-import { TW, twPx } from './17-units';   // 【変更 0.442】0.441 まではここで決めていた
+import { TW, twPx } from './17-units';
+/** 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
+ * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
+function ilvlOf(v: string | null | undefined): number {
+  const n = Math.trunc(num(v, 0));
+  return n >= 0 && n <= 8 ? n : n > 8 ? 8 : 0;
+}   // 【変更 0.442】0.441 まではここで決めていた
 // 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
 export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }   // none でなければ val・sz・color・space がそろう
 export interface WTab { pos: number; val: string | null; leader: string | null; }
@@ -167,7 +173,7 @@ export function readPPr(el: Element | null, P0: WPPr): WPPr {
       case 'numPr': {
         const il = kid(c, 'ilvl'), ni = kid(c, 'numId');
         if (ni) P.numId = at(ni, 'val');
-        if (il) P.ilvl = num(at(il, 'val'), 0);
+        if (il) P.ilvl = ilvlOf(at(il, 'val'));   // 【変更 0.857】0〜8 に収める
         break;
       }
       case 'pageBreakBefore': P.pbb = onOff(c); break;
@@ -428,7 +434,7 @@ export class DocxDoc {
     });
     for (const a of kids(doc.documentElement, 'abstractNum')) {
       const lv = new Map<number, WLvl>();
-      for (const l of kids(a, 'lvl')) lv.set(num(at(l, 'ilvl'), 0), readLvl(l));
+      for (const l of kids(a, 'lvl')) lv.set(ilvlOf(at(l, 'ilvl')), readLvl(l));
       const aid = at(a, 'abstractNumId');
       if (aid) this.abs.set(aid, { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
     }
@@ -436,7 +442,7 @@ export class DocxDoc {
       const ov: WNum['ov'] = new Map();
       for (const o of kids(n, 'lvlOverride')) {
         const so = kid(o, 'startOverride'), l = kid(o, 'lvl');
-        ov.set(num(at(o, 'ilvl'), 0), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
+        ov.set(ilvlOf(at(o, 'ilvl')), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
       }
       const nid = at(n, 'numId');
       if (nid) this.nums.set(nid, { abs: at(kid(n, 'abstractNumId'), 'val'), ov });

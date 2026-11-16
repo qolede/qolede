@@ -193,6 +193,10 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   if (blocks > TIFF_PDF_BLOCKS || offsets.length < blocks || counts.length < blocks) return null;
   if (comp === 7 && blocks !== 1) return null;   // JPEG は単一ストリップだけ
   if (Math.ceil(bw * spp * bps / 8) * bh > TIFF_DECODE_BYTES) return null;
+  // 【追加 0.857】全部のブロックを合わせた大きさでも見る。タイルの大きさは画像の大きさと突き合わせていないので、幅 1000 × 高さ 1 の画像に
+  // 「幅 1 × 高さ 100 万」のタイルを指定した 8 KB の TIFF から、タイルごとに 1 MB を確保して 1 GB の PDF を主スレッドで組み立てていた
+  // (縮小画像を作るだけでも通る。0.802 のレビューの D1)。超えたら包まず、自前の復号に任せる
+  if (blocks * Math.ceil(bw * spp * bps / 8) * bh > TIFF_DECODE_BYTES) return null;
   for (let i = 0; i < blocks; i++) {
     if (!(offsets[i] >= 0 && counts[i] > 0 && offsets[i] + counts[i] <= fileLen)) return null;   // 壊れた位置は自前に任せる
   }

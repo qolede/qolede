@@ -1231,6 +1231,12 @@ export interface SxfRaster { figId: string; name: string; file: string | null; }
 export type SxfTitle = Array<[string, string]>;
 // 【追加 0.579】属性付加機構の添付名を分けたもの。無い欄は空文字
 export interface SxfAttrName { kind: 'ATRF' | 'ATRU' | 'ATRS'; figId: string; name: string; attr: string; value: string; type: string; unit: string; saf: string; }
+/** 【追加 0.857】名前で引く表 (レイヤー・ブロック) から、その表が自分で持つ項目だけを返す。
+ * 表は素のオブジェクトなので、constructor・toString・__proto__ のような名前を引くと Object.prototype の値が返り、
+ * 「ブロックがある」と見なして block.entities() で TypeError になっていた (0.802 のレビューの A5) */
+export function ownEntry<T>(table: Record<string, T> | null | undefined, name: string): T | undefined {
+  return table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined;
+}
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
@@ -1264,7 +1270,9 @@ export class CadDocument { // mathacad/model/CadDocument.java
   }
   // -------------------------------------------------------------------------------------------------
   layer(name: string) {
-    return this._layers[name] || CadLayer.defaultLayer();
+    // 【変更 0.857】自分の持ち物だけを引く。constructor・toString のような名前のレイヤーで、素のオブジェクトが継いだ関数を
+    // レイヤーとして返していた (visible が undefined になり、その層の図形が描かれなかった。0.802 のレビューの A5)
+    return ownEntry(this._layers, name) || CadLayer.defaultLayer();
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -1274,10 +1282,11 @@ export class CadDocument { // mathacad/model/CadDocument.java
    * 実体を _layers に登録して、状態を持てるようにする。
    */
   ensureLayer(name: string) {
-    if (!this._layers[name]) {
-      this._layers[name] = new CadLayer(name, CadColor.byIndex(7), true, true, "", -1.0);
-    }
-    return this._layers[name];
+    const have = ownEntry(this._layers, name);   // 【変更 0.857】上の layer() と同じ
+    if (have) return have;
+    const made = new CadLayer(name, CadColor.byIndex(7), true, true, "", -1.0);
+    Object.defineProperty(this._layers, name, { value: made, enumerable: true, writable: true, configurable: true });   // __proto__ という名前でも表の 1 件として置く
+    return made;
   }
   // -------------------------------------------------------------------------------------------------
   blocks() {
@@ -1350,7 +1359,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     let baseArea = result.width() * result.height();
     for (const entity of this._entities) {
       if (entity instanceof CadInsert) {
-        const block = this._blocks[entity.blockName()];
+        const block = ownEntry(this._blocks, entity.blockName());   // 【変更 0.857】
         if (block) {
           const rotRad = entity.rotation() * Math.PI / 180;
           const cos = Math.cos(rotRad),

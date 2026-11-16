@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, PaperLayout, Point2D } from './00-model';
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, ownEntry, PaperLayout, Point2D } from './00-model';
 // =================================================================================================
 /**
  * Post-processing logic shared between DxfReader and DwgReader.
@@ -147,7 +147,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   static fillDimensionBlockText(entities: CadEntity[], blocks: CadBlocks): void {
     for (const e of entities) {
       if (!(e instanceof CadDimension)) continue;
-      const block = blocks[e.blockName()];
+      const block = ownEntry(blocks, e.blockName());   // 【変更 0.857】自分の持ち物だけ (ブロック名 constructor で TypeError になっていた)
       if (!block) continue;
       const defPoints = block.entities().filter((be: CadEntity): be is CadPoint => be instanceof CadPoint).map((pt: CadPoint) => pt.pos);
       let measurement = null;
@@ -493,7 +493,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     };
     for (const e0 of block.entities()) {
       const e = e0;
-      if (e instanceof CadInsert && blocks[e.blockName()]) {
+      if (e instanceof CadInsert && ownEntry(blocks, e.blockName())) {   // 【変更 0.857】自分の持ち物だけ
         // 【追加 0.706】縦横の尺度が違う親に、180° の倍数でない向きの子を入れるときは、尺度と回転を掛け合わせて 1 つの INSERT にできない
         // (順を入れ替えられない)。子を親のブロックの座標で展開してから、親の変換を図形ごとに掛ける。0.701 までは掛け合わせたので、
         // 90° 回した子の線の長さが変わった (0.680 のレビューの DXF ブロックの異なる尺度)
