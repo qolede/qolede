@@ -159,18 +159,21 @@ const Read = {
       });
       if (pts.length) out.push({ name: pa.getAttribute('name') || '計画縦断', pts, ground: false });
     }
+    // 【変更 0.796】地盤線の点列 (PntList2D) が複数あれば、別々の線にする (点列の間は記録の無い区間)。0.762 までは 1 本につなぎ、
+    // 記録の無い区間にも線を引いた (0.723 のレビューの LandXML の縦断の地盤線の空き。J-LandXML Ver.1.7 の ProfSurf)
     for (const ps of kids(pr, 'ProfSurf')) {
-      const pts: P2[] = [];
       for (const l of kids(ps, 'PntList2D')) {
+        const pts: P2[] = [];
         const a = nums(l.textContent);
         for (let i = 0; i + 1 < a.length; i += 2) if (fin(a[i]) && fin(a[i + 1])) pts.push([a[i], a[i + 1]]);
+        if (pts.length) out.push({ name: ps.getAttribute('name') || '地盤線', pts, ground: true });
       }
-      if (pts.length) out.push({ name: ps.getAttribute('name') || '地盤線', pts, ground: true });
     }
     return out;
   },
   // 横断: 測点ごとの面 (点は [中心からの距離, 標高])
-  sections(cs: Element): Sect[] {
+  // 【変更 0.796】zAt は計画縦断の高さ (測点 → 標高)。heightType が fhOffset の面は、第 2 値を計画高からの鉛直離れとして標高に直す
+  sections(cs: Element, zAt?: ((sta: number) => number | null) | null): Sect[] {
     const out: Sect[] = [];
     for (const s of kids(cs, 'CrossSect')) {
       const sta = Number(s.getAttribute('sta'));
@@ -178,12 +181,30 @@ const Read = {
       const surfs: Surf[] = [];
       for (const f of Array.from(s.children)) {
         if (f.localName !== 'CrossSectSurf' && f.localName !== 'DesignCrossSectSurf') continue;
+        // 【追加 0.796】heightType = fhOffset (計画高からの鉛直離れ)。0.762 までは見ずに第 2 値を標高とし、計画高 100 m の 0 m の点を標高 0 m と出した
+        // (0.720 のレビューの LandXML の横断の相対高さ。J-LandXML Ver.1.7 の 4-3-42。省略は標高)
+        let off = 0;
+        const ht = Array.from(f.getElementsByTagName('*')).find(q => q.localName === 'Property' && q.getAttribute('label') === 'heightType');
+        if (ht && ht.getAttribute('value') === 'fhOffset') {
+          const z0 = zAt ? zAt(sta) : null;
+          if (z0 === null || !fin(z0)) continue;   // 計画高が分からなければ描かない (標高と取り違えない)
+          off = z0;
+        }
+        const name = f.getAttribute('name') || (f.localName === 'CrossSectSurf' ? '現況地盤' : '計画');
+        const base = { name, side: f.getAttribute('side') || '', design: f.localName === 'DesignCrossSectSurf' };
         const pts: P2[] = [];
         for (const p of kids(f, 'CrossSectPnt')) {
           const a = nums(p.textContent);
-          if (a.length >= 2 && fin(a[0]) && fin(a[1])) pts.push([a[0], a[1]]);
+          if (a.length >= 2 && fin(a[0]) && fin(a[1])) pts.push([a[0], a[1] + off]);
         }
-        if (pts.length) surfs.push({ name: f.getAttribute('name') || (f.localName === 'CrossSectSurf' ? '現況地盤' : '計画'), side: f.getAttribute('side') || '', design: f.localName === 'DesignCrossSectSurf', pts });
+        if (pts.length) surfs.push({ ...base, pts });
+        // 【追加 0.796】現況地形の点列 (CrossSectSurf の PntList2D: 中心からの離れと標高の組)。点列ごとに別の線にする。0.762 までは CrossSectPnt
+        // だけを読み、現況地盤が横断図から消えた (0.720 のレビューの LandXML の横断の地形線。J-LandXML Ver.1.7 の 4-3-43)
+        else for (const l of kids(f, 'PntList2D')) {
+          const a = nums(l.textContent), lp: P2[] = [];
+          for (let i = 0; i + 1 < a.length; i += 2) if (fin(a[i]) && fin(a[i + 1])) lp.push([a[i], a[i + 1] + off]);
+          if (lp.length) surfs.push({ ...base, pts: lp });
+        }
       }
       out.push({ sta, name: s.getAttribute('name') || '', surfs });
     }
@@ -220,11 +241,27 @@ const Read = {
       const profs: Prof[] = [];
       for (const p of kids(al, 'Profile')) profs.push(...Read.profile(p));
       const csEl = kid(al, 'CrossSects');
-      aligns.push({ name: al.getAttribute('name') || '線形', staStart: Number(al.getAttribute('staStart')) || 0, plan, cum, total, profs, sects: csEl ? Read.sections(csEl) : [] });
+      // 【追加 0.796】計画縦断の高さ (横断の fhOffset に使う。測点の間は直線で補う)
+      const dp = profs.find(q => !q.ground && q.pts.length >= 1);
+      const zAt = dp ? (sta: number) => {
+        const q = dp.pts;
+        if (sta < q[0][0] || sta > q[q.length - 1][0]) return null;
+        for (let i = 1; i < q.length; i++) if (sta <= q[i][0]) { const t = (sta - q[i - 1][0]) / ((q[i][0] - q[i - 1][0]) || 1); return q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t; }
+        return q[q.length - 1][1];
+      } : null;
+      aligns.push({ name: al.getAttribute('name') || '線形', staStart: Number(al.getAttribute('staStart')) || 0, plan, cum, total, profs, sects: csEl ? Read.sections(csEl, zAt) : [] });
     }
     const cg: Cg[] = [];
+    // 【追加 0.796】座標を書かずに pntRef で別の点を指す CgPoint は、指された点 (name) の座標を使う。0.762 までは読み落とした
+    // (仕様照合の LandXML の pntRef。LandXML 1.2 の PointType)
+    const byName = new Map<string, number[]>();
+    for (const g of all(doc, 'CgPoint')) { const nm = g.getAttribute('name'); const v = nums(g.textContent); if (nm && v.length >= 2) byName.set(nm, v); }
+    // 【追加 0.796】長さの単位がフィートなら知らせる (数はファイルのまま)。0.762 までは知らせずに m として出した (仕様照合の LandXML のフィート)
+    const units = all(doc, 'Imperial').concat(all(doc, 'Metric'));
+    if (units.some(u => /foot|feet/i.test(u.getAttribute('linearUnit') || '')) || all(doc, 'Imperial').length) notes.push('この LandXML の長さの単位はフィートです。図と数はファイルの値のまま (フィート) で、「m」と書いてある所もフィートです');
     for (const g of all(doc, 'CgPoint')) {
-      const a = nums(g.textContent);
+      const ref = g.getAttribute('pntRef');
+      const a = (ref && !(g.textContent || '').trim() && byName.get(ref)) || nums(g.textContent);
       if (a.length >= 2 && fin(a[0]) && fin(a[1])) cg.push({ name: g.getAttribute('name') || '', code: g.getAttribute('code') || '', p: [a[1], a[0]], z: a.length > 2 && fin(a[2]) ? a[2] : null });
     }
     // 面 (TIN): 点の数が多すぎるものは、SVG の辺だけを描かない (WebGL の面は描く)
@@ -276,7 +313,8 @@ const Read = {
             seen.add(key);
             const pa = idx.get(a), pb = idx.get(b);
             if (!pa || !pb) continue;
-            parts.push('M' + (pa[0] - org[0]).toFixed(2) + ' ' + (-(pa[1] - org[1])).toFixed(2) + 'L' + (pb[0] - org[0]).toFixed(2) + ' ' + (-(pb[1] - org[1])).toFixed(2));
+            // 【変更 0.796】小数 4 桁 (0.1 mm) にする。0.762 までは 2 桁 (1 cm) で、4 mm の辺が潰れた (0.680 のレビューの LandXML の面の精度)
+            parts.push('M' + (pa[0] - org[0]).toFixed(4) + ' ' + (-(pa[1] - org[1])).toFixed(4) + 'L' + (pb[0] - org[0]).toFixed(4) + ' ' + (-(pb[1] - org[1])).toFixed(4));
             if (parts.length >= LANDXML_TIN_EDGES) break;
           }
           if (parts.length >= LANDXML_TIN_EDGES) break;
@@ -460,9 +498,18 @@ const Large = {
     let cur: RawTin | null = null;
     const tins: RawTin[] = [];
     let box: Box | null = null, zmin = Infinity, zmax = -Infinity;
-    const reP = /<P\b([^>]*)>([^<]*)<\/P>/g, reF = /<F\b([^>]*)>([^<]*)<\/F>/g;
+    // 【変更 0.796】P・F の名前空間の接頭辞 (q:P など) も受ける。0.762 までは接頭辞のある要素を読まなかった (0.680 のレビューの LandXML の大きいファイルの名前空間)
+    const reP = /<(?:[\w.-]+:)?P\b([^>]*)>([^<]*)<\/(?:[\w.-]+:)?P>/g, reF = /<(?:[\w.-]+:)?F\b([^>]*)>([^<]*)<\/(?:[\w.-]+:)?F>/g;
+    // 【追加 0.796】属性の値の文字参照 (&#49; など) を戻す。0.762 までは戻さず、id="&#49;" の点を面から引けなかった (0.680 のレビューの文字参照)
+    const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+    const unent = (v: string) => v.indexOf('&') < 0 ? v : v.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, e: string) =>
+      e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e]);
+    // 【追加 0.796】注釈 (<!-- -->) の中の点・面は読まない。0.762 までは注釈の中の <P> も点として読んだ (0.680 のレビューの XML の注釈)
+    const noComment = (part: string) => part.indexOf('<!--') < 0 ? part : part.replace(/<!--[\s\S]*?-->/g, '');
+    let closeTag = '';
     const mk = (): RawTin => ({ pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), ids: null, n: 0, skipped: 0 });
-    const takePoints = (t: RawTin, part: string) => {
+    const takePoints = (t: RawTin, part0: string) => {
+      const part = noComment(part0);
       reP.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = reP.exec(part))) {
@@ -471,7 +518,7 @@ const Large = {
         if (!fin(north) || !fin(east)) continue;
         // 【変更 0.506】単一引用符の属性と、uuid="…" のように id で終わる別の属性を見分ける
         const im = /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(m[1]);
-        const id = im ? (im[1] ?? im[2]) : String(t.n + 1);
+        const id = im ? unent(im[1] ?? im[2]) : String(t.n + 1);
         if (!t.ids && id !== String(t.n + 1)) {          // 番号が 1, 2, 3 … と並ばないときは、番号の表を作る
           t.ids = new Map();
           for (let i = 1; i <= t.n; i++) t.ids.set(String(i), i - 1);
@@ -483,7 +530,8 @@ const Large = {
         if (fin(z)) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
       }
     };
-    const takeFaces = (t: RawTin, part: string) => {
+    const takeFaces = (t: RawTin, part0: string) => {
+      const part = noComment(part0);
       reF.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = reF.exec(part))) {
@@ -491,7 +539,7 @@ const Large = {
         const a = m[2].trim().split(/\s+/);
         if (a.length < 3) continue;
         let i0: number, i1: number, i2: number;
-        if (t.ids) { i0 = t.ids.get(a[0]) ?? -1; i1 = t.ids.get(a[1]) ?? -1; i2 = t.ids.get(a[2]) ?? -1; }
+        if (t.ids) { i0 = t.ids.get(unent(a[0])) ?? -1; i1 = t.ids.get(unent(a[1])) ?? -1; i2 = t.ids.get(unent(a[2])) ?? -1; }
         else { i0 = parseInt(a[0], 10) - 1; i1 = parseInt(a[1], 10) - 1; i2 = parseInt(a[2], 10) - 1; }
         if (!(i0 >= 0 && i0 < t.n && i1 >= 0 && i1 < t.n && i2 >= 0 && i2 < t.n)) { t.skipped++; continue; }
         t.faces.push(i0); t.faces.push(i1); t.faces.push(i2);
@@ -500,21 +548,28 @@ const Large = {
     const run = () => {
       for (;;) {
         if (mode === 'out') {
-          const mm = /<(Pnts|Faces)[\s>]/.exec(buf);
+          const mm = /<((?:[\w.-]+:)?)(Pnts|Faces)[\s>/]/.exec(buf);
           if (!mm) { const keep = Math.min(buf.length, 16); rest += buf.slice(0, buf.length - keep); buf = buf.slice(buf.length - keep); return; }
           const gt = buf.indexOf('>', mm.index);
           if (gt < 0) { rest += buf.slice(0, mm.index); buf = buf.slice(mm.index); return; }
           rest += buf.slice(0, mm.index);
           const selfClose = buf[gt - 1] === '/';
-          rest += '<' + mm[1] + '/>';
+          rest += '<' + mm[1] + mm[2] + '/>';
           buf = buf.slice(gt + 1);
           if (selfClose) continue;
-          if (mm[1] === 'Pnts') { cur = mk(); tins.push(cur); mode = 'pnts'; } else { mode = 'faces'; }
+          closeTag = '</' + mm[1] + mm[2] + '>';
+          if (mm[2] === 'Pnts') { cur = mk(); tins.push(cur); mode = 'pnts'; } else { mode = 'faces'; }
         } else {
-          const close = mode === 'pnts' ? '</Pnts>' : '</Faces>';
+          const close = closeTag;
           const end = buf.indexOf(close);
-          const tag = mode === 'pnts' ? '</P>' : '</F>';
-          const upto = end >= 0 ? end : (buf.lastIndexOf(tag) >= 0 ? buf.lastIndexOf(tag) + tag.length : 0);
+          // 最後の閉じたタグ (</P>・</q:P> など) の後まで
+          const reEnd = mode === 'pnts' ? /<\/(?:[\w.-]+:)?P>/g : /<\/(?:[\w.-]+:)?F>/g;
+          let lastEnd = 0, me: RegExpExecArray | null;
+          if (end < 0) while ((me = reEnd.exec(buf))) lastEnd = me.index + me[0].length;
+          let upto = end >= 0 ? end : lastEnd;
+          // 【追加 0.796】閉じていない注釈の途中では切らない (次の片で続きと一緒に読む)
+          const oc = buf.lastIndexOf('<!--', upto);
+          if (oc >= 0) { const ce = buf.indexOf('-->', oc); if (ce < 0 || ce + 3 > upto) upto = Math.min(upto, oc); }
           if (cur && upto > 0) { const part = buf.slice(0, upto); if (mode === 'pnts') takePoints(cur, part); else takeFaces(cur, part); }
           if (end >= 0) { buf = buf.slice(end + close.length); mode = 'out'; continue; }
           buf = buf.slice(upto);
@@ -1200,7 +1255,7 @@ export const LandXmlDraw = {
     LandXmlDraw.fitBox = { x0: b.x0, x1: b.x1, y0: -b.y1 * vex, y1: -b.y0 * vex };
     st.axesFn = s => LandXmlDraw.grid(s, vex, x => fmt(x, 1), z => fmt(z, 2));
     st.readout = (wx, wy) => '測点 ' + fmt(wx, 2) + ' m ・ 標高 ' + fmt(-wy / vex, 3) + ' m';
-    info.textContent = a.profs.map(p => p.name).join(' ・ ') + ' (縦 ×' + vex + ')';
+    info.textContent = Array.from(new Set(a.profs.map(p => p.name))).join(' ・ ') + ' (縦 ×' + vex + ')';   // 【変更 0.796】同じ名前の点列は 1 つに
   },
   // ---- 横断 ----
   drawSection(a: Align, st: Stage, info: HTMLElement, host: HTMLElement) {
