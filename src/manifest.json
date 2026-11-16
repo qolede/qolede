@@ -12,6 +12,7 @@
     "styles/70-polish.css",
     "html/02-start-screen.html",
     "scripts/landing.js",
+    "scripts/format-catalog.js",
     "html/04-app-screen.html",
     "html/06.html",
     "html/10.html",

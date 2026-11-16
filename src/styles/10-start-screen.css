@@ -1165,3 +1165,40 @@
         line-height: 1.5;
         opacity: 0.75;
       }
+
+      /* 【追加 0.840】対応形式の詳しい表 (scripts/format-catalog.js が作る) */
+      #start-screen .qd-fmt-cat {
+        margin-top: 10px;
+      }
+
+      #start-screen .qd-fmt-cat-h {
+        margin: 12px 0 4px;
+        font-weight: bold;
+        font-size: 0.92em;
+      }
+
+      #start-screen .qd-fmt-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 0.85em;
+        line-height: 1.55;
+      }
+
+      #start-screen .qd-fmt-list li {
+        padding: 6px 0;
+        border-top: 1px solid var(--qd-line, rgba(127, 127, 127, 0.3));
+      }
+
+      #start-screen .qd-fmt-list p {
+        margin: 0;
+      }
+
+      #start-screen .qd-fmt-ext {
+        font-family: ui-monospace, Consolas, monospace;
+      }
+
+      #start-screen .qd-fmt-row-spec {
+        opacity: 0.8;
+        font-size: 0.92em;
+      }
