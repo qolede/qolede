@@ -19,7 +19,7 @@ import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_T
 import { ignored } from '../common/ignore';
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml } from './00-prelude';
 import { attrsOf, ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
-import { chartImage, embeddedChart } from './23-chart';
+import { embeddedImage } from './24-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DocProps } from './01-cfb';
 import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './17-word-model';
@@ -295,8 +295,8 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     // 【追加 0.854】埋め込みのグラフは SVG の絵にする (代わりの画像 [ObjectReplacements の SVM] は表示できないので、こちらを先に)
     const obj = okid(fr, 'object');
     if (obj) {
-      const c = await embeddedChart(obj, src.z || null);
-      if (c) { images++; const m = chartImage(c, w, hh, src.urls); return { url: m.url, kind: m.kind, w: w || 480, h: hh || 320 }; }
+      const m = await embeddedImage(obj, src.z || null, w, hh, src.urls);   // 【変更 0.855】数式も
+      if (m) { images++; return { url: m.url, kind: m.kind, w: w || 480, h: hh || 320 }; }
     }
     if (!img) return okid(fr, 'object') || okid(fr, 'object-ole') ? { url: null, kind: 'unknown', w: w || 160, h: hh || 80 } : null;
     let m: OfficeMediaRef | null = null;

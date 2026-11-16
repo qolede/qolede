@@ -389,7 +389,8 @@ export const FileInfo = {
         odp: 'OpenDocument プレゼンテーション (ODP)', fodp: 'OpenDocument プレゼンテーション (フラット XML、FODP)',
         odg: 'OpenDocument 図形描画 (ODG)', fodg: 'OpenDocument 図形描画 (フラット XML、FODG)',
         odi: 'OpenDocument 画像 (ODI)', fodi: 'OpenDocument 画像 (フラット XML、FODI)',
-        odc: 'OpenDocument グラフ (ODC)', fodc: 'OpenDocument グラフ (フラット XML、FODC)' };   // 【追加 0.854】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
+        odc: 'OpenDocument グラフ (ODC)', fodc: 'OpenDocument グラフ (フラット XML、FODC)',   // 【追加 0.854】
+        odf: 'OpenDocument 数式 (ODF)', fodf: 'OpenDocument 数式 (フラット XML、FODF)' };   // 【追加 0.855】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};

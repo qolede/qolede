@@ -17,7 +17,7 @@ import { ignored } from '../common/ignore';
 import { OfficeError, fontStack, h, hex6, imagePlaceholder, makeMedia, mediaFromBytes, num, parseXml, svgEl } from './00-prelude';
 import { ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
 import { addProps, applyText, baseR, collect, listLevel, newProps, odfNumber, papOf } from './21-odt';
-import { chartImage, embeddedChart } from './23-chart';
+import { embeddedImage } from './24-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DocProps } from './01-cfb';
 import type { DocChp } from './17-word-model';
@@ -265,7 +265,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
           return { ...base, kind: 'table', rows };
         }
         // 【追加 0.854】埋め込みのグラフは SVG の絵にする
-        if (obj) { const c = await embeddedChart(obj, src.z || null); if (c) { images++; return { ...base, kind: 'image', img: chartImage(c, pl.w, pl.h, src.urls) }; } }
+        if (obj) { const m = await embeddedImage(obj, src.z || null, pl.w, pl.h, src.urls); if (m) { images++; return { ...base, kind: 'image', img: m }; } }   // 【変更 0.855】数式も
         if (img && !obj) { images++; return { ...base, kind: 'image', img: await media(img) }; }
         return { ...base, kind: 'object', img: null };
       }

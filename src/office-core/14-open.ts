@@ -6,6 +6,7 @@ import { flatOdfKind, openFlatOdt, openOdtZip } from './21-odt';   // 【追加 
 import { openFlatOdp, openOdpZip, renderOdp } from './22-odp';   // 【追加 0.824】
 import type { OdpModel } from './22-odp';
 import { chartDoc, readOdfChart } from './23-chart';   // 【追加 0.854】
+import { cleanMath, findMath, mathDoc } from './24-math';   // 【追加 0.855】
 import type { OdtDoc } from './21-odt';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
 import { NumFmt } from './02-numfmt';
@@ -73,6 +74,13 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       if (odf) {
         if (odf === 'odt') return odtDoc('odt', await openOdtZip(z, urls), urls, destroy);
         if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);
+        if (odf === 'odf') {   // 【追加 0.855】数式
+          const content = await z.xml('content.xml');
+          const mm = content ? findMath(content) : null;
+          const m = mm ? cleanMath(mm) : null;
+          if (!m) throw new OfficeError('OpenDocument の数式として読めませんでした。');
+          return mathDoc('odf', m, readOdfMeta(await z.xml('meta.xml').catch((e: unknown) => { ignored('odf の meta.xml は無くても描ける', e); return null; })), destroy);
+        }
         if (odf === 'odc') {   // 【追加 0.854】グラフ
           const content = await z.xml('content.xml');
           const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });
@@ -214,6 +222,13 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
       const fk = flatOdfKind(head8);
       if (fk === 'odp' || fk === 'odg' || fk === 'odi') return odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls), destroy);   // 【追加 0.824】
+      if (fk === 'odf') {   // 【追加 0.855】
+        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodf');
+        const mm = findMath(doc);
+        const m = mm ? cleanMath(mm) : null;
+        if (!m) throw new OfficeError('OpenDocument の数式として読めませんでした。');
+        return mathDoc('fodf', m, readOdfMeta(doc), destroy);
+      }
       if (fk === 'odc') {   // 【追加 0.854】
         const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc');
         const c = readOdfChart(doc, doc);
