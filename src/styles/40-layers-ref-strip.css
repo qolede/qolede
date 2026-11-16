@@ -758,4 +758,12 @@
         color: #999;
       }
 
-
+      /* 【追加 0.861】読み取り結果の一覧 (信憑性確認の一覧と同じ型) */
+      #overlay-readlog {
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001;
+        display: flex; justify-content: center; align-items: center;
+      }
+      #overlay-readlog[hidden] { display: none; }
+      .readlog-close { position: absolute; top: 10px; right: 12px; font-size: 20px; background: none; border: 0; cursor: pointer; color: inherit; }
+      .readlog-table td:nth-child(3) { white-space: nowrap; }
+      .readlog-problem { font-weight: bold; color: #b71c1c; }

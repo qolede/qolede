@@ -12,6 +12,7 @@ import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { PageBar } from './16-layers-pages';
 import { TreeView } from './13-tree-view';   // 【追加 0.838】
+import { ReadLog } from './02-read-log';   // 【追加 0.861】
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。
 //   表示を止め、状態を空にする。状態の部品 (02-app-state) が表示の部品を読まなくて済むよう、上の段に出した。
@@ -21,6 +22,7 @@ export function resetAppState() {
   if (PdfMetadata.cancel) PdfMetadata.cancel();
   PdfPane.dispose();
   TreeView.kindFilter = '';   // 【追加 0.838】形式の絞り込みは成果品ごと
+  ReadLog.clear();   // 【追加 0.861】読み取り結果は成果品ごと
   OfficeView.dispose();   // 【追加 0.178】
   TextView.dispose();     // 【追加 0.179】
   SvgLayers.dispose();    // 【追加 0.195】

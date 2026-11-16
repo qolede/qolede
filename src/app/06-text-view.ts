@@ -2,6 +2,7 @@ import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, trimUtf8Tail } from './00-prelude';
+import { AppState } from './02-app-state';   // 【追加 0.861】
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 までは 03-thumbnails から
@@ -20,6 +21,7 @@ import { PointView } from './31-point-view';
 import { OfficeView } from './06-office-view';
 import { ZipReader } from '../common/zip';   // 【追加 0.575】KMZ
 import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';   // 【追加 0.850】
+import { ReadLog } from './02-read-log';   // 【追加 0.861】
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -515,6 +517,7 @@ const TextView_ = {
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
+    ReadLogNote.text(notes);   // 【追加 0.861】読み取り結果の一覧にも残す
     pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map' && TextView.mode !== 'draw' && TextView.mode !== 'points'));
     pageEl('text-mode-points').setAttribute('aria-pressed', String(TextView.mode === 'points'));
     // 【修正 0.506】木にできない大きな LandXML では「整形」を押せなくする。0.503 までは押すと木にならず、ファイル全体を読み直していた
@@ -604,5 +607,15 @@ export type TextViewType = typeof TextView_ & {
   modeBox: HTMLElement;
   note: HTMLElement;
   wrapChk: HTMLInputElement;
+};
+// 【追加 0.861】表示中のファイルの注記を読み取り結果 (ReadLog) に残す。読めない・できなかったものは問題として残す
+const ReadLogNote = {
+  text(notes: string[]) {
+    const fd = AppState.files[AppState.currentIndex];
+    if (!fd || !fd.file) return;
+    const path = String(fd.file.customPath || fd.name);
+    ReadLog.put(path, fd.name, fd.id, 'text', notes.filter(n => !/読めま|読み取れない|できなかった|閉じられていない/.test(n)), false);
+    ReadLog.put(path, fd.name, fd.id, 'text-problem', notes.filter(n => /読めま|読み取れない|できなかった|閉じられていない/.test(n)), true);
+  }
 };
 export const TextView: TextViewType = TextView_ as TextViewType;
