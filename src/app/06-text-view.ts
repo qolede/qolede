@@ -346,7 +346,12 @@ const TextView_ = {
         notes.push('大きなファイルのため、木にせず文字のまま表示しています');
         mode = 'text';
       } else {
-        try { tree = DataTree.parse(text, fmt); } catch (e) {
+        try {
+          tree = DataTree.parse(text, fmt);
+          // 【追加 0.785】JSON の同じ名前のキーは、後の値だけが木に出ることを知らせる (0.701 のレビューの JSON の重複キー)
+          const dk = tree && (tree as { dup?: { n: number; first: string } | null }).dup;
+          if (dk) notes.push('同じ名前のキーが ' + dk.n.toLocaleString() + ' か所あり、木には後の値だけを出しています (最初: ' + dk.first + ')');
+        } catch (e) {
           notes.push('読み取れないため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
           mode = 'text';
         }

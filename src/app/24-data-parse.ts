@@ -1,5 +1,5 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
-import { loadAll } from 'js-yaml';
+import { CORE_SCHEMA, NOT_RESOLVED, intCoreTag, loadAll } from 'js-yaml';   // 【変更 0.808】YAML の大きい整数のスキーマ
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../common/limits';   // 【追加 0.769】
 import { LandXml } from './24-landxml-summary';
 
@@ -17,7 +17,9 @@ export interface Ent {
   loop?: Ent;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
 }
 export type Fmt = 'json' | 'yaml' | 'xml' | 'ndjson';
-export interface Parsed { fmt: Fmt; top: Ent[]; xml: boolean; landxml?: [string, string][] | null; }   // landxml: 【追加 0.479】LandXML の概要
+export interface Parsed { fmt: Fmt; top: Ent[]; xml: boolean; landxml?: [string, string][] | null;
+  /** 【追加 0.785】JSON の同じ名前のキーの数と、最初のものの道筋 */
+  dup?: { n: number; first: string } | null; }   // landxml: 【追加 0.479】LandXML の概要
 
 // 拡張子 → 木で見る形式
 const EXT_FMT: Record<string, Fmt> = {
@@ -40,13 +42,58 @@ export class JsonNum {
   }
 }
 // 下の桁が変わりうる長さの数があるときだけ字面を取る (16 文字以上の数字と小数点の並び。安全な整数の上限 9007199254740991 が 16 桁。ほかは今までどおり速い JSON.parse だけ)
-const LONG_NUM = /[\d.]{16,}/;
+// 【変更 0.785】3 桁の指数 (1e400・1e-400 など) も字面を取る。0.762 までは数字が 16 文字に満たないと調べず、1e400 を Infinity (書き出すと null)、
+// 1e-400 を 0 にした (0.680 のレビューの JSON の短い指数の精度)
+const LONG_NUM = /[\d.]{16,}|\d[eE][+-]?\d{3}/;
 /** JSON.parse。数の字面が JavaScript の数と食い違うものは JsonNum にする。字面を取れないブラウザーでは JSON.parse のまま */
 export function parseJsonExact(text: string): unknown {
   if (!LONG_NUM.test(text)) return JSON.parse(text);
   const reviver = (_k: string, v: unknown, ctx?: { source?: string }) =>
     typeof v === 'number' && ctx && typeof ctx.source === 'string' && String(v) !== ctx.source ? new JsonNum(ctx.source) : v;
   return (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)(text, reviver);
+}
+// 【追加 0.785】YAML の 10 進の整数で JavaScript の数で表せない (安全な整数の範囲の外の) ものは、字面のまま (JsonNum) にする。0.762 までは
+// 9007199254740993 を 9007199254740992 と出した (0.701 のレビューの YAML の大きい整数)。ほかは js-yaml の Core Schema の整数のまま
+const YAML_SCHEMA = CORE_SCHEMA.withTags({
+  ...intCoreTag,
+  resolve: (src: string, explicit: boolean, tag: string) => {
+    const v = intCoreTag.resolve(src, explicit, tag);
+    return typeof v === 'number' && !Number.isSafeInteger(v) && /^[-+]?\d+$/.test(src.trim()) ? new JsonNum(src.trim().replace(/^\+/, '')) as unknown as number : v;
+  }
+});
+void NOT_RESOLVED;
+// 【追加 0.785】JSON の同じ名前のキー (JSON.parse は後の値だけを残す) を数える。最初のものの道筋も返す (0.701 のレビューの JSON の重複キー)
+export function jsonDupKeys(src: string): { n: number; first: string } | null {
+  const stack: { keys: Set<string> | null; path: string; key: string | null; idx: number }[] = [];
+  let n = 0, first = '';
+  let i = 0, expectKey = false;
+  const L = src.length;
+  while (i < L) {
+    const c = src.charCodeAt(i);
+    if (c === 34) {   // "
+      let j = i + 1;
+      while (j < L && src.charCodeAt(j) !== 34) j += src.charCodeAt(j) === 92 ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top && top.keys && expectKey) {
+        let k: string;
+        try { k = JSON.parse(src.slice(i, j + 1)); } catch (e) { k = src.slice(i + 1, j); }
+        if (top.keys.has(k)) { n++; if (!first) first = (top.path ? top.path + '.' : '') + k; }
+        else top.keys.add(k);
+        top.key = k;
+        expectKey = false;
+      }
+      i = j + 1; continue;
+    }
+    if (c === 123 || c === 91) {   // { [
+      const top = stack[stack.length - 1];
+      const path = top ? (top.keys ? (top.path ? top.path + '.' : '') + (top.key ?? '') : top.path + '[' + top.idx + ']') : '';
+      stack.push({ keys: c === 123 ? new Set() : null, path, key: null, idx: 0 });
+      expectKey = c === 123;
+    } else if (c === 125 || c === 93) { stack.pop(); expectKey = false; }
+    else if (c === 44) { const top = stack[stack.length - 1]; if (top) { if (top.keys) expectKey = true; else top.idx++; } }
+    i++;
+  }
+  return n ? { n, first } : null;
 }
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node) && !(v instanceof JsonNum);
 const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
@@ -114,10 +161,12 @@ export const DataParse = {
         top: Xml.kids(doc).map(n => DataParse.xmlEnt(n, '', 0, n.nodeType === 1 ? n.nodeName : null)) };
     }
     let root: Ent;
+    let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
       try { v = parseJsonExact(text); } catch (e) { throw new Error(DataParse.jsonError(text, e as Error)); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1 };
+      dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {
       const rows: Ent[] = [];
       const lines = text.split(/\r\n|\n|\r/);
@@ -133,7 +182,7 @@ export const DataParse = {
       return { fmt, xml: false, top: rows };
     } else {
       let docs: unknown[];
-      try { docs = loadAll(text); } catch (e: any) {
+      try { docs = loadAll(text, { schema: YAML_SCHEMA }); } catch (e: any) {
         const m = e && e.mark;
         throw new Error(m ? (m.line + 1) + ' 行 ' + (m.column + 1) + ' 桁: ' + (e.reason || e.message) : String(e && e.message || e));
       }
@@ -141,8 +190,8 @@ export const DataParse = {
       else return { fmt, xml: false, top: docs.map((v, i) => ({ k: '文書 ' + (i + 1), v, p: '文書 ' + (i + 1), d: 0 })) };
     }
     // 上の段が入れ物なら、その中身を上の段として並べる
-    if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataParse.kids(root) };
-    return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0 }] };
+    if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataParse.kids(root), dup };
+    return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0 }], dup };
   },
   // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
   jsonError(text: string, e: Error) {
@@ -214,12 +263,31 @@ export const DataParse = {
             const i = (seen.get(c.nodeName) || 0) + 1;
             seen.set(c.nodeName, i);
             nm = c.nodeName + ((cnt.get(c.nodeName) || 0) > 1 ? '[' + i + ']' : '');
+          } else {
+            // 【追加 0.785】文字・注釈・処理命令にも、種類と同じ種類の中の番号の道筋を付ける (XPath の text()[1]・comment()[1] の形)。
+            // 0.762 までは親と同じ道筋になり、別の行と区別できなかった (0.701 のレビューの XML の混在内容の道筋)
+            const kind = c.nodeType === 8 ? 'comment()' : c.nodeType === 7 ? 'processing-instruction()' : 'text()';
+            const i = (seen.get(kind) || 0) + 1;
+            seen.set(kind, i);
+            nm = kind + '[' + i + ']';
           }
           return link(DataParse.xmlEnt(c, e.p, e.d + 1, nm));
         });
       }
     } else if (Array.isArray(v)) {
-      out = v.map((x, i) => link({ k: String(i), idx: true, v: x, p: e.p + '[' + i + ']', d: e.d + 1 }));
+      const mk = (i: number) => link({ k: String(i), idx: true, v: v[i], p: e.p + '[' + i + ']', d: e.d + 1 });
+      // 【変更 0.785】1,000 件を超える配列は、読まれた番号の子だけを作る (表示は 1,000 件ずつ)。0.762 までは開いたときに全部の子を作り、
+      // 50 万件の配列で 90 MB ほどを使った (0.701 のレビューのデータツリーの配列のメモリー)
+      if (v.length > 1000) {
+        const arr: Ent[] = new Array(v.length);
+        out = new Proxy(arr, {
+          get(t, prop, r) {
+            if (typeof prop === 'string' && /^\d+$/.test(prop)) { const i = +prop; if (i < t.length && t[i] === undefined) t[i] = mk(i); return t[i]; }
+            return Reflect.get(t, prop, r);
+          },
+          has(t, prop) { return typeof prop === 'string' && /^\d+$/.test(prop) ? +prop < t.length : Reflect.has(t, prop); },
+        });
+      } else out = v.map((_x, i) => mk(i));
     } else if (isObj(v)) {
       out = Object.keys(v).map(k => link({ k, v: v[k], d: e.d + 1,
         p: IDENT.test(k) ? (e.p ? e.p + '.' : '') + k : e.p + '[' + JSON.stringify(k) + ']' }));
