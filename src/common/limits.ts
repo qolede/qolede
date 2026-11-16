@@ -39,6 +39,7 @@ export const ODT_TABLE_CELLS = 3000000;              // 1 つの表のセルの�
 // 【追加 0.854】OpenDocument のグラフ
 export const CHART_ROWS = 10000;                     // グラフの控えの表の行の数
 export const CHART_VALUES = 10000;                   // 1 つの範囲から読む値の数
+export const MATH_FIND_NODES = 10000;                // 【追加 0.855】数式の部品の中で math を探して見る要素の数
 export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数

@@ -190,8 +190,8 @@ describe('ods を開く', () => {
     expect(xf.font).toMatchObject({ name: 'Calibri', sz: 11, b: true, color: '#0000FF' });
     expect(wb.xfs[sh.rows.get(1).cells.get(3).s].fmt).toBe('"¥"#,##0');
   });
-  test('数式の odf は開かない (案内の文言。odt は 0.684・odp と odg は 0.824 から読む)', async () => {
-    for (const [mime, word] of [['application/vnd.oasis.opendocument.formula', 'odf']]) {
+  test('データベースの odb は開かない (案内の文言。odt は 0.684・odp と odg は 0.824・odc は 0.854・odf は 0.855 から読む)', async () => {
+    for (const [mime, word] of [['application/vnd.oasis.opendocument.database', 'odb']]) {
       const buf = odsBytes(mime);
       await expect(OfficeCore.open(new File([buf], 'a.' + word), buf)).rejects.toThrow(word);
     }

@@ -26,7 +26,7 @@ import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlDrawing, XlFont,
 
 // ---- XML の小道具と長さ (【変更 0.854】18-odf-xml.ts に移した。同じ名前で出し直す) ------------------------
 import { ln, oa, odesc, odfLenPx, okid, okids, opath, pxToPt } from './18-odf-xml';
-import { chartImage, embeddedChart } from './23-chart';
+import { embeddedImage } from './24-math';   // 【変更 0.855】グラフと数式
 export { ln, oa, odesc, odfLenPx, okid, okids, opath };
 
 // ---- 日付・時刻の値 ------------------------------------------------------------------------------
@@ -686,8 +686,8 @@ async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef 
   // 【追加 0.854】埋め込みのグラフは SVG の絵にする (読めなければ、下の代わりの画像か枠)
   const obj = okid(fr, 'object');
   if (obj) {
-    const c = await embeddedChart(obj, src.z || null);
-    if (c) return chartImage(c, odfLenPx(oa(fr, 'width')) || 0, odfLenPx(oa(fr, 'height')) || 0, src.urls);
+    const m = await embeddedImage(obj, src.z || null, odfLenPx(oa(fr, 'width')) || 0, odfLenPx(oa(fr, 'height')) || 0, src.urls);   // 【変更 0.855】数式も
+    if (m) return m;
   }
   const img = okid(fr, 'image');
   if (!img) return null;
@@ -803,7 +803,7 @@ export async function openFlatOds(text: string, urls: OfficeUrls) {
 export function looksFlatOdf(head: string) {
   return /<office:document[\s>]/.test(head) || /urn:oasis:names:tc:opendocument:xmlns:office/.test(head);
 }
-// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (数式の odf・マスター文書の odm・データベースの odb など) の案内だけ。【変更 0.854】グラフの odc も読む
+// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (マスター文書の odm・データベースの odb など) の案内だけ。【変更 0.854】グラフの odc、【変更 0.855】数式の odf も読む
 export function odfUnsupported(kind: string) {
-  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg・グラフの odc は表示できます)。';
+  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg・グラフの odc・数式の odf は表示できます)。';
 }

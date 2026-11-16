@@ -117,9 +117,9 @@ describe('odt を読む', () => {
       expect(doc.stats.images).toBe(1);
     } finally { doc.destroy(); }
   });
-  test('数式の odf は開かない、fodt は同じ読みで開く', async () => {
-    const odf = odtBytes('application/vnd.oasis.opendocument.formula');
-    await expect(OfficeCore.open(new File([odf], 'a.odf'), odf)).rejects.toThrow('odf');
+  test('データベースの odb は開かない、fodt は同じ読みで開く', async () => {
+    const odb = odtBytes('application/vnd.oasis.opendocument.database');
+    await expect(OfficeCore.open(new File([odb], 'a.odb'), odb)).rejects.toThrow('odb');
     const flat = '<?xml version="1.0" encoding="UTF-8"?><office:document ' + NS + ' office:mimetype="application/vnd.oasis.opendocument.text">' + STYLES + AUTO + BODY + '</office:document>';
     const u8 = B(flat);
     const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;

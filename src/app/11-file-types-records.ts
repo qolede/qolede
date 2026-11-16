@@ -88,7 +88,8 @@ export const FileTypeConfig = {
       'ods', 'ots', 'fods',   // 【追加 0.614】OpenDocument の表計算
       'odt', 'ott', 'fodt',   // 【追加 0.684】OpenDocument の文書
       'odp', 'otp', 'fodp', 'odg', 'otg', 'fodg', 'odi', 'oti', 'fodi',
-      'odc', 'otc', 'fodc'],   // 【追加 0.854】OpenDocument のグラフ   // 【追加 0.824】OpenDocument のプレゼンテーション・図形描画・画像
+      'odc', 'otc', 'fodc',   // 【追加 0.854】OpenDocument のグラフ
+      'odf', 'fodf'],   // 【追加 0.855】OpenDocument の数式 (テンプレートの .otf は書体の OpenType と同じ拡張子なので入れない)   // 【追加 0.824】OpenDocument のプレゼンテーション・図形描画・画像
     icon: '📄'
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
@@ -183,7 +184,8 @@ export const Icons = {
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc|odt|ott|fodt)$/.test(ext)) return 'doc';   // 【変更 0.684】odt・ott・fodt も   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm|odp|otp|fodp|odg|otg|fodg)$/.test(ext)) return 'slide';
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';
-    if (/^(odc|otc|fodc)$/.test(ext)) return 'sheet';   // 【追加 0.854】OpenDocument のグラフ   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も
+    if (/^(odc|otc|fodc)$/.test(ext)) return 'sheet';   // 【追加 0.854】OpenDocument のグラフ
+    if (/^(odf|fodf)$/.test(ext)) return 'doc';   // 【追加 0.855】OpenDocument の数式   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も
     if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も
     if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
     if (FileTypeConfig.points.exts.includes(ext)) return 'points';   // 【追加 0.503】
