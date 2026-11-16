@@ -157,7 +157,9 @@ function dataStyleCode(st: Element): string | null {
         // 【修正 0.769】数字の間に置く文字 (number:position は小数点から左へ数えた桁)。0.766 までは位置を見ずに後ろに足した (0.680 のレビューの FODS の区切り文字)
         const emb = okids(e, 'embedded-text').map(t => ({ pos: Math.max(0, Math.min(30, num(oa(t, 'position'), 0))), s: quoteLit(t.textContent || '') }));
         if (emb.length && !group) {
-          const width = Math.max(ip === '#' ? 1 : ip.length, ...emb.map(x => x.pos));
+          // 【変更 0.820】文字の左にも桁の置き場を 1 つ残す (pos + 1 桁)。0.819 までは pos 桁にしたので、文字が頭に来て
+          // 12345 の位置 3 の - が「-12345」になった (0.680 のレビューの FODS の区切り文字。旧 0.795 の直し)
+          const width = Math.max(ip === '#' ? 1 : ip.length, ...emb.map(x => x.pos + 1));
           const ipDigits = ip === '#' ? ['#'] : ip.split('');
           while (ipDigits.length < width) ipDigits.unshift('#');
           // 右から pos 桁目の左に入れる (pos 0 は整数部の右端)
@@ -702,7 +704,9 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       cc += rep;
     }
     // 行の繰り返し: 中身のある行は上限まで並べる。書式だけの行は少ない繰り返しだけ。空の行は高さ・非表示だけを残す
-    const times = !built.size ? 0 : (hasContent ? Math.min(rep0, ODS_MATERIAL_REPEAT) : (rep0 > ODS_MATERIAL_REPEAT ? 0 : rep0));
+    // 【変更 0.820】中身のある行は、シートのセルの数の上限 (ODS_CELLS。下で数える) まで並べる。0.819 までは 1,024 回までにし、
+    // 1,025 行目からの値を読み落とした (0.680 のレビューの FODS の繰り返しの行。旧 0.795 の直し)
+    const times = !built.size ? 0 : (hasContent ? rep0 : (rep0 > ODS_MATERIAL_REPEAT ? 0 : rep0));
     const custom = hPx !== null || hidden;
     const ht = hPx !== null ? Math.round(pxToPt(hPx) * 100) / 100 : null;
     for (let i = 0; i < rep0 && r + i <= SHEET_ROWS; i++) {
