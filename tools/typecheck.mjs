@@ -45,9 +45,20 @@ fs.writeFileSync(path.join(outDir, 'tsconfig.json'), JSON.stringify({
   include: ['*.js', '../../types/globals.d.ts'],   // 【変更 0.363】app-version.d.ts は入れない (landing.js の const と重なる)
 }, null, 2));
 
-let out = '';
+// 【追加 0.860】tsc が動かなかった・ファイルに結び付かないエラー (error TS18003 など) を「0 件」と数えない (0.802 のレビューの D5)。
+//   0.859 までは、tsc が失敗して出力に「ファイル名(行,桁): error TS…」の行が無ければ 0 件になり、typescript が入っていなくても
+//   「エラー 0 件」・終了コード 0 で通った (verify.mjs も ok と判定した)。
+let broken = false;
+function tscBroken(label, e, counted) {
+  const text = ((e && e.stdout) || '') + ((e && e.stderr) || '') || String((e && e.message) || e);
+  if (counted > 0 && !/^error TS\d+/m.test(text)) return;   // ふつうの型のエラーで終了コードが 0 でないだけ
+  broken = true;
+  console.log('!! ' + label + ': tsc が動かなかったか、読み取れないエラーがあります (0 件とは数えません)');
+  console.log(text.split('\n').filter(l => l.trim()).slice(0, 12).map(l => '   ' + l.slice(0, 300)).join('\n'));
+}
+let out = '', fail1 = null;
 try { execFileSync(process.execPath, [path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', outDir, '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 1 << 28 }); }
-catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
+catch (e) { out = (e.stdout || '') + (e.stderr || ''); fail1 = e; }
 
 const errs = [];
 for (const l of out.split('\n')) {
@@ -58,6 +69,7 @@ for (const l of out.split('\n')) {
   for (const e of map) if (e[0] <= +m[2]) src = e;
   errs.push({ file: src[1], line: +m[2] - src[0] + 1, code: m[4], msg: m[5] });
 }
+if (fail1) tscBroken('組み立てた JS', fail1, errs.length);
 if (process.argv.includes('--list')) {
   for (const e of errs) console.log(`src/${e.file}:${e.line} ${e.code} ${e.msg}`);
 } else {
@@ -71,7 +83,7 @@ if (process.argv.includes('--list')) {
 {
   let out2 = '';
   try { execFileSync(process.execPath, [path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 1 << 28 }); }
-  catch (e) { out2 = (e.stdout || '') + (e.stderr || ''); }
+  catch (e) { out2 = (e.stdout || '') + (e.stderr || ''); tscBroken('モジュール (tsconfig.json)', e, out2.split('\n').filter(l => / error TS\d+/.test(l)).length); }
   const lines = out2.split('\n').filter(l => / error TS\d+/.test(l));
   if (process.argv.includes('--list')) for (const l of lines) console.log(l.replace(/\((\d+),\d+\)/, ':$1'));
   else {
@@ -83,4 +95,6 @@ if (process.argv.includes('--list')) {
 }
 
 // 【追加 0.309】型を書き終えたファイル (strict-files.json) の厳しい検査
-execFileSync(process.execPath, [path.join(root, 'tools', 'strict-check.mjs')], { stdio: 'inherit' });
+try { execFileSync(process.execPath, [path.join(root, 'tools', 'strict-check.mjs')], { stdio: 'inherit' }); }
+catch (e) { process.exitCode = 1; }   // 【変更 0.860】厳しい検査の指摘・失敗は終了コードに残す (後ろの行まで進む)
+if (broken) process.exitCode = 1;

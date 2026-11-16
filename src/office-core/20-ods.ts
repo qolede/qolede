@@ -718,8 +718,13 @@ export function odfCellAddress(s: string | null | undefined): { r: number; c: nu
 async function placeFrames(sh: XlSheet, t: Element, anchors: { el: Element; r: number; c: number }[], src: OdsSources): Promise<XlSheet> {
   const emu = (px: number | null) => Math.round((px || 0) * EMU_PER_PX);
   const theme = { colors: {}, fonts: { majorLatin: null, majorEa: null, minorLatin: null, minorEa: null }, lineW: [EMU_PER_PX] };
+  // 【修正 0.860】同じ枠 (draw:frame の要素) の画像は 1 回だけ取り出す。0.859 までは、画像の入ったセルを number-columns-repeated で繰り返した fods で、
+  //   繰り返しの数だけ base64 を解いて Blob を作った (4 MB の画像 × 1,000 回。0.802 のレビューの D7)
+  const medias = new Map<Element, Promise<OfficeMediaRef | null>>();
   const push = async (fr: Element, kind: string, from: XlDrawing['from'], to: XlDrawing['to'], pos: XlDrawing['pos']) => {
-    const pic = await frameMedia(fr, src);
+    let got = medias.get(fr);
+    if (!got) medias.set(fr, got = frameMedia(fr, src));
+    const pic = await got;
     if (!pic) return;   // 画像の無い枠 (文字の枠など) は描かない
     const w = odfLenPx(oa(fr, 'width')), hh = odfLenPx(oa(fr, 'height'));
     sh.drawings.push({ kind, from, to, ext: w !== null && hh !== null ? { cx: emu(w), cy: emu(hh) } : null, pos, node: fr, ctx: { theme }, pic });

@@ -544,7 +544,7 @@ function listPages(buffer: ArrayBuffer) {
     var sub = t1(r.tags, 254, 0);
     var page: TiffPage = { tags: r.tags, width: w, height: h, le: le };
     all.push(page);
-    if (w > 0 && h > 0 && !(sub & 1)) pages.push(page);
+    if (w > 0 && h > 0 && !(sub & 1) && !(sub & 4)) pages.push(page);   // 【変更 0.860】透明のマスク (bit2) もページに数えない (0.680 のレビュー 680-052)
     off = r.next;
   }
   return pages.length ? pages : all;
@@ -762,6 +762,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var t6opt = t1(tags, 293, 0);
   var palette = tags[320] || null;
   var extraSamples = tags[338] || [];
+  // 【追加 0.860】8 ビットを超えるパレットは断る。標本を 8 ビットに落とした値をそのまま色の番号に使うので、違う色で黙って出ていた (0.680 のレビュー 680-031)
+  if (photometric === 3 && palette && bps > 8) throw new UserError('色の番号が ' + bps + ' ビットのパレットの TIFF には対応していません。');
   // 【追加 0.766】SampleFormat (1 符号なし・2 符号つき・3 浮動小数点)、YCbCr (JPEG 以外)、CIELab
   var sfmt = t1(tags, 339, 1);
   var ycc = photometric === 6 && comp !== 6 && comp !== 7;
@@ -809,6 +811,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   // なっているのが普通で、1 枚目だけ展開すると画像の一部しか取れない。
   // 各ブロックを個別に展開して合成する。
   if (comp === 7 || comp === 6) {
+    // 【追加 0.860】面ごとに分けた (PlanarConfiguration 2) JPEG 圧縮は断る。0.859 までは見ずに 1 つ目の面だけを読み、色の無い絵を正常なものとして出した (0.680 のレビュー 680-029)
+    if (t1(tags, 284, 1) === 2 && t1(tags, 277, 1) > 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG 圧縮の TIFF には対応していません。');
     var jOffs = tags[324] || tags[273] || [];
     var jCnts = tags[325] || tags[279] || [];
     if (!jOffs.length) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
@@ -931,7 +935,12 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       var data;
       if (comp === 1) data = raw;
       else if (comp === 32773) data = decodePackBits(raw, expected);
-      else if (comp === 5) data = decodeLZW(raw, expected);
+      else if (comp === 5) {
+        // 【追加 0.860】古い形の LZW (ビットの順が逆。TIFF 5.0 より前の書き手) は断る。PDF に包む側 (tiff-pdf) は同じ式で見分けて
+        //   ここへ回していたが、ここは見分けずに今の形として読み、違う絵を黙って出した (0.642 のレビュー X26)
+        if (raw.length > 1 && raw[0] === 0 && (raw[1] & 1)) throw new UserError('古い形の LZW 圧縮 (ビットの順が逆) の TIFF には対応していません。');
+        data = decodeLZW(raw, expected);
+      }
       else if (comp === 8 || comp === 32946) data = await inflate(raw, expected);
       else if (comp === 2 || comp === 3 || comp === 4) {
         // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
@@ -1073,7 +1082,10 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       rgbaOut[i1 * 4] = g;
       rgbaOut[i1 * 4 + 1] = g;
       rgbaOut[i1 * 4 + 2] = g;
-      rgbaOut[i1 * 4 + 3] = (spp >= 2 && extraSamples.length) ? samples[i1 * spp + 1] : 255;
+      // 【修正 0.860】グレーの 2 番目の標本を透明度にするのは、ExtraSamples が 1 (掛けた透明度) か 2 (掛けていない透明度) のときだけ。
+      //   0.859 までは値を見ず、0 (意味を決めていない補助の標本) でも透明度にしたので、補助の標本が 0 の絵は丸ごと透明になった (0.418 のレビュー T6)。
+      //   RGB の 4 番目は、libtiff と同じく 0 でも透明度として扱う (今までどおり)。
+      rgbaOut[i1 * 4 + 3] = (spp >= 2 && (extraSamples[0] === 1 || extraSamples[0] === 2)) ? samples[i1 * spp + 1] : 255;
     }
   }
 
