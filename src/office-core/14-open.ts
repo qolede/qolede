@@ -193,14 +193,17 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       };
     }
     // 【追加 0.614】1 つの XML の OpenDocument (.fods)。文字コードは XML の宣言どおり (ふつうは UTF-8)
-    if (/^\s*</.test(t) && looksFlatOdf(t)) {
+    // 【修正 0.769】先頭は BOM (UTF-8・UTF-16) を外して見る。0.766 までは BOM の付いた fods・fodt を XML と見られず開けなかった
+    // (0.720 のレビューの FODS の BOM 判定)
+    const head1 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).replace(/^﻿/, '');
+    if (/^\s*</.test(head1) && looksFlatOdf(head1)) {
       // 【追加 0.684】.fodt (文書)。種類は根の office:mimetype (先頭の 8 KB の中にある)
-      const head8 = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
+      const head8 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
       if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
       const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls);
       return sheetDoc('fods', wb, props, urls, destroy);
     }
-    if (/^\s*</.test(t)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
+    if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
   } catch (e) {
     destroy();
@@ -270,6 +273,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
   const rows: string[][] = [];
   const n = text.length;
   let row: string[] = [], i = 0, cells = 0;
+  let unclosed = 0;   // 【追加 0.769】閉じ引用符が無いまま終わった欄の行 (1 始まり。0 なら無い)
   const add = (v: string) => { if (cells + row.length >= maxCells) return false; row.push(v); return true; };
   while (i < n) {
     let v;
@@ -277,7 +281,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
       let j = i + 1, s = '';
       for (;;) {
         const k = text.indexOf('"', j);
-        if (k < 0) { s += text.slice(j); j = n; break; }
+        if (k < 0) { s += text.slice(j); j = n; unclosed = rows.length + 1; break; }
         s += text.slice(j, k);
         if (text.charCodeAt(k + 1) === 34) { s += '"'; j = k + 2; continue; }
         j = k + 1;
@@ -294,9 +298,9 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
       v = text.slice(i, e);
       i = e;
     }
-    if (!add(v)) return { rows, cut: true };
+    if (!add(v)) return { rows, cut: true, unclosed: unclosed || undefined };
     if (i >= n) break;
-    if (text[i] === delim) { i++; if (i >= n && !add('')) return { rows, cut: true }; continue; }
+    if (text[i] === delim) { i++; if (i >= n && !add('')) return { rows, cut: true, unclosed: unclosed || undefined }; continue; }
     // 行の終わり (\r\n・\n・\r)
     if (text[i] === '\r' && text[i + 1] === '\n') i++;
     i++;
@@ -305,7 +309,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
     row = [];
   }
   if (row.length) rows.push(row);
-  return { rows, cut: false };
+  return { rows, cut: false, unclosed: unclosed || undefined };
 }
 export function guessDelimiter(text: string) {
   const head = text.slice(0, 20000).split(/\r\n|\n|\r/).slice(0, 30).join('\n');
@@ -318,7 +322,7 @@ export function guessDelimiter(text: string) {
 export function textTable(text: string, opts?: { delimiter?: string | null; name?: string }) {
   const o = opts || {};
   const delim = o.delimiter || guessDelimiter(text);
-  const { rows, cut } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, CSV_CELLS);
+  const { rows, cut, unclosed } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, CSV_CELLS);
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
@@ -356,9 +360,10 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
     xfs: [xf(null), xf('right'), xf(null, true)],
     sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: async () => sh }]
   };
-  const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string } = sheetDoc('csv', wb, {}, [], () => {});
+  const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string; unclosed?: number } = sheetDoc('csv', wb, {}, [], () => {});
   doc.rowCount = rows.length;
   doc.cut = cut;
+  doc.unclosed = unclosed;
   doc.delimiter = delim;
   return doc;
 }

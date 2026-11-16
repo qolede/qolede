@@ -135,6 +135,7 @@ export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面
 
 // ---- 点群 ----
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
+export const BORING_DEPTH_M = 5000;                  // 【追加 0.769】柱状図に描く深さ (m)。これより深い値は壊れているとみて描かない
 export const LAZ_FILE_BYTES = 1_500_000_000;         // 展開して読む LAZ の大きさ
 export const LAS_BLOCK_BYTES = 1_000_000_000;        // COPC・LAZ の点のレコードを置く大きさ (点数 × レコード長)
 export const LAS_HEAD_BYTES = 16 * MB;                 // 【追加 0.689】LAS・LAZ の見出しと VLR を読む大きさ (点のデータの先頭まで)
@@ -158,6 +159,11 @@ export const STEP_FILE_BYTES = 256 * MB;             // 形状を読むファイ
 export const STEP_AUTO_BYTES = 64 * MB;              // これより大きいファイルは、ボタンを押してから読む
 export const STEP_TRIS = 30_000_000;                 // 持つ三角形の数 (IFC と同じ)
 export const STEP_HEAD_BYTES = 256 * 1024;           // 見出し (HEADER) を探す先頭の範囲
+export const STEP_HEAD_MAX_BYTES = 4 * MB;           // 【追加 0.769】見出しが長いとき、ENDSEC; を探して読み直す上限
+export const LAS_EVLR_SCAN = 64;                     // 【追加 0.769】LAS 1.4 の座標系を探す EVLR の数
+export const JSON_PRETTY_GROWTH = 4;                 // 【追加 0.769】1 行の JSON を字下げするとき、元の大きさの何倍 (+JSON_PRETTY_EXTRA_BYTES) まで増やすか
+export const JSON_PRETTY_EXTRA_BYTES = 1 * MB;       // 【追加 0.769】同じく、倍率に足す余裕
+export const LAS_EVLR_CS_BYTES = 64 * 1024;          // 【追加 0.769】EVLR の座標系 (WKT・GeoKey) として読む 1 つの大きさ
 export const STEP_TREE_NODES = 200_000;              // 部品の木に出す行の数
 export const PDF_3D_SCAN_BYTES = 4 * MB;             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
 export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面の中のラスタ 1 枚を持つ長辺の上限 (画素)

@@ -20,6 +20,17 @@ export function safeCssColor(v: unknown, fallback: string) { return typeof v ===
 // =================================================================================================
 // 【追加 0.384】ページにある部品を id で引く。無いときは、どの部品が無いかを出す
 // (0.383 までは document.getElementById(…)! で「必ずある」として使い、無ければ分かりにくい例外になっていた)
+/**
+ * 【追加 0.769】キーボードでフォーカスした (Tab で来た)、Space・Enter で押せる部品か。そうなら全体のキー操作 (Space の送りなど) に使わず、
+ * 部品に任せる。マウスで押したボタンに残るフォーカスは :focus-visible にならないので、押した後の Space の送りは今までどおり
+ */
+export function pressable(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  const p = el.closest('button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]');
+  if (!p || p !== el) return false;
+  try { return el.matches(':focus-visible'); } catch (e) { return false; }
+}
 export function pageEl<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) throw new Error('ページの部品 #' + id + ' が見つかりません。');

@@ -192,8 +192,12 @@ export const SvgLayers = {
       }
       if (stale()) return n;
       if (!url) continue;
-      (im as any).setAttribute('href', url);
-      if ((im as any).hasAttributeNS(XL, 'href')) (im as any).setAttributeNS(XL, 'xlink:href', url);
+      // 【修正 0.769】参照のフラグメント (#view や #svgView(…)) は表示の範囲なので、data: URL の後ろに付け直す (データの使い回しは今までどおり)。
+      // 0.766 までは落とし、参照先の SVG の別の範囲まで出した (0.740 のレビューの SVG 外部画像の表示領域)
+      const hashAt = href.indexOf('#');
+      const full = hashAt >= 0 && href.length > hashAt + 1 ? url + href.slice(hashAt) : url;
+      (im as any).setAttribute('href', full);
+      if ((im as any).hasAttributeNS(XL, 'href')) (im as any).setAttributeNS(XL, 'xlink:href', full);
       n++;
     }
     return n;

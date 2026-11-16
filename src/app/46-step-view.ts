@@ -17,7 +17,10 @@ const el = (tag: string, cls?: string, text?: string) => {
   return e;
 };
 const MB = 1048576;
-const mm = (v: number) => (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' m' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' mm');
+// 【変更 0.769】BREP は単位を持たないので、数値のまま単位を付けない。0.766 までは BREP にも mm・m を付け、同じ概要の「単位なし」と食い違った
+// (0.758 のレビューの BREP 寸法単位)
+const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString(undefined, { maximumFractionDigits: 3 })
+  : (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' m' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' mm');
 
 interface Row { node: StepNode; parent: number; path: string; kids?: number[] }
 

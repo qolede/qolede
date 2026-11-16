@@ -186,7 +186,9 @@ export const IfcView = {
   },
   // 上下で行を移る、左右で開け閉め。ファイルの移動のキーにしない
   onKey(ev: KeyboardEvent) {
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
+    // 【変更 0.769】Home・End も階層の中で扱う (先頭・末尾の行へ)。0.766 までは全体のキー操作に届き、Home で IFC の表示を閉じて
+    // 一番上のフォルダへ戻った (0.680 のレビューの IFC 階層の Home 操作)
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
     const tree = IfcView.tree;
@@ -202,21 +204,48 @@ export const IfcView = {
       }
       return;
     }
-    const i = cur ? vis.indexOf(cur) : -1;
-    const nx = vis[ev.key === 'ArrowDown' ? i + 1 : Math.max(0, i - 1)];
-    if (nx && Number(nx.dataset.id) !== LOOSE) IfcView.select(Number(nx.dataset.id));
+    // 【修正 0.769】「階層の外」の見出しの行 (選べない) は飛ばして、その中の物へ移る。閉じていれば開く。0.766 までは見出しで止まり、
+    // 階層の外の物へ矢印で行けなかった (0.680 のレビューの IFC 階層外要素のキーボード操作)
+    const isLoose = (n: HTMLElement | undefined) => !!n && Number(n.dataset.id) === LOOSE;
+    const step = ev.key === 'ArrowDown' || ev.key === 'Home' ? 1 : -1;
+    const i = ev.key === 'Home' ? -1 : ev.key === 'End' ? vis.length : (cur ? vis.indexOf(cur) : -1);
+    let j = i + step;
+    while (isLoose(vis[j])) {
+      const lo = vis[j];
+      if (step > 0 && lo.getAttribute('aria-expanded') === 'false') {
+        IfcView.setOpen(LOOSE, true);
+        const again = Array.from(tree.querySelectorAll('.ifc-n')).filter(n => (n as HTMLElement).offsetParent !== null) as HTMLElement[];
+        vis.splice(0, vis.length, ...again);
+        j = vis.indexOf(lo);
+      }
+      j += step;
+    }
+    if (ev.key === 'ArrowUp' && j < 0 && cur) return;   // 先頭より上は動かない
+    const nx = vis[j];
+    if (nx) IfcView.select(Number(nx.dataset.id));
   },
   select(id: number | null) {
     const m = IfcView.model, side = IfcView.side;
     if (!m || !side) return;
-    if (IfcView.sel !== null) IfcView.rows.get(IfcView.sel)?.classList.remove('ifc-sel');
+    if (IfcView.sel !== null) {
+      const old = IfcView.rows.get(IfcView.sel);
+      if (old) { old.classList.remove('ifc-sel'); old.setAttribute('aria-selected', 'false'); }
+    }
     IfcView.sel = id;
     side.textContent = '';
     side.scrollTop = 0;
     IfcView.lightUp(id);
     if (id === null) { IfcView.overview(side); return; }
     const row = IfcView.reveal(id);
-    if (row) { row.classList.add('ifc-sel'); (row.querySelector(':scope > .ifc-h') as HTMLElement).scrollIntoView({ block: 'nearest' }); }
+    // 【修正 0.769】選んだ行を支援技術にも伝える (aria-selected と、階層の aria-activedescendant)。0.766 までは見た目の色だけだった
+    // (0.680 のレビューの IFC 階層の選択状態)
+    if (row) {
+      row.classList.add('ifc-sel');
+      row.setAttribute('aria-selected', 'true');
+      if (!row.id) row.id = 'ifc-row-' + id;
+      IfcView.tree?.setAttribute('aria-activedescendant', row.id);
+      (row.querySelector(':scope > .ifc-h') as HTMLElement).scrollIntoView({ block: 'nearest' });
+    }
     const d = m.detail(id);
     side.appendChild(el('h3', 'ifc-title', d.title));
     const path = el('div', 'ifc-path', m.pathOf(id).map(p => m.label(p)).join(' › '));

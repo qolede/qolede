@@ -35,7 +35,12 @@ export const Svgz = {
     let enc = 'utf-8';
     if (head.length >= 2 && head[0] === 0xFF && head[1] === 0xFE) enc = 'utf-16le';
     else if (head.length >= 2 && head[0] === 0xFE && head[1] === 0xFF) enc = 'utf-16be';
-    return /<svg[\s>:]/i.test(new TextDecoder(enc).decode(head));
+    // 【変更 0.769】根の要素の接頭辞が svg 以外 (<p:svg xmlns:p="http://www.w3.org/2000/svg">) でも、SVG の名前空間の svg なら SVG とする。
+    // 0.766 までは <svg の文字だけを見て、別の接頭辞の SVG を断った (0.701 のレビューの SVGZ 名前空間接頭辞)
+    const t = new TextDecoder(enc).decode(head);
+    if (/<svg[\s>:]/i.test(t)) return true;
+    const m = /<([A-Za-z_][\w.-]*):svg[\s>/]/.exec(t);
+    return !!m && new RegExp('xmlns:' + m[1].replace(/[.]/g, '\.') + '\s*=\s*["\']http://www\.w3\.org/2000/svg["\']').test(t);
   },
   toSvg(file: File, remember = true): Promise<File> {
     let p = Svgz.cache.get(file);

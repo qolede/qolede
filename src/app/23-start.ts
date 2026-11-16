@@ -1,4 +1,4 @@
-import { global, pageEl, safeSanitize, showToast } from './00-prelude';
+import { global, pageEl, pressable, safeSanitize, showToast } from './00-prelude';
 import { JwwColor, ToolbarSize, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
@@ -163,6 +163,9 @@ pageEl('pdf-key-priority').addEventListener('change', e => {
 document.addEventListener('pointerdown', () => { PdfFocus.handed = false; }, true);
 window.addEventListener('keydown', e => {
   if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable) return;
+  // 【修正 0.769】ボタン・リンクなど Enter で押せる部品の Enter は、その部品に任せる。0.766 までは PDF へフォーカスを移して止め、
+  // 共通キー優先の間はツールバーのボタンをキーボードで押せなかった (0.680 のレビューの標準 PDF キー優先時の Enter 操作)
+  if (e.key === 'Enter' && pressable(e.target)) return;
   if (e.key === 'Enter' || ((e.ctrlKey || e.metaKey) && ['f','p'].includes(e.key.toLowerCase()))) {
     PdfFocus.handed = true;
     pageEl('view-doc').focus();
@@ -207,7 +210,7 @@ folderBtn.addEventListener('click', async () => {
       ScanProgress.start();   // 【変更 0.220】「ファイルをスキャン中...」の代わりに件数を出す
       const filesArray = await getFilesFromDirectoryHandle(dirHandle, dirHandle.name + '/');
       if (filesArray.length === 0) {
-        loadingStatus.innerText = "フォルダ内にファイルが見つかりませんでした。";
+        loadingStatus.innerText = ScanProgress.emptyText();   // 【修正 0.769】読めないファイルがあれば、空のフォルダと分けて知らせる (0.693 のレビューの 693-L1。0.766 までは用意した文言を使っていなかった)
         unlockFolderBtn();
         return;
       }
@@ -348,7 +351,7 @@ if (new URLSearchParams(location.search).has('test')) {
         return;
       }
       if (filesArray.length === 0) {
-        loadingStatus.innerText = 'フォルダ内にファイルが見つかりませんでした。';
+        loadingStatus.innerText = ScanProgress.emptyText();   // 【修正 0.769】読めないファイルがあれば、空のフォルダと分けて知らせる (0.693 のレビューの 693-L1。0.766 までは用意した文言を使っていなかった)
         unlockFolderBtn();
         return;
       }
@@ -457,6 +460,9 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') (e.target as HTMLElement).blur();
     return;
   }
+  // 【修正 0.769】フォーカスしたボタン・リンクの Space・Enter は、その部品を押す (ブラウザーの標準)。0.766 までは Space を
+  // ファイルの送りに使い、属性などのボタンをキーボードで押せなかった (0.680 のレビューの属性ボタンの Space 操作)
+  if ((e.key === ' ' || e.key === 'Enter') && !e.altKey && !e.ctrlKey && !e.metaKey && pressable(e.target)) return;
   // 【追加 0.178】ライブラリの Excel 表示 (セルの選択) にフォーカスがあるあいだは、
   // 矢印キーなどをセルの移動に使わせる (←→ でファイルが変わらないように)。
   // Esc でフォーカスを外すと、いつものキー操作に戻る。

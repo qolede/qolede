@@ -1,5 +1,6 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
 import { loadAll } from 'js-yaml';
+import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../common/limits';   // 【追加 0.769】
 import { LandXml } from './24-landxml-summary';
 
 /** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
@@ -277,10 +278,13 @@ export const DataParse = {
     return DataParse.reindentJson(src);
   },
   /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
-  reindentJson(src: string) {
+  reindentJson(src: string): string | null {
     const out: string[] = [];
-    let depth = 0, i = 0;
-    const nl = () => '\n' + '  '.repeat(depth);
+    let depth = 0, i = 0, size = 0;
+    // 【追加 0.769】字下げで増える量に上限を置く (元の大きさの JSON_PRETTY_GROWTH 倍まで)。超えたら字下げをやめて null (元の文字のまま出す)。
+    // 0.766 までは深い入れ子で、数 KB の JSON が数 MB 以上になった (0.680 のレビューの JSON 自動字下げ)
+    const budget = src.length * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES;
+    const nl = () => { size += 1 + depth * 2; return '\n' + '  '.repeat(depth); };
     const ws = (c: number) => c === 0x20 || c === 9 || c === 10 || c === 13;
     const nextNonWs = (k: number) => { while (k < src.length && ws(src.charCodeAt(k))) k++; return k; };
     while (i < src.length) {
@@ -297,11 +301,12 @@ export const DataParse = {
         depth++;
         out.push(c + nl());
         i++;
+        if (size > budget) return null;
       } else if (c === '}' || c === ']') {
         depth--;
         out.push(nl() + c);
         i++;
-      } else if (c === ',') { out.push(',' + nl()); i++; }
+      } else if (c === ',') { out.push(',' + nl()); i++; if (size > budget) return null; }
       else if (c === ':') { out.push(': '); i++; }
       else {
         let j = i;

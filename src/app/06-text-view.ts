@@ -32,6 +32,22 @@ import { ZipReader } from '../common/zip';   // 【追加 0.575】KMZ
 // ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
 // ・とても大きなファイルは先頭の 50 MB だけを表示する。
 // =================================================================================================
+/**
+ * 【追加 0.769】行の数。CRLF を 1 つ、CR だけ・LF だけもそれぞれ 1 つの改行と数える。最後の改行の後ろは数えない。
+ * 0.766 までは LF だけを数え、CR だけで改行した文字 (古い Mac の形式) を 1 行と出した (0.701 のレビューの CR 改行行数)
+ */
+export function countLines(text: string): number {
+  if (!text.length) return 0;
+  let n = 1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10) n++;
+    else if (c === 13) { if (text.charCodeAt(i + 1) === 10) i++; n++; }
+  }
+  const last = text.charCodeAt(text.length - 1);
+  if (last === 10 || last === 13) n--;
+  return n;
+}
 const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: TEXT_FILE_BYTES,
@@ -298,10 +314,7 @@ const TextView_ = {
     if (!TextView.active || !TextView.bytes) return;
     const seq = TextView.seq, token = TextView.token;
     const text = TextView.decode();
-    let n = 1;
-    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) n++;
-    if (text.endsWith('\n')) n--;
-    TextView.lines = text.length ? n : 0;
+    TextView.lines = countLines(text);
     const notes: string[] = [];
     if (TextView.loadNote) notes.push(TextView.loadNote);
     if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
@@ -435,6 +448,9 @@ const TextView_ = {
       TextView.tableRows = doc.rowCount ?? 0;
       TextView.tableCut = !!doc.cut;
       if (doc.cut) notes.push('セルが多いため (上限 ' + CSV_CELLS.toLocaleString() + ' セル)、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString() + ' 行を表示しています');   // 【変更 0.651】W02
+      // 【追加 0.769】閉じの引用符 (") が無いまま終わった欄は、その後ろが全部 1 つのセルに入る。黙って出さず、行と理由を知らせる
+      // (0.701 のレビューの CSV 未閉鎖引用符)
+      if (doc.unclosed) notes.push(doc.unclosed.toLocaleString() + ' 行目の引用符 (") が閉じられていないため、その後ろの行は 1 つのセルにまとまっています。「文字」の表示で中身を確かめてください');
       await OfficeView.showTable(doc, () => isPreviewStale(token) || seq !== TextView.seq);
     } else {
       OfficeView.dispose();

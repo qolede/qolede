@@ -695,8 +695,11 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const rx = SxfFeatureParser.parseDouble(ps[6]);
       const ry = SxfFeatureParser.parseDouble(ps[7]);
       const rot = SxfFeatureParser.parseDouble(ps[9]) * Math.PI / 180;
-      const sp = SxfFeatureParser.parseDouble(ps[10]) * Math.PI / 180;
-      const ep = SxfFeatureParser.parseDouble(ps[11]) * Math.PI / 180;
+      let sp = SxfFeatureParser.parseDouble(ps[10]) * Math.PI / 180;
+      let ep = SxfFeatureParser.parseDouble(ps[11]) * Math.PI / 180;
+      // 【修正 0.769】8 番目は向き (0 反時計回り・1 時計回り。円弧の ps[7] と同じ)。時計回りの始角→終角は、反時計回りの終角→始角と同じ弧。
+      // 0.766 までは向きを読まず、時計回りの弧を反対側 (補区間) の弧として描いた (0.723 のレビューの SXF 楕円弧方向)
+      if (SxfFeatureParser.parseInt(ps[8]) === 1) { const t = sp; sp = ep; ep = t; }
       return new CadEllipse(new Point2D(cx, cy),
         new Point2D(rx * Math.cos(rot), rx * Math.sin(rot)),
         rx > 0 ? ry / rx : 1.0, sp, ep,

@@ -295,7 +295,10 @@ export class ZipReader {
     }
     const y = 1980 + (date >> 9), mo = (date >> 5) & 15, d = date & 31, h = time >> 11, mi = (time >> 5) & 63, sec = (time & 31) * 2;
     if (!date || mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || sec > 59) return undefined;
-    const t = new Date(y, mo - 1, d, h, mi, sec).getTime();
+    const dt = new Date(y, mo - 1, d, h, mi, sec);
+    // 【修正 0.769】月の末日を超える日 (2 月 31 日など) は、繰り上がった日付にせず読めないとする (0.692 のレビューの 692-L1)
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return undefined;
+    const t = dt.getTime();
     return isFinite(t) ? t : undefined;
   }
   // -------------------------------------------------------------------------------------------------

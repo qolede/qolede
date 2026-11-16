@@ -50,7 +50,9 @@ function makeBar(p: Parsed) {
     ev.stopPropagation();
     // 【追加 0.694】日本語の変換中の Enter・Esc は変換に任せる (0.653 のレビューの X35)
     if (ev.isComposing || ev.keyCode === 229) return;
-    if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(St.timer); if (find.value !== St.q) DataSearch.search(find.value); else DataSearch.step(ev.shiftKey ? -1 : 1); }
+    // 【修正 0.769】探した語 (St.q) は前後の空白を除いたものなので、比べるときも除く。0.766 までは前後に空白があると毎回探し直し、
+    // Enter・Shift+Enter がいつも最初の当たりに戻った (0.701 のレビューのデータ検索前後空白)
+    if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(St.timer); if (find.value.trim() !== St.q) DataSearch.search(find.value); else DataSearch.step(ev.shiftKey ? -1 : 1); }
     if (ev.key === 'Escape' && find.value) { ev.preventDefault(); find.value = ''; DataSearch.search(''); }
   });
   return bar;
@@ -98,6 +100,21 @@ function openFirst(p: Parsed) {
   }
 }
 
+/**
+ * 【追加 0.769】木の値 (配列・オブジェクト・数) を写すための文字。数の無限大・NaN は YAML の書き方 (.inf・-.inf・.nan) にする。
+ * 循環する値は null (文字にできない)
+ */
+export function valueText(v: unknown): string | null {
+  if (typeof v === 'number' && !isFinite(v)) return isNaN(v) ? '.nan' : (v > 0 ? '.inf' : '-.inf');
+  const mark = '\u0000QDNUM:';
+  try {
+    const s = JSON.stringify(v, (_k, x) => typeof x === 'number' && !isFinite(x) ? mark + (isNaN(x) ? '.nan' : (x > 0 ? '.inf' : '-.inf')) : x, 2);
+    if (s === undefined) return String(v);
+    return s.replace(/"\\u0000QDNUM:([^"]*)"/g, '$1');
+  } catch (e) {
+    return null;
+  }
+}
 export const DataShow = {
   // ---- 画面 ----
   // host (#view-md) に木を出す。p は parse の結果
@@ -146,7 +163,14 @@ export const DataShow = {
       t = lt !== null ? (Xml.preserve(e.v) ? (e.v.textContent || '') : lt) : (e.v.nodeType === 1 ? new XMLSerializer().serializeToString(e.v) : (e.v.nodeValue || ''));
     } else if (typeof e.v === 'string') t = e.v;
     else if (e.v instanceof JsonNum) t = e.v.raw;   // 【追加 0.649】字面のまま写す (D04)
-    else { try { t = JSON.stringify(e.v, null, 2); } catch (err) { t = String(e.v); } }
+    else {
+      // 【修正 0.769】YAML の無限大・NaN は null にせず、YAML の書き方 (.inf・-.inf・.nan) で写す。0.766 までは JSON.stringify が null にした
+      // (0.701 のレビューの YAML 特殊数値コピー)。循環する値 (アンカーの自己参照) は文字にできないので、[object Object] を写さずに知らせる
+      // (0.701 のレビューの YAML 循環値コピー)
+      const r = valueText(e.v);
+      if (r === null) { St.note('値が自分自身を含む (循環する) ため、文字にできませんでした。元の文字の表示から写してください'); return; }
+      t = r;
+    }
     // 【変更 0.694】両方の道でコピーできなかったときは「できませんでした」と知らせる。0.680 までは結果を見ずに「コピーしました」と出した (0.653 のレビューの X34)
     let ok = true;
     try {

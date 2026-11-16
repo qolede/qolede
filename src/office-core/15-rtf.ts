@@ -1,4 +1,5 @@
 import { EMF_RECORDS_RTF } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
 import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './19-dib';
 import { Jtd } from './10-jtd';
@@ -36,6 +37,8 @@ interface RtfState {
   P: DocPap;               // 段落の書式 (書き換えるときは写してから)
   inTable: boolean;
   shp: { inst: boolean } | null;
+  del?: boolean;           // 【追加 0.769】変更履歴で削除された文字 (\deleted)。訂正後の本文を出すので描かない
+  uprBack?: string;        // 【追加 0.769】本文の \upr の前の行き先 (Unicode 版の \ud で戻す)
 }
 /** 読んでいる途中の図 */
 interface RtfPict { type: string; picw: number; pich: number; goalW: number; goalH: number; sx: number; sy: number; bytes: Uint8Array; n: number; hi: number; }
@@ -44,9 +47,18 @@ const CHARSET_CP: Record<number, string> = {
   77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 130: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254',
   163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250'
 };
+// 【修正 0.769】437・850 は DOS (OEM) の符号。0.766 までは 437 をキリル文字の ibm866 と読み、850 は Windows-1252 で読んで、
+// é や罫線が別の字になった (0.680 のレビューの RTF の OEM 文字コード)。ブラウザーの TextDecoder には無いので表で読む
 const CPG_CP: Record<number, string> = {
-  437: 'ibm866', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 10000: 'macintosh', 10001: 'shift_jis', 65001: 'utf-8'
+  437: 'cp437', 850: 'cp850', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 10000: 'macintosh', 10001: 'shift_jis', 65001: 'utf-8'
 };
+const CP850_HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ';
+export function oemText(cp: string, bytes: number[]) {
+  if (cp === 'cp437') return cp437(new Uint8Array(bytes));
+  let out = '';
+  for (const b of bytes) out += b < 0x80 ? String.fromCharCode(b) : CP850_HI[b - 0x80];
+  return out;
+}
 const cpgLabel = (n: number) => CPG_CP[n] || (n >= 1250 && n <= 1258 ? 'windows-' + n : null);
 // 2 バイト文字の 1 バイト目か (2 バイト目を待つか)
 const DBCS = new Set(['shift_jis', 'gbk', 'big5', 'euc-kr']);
@@ -75,6 +87,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   let fontNo = -1, fontCp: string | null = null, fontName: number[] = [];
   const decoders = new Map<string, TextDecoder>();
   const decode = (cp: string, bytes: number[]) => {
+    if (cp === 'cp437' || cp === 'cp850') return oemText(cp, bytes);
     let d = decoders.get(cp);
     if (!d) {
       try { d = new TextDecoder(cp); } catch (e) { d = new TextDecoder('windows-1252'); }
@@ -162,6 +175,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const fontName0 = (no: number) => { const f = fonts.get(no); return f ? f.name : null; };
   const put = (s: string) => {
     if (!s) return;
+    // 【修正 0.769】変更履歴の削除 (\deleted) の文字は出さない (訂正後の本文)。0.766 までは削除と追加を区別せず、旧値と新値を続けて出した
+    // (0.701 のレビューの RTF 削除変更履歴)
+    if (st.del) return;
     switch (st.dest) {
       case 'body': {
         if (st.R.vanish) return;
@@ -450,6 +466,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       case 'i': editR().i = toggleOn(has, v); return;
       case 'strike': case 'striked': editR().strike = toggleOn(has, v); return;
       case 'v': editR().vanish = toggleOn(has, v); return;
+      case 'deleted': flush(); st.del = toggleOn(has, v); return;
       case 'ul': case 'uld': case 'uldash': case 'uldashd': case 'uldashdd': case 'ulw': case 'ulth': case 'ulwave': case 'ulhwave':
       case 'ulthd': case 'ulthdash': case 'ulldash': case 'ululdbwave':
         editR().u = toggleOn(has, v) ? 1 : 0; return;
@@ -500,7 +517,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       st.dest = word === 'upr' ? 'upr' : 'skip';
       return true;
     }
-    if (st.dest === 'upr') { st.dest = word === 'ud' ? 'skip:info' : 'skip'; return true; }
+    if (st.dest === 'upr') { st.dest = word === 'ud' ? (st.uprBack || 'skip:info') : 'skip'; return true; }
+    // 【追加 0.769】本文の \upr (脚注などの ANSI 版と Unicode 版の組) も Unicode 版だけを読む。0.766 までは情報の組の中だけで見て、
+    // 本文では両方を脚注にし、後ろの脚注の番号がずれた (0.740 のレビューの RTF 脚注の Unicode 二重表現)
+    if (word === 'upr' && st.dest === 'note') { flush(); st.uprBack = st.dest; st.dest = 'upr'; return true; }
     if (word === 'pict') {
       pict = { type: '', picw: 0, pich: 0, goalW: 0, goalH: 0, sx: 100, sy: 100, bytes: new Uint8Array(1024), n: 0, hi: -1 };
       pictOwner = stack.length;

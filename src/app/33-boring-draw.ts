@@ -9,6 +9,7 @@
 //   ・図はすべて textContent と属性で作る (中身を HTML として読まない)。
 //   ・模様は土質名と記号から「礫・砂・シルト・粘土・有機質・岩・盛土」に大づかみに分けた略式で、JIS の記号そのままではない。
 // =================================================================================================
+import { BORING_DEPTH_M } from '../common/limits';   // 【追加 0.769】
 const NS = 'http://www.w3.org/2000/svg';
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, name)[0] : undefined) || null;
@@ -162,7 +163,9 @@ export function readBoring(doc: Document): BoringModel | null {
     const p = pen === null ? 300 : oldBed ? pen * 10 : pen;
     // 30 cm 入れたときの打撃回数が N値。50 回に達して 30 cm 入らなかったときは「50/貫入量(cm)」と書く
     const plot = p > 0 && p < 300 ? Math.min(50, hits * 300 / p) : hits;
-    const label = p < 300 ? hits + '/' + Math.round(p / 10) : String(hits);
+    // 【修正 0.769】貫入量 (cm) は 1 mm の桁まで書く (25 mm は 2.5)。0.766 までは cm に丸め、25 mm と 30 mm がどちらも 50/3 になった
+    // (0.701 のレビューの柱状図貫入量端数)
+    const label = p < 300 ? hits + '/' + String(Math.round(p) / 10) : String(hits);
     spt.push({ depth, hits, pen: p, plot, label });
   }
   const samples: Sample[] = [];
@@ -415,6 +418,12 @@ export const BoringDraw = {
     let m: BoringModel | null = null;
     try { m = readBoring(doc); } catch (e: any) { msg('柱状図にできません', '読み取りに失敗しました。' + (e && e.message ? ' (' + e.message + ')' : '')); return []; }
     if (!m) { msg('柱状図にできません', 'ボーリング交換用データ (BED) の形ではありませんでした。「整形」で木の形に戻して確かめてください。'); return []; }
+    // 【追加 0.769】深さが有限で、上限 (BORING_DEPTH_M) までのときだけ描く。0.766 までは確かめず、とても大きな深さで目盛りを作り続けて
+    // 長く固まった (0.701 のレビューの柱状図深度上限)
+    if (!isFinite(m.total) || m.total > BORING_DEPTH_M) {
+      msg('柱状図にできません', '深さ ' + (isFinite(m.total) ? m.total.toLocaleString() + ' m' : '(数でない値)') + ' は柱状図に描ける深さ (' + BORING_DEPTH_M.toLocaleString() + ' m まで) を超えています。「整形」で値を確かめてください。');
+      return [];
+    }
     BoringDraw.model = m;
     const wrapEl = document.createElement('div');
     wrapEl.className = 'bd-wrap';

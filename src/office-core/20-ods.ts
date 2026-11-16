@@ -94,7 +94,12 @@ export function odfDateSerial(s: string | null | undefined): number | null {
   const m = /^\s*(-?\d{1,6})-(\d{1,2})-(\d{1,2})(?:T(\d{1,2}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?)?/.exec(s);
   if (!m) return null;
   const sec = m[6] ? Number(m[6]) : 0;
-  const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0, Math.floor(sec), Math.round((sec % 1) * 1000));
+  // 【修正 0.769】年は setUTCFullYear で決める。Date.UTC は 0〜99 年を 1900 年代と読むので、0.766 までは西暦 99 年を 1999 年と出した
+  // (0.680 のレビューの FODS の紀元初期の日付)
+  const dt = new Date(Date.UTC(2000, 0, 1));
+  dt.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
+  dt.setUTCHours(m[4] ? +m[4] : 0, m[5] ? +m[5] : 0, Math.floor(sec), Math.round((sec % 1) * 1000));
+  const ms = dt.getTime();
   if (!isFinite(ms)) return null;
   // 03-xlsx の t="d" と同じ (1900-03-01 より前は、Excel にだけある 1900-02-29 の分を合わせる)
   return (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
@@ -146,21 +151,54 @@ function dataStyleCode(st: Element): string | null {
         let scale = '';
         if (factor === 1000) scale = ',';
         else if (factor === 1000000) scale = ',,';
-        out += ip + fp + scale;
-        for (const t of okids(e, 'embedded-text')) out += quoteLit(t.textContent || '');   // 位置は見ない (後ろに足す)
+        // 【修正 0.769】1・1000・100 万のほかの表示用の除数 (100 など) は書式記号で表せないので、書かれた表示の文字を使う。
+        // 0.766 までは除数を捨て、100 で割って見せる数量が 100 倍に見えた (0.680 のレビューの FODS の表示用除数)
+        else if (factor !== 1) return null;
+        // 【修正 0.769】数字の間に置く文字 (number:position は小数点から左へ数えた桁)。0.766 までは位置を見ずに後ろに足した (0.680 のレビューの FODS の区切り文字)
+        const emb = okids(e, 'embedded-text').map(t => ({ pos: Math.max(0, Math.min(30, num(oa(t, 'position'), 0))), s: quoteLit(t.textContent || '') }));
+        if (emb.length && !group) {
+          const width = Math.max(ip === '#' ? 1 : ip.length, ...emb.map(x => x.pos));
+          const ipDigits = ip === '#' ? ['#'] : ip.split('');
+          while (ipDigits.length < width) ipDigits.unshift('#');
+          // 右から pos 桁目の左に入れる (pos 0 は整数部の右端)
+          let built = '';
+          for (let k = 0; k < ipDigits.length; k++) {
+            const fromRight = ipDigits.length - k;
+            for (const x of emb) if (x.pos === fromRight && x.pos > 0) built += x.s;
+            built += ipDigits[k];
+          }
+          for (const x of emb) if (x.pos === 0) built += x.s;
+          out += built + fp + scale;
+        } else {
+          out += ip + fp + scale;
+          for (const t of emb) out += t.s;   // 桁区切りと一緒のときは、今までどおり後ろに足す
+        }
         break;
       }
       case 'scientific-number': {
         const dec = digits(num(oa(e, 'decimal-places'), 2));
         const exp = digits(num(oa(e, 'min-exponent-digits'), 2));
-        out += '0' + (dec > 0 ? '.' + '0'.repeat(dec) : '') + 'E+' + '0'.repeat(Math.max(1, exp));
+        // 【修正 0.769】指数の間隔 (exponent-interval。工学表記の 3 など) と指数の符号 (forced-exponent-sign)。
+        // 0.766 までは読まず、指数をいつも 1 刻み・+ 付きで出した (0.680 のレビューの FODS の指数間隔)
+        const iv = Math.max(1, Math.min(9, num(oa(e, 'exponent-interval'), 1)));
+        const sign = oa(e, 'forced-exponent-sign') === 'false' ? 'E-' : 'E+';
+        out += '#'.repeat(iv - 1) + '0' + (dec > 0 ? '.' + '0'.repeat(Math.min(30, dec)) : '') + sign + '0'.repeat(Math.max(1, Math.min(9, exp)));
         break;
       }
       case 'fraction': {
         const mi = num(oa(e, 'min-integer-digits'), 0);
         const dv = oa(e, 'denominator-value');
-        const nd = Math.max(1, digits(num(oa(e, 'min-numerator-digits'), 1)));
-        const dd = Math.max(1, digits(num(oa(e, 'min-denominator-digits'), 1)));
+        const nd = Math.max(1, Math.min(9, num(oa(e, 'min-numerator-digits'), 1)));
+        let dd = Math.max(1, Math.min(9, num(oa(e, 'min-denominator-digits'), 1)));
+        // 【修正 0.769】分母の上限 (max-denominator-value)。9・99・999・9999 は桁数で表せる。それ以外 (4 など) は書式記号で表せないので、
+        // 書かれた表示の文字を使う。0.766 までは上限を見ず、上限より大きい分母で出した (0.680 のレビューの FODS の分母の上限)
+        const maxDen = oa(e, 'max-denominator-value');
+        if (!dv && maxDen) {
+          const md = num(maxDen, 0);
+          const k = [9, 99, 999, 9999].indexOf(md);
+          if (k < 0) return null;
+          dd = k + 1;
+        }
         out += (mi > 0 ? '# ' : '') + '?'.repeat(nd) + '/' + (dv ? dv : '?'.repeat(dd));
         break;
       }
@@ -184,10 +222,25 @@ function dataStyleCode(st: Element): string | null {
         out += over ? (long ? '[hh]' : '[h]') : (long ? 'hh' : 'h');
         break;
       }
-      case 'minutes': out += long ? 'mm' : 'm'; break;   // 時・秒と並ぶので分と読まれる
+      case 'minutes': {
+        // 【修正 0.769】時の無い経過時間 (truncate-on-overflow="false") は分から積む ([mm])。0.766 までは 60 分で 0 に戻し、90 分を 30 分と出した。
+        // 時も秒も無い分だけの書式は、書式記号では月と読まれるので (Excel の m)、書かれた表示の文字を使う。0.766 までは 45 分を月の 12 と出した
+        // (0.680 のレビューの FODS の累積分・単独の分)
+        const kinds = okids(st).map(ln);
+        const before = kinds.slice(0, kinds.indexOf('minutes'));
+        const over = kind === 'time-style' && oa(st, 'truncate-on-overflow') === 'false';
+        if (over && !before.includes('hours')) { out += long ? '[mm]' : '[m]'; break; }
+        if (!kinds.includes('hours') && !kinds.includes('seconds')) return null;
+        out += long ? 'mm' : 'm';   // 時・秒と並ぶので分と読まれる
+        break;
+      }
       case 'seconds': {
         const dec = digits(num(oa(e, 'decimal-places'), 0));
-        out += (long ? 'ss' : 's') + (dec > 0 ? '.' + '0'.repeat(dec) : '');
+        const kinds = okids(st).map(ln);
+        const before = kinds.slice(0, kinds.indexOf('seconds'));
+        const over = kind === 'time-style' && oa(st, 'truncate-on-overflow') === 'false';
+        const el = over && !before.includes('hours') && !before.includes('minutes');   // 【修正 0.769】秒から始まる経過時間も積む
+        out += (el ? (long ? '[ss]' : '[s]') : (long ? 'ss' : 's')) + (dec > 0 ? '.' + '0'.repeat(Math.min(3, dec)) : '');
         break;
       }
       case 'am-pm': out += 'AM/PM'; break;
@@ -217,7 +270,12 @@ export function odfFormatCode(name: string, styles: Map<string, Element>, depth 
     const code = odfFormatCode(target, styles, depth + 1);
     if (code === null) return null;
     // 「0 以上」「0 より大きい」で正の数の区画と負の数の区画に分ける、よくある形はそのまま区画にする
-    if (maps.length === 1 && cond[2] === '0' && (cond[1] === '>=' || cond[1] === '>')) return code + ';' + main;
+    // 【修正 0.769】2 区画の書式は 1 つ目が正と 0、2 つ目が負の数 (符号は書式の文字で出す)。そのまま区画にできるのは「0 以上」で、
+    // 元の書式が - や ( を文字に持つ (負の数の見た目を自分で書いている) ときだけ。「0 より大きい」は 0 の行き先が変わり、
+    // 符号の文字の無い元の書式は負の数の符号が消えるので、書かれた表示の文字を使う (0.680 のレビューの FODS の条件付き数値書式)
+    if (maps.length === 1 && cond[2] === '0' && (cond[1] === '>=' || cond[1] === '>')) {
+      return cond[1] === '>=' && /"[^"]*[-(−][^"]*"/.test(main) ? code + ';' + main : null;
+    }
     if (cond[1] === '!=') return main;
     parts.push('[' + (cond[1] === '=' ? '=' : cond[1]) + cond[2] + ']' + code);
   }
@@ -406,6 +464,10 @@ export async function readOds(src: OdsSources): Promise<XlWorkbook> {
   const sheetEl = opath(croot, 'body', 'spreadsheet');
   if (!sheetEl) throw new OfficeError('OpenDocument の表計算として読めませんでした (シートの本体がありません)。');
   const settings = readSettings(src.settings);
+  // 【追加 0.769】日付の基準 (table:calculation-settings の table:null-date)。1904-01-01 なら数の 0 は 1904 年 1 月 1 日 (Excel の 1904 年基準と同じ)。
+  // 0.766 までは見ずに 1899-12-30 として、数で持つ日付が 1462 日ずれた (0.740 のレビューの ODF 日付基準)。ほかの基準は今までどおり 1899-12-30 で読む
+  const nullDate = oa(okid(okid(sheetEl, 'calculation-settings'), 'null-date'), 'date-value');
+  const date1904 = /^s*1904-0?1-0?1(?:T|s*$)/.test(nullDate || '');
   // 書式の表 (xfs)。0 番は Default
   const xfs: XlXf[] = [];
   const xfIdx = new Map<string, number>();
@@ -438,11 +500,11 @@ export async function readOds(src: OdsSources): Promise<XlWorkbook> {
     if (settings.active === name) active = i;
     const cfg = settings.tables.get(name) || {};
     sheets.push({ name, state: display === 'false' ? 'hidden' : 'visible', kind: 'sheet',
-      load: async () => readOdsTable(t, set, { xfFor, xfs, rawXf }, mdw, cfg, settings.showGrid, src) });
+      load: async () => readOdsTable(t, set, { xfFor, xfs, rawXf, dateShift: date1904 ? -1462 : 0 }, mdw, cfg, settings.showGrid, src) });
   });
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
   if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
-  return { format: src.format, date1904: false, sheets, active, xfs, defaultFont };
+  return { format: src.format, date1904, sheets, active, xfs, defaultFont };
 }
 
 // ---- セルの文字 ----------------------------------------------------------------------------------
@@ -451,14 +513,26 @@ function cellText(cell: Element, set: OdsStyleSet): CellText {
   const runs: XlRun[] = [];
   let link: string | null = null, styled = false;
   const fontCache = new Map<string, XlFont>();
+  const hiddenStyle = new Set<string>();
+  // 【修正 0.769】文字の書式は親 (style:parent-style-name) から順に重ねる。0.766 までは子の書式だけを見て、親の赤・太字が消えた
+  // (0.720 のレビューの FODS 文字スタイル継承)。非表示 (text:display="none") の書式の文字は出さない (0.720 のレビューの FODS 非表示文字)
   const spanFont = (name: string | null): XlFont | null => {
     if (!name) return null;
     const hit = fontCache.get(name);
     if (hit) return hit;
-    const s = set.text.get(name);
-    if (!s) return null;
+    const chain: Element[] = [];
+    const seen = new Set<string>();
+    for (let cur: string | null = name; cur && !seen.has(cur) && chain.length < 16;) {
+      seen.add(cur);
+      const st = set.text.get(cur);
+      if (!st) break;
+      chain.unshift(st);
+      cur = oa(st, 'parent-style-name');
+    }
+    if (!chain.length) return null;
     const t: Record<string, string> = {};
-    attrsOf(okid(s, 'text-properties'), t);
+    for (const st of chain) attrsOf(okid(st, 'text-properties'), t);
+    if (t['display'] === 'none') hiddenStyle.add(name);
     const f = fontOf(set, t);
     fontCache.set(name, f);
     return f;
@@ -477,7 +551,13 @@ function cellText(cell: Element, set: OdsStyleSet): CellText {
       if (k === 's') push(' '.repeat(Math.min(1000, num(oa(e, 'c'), 1))), f);
       else if (k === 'tab') push('\t', f);
       else if (k === 'line-break') push('\n', f);
-      else if (k === 'span') { const sf = spanFont(oa(e, 'style-name')); if (sf) styled = true; walk(e, sf || f, depth + 1); }
+      else if (k === 'span') {
+        const sn = oa(e, 'style-name');
+        const sf = spanFont(sn);
+        if (sn && hiddenStyle.has(sn)) continue;
+        if (sf) styled = true;
+        walk(e, sf || f, depth + 1);
+      }
       else if (k === 'a') { if (!link) link = safeUrl(oa(e, 'href')); walk(e, f, depth + 1); }
       else if (k === 'annotation' || k === 'note' || k === 'bookmark' || k === 'bookmark-start' || k === 'bookmark-end' || k === 'soft-page-break') continue;
       else walk(e, f, depth + 1);
@@ -496,7 +576,7 @@ function cellText(cell: Element, set: OdsStyleSet): CellText {
 }
 
 // ---- シート -------------------------------------------------------------------------------------
-interface XfTable { xfFor: (styleName: string | null, forceRight?: boolean) => number; xfs: XlXf[]; rawXf: Set<number>; }
+interface XfTable { xfFor: (styleName: string | null, forceRight?: boolean) => number; xfs: XlXf[]; rawXf: Set<number>; dateShift: number; }
 /** 属性の値を、同じ局所名のものまで全部 (office:value-type と calcext:value-type など) */
 function oaAll(el: Element, name: string): string[] {
   const out: string[] = [];
@@ -510,13 +590,13 @@ function oaAll(el: Element, name: string): string[] {
 }
 /** ODF の数式 (of:=[.B2]*[$表2.C3];…) を、見せるための A1 の形 (=B2*表2!C3,…) にする */
 export function odfFormulaText(f: string) {
-  let s = f.replace(/^[a-z]+:/i, '');
-  s = s.replace(/\[([^\]]*)\]/g, (_m, inner: string) => inner.split(':').map(p => {
+  const s = f.replace(/^[a-z]+:/i, '');
+  // 【修正 0.769】引用符の中の文字列は書き換えない。0.766 までは文字列定数の中の [ ] と ; も参照・区切りとして書き換えた (0.680 のレビューの FODS の数式ヒント)
+  return s.split(/("(?:[^"]|"")*"?)/).map((part, i) => i % 2 ? part : part.replace(/\[([^\]]*)\]/g, (_m, inner: string) => inner.split(':').map(p => {
     const k = p.lastIndexOf('.');
     const sheet = k > 0 ? p.slice(0, k).replace(/^\$/, '').replace(/^'(.*)'$/, '$1') : '';
     return (sheet ? sheet + '!' : '') + p.slice(k + 1);
-  }).join(':'));
-  return s.replace(/;/g, ',');
+  }).join(':')).replace(/;/g, ',')).join('');
 }
 function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg: Record<string, string>, showGrid: boolean | null, src: OdsSources): Promise<XlSheet> {
   const sh: XlSheet = {
@@ -533,11 +613,14 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
   // 列 (列ごとの既定の書式は、書式の書かれていないセルに使う)
   const colDefault: (string | null)[] = [];   // 0 始まり。描くのは先頭の ODS_MATERIAL_REPEAT 列まで
   let c0 = 0;
-  const readCols = (parent: Element) => {
+  // 【修正 0.769】グループの非表示 (table:display="false") を中の列・行に引き継ぐ。0.766 までは見ず、畳んだ内訳や補助の列も出た
+  // (0.701 のレビューの FODS 非表示グループ)
+  const groupOff = (e: Element) => ln(e).endsWith('-group') && oa(e, 'display') === 'false';
+  const readCols = (parent: Element, gh = false) => {
     for (const e of okids(parent)) {
       if (c0 >= SHEET_COLS) return;
       const k = ln(e);
-      if (k === 'table-columns' || k === 'table-header-columns' || k === 'table-column-group') { readCols(e); continue; }
+      if (k === 'table-columns' || k === 'table-header-columns' || k === 'table-column-group') { readCols(e, gh || groupOff(e)); continue; }
       if (k !== 'table-column') continue;
       const rep = Math.max(1, Math.min(SHEET_COLS, num(oa(e, 'number-columns-repeated'), 1)));
       const cs = set.col.get(oa(e, 'style-name') || '');
@@ -545,7 +628,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       const vis = oa(e, 'visibility');
       const dcs = oa(e, 'default-cell-style-name');
       const col: XlCol = { min: c0 + 1, max: Math.min(SHEET_COLS, c0 + rep), width: wPx !== null ? wPx / mdw : null,
-        hidden: vis === 'collapse' || vis === 'filter', s: dcs && dcs !== 'Default' ? X.xfFor(dcs) : 0 };
+        hidden: gh || vis === 'collapse' || vis === 'filter', s: dcs && dcs !== 'Default' ? X.xfFor(dcs) : 0 };
       sh.cols.push(col);
       for (let c = col.min; c <= Math.min(col.max, ODS_MATERIAL_REPEAT); c++) colDefault[c - 1] = dcs;
       c0 += rep;
@@ -555,16 +638,17 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
   const visibleXf = (s: number) => { const x = X.xfs[s]; return !!x && !!(x.fill || x.border); };
   const anchors: { el: Element; r: number; c: number }[] = [];
   let r0 = 0, cells = 0;
-  const readRow = (row: Element) => {
+  const readRow = (row: Element, gh: boolean) => {
     const r = r0 + 1;   // この行 (繰り返しの 1 回目) の番号
     const rep0 = Math.max(1, num(oa(row, 'number-rows-repeated'), 1));
     const rp = okid(set.row.get(oa(row, 'style-name') || ''), 'table-row-properties');
     const hPx = odfLenPx(oa(rp, 'row-height'));
     const vis = oa(row, 'visibility');
-    const hidden = vis === 'collapse' || vis === 'filter';
+    const hidden = gh || vis === 'collapse' || vis === 'filter';
     const rowDefault = oa(row, 'default-cell-style-name');
     const built = new Map<number, XlCell>();
     const rowLinks: [number, string][] = [];
+    const rowMerges: { c: number; sr: number; sc: number }[] = [];   // 【追加 0.769】繰り返しの 2 行目からも同じ結合を置く
     let cc = 0, hasContent = false;
     for (const ce of okids(row)) {
       if (cc >= SHEET_COLS) break;
@@ -581,7 +665,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       if (types.includes('error')) { v = ct.text || '#N/A'; kind = 'e'; }
       else switch (vt) {
         case 'float': case 'percentage': case 'currency': v = num(oa(ce, 'value'), null); break;
-        case 'date': v = odfDateSerial(oa(ce, 'date-value')); break;
+        case 'date': { const d = odfDateSerial(oa(ce, 'date-value')); v = d === null ? null : d + X.dateShift; break; }
         case 'time': v = odfTimeFraction(oa(ce, 'time-value')); break;
         case 'boolean': { const b = oa(ce, 'boolean-value'); v = b === null ? null : (b === 'true' || b === '1'); kind = 'b'; break; }
         case 'string': v = oa(ce, 'string-value') ?? ct.text; kind = 's'; break;
@@ -591,7 +675,9 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       // 数・日付・時刻の表示形式を直せなかったとき (と、値が読めなかったとき) は、書かれた表示の文字を右に寄せて出す
       // 日付・時刻・割合・通貨で表示形式が無い (General の) ときも、LibreOffice の既定の見た目 (表示の文字) にする
       const general = vt !== 'float' && (X.xfs[s] || X.xfs[0]).fmt === 'General';
-      if (kind === 'n' && ct.text && (v === null || X.rawXf.has(s) || general)) { v = ct.text; kind = 's'; s = X.xfFor(styleName, true); }
+      // 【追加 0.769】1900 年より前の日付は書式で出せないので、書かれた表示の文字にする
+      const early = vt === 'date' && typeof v === 'number' && v < (X.dateShift ? 0 : 1);
+      if (kind === 'n' && ct.text && (v === null || X.rawXf.has(s) || general || early)) { v = ct.text; kind = 's'; s = X.xfFor(styleName, true); }
       const rich = kind === 's' && ct.runs && ct.runs.length ? ct.runs : null;
       const spanC = Math.max(1, num(oa(ce, 'number-columns-spanned'), 1));
       const spanR = Math.max(1, num(oa(ce, 'number-rows-spanned'), 1));
@@ -606,7 +692,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
         if (formula) cell.f = odfFormulaText(formula);
         built.set(col, cell);
         if (any) hasContent = true;
-        if (spanC > 1 || spanR > 1) sh.merges.push({ r1: r, c1: col, r2: r + Math.min(spanR, SHEET_MERGE_ROWS) - 1, c2: col + Math.min(spanC, SHEET_MERGE_COLS) - 1 });
+        if (spanC > 1 || spanR > 1) rowMerges.push({ c: col, sr: Math.min(spanR, SHEET_MERGE_ROWS), sc: Math.min(spanC, SHEET_MERGE_COLS) });
         if (ct.link) rowLinks.push([col, ct.link]);
         for (const fr of frames) anchors.push({ el: fr, r, c: col });
       }
@@ -621,17 +707,19 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
         cells += built.size;
         sh.rows.set(r + i, { ht, hidden, s: null, cells: i === 0 ? built : new Map(built) } as XlRow);
         for (const [c, url] of rowLinks) if (sh.links.size < SHEET_LINKS) sh.links.set((r + i) + ',' + c, url);
+        // 【修正 0.769】繰り返しの行の結合。0.766 までは 1 行目にだけ置き、2 行目からは横の結合が消えた (0.680 のレビューの FODS 繰り返し行の結合)
+        for (const m of rowMerges) sh.merges.push({ r1: r + i, c1: m.c, r2: r + i + m.sr - 1, c2: m.c + m.sc - 1 });
       } else if (custom && i < ODS_MATERIAL_REPEAT) sh.rows.set(r + i, { ht, hidden, s: null, cells: new Map() });
       else break;
     }
     r0 += rep0;
   };
-  const readRows = (parent: Element) => {
+  const readRows = (parent: Element, gh = false) => {
     for (const e of okids(parent)) {
       if (r0 >= SHEET_ROWS || cells > ODS_CELLS) return;
       const k = ln(e);
-      if (k === 'table-rows' || k === 'table-header-rows' || k === 'table-row-group') { readRows(e); continue; }
-      if (k === 'table-row') readRow(e);
+      if (k === 'table-rows' || k === 'table-header-rows' || k === 'table-row-group') { readRows(e, gh || groupOff(e)); continue; }
+      if (k === 'table-row') readRow(e, gh);
     }
   };
   readRows(t);

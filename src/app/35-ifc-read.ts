@@ -200,10 +200,16 @@ export function ifcTypeName(type: string) { const t = TYPE_NAME[type]; return t 
 export function ifcTypeJp(type: string) { const t = TYPE_NAME[type]; return t ? t[1] : ''; }
 
 const SPATIAL = /^IFC(SITE|BUILDING|BUILDINGSTOREY|SPACE|FACILITY|FACILITYPART|BRIDGE|BRIDGEPART|ROAD|ROADPART|RAILWAY|RAILWAYPART|MARINEFACILITY|MARINEPART|SPATIALZONE|EXTERNALSPATIALELEMENT)$/;
-const SI_PREFIX: Record<string, string> = { KILO: 'k', MILLI: 'm', CENTI: 'c', DECI: 'd', MEGA: 'M', GIGA: 'G', MICRO: 'µ', NANO: 'n' };
+// 【変更 0.769】SI 接頭辞は IfcSIPrefix の 16 個すべて。0.766 までは 8 個だけで、HECTO・PICO などは接頭辞を落とし、数を保ったまま単位を変えた
+// (0.720 のレビューの IFC 単位接頭辞)。知らない接頭辞は名前のまま付ける (siUnitText)
+const SI_PREFIX: Record<string, string> = { EXA: 'E', PETA: 'P', TERA: 'T', GIGA: 'G', MEGA: 'M', KILO: 'k', HECTO: 'h', DECA: 'da', DECI: 'd', CENTI: 'c', MILLI: 'm', MICRO: 'µ', NANO: 'n', PICO: 'p', FEMTO: 'f', ATTO: 'a' };
 const SI_NAME: Record<string, string> = { METRE: 'm', SQUARE_METRE: 'm²', CUBIC_METRE: 'm³', GRAM: 'g', SECOND: 's', PASCAL: 'Pa', NEWTON: 'N', JOULE: 'J', WATT: 'W', RADIAN: 'rad', DEGREE_CELSIUS: '℃', KELVIN: 'K', HERTZ: 'Hz', VOLT: 'V', AMPERE: 'A' };
-const MEASURE_UNIT: Record<string, string> = { IFCLENGTHMEASURE: 'LENGTHUNIT', IFCPOSITIVELENGTHMEASURE: 'LENGTHUNIT', IFCNONNEGATIVELENGTHMEASURE: 'LENGTHUNIT', IFCAREAMEASURE: 'AREAUNIT', IFCVOLUMEMEASURE: 'VOLUMEUNIT', IFCMASSMEASURE: 'MASSUNIT', IFCPLANEANGLEMEASURE: 'PLANEANGLEUNIT', IFCTHERMODYNAMICTEMPERATUREMEASURE: 'THERMODYNAMICTEMPERATUREUNIT' };
-const QTY_UNIT: Record<string, string> = { IFCQUANTITYLENGTH: 'LENGTHUNIT', IFCQUANTITYAREA: 'AREAUNIT', IFCQUANTITYVOLUME: 'VOLUMEUNIT', IFCQUANTITYWEIGHT: 'MASSUNIT' };
+// 【変更 0.769】圧力・時間・力などの値と、時間の数量も既定の単位を引く。0.766 までは表に無く、取得済みの既定の単位が属性の表から落ちた
+// (0.740 のレビューの IFC 既定単位対応表)
+const MEASURE_UNIT: Record<string, string> = { IFCLENGTHMEASURE: 'LENGTHUNIT', IFCPOSITIVELENGTHMEASURE: 'LENGTHUNIT', IFCNONNEGATIVELENGTHMEASURE: 'LENGTHUNIT', IFCAREAMEASURE: 'AREAUNIT', IFCVOLUMEMEASURE: 'VOLUMEUNIT', IFCMASSMEASURE: 'MASSUNIT', IFCPLANEANGLEMEASURE: 'PLANEANGLEUNIT', IFCPOSITIVEPLANEANGLEMEASURE: 'PLANEANGLEUNIT', IFCTHERMODYNAMICTEMPERATUREMEASURE: 'THERMODYNAMICTEMPERATUREUNIT',
+  IFCPRESSUREMEASURE: 'PRESSUREUNIT', IFCTIMEMEASURE: 'TIMEUNIT', IFCFORCEMEASURE: 'FORCEUNIT', IFCENERGYMEASURE: 'ENERGYUNIT', IFCPOWERMEASURE: 'POWERUNIT', IFCFREQUENCYMEASURE: 'FREQUENCYUNIT', IFCELECTRICCURRENTMEASURE: 'ELECTRICCURRENTUNIT', IFCELECTRICVOLTAGEMEASURE: 'ELECTRICVOLTAGEUNIT', IFCLUMINOUSINTENSITYMEASURE: 'LUMINOUSINTENSITYUNIT', IFCSOLIDANGLEMEASURE: 'SOLIDANGLEUNIT' };
+const QTY_UNIT: Record<string, string> = { IFCQUANTITYLENGTH: 'LENGTHUNIT', IFCQUANTITYAREA: 'AREAUNIT', IFCQUANTITYVOLUME: 'VOLUMEUNIT', IFCQUANTITYWEIGHT: 'MASSUNIT', IFCQUANTITYTIME: 'TIMEUNIT' };
+const siUnitText = (p: string, n: string) => (p ? (SI_PREFIX[p] ?? p + ' ') : '') + (SI_NAME[n] || n);
 
 export interface IfcRow { name: string; value: string; unit?: string; note?: string }
 export interface IfcSection { title: string; rows: IfcRow[] }
@@ -251,7 +257,14 @@ export class IfcModel {
         case 'IFCRELAGGREGATES': case 'IFCRELNESTS': link(a[4], a[5]); break;
         case 'IFCRELCONTAINEDINSPATIALSTRUCTURE': link(a[5], a[4]); break;
         case 'IFCRELVOIDSELEMENT': link(a[4], [a[5]]); break;
-        case 'IFCRELDEFINESBYPROPERTIES': push(this.props, a[4], a[5]); break;
+        case 'IFCRELDEFINESBYPROPERTIES': {
+          // 【修正 0.769】IFC4 は定義を IfcPropertySetDefinitionSet (型付きの集まり) で持てる。中の定義を 1 つずつ付ける。0.766 までは参照 1 つの形だけを見て、
+          // 集まりで付けたプロパティセットがすべて属性から落ちた (0.720 のレビューの IFC プロパティ集合関連付け)
+          const d = a[5];
+          if (d && typeof d === 'object' && 'ty' in d) { const v = (d as { v: IfcVal }).v; for (const x of Array.isArray(v) ? v : [v]) push(this.props, a[4], x); }
+          else push(this.props, a[4], d);
+          break;
+        }
         case 'IFCRELDEFINESBYTYPE': { const t = refOf(a[5]); if (t !== null && Array.isArray(a[4])) for (const x of a[4]) { const k = refOf(x); if (k !== null) this.typeOf.set(k, t); } break; }
         case 'IFCRELASSOCIATESMATERIAL': push(this.mats, a[4], a[5]); break;
         case 'IFCRELASSOCIATESCLASSIFICATION': push(this.cls, a[4], a[5]); break;
@@ -261,10 +274,14 @@ export class IfcModel {
       if (e.type === 'IFCPROJECT') this.roots.push(id);
       else if (!this.parent.has(id) && this.isLoose(e)) this.loose.push(id);
     }
-    for (const [id, e] of this.ents) if (e.type === 'IFCUNITASSIGNMENT') {
-      const l = this.args(id)[0];
+    // 【変更 0.769】既定の単位はプロジェクトの UnitsInContext (9 番目) が指す IfcUnitAssignment から。無ければ今までどおり最初のもの。
+    // 0.766 までは出てくる順で最初の単位の集まりを採り、プロジェクトの単位と違うことがあった (0.642 のレビューの X07)
+    let ua: number | null = null;
+    for (const [id, e] of this.ents) if (e.type === 'IFCPROJECT') { const r = refOf(this.args(id)[8]); if (r !== null && this.type(r) === 'IFCUNITASSIGNMENT') ua = r; break; }
+    if (ua === null) for (const [id, e] of this.ents) if (e.type === 'IFCUNITASSIGNMENT') { ua = id; break; }
+    if (ua !== null) {
+      const l = this.args(ua)[0];
       if (Array.isArray(l)) for (const u of l) { const r = refOf(u); if (r !== null) this.addUnit(r); }
-      break;
     }
   }
   // GlobalId で始まる物で、関係・型・定義でないもの
@@ -279,8 +296,8 @@ export class IfcModel {
     if (e.type === 'IFCSIUNIT') {
       const kind = a[1], pre = a[2], nm = a[3];
       const ks = isEnum(kind), ps = isEnum(pre), ns = isEnum(nm);
-      if (ks && ns) this.units.set(ks, (ps ? SI_PREFIX[ps] || '' : '') + (SI_NAME[ns] || ns));
-    } else if (e.type === 'IFCCONVERSIONBASEDUNIT') {
+      if (ks && ns) this.units.set(ks, siUnitText(ps, ns));
+    } else if (e.type === 'IFCCONVERSIONBASEDUNIT' || e.type === 'IFCCONVERSIONBASEDUNITWITHOFFSET') {   // 【変更 0.769】オフセット付き (華氏など) も
       const ks = isEnum(a[1]);
       if (ks) this.units.set(ks, String(a[2] ?? ''));
     }
@@ -368,10 +385,21 @@ export class IfcModel {
     for (const m of this.mats.get(id) ?? (t !== undefined ? this.mats.get(t) : undefined) ?? []) this.materialRows(m, mat, 0);
     if (mat.length) sections.push({ title: '材料', rows: mat });
     const cls: IfcRow[] = [];
-    for (const c of this.cls.get(id) || []) {
+    // 【変更 0.769】型に付いた分類も、その型の物に引き継いで「(型から)」と添えて出す。物に同じ体系の分類があれば物の方だけ。
+    // 0.766 までは型の分類を出さなかった (0.740 のレビューの IFC 型の分類継承)
+    const sysOf = (c: number) => {
       const ca = this.args(c);
-      if (this.type(c) === 'IFCCLASSIFICATIONREFERENCE') cls.push({ name: valueText(ca[2]) || valueText(ca[1]) || '#' + c, value: valueText(ca[1]) });
-      else if (this.type(c) === 'IFCCLASSIFICATION') cls.push({ name: valueText(ca[3]), value: valueText(ca[2]) });
+      if (this.type(c) !== 'IFCCLASSIFICATIONREFERENCE') return valueText(ca[3]) || '#' + c;
+      const s = refOf(ca[3]);
+      return s !== null ? (valueText(this.args(s)[3]) || '#' + s) : '';
+    };
+    const own = this.cls.get(id) || [];
+    const ownSys = new Set(own.map(sysOf).filter(Boolean));
+    const fromType = t !== undefined ? (this.cls.get(t) || []).filter(c => !own.includes(c) && !(sysOf(c) && ownSys.has(sysOf(c)))) : [];
+    for (const c of [...own, ...fromType]) {
+      const ca = this.args(c), note = own.includes(c) ? undefined : '(型から)';
+      if (this.type(c) === 'IFCCLASSIFICATIONREFERENCE') cls.push({ name: valueText(ca[2]) || valueText(ca[1]) || '#' + c, value: valueText(ca[1]), note });
+      else if (this.type(c) === 'IFCCLASSIFICATION') cls.push({ name: valueText(ca[3]), value: valueText(ca[2]), note });
     }
     if (cls.length) sections.push({ title: '分類', rows: cls });
     return { id, type, title: this.label(id), base, sections };
@@ -388,13 +416,26 @@ export class IfcModel {
         const r = refOf(x);
         if (r === null) continue;
         const q = this.args(r), qt = this.type(r);
-        if (qt === 'IFCPHYSICALCOMPLEXQUANTITY') { rows.push({ name: valueText(q[0]), value: '' }); continue; }
-        rows.push({ name: valueText(q[0]), value: valueText(q[3]), unit: this.namedUnit(q[2]) || this.unitOf(QTY_UNIT[qt] || ''), note: valueText(q[1]) });
+        this.quantityRows(r, rows, 0, new Set());
       }
       out.push({ title: (valueText(a[2]) || '数量') + ' (数量)' + (tail ? ' ' + tail : ''), rows });
     } else if (a.length && ty) {   // 2x3 の Pset 相当の決まった定義 (IfcDoorLiningProperties など) は値を並べるだけ
       out.push({ title: ifcTypeName(ty) + (tail ? ' ' + tail : ''), rows: a.slice(4).map((v, i) => ({ name: String(i + 1), value: valueText(v) })).filter(r => r.value !== '') });
     }
+  }
+  // 【変更 0.769】数量 1 つ。複合数量 (IfcPhysicalComplexQuantity) は中の数量 (3 番目) をたどって字下げで並べる (深さ 8 まで・同じものは 1 回)。
+  // 0.766 までは名前だけを出し、中の値と単位が表に出なかった (0.680 のレビューの IFC 複合数量の子)
+  private quantityRows(id: number, rows: IfcRow[], d: number, seen: Set<number>) {
+    if (seen.has(id) || d > 8) return;
+    seen.add(id);
+    const q = this.args(id), qt = this.type(id);
+    const nm = '　'.repeat(d) + valueText(q[0]);
+    if (qt === 'IFCPHYSICALCOMPLEXQUANTITY') {
+      rows.push({ name: nm, value: '', note: valueText(q[1]) });
+      if (Array.isArray(q[2])) for (const x of q[2]) { const r = refOf(x); if (r !== null) this.quantityRows(r, rows, d + 1, seen); }
+      return;
+    }
+    rows.push({ name: nm, value: valueText(q[3]), unit: this.namedUnit(q[2]) || this.unitOf(QTY_UNIT[qt] || ''), note: valueText(q[1]) });
   }
   private propertyRows(id: number, rows: IfcRow[], d: number) {
     // 【修正 0.760】1 回の表示で作る行数の上限 (5000)。複合プロパティが自分や互いを指すと、深さ 8 の止めがあっても各段の子の数ぶん掛け算で、
@@ -407,10 +448,18 @@ export class IfcModel {
     if (ty === 'IFCPROPERTYSINGLEVALUE') {
       rows.push({ name: nm, value: valueText(a[2]), unit: this.namedUnit(a[3]) || this.measureUnit(a[2]), note });
     } else if (ty === 'IFCPROPERTYENUMERATEDVALUE' || ty === 'IFCPROPERTYLISTVALUE') {
-      rows.push({ name: nm, value: Array.isArray(a[2]) ? a[2].map(valueText).join(', ') : valueText(a[2]), note });
+      // 【変更 0.769】単位も出す。明示の単位 (列挙は参照先の IfcPropertyEnumeration の 3 番目、リストは 4 番目) を先に、無ければ値の型の既定の単位。
+      // 0.766 までは単位を出さなかった (0.680 のレビューの IFC 列挙属性の単位・0.642 のレビューの X08)
+      const vals = Array.isArray(a[2]) ? a[2] : [a[2]];
+      const enumRef = ty === 'IFCPROPERTYENUMERATEDVALUE' ? refOf(a[3]) : null;
+      const explicit = ty === 'IFCPROPERTYLISTVALUE' ? this.namedUnit(a[3]) : (enumRef !== null && this.type(enumRef) === 'IFCPROPERTYENUMERATION' ? this.namedUnit(this.args(enumRef)[2]) : '');
+      const first = vals.find(v => v !== null && v !== undefined);
+      rows.push({ name: nm, value: vals.map(valueText).join(', '), unit: explicit || this.measureUnit(first), note });
     } else if (ty === 'IFCPROPERTYBOUNDEDVALUE') {
-      const lo = valueText(a[3]), hi = valueText(a[2]);
-      rows.push({ name: nm, value: lo + ' 〜 ' + hi, unit: this.namedUnit(a[4]) || this.measureUnit(a[2]), note });
+      // 【変更 0.769】上限が無くても下限の型で既定の単位を引く。設定値 (SetPointValue、6 番目) も出す (0.680 のレビューの IFC 範囲属性の設定値と単位)
+      const lo = valueText(a[3]), hi = valueText(a[2]), sp = valueText(a[5]);
+      const ref = a[2] !== null && a[2] !== undefined ? a[2] : (a[3] !== null && a[3] !== undefined ? a[3] : a[5]);
+      rows.push({ name: nm, value: lo + ' 〜 ' + hi + (sp ? ' (設定値 ' + sp + ')' : ''), unit: this.namedUnit(a[4]) || this.measureUnit(ref), note });
     } else if (ty === 'IFCCOMPLEXPROPERTY') {
       rows.push({ name: nm, value: '' });
       if (d < 8 && Array.isArray(a[3])) for (const x of a[3]) { const r = refOf(x); if (r !== null) this.propertyRows(r, rows, d + 1); }
@@ -420,8 +469,9 @@ export class IfcModel {
     const r = refOf(v);
     if (r === null) return '';
     const a = this.args(r), ty = this.type(r);
-    if (ty === 'IFCSIUNIT') { const n = isEnum(a[3]), p = isEnum(a[2]); return n ? (p ? SI_PREFIX[p] || '' : '') + (SI_NAME[n] || n) : ''; }
-    if (ty === 'IFCCONVERSIONBASEDUNIT') return valueText(a[2]);
+    if (ty === 'IFCSIUNIT') { const n = isEnum(a[3]), p = isEnum(a[2]); return n ? siUnitText(p, n) : ''; }
+    // 【変更 0.769】オフセット付きの換算単位 (華氏など) も名前を出す。0.766 までは読み落とし、華氏の値に既定の摂氏を付けた (0.701 のレビューの IFC オフセット単位)
+    if (ty === 'IFCCONVERSIONBASEDUNIT' || ty === 'IFCCONVERSIONBASEDUNITWITHOFFSET') return valueText(a[2]);
     if (ty === 'IFCCONTEXTDEPENDENTUNIT') return valueText(a[2]);
     return '';
   }

@@ -72,6 +72,33 @@ in vec3 vC;
 out vec4 o;
 void main() { o = vec4(vC, 1.0); }`;
 
+/**
+ * 【追加 0.769】WKT の一番外の座標系の EPSG 番号 (WKT1 の AUTHORITY["EPSG","6677"]、WKT2 の ID["EPSG",6677])。無ければ ''。
+ * 楕円体・単位などの入れ子の識別子は採らない
+ */
+/** 【追加 0.769】座標系の手がかり (EPSG:… か WKT) から、座標の単位の表示 ('m' か 'ft') */
+export function pointUnit(cs: string): string {
+  if (!cs) return 'm';
+  if (/UNIT\s*[[(]\s*"(?:US survey foot|foot|feet|ft|international foot|foot_us|us_survey_foot)/i.test(cs) || /LENGTHUNIT\s*[[(]\s*"[^"]*f(?:oo|ee)t/i.test(cs)) return 'ft';
+  return 'm';
+}
+export function wktRootEpsg(wkt: string): string {
+  let depth = 0, inStr = false, found = '';
+  const re = /(?:AUTHORITY|ID)\s*[[(]\s*"EPSG"\s*,\s*"?(\d{4,5})"?/iy;
+  for (let i = 0; i < wkt.length; i++) {
+    const c = wkt[i];
+    if (inStr) { if (c === '"') { if (wkt[i + 1] === '"') i++; else inStr = false; } continue; }
+    if (c === '"') { inStr = true; continue; }
+    if (c === '[' || c === '(') { depth++; continue; }
+    if (c === ']' || c === ')') { depth--; continue; }
+    if (depth === 1 && /[AIai]/.test(c) && !/[A-Za-z_]/.test(wkt[i - 1] || '')) {
+      re.lastIndex = i;
+      const m = re.exec(wkt);
+      if (m) found = m[1];
+    }
+  }
+  return found;
+}
 export const PointView = {
   host: null as HTMLElement | null,
   gen: 0,
@@ -90,6 +117,8 @@ export const PointView = {
   size: 2,
   dark: true,
   swap: false,
+  tokyo: false,   // 【追加 0.769】座標系が旧日本測地系と分かった
+  unit: 'm',      // 【追加 0.769】座標の単位の表示 (m か ft)
   // 断面 (薄い板): 軸 (-1 は無し)・位置 (0〜1)・厚さ (m)
   clipAxis: -1,
   clipAt: 0.5,
@@ -225,11 +254,14 @@ export const PointView = {
     P.modeSel = sel;
     const sz = mk('select', undefined, '点の大きさ');
     [1, 2, 3, 4, 6].forEach(v => { const o = mk('option', '点 ' + v); o.value = String(v); if (v === P.size) o.selected = true; sz.appendChild(o); });
-    sz.addEventListener('change', () => { P.size = Number(sz.value); P.schedule(); });
+    sz.addEventListener('change', () => { P.size = Number(sz.value); P.schedule(); P.syncMap(); });
     const btn = (text: string, title: string, fn: () => void) => { const b = mk('button', text, title); b.type = 'button'; b.addEventListener('click', () => { fn(); P.focus(); }); return b; };
     const bg = btn('背景', '背景の明暗を切り替える', () => { P.dark = !P.dark; P.schedule(); });
     const sw = mk('label', undefined, '測量の座標 (X が北・Y が東) のときは入れ替える');
     const swc = mk('input'); swc.type = 'checkbox';
+    // 【修正 0.769】入れ替えの設定は点群を替えても残るので、印もそれに合わせる。0.766 までは印だけ外れ、見た目と表示・地図・測定の向きが食い違った
+    // (0.680 のレビューの点群 XY 切替状態)
+    swc.checked = P.swap;
     swc.addEventListener('change', () => { P.swap = swc.checked; P.fit(); if (P.mapOn) P.setMap(true); });
     sw.append(swc, document.createTextNode('X↔Y'));
     const meas = btn('測定', '2 点をクリックして距離を測る (もう一度押すと終わる)', () => { P.setMeasure(!P.measuring); });
@@ -242,7 +274,7 @@ export const PointView = {
     const clipChange = () => {
       P.clipAxis = Number(clipSel.value); P.clipAt = Number(clipAt.value) / 1000; P.clipTh = Number(clipTh.value);
       clipAt.hidden = clipTh.hidden = P.clipAxis < 0;
-      P.showClipInfo(); P.schedule();
+      P.showClipInfo(); P.schedule(); P.syncMap();
     };
     clipSel.addEventListener('change', () => { clipChange(); if (P.clipAxis === 0) { P.yaw = 0; P.pitch = 0; P.fit(); } else if (P.clipAxis === 1) P.side(); else if (P.clipAxis === 2) P.top(); });
     clipAt.addEventListener('input', clipChange);
@@ -277,10 +309,14 @@ export const PointView = {
 
     // 表示の範囲
     const mn = ps.min, mx = ps.max;
+    // 【追加 0.769】座標の単位。座標系の手がかりがフィート (米国測量フィートなど) なら ft と書く。0.766 までは何でも m と書き、
+    // フィートの座標の差をメートルとして見せた (0.680 のレビューの LAS 測定距離単位)
+    P.unit = pointUnit(ps.cs || '');
+    const U = ' ' + P.unit;
     const lines = [
       ps.format + ' ・ 表示 ' + ps.n.toLocaleString() + ' 点' + (ps.total > ps.n ? ' / 全体 ' + ps.total.toLocaleString() + ' 点 (間引き)' : ''),
-      '範囲 X ' + (mx[0] - mn[0]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m ・ Y ' + (mx[1] - mn[1]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m ・ 高さ ' + mn[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' 〜 ' + mx[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' m'
-    ].concat(ps.notes);
+      '範囲 X ' + (mx[0] - mn[0]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + U + ' ・ Y ' + (mx[1] - mn[1]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + U + ' ・ 高さ ' + mn[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' 〜 ' + mx[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + U
+    ].concat(P.unit === 'm' ? [] : ['座標の単位はフィート (' + (/survey|ftUS|us[-_ ]?f/i.test(ps.cs || '') ? '米国測量フィート' : 'フィート') + ') です。距離・範囲もフィートで出します']).concat(ps.notes);
     for (const l of lines) { const d = mk('div', l); info.appendChild(d); }
     P.clipInfo = mk('div'); P.clipInfo.hidden = true; info.appendChild(P.clipInfo);
     P.measInfo = mk('div'); P.measInfo.hidden = true; info.appendChild(P.measInfo);
@@ -391,6 +427,14 @@ export const PointView = {
     // キーボード: 画面にフォーカスがあるあいだは ← → が前後のファイルへ行かないよう、ここで受け止める
     on<KeyboardEvent>(host, 'keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // 【修正 0.769】選択欄・スライダー・ボタンにフォーカスがあるときは、その部品のキー操作 (値を変える・押す) に任せる。0.766 までは
+      // 矢印をカメラの回転に使い、色・断面の位置などをキーボードで変えられなかった (0.723 のレビューの点群選択欄キー操作)。
+      // ファイルの送りへは渡さない (全体のキー操作は SELECT・INPUT を見ない)
+      const tg = (e.target as HTMLElement).tagName;
+      if (tg === 'SELECT' || tg === 'INPUT' || tg === 'BUTTON' || tg === 'TEXTAREA') {
+        if (e.key.startsWith('Arrow')) e.stopPropagation();
+        return;
+      }
       const step = Math.PI / 36;
       let hit = true;
       switch (e.key) {
@@ -458,16 +502,34 @@ export const PointView = {
     P.clipInfo.hidden = P.clipAxis < 0;
     if (P.clipAxis < 0) return;
     const r = P.clipRange(), a = P.clipAxis, org = ps.org[a];
-    P.clipInfo.textContent = '断面 ' + ['X', 'Y', '高さ'][a] + ' = ' + (org + (r[0] + r[1]) / 2).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' m ・ 厚さ ' + P.clipTh + ' m (この板の点だけを表示)';
+    P.clipInfo.textContent = '断面 ' + ['X', 'Y', '高さ'][a] + ' = ' + (org + (r[0] + r[1]) / 2).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' ' + P.unit + ' ・ 厚さ ' + P.clipTh + ' ' + P.unit + ' (この板の点だけを表示)';
   },
 
+  // 【追加 0.769】地図の点の大きさと断面を 3D の設定に合わせる。0.766 までは地図の点はいつも 2 画素で、選んだ大きさが効かなかった
+  // (0.680 のレビューの点群地図の点サイズ)。断面も 3D と同じ板だけを出す
+  syncMap() {
+    const P = PointView, pm = P.pmap;
+    if (!pm) return;
+    pm.size = Math.max(1, Math.min(6, P.size));
+    const cl = P.clipRange();
+    pm.clip = P.clipAxis >= 0 ? { axis: P.clipAxis, lo: cl[0], hi: cl[1] } : null;
+    pm.schedule();
+  },
   // ---- 地図 ----
   // LAS の座標系の手がかり (EPSG 番号・WKT の文字) から、平面直角座標の系を見つける
   guessZone(ps: PointSet): number | null {
     const cs = ps.cs || '';
+    PointView.tokyo = false;
     if (!cs) return null;
-    const m = /EPSG[^0-9]{0,6}(\d{4,5})/i.exec(cs) || /^(\d{4,5})$/.exec(cs);
-    return Jpr.info({ name: cs, epsgCode: m ? m[1] : '' }).zone;
+    // 【修正 0.769】WKT は一番外の座標系 (PROJCS・PROJCRS など) の識別子を使う。0.766 までは文字の先頭から最初の EPSG を採り、
+    // 入れ子の楕円体 (7019 など) の番号で系を選べなかった (0.723 のレビューの LAS の WKT 入れ子識別子)
+    const m = /^EPSG:(\d{4,5})$/i.exec(cs) || /^(\d{4,5})$/.exec(cs);
+    const code = m ? m[1] : wktRootEpsg(cs);
+    const inf = Jpr.info({ name: cs, epsgCode: code || '' });
+    // 【修正 0.769】旧日本測地系 (Tokyo Datum) と分かったら、自動では重ねない (数百 m ずれる)。0.766 までは JGD2011 として重ねた
+    // (0.680 のレビューの LAS 旧日本測地系)。系は手で選べば、JGD2011 として重ねる (断り書きを出す)
+    if (inf.datum === 'tokyo') { PointView.tokyo = true; return null; }
+    return inf.zone;
   },
   setMap(on: boolean) {
     const P = PointView, ps = P.ps;
@@ -482,11 +544,16 @@ export const PointView = {
     const mi = P.mapInfo;
     if (mi) mi.hidden = !on;
     if (!on) { P.schedule(); return; }
-    if (!P.zone) { if (mi) mi.textContent = '地図: 平面直角座標系 (第 I〜XIX 系) を選んでください'; return; }
+    if (!P.zone) {
+      if (mi) mi.textContent = P.tokyo ? '地図: この点群は旧日本測地系 (Tokyo Datum) なので、自動では重ねません (数百 m ずれます)。系を選ぶと JGD2011 とみなして重ねます'
+        : '地図: 平面直角座標系 (第 I〜XIX 系) を選んでください';
+      return;
+    }
     try {
       P.pmap = new PointMap(P.mapBox, ps, P.zone, P.swap, P.mode);
+      P.syncMap();
       if (P.baseSel) P.pmap.setBase(P.baseSel.value as 'std' | 'photo');
-      if (mi) mi.textContent = '地図: 第 ' + P.zone + ' 系 (JGD2011) として重ねています' + (navigator.onLine ? '' : ' (インターネットに繋がっていないため、背景の地図は出ません)') + ' ・ 向きが合わなければ X↔Y か系を変えてください';
+      if (mi) mi.textContent = '地図: 第 ' + P.zone + ' 系 (JGD2011) として重ねています' + (P.tokyo ? ' (元は旧日本測地系なので、数百 m ずれます)' : '') + (navigator.onLine ? '' : ' (インターネットに繋がっていないため、背景の地図は出ません)') + ' ・ 向きが合わなければ X↔Y か系を変えてください';
     } catch (e) {
       if (mi) mi.textContent = '地図に重ねられません: ' + ((e as Error).message || String(e));
     }
@@ -539,7 +606,8 @@ export const PointView = {
     const f = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
     if (P.picks.length < 2) { el.textContent = '測定: ' + (P.picks.length ? '2 点目をクリック' : '1 点目をクリック'); return; }
     const [a, b] = P.picks, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
-    el.textContent = '距離 ' + f(Math.hypot(dx, dy, dz)) + ' m ・ 水平 ' + f(Math.hypot(dx, dy)) + ' m ・ 高低差 ' + f(dz) + ' m';
+    const U = ' ' + P.unit;
+    el.textContent = '距離 ' + f(Math.hypot(dx, dy, dz)) + U + ' ・ 水平 ' + f(Math.hypot(dx, dy)) + U + ' ・ 高低差 ' + f(dz) + U;
   },
   drawOverlay() {
     const P = PointView, ov = P.ov, cv = P.canvas, vp = P.vp;
@@ -564,7 +632,7 @@ export const PointView = {
     if (pts.length === 2 && P.picks.length === 2) {
       const a = P.picks[0], b = P.picks[1];
       const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      const t = d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' m';
+      const t = d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' ' + P.unit;
       c.font = '13px sans-serif';
       const mx = (pts[0][0] + pts[1][0]) / 2, my = (pts[0][1] + pts[1][1]) / 2, tw = c.measureText(t).width;
       c.fillStyle = 'rgba(0,0,0,0.75)'; c.fillRect(mx - tw / 2 - 5, my - 20, tw + 10, 20);

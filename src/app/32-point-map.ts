@@ -33,6 +33,8 @@ export class PointMap {
   rgb: Uint8Array;
   raf = 0;
   size = 2;
+  /** 【追加 0.769】断面 (3D と同じ板)。axis が負なら全部。lo・hi は ps.pos (原点からの相対) の値 */
+  clip: { axis: number; lo: number; hi: number } | null = null;
   base: keyof typeof TILES = 'std';
   constructor(private host: HTMLElement, private ps: PointSet, private zone: number, swap: boolean, mode: PointColor) {
     ensureLeafletCss();
@@ -40,7 +42,12 @@ export class PointMap {
     const stride = Math.max(1, Math.ceil(ps.n / MAP_MAX_POINTS));
     const m = Math.ceil(ps.n / stride);
     this.idx = new Uint32Array(m);
-    for (let i = 0; i < m; i++) this.idx[i] = i * stride;
+    // 【変更 0.769】区切りごとに、その中の位置を散らして選ぶ (決まった数の繰り返しにしない)。0.766 までは i × stride の固定の周期で、
+    // 分類が点の順に周期で並ぶと、ある分類が地図から全部消えた (0.701 のレビューの点群地図間引き周期)
+    for (let i = 0; i < m; i++) {
+      const off = stride > 1 ? Math.imul(i + 1, 2654435761) >>> 0 : 0;
+      this.idx[i] = Math.min(ps.n - 1, i * stride + (stride > 1 ? off % stride : 0));
+    }
     // 範囲の格子 (ファイルの全体の範囲) だけを正確に変換する
     const [x0, y0] = [ps.min[0], ps.min[1]], w = ps.max[0] - ps.min[0], h = ps.max[1] - ps.min[1];
     const G = 17;
@@ -120,7 +127,10 @@ export class PointMap {
     const o = map.getPixelBounds().min;
     if (!o) return;
     const r = this.size, mx = this.mx, my = this.my, rgb = this.rgb;
+    // 【追加 0.769】断面の外の点は描かない (3D と同じ点)。0.766 までは断面を見ず、板の外の点まで地図に出した (0.680 のレビューの点群地図の断面表示)
+    const cl = this.clip && this.clip.axis >= 0 ? this.clip : null, pos = this.ps.pos, idx = this.idx;
     for (let q = 0; q < mx.length; q++) {
+      if (cl) { const v = pos[idx[q] * 3 + cl.axis]; if (v < cl.lo || v > cl.hi) continue; }
       const px = Math.round((mx[q] + E) / (2 * E) * scale - o.x), py = Math.round((E - my[q]) / (2 * E) * scale - o.y);
       if (px < 0 || py < 0 || px + r > W || py + r > H) continue;
       for (let dy = 0; dy < r; dy++) for (let dx = 0; dx < r; dx++) {

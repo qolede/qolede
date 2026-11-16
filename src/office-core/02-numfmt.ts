@@ -377,11 +377,31 @@ export const NumFmt = (() => {
     const T = sec.toks;
     const si = T.findIndex(t => t.t === 'slash');
     // 分母の桁数 (?/?? なら 99 まで) か、固定の分母 (?/8)
-    let denToks: NfTok[] = [];
-    for (let i = si + 1; i < T.length && T[i].t === 'd'; i++) denToks.push(T[i]);
+    const denToks: NfTok[] = [];
+    let denEnd = si + 1;
+    for (; denEnd < T.length && T[denEnd].t === 'd'; denEnd++) denToks.push(T[denEnd]);
     let fixedDen = null;
-    const m = /^\s*(\d+)/.exec(T.slice(si + 1).filter(t => t.t === 'lit').map(t => t.s).join(''));
-    if (!denToks.length && m) fixedDen = Number(m[1]);
+    // 【修正 0.769】固定の分母は斜線の後ろの数字を、0 の置き場もつないで読む。?/10・?/100 は「1」と「0 の置き場」に切り分けられるので、
+    // 0.766 までは分母を 1 と読み、小数部が消えた (0.720 のレビューの XLS 固定分母の 0)。分母の後ろの文字 (単位など) は suffix に残す
+    let suffix = '';
+    if (!denToks.length) {
+      let ds = '';
+      for (; denEnd < T.length; denEnd++) {
+        const t = T[denEnd];
+        if (t.t === 'lit') {
+          const mm = /^(\s*)(\d*)([\s\S]*)$/.exec(t.s || '')!;
+          if (!ds && !mm[2] && !mm[3]) continue;   // 斜線の後ろの空白だけ
+          ds += mm[2];
+          if (mm[3]) { suffix += mm[3]; denEnd++; break; }
+        } else if (t.t === 'd' && t.c === '0' && ds) ds += '0';
+        else break;
+      }
+      if (ds) fixedDen = Number(ds);
+    }
+    // 【追加 0.769】書式の前後の文字 ("約"# ?/? "mm" など)。0.766 までは数だけを出し、前置の文字や単位が消えた (0.740 のレビューの分数書式の単位文字)
+    let prefix = '';
+    for (let i = 0; i < T.length && T[i].t !== 'd'; i++) if (T[i].t === 'lit') prefix += T[i].s || '';
+    for (let i = denEnd; i < T.length; i++) { const t = T[i]; if (t.t === 'lit') suffix += t.s || ''; else if (t.t === 'pct') suffix += '%'; }
     // 整数部の置き場があるか (# ?/? の # の部分)
     let numStart = si - 1;
     while (numStart >= 0 && T[numStart].t === 'd') numStart--;
@@ -400,9 +420,9 @@ export const NumFmt = (() => {
     if (hasInt && nmr === den && den > 0) { ip += 1; nmr = 0; }
     let out = '';
     if (hasInt) out += (ip || nmr === 0 ? String(ip) : '') + ' ';
-    if (nmr === 0) return hasInt ? String(ip) : '0';
+    if (nmr === 0) return prefix + (hasInt ? String(ip) : '0') + suffix;
     out += nmr + '/' + den;
-    return out.trim();
+    return prefix + out.trim() + suffix;
   }
   function bestFrac(x: number, maxDen: number) {
     let best = [Math.round(x), 1], err = Math.abs(x - best[0]);

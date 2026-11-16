@@ -13,7 +13,7 @@ import { chunkedRead, readerContext, streamText } from '../common/reader-context
 import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
-import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
+import { COPC_HIERARCHY_PAGES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
 import { lazGlueModule } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import lazGlue from '../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
@@ -41,7 +41,8 @@ type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'e57' | 'text';
 interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
 
 export const POINT_CAP = POINT_CLOUD_POINTS;
-const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text' };
+// 【変更 0.769】tsv・tab もテキストの点群 (文字の画面が「点群」を出す拡張子とそろえる。0.680 のレビューの区切りテキスト点群)
+const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text', tsv: 'text', tab: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 
 // 【変更 0.568】画面に譲るのは文脈の o.yield() で (読みながら進み具合と操作を保つ)。0.567 まではモジュールで 1 つの lastYield だった
@@ -151,14 +152,15 @@ class Sampler implements Sink {
       inten = this.inten.slice(0, n);
       const k = 1 / (this.iMax - this.iMin);
       for (let q = 0; q < n; q++) inten[q] = (inten[q] - this.iMin) * k;
+    } else if (this.inten && this.hasInten && this.iMax === this.iMin) {
+      // 【変更 0.769】全点が同じ強度でも、強度の欄はあるので残す (真ん中の 0.5 で塗る)。0.766 までは欄が無いものと同じに扱った
+      // (0.701 のレビューの点群一定強度)
+      inten = new Float32Array(n).fill(0.5);
     }
     let cls: Uint8Array | null = null;
-    if (this.cls && this.hasCls) {
-      cls = this.cls.slice(0, n);
-      let any = false;
-      for (let q = 0; q < n; q++) if (cls[q] > 1) { any = true; break; }
-      if (!any) cls = null;     // すべて「未分類」なら使わない
-    }
+    // 【変更 0.769】分類が 0 (未分類) と 1 (未割り当て) だけでも残す (色分けで 2 つを見分けられる)。0.766 までは 2 以上が無ければ捨てた
+    // (0.701 のレビューの LAS 分類 0 と 1)
+    if (this.cls && this.hasCls) cls = this.cls.slice(0, n);
     return { n, total: Math.max(total, this.n), pos, col, inten, cls, org, min: this.min, max: this.max, format, notes };
   }
 }
@@ -176,9 +178,33 @@ function lasCs(buf: ArrayBuffer, vlrs: { user: string; id: number; at: number; l
         if (dv.getUint16(o, true) === 3072 && dv.getUint16(o + 2, true) === 0) { const val = dv.getUint16(o + 6, true); if (val > 0 && val < 32767) return 'EPSG:' + val; }
       }
     }
-    if (v.user === 'LASF_Projection' && (v.id === 2112 || v.id === 2111) && !wkt) wkt = ascii(dv, v.at, Math.min(v.len, 4000));
+    // 【修正 0.769】座標系の WKT は 2112 (OGC の座標系) だけ。2111 は座標の変換 (数式) の WKT なので使わない。0.766 までは先に来た方を採り、
+    // 変換の記録が前にあると後ろの座標系を使わず、系を自動で選べなかった (0.680 のレビューの LAS 座標系レコード順)
+    if (v.user === 'LASF_Projection' && v.id === 2112 && !wkt) wkt = ascii(dv, v.at, Math.min(v.len, 4000));
   }
   return wkt;
+}
+// 【追加 0.769】LAS 1.4 の EVLR (点の後ろ) にある座標系 (GeoKey・WKT)。60 バイトの見出しだけを File.slice で読み、関係のない記録は
+// 中身を読まずに飛ばす。0.766 までは見ず、座標系が EVLR にある LAS 1.4 で系を自動で選べなかった (0.680 のレビューの LAS 座標系 EVLR)
+async function lasEvlrCs(file: File, head: ArrayBuffer): Promise<string> {
+  if (head.byteLength < 375) return '';
+  const dv = new DataView(head);
+  if (dv.getUint8(24) !== 1 || dv.getUint8(25) < 4) return '';
+  let at = Number(dv.getBigUint64(235, true));
+  const n = Math.min(dv.getUint32(243, true), LAS_EVLR_SCAN);
+  for (let i = 0; i < n && at > 0 && at + 60 <= file.size; i++) {
+    const hd = new DataView(await file.slice(at, at + 60).arrayBuffer());
+    const user = ascii(hd, 2, 16), id = hd.getUint16(18, true);
+    const lenBig = hd.getBigUint64(20, true);
+    if (lenBig > BigInt(file.size - at - 60)) break;
+    const len = Number(lenBig);
+    if (user === 'LASF_Projection' && (id === 2112 || id === 34735) && len <= LAS_EVLR_CS_BYTES) {
+      const cs = lasCs(await file.slice(at + 60, at + 60 + len).arrayBuffer(), [{ user, id, at: 0, len }]);
+      if (cs) return cs;
+    }
+    at += 60 + len;
+  }
+  return '';
 }
 interface LasHeader {
   ver: string; hdrSize: number; dataOff: number; nVlr: number; pdrf: number; recLen: number; count: number;
@@ -214,7 +240,14 @@ function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
     at += 54 + len;
   }
   if (!(POINT_LEN[pdrf] !== undefined) || recLen < POINT_LEN[pdrf]) throw new UserError('対応していない LAS の点形式です (形式 ' + pdrf + '、1 点 ' + recLen + ' バイト)');
-  if (!laszip) { const avail = Math.floor((fileSize - dataOff) / recLen); if (count === 0 || count > avail) count = avail; }
+  // 【修正 0.769】LAS 1.4 の拡張 VLR (EVLR) は点の後ろにあるので、点として読む範囲は最初の EVLR の手前まで。0.766 までは点数 0 の
+  // LAS 1.4 で、ファイルの終わりまでの EVLR のバイトを点として読んだ (0.701 のレビューの LAS ゼロ点 EVLR 誤読)
+  let dataEnd = fileSize;
+  if (major === 1 && minor >= 4 && hdrSize >= 375 && buf.byteLength >= 375) {
+    const ev = Number(dv.getBigUint64(235, true));
+    if (dv.getUint32(243, true) > 0 && ev >= dataOff && ev < dataEnd) dataEnd = ev;
+  }
+  if (!laszip) { const avail = Math.floor(Math.max(0, dataEnd - dataOff) / recLen); if (count === 0 || count > avail) count = avail; }
   return { ver: major + '.' + minor, hdrSize, dataOff, nVlr, pdrf, recLen, count, sc, off, laszip, sys: ascii(dv, 26, 32), vlrs };
 }
 // 色が 16 ビット (最大が 255 を超える) の点群は、読みながら 8 ビットへ縮める。
@@ -279,7 +312,7 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
     sp.useHeaderRange(dv);
   }
   const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes);
-  if (ps) ps.cs = lasCs(head, h.vlrs);
+  if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
 
@@ -368,7 +401,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   sp.useHeaderRange(dv);
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString() + ' 点のうち ' + sum.toLocaleString() + ' 点)'] : [];
   const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes);
-  if (ps) ps.cs = lasCs(head, h.vlrs);
+  if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
 export const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
@@ -418,7 +451,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     const dv = new DataView(head);
     sp.useHeaderRange(dv);
     const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
-    if (ps) ps.cs = lasCs(head, h.vlrs);
+    if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
     return ps;
   } finally {
     try { if (z) z.delete(); } catch { /* 無視 */ }
@@ -433,6 +466,22 @@ const HEAD_NAMES: Record<string, string> = {
   r: 'r', g: 'g', b: 'b', red: 'r', green: 'g', blue: 'b',
   i: 'i', intensity: 'i', i_value: 'i', reflectance: 'i', class: 'c', classification: 'c'
 };
+/** 【追加 0.769】1 行を区切りの文字で分ける。二重引用符で囲んだ欄の中の区切りは分けず、"" は " にする */
+export function splitQuoted(l: string, d: string): string[] {
+  const out: string[] = [];
+  let cur = '', q = false;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (q) {
+      if (c === '"') { if (l[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"' && cur.trim() === '') { q = true; cur = ''; }
+    else if (c === d) { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
 function detectDelim(line: string): string | RegExp {
   if (line.includes('\t')) return '\t';
   if (line.includes(',')) return ',';
@@ -453,7 +502,9 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const avgLen = Math.max(8, lines0.slice(1, 150).reduce((a, l) => a + l.length + 1, 0) / Math.max(1, lines0.slice(1, 150).length));
   const est = Math.ceil(file.size / avgLen);
   const delim = detectDelim(lines0.find(l => isNum(l.trim().split(/[\s,;\t]+/)[0] ?? '') && l.trim().split(/[\s,;\t]+/).length >= 3) || lines0[lines0.length - 1]);
-  const split = (l: string) => typeof delim === 'string' ? l.split(delim) : l.trim().split(delim);
+  // 【修正 0.769】区切りの文字は、二重引用符の中では区切りにしない (RFC 4180)。0.766 までは "Bench, North" のコンマでも列を分け、
+  // 別の列を座標に読んだ (0.680 のレビューの区切りテキスト点群)
+  const split = (l: string) => typeof delim !== 'string' ? l.trim().split(delim) : (l.includes('"') ? splitQuoted(l, delim) : l.split(delim));
   // 先頭の見出し行 (数でない行)・PTS の点数の行を飛ばす
   let skip = 0, names: string[] | null = null;
   for (const l of lines0) {
@@ -484,6 +535,11 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const k = sp.step;
   let lineNo = 0, bad = 0, skipLeft = skip, c16 = 0;
   const num = (t: string[], key: string) => (col[key] === undefined ? 0 : Number(t[col[key]]));
+  // 【追加 0.769】色が 0〜1 の小数 (先頭の行に 0 と 1 の間の数がある) なら 255 倍にする。0.766 までは整数に切り捨ててから
+  // 最大が 1 以下なら色なしとし、0〜1 の色を黙って捨てた (0.701 のレビューのテキスト点群小さい RGB)
+  const unitCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => { const v = Number(t[col[key]]); return v > 0 && v < 1; }))
+    && sample.every(t => ['r', 'g', 'b'].every(key => { const s = t[col[key]]; return s === undefined || s.trim() === '' || Number(s) <= 1; }));
+  const cs = unitCol ? 255 : 1;
   const lineProc = (line: string) => {
     if (skipLeft > 0) { skipLeft--; return; }
     if (line === '' || line === '\r') return;
@@ -495,7 +551,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     if (blank(col.x) || blank(col.y) || blank(col.z)) { bad++; return; }
     const x = Number(t[col.x]), y = Number(t[col.y]), z = Number(t[col.z]);
     if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
-    const r = num(t, 'r'), g = num(t, 'g'), b = num(t, 'b');
+    const r = Math.round(num(t, 'r') * cs), g = Math.round(num(t, 'g') * cs), b = Math.round(num(t, 'b') * cs);
     if (r > c16) c16 = r;
     if (g > c16) c16 = g;
     if (b > c16) c16 = b;
@@ -514,7 +570,10 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   void ncol;
   // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
   const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString() + ' 行は数として読めず、飛ばしました'] : []);
-  if (ps && ps.col && c16 <= 1) ps.col = null;
+  if (ps && ps.col && c16 <= 1) {
+    ps.col = null;
+    ps.notes.push('色の列の値が 0 と 1 だけなので、色としては使いませんでした');   // 【追加 0.769】黙って捨てない
+  }
   return ps;
 }
 
@@ -599,7 +658,11 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     const t = PLY_TYPES[v.props[q].type];
     return (dv as any)[t[1]](o2 + offs[q], little);
   };
-  const whole = await chunkedRead(file, o, bodyAt, rec, v.n, (dv, i, m) => {
+  // 【追加 0.769】ファイルが見出しの頂点の数に足りなければ、読めるレコードまでにして知らせる。0.766 までは間引きで選ばれなかった
+  // レコードの欠けは見ず、選ばれた点で範囲の外を読むと例外、選ばれなければ黙って成功にした (0.701 のレビューの PLY 間引き末尾欠損)
+  const have = Math.max(0, Math.floor((file.size - bodyAt) / rec));
+  const nRead = Math.min(v.n, have);
+  const whole = await chunkedRead(file, o, bodyAt, rec, nRead, (dv, i, m) => {
     for (let j = 0; j < m; j++) {
       if ((i + j) % k !== 0) continue;
       const q = j * rec;
@@ -607,7 +670,8 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     }
   });
   if (!whole) return null;
-  return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')', []);
+  return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')',
+    nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString() + ' に対し、ファイルには ' + nRead.toLocaleString() + ' 点分しかありません (途中で切れています)'] : []);
 }
 
 // ---- PCD ----
@@ -642,7 +706,9 @@ function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
 async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 14).arrayBuffer());
   const txt = new TextDecoder('latin1').decode(head);
-  const m = /\n\s*DATA\s+(\w+)\s*\r?\n/.exec('\n' + txt);
+  // 【修正 0.769】DATA の行の終わりは、空白・タブと 1 組の改行だけ。0.766 までは \s* が本体の先頭の 0A・0D・20 のバイトまで呑み、
+  // バイナリの座標の読み出しの位置がずれた (0.680 のレビューの PCD バイナリ)
+  const m = /\n[ \t]*DATA[ \t]+(\w+)[ \t]*\r?\n/.exec('\n' + txt);
   if (!m) throw new FormatError('PCD ファイルではありません');
   const bodyAt = m.index + m[0].length - 1;          // 先頭に足した 1 文字ぶん
   const h: Record<string, string[]> = {};
@@ -848,7 +914,12 @@ async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
     }
   });
   if (!ok) return null;
-  const ps = sp.finish(idx || sp.n, 'PTX (走査 ' + scans + ')', []);
+  // 【追加 0.769】走査の点の行や見出しの途中でファイルが終わっていれば知らせる。0.766 までは黙って読めた分を成功として出した
+  // (0.723 のレビューの PTX 走査途中終端)
+  const cut: string[] = [];
+  if (left > 0) cut.push('走査 ' + scans + ' の点が ' + left.toLocaleString() + ' 行足りないまま、ファイルが終わっています (読めた分だけを出します)');
+  else if (hdr > 0) cut.push('走査 ' + (scans + 1) + ' の見出しの途中で、ファイルが終わっています (読めた分だけを出します)');
+  const ps = sp.finish(idx || sp.n, 'PTX (走査 ' + scans + ')', cut);
   if (ps && ps.col && colMax <= 0) ps.col = null;
   return ps;
 }
@@ -875,7 +946,7 @@ async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> 
   return out.subarray(0, w);
 }
 interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }
-interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null }
+interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }
 const attrNum = (e: Element, k: string, d: number) => { const v = e.getAttribute(k); return v === null || v === '' ? d : Number(v); };
 function e57Scans(xml: string): E57Scan[] {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -896,6 +967,11 @@ function e57Scans(xml: string): E57Scan[] {
         const single = f.getAttribute('precision') === 'single';
         fields.push({ name, kind: single ? 'f32' : 'f64', bits: single ? 32 : 64, min: 0, max: 0, scale: 1, offset: 0, scaled: false });
       } else if (type === 'Integer' || type === 'ScaledInteger') {
+        // 【修正 0.769】minimum・maximum が書かれていなければ、決まりの既定 (64 ビットの全範囲) なので読めないと断る。0.766 までは 0 とみなし、
+        // 幅 0 ビットの定数 0 として読んで、全部の値を 0 にした (0.740 のレビューの E57 整数境界省略)
+        if (f.getAttribute('minimum') === null || f.getAttribute('maximum') === null) {
+          throw new UserError('E57 の整数の欄 (' + name + ') に最小・最大が書かれていません (64 ビットの整数)。この形には対応していません');
+        }
         const mn = attrNum(f, 'minimum', 0), mx = attrNum(f, 'maximum', 0);
         const bits = mx > mn ? Math.ceil(Math.log2(mx - mn + 1)) : 0;
         if (bits > 45) throw new UserError('E57 の整数の幅 ' + bits + ' ビットには対応していません');
@@ -906,10 +982,21 @@ function e57Scans(xml: string): E57Scan[] {
     const num = (e: Element | null, n: string) => { const c = e && kid(e, n); return c ? Number(c.textContent) || 0 : 0; };
     const pose = kid(sc, 'pose');
     const tr = pose && kid(pose, 'translation'), ro = pose && kid(pose, 'rotation');
+    // 【追加 0.769】センサーの色の範囲 (colorLimits)。あれば色をこの範囲で 0〜255 にする (0.720 のレビューの E57 色範囲)
+    const lim = kid(sc, 'colorLimits');
+    let cl: Record<string, [number, number]> | null = null;
+    if (lim) {
+      cl = {};
+      for (const c of ['Red', 'Green', 'Blue']) {
+        const lo = kid(lim, 'color' + c + 'Minimum'), hi = kid(lim, 'color' + c + 'Maximum');
+        const a = lo ? Number(lo.textContent) : NaN, b = hi ? Number(hi.textContent) : NaN;
+        if (isFinite(a) && isFinite(b) && b > a) cl['color' + c] = [a, b];
+      }
+    }
     out.push({
       fileOffset: attrNum(pts, 'fileOffset', 0), count: attrNum(pts, 'recordCount', 0), fields,
       t: [num(tr, 'x'), num(tr, 'y'), num(tr, 'z')],
-      q: ro ? [num(ro, 'w'), num(ro, 'x'), num(ro, 'y'), num(ro, 'z')] : null
+      q: ro ? [num(ro, 'w'), num(ro, 'x'), num(ro, 'y'), num(ro, 'z')] : null, cl
     });
   }
   if (!out.length) throw new FormatError('E57 に点の並び (CompressedVector) がありません');
@@ -999,7 +1086,15 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
           x += w * tx + (qy * tz - qz * ty); y += w * ty + (qz * tx - qx * tz); z += w * tz + (qx * ty - qy * tx);
         }
         x += t[0]; y += t[1]; z += t[2];
-        const cv = (j: number) => (j >= 0 ? (cmax(j) === 65535 ? streams[j].value(streams[j].vals[r]) >> 8 : Math.min(255, Math.round(streams[j].value(streams[j].vals[r]) * 255 / cmax(j)))) : 0);
+        const cv = (j: number) => {
+          if (j < 0) return 0;
+          const v = streams[j].value(streams[j].vals[r]);
+          // 【変更 0.769】colorLimits があれば、その下限を引いて上限との差で 0〜255 にする。0.766 までは欄の整数の範囲だけで割り、
+          // センサーの白 (範囲の上限) まで暗くした
+          const L = sc.cl && sc.cl[streams[j].f.name];
+          if (L) return Math.max(0, Math.min(255, Math.round((v - L[0]) * 255 / (L[1] - L[0]))));
+          return cmax(j) === 65535 ? v >> 8 : Math.min(255, Math.round(v * 255 / cmax(j)));
+        };
         sp.add(x, y, z, cv(ir), cv(ig), cv(ib), ii >= 0 ? streams[ii].value(streams[ii].vals[r]) : 0, 0);
       }
       for (const s of streams) s.vals = s.vals.slice(n);

@@ -200,16 +200,19 @@ export const RefStrip = {
     RefStrip.cards = cards;
     RefStrip.closeMenu(false);
     const baseCard = cards.find(c => c.key === base);
-    const cardKey = cards.map(c => c.key + (c.index < 0 ? '!' : '')).join('|') + '#' + base;
+    // 【修正 0.769】札と写真を作り直すかの鍵に、引き当てたファイル (index) も入れる。成果品が 2 つで同じ相対パスの参考図があると、
+    // 0.766 までは鍵が同じで、別の成果品の写真へ移っても前の成果品の札と写真が残った (0.701 のレビューの成果品切替と関連帯キャッシュ)
+    const cardKey = cards.map(c => c.key + '@' + c.index).join('|') + '#' + base + '@' + (baseCard ? baseCard.index : -1);
+    const photoKey = base + '@' + (baseCard ? baseCard.index : -1);
     if (!RefStrip.body.firstChild) RefStrip.skeleton();
     if (cardKey !== RefStrip.cardKey) {
       RefStrip.buildCards();
       RefStrip.cardKey = cardKey;
     }
-    if (base !== RefStrip.photoKey) {
+    if (photoKey !== RefStrip.photoKey) {
       RefStrip.photos = baseCard ? baseCard.photos : [];
       RefStrip.buildPhotos();
-      RefStrip.photoKey = base;
+      RefStrip.photoKey = photoKey;
     }
     RefStrip.visible = true;
     // 畳んだときのつまみ。参考図の数と、基準の参考図の写真の数を分けて出す

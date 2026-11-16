@@ -623,8 +623,10 @@ export async function openOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc
 }
 /** 1 つの XML の OpenDocument (.fods・.fodt) の種類 (office:mimetype)。先頭の 8 KB から見る */
 export function flatOdfKind(head: string): string | null {
-  const m = /office:mimetype="([^"]+)"/.exec(head);
-  return m ? odfKindOfMime(m[1]) : null;
+  // 【修正 0.769】接頭辞・一重引用符・= の前後の空白によらず読む。0.766 までは office:mimetype="…" の形だけを見て、
+  // 正しい fodt を表計算として読み、文書全体を開けなかった (0.720 のレビューの FODT 種類判定)
+  const m = /<[A-Za-z_][\w.-]*:document[\s\S]*?\s[A-Za-z_][\w.-]*:mimetype\s*=\s*(["'])([^"']+)\1/.exec(head);
+  return m ? odfKindOfMime(m[2]) : null;
 }
 export async function openFlatOdt(text: string, urls: OfficeUrls): Promise<OdtDoc> {
   const doc = parseXml(text, 'fodt');

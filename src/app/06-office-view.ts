@@ -254,7 +254,8 @@ const OfficeView_ = {
     const doc = OfficeView.doc;
     const el = OfficeView.el;
     if (!doc || doc.kind !== 'sheet') return;
-    if (OfficeView.sheet) { OfficeView.sheet.destroy(); OfficeView.sheet = null; }
+    // 【変更 0.769】今のシートは、新しいシートが出来てから片付ける (下の差し替え)。0.766 までは先に片付けたので、読み込みに失敗すると
+    // 前のシートが見えたまま、スクロールしても残りの行が出なくなった (0.680 のレビューの表計算シート切替)
     const seq = OfficeView.seq;
     // 【追加 0.212】頼んだ順の番号 (コードレビュー_0209 の M2)。0.211 までは、シートを組み立てて
     // いる間にもう一度切り替えると (▶ の 2 回押し・PageDown の連打)、2 回とも描いて先の分を
