@@ -108,6 +108,7 @@ try {
   check('IGES の立方体は 12 三角形', /12 三角形/.test(t));
   t = await open('as1.brep');
   check('BREP は 18 部品', /18 部品/.test(t));
+  check('BREP の寸法に mm・m を付けない', !/\d\s*(mm|m)\b/.test((await page.locator('#view-md .ifc-side').innerText()).split('\n').filter(l => /外形/.test(l)).join(' ')));
   t = await open('ap214.p21');
   check('3D の STEP を .p21 にしたものも 3D で', /7 部品/.test(t));
   t = await open('broken.stp');

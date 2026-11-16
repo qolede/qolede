@@ -7,7 +7,7 @@ import { bundled, evalBundled } from '../../src/common/bundled-code';
 import { occtEvalSource } from '../../src/common/lib-patches.mjs';
 import { convertOcct, OcctResult, STEP_VERTEX_BYTES } from '../../src/occt/convert';
 import { IFC_VERTEX_BYTES } from '../../src/app/40-ifc-geom';
-import { isStep3dSchema, isSxfSchema, readStepHead } from '../../src/app/45-step-read';
+import { isStep3dSchema, isSxfSchema, readBlobAlive, readStepHead } from '../../src/app/45-step-read';
 
 const un = (f: string) => zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/occt/' + f, 'utf8').replace(/\s+/g, ''), 'base64'));
 const T = 'node_modules/occt-import-js/test/testfiles/';
@@ -67,4 +67,66 @@ describe.skipIf(!has)('occt-import-js', () => {
     const r = occt!.ReadFile('step', new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=FOO();\nENDSEC;\nEND-ISO-10303-21;\n'), {});
     expect(r.success).toBe(false);
   }, 60000);
+});
+
+// 【追加 0.822】0.758 のレビュー (STEP の指摘 6 件) の直し
+
+const head = (hdr: string) => 'ISO-10303-21;\nHEADER;\n' + hdr + 'ENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n';
+describe('見出しの字句の読み', () => {
+  test('文字列の中の ENDSEC; で見出しが終わらない', () => {
+    const h = readStepHead(head("FILE_DESCRIPTION(('x ENDSEC; y'),'2;1');\nFILE_NAME('a.step','d',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\n"));
+    expect(h!.schema).toBe('IFC4');
+    expect(h!.desc[0]).toBe('x ENDSEC; y');
+    expect(h!.complete).toBe(true);
+  });
+  test("FILE_NAME の文字列の中の ); で文が切れない ('' の入った文字列も)", () => {
+    const h = readStepHead(head("FILE_NAME('a);b''c.step','2026-01-01',('〇〇'),('組織'),'p','o','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\n"));
+    expect(h!.name[0]).toBe("a);b'c.step");
+    expect(h!.name[1]).toBe('2026-01-01');
+    expect(h!.name[2]).toBe('〇〇');
+    expect(h!.schema).toBe('AUTOMOTIVE_DESIGN');
+  });
+  test('注釈の中の偽の見出しを採らない', () => {
+    const t = "ISO-10303-21;\n/* HEADER; FILE_SCHEMA(('AP214')); ENDSEC; */\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+    expect(readStepHead(t)!.schema).toBe('IFC4');
+  });
+  test('見出しが text より先に続くときは complete が偽', () => {
+    const h = readStepHead("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('" + 'x'.repeat(1000));
+    expect(h!.complete).toBe(false);
+    expect(readStepHead("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\n")!.complete).toBe(false);
+  });
+  test('先頭が ISO-10303-21 でなければ null', () => { expect(readStepHead('HEADER;\nENDSEC;')).toBeNull(); });
+});
+
+describe('長い見出し・中断', () => {
+  test('256 KB より後ろの FILE_SCHEMA も読む (readStepHeadOf)', async () => {
+    const { readStepHeadOf } = await import('../../src/app/45-step-read');
+    const t = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('" + 'x'.repeat(300 * 1024) + "'),'2;1');\nFILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+    const h = await readStepHeadOf(new Blob([t]));
+    expect(h!.schema).toBe('CONFIG_CONTROL_DESIGN');
+    expect(h!.complete).toBe(true);
+    expect(h!.tooLong).toBeUndefined();
+  });
+  test('上限まで読んでも見出しが終わらなければ tooLong', async () => {
+    const { readStepHeadOf } = await import('../../src/app/45-step-read');
+    const { STEP_HEAD_MAX_BYTES } = await import('../../src/common/limits');
+    const t = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('" + 'x'.repeat(STEP_HEAD_MAX_BYTES + 1024) + "'),'2;1');\nFILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));\nENDSEC;\n";
+    const h = await readStepHeadOf(new Blob([t]));
+    expect(h!.complete).toBe(false);
+    expect(h!.tooLong).toBe(true);
+  });
+  test('読むのを途中でやめられる', async () => {
+    let reads = 0, cancelled = false, alive = true;
+    const blob = { size: 4, stream: () => new ReadableStream<Uint8Array>({
+      pull(c) { reads++; alive = false; c.enqueue(new Uint8Array([1, 2])); },
+      cancel() { cancelled = true; },
+    }) };
+    expect(await readBlobAlive(blob, () => alive)).toBeNull();
+    expect(cancelled).toBe(true);
+    expect(reads).toBeLessThanOrEqual(2);
+  });
+  test('最後まで読めば全体を返す', async () => {
+    const buf = await readBlobAlive(new Blob([new Uint8Array([1, 2, 3, 4, 5])]), () => true);
+    expect(Array.from(new Uint8Array(buf!))).toEqual([1, 2, 3, 4, 5]);
+  });
 });

@@ -16,8 +16,8 @@ export type StepFormat = 'step' | 'iges' | 'brep';
 export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep' };
 export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP' };
 
-/** complete: 見出しの終わり (ENDSEC;) まで読めたか (【追加 0.769】) */
-export interface StepHead { schema: string; name: string[]; desc: string[]; complete?: boolean }
+/** complete: 見出しの終わり (ENDSEC;) まで読めたか (【追加 0.769】)。tooLong: 上限まで読んでも見出しが終わらなかった (【追加 0.822】) */
+export interface StepHead { schema: string; name: string[]; desc: string[]; complete?: boolean; tooLong?: boolean }
 
 /**
  * 【追加 0.769】ISO 10303-21 の文を、文字列 ('…' の '' を含む) と注釈 (/* … *\/) を見分けて ; で区切る。注釈は文から除く。
@@ -80,7 +80,10 @@ export async function readStepHeadOf(file: Blob): Promise<StepHead | null> {
     // 長い説明を持つ .p21 の FILE_SCHEMA を読めず CAD の図面と見て開いた (0.758 のレビューの STEP 見出し読込上限)
     if (head && !head.complete && file.size > STEP_HEAD_BYTES) {
       const more = new Uint8Array(await file.slice(0, Math.min(file.size, STEP_HEAD_MAX_BYTES)).arrayBuffer());
-      return readStepHead(new TextDecoder('utf-8').decode(more));
+      const h2 = readStepHead(new TextDecoder('utf-8').decode(more));
+      // 【追加 0.822】上限まで読んでも見出しが終わらなければ、黙って CAD の図面に回さず、呼ぶ側が知らせられるようにする
+      if (h2 && !h2.complete && file.size > STEP_HEAD_MAX_BYTES) h2.tooLong = true;
+      return h2;
     }
     return head;
   } catch (e) {
@@ -103,6 +106,24 @@ function wasmBytes() {
 
 export class StepReadError extends Error {}
 
+/**
+ * 【追加 0.822】ファイル全体を片ずつ読む。alive が偽になったら読むのをやめて null を返す。Blob.arrayBuffer() は途中で止められず、
+ * 0.821 までは大きなファイルの読み込み中に別のファイルへ移っても、最後まで読んでから捨てた (0.758 のレビューの STEP 中断後読込継続)
+ */
+export async function readBlobAlive(file: { size: number; stream(): ReadableStream<Uint8Array> }, alive: () => boolean): Promise<ArrayBuffer | null> {
+  const reader = file.stream().getReader();
+  let out = new Uint8Array(file.size), n = 0;
+  for (;;) {
+    if (!alive()) { await reader.cancel(); return null; }
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (n + value.length > out.length) { const x = new Uint8Array(Math.max(out.length * 2, n + value.length)); x.set(out.subarray(0, n)); out = x; }
+    out.set(value, n);
+    n += value.length;
+  }
+  return n === out.length ? out.buffer as ArrayBuffer : out.slice(0, n).buffer as ArrayBuffer;
+}
+
 /** 形を読む。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
 export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {
   // 【追加 0.769】読み始める前にも、表示が替わっていないか見る (替わっていれば、ファイル全体を読まない)。部品の展開は次の表示でも使うので待つ
@@ -110,8 +131,8 @@ export async function readStepGeometry(file: Blob, format: StepFormat, alive: ()
   if (!alive()) return null;
   const bin = await wasmBytes();
   if (!alive()) return null;
-  const buf = await file.arrayBuffer();
-  if (!alive()) return null;
+  const buf = await readBlobAlive(file, alive);
+  if (!buf || !alive()) return null;
   const wasm = bin.slice().buffer;
   const w: Worker = new StepWorker();
   return await new Promise<StepGeom | null>((resolve, reject) => {
