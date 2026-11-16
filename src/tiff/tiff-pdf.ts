@@ -103,7 +103,7 @@ function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
     const w = first(r.tags, 256, 0), h = first(r.tags, 257, 0);
     const page: TiffPage = { tags: r.tags, width: w, height: h, le };
     all.push(page);
-    if (w > 0 && h > 0 && !(first(r.tags, 254, 0) & 1)) pages.push(page);
+    if (w > 0 && h > 0 && !(first(r.tags, 254, 0) & 5)) pages.push(page);   // 【変更 0.860】縮小版 (bit0) に加えて、透明のマスク (bit2) もページに数えない (tiff-decoder と同じ)
     off = r.next;
   }
   return pages.length ? pages : all;

@@ -182,7 +182,10 @@ const isLineType = (t: number) => t === 20 || (t >= 32 && t <= 40);
 
 function shapeSvg(s: DocShape, W: number, H: number): SVGSVGElement | null {
   if (!s.line && !s.fill) return null;
-  if (s.type === 75 || s.type === 202 && !s.line && !s.fill) return null;
+  // 【変更 0.860】式を、していることのとおりに書き直した (動きは同じ)。0.859 までの「s.type === 75 || s.type === 202 && !s.line && !s.fill」は、&& が先に結び付き、
+  //   後ろ半分は上の行で済んでいるので、「図の枠 (75) は描かない」だけが働いていた (0.418 のレビュー R5)。図の枠の線は、RTF では線の既定が「あり」なので、
+  //   描くと線を指定していない図の全部に枠が付く。描かないままにする。
+  if (s.type === 75) return null;
   const svg = svgEl('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'ofd-shape-svg' });
   const lw = s.line ? s.line.w : 0;
   const style = (e: SVGElement, closed: boolean) => {

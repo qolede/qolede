@@ -12,10 +12,16 @@ import { execFileSync } from 'node:child_process';
 import { root } from './assemble.mjs';
 
 const list = JSON.parse(fs.readFileSync(path.join(root, 'strict-files.json'), 'utf8')).files;
-let out = '';
+let out = '', failed = null;
 try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--strictNullChecks'], { encoding: 'utf8', maxBuffer: 1 << 27 }); }
-catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
+catch (e) { out = (e.stdout || '') + (e.stderr || ''); failed = e; }
 const errs = out.split('\n').filter(l => / error TS/.test(l)).map(l => l.replace(/\((\d+),\d+\)/, ':$1'));
+// 【追加 0.860】tsc が動かなかった・ファイルに結び付かないエラーは、0 件と数えずに止める (0.802 のレビューの D5)
+if (failed && (errs.length === 0 || /^error TS\d+/m.test(out))) {
+  console.log('!! 厳しい検査: tsc が動かなかったか、読み取れないエラーがあります (0 件とは数えません)');
+  console.log((out || String(failed.message || failed)).split('\n').filter(l => l.trim()).slice(0, 12).map(l => '   ' + l.slice(0, 300)).join('\n'));
+  process.exit(1);
+}
 if (process.argv.includes('--all')) {
   const by = {};
   for (const l of errs) { const f = l.split(':')[0]; by[f] = (by[f] || 0) + 1; }

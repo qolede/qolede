@@ -466,6 +466,8 @@ export function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
   return { left: x[0], cells, rowH: P.rowH || 0 };
 }
 
+// 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
+const docPicCache = new WeakMap<OfficeUrls, Map<number, ReturnType<typeof docPicture>>>();
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
 export function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls) {
   if (!data || off + 68 > data.length) return null;
@@ -625,7 +627,12 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         continue;
       }
       if (it.pic !== undefined) {
-        const pic = docPicture(model.data, it.pic, urls);
+        // 【修正 0.860】同じ位置の図は 1 回だけ切り出して使い回す。0.859 までは、図の文字 (0x01) の数だけ複写して Blob を作ったので、
+        //   同じ大きな図を指す文字を何万個も並べた DOC でメモリーを使い切った (0.802 のレビューの D6)。docx・ods の控えと同じ考え方。
+        let pics = docPicCache.get(urls);
+        if (!pics) docPicCache.set(urls, pics = new Map());
+        let pic = pics.get(it.pic);
+        if (pic === undefined) pics.set(it.pic, pic = docPicture(model.data, it.pic, urls));
         if (pic && pic.media && pic.media.url) {
           const img = h('img', 'ofd-docimg');
           img.alt = '';
