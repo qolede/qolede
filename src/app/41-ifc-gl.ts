@@ -6,6 +6,7 @@
 // =================================================================================================
 import { compile, Gl3d, lookAt, mul, perspective, Scene } from './29-landxml-gl';
 import { IFC_VERTEX_BYTES, IfcBatch } from './40-ifc-geom';
+import { IFC_GLASS_SORT_PIECES } from '../common/limits';   // 【追加 0.787】
 
 const SEL_W = 4096;
 const VS = `#version 300 es
@@ -62,11 +63,41 @@ out vec4 o;
 void main() { o = vC; }`;
 
 type Part = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number };
+/** 【追加 0.787】半透明のバッチの中の 1 つの物の三角形の範囲 (索引の start から n 個) と、その重心 */
+export type GlassPiece = { part: Part; start: number; n: number; c: [number, number, number] };
+
+/**
+ * 【追加 0.787】半透明のバッチを、物の通し番号 (頂点の 28 バイト目) が続く三角形の並びごとに分け、範囲と重心を返す。
+ * 1 つの物の三角形はバッチの中で続いて書かれる (40-ifc-geom の addElement)
+ */
+export function glassPieces(part: Part, data: ArrayBuffer, idx: Uint32Array): GlassPiece[] {
+  const f = new Float32Array(data), stride = IFC_VERTEX_BYTES / 4;
+  const out: GlassPiece[] = [];
+  let cur: GlassPiece | null = null, ord = NaN, sx = 0, sy = 0, sz = 0, cnt = 0;
+  const close = () => { if (cur && cnt) { cur.c = [sx / cnt, sy / cnt, sz / cnt]; out.push(cur); } };
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    const o = f[idx[t] * stride + 7];
+    if (!cur || o !== ord) { close(); cur = { part, start: t, n: 0, c: [0, 0, 0] }; ord = o; sx = sy = sz = 0; cnt = 0; }
+    for (let k = 0; k < 3; k++) { const v = idx[t + k] * stride; sx += f[v]; sy += f[v + 1]; sz += f[v + 2]; cnt++; }
+    cur.n += 3;
+  }
+  close();
+  return out;
+}
+/** 【追加 0.787】目からの距離が遠い順に並べる (半透明の面は奥から描く) */
+export function sortGlass<T extends { c: [number, number, number] }>(pieces: T[], eye: [number, number, number]): T[] {
+  const d = (p: T) => (p.c[0] - eye[0]) ** 2 + (p.c[1] - eye[1]) ** 2 + (p.c[2] - eye[2]) ** 2;
+  return pieces.map(p => [d(p), p] as [number, T]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+}
 
 export class IfcGl extends Gl3d {
   prog: WebGLProgram | null = null;
   progP: WebGLProgram | null = null;
   glass: Part[] = [];
+  // 【追加 0.787】半透明の面を奥から描くための、物ごとの範囲 (多すぎるときはバッチごと) と、並べたときの目の位置
+  glassPieces: GlassPiece[] = [];
+  glassOrder: GlassPiece[] = [];
+  glassEye = '';
   selTex: WebGLTexture | null = null;
   selData = new Uint8Array(SEL_W);
   fbo: WebGLFramebuffer | null = null;
@@ -134,7 +165,20 @@ export class IfcGl extends Gl3d {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.idx, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    (b.alpha ? this.glass : this.parts).push({ vao, vb, ib, n: b.idx.length });
+    const part: Part = { vao, vb, ib, n: b.idx.length };
+    (b.alpha ? this.glass : this.parts).push(part);
+    if (b.alpha) {   // 【追加 0.787】
+      const ps = glassPieces(part, b.data, b.idx);
+      if (this.glassPieces.length + ps.length <= IFC_GLASS_SORT_PIECES) this.glassPieces.push(...ps);
+      else {   // 多すぎるときはバッチを 1 つの塊として並べる (重心はバッチ全体)
+        const all = ps.length ? ps : [];
+        const n = all.reduce((s, p) => s + p.n, 0) || 1;
+        const c: [number, number, number] = [0, 0, 0];
+        for (const p of all) for (let k = 0; k < 3; k++) c[k] += p.c[k] * p.n / n;
+        this.glassPieces.push({ part, start: 0, n: b.idx.length, c });
+      }
+      this.glassEye = '';
+    }
     this.schedule();
   }
   addLine(d: Float32Array) {
@@ -214,16 +258,27 @@ export class IfcGl extends Gl3d {
     gl.bindTexture(gl.TEXTURE_2D, this.selTex);
     gl.uniform1i(u('uSel'), 0);
     const each = (list: Part[]) => { for (const p of list) { gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); } };
+    // 【変更 0.787】半透明の面は、目から遠い物から描く (目が動いたら並べ直す)。0.766 までは読んだ順に描き、奥の面が手前の面の色を
+    // 弱めて、前後が色から読み取れなかった (0.680 のレビューの IFC 半透明描画順)。物の中の三角形どうしの順は今までどおり
+    const eachGlass = () => {
+      const e = this.eye(), key = e.join(',');
+      if (key !== this.glassEye) { this.glassOrder = sortGlass(this.glassPieces, e as [number, number, number]); this.glassEye = key; }
+      let vao: WebGLVertexArrayObject | null = null;
+      for (const p of this.glassOrder) {
+        if (p.part.vao !== vao) { vao = p.part.vao; gl.bindVertexArray(vao); }
+        gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, p.start * 4);
+      }
+    };
     each(this.parts);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    each(this.glass);
+    eachGlass();
     if (this.hasSel) {   // 隠れている所も透かして見せる
       gl.depthFunc(gl.ALWAYS);
       gl.uniform1f(u('uXray'), 1);
       each(this.parts);
-      each(this.glass);
+      eachGlass();
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);

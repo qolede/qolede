@@ -157,6 +157,7 @@ export const IFC_GEOM_FILE_BYTES = 1024 * MB;        // IFC の形状を読む�
 export const IFC_GEOM_AUTO_BYTES = 200 * MB;         // これより大きい IFC は、ボタンを押してから形状を読む (WASM の中の解析は途中で手を離せない)
 export const IFC_GEOM_TRIS = 30_000_000;             // IFC の形状で持つ三角形の数
 export const IFC_GEOM_BATCH_VERTS = 1_000_000;       // 1 つの頂点バッファの頂点の数
+export const IFC_GLASS_SORT_PIECES = 4096;            // 【追加 0.787】半透明の面を奥から描くために物ごとに分ける数 (超えたらバッチごとに並べる。1 回の描画の呼び出しの数)
 export const IFC_GEOM_SLICE_MS = 30;                 // IFC の形状を取り出すとき、画面に手を離すまでの時間
 // 【追加 0.756】STEP・IGES・BREP (occt-import-js。Worker の中の WASM が全体を一度に読む。途中で止めるには Worker ごと捨てる)
 export const STEP_FILE_BYTES = 256 * MB;             // 形状を読むファイルの大きさ (全体を WASM のメモリに置き、解析の途中の形はその何倍にもなる)
