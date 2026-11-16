@@ -12,7 +12,8 @@ import { listPages, type TiffPage, type TiffTags } from './tiff-decoder';
 //     リトルエンディアンの 16 ビットで圧縮あり・未知の圧縮・壊れた位置) は null を返し、本体は自前の
 //     デコーダーに落とす。
 //   ・ページの一覧は自前の listPages と同じ (自前が断る BigTIFF だけ、ここで 64 ビットの IFD を読む)。
-//   ・Orientation は自前が見ていないので、既定では付けない (orient: true で付けられる)。
+//   ・Orientation は既定では付けない (orient: true で付ける)。【変更 0.766】自前のデコーダーが向きを付けるようになったので、
+//     本体 (10-tiff・06-preview) は orient: true で呼び、どの経路でも同じ向きで出す。
 //   ・PDFium (本体の window.pdfjsLib) には触らない。描くのは本体の 10-tiff。
 // 0.606 の JPEG 2000 (42-jpx の wrapPdf) とは別に置いた (0.606 が先に載ったら、PDF の書き出しを寄せる)。
 // =================================================================================================

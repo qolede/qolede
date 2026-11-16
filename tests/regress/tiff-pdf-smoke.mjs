@@ -65,7 +65,7 @@ for (const name of names) {
     const ref = Uint8Array.from(atob(ref64), c => c.charCodeAt(0)).buffer;
     const res = [];
     for (let p = 0; p < pages; p++) {
-      const w = window.QdTiffPdfTest.wrapTiffPage(buf, p);
+      const w = window.QdTiffPdfTest.wrapTiffPage(buf, p, { orient: true });
       if (!w) { res.push(null); continue; }
       const t0 = performance.now();
       const a = await window.__render(w.pdf, w.width, w.height);

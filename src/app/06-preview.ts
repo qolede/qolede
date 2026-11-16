@@ -317,7 +317,7 @@ export const TiffPane = {
     if (isPreviewStale(token)) return true;   // 別のファイルへ移った (何もしない)
     // 白黒の CCITT は、自前の上限 (1 億 2000 万画素) を超えても包む (原寸の絵を作らないので。A0・600 dpi まで)
     // 【変更 0.688】カラーも。上限はどの PC でも同じ TIFF_PANE_COLOR_PIXELS で包み、PC のメモリーの上限は下で見る
-    const w = wrapTiffPage(buffer, pageIndex, { ccittPixels: TIFF_PANE_PIXELS, colorPixels: TIFF_PANE_COLOR_PIXELS });
+    const w = wrapTiffPage(buffer, pageIndex, { ccittPixels: TIFF_PANE_PIXELS, colorPixels: TIFF_PANE_COLOR_PIXELS, orient: true });   // 【変更 0.766】向きも
     if (!w) return false;
     // 【追加 0.688】自前では開けない大きさ (1.2 億画素超) のカラーで、この PC のメモリーで決めた上限を超えるときは、
     // 自前の「1.2 億画素まで」ではなく、メモリーが理由だと伝える

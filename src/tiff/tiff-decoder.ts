@@ -483,6 +483,8 @@ function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number
           case 8: vals.push(dv.getInt16(q, le)); break;
           case 9: vals.push(dv.getInt32(q, le)); break;
           case 10: vals.push(dv.getInt32(q, le) / (dv.getInt32(q + 4, le) || 1)); break;
+          case 11: vals.push(dv.getFloat32(q, le)); break;   // 【追加 0.766】SMinSampleValue などの浮動小数点
+          case 12: vals.push(dv.getFloat64(q, le)); break;
           default: vals.push(dv.getUint8(q)); break;
         }
       }
@@ -568,7 +570,7 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
         bytes[base + x] = (bytes[base + x] + bytes[base + x - spp]) & 0xff;
       }
     }
-  } else if (bps === 16 || bps === 32) {
+  } else if (bps === 16 || bps === 32 || bps === 64) {   // 【変更 0.766】64 ビット (浮動小数点の Predictor 2) も
     var nb = bps / 8;
     var rowSamples = width * spp;
     var rowBytes = rowSamples * nb;
@@ -580,11 +582,131 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
         if (at + nb > bytes.length) break;
         var prev = at - spp * nb;
         if (nb === 2) dv.setUint16(at, (dv.getUint16(at, le) + dv.getUint16(prev, le)) & 0xffff, le);
-        else dv.setUint32(at, (dv.getUint32(at, le) + dv.getUint32(prev, le)) >>> 0, le);
+        else if (nb === 4) dv.setUint32(at, (dv.getUint32(at, le) + dv.getUint32(prev, le)) >>> 0, le);
+        else dv.setBigUint64(at, BigInt.asUintN(64, dv.getBigUint64(at, le) + dv.getBigUint64(prev, le)), le);
       }
     }
   }
   return bytes;
+}
+
+// =================================================================================================
+// 【追加 0.766】TIFF 6.0 の、これまで黒く化けたり形が崩れたりしたもの (規格どおりに自分で書いた。参考にした tiff6.js の
+// 正解の見本 (tests/fixtures/tiff6) と照らして確かめてある)
+//   ・32・64 ビット、符号つき整数、浮動小数点 (SampleFormat 339)。SMinSampleValue・SMaxSampleValue (340・341) が
+//     あればその範囲、無ければ整数は型の範囲、浮動小数点は 0〜1 を 0〜255 にする (wideReader)
+//   ・浮動小数点の差分 (Predictor 3。バイトを上位から順に平面に並べ替えてから、横の差分をとった形。floatPredictor)
+//   ・YCbCr (Photometric 6、JPEG 以外)。間引き (530)・係数 (529)・黒白の基準 (532) を見る (yccToRgb)
+//   ・CIELab (Photometric 8、8 ビット)。D50 の白から、Bradford で合わせた sRGB にする (labToRgb)
+//   ・向き (Orientation 274) の 8 通りを出力に付ける。5〜8 は幅と高さが入れ替わる (orientResult)
+// 対応できない組み合わせは、黒く出さずに理由つきで断る (UserError)。
+// =================================================================================================
+
+// 浮動小数点の差分 (Predictor 3) を戻す。1 行ごとに、横の差分 (spp バイトおき) を足し戻してから、
+// 「全サンプルの最上位バイト・次のバイト…」と平面に並んだバイトを、サンプルごとの上位から順 (ビッグエンディアン) に組み直す
+function floatPredictor(bytes: Uint8Array, width: number, spp: number, bps: number, lsbFirst = false) {
+  var nb = bps / 8, wc = width * spp, rowBytes = wc * nb;
+  var out = new Uint8Array(bytes.length);
+  var tmp = new Uint8Array(rowBytes);
+  for (var y = 0; (y + 1) * rowBytes <= bytes.length; y++) {
+    var base = y * rowBytes;
+    tmp.set(bytes.subarray(base, base + rowBytes));
+    for (var i = spp; i < rowBytes; i++) tmp[i] = (tmp[i] + tmp[i - spp]) & 255;
+    for (var k = 0; k < wc; k++) for (var j = 0; j < nb; j++) out[base + k * nb + j] = tmp[(lsbFirst ? nb - 1 - j : j) * wc + k];
+  }
+  return out;
+}
+
+// 組み直した浮動小数点 (ビッグエンディアン) の荒れ具合 (先頭の 512 個まで)。隣どうしの相対的な差の平均で、
+// 有限でない・絶対値 1e30 以上の値は 1 と数える。実際のデータは 0 に近く、並びを取り違えたバイトは 1 に近い
+function floatRoughness(bytes: Uint8Array, bps: number) {
+  var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), nb = bps / 8, n = Math.min(512, Math.floor(bytes.length / nb));
+  var prev = 0, sum = 0, cnt = 0;
+  for (var i = 0; i < n; i++) {
+    var v = nb === 8 ? dv.getFloat64(i * 8, false) : dv.getFloat32(i * 4, false);
+    var bad = !isFinite(v) || Math.abs(v) >= 1e30;
+    if (i > 0) { sum += bad || !isFinite(prev) || Math.abs(prev) >= 1e30 ? 1 : Math.abs(v - prev) / (Math.abs(v) + Math.abs(prev) + 1e-30); cnt++; }
+    prev = v;
+  }
+  return cnt ? sum / cnt : 0;
+}
+
+// 16・32・64 ビットや、符号つき・浮動小数点のサンプルを読み、0〜255 にそろえる関数を作る (ch は色の番号)。
+// rawOut を渡すと、0〜255 にせず値のまま返す (浮動小数点で範囲の指定が無いとき。後で実際の最小・最大で 0〜255 にする)
+function wideReader(bytes: Uint8Array, bps: number, sfmt: number, le: boolean, lo: number[], hi: number[], rawOut = false) {
+  var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  var nb = bps / 8;
+  var readAt: (p: number) => number;
+  if (sfmt === 3) readAt = bps === 64 ? function (p) { return dv.getFloat64(p, le); } : function (p) { return dv.getFloat32(p, le); };
+  else if (sfmt === 2) readAt = bps === 8 ? function (p) { return dv.getInt8(p); } : bps === 16 ? function (p) { return dv.getInt16(p, le); }
+    : bps === 32 ? function (p) { return dv.getInt32(p, le); } : function (p) { return Number(dv.getBigInt64(p, le)); };
+  else readAt = bps === 8 ? function (p) { return dv.getUint8(p); } : bps === 16 ? function (p) { return dv.getUint16(p, le); }
+    : bps === 32 ? function (p) { return dv.getUint32(p, le); } : function (p) { return Number(dv.getBigUint64(p, le)); };
+  return function (i: number, ch: number) {
+    var p = i * nb;
+    if (p + nb > bytes.length) return 0;
+    var v = readAt(p);
+    if (rawOut) return v;
+    var a = lo[ch] !== undefined ? lo[ch] : lo[0], b = hi[ch] !== undefined ? hi[ch] : hi[0];
+    if (!(v === v)) return 0;   // NaN
+    var t = b > a ? (v - a) / (b - a) : 0;
+    return t <= 0 ? 0 : t >= 1 ? 255 : Math.round(t * 255);
+  };
+}
+
+// YCbCr (8 ビット) の 1 画素を RGB にする。係数 (529) と黒白の基準 (532) は規格の既定を使える
+function yccConverter(tags: TiffTags) {
+  var co = tags[529] && tags[529].length >= 3 ? tags[529] : [0.299, 0.587, 0.114];
+  var rbw = tags[532] && tags[532].length >= 6 ? tags[532] : [0, 255, 128, 255, 128, 255];
+  var lr = co[0], lg = co[1], lb = co[2];
+  var code = function (c: number, rb: number, rw: number, cr: number) { return rw !== rb ? (c - rb) * cr / (rw - rb) : 0; };
+  var clamp = function (v: number) { v = Math.round(v); return v < 0 ? 0 : v > 255 ? 255 : v; };
+  return function (Y: number, Cb: number, Cr: number, out: Uint8Array, o: number) {
+    var y = code(Y, rbw[0], rbw[1], 255), cb = code(Cb, rbw[2], rbw[3], 127), cr = code(Cr, rbw[4], rbw[5], 127);
+    var r = y + cr * (2 - 2 * lr), b = y + cb * (2 - 2 * lb);
+    var g = lg ? (y - lb * b - lr * r) / lg : y;
+    out[o] = clamp(r); out[o + 1] = clamp(g); out[o + 2] = clamp(b);
+  };
+}
+
+// CIELab (L 0〜100 を 0〜255、a・b は符号つき 8 ビット) を sRGB にする。白は D50、sRGB へは Bradford で合わせた行列
+function labToRgb(L: number, a: number, b: number, out: Uint8Array, o: number) {
+  var fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+  var e = 6 / 29;
+  var f = function (t: number) { return t > e ? t * t * t : 3 * e * e * (t - 4 / 29); };
+  var X = 0.96422 * f(fx), Y = f(fy), Z = 0.82521 * f(fz);
+  var lin = [3.1338561 * X - 1.6168667 * Y - 0.4906146 * Z, -0.9787684 * X + 1.9161415 * Y + 0.0334540 * Z, 0.0719453 * X - 0.2289914 * Y + 1.4052427 * Z];
+  for (var k = 0; k < 3; k++) {
+    var v = lin[k];
+    v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    v = Math.round(v * 255);
+    out[o + k] = v < 0 ? 0 : v > 255 ? 255 : v;
+  }
+}
+
+// 向き (Orientation 274) を出力に付ける。1 はそのまま。5〜8 は幅と高さを入れ替える (tiff-pdf の orientMatrix と同じ向き)
+function orientResult<T extends { width: number; height: number; rgba: Uint8Array }>(r: T, tags: TiffTags): T {
+  var o = t1(tags, 274, 1);
+  if (!(o >= 2 && o <= 8)) return r;
+  var W = r.width, H = r.height, src = r.rgba;
+  var swap = o >= 5, OW = swap ? H : W, OH = swap ? W : H;
+  var out = new Uint8Array(src.length);
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    var X, Y;
+    switch (o) {
+      case 2: X = W - 1 - x; Y = y; break;
+      case 3: X = W - 1 - x; Y = H - 1 - y; break;
+      case 4: X = x; Y = H - 1 - y; break;
+      case 5: X = y; Y = x; break;
+      case 6: X = H - 1 - y; Y = x; break;
+      case 7: X = H - 1 - y; Y = W - 1 - x; break;
+      default: X = y; Y = W - 1 - x; break;   // 8
+    }
+    var s = (y * W + x) * 4, d = (Y * OW + X) * 4;
+    out[d] = src[s]; out[d + 1] = src[s + 1]; out[d + 2] = src[s + 2]; out[d + 3] = src[s + 3];
+  }
+  r.width = OW; r.height = OH; r.rgba = out;
+  return r;
 }
 
 // ---- 本体 -------------------------------------------------------------------------
@@ -625,6 +747,45 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var t6opt = t1(tags, 293, 0);
   var palette = tags[320] || null;
   var extraSamples = tags[338] || [];
+  // 【追加 0.766】SampleFormat (1 符号なし・2 符号つき・3 浮動小数点)、YCbCr (JPEG 以外)、CIELab
+  var sfmt = t1(tags, 339, 1);
+  var ycc = photometric === 6 && comp !== 6 && comp !== 7;
+  var yh = 1, yv = 1;
+  if (ycc) {
+    if (planar === 2) throw new UserError('面順次 (PlanarConfiguration 2) の YCbCr の TIFF には対応していません。');
+    if (predictor !== 1) throw new UserError('差分 (Predictor) を使った YCbCr の TIFF には対応していません。');
+    if (bps !== 8 || spp !== 3) throw new UserError('この YCbCr の TIFF (' + bps + ' ビット・' + spp + ' サンプル) には対応していません。');
+    var subs = tags[530] && tags[530].length >= 2 ? tags[530] : [2, 2];
+    yh = subs[0]; yv = subs[1];
+    if (![1, 2, 4].includes(yh) || ![1, 2, 4].includes(yv) || yv > yh) throw new UserError('この YCbCr の間引き (' + yh + '×' + yv + ') には対応していません。');
+  }
+  if ((photometric === 8 || photometric === 9) && bps !== 8) throw new UserError('この CIELab の TIFF のビット深度 (' + bps + ' ビット) には対応していません。');
+  if (![1, 2, 4, 8, 16, 32, 64].includes(bps) || bpsArr.some(function (b: number) { return b !== bps; })) {
+    throw new UserError('この TIFF のビット深度 (' + bpsArr.join('・') + ' ビット) には対応していません。');
+  }
+  if (sfmt === 3 && bps !== 32 && bps !== 64) throw new UserError('この TIFF の浮動小数点 (' + bps + ' ビット) には対応していません。');
+  if ((sfmt === 2 || sfmt === 3) && bps < 8) throw new UserError('この TIFF のサンプルの形式 (SampleFormat ' + sfmt + '・' + bps + ' ビット) には対応していません。');
+  if (sfmt !== 1 && sfmt !== 2 && sfmt !== 3) throw new UserError('この TIFF のサンプルの形式 (SampleFormat ' + sfmt + ') には対応していません。');
+  if (predictor !== 1 && predictor !== 2 && predictor !== 3) throw new UserError('この TIFF の差分の方式 (Predictor ' + predictor + ') には対応していません。');
+  if (predictor === 3 && sfmt !== 3) throw new UserError('浮動小数点でない TIFF の浮動小数点の差分 (Predictor 3) には対応していません。');
+  if ((bps === 32 || bps === 64) && (photometric === 3 || photometric === 5 || photometric === 8 || photometric === 9)) {
+    throw new UserError('この TIFF のビット深度 (' + bps + ' ビット) の色の形式には対応していません。');
+  }
+  // 16 ビットの符号なしは、今までどおり上位バイトを使う (wide にしない)。範囲の指定があるとき・符号つき・浮動小数点・32/64 ビットは wide
+  var wide = !ycc && (sfmt !== 1 || bps === 32 || bps === 64 || !!(tags[340] && tags[341] && bps >= 8));
+  var lo: number[] = [], hi: number[] = [];
+  if (wide) {
+    if (tags[340] && tags[341] && tags[340].length && tags[341].length) { lo = tags[340]; hi = tags[341]; }
+    else if (sfmt === 3) { lo = [0]; hi = [1]; }
+    else if (sfmt === 2) { lo = [-Math.pow(2, bps - 1)]; hi = [Math.pow(2, bps - 1) - 1]; }
+    else { lo = [0]; hi = [Math.pow(2, bps) - 1]; }
+  }
+  var ycc2rgb = ycc ? yccConverter(tags) : null;
+  // 浮動小数点で範囲 (340・341) の指定が無いときは、値をいったん持ち、0〜1 に収まっていれば 0〜1、収まらなければ
+  // 実際の最小・最大で 0〜255 にする (標高などの単位のある値が真っ白にならないように。NaN と GDAL の NoData (42113) は除く)
+  var floatAuto = wide && sfmt === 3 && !(tags[340] && tags[341]);
+  if (floatAuto && width * height * spp * 4 > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' の浮動小数点)。');
+  var fbuf = floatAuto ? new Float32Array(width * height * spp) : null;
 
   var u8all = new Uint8Array(buffer);
 
@@ -685,7 +846,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       }
     }
     if (!jDone && jErr) throw jErr;
-    return { width: width, height: height, rgba: out, pageCount: pages.length, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) };
+    return orientResult({ width: width, height: height, rgba: out, pageCount: pages.length, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) }, tags);   // 【変更 0.766】向き
   }
 
   // --- ストリップ / タイル ---------------------------------------------------------
@@ -740,7 +901,9 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       var bhPix = isTiled ? blockH : Math.min(blockH, height - by * blockH);
       if (bhPix <= 0) continue;
       var rowBytes = Math.ceil(bwPix * sppPerPlane * bps / 8);
-      var expected = rowBytes * bhPix;
+      // 【変更 0.766】YCbCr の間引きは、yh×yv 画素ごとに「Y を yh×yv 個・Cb・Cr」の組 (data unit) が並ぶ
+      var yUnitsX = Math.ceil(bwPix / yh), yUnitsY = Math.ceil(bhPix / yv);
+      var expected = ycc ? yUnitsX * yUnitsY * (yh * yv + 2) : rowBytes * bhPix;
       // 【バグ修正】ストリップは高さを height に対してクランプしているが、
       // タイル(TileWidth/TileLength、タグ322/323)は仕様上クランプ対象では
       // なく、ページ全体の画素数チェック(120e6件)も素通りする。細工された
@@ -779,11 +942,37 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
         throw new UserError('未対応の圧縮方式です (Compression=' + comp + ')。');
       }
 
+      // 【追加 0.766】YCbCr: 組 (data unit) ごとに RGB にして、サンプルの欄に入れる (後は RGB と同じ)
+      if (ycc && ycc2rgb) {
+        var unit = yh * yv + 2, pix = new Uint8Array(3);
+        for (var uy = 0; uy < yUnitsY; uy++) for (var ux = 0; ux < yUnitsX; ux++) {
+          var up = (uy * yUnitsX + ux) * unit;
+          if (up + unit > data.length) break;
+          var cb = data[up + yh * yv], cr = data[up + yh * yv + 1];
+          for (var iy = 0; iy < yv; iy++) for (var ix = 0; ix < yh; ix++) {
+            var gyy = by * blockH + uy * yv + iy, gxx = bx * blockW + ux * yh + ix;
+            if (uy * yv + iy >= bhPix || ux * yh + ix >= bwPix || gyy >= height || gxx >= width) continue;
+            ycc2rgb(data[up + iy * yh + ix], cb, cr, pix, 0);
+            var so3 = (gyy * width + gxx) * spp;
+            samples[so3] = pix[0]; samples[so3 + 1] = pix[1]; samples[so3 + 2] = pix[2];
+          }
+        }
+        continue;
+      }
       // 【修正 0.191】無圧縮のときの data はファイルの中身そのもの (raw) なので、差分を戻すと
       // 元のバッファを書き換えてしまい、2 回目の表示で二重に足される。そのときは写しに戻す。
       if (predictor === 2 && data === raw) data = raw.slice();
-      data = applyPredictor(data, predictor, bwPix, sppPerPlane, bps, le);
-      var get = sampleReader(data, bps, le);
+      var dataLe = le;
+      if (predictor === 3) {   // 【追加 0.766】組み直すと上位から順 (ビッグエンディアン)
+        // 規格 (libtiff・GDAL) は、平面を上位のバイトから並べる。下位から並べた見本 (tiff6 の float-pred3) もあるので、
+        // 規格の並びで値が荒れ (隣どうしがばらばら)、逆の並びの方がはっきりなめらかなときだけ、逆の並びを使う
+        var fp = floatPredictor(data, bwPix, sppPerPlane, bps);
+        var rp = floatRoughness(fp, bps);
+        if (rp > 0.5) { var fq = floatPredictor(data, bwPix, sppPerPlane, bps, true); if (floatRoughness(fq, bps) < rp - 0.2) fp = fq; }
+        data = fp; dataLe = false;
+      }
+      else data = applyPredictor(data, predictor, bwPix, sppPerPlane, bps, le);
+      var get: (i: number, ch: number) => number = wide ? wideReader(data, bps, sfmt, dataLe, lo, hi, !!fbuf) : sampleReader(data, bps, le);   // 【変更 0.766】
       for (var y2 = 0; y2 < bhPix; y2++) {
         var gy2 = by * blockH + y2;
         if (gy2 >= height) break;
@@ -794,10 +983,27 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
           for (var c = 0; c < sppPerPlane; c++) {
             var si = rowStartSample + x2 * sppPerPlane + c;
             var dstC = (planar === 2) ? pl : c;
-            samples[(gy2 * width + gx2) * spp + dstC] = get(si);
+            if (fbuf) fbuf[(gy2 * width + gx2) * spp + dstC] = get(si, dstC);
+            else samples[(gy2 * width + gx2) * spp + dstC] = get(si, dstC);
           }
         }
       }
+    }
+  }
+
+  // 【追加 0.766】浮動小数点 (範囲の指定なし) を 0〜255 にする
+  if (fbuf) {
+    var nodata = parseFloat(String(t1(tags, 42113, null as any)));
+    var fmin = Infinity, fmax = -Infinity;
+    for (var fi = 0; fi < fbuf.length; fi++) { var fv = fbuf[fi]; if (fv === fv && isFinite(fv) && fv !== nodata) { if (fv < fmin) fmin = fv; if (fv > fmax) fmax = fv; } }
+    if (!(fmin <= fmax)) { fmin = 0; fmax = 1; }
+    else if (fmin >= 0 && fmax <= 1) { fmin = 0; fmax = 1; }
+    var fspan = fmax > fmin ? fmax - fmin : 1;
+    for (var fj = 0; fj < fbuf.length; fj++) {
+      var fw = fbuf[fj];
+      if (!(fw === fw) || !isFinite(fw) || fw === nodata) { samples[fj] = 0; continue; }
+      var ft = (fw - fmin) / fspan;
+      samples[fj] = ft <= 0 ? 0 : ft >= 1 ? 255 : Math.round(ft * 255);
     }
   }
 
@@ -826,6 +1032,17 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       rgbaOut[i5 * 4 + 2] = 255 - Math.min(255, Y + K);
       rgbaOut[i5 * 4 + 3] = 255;
     }
+  } else if (photometric === 8 || photometric === 9) {   // 【追加 0.766】CIELab (L は 0〜255 で 0〜100)
+    // a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし
+    var labOut = new Uint8Array(3), icc = photometric === 9;
+    for (var i8 = 0; i8 < n; i8++) {
+      var Lv = samples[i8 * spp] * 100 / 255;
+      var a8 = samples[i8 * spp + 1], b8 = samples[i8 * spp + 2];
+      var av = spp >= 3 ? (icc ? a8 - 128 : (a8 << 24 >> 24)) : 0, bv = spp >= 3 ? (icc ? b8 - 128 : (b8 << 24 >> 24)) : 0;
+      labToRgb(Lv, av, bv, labOut, 0);
+      rgbaOut[i8 * 4] = labOut[0]; rgbaOut[i8 * 4 + 1] = labOut[1]; rgbaOut[i8 * 4 + 2] = labOut[2];
+      rgbaOut[i8 * 4 + 3] = spp >= 4 && extraSamples.length ? samples[i8 * spp + 3] : 255;
+    }
   } else if (spp >= 3) {
     var hasAlpha = spp >= 4 && extraSamples.length > 0;
     for (var i3 = 0; i3 < n; i3++) {
@@ -845,11 +1062,11 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
     }
   }
 
-  return {
+  return orientResult({   // 【変更 0.766】向き
     width: width, height: height, rgba: rgbaOut,
     pageCount: pages.length, pageIndex: pageIndex,
     info: pageInfo(tags, comp, photometric, bps, spp)
-  };
+  }, tags);
 }
 
 // ステータスバーと属性パネルに出す「TIFF の諸元」を組み立てる。
@@ -860,7 +1077,7 @@ function pageInfo(tags: TiffTags, comp: number, photometric: number, bps: number
     4: 'CCITT Group 4 (T.6)', 5: 'LZW', 6: 'JPEG (旧方式)', 7: 'JPEG',
     8: 'Deflate', 32773: 'PackBits', 32946: 'Deflate'
   };
-  var PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr' };
+  var PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr', 8: 'CIELab', 9: 'ICCLab' };   // 【変更 0.766】Lab の名前
   return {
     compression: COMP[comp] || ('不明 (' + comp + ')'),
     photometric: PHOTO[photometric] || String(photometric),
