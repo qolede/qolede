@@ -50,6 +50,43 @@ export function cancelCadParse(slot: string) {
   const c = cadParseSlots.get(slot);
   if (c) c();
 }
+// 【追加 0.852】CAD の解析の Worker を使い回す (画面の待ち時間の改善_0852)。
+//   0.851 までは 1 ファイルごとに new window.QdCadWorker() して、終わったら terminate していた。Worker を起こすたびに、
+//   Worker の側で読み取り部 (約 500 KB の JS) を読み直し、JWC の接続部も評価し直すので、図面の縮小画像 1 枚ごとにその分だけ遅れた。
+//   ・空いている Worker があれば使い、無ければ作る。同時に走る数は今までどおりで、上限は設けない。
+//   ・終わったら空きに戻す。空きとして置くのは IDLE_MAX 本まで。空いて IDLE_MS 経ったら terminate してメモリを返す。
+//   ・1 本の Worker は一度に 1 件だけ受け持つ。仕事には番号を付け、返信の番号が違えば捨てる。
+//   ・タイムアウト・取り消し・onerror・onmessageerror・解析の失敗 (success: false) のときは、その Worker を terminate し、空きに戻さない。
+export const CadWorkerPool = {
+  IDLE_MAX: 2,
+  IDLE_MS: 30000,   // 30 秒
+  idle: [] as { worker: Worker; timer: ReturnType<typeof setTimeout> }[],
+  make: (): Worker => new window.QdCadWorker(),   // 試験で差し替える
+  created: 0,       // 作った数 (試験・計測用)
+  /** 空いている Worker を渡す。無ければ作る */
+  acquire(): Worker {
+    const it = CadWorkerPool.idle.pop();
+    if (it) { clearTimeout(it.timer); return it.worker; }
+    CadWorkerPool.created++;
+    return CadWorkerPool.make();
+  },
+  /** 仕事が無事に終わった Worker を空きに戻す。空きが一杯なら terminate する */
+  release(worker: Worker) {
+    worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
+    if (CadWorkerPool.idle.length >= CadWorkerPool.IDLE_MAX) { worker.terminate(); return; }
+    const it = { worker, timer: setTimeout(() => {
+      const i = CadWorkerPool.idle.indexOf(it);
+      if (i >= 0) CadWorkerPool.idle.splice(i, 1);
+      worker.terminate();
+    }, CadWorkerPool.IDLE_MS) };
+    CadWorkerPool.idle.push(it);
+  },
+  /** 空きの Worker をすべて止める (試験と後始末用) */
+  clear() {
+    for (const it of CadWorkerPool.idle.splice(0)) { clearTimeout(it.timer); it.worker.terminate(); }
+  }
+};
+let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
 export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null) { // 30,000ms=30秒
   const MAX_CAD_FILE_SIZE = CAD_FILE_BYTES; // 制限サイズ: 50MB
   if (file.size > MAX_CAD_FILE_SIZE) {
@@ -67,18 +104,25 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   if (aborted) { release(); throw abortError(); }
   const job = new Promise<CadDocument>((resolve, reject) => {
     {
-      const worker = new window.QdCadWorker();
-      abortNow = () => {
+      const worker = CadWorkerPool.acquire();   // 【変更 0.852】0.851 までは new window.QdCadWorker()
+      const jobId = ++cadJobSeq;
+      let done = false;
+      // 【追加 0.852】失敗したときは、その Worker を止めて空きに戻さない (中の状態が壊れているかもしれないため)
+      const fail = (err: Error) => {
+        if (done) return;
+        done = true;
         clearTimeout(timeoutId);
+        worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
         worker.terminate();
-        reject(abortError());
+        reject(err);
       };
+      abortNow = () => fail(abortError());
       const timeoutId = setTimeout(() => {
-        worker.terminate();
-        reject(new UserError('CAD解析がタイムアウトしました。ファイルが複雑すぎるか破損しています。'));
+        fail(new UserError('CAD解析がタイムアウトしました。ファイルが複雑すぎるか破損しています。'));   // 【変更 0.852】0.846 の種類 (UserError) のまま、Worker を止めて空きに戻さない
       }, timeoutMs);
       worker.onmessage = function(e) {
-        clearTimeout(timeoutId);
+        // 【追加 0.852】前の仕事の返信なら捨てる
+        if (done || !e.data || e.data.job !== jobId) return;
         const {
           success,
           doc,
@@ -86,43 +130,39 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
           kind,
           warn
         } = e.data;
-        if (success) {
-          try {
-            const rd: any = rehydrateCadDocument(doc);
-            // 【追加 0.109】読み飛ばしの件数を文書に添えて持ち回る。
-            // ステータスバーがこれを読んで「読み飛ばし N」を出す。
-            if (rd && warn) {
-              rd.parseWarn = warn;
-              if (warn.count > 0) {
-                console.warn('CAD解析で ' + warn.count + ' 件を読み飛ばしました:',
-                  file.name, warn.samples);
-              }
+        if (!success) { fail(errorWithKind(error, kind)); return; }   // 【変更 0.852】0.846 の失敗の種類を付けたまま、Worker は捨てる
+        done = true;
+        clearTimeout(timeoutId);
+        CadWorkerPool.release(worker);   // 【変更 0.852】0.851 までは terminate
+        try {
+          const rd: any = rehydrateCadDocument(doc);
+          // 【追加 0.109】読み飛ばしの件数を文書に添えて持ち回る。
+          // ステータスバーがこれを読んで「読み飛ばし N」を出す。
+          if (rd && warn) {
+            rd.parseWarn = warn;
+            if (warn.count > 0) {
+              console.warn('CAD解析で ' + warn.count + ' 件を読み飛ばしました:',
+                file.name, warn.samples);
             }
-            resolve(rd);
-          } catch (rehydrateErr) {
-            reject(rehydrateErr);
           }
-        } else {
-          reject(errorWithKind(error, kind));
+          resolve(rd);
+        } catch (rehydrateErr) {
+          reject(rehydrateErr);
         }
-        worker.terminate();
       };
       worker.onerror = function(err) {
-        clearTimeout(timeoutId);
         // 【修正 0.185】ErrorEvent のままだと理由が空や [object Event] と出ていた
-        reject(new Error((err && err.message) || '図面の解析部でエラーが起きました。'));
-        worker.terminate();
+        fail(new Error((err && err.message) || '図面の解析部でエラーが起きました。'));
       };
       // 【追加 0.108】onmessageerror = ワーカーからの返信を構造化複製で
       // 復元できなかった場合に発火する。これが無いと onmessage も onerror も
       // 呼ばれないまま 30 秒のタイムアウトを待つことになり、
       // 「タイムアウトしました」という実態と違うメッセージが出ていた。
       worker.onmessageerror = function() {
-        clearTimeout(timeoutId);
-        reject(new Error('CAD解析の結果を受け取れませんでした (データの復元に失敗)。'));
-        worker.terminate();
+        fail(new Error('CAD解析の結果を受け取れませんでした (データの復元に失敗)。'));
       };
       worker.postMessage({
+        job: jobId,   // 【追加 0.852】
         buffer: buffer,
         fileName: file.name,
         ext: ext,
