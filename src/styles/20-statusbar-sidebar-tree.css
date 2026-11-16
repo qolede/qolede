@@ -344,3 +344,25 @@
 
       .sb-std-std { font-weight: bold; }
       .sb-std-out, .sb-std-unk { opacity: 0.75; }
+      /* 【追加 0.861】読み取り結果の一覧を開くボタン。状態表示の文字と同じ見た目で、高さを変えない */
+      #sb-readlog {
+        flex: 0 0 auto;
+        font: inherit;
+        color: inherit;
+        line-height: inherit;
+        background: none;
+        border: 0;
+        border-radius: 4px;
+        padding: 0 6px;
+        margin: 0;
+        cursor: pointer;
+      }
+
+      #sb-readlog:hover,
+      #sb-readlog:focus-visible {
+        outline: 1px solid currentColor;
+        outline-offset: -1px;
+      }
+
+      #sb-readlog.sb-readlog-bad { font-weight: bold; }
+      #sb-readlog[hidden] { display: none; }

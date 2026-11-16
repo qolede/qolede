@@ -12,6 +12,7 @@ import { PageBar } from './16-layers-pages';
 import { StatusBar } from './18-status-bar';
 import { OoxmlLib } from './06-ooxml-lib';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { ReadLog } from './02-read-log';   // 【追加 0.861】
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
@@ -171,6 +172,7 @@ const OfficeView_ = {
     OfficeView.infoCache.set(fileOf(fileData), { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
+    ReadLog.put(String(fileOf(fileData).customPath || fileData.name), fileData.name, fileData.id, 'office', note ? [note] : [], false);   // 【追加 0.861】
     try {
       if (doc.kind === 'sheet') {
         el.classList.add('oc-sheet');

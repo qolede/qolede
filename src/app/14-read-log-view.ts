@@ -1,0 +1,138 @@
+// 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (14-auth-list) と同じ型の重ね窓。
+// 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
+// 中身は 02-read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
+import { pageEl } from './00-prelude';
+import { AppState } from './02-app-state';
+import { ReadLog } from './02-read-log';
+import { showPreview } from './07-show-preview';
+
+export const ReadLogView = {
+  el: null as HTMLElement | null,
+  problemsOnly: false,
+  backFocus: null as HTMLElement | null,
+  isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
+  init() {
+    const sb = document.getElementById('sb-readlog');
+    if (sb) {
+      sb.addEventListener('click', () => ReadLogView.show());
+      sb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    }
+    ReadLog.listeners.push(() => { ReadLogView.updateButton(); if (ReadLogView.isOpen()) ReadLogView.render(); });
+    ReadLogView.updateButton();
+  },
+  updateButton() {
+    const b = document.getElementById('sb-readlog');
+    if (!b) return;
+    const c = ReadLog.counts();
+    b.hidden = !c.files;
+    const t = (c.problems ? '⚠ ' : '') + '読み取り結果 ' + c.files + (c.problems ? ' (問題 ' + c.problems + ')' : '');
+    if (b.textContent !== t) b.textContent = t;
+    b.classList.toggle('sb-readlog-bad', c.problems > 0);
+    b.title = '読み取りのときに分かったこと (表示の欄の注記・読み飛ばし・読めなかったファイル) を、ファイルごとに一覧で見ます。開いたファイルとフォルダの読み込みの分だけ';
+  },
+  build() {
+    const el = document.createElement('div');
+    el.id = 'overlay-readlog';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', '読み取り結果');
+    el.hidden = true;
+    const card = document.createElement('div');
+    card.className = 'auth-card readlog-card';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'help-close readlog-close';
+    close.setAttribute('aria-label', '閉じる');
+    close.textContent = '×';
+    close.addEventListener('click', () => ReadLogView.hide());
+    const h = document.createElement('h2');
+    h.textContent = '読み取り結果';
+    const note = document.createElement('p');
+    note.className = 'auth-note';
+    note.textContent = '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。';
+    const bar = document.createElement('div');
+    bar.className = 'auth-bar';
+    const sum = document.createElement('span');
+    sum.id = 'readlog-summary';
+    const lab = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = 'readlog-problems';
+    box.addEventListener('change', () => { ReadLogView.problemsOnly = box.checked; ReadLogView.render(); });
+    lab.append(box, ' 問題 (読み飛ばし・読めない) だけ表示');
+    bar.append(sum, lab);
+    const scroll = document.createElement('div');
+    scroll.className = 'auth-scroll';
+    const t = document.createElement('table');
+    t.className = 'auth-table readlog-table';
+    const hr = t.createTHead().insertRow();
+    for (const s of ['ファイル', '何があったか', '']) { const th = document.createElement('th'); th.textContent = s; hr.appendChild(th); }
+    t.createTBody().id = 'readlog-tbody';
+    scroll.appendChild(t);
+    card.append(close, h, note, bar, scroll);
+    el.appendChild(card);
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ReadLogView.hide(); return; }
+      e.stopPropagation();   // 一覧の中のキーをファイルの送りに渡さない
+    });
+    el.addEventListener('pointerdown', e => { if (e.target === el) ReadLogView.hide(); });
+    document.body.appendChild(el);
+    ReadLogView.el = el;
+    return el;
+  },
+  show() {
+    const el = ReadLogView.el || ReadLogView.build();
+    ReadLogView.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    el.hidden = false;
+    ReadLogView.render();
+    const c = el.querySelector<HTMLElement>('.readlog-close');
+    if (c) c.focus();
+  },
+  hide() {
+    if (ReadLogView.el) ReadLogView.el.hidden = true;
+    const b = ReadLogView.backFocus;
+    ReadLogView.backFocus = null;
+    if (b && b.isConnected) b.focus();
+  },
+  render() {
+    const tb = document.getElementById('readlog-tbody') as HTMLTableSectionElement | null;
+    if (!tb) return;
+    tb.textContent = '';
+    const list = Array.from(ReadLog.entries.values()).sort((a, b) => a.path.localeCompare(b.path, 'ja', { numeric: true }));
+    let shown = 0;
+    for (const e of list) {
+      const items = Array.from(e.items.values());
+      const problem = items.some(i => i.problem);
+      if (ReadLogView.problemsOnly && !problem) continue;
+      shown++;
+      const tr = tb.insertRow();
+      const f = tr.insertCell();
+      f.textContent = e.path;
+      const w = tr.insertCell();
+      for (const it of items) for (const text of it.texts) {
+        const d = document.createElement('div');
+        d.textContent = (it.problem ? '⚠ ' : '・') + text;
+        if (it.problem) d.className = 'readlog-problem';
+        w.appendChild(d);
+      }
+      const o = tr.insertCell();
+      const idx = e.id ? AppState.fileIdMap.get(e.id) : undefined;
+      if (idx !== undefined) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tb-btn';
+        b.textContent = '開く';
+        b.title = e.name + ' を開く';
+        b.addEventListener('click', () => { ReadLogView.hide(); showPreview(idx); });
+        o.appendChild(b);
+      }
+    }
+    const c = ReadLog.counts();
+    const s = pageEl('readlog-summary');
+    s.textContent = c.files + ' ファイル (うち問題のあるもの ' + c.problems + ')' + (ReadLogView.problemsOnly ? '・表示 ' + shown : '');
+    if (!shown) {
+      const td = tb.insertRow().insertCell();
+      td.colSpan = 3;
+      td.textContent = ReadLogView.problemsOnly ? '問題のあるファイルはありません' : 'まだ記録はありません';
+    }
+  }
+};

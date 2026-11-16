@@ -31,6 +31,7 @@ import { XmlInTree } from './24-data-tree';
 import { PhotoAuth } from './14-photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
 import { FileOrder } from './47-file-order';   // 【追加 0.768】
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
+import { ReadLogView } from './14-read-log-view';   // 【追加 0.861】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -423,6 +424,7 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
 AuthList.init();
 TouchUI.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
+ReadLogView.init();   // 【追加 0.861】読み取り結果の一覧
 // 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
 {
   const sa = pageEl('sb-auth');
