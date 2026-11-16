@@ -24,6 +24,14 @@ export const DataSearch = {
     if (v === null || typeof v !== 'object' || v instanceof JsonNum) return s + String(v);   // 【変更 0.649】字面の数でも探せる (D04)
     return s;
   },
+  // 【追加 0.862】探す所 (St.target) に合わせた文字。名前だけ・値だけでも探せる (改良案 U20。ツリーの検索の形式の絞り込みにあたる)
+  targetText(e: Ent, p: Parsed | null): string {
+    const all = DataSearch.textOf(e, p);
+    if (St.target === 'both') return all;
+    const key = e.k !== null && e.k !== undefined ? String(e.k) : '';
+    if (St.target === 'key') return key;
+    return key && all.startsWith(key + ' ') ? all.slice(key.length + 1) : (key && all === key ? '' : all);
+  },
   // ---- 検索 ----
   search(q: string) {
     St.q = q = q.trim();
@@ -42,7 +50,7 @@ export const DataSearch = {
     while (st.length) {
       const e = st.pop() as Ent;
       if (++seen > St.WALK_MAX) { St.hitCut = true; break; }
-      if (DataSearch.textOf(e, p).toLowerCase().indexOf(low) >= 0) {
+      if (DataSearch.targetText(e, p).toLowerCase().indexOf(low) >= 0) {
         St.hits.push(DataParse.chainOf(e));
         if (St.hits.length >= St.HIT_MAX) { St.hitCut = true; break; }
       }

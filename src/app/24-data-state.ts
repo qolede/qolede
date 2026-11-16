@@ -14,6 +14,7 @@ export const St = {
   body: null as HTMLElement | null,
   sel: null as Ent | null,
   q: '',
+  target: 'both' as 'both' | 'key' | 'value',   // 【追加 0.862】探す所 (名前と値・名前だけ・値だけ)
   hits: [] as Ent[][],
   hitAt: -1,
   hitCut: false,

@@ -780,3 +780,6 @@
 
       /* 【追加 0.842】拡張子と中身の食い違い */
       .attr-row.attr-warn { color: #e65100; font-weight: bold; }
+      /* 【追加 0.862】データの木の「探す所」(名前と値・名前・値)。押したものは太字と下線も */
+      #view-md .dt-targets { display: inline-flex; gap: 2px; }
+      #view-md .dt-targets button.active { font-weight: bold; text-decoration: underline; }
