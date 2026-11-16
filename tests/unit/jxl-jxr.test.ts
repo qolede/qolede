@@ -186,3 +186,71 @@ describe('壊れたもの・偽装したもの', () => {
     expect(e.code).toBe('TIFF_THUMB_SKIPPED');
   });
 });
+
+// 【追加 0.800】JPEG XL の分割した箱 (jxlp) の中身を通し番号の順につないで大きさを読む (0.755 のレビューの P2)。
+// 見本の lossless.jxl (箱の無いコードストリーム) を、署名・ftyp の後の jxlp に分けて試す。
+describe('JPEG XL の分割した箱 (jxlp)', () => {
+  const raw = bytes('lossless.jxl');
+  const be32 = (v: number) => new Uint8Array([(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);
+  const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, b) => n + b.length, 0)); let p = 0; for (const b of a) { o.set(b, p); p += b.length; } return o; };
+  const box = (type: string, payload: Uint8Array) => cat(be32(8 + payload.length), new TextEncoder().encode(type), payload);
+  const jxlp = (index: number, last: boolean, payload: Uint8Array) => box('jxlp', cat(be32((last ? 0x80000000 : 0) + index), payload));
+  const SIG = new Uint8Array([0, 0, 0, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A]);
+  const FTYP = box('ftyp', new Uint8Array([0x6A, 0x78, 0x6C, 0x20, 0, 0, 0, 0, 0x6A, 0x78, 0x6C, 0x20]));
+  const file = (...boxes: Uint8Array[]) => blob(cat(SIG, FTYP, ...boxes));
+  const split2 = (k: number) => file(jxlp(0, false, raw.subarray(0, k)), jxlp(1, true, raw.subarray(k)));
+  const size = async (b: Blob) => { const h = await readJxHead(b); return h && [h.width, h.height]; };
+
+  test('1 つ目の箱が短くても (1・2・4・8・16 バイト)、つないで大きさを読む', async () => {
+    for (const k of [1, 2, 4, 8, 16]) expect(await size(split2(k)), String(k)).toEqual([W, H]);
+  });
+  test('単独の jxlc と箱の無いコードストリームは今までどおり', async () => {
+    expect(await size(file(box('jxlc', raw)))).toEqual([W, H]);
+    expect(await size(blob(raw))).toEqual([W, H]);
+  });
+  test('1 バイトずつの箱を 3 つ以上つなぐ。最後の箱の印で止まる', async () => {
+    const parts = [jxlp(0, false, raw.subarray(0, 1)), jxlp(1, false, raw.subarray(1, 2)), jxlp(2, false, raw.subarray(2, 3)), jxlp(3, true, raw.subarray(3))];
+    expect(await size(file(...parts))).toEqual([W, H]);
+  });
+  test('間にメタデータの箱 (Exif・大きな xml) があっても飛ばす', async () => {
+    const exif = box('Exif', new Uint8Array(70000).fill(0x45));
+    expect(await size(file(jxlp(0, false, raw.subarray(0, 2)), exif, box('xml ', new TextEncoder().encode('<x/>')), jxlp(1, true, raw.subarray(2))))).toEqual([W, H]);
+  });
+  test('通し番号の抜け・重なり・逆順は理由つきで断る', async () => {
+    await expect(readJxHead(file(jxlp(0, false, raw.subarray(0, 2)), jxlp(2, true, raw.subarray(2))))).rejects.toThrow(/通し番号が抜けています/);
+    await expect(readJxHead(file(jxlp(0, false, raw.subarray(0, 2)), jxlp(0, true, raw.subarray(2))))).rejects.toThrow(/重なっているか逆順/);
+    await expect(readJxHead(file(jxlp(1, false, raw.subarray(0, 2)), jxlp(0, true, raw.subarray(2))))).rejects.toThrow(/抜けています/);
+  });
+  test('最後の印の付いた箱で止め、その先は読まない。印の後ろの箱で番号を続けても断らない (読まないので)', async () => {
+    // 1 つ目に最後の印: 1 バイトしか無いので、大きさの欄が途中で切れていると断る
+    await expect(readJxHead(file(jxlp(0, true, raw.subarray(0, 1)), jxlp(1, true, raw.subarray(1))))).rejects.toThrow(FormatError);
+    // 1 つ目に最後の印があり十分な長さなら、そこまでで読む
+    expect(await size(file(jxlp(0, true, raw)))).toEqual([W, H]);
+  });
+  test('ファイルの終わりで箱が欠けても止まらない (理由つき)', async () => {
+    const u8 = cat(SIG, FTYP, jxlp(0, false, raw.subarray(0, 1)), jxlp(1, true, raw.subarray(1)));
+    await expect(readJxHead(blob(u8.subarray(0, SIG.length + FTYP.length + 13 + 6)))).rejects.toThrow(FormatError);
+    // 2 つ目の箱の中身が途中で切れていても、大きさの欄まであれば読める
+    expect(await size(blob(u8.subarray(0, u8.length - 40)))).toEqual([W, H]);
+  });
+  test('jxlp と jxlc が混ざったものは断る', async () => {
+    await expect(readJxHead(file(jxlp(0, false, raw.subarray(0, 2)), box('jxlc', raw)))).rejects.toThrow(/混ざっています/);
+  });
+  test('分けた箱のまま、絵まで復号できる', async () => {
+    for (const k of [1, 8]) {
+      const u8 = new Uint8Array(await split2(k).arrayBuffer());
+      const img = await decodeJxlJxr(blob(u8));
+      expect([img.width, img.height]).toEqual([W, H]);
+      expect(maxDiff(img, rgbAt)).toBeLessThanOrEqual(1);
+    }
+  });
+  test('レビューの見本 2021-08_monad.jxl (あれば) を 2 つの jxlp に分けても 1024 × 1024', async () => {
+    const p = path.join(__dirname, '..', '..', '..', '電子成果品sample', '2021-08_monad.jxl');
+    if (!fs.existsSync(p)) return;
+    const m = new Uint8Array(fs.readFileSync(p));
+    for (const k of [1, 2, 4, 8, 16]) {
+      const h = await readJxHead(file(jxlp(0, false, m.subarray(0, k)), jxlp(1, true, m.subarray(k))));
+      expect(h && [h.width, h.height], String(k)).toEqual([1024, 1024]);
+    }
+  });
+});

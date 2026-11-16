@@ -82,11 +82,23 @@ export function jxlSize(cs: Uint8Array): { width: number; height: number } {
   else width = small ? (r.u(5) + 1) * 8 : r.u32(JXL_DIM);
   return { width, height };
 }
-// 箱の形 (ISO/IEC 18181-2) なら、jxlc か最初の jxlp の箱の中のコードストリームを探す。箱の頭だけを読んで進む
+// 箱の形 (ISO/IEC 18181-2) なら、jxlc の中身か、jxlp の中身を通し番号の順につないだもの (§5) の先頭を返す。箱の頭だけを読んで進む。
+// 【変更 0.800】0.799 までは最初の jxlp の中身だけを見たので、1 つ目の jxlp が短いと、適合するファイルでも大きさの欄が
+// 「途中で切れています」となった (0.755 のレビューの P2)。jxlp の先頭 4 バイトは通し番号 (最上位ビットは最後の箱の印)。
+// 番号が 0 から 1 つずつ増えているかを確かめ、間に別の箱 (Exif など) があっても飛ばして、JXL_CS_HEAD バイトに届くまでつなぐ。
+// ファイル全体は写さない (読むのは箱の頭と、つなぐ分だけ)。
+const JXL_CS_HEAD = 64;   // 大きさの欄 (SizeHeader) は印の 2 バイト + 最大 9 バイト。余裕をみて 64 バイト
 async function jxlCodestreamHead(file: Blob): Promise<{ cs: Uint8Array; container: boolean }> {
-  const first = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  const first = new Uint8Array(await file.slice(0, JXL_CS_HEAD).arrayBuffer());
   if (first[0] === 0xFF && first[1] === 0x0A) return { cs: first, container: false };
-  let at = 0;
+  const parts: Uint8Array[] = [];
+  let at = 0, got = 0, next = 0, last = false;
+  const joined = () => {
+    const cs = new Uint8Array(got);
+    let o = 0;
+    for (const p of parts) { cs.set(p, o); o += p.length; }
+    return { cs, container: true };
+  };
   for (let n = 0; n < 4096 && at + 8 <= file.size; n++) {
     const h = new DataView(await file.slice(at, at + 16).arrayBuffer());
     let size = h.getUint32(0), head = 8;
@@ -96,12 +108,28 @@ async function jxlCodestreamHead(file: Blob): Promise<{ cs: Uint8Array; containe
       size = Number(h.getBigUint64(8)); head = 16;
     } else if (size === 0) size = file.size - at;
     if (size < head) break;
-    if (type === 'jxlc' || type === 'jxlp') {
-      const from = at + head + (type === 'jxlp' ? 4 : 0);   // jxlp は先頭 4 バイトが通し番号
-      return { cs: new Uint8Array(await file.slice(from, Math.min(from + 64, at + size)).arrayBuffer()), container: true };
+    const end = Math.min(at + size, file.size);
+    if (type === 'jxlc') {
+      if (next) throw new FormatError('JPEG XL の箱に jxlp と jxlc が混ざっています。');
+      return { cs: new Uint8Array(await file.slice(at + head, Math.min(at + head + JXL_CS_HEAD, end)).arrayBuffer()), container: true };
+    }
+    if (type === 'jxlp') {
+      if (end < at + head + 4) throw new FormatError('JPEG XL の jxlp の箱が短すぎます (通し番号がありません)。');
+      if (last) throw new FormatError('JPEG XL の最後の jxlp の後に、さらに jxlp があります。');
+      const word = new DataView(await file.slice(at + head, at + head + 4).arrayBuffer()).getUint32(0);
+      const index = word & 0x7FFFFFFF;
+      if (index !== next) {
+        throw new FormatError('JPEG XL の jxlp の通し番号が' + (index < next ? '重なっているか逆順です' : '抜けています') + ' (' + next + ' のはずが ' + index + ')。');
+      }
+      next++;
+      last = (word >>> 31) === 1;
+      const from = at + head + 4, take = Math.min(end - from, JXL_CS_HEAD - got);
+      if (take > 0) { parts.push(new Uint8Array(await file.slice(from, from + take).arrayBuffer())); got += take; }
+      if (got >= JXL_CS_HEAD || last) return joined();
     }
     at += size;
   }
+  if (next) return joined();   // 最後の印の前にファイルが終わった: つないだ分で読む (足りなければ jxlSize が「途中で切れています」)
   throw new FormatError('JPEG XL の箱の中にコードストリーム (jxlc・jxlp) が見つかりません。');
 }
 // JPEG XR の先頭の IFD (TIFF に似た形。ITU-T T.832 の A.5) の幅 (BC80)・高さ (BC81)
