@@ -125,6 +125,7 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | saf | SAF（SXF 属性ファイル） | SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。 | 国土交通省 SXF 仕様（属性付加機構） | https://stannats.net/?p=21802 |
 | ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | http://ja.wikipedia.org/wiki/Industry_Foundation_Classes |
 
+
 ---
 
 出典: 各形式の説明・規格は上記参考URL先および公開仕様に基づく。作成: 2026-11-14。

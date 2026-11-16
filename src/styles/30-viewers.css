@@ -777,3 +777,6 @@
       .attr-hash-res.ok { font-weight: bold; }
       .attr-hash-res.ng { font-weight: bold; color: #c62828; }
       .attr-hash-same { margin-top: 4px; font-size: 0.9em; }
+
+      /* 【追加 0.842】拡張子と中身の食い違い */
+      .attr-row.attr-warn { color: #e65100; font-weight: bold; }

@@ -79,6 +79,7 @@
   {"ext":["kmz"],"name":"KMZ","desc":"KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。","spec":"KML（OGC KML 2.2）の ZIP 形","url":"https://en.wikipedia.org/wiki/KML"},
   {"ext":["saf"],"name":"SAF（SXF 属性ファイル）","desc":"SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。","spec":"国土交通省 SXF 仕様（属性付加機構）","url":"https://stannats.net/?p=21802"},
   {"ext":["ifc"],"name":"IFC（Industry Foundation Classes）","desc":"BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。","spec":"ISO 16739-1（buildingSMART）","url":"http://ja.wikipedia.org/wiki/Industry_Foundation_Classes"}]}];
+      const QD_FORMAT_STD = [];
       // ==== データここまで ====
       (function () {
         // カード → 一覧の群 (と拡張子の絞り込み)。管理ファイルは text の群の XML 系だけ、テキストはそれ以外

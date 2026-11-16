@@ -13,6 +13,7 @@ import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
 import { TreeView } from './13-tree-view';
 import { Exif } from './15-exif';
+import { FormatId } from './15-format-id';   // 【追加 0.842】
 import { FileInfo } from './15-file-info';
 // =================================================================================================
 // 【新設 0.104】ステータスバー
@@ -157,7 +158,11 @@ export const StatusBar = {
   async _build(f: FileRec) {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
     const parts: string[] = [];
-    parts.push('<span class="sb-k">種類</span> ' + escapeHtml(StatusBar.KIND[ext] || ext.toUpperCase()));
+    // 【変更 0.842】中身から判定できたら、その名前と形式の区分の札を出す (詳しくはファイル情報とツールチップ)
+    const fr = await FormatId.detect(f);   // 読めないときは中で null にする
+    parts.push('<span class="sb-k">種類</span> ' + escapeHtml((fr && fr.label) || StatusBar.KIND[ext] || ext.toUpperCase()) +
+      (fr && fr.level ? ' <span class="sb-std sb-std-' + FormatId.badgeClass(fr.level) + '" title="' + escapeHtml('形式の区分: ' + FormatId.levelText(fr.level) + '。' + fr.why) + '">' + escapeHtml(fr.level) + '</span>' : '') +
+      (fr && fr.mismatch ? ' <span class="sb-k sb-warn" title="' + escapeHtml(fr.mismatch) + '">⚠ 拡張子と中身が違う</span>' : ''));
     const px = await FileInfo.pixelSize(f);
     if (px && px.w && px.h) {
       parts.push('<span class="sb-k">画素数</span> ' + FileInfo.megaPixels(px.w, px.h) +
