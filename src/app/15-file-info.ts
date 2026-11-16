@@ -24,6 +24,7 @@ import { JxlJxr, sniffJxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
 import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
 import { GeoMap } from './26-geo-map';
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
+import { FormatId } from './15-format-id';   // 【追加 0.842】
 export const FileInfo = {
   fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';
@@ -523,6 +524,16 @@ export const FileInfo = {
     html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
     html += '<div class="attr-row attr-hash"><span class="attr-tag">SHA-256</span> <span class="attr-hash-v">計算を待っています</span></div>';   // 【追加 0.841】中身は FileHash.attach が入れる
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
+    // 【追加 0.842】中身から判定した形式と規格、形式の区分との照合、拡張子との食い違い (改良案 V1)
+    try {
+      const fr = await FormatId.detect(fileData);
+      if (fr) {
+        html += FileInfo.row('形式の判定', fr.label + (fr.byContent ? ' (中身で判定)' : ' (拡張子から)'));
+        html += FileInfo.row('規格・仕様', fr.spec);
+        if (fr.level) html += FileInfo.row('形式の区分', FormatId.levelText(fr.level) + ': ' + fr.why);
+        if (fr.mismatch) html += `<div class="attr-row attr-warn"><span class="attr-tag">拡張子</span> ⚠ ${escapeHtml(fr.mismatch)}</div>`;
+      }
+    } catch (e) { devLog('FormatId.detect', e); }
     try { html += await FileInfo.describeFormat(fileData); } catch (e) { devLog('FileInfo.describeFormat', e); }
     // 【追加 0.802】JPEG XL・TIFF などを、ブラウザと自前のどちらの道で出したか (44-image-entry)
     const route = ImageEntry.shownRoute(f);
