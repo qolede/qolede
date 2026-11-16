@@ -7,7 +7,7 @@
 //     インターネットに繋がっているときだけ (繋がっていなければ「表示できません」)。背景の地図の画像だけを地理院から読む。
 //   ・どれもネットには繋がず (地図の背景の画像を除く)、部品は増やさない。中身は textContent と属性で作る。
 // =================================================================================================
-import { LANDXML_MAP_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { LANDXML_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.814】地図の格子)
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
@@ -447,22 +447,25 @@ export class MapOverlay {
     L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
     const [ox, oy] = scene.org;
     const { w, h } = scene.box;
-    // 範囲の格子 (17×17) だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)
-    const G = 17;
-    const gx = new Float64Array(G * G), gy = new Float64Array(G * G);
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-      const [lat, lon] = Jpr.toLatLon(zone, oy + h * j / (G - 1), ox + w * i / (G - 1));
-      gx[j * G + i] = mercX(lon); gy[j * G + i] = mercY(lat);
+    // 範囲の格子だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)
+    // 【変更 0.814】格子の点の数を縦と横で別に、範囲の長さに合わせる (1 マスは 1 km まで、1 辺 17〜257 点)。0.766 までは 17×17 で、
+    // 細長い広い範囲では補間で数 m ずれた (0.720 のレビューの点群・LandXML 地図補間精度)
+    const gN = (len: number) => Math.min(POINT_MAP_GRID_MAX, Math.max(17, Math.ceil(len / POINT_MAP_GRID_CELL) + 1));
+    const GX = gN(w), GY = gN(h);
+    const gx = new Float64Array(GX * GY), gy = new Float64Array(GX * GY);
+    for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+      const [lat, lon] = Jpr.toLatLon(zone, oy + h * j / (GY - 1), ox + w * i / (GX - 1));
+      gx[j * GX + i] = mercX(lon); gy[j * GX + i] = mercY(lat);
     }
-    this.m0 = [gx[(G >> 1) * G + (G >> 1)], gy[(G >> 1) * G + (G >> 1)]];
-    const [cLat] = Jpr.toLatLon(zone, oy + h / 2, ox + w / 2);
+    const [cLat, cLon] = Jpr.toLatLon(zone, oy + h / 2, ox + w / 2);
+    this.m0 = [mercX(cLon), mercY(cLat)];   // 【変更 0.814】格子の真ん中の点の代わりに、範囲の真ん中を直接変換する
     this.secLat = 1 / Math.cos(cLat * Math.PI / 180);
     const interp = (e: number, n: number): P2 => {
-      const u = Math.min(G - 1.000001, Math.max(0, (e - ox) / (w || 1) * (G - 1))), v = Math.min(G - 1.000001, Math.max(0, (n - oy) / (h || 1) * (G - 1)));
+      const u = Math.min(GX - 1.000001, Math.max(0, (e - ox) / (w || 1) * (GX - 1))), v = Math.min(GY - 1.000001, Math.max(0, (n - oy) / (h || 1) * (GY - 1)));
       const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-      const a = j * G + i;
-      const x = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + G] * (1 - fu) * fv + gx[a + G + 1] * fu * fv;
-      const y = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + G] * (1 - fu) * fv + gy[a + G + 1] * fu * fv;
+      const a = j * GX + i;
+      const x = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + GX] * (1 - fu) * fv + gx[a + GX + 1] * fu * fv;
+      const y = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + GX] * (1 - fu) * fv + gy[a + GX + 1] * fu * fv;
       return [x, y];
     };
     // 背景

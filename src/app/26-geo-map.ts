@@ -71,6 +71,10 @@ export function ensureLeafletCss() {
   }
 }
 
+/** 【追加 0.814】KML の Google の拡張の名前空間 */
+const GX_NS = 'http://www.google.com/kml/ext/2.2';
+/** 【追加 0.814】GML で経緯度として読める座標系の名前 (平面直角は planeOfSrs で先に見分ける) */
+const GEO_SRS = /CRS:?84|EPSG(?:\/\d+\/|[^0-9]{0,12})(4326|4979|4258|4612|6667|6668|6697)\b|^\s*(4326|4979|4258|4612|6667|6668|6697)\s*$|JGD\s*20(00|11|24)|fguid/i;
 export const GeoMap = {
   map: null as L.Map | null,
   host: null as HTMLElement | null,
@@ -129,6 +133,7 @@ export const GeoMap = {
   // KML: Placemark ごとに 1 つ。座標は「経度,緯度[,高さ]」を空白で区切って並べたもの
   fromKml(text: string): Conv {
     const doc = GeoMap.xml(text);
+    let tracks = 0;   // 【追加 0.814】
     const coords = (el: Element | null): Pos[] => textOf(el).split(/\s+/).filter(Boolean)
       .map(t => t.split(',').map(Number)).map(a => [a[0], a[1]] as Pos);
     const geom = (g: Element): Geom | null => {
@@ -140,6 +145,17 @@ export const GeoMap = {
           return { type: 'Polygon', coordinates: rings };
         }
         case 'MultiGeometry': return { type: 'GeometryCollection', geometries: Array.from(g.children).map(geom).filter((x): x is Geom => !!x) };
+        // 【追加 0.814】Google の拡張の軌跡 (gx:Track・gx:MultiTrack)。gx:coord の「経度 緯度 高さ」(空白区切り) を線にする (時刻は使わない)。
+        // 0.766 までは知らない図形として黙って省き、地点と混ざると全部を描いたように見えた (0.701 のレビューの KML 軌跡省略)
+        case 'Track': {
+          if (g.namespaceURI !== GX_NS) return null;
+          const c = kidsByName(g, 'coord').map(e => textOf(e).split(/\s+/).map(Number)).filter(a => a.length >= 2 && isFinite(a[0]) && isFinite(a[1])).map(a => [a[0], a[1]] as Pos);
+          tracks++;
+          return c.length === 1 ? { type: 'Point', coordinates: c[0] } : { type: 'LineString', coordinates: c };
+        }
+        case 'MultiTrack':
+          if (g.namespaceURI !== GX_NS) return null;
+          return { type: 'GeometryCollection', geometries: Array.from(g.children).map(geom).filter((x): x is Geom => !!x) };
         default: return null;
       }
     };
@@ -219,7 +235,9 @@ export const GeoMap = {
       const g = Array.from(pm.children).map(geom).find(x => x);
       features.push({ type: 'Feature', properties: props, geometry: g || null, style: featStyle(pm) });
     }
-    return { features, notes: hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString() + ' 件は描いていません'] : [] };
+    const notes = hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString() + ' 件は描いていません'] : [];
+    if (tracks) notes.push('軌跡 (gx:Track) ' + tracks.toLocaleString() + ' 本は、時刻を使わずに線で描いています');   // 【追加 0.814】
+    return { features, notes };
   },
   // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
   // 座標の順は座標系の名前で決める (EPSG:4326・6668 などは緯度・経度。名前の無いときは値の大きさで見る)
@@ -229,6 +247,7 @@ export const GeoMap = {
     // 【変更 0.575】平面直角座標は系が分かれば緯度経度に直す。0.574 までは描かずに理由を出していた
     const zones = new Set<number>();
     let need = false, tokyo = false, outside = 0, sawPlane = false, uneven = 0;
+    const unknownSrs = new Set<string>();   // 【追加 0.814】
     const srsOf = (el: Element | null): string => {
       for (let e = el; e; e = e.parentElement) { const s = e.getAttribute('srsName'); if (s) return s; }
       return '';
@@ -283,6 +302,9 @@ export const GeoMap = {
         }
         return res;
       }
+      // 【追加 0.814】座標系の名前があって、平面直角でも、知っている経緯度 (CRS84・EPSG の 4326・4979・4258・4612・6667・6668・6697、JGD2000・2011・2024 の名前) でもなければ描かない。
+      // 0.766 までは経緯度とみなし、EPSG:3857 (m) の (139, 35) を経度 139°・緯度 35° に置いた (0.701 のレビューの GML 未対応投影座標)
+      if (srs && !GEO_SRS.test(srs.normalize('NFKC'))) { unknownSrs.add(srs); return []; }
       // 緯度・経度の順か: 座標系の名前 (CRS84 は経度・緯度)、無ければ日本の範囲で見分ける
       const latFirst = /CRS84/i.test(srs) ? false
         : /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs) ? true
@@ -343,6 +365,7 @@ export const GeoMap = {
       features.push({ type: 'Feature', properties: props, geometry: geom(g) });
     }
     if (tokyo) notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません');
+    if (unknownSrs.size) notes.push('対応していない座標系 (' + [...unknownSrs].slice(0, 3).join('、') + (unknownSrs.size > 3 ? ' ほか' : '') + ') の図形は描いていません');   // 【追加 0.814】
     if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString() + ' 点は描いていません (系か X↔Y を確かめてください)');
     if (uneven) notes.push('座標の数が次元 (srsDimension) で割り切れない並び ' + uneven.toLocaleString() + ' 個があります (余りは描いていません)');   // 【追加 0.652】
     return { features, notes, plane: sawPlane ? { auto: zones.size === 1 ? [...zones][0] : null, need, outside } : undefined };

@@ -175,6 +175,8 @@ export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面
 export const SXF_RASTER_FILE_BYTES = 200 * MB;       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ
 export const SXF_RASTER_TOTAL_BYTES = 256 * MB;      // 【追加 0.576】1 つの図面で持つラスタの合計 (縮めた後の画素)
 export const POINT_MAP_POINTS = 300000;
+export const POINT_MAP_GRID_CELL = 1000;   // 【追加 0.814】点群を地図に載せるとき、正確に変換する格子の 1 マスの大きさ (m)
+export const POINT_MAP_GRID_MAX = 257;     // 【追加 0.814】その格子の 1 辺の点の数の上限
 export const GEOJSON_SNIFF_BYTES = 4 * MB;           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 
 // ---- PDF ----

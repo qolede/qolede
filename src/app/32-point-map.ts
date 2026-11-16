@@ -5,7 +5,7 @@
 //   ・インターネットに繋がっているときだけ背景の地図が出る (点は繋がっていなくても描ける)。ネットへ出るのは地図の画像の取得だけ。
 //   ・色は PointView の色の付け方 (RGB・高さ・強度・分類) に合わせる。図は textContent と属性で作る。
 // =================================================================================================
-import { POINT_MAP_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
+import { POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX, POINT_MAP_POINTS } from '../common/limits';   // 【変更 0.522】上限は台帳から
 import * as L from 'leaflet';
 import { TILES, ATTR, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
@@ -50,14 +50,17 @@ export class PointMap {
     }
     // 範囲の格子 (ファイルの全体の範囲) だけを正確に変換する
     const [x0, y0] = [ps.min[0], ps.min[1]], w = ps.max[0] - ps.min[0], h = ps.max[1] - ps.min[1];
-    const G = 17;
-    const gx = new Float64Array(G * G), gy = new Float64Array(G * G);
+    // 【変更 0.814】格子の点の数を、縦と横で別に、範囲の長さに合わせる (1 マスは 1 km まで、1 辺 17〜257 点)。0.766 までは 17×17 の
+    // 決まった格子で、南北 200 km・東西 2 km のような細長い範囲では補間で数 m ずれた (0.720 のレビューの点群地図補間精度)
+    const gN = (len: number) => Math.min(POINT_MAP_GRID_MAX, Math.max(17, Math.ceil(len / POINT_MAP_GRID_CELL) + 1));
+    const GX = gN(w), GY = gN(h);
+    const gx = new Float64Array(GX * GY), gy = new Float64Array(GX * GY);
     let lat0 = 90, lat1 = -90, lon0 = 180, lon1 = -180;
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-      const ex = x0 + w * i / (G - 1), ey = y0 + h * j / (G - 1);
+    for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+      const ex = x0 + w * i / (GX - 1), ey = y0 + h * j / (GY - 1);
       const [lat, lon] = swap ? Jpr.toLatLon(zone, ex, ey) : Jpr.toLatLon(zone, ey, ex);   // 引数は (X 北, Y 東)
       if (!isFinite(lat) || !isFinite(lon)) throw new Error('緯度経度に直せない座標です (系の選び方を確かめてください)');
-      gx[j * G + i] = mercX(lon); gy[j * G + i] = mercY(lat);
+      gx[j * GX + i] = mercX(lon); gy[j * GX + i] = mercY(lat);
       lat0 = Math.min(lat0, lat); lat1 = Math.max(lat1, lat); lon0 = Math.min(lon0, lon); lon1 = Math.max(lon1, lon);
     }
     if (lat0 < 20 || lat1 > 46 || lon0 < 122 || lon1 > 154) throw new Error('日本の外になります (第 ' + zone + ' 系では、この座標は地図に載りません。系か X↔Y を確かめてください)');
@@ -65,10 +68,10 @@ export class PointMap {
     for (let q = 0; q < m; q++) {
       const k = this.idx[q];
       const ex = ps.pos[k * 3] + ps.org[0], ey = ps.pos[k * 3 + 1] + ps.org[1];
-      const u = Math.min(G - 1.000001, Math.max(0, (ex - x0) / (w || 1) * (G - 1))), v = Math.min(G - 1.000001, Math.max(0, (ey - y0) / (h || 1) * (G - 1)));
-      const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = j * G + i;
-      this.mx[q] = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + G] * (1 - fu) * fv + gx[a + G + 1] * fu * fv;
-      this.my[q] = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + G] * (1 - fu) * fv + gy[a + G + 1] * fu * fv;
+      const u = Math.min(GX - 1.000001, Math.max(0, (ex - x0) / (w || 1) * (GX - 1))), v = Math.min(GY - 1.000001, Math.max(0, (ey - y0) / (h || 1) * (GY - 1)));
+      const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = j * GX + i;
+      this.mx[q] = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + GX] * (1 - fu) * fv + gx[a + GX + 1] * fu * fv;
+      this.my[q] = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + GX] * (1 - fu) * fv + gy[a + GX + 1] * fu * fv;
     }
     this.rgb = new Uint8Array(m * 3);
     this.recolor(mode);
