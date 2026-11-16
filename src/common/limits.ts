@@ -26,6 +26,7 @@ export const ODS_CELLS = 3000000;                    // 1 枚のシートで並�
 export const ODS_FRAMES = 1000;                      // 1 枚のシートで描く画像の枠の数
 // 【追加 0.684】OpenDocument の文書 (odt)
 export const ODT_BLOCKS = 200000;                    // 段落と表の行の数
+export const ODT_SPAN = 1024;                        // 【追加 0.784】表のセルの結合 (number-columns-spanned・number-rows-spanned) の数
 export const ODT_DEPTH = 64;                         // 入れ子 (リスト・表・文字の書式) をたどる深さ
 export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数

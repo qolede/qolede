@@ -15,7 +15,7 @@
 //   odf-kit (GitHubNewbie0/odf-kit、Apache-2.0) の読みの部分。
 // 長さの単位: 模型は twip (1/20 pt)。ODF の長さは odfLenPx で px (96 dpi) にしてから 15 倍する。
 // =================================================================================================
-import { ODT_BLOCKS, ODT_DEPTH } from '../common/limits';
+import { ODT_BLOCKS, ODT_DEPTH, ODT_SPAN } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml } from './00-prelude';
 import { attrsOf, ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
@@ -294,7 +294,13 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     if (!img) return okid(fr, 'object') || okid(fr, 'object-ole') ? { url: null, kind: 'unknown', w: w || 160, h: hh || 80 } : null;
     let m: OfficeMediaRef | null = null;
     const href = oa(img, 'href');
-    if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) m = await src.media.get(href.replace(/^\.\//, ''));
+    // 【変更 0.784】パッケージの中の参照は、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す (ODF 1.3 Part 2 の 3.7)。
+    // 0.762 までは ./ を 1 度だけ外した文字のまま探し、%20 などで書かれた画像を「不明な形式」にした (0.740 のレビューの ODT の画像の IRI)
+    if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+      const rel = href.replace(/^(?:\.\/)+/, '');
+      m = await src.media.get(rel);
+      if (!m) { let dec = rel; try { dec = decodeURIComponent(rel); } catch (e) { dec = rel; } if (dec !== rel) m = await src.media.get(dec); }
+    }
     else {
       const bin = okid(img, 'binary-data');
       if (bin && bin.textContent) {
@@ -395,6 +401,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   };
   // リストの番号 (リストのスタイルと深さごと)
   const counters = new Map<string, number[]>();
+  const listIds = new Map<string, number[]>();   // 【追加 0.784】xml:id → そのリストを終えたときの番号
   const pushPara = (para: DocPara) => {
     if (blocks.length > ODT_BLOCKS) return;
     blocks.push({ para, cpEnd: paraCount });
@@ -437,10 +444,24 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       pushPara(await paragraph(el, label, lv));
       return;
     }
+    // 【追加 0.784】番号付きの段落 (text:numbered-paragraph。番号のリストの別の書き方)。0.762 までは読まず、段落の本文ごと落とした
+    // (0.723 のレビューの ODT の番号付きの段落。ODF 1.3 の 5.3.6)
+    if (k === 'numbered-paragraph') {
+      const style = oa(el, 'style-name');
+      const level = Math.max(1, Math.min(10, num(oa(el, 'level'), 1)));
+      const sv = oa(el, 'start-value');
+      if (sv && style) { const c = counters.get(style) || []; c[level - 1] = num(sv, 1) - 1; counters.set(style, c); }
+      for (const c of okids(el)) await block(c, depth + 1, { style, level });
+      return;
+    }
     if (k === 'list') {
       const style = oa(el, 'style-name') || (list ? list.style : null);
       const level = list ? list.level + 1 : 1;
-      if (!list && oa(el, 'continue-numbering') !== 'true' && !oa(el, 'continue-list') && style) counters.delete(style);
+      // 【変更 0.784】text:continue-list は、その xml:id のリストの番号から続ける (ODF 1.3 の 19.785)。0.762 までは同じ書式の直前のリストから
+      // 続けたので、別のリストの番号を引き継いだ (0.720 のレビューの ODT の番号の継続元)
+      const cont = oa(el, 'continue-list');
+      if (!list && cont && style && listIds.has(cont)) counters.set(style, (listIds.get(cont) as number[]).slice());
+      if (!list && oa(el, 'continue-numbering') !== 'true' && !cont && style) counters.delete(style);
       for (const item of okids(el)) {
         const ik = ln(item);
         if (ik !== 'list-item' && ik !== 'list-header') continue;
@@ -454,6 +475,8 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           else await block(c, depth + 1, null);
         }
       }
+      const xid = oa(el, 'id');   // xml:id
+      if (!list && xid && style) listIds.set(xid, (counters.get(style) || []).slice());
       return;
     }
     if (k === 'table') { await table(el, depth); return; }
@@ -536,8 +559,10 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
             continue;
           }
           const cp = propsOf(st, 'table-cell', oa(ce, 'style-name'));
-          const cs = Math.max(1, num(oa(ce, 'number-columns-spanned'), 1));
-          const rs = Math.max(1, num(oa(ce, 'number-rows-spanned'), 1));
+          // 【変更 0.784】結合の数は ODT_SPAN (1,024) までにする。0.762 までは上限が無く、縦の結合の予約を巨大な数だけ積んで固まった
+          // (0.721 のレビューの N1。ODS の読み取りは結合の数を切っていた)
+          const cs = Math.max(1, Math.min(ODT_SPAN, num(oa(ce, 'number-columns-spanned'), 1)));
+          const rs = Math.max(1, Math.min(ODT_SPAN, num(oa(ce, 'number-rows-spanned'), 1)));
           if (rs > 1) for (let j = 0; j < cs; j++) nextV.push([col + j, { left: rs - 1, head: j === 0 }]);   // 次の行から
           const all4 = cp.cell['border'];
           const side = (s: string) => docBorder(cp.cell['border-' + s] ?? all4);
