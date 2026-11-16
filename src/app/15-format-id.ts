@@ -5,6 +5,7 @@
 import { ignored } from '../common/ignore';
 import { FORMAT_SNIFF_BYTES } from '../common/limits';
 import { fileOf } from './02-file-rec';
+import { PdfFacts } from './15-pdf-facts';   // 【追加 0.843】
 import type { FileRec } from './02-file-rec';
 
 export interface FormatResult {
@@ -124,6 +125,12 @@ export const FormatId = {
         both.set(u8, 0);
         both.set(tail, u8.length);
         s = FormatId.sniff(both, ext) || s;
+      }
+      // 【追加 0.843】PDF は PDF/A の申告を見る (申告があれば、その区分にする。適合は調べない)
+      if (s && /^pdf-/.test(s.key)) {
+        const pf = await PdfFacts.inspect(file);
+        const m = pf && /^PDF\/A-(\d)/.exec(pf.pdfa);
+        if (pf && m) s = { key: 'pdf-a' + m[1], label: (s.label || 'PDF') + ' (' + pf.pdfa + ' を申告)' };
       }
       const base = s ? s.key.replace(/^pdf-.*/, 'pdf') : '';
       const kind = s ? KINDS[base] : null;
