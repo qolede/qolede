@@ -803,7 +803,7 @@ export async function openFlatOds(text: string, urls: OfficeUrls) {
 export function looksFlatOdf(head: string) {
   return /<office:document[\s>]/.test(head) || /urn:oasis:names:tc:opendocument:xmlns:office/.test(head);
 }
-// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (マスター文書の odm・データベースの odb など) の案内だけ。【変更 0.854】グラフの odc、【変更 0.855】数式の odf も読む
+// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (データベースの odb など) の案内だけ。【変更 0.856】マスター文書の odm も読む。【変更 0.854】グラフの odc、【変更 0.855】数式の odf も読む
 export function odfUnsupported(kind: string) {
-  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg・グラフの odc・数式の odf は表示できます)。';
+  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg・グラフの odc・数式の odf・マスター文書の odm は表示できます)。';
 }

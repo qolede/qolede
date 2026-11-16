@@ -131,6 +131,41 @@ describe('odt を読む', () => {
   });
 });
 
+describe('マスター文書 (odm)', () => {
+  test('中身の控えのある節は本文を出し、リンクだけの節は名前を出す', async () => {
+    const body = '<office:body><office:text><text:p>総括</text:p>' +
+      '<text:section text:name="第1章"><text:section-source xlink:href="../%E7%AC%AC1%E7%AB%A0.odt" text:filter-name="writer8"/><text:p>第 1 章の本文</text:p></text:section>' +
+      '<text:section text:name="第2章"><text:section-source xlink:href="../第2章.odt"/></text:section>' +
+      '<text:section text:name="壊れ"><text:section-source xlink:href="%E3%81"/></text:section>' +
+      '</office:text></office:body>';
+    const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
+    const z = buildZip([{ name: 'mimetype', data: B('application/vnd.oasis.opendocument.text-master'), method: 0 }, { name: 'content.xml', data: B(content) }]);
+    const ab = z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer;
+    expect((await OfficeCore.sniff(ab) as any).odf).toBe('odm');
+    const doc: any = await OfficeCore.open(new File([ab], 'a.odm'), ab);
+    try {
+      expect([doc.kind, doc.format]).toEqual(['word', 'odm']);
+      expect(doc.stats.subDocs).toBe(3);
+      const host = document.createElement('div');
+      await doc.render(host);
+      expect(host.textContent).toContain('第 1 章の本文');
+      expect(host.textContent).toContain('[サブ文書: 第2章.odt (中身はこのファイルに無いため表示できません)]');
+      expect(host.textContent).toContain('[サブ文書: %E3%81');
+    } finally { doc.destroy(); }
+  });
+});
+
+describe('LibreOffice のマスター文書 (控えの無いリンク)', () => {
+  test('空の見出しだけの節は、リンクだけとみなして名前を出す', async () => {
+    const body = '<office:body><office:text><text:p>報告書</text:p><text:section text:name="S"><text:section-source xlink:href="../sub1.odt" text:filter-name="writer8"/>' +
+      '<text:h text:outline-level="1"/><text:h text:outline-level="2"/></text:section></office:text></office:body>';
+    const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
+    const m = await readOdt({ content: new DOMParser().parseFromString(content, 'application/xml'), styles: null, media: null, urls: [] });
+    const texts = m.blocks.filter(b => b.para).map(b => (b.para as any).items.map((it: any) => it.text || '').join(''));
+    expect(texts).toEqual(['報告書', '[サブ文書: sub1.odt (中身はこのファイルに無いため表示できません)]']);
+  });
+});
+
 describe('細工した表 (N1)', () => {
   test('結合と繰り返しが 999999999 でも、すぐに読み終えて丸める', async () => {
     const body = '<office:body><office:text><table:table><table:table-column table:number-columns-repeated="999999999"/>' +

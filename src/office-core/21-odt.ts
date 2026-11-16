@@ -18,7 +18,7 @@
 import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml } from './00-prelude';
-import { attrsOf, ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
+import { attrsOf, ln, oa, odesc, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
 import { embeddedImage } from './24-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DocProps } from './01-cfb';
@@ -217,6 +217,9 @@ export function odfNumber(n: number, fmt: string): string {
   }
 }
 
+/** URL の % の書き方を戻す (壊れた書き方ならそのまま) */
+const safeDecode = (s: string) => { try { return decodeURIComponent(s); } catch (e) { ignored('壊れた % の書き方はそのまま出す', e); return s; } };
+
 // ---- 用紙 ---------------------------------------------------------------------------------------
 function sectOf(st: OdtStyles, masterName: string | null): DocSect {
   const s: DocSect = { cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1440, mB: 1440, mL: 1440, mR: 1440, cols: 1, pitch: null };
@@ -261,7 +264,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   const sects: DocSect[] = [];
   const notes: string[] = [];
   const txbx: string[] = [];
-  let paraCount = 0, chars = 0, rows = 0, images = 0, tables = 0;
+  let paraCount = 0, chars = 0, rows = 0, images = 0, tables = 0, subDocs = 0;   // 【変更 0.856】subDocs: マスター文書のサブ文書の節
   let cellWork = 0;   // 【追加 0.760】表のセルの中で作った段落の延べ数 (繰り返しも数える。上限は ODT_BLOCKS)
   // 段落のスタイル → 文字の書式・段落の書式 (覚えておく)
   const paraCache = new Map<string, { R: DocChp; P: DocPap; master: string | null; list: string | null }>();
@@ -491,7 +494,22 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     if (k === 'section' || k === 'index-body' || k === 'table-of-content' || k === 'illustration-index' || k === 'table-index' ||
       k === 'object-index' || k === 'user-index' || k === 'alphabetical-index' || k === 'bibliography' || k === 'change-start' || k === 'deletion') {
       if (k === 'deletion') return;
-      for (const c of okids(el)) if (ln(c) !== 'index-title-template' && !/-source$/.test(ln(c))) await block(c, depth + 1, null);
+      // 【追加 0.856】マスター文書 (odm) のサブ文書へのリンク (text:section-source)。LibreOffice はふつう中身の控えも書くので、
+      // 控えがあればそれを出し、控えの無い (リンクだけの) 節は、どのファイルを読み込む節かを 1 行で出す
+      const srcEl = k === 'section' ? okid(el, 'section-source') : null;
+      const content = okids(el).filter(c => ln(c) !== 'index-title-template' && !/-source$/.test(ln(c)));
+      // LibreOffice はリンクを更新しないで保存すると、控えの代わりに空の見出し (text:h) だけを書く。文字・表・枠の無い節もリンクだけとみなす
+      const hasBody = content.some(c => (c.textContent || '').trim() !== '' || ln(c) === 'table' || odesc(c, 'frame').length > 0);
+      if (srcEl && !hasBody) {
+        const href = (oa(srcEl, 'href') || '').replace(/^\.\.\//, '');
+        const R = baseR();
+        R.color = '#666666';
+        pushPara({ P: { istd: 0 }, items: [{ text: '[サブ文書: ' + (safeDecode(href) || oa(el, 'name') || '名前なし') + ' (中身はこのファイルに無いため表示できません)]', R }] });
+        subDocs++;
+        return;
+      }
+      if (srcEl) subDocs++;
+      for (const c of content) await block(c, depth + 1, null);
       return;
     }
     if (k === 'index-title') { for (const c of okids(el)) await block(c, depth + 1, null); return; }
@@ -629,7 +647,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   }
   curSect.cpEnd = Infinity;
   sects.push(curSect);
-  return { blocks, sects, notes, txbx, data: null, mainLen: chars, stats: { chars, paragraphs: paraCount, rows, tables, images, notes: notes.length, sections: sects.length } };
+  return { blocks, sects, notes, txbx, data: null, mainLen: chars, stats: { chars, paragraphs: paraCount, rows, tables, images, notes: notes.length, sections: sects.length, subDocs } };
 }
 /** セルの罫線 ("0.5pt solid #000000") → DocBrc (w は 1/8 pt) */
 export function docBorder(s: string | undefined): DocBrc {
@@ -668,7 +686,7 @@ export async function openFlatOdt(text: string, urls: OfficeUrls): Promise<OdtDo
   const root = doc.documentElement;
   if (ln(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
   const kind = odfKindOfMime(oa(root, 'mimetype'));
-  if (kind && kind !== 'odt') throw new OfficeError(odfUnsupported(kind));
+  if (kind && kind !== 'odt' && kind !== 'odm') throw new OfficeError(odfUnsupported(kind));   // 【変更 0.856】マスター文書も
   const m = await readOdt({ content: doc, styles: doc, media: null, urls });
   return Object.assign(m, { info: readOdfMeta(doc) });
 }

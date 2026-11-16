@@ -72,7 +72,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。【追加 0.684】文書 (.odt・.ott)。odp はまだ読まない
       const odf = await odfKindOfZip(z);
       if (odf) {
-        if (odf === 'odt') return odtDoc('odt', await openOdtZip(z, urls), urls, destroy);
+        if (odf === 'odt' || odf === 'odm') return odtDoc(odf, await openOdtZip(z, urls), urls, destroy);   // 【変更 0.856】マスター文書 (odm) も同じ読み
         if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);
         if (odf === 'odf') {   // 【追加 0.855】数式
           const content = await z.xml('content.xml');
@@ -220,6 +220,7 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       // 【追加 0.684】.fodt (文書)。種類は根の office:mimetype (先頭の 8 KB の中にある)
       const head8 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
       if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
+      if (flatOdfKind(head8) === 'odm') return odtDoc('fodm', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);   // 【追加 0.856】
       const fk = flatOdfKind(head8);
       if (fk === 'odp' || fk === 'odg' || fk === 'odi') return odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls), destroy);   // 【追加 0.824】
       if (fk === 'odf') {   // 【追加 0.855】
