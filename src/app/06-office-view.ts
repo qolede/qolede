@@ -45,6 +45,7 @@ const OfficeView_ = {
   content: null as HTMLElement | null,
   sheet: null as any,   // 表示中のシート (OfficeCore の sheet() の結果)
   sheetIndex: 0,
+  goReq: 0,   // 【追加 0.781】goSheet の頼みごとの番号
   sheetTarget: -1,   // 【追加 0.463】切り替えている途中のシート (無ければ -1)。次・前はここから数える
   zoom: 1,
   seq: 0,
@@ -309,6 +310,9 @@ const OfficeView_ = {
     if (!doc || doc.kind !== 'sheet' || i < 0 || i >= doc.sheets.length || i === OfficeSheetSource.index()) return;
     const token = AppState.previewToken;
     const seq = OfficeView.seq;
+    // 【追加 0.781】切り替えの頼みごとの番号。同じシートへの古い頼みが終わっても、新しい頼みの目印 (sheetTarget) を消さない
+    // (0.680 のレビューの表計算のシートの切り替え 2)
+    const go = OfficeView.goReq = (OfficeView.goReq || 0) + 1;
     OfficeView.sheetTarget = i;
     PageBar.update();
     try {
@@ -317,7 +321,7 @@ const OfficeView_ = {
       console.error(e);
       showToast('シートを表示できませんでした: ' + e.message, 'error');
     }
-    if (OfficeView.sheetTarget === i) OfficeView.sheetTarget = -1;
+    if (OfficeView.sheetTarget === i && go === OfficeView.goReq) OfficeView.sheetTarget = -1;
     PageBar.update();
   },
   setZoom(z: number) {

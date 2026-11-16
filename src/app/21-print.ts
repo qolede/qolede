@@ -799,6 +799,16 @@ const PrintUI_ = {
     else target = OfficeView.el;
     if (!target) return false;
     if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUI.undo.push(() => target.classList.remove('pr-plain')); }
+    // 【追加 0.781】表計算の行は見えるところから順に作るので、まだ作っていない行があれば、紙の先頭に何行が欠けているかを書く。
+    // 0.760 までは、ブラウザーのメニューから直接印刷すると知らせずに途中までを印刷した (0.701 のレビューの直接印刷の表計算の未読の行)
+    const sv = cur.kind === 'office' ? (OfficeView.sheet as unknown as { next?: number; vr?: unknown[] } | null) : null;
+    if (sv && Array.isArray(sv.vr) && typeof sv.next === 'number' && sv.next < sv.vr.length) {
+      const note = document.createElement('div');
+      note.className = 'pr-note';
+      note.textContent = '※ この表は ' + sv.vr.length.toLocaleString() + ' 行のうち、読み込んだ ' + sv.next.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
+      target.insertBefore(note, target.firstChild);
+      PrintUI.undo.push(() => note.remove());
+    }
     // 内蔵 Office の拡大縮小は外しておく (紙の上は実寸)
     if (cur.kind === 'office' && OfficeView.content && OfficeView.content.style.zoom) {
       const c = OfficeView.content, z = c.style.zoom;
@@ -1098,8 +1108,21 @@ const PrintUI_ = {
       const want = units.map((u, k) => isShort[k] ? 0 : Math.min(u, LONG_MAX));
       const wantSum = want.reduce((t, v) => t + v, 0);
       const rest = availMm - padMm - units.reduce((t, u, k) => t + (isShort[k] ? u * UNIT : 0), 0);
-      widths = units.map((u, k) => isShort[k] ? u * UNIT + PAD
-        : (wantSum ? Math.max(LONG_MIN * UNIT, rest * want[k] / wantSum) : LONG_MIN * UNIT) + PAD);
+      // 【変更 0.781】最低の幅に満たない長い列は最低の幅に決め、その分を残りの長い列から引いてから分け直す (合計が本文の幅を超えない)。
+      // 0.760 までは最低の幅へ広げた分を差し引かず、A4 縦で表が本文の幅を 8.59 mm はみ出した (0.680 のレビューの管理項目一覧の印刷の幅)。
+      // 最低の幅に届かない列が無ければ、今までと同じ分け方
+      const fixed = new Set<number>();
+      let share: number[] = [];
+      for (let guard = 0; guard <= units.length; guard++) {
+        const free = want.map((w, k) => (!isShort[k] && !fixed.has(k) ? w : 0));
+        const freeSum = free.reduce((t, v) => t + v, 0);
+        const budget = rest - fixed.size * LONG_MIN * UNIT;
+        share = units.map((u, k) => isShort[k] ? 0 : fixed.has(k) ? LONG_MIN * UNIT : (freeSum ? budget * free[k] / freeSum : LONG_MIN * UNIT));
+        const low = share.findIndex((v, k) => !isShort[k] && !fixed.has(k) && v < LONG_MIN * UNIT);
+        if (low < 0) break;
+        fixed.add(low);
+      }
+      widths = units.map((u, k) => isShort[k] ? u * UNIT + PAD : (wantSum ? share[k] : LONG_MIN * UNIT) + PAD);
     } else {
       sc = (availMm - padMm) / (baseU * UNIT);
       if (sc < 0.6) { sc = 0.6; tight = true; }

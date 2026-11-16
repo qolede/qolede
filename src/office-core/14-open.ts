@@ -339,7 +339,8 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
       let s = NUM.test(v) ? 1 : 0;
       if (/[\r\n]/.test(v)) {
         v = v.replace(/\r\n?/g, '\n');
-        lines = Math.max(lines, Math.min(10, v.split('\n').length));
+        // 【変更 0.781】行の高さは 200 行ぶんまで取る。0.760 までは 10 行で止め、30 行の欄の後ろが隠れた (0.680 のレビューの CSV の複数行のセル)
+        lines = Math.max(lines, Math.min(200, v.split('\n').length));
         s = 2;
       }
       cells.set(ci + 1, { v, t: 's', s, rich: null });

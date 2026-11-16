@@ -441,7 +441,8 @@ export class SheetView {
     div.style.alignItems = va === 'top' ? 'flex-start' : (va === 'center' ? 'center' : (va === 'bottom' ? 'flex-end' : 'stretch'));
     div.style.justifyContent = ha === 'center' ? 'center' : (ha === 'right' ? 'flex-end' : 'flex-start');
     const span = h('span', wrap ? 'w' : null);
-    const link = sh.links.get(r + ',' + c);
+    // 【変更 0.781】セルごとのリンクが無ければ、広い範囲のリンク (linkRanges) から引く
+    const link = sh.links.get(r + ',' + c) ?? (sh.linkRanges ? sh.linkRanges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2)?.url : undefined);
     const holder = link ? (() => { const a = h('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
     if (cell.rich && cell.t === 's' && txt === String(cell.v)) {
       for (const run of cell.rich) {

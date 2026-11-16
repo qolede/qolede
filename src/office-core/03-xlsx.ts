@@ -43,6 +43,8 @@ export interface XlSheet {
   rows: Map<number, XlRow>; cols: XlCol[]; merges: XlRange[]; links: Map<string, string>; drawings: XlDrawing[];
   freeze: { rows: number; cols: number } | null; showGrid: boolean; showZeros: boolean;
   defRowHt: number | null; defColW: number | null; baseColW: number; zeroHeight: boolean;
+  /** 【追加 0.781】広い範囲のリンク (セルごとに並べない。表が描くときに範囲で引く) */
+  linkRanges?: { r1: number; c1: number; r2: number; c2: number; url: string }[];
 }
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; }
 export interface XlWorkbook {
@@ -325,9 +327,10 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     const inSheet = (r: number, c: number) => Number.isInteger(r) && Number.isInteger(c) && r >= 1 && c >= 1 && r <= SHEET_ROWS && c <= SHEET_COLS;
     if (!inSheet(g.r1, g.c1)) continue;
     const r2 = Math.min(g.r2, SHEET_ROWS), c2 = Math.min(g.c2, SHEET_COLS);
-    for (let dr = 0; dr <= 1000 && g.r1 + dr <= r2; dr++) {
-      for (let dc = 0; dc <= 100 && g.c1 + dc <= c2; dc++) sh.links.set((g.r1 + dr) + ',' + (g.c1 + dc), url);
-    }
+    // 【変更 0.781】小さい範囲はセルごとに並べ、広い範囲は範囲のまま持つ。0.760 までは 1,001 行・101 列で打ち切り、その先のセルのリンクが消えた
+    // (0.701 のレビューの XLSX の広いリンクの範囲)
+    if ((r2 - g.r1 + 1) * (c2 - g.c1 + 1) > 1024) { (sh.linkRanges || (sh.linkRanges = [])).push({ r1: g.r1, c1: g.c1, r2, c2, url }); sh.links.set(g.r1 + ',' + g.c1, url); continue; }
+    for (let rr2 = g.r1; rr2 <= r2; rr2++) for (let cc2 = g.c1; cc2 <= c2; cc2++) sh.links.set(rr2 + ',' + cc2, url);
   }
   const dr = kid(ws, 'drawing');
   if (dr) {
