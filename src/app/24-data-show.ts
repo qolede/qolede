@@ -30,6 +30,23 @@ function makeBar(p: Parsed) {
   const cnt = document.createElement('span');
   cnt.className = 'dt-count';
   cnt.setAttribute('role', 'status');
+  // 【追加 0.862】探す所を選ぶ (名前と値・名前・値)。ツリーの検索の形式のボタンと同じ型 (押した状態は太字と下線も)
+  const targets = document.createElement('span');
+  targets.className = 'dt-targets';
+  targets.setAttribute('role', 'group');
+  targets.setAttribute('aria-label', '探す所');
+  for (const [v, label, title] of [['both', '名前と値', '名前と値の両方を探す'], ['key', '名前', '名前 (キー・要素名) だけを探す'], ['value', '値', '値だけを探す']] as const) {
+    const b = btn(label, title, () => {
+      St.target = v;
+      targets.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
+      if (find.value.trim()) DataSearch.search(find.value);
+    });
+    const on = St.target === v;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+    targets.appendChild(b);
+  }
+  targets.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });
   const path = document.createElement('span');
   path.className = 'dt-path';
   path.title = '選んだ行の道筋';
@@ -37,8 +54,9 @@ function makeBar(p: Parsed) {
     btn('すべて開く', 'すべての枝を開く', () => DataOpen.openAll()),
     btn('すべて閉じる', 'すべての枝を閉じる', () => DataOpen.closeAll()),
     find,
-    btn('▲', '前の当たり (Shift+Enter)', () => DataSearch.step(-1)),
-    btn('▼', '次の当たり (Enter)', () => DataSearch.step(1)),
+    targets,
+    btn('◀ 前へ', '前の当たり (Shift+Enter)', () => DataSearch.step(-1)),   // 【変更 0.862】ツリーの検索の帯と同じ文言 (0.861 までは ▲ ▼)
+    btn('次へ ▶', '次の当たり (Enter)', () => DataSearch.step(1)),
     cnt, path,
     btn('道筋をコピー', '選んだ行の道筋をコピー', () => DataShow.copy('path')),
     btn('値をコピー', '選んだ行の値をコピー', () => DataShow.copy('value')));
