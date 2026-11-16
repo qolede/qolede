@@ -44,6 +44,11 @@ const TreeView_ = {
   // 【追加 0.838】名前が一致したフォルダ・分類の中を全部出す (既定は切。切のときは今までどおり)
   deepMatch: false,
   _renderedRange: [-1, -1],
+  // 【追加 0.853】行番号 (nodes の添字) → visible の何番目か (見えなければ -1)。0.852 までは visible.indexOf で毎回先頭から探していた
+  _visPos: new Int32Array(0),
+  _raf: 0,              // 【追加 0.853】予約した描き直し (requestAnimationFrame の番号)
+  _wantScroll: false,   // 【追加 0.853】描き直しのときに、選んだ行が見える所までスクロールする
+  _needFull: false,     // 【追加 0.853】描き直しのときに、行を作り直す (開いた枝が増えた)
 
   // ツリーを組み直す。成果品を読み込んだときに 1 回だけ呼ぶ。
   //
@@ -105,6 +110,11 @@ const TreeView_ = {
 
   // 可視ノード一覧を作り直す (折りたたみ・検索の結果を反映)
   rebuild(keepScroll?: boolean) {
+    TreeView._computeVisible();
+    TreeView.renderWindow(true);
+  },
+  // 【追加 0.853】rebuild から分けた: 可視ノード一覧と位置の表だけを作り直す (DOM は描かない。レイアウトも読まない)
+  _computeVisible() {
     const nodes = TreeView.nodes;
     const vis = [];
     for (let i = 0; i < nodes.length; i++) {
@@ -122,9 +132,18 @@ const TreeView_ = {
       }
     }
     TreeView.visible = vis;
+    const pos = new Int32Array(nodes.length).fill(-1);
+    for (let k = 0; k < vis.length; k++) pos[vis[k]] = k;
+    TreeView._visPos = pos;
     if (TreeView.canvasEl) TreeView.canvasEl.style.height = (vis.length * TreeView.rowH) + 'px';
     TreeView._renderedRange = [-1, -1];
-    TreeView.renderWindow(true);
+  },
+  /** 【追加 0.853】id の行が visible の何番目か (見えなければ -1) */
+  visIndexOf(id: string | null | undefined) {
+    const i = id == null ? undefined : TreeView.idIndex.get(id);
+    if (i === undefined) return -1;
+    const p = TreeView._visPos[i];
+    return p === undefined ? -1 : p;
   },
 
   _onScroll() { TreeView.renderWindow(false); },
@@ -133,14 +152,14 @@ const TreeView_ = {
   _onMouseDown(ev: MouseEvent) { if (ev.detail > 1) ev.preventDefault(); },
 
   // スクロール位置から見える範囲だけを DOM 化する
-  renderWindow(force?: boolean) {
+  renderWindow(force?: boolean): boolean {
     const el = TreeView.rootEl, vis = TreeView.visible;
-    if (!el) return;
+    if (!el) return false;
     const h = el.clientHeight || 400;
     const BUF = 8;
     let start = Math.max(0, Math.floor(el.scrollTop / TreeView.rowH) - BUF);
     let end = Math.min(vis.length, Math.ceil((el.scrollTop + h) / TreeView.rowH) + BUF);
-    if (!force && start === TreeView._renderedRange[0] && end === TreeView._renderedRange[1]) return;
+    if (!force && start === TreeView._renderedRange[0] && end === TreeView._renderedRange[1]) return false;
     TreeView._renderedRange = [start, end];
     const nodes = TreeView.nodes;
     let html = '';
@@ -165,6 +184,7 @@ const TreeView_ = {
     }
     if (TreeView.canvasEl) TreeView.canvasEl.innerHTML = html;
     TreeView.markGuide();
+    return true;   // 【追加 0.853】行を作り直した (選択の印と縦の線は付け終わっている)
   },
   // 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。線そのものは行の中の .tree-guide (0.411 から。0.390 は .tree-row::before)。
   // 選んだ行の入っている枝 (開いたフォルダを選んだときは、その中) の線だけを少し濃くする (.g-on と --g)。
@@ -184,13 +204,17 @@ const TreeView_ = {
         while (hi < nodes.length && nodes[hi].depth > g) hi++;
       }
     }
-    cv.querySelectorAll('.tree-row').forEach(el => {
-      const r = el as HTMLElement;
+    // 【変更 0.853】変わった行だけ付け替える (行に今の値を覚えておく)。0.852 までは querySelectorAll で全行の class と --g を書き直していた
+    const rows = cv.children;
+    for (let k = 0; k < rows.length; k++) {
+      const r = rows[k] as HTMLElement & { __g?: number };
       const i = vis[Number(r.dataset.vi)];
-      const on = g >= 0 && i >= lo && i < hi;
-      r.classList.toggle('g-on', on);
-      if (on) r.style.setProperty('--g', String(g)); else r.style.removeProperty('--g');
-    });
+      const want = g >= 0 && i >= lo && i < hi ? g : -1;
+      if ((r.__g ?? -1) === want) continue;
+      r.__g = want;
+      r.classList.toggle('g-on', want >= 0);
+      if (want >= 0) r.style.setProperty('--g', String(want)); else r.style.removeProperty('--g');
+    }
   },
 
   // 【追加 0.104】🏷 = XML の分類情報から作った階層(実在するフォルダではない)
@@ -218,7 +242,12 @@ const TreeView_ = {
   },
 
   expandTo(id: string) {
-    let i = TreeView.idIndex.get(id);
+    if (TreeView._openAncestors(id)) TreeView.rebuild();
+    return TreeView.idIndex.has(id);
+  },
+  // 【追加 0.853】expandTo から分けた: 祖先を開くだけ (開いたら true)。描き直しは呼び出し側が決める
+  _openAncestors(id: string) {
+    const i = TreeView.idIndex.get(id);
     if (i === undefined) return false;
     let changed = false;
     let p = TreeView.nodes[i].parent;
@@ -226,30 +255,46 @@ const TreeView_ = {
       if (TreeView.nodes[p].collapsed) { TreeView.nodes[p].collapsed = false; changed = true; }
       p = TreeView.nodes[p].parent;
     }
-    if (changed) TreeView.rebuild();
-    return true;
+    return changed;
   },
 
+  // 【変更 0.853】選択は selectedId (と祖先を開くこと) だけをすぐ済ませ、スクロール・選択の印・縦の線の付け替えは
+  // requestAnimationFrame で 1 フレームに 1 回にまとめる (_flushSelection)。画面の待ち時間の改善_0852 の計測では、select の時間の
+  // ほとんどが、showPreview が DOM を変えた直後に clientHeight・scrollTop を読むことによる強制レイアウトだった
+  // (読み込み直後の 1 回で 0.67 秒、フォルダを選ぶと最大 52 ms)。showPreview は 1 回で select を 2 回呼ぶので、描き直しも 1 回にまとまる。
+  // selectedId はすぐ入れるので、0.139 の「↑ の連打で取りこぼす」の修正 (キー操作の起点は selectedId) はそのまま効く。
   select(id: string, scroll?: boolean) {
     TreeView.selectedId = id;
-    TreeView.expandTo(id);
-    const vi = TreeView.visible.indexOf(TreeView.idIndex.get(id) ?? -1);
+    if (TreeView._openAncestors(id)) { TreeView._computeVisible(); TreeView._needFull = true; }
+    if (scroll !== false) TreeView._wantScroll = true;
+    // 【v0.94】以前は選択が変わるたびに renderWindow(true) を呼び、表示中の行を innerHTML ごと作り直していた。すると 1 回目の
+    // クリックで対象の DOM が消え、dblclick が一度も発火しなかった。選択が変わっただけなら行を作り直さず、class の付け替えだけで済ませる
+    // (_flushSelection)。
+    TreeView._scheduleFlush();
+  },
+  _scheduleFlush() {
+    if (TreeView._raf) return;
+    if (typeof requestAnimationFrame !== 'function') { TreeView._flushSelection(); return; }
+    TreeView._raf = requestAnimationFrame(() => { TreeView._raf = 0; TreeView._flushSelection(); });
+  },
+  // 【追加 0.853】select の続き (1 フレームに 1 回)。見えない行を選んだら見える所までスクロールし、見える行を描き直して印を付ける
+  _flushSelection() {
     const el = TreeView.rootEl;
-    if (scroll !== false && vi >= 0 && el) {
-      const top = vi * TreeView.rowH;
-      const h = el.clientHeight;
-      if (top < el.scrollTop) el.scrollTop = top;
-      else if (top + TreeView.rowH > el.scrollTop + h) el.scrollTop = top + TreeView.rowH - h;
+    if (!el) return;
+    if (TreeView._wantScroll) {
+      TreeView._wantScroll = false;
+      const vi = TreeView.visIndexOf(TreeView.selectedId);
+      if (vi >= 0) {
+        const top = vi * TreeView.rowH;
+        const h = el.clientHeight;
+        if (top < el.scrollTop) el.scrollTop = top;
+        else if (top + TreeView.rowH > el.scrollTop + h) el.scrollTop = top + TreeView.rowH - h;
+      }
     }
-    // 【v0.94】以前はここで renderWindow(true) を呼び、選択が変わるたびに
-    // 表示中の行を innerHTML ごと作り直していた。すると 1 回目のクリックで
-    // クリック対象の DOM が消えてしまい、ブラウザが 2 回続いたクリックを
-    // 同じ要素上のものとして扱えず、dblclick イベントが一度も発火しなかった
-    // (実測 0 件)。そのためエクスプローラー標準の「フォルダをダブル
-    // クリックして開閉」が効かなかった。
-    // 選択が変わっただけなら、行を作り直さず class の付け替えだけで済ませる。
-    TreeView.renderWindow(false);
-    TreeView._paintSelection();
+    const full = TreeView._needFull;
+    TreeView._needFull = false;
+    // 行を作り直したときは、選択の印と縦の線は付け終わっている (markGuide は 1 回だけ)
+    if (!TreeView.renderWindow(full)) TreeView._paintSelection();
   },
 
   // 表示中の行の .selected を付け替えるだけ (DOM は作り直さない)
@@ -257,7 +302,8 @@ const TreeView_ = {
     if (!TreeView.canvasEl) return;
     const rows = TreeView.canvasEl.children;
     for (let i = 0; i < rows.length; i++) {
-      rows[i].classList.toggle('selected', (rows[i] as HTMLElement).dataset.id === TreeView.selectedId);
+      const on = (rows[i] as HTMLElement).dataset.id === TreeView.selectedId;
+      if (rows[i].classList.contains('selected') !== on) rows[i].classList.toggle('selected', on);   // 【変更 0.853】変わる行だけ
     }
     TreeView.markGuide();   // 【追加 0.390】
   },
@@ -334,7 +380,7 @@ const TreeView_ = {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const vis = TreeView.visible;
     if (!vis.length) return;
-    let vi = TreeView.selectedId ? vis.indexOf(TreeView.idIndex.get(TreeView.selectedId) ?? -1) : -1;
+    let vi = TreeView.visIndexOf(TreeView.selectedId);   // 【変更 0.853】0.852 までは vis.indexOf
     if (vi < 0) vi = 0;
     const cur = TreeView.nodes[vis[vi]];
     let handled = true;
@@ -464,8 +510,11 @@ const TreeView_ = {
     TreeView.rebuild();
     const sid = TreeView.selectedId;
     const selected = sid ? TreeView.idIndex.get(sid) : undefined;
-    if (scroll === 'selected' && sid && selected !== undefined && TreeView.visible.includes(selected)) TreeView.select(sid, true);
-    else if (scroll !== 'keep') { if (TreeView.rootEl) TreeView.rootEl.scrollTop = 0; TreeView.renderWindow(true); }   // 【変更 0.768】'keep' は位置を呼び出し側が決める (TreeMode.reorder)
+    if (scroll === 'selected' && sid && selected !== undefined && TreeView._visPos[selected] >= 0) TreeView.select(sid, true);   // 【変更 0.853】0.852 までは visible.includes
+    else {
+      TreeView._wantScroll = false;   // 【追加 0.853】位置はここで決める。予約してあった「選んだ行まで」のスクロールで上書きしない
+      if (scroll !== 'keep') { if (TreeView.rootEl) TreeView.rootEl.scrollTop = 0; TreeView.renderWindow(true); }
+    }   // 【変更 0.768】'keep' は位置を呼び出し側が決める (TreeMode.reorder)
     updateNavState();  // 0.230: 絞り込み後の送り範囲と件数を更新
     return hits;
   }
