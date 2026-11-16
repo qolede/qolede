@@ -17,6 +17,7 @@ import { ignored } from '../common/ignore';
 import { OfficeError, fontStack, h, hex6, imagePlaceholder, makeMedia, mediaFromBytes, num, parseXml, svgEl } from './00-prelude';
 import { ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
 import { addProps, applyText, baseR, collect, listLevel, newProps, odfNumber, papOf } from './21-odt';
+import { chartImage, embeddedChart } from './23-chart';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DocProps } from './01-cfb';
 import type { DocChp } from './17-word-model';
@@ -40,7 +41,7 @@ interface OdpSlide { name: string; bg: Fill; shapes: OdpShape[]; }
 export interface OdpModel { w: number; h: number; slides: OdpSlide[]; stats: Record<string, number>; info: DocProps; }
 
 // ---- 読む ---------------------------------------------------------------------------------------
-interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; }
+interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
 const px = (s: string | null | undefined) => odfLenPx(s) || 0;
 export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
@@ -263,6 +264,8 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
           for (const r of okids(tbl, 'table-row').slice(0, 200)) rows.push(okids(r).filter(c => ln(c) === 'table-cell').slice(0, 50).map(c => readParas(c, gp, null)));
           return { ...base, kind: 'table', rows };
         }
+        // 【追加 0.854】埋め込みのグラフは SVG の絵にする
+        if (obj) { const c = await embeddedChart(obj, src.z || null); if (c) { images++; return { ...base, kind: 'image', img: chartImage(c, pl.w, pl.h, src.urls) }; } }
         if (img && !obj) { images++; return { ...base, kind: 'image', img: await media(img) }; }
         return { ...base, kind: 'object', img: null };
       }
@@ -493,7 +496,7 @@ export async function openOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpMod
   const optional = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odp の ' + n + ' は無くてもスライドを出せる', e); return null; });
   const styles = await optional('styles.xml');
   const meta = await optional('meta.xml');
-  const m = await readOdp({ content, styles, media: makeMedia(z, urls), urls });
+  const m = await readOdp({ content, styles, media: makeMedia(z, urls), urls, z });
   return Object.assign(m, { info: readOdfMeta(meta) });
 }
 export async function openFlatOdp(text: string, urls: OfficeUrls): Promise<OdpModel> {

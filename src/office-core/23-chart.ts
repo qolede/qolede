@@ -1,0 +1,408 @@
+// =================================================================================================
+// 【追加 0.854】OpenDocument のグラフ (office:chart) を読んで、SVG の絵にする
+//
+// グラフは単独のファイル (.odc・.otc・.fodc) と、ods・odt・odp の中に埋め込まれた部品 (Object N/content.xml) の 2 通りで
+// 来る。どちらもここで同じ模型 (OdfChart) にして、SVG の文字列を作る。埋め込みは SVG を画像 (Blob URL) にして、各形式の
+// 今の画像の置き方 (シートの図・文書の図・スライドの図) にそのまま乗せる。同梱のライブラリは増やさない。
+// 値は、グラフの部品が持つ「控えの表」(table:table table:name="local-table") から読む (LibreOffice は埋め込みのグラフにも
+// 元の表の値の控えを書く。元のシートの範囲を見に行かないので、ods の数式を再計算しないのと同じく、保存された値を描く)。
+// 描くもの: 棒 (縦・横、並べる・積み上げ・100% 積み上げ)、折れ線 (点の印)、面、円 (ドーナツも)、散布図 (点と線)、
+//   題名・副題・凡例・軸の題名・目盛りと補助線・項目名、系列の色 (書いてあればその色、無ければ LibreOffice の既定の色)。
+// 描かないもの: 3D の見た目 (平らに描く)、株価・バブル・レーダー・ネット (棒か折れ線で近く描く)、近似曲線、誤差範囲、
+//   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
+// =================================================================================================
+import { CHART_ROWS, CHART_VALUES, ODT_DEPTH } from '../common/limits';
+import { ignored } from '../common/ignore';
+import { h as h_, hex6, mediaFromBytes, num } from './00-prelude';
+import type { DocProps } from './01-cfb';
+import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
+import { ln, oa, odfLenPx, okid, okids, opath } from './18-odf-xml';
+
+export interface ChartSeries {
+  name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
+  marks?: boolean; line?: boolean;   // 【追加 0.854】系列ごとの点の印・線の有無 (LibreOffice は系列の書式の chart:symbol-type・draw:stroke に書く)。無ければグラフ全体の設定
+}
+export interface OdfChart {
+  kind: string;                 // bar・line・area・circle・ring・scatter (chart: を外したもの)
+  horizontal: boolean; stacked: boolean; percent: boolean; lines: boolean; symbols: boolean;
+  title: string; subtitle: string; xTitle: string; yTitle: string;
+  legend: string | null;        // start・end・top・bottom ・ null (出さない)
+  categories: string[]; series: ChartSeries[];
+  w: number; h: number;         // 元の大きさ (px)。無ければ 0
+}
+// LibreOffice の既定の系列の色
+const PALETTE = ['#004586', '#FF420E', '#FFD320', '#579D1C', '#7E0021', '#83CAFF', '#314004', '#AECF00', '#4B1F6F', '#FF950E', '#C5000B', '#0084D1'];
+
+// ---- 控えの表 -----------------------------------------------------------------------------------
+type Grid = (string | number | null)[][];
+// 【変更 0.854】LibreOffice は系列の範囲を元のシートの番地 (グラフ.F2:グラフ.F6) で書き、控えの表のセルに元の範囲を svg:desc で添える。
+// 控えの表は A 列から詰めて並ぶので、元の番地のままでは位置が合わない (シートの A1 から始まる表のグラフだけ合っていた)。
+// desc を「元の範囲 → 控えの表の位置」の対応にして引く
+interface GridInfo { g: Grid; desc: Map<string, { r: number; c: number }>; }
+const normRange = (s: string) => s.replace(/\$/g, '').replace(/'/g, '').trim();
+function readGrid(t: Element | null): GridInfo {
+  const g: Grid = [];
+  const desc = new Map<string, { r: number; c: number }>();
+  if (!t) return { g, desc };
+  const rows = (p: Element, depth: number) => {
+    if (depth > ODT_DEPTH) return;
+    for (const e of okids(p)) {
+      const k = ln(e);
+      if (k === 'table-header-rows' || k === 'table-rows' || k === 'table-row-group') { rows(e, depth + 1); continue; }
+      if (k !== 'table-row') continue;
+      const rep = Math.max(1, Math.min(1000, num(oa(e, 'number-rows-repeated'), 1)));
+      const row: (string | number | null)[] = [];
+      for (const c of okids(e)) {
+        if (ln(c) !== 'table-cell' && ln(c) !== 'covered-table-cell') continue;
+        const cr = Math.max(1, Math.min(1000, num(oa(c, 'number-columns-repeated'), 1)));
+        const vt = oa(c, 'value-type');
+        let v: string | number | null = null;
+        if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = num(oa(c, 'value'), null);
+        else { const p = okids(c, 'p').map(x => x.textContent || '').join('\n'); v = p || null; }
+        const d = okid(okid(c, 'g'), 'desc');
+        if (d && d.textContent && !desc.has(normRange(d.textContent))) desc.set(normRange(d.textContent), { r: g.length, c: row.length });
+        for (let i = 0; i < cr && row.length < 1000; i++) row.push(v);
+      }
+      for (let i = 0; i < rep && g.length < CHART_ROWS; i++) g.push(row);
+    }
+  };
+  rows(t, 0);
+  return { g, desc };
+}
+/** "local-table.$B$2:.$B$5" ・ "'表 1'.B2:B5" → 控えの表の中の矩形 (0 始まり)。読めなければ null */
+export function chartRange(s: string | null | undefined): { r1: number; c1: number; r2: number; c2: number } | null {
+  if (!s) return null;
+  // 複数の範囲は空白で区切られる。最初だけを使う (シートの名前の引用符の中の空白では切らない)
+  const first = (/^(?:'[^']*'|[^\s'])+/.exec(s.trim()) || [''])[0];
+  const cell = (x: string) => {
+    const m = /\$?([A-Za-z]{1,3})\$?(\d{1,7})$/.exec(x.replace(/^.*\./, ''));
+    if (!m) return null;
+    let c = 0;
+    for (const ch of m[1].toUpperCase()) c = c * 26 + ch.charCodeAt(0) - 64;
+    return { r: +m[2] - 1, c: c - 1 };
+  };
+  const [a, b] = first.split(':');
+  const p = cell(a), q = b ? cell(b) : p;
+  if (!p || !q) return null;
+  return { r1: Math.min(p.r, q.r), c1: Math.min(p.c, q.c), r2: Math.max(p.r, q.r), c2: Math.max(p.c, q.c) };
+}
+/** 範囲の値を控えの表から読む。元のシートの番地は desc の対応で、local-table の番地はそのままの位置で引く。引けなければ null */
+function cellsOf(gi: GridInfo, s: string | null | undefined): (string | number | null)[] | null {
+  const r = chartRange(s);
+  if (!r || !s) return null;
+  const first = (/^(?:'[^']*'|[^\s'])+/.exec(s.trim()) || [''])[0];
+  const hit = gi.desc.get(normRange(first));
+  let r0 = r.r1, c0 = r.c1;
+  if (hit) { r0 = hit.r; c0 = hit.c; }
+  else if (/\./.test(first) && !/^(\.|local-table\.)/i.test(normRange(first))) return null;   // 控えの表に対応の無い、元のシートの番地
+  const out: (string | number | null)[] = [];
+  for (let i = 0; i <= r.r2 - r.r1 && r0 + i < gi.g.length && out.length < CHART_VALUES; i++)
+    for (let j = 0; j <= r.c2 - r.c1 && out.length < CHART_VALUES; j++) { const row = gi.g[r0 + i]; out.push(row ? (row[c0 + j] ?? null) : null); }
+  return out;
+}
+const asNum = (v: string | number | null) => typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v)) ? Number(v) : null);
+const textOf = (el: Element | null) => el ? okids(el, 'p').map(p => (p.textContent || '').trim()).join(' ') : '';
+
+// ---- 読む ---------------------------------------------------------------------------------------
+/** office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
+export function readOdfChart(content: Document | Element, styles: Document | Element | null): OdfChart | null {
+  const croot = 'documentElement' in content ? content.documentElement : content;
+  const sroot = styles ? ('documentElement' in styles ? styles.documentElement : styles) : null;
+  const ch = opath(croot, 'body', 'chart', 'chart') || (ln(croot) === 'chart' ? croot : null);
+  if (!ch) return null;
+  // 書式 (自動のスタイル) の名前 → 性質
+  const props = new Map<string, Record<string, string>>();
+  for (const root of [sroot, croot]) {
+    for (const sec of okids(root)) {
+      if (ln(sec) !== 'automatic-styles' && ln(sec) !== 'styles') continue;
+      for (const s of okids(sec, 'style')) {
+        const name = oa(s, 'name');
+        if (!name) continue;
+        const rec: Record<string, string> = {};
+        for (const p of okids(s)) for (let i = 0; i < p.attributes.length; i++) { let n = p.attributes[i].localName || p.attributes[i].name; const k = n.indexOf(':'); if (k >= 0) n = n.slice(k + 1); rec[n] = p.attributes[i].value; }
+        props.set(name, rec);
+      }
+    }
+  }
+  const st = (el: Element | null) => props.get(oa(el, 'style-name') || '') || {};
+  const kind = (oa(ch, 'class') || 'chart:bar').replace(/^chart:/, '');
+  const plot = okid(ch, 'plot-area');
+  const pp = st(plot);
+  const gi = readGrid(okids(ch, 'table').find(t => (oa(t, 'name') || '') === 'local-table') || okid(ch, 'table'));
+  const g = gi.g;
+  const col = (c: number) => g.slice(1).map(r => r[c] ?? null);   // 控えの表の並び (1 行目が系列の名前) の c 列の値
+  const axes = okids(plot, 'axis');
+  const xAxis = axes.find(a => oa(a, 'dimension') === 'x') || null;
+  const yAxis = axes.find(a => oa(a, 'dimension') === 'y') || null;
+  let categories = (cellsOf(gi, oa(okid(xAxis, 'categories'), 'cell-range-address')) || []).map(v => v === null ? '' : String(v));
+  const series: ChartSeries[] = [];
+  okids(plot, 'series').forEach((s, i) => {
+    // 引けない範囲は、控えの表の並び (系列 i は i+1 列目、1 行目が名前) で読む
+    const vals = (cellsOf(gi, oa(s, 'values-cell-range-address')) || col(i + 1)).map(asNum);
+    const lab = cellsOf(gi, oa(s, 'label-cell-address'));
+    const label = lab ? lab[0] : (g[0] ? g[0][i + 1] : null);
+    const dom = okid(s, 'domain');
+    const xs = dom ? (cellsOf(gi, oa(dom, 'cell-range-address')) || col(0)).map(asNum) : null;
+    const sp = st(s);
+    const color = hex6(sp['fill-color']) || hex6(sp['stroke-color']) || null;
+    series.push({ name: label === null || label === undefined ? '系列 ' + (i + 1) : String(label), values: vals, xs, color, kind: (oa(s, 'class') || '').replace(/^chart:/, '') || null,
+      marks: sp['symbol-type'] ? sp['symbol-type'] !== 'none' : undefined, line: sp['stroke'] ? sp['stroke'] !== 'none' : undefined });
+  });
+  // 範囲の書き込みが無い (または読めない) グラフは、控えの表の並び (1 列目が項目、1 行目が系列の名前) で読む
+  if (!series.length || series.every(s => !s.values.length)) {
+    series.length = 0;
+    const head = g[0] || [];
+    for (let c = 1; c < head.length; c++) {
+      series.push({ name: head[c] === null ? '系列 ' + c : String(head[c]), values: col(c).map(asNum), xs: null, color: null, kind: null });
+    }
+    if (!categories.length) categories = col(0).map(v => v === null ? '' : String(v));
+  }
+  if (!categories.length) categories = (series[0] ? series[0].values : []).map((_, i) => String(i + 1));
+  // 円グラフの点ごとの色 (chart:data-point)
+  const firstS = okids(plot, 'series')[0];
+  const pointColors = firstS ? okids(firstS, 'data-point').flatMap(dp => { const c = hex6(st(dp)['fill-color']); return Array(Math.max(1, Math.min(1000, num(oa(dp, 'repeated'), 1)))).fill(c); }) : [];
+  if ((kind === 'circle' || kind === 'ring') && series[0] && pointColors.some(Boolean)) series[0].pointColors = pointColors;
+  const leg = okid(ch, 'legend');
+  return {
+    kind, horizontal: pp['vertical'] === 'true', stacked: pp['stacked'] === 'true' || pp['percentage'] === 'true', percent: pp['percentage'] === 'true',
+    lines: pp['lines'] !== 'false', symbols: (pp['symbol-type'] || 'automatic') !== 'none',
+    title: textOf(okid(ch, 'title')), subtitle: textOf(okid(ch, 'subtitle')),
+    xTitle: textOf(okid(xAxis, 'title')), yTitle: textOf(okid(yAxis, 'title')),
+    legend: leg ? (oa(leg, 'legend-position') || 'end') : null,
+    categories, series, w: odfLenPx(oa(ch, 'width')) || 0, h: odfLenPx(oa(ch, 'height')) || 0
+  };
+}
+
+// ---- 描く (SVG の文字列) --------------------------------------------------------------------------
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const f = (n: number) => (Math.round(n * 100) / 100).toString();
+/** 目盛り: 見やすい刻み (1・2・5 × 10^n) で min〜max を覆う */
+export function niceScale(min: number, max: number, ticks = 5) {
+  if (!isFinite(min) || !isFinite(max)) { min = 0; max = 1; }
+  if (min === max) { if (min === 0) max = 1; else if (min > 0) min = 0; else max = 0; }
+  const span = max - min;
+  const raw = span / Math.max(1, ticks);
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * p).find(s => s >= raw) || 10 * p;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const out: number[] = [];
+  for (let v = lo; v <= hi + step / 2 && out.length < 50; v += step) out.push(Math.round(v / step) * step);
+  return { lo, hi, step, ticks: out };
+}
+const fmtNum = (v: number, pct: boolean) => {
+  const r = Number(v.toPrecision(12));   // 浮動小数点の端数 (0.30000000000000004 など) を落とす
+  const s = Math.abs(r) >= 1000 ? r.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(r);
+  return pct ? s + '%' : s;
+};
+/** グラフを SVG の文字列にする。w・h は描く大きさ (px) */
+export function chartSvg(c: OdfChart, w: number, h: number): string {
+  w = Math.max(80, w || c.w || 480); h = Math.max(60, h || c.h || 320);
+  const FONT = 'font-family="Meiryo, \'Yu Gothic\', \'MS PGothic\', sans-serif"';
+  const parts: string[] = [];
+  const text = (x: number, y: number, s: string, size: number, anchor = 'middle', extra = '') =>
+    parts.push('<text x="' + f(x) + '" y="' + f(y) + '" font-size="' + size + '" text-anchor="' + anchor + '" ' + extra + '>' + esc(s) + '</text>');
+  let top = 8, bottom = h - 8, left = 8, right = w - 8;
+  if (c.title) { text(w / 2, top + 16, c.title, 15, 'middle', 'font-weight="bold"'); top += 24; }
+  if (c.subtitle) { text(w / 2, top + 12, c.subtitle, 11); top += 18; }
+  const colorOf = (i: number, s?: ChartSeries) => (s && s.color) || PALETTE[i % PALETTE.length];
+  const pie = c.kind === 'circle' || c.kind === 'ring';
+  // 凡例
+  const items = pie ? c.categories.map((name, i) => ({ name, color: ((c.series[0] && c.series[0].pointColors) || [])[i] || PALETTE[i % PALETTE.length] }))
+    : c.series.map((s, i) => ({ name: s.name, color: colorOf(i, s) }));
+  if (c.legend && items.length) {
+    const lw = Math.min(w * 0.35, 24 + Math.max(...items.map(it => it.name.length)) * 11);
+    if (c.legend === 'bottom' || c.legend === 'top') {
+      const y = c.legend === 'bottom' ? bottom - 6 : top + 10;
+      let x = left;
+      const totalW = items.reduce((a, it) => a + 22 + it.name.length * 11 + 10, 0);
+      x = Math.max(left, (w - totalW) / 2);
+      for (const it of items) { parts.push('<rect x="' + f(x) + '" y="' + f(y - 9) + '" width="10" height="10" fill="' + it.color + '"/>'); text(x + 14, y, it.name, 11, 'start'); x += 22 + it.name.length * 11 + 10; }
+      if (c.legend === 'bottom') bottom -= 22; else top += 22;
+    } else {
+      const x0 = c.legend === 'start' ? left : right - lw;
+      let y = (top + bottom) / 2 - items.length * 9;
+      for (const it of items) { parts.push('<rect x="' + f(x0) + '" y="' + f(y - 9) + '" width="10" height="10" fill="' + it.color + '"/>'); text(x0 + 14, y, it.name, 11, 'start'); y += 18; }
+      if (c.legend === 'start') left += lw + 8; else right -= lw + 8;
+    }
+  }
+  if (pie) {
+    const vals = (c.series[0] ? c.series[0].values : []).map(v => Math.max(0, v || 0));
+    const sum = vals.reduce((a, b) => a + b, 0) || 1;
+    const cx = (left + right) / 2, cy = (top + bottom) / 2, r = Math.max(10, Math.min(right - left, bottom - top) / 2 - 4);
+    const r0 = c.kind === 'ring' ? r * 0.5 : 0;
+    let a = -Math.PI / 2;
+    vals.forEach((v, i) => {
+      const da = v / sum * Math.PI * 2;
+      if (da <= 0) return;
+      const color = items[i] ? items[i].color : PALETTE[i % PALETTE.length];
+      if (da >= Math.PI * 2 - 1e-9) { parts.push('<circle cx="' + f(cx) + '" cy="' + f(cy) + '" r="' + f(r) + '" fill="' + color + '" stroke="#fff"/>'); a += da; return; }
+      const p = (ang: number, rr: number) => f(cx + rr * Math.cos(ang)) + ' ' + f(cy + rr * Math.sin(ang));
+      const large = da > Math.PI ? 1 : 0;
+      const d = r0 ? 'M' + p(a, r) + ' A' + f(r) + ' ' + f(r) + ' 0 ' + large + ' 1 ' + p(a + da, r) + ' L' + p(a + da, r0) + ' A' + f(r0) + ' ' + f(r0) + ' 0 ' + large + ' 0 ' + p(a, r0) + ' Z'
+        : 'M' + f(cx) + ' ' + f(cy) + ' L' + p(a, r) + ' A' + f(r) + ' ' + f(r) + ' 0 ' + large + ' 1 ' + p(a + da, r) + ' Z';
+      parts.push('<path d="' + d + '" fill="' + color + '" stroke="#fff" stroke-width="1"/>');
+      a += da;
+    });
+    return wrap(parts, w, h, FONT);
+  }
+  // 軸のある形
+  const scatter = c.kind === 'scatter' || c.kind === 'bubble';
+  const n = scatter ? 0 : Math.max(c.categories.length, ...c.series.map(s => s.values.length));
+  // 値の範囲
+  let vmin = Infinity, vmax = -Infinity;
+  if (c.stacked && !scatter) {
+    for (let i = 0; i < n; i++) {
+      let pos = 0, neg = 0, tot = 0;
+      for (const s of c.series) { const v = s.values[i] || 0; if (v >= 0) pos += v; else neg += v; tot += Math.abs(v); }
+      if (c.percent) { vmin = Math.min(vmin, tot ? neg / tot * 100 : 0); vmax = Math.max(vmax, tot ? pos / tot * 100 : 0); }
+      else { vmin = Math.min(vmin, neg); vmax = Math.max(vmax, pos); }
+    }
+  } else for (const s of c.series) for (const v of s.values) if (v !== null) { vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
+  if (c.kind === 'bar' || c.kind === 'area' || c.stacked) { vmin = Math.min(vmin, 0); vmax = Math.max(vmax, 0); }
+  const ys = niceScale(vmin, vmax);
+  // 散布図の横軸
+  let xs = { lo: 0, hi: 1, step: 1, ticks: [0, 1] };
+  if (scatter) {
+    let xmin = Infinity, xmax = -Infinity;
+    for (const s of c.series) (s.xs || s.values.map((_, i) => i + 1)).forEach(x => { if (x !== null) { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); } });
+    xs = niceScale(xmin, xmax);
+  }
+  // 余白: 縦の目盛りの文字・軸の題名・項目名
+  const valLabels = ys.ticks.map(v => fmtNum(v, c.percent));
+  const valW = Math.max(...valLabels.map(s => s.length)) * 7 + 8;
+  if (c.yTitle) { if (c.horizontal) bottom -= 18; else { text(left + 8, (top + bottom) / 2, c.yTitle, 11, 'middle', 'transform="rotate(-90 ' + f(left + 8) + ' ' + f((top + bottom) / 2) + ')"'); left += 18; } }
+  if (c.xTitle) { if (c.horizontal) { text(left + 8, (top + bottom) / 2, c.xTitle, 11, 'middle', 'transform="rotate(-90 ' + f(left + 8) + ' ' + f((top + bottom) / 2) + ')"'); left += 18; } else { text((left + right) / 2, bottom - 4, c.xTitle, 11); bottom -= 18; } }
+  const catW = c.horizontal ? Math.min(w * 0.3, Math.max(0, ...c.categories.map(s => s.length)) * 11 + 8) : 0;
+  const px0 = left + (c.horizontal ? catW : valW), px1 = right - 4, py0 = top + 4, py1 = bottom - (c.horizontal ? 18 : 18);
+  if (c.horizontal && c.yTitle) text((px0 + px1) / 2, bottom + 14, c.yTitle, 11);
+  const W = Math.max(10, px1 - px0), H = Math.max(10, py1 - py0);
+  // 値 → 位置
+  const vy = (v: number) => c.horizontal ? px0 + (v - ys.lo) / (ys.hi - ys.lo) * W : py1 - (v - ys.lo) / (ys.hi - ys.lo) * H;
+  // 補助線と目盛り
+  ys.ticks.forEach((v, i) => {
+    const p = vy(v);
+    if (c.horizontal) { parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(p, py1 + 13, valLabels[i], 10); }
+    else { parts.push('<line x1="' + f(px0) + '" y1="' + f(p) + '" x2="' + f(px1) + '" y2="' + f(p) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(px0 - 4, p + 3.5, valLabels[i], 10, 'end'); }
+  });
+  parts.push('<rect x="' + f(px0) + '" y="' + f(py0) + '" width="' + f(W) + '" height="' + f(H) + '" fill="none" stroke="#b3b3b3" stroke-width="0.6"/>');
+  if (scatter) {
+    const sx = (x: number) => px0 + (x - xs.lo) / (xs.hi - xs.lo) * W;
+    xs.ticks.forEach(x => { const p = sx(x); parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#e0e0e0" stroke-width="0.6"/>'); text(p, py1 + 13, fmtNum(x, false), 10); });
+    c.series.forEach((s, si) => {
+      const col = colorOf(si, s);
+      const pts: string[] = [];
+      s.values.forEach((v, i) => {
+        const x = s.xs ? s.xs[i] : i + 1;
+        if (v === null || x === null || x === undefined) return;
+        const X = sx(x), Y = vy(v);
+        pts.push(f(X) + ',' + f(Y));
+        if (s.marks !== false) parts.push('<rect x="' + f(X - 3) + '" y="' + f(Y - 3) + '" width="6" height="6" fill="' + col + '"/>');
+      });
+      if ((s.line ?? c.lines) && pts.length > 1) parts.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
+    });
+    return wrap(parts, w, h, FONT);
+  }
+  // 項目の位置
+  const slot = (c.horizontal ? H : W) / Math.max(1, n);
+  // 横の棒は、最初の項目を下に置く (LibreOffice・Excel と同じ)
+  const cpos = (i: number) => c.horizontal ? py1 - slot * (i + 0.5) : px0 + slot * (i + 0.5);
+  c.categories.slice(0, n).forEach((name, i) => {
+    if (c.horizontal) text(px0 - 4, cpos(i) + 3.5, name, 10, 'end');
+    else if (n <= 40 || i % Math.ceil(n / 40) === 0) text(cpos(i), py1 + 13, name, 10);
+  });
+  const barSeries = c.series.filter(s => (s.kind || c.kind) === 'bar');
+  const base = vy(Math.max(ys.lo, Math.min(ys.hi, 0)));
+  // 棒
+  if (barSeries.length) {
+    const nb = c.stacked ? 1 : barSeries.length;
+    const bw = slot * 0.7 / nb;
+    const posAcc: number[] = [], negAcc: number[] = [];
+    c.series.forEach((s, si) => {
+      if ((s.kind || c.kind) !== 'bar') return;
+      const bi = barSeries.indexOf(s);
+      const col = colorOf(si, s);
+      for (let i = 0; i < n; i++) {
+        let v = s.values[i];
+        if (v === null || v === undefined) continue;
+        if (c.percent) { const tot = c.series.reduce((a, t) => a + Math.abs(t.values[i] || 0), 0); v = tot ? v / tot * 100 : 0; }
+        let a0 = 0;
+        if (c.stacked) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
+        const p0 = vy(a0), p1 = vy(a0 + v);
+        const off = c.stacked ? -bw / 2 : -slot * 0.35 + bi * bw;
+        if (c.horizontal) parts.push('<rect x="' + f(Math.min(p0, p1)) + '" y="' + f(cpos(i) + off) + '" width="' + f(Math.abs(p1 - p0)) + '" height="' + f(bw) + '" fill="' + col + '"/>');
+        else parts.push('<rect x="' + f(cpos(i) + off) + '" y="' + f(Math.min(p0, p1)) + '" width="' + f(bw) + '" height="' + f(Math.abs(p1 - p0)) + '" fill="' + col + '"/>');
+      }
+    });
+  }
+  // 折れ線・面 (積み上げも)
+  const acc: number[] = [];
+  c.series.forEach((s, si) => {
+    const k = s.kind || c.kind;
+    if (k === 'bar') return;
+    const col = colorOf(si, s);
+    const pts: [number, number][] = [];
+    const prev = acc.slice();
+    for (let i = 0; i < n; i++) {
+      let v = s.values[i];
+      if (v === null || v === undefined) continue;
+      if (c.percent) { const tot = c.series.reduce((a, t) => a + Math.abs(t.values[i] || 0), 0); v = tot ? v / tot * 100 : 0; }
+      const val = c.stacked ? (acc[i] || 0) + v : v;
+      if (c.stacked) acc[i] = val;
+      pts.push(c.horizontal ? [vy(val), cpos(i)] : [cpos(i), vy(val)]);
+    }
+    if (!pts.length) return;
+    const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');
+    if (k === 'area') {
+      const back = c.stacked ? pts.map((p, j) => { const i = j; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
+      parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
+    } else {
+      const showLine = s.line ?? c.lines;
+      if (showLine) parts.push('<polyline points="' + line + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
+      if (s.marks ?? (c.symbols || !showLine)) for (const p of pts) parts.push('<rect x="' + f(p[0] - 3) + '" y="' + f(p[1] - 3) + '" width="6" height="6" fill="' + col + '"/>');
+    }
+  });
+  if (ys.lo < 0 && ys.hi > 0) parts.push(c.horizontal ? '<line x1="' + f(base) + '" y1="' + f(py0) + '" x2="' + f(base) + '" y2="' + f(py1) + '" stroke="#666" stroke-width="0.8"/>'
+    : '<line x1="' + f(px0) + '" y1="' + f(base) + '" x2="' + f(px1) + '" y2="' + f(base) + '" stroke="#666" stroke-width="0.8"/>');
+  return wrap(parts, w, h, FONT);
+}
+function wrap(parts: string[], w: number, h: number, font: string) {
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + f(w) + '" height="' + f(h) + '" viewBox="0 0 ' + f(w) + ' ' + f(h) + '" ' + font + ' fill="#000">' +
+    '<rect width="100%" height="100%" fill="#ffffff"/>' + parts.join('') + '</svg>';
+}
+
+// ---- 埋め込みのグラフ -----------------------------------------------------------------------------
+/** draw:object (xlink:href="./Object 1"、またはフラット XML の中の office:document) のグラフを読む。グラフでなければ null */
+export async function embeddedChart(obj: Element, z: OfficeZip | null): Promise<OdfChart | null> {
+  const inline = okid(obj, 'document');
+  if (inline) return readOdfChart(inline, inline);
+  const href = (oa(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');
+  if (!href || !z || /^[a-z][a-z0-9+.-]*:/i.test(href) || /\.\./.test(href)) return null;
+  try {
+    const content = await z.xml(href + '/content.xml');
+    if (!content) return null;
+    const styles = await z.xml(href + '/styles.xml').catch((e: unknown) => { ignored('グラフの styles.xml は無くても描ける', e); return null; });
+    return readOdfChart(content, styles);
+  } catch (e) { ignored('読めない埋め込みの部品は代わりの枠にする', e); return null; }
+}
+/** グラフを SVG の画像 (Blob URL) にする。文書を閉じた後は URL を作らない */
+export function chartImage(c: OdfChart, w: number, h: number, urls: OfficeUrls): OfficeMediaRef {
+  return mediaFromBytes(new TextEncoder().encode(chartSvg(c, w, h)), urls, null);
+}
+
+// ---- 単独のグラフのファイル (.odc・.otc・.fodc) ---------------------------------------------------
+/** グラフ 1 枚を、用紙 1 枚の文書として出す (文書と同じ表示に乗る) */
+export function chartDoc(format: string, c: OdfChart, info: DocProps, urls: OfficeUrls, destroy: () => void) {
+  const w = c.w || 640, h = c.h || 400;
+  return {
+    kind: 'word', format, info, pages: 0, stats: { charts: 1, series: c.series.length, categories: c.categories.length }, destroy,
+    async render(host: HTMLElement) {
+      const pg = h_('section', 'ofd-page');
+      pg.style.cssText = 'position:relative;overflow:hidden;padding:0;box-sizing:border-box;width:' + w + 'px;height:' + h + 'px;min-height:' + h + 'px;background:#fff';
+      const m = chartImage(c, w, h, urls);
+      if (m.url) { const img = h_('img'); img.alt = c.title || 'グラフ'; img.src = m.url; img.style.cssText = 'display:block;width:100%;height:100%'; pg.appendChild(img); }
+      host.appendChild(pg);
+      this.pages = 1;
+      return [{ el: pg }];
+    }
+  };
+}

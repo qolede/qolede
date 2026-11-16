@@ -24,68 +24,10 @@ import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-pr
 import type { DocProps } from './01-cfb';
 import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlDrawing, XlFont, XlRow, XlRun, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from './03-xlsx';
 
-// ---- XML の小道具 (局所名で見る) -----------------------------------------------------------------
-/** 属性の値 (局所名で引く。接頭辞の付いた localName を返す DOM にも合わせる) */
-export function oa(el: Element | null | undefined, name: string): string | null {
-  if (!el || !el.attributes) return null;
-  const a = el.attributes;
-  for (let i = 0; i < a.length; i++) {
-    let ln = a[i].localName || a[i].name;
-    const k = ln.indexOf(':');
-    if (k >= 0) ln = ln.slice(k + 1);
-    if (ln === name) return a[i].value;
-  }
-  return null;
-}
-export function ln(el: Element) {
-  const n = el.localName || el.nodeName;
-  const k = n.indexOf(':');
-  return k >= 0 ? n.slice(k + 1) : n;
-}
-export function okids(el: Element | Document | null | undefined, name?: string): Element[] {
-  const out: Element[] = [];
-  if (!el) return out;
-  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (!name || ln(c) === name) out.push(c);
-  return out;
-}
-export function okid(el: Element | Document | null | undefined, name: string): Element | null {
-  if (!el) return null;
-  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (ln(c) === name) return c;
-  return null;
-}
-export function opath(el: Element | Document | null | undefined, ...names: string[]): Element | null {
-  let e: Element | Document | null | undefined = el;
-  for (const n of names) { e = okid(e, n); if (!e) return null; }
-  return (e as Element) || null;
-}
-/** 子孫を深さ優先でたどって、名前の合うものを集める (getElementsByTagNameNS を使わない) */
-export function odesc(el: Element | null | undefined, name: string, out: Element[] = []): Element[] {
-  if (!el) return out;
-  for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
-    if (ln(c) === name) out.push(c);
-    odesc(c, name, out);
-  }
-  return out;
-}
-
-// ---- 長さ ----------------------------------------------------------------------------------------
-/** ODF の長さ (in・cm・mm・pt・pc・px) → px (96 dpi)。読めなければ null */
-export function odfLenPx(s: string | null | undefined): number | null {
-  if (!s) return null;
-  const m = /^\s*(-?[\d.]+(?:[eE][-+]?\d+)?)\s*(in|cm|mm|pt|pc|px)?\s*$/.exec(s);
-  if (!m) return null;
-  const v = Number(m[1]);
-  if (!isFinite(v)) return null;
-  switch (m[2] || 'pt') {
-    case 'in': return v * 96;
-    case 'cm': return v * 96 / 2.54;
-    case 'mm': return v * 96 / 25.4;
-    case 'pc': return v * 16;
-    case 'px': return v;
-    default: return v * 96 / 72;
-  }
-}
-const pxToPt = (px: number) => px * 72 / 96;
+// ---- XML の小道具と長さ (【変更 0.854】18-odf-xml.ts に移した。同じ名前で出し直す) ------------------------
+import { ln, oa, odesc, odfLenPx, okid, okids, opath, pxToPt } from './18-odf-xml';
+import { chartImage, embeddedChart } from './23-chart';
+export { ln, oa, odesc, odfLenPx, okid, okids, opath };
 
 // ---- 日付・時刻の値 ------------------------------------------------------------------------------
 /** office:date-value (2026-11-06 / 2026-11-06T13:45:00.5) → Excel の 1900 年基準の通し番号 */
@@ -429,6 +371,7 @@ interface OdsSources {
   content: Document; styles: Document | null; settings: Document | null;
   media: OfficeMedia | null;     // ZIP の中の画像 (fods は null。base64 を読む)
   urls: OfficeUrls; format: string;
+  z?: OfficeZip | null;          // 【追加 0.854】埋め込みのグラフ (Object N/content.xml) を読むための器
 }
 interface OdsSettings { active: string | null; tables: Map<string, Record<string, string>>; showGrid: boolean | null; }
 function readSettings(doc: Document | null): OdsSettings {
@@ -740,6 +683,12 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
 
 // ---- 画像 (draw:frame の draw:image) --------------------------------------------------------------
 async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef | null> {
+  // 【追加 0.854】埋め込みのグラフは SVG の絵にする (読めなければ、下の代わりの画像か枠)
+  const obj = okid(fr, 'object');
+  if (obj) {
+    const c = await embeddedChart(obj, src.z || null);
+    if (c) return chartImage(c, odfLenPx(oa(fr, 'width')) || 0, odfLenPx(oa(fr, 'height')) || 0, src.urls);
+  }
   const img = okid(fr, 'image');
   if (!img) return null;
   const href = oa(img, 'href');
@@ -837,7 +786,7 @@ export async function openOdsZip(z: OfficeZip, urls: OfficeUrls, format: string)
   const styles = await optional('styles.xml');
   const settings = await optional('settings.xml');
   const meta = await optional('meta.xml');
-  const wb = await readOds({ content, styles, settings, media: makeMedia(z, urls), urls, format });
+  const wb = await readOds({ content, styles, settings, media: makeMedia(z, urls), urls, format, z });
   return { wb, props: readOdfMeta(meta) };
 }
 /** 1 つの XML の ods (.fods) を読む */
@@ -854,7 +803,7 @@ export async function openFlatOds(text: string, urls: OfficeUrls) {
 export function looksFlatOdf(head: string) {
   return /<office:document[\s>]/.test(head) || /urn:oasis:names:tc:opendocument:xmlns:office/.test(head);
 }
-// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (数式の odf・グラフの odc など) の案内だけ
+// 【変更 0.824】odt (0.684)・odp と odg (0.824) も読むので、残りの種類 (数式の odf・マスター文書の odm・データベースの odb など) の案内だけ。【変更 0.854】グラフの odc も読む
 export function odfUnsupported(kind: string) {
-  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg は表示できます)。';
+  return 'この種類の OpenDocument (' + kind + ') の表示には対応していません (表計算の ods・文書の odt・プレゼンテーションの odp・図形描画の odg・グラフの odc は表示できます)。';
 }

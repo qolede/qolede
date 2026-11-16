@@ -36,6 +36,9 @@ export const ODP_SHAPES = 20000;                     // 【追加 0.824】プレ
 export const ODT_TABLE_COLS = 1024;                  // 1 つの表の列の数 (列の繰り返しと横の結合はここまで)
 export const ODT_ROW_REPEAT = 100;                   // 行の繰り返しを並べる数
 export const ODT_TABLE_CELLS = 3000000;              // 1 つの表のセルの数
+// 【追加 0.854】OpenDocument のグラフ
+export const CHART_ROWS = 10000;                     // グラフの控えの表の行の数
+export const CHART_VALUES = 10000;                   // 1 つの範囲から読む値の数
 export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数
