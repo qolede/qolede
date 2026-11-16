@@ -49,6 +49,53 @@ export function countLines(text: string): number {
   if (last === 10 || last === 13) n--;
   return n;
 }
+// =================================================================================================
+// 【追加 0.851】中身を見て決める見分けの表 (リファクタリング提案 N7)。0.850 までは TextView.show の中に 1 つずつ並んでいた。
+// 上から順に見る。見分けの順・見る拡張子・先頭の何バイトを見るか・前の結果で見ないものを、ここで一度に見られる。
+//   exts   見る拡張子。'tree' は木の形で見る形式 (DataTree.formatOf が返すもの。JSON・YAML・XML など)
+//   head   先頭の何バイトを UTF-8 の文字にして渡すか (同じ長さは 1 度だけ文字にする)
+//   skip   前の見分けの結果が当たっていれば見ない
+// 拡張子だけで決まるもの (IFC・STEP) は表に入れない (TextView.show の中)。
+// =================================================================================================
+export type TextSniffed = { isGeo: boolean; isLx: boolean; isBed: boolean; soilKind: SoilKind | null; isPts: boolean };
+type TextSniff = {
+  key: keyof TextSniffed;
+  exts: readonly string[] | 'tree';
+  head: (ext: string) => number;
+  skip?: (s: TextSniffed) => boolean;
+  test: (text: string, ext: string) => boolean | SoilKind | null;
+};
+export const TEXT_SNIFFS: readonly TextSniff[] = [
+  // 【追加 0.476】地図にできるか。【変更 0.575】.xml は GML なら (根の要素の属性が長いことがあるので頭の 64 KB)。
+  // 【変更 0.691】.json は 4 MB までを渡し、JSON として読めれば一番外の type で見分ける (0.680 のレビューの GeoJSON 形式判定)
+  { key: 'isGeo', exts: 'tree', head: ext => ext === 'xml' ? 65536 : ext === 'json' ? GEOJSON_SNIFF_BYTES : 4096, test: (t, ext) => GeoMap.isGeo(ext, t) },
+  // 【追加 0.480】LandXML は「図」も (根の要素が LandXML のとき)
+  { key: 'isLx', exts: ['xml'], head: () => 8192, test: t => LandXmlDraw.isLandXml(t) },
+  // 【追加 0.536】ボーリング交換用データは柱状図を「図」で (DOCTYPE の BEDnnnn.DTD か、ボーリング情報の根で見分ける)
+  { key: 'isBed', exts: ['xml'], head: () => 8192, skip: s => s.isLx, test: t => BoringDraw.isBed(t) },
+  // 【追加 0.543】土質試験の XML は「表」で (DOCTYPE で見分ける)
+  { key: 'soilKind', exts: ['xml'], head: () => 8192, skip: s => s.isLx || s.isBed, test: t => SoilTable.kindOf(t) },
+  // 【追加 0.503】点の並びなら「点群」も
+  { key: 'isPts', exts: ['csv', 'tsv', 'tab', 'txt'], head: () => 16384, test: t => PointRead.looksLikePoints(t) },
+];
+/** 表 (TEXT_SNIFFS) の順に中身を見る。treeFmt は DataTree.formatOf(ext) */
+export function sniffText(ext: string, u8: Uint8Array, treeFmt: unknown): TextSniffed {
+  const s: TextSniffed = { isGeo: false, isLx: false, isBed: false, soilKind: null, isPts: false };
+  const heads = new Map<number, string>();
+  const headOf = (n: number) => {
+    let t = heads.get(n);
+    if (t === undefined) { t = new TextDecoder('utf-8').decode(u8.subarray(0, n)); heads.set(n, t); }
+    return t;
+  };
+  for (const d of TEXT_SNIFFS) {
+    if (d.exts === 'tree' ? !treeFmt : !d.exts.includes(ext)) continue;
+    if (d.skip && d.skip(s)) continue;
+    const r = d.test(headOf(d.head(ext)), ext);
+    Object.assign(s, { [d.key]: d.key === 'soilKind' ? (r || null) : !!r });
+  }
+  return s;
+}
+
 const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: TEXT_FILE_BYTES,
@@ -249,23 +296,19 @@ const TextView_ = {
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
     TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
     TextView.ext = ext;
-    // 【追加 0.476】地図にできるか (.json は中身の頭が GeoJSON らしいときだけ)
-    // 【変更 0.575】.xml は中身が GML なら。根の要素の属性が長いことがあるので頭の 64 KB を見る
-    // 【変更 0.691】.json は 4 MB までを渡し、JSON として読めれば一番外の type で見分ける (0.680 のレビューの GeoJSON 形式判定)
-    TextView.isGeo = !!TextView.treeFmt && GeoMap.isGeo(ext, new TextDecoder('utf-8').decode(u8.subarray(0, ext === 'xml' ? 65536 : ext === 'json' ? GEOJSON_SNIFF_BYTES : 4096)));
+    // 【変更 0.851】中身を見る見分けは表 (TEXT_SNIFFS) の順に一度に行う (N7)。地図・LandXML・柱状図・土質試験・点群
+    const sniffed = sniffText(ext, u8, TextView.treeFmt);
+    TextView.isGeo = sniffed.isGeo;
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
     TextView.step = (opts && opts.step) || STEP_EXTS[ext] || null;   // 【追加 0.756】.p21 でも中身が 3D の STEP なら (06-preview の cad から)
     TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
-    // 【追加 0.480】LandXML は「図」も (根の要素が LandXML のとき)
-    TextView.isLx = ext === 'xml' && LandXmlDraw.isLandXml(new TextDecoder('utf-8').decode(u8.subarray(0, 8192)));
-    // 【追加 0.536】ボーリング交換用データは、柱状図を「図」で (DOCTYPE の BEDnnnn.DTD か、ボーリング情報の根で見分ける)
-    TextView.isBed = ext === 'xml' && !TextView.isLx && BoringDraw.isBed(new TextDecoder('utf-8').decode(u8.subarray(0, 8192)));
-    // 【追加 0.543】土質試験の XML は「表」で (DOCTYPE で見分ける)
-    TextView.soilKind = ext === 'xml' && !TextView.isLx && !TextView.isBed ? SoilTable.kindOf(new TextDecoder('utf-8').decode(u8.subarray(0, 8192))) : null;
+    TextView.isLx = sniffed.isLx;
+    TextView.isBed = sniffed.isBed;
+    TextView.soilKind = sniffed.soilKind;
     if (TextView.mode === 'draw' && !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc && !TextView.step) TextView.mode = 'tree';
-    // 【追加 0.503】点の並びなら「点群」も (csv・tsv・txt。保存した表示が点群でも、点の並びでなければ戻す)
-    TextView.isPts = ['csv', 'tsv', 'tab', 'txt'].includes(ext) && PointRead.looksLikePoints(new TextDecoder('utf-8').decode(u8.subarray(0, 16384)));
+    // 保存した表示が点群でも、点の並びでなければ戻す
+    TextView.isPts = sniffed.isPts;
     if (TextView.mode === 'points' && !TextView.isPts) TextView.mode = TextView.isCsv ? 'table' : 'text';
     pageEl('text-mode-points').hidden = !TextView.isPts;
     const drawBtn = pageEl('text-mode-draw');
