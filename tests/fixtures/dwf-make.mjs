@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateRawSync, deflateSync } from 'node:zlib';
+import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
 
 const here = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dwf');
 fs.mkdirSync(here, { recursive: true });
@@ -19,8 +19,10 @@ function makeZip(files, base = 0) {
   for (const [name, data0] of files) {
     const nm = Buffer.from(name, 'utf8'), data = Buffer.from(data0), body = deflateRawSync(data);
     const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x800, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(crc32(data), 14);   // 【追加 0.819】本当の CRC-32 を書く (0.818 までは 0 のまま)
     lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
     const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x800, 8); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(crc32(data), 16);   // 【追加 0.819】
     ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
     locals.push(lh, nm, body); centrals.push(ch, nm); off += 30 + nm.length + body.length;
   }

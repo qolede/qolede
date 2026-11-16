@@ -5,6 +5,9 @@
 import { UserError } from '../common/errors';   // 【追加 0.567】
 import { bundled, evalBundled } from '../common/bundled-code';   // 【追加 0.566】
 import * as E from './index';
+import { ZipReader } from '../common/zip';   // 【追加 0.819】
+// 【追加 0.819】SFZ・DWFx などの ZIP の記録の CRC が 0 で中身と合わないものは、読み取りの注意にする (図面は開く)
+ZipReader.onCrcZero = (name: string) => E.ParseWarn.skip('ZIP', new Error(ZipReader.crcZeroText(name)));
 import { prepareInflate } from './11-dwf-inflate-wasm';   // 【追加 0.594】
 import { ezjwwEvalSource } from '../common/lib-patches.mjs';   // 【追加 0.529】
 import ezjwwGlue from './ezjww-glue.js?raw';

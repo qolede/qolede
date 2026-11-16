@@ -256,9 +256,21 @@ export class ZipReader {
   }
   // 【追加 0.650】中央ディレクトリの CRC-32 と合わなければ壊れているとする (X01)
   static _checkCrc(u8: Uint8Array, entry: ZipEntry) {
-    // 記録が 0 のものは、CRC を書かない作り手 (この repo の試験の書庫など) とみなして確かめない (中身が空なら CRC も 0)
-    if (typeof entry.crc === 'number' && entry.crc !== 0 && crc32(u8) !== entry.crc) throw new FormatError('ZIP 書庫の中身が壊れています (CRC が合いません: ' + entry.name + ')。');
+    if (typeof entry.crc !== 'number') return;
+    // 【変更 0.819】記録が 0 のものも中身の CRC を計算して確かめる (CRC-32 の 0 は正しい値にもなりうる)。合わなければ、CRC を書かない作り手の
+    // 書庫かもしれないので開くのは続け、onCrcZero で知らせる。0.766 までは 0 を確かめず、CRC が 0 の中身の同じ長さの破損を黙って返した
+    // (0.758 のレビューの ZIP ゼロ CRC。知らせて開くのを続けるのは作者の判断)。0 以外で合わないときは今までどおり壊れているとする
+    const c = crc32(u8);
+    if (entry.crc === 0) { if (c !== 0) ZipReader._crcZero(entry.name); return; }
+    if (c !== entry.crc) throw new FormatError('ZIP 書庫の中身が壊れています (CRC が合いません: ' + entry.name + ')。');
   }
+  /** 【追加 0.819】記録の CRC が 0 で中身と合わないときに呼ぶ (画面は札、CAD の Worker は読み取りの注意にする)。無ければコンソールに出す */
+  static onCrcZero: ((name: string) => void) | null = null;
+  static _crcZero(name: string) {
+    if (ZipReader.onCrcZero) { try { ZipReader.onCrcZero(name); } catch (e) { console.warn(e); } }
+    else console.warn(ZipReader.crcZeroText(name));
+  }
+  static crcZeroText(name: string) { return 'ZIP 書庫の「' + name + '」は CRC が 0 と記録され、中身と合いません (壊れているかもしれません)'; }
   // -------------------------------------------------------------------------------------------------
   static _findEocd(u8: Uint8Array) {
     // 終端レコードは末尾にある。コメントは最大 65535 バイトなので

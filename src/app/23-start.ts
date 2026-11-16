@@ -29,6 +29,9 @@ import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiri
 import { XmlInTree } from './24-data-tree';
 import { PhotoAuth } from './14-photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
 import { FileOrder } from './47-file-order';   // 【追加 0.768】
+import { ZipReader } from '../common/zip';   // 【追加 0.819】
+// 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
+ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
 // 【追加 0.298】起動時に動かす文 (init の呼び出し・イベントの登録・window への公開)。
 // 0.297 までは各ファイルの中に宣言と混ざって書かれていた。順番はそのままで、ここに集めた (tools/hoist-statements.mjs)。

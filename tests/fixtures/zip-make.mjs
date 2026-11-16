@@ -1,6 +1,6 @@
 // 【追加 0.537】納品 ZIP の試験用の書庫を作る (単体試験 tests/unit/zip-delivery.test.ts と煙試験 tests/regress/zip-smoke.mjs が使う)。
 //   entries: { name: string | Buffer (名前の生のバイト), data: Buffer, method?: 0 | 8, utf8?: boolean, encrypted?: boolean, dir?: boolean }[]
-import { deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync } from 'node:zlib';
 
 export function buildZip(entries) {
   const locals = [], centrals = [];
@@ -11,8 +11,10 @@ export function buildZip(entries) {
     const body = method === 0 ? data : deflateRawSync(data);
     const flags = (e.utf8 === false ? 0 : 0x800) | (e.encrypted ? 1 : 0);
     const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(flags, 6); lh.writeUInt16LE(method, 8);
+    lh.writeUInt32LE(crc32(data), 14);   // 【追加 0.819】本当の CRC-32 を書く (0.818 までは 0 のまま)
     lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
     const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(flags, 8); ch.writeUInt16LE(method, 10);
+    ch.writeUInt32LE(crc32(data), 16);   // 【追加 0.819】
     ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
     locals.push(lh, nm, body); centrals.push(ch, nm); off += 30 + nm.length + body.length;
   }
