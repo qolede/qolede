@@ -49,7 +49,7 @@ export function decodeXml(u: Uint8Array) {
 }
 
 // ---- 図形を作る ----------------------------------------------------------------------------------
-class Builder {
+export class Builder {   // 【変更 0.812】試験から使うので export
   entities: CadEntity[] = [];
   layerNames = new Set<string>();
   cache = new Map<string, EntityProperties>();
@@ -94,7 +94,8 @@ function bezierSample(p: number[]) {
 }
 
 /** W2D の形を、変換 (a b c d e f: x' = a x + c y + e) をかけて図形にする */
-function shapesToEntities(shapes: W2dShape[], m: number[], b: Builder) {
+export function shapesToEntities(   // 【変更 0.812】試験から使うので export
+  shapes: W2dShape[], m: number[], b: Builder) {
   const [ma, mb, mc, md, me, mf] = m;
   const nominal = Math.sqrt(Math.abs(ma * md - mb * mc));
   const tr = (p: number[]) => { const o = new Array(p.length); for (let i = 0; i + 1 < p.length; i += 2) { o[i] = ma * p[i] + mc * p[i + 1] + me; o[i + 1] = mb * p[i] + md * p[i + 1] + mf; } return o; };
@@ -129,7 +130,12 @@ function shapesToEntities(shapes: W2dShape[], m: number[], b: Builder) {
         const dir = vec(Math.cos(r), Math.sin(r));
         const up = vec(-Math.sin(r), Math.cos(r));
         const h = s.s.fontH ? Math.abs(s.s.fontH) * Math.hypot(up[0], up[1]) : s.h * nominal;
-        b.text(p[0], p[1], h, s.text, Math.atan2(dir[1], dir[0]) * 180 / Math.PI, s.s.fontWidth, props);
+        // 【変更 0.812】X と Y の倍率が違う変換では、字の横の倍率 (基準の向きの長さ) と縦の倍率 (上の向きの長さ) の比を幅係数に掛ける。
+        // 0.766 までは元の幅係数のままで、X だけ 2 倍のリソースでは字が線と挿入位置に付いてこず、Y だけ 2 倍では字が横にも 2 倍になった
+        // (0.740 のレビューの DWF 非一様変換の文字幅)。等方の変換では比が 1 なので今までどおり
+        const dl = Math.hypot(dir[0], dir[1]), ul = Math.hypot(up[0], up[1]);
+        const wf = s.s.fontWidth * (dl > 0 && ul > 0 ? dl / ul : 1);
+        b.text(p[0], p[1], h, s.text, Math.atan2(dir[1], dir[0]) * 180 / Math.PI, wf, props);
         break;
       }
     }
