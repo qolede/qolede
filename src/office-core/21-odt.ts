@@ -19,6 +19,7 @@ import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_T
 import { ignored } from '../common/ignore';
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml } from './00-prelude';
 import { attrsOf, ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './20-ods';
+import { chartImage, embeddedChart } from './23-chart';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DocProps } from './01-cfb';
 import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './17-word-model';
@@ -248,7 +249,7 @@ function sectOf(st: OdtStyles, masterName: string | null): DocSect {
 }
 
 // ---- 本文 ---------------------------------------------------------------------------------------
-interface OdtSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; }
+interface OdtSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
 export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<string, number> }> {
   const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
   const sroot = src.styles ? src.styles.documentElement : null, croot = src.content.documentElement;
@@ -291,6 +292,12 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   const media = async (fr: Element): Promise<DocImg | null> => {
     const img = okid(fr, 'image');
     const w = odfLenPx(oa(fr, 'width')) || 0, hh = odfLenPx(oa(fr, 'height')) || 0;
+    // 【追加 0.854】埋め込みのグラフは SVG の絵にする (代わりの画像 [ObjectReplacements の SVM] は表示できないので、こちらを先に)
+    const obj = okid(fr, 'object');
+    if (obj) {
+      const c = await embeddedChart(obj, src.z || null);
+      if (c) { images++; const m = chartImage(c, w, hh, src.urls); return { url: m.url, kind: m.kind, w: w || 480, h: hh || 320 }; }
+    }
     if (!img) return okid(fr, 'object') || okid(fr, 'object-ole') ? { url: null, kind: 'unknown', w: w || 160, h: hh || 80 } : null;
     let m: OfficeMediaRef | null = null;
     const href = oa(img, 'href');
@@ -646,7 +653,7 @@ export async function openOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc
   const optional = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odt の ' + n + ' は無くても本文を出せる', e); return null; });
   const styles = await optional('styles.xml');
   const meta = await optional('meta.xml');
-  const m = await readOdt({ content, styles, media: makeMedia(z, urls), urls });
+  const m = await readOdt({ content, styles, media: makeMedia(z, urls), urls, z });
   return Object.assign(m, { info: readOdfMeta(meta) });
 }
 /** 1 つの XML の OpenDocument (.fods・.fodt) の種類 (office:mimetype)。先頭の 8 KB から見る */

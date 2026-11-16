@@ -1,9 +1,11 @@
 import { CSV_CELLS, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, all, at, decodeXmlBytes, h, openZip, readRels, relOfType } from './00-prelude';
+import { ignored } from '../common/ignore';
+import { OfficeError, all, at, decodeXmlBytes, h, openZip, parseXml, readRels, relOfType } from './00-prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './20-ods';   // 【追加 0.614】
 import { flatOdfKind, openFlatOdt, openOdtZip } from './21-odt';   // 【追加 0.684】
 import { openFlatOdp, openOdpZip, renderOdp } from './22-odp';   // 【追加 0.824】
 import type { OdpModel } from './22-odp';
+import { chartDoc, readOdfChart } from './23-chart';   // 【追加 0.854】
 import type { OdtDoc } from './21-odt';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
 import { NumFmt } from './02-numfmt';
@@ -70,7 +72,14 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       const odf = await odfKindOfZip(z);
       if (odf) {
         if (odf === 'odt') return odtDoc('odt', await openOdtZip(z, urls), urls, destroy);
-        if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
+        if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);
+        if (odf === 'odc') {   // 【追加 0.854】グラフ
+          const content = await z.xml('content.xml');
+          const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });
+          const c = content ? readOdfChart(content, await opt('styles.xml')) : null;
+          if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
+          return chartDoc('odc', c, readOdfMeta(await opt('meta.xml')), urls, destroy);
+        }   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
         if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
         const { wb, props } = await openOdsZip(z, urls, 'ods');
         return sheetDoc('ods', wb, props, urls, destroy);
@@ -205,6 +214,12 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
       const fk = flatOdfKind(head8);
       if (fk === 'odp' || fk === 'odg' || fk === 'odi') return odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls), destroy);   // 【追加 0.824】
+      if (fk === 'odc') {   // 【追加 0.854】
+        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc');
+        const c = readOdfChart(doc, doc);
+        if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
+        return chartDoc('fodc', c, readOdfMeta(doc), urls, destroy);
+      }
       const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls);
       return sheetDoc('fods', wb, props, urls, destroy);
     }
