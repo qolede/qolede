@@ -45,8 +45,11 @@ export const LandXml = {
   },
   // 要素の名前に添える日本語 (要素の名前と、name・desc の値の分)
   hint(el: Element) {
-    const base = LandXml.NAMES[el.localName] || '';
-    const v = LandXml.VALUES[el.getAttribute('name') || ''] || LandXml.VALUES[el.getAttribute('desc') || ''] || '';
+    // 【修正 0.859】表は「自分の持ち物」だけを引く。0.858 までは要素名や name が constructor・toString のとき、Object から継いだ関数が返り、
+    //   その中身 (function Object() { … }) が画面に出た (0.495 のレビュー V9)
+    const own = (t: Record<string, string>, k: string) => Object.prototype.hasOwnProperty.call(t, k) ? t[k] : '';
+    const base = own(LandXml.NAMES, el.localName);
+    const v = own(LandXml.VALUES, el.getAttribute('name') || '') || own(LandXml.VALUES, el.getAttribute('desc') || '');
     return base && v ? base + ' (' + v + ')' : (base || v);
   },
   // LandXML の文書なら概要の [名前, 値] を返す (違えば null)

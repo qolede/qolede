@@ -9,6 +9,7 @@
 //   ・図は textContent と属性で作る (中身を HTML として読まない)。
 // =================================================================================================
 import { FormatError, failReason, failText } from '../common/errors';   // 【追加 0.846】
+import { WheelZoomDir } from './00-view-prefs';   // 【追加 0.859】
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { PointRead } from './30-point-read';
@@ -385,7 +386,7 @@ export const PointView = {
     const P = PointView;
     const host = P.host as HTMLElement;
     const ptr = new Map<number, [number, number]>();
-    let pinch = 0, mx = 0, my = 0, moved = 0;
+    let pinch = 0, mx = 0, my = 0, moved = 0, multi = false;
     const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, opt?: AddEventListenerOptions) => {
       t.addEventListener(type, fn as EventListener, opt);
       P.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opt));
@@ -394,6 +395,9 @@ export const PointView = {
       canvas.setPointerCapture(e.pointerId);
       ptr.set(e.pointerId, [e.clientX, e.clientY]);
       pinch = 0; mx = e.clientX; my = e.clientY; moved = 0;
+      // 【追加 0.859】2 本目の指が置かれたら、全部の指が離れるまで測定のクリックにしない。0.858 までは、動かさずに置いた 2 本指の
+      //   2 本目を離した時点で「1 本・動いていない」と見て、意図しない点を測定に採った (0.813 のレビュー)
+      multi = ptr.size >= 2;   // 1 本目を置いたときに戻る
       P.focus();
     });
     on<PointerEvent>(canvas, 'pointermove', e => {
@@ -415,12 +419,12 @@ export const PointView = {
       }
     });
     const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
-    on<PointerEvent>(canvas, 'pointerup', e => { const click = moved < 5 && ptr.size === 1 && P.measuring && e.button === 0; up(e); if (click) P.pick(e.clientX, e.clientY); });
+    on<PointerEvent>(canvas, 'pointerup', e => { const click = moved < 5 && ptr.size === 1 && !multi && P.measuring && e.button === 0; up(e); if (click) P.pick(e.clientX, e.clientY); });
     on<PointerEvent>(canvas, 'pointercancel', up);
     on<MouseEvent>(canvas, 'contextmenu', e => e.preventDefault());
     on<WheelEvent>(canvas, 'wheel', e => {
       e.preventDefault();
-      P.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2);   // 0.484 の 3D と同じ刻み
+      P.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2);   // 0.484 の 3D と同じ刻み   // 【変更 0.859】ホイールの向きの設定に従う (LandXML は 0.506 で直っていて、点群だけ残っていた。0.723 のレビュー)
     }, { passive: false });
     on<MouseEvent>(canvas, 'dblclick', () => P.fit());
     void mx; void my;

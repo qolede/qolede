@@ -112,7 +112,15 @@ export const Jpx = {
     const remember = o.remember !== false && !o.maxSide;
     if (remember) {
       const hit = Jpx.cache.get(file);
-      if (hit) { Jpx.cache.delete(file); Jpx.cache.set(file, hit); return hit; }
+      if (hit) {
+        Jpx.cache.delete(file); Jpx.cache.set(file, hit);
+        // 【修正 0.859】覚えてある Promise の stale は、それを作った (前の) 呼び出しのもの。前の表示が取り消されて AbortError で終わっても、
+        //   今の呼び出しがまだ有効なら作り直す (JPEG XL・XR の 0.760 の直しと同じ形)。0.858 までは、← → で行ってすぐ戻ると、戻った先の画像が出なかった (0.642 のレビュー X09)
+        return hit.catch(e => {
+          if (e && e.name === 'AbortError' && !(o.stale && o.stale())) return Jpx.toPng(file, o);
+          throw e;
+        });
+      }
     }
     const run = Jpx.tail.then(() => Jpx._toPng(file, o.maxSide || 0, o.stale));
     Jpx.tail = run.catch(e => ignored('順番待ちの列は止めない (失敗は呼んだ側へ run で返る)', e));

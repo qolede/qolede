@@ -288,6 +288,7 @@ const OfficeView_ = {
     // 長いシートを描いている間に別のシートを選ぶと、先の描き込みが再開して新しいシートの後ろに用紙を足した
     const req = OfficeView.jtdReq = (OfficeView.jtdReq || 0) + 1;
     const stale = () => isPreviewStale(token) || seq !== OfficeView.seq || req !== OfficeView.jtdReq;
+    const before = doc.current;
     doc.current = i;
     box.textContent = '';
     OfficeView.el.scrollTop = 0;
@@ -296,6 +297,11 @@ const OfficeView_ = {
     } catch (e) {
       console.error(e);
       showToast(failText('このシート', e), 'error');
+      // 【修正 0.859】描けなかったら、元のシートへ戻して描き直す。0.858 までは本文が空のまま、帯だけ新しいシートを指した (0.418 のレビュー U17)
+      if (stale()) return;
+      doc.current = before;
+      box.textContent = '';
+      try { await doc.render(box, { stale }); } catch (e2) { console.error(e2); box.textContent = 'このシートを表示できませんでした。'; }
     }
     if (stale()) return;
     const c = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
