@@ -301,7 +301,8 @@ export function readDoc(cfb: Cfb): DocModel {
             case 0x500B: s.cols = dv.getUint16(o, true) + 1; break;
             case 0x9031: s.pitchRaw = dv.getInt16(o, true); break;
             case 0x5032: s.clm = dv.getUint16(o, true); break;
-            case 0x5033: s.vertical = dv.getUint16(o, true) === 1 || dv.getUint16(o, true) === 3; break;
+            // 【変更 0.803】5 も縦 (1・3・5 は行の中を上から下へ、次の行は左へ。[MS-DOC] sprmSTextFlow・[MS-ODRAW] MSOTXFL)
+            case 0x5033: { const f = dv.getUint16(o, true); s.vertical = f === 1 || f === 3 || f === 5; break; }
           }
         }
         if (s.pitchRaw && s.clm && s.clm !== 0) s.pitch = s.pitchRaw / 20;
@@ -510,8 +511,16 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   const newPage = () => {
     const pg = h('section', 'ofd-page');
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
-    pg.style.width = twPx(sect.pgW) + 'px';
-    pg.style.minHeight = twPx(sect.pgH) + 'px';
+    // 【変更 0.803】縦書きの節は縦書きの用紙にする (docx の PageFlow と同じ ofd-vert)。0.766 までは読んだ縦書きの印を使わず、横書きで描いた
+    // (0.680 のレビューの DOC 縦書きの節)
+    if (sect.vertical) {
+      pg.classList.add('ofd-vert');
+      pg.style.height = twPx(sect.pgH) + 'px';
+      pg.style.minWidth = twPx(sect.pgW) + 'px';
+    } else {
+      pg.style.width = twPx(sect.pgW) + 'px';
+      pg.style.minHeight = twPx(sect.pgH) + 'px';
+    }
     const body = h('div', 'ofd-body');
     if (sect.cols > 1) { body.style.columnCount = String(Math.min(6, sect.cols)); body.style.columnGap = '24px'; }
     pg.appendChild(body);
@@ -574,6 +583,16 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         any = false;
         continue;
       }
+      // 【追加 0.803】段区切り: 段落を切り、続きを次の段の頭から置く (CSS の break-before: column)。段組みでない所や表の中は改行
+      if (it.col) {
+        if (!allowPage) { el.appendChild(h('br')); continue; }
+        if (any) { target().appendChild(el); page.fresh = false; }
+        el = h('p', 'ofd-p');
+        st(el);
+        el.style.breakBefore = 'column';
+        any = false;
+        continue;
+      }
       if (it.br) { el.appendChild(h('br')); continue; }
       if (it.note) {
         const s = h('sup', 'ofd-noteref', String(it.note));
@@ -589,7 +608,18 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
           img.src = m.url;
           if (m.w > 0) img.style.width = m.w + 'px';
           if (m.h > 0) img.style.height = m.h + 'px';
-          el.appendChild(img);
+          // 【追加 0.803】切り抜き: 切り抜いた後の大きさの枠に入れ、外を隠す (負の量は外の余白)
+          const c = m.crop;
+          if (c && m.w > 0 && m.h > 0) {
+            const box = h('span', 'ofd-docimg-crop');
+            box.style.cssText = 'display:inline-block;overflow:hidden;vertical-align:bottom;width:' + (m.w - c.l - c.r) + 'px;height:' + (m.h - c.t - c.b) + 'px';
+            img.style.display = 'block';
+            img.style.maxWidth = 'none';
+            img.style.marginLeft = (-c.l) + 'px';
+            img.style.marginTop = (-c.t) + 'px';
+            box.appendChild(img);
+            el.appendChild(box);
+          } else el.appendChild(img);
         } else el.appendChild(imagePlaceholder(m.kind, m.w || 160, m.h || 80));
         any = true;
         continue;
@@ -626,18 +656,26 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   for (let bi = 0; bi < blocks.length; bi++) {
     if (stale && stale()) return pages;
     const b = blocks[bi];
-    if (b.para) {
-      while (si < model.sects.length - 1 && (b.cpEnd || 0) >= model.sects[si].cpEnd) {
+    // 【変更 0.803】位置 (cpEnd) を持つ表の行も、描く前にセクションの境目を見る。0.766 までは段落だけが節を進め、新しい節が表で
+    // 始まると、その表が前の節の用紙に描かれた (0.680 のレビューの RTF 節冒頭の表)。位置を持たない行 (DOC) は今までどおり
+    const toSect = (pos: number) => {
+      while (si < model.sects.length - 1 && pos >= model.sects[si].cpEnd) {
         si++;
         sect = model.sects[si];
         if (!page.fresh) newPage();
       }
+    };
+    if (b.para) {
+      toSect(b.cpEnd || 0);
       if (b.para.P.pbb && !page.fresh) newPage();
       if (renderPara(b.para, bodyOf, true)) page.fresh = false;
     } else {
       // 連続する行を 1 つの表にまとめる
+      if (b.cpEnd !== undefined) toSect(b.cpEnd);
       const rows: DocBlock[] = [];
-      while (bi < blocks.length && blocks[bi].row) rows.push(blocks[bi++]);
+      // 【変更 0.803】節の境目をまたいで 1 つの表にまとめない
+      const endAt = si < model.sects.length - 1 ? model.sects[si].cpEnd : Infinity;
+      while (bi < blocks.length && blocks[bi].row && !(rows.length && blocks[bi].cpEnd !== undefined && (blocks[bi].cpEnd as number) >= endAt)) rows.push(blocks[bi++]);
       bi--;
       page.body.appendChild(renderDocTable(rows, renderPara));
       page.fresh = false;

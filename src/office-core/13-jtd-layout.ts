@@ -298,6 +298,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (ind.left) el.style.paddingInlineStart = u(ind.left);   // 【変更 0.275】行の始まりの側 (横書きは左、縦書きは上)
       if (ind.right) el.style.paddingInlineEnd = u(ind.right);
       if (ind.firstLeft !== ind.left) el.style.textIndent = u(ind.firstLeft - ind.left);
+      // 【追加 0.803】先頭行の右余白 (後ろの行より大きいとき)。段落の頭に、行の終わりの側へ寄せた 1 行分だけの高さの浮かせた箱を置き、
+      // 1 行目だけを短くする (CSS には 1 行目だけの右余白が無い)。0.766 までは読んでも使わず、純正の一太郎と折り返しの位置が違った
+      // (0.680 のレビューの JTD 先頭行右余白)。後ろの行より小さい (1 行目が長い) ときは今までどおり
+      if (ind.firstRight > ind.right) {
+        const sp = h('span', 'jtd-first-right');
+        sp.style.cssText = 'float:inline-end;block-size:1px;inline-size:' + u(ind.firstRight - ind.right);
+        el.appendChild(sp);
+      }
     }
     const fd = feedMm(p.feed);   // 【追加 0.261】段落の改行幅
     const fw = p.feed && p.feed.wrap !== undefined && ps ? (p.feed.wrap ? feedMm(p.feed.wrap) : null) : fd;   // 【追加 0.524】段落の中の折返しの行送り (前の組)
@@ -351,7 +359,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       s.split('\t').forEach((x, i) => {
         if (i && tabPitch) {
           const next = (Math.floor(col / tabCols) + 1) * tabCols;
-          const t = h('span', 'jtd-tab');
+          // 【変更 0.803】箱の中にタブの文字を残す (選んで写すとタブが入る。見た目は CSS で字の大きさ 0)。0.766 までは空の箱で、
+          // 選んだ文字からタブが消え、項目名と値がつながった (0.680 のレビューの JTD タブの文字選択)
+          const t = h('span', 'jtd-tab', '\t');
           const to = next * stopMm;   // 【変更 0.266】一太郎のタブ位置 (mm)
           t.style.inlineSize = Math.max(0, to - xMm).toFixed(2) + 'mm';   // 【変更 0.275】縦書きでは高さ
           f.appendChild(t);

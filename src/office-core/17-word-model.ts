@@ -18,9 +18,11 @@ export interface DocSect {
   vertical?: boolean; pitchRaw?: number; clm?: number;
 }
 /** 【追加 0.405】読み終えた図 (RTF。url が無ければ表示できない形式。w・h は px) */
-export interface DocImg { url: string | null; kind: string; w: number; h: number; }
+export interface DocImg { url: string | null; kind: string; w: number; h: number;
+  /** 【追加 0.803】切り抜き (px。w・h は切り抜く前の大きさ。正は内へ切る、負は外に余白) */
+  crop?: { l: number; t: number; r: number; b: number }; }
 /** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) 【変更 0.405】img (RTF の図) */
-export interface DocItem { text?: string; R?: DocChp; pic?: number; img?: DocImg; shapes?: DocShape[]; note?: number; page?: boolean; br?: boolean; }   // 【変更 0.417】shapes (RTF の図形)
+export interface DocItem { text?: string; R?: DocChp; pic?: number; img?: DocImg; shapes?: DocShape[]; note?: number; page?: boolean; br?: boolean; col?: boolean; }   // 【追加 0.803】col: 段区切り (次の段へ)   // 【変更 0.417】shapes (RTF の図形)
 export interface DocPara { P: DocPap; items: DocItem[]; }
 /** 罫線 (w は 1/8 pt、type 0 は無し・3 は二重、ico は色の番号。【追加 0.405】color は RTF の色) */
 export interface DocBrc { w: number; type: number; ico: number; color?: string | null; }

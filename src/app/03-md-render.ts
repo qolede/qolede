@@ -13,6 +13,17 @@ type MdRule = (tokens: any[], i: number, opts: any, env: any, self: any) => stri
 // 文書の中の HTML はそのまま文字として出す (<br> だけは改行にする)。スクリプトは動かない。
 // リンクは http・https・mailto だけを新しいタブで開く。画像は読み込まず、代わりの文字を出す。
 // =================================================================================================
+/** 【追加 0.803】インラインのトークンを平文にする (エスケープはしない。呼ぶ側で escapeHtml する) */
+export function mdPlain(toks: { type: string; content: string; children: unknown[] | null }[]): string {
+  let s = '';
+  for (const t of toks) {
+    if (t.type === 'softbreak') s += ' ';
+    else if (t.type === 'hardbreak') s += '\n';
+    else if (t.children && t.children.length) s += mdPlain(t.children as typeof toks);
+    else s += t.content || '';
+  }
+  return s;
+}
 export const MdRender = {
   esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
   HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
@@ -45,7 +56,9 @@ export const MdRender = {
     r.image = ((tokens, i, opts, env, self) => {
       const tok = tokens[i];
       const src = tok.attrGet('src') || '';
-      const alt = self.renderInlineAsText(tok.children || [], opts, env);
+      // 【変更 0.803】代わりの文字は子のトークンを全部たどって平文にする (文字参照・インラインのコード・入れ子の画像も)。0.766 までは
+      // renderInlineAsText が text と image だけを拾い、「A &amp; B」が「A  B」、「寸法 `A-1` mm」が「寸法  mm」になった (0.680 のレビューの Markdown 画像代替文字)
+      const alt = mdPlain(tok.children || []);
       return '<span class="md-img" title="画像は表示しません: ' + esc(src.slice(0, 300)) + '">🖼 ' + esc(alt || src.slice(0, 300)) + '</span>';
     }) as MdRule;
     r.link_open = ((tokens, i, opts, env, self) => {

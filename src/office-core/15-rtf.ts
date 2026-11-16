@@ -41,7 +41,8 @@ interface RtfState {
   uprBack?: string;        // 【追加 0.769】本文の \upr の前の行き先 (Unicode 版の \ud で戻す)
 }
 /** 読んでいる途中の図 */
-interface RtfPict { type: string; picw: number; pich: number; goalW: number; goalH: number; sx: number; sy: number; bytes: Uint8Array; n: number; hi: number; }
+interface RtfPict { type: string; picw: number; pich: number; goalW: number; goalH: number; sx: number; sy: number; bytes: Uint8Array; n: number; hi: number;
+  cl?: number; ct?: number; cr?: number; cb?: number; }   // 【追加 0.803】\piccropl・t・r・b (twip)
 
 const CHARSET_CP: Record<number, string> = {
   77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 130: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254',
@@ -253,7 +254,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       cells.push(Object.assign({}, c, { w: r - x, brc: { t: side('t'), l: side('l'), b: side('b'), r: side('r') } }));
       x = r;
     });
-    blocks.push({ row: true, cells: rowCells, tap: { left: rowDef.left, cells, rowH: rowDef.rowH } });
+    // 【変更 0.803】表の行にも、その前までの本文の段落の数 (セクションの境目と同じ数え方) を持たせる。節の先頭の表を前の節に入れないため
+    blocks.push({ row: true, cells: rowCells, tap: { left: rowDef.left, cells, rowH: rowDef.rowH }, cpEnd: paraCount });
     rowCells = [];
     rows++;
   };
@@ -292,6 +294,12 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     const px = (goal: number, raw: number, s: number) => (goal > 0 ? goal / 15 : (meta ? raw / 2540 * 96 : raw)) * s / 100;
     const w = px(p.goalW, p.picw, p.sx), h = px(p.goalH, p.pich, p.sy);
     const img: DocImg = { url: null, kind: p.type || 'unknown', w, h };
+    // 【追加 0.803】切り抜き。0.766 までは読まず、切り抜いて示した図の外の所まで出した (0.723 のレビューの RTF 画像の切り抜き)。
+    // 量は切り抜く前の大きさ (twip) に対するもので、拡縮も同じに掛ける
+    if (p.cl || p.ct || p.cr || p.cb) {
+      const c = { l: (p.cl || 0) / 15 * p.sx / 100, t: (p.ct || 0) / 15 * p.sy / 100, r: (p.cr || 0) / 15 * p.sx / 100, b: (p.cb || 0) / 15 * p.sy / 100 };
+      if (w - c.l - c.r > 0 && h - c.t - c.b > 0) img.crop = c;
+    }
     if (p.type === 'png' || p.type === 'jpeg') img.url = mediaFromBytes(data, urls, null).url;
     else if (p.type === 'dib') img.url = mediaFromBytes(dibToBmp(data), urls, null).url;
     else if (p.type === 'emf') {
@@ -357,6 +365,11 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
         case 'pichgoal': pict.goalH = v; return;
         case 'picscalex': pict.sx = v || 100; return;
         case 'picscaley': pict.sy = v || 100; return;
+        // 【追加 0.803】切り抜き (twip。正は内へ、負は外へ。RTF 1.9.1 の Picture Size, Scaling, and Cropping)
+        case 'piccropl': pict.cl = v; return;
+        case 'piccropt': pict.ct = v; return;
+        case 'piccropr': pict.cr = v; return;
+        case 'piccropb': pict.cb = v; return;
       }
       return;
     }
@@ -495,7 +508,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       }
       // 文字の代わりのもの
       case 'tab': flush(); put('\t'); return;
-      case 'line': case 'column': flush(); if (st.dest === 'body') { items.push({ br: true }); lastR = null; } else put('\n'); return;
+      case 'line': flush(); if (st.dest === 'body') { items.push({ br: true }); lastR = null; } else put('\n'); return;
+      // 【変更 0.803】段区切り (\column) は次の段へ送る印にする (本文の表の外だけ。ほかは今までどおり改行)。0.766 までは改行と同じにし、
+      // 2 段組の後半が同じ段の次の行に出た (0.680 のレビューの RTF 段区切り)
+      case 'column': flush(); if (st.dest === 'body') { items.push(st.inTable ? { br: true } : { col: true }); lastR = null; } else put('\n'); return;
       case 'page': flush(); if (st.dest === 'body' && !st.inTable) { items.push({ page: true }); lastR = null; } return;
       case 'chftn': flush(); if (st.dest === 'body') { items.push({ note: ++noteNo, R: st.R }); lastR = null; } return;
       case 'uc': st.uc = Math.max(0, v); return;
@@ -694,7 +710,7 @@ function joinContinuous(blocks: DocModel['blocks'], sects: DocSect[], conts: boo
   // 余白の違いを字下げに移す。段落の cpEnd は段落の通し番号。表の行は、renderDoc と同じく前の段落のセクションに入れる
   let k = 0, last = -1;
   for (const b of blocks) {
-    if (b.para) last = b.cpEnd ?? last;
+    if (b.para || b.cpEnd !== undefined) last = b.cpEnd ?? last;   // 【変更 0.803】位置を持つ表の行も
     while (k < sects.length - 1 && last >= sects[k].cpEnd) k++;
     const base = sects[head[k]], s = sects[k];
     const dL = s.mL - base.mL, dR = s.mR - base.mR;
