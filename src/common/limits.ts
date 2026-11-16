@@ -3,14 +3,17 @@
 // 新しい上限はここに足す。src のあちこちにリテラルで書くと tests/unit/limits.test.ts が止める。
 // ほかの分野を import しない (Worker のバンドルからも読むので、定数と小さなヘルパーだけを置く)。
 const MB = 1024 * 1024;
+/** 【追加 0.817】n MB。副作用の無い関数として印を付け、組み立てで使われない上限の式が残らないようにする (F1) */
+/* #__NO_SIDE_EFFECTS__ */
+function mb(n: number) { return n * MB; }
 
 // ---- Office・一太郎 ----
-export const OFFICE_FILE_BYTES = 300 * MB;           // 開くファイルの大きさ
-export const OFFICE_PART_BYTES = 256 * MB;           // ZIP の中の 1 部品を展開した大きさ
-export const OFFICE_MEDIA_TOTAL_BYTES = 512 * MB;    // 1 文書から取り出す画像の合計
-export const OFFICE_THUMB_FILE_BYTES = 80 * MB;      // 縮小画像を作るファイルの大きさ
-export const DOCX_LIB_MAIN_BYTES = 1 * MB;           // 表示用ライブラリに任せる docx の本文の大きさ
-export const JTDC_EXPANDED_BYTES = 256 * MB;         // 圧縮した一太郎文書を展開した大きさ
+export const OFFICE_FILE_BYTES = mb(300);           // 開くファイルの大きさ
+export const OFFICE_PART_BYTES = mb(256);           // ZIP の中の 1 部品を展開した大きさ
+export const OFFICE_MEDIA_TOTAL_BYTES = mb(512);    // 1 文書から取り出す画像の合計
+export const OFFICE_THUMB_FILE_BYTES = mb(80);      // 縮小画像を作るファイルの大きさ
+export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
+export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
 export const CFB_TREE_DEPTH = 64;                    // 複合文書の目次をたどる深さ
 export const CFB_DIFAT_SECTORS = 100000;             // 複合文書の DIFAT をたどる回数
@@ -33,56 +36,56 @@ export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数
 export const JTD_DRAW_SIDE = 100000;                 // 一太郎の図の幅・高さ
 export const JTD_FRAMES = 10000;                     // 一太郎の図の枠の表の件数
-export const METAFILE_EMF_WRAP_BYTES = 4 * MB;       // METAFILE に包んだ EMF の大きさ
-export const METAFILE_WMF_WRAP_BYTES = 64 * MB;      // METAFILE に包んだ WMF の大きさ
+export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ
+export const METAFILE_WMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ WMF の大きさ
 export const EMF_RECORDS_JTD = 10000;                // 一太郎の EMF のレコードの数
 export const EMF_RECORDS_RTF = 200000;               // RTF の EMF のレコードの数
 export const EMF_POLY_ITEMS = 10000;                 // EMF の 1 つの図形の点・折れ線・文字の数
 export const EMF_POLY_POINTS = 100000;               // EMF の折れ線の点の合計
 export const EMF_FONT_HEIGHT = 100000;               // EMF の文字の高さ
 export const WMF_EXTENT = 300000;                    // WMF の範囲の幅・高さ
-export const WMF_DIB_BYTES = 24 * MB;                // WMF の中の DIB の大きさ
+export const WMF_DIB_BYTES = mb(24);                // WMF の中の DIB の大きさ
 export const WMF_RECORDS = 2000000;                  // WMF のレコードの数
 export const WMF_SVG_PARTS = 200000;                 // WMF から作る SVG の部品の数
 
 // ---- ZIP ----
 export const ZIP_ENTRIES = 65535;                    // 目次の件数
-export const ZIP_UNKNOWN_SIZE_BYTES = 512 * MB;      // 大きさの記録が無い中身を展開する上限
-export const ZIP_EXPAND_BYTES = 1024 * MB;           // 中身を展開する上限
-export const ZIP_FIRST_ALLOC_BYTES = 64 * MB;        // 展開の前に先に確保する上限
-export const ZIP_DELIVERY_BYTES = 2048 * MB;         // 【追加 0.537】納品 ZIP を開くとき、中身を展開する合計の上限 (BIM/CIM 要領の圧縮前 4 GB の半分。ブラウザーのメモリのため)
-export const ZIP_CENTRAL_BYTES = 64 * MB;            // 【追加 0.537】ファイルから目次 (中央ディレクトリ) を読むときの大きさの上限
+export const ZIP_UNKNOWN_SIZE_BYTES = mb(512);      // 大きさの記録が無い中身を展開する上限
+export const ZIP_EXPAND_BYTES = mb(1024);           // 中身を展開する上限
+export const ZIP_FIRST_ALLOC_BYTES = mb(64);        // 展開の前に先に確保する上限
+export const ZIP_DELIVERY_BYTES = mb(2048);         // 【追加 0.537】納品 ZIP を開くとき、中身を展開する合計の上限 (BIM/CIM 要領の圧縮前 4 GB の半分。ブラウザーのメモリのため)
+export const ZIP_CENTRAL_BYTES = mb(64);            // 【追加 0.537】ファイルから目次 (中央ディレクトリ) を読むときの大きさの上限
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 
 // ---- CAD ----
-export const CAD_FILE_BYTES = 50 * MB;               // 解析するファイルの大きさ
-export const SAF_FILE_BYTES = 50 * MB;               // 【追加 0.705】図面に合わせて読む SXF の属性ファイル (SAF。XML) の大きさ
+export const CAD_FILE_BYTES = mb(50);               // 解析するファイルの大きさ
+export const SAF_FILE_BYTES = mb(50);               // 【追加 0.705】図面に合わせて読む SXF の属性ファイル (SAF。XML) の大きさ
 export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分図を展開して作る図形の合計
 export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
 export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数
 export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の深さ
 export const DGN_INFINITE_LINE = 1000000;            // DGN V8 でこれより長い線は無限の補助線の候補にする (マスター単位)
-export const W2D_EXPANDED_BYTES = 512 * MB;          // DWF の W2D を展開した後の大きさ
+export const W2D_EXPANDED_BYTES = mb(512);          // DWF の W2D を展開した後の大きさ
 export const W2D_NEST = 16;                          // 【追加 0.604】W2D の圧縮の記録の中にまた圧縮の記録がある入れ子の回数
 export const W2D_ASCII_DEPTH = 256;                  // 【追加 0.604】W2D の拡張 ASCII の括弧の入れ子の深さ
 export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
 export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
-export const DWG_SECTION_BYTES = 256 * MB;           // 【追加 0.760】DWG の 1 つの節・ページを展開した後の大きさ (記録を信じて 2 GB 近く確保しないため)
+export const DWG_SECTION_BYTES = mb(256);           // 【追加 0.760】DWG の 1 つの節・ページを展開した後の大きさ (記録を信じて 2 GB 近く確保しないため)
 export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形の中の件数 (ハッチの頂点・引出線の点など。0.580)
 
 // ---- TIFF ----
-export const TIFF_FILE_BYTES = 100 * MB;             // 開くファイルの大きさ
+export const TIFF_FILE_BYTES = mb(100);             // 開くファイルの大きさ
 export const TIFF_PIXELS = 120e6;                    // 1 ページの画素数
-export const TIFF_DECODE_BYTES = 500 * MB;           // 展開するデータの大きさ
-export const TIFF_THUMB_MEMORY_BYTES = 384 * MB;     // 縮小画像を作るときの概算メモリ
-export const TIFF_MEMORY_BYTES_PER_GB = 256 * MB;    // PC のメモリ 1 GB あたりの主表示の概算メモリ
+export const TIFF_DECODE_BYTES = mb(500);           // 展開するデータの大きさ
+export const TIFF_THUMB_MEMORY_BYTES = mb(384);     // 縮小画像を作るときの概算メモリ
+export const TIFF_MEMORY_BYTES_PER_GB = mb(256);    // PC のメモリ 1 GB あたりの主表示の概算メモリ
 export const TIFF_TAG_VALUE_BUDGET = 8000000;        // 1 ファイルで読むタグの値の合計
 export const TIFF_TAG_VALUES = 100000;               // 1 つのタグで読む値の数
 export const TIFF_IFD_PAGES = 4096;                  // たどる IFD の数
 export const TIFF_LZW_CODES = 1 << 26;               // LZW の 1 ブロックで読む符号の数
 export const TIFF_PDF_MAIN_PIXELS = 30e6;            // PDFium で原寸に描く主表示の画素数 (これより大きいものは自前で展開する。0.685)
 export const TIFF_PDF_BLOCKS = 65536;                // PDF に包むストリップ・タイルの数 (これより多いものは自前で展開する)
-export const TIFF_PDF_PANE_BYTES = 100 * MB;         // 主表示を PDFium で窓だけ描く、包んだ PDF の大きさ (これより大きいものは今までの作り。0.687。0.688 で 64 MB から TIFF_FILE_BYTES と同じに)
+export const TIFF_PDF_PANE_BYTES = mb(100);         // 主表示を PDFium で窓だけ描く、包んだ PDF の大きさ (これより大きいものは今までの作り。0.687。0.688 で 64 MB から TIFF_FILE_BYTES と同じに)
 export const TIFF_OVERVIEW_PIXELS = 8e6;             // TIFF を窓で描くときの下見の絵の画素数
 export const TIFF_OVERVIEW_BAND_PIXELS = 4e6;        // 下見の絵を描くときの帯 1 本の画素数 (一度に持つ大きさ)
 export const TIFF_OVERVIEW_WORK_PIXELS = 200e6;      // 下見の絵のために細かく描く画素数の合計 (これを超えるときは細かくせずに描く)
@@ -94,11 +97,11 @@ export const TIFF_PANE_BLOCK_PIXELS = 16e6;          // カラーを窓で描く
 export const TIFF_PANE_PIXELS = 1e9;                 // 白黒の CCITT を窓で描く (原寸の絵を作らない) ときの 1 ページの画素数 (A0・600 dpi で約 5.6 億)
 
 // ---- テキスト・データ ----
-export const TEXT_FILE_BYTES = 50 * MB;              // テキストとして読む大きさ (超えたら先頭だけ)
-export const MARKDOWN_BYTES = 5 * MB;                // Markdown を整形する大きさ
-export const XML_META_BYTES = 16 * MB;               // 管理ファイルとして読む XML の大きさ
-export const DATA_TREE_BYTES = 20 * MB;              // JSON・NDJSON・XML を木にする大きさ
-export const DATA_TREE_YAML_BYTES = 5 * MB;          // YAML を木にする大きさ
+export const TEXT_FILE_BYTES = mb(50);              // テキストとして読む大きさ (超えたら先頭だけ)
+export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ
+export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
+export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を木にする大きさ
+export const DATA_TREE_YAML_BYTES = mb(5);          // YAML を木にする大きさ
 export const DATA_TREE_OPEN_ALL_ROWS = 20000;        // 「すべて開く」で作る行の数
 export const DATA_TREE_OPEN_FIRST_ROWS = 2000;       // 最初に上の段の枝を開くときに作る行の数
 export const DATA_TREE_WALK_NODES = 300000;          // 検索で辿る節の数
@@ -107,22 +110,22 @@ export const DATA_TREE_VALUE_CHARS = 20000;          // 1 つの値を出す文�
 export const RECORD_TABLE_ROWS = 500;                // 管理項目一覧表の行の数
 
 // ---- 画像・SVG・写真 ----
-export const SVGZ_EXPANDED_BYTES = 200 * MB;         // SVGZ を展開した大きさ
-export const SVG_LAYERS_BYTES = 256 * MB;            // レイヤの表示で読む SVG の大きさ
-export const SVG_LINKED_IMAGE_BYTES = 64 * MB;       // SVG が指す画像 1 つの大きさ
-export const SVG_LINKED_TOTAL_BYTES = 256 * MB;      // SVG が指す画像の合計
-export const PHOTO_AUTH_BYTES = 200 * MB;            // 信憑性確認で読む写真の大きさ
+export const SVGZ_EXPANDED_BYTES = mb(200);         // SVGZ を展開した大きさ
+export const SVG_LAYERS_BYTES = mb(256);            // レイヤの表示で読む SVG の大きさ
+export const SVG_LINKED_IMAGE_BYTES = mb(64);       // SVG が指す画像 1 つの大きさ
+export const SVG_LINKED_TOTAL_BYTES = mb(256);      // SVG が指す画像の合計
+export const PHOTO_AUTH_BYTES = mb(200);            // 信憑性確認で読む写真の大きさ
 export const FILE_ORDER_EXIF_HEAD_BYTES = 128 * 1024;  // ファイルの順序 (日付順) で撮影時刻を探す JPEG の先頭の大きさ (APP1 は 64 KB まで。0.768)
 export const PRINT_IMAGE_SIDE_PX = 16384;            // 印刷用に作る画像の 1 辺
 export const PRINT_IMAGE_PIXELS = 24e6;              // 印刷用に作る画像の画素数
 export const JPX_PIXELS = 120e6;                     // JPEG 2000 を復号する画素数 (これより大きいものは断る。0.606)
 export const JPX_VIEW_PIXELS = 60e6;                 // JPEG 2000 を表示するときの画素数 (これより大きければ縮めて描く)
 // ---- JPEG XL・JPEG XR (0.736。src/app/43-jxl-jxr.ts) ----
-export const JXL_JXR_FILE_BYTES = 100 * MB;          // 開くファイルの大きさ (TIFF_FILE_BYTES と同じ)
+export const JXL_JXR_FILE_BYTES = mb(100);          // 開くファイルの大きさ (TIFF_FILE_BYTES と同じ)
 export const JXL_JXR_HEAD_BYTES = 64 * 1024;         // 幅と高さを読むために先頭から読む長さ (JPEG XR の IFD)
 export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する画素数 (部品が中で 1 画素あたり 30 バイトほど使うので、TIFF より小さい)
 export const JXR_PIXELS = 120e6;                     // JPEG XR を復号する画素数 (TIFF_PIXELS と同じ)
-export const JXR_DECODE_BYTES = 500 * MB;            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
+export const JXR_DECODE_BYTES = mb(500);            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
 export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)
 // ---- ブラウザに任せる画像 (0.802。src/app/44-native-img.ts) ----
 export const NATIVE_IMG_PIXELS = 120e6;              // ブラウザに任せる画素数 (これより大きいものは自前の道。TIFF_PIXELS と同じ)
@@ -133,7 +136,7 @@ export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を
 export const LANDXML_TIN_EDGES = 120000;             // 面の三角形の辺を描く本数
 export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
 export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
-export const LANDXML_THUMB_BYTES = 8 * MB;           // 一覧の縮小画像に図を描くファイルの大きさ (0.681。これより大きいものは文字の縮小画像)
+export const LANDXML_THUMB_BYTES = mb(8);           // 一覧の縮小画像に図を描くファイルの大きさ (0.681。これより大きいものは文字の縮小画像)
 export const LANDXML_THUMB_FACES = 60000;            // 縮小画像に描く面の三角形の数 (0.681。超えた面は点だけ)
 export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面の点・座標点の数 (0.681。超えた分は間引く)
 
@@ -142,45 +145,45 @@ export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の
 export const BORING_DEPTH_M = 5000;                  // 【追加 0.769】柱状図に描く深さ (m)。これより深い値は壊れているとみて描かない
 export const LAZ_FILE_BYTES = 1_500_000_000;         // 展開して読む LAZ の大きさ
 export const LAS_BLOCK_BYTES = 1_000_000_000;        // COPC・LAZ の点のレコードを置く大きさ (点数 × レコード長)
-export const LAS_HEAD_BYTES = 16 * MB;                 // 【追加 0.689】LAS・LAZ の見出しと VLR を読む大きさ (点のデータの先頭まで)
+export const LAS_HEAD_BYTES = mb(16);                 // 【追加 0.689】LAS・LAZ の見出しと VLR を読む大きさ (点のデータの先頭まで)
 export const LAS_COLOR_PROBE_POINTS = 20000;         // 色の枠を見分けるために先に見る点の数
 export const COPC_HIERARCHY_PAGES = 100000;          // COPC の階層のページの数
 export const PCD_UNPACKED_BYTES = 1_000_000_000;     // 圧縮した PCD を展開した大きさ
 export const PCD_COMPRESSED_BYTES = 1_000_000_000;   // 圧縮した PCD の本体の大きさ
 export const PCD_LZF_RATIO = 88;                     // LZF で理屈の上ありえる展開の倍率
-export const E57_XML_BYTES = 64 * MB;                // E57 の XML の大きさ
+export const E57_XML_BYTES = mb(64);                // E57 の XML の大きさ
 export const IFC_ENTITIES = 5_000_000;                // IFC で持つ行の数 (形状の行は数えるだけなので含まない)。0.543 から
-export const IFC_YIELD_BYTES = 16 * MB;               // IFC を流し読みするとき、画面に手を離す間隔
+export const IFC_YIELD_BYTES = mb(16);               // IFC を流し読みするとき、画面に手を離す間隔
 export const IFC_TREE_PAGE = 500;                    // IFC の木に一度に出す子の数
 export const IFC_SEARCH_HITS = 10000;                // IFC の検索で覚えておく当たりの数
-export const IFC_GEOM_FILE_BYTES = 1024 * MB;        // IFC の形状を読むファイルの大きさ (全体をメモリと WASM に置く)。0.590 から
-export const IFC_GEOM_AUTO_BYTES = 200 * MB;         // これより大きい IFC は、ボタンを押してから形状を読む (WASM の中の解析は途中で手を離せない)
+export const IFC_GEOM_FILE_BYTES = mb(1024);        // IFC の形状を読むファイルの大きさ (全体をメモリと WASM に置く)。0.590 から
+export const IFC_GEOM_AUTO_BYTES = mb(200);         // これより大きい IFC は、ボタンを押してから形状を読む (WASM の中の解析は途中で手を離せない)
 export const IFC_GEOM_TRIS = 30_000_000;             // IFC の形状で持つ三角形の数
 export const IFC_GEOM_BATCH_VERTS = 1_000_000;       // 1 つの頂点バッファの頂点の数
 export const IFC_GLASS_SORT_PIECES = 4096;            // 【追加 0.787】半透明の面を奥から描くために物ごとに分ける数 (超えたらバッチごとに並べる。1 回の描画の呼び出しの数)
 export const IFC_GEOM_SLICE_MS = 30;                 // IFC の形状を取り出すとき、画面に手を離すまでの時間
 // 【追加 0.756】STEP・IGES・BREP (occt-import-js。Worker の中の WASM が全体を一度に読む。途中で止めるには Worker ごと捨てる)
-export const STEP_FILE_BYTES = 256 * MB;             // 形状を読むファイルの大きさ (全体を WASM のメモリに置き、解析の途中の形はその何倍にもなる)
-export const STEP_AUTO_BYTES = 64 * MB;              // これより大きいファイルは、ボタンを押してから読む
+export const STEP_FILE_BYTES = mb(256);             // 形状を読むファイルの大きさ (全体を WASM のメモリに置き、解析の途中の形はその何倍にもなる)
+export const STEP_AUTO_BYTES = mb(64);              // これより大きいファイルは、ボタンを押してから読む
 export const STEP_TRIS = 30_000_000;                 // 持つ三角形の数 (IFC と同じ)
 export const STEP_HEAD_BYTES = 256 * 1024;           // 見出し (HEADER) を探す先頭の範囲
-export const STEP_HEAD_MAX_BYTES = 4 * MB;           // 【追加 0.769】見出しが長いとき、ENDSEC; を探して読み直す上限
+export const STEP_HEAD_MAX_BYTES = mb(4);           // 【追加 0.769】見出しが長いとき、ENDSEC; を探して読み直す上限
 export const LAS_EVLR_SCAN = 64;                     // 【追加 0.769】LAS 1.4 の座標系を探す EVLR の数
 export const JSON_PRETTY_GROWTH = 4;                 // 【追加 0.769】1 行の JSON を字下げするとき、元の大きさの何倍 (+JSON_PRETTY_EXTRA_BYTES) まで増やすか
-export const JSON_PRETTY_EXTRA_BYTES = 1 * MB;       // 【追加 0.769】同じく、倍率に足す余裕
+export const JSON_PRETTY_EXTRA_BYTES = mb(1);       // 【追加 0.769】同じく、倍率に足す余裕
 export const LAS_EVLR_CS_BYTES = 64 * 1024;          // 【追加 0.769】EVLR の座標系 (WKT・GeoKey) として読む 1 つの大きさ
 export const STEP_TREE_NODES = 200_000;              // 部品の木に出す行の数
-export const PDF_3D_SCAN_BYTES = 4 * MB;             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
+export const PDF_3D_SCAN_BYTES = mb(4);             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
 export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面の中のラスタ 1 枚を持つ長辺の上限 (画素)
-export const SXF_RASTER_FILE_BYTES = 200 * MB;       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ
-export const SXF_RASTER_TOTAL_BYTES = 256 * MB;      // 【追加 0.576】1 つの図面で持つラスタの合計 (縮めた後の画素)
+export const SXF_RASTER_FILE_BYTES = mb(200);       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ
+export const SXF_RASTER_TOTAL_BYTES = mb(256);      // 【追加 0.576】1 つの図面で持つラスタの合計 (縮めた後の画素)
 export const POINT_MAP_POINTS = 300000;
 export const POINT_MAP_GRID_CELL = 1000;   // 【追加 0.814】点群を地図に載せるとき、正確に変換する格子の 1 マスの大きさ (m)
 export const POINT_MAP_GRID_MAX = 257;     // 【追加 0.814】その格子の 1 辺の点の数の上限
-export const GEOJSON_SNIFF_BYTES = 4 * MB;           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
+export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 
 // ---- PDF ----
-export const PDFIUM_IDLE_BYTES = 128 * MB;           // 使っていないときに Worker を止める WASM のメモリの大きさ
+export const PDFIUM_IDLE_BYTES = mb(128);           // 使っていないときに Worker を止める WASM のメモリの大きさ
 
 /** 掛け算の結果が limit を超えるなら (数でないときも) RangeError を投げ、超えなければ結果を返す。確保の前に大きさを確かめる */
 export function checkedMul(a: number, b: number, limit: number): number {
