@@ -578,7 +578,10 @@ export const PointView = {
     const px = cx - r.left, py = cy - r.top, W = r.width, H = r.height;
     const R2 = 14 * 14;
     const cl = P.clipRange(), ca = P.clipAxis;
-    let best = -1, bw = Infinity;
+    // 【変更 0.813】描いた点の上 (点の半径の内) にある点のうち一番手前を選ぶ。その中に無ければ、カーソルに一番近い点 (同じ近さなら手前)。
+    // 0.766 までは 14 px の内で一番手前を選び、カーソルの真下の点より、離れた手前の点を測った (0.680 のレビューの点群測定のクリック位置)
+    const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
+    let best = -1, bw = Infinity, bd = Infinity, under = false;
     const pos = ps.pos;
     for (let i = 0; i < ps.n; i++) {
       let x = pos[i * 3], y = pos[i * 3 + 1];
@@ -587,10 +590,17 @@ export const PointView = {
       if (P.swap) { const t = x; x = y; y = t; }
       const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
       if (w <= 0) continue;
+      // 【追加 0.813】描くときと同じく、近い・遠いの切り取り面 (-w <= z <= w) の外の点は選ばない。0.766 までは近い面より手前の、
+      // 画面に出ていない点を選んだ (0.680 のレビューの点群測定のクリップ)
+      const zc = vp[2] * x + vp[6] * y + vp[10] * z + vp[14];
+      if (zc < -w || zc > w) continue;
       const sx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, sy = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
       const dx = (sx * 0.5 + 0.5) * W - px, dy = (0.5 - sy * 0.5) * H - py;
-      if (dx * dx + dy * dy > R2) continue;
-      if (w < bw) { bw = w; best = i; }
+      const d2 = dx * dx + dy * dy;
+      if (d2 > R2) continue;
+      if (d2 <= H2) {   // 点の上
+        if (!under || w < bw) { under = true; bw = w; best = i; }
+      } else if (!under && (d2 < bd || (d2 === bd && w < bw))) { bd = d2; bw = w; best = i; }
     }
     if (best < 0) return;
     if (P.picks.length >= 2) P.picks = [];
