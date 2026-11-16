@@ -362,7 +362,13 @@ export const TiffPager = {
         TiffPager.loading = -1;   // 【追加 0.463】
         const w = TiffPager.want;
         TiffPager.want = -1;
-        if (w >= 0 && w !== TiffPager.index && !isPreviewStale(token)) setTimeout(() => TiffPager.go(w), 0);
+        // 【追加 0.780】予約が外れた・読めなかったときも、帯の番号と前後のボタンを表示中のページに合わせる。0.759 までは予約したページの
+        // 読み込みが失敗すると、帯が予約先の番号のまま残った (0.653 のレビューの X23)
+        if (PageBar.src === TiffPageSource) PageBar.update();
+        // 【変更 0.780】予約は、待ちの後でも同じ表示 (世代と同じ TIFF) のときだけ開く。0.759 までは登録のときだけ確かめたので、
+        // その間に別の TIFF へ移ると、古い予約のページを新しい TIFF で開いた (0.680 のレビューの TIFF の予約タイマー)
+        const fd = TiffPager.fileData;
+        if (w >= 0 && w !== TiffPager.index && !isPreviewStale(token)) setTimeout(() => { if (!isPreviewStale(token) && TiffPager.fileData === fd) TiffPager.go(w); }, 0);
       }
     }
   },
@@ -372,9 +378,12 @@ export const TiffPager = {
     if (i === TiffPager.index) return;
     const token = AppState.previewToken;
     const keep = Object.assign({}, AppState.imgState);
+    const was = AppState.imgState, sig = JSON.stringify(keep);
     const loaded = await TiffPager.load(TiffPager.fileData, i, document.getElementById('view-image') as HTMLImageElement, token);
     if (loaded && !isPreviewStale(token)) {
-      AppState.imgState = keep;
+      // 【変更 0.780】読み込みを待つ間に拡大・移動・回転されていれば、その新しい状態を残す (古い控えで上書きしない)。
+      // 0.759 までは無条件に控えを書き戻し、待つ間の操作が消えた (0.680 のレビューの TIFF のページ切り替え中の画像の操作)
+      if (AppState.imgState === was && JSON.stringify(AppState.imgState) === sig) AppState.imgState = keep;
       ImageView.apply();
       ImageView.refit();   // 【追加 0.215】縦横の比が違うページでも合わせ直す
     }
