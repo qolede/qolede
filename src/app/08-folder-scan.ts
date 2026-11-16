@@ -1,4 +1,4 @@
-import { XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { RECORD_BIG, RECORD_WORK, XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import { showPreview } from './07-show-preview';
@@ -360,6 +360,22 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       }
     }
     const leaves = Array.from(doc.querySelectorAll('*')).filter((el: any) => el.children.length === 0);
+    // 【追加 0.859】大きな記録 (要素が RECORD_BIG 個を超える) から属性を作る手間を、管理ファイル 1 つにつき RECORD_WORK までにする。
+    //   記録の要素が無く、1 つの親の下にファイル名が何千個も並ぶ XML (壊れた管理ファイル・独自の形式) では、どの葉にも同じ親が記録として返り、
+    //   葉ごとにその親の全部の葉から属性を作るので、時間もメモリーも件数の 2 乗になった (6,000 個でタブが落ちた。0.802 のレビューの A3)。
+    //   ふつうの記録 (写真 1 枚で数十個) は数えないので、今までどおり。
+    const recSize = new Map<ParentNode, number>();
+    let recWork = 0, recSkipped = 0;
+    const tooBig = (n: ParentNode | null) => {
+      if (!n) return false;
+      let c = recSize.get(n);
+      if (c === undefined) { c = n.querySelectorAll('*').length; recSize.set(n, c); }
+      if (c <= RECORD_BIG) return false;
+      recWork += c;
+      if (recWork <= RECORD_WORK) return false;
+      recSkipped++;
+      return true;
+    };
     for (let leaf of leaves) {
       let textVal = (leaf as any).textContent.trim().replace(/ /g, ' ');
       if (textVal.includes('.')) {
@@ -389,6 +405,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 0.278 までと同じく、後の記録で上書きする
           // 【変更 0.449】項目をデータ (RecordItem) として 1 回だけ取り出し、属性の HTML・参考図・一覧表の項目をそこから作る。
           // 0.448 までは、それぞれが同じ葉をたどっていた (中身は同じ)
+          if (tooBig(recordNode)) recordNode = null;   // 【追加 0.859】属性・表題・分類は付けず、木には出す
           const items = extractRecordItems(recordNode, textVal);
           let attrHtml = recordNode ? recordItemsHtml(textVal, items) : "";
           const smart = extractSmartLabel(recordNode, textVal);
@@ -412,6 +429,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
       }
     }
+    if (recSkipped) showToast(xmlFile.name + ': 記録の区切りが読み取れず、要素が多すぎるため、' + recSkipped.toLocaleString() + ' 件のファイルには属性を付けていません', 'warning');   // 【追加 0.859】
   }
   let rootName = filesArray.length > 0 ? (filesArray[0].customPath || filesArray[0].name).split('/')[0] : "電子成果品";
   let rootTooltipHtml = '';

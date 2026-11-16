@@ -120,6 +120,8 @@ export const DATA_TREE_OPEN_FIRST_ROWS = 2000;       // 最初に上の段の枝
 export const DATA_TREE_WALK_NODES = 300000;          // 検索で辿る節の数
 export const DATA_TREE_HITS = 5000;                  // 検索で拾う件数
 export const DATA_TREE_VALUE_CHARS = 20000;          // 1 つの値を出す文字数
+export const RECORD_BIG = 200;                       // 管理ファイルの「大きな記録」と見る要素の数 (0.859)
+export const RECORD_WORK = 50000;                    // 大きな記録から属性を作る手間 (記録の要素の数の合計) の、管理ファイル 1 つの上限 (0.859)
 export const RECORD_TABLE_ROWS = 500;                // 管理項目一覧表の行の数
 
 // ---- 画像・SVG・写真 ----

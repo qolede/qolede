@@ -45,10 +45,20 @@ export interface PdfOperation {
 interface PdfBuf { canvas: HTMLCanvasElement | null; x: number; y: number; w: number; h: number; pw: number; ph: number; rot: number; }
 /** ページを今の表示に置いたときの位置と大きさ (canvas の画素) */
 interface PdfGeom { kx: number; ky: number; pw: number; ph: number; x0: number; y0: number; devW: number; devH: number; }
+// 【追加 0.859】文書モードで端からページを送ったとき、送った先のページの寸法での位置 (dir > 0 は上端、< 0 は下端から見せる)。
+//   画面より小さいページは真ん中 (0)。scrollBy と同じ余白 16 px の決まり。
+export function pdfEdgeOffset(base: { width: number; height: number }, rot: number, scale: number, W: number, H: number, tx: number, dir: number) {
+  const M = 16, odd = (rot || 0) % 180 !== 0;
+  const pw = (odd ? base.height : base.width) * scale, ph = (odd ? base.width : base.height) * scale;
+  const lim = (size: number, view: number) => size + 2 * M <= view ? [0, 0] : [view / 2 - M - size / 2, size / 2 + M - view / 2];
+  const [x0, x1] = lim(pw, W), [y0, y1] = lim(ph, H);
+  return { tx: Math.max(x0, Math.min(x1, tx)), ty: dir > 0 ? y1 : y0 };
+}
 /** 表示中の PDF 1 つ分 (pdf・worker・loadingTask・renderTask は pdf.js と同じ形の窓口のもの。src/pdfium/loader.ts) */
 export interface PdfSession {
   token: number; fileData: FileRec; request: number; index: number; requestedIndex: number; scale: number;
   fitMode: string | null; tx: number; ty: number; rot: number; closed: boolean;
+  edge?: { index: number; dir: number } | null;   // 【追加 0.859】ホイールで送った先のページと向き (描く前に、そのページの寸法で上端・下端に合わせる)
   pdf: any; worker: any; loadingTask: any; renderTask: any; tail: Promise<unknown>;
   openOperation: PdfOperation | null; renderOperation: PdfOperation | null; shown: boolean; pageError: string | null;
   clearPageErrorOnSuccess: boolean;
@@ -502,6 +512,13 @@ export const PdfPane = {
         // 失敗すると、画面に残った前のページと s.scale が食い違い、次の
         // ドラッグや拡大で前のページが別の大きさに跳んでいた。
         // 【変更 0.213】回しているとき (90・270 度) は、ページの幅と高さを入れ替えて合わせる
+        // 【修正 0.859】ホイールで端から送ったページは、このページの寸法で上端・下端に合わせてから描く範囲を決める。
+        //   0.858 までは前のページの寸法で決めた位置のまま描いたので、A4 縦から A3 横へ送ると、ページが画面の外にずれた (0.680 のレビュー 680-015)。
+        const edge = s.edge; s.edge = null;
+        if (edge && edge.index === index) {
+          const at = pdfEdgeOffset(base, s.rot || 0, PdfPane.plan(s, base).drawScale, PdfPane.stage.clientWidth, PdfPane.stage.clientHeight, s.tx, edge.dir);
+          s.tx = at.tx; s.ty = at.ty;
+        }
         const { fitScale, drawScale, g, region } = PdfPane.plan(s, base);   // 0.240
         // 【変更 0.235】ページ全体の絵 (1,600 万画素まで) をやめ、見えている範囲だけを画面の画素ちょうどで描く。
         // 描いている間にドラッグされても、絵はページの左上からの位置で持つので、そのまま使える。
@@ -662,6 +679,7 @@ export const PdfPane = {
       if (Math.abs(PdfPane.over) >= 100 && i >= 0 && i < n) {
         PdfPane.over = 0;
         s.ty = dy > 0 ? y1 : y0;   // 次のページは上端、前のページは下端から
+        s.edge = { index: i, dir: dy > 0 ? 1 : -1 };   // 【追加 0.859】寸法の違うページは、描く前にそのページの寸法で合わせ直す (render)
         if (s.pageSource) s.pageSource.go(i); else PdfPane.render(s, i);
         return;
       }
