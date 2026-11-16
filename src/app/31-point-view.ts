@@ -8,6 +8,7 @@
 //   ・色: 色 (RGB)・高さ・強度・分類。点の大きさ、背景の明暗、X と Y の入れ替え (測量の X=北・Y=東)。
 //   ・図は textContent と属性で作る (中身を HTML として読まない)。
 // =================================================================================================
+import { FormatError, failReason, failText } from '../common/errors';   // 【追加 0.846】
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { PointRead } from './30-point-read';
@@ -171,7 +172,7 @@ export const PointView = {
         progress: (f, s) => { fill.style.width = Math.round(f * 100) + '%'; txt.textContent = '点群を読み込んでいます… ' + s; }
       });
       if (!live()) return null;
-      if (!ps) throw new Error('読み取れる点がありませんでした');
+      if (!ps) throw new FormatError('読み取れる点がありませんでした');
       wrap.textContent = '';
       PointView.build(wrap, ps);
       return ps;
@@ -184,7 +185,7 @@ export const PointView = {
       h.className = 'pv-msg-title';
       h.textContent = '点群を表示できません';
       const p = document.createElement('div');
-      p.textContent = (e as Error).message || String(e);
+      p.textContent = failText('この点群', e);
       box.append(h, p);
       wrap.appendChild(box);
       return null;
@@ -555,7 +556,7 @@ export const PointView = {
       if (P.baseSel) P.pmap.setBase(P.baseSel.value as 'std' | 'photo');
       if (mi) mi.textContent = '地図: 第 ' + P.zone + ' 系 (JGD2011) として重ねています' + (P.tokyo ? ' (元は旧日本測地系なので、数百 m ずれます)' : '') + (navigator.onLine ? '' : ' (インターネットに繋がっていないため、背景の地図は出ません)') + ' ・ 向きが合わなければ X↔Y か系を変えてください';
     } catch (e) {
-      if (mi) mi.textContent = '地図に重ねられません: ' + ((e as Error).message || String(e));
+      if (mi) mi.textContent = '地図に重ねられません。' + failReason(e);
     }
   },
 

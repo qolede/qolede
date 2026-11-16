@@ -1,3 +1,4 @@
+import { failText } from '../common/errors';   // 【追加 0.846】
 import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from './00-prelude';
 import { ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
@@ -118,7 +119,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         let png;
         try { png = await Jpx.toPng(fileOf(fileData), { stale: () => isPreviewStale(token) }); }
         catch (e) {
-          if (!isPreviewStale(token)) failHeld('この JPEG 2000 ファイルを表示できません。' + (e && e.message ? e.message : ''));
+          if (!isPreviewStale(token)) failHeld(failText('この JPEG 2000 ファイル', e));
           return;
         }
         if (isPreviewStale(token)) return;
@@ -131,7 +132,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         let svg;
         try { svg = await Svgz.toSvg(fileOf(fileData)); }
         catch (e) {
-          if (!isPreviewStale(token)) failHeld('この SVGZ ファイルを表示できません。' + (e && e.message ? e.message : ''));
+          if (!isPreviewStale(token)) failHeld(failText('この SVGZ ファイル', e));
           return;
         }
         if (isPreviewStale(token)) return;
@@ -278,7 +279,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;
       console.error(e);
-      showToast('CADファイルの読み込みまたは描画に失敗しました: ' + e.message, 'error');
+      showToast(failText('この図面', e), 'error');
     }
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD・XYZ・PTS)

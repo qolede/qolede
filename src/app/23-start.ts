@@ -1,3 +1,4 @@
+import { failReason } from '../common/errors';   // 【追加 0.846】
 import { global, pageEl, pressable, safeSanitize, showToast } from './00-prelude';
 import { ImgSelf, JwwColor, ToolbarSize, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
@@ -55,7 +56,7 @@ ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), '
     const now = Date.now();
     if (msg === lastMsg && now - lastAt < 5000) return;
     lastMsg = msg; lastAt = now;
-    showToast(kind + ': ' + msg, 'error');
+    showToast(kind + failReason(msg), 'error');   // 【変更 0.846】内部の失敗の言い回しに揃える
   };
   global.addEventListener('error', (ev: ErrorEvent) => {
     // <img> 等のリソース読み込み失敗もここに来る (target が Window でない)。
@@ -65,12 +66,12 @@ ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), '
     // 【追加 0.687】ResizeObserver の知らせが 1 フレームに収まらなかったという、ブラウザーの知らせ (例外ではない。
     // 次のフレームで届く)。大きな TIFF を窓で描くとき、表示の切り替えと重なって出ることがあった。画面には出さない
     if (/^ResizeObserver loop/.test(String(m))) { console.debug('[Qolédé] ' + m); return; }
-    notify('予期しないエラー', String(m).slice(0, 200));
+    notify('思いがけない問題が起きました。', String(m).slice(0, 200));
   });
   global.addEventListener('unhandledrejection', (ev: PromiseRejectionEvent) => {
     const r = ev.reason;
     const m = (r && r.message) || (typeof r === 'string' ? r : '') || '不明なエラー';
-    notify('処理に失敗しました', String(m).slice(0, 200));
+    notify('処理の途中で問題が起きました。', String(m).slice(0, 200));
   });
 })();
 

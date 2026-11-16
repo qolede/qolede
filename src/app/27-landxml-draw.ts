@@ -10,6 +10,7 @@
 //   ・座標は LandXML の「北 東 高さ」の順で、画面では 東 を右、北 を上にする。緩和曲線は交点 (PI) を通る
 //     2 次曲線で近い形に略して描く (厳密な形ではない)。
 // =================================================================================================
+import { failReason } from '../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
 import { LANDXML_GRID_LINES, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './24-data-tree';
@@ -852,7 +853,7 @@ export const LandXmlDraw = {
     } catch (e) {
       LandXmlDraw.stopStage();
       host.textContent = '';
-      LandXmlDraw.message(host, '図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      LandXmlDraw.message(host, '図にできません', failReason(e) + '「文字」で中身を確かめてください。');
       return [];
     }
   },
@@ -923,7 +924,7 @@ export const LandXmlDraw = {
     } catch (e) {
       if (!alive()) return;
       host.textContent = '';
-      LandXmlDraw.message(host, '図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。');
+      LandXmlDraw.message(host, '図にできません', failReason(e));
     }
   },
   stopStage() {
@@ -1099,7 +1100,7 @@ export const LandXmlDraw = {
       LandXmlDraw.gl3 = g;
       info.textContent = 'ドラッグで回転 ・ Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 三角形 ' + m.tinFaces.toLocaleString();
     } catch (e) {
-      LandXmlDraw.message(view, '3D を描けません', '(' + ((e as Error).message || e) + ')');
+      LandXmlDraw.message(view, '3D を描けません', failReason(e));
     }
   },
   // ---- 国土地理院の地図に重ねる (オンラインのときだけ) ----
@@ -1130,7 +1131,7 @@ export const LandXmlDraw = {
       LandXmlDraw.mapo = mo;
       info.textContent = '第 ' + cs.zone + ' 系' + (cs.datum === 'unknown' ? ' (測地系が分からないので世界測地系として)' : '') + ' ・ 緯度 ' + clat.toFixed(4) + ' 経度 ' + clon.toFixed(4) + (mo.note ? ' ・ ' + mo.note : '');
     } catch (e) {
-      LandXmlDraw.message(view, '地図に重ねられません', '(' + ((e as Error).message || e) + ')');
+      LandXmlDraw.message(view, '地図に重ねられません', failReason(e));
     }
   },
   // 目盛りの格子 (縦断・横断。世界の y は -標高×倍率)

@@ -1,3 +1,4 @@
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.846】
 import { SVGZ_EXPANDED_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 // 【追加 0.450】SVGZ (gzip で圧縮した SVG) を展開する (Svgz)。
 // 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
@@ -73,9 +74,9 @@ export const Svgz = {
     const head = new Uint8Array(await file.slice(0, Svgz.HEAD_BYTES).arrayBuffer());
     if (!Svgz.isGzip(head)) {
       if (Svgz.looksSvg(head)) return new File([file], name, opt);
-      throw new Error('gzip で圧縮した SVG ではありません (gzip の印 1F 8B で始まらず、SVG の文書でもありません)。');
+      throw new FormatError('gzip で圧縮した SVG ではありません (gzip の印 1F 8B で始まらず、SVG の文書でもありません)。');
     }
-    if (typeof DecompressionStream !== 'function') throw new Error('このブラウザは gzip の展開に対応していないため、SVGZ を開けません。');
+    if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザは gzip の展開に対応していないため、SVGZ を開けません。');
     const chunks: Uint8Array[] = [];
     let total = 0;
     try {
@@ -86,17 +87,17 @@ export const Svgz = {
         total += value.length;
         if (total > Svgz.MAX_BYTES) {
           reader.cancel().catch(() => {});
-          throw Object.assign(new Error('展開すると ' + Math.round(Svgz.MAX_BYTES / 1048576) + ' MB を超えるため開きません。'), { svgzReason: true });
+          throw Object.assign(new UserError('展開すると ' + Math.round(Svgz.MAX_BYTES / 1048576) + ' MB を超えるため開きません。'), { svgzReason: true });
         }
         chunks.push(value);
       }
     } catch (e) {
       if (e && e.svgzReason) throw e;
-      throw new Error('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。');
+      throw new FormatError('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。');
     }
     const blob = new Blob(chunks as Uint8Array<ArrayBuffer>[], opt);
     if (!Svgz.looksSvg(new Uint8Array(await blob.slice(0, Svgz.HEAD_BYTES).arrayBuffer()))) {
-      throw new Error('gzip は展開できましたが、中身が SVG ではありません。');
+      throw new FormatError('gzip は展開できましたが、中身が SVG ではありません。');
     }
     return new File([blob], name, opt);
   }

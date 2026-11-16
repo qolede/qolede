@@ -5,6 +5,7 @@
 // 何も選んでいないときの右は、ファイルの概要と種類ごとの件数。中身はすべて textContent で入れる (HTML として読まない)。
 // 【追加 0.590】真ん中に形状の 3D (41-ifc-gl)。木で選んだ物が光り、3D でクリックした物を木で選ぶ。形状の取り出しは 40-ifc-geom。
 // =================================================================================================
+import { failText } from '../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../common/limits';
 import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, valueText } from './35-ifc-read';
 import { IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './40-ifc-geom';
@@ -55,7 +56,7 @@ export const IfcView = {
       m = await readIfc(file, enc, () => alive() && seq === IfcView.seq, frac => { wrap.textContent = 'IFC を読んでいます… ' + Math.round(frac * 100) + ' %'; });
     } catch (e) {
       console.warn('IFC の読み取り:', e);
-      if (seq === IfcView.seq) { wrap.textContent = ''; wrap.appendChild(el('div', 'ifc-msg', 'IFC を読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を見られます。')); }
+      if (seq === IfcView.seq) { wrap.textContent = ''; wrap.appendChild(el('div', 'ifc-msg', failText('この IFC', e) + '「文字」で中身を見られます。')); }
       return;
     }
     if (!m || seq !== IfcView.seq) return;
@@ -341,7 +342,7 @@ export const IfcView = {
       });
     } catch (e) {
       console.warn('IFC の形状:', e);
-      if (alive()) info.textContent = '形状を読み取れませんでした (' + ((e as Error).message || e) + ')。階層と属性は見られます';
+      if (alive()) info.textContent = failText('形状', e) + '階層と属性は見られます';
       return;
     }
     if (!res || !alive()) return;

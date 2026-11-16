@@ -9,6 +9,7 @@
 //     【変更 0.575】GML の平面直角座標は、系を座標系の名前から決め (決まらなければ利用者が選ぶ)、28-jpr.ts で緯度経度に直して描く。
 //   ・属性の吹き出しは textContent で作る (中身を HTML として読まない)。
 // =================================================================================================
+import { FormatError, failReason } from '../common/errors';   // 【追加 0.846】
 import * as L from 'leaflet';
 import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { Jpr } from './28-jpr';
@@ -127,7 +128,7 @@ export const GeoMap = {
   },
   xml(text: string) {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML として読み取れません');
+    if (doc.getElementsByTagName('parsererror').length) throw new FormatError('XML として読み取れません');
     return doc;
   },
   // KML: Placemark ごとに 1 つ。座標は「経度,緯度[,高さ]」を空白で区切って並べたもの
@@ -431,12 +432,12 @@ export const GeoMap = {
     }
     let c: Conv;
     try { c = GeoMap.convert(text, ext, { zone: GeoMap.zone, swap: GeoMap.swap }); } catch (e) {
-      GeoMap.message(host, '地図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      GeoMap.message(host, '地図にできません', failReason(e) + '「文字」で中身を確かめてください。');
       return [];
     }
     let feats: Feat[];
     try { feats = GeoMap.clean(c); } catch (e) {   // 【追加 0.652】前処理の例外も「地図にできません」で知らせる (X05)
-      GeoMap.message(host, '地図にできません', '読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      GeoMap.message(host, '地図にできません', failReason(e) + '「文字」で中身を確かめてください。');
       return [];
     }
     GeoMap.count = feats.length;
@@ -503,7 +504,7 @@ export const GeoMap = {
       GeoMap.map = null;
       GeoMap.count = 0;
       host.textContent = '';
-      GeoMap.message(host, '地図にできません', '図形を読み取れませんでした (' + ((e as Error).message || e) + ')。「文字」で中身を確かめてください。');
+      GeoMap.message(host, '地図にできません', failReason(e) + '「文字」で中身を確かめてください。');
       return [];
     }
     GeoMap.bounds = layer.getBounds();

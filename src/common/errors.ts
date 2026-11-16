@@ -2,6 +2,38 @@
 //   UserError    利用者向け: 対応していない・大きすぎるなど、ファイルが壊れていなくても読めないとき
 //   FormatError  形式の誤り: ファイルが壊れている、その形式ではない
 //   内部のエラー (バグ) は今までどおり Error のまま。
-// ほかの分野を import しない。Worker をまたぐとクラスは消えるので、またぐ所の見分けには使わない。
+// ほかの分野を import しない。Worker をまたぐとクラスは消えるので、またぐ所では kind ('user'・'format') を一緒に渡す (0.846)。
 export class UserError extends Error {}
 export class FormatError extends Error {}
+
+// 【追加 0.846】画面に出す失敗の文を、3 つの種類で揃える (リファクタリングの R8 の第 3 段)。
+//   user      理由の文をそのまま出す (利用者向けに書いてある)。「できません」を含まない短い理由には、何を何できないかを頭に付ける
+//   format    「ファイルが壊れているか、形式が違うようです」と添える
+//   internal  利用者のせいにせず「ビューワの不具合かもしれません」と添える
+export type ErrorKind = 'user' | 'format' | 'internal';
+
+export function errorKind(e: unknown): ErrorKind {
+  if (e instanceof UserError) return 'user';
+  if (e instanceof FormatError) return 'format';
+  const k = e && typeof e === 'object' ? (e as { kind?: unknown }).kind : undefined;
+  return k === 'user' || k === 'format' ? k : 'internal';
+}
+/** Worker から届いた文と種類から、元の種類の分かる Error を作り直す */
+export function errorWithKind(message: string, kind: unknown): Error {
+  return kind === 'user' ? new UserError(message) : kind === 'format' ? new FormatError(message) : new Error(message);
+}
+const messageOf = (e: unknown) => String((e && typeof e === 'object' && (e as { message?: unknown }).message) || (typeof e === 'string' ? e : '') || '').trim();
+const core = (m: string) => m.replace(/。$/, '');
+/** 失敗の理由の文 (種類ごとの言い回し) */
+export function failReason(e: unknown): string {
+  const m = messageOf(e), kind = errorKind(e);
+  if (kind === 'user') return m ? (/[。)）]$/.test(m) ? m : m + '。') : '';
+  const paren = m ? ' (' + core(m) + ')' : '';
+  return kind === 'format' ? 'ファイルが壊れているか、形式が違うようです' + paren + '。' : 'ビューワの不具合かもしれません' + paren + '。';
+}
+/** 「(what) を (act) できません。」+ 理由。user で理由の文が「できません」を含むときは理由だけ */
+export function failText(what: string, e: unknown, act = '表示'): string {
+  const head = what + 'を' + act + 'できません。';
+  if (errorKind(e) === 'user' && /できません|開きません/.test(messageOf(e))) return failReason(e);
+  return head + failReason(e);
+}

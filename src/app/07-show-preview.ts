@@ -1,3 +1,4 @@
+import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
@@ -150,8 +151,10 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     console.warn('[Qolédé] 表示の組み立てに失敗しました:', e);
     document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
     ImageHold.endHold();   // 【追加 0.461】
-    showUnsupported('このファイルを読めませんでした。ファイルが移動・削除・変更されたかもしれません。' +
-      (e && e.message ? ' (' + e.message + ')' : ''));
+    // 【変更 0.846】ファイルそのものを読めないとき (移動・削除) だけ、利用者に確かめてもらう文にする。ほかはビューワの側の失敗として出す
+    showUnsupported(e && (e.name === 'NotReadableError' || e.name === 'NotFoundError')
+      ? 'このファイルを読めませんでした。ファイルが移動・削除・変更されたかもしれません。' + (e.message ? ' (' + e.message + ')' : '')
+      : failText('このファイル', e));
   }
   // 【追加 0.110】表示の組み立てに時間がかかっている間に別のファイルへ
   // 移られていたら、この先 (属性パネル・参照図面ボタン・ステータスバー) は

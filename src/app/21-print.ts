@@ -1,3 +1,4 @@
+import { failText } from '../common/errors';   // 【追加 0.846】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { global, must, pageEl, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
@@ -1359,7 +1360,7 @@ const PrintUI_ = {
     } catch (e) {
       if (e && e.name === 'PrintMoved') showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
       else if (e && e.name === 'PrintHolding') showToast(PrintUI.HOLD_MSG, 'warn');   // 【追加 0.604】
-      else { console.error(e); showToast('印刷の準備に失敗しました: ' + (e && e.message), 'error'); }
+      else { console.error(e); showToast(failText('この内容', e, '印刷'), 'error'); }
       ok = false;
     }
     PrintUI.busy = false;

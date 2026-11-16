@@ -1,3 +1,4 @@
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.846】
 import { JPX_PIXELS, JPX_VIEW_PIXELS } from '../common/limits';
 import { ignored } from '../common/ignore';
 // =================================================================================================
@@ -127,10 +128,10 @@ export const Jpx = {
     if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
     const u8 = new Uint8Array(await file.arrayBuffer());
     const info = Jpx.parse(u8);
-    if (!info) throw new Error('JPEG 2000 として読めません (先頭の印または画像の大きさの欄が壊れています)。');
+    if (!info) throw new FormatError('JPEG 2000 として読めません (先頭の印または画像の大きさの欄が壊れています)。');
     const pixels = info.width * info.height;
     if (pixels > JPX_PIXELS) {
-      throw new Error('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素)。');   // 【変更 0.688】「百万画素」は「万画素」と読み違えやすい
+      throw new UserError('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素)。');   // 【変更 0.688】「百万画素」は「万画素」と読み違えやすい
     }
     let scale = Math.min(1, Math.sqrt(JPX_VIEW_PIXELS / pixels));
     if (maxSide) scale = Math.min(scale, maxSide / Math.max(info.width, info.height));
@@ -156,7 +157,8 @@ export const Jpx = {
       return blob;
     } catch (e: any) {
       if (e && e.name === 'AbortError') throw e;
-      throw new Error('この JPEG 2000 は表示できません。' + (e && e.message ? e.message : ''));
+      if (e instanceof UserError || e instanceof FormatError) throw e;   // 【変更 0.846】種類の分かるものは包まない (文が二重になっていた)
+    throw new Error('この JPEG 2000 は表示できません。' + (e && e.message ? e.message : ''));
     } finally {
       try { await task.destroy(); } catch (e) { /* 片付けの失敗は表示に影響しない */ }
     }
