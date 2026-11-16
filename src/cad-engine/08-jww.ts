@@ -229,6 +229,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       try {
         JwwReader.parseEntityInto(reader, className, version, entities);
       } catch (e) {
+        ParseWarn.skip("JwwReader.parseEntityInto", e);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
         break;
       }
     }
@@ -338,6 +339,15 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const nameLen = reader.readWord();
       const className = String.fromCharCode(...reader.readBytes(nameLen));
       mfc.registerClass(className);
+      mfc.registerObject();
+      return className;
+    } else if (tag === 0x7FFF) {
+      // 【修正 0.858】MFC は、通し番号が 0x7FFF 以上になると WORD 0x7FFF に続けて DWORD で書く (最上位ビットが立っていればクラスの番号)。
+      //   0.857 までは 0x7FFF を「クラスなし」と読んで DWORD を残し、図形が約 3 万個を超えた図面で、その後に初めて出た種類の
+      //   2 個目から読み位置がずれた (2 つ目以降のブロック定義が全部無くなる)。0.802 のレビューの C2。
+      const big = reader.readDword() >>> 0;
+      if ((big & 0x80000000) === 0) return null;   // 既出の図形そのものへの参照 (jw_cad は書かない)
+      const className = mfc.classAtIndexStr(big & 0x7FFFFFFF);
       mfc.registerObject();
       return className;
     } else if ((tag & 0x8000) !== 0) {

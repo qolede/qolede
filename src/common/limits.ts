@@ -73,6 +73,7 @@ export const SAF_FILE_BYTES = mb(50);               // 【追加 0.705】図面�
 export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分図を展開して作る図形の合計
 export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
 export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数
+export const SXF_CURVE_MEMBERS = 100000;              // SXF の複合曲線 1 つの構成要素の数 (0.858)
 export const DXF_LTYPE_DASHES = 64;                  // DXF の線種 1 つの要素 (49) の数 (規格は 12 個まで。0.857)
 export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の深さ
 export const DGN_INFINITE_LINE = 1000000;            // DGN V8 でこれより長い線は無限の補助線の候補にする (マスター単位)
