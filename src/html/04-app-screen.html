@@ -294,7 +294,7 @@
          この HTML 単体で、ネットワークに一切アクセスせず動作する。
          ===================================================================== -->
     <!--
- 【追加 0.188】HTML の消毒に使う DOMPurify 3.4.17 (https://github.com/cure53/DOMPurify。【変更 0.278】3.4.16 から上げた)。
+ 【追加 0.188】HTML の消毒に使う DOMPurify 3.4.18 (https://github.com/cure53/DOMPurify。【変更 0.278】3.4.16 から上げた。【変更 0.828】3.4.17 から上げた)。
  dist/purify.min.js を手を加えずに入れ、グローバル (window.DOMPurify) には出さず
  EDelivViewer.DOMPurify に置く。使い方は直後の内蔵 HTML サニタイザの sanitize() を見ること。
  DOMPurify は Apache License 2.0 と Mozilla Public License 2.0 の選択式で、ここでは
@@ -504,5 +504,5 @@
    See the License for the specific language governing permissions and
    limitations under the License.
     -->
-    <!-- 【変更 0.303】DOMPurify は、ここに埋め込んだ script#qd-dompurify をやめ、npm の dompurify 3.4.17 (同じ版) を
+    <!-- 【変更 0.303】DOMPurify は、ここに埋め込んだ script#qd-dompurify をやめ、npm の dompurify 3.4.18 (同じ版) を
          Vite が本体と一緒に束ねるようにした (qolede/src/common/vendor.ts。置き場所は今までどおり EDelivViewer.DOMPurify)。 -->

@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
 import { PointRead } from '../../src/app/30-point-read';
 import { OoxmlLib } from '../../src/app/06-ooxml-lib';
+import { LINK_GUARD } from '../../src/common/lib-patches.mjs';
 import { FileTypeConfig } from '../../src/app/11-file-types-records';
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
@@ -82,7 +83,7 @@ describe('M2: 文字からコードを作る所', () => {
 describe('M1: リンクの制限と N3: 旧形式の読みの設定', () => {
   const parts = packParts();
   test('リンクの制限を入れる所は、ちょうど 1 つの部品にあり、OoxmlLib.guardLinks が置き換える', () => {
-    const from = 'return n === null || t.includes(n) ? e : null;';
+    const from = LINK_GUARD.find;   // 【変更 0.828】0.90.0 で形が変わったので台帳から読む
     const hit = Object.entries(parts).filter(([, s]) => s.includes(from));
     expect(hit.length).toBe(1);
     expect(OoxmlLib.guardLinks(hit[0][1])).not.toContain(from);

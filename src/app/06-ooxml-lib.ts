@@ -20,8 +20,8 @@ import { applyLinkGuard, resolveOoxmlRefs } from '../common/lib-patches.mjs';   
 //     例外を出す小さな代わりのモジュールにする (既定の使い方では読まれない)。
 // =================================================================================================
 export const OoxmlLib = {
-  DIR: 'qolede-ooxml-0.89.11.claudecode/',   // 【注記 0.515】埋め込みが無いときだけ見る置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
-                                             // 【変更 0.762】同梱の版 (lib-patches.mjs の OOXML.version) に合わせて 0.88.0 から 0.89.11 にした (レビュー指摘 F2)
+  DIR: 'qolede-ooxml-0.90.0.claudecode/',    // 【注記 0.515】埋め込みが無いときだけ見る置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
+                                             // 【変更 0.762】同梱の版 (lib-patches.mjs の OOXML.version) に合わせて 0.88.0 から 0.89.11 にした (レビュー指摘 F2)。【変更 0.828】0.90.0 にした
   scripts: new Map<string, Promise<void>>(),
   urls: new Map<string, BundledUrl>(),
   files() { return (self as any).QdOoxmlFiles || {}; },

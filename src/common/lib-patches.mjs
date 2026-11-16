@@ -6,11 +6,11 @@
 // tools/ から node でそのまま読むので、TypeScript にせず .mjs にしている。
 // ほかの分野を import しない (Worker のバンドルからも読む)。
 //
-// 【注記】OoxmlLib.DIR (qolede-ooxml-0.89.11.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
+// 【注記】OoxmlLib.DIR (qolede-ooxml-0.90.0.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
 // (実体は下の OOXML.version) を使うので読まない。【変更 0.762】0.761 までは qolede-ooxml-0.88.0.claudecode/ のままで同梱の版と食い違っていた
-// (レビュー指摘 F2) ので、同梱の版に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
+// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
-export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.89.11' };
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.90.0' };
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 export const EZJWW = { name: 'ezjww', version: '0.7.13' };
 export const WEBIFC = { name: 'web-ifc', version: '0.0.79' };   // 【追加 0.590】
@@ -21,9 +21,10 @@ export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追�
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
 export const LINK_GUARD = {
-  id: 'ooxml-link-guard', lib: OOXML, part: 'bounded-raw-part-cache-B5a6cGKO.js',
-  find: 'return n === null || t.includes(n) ? e : null;',
-  replace: 'return n !== null && t.includes(n) ? e : null;',
+  // 【変更 0.828】0.90.0 で対象の関数が hyperlink-*.js に移り、変数の名前も変わった (中身は同じ: スキームが無ければ通す → 許す一覧にあるときだけ通す)
+  id: 'ooxml-link-guard', lib: OOXML, part: 'hyperlink-BOJHX05H.js',
+  find: 'return i === null || r.includes(i) ? n : null;',
+  replace: 'return i !== null && r.includes(i) ? n : null;',
   expected: 1,
   onMismatch: '実行時に例外 (部品を読まない)。埋め込みは試験と tools/ooxml-pack.mjs が先に確かめる',
 };
@@ -87,7 +88,7 @@ export function occtEvalSource(glue) { return glue + '\n;occtimportjs;'; }
 // 旧形式 Office 用の検査の緩和は、これまで「9 か所」と言っていたが、数えると文字数の上限 4 + data: の許可 6 = 10 か所。
 const CONFIG_CHECK = /config string is too long|moduleUrl: new Set/;
 export const BUILD_GROUPS = {
-  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 289, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 718, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
 };
 export const BUILD_PATCHES = [
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',

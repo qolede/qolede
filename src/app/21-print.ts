@@ -1007,6 +1007,11 @@ const PrintUI_ = {
       let Wmm, Hmm;
       if (kind === 'docx') {
         doc = await m.DocxDocument.load(buf, opts);
+        // 【追加 0.828】load の直後のページ割りは仮のもの (後から段落を流し込み直す)。@silurus/ooxml の説明どおり、
+        // ページ割りが決まるのを待ってから描く。待つ関数の無い版でも落ちないよう、あるときだけ呼ぶ。
+        // pptx は renderSlideToBitmap がそのスライドの読み終わりを自分で待つので要らない。
+        if (typeof doc.waitUntilLayoutComplete === 'function') await doc.waitUntilLayoutComplete();
+        PrintUI.checkSame(cur);
         const sz = doc.pageSize(idx) || doc.pageSize(0);
         Wmm = sz.widthPt * 25.4 / 72; Hmm = sz.heightPt * 25.4 / 72;
         bmp = await doc.renderPageToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });

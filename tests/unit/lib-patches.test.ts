@@ -62,7 +62,7 @@ describe('ビルド時の書き換えと埋め込み', () => {
       expect(r.stderr).toContain('ooxml-worker-file 1 (台帳は 7)');
       expect(r.stderr).toContain('ooxml-config-length 1 (台帳は 4)');
       expect(r.stderr).toContain('ooxml-config-data 1 (台帳は 6)');
-      expect(r.stderr).toContain('ooxml-refs 3 (台帳は 289)');
+      expect(r.stderr).toContain('ooxml-refs 3 (台帳は 718)');
       expect(fs.existsSync(out)).toBe(false);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
@@ -77,7 +77,7 @@ describe('実行時の書き換え', () => {
   });
   test('置き換えの結果は 0.528 までの書き方と同じ', () => {
     const s = parts[LINK_GUARD.part];
-    expect(applyLinkGuard(s, LINK_GUARD.part)).toBe(s.replace('return n === null || t.includes(n) ? e : null;', 'return n !== null && t.includes(n) ? e : null;'));
+    expect(applyLinkGuard(s, LINK_GUARD.part)).toBe(s.replace('return i === null || r.includes(i) ? n : null;', 'return i !== null && r.includes(i) ? n : null;'));
   });
   test('対象の無い部品はそのまま。対象の部品に無いとき・2 か所あるときは例外', () => {
     expect(applyLinkGuard('const a = 1;', 'other.js')).toBe('const a = 1;');
