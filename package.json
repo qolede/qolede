@@ -15,6 +15,7 @@
     "bump": "node tools/bump.mjs",
     "release": "node tools/release.mjs",
     "repro": "node tools/repro.mjs",
+    "change-ids": "node tools/change-ids.mjs",
     "typecheck": "node tools/typecheck.mjs",
     "deps": "node tools/deps-check.mjs",
     "verify": "node tools/verify.mjs",
