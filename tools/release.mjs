@@ -49,6 +49,16 @@ if (out.includes(13)) { console.error('CR が含まれている (改行は LF �
     }
   }
 }
+// 【追加 0.849】名前の無い上限の式 (「512 * MB;」など) が残っていれば止める (N2・F1。tools/unnamed-limits.mjs)
+{
+  const { unnamedLimits } = await import('./unnamed-limits.mjs');
+  const hits = unnamedLimits(out.toString('utf8'));
+  if (hits.length) {
+    console.error('名前の無い上限の式が ' + hits.length + ' 件ある。src/common/limits.ts の上限は mb(N) で書く');
+    for (const h of hits.slice(0, 10)) console.error('  ' + h.line + ' 行目: ' + h.around);
+    process.exit(1);
+  }
+}
 fs.writeFileSync(dest, out, { flag: 'wx' });
 console.log(dest + ' ' + out.length + ' バイト');
 // 【追加 0.565】版の HTML のハッシュを残す。npm run repro で組み立て直して確かめられる

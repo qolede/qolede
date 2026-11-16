@@ -104,7 +104,8 @@ const ALLOW: [string, string | null, string][] = [
 ];
 
 // 上限らしい形: N * 1024、268435456、比較の相手の 5 桁以上の数、1e6 以上の指数の書き方、3 桁区切りの数
-const SUSPECT = /\b\d+\s*\*\s*1024\b|\b268435456\b|[<>]=?\s*\d{5,}\b|\b\d+(\.\d+)?e[6-9]\b|\b\d{1,3}(_\d{3})+\b/;
+// 【変更 0.849】N * MB と mb(N) も見る (台帳の外に MB の定数を作って書いたもの。N2)
+const SUSPECT = /\b\d+\s*\*\s*MB\b|\bmb\(\d+\)|\b\d+\s*\*\s*1024\b|\b268435456\b|[<>]=?\s*\d{5,}\b|\b\d+(\.\d+)?e[6-9]\b|\b\d{1,3}(_\d{3})+\b/;
 
 function codeLines(file: string): string[] {
   return fs.readFileSync(file, 'utf8').split('\n')
@@ -114,7 +115,7 @@ function sources(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) { if (e.name !== 'vendor') sources(p, out); }
-    else if (/\.ts$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(p);
+    else if (/\.(ts|js|mjs)$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(p);   // 【変更 0.849】.js・.mjs も見る (N2)
   }
   return out;
 }
@@ -135,5 +136,13 @@ describe('src に上限のリテラルを残さない', () => {
     }
     expect(left).toEqual([]);
     expect(ALLOW.filter((_, k) => !used.has(k)).map(a => a[0] + ' ' + a[1])).toEqual([]);   // もう要らない許可は消す
+  });
+});
+
+// 【追加 0.849】台帳の上限は mb(N) で書く。「N * MB」で書くと、使わない上限が名前の無い式として HTML に残る (F1。0.817)
+describe('台帳の書き方 (N2)', () => {
+  test('src/common/limits.ts に「N * MB」の形が無い', () => {
+    const left = codeLines(path.resolve('src/common/limits.ts')).map((l, i) => /\b\d+\s*\*\s*MB\b/.test(l) ? (i + 1) + ': ' + l.trim() : '').filter(Boolean);
+    expect(left).toEqual([]);
   });
 });
