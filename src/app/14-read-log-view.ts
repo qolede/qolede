@@ -9,12 +9,13 @@ import { showPreview } from './07-show-preview';
 export const ReadLogView = {
   el: null as HTMLElement | null,
   problemsOnly: false,
+  formatOnly: false,   // 【追加 0.867】形式の照合 (対象外・未確認・判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
   init() {
     const sb = document.getElementById('sb-readlog');
     if (sb) {
-      sb.addEventListener('click', () => ReadLogView.show());
+      sb.addEventListener('click', () => ReadLogView.show('all'));
       sb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
     }
     ReadLog.listeners.push(() => { ReadLogView.updateButton(); if (ReadLogView.isOpen()) ReadLogView.render(); });
@@ -59,7 +60,13 @@ export const ReadLogView = {
     box.id = 'readlog-problems';
     box.addEventListener('change', () => { ReadLogView.problemsOnly = box.checked; ReadLogView.render(); });
     lab.append(box, ' 問題 (読み飛ばし・読めない) だけ表示');
-    bar.append(sum, lab);
+    const lab2 = document.createElement('label');
+    const box2 = document.createElement('input');
+    box2.type = 'checkbox';
+    box2.id = 'readlog-format';
+    box2.addEventListener('change', () => { ReadLogView.formatOnly = box2.checked; ReadLogView.render(); });
+    lab2.append(box2, ' 形式の照合だけ (区分の一覧に無い・判定できない・拡張子と違う)');
+    bar.append(sum, lab, lab2);
     const scroll = document.createElement('div');
     scroll.className = 'auth-scroll';
     const t = document.createElement('table');
@@ -79,8 +86,12 @@ export const ReadLogView = {
     ReadLogView.el = el;
     return el;
   },
-  show() {
+  // 【変更 0.867】format を渡すと、形式の照合だけの表示で開く
+  show(mode?: string) {
     const el = ReadLogView.el || ReadLogView.build();
+    ReadLogView.formatOnly = mode === 'format';
+    const fb = document.getElementById('readlog-format') as HTMLInputElement | null;
+    if (fb) fb.checked = ReadLogView.formatOnly;
     ReadLogView.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     el.hidden = false;
     ReadLogView.render();
@@ -100,7 +111,10 @@ export const ReadLogView = {
     const list = Array.from(ReadLog.entries.values()).sort((a, b) => a.path.localeCompare(b.path, 'ja', { numeric: true }));
     let shown = 0;
     for (const e of list) {
-      const items = Array.from(e.items.values());
+      // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
+      const items = Array.from(e.items.entries())
+        .filter(([k, it]) => ReadLogView.formatOnly ? k === 'format' : (k !== 'format' || it.problem)).map(([, it]) => it);
+      if (!items.length) continue;
       const problem = items.some(i => i.problem);
       if (ReadLogView.problemsOnly && !problem) continue;
       shown++;
