@@ -266,3 +266,28 @@ describe('受入試験 (仕様書 7 節)', () => {
     expect(dateSourceOf(meta.get('D1'))).toBe('mtime');
   });
 });
+
+describe('比較の一貫性 (レビュー指摘: 同値の比較が循環しない)', () => {
+  test('どの並べ方でも、順序が全順序になる (推移律・反対称)', () => {
+    let seed = 7;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const meta = new Map<string, SortMeta>();
+    const ids: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const id = 'f' + i; ids.push(id);
+      meta.set(id, {
+        name: 'n' + rnd(6), scanOrder: i, mtime: rnd(3) ? 1000 * rnd(3) : null,
+        xml: rnd(4) ? { xml: 'x' + rnd(2), rec: rnd(3), child: rnd(2) } : null,
+        serial: rnd(3) ? rnd(4) : null, day: rnd(3) ? Date.UTC(2026, 0, 1 + rnd(2)) : null, dup: rnd(8) === 0
+      });
+    }
+    const tree = [folder('root', ids.map(i => file(i)))];
+    for (const mode of ['xml', 'serial', 'name', 'date-desc', 'date-asc'] as FileOrderMode[]) {
+      const base = order(tree, mode, meta);
+      for (let t = 0; t < 5; t++) {
+        const shuffled = ids.slice().sort(() => rnd(3) - 1);
+        expect(order([folder('root', shuffled.map(i => file(i)))], mode, meta)).toEqual(base);   // 入力の順によらず同じ結果
+      }
+    }
+  });
+});

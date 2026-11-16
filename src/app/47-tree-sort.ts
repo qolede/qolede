@@ -215,16 +215,29 @@ interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }
 /** 欠損は両方向とも末尾 (ある方を先に) */
 function missLast(ha: boolean, hb: boolean) { return ha === hb ? 0 : ha ? -1 : 1; }
 function tail(a: Entry, b: Entry) {
-  return compareFileName(a.m ? a.m.name : '', b.m ? b.m.name : '') || (a.i - b.i) || (a.n.id < b.n.id ? -1 : a.n.id > b.n.id ? 1 : 0);
+  return compareFileName(a.m ? a.m.name : '', b.m ? b.m.name : '') || ((a.m ? a.m.scanOrder : a.i) - (b.m ? b.m.scanOrder : b.i)) || (a.n.id < b.n.id ? -1 : a.n.id > b.n.id ? 1 : 0);
 }
+// 同値のときの後続キー。1 本の辞書順 (XML の相対パス → 管理番号 → レコード・子の位置 → 実ファイル名 → 元順 → id) で、欠損は各段で末尾。
+// 段ごとに「両方にあるときだけ比べる」形にすると三つ巴で循環する (比較が推移律を満たさない) ので、必ず欠損の有無を先に比べる
 function xmlThenTail(a: Entry, b: Entry) {
-  if (xmlOk(a.m) && xmlOk(b.m)) { const c = cmpXml(a.m.xml, b.m.xml); if (c) return c; }
+  const xa = xmlOk(a.m), xb = xmlOk(b.m);
+  const c1 = missLast(xa, xb);
+  if (c1) return c1;
+  if (xa && xb) { const p = a.m!.xml!.xml, q = b.m!.xml!.xml; if (p !== q) return p < q ? -1 : 1; }
+  const sa = serialOk(a.m), sb = serialOk(b.m);
+  const c2 = missLast(sa, sb);
+  if (c2) return c2;
+  if (sa && sb && a.m!.serial !== b.m!.serial) return a.m!.serial! - b.m!.serial!;
+  if (xa && xb) { const r = (a.m!.xml!.rec - b.m!.xml!.rec) || (a.m!.xml!.child - b.m!.xml!.child); if (r) return r; }
   return tail(a, b);
 }
 export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
   switch (mode) {
     case 'name': return tail;
-    case 'xml': return (a, b) => missLast(xmlOk(a.m), xmlOk(b.m)) || xmlThenTail(a, b);
+    case 'xml': return (a, b) => {
+      const xa = xmlOk(a.m), xb = xmlOk(b.m);
+      return missLast(xa, xb) || (xa && xb ? cmpXml(a.m!.xml!, b.m!.xml!) : 0) || tail(a, b);   // XML の相対パス → レコード → 子 → 実ファイル名 → 元順 → id
+    };
     case 'serial': return (a, b) => {
       const ha = serialOk(a.m), hb = serialOk(b.m);
       return missLast(ha, hb) || (ha && hb ? a.m!.serial! - b.m!.serial! : 0) || xmlThenTail(a, b);
@@ -235,11 +248,7 @@ export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => numb
         const ka = dateKeyOf(a.m), kb = dateKeyOf(b.m);
         const c = missLast(ka !== null, kb !== null) || (ka !== null && kb !== null ? dir * (ka - kb) : 0);
         if (c) return c;
-        // 同じ日時: 管理番号 (写真の同じ日で EXIF の無いものなど) → XML の記載の位置 → 実ファイル名 → 元の順 → id (向きによらず昇順)
-        if (serialOk(a.m) && serialOk(b.m) && a.m!.xml && b.m!.xml && a.m!.xml.xml === b.m!.xml.xml) {
-          const s = a.m!.serial! - b.m!.serial!;
-          if (s) return s;
-        }
+        // 同じ日時: 後続キー (xmlThenTail)
         return xmlThenTail(a, b);
       };
     }
