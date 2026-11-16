@@ -10,6 +10,7 @@
 //   ・ZIP の中の ZIP は開かない (1 段だけ)。
 // 入口は起動画面の「ZIP を開く」・ZIP を落とす・フォルダの中の ZIP ではなく利用者が選んだ ZIP 1 つ。
 // =================================================================================================
+import { failReason } from '../common/errors';   // 【追加 0.848】
 import { showToast } from './00-prelude';
 import { resetAppState } from './25-dataset-reset';
 import { folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
@@ -43,7 +44,7 @@ export const ZipDelivery = {
       }, 50);
     } catch (err: any) {
       console.error(err);
-      loadingStatus.innerText = 'ZIP を開けませんでした。' + (err && err.message ? '\n' + err.message : '');
+      loadingStatus.innerText = 'ZIP を開けませんでした。\n' + failReason(err);   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
       unlockFolderBtn();
     }
   },

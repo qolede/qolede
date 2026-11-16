@@ -44,12 +44,12 @@ describe('言い回し', () => {
 
 describe('画面に出す所', () => {
   // 【0.846】直した所では、例外の文を直に画面の文に足さない (failText・failReason を通す)
-  const SITES = ['app/06-office-view.ts', 'app/06-preview.ts', 'app/16-layers-pages.ts', 'app/21-print.ts', 'app/26-geo-map.ts', 'app/27-landxml-draw.ts', 'app/31-point-view.ts', 'app/36-ifc-view.ts'];
+  const SITES = ['app/06-office-view.ts', 'app/06-preview.ts', 'app/16-layers-pages.ts', 'app/21-print.ts', 'app/26-geo-map.ts', 'app/27-landxml-draw.ts', 'app/31-point-view.ts', 'app/36-ifc-view.ts', 'app/03-thumbnails.ts', 'app/34-zip-open.ts'];   // 【変更 0.848】N5 で 2 つ足した
   test('showToast・showUnsupported・知らせの文に e.message を直に足していない', () => {
     const bad: string[] = [];
     for (const f of SITES) fs.readFileSync('src/' + f, 'utf8').split('\n').forEach((l, i) => {
       if (/^\s*\/\//.test(l)) return;
-      if (/(showToast|showUnsupported|\.message\(host|\.message\(view|textContent\s*=|el\('div', 'ifc-msg')/.test(l) && /\b(e|err)\)?\.message|\(e as Error\)\.message/.test(l)) bad.push(f + ':' + (i + 1));
+      if (/(showToast|showUnsupported|\.message\(host|\.message\(view|textContent\s*=|innerText\s*=|failHeld\(|toIcon\(|el\('div', 'ifc-msg')/.test(l) && /\b(e|err)\)?\.message|\(e as Error\)\.message/.test(l)) bad.push(f + ':' + (i + 1));
     });
     expect(bad).toEqual([]);
   });

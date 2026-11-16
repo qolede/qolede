@@ -87,7 +87,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (!jx) throw new FormatError('中身が ' + what + ' ではありません (先頭の印が合いません)。');
         img = await JxlJxr.toBlob(fileOf(fileData), { stale: () => isPreviewStale(token) });
       } catch (e: any) {
-        if (!isPreviewStale(token) && !(e && e.name === 'AbortError')) failHeld('この ' + what + ' ファイルを表示できません。' + (e && e.message ? e.message : ''));
+        if (!isPreviewStale(token) && !(e && e.name === 'AbortError')) failHeld(failText('この ' + what + ' ファイル', e));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
         return;
       }
       if (isPreviewStale(token)) return;

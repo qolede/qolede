@@ -1,4 +1,5 @@
 import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { failReason } from '../common/errors';   // 【追加 0.848】
 import { must } from './00-prelude';
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
@@ -874,7 +875,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
   } catch (err) {
     if (/見つかりません/.test(String(err && err.message))) OfficeThumb.libMissing = true;
     else console.warn('Office の縮小画像:', file.name, err);
-    if (!stale()) toIcon(OfficeThumb.libMissing ? '' : '縮小画像を作れませんでした: ' + (err && err.message || ''));
+    if (!stale()) toIcon(OfficeThumb.libMissing ? '' : '縮小画像を作れませんでした。' + failReason(err));   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
   } finally {
     if (bmp && bmp.close) bmp.close();
   }
