@@ -1,5 +1,5 @@
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
-import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
 
 /* =====================================================================================
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)
@@ -810,7 +810,11 @@ var MAX_DECODE_BYTES = TIFF_DECODE_BYTES;
  * pageIndex ページ目を RGBA に展開する。
  * @returns {Promise<{width:number,height:number,rgba:Uint8Array,pageCount:number,pageIndex:number,info:object}>}
  */
-async function decode(buffer: ArrayBuffer, pageIndex: number) {
+// 【変更 0.871】opts.maxOut を渡すと、画素数がそれを超えるときは、展開しながら k 画素ごとに 1 画素だけ拾って (間引いて)
+// 縮めた絵を返す (k は整数。返す絵は maxOut 画素以下)。1.2 億画素 (TIFF_PIXELS) を超えて PDFium で描けないもの
+// (浮動小数点・リトルエンディアン 16 ビットで圧縮ありなど) を、原寸の絵を作らずに出すため。info に原寸 (fullWidth・
+// fullHeight) と縮めた割合 (reducedBy) を入れる。JPEG 圧縮のものは間引けないので断る
+async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: number }) {
   var pages = listPages(buffer);
   if (!pages.length) throw new FormatError('TIFFのページ(IFD)が見つかりません。');
   pageIndex = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
@@ -818,7 +822,12 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var tags = pg.tags, le = pg.le;
   var width = pg.width, height = pg.height;
   if (!(width > 0 && height > 0)) throw new FormatError('画像サイズが不正です。');
-  if (width * height > TIFF_PIXELS) throw new UserError('画像が大きすぎます (' + width + '×' + height + ')。');
+  var maxOut = (opts && opts.maxOut) || 0;
+  var red = maxOut > 0 && width * height > maxOut ? Math.ceil(Math.sqrt(width * height / maxOut)) : 1;   // 【追加 0.871】間引く割合
+  if (width * height > (red > 1 ? TIFF_REDUCE_PIXELS : TIFF_PIXELS)) throw new UserError('画像が大きすぎます (' + width + '×' + height + ')。');
+  var outW = Math.ceil(width / red), outH = Math.ceil(height / red);
+  // 原寸の画素 (gx, gy) を、返す絵の画素の番号にする。間引いて捨てる画素は -1
+  var at = function (gx: number, gy: number) { return red === 1 ? gy * width + gx : (gx % red || gy % red) ? -1 : ((gy / red) | 0) * outW + ((gx / red) | 0); };
 
   var comp = t1(tags, 259, 1);
   var photometric = t1(tags, 262, comp === 4 || comp === 3 || comp === 2 ? 0 : 1);
@@ -876,8 +885,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   // 浮動小数点で範囲 (340・341) の指定が無いときは、値をいったん持ち、0〜1 に収まっていれば 0〜1、収まらなければ
   // 実際の最小・最大で 0〜255 にする (標高などの単位のある値が真っ白にならないように。NaN と GDAL の NoData (42113) は除く)
   var floatAuto = wide && sfmt === 3 && !(tags[340] && tags[341]);
-  if (floatAuto && width * height * spp * 4 > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' の浮動小数点)。');
-  var fbuf = floatAuto ? new Float32Array(width * height * spp) : null;
+  if (floatAuto && outW * outH * spp * 4 > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' の浮動小数点)。');
+  var fbuf = floatAuto ? new Float32Array(outW * outH * spp) : null;   // 【変更 0.871】返す絵の大きさ
 
   var u8all = new Uint8Array(buffer);
 
@@ -888,6 +897,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   if (comp === 7 || comp === 6) {
     // 【追加 0.860】面ごとに分けた (PlanarConfiguration 2) JPEG 圧縮は断る。0.859 までは見ずに 1 つ目の面だけを読み、色の無い絵を正常なものとして出した (0.680 のレビュー 680-029)
     if (t1(tags, 284, 1) === 2 && t1(tags, 277, 1) > 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG 圧縮の TIFF には対応していません。');
+    if (red > 1) throw new UserError('JPEG 圧縮の大きな TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
     var jOffs = tags[324] || tags[273] || [];
     var jCnts = tags[325] || tags[279] || [];
     if (!jOffs.length) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
@@ -974,11 +984,11 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   // ここで 3.8GB の確保を試みることになる。実際には RangeError になって
   // ワーカーの try/catch に拾われるが、「確保を試みる前に弾く」という
   // 0.119 の方針からは漏れていた。ブロック側と同じ上限を使う。
-  if (width * height * spp > MAX_DECODE_BYTES) {
+  if (outW * outH * spp > MAX_DECODE_BYTES) {   // 【変更 0.871】返す絵の大きさ
     throw new UserError('画像データが大きすぎます (' + width + '×' + height +
       ' × ' + spp + ' サンプル)。');
   }
-  var samples = new Uint8Array(width * height * spp);
+  var samples = new Uint8Array(outW * outH * spp);   // 【変更 0.871】返す絵の大きさ (間引くときは縮めた大きさ)
 
   var blockCount = blocksAcross * blocksDown;
   for (var pl = 0; pl < planes; pl++) {
@@ -1035,7 +1045,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
             // decodeCCITT は白ラン=0 / 黒ラン=1 のビットを返す。ここでは
             // 「生のサンプル値」として格納し、白黒の向きは後段の
             // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。
-            samples[(gy * width + gx) * spp] = bits[yy * bwPix + xx] ? 255 : 0;
+            var oc = at(gx, gy);
+            if (oc >= 0) samples[oc * spp] = bits[yy * bwPix + xx] ? 255 : 0;
           }
         }
         continue;
@@ -1053,8 +1064,10 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
           for (var iy = 0; iy < yv; iy++) for (var ix = 0; ix < yh; ix++) {
             var gyy = by * blockH + uy * yv + iy, gxx = bx * blockW + ux * yh + ix;
             if (uy * yv + iy >= bhPix || ux * yh + ix >= bwPix || gyy >= height || gxx >= width) continue;
+            var oy3 = at(gxx, gyy);
+            if (oy3 < 0) continue;
             ycc2rgb(data[up + iy * yh + ix], cb, cr, pix, 0);
-            var so3 = (gyy * width + gxx) * spp;
+            var so3 = oy3 * spp;
             samples[so3] = pix[0]; samples[so3 + 1] = pix[1]; samples[so3 + 2] = pix[2];
           }
         }
@@ -1077,15 +1090,18 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       for (var y2 = 0; y2 < bhPix; y2++) {
         var gy2 = by * blockH + y2;
         if (gy2 >= height) break;
+        if (red > 1 && gy2 % red) continue;   // 【追加 0.871】間引く行は読まない
         var rowStartSample = Math.floor(y2 * rowBytes * 8 / bps);
         for (var x2 = 0; x2 < bwPix; x2++) {
           var gx2 = bx * blockW + x2;
           if (gx2 >= width) break;
+          var o2 = at(gx2, gy2);
+          if (o2 < 0) continue;
           for (var c = 0; c < sppPerPlane; c++) {
             var si = rowStartSample + x2 * sppPerPlane + c;
             var dstC = (planar === 2) ? pl : c;
-            if (fbuf) fbuf[(gy2 * width + gx2) * spp + dstC] = get(si, dstC);
-            else samples[(gy2 * width + gx2) * spp + dstC] = get(si, dstC);
+            if (fbuf) fbuf[o2 * spp + dstC] = get(si, dstC);
+            else samples[o2 * spp + dstC] = get(si, dstC);
           }
         }
       }
@@ -1109,8 +1125,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   }
 
   // --- RGBA へ ---------------------------------------------------------------------
-  var rgbaOut = new Uint8Array(width * height * 4);
-  var n = width * height;
+  var rgbaOut = new Uint8Array(outW * outH * 4);   // 【変更 0.871】返す絵の大きさ
+  var n = outW * outH;
   var invert = (photometric === 0);
   if (photometric === 3 && palette) {
     var entries = palette.length / 3;
@@ -1170,10 +1186,15 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
     }
   }
 
+  var info: any = pageInfo(tags, comp, photometric, bps, spp);
+  if (red > 1) {   // 【追加 0.871】間引いたときは、原寸 (向きを付けた後の幅と高さ) と割合を info に入れる
+    var sw = t1(tags, 274, 1) >= 5;
+    info.fullWidth = sw ? height : width; info.fullHeight = sw ? width : height; info.reducedBy = red;
+  }
   return orientResult({   // 【変更 0.766】向き
-    width: width, height: height, rgba: rgbaOut,
+    width: outW, height: outH, rgba: rgbaOut,
     pageCount: pages.length, pageIndex: pageIndex,
-    info: pageInfo(tags, comp, photometric, bps, spp)
+    info: info
   }, tags);
 }
 

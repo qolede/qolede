@@ -36,7 +36,7 @@ import { wrapTiffPage } from '../tiff/tiff-pdf';
 import { tiffColorPaneLimit } from './10-tiff';   // 【追加 0.870】   // 【追加 0.687】
 import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
-  TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS } from '../common/limits';   // 【追加 0.687・0.688】
+  TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
@@ -363,6 +363,9 @@ export const TiffPane = {
     // 【追加 0.688】自前では開けない大きさ (1.2 億画素超) のカラーで、この PC のメモリーで決めた上限を超えるときは、
     // 自前の「1.2 億画素まで」ではなく、メモリーが理由だと伝える
     const px = w.width * w.height, limit = TiffPane.colorLimit();
+    // 【変更 0.871】PC のメモリーで決めた上限を超えるカラーは、窓で描かず、自前で間引いて縮めて出す (TiffPager.load → Worker)。
+    // 0.870 までは下の案内で断っていた。間引きでも扱えない大きさ (TIFF_REDUCE_PIXELS = 10 億画素を超える) だけ、下の案内で断る
+    if (!w.ccitt && px > TIFF_PIXELS && px > limit && px <= TIFF_REDUCE_PIXELS) return false;
     if (!w.ccitt && px > TIFF_PIXELS && px > limit) {
       let gb = 0;
       try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }

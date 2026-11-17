@@ -350,7 +350,10 @@ export const TiffPager = {
       TiffPager.count = r.pageCount;
       TiffPager.index = r.pageIndex;
       TiffPager.info = r.info || null;
-      TiffPager.size = { w: r.width, h: r.height };
+      // 【変更 0.871】間引いて縮めて出したときは、画素数の表示は原寸のまま。縮めたことを知らせる
+      const ri = r.info || {};
+      TiffPager.size = ri.reducedBy > 1 ? { w: ri.fullWidth, h: ri.fullHeight } : { w: r.width, h: r.height };
+      if (ri.reducedBy > 1) showToast('画像が大きいため、1/' + ri.reducedBy + ' に縮めて表示しています (原寸 ' + ri.fullWidth + '×' + ri.fullHeight + '、表示 ' + r.width + '×' + r.height + ')。', 'info');
       viewImageEl.src = r.url;
       viewImageEl.style.display = 'block';
       ImageHold.endHold();   // 【追加 0.461】前の写真を残していたら、ここで差し替わる

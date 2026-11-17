@@ -88,6 +88,7 @@ export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形�
 
 // ---- TIFF ----
 export const TIFF_FILE_BYTES = mb(100);             // 開くファイルの大きさ
+export const TIFF_REDUCE_PIXELS = 1e9;                 // 間引いて縮めて出すときの、元の 1 ページの画素数 (0.871。PDFium で描けない大きなもの)
 export const TIFF_PIXELS = 120e6;                    // 1 ページの画素数
 export const TIFF_DECODE_BYTES = mb(500);           // 展開するデータの大きさ
 export const TIFF_THUMB_MEMORY_BYTES = mb(384);     // 縮小画像を作るときの概算メモリ
