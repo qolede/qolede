@@ -17,7 +17,7 @@ import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PIXELS, TIFF_THUMB_MEMORY_BYTES } from '
 // 教えないブラウザでは 0.160 / 0.161 と同じく上限をかけない。mainLimit を
 // 超える画像は、主表示でも開けないので、一覧でも「省略」(🖼️) ではなく
 // 理由つきの ❌ にする (codex 版の区別と同じ)。
-export function checkTiffMemory(bufferBytes: number, width: number, height: number, thumbPx: number | null | undefined, mainLimit: number | null | undefined) {
+export function checkTiffMemory(bufferBytes: number, width: number, height: number, thumbPx: number | null | undefined, mainLimit: number | null | undefined, thumbLimitIn?: number | null) {
   const pixels = width * height;
   // 【変更 0.161】寸法の不正と大きすぎる画像を分け、大きすぎるときは
   // 打てる手 (別のビューワで元のファイルを開く) を添える。成果品の
@@ -32,7 +32,7 @@ export function checkTiffMemory(bufferBytes: number, width: number, height: numb
       ' 億画素)。このビューワで原寸に展開できるのは 1.2 億画素までです。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_SIZE_LIMIT' });
   }
   const estimated = bufferBytes + pixels * 16;
-  const thumbLimit = TIFF_THUMB_MEMORY_BYTES;
+  const thumbLimit = Math.max(TIFF_THUMB_MEMORY_BYTES, thumbLimitIn || 0);   // 【変更 0.870】本体が PC のメモリーで上げた値 (10-tiff の tiffThumbLimit)
   const limit = mainLimit || 0;   // 【変更 0.381】上限が分からないときは 0 (かけない)
   if (limit > 0 && estimated > limit) {
     throw Object.assign(new UserError('画像の展開に必要なメモリ(概算' + Math.round(estimated / 1048576) + 'MiB)が、この PC のメモリ(約' +

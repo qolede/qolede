@@ -32,7 +32,8 @@ import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
-import { wrapTiffPage } from '../tiff/tiff-pdf';   // 【追加 0.687】
+import { wrapTiffPage } from '../tiff/tiff-pdf';
+import { tiffColorPaneLimit } from './10-tiff';   // 【追加 0.870】   // 【追加 0.687】
 import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS } from '../common/limits';   // 【追加 0.687・0.688】
@@ -343,12 +344,7 @@ export const TiffPane = {
   // 【追加 0.688】カラーを窓で描くときの画素数の上限。PDFium はカラーを 1 画素 4 バイトほどで全部復号して持つので、
   // PC のメモリー (navigator.deviceMemory。分からなければ 8 GB とみなす) の 1/TIFF_PANE_COLOR_BYTES_PER_PX を上限にする
   // (8 GB で 2.7 億画素、4 GB で 1.3 億画素)。TIFF_PANE_COLOR_PIXELS より上げない (wasm のメモリーは 4 GB まで)
-  colorLimit() {
-    let gb = 0;
-    try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
-    if (!(gb > 0)) gb = 8;
-    return Math.min(TIFF_PANE_COLOR_PIXELS, gb * 1073741824 / TIFF_PANE_COLOR_BYTES_PER_PX);
-  },
+  colorLimit() { return tiffColorPaneLimit(); },   // 【変更 0.870】10-tiff へ移した (縮小画像も同じ上限を使う)
   /** 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
   async show(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token: number,
     keep: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null = null): Promise<boolean> {
