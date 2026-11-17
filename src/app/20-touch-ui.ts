@@ -458,6 +458,87 @@ const TouchUI_ = {
       tag(r, 'この閲覧だけ', '保存しません。開き直すと自動に戻ります');
     }
     pop.querySelectorAll('.set-row').forEach(r => tag(r, '保存される', 'このブラウザに保存され、次回も使います'));
+    TouchUI.sortSettings();   // 【追加 0.865】
+  },
+  // -----------------------------------------------------------------------------------------------
+  // 【追加 0.865】⚙ の棚卸し (改良案 U21)。行を分類ごとの見出しの下に並べ直し、上に検索の欄を置く。
+  // 行は別々のファイルの初期化で足されるので、開くたびに見出しの下へ移す (知らない見出しの行は「その他」)。
+  // 行の中身・保存のしかた・キー操作は変えない。
+  SET_GROUPS: <[string, string[]][]>[
+    ['移動と操作', ['ファイルを送る範囲', '押しっぱなしの送り方', 'ホイールの向き', '操作のモード']],
+    ['見た目', ['右側の背景', 'ボタンの大きさ', '文字の大きさ', 'ボタンの名前', '閲覧領域の配置']],
+    ['図面・写真', ['JWW の線の色', '画像の表示', 'ツリーの検証の印']],
+    ['文書・データ', ['標準PDF', 'XML のファイル']],
+    ['その他', []]
+  ],
+  sortSettings() {
+    const pop = pageEl('settings-pop');
+    const name = (r: Element) => {
+      const l = r.querySelector('.set-label');
+      const keep = l ? l.querySelector('.set-keep') : null;
+      return l ? String(l.textContent || '').replace(keep ? String(keep.textContent || '') : '', '').trim() : '';
+    };
+    // 検索の欄 (1 回だけ作る)
+    let search = document.getElementById('set-search') as HTMLInputElement | null;
+    if (!search) {
+      search = document.createElement('input');
+      search.type = 'search';
+      search.id = 'set-search';
+      search.placeholder = '設定を探す';
+      search.setAttribute('aria-label', '設定を探す');
+      const h = pop.querySelector('h2');
+      if (h) h.after(search); else pop.prepend(search);
+      const box = search;
+      box.addEventListener('input', () => TouchUI.filterSettings(box.value));
+      box.addEventListener('keydown', e => {
+        e.stopPropagation();   // 打った文字を閲覧のキー操作に渡さない
+        if (e.key === 'Escape' && box.value) { e.preventDefault(); box.value = ''; TouchUI.filterSettings(''); }
+      });
+    }
+    // 見出し (分類) ごとの入れ物
+    const secs = new Map<string, HTMLElement>();
+    for (const [title] of TouchUI.SET_GROUPS) {
+      let sec = pop.querySelector<HTMLElement>('.set-sec[data-sec="' + title + '"]');
+      if (!sec) {
+        sec = document.createElement('section');
+        sec.className = 'set-sec';
+        sec.dataset.sec = title;
+        const h = document.createElement('h3');
+        h.className = 'set-sec-h';
+        h.textContent = title;
+        sec.appendChild(h);
+        pop.appendChild(sec);
+      }
+      secs.set(title, sec);
+    }
+    // 行を分類の順に入れ直す (分類の中は SET_GROUPS の順。知らない行は「その他」の末尾)
+    const rows = Array.from(pop.querySelectorAll<HTMLElement>('.set-row'));
+    const order = (r: HTMLElement) => {
+      const n = name(r);
+      for (const [title, list] of TouchUI.SET_GROUPS) { const i = list.indexOf(n); if (i >= 0) return { title, i }; }
+      return { title: 'その他', i: 999 };
+    };
+    rows.map(r => ({ r, o: order(r) })).sort((a, b) => a.o.i - b.o.i).forEach(({ r, o }) => {
+      const sec = secs.get(o.title);
+      if (sec) sec.appendChild(r);
+    });
+    for (const sec of secs.values()) sec.hidden = !sec.querySelector('.set-row');
+    // 開くたびに探す欄を空にする (Esc は ⚙ を閉じるので、前の絞り込みが残らないように)
+    search.value = '';
+    TouchUI.filterSettings('');
+  },
+  filterSettings(q: string) {
+    const pop = pageEl('settings-pop');
+    const v = q.trim().toLowerCase();
+    pop.querySelectorAll<HTMLElement>('.set-sec').forEach(sec => {
+      let any = false;
+      sec.querySelectorAll<HTMLElement>('.set-row').forEach(r => {
+        const hit = !v || String(r.textContent || '').toLowerCase().includes(v) || String(sec.dataset.sec || '').toLowerCase().includes(v);
+        r.hidden = !hit;
+        if (hit) any = true;
+      });
+      sec.hidden = !any;
+    });
   },
   // 【追加 0.802】設定の「画像の表示」に、形式ごとの判定の結果 (対応・非対応・未判定) を並べる
   renderImgProbe() {

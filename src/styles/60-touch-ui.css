@@ -106,6 +106,12 @@
       }
       #settings-pop[hidden] { display: none; }
       #settings-pop h2 { margin: 0 0 6px; font-size: 14px; }
+      /* 【追加 0.865】⚙ の分類の見出しと、設定を探す欄 (改良案 U21) */
+      #settings-pop #set-search { width: 100%; box-sizing: border-box; margin: 2px 0 6px; padding: 4px 8px; font: inherit; font-size: 13px;
+        border: 1px solid #b0bec5; border-radius: 6px; }
+      #settings-pop .set-sec-h { margin: 10px 0 0; padding: 2px 0; font-size: 12px; color: #1976d2; border-bottom: 2px solid #1976d2; }
+      #settings-pop .set-sec[hidden], #settings-pop .set-row[hidden] { display: none; }
+      #settings-pop .set-sec .set-row:first-of-type { border-top: none; }
       /* 【追加 0.204】設定の右上の × (閉じる) */
       #settings-pop .pop-close {
         position: absolute;
