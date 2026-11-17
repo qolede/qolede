@@ -52,6 +52,9 @@
 
          【変更 0.286】WebGL で描けないとき (地の色にしていたとき) は、0.171〜0.270 の
          シャボン玉を #qd-sky の中に描く。指定は 0.270 のものを戻した。
+
+         【削除 0.896】背景のアニメーション (名所巡り・シャボン玉・粒子と線・水面) と
+         背景の層 (.qd-sky・.qd-pops)、背景の設定 (.qd-skyset) を取り除いた。地の色だけにする。
          ===================================================================== */
       #start-screen {
         position: absolute;
@@ -82,111 +85,7 @@
         outline: none;
       }
 
-      /* 【追加 0.167】背景の層。画面に貼り付ける。
-         【変更 0.171】canvas (0.167〜0.169) をやめ、シャボン玉の SVG を入れる箱にした。
-         濃さは層ごとにかける (玉どうしが重なっても、層の濃さを超えない)。 */
-      #start-screen .qd-sky {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-        overflow: hidden;
-        opacity: 0.4;
-        pointer-events: none;
-      }
-
-      /* 【変更 0.271】背景の層の中の canvas (マンデルブロ集合の名所巡り)。JavaScript が作り、WebGL で描く。
-         大きさは層に合わせ、画素は JavaScript が層の大きさで決める (0.171〜0.270 のシャボン玉の指定は外した)。 */
-      #start-screen .qd-sky canvas {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-
-      /* 【追加 0.171】シャボン玉 (SVG Bubbles を元にした)。
-         【戻す 0.286】WebGL で描けないときに使うので、0.270 の指定を戻した。
-         #qd-bubble-defs はグラデーションとマスクの置き場 (display: none にすると
-         Firefox でグラデーションが効かないので、大きさ 0 で置く)。
-         .qd-bubble は玉 1 つ (JavaScript が写して増やし、transform で動かす)。 */
-      #start-screen .qd-bubble-defs {
-        position: absolute;
-        width: 0;
-        height: 0;
-        overflow: hidden;
-      }
-
-      /* 線で描いたアイコン用の指定 (#start-screen svg) を、玉には効かせない */
-      #start-screen .qd-sky svg,
-      #start-screen .qd-pops svg {
-        fill: initial;
-        stroke: none;
-        stroke-width: 1;
-        stroke-linecap: butt;
-        stroke-linejoin: miter;
-      }
-
-      #start-screen .qd-bubble {
-        position: absolute;
-        top: 0;
-        left: 0;
-        overflow: visible;
-        will-change: transform;
-      }
-
-      #start-screen .qd-bubble-body,
-      #start-screen .qd-bubble-splash {
-        transform-origin: 100px 100px;
-      }
-
-      #start-screen .qd-bubble-splash {
-        opacity: 0;
-      }
-
-      /* 【追加 0.238】はじけの層。背景の層 (濃さ 40%) の外に置き、しぶきと輪をはっきり見せる。
-         文字の後ろ (header・main・footer より前) にあり、クリックは通す。 */
-      #start-screen .qd-pops {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        pointer-events: none;
-        opacity: 0.85;
-        color: #ffffff;
-      }
-
-      #start-screen .qd-pop {
-        position: absolute;
-        top: 0;
-        left: 0;
-        overflow: visible;
-      }
-
-      #start-screen .qd-pop > * {
-        transform-origin: 100px 100px;
-        opacity: 0;
-      }
-
-      @media (prefers-color-scheme: light) {
-        #start-screen .qd-pops {
-          color: #15141c;
-          opacity: 0.7;
-        }
-      }
-
-      @media (forced-colors: active) {
-        #start-screen .qd-pops {
-          display: none;
-        }
-      }
-
-      /* 玉は文字の後ろにあるので、JavaScript が玉の上かどうかを調べて付ける */
-      #start-screen.qd-on-bubble {
-        cursor: pointer;
-      }
+      /* 【削除 0.896】背景の層 (.qd-sky)・シャボン玉・はじけの層 (.qd-pops) の指定を取り除いた (背景は地の色だけ) */
 
       /* 中身は背景の上に重ねる */
       #start-screen > header,
@@ -303,86 +202,6 @@
         font-variant-numeric: tabular-nums;
         letter-spacing: 0.04em;
         white-space: nowrap;
-      }
-
-      /* 【追加 0.471】背景の設定 (版番号の札の隣)。押すと下に欄が開く */
-      #start-screen .qd-skyset {
-        position: relative;
-      }
-
-      #start-screen .qd-skyset[hidden] {
-        display: none;
-      }
-
-      #start-screen .qd-skyset > summary {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        border: 1px solid var(--qd-text-edge, rgba(255, 255, 255, 0.8));   /* 版番号の札と同じ (70-polish の色の札) */
-        border-radius: 999px;
-        cursor: pointer;
-        list-style: none;
-      }
-
-      #start-screen .qd-skyset > summary::-webkit-details-marker {
-        display: none;
-      }
-
-      #start-screen .qd-skyset > summary:hover,
-      #start-screen .qd-skyset[open] > summary {
-        background: var(--qd-soft-bg, rgba(255, 255, 255, 0.06));
-      }
-
-      #start-screen .qd-skyset > summary svg {
-        width: 18px;
-        height: 18px;
-      }
-
-      #start-screen .qd-skyset-panel {
-        position: absolute;
-        top: calc(100% + 8px);
-        right: 0;
-        z-index: 2;
-        display: grid;
-        gap: 10px;
-        min-width: 260px;
-        padding: 14px 16px;
-        border: 1px solid var(--qd-line, rgba(255, 255, 255, 0.14));
-        border-radius: 12px;
-        background: var(--qd-card, rgba(25, 24, 35, 0.9));
-        color: var(--qd-text, #fff);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-        font-size: 13px;
-      }
-
-      #start-screen .qd-skyset-row {
-        display: grid;
-        gap: 4px;
-      }
-
-      #start-screen .qd-skyset-row[hidden],
-      #start-screen .qd-skyset-check[hidden] {
-        display: none;
-      }
-
-      /* 【追加 0.473】「ゆっくり回す」 */
-      #start-screen .qd-skyset-check {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        cursor: pointer;
-      }
-
-      #start-screen .qd-skyset select {
-        width: 100%;
-        padding: 4px 6px;
-        border: 1px solid var(--qd-soft-line, rgba(255, 255, 255, 0.4));
-        border-radius: 6px;
-        background: var(--qd-ink, #0f0e17);
-        color: var(--qd-text, #fff);
-        font: inherit;
       }
 
       /* 幅が足りなければ、案内のリンクは出さない (下へ進めば同じ順に並ぶ) */
@@ -1110,10 +929,6 @@
 
       /* ハイコントラストのテーマでは、OS の色にする。 */
       @media (forced-colors: active) {
-        #start-screen .qd-sky {
-          display: none;
-        }
-
         #start-screen,
         #start-screen .qd-clear,
         #start-screen .qd-section,
@@ -1153,17 +968,6 @@
         opacity: 0;
         transition: opacity 0.3s;
         background: #fff;
-      }
-
-      /* 【追加 0.556】背景の設定の見出しと補足 */
-      #start-screen .qd-skyset-head {
-        font-weight: bold;
-      }
-
-      #start-screen .qd-skyset-note {
-        font-size: 11px;
-        line-height: 1.5;
-        opacity: 0.75;
       }
 
       /* 【追加 0.840】対応形式の詳しい表 (scripts/format-catalog.js が作る) */

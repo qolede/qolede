@@ -41,7 +41,7 @@ const LEFT: Record<string, number> = {
   'office-core/01-cfb.ts': 2,
   'office-core/05-dml.ts': 2,
   'pdfium/loader.ts': 7,
-  'scripts/landing.js': 6,
+  'scripts/landing.js': 1,   // 0.896 で背景のアニメーションを取り除き、6 から 1 に
   'tiff/tiff-decoder.ts': 3,
 };
 

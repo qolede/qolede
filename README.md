@@ -49,7 +49,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | `<head>` の meta・CSP | `src/html/00-head-changelog.html` の後半 |
 | 見た目 (CSS) | `src/styles/*.css` (画面の部分ごとに 8 つ。docs/css.md) |
 | 起動画面の HTML | `src/html/02-start-screen.html` |
-| 起動画面の背景・版番号の表示 | `src/scripts/landing.js` |
+| 起動画面の版番号の表示と小さな仕掛け | `src/scripts/landing.js` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
 | 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.300 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて読み、最後の `23-start.ts` が起動時の処理を動かす。入口は `src/entry/app-main.ts`。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
 | CAD の読み取り | `src/cad-engine/` (0.294 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出す。00-model 図形のモデル・01-post-process・02-sxf SFC・02-sxf-constants SXF の線種・色の決まり・03-p21・03-p21-text P21 の値の文字の読み方・04-sxf-hatch・05-dxf・06-dwg・06-dwg-2000 R13〜R2000・06-dwg-hatch HATCH の境界・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `worker.ts`、JWC の接続部は `ezjww-glue.js` (クラシックなスクリプトのまま)。本体側の入口は `src/entry/cad-main.ts` (部品を window に載せる)。型は `tsconfig.json` で検査する |
