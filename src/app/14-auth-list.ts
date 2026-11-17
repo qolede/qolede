@@ -1,5 +1,6 @@
 // 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { AUTH_LIST_REFRESH_MS } from '../common/limits';   // 【追加 0.904】
 import { pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { fileOf } from './02-file-rec';
@@ -154,7 +155,21 @@ export const AuthList = {
     // 【変更 0.393】PARALLEL 枚ずつ並べて調べる (0.392 までは 1 枚ずつ)。ファイルを読む・JPEG の区画をたどる・
     // ハッシュを計る (crypto.subtle は画面の外で動く) を重ねられるので速くなる
     const rows = AuthList.rows;
-    let next = 0, last = performance.now();
+    let next = 0;
+    // 【変更 0.904】調べている間は表を組み直さない (0.877 のレビューの P8)。結果の出た行の番号をためておき、AUTH_LIST_REFRESH_MS ごとに、
+    // その行の中身と件数の文だけを書き換える (flush)。間隔は、前の書き換えが画面に出た後 (次のコマ) から数える。
+    // 0.902 までは「前の組み直しのスクリプトが終わってから 0.5 秒」で全部の行を作り直した。行が多いと、その後のレイアウトと描画だけで
+    // 0.5 秒を超えるので、4 枚調べるたびに全部を作り直す形になり、5,000 枚では 51 秒で 518 枚しか進まず、画面もほぼ固まった
+    AuthList.pending = [];
+    let waiting = false;
+    const schedule = () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => setTimeout(() => {
+        waiting = false;
+        if (my === AuthList.running) AuthList.flush();
+      }, AUTH_LIST_REFRESH_MS));
+    };
     const runner = async () => {
       while (my === AuthList.running) {
         const i = next++;
@@ -162,34 +177,43 @@ export const AuthList = {
         const row = rows[i];
         if (row.r) continue;
         row.r = await PhotoAuth.check(row.file);
-        // 一覧の表は全部を組み直すので、組み直しは 0.5 秒に 1 回まで (0.392 までは 10 枚ごと。553 枚で 55 回組み直していた)
-        if (performance.now() - last > 500 && my === AuthList.running) { AuthList.render(); last = performance.now(); }
+        if (my !== AuthList.running) return;
+        AuthList.pending.push(i);
+        schedule();
       }
     };
     await Promise.all(Array.from({ length: AuthList.PARALLEL }, runner));
-    if (my === AuthList.running) AuthList.render();
+    if (my === AuthList.running) AuthList.flush();
   },
-  render() {
-    const rows = AuthList.rows;
-    // 【変更 0.697】読めなかった写真 (error) は対象外と分けて「読めません」と数える。0.680 までは対象外に含め、
-    // 調べられなかった写真を確かめなくてよい写真のように見せた (0.653 のレビューの X42。印刷の集計は分けていた)
-    const cnt = { ok: 0, ng: 0, part: 0, none: 0, err: 0, wait: 0 };
-    rows.forEach(x => { if (!x.r) cnt.wait++; else if (x.r.status === 'ok') cnt.ok++; else if (/^ng/.test(x.r.status)) cnt.ng++;
-      else if (x.r.status === 'partial') cnt.part++; else if (x.r.status === 'error') cnt.err++; else cnt.none++; });
-    const sum = pageEl('auth-summary');
-    sum.textContent = rows.length === 0 ? 'JPEG・SVG の写真がありません。'
-      : `全 ${rows.length} 件 ・ OK ${cnt.ok} ・ NG ${cnt.ng}` + (cnt.part ? ` ・ 一部未照合 ${cnt.part}` : '') + ` ・ 対象外 ${cnt.none}` + (cnt.err ? ` ・ 読めません ${cnt.err}` : '') + (cnt.wait ? ` ・ 調べています… 残り ${cnt.wait}` : '');
-    // 【追加 0.199】PHOTO/DRA の参考図は写真ではないので、内訳を添える
-    const dra = rows.filter(x => /(^|\/)PHOTO\/DRA\//i.test(x.path)).length;
-    if (dra) sum.textContent += ` (うち参考図 PHOTO/DRA ${dra} 件、写真 ${rows.length - dra} 件)`;
-    // 【追加 0.219】調べ終わるまでは印刷できない (「…」の行が紙に出ないように)
-    const pb = document.getElementById('auth-print') as HTMLButtonElement;
-    if (pb) {
-      pb.disabled = rows.length === 0 || cnt.wait > 0;
-      pb.title = rows.length === 0 ? '印刷する写真がありません' : cnt.wait > 0 ? '調べ終わると印刷できます' : 'この一覧を印刷します (Ctrl+P)';
+  // 【追加 0.904】ためておいた行 (pending) を画面に出す。「NG だけ」のときは、出ている行が少ないので今までどおり組み直す
+  // (当たった行を、分類の見出しと一緒に正しい位置へ足すため)
+  pending: [] as number[],
+  trs: [] as (HTMLTableRowElement | undefined)[],   // 行の番号 → 表の行 (render が作る)
+  flush() {
+    const list = AuthList.pending;
+    AuthList.pending = [];
+    if (!list.length) return;
+    if (AuthList.ngOnly) { AuthList.render(); return; }
+    for (const i of list) AuthList.updateRow(i);
+    AuthList.renderSummary();
+  },
+  updateRow(i: number) {
+    const tr = AuthList.trs[i], x = AuthList.rows[i];
+    if (!tr || !x) return;
+    tr.className = AuthList.rowClass(x);
+    const cells = AuthList.cells(x, i);
+    const tds = tr.children;
+    for (let k = 0; k < cells.length && k < tds.length; k++) {
+      if (tds[k].textContent !== cells[k]) tds[k].textContent = cells[k];
     }
+  },
+  // 【変更 0.904】件数の文と印刷のボタンは renderSummary に分けた (調べている間は、ここだけを直す)
+  render() {
+    AuthList.pending = [];   // 【追加 0.904】全部を作り直すので、ためてあった分は要らない
+    AuthList.renderSummary();
     const body = pageEl('auth-tbody');
     body.textContent = '';
+    AuthList.trs = [];
     const frag = document.createDocumentFragment();
     AuthList.withHeads(AuthList.visible()).forEach((it) => {
       // 【追加 0.241】分類の見出し行 (押しても何もしない)
@@ -210,9 +234,30 @@ export const AuthList = {
       AuthList.cells(x, i).forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
       tr.title = 'クリックでこの写真を開きます';
       tr.addEventListener('click', () => { AuthList.hide(); showPreview(x.idx); });
+      AuthList.trs[i] = tr;   // 【追加 0.904】結果が出たら、この行だけを書き換える (updateRow)
       frag.appendChild(tr);
     });
     body.appendChild(frag);
+  },
+  renderSummary() {
+    const rows = AuthList.rows;
+    // 【変更 0.697】読めなかった写真 (error) は対象外と分けて「読めません」と数える。0.680 までは対象外に含め、
+    // 調べられなかった写真を確かめなくてよい写真のように見せた (0.653 のレビューの X42。印刷の集計は分けていた)
+    const cnt = { ok: 0, ng: 0, part: 0, none: 0, err: 0, wait: 0 };
+    rows.forEach(x => { if (!x.r) cnt.wait++; else if (x.r.status === 'ok') cnt.ok++; else if (/^ng/.test(x.r.status)) cnt.ng++;
+      else if (x.r.status === 'partial') cnt.part++; else if (x.r.status === 'error') cnt.err++; else cnt.none++; });
+    const sum = pageEl('auth-summary');
+    sum.textContent = rows.length === 0 ? 'JPEG・SVG の写真がありません。'
+      : `全 ${rows.length} 件 ・ OK ${cnt.ok} ・ NG ${cnt.ng}` + (cnt.part ? ` ・ 一部未照合 ${cnt.part}` : '') + ` ・ 対象外 ${cnt.none}` + (cnt.err ? ` ・ 読めません ${cnt.err}` : '') + (cnt.wait ? ` ・ 調べています… 残り ${cnt.wait}` : '');
+    // 【追加 0.199】PHOTO/DRA の参考図は写真ではないので、内訳を添える
+    const dra = rows.filter(x => /(^|\/)PHOTO\/DRA\//i.test(x.path)).length;
+    if (dra) sum.textContent += ` (うち参考図 PHOTO/DRA ${dra} 件、写真 ${rows.length - dra} 件)`;
+    // 【追加 0.219】調べ終わるまでは印刷できない (「…」の行が紙に出ないように)
+    const pb = document.getElementById('auth-print') as HTMLButtonElement;
+    if (pb) {
+      pb.disabled = rows.length === 0 || cnt.wait > 0;
+      pb.title = rows.length === 0 ? '印刷する写真がありません' : cnt.wait > 0 ? '調べ終わると印刷できます' : 'この一覧を印刷します (Ctrl+P)';
+    }
   },
   // 【追加 0.219】画面と印刷で共通の、表示する行・行の色・行の中身
   visible() {

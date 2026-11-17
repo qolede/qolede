@@ -239,6 +239,25 @@ export function pickIndexXml(xmlFiles: ScanFile[]) {
     || xmlFiles.filter(isIndex).sort((a, b) => depthOf(a) - depthOf(b) || byPath(a, b))[0]
     || xmlFiles.filter(f => depthOf(f) === 2 && f.name.toLowerCase().endsWith('.xml')).sort(byPath)[0];
 }
+// 【追加 0.904】管理ファイルでない XML の DOM を早く放すための見分け (0.877 のレビューの P10)。後の走査 (ファイル情報の構築) が XML の DOM を使うのは次のとき:
+//   (1) INDEX_ で始まる (全体情報)・成果品のいちばん上の段にある (INDEX が無いときの全体情報の元 = pickIndexXml)
+//   (2) そのフォルダーで最初に読む XML と、フォルダーと同じ名前の XML (フォルダ情報)
+//   (3) 葉の値が、成果品の中のファイルの名前に当たる (属性・表題・分類を付ける) か、ファイル名の項目である (実体の無いファイルを数える)
+// ここは (1)(2)。seenFolders は、もう XML を読めたフォルダーの控え (呼ぶ側が持ち、ここで足す。読めなかった XML では呼ばない)
+export function xmlKeptByPlace(f: ScanFile, seenFolders: Set<string>): boolean {
+  const parts = (f.customPath || f.name).split('/').filter(p => p !== '');
+  if (/^INDEX_/i.test(f.name)) return true;
+  const dir = parts.slice(0, -1).join('/');
+  const folderName = parts.length > 1 ? parts[parts.length - 2] : 'root';
+  const first = !seenFolders.has(dir);
+  seenFolders.add(dir);
+  return first || parts.length === 2 || f.name.toUpperCase() === folderName.toUpperCase() + '.XML';
+}
+// 【追加 0.904】(3) 葉の値 (「.」を含むもの) が、後の走査で使われるか。後の走査と同じ読み方 (最後の / ・\ より後ろを、小文字にして名前で引く)
+export function xmlLeafNamesFile(tag: string, value: string, fileNameMap: Map<string, unknown[]>): boolean {
+  const same = fileNameMap.get((value.split(/[/\\]/).pop() || '').toLowerCase());
+  return !!(same && same.length) || namesDeliveredFile(tag, value);
+}
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const fileNameMap = new Map<string, ScanFile[]>();
@@ -260,6 +279,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     .map(f => ['root'].concat((f.customPath || f.name).split('/').filter(p => p !== '').slice(1, -1)).join('/') + '/')));
   AppState.deliveryCache = new Map();
   loadingStatus.innerText = `XMLメタデータを抽出中...`;
+  const xmlSeenFolders = new Set<string>();   // 【追加 0.904】もう XML を読めたフォルダー (P10)
   let folderOrderMap: Record<string, { order: number; jpName: string }> = {};
   let folderOrderCounter = 1;
   for (let i = 0; i < xmlFiles.length; i++) {
@@ -289,12 +309,15 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         throw new Error('XML構文エラー: ' + parserError.textContent);
       }
       xmlFile.parsedDoc = doc;
+      // 【追加 0.904】この XML を後の走査 (ファイル情報の構築) で使うか (0.877 のレビューの P10)。使わないと分かった DOM は、下ですぐ放す
+      let usedLater = xmlKeptByPlace(xmlFile, xmlSeenFolders);
       const allElements = Array.from(doc.querySelectorAll('*'));
       for (let el of allElements) {
         if (el.children.length > 0) continue;
         let tagName = el.nodeName;
         let upperTagName = tagName.toUpperCase();
         let textVal = el.textContent.trim().replace(/ /g, ' ');
+        if (!usedLater && textVal.includes('.') && xmlLeafNamesFile(tagName, textVal, fileNameMap)) usedLater = true;   // 【追加 0.904】
         if (!textVal || textVal.includes('.')) continue;
         if (upperTagName.includes('フォルダ名') || upperTagName.includes('ディレクトリ名') || upperTagName === 'DIR_NAME') {
           let dirPathLower = textVal.toLowerCase().replace(/\\/g, '/');
@@ -338,6 +361,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           }
         }
       }
+      // 【追加 0.904】管理ファイルでない XML (LandXML・測量や施工履歴のデータなど) の DOM は、ここで放す (P10)。0.902 までは 16 MB 以下の XML を
+      // 全部 DOM にしたまま、ツリーを作り終えるまで持った。データの XML が多い成果品では、メモリーが XML の合計の約 13 倍になり
+      // (3.3 MB × 200 個で +8.4 GB)、タブが落ちた。後の走査はこの XML を飛ばすので、時間もおよそ半分になる
+      if (!usedLater) delete xmlFile.parsedDoc;
     } catch (e) {
       console.warn("XML Parse Exception on ", xmlFile.name, e);
       showToast(`XMLファイルの解析に失敗しました: ${xmlFile.name}`, 'warning');

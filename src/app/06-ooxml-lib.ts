@@ -25,6 +25,11 @@ export const OoxmlLib = {
   scripts: new Map<string, Promise<void>>(),
   urls: new Map<string, BundledUrl>(),
   files() { return (self as any).QdOoxmlFiles || {}; },
+  // 【追加 0.904】ライブラリの「大きさの上限を超えた」の例外か (0.877 のレビューの P5)。1 枚のシートのセルが 25 万個を超える xlsx などで出る
+  isLimit(e: unknown) {
+    const x = e as { name?: unknown; message?: unknown } | null;
+    return !!x && (x.name === 'OoxmlResourceLimitError' || /resource limit exceeded/i.test(String(x.message || '')));
+  },
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
   // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。
   packed: null as Promise<void> | null,

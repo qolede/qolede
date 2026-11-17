@@ -1,5 +1,5 @@
-import { SHEET_COLS, SHEET_LINKS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
+import { SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, parseXml, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './00-prelude';
 import { NumFmt } from './02-numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DmlCtx } from './05-dml';
@@ -229,9 +229,53 @@ export function defaultXf(): XlXf {
   return { font: null, fill: null, border: null, align: null, fmt: 'General' };
 }
 
+// 【追加 0.904】シートの XML を「sheetData を空にした外側 (shell)」と「行の塊 (piece)」に分ける (P6)。塊は </row> の後ろで切り、
+// 元のルート要素の開始タグ (名前空間の宣言ごと) と <sheetData> で包むので、1 つずつ XML として解析できる。
+// 文字として安全に切れる形だけを扱う。次のときは null (呼ぶ側が丸ごと解析する):
+//   ルート要素・sheetData に接頭辞が付いている、sheetData が無い・空、行の並びの中に CDATA・コメント・処理命令がある (切る位置が中に入るおそれ)
+export function splitSheetData(text: string, pieceChars: number): { shell: string; count: number; piece(k: number): string } | null {
+  const rootM = /^\uFEFF?\s*(?:<\?[^>]*\?>\s*)?<([A-Za-z_][\w.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*>/.exec(text.slice(0, 65536));
+  if (!rootM) return null;
+  const open = /<sheetData\s*>/.exec(text);
+  if (!open) return null;
+  const bodyStart = open.index + open[0].length;
+  const bodyEnd = text.indexOf('</sheetData>', bodyStart);
+  if (bodyEnd < 0 || text.indexOf('<sheetData', bodyStart) >= 0) return null;
+  const body = text.slice(bodyStart, bodyEnd);
+  if (body.includes('<!') || body.includes('<?')) return null;
+  const head = '<' + rootM[1] + rootM[2] + '><sheetData>', tail = '</sheetData></' + rootM[1] + '>';
+  const cuts: number[] = [0];
+  for (let pos = 0; pos < body.length;) {
+    let cut = body.indexOf('</row>', pos + Math.max(1, pieceChars));
+    cut = cut < 0 ? body.length : cut + 6;
+    cuts.push(cut);
+    pos = cut;
+  }
+  return {
+    shell: text.slice(0, open.index) + '<sheetData/>' + text.slice(bodyEnd + 12),
+    count: cuts.length - 1,
+    piece: (k: number) => head + body.slice(cuts[k], cuts[k + 1]) + tail
+  };
+}
 export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
-  const doc = await z.xml(part);
-  if (!doc) throw new OfficeError('シートの中身が見つかりませんでした。');
+  // 【変更 0.904】大きなシートは、行の並び (sheetData) を塊に分けて解析する (0.877 のレビューの P6)。0.902 まではシートの XML を丸ごと 1 回で
+  // DOM にしたので、100 万セル (XML 約 45 MB) で画面が 10 秒固まり、メモリーが約 760 MB 増えた。塊ごとに解析 → 行を読む → 手を離す、を
+  // 繰り返すので、1 回の固まりが短くなり、DOM も塊ごとに捨てられる。sheetData の外 (列の幅・結合・リンクなど) は今までどおり 1 回で読む。
+  // 分けられない形 (splitSheetData が null)・塊が XML として読めなかったときは、今までどおり丸ごと解析する。
+  // 小さなシート (展開した大きさが XLSX_SHEET_SPLIT_BYTES 以下・大きさが分からない) は、0.902 までと同じ読み方 (z.xml) のまま
+  let xmlText: string | null = null;
+  let split: ReturnType<typeof splitSheetData> = null;
+  let doc: Document | null;
+  if (z.size(part) > XLSX_SHEET_SPLIT_BYTES) {
+    xmlText = await z.text(part);
+    if (xmlText === null) throw new OfficeError('シートの中身が見つかりませんでした。');
+    split = splitSheetData(xmlText, XLSX_SHEET_PIECE_CHARS);
+    doc = parseXml(split ? split.shell : xmlText, part);
+    if (split && !kid(doc.documentElement, 'sheetData')) { split = null; doc = parseXml(xmlText, part); }
+  } else {
+    doc = await z.xml(part);
+    if (!doc) throw new OfficeError('シートの中身が見つかりませんでした。');
+  }
   const ws = doc.documentElement;
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
@@ -260,8 +304,9 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       s: num(at(c, 's') || at(c, 'style'), 0)
     });
   }
-  const data = kid(ws, 'sheetData');
   let rAuto = 0;
+  // 【変更 0.904】行を読む所を関数にした (塊ごとに呼ぶ。中身は変えていない)
+  const readRows = (data: Element | null) => {
   for (const row of kids(data, 'row')) {
     const r = num(at(row, 'r'), rAuto + 1);
     rAuto = r;
@@ -309,6 +354,23 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       rec.cells.set(col, { v, t: kind, s, rich });
     }
     sh.rows.set(r, rec);
+  }
+  };
+  let pieceOk = !!split;
+  if (split) {
+    for (let k = 0; k < split.count; k++) {
+      let pd: Document | null = null;
+      try { pd = parseXml(split.piece(k), part); } catch (e) { pd = null; }
+      const data = pd && !pd.getElementsByTagName('parsererror').length ? kid(pd.documentElement, 'sheetData') : null;
+      if (!data) { pieceOk = false; break; }
+      readRows(data);
+      await new Promise<void>(resolve => setTimeout(resolve, 0));   // 塊の間で画面に手を離す
+    }
+  }
+  if (!pieceOk) {
+    // 丸ごと解析する (小さなシート・分けられなかったシート)。分けて読みかけた行は捨てて、読み直す
+    if (split) { sh.rows.clear(); rAuto = 0; }
+    readRows(kid(split && xmlText !== null ? parseXml(xmlText, part).documentElement : ws, 'sheetData'));
   }
   for (const m of kids(kid(ws, 'mergeCells'), 'mergeCell')) {
     const ref = at(m, 'ref');

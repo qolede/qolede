@@ -22,6 +22,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare lastX: number;
   declare lastY: number;
   declare theme: string;
+  declare _drawQueued: boolean;   // 【追加 0.904】描き直しを予約済みか (_queueDraw)
   declare scaleLineWeight: boolean;
   declare fitScale: number;
   declare _sizeWatch: ResizeObserver | null;   // 【追加 0.902】キャンバスの大きさの見張り
@@ -65,6 +66,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ty: 0
     };
     this.isDragging = false;
+    this._drawQueued = false;   // 【追加 0.904】
     this.lastX = 0;
     this.lastY = 0;
     // 【追加 v0.89 / 変更 0.116】背景テーマ('white'|'black')と、
@@ -232,7 +234,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (wasFit && cur.w > 0 && cur.h > 0) { this.fitToScreen(); return; }
     const f = this._fitFor(cur);
     if (f && isFinite(f.both) && f.both > 0) this.fitScale = f.both;
-    requestAnimationFrame(() => this.draw());
+    this._queueDraw();
   }
   // 【追加 0.902】枠の大きさ size (仮の画面) に全体を合わせるときの倍率と中心。図面が無ければ null
   _fitFor(size: { w: number; h: number }) {
@@ -293,7 +295,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     else if (this.rot === 270) { vx = -dy; vy = dx; }
     this.view.tx += vx;
     this.view.ty += vy;
-    requestAnimationFrame(() => this.canvas && this.draw());
+    this._queueDraw();
   }
   // 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。回したら全体に合わせ直す
   rotateBy(d: number) {
@@ -537,7 +539,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   setLayerVisible(name: string, visible: boolean) {
     if (!this.doc) return;
     this.doc.ensureLayer(name).visible = !!visible;
-    requestAnimationFrame(() => this.draw());
+    this._queueDraw();
   }
   // -------------------------------------------------------------------------------------------------
   setAllLayersVisible(visible: boolean, exceptName?: string) {
@@ -545,7 +547,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     for (const info of this.layerInfo()) {
       this.doc.ensureLayer(info.name).visible = (info.name === exceptName) ? true : !!visible;
     }
-    requestAnimationFrame(() => this.draw());
+    this._queueDraw();
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 v0.89】縦横フィット / 横フィット / 縦フィット / 任意倍率 を
@@ -591,7 +593,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.view.scale = next;
     this.view.tx = sx - wx * this.view.scale;
     this.view.ty = sy + wy * this.view.scale;
-    requestAnimationFrame(() => this.draw());
+    this._queueDraw();
   }
   // -------------------------------------------------------------------------------------------------
   // 1:1 (図面 1mm = 画面 1px 相当) に戻す
@@ -602,12 +604,23 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.view.scale = 1;
     this.view.tx = w / 2 - wx;
     this.view.ty = h / 2 + wy;
-    requestAnimationFrame(() => this.draw());
+    this._queueDraw();
   }
   // -------------------------------------------------------------------------------------------------
   setTheme(theme: string) {
     this.theme = theme;
-    requestAnimationFrame(() => this.draw());
+    this._queueDraw();
+  }
+  // 【追加 0.904】描き直しの予約を 1 コマに 1 つにまとめる (0.877 のレビューの P4)。0.902 までは移動・拡大縮小・レイヤーの切り替えの
+  // たびに requestAnimationFrame を新しく積んだので、1 コマの間に入力が 5 回届くと、全部の図形を 5 回描いた (30 万図形で 1 回 0.65 秒以上)。
+  // 予約が済んでいれば積まない。描くのは次のコマで、そのときの位置・倍率で 1 回だけ
+  _queueDraw() {
+    if (this._drawQueued) return;
+    this._drawQueued = true;
+    requestAnimationFrame(() => {
+      this._drawQueued = false;
+      if (this.canvas) this.draw();
+    });
   }
   // -------------------------------------------------------------------------------------------------
   // 【新設 0.114】文字の最小描画サイズ
