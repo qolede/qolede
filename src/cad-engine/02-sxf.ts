@@ -1,4 +1,4 @@
-import { CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { ownEntry, CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
 import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
@@ -187,9 +187,34 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const sxfTitle: Array<[string, string]> = [];   // 【追加 0.578】
     let sheetWidth = 0,
       sheetHeight = 0;
+    SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義の線種・線幅
+    let userColorNo = 16, userFontNo = 16, userWidthNo = 10;
     for (const f of features) {
       try {
         switch (f.name) {
+          // 【修正 0.872】ユーザ定義色 (0.848 のレビュー C8)。実際のフィーチャは user_defined_colour_feature('R','G','B') で、色コードは 17 から定義の順。
+          // 0.871 までは下の 'pre_defined_colour' (実物に無い名前と並び) しか読まず、色コード 17 以上の図形・塗りがすべて黒になった
+          case 'user_defined_colour_feature':
+            if (f.params.length >= 3) {
+              userColors[++userColorNo] = SxfConstants.rgbToHex(SxfFeatureParser.parseInt(f.params[0]), SxfFeatureParser.parseInt(f.params[1]), SxfFeatureParser.parseInt(f.params[2]));
+            }
+            break;
+          // 【追加 0.872】ユーザ定義線種 user_defined_font_feature('名前','区間の数','(線, 空き, 線, 空き…)')。線種コードは 17 から定義の順 (0.848 のレビュー C7・C14)。
+          // 実物: ('dot9','4','(0.124000,0.876000,0.124000,0.876000)')、('破線A','2','(1.500000,1.000000)')。0.871 までは読まず実線だった
+          case 'user_defined_font_feature': {
+            const code = ++userFontNo;
+            const pat = f.params.length >= 3 ? SxfConstants.userFontPattern(SxfFeatureParser.parseDoubleList(f.params[2])) : null;
+            if (pat) SxfConstants.userFonts[code] = { name: 'SXF_USER_' + code, pattern: pat };
+            break;
+          }
+          // 【修正 0.872】ユーザ定義線幅 (0.848 のレビュー C14)。width_feature('幅') のうち、既定義の 9 つの幅でないものが、コード 11 から定義の順
+          // (実物: 既定義 9 個のあとの width_feature('0.084667') を、図形は線幅 11 で使う。既定義は使うものだけを書くファイルもある)
+          case 'width_feature':
+            if (f.params.length >= 1) {
+              const w = SxfFeatureParser.parseDouble(f.params[0]);
+              if (w > 0 && isFinite(w) && !SxfConstants.LINE_WIDTHS.some(v => Math.abs(v - w) < 1e-6)) SxfConstants.userWidths[++userWidthNo] = w;
+            }
+            break;
           case 'drawing_sheet_feature':
             if (f.params.length >= 5) {
               sheetWidth = SxfFeatureParser.parseDouble(f.params[3]);
@@ -216,17 +241,23 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
               // レイヤ名が全て "0"/"1" に化け、レイヤの色・表示状態・線種が一切
               // 引けなくなっていた(mathacadはIntegerが例外を投げるため正しく動作)。
               let name, layerIdx;
+              let shown = true;
               const parsedIdx = parseInt(p0, 10);
               if (!isNaN(parsedIdx) && String(parsedIdx) === p0.trim()) {
                 layerIdx = parsedIdx;
                 name = p1;
               } else {
                 name = p0;
-                layerIdx = layerNameList.length;
+                // 【修正 0.872】レイヤコードは定義の順に 1 から (色・線種・線幅と同じ)。0.871 までは 0 からで、図形が全部 1 つ後のレイヤの名前になり、
+                // 最後のレイヤの図形は名前が番号のままだった (見本の 見本の平面例.sfc で「補助線」の線 15 本が "11"。同じ図面の P21 では「補助線」。0.848 のレビュー C9)
+                layerIdx = layerNameList.length + 1;
+                // 【修正 0.872】layer_feature('名前','表示') の 2 つ目は 表示 (1)・非表示 (0)。0.871 までは読まず、書いた CAD で隠してあったレイヤ
+                // (jw_cad の書く「補助線」など) が出た (0.848 のレビュー C9)。レイヤの一覧で表示に切り替えられる
+                shown = p1.trim() !== '0';
               }
               layerNames[layerIdx] = name;
               layerNameList.push(name);
-              layers[name] = new CadLayer(name, CadColor.byIndex(7));
+              layers[name] = new CadLayer(name, CadColor.byIndex(7), shown);
             }
             break;
           case 'pre_defined_colour':
@@ -247,7 +278,11 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // 以前はこれらが一切実装されておらずSFC/SXFファイルでブロック・ハッチ・
     // 複合曲線が丸ごと欠落していた。
     const entityMap: Record<string, CadEntity> = {};
-    const extraEntities = [];
+    const extraEntities: CadEntity[] = [];
+    // 【追加 0.872】フィーチャ番号 → 本体と一緒に置く図形 (引出線・バルーンの文字と線、表示する複合曲線の外形)。0.871 までは図面の直下に足していたので、
+    // 部分図の中の引出線の文字が、部分図の尺度を受けない位置と大きさで出た (0.848 のレビュー C2)
+    const attached = new Map<number, CadEntity[]>();
+    const curveOutline = new Map<number, CadEntity>();   // 【追加 0.872】複合曲線の番号 → 表示する外形 (それを使う塗りと一緒に置く)
     const sfigOrgs = [],
       sfigLocates = [],
       compositeCurveOrgs = [];
@@ -264,13 +299,25 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           sfigOrgs.push(f);
         } else if (f.name === 'sfig_locate_feature') {
           sfigLocates.push(f);
+          // 【修正 0.872】配置も図形の表に入れる (0.848 のレビュー C1・C2)。
+          //  ・SFC では、複合図形定義の手前に並ぶフィーチャがその複合図形の中身で、土木の図面は「部分図 (1/1000 など) の中に、作図グループ・作図部品の配置が並ぶ」
+          //    形がふつう。0.871 までは配置を全部図面の直下に置いたので、部分図の中の配置が部分図の尺度・回転・位置を受けず、中身が用紙のはるか外に出た
+          //  ・回転角は度で書かれている (実物: '212.416666666667')。0.871 までは弧度として度に直していて (× 180/π)、回した部分図が別の向きに出た
+          const ps = f.params;
+          if (ps.length >= 7 && f.id !== undefined) {
+            const layerCode = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(ps[0]), layerNames);
+            const props = SxfConstants.propsForEntity(layerCode, 1, 1, 1, layerNames, userColors);
+            entityMap[f.id] = new CadInsert(SxfFeatureParser.unquote(ps[1]), new Point2D(SxfFeatureParser.parseDouble(ps[2]), SxfFeatureParser.parseDouble(ps[3])),
+              SxfFeatureParser.parseDouble(ps[5]), SxfFeatureParser.parseDouble(ps[6]), SxfFeatureParser.parseDouble(ps[4]), props);
+          }
         } else if (f.name === 'composite_curve_org_feature') {
           compositeCurveOrgs.push(f);
         } else {
           const ent = SxfFeatureParser.parseGeometricFeature(f.name, f.params, layerNames, userColors);
           if (ent) {
             if (f.id !== undefined) entityMap[f.id] = ent;
-            extraEntities.push(...SxfFeatureParser.parseMultiEntityExtras(f.name, f.params, layerNames, userColors));
+            const ex = SxfFeatureParser.parseMultiEntityExtras(f.name, f.params, layerNames, userColors);
+            if (ex.length) { if (f.id !== undefined) attached.set(f.id, ex); else extraEntities.push(...ex); }
           }
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
@@ -299,23 +346,16 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         const orgIdx = featureIdxOf(org.id ?? -1);
         if (orgIdx < 0) continue;
         const members: { id: number; pts: Point2D[] }[] = [];
-        let head: Point2D | null = null, tail: Point2D | null = null, closed = false;
-        for (let i = orgIdx - 1; i >= 0 && !closed && members.length < SXF_CURVE_MEMBERS; i--) {
-          const memberId = featureIds[i];
-          if (compositeCurveMembers.has(memberId)) break;
+        // 【修正 0.872】構成要素は、前の集合体の定義 (複合曲線定義・複合図形定義・用紙) の後ろから、この定義の手前までに書かれた曲線の全部 (0.848 のレビュー C11)。
+        // 0.858 は「端点がつながる曲線を、輪が閉じるまで」集めたが、実物には長さ 0.0002 ほどの短い折線が混ざり (座標が 2 億ほどの図面では同じ点とみなされる)、
+        // その 1 本で閉じたと判定して塗りが欠け、残りの構成要素が線として出た
+        for (let i = orgIdx - 1; i >= 0 && members.length < SXF_CURVE_MEMBERS; i--) {
           const fn = features[i].name;
-          if (fn === 'composite_curve_org_feature' || fn === 'sfig_org_feature') break;   // 前の集合体の定義より前へは行かない
+          if (fn === 'composite_curve_org_feature' || fn === 'sfig_org_feature' || fn === 'drawing_sheet_feature') break;
+          const memberId = featureIds[i];
           const pts = SxfFeatureParser.curvePoints(entityMap[memberId]);
           if (!pts || pts.length < 2) break;   // 曲線でないもの
-          const a = pts[0], b = pts[pts.length - 1];
-          if (!head || !tail) { head = a; tail = b; }
-          else if (SxfFeatureParser.samePt(b, head)) head = a;
-          else if (SxfFeatureParser.samePt(a, head)) head = b;
-          else if (SxfFeatureParser.samePt(a, tail)) tail = b;
-          else if (SxfFeatureParser.samePt(b, tail)) tail = a;
-          else break;   // つながらない曲線は、この複合曲線の要素ではない
           members.unshift({ id: memberId, pts });
-          closed = SxfFeatureParser.samePt(head, tail);
         }
         if (!members.length) continue;
         const loop = SxfFeatureParser.joinCurves(members.map(m => m.pts));
@@ -327,7 +367,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           const first = features[featureIdxOf(members[0].id)];
           const layer = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(first.params[0] || '0'), layerNames);
           const props = SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors);
-          entityMap[org.id] = new CadPolyline(loop.map(p => new CadPolyline.Vertex(p)), false, props);
+          curveOutline.set(curveNo, new CadPolyline(loop.map(p => new CadPolyline.Vertex(p)), false, props));
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
@@ -335,9 +375,17 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     for (const f of features) {
       try {
         const hatch = SxfHatchParser.parseHatchFeature(f, curveLoops, layerNames, userColors);
-        if (hatch && f.id !== undefined) entityMap[f.id] = hatch;
+        if (hatch && f.id !== undefined) {
+          entityMap[f.id] = hatch;
+          // 【修正 0.872】表示する外形は、それを使う塗りと同じ所 (同じ部分図) に置く。定義は先頭にまとめて書かれ、塗りは後ろの部分図の中にあることがある (0.848 のレビュー C11)
+          const q = (i: number) => SxfFeatureParser.stripQuotes(f.params[i] ?? '');
+          const nos = [parseInt(q(f.params.length - 3), 10), ...SxfFeatureParser.parseIntList(q(f.params.length - 1))];
+          for (const no of nos) { const o = curveOutline.get(no); if (o) { curveOutline.delete(no); attached.set(f.id, [...(attached.get(f.id) || []), o]); } }
+        }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
+    // どの塗りからも使われない複合曲線の外形は、0.858 と同じく定義のフィーチャ番号で置く
+    { let no = 0; for (const org of compositeCurveOrgs) { no++; const o = curveOutline.get(no); if (o && org.id !== undefined) entityMap[org.id] = o; } }
     // ブロック定義(sfig_org_feature)からCadBlockを構築
     const blockMembers = new Set();
     // 【0.103】直前の org の位置。org はまとまりの終端なので、
@@ -358,6 +406,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           for (const ref of SxfFeatureParser.parseIntList(ps[5])) {
             if (entityMap[ref] !== undefined) {
               blockEntities.push(entityMap[ref]);
+              for (const x of attached.get(ref) || []) blockEntities.push(x);
               blockMembers.add(ref);
             }
           }
@@ -390,6 +439,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
               const memberId = featureIds[i];
               if (entityMap[memberId] !== undefined && !blockMembers.has(memberId)) {
                 blockEntities.push(entityMap[memberId]);
+                for (const x of attached.get(memberId) || []) blockEntities.push(x);
                 blockMembers.add(memberId);
               }
             }
@@ -404,7 +454,13 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     for (const idStr in entityMap) {
       const id = parseInt(idStr);
       if (!blockMembers.has(id) && !compositeCurveMembers.has(id)) {
-        entities.push(entityMap[idStr]);
+        const ent = entityMap[idStr];
+        if (ent instanceof CadInsert) {   // 【追加 0.872】中身の無い複合図形の配置は、今までどおり足さない
+          const blk = ownEntry(blocks, ent.blockName());
+          if (!blk || blk.entities().length === 0) continue;
+        }
+        entities.push(ent);
+        for (const x of attached.get(id) || []) entities.push(x);
       }
     }
     for (const e of extraEntities) entities.push(e);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
@@ -412,23 +468,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
     const locatedBlockNames = new Set<string>();
     for (const loc of sfigLocates) {
-      try {
-        const ps = loc.params;
-        if (ps.length < 7) continue;
-        const layerStr = SxfFeatureParser.stripQuotes(ps[0]);
-        const blockName = SxfFeatureParser.unquote(ps[1]);
-        locatedBlockNames.add(blockName);
-        const block = blocks[blockName];
-        if (!block || block.entities().length === 0) continue;
-        const x = SxfFeatureParser.parseDouble(ps[2]);
-        const y = SxfFeatureParser.parseDouble(ps[3]);
-        const angle = SxfFeatureParser.parseDouble(ps[4]);
-        const sx = SxfFeatureParser.parseDouble(ps[5]);
-        const sy = SxfFeatureParser.parseDouble(ps[6]);
-        const layerCode = SxfFeatureParser.resolveLayerCode(layerStr, layerNames);
-        const props = SxfConstants.propsForEntity(layerCode, 1, 1, 1, layerNames, userColors);
-        entities.push(new CadInsert(blockName, new Point2D(x, y), sx, sy, angle * 180 / Math.PI, props));
-      } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
+      try { if (loc.params.length >= 7) locatedBlockNames.add(SxfFeatureParser.unquote(loc.params[1])); } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
     // 【機能改善】mathacad自身にも同じ制約があることをJavaソースで確認したが、
     // sfig_org_featureで定義されたブロックのうち、どのsfig_locate_featureからも
@@ -452,7 +492,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
-    DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない。SXF の寸法はフィーチャ 1 つに文字 1 つで、二重にならない。0.871 までは図面の直下の同じ文字・近い数を消していた (0.848 のレビュー C3)
     const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
     if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
     const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】

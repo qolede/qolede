@@ -416,7 +416,7 @@ export class DwgHelpers {
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
-    DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+    DocumentPostProcessor.deduplicateDimensionTexts(expanded, entities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
     const paperLayouts = [];
     // 用紙サイズの推測 (Java側の inferPaperSize と同等のロジック)
     const inferPaperSize = (frameBounds: Bounds2D | null) => {

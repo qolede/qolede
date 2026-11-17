@@ -259,7 +259,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       }
     }
     entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
-    DocumentPostProcessor.deduplicateDimensionTexts(entities);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない。JWW に寸法ブロックは無く (寸法データは文字を 1 つだけ持つ)、0.871 までは面積表の同じ値の行などを消していた
+    // (見本の mensekihyo.jww で 48 個のうち 4 個。0.848 のレビュー C3)
     const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
@@ -508,7 +509,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         // 後ろの 2 つ (基準点) は位置合わせのため読むだけで描かない
         for (let i = 0; i < 4; i++) {
           const t = JwwReader.parseCDataTen(reader, version);
-          if (i < 2 && t) entities.push(t);
+          if (i < 2 && t && t.properties().penAttr === 100) entities.push(t);   // 【変更 0.872】印つきの点だけ (実点を返すようにしたので、ここは今までと同じものに限る)
         }
       }
     } else {
@@ -646,15 +647,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Parses CDataTen (point data). Returns null for construction/snap points
-   * (which are auxiliary and don't appear in DXF output). Only returns CadPoint
-   * for explicit point markers (penAttr==100).
+   * Parses CDataTen (point data). Returns null for 仮点 (m_bKariten != 0, 印刷されない作図用の点).
+   * Returns CadPoint for 実点 and for explicit point markers (penAttr==100).
    */
   static parseCDataTen(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version);
     const px = reader.readDouble(),
       py = reader.readDouble();
-    reader.readDword(); // isTemp — mathacad同様、値自体は使わず読み捨てるだけ(位置合わせのため必須)
+    const kariten = reader.readDword(); // 仮点の印 (m_bKariten。0 でなければ仮点)
     // 【重大修正】判定はisTemp(直後に読んだ無関係なDWORD)ではなく、CDataBase由来のpenAttrで行う。
     // mathacad: if (base.penAttr() == 100) のみ追加3フィールド(markerCode/rotation/scale)が存在する。
     if (p.penAttr === 100) {
@@ -663,7 +663,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       reader.readDouble(); // scale
       return new CadPoint(new Point2D(px, py), p);
     }
-    // 通常の点(測点・スナップ点)は補助要素として描画抑制する
+    // 【修正 0.872】仮点でない点 (実点) は描く。実点は印刷される図形で、寸法線の端・測点・基準点に使う。0.871 までは「通常の点は補助要素」として
+    // 仮点かどうかを見ずに全部捨てていた (見本の 見本の平面例.jww で寸法線の端の 10 個。jw_cad が書いた同じ図面の SFC・DXF には点がある。0.848 のレビュー C10)。
+    // 仮点 (印刷されない作図用の点) は今までどおり描かない
+    if (kariten === 0) return new CadPoint(new Point2D(px, py), p);
     return null;
   }
   // -------------------------------------------------------------------------------------------------

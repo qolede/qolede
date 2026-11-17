@@ -5,54 +5,71 @@ import type { SxfLookup } from './04-sxf-hatch';
 // =================================================================================================
 export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // -------------------------------------------------------------------------------------------------
-  // JIS Z 8312 / SXF Ver.3.1 で定義された15種の線種名とmm単位の破線パターン
-  // (正の値=線分、負の値=空白)。mathacad/reader/sxf/SxfConstants.java の
-  // LINE_TYPE_NAMES / LINE_TYPE_PATTERNS と一致させる。
-  static LINE_TYPE_NAMES = [
-    "CONTINUOUS", "DASHED", "CENTER", "PHANTOM", "DOT",
-    "DASHDOT2", "PHANTOM2", "DASHDOT", "BORDER", "DIVIDE",
-    "HIDDEN", "CENTER2", "PHANTOM3", "BORDER2", "ACAD_ISO02W100"
+  // 【修正 0.872】既定義線種 (コード 1〜15) を、SXF の決まりの並びに直した (0.848 のレビュー C7)。コードは線種の名前で決まり (JIS Z 8312 の線の番号と同じ)、
+  // ファイルの中の定義の順ではない。0.871 までの表は 1 実線・2 破線・3 一点鎖線・4 二点鎖線・5 点線… という別の並びで、合うのは 1 と 2 だけだった
+  // (点線 7 が長い二点鎖線に、一点鎖線 8 が別の鎖線になった。実物: 同じ図面の SFC の線種 7・10 が、P21 では 'dotted'・'dashed dotted')。
+  // 表は「SXF の名前 → 図面の線種の名前と形」の 1 つにして、SFC は コード → 名前 → 形、P21 は 名前 → 形 で引く。
+  // 形は mm (正 = 線、負 = 空き)。破線・点線・一点鎖線・二点鎖線は 0.871 までの形と名前のまま。ほかは JIS の線の組み立て (長い線・短い線・点の並び) に合わせた
+  static SXF_FONTS: Array<[string, string, number[] | null]> = [
+    ["continuous", "CONTINUOUS", null],
+    ["dashed", "DASHED", [8.0, -4.0]],
+    ["dashed spaced", "SXF_DASHED_SPACED", [8.0, -12.0]],
+    ["long dashed dotted", "SXF_LONG_DASHED_DOTTED", [24.0, -4.0, 0.5, -4.0]],
+    ["long dashed double-dotted", "SXF_LONG_DASHED_DOUBLE_DOTTED", [24.0, -4.0, 0.5, -4.0, 0.5, -4.0]],
+    ["long dashed triplicate-dotted", "SXF_LONG_DASHED_TRIPLICATE_DOTTED", [24.0, -4.0, 0.5, -4.0, 0.5, -4.0, 0.5, -4.0]],
+    ["dotted", "DOT", [0.5, -4.0]],
+    ["chain", "CENTER", [24.0, -4.0, 4.0, -4.0]],
+    ["chain double dash", "PHANTOM", [24.0, -4.0, 4.0, -4.0, 4.0, -4.0]],
+    ["dashed dotted", "SXF_DASHED_DOTTED", [8.0, -4.0, 0.5, -4.0]],
+    ["double-dashed dotted", "SXF_DOUBLE_DASHED_DOTTED", [8.0, -4.0, 8.0, -4.0, 0.5, -4.0]],
+    ["dashed double-dotted", "SXF_DASHED_DOUBLE_DOTTED", [8.0, -4.0, 0.5, -4.0, 0.5, -4.0]],
+    ["double-dashed double-dotted", "SXF_DOUBLE_DASHED_DOUBLE_DOTTED", [8.0, -4.0, 8.0, -4.0, 0.5, -4.0, 0.5, -4.0]],
+    ["dashed triplicate-dotted", "SXF_DASHED_TRIPLICATE_DOTTED", [8.0, -4.0, 0.5, -4.0, 0.5, -4.0, 0.5, -4.0]],
+    ["double-dashed triplicate-dotted", "SXF_DOUBLE_DASHED_TRIPLICATE_DOTTED", [8.0, -4.0, 8.0, -4.0, 0.5, -4.0, 0.5, -4.0, 0.5, -4.0]]
   ];
-  static LINE_TYPE_PATTERNS = [
-    null,
-    [8.0, -4.0],
-    [24.0, -4.0, 4.0, -4.0],
-    [24.0, -4.0, 4.0, -4.0, 4.0, -4.0],
-    [0.5, -4.0],
-    [32.0, -4.0, 4.0, -4.0],
-    [32.0, -4.0, 4.0, -4.0, 4.0, -4.0],
-    [12.0, -4.0, 4.0, -4.0],
-    [12.0, -4.0, 4.0, -4.0, 4.0, -4.0],
-    [24.0, -4.0, 4.0, -4.0, 4.0, -4.0, 4.0, -4.0],
-    [4.0, -2.0],
-    [16.0, -3.0, 3.0, -3.0],
-    [16.0, -3.0, 3.0, -3.0, 3.0, -3.0],
-    [8.0, -3.0, 4.0, -3.0],
-    [12.0, -3.0]
-  ];
+  /** SXF の線種の名前 (P21 の DRAUGHTING_PRE_DEFINED_CURVE_FONT の名前) → 図面の線種の名前。知らない名前は実線 */
+  static lineTypeBySxfName(sxfName: string) {
+    const l = (sxfName || "").trim().toLowerCase();
+    const f = SxfConstants.SXF_FONTS.find(v => v[0] === l);
+    return f ? f[1] : "CONTINUOUS";
+  }
+  // 【追加 0.872】この図面のユーザ定義の線種 (コード 17 以上)・線幅 (コード 11 以上)。SxfFeatureParser.convert が読み始めに入れ直す
+  // (読み取りは Worker の中で 1 つずつ、途中で待たずに進むので、ほかの図面と混ざらない)
+  static userFonts: Record<number, { name: string; pattern: number[] }> = {};
+  static userWidths: Record<number, number> = {};
+  static resetUserTables() { SxfConstants.userFonts = {}; SxfConstants.userWidths = {}; }
+  /** ユーザ定義線種の線と空きの長さ (線・空き・線・空き… の並び。mm) を線種の形にする。使えない並びは null */
+  static userFontPattern(pitches: number[]): number[] | null {
+    if (pitches.length < 2 || pitches.length > 8 || pitches.length % 2 !== 0 || pitches.some(v => !(v > 0) || !isFinite(v))) return null;
+    return pitches.map((v, i) => i % 2 === 0 ? v : -v);
+  }
   // -------------------------------------------------------------------------------------------------
   static lineTypeName(code: number) {
-    return (code >= 1 && code <= SxfConstants.LINE_TYPE_NAMES.length) ? SxfConstants.LINE_TYPE_NAMES[code - 1] : "";
+    if (code >= 1 && code <= SxfConstants.SXF_FONTS.length) return SxfConstants.SXF_FONTS[code - 1][1];
+    const u = SxfConstants.userFonts[code];
+    return u ? u.name : "";
   }
   // -------------------------------------------------------------------------------------------------
   static lineTypePattern(code: number) {
-    return (code >= 1 && code <= SxfConstants.LINE_TYPE_PATTERNS.length) ? SxfConstants.LINE_TYPE_PATTERNS[code - 1] : null;
+    if (code >= 1 && code <= SxfConstants.SXF_FONTS.length) return SxfConstants.SXF_FONTS[code - 1][2];
+    const u = SxfConstants.userFonts[code];
+    return u ? u.pattern : null;
   }
   // -------------------------------------------------------------------------------------------------
   static buildLineTypeMap() {
     const map: Record<string, any> = {};
-    for (let i = 0; i < SxfConstants.LINE_TYPE_PATTERNS.length; i++) {
-      if (SxfConstants.LINE_TYPE_PATTERNS[i] !== null) {
-        map[SxfConstants.LINE_TYPE_NAMES[i]] = SxfConstants.LINE_TYPE_PATTERNS[i];
-      }
-    }
+    for (const f of SxfConstants.SXF_FONTS) if (f[2] !== null) map[f[1]] = f[2];
+    for (const k of Object.keys(SxfConstants.userFonts)) { const u = SxfConstants.userFonts[+k]; map[u.name] = u.pattern; }   // 【追加 0.872】
     return map;
   }
   // -------------------------------------------------------------------------------------------------
   // SXF/ISO 128系の9種の線幅(mm)。mathacad の LINE_WIDTHS と一致させる。
   static LINE_WIDTHS = [0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 1.40, 2.00];
   static lineWidthMm(code: number) {
-    return (code >= 1 && code <= SxfConstants.LINE_WIDTHS.length) ? SxfConstants.LINE_WIDTHS[code - 1] : 0.25;
+    if (code >= 1 && code <= SxfConstants.LINE_WIDTHS.length) return SxfConstants.LINE_WIDTHS[code - 1];
+    // 【修正 0.872】コード 11 以上はユーザ定義線幅 (0.848 のレビュー C14)。0.871 までは定義を読まず 0.25 mm にしていた
+    const u = SxfConstants.userWidths[code];
+    return u > 0 ? u : 0.25;
   }
   // -------------------------------------------------------------------------------------------------
   // 【修正 v0.89】layerNames / userColors は呼び出し元によって Map だったり
@@ -92,26 +109,28 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
     return '#' + c(r) + c(g) + c(b);
   }
   // -------------------------------------------------------------------------------------------------
-  // JIS Z 8312 / SXF Ver.3.1 の16色定義(1-16)。mathacad の PREDEFINED_COLORS と
-  // 完全一致させる(9-16の拡張色はCSS近似色ではなく規格値そのものを用いる)。
+  // SXF Ver.3.1 の既定義色 (1〜16)。
+  // 【修正 0.872】10・12・14・15・16 を SXF の値に直した (0.848 のレビュー C12)。0.871 までは 10 茶 (128,64,0)、12 薄緑 (128,255,128)、14 薄紫 (128,0,255) で、
+  // 15 と 16 が逆だった (薄い灰色の塗りが濃い灰色になった)。値は、SXF の共通ライブラリーが同じ図面の P21 に書く COLOUR_RGB('$$SXF_brown', …) などと、
+  // jw_cad の図面の見出しにある SXF 対応拡張線色の表 (版 4.20 以降の見本 4 個とも、1〜16 がこの表と同じ値) による。JWW の拡張線色の控え (08-jww) もこの表
   static colorByIndex(idx: number) {
     const map: Record<number, string> = {
-      1: '#000000', // Black
-      2: '#ff0000', // Red
-      3: '#00ff00', // Green
-      4: '#0000ff', // Blue
-      5: '#ffff00', // Yellow
-      6: '#ff00ff', // Magenta
-      7: '#00ffff', // Cyan
-      8: '#ffffff', // White
-      9: '#c00080', // Peony (牡丹) (192,0,128)
-      10: '#804000', // Brown (茶) (128,64,0)
-      11: '#ff8000', // Orange (橙) (255,128,0)
-      12: '#80ff80', // Light Green (薄緑) (128,255,128)
-      13: '#0080ff', // Bright Blue (明青) (0,128,255)
-      14: '#8000ff', // Light Purple (薄紫) (128,0,255)
-      15: '#808080', // Dark Gray (暗灰) (128,128,128)
-      16: '#c0c0c0' // Light Gray (明灰) (192,192,192)
+      1: '#000000', // black
+      2: '#ff0000', // red
+      3: '#00ff00', // green
+      4: '#0000ff', // blue
+      5: '#ffff00', // yellow
+      6: '#ff00ff', // magenta
+      7: '#00ffff', // cyan
+      8: '#ffffff', // white
+      9: '#c00080', // deeppink (192,0,128)
+      10: '#c08040', // brown (192,128,64)
+      11: '#ff8000', // orange (255,128,0)
+      12: '#80c080', // lightgreen (128,192,128)
+      13: '#0080ff', // lightblue (0,128,255)
+      14: '#8040ff', // lavender (128,64,255)
+      15: '#c0c0c0', // lightgray (192,192,192)
+      16: '#808080' // darkgray (128,128,128)
     };
     return map[idx] || '#000000';
   }

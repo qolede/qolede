@@ -42,7 +42,11 @@ describe('P21 の複合曲線 (C5)', () => {
     let buf: Buffer;
     try { buf = fs.readFileSync(MENSEKI); } catch { return; }   // OneDrive のクラウドだけにあるとき
     const doc: any = await P21Reader.parse(new Uint8Array(buf).buffer);
-    expect(doc.entities().filter((e: any) => e.constructor.name === 'CadPolyline').length).toBe(14);
+    // 【変更 0.872】塗りの外形の折線は、それを使う塗りと同じ部分図に入る (0.848 のレビュー C13)。図面の直下と部分図の中を合わせて数える
+    const blocks: any = doc._blocks;
+    const inBlocks = Array.from((blocks instanceof Map ? blocks.values() : Object.values(blocks)) as Iterable<any>)
+      .flatMap((b: any) => typeof b.entities === 'function' ? b.entities() : (b.entities || []));
+    expect(doc.entities().concat(inBlocks).filter((e: any) => e.constructor.name === 'CadPolyline').length).toBe(14);
   });
 });
 
