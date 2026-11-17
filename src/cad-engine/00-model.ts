@@ -88,6 +88,8 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
  * 呼び出しのたびに 256 要素の配列を作り直していた(数万エンティティで無視できない)。
  * mathacad と同じく独立したテーブルに切り出す。
  */
+// 【注記 0.887】値は AutoCAD の DXF の既定色の表 (ezdxf の DXF_DEFAULT_COLORS が載せる表) と 230/256 色が一致する。違う 26 色は、AutoCAD 2020 が
+//   暗い背景に合わせて明るくした暗い青系の色。gohtx.com・TU Graz の表 (8 = 65,65,65 など) とは別の系統で、どちらも出回っている (0.875 のレビューの継続事項)
 export class AciColorTable { // mathacad/model/property/AciColorTable.java
   static TABLE = [
     "#000000", // 0: BYBLOCK (black placeholder)
