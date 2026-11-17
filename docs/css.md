@@ -23,7 +23,6 @@ src の HTML・スクリプトに名前が出てこないもの。消すと表�
 
 | 名前 | 見立て |
 | --- | --- |
-| .qd-bubble-splash | 起動画面のシャボン玉のはじけ (0.286 で WebGL の背景に替えたときに使われなくなったらしい) |
 | .qd-todo | 起動画面の仮の表記の印 |
 | .dock-last | 操作盤の最後のまとまりの印 (今は :last-of-type で足りている) |
 | .md-task | Markdown のチェックボックスの行 (今は markdown-it-task-lists の .task-list-item を使う) |
