@@ -46,13 +46,14 @@ describe('Worker をまたぐ所 (0.567)', () => {
     expect(skip.code).toBe('TIFF_THUMB_SKIPPED');
     expect(skip.message).toBe('大きい画像のため縮小画像を省略しました (100×100)。');
   });
-  test('TIFF の形式の誤りは FormatError、BigTIFF は UserError', () => {
+  test('TIFF の形式の誤りは FormatError、BigTIFF は読む (0.870 から。0.869 までは UserError で断っていた)', () => {
     const err = (b: number[]) => { try { TiffDecoder.listPages(new Uint8Array(b).buffer); } catch (e) { return e as Error; } return null; };
     expect(err([1, 2])).toBeInstanceOf(FormatError);
     expect(err([1, 2])?.message).toBe('TIFFとして短すぎます。');
-    const bt = err([0x49, 0x49, 43, 0, 8, 0, 0, 0]);
-    expect(bt).toBeInstanceOf(UserError);
-    expect(bt?.message).toBe('BigTIFF形式には対応していません。');
+    // 中身の無い BigTIFF の頭は、例外にならずページ 0 件 (自前の decode が「ページ(IFD)が見つかりません」と断る)
+    expect(err([0x49, 0x49, 43, 0, 8, 0, 0, 0])).toBeNull();
+    expect(TiffDecoder.listPages(new Uint8Array([0x49, 0x49, 43, 0, 8, 0, 0, 0]).buffer)).toEqual([]);
+    expect(UserError).toBeTruthy();
   });
   test('CAD の英語の文言もそのまま', async () => {
     const e = await Promise.resolve().then(() => JwwReader.parse(new TextEncoder().encode('NotJww..xxxxxxxxxxxx').buffer, 'a.jww')).catch(x => x);

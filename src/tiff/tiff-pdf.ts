@@ -1,4 +1,4 @@
-import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_PDF_BLOCKS, TIFF_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';
+import { TIFF_DECODE_BYTES, TIFF_PDF_BLOCKS, TIFF_PIXELS } from '../common/limits';
 import { listPages, type TiffPage, type TiffTags } from './tiff-decoder';
 // =================================================================================================
 // 【追加 0.685】TIFF を、圧縮したままのデータで 1 ページの PDF に包む (TiffPdf)
@@ -11,7 +11,7 @@ import { listPages, type TiffPage, type TiffTags } from './tiff-decoder';
 //   ・包めないもの (面順次・アルファ付き・FillOrder 2・JPEGTables 付きの JPEG・YCbCr の非 JPEG・
 //     リトルエンディアンの 16 ビットで圧縮あり・未知の圧縮・壊れた位置) は null を返し、本体は自前の
 //     デコーダーに落とす。
-//   ・ページの一覧は自前の listPages と同じ (自前が断る BigTIFF だけ、ここで 64 ビットの IFD を読む)。
+//   ・ページの一覧は自前の listPages と同じ (【変更 0.870】BigTIFF の 64 ビットの IFD も、自前の listPages が読む)。
 //   ・Orientation は既定では付けない (orient: true で付ける)。【変更 0.766】自前のデコーダーが向きを付けるようになったので、
 //     本体 (10-tiff・06-preview) は orient: true で呼び、どの経路でも同じ向きで出す。
 //   ・PDFium (本体の window.pdfjsLib) には触らない。描くのは本体の 10-tiff。
@@ -39,89 +39,18 @@ export interface TiffPdfOpts {
   colorPixels?: number;
 }
 
-// ---- BigTIFF の IFD (自前の listPages は BigTIFF を断るので、ここで読む) -------------------------
-const TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8 };
-function u64(dv: DataView, p: number, le: boolean) {
-  const lo = dv.getUint32(p + (le ? 0 : 4), le), hi = dv.getUint32(p + (le ? 4 : 0), le);
-  return hi * 4294967296 + lo;   // 2^53 を超える位置はファイルの外なので、下で弾かれる
-}
-function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: number }) {
-  const tags: TiffTags = {};
-  if (off + 8 > dv.byteLength) return { tags, next: 0 };
-  const count = u64(dv, off, le);
-  let i = 0;
-  for (; i < count; i++) {
-    const e = off + 8 + i * 20;
-    if (e + 20 > dv.byteLength || budget.left <= 0) break;
-    budget.left--;
-    const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), num = u64(dv, e + 4, le);
-    const unit = TYPE_SIZE[type] || 1;
-    const p = unit * num > 8 ? u64(dv, e + 12, le) : e + 12;
-    const vals: any[] = [];
-    if (type === 2) {
-      let s = '';
-      for (let k = 0; k < num && budget.left > 0; k++, budget.left--) {
-        if (p + k >= dv.byteLength) break;
-        const c = dv.getUint8(p + k);
-        if (c === 0) break;
-        s += String.fromCharCode(c);
-      }
-      vals.push(s);
-    } else {
-      const limit = Math.max(0, Math.min(num, TIFF_TAG_VALUES, budget.left));
-      budget.left -= limit;
-      for (let j = 0; j < limit; j++) {
-        const q = p + j * unit;
-        if (q + unit > dv.byteLength) break;
-        switch (type) {
-          case 3: vals.push(dv.getUint16(q, le)); break;
-          case 4: vals.push(dv.getUint32(q, le)); break;
-          case 5: vals.push(dv.getUint32(q, le) / (dv.getUint32(q + 4, le) || 1)); break;
-          case 8: vals.push(dv.getInt16(q, le)); break;
-          case 9: vals.push(dv.getInt32(q, le)); break;
-          case 10: vals.push(dv.getInt32(q, le) / (dv.getInt32(q + 4, le) || 1)); break;
-          case 16: case 18: vals.push(u64(dv, q, le)); break;
-          case 6: vals.push(dv.getInt8(q)); break;
-          default: vals.push(dv.getUint8(q)); break;
-        }
-      }
-    }
-    tags[tag] = vals;
-  }
-  const np = off + 8 + count * 20;
-  return { tags, next: np + 8 <= dv.byteLength ? u64(dv, np, le) : 0 };
-}
-function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
-  const dv = new DataView(buffer);
-  if (dv.byteLength < 16 || dv.getUint16(4, le) !== 8) return [];
-  let off = u64(dv, 8, le), guard = 0;
-  const pages: TiffPage[] = [], all: TiffPage[] = [], seen = new Set<number>();
-  const budget = { left: TIFF_TAG_VALUE_BUDGET };
-  while (off > 0 && off < dv.byteLength && guard++ < TIFF_IFD_PAGES && !seen.has(off)) {
-    seen.add(off);
-    const r = readBigIfd(dv, off, le, budget);
-    const w = first(r.tags, 256, 0), h = first(r.tags, 257, 0);
-    const page: TiffPage = { tags: r.tags, width: w, height: h, le };
-    all.push(page);
-    if (w > 0 && h > 0 && !(first(r.tags, 254, 0) & 5)) pages.push(page);   // 【変更 0.860】縮小版 (bit0) に加えて、透明のマスク (bit2) もページに数えない (tiff-decoder と同じ)
-    off = r.next;
-  }
-  return pages.length ? pages : all;
-}
 function first(tags: TiffTags, tag: number, dflt: number): any {
   const v = tags[tag];
   return v && v.length ? v[0] : dflt;
 }
 
 /** ページの一覧 (自前の listPages と同じもの。BigTIFF も読む)。TIFF でなければ例外 */
+// 【変更 0.870】BigTIFF の 64 ビットの IFD の読み取りは、自前のデコーダー (tiff-decoder の listPages) に移して共通にした
 export function tiffPages(buffer: ArrayBuffer): { pages: TiffPage[]; big: boolean } {
   const dv = new DataView(buffer);
-  if (dv.byteLength >= 8) {
-    const le = dv.getUint8(0) === 0x49 && dv.getUint8(1) === 0x49;
-    const be = dv.getUint8(0) === 0x4D && dv.getUint8(1) === 0x4D;
-    if ((le || be) && dv.getUint16(2, le) === 43) return { pages: listBigPages(buffer, le), big: true };
-  }
-  return { pages: listPages(buffer), big: false };
+  const le = dv.byteLength >= 2 && dv.getUint8(0) === 0x49;
+  const big = dv.byteLength >= 8 && dv.getUint16(2, le) === 43;
+  return { pages: listPages(buffer), big };
 }
 
 // ---- 包めるかを決める ---------------------------------------------------------------------------

@@ -520,6 +520,81 @@ function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は
   return (v && v.length) ? v[0] : dflt;
 }
 
+// ---- BigTIFF の IFD -----------------------------------------------------------------------------
+// 【変更 0.870】0.685 で PDF に包む関数 (tiff-pdf.ts) に書いたものを、ここに移して共通にした。0.869 までは自前は BigTIFF を
+// 「BigTIFF形式には対応していません」と断っていた (GIS の標高データなど、BigTIFF の浮動小数点が開けなかった)。
+// 64 ビットの位置・個数を読む。上限 (値の数・IFD の数・画素数・展開の大きさ) は普通の TIFF と同じ
+const BIG_TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8 };
+function u64(dv: DataView, p: number, le: boolean) {
+  const lo = dv.getUint32(p + (le ? 0 : 4), le), hi = dv.getUint32(p + (le ? 4 : 0), le);
+  return hi * 4294967296 + lo;   // 2^53 を超える位置はファイルの外なので、下で弾かれる
+}
+function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: number }) {
+  const tags: TiffTags = {};
+  if (off + 8 > dv.byteLength) return { tags, next: 0 };
+  const count = u64(dv, off, le);
+  let i = 0;
+  for (; i < count; i++) {
+    const e = off + 8 + i * 20;
+    if (e + 20 > dv.byteLength || budget.left <= 0) break;
+    budget.left--;
+    const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), num = u64(dv, e + 4, le);
+    const unit = BIG_TYPE_SIZE[type] || 1;
+    const p = unit * num > 8 ? u64(dv, e + 12, le) : e + 12;
+    const vals: any[] = [];
+    if (type === 2) {
+      let s = '';
+      for (let k = 0; k < num && budget.left > 0; k++, budget.left--) {
+        if (p + k >= dv.byteLength) break;
+        const c = dv.getUint8(p + k);
+        if (c === 0) break;
+        s += String.fromCharCode(c);
+      }
+      vals.push(s);
+    } else {
+      const limit = Math.max(0, Math.min(num, TIFF_TAG_VALUES, budget.left));
+      budget.left -= limit;
+      for (let j = 0; j < limit; j++) {
+        const q = p + j * unit;
+        if (q + unit > dv.byteLength) break;
+        switch (type) {
+          case 3: vals.push(dv.getUint16(q, le)); break;
+          case 4: vals.push(dv.getUint32(q, le)); break;
+          case 5: vals.push(dv.getUint32(q, le) / (dv.getUint32(q + 4, le) || 1)); break;
+          case 8: vals.push(dv.getInt16(q, le)); break;
+          case 9: vals.push(dv.getInt32(q, le)); break;
+          case 10: vals.push(dv.getInt32(q, le) / (dv.getInt32(q + 4, le) || 1)); break;
+          case 11: vals.push(dv.getFloat32(q, le)); break;
+          case 12: vals.push(dv.getFloat64(q, le)); break;
+          case 16: case 18: vals.push(u64(dv, q, le)); break;
+          case 6: vals.push(dv.getInt8(q)); break;
+          default: vals.push(dv.getUint8(q)); break;
+        }
+      }
+    }
+    tags[tag] = vals;
+  }
+  const np = off + 8 + count * 20;
+  return { tags, next: np + 8 <= dv.byteLength ? u64(dv, np, le) : 0 };
+}
+function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
+  const dv = new DataView(buffer);
+  if (dv.byteLength < 16 || dv.getUint16(4, le) !== 8) return [];
+  let off = u64(dv, 8, le), guard = 0;
+  const pages: TiffPage[] = [], all: TiffPage[] = [], seen = new Set<number>();
+  const budget = { left: TIFF_TAG_VALUE_BUDGET };
+  while (off > 0 && off < dv.byteLength && guard++ < TIFF_IFD_PAGES && !seen.has(off)) {
+    seen.add(off);
+    const r = readBigIfd(dv, off, le, budget);
+    const w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
+    const page: TiffPage = { tags: r.tags, width: w, height: h, le };
+    all.push(page);
+    if (w > 0 && h > 0 && !(t1(r.tags, 254, 0) & 5)) pages.push(page);   // 【変更 0.870】0.860 と同じく、縮小版 (bit0) と透明のマスク (bit2) はページに数えない
+    off = r.next;
+  }
+  return pages.length ? pages : all;
+}
+
 /** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。 */
 function listPages(buffer: ArrayBuffer) {
   var dv = new DataView(buffer);
@@ -530,7 +605,7 @@ function listPages(buffer: ArrayBuffer) {
   else if (b0 === 0x4D && b1 === 0x4D) le = false;
   else throw new FormatError('TIFFのバイト順マーク(II/MM)がありません。');
   var magic = dv.getUint16(2, le);
-  if (magic === 43) throw new UserError('BigTIFF形式には対応していません。');
+  if (magic === 43) return listBigPages(buffer, le);   // 【変更 0.870】BigTIFF も読む (0.869 までは断っていた)
   if (magic !== 42) throw new FormatError('TIFFのマジックナンバーが不正です。');
 
   var off = dv.getUint32(4, le);
