@@ -302,6 +302,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new FormatError("P21 file missing DATA section");
     this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
+    SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義線種
     const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
@@ -329,6 +330,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       planarExtents = new Map(),
       textStyleColors = new Map();
     const fillAreaBoundaries = new Map();
+    const fontPatterns = new Map<number, number[]>();   // 【追加 0.872】CURVE_STYLE_FONT_PATTERN: 番号 → [線の長さ, 空きの長さ]
+    const fillColours = new Map<number, string>();      // 【追加 0.872】FILL_AREA_STYLE_COLOUR・FILL_AREA_STYLE: 番号 → 色
+    const invisible = new Set<number>();                // 【追加 0.872】INVISIBILITY に並ぶ番号 (レイヤの割り当て)
     // 【追加 0.112】部分図の写像 (MAPPED_ITEM) を組み立てるための入れ物
     const symbolRepMaps = new Map();     // SYMBOL_REPRESENTATION_MAP: id -> {originRef, repRef}
     const subfigReps = new Map();        // DRAUGHTING_SUBFIGURE_REPRESENTATION: id -> [item refs]
@@ -382,6 +386,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         }
       } else if (inst.name === "DRAUGHTING_PRE_DEFINED_CURVE_FONT") {
         if (inst.params.length > 0) curveFonts.set(inst.id, P21Reader.unquote(inst.params[0]));
+      } else if (inst.name === "CURVE_STYLE_FONT_PATTERN" && inst.params.length >= 2) {
+        fontPatterns.set(inst.id, [parseFloat(inst.params[0]), parseFloat(inst.params[1])]);
+      } else if (inst.name === "INVISIBILITY" && inst.params.length >= 1) {
+        for (const ref of this.parseRefList(inst.params[0])) invisible.add(ref);
       } else if (inst.name === "LENGTH_MEASURE_WITH_UNIT") {
         if (inst.params.length > 0) {
           const val = inst.params[0].trim();
@@ -400,6 +408,19 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         }
       }
     }
+    // 【追加 0.872】ユーザ定義線種 CURVE_STYLE_FONT('名前',(CURVE_STYLE_FONT_PATTERN(線, 空き) の並び))。SFC の user_defined_font_feature と同じもので、
+    // 名前も SFC と同じ SXF_USER_17 からにする (実物: CURVE_STYLE_FONT('dot9',(#330,#340)))。0.871 までは読まず実線だった (0.848 のレビュー C14)
+    {
+      let userFontNo = 16;
+      for (const inst of rawInstances.values()) {
+        if (inst.name !== "CURVE_STYLE_FONT" || inst.params.length < 2) continue;
+        const code = ++userFontNo;
+        const pitches: number[] = [];
+        for (const ref of this.parseRefList(inst.params[1])) { const fp = fontPatterns.get(ref); if (fp) pitches.push(fp[0], fp[1]); else pitches.push(NaN); }
+        const pat = SxfConstants.userFontPattern(pitches);
+        if (pat) { SxfConstants.userFonts[code] = { name: 'SXF_USER_' + code, pattern: pat }; curveFonts.set(inst.id, 'SXF_USER_' + code); }
+      }
+    }
     for (const inst of rawInstances.values()) {
       if (inst.name === "CURVE_STYLE" && inst.params.length >= 4) {
         curveStyles.set(inst.id, {
@@ -407,10 +428,21 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           lineType: curveFonts.get(this.parseRef(inst.params[1])) || "CONTINUOUS",
           widthMm: widths.get(this.parseRef(inst.params[2])) || 0.25
         });
+      } else if (inst.name === "FILL_AREA_STYLE_COLOUR" && inst.params.length >= 2) {
+        const c = colors.get(this.parseRef(inst.params[1]));
+        if (c) fillColours.set(inst.id, c);
+      } else if (inst.name === "FILL_AREA_STYLE" && inst.params.length >= 2) {
+        for (const ref of this.parseRefList(inst.params[1])) if (fillColours.has(ref)) { fillColours.set(inst.id, fillColours.get(ref)!); break; }
       } else if (inst.name === "PRESENTATION_STYLE_ASSIGNMENT" && inst.params.length > 0) {
         for (const ref of this.parseRefList(inst.params[0])) {
           if (curveStyles.has(ref)) {
             styleAssignments.set(inst.id, curveStyles.get(ref));
+            break;
+          }
+          // 【修正 0.872】塗りの様式 (FILL_AREA_STYLE → FILL_AREA_STYLE_COLOUR → 色)。0.871 までは線の様式 (CURVE_STYLE) しか見ず、
+          // 塗りがどれも初期値の黒になった (薄い灰色の壁の塗りが真っ黒。0.848 のレビュー C5)
+          if (fillColours.has(ref)) {
+            styleAssignments.set(inst.id, { color: fillColours.get(ref), lineType: "continuous", widthMm: 0.25 });
             break;
           }
         }
@@ -595,6 +627,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const entities = [],
       entityToInstanceId = new Map(),
       instanceIdToLayer = new Map();
+    // 【追加 0.872】塗りの外形の複合曲線を、それを使う塗りと同じ所に置くための表 (下の 2 か所で使う。0.848 のレビュー C13)
+    const curveStyled = new Map<number, number>();   // 複合曲線の番号 → それを描く STYLED_ITEM の番号
+    const curveUser = new Map<number, number>();     // 複合曲線の番号 → それを外形・中抜きに使う塗りの STYLED_ITEM の番号
     for (const inst of rawInstances.values()) {
       if (inst.name.includes("STYLED_ITEM") && inst.params.length >= 2) {
         const geomRef = this.parseRef(inst.params[inst.params.length - 1]),
@@ -616,11 +651,20 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         if (entity) {
           entities.push(entity);
           entityToInstanceId.set(entity, inst.id);
+          if (compositeCurves.has(geomRef)) curveStyled.set(geomRef, inst.id);
+          if (fillAreaBoundaries.has(geomRef)) for (const b of fillAreaBoundaries.get(geomRef)) if (!curveUser.has(b)) curveUser.set(b, inst.id);
         }
         if (textGeoms.has(geomRef)) {
           const textGeom = textGeoms.get(geomRef);
           let textColor = "#000000";
           for (const ref of styleRefs) {
+            // 【修正 0.872】文字の様式は PRESENTATION_STYLE_ASSIGNMENT((#A)) → #A = ( TEXT_STYLE(' ',#B) … ) → #B = TEXT_STYLE_FOR_DEFINED_FONT(色) とたどる。
+            // 0.871 までは様式の割り当ての番号をそのまま色の表で引いていて当たらず、文字がどれも黒になった (0.848 のレビュー C6)
+            const viaStyle = this.textColourOf(ref, rawInstances, complexMeta, textStyleColors);
+            if (viaStyle) {
+              textColor = viaStyle;
+              break;
+            }
             if (textStyleColors.has(ref)) {
               textColor = textStyleColors.get(ref);
               break;
@@ -654,7 +698,17 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             th = isVert ? extent.w : extent.h;
             fitLen = isVert ? extent.h : extent.w;
           }
-          const textEntity = new CadText(new Point2D(textGeom.position.x, textGeom.position.y), th, textGeom.text, textGeom.rotationDeg, 1.0, "", 0, 0, new Point2D(textGeom.position.x, textGeom.position.y), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
+          // 【修正 0.872】横書きの文字の置き方の点は、文字の枠の左の辺の中点 (SXF の AP202 は 'baseline left' と書くが、SFC の配置基点 1 = 左下から、
+          // 文字の上の向きへ高さの半分の所。同じ図面の SFC・JWW・DXF と比べて、見本の 99 個が全部そうだった)。0.871 まではこの点をベースラインの左端として描き、
+          // 文字が高さの半分だけ上にずれた (0.848 のレビュー C4)。SFC と同じ「左・下」の点に直して持つ (描画は SFC と同じ道を通る)。縦書きは見本が無いので今までどおり
+          let tx = textGeom.position.x, ty = textGeom.position.y, tva = 0;
+          if (!isVert && isFinite(th) && th > 0) {
+            const tr = (textGeom.rotationDeg || 0) * Math.PI / 180;
+            tx += Math.sin(tr) * th / 2;
+            ty -= Math.cos(tr) * th / 2;
+            tva = 1;
+          }
+          const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, "", 0, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
           // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
           if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
           textEntity.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
@@ -664,10 +718,17 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       } else if (inst.name === "PRESENTATION_LAYER_ASSIGNMENT" && inst.params.length >= 3) {
         const layerName = P21Reader.unquote(inst.params[0]);
         if (!layerName.startsWith("$$SXF_dummy")) {
-          layers[layerName] = new CadLayer(layerName, CadColor.byIndex(7), true, true);
+          // 【修正 0.872】INVISIBILITY に並ぶレイヤは非表示で作る。0.871 までは読まず、隠してあったレイヤ (jw_cad の「補助線」など) が出た (0.848 のレビュー C9)
+          layers[layerName] = new CadLayer(layerName, CadColor.byIndex(7), !invisible.has(inst.id), true);
           for (const ref of this.parseRefList(inst.params[2])) instanceIdToLayer.set(ref, layerName);
         }
       }
+    }
+    // 【修正 0.872】塗りの外形の複合曲線は、どの部分図の一覧にもレイヤにも載っていない (SFC の複合曲線定義と同じ「定義」)。それを使う塗りと同じレイヤ・同じ部分図に置く。
+    // 0.871 までは図面の直下に、部分図の尺度を受けない座標のまま残っていた (見本で 79 本。用紙のはるか外)
+    for (const [curve, styled] of curveStyled) {
+      const user = curveUser.get(curve);
+      if (user !== undefined && !instanceIdToLayer.has(styled) && instanceIdToLayer.has(user)) instanceIdToLayer.set(styled, instanceIdToLayer.get(user));
     }
     // 【変更 0.112】差し替えの最中に entityToInstanceId を書き換えるので、
     // 反復対象は先に配列へ写してから回す。
@@ -775,6 +836,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         mapInfos.push(info);
         for (const ref of itemRefs) if (!refToMapInfo.has(ref)) refToMapInfo.set(ref, info);
       }
+      for (const [curve, styled] of curveStyled) {
+        const user = curveUser.get(curve);
+        if (user !== undefined && !refToMapInfo.has(styled) && refToMapInfo.has(user)) refToMapInfo.set(styled, refToMapInfo.get(user));
+      }
       if (mapInfos.length) {
         const rest = [];
         for (const e of entities) {
@@ -800,7 +865,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
-    DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない (SFC と同じ。0.848 のレビュー C3)
     const paperLayouts = [];
     if (sheetWidth > 0 && sheetHeight > 0) {
       const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
@@ -919,10 +984,21 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             if (mp.length >= 2) mappedItem = [this.parseRef(mp[0]), this.parseRef(mp[1])];
           }
         }
+        // 【追加 0.872】文字の様式 TEXT_STYLE(' ',#文字の体裁) の 2 つ目 (色をたどるのに使う)
+        let textStyle = -1;
+        const tsm = /(?:^|[^A-Za-z0-9_])TEXT_STYLE\s*\(/.exec(body);
+        if (tsm) {
+          const tsS = body.indexOf('(', tsm.index), tsE = P21Reader.findMatchingParen(body, tsS);
+          if (tsS >= 0 && tsE >= 0) {
+            const tp = P21Reader.parseParamList(body.substring(tsS + 1, tsE));
+            if (tp.length >= 2) textStyle = this.parseRef(tp[1]);
+          }
+        }
         if (types.size > 0) complexMeta.set(id, {
           types,
           calloutRefs,
-          mappedItem
+          mappedItem,
+          textStyle
         });
         const styledIdx = body.indexOf("STYLED_ITEM");
         if (styledIdx >= 0) {
@@ -995,9 +1071,23 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return m ? parseFloat(m[1]) : NaN;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【修正 0.872】SXF の名前 → 線の形の表 (SxfConstants.SXF_FONTS。SFC と同じもの) で引く。0.871 までは chain・chain double dash・dashed・dotted の 4 つしか引かず、
+  // dashed dotted など残りの 11 種類が実線になった (0.848 のレビュー C14)。SXF_USER_ で始まるものは、上で読んだユーザ定義線種
   static mapCurveFontToLineType(f: string) {
-    const l = (f || "").toLowerCase();
-    return l === "chain" ? "CENTER" : l === "chain double dash" ? "PHANTOM" : l === "dashed" ? "DASHED" : l === "dotted" ? "DOT" : "CONTINUOUS";
+    if ((f || "").startsWith("SXF_USER_")) return f;
+    return SxfConstants.lineTypeBySxfName(f);
+  }
+  // 【追加 0.872】様式の割り当て (PRESENTATION_STYLE_ASSIGNMENT) の番号から、文字の色を引く (無ければ null)
+  static textColourOf(psaRef: number, raw: Map<number, P21Instance>, complexMeta: Map<number, any>, textStyleColors: Map<number, string>): string | null {
+    const psa = raw.get(psaRef);
+    if (!psa || psa.name !== "PRESENTATION_STYLE_ASSIGNMENT" || !psa.params.length) return null;
+    for (const r of this.parseRefList(psa.params[0])) {
+      const meta = complexMeta.get(r), plain = raw.get(r);
+      const fontRef = meta && meta.textStyle >= 0 ? meta.textStyle : (plain && plain.name === "TEXT_STYLE" && plain.params.length >= 2 ? this.parseRef(plain.params[1]) : -1);
+      const c = textStyleColors.get(fontRef);
+      if (c) return c;
+    }
+    return null;
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.112】idMap を受け取れるようにした。

@@ -20,10 +20,21 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * that contain redundant measurements.
    * Uses a height-relative threshold so larger text gets a wider dedup radius.
    */
-  static deduplicateDimensionTexts(entities: CadEntity[]): void {
+  // 【修正 0.872】消すのは「どこからも参照されない寸法ブロックを展開して足した文字」(entities の addedFrom 番目から後ろ) だけにした (0.848 のレビュー C3)。
+  // 0.871 までは図面の直下の文字の全部 (JWW は全部の文字) が対象で、高さの 5 倍より近くにある同じ文字と、差が 1% 未満の数を消していた。
+  // 表で上下に並ぶ同じ文字 (「〃」「D13」、小計と内訳が同じ値の行)、数表で隣り合う近い数 (「12.345」と「12.401」) が黙って欠けた
+  // (見本の Test5.dxf は TEXT 43 個のうち 6 個、mensekihyo.jww は 48 個のうち 4 個)。足した文字は、今までどおり前にあるどの文字とも比べる
+  static deduplicateDimensionTexts(entities: CadEntity[], addedFrom: number): void {
+    if (!(addedFrom < entities.length)) return;   // 足した図形が無ければ、消すものも無い
+    const added = new Set<CadEntity>();
+    for (let i = Math.max(0, addedFrom); i < entities.length; i++) added.add(entities[i]);
     const texts = entities.filter((e): e is CadText => e instanceof CadText && !!e.text());
     const n = texts.length;
     if (n < 2) return;
+    const canRemove = new Uint8Array(n);
+    let anyAdded = false;
+    for (let i = 0; i < n; i++) if (added.has(texts[i])) { canRemove[i] = 1; anyAdded = true; }
+    if (!anyAdded) return;
     // 【性能改善 0.185】0.184 までは全部の組を比べていた (文字 2 万件で 30 秒ほど。図面の
     // 解析の制限時間を超えることがあった)。結果は変えずに、比べる相手を近くのものに絞る。
     //   ・C = 文字の高さの 95 パーセンタイル × 5 の升目に分ける。両方とも高さ × 5 が C 以下
@@ -52,7 +63,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
     const removed = new Uint8Array(n);
     const test = (i: number, j: number) => {
-      if (removed[j]) return;
+      if (removed[j] || !canRemove[j]) return;
       const threshold = Math.max(hh[i], hh[j]) * 5;
       const dx = px[i] - px[j], dy = py[i] - py[j];
       if ((dx * dx + dy * dy) < threshold * threshold &&

@@ -143,7 +143,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities, blocks);
     const expanded = [...modelEntities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
-    DocumentPostProcessor.deduplicateDimensionTexts(expanded);
+    DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
     const blockRecordHandles = this.parseBlockRecordHandles(tables);
     const layoutPaperSizes = this.parseLayoutPaperSizes(sections['OBJECTS'] || [], blockRecordHandles);
     let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes);

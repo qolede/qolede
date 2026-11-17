@@ -47,7 +47,7 @@ const base = (style = 1, color = 1) => [...dw(0), style, ...w(color), ...w(2), .
 const line = (x1: number, y1: number, x2: number, y2: number, style = 1, color = 1) => [...base(style, color), ...d(x1), ...d(y1), ...d(x2), ...d(y2)];
 const str = (s: string) => [s.length, ...Array.from(Buffer.from(s))];
 const moji = (pos = 1) => [...base(pos), ...d(0), ...d(0), ...d(1), ...d(0), ...dw(0), ...d(3), ...d(3), ...d(0), ...d(0), ...str('MS'), ...str('100')];
-const ten = (marker = false) => [...base(marker ? 100 : 1), ...d(5), ...d(5), ...dw(0), ...(marker ? [...dw(1), ...d(0), ...d(1)] : [])];
+const ten = (marker = false, kariten = 0) => [...base(marker ? 100 : 1), ...d(5), ...d(5), ...dw(kariten), ...(marker ? [...dw(1), ...d(0), ...d(1)] : [])];
 const rd = (parts: number[][]) => new JwwBinaryReader(new Uint8Array(parts.flat()).buffer);
 
 describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
@@ -72,7 +72,9 @@ describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
   });
   test('線種の BYTE が 100 の点は印つき。文字の BYTE (基点の位置) は線種にしない', () => {
     expect(JwwReader.parseCDataTen(rd([ten(true)]), 700)).toBeInstanceOf(CadPoint);
-    expect(JwwReader.parseCDataTen(rd([ten(false)]), 700)).toBeNull();
+    // 【変更 0.872】仮点でない点 (実点) は描く。描かないのは仮点だけ (0.848 のレビュー C10)
+    expect(JwwReader.parseCDataTen(rd([ten(false)]), 700)).toBeInstanceOf(CadPoint);
+    expect(JwwReader.parseCDataTen(rd([ten(false, 1)]), 700)).toBeNull();
     const t = JwwReader.parseCDataMoji(rd([moji(5)]), 700);
     expect(t).toBeInstanceOf(CadText);
     expect(t.properties().lineTypeName).toBe('');
