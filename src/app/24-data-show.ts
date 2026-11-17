@@ -209,12 +209,17 @@ export const DataShow = {
     const p = St.cur;
     if (!p) return null;
     let n = 0, depth = 0, cut = false;
-    const st: [Ent, number][] = p.top.map(e => [e, 1]);
+    // 【修正 0.875】子は番号で 1 つずつ読み、上限に届いたら次の子を読む前に止める。0.874 までは枝の子を全部積んでから上限を見たので、
+    // 1,000 件を超える配列の「読まれた番号の子だけを作る」(0.785) が効かず、属性の欄を出すだけで全部の子を作った (0.848 のレビュー B5)
+    const st: { ks: Ent[]; i: number; d: number }[] = [{ ks: p.top, i: 0, d: 1 }];
     while (st.length) {
-      const [e, d] = st.pop() as [Ent, number];
-      if (++n > St.WALK_MAX) { cut = true; break; }
-      if (d > depth) depth = d;
-      if (DataParse.isBranch(e)) for (const c of DataParse.kids(e)) st.push([c, d + 1]);
+      const f = st[st.length - 1];
+      if (f.i >= f.ks.length) { st.pop(); continue; }
+      if (n >= St.WALK_MAX) { n++; cut = true; break; }
+      const e = f.ks[f.i++];
+      n++;
+      if (f.d > depth) depth = f.d;
+      if (DataParse.isBranch(e)) st.push({ ks: DataParse.kids(e), i: 0, d: f.d + 1 });
     }
     return { fmt: p.landxml ? 'LandXML (3 次元設計データの XML)' : FMT_NAME[p.fmt], nodes: n, depth, cut };   // 【変更 0.479】LandXML
   }

@@ -29,10 +29,20 @@ export const SxfSaf = {
     const kids = (e: Element) => Array.from(e.children);
     const sets: SafSet[] = kids(root).filter(e => local(e) === 'AttributeSet').map(e => ({
       id: (e.textContent || '').trim(), name: e.getAttribute('name') || '', version: e.getAttribute('version') || '', designedBy: e.getAttribute('designedBy') || '', figures: 0 }));
+    // 【修正 0.875】属性セットは、番号の表と「名前・版・設計者」の表で引く (同じ鍵は、今までどおり先に出たもの)。0.874 までは図形ごとに
+    // 先頭から探したので、セットと図形が数万ある SAF で件数の 2 乗の時間がかかり、図面を開くときに画面が止まった (0.848 のレビュー B4)
+    const keyOf = (name: string, version: string, designedBy: string) => JSON.stringify([name, version, designedBy]);
+    const byId = new Map<string, SafSet>(), byKey = new Map<string, SafSet>();
+    for (const st of sets) {
+      if (!byId.has(st.id)) byId.set(st.id, st);
+      const k = keyOf(st.name, st.version, st.designedBy);
+      if (!byKey.has(k)) byKey.set(k, st);
+    }
     const inlineSet = (e: Element) => {
       const name = e.getAttribute('name') || '', version = e.getAttribute('version') || '', designedBy = e.getAttribute('designedBy') || '';
-      let st = sets.find(x => x.name === name && x.version === version && x.designedBy === designedBy);
-      if (!st) { st = { id: '', name, version, designedBy, figures: 0 }; sets.push(st); }
+      const k = keyOf(name, version, designedBy);
+      let st = byKey.get(k);
+      if (!st) { st = { id: '', name, version, designedBy, figures: 0 }; sets.push(st); byKey.set(k, st); }
       return st;
     };
     const figs = kids(root).filter(e => local(e) === 'Figure');
@@ -40,7 +50,7 @@ export const SxfSaf = {
     for (const f of figs) {
       const seen = new Set<SafSet>();
       for (const c of kids(f)) {
-        const st = local(c) === 'AttrSetRef' ? sets.find(x => x.id === (c.getAttribute('id') || '')) : (local(c) === 'AttributeSet' ? inlineSet(c) : null);
+        const st = local(c) === 'AttrSetRef' ? byId.get(c.getAttribute('id') || '') : (local(c) === 'AttributeSet' ? inlineSet(c) : null);
         if (st) seen.add(st);
       }
       seen.forEach(st => { st.figures++; });

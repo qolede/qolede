@@ -9,7 +9,7 @@
 // 画面の部品を読まない (試験から直に呼ぶ)。
 // =================================================================================================
 import { readerContext, streamBytes } from '../common/reader-context';   // 【追加 0.571】
-import { IFC_ENTITIES, IFC_TYPE_COUNTS, IFC_YIELD_BYTES } from '../common/limits';
+import { IFC_DETAIL_ROWS, IFC_DETAIL_SECTIONS, IFC_ENTITIES, IFC_TYPE_COUNTS, IFC_YIELD_BYTES } from '../common/limits';
 import { p21DecodeStepString } from '../cad-engine/03-p21-text';
 
 export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];
@@ -250,7 +250,15 @@ export class IfcModel {
     const push = (map: Map<number, number[]>, list: unknown, v: unknown) => {
       const r = refOf(v);
       if (r === null || !Array.isArray(list)) return;
-      for (const x of list) { const k = refOf(x); if (k === null) continue; const a = map.get(k); if (a) a.push(r); else map.set(k, [r]); }
+      // 【修正 0.875】1 つの関係の中で同じ対象を何度書いても 1 回だけ付ける。0.874 までは書かれた回数だけ積み、対象を N 回・定義を M 回書いた
+      // 数 KB のファイルで、1 つの物に N×M 個の属性の節が付いた (0.848 のレビュー B1)
+      const done = new Set<number>();
+      for (const x of list) {
+        const k = refOf(x);
+        if (k === null || done.has(k)) continue;
+        done.add(k);
+        const a = map.get(k); if (a) a.push(r); else map.set(k, [r]);
+      }
     };
     for (const [id, e] of this.ents) {
       if (!e.type.startsWith('IFCREL')) continue;
@@ -263,7 +271,11 @@ export class IfcModel {
           // 【修正 0.769】IFC4 は定義を IfcPropertySetDefinitionSet (型付きの集まり) で持てる。中の定義を 1 つずつ付ける。0.766 までは参照 1 つの形だけを見て、
           // 集まりで付けたプロパティセットがすべて属性から落ちた (0.720 のレビューの IFC プロパティ集合関連付け)
           const d = a[5];
-          if (d && typeof d === 'object' && 'ty' in d) { const v = (d as { v: IfcVal }).v; for (const x of Array.isArray(v) ? v : [v]) push(this.props, a[4], x); }
+          // 【修正 0.875】集まりの中の同じ定義の繰り返しも 1 回だけ (0.848 のレビュー B1)
+          if (d && typeof d === 'object' && 'ty' in d) {
+            const v = (d as { v: IfcVal }).v, done = new Set<number>();
+            for (const x of Array.isArray(v) ? v : [v]) { const r = refOf(x); if (r === null || done.has(r)) continue; done.add(r); push(this.props, a[4], x); }
+          }
           else push(this.props, a[4], d);
           break;
         }
@@ -376,13 +388,29 @@ export class IfcModel {
     // 定義の種類 (PredefinedType): 列挙の値を 1 つだけ出す
     for (let i = a.length - 1; i > 3; i--) { const en = isEnum(a[i]); if (en) { base.push({ name: '区分 (列挙)', value: en }); break; } }
     const sections: IfcSection[] = [];
+    // 【修正 0.875】同じ定義は 1 回だけ出し、節の数と行の合計にも上限を置く (超えたら 1 行で知らせて止める)。0.874 までは別々の関係が同じ定義を
+    // 付けた回数だけ節を作り、節の数にも上限が無かった (0.848 のレビュー B1)。型からの分と物に付いた分は、今までどおり別に出す
+    const defs = new Set<number>(), ownDefs = new Set<number>();
+    let rowSum = 0, cut = false;
+    const addDef = (r: number, tail: string) => {
+      if (cut) return false;
+      if (sections.length >= IFC_DETAIL_SECTIONS || rowSum >= IFC_DETAIL_ROWS) {
+        cut = true;
+        sections.push({ title: '(省略)', rows: [{ name: '属性の集まりが多いので、ここから先は省きました', value: '' }] });
+        return false;
+      }
+      const n = sections.length;
+      this.addDefinition(r, sections, tail);
+      for (let i = n; i < sections.length; i++) rowSum += sections[i].rows.length;
+      return true;
+    };
     const t = this.typeOf.get(id);
     if (t !== undefined) {
       sections.push({ title: '型 (Type)', rows: [{ name: ifcTypeName(this.type(t)), value: this.name(t) || '#' + t }] });
       const hps = this.args(t)[5];
-      if (Array.isArray(hps)) for (const x of hps) { const r = refOf(x); if (r !== null) this.addDefinition(r, sections, '(型から)'); }
+      if (Array.isArray(hps)) for (const x of hps) { const r = refOf(x); if (r !== null && !defs.has(r)) { defs.add(r); if (!addDef(r, '(型から)')) break; } }
     }
-    for (const d of this.props.get(id) || []) this.addDefinition(d, sections, '');
+    for (const d of this.props.get(id) || []) { if (ownDefs.has(d)) continue; ownDefs.add(d); if (!addDef(d, '')) break; }
     const mat: IfcRow[] = [];
     for (const m of this.mats.get(id) ?? (t !== undefined ? this.mats.get(t) : undefined) ?? []) this.materialRows(m, mat, 0);
     if (mat.length) sections.push({ title: '材料', rows: mat });

@@ -43,6 +43,9 @@ export const LandXml = {
     material: '材料', Carriageway: '車道', CenterStrip: '中央帯', MarginalStrip: '側帯', Pavement: '舗装', SlopeFill: '盛土ののり面', SubBase: '路盤',
     SubGrade: '路床', ExistingGround: '現況地盤', FinishedGrade: '仕上げ面', Excavation: '掘削', TargetPnts: '標定点'
   },
+  // 【追加 0.875】Property の label に添える日本語。hint (0.859) と同じに、表は「自分の持ち物」だけを引く。0.874 までは木の行と検索が
+  // PROPS を素で引き、label が constructor・toString のとき、Object から継いだ関数の中身が行に出た (0.848 のレビュー B7)
+  prop(label: string) { return Object.prototype.hasOwnProperty.call(LandXml.PROPS, label) ? LandXml.PROPS[label] : ''; },
   // 要素の名前に添える日本語 (要素の名前と、name・desc の値の分)
   hint(el: Element) {
     // 【修正 0.859】表は「自分の持ち物」だけを引く。0.858 までは要素名や name が constructor・toString のとき、Object から継いだ関数が返り、

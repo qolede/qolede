@@ -37,7 +37,7 @@ export const DataRows = {
           const lx = cur && cur.landxml ? LandXml.hint(el) : '';
           if (lx) out.push(S('dt-note', ' ' + lx));
           if (lx && el.localName === 'Property' && el.hasAttribute('label')) {
-            const lb = el.getAttribute('label') || '', jp = LandXml.PROPS[lb];
+            const lb = el.getAttribute('label') || '', jp = LandXml.prop(lb);   // 【修正 0.875】自分の持ち物だけを引く (0.848 のレビュー B7)
             out.push(S('dt-punc', ' '), S('dt-attr', lb), S('dt-note', jp ? ' ' + jp : ''), S('dt-punc', ' = '), S('dt-str', el.getAttribute('value') || ''));
             break;
           }
