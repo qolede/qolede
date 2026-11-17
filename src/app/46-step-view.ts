@@ -286,16 +286,19 @@ export const StepView = {
   reveal(id: number) {
     const path: number[] = [];
     for (let p = StepView.nodes[id].parent; p >= 0; p = StepView.nodes[p].parent) path.unshift(p);
-    for (const p of path) StepView.setOpen(p, true);
-    let row = StepView.rows.get(id);
-    if (!row && path.length) {
-      const box = StepView.rows.get(path[path.length - 1])?.querySelector(':scope > .ifc-k');
-      for (let more = box && box.querySelector(':scope > .ifc-more') as HTMLElement | null; more && !row; more = box && box.querySelector(':scope > .ifc-more') as HTMLElement | null) {
-        more.click();
-        row = StepView.rows.get(id);
-      }
+    // 【修正 0.875】IFC の木 (0.826) と同じに、上から 1 段ずつ、親を開き、その段の行がまだ無ければ「続きを出す」を押して出してから下る。
+    // 0.874 までは、いちばん下の親の続きしか出さず、最上段は続きを出さなかったので、選んだ部品やその先祖が続きの後ろ (同じ親の子が
+    // IFC_TREE_PAGE を超えた後ろ) にあると、行が出ず選んだ印も付かなかった (0.848 のレビュー B3)
+    const chain = [...path, id];
+    for (let k = 0; k < chain.length; k++) {
+      if (k > 0) StepView.setOpen(chain[k - 1], true);
+      if (StepView.rows.has(chain[k])) continue;
+      const box = k === 0 ? StepView.tree : StepView.rows.get(chain[k - 1])?.querySelector(':scope > .ifc-k') as HTMLElement | null | undefined;
+      if (!box) break;
+      for (let more = box.querySelector(':scope > .ifc-more') as HTMLElement | null; more && !StepView.rows.has(chain[k]); more = box.querySelector(':scope > .ifc-more') as HTMLElement | null) more.click();
+      if (!StepView.rows.has(chain[k])) break;
     }
-    return row || null;
+    return StepView.rows.get(id) || null;
   },
   select(id: number | null) {
     const side = StepView.side;

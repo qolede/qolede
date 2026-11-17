@@ -6,7 +6,7 @@
       // =================================================================================================
       // ==== データ (tools/format-catalog.mjs が作る。ここは直接直さない) ====
       const QD_FORMATS = [{"id":"doc","name":"文書","note":"PDF のみ。sandbox の無い iframe で開く。","rows":[{"ext":["pdf"],"name":"PDF（Portable Document Format）","desc":"Adobe が開発したページ記述文書形式。フォントや画像を埋め込み、どの環境でも同じ見た目で表示・印刷できるため、電子納品の成果文書の中心形式。","spec":"ISO 32000-1/-2。長期保存用は PDF/A（ISO 19005）","url":"https://ja.wikipedia.org/wiki/Portable_Document_Format"}]},
- {"id":"image","name":"画像","note":"画像として表示。TIFF と JPEG 2000 は自前/PDFium 経由の描画、HEIC・JXL はブラウザ依存（Chrome では表示不可）など形式差がある。","rows":[{"ext":["tif","tiff"],"name":"TIFF（Tagged Image File Format）","desc":"タグで画像の性質を記述する汎用ラスター形式。無圧縮から可逆・非可逆圧縮まで対応し、スキャン図面や写真の保存に広く使われる。","spec":"Adobe TIFF 6.0 仕様（派生の TIFF/IT は ISO 12639）","url":"https://ja.wikipedia.org/wiki/Tagged_Image_File_Format"},
+ {"id":"image","name":"画像","note":"画像として表示。TIFF と JPEG 2000 は自前/PDFium 経由の描画、JPEG XL・JPEG XR は同梱の部品で復号、HEIC はブラウザ依存（Chrome では表示不可）など形式差がある。","rows":[{"ext":["tif","tiff"],"name":"TIFF（Tagged Image File Format）","desc":"タグで画像の性質を記述する汎用ラスター形式。無圧縮から可逆・非可逆圧縮まで対応し、スキャン図面や写真の保存に広く使われる。","spec":"Adobe TIFF 6.0 仕様（派生の TIFF/IT は ISO 12639）","url":"https://ja.wikipedia.org/wiki/Tagged_Image_File_Format"},
   {"ext":["jpg","jpeg","jpe","jfif","jif","pjpeg","pjp"],"name":"JPEG","desc":"写真向けの非可逆圧縮画像形式。ファイルとしての事実上の標準形は JFIF で、デジタルカメラ写真の標準形式として普及している。","spec":"ISO/IEC 10918-1、ITU-T T.81、JIS X 4301。ファイル形式は JFIF が事実上標準","url":"https://ja.wikipedia.org/wiki/JPEG"},
   {"ext":["webp"],"name":"WebP","desc":"Google が開発した画像形式。非可逆・可逆圧縮と透過・アニメーションに対応し、JPEG/PNG より小さいファイルサイズを狙う。","spec":"Google の公開仕様","url":"http://ja.wikipedia.org/wiki/WebP"},
   {"ext":["gif"],"name":"GIF（Graphics Interchange Format）","desc":"256色までのパレット画像形式。簡易アニメーション（アニメーションGIF）に対応し、Web で長く使われてきた。","spec":"CompuServe GIF89a 仕様","url":"http://ja.wikipedia.org/wiki/Graphics_Interchange_Format"},
@@ -18,7 +18,8 @@
   {"ext":["jxl"],"name":"JPEG XL","desc":"JPEG の後継を狙う次世代画像形式。可逆・非可逆圧縮、HDR、広色域に対応し、既存 JPEG からの可逆移行も可能。","spec":"ISO/IEC 18181","url":"https://ja.wikipedia.org/wiki/JPEG_XL"},
   {"ext":["heic","heif","heifs","heics","avci","avcs","hif"],"name":"HEIF（High Efficiency Image File Format）","desc":"画像を HEVC 等で符号化して格納するコンテナ形式。iPhone 写真の標準形式。heic は HEVC 符号化、avci・avcs は AVC 符号化、hif はキヤノン等の 10bit HEIF の拡張子。","spec":"ISO/IEC 23008-12。符号化は HEVC（ISO/IEC 23008-2 = ITU-T H.265）、AVC（ISO/IEC 14496-10 = ITU-T H.264）など","url":"https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format"},
   {"ext":["avif"],"name":"AVIF（AV1 Image File Format）","desc":"動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。","spec":"AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース）","url":"https://ja.wikipedia.org/wiki/AVIF"},
-  {"ext":["jp2","j2k","j2c","jpx","jpf","jpc"],"name":"JPEG 2000","desc":"ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。","spec":"ISO/IEC 15444-1 = ITU-T T.800","url":"https://en.wikipedia.org/wiki/JPEG_2000"}]},
+  {"ext":["jp2","j2k","j2c","jpx","jpf","jpc"],"name":"JPEG 2000","desc":"ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。","spec":"ISO/IEC 15444-1 = ITU-T T.800","url":"https://en.wikipedia.org/wiki/JPEG_2000"},
+  {"ext":["jxr","hdp","wdp"],"name":"JPEG XR","desc":"Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。","spec":"ISO/IEC 29199-2 = ITU-T T.832","url":"https://ja.wikipedia.org/wiki/JPEG_XR"}]},
  {"id":"cad","name":"CAD図面","note":"CAD 図面として描画。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。","rows":[{"ext":["p21"],"name":"SXF P21形式（STEP物理ファイル）","desc":"国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。","spec":"ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく","url":"https://en.wikipedia.org/wiki/STEP-file"},
   {"ext":["sfc","sxf"],"name":"SXF SFC形式","desc":"SXF の国内向け簡易形で、独自のバイナリ物理形式。P21 より小さいが ISO 準拠ではない。","spec":"国土交通省 CAD データ交換仕様 SXF Ver.3.1（独自バイナリ物理形式）","url":"http://ja.wikipedia.org/wiki/SXF"},
   {"ext":["sfz"],"name":"SXF SFZ形式","desc":"SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。","spec":"国土交通省 CAD データ交換仕様 SXF Ver.3.1","url":"http://ja.wikipedia.org/wiki/SXF"},
@@ -30,7 +31,7 @@
   {"ext":["dwf"],"name":"DWF（Design Web Format）","desc":"Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。","spec":"Autodesk の Design Web Format（DWF Toolkit で仕様公開）","url":"https://en.wikipedia.org/wiki/Design_Web_Format"},
   {"ext":["dwfx"],"name":"DWFx","desc":"DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。","spec":"Autodesk の Design Web Format（XPS ベース）","url":"https://en.wikipedia.org/wiki/Design_Web_Format"},
   {"ext":["w2d"],"name":"W2D","desc":"DWF に含まれる 2D ベクター画像ストリームの形式。単独ファイルとして現れることもある。","spec":"Autodesk の Design Web Format の一部","url":"https://en.wikipedia.org/wiki/Design_Web_Format"}]},
- {"id":"office","name":"オフィス文書","note":"閲覧のみ。中身は拡張子でなく先頭バイトで見分ける。odp は未対応。","rows":[{"ext":["xlsx","xlsm","xltx","xltm"],"name":"Excel ブック（OOXML）","desc":"Microsoft Excel の現行表計算形式。XML を ZIP にまとめた構造。xlsm はマクロ有効ブック、xltx/xltm はテンプレート。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML"},
+ {"id":"office","name":"オフィス文書","note":"閲覧のみ。中身は拡張子でなく先頭バイトで見分ける。","rows":[{"ext":["xlsx","xlsm","xltx","xltm"],"name":"Excel ブック（OOXML）","desc":"Microsoft Excel の現行表計算形式。XML を ZIP にまとめた構造。xlsm はマクロ有効ブック、xltx/xltm はテンプレート。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML"},
   {"ext":["docx","docm","dotx","dotm"],"name":"Word 文書（OOXML）","desc":"Microsoft Word の現行文書形式。XML を ZIP にまとめた構造。docm はマクロ有効文書、dotx/dotm はテンプレート。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML"},
   {"ext":["pptx","pptm","potx","potm","ppsx","ppsm"],"name":"PowerPoint プレゼンテーション（OOXML）","desc":"Microsoft PowerPoint の現行形式。XML を ZIP にまとめた構造。potx/potm はテンプレート、ppsx/ppsm はスライドショー形式。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML"},
   {"ext":["xls","xlt"],"name":"Excel 97-2003 ブック（旧バイナリ）","desc":"Office 2003 以前の Excel のバイナリ形式。xlt はテンプレート。","spec":"Microsoft Open Specification [MS-XLS]","url":"https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-offfflp/6ae2fd93-51fc-4e75-a54a-1b175c627b51"},
@@ -39,7 +40,13 @@
   {"ext":["jtd","jtt","jttc","jtdc"],"name":"一太郎文書","desc":"ジャストシステムのワープロ「一太郎」の文書形式。jtt はテンプレート、jtdc/jttc は圧縮形式。","spec":"仕様非公開（ジャストシステム）","url":"https://ezpzfile.com/ja/column/what-is-jtd-file"},
   {"ext":["rtf"],"name":"RTF（Rich Text Format）","desc":"Microsoft が策定した書式付きテキスト形式。ワープロ間で書式を保って文書を交換するために使われる。","spec":"Microsoft が公開する RTF 1.9.1 仕様","url":"https://ja.wikipedia.org/wiki/Rich_Text_Format"},
   {"ext":["ods","ots","fods"],"name":"OpenDocument スプレッドシート","desc":"LibreOffice Calc 等の表計算形式。XML を ZIP にまとめた構造で、fods は ZIP でない単一 XML（フラット形式）。ots はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
-  {"ext":["odt","ott","fodt"],"name":"OpenDocument テキスト","desc":"LibreOffice Writer 等のワープロ形式。XML を ZIP にまとめた構造で、fodt は ZIP でない単一 XML（フラット形式）。ott はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"}]},
+  {"ext":["odt","ott","fodt"],"name":"OpenDocument テキスト","desc":"LibreOffice Writer 等のワープロ形式。XML を ZIP にまとめた構造で、fodt は ZIP でない単一 XML（フラット形式）。ott はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
+  {"ext":["odp","otp","fodp"],"name":"OpenDocument プレゼンテーション","desc":"LibreOffice Impress 等のプレゼンテーション形式。XML を ZIP にまとめた構造で、fodp は ZIP でない単一 XML（フラット形式）。otp はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
+  {"ext":["odg","otg","fodg"],"name":"OpenDocument 図形描画","desc":"LibreOffice Draw 等の図形描画形式。XML を ZIP にまとめた構造で、fodg は ZIP でない単一 XML（フラット形式）。otg はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
+  {"ext":["odi","oti","fodi"],"name":"OpenDocument 画像","desc":"OpenDocument の画像文書形式。1 枚の画像を枠に入れて持つ。fodi は ZIP でない単一 XML（フラット形式）、oti はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
+  {"ext":["odc","otc","fodc"],"name":"OpenDocument グラフ","desc":"LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
+  {"ext":["odf","fodf"],"name":"OpenDocument 数式","desc":"LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"},
+  {"ext":["odm","otm"],"name":"OpenDocument マスター文書","desc":"複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"http://ja.wikipedia.org/wiki/OpenDocument"}]},
  {"id":"points","name":"3D点群・3D形状","note":"3D 点群として表示。xyz・pts は点の並びのテキストで、csv・txt も表示側の「点群」で見られる。","rows":[{"ext":["las"],"name":"LAS","desc":"LiDAR（レーザ測量）の点群交換用バイナリ形式。座標のほか反射強度・分類・色などを持てる点群の業界標準。","spec":"ASPRS LAS 1.4 仕様","url":"https://en.wikipedia.org/wiki/LAS_file_format"},
   {"ext":["laz"],"name":"LAZ","desc":"LAS を LASzip で可逆圧縮した形式。中身は LAS と等価で、ファイルサイズが大幅に小さい。","spec":"LASzip による可逆圧縮（LAS 1.4 ベース）","url":"https://en.wikipedia.org/wiki/LAS_file_format"},
   {"ext":["ply"],"name":"PLY（Polygon File Format）","desc":"スタンフォード大学発祥の 3D 形状形式。頂点・面に色や法線などの属性を持て、ASCII とバイナリの両形式がある。点群の格納にも使われる。","spec":"スタンフォード大学の公開形式（Polygon File Format）","url":"https://ja.wikipedia.org/wiki/PLY_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E5%BD%A2%E5%BC%8F)"},
@@ -59,6 +66,13 @@
   {"ext":["wmv","asf"],"name":"ASF / WMV","desc":"Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。","spec":"Microsoft Advanced Systems Format 仕様","url":"http://ja.wikipedia.org/wiki/Advanced_Systems_Format"},
   {"ext":["mpg","mpeg"],"name":"MPEG-2 プログラムストリーム","desc":"DVD やデジタル放送で使われた MPEG-2 のファイル形。映像符号化は H.262。","spec":"MPEG-2（ISO/IEC 13818、映像は ITU-T H.262）","url":"http://ja.wikipedia.org/wiki/MPEG-2"},
   {"ext":["mts","m2ts"],"name":"MPEG-2 TS（AVCHD / BDAV）","desc":"ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。","spec":"MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの","url":"https://www.file-extension.info/ja/format/m2ts"}]},
+ {"id":"audio","name":"音声","note":"再生可否は中身の符号化で決まるため、拡張子で断らずに再生を試す。","rows":[{"ext":["wav","wave"],"name":"WAVE（WAV）","desc":"Microsoft と IBM が策定した RIFF ベースの音声形式。ふつうは無圧縮のリニア PCM を格納する。","spec":"Microsoft / IBM の RIFF WAVE 仕様","url":"https://ja.wikipedia.org/wiki/WAV"},
+  {"ext":["mp3"],"name":"MP3（MPEG-1 Audio Layer III）","desc":"非可逆圧縮の音声形式の代表格。音楽や録音の配布に広く使われる。","spec":"ISO/IEC 11172-3、ISO/IEC 13818-3","url":"https://ja.wikipedia.org/wiki/MP3"},
+  {"ext":["m4a","aac"],"name":"AAC（Advanced Audio Coding）","desc":"MP3 の後継の非可逆圧縮の音声符号化。m4a は AAC などの音声を MP4 コンテナに入れたもの、aac は裸のストリーム（ADTS）。","spec":"ISO/IEC 13818-7、ISO/IEC 14496-3","url":"https://ja.wikipedia.org/wiki/AAC"},
+  {"ext":["flac"],"name":"FLAC（Free Lossless Audio Codec）","desc":"可逆圧縮の音声形式。元の音を損なわずに小さくできる。","spec":"RFC 9639（Xiph.Org）","url":"https://ja.wikipedia.org/wiki/FLAC"},
+  {"ext":["ogg","oga"],"name":"Ogg 音声（Vorbis など）","desc":"Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。","spec":"Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化","url":"https://ja.wikipedia.org/wiki/Ogg"},
+  {"ext":["opus"],"name":"Opus","desc":"低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。","spec":"RFC 6716（IETF）","url":"https://en.wikipedia.org/wiki/Opus_(audio_format)"},
+  {"ext":["weba"],"name":"WebM 音声","desc":"WebM コンテナに Vorbis / Opus の音声だけを格納したもの。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"http://ja.wikipedia.org/wiki/WebM"}]},
  {"id":"text","name":"テキスト・データ","note":"文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。登録外の拡張子でも中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（中身 XML）。ifc は専用ビューで表示。","rows":[{"ext":["txt","text","log"],"name":"プレーンテキスト","desc":"装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。","spec":"形式としての規格なし（文字コードは UTF-8、Shift_JIS 等）","url":"https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},
   {"ext":["csv"],"name":"CSV（Comma-Separated Values）","desc":"表データをカンマ区切り・1行1レコードで表すテキスト形式。表計算ソフトやデータベースとの受け渡しに広く使われる。","spec":"RFC 4180","url":"https://ja.wikipedia.org/wiki/Comma-Separated_Values"},
   {"ext":["tsv","tab"],"name":"TSV（Tab-Separated Values）","desc":"CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。","spec":"CSV（RFC 4180）のタブ区切り版（慣行形式）","url":"https://ja.wikipedia.org/wiki/Comma-Separated_Values"},
@@ -78,7 +92,10 @@
   {"ext":["gml"],"name":"GML（Geography Markup Language）","desc":"地理情報を表す XML 文法の国際標準。基盤地図情報など公的地理データでも使われる。","spec":"ISO 19136、OGC Geography Markup Language","url":"https://ja.wikipedia.org/wiki/Geography_Markup_Language"},
   {"ext":["kmz"],"name":"KMZ","desc":"KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。","spec":"KML（OGC KML 2.2）の ZIP 形","url":"https://en.wikipedia.org/wiki/KML"},
   {"ext":["saf"],"name":"SAF（SXF 属性ファイル）","desc":"SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。","spec":"国土交通省 SXF 仕様（属性付加機構）","url":"https://stannats.net/?p=21802"},
-  {"ext":["ifc"],"name":"IFC（Industry Foundation Classes）","desc":"BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。","spec":"ISO 16739-1（buildingSMART）","url":"http://ja.wikipedia.org/wiki/Industry_Foundation_Classes"}]}];
+  {"ext":["ifc"],"name":"IFC（Industry Foundation Classes）","desc":"BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。","spec":"ISO 16739-1（buildingSMART）","url":"http://ja.wikipedia.org/wiki/Industry_Foundation_Classes"},
+  {"ext":["stp","step"],"name":"STEP（3D の製品モデル）","desc":"製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。","spec":"ISO 10303（ファイルの書き方は ISO 10303-21）","url":"https://en.wikipedia.org/wiki/ISO_10303-21"},
+  {"ext":["igs","iges"],"name":"IGES（Initial Graphics Exchange Specification）","desc":"CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。","spec":"ANSI の IGES 5.3（US PRO/IPO-100）","url":"https://ja.wikipedia.org/wiki/IGES"},
+  {"ext":["brep","brp"],"name":"BREP（Open CASCADE の形状形式）","desc":"Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。FreeCAD などが使う。Qolédé では 3D で表示する。","spec":"Open CASCADE Technology の BRep Format","url":"https://dev.opencascade.org/doc/overview/html/specification__brep_format.html"}]}];
       const QD_FORMAT_STD = [];
       // ==== データここまで ====
       (function () {
@@ -89,7 +106,7 @@
           mgmt: (g, ext) => g === 'text' && ext.some(e => MGMT.includes(e)),
           doc: (g) => g === 'doc' || g === 'office',
           cad: (g) => g === 'cad' || g === 'points',
-          photo: (g) => g === 'image' || g === 'video',
+          photo: (g) => g === 'image' || g === 'video' || g === 'audio',   // 【変更 0.875】音声の群も (0.848 のレビュー B8)
           text: (g, ext) => g === 'text' && !ext.some(e => MGMT.includes(e))
         };
         /** @param {string} tag @param {string} [cls] @param {string} [text] */

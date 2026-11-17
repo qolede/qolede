@@ -1053,6 +1053,8 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const xml = new TextDecoder('utf-8').decode(await e57Read(file, e57Logical(xmlOff), xmlLen));
   const scans = e57Scans(xml);
   let total = 0;
+  // 【追加 0.875】点の数 (recordCount) は 0 以上の整数だけ。0.874 までは検めず、1e400 (無限大) などもそのまま回す数にした (0.848 のレビュー B6)
+  for (const s of scans) if (!Number.isSafeInteger(s.count) || s.count < 0) throw new FormatError('E57 の点の数 (recordCount) が正しくありません');
   for (const s of scans) total += s.count;
   if (!total) throw new FormatError('点がありません');
   const has = (n: string) => scans.some(s => s.fields.some(f => f.name === n));
@@ -1133,13 +1135,26 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
           // 【変更 0.782】全部の項目が同じ値 (中身が無い) のときは、宣言の点の数を一度に並べず、6 万 5 千点ずつ並べて読む。0.760 までは
           // 宣言の点の数 (recordCount) の配列を一度に作り、表示の点の上限より大きな作業メモリーを使った (0.720 のレビューの E57 の定数の項目)
           if (ready === Infinity) {
+            // 【修正 0.875】間引きで捨てる点は並べずに番号だけ進め、取る点だけを並べる (どの点も同じ値なので結果は同じ)。進み具合も知らせる。
+            // 0.874 までは宣言の点の数だけ 1 点ずつ回したので、1 KB のファイルでも recordCount が 1 兆なら何時間も終わらず、進み具合も出なかった
+            // (0.848 のレビュー B6)
+            const lot = 65536;   // 一度に並べる点の数・画面に手を離す間隔
+            let since = 0;
             while (emitted < sc.count) {
-              const step = Math.min(65536, sc.count - emitted);
+              const skip = k === 1 ? 0 : Math.min(sc.count - emitted, (k - idx % k) % k);
+              idx += skip; emitted += skip;
+              if (emitted >= sc.count) break;
+              const step = k === 1 ? Math.min(lot, sc.count - emitted) : 1;
               for (const s of streams) { s.vals.length = 0; for (let z = 0; z < step; z++) s.vals.push(0); }
               emit(step);
+              since += step;
+              if (since < lot) continue;
+              since = 0;
               if (!o.alive()) return null;
+              o.progress(Math.min(1, idx / total), idx.toLocaleString() + ' / ' + total.toLocaleString() + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
               await o.yield();
             }
+            if (!o.alive()) return null;
             ready = 0;
           }
           for (const s of streams) if (s.f.kind === 'int' && s.f.bits === 0) while (s.vals.length < ready) s.vals.push(0);   // 全部同じ値の項目は中身が無い

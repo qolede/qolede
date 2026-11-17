@@ -309,8 +309,12 @@ export const GeoMap = {
       // 0.766 までは経緯度とみなし、EPSG:3857 (m) の (139, 35) を経度 139°・緯度 35° に置いた (0.701 のレビューの GML 未対応投影座標)
       if (srs && !GEO_SRS.test(srs.normalize('NFKC'))) { unknownSrs.add(srs); return []; }
       // 緯度・経度の順か: 座標系の名前 (CRS84 は経度・緯度)、無ければ日本の範囲で見分ける
+      // 【修正 0.875】名前が緯度・経度の順を示していても、先頭の点が明らかに経度・緯度 (1 つ目が 90 を超え 2 つ目が 90 以下、または 1 つ目が日本の経度・
+      // 2 つ目が日本の緯度) なら経度が先とする。GML 2 (WFS 1.0・GDAL の GML2 出力) の srsName="EPSG:4326" などは経度,緯度で書く慣わしで、
+      // 0.874 までは緯度と経度を取り違え、日本の座標がすべて範囲の外になって 1 つも描けなかった (0.848 のレビュー B2)。緯度が先の正しいデータは変わらない
+      const lonFirstClear = out.length > 0 && ((Math.abs(out[0][0]) > 90 && Math.abs(out[0][1]) <= 90) || (out[0][0] >= 122 && out[0][0] <= 154 && out[0][1] >= 20 && out[0][1] <= 46));
       const latFirst = /CRS84/i.test(srs) ? false
-        : /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs) ? true
+        : /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs) ? !lonFirstClear
           : out.length ? (Math.abs(out[0][0]) <= 90 && Math.abs(out[0][1]) > 90) || (out[0][0] >= 20 && out[0][0] <= 46 && out[0][1] >= 122 && out[0][1] <= 154) : false;
       return out.map(a => (latFirst ? [a[1], a[0]] : [a[0], a[1]]) as Pos);
     };

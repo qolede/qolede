@@ -13,7 +13,7 @@ export const DataSearch = {
     if (v instanceof Node) {
       if (v.nodeType === 1) {
         let s = v.nodeName;
-        if (cur && cur.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + (LandXml.PROPS[(v as Element).getAttribute('label') || ''] || '');   // 【追加 0.479】日本語の名前でも探せる
+        if (cur && cur.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + LandXml.prop((v as Element).getAttribute('label') || '');   // 【追加 0.479】日本語の名前でも探せる
         for (const a of Array.from((v as Element).attributes)) s += ' ' + a.name + '=' + a.value;
         const t = Xml.leafText(v);
         return t ? s + ' ' + t : s;
@@ -46,18 +46,20 @@ export const DataSearch = {
     const low = q.toLowerCase();
     let seen = 0;
     // 深さ優先で辿る。【追加 0.407】行の並びは当たったときだけ親から作る (0.406 までは 1 段ごとに並びを写していた)
-    const st: Ent[] = p.top.slice().reverse();
+    // 【修正 0.875】子は番号で 1 つずつ読み、上限に届いたら次の子を読む前に止める (辿る順は今までと同じ)。0.874 までは枝の子を全部積んだので、
+    // 1,000 件を超える配列の子を全部作った (0.848 のレビュー B5)
+    const st: { ks: Ent[]; i: number }[] = [{ ks: p.top, i: 0 }];
     while (st.length) {
-      const e = st.pop() as Ent;
-      if (++seen > St.WALK_MAX) { St.hitCut = true; break; }
+      const f = st[st.length - 1];
+      if (f.i >= f.ks.length) { st.pop(); continue; }
+      if (seen >= St.WALK_MAX) { St.hitCut = true; break; }
+      const e = f.ks[f.i++];
+      seen++;
       if (DataSearch.targetText(e, p).toLowerCase().indexOf(low) >= 0) {
         St.hits.push(DataParse.chainOf(e));
         if (St.hits.length >= St.HIT_MAX) { St.hitCut = true; break; }
       }
-      if (DataParse.isBranch(e)) {
-        const ks = DataParse.kids(e);
-        for (let i = ks.length - 1; i >= 0; i--) st.push(ks[i]);
-      }
+      if (DataParse.isBranch(e)) st.push({ ks: DataParse.kids(e), i: 0 });
     }
     if (!St.hits.length) {
       // 【追加 0.407】途中で打ち切ったときは、無いとは言わない
@@ -81,12 +83,18 @@ export const DataSearch = {
     }
     St.note((St.hitAt + 1).toLocaleString() + ' / ' + n.toLocaleString() + (St.hitCut ? ' 以上' : '') + ' 件');
   },
+  // 【追加 0.875】子の並びの中の位置。配列の子は自分の番号を持つので、それで引く。indexOf は頭から 1 つずつ読むので、
+  // 1,000 件を超える配列では、当たりより前の子を全部作っていた (0.848 のレビュー B5)
+  at(ks: Ent[], c: Ent) {
+    if (c.idx && c.k !== null) { const i = +c.k; if (i < ks.length && ks[i] === c) return i; }
+    return ks.indexOf(c);
+  },
   // 上から順に枝を開き、行を作る
   reveal(chain: Ent[]) {
     // 【追加 0.407】上の段の行がまだ無ければ (CHUNK 件より後ろ)、根から出す
     const root = St.root, top = chain[0];
     if (top && !top.el && root && St.body) {
-      const at = root.kc ? root.kc.indexOf(top) : -1;
+      const at = root.kc ? DataSearch.at(root.kc, top) : -1;
       if (at >= 0) DataRows.fill(root, St.body, Math.ceil((at + 1) / St.CHUNK) * St.CHUNK);
     }
     for (let i = 0; i < chain.length - 1; i++) {
@@ -94,7 +102,7 @@ export const DataSearch = {
       DataOpen.setOpen(e, true);
       if (!next.el) {
         const box = DataRows.kidsBox(e);
-        const at = DataParse.kids(e).indexOf(next);
+        const at = DataSearch.at(DataParse.kids(e), next);
         if (box && at >= 0) DataRows.fill(e, box, Math.ceil((at + 1) / St.CHUNK) * St.CHUNK);
       }
     }

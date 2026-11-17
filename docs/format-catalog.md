@@ -12,7 +12,7 @@ Qolédé での扱い: PDF のみ。sandbox の無い iframe で開く。
 
 ## image（画像）
 
-Qolédé での扱い: 画像として表示。TIFF と JPEG 2000 は自前/PDFium 経由の描画、HEIC・JXL はブラウザ依存（Chrome では表示不可）など形式差がある。
+Qolédé での扱い: 画像として表示。TIFF と JPEG 2000 は自前/PDFium 経由の描画、JPEG XL・JPEG XR は同梱の部品で復号、HEIC はブラウザ依存（Chrome では表示不可）など形式差がある。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -29,6 +29,7 @@ Qolédé での扱い: 画像として表示。TIFF と JPEG 2000 は自前/PDFi
 | heic, heif, heifs, heics, avci, avcs, hif | HEIF（High Efficiency Image File Format） | 画像を HEVC 等で符号化して格納するコンテナ形式。iPhone 写真の標準形式。heic は HEVC 符号化、avci・avcs は AVC 符号化、hif はキヤノン等の 10bit HEIF の拡張子。 | ISO/IEC 23008-12。符号化は HEVC（ISO/IEC 23008-2 = ITU-T H.265）、AVC（ISO/IEC 14496-10 = ITU-T H.264）など | https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format |
 | avif | AVIF（AV1 Image File Format） | 動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。 | AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース） | https://ja.wikipedia.org/wiki/AVIF |
 | jp2, j2k, j2c, jpx, jpf, jpc | JPEG 2000 | ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。 | ISO/IEC 15444-1 = ITU-T T.800 | https://en.wikipedia.org/wiki/JPEG_2000 |
+| jxr, hdp, wdp | JPEG XR | Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。 | ISO/IEC 29199-2 = ITU-T T.832 | https://ja.wikipedia.org/wiki/JPEG_XR |
 
 ## cad（CAD図面）
 
@@ -50,7 +51,7 @@ Qolédé での扱い: CAD 図面として描画。sfz は SFC の ZIP 圧縮、
 
 ## office（オフィス文書）
 
-Qolédé での扱い: 閲覧のみ。中身は拡張子でなく先頭バイトで見分ける。odp は未対応。
+Qolédé での扱い: 閲覧のみ。中身は拡張子でなく先頭バイトで見分ける。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -64,6 +65,12 @@ Qolédé での扱い: 閲覧のみ。中身は拡張子でなく先頭バイト
 | rtf | RTF（Rich Text Format） | Microsoft が策定した書式付きテキスト形式。ワープロ間で書式を保って文書を交換するために使われる。 | Microsoft が公開する RTF 1.9.1 仕様 | https://ja.wikipedia.org/wiki/Rich_Text_Format |
 | ods, ots, fods | OpenDocument スプレッドシート | LibreOffice Calc 等の表計算形式。XML を ZIP にまとめた構造で、fods は ZIP でない単一 XML（フラット形式）。ots はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
 | odt, ott, fodt | OpenDocument テキスト | LibreOffice Writer 等のワープロ形式。XML を ZIP にまとめた構造で、fodt は ZIP でない単一 XML（フラット形式）。ott はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| odp, otp, fodp | OpenDocument プレゼンテーション | LibreOffice Impress 等のプレゼンテーション形式。XML を ZIP にまとめた構造で、fodp は ZIP でない単一 XML（フラット形式）。otp はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| odg, otg, fodg | OpenDocument 図形描画 | LibreOffice Draw 等の図形描画形式。XML を ZIP にまとめた構造で、fodg は ZIP でない単一 XML（フラット形式）。otg はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| odi, oti, fodi | OpenDocument 画像 | OpenDocument の画像文書形式。1 枚の画像を枠に入れて持つ。fodi は ZIP でない単一 XML（フラット形式）、oti はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| odc, otc, fodc | OpenDocument グラフ | LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| odf, fodf | OpenDocument 数式 | LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| odm, otm | OpenDocument マスター文書 | 複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
 
 ## points（3D点群・3D形状）
 
@@ -98,6 +105,20 @@ Qolédé での扱い: 再生可否は中身の符号化で決まるため、再
 | mpg, mpeg | MPEG-2 プログラムストリーム | DVD やデジタル放送で使われた MPEG-2 のファイル形。映像符号化は H.262。 | MPEG-2（ISO/IEC 13818、映像は ITU-T H.262） | http://ja.wikipedia.org/wiki/MPEG-2 |
 | mts, m2ts | MPEG-2 TS（AVCHD / BDAV） | ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。 | MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの | https://www.file-extension.info/ja/format/m2ts |
 
+## audio（音声）
+
+Qolédé での扱い: 再生可否は中身の符号化で決まるため、拡張子で断らずに再生を試す。
+
+| 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
+|---|---|---|---|---|
+| wav, wave | WAVE（WAV） | Microsoft と IBM が策定した RIFF ベースの音声形式。ふつうは無圧縮のリニア PCM を格納する。 | Microsoft / IBM の RIFF WAVE 仕様 | https://ja.wikipedia.org/wiki/WAV |
+| mp3 | MP3（MPEG-1 Audio Layer III） | 非可逆圧縮の音声形式の代表格。音楽や録音の配布に広く使われる。 | ISO/IEC 11172-3、ISO/IEC 13818-3 | https://ja.wikipedia.org/wiki/MP3 |
+| m4a, aac | AAC（Advanced Audio Coding） | MP3 の後継の非可逆圧縮の音声符号化。m4a は AAC などの音声を MP4 コンテナに入れたもの、aac は裸のストリーム（ADTS）。 | ISO/IEC 13818-7、ISO/IEC 14496-3 | https://ja.wikipedia.org/wiki/AAC |
+| flac | FLAC（Free Lossless Audio Codec） | 可逆圧縮の音声形式。元の音を損なわずに小さくできる。 | RFC 9639（Xiph.Org） | https://ja.wikipedia.org/wiki/FLAC |
+| ogg, oga | Ogg 音声（Vorbis など） | Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。 | Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化 | https://ja.wikipedia.org/wiki/Ogg |
+| opus | Opus | 低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。 | RFC 6716（IETF） | https://en.wikipedia.org/wiki/Opus_(audio_format) |
+| weba | WebM 音声 | WebM コンテナに Vorbis / Opus の音声だけを格納したもの。 | Google の WebM 仕様（Matroska のサブセット） | http://ja.wikipedia.org/wiki/WebM |
+
 ## text（テキスト・データ）
 
 Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。登録外の拡張子でも中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（中身 XML）。ifc は専用ビューで表示。
@@ -124,6 +145,9 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | kmz | KMZ | KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。 | KML（OGC KML 2.2）の ZIP 形 | https://en.wikipedia.org/wiki/KML |
 | saf | SAF（SXF 属性ファイル） | SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。 | 国土交通省 SXF 仕様（属性付加機構） | https://stannats.net/?p=21802 |
 | ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | http://ja.wikipedia.org/wiki/Industry_Foundation_Classes |
+| stp, step | STEP（3D の製品モデル） | 製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。 | ISO 10303（ファイルの書き方は ISO 10303-21） | https://en.wikipedia.org/wiki/ISO_10303-21 |
+| igs, iges | IGES（Initial Graphics Exchange Specification） | CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。 | ANSI の IGES 5.3（US PRO/IPO-100） | https://ja.wikipedia.org/wiki/IGES |
+| brep, brp | BREP（Open CASCADE の形状形式） | Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。FreeCAD などが使う。Qolédé では 3D で表示する。 | Open CASCADE Technology の BRep Format | https://dev.opencascade.org/doc/overview/html/specification__brep_format.html |
 
 
 ---
