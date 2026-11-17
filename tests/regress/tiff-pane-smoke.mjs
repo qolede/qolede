@@ -62,6 +62,16 @@ const settle = async () => {
   }
   return state();
 };
+// 【変更 0.766】下の状態表示の画素数は、絵が出た少し後に入る。1 回だけ読むと、まれに空のまま読んで NG になっていた
+// (0.688・0.766 の煙試験)。期待する文字が出るまで 10 秒まで待つ
+const statusWith = async (re) => {
+  for (let i = 0; i < 40; i++) {
+    const t = await page.evaluate(() => (document.getElementById('status-bar') || document.body).innerText);
+    if (re.test(t)) return t;
+    await page.waitForTimeout(250);
+  }
+  return page.evaluate(() => (document.getElementById('status-bar') || document.body).innerText);
+};
 const open = async (n) => { await page.evaluate(n => window.EDelivViewer.jumpToFileName(n), n); return settle(); };
 
 let s = await open('g4.tif');
@@ -69,7 +79,8 @@ row('G4 は窓で出る', s.pane ? '窓' : (s.img ? '<img>' : '出ない ' + s.n
 
 s = await open('g4-huge.tif');
 row('上限を超える G4 も窓で出る', s.pane ? '窓' : (s.img ? '<img>' : '出ない ' + s.note), s.pane && !s.busy);
-row('上限を超える G4 の画素数', (/画素数[^\n]*/.exec(s.status) || [''])[0], /20000\s*×\s*14000/.test(s.status));
+let st = await statusWith(/20000\s*×\s*14000/);
+row('上限を超える G4 の画素数', (/画素数[^\n]*/.exec(st) || [''])[0], /20000\s*×\s*14000/.test(st));
 
 s = await open('g4-pages3.tif');
 const before = s.sum;
@@ -101,7 +112,8 @@ row('小さいカラーは <img> のまま', s.img ? '<img>' : (s.pane ? '窓' :
 
 s = await open('rgb-big-flat.tif');   // 【追加 0.688】3000 万画素を超えるカラーは窓
 row('大きいカラーは窓で出る', s.pane ? '窓' : (s.img ? '<img>' : '出ない'), s.pane && !s.busy);
-row('大きいカラーの画素数', (/画素数[^\n]*/.exec(s.status) || [''])[0], /7000\s*×\s*4500/.test(s.status));
+st = await statusWith(/7000\s*×\s*4500/);
+row('大きいカラーの画素数', (/画素数[^\n]*/.exec(st) || [''])[0], /7000\s*×\s*4500/.test(st));
 
 // 一覧の縮小画像: 上限を超える G4 も、壊れた印ではなく絵が出る (PDFium で縮めて描く)
 await page.locator('#crumb-list').click();
