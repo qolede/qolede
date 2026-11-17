@@ -31,7 +31,14 @@ class BitReader {
     this.len = u8.length * 8;
   }
   peek(n: number) {
-    var v = 0, p = this.pos;
+    // 【変更 0.639】3 バイトをまとめて読む。1 ビットずつ回していて、G4 の大きな図面で遅かった。
+    // データの外は 0 として読む (1 ビットずつのときと同じ)
+    var p = this.pos;
+    if (n <= 17 && p >= 0) {
+      var b = p >> 3, d = this.d;
+      return ((((d[b] | 0) << 16) | ((d[b + 1] | 0) << 8) | (d[b + 2] | 0)) >>> (24 - (p & 7) - n)) & ((1 << n) - 1);
+    }
+    var v = 0;
     for (var i = 0; i < n; i++) {
       var bit = (p + i < this.len) ? ((this.d[(p + i) >> 3] >> (7 - ((p + i) & 7))) & 1) : 0;
       v = (v << 1) | bit;
@@ -144,10 +151,11 @@ function readRun(br: BitReader, table: CcittTable) {
   var total = 0;
   for (var guard = 0; guard < 64; guard++) {
     var found = -1, flen = 0;
+    var v14 = br.peek(14);   // 【変更 0.639】長さごとに読み直さず、14 ビットを 1 回読んで頭から切り出す
     for (var len = 2; len <= 14; len++) {
       var t = table[len];
       if (!t) continue;
-      var v = br.peek(len);
+      var v = v14 >>> (14 - len);
       if (t[v] !== undefined) { found = t[v]; flen = len; break; }
     }
     if (found < 0) return total > 0 ? total : -1;
@@ -329,45 +337,52 @@ function decodePackBits(u8: Uint8Array, expected: number) {
 }
 
 // ---- LZW (TIFF 版: MSB first, early change) --------------------------------------
+// 【変更 0.639】辞書の語を配列で持ち、符号ごとに concat で新しい配列を作っていたのをやめ、
+// 「1 つ前の語の番号 + 最後の 1 バイト」の表で持つ。語は後ろから前へたどって書き出す。
+// 51 MB の写真で 12 秒かかっていた。読み方 (符号長の伸ばし方・壊れたデータでの止まり方) は変えていない。
 function decodeLZW(u8: Uint8Array, expected: number) {
   var out = new Uint8Array(expected);
   var o = 0;
-  var dict = new Array(4096);
-  var dictLen = 0;
-  // LZW の辞書を初期状態へ戻す。
+  var prefix = new Int32Array(4096);   // 1 つ前の語の番号 (-1 は 1 バイトの語)
+  var suffix = new Uint8Array(4096);   // 語の最後のバイト
+  var first = new Uint8Array(4096);    // 語の最初のバイト
+  var length = new Int32Array(4096);   // 語の長さ
+  for (var i = 0; i < 256; i++) { prefix[i] = -1; suffix[i] = i; first[i] = i; length[i] = 1; }
   // 0〜255 は 1 バイトそのもの、256=Clear、257=EOD が予約なので
   // 新しい語は 258 番から積む。TIFF は Clear 符号のたびにここへ戻る。
-  function resetDict() {
-    dict.length = 0;
-    for (var i = 0; i < 256; i++) dict[i] = [i];
-    dict[256] = null; dict[257] = null;
-    dictLen = 258;
-  }
-  resetDict();
-  var bitLen = 9, bitPos = 0, total = u8.length * 8, prev = null;
+  var dictLen = 258;
+  var bitLen = 9, bitPos = 0, total = u8.length * 8, prev = -1;
   // 次の符号を 1 つ読む。TIFF の LZW は符号長が 9→12 ビットへ
   // 伸びていくので、bitLen は呼び出し側が辞書の埋まり具合で増やす。
   // データが尽きたら EOD(257) を返して打ち切る。
   function next() {
     if (bitPos + bitLen > total) return 257;
-    var v = 0;
-    for (var i = 0; i < bitLen; i++) {
-      var p = bitPos + i;
-      v = (v << 1) | ((u8[p >> 3] >> (7 - (p & 7))) & 1);
-    }
+    var b = bitPos >> 3;
+    var v = ((((u8[b] | 0) << 16) | ((u8[b + 1] | 0) << 8) | (u8[b + 2] | 0)) >>> (24 - (bitPos & 7) - bitLen)) & ((1 << bitLen) - 1);
     bitPos += bitLen;
     return v;
   }
   for (var guard = 0; guard < TIFF_LZW_CODES; guard++) {
     var code = next();
     if (code === 257) break;               // EOI
-    if (code === 256) { resetDict(); bitLen = 9; prev = null; continue; }
+    if (code === 256) { dictLen = 258; bitLen = 9; prev = -1; continue; }
     var entry;
-    if (code < dictLen && dict[code]) entry = dict[code];
-    else if (prev) entry = prev.concat([prev[0]]);
+    if (code < dictLen) entry = code;
+    else if (prev >= 0) {
+      // 辞書にまだ無い符号 (KwKwK)。語は「1 つ前の語 + その最初のバイト」で、これが次に辞書へ入る語と同じ
+      if (dictLen >= 4096) break;   // 辞書が満ちていると、この場合は起きない (符号は 4095 まで)
+      prefix[dictLen] = prev; suffix[dictLen] = first[prev]; first[dictLen] = first[prev]; length[dictLen] = length[prev] + 1;
+      entry = dictLen;
+    }
     else break;
-    for (var i2 = 0; i2 < entry.length; i2++) { if (o < expected) out[o++] = entry[i2]; }
-    if (prev && dictLen < 4096) { dict[dictLen++] = prev.concat([entry[0]]); }   // 【修正 0.209】辞書は 4096 まで
+    // 語を後ろから書き出す。出力の大きさを超える分は書かない
+    var len = length[entry];
+    for (var k = entry, at = o + len - 1; k >= 0; k = prefix[k], at--) { if (at < expected) out[at] = suffix[k]; }
+    o = Math.min(expected, o + len);
+    if (prev >= 0 && dictLen < 4096) {   // 【修正 0.209】辞書は 4096 まで
+      if (entry !== dictLen) { prefix[dictLen] = prev; suffix[dictLen] = first[entry]; first[dictLen] = first[prev]; length[dictLen] = length[prev] + 1; }
+      dictLen++;
+    }
     prev = entry;
     // early change: 次のコードを読む前に 1 個手前で幅を広げる
     if (dictLen + 1 >= 512 && bitLen === 9) bitLen = 10;
