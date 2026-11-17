@@ -14,99 +14,19 @@ class Out {
     if (this.n + k > this.buf.length) { const b = new Uint8Array(Math.max(this.buf.length * 2, this.n + k)); b.set(this.buf.subarray(0, this.n)); this.buf = b; }
   }
 }
-const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-const LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
-const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-interface Huff { count: Int32Array; symbol: Int32Array; }
-function huff(lengths: ArrayLike<number>, n: number): Huff {
-  const count = new Int32Array(16), symbol = new Int32Array(n), offs = new Int32Array(16);
-  for (let i = 0; i < n; i++) count[lengths[i]]++;
-  count[0] = 0;
-  for (let i = 1; i < 15; i++) offs[i + 1] = offs[i] + count[i];
-  for (let i = 0; i < n; i++) if (lengths[i]) symbol[offs[lengths[i]]++] = i;
-  return { count, symbol };
-}
 const broken = () => new FormatError('W2D の圧縮データが壊れています。');
-// 【追加 0.594】展開の差し替え口。11-dwf-inflate-wasm が Rust の版を入れる。null を返したときは TypeScript の版で読む
+// 【追加 0.594】展開の差し替え口。11-dwf-inflate-wasm が Rust の版を入れる。
+// 【変更 0.876】TypeScript の版 (inflateRawTs) を消し、WASM の版だけにした。出力は 0.875 までの TypeScript の版を記録した
+// tests/fixtures/inflate-ledger.json と比べる (tests/unit/wasm-compare-inflate.test.ts)。
 export type InflateEngine = (input: Uint8Array, start: number, prefix: Uint8Array) => Expanded | null;
 let inflateEngine: InflateEngine | null = null;
 export function useInflateEngine(f: InflateEngine | null) { inflateEngine = f; }
 /** DEFLATE を展開する。prefix は辞書 (距離の参照先)。返すのは prefix を除いた分 */
 export function inflateRaw(input: Uint8Array, start: number, prefix: Uint8Array): Expanded {
-  return (inflateEngine && inflateEngine(input, start, prefix)) || inflateRawTs(input, start, prefix);
-}
-export function inflateRawTs(input: Uint8Array, start: number, prefix: Uint8Array): Expanded {
-  let p = start, bits = 0, nb = 0;
-  const out = new Out(prefix);
-  const need = (k: number) => {
-    while (nb < k) { if (p >= input.length) throw broken(); bits |= input[p++] << nb; nb += 8; }
-    const v = bits & ((1 << k) - 1); bits >>>= k; nb -= k; return v;
-  };
-  const decode = (h: Huff) => {
-    let code = 0, first = 0, index = 0;
-    for (let len = 1; len <= 15; len++) {
-      code |= need(1);
-      const c = h.count[len];
-      if (code - c < first) return h.symbol[index + (code - first)];
-      index += c; first += c; first <<= 1; code <<= 1;
-    }
-    throw broken();
-  };
-  let last = 0;
-  while (!last) {
-    last = need(1);
-    const type = need(2);
-    if (type === 0) {
-      bits = 0; nb = 0;
-      if (p + 4 > input.length) throw broken();
-      const len = input[p] | (input[p + 1] << 8); p += 4;
-      if (p + len > input.length) throw broken();
-      out.need(len); out.buf.set(input.subarray(p, p + len), out.n); out.n += len; p += len;
-      continue;
-    }
-    if (type === 3) throw broken();
-    let lit: Huff, dist: Huff;
-    if (type === 1) {
-      const l = new Uint8Array(288); l.fill(8, 0, 144); l.fill(9, 144, 256); l.fill(7, 256, 280); l.fill(8, 280, 288);
-      lit = huff(l, 288); dist = huff(new Uint8Array(30).fill(5), 30);
-    } else {
-      const nlen = need(5) + 257, ndist = need(5) + 1, ncode = need(4) + 4, cl = new Uint8Array(19);
-      for (let i = 0; i < ncode; i++) cl[ORDER[i]] = need(3);
-      const ch = huff(cl, 19), ls = new Uint8Array(320);
-      for (let i = 0; i < nlen + ndist;) {
-        const sym = decode(ch);
-        if (sym < 16) ls[i++] = sym;
-        else {
-          if (sym === 16 && !i) throw broken();
-          const prev = sym === 16 ? ls[i - 1] : 0;
-          let rep = sym === 16 ? 3 + need(2) : sym === 17 ? 3 + need(3) : 11 + need(7);
-          if (i + rep > nlen + ndist) throw broken();
-          while (rep--) ls[i++] = prev;
-        }
-      }
-      lit = huff(ls.subarray(0, nlen), nlen); dist = huff(ls.subarray(nlen, nlen + ndist), ndist);
-    }
-    for (;;) {
-      const sym = decode(lit);
-      if (sym < 256) { out.need(1); out.buf[out.n++] = sym; continue; }
-      if (sym === 256) break;
-      if (sym > 285) throw broken();
-      const len = LEN_BASE[sym - 257] + need(LEN_EXTRA[sym - 257]);
-      const ds = decode(dist);
-      if (ds > 29) throw broken();
-      const d = DIST_BASE[ds] + need(DIST_EXTRA[ds]);
-      if (d > out.n) throw broken();
-      out.need(len);
-      const b = out.buf;
-      for (let i = 0, f = out.n - d, t = out.n; i < len; i++) b[t++] = b[f++];
-      out.n += len;
-    }
-  }
-  // 読み過ぎたバイトを戻す
-  p -= Math.floor(nb / 8);
-  return { bytes: out.buf.slice(prefix.length, out.n), consumed: p - start };
+  if (!inflateEngine) throw new UserError('DWF・DGN の展開に使う部品 (WASM) を読み込めませんでした。');
+  const r = inflateEngine(input, start, prefix);
+  if (!r) throw new UserError('DWF・DGN の展開に使うメモリが足りません。');
+  return r;
 }
 
 export function adler32(b: Uint8Array) {

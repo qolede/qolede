@@ -6,5 +6,6 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
     testTimeout: 60000,
+    setupFiles: ['tests/setup-inflate.ts'],   // 【追加 0.876】inflate の WASM を入れておく
   },
 });
