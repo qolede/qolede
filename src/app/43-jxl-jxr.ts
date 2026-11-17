@@ -152,7 +152,9 @@ export function jxrHead(u8: Uint8Array): { width: number; height: number; format
     const e = ifd + 2 + i * 12;
     if (e + 12 > u8.length) break;
     const tag = dv.getUint16(e, true), type = dv.getUint16(e + 2, true);
-    const val = type === 3 ? dv.getUint16(e + 8, true) : dv.getUint32(e + 8, true);   // SHORT か LONG
+    // 【修正 0.886】BYTE (型 1) は 1 バイトだけ読む。0.885 までは BYTE も 4 バイトで読み、使わない後ろのバイトが 0 でないと幅・高さを
+    // 取り違えた (0.800 の追加レビューの JPEG XR の BYTE 型の寸法)
+    const val = type === 1 ? dv.getUint8(e + 8) : type === 3 ? dv.getUint16(e + 8, true) : dv.getUint32(e + 8, true);   // BYTE・SHORT・LONG
     if (tag === 0xBC80) width = val;
     else if (tag === 0xBC81) height = val;
     else if (tag === 0xBC01 && dv.getUint32(e + 4, true) === 16 && val + 16 <= u8.length) format = JXR_PIXFMT_NAMES[u8[val + 15]] || '';
@@ -480,7 +482,9 @@ export const JxlJxr = {
     if (remember) {
       JxlJxr.cache.set(file, run);
       for (const k of JxlJxr.cache.keys()) { if (JxlJxr.cache.size <= JxlJxr.CACHE_MAX) break; JxlJxr.cache.delete(k); }
-      run.catch(() => { JxlJxr.cache.delete(file); });
+      // 【修正 0.886】失敗したら、覚えてあるのがこの Promise のときだけ消す。0.885 までは無条件に消し、同じファイルの古い復号の失敗が、
+      // 後から覚えた新しい復号まで消した (0.800 の追加レビューの JXL キャッシュ失敗競合)
+      run.catch(() => { if (JxlJxr.cache.get(file) === run) JxlJxr.cache.delete(file); });
     }
     return run;
   },

@@ -21,7 +21,7 @@
 //     アルファは、ブラウザは透明のまま (背景の色が透ける)、自前の JPEG 2000 は白地に重ねる。
 // 単体試験 (tests/unit/native-img.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
-import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../common/limits';
+import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from './44-native-img-samples';
 
@@ -201,7 +201,9 @@ export const NativeImg = {
    * 主表示・縮小画像・関連の帯は、みな 44-image-entry からここを通る。
    */
   async plan(file: Blob, name: string, measure?: (fmt: NativeFmt, file: Blob) => Promise<{ pixels?: number; tiff?: TiffBrief | null }>): Promise<ImgPlan> {
-    const fmt = sniffNativeFmt(new Uint8Array(await file.slice(0, 64).arrayBuffer()));
+    // 【変更 0.886】先頭は NATIVE_SNIFF_BYTES (4 KB) まで見る。0.885 までは 64 バイトで切り、ftyp の互換の銘柄の avif が 64 バイト目より
+    // 後ろにある AVIF を HEIC と見て、対応の判定と説明を誤った (0.802 の追加レビューの 0802-01)
+    const fmt = sniffNativeFmt(new Uint8Array(await file.slice(0, NATIVE_SNIFF_BYTES).arrayBuffer()));
     if (!fmt) {
       // 中身で分からず、拡張子が自前の道のある形式なら、自前の道に任せる (そこで「中身が違う」理由を出す)
       const byName = nativeFmtOfName(name);

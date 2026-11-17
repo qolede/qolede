@@ -649,7 +649,7 @@ const TouchUI_ = {
       box.type = 'checkbox';
       box.id = 'set-img-self';
       box.checked = ImgSelf.current;
-      box.addEventListener('change', () => ImgSelf.apply(box.checked));
+      box.addEventListener('change', () => { ImgSelf.apply(box.checked); TouchUI.renderImgProbe(); });   // 【修正 0.886】形式ごとの経路の行もすぐ書き直す (0.802 の追加レビューの 0802-03)
       lab.append(box, document.createTextNode(' 画像は常に自前で表示する'));
       const list = document.createElement('div');
       list.id = 'set-img-probe';

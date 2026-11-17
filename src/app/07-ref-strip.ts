@@ -558,7 +558,12 @@ export const RefStrip = {
     if (ext === 'tif' || ext === 'tiff') {
       const generation = AppState.datasetGeneration;
       const stale = () => !el.isConnected || generation !== AppState.datasetGeneration;
-      decodeTiffToBlobUrl(f.file, stale).then(u => {
+      // 【修正 0.886】.tif の名前でも、中身が JPEG XL・JPEG XR なら同梱の部品で縮める (一覧の縮小画像と同じく、TIFF より先に中身で見分ける)。
+      // 0.885 までは関連の帯だけ TIFF として読み、JPEG XR の .tif を壊れた印にした (0.802 の追加レビューの 0802-02)
+      const file = f.file;
+      JxlJxr.kindOf(file).then(jx => jx
+        ? JxlJxr.toBlob(file, { maxSide: 480, stale }).then(b => createTrackedObjectURL(b))
+        : decodeTiffToBlobUrl(file, stale)).then(u => {
         if (stale()) { revokePreviewUrl(u); return; }
         el.onload = () => revokePreviewUrl(u);
         el.onerror = () => revokePreviewUrl(u);

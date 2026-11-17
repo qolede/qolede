@@ -149,6 +149,7 @@ export const JXR_DECODE_BYTES = mb(500);            // JPEG XR の復号した�
 export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)
 // ---- ブラウザに任せる画像 (0.802。src/app/44-native-img.ts) ----
 export const NATIVE_IMG_PIXELS = 120e6;              // ブラウザに任せる画素数 (これより大きいものは自前の道。TIFF_PIXELS と同じ)
+export const NATIVE_SNIFF_BYTES = 4 * 1024;           // 【追加 0.886】形式を中身で見分けるときに読む先頭の長さ (ISOBMFF の ftyp の互換の銘柄まで)
 export const NATIVE_IMG_PROBE_MS = 5000;             // 見本を読ませる判定の待ち時間 (これを過ぎたら「表示できない」)
 
 // ---- LandXML ----

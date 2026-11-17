@@ -31,6 +31,11 @@ export function failReason(e: unknown): string {
   const m = messageOf(e), kind = errorKind(e);
   if (kind === 'user') return m ? (/[。)）]$/.test(m) ? m : m + '。') : '';
   const paren = m ? ' (' + core(m) + ')' : '';
+  // 【追加 0.886】ファイルそのものを読めない (File.arrayBuffer などの NotReadableError・NotFoundError) ときは、ビューワの不具合とせず、
+  // 移動・削除・変更を確かめてもらう文にする (外側の表示の 0.846 の扱いと同じ)。0.885 までは JPEG 2000 などの専用の catch を通ると
+  // 「ビューワの不具合かもしれません」と出た (0.847 の追加レビューの JPEG 2000 読込不能の誤分類)
+  const name = e && typeof e === 'object' ? (e as { name?: unknown }).name : undefined;
+  if (name === 'NotReadableError' || name === 'NotFoundError') return 'ファイルが移動・削除・変更されたかもしれません' + paren + '。';
   return kind === 'format' ? 'ファイルが壊れているか、形式が違うようです' + paren + '。' : 'ビューワの不具合かもしれません' + paren + '。';
 }
 /** 「(what) を (act) できません。」+ 理由。user で理由の文が「できません」を含むときは理由だけ */
