@@ -873,7 +873,9 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
   var isTiled = tileW > 0 && tileH > 0;
   var offsets, counts, blockW, blockH, blocksAcross, blocksDown;
   if (isTiled) {
-    offsets = tags[324] || []; counts = tags[325] || [];
+    // 【変更 0.868】タイルの位置を TileOffsets・TileByteCounts (324・325) でなく、StripOffsets・StripByteCounts (273・279) に
+    // 書いたファイルがある (tiff viewer の cramps-tile.tif。古い SGI の書き出し)。タイルの位置が無ければ、ストリップの位置をタイルの位置として読む
+    offsets = tags[324] || tags[273] || []; counts = tags[325] || tags[279] || [];
     blockW = tileW; blockH = tileH;
     blocksAcross = Math.ceil(width / tileW);
     blocksDown = Math.ceil(height / tileH);
