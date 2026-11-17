@@ -16,6 +16,7 @@ export interface Ent {
   bad?: string;            // NDJSON の読み取れない行の理由
   up?: Ent;                // 親 (検索で当たった行までの並びを作る・循環を見つける)。【追加 0.407】
   loop?: Ent;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
+  tree?: boolean;          // 【追加 0.900】値が JSON から作ったもの (循環も共有も無い木)。子に引き継ぎ、循環の見張りを飛ばす
 }
 export type Fmt = 'json' | 'yaml' | 'xml' | 'ndjson';
 export interface Parsed { fmt: Fmt; top: Ent[]; xml: boolean; landxml?: [string, string][] | null;
@@ -168,7 +169,7 @@ export const DataParse = {
     if (fmt === 'json') {
       let v: unknown;
       try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataParse.jsonError(text, e as Error)); }   // 【変更 0.649】D04
-      root = { k: null, v, p: '', d: -1 };
+      root = { k: null, v, p: '', d: -1, tree: true };
       dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {
       const rows: Ent[] = [];
@@ -176,7 +177,7 @@ export const DataParse = {
       let good = 0;
       lines.forEach((l, i) => {
         if (!l.trim()) return;
-        const e: Ent = { k: (i + 1) + ' 行', v: null, p: (i + 1) + ' 行', d: 0 };
+        const e: Ent = { k: (i + 1) + ' 行', v: null, p: (i + 1) + ' 行', d: 0, tree: true };
         try { e.v = parseJsonExact(l); good++; } catch (err) {   // 【変更 0.649】D04
           e.bad = (err as Error).message; e.v = l; }
         rows.push(e);
@@ -194,7 +195,7 @@ export const DataParse = {
     }
     // 上の段が入れ物なら、その中身を上の段として並べる
     if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataParse.kids(root), dup };
-    return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0 }], dup };
+    return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0, tree: root.tree }], dup };
   },
   // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
   jsonError(text: string, e: Error) {
@@ -248,6 +249,9 @@ export const DataParse = {
     const v = e.v;
     const link = (c: Ent) => {
       c.up = e;
+      // 【修正 0.900】JSON・NDJSON の値は循環を作れないので、祖先を辿る見張りを飛ばす。0.887 までは子を 1 つ作るたびに根まで辿り、
+      // 深さ 10 万の入れ子の JSON (200 KB) で 1 分半固まった (0.877 のレビュー R9)。YAML は今までどおり見張る
+      if (e.tree) { c.tree = true; return c; }
       const x = c.v;
       if (x !== null && typeof x === 'object' && !(x instanceof Node)) {
         for (let a: Ent | undefined = e; a; a = a.up) if (a.v === x) { c.loop = a; break; }

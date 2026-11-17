@@ -1,6 +1,6 @@
-import { EMF_RECORDS_RTF, RTF_GROUP_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
-import { OfficeError, IMG_MIME, mediaFromBytes, toHex } from './00-prelude';
+import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './19-dib';
 import { Jtd } from './10-jtd';
 import { shapesOf } from './16-rtf-shape';
@@ -239,6 +239,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     rowCells.push(cellParas);
     cellParas = [];
   };
+  let tapCells = 0;   // 【追加 0.900】行の書式として作ったセルの数 (文書全体。R1)
   const endRow = () => {
     if (st.dest !== 'body') return;
     flush();
@@ -246,6 +247,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (cellParas.length) { rowCells.push(cellParas); cellParas = []; }
     const cells: DocTapCell[] = [];
     let x = rowDef.left;
+    // 【修正 0.900】文書全体で作る表のセルの数に上限を置く。\row は行の定義をやり直さずに行を 1 つ終えるので、
+    // 0.887 までは \cellx 3,000 個 + \row 3,000 個 (33 KB) で 900 万セルを作り、タブが落ちた (0.877 のレビュー R1)
+    tapCells += rowDef.cells.length;
+    if (tapCells > DOC_TABLE_CELLS) throw new OfficeError(TABLE_CELLS_MSG);
     rowDef.cells.forEach((c, i) => {
       const r = rowDef.right[i];
       const last = i === rowDef.cells.length - 1;
@@ -467,7 +472,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       case 'clmrg': cellDef.merged = true; return;
       case 'clvmgf': cellDef.vmerge = true; cellDef.vrestart = true; return;
       case 'clvmrg': cellDef.vmerge = true; return;
-      case 'cellx': if (!body) return; cellShade(cellDef); rowDef.right.push(v); rowDef.cells.push(cellDef); cellDef = newCell(); brc = null; return;
+      // 【修正 0.900】1 行のセルの定義は RTF_ROW_CELLS 個まで (Word の表は 63 列まで)。超えた分は足さない (R1)
+      case 'cellx': if (!body) return; if (rowDef.cells.length >= RTF_ROW_CELLS) { cellDef = newCell(); brc = null; return; } cellShade(cellDef); rowDef.right.push(v); rowDef.cells.push(cellDef); cellDef = newCell(); brc = null; return;
       // 文字
       case 'plain': {
         const R = editR();

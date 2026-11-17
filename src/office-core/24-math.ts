@@ -9,7 +9,7 @@
 //   ・単独のファイル: 作り直した MathML の要素を用紙 1 枚の上にそのまま置く (大きさは中身なり)。
 // MathML Core に無い mfenced は、かっこの mo と mrow に直す (Chrome 系は mfenced を描かない)。
 // =================================================================================================
-import { MATH_FIND_NODES, ODT_DEPTH } from '../common/limits';
+import { MATH_FIND_NODES, MFENCED_CHARS, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { h, mediaFromBytes } from './00-prelude';
 import { ln, oa, okid, okids } from './18-odf-xml';
@@ -49,11 +49,21 @@ export function cleanMath(root: Element): MNode | null {
     }
     if (tag === 'mfenced') {
       // <mfenced open="(" close=")" separators=","> a b </mfenced> → <mrow><mo>(</mo> a <mo>,</mo> b <mo>)</mo></mrow>
-      const get = (n: string, d: string) => { const a = attrs.find(x => x[0] === n); return a ? a[1] : d; };
-      const open = get('open', '('), close = get('close', ')'), seps = get('separators', ',').replace(/\s+/g, '');
+      // 【修正 0.900】open・close・separators は要素から直に読む。0.887 までは許した属性 (attrs) から引いたが、この 3 つは許した名前に無く、
+      // [ { | も許した値の形に合わないので、いつも既定の ( ) , になり、角括弧・波括弧・絶対値の縦線が全部丸括弧で出た (0.877 のレビュー R8)。
+      // 値は <mo> の中の文字として入れるだけ (書き出すときに escText で逃がす) なので、長さだけ切る。「書かれていて空」は括弧なし・区切りなし
+      const get = (n: string, d: string) => {
+        for (let i = 0; i < e.attributes.length; i++) {
+          let an = e.attributes[i].localName || e.attributes[i].name;
+          const k = an.indexOf(':'); if (k >= 0) an = an.slice(k + 1);
+          if (an === n) return Array.from(e.attributes[i].value).slice(0, MFENCED_CHARS).join('');
+        }
+        return d;
+      };
+      const open = get('open', '(').trim(), close = get('close', ')').trim(), seps = Array.from(get('separators', ',').replace(/\s+/g, ''));
       const out: (MNode | string)[] = [];
       if (open) out.push({ tag: 'mo', attrs: [['fence', 'true']], kids: [open] });
-      kids.filter(k => typeof k !== 'string').forEach((k, i, arr) => { out.push(k); if (i < arr.length - 1 && seps) out.push({ tag: 'mo', attrs: [['separator', 'true']], kids: [seps[Math.min(i, seps.length - 1)]] }); });
+      kids.filter(k => typeof k !== 'string').forEach((k, i, arr) => { out.push(k); if (i < arr.length - 1 && seps.length) out.push({ tag: 'mo', attrs: [['separator', 'true']], kids: [seps[Math.min(i, seps.length - 1)]] }); });
       if (close) out.push({ tag: 'mo', attrs: [['fence', 'true']], kids: [close] });
       return { tag: 'mrow', attrs: [], kids: out };
     }

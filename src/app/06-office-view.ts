@@ -173,7 +173,10 @@ const OfficeView_ = {
     OfficeView.infoCache.set(fileOf(fileData), { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
-    ReadLog.put(String(fileOf(fileData).customPath || fileData.name), fileData.name, fileData.id, 'office', note ? [note] : [], false);   // 【追加 0.861】
+    // 【追加 0.900】読み取りが付けた知らせ (途中で切れた fods・fodt など。R6) も札と読み取りの記録に出す
+    const docNote: string | null = typeof doc.note === 'string' && doc.note ? doc.note : null;
+    if (docNote) showToast(docNote, 'warn');
+    ReadLog.put(String(fileOf(fileData).customPath || fileData.name), fileData.name, fileData.id, 'office', [note, docNote].filter((x): x is string => !!x), false);   // 【追加 0.861】
     try {
       if (doc.kind === 'sheet') {
         el.classList.add('oc-sheet');

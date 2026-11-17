@@ -11,7 +11,7 @@
 // 描かないもの: 3D の見た目 (平らに描く)、株価・バブル・レーダー・ネット (棒か折れ線で近く描く)、近似曲線、誤差範囲、
 //   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
 // =================================================================================================
-import { CHART_ROWS, CHART_VALUES, ODT_DEPTH } from '../common/limits';
+import { CHART_DRAW_POINTS, CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { h as h_, hex6, mediaFromBytes, num } from './00-prelude';
 import type { DocProps } from './01-cfb';
@@ -29,6 +29,7 @@ export interface OdfChart {
   legend: string | null;        // start・end・top・bottom ・ null (出さない)
   categories: string[]; series: ChartSeries[];
   w: number; h: number;         // 元の大きさ (px)。無ければ 0
+  seriesAll?: number;           // 【追加 0.900】系列を上限で切ったときの、元の系列の数 (切っていなければ無い)
 }
 // LibreOffice の既定の系列の色
 const PALETTE = ['#004586', '#FF420E', '#FFD320', '#579D1C', '#7E0021', '#83CAFF', '#314004', '#AECF00', '#4B1F6F', '#FF950E', '#C5000B', '#0084D1'];
@@ -136,13 +137,20 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
   const yAxis = axes.find(a => oa(a, 'dimension') === 'y') || null;
   let categories = (cellsOf(gi, oa(okid(xAxis, 'categories'), 'cell-range-address')) || []).map(v => v === null ? '' : String(v));
   const series: ChartSeries[] = [];
+  // 【修正 0.900】系列の数 (CHART_SERIES) と、グラフ 1 つの値の合計 (CHART_POINTS) に上限を置く。超えた系列は読まず、絵の下に知らせを書く。
+  // 0.887 までは系列の数に上限が無く、1 万行の控えの表を指す系列を 400 個並べた 30 KB のファイルで画面が固まり続けた (0.877 のレビュー R2)
+  let points = 0, seriesAll = 0;
+  const full = () => series.length >= CHART_SERIES || points >= CHART_POINTS;
   okids(plot, 'series').forEach((s, i) => {
+    seriesAll++;
+    if (full()) return;
     // 引けない範囲は、控えの表の並び (系列 i は i+1 列目、1 行目が名前) で読む
     const vals = (cellsOf(gi, oa(s, 'values-cell-range-address')) || col(i + 1)).map(asNum);
     const lab = cellsOf(gi, oa(s, 'label-cell-address'));
     const label = lab ? lab[0] : (g[0] ? g[0][i + 1] : null);
     const dom = okid(s, 'domain');
     const xs = dom ? (cellsOf(gi, oa(dom, 'cell-range-address')) || col(0)).map(asNum) : null;
+    points += vals.length + (xs ? xs.length : 0);
     const sp = st(s);
     const color = hex6(sp['fill-color']) || hex6(sp['stroke-color']) || null;
     series.push({ name: label === null || label === undefined ? '系列 ' + (i + 1) : String(label), values: vals, xs, color, kind: (oa(s, 'class') || '').replace(/^chart:/, '') || null,
@@ -151,8 +159,11 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
   // 範囲の書き込みが無い (または読めない) グラフは、控えの表の並び (1 列目が項目、1 行目が系列の名前) で読む
   if (!series.length || series.every(s => !s.values.length)) {
     series.length = 0;
+    points = 0;
     const head = g[0] || [];
-    for (let c = 1; c < head.length; c++) {
+    seriesAll = Math.max(0, head.length - 1);
+    for (let c = 1; c < head.length && !full(); c++) {
+      points += Math.max(0, g.length - 1);
       series.push({ name: head[c] === null ? '系列 ' + c : String(head[c]), values: col(c).map(asNum), xs: null, color: null, kind: null });
     }
     if (!categories.length) categories = col(0).map(v => v === null ? '' : String(v));
@@ -169,7 +180,8 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
     title: textOf(okid(ch, 'title')), subtitle: textOf(okid(ch, 'subtitle')),
     xTitle: textOf(okid(xAxis, 'title')), yTitle: textOf(okid(yAxis, 'title')),
     legend: leg ? (oa(leg, 'legend-position') || 'end') : null,
-    categories, series, w: odfLenPx(oa(ch, 'width')) || 0, h: odfLenPx(oa(ch, 'height')) || 0
+    categories, series, w: odfLenPx(oa(ch, 'width')) || 0, h: odfLenPx(oa(ch, 'height')) || 0,
+    ...(seriesAll > series.length ? { seriesAll } : {})
   };
 }
 
@@ -205,6 +217,15 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   if (c.title) { text(w / 2, top + 16, c.title, 15, 'middle', 'font-weight="bold"'); top += 24; }
   if (c.subtitle) { text(w / 2, top + 12, c.subtitle, 11); top += 18; }
   const colorOf = (i: number, s?: ChartSeries) => (s && s.color) || PALETTE[i % PALETTE.length];
+  // 【追加 0.900】描く点が多いグラフは、項目を step 個に 1 つだけ描く (全部の系列で同じ項目を残すので、積み上げも崩れない)。
+  // 幅の画素よりずっと多い点を 1 つずつ SVG の部品にすると、SVG の文字が数百 MB になった (R2)
+  const longest = Math.max(0, ...c.series.map(s => s.values.length));
+  const step = Math.max(1, Math.ceil(longest * c.series.length / CHART_DRAW_POINTS));
+  // 知らせ (系列を切った・点を間引いた) は絵の左下に小さく書く (埋め込みのグラフでも見えるように、絵の中に入れる)
+  const notes: string[] = [];
+  if (c.seriesAll) notes.push('系列が多いため、' + c.seriesAll.toLocaleString() + ' 個のうち先頭の ' + c.series.length.toLocaleString() + ' 個だけを描いています');
+  if (step > 1 && c.kind !== 'circle' && c.kind !== 'ring') notes.push('点が多いため、' + step + ' 個に 1 個だけを描いています');
+  if (notes.length) { bottom -= 14; text(left, h - 6, notes.join('。'), 10, 'start', 'fill="#666"'); }
   const pie = c.kind === 'circle' || c.kind === 'ring';
   // 凡例
   const items = pie ? c.categories.map((name, i) => ({ name, color: ((c.series[0] && c.series[0].pointColors) || [])[i] || PALETTE[i % PALETTE.length] }))
@@ -292,6 +313,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
       const col = colorOf(si, s);
       const pts: string[] = [];
       s.values.forEach((v, i) => {
+        if (i % step) return;   // 【追加 0.900】間引き (R2)
         const x = s.xs ? s.xs[i] : i + 1;
         if (v === null || x === null || x === undefined) return;
         const X = sx(x), Y = vy(v);
@@ -315,13 +337,13 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   // 棒
   if (barSeries.length) {
     const nb = c.stacked ? 1 : barSeries.length;
-    const bw = slot * 0.7 / nb;
+    const bw = slot * 0.7 / nb * step;   // 【変更 0.900】間引いたときは、その分だけ太くする (R2)
     const posAcc: number[] = [], negAcc: number[] = [];
     c.series.forEach((s, si) => {
       if ((s.kind || c.kind) !== 'bar') return;
       const bi = barSeries.indexOf(s);
       const col = colorOf(si, s);
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i += step) {
         let v = s.values[i];
         if (v === null || v === undefined) continue;
         if (c.percent) { const tot = c.series.reduce((a, t) => a + Math.abs(t.values[i] || 0), 0); v = tot ? v / tot * 100 : 0; }
@@ -342,7 +364,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     const col = colorOf(si, s);
     const pts: [number, number][] = [];
     const prev = acc.slice();
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i += step) {
       let v = s.values[i];
       if (v === null || v === undefined) continue;
       if (c.percent) { const tot = c.series.reduce((a, t) => a + Math.abs(t.values[i] || 0), 0); v = tot ? v / tot * 100 : 0; }
@@ -353,7 +375,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     if (!pts.length) return;
     const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');
     if (k === 'area') {
-      const back = c.stacked ? pts.map((p, j) => { const i = j; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
+      const back = c.stacked ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
       parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
     } else {
       const showLine = s.line ?? c.lines;
