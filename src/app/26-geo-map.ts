@@ -312,12 +312,21 @@ export const GeoMap = {
       // 【修正 0.875】名前が緯度・経度の順を示していても、先頭の点が明らかに経度・緯度 (1 つ目が 90 を超え 2 つ目が 90 以下、または 1 つ目が日本の経度・
       // 2 つ目が日本の緯度) なら経度が先とする。GML 2 (WFS 1.0・GDAL の GML2 出力) の srsName="EPSG:4326" などは経度,緯度で書く慣わしで、
       // 0.874 までは緯度と経度を取り違え、日本の座標がすべて範囲の外になって 1 つも描けなかった (0.848 のレビュー B2)。緯度が先の正しいデータは変わらない
-      const lonFirstClear = out.length > 0 && ((Math.abs(out[0][0]) > 90 && Math.abs(out[0][1]) <= 90) || (out[0][0] >= 122 && out[0][0] <= 154 && out[0][1] >= 20 && out[0][1] <= 46));
-      const latFirst = /CRS84/i.test(srs) ? false
-        : /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs) ? !lonFirstClear
-          : out.length ? (Math.abs(out[0][0]) <= 90 && Math.abs(out[0][1]) > 90) || (out[0][0] >= 20 && out[0][0] <= 46 && out[0][1] >= 122 && out[0][1] <= 154) : false;
+      // 【変更 0.887】順の見分けは図形の全部の点で数え、多い方を採る。どの点でも決まらない図形は、同じ座標系の名前で先に決まった順に合わせる。
+      // 0.886 までは図形ごとの先頭の点だけで決め、先頭が曖昧な図形は名前の既定に戻って、同じファイルの中で図形ごとに順が分かれ得た (0.875 のレビューの 875-I2)
+      const lonClear = (a: number[]) => (Math.abs(a[0]) > 90 && Math.abs(a[1]) <= 90) || (a[0] >= 122 && a[0] <= 154 && a[1] >= 20 && a[1] <= 46);
+      const latClear = (a: number[]) => (Math.abs(a[0]) <= 90 && Math.abs(a[1]) > 90) || (a[0] >= 20 && a[0] <= 46 && a[1] >= 122 && a[1] <= 154);
+      let nLon = 0, nLat = 0;
+      for (const a of out) { if (lonClear(a)) nLon++; else if (latClear(a)) nLat++; }
+      const memoKey = srs || '';
+      let latFirst: boolean;
+      if (/CRS84/i.test(srs)) latFirst = false;
+      else if (nLon !== nLat) { latFirst = nLat > nLon; orderMemo.set(memoKey, latFirst); }
+      else if (orderMemo.has(memoKey)) latFirst = orderMemo.get(memoKey)!;
+      else latFirst = /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs);
       return out.map(a => (latFirst ? [a[1], a[0]] : [a[0], a[1]]) as Pos);
     };
+    const orderMemo = new Map<string, boolean>();   // 【追加 0.887】座標系の名前ごとに、点で決まった緯度・経度の順 (true は緯度が先)
     const GEOMS = ['Point', 'LineString', 'Curve', 'Polygon', 'Surface', 'LinearRing', 'MultiPoint', 'MultiCurve', 'MultiSurface', 'MultiLineString', 'MultiPolygon'];
     const geom = (g: Element): Geom | null => {
       switch (localOf(g)) {

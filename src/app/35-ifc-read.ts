@@ -408,7 +408,10 @@ export class IfcModel {
     if (t !== undefined) {
       sections.push({ title: '型 (Type)', rows: [{ name: ifcTypeName(this.type(t)), value: this.name(t) || '#' + t }] });
       const hps = this.args(t)[5];
-      if (Array.isArray(hps)) for (const x of hps) { const r = refOf(x); if (r !== null && !defs.has(r)) { defs.add(r); if (!addDef(r, '(型から)')) break; } }
+      // 【修正 0.887】同じ定義が物にも直に付いていれば、型からの方は出さない (直の方で 1 回だけ出す)。0.886 までは型と直の重複を
+      //   別々に除き、両方から届く定義が 2 回出た (0.875 のレビューの 875-I1)
+      const own = new Set(this.props.get(id) || []);
+      if (Array.isArray(hps)) for (const x of hps) { const r = refOf(x); if (r !== null && !defs.has(r) && !own.has(r)) { defs.add(r); if (!addDef(r, '(型から)')) break; } }
     }
     for (const d of this.props.get(id) || []) { if (ownDefs.has(d)) continue; ownDefs.add(d); if (!addDef(d, '')) break; }
     const mat: IfcRow[] = [];
