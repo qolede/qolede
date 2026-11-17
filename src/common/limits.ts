@@ -210,7 +210,7 @@ export const POINT_MAP_GRID_MAX = 257;     // 【追加 0.814】その格子の 
 export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 
 // ---- PDF ----
-export const HASH_MAX_BYTES = mb(512);              // 【追加 0.841】SHA-256 を計算するファイルの大きさ (丸ごと読むので)
+export const HASH_MAX_BYTES = mb(512);              // 【追加 0.841】SHA-256 を計算するファイルの大きさ (丸ごと読むので)。【変更 0.898】これを超えるものは WASM の流し読み
 export const HASH_PROGRESS_BYTES = mb(32);          // 【追加 0.841】これより大きいファイルは SHA-256 の読み込みの割合を出す
 export const PDFIUM_IDLE_BYTES = mb(128);           // 使っていないときに Worker を止める WASM のメモリの大きさ
 

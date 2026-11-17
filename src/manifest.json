@@ -22,6 +22,8 @@
     "vendor/packs/qd-ezjww-pack.b64",
     "html/19-inflate-note.html",
     "vendor/packs/qd-inflate-pack.b64",
+    "html/19-sha256-note.html",
+    "vendor/packs/qd-sha256-pack.b64",
     "html/22-markdown-it-note.html",
     "html/23-js-yaml-note.html",
     "html/23-leaflet-note.html",

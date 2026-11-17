@@ -2,12 +2,49 @@
 // 計算はブラウザの Web Crypto (crypto.subtle.digest)。同梱の部品は増やさない。外へは何も送らない。
 // 結果はこの閲覧の間だけ覚える (同じファイルを開き直しても計算し直さない)。同じ中身のファイルを開いていれば、その名前も出す。
 // 大きなファイルは読み込みの進み具合を出す。HASH_MAX_BYTES を超えるものは計算しない (丸ごと読むので)。
+// 【変更 0.898】HASH_MAX_BYTES を超えるものも計算する。Web Crypto は丸ごとのデータしか受け取らないので、そこから先は
+// 同梱の WASM (rust/sha256、id="qd-sha256-pack") で流し読みにする。メモリは読み込みの塊の分しか使わない。
+// HASH_MAX_BYTES までは今までどおり Web Crypto (そのほうが速い)。
 import { ignored } from '../common/ignore';
 import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../common/limits';
+import { sha256FromPack } from '../common/sha256-wasm';
+import type { Sha256Stream } from '../common/sha256-wasm';
+import { packText } from './01-cad-parse';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 
 export const FileHash = {
+  // 【追加 0.898】流し読みの部品。初めて大きなファイルを計算するときに起こす
+  wasm: null as Promise<Sha256Stream> | null,
+  stream() {
+    if (!FileHash.wasm) {
+      const el = document.getElementById('qd-sha256-pack');
+      const pack = el ? packText(el.textContent) : '';
+      FileHash.wasm = pack ? sha256FromPack(pack) : Promise.reject(new Error('流し読みの部品が見つかりません'));
+      FileHash.wasm.catch(() => { FileHash.wasm = null; });   // 失敗したら次の頼みでやり直す
+    }
+    return FileHash.wasm;
+  },
+  /** 【追加 0.898】少しずつ読みながら計算する (HASH_MAX_BYTES を超えるファイル) */
+  async streamDigest(file: Blob, progress: (p: number) => void, stopped: () => boolean) {
+    const h = await FileHash.stream();
+    h.reset();
+    const reader = file.stream().getReader();
+    let at = 0, last = -1;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (stopped()) {
+        try { await reader.cancel(); } catch (e) { ignored('取り消しの失敗は次の計算に影響しない', e); }
+        throw Object.assign(new Error('計算をやめました'), { name: 'AbortError' });
+      }
+      if (done) break;
+      h.update(value);
+      at += value.length;
+      const p = Math.floor(at * 100 / Math.max(1, file.size));
+      if (p !== last) { last = p; progress(p); }
+    }
+    return h.hex();
+  },
   cache: new WeakMap<Blob, string>(),
   pending: new WeakMap<Blob, Promise<string>>(),
   names: new Map<string, Set<string>>(),   // SHA-256 → それを持つファイルの格納パス (この閲覧で計算したものだけ)
@@ -58,6 +95,12 @@ export const FileHash = {
     const me = { file, stop: () => { stop = true; FileHash.pending.delete(file); }, alive, progress };
     FileHash.current = me;
     const p = (async () => {
+      // 【変更 0.898】HASH_MAX_BYTES を超えるものは流し読み (WASM)
+      if (file.size > HASH_MAX_BYTES) {
+        const hex = await FileHash.streamDigest(file, n => me.progress(n), () => stop || !me.alive());
+        FileHash.cache.set(file, hex);
+        return hex;
+      }
       const u8 = await FileHash.read(file, n => me.progress(n), () => stop || !me.alive());
       const h = new Uint8Array(await crypto.subtle.digest('SHA-256', u8 as unknown as ArrayBuffer));
       let s = '';
@@ -77,8 +120,8 @@ export const FileHash = {
     if (!row || !fd.file) return;
     const v = row.querySelector<HTMLElement>('.attr-hash-v') || row;
     const file = fileOf(fd);
-    if (!FileHash.available()) { v.textContent = '計算できません (このブラウザでは Web Crypto が使えません)'; return; }
-    if (file.size > HASH_MAX_BYTES) { v.textContent = '大きすぎるため計算しません (' + Math.round(HASH_MAX_BYTES / 1048576) + ' MB まで)'; return; }
+    // 【変更 0.898】HASH_MAX_BYTES を超えるものは流し読み (WASM) で計算するので、Web Crypto が無くても計算できる
+    if (file.size <= HASH_MAX_BYTES && !FileHash.available()) { v.textContent = '計算できません (このブラウザでは Web Crypto が使えません)'; return; }
     if (!FileHash.cache.has(file)) v.textContent = '計算しています…';
     FileHash.digest(file, p => { if (alive() && row.isConnected) v.textContent = '計算しています… ' + p + '%'; }, () => alive() && row.isConnected).then(hex => {
       const path = String((fd.file && fd.file.customPath) || fd.name);
