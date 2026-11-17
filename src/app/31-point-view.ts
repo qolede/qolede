@@ -17,6 +17,7 @@ import type { PointSet } from './30-point-read';
 import { compile, lookAt, mul, perspective } from './29-landxml-gl';
 import { Jpr } from './28-jpr';
 import { PointMap } from './32-point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
+import { Busy } from './00-busy';   // 【追加 0.864】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
@@ -156,29 +157,25 @@ export const PointView = {
     PointView.host = host;
     const wrap = document.createElement('div');
     wrap.className = 'pv-wrap';
-    const msg = document.createElement('div');
-    msg.className = 'pv-msg';
-    const bar = document.createElement('div');
-    bar.className = 'pv-bar';
-    const fill = document.createElement('i');
-    bar.appendChild(fill);
-    const txt = document.createElement('div');
-    txt.textContent = '点群を読み込んでいます…';
-    msg.append(txt, bar);
-    wrap.appendChild(msg);
     host.appendChild(wrap);
+    // 【変更 0.864】待ちの表示を共通の型 (Busy) にした。長くかかったら「中止」を出す (読み取りは alive で止まる)
+    const busy = Busy.show(wrap, '点群を読み込んでいます', {
+      cancel: () => { PointView.gen++; Busy.stopped(wrap, '点群の読み込み'); }
+    });
     try {
       const ps = await PointRead.read(file, {
         alive: live,
-        progress: (f, s) => { fill.style.width = Math.round(f * 100) + '%'; txt.textContent = '点群を読み込んでいます… ' + s; }
+        progress: (f, s) => busy.set(f, s)
       });
       if (!live()) return null;
+      busy.done();
       if (!ps) throw new FormatError('読み取れる点がありませんでした');
       wrap.textContent = '';
       PointView.build(wrap, ps);
       return ps;
     } catch (e) {
       if (!live()) return null;
+      busy.done();
       wrap.textContent = '';
       const box = document.createElement('div');
       box.className = 'pv-msg';

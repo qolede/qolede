@@ -13,6 +13,7 @@ import { StatusBar } from './18-status-bar';
 import { OoxmlLib } from './06-ooxml-lib';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
+import { Busy } from './00-busy';   // 【追加 0.864】
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
@@ -98,7 +99,7 @@ const OfficeView_ = {
     const el = OfficeView.el;
     const stale = () => isPreviewStale(token) || seq !== OfficeView.seq;
     el.style.display = 'block';
-    el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
+    Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
     if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number };
     try {
@@ -159,7 +160,7 @@ const OfficeView_ = {
     }
     // 内蔵の読み取り (xls・doc、またはライブラリが使えない xlsx・docx)
     el.textContent = '';
-    el.appendChild(Object.assign(document.createElement('div'), { className: 'oc-loading', textContent: '読み込んでいます…' }));
+    Busy.show(el, '文書を読み込んでいます (内蔵の読み取り)').el.classList.add('oc-loading');   // 【変更 0.864】
     let doc: any;   // OfficeCore.open の結果 (kind でシートか文書かを分ける)
     try {
       doc = await OfficeCore.open(fileOf(fileData), buf);
@@ -216,8 +217,8 @@ const OfficeView_ = {
     host.className = 'oc-lib';
     el.appendChild(host);
     // 読み込みが終わるまで「読み込んでいます…」を重ねておく (大きな文書は数秒かかる)
-    const busy = Object.assign(document.createElement('div'), { className: 'oc-loading oc-busy', textContent: '読み込んでいます…' });
-    el.appendChild(busy);
+    const busy = Busy.show(el, '文書を描いています').el;   // 【変更 0.864】待ちの表示を共通の型に
+    busy.classList.add('oc-loading', 'oc-busy');
     const cache = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
     const base = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) }, lg);
     let v: any;   // @silurus/ooxml の表示
