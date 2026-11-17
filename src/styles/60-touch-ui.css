@@ -204,6 +204,9 @@
       #print-pop[hidden] { display: none; }
       #print-pop h2 { margin: 0 0 6px; font-size: 14px; }
       #print-pop .pr-what { margin: 0 0 6px; word-break: break-all; }
+      /* 【追加 0.863】印刷の予告の 1 行 (改良案 U19) */
+      #print-pop .pr-preflight { margin: 0 0 8px; padding: 4px 8px; border-left: 3px solid #1976d2; background: #f3f8fd; font-weight: bold; font-size: 12.5px; }
+      #print-pop .pr-preflight[hidden] { display: none; }
       #print-pop .set-row { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid #e0e6ea; }
       #print-pop .set-label { padding-top: 5px; font-weight: bold; }
       #print-pop .set-value { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }

@@ -1,4 +1,5 @@
 import { failText } from '../common/errors';   // 【追加 0.846】
+import { devLog } from '../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { global, must, pageEl, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
@@ -678,6 +679,8 @@ const PrintUI_ = {
         h += '<p class="set-note pr-msg">印刷できるものを表示していません。ファイルを開いてから印刷してください。</p>';
     }
     if (can) note.push('印刷画面の「送信先」で「PDF に保存」を選ぶと PDF にできます。用紙の大きさは印刷画面でも同じものを選んでください。');
+    // 【追加 0.863】印刷の予告 (改良案 U19)。用紙・向き・倍率と、どの絵で出るか (経路) を 1 行で。下の選択を変えると出し直す
+    if (can) h = h.replace(/(<p class="pr-what">[\s\S]*?<\/p>)/, '$1<p class="pr-preflight" id="pr-preflight" role="status"></p>');
     if (note.length) h += '<div class="set-note pr-notes">' + note.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
     h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
@@ -691,6 +694,7 @@ const PrintUI_ = {
       else PrintUI.prefs[k] = el.value;
       PrintUI.save();
       PrintUI.updateScaleNote();
+      PrintUI.updatePreflight();   // 【追加 0.863】
       if (k === 'recPaper') PrintUI.open();   // 【追加 0.246】ページ数の目安を出し直す
     }));
     const go = pop.querySelector('#pr-go');
@@ -700,6 +704,48 @@ const PrintUI_ = {
     const nat = pop.querySelector('#pr-to-native');
     if (nat) nat.addEventListener('click', () => { PrintUI.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
     PrintUI.updateScaleNote();
+    PrintUI.updatePreflight();   // 【追加 0.863】
+  },
+  // 【追加 0.863】印刷の予告の 1 行。押す前に、用紙・向き・倍率と、どの絵で出るか (経路) を読めるようにする
+  preflight(): string {
+    const cur = PrintUI.cur, p = PrintUI.prefs;
+    if (!cur) return '';
+    const ori = (o: string, auto: string) => o === 'land' ? '横' : o === 'port' ? '縦' : auto;
+    switch (cur.kind) {
+      case 'cad': {
+        const o = PrintUI.cadOptions(cur);
+        const pl = CadPrint.plan(must(cur.renderer, '印刷する図面'), o);
+        const sn = CadPrint.sheetName(must(cur.renderer, '印刷する図面'));
+        const range = o.range === 'view' ? '表示中の範囲' : o.range === 'sheet' && cur.renderer && cur.renderer._sheetRect ? '図面の用紙ごと' : '図面全体';
+        return o.paper + ' ' + (pl.PW > pl.PH ? '横' : '縦') + '・' + range + '・' + (sn ? '図面の ' + CadPrint.ratioLabel(pl.ratio) : '用紙に合わせて縮小') +
+          '・' + (o.mono ? '白黒' : 'カラー') + '・線のまま (ベクトル) で描き直して印刷';
+      }
+      case 'image':
+        return p.imgPaper + ' ' + ori(p.imgOrient, '向きは画像に合わせる') + '・用紙に合わせて拡大縮小・元の画像から印刷' +
+          (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? ' (表示中のページ)' : '');
+      case 'folder': {
+        const [pap, o] = String(p.recPaper || 'A4-land').split('-');
+        return pap + ' ' + ori(o, '') + '・管理項目の表を組み直して印刷 (サムネイルは入らない)';
+      }
+      case 'text': case 'md': case 'office': {
+        const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
+        if (isWordPages) return '文書の用紙の大きさ・全ページ・表示の内容を印刷';
+        const map = cur.kind === 'md' && (TextView.mode === 'map' || TextView.mode === 'draw');
+        return p.docPaper + ' ' + ori(p.docOrient, '') + '・幅に収まらなければ縮める・' + (map ? '画面の表示のまま印刷' : '表示の内容を組み直して印刷');
+      }
+      case 'ooxml':
+        return cur.sub === 'xlsx' ? '表示中の範囲・画面の解像度のまま画像で印刷' : 'A4 (向きは中身に合わせる)・表示中の 1 枚を ' + PrintUI.dpi() + 'dpi の画像にして印刷';
+      default:
+        return '';
+    }
+  },
+  updatePreflight() {
+    const el = PrintUI.pop && PrintUI.pop.querySelector('#pr-preflight');
+    if (!el) return;
+    let t = '';
+    try { t = PrintUI.preflight(); } catch (e) { devLog('PrintUI.preflight', e); }
+    el.textContent = t ? '予告: ' + t : '';
+    (el as HTMLElement).hidden = !t;
   },
   // 図面: 選んだ用紙での縮尺を見せる
   updateScaleNote() {
