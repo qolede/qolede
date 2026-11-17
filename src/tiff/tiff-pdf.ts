@@ -182,7 +182,9 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   let bw, bh, across, down, offsets: number[], counts: number[];
   if (tiled) {
     bw = tw; bh = th; across = Math.ceil(W / tw); down = Math.ceil(H / th);
-    offsets = tags[324] || []; counts = tags[325] || [];
+    // 【変更 0.868】タイルの位置を TileOffsets・TileByteCounts (324・325) でなく、StripOffsets・StripByteCounts (273・279) に
+    // 書いたファイルがある (tiff viewer の cramps-tile.tif。古い SGI の書き出し)。タイルの位置が無ければ、ストリップの位置をタイルの位置として読む
+    offsets = tags[324] || tags[273] || []; counts = tags[325] || tags[279] || [];
   } else {
     let rps = first(tags, 278, H);
     if (!(rps > 0) || rps > H) rps = H;
