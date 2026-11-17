@@ -12,14 +12,27 @@ export const FileHash = {
   pending: new WeakMap<Blob, Promise<string>>(),
   names: new Map<string, Set<string>>(),   // SHA-256 → それを持つファイルの格納パス (この閲覧で計算したものだけ)
   available() { return !!(globalThis.crypto && crypto.subtle && typeof crypto.subtle.digest === 'function'); },
-  // 丸ごと読む。大きいときは読んだ割合を知らせる
-  async read(file: Blob, progress: (p: number) => void) {
-    if (file.size < HASH_PROGRESS_BYTES || typeof file.stream !== 'function') return new Uint8Array(await file.arrayBuffer());
-    const out = new Uint8Array(file.size);
+  // 【追加 0.873】いま計算している 1 件の取り消し。計算は 1 つずつにし、新しい頼みが来たら前のものをやめる。
+  // 0.872 までは、別のファイルへ移っても読み込み (512 MB まで) を止めず、送るたびに読み込みと確保が並んで走った (0.848 のレビュー A6)
+  current: null as null | { file: Blob; stop: () => void; alive: () => boolean; progress: (p: number) => void },
+  // 丸ごと読む。大きいときは読んだ割合を知らせる。stopped が真になったら、読むのをやめて確保を捨てる (AbortError)
+  async read(file: Blob, progress: (p: number) => void, stopped: () => boolean = () => false) {
+    const quit = () => Object.assign(new Error('計算をやめました'), { name: 'AbortError' });
+    if (file.size < HASH_PROGRESS_BYTES || typeof file.stream !== 'function') {
+      const u8 = new Uint8Array(await file.arrayBuffer());
+      if (stopped()) throw quit();
+      return u8;
+    }
+    let out: Uint8Array | null = new Uint8Array(file.size);
     const reader = file.stream().getReader();
     let at = 0, last = -1;
     for (;;) {
       const { done, value } = await reader.read();
+      if (stopped()) {
+        out = null;
+        try { await reader.cancel(); } catch (e) { ignored('取り消しの失敗は次の計算に影響しない', e); }
+        throw quit();
+      }
       if (done) break;
       if (at + value.length > out.length) throw new Error('読んだ大きさが合いません');
       out.set(value, at);
@@ -29,13 +42,23 @@ export const FileHash = {
     }
     return at === out.length ? out : out.subarray(0, at);
   },
-  async digest(file: Blob, progress: (p: number) => void) {
+  // alive: 頼んだ側がまだ結果を待っているか (偽になったら読み込みをやめる)。やめたときは AbortError で断る
+  async digest(file: Blob, progress: (p: number) => void, alive: () => boolean = () => true) {
     const done = FileHash.cache.get(file);
     if (done) return done;
     const waiting = FileHash.pending.get(file);
-    if (waiting) return waiting;
+    if (waiting) {
+      // 同じファイルの計算が続いているところへ戻ってきた: 待つ側 (行) を新しい方に替えて、同じ計算の結果を待つ
+      if (FileHash.current && FileHash.current.file === file) { FileHash.current.alive = alive; FileHash.current.progress = progress; }
+      return waiting;
+    }
+    // 【追加 0.873】前の計算 (別のファイル) が残っていれば、やめさせる
+    if (FileHash.current) FileHash.current.stop();
+    let stop = false;
+    const me = { file, stop: () => { stop = true; FileHash.pending.delete(file); }, alive, progress };
+    FileHash.current = me;
     const p = (async () => {
-      const u8 = await FileHash.read(file, progress);
+      const u8 = await FileHash.read(file, n => me.progress(n), () => stop || !me.alive());
       const h = new Uint8Array(await crypto.subtle.digest('SHA-256', u8 as unknown as ArrayBuffer));
       let s = '';
       for (let i = 0; i < h.length; i++) s += (h[i] < 16 ? '0' : '') + h[i].toString(16);
@@ -43,7 +66,10 @@ export const FileHash = {
       return s;
     })();
     FileHash.pending.set(file, p);
-    try { return await p; } finally { FileHash.pending.delete(file); }
+    try { return await p; } finally {
+      if (FileHash.pending.get(file) === p) FileHash.pending.delete(file);
+      if (FileHash.current === me) FileHash.current = null;
+    }
   },
   // ファイル情報の行 (FileInfo.html が置いた .attr-hash) を埋める。alive が偽になったら (別のファイルに移ったら) 書かない
   attach(attrEl: HTMLElement, fd: FileRec, alive: () => boolean) {
@@ -54,14 +80,14 @@ export const FileHash = {
     if (!FileHash.available()) { v.textContent = '計算できません (このブラウザでは Web Crypto が使えません)'; return; }
     if (file.size > HASH_MAX_BYTES) { v.textContent = '大きすぎるため計算しません (' + Math.round(HASH_MAX_BYTES / 1048576) + ' MB まで)'; return; }
     if (!FileHash.cache.has(file)) v.textContent = '計算しています…';
-    FileHash.digest(file, p => { if (alive() && row.isConnected) v.textContent = '計算しています… ' + p + '%'; }).then(hex => {
+    FileHash.digest(file, p => { if (alive() && row.isConnected) v.textContent = '計算しています… ' + p + '%'; }, () => alive() && row.isConnected).then(hex => {
       const path = String((fd.file && fd.file.customPath) || fd.name);
       let set = FileHash.names.get(hex);
       if (!set) FileHash.names.set(hex, set = new Set());
       set.add(path);
       if (!alive() || !row.isConnected) return;
       FileHash.fill(v, hex, Array.from(set).filter(x => x !== path));
-    }).catch(e => { if (alive() && row.isConnected) v.textContent = '計算できませんでした (' + (e && e.message ? e.message : String(e)) + ')'; });
+    }).catch(e => { if (e && e.name === 'AbortError') return; if (alive() && row.isConnected) v.textContent = '計算できませんでした (' + (e && e.message ? e.message : String(e)) + ')'; });
   },
   fill(v: HTMLElement, hex: string, same: string[]) {
     v.textContent = '';

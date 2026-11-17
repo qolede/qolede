@@ -395,7 +395,9 @@ export const TreeMode = {
     TreeView.build(view);
     for (const n of TreeView.nodes) { const c = collapsed.get(n.id); if (c !== undefined && n.hasKids) n.collapsed = c; }
     TreeView.rebuild();
-    if (TreeView.filterText) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'keep' });
+    // 【修正 0.873】形式だけで絞っているとき (検索語が空) も絞り直す。0.872 までは検索語のあるときだけで、形式で絞ったまま順序を変えると、
+    // ボタンと帯は絞ったままなのに木には全部のファイルが出た (0.848 のレビュー A5)。apply は 0.838 で直してあった
+    if (TreeView.filtering()) TreeView.filter((document.getElementById('tb-search') as HTMLInputElement).value, { scroll: 'keep' });
     const target = TreeMode._nearestExisting(keep);
     if (target) TreeView.selectedId = target;
     if (el) {
