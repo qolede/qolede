@@ -1,7 +1,7 @@
 import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { coveredByOverlay, global, must, pageEl, showToast } from './00-prelude';
+import { coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
@@ -520,6 +520,9 @@ const PrintUI_ = {
     pop.hidden = true;
     document.body.appendChild(pop);
     PrintUI.pop = pop;
+    // 【追加 0.903】パネルの中で押した送りのキー (← → ・Space など) を裏のビューワへ渡さない (0.877 のレビューの K8)。チェックボックスに
+    // フォーカスがあるときの ← → が、パネルを開いたままファイルを送らないように (0.903 でチェックボックスは打ち込む欄の扱いをやめた)
+    holdNavKeys(pop);
     const root = document.createElement('div');
     root.id = 'print-root';
     document.body.appendChild(root);
@@ -541,6 +544,11 @@ const PrintUI_ = {
       } else if (e.key === 'Escape' && !PrintUI.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
         e.preventDefault();
         e.stopPropagation();
+        PrintUI.close();
+      } else if (!PrintUI.pop.hidden && !e.ctrlKey && !e.altKey && !e.metaKey && NAV_KEYS.includes(e.key) && !focusInside(PrintUI.pop) &&
+        !isTypingTarget(e.target) && !(e.key === ' ' && pressable(e.target)) && !coveredByOverlay()) {
+        // 【追加 0.903】パネルの外 (Tab で抜けた先の body など) で送りのキーを押したら、先にパネルを閉じる (0.877 のレビューの K8)。
+        // 0.902 まではパネルを開いたままファイルが変わり、パネルの説明が前のファイルのまま残った。外を押したときと同じく閉じて、キーはそのまま通す
         PrintUI.close();
       }
     }, true);
@@ -592,10 +600,12 @@ const PrintUI_ = {
       : '印刷できるものを表示していません。ファイルを開いてから印刷してください。';
   },
   // ---- パネル ----
+  backFocus: null as HTMLElement | null,   // 【追加 0.903】開く前にフォーカスのあった所 (閉じたら戻す。K8)
   open() {
     const cur = PrintUI.current();
     PrintUI.cur = cur;
     const pop = PrintUI.pop;
+    if (pop.hidden) PrintUI.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const esc = SvgPrintContext.esc;
     const opt = (name: string, value: unknown, list: string[][]) => '<select data-pref="' + name + '">' + list.map(([v, t]) =>
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
@@ -706,7 +716,13 @@ const PrintUI_ = {
       PrintUI.save();
       PrintUI.updateScaleNote();
       PrintUI.updatePreflight();   // 【追加 0.863】
-      if (k === 'recPaper') PrintUI.open();   // 【追加 0.246】ページ数の目安を出し直す
+      if (k === 'recPaper') {
+        PrintUI.open();   // 【追加 0.246】ページ数の目安を出し直す
+        // 【修正 0.903】作り直した後は、同じ選択欄へフォーカスを戻す (K8)。0.902 までは「印刷…」へ飛び、矢印キーで用紙を選び直している
+        // 途中の Enter で印刷が始まった
+        const again = PrintUI.pop.querySelector('[data-pref="recPaper"]') as HTMLElement | null;
+        if (again) again.focus();
+      }
     }));
     const go = pop.querySelector('#pr-go');
     if (go) { go.addEventListener('click', () => PrintUI.run()); go.focus(); }
@@ -784,8 +800,17 @@ const PrintUI_ = {
   },
   close() {
     if (!PrintUI.pop) return;
+    // 【追加 0.903】フォーカスがパネルの中にあれば、閉じた後に、開く前の所 (「印刷」のボタン・ツリーなど。見えなくなっていたら
+    // 「印刷」のボタン、それも「…」に入っているときは「…」) へ戻す (K8)。0.902 までは body に落ち、次の Tab は先頭の「ツリー」からに
+    // なった。フォーカスがパネルの外にあるとき (外を押して閉じたなど) は動かさない
+    const back = !PrintUI.pop.hidden && focusInside(PrintUI.pop);
+    const to = PrintUI.backFocus;
+    PrintUI.backFocus = null;
     PrintUI.pop.hidden = true;
     PrintUI.btn.setAttribute('aria-expanded', 'false');
+    if (!back) return;
+    if (to && to.isConnected && isShown(to)) to.focus({ preventScroll: true });
+    else if (!focusFirstShown(PrintUI.btn.id, 'tb-more')) (document.activeElement as HTMLElement).blur();
   },
   cadOptions(cur: PrintCur): CadPrintOpts {
     const p = PrintUI.prefs;

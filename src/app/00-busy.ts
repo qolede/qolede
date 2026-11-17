@@ -31,6 +31,9 @@ export const Busy = {
     foot.className = 'qd-busy-foot';
     const time = document.createElement('span');
     time.className = 'qd-busy-time';
+    // 【追加 0.903】経過の秒は読み上げさせない (0.877 のレビューの K11)。0.902 までは role="status" の中で書き換えるので、
+    // 1 秒ごとに読み上げが入った。何を読み込んでいるかの 1 行 (と進み具合) だけが読まれる
+    time.setAttribute('aria-hidden', 'true');
     foot.appendChild(time);
     let stop: HTMLButtonElement | null = null;
     if (opts.cancel) {

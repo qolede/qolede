@@ -75,7 +75,9 @@
     </section>
     <!-- 【追加 0.194】設定。中身は TouchUI.arrangeToolbar() がツールバーなどから移す -->
     <div id="settings-pop" role="dialog" aria-label="設定" hidden><h2>設定</h2><button type="button" class="pop-close" id="settings-close" aria-label="設定を閉じる" title="閉じる (Esc)">&times;</button></div>
-    <div id="workspace">
+    <!-- 【追加 0.903】起動画面を出しているあいだは、裏の本体 (ツリーの操作・検索欄・ツリー・拡大縮小) に Tab を止めない (inert。0.877 のレビューの K5)。
+         成果品を読み込んだら外す (13-tree-view の initTrees) -->
+    <div id="workspace" inert>
       <div id="tree-backdrop"></div>
       <div id="sidebar">
         <div id="file-tree" tabindex="0"></div>
@@ -85,7 +87,7 @@
       <div id="content-pane">
         <div id="drag-mask" class="drag-overlay"></div>
 
-        <img id="view-image" class="viewer-element" />
+        <img id="view-image" class="viewer-element" alt="" />
         <section id="view-native" class="viewer-element">
           <div id="native-pdf-help" role="status" hidden><span id="native-pdf-message">白画面・ダウンロードになった場合は</span><button id="native-pdf-rescue" title="このファイルだけPDFiumで開き直す(保存した表示方式は変わらない)">PDFiumで表示する</button></div>
           <iframe id="view-doc" src="about:blank" title="プレビュー"></iframe>
@@ -96,7 +98,7 @@
             
           </div><div id="pdf-stage"></div>
         </section>
-        <pre id="view-text" class="viewer-element"></pre>
+        <pre id="view-text" class="viewer-element" tabindex="0" aria-label="テキストの表示領域"></pre>
         <!-- 【追加 0.183】Markdown の整形表示 (TextView の「整形」) -->
         <div id="view-md" class="viewer-element" tabindex="0" aria-label="Markdown の表示領域"></div>
         <!-- 【追加 0.178】Excel・Word・PowerPoint の表示 (OfficeView)。tabindex は矢印キーでのスクロール用 -->
@@ -118,7 +120,7 @@
           <div id="view-audio-name"></div>
           <audio id="view-audio-player" controls preload="metadata" tabindex="0" aria-label="音声の再生"></audio>
         </div>
-        <canvas id="view-cad-drawing" class="viewer-element"></canvas>
+        <canvas id="view-cad-drawing" class="viewer-element" role="img" aria-label="図面"></canvas>
         <div id="view-unsupported" class="viewer-element">
           <div id="unsupported-main">電子成果品ビューワは、このファイル形式のプレビューに対応していません。</div>
           <div style="font-size: 14px; font-weight: normal; margin-top: 10px;">「属性」でファイル情報を確認できます。ボタンが見当たらない場合は「…」(その他)を開いてください。</div>
@@ -196,7 +198,7 @@
         </select>
       </label>
     </div>
-    <div id="overlay-help">
+    <div id="overlay-help" role="dialog" aria-modal="true" aria-label="操作のヘルプ">
       <div class="help-card">
         <span class="help-close" id="help-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
         <h2>操作のヘルプ</h2>

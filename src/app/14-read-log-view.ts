@@ -1,7 +1,7 @@
 // 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (14-auth-list) と同じ型の重ね窓。
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は 02-read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
-import { pageEl } from './00-prelude';
+import { pageEl, trapTab } from './00-prelude';
 import { AppState } from './02-app-state';
 import { ReadLog } from './02-read-log';
 import { showPreview } from './07-show-preview';
@@ -83,6 +83,7 @@ export const ReadLogView = {
     el.appendChild(card);
     el.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ReadLogView.hide(); return; }
+      trapTab(e, el);        // 【追加 0.903】Tab は一覧の中で回す (最後の部品から裏の本体へ出ない。0.877 のレビューの K3)
       e.stopPropagation();   // 一覧の中のキーをファイルの送りに渡さない
     });
     el.addEventListener('pointerdown', e => { if (e.target === el) ReadLogView.hide(); });

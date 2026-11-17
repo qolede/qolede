@@ -539,6 +539,7 @@ export function initTrees(treeDataNodes: TreeDataNode[]) {
   TreeView.build(treeDataNodes);
   pageEl('start-screen').style.display = 'none';
   pageEl('workspace').style.opacity = '1';
+  pageEl('workspace').removeAttribute('inert');   // 【追加 0.903】起動画面のあいだ止めていた Tab を戻す (0.877 のレビューの K5。HTML の側で inert を付けてある)
   pageEl('toolbar').classList.add('ready');
   pageEl('statusbar').classList.add('ready');
 }

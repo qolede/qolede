@@ -105,6 +105,10 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
   const keepImage = fileData.type === 'image' && viewImageEl.style.display === 'block' && !!viewImageEl.getAttribute('src') &&
     !SvgLayers.isSvgFile(fileData) && !Svgz.isName(fileData.name);
+  // 【追加 0.903】写真・図面に名前を付ける (読み上げソフトで「名前の無い画像」にならないように。0.877 のレビューの K13)
+  viewImageEl.alt = fileData.name || '';
+  const cadCanvas = document.getElementById('view-cad-drawing');
+  if (cadCanvas) cadCanvas.setAttribute('aria-label', '図面' + (fileData.name ? ': ' + fileData.name : ''));
   PageBar.hide();
   LayerPanel.hide();
   SvgLayers.dispose();   // 【追加 0.195】

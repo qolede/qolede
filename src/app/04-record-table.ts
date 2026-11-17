@@ -176,7 +176,7 @@ export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
     if (file.type === 'folder') {
       content = icon('folder');   // 【変更 0.210】
     } else if (file.type === 'image') {
-      content = html`<img data-file-index="${i}" />`;
+      content = html`<img data-file-index="${i}" alt="" />`;   // 【変更 0.903】名前は下に出ているので、絵は読み上げない (alt=""。K13)
     } else if (file.type === 'text') {
       // 【変更 0.183】文字ファイルも縮小画像を作る (TextThumb)。空のときはアイコンに差し替える
       content = html`<canvas data-file-index="${i}"></canvas>`;
