@@ -5,7 +5,7 @@ import { AudioView } from '../../src/app/43-audio-view';
 import { getFileCategory, Icons } from '../../src/app/11-file-types-records';
 
 const unsupported = vi.hoisted(() => vi.fn());
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported }));
+vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') } }));   // 【変更 0.901】Reopen (読み直す) が増えた
 
 const setup = () => {
   document.body.innerHTML = '<div id="view-audio"><div id="view-audio-name"></div><audio id="view-audio-player"></audio></div>';

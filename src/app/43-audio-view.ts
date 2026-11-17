@@ -8,6 +8,7 @@
 import { pageEl } from './00-prelude';
 import { devLog } from '../common/ignore';   // 【追加 0.825】
 import { showUnsupported } from './06-unsupported';
+import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
 import { formatDuration } from './32-video-view';
 import type { ScanFile } from './02-file-rec';
 
@@ -51,6 +52,9 @@ export const AudioView = {
         el.load();
         showUnsupported('この音声は、このブラウザーでは再生できません。WAVE・MP3・AAC (m4a)・Ogg・FLAC は再生できます。' +
           'WMA などは、この音声に対応したソフトで開いてください。');
+        // 【修正 0.901】ファイルそのものを読めなくなっているとき (移動・削除・変更・USB やネットワークが切れた) は、
+        // 「再生できません」ではなく、読めないことを出す (0.877 のレビューの R4)。要素のエラーからは理由が分からないので、頭を読んで確かめる
+        void goneErrorOf(file).then(gone => { if (gone && gen === AudioView.gen && isLive()) showUnsupported(failText('この音声', gone, '再生'), true); });
       };
       const GEN = () => AudioView.gen;
       let waited = false;

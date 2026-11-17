@@ -21,6 +21,14 @@ export const Svgz = {
   isName(name: string | null | undefined) {
     return /\.svgz$/i.test(String(name || ''));
   },
+  // 【追加 0.901】<img> に渡す SVG の Blob に、種類 (image/svg+xml) を付ける (0.877 のレビューの S2)。
+  // ブラウザは、種類が空の Blob を <img> に渡されると、ラスター画像は中身から見分けるが SVG は見分けない。ZIP から開いた成果品の
+  // File には種類が無く (common/zip-delivery)、0.900 までは .svg のプレビュー・縮小画像・関連の帯が壊れた画像の印になった
+  // (フォルダから開いた File は OS が拡張子から種類を付けるので出る)。.svg 以外と、種類が付いているものはそのまま返す。
+  // <img> に出すかぎり、種類を付けても SVG の中のスクリプトは動かず、外へも読みに行かない
+  typed<T extends Blob>(file: T, name: string | null | undefined): T | Blob {
+    return /\.svg$/i.test(String(name || '')) && file.type !== 'image/svg+xml' ? file.slice(0, file.size, 'image/svg+xml') : file;
+  },
   isGzip(u8: Uint8Array | null | undefined) {
     return !!u8 && u8.length >= 2 && u8[0] === 0x1F && u8[1] === 0x8B;
   },

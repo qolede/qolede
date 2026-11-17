@@ -1,4 +1,4 @@
-import { failText } from '../common/errors';   // 【追加 0.846】
+import { errorKind, failReason, failText, goneErrorOf } from '../common/errors';   // 【追加 0.846】
 import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from './00-prelude';
 import { ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
@@ -168,7 +168,13 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.542】拡張子が .pdf でも中身が PDF でないものは、iframe に入れない
       const isPdfBody = await PdfDisplay.looksPdf(fileOf(fileData));
       if (isPreviewStale(token)) return;
-      if (!isPdfBody) { PdfDisplay.failed(token, '中身が PDF ではありません。'); showUnsupported('このファイルは PDF として読めません (中身が PDF ではありません)。'); return; }
+      if (!isPdfBody) {
+        // 【修正 0.901】ファイルそのものを読めなくなっているときは、「PDF ではありません」ではなく、読めないことを出す (0.877 のレビューの R4)
+        const gone = await goneErrorOf(fileOf(fileData));
+        if (isPreviewStale(token)) return;
+        if (gone) { PdfDisplay.failed(token, 'ファイルを読めませんでした。'); showUnsupported(failText('この PDF ファイル', gone), true); return; }
+        PdfDisplay.failed(token, '中身が PDF ではありません。'); showUnsupported('このファイルは PDF として読めません (中身が PDF ではありません)。'); return;
+      }
     }
     // 【注記 0.515】この iframe には sandbox が無く、blob: の中身はこのページと同じ権限で動く。
     // PDF だから安全なので、FileTypeConfig.doc に PDF 以外の形式を足さない (足すなら、ここの作りを見直す)
@@ -290,7 +296,15 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;
       console.error(e);
-      showToast(failText('この図面', e), 'error');
+      // 【修正 0.901】失敗の理由を画面に残す (0.877 のレビューの R2)。0.900 までは 4 秒で消えるトーストだけで、後には白い (背景色の)
+      // 図面の画面と拡大・縮小のボタンが残り、空の図面に見えた。ほかの種類 (写真・PDF・Office・点群) と同じく、キャンバスを隠して
+      // 案内の文を出し、読み取り結果の一覧にも載せる。一時的な失敗 (解析の時間切れ・ファイルを読めなかった) のために「読み直す」も出す
+      if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
+      renderer.destroy();
+      canvas.style.display = 'none';
+      showUnsupported(failText('この図面', e), errorKind(e) !== 'format');   // 壊れている・形式が違うと分かったものには「読み直す」を出さない
+      ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'cad', ['読み込めなかった: ' + (failReason(e) || '理由は分かりません')], true);
+      try { StatusBar.update(); } catch (e2) { console.debug('StatusBar 更新に失敗', e2); }
     }
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD・XYZ・PTS)

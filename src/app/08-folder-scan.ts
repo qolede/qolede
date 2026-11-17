@@ -42,33 +42,51 @@ export const ScanProgress = {
     loadingStatus.innerText = 'スキャン中: ' + ScanProgress.counts() + ' (' + sec + ' 秒)' +
       (ScanProgress.path ? '\n' + ScanProgress.path : '');
   },
-  done() { return ScanProgress.counts() + 'を読み込みました。' + (ScanProgress.failed.length ? ' (読めないファイル ' + ScanProgress.failed.length.toLocaleString() + ' 件を飛ばしました)' : ''); },
+  // 【変更 0.901】読めないフォルダ (failed の中の「…/」) も数えて知らせる (R1)
+  failedText() {
+    const dirs = ScanProgress.failed.filter(p => p.endsWith('/')).length, n = ScanProgress.failed.length - dirs;
+    return [n ? '読めないファイル ' + n.toLocaleString() + ' 件' : '', dirs ? '読めないフォルダ ' + dirs.toLocaleString() + ' 件' : ''].filter(Boolean).join('・');
+  },
+  done() { return ScanProgress.counts() + 'を読み込みました。' + (ScanProgress.failed.length ? ' (' + ScanProgress.failedText() + 'を飛ばしました)' : ''); },
   // 【追加 0.693】読めたファイルが 0 件のときの文言。読めないファイルがあったときは、空のフォルダと区別する (X22)
   emptyText() {
     const f = ScanProgress.failed;
-    return f.length ? 'フォルダ内のファイル ' + f.length.toLocaleString() + ' 件を読めませんでした (' + f.slice(0, 3).join('、') + (f.length > 3 ? ' ほか' : '') + ')。ほかのソフトで開いているか、読む権限が無いかを確かめてください。'
+    return f.length ? 'フォルダ内の' + (f.some(p => p.endsWith('/')) ? 'ファイル・フォルダ ' : 'ファイル ') + f.length.toLocaleString() + ' 件を読めませんでした (' + f.slice(0, 3).join('、') + (f.length > 3 ? ' ほか' : '') + ')。ほかのソフトで開いているか、読む権限が無いかを確かめてください。'
       : 'フォルダ内にファイルが見つかりませんでした。';
   }
 };
-export async function getFilesFromDirectoryHandle(dirHandle: any, path = ''): Promise<ScanFile[]> {   // dirHandle: FileSystemDirectoryHandle
+// 【修正 0.901】下位のフォルダの一覧が読めない (権限が無い・途中で消えた・道筋が長すぎるなど) ときは、そのフォルダだけを飛ばして続ける
+// (0.877 のレビューの R1)。0.900 までは例外が一番上まで抜け、読めたファイルも全部捨てて「フォルダへのアクセスに失敗しました。」と
+// だけ出た。飛ばしたフォルダは ScanProgress.failed に「…/」の形で入れ、件数と読み取り結果の一覧で知らせる。途中まで読めた分は残す。
+// 一番上のフォルダ (top) そのものが読めないときだけ、今までどおり呼んだ側へ投げる。
+export function skipFolder(path: string, e: unknown) {
+  console.warn('読めないフォルダを飛ばしました:', path, e);
+  ScanProgress.failed.push(path);
+}
+export async function getFilesFromDirectoryHandle(dirHandle: any, path = '', top = true): Promise<ScanFile[]> {   // dirHandle: FileSystemDirectoryHandle
   let files: ScanFile[] = [];
   ScanProgress.path = path;   // 【追加 0.220】
   ScanProgress.show(false);
-  for await (const entry of dirHandle.values()) {
-    if (entry.kind === 'file') {
-      // 【修正 0.185】読めないファイル (使用中・途中で消えたなど) が 1 つあると、
-      // フォルダ全体の読み込みが失敗していた。そのファイルだけ飛ばす。
-      let file: ScanFile;
-      try { file = await entry.getFile(); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + entry.name, e); ScanProgress.failed.push(path + entry.name); continue; }   // 【変更 0.693】数えて知らせる (X22)
-      file.customPath = path + entry.name;
-      files.push(file);
-      ScanProgress.files++;   // 【追加 0.220】
-      ScanProgress.show(false);
-    } else if (entry.kind === 'directory') {
-      ScanProgress.folders++;   // 【追加 0.220】
-      const nestedFiles = await getFilesFromDirectoryHandle(entry, path + entry.name + '/');
-      for (const f of nestedFiles) files.push(f);   // 【修正 0.185】件数がとても多いと引数に広げられない
+  try {
+    for await (const entry of dirHandle.values()) {
+      if (entry.kind === 'file') {
+        // 【修正 0.185】読めないファイル (使用中・途中で消えたなど) が 1 つあると、
+        // フォルダ全体の読み込みが失敗していた。そのファイルだけ飛ばす。
+        let file: ScanFile;
+        try { file = await entry.getFile(); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + entry.name, e); ScanProgress.failed.push(path + entry.name); continue; }   // 【変更 0.693】数えて知らせる (X22)
+        file.customPath = path + entry.name;
+        files.push(file);
+        ScanProgress.files++;   // 【追加 0.220】
+        ScanProgress.show(false);
+      } else if (entry.kind === 'directory') {
+        ScanProgress.folders++;   // 【追加 0.220】
+        const nestedFiles = await getFilesFromDirectoryHandle(entry, path + entry.name + '/', false);
+        for (const f of nestedFiles) files.push(f);   // 【修正 0.185】件数がとても多いと引数に広げられない
+      }
     }
+  } catch (e) {
+    if (top) throw e;
+    skipFolder(path, e);   // 【修正 0.901】R1
   }
   return files;
 }
@@ -117,39 +135,45 @@ export function unlockFolderBtn() {
 // 失敗と 0 件は必ず選び直せる状態へ戻す。
 export async function startBuild(filesArray: ScanFile[]) {
   try {
-    const ok = await buildDirectoryAndMetadata(filesArray);
-    // 表示できるファイルが無かった場合は false が返る。
-    // 画面は組み上がっていないので、選び直せる状態に戻す。
-    if (ok === false) unlockFolderBtn();
-  } catch (err) {
-    console.error(err);
-    loadingStatus.innerText = `解析エラーが発生しました。コンソールを確認してください。`;
-    unlockFolderBtn();
+      const ok = await buildDirectoryAndMetadata(filesArray);
+      // 表示できるファイルが無かった場合は false が返る。
+      // 画面は組み上がっていないので、選び直せる状態に戻す。
+      if (ok === false) unlockFolderBtn();
+    } catch (err) {
+      console.error(err);
+      loadingStatus.innerText = `解析エラーが発生しました。コンソールを確認してください。`;
+      unlockFolderBtn();
+    }
   }
-}
-// webkitGetAsEntry でたどる (getAsFileSystemHandle が使えないブラウザ向け)
-export async function readDropEntry(dirEntry: any, path: string): Promise<ScanFile[]> {   // dirEntry: FileSystemDirectoryEntry
-  const files: ScanFile[] = [];
-  ScanProgress.path = path;
-  ScanProgress.show(false);
-  const reader = dirEntry.createReader();
-  for (;;) {
-    const batch: any = await new Promise((res, rej) => reader.readEntries(res, rej));   // 100 件ずつ返る
-    if (!batch.length) break;
-    for (const en of batch) {
-      if (en.isFile) {
-        let file: ScanFile;
-        try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); ScanProgress.failed.push(path + en.name); continue; }   // 【変更 0.693】X22
-        file.customPath = path + en.name;
-        files.push(file);
-        ScanProgress.files++;
-        ScanProgress.show(false);
-      } else if (en.isDirectory) {
-        ScanProgress.folders++;
-        const sub = await readDropEntry(en, path + en.name + '/');
-        for (const f of sub) files.push(f);
+  // webkitGetAsEntry でたどる (getAsFileSystemHandle が使えないブラウザ向け)
+  // 【修正 0.901】読めない下位のフォルダは飛ばして続ける (getFilesFromDirectoryHandle と同じ。R1)
+  export async function readDropEntry(dirEntry: any, path: string, top = true): Promise<ScanFile[]> {   // dirEntry: FileSystemDirectoryEntry
+    const files: ScanFile[] = [];
+    ScanProgress.path = path;
+    ScanProgress.show(false);
+  try {
+    const reader = dirEntry.createReader();
+    for (;;) {
+      const batch: any = await new Promise((res, rej) => reader.readEntries(res, rej));   // 100 件ずつ返る
+      if (!batch.length) break;
+      for (const en of batch) {
+        if (en.isFile) {
+          let file: ScanFile;
+          try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); ScanProgress.failed.push(path + en.name); continue; }   // 【変更 0.693】X22
+          file.customPath = path + en.name;
+          files.push(file);
+          ScanProgress.files++;
+          ScanProgress.show(false);
+        } else if (en.isDirectory) {
+          ScanProgress.folders++;
+          const sub = await readDropEntry(en, path + en.name + '/', false);
+          for (const f of sub) files.push(f);
+        }
       }
     }
+  } catch (e) {
+    if (top) throw e;
+    skipFolder(path, e);
   }
   return files;
 }
@@ -784,7 +808,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     TreeAuth.start();
     void FormatSummary.start();   // 【追加 0.867】形式の集計 (手の空いたときに進める)
     // 【追加 0.861】読めなかったファイルを、読み取り結果の一覧に名前で出す (0.693 までは件数だけ)
-    for (const p of ScanProgress.failed) ReadLog.put(p, p.split('/').pop() || p, null, 'scan', ['フォルダの読み込みで読めなかった (使用中・途中で消えたなど)'], true);           // 【追加 0.219】ツリーの検証の印
+    // 【変更 0.901】読めなかったフォルダ (「…/」) は、フォルダの名前と「中身を読めなかった」で載せる (R1)
+    for (const p of ScanProgress.failed) {
+      if (p.endsWith('/')) ReadLog.put(p, p.slice(0, -1).split('/').pop() + '/', null, 'scan', ['フォルダの中身を読めなかった (読む権限が無い・途中で消えたなど)。この下のファイルは一覧に出ていない'], true);
+      else ReadLog.put(p, p.split('/').pop() || p, null, 'scan', ['フォルダの読み込みで読めなかった (使用中・途中で消えたなど)'], true);
+    }           // 【追加 0.219】ツリーの検証の印
     if (AppState.files.length > 0) showPreview(0);
     // 【追加 0.152】参考図の欠落を 1 度だけ知らせる。件数が多いと名前で
     // 埋まるので、先頭 3 件だけ挙げて残りは件数にする。

@@ -1,4 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
+import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
 import { must, pageEl, showToast } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { AppState } from './02-app-state';
@@ -397,6 +398,9 @@ export const PdfPane = {
       (PdfDisplay.nativeAvailable()
         ? ' ツールバーで表示方式を選び直すか、標準PDFビューワで開いてください。'
         : ' この環境では標準PDFビューワも無効です。');
+    // 【修正 0.901】ファイルそのものを読めなくなっているとき (移動・削除・変更・USB やネットワークが切れた) は、「壊れているか、PDF ではありません」
+    // ではなく、読めないことを出す (0.877 のレビューの R4)。PDFium の失敗の文からは見分けられないので、頭を読んで確かめる
+    if (s.fileData.file) void goneErrorOf(s.fileData.file).then(gone => { if (gone && PdfPane.current(s)) PdfPane.note.textContent = failText('この PDF ファイル', gone); });
     updateNavState();
   },
   // 【変更 0.687】tiff を渡すと、TIFF を包んだ PDF (そのバイト列) を描く。PDF 固有の所 (パスワード・標準PDF・

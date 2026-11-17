@@ -8,6 +8,7 @@
 import { pageEl } from './00-prelude';
 import { devLog } from '../common/ignore';   // 【追加 0.825】
 import { showUnsupported } from './06-unsupported';
+import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
 import type { ScanFile } from './02-file-rec';
 
 /** 再生できたときの映像の大きさと長さ */
@@ -57,6 +58,9 @@ export const VideoView = {
         el.load();
         showUnsupported('この動画は、このブラウザーでは再生できません。MP4 (H.264) と WebM は再生できます。' +
           'WMV・AVI・MPEG-2 などは、この動画に対応したソフトで開いてください。');
+        // 【修正 0.901】ファイルそのものを読めなくなっているとき (移動・削除・変更・USB やネットワークが切れた) は、
+        // 「再生できません」ではなく、読めないことを出す (0.877 のレビューの R4)。要素のエラーからは理由が分からないので、頭を読んで確かめる
+        void goneErrorOf(file).then(gone => { if (gone && gen === VideoView.gen && isLive()) showUnsupported(failText('この動画', gone, '再生'), true); });
       };
       // 【変更 0.786】見出しを読めた後も、次の動画・後片付けまでエラーを見張る (再生・復号に失敗したら案内を出す)。0.766 までは
       // 見出しが届いた時点でエラーの見張りも外し、後から再生できなくなっても案内が出なかった (0.680 のレビューの動画メタデータ後のエラー)

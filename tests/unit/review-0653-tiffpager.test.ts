@@ -10,7 +10,7 @@ vi.mock('../../src/app/10-tiff', () => ({
     pend.list.push({ page, file: file.name, ok: () => res({ url: 'blob:' + file.name + page, pageCount: 3, pageIndex: page, width: 10, height: 10 }), ng: () => rej(new Error('壊れたページ')) });
   }),
 }));
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: () => {} }));
+vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: () => {}, Reopen: { run: null, button: () => document.createElement('button') } }));   // 【変更 0.901】Reopen (読み直す) が増えた
 
 import { PageBar, TiffPager, TiffPageSource } from '../../src/app/16-layers-pages';
 import { AppState } from '../../src/app/02-app-state';

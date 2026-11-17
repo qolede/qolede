@@ -1,4 +1,4 @@
-import { failText } from '../common/errors';   // 【追加 0.846】
+import { errorKind, failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from './00-prelude';
 import { cancelCadParse } from './01-cad-renderer';
@@ -8,7 +8,7 @@ import { updateHistoryButtons, updateNavState } from './18-nav-status';
 import { processThumbQueue } from './03-thumbnails';
 import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
 import { PreviewStrategies } from './06-preview';
-import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { Reopen, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { PointView } from './31-point-view';   // 【追加 0.503】
@@ -38,13 +38,16 @@ import { ImageHold } from './06-image-hold';
 export const SETTLE_MS = 120;
 // 【変更 0.462】選んだ直後に動かす表示 (操作盤の位置・パンくず・ステータスバーの左)。23-start が入れる
 // (ここから TouchUI・StatusBar を読むと読み合いになるため。RefStrip.open と同じやり方)
-export const PreviewHooks = { selected: null as ((f: FileRec) => void) | null };
+// 【追加 0.901】shown は、表示を組み終えた後に呼ぶ (開いている印刷のパネルを今の表示に合わせる。0.877 のレビューの R5)
+export const PreviewHooks = { selected: null as ((f: FileRec) => void) | null, shown: null as (() => void) | null };
 let lastShowAt = -Infinity;
 // 【追加 0.463】押しっぱなしの間も、写真は LONG_HOLD_MS ごとに 1 枚開いて見せる (UI改善提案_Qolede0455 の 4.5・0454 の 3.3)。
 // 0.462 までは 120 ms より短い間隔で押し続けると、離すまで 1 枚も出なかった
 const LONG_HOLD_MS = 400;
 let lastLoadAt = -Infinity;
 // -------------------------------------------------------------------------------------------------
+// 【追加 0.901】失敗・中止の案内の「読み直す」(R3)。表示中のファイルを force で開き直す (履歴には積まない)
+Reopen.run = () => { if (AppState.currentIndex >= 0 && AppState.currentIndex < AppState.files.length) void showPreview(AppState.currentIndex, { force: true }); };
 export async function showPreview(index: number, options: any = {}) {   // options: { force } など (PdfDisplay.begin へも渡す)
   if (index < 0 || index >= AppState.files.length) return;
   if (AppState.currentIndex === index && !options.force) {
@@ -113,7 +116,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
     fileData.type !== 'points' && fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
-    AppState.previewUrl = createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : fileData.file);   // 【変更 0.542】PDF は種類を固定する
+    AppState.previewUrl = createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : Svgz.typed(fileData.file, fileData.name));   // 【変更 0.542】PDF は種類を固定する 【変更 0.901】SVG も (S2)
   }
   // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。
   // 0.462 までは描き終えてから入れたので、前の写真を残している間・PDF や図面を読んでいる間は、前のファイルの属性が見えていた。
@@ -152,9 +155,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
     ImageHold.endHold();   // 【追加 0.461】
     // 【変更 0.846】ファイルそのものを読めないとき (移動・削除) だけ、利用者に確かめてもらう文にする。ほかはビューワの側の失敗として出す
-    showUnsupported(e && (e.name === 'NotReadableError' || e.name === 'NotFoundError')
-      ? 'このファイルを読めませんでした。ファイルが移動・削除・変更されたかもしれません。' + (e.message ? ' (' + e.message + ')' : '')
-      : failText('このファイル', e));
+    // 【変更 0.901】その見分けは failReason (0.886) に任せ、ここは failText だけにした。「読み直す」も出す (0.877 のレビューの R3・R4)
+    showUnsupported(failText('このファイル', e), errorKind(e) !== 'format');
   }
   // 【追加 0.110】表示の組み立てに時間がかかっている間に別のファイルへ
   // 移られていたら、この先 (属性パネル・参照図面ボタン・ステータスバー) は
@@ -187,4 +189,5 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (TreeView.rootEl) TreeView.select(fileData.id, true);
   // ツールバーの状態(上へ/ルート/前後ボタン)を更新
   updateNavState();
+  if (PreviewHooks.shown) { try { PreviewHooks.shown(); } catch (e) { devLog('PreviewHooks.shown', e); } }   // 【追加 0.901】印刷のパネルが開いていれば、今の表示に合わせて作り直す (R5)
 }

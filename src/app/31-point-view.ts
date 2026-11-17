@@ -8,7 +8,7 @@
 //   ・色: 色 (RGB)・高さ・強度・分類。点の大きさ、背景の明暗、X と Y の入れ替え (測量の X=北・Y=東)。
 //   ・図は textContent と属性で作る (中身を HTML として読まない)。
 // =================================================================================================
-import { FormatError, failReason, failText } from '../common/errors';   // 【追加 0.846】
+import { FormatError, errorKind, failReason, failText } from '../common/errors';   // 【追加 0.846】
 import { WheelZoomDir } from './00-view-prefs';   // 【追加 0.859】
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
@@ -18,6 +18,7 @@ import { compile, lookAt, mul, perspective } from './29-landxml-gl';
 import { Jpr } from './28-jpr';
 import { PointMap } from './32-point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 import { Busy } from './00-busy';   // 【追加 0.864】
+import { Reopen } from './06-unsupported';   // 【追加 0.901】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
@@ -160,7 +161,7 @@ export const PointView = {
     host.appendChild(wrap);
     // 【変更 0.864】待ちの表示を共通の型 (Busy) にした。長くかかったら「中止」を出す (読み取りは alive で止まる)
     const busy = Busy.show(wrap, '点群を読み込んでいます', {
-      cancel: () => { PointView.gen++; Busy.stopped(wrap, '点群の読み込み'); }
+      cancel: () => { PointView.gen++; Busy.stopped(wrap, '点群の読み込み', Reopen.run ? Reopen.button() : null); }   // 【修正 0.901】読み直すボタン (R3)
     });
     try {
       const ps = await PointRead.read(file, {
@@ -185,6 +186,7 @@ export const PointView = {
       const p = document.createElement('div');
       p.textContent = failText('この点群', e);
       box.append(h, p);
+      if (Reopen.run && errorKind(e) !== 'format') box.appendChild(Reopen.button());   // 【追加 0.901】一時的な失敗の後に読み直せるように (R3)
       wrap.appendChild(box);
       return null;
     }

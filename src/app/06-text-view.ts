@@ -1,3 +1,4 @@
+import { isGoneError } from '../common/errors';   // 【追加 0.901】
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -348,6 +349,7 @@ const TextView_ = {
       if (!ent) throw new Error('中に KML がありません');
       return { bytes: await ZipReader.extractOfBlob(f, ent, 0, TextView.LIMIT), note: '' };
     } catch (e) {
+      if (isGoneError(e)) throw e;   // 【修正 0.901】ファイルそのものを読めないときは、外側の案内 (移動・削除・変更されたかもしれません) に任せる (0.877 のレビューの R4)
       return { bytes: new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e)), note: 'KMZ を読めませんでした' };
     }
   },

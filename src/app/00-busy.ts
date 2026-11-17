@@ -75,11 +75,16 @@ export const Busy = {
     return handle;
   },
   /** 中止したあとに残す一文 */
-  stopped(host: HTMLElement, what: string) {
+  // 【修正 0.901】retry (読み直すボタン) を渡せるようにした (0.877 のレビューの R3)。0.900 までは「もう一度開くと読み直します」と出したが、
+  // 同じファイルを選び直しても開き直さない作りなので、何も起きなかった。ボタンが無いときは、ほかのファイルへ移って戻る手順を書く
+  stopped(host: HTMLElement, what: string, retry?: HTMLButtonElement | null) {
     const el = document.createElement('div');
     el.className = 'qd-busy qd-busy-stopped';
     el.setAttribute('role', 'status');
-    el.textContent = what + 'を中止しました。もう一度開くと読み直します';
+    const t = document.createElement('span');
+    t.textContent = what + 'を中止しました。' + (retry ? '' : 'ほかのファイルを開いてから戻ると読み直します');
+    el.appendChild(t);
+    if (retry) el.append(' ', retry);
     host.appendChild(el);
   }
 };

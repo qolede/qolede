@@ -528,6 +528,9 @@ const PrintUI_ = {
     // Ctrl+P は Edge の印刷をすぐ出さず、このパネルを開く (文字入力中も)
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+        // 【修正 0.901】押したままの繰り返しは受けない (0.877 のレビューの R6)。0.900 までは 1 回目でパネルが開き、
+        // 繰り返しの 2 回目で印刷が走った (用紙・向きを選ぶ間が無い)。Edge の印刷の画面も出さない
+        if (e.repeat) { e.preventDefault(); e.stopPropagation(); return; }
         // 標準PDFで「共通キー優先」のときは、これまでどおり PDF 側の印刷へ渡す
         const c = PrintUI.current();
         if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
@@ -705,6 +708,17 @@ const PrintUI_ = {
     if (nat) nat.addEventListener('click', () => { PrintUI.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
     PrintUI.updateScaleNote();
     PrintUI.updatePreflight();   // 【追加 0.863】
+  },
+  // 【追加 0.901】表示が変わったときに、開いているパネルを今の表示に合わせて作り直す (0.877 のレビューの R5)。showPreview の終わりが呼ぶ。
+  // 0.900 まではパネルが前のファイルの名前・設定のまま残り、「印刷…」を押すと今のファイルが別の設定 (図面なら図面の側の用紙) で
+  // 印刷された。読み込みの途中で開いた「印刷できるものを表示していません」も、表示が出た後までそのままだった。
+  // 準備中 (busy) は触らない。フォーカスがパネルの外にあったら、作り直した後で元へ戻す (送りのキーを奪わない)
+  sync() {
+    const pop = PrintUI.pop;
+    if (!pop || pop.hidden || PrintUI.busy) return;
+    const act = document.activeElement as HTMLElement | null;
+    PrintUI.open();
+    if (act && act !== document.body && !pop.contains(act) && act.isConnected && document.activeElement !== act) act.focus({ preventScroll: true });
   },
   // 【追加 0.863】印刷の予告の 1 行。押す前に、用紙・向き・倍率と、どの絵で出るか (経路) を読めるようにする
   preflight(): string {
@@ -1393,7 +1407,7 @@ const PrintUI_ = {
     cur.token = AppState.previewToken;   // 【追加 0.207】
     const go = PrintUI.pop.querySelector('#pr-go');
     if (go) { go.disabled = true; go.textContent = '準備しています…'; }
-    let ok = false;
+    let ok = false, moved = false;
     try {
       PrintUI.cleanup();
       if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
@@ -1404,13 +1418,18 @@ const PrintUI_ = {
       else ok = PrintUI.prepareLive(cur);
       if (ok) PrintUI.checkSame(cur);
     } catch (e) {
-      if (e && e.name === 'PrintMoved') showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
+      if (e && e.name === 'PrintMoved') { moved = true; showToast('準備中に表示が変わったため、印刷を中止しました', 'warn'); }
       else if (e && e.name === 'PrintHolding') showToast(PrintUI.HOLD_MSG, 'warn');   // 【追加 0.604】
       else { console.error(e); showToast(failText('この内容', e, '印刷'), 'error'); }
       ok = false;
     }
     PrintUI.busy = false;
-    if (!ok) { PrintUI.cleanup(); if (go) { go.disabled = false; go.textContent = '印刷…'; } return; }
+    if (!ok) {
+      PrintUI.cleanup();
+      if (go) { go.disabled = false; go.textContent = '印刷…'; }
+      if (moved) PrintUI.sync();   // 【追加 0.901】準備中に表示が変わったら、パネルも今の表示に合わせる (R5)
+      return;
+    }
     PrintUI.close();
     PrintUI.prepared = true;
     // 描画が反映されてから印刷画面を開く

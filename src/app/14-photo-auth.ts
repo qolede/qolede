@@ -12,6 +12,7 @@ export interface AuthResult {
   status: string; note?: string; software?: string; shotAt?: string; seg?: string;
   imgOk?: boolean | null; dateOk?: boolean | null;
   svg?: boolean; vendor?: string; svgSoftware?: string; svgHash?: string; board?: AuthResult;
+  svgNotes?: string[];   // 【追加 0.901】判定は変えずに出す注記 (SVG に style 要素がある・注釈レイヤに画像がある)
   orient?: number;   // 【追加 0.786】Exif の向き (Orientation)。照合の対象外なので、説明にだけ使う
 }
 /** JPEG の APPn 区画 */
@@ -246,7 +247,57 @@ export const PhotoAuth = {
   // 0.199 までは <g> の位置から文書の残り全体を文字列で探していたため、写真レイヤの JPEG が
   // 外部参照のとき、レイヤの外にある別の埋め込み JPEG を写真として照合することがあった。
   // 【変更 0.697】extra は、照合する 1 枚目の JPEG のほかにそのレイヤで描かれるもの (画像・図形・文字) の数
-  svgJpeg(doc: Document, id: string): { u8?: Uint8Array; broken?: boolean; external?: boolean; extra?: number } | null {
+  // 【追加 0.901】照合する <image> が画面に出ていないおそれがあるか (0.877 のレビューの S1)。おそれがあれば、その理由 (属性・要素の名前) を返す。
+  // 0.900 までは、写真レイヤに本物の JPEG を入れたまま隠し (display="none"・大きさ 0・defs の中・フィルターで差し替え)、別の写真を見せる SVG でも
+  // OK と出た。見るのは <image> と祖先 (ルートまで) の属性と、祖先の要素の種類。実物の SVG を誤って落とさないように、値が効くときだけ当てる:
+  //   display は none、visibility は hidden・collapse、opacity は 1 未満、filter・mask・clip-path は none 以外、width・height は 0。
+  //   style 属性は、中にこれらの指定があるときだけ同じように見る。transform だけでは落とさない (実物が位置合わせに使い得るため)。
+  // <style> 要素の CSS は読まない (あるときは svgStyle の注記を出す)。
+  svgUnseen(im: Element): string {
+    const SVG = 'http://www.w3.org/2000/svg';
+    const bad = (k: string, v: string) => {
+      const t = v.trim().toLowerCase().replace(/\s*!important$/, '');
+      if (k === 'display') return t === 'none';
+      if (k === 'visibility') return t === 'hidden' || t === 'collapse';
+      if (k === 'opacity') { const n = /%$/.test(t) ? parseFloat(t) / 100 : parseFloat(t); return n < 1; }
+      return t !== '' && t !== 'none';   // filter・mask・clip-path
+    };
+    const PROPS = ['display', 'visibility', 'opacity', 'filter', 'mask', 'clip-path'];
+    for (const k of ['width', 'height']) {
+      const v = im.getAttribute(k);
+      if (v !== null && parseFloat(v) === 0) return k + '="' + v + '"';
+    }
+    for (let e: Element | null = im; e; e = e.parentElement) {
+      if (e !== im && e.namespaceURI === SVG && ['defs', 'symbol', 'clipPath', 'mask', 'pattern', 'marker'].includes(e.localName)) return '<' + e.localName + '> の中';
+      for (const k of PROPS) {
+        const v = e.getAttribute(k);
+        if (v !== null && bad(k, v)) return k + '="' + v.trim().slice(0, 30) + '"';
+      }
+      for (const d of (e.getAttribute('style') || '').split(';')) {
+        const i = d.indexOf(':');
+        if (i < 0) continue;
+        const k = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1);
+        if (PROPS.includes(k) && bad(k, v)) return 'style の ' + k + ': ' + v.trim().slice(0, 30);
+      }
+    }
+    return '';
+  },
+  // 【追加 0.901】写真・黒板・注釈のレイヤ (id が dcp_ で始まる要素) のどれにも入っていない、絵を出す要素 (image・feImage・use・foreignObject) の数 (S1)。
+  // レイヤの外の画像は、照合した写真を覆ったり、フィルターで差し替えたりできる
+  svgOutside(doc: Document): number {
+    const SVG = 'http://www.w3.org/2000/svg';
+    let n = 0;
+    for (const t of ['image', 'feImage', 'use', 'foreignObject']) {
+      for (const el of doc.getElementsByTagNameNS(SVG, t)) {
+        let inLayer = false;
+        for (let e: Element | null = el; e; e = e.parentElement) { if ((e.getAttribute('id') || '').startsWith('dcp_')) { inLayer = true; break; } }
+        if (!inLayer) n++;
+      }
+    }
+    return n;
+  },
+  // 【変更 0.901】unseen は、照合する <image> が画面に出ていないおそれの理由 (svgUnseen)
+  svgJpeg(doc: Document, id: string): { u8?: Uint8Array; broken?: boolean; external?: boolean; extra?: number; unseen?: string } | null {
     const SVG = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
     let g: Element | null = null;
     for (const el of doc.getElementsByTagNameNS(SVG, 'g')) { if (el.getAttribute('id') === id) { g = el; break; } }
@@ -259,7 +310,7 @@ export const PhotoAuth = {
     for (const im of g.getElementsByTagNameNS(SVG, 'image')) {
       const h = (im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '').trim();
       const m = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=\s]+)$/i.exec(h);
-      if (m) { try { return { u8: PhotoAuth.b64(m[1]), extra }; } catch (e) { return { broken: true }; } }   // 0.203: 読めないことを伝える
+      if (m) { try { return { u8: PhotoAuth.b64(m[1]), extra, unseen: PhotoAuth.svgUnseen(im) }; } catch (e) { return { broken: true }; } }   // 0.203: 読めないことを伝える
     }
     return { external: true };
   },
@@ -277,6 +328,7 @@ export const PhotoAuth = {
     if (photo.broken) return { status: 'error', svg: true, note: '写真レイヤの JPEG (base64) を読めません', software: [vendor, software].filter(Boolean).join(' ') };
     if (photo.external) return { status: 'none', svg: true, note: '写真レイヤに JPEG が埋め込まれていません', software: [vendor, software].filter(Boolean).join(' ') };
     if (!photo.u8) return { status: 'error', svg: true, note: '写真レイヤの JPEG を読めません', software: [vendor, software].filter(Boolean).join(' ') };
+    const SVG = 'http://www.w3.org/2000/svg';
     const r: any = await PhotoAuth.checkJpeg(photo.u8);
     r.svg = true;
     r.vendor = vendor;
@@ -307,6 +359,31 @@ export const PhotoAuth = {
       r.status = 'partial';
       r.note = '写真・黒板のレイヤに、照合していない画像や図形が ' + extra + ' 個あります (照合したのは各レイヤの 1 枚目の JPEG だけです)';
     }
+    // 【追加 0.901】照合した JPEG が画面に出ていないおそれがあれば、OK を「一部未照合」にして理由を書く (0.877 のレビューの S1。0.697 の extra と同じ形)。
+    // 照合の結果 (一致・不一致) は変えない。実物のレイヤー化写真は見本が手元に無く、当たらないことは確かめていない (docs/changes/0901.md)
+    if (r.status === 'ok') {
+      const unseen = photo.unseen ? '写真レイヤ: ' + photo.unseen : board && board.unseen ? '黒板レイヤ: ' + board.unseen : '';
+      const outside = PhotoAuth.svgOutside(doc);
+      if (unseen) {
+        r.status = 'partial';
+        r.note = '照合した JPEG が画面に出ていないおそれがあります (' + unseen + ')。見えている写真が照合した JPEG とは限りません';
+      } else if (outside) {
+        r.status = 'partial';
+        r.note = '写真・黒板のレイヤの外に画像があります (' + outside + ' 個。写真を覆っているかもしれません)';
+      }
+    }
+    // style 要素があるだけ・写真と黒板のほかの dcp_ のレイヤ (注釈) に画像があるだけでは、判定を変えない (実物が使っているかもしれないため)。注記を 1 行ずつ出す
+    const notes: string[] = [];
+    if (doc.getElementsByTagNameNS(SVG, 'style').length) notes.push('style 要素があります。CSS の指定は調べていません (CSS でレイヤを隠したり、別の絵を重ねたりできるため、見えている写真が照合した JPEG とは限りません)。');
+    let other = 0;
+    for (const t of ['image', 'feImage', 'use', 'foreignObject']) {
+      for (const el of doc.getElementsByTagNameNS(SVG, t)) {
+        const L = el.closest('[id^="dcp_"]');
+        if (L && !el.closest('[id="dcp_org_img"], [id="dcp_chalkboard_img"]')) other++;
+      }
+    }
+    if (other) notes.push('写真・黒板のほかのレイヤ (注釈など) に画像が ' + other + ' 個あります。照合していません (写真を覆っているかもしれません)。');
+    if (notes.length) r.svgNotes = notes;
     return r;
   },
   // 【変更 0.219】一覧とツリーの裏の処理が同じ写真を同時に調べるときは、先の結果を待つ
@@ -364,8 +441,11 @@ export const PhotoAuth = {
     // 0.766 までは書かず、向きだけを書き換えた写真も説明なしに OK と出た (0.701 のレビューの写真照合と表示向き)。照合の方法は変えない
     if (r.status !== 'none' && r.status !== 'error') {
       const o = r.orient && r.orient !== 1 ? ' この写真には向きの指定 (' + r.orient + ': ' + (ORIENT_TEXT[r.orient] || '規格外の値') + ') があります。' : '';
-      h += FileInfo.row('照合の範囲', '画像の圧縮データと撮影日時だけを照合しています。向き (Exif の Orientation) などほかの情報は照合の対象外です。' + o);
+      h += FileInfo.row('照合の範囲', '画像の圧縮データと撮影日時だけを照合しています。向き (Exif の Orientation) などほかの情報は照合の対象外です。' +
+        '画像の大きさ・画質の表・色の指定 (圧縮データより前の部分) も照合の対象外です。' + o);   // 【変更 0.901】1 句足した (0.877 のレビューの S3。SOS より前を書き換えて見た目を変えても OK のままのため)
     }
+    // 【追加 0.901】判定を変えない注記 (S1)。style 要素 (この照合は CSS を読まない) と、注釈のレイヤの画像
+    if (r.svgNotes && r.status !== 'none' && r.status !== 'error') for (const t of r.svgNotes) h += FileInfo.row('SVG の注記', t);
     if (r.svgHash) h += FileInfo.row('SVG 全体の改ざん検知値', '照合していません (計算方法が非公開のため、注釈の書き換えは見分けられません)');
     if (r.status !== 'none' && r.status !== 'error') {
       h += FileInfo.row('この照合について', 'J-COMSIA の公式ツールではありません。写真を外へ送らず手元で計算しています。認定ソフトかどうか (ベンダーチェック) は調べていません。');
