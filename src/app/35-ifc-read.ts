@@ -46,16 +46,18 @@ export class IfcScanner {
     let start = 0;
     const n = chunk.length;
     let prev = this.prev;   // 注釈の印 (/* と */) が断片の境目で割れても見つかるよう、1 つ前の文字を持ち越す
+    // 【変更 0.899】状態は文字ごとに this から読まず、手元の変数で持つ (読み方は同じ)
+    let inNote = this.inNote, inStr = this.inStr;
     for (let i = 0; i < n; i++) {
       const c = chunk.charCodeAt(i);
-      if (this.inNote) {
-        if (prev === 0x2A && c === 0x2F) { this.inNote = false; prev = 0; } else prev = c;
+      if (inNote) {
+        if (prev === 0x2A && c === 0x2F) { inNote = false; prev = 0; } else prev = c;
         continue;
       }
-      if (this.inStr) { if (c === 0x27) this.inStr = false; continue; }   // '' は閉じて開くのと同じ
-      if (prev === 0x2F && c === 0x2A) { this.inNote = true; prev = 0; continue; }
+      if (inStr) { if (c === 0x27) inStr = false; continue; }   // '' は閉じて開くのと同じ
+      if (prev === 0x2F && c === 0x2A) { inNote = true; prev = 0; continue; }
       prev = c;
-      if (c === 0x27) { this.inStr = true; prev = 0; }
+      if (c === 0x27) { inStr = true; prev = 0; }
       else if (c === 0x3B) {
         const s = this.carry + chunk.slice(start, i);
         this.carry = '';
@@ -63,9 +65,12 @@ export class IfcScanner {
         this.stmt(s);
       }
     }
+    this.inNote = inNote; this.inStr = inStr;
     this.prev = prev;
     this.carry += chunk.slice(start);
   }
+  // 【追加 0.899】種類名 (s.slice(t, par).trim().toUpperCase()) の表。同じ種類は何十万回も出るので、切り離した 1 つを使い回す
+  private typeOf = new Map<string, string>();
   private stmt(s: string) {
     let a = 0;
     for (;;) {   // 文の前の空白と注釈を飛ばす
@@ -81,12 +86,17 @@ export class IfcScanner {
     }
     const eq = s.indexOf('=', a);
     if (eq < 0) return;
-    const id = parseInt(s.slice(a + 1, eq), 10);
+    const id = idOf(s, a + 1, eq);
     let t = eq + 1;
     while (t < s.length && s.charCodeAt(t) <= 0x20) t++;
     const par = s.indexOf('(', t);
     if (par < 0 || !isFinite(id)) return;
-    const type = s.slice(t, par).trim().toUpperCase() || 'COMPLEX';   // #1=(IFCA()IFCB()) は COMPLEX とだけ数える
+    const word = s.slice(t, par);
+    let type = this.typeOf.get(word);
+    if (type === undefined) {
+      type = detach(word.trim().toUpperCase() || 'COMPLEX');   // #1=(IFCA()IFCB()) は COMPLEX とだけ数える
+      if (this.typeOf.size < IFC_TYPE_COUNTS) this.typeOf.set(detach(word), type);
+    }
     this.total++;
     // 【変更 0.825】種類の数は 10000 まで。それより後に出た新しい種類は「(ほかの種類)」にまとめて数える (種類名がすべて違う細工で表が膨らまないよう)
     const ck = this.counts.has(type) || this.counts.size < IFC_TYPE_COUNTS ? type : '(ほかの種類)';
@@ -96,7 +106,8 @@ export class IfcScanner {
     if (this.ents.size >= IFC_ENTITIES) { this.over = true; return; }
     // 【修正 0.760】残す行は元の断片から切り離す。V8 の切り出した文字列は元の断片への参照を持つので、残した行が 1 つでもあると断片ぜんぶが
     // 解放されず、数百 MB の IFC で JS のヒープがファイル全体ぶんになった (200 KB の断片 3000 個から各 1 行残すだけで 610 MB)
-    this.ents.set(id, { type: detach(type), raw: detach(s.slice(par + 1, s.lastIndexOf(')'))) });
+    // 【変更 0.899】種類名は表で切り離し済みなので、行だけを切り離す
+    this.ents.set(id, { type, raw: detach(s.slice(par + 1, s.lastIndexOf(')'))) });
   }
   private headStmt(s: string) {
     const m = /^(FILE_DESCRIPTION|FILE_NAME|FILE_SCHEMA)\s*\(/i.exec(s);
@@ -111,6 +122,16 @@ export class IfcScanner {
 
 // 【追加 0.760】切り出した文字列を元の文字列から切り離す (連結してから切ると、連結した新しい文字列の写しになる)
 const detach = (x: string) => (x + ' ').slice(0, -1);
+/** 【追加 0.899】#123= の番号。parseInt(s.slice(a, b), 10) と同じ値で、数字だけのときは文字列を作らない */
+function idOf(s: string, a: number, b: number) {
+  let v = 0;
+  for (let i = a; i < b; i++) {
+    const d = s.charCodeAt(i) - 48;
+    if (d < 0 || d > 9 || i - a >= 15) return parseInt(s.slice(a, b), 10);
+    v = v * 10 + d;
+  }
+  return b > a ? v : NaN;
+}
 const IFC_PROP_ROWS = 5000;   // 【追加 0.760】1 回の表示で作るプロパティの行数の上限
 /** 文の引数 (括弧の中) を値の並びにする */
 export function parseIfcArgs(raw: string): IfcVal[] {
