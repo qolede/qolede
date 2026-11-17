@@ -1,12 +1,12 @@
 import { failReason } from '../common/errors';   // 【追加 0.846】
-import { global, pageEl, pressable, safeSanitize, showToast } from './00-prelude';
+import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from './00-prelude';
 import { ImgSelf, JwwColor, ToolbarSize, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './18-nav-status';
 import { resetAppState } from './25-dataset-reset';
-import { toggleHelp, initToolbar, tooltip } from './19-toolbar';
+import { helpIsOpen, toggleHelp, initToolbar, tooltip } from './19-toolbar';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
@@ -170,7 +170,8 @@ pageEl('pdf-key-priority').addEventListener('change', e => {
 });
 document.addEventListener('pointerdown', () => { PdfFocus.handed = false; }, true);
 window.addEventListener('keydown', e => {
-  if (!PdfFocus.enabled() || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable) return;
+  // 【修正 0.903】止めるのは文字を打ち込む欄だけ (チェックボックスなどは含めない。下の全体のキー操作と同じ。0.877 のレビューの K6)
+  if (!PdfFocus.enabled() || isTypingTarget(e.target)) return;
   // 【修正 0.769】ボタン・リンクなど Enter で押せる部品の Enter は、その部品に任せる。0.766 までは PDF へフォーカスを移して止め、
   // 共通キー優先の間はツールバーのボタンをキーボードで押せなかった (0.680 のレビューの標準 PDF キー優先時の Enter 操作)
   if (e.key === 'Enter' && pressable(e.target)) return;
@@ -474,15 +475,101 @@ document.addEventListener('fullscreenchange', () => {
 //  ・Shift+← が「前のファイル」と「履歴を戻る」を二重に実行していた問題を修正
 //    (履歴は Alt+←/→ に変更し、先に判定して return する)。
 // =================================================================================================
+// 【追加 0.903】フォーカスが表示領域の外 (body・ボタンなど) にあるときの ↑↓・PageUp/Down・End で、表示中の文書を送る量
+// (0.877 のレビューの K7)。行は 40 px、ページは高さの 9 割
+const KEY_SCROLL_LINE_PX = 40;
+const KEY_SCROLL_PAGE_RATIO = 0.9;
+const KEY_SCROLL_FIND_DEPTH = 3;      // 送れる箱を探す深さ
+const KEY_SCROLL_FIND_NODES = 64;     // 1 段で見る部品の数
+/** いま表示している、縦に送れる表示領域 (文字・Markdown・Word・表・一覧)。無ければ null */
+function scrollableView(): HTMLElement | null {
+  const canScroll = (c: HTMLElement) => c.scrollHeight > c.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(c).overflowY);
+  for (const id of ['view-text', 'view-md', 'view-office', 'view-folder']) {
+    const el = document.getElementById(id);
+    if (!el || !el.getClientRects().length) continue;
+    if (canScroll(el)) return el;
+    // 表 (CSV・Excel の簡易表示) などは、中の箱が送れる。浅い所 (3 段まで) だけを探す (行・セルまでは見ない)
+    let level: HTMLElement[] = [el];
+    for (let d = 0; d < KEY_SCROLL_FIND_DEPTH && level.length; d++) {
+      const next: HTMLElement[] = [];
+      for (const p of level) for (const c of Array.from(p.children) as HTMLElement[]) {
+        if (next.length >= KEY_SCROLL_FIND_NODES) break;
+        if (canScroll(c)) return c;
+        next.push(c);
+      }
+      level = next;
+    }
+  }
+  return null;
+}
+/**
+ * 【追加 0.903】↑↓・PageUp/Down・End で表示中の文書を送る。送ったら真。フォーカスが送れる領域・パネル・ツリーの中にあるときは、
+ * ブラウザーの標準の動き (その領域を送る) に任せる。0.902 まではフォーカスが body にあると 1 行も送れなかった (K7)
+ */
+function scrollViewByKey(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement;
+  if (t && t.closest && t.closest('#sidebar, #settings-pop, #print-pop, #attr-host, #overlay-layers, [role="menu"], [role="dialog"], [role="listbox"]')) return false;
+  const v = scrollableView();
+  if (!v || (t && v.contains(t))) return false;
+  const page = Math.max(KEY_SCROLL_LINE_PX, Math.round(v.clientHeight * KEY_SCROLL_PAGE_RATIO));
+  switch (e.key) {
+    case 'ArrowDown': v.scrollTop += KEY_SCROLL_LINE_PX; break;
+    case 'ArrowUp': v.scrollTop -= KEY_SCROLL_LINE_PX; break;
+    case 'PageDown': v.scrollTop += page; break;
+    case 'PageUp': v.scrollTop -= page; break;
+    case 'End': v.scrollTop = v.scrollHeight; break;
+    default: return false;
+  }
+  return true;
+}
+/**
+ * 【追加 0.903】ヘルプを出しているあいだのキー (0.877 のレビューの K2)。Esc・H・? で閉じ、↑↓・PageUp/Down・Space・Home・End は
+ * ヘルプの中身を送り、Tab はヘルプの中で回す。ほかのキーは裏のビューワへ渡さない。0.902 までは → ・Space・PageDown が
+ * 幕の裏のファイル・ページを送り、A で裏の属性が開いた
+ */
+function helpKey(e: KeyboardEvent) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = pageEl('overlay-help');
+  if (e.key === 'Escape' || e.key === 'h' || e.key === 'H' || e.key === '?') { e.preventDefault(); toggleHelp(); return; }
+  if (e.key === 'Tab') { trapTab(e, el); return; }
+  if ((e.key === ' ' || e.key === 'Enter') && pressable(e.target)) return;
+  const body = el.querySelector<HTMLElement>('.help-body');
+  if (!body || body.contains(e.target as Node)) return;   // 中身にフォーカスがあれば、ブラウザーが送る
+  const page = Math.max(KEY_SCROLL_LINE_PX, Math.round(body.clientHeight * KEY_SCROLL_PAGE_RATIO));
+  switch (e.key) {
+    case 'ArrowDown': body.scrollTop += KEY_SCROLL_LINE_PX; break;
+    case 'ArrowUp': body.scrollTop -= KEY_SCROLL_LINE_PX; break;
+    case 'PageDown': case ' ': body.scrollTop += page; break;
+    case 'PageUp': body.scrollTop -= page; break;
+    case 'Home': body.scrollTop = 0; break;
+    case 'End': body.scrollTop = body.scrollHeight; break;
+    default: return;
+  }
+  e.preventDefault();
+}
 window.addEventListener('keydown', (e) => {
-  const tag = (e.target as HTMLElement).tagName;
+  // 【追加 0.903】ヘルプ・読み取り結果の一覧 (形式の一覧) を出しているあいだは、キーを裏のビューワへ渡さない (K2・K3)。
+  // 読み取り結果の一覧は、0.902 までは一覧の中にフォーカスがあるときだけ止めたので、中の文字を押す (フォーカスが body へ移る) と
+  // Esc で閉じなくなり、→ で裏のファイルが変わった
+  if (helpIsOpen()) { helpKey(e); return; }
+  if (ReadLogView.isOpen()) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape') { e.preventDefault(); ReadLogView.hide(); }
+      else if (ReadLogView.el) trapTab(e, ReadLogView.el);
+    }
+    return;
+  }
   // 【追加 0.132】SELECT を加えた。ページ送りの帯にドロップダウンを
   // 置いたため、そこにフォーカスがある状態の ←→ や Space を横取りすると
   // 「選択肢を変えたつもりが隣のファイルへ移動していた」ことになる。
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement).isContentEditable) {
+  // 【修正 0.903】止めるのは文字を打ち込む欄だけにした (K6)。0.902 までは INPUT を全部止めたので、チェックボックス・ラジオボタンを
+  // マウスで押した後 (フォーカスが残る) は、← → の送りも H も効かなかった。チェックボックスなどが自分で使うキー (Space、ラジオの矢印) は
+  // 部品に任せ、ほかのキーは下の処理へ通す
+  if (isTypingTarget(e.target)) {
     if (e.key === 'Escape') (e.target as HTMLElement).blur();
     return;
   }
+  if (!e.altKey && !e.ctrlKey && !e.metaKey && choiceOwnsKey(e.target, e.key)) return;
   // 【修正 0.769】フォーカスしたボタン・リンクの Space・Enter は、その部品を押す (ブラウザーの標準)。0.766 までは Space を
   // ファイルの送りに使い、属性などのボタンをキーボードで押せなかった (0.680 のレビューの属性ボタンの Space 操作)
   if ((e.key === ' ' || e.key === 'Enter') && !e.altKey && !e.ctrlKey && !e.metaKey && pressable(e.target)) return;
@@ -545,11 +632,18 @@ window.addEventListener('keydown', (e) => {
     case 'Home':
       e.preventDefault(); goRoot(); break;
     // 【変更 0.132】TIFF のページと CAD のシートを同じ入口にまとめた。
+    // 【変更 0.903】ページ・シートが無い表示 (長い文字・Word・Markdown・表・一覧) では、表示を 1 画面ぶん送る (K7)
     case 'PageDown':
-      if (PageBar.step(1)) e.preventDefault();
+      if (PageBar.step(1) || scrollViewByKey(e)) e.preventDefault();
       break;
     case 'PageUp':
-      if (PageBar.step(-1)) e.preventDefault();
+      if (PageBar.step(-1) || scrollViewByKey(e)) e.preventDefault();
+      break;
+    // 【追加 0.903】↑↓ は 1 行ぶん、End は末尾へ (K7)。先頭へは Home ではなく PageUp で戻る (Home は「ルートへ」に使っている)
+    case 'ArrowDown':
+    case 'ArrowUp':
+    case 'End':
+      if (scrollViewByKey(e)) e.preventDefault();
       break;
     case '+':
     case ';':
@@ -592,6 +686,8 @@ window.addEventListener('keydown', (e) => {
       toggleHelp(); break;
     case 'Escape':
       if (pageEl('overlay-help').style.display === 'flex') toggleHelp();
+      // 【追加 0.903】引き出し式のツリー (幅 900px 以下) が開いていれば閉じる (K4)。0.902 までは Esc で閉じなかった
+      else if (TouchUI.drawer && document.body.classList.contains('tree-open')) TouchUI.setDrawerOpen(false);
       else if (LayerPanel.open) LayerPanel.hide();
       else if (pageEl('overlay-attr').classList.contains('show')) {
         pageEl('attr-toggle-btn').click();

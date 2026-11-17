@@ -141,7 +141,24 @@ export function initToolbar() {
 // =================================================================================================
 export const tooltip = pageEl('custom-tooltip');
 // 【変更 0.408】ヘルプの表示の切り替え。0.407 までは 02-app-state にあった
+// 【変更 0.903】開くときにフォーカスを「×」へ移し、閉じるときに元の所へ戻す (信憑性確認の一覧と同じ。0.877 のレビューの K2)。
+// 0.902 まではフォーカスが幕の裏に残り、Tab を押すと見えない所 (裏のパンくずなど) に止まった
+let helpBackFocus: HTMLElement | null = null;
+export function helpIsOpen() {
+  const el = document.getElementById('overlay-help');
+  return !!el && el.style.display === 'flex';
+}
 export function toggleHelp() {
   const el = pageEl('overlay-help');
-  el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
+  const open = el.style.display !== 'flex';
+  if (open) helpBackFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  el.style.display = open ? 'flex' : 'none';
+  if (open) {
+    const c = document.getElementById('help-close');
+    if (c) c.focus();
+    return;
+  }
+  const b = helpBackFocus;
+  helpBackFocus = null;
+  if (b && b.isConnected && typeof b.focus === 'function') b.focus();
 }

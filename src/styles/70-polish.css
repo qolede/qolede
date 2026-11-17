@@ -18,7 +18,7 @@
         --c-input: #15181b;
         --c-float: rgba(30, 33, 36, .94);
         --c-link: #8cc4ff;
-        --c-accent: #1f7ae0;
+        --c-accent: #1b72d6;   /* 【修正 0.903】#1f7ae0 (白い字で 4.3) → #1b72d6 (4.75)。押した状態のボタンの字 (0.877 のレビューの K12) */
         --c-accent-line: #4a9cf0;
         --c-focus: #8cc4ff;
         --tree-bg: #1e2124;
@@ -44,7 +44,7 @@
         --c-btn-hover: #e3f2fd;
         --c-line: #c3ccd2;
         --c-text: #37474f;
-        --c-sub: #607d8b;
+        --c-sub: #546e7a;   /* 【修正 0.903】#607d8b (操作欄の地の上で 3.8) → #546e7a (4.7)。「7列」などの控えめな字 (K12) */
         --c-input: #ffffff;
         --c-float: rgba(236, 239, 241, .95);
         --c-link: #1565c0;
@@ -518,3 +518,24 @@
       /* 【追加 0.901】失敗・中止の案内の「読み直す」(0.877 のレビューの R3) */
       .qd-reopen { font: inherit; font-size: 14px; font-weight: normal; margin-top: 12px; padding: 4px 14px; cursor: pointer; }
       .qd-busy-stopped .qd-reopen { margin-top: 0; margin-left: 8px; padding: 2px 10px; }
+      /* =========================================================================
+       【追加 0.903】キーボード操作とアクセシビリティ (0.877 のレビューの K10・K13・K14)
+       ========================================================================= */
+      /* K13: Markdown・データの木の表示領域に、Tab で止まったときの印を出す (PDF・Word の表示領域と同じ線)。
+         文字の表示領域・ヘルプの中身 (0.903 で Tab で止まれるようにした) も同じ */
+      #view-md:focus-visible, #view-text:focus-visible, #overlay-help .help-body:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+      /* K10: 指の画面で、後から足した部品を押しやすい大きさにする (マウスの画面は今のまま) */
+      @media (pointer: coarse) {
+        #search-kinds .search-kind { min-height: 36px; padding: 0 12px; }
+        #statusbar { padding-top: 1px; padding-bottom: 1px; }
+        #sb-formats, #sb-readlog, #sb-auth { min-height: 28px; }
+        #auth-cols, #auth-paper { min-height: 36px; }
+        #page-bar button { width: 44px; min-width: 44px; height: 40px; }
+        .lp-actions button { min-height: 36px; }
+        .lp-solo { min-height: 28px; min-width: 40px; }
+      }
+      /* K14: 高さの小さい画面 (200% に拡大した 1280×800 など) では、参考図のボタンを横に並べ、写真に重なる高さを減らす */
+      @media (max-height: 480px) {
+        #floating-ref-container { flex-direction: row; flex-wrap: wrap-reverse; justify-content: flex-end; max-width: calc(100% - 36px); gap: 6px; }
+        .floating-ref-btn { padding: 6px 10px; font-size: 13px; }
+      }

@@ -17,15 +17,24 @@
         opacity: 0;
         transform: translateX(20px);
         pointer-events: none;
+        /* 【修正 0.903】閉じているあいだは visibility: hidden にして、中のボタン・チェックボックスに Tab を止めない
+           (0.877 のレビューの K1)。0.902 までは透明にするだけで、見えないまま「単独」「全非表示」を押せた。
+           閉じる動き (0.25 秒) が終わってから隠す */
+        visibility: hidden;
         /* 【修正 0.150】上の #overlay-attr と同じ理由で all をやめた。 */
         transition: opacity .25s cubic-bezier(.4, 0, .2, 1),
-                    transform .25s cubic-bezier(.4, 0, .2, 1);
+                    transform .25s cubic-bezier(.4, 0, .2, 1),
+                    visibility 0s .25s;
       }
 
       #overlay-layers.show {
         opacity: 1;
         transform: translateX(0);
         pointer-events: auto;
+        visibility: visible;
+        transition: opacity .25s cubic-bezier(.4, 0, .2, 1),
+                    transform .25s cubic-bezier(.4, 0, .2, 1),
+                    visibility 0s;
       }
 
       .lp-head {
@@ -205,7 +214,9 @@
       }
 
       .floating-ref-btn {
-        background: rgba(25, 118, 210, 0.85);
+        /* 【修正 0.903】白い字とのコントラストを 4.5:1 以上にする (0.877 のレビューの K12)。0.902 までの rgba(25, 118, 210, 0.85) は、
+           白い写真の上で 3.6 だった。同じ青の少し濃い色 (押したときの色) を 9 割の濃さで敷く (白の上で 4.7) */
+        background: rgba(21, 101, 192, 0.9);
         color: white;
         border: 1px solid rgba(255, 255, 255, 0.3);
         padding: 10px 16px;
@@ -233,7 +244,7 @@
            青灰 📷 この図の写真 (N件)  (参考図 → その図を参照している写真の一覧)
          セレクタを 2 つ重ねてあるので、上の .floating-ref-btn:hover より強い。 */
       .floating-ref-btn.is-back {
-        background: rgba(46, 125, 50, 0.88);
+        background: rgba(46, 125, 50, 0.96);   /* 【修正 0.903】0.88 → 0.96 (白い写真の上で 4.1 → 4.7。K12) */
       }
 
       .floating-ref-btn.is-back:hover {
@@ -742,7 +753,7 @@
       .auth-bar .tb-btn:disabled { opacity: 0.5; cursor: default; }
       .auth-table tr.auth-ng td { background: #fff0f0; }
       .auth-table tr.auth-ng td:nth-child(3) { color: #c62828; font-weight: bold; }
-      .auth-table tr.auth-none td:nth-child(3) { color: #888; }
+      .auth-table tr.auth-none td:nth-child(3) { color: #6b6b6b; }   /* 【修正 0.903】#888 (白の上で 3.5) → #6b6b6b (5.3、選んだ行の上で 4.9。K12) */
       .auth-table tr.auth-part td { background: #fff8e1; }
       .auth-table tr.auth-part td:nth-child(3) { color: #a15c00; font-weight: bold; }
       /* 【追加 0.241】写真の分類の見出し行 (印刷の明細と同じ並び) */

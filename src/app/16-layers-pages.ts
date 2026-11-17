@@ -1,7 +1,7 @@
 import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../common/html';   // 【追加 0.547】
-import { pageEl, safeCssColor, showToast } from './00-prelude';
+import { focusFirstShown, focusInside, pageEl, safeCssColor, showToast } from './00-prelude';
 import { AppState, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
@@ -78,12 +78,18 @@ export const LayerPanel = {
   },
   toggle() {
     if (!LayerPanel.available()) return;
-    LayerPanel.open = !LayerPanel.open;
+    if (LayerPanel.open) { LayerPanel.hide(); return; }   // 【変更 0.903】閉じる側は hide に寄せる (フォーカスの戻しを 1 か所に。K1)
+    LayerPanel.open = true;
     LayerPanel.render();
-    LayerPanel.el.classList.toggle('show', LayerPanel.open);
-    pageEl('layer-toggle-btn').classList.toggle('active', LayerPanel.open);
+    LayerPanel.el.classList.add('show');
+    pageEl('layer-toggle-btn').classList.add('active');
   },
   hide() {
+    // 【追加 0.903】フォーカスが欄の中にあれば、開いたボタンへ戻す (0.877 のレビューの K1)。0.902 までは、閉じて見えなくなった
+    // 欄の中のボタンにフォーカスが残り、Enter・Space で見えないままレイヤが切り替わった (閉じた欄は CSS でも Tab を止めない)
+    if (LayerPanel.open && focusInside(LayerPanel.el)) {
+      if (!focusFirstShown('layer-toggle-btn', 'tb-more')) (document.activeElement as HTMLElement).blur();
+    }
     LayerPanel.open = false;
     if (LayerPanel.el) LayerPanel.el.classList.remove('show');
     const b = document.getElementById('layer-toggle-btn');

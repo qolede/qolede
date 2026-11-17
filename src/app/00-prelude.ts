@@ -59,6 +59,73 @@ export function coveredByOverlay(): boolean {
   const shown = (id: string) => { const el = document.getElementById(id); return !!el && !el.hidden && getComputedStyle(el).display !== 'none'; };
   return shown('overlay-help') || shown('overlay-auth') || shown('overlay-readlog');
 }
+// =================================================================================================
+// 【追加 0.903】キーとフォーカスの共通の道具 (0.877 のレビューの K1〜K9)
+/**
+ * 文字を打ち込む欄か (文字の入力欄・複数行の欄・選択欄・編集できる領域)。ここにフォーカスがあるあいだは、全体のキー操作 (← → の送りなど) を
+ * 止める。チェックボックス・ラジオボタン・ボタン・つまみは打ち込む欄ではないので、含めない (0.902 までは INPUT を全部止め、
+ * チェックボックスを押した後は ← → も H も効かなかった = K6)
+ */
+export function isTypingTarget(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || typeof el.tagName !== 'string') return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+  return el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/i.test((el as HTMLInputElement).type || '');
+}
+/** チェックボックス・ラジオボタン・つまみなどが自分で使うキーか (Space・Enter、ラジオとつまみの矢印など)。真なら全体のキー操作に使わない */
+export function choiceOwnsKey(t: EventTarget | null, key: string): boolean {
+  const el = t as HTMLInputElement | null;
+  if (!el || el.tagName !== 'INPUT' || isTypingTarget(el)) return false;
+  const type = (el.type || '').toLowerCase();
+  if (key === ' ' || key === 'Enter') return true;
+  if (type === 'radio') return ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key);
+  if (type === 'range') return ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key);
+  return false;
+}
+/** ファイルの送り・上へ・ページ送りなど、全体のキー操作が使うキー (パネルを開いているあいだ、裏へ渡さないキー) */
+export const NAV_KEYS = ['ArrowLeft', 'ArrowRight', ' ', 'Backspace', 'Home', 'End', 'PageUp', 'PageDown'];
+/** パネルの中で押した送りのキーを、全体のキー操作 (裏のビューワ) へ渡さない */
+export function holdNavKeys(pop: HTMLElement) {
+  pop.addEventListener('keydown', e => {
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && NAV_KEYS.includes(e.key)) e.stopPropagation();
+  });
+}
+/** いま画面に出ているか (隠した部品・幅の無い部品・visibility: hidden の部品は偽) */
+export function isShown(el: HTMLElement | null): el is HTMLElement {
+  return !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+}
+/** 並べた id のうち、最初に画面に出ている部品へフォーカスを移す (パネルを閉じたとき、開いたボタンへ戻すのに使う)。移せたら真 */
+export function focusFirstShown(...ids: string[]): boolean {
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (isShown(el)) { el.focus({ preventScroll: true }); return document.activeElement === el; }
+  }
+  return false;
+}
+/** フォーカスが box の中にあるか */
+export function focusInside(box: HTMLElement | null): boolean {
+  const a = document.activeElement;
+  return !!box && !!a && a !== document.body && box.contains(a);
+}
+/**
+ * 全面の窓の中で Tab を回す (最後の部品の次は最初へ、最初で Shift+Tab は最後へ)。フォーカスが窓の外にあれば最初の部品へ入れる。
+ * 0.902 まではヘルプ・読み取り結果の一覧の最後から Tab で裏の本体へ出て、フォーカスの印が幕に隠れた (K2・K3)
+ */
+export function trapTab(e: KeyboardEvent, box: HTMLElement) {
+  if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+  const list = Array.from(box.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'))
+    .filter(el => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && isShown(el));
+  if (!list.length) return;
+  const a = document.activeElement as HTMLElement | null;
+  const i = a ? list.indexOf(a) : -1;
+  const inside = !!a && box.contains(a);
+  let to: HTMLElement | null = null;
+  if (!inside) to = e.shiftKey ? list[list.length - 1] : list[0];
+  else if (e.shiftKey && i <= 0) to = list[list.length - 1];
+  else if (!e.shiftKey && i === list.length - 1) to = list[0];
+  if (to) { e.preventDefault(); to.focus(); }
+}
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {
   // コンテナがなければ作成
@@ -66,6 +133,9 @@ export function showToast(message: string, type = 'error') {
   if (!container) {
     container = document.createElement('div');
     container.id = 'toast-container';
+    // 【追加 0.903】読み上げソフトにも届ける (0.877 のレビューの K11)。0.902 までは 4 秒で消える絵だけだった
+    container.setAttribute('role', 'status');
+    container.setAttribute('aria-live', 'polite');
     container.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;';
     document.body.appendChild(container);
   }
@@ -73,6 +143,7 @@ export function showToast(message: string, type = 'error') {
   const toast = document.createElement('div');
   const bgColor = type === 'error' ? '#d32f2f' : '#f57c00'; // エラーは赤、警告はオレンジ
   toast.style.cssText = `background: ${bgColor}; color: white; padding: 10px 20px; border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); font-size: 14px; font-weight: bold; opacity: 0; transition: opacity 0.3s;`;
+  if (type === 'error') toast.setAttribute('role', 'alert');   // 【追加 0.903】失敗の知らせは、すぐ読み上げさせる (K11)
   toast.textContent = message;
   container.appendChild(toast);
   // フェードイン

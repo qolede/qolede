@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { coveredByOverlay, escapeHtml, pageEl } from './00-prelude';
+import { coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { ImgSelf, JwwColor, ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
@@ -698,6 +698,15 @@ const TouchUI_ = {
       pop.hidden = !open;
       btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
       btn.setAttribute('aria-expanded', String(open));
+      // 【追加 0.903】開いたらフォーカスを欄の「×」へ移す (0.877 のレビューの K9)。0.902 までは ⚙ に残り、欄の最初の部品へは
+      // 「？」とパンくずを通って Tab 4 回以上かかった。検索の欄へは移さない (指の画面でキーボードが出るため)
+      if (open && x) x.focus();
+    });
+    // 【追加 0.903】欄の中で押した送りのキー (← → ・Space・Backspace・Home・PageUp/Down) を裏のビューワへ渡さない。Tab で欄の外へ
+    // 出たら閉じる (「…」のメニューと同じ)。0.902 までは欄を開いたまま裏のファイルが変わり、Tab は裏のツリーの操作へ出た (K9)
+    holdNavKeys(pop);
+    pop.addEventListener('focusout', e => {
+      if (!pop.hidden && e.relatedTarget && !pop.contains(e.relatedTarget as Node) && e.relatedTarget !== btn) close();
     });
     document.addEventListener('pointerdown', (e) => {
       if (!pop.hidden && !(e.target as HTMLElement).closest('#settings-pop') && !(e.target as HTMLElement).closest('#tb-settings')) close();
@@ -988,6 +997,7 @@ const TouchUI_ = {
     if (card && !card.querySelector('.help-body')) {
       const body = document.createElement('div');
       body.className = 'help-body';
+      body.tabIndex = 0;   // 【追加 0.903】中身を Tab で止まれるようにし、↑↓・PageUp/Down で送れるようにする (0.877 のレビューの K2)
       Array.from(card.children).forEach(el => {
         if (el.tagName !== 'H2' && !el.classList.contains('help-close')) body.appendChild(el);
       });
@@ -1241,6 +1251,13 @@ const TouchUI_ = {
     }
     pageEl('tb-tree').addEventListener('click', () => TouchUI.toggleTree());
     pageEl('tree-backdrop').addEventListener('click', () => TouchUI.setDrawerOpen(false));
+    // 【追加 0.903】開いた引き出しから Tab で幕の裏 (表示の中の参考図のボタン・操作盤など) へ出たら、幕を押したときと同じく引き出しを閉じる
+    // (0.877 のレビューの K4)。0.902 までは引き出しを開いたまま、幕に隠れた部品にフォーカスが止まった
+    pageEl('sidebar').addEventListener('focusout', e => {
+      const to = e.relatedTarget as Node | null;
+      if (TouchUI.drawer && document.body.classList.contains('tree-open') && to &&
+        pageEl('workspace').contains(to) && !pageEl('sidebar').contains(to)) TouchUI.setDrawerOpen(false);
+    });
   },
   toggleTree() {
     if (TouchUI.drawer) { TouchUI.setDrawerOpen(!document.body.classList.contains('tree-open')); return; }
@@ -1251,6 +1268,11 @@ const TouchUI_ = {
     TouchUI.relayout();
   },
   setDrawerOpen(open: boolean) {
+    // 【追加 0.903】閉じるときにフォーカスが引き出しの中にあれば、「ツリー」のボタンへ戻す (0.877 のレビューの K4)。0.902 までは
+    // 画面の外へ出たツリーにフォーカスが残り、↑↓ で見えないまま選択とファイルが変わった (閉じた引き出しは CSS でも Tab を止めない)
+    if (!open && TouchUI.drawer && document.body.classList.contains('tree-open') && focusInside(document.getElementById('sidebar'))) {
+      if (!focusFirstShown('tb-tree', 'tb-more')) (document.activeElement as HTMLElement).blur();
+    }
     document.body.classList.toggle('tree-open', !!open);
     TouchUI.syncTreeButton();
   },
