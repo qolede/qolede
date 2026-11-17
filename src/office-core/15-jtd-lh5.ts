@@ -1,4 +1,5 @@
 import { JTDC_EXPANDED_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { FormatError } from '../common/errors';   // 【追加 0.874】
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc) の中身を取り出す
 //
@@ -9,7 +10,8 @@ import { JTDC_EXPANDED_BYTES } from '../common/limits';   // 【変更 0.516】�
 // -lh5- の展開は LHA の標準の方式 (辞書 8 KB、符号表は 3 種類のハフマン符号) をここで書いたもの。表が足りない・余る・
 // 展開済みより前を指す・本文が余る・CRC が合わないものは断る (round50〜52 で 7-Zip が断った形)
 // -------------------------------------------------------------------------------------------------
-const fail = (s: string): never => { throw new Error('圧縮した一太郎文書を展開できませんでした (' + s + ')。'); };
+// 【修正 0.874】(0.848 のレビュー D7) 素の Error だったので、壊れた .jtdc が「ビューワの不具合かもしれません」と出ていた。ファイルの壊れとして伝える
+const fail = (s: string): never => { throw new FormatError('圧縮した一太郎文書を展開できませんでした (' + s + ')。'); };
 const MAX_OUT = JTDC_EXPANDED_BYTES;   // 展開後の上限 (読める大きさの上限 300 MB の内側)
 export function crc16(b: Uint8Array): number {
   let c = 0;

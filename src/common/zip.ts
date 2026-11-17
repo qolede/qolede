@@ -133,6 +133,9 @@ export class ZipReader {
       if (loc < 0) throw new UserError('ZIP64 の書庫は読めませんでした。');
       const z64 = Number(tdv.getBigUint64(loc + 8, true));
       let rec: DataView;
+      // 【修正 0.874】(0.848 のレビュー D6) 位置が書庫の外なら、全体を読む側 (0.825) と同じ案内にする。0.873 までは DataView の RangeError が
+      // そのまま出て、「ビューワの不具合かもしれません」の扱いになった
+      if (!(Number.isSafeInteger(z64) && z64 >= 0 && z64 + 56 <= size)) throw new UserError('ZIP64 の書庫は読めませんでした。');
       if (z64 >= tailStart) rec = new DataView(tail.buffer, tail.byteOffset + (z64 - tailStart), 56);
       else rec = new DataView(await blob.slice(z64, z64 + 56).arrayBuffer());
       if (rec.getUint32(0, true) !== 0x06064b50) throw new UserError('ZIP64 の書庫は読めませんでした。');

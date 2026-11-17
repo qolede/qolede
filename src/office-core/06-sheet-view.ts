@@ -60,6 +60,12 @@ export function borderCss(b: XlBorderSide) {
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
 }
 
+/** 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
+function lowerIdx(a: number[], v: number): number {
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }
+  return lo;
+}
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare wb: XlWorkbook;
@@ -216,10 +222,14 @@ export class SheetView {
     this.K = K;
     for (const m of sh.merges) {
       if (m.r2 - m.r1 > SHEET_MERGE_ROWS || m.c2 - m.c1 > SHEET_MERGE_COLS) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
-      const rs = vr.filter(r => r >= m.r1 && r <= m.r2), cs = vc.filter(c => c >= m.c1 && c <= Math.min(m.c2, maxC));
-      if (!rs.length || !cs.length) continue;
-      this.mergeAt.set(K(rs[0], cs[0]), { rs: rs.length, cs: cs.length, m, r0: rs[0], c0: cs[0], rl: rs[rs.length - 1], cl: cs[cs.length - 1] });
-      for (const r of rs) for (const c of cs) if (r !== rs[0] || c !== cs[0]) this.covered.add(K(r, c));
+      // 【修正 0.874】(0.418 のレビュー O6 の再検討) 結合にかかる「見える行・列」を、並び (昇順) の中の添字の範囲で出す。0.873 までは結合ごとに
+      // 全部の行・列を filter でなめたので、結合の数 × 行の数の手間になり、繰り返しの行に結合のある ods (0.820 から行の数だけ結合を写す) で
+      // 数万行の表を作るのに十数秒かかった。出る表は同じ
+      const ra = lowerIdx(vr, m.r1), rb = lowerIdx(vr, m.r2 + 1), ca = lowerIdx(vc, m.c1), cb = lowerIdx(vc, Math.min(m.c2, maxC) + 1);
+      if (rb <= ra || cb <= ca) continue;
+      const r0 = vr[ra], c0 = vc[ca];
+      this.mergeAt.set(K(r0, c0), { rs: rb - ra, cs: cb - ca, m, r0, c0, rl: vr[rb - 1], cl: vc[cb - 1] });
+      for (let i = ra; i < rb; i++) for (let j = ca; j < cb; j++) if (i !== ra || j !== ca) this.covered.add(K(vr[i], vc[j]));
     }
     // 固定 (ウィンドウ枠の固定)
     this.frozenR = sh.freeze ? sh.freeze.rows : 0;

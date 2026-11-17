@@ -36,6 +36,9 @@ run('型の検査 (typecheck)', node, ['tools/typecheck.mjs'], (code, out) => {
   return { ok, show: ok ? tail(out, 2) : out };
 });
 run('import の向き (deps-check)', node, ['tools/deps-check.mjs'], (code, out) => ({ ok: code === 0, show: out }));
+// 【追加 0.874】(0.848 のレビュー D9) 対応形式の一覧の正本 (md) と、画面が読むデータ (src/scripts/format-catalog.js) が合っているか。
+// 0.873 までは --check をどこからも呼ばず、片方だけ直してもずれに気付けなかった
+run('対応形式の一覧 (format-catalog --check)', node, ['tools/format-catalog.mjs', '--check'], (code, out) => ({ ok: code === 0, show: tail(out, 4) }));
 run('単体試験 (vitest)', node, [path.join('node_modules', 'vitest', 'vitest.mjs'), 'run', '--reporter=verbose'], (code, out) => {
   out = out.replace(/\x1b\[[0-9;]*m/g, '');
   const m = /Tests\s+(.*)/.exec(out);
