@@ -367,5 +367,14 @@
         outline-offset: -1px;
       }
 
+      /* 【追加 0.902】形式の集計は、幅が足りないときに諸元より先に縮める (全文はツールチップ、押せば一覧)。
+         0.901 までは縮まず、右の諸元 (種類・警告・図形の数) の取り分が減って切れた (0.877 のレビューの U3) */
+      #sb-formats {
+        flex: 0 100000 auto;
+        min-width: 5em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
       #sb-readlog.sb-readlog-bad { font-weight: bold; }
       #sb-readlog[hidden], #sb-formats[hidden] { display: none; }

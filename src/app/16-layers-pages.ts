@@ -6,7 +6,7 @@ import { AppState, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
-import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { JtdSheetSource, OfficeSheetSource } from './06-office-view';
 import { TextView } from './06-text-view';
 import { decodeTiffPage } from './10-tiff';
@@ -444,6 +444,7 @@ export const CadSheetSource = {
     if (!R) return;
     R.setSheet(i);
     PageBar.update();
+    CadEmpty.sync(R);   // 【追加 0.902】図形の無いシートの案内を、今のシートに合わせる (U9)
     // シートが変わると図形数・レイヤ数も変わる
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
     try { LayerPanel.render(); } catch (e) { devLog('LayerPanel.render', e); }

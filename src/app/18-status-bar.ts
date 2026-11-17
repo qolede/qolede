@@ -100,26 +100,45 @@ export const StatusBar = {
     // 【変更 0.697】ファイルの無いもの (フォルダ) へ移ったときも世代を進め、前のファイルの詳細が後から戻らないようにする。
     // 0.680 までは世代を進める前に戻ったので、読み終えた前の写真の種類・画素数がフォルダの詳細に出た (0.653 のレビューの X27)
     const seq = ++StatusBar._seq;
-    if (!f || !f.file) { el.textContent = ''; return; }
+    if (!f || !f.file) { el.textContent = ''; el.removeAttribute('title'); return; }
     const cached = StatusBar._cache.get(f.id);
-    if (cached !== undefined) { el.innerHTML = StatusBar._live(f, cached); return; }
+    if (cached !== undefined) { el.innerHTML = StatusBar._live(f, cached); StatusBar._title(el); return; }
     el.textContent = '';
+    el.removeAttribute('title');
     StatusBar._build(f).then(s => {
       StatusBar._cache.set(f.id, s);
       // 読んでいるあいだに別のファイルへ移っていたら書き換えない。
-      if (seq === StatusBar._seq) el.innerHTML = StatusBar._live(f, s);
+      if (seq === StatusBar._seq) { el.innerHTML = StatusBar._live(f, s); StatusBar._title(el); }
     }).catch(() => {});
   },
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
   // 【追加 0.866】TIFF の表示の経路。23-start が渡す (読み合いを回り込ませないため)
   tiffRoute: null as null | ((f: FileRec) => { label: string; title: string } | null),
-  _live(f: FileRec, base: string) {
+  // 【追加 0.902】諸元の区切り
+  SEP: '<span class="sb-sep">│</span>',
+  // 【追加 0.902】警告 (sb-warn の付く項目) を、種類のすぐ後ろへ寄せる。諸元は幅が足りないと右から切れるので、0.901 までは
+  // 末尾に付く「表示できる図形がありません」「読み飛ばし n」が最初に見えなくなった (0.877 のレビューの U3)。ほかの項目の順は変えない
+  warnFirst(s: string) {
+    const parts = s.split(StatusBar.SEP);
+    if (parts.length < 3) return s;
+    const rest = parts.slice(1);
+    const warn = rest.filter(p => p.includes('sb-warn'));
+    if (!warn.length) return s;
+    return [parts[0], ...warn, ...rest.filter(p => !p.includes('sb-warn'))].join(StatusBar.SEP);
+  },
+  // 【追加 0.902】切れた分も読めるよう、諸元の全文をツールチップに入れる (項目ごとのツールチップがあれば、その上ではそちらが出る)
+  _title(el: HTMLElement) {
+    const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (t) el.title = t; else el.removeAttribute('title');
+  },
+  _live(f: FileRec, base: string) { return StatusBar.warnFirst(StatusBar._liveRaw(f, base)); },
+  _liveRaw(f: FileRec, base: string) {
     const tr = StatusBar.tiffRoute && /\.tiff?$/i.test(f.name) ? StatusBar.tiffRoute(f) : null;
     if (tr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="' + escapeHtml(tr.title) + '">表示 ' + escapeHtml(tr.label) + '</span>';
     if (f.type === 'office') return base + OfficeView.statusText(f);
     // 【追加 0.839】PDF の表示の経路 (PDFium か標準PDF か。自動で切り替えたときは理由をツールチップに)
     const pr = StatusBar.pdfRoute ? StatusBar.pdfRoute(f) : null;
-    if (pr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route' + (pr.warn ? ' sb-warn' : '') + '" title="' + escapeHtml(pr.title) + '">表示 ' + escapeHtml(pr.label) + '</span>';   // 【追加 0.178】シート・用紙の枚数
+    if (pr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route' + (pr.warn ? ' sb-warn' : '') + '" title="' + escapeHtml(pr.title) + '">' + (/^表示/.test(pr.label) ? '' : '表示 ') + escapeHtml(pr.label) + '</span>';   // 【修正 0.902】「表示 表示できませんでした」と同じ語が続かないようにする (U11)   // 【追加 0.178】シート・用紙の枚数
     if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
     if (f.type === 'audio') return base + AudioView.statusText(f.file);   // 【追加 0.740】長さ
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数

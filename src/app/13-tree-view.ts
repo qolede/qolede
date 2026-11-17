@@ -471,6 +471,13 @@ const TreeView_ = {
     return counts;
   },
   filtering() { return !!(TreeView.filterText || TreeView.kindFilter); },
+  // 【追加 0.902】ファイルの行の実際のファイル名 (小文字)。フォルダ・分類の行と、ファイルの記録の無い行は ''
+  fileNameOf(n: TreeNode) {
+    if (n.isFolder || n.isGroup || n.hasKids) return '';
+    const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+    const fd = i === undefined ? null : AppState.files[i];
+    return fd && fd.type !== 'folder' && fd.name ? fd.name.toLowerCase() : '';
+  },
   filter(q: string, { scroll = 'top' }: { scroll?: string } = {}) {
     const v = (q || '').trim().toLowerCase();
     TreeView.filterText = v;
@@ -488,7 +495,9 @@ const TreeView_ = {
     // 「中を全部出す」のときは、名前の合ったフォルダ・分類の下のファイルも合うことにする
     const inside = new Uint8Array(nodes.length);
     nodes.forEach((n, i) => {
-      const own = !v || n.text.toLowerCase().includes(v);
+      // 【修正 0.902】ファイルの行は、実際のファイル名でも当てる。管理 XML に表題のあるファイルはツリーの表示名が表題に
+      // なるので、0.901 までは P0000001.JPG・M0001_01.PDF のようなファイル名を打っても 1 件も当たらなかった (0.877 のレビューの U1)
+      const own = !v || n.text.toLowerCase().includes(v) || TreeView.fileNameOf(n).includes(v);
       const up = n.parent >= 0 && inside[n.parent] === 1;
       if (TreeView.deepMatch && v && n.hasKids && (own || up)) inside[i] = 1;
       const isFile = !n.isFolder && !n.isGroup && !n.hasKids;

@@ -3,6 +3,7 @@ import { pageEl } from './00-prelude';
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
+import { CadEmpty } from './06-unsupported';   // 【追加 0.902】
 import { TextView } from './06-text-view';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { showPreview } from './07-show-preview';
@@ -60,6 +61,7 @@ export function hasNextFile() {
   return AppState.currentIndex + 1 < AppState.files.length;
 }
 
+CadEmpty.onChange = () => updateNavState();   // 【追加 0.902】シートを替えて案内が出た・消えたときに、操作盤を合わせ直す
 export function updateNavState() {
   const f = AppState.files[AppState.currentIndex];
   const up = document.getElementById('tb-up') as HTMLButtonElement;
@@ -69,7 +71,12 @@ export function updateNavState() {
   pageEl('zone-left').classList.toggle('disabled', !hasPrevFile());
   pageEl('zone-right').classList.toggle('disabled', !hasNextFile());
   const kind = currentViewKind();
-  const zoomable = (kind === 'cad' || kind === 'image' || (kind === 'office' && !!OfficeView.content) || kind === 'text' ||
+  // 【修正 0.902】図面は、読めて図形があるときだけ。文字は、表示できているときだけ。0.901 までは、図面の読み込みに失敗した後・
+  // 図形が 1 つも無い図面でも、案内の文の下に拡大・縮小のボタンが残った (0.877 のレビューの U9)
+  const R = window.currentCadRenderer;
+  const cadOk = kind === 'cad' && !!R && !!R.doc && !CadEmpty.isEmpty(R);
+  const textOk = kind === 'text' && TextView.active;
+  const zoomable = (cadOk || kind === 'image' || (kind === 'office' && !!OfficeView.content) || textOk ||
     !!(PdfPane.session && PdfPane.session.pdf));   // 【変更 0.178】office を加えた
   ['tb-fit-both', 'tb-fit-width', 'tb-fit-height', 'tb-zoom-in', 'tb-zoom-out', 'tb-zoom-100'].forEach(id => {
     const b: any = document.getElementById(id);
@@ -124,7 +131,7 @@ export const ViewCmd = {
     const s = PdfPane.session;
     if (s) return s.pdf ? (s.rot || 0) : null;
     const kind = currentViewKind();
-    if (kind === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc ? window.currentCadRenderer.rot : null;
+    if (kind === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc && !CadEmpty.isEmpty(window.currentCadRenderer) ? window.currentCadRenderer.rot : null;   // 【変更 0.902】図形の無い図面では回転も出さない
     if (kind === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? ((AppState.imgState as any).rot || 0) : null;
     return null;
   },

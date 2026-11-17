@@ -70,7 +70,9 @@
         white-space: pre-wrap;
         line-height: 1.5;
         text-align: left;
-        padding: 24px 28px 64px;
+        /* 【修正 0.902】下の余白は、重なっている操作盤・帯の高さ (--cover-h。TouchUI.updateCover が測る) から作る。
+           0.901 までは 64px の決め打ちで、スマホ幅 (操作盤が 2 段 + 文字コードの帯) では最後の行が隠れた (0.877 のレビューの U4) */
+        padding: 24px 28px max(64px, calc(var(--cover-h, 0px) + 20px));
         font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace;
         tab-size: 8;
         overscroll-behavior: contain;
@@ -81,7 +83,7 @@
 
       /* 【追加 0.183】Markdown の整形表示 (TextView の「整形」) */
       #view-md {
-        background: var(--view-panel); color: var(--view-fg); box-sizing: border-box; overflow: auto; padding: 24px 28px 72px;
+        background: var(--view-panel); color: var(--view-fg); box-sizing: border-box; overflow: auto; padding: 24px 28px max(72px, calc(var(--cover-h, 0px) + 20px));   /* 【修正 0.902】U4 */
         font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", "游ゴシック", "Hiragino Sans", sans-serif;
         font-size: 15px; line-height: 1.75; text-align: left; overscroll-behavior: contain; outline: none;
       }
@@ -308,6 +310,15 @@
         text-align: center;
         z-index: 1;
       }
+      /* 【追加 0.902】図形の無い図面の案内 (CadEmpty)。図面のキャンバスは残し、その上に重ねる。操作は下の図面へ通す (U9) */
+      #view-unsupported.vu-over {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        padding: 0 24px;
+        box-sizing: border-box;
+        pointer-events: none;
+      }
 
       /* ギャラリー(フォルダ)ビュー: 上揃え・ウインドウ幅いっぱいのリキッド */
       #view-folder {
@@ -433,7 +444,10 @@
       }
       #view-office:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
       /* 下端のページ送りの帯 (シートの切り替え) に最後の行が隠れないように */
-      #view-office.oc-has-bar { padding-bottom: 64px; }
+      /* 【追加 0.902】表 (Excel・CSV) は、シートが 1 枚でも操作盤・帯の分だけ下を空ける。0.901 までは余白が無く、
+         スマホ幅では最後の十数行が操作盤の下から出てこなかった (0.877 のレビューの U4) */
+      #view-office.oc-sheet { padding-bottom: calc(var(--cover-h, 0px) + 20px); }
+      #view-office.oc-has-bar { padding-bottom: max(64px, calc(var(--cover-h, 0px) + 20px)); }   /* 【修正 0.902】U4 */
       .oc-loading { padding: 24px; color: var(--view-fg); font-size: 14px; }
       .oc-note {
         display: inline-block; margin: 8px 12px; padding: 6px 10px; font: 12px/1.5 sans-serif;
@@ -763,6 +777,10 @@
       .pv-info { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.5; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; max-width: calc(100% - 16px); }
       .pv-hint { position: absolute; right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 11.5px; background: rgba(30, 30, 30, 0.6); color: #ddd; pointer-events: none; }
       @media (max-width: 760px) { .pv-hint { display: none; } }
+      /* 【修正 0.902】操作盤が内容に重なっているときは、その上に置く (動画・ページ送りと同じ)。0.901 まではスマホ幅で左下の情報が
+         操作盤の真下に隠れ、広い画面では右下の説明が半分隠れた (0.877 のレビューの U5) */
+      #content-pane:has(#view-dock:not([hidden])) .pv-info,
+      #content-pane:has(#view-dock:not([hidden])) .pv-hint { bottom: calc(12px + var(--dock-h, 46px) + 8px); }
       .pv-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
       .pv-tools input[type="range"] { width: 110px; }
       .pv-tools button[aria-pressed="true"] { background: #2464a5; color: #fff; }

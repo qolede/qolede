@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { escapeHtml, pageEl } from './00-prelude';
+import { coveredByOverlay, escapeHtml, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { ImgSelf, JwwColor, ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
@@ -234,6 +234,15 @@ const TouchUI_ = {
     if (el.closest('#sidebar') && (document.body.classList.contains('tree-hidden') ||
         (document.body.classList.contains('tree-drawer') && !document.body.classList.contains('tree-open')))) return false;
     return getComputedStyle(el).visibility !== 'hidden';
+  },
+  // 【追加 0.902】下の状態表示の中のボタンが、状態表示の枠 (= 画面の幅) からはみ出して押せないか。
+  // 状態表示は 1 行で overflow: hidden なので、狭い画面では右のボタンが枠の外へ出る (0.877 のレビューの U3)
+  clippedInStatusbar(el: HTMLElement) {
+    const bar = document.getElementById('statusbar');
+    if (!bar || !el.getClientRects().length) return true;
+    const r = el.getBoundingClientRect(), s = bar.getBoundingClientRect();
+    // 縮めて「形式: …」のように途中で切れているときも、押す所が小さいので入口を出す
+    return r.width < 1 || r.left < s.left - 0.5 || r.right > s.right + 0.5 || el.scrollWidth > el.clientWidth + 1;
   },
   bindMenuKeys(pop: HTMLElement, trigger: HTMLElement, close: () => void) {
     pop.addEventListener('keydown', e => {
@@ -693,7 +702,7 @@ const TouchUI_ = {
     document.addEventListener('pointerdown', (e) => {
       if (!pop.hidden && !(e.target as HTMLElement).closest('#settings-pop') && !(e.target as HTMLElement).closest('#tb-settings')) close();
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { close(); btn.focus(); e.stopPropagation(); } }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden && !coveredByOverlay()) { close(); btn.focus(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.202】右下の操作盤に足すもの (UI改善提案_0199 の 5.2・5.3・6.1・10)
@@ -815,7 +824,7 @@ const TouchUI_ = {
       document.addEventListener('pointerdown', (e) => {
         if (!menu.hidden && !(e.target as HTMLElement).closest('#zoom-menu') && !(e.target as HTMLElement).closest('#zoom-readout')) close();
       });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { close(); rb.focus(); e.preventDefault(); e.stopPropagation(); } }, true);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden && !coveredByOverlay()) { close(); rb.focus(); e.preventDefault(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
       // 倍率はホイール・指・キーなど色々な所で変わるので、見えている間だけ少しずつ見直す
       setInterval(() => { if (!document.hidden) { TouchUI.updateReadout(); TouchUI.updateRot(); } }, 250);
     }
@@ -915,6 +924,8 @@ const TouchUI_ = {
       ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-print', '印刷'],
+      // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)
+      ['sb-readlog', '読み取り結果', 'sb'], ['sb-formats', '形式の一覧', 'sb'],
       'アプリ', ['tb-open', '別の成果品を開く'], ['tb-help', '操作のヘルプ']];
     pop.innerHTML = items.map(it => typeof it === 'string'
       ? '<div class="mp-head" role="presentation">' + it + '</div>'
@@ -934,6 +945,8 @@ const TouchUI_ = {
       pop.querySelectorAll('button[data-for]').forEach((b: any) => {
         const o: any = document.getElementById(b.getAttribute('data-for'));
         if (!o || o.hidden) { b.hidden = true; return; }   // 【変更 0.548】文脈で隠した操作は「その他」にも出さない
+        // 【追加 0.902】状態表示のボタンは、全体が見えていないとき (狭い画面で右へ切れる) だけ出す
+        if (b.getAttribute('data-kind') === 'sb') { b.hidden = !TouchUI.clippedInStatusbar(o); b.disabled = false; return; }
         b.hidden = TouchUI.visibleControl(o);
         b.disabled = !!o.disabled;
         const k = b.getAttribute('data-kind');
@@ -963,7 +976,7 @@ const TouchUI_ = {
     document.addEventListener('pointerdown', (e) => {
       if (!pop.hidden && !(e.target as HTMLElement).closest('#more-pop') && !(e.target as HTMLElement).closest('#tb-more')) close();
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { close(); more.focus(); e.stopPropagation(); } }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden && !coveredByOverlay()) { close(); more.focus(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.210】見た目の洗練 (UIの洗練化_0209)。CSS は [CSS] 10。
@@ -989,7 +1002,25 @@ const TouchUI_ = {
         const h = dock.hidden ? 0 : Math.round(dock.getBoundingClientRect().height);
         if (h > 0) root.style.setProperty('--dock-h', h + 'px');
       }).observe(dock);
+      // 【追加 0.902】内容の下端に重なっている操作盤・帯の高さ (--cover-h)。大きさが変わるたびに測り直す (U4)
+      const cover = new ResizeObserver(() => TouchUI.updateCover());
+      for (const id of ['view-dock', 'page-bar', 'text-tools', 'content-pane']) { const el = document.getElementById(id); if (el) cover.observe(el); }
     }
+  },
+  // 【追加 0.902】内容 (#content-pane) の下端から、重なっている操作盤・ページ送り・文字の帯のいちばん上までの高さを --cover-h に入れる。
+  // 文字・表・木の下の余白に使う (30-viewers.css)。操作盤を内容の外に置いているときは 0 (0.877 のレビューの U4)
+  updateCover() {
+    const pane = document.getElementById('content-pane');
+    if (!pane) return;
+    const bottom = pane.getBoundingClientRect().bottom;
+    let h = 0;
+    for (const id of ['view-dock', 'page-bar', 'text-tools']) {
+      const el = document.getElementById(id);
+      if (!el || !pane.contains(el) || !el.getClientRects().length) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) h = Math.max(h, bottom - r.top);
+    }
+    document.documentElement.style.setProperty('--cover-h', Math.max(0, Math.round(h)) + 'px');
   },
   // 今の表示の倍率。{ scale: 1 = 100%, mode: 'both'|'width'|'height'|null }。出せないときは null。
   zoomState(): { scale: number; mode: string | null; rel?: boolean; textPx?: number } | null {   // 【0.337】型

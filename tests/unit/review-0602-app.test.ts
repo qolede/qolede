@@ -12,7 +12,8 @@ import { DataParse } from '../../src/app/24-data-parse';
 import { VideoView } from '../../src/app/32-video-view';
 
 const unsupported = vi.hoisted(() => vi.fn());
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') } }));   // 【変更 0.901】Reopen (読み直す) が増えた
+vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') },
+  CadEmpty: { shown: false, onChange: null, isEmpty: () => false, sync: () => {} } }));   // 【変更 0.901】Reopen (読み直す) が増えた 【変更 0.902】CadEmpty (図形の無い図面の案内) が増えた
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

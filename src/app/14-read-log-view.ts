@@ -11,6 +11,9 @@ export const ReadLogView = {
   problemsOnly: false,
   formatOnly: false,   // 【追加 0.867】形式の照合 (対象外・未確認・判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
+  NOTE_ALL: '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。',
+  // 【追加 0.902】形式の照合だけの表示のときの説明 (全ファイルを調べた結果なので、開いていないファイルも載る)
+  NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (区分の一覧に無い・判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
   init() {
     const sb = document.getElementById('sb-readlog');
@@ -49,7 +52,8 @@ export const ReadLogView = {
     h.textContent = '読み取り結果';
     const note = document.createElement('p');
     note.className = 'auth-note';
-    note.textContent = '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。';
+    note.id = 'readlog-note';
+    note.textContent = ReadLogView.NOTE_ALL;
     const bar = document.createElement('div');
     bar.className = 'auth-bar';
     const sum = document.createElement('span');
@@ -109,7 +113,7 @@ export const ReadLogView = {
     if (!tb) return;
     tb.textContent = '';
     const list = Array.from(ReadLog.entries.values()).sort((a, b) => a.path.localeCompare(b.path, 'ja', { numeric: true }));
-    let shown = 0;
+    let shown = 0, shownProblems = 0;
     for (const e of list) {
       // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
       const items = Array.from(e.items.entries())
@@ -118,6 +122,7 @@ export const ReadLogView = {
       const problem = items.some(i => i.problem);
       if (ReadLogView.problemsOnly && !problem) continue;
       shown++;
+      if (problem) shownProblems++;
       const tr = tb.insertRow();
       const f = tr.insertCell();
       f.textContent = e.path;
@@ -142,7 +147,13 @@ export const ReadLogView = {
     }
     const c = ReadLog.counts();
     const s = pageEl('readlog-summary');
-    s.textContent = c.files + ' ファイル (うち問題のあるもの ' + c.problems + ')' + (ReadLogView.problemsOnly ? '・表示 ' + shown : '');
+    // 【修正 0.902】形式の照合だけの表示では、件数と説明をその表に合わせる。0.901 までは開いたファイルの数 (「1 ファイル」) と
+    // 「まだ開いていないファイルは載りません」のままで、150 行以上並ぶ表と合わなかった (0.877 のレビューの U6)
+    s.textContent = ReadLogView.formatOnly
+      ? shown + ' ファイル (うち問題のあるもの ' + shownProblems + ')'
+      : c.files + ' ファイル (うち問題のあるもの ' + c.problems + ')' + (ReadLogView.problemsOnly ? '・表示 ' + shown : '');
+    const note = document.getElementById('readlog-note');
+    if (note) note.textContent = ReadLogView.formatOnly ? ReadLogView.NOTE_FORMAT : ReadLogView.NOTE_ALL;
     if (!shown) {
       const td = tb.insertRow().insertCell();
       td.colSpan = 3;
