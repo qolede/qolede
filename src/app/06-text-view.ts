@@ -1,4 +1,5 @@
 import { isGoneError } from '../common/errors';   // 【追加 0.901】
+import { showUnsupported } from './06-unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -99,6 +100,8 @@ export function sniffText(ext: string, u8: Uint8Array, treeFmt: unknown): TextSn
   return s;
 }
 
+// 【追加 0.902】0 バイトのファイルの案内 (U9)
+export const EMPTY_FILE_TEXT = '空のファイルです (0 バイト)。';
 const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: TEXT_FILE_BYTES,
@@ -277,6 +280,9 @@ const TextView_ = {
     const seq = TextView.seq;
     const f = fileOf(fileData);
     const ext0 = (fileData.name.split('.').pop() || '').toLowerCase();
+    // 【追加 0.902】0 バイトのファイルは、枠の中に「空のファイルです」と出す。0.901 までは白い枠だけで、対応していない形式の
+    // 案内と揃っていなかった (0.877 のレビューの U9)
+    if (f.size === 0) { showUnsupported(EMPTY_FILE_TEXT); return; }
     TextView.cut = ext0 !== 'kmz' && f.size > TextView.LIMIT;
     TextView.loadNote = '';
     // 【追加 0.575】KMZ は中の KML (doc.kml、無ければ最初の .kml) を、KML と同じに見せる

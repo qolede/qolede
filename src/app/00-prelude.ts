@@ -53,6 +53,12 @@ export function trimUtf8Tail(s: Uint8Array): Uint8Array {
 }
 export { escapeHtml };   // 【変更 0.547】中身は common/html.ts へ移した
 // =================================================================================================
+// 【追加 0.902】全面に重なる窓 (ヘルプ・信憑性確認の一覧・読み取り結果の一覧) が開いているか。これらは印刷・設定・「…」・倍率の
+// パネルより上に出るので、開いているあいだは下のパネルが Esc を取らないようにする (0.877 のレビューの U10)
+export function coveredByOverlay(): boolean {
+  const shown = (id: string) => { const el = document.getElementById(id); return !!el && !el.hidden && getComputedStyle(el).display !== 'none'; };
+  return shown('overlay-help') || shown('overlay-auth') || shown('overlay-readlog');
+}
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {
   // コンテナがなければ作成

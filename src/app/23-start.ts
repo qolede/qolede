@@ -204,9 +204,12 @@ window.addEventListener('resize', () => {
 
 // ---- 08-folder-scan.js から ------------------------------------------------------------------------
 // 【追加 0.537】ZIP のまま納品された成果品を開く
-pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) void ZipDelivery.pick(); });
+// 【修正 0.902】選ぶ画面を出すときに、前の失敗の文 (「ファイルではなく…」「フォルダ内にファイルが見つかりませんでした」など) を消す。
+// 0.901 までは、選ぶ画面が開いているあいだも、取り消した後も、前の文が残った (0.877 のレビューの U12)
+pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) { loadingStatus.innerText = ''; void ZipDelivery.pick(); } });
 folderBtn.addEventListener('click', async () => {
   if (folderPicking) return;   // 連打・二重起動をここで止める
+  loadingStatus.innerText = '';
   lockFolderBtn();
   if ('showDirectoryPicker' in window) {
     try {

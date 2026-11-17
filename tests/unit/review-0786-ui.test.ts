@@ -10,7 +10,8 @@ vi.hoisted(() => {
     .map(id => '<div id="' + id + '"></div>').join('') + '<input id="tb-search">';
 });
 const unsupported = vi.hoisted(() => vi.fn());
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') } }));   // 【変更 0.901】Reopen (読み直す) が増えた
+vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') },
+  CadEmpty: { shown: false, onChange: null, isEmpty: () => false, sync: () => {} } }));   // 【変更 0.901】Reopen (読み直す) が増えた 【変更 0.902】CadEmpty (図形の無い図面の案内) が増えた
 
 import { AppState } from '../../src/app/02-app-state';
 import { ImageHold } from '../../src/app/06-image-hold';

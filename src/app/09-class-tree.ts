@@ -324,7 +324,9 @@ export const TreeMode = {
         } else {
           TreeMode.childIds.set(n.id, []);
           TreeMode.leafCounts.set(n.id, 0);
-          leaves++;
+          // 【修正 0.902】葉として数えるのはファイルの行だけ。0.901 までは中身の無い分類 (打合せ簿の「指示」「承諾」など) と
+          // 空のフォルダも 1 件と数え、ツリーの (3) に対して「下位合計 10 件」と出た (0.877 のレビューの U7)
+          if (n.icon !== '📁' && !n.isGroup) leaves++;
         }
       }
       return leaves;

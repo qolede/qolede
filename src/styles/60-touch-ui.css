@@ -93,7 +93,10 @@
         top: calc(48px * var(--tb-scale));
         right: 10px;
         z-index: 200;
-        width: min(420px, calc(100vw - 20px));
+        /* 【修正 0.902】幅に余白と枠を含める。0.901 までは余白 28px + 枠 2px が幅の外に足され、スマホ幅で左端 24px が画面の外へ
+           切れた (0.877 のレビューの U8)。広い画面での見た目を変えないよう、上限は 420 → 450 にした */
+        box-sizing: border-box;
+        width: min(450px, calc(100vw - 20px));
         max-height: calc(100vh - 80px);
         overflow: auto;
         padding: 10px 14px;
@@ -196,7 +199,8 @@
         top: calc(48px * var(--tb-scale));
         right: 10px;
         z-index: 210;
-        width: min(440px, calc(100vw - 20px));
+        box-sizing: border-box;   /* 【修正 0.902】設定のパネルと同じ (U8)。上限は 440 → 470 */
+        width: min(470px, calc(100vw - 20px));
         max-height: calc(100vh - 80px);
         overflow: auto;
         padding: 10px 14px;

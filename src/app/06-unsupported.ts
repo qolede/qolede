@@ -24,7 +24,53 @@ export const Reopen = {
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。', retry = false) {
   const main = pageEl('unsupported-main'), host = pageEl('view-unsupported');
   main.textContent = message;
+  host.classList.remove('vu-over');   // 【追加 0.902】図面に重ねる案内 (CadEmpty) の後でも、ふつうの案内の形に戻す
+  CadEmpty.shown = false;
   for (const b of host.querySelectorAll('.qd-reopen')) b.remove();
   if (retry) main.insertAdjacentElement('afterend', Reopen.button());
   host.style.display = 'flex';
 }
+
+// 【追加 0.902】図形が 1 つも無い図面の案内 (0.877 のレビューの U9)。0.901 までは 4 秒で消えるトーストだけで、後には白い (背景色の) 図面の
+// 画面が残った。読み込みの失敗の案内 (0.901 の R2) と同じ見た目の文を残す。図面そのものは開いているので (レイヤ・シートの切り替えは使える)、
+// キャンバスは隠さず、その上に重ねる (vu-over)。SXF のラスタだけの図面は、後からラスタが描かれるので出さない
+/** 図面の表示のうち、案内が見るもの (CadRenderer が満たす) */
+export interface CadEmptySource {
+  doc: { entities(): unknown[]; parseWarn?: { count?: number; solids?: number } | null; _sxfRasters?: { file?: string }[] } | null;
+  drawableCount(): number;
+}
+export const CadEmpty = {
+  shown: false,
+  /** 案内の出し入れが変わったときに呼ぶ (18-nav-status が操作盤の拡大・縮小の出し入れを入れる) */
+  onChange: null as (() => void) | null,
+  /** 描ける図形もラスタも無いか */
+  isEmpty(R: CadEmptySource | null | undefined): boolean {
+    if (!R || !R.doc) return false;
+    if ((R.doc._sxfRasters || []).some(r => !!r.file)) return false;
+    return R.drawableCount() === 0;
+  },
+  /** 案内の文。parsed は解析できた要素の数、skipped は読み飛ばした数、solids は描けない 3D の数 */
+  text(parsed: number, skipped: number, solids: number): string {
+    if (parsed === 0 && skipped === 0 && solids === 0) return 'この図面には図形が 1 つもありません (空の図面か、壊れている可能性があります)。';
+    return 'この図面には表示できる図形がありません。' +
+      (solids > 0 ? '3D のソリッド・サーフェス・メッシュが ' + solids.toLocaleString() + ' 個あり、本ビューワは描けません。' : '') +
+      (skipped > 0 ? '解析中に ' + skipped.toLocaleString() + ' 件を読み飛ばしています。' : '') +
+      (solids > 0 ? '' : '3D 主体の図面など、本ビューワが対応していない要素だけで構成されている可能性があります。');
+  },
+  /** 今の図面 (シート) に合わせて、案内を出す・消す */
+  sync(R: CadEmptySource | null | undefined) {
+    const host = document.getElementById('view-unsupported'), main = document.getElementById('unsupported-main');
+    if (!host || !main) return;
+    const on = CadEmpty.isEmpty(R), was = CadEmpty.shown;
+    if (on && R && R.doc) {
+      const w = R.doc.parseWarn;
+      showUnsupported(CadEmpty.text(R.doc.entities().length, (w && w.count) || 0, (w && w.solids) || 0));
+      host.classList.add('vu-over');
+    } else if (CadEmpty.shown) {
+      host.classList.remove('vu-over');
+      host.style.display = 'none';
+    }
+    CadEmpty.shown = on;
+    if (was !== on && CadEmpty.onChange) CadEmpty.onChange();
+  }
+};

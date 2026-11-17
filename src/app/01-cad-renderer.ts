@@ -24,6 +24,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare theme: string;
   declare scaleLineWeight: boolean;
   declare fitScale: number;
+  declare _sizeWatch: ResizeObserver | null;   // 【追加 0.902】キャンバスの大きさの見張り
   declare rot: number;
   declare _inDimBlock: boolean | undefined;   // 【追加 0.857】寸法のブロックの中身を描いている間だけ true
   declare _lastLineWidth: any;
@@ -111,6 +112,17 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       passive: false
     });
     window.addEventListener('resize', this._onResize);
+    // 【追加 0.902】ウインドウの resize の後で枠の大きさだけが変わることがある (スマホの向きを変えた後にツールバーの段数が落ち着く、など)。
+    // そのときも合わせ直せるよう、キャンバスの大きさそのものも見張る (0.877 のレビューの U2)。最後に描いた大きさと同じなら何もしない
+    if (typeof ResizeObserver !== 'undefined') {
+      this._sizeWatch = new ResizeObserver(() => {
+        if (!this.canvas || !this.canvas.clientWidth || !this.canvas.clientHeight) return;
+        const c = this._vsize(), l = this._lastVsize;
+        if (l && l.w === c.w && l.h === c.h) return;
+        this._onResize();
+      });
+      this._sizeWatch.observe(this.canvas);
+    }
   }
   // -------------------------------------------------------------------------------------------------
   destroy() {
@@ -140,6 +152,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         passive: false
       });
       window.removeEventListener('resize', this._onResize);
+      if (this._sizeWatch) { this._sizeWatch.disconnect(); this._sizeWatch = null; }   // 【追加 0.902】
     }
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     // 追加: Canvasのピクセルバッファを明示的に解放
@@ -205,6 +218,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // ツリーを出し入れすると図面が右へ跳んだ (コードレビュー_0213 の N2)。仮の画面の中心は、回転に
     // かかわらず実際の画面の中心に写るので、大きさの差の半分だけずらせば 4 つの向きとも中心が保たれる。
     const prev = this._lastVsize;
+    // 【修正 0.902】「全体」に合わせて見ていたときは、新しい枠でも全体に合わせ直す (写真・PDF と同じ動き)。0.901 までは元の倍率のまま
+    // 中心だけ保ったので、枠を狭めると端が切れ、それでも操作盤は「全体」と出た (0.877 のレビューの U2)。
+    // 自分で拡大・移動していたときは今までどおり中心を保ち、「全体の N%」の基準 (fitScale) だけ新しい枠に直す
+    const wasFit = !!prev && this._isFitted(prev);
     this._resizeCanvas();
     const cur = this._vsize();
     if (prev && prev.w > 0 && prev.h > 0) {
@@ -212,7 +229,29 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this.view.ty += (cur.h - prev.h) / 2;
     }
     this._lastVsize = cur;
+    if (wasFit && cur.w > 0 && cur.h > 0) { this.fitToScreen(); return; }
+    const f = this._fitFor(cur);
+    if (f && isFinite(f.both) && f.both > 0) this.fitScale = f.both;
     requestAnimationFrame(() => this.draw());
+  }
+  // 【追加 0.902】枠の大きさ size (仮の画面) に全体を合わせるときの倍率と中心。図面が無ければ null
+  _fitFor(size: { w: number; h: number }) {
+    if (!this.doc) return null;
+    // 用紙レイアウトを合成描画している場合は用紙全体(frameBounds)を基準にフィットする
+    const bounds = this._viewBounds || this.doc.effectiveBounds();
+    const bw = Math.max(1e-6, bounds.width());
+    const bh = Math.max(1e-6, bounds.height());
+    const margin = this.isThumbnail ? 0.94 : 0.96;
+    const sx = (size.w * margin) / bw;
+    const sy = (size.h * margin) / bh;
+    return { sx, sy, both: Math.min(sx, sy), cx: (bounds.minX + bounds.maxX) / 2, cy: (bounds.minY + bounds.maxY) / 2 };
+  }
+  // 【追加 0.902】枠の大きさ size のときに「全体」(縦横とも収まる倍率で、中央) で見ているか
+  _isFitted(size: { w: number; h: number }) {
+    const f = this._fitFor(size);
+    if (!f || !(size.w > 0) || !(size.h > 0) || !isFinite(f.both) || f.both <= 0) return false;
+    if (Math.abs(this.view.scale / f.both - 1) >= 0.01) return false;
+    return Math.abs(this.view.tx - (size.w / 2 - f.cx * this.view.scale)) <= 1.5 && Math.abs(this.view.ty - (size.h / 2 + f.cy * this.view.scale)) <= 1.5;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.213】表示の回転 ----------------------------------------------------------------------
@@ -513,18 +552,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // ツールパレットから呼べるようにした。mode: 'both'|'width'|'height'
   fitToScreen(mode = 'both') {
     if (!this.doc) return;
-    // 用紙レイアウトを合成描画している場合は用紙全体(frameBounds)を基準にフィットする
-    const bounds = this._viewBounds || this.doc.effectiveBounds();
     // サムネイルの論理サイズは 実画素 ÷ (dpr × スーパーサンプル倍率)
     // 【変更 0.213】回しているときは、回す前の仮の画面に合わせる (_vsize)。
     // 「幅」「高さ」は実際の画面の向きで言うので、90・270 度では入れ替える。
     const { w, h } = this._vsize();
     if (this.rot % 180) mode = (mode === 'width') ? 'height' : (mode === 'height') ? 'width' : mode;
-    const bw = Math.max(1e-6, bounds.width());
-    const bh = Math.max(1e-6, bounds.height());
-    const margin = this.isThumbnail ? 0.94 : 0.96;
-    const sx = (w * margin) / bw;
-    const sy = (h * margin) / bh;
+    // 【変更 0.902】倍率と中心の計算は _fitFor に切り出した (枠の大きさが変わったときにも使う)
+    const fit = this._fitFor({ w, h });
+    if (!fit) return;
+    const { sx, sy, cx, cy } = fit;
     let sc;
     if (mode === 'width') sc = sx;
     else if (mode === 'height') sc = sy;
@@ -533,8 +569,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.view.scale = sc;
     // 縦横フィット時のスケールを線幅の基準として覚えておく
     this.fitScale = Math.min(sx, sy);
-    const cx = (bounds.minX + bounds.maxX) / 2;
-    const cy = (bounds.minY + bounds.maxY) / 2;
     this.view.tx = w / 2 - cx * this.view.scale;
     this.view.ty = h / 2 + cy * this.view.scale;
     this.draw();

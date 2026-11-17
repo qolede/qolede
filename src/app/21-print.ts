@@ -1,7 +1,7 @@
 import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { global, must, pageEl, showToast } from './00-prelude';
+import { coveredByOverlay, global, must, pageEl, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
@@ -538,7 +538,7 @@ const PrintUI_ = {
         e.stopPropagation();
         if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
         else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
-      } else if (e.key === 'Escape' && !PrintUI.pop.hidden) {
+      } else if (e.key === 'Escape' && !PrintUI.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
         e.preventDefault();
         e.stopPropagation();
         PrintUI.close();
@@ -583,6 +583,13 @@ const PrintUI_ = {
       if (OfficeView.content) return { kind: 'office', fd };
     }
     return { kind: 'none', fd };
+  },
+  // 【追加 0.902】印刷できないときの文。ファイルを開いているとき (点群・動画・音声・対応していない形式・読み込めなかったもの) は、
+  // 「ファイルを開いてから」ではなく、この表示が印刷できないことを伝える
+  noneText(fd: FileRec | null): string {
+    return fd && fd.type !== 'folder'
+      ? 'この表示は印刷できません (点群・3D・動画・音声・対応していない形式・読み込めなかったファイルなど)。'
+      : '印刷できるものを表示していません。ファイルを開いてから印刷してください。';
   },
   // ---- パネル ----
   open() {
@@ -654,7 +661,7 @@ const PrintUI_ = {
           h += row('向き', opt('docOrient', p.docOrient, [['port', '縦'], ['land', '横']]));
           note.push('用紙の幅に収まらないときは、幅に合わせて縮めます。');
         }
-        if (cur.kind === 'office' && OfficeView.sheet) note.push('Excel は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');
+        if (cur.kind === 'office' && OfficeView.sheet) note.push('表は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');   // 【修正 0.902】CSV の表でも「Excel は…」と出ていた (U11)
         break;
       }
       case 'ooxml':
@@ -679,7 +686,8 @@ const PrintUI_ = {
         break;
       default:
         can = false;
-        h += '<p class="set-note pr-msg">印刷できるものを表示していません。ファイルを開いてから印刷してください。</p>';
+        // 【修正 0.902】ファイルを開いているのに「ファイルを開いてから」と出ていた (点群・動画・対応していない形式など。0.877 のレビューの U11)
+        h += '<p class="set-note pr-msg">' + PrintUI.noneText(cur.fd) + '</p>';
     }
     if (can) note.push('印刷画面の「送信先」で「PDF に保存」を選ぶと PDF にできます。用紙の大きさは印刷画面でも同じものを選んでください。');
     // 【追加 0.863】印刷の予告 (改良案 U19)。用紙・向き・倍率と、どの絵で出るか (経路) を 1 行で。下の選択を変えると出し直す

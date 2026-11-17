@@ -24,7 +24,7 @@ import { StatusBar } from './18-status-bar';
 import { PrintUI } from './21-print';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
-import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ImageHold } from './06-image-hold';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
@@ -282,16 +282,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 「開いたのに真っ白」としか見えなかった (ステータスバーに
       // 「図形 0」と小さく出るだけ)。エラーとして扱うのは行き過ぎなので
       // (中身が空の図面や、3D 主体で 2D 要素を持たない図面は実在する)、
-      // 警告色のトーストで理由の見当だけ伝える。
-      if (renderer.drawableCount() === 0) {
-        const w = (doc && doc.parseWarn) ? doc.parseWarn.count : 0;
-        const sol = (doc && doc.parseWarn && doc.parseWarn.solids) ? doc.parseWarn.solids : 0;
-        showToast('この図面には表示できる図形がありませんでした。' +
-          (sol > 0 ? '3D のソリッド・サーフェス・メッシュが ' + sol.toLocaleString() + ' 個あり、本ビューワは描けません。' : '') +
-          (w > 0 ? '解析中に ' + w.toLocaleString() + ' 件を読み飛ばしています。' : '') +
-          '3D 主体の図面など、本ビューワが対応していない要素だけで' +
-          '構成されている可能性があります。', 'warning');
-      }
+      // 理由の見当だけ伝える。
+      // 【変更 0.902】4 秒で消えるトーストをやめ、同じ文を図面の上に残す (0.877 のレビューの U9。読み込みの失敗の案内 = 0.901 の R2 と同じ見た目)。
+      // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
+      CadEmpty.sync(renderer);
     } catch (e) {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;
