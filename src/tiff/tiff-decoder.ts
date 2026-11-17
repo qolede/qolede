@@ -421,7 +421,13 @@ async function inflate(u8: Uint8Array, limit: number) {
     }
     return out;
   };
-  try { return await tryOne('deflate'); } catch (e) { return await tryOne('deflate-raw'); }
+  // 【修正 0.874】(0.848 のレビュー D7) どちらの形でも先頭から展開できないときは、ファイルの壊れとして伝える。0.873 までは
+  // DecompressionStream の TypeError がそのまま出て、「ビューワの不具合かもしれません」と出ていた
+  try { return await tryOne('deflate'); }
+  catch (e) {
+    try { return await tryOne('deflate-raw'); }
+    catch (e2) { throw new FormatError('Deflate 圧縮のデータが壊れているため、展開できませんでした。'); }
+  }
 }
 
 // ---- FillOrder 2 (LSB first) のためのビット反転 -----------------------------------
@@ -928,8 +934,9 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
         jbuf = strip.slice();
       }
       // 【修正 0.506】JPEG が名乗る寸法を先に確かめる (メモリーの判定はタグの寸法で済んでいるので、ここで大きく確保させない)
+      // 【修正 0.874】(0.848 のレビュー D7) 素の Error を FormatError に (壊れたファイルが「ビューワの不具合かもしれません」と出ていた)
       var jSize = jpegSize(jbuf);
-      if (jSize && jSize.w * jSize.h > Math.max(width * height, jBlockW * jBlockH) * 4) { jErr = new Error('JPEG の寸法 (' + jSize.w + '×' + jSize.h + ') が TIFF の寸法と合いません。'); continue; }
+      if (jSize && jSize.w * jSize.h > Math.max(width * height, jBlockW * jBlockH) * 4) { jErr = new FormatError('JPEG の寸法 (' + jSize.w + '×' + jSize.h + ') が TIFF の寸法と合いません。'); continue; }
       // 【修正 0.506】壊れたブロックは飛ばして残りを描く。全部だめなときだけ失敗にする
       var px;
       try { px = await blobToRgbaRaw(new Blob([jbuf], { type: 'image/jpeg' })); } catch (e) { jErr = e; continue; }
@@ -961,6 +968,9 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     // 【変更 0.868】タイルの位置を TileOffsets・TileByteCounts (324・325) でなく、StripOffsets・StripByteCounts (273・279) に
     // 書いたファイルがある (tiff viewer の cramps-tile.tif。古い SGI の書き出し)。タイルの位置が無ければ、ストリップの位置をタイルの位置として読む
     offsets = tags[324] || tags[273] || []; counts = tags[325] || tags[279] || [];
+    // 【修正 0.874】(0.848 のレビュー D8) タイルの大きさも同じ (1 より小さい実数で、ブロックの数が Infinity になる)
+    if (tileW < 1 || tileH < 1) throw new FormatError('タイルの大きさ (' + tileW + '×' + tileH + ') が正しくありません。');
+    tileW = Math.floor(tileW); tileH = Math.floor(tileH);
     blockW = tileW; blockH = tileH;
     blocksAcross = Math.ceil(width / tileW);
     blocksDown = Math.ceil(height / tileH);
@@ -968,6 +978,10 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     offsets = tags[273] || []; counts = tags[279] || [];
     var rps = t1(tags, 278, height);
     if (!(rps > 0)) rps = height;
+    // 【修正 0.874】(0.848 のレビュー D8) 1 より小さい RowsPerStrip は断る。型が DOUBLE で値が極端に小さい (5e-312 など) と、
+    // 下の blocksDown が Infinity になり、0 × Infinity = NaN の添字で「オフセットの数を超えたら抜ける」が効かず、展開が終わらなかった
+    if (rps < 1) throw new FormatError('RowsPerStrip の値 (' + rps + ') が正しくありません。');
+    rps = Math.floor(rps);
     blockW = width; blockH = rps;
     blocksAcross = 1;
     blocksDown = Math.ceil(height / rps);

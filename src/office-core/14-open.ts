@@ -1,5 +1,6 @@
 import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
+import { FormatError } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, all, at, decodeXmlBytes, h, openZip, parseXml, readRels, relOfType } from './00-prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './20-ods';   // 【追加 0.614】
 import { flatOdfKind, openFlatOdt, openOdtZip } from './21-odt';   // 【追加 0.684】
@@ -187,7 +188,11 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
       }
       if (cfb.has('JustCompressedDocument')) throw new OfficeError('この形の一太郎の圧縮形式には対応していません。');   // 【変更 0.406】/JSCompDocument は上で展開する
       if (cfb.has('WordDocument')) {
-        const model = readDoc(cfb);
+        // 【修正 0.874】(0.848 のレビュー D7) 壊れた .doc で、位置が範囲の外を指すと DataView の RangeError がそのまま出て、
+        // 0.846 からの分類で「ビューワの不具合かもしれません」と出ていた。ファイルの壊れとして伝える
+        let model: ReturnType<typeof readDoc>;
+        try { model = readDoc(cfb); }
+        catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。'); throw e; }
         return {
           kind: 'word', format: 'doc', info: props, pages: 0, destroy,
           async render(host: HTMLElement, o?: { stale?: () => boolean }) {

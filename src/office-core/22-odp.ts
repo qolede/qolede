@@ -35,12 +35,35 @@ interface OdpShape {
   fill: Fill; stroke: Stroke | null;
   paras: OdpPara[]; vAlign: string; pad: [number, number, number, number];
   pts?: string; d?: string; vb?: string; closed?: boolean; line?: [number, number, number, number];
-  img?: OfficeMediaRef | null; rows?: OdpPara[][][]; children?: OdpShape[];
+  img?: OfficeMediaRef | null; rows?: OdpCell[][]; cols?: number[]; children?: OdpShape[];
 }
+/** 表のセル 1 つ。【追加 0.874】cs・rs は結合の列の数・行の数 (結合でなければ 1) */
+interface OdpCell { paras: OdpPara[]; cs: number; rs: number; }
 interface OdpSlide { name: string; bg: Fill; shapes: OdpShape[]; }
-export interface OdpModel { w: number; h: number; slides: OdpSlide[]; stats: Record<string, number>; info: DocProps; }
+export interface OdpModel { w: number; h: number; slides: OdpSlide[]; stats: Record<string, number>; info: DocProps; cut?: boolean; }   // 【追加 0.874】cut: 図形の数の上限で打ち切った
 
 // ---- 読む ---------------------------------------------------------------------------------------
+/**
+ * 【修正 0.874】グラデーションの角度 (draw:angle) を度にする (0.848 のレビュー D2)。
+ * ODF 1.2 までは単位のない 1/10 度 ("900" = 90 度。LibreOffice 6 以前・OpenOffice の書き方)、1.3 からは "90deg"・"100grad"・"1.57rad" と、
+ * 単位のない度。0.873 までは "deg" を外すだけで、古い書き方の "900" を 900 度にして向きを 90 度ずらした。
+ * legacy は、その書類の office:version が 1.2 以下 (または無い) のとき。LibreOffice 24.2 の読み方と同じ
+ */
+export function odfGradientAngle(raw: string | null | undefined, legacy: boolean): number {
+  const m = /^\s*(-?[\d.]+(?:[eE][+-]?\d+)?)\s*(deg|grad|rad)?\s*$/.exec(raw || '');
+  if (!m) return 0;
+  const v = Number(m[1]);
+  if (!isFinite(v)) return 0;
+  if (m[2] === 'deg') return v;
+  if (m[2] === 'grad') return v * 0.9;
+  if (m[2] === 'rad') return v * 180 / Math.PI;
+  return legacy ? v / 10 : v;
+}
+const legacyAngle = (el: Element) => {
+  const root = el.ownerDocument ? el.ownerDocument.documentElement : null;
+  const v = parseFloat(oa(root, 'version') || '');
+  return !(v >= 1.3);
+};
 interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
 const px = (s: string | null | undefined) => odfLenPx(s) || 0;
 export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
@@ -79,6 +102,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     if (r > 0 && b > 0) { W = r; H = b; }
   }
   let shapeCount = 0, images = 0;
+  let cut = false;   // 【追加 0.874】図形の数の上限 (ODP_SHAPES) で打ち切った (0.848 のレビュー D3)
   // 書式の重ね合わせ (graphic の既定 → graphic・presentation のスタイル)
   const merge = (a: OdtProps, b: OdtProps) => { for (const k of Object.keys(a) as (keyof OdtProps)[]) Object.assign(a[k], b[k]); return a; };
   const gCache = new Map<string, OdtProps>();
@@ -121,7 +145,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     if (f === 'none') return { kind: 'none' };
     if (f === 'gradient') {
       const gr = gradients.get(g['fill-gradient-name'] || '');
-      if (gr) return { kind: 'gradient', from: hex6(oa(gr, 'start-color')) || '#FFFFFF', to: hex6(oa(gr, 'end-color')) || '#000000', angle: num((oa(gr, 'angle') || '0').replace(/deg$/, ''), 0) };
+      if (gr) return { kind: 'gradient', from: hex6(oa(gr, 'start-color')) || '#FFFFFF', to: hex6(oa(gr, 'end-color')) || '#000000', angle: odfGradientAngle(oa(gr, 'angle'), legacyAngle(gr)) };
     }
     if (f === 'bitmap') return { kind: 'solid', color: hex6(g['fill-color']) || '#DDDDDD' };   // 模様の画像は描かず、色で
     if (f === 'solid' || f === 'gradient') return { kind: 'solid', color: hex6(g['fill-color']) || '#729FCF' };
@@ -226,19 +250,32 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     }
     return { x, y, w: px(oa(el, 'width')), h: px(oa(el, 'height')), rot };
   };
+  // 【修正 0.874】(0.848 のレビュー D5) 同じ要素 (draw:image) の埋め込みの画像は 1 回だけ取り出す。0.873 までは、フラット形式 (fodp・fodg) の
+  // マスターページの画像を、スライドの数だけ base64 から解いて Blob を作った (fods は 0.860 で直してある)。
+  // パッケージの中の参照は、odt (0.784) と同じく、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す。0.873 までは %20 などで書かれた画像が出なかった
+  const embedded = new Map<Element, OfficeMediaRef>();
   const media = async (img: Element): Promise<OfficeMediaRef | null> => {
     const href = oa(img, 'href');
-    if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) return src.media.get(href.replace(/^\.\//, ''));
+    if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+      const rel = href.replace(/^(?:\.\/)+/, '');
+      let m = await src.media.get(rel);
+      if (!m) { let dec = rel; try { dec = decodeURIComponent(rel); } catch (e) { dec = rel; } if (dec !== rel) m = await src.media.get(dec); }
+      return m;
+    }
+    const hit = embedded.get(img);
+    if (hit) return hit;
     const bin = okid(img, 'binary-data');
+    let out: OfficeMediaRef = { url: null, kind: 'unknown' };
     if (bin && bin.textContent) {
       try {
         const raw = atob(bin.textContent.replace(/\s+/g, ''));
         const u8 = new Uint8Array(raw.length);
         for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
-        return mediaFromBytes(u8, src.urls, null);
+        out = mediaFromBytes(u8, src.urls, null);
       } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); }
     }
-    return { url: null, kind: 'unknown' };
+    embedded.set(img, out);
+    return out;
   };
   const GEOM: Record<string, OdpShape['kind']> = {
     ellipse: 'ellipse', 'ooxml-ellipse': 'ellipse', circle: 'ellipse', 'ooxml-flowChartConnector': 'ellipse',
@@ -246,7 +283,8 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     'isosceles-triangle': 'triangle', 'ooxml-triangle': 'triangle', diamond: 'diamond', 'ooxml-diamond': 'diamond', 'ooxml-flowChartDecision': 'diamond'
   };
   const shape = async (el: Element, depth: number): Promise<OdpShape | null> => {
-    if (depth > ODT_DEPTH || shapeCount > ODP_SHAPES) return null;
+    if (shapeCount > ODP_SHAPES) { cut = true; return null; }
+    if (depth > ODT_DEPTH) return null;
     const k = ln(el);
     const gp = graphicProps(el);
     const g = gp.graphic;
@@ -260,9 +298,21 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
         const tb = okid(el, 'text-box'), img = okid(el, 'image'), obj = okid(el, 'object') || okid(el, 'object-ole'), tbl = okid(el, 'table');
         if (tb) return { ...base, paras: readParas(tb, gp, tsn) };
         if (tbl) {
-          const rows: OdpPara[][][] = [];
-          for (const r of okids(tbl, 'table-row').slice(0, 200)) rows.push(okids(r).filter(c => ln(c) === 'table-cell').slice(0, 50).map(c => readParas(c, gp, null)));
-          return { ...base, kind: 'table', rows };
+          // 【修正 0.874】(0.848 のレビュー D4) 結合セル (number-columns-spanned・number-rows-spanned) を colSpan・rowSpan にし、
+          // 列の幅 (table:table-column のスタイルの column-width) も読む。0.873 までは結合を読まずにセルを左へ詰め、
+          // 結合の右のセルが 1 列左の見出しの下に出た (結合に隠れるセル covered-table-cell は今までどおり出さない)
+          const rows: OdpCell[][] = [];
+          const span = (c: Element, name: string) => Math.max(1, Math.min(200, Math.floor(num(oa(c, name), 1)) || 1));
+          for (const r of okids(tbl, 'table-row').slice(0, 200)) rows.push(okids(r).filter(c => ln(c) === 'table-cell').slice(0, 50)
+            .map(c => ({ paras: readParas(c, gp, null), cs: span(c, 'number-columns-spanned'), rs: span(c, 'number-rows-spanned') })));
+          const cols: number[] = [];
+          const colFam = st.byFamily.get('table-column');
+          for (const c of okids(tbl, 'table-column')) {
+            const cs = colFam ? colFam.get(oa(c, 'style-name') || '') : undefined;
+            const cw = px(oa(okid(cs, 'table-column-properties'), 'column-width'));
+            for (let i = span(c, 'number-columns-repeated'); i > 0 && cols.length < 50; i--) cols.push(cw);
+          }
+          return { ...base, kind: 'table', rows, cols };
         }
         // 【追加 0.854】埋め込みのグラフは SVG の絵にする
         if (obj) { const m = await embeddedImage(obj, src.z || null, pl.w, pl.h, src.urls); if (m) { images++; return { ...base, kind: 'image', img: m }; } }   // 【変更 0.855】数式も
@@ -307,6 +357,21 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     for (let i = 0; i < dp.attributes.length; i++) { let n = dp.attributes[i].localName || dp.attributes[i].name; const c = n.indexOf(':'); if (c >= 0) n = n.slice(c + 1); g[n] = dp.attributes[i].value; }
     return fillOf(g);
   };
+  // 【修正 0.874】(0.848 のレビュー D3) マスターページの飾りは、マスターごとに 1 回だけ読んで数える。0.873 まではスライドごとに読み直して
+  // 数えたので、飾りの多いマスターでスライドの多い資料は上限に早く届き、後ろのスライドが飾りも本文も無い白紙になった
+  const masterShapes = new Map<Element, OdpShape[]>();
+  const decoOf = async (master: Element): Promise<OdpShape[]> => {
+    const hit = masterShapes.get(master);
+    if (hit) return hit;
+    const out: OdpShape[] = [];
+    for (const c of okids(master)) {
+      if (ln(c) === 'notes' || PLACEHOLDER.test(oa(c, 'class') || '')) continue;
+      const s = await shape(c, 0);
+      if (s) out.push(s);
+    }
+    masterShapes.set(master, out);
+    return out;
+  };
   const slides: OdpSlide[] = [];
   for (const pg of pages) {
     const master = masterOf(oa(pg, 'master-page-name'));
@@ -316,11 +381,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     const shapes: OdpShape[] = [];
     // マスターページの飾り (プレースホルダーでないもの)
     if (master && oa(dpp, 'background-objects-visible') !== 'false') {
-      for (const c of okids(master)) {
-        if (ln(c) === 'notes' || PLACEHOLDER.test(oa(c, 'class') || '')) continue;
-        const s = await shape(c, 0);
-        if (s) shapes.push(s);
-      }
+      for (const s of await decoOf(master)) shapes.push(s);
     }
     for (const c of okids(pg)) {
       if (ln(c) === 'notes' || ln(c) === 'forms' || ln(c) === 'animations') continue;
@@ -331,7 +392,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     }
     slides.push({ name: oa(pg, 'name') || '', bg, shapes });
   }
-  return { w: W, h: H, slides, stats: { slides: slides.length, shapes: shapeCount, images } };
+  return { w: W, h: H, slides, stats: { slides: slides.length, shapes: shapeCount, images }, cut };
 }
 
 // ---- 描く ---------------------------------------------------------------------------------------
@@ -371,9 +432,11 @@ function fillAttr(svg: SVGSVGElement, f: Fill): string {
   if (f.kind === 'solid') return f.color;
   if (f.kind === 'gradient') {
     // ODF の角度は「上から下」が 0 度で反時計回り。SVG の線形グラデーションの向きに直す
+    // 【修正 0.874】(0.848 のレビュー D1) 横の向きの符号が逆で、90 度 (LibreOffice は始まりの色が左) を右から始めていた。
+    // スライドの背景 (renderOdp の linear-gradient) とも食い違っていた。0 度・180 度は変わらない
     const id = 'odpg' + (++gradSeq);
     const a = f.angle * Math.PI / 180;
-    const dx = -Math.sin(a), dy = Math.cos(a);
+    const dx = Math.sin(a), dy = Math.cos(a);
     const lg = svgEl('linearGradient', { id, x1: 0.5 - dx / 2, y1: 0.5 - dy / 2, x2: 0.5 + dx / 2, y2: 0.5 + dy / 2 });
     lg.appendChild(svgEl('stop', { offset: 0, 'stop-color': f.from }));
     lg.appendChild(svgEl('stop', { offset: 1, 'stop-color': f.to }));
@@ -426,12 +489,22 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
   if (s.kind === 'table' && s.rows) {
     const t = h('table');
     t.style.cssText = 'width:100%;height:100%;border-collapse:collapse;table-layout:fixed';
+    // 【追加 0.874】列の幅 (全部の列で分かるときだけ。表の幅に対する割合にする)
+    const cols = s.cols || [];
+    const colSum = cols.reduce((a, b) => a + b, 0);
+    if (cols.length && cols.every(v => v > 0)) {
+      const cg = h('colgroup');
+      for (const v of cols) { const col = h('col'); col.style.width = (v / colSum * 100).toFixed(3) + '%'; cg.appendChild(col); }
+      t.appendChild(cg);
+    }
     for (const r of s.rows) {
       const tr = h('tr');
       for (const c of r) {
         const td = h('td');
         td.style.cssText = 'border:1px solid #000;position:relative;vertical-align:top;padding:0';
-        const inner = textBox(c, 'top', [2, 4, 2, 4]);
+        if (c.cs > 1) td.colSpan = c.cs;   // 【追加 0.874】結合
+        if (c.rs > 1) td.rowSpan = c.rs;
+        const inner = textBox(c.paras, 'top', [2, 4, 2, 4]);
         inner.style.position = 'relative';
         td.appendChild(inner);
         tr.appendChild(td);
@@ -473,6 +546,8 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
 /** スライドを 1 枚ずつ用紙の形 (ofd-page) で描く */
 export async function renderOdp(model: OdpModel, host: HTMLElement, stale?: () => boolean) {
   const pages: { el: HTMLElement }[] = [];
+  // 【追加 0.874】(0.848 のレビュー D3) 図形の数の上限で打ち切ったことを知らせる。0.873 までは何も出さず、欠けていることに気付けなかった
+  if (model.cut) host.appendChild(h('div', 'oc-note', '図形が多いため、' + ODP_SHAPES.toLocaleString('en-US') + ' 個までを表示しています (それより後ろの図形と文字は出ていません)。'));
   for (const sl of model.slides) {
     if (stale && stale()) break;
     const pg = h('section', 'ofd-page');
