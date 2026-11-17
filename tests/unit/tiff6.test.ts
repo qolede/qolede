@@ -2,7 +2,7 @@
 // 【追加 0.766】TIFF 6.0 の、自前のデコーダーで外れていた形式 (YCbCr・32/64 ビット・符号つき・浮動小数点・Predictor 3・
 // CIELab・向き) の試験。見本と正解 (8 ビットの RGBA) は作者が用意したもの (tests/fixtures/tiff6/。manifest.json に
 // 寸法と許容差)。正解は参考の tiff6.js が出したもので、コードは取り込まず、規格どおりに書いた自前と照らすのにだけ使う。
-//   ・CMYK は、PDFium の経路 (0.685) と色の式をそろえていないので対象外。
+//   ・CMYK は、0.869 から自前も掛け算の式 (PDFium の経路に近い) にしたので、正解と合う (0.868 までは対象外)。
 //   ・CCITT の g4・g3・mh・g4noise は、PhotometricInterpretation の白黒の向きが正解と自前で食い違う。libtiff (Pillow) で
 //     作った見本と実物の図面では自前が正しいので、ここでは確かめない (0.766 の変更履歴)。
 //   ・lab は、CIELab (Photometric 8) なのに a・b を 128 を 0 とする形で書いた見本。規格 (と libtiff・Pillow) では
@@ -19,7 +19,7 @@ import { wrapTiffPage } from '../../src/tiff/tiff-pdf';
 const dir = path.join(__dirname, '..', 'fixtures', 'tiff6');
 const load = (name: string) => { const b = fs.readFileSync(path.join(dir, name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 const manifest: Array<{ name: string; w: number; h: number; tol: number; page: number }> = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-const SKIP = new Set(['cmyk', 'g4', 'g3', 'mh', 'g4noise', 'lab']);   // lab は下の lab-signed・lab-icc で確かめる
+const SKIP = new Set(['g4', 'g3', 'mh', 'g4noise', 'lab']);   // lab は下の lab-signed・lab-icc で確かめる
 
 async function compare(file: string, refName: string, w: number, h: number, page = 0) {
   const r = await TiffDecoder.decode(load(file), page);
