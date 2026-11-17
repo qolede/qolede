@@ -398,7 +398,8 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
         lp.HEAPU8.set(buf, ptr);
         dec.open(pdrf, recLen, ptr);
         for (let i = 0; i < nd.n; i++) { dec.getPoint(dest); recs.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
-      } finally { dec.delete(); lp._free(ptr); }
+      } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
+      finally { try { dec.delete(); } catch { /* 無視 */ } lp._free(ptr); }
       if (!shiftSet) { sink.shift = colScaleOf(recs.buffer, h); shiftSet = true; }   // 色の枠 (8 ビットか 16 ビットか) は先頭の節で見分ける
       const rdv = new DataView(recs.buffer);
       for (let i = 0; i < nd.n; i++) lasPointRaw(rdv, i * recLen, h, sink);
@@ -414,6 +415,11 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   return ps;
 }
 export const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
+/** 【追加 0.900】laz-perf (WASM) の中の C++ の例外は、Error ではなく文字列・数で投げられる。そのまま出すと「ビューワの不具合かもしれません
+ * (… Exception catching is disabled …)」と出たので、形式の誤り (壊れたファイル) に替える。Error はそのまま通す (0.877 のレビュー R3) */
+export function lazFail(e: unknown): unknown {
+  return e instanceof Error ? e : new FormatError('LAZ の圧縮データが壊れているか、途中で切れています');
+}
 async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
@@ -462,7 +468,8 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
     if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
     return ps;
-  } finally {
+  } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
+  finally {
     try { if (z) z.delete(); } catch { /* 無視 */ }
     if (dest) lp._free(dest);
     if (ptr) lp._free(ptr);

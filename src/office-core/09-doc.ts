@@ -1,4 +1,5 @@
-import { OfficeError, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude';
+import { DOC_TABLE_CELLS } from '../common/limits';
+import { OfficeError, TABLE_CELLS_MSG, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './00-prelude';
 import { UTF16 } from './04-xls';
 import { TW, twPx } from './17-units';
 import { dibToBmp } from './19-dib';
@@ -321,6 +322,7 @@ export function readDoc(cfb: Cfb): DocModel {
   };
   // 段落 → 書式付きの文字の並び
   const fldStack: string[] = [];
+  let instrDepth = 0;   // 【追加 0.900】fldStack の中の 'instr' の数 (R7)
   let fnNo = 0;
   const buildPara = (cs: number, ce: number): DocPara => {
     const mark = props(ce);
@@ -347,10 +349,12 @@ export function readDoc(cfb: Cfb): DocModel {
         }
         rCache.set(key, R);
       }
-      if (ch === 0x13) { fldStack.push('instr'); continue; }
-      if (ch === 0x14) { if (fldStack.length) fldStack[fldStack.length - 1] = 'result'; continue; }
-      if (ch === 0x15) { fldStack.pop(); continue; }
-      if (fldStack.includes('instr')) continue;
+      // 【修正 0.900】積んである 'instr' の数を数で持つ。0.887 までは 1 文字ごとに fldStack.includes('instr') で積んだ全部を見たので、
+      // 0x13 0x14 の組を並べた文書で、組の数 × 後ろの文字の数の時間がかかった (460 KB で 46 秒。0.877 のレビュー R7)
+      if (ch === 0x13) { fldStack.push('instr'); instrDepth++; continue; }
+      if (ch === 0x14) { if (fldStack.length && fldStack[fldStack.length - 1] === 'instr') { fldStack[fldStack.length - 1] = 'result'; instrDepth--; } continue; }
+      if (ch === 0x15) { if (fldStack.pop() === 'instr') instrDepth--; continue; }
+      if (instrDepth > 0) continue;
       if (R.vanish) continue;
       if (ch === 0x01 && R.pic !== null && R.spec) { items.push({ pic: R.pic }); lastKey = null; continue; }
       if (ch === 0x02 && R.spec) { items.push({ note: ++fnNo, R }); lastKey = null; continue; }
@@ -375,6 +379,7 @@ export function readDoc(cfb: Cfb): DocModel {
   const blocks: DocBlock[] = [];
   let rowCells: DocPara[][] = [], cellParas: DocPara[] = [];
   let pos = 0;
+  let tapCells = 0;   // 【追加 0.900】行の書式として作ったセルの数 (R5)
   for (let cp = 0; cp < mainLen; cp++) {
     const ch = allText.charCodeAt(cp);
     if (ch !== 0x0D && ch !== 0x07 && !(ch === 0x0C && sedEnds.has(cp + 1))) continue;
@@ -384,7 +389,12 @@ export function readDoc(cfb: Cfb): DocModel {
     if (P.inTable || ch === 0x07) {
       if (P.ttp && !P.innerTtp) {
         // 行の終わり: 行の書式 (列の幅・結合・罫線) を読む
-        blocks.push({ row: true, cells: rowCells, tap: readTap(P, wd, dv) });
+        // 【修正 0.900】文書全体で作る行の書式のセルの数に上限を置く。0.887 までは、段落の書式 1 つが本文の全部を覆う文書で、
+        // 行の終わりの印 1 バイトごとに 200 セルの行を作り、37 KB で 750 MB 使った (0.877 のレビュー R5)
+        const tap = readTap(P, wd, dv);
+        tapCells += tap.cells ? tap.cells.length : 0;
+        if (tapCells > DOC_TABLE_CELLS) throw new OfficeError(TABLE_CELLS_MSG);
+        blocks.push({ row: true, cells: rowCells, tap });
         rowCells = [];
         cellParas = [];
         continue;

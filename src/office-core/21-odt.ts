@@ -681,8 +681,8 @@ export function flatOdfKind(head: string): string | null {
   const m = /<[A-Za-z_][\w.-]*:document[\s\S]*?\s[A-Za-z_][\w.-]*:mimetype\s*=\s*(["'])([^"']+)\1/.exec(head);
   return m ? odfKindOfMime(m[2]) : null;
 }
-export async function openFlatOdt(text: string, urls: OfficeUrls): Promise<OdtDoc> {
-  const doc = parseXml(text, 'fodt');
+export async function openFlatOdt(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdtDoc> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
+  const doc = parseXml(text, 'fodt', notes);
   const root = doc.documentElement;
   if (ln(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
   const kind = odfKindOfMime(oa(root, 'mimetype'));

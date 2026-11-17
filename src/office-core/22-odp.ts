@@ -574,8 +574,8 @@ export async function openOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpMod
   const m = await readOdp({ content, styles, media: makeMedia(z, urls), urls, z });
   return Object.assign(m, { info: readOdfMeta(meta) });
 }
-export async function openFlatOdp(text: string, urls: OfficeUrls): Promise<OdpModel> {
-  const doc = parseXml(text, 'fodp');
+export async function openFlatOdp(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdpModel> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
+  const doc = parseXml(text, 'fodp', notes);
   const root = doc.documentElement;
   if (ln(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
   const kind = odfKindOfMime(oa(root, 'mimetype'));

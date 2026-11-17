@@ -228,25 +228,29 @@ export async function open(file: File, buf0?: ArrayBuffer | null) {
     if (/^\s*</.test(head1) && looksFlatOdf(head1)) {
       // 【追加 0.684】.fodt (文書)。種類は根の office:mimetype (先頭の 8 KB の中にある)
       const head8 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
-      if (flatOdfKind(head8) === 'odt') return odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);
-      if (flatOdfKind(head8) === 'odm') return odtDoc('fodm', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls), urls, destroy);   // 【追加 0.856】
+      // 【追加 0.900】1 つの XML の OpenDocument は ZIP の検査値が無いので、コピーの途中で切れたものも読めた所までが出る。0.887 までは知らせずに
+      // 途中までを表示した (200 行の表が 120 行で終わっていても分からない)。切れていたら、開いた文書に知らせの文 (note) を付ける (0.877 のレビュー R6)
+      const notes: string[] = [];
+      const noted = <T extends object>(d: T): T => notes.length ? Object.assign(d, { note: notes[0] }) : d;
+      if (flatOdfKind(head8) === 'odt') return noted(odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));
+      if (flatOdfKind(head8) === 'odm') return noted(odtDoc('fodm', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));   // 【追加 0.856】
       const fk = flatOdfKind(head8);
-      if (fk === 'odp' || fk === 'odg' || fk === 'odi') return odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls), destroy);   // 【追加 0.824】
+      if (fk === 'odp' || fk === 'odg' || fk === 'odi') return noted(odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls, notes), destroy));   // 【追加 0.824】
       if (fk === 'odf') {   // 【追加 0.855】
-        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodf');
+        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodf', notes);
         const mm = findMath(doc);
         const m = mm ? cleanMath(mm) : null;
         if (!m) throw new OfficeError('OpenDocument の数式として読めませんでした。');
-        return mathDoc('fodf', m, readOdfMeta(doc), destroy);
+        return noted(mathDoc('fodf', m, readOdfMeta(doc), destroy));
       }
       if (fk === 'odc') {   // 【追加 0.854】
-        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc');
+        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc', notes);
         const c = readOdfChart(doc, doc);
         if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
-        return chartDoc('fodc', c, readOdfMeta(doc), urls, destroy);
+        return noted(chartDoc('fodc', c, readOdfMeta(doc), urls, destroy));
       }
-      const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls);
-      return sheetDoc('fods', wb, props, urls, destroy);
+      const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls, notes);
+      return noted(sheetDoc('fods', wb, props, urls, destroy));
     }
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');

@@ -1,4 +1,4 @@
-import { SHEET_COLS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { EMU_PER_PX, fontStack, h, imagePlaceholder, ptToPx } from './00-prelude';
 import type { OfficeMediaRef } from './00-prelude';
 import { colName, safeFormat } from './03-xlsx';
@@ -98,6 +98,7 @@ export class SheetView {
   declare nextRow: Map<number, number>;
   declare mergeAt: Map<number, SvMerge>;
   declare covered: Set<number>;
+  declare bigMerges: SvMerge[];   // 【追加 0.900】広い結合 (隠れるセルを covered に入れず、矩形のまま持つもの)
   declare K: (r: number, c: number) => number;
   declare frozenR: number;
   declare frozenC: number;
@@ -218,6 +219,7 @@ export class SheetView {
     // 結合
     this.mergeAt = new Map();
     this.covered = new Set();
+    this.bigMerges = [];
     const K = (r: number, c: number) => r * 16385 + c;
     this.K = K;
     for (const m of sh.merges) {
@@ -228,8 +230,18 @@ export class SheetView {
       const ra = lowerIdx(vr, m.r1), rb = lowerIdx(vr, m.r2 + 1), ca = lowerIdx(vc, m.c1), cb = lowerIdx(vc, Math.min(m.c2, maxC) + 1);
       if (rb <= ra || cb <= ca) continue;
       const r0 = vr[ra], c0 = vc[ca];
-      this.mergeAt.set(K(r0, c0), { rs: rb - ra, cs: cb - ca, m, r0, c0, rl: vr[rb - 1], cl: vc[cb - 1] });
-      for (let i = ra; i < rb; i++) for (let j = ca; j < cb; j++) if (i !== ra || j !== ca) this.covered.add(K(vr[i], vc[j]));
+      // 【修正 0.900】広い結合は、隠れるセルを 1 つずつ Set に入れず、矩形のまま持って引く (isCovered)。0.887 までは 10 万行 × 1,000 列の結合 1 つ
+      // (1 KB の fods) で 1 億個を Set に入れようとして 5 秒固まり、「Set maximum size exceeded」で開けなかった (0.877 のレビュー R4)。
+      // 小さい結合は今までどおり Set (引くのが速い)。Set の合計が上限に届いた後の小さい結合も矩形で持つ。どちらにも入らない結合は、結合として扱わない
+      const sm: SvMerge = { rs: rb - ra, cs: cb - ca, m, r0, c0, rl: vr[rb - 1], cl: vc[cb - 1] };
+      const hidden = sm.rs * sm.cs - 1;
+      const inSet = this.covered.size + hidden <= SHEET_COVERED_CELLS;
+      if (hidden > SHEET_MERGE_SET_CELLS || !inSet) {
+        if (this.bigMerges.length < SHEET_BIG_MERGES) this.bigMerges.push(sm);
+        else if (!inSet) continue;
+        else for (let i = ra; i < rb; i++) for (let j = ca; j < cb; j++) if (i !== ra || j !== ca) this.covered.add(K(vr[i], vc[j]));
+      } else for (let i = ra; i < rb; i++) for (let j = ca; j < cb; j++) if (i !== ra || j !== ca) this.covered.add(K(vr[i], vc[j]));
+      this.mergeAt.set(K(r0, c0), sm);
     }
     // 固定 (ウィンドウ枠の固定)
     this.frozenR = sh.freeze ? sh.freeze.rows : 0;
@@ -348,6 +360,12 @@ export class SheetView {
     }
     return 'x' + s;
   }
+  /** 【追加 0.900】結合に隠れるセルか (結合の左上のセルは隠れない)。小さい結合は covered、広い結合は矩形で引く (R4) */
+  isCovered(r: number, c: number) {
+    if (this.covered.has(this.K(r, c))) return true;
+    for (const b of this.bigMerges) if (r >= b.r0 && r <= b.rl && c >= b.c0 && c <= b.cl && (r !== b.r0 || c !== b.c0)) return true;
+    return false;
+  }
   _cell(r: number, c: number) {
     const row = this.sh.rows.get(r);
     return row ? row.cells.get(c) : undefined;
@@ -378,7 +396,7 @@ export class SheetView {
     const sh = this.sh;
     for (const c of this.vc) {
       const key = K(r, c);
-      if (this.covered.has(key)) continue;
+      if (this.isCovered(r, c)) continue;
       const merge = this.mergeAt.get(key);
       const cell = merge ? this._cell(merge.m.r1, merge.m.c1) : this._cell(r, c);
       const s = merge ? this._xfIndex(merge.m.r1, merge.m.c1) : this._xfIndex(r, c);
@@ -497,7 +515,7 @@ export class SheetView {
           const vi = this.vcIdx.get(cc);
           if (vi === undefined) break;
           cc = this.vc[vi + dir];
-          if (!cc || !this._empty(r, cc) || this.covered.has(this.K(r, cc)) || this.mergeAt.has(this.K(r, cc))) break;
+          if (!cc || !this._empty(r, cc) || this.isCovered(r, cc) || this.mergeAt.has(this.K(r, cc))) break;
           w += this.colPx(cc);
         }
         return w;

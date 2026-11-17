@@ -23,6 +23,10 @@ export const SHEET_ROWS = 1048576;                   // シートの行の数 (E
 export const SHEET_LINKS = 200000;                   // シートのリンクの数
 export const SHEET_MERGE_ROWS = 100000;              // 1 つの結合の行の数
 export const SHEET_MERGE_COLS = 2000;                // 1 つの結合の列の数
+// 【追加 0.900】結合に隠れるセルの持ち方 (0.877 のレビュー R4)
+export const SHEET_MERGE_SET_CELLS = 10000;          // 隠れるセルがこれより多い結合は、矩形のまま持つ (1 つずつ並べない)
+export const SHEET_COVERED_CELLS = 2000000;          // 1 つずつ並べる「隠れるセル」の合計
+export const SHEET_BIG_MERGES = 256;                 // 矩形のまま持つ結合の数
 // 【追加 0.614】OpenDocument の表計算 (ods)。LibreOffice は空白の行を 100 万行・列を 1 万 6 千列の「繰り返し」で書く
 export const ODS_MATERIAL_REPEAT = 1024;             // 繰り返しのセル・行を 1 つずつ並べる数 (表の描画は 1,024 列まで)
 export const ODS_CELLS = 3000000;                    // 1 枚のシートで並べるセルの数
@@ -39,12 +43,19 @@ export const ODT_TABLE_CELLS = 3000000;              // 1 つの表のセルの�
 // 【追加 0.854】OpenDocument のグラフ
 export const CHART_ROWS = 10000;                     // グラフの控えの表の行の数
 export const CHART_VALUES = 10000;                   // 1 つの範囲から読む値の数
+export const CHART_SERIES = 256;                     // 【追加 0.900】グラフ 1 つの系列の数 (超えた系列は読まない)
+export const CHART_POINTS = 200000;                  // 【追加 0.900】グラフ 1 つの値の合計 (これに届いたら、後ろの系列は読まない)
+export const CHART_DRAW_POINTS = 20000;              // 【追加 0.900】グラフ 1 つで描く点の合計 (超えるグラフは項目を間引く)
 export const MATH_FIND_NODES = 10000;                // 【追加 0.855】数式の部品の中で math を探して見る要素の数
+export const MFENCED_CHARS = 8;                      // 【追加 0.900】数式の mfenced の open・close・separators から使う文字の数
 export const JTD_LAYOUT_BOXES = 100000;              // 一太郎の図の枠の数
 export const JTD_IMAGE_PIXELS = 40000000;            // 一太郎の図の中の画像の画素数
 export const JTD_SNAPSHOT_RECORDS = 200000;          // 一太郎の図 (JSSnapShot) のレコードの数
 export const JTD_DRAW_SIDE = 100000;                 // 一太郎の図の幅・高さ
 export const RTF_GROUP_DEPTH = 10000;                // RTF の「{」の入れ子の深さ (0.857)
+// 【追加 0.900】掛け算で増える所の上限 (0.877 のレビュー R1・R2・R4・R5)
+export const RTF_ROW_CELLS = 256;                    // RTF の表の 1 行のセルの定義 (\cellx) の数 (Word の表は 63 列まで)
+export const DOC_TABLE_CELLS = 200000;               // .doc・RTF の 1 文書で作る表のセル (行の書式) の合計 (空のセル 50 万個の表は、描く所でタブが落ちた)
 export const JTD_FRAMES = 10000;                     // 一太郎の図の枠の表の件数
 export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ
 export const METAFILE_WMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ WMF の大きさ

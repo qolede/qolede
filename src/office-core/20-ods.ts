@@ -796,8 +796,8 @@ export async function openOdsZip(z: OfficeZip, urls: OfficeUrls, format: string)
   return { wb, props: readOdfMeta(meta) };
 }
 /** 1 つの XML の ods (.fods) を読む */
-export async function openFlatOds(text: string, urls: OfficeUrls) {
-  const doc = parseXml(text, 'fods');
+export async function openFlatOds(text: string, urls: OfficeUrls, notes?: string[]) {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
+  const doc = parseXml(text, 'fods', notes);
   const root = doc.documentElement;
   if (ln(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
   const kind = odfKindOfMime(oa(root, 'mimetype'));
