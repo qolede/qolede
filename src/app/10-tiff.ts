@@ -27,6 +27,13 @@ import { checkTiffMemory } from '../tiff/check-memory';   // 【追加 0.685】
 // 2 の累乗に丸めた値で、版によっては 8 で頭打ち)。1GB あたり 256MiB とし、
 // 4GB の PC で codex 版と同じ 1024MiB になる。8 以上と、値を返さない
 // ブラウザ (Firefox など) は 0 (上限なし)。
+// 【追加 0.866】TIFF の主表示の経路 (改良案 U18 の TIFF の分)。'pdfium' は PDFium で全体の絵を作った、'self' は自前の復号。
+// 窓で描く経路 (06-preview の TiffPane) は PdfPane の側で分かるので、ここには入れない
+export const TiffRoute = {
+  map: new WeakMap<Blob, 'pdfium' | 'self'>(),
+  set(file: Blob, r: 'pdfium' | 'self') { TiffRoute.map.set(file, r); },
+  get(file: Blob) { return TiffRoute.map.get(file); }
+};
 export function tiffMainLimit() {
   let gb = 0;
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) {}
@@ -84,6 +91,7 @@ export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: 
   }
   // 【追加 0.685】包めて、PDFium に任せる範囲 (縮小画像・カラーの主表示) なら PDFium で描く。だめなら自前の Worker へ
   const viaPdf = await renderTiffViaPdfium(buffer, pageIndex, options);
+  if (!options.thumbPx) TiffRoute.set(file, viaPdf ? 'pdfium' : 'self');   // 【追加 0.866】表示の経路 (状態表示に出す)
   if (viaPdf) return viaPdf;
   return new Promise<TiffPageResult>((resolve, reject) => {
     {

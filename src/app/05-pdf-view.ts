@@ -19,6 +19,7 @@ export interface TiffPaneSource {
   keep?: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null;
   go: (i: number) => void; onFail: (error: any) => void;
   overview?: HTMLCanvasElement | null;
+  ovShown?: boolean;   // 【追加 0.866】いま下見の絵 (全体像) で見せているか (状態表示の経路に出す)
 }
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.110】表示world の世代番号 (プレビュー版)
@@ -527,7 +528,9 @@ export const PdfPane = {
         // 真ん中に戻すのは fit() が合わせ直すときだけ
         if (region && g) failed = ({ phase: 'region', index, key: PdfPane.requestKey(index, g, s.rot || 0, region) } as any);
         // 【追加 0.687】TIFF を下見の絵より細かくなく見るときは、PDFium に頼まず、下見の絵からページ全体を作る
-        if (region && g && PdfPane.overviewCovers(s, g)) {
+        const useOv = !!(region && g && PdfPane.overviewCovers(s, g));
+        if (s.tiff && s.tiff.ovShown !== useOv) { s.tiff.ovShown = useOv; try { updateNavState(); } catch (e) { ignored('状態表示の更新の失敗は表示に影響しない', e); } }   // 【追加 0.866】
+        if (region && g && useOv) {
           canvas = PdfPane.fromOverview(s, g);
           region.x = 0; region.y = 0; region.w = g.pw; region.h = g.ph;
         } else if (region && g) {
@@ -912,6 +915,14 @@ export const PdfDisplay = {
     a.failed = true;
     if (reason) a.reason = reason;
     try { updateNavState(); } catch (e) { ignored('状態表示の更新の失敗は表示に影響しない', e); }
+  },
+  // 【追加 0.866】TIFF を窓で描いているときの経路 (下の状態表示に出す)。窓で描いていなければ null
+  tiffPaneRoute(f: FileRec) {
+    const s = PdfPane.session;
+    if (!s || !s.tiff || s.fileData !== f) return null;
+    return s.tiff.ovShown
+      ? { label: 'TIFF (全体像で表示中)', title: '縮めて見ている間は、先に作った全体像 (下見の絵) を出しています。拡大すると、見えている範囲を PDFium で細かく描き直します' }
+      : { label: 'TIFF (精細表示)', title: '見えている範囲だけを PDFium で細かく描いています (大きな TIFF をすばやく開くため)' };
   },
   select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;

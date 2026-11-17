@@ -111,7 +111,11 @@ export const StatusBar = {
     }).catch(() => {});
   },
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
+  // 【追加 0.866】TIFF の表示の経路。23-start が渡す (読み合いを回り込ませないため)
+  tiffRoute: null as null | ((f: FileRec) => { label: string; title: string } | null),
   _live(f: FileRec, base: string) {
+    const tr = StatusBar.tiffRoute && /\.tiff?$/i.test(f.name) ? StatusBar.tiffRoute(f) : null;
+    if (tr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="' + escapeHtml(tr.title) + '">表示 ' + escapeHtml(tr.label) + '</span>';
     if (f.type === 'office') return base + OfficeView.statusText(f);
     // 【追加 0.839】PDF の表示の経路 (PDFium か標準PDF か。自動で切り替えたときは理由をツールチップに)
     const pr = StatusBar.pdfRoute ? StatusBar.pdfRoute(f) : null;
