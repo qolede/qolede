@@ -13,7 +13,9 @@ import { inflateEngineFromWasm, prepareInflate } from '../../src/cad-engine/11-d
 
 const pack = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/packs/qd-inflate-pack.b64'), 'utf8').trim();
 const wasmBytes = gunzipSync(Buffer.from(pack, 'base64'));
-const ledger = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../fixtures/inflate-ledger.json'), 'utf8'));
+// 【変更 0.910】台帳 (tests/fixtures/inflate-ledger.json) はリポジトリに入れない。手元にあるときだけ比べる
+const LEDGER = path.resolve(__dirname, '../fixtures/inflate-ledger.json');
+const ledger = fs.existsSync(LEDGER) ? JSON.parse(fs.readFileSync(LEDGER, 'utf8')) : null;
 const SAMPLES = path.resolve(__dirname, '../../../samples');
 const EMPTY = new Uint8Array(0);
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
@@ -22,7 +24,7 @@ const outcome = (input: Uint8Array, start: number, prefix: Uint8Array) => {
   try { const r = inflateRaw(input, start, prefix); return 'ok ' + r.consumed + ' ' + sha(r.bytes); } catch (e) { return (e as Error).constructor.name + ' ' + (e as Error).message; }
 };
 
-describe('inflate (WASM)', () => {
+describe.skipIf(!ledger)('inflate (WASM)', () => {
   const text = Buffer.from('(Layer 1 abc)'.repeat(2000) + Array.from({ length: 30000 }, (_, i) => (i * 7919) % 251).join(','));
   const rand = Buffer.alloc(100000);
   for (let i = 0, s = 1; i < rand.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; rand[i] = s >>> 24; }
@@ -84,7 +86,7 @@ describe('inflate (WASM)', () => {
 
 describe('実物の DWF・DGN', () => {
   const required = process.env.QD_REQUIRE_SAMPLES === '1';
-  const names = Object.keys(ledger.files) as string[];
+  const names = ledger ? Object.keys(ledger.files) as string[] : [];   // 【変更 0.910】台帳が無ければ 0 件
   const present = names.filter(n => fs.existsSync(path.join(SAMPLES, n)));
   test.runIf(present.length > 0 || required)('展開のすべての呼び出しが台帳と同じ', async () => {
     if (required) expect(present.length).toBe(names.length);

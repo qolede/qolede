@@ -7,5 +7,6 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 60000,
     setupFiles: ['tests/setup-inflate.ts'],   // 【追加 0.876】inflate の WASM を入れておく
+    globalSetup: ['tests/fixtures-setup.ts'],   // 【追加 0.910】Node で作れる試験の見本を、無ければ作る
   },
 });

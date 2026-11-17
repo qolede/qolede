@@ -37,8 +37,10 @@ const alphaOk = (img: JxImage) => {
   for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) if (img.rgba[(y * img.width + x) * 4 + 3] !== alphaAt(x)) return false;
   return true;
 };
+// 【変更 0.910】見本 (tests/fixtures/jxl-jxr・tiff-pdf) はリポジトリに入れない。手元で作ってあるときだけ試す (無ければ飛ばす)。
+const HAVE_FX = fs.existsSync(path.join(__dirname, '..', 'fixtures', 'jxl-jxr')) && fs.existsSync(path.join(__dirname, '..', 'fixtures', 'tiff-pdf'));
 
-describe('見分け', () => {
+describe.skipIf(!HAVE_FX)('見分け', () => {
   test('JPEG XL (コードストリーム・箱)・JPEG XR は中身で見分け、TIFF・PNG・JPEG は取り違えない', () => {
     expect(sniffJxlJxr(bytes('lossless.jxl'))).toBe('jxl');
     expect(sniffJxlJxr(bytes('gray16.jxl'))).toBe('jxl');          // 箱の形 (00 00 00 0C 4A 58 4C 20 …)
@@ -71,7 +73,7 @@ describe('見分け', () => {
   });
 });
 
-describe('JPEG XL の復号', () => {
+describe.skipIf(!HAVE_FX)('JPEG XL の復号', () => {
   // libjxl は浮動小数点を通して色を整える (skcms) ので、可逆でも 8 ビットに戻すときに 1 ずれることがある
   test('可逆はほぼ元の値のまま', async () => {
     const img = await decodeJxlJxr(blob(bytes('lossless.jxl')));
@@ -96,7 +98,7 @@ describe('JPEG XL の復号', () => {
   });
 });
 
-describe('JPEG XR の復号 (画素の形式ごと)', () => {
+describe.skipIf(!HAVE_FX)('JPEG XR の復号 (画素の形式ごと)', () => {
   const cases: [string, number, boolean?][] = [
     ['rgb8.jxr', 0], ['rgb16.jxr', 1], ['cmyk8.jxr', 0], ['cmyk16.jxr', 1],
     ['rgb8-lossy.jxr', 40], ['rgb-half.jxr', 8], ['rgb-float.jxr', 8],
@@ -141,7 +143,7 @@ describe('JPEG XR の復号 (画素の形式ごと)', () => {
   });
 });
 
-describe('壊れたもの・偽装したもの', () => {
+describe.skipIf(!HAVE_FX)('壊れたもの・偽装したもの', () => {
   test('途中で切れた JPEG XR・JPEG XL は理由つきで止まり、その後も復号できる', async () => {
     const jxr = bytes('rgb8.jxr');
     // jxrlib は切れた所から先を空のまま返すことがある。止まらずに、理由つきのエラーか同じ大きさの絵になればよい
@@ -189,8 +191,8 @@ describe('壊れたもの・偽装したもの', () => {
 
 // 【追加 0.800】JPEG XL の分割した箱 (jxlp) の中身を通し番号の順につないで大きさを読む (0.755 のレビューの P2)。
 // 見本の lossless.jxl (箱の無いコードストリーム) を、署名・ftyp の後の jxlp に分けて試す。
-describe('JPEG XL の分割した箱 (jxlp)', () => {
-  const raw = bytes('lossless.jxl');
+describe.skipIf(!HAVE_FX)('JPEG XL の分割した箱 (jxlp)', () => {
+  const raw = HAVE_FX ? bytes('lossless.jxl') : new Uint8Array(0);
   const be32 = (v: number) => new Uint8Array([(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);
   const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, b) => n + b.length, 0)); let p = 0; for (const b of a) { o.set(b, p); p += b.length; } return o; };
   const box = (type: string, payload: Uint8Array) => cat(be32(8 + payload.length), new TextEncoder().encode(type), payload);

@@ -10,8 +10,10 @@ import { wrapTiffPage } from '../../src/tiff/tiff-pdf';
 
 const dir = path.join(__dirname, '..', 'fixtures', 'tiff-pdf');
 const load = (name: string) => { const b = fs.readFileSync(path.join(dir, name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+// 【変更 0.910】見本 (tests/fixtures/tiff-pdf) はリポジトリに入れない。手元で作ってあるときだけ試す (無ければ飛ばす)。
+const HAVE_FX = fs.existsSync(path.join(__dirname, '..', 'fixtures', 'tiff-pdf'));
 
-describe('BigTIFF', () => {
+describe.skipIf(!HAVE_FX)('BigTIFF', () => {
   test('自前で展開でき、同じ絵の普通の TIFF と同じ画素', async () => {
     const big = await TiffDecoder.decode(load('rgb-bigtiff.tif'), 0);
     const classic = await TiffDecoder.decode(load('rgb-lzw.tif'), 0);
@@ -26,7 +28,7 @@ describe('BigTIFF', () => {
   });
 });
 
-describe('縮小画像の概算メモリの上限', () => {
+describe.skipIf(!HAVE_FX)('縮小画像の概算メモリの上限', () => {
   test('既定 (384 MB) では 3000 万画素のカラーは省略、上げれば通る', () => {
     expect(() => checkTiffMemory(10e6, 6000, 5000, 256, 0)).toThrow(/省略/);
     expect(() => checkTiffMemory(10e6, 6000, 5000, 256, 0, 1024 * 1024 * 1024)).not.toThrow();

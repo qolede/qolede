@@ -23,8 +23,10 @@ async function check(sub: string, name: string, maxOut: number, sampleTol = 0) {
   expect(max).toBeLessThanOrEqual(sampleTol);
   return k;
 }
+// 【変更 0.910】見本 (tests/fixtures/tiff6・tiff-pdf) はリポジトリに入れない。手元で作ってあるときだけ試す (無ければ飛ばす)。
+const HAVE_FX = fs.existsSync(path.join(__dirname, '..', 'fixtures', 'tiff6')) && fs.existsSync(path.join(__dirname, '..', 'fixtures', 'tiff-pdf'));
 
-describe('間引いて縮める', () => {
+describe.skipIf(!HAVE_FX)('間引いて縮める', () => {
   test('カラーの LZW', async () => { expect(await check('tiff-pdf', 'rgb-lzw.tif', 1000)).toBe(2); });
   test('タイル', async () => { await check('tiff-pdf', 'rgb-tiles.tif', 500); });
   test('16 ビット (リトルエンディアンの無圧縮)', async () => { await check('tiff-pdf', 'gray16-le-none.tif', 900); });

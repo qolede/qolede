@@ -1,0 +1,23 @@
+// 【追加 0.910】試験の見本はリポジトリに入れない (tests/fixtures の中は台本だけ)。Node で作れる見本は、
+// 単体試験の始めに無ければ作る (中身はいつも同じになる)。Python・LibreOffice などが要る見本は作らず、
+// それを使う試験は見本が無ければ飛ばす (各台本の頭に作り方)。
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const FX = path.resolve(__dirname, 'fixtures');
+// [台本, できるもの (これが無ければ作る)]
+const MAKERS: [string, string][] = [
+  ['make.mjs', 'min.dxf'],
+  ['dgn-make.mjs', 'dgn'],
+  ['dgn-v8-make.mjs', 'dgn/v8-min.dgn'],
+  ['dwf-make.mjs', 'dwf'],
+  ['fmt-make.mjs', 'fmt'],
+];
+
+export default function setup() {
+  for (const [script, out] of MAKERS) {
+    if (fs.existsSync(path.join(FX, out))) continue;
+    execFileSync(process.execPath, [path.join(FX, script)], { stdio: 'ignore' });
+  }
+}

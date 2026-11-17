@@ -46,8 +46,10 @@ function images(w: Wrapped) {
   const objs = parsePdf(w.pdf);
   return [...objs.entries()].filter(([, o]) => /\/Subtype \/Image/.test(o.dict)).map(([, o]) => o);
 }
+// 【変更 0.910】見本 (tests/fixtures/tiff-pdf) はリポジトリに入れない。手元で作ってあるときだけ試す (無ければ飛ばす)。
+const HAVE_FX = fs.existsSync(path.join(__dirname, '..', 'fixtures', 'tiff-pdf'));
 
-describe('包めるもの: 辞書とバイト列', () => {
+describe.skipIf(!HAVE_FX)('包めるもの: 辞書とバイト列', () => {
   const cases: Array<[string, RegExp[], boolean?]> = [
     ['g4.tif', [/\/Filter \/CCITTFaxDecode/, /\/K -1 /, /\/Columns 77 \/Rows 45 /, /\/BlackIs1 false/, /\/ColorSpace \/DeviceGray/, /\/BitsPerComponent 1 /]],
     ['g4-black-is-zero.tif', [/\/K -1 /, /\/BlackIs1 true/]],
@@ -191,7 +193,7 @@ function mkTiff(extra: Record<number, number[]> = {}, data = new Uint8Array(8 * 
   return u8.buffer.slice(0, Math.max(ex, extraAt)) as ArrayBuffer;
 }
 
-describe('包めないものは null (自前のデコーダーに落とす)', () => {
+describe.skipIf(!HAVE_FX)('包めないものは null (自前のデコーダーに落とす)', () => {
   test('土台の小さな TIFF は包める', () => { expect(wrapTiffPage(mkTiff(), 0)).not.toBeNull(); });
   const nulls: Array<[string, Record<number, number[]>]> = [
     ['FillOrder 2', { 266: [2] }],
@@ -227,7 +229,7 @@ describe('包めないものは null (自前のデコーダーに落とす)', ()
   });
 });
 
-describe('【0.687】白黒の CCITT だけ、上限を上げられる (ccittPixels)', () => {
+describe.skipIf(!HAVE_FX)('【0.687】白黒の CCITT だけ、上限を上げられる (ccittPixels)', () => {
   test('2.8 億画素の G4 は、既定では包まず、ccittPixels で包む', () => {
     const buf = load('g4-huge.tif');
     expect(wrapTiffPage(buf, 0)).toBeNull();
@@ -249,11 +251,11 @@ describe('【0.687】白黒の CCITT だけ、上限を上げられる (ccittPix
   });
 });
 
-describe('壊れたデータで止まらない', () => {
+describe.skipIf(!HAVE_FX)('壊れたデータで止まらない', () => {
   // 決まった種の擬似乱数で、見本のバイトを書き換える (毎回同じ壊し方)
   let seed = 0x6090;
   const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
-  const names = fs.readdirSync(dir).filter(n => n.endsWith('.tif'));
+  const names = HAVE_FX ? fs.readdirSync(dir).filter(n => n.endsWith('.tif')) : [];
   test('全見本 × 40 通りの書き換え・切り詰め', () => {
     let wrapped = 0, refused = 0;
     const t0 = Date.now();
