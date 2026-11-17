@@ -20,7 +20,7 @@ const code = (Array.isArray(out) ? out[0] : out).output[0].code;
 const dir = path.join(here, '..', 'fixtures', 'tiff-pdf');
 const names = fs.readdirSync(dir).filter(n => n.endsWith('.tif')).sort();
 // 差の許し: 既定は「最大 1」(丸め)。JPEG は復号器が違い、CMYK は色の式が違うので、差の平均だけ見る
-const loose = { 'cmyk-lzw.tif': 60, 'rgb-jpeg.tif': 4 };
+const loose = { 'cmyk-lzw.tif': 20, 'rgb-jpeg.tif': 4 };   // 【変更 0.869】CMYK は自前も掛け算の式にしたので 60 から 20 に (この見本で 足し算 25.6 → 掛け算 16.5)
 const unwrappable = new Set(['gray16-le-deflate.tif', 'rgb-planar.tif', 'rgba-lzw.tif', 'g4-huge.tif']);   // g4-huge は既定の上限 (1.2 億画素) では包まない (0.687 から窓・縮小画像だけ上げる)
 // 自前は BigTIFF を断るので、同じ絵の普通の TIFF を自前で展開して比べる
 const reference = { 'rgb-bigtiff.tif': 'rgb-lzw.tif' };

@@ -190,6 +190,9 @@ export async function decodeTiffToBlobUrl(file: Blob, stale: (() => boolean) | n
 // -------------------------------------------------------------------------------------------------
 export function tiffPdfiumWanted(w: TiffPdf, small: boolean) {
   if (small) return true;
+  // 【追加 0.869】CMYK は、包めるものはいつも PDFium で描く (圧縮の方式によらない)。縮小画像・窓で描く主表示と色をそろえるため。
+  // 0.868 までは、無圧縮の CMYK の主表示だけ自前の単純な式で出し、同じファイルでも大きさや場所で色味が変わっていた
+  if (w.photometric === 5 && !w.ccitt) return w.width * w.height <= TIFF_PDF_MAIN_PIXELS;
   if (w.ccitt || (w.bps < 8 && w.photometric !== 3) || w.comp === 7 || w.comp === 1 && !w.tiled && w.rowsPerStrip !== 1) return false;
   if (w.width * w.height > TIFF_PDF_MAIN_PIXELS) return false;
   return w.comp === 5 || w.comp === 8 || w.comp === 32946 || w.comp === 32773 || w.tiled || w.rowsPerStrip === 1;

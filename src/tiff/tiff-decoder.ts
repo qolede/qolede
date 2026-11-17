@@ -1051,11 +1051,15 @@ async function decode(buffer: ArrayBuffer, pageIndex: number) {
       rgbaOut[i * 4 + 3] = 255;
     }
   } else if (photometric === 5 && spp >= 4) {         // CMYK
+    // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
+    // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
+    // flower-separated-contig-08.tif を同じ絵の RGB 版と比べると、平均の差は 足し算 70・掛け算 42・PDFium 35。掛け算と PDFium の差は 9。
+    // 包める CMYK は PDFium で描く (10-tiff の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
     for (var i5 = 0; i5 < n; i5++) {
-      var C = samples[i5 * spp], M = samples[i5 * spp + 1], Y = samples[i5 * spp + 2], K = samples[i5 * spp + 3];
-      rgbaOut[i5 * 4] = 255 - Math.min(255, C + K);
-      rgbaOut[i5 * 4 + 1] = 255 - Math.min(255, M + K);
-      rgbaOut[i5 * 4 + 2] = 255 - Math.min(255, Y + K);
+      var C = samples[i5 * spp], M = samples[i5 * spp + 1], Y = samples[i5 * spp + 2], K = 255 - samples[i5 * spp + 3];
+      rgbaOut[i5 * 4] = Math.round((255 - C) * K / 255);
+      rgbaOut[i5 * 4 + 1] = Math.round((255 - M) * K / 255);
+      rgbaOut[i5 * 4 + 2] = Math.round((255 - Y) * K / 255);
       rgbaOut[i5 * 4 + 3] = 255;
     }
   } else if (photometric === 8 || photometric === 9) {   // 【追加 0.766】CIELab (L は 0〜255 で 0〜100)
