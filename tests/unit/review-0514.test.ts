@@ -50,7 +50,8 @@ describe('N1: PCD の展開後の大きさ', () => {
   });
 });
 
-describe('N2: COPC の節の大きさ', () => {
+// 【変更 0.910】見本はリポジトリに入れない。手元で作ってあるときだけ試す
+describe.skipIf(!fs.existsSync('tests/fixtures/points/copc7.laz'))('N2: COPC の節の大きさ', () => {
   test('点数 × レコード長が上限を超える節は断る', async () => {
     const u = new Uint8Array(fs.readFileSync('tests/fixtures/points/copc7.laz'));
     const dv = new DataView(u.buffer);

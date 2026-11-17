@@ -176,7 +176,8 @@ describe('R4 表: 広い結合', () => {
   });
 });
 
-describe('R3 LAZ: 途中で切れたファイル', () => {
+// 【変更 0.910】見本はリポジトリに入れない。手元で作ってあるときだけ試す
+describe.skipIf(!fs.existsSync('tests/fixtures/points/plain1.laz'))('R3 LAZ: 途中で切れたファイル', () => {
   test('Error でない値 (laz-perf が投げる文字列・数) は形式の誤りに替える', () => {
     const e = lazFail('1144112 - Exception catching is disabled, this exception cannot be caught.');
     expect(e).toBeInstanceOf(FormatError);

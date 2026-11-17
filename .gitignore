@@ -2,3 +2,11 @@ node_modules/
 dist/
 tests/regress/out/
 rust/target/
+# 【追加 0.910】試験の見本・写しはリポジトリに入れない (作る台本だけを入れる)
+tests/fixtures/**
+!tests/fixtures/**/
+!tests/fixtures/**/*.mjs
+!tests/fixtures/**/*.py
+!tests/fixtures/**/*.ps1
+tests/unit/__snapshots__/
+tests/regress/cases.json

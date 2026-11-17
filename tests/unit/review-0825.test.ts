@@ -75,8 +75,9 @@ describe('IFC の種類の件数', () => {
   });
 });
 
-describe('JPEG XR の大きさ', () => {
-  const files = fs.readdirSync(JX).filter(f => f.endsWith('.jxr'));
+// 【変更 0.910】見本はリポジトリに入れない。手元で作ってあるときだけ試す
+describe.skipIf(!fs.existsSync(JX))('JPEG XR の大きさ', () => {
+  const files = fs.existsSync(JX) ? fs.readdirSync(JX) : [].filter(f => f.endsWith('.jxr'));
   const offsetOf = (u8: Uint8Array) => jxrHead(u8).imageOffset;
   test('見本 12 種で、符号列の頭の大きさが IFD の大きさと同じ', () => {
     expect(files.length).toBe(12);

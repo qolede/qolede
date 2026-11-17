@@ -38,7 +38,8 @@ afterAll(() => { (process as any).type = procType; });
 beforeEach(() => { NativeImg.reset(); NativeImg.forceSelf = () => false; });
 
 describe('見本', () => {
-  test('埋め込んだ見本は tests/fixtures の元のファイルと同じで、合わせて 10 KB 以内', () => {
+  // 【変更 0.910】見本はリポジトリに入れない。手元で作ってあるときだけ試す
+  test.skipIf(!fs.existsSync(path.join(fx, 'native-img', 'sample.heic')) || !fs.existsSync(path.join(fx, 'jxl-jxr')))('埋め込んだ見本は tests/fixtures の元のファイルと同じで、合わせて 10 KB 以内', () => {
     let total = 0;
     for (const fmt of NATIVE_FMTS) {
       const u8 = b64bytes(fmt);
@@ -183,7 +184,7 @@ describe('入口 (NativeImg.plan)', () => {
     expect((await NativeImg.plan(sampleBlob('jxl'), 'a.jxl', measureImage)).route).toBe('browser');
     expect((await NativeImg.plan(sampleBlob('jxr'), 'a.jxr', measureImage)).route).toBe('self');
   });
-  test('TIFF: 見本 (1 ページ) はブラウザ、多ページの見本は自前', async () => {
+  test.skipIf(!fs.existsSync(path.join(fx, 'tiff-pdf')))('TIFF: 見本 (1 ページ) はブラウザ、多ページの見本は自前', async () => {   // 【変更 0.910】見本が無ければ飛ばす
     NativeImg.loader = okLoader;
     expect((await NativeImg.plan(sampleBlob('tiff'), 'a.tif', measureImage)).route).toBe('browser');
     const multi = new Blob([fs.readFileSync(path.join(fx, 'tiff-pdf', 'g4-pages3.tif'))]);

@@ -126,7 +126,8 @@ describe('PLY・PCD', () => {
 import fs from 'node:fs';
 import path from 'node:path';
 const fx = (n: string) => { const b = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'points', n)); return new File([new Uint8Array(b)], n); };
-describe('LAZ (laz-perf)', () => {
+// 【変更 0.910】見本 (tests/fixtures/points) はリポジトリに入れない。手元で作ってあるときだけ試す
+describe.skipIf(!fs.existsSync(path.join(__dirname, '..', 'fixtures', 'points', 'plain1.laz')))('LAZ (laz-perf)', () => {
   test.each(['plain1.laz', 'rgb3.laz', 'rgb7.laz'])('%s を展開して座標を取る', async name => {
     const ps = await PointRead.read(fx(name));
     expect(ps).not.toBeNull();
@@ -187,7 +188,7 @@ describe('OBJ・PTX (段階 B)', () => {
   });
 });
 
-describe('COPC (段階 B)', () => {
+describe.skipIf(!fs.existsSync(path.join(__dirname, '..', 'fixtures', 'points', 'copc7.laz')))('COPC (段階 B)', () => {
   test('全部入る上限なら、全部の節を読む', async () => {
     const ps = await PointRead.read(fx('copc7.laz'));
     expect(ps!.n).toBe(2000);
