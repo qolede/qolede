@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.873】SHA-256 の計算 (FileHash)。別のファイルへ移ったら読み込みをやめ、計算は 1 つずつにする (0.848 のレビュー A6)。
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FileHash } from '../../src/app/15-file-hash';
 import type { FileRec } from '../../src/app/02-file-rec';
 
@@ -20,6 +20,13 @@ const row = () => {
   return el;
 };
 const tick = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+// 【修正 0.877】結果の行が出るまで待つ。0.876 までは 30 ms だけ待って見に行ったので、全件を流して機械が混んでいるとき (Windows) に、
+//   読み込みと SHA-256 の計算が間に合わず、行がまだ無くて落ちることがあった (試験だけの直し。FileHash の動きは変えていない)
+const shown = (el: HTMLElement) => vi.waitFor(() => {
+  const c = el.querySelector('.attr-hash-hex');
+  if (!c) throw new Error('SHA-256 の行がまだ出ていない');
+  return c.textContent;
+}, { timeout: 10000, interval: 5 });
 const hex = async (u8: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8 as Uint8Array<ArrayBuffer>))).map(b => b.toString(16).padStart(2, '0')).join('');
 
 describe('FileHash', () => {
@@ -27,8 +34,7 @@ describe('FileHash', () => {
     const u8 = Uint8Array.from([1, 2, 3, 4]);
     const el = row();
     FileHash.attach(el, { name: 'a.bin', file: new Blob([u8]) } as unknown as FileRec, () => true);
-    await new Promise(r => setTimeout(r, 30));
-    expect(el.querySelector('.attr-hash-hex')!.textContent).toBe(await hex(u8));
+    expect(await shown(el)).toBe(await hex(u8));
     expect(FileHash.current).toBeNull();
   });
   it('別のファイルへ移ったら、読み込みを取り消す', async () => {
@@ -75,7 +81,6 @@ describe('FileHash', () => {
     expect(a.st.cancelled).toBe(0);
     expect(el2.querySelector('.attr-hash-v')!.textContent).toContain('計算しています… 0%');
     a.st.next!({ done: true });
-    await new Promise(r => setTimeout(r, 30));
-    expect(el2.querySelector('.attr-hash-hex')!.textContent).toBe(await hex(Uint8Array.from([1, 2, 3, 4])));
+    expect(await shown(el2)).toBe(await hex(Uint8Array.from([1, 2, 3, 4])));
   });
 });
