@@ -61,7 +61,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 同梱ライブラリの文字列の書き換え | `src/common/lib-patches.mjs` の台帳 (0.529 から)。実行時の書き換えはここだけ。`tools/ooxml-pack.mjs` も宣言を読む。`tests/unit/lib-patches.test.ts` が数を確かめる |
 | サニタイザ | `src/common/sanitize.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it。js-yaml は 24-data-tree が npm から直に読む)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
-| Rust で書いた部品 (WebAssembly) | `rust/<名前>/` (crate を使わない)。作り直すのは `npm run wasm` (`-- --check` で pack と同じか確かめる)。できた pack は `src/vendor/packs/` にコミットする。大きさとハッシュは `docs/wasm.txt`。TypeScript の版との比較は `tests/unit/wasm-compare-*.test.ts`。0.594 から |
+| Rust で書いた部品 (WebAssembly) | `rust/<名前>/` (crate を使わない)。作り直すのは `npm run wasm` (`-- --check` で pack と同じか確かめる)。できた pack は `src/vendor/packs/` にコミットする。大きさとハッシュは `docs/wasm.txt`。出力の試験は `tests/unit/wasm-compare-*.test.ts` (inflate は 0.876 から TypeScript の版を消し、記録した台帳 `tests/fixtures/inflate-ledger.json` と比べる)。0.594 から |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
 ### `src/app/` の中身

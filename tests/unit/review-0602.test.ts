@@ -29,7 +29,7 @@ describe('R3 inflate の WASM の pack', () => {
     const inHtml = '\n      ' + lines.join('\n      ') + '\n    ';
     expect(packText(inHtml)).toBe(b64);
     expect(await prepareInflate(packText(inHtml))).toBe(true);
-    // 0.602 の取り出し方では起こせない (TypeScript の版に落ちる)
+    // 0.602 の取り出し方では起こせない (0.875 までは TypeScript の版に落ちた。0.876 からは展開するときに UserError)
     expect(await prepareInflate(inHtml.replace(/s+/g, ''))).toBe(false);
   });
   test('01-cad-parse は inflate の pack も packText で取り出す', () => {
