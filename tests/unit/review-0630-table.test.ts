@@ -24,6 +24,7 @@ function zipOf(sheet: string, rels: Record<string, string>[] = []): any {
   return {
     xml: async (p: string) => (p.endsWith('.rels') ? relDoc : p === 'xl/worksheets/sheet1.xml' ? sheetDoc() : null),
     bytes: async () => null,
+    size: () => 0,   // 【追加 0.904】シートの大きさ (小さなシートは丸ごと解析する)
   };
 }
 const styles = { xfs: [defaultXf(), defaultXf(), defaultXf()], defaultFont: { name: 'x', sz: 11 }, indexed: null };

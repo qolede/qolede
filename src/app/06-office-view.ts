@@ -129,7 +129,15 @@ const OfficeView_ = {
         // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
         const max = OfficeView.LIB_MAX_MAIN[libKind];
         if (max && (sn.mainSize || 0) > max) { const x = new Error('大きな文書のため'); x.name = 'LibTooBig'; throw x; }
-        const lib = OfficeView.loadLib(libKind, buf, libStale, legacy);
+        // 【追加 0.904】読み込みが済んだ後で届いた「上限を超えた」の知らせ (別のシートへ切り替えたときなど) でも、内蔵の読み取りに切り替える (P5)
+        const onLimit = (e: unknown) => {
+          if (libStale()) return;
+          abandoned = true;
+          OfficeView.dropLib();
+          void OfficeView.openCore(fileData, buf, OfficeView.LIMIT_NOTE, stale);
+          console.warn('ooxml library:', e);
+        };
+        const lib = OfficeView.loadLib(libKind, buf, libStale, legacy, onLimit);
         const wait = OfficeView.LIB_WAIT_MS[libKind];
         if (wait) {
           lib.catch(() => {});   // 待つのをやめた後の失敗は使わない
@@ -143,8 +151,7 @@ const OfficeView_ = {
       } catch (e) {
         abandoned = true;
         if (stale()) return;
-        if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) { ignored('片付けの失敗は次の表示に影響しない', x); } OfficeView.lib = null; }
-        el.classList.remove('oc-libview');
+        OfficeView.dropLib();   // 【変更 0.904】片付けは dropLib にまとめた (中身は同じ)
         console.warn('ooxml library:', e);
         const missing = /見つかりません/.test(String(e && e.message));
         if (libKind === 'pptx' && !legacy) {
@@ -153,11 +160,27 @@ const OfficeView_ = {
             : failText('この PowerPoint のファイル', e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
           return;
         }
-        note = legacy ? null : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
+        note = legacy ? null : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
+          : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
       }
     }
+    await OfficeView.openCore(fileData, buf, note, stale);
+  },
+  // 【追加 0.904】表示用ライブラリの「大きさの上限を超えた」の知らせか (0.877 のレビューの P5)。@silurus/ooxml は、1 枚のシートのセルが 25 万個を
+  // 超える xlsx などで、読み込みは成功で返したうえで onError にこの例外を渡し、何も描かない。0.902 までは console に書くだけだったので、
+  // 見出しと拡大率だけが出て中身は白紙のまま、知らせも無かった (13,000 行 × 20 列で起きる)。内蔵の読み取り (簡易表示) に切り替えて中身を出す
+  LIMIT_NOTE: '大きな表のため、表示用ライブラリでは開けませんでした。簡易表示で表示しています。',
+  isLibLimit(e: unknown) { return OoxmlLib.isLimit(e); },
+  // 【追加 0.904】表示用ライブラリの表示を片付ける (内蔵の読み取りへ切り替える前)
+  dropLib() {
+    if (OfficeView.lib) { try { OfficeView.lib.viewer.destroy(); } catch (x) { ignored('片付けの失敗は次の表示に影響しない', x); } OfficeView.lib = null; }
+    OfficeView.el.classList.remove('oc-libview');
+  },
+  // 【変更 0.904】内蔵の読み取りで開く所を load から分けた (ライブラリが後から上限を知らせたときにも使う。中身は変えていない)
+  async openCore(fileData: FileRec, buf: ArrayBuffer, note: string | null, stale: () => boolean) {
+    const el = OfficeView.el;
     // 内蔵の読み取り (xls・doc、またはライブラリが使えない xlsx・docx)
     el.textContent = '';
     Busy.show(el, '文書を読み込んでいます (内蔵の読み取り)').el.classList.add('oc-loading');   // 【変更 0.864】
@@ -209,7 +232,7 @@ const OfficeView_ = {
     }
   },
   // 外部ライブラリで表示する
-  async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean, legacy: string | null = null) {
+  async loadLib(kind: string, buf: ArrayBuffer, stale: () => boolean, legacy: string | null = null, onLimit?: (e: unknown) => void) {
     const el = OfficeView.el;
     const m = await OoxmlLib.module(kind);
     const lg = legacy ? await OoxmlLib.legacy(legacy) : {};   // 【追加 0.485】古い形式の読み
@@ -223,7 +246,15 @@ const OfficeView_ = {
     const busy = Busy.show(el, '文書を描いています').el;   // 【変更 0.864】待ちの表示を共通の型に
     busy.classList.add('oc-loading', 'oc-busy');
     const cache = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
-    const base = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError: (e: unknown) => console.warn('ooxml:', e) }, lg);
+    // 【変更 0.904】上限を超えた知らせは覚えておく (P5)。読み込みの間に届いたら、読み込みの失敗として呼んだ側へ返す。後から届いたら onLimit へ
+    let limitErr: unknown = null, loaded = false;
+    const onError = (e: unknown) => {
+      console.warn('ooxml:', e);
+      if (!OfficeView.isLibLimit(e) || stale()) return;
+      if (!loaded) limitErr = limitErr || e;
+      else if (onLimit) onLimit(e);
+    };
+    const base = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError }, lg);
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
       v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
@@ -240,6 +271,8 @@ const OfficeView_ = {
     // ライブラリは受け取ったバッファーを Worker へ渡す (手放す) ことがあるので写しを渡す
     await v.load(buf.slice(0));
     if (stale()) return;
+    loaded = true;
+    if (limitErr) throw limitErr;   // 【追加 0.904】呼んだ側 (load) が内蔵の読み取りへ切り替える
     OfficeView.content = host;
     // Word・PowerPoint は、PDF と同じく 1 ページ全体が見える大きさで開く
     // (ライブラリの既定は「幅に合わせる」で、横長の右ペインではページの上だけが見える)

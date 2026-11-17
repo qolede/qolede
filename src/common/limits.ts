@@ -20,6 +20,8 @@ export const CFB_DIFAT_SECTORS = 100000;             // 複合文書の DIFAT �
 export const OOXML_LIB_IMPORT_DEPTH = 64;            // 表示用ライブラリの部品の参照の深さ
 export const SHEET_COLS = 16384;                     // シートの列の数 (Excel の最大)
 export const SHEET_ROWS = 1048576;                   // シートの行の数 (Excel の最大)
+export const XLSX_SHEET_SPLIT_BYTES = 4_000_000;     // 【追加 0.904】xlsx のシートの XML (展開した大きさ) がこれより大きいときは、行の並びを塊に分けて解析する (バイト)
+export const XLSX_SHEET_PIECE_CHARS = 1_000_000;     // 【追加 0.904】その 1 つの塊の大きさ (文字数。行の区切りまで少し伸びる)
 export const SHEET_LINKS = 200000;                   // シートのリンクの数
 export const SHEET_MERGE_ROWS = 100000;              // 1 つの結合の行の数
 export const SHEET_MERGE_COLS = 2000;                // 1 つの結合の列の数
@@ -219,6 +221,13 @@ export const POINT_MAP_POINTS = 300000;
 export const POINT_MAP_GRID_CELL = 1000;   // 【追加 0.814】点群を地図に載せるとき、正確に変換する格子の 1 マスの大きさ (m)
 export const POINT_MAP_GRID_MAX = 257;     // 【追加 0.814】その格子の 1 辺の点の数の上限
 export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
+
+// ---- 一覧の描き直しの間隔 ----
+export const AUTH_LIST_REFRESH_MS = 500;             // 【追加 0.904】信憑性確認の一覧: 調べている間、結果の出た行と件数を書き換える間隔 (前の分が画面に出てから)
+export const READLOG_REFRESH_MS = 300;               // 【追加 0.904】読み取り結果: 記録が続けて変わる間、ボタンの件数を直す間隔
+export const READLOG_OPEN_REFRESH_MS = 1000;         // 【追加 0.904】同じく、一覧を開いている間 (全部の行を作り直すので長めにする)
+export const THUMB_RENDER_MARGIN_PX = 600;            // 【追加 0.904】一覧の縮小画像: 予約を作るのは、タイルが表示範囲 ± これの中にあるときだけ (画素)
+export const THUMB_RELEASE_MARGIN_PX = 1200;          // 【追加 0.904】一覧の縮小画像: 表示範囲からこれより離れたタイルの画像を放す (画素)
 
 // ---- PDF ----
 export const HASH_MAX_BYTES = mb(512);              // 【追加 0.841】SHA-256 を計算するファイルの大きさ (丸ごと読むので)。【変更 0.898】これを超えるものは WASM の流し読み

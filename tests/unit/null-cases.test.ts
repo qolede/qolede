@@ -14,6 +14,7 @@ const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml')
 const zipOf = (parts: Record<string, string>): any => ({
   xml: async (p: string) => (parts[p] !== undefined ? xml(parts[p]) : null),
   bytes: async () => null,
+  size: () => 0,   // 【追加 0.904】シートの大きさ (小さなシートは丸ごと解析する)
 });
 
 describe('Office の関係 (rels)', () => {

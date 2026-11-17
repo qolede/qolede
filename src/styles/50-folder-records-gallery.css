@@ -144,6 +144,11 @@
         flex-direction: column;
         cursor: pointer;
         user-select: none;
+        /* 【追加 0.904】画面の外のタイルは、レイアウトと描画を省く (0.877 のレビューの P1)。写真が 2 万枚あるフォルダーでは、
+           選ぶたびに全部のタイルを並べて 1.6〜1.8 秒、列の数を変えると 2.8 秒固まった。高さは、まだ並べていないタイルの見積もり
+           (1 度並べたタイルは、そのときの高さを覚える = auto)。縮小画像を読み込む見張り (thumbObserver) は今までどおり動く */
+        content-visibility: auto;
+        contain-intrinsic-size: auto 160px;
       }
 
       .gallery-thumb {

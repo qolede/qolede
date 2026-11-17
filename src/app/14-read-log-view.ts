@@ -1,6 +1,7 @@
 // 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (14-auth-list) と同じ型の重ね窓。
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は 02-read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
+import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../common/limits';   // 【追加 0.904】
 import { pageEl, trapTab } from './00-prelude';
 import { AppState } from './02-app-state';
 import { ReadLog } from './02-read-log';
@@ -21,9 +22,26 @@ export const ReadLogView = {
       sb.addEventListener('click', () => ReadLogView.show('all'));
       sb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
     }
-    ReadLog.listeners.push(() => { ReadLogView.updateButton(); if (ReadLogView.isOpen()) ReadLogView.render(); });
+    ReadLog.listeners.push(() => ReadLogView.onChanged());   // 【変更 0.904】まとめて直す (P11)
     ReadLogView.updateButton();
   },
+  // 【追加 0.904】記録が変わった知らせを READLOG_REFRESH_MS に 1 回にまとめる (0.877 のレビューの P11)。0.902 までは記録 1 件ごとに全部の記録を
+  // 数え直し、一覧を開いていれば全部の行を作り直した。形式の集計 (裏の照合) は対象外・未確認のファイル 1 個ごとに記録を足すので、
+  // 5,000 個で 18 秒、一覧を開いたままだと 78 秒で 1,016 個しか進まなかった。
+  // 最初の 1 回はすぐ直す (1 件だけの記録は今までどおりその場で出る)。その後の間に届いた分は、間が明けたときに 1 回で直す
+  _timer: 0 as ReturnType<typeof setTimeout> | 0,
+  _dirty: false,
+  onChanged() {
+    if (ReadLogView._timer) { ReadLogView._dirty = true; return; }
+    ReadLogView.refresh();
+    ReadLogView._timer = setTimeout(() => {
+      ReadLogView._timer = 0;
+      if (!ReadLogView._dirty) return;
+      ReadLogView._dirty = false;
+      ReadLogView.onChanged();
+    }, ReadLogView.isOpen() ? READLOG_OPEN_REFRESH_MS : READLOG_REFRESH_MS);
+  },
+  refresh() { ReadLogView.updateButton(); if (ReadLogView.isOpen()) ReadLogView.render(); },
   updateButton() {
     const b = document.getElementById('sb-readlog');
     if (!b) return;

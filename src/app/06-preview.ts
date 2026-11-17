@@ -256,7 +256,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         return;
       }
       renderer.render(doc);
-      renderer.setTheme(ViewTheme.current);
+      // 【修正 0.904】背景の色が作ったときと違うときだけ直す (0.877 のレビューの P3)。0.902 までは必ず setTheme を呼んだので、render が描いた
+      // すぐ後の次のコマで、同じ絵をもう 1 回全部描いた (30 万図形で 1.0 秒 + 0.8 秒)。色は Renderer を作るときに今の設定を入れてある
+      if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);
       // 【追加 0.104】ステータスバーの「要素」数はここで初めて確定する。
       renderer.fileData = fileData;
       // 【追加 0.861】読み飛ばした要素・描けない 3D・描ける図形が無いことを、読み取り結果の一覧に残す

@@ -1,4 +1,4 @@
-import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { failReason } from '../common/errors';   // 【追加 0.848】
 import { must } from './00-prelude';
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -21,7 +21,7 @@ import type { FileRec, ThumbTask } from './02-file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number };
-export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null };
+export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null; __srcUrl?: string | null };   // 【追加 0.904】__srcUrl: 元の写真を入れたときの URL
 /** 文字の縮小画像に描く 1 行 */
 interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
 // -------------------------------------------------------------------------------------------------
@@ -47,6 +47,7 @@ export function isThumbTaskStale(task: ThumbTask) {
 export function releaseGalleryCanvases() {
   bumpGalleryGeneration();
   thumbObserver.disconnect();
+  thumbReleaseObserver.disconnect();   // 【追加 0.904】
   const c = document.getElementById('gallery-container');
   if (!c) return;
   c.querySelectorAll('canvas').forEach((cv: any) => {
@@ -82,6 +83,14 @@ export async function processThumbQueue() {
     // 【変更 0.109】判定を isThumbTaskStale() にまとめ、世代番号でも見る。
     if (isThumbTaskStale(task)) {
       if (task.url) revokePreviewUrl(task.url);
+      continue;
+    }
+    // 【追加 0.904】通り過ぎたタイルの予約は作らずに戻す (0.877 のレビューの P2)。0.902 までは、一覧を下まで流すと、通り過ぎた全部のタイルの
+    // 縮小画像を先頭から順に作り終わるまで、止まった所のタイルが白いままだった (図面 1,500 枚で 55〜60 秒)。
+    // タイルが表示範囲 (± THUMB_RENDER_MARGIN_PX) の外なら、見張りに戻す。次に見えたときに改めて予約される
+    if (!isThumbNear(task.canvas)) {
+      if (task.url) revokePreviewUrl(task.url);
+      requeueThumbLater(task.canvas);
       continue;
     }
     try {
@@ -191,10 +200,15 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
             showBrokenIcon();
           };
           el.src = url;
+          // 【追加 0.904】元の写真をそのまま入れた img は、遠く離れたら中身を放す (thumbReleaseObserver。0.877 のレビューの P9)
+          el.__fileIndex = Number(index);
+          el.__srcUrl = url;
+          watchThumbRelease(el);
         }
       } else if (el.tagName.toLowerCase() === 'canvas') {
         // 列数変更で作り直せるよう、どのファイルの縮小画像かを覚えておく
         el.__fileIndex = Number(index);
+        watchThumbRelease(el);   // 【追加 0.904】遠く離れたら画素を放す (P2)
         AppState.thumbQueue.push({
           url: url,
           canvas: el,
@@ -212,6 +226,74 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
   root: document.getElementById('view-folder'),
   rootMargin: '200px'
 });
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.904】一覧のタイルの縮小画像を、遠く離れたら放し、戻ってきたら作り直す (0.877 のレビューの P9・P2)。
+//   写真 (img): 0.902 までは元の写真ファイルをそのまま img に入れ、画面から離れても放さなかった。img が DOM にある間、ブラウザーは
+//     読み込んだ中身 (元の JPEG) を持つので、流し読みした枚数 × ファイルの大きさだけメモリーが増えた (1.4 MB の写真 1,500 枚で +2.5 GB)。
+//   図面・PDF・文書・文字・動画 (canvas): 作った縮小画像の画素を、離れても持ち続けた (1 枚 0.3〜2.4 MB)。
+// 表示範囲から THUMB_RELEASE_MARGIN_PX より離れたタイルは、img の src を外す・canvas の画素を捨てる。そのうえで data-file-index を
+// 戻して thumbObserver に見張らせ直すので、近づいたら (200 px 手前で) 今までと同じ道で読み直す。持つのは「見えている分 ± 余白」だけになる。
+// 見張るのはタイル (.gallery-item) の枠。中の img・canvas は、画面の外では配置を省かれる (content-visibility) ことがあるため。
+// TIFF・JPEG XL・JPEG 2000 など、縮めた絵を作って入れる img は対象にしない (持っているのは小さな絵で、作り直しが高い)
+const thumbTileOf = (el: Element) => el.closest('.gallery-item') || el;
+function releasableThumbIn(tile: Element): ThumbImg | ThumbCanvas | null {
+  return tile.querySelector<ThumbImg | ThumbCanvas>('.gallery-thumb img, .gallery-thumb canvas')
+    || (tile instanceof HTMLImageElement || tile instanceof HTMLCanvasElement ? tile as ThumbImg | ThumbCanvas : null);
+}
+export const thumbReleaseObserver = new IntersectionObserver((entries, observer) => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) continue;
+    const el = releasableThumbIn(entry.target);
+    if (el && releaseThumb(el)) observer.unobserve(entry.target);
+  }
+}, {
+  root: document.getElementById('view-folder'),
+  rootMargin: THUMB_RELEASE_MARGIN_PX + 'px'
+});
+export function watchThumbRelease(el: Element) {
+  thumbReleaseObserver.observe(thumbTileOf(el));
+}
+/** タイルの縮小画像を放して、見張り (thumbObserver) に戻す。放したら true。まだ何も入っていない・対象でないものは false */
+export function releaseThumb(el: ThumbImg | ThumbCanvas): boolean {
+  const index = el.__fileIndex;
+  if (index === undefined || el.dataset.fileIndex !== undefined) return false;
+  if (el instanceof HTMLImageElement) {
+    if (!el.__srcUrl) return false;
+    // 読み込みの途中で外すと onload・onerror が来ないので、URL はここで取り消す (2 回取り消しても害は無い)
+    revokePreviewUrl(el.__srcUrl);
+    el.__srcUrl = null;
+    el.onload = null;
+    el.onerror = null;
+    el.removeAttribute('src');
+  } else {
+    // 予約が待っている canvas は、予約の側 (processThumbQueue) が表示範囲を見て戻す
+    if (AppState.thumbQueue.some(t => t.canvas === el) || !(el.__renderedPx && el.__renderedPx > 0)) return false;
+    el.width = 0;
+    el.height = 0;
+    el.__renderedPx = 0;
+  }
+  requeueThumbLater(el);
+  return true;
+}
+// 次に見えたときに縮小画像を作り直すよう、見張りに戻す (見張りは 1 回目の知らせを出し直すよう、外してから付ける)
+function requeueThumbLater(el: ThumbImg | ThumbCanvas) {
+  const index = el.__fileIndex;
+  if (index === undefined) return;
+  el.__fileIndex = undefined;   // 列の数を変えたときの作り直し (Gallery.rerenderThumbs) の対象から外す。見えたときに入れ直す
+  el.dataset.fileIndex = String(index);
+  thumbObserver.unobserve(el);
+  thumbObserver.observe(el);
+}
+/** タイルが表示範囲 ± THUMB_RENDER_MARGIN_PX の中にあるか (一覧が出ていない・枠の大きさが取れないときは、中にあるとして扱う) */
+export function isThumbNear(el: Element): boolean {
+  const root = document.getElementById('view-folder');
+  if (!root || !el.isConnected) return true;
+  const r = root.getBoundingClientRect();
+  if (!(r.height > 0)) return true;
+  const b = thumbTileOf(el).getBoundingClientRect();
+  if (!(b.height > 0)) return true;
+  return b.bottom >= r.top - THUMB_RENDER_MARGIN_PX && b.top <= r.bottom + THUMB_RENDER_MARGIN_PX;
+}
 // 【移動 0.802】TIFF・JPEG XL・JPEG XR・JPEG 2000 の縮小画像を自前の道で描く (0.801 までは thumbObserver の中にあった。中身は変えていない)
 function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIcon: (e?: any) => void) {
   const fdFile = fileData.file;
@@ -875,7 +957,9 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
   } catch (err) {
     if (/見つかりません/.test(String(err && err.message))) OfficeThumb.libMissing = true;
     else console.warn('Office の縮小画像:', file.name, err);
-    if (!stale()) toIcon(OfficeThumb.libMissing ? '' : '縮小画像を作れませんでした。' + failReason(err));   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
+    // 【変更 0.904】ライブラリの大きさの上限 (セル 25 万個など) は、不具合ではなく「省略」と出す (P5)。内蔵の読み取りでは作らない (大きな表を丸ごと読むので、一覧が止まる)
+    if (!stale()) toIcon(OfficeThumb.libMissing ? '' : OoxmlLib.isLimit(err) ? '大きな表のため、縮小画像を省略しました。クリックして表示を試せます。'
+      : '縮小画像を作れませんでした。' + failReason(err));   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
   } finally {
     if (bmp && bmp.close) bmp.close();
   }
