@@ -503,3 +503,15 @@
       body.no-btn-caps .tb-cap,
       #toolbar.toolbar-compact .tb-cap,
       #view-dock.dock-compact .tb-cap { display: none; }
+      /* 【追加 0.864】長い処理の待ちの表示 (Busy)。何をしているか・進み具合・経過の秒・中止 */
+      .qd-busy { margin: 24px auto; max-width: 420px; padding: 12px 16px; border: 1px solid var(--c-line, #ccc); border-radius: 8px;
+        background: var(--c-chrome, #fff); color: var(--c-text, #333); font-size: 14px; }
+      .qd-busy-what { margin-bottom: 8px; }
+      .qd-busy-bar { height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; position: relative; }
+      .qd-busy-bar i { display: block; height: 100%; width: 0; background: var(--c-accent, #1976d2); transition: width 0.2s; }
+      .qd-busy-indef i { width: 30% !important; position: absolute; animation: qd-busy-slide 1.2s ease-in-out infinite; }
+      @keyframes qd-busy-slide { 0% { left: -30%; } 100% { left: 100%; } }
+      @media (prefers-reduced-motion: reduce) { .qd-busy-indef i { animation: none; left: 0; width: 100% !important; opacity: 0.5; } }
+      .qd-busy-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; opacity: 0.85; min-height: 1.5em; }
+      .qd-busy-stop { font: inherit; padding: 2px 10px; cursor: pointer; }
+      .qd-busy-stop[hidden] { display: none; }

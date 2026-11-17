@@ -10,6 +10,7 @@ import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAG
 import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, valueText } from './35-ifc-read';
 import { IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './40-ifc-geom';
 import { IfcGl } from './41-ifc-gl';
+import { Busy } from './00-busy';   // 【追加 0.864】
 
 const el = (tag: string, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -317,7 +318,9 @@ export const IfcView = {
     IfcView.gl = gl;
     const seq = IfcView.seq, alive = () => seq === IfcView.seq;
     gl.onPick = ord => { const e = IfcView.elems[ord]; IfcView.select(e ? e.id : null); };
-    info.textContent = '形状の部品を用意しています…';
+    info.textContent = '';
+    // 【変更 0.864】待ちの表示を共通の型 (Busy) にした。割合は取り出した数から出す
+    const busy = Busy.show(box, '形状の部品を用意しています');
     await new Promise(r => setTimeout(r, 30));   // 木を先に見せる
     if (!alive()) return;
     let res: IfcGeomResult | null = null;
@@ -335,16 +338,18 @@ export const IfcView = {
           gl.grow(e.box[0], e.box[1], e.box[2], e.box[3], e.box[4], e.box[5]);
         },
         progress: (done, total) => {
-          info.textContent = done ? '形状を取り出しています… ' + done.toLocaleString() + ' / ' + total.toLocaleString() : 'IFC を解析しています…';
+          busy.set(total ? done / total : null, done ? done.toLocaleString() + ' / ' + total.toLocaleString() : '(解析しています)');
           const now = performance.now();
           if (now - lastFit > 500) { lastFit = now; gl.refit(); }
         },
       });
     } catch (e) {
       console.warn('IFC の形状:', e);
+      busy.done();
       if (alive()) info.textContent = failText('形状', e) + '階層と属性は見られます';
       return;
     }
+    busy.done();
     if (!res || !alive()) return;
     for (const d of res.lines) gl.addLine(d);
     gl.refit();
