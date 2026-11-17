@@ -26,6 +26,16 @@ export function errorWithKind(message: string, kind: unknown): Error {
 }
 const messageOf = (e: unknown) => String((e && typeof e === 'object' && (e as { message?: unknown }).message) || (typeof e === 'string' ? e : '') || '').trim();
 const core = (m: string) => m.replace(/。$/, '');
+// 【追加 0.901】ファイルそのものを読めなくなった (移動・削除・変更・USB やネットワークが切れた) ときの例外か (0.877 のレビューの R4)
+export function isGoneError(e: unknown): boolean {
+  const name = e && typeof e === 'object' ? (e as { name?: unknown }).name : undefined;
+  return name === 'NotReadableError' || name === 'NotFoundError';
+}
+/** 【追加 0.901】file の頭の 1 バイトを読んでみる。読めなくなっていれば、その例外を返す (読めれば null)。
+ *  失敗の理由を自分では受け取れない表示 (PDF の中身の判定・動画・音声の要素) が、案内を出す前に確かめる (R4) */
+export async function goneErrorOf(file: Blob): Promise<unknown> {
+  try { await file.slice(0, 1).arrayBuffer(); return null; } catch (e) { return isGoneError(e) ? e : null; }
+}
 /** 失敗の理由の文 (種類ごとの言い回し) */
 export function failReason(e: unknown): string {
   const m = messageOf(e), kind = errorKind(e);
@@ -34,8 +44,7 @@ export function failReason(e: unknown): string {
   // 【追加 0.886】ファイルそのものを読めない (File.arrayBuffer などの NotReadableError・NotFoundError) ときは、ビューワの不具合とせず、
   // 移動・削除・変更を確かめてもらう文にする (外側の表示の 0.846 の扱いと同じ)。0.885 までは JPEG 2000 などの専用の catch を通ると
   // 「ビューワの不具合かもしれません」と出た (0.847 の追加レビューの JPEG 2000 読込不能の誤分類)
-  const name = e && typeof e === 'object' ? (e as { name?: unknown }).name : undefined;
-  if (name === 'NotReadableError' || name === 'NotFoundError') return 'ファイルが移動・削除・変更されたかもしれません' + paren + '。';
+  if (isGoneError(e)) return 'ファイルが移動・削除・変更されたかもしれません' + paren + '。';
   return kind === 'format' ? 'ファイルが壊れているか、形式が違うようです' + paren + '。' : 'ビューワの不具合かもしれません' + paren + '。';
 }
 /** 「(what) を (act) できません。」+ 理由。user で理由の文が「できません」を含むときは理由だけ */

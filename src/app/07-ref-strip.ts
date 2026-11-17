@@ -576,7 +576,7 @@ export const RefStrip = {
       const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false)
         : Jpx.isName(f.name) ? Jpx.toPng(f.file, { maxSide: 480, remember: false, stale: () => !el.isConnected })   // 【追加 0.606】
         : JxlJxr.isName(f.name) ? JxlJxr.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected })   // 【追加 0.802】0.801 までは元のファイルを入れ、Edge では壊れた印になった
-        : Promise.resolve(f.file);   // 【変更 0.251】覚えない (R2)
+        : Promise.resolve(Svgz.typed(f.file, f.name));   // 【変更 0.251】覚えない (R2) 【変更 0.901】SVG は種類を付ける (S2)
       p.then(src => {
         if (!el.isConnected) return;
         const u = createTrackedObjectURL(src);

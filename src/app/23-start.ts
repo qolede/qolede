@@ -848,6 +848,7 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
 PreviewHooks.selected = (f) => { TouchUI.updateFilePos(); TouchUI.updateCrumbs(); StatusBar._count(f); };
+PreviewHooks.shown = () => PrintUI.sync();   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();

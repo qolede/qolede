@@ -162,7 +162,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (index === undefined) return;
       const fileData = AppState.files[index];
       if (!fileData || !fileData.file) return;
-      const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(fileData.file);   // 【変更 0.181・0.183】
+      const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
       if (el.tagName.toLowerCase() === 'img') {
         const ext = (fileData.name.split('.').pop() || '').toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);

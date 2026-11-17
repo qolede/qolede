@@ -10,7 +10,7 @@ vi.hoisted(() => {
     .map(id => '<div id="' + id + '"></div>').join('') + '<input id="tb-search">';
 });
 const unsupported = vi.hoisted(() => vi.fn());
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported }));
+vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') } }));   // 【変更 0.901】Reopen (読み直す) が増えた
 
 import { AppState } from '../../src/app/02-app-state';
 import { ImageHold } from '../../src/app/06-image-hold';
