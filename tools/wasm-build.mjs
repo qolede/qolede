@@ -11,7 +11,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { root, srcDir } from './assemble.mjs';
 
-const MODULES = [{ name: 'inflate', pack: 'qd-inflate-pack.b64' }];
+const MODULES = [{ name: 'inflate', pack: 'qd-inflate-pack.b64' }, { name: 'sha256', pack: 'qd-sha256-pack.b64' }];   // 【変更 0.898】sha256 を足した
 const check = process.argv.includes('--check');
 const target = path.join(os.tmpdir(), 'qolede-wasm-target');
 const r = spawnSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown'], { cwd: path.join(root, 'rust'), stdio: 'inherit', shell: false, env: { ...process.env, CARGO_TARGET_DIR: target } });
