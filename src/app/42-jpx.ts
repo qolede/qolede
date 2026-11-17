@@ -127,7 +127,7 @@ export const Jpx = {
     if (remember) {
       Jpx.cache.set(file, run);
       for (const k of Jpx.cache.keys()) { if (Jpx.cache.size <= Jpx.CACHE_MAX) break; Jpx.cache.delete(k); }
-      run.catch(() => { Jpx.cache.delete(file); });
+      run.catch(() => { if (Jpx.cache.get(file) === run) Jpx.cache.delete(file); });   // 【修正 0.886】JPEG XL・XR と同じ (古い失敗が新しい記録を消さない)
     }
     return run;
   },

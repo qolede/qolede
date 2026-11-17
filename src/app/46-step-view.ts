@@ -119,7 +119,12 @@ export const StepView = {
     gl.canvas.setAttribute('aria-label', what + ' の形状の 3D');
     StepView.gl = gl;
     const t0 = performance.now();
-    const tick = setInterval(() => StepView.say(what + ' を読んでいます… ' + Math.round((performance.now() - t0) / 1000) + ' 秒 (大きなファイルは数十秒かかります)'), 1000);
+    // 【修正 0.886】表示が替わったら経過の書き換えをやめる。0.885 までは、前の読み込みが部品の展開やファイルの読みを待つ間、
+    // 次に開いた BREP などの状態欄を古い経過で書き換えた (0.822 の追加レビューの STEP 旧タイマー表示上書き)
+    const tick = setInterval(() => {
+      if (!ok()) { clearInterval(tick); return; }
+      StepView.say(what + ' を読んでいます… ' + Math.round((performance.now() - t0) / 1000) + ' 秒 (大きなファイルは数十秒かかります)');
+    }, 1000);
     StepView.say(what + ' を読んでいます…');
     let geom: StepGeom | null = null;
     try {
