@@ -199,3 +199,9 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 - `check:vite` (src/ をつないだものと Vite の出力のバイト比較) は、モジュールが入った 0.288 からは「違う」になる。確かめは回帰試験で行う。
 - `QD_PROBE=1 npm run build:vite` で `src/entry/probe.ts` (TypeScript のモジュールから Blob の Worker を起こす下調べ) を差し込める。file:// で開いて CSP の下で動くことを確かめた (`node tests/regress/probe.mjs dist/index.html`)。
 - markdown-it の中の制御文字について parse5 が「Unable to parse HTML」と警告するが、出力には影響しない。
+
+## 著作権と使用許諾
+
+Copyright (c) 2026 Osamu Sato
+
+GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの `LICENSE`。同梱している部品の使用許諾は、起動画面の「ライセンス」と `src/html/*-license*.html`・`*-note.html` にある。
