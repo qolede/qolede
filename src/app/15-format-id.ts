@@ -1,7 +1,7 @@
-// 【追加 0.842】形式の判定と、規格・形式の区分との照合 (改良案 V1)。
+// 【追加 0.842】形式の判定と規格 (改良案 V1)。【変更 0.912】形式の区分 (標準・候補など) との照合は無くした。
 // 判定は中身 (先頭のバイトと ZIP の中の名前) で行う。拡張子は食い違いを知らせるのにだけ使う。
-// 形式名・規格・区分の文言は対応形式の一覧 (QD_FORMATS・QD_FORMAT_STD。正本は docs/format-catalog.md) から引く。
-// ここに文言を持たないので、一覧を直せば表示も直る。区分は事実の列挙にとどめ、適合を断定しない。
+// 形式名・規格の文言は対応形式の一覧 (QD_FORMATS。正本は docs/format-catalog.md) から引く。
+// ここに文言を持たないので、一覧を直せば表示も直る。
 import { ignored } from '../common/ignore';
 import { FORMAT_SNIFF_BYTES } from '../common/limits';
 import { ZipReader } from '../common/zip';   // 【追加 0.873】
@@ -10,12 +10,10 @@ import { PdfFacts } from './15-pdf-facts';   // 【追加 0.843】
 import type { FileRec } from './02-file-rec';
 
 export interface FormatResult {
-  key: string;          // 判定キー (QD_FORMAT_STD の key と同じ名前。表に無いものもある)
+  key: string;          // 判定キー (pdf・pdf-a1・png など)
   label: string;        // 判定した形式の名前 (例 PDF 1.7、PNG)
   ext: string;          // 一覧で引く代表の拡張子
   spec: string;         // 規格・仕様 (一覧から)
-  level: string;        // 標準・候補・対象外・未確認
-  why: string;          // 区分の理由
   mismatch: string;     // 拡張子と中身が食い違うときの文
   byContent: boolean;   // 中身で決めたか (偽なら拡張子から一覧を引いただけ)
 }
@@ -161,9 +159,6 @@ export const FormatId = {
     } catch (e) { ignored('起動画面のスクリプトが無い (試験など) ときは一覧なし', e); }
     return null;
   },
-  std(key: string) {
-    try { return QD_FORMAT_STD.find(r => r.key === key) || null; } catch (e) { ignored('一覧なし', e); return null; }
-  },
   // 【追加 0.867】軽い判定 (light) の覚え。PDF/A の申告を見ていないので、開いたときの判定 (cache) とは分ける
   lightCache: new WeakMap<Blob, FormatResult | null>(),
   // light: 先頭と ZIP の目次だけを見る (PDF/A の申告は探さない)。フォルダの集計 (FormatSummary) が使う
@@ -196,7 +191,6 @@ export const FormatId = {
       const repExt = kind ? kind.ext : ext;
       // 【変更 0.873】入れ物 (ZIP・OLE) は、拡張子の行があればその行を引く (0.872 までは sfz・kmz・dwfx・odg が代表の zip の行、名前も「ZIP 書庫」になった。A2)
       const row = FormatId.row(kind && FormatId.row(ext) && (kind.cont || kind.exts.includes(ext)) ? ext : repExt) || FormatId.row(ext);
-      const st = s ? FormatId.std(s.key) : null;
       const extRow = kind && kind.cont ? FormatId.row(ext) : null;
       const label = (extRow && extRow.name) || (s && s.label) || (kind ? kind.label : (row ? row.name : ''));
       // 拡張子との食い違い: 中身で決めた形式の拡張子の並びに、今の拡張子が無いとき。
@@ -209,15 +203,11 @@ export const FormatId = {
       }
       res = {
         key: s ? s.key : '', label, ext: repExt, spec: row ? row.spec : '',
-        level: st ? st.level : (label ? '対象外' : ''),
-        why: st ? st.why + ' (' + st.source + ')' : (label ? '一覧に無い形式' : ''),
         mismatch, byContent: !!s
       };
       if (!label) res = null;
     } catch (e) { ignored('読めないときは判定なし', e); res = null; }
     if (opts.light) FormatId.lightCache.set(file, res); else FormatId.cache.set(file, res);
     return res;
-  },
-  badgeClass(level: string) { return level === '標準' ? 'std' : level === '候補' ? 'cand' : level === '未確認' ? 'unk' : 'out'; },
-  levelText(level: string) { return level === '標準' ? '標準的フォーマット' : level === '候補' ? '標準的フォーマット候補' : level === '未確認' ? '区分は未確認' : '一覧に無い形式'; }
+  }
 };

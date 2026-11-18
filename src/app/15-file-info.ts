@@ -533,13 +533,12 @@ export const FileInfo = {
     html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
     html += '<div class="attr-row attr-hash"><span class="attr-tag">SHA-256</span> <span class="attr-hash-v">計算を待っています</span></div>';   // 【追加 0.841】中身は FileHash.attach が入れる
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
-    // 【追加 0.842】中身から判定した形式と規格、形式の区分との照合、拡張子との食い違い (改良案 V1)
+    // 【追加 0.842】中身から判定した形式と規格、拡張子との食い違い (改良案 V1)。【変更 0.912】形式の区分の行は無くした
     try {
       const fr = await FormatId.detect(fileData);
       if (fr) {
         html += FileInfo.row('形式の判定', fr.label + (fr.byContent ? ' (中身で判定)' : ' (拡張子から)'));
         html += FileInfo.row('規格・仕様', fr.spec);
-        if (fr.level) html += FileInfo.row('形式の区分', FormatId.levelText(fr.level) + ': ' + fr.why);
         if (fr.mismatch) html += `<div class="attr-row attr-warn"><span class="attr-tag">拡張子</span> ⚠ ${escapeHtml(fr.mismatch)}</div>`;
         // 【追加 0.843】PDF の簡易な確かめ (改良案 V2)。事実だけを並べる
         if (/^pdf/.test(fr.key)) {

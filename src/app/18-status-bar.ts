@@ -184,10 +184,9 @@ export const StatusBar = {
   async _build(f: FileRec) {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
     const parts: string[] = [];
-    // 【変更 0.842】中身から判定できたら、その名前と形式の区分の札を出す (詳しくはファイル情報とツールチップ)
+    // 【変更 0.842】中身から判定できたら、その名前を出す (詳しくはファイル情報)。【変更 0.912】形式の区分の札は無くした
     const fr = await FormatId.detect(f);   // 読めないときは中で null にする
     parts.push('<span class="sb-k">種類</span> ' + escapeHtml((fr && fr.label) || StatusBar.KIND[ext] || ext.toUpperCase()) +
-      (fr && fr.level ? ' <span class="sb-std sb-std-' + FormatId.badgeClass(fr.level) + '" title="' + escapeHtml('形式の区分: ' + FormatId.levelText(fr.level) + '。' + fr.why) + '">' + escapeHtml(fr.level) + '</span>' : '') +
       (fr && fr.mismatch ? ' <span class="sb-k sb-warn" title="' + escapeHtml(fr.mismatch) + '">⚠ 拡張子と中身が違う</span>' : ''));
     const px = await FileInfo.pixelSize(f);
     if (px && px.w && px.h) {

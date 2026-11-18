@@ -149,7 +149,6 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | igs, iges | IGES（Initial Graphics Exchange Specification） | CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。 | ANSI の IGES 5.3（US PRO/IPO-100） | https://ja.wikipedia.org/wiki/IGES |
 | brep, brp | BREP（Open CASCADE の形状形式） | Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。FreeCAD などが使う。Qolédé では 3D で表示する。 | Open CASCADE Technology の BRep Format | https://dev.opencascade.org/doc/overview/html/specification__brep_format.html |
 
-
 ---
 
 出典: 各形式の説明・規格は上記参考URL先および公開仕様に基づく。作成: 2026-11-14。

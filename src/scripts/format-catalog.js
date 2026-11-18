@@ -96,7 +96,6 @@
   {"ext":["stp","step"],"name":"STEP（3D の製品モデル）","desc":"製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。","spec":"ISO 10303（ファイルの書き方は ISO 10303-21）","url":"https://en.wikipedia.org/wiki/ISO_10303-21"},
   {"ext":["igs","iges"],"name":"IGES（Initial Graphics Exchange Specification）","desc":"CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。","spec":"ANSI の IGES 5.3（US PRO/IPO-100）","url":"https://ja.wikipedia.org/wiki/IGES"},
   {"ext":["brep","brp"],"name":"BREP（Open CASCADE の形状形式）","desc":"Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。FreeCAD などが使う。Qolédé では 3D で表示する。","spec":"Open CASCADE Technology の BRep Format","url":"https://dev.opencascade.org/doc/overview/html/specification__brep_format.html"}]}];
-      const QD_FORMAT_STD = [];
       // ==== データここまで ====
       (function () {
         // カード → 一覧の群 (と拡張子の絞り込み)。管理ファイルは text の群の XML 系だけ、テキストはそれ以外
