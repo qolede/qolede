@@ -204,4 +204,6 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 
 Copyright (c) 2026 Osamu Sato
 
+ソースコードと配布物 (Releases) は https://github.com/qolede/qolede に置く。
+
 GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの `LICENSE`。同梱している部品の使用許諾は、起動画面の「ライセンス」と `src/html/*-license*.html`・`*-note.html` にある。
