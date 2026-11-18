@@ -10,11 +10,11 @@ import { showPreview } from './07-show-preview';
 export const ReadLogView = {
   el: null as HTMLElement | null,
   problemsOnly: false,
-  formatOnly: false,   // 【追加 0.867】形式の照合 (対象外・未確認・判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
+  formatOnly: false,   // 【追加 0.867】形式の照合 (判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
   NOTE_ALL: '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。',
   // 【追加 0.902】形式の照合だけの表示のときの説明 (全ファイルを調べた結果なので、開いていないファイルも載る)
-  NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (区分の一覧に無い・判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
+  NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (形式を判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
   init() {
     const sb = document.getElementById('sb-readlog');
@@ -87,7 +87,7 @@ export const ReadLogView = {
     box2.type = 'checkbox';
     box2.id = 'readlog-format';
     box2.addEventListener('change', () => { ReadLogView.formatOnly = box2.checked; ReadLogView.render(); });
-    lab2.append(box2, ' 形式の照合だけ (区分の一覧に無い・判定できない・拡張子と違う)');
+    lab2.append(box2, ' 形式の照合だけ (判定できない・拡張子と違う)');
     bar.append(sum, lab, lab2);
     const scroll = document.createElement('div');
     scroll.className = 'auth-scroll';

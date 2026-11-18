@@ -331,19 +331,6 @@
         cursor: help;
       }
 
-      /* 【追加 0.842】形式の区分の札。色だけに頼らず、札の文字 (標準・候補・対象外・未確認) で分かる */
-      .sb-std {
-        display: inline-block;
-        padding: 0 5px;
-        border-radius: 3px;
-        border: 1px solid currentColor;
-        font-size: 0.9em;
-        line-height: 1.3;
-        cursor: help;
-      }
-
-      .sb-std-std { font-weight: bold; }
-      .sb-std-out, .sb-std-unk { opacity: 0.75; }
       /* 【追加 0.861】読み取り結果の一覧を開くボタン。状態表示の文字と同じ見た目で、高さを変えない */
       #sb-readlog,
       #sb-formats {
