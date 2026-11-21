@@ -569,8 +569,9 @@
       #content-pane [data-pp][data-place$="r"] { right: var(--pp-side, 15px); left: auto; translate: none; }
       #content-pane [data-pp][data-place$="c"] { left: 50%; right: auto; translate: -50% 0; }
       /* 積んだ分だけ高さの上限を下げ、反対側の端からはみ出さないようにする */
-      #content-pane > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - 15px - var(--strip-off, 0px)); }
-      #content-pane > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - 15px - var(--strip-off, 0px))); }
+      /* 【変更 0.928】反対側の端の 15px は、そこにある操作盤などの分 (--pp-opp) に置き換えた */
+      #content-pane > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px)); }
+      #content-pane > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px))); }
       @media print { .pp-grip, .pp-veil { display: none !important; } }
 
       /* =====================================================================
@@ -579,13 +580,13 @@
          2 段のとき (dock-stacked) は、1 段目に可変の操作、2 段目に つまみ と ファイル送り
          ===================================================================== */
       #view-dock, #content-pane.controls-narrow #view-dock, #viewer-shelf #view-dock { grid-template-columns: auto minmax(0, 1fr) auto; }
-      #view-dock > .pp-grip { grid-column: 1; grid-row: 1; align-self: center; }
+      #view-dock > #dock-handle { grid-column: 1; grid-row: 1; align-self: center; }
       #view-dock > #dock-tools { grid-column: 2; grid-row: 1; }
       #view-dock > #dock-file { grid-column: 3; grid-row: 1; }
       #view-dock.dock-stacked, #content-pane.controls-narrow #view-dock.dock-stacked,
       #viewer-shelf #view-dock.dock-stacked { grid-template-columns: auto minmax(0, 1fr); }
       #view-dock.dock-stacked > #dock-tools { grid-column: 1 / -1; grid-row: 1; }
-      #view-dock.dock-stacked > .pp-grip { grid-column: 1; grid-row: 2; }
+      #view-dock.dock-stacked > #dock-handle { grid-column: 1; grid-row: 2; }
       #view-dock.dock-stacked > #dock-file { grid-column: 2; grid-row: 2; }
       #view-dock { --pp-side: 12px; }
       #page-bar, #text-tools { --pp-side: 12px; }
@@ -597,3 +598,42 @@
       /* 操作盤を左に置いたときは、ページ送り・文字の帯・参考図のボタンも左端にそろえる */
       #content-pane > #text-tools[data-place$="l"], #content-pane > #floating-ref-container[data-place$="l"] { justify-content: flex-start; align-items: flex-start; }
       #content-pane > #text-tools[data-place$="c"], #content-pane > #floating-ref-container[data-place$="c"] { justify-content: center; align-items: center; }
+
+      /* =====================================================================
+         【追加 0.928】操作盤を畳む・属性とレイヤの大きさ・⚙ の「部品の位置」
+         ===================================================================== */
+      #dock-handle { display: flex; align-items: center; gap: 2px; }
+      #dock-handle:empty { display: none; }
+      #dock-fold { min-width: calc(28px * var(--tb-scale)); padding: 0 4px; font-weight: bold; }
+      /* 畳んだ操作盤: 可変の操作を隠し、1 段で中身の幅にする (狭い画面でも横いっぱいにしない) */
+      #view-dock.dock-folded > #dock-tools { display: none !important; }
+      #view-dock.dock-folded > #dock-handle, #view-dock.dock-folded > #dock-file { grid-row: 1; }
+      #view-dock.dock-folded, #content-pane.controls-narrow #view-dock.dock-folded { grid-template-columns: auto auto; }
+      #view-dock.dock-folded > #dock-file { grid-column: 2; }
+      #content-pane > #view-dock.dock-folded { width: fit-content; max-width: calc(100% - 24px); }
+      #content-pane.controls-narrow > #view-dock.dock-folded[data-place$="l"] { right: auto; }
+      #content-pane.controls-narrow > #view-dock.dock-folded[data-place$="r"] { left: auto; }
+      #content-pane.controls-narrow > #view-dock.dock-folded[data-place$="c"] { left: 50%; right: auto; translate: -50% 0; }
+      /* 大きさを変える角 (置き場の反対側の角)。⚙ で内容の外に出した属性では隠す */
+      .pp-size { position: absolute; z-index: 80; width: 16px; height: 16px; touch-action: none; opacity: .7;
+        background: linear-gradient(135deg, transparent 50%, currentColor 50% 60%, transparent 60% 72%, currentColor 72% 82%, transparent 82%); }
+      .pp-size:hover { opacity: 1; }
+      @media (pointer: coarse) { .pp-size { width: 28px; height: 28px; } }
+      [data-place^="t"] > .pp-size { bottom: 0; }
+      [data-place^="b"] > .pp-size { top: 0; }
+      [data-place$="l"] > .pp-size, [data-place$="c"] > .pp-size { right: 0; }
+      [data-place$="r"] > .pp-size { left: 0; }
+      [data-place="tl"] > .pp-size, [data-place="tc"] > .pp-size, [data-place="br"] > .pp-size { cursor: nwse-resize; }
+      [data-place="tr"] > .pp-size, [data-place="bl"] > .pp-size, [data-place="bc"] > .pp-size { cursor: nesw-resize; }
+      [data-place="tr"] > .pp-size { transform: scaleX(-1); }
+      [data-place="bl"] > .pp-size, [data-place="bc"] > .pp-size { transform: scaleY(-1); }
+      [data-place="br"] > .pp-size { transform: scale(-1, -1); }
+      #workspace > #attr-host .pp-size { display: none; }
+      .pp-veil-size { cursor: default; }
+      #content-pane > #attr-host[data-place] { width: min(var(--pp-w, 450px), calc(100% - 30px)); height: var(--pp-h, auto); }
+      #content-pane > #overlay-layers[data-place] { width: min(var(--pp-w, 260px), calc(100% - 30px)); height: var(--pp-h, auto); }
+      /* ⚙ の「部品の位置」 */
+      #set-panel-place .pp-set-item { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; white-space: nowrap; }
+      #set-panel-place select { font: inherit; }
+      #pp-reset { font: inherit; color: inherit; background: transparent; border: 1px solid var(--c-line); border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+      @media print { .pp-size, #dock-handle { display: none !important; } }

@@ -65,6 +65,7 @@ export type PanelDef = {
   edge: number;              // 置き場の端からの距離 (px)
   el: () => HTMLElement | null;
   head: (el: HTMLElement) => HTMLElement | null;   // つまみを入れる所 (先頭に入れる)。中身を描き直す部品は、毎回探す
+  size?: { w: number; h: number };   // 【追加 0.928】角をドラッグして幅と高さを変えられる部品の、最小の幅・高さ (px)
 };
 
 const GRIP_SVG = '<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true" focusable="false">' +
@@ -129,9 +130,13 @@ export const PanelPlace = {
     for (const fn of PanelPlace.onChange) fn(name, place);
   },
   onChange: [] as ((name: string, place: Place) => void)[],
-  // 位置をすべて初期値に戻す (保存も消す)
+  // 位置をすべて初期値に戻す (保存も消す)。【変更 0.928】大きさと、操作盤を畳んだ状態も戻す
   resetAll() {
-    for (const [name, d] of PanelPlace.defs) PanelPlace.set(name, d.def);
+    for (const [name, d] of PanelPlace.defs) {
+      PanelPlace.set(name, d.def);
+      if (d.size) PanelPlace.setSize(name, null);
+    }
+    PanelPlace.setFolded(false);
   },
 
   // 部品を登録する。要素がまだ無い部品 (3D 点群の操作は開くたびに作る) は、作ったときに attach を呼ぶ
@@ -145,6 +150,7 @@ export const PanelPlace = {
     if (!d) return;
     el.dataset.pp = name;
     PanelPlace.apply(name, el);
+    if (d.size) PanelPlace.applySize(name, el);
     PanelPlace.ensureGrip(name, el);
     // 中身を描き直す部品 (レイヤ) は、つまみが消えたら入れ直す
     if (!(el as any)._ppObs && window.MutationObserver) {
@@ -158,14 +164,18 @@ export const PanelPlace = {
     }
     PanelPlace.layout();
   },
+  // 【修正 0.928】開くたびに作る部品 (3D 点群の操作) にも付ける。0.926・0.927 では、つまみで動かしても置き場が変わらなかった
   apply(name: string, el?: HTMLElement | null) {
     const d = PanelPlace.defs.get(name);
-    const target = el || (d ? d.el() : null);
-    if (!target) return;
+    const set = new Set<HTMLElement>(Array.from(document.querySelectorAll<HTMLElement>('[data-pp="' + name + '"]')));
+    const own = el || (d ? d.el() : null);
+    if (own) set.add(own);
     const p = PanelPlace.get(name);
-    target.dataset.place = p;
-    const g = target.querySelector<HTMLElement>('.pp-grip');
-    if (g) PanelPlace.labelGrip(g, name);
+    for (const target of set) {
+      target.dataset.place = p;
+      const g = target.querySelector<HTMLElement>('.pp-grip');
+      if (g) PanelPlace.labelGrip(g, name);
+    }
   },
   labelGrip(g: HTMLElement, name: string) {
     const d = PanelPlace.defs.get(name);
@@ -179,6 +189,7 @@ export const PanelPlace = {
   ensureGrip(name: string, el: HTMLElement) {
     const d = PanelPlace.defs.get(name);
     if (!d) return;
+    if (d.size) PanelPlace.ensureSizer(name, el);
     const head = d.head(el);
     if (!head || head.querySelector(':scope > .pp-grip')) return;
     const g = document.createElement('button');
@@ -305,19 +316,203 @@ export const PanelPlace = {
     }
     for (const f of PanelPlace.followers()) if (pane.contains(f.el)) ms.push(f);   // 置き場 (data-place) は followers が付ける
     // 上の段・下の段ごとに、横の範囲が重なる部品を優先の順に積む (横の位置は積み方で変わらないので、今の位置で測る)
+    const placed: { m: M; row: string; off: number; h: number; shown: boolean; x0: number; x1: number; sized: boolean }[] = [];
     for (const row of ['t', 'b']) {
       const group = ms.filter(m => m.place[0] === row).sort((a, b) => a.prio - b.prio);
-      const offs = stackOffsets(group.map(m => {
+      const items = group.map(m => {
         const shown = !!m.el.getClientRects().length && getComputedStyle(m.el).visibility !== 'hidden';
         const r = m.el.getBoundingClientRect();
         return { edge: m.edge, h: shown ? r.height : 0, shown, x0: r.left, x1: r.right };
-      }));
+      });
+      const offs = stackOffsets(items);
       group.forEach((m, i) => {
         const v = offs[i] + 'px';
         if (m.el.style.getPropertyValue('--pp-off') !== v) m.el.style.setProperty('--pp-off', v);
+        const d = PanelPlace.defs.get(m.el.dataset.pp || '');
+        placed.push({ m, row, off: offs[i], h: items[i].h, shown: items[i].shown, x0: items[i].x0, x1: items[i].x1, sized: !!(d && d.size) });
       });
     }
+    // 【追加 0.928】高さの変わる部品 (属性・レイヤ) は、反対側の段にある操作盤などに届かない高さまでにする (--pp-opp)。
+    // 0.927 までは、左上の長い属性が右下から伸びた操作盤のつまみ・ボタンを覆い、押せなくなった
+    for (const p of placed) {
+      if (!p.sized) continue;
+      let opp = 15;
+      for (const o of placed) {
+        if (o.sized || o.row === p.row || !o.shown || !(o.h > 0) || !(p.x0 < o.x1 && o.x0 < p.x1)) continue;
+        opp = Math.max(opp, o.off + o.h + 8);
+      }
+      const v = opp + 'px';
+      if (p.m.el.style.getPropertyValue('--pp-opp') !== v) p.m.el.style.setProperty('--pp-opp', v);
+    }
     for (const fn of PanelPlace.afterLayout) fn();
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // 【追加 0.928】属性・レイヤの大きさ。内側の角 (置き場の反対側の角) をドラッグして、幅と高さを変える。
+  // localStorage の edeliv-size-<名前> に「幅,高さ」で保存する。角をダブルクリックすると元の大きさに戻す
+  SIZE_KEY: 'edeliv-size-',
+  getSize(name: string): { w: number; h: number } | null {
+    let v: string | null = null;
+    try { v = localStorage.getItem(PanelPlace.SIZE_KEY + name); } catch (e) { ignored('保存した大きさを読めなければ元の大きさ', e); }
+    const m = v ? /^(\d{2,5}),(\d{2,5})$/.exec(v) : null;
+    return m ? { w: Number(m[1]), h: Number(m[2]) } : null;
+  },
+  setSize(name: string, size: { w: number; h: number } | null) {
+    try {
+      if (size) localStorage.setItem(PanelPlace.SIZE_KEY + name, Math.round(size.w) + ',' + Math.round(size.h));
+      else localStorage.removeItem(PanelPlace.SIZE_KEY + name);
+    } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
+    PanelPlace.applySize(name);
+  },
+  applySize(name: string, el?: HTMLElement | null) {
+    const d = PanelPlace.defs.get(name);
+    const target = el || (d ? d.el() : null);
+    if (!target) return;
+    const s = PanelPlace.getSize(name);
+    if (s) { target.style.setProperty('--pp-w', s.w + 'px'); target.style.setProperty('--pp-h', s.h + 'px'); }
+    else { target.style.removeProperty('--pp-w'); target.style.removeProperty('--pp-h'); }
+    PanelPlace.layout();
+  },
+  ensureSizer(name: string, el: HTMLElement) {
+    if (el.querySelector(':scope > .pp-size')) return;
+    const d = PanelPlace.defs.get(name);
+    if (!d || !d.size) return;
+    const min = d.size;
+    const h = document.createElement('div');
+    h.className = 'pp-size';
+    h.title = d.label + 'の大きさ: ドラッグで幅と高さを変えます (ダブルクリックで元の大きさ)';
+    h.setAttribute('aria-hidden', 'true');   // キーボードでは ⚙ の「部品の位置」の「初期値に戻す」で戻す
+    el.appendChild(h);
+    h.addEventListener('dblclick', e => { e.stopPropagation(); PanelPlace.setSize(name, null); });
+    h.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const host = el.parentElement;
+      if (!host) return;
+      e.preventDefault(); e.stopPropagation();
+      try { h.setPointerCapture(e.pointerId); } catch (err) { ignored('捕まえられなくても動く', err); }
+      const r0 = el.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      const p = PanelPlace.get(name);
+      const sx = p[1] === 'l' ? 1 : p[1] === 'r' ? -1 : 2, sy = p[0] === 't' ? 1 : -1;
+      const maxW = Math.max(min.w, hr.width - 30), maxH = Math.max(min.h, hr.height - 30);
+      const veil = document.createElement('div');
+      veil.className = 'pp-veil pp-veil-size';
+      host.appendChild(veil);
+      el.classList.add('pp-dragging');
+      let cur: { w: number; h: number } | null = null;
+      const move = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId) return;
+        const w = Math.min(maxW, Math.max(min.w, r0.width + sx * (ev.clientX - e.clientX)));
+        const hh = Math.min(maxH, Math.max(min.h, r0.height + sy * (ev.clientY - e.clientY)));
+        cur = { w, h: hh };
+        el.style.setProperty('--pp-w', Math.round(w) + 'px');
+        el.style.setProperty('--pp-h', Math.round(hh) + 'px');
+      };
+      const end = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId) return;
+        h.removeEventListener('pointermove', move);
+        h.removeEventListener('pointerup', end);
+        h.removeEventListener('pointercancel', end);
+        veil.remove();
+        el.classList.remove('pp-dragging');
+        if (cur) PanelPlace.setSize(name, cur);
+      };
+      h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', end);
+      h.addEventListener('pointercancel', end);
+    });
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // 【追加 0.928】操作盤を畳む。可変の操作 (拡大縮小・回転など) を隠し、つまみ・畳むボタン・ファイルの送りだけを残す (1 段)。
+  // 200% に拡大した 1280×800 などで、2 段の操作盤が写真に重なる所を減らす (0.877 のレビューの K14)。edeliv-dock-folded に保存する
+  FOLD_KEY: 'edeliv-dock-folded',
+  folded(): boolean {
+    try { return localStorage.getItem(PanelPlace.FOLD_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ広げたまま', e); return false; }
+  },
+  setFolded(on: boolean) {
+    try { if (on) localStorage.setItem(PanelPlace.FOLD_KEY, '1'); else localStorage.removeItem(PanelPlace.FOLD_KEY); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
+    PanelPlace.applyFold();
+  },
+  applyFold() {
+    const dock = document.getElementById('view-dock');
+    const on = PanelPlace.folded();
+    if (dock) dock.classList.toggle('dock-folded', on);
+    const b = document.getElementById('dock-fold');
+    if (b) {
+      b.setAttribute('aria-expanded', String(!on));
+      b.title = on ? '操作盤を広げる (拡大縮小・回転などを出す)' : '操作盤を畳む (ファイルの送りだけを残し、内容に重なる所を減らす)';
+      b.setAttribute('aria-label', on ? '操作盤を広げる' : '操作盤を畳む');
+      b.textContent = on ? '»' : '«';
+    }
+    const box = document.getElementById('pp-fold-box') as HTMLInputElement | null;
+    if (box) box.checked = on;
+    for (const fn of PanelPlace.onFold) fn(on);
+    PanelPlace.layout();
+  },
+  onFold: [] as ((on: boolean) => void)[],
+  initFold() {
+    const dock = document.getElementById('view-dock');
+    const handle = document.getElementById('dock-handle');
+    if (!dock || !handle || document.getElementById('dock-fold')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'dock-fold';
+    b.className = 'tb-btn';
+    b.setAttribute('aria-controls', 'dock-tools');
+    handle.appendChild(b);
+    b.addEventListener('click', () => PanelPlace.setFolded(!PanelPlace.folded()));
+    b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
+    PanelPlace.applyFold();
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // 【追加 0.928】⚙ の「部品の位置」の行。部品ごとの置き場の選択欄、操作盤を畳む、位置と大きさを初期値に戻す
+  buildSettings(pop: HTMLElement | null) {
+    if (!pop || document.getElementById('set-panel-place')) return;
+    const row = document.createElement('div');
+    row.className = 'set-row';
+    row.id = 'set-panel-place';
+    const label = document.createElement('span');
+    label.className = 'set-label';
+    label.textContent = '部品の位置';
+    const val = document.createElement('div');
+    val.className = 'set-value';
+    const sels: HTMLSelectElement[] = [];
+    for (const [name, d] of PanelPlace.defs) {
+      const l = document.createElement('label');
+      l.className = 'pp-set-item';
+      const s = document.createElement('select');
+      s.dataset.ppSel = name;
+      for (const p of PLACES) { const o = document.createElement('option'); o.value = p; o.textContent = PLACE_LABEL[p]; s.appendChild(o); }
+      s.value = PanelPlace.get(name);
+      s.addEventListener('change', () => { if (isPlace(s.value)) PanelPlace.set(name, s.value); });
+      l.append(d.label + ' ', s);
+      val.appendChild(l);
+      sels.push(s);
+    }
+    const fl = document.createElement('label');
+    const fb = document.createElement('input');
+    fb.type = 'checkbox';
+    fb.id = 'pp-fold-box';
+    fb.checked = PanelPlace.folded();
+    fb.addEventListener('change', () => PanelPlace.setFolded(fb.checked));
+    fl.append(fb, '操作盤を畳む (ファイルの送りだけを残す)');
+    val.appendChild(fl);
+    const rb = document.createElement('button');
+    rb.type = 'button';
+    rb.id = 'pp-reset';
+    rb.textContent = '位置と大きさを初期値に戻す';
+    rb.addEventListener('click', () => PanelPlace.resetAll());
+    rb.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
+    val.appendChild(rb);
+    const note = document.createElement('span');
+    note.className = 'set-note';
+    note.textContent = '部品の左上のつまみ (6 つの点) をドラッグすると、6 か所のうち近い所に置きます。つまみで矢印キーを押しても動かせます。' +
+      '属性・レイヤは内側の角をドラッグすると大きさを変えられます。「閲覧領域の配置」で内容の外に出した部品は動かしません';
+    val.appendChild(note);
+    row.append(label, val);
+    pop.appendChild(row);
+    PanelPlace.onChange.push((name, place) => { for (const s of sels) if (s.dataset.ppSel === name && s.value !== place) s.value = place; });
   },
 
   // ---------------------------------------------------------------------------------------------
@@ -326,8 +521,14 @@ export const PanelPlace = {
     PanelPlace.register({
       name: 'dock', label: '操作盤', def: 'br', prio: 0, edge: 12,
       el: () => document.getElementById('view-dock'),
-      head: el => el
+      // 【変更 0.928】つまみと「畳む」のボタンを、操作盤の左端の入れ物 (#dock-handle) にまとめる
+      head: el => {
+        let h = el.querySelector<HTMLElement>(':scope > #dock-handle');
+        if (!h) { h = document.createElement('div'); h.id = 'dock-handle'; el.prepend(h); }
+        return h;
+      }
     });
+    PanelPlace.initFold();
     for (const id of ['page-bar', 'text-tools', 'floating-ref-container']) {
       const el = document.getElementById(id);
       if (el && window.ResizeObserver) {
@@ -336,12 +537,12 @@ export const PanelPlace = {
       }
     }
     PanelPlace.register({
-      name: 'attr', label: '属性', def: 'tl', prio: 50, edge: 15,
+      name: 'attr', label: '属性', def: 'tl', prio: 50, edge: 15, size: { w: 240, h: 140 },
       el: () => document.getElementById('attr-host'),
       head: el => el.querySelector<HTMLElement>('.attr-heading')
     });
     PanelPlace.register({
-      name: 'layers', label: 'レイヤ', def: 'tr', prio: 40, edge: 15,
+      name: 'layers', label: 'レイヤ', def: 'tr', prio: 40, edge: 15, size: { w: 200, h: 140 },
       el: () => document.getElementById('overlay-layers'),
       head: el => el.querySelector<HTMLElement>('.lp-head')
     });

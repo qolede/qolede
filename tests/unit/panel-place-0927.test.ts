@@ -80,9 +80,9 @@ describe('CSS', () => {
       expect(css).not.toMatch(/:has\(#view-dock:not\(\[hidden\]\)\) \.pv-(info|hint)/);
     }
   });
-  test('操作盤の並びは つまみ | 可変の操作 | 送り。2 段のときは 2 段目に つまみ と 送り', () => {
+  test('操作盤の並びは つまみ | 可変の操作 | 送り。2 段のときは 2 段目に つまみ と 送り (0.928 からつまみは #dock-handle の中)', () => {
     expect(polish).toContain('grid-template-columns: auto minmax(0, 1fr) auto;');
-    expect(polish).toContain('#view-dock.dock-stacked > .pp-grip { grid-column: 1; grid-row: 2; }');
+    expect(polish).toContain('#view-dock.dock-stacked > #dock-handle { grid-column: 1; grid-row: 2; }');
   });
   test('操作盤を上に置いたときは、動画・音声と文字の上を空ける', () => {
     expect(viewers).toContain('#content-pane.pp-dock-top #view-video, #content-pane.pp-dock-top #view-audio');
