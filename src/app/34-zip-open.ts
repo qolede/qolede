@@ -15,11 +15,13 @@ import { showToast } from './00-prelude';
 import { resetAppState } from './25-dataset-reset';
 import { folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { ZipDelivery as ZipRead } from '../common/zip-delivery';
+import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 
 export const ZipDelivery = {
   isZipName: ZipRead.isZipName,
   // 起動画面から開く (フォルダを選んだときと同じ流れ: ボタンを止める → 読む → startBuild)
-  async open(zip: File) {
+  // 【変更 0.929】handle は ZIP の扱い口 (選ぶ画面・ドラッグ＆ドロップ・履歴から)。組み上がったら「最近開いた成果品」に残す。無ければ null
+  async open(zip: File, handle: any = null) {
     lockFolderBtn();
     folderBtn.style.display = 'none';
     resetAppState();
@@ -39,6 +41,7 @@ export const ZipDelivery = {
       }
       loadingStatus.innerText = r.files.length.toLocaleString() + ' 件を展開しました。\nディレクトリ構造を構築中...';
       setTimeout(() => {
+        RecentOpen.expect(handle);   // 【追加 0.929】
         startBuild(r.files);
         if (r.notes.length) showToast('ZIP: ' + r.notes.join('。'), 'warning');
       }, 50);
@@ -56,15 +59,17 @@ export const ZipDelivery = {
     if (typeof w.showOpenFilePicker === 'function') {
       lockFolderBtn();
       let file: File;
+      let handle: any = null;
       try {
         const [h] = await w.showOpenFilePicker({ multiple: false, types: [{ description: 'ZIP の電子納品物', accept: { 'application/zip': ['.zip'] } }] });
         file = await h.getFile();
+        handle = h;   // 【追加 0.929】
       } catch (err: any) {
         if (!err || err.name !== 'AbortError') { console.error(err); loadingStatus.innerText = 'ZIP を開けませんでした。'; }
         unlockFolderBtn();
         return;
       }
-      await ZipDelivery.open(file);
+      await ZipDelivery.open(file, handle);
       return;
     }
     // 古い作りのブラウザーの <input>: 取り消しが分からないので鍵は取らず、選ばれたときにほかの読み込みが始まっていれば捨てる

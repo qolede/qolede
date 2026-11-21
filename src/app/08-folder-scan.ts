@@ -1,5 +1,6 @@
 import { RECORD_BIG, RECORD_WORK, XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { escapeHtml, pageEl, showToast } from './00-prelude';
+import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import { showPreview } from './07-show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
@@ -133,16 +134,22 @@ export function unlockFolderBtn() {
 //
 // 成功・失敗・0 件の 3 つの行き先をこの関数だけが決める形にして、
 // 失敗と 0 件は必ず選び直せる状態へ戻す。
+// 【追加 0.929】組み立ての終わりを「最近開いた成果品」に知らせる (組み上がったときだけ残す)
+function afterBuild(ok: boolean) {
+  try { void RecentOpen.built(ok); } catch (e) { console.warn(e); }
+}
 export async function startBuild(filesArray: ScanFile[]) {
   try {
       const ok = await buildDirectoryAndMetadata(filesArray);
       // 表示できるファイルが無かった場合は false が返る。
       // 画面は組み上がっていないので、選び直せる状態に戻す。
       if (ok === false) unlockFolderBtn();
+      afterBuild(ok !== false);
     } catch (err) {
       console.error(err);
       loadingStatus.innerText = `解析エラーが発生しました。コンソールを確認してください。`;
       unlockFolderBtn();
+      afterBuild(false);
     }
   }
   // webkitGetAsEntry でたどる (getAsFileSystemHandle が使えないブラウザ向け)

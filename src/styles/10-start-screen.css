@@ -505,6 +505,29 @@
       #start-screen .qd-linkbtn:hover, #start-screen .qd-linkbtn:focus-visible { opacity: 0.8; }
       #start-screen:has(#folder-btn:disabled) .qd-zip-hint { visibility: hidden; }
 
+      /* 【追加 0.929】最近開いた成果品 (49-recent-open)。読み込みのあいだは隠す */
+      #start-screen .qd-recent { width: min(560px, 100%); margin: 22px auto 4px; text-align: left; font-size: 14px; }
+      #start-screen:has(#folder-btn:disabled) .qd-recent { display: none; }
+      #start-screen .qd-recent-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 6px; }
+      #start-screen .qd-recent-head h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .12em; opacity: .75; }
+      #start-screen .qd-recent-clear { font-size: 12px; opacity: .75; }
+      #start-screen .qd-recent ul { list-style: none; margin: 0; padding: 0; border: 1px solid rgba(127, 127, 140, .35); border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, .6); }
+      #start-screen .qd-recent li { display: flex; align-items: center; border-top: 1px solid rgba(127, 127, 140, .2); }
+      #start-screen .qd-recent li:first-child { border-top: 0; }
+      #start-screen .qd-recent-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 4px 9px 12px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+      #start-screen .qd-recent-open:hover, #start-screen .qd-recent-open:focus-visible { background: rgba(110, 110, 255, .1); }
+      #start-screen .qd-recent-ic { width: 22px; text-align: center; font-size: 17px; }
+      #start-screen .qd-recent-nm { flex: 1; min-width: 0; }
+      #start-screen .qd-recent-nm b, #start-screen .qd-recent-nm small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #start-screen .qd-recent-nm b { font-weight: 600; }
+      #start-screen .qd-recent-nm small { font-size: 12px; opacity: .7; }
+      #start-screen .qd-recent-dt { font-size: 12px; opacity: .7; white-space: nowrap; }
+      #start-screen .qd-recent-x { width: 36px; align-self: stretch; background: none; border: 0; font-size: 16px; color: inherit; opacity: .55; cursor: pointer; }
+      #start-screen .qd-recent-x:hover, #start-screen .qd-recent-x:focus-visible { opacity: 1; }
+      #start-screen .qd-recent-gone .qd-recent-nm b { text-decoration: line-through; opacity: .6; }
+      #start-screen .qd-recent-gone .qd-recent-nm small { color: #b3261e; opacity: 1; }
+      #start-screen .qd-recent-note { margin: 6px 4px 0; font-size: 12px; opacity: .7; }
+
       #start-screen #loading-status {
         margin-top: 16px;
         font-size: 16px;

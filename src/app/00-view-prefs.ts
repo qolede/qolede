@@ -253,6 +253,8 @@ function tipPref(KEY: string, boxId: string, def: boolean): TipPref {
 }
 export const TreeTip = tipPref('edeliv-viewer-tree-tip', 'set-tree-tip', false);   // 【変更 0.916】既定は出さない
 export const GalleryTip = tipPref('edeliv-viewer-gallery-tip', 'set-gallery-tip', false);   // 【追加 0.915】【変更 0.917】既定は出さない
+// 【追加 0.929】起動画面の「最近開いた成果品」を残すか (作者の決定で既定はオン)。オフにしたときは onOff で今までの分も消す (49-recent-open)
+export const RecentPref = tipPref('edeliv-viewer-recent', 'set-recent', true);
 // =================================================================================================
 // 【追加 0.758】JWW の線の色。既定 (print) は印刷向けの色 (線色 1〜7 は黒、8 は灰、9 は薄灰) で、白い地で読みやすい。
 // screen にすると、図面の見出しにある jw_cad の画面表示色 (線色 1 水色・3 緑・5 紫…、ソリッドの任意色) で描く。

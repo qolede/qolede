@@ -1,0 +1,121 @@
+// =================================================================================================
+// 【追加 0.929】開いた成果品 (フォルダ・ZIP) の履歴の保存先 (作者の依頼)。
+//
+// 中身の写しは持たず、利用者が選んだフォルダ・ファイルの「扱い口」(FileSystemHandle) を IndexedDB に残す。
+// 次に開くときは、その扱い口に閲覧の許可を求め (ブラウザーが 1 回確かめる)、許されれば読む。
+//   ・扱い口を残せるのは Edge・Chrome など (File System Access API)。Firefox・Safari には requestPermission が無いので使わない。
+//   ・HTML をファイルとして開いたとき (file://) も残せる。名前の違う HTML (版を上げたもの) からも同じ履歴が見える
+//     (2026-11-22 に Chromium 153 と作者の Edge で確かめた)。
+//   ・localStorage ではなく IndexedDB に置くのは、扱い口が文字にできないため (構造化複製でしか残せない)。
+// ここは保存と並べ替えだけ。画面は src/app/49-recent-open.ts。
+// =================================================================================================
+
+export type RecentKind = 'directory' | 'file';
+export interface RecentEntry {
+  id: string;              // 足した時刻と乱数から作る (並べ替えには使わない)
+  kind: RecentKind;        // フォルダ (directory) か ZIP (file)
+  name: string;            // フォルダ名・ZIP の名前
+  title: string;           // 工事名称・業務名称 (読めなければ空)
+  time: number;            // 最後に開いた時刻 (ms)
+  handle: any;             // FileSystemDirectoryHandle / FileSystemFileHandle
+  gone?: boolean;          // 開こうとして見つからなかった (移動・削除・媒体を外した)
+}
+
+export const RECENT_MAX = 5;
+const DB_NAME = 'edeliv-recent';
+const STORE = 'entries';
+
+/** このブラウザーで履歴を持てるか (扱い口を残して、あとで許可を求められるか) */
+export function recentSupported(w: any = globalThis): boolean {
+  try {
+    return typeof w.showDirectoryPicker === 'function' && !!w.indexedDB &&
+      typeof w.FileSystemHandle === 'function' && typeof w.FileSystemHandle.prototype.requestPermission === 'function';
+  } catch { return false; }
+}
+
+/** 新しく開いたものを先頭に置いた並びを返す。同じもの (same が真) は前のものを除く。RECENT_MAX 件まで */
+export async function mergeRecent(list: RecentEntry[], e: RecentEntry, same: (a: RecentEntry, b: RecentEntry) => Promise<boolean>): Promise<RecentEntry[]> {
+  const rest: RecentEntry[] = [];
+  for (const x of list) {
+    let dup = false;
+    if (x.kind === e.kind) { try { dup = await same(x, e); } catch { dup = false; } }
+    if (!dup) rest.push(x);
+  }
+  return [e, ...rest].slice(0, RECENT_MAX);
+}
+
+/** 同じフォルダ・ファイルか。isSameEntry が使えればそれで、無ければ種類と名前で */
+export async function sameEntry(a: RecentEntry, b: RecentEntry): Promise<boolean> {
+  if (a.handle && b.handle && typeof a.handle.isSameEntry === 'function') return !!(await a.handle.isSameEntry(b.handle));
+  return a.kind === b.kind && a.name === b.name;
+}
+
+/** 開いた日時の短い書き方: 今日 15:30 / 昨日 15:30 / 11/20 09:12 / 2025/11/20 */
+export function recentWhen(time: number, now: number = Date.now()): string {
+  const d = new Date(time), n = new Date(now);
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 86400000);
+  if (diff === 0) return '今日 ' + hm;
+  if (diff === 1) return '昨日 ' + hm;
+  if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
+  return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+let dbP: Promise<IDBDatabase> | null = null;
+function db(): Promise<IDBDatabase> {
+  if (!dbP) {
+    dbP = new Promise((res, rej) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'id' }); };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('blocked'));
+    });
+    dbP.catch(() => { dbP = null; });
+  }
+  return dbP;
+}
+function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+  return db().then(d => new Promise<T | undefined>((res, rej) => {
+    const t = d.transaction(STORE, mode);
+    const r = f(t.objectStore(STORE));
+    t.oncomplete = () => res(r ? r.result : undefined);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error);
+  }));
+}
+
+export const RecentStore = {
+  /** 新しい順に返す。読めなければ空 */
+  async list(): Promise<RecentEntry[]> {
+    try {
+      const all = (await tx<RecentEntry[]>('readonly', s => s.getAll())) || [];
+      return all.filter(e => e && e.handle).sort((a, b) => b.time - a.time).slice(0, RECENT_MAX);
+    } catch { return []; }
+  },
+  /** 開けたものを先頭に足す (同じものは置き換え、RECENT_MAX 件を超えた古いものは消す) */
+  async add(handle: any, title: string, now = Date.now()): Promise<void> {
+    if (!handle || (handle.kind !== 'directory' && handle.kind !== 'file')) return;
+    const e: RecentEntry = { id: now.toString(36) + Math.random().toString(36).slice(2, 8), kind: handle.kind, name: String(handle.name || ''), title: title || '', time: now, handle };
+    const before = await RecentStore.list();
+    const next = await mergeRecent(before, e, sameEntry);
+    const keep = new Set(next.map(x => x.id));
+    await tx('readwrite', s => {
+      for (const x of before) if (!keep.has(x.id)) s.delete(x.id);
+      s.put(e);
+    });
+  },
+  async markGone(id: string): Promise<void> {
+    const all = await RecentStore.list();
+    const e = all.find(x => x.id === id);
+    if (!e) return;
+    e.gone = true;
+    await tx('readwrite', s => { s.put(e); });
+  },
+  async remove(id: string): Promise<void> { await tx('readwrite', s => { s.delete(id); }); },
+  /** 全部消す (「履歴を消す」・⚙ でオフにしたとき・「すべて初期値に戻す」) */
+  async clear(): Promise<void> {
+    try { await tx('readwrite', s => { s.clear(); }); } catch { /* 開けない保存先には消すものも無い */ }
+  }
+};
