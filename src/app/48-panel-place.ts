@@ -1,5 +1,6 @@
 // =================================================================================================
-// 【追加 0.926】内容に重ねる部品 (属性・レイヤ・3D 点群の操作。0.927 から操作盤も) を、利用者がドラッグで動かせるようにする (作者の依頼)。
+// 【追加 0.926】内容に重ねる部品 (操作盤・属性・レイヤ・3D 点群の操作) を、利用者がドラッグで動かせるようにする (作者の依頼)。
+//   操作盤は 0.927 から。ページ送り・文字の帯・参考図のボタン・3D の情報は、つまみを持たず、操作盤などに付いて動く (followers)。
 //
 // ● 置き方: ドラッグ中は指・マウスについて動き、放すと内容の 6 か所 (左上・上の中央・右上・左下・下の中央・右下) のうち近い所に
 //   吸い付く。置き場は「右下」のような名前で覚えるので、窓の大きさを変えても同じ隅に残り、画面の外へ出て戻せなくなることがない。
@@ -18,8 +19,9 @@ export const PLACES: Place[] = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];
 export const PLACE_LABEL: Record<Place, string> = { tl: '左上', tc: '上の中央', tr: '右上', bl: '左下', bc: '下の中央', br: '右下' };
 export const isPlace = (v: unknown): v is Place => typeof v === 'string' && (PLACES as string[]).includes(v);
 
-// 部品の真ん中 (x, y。入れ物の左上から) と入れ物の大きさから、吸い付く置き場を決める。
-// 横は 3 等分 (左・中央・右)、縦は 2 等分 (上・下)
+// 指・マウスの位置 (x, y。入れ物の左上から) と入れ物の大きさから、吸い付く置き場を決める。
+// 横は 3 等分 (左・中央・右)、縦は 2 等分 (上・下)。【変更 0.927】部品の真ん中ではなく、放した所で決める
+// (操作盤のように横に長い部品は、つまみを動かした先と真ん中が大きくずれるため)
 export function nearestPlace(x: number, y: number, w: number, h: number): Place {
   const col = x < w / 3 ? 'l' : x > (w * 2) / 3 ? 'r' : 'c';
   const row = y < h / 2 ? 't' : 'b';
@@ -37,15 +39,21 @@ export function stepPlace(p: Place, key: string): Place {
   return (row + cols[ci]) as Place;
 }
 
-// 同じ置き場の部品を積んだときの、それぞれの端からの距離 (px)。items は優先の順。見えていない部品は場所を取らない
-export function stackOffsets(items: { edge: number; h: number; shown: boolean }[], gap = 8): number[] {
+// 上 (または下) の段の部品を積んだときの、それぞれの端からの距離 (px)。items は優先の順。
+// 【変更 0.927】置き場の名前ではなく横の範囲 (x0〜x1) が重なる相手の内側に積む (横に長い操作盤は、隣の置き場にもかかるため)。
+// 見えていない部品は場所を取らない
+export function stackOffsets(items: { edge: number; h: number; shown: boolean; x0?: number; x1?: number }[], gap = 8): number[] {
   const out: number[] = [];
-  let next = -1;
-  for (const it of items) {
-    const off = next < 0 ? it.edge : Math.max(it.edge, next);
+  items.forEach((it, i) => {
+    let off = it.edge;
+    for (let j = 0; j < i; j++) {
+      const o = items[j];
+      if (!o.shown || !(o.h > 0)) continue;
+      const overlap = it.x0 === undefined || o.x0 === undefined || (it.x0 < (o.x1 as number) && o.x0 < (it.x1 as number));
+      if (overlap) off = Math.max(off, out[j] + o.h + gap);
+    }
     out.push(off);
-    if (it.shown && it.h > 0) next = off + it.h + gap;
-  }
+  });
   return out;
 }
 
@@ -69,13 +77,33 @@ export const PanelPlace = {
   dragging: null as null | { name: string },
   _frame: 0,
   _ro: null as ResizeObserver | null,
-  // 同じ置き場に積む相手として、つまみを持たない部品も並べる (操作盤など)。横いっぱいの部品は、下の 3 か所に 1 つずつ渡す
-  followers: (): { el: HTMLElement; place: Place; edge: number; prio: number }[] => {
-    const dock = document.getElementById('view-dock'), pane = document.getElementById('content-pane');
-    if (!dock || !pane || dock.parentElement !== pane || dock.hidden) return [];
-    const places: Place[] = pane.classList.contains('controls-narrow') ? ['bl', 'bc', 'br'] : ['br'];
-    return places.map(place => ({ el: dock, place, edge: 12, prio: 0 }));
+  // 【変更 0.927】つまみを持たず、ほかの部品に付いて動く部品 (置き場はここで決めて data-place に付ける)。
+  //   ページ送り・文字の帯: 操作盤と同じ置き場の、操作盤の内側の隣 (操作盤が無ければ、ページ送りは下の中央、文字の帯は右下)
+  //   参考図のボタン: 操作盤が下にあれば同じ置き場、上にあれば右下
+  //   3D 点群の情報 (左下)・操作の説明 (右下): 動かさない。操作盤などと同じ置き場なら、その内側に積む
+  followers(): { el: HTMLElement; place: Place; edge: number; prio: number }[] {
+    const pane = document.getElementById('content-pane');
+    if (!pane) return [];
+    const out: { el: HTMLElement; place: Place; edge: number; prio: number }[] = [];
+    const dock = document.getElementById('view-dock');
+    const dockIn = !!dock && dock.parentElement === pane && !dock.hidden;
+    const D = PanelPlace.get('dock');
+    const put = (el: HTMLElement | null, place: Place, edge: number, prio: number, name: string) => {
+      if (!el || el.parentElement !== pane && !(name.startsWith('pv') && pane.contains(el))) return;
+      el.dataset.pp = name;
+      if (el.dataset.place !== place) el.dataset.place = place;
+      out.push({ el, place, edge, prio });
+    };
+    if (dockIn) out.push({ el: dock as HTMLElement, place: D, edge: 12, prio: 0 });
+    put(document.getElementById('page-bar'), dockIn ? D : 'bc', dockIn ? 12 : 14, 10, 'page-bar');
+    put(document.getElementById('text-tools'), dockIn ? D : 'br', 12, 10, 'text-tools');
+    put(document.getElementById('floating-ref-container'), dockIn && D[0] === 'b' ? D : 'br', 18, 20, 'ref');
+    pane.querySelectorAll<HTMLElement>('.pv-info').forEach(el => put(el, 'bl', 8, 25, 'pv-info'));
+    pane.querySelectorAll<HTMLElement>('.pv-hint').forEach(el => put(el, 'br', 8, 25, 'pv-hint'));
+    pane.classList.toggle('pp-dock-top', dockIn && D[0] === 't');
+    return out;
   },
+  afterLayout: [] as (() => void)[],
 
   get(name: string): Place {
     const p = PanelPlace.places.get(name);
@@ -211,8 +239,7 @@ export const PanelPlace = {
         if (!moved && Math.hypot(dx, dy) < 4) return;
         moved = true;
         el.style.translate = 'calc(' + bx + ' + ' + dx + 'px) calc(' + by + ' + ' + dy + 'px)';
-        const cx = r0.left + r0.width / 2 + dx - hr.left, cy = r0.top + r0.height / 2 + dy - hr.top;
-        const q = nearestPlace(cx, cy, hr.width, hr.height);
+        const q = nearestPlace(ev.clientX - hr.left, ev.clientY - hr.top, hr.width, hr.height);
         if (q !== place) { place = q; mark(); }
       };
       const end = (ev: PointerEvent, cancel: boolean) => {
@@ -272,25 +299,42 @@ export const PanelPlace = {
     type M = { el: HTMLElement; place: Place; edge: number; prio: number };
     const ms: M[] = [];
     for (const [name, d] of PanelPlace.defs) {
+      if (name === 'dock') continue;   // 操作盤は followers が並べる (狭い画面では段の 3 か所に場所を取るため)
       const list = name === 'pv' ? Array.from(pane.querySelectorAll<HTMLElement>('[data-pp="pv"]')) : [d.el()].filter(Boolean) as HTMLElement[];
       for (const el of list) if (pane.contains(el)) ms.push({ el, place: PanelPlace.get(name), edge: d.edge, prio: d.prio });
     }
-    for (const f of PanelPlace.followers()) if (pane.contains(f.el)) ms.push(f);   // 置き場 (data-place) は渡す側が付ける
-    for (const p of PLACES) {
-      const group = ms.filter(m => m.place === p).sort((a, b) => a.prio - b.prio);
+    for (const f of PanelPlace.followers()) if (pane.contains(f.el)) ms.push(f);   // 置き場 (data-place) は followers が付ける
+    // 上の段・下の段ごとに、横の範囲が重なる部品を優先の順に積む (横の位置は積み方で変わらないので、今の位置で測る)
+    for (const row of ['t', 'b']) {
+      const group = ms.filter(m => m.place[0] === row).sort((a, b) => a.prio - b.prio);
       const offs = stackOffsets(group.map(m => {
         const shown = !!m.el.getClientRects().length && getComputedStyle(m.el).visibility !== 'hidden';
-        return { edge: m.edge, h: shown ? m.el.getBoundingClientRect().height : 0, shown };
+        const r = m.el.getBoundingClientRect();
+        return { edge: m.edge, h: shown ? r.height : 0, shown, x0: r.left, x1: r.right };
       }));
       group.forEach((m, i) => {
         const v = offs[i] + 'px';
         if (m.el.style.getPropertyValue('--pp-off') !== v) m.el.style.setProperty('--pp-off', v);
       });
     }
+    for (const fn of PanelPlace.afterLayout) fn();
   },
 
   // ---------------------------------------------------------------------------------------------
   init() {
+    // 【追加 0.927】操作盤。つまみは操作盤の左端 (送りの反対側)
+    PanelPlace.register({
+      name: 'dock', label: '操作盤', def: 'br', prio: 0, edge: 12,
+      el: () => document.getElementById('view-dock'),
+      head: el => el
+    });
+    for (const id of ['page-bar', 'text-tools', 'floating-ref-container']) {
+      const el = document.getElementById(id);
+      if (el && window.ResizeObserver) {
+        if (!PanelPlace._ro) PanelPlace._ro = new ResizeObserver(() => PanelPlace.layout());
+        PanelPlace._ro.observe(el);
+      }
+    }
     PanelPlace.register({
       name: 'attr', label: '属性', def: 'tl', prio: 50, edge: 15,
       el: () => document.getElementById('attr-host'),

@@ -85,11 +85,7 @@
       #view-dock .tb-group { border-right: 1px solid #c9d2d8; padding: 0 calc(4px * var(--tb-scale)); }
       #view-dock .tb-group:last-of-type, #view-dock .tb-group.dock-last { border-right: none; }
       #view-dock #tb-thumbsize { min-width: 2.6em; text-align: center; }
-      /* 操作盤とページ送りが重ならないよう、操作盤があるときはページ送りをその上の段に置く */
-      #content-pane:has(#view-dock:not([hidden])) #text-tools,
-      #content-pane:has(#view-dock:not([hidden])) #page-bar.show {
-        bottom: calc(24px + 40px * var(--tb-scale));
-      }
+      /* 【変更 0.927】操作盤とページ送り・文字の帯が重ならないよう積む決まりは、部品の置き場 (PanelPlace) に移した (70-polish.css の末尾) */
       /* 設定 (⚙) */
       #settings-pop {
         position: fixed;
@@ -398,7 +394,7 @@
       #content-pane.controls-narrow #view-dock > .tb-group { flex: 0 0 auto; }
       #content-pane.controls-narrow #page-bar.show { left: 12px; right: 12px; transform: none;
         max-width: none; box-sizing: border-box; flex-wrap: nowrap; justify-content: flex-start;
-        overflow-x: auto; bottom: calc(12px + var(--dock-h, 46px) + 8px); }
+        overflow-x: auto; }   /* 【変更 0.927】上下の位置は部品の置き場 (PanelPlace) が決める */
       #content-pane.controls-narrow #page-bar > * { flex-shrink: 0; }
       @media print {
         #search-state { display: none !important; }

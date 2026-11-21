@@ -102,15 +102,9 @@
       #zoom-menu button:hover, #more-pop button:hover, #zoom-menu button:focus-visible, #more-pop button:focus-visible { background: var(--c-btn-hover); }
       #zoom-menu .zm-sep, #more-pop .zm-sep { border-top-color: var(--c-line); }
       #more-pop button[aria-pressed="true"]::after { content: " ✓"; color: var(--c-link); }
-      /* ページ送り: 中央ではなく操作盤の真上に、右端をそろえて置く (操作盤の 2 段目に見える) */
+      /* ページ送り: 中央ではなく操作盤の内側の隣に、端をそろえて置く (操作盤の 2 段目に見える)。
+         【変更 0.927】置き場は操作盤と同じ。積み方は部品の置き場 (PanelPlace) が決める (このファイルの末尾) */
       #page-bar { border-radius: 10px; padding: calc(4px * var(--tb-scale)) 8px; font-size: 13px; }
-      #content-pane:has(#view-dock:not([hidden])) #page-bar.show,
-      #content-pane:has(#view-dock:not([hidden])) #text-tools {
-        left: auto;
-        right: 12px;
-        transform: none;
-        bottom: calc(12px + var(--dock-h, 46px) + 8px);
-      }
       #page-bar button {
         background: var(--c-btn);
         border: 1px solid var(--c-line);
@@ -455,12 +449,8 @@
         border-color: var(--qd-text-edge); background: rgba(var(--qd-veil-rgb), 0.96); color: var(--qd-text);
       }
           /* 【追加 0.461】参考図のボタン (写真に戻る・参考図) は操作盤の上に積む。0.460 までは右下 18px に置き、操作盤 (z-index 56) の
-         上に重なって、ファイル送りの ▶ と位置の表示を覆っていた (操作性の改善案_0418 の 1-G)。ページ送り・文字の帯があればその上 */
-      #content-pane:has(#view-dock:not([hidden])) #floating-ref-container { bottom: calc(12px + var(--dock-h, 46px) + 8px); }
-      #content-pane:has(#view-dock:not([hidden])):has(#page-bar.show) #floating-ref-container,
-      #content-pane:has(#view-dock:not([hidden])):has(#text-tools:not([hidden])) #floating-ref-container {
-        bottom: calc(12px + var(--dock-h, 46px) + 8px + 40px * var(--tb-scale) + 8px);
-      }
+         上に重なって、ファイル送りの ▶ と位置の表示を覆っていた (操作性の改善案_0418 の 1-G)。ページ送り・文字の帯があればその上。
+         【変更 0.927】積み方は部品の置き場 (PanelPlace) が決める。操作盤を上に置いたときは、右下に残す */
       /* 【追加 0.461】次の写真を展開している間は、残した前の写真を少し薄くする (0.15 秒たっても出ないとき) */
       img#view-image.qd-pending { opacity: 0.55; transition: opacity 0.15s; }
       /* 【追加 0.462】ヘルプの頭の「よく使う 6 つ」(操作性の改善案_0418 の 5-D) */
@@ -582,3 +572,28 @@
       #content-pane > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - 15px - var(--strip-off, 0px)); }
       #content-pane > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - 15px - var(--strip-off, 0px))); }
       @media print { .pp-grip, .pp-veil { display: none !important; } }
+
+      /* =====================================================================
+         【追加 0.927】操作盤も 6 か所に置ける。ページ送り・文字の帯・参考図のボタン・3D の情報は、それに付いて動く
+         (置き場は PanelPlace.followers が決める)。操作盤の並び: つまみ | 可変の操作 | ファイル送り。
+         2 段のとき (dock-stacked) は、1 段目に可変の操作、2 段目に つまみ と ファイル送り
+         ===================================================================== */
+      #view-dock, #content-pane.controls-narrow #view-dock, #viewer-shelf #view-dock { grid-template-columns: auto minmax(0, 1fr) auto; }
+      #view-dock > .pp-grip { grid-column: 1; grid-row: 1; align-self: center; }
+      #view-dock > #dock-tools { grid-column: 2; grid-row: 1; }
+      #view-dock > #dock-file { grid-column: 3; grid-row: 1; }
+      #view-dock.dock-stacked, #content-pane.controls-narrow #view-dock.dock-stacked,
+      #viewer-shelf #view-dock.dock-stacked { grid-template-columns: auto minmax(0, 1fr); }
+      #view-dock.dock-stacked > #dock-tools { grid-column: 1 / -1; grid-row: 1; }
+      #view-dock.dock-stacked > .pp-grip { grid-column: 1; grid-row: 2; }
+      #view-dock.dock-stacked > #dock-file { grid-column: 2; grid-row: 2; }
+      #view-dock { --pp-side: 12px; }
+      #page-bar, #text-tools { --pp-side: 12px; }
+      #floating-ref-container { --pp-side: 18px; }
+      .pv-info, .pv-hint { --pp-side: 8px; }
+      /* 中央寄せは translate で行う (ページ送りの元の transform を外す)。狭い画面の操作盤・ページ送りは横いっぱい (左右 12px) のまま */
+      #content-pane > #page-bar[data-place] { transform: none; }
+      #content-pane.controls-narrow > #view-dock[data-place], #content-pane.controls-narrow > #page-bar.show[data-place] { translate: none; }
+      /* 操作盤を左に置いたときは、ページ送り・文字の帯・参考図のボタンも左端にそろえる */
+      #content-pane > #text-tools[data-place$="l"], #content-pane > #floating-ref-container[data-place$="l"] { justify-content: flex-start; align-items: flex-start; }
+      #content-pane > #text-tools[data-place$="c"], #content-pane > #floating-ref-container[data-place$="c"] { justify-content: center; align-items: center; }

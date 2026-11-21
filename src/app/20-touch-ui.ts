@@ -78,6 +78,7 @@ const TouchUI_ = {
     TouchUI.initStableDock();
     TouchUI.initCaps();   // 【追加 0.845】(ボタンが全部そろった後)
     PanelPlace.init();    // 【追加 0.926】属性・レイヤなどのつまみ (属性の入れ物を作る initPhase3 の後)
+    PanelPlace.afterLayout.push(() => TouchUI.updateCover());   // 【追加 0.927】操作盤の置き場が変わったら、文字の上下の余白も測り直す
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.845】記号・アイコンだけのボタンに、小さな名前を添える (改良案 U5 の残り)。
@@ -1104,18 +1105,23 @@ const TouchUI_ = {
   },
   // 【追加 0.902】内容 (#content-pane) の下端から、重なっている操作盤・ページ送り・文字の帯のいちばん上までの高さを --cover-h に入れる。
   // 文字・表・木の下の余白に使う (30-viewers.css)。操作盤を内容の外に置いているときは 0 (0.877 のレビューの U4)
+  // 【変更 0.927】操作盤を上に置いたときは、上端から重なっている分を --cover-top に入れる (文字・Markdown の上の余白に使う)
   updateCover() {
     const pane = document.getElementById('content-pane');
     if (!pane) return;
-    const bottom = pane.getBoundingClientRect().bottom;
-    let h = 0;
+    const pr = pane.getBoundingClientRect();
+    let h = 0, t = 0;
     for (const id of ['view-dock', 'page-bar', 'text-tools']) {
       const el = document.getElementById(id);
       if (!el || !pane.contains(el) || !el.getClientRects().length) continue;
       const r = el.getBoundingClientRect();
-      if (r.height > 0) h = Math.max(h, bottom - r.top);
+      if (!(r.height > 0)) continue;
+      if (el.dataset.place && el.dataset.place[0] === 't') t = Math.max(t, r.bottom - pr.top);
+      else h = Math.max(h, pr.bottom - r.top);
     }
-    document.documentElement.style.setProperty('--cover-h', Math.max(0, Math.round(h)) + 'px');
+    const root = document.documentElement.style;
+    root.setProperty('--cover-h', Math.max(0, Math.round(h)) + 'px');
+    root.setProperty('--cover-top', Math.max(0, Math.round(t)) + 'px');
   },
   // 今の表示の倍率。{ scale: 1 = 100%, mode: 'both'|'width'|'height'|null }。出せないときは null。
   zoomState(): { scale: number; mode: string | null; rel?: boolean; textPx?: number } | null {   // 【0.337】型
