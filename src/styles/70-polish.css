@@ -534,7 +534,7 @@
          【追加 0.926】部品の置き場 (PanelPlace。48-panel-place.ts)
          属性・レイヤ・3D 点群の操作を、つまみ (6 つの点) のドラッグか矢印キーで 6 か所 (data-place) のどこかに置く。
          端からの距離は --pp-off (同じ置き場に積んだ部品の分を足したもの。JS が測る)、横の余白は --pp-side。
-         ⚙ で内容の外に出した属性 (#workspace > #attr-host) には効かない (#content-pane の中だけ)
+         #content-pane の中だけに効く
          ===================================================================== */
       .pp-grip { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
         width: 24px; height: 28px; padding: 0; margin: 0; border: 1px solid transparent; border-radius: 4px;
@@ -543,7 +543,7 @@
       .pp-grip:focus-visible { opacity: 1; outline: 2px solid #68aaff; outline-offset: 1px; }
       .pp-grip:active, .pp-dragging .pp-grip { cursor: grabbing; }
       @media (pointer: coarse) { .pp-grip { width: 44px; height: 44px; } }
-      #workspace > #attr-host .pp-grip, #viewer-shelf .pp-grip { display: none; }
+      #viewer-shelf .pp-grip { display: none; }   /* 【変更 0.935】属性を右側に固定 (#workspace > #attr-host) をやめた */
       #attr-host .attr-heading { justify-content: flex-start; gap: 6px; }
       #attr-host .attr-heading strong { margin-right: auto; }
       .lp-head .pp-grip { margin: -4px 0 -4px -6px; }
@@ -628,7 +628,6 @@
       [data-place="tr"] > .pp-size { transform: scaleX(-1); }
       [data-place="bl"] > .pp-size, [data-place="bc"] > .pp-size { transform: scaleY(-1); }
       [data-place="br"] > .pp-size { transform: scale(-1, -1); }
-      #workspace > #attr-host .pp-size { display: none; }
       .pp-veil-size { cursor: default; }
       #content-pane > #attr-host[data-place] { width: min(var(--pp-w, 450px), calc(100% - 30px)); height: var(--pp-h, auto); }
       #content-pane > #overlay-layers[data-place] { width: min(var(--pp-w, 260px), calc(100% - 30px)); height: var(--pp-h, auto); }
@@ -654,7 +653,7 @@
       #overlay-layers .lp-swatch { border-color: var(--c-sub); }
       #overlay-layers .lp-solo { border-color: var(--c-line); color: var(--c-text); background: var(--c-btn); }
       #overlay-layers .lp-solo:hover { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
-      /* 属性 (0.934): 内容に重ねたときは操作盤と同じ地・角・影。⚙ で内容の外に出したときは、ツリーと同じ操作欄の地 (--c-chrome) のまま */
+      /* 属性 (0.934): 操作盤と同じ地・角・影 */
       #content-pane > #attr-host { background: var(--c-float); border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
       #attr-host #overlay-attr { background: transparent; color: var(--c-text); }
       #attr-host .attr-heading { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
