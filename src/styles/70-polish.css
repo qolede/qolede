@@ -676,3 +676,9 @@
       .pv-tools select, .pv-tools button:not([aria-pressed="true"]) { color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
       .pv-tools button:not([aria-pressed="true"]):hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       .pv-tools button[aria-pressed="true"] { border: 1px solid var(--c-accent-line); border-radius: 4px; }
+      /* 【追加 0.936】レイヤの見出しの「閉じる」。属性の「閉じる」(#attr-close) と同じ見た目 */
+      #overlay-layers .lp-head .lp-close { margin-left: 8px; font: inherit; font-weight: normal; padding: 6px 10px; cursor: pointer; flex: 0 0 auto;
+        color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
+      #overlay-layers .lp-head .lp-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      #overlay-layers .lp-head .lp-close:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
+      @media (pointer: coarse) { #overlay-layers .lp-head .lp-close { min-height: 36px; } }

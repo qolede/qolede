@@ -66,6 +66,8 @@ export const LayerPanel = {
     // 【追加 0.786】パネルのボタンの Enter・Space は、ボタンを押すことに使う (ファイルの送りなど全体のキー操作へ渡さない)
     LayerPanel.el.addEventListener('keydown', (e: KeyboardEvent) => {
       if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).tagName === 'BUTTON') e.stopPropagation();
+      // 【追加 0.936】属性と同じく、欄の中の Esc で閉じる (フォーカスは「レイヤ」のボタンへ戻る)
+      if (e.key === 'Escape' && LayerPanel.open) { e.preventDefault(); e.stopPropagation(); LayerPanel.hide(); }
     });
   },
   src() {
@@ -101,7 +103,7 @@ export const LayerPanel = {
     if (!src) { LayerPanel.el.innerHTML = ''; return; }
     const infos = src.infos();
     const shown = infos.filter(i => i.visible).length;
-    setHtml(LayerPanel.el, html`<div class="lp-head">レイヤ<span class="lp-count">${shown} / ${infos.length} 表示</span></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
+    setHtml(LayerPanel.el, html`<div class="lp-head">レイヤ<span class="lp-count">${shown} / ${infos.length} 表示</span><button type="button" class="lp-close" data-close="1" title="レイヤを閉じる (L・Esc)">閉じる</button></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
       // 【変更 0.786】「単独」を、名前の付いた本物のボタンにし、チェックボックスの label の外に置く (Tab で来て Enter・Space で押せる)。
       // 0.766 までは label の中の span で、キーボードでは選べなかった (0.701 のレビューの CAD レイヤ単独キー操作)
       infos.length ? infos.map(i => html`<div class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><label class="lp-label"><input type="checkbox"${i.visible ? ' checked' : ''}>${
@@ -115,6 +117,8 @@ export const LayerPanel = {
   _onClick(e: MouseEvent) {
     const src = LayerPanel.src();
     if (!src) return;
+    // 【追加 0.936】見出しの「閉じる」(作者の依頼。属性の「閉じる」と同じ)。操作盤の「レイヤ」のボタンも押していない状態に戻る
+    if ((e.target as HTMLElement).closest('[data-close]')) { e.preventDefault(); e.stopPropagation(); LayerPanel.hide(); return; }
     const solo = (e.target as HTMLElement).closest<HTMLElement>('.lp-solo');
     if (solo) {
       e.preventDefault();
