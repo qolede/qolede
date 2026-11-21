@@ -31,6 +31,12 @@
           <!-- <p class="qd-name">電子成果品(電子納品物)ビューワ</p> -->
           <!-- 【変更 0.229】説明文 (起動画面改善案_0228 の B1)。元は「電子納品された電子成果品(電子納品物)を円滑・迅速に閲覧」 -->
           <p class="qd-lead">電子納品された成果品を、迅速に簡易閲覧</p>
+          <!-- 【変更 0.930】3 つの特長を、説明文と「電子成果品フォルダを開く」の間に移した (作者の依頼。0.929 までは ZIP の案内・読み込みの表示の下) -->
+          <ul class="qd-points">
+            <li><a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%B9%E3%83%88%E3%83%BC%E3%83%AB" target="_blank">インストール</a>不要</li>
+            <li><a href="https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%95%E3%83%A9%E3%82%A4%E3%83%B3" target="_blank">オフライン</a>でも動作</li>
+            <li><a href="https://ja.wikipedia.org/wiki/HTML" target="_blank">HTML</a>ファイルひとつで動作</li>
+          </ul>
 
           <button class="qd-btn" id="folder-btn"><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
           <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank">ドラッグ＆ドロップ</a>してもO.K.</p>
@@ -45,11 +51,6 @@
           </section>
           <div id="loading-status" role="status" aria-live="polite"></div>
 
-          <ul class="qd-points">
-            <li><a href="https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%B9%E3%83%88%E3%83%BC%E3%83%AB" target="_blank">インストール</a>不要</li>
-            <li><a href="https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%95%E3%83%A9%E3%82%A4%E3%83%B3" target="_blank">オフライン</a>でも動作</li>
-            <li><a href="https://ja.wikipedia.org/wiki/HTML" target="_blank">HTML</a>ファイルひとつで動作</li>
-          </ul>
           <!-- 【追加 0.214】狭い画面では上の案内が消えるので、開くボタンの下に主な節への案内を置く -->
           <nav class="qd-jump" aria-label="ページ内の案内 (主な節)">
             <a href="#qd-howto">使い方</a>
