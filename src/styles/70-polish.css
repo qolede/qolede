@@ -539,3 +539,46 @@
         #floating-ref-container { flex-direction: row; flex-wrap: wrap-reverse; justify-content: flex-end; max-width: calc(100% - 36px); gap: 6px; }
         .floating-ref-btn { padding: 6px 10px; font-size: 13px; }
       }
+
+      /* =====================================================================
+         【追加 0.926】部品の置き場 (PanelPlace。48-panel-place.ts)
+         属性・レイヤ・3D 点群の操作を、つまみ (6 つの点) のドラッグか矢印キーで 6 か所 (data-place) のどこかに置く。
+         端からの距離は --pp-off (同じ置き場に積んだ部品の分を足したもの。JS が測る)、横の余白は --pp-side。
+         ⚙ で内容の外に出した属性 (#workspace > #attr-host) には効かない (#content-pane の中だけ)
+         ===================================================================== */
+      .pp-grip { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+        width: 24px; height: 28px; padding: 0; margin: 0; border: 1px solid transparent; border-radius: 4px;
+        background: transparent; color: inherit; opacity: .75; cursor: grab; touch-action: none; }
+      .pp-grip:hover { opacity: 1; background: rgba(128, 128, 128, .22); }
+      .pp-grip:focus-visible { opacity: 1; outline: 2px solid #68aaff; outline-offset: 1px; }
+      .pp-grip:active, .pp-dragging .pp-grip { cursor: grabbing; }
+      @media (pointer: coarse) { .pp-grip { width: 44px; height: 44px; } }
+      #workspace > #attr-host .pp-grip, #viewer-shelf .pp-grip { display: none; }
+      #attr-host .attr-heading { justify-content: flex-start; gap: 6px; }
+      #attr-host .attr-heading strong { margin-right: auto; }
+      .lp-head .pp-grip { margin: -4px 0 -4px -6px; }
+      .pv-tools .pp-grip { width: 20px; height: 24px; }
+      .pp-dragging { transition: none !important; opacity: .92; z-index: 70 !important; }
+      /* ドラッグ中の置き場の見本。内容 (標準PDF の iframe を含む) を覆って、その上でも動きを拾う */
+      .pp-veil { position: absolute; inset: 0; z-index: 65; cursor: grabbing; }
+      /* 見本の大きさは部品の大きさ。ただし 6 つが重ならないよう、幅は 3 分の 1、高さは 2 分の 1 まで */
+      .pp-slot { position: absolute; box-sizing: border-box; max-width: calc(33.3% - 16px); max-height: calc(50% - 18px - var(--strip-off, 0px) / 2);
+        border: 2px dashed rgba(104, 170, 255, .75); border-radius: 8px; background: rgba(104, 170, 255, .08); }
+      .pp-slot.is-near { border-style: solid; border-color: #68aaff; background: rgba(104, 170, 255, .28); }
+      .pp-slot[data-place^="t"] { top: calc(12px + var(--strip-off, 0px)); }
+      .pp-slot[data-place^="b"] { bottom: 12px; }
+      .pp-slot[data-place$="l"] { left: 12px; }
+      .pp-slot[data-place$="r"] { right: 12px; }
+      .pp-slot[data-place$="c"] { left: 50%; translate: -50% 0; }
+      #pp-live { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      #attr-host, #overlay-layers { --pp-side: 15px; }
+      .pv-tools { --pp-side: 8px; }
+      #content-pane [data-pp][data-place^="t"] { top: calc(var(--strip-off, 0px) + var(--pp-off, 15px)); bottom: auto; }
+      #content-pane [data-pp][data-place^="b"] { bottom: var(--pp-off, 15px); top: auto; }
+      #content-pane [data-pp][data-place$="l"] { left: var(--pp-side, 15px); right: auto; translate: none; }
+      #content-pane [data-pp][data-place$="r"] { right: var(--pp-side, 15px); left: auto; translate: none; }
+      #content-pane [data-pp][data-place$="c"] { left: 50%; right: auto; translate: -50% 0; }
+      /* 積んだ分だけ高さの上限を下げ、反対側の端からはみ出さないようにする */
+      #content-pane > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - 15px - var(--strip-off, 0px)); }
+      #content-pane > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - 15px - var(--strip-off, 0px))); }
+      @media print { .pp-grip, .pp-veil { display: none !important; } }

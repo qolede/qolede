@@ -433,5 +433,11 @@
   "match": "g.innerHTML =",
   "method": "fixed",
   "why": "固定の文字列と並べ方の名前 (FILE_ORDER_LABEL の固定の文字) だけ。ファイルの中身は入らない (0.768)"
+ },
+ {
+  "file": "app/48-panel-place.ts",
+  "match": "g.innerHTML = GRIP_SVG",
+  "method": "fixed",
+  "why": "つまみの点の絵。固定の文字列だけ (0.926)"
  }
 ]
