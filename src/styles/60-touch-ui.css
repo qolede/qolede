@@ -120,6 +120,10 @@
       #settings-pop .set-sec-h { margin: 10px 0 0; padding: 2px 0; font-size: 12px; color: #1976d2; border-bottom: 2px solid #1976d2; }
       #settings-pop .set-sec[hidden], #settings-pop .set-row[hidden] { display: none; }
       #settings-pop .set-sec .set-row:first-of-type { border-top: none; }
+      /* 【追加 0.917】⚙ の下端の「すべて初期値に戻す」 */
+      #settings-pop #set-reset-all { margin-top: 12px; padding-top: 8px; border-top: 2px solid #cfd8dc; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+      #settings-pop #set-reset-all-btn { font: inherit; padding: 4px 12px; border: 1px solid #c62828; border-radius: 6px; background: #fff; color: #c62828; cursor: pointer; }
+      #settings-pop #set-reset-all-btn:hover, #settings-pop #set-reset-all-btn:focus-visible { background: #ffebee; }
       /* 【追加 0.204】設定の右上の × (閉じる) */
       #settings-pop .pop-close {
         position: absolute;

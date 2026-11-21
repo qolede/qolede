@@ -1,4 +1,5 @@
 import { pageEl } from './00-prelude';
+import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
 import { AppState, createTrackedObjectURL } from './02-app-state';
 import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails';
 // =================================================================================================
@@ -23,7 +24,12 @@ export const ImageView = {
   },
   reset() {
     // 【変更 0.215】fit: 'both' (回していなければ scale 1 が全体に合わせた大きさ)
-    AppState.imgState = ({ scale: 1, tx: 0, ty: 0, isDragging: false, lastX: 0, lastY: 0, fit: 'both' } as any);
+    // 【変更 0.921】合わせ方は ⚙ の「最初の倍率」(InitialFit)。自動は全体 (0.920 までと同じ)。100% は '1' を立てておき、
+    // 読み込めたとき (refit) に倍率を出して合わせ方を外す。倍率は読み込みと大きさの変更のたびに refit が計算し直す
+    // keep (前のファイルを引き継ぐ) で写真から写真へ移るときは、前の倍率 (画像の 1 画素あたりの画面の画素) を px に入れて同じく計算する
+    const p = InitialFit.pick('image');
+    AppState.imgState = ({ scale: 1, tx: 0, ty: 0, isDragging: false, lastX: 0, lastY: 0,
+      fit: p.mode === 'auto' ? 'both' : p.mode === 'scale' ? 'px' : p.mode, px: p.scale } as any);
     ImageView.apply();
   },
   // 【追加 0.215】合わせ方が立っているときだけ、今の表示領域と向きで倍率を計算し直す。
@@ -35,6 +41,7 @@ export const ImageView = {
     if (!st || !st.fit || !el || !el.getAttribute('src')) return;
     if (!(el.clientWidth > 0 && el.clientHeight > 0 && el.naturalWidth > 0 && el.naturalHeight > 0)) return;
     const sc = ImageView.fitScale(st.fit);
+    if (st.fit === '1' || st.fit === 'px') st.fit = null;   // 【追加 0.921】100% で開いたあとは、手で拡大したのと同じ扱い (大きさが変わっても合わせ直さない)
     if (Math.abs(sc - st.scale) < 1e-6) return;
     st.scale = sc;
     ImageView.apply();
@@ -60,6 +67,11 @@ export const ImageView = {
     if (!(v.w > 0 && v.h > 0)) return 1;
     if (mode === 'width') return v.cw / v.w;
     if (mode === 'height') return v.ch / v.h;
+    if (mode === '1' || mode === 'px') {   // 【追加 0.921】100% (等倍)・決めた倍率 (imgState.px)
+      const nw = ImageView.el ? ImageView.el.naturalWidth : 0, r = ImageView.renderedSize();
+      const px = mode === 'px' ? Math.max(0.01, Math.min(80, (AppState.imgState as any).px || 1)) : 1;
+      return nw > 0 && r.w > 0 ? px * nw / r.w : 1;
+    }
     return Math.min(v.cw / v.w, v.ch / v.h);
   },
   // 【追加 0.213】90 度ずつ回す (d = 90 で右へ、-90 で左へ)。回したら全体に合わせ直す

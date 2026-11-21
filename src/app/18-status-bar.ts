@@ -25,7 +25,7 @@ export const StatusBar = {
   // ファイルを読み直さないよう、諸元は id ごとに控えておく。
   _cache: new Map<string, string>(),
   // 【追加 0.839】PDF の表示の経路 (05-pdf-view の PdfDisplay.route)。読み合いが回り込まないよう 23-start が渡す
-  pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string } | null),
+  pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string; copy?: boolean } | null),   // 【変更 0.918】copy: 写しである旨を添える
   _seq: 0,
   KIND: <Record<string, string>>{
     jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG',
@@ -139,6 +139,8 @@ export const StatusBar = {
     // 【追加 0.839】PDF の表示の経路 (PDFium か標準PDF か。自動で切り替えたときは理由をツールチップに)
     const pr = StatusBar.pdfRoute ? StatusBar.pdfRoute(f) : null;
     if (pr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route' + (pr.warn ? ' sb-warn' : '') + '" title="' + escapeHtml(pr.title) + '">' + (/^表示/.test(pr.label) ? '' : '表示 ') + escapeHtml(pr.label) + '</span>';   // 【修正 0.902】「表示 表示できませんでした」と同じ語が続かないようにする (U11)   // 【追加 0.178】シート・用紙の枚数
+    // 【追加 0.918】標準PDFのツールバーを出しているときは、書き込んでも元のファイルが変わらないことを添える (作者の依頼)
+    if (pr && pr.copy) base += '<span class="sb-sep">│</span><span class="sb-k sb-copy" title="表示しているのはファイルの写しです。標準PDFのツールバーで手書き・強調表示などを書き込んでも、元のファイルは変わりません。残したいときは、別のファイルとして保存してください">写し (書き込んでも元のファイルは変わりません)</span>';
     if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
     if (f.type === 'audio') return base + AudioView.statusText(f.file);   // 【追加 0.740】長さ
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数

@@ -215,6 +215,45 @@ export const ImgSelf = {
   }
 };
 // =================================================================================================
+// 【追加 0.914】ツリーの行にポインタを乗せたときの属性の吹き出し (23-start の initTooltip) を出すか。既定は出す (0.913 までと同じ)。
+// 出さないにしても、選んだファイルの属性は今までどおり属性の欄で見られる。作者の依頼
+// 【変更 0.915】右の一覧のサムネイルにも同じ吹き出しを出すようにし (GalleryTip)、ツリーと別に切り替えられるようにした。
+// 作りは同じなので、どちらも tipPref で作る
+// 【変更 0.916】既定を、ツリーの行は出さない・右の一覧のサムネイルは出すにした (作者の依頼)。保存してある選択はそのまま使う
+// 【変更 0.917】右の一覧のサムネイルも既定は出さないにした (作者の依頼)
+export type TipPref = {
+  current: boolean; KEY: string; boxId: string;
+  onOff: (() => void) | null;   // 出さないにしたとき、いま出ている吹き出しを消す (23-start が渡す)
+  init(): void; apply(on: boolean): void;
+};
+function tipPref(KEY: string, boxId: string, def: boolean): TipPref {
+  const p: TipPref = {
+    current: def,
+    KEY,
+    boxId,
+    onOff: null,
+    init() {
+      let v = null;
+      try { v = localStorage.getItem(p.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+      p.current = v === '1' ? true : v === '0' ? false : def;   // 【変更 0.916】保存が無ければ既定 (def)
+    },
+    apply(on: boolean) {
+      p.current = !!on;
+      try { localStorage.setItem(p.KEY, on ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+      const box = document.getElementById(p.boxId) as HTMLInputElement | null;
+      if (box) box.checked = p.current;
+      if (!p.current) {
+        try {
+          if (p.onOff) p.onOff();
+        } catch (e) { devLog(p.KEY + ' onOff', e); }
+      }
+    }
+  };
+  return p;
+}
+export const TreeTip = tipPref('edeliv-viewer-tree-tip', 'set-tree-tip', false);   // 【変更 0.916】既定は出さない
+export const GalleryTip = tipPref('edeliv-viewer-gallery-tip', 'set-gallery-tip', false);   // 【追加 0.915】【変更 0.917】既定は出さない
+// =================================================================================================
 // 【追加 0.758】JWW の線の色。既定 (print) は印刷向けの色 (線色 1〜7 は黒、8 は灰、9 は薄灰) で、白い地で読みやすい。
 // screen にすると、図面の見出しにある jw_cad の画面表示色 (線色 1 水色・3 緑・5 紫…、ソリッドの任意色) で描く。
 // 画面にも印刷にも効く (印刷は同じ描き方を使う。印刷の「白黒」を選べば白黒のまま)。SXF の拡張線色 (100 以上) はどちらでも図面の色。
@@ -241,3 +280,140 @@ export const JwwColor = {
     } catch (e) { devLog('JwwColor.onChange', e); }
   }
 };
+// =================================================================================================
+// 【追加 0.918】標準PDF (ブラウザ内蔵の PDF ビューワー) のツールバーを出すか (作者の依頼)。既定は出さない。
+// ツールバーには手書き・強調表示・テキストの追加などの書き込みのボタンがある。Qolédé はファイルの写し (blob) を見せているので、
+// 書き込んでも元のファイルは変わらず、残すには別のファイルとして保存するしかない。紛らわしいので既定では隠す。
+// ページの側から消せるのはツールバー全体 (URL の末尾の #toolbar=0) だけで、倍率・ページ番号・保存・印刷のボタンも一緒に消える。
+// Ctrl+ホイールの拡大・Ctrl+F の検索などのキー操作や、ブラウザによっては右クリックからの書き込みは止められない
+export const NativePdfBar = {
+  current: false,
+  KEY: 'edeliv-pdf-native-toolbar',
+  boxId: 'set-pdf-toolbar',
+  // 変わったときに呼ぶ (20-touch-ui が、いま出ている標準PDFを読み直す)
+  onChange: null as (() => void) | null,
+  init() {
+    let v = null;
+    try { v = localStorage.getItem(NativePdfBar.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    NativePdfBar.current = v === '1';
+  },
+  apply(on: boolean) {
+    const next = !!on;
+    const box = document.getElementById(NativePdfBar.boxId) as HTMLInputElement | null;
+    if (box) box.checked = next;
+    if (next === NativePdfBar.current) return;
+    NativePdfBar.current = next;
+    try { localStorage.setItem(NativePdfBar.KEY, next ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+    try {
+      if (NativePdfBar.onChange) NativePdfBar.onChange();
+    } catch (e) { devLog('NativePdfBar.onChange', e); }
+  },
+  // 標準PDFの iframe に入れる URL。隠すときは末尾に #toolbar=0 を付ける (Chrome・Edge の PDF ビューワーが読む)
+  // 【変更 0.921】最初の倍率・合わせ方 (InitialFit) も同じ末尾に & でつなぐ
+  // fit は開き方 (呼ぶ側が 1 ページ目の大きさから決めたもの)。省くと、大きさが分からないときの開き方
+  url(base: string, fit?: string) {
+    if (!base) return base;
+    const parts = [NativePdfBar.current ? '' : 'toolbar=0', fit === undefined ? InitialFit.nativeParam() : fit].filter(x => x);
+    return parts.length ? base + '#' + parts.join('&') : base;
+  }
+};
+// =================================================================================================
+// 【追加 0.921】ファイルを開いたときの最初の倍率・合わせ方 (作者の依頼)。既定は「全体に合わせる」(縦横フィット)。
+//   'both' 全体に合わせる / 'width' 幅に合わせる / 'height' 高さに合わせる / '1' 100% (等倍) /
+//   'auto' 自動 (0.920 までと同じ: PDF・TIFF は文書なら幅、縦長の画面なら幅、ほかは全体。Word などは 1 ページ全体) /
+//   'keep' 前のファイルを引き継ぐ (作者の依頼)。前のファイルが全体・幅・高さに合わせていたら同じ合わせ方で開く。手で拡大縮小していたら、
+//          同じ種類 (写真・画像 / TIFF / PDF / 図面 / 文書) のときだけ同じ倍率で開き、種類が違えば全体。最初のファイルも全体。
+//          引き継ぐのはこの閲覧の間だけ (開き直すと全体から)。対象外の種類 (表・テキストなど) と標準PDFを見ている間は、その前の倍率を覚えたまま
+// 効くのは、写真・画像・TIFF・PDF (PDFium と標準PDF)・図面 (SXF・DXF・DWG・JWW)・用紙のある文書 (Word・PowerPoint・一太郎など)。
+// 表 (Excel・CSV)・テキスト・LandXML の図・地図・点群・IFC は対象外 (今までどおり)。図面の 100% は図面の 1 単位を 1 画素で出すだけで
+// 意味が無いので全体にする。開いたあとに操作盤や倍率メニューで変えたものは、そのファイルの間だけ (次のファイルはまたこの設定で開く)
+export type InitialFitMode = 'both' | 'width' | 'height' | '1' | 'auto' | 'keep';
+export const INITIAL_FIT_CHOICES: [InitialFitMode, string][] = [
+  ['both', '全体に合わせる (縦横フィット)'], ['width', '幅に合わせる'], ['height', '高さに合わせる'],
+  ['1', '100% (等倍)'], ['keep', '前のファイルを引き継ぐ'], ['auto', '自動 (種類と画面の向きで選ぶ)']];
+export const InitialFit = {
+  current: 'both' as InitialFitMode,
+  KEY: 'edeliv-view-initial-fit',
+  selId: 'set-initial-fit',
+  norm(v: string | null): InitialFitMode {
+    return v === 'width' || v === 'height' || v === '1' || v === 'auto' || v === 'keep' ? v : 'both';
+  },
+  init() {
+    let v = null;
+    try { v = localStorage.getItem(InitialFit.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    InitialFit.current = InitialFit.norm(v);
+  },
+  apply(v: string) {
+    const next = InitialFit.norm(v);
+    const sel = document.getElementById(InitialFit.selId) as HTMLSelectElement | null;
+    if (sel) sel.value = next;
+    if (next === InitialFit.current) return;
+    InitialFit.current = next;
+    try { localStorage.setItem(InitialFit.KEY, next); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+  },
+  // 【追加 0.921】前のファイルの見え方 (keep のときに使う)。kind は 'image' | 'tiff' | 'pdf' | 'cad' | 'office'。
+  // mode は合わせ方 (手で拡大縮小していれば null)、scale は操作盤の倍率 (図面は全体を 1 とした割合)
+  last: null as { kind: string; mode: string | null; scale: number } | null,
+  // 表示を替える前に呼ぶ (07-show-preview)。今の見え方を返す関数は 23-start が入れる (20-touch-ui の zoomState から作る)
+  snapshot: null as (() => { kind: string; mode: string | null; scale: number } | null) | null,
+  capture() {
+    if (!InitialFit.snapshot) return;
+    let z = null;
+    try { z = InitialFit.snapshot(); } catch (e) { devLog('InitialFit.snapshot', e); }
+    if (z && isFinite(z.scale) && z.scale > 0) InitialFit.last = z;
+  },
+  // 種類 kind のファイルを開くときの合わせ方。'scale' のときは scale (操作盤の倍率) で開く。keep 以外は選んだものそのまま
+  pick(kind: string): { mode: Exclude<InitialFitMode, 'keep'> | 'scale'; scale: number } {
+    const m = InitialFit.current;
+    if (m !== 'keep') return { mode: m, scale: 1 };
+    const l = InitialFit.last;
+    if (!l) return { mode: 'both', scale: 1 };
+    if (l.mode === 'both' || l.mode === 'width' || l.mode === 'height') return { mode: l.mode, scale: 1 };
+    if (l.kind === kind) return { mode: 'scale', scale: l.scale };
+    return { mode: 'both', scale: 1 };
+  },
+  // 図面に使う合わせ方 (100% と自動は全体)。scale は全体を 1 とした割合 (keep で手で拡大していた図面から図面へ移るとき)
+  cad(): { mode: 'both' | 'width' | 'height'; rel: number } {
+    const p = InitialFit.pick('cad');
+    if (p.mode === 'scale') return { mode: 'both', rel: p.scale };
+    return { mode: p.mode === 'width' || p.mode === 'height' ? p.mode : 'both', rel: 1 };
+  },
+  // 標準PDFの URL の末尾に足す開き方 (Chrome・Edge の PDF ビューワーが読む。自動のときは足さない)
+  // 【変更 0.921】Edge は #view=Fit を読まない (作者が実物の Edge で確かめた。FitH・FitV は効く)。そこで「全体」は、
+  // 1 ページ目の大きさ (page、pt) と表示の枠の大きさ (frameW・frameH) を比べ、ページの方が横長なら幅 (FitH)、
+  // そうでなければ高さ (FitV) に合わせる。どちらかが分からないときは高さ (多くの成果品の文書は A4 縦のため)
+  // 【追加 0.921】Firefox の PDF ビューワー (pdf.js) は #view= を読まず、#zoom=page-fit・page-width・page-height・数を読む (作者が実物の Firefox で確かめた。
+  // #toolbar=0 も読まない)。Firefox のときはこちらを付ける
+  isFirefox: () => { try { return /Firefox\//.test(navigator.userAgent); } catch (e) { ignored('分からなければ Chrome・Edge として扱う', e); return false; } },
+  nativeParam(page: { w: number; h: number } | null = null, frameW = 0, frameH = 0): string {
+    const p = InitialFit.pick('pdf');
+    // 【追加 0.921】keep で前が手で拡大した見え方のときは全体 (標準PDFの倍率は PDFium の倍率と基準が違うため)
+    const m = p.mode === 'scale' ? 'both' : p.mode;
+    if (InitialFit.isFirefox()) return m === 'both' ? 'zoom=page-fit' : m === 'width' ? 'zoom=page-width' : m === 'height' ? 'zoom=page-height' : m === '1' ? 'zoom=100' : '';
+    if (m === 'both') return page && frameW > 0 && frameH > 0 && page.w / page.h > frameW / frameH ? 'view=FitH' : 'view=FitV';
+    return m === 'width' ? 'view=FitH' : m === 'height' ? 'view=FitV' : m === '1' ? 'zoom=100' : '';
+  }
+};
+// =================================================================================================
+// 【追加 0.917】このブラウザに保存した設定を、すべて初期値に戻す (作者の依頼)。⚙ の下端の「すべて初期値に戻す」から呼ぶ。
+// Qolédé が localStorage に書くキーは、どれも PREFS_PREFIX で始まる (⚙ の各行のほか、ツリーの幅・一覧の列数・印刷の設定・
+// 分類／フォルダ・ファイルの順序・PDF の表示方式など)。それを全部消す。ほかのキーには触らない。消したキーの数を返す。
+// 画面への反映は、呼んだ側が開き直して行う (各部品の init が、保存の無い状態の初期値を使う)
+export const PREFS_PREFIX = 'edeliv-';
+export function clearSavedPrefs(store: Storage | null = null): number {
+  let st: Storage | null = store;
+  try { if (!st) st = window.localStorage; } catch (e) { ignored('保存先を開けなければ消すものも無い', e); }
+  if (!st) return 0;
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < st.length; i++) {
+      const k = st.key(i);
+      if (k && k.startsWith(PREFS_PREFIX)) keys.push(k);
+    }
+  } catch (e) { ignored('一覧を読めなければ消せない', e); }
+  let n = 0;
+  for (const k of keys) {
+    try { st.removeItem(k); n++; } catch (e) { ignored('消せないキーは残す', e); }
+  }
+  return n;
+}

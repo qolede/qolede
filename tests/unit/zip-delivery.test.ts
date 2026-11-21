@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.537】納品 ZIP の読み取り (画面に触らない部分)。表示は試さない (煙試験 tests/regress/zip-smoke.mjs で見る)
 import { describe, expect, it } from 'vitest';
-import { ZipDelivery, cleanEntryPath, zipRootName } from '../../src/common/zip-delivery';
+import { ZipDelivery, cleanEntryPath, wrapperOf, zipRootName } from '../../src/common/zip-delivery';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { SJIS_NAME, buildZip } from '../fixtures/zip-make.mjs';
 
@@ -41,8 +41,23 @@ describe('納品 ZIP', () => {
       { name: 'PRODUCT/INDEX_C.XML', data: B('<a/>') }, { name: 'product/DRAWINGF/a.p21', data: B('x') }, { name: 'chkres.pdf', data: B('x') }
     ], 'R7.zip'));
     expect(r.files.map(f => f.customPath)).toEqual(['R7/INDEX_C.XML', 'R7/DRAWINGF/a.p21', 'R7/chkres.pdf']);
-    const r2 = await ZipDelivery.read(zipOf([{ name: 'A工事/INDEX_C.XML', data: B('<a/>') }], 'R7.zip'));
-    expect(r2.files.map(f => f.customPath)).toEqual(['R7/A工事/INDEX_C.XML']);
+  });
+  // 【変更 0.920】0.919 までは、PRODUCT 以外の名前で包んだフォルダは外さなかった (A工事/INDEX_C.XML は R7/A工事/INDEX_C.XML のまま)
+  it('直下のフォルダが 1 つだけで、その中に管理ファイルがあれば、その段も外す (直下のファイルはそのまま)', async () => {
+    const r = await ZipDelivery.read(zipOf([
+      { name: 'A工事/', data: Buffer.alloc(0), method: 0 },
+      { name: 'A工事/INDEX_C.XML', data: B('<a/>') }, { name: 'a工事/DRAWINGF/a.p21', data: B('x') }, { name: 'chkres.pdf', data: B('x') },
+      { name: '__MACOSX/A工事/._INDEX_C.XML', data: B('x') }
+    ], 'R7.zip'));
+    expect(r.files.map(f => f.customPath)).toEqual(['R7/INDEX_C.XML', 'R7/DRAWINGF/a.p21', 'R7/chkres.pdf']);
+  });
+  it('外さないとき: 直下に管理ファイルがある・直下のフォルダが 2 つ以上・包んだフォルダの直下に管理ファイルが無い', () => {
+    expect(wrapperOf(['INDEX_C.XML', 'A工事/INDEX_C.XML'])).toBe('');
+    expect(wrapperOf(['A工事/INDEX_C.XML', 'B工事/INDEX_C.XML'])).toBe('');
+    expect(wrapperOf(['A工事/DRAWINGF/INDEX_D.XML', 'A工事/memo.txt'])).toBe('');
+    expect(wrapperOf(['A工事/memo.xml'])).toBe('');
+    expect(wrapperOf(['A工事/INDEX_C.XML', 'chkres.pdf'])).toBe('A工事/');
+    expect(wrapperOf(['PRODUCT/INDEX_C.XML', 'OTHER/x.txt'])).toBe('PRODUCT/');   // PRODUCT は今までどおり、ほかにフォルダがあっても外す
   });
   it('暗号化は飛ばして知らせる', async () => {
     const r = await ZipDelivery.read(zipOf([{ name: 'a.txt', data: B('a'), encrypted: true }, { name: 'b.txt', data: B('b') }]));

@@ -1,6 +1,7 @@
+import type { FileRec } from './02-file-rec';   // 【追加 0.915】
 import { failReason } from '../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from './00-prelude';
-import { ImgSelf, JwwColor, ToolbarSize, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
@@ -22,7 +23,7 @@ import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './12-na
 import { TreeView } from './13-tree-view';
 import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { LayerPanel, PageBar } from './16-layers-pages';
+import { LayerPanel, PageBar, currentViewKind } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
 import { TouchUI } from './20-touch-ui';
 import { PrintUI, SvgPrintContext } from './21-print';
@@ -330,7 +331,7 @@ if (new URLSearchParams(location.search).has('test')) {
     if (!active()) return;
     const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
     if (items.length !== 1) {
-      loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけ落としてください。' : 'フォルダか ZIP を落としてください。';
+      loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけドラッグ＆ドロップしてください。' : 'フォルダか ZIP をドラッグ＆ドロップしてください。';   // 【変更 0.920】「落として」を「ドラッグ＆ドロップして」に (作者の依頼。以下 2 か所も)
       return;
     }
     const it: any = items[0];
@@ -340,7 +341,7 @@ if (new URLSearchParams(location.search).has('test')) {
     const zf: File | null = it.getAsFile ? it.getAsFile() : null;
     if (zf && ZipDelivery.isZipName(zf.name) && !(entry && entry.isDirectory)) { void ZipDelivery.open(zf); return; }
     if (entry && !entry.isDirectory) {
-      loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) を落としてください。';
+      loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) をドラッグ＆ドロップしてください。';
       return;
     }
     const handleP = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
@@ -358,7 +359,7 @@ if (new URLSearchParams(location.search).has('test')) {
         else throw Object.assign(new Error('file'), { name: 'NotDir' });
       } catch (err) {
         if (err && err.name !== 'NotDir') console.error(err);
-        loadingStatus.innerText = err && err.name === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダを落としてください。' : 'フォルダへのアクセスに失敗しました。';
+        loadingStatus.innerText = err && err.name === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダをドラッグ＆ドロップしてください。' : 'フォルダへのアクセスに失敗しました。';
         unlockFolderBtn();
         return;
       }
@@ -839,35 +840,67 @@ document.addEventListener('mouseup', () => {
   // 設定し直していた(safeSanitize() の再実行込み)。表示中の内容は
   // 変わらないので、直前と同じノードならサニタイズ・書き換えをせず、
   // 位置合わせ(offsetWidth/Height を読んで画面端で反転させる処理)だけ行う。
-  let lastTooltipNodeId: string | null = null;
+  // 【変更 0.915】右の一覧のサムネイル (.gallery-item) にも同じ吹き出しを出す。直前に出したものは
+  // 「ツリーか一覧か」と番号の組で覚える (同じファイルでも、ツリーから一覧へ移ったら位置だけ合わせ直す)
+  let lastKey: string | null = null;
+  const hide = () => { lastKey = null; tooltip.style.display = 'none'; };
+  const show = (e: MouseEvent, key: string, fileData: FileRec) => {
+    if (lastKey !== key) {
+      tooltip.innerHTML = safeSanitize(fileData.tooltip + TreeAuth.tipHtml(fileData));   // 【変更 0.219】
+      lastKey = key;
+    }
+    tooltip.style.display = 'block';
+    let top = e.pageY + 15;
+    let left = e.pageX + 15;
+    if (left + tooltip.offsetWidth > window.innerWidth) left = e.pageX - tooltip.offsetWidth - 15;
+    if (top + tooltip.offsetHeight > window.innerHeight) top = e.pageY - tooltip.offsetHeight - 15;
+    tooltip.style.top = Math.max(15, top) + 'px';
+    tooltip.style.left = Math.max(15, left) + 'px';
+  };
   treeEl.addEventListener('mousemove', function(e) {
     const titleEl = (e.target as HTMLElement).closest('.title');
     if (titleEl) {
       const nodeId = titleEl.getAttribute('data-id') || '';
       const idx = AppState.fileIdMap.get(nodeId) ?? -1;
       const fileData = idx >= 0 ? AppState.files[idx] : null;
-      if (fileData && fileData.tooltip) {
-        if (lastTooltipNodeId !== nodeId) {
-          tooltip.innerHTML = safeSanitize(fileData.tooltip + TreeAuth.tipHtml(fileData));   // 【変更 0.219】
-          lastTooltipNodeId = nodeId;
-        }
-        tooltip.style.display = 'block';
-        let top = e.pageY + 15;
-        let left = e.pageX + 15;
-        if (left + tooltip.offsetWidth > window.innerWidth) left = e.pageX - tooltip.offsetWidth - 15;
-        if (top + tooltip.offsetHeight > window.innerHeight) top = e.pageY - tooltip.offsetHeight - 15;
-        tooltip.style.top = Math.max(15, top) + 'px';
-        tooltip.style.left = Math.max(15, left) + 'px';
+      if (fileData && fileData.tooltip && TreeTip.current) {   // 【変更 0.914】⚙ の「属性の吹き出し」のツリーがオフなら出さない
+        show(e, 't' + idx, fileData);
         return;
       }
     }
-    lastTooltipNodeId = null;
-    tooltip.style.display = 'none';
+    hide();
   });
-  treeEl.addEventListener('mouseleave', function() {
-    lastTooltipNodeId = null;
-    tooltip.style.display = 'none';
-  });
+  treeEl.addEventListener('mouseleave', hide);
+  // 【追加 0.915】右の一覧のサムネイル。一覧は開くたびに作り直すので、入れ物 (#view-folder) で受ける。
+  // 吹き出しを出すタイルでは、ブラウザーの小さな吹き出し (title の「表題・ファイル名」) が重なるので、title を
+  // data-tip-title に移して止める。オフのときは title を戻す (0.914 までと同じく、ブラウザーの吹き出しが出る)
+  const folderEl = document.getElementById('view-folder');
+  if (folderEl) {
+    folderEl.addEventListener('mousemove', function(e) {
+      const item = (e.target as HTMLElement).closest('.gallery-item');
+      if (item) {
+        const idx = parseInt(item.getAttribute('data-preview-index') || '', 10);
+        const fileData = idx >= 0 ? AppState.files[idx] : null;
+        if (fileData && fileData.tooltip && GalleryTip.current) {
+          const t = item.getAttribute('title');
+          if (t !== null) { item.setAttribute('data-tip-title', t); item.removeAttribute('title'); }
+          show(e, 'g' + idx, fileData);
+          return;
+        }
+        const keep = item.getAttribute('data-tip-title');
+        if (keep !== null) { item.setAttribute('title', keep); item.removeAttribute('data-tip-title'); }
+      }
+      hide();
+    });
+    folderEl.addEventListener('mouseleave', hide);
+    // 押して開いたとき・ホイールで流したときは、ポインタの下のタイルが変わるので消す (次に動かせばまた出る)
+    folderEl.addEventListener('click', hide, true);
+    folderEl.addEventListener('scroll', hide, true);
+    folderEl.addEventListener('wheel', hide, { capture: true, passive: true });
+  }
+  // 【追加 0.914】⚙ でオフにしたら、出ている吹き出しをすぐ消す
+  TreeTip.onOff = hide;
+  GalleryTip.onOff = hide;
 })();
 
 // =================================================================================================
@@ -938,6 +971,20 @@ UiText.init();   // 【追加 0.549】
 JwwColor.onChange = () => Gallery.rerenderThumbs(true);   // 【追加 0.758】
 JwwColor.init();
 ImgSelf.init();   // 【追加 0.802】
+TreeTip.init();   // 【追加 0.914】
+GalleryTip.init();   // 【追加 0.915】
+NativePdfBar.init();   // 【追加 0.918】
+InitialFit.init();   // 【追加 0.921】
+// 【追加 0.921】前のファイルの見え方 (⚙ の「最初の倍率」が「前のファイルを引き継ぐ」のとき使う)。対象外の種類・標準PDFでは null (覚えたまま)
+InitialFit.snapshot = () => {
+  const s = PdfPane.session;
+  const kind = s ? (s.pdf ? (s.tiff ? 'tiff' : 'pdf') : '') : currentViewKind();
+  if (!['image', 'tiff', 'pdf', 'cad', 'office'].includes(kind)) return null;
+  if (kind === 'office' && (OfficeView.lib ? OfficeView.lib.kind === 'xlsx' : !(OfficeView.content && OfficeView.content.querySelector('.ofd-page')))) return null;
+  const z = TouchUI.zoomState();
+  return z ? { kind, mode: z.mode, scale: z.scale } : null;
+};
+NativePdfBar.onChange = () => PdfDisplay.reshowNative();   // 【追加 0.918】
 NativeImg.forceSelf = () => ImgSelf.current;   // 【追加 0.802】設定がオンなら判定もせずに自前の道
 LayerPanel.init();
 Gallery.init();

@@ -3,6 +3,7 @@
 // show が作る DOM・検索の結果・stats・kids・parse の出力を形式ごとに見る。記録は分割の前の 0.547 のコードで作った。
 import { afterEach, describe, expect, test } from 'vitest';
 import { DataTree, LandXml, XmlInTree } from '../../src/app/24-data-tree';
+import { isManagementXml } from '../../src/app/24-xml-in-tree';
 
 const EVIL = '<img src=x onerror=a>&"';
 const INPUTS: Record<string, { text: string; fmt: 'json' | 'yaml' | 'xml' | 'ndjson'; q: string }> = {
@@ -61,9 +62,15 @@ describe('分ける前と同じ', () => {
     XmlInTree.show = true;
     const on = [XmlInTree.hides('xml', ['xml', 'dtd']), XmlInTree.hides('dtd', ['xml', 'dtd']), XmlInTree.hides('txt', ['xml'])];
     XmlInTree.show = false;
-    const off = XmlInTree.hides('xml', ['xml']);
+    // 【変更 0.922】設定で隠すのは管理ファイルだけ。LandXML・BEDnnnn.XML などはいつも出す
+    const off = ['root/INDEX_C.XML', 'root/PHOTO/PHOTO.XML', 'root/BORING/BORING.XML', 'root/ICON/LandXML_設計.xml',
+      'root/BORING/DATA/BED0001.XML', 'root/OTHRS/ORG001/OTHRS.XML', 'root/DATA.XML'].map(p => XmlInTree.hides('xml', ['xml'], p));
     XmlInTree.show = save;
-    expect([on, off]).toEqual([[false, true, false], true]);
+    expect([on, off]).toEqual([[false, true, false], [true, true, true, false, false, false, false]]);
+  });
+  test('isManagementXml', () => {
+    expect(['INDEX_D.XML', 'p/index_c.xml', 'p/Photo/photo.xml', 'p\\DRAWINGF\\DRAWINGF.XML', 'p/PHOTO/PIC/P0000001.XML', 'PHOTO.XML', 'p/PHOTO/PHOTO.DTD']
+      .map(isManagementXml)).toEqual([true, true, true, true, false, false, false]);
   });
 });
 

@@ -14,6 +14,7 @@ import { OoxmlLib } from './06-ooxml-lib';
 import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
 import { Busy } from './00-busy';   // 【追加 0.864】
+import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
@@ -51,6 +52,7 @@ const OfficeView_ = {
   goReq: 0,   // 【追加 0.781】goSheet の頼みごとの番号
   sheetTarget: -1,   // 【追加 0.463】切り替えている途中のシート (無ければ -1)。次・前はここから数える
   zoom: 1,
+  fitMode: null as string | null,   // 【追加 0.921】最後に合わせた方 ('both' | 'width' | 'height')。手で拡大縮小したら null
   seq: 0,
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
   infoCache: new WeakMap<Blob, OfficeInfo>(),
@@ -77,6 +79,7 @@ const OfficeView_ = {
     OfficeView.file = null;
     OfficeView.content = null;
     OfficeView.zoom = 1;
+    OfficeView.fitMode = null;   // 【追加 0.921】
     if (OfficeView.el) {
       OfficeView.el.textContent = '';
       OfficeView.el.classList.remove('oc-has-bar', 'oc-word', 'oc-sheet', 'oc-libview');
@@ -223,9 +226,16 @@ const OfficeView_ = {
           el.classList.add('oc-has-bar');
           PageBar.attach(JtdSheetSource);
         }
-        // 用紙が右ペインより広いときは幅に合わせる
-        const w = box.scrollWidth, avail = el.clientWidth;
-        if (w > avail && avail > 100) OfficeView.setZoom(Math.max(0.25, (avail - 4) / w));
+        // 【変更 0.921】用紙 (.ofd-page) のある文書は ⚙ の「最初の倍率」(InitialFit) で開く。自動のときと用紙の無いもの (一太郎のシートなど) は
+        // 今までどおり、用紙が右ペインより広いときだけ幅に合わせる
+        const pk = InitialFit.pick('office'), fit = pk.mode;
+        const paged = !!box.querySelector('.ofd-page');
+        if (paged && (fit === '1' || fit === 'scale')) { OfficeView.setZoom(fit === 'scale' ? pk.scale : 1); OfficeView.fitMode = null; }
+        else if (paged && fit !== 'auto') OfficeView.fit(fit);
+        else {
+          const w = box.scrollWidth, avail = el.clientWidth;
+          if (w > avail && avail > 100) OfficeView.setZoom(Math.max(0.25, (avail - 4) / w));
+        }
       }
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
@@ -276,7 +286,14 @@ const OfficeView_ = {
     OfficeView.content = host;
     // Word・PowerPoint は、PDF と同じく 1 ページ全体が見える大きさで開く
     // (ライブラリの既定は「幅に合わせる」で、横長の右ペインではページの上だけが見える)
-    if (kind !== 'xlsx') await OfficeView.fitLib(v, 'page');
+    // 【変更 0.921】⚙ の「最初の倍率」(InitialFit) に従う。全体と自動は 0.920 までと同じ 1 ページ全体。Excel は対象外 (ライブラリの既定のまま)
+    if (kind !== 'xlsx') {
+      const pk = InitialFit.pick('office'), fit = pk.mode;
+      if (fit === '1' || fit === 'scale') {
+        try { await v.setScale(fit === 'scale' ? Math.max(0.1, Math.min(8, pk.scale)) : 1); } catch (e) { ignored('倍率を変えられなければライブラリの既定のまま', e); }
+        OfficeView.fitMode = null;
+      } else { await OfficeView.fitLib(v, fit === 'width' || fit === 'height' ? fit : 'page'); OfficeView.fitMode = fit === 'width' || fit === 'height' ? fit : 'both'; }
+    }
     busy.remove();
     if (cache && kind === 'pptx' && v.slideCount) cache.pages = v.slideCount;
     if (cache && kind === 'docx' && v.pageCount) cache.pages = v.pageCount;
@@ -385,6 +402,7 @@ const OfficeView_ = {
     el.scrollTop = cy * el.scrollHeight - el.clientHeight / 2;
   },
   zoomBy(f: number) {
+    OfficeView.fitMode = null;   // 【追加 0.921】手で拡大縮小した
     const lib = OfficeView.lib;
     if (lib) {
       try { lib.viewer.setScale(Math.max(0.1, Math.min(8, lib.viewer.getScale() * f))); } catch (e) { ignored('拡大できなければ今の倍率のまま', e); }
@@ -394,6 +412,7 @@ const OfficeView_ = {
   },
   fit(mode: string) {
     const lib = OfficeView.lib;
+    OfficeView.fitMode = mode === 'width' || mode === 'height' ? mode : 'both';   // 【追加 0.921】最後に合わせた方 (前のファイルを引き継ぐときに使う)
     if (lib) { OfficeView.fitLib(lib.viewer, mode); return; }
     const el = OfficeView.el, c = OfficeView.content;
     if (!c) return;

@@ -1,11 +1,12 @@
 import { errorKind, failReason, failText, goneErrorOf } from '../common/errors';   // 【追加 0.846】
 import { html, setHtml } from '../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from './00-prelude';
-import { ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { InitialFit, NativePdfBar, ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
 import { isStep3dSchema, readStepHeadOf } from './45-step-read';   // 【追加 0.756】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
+import { PdfFacts } from './15-pdf-facts';   // 【追加 0.921】
 import type { FileRec } from './02-file-rec';
 import { releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
 import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
@@ -179,10 +180,18 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // 【注記 0.515】この iframe には sandbox が無く、blob: の中身はこのページと同じ権限で動く。
     // PDF だから安全なので、FileTypeConfig.doc に PDF 以外の形式を足さない (足すなら、ここの作りを見直す)
     const viewDocEl = document.getElementById('view-doc') as HTMLIFrameElement;
-    viewDocEl.src = AppState.previewUrl || '';
+    // 【変更 0.918】PDF は ⚙ の「標準PDFのツールバー」で隠すとき、末尾に #toolbar=0 を付ける (書き込みのボタンを出さない)
+    // 【変更 0.921】先に枠を出してから大きさを測り、⚙ の「最初の倍率」が全体なら、1 ページ目の大きさと比べて開き方を決める
     viewDocEl.style.display = 'block';
     pageEl('view-native').style.display = 'flex';
-    if (PdfDisplay.isPdf(fileData)) NativePdf.watch(token);
+    // 【修正 0.924】⚙ の設定ではなく、実際に使う合わせ方 (前のファイルを引き継いで全体になったときも) で決める (PdfFacts.nativeFit、921-03)
+    let fit: string | undefined;
+    if (PdfDisplay.isPdf(fileData)) {
+      fit = await PdfFacts.nativeFit(fileOf(fileData), viewDocEl.clientWidth, viewDocEl.clientHeight);
+      if (isPreviewStale(token)) return;
+    }
+    viewDocEl.src = PdfDisplay.isPdf(fileData) ? NativePdfBar.url(AppState.previewUrl || '', fit) : (AppState.previewUrl || '');
+    if (PdfDisplay.isPdf(fileData)) { NativePdf.watch(token); PdfDisplay.copyNotice(); }   // 【変更 0.918】copyNotice
   },
   folder: async (fileData) => {
     // 【v0.98】XML の構造ダンプ(dashboardHtml)をやめ、管理項目一覧表を出す。
@@ -228,6 +237,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // 解析を待っている間に別の図面へ切り替わっていた場合に、
     // 「新しい図面の Renderer に古い図面を描く」ことになる。
     const renderer: any = new CadRenderer(canvas, false);
+    { const c = InitialFit.cad(); renderer.initialFit = c.mode; renderer.initialRel = c.rel; }   // 【追加 0.921】⚙ の「最初の倍率」(100%・自動は全体。引き継ぐときは全体に対する割合も)
     window.currentCadRenderer = renderer;
     try {
       const doc: any = await parseCadInWorker(fileOf(fileData), 30000, 'preview');
