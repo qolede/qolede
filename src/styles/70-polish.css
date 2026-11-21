@@ -637,3 +637,9 @@
       #set-panel-place select { font: inherit; }
       #pp-reset { font: inherit; color: inherit; background: transparent; border: 1px solid var(--c-line); border-radius: 4px; padding: 4px 8px; cursor: pointer; }
       @media print { .pp-size, #dock-handle { display: none !important; } }
+
+      /* 【追加 0.932】レイヤパネルの色を属性パネルとそろえる (作者の依頼)。0.931 までは本体が rgba(20, 24, 28, .92) で、属性
+         (本体 rgba(26, 29, 32, .92)・見出しの帯 #263238) より黒く、見出しの帯も無かった。外枠と角も属性と同じにする。
+         属性と同じく、背景色の設定 (白・黒・システム) では変えない */
+      #overlay-layers { background: rgba(26, 29, 32, .92); border: 1px solid var(--c-line); border-radius: 8px; overflow: hidden; }
+      #overlay-layers .lp-head { background: #263238; color: #eceff1; border-bottom: 1px solid #546e7a; }
