@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.930';
+      const APP_VERSION = '0.931';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-11-22';
       (function () {
@@ -51,6 +51,14 @@
         document.querySelectorAll('[data-open-folder]').forEach(function (b) {
           b.addEventListener('click', function () {
             main.click();
+            ss.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+          });
+        });
+        // 【追加 0.931】ページ下の「ZIP を開く」も、上の「ZIP を開く」(#zip-btn) を押したのと同じにする
+        const zipMain = document.getElementById('zip-btn');
+        document.querySelectorAll('[data-open-zip]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            if (zipMain) zipMain.click();
             ss.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
           });
         });
