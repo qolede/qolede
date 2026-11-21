@@ -728,7 +728,7 @@ const TouchUI_ = {
       const sel = document.createElement('select');
       sel.id = 'set-jww-color';
       sel.setAttribute('aria-label', 'JWW の線の色');
-      for (const [v, t] of [['print', '印刷向け (黒・灰)'], ['screen', 'jw_cad の画面の色']]) {
+      for (const [v, t] of [['print', '印刷向け (黒・灰)'], ['screen', 'jw_cad の画面の色 (既定)']]) {
         const o = document.createElement('option');
         o.value = v;
         o.textContent = t;
@@ -737,7 +737,7 @@ const TouchUI_ = {
       sel.value = JwwColor.current;
       sel.addEventListener('change', () => JwwColor.apply(sel.value));
       g.appendChild(sel);
-      row('JWW の線の色', g, '印刷向けは線色 1〜7 を黒、8 を灰、9 を薄灰で描きます。jw_cad の画面の色は、図面に保存された画面の色 (水色・緑・紫など) とソリッドの任意色で描きます。印刷にも効きます');
+      row('JWW の線の色', g, '印刷向けは線色 1〜7 を黒、8 を灰、9 を薄灰で描きます。jw_cad の画面の色 (既定) は、図面に保存された画面の色 (水色・緑・紫など) とソリッドの任意色で描きます。印刷にも効きます');
     }
     // 【追加 0.802】画像の表示 (ブラウザ優先・常に自前) と、形式ごとの判定の結果
     {

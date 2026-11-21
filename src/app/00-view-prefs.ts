@@ -259,18 +259,20 @@ export const RecentPref = tipPref('edeliv-viewer-recent', 'set-recent', true);
 // 【追加 0.758】JWW の線の色。既定 (print) は印刷向けの色 (線色 1〜7 は黒、8 は灰、9 は薄灰) で、白い地で読みやすい。
 // screen にすると、図面の見出しにある jw_cad の画面表示色 (線色 1 水色・3 緑・5 紫…、ソリッドの任意色) で描く。
 // 画面にも印刷にも効く (印刷は同じ描き方を使う。印刷の「白黒」を選べば白黒のまま)。SXF の拡張線色 (100 以上) はどちらでも図面の色。
+// 【変更 0.933】既定を screen (jw_cad の画面の色) にした (作者の依頼。0.758〜0.932 は print)。保存してある選択はそのまま使う。
+// 「すべて初期値に戻す」で保存を消したときも screen になる
 export const JwwColor = {
-  current: 'print',
+  current: 'screen',
   KEY: 'edeliv-viewer-jww-color',
   // 変わったときに呼ぶ (23-start が一覧の CAD サムネイルの描き直しを入れる)
   onChange: null as (() => void) | null,
   init() {
     let v = null;
     try { v = localStorage.getItem(JwwColor.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
-    JwwColor.current = v === 'screen' ? 'screen' : 'print';
+    JwwColor.current = v === 'print' ? 'print' : 'screen';   // 【変更 0.933】保存が無ければ screen
   },
   apply(v: string) {
-    const next = v === 'screen' ? 'screen' : 'print';
+    const next = v === 'print' ? 'print' : 'screen';
     if (next === JwwColor.current) return;
     JwwColor.current = next;
     try { localStorage.setItem(JwwColor.KEY, next); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
