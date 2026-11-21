@@ -313,12 +313,14 @@ const TouchUI_ = {
     entry.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
     const row = document.createElement('div'); row.className = 'set-row';
     row.innerHTML = '<span class="set-label">閲覧領域の配置</span><div class="set-value">' +
-      '<label><input type="checkbox" id="layout-pin-attr">属性を右側に固定 (広い画面のみ)</label>' +
       '<label><input type="checkbox" id="layout-bottom-dock">操作盤を内容の外の下端に置く</label>' +
-      '<span class="set-note">未選択の場合は内容に重ねて表示します。右側固定は、ツリーを除いた幅が900px以上のときに適用します。</span></div>';
+      '<span class="set-note">未選択の場合は内容に重ねて表示します。</span></div>';
     pageEl('settings-pop').appendChild(row);
-    const pin: any = document.getElementById('layout-pin-attr'), bottom: any = document.getElementById('layout-bottom-dock');
-    for (const input of [pin, bottom]) {
+    // 【削除 0.935】「属性を右側に固定 (広い画面のみ)」をやめた (作者の依頼。部品の位置 (0.926) で属性を好きな所に置けるので不要)。
+    //   0.934 までに保存した値 (edeliv-layout-pin-attr) は消し、属性はいつも内容に重ねる
+    try { localStorage.removeItem('edeliv-layout-pin-attr'); } catch (e) { ignored('消せない環境でも、もう読まないので害はない', e); }
+    const bottom: any = document.getElementById('layout-bottom-dock');
+    for (const input of [bottom]) {
       try { (input as any).checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
       input.addEventListener('change', () => {
         try { localStorage.setItem('edeliv-' + input.id, (input as any).checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
@@ -332,14 +334,10 @@ const TouchUI_ = {
       const keepImage = currentViewKind() === 'image' && imageState && !imageState.fit;
       const imageWidth = keepImage ? ImageView.renderedSize().w : 0;
       const shown = attr.classList.contains('show');
-      // 非表示になる直前の横幅を使い、固定状態の往復で判定が揺れないようにする。
-      const available = column.clientWidth + (host.parentElement === workspace && !host.hidden ? host.offsetWidth : 0);
       host.hidden = !shown;
       pageEl('attr-toggle-btn').setAttribute('aria-expanded', String(shown));
-      const pinned = pin.checked && !TouchUI.drawer && available >= 900;
-      const target = pinned ? workspace : pane;
       let changed = false;
-      if (host.parentElement !== target) { target.appendChild(host); changed = true; }
+      if (host.parentElement !== pane) { pane.appendChild(host); changed = true; }
       const toolTarget = bottom.checked ? shelf : pane;
       for (const tool of tools) if (tool.parentElement !== toolTarget) { toolTarget.appendChild(tool); changed = true; }
       if (imageWidth > 0) {
@@ -349,7 +347,7 @@ const TouchUI_ = {
           ImageView.apply();
         }
       }
-      const key = [shown, pinned, bottom.checked].join('/');
+      const key = [shown, bottom.checked].join('/');
       if (changed || TouchUI.layoutKey !== key) { TouchUI.closeZoomMenu?.(); TouchUI.layoutKey = key; TouchUI.relayout(); }
     };
     new MutationObserver(apply).observe(attr, { attributes: true, attributeFilter: ['class'] });

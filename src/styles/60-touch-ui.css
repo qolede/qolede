@@ -339,7 +339,6 @@
         display: flex; flex-direction: column; background: var(--c-chrome); color: var(--c-text);
         border: 1px solid var(--c-line); border-radius: 8px; overflow: hidden; box-sizing: border-box; }
       #attr-host[hidden] { display: none; }
-      #workspace > #attr-host { position: static; flex: 0 0 320px; width: 320px; max-height: 100%; border-radius: 0; }
       #attr-host .attr-heading { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 12px; }
       #attr-close { font: inherit; color: inherit; background: transparent; border: 1px solid var(--c-line); padding: 6px 10px; cursor: pointer; }
       #attr-host #overlay-attr { position: static; transform: none; min-width: 0; max-width: none;

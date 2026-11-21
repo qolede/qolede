@@ -100,7 +100,7 @@ describe('登録・保存・初期値に戻す', () => {
 describe('CSS', () => {
   test('6 か所の置き方は内容の中だけに効き、⚙ で外に出した部品ではつまみを隠す', () => {
     for (const p of ['^="t"', '^="b"', '$="l"', '$="r"', '$="c"']) expect(css).toContain('#content-pane [data-pp][data-place' + p + ']');
-    expect(css).toContain('#workspace > #attr-host .pp-grip, #viewer-shelf .pp-grip { display: none; }');
+    expect(css).toContain('#viewer-shelf .pp-grip { display: none; }');
     expect(PLACES.length).toBe(6);
   });
   test('つまみは指で押せる大きさ (44px)。印刷には出さない', () => {
