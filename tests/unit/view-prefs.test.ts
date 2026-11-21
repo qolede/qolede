@@ -207,3 +207,17 @@ test('InitialFit の「前のファイルを引き継ぐ」は合わせ方を引
   InitialFit.last = null;
   InitialFit.current = 'both';
 });
+
+// 【追加 0.933】JWW の線の色は、既定で jw_cad の画面の色。保存した「印刷向け」はそのまま使う
+test('JWW の線の色は既定で screen、保存した print は尊重する', async () => {
+  const { JwwColor, clearSavedPrefs } = await import('../../src/app/00-view-prefs');
+  localStorage.removeItem(JwwColor.KEY);
+  JwwColor.init();
+  expect(JwwColor.current).toBe('screen');
+  localStorage.setItem(JwwColor.KEY, 'print');
+  JwwColor.init();
+  expect(JwwColor.current).toBe('print');
+  clearSavedPrefs();   // すべて初期値に戻すと screen
+  JwwColor.init();
+  expect(JwwColor.current).toBe('screen');
+});
