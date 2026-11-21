@@ -638,8 +638,42 @@
       #pp-reset { font: inherit; color: inherit; background: transparent; border: 1px solid var(--c-line); border-radius: 4px; padding: 4px 8px; cursor: pointer; }
       @media print { .pp-size, #dock-handle { display: none !important; } }
 
-      /* 【追加 0.932】レイヤパネルの色を属性パネルとそろえる (作者の依頼)。0.931 までは本体が rgba(20, 24, 28, .92) で、属性
-         (本体 rgba(26, 29, 32, .92)・見出しの帯 #263238) より黒く、見出しの帯も無かった。外枠と角も属性と同じにする。
-         属性と同じく、背景色の設定 (白・黒・システム) では変えない */
-      #overlay-layers { background: rgba(26, 29, 32, .92); border: 1px solid var(--c-line); border-radius: 8px; overflow: hidden; }
-      #overlay-layers .lp-head { background: #263238; color: #eceff1; border-bottom: 1px solid #546e7a; }
+      /* 【変更 0.934】レイヤ・属性・3D 点群の操作を、操作盤 (浮かぶ部品) と同じ色にする (作者の依頼「同じ色で揃えましょう」)。
+         0.933 までこの 3 つは背景色の設定によらず暗い色 (レイヤ・属性は本体 rgba(26, 29, 32, .92)・見出しの帯 #263238) で、
+         背景色が白のとき、白っぽい操作盤・ページ送り・文字の切替 (--c-float) の中で黒かった。背景色の設定 (白・黒・システム) に従う。
+         マウスを載せたときの吹き出し (#custom-tooltip) は今までどおり暗い色 */
+      #overlay-layers { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 10px; overflow: hidden;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
+      #overlay-layers .lp-head { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
+      #overlay-layers .lp-head .lp-count, #overlay-layers .lp-num { color: var(--c-sub); }
+      #overlay-layers .lp-actions { border-bottom: 1px solid var(--c-line); }
+      #overlay-layers .lp-actions button { background: var(--c-btn); border-color: var(--c-line); color: var(--c-text); }
+      #overlay-layers .lp-actions button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); color: var(--c-text); }
+      #overlay-layers .lp-item:hover { background: var(--c-btn-hover); }
+      #overlay-layers .lp-item.off .lp-name { color: var(--c-sub); }
+      #overlay-layers .lp-swatch { border-color: var(--c-sub); }
+      #overlay-layers .lp-solo { border-color: var(--c-line); color: var(--c-text); background: var(--c-btn); }
+      #overlay-layers .lp-solo:hover { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
+      /* 属性 (0.934): 内容に重ねたときは操作盤と同じ地・角・影。⚙ で内容の外に出したときは、ツリーと同じ操作欄の地 (--c-chrome) のまま */
+      #content-pane > #attr-host { background: var(--c-float); border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
+      #attr-host #overlay-attr { background: transparent; color: var(--c-text); }
+      #attr-host .attr-heading { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
+      #attr-host #attr-close { color: var(--c-text); background: var(--c-btn); border-color: var(--c-line); border-radius: 4px; }
+      #attr-host #attr-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      #overlay-attr .attr-row { border-bottom-color: var(--c-line); }
+      #overlay-attr .attr-note { color: var(--c-sub); }
+      #overlay-attr .attr-tag { color: var(--c-link); }
+      #overlay-attr .attr-header { border-bottom-color: var(--c-accent-line); }
+      #overlay-attr a { color: var(--c-link); }
+      #overlay-attr .ref-missing-note { background: var(--c-btn-hover); }
+      #overlay-attr .attr-hash-btn, #overlay-attr .attr-hash-cmp { color: var(--c-text); background: var(--c-input); border: 1px solid var(--c-line); border-radius: 4px; }
+      #overlay-attr .attr-hash-btn { background: var(--c-btn); }
+      #overlay-attr .attr-hash-btn:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      body[data-theme="white"] #overlay-attr .attr-row.attr-warn { color: #bf360c; }   /* 白い地の上で読めるように (#e65100 は 3.8) */
+      body:not([data-theme="white"]) #overlay-attr .attr-hash-res.ng { color: #ff8a80; }   /* 暗い地の上で読めるように */
+      /* 3D 点群の操作・情報・説明 (0.934): 点群の画面の地 (--view-panel) も背景色の設定に従うので、操作盤と同じ色で読める */
+      .pv-tools, .pv-info, .pv-hint { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+      .pv-tools { border-radius: 10px; }
+      .pv-tools select, .pv-tools button:not([aria-pressed="true"]) { color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
+      .pv-tools button:not([aria-pressed="true"]):hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      .pv-tools button[aria-pressed="true"] { border: 1px solid var(--c-accent-line); border-radius: 4px; }
