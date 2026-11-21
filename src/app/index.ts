@@ -57,7 +57,8 @@ export * from './43-jxl-jxr';   // 【追加 0.736】JPEG XL・JPEG XR
 export * from './45-step-read';   // 【追加 0.756】STEP・IGES・BREP の読み取り (Worker の occt-import-js)
 export * from './47-tree-sort';   // 【追加 0.768】左ツリーのファイルの並べ替え
 export * from './47-file-order';   // 【追加 0.768】ファイルの順序の選択欄と状態
-export * from './46-step-view';   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
+export * from './46-step-view';
+export * from './48-panel-place';   // 【追加 0.926】属性・レイヤなどを動かす (6 か所に吸い付く)   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
 export * from './37-soil-table';   // 【追加 0.543】土質試験の表
 export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './28-jpr';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度

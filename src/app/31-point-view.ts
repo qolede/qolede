@@ -18,6 +18,7 @@ import { compile, lookAt, mul, perspective } from './29-landxml-gl';
 import { Jpr } from './28-jpr';
 import { PointMap } from './32-point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 import { Busy } from './00-busy';   // 【追加 0.864】
+import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
 import { Reopen } from './06-unsupported';   // 【追加 0.901】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
@@ -299,6 +300,7 @@ export const PointView = {
     tools.append(mapBtn, zoneSel, baseSel);
     P.zoneSel = zoneSel; P.baseSel = baseSel; P.mapBtn = mapBtn;
     wrap.appendChild(tools);
+    PanelPlace.attach('pv', tools);   // 【追加 0.926】つまみで 6 か所に動かせる
     const ov = mk('canvas'); ov.className = 'pv-over'; wrap.appendChild(ov); P.ov = ov;
     const info = mk('div'); info.className = 'pv-info'; info.setAttribute('role', 'status');
     P.info = info;

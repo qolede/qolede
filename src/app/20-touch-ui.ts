@@ -16,6 +16,7 @@ import { Gallery, ImageView } from './17-image-gallery';
 import { ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status';
 import { StatusBar } from './18-status-bar';
 import { FileOrder } from './47-file-order';   // 【追加 0.768】
+import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -76,6 +77,7 @@ const TouchUI_ = {
     TouchUI.initMode();   // 【追加 0.514】(操作盤の可変の操作の先頭に入れるので、initStableDock より前)
     TouchUI.initStableDock();
     TouchUI.initCaps();   // 【追加 0.845】(ボタンが全部そろった後)
+    PanelPlace.init();    // 【追加 0.926】属性・レイヤなどのつまみ (属性の入れ物を作る initPhase3 の後)
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.845】記号・アイコンだけのボタンに、小さな名前を添える (改良案 U5 の残り)。
