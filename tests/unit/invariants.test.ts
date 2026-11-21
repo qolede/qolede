@@ -120,7 +120,8 @@ describe('#view-doc (sandbox の無い iframe)', () => {
       "app/07-show-preview.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
       "app/25-dataset-reset.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
     ]);
-    expect(all(/\bviewDocEl\.src\s*=/)).toEqual(["app/06-preview.ts: viewDocEl.src = AppState.previewUrl || '';"]);
+    // 【変更 0.918】PDF は ⚙ の「標準PDFのツールバー」で末尾に #toolbar=0 を付ける (中身は同じ previewUrl)
+    expect(all(/\bviewDocEl\.src\s*=/)).toEqual(["app/06-preview.ts: viewDocEl.src = PdfDisplay.isPdf(fileData) ? NativePdfBar.url(AppState.previewUrl || '', fit) : (AppState.previewUrl || '');"]);
   });
   test('srcdoc はどこにも使わない', () => { expect(all(/\bsrcdoc\b/)).toEqual([]); });
 });

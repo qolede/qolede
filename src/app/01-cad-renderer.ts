@@ -8,6 +8,9 @@ import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変�
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
+  // 【追加 0.924】拡大縮小できる範囲 (全体に合わせた倍率に対する割合)。zoomAt・前の図面の倍率の引き継ぎ・1:1 で同じものを使う
+  static ZOOM_MIN_REL = 0.02;
+  static ZOOM_MAX_REL = 4000;
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare canvas: any;
   declare fileData: any;   // 【追加 0.304】表示中のファイル (本体の 18-nav-status などが付ける)
@@ -27,6 +30,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare fitScale: number;
   declare _sizeWatch: ResizeObserver | null;   // 【追加 0.902】キャンバスの大きさの見張り
   declare rot: number;
+  declare initialFit: string;   // 【追加 0.921】
+  declare fitMode: string;      // 【追加 0.921】
+  declare initialRel: number;   // 【追加 0.921】最初に描いたあと、全体に合わせた大きさに掛ける倍率 (前の図面の倍率を引き継ぐとき)
   declare _inDimBlock: boolean | undefined;   // 【追加 0.857】寸法のブロックの中身を描いている間だけ true
   declare _lastLineWidth: any;
   declare _lastColor: any;
@@ -56,6 +62,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.isThumbnail = isThumbnail;
+    this.initialFit = 'both';   // 【追加 0.921】描いたときの合わせ方 (右の表示は ⚙ の「最初の倍率」)
+    this.fitMode = 'both';      // 【追加 0.921】最後に合わせた方
     this.superSample = (superSample > 0) ? superSample : 1;
     this.doc = null;
     this.margin = 10;
@@ -231,7 +239,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this.view.ty += (cur.h - prev.h) / 2;
     }
     this._lastVsize = cur;
-    if (wasFit && cur.w > 0 && cur.h > 0) { this.fitToScreen(); return; }
+    if (wasFit && cur.w > 0 && cur.h > 0) { this.fitToScreen(this.fitMode); return; }   // 【変更 0.921】合わせていた方 (幅・高さ) で合わせ直す
     const f = this._fitFor(cur);
     if (f && isFinite(f.both) && f.both > 0) this.fitScale = f.both;
     this._queueDraw();
@@ -252,7 +260,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _isFitted(size: { w: number; h: number }) {
     const f = this._fitFor(size);
     if (!f || !(size.w > 0) || !(size.h > 0) || !isFinite(f.both) || f.both <= 0) return false;
-    if (Math.abs(this.view.scale / f.both - 1) >= 0.01) return false;
+    // 【変更 0.921】最後に合わせた方 (fitMode) の倍率と比べる。回しているときは幅と高さが入れ替わる (fitToScreen と同じ)
+    let m = this.fitMode;
+    if (this.rot % 180) m = (m === 'width') ? 'height' : (m === 'height') ? 'width' : m;
+    const want = m === 'width' ? f.sx : m === 'height' ? f.sy : f.both;
+    if (!isFinite(want) || want <= 0 || Math.abs(this.view.scale / want - 1) >= 0.01) return false;
     return Math.abs(this.view.tx - (size.w / 2 - f.cx * this.view.scale)) <= 1.5 && Math.abs(this.view.ty - (size.h / 2 + f.cy * this.view.scale)) <= 1.5;
   }
   // -------------------------------------------------------------------------------------------------
@@ -444,7 +456,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     registerLayers(this._byLayerCache);
     for (const vpc of this._viewportClips) registerLayers(vpc.layerCache);
     this._resizeCanvas();
-    this.fitToScreen();
+    this.fitToScreen(this.initialFit);   // 【変更 0.921】右の表示は ⚙ の「最初の倍率」(06-preview が入れる)。サムネイルは全体
+    // 【追加 0.921】前の図面の倍率を引き継ぐときは、全体から同じ割合だけ拡大縮小する (中心は図面の中央)。1 回だけ (シートを替えたら全体)
+    // 【修正 0.924】割合は zoomAt と同じ範囲 (ZOOM_MIN_REL〜ZOOM_MAX_REL) に収めてから掛ける。0.923 までは 0.01〜10000 に収めたので、
+    // 全体の 4000 倍を超える倍率 (大きな座標の図面の 100% など) を引き継ぐと zoomAt に断られ、全体のままだった (921-04)
+    if (this.initialRel && this.initialRel !== 1 && isFinite(this.initialRel)) { const k = this._clampRel(this.initialRel); this.initialRel = 1; this.zoomBy(k); }
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.133】いま組み上げたキャッシュに、実際に見える図形があるか。
@@ -558,6 +574,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【変更 0.213】回しているときは、回す前の仮の画面に合わせる (_vsize)。
     // 「幅」「高さ」は実際の画面の向きで言うので、90・270 度では入れ替える。
     const { w, h } = this._vsize();
+    this.fitMode = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.921】枠の大きさが変わったときに同じ方で合わせ直す
     if (this.rot % 180) mode = (mode === 'width') ? 'height' : (mode === 'height') ? 'width' : mode;
     // 【変更 0.902】倍率と中心の計算は _fitFor に切り出した (枠の大きさが変わったときにも使う)
     const fit = this._fitFor({ w, h });
@@ -588,7 +605,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     [sx, sy] = this._toVirtual(sx, sy);
     const next = this.view.scale * factor;
     // 極端な倍率で NaN / 描画不能にならないよう制限する
-    if (next < this.fitScale * 0.02 || next > this.fitScale * 4000) return;
+    // 【変更 0.924】範囲を CadRenderer.ZOOM_MIN_REL・ZOOM_MAX_REL にまとめた (引き継ぎ・100% と同じ範囲にするため)。わずかな誤差は許す
+    if (next < this.fitScale * CadRenderer.ZOOM_MIN_REL * (1 - 1e-9) || next > this.fitScale * CadRenderer.ZOOM_MAX_REL * (1 + 1e-9)) return;
     const [wx, wy] = this._screenToWorld(sx, sy);
     this.view.scale = next;
     this.view.tx = sx - wx * this.view.scale;
@@ -597,11 +615,17 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // -------------------------------------------------------------------------------------------------
   // 1:1 (図面 1mm = 画面 1px 相当) に戻す
+  // 【追加 0.924】全体に対する割合 rel を、拡大縮小できる範囲に収める
+  _clampRel(rel: number) {
+    return Math.max(CadRenderer.ZOOM_MIN_REL, Math.min(CadRenderer.ZOOM_MAX_REL, rel));
+  }
   zoomActualSize() {
     if (!this.doc) return;
     const { w, h } = this._vsize();
     const [wx, wy] = this._screenToWorld(w / 2, h / 2);
-    this.view.scale = 1;
+    // 【修正 0.924】1:1 が拡大縮小できる範囲 (全体の 0.02〜4000 倍) の外なら、範囲の端にする。0.923 までは範囲の外にも出られ、
+    // その倍率を次の図面へ引き継ぐと断られた (921-04)。全体の倍率が分からないときは今までどおり 1
+    this.view.scale = this.fitScale > 0 && isFinite(this.fitScale) ? this.fitScale * this._clampRel(1 / this.fitScale) : 1;
     this.view.tx = w / 2 - wx;
     this.view.ty = h / 2 + wy;
     this._queueDraw();

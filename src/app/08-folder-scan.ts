@@ -541,7 +541,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const sortMeta = new Map<string, SortMeta>();   // 【追加 0.768】ファイルの id → 並べ替えの材料
   const visibleFiles = filesArray.filter(f => {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
-    return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS);   // 【変更 0.390】XML は設定で出す (既定で出す)
+    return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS, f.customPath || f.name);   // 【変更 0.390】XML は設定で出す (【変更 0.916】既定は出さない。【変更 0.922】隠すのは管理ファイルだけ)
   });
   if (visibleFiles.length === 0) {
     loadingStatus.innerText = "表示できるファイルがありませんでした。";

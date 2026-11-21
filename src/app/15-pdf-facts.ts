@@ -3,7 +3,8 @@
 // 圧縮された部分 (オブジェクトストリーム) の中は読まないので、そこにしか無いものは「見つからない」になる。その旨も出す。
 // 大きなファイルは先頭と末尾だけを読む (PDF_FACTS_SCAN_BYTES)。読んだ範囲も出す。
 import { ignored } from '../common/ignore';
-import { PDF_FACTS_SCAN_BYTES } from '../common/limits';
+import { InitialFit } from './00-view-prefs';   // 【追加 0.924】
+import { PDF_FACTS_SCAN_BYTES, PDF_PAGE_HEAD_BYTES, PDF_PAGE_TAIL_BYTES } from '../common/limits';
 
 export interface PdfFacts {
   version: string;        // 見出しの版 (1.7 など)
@@ -74,6 +75,97 @@ export const PdfFacts = {
     } catch (e) { ignored('読めないときは出さない', e); }
     PdfFacts.cache.set(file, r);
     return r;
+  },
+  // 【追加 0.921】1 ページ目の見た目の大きさ (pt。/Rotate が 90・270 なら幅と高さを入れ替える)。標準PDFを「全体」で開くときに、
+  // Edge の PDF ビューワーが #view=Fit を読まないため、幅に合わせる (FitH) か高さに合わせる (FitV) かを決めるのに使う。
+  // 先頭の PAGE_HEAD_BYTES (と末尾の PAGE_TAIL_BYTES) だけを文字のまま探す。圧縮された部分にしか無いなど、見つからなければ null
+  // 【修正 0.924】ページの木 (/Root → /Pages → /Kids の先頭) をたどって、表示の順で 1 ページ目のものを使う。0.923 までは
+  // ファイルの中で最初に現れる /Type /Page を使ったので、2 ページ目以降が先に書かれた PDF では別のページの大きさで決めた
+  // (0.921 のレビューの 921-02)。/MediaBox・/Rotate は親の /Pages から受け継ぐ形も読む。木をたどれないときは、
+  // ページが 1 つしか見つからない場合だけそのページを使い、ほかは null (呼ぶ側は高さに合わせる)
+  PAGE_HEAD_BYTES: PDF_PAGE_HEAD_BYTES,
+  PAGE_TAIL_BYTES: PDF_PAGE_TAIL_BYTES,
+  pageSizeOf(s: string): { w: number; h: number } | null {
+    const box = (t: string) => {
+      const m = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(t);
+      if (!m) return null;
+      const w = Math.abs(+m[3] - +m[1]), h = Math.abs(+m[4] - +m[2]);
+      return w > 0 && h > 0 && isFinite(w) && isFinite(h) ? { w, h } : null;
+    };
+    const rotOf = (t: string) => { const r = /\/Rotate\s+(-?\d+)/.exec(t); return r ? ((+r[1] % 360) + 360) % 360 : null; };
+    // 番号 n・世代 g のオブジェクトの中身 (obj から endobj まで)。追記で同じ番号が何度も出るときは、後ろ (新しい方) を使う
+    const objOf = (n: string, g: string) => {
+      const re = new RegExp('(?:^|[^0-9])' + n + '\\s+' + g + '\\s+obj\\b', 'g');
+      let m: RegExpExecArray | null, at = -1;
+      while ((m = re.exec(s))) at = m.index;
+      if (at < 0) return null;
+      const end = s.indexOf('endobj', at);
+      return s.slice(at, end >= 0 ? end : at + 65536);
+    };
+    // 辞書の中で key が指す参照 (n g R) の最初のもの
+    const refOf = (t: string, key: string) => {
+      const m = new RegExp('/' + key + '\\s*(\\[\\s*)?(\\d+)\\s+(\\d+)\\s+R').exec(t);
+      return m ? [m[2], m[3]] as [string, string] : null;
+    };
+    const isType = (t: string, name: string) => new RegExp('/Type\\s*/' + name + '(?![a-zA-Z])').test(t);
+    const shape = (size: { w: number; h: number } | null, rot: number | null) =>
+      !size ? null : rot === 90 || rot === 270 ? { w: size.h, h: size.w } : size;
+    // ページの木の根 (/Pages) を探す: 末尾の /Root (trailer か xref ストリームの辞書) の /Pages、無ければ /Type /Catalog の /Pages
+    let rootRef: [string, string] | null = null;
+    { const re = /\/Root\s+(\d+)\s+(\d+)\s+R/g; let m: RegExpExecArray | null; while ((m = re.exec(s))) rootRef = [m[1], m[2]]; }
+    let catalog = rootRef ? objOf(rootRef[0], rootRef[1]) : null;
+    if (!catalog) { const c = /\/Type\s*\/Catalog(?![a-zA-Z])/.exec(s); if (c) { const st = s.lastIndexOf('obj', c.index); const en = s.indexOf('endobj', c.index); catalog = s.slice(st >= 0 ? st : c.index, en >= 0 ? en : c.index + 4096); } }
+    const pagesRef = catalog ? refOf(catalog, 'Pages') : null;
+    if (pagesRef) {
+      // 根から /Kids の先頭をたどる。/MediaBox・/Rotate は下の段にあれば上書き (受け継ぎ)。輪や深すぎる木は諦める
+      let ref: [string, string] | null = pagesRef, size: { w: number; h: number } | null = null, rot: number | null = null;
+      for (let depth = 0; ref && depth < 64; depth++) {
+        const o = objOf(ref[0], ref[1]);
+        if (!o) return null;   // 圧縮された部分か、読んでいない所にある
+        // 子の /Kids の配列より前の部分 (自分の辞書の値) から /MediaBox・/Rotate を読む
+        size = box(o.replace(/\/Kids\s*\[[^\]]*\]/, '')) || size;
+        const r = rotOf(o); if (r !== null) rot = r;
+        if (isType(o, 'Page')) return shape(size, rot);
+        if (!isType(o, 'Pages')) return null;
+        ref = refOf(o, 'Kids');
+      }
+      return null;
+    }
+    // 木が見つからないとき (断片だけのとき): ページが 1 つだけなら、そのページと親から読む
+    const pages = s.match(/\/Type\s*\/Page(?![a-zA-Z])/g);
+    if (!pages || pages.length !== 1) return null;
+    const page = /\/Type\s*\/Page(?![a-zA-Z])/.exec(s)!;
+    const start = s.lastIndexOf('obj', page.index), end = s.indexOf('endobj', page.index);
+    let obj: string | null = s.slice(start >= 0 ? start : page.index, end >= 0 ? end : page.index + 4096);
+    let size: { w: number; h: number } | null = null, rot: number | null = null;
+    for (let depth = 0; obj && depth < 64; depth++) {
+      if (!size) size = box(obj.replace(/\/Kids\s*\[[^\]]*\]/, ''));
+      if (rot === null) rot = rotOf(obj);
+      if (size && rot !== null) break;
+      const p = refOf(obj, 'Parent');
+      obj = p ? objOf(p[0], p[1]) : null;
+    }
+    return shape(size || box(s), rot);
+  },
+  async firstPageSize(file: Blob): Promise<{ w: number; h: number } | null> {
+    try {
+      const head = latin1(new Uint8Array(await file.slice(0, PdfFacts.PAGE_HEAD_BYTES).arrayBuffer()));
+      if (!/%PDF-/.test(head.slice(0, 1024))) return null;
+      // 【追加 0.924】末尾も読む (/Root のある trailer や、追記された /Catalog・/Pages は末尾にあることが多い)
+      const from = Math.max(PdfFacts.PAGE_HEAD_BYTES, file.size - PdfFacts.PAGE_TAIL_BYTES);
+      const tail = file.size > from ? latin1(new Uint8Array(await file.slice(from).arrayBuffer())) : '';
+      return PdfFacts.pageSizeOf(tail ? head + '\n' + tail : head);
+    } catch (e) { ignored('読めないときは大きさが分からないとして扱う', e); return null; }
+  },
+  // 【追加 0.924】標準PDFの URL に付ける開き方。実際に使う合わせ方 (keep で引き継いだものも含む) が全体のときだけ、1 ページ目の大きさと
+  // 枠 (frameW・frameH) を比べて決める。ほかは undefined (NativePdfBar.url が大きさ無しで決める)。0.923 までは ⚙ の設定が「全体」の
+  // ときだけ大きさを測り、「前のファイルを引き継ぐ」で全体になったときと、PDFium の画面の「標準PDFビューワで開く」では測らずに、
+  // 横長のページでも高さに合わせた (921-03)
+  async nativeFit(file: Blob, frameW: number, frameH: number): Promise<string | undefined> {
+    const m = InitialFit.pick('pdf').mode;
+    if (m !== 'both' && m !== 'scale') return undefined;
+    const page = InitialFit.isFirefox() ? null : await PdfFacts.firstPageSize(file);
+    return InitialFit.nativeParam(page, frameW, frameH);
   },
   // ファイル情報に出す行 [見出し, 値]
   rows(f: PdfFacts): [string, string][] {

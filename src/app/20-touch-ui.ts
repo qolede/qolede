@@ -1,7 +1,7 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { ImgSelf, JwwColor, ToolbarSize, UiText } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, type TipPref } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
@@ -468,6 +468,7 @@ const TouchUI_ = {
     }
     pop.querySelectorAll('.set-row').forEach(r => tag(r, '保存される', 'このブラウザに保存され、次回も使います'));
     TouchUI.sortSettings();   // 【追加 0.865】
+    TouchUI.addResetAll();    // 【追加 0.917】
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.865】⚙ の棚卸し (改良案 U21)。行を分類ごとの見出しの下に並べ直し、上に検索の欄を置く。
@@ -475,9 +476,9 @@ const TouchUI_ = {
   // 行の中身・保存のしかた・キー操作は変えない。
   SET_GROUPS: <[string, string[]][]>[
     ['移動と操作', ['ファイルを送る範囲', '押しっぱなしの送り方', 'ホイールの向き', '操作のモード']],
-    ['見た目', ['右側の背景', 'ボタンの大きさ', '文字の大きさ', 'ボタンの名前', '閲覧領域の配置']],
+    ['見た目', ['右側の背景', 'ボタンの大きさ', '文字の大きさ', 'ボタンの名前', '閲覧領域の配置', '属性の吹き出し']],
     ['図面・写真', ['JWW の線の色', '画像の表示', 'ツリーの検証の印']],
-    ['文書・データ', ['標準PDF', 'XML のファイル']],
+    ['文書・データ', ['標準PDF', '標準PDFのツールバー', 'XML のファイル']],
     ['その他', []]
   ],
   sortSettings() {
@@ -535,6 +536,33 @@ const TouchUI_ = {
     // 開くたびに探す欄を空にする (Esc は ⚙ を閉じるので、前の絞り込みが残らないように)
     search.value = '';
     TouchUI.filterSettings('');
+  },
+  // 【追加 0.917】⚙ の下端に「すべて初期値に戻す」を置く (作者の依頼)。設定の検索で絞り込んでも隠さない。
+  // 押すと確かめてから、このブラウザに保存した設定 (clearSavedPrefs) をすべて消し、開き直す。開いている成果品は閉じて起動画面に戻る
+  // (各部品の表示を一つずつ初期値へ戻すより、開き直して初期値で組み立て直す方が確実なため)
+  addResetAll() {
+    const pop = pageEl('settings-pop');
+    let r = document.getElementById('set-reset-all');
+    if (!r) {
+      r = document.createElement('div');
+      r.id = 'set-reset-all';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.id = 'set-reset-all-btn';
+      b.textContent = 'すべて初期値に戻す';
+      b.title = 'このブラウザに保存した Qolédé の設定をすべて消して、初期値で開き直します';
+      const n = document.createElement('span');
+      n.className = 'set-note';
+      n.textContent = '上の設定のほか、ツリーの幅・一覧の列数・印刷の設定なども初期値に戻ります。開いている成果品は閉じて、起動画面に戻ります';
+      r.append(b, n);
+      b.addEventListener('click', () => {
+        if (!window.confirm('このブラウザに保存した設定をすべて初期値に戻します。開いている成果品は閉じて、起動画面に戻ります。よろしいですか？')) return;
+        clearSavedPrefs();
+        (AppState as any).leaving = true;
+        location.reload();
+      });
+    }
+    pop.appendChild(r);   // 分類の見出しより後ろ (いつも下端) に置く
   },
   filterSettings(q: string) {
     const pop = pageEl('settings-pop');
@@ -613,6 +641,27 @@ const TouchUI_ = {
       if (sel) g.appendChild(sel);
       row('ボタンの大きさ', g, '上のツールバーと右下の操作盤のボタンをまとめて変えます');
     }
+    // 【追加 0.921】ファイルを開いたときの最初の倍率・合わせ方 (作者の依頼。既定は全体に合わせる)
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const sel = document.createElement('select');
+      sel.id = InitialFit.selId;
+      sel.setAttribute('aria-label', '最初の倍率');
+      for (const [v, t] of INITIAL_FIT_CHOICES) {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        sel.appendChild(o);
+      }
+      sel.value = InitialFit.current;
+      sel.addEventListener('change', () => InitialFit.apply(sel.value));
+      g.appendChild(sel);
+      row('最初の倍率', g, 'ファイルを開いたときの倍率です (次に開いたファイルから)。写真・画像・TIFF・PDF・図面・Word などの用紙のある文書に効きます。' +
+        '図面の 100% は全体で開きます。標準PDFは、ブラウザの PDF ビューワーに開き方を指定します (Edge は全体の指定を読まないので、1 ページ目の形に合わせて幅か高さに合わせます。Firefox はその指定の書き方で開きます)。表 (Excel・CSV)・テキスト・LandXML の図・地図・点群・IFC は対象外で、今までどおりに開きます。' +
+        '前のファイルを引き継ぐは、前のファイルの合わせ方 (全体・幅・高さ) で開きます。手で拡大縮小していたときは、同じ種類のファイルなら同じ倍率、種類が違えば全体で開きます (開き直すと全体から)。' +
+        '自動は 0.920 までと同じで、A4 縦などの文書の PDF は幅、Word などは 1 ページ全体、ほかは全体 (縦長の画面では PDF・TIFF は幅) で開きます');
+    }
     // 【追加 0.549】画面の文字の大きさ
     {
       const g = document.createElement('div');
@@ -630,6 +679,24 @@ const TouchUI_ = {
       sel.addEventListener('change', () => UiText.apply(sel.value));
       g.appendChild(sel);
       row('文字の大きさ', g, 'ツリー・下の状態表示・属性・ヘルプ・ボタンをまとめて変えます。図面や文書の中身は変わりません');
+    }
+    // 【追加 0.914】ツリーの属性の吹き出し。【変更 0.915】右の一覧のサムネイルの吹き出しも同じ行に (別々に切り替える)
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group set-tips';
+      const box = (pref: TipPref, text: string) => {
+        const lab = document.createElement('label');
+        const b = document.createElement('input');
+        b.type = 'checkbox';
+        b.id = pref.boxId;
+        b.checked = pref.current;
+        b.addEventListener('change', () => pref.apply(b.checked));
+        lab.append(b, document.createTextNode(' ' + text));
+        g.appendChild(lab);
+      };
+      box(TreeTip, 'ツリーの行');
+      box(GalleryTip, '右の一覧のサムネイル');
+      row('属性の吹き出し', g, 'ポインタを乗せたときに、そのファイル・フォルダの属性を吹き出しで出します。チェックを外した方は出しません。選んだファイルの属性は、オフでも属性の欄 (A キー) で見られます');
     }
     // 【追加 0.758】JWW の線の色
     {
@@ -682,6 +749,22 @@ const TouchUI_ = {
       g.className = 'tb-group';
       g.appendChild(keyLabel);
       row('標準PDF', g, 'ON にすると、標準PDFの表示をクリックしたあとも ← → などのキーでファイルを送れます。PDF の中の検索・文字の選択を使うときは OFF にしてください');
+    }
+    // 【追加 0.918】標準PDF (ブラウザ内蔵の PDF ビューワー) のツールバー。既定は出さない (書き込みのボタンを出さないため。作者の依頼)
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const lab = document.createElement('label');
+      const b = document.createElement('input');
+      b.type = 'checkbox';
+      b.id = NativePdfBar.boxId;
+      b.checked = NativePdfBar.current;
+      b.addEventListener('change', () => NativePdfBar.apply(b.checked));
+      lab.append(b, document.createTextNode(' ツールバーを出す'));
+      g.appendChild(lab);
+      row('標準PDFのツールバー', g, 'オフ (既定) では、標準PDFのツールバーを隠します。Qolédé はファイルの写しを表示しているので、手書きや強調表示などを書き込んでも元のファイルは変わりません。' +
+        'そのため書き込みのボタンを出さないようにしています。ツールバーごと隠れるので、倍率・ページ番号・保存・印刷のボタンも出ません (Ctrl+ホイールの拡大、Ctrl+F の検索は使えます)。' +
+        'ブラウザによっては、右クリックなどから書き込めることがあります。オンにすると、ブラウザのツールバーをそのまま出します');
     }
     // 空になったツールバーの区切りを消す
     document.querySelectorAll('#toolbar > .tb-group').forEach(g => { if (!g.children.length) g.remove(); });
@@ -878,9 +961,9 @@ const TouchUI_ = {
       const h = document.createElement('div');
       h.className = 'set-row';
       h.innerHTML = '<span class="set-label">押しっぱなしの送り方</span><div class="set-value">' +
-        '<label title="途中は選択と位置だけを動かし、止めたファイルを開く (写真は 0.4 秒ごとに 1 枚見せる)"><input type="radio" name="hold-mode" value="skip"> 止まったところだけ表示 (速い)</label>' +
-        '<label title="1 つずつ描き終えてから次へ進む。重いファイルではゆっくりになる (既定)"><input type="radio" name="hold-mode" value="show"> 1 つずつ表示しながら送る (既定)</label>' +
-        '<span class="set-note">← → ・Space を押し続けたときの動きです。既定の「表示しながら送る」では、前のファイルを描き終えてから次へ進みます (描いている間のキーの繰り返しは溜めません)。「止まったところだけ表示」では途中を飛ばし、止めたファイルを開きます (写真は 0.4 秒ごとに 1 枚見せる)。1 回ずつ押したときは、どちらも同じです</span></div>';
+        '<label title="途中は選択と位置だけを動かし、止めたファイルを開く (写真は 0.4 秒ごとに 1 枚見せる)。既定"><input type="radio" name="hold-mode" value="skip"> 止まったところだけ表示 (速い・既定)</label>' +
+        '<label title="1 つずつ描き終えてから次へ進む。重いファイルではゆっくりになる"><input type="radio" name="hold-mode" value="show"> 1 つずつ表示しながら送る</label>' +
+        '<span class="set-note">← → ・Space を押し続けたときの動きです。既定の「止まったところだけ表示」では途中を飛ばし、止めたファイルを開きます (写真は 0.4 秒ごとに 1 枚見せる)。「表示しながら送る」では、前のファイルを描き終えてから次へ進みます (描いている間のキーの繰り返しは溜めません)。1 回ずつ押したときは、どちらも同じです</span></div>';
       r.after(h);
       h.querySelectorAll('input[name="hold-mode"]').forEach((x: any) => {
         x.checked = x.value === NavHold.mode;
@@ -1044,8 +1127,12 @@ const TouchUI_ = {
       const st = AppState.imgState, k = r.w / nw;
       const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * Math.max(1, b);
       let mode = null;
+      // 【修正 0.924】幅・高さに合わせていて (imgState.fit)、その倍率のままなら、その合わせ方を先に出す。0.923 までは全体の倍率と
+      // 同じになる縦横比のとき (幅に合わせた横長の写真など) に「全体」と出し、前のファイルを引き継ぐときに次の写真が全体で開いた (0.921 のレビューの 921-01)
+      const f = (st as any).fit;
+      if ((f === 'width' || f === 'height') && near(st.scale, ImageView.fitScale(f))) mode = f;
       // 【変更 0.213】回しているときも、回したあとの見た目で合わせ方を判定する
-      if (near(st.scale, ImageView.fitScale('both'))) mode = 'both';
+      else if (near(st.scale, ImageView.fitScale('both'))) mode = 'both';
       else if (near(st.scale, ImageView.fitScale('width'))) mode = 'width';
       else if (near(st.scale, ImageView.fitScale('height'))) mode = 'height';
       return { scale: k * st.scale, mode };
@@ -1053,7 +1140,10 @@ const TouchUI_ = {
     if (kind === 'cad') {
       const r = window.currentCadRenderer;
       if (!r || !r.doc || !r.view) return null;
-      const mode = r.fitScale && Math.abs(r.view.scale / r.fitScale - 1) < 0.01 ? 'both' : null;
+      // 【変更 0.921】幅・高さに合わせて開いた図面もその合わせ方を出す (_isFitted は最後に合わせた方で比べる)
+      // 【修正 0.924】幅・高さに合わせたままなら、全体と同じ倍率でも幅・高さを先に出す (921-01。0.923 までは全体と出た)
+      let mode: string | null = r.fitMode && r.fitMode !== 'both' && r._isFitted && r._isFitted(r._vsize()) ? r.fitMode : null;
+      if (!mode && r.fitScale && Math.abs(r.view.scale / r.fitScale - 1) < 0.01) mode = 'both';
       // 【変更 0.211】図面の倍率は「全体に合わせた大きさ」を 100% として出す (画面の画素あたりの
       // 図面の単位では、人が読んで意味の分かる数にならなかった)。UI洗練化提案_0209 の 5
       if (r.fitScale > 0) return { scale: r.view.scale / r.fitScale, mode, rel: true };
@@ -1067,7 +1157,7 @@ const TouchUI_ = {
       const lib = OfficeView.lib;
       let z = null;
       if (lib) { try { z = lib.viewer.getScale(); } catch (e) { ignored('拡大率を読めなければ表示を更新しないだけ', e); } } else if (OfficeView.content) z = OfficeView.zoom;
-      return (typeof z === 'number' && z > 0) ? { scale: z, mode: null } : null;
+      return (typeof z === 'number' && z > 0) ? { scale: z, mode: kind === 'office' ? OfficeView.fitMode : null } : null;   // 【変更 0.921】合わせ方も
     }
     return null;
   },
@@ -1083,7 +1173,7 @@ const TouchUI_ = {
       const pct = (p < 10 ? p.toFixed(1) : String(Math.round(p))) + '%';
       const name = ({ both: '全体', width: '幅', height: '高さ' } as Record<string, string>)[z.mode!];
       if (z.textPx) t = '文字 ' + z.textPx + 'px';            // 【追加 0.211】
-      else if (z.rel) t = z.mode === 'both' ? '全体' : '全体の ' + pct;   // 【追加 0.211】図面
+      else if (z.rel) t = z.mode === 'both' ? '全体' : name ? name + ' · 全体の ' + pct : '全体の ' + pct;   // 【追加 0.211】図面 【変更 0.921】幅・高さ
       else t = name ? name + ' · ' + pct : pct;
     }
     rb.hidden = !t;

@@ -1,12 +1,15 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
 import { must, pageEl, showToast } from './00-prelude';
+import { InitialFit, NativePdfBar } from './00-view-prefs';   // 【追加 0.918】【変更 0.921】InitialFit
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { AppState } from './02-app-state';
 import { showPreview } from './07-show-preview';
 import { PageBar } from './16-layers-pages';
 import { updateNavState } from './18-nav-status';
+import { fileOf } from './02-file-rec';   // 【追加 0.924】
 import type { FileRec } from './02-file-rec';
+import { PdfFacts } from './15-pdf-facts';   // 【追加 0.924】
 import type { PageSource } from './16-layers-pages';
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX, TIFF_OVERVIEW_BAND_PIXELS, TIFF_OVERVIEW_PIXELS, TIFF_OVERVIEW_WORK_PIXELS } from '../common/limits';   // 【追加 0.687】
 // 【追加 0.687】TIFF を PDF に包んだもの (src/tiff/tiff-pdf.ts) を、PDF と同じく見えている範囲だけ描くための出どころ。
@@ -410,7 +413,7 @@ export const PdfPane = {
     if (!tiff) ViewMode.setPdfPage(null);   // 【追加 0.514】前の PDF の判定を持ち越さない (1 ページ目を描いたら決め直す)
     const keep = tiff && tiff.keep;
     const s: PdfSession = { token, fileData, request: 0, index: tiff ? tiff.pageIndex : 0, requestedIndex: tiff ? tiff.pageIndex : 0,
-      scale: keep ? keep.scale : 1, fitMode: keep ? keep.fitMode : PdfPane.defaultFit(tiff ? 'image' : 'pdf'),   // 【変更 0.194】縦長の画面は幅に合わせる
+      scale: keep ? keep.scale : PdfPane.initialScale(tiff ? 'tiff' : 'pdf'), fitMode: keep ? keep.fitMode : PdfPane.initialFit(tiff ? 'image' : 'pdf'),   // 【変更 0.921】⚙ の「最初の倍率」(InitialFit)。100% のときは null (scale 1)
       tx: keep ? keep.tx : 0, ty: keep ? keep.ty : 0, rot: keep ? keep.rot : 0, closed: false, pdf: null, worker: null,
       loadingTask: null, renderTask: null, tail: Promise.resolve(),
       openOperation: null, renderOperation: null, shown: false, pageError: null,
@@ -421,7 +424,15 @@ export const PdfPane = {
     PdfPane.note.textContent = tiff ? 'TIFF を読み込み中…' : 'PDFを読み込み中…';
     const nativeLink = document.getElementById('pdf-native') as HTMLAnchorElement;
     nativeLink.hidden = !!tiff || !PdfDisplay.nativeAvailable();
-    if (!nativeLink.hidden) nativeLink.href = AppState.previewUrl || '';
+    if (!nativeLink.hidden) {
+      const base = AppState.previewUrl || '';
+      nativeLink.href = NativePdfBar.url(base);   // 【変更 0.918】ツールバーを隠すときは別のタブでも隠す
+      // 【修正 0.924】全体で開くときは、埋め込みの標準PDFと同じく 1 ページ目の大きさで幅か高さかを決める。別のタブは今の窓とほぼ同じ大きさで開くので、
+      // 窓の内側の大きさと比べる。0.923 までは大きさを渡さず、横長のページでも高さに合わせた (921-03)。測り終わるまでは大きさ無しの開き方
+      PdfFacts.nativeFit(fileOf(fileData), window.innerWidth, window.innerHeight).then(fit => {
+        if (fit !== undefined && PdfPane.current(s) && !nativeLink.hidden) nativeLink.href = NativePdfBar.url(base, fit);
+      }, e => ignored('測れなければ大きさ無しの開き方のまま', e));
+    }
     const url = AppState.previewUrl;
     const operation = s.openOperation = PdfAsync.operation(PdfAsync.OPEN_MS,
       'PDFの読み込みが30秒以内に終わりませんでした。');
@@ -641,6 +652,17 @@ export const PdfPane = {
   },
   // 【追加 0.194】開いたときの合わせ方。縦長の表示領域 (縦置きのタブレットなど) では
   // ページ全体に合わせると文字が小さくなるので、幅に合わせて縦に送って読む。
+  // 【追加 0.921】開いたときの合わせ方。⚙ の「最初の倍率」(InitialFit) に従う。自動なら defaultFit (0.920 までと同じ)、100% なら null (scale 1 のまま)
+  // 【変更 0.921】前のファイルを引き継ぐ (keep) ときは InitialFit.pick が決める。kind が 'image' のときは TIFF
+  initialFit(kind: string): string | null {
+    const m = InitialFit.pick(kind === 'image' ? 'tiff' : kind).mode;
+    if (m === 'auto') return PdfPane.defaultFit(kind);
+    return m === '1' || m === 'scale' ? null : m;
+  },
+  initialScale(kind: string): number {
+    const p = InitialFit.pick(kind);
+    return p.mode === 'scale' ? Math.max(0.05, Math.min(40, p.scale)) : 1;
+  },
   defaultFit(kindIn?: string): string {   // 【変更 0.687】kindIn: 'pdf' か 'image' (TIFF)。省くと表示中のもの
     const kind = kindIn || PdfPane.modeKey(PdfPane.session);
     const st = PdfPane.stage;
@@ -908,9 +930,17 @@ export const PdfDisplay = {
     const name = mode === 'native' ? '標準PDF' : 'PDFium';
     const auto = mode !== PdfDisplay.mode;
     const why = auto && PdfDisplay.attempt.reason ? PdfDisplay.attempt.reason + ' ' : '';
-    return { label: name + (auto ? ' (自動で切り替え)' : ''), warn: auto,
+    return { label: name + (auto ? ' (自動で切り替え)' : ''), warn: auto, copy: mode === 'native' && NativePdfBar.current,   // 【追加 0.918】
       title: (auto ? why + '選んでいる方式 (' + (PdfDisplay.mode === 'native' ? '標準PDF' : 'PDFium') + ') では出せなかったため、' + name + 'で表示しています。'
         : name + 'で表示しています。') + '右下の操作盤の「見る(PDFium)」「検索・印刷(標準)」で切り替えられます' };
+  },
+  // 【追加 0.918】標準PDFのツールバーを出して表示したとき、写しであることをトーストで 1 回だけ知らせる (開き直すまで。作者の依頼)。
+  // 状態表示にはいつも出す (route の copy)
+  copyNoticed: false,
+  copyNotice() {
+    if (!NativePdfBar.current || PdfDisplay.copyNoticed) return;
+    PdfDisplay.copyNoticed = true;
+    showToast('表示しているのは PDF の写しです。ツールバーで手書きなどを書き込んでも、元のファイルは変わりません。', 'info');
   },
   // 【追加 0.839】どの方式でも出せなかったとき (失敗の案内を出す所が呼ぶ)
   failed(token: number, reason?: string) {
@@ -927,6 +957,14 @@ export const PdfDisplay = {
     return s.tiff.ovShown
       ? { label: 'TIFF (全体像で表示中)', title: '縮めて見ている間は、先に作った全体像 (下見の絵) を出しています。拡大すると、見えている範囲を PDFium で細かく描き直します' }
       : { label: 'TIFF (精細表示)', title: '見えている範囲だけを PDFium で細かく描いています (大きな TIFF をすばやく開くため)' };
+  },
+  // 【追加 0.918】⚙ の「標準PDFのツールバー」を変えたとき、いま出ている標準PDFを表示し直す (#toolbar=0 の有無を変えるため)。
+  // iframe へ中身を入れるのは doc の表示の 1 か所だけにしておく (invariants の試験) ので、同じファイルを表示し直す。
+  // 読み直すので、見ていたページの位置は先頭に戻る
+  reshowNative() {
+    if (PdfDisplay.activeMode !== 'native' || !PdfDisplay.isPdf(AppState.files[AppState.currentIndex])) return;
+    if (pageEl('view-native').style.display !== 'flex') return;
+    void showPreview(AppState.currentIndex, { force: true, pdfMode: 'native' });
   },
   select(mode: string) {
     if (!['pdfjs', 'native'].includes(mode)) return;

@@ -1,4 +1,5 @@
 import { failText } from '../common/errors';   // 【追加 0.846】
+import { NativePdfBar } from './00-view-prefs';   // 【追加 0.918】
 import { devLog } from '../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from './00-prelude';
@@ -691,7 +692,10 @@ const PrintUI_ = {
             '<p><button type="button" class="pr-btn" id="pr-to-native">標準PDFに切り替える</button></p>';
         } else {
           can = false;
-          h += '<p class="set-note pr-msg">PDF の右上の印刷ボタン (🖨) か、PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。</p>';
+          // 【変更 0.918】⚙ の「標準PDFのツールバー」で隠しているときは、印刷ボタン (🖨) が出ていない
+          h += NativePdfBar.current
+            ? '<p class="set-note pr-msg">PDF の右上の印刷ボタン (🖨) か、PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。</p>'
+            : '<p class="set-note pr-msg">PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。標準PDFのツールバー (印刷ボタン 🖨 など) は隠しています。出すときは ⚙ の「標準PDFのツールバー」をオンにしてください。</p>';
         }
         break;
       default:

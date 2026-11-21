@@ -1,6 +1,7 @@
 import { errorKind, failText } from '../common/errors';   // 【追加 0.846】
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from './00-prelude';
+import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
 import { cancelCadParse } from './01-cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
 import { fileOf } from './02-file-rec';
@@ -64,6 +65,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   }
   AppState.isNavigating = false;
   updateHistoryButtons();
+  InitialFit.capture();   // 【追加 0.921】片付ける前に、今の見え方を覚える (前のファイルを引き継ぐとき使う)
   NativePdf.stop();
   if (PdfMetadata.cancel) PdfMetadata.cancel();
   PdfPane.dispose();
