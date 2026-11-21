@@ -1,7 +1,7 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, type TipPref } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { AppState } from './02-app-state';
 import { PdfPane } from './05-pdf-view';
@@ -17,6 +17,8 @@ import { ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from 
 import { StatusBar } from './18-status-bar';
 import { FileOrder } from './47-file-order';   // 【追加 0.768】
 import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
+import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
+import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -484,7 +486,7 @@ const TouchUI_ = {
     ['見た目', ['右側の背景', 'ボタンの大きさ', '文字の大きさ', 'ボタンの名前', '閲覧領域の配置', '部品の位置', '属性の吹き出し']],   // 【変更 0.928】部品の位置
     ['図面・写真', ['JWW の線の色', '画像の表示', 'ツリーの検証の印']],
     ['文書・データ', ['標準PDF', '標準PDFのツールバー', 'XML のファイル']],
-    ['その他', []]
+    ['その他', ['開いた成果品の履歴']]
   ],
   sortSettings() {
     const pop = pageEl('settings-pop');
@@ -558,11 +560,12 @@ const TouchUI_ = {
       b.title = 'このブラウザに保存した Qolédé の設定をすべて消して、初期値で開き直します';
       const n = document.createElement('span');
       n.className = 'set-note';
-      n.textContent = '上の設定のほか、ツリーの幅・一覧の列数・印刷の設定なども初期値に戻ります。開いている成果品は閉じて、起動画面に戻ります';
+      n.textContent = '上の設定のほか、ツリーの幅・一覧の列数・印刷の設定なども初期値に戻ります。最近開いた成果品の履歴も消えます。開いている成果品は閉じて、起動画面に戻ります';
       r.append(b, n);
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
         if (!window.confirm('このブラウザに保存した設定をすべて初期値に戻します。開いている成果品は閉じて、起動画面に戻ります。よろしいですか？')) return;
         clearSavedPrefs();
+        await RecentStore.clear();   // 【追加 0.929】最近開いた成果品の履歴も消す
         (AppState as any).leaving = true;
         location.reload();
       });
@@ -702,6 +705,21 @@ const TouchUI_ = {
       box(TreeTip, 'ツリーの行');
       box(GalleryTip, '右の一覧のサムネイル');
       row('属性の吹き出し', g, 'ポインタを乗せたときに、そのファイル・フォルダの属性を吹き出しで出します。チェックを外した方は出しません。選んだファイルの属性は、オフでも属性の欄 (A キー) で見られます');
+    }
+    // 【追加 0.929】起動画面の「最近開いた成果品」。Edge・Chrome のみ (残せないブラウザーでは行を出さない)。既定はオン (作者の決定)
+    if (RecentOpen.supported()) {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const lab = document.createElement('label');
+      const b = document.createElement('input');
+      b.type = 'checkbox';
+      b.id = RecentPref.boxId;
+      b.checked = RecentPref.current;
+      b.addEventListener('change', () => RecentPref.apply(b.checked));
+      lab.append(b, document.createTextNode(' 起動画面に、最近開いた成果品を 5 件まで出す'));
+      g.appendChild(lab);
+      row('開いた成果品の履歴', g, '開いたフォルダ・ZIP の場所と工事名を、このブラウザーに残します (中身の写しは残しません)。オフにすると、今までの履歴も消します。' +
+        '共用のパソコンでは、オフにしておくと次の人に成果品の名前が見えません');
     }
     // 【追加 0.758】JWW の線の色
     {

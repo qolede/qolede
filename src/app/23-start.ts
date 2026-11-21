@@ -35,6 +35,9 @@ import { ZipReader } from '../common/zip';   // 【追加 0.819】
 import { ReadLogView } from './14-read-log-view';   // 【追加 0.861】
 import { TiffRoute } from './10-tiff';   // 【追加 0.866】
 import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
+import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
+import { isGoneError } from '../common/errors';   // 【追加 0.929】
+import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -209,6 +212,65 @@ window.addEventListener('resize', () => {
 // 【修正 0.902】選ぶ画面を出すときに、前の失敗の文 (「ファイルではなく…」「フォルダ内にファイルが見つかりませんでした」など) を消す。
 // 0.901 までは、選ぶ画面が開いているあいだも、取り消した後も、前の文が残った (0.877 のレビューの U12)
 pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) { loadingStatus.innerText = ''; void ZipDelivery.pick(); } });
+// 【追加 0.929】選んだフォルダの扱い口から読む (「電子成果品フォルダを開く」と「最近開いた成果品」で共通)。鍵 (lockFolderBtn) は呼ぶ側が取る。
+// 読めなかったときの例外は呼ぶ側へ投げる
+async function openDirHandle(dirHandle: any) {
+  folderBtn.style.display = 'none';
+  resetAppState();
+  ScanProgress.start();   // 【変更 0.220】「ファイルをスキャン中...」の代わりに件数を出す
+  const filesArray = await getFilesFromDirectoryHandle(dirHandle, dirHandle.name + '/');
+  if (filesArray.length === 0) {
+    loadingStatus.innerText = ScanProgress.emptyText();   // 【修正 0.769】読めないファイルがあれば、空のフォルダと分けて知らせる (0.693 のレビューの 693-L1。0.766 までは用意した文言を使っていなかった)
+    unlockFolderBtn();
+    return;
+  }
+  loadingStatus.innerText = ScanProgress.done() + '\nディレクトリ構造を構築中...';   // 【変更 0.220】
+  setTimeout(() => { RecentOpen.expect(dirHandle); startBuild(filesArray); }, 50);
+}
+// 【追加 0.929】「最近開いた成果品」の行を押したとき。ブラウザーに閲覧の許可を求め (1 回確かめる画面が出る)、許されればいつもと同じ流れで開く。
+// 見つからなければ、その行に印を付けて知らせる
+RecentOpen.opener = async (e) => {
+  if (folderPicking) return;
+  loadingStatus.innerText = '';
+  const h = e.handle;
+  let perm = 'denied';
+  try {
+    perm = await h.queryPermission({ mode: 'read' });
+    if (perm !== 'granted') perm = await h.requestPermission({ mode: 'read' });   // 押した直後なので、確かめる画面を出せる
+  } catch (err) { console.warn(err); perm = 'denied'; }
+  if (perm !== 'granted') {
+    loadingStatus.innerText = '「' + e.name + '」の閲覧が許可されませんでした。もう一度押すと、ブラウザーが確かめる画面を出します。';
+    return;
+  }
+  const gone = async () => {
+    await RecentStore.markGone(e.id);
+    void RecentOpen.render();
+    loadingStatus.innerText = '「' + e.name + '」が見つかりません。移動・削除されたか、USB メモリなどが外されています。\n「電子成果品フォルダを開く」か「ZIP を開く」で選び直してください。';
+  };
+  if (e.kind === 'file') {
+    let f: File;
+    try { f = await h.getFile(); } catch (err) {
+      if (isGoneError(err)) { await gone(); return; }
+      console.error(err); loadingStatus.innerText = 'ZIP を開けませんでした。'; return;
+    }
+    await ZipDelivery.open(f, h);
+    return;
+  }
+  lockFolderBtn();
+  try {
+    await h.values().next();   // 見つかるかを先に確かめる (無ければ NotFoundError)
+  } catch (err) {
+    unlockFolderBtn();
+    if (isGoneError(err)) { await gone(); return; }
+    console.error(err); loadingStatus.innerText = 'フォルダへのアクセスに失敗しました。'; return;
+  }
+  try { await openDirHandle(h); } catch (err) {
+    console.error(err);
+    loadingStatus.innerText = 'フォルダへのアクセスに失敗しました。';
+    unlockFolderBtn();
+  }
+};
+RecentOpen.init();
 folderBtn.addEventListener('click', async () => {
   if (folderPicking) return;   // 連打・二重起動をここで止める
   loadingStatus.innerText = '';
@@ -218,17 +280,7 @@ folderBtn.addEventListener('click', async () => {
       const picker = window.showDirectoryPicker;
       if (!picker) throw new Error('フォルダを選ぶ画面が使えません');
       const dirHandle = await picker.call(window);
-      folderBtn.style.display = 'none';
-      resetAppState();
-      ScanProgress.start();   // 【変更 0.220】「ファイルをスキャン中...」の代わりに件数を出す
-      const filesArray = await getFilesFromDirectoryHandle(dirHandle, dirHandle.name + '/');
-      if (filesArray.length === 0) {
-        loadingStatus.innerText = ScanProgress.emptyText();   // 【修正 0.769】読めないファイルがあれば、空のフォルダと分けて知らせる (0.693 のレビューの 693-L1。0.766 までは用意した文言を使っていなかった)
-        unlockFolderBtn();
-        return;
-      }
-      loadingStatus.innerText = ScanProgress.done() + '\nディレクトリ構造を構築中...';   // 【変更 0.220】
-      setTimeout(() => { startBuild(filesArray); }, 50);
+      await openDirHandle(dirHandle);   // 【変更 0.929】履歴から開くときと共通にした
     } catch (err) {
       // 取り消しは異常ではないので、そのまま選び直せるようにする
       if (err.name === 'AbortError') { unlockFolderBtn(); return; }
@@ -273,7 +325,7 @@ folderBtn.addEventListener('click', async () => {
       filesArray.forEach((f: any) => { const p = f.customPath.split('/'); for (let k = 2; k < p.length; k++) dirs.add(p.slice(0, k).join('/')); });
       loadingStatus.innerText = 'ファイル ' + filesArray.length.toLocaleString() + ' 件・フォルダ ' + dirs.size.toLocaleString() + ' 件を読み込みました。\nディレクトリ構造を構築中...';
       // UIの描画更新を待つために setTimeout で非同期化
-      setTimeout(() => { startBuild(filesArray); }, 50);
+      setTimeout(() => { RecentOpen.expect(null); startBuild(filesArray); }, 50);   // 【変更 0.929】扱い口が無いので履歴には残さない
     });
     input.click();
   }
@@ -288,6 +340,7 @@ if (new URLSearchParams(location.search).has('test')) {
     async openFiles(files: File[]) {
       folderBtn.style.display = 'none';
       resetAppState();
+      RecentOpen.expect(null);   // 【追加 0.929】
       await startBuild(files);
       return AppState.files.filter(f => f.type !== 'folder').length;
     },
@@ -339,7 +392,12 @@ if (new URLSearchParams(location.search).has('test')) {
     // 【追加 0.537】ZIP ファイル 1 つを落としたときは、その中身を成果品として開く
     // (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く。「.zip」という名前のフォルダは entry で除く)
     const zf: File | null = it.getAsFile ? it.getAsFile() : null;
-    if (zf && ZipDelivery.isZipName(zf.name) && !(entry && entry.isDirectory)) { void ZipDelivery.open(zf); return; }
+    // 【変更 0.929】ZIP の扱い口も受け取り (drop の処理の中ですぐ求める)、履歴に残せるようにする。受け取れなければ扱い口なしで開く
+    if (zf && ZipDelivery.isZipName(zf.name) && !(entry && entry.isDirectory)) {
+      const zp: Promise<any> = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
+      void zp.then(h => ZipDelivery.open(zf, h && h.kind === 'file' ? h : null));
+      return;
+    }
     if (entry && !entry.isDirectory) {
       loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) をドラッグ＆ドロップしてください。';
       return;
@@ -351,8 +409,10 @@ if (new URLSearchParams(location.search).has('test')) {
     ScanProgress.start();
     (async () => {
       let filesArray;
+      let dropHandle: any = null;   // 【追加 0.929】
       try {
         const h = await handleP;
+        if (h && h.kind === 'directory') dropHandle = h;
         if (h && h.kind === 'directory') filesArray = await getFilesFromDirectoryHandle(h, h.name + '/');
         else if (h && h.kind === 'file') throw Object.assign(new Error('file'), { name: 'NotDir' });
         else if (entry && entry.isDirectory) filesArray = await readDropEntry(entry, entry.name + '/');
@@ -369,7 +429,7 @@ if (new URLSearchParams(location.search).has('test')) {
         return;
       }
       loadingStatus.innerText = ScanProgress.done() + '\nディレクトリ構造を構築中...';
-      setTimeout(() => { startBuild(filesArray); }, 50);
+      setTimeout(() => { RecentOpen.expect(dropHandle); startBuild(filesArray); }, 50);   // 【変更 0.929】
     })();
   });
   // 起動画面の外 (閲覧中) に落としたときは何もしない。起動画面の上ではブラウザにファイルを開かせない
