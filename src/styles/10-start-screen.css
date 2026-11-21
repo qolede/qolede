@@ -543,7 +543,7 @@
         flex-wrap: wrap;
         justify-content: center;
         gap: 6px 24px;
-        margin: 22px 0 0;
+        margin: 14px 0 0;   /* 【変更 0.930】説明文のすぐ下に移したので 22px → 14px */
         padding: 0;
         list-style: none;
         font-size: 14px;
