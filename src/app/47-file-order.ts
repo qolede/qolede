@@ -79,7 +79,7 @@ export const FileOrder = {
     FileOrder.announce('ファイルの順序: ' + FILE_ORDER_LABEL[mode]);
     if (mode === 'date-desc' || mode === 'date-asc') void FileOrder.ensureExif();
   },
-  // 写真の同じ撮影年月日の中を EXIF の撮影時刻で並べるため、同じ日に 2 件以上ある写真の JPEG の先頭だけを読む。
+  // 写真の同じ撮影年月日の中を EXIF の撮影時刻で並べるため、同じ日に 2 件以上ある (か、同じ日に更新日時で並ぶファイルがある) 写真の JPEG の先頭だけを読む。
   // 読み終えたら 1 度だけ組み直す。読めない写真は 0 時 0 分 0 秒として扱う (管理番号・名前・元の順で安定させる)
   async ensureExif() {
     if (FileOrder.exifState !== 'none' || !FileOrder.exifReader) return;
@@ -92,8 +92,17 @@ export const FileOrder = {
       if (!l) byDay.set(m.day, l = []);
       l.push(id);
     });
+    // 【修正 0.940】その日の写真が 1 件だけでも、同じ暦日に更新日時で並ぶファイル (管理 XML に日付の無いもの) があれば EXIF を読む (938-05)。
+    // 0.939 までは 1 件の日は読まずに 0 時として並べたので、同じフォルダの朝のファイルより前に夜の写真が並び、別のフォルダに同じ日の
+    // 写真があるかどうかで、同じフォルダの中の順が変わった。更新日時で並ぶファイルが無い日は、1 件なら読まなくても順は変わらない
+    const mtimeDays = new Set<number>();
+    FileOrder.meta.forEach(m => {
+      if (dateSourceOf(m) !== 'mtime' || m.mtime == null) return;
+      const d = new Date(m.mtime);
+      mtimeDays.add(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    });
     const ids: string[] = [];
-    byDay.forEach(l => { if (l.length > 1) ids.push(...l); else FileOrder.meta.get(l[0])!.exifTime = null; });
+    byDay.forEach((l, day) => { if (l.length > 1 || mtimeDays.has(day)) ids.push(...l); else FileOrder.meta.get(l[0])!.exifTime = null; });
     if (!ids.length) { FileOrder.exifState = 'done'; return; }
     FileOrder.exifState = 'reading';
     FileOrder.syncUi();
