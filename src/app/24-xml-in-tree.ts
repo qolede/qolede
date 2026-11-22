@@ -30,20 +30,27 @@ export const XmlInTree = {
   },
   // ツリーに出さないファイルか。path はフォルダの道筋つきの名前 (customPath。無ければ名前だけ)
   // 【変更 0.922】XML は管理ファイルだけを設定で隠す。それ以外の XML はいつも出す
-  hides(ext: string, hidden: string[], path = '') {
+  // 【変更 0.938】root は読めた XML の根の要素名 (読んでいなければ undefined)。LandXML などのデータは名前が管理ファイルの形でも隠さない (923-01)
+  hides(ext: string, hidden: string[], path = '', root?: string) {
     if (!hidden.includes(ext)) return false;
     if (ext !== 'xml') return true;
-    return !XmlInTree.show && isManagementXml(path);
+    return !XmlInTree.show && isManagementXml(path, root);
   }
 };
 // 【追加 0.922】電子納品の管理ファイルか (名前だけで見分ける)。INDEX_C.XML などの INDEX_*.XML と、
 // フォルダと同じ名前の XML (PHOTO/PHOTO.XML・DRAWINGF/DRAWINGF.XML・BORING/BORING.XML・OTHRS/OTHRS.XML など。
 // 要領・基準の管理ファイルはこの名付け)。LandXML・BEDnnnn.XML・土質試験の XML などは当たらない
-export function isManagementXml(path: string): boolean {
+// 【変更 0.938】(923-01) 測量成果の管理ファイル (SURVEY の下の SURV_KTN.XML・SURV_DOC.XML など、SURV_ と英字 3 文字) も管理ファイルにする。
+// 根の要素が分かっていて (root)、それがデータの XML (LandXML) なら、名前が管理ファイルの形 (LANDXML/LANDXML.XML など) でも管理ファイルにしない。
+// 管理ファイルとして読むには大きすぎた XML (root が '#large'。XML_META_MAX 超え) も管理ファイルにしない
+const DATA_XML_ROOTS = /^(landxml|#large)$/i;
+export function isManagementXml(path: string, root?: string): boolean {
   const parts = String(path || '').split(/[\\/]/).filter(p => p !== '');
   const name = (parts.pop() || '').toUpperCase();
   if (!/\.XML$/.test(name)) return false;
+  if (root && DATA_XML_ROOTS.test(root)) return false;
   if (/^INDEX_/.test(name)) return true;
+  if (/^SURV_[A-Z]{3}\.XML$/.test(name)) return true;
   const dir = (parts.pop() || '').toUpperCase();
   return dir !== '' && name === dir + '.XML';
 }

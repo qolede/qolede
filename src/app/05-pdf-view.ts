@@ -63,6 +63,7 @@ export function pdfEdgeOffset(base: { width: number; height: number }, rot: numb
 export interface PdfSession {
   token: number; fileData: FileRec; request: number; index: number; requestedIndex: number; scale: number;
   fitMode: string | null; tx: number; ty: number; rot: number; closed: boolean;
+  autoFit?: boolean;   // 【追加 0.938】自動で決めた合わせ方を、1 ページ目の大きさで決め直す (923-02)
   edge?: { index: number; dir: number } | null;   // 【追加 0.859】ホイールで送った先のページと向き (描く前に、そのページの寸法で上端・下端に合わせる)
   pdf: any; worker: any; loadingTask: any; renderTask: any; tail: Promise<unknown>;
   openOperation: PdfOperation | null; renderOperation: PdfOperation | null; shown: boolean; pageError: string | null;
@@ -418,21 +419,13 @@ export const PdfPane = {
       loadingTask: null, renderTask: null, tail: Promise.resolve(),
       openOperation: null, renderOperation: null, shown: false, pageError: null,
       clearPageErrorOnSuccess: false, tiff };
+    // 【追加 0.938】「最初の倍率」が自動で決めた合わせ方か (923-02)。1 ページ目の大きさが分かったところで、操作のモードと一緒に決め直す
+    if (!tiff && !keep && PdfPane.initialIsAuto('pdf')) s.autoFit = true;
     PdfPane.session = s;
     PdfPane.host.style.display = 'flex';
     PdfPane.host.classList.add('pdf-notice');
     PdfPane.note.textContent = tiff ? 'TIFF を読み込み中…' : 'PDFを読み込み中…';
-    const nativeLink = document.getElementById('pdf-native') as HTMLAnchorElement;
-    nativeLink.hidden = !!tiff || !PdfDisplay.nativeAvailable();
-    if (!nativeLink.hidden) {
-      const base = AppState.previewUrl || '';
-      nativeLink.href = NativePdfBar.url(base);   // 【変更 0.918】ツールバーを隠すときは別のタブでも隠す
-      // 【修正 0.924】全体で開くときは、埋め込みの標準PDFと同じく 1 ページ目の大きさで幅か高さかを決める。別のタブは今の窓とほぼ同じ大きさで開くので、
-      // 窓の内側の大きさと比べる。0.923 までは大きさを渡さず、横長のページでも高さに合わせた (921-03)。測り終わるまでは大きさ無しの開き方
-      PdfFacts.nativeFit(fileOf(fileData), window.innerWidth, window.innerHeight).then(fit => {
-        if (fit !== undefined && PdfPane.current(s) && !nativeLink.hidden) nativeLink.href = NativePdfBar.url(base, fit);
-      }, e => ignored('測れなければ大きさ無しの開き方のまま', e));
-    }
+    PdfPane.refreshNativeLink();
     const url = AppState.previewUrl;
     const operation = s.openOperation = PdfAsync.operation(PdfAsync.OPEN_MS,
       'PDFの読み込みが30秒以内に終わりませんでした。');
@@ -534,6 +527,13 @@ export const PdfPane = {
         if (edge && edge.index === index) {
           const at = pdfEdgeOffset(base, s.rot || 0, PdfPane.plan(s, base).drawScale, PdfPane.stage.clientWidth, PdfPane.stage.clientHeight, s.tx, edge.dir);
           s.tx = at.tx; s.ty = at.ty;
+        }
+        // 【修正 0.938】自動の合わせ方は、1 ページ目の大きさで操作のモードを決めてから選ぶ (923-02)。0.937 までは大きさが分かる前に
+        // 決めたので、操作のモードが自動のときは横長の PDF も文書扱いで幅に合わせ、下が切れた
+        if (s.autoFit && !s.shown && !s.tiff) {
+          ViewMode.setPdfPage({ w: base.width, h: base.height });
+          s.autoFit = false;
+          if (s.fitMode) s.fitMode = PdfPane.defaultFit('pdf');
         }
         const { fitScale, drawScale, g, region } = PdfPane.plan(s, base);   // 0.240
         // 【変更 0.235】ページ全体の絵 (1,600 万画素まで) をやめ、見えている範囲だけを画面の画素ちょうどで描く。
@@ -658,6 +658,26 @@ export const PdfPane = {
     const m = InitialFit.pick(kind === 'image' ? 'tiff' : kind).mode;
     if (m === 'auto') return PdfPane.defaultFit(kind);
     return m === '1' || m === 'scale' ? null : m;
+  },
+  // 【変更 0.938】「標準PDFビューワで開く ↗」のリンクを、今のファイルと ⚙ の設定で作る (load から分けた。⚙「標準PDFのツールバー」を
+  // 変えたときにも呼ぶ。Fable レビュー B4: 0.937 までは開いたときに 1 回だけ作り、設定を変えても開き直すまで古いままだった)
+  refreshNativeLink() {
+    const s = PdfPane.session;
+    const nativeLink = document.getElementById('pdf-native') as HTMLAnchorElement | null;
+    if (!s || !nativeLink) return;
+    nativeLink.hidden = !!s.tiff || !PdfDisplay.nativeAvailable();
+    if (nativeLink.hidden) return;
+    const base = AppState.previewUrl || '';
+    nativeLink.href = NativePdfBar.url(base);   // 【変更 0.918】ツールバーを隠すときは別のタブでも隠す
+    // 【修正 0.924】全体で開くときは、埋め込みの標準PDFと同じく 1 ページ目の大きさで幅か高さかを決める。別のタブは今の窓とほぼ同じ大きさで開くので、
+    // 窓の内側の大きさと比べる。0.923 までは大きさを渡さず、横長のページでも高さに合わせた (921-03)。測り終わるまでは大きさ無しの開き方
+    PdfFacts.nativeFit(fileOf(s.fileData), window.innerWidth, window.innerHeight).then(fit => {
+      if (fit !== undefined && PdfPane.current(s) && !nativeLink.hidden) nativeLink.href = NativePdfBar.url(base, fit);
+    }, e => ignored('測れなければ大きさ無しの開き方のまま', e));
+  },
+  // 【追加 0.938】最初の倍率が自動 (前のファイルを引き継ぐで自動に当たったときも含む) か
+  initialIsAuto(kind: string): boolean {
+    return InitialFit.pick(kind).mode === 'auto';
   },
   initialScale(kind: string): number {
     const p = InitialFit.pick(kind);
@@ -930,7 +950,7 @@ export const PdfDisplay = {
     const name = mode === 'native' ? '標準PDF' : 'PDFium';
     const auto = mode !== PdfDisplay.mode;
     const why = auto && PdfDisplay.attempt.reason ? PdfDisplay.attempt.reason + ' ' : '';
-    return { label: name + (auto ? ' (自動で切り替え)' : ''), warn: auto, copy: mode === 'native' && NativePdfBar.current,   // 【追加 0.918】
+    return { label: name + (auto ? ' (自動で切り替え)' : ''), warn: auto, copy: mode === 'native' && NativePdfBar.shown(),   // 【追加 0.918】【変更 0.938】Firefox では設定にかかわらずツールバーが出る (B5)
       title: (auto ? why + '選んでいる方式 (' + (PdfDisplay.mode === 'native' ? '標準PDF' : 'PDFium') + ') では出せなかったため、' + name + 'で表示しています。'
         : name + 'で表示しています。') + '右下の操作盤の「見る(PDFium)」「検索・印刷(標準)」で切り替えられます' };
   },
@@ -938,7 +958,7 @@ export const PdfDisplay = {
   // 状態表示にはいつも出す (route の copy)
   copyNoticed: false,
   copyNotice() {
-    if (!NativePdfBar.current || PdfDisplay.copyNoticed) return;
+    if (!NativePdfBar.shown() || PdfDisplay.copyNoticed) return;   // 【変更 0.938】B5
     PdfDisplay.copyNoticed = true;
     showToast('表示しているのは PDF の写しです。ツールバーで手書きなどを書き込んでも、元のファイルは変わりません。', 'info');
   },
@@ -962,6 +982,7 @@ export const PdfDisplay = {
   // iframe へ中身を入れるのは doc の表示の 1 か所だけにしておく (invariants の試験) ので、同じファイルを表示し直す。
   // 読み直すので、見ていたページの位置は先頭に戻る
   reshowNative() {
+    PdfPane.refreshNativeLink();   // 【追加 0.938】PDFium の画面の「標準PDFビューワで開く ↗」も今の設定で作り直す (Fable レビュー B4)
     if (PdfDisplay.activeMode !== 'native' || !PdfDisplay.isPdf(AppState.files[AppState.currentIndex])) return;
     if (pageEl('view-native').style.display !== 'flex') return;
     void showPreview(AppState.currentIndex, { force: true, pdfMode: 'native' });

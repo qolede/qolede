@@ -199,8 +199,15 @@ function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial !
 export function dateKeyOf(m: SortMeta | undefined): number | null {
   if (!m) return null;
   if (!m.dup && m.day != null) return m.day + (m.exifTime ? m.exifTime * 1000 : 0);
-  if (m.mtime != null && isFinite(m.mtime) && m.mtime > 0) return m.mtime;
+  if (m.mtime != null && isFinite(m.mtime) && m.mtime > 0) return wallClockOf(m.mtime);
   return null;
+}
+/** 【追加 0.938】更新日時 (本物の時刻) を、この PC の時計の年月日・時刻を UTC として数えた値にする (937-08)。XML の日付 (その日の UTC 0 時) に
+ *  EXIF の時刻 (時計の時刻) を足した値と同じ基準。0.937 までは更新日時をそのまま比べたので、日本時間では 9 時間ずれ、翌日の未明に
+ *  更新したファイルが前日の夕方以降の写真の間に入った。属性の欄の更新日時もこの PC の時計で出している */
+export function wallClockOf(t: number): number {
+  const d = new Date(t);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
 }
 /** 日付の出所 */
 export function dateSourceOf(m: SortMeta | undefined): 'xml' | 'mtime' | '' {

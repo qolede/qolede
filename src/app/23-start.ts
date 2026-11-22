@@ -10,6 +10,7 @@ import { resetAppState } from './25-dataset-reset';
 import { helpIsOpen, toggleHelp, initToolbar, tooltip } from './19-toolbar';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
 import { OfficeView } from './06-office-view';
+import { ImageHold } from './06-image-hold';   // 【追加 0.938】
 import { TextView } from './06-text-view';
 import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { AudioView } from './43-audio-view';   // 【追加 0.740】
@@ -231,6 +232,9 @@ async function openDirHandle(dirHandle: any) {
 // 見つからなければ、その行に印を付けて知らせる
 RecentOpen.opener = async (e) => {
   if (folderPicking) return;
+  // 【修正 0.938】押した直後に読み込みの鍵を取る (936-01)。0.937 までは許可の確認と getFile を待つ間は鍵を取らず、その間に別の行や
+  // 「フォルダを開く」を押すと、2 つの成果品の初期化と組み立てが並んで走った。許されない・見つからない・失敗のときは外す
+  lockFolderBtn();
   loadingStatus.innerText = '';
   const h = e.handle;
   let perm = 'denied';
@@ -239,10 +243,12 @@ RecentOpen.opener = async (e) => {
     if (perm !== 'granted') perm = await h.requestPermission({ mode: 'read' });   // 押した直後なので、確かめる画面を出せる
   } catch (err) { console.warn(err); perm = 'denied'; }
   if (perm !== 'granted') {
+    unlockFolderBtn();
     loadingStatus.innerText = '「' + e.name + '」の閲覧が許可されませんでした。もう一度押すと、ブラウザーが確かめる画面を出します。';
     return;
   }
   const gone = async () => {
+    unlockFolderBtn();
     await RecentStore.markGone(e.id);
     void RecentOpen.render();
     loadingStatus.innerText = '「' + e.name + '」が見つかりません。移動・削除されたか、USB メモリなどが外されています。\n「電子成果品フォルダを開く」か「ZIP を開く」で選び直してください。';
@@ -251,17 +257,16 @@ RecentOpen.opener = async (e) => {
     let f: File;
     try { f = await h.getFile(); } catch (err) {
       if (isGoneError(err)) { await gone(); return; }
-      console.error(err); loadingStatus.innerText = 'ZIP を開けませんでした。'; return;
+      console.error(err); unlockFolderBtn(); loadingStatus.innerText = 'ZIP を開けませんでした。'; return;
     }
-    await ZipDelivery.open(f, h);
+    await ZipDelivery.open(f, h);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
     return;
   }
-  lockFolderBtn();
   try {
     await h.values().next();   // 見つかるかを先に確かめる (無ければ NotFoundError)
   } catch (err) {
-    unlockFolderBtn();
     if (isGoneError(err)) { await gone(); return; }
+    unlockFolderBtn();
     console.error(err); loadingStatus.innerText = 'フォルダへのアクセスに失敗しました。'; return;
   }
   try { await openDirHandle(h); } catch (err) {
@@ -395,6 +400,7 @@ if (new URLSearchParams(location.search).has('test')) {
     // 【変更 0.929】ZIP の扱い口も受け取り (drop の処理の中ですぐ求める)、履歴に残せるようにする。受け取れなければ扱い口なしで開く
     if (zf && ZipDelivery.isZipName(zf.name) && !(entry && entry.isDirectory)) {
       const zp: Promise<any> = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
+      lockFolderBtn();   // 【修正 0.938】扱い口を待つ間も鍵を取っておく (936-01 と同じ。待つ間にほかの読み込みを始めさせない)
       void zp.then(h => ZipDelivery.open(zf, h && h.kind === 'file' ? h : null));
       return;
     }
@@ -1038,8 +1044,16 @@ InitialFit.init();   // 【追加 0.921】
 // 【追加 0.921】前のファイルの見え方 (⚙ の「最初の倍率」が「前のファイルを引き継ぐ」のとき使う)。対象外の種類・標準PDFでは null (覚えたまま)
 InitialFit.snapshot = () => {
   const s = PdfPane.session;
-  const kind = s ? (s.pdf ? (s.tiff ? 'tiff' : 'pdf') : '') : currentViewKind();
+  let kind = s ? (s.pdf ? (s.tiff ? 'tiff' : 'pdf') : '') : currentViewKind();
+  if (kind === 'image') { const f = AppState.files[AppState.currentIndex]; kind = InitialFit.imageKind(f && f.name); }   // 【追加 0.938】写真の欄で描いた TIFF も 'tiff' (923-04)
   if (!['image', 'tiff', 'pdf', 'cad', 'office'].includes(kind)) return null;
+  // 【追加 0.938】開き終わっていない表示は覚えない (Fable レビュー B1)。0.937 までは、前の写真を残したまま次の写真の倍率がまだ決まっていない間や、
+  // 文書を描いている途中に送ると、その途中の見え方 (全体・手の倍率 1) を覚え、幅に合わせていた見え方が次から全体に戻った
+  if (kind === 'image' || (kind === 'tiff' && !s)) {
+    const st: any = AppState.imgState;
+    if (ImageHold.isHolding() || !st || st.fit === '1' || st.fit === 'px') return null;
+  }
+  if (kind === 'office' && OfficeView.el && OfficeView.el.querySelector('.oc-loading')) return null;
   if (kind === 'office' && (OfficeView.lib ? OfficeView.lib.kind === 'xlsx' : !(OfficeView.content && OfficeView.content.querySelector('.ofd-page')))) return null;
   const z = TouchUI.zoomState();
   return z ? { kind, mode: z.mode, scale: z.scale } : null;

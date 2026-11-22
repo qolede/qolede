@@ -85,13 +85,37 @@ export const PdfFacts = {
   // ページが 1 つしか見つからない場合だけそのページを使い、ほかは null (呼ぶ側は高さに合わせる)
   PAGE_HEAD_BYTES: PDF_PAGE_HEAD_BYTES,
   PAGE_TAIL_BYTES: PDF_PAGE_TAIL_BYTES,
+  // 【修正 0.938】見える範囲は /CropBox (無ければ /MediaBox。/CropBox は /MediaBox の中に切り詰める) で決める (937-03)。どちらも親から受け継ぐ。
+  // 配列が別のオブジェクトにある形 (/MediaBox 5 0 R) も読む (937-04)。0.937 までは /MediaBox の直書きの配列だけを見たので、
+  // 見える範囲を切った PDF や間接参照の PDF で、全体に合わせるときの幅・高さの選び方を誤った
   pageSizeOf(s: string): { w: number; h: number } | null {
-    const box = (t: string) => {
-      const m = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(t);
+    type Rect = [number, number, number, number];
+    const NUM4 = '\\[\\s*(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s*\\]';
+    const rect = (a: string[]): Rect | null => {
+      const v = a.map(Number);
+      if (!v.every(isFinite)) return null;
+      return [Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3])];
+    };
+    // 辞書 t の key (MediaBox・CropBox) の四角。直書きの配列か、配列だけを持つオブジェクトへの参照
+    const rectOf = (t: string, key: string): Rect | null => {
+      const m = new RegExp('/' + key + '(?![a-zA-Z])\\s*(?:' + NUM4 + '|(\\d+)\\s+(\\d+)\\s+R)').exec(t);
       if (!m) return null;
-      const w = Math.abs(+m[3] - +m[1]), h = Math.abs(+m[4] - +m[2]);
+      if (m[1] !== undefined) return rect([m[1], m[2], m[3], m[4]]);
+      const o = objOf(m[5], m[6]);
+      const a = o ? new RegExp('obj\\s*' + NUM4).exec(o) : null;
+      return a ? rect([a[1], a[2], a[3], a[4]]) : null;
+    };
+    const sizeOf = (media: Rect | null, crop: Rect | null): { w: number; h: number } | null => {
+      let r = media;
+      if (media && crop) {
+        const c: Rect = [Math.max(media[0], crop[0]), Math.max(media[1], crop[1]), Math.min(media[2], crop[2]), Math.min(media[3], crop[3])];
+        if (c[2] > c[0] && c[3] > c[1]) r = c;
+      }
+      if (!r) return null;
+      const w = r[2] - r[0], h = r[3] - r[1];
       return w > 0 && h > 0 && isFinite(w) && isFinite(h) ? { w, h } : null;
     };
+    const own = (o: string) => o.replace(/\/Kids\s*\[[^\]]*\]/, '');   // 子の /Kids の配列を除いた、自分の辞書の値
     const rotOf = (t: string) => { const r = /\/Rotate\s+(-?\d+)/.exec(t); return r ? ((+r[1] % 360) + 360) % 360 : null; };
     // 番号 n・世代 g のオブジェクトの中身 (obj から endobj まで)。追記で同じ番号が何度も出るときは、後ろ (新しい方) を使う
     const objOf = (n: string, g: string) => {
@@ -118,14 +142,16 @@ export const PdfFacts = {
     const pagesRef = catalog ? refOf(catalog, 'Pages') : null;
     if (pagesRef) {
       // 根から /Kids の先頭をたどる。/MediaBox・/Rotate は下の段にあれば上書き (受け継ぎ)。輪や深すぎる木は諦める
-      let ref: [string, string] | null = pagesRef, size: { w: number; h: number } | null = null, rot: number | null = null;
+      let ref: [string, string] | null = pagesRef, media: Rect | null = null, crop: Rect | null = null, rot: number | null = null;
       for (let depth = 0; ref && depth < 64; depth++) {
         const o = objOf(ref[0], ref[1]);
         if (!o) return null;   // 圧縮された部分か、読んでいない所にある
-        // 子の /Kids の配列より前の部分 (自分の辞書の値) から /MediaBox・/Rotate を読む
-        size = box(o.replace(/\/Kids\s*\[[^\]]*\]/, '')) || size;
+        // 子の /Kids の配列より前の部分 (自分の辞書の値) から /MediaBox・/CropBox・/Rotate を読む
+        const d = own(o);
+        media = rectOf(d, 'MediaBox') || media;
+        crop = rectOf(d, 'CropBox') || crop;
         const r = rotOf(o); if (r !== null) rot = r;
-        if (isType(o, 'Page')) return shape(size, rot);
+        if (isType(o, 'Page')) return shape(sizeOf(media, crop), rot);
         if (!isType(o, 'Pages')) return null;
         ref = refOf(o, 'Kids');
       }
@@ -137,15 +163,17 @@ export const PdfFacts = {
     const page = /\/Type\s*\/Page(?![a-zA-Z])/.exec(s)!;
     const start = s.lastIndexOf('obj', page.index), end = s.indexOf('endobj', page.index);
     let obj: string | null = s.slice(start >= 0 ? start : page.index, end >= 0 ? end : page.index + 4096);
-    let size: { w: number; h: number } | null = null, rot: number | null = null;
+    let media: Rect | null = null, crop: Rect | null = null, rot: number | null = null;
     for (let depth = 0; obj && depth < 64; depth++) {
-      if (!size) size = box(obj.replace(/\/Kids\s*\[[^\]]*\]/, ''));
+      const d = own(obj);
+      if (!media) media = rectOf(d, 'MediaBox');
+      if (!crop) crop = rectOf(d, 'CropBox');
       if (rot === null) rot = rotOf(obj);
-      if (size && rot !== null) break;
+      if (media && crop && rot !== null) break;
       const p = refOf(obj, 'Parent');
       obj = p ? objOf(p[0], p[1]) : null;
     }
-    return shape(size || box(s), rot);
+    return shape(sizeOf(media || rectOf(s, 'MediaBox'), crop), rot);
   },
   async firstPageSize(file: Blob): Promise<{ w: number; h: number } | null> {
     try {

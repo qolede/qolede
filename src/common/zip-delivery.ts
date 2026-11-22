@@ -30,6 +30,7 @@ export function zipRootName(fileName: string): string {
 // 【追加 0.920】成果品の根として外す段 (「名前/」)。外さないときは ''。
 //   ・PRODUCT/ の直下に管理ファイル (INDEX_*.XML) がある (オンライン電子納品の形。0.537 から)
 //   ・ZIP の直下に管理ファイルが無く、直下のフォルダが 1 つだけで、その直下に管理ファイルがある (直下のファイル、たとえば chkres.pdf はあってもよい)
+//   ・【追加 0.938】直下のフォルダが 1 つだけで、その中の PRODUCT/ の直下に管理ファイルがある (その 2 段を外す)
 const INDEX_NAME = /^INDEX_[A-Z]+\.XML$/i;
 export function wrapperOf(paths: string[]): string {
   if (paths.some(p => /^PRODUCT\/INDEX_[A-Z]+\.XML$/i.test(p))) return 'PRODUCT/';
@@ -38,7 +39,11 @@ export function wrapperOf(paths: string[]): string {
   for (const p of paths) { const i = p.indexOf('/'); if (i > 0) tops.set(p.slice(0, i).toLowerCase(), p.slice(0, i)); }
   if (tops.size !== 1) return '';
   const top = [...tops.values()][0];
-  return paths.some(p => p.slice(0, top.length + 1).toLowerCase() === top.toLowerCase() + '/' && INDEX_NAME.test(p.slice(top.length + 1))) ? top + '/' : '';
+  const pre = top.toLowerCase() + '/';
+  if (paths.some(p => p.slice(0, top.length + 1).toLowerCase() === pre && INDEX_NAME.test(p.slice(top.length + 1)))) return top + '/';
+  // 【追加 0.938】PRODUCT を入れたフォルダごと圧縮したもの (X/PRODUCT/INDEX_C.XML と X/chkres.pdf など) は、X/PRODUCT/ を外す (Fable レビュー B7)
+  const inner = paths.find(p => p.slice(0, top.length + 1).toLowerCase() === pre && /^PRODUCT\/INDEX_[A-Z]+\.XML$/i.test(p.slice(top.length + 1)));
+  return inner ? inner.slice(0, top.length + 1 + 'PRODUCT/'.length) : '';
 }
 
 export const ZipDelivery = {
@@ -73,6 +78,9 @@ export const ZipDelivery = {
       const inner = new Set<typeof work[number]>();
       const wl = wrapper.toLowerCase();
       for (const w of work) if (w.path.slice(0, wrapper.length).toLowerCase() === wl) { w.path = w.path.slice(wrapper.length); inner.add(w); }
+      // 【追加 0.938】X/PRODUCT/ を外したときは、PRODUCT の外の X/chkres.pdf なども X/ を外す (PRODUCT が直下にあるときと同じ並びにする)
+      const outer = wrapper.split('/').length > 2 ? wrapper.slice(0, wrapper.indexOf('/') + 1) : '';
+      if (outer) for (const w of work) if (!inner.has(w) && w.path.slice(0, outer.length).toLowerCase() === outer.toLowerCase()) w.path = w.path.slice(outer.length);
       // 【追加 0.604】PRODUCT/ を外した後にもう一度重複を調べる。PRODUCT の内と外に同じパスがあると、同じ ID のファイルが 2 つできていた
       // (コードレビュー_0602 の R4)。PRODUCT の中のものを残し、外のものは重複の件数に数える
       const innerPaths = new Set<string>();

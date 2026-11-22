@@ -72,6 +72,17 @@ describe('分ける前と同じ', () => {
     expect(['INDEX_D.XML', 'p/index_c.xml', 'p/Photo/photo.xml', 'p\\DRAWINGF\\DRAWINGF.XML', 'p/PHOTO/PIC/P0000001.XML', 'PHOTO.XML', 'p/PHOTO/PHOTO.DTD']
       .map(isManagementXml)).toEqual([true, true, true, true, false, false, false]);
   });
+  // 【追加 0.938】923-01: 測量成果の管理ファイル (SURV_xxx.XML) は管理ファイル。根が LandXML のもの・大きくて読まなかったものは名前が管理ファイルの形でも出す
+  test('isManagementXml (0.938)', () => {
+    expect([isManagementXml('r/SURVEY/KITEN/SURV_KTN.XML'), isManagementXml('r/SURVEY/SURV_DOC.XML'), isManagementXml('r/SURVEY/KITEN/SURV_KTN_1.XML'),
+      isManagementXml('r/LANDXML/LANDXML.XML'), isManagementXml('r/LANDXML/LANDXML.XML', 'LandXML'), isManagementXml('r/LANDXML/LANDXML.XML', '#large'),
+      isManagementXml('r/PHOTO/PHOTO.XML', 'photodata')]).toEqual([true, true, false, true, false, false, true]);
+    const save = XmlInTree.show;
+    XmlInTree.show = false;
+    const r = [XmlInTree.hides('xml', ['xml'], 'r/LANDXML/LANDXML.XML', 'LandXML'), XmlInTree.hides('xml', ['xml'], 'r/SURVEY/KITEN/SURV_KTN.XML', 'surveydata')];
+    XmlInTree.show = save;
+    expect(r).toEqual([false, true]);
+  });
 });
 
 describe('summary と chainOf', () => {

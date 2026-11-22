@@ -572,6 +572,8 @@
       /* 【変更 0.928】反対側の端の 15px は、そこにある操作盤などの分 (--pp-opp) に置き換えた */
       #content-pane > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px)); }
       #content-pane > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px))); }
+      /* 【追加 0.938】積んで残りが無くなっても、見出しと数行は残す (Fable レビュー A1。0.937 までは属性が高さ 2px の線になり、閉じることもできなかった) */
+      #content-pane > #attr-host[data-place], #content-pane > #overlay-layers[data-place] { min-height: min(72px, calc(100% - 30px)); }
       @media print { .pp-grip, .pp-veil { display: none !important; } }
 
       /* =====================================================================
@@ -628,6 +630,8 @@
       [data-place="tr"] > .pp-size { transform: scaleX(-1); }
       [data-place="bl"] > .pp-size, [data-place="bc"] > .pp-size { transform: scaleY(-1); }
       [data-place="br"] > .pp-size { transform: scale(-1, -1); }
+      /* 【変更 0.938】下の段では角が見出しの帯 (左端のつまみ・右端の「閉じる」) に重なるので、上の辺の真ん中に置く (Fable レビュー A3) */
+      [data-place^="b"][data-place] > .pp-size { left: 50%; right: auto; translate: -50% 0; cursor: ns-resize; }
       .pp-veil-size { cursor: default; }
       #content-pane > #attr-host[data-place] { width: min(var(--pp-w, 450px), calc(100% - 30px)); height: var(--pp-h, auto); }
       #content-pane > #overlay-layers[data-place] { width: min(var(--pp-w, 260px), calc(100% - 30px)); height: var(--pp-h, auto); }

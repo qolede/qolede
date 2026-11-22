@@ -51,6 +51,14 @@ describe('納品 ZIP', () => {
     ], 'R7.zip'));
     expect(r.files.map(f => f.customPath)).toEqual(['R7/INDEX_C.XML', 'R7/DRAWINGF/a.p21', 'R7/chkres.pdf']);
   });
+  // 【追加 0.938】Fable レビュー B7
+  it('PRODUCT を入れたフォルダごと圧縮したものは、その 2 段を外す (PRODUCT の外のファイルは包みの段だけ外す)', async () => {
+    expect(wrapperOf(['A工事/PRODUCT/INDEX_C.XML', 'A工事/chkres.pdf'])).toBe('A工事/PRODUCT/');
+    const r = await ZipDelivery.read(zipOf([
+      { name: 'A工事/PRODUCT/INDEX_C.XML', data: B('<a/>') }, { name: 'A工事/PRODUCT/DRAWINGF/a.p21', data: B('x') }, { name: 'A工事/chkres.pdf', data: B('x') }
+    ], 'R7.zip'));
+    expect(r.files.map(f => f.customPath)).toEqual(['R7/INDEX_C.XML', 'R7/DRAWINGF/a.p21', 'R7/chkres.pdf']);
+  });
   it('外さないとき: 直下に管理ファイルがある・直下のフォルダが 2 つ以上・包んだフォルダの直下に管理ファイルが無い', () => {
     expect(wrapperOf(['INDEX_C.XML', 'A工事/INDEX_C.XML'])).toBe('');
     expect(wrapperOf(['A工事/INDEX_C.XML', 'B工事/INDEX_C.XML'])).toBe('');

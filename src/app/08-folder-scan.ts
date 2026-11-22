@@ -300,6 +300,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     // 大きくても数 MB。ファイルとしてはツリーに出し、開けば文字で見られる
     if (xmlFile.size > XML_META_MAX) {
       console.info('大きな XML のため、管理ファイルとしては読みませんでした:', xmlFile.customPath, xmlFile.size);
+      xmlFile.xmlRoot = '#large';   // 【追加 0.938】管理ファイルとして隠さない (923-01)
       continue;
     }
     try {
@@ -316,6 +317,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         throw new Error('XML構文エラー: ' + parserError.textContent);
       }
       xmlFile.parsedDoc = doc;
+      xmlFile.xmlRoot = doc.documentElement ? doc.documentElement.localName || doc.documentElement.nodeName : '';   // 【追加 0.938】ツリーに出すかの判定に使う (923-01)
       // 【追加 0.904】この XML を後の走査 (ファイル情報の構築) で使うか (0.877 のレビューの P10)。使わないと分かった DOM は、下ですぐ放す
       let usedLater = xmlKeptByPlace(xmlFile, xmlSeenFolders);
       const allElements = Array.from(doc.querySelectorAll('*'));
@@ -546,10 +548,16 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let createdFolders = new Set();
   let fileCounter = 0;
   const sortMeta = new Map<string, SortMeta>();   // 【追加 0.768】ファイルの id → 並べ替えの材料
-  const visibleFiles = filesArray.filter(f => {
+  let visibleFiles = filesArray.filter(f => {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
-    return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS, f.customPath || f.name);   // 【変更 0.390】XML は設定で出す (【変更 0.916】既定は出さない。【変更 0.922】隠すのは管理ファイルだけ)
+    return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS, f.customPath || f.name, f.xmlRoot);   // 【変更 0.390】XML は設定で出す (【変更 0.916】既定は出さない。【変更 0.922】隠すのは管理ファイルだけ)
   });
+  // 【追加 0.938】管理ファイル (XML) しか無いフォルダ・ZIP は、設定で隠していてもこの回だけ出して開く (Fable レビュー B6)。0.937 までは
+  // 「表示できるファイルがありませんでした」になり、起動画面からは ⚙ の切り替えにも届かなかった
+  if (visibleFiles.length === 0) {
+    visibleFiles = filesArray.filter(f => (f.name.split('.').pop() || '').toLowerCase() === 'xml');
+    if (visibleFiles.length) showToast('管理ファイル (XML) だけの成果品なので、管理ファイルも出しています。', 'info');
+  }
   if (visibleFiles.length === 0) {
     loadingStatus.innerText = "表示できるファイルがありませんでした。";
     // 【変更 0.109】false を返して、呼び出し元 (startBuild) に

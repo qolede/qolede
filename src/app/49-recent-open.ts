@@ -44,12 +44,29 @@ export const RecentOpen = {
     const list = RecentOpen.enabled() ? await RecentStore.list() : [];
     const ul = box.querySelector('ul');
     if (!ul) return;
+    // 【追加 0.938】作り直す前のフォーカス (どの行の、開く・× のどちらか) を覚え、作り直した後に戻す (Fable レビュー A4)。0.937 までは × や
+    // 見つからない行を押すとフォーカスが body に落ち、続けて外すには起動画面の先頭から Tab をやり直した。行が消えたら同じ位置の行の ×、
+    // 1 つも無くなったら「電子成果品フォルダを開く」へ
+    const act = document.activeElement as HTMLElement | null;
+    const had = !!act && box.contains(act);
+    const oldLis = Array.from(ul.children) as HTMLElement[];
+    const li0 = had ? act!.closest('li') : null;
+    const at = li0 ? oldLis.indexOf(li0 as HTMLElement) : -1;
+    const id = li0 ? (li0 as HTMLElement).dataset.id : undefined;
+    const isX = had && act!.classList.contains('qd-recent-x');
     ul.textContent = '';
     for (const e of list) ul.appendChild(RecentOpen.row(e));
     box.hidden = list.length === 0;
+    if (!had) return;
+    const lis = Array.from(ul.children) as HTMLElement[];
+    const same = lis.find(l => l.dataset.id === id);
+    const pick = same ? same.querySelector<HTMLElement>(isX ? '.qd-recent-x' : '.qd-recent-open')
+      : lis.length ? lis[Math.min(Math.max(at, 0), lis.length - 1)].querySelector<HTMLElement>('.qd-recent-x') : document.getElementById('folder-btn');
+    if (pick) pick.focus();
   },
   row(e: RecentEntry): HTMLLIElement {
     const li = document.createElement('li');
+    li.dataset.id = e.id;
     if (e.gone) li.className = 'qd-recent-gone';
     const open = document.createElement('button');
     open.type = 'button';

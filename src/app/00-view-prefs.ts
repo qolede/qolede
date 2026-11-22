@@ -312,6 +312,8 @@ export const NativePdfBar = {
       if (NativePdfBar.onChange) NativePdfBar.onChange();
     } catch (e) { devLog('NativePdfBar.onChange', e); }
   },
+  // 【追加 0.938】標準PDFのツールバーが実際に出ているか。Firefox の PDF ビューワーは #toolbar=0 を読まないので、設定にかかわらず出る (Fable レビュー B5)
+  shown(): boolean { return NativePdfBar.current || InitialFit.isFirefox(); },
   // 標準PDFの iframe に入れる URL。隠すときは末尾に #toolbar=0 を付ける (Chrome・Edge の PDF ビューワーが読む)
   // 【変更 0.921】最初の倍率・合わせ方 (InitialFit) も同じ末尾に & でつなぐ
   // fit は開き方 (呼ぶ側が 1 ページ目の大きさから決めたもの)。省くと、大きさが分からないときの開き方
@@ -366,7 +368,12 @@ export const InitialFit = {
     try { z = InitialFit.snapshot(); } catch (e) { devLog('InitialFit.snapshot', e); }
     if (z && isFinite(z.scale) && z.scale > 0) InitialFit.last = z;
   },
-  // 種類 kind のファイルを開くときの合わせ方。'scale' のときは scale (操作盤の倍率) で開く。keep 以外は選んだものそのまま
+  // 【追加 0.938】写真・画像の欄で描くファイルの、引き継ぎの種類。TIFF は同梱の部品 (PDFium) で描くときと同じ 'tiff' にする (923-04)。
+  // どちらの描き方も倍率は「画像の 1 画素あたりの画面の画素」(TIFF を包んだ PDF は 1 画素 = 1 pt) なので、そのまま引き継げる
+  imageKind(name: string | null | undefined): string {
+    return /\.tiff?$/i.test(String(name || '')) ? 'tiff' : 'image';
+  },
+    // 種類 kind のファイルを開くときの合わせ方。'scale' のときは scale (操作盤の倍率) で開く。keep 以外は選んだものそのまま
   pick(kind: string): { mode: Exclude<InitialFitMode, 'keep'> | 'scale'; scale: number } {
     const m = InitialFit.current;
     if (m !== 'keep') return { mode: m, scale: 1 };
