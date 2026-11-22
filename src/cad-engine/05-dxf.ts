@@ -78,9 +78,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         else if (cp === 'ASCII' || cp === 'X3.4-1968' || cp === 'US-ASCII') encoding = isValidUtf8 ? 'utf-8' : 'windows-1252';
         // 【修正 0.209】DXF の数字は Windows のコードページ (ANSI_932 = Shift_JIS)。0.208 は DWG の番号の表
         // (22 = Shift_JIS など) で引いていたので、ANSI_932 の日本語がすべて windows-1252 として化けていた。
-        else if (/^\d+$/.test(cp)) encoding = DwgHelpers.dxfCharset(cp);
-        else if (cp === '932' || cp === 'SJIS' || cp === 'SHIFT_JIS') encoding = 'shift-jis';
-        else encoding = DwgHelpers.getCharset(cp);
+        // 【修正 0.944】数字でない名前も dxfCharset で引く (Q42-02)。0.943 までは最後に getCharset (DWG の番号の表) へ名前を渡していて、
+        // DOS932・GBK・BIG5 などは必ず windows-1252 になった。届かない '932' の比べも外した
+        else encoding = DwgHelpers.dxfCharset(cp);
       }
       // コードページの指定が windows-1252 相当でも、中身が UTF-8 として
       // 妥当で非 ASCII を含むなら UTF-8 を優先する。

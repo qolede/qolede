@@ -96,6 +96,8 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
       addr += secSize;
     }
     const secMapPage = this.sectionPages.find(p => p.id === Number(secMapId));
+    // 【追加 0.944】壊れたファイルで区画の表のページが見つからないときは、形式の誤りとして知らせる (Q42-03。0.943 までは TypeError)
+    if (!secMapPage) throw new FormatError("Section map page not found");
     const secMapData = this.readSystemSection(secMapPage.addr, 0x4163003B);
     const buf = new DataView(secMapData.buffer, secMapData.byteOffset, secMapData.byteLength);
     const numDesc = buf.getInt32(0, true);
