@@ -82,3 +82,31 @@ describe('939-02 写真の倍率: 範囲の外にいるときも、範囲へ戻�
     } finally { el.remove(); (AppState as any).imgState = oldState; }
   });
 });
+
+describe('Q42-02 DXF の $DWGCODEPAGE: 数字でない名前も DXF 用の表で引く', () => {
+  test('dxfCharset', async () => {
+    const { DwgHelpers } = await import('../../src/cad-engine/06-dwg-helpers');
+    expect(DwgHelpers.dxfCharset('ANSI_932')).toBe('shift_jis');
+    expect(DwgHelpers.dxfCharset('DOS932')).toBe('shift_jis');   // 0.943 までは windows-1252
+    expect(DwgHelpers.dxfCharset('sjis')).toBe('shift_jis');
+    expect(DwgHelpers.dxfCharset('GBK')).toBe('gbk');
+    expect(DwgHelpers.dxfCharset('BIG5')).toBe('big5');
+    expect(DwgHelpers.dxfCharset('ANSI_1251')).toBe('windows-1251');
+    expect(DwgHelpers.dxfCharset('DOS437')).toBe('windows-1252');
+    expect(DwgHelpers.dxfCharset('UTF8')).toBe('utf-8');
+    for (const cs of ['shift_jis', 'gbk', 'big5', 'euc-kr', 'euc-jp']) expect(() => new TextDecoder(cs)).not.toThrow();
+  });
+});
+
+describe('Q42-04 DWG の展開: 写す元が出力の先頭より前を指すときは 0 で埋め、読めなかった所として数える', () => {
+  test('decompress', async () => {
+    const { DwgDecompressor } = await import('../../src/cad-engine/06-dwg-bits');
+    const { ParseWarn } = await import('../../src/cad-engine/00-model');
+    ParseWarn.reset();
+    // リテラル 4 バイト (0x01) の後、3 バイトを写す参照 (0x41) が、出力 4 バイトより遠い所 (1020 バイト前) を指す。続けてリテラル 1 バイト、終わり (0x11)
+    const out = DwgDecompressor.decompress(new Uint8Array([0x01, 1, 2, 3, 4, 0x41, 0xff, 9, 0x11]), 8);
+    expect(Array.from(out)).toEqual([1, 2, 3, 4, 0, 0, 0, 9]);
+    expect(ParseWarn.count).toBeGreaterThan(0);
+    ParseWarn.reset();
+  });
+});

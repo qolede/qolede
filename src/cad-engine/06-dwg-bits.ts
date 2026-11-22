@@ -514,7 +514,10 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
       // Copy duplicated bytes from previous output
       // Note: length can exceed offset (overlapping copy is intentional in LZ77)
       let dupFrom = outPos - compOff - 1;
-      for (let i = 0; i < compBytes && outPos < cap; i++) out[outPos++] = out[dupFrom++];
+      // 【追加 0.944】壊れたデータで、写す元が出力の先頭より前を指すとき (Q42-04)。今までどおり 0 で埋めて読み進めるが、読めなかった所として数える
+      // (0.943 までは範囲の外を読んだ undefined が黙って 0 になっていた)
+      if (dupFrom < 0 && compBytes > 0) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("Back-reference before start of output"));
+      for (let i = 0; i < compBytes && outPos < cap; i++) { out[outPos++] = dupFrom >= 0 ? out[dupFrom] : 0; dupFrom++; }
       // Copy literal bytes from input
       for (let i = 0; i < litCount && outPos < cap; i++) out[outPos++] = nextByte();
       if (outPos >= cap) break;   // 【追加 0.857】

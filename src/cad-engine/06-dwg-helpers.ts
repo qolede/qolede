@@ -99,12 +99,17 @@ export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
   static dxfCharset(v: string | number | null | undefined) {
-    const cp = String(v || '').trim().toUpperCase().replace('ANSI_', '');
+    let cp = String(v || '').trim().toUpperCase().replace('ANSI_', '');
     if (cp === 'UTF8' || cp === 'UTF-8') return 'utf-8';
+    // 【追加 0.944】DOS932 のような書き方と、名前で書かれたもの (Q42-02)
+    const dos = /^DOS(932|936|949|950)$/.exec(cp);
+    if (dos) cp = dos[1];
+    const named: Record<string, string> = { SJIS: 'shift_jis', SHIFT_JIS: 'shift_jis', 'SHIFT-JIS': 'shift_jis', 'EUC-JP': 'euc-jp', EUCJP: 'euc-jp',
+      GBK: 'gbk', GB2312: 'gbk', BIG5: 'big5', 'EUC-KR': 'euc-kr', KSC5601: 'euc-kr', JOHAB: 'euc-kr' };
+    if (named[cp]) return named[cp];
     const win: Record<number, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251',
       1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
     if (/^\d+$/.test(cp)) return win[parseInt(cp, 10)] || 'windows-1252';
-    if (cp === 'SJIS' || cp === 'SHIFT_JIS') return 'shift_jis';
     return 'windows-1252';
   }
   static getCharset(cp: string | number) {
