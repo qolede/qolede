@@ -88,12 +88,12 @@ export const ZipDelivery = {
     });
     input.addEventListener('change', () => {
       const f = input.files && input.files[0];
-      // フォーカスの保険で先に鍵を外した後に、ほかの読み込みが始まっていれば捨てる
-      if (settled && folderPicking) return;
-      const mine = !settled;
+      // フォーカスの保険で先に鍵を外した後に、ほかの読み込みが始まっていれば捨てる。始まっていなければ鍵を取り直す
+      // 【変更 0.942】フォルダの <input> (23-start) と同じ書き方にそろえた (Q39-02)
+      if (settled) { if (folderPicking) return; lockFolderBtn(); }
       settled = true;
-      if (!f) { if (mine) unlockFolderBtn(); return; }
-      void ZipDelivery.open(f);   // 鍵は open が取り直し、終われば外す
+      if (!f) { unlockFolderBtn(); return; }
+      void ZipDelivery.open(f);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
     });
     input.click();
   }
