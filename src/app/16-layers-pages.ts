@@ -36,11 +36,15 @@ import { StatusBar } from './18-status-bar';
 export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; }
 // 【追加 0.937】色の見本の説明 (作者の依頼)。色番号 (ACI) 1〜7 は名前で、それ以外は番号、番号の無い色 (SXF・JWW など) は #rrggbb
 const ACI_NAME: Record<number, string> = { 1: '赤', 2: '黄', 3: '緑', 4: '水色', 5: '青', 6: '紫', 7: '白/黒' };
-export function layerColorLabel(c: { aciIndex?: number; toHex?: () => string } | null | undefined): string {
+// 【変更 0.940】番号の無い色が真っ白・真っ黒で、今の背景では反対の色で描くとき (見本もその色) は、そのことを書き添える (937-I2)。
+// 0.939 までは「#ffffff」とだけ出て、黒い見本との対応が読み取りにくかった。shown は見本の色 (今の背景で線を描く色)
+export function layerColorLabel(c: { aciIndex?: number; toHex?: () => string } | null | undefined, shown?: string): string {
   if (!c || !c.toHex) return 'レイヤの色: 決まっていない (白/黒で描く)';
   const n = typeof c.aciIndex === 'number' ? c.aciIndex : -1;
   if (n >= 1 && n <= 255) return 'レイヤの色: ' + (ACI_NAME[n] ? ACI_NAME[n] + ' (色番号 ' + n + ')' : '色番号 ' + n);
-  return 'レイヤの色: ' + c.toHex();
+  const hex = c.toHex(), a = hex.toLowerCase(), b = String(shown || '').toLowerCase();
+  const swap = a === '#ffffff' && b === '#000000' ? '黒' : a === '#000000' && b === '#ffffff' ? '白' : '';
+  return 'レイヤの色: ' + hex + (swap ? ' (この背景では' + swap + 'で描く)' : '');
 }
 export const CadLayerSource = {
   infos() {
@@ -50,11 +54,8 @@ export const CadLayerSource = {
     // 0.936 までは色番号 7 (白/黒) がいつも白で、白い背景では黒で描く線と食い違い、白っぽいパネルの上で空の四角に見えた
     return r.layerInfo().map(i => {
       const fileHex = (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff';
-      return {
-        key: i.name, name: i.name, visible: i.visible, count: i.count,
-        hex: CadRenderer.resolveDisplayColor(fileHex, r.theme),
-        tip: layerColorLabel(i.color) as string | null
-      };
+      const hex = CadRenderer.resolveDisplayColor(fileHex, r.theme);
+      return { key: i.name, name: i.name, visible: i.visible, count: i.count, hex, tip: layerColorLabel(i.color, hex) as string | null };
     });
   },
   setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setLayerVisible(key, on); },
