@@ -380,7 +380,10 @@ export const InitialFit = {
     const l = InitialFit.last;
     if (!l) return { mode: 'both', scale: 1 };
     if (l.mode === 'both' || l.mode === 'width' || l.mode === 'height') return { mode: l.mode, scale: 1 };
-    if (l.kind === kind) return { mode: 'scale', scale: l.scale };
+    // 【修正 0.939】写真 ('image') と TIFF ('tiff') は同じ仲間として引き継ぐ (Fable レビュー C3)。倍率の基準はどちらも「画像の 1 画素あたりの
+    // 画面の画素」。0.938 で写真の欄の TIFF を 'tiff' にしたとき、TIFF と JPEG・PNG の間で倍率が引き継がれなくなっていた
+    const fam = (k: string) => k === 'tiff' ? 'image' : k;
+    if (fam(l.kind) === fam(kind)) return { mode: 'scale', scale: l.scale };
     return { mode: 'both', scale: 1 };
   },
   // 図面に使う合わせ方 (100% と自動は全体)。scale は全体を 1 とした割合 (keep で手で拡大していた図面から図面へ移るとき)

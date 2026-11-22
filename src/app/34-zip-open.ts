@@ -72,11 +72,29 @@ export const ZipDelivery = {
       await ZipDelivery.open(file, handle);
       return;
     }
-    // 古い作りのブラウザーの <input>: 取り消しが分からないので鍵は取らず、選ばれたときにほかの読み込みが始まっていれば捨てる
+    // 古い作りのブラウザーの <input>
+    // 【変更 0.939】こちらも選ぶ画面を出す前に鍵を取る (R-04)。0.938 までは鍵を取らず、選ぶ画面が出ている間もフォルダのボタンや履歴の行を
+    // 受け付けた。取り消しは cancel で、cancel の無いブラウザーでは窓にフォーカスが戻ったときに鍵を外す (フォルダの <input> と同じ)
+    lockFolderBtn();
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.zip,application/zip';
-    input.addEventListener('change', () => { const f = input.files && input.files[0]; if (f && !folderPicking) void ZipDelivery.open(f); });
+    let settled = false;   // 選ばれたか、取り消されたか (鍵を外すのは 1 回だけ)
+    const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };
+    input.addEventListener('cancel', release);
+    window.addEventListener('focus', function onBack() {
+      window.removeEventListener('focus', onBack);
+      setTimeout(release, 800);
+    });
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      // フォーカスの保険で先に鍵を外した後に、ほかの読み込みが始まっていれば捨てる
+      if (settled && folderPicking) return;
+      const mine = !settled;
+      settled = true;
+      if (!f) { if (mine) unlockFolderBtn(); return; }
+      void ZipDelivery.open(f);   // 鍵は open が取り直し、終われば外す
+    });
     input.click();
   }
 };

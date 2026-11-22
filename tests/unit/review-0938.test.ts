@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { InitialFit, NativePdfBar } from '../../src/app/00-view-prefs';
 import { PdfFacts } from '../../src/app/15-pdf-facts';
-import { wallClockOf, dateKeyOf } from '../../src/app/47-tree-sort';
+import { localEpochOf, dateKeyOf } from '../../src/app/47-tree-sort';
 import { LayerPanel } from '../../src/app/16-layers-pages';
 import { PanelPlace } from '../../src/app/48-panel-place';
 
@@ -31,12 +31,14 @@ describe('937-03・937-04 標準PDFの 1 ページ目の大きさ', () => {
   });
 });
 
-describe('937-08 日付順: 更新日時を時計の時刻で数える', () => {
-  test('wallClockOf は、この PC の時計の年月日・時刻を UTC として数えた値', () => {
-    const t = Date.UTC(2026, 10, 22, 16, 0);   // 日本時間なら 11 月 23 日 1 時
-    const d = new Date(t);
-    expect(wallClockOf(t)).toBe(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()));
-    expect(dateKeyOf({ name: 'a', scanOrder: 0, mtime: t })).toBe(wallClockOf(t));
+describe('937-08 日付順: XML・EXIF の日時と更新日時を同じ基準で比べる', () => {
+  // 【変更 0.939】基準を本物の時刻にそろえた (938-02)。0.938 は更新日時を時計の読みに直していた
+  test('XML の日付 + EXIF の時刻は、この PC の時刻帯の日時として本物の時刻に直す。更新日時はそのまま', () => {
+    const t = new Date(2026, 10, 23, 1, 0).getTime();   // この PC の時計で 11 月 23 日 1 時
+    expect(dateKeyOf({ name: 'a', scanOrder: 0, mtime: t })).toBe(t);
+    expect(localEpochOf(Date.UTC(2026, 10, 22), 18 * 3600)).toBe(new Date(2026, 10, 22, 18, 0).getTime());
+    // 翌日の未明に更新したファイルは、前日の夕方の写真より後
+    expect(t).toBeGreaterThan(localEpochOf(Date.UTC(2026, 10, 22), 18 * 3600));
   });
 });
 
@@ -46,7 +48,8 @@ describe('923-04 写真の欄で描く TIFF も、PDFium で描く TIFF と同�
     InitialFit.current = 'keep';
     InitialFit.last = { kind: 'tiff', mode: null, scale: 1.71 };
     expect(InitialFit.pick(InitialFit.imageKind('b.tif'))).toEqual({ mode: 'scale', scale: 1.71 });
-    expect(InitialFit.pick(InitialFit.imageKind('b.jpg'))).toEqual({ mode: 'both', scale: 1 });
+    expect(InitialFit.pick(InitialFit.imageKind('b.jpg'))).toEqual({ mode: 'scale', scale: 1.71 });   // 【変更 0.939】写真と TIFF は同じ仲間 (C3)
+    expect(InitialFit.pick('pdf').mode).not.toBe('scale');
   });
 });
 

@@ -33,7 +33,7 @@ export const TILES = {
   std: { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', max: 18, label: '標準地図' },
   photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', max: 18, label: '写真' }
 };
-export const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
+export const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院</a>';
 
 // 【変更 0.652】点が配列で、先頭の 2 つが数かも確かめる。null の点 1 つで地図の前処理全体が例外で止まっていた (0.642 の詳細広範囲追加レビューの X05)
 const okLonLat = (p: unknown): p is Pos => Array.isArray(p) && p.length >= 2 && typeof p[0] === 'number' && typeof p[1] === 'number' &&
@@ -490,7 +490,7 @@ export const GeoMap = {
     host.append(bar, el);
     // 出典 (国土地理院) は左下に出す (右下は文字の表示の帯と重なるため)
     const map = L.map(el, { keyboard: false, zoomControl: true, attributionControl: false, preferCanvas: feats.length > 2000 });
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
+    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
     GeoMap.map = map;
     GeoMap.setBase(GeoMap.base);
     // 面・線・点の順に重ねる (点が面の下に隠れて押せなくなるため)

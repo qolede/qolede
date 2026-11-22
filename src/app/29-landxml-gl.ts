@@ -444,7 +444,7 @@ export class MapOverlay {
     view.appendChild(el);
     const map = L.map(el, { zoomControl: true, attributionControl: false, zoomAnimation: false, keyboard: false, zoomSnap: 0.25, preferCanvas: true });
     this.map = map;
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
+    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
     const [ox, oy] = scene.org;
     const { w, h } = scene.box;
     // 範囲の格子だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)

@@ -88,44 +88,59 @@ export const NavScope = {
     try { updateNavState(); } catch (e) {}
   },
   // 今のファイルと同じフォルダのファイルの id (ツリーの並び)。範囲を作れないときは null。
-  files() {
+  // 【変更 0.939】検索で絞る前の並び (all) と、検索に一致するもの (ids) を分けて返す (937-09)。
+  //   0.938 までは一致するものだけを返したので、表示中のファイルが検索で外れると今の位置が分からず、
+  //   ツリー全体の送りに落ちて、別のフォルダへ進んでいた。
+  scope(): { all: string[]; ids: string[] } | null {
     const f = AppState.files[AppState.currentIndex];
     if (!f || f.type === 'folder' || !TreeMode.parentIds) return null;
     const pid = TreeMode.parentIds.get(f.id);
     if (!pid) return null;
     const kids = (TreeMode.childIds && TreeMode.childIds.get(pid)) || [];
-    return kids.filter((id: string) => {
+    const all = kids.filter((id: string) => {
       if (!AppState.fileIdMap.has(id)) return false;
       const d = AppState.files[AppState.fileIdMap.get(id)!];
-      if (!d || d.type === 'folder') return false;
-      if (TreeView.idIndex && TreeView.idIndex.has(id)) {
-        const n = TreeView.nodes[TreeView.idIndex.get(id)!];
-        if (n && !n.match) return false;
-      }
-      return true;
+      return !!d && d.type !== 'folder';
     });
+    return { all, ids: all.filter((id: string) => NavScope.matches(id)) };
+  },
+  matches(id: string) {
+    if (TreeView.idIndex && TreeView.idIndex.has(id)) {
+      const n = TreeView.nodes[TreeView.idIndex.get(id)!];
+      if (n && !n.match) return false;
+    }
+    return true;
+  },
+  files() {
+    const s = NavScope.scope();
+    return s ? s.ids : null;
   },
   // 【変更 0.230】表示と移動で、実際に適用される範囲を共有する。
-  effective(): { mode: 'tree' } | { mode: 'folder'; ids: string[]; index: number } {
+  // 【変更 0.939】表示中のファイルが検索で外れていても、同じフォルダの範囲のままにする (index は -1、at は絞る前の位置)。
+  effective(): { mode: 'tree' } | { mode: 'folder'; ids: string[]; index: number; all: string[]; at: number } {
     if (NavScope.mode !== 'folder') return { mode: 'tree' };
-    const l = NavScope.files();
+    const s = NavScope.scope();
     const f = AppState.files[AppState.currentIndex];
-    if (!l || !f) return { mode: 'tree' };
-    const i = l.indexOf(f.id);
-    return i < 0 ? { mode: 'tree' } : { mode: 'folder', ids: l, index: i };
+    if (!s || !f) return { mode: 'tree' };
+    const at = s.all.indexOf(f.id);
+    if (at < 0) return { mode: 'tree' };
+    return { mode: 'folder', ids: s.ids, index: s.ids.indexOf(f.id), all: s.all, at };
   },
   // 同一範囲で送る場合だけ位置を返す (ツリー順に局所件数を混ぜない)。
+  // 【変更 0.939】表示中のファイルが検索で外れているときは、位置を出さない。
   position() {
     const scope = NavScope.effective();
-    return scope.mode === 'folder' ? { i: scope.index + 1, n: scope.ids.length } : null;
+    return scope.mode === 'folder' && scope.index >= 0 ? { i: scope.index + 1, n: scope.ids.length } : null;
   },
   // 隣の添字。範囲を使わないときは undefined、端なら -1。
+  // 【変更 0.939】絞る前の並びで今の位置から進み、検索に一致する最初のファイルを返す。
   neighbor(dir: number) {
     const scope = NavScope.effective();
     if (scope.mode !== 'folder') return undefined;
-    const j = scope.index + dir;
-    if (j < 0 || j >= scope.ids.length) return -1;
-    return AppState.fileIdMap.get(scope.ids[j]);
+    for (let j = scope.at + dir; j >= 0 && j < scope.all.length; j += dir) {
+      if (NavScope.matches(scope.all[j])) return AppState.fileIdMap.get(scope.all[j]) ?? -1;
+    }
+    return -1;
   }
 };
 // -------------------------------------------------------------------------------------------------

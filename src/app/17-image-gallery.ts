@@ -1,3 +1,4 @@
+import { ignored } from '../common/ignore';
 import { pageEl } from './00-prelude';
 import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
 import { AppState, createTrackedObjectURL } from './02-app-state';
@@ -127,6 +128,10 @@ export const Gallery = {
   HARD_MAX: 24,
   GAP: 12,
   cols: 8,
+  // 【追加 0.939】利用者が選んだ列数。cols は「選んだ列数を、今の幅の上限で詰めた値」。保存するのは選んだ列数だけ (レビュー D2)。
+  // 0.938 までは詰めた値を毎回保存したので、8 列以上を選んでも、開き直すと (一覧が出る前の仮の幅 900px の上限の) 7 列に戻った。
+  // 窓を一時的に狭めたときも、狭い幅の列数が残った
+  want: 8,
   /**
    * 【追加 0.103】1タイルに最低限必要な幅[CSSピクセル]。
    * これより小さくすると図面のサムネイルが何の図か判別できなくなり、
@@ -159,7 +164,7 @@ export const Gallery = {
   init() {
     let v = NaN;
     try { v = parseInt(localStorage.getItem(Gallery.KEY) || '', 10); } catch (e) {}
-    if (!isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.cols = v;
+    if (!isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.want = v;
     Gallery.apply();
   },
   /**
@@ -168,15 +173,13 @@ export const Gallery = {
    */
   reflow() {
     const before = Gallery.cols;
-    const mx = Gallery.maxCols();
-    if (Gallery.cols > mx) Gallery.cols = mx;
     Gallery.apply();
     if (Gallery.cols !== before) Gallery.scheduleRerender();
   },
   apply() {
     const mx = Gallery.maxCols();
-    if (Gallery.cols > mx) Gallery.cols = mx;
-    if (Gallery.cols < Gallery.MIN) Gallery.cols = Gallery.MIN;
+    // 【変更 0.939】選んだ列数を今の幅の上限で詰める。幅が戻れば、選んだ列数に戻る
+    Gallery.cols = Math.max(Gallery.MIN, Math.min(mx, Gallery.want));
     document.documentElement.style.setProperty('--gallery-cols', String(Gallery.cols));
     const lbl = document.getElementById('tb-thumbsize');
     if (lbl) {
@@ -190,11 +193,11 @@ export const Gallery = {
     const inc = document.getElementById('tb-cols-inc') as HTMLButtonElement;
     if (dec) dec.disabled = Gallery.cols <= Gallery.MIN;
     if (inc) inc.disabled = Gallery.cols >= mx;
-    try { localStorage.setItem(Gallery.KEY, String(Gallery.cols)); } catch (e) {}
   },
   step(d: number) {
     const before = Gallery.cols;
-    Gallery.cols = Math.max(Gallery.MIN, Math.min(Gallery.maxCols(), Gallery.cols + d));
+    Gallery.want = Math.max(Gallery.MIN, Math.min(Gallery.maxCols(), Gallery.cols + d));
+    try { localStorage.setItem(Gallery.KEY, String(Gallery.want)); } catch (e) { ignored('保存できなくても、この閲覧の間は効く', e); }
     Gallery.apply();
     if (Gallery.cols !== before) Gallery.scheduleRerender();
   },

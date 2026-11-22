@@ -327,21 +327,34 @@ export const PanelPlace = {
     }
     for (const f of PanelPlace.followers()) if (pane.contains(f.el)) ms.push(f);   // 置き場 (data-place) は followers が付ける
     // 上の段・下の段ごとに、横の範囲が重なる部品を優先の順に積む (横の位置は積み方で変わらないので、今の位置で測る)
-    const placed: { m: M; row: string; off: number; h: number; shown: boolean; x0: number; x1: number; sized: boolean }[] = [];
+    const placed: { m: M; row: string; off: number; h: number; shown: boolean; x0: number; x1: number; sized: boolean; want: number }[] = [];
+    const paneH = pane.clientHeight;
+    const px = (v: string, d: number) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
     for (const row of ['t', 'b']) {
       const group = ms.filter(m => m.place[0] === row).sort((a, b) => a.prio - b.prio);
       const items = group.map(m => {
         // 【変更 0.938】レイヤの欄は show の印で見る (Fable レビュー A2。閉じるときは visibility が 0.25 秒遅れて hidden になり、閉じた直後の並べ直しで場所を取った)
         const shown = !!m.el.getClientRects().length && (m.el.id === 'overlay-layers' ? m.el.classList.contains('show') : getComputedStyle(m.el).visibility !== 'hidden');
         const r = m.el.getBoundingClientRect();
-        return { edge: m.edge, h: shown ? r.height : 0, shown, x0: r.left, x1: r.right };
+        // 【追加 0.939】高さの変わる部品が、今の上限いっぱいまで伸びているか (C1・C2)。伸びていれば「もっと欲しい」(want は無限)、
+        // 上限より低ければ、その高さが欲しい高さ。測った高さは、前回の --pp-off・--pp-opp のもとでの高さなので、上限も前回の値で数える
+        let want = shown ? r.height : 0;
+        const d0 = PanelPlace.defs.get(m.el.dataset.pp || '');
+        if (shown && d0 && d0.size) {
+          let strip = 0;
+          try { strip = px(getComputedStyle(m.el).getPropertyValue('--strip-off'), 0); } catch (e) { ignored('測れなければ 0', e); }
+          let cap = paneH - px(m.el.style.getPropertyValue('--pp-off'), 15) - px(m.el.style.getPropertyValue('--pp-opp'), 15) - strip;
+          if (m.el.id === 'overlay-layers') cap = Math.min(cap, window.innerHeight * 0.78);
+          if (r.height >= cap - 2) want = Infinity;
+        }
+        return { edge: m.edge, h: shown ? r.height : 0, shown, x0: r.left, x1: r.right, want };
       });
       const offs = stackOffsets(items);
       group.forEach((m, i) => {
         const v = offs[i] + 'px';
         if (m.el.style.getPropertyValue('--pp-off') !== v) m.el.style.setProperty('--pp-off', v);
         const d = PanelPlace.defs.get(m.el.dataset.pp || '');
-        placed.push({ m, row, off: offs[i], h: items[i].h, shown: items[i].shown, x0: items[i].x0, x1: items[i].x1, sized: !!(d && d.size) });
+        placed.push({ m, row, off: offs[i], h: items[i].h, shown: items[i].shown, x0: items[i].x0, x1: items[i].x1, sized: !!(d && d.size), want: items[i].want });
       });
     }
     // 【追加 0.928】高さの変わる部品 (属性・レイヤ) は、反対側の段にある操作盤などに届かない高さまでにする (--pp-opp)。
@@ -349,16 +362,26 @@ export const PanelPlace = {
     // 【修正 0.938】反対側の段の部品も高さの変わる部品 (属性とレイヤを同じ列の上下に置いたとき) なら、相手には画面の半分までを譲る (937-02)。
     // 0.937 までは高さの変わる部品どうしを数えず、大きくした属性がレイヤの「閉じる」を覆って押せなくなった。
     // 相手が半分より低ければ、その高さだけ避ける (低いパネルの分まで縮めない)
-    const half = pane.clientHeight / 2;
+    // 【修正 0.939】相手に譲る高さは、相手の「欲しい高さ」(want) と、2 つで使える高さの半分の、小さい方にする (Fable レビュー C2)。
+    // 0.938 は相手の今の高さで決めたので、互いの結果が次の回の入力になり、開いた直後に高さが 8 回ほど行き来してから止まった
+    // (止まるのはレイヤの欄の枠線 2px のおかげで、枠線の指定が変われば止まらなくなる形だった)。
+    // 同じ段に積んだ高さの変わる部品 (属性とレイヤを同じ置き場にしたとき) にも、同じ決め方で場所を残す (C1)。0.938 は先に積む部品が
+    // 高さを全部使い、後に積む部品が枠の外へ押し出された (下の段では見出しと「閉じる」が枠の上に出て、閉じられなかった)
     for (const p of placed) {
       if (!p.sized) continue;
       let opp = 15;
       for (const o of placed) {
         if (o.row === p.row || !o.shown || !(o.h > 0) || !(p.x0 < o.x1 && o.x0 < p.x1)) continue;
-        const oh = o.sized ? Math.min(o.h, Math.max(0, half - o.off)) : o.h;
+        const room = Math.max(0, paneH - p.off - o.off - 8);
+        const oh = o.sized ? Math.min(o.want, room / 2) : o.h;
         opp = Math.max(opp, o.off + oh + 8);
       }
-      const v = opp + 'px';
+      if (p.shown) for (const q of placed) {
+        if (q === p || q.row !== p.row || !q.sized || !q.shown || !(q.off > p.off) || !(p.x0 < q.x1 && q.x0 < p.x1)) continue;
+        const room = Math.max(0, paneH - p.off - opp - 8);
+        opp += 8 + Math.min(q.want, room / 2);
+      }
+      const v = Math.round(opp) + 'px';
       if (p.m.el.style.getPropertyValue('--pp-opp') !== v) p.m.el.style.setProperty('--pp-opp', v);
     }
     for (const fn of PanelPlace.afterLayout) fn();
@@ -368,15 +391,18 @@ export const PanelPlace = {
   // 【追加 0.928】属性・レイヤの大きさ。内側の角 (置き場の反対側の角) をドラッグして、幅と高さを変える。
   // localStorage の edeliv-size-<名前> に「幅,高さ」で保存する。角をダブルクリックすると元の大きさに戻す
   SIZE_KEY: 'edeliv-size-',
-  getSize(name: string): { w: number; h: number } | null {
+  SIZE_SLOP: 3,   // 【追加 0.939】大きさのつまみで、この px 以上動いた向きだけを変える
+  // 【変更 0.939】幅だけ・高さだけを変えたときは、変えていない方を空にして保存する (「600,」「,240」。938-03)。空の方は元の大きさのまま
+  getSize(name: string): { w: number | null; h: number | null } | null {
     let v: string | null = null;
     try { v = localStorage.getItem(PanelPlace.SIZE_KEY + name); } catch (e) { ignored('保存した大きさを読めなければ元の大きさ', e); }
-    const m = v ? /^(\d{2,5}),(\d{2,5})$/.exec(v) : null;
-    return m ? { w: Number(m[1]), h: Number(m[2]) } : null;
+    const m = v ? /^(\d{2,5})?,(\d{2,5})?$/.exec(v) : null;
+    if (!m || (m[1] === undefined && m[2] === undefined)) return null;
+    return { w: m[1] === undefined ? null : Number(m[1]), h: m[2] === undefined ? null : Number(m[2]) };
   },
-  setSize(name: string, size: { w: number; h: number } | null) {
+  setSize(name: string, size: { w: number | null; h: number | null } | null) {
     try {
-      if (size) localStorage.setItem(PanelPlace.SIZE_KEY + name, Math.round(size.w) + ',' + Math.round(size.h));
+      if (size && (size.w != null || size.h != null)) localStorage.setItem(PanelPlace.SIZE_KEY + name, (size.w == null ? '' : Math.round(size.w)) + ',' + (size.h == null ? '' : Math.round(size.h)));
       else localStorage.removeItem(PanelPlace.SIZE_KEY + name);
     } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
     PanelPlace.applySize(name);
@@ -386,8 +412,8 @@ export const PanelPlace = {
     const target = el || (d ? d.el() : null);
     if (!target) return;
     const s = PanelPlace.getSize(name);
-    if (s) { target.style.setProperty('--pp-w', s.w + 'px'); target.style.setProperty('--pp-h', s.h + 'px'); }
-    else { target.style.removeProperty('--pp-w'); target.style.removeProperty('--pp-h'); }
+    if (s && s.w != null) target.style.setProperty('--pp-w', s.w + 'px'); else target.style.removeProperty('--pp-w');
+    if (s && s.h != null) target.style.setProperty('--pp-h', s.h + 'px'); else target.style.removeProperty('--pp-h');
     PanelPlace.layout();
   },
   /** 【追加 0.938】width・height に書く値の基準での大きさ (box-sizing が content-box なら枠線と内側の余白を除く) */
@@ -411,6 +437,10 @@ export const PanelPlace = {
     h.setAttribute('aria-hidden', 'true');   // キーボードでは ⚙ の「部品の位置」の「初期値に戻す」で戻す
     el.appendChild(h);
     h.addEventListener('dblclick', e => { e.stopPropagation(); PanelPlace.setSize(name, null); });
+    // 【追加 0.939】下の段では高さだけを変えるので、説明もそれに合わせる (C5)
+    h.addEventListener('pointerenter', () => {
+      h.title = d.label + 'の大きさ: ' + (PanelPlace.get(name)[0] === 'b' ? 'ドラッグで高さを変えます' : 'ドラッグで幅と高さを変えます') + ' (ダブルクリックで元の大きさ)';
+    });
     h.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.button !== 0) return;
       const host = el.parentElement;
@@ -422,20 +452,31 @@ export const PanelPlace = {
       // (getBoundingClientRect) に動いた分を足したので、枠線のあるレイヤの欄は、高さだけを変えても幅が 1 回ごとに 2px 広がった
       const r0 = PanelPlace.innerSize(el);
       const p = PanelPlace.get(name);
-      const sx = p[1] === 'l' ? 1 : p[1] === 'r' ? -1 : 2, sy = p[0] === 't' ? 1 : -1;
+      const sx = p[0] === 'b' ? 0 : p[1] === 'l' ? 1 : p[1] === 'r' ? -1 : 2, sy = p[0] === 't' ? 1 : -1;
       const maxW = Math.max(min.w, hr.width - 30), maxH = Math.max(min.h, hr.height - 30);
       const veil = document.createElement('div');
       veil.className = 'pp-veil pp-veil-size';
       host.appendChild(veil);
       el.classList.add('pp-dragging');
-      let cur: { w: number; h: number } | null = null;
+      // 【修正 0.939】動かした向き (幅・高さ) だけを変えて保存する (938-03)。0.938 までは、高さだけを変えても、そのとき見えていた幅を
+      // 一緒に保存した。狭い画面では幅が画面に収まるよう一時的に縮めてあるので、縮んだ幅が保存され、画面を広げても元の幅に戻らなかった。
+      // 動かしていない向きは、保存してあった値 (無ければ元の大きさ) のままにする。3px 未満の動きは、その向きを動かしたことにしない
+      const saved = PanelPlace.getSize(name);
+      let cur: { w: number | null; h: number | null } | null = null;
+      let movedX = false, movedY = false;
       const move = (ev: PointerEvent) => {
         if (ev.pointerId !== e.pointerId) return;
-        const w = Math.min(maxW, Math.max(min.w, r0.width + sx * (ev.clientX - e.clientX)));
-        const hh = Math.min(maxH, Math.max(min.h, r0.height + sy * (ev.clientY - e.clientY)));
+        const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
+        // 【修正 0.939】下の段では、つまみは上の辺の真ん中にあって上下の矢印を出すので、高さだけを変える (Fable レビュー C5。0.938 は横に
+        // ぶれた分だけ幅も変えて保存した)。幅は、上の段に置いたときに角で変える
+        if (sx !== 0 && Math.abs(dx) >= PanelPlace.SIZE_SLOP) movedX = true;
+        if (Math.abs(dy) >= PanelPlace.SIZE_SLOP) movedY = true;
+        if (!movedX && !movedY) return;
+        const w = movedX ? Math.min(maxW, Math.max(min.w, r0.width + sx * dx)) : (saved ? saved.w : null);
+        const hh = movedY ? Math.min(maxH, Math.max(min.h, r0.height + sy * dy)) : (saved ? saved.h : null);
         cur = { w, h: hh };
-        el.style.setProperty('--pp-w', Math.round(w) + 'px');
-        el.style.setProperty('--pp-h', Math.round(hh) + 'px');
+        if (movedX) el.style.setProperty('--pp-w', Math.round(w!) + 'px');
+        if (movedY) el.style.setProperty('--pp-h', Math.round(hh!) + 'px');
       };
       // 【修正 0.938】取り消された (pointercancel) ときは保存せず、動かす前の大きさに戻す (937-06。0.937 までは途中の大きさを保存した)
       let done = false;

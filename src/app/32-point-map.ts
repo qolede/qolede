@@ -81,7 +81,7 @@ export class PointMap {
     host.appendChild(el);
     const map = L.map(el, { zoomControl: true, attributionControl: false, zoomAnimation: false, keyboard: false, zoomSnap: 0.25 });
     this.map = map;
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
+    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
     this.setBase(this.base);
     const cv = document.createElement('canvas');
     cv.className = 'pv-map-pts';

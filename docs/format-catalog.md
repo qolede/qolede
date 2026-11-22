@@ -19,12 +19,12 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 | tif, tiff | TIFF（Tagged Image File Format） | タグで画像の性質を記述する汎用ラスター形式。無圧縮から可逆・非可逆圧縮まで対応し、スキャン図面や写真の保存に広く使われる。 | TIFF 6.0 仕様、JIS X 9205（派生の TIFF/IT は ISO 12639） | https://ja.wikipedia.org/wiki/Tagged_Image_File_Format |
 | jpg, jpeg, jpe, jfif, jif, pjpeg, pjp | JPEG | 写真向けの非可逆圧縮の画像形式。ファイルの形は JFIF、デジタルカメラの写真は撮影情報を持つ Exif の形が多い。 | ISO/IEC 10918-1 = ITU-T T.81 = JIS X 4301。ファイル形式は ISO/IEC 10918-5 = ITU-T T.871（JFIF） | https://ja.wikipedia.org/wiki/JPEG |
 | webp | WebP | Google が開発した画像形式。非可逆・可逆圧縮と透過・アニメーションに対応し、JPEG/PNG より小さいファイルサイズを狙う。 | RFC 9649（IETF） | https://ja.wikipedia.org/wiki/WebP |
-| gif | GIF（Graphics Interchange Format） | 256色までのパレット画像形式。簡易アニメーション（アニメーションGIF）に対応し、Web で長く使われてきた。 | CompuServe GIF89a 仕様 | http://ja.wikipedia.org/wiki/Graphics_Interchange_Format |
+| gif | GIF（Graphics Interchange Format） | 256色までのパレット画像形式。簡易アニメーション（アニメーションGIF）に対応し、Web で長く使われてきた。 | CompuServe GIF89a 仕様 | https://ja.wikipedia.org/wiki/Graphics_Interchange_Format |
 | png | PNG（Portable Network Graphics） | 可逆圧縮のラスター画像形式。透過（アルファチャンネル）に対応し、Web 画像の標準形式のひとつ。 | ISO/IEC 15948、W3C 勧告（第3版 2025 で APNG・HDR が正式化） | https://ja.wikipedia.org/wiki/Portable_Network_Graphics |
 | apng | APNG（Animated PNG） | PNG をアニメーション対応に拡張した形式。PNG の1フレーム目だけ読めるソフトでは静止画として表示される後方互換性を持つ。 | PNG の拡張として策定され、PNG 第3版に取り込まれた | https://ja.wikipedia.org/wiki/APNG |
 | svg, svgz | SVG（Scalable Vector Graphics） | XML で図形を記述するベクター画像形式。拡大しても劣化しない。svgz は SVG を gzip 圧縮したもの。 | W3C 勧告 SVG 1.1（SVG 2 は勧告候補）、JIS X 4197 | https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics |
-| bmp | BMP（Windows bitmap） | Windows の標準ラスター画像形式。基本的に無圧縮でファイルサイズが大きい。 | Microsoft（仕様は限定的に公開） | http://ja.wikipedia.org/wiki/Windows_bitmap |
-| ico, cur | ICO / CUR | Windows のアイコン（ico）とマウスカーソル（cur）の形式。中身はほぼ同構造で、複数サイズの画像を格納できる。 | Microsoft（仕様は限定的に公開） | http://ja.wikipedia.org/wiki/ICO_(ファイルフォーマット) |
+| bmp | BMP（Windows bitmap） | Windows の標準ラスター画像形式。基本的に無圧縮でファイルサイズが大きい。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/Windows_bitmap |
+| ico, cur | ICO / CUR | Windows のアイコン（ico）とマウスカーソル（cur）の形式。中身はほぼ同構造で、複数サイズの画像を格納できる。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/ICO_(ファイルフォーマット) |
 | jxl | JPEG XL | JPEG の後継を狙う次世代画像形式。可逆・非可逆圧縮、HDR、広色域に対応し、既存 JPEG からの可逆移行も可能。 | ISO/IEC 18181 | https://ja.wikipedia.org/wiki/JPEG_XL |
 | heic, heif, heifs, heics, avci, avcs, hif | HEIF（High Efficiency Image File Format） | 画像を HEVC 等で符号化して格納するコンテナ形式。スマートフォンの写真の保存形式として普及している。heic は HEVC 符号化、avci・avcs は AVC 符号化、hif はデジタルカメラが使う 10 ビットの HEIF の拡張子。 | ISO/IEC 23008-12。符号化は HEVC（ISO/IEC 23008-2 = ITU-T H.265）、AVC（ISO/IEC 14496-10 = ITU-T H.264）など | https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format |
 | avif | AVIF（AV1 Image File Format） | 動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。 | AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース） | https://ja.wikipedia.org/wiki/AVIF |
@@ -39,11 +39,11 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 |---|---|---|---|---|
 | p21 | SXF P21形式（STEP物理ファイル） | 国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。 | ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく | https://en.wikipedia.org/wiki/STEP-file |
 | sfc, sxf | SXF SFC形式（フィーチャコメント形式） | SXF の国内専用の形式。独自に定めたテキストの物理ファイル（フィーチャコメントファイル）で、P21 より小さく扱いやすいが、国際標準ではない。拡張子は SXF Ver.1.0 では .sxf、Ver.2.0（2001 年）から .sfc。 | SXF Ver.3.1 仕様書 附属書 SFC 編（国内専用のテキスト形式）。拡張子の変更は SXF Ver.2.0 の改定 | https://ja.wikipedia.org/wiki/SXF |
-| sfz | SXF SFZ形式 | SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。 | 国土交通省 CAD データ交換仕様 SXF Ver.3.1 | http://ja.wikipedia.org/wiki/SXF |
+| sfz | SXF SFZ形式 | SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。 | 国土交通省 CAD データ交換仕様 SXF Ver.3.1 | https://ja.wikipedia.org/wiki/SXF |
 | p2z | SXF P2Z形式 | P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。 | CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z） | https://ja.wikipedia.org/wiki/SXF |
 | dxf | DXF（Drawing Exchange Format） | Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。 | Autodesk が公開する DXF Reference | https://ja.wikipedia.org/wiki/DXF |
-| dwg | DWG | AutoCAD のネイティブ図面形式。CAD 図面の事実上の標準だが、仕様は非公開。 | 仕様非公開（ODA の資料はリバースエンジニアリングに基づく） | http://ja.wikipedia.org/wiki/DWG |
-| jww, jwc | Jw_cad 形式（JWW / JWC） | フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。 | 作者がデータ形式の説明（jwdatafmt.txt）を公開 | http://ja.wikipedia.org/wiki/Jw_cad |
+| dwg | DWG | AutoCAD のネイティブ図面形式。CAD 図面の事実上の標準だが、仕様は非公開。 | 仕様非公開（ODA の資料はリバースエンジニアリングに基づく） | https://ja.wikipedia.org/wiki/DWG |
+| jww, jwc | Jw_cad 形式（JWW / JWC） | フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。 | 作者がデータ形式の説明（jwdatafmt.txt）を公開 | https://ja.wikipedia.org/wiki/Jw_cad |
 | dgn | DGN（MicroStation 形式） | Bentley Systems の MicroStation の図面形式。プラント・インフラ分野で使われる。 | V7 は ISFF として公開、V8 は Bentley 非公開 | https://en.wikipedia.org/wiki/DGN |
 | dwf | DWF（Design Web Format） | Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。 | Autodesk の Design Web Format（DWF Toolkit で仕様公開） | https://en.wikipedia.org/wiki/Design_Web_Format |
 | dwfx | DWFx | DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。 | Autodesk の Design Web Format（XPS ベース） | https://en.wikipedia.org/wiki/Design_Web_Format |
@@ -63,14 +63,14 @@ Qolédé での扱い: 閲覧のみ (簡易表示)。この欄の拡張子どう
 | ppt, pps, pot | PowerPoint 97-2003（旧バイナリ） | Office 2003 以前の PowerPoint のバイナリ形式。pps はスライドショー、pot はテンプレート。 | Microsoft Open Specification [MS-PPT] | https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-offfflp/6ae2fd93-51fc-4e75-a54a-1b175c627b51 |
 | jtd, jtt, jttc, jtdc | 一太郎文書 | ジャストシステムのワープロ「一太郎」の文書形式。jtt はテンプレート、jtdc/jttc は圧縮形式。 | 仕様非公開（ジャストシステム） | https://ja.wikipedia.org/wiki/%E4%B8%80%E5%A4%AA%E9%83%8E |
 | rtf | RTF（Rich Text Format） | Microsoft が策定した書式付きテキスト形式。ワープロ間で書式を保って文書を交換するために使われる。 | Microsoft が公開する RTF 1.9.1 仕様 | https://ja.wikipedia.org/wiki/Rich_Text_Format |
-| ods, ots, fods | OpenDocument スプレッドシート | LibreOffice Calc 等の表計算形式。XML を ZIP にまとめた構造で、fods は ZIP でない単一 XML（フラット形式）。ots はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odt, ott, fodt | OpenDocument テキスト | LibreOffice Writer 等のワープロ形式。XML を ZIP にまとめた構造で、fodt は ZIP でない単一 XML（フラット形式）。ott はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odp, otp, fodp | OpenDocument プレゼンテーション | LibreOffice Impress 等のプレゼンテーション形式。XML を ZIP にまとめた構造で、fodp は ZIP でない単一 XML（フラット形式）。otp はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odg, otg, fodg | OpenDocument 図形描画 | LibreOffice Draw 等の図形描画形式。XML を ZIP にまとめた構造で、fodg は ZIP でない単一 XML（フラット形式）。otg はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odi, oti, fodi | OpenDocument 画像 | OpenDocument の画像文書形式。1 枚の画像を枠に入れて持つ。fodi は ZIP でない単一 XML（フラット形式）、oti はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odc, otc, fodc | OpenDocument グラフ | LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odf, fodf | OpenDocument 数式 | LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
-| odm, otm | OpenDocument マスター文書 | 複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | http://ja.wikipedia.org/wiki/OpenDocument |
+| ods, ots, fods | OpenDocument スプレッドシート | LibreOffice Calc 等の表計算形式。XML を ZIP にまとめた構造で、fods は ZIP でない単一 XML（フラット形式）。ots はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odt, ott, fodt | OpenDocument テキスト | LibreOffice Writer 等のワープロ形式。XML を ZIP にまとめた構造で、fodt は ZIP でない単一 XML（フラット形式）。ott はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odp, otp, fodp | OpenDocument プレゼンテーション | LibreOffice Impress 等のプレゼンテーション形式。XML を ZIP にまとめた構造で、fodp は ZIP でない単一 XML（フラット形式）。otp はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odg, otg, fodg | OpenDocument 図形描画 | LibreOffice Draw 等の図形描画形式。XML を ZIP にまとめた構造で、fodg は ZIP でない単一 XML（フラット形式）。otg はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odi, oti, fodi | OpenDocument 画像 | OpenDocument の画像文書形式。1 枚の画像を枠に入れて持つ。fodi は ZIP でない単一 XML（フラット形式）、oti はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odc, otc, fodc | OpenDocument グラフ | LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odf, fodf | OpenDocument 数式 | LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| odm, otm | OpenDocument マスター文書 | 複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
 
 ## points（3D点群・3D形状）
 
@@ -83,7 +83,7 @@ Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・
 | ply | PLY（Polygon File Format） | 研究用に作られた 3D 形状形式。頂点・面に色や法線などの属性を持て、ASCII とバイナリの両形式がある。点群の格納にも使われる。 | 公開されている形式（Polygon File Format。正式な規格なし） | https://ja.wikipedia.org/wiki/PLY_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E5%BD%A2%E5%BC%8F) |
 | pcd | PCD（Point Cloud Data） | Point Cloud Library（PCL）の点群形式。テキストヘッダで各点のフィールドを宣言し、ASCII／バイナリで点列を格納する。 | Point Cloud Library（PCL）の形式仕様 | https://en.wikipedia.org/wiki/Point_Cloud_Library |
 | ptx | PTX | Leica Geosystems の ASCII 点群形式。スキャンごとにスキャナ位置や変換行列のヘッダを持ち、格子状に並んだ点を記録する。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |
-| obj | Wavefront OBJ | Wavefront が公開した 3D 形状のテキスト形式。頂点・法線・テクスチャ座標と面を記述し、3DCG ソフト間の交換に広く使われる。 | Wavefront の公開形式 | http://ja.wikipedia.org/wiki/Wavefront_.objファイル |
+| obj | Wavefront OBJ | Wavefront が公開した 3D 形状のテキスト形式。頂点・法線・テクスチャ座標と面を記述し、3DCG ソフト間の交換に広く使われる。 | Wavefront の公開形式 | https://ja.wikipedia.org/wiki/Wavefront_.objファイル |
 | e57 | E57 | 3D スキャナの点群交換用標準形式。バイナリ部と XML 部からなり、点群とスキャン画像・姿勢情報をベンダ中立に格納できる。 | ASTM E2807 | http://www.libe57.org/ |
 | xyz | XYZ（点群テキスト） | 1行に1点の X Y Z 座標（＋色など）を空白区切りで並べただけの単純なテキスト点群。決まった規格はなく、列の意味は出力ソフト依存。 | 慣行形式（正式な規格なし） | https://en.wikipedia.org/wiki/Point_cloud |
 | pts | PTS | Leica Geosystems の ASCII 点群形式。先頭行に点数を置き、各行に X Y Z・反射強度・RGB を並べる。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |
@@ -96,12 +96,12 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 |---|---|---|---|---|
 | mp4, m4v | MP4（MPEG-4 Part 14） | 映像・音声・字幕を格納するコンテナ形式の代表格。m4v は同じ形式の別の拡張子。 | ISO/IEC 14496-14 | https://ja.wikipedia.org/wiki/MP4 |
 | mov | QuickTime ムービー | Apple の QuickTime のコンテナ形式。MP4 の基礎になった形式で、映像編集の現場でも使われる。 | Apple QuickTime File Format | https://en.wikipedia.org/wiki/.mov |
-| webm | WebM | Google が推進する Web 向けコンテナ形式。Matroska のサブセットで、VP8/VP9/AV1 映像と Vorbis/Opus 音声を格納する。 | Google の WebM 仕様（Matroska のサブセット） | http://ja.wikipedia.org/wiki/WebM |
+| webm | WebM | Google が推進する Web 向けコンテナ形式。Matroska のサブセットで、VP8/VP9/AV1 映像と Vorbis/Opus 音声を格納する。 | Google の WebM 仕様（Matroska のサブセット） | https://ja.wikipedia.org/wiki/WebM |
 | ogv | Ogg Video（Theora） | Xiph.Org の Ogg コンテナに Theora 映像を格納した形式。オープンでライセンスフリーな動画形式として策定された。 | Xiph.Org の Ogg コンテナ＋Theora 符号化 | https://ja.wikipedia.org/wiki/Theora |
-| mkv | Matroska Video | 映像・音声・字幕・チャプターを自由に格納できるオープンコンテナ形式。ほぼ全ての符号化を内包できる。 | Matroska（RFC 9559） | http://ja.wikipedia.org/wiki/Matroska |
+| mkv | Matroska Video | 映像・音声・字幕・チャプターを自由に格納できるオープンコンテナ形式。ほぼ全ての符号化を内包できる。 | Matroska（RFC 9559） | https://ja.wikipedia.org/wiki/Matroska |
 | 3gp | 3GP | 第3世代携帯電話向けに策定された小型コンテナ形式。MP4 を簡略化し、低帯域・低性能端末向けに設計された。 | 3GPP TS 26.244 | https://en.wikipedia.org/wiki/3GP |
 | avi | AVI（Audio Video Interleave） | Microsoft の古典的コンテナ形式。RIFF ベースで映像と音声を交互に格納する。中の符号化は多種多様。 | Microsoft RIFF ベースの公開仕様 | https://ja.wikipedia.org/wiki/AVI |
-| wmv, asf | ASF / WMV | Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。 | Microsoft Advanced Systems Format 仕様 | http://ja.wikipedia.org/wiki/Advanced_Systems_Format |
+| wmv, asf | ASF / WMV | Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。 | Microsoft Advanced Systems Format 仕様 | https://ja.wikipedia.org/wiki/Advanced_Systems_Format |
 | mpg, mpeg | MPEG-1 / MPEG-2 プログラムストリーム | DVD などで使われた MPEG のファイル形。映像は MPEG-1 または MPEG-2（H.262）。デジタル放送のトランスポートストリーム（TS）とは別の形。 | MPEG-1（ISO/IEC 11172-1）、MPEG-2（ISO/IEC 13818-1、映像は ITU-T H.262） | https://en.wikipedia.org/wiki/MPEG_program_stream |
 | mts, m2ts | MPEG-2 TS（AVCHD / BDAV） | ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。 | MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの | https://en.wikipedia.org/wiki/MPEG_transport_stream |
 
@@ -117,7 +117,7 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 | flac | FLAC（Free Lossless Audio Codec） | 可逆圧縮の音声形式。元の音を損なわずに小さくできる。 | RFC 9639（Xiph.Org） | https://ja.wikipedia.org/wiki/FLAC |
 | ogg, oga | Ogg 音声（Vorbis など） | Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。 | Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化 | https://ja.wikipedia.org/wiki/Ogg |
 | opus | Opus | 低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。 | RFC 6716（IETF） | https://en.wikipedia.org/wiki/Opus_(audio_format) |
-| weba | WebM 音声 | WebM コンテナに Vorbis / Opus の音声だけを格納したもの。 | Google の WebM 仕様（Matroska のサブセット） | http://ja.wikipedia.org/wiki/WebM |
+| weba | WebM 音声 | WebM コンテナに Vorbis / Opus の音声だけを格納したもの。 | Google の WebM 仕様（Matroska のサブセット） | https://ja.wikipedia.org/wiki/WebM |
 
 ## text（テキスト・データ）
 
@@ -130,21 +130,21 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | tsv, tab | TSV（Tab-Separated Values） | CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。 | CSV（RFC 4180）のタブ区切り版（慣行形式） | https://ja.wikipedia.org/wiki/Comma-Separated_Values |
 | md, markdown | Markdown | プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。 | CommonMark 仕様が事実上の標準 | https://ja.wikipedia.org/wiki/Markdown |
 | json | JSON（JavaScript Object Notation） | 名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。 | RFC 8259、ECMA-404、ISO/IEC 21778 | https://en.wikipedia.org/wiki/JSON |
-| yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | http://ja.wikipedia.org/wiki/YAML |
+| yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | https://ja.wikipedia.org/wiki/YAML |
 | prj | PRJ（座標系定義ファイル） | シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。 | ESRI の WKT 表記（シェープファイル付随ファイル） | https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems |
-| tfw, tifw, tiffw, jgw, jpgw, pgw, pngw, gfw, bpw, wld | ワールドファイル | 画像（TIFF/JPEG/PNG/GIF/BMP）に地理座標を与えるためのテキストファイル。アフィン変換の6係数を1行ずつ書く。拡張子は対象画像の形式ごとに決まる。wld は形式を問わない汎用名。 | ESRI の慣行形式 | http://en.wikipedia.org/wiki/World_file |
-| geojson | GeoJSON | JSON で点・線・面などの地理情報を表す形式。Web 地図でのデータ交換に広く使われる。 | RFC 7946 | http://ja.wikipedia.org/wiki/GeoJSON |
-| jsonld | JSON-LD | JSON で Linked Data（意味づけされたデータ）を表す形式。Web ページの構造化データなどに使われる。 | W3C 勧告（JSON-LD 1.1） | http://ja.wikipedia.org/wiki/JSON-LD |
+| tfw, tifw, tiffw, jgw, jpgw, pgw, pngw, gfw, bpw, wld | ワールドファイル | 画像（TIFF/JPEG/PNG/GIF/BMP）に地理座標を与えるためのテキストファイル。アフィン変換の6係数を1行ずつ書く。拡張子は対象画像の形式ごとに決まる。wld は形式を問わない汎用名。 | ESRI の慣行形式 | https://en.wikipedia.org/wiki/World_file |
+| geojson | GeoJSON | JSON で点・線・面などの地理情報を表す形式。Web 地図でのデータ交換に広く使われる。 | RFC 7946 | https://ja.wikipedia.org/wiki/GeoJSON |
+| jsonld | JSON-LD | JSON で Linked Data（意味づけされたデータ）を表す形式。Web ページの構造化データなどに使われる。 | W3C 勧告（JSON-LD 1.1） | https://ja.wikipedia.org/wiki/JSON-LD |
 | topojson | TopoJSON | GeoJSON の拡張。隣接する図形の共有境界を「弧（arc）」として1回だけ記録し、ファイルサイズを大幅に減らす。 | GeoJSON の拡張（TopoJSON の公開仕様） | https://raw.githubusercontent.com/topojson/topojson-specification/master/README.md |
 | ndjson, jsonl | NDJSON / JSON Lines | 1行に1つの JSON を書く形式。ログや大量データの逐次処理に向く。ndjson と jsonl はほぼ同義。 | 1行1 JSON の慣行（ndjson.org の仕様文書） | https://github.com/ndjson/ndjson-spec |
 | xml | XML（Extensible Markup Language） | タグで構造を記述する汎用マークアップ言語。電子納品の管理ファイル（INDEX_C.XML 等）の基礎形式でもある。 | W3C XML 1.0 | https://ja.wikipedia.org/wiki/XML |
 | xsl, xslt | XSLT | XML 文書を別の XML や HTML・テキストに変換するルールを書く言語。xsl はそのスタイルシートの拡張子。 | W3C XSLT（XSL の一部） | https://ja.wikipedia.org/wiki/XSL_Transformations |
-| xsd | XML Schema（XSD） | XML 文書の要素・属性・データ型の構造定義を XML 自身で書くスキーマ言語。 | W3C XML Schema | http://ja.wikipedia.org/wiki/XML_Schema |
+| xsd | XML Schema（XSD） | XML 文書の要素・属性・データ型の構造定義を XML 自身で書くスキーマ言語。 | W3C XML Schema | https://ja.wikipedia.org/wiki/XML_Schema |
 | kml | KML（Keyhole Markup Language） | Google Earth 系の地理情報 XML 形式。地点・線・面や説明を記述し、地図上に表示する。 | OGC KML 2.2 / 2.3 | https://ja.wikipedia.org/wiki/Keyhole_Markup_Language |
 | gml | GML（Geography Markup Language） | 地理情報を表す XML 文法の国際標準。基盤地図情報など公的地理データでも使われる。 | ISO 19136、OGC Geography Markup Language | https://ja.wikipedia.org/wiki/Geography_Markup_Language |
 | kmz | KMZ | KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。 | KML（OGC KML 2.2 / 2.3）の ZIP 形 | https://en.wikipedia.org/wiki/KML |
 | saf | SAF（SXF 属性ファイル） | SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。 | SXF Ver.3.1 仕様書 附属書 属性付加機構編 | https://ja.wikipedia.org/wiki/SXF |
-| ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | http://ja.wikipedia.org/wiki/Industry_Foundation_Classes |
+| ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | https://ja.wikipedia.org/wiki/Industry_Foundation_Classes |
 | stp, step | STEP（3D の製品モデル） | 製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。 | ISO 10303（ファイルの書き方は ISO 10303-21） | https://en.wikipedia.org/wiki/ISO_10303-21 |
 | igs, iges | IGES（Initial Graphics Exchange Specification） | CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。 | ANSI の IGES 5.3（US PRO/IPO-100） | https://ja.wikipedia.org/wiki/IGES |
 | brep, brp | BREP（Open CASCADE の形状形式） | Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。Qolédé では 3D で表示する。 | Open CASCADE Technology の BRep Format | https://dev.opencascade.org/doc/overview/html/specification__brep_format.html |

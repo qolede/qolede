@@ -90,7 +90,10 @@ export const PdfFacts = {
   // 見える範囲を切った PDF や間接参照の PDF で、全体に合わせるときの幅・高さの選び方を誤った
   pageSizeOf(s: string): { w: number; h: number } | null {
     type Rect = [number, number, number, number];
-    const NUM4 = '\\[\\s*(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s*\\]';
+    // 【修正 0.939】数は PDF の書き方 (整数・実数、先頭の + と -、「.5」「4.」) をどれも読む (938-01)。0.938 は - だけを許したので、
+    // 「+320」のような値のある /CropBox を読み落とし、/MediaBox の大きさで幅・高さの選び方を決めた。直書きの配列と参照先の配列で同じ式を使う
+    const NUM = '([+-]?(?:\\d+\\.?\\d*|\\.\\d+))';
+    const NUM4 = '\\[\\s*' + NUM + '\\s+' + NUM + '\\s+' + NUM + '\\s+' + NUM + '\\s*\\]';
     const rect = (a: string[]): Rect | null => {
       const v = a.map(Number);
       if (!v.every(isFinite)) return null;

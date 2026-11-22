@@ -1,3 +1,4 @@
+import { ignored } from '../common/ignore';
 import type { FileRec } from './02-file-rec';   // 【追加 0.915】
 import { failReason } from '../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from './00-prelude';
@@ -247,11 +248,14 @@ RecentOpen.opener = async (e) => {
     loadingStatus.innerText = '「' + e.name + '」の閲覧が許可されませんでした。もう一度押すと、ブラウザーが確かめる画面を出します。';
     return;
   }
+  // 【修正 0.939】知らせは、次の操作を受け付ける前に書く (938-04)。0.938 は鍵を外してから履歴への記録 (ほかのタブの書き込みを待つことがある) を
+  // 待ち、その後で知らせを書いたので、待っている間に別のフォルダを開くと、その結果の表示を古い知らせが上書きした。
+  // 履歴への記録に失敗しても、次の操作は妨げない
   const gone = async () => {
-    unlockFolderBtn();
-    await RecentStore.markGone(e.id);
-    void RecentOpen.render();
     loadingStatus.innerText = '「' + e.name + '」が見つかりません。移動・削除されたか、USB メモリなどが外されています。\n「電子成果品フォルダを開く」か「ZIP を開く」で選び直してください。';
+    unlockFolderBtn();
+    try { await RecentStore.markGone(e.id); } catch (err) { ignored('記録できなくても、知らせは出ている', err); }
+    void RecentOpen.render();
   };
   if (e.kind === 'file') {
     let f: File;
@@ -301,17 +305,24 @@ folderBtn.addEventListener('click', async () => {
     // ダイアログを閉じただけの場合 change は発火しないので、
     // cancel でボタンを戻す。cancel 非対応のブラウザ向けに、
     // ウインドウにフォーカスが戻ったときの保険も置く。
-    input.addEventListener('cancel', () => unlockFolderBtn());
+    // 【変更 0.939】鍵を外すのは 1 回だけにし、フォーカスの保険で先に外した後に change が届いたときは、鍵を取り直す (R-04)。
+    // ファイルの多いフォルダでは、選ぶ画面が閉じてから change が届くまでに 800ms を超えることがあり、0.938 まではその間に鍵が外れて、
+    // ほかの読み込みを始められた。その間にほかの読み込みが始まっていれば、こちらは捨てる
+    let settled = false;
+    const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };
+    input.addEventListener('cancel', release);
     window.addEventListener('focus', function onBack() {
       window.removeEventListener('focus', onBack);
       setTimeout(() => {
         // 【修正 0.185】読み込みが始まっている (ボタンを隠した) ときは戻さない。0.184 は解析の途中で
         // ボタンが戻り、もう一度押すと 2 つの読み込みが混ざった。
-        if (folderPicking && !AppState.files.length && folderBtn.style.display !== 'none') unlockFolderBtn();
+        if (folderPicking && !AppState.files.length && folderBtn.style.display !== 'none') release();
       }, 800);
     });
     input.addEventListener('change', async (e) => {
       const picked = (e.target as HTMLInputElement).files;
+      if (settled) { if (folderPicking) return; lockFolderBtn(); }
+      settled = true;
       if (!picked || picked.length === 0) { unlockFolderBtn(); return; }
       // UIの状態をリセットしてローディング表示に切り替え
       folderBtn.style.display = 'none';
@@ -937,6 +948,13 @@ document.addEventListener('mouseup', () => {
     hide();
   });
   treeEl.addEventListener('mouseleave', hide);
+  // 【追加 0.939】ツリーも、押したとき・流したときは消す (レビュー D1)。0.938 まではマウスを動かすまで前の行の吹き出しが残り、
+  // ホイールで流すとポインタの下の行と違う行の属性が出たままになった。タッチで行を押したときも残った
+  treeEl.addEventListener('click', hide, true);
+  treeEl.addEventListener('scroll', hide, true);
+  treeEl.addEventListener('wheel', hide, { capture: true, passive: true });
+  // Esc でも消す (ツリーとサムネイルの両方)
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); }, true);
   // 【追加 0.915】右の一覧のサムネイル。一覧は開くたびに作り直すので、入れ物 (#view-folder) で受ける。
   // 吹き出しを出すタイルでは、ブラウザーの小さな吹き出し (title の「表題・ファイル名」) が重なるので、title を
   // data-tip-title に移して止める。オフのときは title を戻す (0.914 までと同じく、ブラウザーの吹き出しが出る)
