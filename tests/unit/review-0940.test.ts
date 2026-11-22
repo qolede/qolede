@@ -36,3 +36,49 @@ describe('938-05 日付順: その日の写真が 1 件でも、同じ日に更�
     FileOrder.exifReader = null;
   });
 });
+
+describe('939-01 日付順: 夏時間の始まりで存在しない時刻の写真も、時計の読みの順に並ぶ', () => {
+  test('ニューヨークの 3 月 8 日: 01:55 → 02:50 → 02:55 → 03:10', async () => {
+    const { localEpochOf } = await import('../../src/app/47-tree-sort');
+    const old = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const day = Date.UTC(2026, 2, 8);
+      const k = (h: number, m: number, s = 0) => localEpochOf(day, h * 3600 + m * 60 + s);
+      expect(new Date(2026, 2, 8, 2, 50).getHours()).toBe(3);   // 時刻帯が効いていることの確認 (02:50 は存在しない)
+      const ks = [k(1, 55), k(1, 59, 58), k(2, 0), k(2, 50), k(2, 50, 1), k(2, 55), k(3, 0), k(3, 10)];
+      for (let i = 1; i < ks.length; i++) expect(ks[i]).toBeGreaterThan(ks[i - 1]);   // 0.942 までは 02:50 が 03:10 の後
+      expect(k(3, 0)).toBe(Date.parse('2026-03-08T07:00:00Z'));
+      expect(k(1, 55)).toBe(Date.parse('2026-03-08T06:55:00Z'));
+      // 夏時間の終わり (同じ読みが 2 回ある日) と、ふつうの日は今までどおり
+      expect(localEpochOf(Date.UTC(2026, 10, 1), 3 * 3600)).toBe(Date.parse('2026-11-01T08:00:00Z'));
+      expect(localEpochOf(Date.UTC(2026, 6, 7), 10 * 3600)).toBe(new Date(2026, 6, 7, 10).getTime());
+    } finally { if (old === undefined) delete process.env.TZ; else process.env.TZ = old; }
+  });
+});
+
+describe('939-02 写真の倍率: 範囲の外にいるときも、範囲へ戻る向きの操作は受け付ける', () => {
+  test('226 倍から縮小できる。80 倍を超える拡大・0.05 倍を下回る縮小は断る', async () => {
+    const { ImageView } = await import('../../src/app/17-image-gallery');
+    const el = document.createElement('img');
+    el.id = 'view-image';
+    document.body.appendChild(el);
+    const oldState = AppState.imgState;
+    (AppState as any).imgState = { scale: 226, tx: 0, ty: 0, fit: 'height' };
+    try {
+      ImageView.zoomBy(0.8);
+      expect((AppState.imgState as any).scale).toBeCloseTo(180.8);   // 0.942 までは 226 のまま
+      ImageView.zoomBy(1.25);
+      expect((AppState.imgState as any).scale).toBeCloseTo(180.8);   // 外へさらに出る向きは断る
+      (AppState.imgState as any).scale = 70;
+      ImageView.zoomBy(1.25);
+      expect((AppState.imgState as any).scale).toBe(70);
+      (AppState.imgState as any).scale = 0.05;
+      ImageView.zoomBy(0.8);
+      expect((AppState.imgState as any).scale).toBe(0.05);
+      ImageView.zoomBy(1.25);
+      expect((AppState.imgState as any).scale).toBeCloseTo(0.0625);
+      await new Promise(r => setTimeout(r, 50));   // 予約した描き直しが済むのを待つ
+    } finally { el.remove(); (AppState as any).imgState = oldState; }
+  });
+});

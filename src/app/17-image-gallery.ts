@@ -102,7 +102,9 @@ export const ImageView = {
   zoomAt(mx: number, my: number, factor: number) {
     const st: any = AppState.imgState;
     const next = st.scale * factor;
-    if (next < 0.05 || next > 80) return;
+    // 【修正 0.943】範囲 (0.05〜80 倍) の外へさらに出る操作だけを断る (939-02)。0.942 までは操作の後の倍率が範囲の外なら断ったので、
+    // 横長の画像を「高さに合わせる」で 100 倍を超えたとき、縮小 (0.8 倍) しても 80 倍を超えたままで、何度押しても縮まなかった
+    if (!isFinite(next) || (next < 0.05 && factor < 1) || (next > 80 && factor > 1)) return;
     const rect = (ImageView.el.parentElement || ImageView.el).getBoundingClientRect();
     const cx = rect.width / 2 + st.tx;
     const cy = rect.height / 2 + st.ty;

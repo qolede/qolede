@@ -130,10 +130,12 @@ export const LayerPanel = {
       // 0.766 までは label の中の span で、キーボードでは選べなかった (0.701 のレビューの CAD レイヤ単独キー操作)
       infos.length ? infos.map(i => html`<div class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><label class="lp-label"><input type="checkbox"${i.visible ? ' checked' : ''}>${
         // 【変更 0.937】見本に吹き出しと読み上げ用の名前 (「レイヤの色: 白/黒 (色番号 7)」など)
-        i.hex ? html`<span class="lp-swatch" role="img" aria-label="${i.tip || 'レイヤの色'}" title="${i.tip || 'レイヤの色'}" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
+        // 【変更 0.943】読み上げは、レイヤの名前を先に、色を後にする (Q41-02)。0.942 までは見本に読み上げ名を付けたので、チェックの名前が
+        // 「レイヤの色: … レイヤ名」の順になり、名前を聞くのが後になった。見本は読み上げから外し、色は名前の後ろの見えない文字 (lp-sr) で伝える
+        i.hex ? html`<span class="lp-swatch" aria-hidden="true" title="${i.tip || 'レイヤの色'}" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
       }<span class="lp-name" title="${i.name}">${i.name}</span>${
         i.count != null ? html`<span class="lp-num">${i.count}</span>` : ''
-      }</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="このレイヤだけを表示">単独</button></div>`)
+      }${i.hex ? html`<span class="lp-sr">${i.tip || 'レイヤの色'}</span>` : ''}</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="このレイヤだけを表示">単独</button></div>`)
       : html`<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>`
     }</div>`);
     if (restore) restore();

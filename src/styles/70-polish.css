@@ -655,6 +655,8 @@
       #overlay-layers .lp-item:hover { background: var(--c-btn-hover); }
       #overlay-layers .lp-item.off .lp-name { color: var(--c-sub); }
       #overlay-layers .lp-swatch { border-color: var(--c-sub); }
+      /* 【追加 0.943】読み上げだけに伝える文字 (レイヤの色。Q41-02) */
+      .lp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
       #overlay-layers .lp-solo { border-color: var(--c-line); color: var(--c-text); background: var(--c-btn); }
       #overlay-layers .lp-solo:hover { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
       /* 属性 (0.934): 操作盤と同じ地・角・影 */

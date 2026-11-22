@@ -210,8 +210,30 @@ export function dateKeyOf(m: SortMeta | undefined): number | null {
  *  (どちらも Date の決まりどおり)。0.937 までは日付を UTC のまま更新日時と比べたので、日本時間では 9 時間ずれた (937-08) */
 export function localEpochOf(day: number, sec: number): number {
   const d = new Date(day);
-  const t = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, Math.round(sec * 1000)).getTime();
-  return isFinite(t) ? t : day + sec * 1000;
+  const ms = Math.round(sec * 1000);
+  const t0 = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();   // その日の 0 時
+  const date = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, ms);
+  const t = date.getTime();
+  if (!isFinite(t) || !isFinite(t0)) return day + sec * 1000;
+  // 【修正 0.943】夏時間の始まりで時計が飛ぶ、存在しない時刻 (ニューヨークの 3 月の 02:00〜03:00 など) は、時計が飛ぶ瞬間に置き、その中は
+  // 時計の読みの順に並べる (939-01)。0.942 までは Date の決まりどおり飛んだ分だけ後ろへずらしたので、02:50 の写真が 03:10 の写真の後に並んだ。
+  // 置き方: 飛ぶ瞬間 T の直前の 1 秒 (T - 1000ms から T) に、飛んだ区間の中での位置の割合で入れる。飛ぶ前の最後の 1 秒の写真や
+  // 更新日時とは前後することがあるが、飛んだ区間の中どうしと、その前後の時刻との順は保たれる。値は 1 ファイルにつき 1 つで、比べる相手で変わらない
+  const wall = date.getHours() * 3600000 + date.getMinutes() * 60000 + date.getSeconds() * 1000 + date.getMilliseconds();
+  const dayMs = 24 * 3600 * 1000;
+  if (ms < 0 || !(ms < dayMs) || wall === ms) return t;   // 時計の読みが頼んだとおりなら、そのまま
+  // 時計が飛んだ: t の手前で時差が変わる瞬間を二分探索で探す (1 日に 1 回のことなので、0 時から t の間)
+  const off = (x: number) => new Date(x).getTimezoneOffset();
+  const target = off(t);
+  let lo = t0, hi = t;
+  if (off(lo) === target) return t;   // 0 時にはもう変わっている (ここへは来ないはず)
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (off(mid) === target) hi = mid; else lo = mid; }
+  const at = new Date(hi);
+  const wallT = at.getHours() * 3600000 + at.getMinutes() * 60000 + at.getSeconds() * 1000 + at.getMilliseconds();   // 飛んだ先の時計の読み
+  const gap = wall - ms;                  // 飛んだ長さ (ふつうは 1 時間)
+  if (!(gap > 0) || !(wallT - gap <= ms)) return t;    // 見立てと合わなければ Date の決まりのまま
+  const frac = Math.min(1, Math.max(0, (ms - (wallT - gap)) / gap));
+  return hi - 1000 + 0.2 + frac * 999.6;
 }
 /** 日付の出所 */
 export function dateSourceOf(m: SortMeta | undefined): 'xml' | 'mtime' | '' {
