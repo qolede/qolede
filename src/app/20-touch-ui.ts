@@ -939,7 +939,8 @@ const TouchUI_ = {
       });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden && !coveredByOverlay()) { close(); rb.focus(); e.preventDefault(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
       // 倍率はホイール・指・キーなど色々な所で変わるので、見えている間だけ少しずつ見直す
-      setInterval(() => { if (!document.hidden) { TouchUI.updateReadout(); TouchUI.updateRot(); } }, 250);
+      // 【変更 0.942】成果品を開く前 (起動画面) は見直さない (Q39-04。見直す倍率・回転が無い)
+      setInterval(() => { if (!document.hidden && AppState.files.length) { TouchUI.updateReadout(); TouchUI.updateRot(); } }, 250);
     }
     // サムネイルの大きさ: 「小さく」(列を増やす) を左、「大きく」(列を減らす) を右に
     const dec = document.getElementById('tb-cols-dec'), inc = document.getElementById('tb-cols-inc');

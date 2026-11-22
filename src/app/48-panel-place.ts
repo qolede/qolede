@@ -488,9 +488,20 @@ export const PanelPlace = {
         window.removeEventListener('pointercancel', end, true);
         veil.remove();
         el.classList.remove('pp-dragging');
+        window.removeEventListener('keydown', esc, true);
+        window.removeEventListener('blur', lost);
         if (ev.type === 'pointercancel') PanelPlace.applySize(name, el);
         else if (cur) PanelPlace.setSize(name, cur);
       };
+      // 【追加 0.942】ドラッグ中の Esc と、窓がフォーカスを失ったときは取りやめ (元の大きさに戻す)。場所を動かすつまみと同じ (Q39-03)
+      const abort = () => {
+        try { h.releasePointerCapture(e.pointerId); } catch (err) { ignored('放せなくても後片付けはする', err); }
+        end({ pointerId: e.pointerId, type: 'pointercancel' } as PointerEvent);
+      };
+      const esc = (ev: KeyboardEvent) => { if (ev.key !== 'Escape') return; ev.preventDefault(); ev.stopPropagation(); abort(); };
+      const lost = () => abort();
+      window.addEventListener('keydown', esc, true);
+      window.addEventListener('blur', lost);
       window.addEventListener('pointermove', move, true);   // 【修正 0.938】つまみと同じく window で受ける (A5)
       window.addEventListener('pointerup', end, true);
       window.addEventListener('pointercancel', end, true);
