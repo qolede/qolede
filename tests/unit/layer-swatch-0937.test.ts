@@ -35,7 +35,9 @@ describe('見本の色は線と同じ補正', () => {
   test('見本は resolveDisplayColor で塗り、吹き出しと読み上げの名前を付ける', () => {
     const ts = readFileSync(resolve(__dirname, '../../src/app/16-layers-pages.ts'), 'utf8');
     expect(ts).toContain('const hex = CadRenderer.resolveDisplayColor(fileHex, r.theme)');
-    expect(ts).toContain('<span class="lp-swatch" role="img" aria-label="${i.tip || \'レイヤの色\'}" title="${i.tip || \'レイヤの色\'}"');
+    // 【変更 0.943】見本は読み上げから外し、色は名前の後ろの見えない文字で伝える (Q41-02)
+    expect(ts).toContain('<span class="lp-swatch" aria-hidden="true" title="${i.tip || \'レイヤの色\'}"');
+    expect(ts).toContain('<span class="lp-sr">${i.tip || \'レイヤの色\'}</span>');
     expect(ts).toContain("attributeFilter: ['data-theme']");
   });
 });
