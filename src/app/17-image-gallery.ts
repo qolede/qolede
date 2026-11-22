@@ -1,6 +1,7 @@
 import { pageEl } from './00-prelude';
 import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
 import { AppState, createTrackedObjectURL } from './02-app-state';
+import { ImageHold } from './06-image-hold';   // 【追加 0.938】
 import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails';
 // =================================================================================================
 // 画像(写真・TIFF)の拡大縮小・パン
@@ -27,7 +28,9 @@ export const ImageView = {
     // 【変更 0.921】合わせ方は ⚙ の「最初の倍率」(InitialFit)。自動は全体 (0.920 までと同じ)。100% は '1' を立てておき、
     // 読み込めたとき (refit) に倍率を出して合わせ方を外す。倍率は読み込みと大きさの変更のたびに refit が計算し直す
     // keep (前のファイルを引き継ぐ) で写真から写真へ移るときは、前の倍率 (画像の 1 画素あたりの画面の画素) を px に入れて同じく計算する
-    const p = InitialFit.pick('image');
+    // 【変更 0.938】TIFF は PDFium で描く TIFF と同じ種類で引き継ぐ (923-04。0.937 までは描き方が変わると全体に戻った)
+    const cur = AppState.files[AppState.currentIndex];
+    const p = InitialFit.pick(InitialFit.imageKind(cur && cur.type === 'image' ? cur.name : ''));
     AppState.imgState = ({ scale: 1, tx: 0, ty: 0, isDragging: false, lastX: 0, lastY: 0,
       fit: p.mode === 'auto' ? 'both' : p.mode === 'scale' ? 'px' : p.mode, px: p.scale } as any);
     ImageView.apply();
@@ -39,6 +42,7 @@ export const ImageView = {
   refit() {
     const st: any = AppState.imgState, el = ImageView.el;
     if (!st || !st.fit || !el || !el.getAttribute('src')) return;
+    if (ImageHold.isHolding()) return;   // 【追加 0.938】前の写真を残している間は計算しない (新しい写真が読めたときの load で計算する。Fable レビュー B2)
     if (!(el.clientWidth > 0 && el.clientHeight > 0 && el.naturalWidth > 0 && el.naturalHeight > 0)) return;
     const sc = ImageView.fitScale(st.fit);
     if (st.fit === '1' || st.fit === 'px') st.fit = null;   // 【追加 0.921】100% で開いたあとは、手で拡大したのと同じ扱い (大きさが変わっても合わせ直さない)

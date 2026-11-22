@@ -79,7 +79,7 @@ export const LayerPanel = {
     LayerPanel.el.addEventListener('click', LayerPanel._onClick);
     LayerPanel.el.addEventListener('change', LayerPanel._onChange);
     // 【追加 0.937】背景色を切り替えたら、開いている欄の見本を塗り直す (見本は今の背景で線を描く色なので)
-    new MutationObserver(() => { if (LayerPanel.open) LayerPanel.render(); }).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+    new MutationObserver(() => { if (LayerPanel.open) LayerPanel.render({ keep: true }); }).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
     // 【追加 0.786】パネルのボタンの Enter・Space は、ボタンを押すことに使う (ファイルの送りなど全体のキー操作へ渡さない)
     LayerPanel.el.addEventListener('keydown', (e: KeyboardEvent) => {
       if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).tagName === 'BUTTON') e.stopPropagation();
@@ -114,12 +114,16 @@ export const LayerPanel = {
     const b = document.getElementById('layer-toggle-btn');
     if (b) b.classList.remove('active');
   },
-  render() {
+  // 【変更 0.938】opts.keep: 同じ図面のまま描き直すとき (背景色の切替・チェック・ボタン)。一覧のスクロールと、欄の中のフォーカスを
+  // 同じレイヤの同じ部品に戻す (937-01・937-07)。0.937 までは欄ごと作り直してフォーカスが body に落ち、チェックを Space で切り替えた
+  // 直後の次の Space がファイルの送りになった。背景色の切替では一覧が先頭に戻った
+  render(opts: { keep?: boolean } = {}) {
     if (!LayerPanel.el) return;
     const src = LayerPanel.src();
     if (!src) { LayerPanel.el.innerHTML = ''; return; }
     const infos = src.infos();
     const shown = infos.filter(i => i.visible).length;
+    const restore = opts.keep ? LayerPanel.remember() : null;
     setHtml(LayerPanel.el, html`<div class="lp-head">レイヤ<span class="lp-count">${shown} / ${infos.length} 表示</span><button type="button" class="lp-close" data-close="1" title="レイヤを閉じる (L・Esc)">閉じる</button></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
       // 【変更 0.786】「単独」を、名前の付いた本物のボタンにし、チェックボックスの label の外に置く (Tab で来て Enter・Space で押せる)。
       // 0.766 までは label の中の span で、キーボードでは選べなかった (0.701 のレビューの CAD レイヤ単独キー操作)
@@ -131,6 +135,32 @@ export const LayerPanel = {
       }</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="このレイヤだけを表示">単独</button></div>`)
       : html`<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>`
     }</div>`);
+    if (restore) restore();
+  },
+  /** 【追加 0.938】作り直す前のスクロールとフォーカスを覚え、作り直した後に戻す関数を返す */
+  remember(): () => void {
+    const el = LayerPanel.el;
+    const list = el.querySelector<HTMLElement>('.lp-list');
+    const top = list ? list.scrollTop : 0;
+    const a = document.activeElement as HTMLElement | null;
+    let layer: string | undefined, part: ((x: HTMLElement) => boolean) | null = null;
+    if (a && a !== el && el.contains(a)) {
+      const item = a.closest<HTMLElement>('.lp-item');
+      layer = item ? item.dataset.layer : undefined;
+      if (a.matches('input[type="checkbox"]')) part = x => x.matches('input[type="checkbox"]');
+      else if (a.classList.contains('lp-solo')) part = x => x.classList.contains('lp-solo');
+      else if (a.dataset.act) { const v = a.dataset.act; part = x => x.dataset.act === v; }
+      else if (a.dataset.close) part = x => !!x.dataset.close;
+    }
+    return () => {
+      const nl = el.querySelector<HTMLElement>('.lp-list');
+      if (nl && top) nl.scrollTop = top;
+      if (!part) return;
+      const scope: HTMLElement | undefined = layer === undefined ? el
+        : Array.from(el.querySelectorAll<HTMLElement>('.lp-item')).find(x => x.dataset.layer === layer);
+      const t = scope ? Array.from(scope.querySelectorAll<HTMLElement>('input, button')).find(part) : undefined;
+      if (t) t.focus({ preventScroll: true });
+    };
   },
   _onClick(e: MouseEvent) {
     const src = LayerPanel.src();
@@ -143,7 +173,7 @@ export const LayerPanel = {
       e.stopPropagation();
       const had = solo === document.activeElement;   // 【追加 0.786】作り直す前に見る
       src.setAll(false, solo.dataset.solo);
-      LayerPanel.render();
+      LayerPanel.render({ keep: true });
       LayerPanel.refocus('.lp-solo', 'solo', solo.dataset.solo, had);   // 【追加 0.786】
       return;
     }
@@ -154,7 +184,7 @@ export const LayerPanel = {
       else if (a === 'none') src.setAll(false);
       else src.invert();
       const had = act === document.activeElement;
-      LayerPanel.render();
+      LayerPanel.render({ keep: true });
       LayerPanel.refocus('[data-act]', 'act', a, had);   // 【追加 0.786】
     }
   },
@@ -169,7 +199,7 @@ export const LayerPanel = {
     const src = LayerPanel.src();
     if (!src) return;
     if (item.dataset.layer) src.setVisible(item.dataset.layer, (e.target as HTMLInputElement).checked);
-    LayerPanel.render();
+    LayerPanel.render({ keep: true });   // 【変更 0.938】チェックにフォーカスを戻す (937-07)
   }
 };
 

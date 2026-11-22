@@ -155,8 +155,14 @@ export const PanelPlace = {
     PanelPlace.ensureGrip(name, el);
     // 中身を描き直す部品 (レイヤ) は、つまみが消えたら入れ直す
     if (!(el as any)._ppObs && window.MutationObserver) {
-      const mo = new MutationObserver(() => PanelPlace.ensureGrip(name, el));
-      mo.observe(el, { childList: true, subtree: true });
+      // 【変更 0.938】開く・閉じる (class・hidden の変化) でも並べ直す (937-02)。表示・非表示は大きさが変わらないので ResizeObserver が知らせず、
+      // 後から開いたパネルを相手の高さの計算に数えないままになった
+      const mo = new MutationObserver(list => {
+        PanelPlace.ensureGrip(name, el);
+        if (list.some(m => m.type === 'attributes' && m.target === el)) PanelPlace.layout();
+      });
+      mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+      el.addEventListener('transitionend', () => PanelPlace.layout());
       (el as any)._ppObs = mo;
     }
     if (window.ResizeObserver) {
@@ -254,11 +260,13 @@ export const PanelPlace = {
         const q = nearestPlace(ev.clientX - hr.left, ev.clientY - hr.top, hr.width, hr.height);
         if (q !== place) { place = q; mark(); }
       };
+      let done = false;
       const end = (ev: PointerEvent, cancel: boolean) => {
-        if (ev.pointerId !== e.pointerId) return;
-        g.removeEventListener('pointermove', move);
-        g.removeEventListener('pointerup', up);
-        g.removeEventListener('pointercancel', cc);
+        if (ev.pointerId !== e.pointerId || done) return;
+        done = true;
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', up, true);
+        window.removeEventListener('pointercancel', cc, true);
         window.removeEventListener('keydown', esc, true);
         veil.remove();
         el.classList.remove('pp-dragging');
@@ -278,9 +286,11 @@ export const PanelPlace = {
         try { g.releasePointerCapture(e.pointerId); } catch (err) { ignored('放せなくても後片付けはする', err); }
         end({ pointerId: e.pointerId } as PointerEvent, true);
       };
-      g.addEventListener('pointermove', move);
-      g.addEventListener('pointerup', up);
-      g.addEventListener('pointercancel', cc);
+      // 【修正 0.938】動き・放す・取り消しは window で受ける (Fable レビュー A5)。0.937 まではつまみ (g) で受けたので、ドラッグ中に欄が
+      // 描き直されて (背景色の切替など) つまみが文書から外れると放したことが届かず、覆いが残ってどのつまみも動かせなくなった
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', up, true);
+      window.addEventListener('pointercancel', cc, true);
       window.addEventListener('keydown', esc, true);
     });
   },
@@ -321,7 +331,8 @@ export const PanelPlace = {
     for (const row of ['t', 'b']) {
       const group = ms.filter(m => m.place[0] === row).sort((a, b) => a.prio - b.prio);
       const items = group.map(m => {
-        const shown = !!m.el.getClientRects().length && getComputedStyle(m.el).visibility !== 'hidden';
+        // 【変更 0.938】レイヤの欄は show の印で見る (Fable レビュー A2。閉じるときは visibility が 0.25 秒遅れて hidden になり、閉じた直後の並べ直しで場所を取った)
+        const shown = !!m.el.getClientRects().length && (m.el.id === 'overlay-layers' ? m.el.classList.contains('show') : getComputedStyle(m.el).visibility !== 'hidden');
         const r = m.el.getBoundingClientRect();
         return { edge: m.edge, h: shown ? r.height : 0, shown, x0: r.left, x1: r.right };
       });
@@ -335,12 +346,17 @@ export const PanelPlace = {
     }
     // 【追加 0.928】高さの変わる部品 (属性・レイヤ) は、反対側の段にある操作盤などに届かない高さまでにする (--pp-opp)。
     // 0.927 までは、左上の長い属性が右下から伸びた操作盤のつまみ・ボタンを覆い、押せなくなった
+    // 【修正 0.938】反対側の段の部品も高さの変わる部品 (属性とレイヤを同じ列の上下に置いたとき) なら、相手には画面の半分までを譲る (937-02)。
+    // 0.937 までは高さの変わる部品どうしを数えず、大きくした属性がレイヤの「閉じる」を覆って押せなくなった。
+    // 相手が半分より低ければ、その高さだけ避ける (低いパネルの分まで縮めない)
+    const half = pane.clientHeight / 2;
     for (const p of placed) {
       if (!p.sized) continue;
       let opp = 15;
       for (const o of placed) {
-        if (o.sized || o.row === p.row || !o.shown || !(o.h > 0) || !(p.x0 < o.x1 && o.x0 < p.x1)) continue;
-        opp = Math.max(opp, o.off + o.h + 8);
+        if (o.row === p.row || !o.shown || !(o.h > 0) || !(p.x0 < o.x1 && o.x0 < p.x1)) continue;
+        const oh = o.sized ? Math.min(o.h, Math.max(0, half - o.off)) : o.h;
+        opp = Math.max(opp, o.off + oh + 8);
       }
       const v = opp + 'px';
       if (p.m.el.style.getPropertyValue('--pp-opp') !== v) p.m.el.style.setProperty('--pp-opp', v);
@@ -374,7 +390,17 @@ export const PanelPlace = {
     else { target.style.removeProperty('--pp-w'); target.style.removeProperty('--pp-h'); }
     PanelPlace.layout();
   },
-  ensureSizer(name: string, el: HTMLElement) {
+  /** 【追加 0.938】width・height に書く値の基準での大きさ (box-sizing が content-box なら枠線と内側の余白を除く) */
+  innerSize(el: HTMLElement): { width: number; height: number } {
+    const r = el.getBoundingClientRect();
+    let cs: CSSStyleDeclaration | null = null;
+    try { cs = getComputedStyle(el); } catch (e) { ignored('測れなければ外側の大きさ', e); }
+    if (!cs || cs.boxSizing === 'border-box') return { width: r.width, height: r.height };
+    const n = (v: string) => parseFloat(v) || 0;
+    return { width: r.width - n(cs.borderLeftWidth) - n(cs.borderRightWidth) - n(cs.paddingLeft) - n(cs.paddingRight),
+      height: r.height - n(cs.borderTopWidth) - n(cs.borderBottomWidth) - n(cs.paddingTop) - n(cs.paddingBottom) };
+  },
+    ensureSizer(name: string, el: HTMLElement) {
     if (el.querySelector(':scope > .pp-size')) return;
     const d = PanelPlace.defs.get(name);
     if (!d || !d.size) return;
@@ -391,7 +417,10 @@ export const PanelPlace = {
       if (!host) return;
       e.preventDefault(); e.stopPropagation();
       try { h.setPointerCapture(e.pointerId); } catch (err) { ignored('捕まえられなくても動く', err); }
-      const r0 = el.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      const hr = host.getBoundingClientRect();
+      // 【修正 0.938】始めの大きさは --pp-w・--pp-h と同じ基準 (枠線・内側の余白を除いた幅・高さ) で測る (937-05)。0.937 までは外側の大きさ
+      // (getBoundingClientRect) に動いた分を足したので、枠線のあるレイヤの欄は、高さだけを変えても幅が 1 回ごとに 2px 広がった
+      const r0 = PanelPlace.innerSize(el);
       const p = PanelPlace.get(name);
       const sx = p[1] === 'l' ? 1 : p[1] === 'r' ? -1 : 2, sy = p[0] === 't' ? 1 : -1;
       const maxW = Math.max(min.w, hr.width - 30), maxH = Math.max(min.h, hr.height - 30);
@@ -408,18 +437,22 @@ export const PanelPlace = {
         el.style.setProperty('--pp-w', Math.round(w) + 'px');
         el.style.setProperty('--pp-h', Math.round(hh) + 'px');
       };
+      // 【修正 0.938】取り消された (pointercancel) ときは保存せず、動かす前の大きさに戻す (937-06。0.937 までは途中の大きさを保存した)
+      let done = false;
       const end = (ev: PointerEvent) => {
-        if (ev.pointerId !== e.pointerId) return;
-        h.removeEventListener('pointermove', move);
-        h.removeEventListener('pointerup', end);
-        h.removeEventListener('pointercancel', end);
+        if (ev.pointerId !== e.pointerId || done) return;
+        done = true;
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', end, true);
+        window.removeEventListener('pointercancel', end, true);
         veil.remove();
         el.classList.remove('pp-dragging');
-        if (cur) PanelPlace.setSize(name, cur);
+        if (ev.type === 'pointercancel') PanelPlace.applySize(name, el);
+        else if (cur) PanelPlace.setSize(name, cur);
       };
-      h.addEventListener('pointermove', move);
-      h.addEventListener('pointerup', end);
-      h.addEventListener('pointercancel', end);
+      window.addEventListener('pointermove', move, true);   // 【修正 0.938】つまみと同じく window で受ける (A5)
+      window.addEventListener('pointerup', end, true);
+      window.addEventListener('pointercancel', end, true);
     });
   },
 

@@ -693,7 +693,7 @@ const PrintUI_ = {
         } else {
           can = false;
           // 【変更 0.918】⚙ の「標準PDFのツールバー」で隠しているときは、印刷ボタン (🖨) が出ていない
-          h += NativePdfBar.current
+          h += NativePdfBar.shown()   // 【変更 0.938】Firefox では隠せない (Fable レビュー B5)
             ? '<p class="set-note pr-msg">PDF の右上の印刷ボタン (🖨) か、PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。</p>'
             : '<p class="set-note pr-msg">PDF の上をクリックしてから Ctrl+P を押すと、Edge の PDF の印刷になります。標準PDFのツールバー (印刷ボタン 🖨 など) は隠しています。出すときは ⚙ の「標準PDFのツールバー」をオンにしてください。</p>';
         }

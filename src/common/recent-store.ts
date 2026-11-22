@@ -1,3 +1,4 @@
+import { ignored } from './ignore';
 // =================================================================================================
 // 【追加 0.929】開いた成果品 (フォルダ・ZIP) の履歴の保存先 (作者の依頼)。
 //
@@ -86,6 +87,23 @@ function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>
   }));
 }
 
+// 【追加 0.938】書き換え (読む → 決める → 書く) を 1 つずつ順に行う (936-02)。0.937 までは並んだ追加が同じ古い一覧を読み、上限を超えたり、
+// 「履歴を消す」と重なった失効の印が消した行を作り直したりした。同じタブの中は約束の鎖で、タブどうしは Web Locks (あれば) で順番にする
+let chain: Promise<unknown> = Promise.resolve();
+function serial<T>(f: () => Promise<T>): Promise<T> {
+  const run = (): Promise<T> => {
+    const locks: any = (globalThis as any).navigator && (globalThis as any).navigator.locks;
+    return locks && typeof locks.request === 'function' ? locks.request(DB_NAME, () => f()) : f();
+  };
+  const p = chain.then(run, run);
+  chain = p.catch(e => ignored('失敗はその呼び出しに返す。次の書き換えは続ける', e));
+  return p;
+}
+/** 保存先にある行を全部 (5 件で切らずに) 返す */
+async function allRows(): Promise<RecentEntry[]> {
+  return ((await tx<RecentEntry[]>('readonly', s => s.getAll())) || []).filter(e => !!e);
+}
+
 export const RecentStore = {
   /** 新しい順に返す。読めなければ空 */
   async list(): Promise<RecentEntry[]> {
@@ -95,27 +113,31 @@ export const RecentStore = {
     } catch { return []; }
   },
   /** 開けたものを先頭に足す (同じものは置き換え、RECENT_MAX 件を超えた古いものは消す) */
+  // 【修正 0.938】順番に行い (serial)、見えていない 6 件目以降の行も数えて消す (936-02)
   async add(handle: any, title: string, now = Date.now()): Promise<void> {
     if (!handle || (handle.kind !== 'directory' && handle.kind !== 'file')) return;
     const e: RecentEntry = { id: now.toString(36) + Math.random().toString(36).slice(2, 8), kind: handle.kind, name: String(handle.name || ''), title: title || '', time: now, handle };
-    const before = await RecentStore.list();
-    const next = await mergeRecent(before, e, sameEntry);
-    const keep = new Set(next.map(x => x.id));
-    await tx('readwrite', s => {
-      for (const x of before) if (!keep.has(x.id)) s.delete(x.id);
-      s.put(e);
+    await serial(async () => {
+      const all = await allRows();
+      const before = all.filter(x => x.handle).sort((a, b) => b.time - a.time);
+      const next = await mergeRecent(before, e, sameEntry);
+      const keep = new Set(next.map(x => x.id));
+      await tx('readwrite', s => {
+        for (const x of all) if (!keep.has(x.id)) s.delete(x.id);
+        s.put(e);
+      });
     });
   },
+  // 【修正 0.938】行があるかを同じ書き込みの中で確かめてから印を付ける (936-02。0.937 までは読んでから別に書いたので、間に消された行が戻った)
   async markGone(id: string): Promise<void> {
-    const all = await RecentStore.list();
-    const e = all.find(x => x.id === id);
-    if (!e) return;
-    e.gone = true;
-    await tx('readwrite', s => { s.put(e); });
+    await serial(() => tx('readwrite', s => {
+      const r = s.get(id);
+      r.onsuccess = () => { const e = r.result as RecentEntry | undefined; if (e) { e.gone = true; s.put(e); } };
+    }));
   },
-  async remove(id: string): Promise<void> { await tx('readwrite', s => { s.delete(id); }); },
+  async remove(id: string): Promise<void> { await serial(() => tx('readwrite', s => { s.delete(id); })); },
   /** 全部消す (「履歴を消す」・⚙ でオフにしたとき・「すべて初期値に戻す」) */
   async clear(): Promise<void> {
-    try { await tx('readwrite', s => { s.clear(); }); } catch { /* 開けない保存先には消すものも無い */ }
+    try { await serial(() => tx('readwrite', s => { s.clear(); })); } catch { /* 開けない保存先には消すものも無い */ }
   }
 };
