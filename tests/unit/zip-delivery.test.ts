@@ -59,6 +59,13 @@ describe('納品 ZIP', () => {
     ], 'R7.zip'));
     expect(r.files.map(f => f.customPath)).toEqual(['R7/INDEX_C.XML', 'R7/DRAWINGF/a.p21', 'R7/chkres.pdf']);
   });
+  // 【追加 0.939】Fable レビュー C4
+  it('包みの段を外した結果が直下のファイルと同じパスになるときは、1 つだけ残す', async () => {
+    const r = await ZipDelivery.read(zipOf([
+      { name: 'A工事/PRODUCT/INDEX_C.XML', data: B('<a/>') }, { name: 'A工事/chkres.pdf', data: B('x') }, { name: 'chkres.pdf', data: B('y') }
+    ], 'R7.zip'));
+    expect(r.files.map(f => f.customPath)).toEqual(['R7/INDEX_C.XML', 'R7/chkres.pdf']);
+  });
   it('外さないとき: 直下に管理ファイルがある・直下のフォルダが 2 つ以上・包んだフォルダの直下に管理ファイルが無い', () => {
     expect(wrapperOf(['INDEX_C.XML', 'A工事/INDEX_C.XML'])).toBe('');
     expect(wrapperOf(['A工事/INDEX_C.XML', 'B工事/INDEX_C.XML'])).toBe('');

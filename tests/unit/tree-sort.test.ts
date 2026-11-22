@@ -235,7 +235,7 @@ describe('受入試験 (仕様書 7 節)', () => {
     const tree = [folder('root', names.map(n => file(n)))];
     expect(order(tree, 'date-asc', meta)).toEqual(['E', 'B', 'D', 'C', 'A']);
     expect(order(tree, 'date-desc', meta)).toEqual(['A', 'C', 'B', 'D', 'E']);
-    expect(dateKeyOf(meta.get('A'))).toBe(Date.UTC(2026, 6, 7) + 10 * 3600 * 1000);
+    expect(dateKeyOf(meta.get('A'))).toBe(new Date(2026, 6, 7, 10).getTime());   // 【変更 0.939】この PC の時刻帯の 7 月 7 日 10 時 (938-02)
   });
   test('T14 MEET の 関連資料/シリアル番号 は拾わず、レコード直下のシリアル番号で並ぶ', () => {
     const rec = (own: string, rel: string, name: string) => '<打合せ簿情報><関連資料><シリアル番号>' + rel + '</シリアル番号></関連資料>' +

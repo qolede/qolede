@@ -11,6 +11,7 @@
 //   ・Firefox・Safari (扱い口を残せない) では、一覧も ⚙ の行も出さない。
 // 残すのは「画面が組み上がったとき」だけ。取り消し・失敗・0 件のときは残さない。
 // =================================================================================================
+import { ignored } from '../common/ignore';
 import { RecentStore, recentSupported, recentWhen, type RecentEntry } from '../common/recent-store';
 import { RecentPref } from './00-view-prefs';
 import { AppState } from './02-app-state';
@@ -22,7 +23,8 @@ export const RecentOpen = {
   enabled(): boolean { return RecentOpen.supported() && RecentPref.current; },
   /** 組み立てを始める直前に呼ぶ。扱い口が無い経路 (古い作りの選択・試験の入口) は null を渡す */
   expect(handle: any) {
-    RecentOpen.pending = handle && RecentOpen.enabled() ? handle : null;
+    // 【変更 0.939】ここで例外が出ても、後に続く組み立て (startBuild) を止めない (R-04)
+    try { RecentOpen.pending = handle && RecentOpen.enabled() ? handle : null; } catch (e) { ignored('履歴に残せなくても開く', e); RecentOpen.pending = null; }
   },
   /** 組み立ての終わり (08-folder-scan の startBuild が呼ぶ)。組み上がったときだけ残す */
   async built(ok: boolean) {

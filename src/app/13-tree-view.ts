@@ -28,6 +28,8 @@ export interface TreeDataNode { id: string; text: string; icon?: string; isGroup
 export interface TreeNode {
   id: string; text: string; isFolder: boolean; isGroup: boolean; offSpec: boolean; depth: number; parent: number;
   hasKids: boolean; collapsed: boolean; match: boolean;
+  // 【追加 0.939】名前検索の照合用の文字 (NFC にして小文字にしたもの)。元の文字 (keySrc) が変わったら作り直す (937-10)
+  keySrc?: string; keyText?: string; keyFile?: string;
   authNg?: number;   // この下の信憑性確認が NG の写真の数 (14-tree-auth の TreeAuth が数える。0.449 までは 14-pdf-meta-auth)
 }
 const TreeView_ = {
@@ -478,8 +480,17 @@ const TreeView_ = {
     const fd = i === undefined ? null : AppState.files[i];
     return fd && fd.type !== 'folder' && fd.name ? fd.name.toLowerCase() : '';
   },
+  // 【追加 0.939】照合用の文字。濁点が結合文字で書かれた名前 (NFD) と、ふつうに打った検索語 (NFC) を同じに扱う (937-10)。
+  //   入力のたびに全部の行を正規化しないよう、行ごとに覚えておく (表示名・ファイル名が変わったときだけ作り直す)
+  searchKey(s: string) { return String(s || '').normalize('NFC').toLowerCase(); },
+  keysOf(n: TreeNode) {
+    const name = TreeView.fileNameOf(n);
+    const src = n.text + '\u0000' + name;
+    if (n.keySrc !== src) { n.keySrc = src; n.keyText = TreeView.searchKey(n.text); n.keyFile = name ? TreeView.searchKey(name) : ''; }
+    return n;
+  },
   filter(q: string, { scroll = 'top' }: { scroll?: string } = {}) {
-    const v = (q || '').trim().toLowerCase();
+    const v = TreeView.searchKey((q || '').trim());
     TreeView.filterText = v;
     const nodes = TreeView.nodes;
     const kind = TreeView.kindFilter;
@@ -497,7 +508,9 @@ const TreeView_ = {
     nodes.forEach((n, i) => {
       // 【修正 0.902】ファイルの行は、実際のファイル名でも当てる。管理 XML に表題のあるファイルはツリーの表示名が表題に
       // なるので、0.901 までは P0000001.JPG・M0001_01.PDF のようなファイル名を打っても 1 件も当たらなかった (0.877 のレビューの U1)
-      const own = !v || n.text.toLowerCase().includes(v) || TreeView.fileNameOf(n).includes(v);
+      // 【変更 0.939】表示名・ファイル名・検索語を同じ NFC にしてから比べる (937-10)
+      const k = v ? TreeView.keysOf(n) : n;
+      const own = !v || k.keyText!.includes(v) || (!!k.keyFile && k.keyFile.includes(v));
       const up = n.parent >= 0 && inside[n.parent] === 1;
       if (TreeView.deepMatch && v && n.hasKids && (own || up)) inside[i] = 1;
       const isFile = !n.isFolder && !n.isGroup && !n.hasKids;

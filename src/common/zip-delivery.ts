@@ -85,7 +85,16 @@ export const ZipDelivery = {
       // (コードレビュー_0602 の R4)。PRODUCT の中のものを残し、外のものは重複の件数に数える
       const innerPaths = new Set<string>();
       for (const w of inner) innerPaths.add(w.path.toLowerCase());
-      const kept = work.filter(w => inner.has(w) || !innerPaths.has(w.path.toLowerCase()));
+      // 【修正 0.939】外のものどうしも確かめる (Fable レビュー C4)。X/ を外した X/chkres.pdf と、もともと直下にあった chkres.pdf が
+      // 同じパスになり、同じ ID のファイルが 2 つできていた。先に出てきた方を残す
+      const outerPaths = new Set<string>();
+      const kept = work.filter(w => {
+        if (inner.has(w)) return true;
+        const k = w.path.toLowerCase();
+        if (innerPaths.has(k) || outerPaths.has(k)) return false;
+        outerPaths.add(k);
+        return true;
+      });
       dup += work.length - kept.length;
       work = kept;
     }

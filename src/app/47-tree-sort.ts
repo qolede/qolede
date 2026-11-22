@@ -195,19 +195,23 @@ const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' })
 export function compareFileName(a: string, b: string) { return collator.compare(a, b); }
 function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m && m.xml && !m.dup); }
 function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }
-/** 日付の並べ替えの値 (ミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null */
+/** 日付の並べ替えの値 (本物の時刻のミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null。
+ *  【変更 0.939】どちらも同じ本物の時刻の軸で比べる (938-02)。更新日時はそのまま、XML の日付と EXIF の時刻は「この PC の時刻帯での
+ *  その日・その時刻」として本物の時刻に直す (localEpochOf)。0.938 は逆に更新日時を時計の読みに直したので、夏時間の終わりで時計が
+ *  戻る時刻帯では、後から更新したファイルが先に並んだ。日本時間のように時計が動かない所では、0.938 と同じ順になる */
 export function dateKeyOf(m: SortMeta | undefined): number | null {
   if (!m) return null;
-  if (!m.dup && m.day != null) return m.day + (m.exifTime ? m.exifTime * 1000 : 0);
-  if (m.mtime != null && isFinite(m.mtime) && m.mtime > 0) return wallClockOf(m.mtime);
+  if (!m.dup && m.day != null) return localEpochOf(m.day, m.exifTime || 0);
+  if (m.mtime != null && isFinite(m.mtime) && m.mtime > 0) return m.mtime;
   return null;
 }
-/** 【追加 0.938】更新日時 (本物の時刻) を、この PC の時計の年月日・時刻を UTC として数えた値にする (937-08)。XML の日付 (その日の UTC 0 時) に
- *  EXIF の時刻 (時計の時刻) を足した値と同じ基準。0.937 までは更新日時をそのまま比べたので、日本時間では 9 時間ずれ、翌日の未明に
- *  更新したファイルが前日の夕方以降の写真の間に入った。属性の欄の更新日時もこの PC の時計で出している */
-export function wallClockOf(t: number): number {
-  const d = new Date(t);
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+/** 【追加 0.939】XML の日付 (その日の UTC 0 時のミリ秒) と、その日の中の秒 (EXIF の時刻。時刻帯は書かれていない) を、この PC の時刻帯の
+ *  日時として本物の時刻に直す。時計が戻って同じ読みが 2 回ある時刻は先の方、時計が進んで存在しない時刻はその分だけ後ろへずれた時刻になる
+ *  (どちらも Date の決まりどおり)。0.937 までは日付を UTC のまま更新日時と比べたので、日本時間では 9 時間ずれた (937-08) */
+export function localEpochOf(day: number, sec: number): number {
+  const d = new Date(day);
+  const t = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, Math.round(sec * 1000)).getTime();
+  return isFinite(t) ? t : day + sec * 1000;
 }
 /** 日付の出所 */
 export function dateSourceOf(m: SortMeta | undefined): 'xml' | 'mtime' | '' {

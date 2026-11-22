@@ -131,7 +131,8 @@
         if (ok && nm === 'style') ok = MD_STYLE_OK(val);
         if (!ok) child.removeAttribute(at.name);
       }
-      if (tag === 'A' && child.getAttribute('target') === '_blank') {
+      // 【修正 0.939】target の値は大文字・小文字を問わないので (_BLANK など)、target があれば rel を付ける (R-03)
+      if (tag === 'A' && child.hasAttribute('target')) {
         child.setAttribute('rel', 'noopener noreferrer');
       }
       cleanNode(child, doc);
@@ -176,7 +177,7 @@
       if (data.attrName === 'style' && !MD_STYLE_OK(String(data.attrValue))) data.keepAttr = false;
     });
     DP.addHook('afterSanitizeAttributes', function (node: Element) {
-      if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
+      if (node.tagName === 'A' && node.hasAttribute('target')) {   // 【修正 0.939】_BLANK や名前付きの窓でも付ける (R-03)
         node.setAttribute('rel', 'noopener noreferrer');
       }
       if (mdMode && node.tagName === 'INPUT' && String(node.getAttribute('type')).toLowerCase() !== 'checkbox' && node.parentNode) node.parentNode.removeChild(node);

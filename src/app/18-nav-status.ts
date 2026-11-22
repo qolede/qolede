@@ -88,7 +88,7 @@ export function updateNavState() {
   });
   const lb = document.getElementById('layer-toggle-btn') as HTMLButtonElement;
   if (lb) lb.disabled = !LayerPanel.available();   // 【変更 0.195】レイヤー化工事写真も
-  if (kind === 'gallery') Gallery.apply();
+  if (kind === 'gallery') Gallery.reflow();   // 【変更 0.939】列数が変わったら一覧も描き直す (レビュー D2。0.938 までは apply)
   // 【追加 0.104】選択が変わるたびにステータスバーを更新する。
   try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   // 【追加 0.194】右下の操作盤・パンくず・引き出し式のツリー

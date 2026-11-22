@@ -1,5 +1,5 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { EMU_PER_PX, fontStack, h, imagePlaceholder, ptToPx } from './00-prelude';
+import { EMU_PER_PX, fontStack, h, imagePlaceholder, ptToPx, safeUrl } from './00-prelude';
 import type { OfficeMediaRef } from './00-prelude';
 import { colName, safeFormat } from './03-xlsx';
 import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './03-xlsx';
@@ -472,7 +472,8 @@ export class SheetView {
     div.style.justifyContent = ha === 'center' ? 'center' : (ha === 'right' ? 'flex-end' : 'flex-start');
     const span = h('span', wrap ? 'w' : null);
     // 【変更 0.781】セルごとのリンクが無ければ、広い範囲のリンク (linkRanges) から引く
-    const link = sh.links.get(r + ',' + c) ?? (sh.linkRanges ? sh.linkRanges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2)?.url : undefined);
+    // 【変更 0.939】描く所でも safeUrl を通す (R-05。読み取りの側で通してあるが、Word の側と同じく二重に確かめる)
+    const link = safeUrl(sh.links.get(r + ',' + c) ?? (sh.linkRanges ? sh.linkRanges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2)?.url : undefined)) || undefined;
     const holder = link ? (() => { const a = h('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
     if (cell.rich && cell.t === 's' && txt === String(cell.v)) {
       for (const run of cell.rich) {

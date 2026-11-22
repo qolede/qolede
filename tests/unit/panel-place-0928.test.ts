@@ -55,6 +55,21 @@ describe('属性・レイヤの大きさ', () => {
     PanelPlace.applySize('layers');
     expect($('overlay-layers').style.getPropertyValue('--pp-w')).toBe('');
   });
+  // 【追加 0.939】938-03
+  test('幅だけ・高さだけの保存: 空の方は元の大きさのまま', () => {
+    PanelPlace.setSize('attr', { w: null, h: 240 });
+    expect(localStorage.getItem('edeliv-size-attr')).toBe(',240');
+    expect(PanelPlace.getSize('attr')).toEqual({ w: null, h: 240 });
+    expect($('attr-host').style.getPropertyValue('--pp-w')).toBe('');
+    expect($('attr-host').style.getPropertyValue('--pp-h')).toBe('240px');
+    PanelPlace.setSize('attr', { w: 500, h: null });
+    expect(localStorage.getItem('edeliv-size-attr')).toBe('500,');
+    expect($('attr-host').style.getPropertyValue('--pp-h')).toBe('');
+    localStorage.setItem('edeliv-size-attr', ',');
+    expect(PanelPlace.getSize('attr')).toBeNull();
+    PanelPlace.setSize('attr', null);
+    expect(localStorage.getItem('edeliv-size-attr')).toBeNull();
+  });
 });
 
 describe('⚙ の「部品の位置」', () => {
