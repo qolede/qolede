@@ -10,6 +10,7 @@ import { CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.4
 import { JtdSheetSource, OfficeSheetSource } from './06-office-view';
 import { TextView } from './06-text-view';
 import { decodeTiffPage } from './10-tiff';
+import { CadRenderer } from './01-cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
 import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { ImageView } from './17-image-gallery';
 import { ImageHold } from './06-image-hold';
@@ -33,14 +34,28 @@ import { StatusBar } from './18-status-bar';
 // 図面のときの動きは 0.194 と同じ。
 // 【追加 0.333】型。ページ送りの帯 (PageBar) に渡す供給側 (TIFF のページ・CAD のシート・Excel のシートなど)
 export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; }
+// 【追加 0.937】色の見本の説明 (作者の依頼)。色番号 (ACI) 1〜7 は名前で、それ以外は番号、番号の無い色 (SXF・JWW など) は #rrggbb
+const ACI_NAME: Record<number, string> = { 1: '赤', 2: '黄', 3: '緑', 4: '水色', 5: '青', 6: '紫', 7: '白/黒' };
+export function layerColorLabel(c: { aciIndex?: number; toHex?: () => string } | null | undefined): string {
+  if (!c || !c.toHex) return 'レイヤの色: 決まっていない (白/黒で描く)';
+  const n = typeof c.aciIndex === 'number' ? c.aciIndex : -1;
+  if (n >= 1 && n <= 255) return 'レイヤの色: ' + (ACI_NAME[n] ? ACI_NAME[n] + ' (色番号 ' + n + ')' : '色番号 ' + n);
+  return 'レイヤの色: ' + c.toHex();
+}
 export const CadLayerSource = {
   infos() {
     const r = window.currentCadRenderer;
     if (!r) return [];
-    return r.layerInfo().map(i => ({
-      key: i.name, name: i.name, visible: i.visible, count: i.count,
-      hex: (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff'
-    }));
+    // 【変更 0.937】見本は、ファイルのレイヤの色そのものではなく、今の背景で線を描く色で塗る (resolveDisplayColor と同じ補正)。
+    // 0.936 までは色番号 7 (白/黒) がいつも白で、白い背景では黒で描く線と食い違い、白っぽいパネルの上で空の四角に見えた
+    return r.layerInfo().map(i => {
+      const fileHex = (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff';
+      return {
+        key: i.name, name: i.name, visible: i.visible, count: i.count,
+        hex: CadRenderer.resolveDisplayColor(fileHex, r.theme),
+        tip: layerColorLabel(i.color) as string | null
+      };
+    });
   },
   setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setLayerVisible(key, on); },
   setAll(on: boolean, onlyKey?: string) {
@@ -63,6 +78,8 @@ export const LayerPanel = {
   init() {
     LayerPanel.el.addEventListener('click', LayerPanel._onClick);
     LayerPanel.el.addEventListener('change', LayerPanel._onChange);
+    // 【追加 0.937】背景色を切り替えたら、開いている欄の見本を塗り直す (見本は今の背景で線を描く色なので)
+    new MutationObserver(() => { if (LayerPanel.open) LayerPanel.render(); }).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
     // 【追加 0.786】パネルのボタンの Enter・Space は、ボタンを押すことに使う (ファイルの送りなど全体のキー操作へ渡さない)
     LayerPanel.el.addEventListener('keydown', (e: KeyboardEvent) => {
       if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).tagName === 'BUTTON') e.stopPropagation();
@@ -107,7 +124,8 @@ export const LayerPanel = {
       // 【変更 0.786】「単独」を、名前の付いた本物のボタンにし、チェックボックスの label の外に置く (Tab で来て Enter・Space で押せる)。
       // 0.766 までは label の中の span で、キーボードでは選べなかった (0.701 のレビューの CAD レイヤ単独キー操作)
       infos.length ? infos.map(i => html`<div class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><label class="lp-label"><input type="checkbox"${i.visible ? ' checked' : ''}>${
-        i.hex ? html`<span class="lp-swatch" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
+        // 【変更 0.937】見本に吹き出しと読み上げ用の名前 (「レイヤの色: 白/黒 (色番号 7)」など)
+        i.hex ? html`<span class="lp-swatch" role="img" aria-label="${i.tip || 'レイヤの色'}" title="${i.tip || 'レイヤの色'}" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
       }<span class="lp-name" title="${i.name}">${i.name}</span>${
         i.count != null ? html`<span class="lp-num">${i.count}</span>` : ''
       }</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="このレイヤだけを表示">単独</button></div>`)
