@@ -273,7 +273,7 @@ export const SvgLayers = {
   },
   // ---- レイヤパネルの受け口 (図面と同じ形) ----
   infos() {
-    return SvgLayers.layers.map(L => ({ key: L.key, name: L.name, visible: L.visible, count: null as number | null, hex: null as string | null }));
+    return SvgLayers.layers.map(L => ({ key: L.key, name: L.name, visible: L.visible, count: null as number | null, hex: null as string | null, tip: null as string | null }));
   },
   setVisible(key: string, on: boolean) {
     const L = SvgLayers.layers.find(x => x.key === key);
