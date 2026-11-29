@@ -222,7 +222,7 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 
 ## 免責事項 Disclaimer
 
-起動画面下部 「免責事項 Disclaimer」
+本ソフトウェアは「現状のまま(現状有姿)」提供され、明示または黙示を問わず、商品性、特定の目的への適合性、および権利非侵害の保証を含むがこれらに限定されない、いかなる種類の保証もありません。本ソフトウェアの使用またはその他の扱いによって生じたあらゆる申し立て、損害、その他の責任に対して、作者または著作権保持者は一切の責任を負いません。利用はすべて自己責任で行ってください。
 
 ## 著作権と使用許諾 License
 
@@ -230,12 +230,12 @@ Copyright (c) 2026 Osamu Sato
 
 ソースコードと配布物 (Releases) は https://github.com/qolede/qolede に置く。
 
-GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
+[https://www.gnu.org/licenses/gpl-3.0.html](GNU General Public License v3.0 (GPLv3)) の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
 
 ## 謝辞 Attribution
 
-Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.
-
 AIのナビゲーションのもと、オープンソースの広大な智慧によって命を吹き込まれました。AIの手を借りて開発された本ソフトウェアですが、その土台はすべて先人たちの偉大な成果の上に成り立っています。この挑戦を可能にしてくれたすべての作者、貢献者、そしてデータ提供者の皆様に心より感謝申し上げます。
+
+Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.
 
 起動画面下部 「使用ソフトウェアと謝辞 Attribution」
