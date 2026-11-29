@@ -4,11 +4,6 @@
 
 A single-file, offline, no-install viewer for Japanese public-works electronic deliverables (MLIT standards). Opens PDF, CAD, TIFF, Office, LandXML, IFC and more in the browser.
 
-`../Qolede0NNN.html` (単一ファイル・インストール不要・オフライン) を作るためのソース。
-進め方は `../reports/リファクタリングの検討_0281.md` の 7 節 (TypeScript と Vite に移る道筋)。
-
-**0.286 から、直すのはこの `src/` だけ。版の HTML を直接直さない。** 版の HTML は下の手順で組み立てて出す。
-
 ## 用意 (最初に 1 回)
 
 Node.js (LTS) が入っていること。このフォルダで:
