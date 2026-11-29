@@ -28,7 +28,7 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 | jxl | JPEG XL | JPEG の後継を狙う次世代画像形式。可逆・非可逆圧縮、HDR、広色域に対応し、既存 JPEG からの可逆移行も可能。 | ISO/IEC 18181 | https://ja.wikipedia.org/wiki/JPEG_XL |
 | heic, heif, heifs, heics, avci, avcs, hif | HEIF（High Efficiency Image File Format） | 画像を HEVC 等で符号化して格納するコンテナ形式。スマートフォンの写真の保存形式として普及している。heic は HEVC 符号化、avci・avcs は AVC 符号化、hif はデジタルカメラが使う 10 ビットの HEIF の拡張子。 | ISO/IEC 23008-12。符号化は HEVC（ISO/IEC 23008-2 = ITU-T H.265）、AVC（ISO/IEC 14496-10 = ITU-T H.264）など | https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format |
 | avif | AVIF（AV1 Image File Format） | 動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。 | AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース） | https://ja.wikipedia.org/wiki/AVIF |
-| jp2, j2k, j2c, jpx, jpf, jpc | JPEG 2000 | ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。 | ISO/IEC 15444-1 = ITU-T T.800 | https://en.wikipedia.org/wiki/JPEG_2000 |
+| jp2, j2k, j2c, jpx, jpf, jpc | JPEG 2000 | ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。 | ISO/IEC 15444-1 = ITU-T T.800 | https://ja.wikipedia.org/wiki/JPEG_2000 |
 | jxr, hdp, wdp | JPEG XR | Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。 | ISO/IEC 29199-2 = ITU-T T.832 | https://ja.wikipedia.org/wiki/JPEG_XR |
 
 ## cad（CAD図面）
