@@ -1,5 +1,9 @@
 # Qolédé のソース
 
+国土交通省の電子納品要領に基づく電子成果品を、すばやく閲覧するビューワー。単一の HTML ファイルで、インストール不要・オフラインで動作。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
+
+A single-file, offline, no-install viewer for Japanese public-works electronic deliverables (MLIT standards). Opens PDF, CAD, TIFF, Office, LandXML, IFC and more in the browser.
+
 `../Qolede0NNN.html` (単一ファイル・インストール不要・オフライン) を作るためのソース。
 進め方は `../reports/リファクタリングの検討_0281.md` の 7 節 (TypeScript と Vite に移る道筋)。
 
