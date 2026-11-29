@@ -4,6 +4,8 @@
 
 A single-file, offline, no-install viewer for Japanese public-works electronic deliverables (MLIT standards). Opens PDF, CAD, TIFF, Office, LandXML, IFC and more in the browser.
 
+対応形式の一覧 (Supported formats): [docs/format-catalog.md](docs/format-catalog.md)
+
 ## 用意 (最初に 1 回)
 
 Node.js (LTS) が入っていること。このフォルダで:
