@@ -18,7 +18,9 @@ for (const line of md.split('\n')) {
   if (!/^\| /.test(line) || /^\| 拡張子 /.test(line) || /^\|---/.test(line)) continue;
   const c = line.split('|').slice(1, -1).map(s => s.trim());
   if (c.length < 5) continue;
-  const url = /^https?:\/\/\S+$/.test(c[4]) ? c[4] : '';
+  // 【変更 0.946】参考 URL の欄に、空白で区切って複数の URL を書ける (データでは空白 1 つで区切った 1 つの文字列)
+  const urls = c[4].split(/\s+/).filter(Boolean);
+  const url = urls.length && urls.every(u => /^https?:\/\/\S+$/.test(u)) ? urls.join(' ') : '';
   g.rows.push({ ext: c[0].split(/,\s*/).filter(Boolean), name: c[1], desc: c[2], spec: c[3], url });
 }
 const fmts = groups;   // 【変更 0.912】形式の区分の表 (standard) は無くした
