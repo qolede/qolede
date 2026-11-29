@@ -18,15 +18,15 @@
   {"ext":["jxl"],"name":"JPEG XL","desc":"JPEG の後継を狙う次世代画像形式。可逆・非可逆圧縮、HDR、広色域に対応し、既存 JPEG からの可逆移行も可能。","spec":"ISO/IEC 18181","url":"https://ja.wikipedia.org/wiki/JPEG_XL"},
   {"ext":["heic","heif","heifs","heics","avci","avcs","hif"],"name":"HEIF（High Efficiency Image File Format）","desc":"画像を HEVC 等で符号化して格納するコンテナ形式。スマートフォンの写真の保存形式として普及している。heic は HEVC 符号化、avci・avcs は AVC 符号化、hif はデジタルカメラが使う 10 ビットの HEIF の拡張子。","spec":"ISO/IEC 23008-12。符号化は HEVC（ISO/IEC 23008-2 = ITU-T H.265）、AVC（ISO/IEC 14496-10 = ITU-T H.264）など","url":"https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format"},
   {"ext":["avif"],"name":"AVIF（AV1 Image File Format）","desc":"動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。","spec":"AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース）","url":"https://ja.wikipedia.org/wiki/AVIF"},
-  {"ext":["jp2","j2k","j2c","jpx","jpf","jpc"],"name":"JPEG 2000","desc":"ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。","spec":"ISO/IEC 15444-1 = ITU-T T.800","url":"https://en.wikipedia.org/wiki/JPEG_2000"},
+  {"ext":["jp2","j2k","j2c","jpx","jpf","jpc"],"name":"JPEG 2000","desc":"ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。","spec":"ISO/IEC 15444-1 = ITU-T T.800","url":"https://ja.wikipedia.org/wiki/JPEG_2000"},
   {"ext":["jxr","hdp","wdp"],"name":"JPEG XR","desc":"Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。","spec":"ISO/IEC 29199-2 = ITU-T T.832","url":"https://ja.wikipedia.org/wiki/JPEG_XR"}]},
- {"id":"cad","name":"CAD図面","note":"CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。","rows":[{"ext":["p21"],"name":"SXF P21形式（STEP物理ファイル）","desc":"国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。","spec":"ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく","url":"https://en.wikipedia.org/wiki/STEP-file"},
+ {"id":"cad","name":"CAD図面","note":"CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。","rows":[{"ext":["p21"],"name":"SXF P21形式（STEP物理ファイル）","desc":"国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。","spec":"ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく","url":"https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file"},
   {"ext":["sfc","sxf"],"name":"SXF SFC形式（フィーチャコメント形式）","desc":"SXF の国内専用の形式。独自に定めたテキストの物理ファイル（フィーチャコメントファイル）で、P21 より小さく扱いやすいが、国際標準ではない。拡張子は SXF Ver.1.0 では .sxf、Ver.2.0（2001 年）から .sfc。","spec":"SXF Ver.3.1 仕様書 附属書 SFC 編（国内専用のテキスト形式）。拡張子の変更は SXF Ver.2.0 の改定","url":"https://ja.wikipedia.org/wiki/SXF"},
+  {"ext":["p2z"],"name":"SXF P2Z形式","desc":"P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。","spec":"CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z）","url":"https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file"},
   {"ext":["sfz"],"name":"SXF SFZ形式","desc":"SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。","spec":"国土交通省 CAD データ交換仕様 SXF Ver.3.1","url":"https://ja.wikipedia.org/wiki/SXF"},
-  {"ext":["p2z"],"name":"SXF P2Z形式","desc":"P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。","spec":"CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z）","url":"https://ja.wikipedia.org/wiki/SXF"},
-  {"ext":["dxf"],"name":"DXF（Drawing Exchange Format）","desc":"Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。","spec":"Autodesk が公開する DXF Reference","url":"https://ja.wikipedia.org/wiki/DXF"},
   {"ext":["dwg"],"name":"DWG","desc":"AutoCAD のネイティブ図面形式。CAD 図面の事実上の標準だが、仕様は非公開。","spec":"仕様非公開（ODA の資料はリバースエンジニアリングに基づく）","url":"https://ja.wikipedia.org/wiki/DWG"},
-  {"ext":["jww","jwc"],"name":"Jw_cad 形式（JWW / JWC）","desc":"フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。","spec":"作者がデータ形式の説明（jwdatafmt.txt）を公開","url":"https://ja.wikipedia.org/wiki/Jw_cad"},
+  {"ext":["dxf"],"name":"DXF（Drawing Exchange Format）","desc":"Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。","spec":"Autodesk が公開する DXF Reference","url":"https://ja.wikipedia.org/wiki/DXF"},
+  {"ext":["jww","jwc"],"name":"Jw_cad 形式（JWW / JWC）","desc":"フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。","spec":"作者がデータ形式の説明（jwdatafmt.txt）を公開","url":"https://ja.wikipedia.org/wiki/Jw_cad https://www.jwcad.net/jwdatafmt.txt"},
   {"ext":["dgn"],"name":"DGN（MicroStation 形式）","desc":"Bentley Systems の MicroStation の図面形式。プラント・インフラ分野で使われる。","spec":"V7 は ISFF として公開、V8 は Bentley 非公開","url":"https://en.wikipedia.org/wiki/DGN"},
   {"ext":["dwf"],"name":"DWF（Design Web Format）","desc":"Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。","spec":"Autodesk の Design Web Format（DWF Toolkit で仕様公開）","url":"https://en.wikipedia.org/wiki/Design_Web_Format"},
   {"ext":["dwfx"],"name":"DWFx","desc":"DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。","spec":"Autodesk の Design Web Format（XPS ベース）","url":"https://en.wikipedia.org/wiki/Design_Web_Format"},
@@ -56,23 +56,6 @@
   {"ext":["e57"],"name":"E57","desc":"3D スキャナの点群交換用標準形式。バイナリ部と XML 部からなり、点群とスキャン画像・姿勢情報をベンダ中立に格納できる。","spec":"ASTM E2807","url":"http://www.libe57.org/"},
   {"ext":["xyz"],"name":"XYZ（点群テキスト）","desc":"1行に1点の X Y Z 座標（＋色など）を空白区切りで並べただけの単純なテキスト点群。決まった規格はなく、列の意味は出力ソフト依存。","spec":"慣行形式（正式な規格なし）","url":"https://en.wikipedia.org/wiki/Point_cloud"},
   {"ext":["pts"],"name":"PTS","desc":"Leica Geosystems の ASCII 点群形式。先頭行に点数を置き、各行に X Y Z・反射強度・RGB を並べる。","spec":"Leica Geosystems の形式（Cyclone の ASCII 交換形式）","url":"https://en.wikipedia.org/wiki/Point_cloud"}]},
- {"id":"video","name":"動画","note":"再生できるかは中身の符号化と WEBブラウザで決まる。再生できないときは理由を案内する。","rows":[{"ext":["mp4","m4v"],"name":"MP4（MPEG-4 Part 14）","desc":"映像・音声・字幕を格納するコンテナ形式の代表格。m4v は同じ形式の別の拡張子。","spec":"ISO/IEC 14496-14","url":"https://ja.wikipedia.org/wiki/MP4"},
-  {"ext":["mov"],"name":"QuickTime ムービー","desc":"Apple の QuickTime のコンテナ形式。MP4 の基礎になった形式で、映像編集の現場でも使われる。","spec":"Apple QuickTime File Format","url":"https://en.wikipedia.org/wiki/.mov"},
-  {"ext":["webm"],"name":"WebM","desc":"Google が推進する Web 向けコンテナ形式。Matroska のサブセットで、VP8/VP9/AV1 映像と Vorbis/Opus 音声を格納する。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"},
-  {"ext":["ogv"],"name":"Ogg Video（Theora）","desc":"Xiph.Org の Ogg コンテナに Theora 映像を格納した形式。オープンでライセンスフリーな動画形式として策定された。","spec":"Xiph.Org の Ogg コンテナ＋Theora 符号化","url":"https://ja.wikipedia.org/wiki/Theora"},
-  {"ext":["mkv"],"name":"Matroska Video","desc":"映像・音声・字幕・チャプターを自由に格納できるオープンコンテナ形式。ほぼ全ての符号化を内包できる。","spec":"Matroska（RFC 9559）","url":"https://ja.wikipedia.org/wiki/Matroska"},
-  {"ext":["3gp"],"name":"3GP","desc":"第3世代携帯電話向けに策定された小型コンテナ形式。MP4 を簡略化し、低帯域・低性能端末向けに設計された。","spec":"3GPP TS 26.244","url":"https://en.wikipedia.org/wiki/3GP"},
-  {"ext":["avi"],"name":"AVI（Audio Video Interleave）","desc":"Microsoft の古典的コンテナ形式。RIFF ベースで映像と音声を交互に格納する。中の符号化は多種多様。","spec":"Microsoft RIFF ベースの公開仕様","url":"https://ja.wikipedia.org/wiki/AVI"},
-  {"ext":["wmv","asf"],"name":"ASF / WMV","desc":"Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。","spec":"Microsoft Advanced Systems Format 仕様","url":"https://ja.wikipedia.org/wiki/Advanced_Systems_Format"},
-  {"ext":["mpg","mpeg"],"name":"MPEG-1 / MPEG-2 プログラムストリーム","desc":"DVD などで使われた MPEG のファイル形。映像は MPEG-1 または MPEG-2（H.262）。デジタル放送のトランスポートストリーム（TS）とは別の形。","spec":"MPEG-1（ISO/IEC 11172-1）、MPEG-2（ISO/IEC 13818-1、映像は ITU-T H.262）","url":"https://en.wikipedia.org/wiki/MPEG_program_stream"},
-  {"ext":["mts","m2ts"],"name":"MPEG-2 TS（AVCHD / BDAV）","desc":"ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。","spec":"MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの","url":"https://en.wikipedia.org/wiki/MPEG_transport_stream"}]},
- {"id":"audio","name":"音声","note":"再生できるかは中身の符号化と WEBブラウザで決まる。拡張子で断らずに再生を試す。","rows":[{"ext":["wav","wave"],"name":"WAVE（WAV）","desc":"Microsoft と IBM が策定した RIFF ベースの音声形式。ふつうは無圧縮のリニア PCM を格納する。","spec":"Microsoft / IBM の RIFF WAVE 仕様","url":"https://ja.wikipedia.org/wiki/WAV"},
-  {"ext":["mp3"],"name":"MP3（MPEG-1 Audio Layer III）","desc":"非可逆圧縮の音声形式の代表格。音楽や録音の配布に広く使われる。","spec":"ISO/IEC 11172-3、ISO/IEC 13818-3","url":"https://ja.wikipedia.org/wiki/MP3"},
-  {"ext":["m4a","aac"],"name":"AAC（Advanced Audio Coding）","desc":"MP3 の後継の非可逆圧縮の音声符号化。m4a は AAC などの音声を MP4 コンテナに入れたもの、aac は裸のストリーム（ADTS）。","spec":"ISO/IEC 13818-7、ISO/IEC 14496-3","url":"https://ja.wikipedia.org/wiki/AAC"},
-  {"ext":["flac"],"name":"FLAC（Free Lossless Audio Codec）","desc":"可逆圧縮の音声形式。元の音を損なわずに小さくできる。","spec":"RFC 9639（Xiph.Org）","url":"https://ja.wikipedia.org/wiki/FLAC"},
-  {"ext":["ogg","oga"],"name":"Ogg 音声（Vorbis など）","desc":"Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。","spec":"Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化","url":"https://ja.wikipedia.org/wiki/Ogg"},
-  {"ext":["opus"],"name":"Opus","desc":"低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。","spec":"RFC 6716（IETF）","url":"https://en.wikipedia.org/wiki/Opus_(audio_format)"},
-  {"ext":["weba"],"name":"WebM 音声","desc":"WebM コンテナに Vorbis / Opus の音声だけを格納したもの。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"}]},
  {"id":"text","name":"テキスト・データ","note":"文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。xsl・xslt・xsd はツリーと一覧には出さない。","rows":[{"ext":["txt","text","log"],"name":"プレーンテキスト","desc":"装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。","spec":"形式としての規格なし（文字コードは UTF-8、Shift_JIS 等）","url":"https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},
   {"ext":["csv"],"name":"CSV（Comma-Separated Values）","desc":"表データをカンマ区切り・1行1レコードで表すテキスト形式。表計算ソフトやデータベースとの受け渡しに広く使われる。","spec":"RFC 4180","url":"https://ja.wikipedia.org/wiki/Comma-Separated_Values"},
   {"ext":["tsv","tab"],"name":"TSV（Tab-Separated Values）","desc":"CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。","spec":"CSV（RFC 4180）のタブ区切り版（慣行形式）","url":"https://ja.wikipedia.org/wiki/Comma-Separated_Values"},
@@ -95,7 +78,24 @@
   {"ext":["ifc"],"name":"IFC（Industry Foundation Classes）","desc":"BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。","spec":"ISO 16739-1（buildingSMART）","url":"https://ja.wikipedia.org/wiki/Industry_Foundation_Classes"},
   {"ext":["stp","step"],"name":"STEP（3D の製品モデル）","desc":"製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。","spec":"ISO 10303（ファイルの書き方は ISO 10303-21）","url":"https://en.wikipedia.org/wiki/ISO_10303-21"},
   {"ext":["igs","iges"],"name":"IGES（Initial Graphics Exchange Specification）","desc":"CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。","spec":"ANSI の IGES 5.3（US PRO/IPO-100）","url":"https://ja.wikipedia.org/wiki/IGES"},
-  {"ext":["brep","brp"],"name":"BREP（Open CASCADE の形状形式）","desc":"Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。Qolédé では 3D で表示する。","spec":"Open CASCADE Technology の BRep Format","url":"https://dev.opencascade.org/doc/overview/html/specification__brep_format.html"}]}];
+  {"ext":["brep","brp"],"name":"BREP（Open CASCADE の形状形式）","desc":"Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。Qolédé では 3D で表示する。","spec":"Open CASCADE Technology の BRep Format","url":"https://dev.opencascade.org/doc/overview/html/specification__brep_format.html"}]},
+ {"id":"video","name":"動画","note":"再生できるかは中身の符号化と WEBブラウザで決まる。再生できないときは理由を案内する。","rows":[{"ext":["mp4","m4v"],"name":"MP4（MPEG-4 Part 14）","desc":"映像・音声・字幕を格納するコンテナ形式の代表格。m4v は同じ形式の別の拡張子。","spec":"ISO/IEC 14496-14","url":"https://ja.wikipedia.org/wiki/MP4"},
+  {"ext":["mov"],"name":"QuickTime ムービー","desc":"Apple の QuickTime のコンテナ形式。MP4 の基礎になった形式で、映像編集の現場でも使われる。","spec":"Apple QuickTime File Format","url":"https://en.wikipedia.org/wiki/.mov"},
+  {"ext":["webm"],"name":"WebM","desc":"Google が推進する Web 向けコンテナ形式。Matroska のサブセットで、VP8/VP9/AV1 映像と Vorbis/Opus 音声を格納する。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"},
+  {"ext":["ogv"],"name":"Ogg Video（Theora）","desc":"Xiph.Org の Ogg コンテナに Theora 映像を格納した形式。オープンでライセンスフリーな動画形式として策定された。","spec":"Xiph.Org の Ogg コンテナ＋Theora 符号化","url":"https://ja.wikipedia.org/wiki/Theora"},
+  {"ext":["mkv"],"name":"Matroska Video","desc":"映像・音声・字幕・チャプターを自由に格納できるオープンコンテナ形式。ほぼ全ての符号化を内包できる。","spec":"Matroska（RFC 9559）","url":"https://ja.wikipedia.org/wiki/Matroska"},
+  {"ext":["3gp"],"name":"3GP","desc":"第3世代携帯電話向けに策定された小型コンテナ形式。MP4 を簡略化し、低帯域・低性能端末向けに設計された。","spec":"3GPP TS 26.244","url":"https://en.wikipedia.org/wiki/3GP"},
+  {"ext":["avi"],"name":"AVI（Audio Video Interleave）","desc":"Microsoft の古典的コンテナ形式。RIFF ベースで映像と音声を交互に格納する。中の符号化は多種多様。","spec":"Microsoft RIFF ベースの公開仕様","url":"https://ja.wikipedia.org/wiki/AVI"},
+  {"ext":["wmv","asf"],"name":"ASF / WMV","desc":"Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。","spec":"Microsoft Advanced Systems Format 仕様","url":"https://ja.wikipedia.org/wiki/Advanced_Systems_Format"},
+  {"ext":["mpg","mpeg"],"name":"MPEG-1 / MPEG-2 プログラムストリーム","desc":"DVD などで使われた MPEG のファイル形。映像は MPEG-1 または MPEG-2（H.262）。デジタル放送のトランスポートストリーム（TS）とは別の形。","spec":"MPEG-1（ISO/IEC 11172-1）、MPEG-2（ISO/IEC 13818-1、映像は ITU-T H.262）","url":"https://en.wikipedia.org/wiki/MPEG_program_stream"},
+  {"ext":["mts","m2ts"],"name":"MPEG-2 TS（AVCHD / BDAV）","desc":"ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。","spec":"MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの","url":"https://en.wikipedia.org/wiki/MPEG_transport_stream"}]},
+ {"id":"audio","name":"音声","note":"再生できるかは中身の符号化と WEBブラウザで決まる。拡張子で断らずに再生を試す。","rows":[{"ext":["wav","wave"],"name":"WAVE（WAV）","desc":"Microsoft と IBM が策定した RIFF ベースの音声形式。ふつうは無圧縮のリニア PCM を格納する。","spec":"Microsoft / IBM の RIFF WAVE 仕様","url":"https://ja.wikipedia.org/wiki/WAV"},
+  {"ext":["mp3"],"name":"MP3（MPEG-1 Audio Layer III）","desc":"非可逆圧縮の音声形式の代表格。音楽や録音の配布に広く使われる。","spec":"ISO/IEC 11172-3、ISO/IEC 13818-3","url":"https://ja.wikipedia.org/wiki/MP3"},
+  {"ext":["m4a","aac"],"name":"AAC（Advanced Audio Coding）","desc":"MP3 の後継の非可逆圧縮の音声符号化。m4a は AAC などの音声を MP4 コンテナに入れたもの、aac は裸のストリーム（ADTS）。","spec":"ISO/IEC 13818-7、ISO/IEC 14496-3","url":"https://ja.wikipedia.org/wiki/AAC"},
+  {"ext":["flac"],"name":"FLAC（Free Lossless Audio Codec）","desc":"可逆圧縮の音声形式。元の音を損なわずに小さくできる。","spec":"RFC 9639（Xiph.Org）","url":"https://ja.wikipedia.org/wiki/FLAC"},
+  {"ext":["ogg","oga"],"name":"Ogg 音声（Vorbis など）","desc":"Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。","spec":"Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化","url":"https://ja.wikipedia.org/wiki/Ogg"},
+  {"ext":["opus"],"name":"Opus","desc":"低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。","spec":"RFC 6716（IETF）","url":"https://en.wikipedia.org/wiki/Opus_(audio_format)"},
+  {"ext":["weba"],"name":"WebM 音声","desc":"WebM コンテナに Vorbis / Opus の音声だけを格納したもの。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"}]}];
       // ==== データここまで ====
       (function () {
         // カード → 一覧の群 (と拡張子の絞り込み)。管理ファイルは text の群の XML 系だけ、テキストはそれ以外
@@ -134,14 +134,16 @@
               const head = el('p', 'qd-fmt-row-h');
               head.append(el('span', 'qd-fmt-ext', r.ext.map(e => '.' + e).join(' ')), ' ', el('b', '', r.name));
               const spec = el('p', 'qd-fmt-row-spec', '規格・仕様: ' + r.spec);
-              if (r.url) {
-                const a = /** @type {HTMLAnchorElement} */ (el('a', '', '参考'));
-                a.href = r.url;
+              // 【変更 0.946】参考の URL は空白で区切って複数書ける (2 つ目からは「参考2」「参考3」…)
+              const urls = r.url ? r.url.split(' ').filter(Boolean) : [];
+              urls.forEach((u, k) => {
+                const a = /** @type {HTMLAnchorElement} */ (el('a', '', k ? '参考' + (k + 1) : '参考'));
+                a.href = u;
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
-                a.title = r.url + ' (外のページを開きます)';
+                a.title = u + ' (外のページを開きます)';
                 spec.append(' ・ ', a);
-              }
+              });
               li.append(head, el('p', 'qd-fmt-row-desc', r.desc), spec);
               list.appendChild(li);
             }

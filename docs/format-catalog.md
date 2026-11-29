@@ -42,6 +42,7 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 | p2z | SXF P2Z形式 | P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。 | CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z） | https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file |
 | sfz | SXF SFZ形式 | SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。 | 国土交通省 CAD データ交換仕様 SXF Ver.3.1 | https://ja.wikipedia.org/wiki/SXF || dxf | DXF（Drawing Exchange Format） | Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。 | Autodesk が公開する DXF Reference | https://ja.wikipedia.org/wiki/DXF |
 | dwg | DWG | AutoCAD のネイティブ図面形式。CAD 図面の事実上の標準だが、仕様は非公開。 | 仕様非公開（ODA の資料はリバースエンジニアリングに基づく） | https://ja.wikipedia.org/wiki/DWG |
+| dxf | DXF（Drawing Exchange Format） | Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。 | Autodesk が公開する DXF Reference | https://ja.wikipedia.org/wiki/DXF |
 | jww, jwc | Jw_cad 形式（JWW / JWC） | フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。 | 作者がデータ形式の説明（jwdatafmt.txt）を公開 | https://ja.wikipedia.org/wiki/Jw_cad https://www.jwcad.net/jwdatafmt.txt |
 | dgn | DGN（MicroStation 形式） | Bentley Systems の MicroStation の図面形式。プラント・インフラ分野で使われる。 | V7 は ISFF として公開、V8 は Bentley 非公開 | https://en.wikipedia.org/wiki/DGN |
 | dwf | DWF（Design Web Format） | Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。 | Autodesk の Design Web Format（DWF Toolkit で仕様公開） | https://en.wikipedia.org/wiki/Design_Web_Format |
