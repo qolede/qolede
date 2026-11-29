@@ -1,12 +1,30 @@
 # Qolédé - Digital Deliverables Viewer
 
+## About
+
 国土交通省の電子納品要領に基づく電子成果品を、すばやく閲覧するビューワー。単一の HTML ファイルで、インストール不要・オフラインで動作。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
 
 A single-file, offline, no-install viewer for Japanese public-works electronic deliverables (MLIT standards). Opens PDF, CAD, TIFF, Office, LandXML, IFC and more in the browser.
 
 対応形式の一覧 (Supported formats): [docs/format-catalog.md](docs/format-catalog.md)
 
-## 用意 (最初に 1 回)
+## Features
+
+-- 単一HTMLファイル
+-- インストール不要
+-- オフライン動作可能
+
+## Requirements
+
+-- Modern Web Browser ( Microsoft Edge, Google Chrome, etc.)
+
+## Supported Formats
+
+-- [docs/format-catalog.md](docs/format-catalog.md)
+
+## Build
+
+### 用意 (最初に 1 回)
 
 Node.js (LTS) が入っていること。このフォルダで:
 
@@ -16,7 +34,7 @@ npm install
 
 PowerShell で `node` が見つからないときは、新しい PowerShell を開き直す。
 
-## 版を出す手順
+### 版を出す手順
 
 ```
 npm run bump                 # 版を 1 つ上げる (両フォルダの最大の版 + 1)。割り当ての版があれば npm run bump -- 0290
@@ -41,7 +59,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 - 比べて違いが出たら `tests/regress/out/0NNN/diff-<名前>.png` に赤く出る。直した所だけが違うことを確かめる。起動画面は版番号の欄の幅の分だけ必ず違う。
 - 改行は LF (`.gitattributes` で決めてある)。
 
-## どこを直すか
+### どこを直すか
 
 | 直したいもの | ファイル |
 |---|---|
@@ -65,7 +83,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | Rust で書いた部品 (WebAssembly) | `rust/<名前>/` (crate を使わない)。作り直すのは `npm run wasm` (`-- --check` で pack と同じか確かめる)。できた pack は `src/vendor/packs/` にコミットする。大きさとハッシュは `docs/wasm.txt`。出力の試験は `tests/unit/wasm-compare-*.test.ts` (inflate は 0.876 から TypeScript の版を消し、記録した台帳 `tests/fixtures/inflate-ledger.json` と比べる)。0.594 から |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
-### `src/app/` の中身
+#### `src/app/` の中身
 
 | ファイル | 中身 |
 |---|---|
@@ -127,7 +145,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 
-## まとめて確かめる (npm run verify)
+### まとめて確かめる (npm run verify)
 
 ```
 npm run verify                                    # 型の検査・import の向き・単体試験・組み立て・回帰試験・煙試験
@@ -138,7 +156,7 @@ npm run verify -- --quick                         # ブラウザを使わない�
 - どれかが通らなければ、最後の「まとめ」に NG と出て 1 で終わる。通ってから `npm run release` で版の HTML を出す。
 - 回帰試験の画面は `tests/regress/out/verify/` に撮る。版を出した後は、いつもどおり版の HTML でも `npm run regress` を走らせて基準を残す。
 
-## そのほかの道具
+### そのほかの道具
 
 ```
 node tests/regress/smoke.mjs <HTML>  # 操作の煙試験 (ボタン・キーを一通り押して、ページのエラーが出ないか)
@@ -157,7 +175,7 @@ npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰か�
                          #   (CSS は 1 つの app.css に戻るので、docs/css.md の区切りで分け直す)
 ```
 
-## 画面を見ながら直す (開発サーバー)
+### 画面を見ながら直す (開発サーバー)
 
 ```
 npm run dev              # 開発サーバーを起こし、ブラウザで http://localhost:5173/ を開く (止めるのは Ctrl+C)
@@ -170,7 +188,7 @@ npm run dev              # 開発サーバーを起こし、ブラウザで http
 - 開発サーバーの煙試験: `node tests/regress/smoke.mjs http://localhost:5173/` (別の窓で `npm run dev` を起こしておく)。
   この PC の通信フィルタ (AdGuard) が http のページに差し込むものの知らせは数えない。
 
-## 単体試験 (Vitest)
+### 単体試験 (Vitest)
 
 ```
 npm test                 # tests/unit/ の試験 (CAD の読み取り 33 件・一太郎 59 件・doc 3 件、欠けた入力 6 件、画面の側の部品 13 件、JSON・YAML・XML の木 7 件)
@@ -185,14 +203,14 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
   `QD_REQUIRE_SAMPLES=1` を付けて走らせると、外の見本が欠けていれば失敗にする。
 - xlsx・docx は試験用の DOM (happy-dom) では正しく読めないので含めていない。
 
-## 回帰試験
+### 回帰試験
 
 見本 17 件 (起動画面・写真の一覧・JPG・TIFF・DXF・SFC・P21・JWW・JWC・DWG・PDF・xlsx・docx・doc・一太郎・Markdown・テキスト) を Edge で開いて画面を撮る。見本は `tests/regress/cases.json` (電子成果品ビューワーのフォルダからの位置)。
 
 - 同じ版を 2 回走らせると全件「同じ」になることを確かめてある (0286)。0281 と比べると、起動画面 (版番号) と一太郎 (0282 の空白と字間の変更) だけが違うと出る。
 - OneDrive でクラウドにしか無いファイルは読むと止まるので、20 秒で読めない見本は飛ばして結果に書く。
 
-## Vite について
+### Vite について
 
 - `index.html` は入れ物で、`vite.config.js` の `qolede-assemble` が `src/manifest.json` の順につないだ HTML に差し替える。出力は `vite-plugin-singlefile` で 1 ファイルになる (縮小なし)。
 - モジュールにした所 (src/cad-engine・src/tiff・src/office-core) は、Vite が束ねるときに注釈を落とす。注釈はソース (git) で読む。
@@ -201,10 +219,18 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 - `QD_PROBE=1 npm run build:vite` で `src/entry/probe.ts` (TypeScript のモジュールから Blob の Worker を起こす下調べ) を差し込める。file:// で開いて CSP の下で動くことを確かめた (`node tests/regress/probe.mjs dist/index.html`)。
 - markdown-it の中の制御文字について parse5 が「Unable to parse HTML」と警告するが、出力には影響しない。
 
-## 著作権と使用許諾
+## 免責事項 Disclaimer
+
+起動画面下部 免責事項 Disclaimer
+
+## 著作権と使用許諾 License
 
 Copyright (c) 2026 Osamu Sato
 
 ソースコードと配布物 (Releases) は https://github.com/qolede/qolede に置く。
 
-GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの `LICENSE`。同梱している部品の使用許諾は、起動画面の「ライセンス」と `src/html/*-license*.html`・`*-note.html` にある。
+GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面の「ライセンス」と `src/html/*-license*.html`・`*-note.html` にある。
+
+## 謝辞 Attribution
+
+起動画面下部 使用ソフトウェアと謝辞 Attribution
