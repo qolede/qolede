@@ -65,7 +65,7 @@ npm run bump                 # 版を 1 つ上げる (両フォルダの最大�
                              #   docs/changes/0NNN.md に変更点の欄ができる
 (src/ を直す。変更点の欄に、何をなぜ変えたかを書く)
 npm run verify -- --base tests/regress/out/<前の版>   # 確かめをまとめて走らせる (0.447 から。下の「まとめて確かめる」)
-npm run release              # Vite で組み立てて ../Qolede0NNN.html を出す (既にある版は上書きしない。0.944 までは ../Qolédé0NNN.html)
+npm run release              # Vite で組み立てて、リポジトリの 1 つ上のフォルダーに Qolede0NNN.html を出す (既にある版は上書きしない。0.944 までの名前は Qolédé0NNN.html)
 npm run regress -- ../Qolede0NNN.html tests/regress/out/0NNN     # 回帰試験 (画面を撮る)
 npm run compare -- tests/regress/out/<前の版> tests/regress/out/0NNN   # 前の版と画素で比べる
 git add -A
@@ -75,10 +75,10 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 - JS の注釈や文字に `<script` と書かない (`script#…` などにする)。スクリプトの中に `<!--` があると、その後の `<script` のせいで HTML の読み方が変わり、スクリプトが閉じなくなる。`release` がこれを見つけて止める。
 - `release` は、変更点の欄が書かれていないとき・`docs/changes/0NNN.md` が無いか版が APP_VERSION と合わないとき・同じ版の HTML が既にあるときは止まる。
 - `release` は `../Qolede0NNN.html.sha256` (sha256sum の書式) と `docs/releases.txt` (版・ハッシュ・バイト数・日付) も出す (0.565 から)。`docs/releases.txt` も一緒にコミットする。
-- `npm run change-ids`: レビューの報告 (`../reports` の `コードレビュー_Qolédé0NNN_…`) の ID と `docs/changes` を照合し、取りかかったレビューで変更点に出ていない ID を出す (0.847 から。`release` も最後に警告として走らせる。`-- --strict` で 1 で終わる。`-- --list` で全部)。
+- `npm run change-ids`: 手元のレビューの報告 (リポジトリには入れていない。1 つ上のフォルダーの `reports` に `コードレビュー_Qolédé0NNN_…` の名前で置いたとき) の ID と `docs/changes` を照合し、取りかかったレビューで変更点に出ていない ID を出す (0.847 から。`release` も最後に警告として走らせる。`-- --strict` で 1 で終わる。`-- --list` で全部)。
 - `npm run unnamed-limits -- ../Qolede0NNN.html`: 組み立てた HTML に名前の無い上限の式 (`512 * MB;`・`mb(64);`) が残っていないかを見る (0.849 から。`release` も HTML を書く前に確かめ、あれば止める)。
 - `npm run repro`: 2 回組み立ててバイト単位で同じか、版の HTML とも同じかを確かめる。作業ツリーがきれいなときだけ走る (`-- --dirty` で途中でも)。
-- 回帰試験の基準が無いときは、前の版で先に `npm run regress -- ../Qolédé<前の版>.html tests/regress/out/<前の版>` を走らせる。
+- 回帰試験の基準が無いときは、前の版で先に `npm run regress -- ../Qolede<前の版>.html tests/regress/out/<前の版>` を走らせる (0.944 までの版は `Qolédé<前の版>.html`。配る HTML は GitHub の Releases から入手できる)。
 - 比べて違いが出たら `tests/regress/out/0NNN/diff-<名前>.png` に赤く出る。直した所だけが違うことを確かめる。起動画面は版番号の欄の幅の分だけ必ず違う。
 - 改行は LF (`.gitattributes` で決めてある)。
 
@@ -87,7 +87,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 直したいもの | ファイル |
 |---|---|
 | 版番号・更新日 | `src/scripts/landing.js` の `APP_VERSION`・`APP_UPDATED` と `src/html/00-head-changelog.html` の `<title>` (どれも `npm run bump` が書き換える) |
-| 変更履歴 | `docs/changes/0NNN.md` (版ごとに 1 ファイル。0.564 から。0.945 から HTML の冒頭には入れず、冒頭の注釈は版・著作権・使用許諾・ソースの置き場の数行だけ (`tools/assemble.mjs` の `headerLines`))。0.280 までは `../改訂履歴_Qolédé.txt` |
+| 変更履歴 | `docs/changes/0NNN.md` (版ごとに 1 ファイル。0.564 から。0.945 から HTML の冒頭には入れず、冒頭の注釈は版・著作権・使用許諾・ソースの置き場の数行だけ (`tools/assemble.mjs` の `headerLines`))。 |
 | `<head>` の meta・CSP | `src/html/00-head-changelog.html` の後半 |
 | 見た目 (CSS) | `src/styles/*.css` (画面の部分ごとに 8 つ。docs/css.md) |
 | 起動画面の HTML | `src/html/02-start-screen.html` |
@@ -219,7 +219,7 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 ```
 
 - 見本の図面・文書を読み、図形の種類ごとの数・範囲・本文の文字数などを記録と比べる。表示は試さない (回帰試験で見る)。
-- 見本は repo の外 (`../電子成果品CADsample`・`../../一太郎文書ファイル解析/sample`)。無いものは飛ばす。
+- 見本の図面・文書はリポジトリに入れていない (作者の手元の見本のフォルダーがあれば使い、無いものは飛ばす)。
 - 【0.448 から】repo の中の小さな見本 (`tests/fixtures/`。`node tests/fixtures/make.mjs` で作る): DXF・SFC・SFZ・RTF・docx・xlsx・管理ファイル (PHOTO.XML)。
   試験は `tests/unit/fixtures.test.ts`。外の見本と違い、無ければ飛ばさずに失敗する (どの PC でも必ず走る)。
 - 外の見本をいくつ試したかは、試験の名前「外の見本 (CAD): 33 件中 33 件を試した」などに出る (`npm run verify` のまとめにも出る)。
