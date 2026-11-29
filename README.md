@@ -2,24 +2,27 @@
 
 ## About
 
-国土交通省の電子納品要領に基づく電子成果品を、すばやく閲覧するビューワー。単一の HTML ファイルで、インストール不要・オフラインで動作。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
+国土交通省などの電子納品要領・基準・ガイドラインに基づく電子成果品(電子納品物)を、円滑・迅速に簡易閲覧するビューワ。単一HTMLファイル、インストール不要、オフライン動作可能。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
 
 A single-file, offline, no-install viewer for Japanese public-works electronic deliverables (MLIT standards). Opens PDF, CAD, TIFF, Office, LandXML, IFC and more in the browser.
 
-## Features
+## 特徴 Features
 
 - 単一HTMLファイル
 - インストール不要
 - オフライン動作可能
 
-## Requirements
+## 動作環境 Requirements
 
 - Modern Web Browser ( Microsoft Edge, Google Chrome, etc.)
+- Modern JavaScript
+- WebAssembly
 
-## Supported Formats
+## 対応ファイル形式 Supported Formats
 
 - [docs/format-catalog.md](docs/format-catalog.md)
-
+- 形式によっては、簡易対応、不完全な対応
+ 
 ## Build
 
 ### 用意 (最初に 1 回)
@@ -219,7 +222,7 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 
 ## 免責事項 Disclaimer
 
-起動画面下部 免責事項 Disclaimer
+起動画面下部 「免責事項 Disclaimer」
 
 ## 著作権と使用許諾 License
 
@@ -227,8 +230,12 @@ Copyright (c) 2026 Osamu Sato
 
 ソースコードと配布物 (Releases) は https://github.com/qolede/qolede に置く。
 
-GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面の「ライセンス」と `src/html/*-license*.html`・`*-note.html` にある。
+GNU General Public License v3.0 (GPLv3) の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
 
 ## 謝辞 Attribution
 
-起動画面下部 使用ソフトウェアと謝辞 Attribution
+Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.
+
+AIのナビゲーションのもと、オープンソースの広大な智慧によって命を吹き込まれました。AIの手を借りて開発された本ソフトウェアですが、その土台はすべて先人たちの偉大な成果の上に成り立っています。この挑戦を可能にしてくれたすべての作者、貢献者、そしてデータ提供者の皆様に心より感謝申し上げます。
+
+起動画面下部 「使用ソフトウェアと謝辞 Attribution」
