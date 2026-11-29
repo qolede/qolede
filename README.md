@@ -10,7 +10,9 @@ A single-file, offline, no-install viewer for Japanese public-works electronic d
 
 - 単一HTMLファイル
 - インストール不要
-- オフライン動作可能
+- オフライン動作可能(オンラインの場合：PDF再現性が向上する場合がある。地図表示可能。)
+- 円滑・迅速な閲覧(ファイルの種類や情報量によっては、遅くなる場合がある。)
+- 簡易表示・完全でない表示
 
 ## 動作環境 Requirements
 
@@ -238,4 +240,4 @@ AIのナビゲーションのもと、オープンソースの広大な智慧に
 
 Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.
 
-起動画面下部 「使用ソフトウェアと謝辞 Attribution」
+詳細は、起動画面下部「使用ソフトウェアと謝辞 Attribution」参照。
