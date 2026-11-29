@@ -1,8 +1,8 @@
 # Qolédé - Digital Deliverables Viewer
 
-## About
+## 概要 overview
 
-国土交通省などの電子納品要領・基準・ガイドラインに基づく電子成果品(電子納品物)を、円滑・迅速に簡易閲覧するビューワ。単一HTMLファイル、インストール不要、オフライン動作可能。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
+国土交通省などの電子納品要領・基準・ガイドラインなどに基づく電子成果品(電子納品物)を、円滑・迅速に簡易閲覧するビューワ。単一HTMLファイル、インストール不要、オフライン動作可能。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
 
 A single-file, offline, no-install viewer for Japanese public-works electronic deliverables (MLIT standards). Opens PDF, CAD, TIFF, Office, LandXML, IFC and more in the browser.
 
@@ -14,7 +14,7 @@ A single-file, offline, no-install viewer for Japanese public-works electronic d
 
 ## 動作環境 Requirements
 
-- Modern Web Browser ( Microsoft Edge, Google Chrome, etc.)
+- Modern Web Browser ( Microsoft Edge, Google Chrome, etc. )
 - Modern JavaScript
 - WebAssembly
 
