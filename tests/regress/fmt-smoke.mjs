@@ -1,5 +1,5 @@
 // 【追加 0.575】平面直角の GML・KMZ・SAF・ラスタの枠・3D PDF の案内の煙試験。見本は tests/fixtures/fmt。
-//   node tests/regress/fmt-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ]
+//   node tests/regress/fmt-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 // 外へは繋がない (地図の画像は読めないが、図形は描ける)。
 import fs from 'node:fs';
 import path from 'node:path';

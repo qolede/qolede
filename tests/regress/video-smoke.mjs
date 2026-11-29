@@ -1,6 +1,6 @@
 // 動画の表示の煙試験 (0.525): Edge の MediaRecorder で短い MP4 (H.264) と WebM を作って開き、再生・キー・一覧の縮小画像・
 // 再生できない形式の案内・次のファイルへ移ったときに止まることを確かめる。見本のファイルは要らない。
-//   node tests/regress/video-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ]
+//   node tests/regress/video-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

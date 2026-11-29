@@ -1,11 +1,11 @@
-// Vite で組み立てて、版の HTML (../Qolédé0NNN.html) を出す。既にあるファイルは上書きしない。
+// Vite で組み立てて、版の HTML (../Qolede0NNN.html。0.944 までは ../Qolédé0NNN.html) を出す。既にあるファイルは上書きしない。
 //   node tools/release.mjs
 // 版番号は src/scripts/landing.js の APP_VERSION から取る (先に node tools/bump.mjs で上げておく)。
 // 先頭の変更履歴の一番上の版が APP_VERSION と合っているかも確かめる。
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'vite';
-import { currentChangePath, root, srcDir } from './assemble.mjs';
+import { currentChangePath, releaseName, root, srcDir } from './assemble.mjs';
 import { addToManifest, hashLine, manifestLine, sha256Of } from './release-hash.mjs';
 
 const js = fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8');
@@ -23,9 +23,10 @@ const title = /<title>([^<]*)<\/title>/.exec(head);
 if (!title || title[1] !== 'Qolédé 0.' + ver) { console.error(`<title> (${title && title[1]}) が「Qolédé 0.${ver}」と合わない (src/html/00-head-changelog.html)`); process.exit(1); }
 if (change.includes('(ここに、何をなぜ変えたかを書く。')) { console.error('変更点の欄がまだ書かれていない (' + currentChangePath() + ')'); process.exit(1); }
 
-const dest = path.resolve(root, '..', 'Qolédé' + nnnn + '.html');
-const other = path.resolve(root, '..', '..', '一太郎文書ファイル解析', 'Qolédé' + nnnn + '.html');
-if (fs.existsSync(dest) || fs.existsSync(other)) { console.error('既にある: Qolédé' + nnnn + '.html (版を上げてください)'); process.exit(1); }
+const dest = path.resolve(root, '..', releaseName(nnnn));
+// 【変更 0.945】é の付いた前の名前 (Qolédé0NNN.html) で同じ版があっても止める
+const others = [path.resolve(root, '..', '..', '一太郎文書ファイル解析', releaseName(nnnn)), path.resolve(root, '..', 'Qolédé' + nnnn + '.html')];
+if ([dest, ...others].some(f => fs.existsSync(f))) { console.error('既にある: ' + releaseName(nnnn) + ' (版を上げてください)'); process.exit(1); }
 
 await build({ root, logLevel: 'warn' });
 const out = fs.readFileSync(path.join(root, 'dist', 'index.html'));

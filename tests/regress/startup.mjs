@@ -1,6 +1,6 @@
 // 起動の速さを測る (0.380)。起動画面が最初に描かれてから、本体が動き出す (EDelivViewer.jumpToFileName ができる) までの間。
 // file:// で開き、5 回の中央値を出す。
-//   node tests/regress/startup.mjs <Qolédé0NNN.html> [回数]
+//   node tests/regress/startup.mjs <Qolede0NNN.html> [回数]
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';

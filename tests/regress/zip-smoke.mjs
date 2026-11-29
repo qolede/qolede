@@ -1,6 +1,6 @@
 // 納品 ZIP の煙試験 (0.537): 納品物らしい ZIP を作り、起動画面の「ZIP を開く」と、ZIP の落とし込みで開けること・
 // 中身がツリーに出ること・Shift_JIS の名前・暗号化と危ないパスを飛ばすことを確かめる。見本のファイルは要らない。
-//   node tests/regress/zip-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ]
+//   node tests/regress/zip-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

@@ -1,5 +1,5 @@
 // 【追加 0.565】版の HTML の SHA-256 の記録。release.mjs と repro.mjs が使う。
-//   ../Qolédé0NNN.html.sha256   sha256sum と同じ書式の 1 行 (ハッシュ、空白 2 つ、ファイル名)
+//   ../Qolede0NNN.html.sha256   sha256sum と同じ書式の 1 行 (ハッシュ、空白 2 つ、ファイル名)
 //   docs/releases.txt           版ごとの 1 行 (版、ハッシュ、バイト数、日付。空白区切り)
 import crypto from 'node:crypto';
 import fs from 'node:fs';

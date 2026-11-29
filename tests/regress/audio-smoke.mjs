@@ -1,6 +1,6 @@
 // 音声の表示の煙試験 (0.740): 短い WAVE (2 秒の正弦波) をその場で作って開き、再生・キー・状態の欄の長さ・一覧のアイコン・
 // 再生できない中身の案内・次のファイルへ移ったときに止まることを確かめる。見本のファイルは要らない。
-//   node tests/regress/audio-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ]
+//   node tests/regress/audio-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -1,5 +1,5 @@
 // IFC の階層と土質試験の表の煙試験 (0.543): 見本 3 つを開いて、ボタンの出方・木の開閉・属性・検索・表・文字に戻れることを確かめる。
-//   node tests/regress/ifc-soil-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ] [実物の土質試験結果一覧表 XML]
+//   node tests/regress/ifc-soil-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ] [実物の土質試験結果一覧表 XML]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

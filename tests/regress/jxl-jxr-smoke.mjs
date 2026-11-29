@@ -1,6 +1,6 @@
 // 【追加 0.736】JPEG XL・JPEG XR の煙試験 (Edge): 見本を開いて、主表示と縮小画像が同梱の部品で出ること、
 // 起動時と別の形式では wasm を読まないこと、壊れたもの・偽装したものは理由を出すこと、TIFF を取り違えないことを確かめる。
-//   node tests/regress/jxl-jxr-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ] [大きい見本のフォルダ (*.jxl・*.jxr を足す)]
+//   node tests/regress/jxl-jxr-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ] [大きい見本のフォルダ (*.jxl・*.jxr を足す)]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

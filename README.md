@@ -1,6 +1,6 @@
 # Qolédé のソース
 
-`../Qolédé0NNN.html` (単一ファイル・インストール不要・オフライン) を作るためのソース。
+`../Qolede0NNN.html` (単一ファイル・インストール不要・オフライン) を作るためのソース。
 進め方は `../reports/リファクタリングの検討_0281.md` の 7 節 (TypeScript と Vite に移る道筋)。
 
 **0.286 から、直すのはこの `src/` だけ。版の HTML を直接直さない。** 版の HTML は下の手順で組み立てて出す。
@@ -23,8 +23,8 @@ npm run bump                 # 版を 1 つ上げる (両フォルダの最大�
                              #   docs/changes/0NNN.md に変更点の欄ができる
 (src/ を直す。変更点の欄に、何をなぜ変えたかを書く)
 npm run verify -- --base tests/regress/out/<前の版>   # 確かめをまとめて走らせる (0.447 から。下の「まとめて確かめる」)
-npm run release              # Vite で組み立てて ../Qolédé0NNN.html を出す (既にある版は上書きしない)
-npm run regress -- ../Qolédé0NNN.html tests/regress/out/0NNN     # 回帰試験 (画面を撮る)
+npm run release              # Vite で組み立てて ../Qolede0NNN.html を出す (既にある版は上書きしない。0.944 までは ../Qolédé0NNN.html)
+npm run regress -- ../Qolede0NNN.html tests/regress/out/0NNN     # 回帰試験 (画面を撮る)
 npm run compare -- tests/regress/out/<前の版> tests/regress/out/0NNN   # 前の版と画素で比べる
 git add -A
 git commit -m "Qolédé 0.NNN: 何を変えたか"
@@ -32,9 +32,9 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 - JS の注釈や文字に `<script` と書かない (`script#…` などにする)。スクリプトの中に `<!--` があると、その後の `<script` のせいで HTML の読み方が変わり、スクリプトが閉じなくなる。`release` がこれを見つけて止める。
 - `release` は、変更点の欄が書かれていないとき・`docs/changes/0NNN.md` が無いか版が APP_VERSION と合わないとき・同じ版の HTML が既にあるときは止まる。
-- `release` は `../Qolédé0NNN.html.sha256` (sha256sum の書式) と `docs/releases.txt` (版・ハッシュ・バイト数・日付) も出す (0.565 から)。`docs/releases.txt` も一緒にコミットする。
+- `release` は `../Qolede0NNN.html.sha256` (sha256sum の書式) と `docs/releases.txt` (版・ハッシュ・バイト数・日付) も出す (0.565 から)。`docs/releases.txt` も一緒にコミットする。
 - `npm run change-ids`: レビューの報告 (`../reports` の `コードレビュー_Qolédé0NNN_…`) の ID と `docs/changes` を照合し、取りかかったレビューで変更点に出ていない ID を出す (0.847 から。`release` も最後に警告として走らせる。`-- --strict` で 1 で終わる。`-- --list` で全部)。
-- `npm run unnamed-limits -- ../Qolédé0NNN.html`: 組み立てた HTML に名前の無い上限の式 (`512 * MB;`・`mb(64);`) が残っていないかを見る (0.849 から。`release` も HTML を書く前に確かめ、あれば止める)。
+- `npm run unnamed-limits -- ../Qolede0NNN.html`: 組み立てた HTML に名前の無い上限の式 (`512 * MB;`・`mb(64);`) が残っていないかを見る (0.849 から。`release` も HTML を書く前に確かめ、あれば止める)。
 - `npm run repro`: 2 回組み立ててバイト単位で同じか、版の HTML とも同じかを確かめる。作業ツリーがきれいなときだけ走る (`-- --dirty` で途中でも)。
 - 回帰試験の基準が無いときは、前の版で先に `npm run regress -- ../Qolédé<前の版>.html tests/regress/out/<前の版>` を走らせる。
 - 比べて違いが出たら `tests/regress/out/0NNN/diff-<名前>.png` に赤く出る。直した所だけが違うことを確かめる。起動画面は版番号の欄の幅の分だけ必ず違う。
@@ -45,7 +45,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 直したいもの | ファイル |
 |---|---|
 | 版番号・更新日 | `src/scripts/landing.js` の `APP_VERSION`・`APP_UPDATED` と `src/html/00-head-changelog.html` の `<title>` (どれも `npm run bump` が書き換える) |
-| 変更履歴 | `docs/changes/0NNN.md` (版ごとに 1 ファイル。0.564 から。組み立てのときに今の版の欄だけが HTML の冒頭に入る)。0.280 までは `../改訂履歴_Qolédé.txt` |
+| 変更履歴 | `docs/changes/0NNN.md` (版ごとに 1 ファイル。0.564 から。0.945 から HTML の冒頭には入れず、冒頭の注釈は版・著作権・使用許諾・ソースの置き場の数行だけ (`tools/assemble.mjs` の `headerLines`))。0.280 までは `../改訂履歴_Qolédé.txt` |
 | `<head>` の meta・CSP | `src/html/00-head-changelog.html` の後半 |
 | 見た目 (CSS) | `src/styles/*.css` (画面の部分ごとに 8 つ。docs/css.md) |
 | 起動画面の HTML | `src/html/02-start-screen.html` |
@@ -149,7 +149,7 @@ npm run deps             # import の向きを確かめる (tools/deps-check.mjs
 npm run typecheck        # TypeScript で型を検査する (コードは変えない。--list で全件を src/ の行で出す)
                          #   つないで使う所 (app・office-core など) と、tsconfig.json のモジュール (cad-engine など) の両方
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる
-npm run build            # Vite を通さずに src/ をつないで dist/Qolédé.html を作る
+npm run build            # Vite を通さずに src/ をつないで dist/Qolede.html を作る
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
 npm run dev              # 開発サーバ (http://localhost:5173 をブラウザで開く)。下の「画面を見ながら直す」
 npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰かが HTML を直接直してしまったときの取り込み用

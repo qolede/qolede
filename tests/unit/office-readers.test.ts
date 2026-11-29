@@ -38,7 +38,8 @@ async function openFile(full: string) {
   catch (e: any) { return { error: String(e && e.message).slice(0, 60) }; }
 }
 
-describe('一太郎の読み取り', () => {
+// 【変更 0.945】一太郎の見本が無いとき (見本はリポジトリに入れない) は飛ばす。今までは試験が 0 件で FAIL になった
+describe.skipIf(!jtds.length)('一太郎の読み取り', () => {
   for (const full of jtds) test(path.basename(full), async () => { expect(await openFile(full)).toMatchSnapshot(); }, 60000);
 });
 describe('Office の読み取り', () => {

@@ -1,6 +1,6 @@
 // 【追加 0.756】STEP・IGES・BREP の煙試験: 見本を開いて 3D が描かれること、部品の木と光り、起動時に wasm を読まないこと、
 // 読めないファイル・SXF の P21 を .stp にしたもの・3D の STEP を .p21 にしたものの扱いを確かめる。
-//   node tests/regress/step-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ] [STEP などの見本のフォルダ。各ファイルの結果を一覧にする]
+//   node tests/regress/step-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ] [STEP などの見本のフォルダ。各ファイルの結果を一覧にする]
 // 見本は npm の occt-import-js に付く試験用のファイル (node_modules/occt-import-js/test/testfiles)。
 // ブラウザは Edge。QD_CHROMIUM に実行ファイルを指すと、それを使う (Edge の無い所で)。
 import fs from 'node:fs';
