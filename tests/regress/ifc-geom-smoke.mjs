@@ -1,5 +1,5 @@
 // 【追加 0.590】IFC の形状の煙試験: 見本を開いて、3D が描かれること、木とクリックの連動、起動時に wasm を読まないこと、知らせを確かめる。
-//   node tests/regress/ifc-geom-smoke.mjs <Qolédé0NNN.html か dist/index.html> [画面を撮るフォルダ] [IFC の見本のフォルダ。各ファイルの結果を一覧にする]
+//   node tests/regress/ifc-geom-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ] [IFC の見本のフォルダ。各ファイルの結果を一覧にする]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -1,5 +1,5 @@
 // Qolédé の単一 HTML を src/ のファイルに切り分ける。中身は 1 バイトも変えない。
-//   node tools/split.mjs <Qolédé0NNN.html>
+//   node tools/split.mjs <Qolede0NNN.html>
 // src/manifest.json の順に src/ のファイルをつなぐと、元の HTML に戻る (tools/build.mjs)。
 // 切り分けの単位は、トップレベルの <style> と <script> の中身。それ以外 (HTML と注釈) は
 // その間の断片として残す。<!-- --> の中の <script> は HTML の読み方どおり飛ばす。
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const input = process.argv[2];
-if (!input) { console.error('usage: node tools/split.mjs <Qolédé0NNN.html>'); process.exit(1); }
+if (!input) { console.error('usage: node tools/split.mjs <Qolede0NNN.html>'); process.exit(1); }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = path.join(root, 'src');
 const html = fs.readFileSync(input, 'utf8');

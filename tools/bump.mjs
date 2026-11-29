@@ -1,7 +1,7 @@
 // 版を上げる。src/scripts/landing.js の APP_VERSION・APP_UPDATED を書き換え、
 // docs/changes/0NNN.md に、その版の変更点を書く欄を作る (0.563 までは src/html/00-head-changelog.html の先頭)。
 // 【追加 0.454】同じファイルの <title> も「Qolédé 0.NNN」に書き換える (release が APP_VERSION と照らし合わせる)。
-//   node tools/bump.mjs          (両フォルダにある Qolédé0NNN.html と今の版のうち、最も大きい版 + 1)
+//   node tools/bump.mjs          (両フォルダにある Qolede0NNN.html・Qolédé0NNN.html と今の版のうち、最も大きい版 + 1)
 //   node tools/bump.mjs 0290     (版を指定する。割り当てられた版番号があるときはこちら)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +17,7 @@ let max = cur;
 for (const d of dirs) {
   if (!fs.existsSync(d)) continue;
   for (const f of fs.readdirSync(d)) {
-    const m = /^Qolédé(\d{4})\.html$/.exec(f.normalize('NFC'));
+    const m = /^Qol(?:édé|ede)(\d{4})\.html$/.exec(f.normalize('NFC'));
     if (m) max = Math.max(max, Number(m[1]));
   }
 }
@@ -25,8 +25,8 @@ const arg = process.argv[2];
 const next = arg ? Number(arg) : max + 1;
 if (!(next > cur)) { console.error('今の版 0.' + cur + ' より大きい版を指定してください'); process.exit(1); }
 const ver = '0.' + next, nnnn = String(next).padStart(4, '0');
-if (dirs.some(d => fs.existsSync(path.join(d, 'Qolédé' + nnnn + '.html')))) {
-  console.error('Qolédé' + nnnn + '.html は既にある。別の版を指定してください'); process.exit(1);
+if (dirs.some(d => ['Qolede', 'Qolédé'].some(n => fs.existsSync(path.join(d, n + nnnn + '.html'))))) {
+  console.error('Qolede' + nnnn + '.html は既にある。別の版を指定してください'); process.exit(1);
 }
 
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());

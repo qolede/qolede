@@ -1,5 +1,5 @@
 // 点群の表示の煙試験 (0.503): 点群のファイルを開き、回転・移動・拡大縮小・キー・色の切り替えを押して、エラーが出ないかを見る。
-//   node tests/regress/points-smoke.mjs <Qolédé0NNN.html か dist/index.html> <点群のフォルダ> [画面を撮るフォルダ]
+//   node tests/regress/points-smoke.mjs <Qolede0NNN.html か dist/index.html> <点群のフォルダ> [画面を撮るフォルダ]
 // 点群のフォルダには terrain.las・terrain.laz・survey.csv・cube.ply などを置く (tests/fixtures/points の *.laz でも動く)。
 import fs from 'node:fs';
 import path from 'node:path';

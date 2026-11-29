@@ -1,5 +1,5 @@
 // 回帰試験: 見本を開いて画面を撮り、前の版と画素で比べる。
-//   node tests/regress/run.mjs <Qolédé0NNN.html> <出力フォルダ> [--only 名前,名前]
+//   node tests/regress/run.mjs <Qolede0NNN.html> <出力フォルダ> [--only 名前,名前]
 //   node tests/regress/compare.mjs <基準の出力フォルダ> <比べる出力フォルダ>
 // ブラウザはこの PC の Edge (playwright-core の channel: 'msedge')。外への通信は止める。
 // フォルダ選択 (showDirectoryPicker) を差し替え、cases.json のファイルだけが入ったフォルダを開かせる。

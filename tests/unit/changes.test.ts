@@ -29,17 +29,15 @@ describe('HTML の冒頭', () => {
   const ver = (/const APP_VERSION = '0\.(\d+)';/.exec(js) as RegExpExecArray)[1];
   const html = assemble().toString('utf8');
   test('ソースには置き場の印だけがあり、履歴の本文が無い', () => {
-    expect(src).toContain('@@QD_CHANGELOG@@');
+    expect(src).toContain('@@QD_HEADER@@');
     expect(src).not.toContain(' での変更点');
-    expect(src).toContain('docs/changes');
-    expect(src).toContain('改訂履歴_Qolédé.txt');
   });
-  test('組み立てると今の版の欄だけが入り、印は残らない', () => {
-    const head = html.slice(0, html.indexOf('-->'));
-    expect(head).toContain(' Qolédé 0.' + ver + ' (');
-    expect(head.match(/^ Qolédé 0\.\d+ \(/gm)).toHaveLength(1);
-    expect(html).not.toContain('@@QD_CHANGELOG@@');
-    expect(html.startsWith('<!DOCTYPE html>\n<!--\n')).toBe(true);
+  // 【変更 0.945】冒頭の注釈は版・著作権・使用許諾・ソースの置き場の 4 行だけ
+  test('組み立てると冒頭の注釈は 4 行だけになり、印は残らない', () => {
+    const head = html.slice(0, html.indexOf('-->') + 3);
+    expect(head).toBe('<!DOCTYPE html>\n<!--\n Qolédé 0.' + ver + ' (電子成果品/電子納品物ビューワ)\n Copyright (c) 2026 Osamu Sato\n License: GNU General Public License v3.0 (GPL-3.0)\n Source: https://github.com/qolede/qolede\n-->');
+    expect(head).not.toContain(' での変更点');
+    expect(html).not.toContain('@@QD_HEADER@@');
   });
   test('title は今の版', () => { expect(src).toContain('<title>Qolédé 0.' + ver + '</title>'); });
 });

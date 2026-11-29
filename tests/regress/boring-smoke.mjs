@@ -1,5 +1,5 @@
 // ボーリング柱状図の煙試験 (0.536): BED の XML (Shift_JIS) を開き、「柱状図」を押して、描けること・縮尺の操作・文字に戻れることを確かめる。
-//   node tests/regress/boring-smoke.mjs <Qolédé0NNN.html か dist/index.html> <BED の XML> [画面を撮るフォルダ]
+//   node tests/regress/boring-smoke.mjs <Qolede0NNN.html か dist/index.html> <BED の XML> [画面を撮るフォルダ]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

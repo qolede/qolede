@@ -1,6 +1,6 @@
 // 操作の煙試験: 見本のフォルダを開き、ボタンやキーを一通り押して、ページのエラーが出ないかを見る。
 // 画面の比べ合わせはしない (それは run.mjs)。strict モードになった 0.292 で、押したときにだけ動く所を確かめるために作った。
-//   node tests/regress/smoke.mjs <Qolédé0NNN.html>
+//   node tests/regress/smoke.mjs <Qolede0NNN.html>
 //   node tests/regress/smoke.mjs http://localhost:5173/   (【追加 0.375】npm run dev の開発サーバーを試す)
 import fs from 'node:fs';
 import path from 'node:path';

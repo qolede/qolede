@@ -7,7 +7,7 @@ import { addToManifest, hashLine, manifestLine, sha256Of } from '../../tools/rel
 
 test('SHA-256 と sha256sum の書式', () => {
   expect(sha256Of(Buffer.from('abc'))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-  expect(hashLine('aa', 'Qolédé0565.html')).toBe('aa  Qolédé0565.html\n');
+  expect(hashLine('aa', 'Qolede0945.html')).toBe('aa  Qolede0945.html\n');
 });
 test('記録は版ごとに 1 行で、同じ版は書けない', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-rel-'));
