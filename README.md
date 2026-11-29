@@ -1,4 +1,4 @@
-# Qolédé のソース
+# Qolédé - Digital Deliverables Viewer
 
 国土交通省の電子納品要領に基づく電子成果品を、すばやく閲覧するビューワー。単一の HTML ファイルで、インストール不要・オフラインで動作。PDF・CAD(SXF/DXF/DWG/JWW)・TIFF・Office・LandXML・IFC などに対応。
 
