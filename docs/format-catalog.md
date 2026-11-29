@@ -37,13 +37,12 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| p21 | SXF P21形式（STEP物理ファイル） | 国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。 | ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく | https://en.wikipedia.org/wiki/STEP-file |
+| p21 | SXF P21形式（STEP物理ファイル） | 国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。 | ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく | https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file |
 | sfc, sxf | SXF SFC形式（フィーチャコメント形式） | SXF の国内専用の形式。独自に定めたテキストの物理ファイル（フィーチャコメントファイル）で、P21 より小さく扱いやすいが、国際標準ではない。拡張子は SXF Ver.1.0 では .sxf、Ver.2.0（2001 年）から .sfc。 | SXF Ver.3.1 仕様書 附属書 SFC 編（国内専用のテキスト形式）。拡張子の変更は SXF Ver.2.0 の改定 | https://ja.wikipedia.org/wiki/SXF |
-| sfz | SXF SFZ形式 | SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。 | 国土交通省 CAD データ交換仕様 SXF Ver.3.1 | https://ja.wikipedia.org/wiki/SXF |
-| p2z | SXF P2Z形式 | P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。 | CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z） | https://ja.wikipedia.org/wiki/SXF |
-| dxf | DXF（Drawing Exchange Format） | Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。 | Autodesk が公開する DXF Reference | https://ja.wikipedia.org/wiki/DXF |
+| p2z | SXF P2Z形式 | P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。 | CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z） | https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file |
+| sfz | SXF SFZ形式 | SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。 | 国土交通省 CAD データ交換仕様 SXF Ver.3.1 | https://ja.wikipedia.org/wiki/SXF || dxf | DXF（Drawing Exchange Format） | Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。 | Autodesk が公開する DXF Reference | https://ja.wikipedia.org/wiki/DXF |
 | dwg | DWG | AutoCAD のネイティブ図面形式。CAD 図面の事実上の標準だが、仕様は非公開。 | 仕様非公開（ODA の資料はリバースエンジニアリングに基づく） | https://ja.wikipedia.org/wiki/DWG |
-| jww, jwc | Jw_cad 形式（JWW / JWC） | フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。 | 作者がデータ形式の説明（jwdatafmt.txt）を公開 | https://ja.wikipedia.org/wiki/Jw_cad |
+| jww, jwc | Jw_cad 形式（JWW / JWC） | フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。 | 作者がデータ形式の説明（jwdatafmt.txt）を公開 | https://ja.wikipedia.org/wiki/Jw_cad https://www.jwcad.net/jwdatafmt.txt |
 | dgn | DGN（MicroStation 形式） | Bentley Systems の MicroStation の図面形式。プラント・インフラ分野で使われる。 | V7 は ISFF として公開、V8 は Bentley 非公開 | https://en.wikipedia.org/wiki/DGN |
 | dwf | DWF（Design Web Format） | Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。 | Autodesk の Design Web Format（DWF Toolkit で仕様公開） | https://en.wikipedia.org/wiki/Design_Web_Format |
 | dwfx | DWFx | DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。 | Autodesk の Design Web Format（XPS ベース） | https://en.wikipedia.org/wiki/Design_Web_Format |
@@ -88,6 +87,36 @@ Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・
 | xyz | XYZ（点群テキスト） | 1行に1点の X Y Z 座標（＋色など）を空白区切りで並べただけの単純なテキスト点群。決まった規格はなく、列の意味は出力ソフト依存。 | 慣行形式（正式な規格なし） | https://en.wikipedia.org/wiki/Point_cloud |
 | pts | PTS | Leica Geosystems の ASCII 点群形式。先頭行に点数を置き、各行に X Y Z・反射強度・RGB を並べる。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |
 
+## text（テキスト・データ）
+
+Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。xsl・xslt・xsd はツリーと一覧には出さない。
+
+| 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
+|---|---|---|---|---|
+| txt, text, log | プレーンテキスト | 装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。 | 形式としての規格なし（文字コードは UTF-8、Shift_JIS 等） | https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88 |
+| csv | CSV（Comma-Separated Values） | 表データをカンマ区切り・1行1レコードで表すテキスト形式。表計算ソフトやデータベースとの受け渡しに広く使われる。 | RFC 4180 | https://ja.wikipedia.org/wiki/Comma-Separated_Values |
+| tsv, tab | TSV（Tab-Separated Values） | CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。 | CSV（RFC 4180）のタブ区切り版（慣行形式） | https://ja.wikipedia.org/wiki/Comma-Separated_Values |
+| md, markdown | Markdown | プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。 | CommonMark 仕様が事実上の標準 | https://ja.wikipedia.org/wiki/Markdown |
+| json | JSON（JavaScript Object Notation） | 名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。 | RFC 8259、ECMA-404、ISO/IEC 21778 | https://en.wikipedia.org/wiki/JSON |
+| yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | https://ja.wikipedia.org/wiki/YAML |
+| prj | PRJ（座標系定義ファイル） | シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。 | ESRI の WKT 表記（シェープファイル付随ファイル） | https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems |
+| tfw, tifw, tiffw, jgw, jpgw, pgw, pngw, gfw, bpw, wld | ワールドファイル | 画像（TIFF/JPEG/PNG/GIF/BMP）に地理座標を与えるためのテキストファイル。アフィン変換の6係数を1行ずつ書く。拡張子は対象画像の形式ごとに決まる。wld は形式を問わない汎用名。 | ESRI の慣行形式 | https://en.wikipedia.org/wiki/World_file |
+| geojson | GeoJSON | JSON で点・線・面などの地理情報を表す形式。Web 地図でのデータ交換に広く使われる。 | RFC 7946 | https://ja.wikipedia.org/wiki/GeoJSON |
+| jsonld | JSON-LD | JSON で Linked Data（意味づけされたデータ）を表す形式。Web ページの構造化データなどに使われる。 | W3C 勧告（JSON-LD 1.1） | https://ja.wikipedia.org/wiki/JSON-LD |
+| topojson | TopoJSON | GeoJSON の拡張。隣接する図形の共有境界を「弧（arc）」として1回だけ記録し、ファイルサイズを大幅に減らす。 | GeoJSON の拡張（TopoJSON の公開仕様） | https://raw.githubusercontent.com/topojson/topojson-specification/master/README.md |
+| ndjson, jsonl | NDJSON / JSON Lines | 1行に1つの JSON を書く形式。ログや大量データの逐次処理に向く。ndjson と jsonl はほぼ同義。 | 1行1 JSON の慣行（ndjson.org の仕様文書） | https://github.com/ndjson/ndjson-spec |
+| xml | XML（Extensible Markup Language） | タグで構造を記述する汎用マークアップ言語。電子納品の管理ファイル（INDEX_C.XML 等）の基礎形式でもある。 | W3C XML 1.0 | https://ja.wikipedia.org/wiki/XML |
+| xsl, xslt | XSLT | XML 文書を別の XML や HTML・テキストに変換するルールを書く言語。xsl はそのスタイルシートの拡張子。 | W3C XSLT（XSL の一部） | https://ja.wikipedia.org/wiki/XSL_Transformations |
+| xsd | XML Schema（XSD） | XML 文書の要素・属性・データ型の構造定義を XML 自身で書くスキーマ言語。 | W3C XML Schema | https://ja.wikipedia.org/wiki/XML_Schema |
+| kml | KML（Keyhole Markup Language） | Google Earth 系の地理情報 XML 形式。地点・線・面や説明を記述し、地図上に表示する。 | OGC KML 2.2 / 2.3 | https://ja.wikipedia.org/wiki/Keyhole_Markup_Language |
+| gml | GML（Geography Markup Language） | 地理情報を表す XML 文法の国際標準。基盤地図情報など公的地理データでも使われる。 | ISO 19136、OGC Geography Markup Language | https://ja.wikipedia.org/wiki/Geography_Markup_Language |
+| kmz | KMZ | KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。 | KML（OGC KML 2.2 / 2.3）の ZIP 形 | https://en.wikipedia.org/wiki/KML |
+| saf | SAF（SXF 属性ファイル） | SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。 | SXF Ver.3.1 仕様書 附属書 属性付加機構編 | https://ja.wikipedia.org/wiki/SXF |
+| ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | https://ja.wikipedia.org/wiki/Industry_Foundation_Classes |
+| stp, step | STEP（3D の製品モデル） | 製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。 | ISO 10303（ファイルの書き方は ISO 10303-21） | https://en.wikipedia.org/wiki/ISO_10303-21 |
+| igs, iges | IGES（Initial Graphics Exchange Specification） | CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。 | ANSI の IGES 5.3（US PRO/IPO-100） | https://ja.wikipedia.org/wiki/IGES |
+| brep, brp | BREP（Open CASCADE の形状形式） | Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。Qolédé では 3D で表示する。 | Open CASCADE Technology の BRep Format | https://dev.opencascade.org/doc/overview/html/specification__brep_format.html |
+
 ## video（動画）
 
 Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウザで決まる。再生できないときは理由を案内する。
@@ -118,36 +147,6 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 | ogg, oga | Ogg 音声（Vorbis など） | Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。 | Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化 | https://ja.wikipedia.org/wiki/Ogg |
 | opus | Opus | 低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。 | RFC 6716（IETF） | https://en.wikipedia.org/wiki/Opus_(audio_format) |
 | weba | WebM 音声 | WebM コンテナに Vorbis / Opus の音声だけを格納したもの。 | Google の WebM 仕様（Matroska のサブセット） | https://ja.wikipedia.org/wiki/WebM |
-
-## text（テキスト・データ）
-
-Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。xsl・xslt・xsd はツリーと一覧には出さない。
-
-| 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
-|---|---|---|---|---|
-| txt, text, log | プレーンテキスト | 装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。 | 形式としての規格なし（文字コードは UTF-8、Shift_JIS 等） | https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88 |
-| csv | CSV（Comma-Separated Values） | 表データをカンマ区切り・1行1レコードで表すテキスト形式。表計算ソフトやデータベースとの受け渡しに広く使われる。 | RFC 4180 | https://ja.wikipedia.org/wiki/Comma-Separated_Values |
-| tsv, tab | TSV（Tab-Separated Values） | CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。 | CSV（RFC 4180）のタブ区切り版（慣行形式） | https://ja.wikipedia.org/wiki/Comma-Separated_Values |
-| md, markdown | Markdown | プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。 | CommonMark 仕様が事実上の標準 | https://ja.wikipedia.org/wiki/Markdown |
-| json | JSON（JavaScript Object Notation） | 名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。 | RFC 8259、ECMA-404、ISO/IEC 21778 | https://en.wikipedia.org/wiki/JSON |
-| yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | https://ja.wikipedia.org/wiki/YAML |
-| prj | PRJ（座標系定義ファイル） | シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。 | ESRI の WKT 表記（シェープファイル付随ファイル） | https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems |
-| tfw, tifw, tiffw, jgw, jpgw, pgw, pngw, gfw, bpw, wld | ワールドファイル | 画像（TIFF/JPEG/PNG/GIF/BMP）に地理座標を与えるためのテキストファイル。アフィン変換の6係数を1行ずつ書く。拡張子は対象画像の形式ごとに決まる。wld は形式を問わない汎用名。 | ESRI の慣行形式 | https://en.wikipedia.org/wiki/World_file |
-| geojson | GeoJSON | JSON で点・線・面などの地理情報を表す形式。Web 地図でのデータ交換に広く使われる。 | RFC 7946 | https://ja.wikipedia.org/wiki/GeoJSON |
-| jsonld | JSON-LD | JSON で Linked Data（意味づけされたデータ）を表す形式。Web ページの構造化データなどに使われる。 | W3C 勧告（JSON-LD 1.1） | https://ja.wikipedia.org/wiki/JSON-LD |
-| topojson | TopoJSON | GeoJSON の拡張。隣接する図形の共有境界を「弧（arc）」として1回だけ記録し、ファイルサイズを大幅に減らす。 | GeoJSON の拡張（TopoJSON の公開仕様） | https://raw.githubusercontent.com/topojson/topojson-specification/master/README.md |
-| ndjson, jsonl | NDJSON / JSON Lines | 1行に1つの JSON を書く形式。ログや大量データの逐次処理に向く。ndjson と jsonl はほぼ同義。 | 1行1 JSON の慣行（ndjson.org の仕様文書） | https://github.com/ndjson/ndjson-spec |
-| xml | XML（Extensible Markup Language） | タグで構造を記述する汎用マークアップ言語。電子納品の管理ファイル（INDEX_C.XML 等）の基礎形式でもある。 | W3C XML 1.0 | https://ja.wikipedia.org/wiki/XML |
-| xsl, xslt | XSLT | XML 文書を別の XML や HTML・テキストに変換するルールを書く言語。xsl はそのスタイルシートの拡張子。 | W3C XSLT（XSL の一部） | https://ja.wikipedia.org/wiki/XSL_Transformations |
-| xsd | XML Schema（XSD） | XML 文書の要素・属性・データ型の構造定義を XML 自身で書くスキーマ言語。 | W3C XML Schema | https://ja.wikipedia.org/wiki/XML_Schema |
-| kml | KML（Keyhole Markup Language） | Google Earth 系の地理情報 XML 形式。地点・線・面や説明を記述し、地図上に表示する。 | OGC KML 2.2 / 2.3 | https://ja.wikipedia.org/wiki/Keyhole_Markup_Language |
-| gml | GML（Geography Markup Language） | 地理情報を表す XML 文法の国際標準。基盤地図情報など公的地理データでも使われる。 | ISO 19136、OGC Geography Markup Language | https://ja.wikipedia.org/wiki/Geography_Markup_Language |
-| kmz | KMZ | KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。 | KML（OGC KML 2.2 / 2.3）の ZIP 形 | https://en.wikipedia.org/wiki/KML |
-| saf | SAF（SXF 属性ファイル） | SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。 | SXF Ver.3.1 仕様書 附属書 属性付加機構編 | https://ja.wikipedia.org/wiki/SXF |
-| ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | https://ja.wikipedia.org/wiki/Industry_Foundation_Classes |
-| stp, step | STEP（3D の製品モデル） | 製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。 | ISO 10303（ファイルの書き方は ISO 10303-21） | https://en.wikipedia.org/wiki/ISO_10303-21 |
-| igs, iges | IGES（Initial Graphics Exchange Specification） | CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。 | ANSI の IGES 5.3（US PRO/IPO-100） | https://ja.wikipedia.org/wiki/IGES |
-| brep, brp | BREP（Open CASCADE の形状形式） | Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。Qolédé では 3D で表示する。 | Open CASCADE Technology の BRep Format | https://dev.opencascade.org/doc/overview/html/specification__brep_format.html |
 
 ---
 
