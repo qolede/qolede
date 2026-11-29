@@ -230,7 +230,7 @@ Copyright (c) 2026 Osamu Sato
 
 ソースコードと配布物 (Releases) は https://github.com/qolede/qolede に置く。
 
-[https://www.gnu.org/licenses/gpl-3.0.html](GNU General Public License v3.0 (GPLv3)) の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
+[GNU General Public License v3.0 (GPLv3)](https://www.gnu.org/licenses/gpl-3.0.html)の下で提供する。全文はリポジトリーの [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
 
 ## 謝辞 Attribution
 
