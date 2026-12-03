@@ -50,6 +50,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   p21: { label: 'SXF P21 (STEP 物理ファイル)', ext: 'p21', exts: ['p21', 'sxf'], soft: true, fam: 'step' },
   ifc: { label: 'IFC (STEP 物理ファイル)', ext: 'ifc', exts: ['ifc'], soft: true, fam: 'step' },
   step: { label: 'STEP (ISO 10303-21)', ext: 'stp', exts: ['stp', 'step', 'p21', 'sfc', 'sxf', 'ifc'], soft: true, fam: 'step' },
+  shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
 
@@ -129,6 +130,8 @@ export const FormatId = {
       return { key: KINDS['ole-office'].exts.includes(ext) ? 'ole-office' : 'ole' };
     }
     if (ascii(u8, 0, 12) === 'ISO-10303-21') return { key: FormatId.stepKind(u8, ext) };
+    // 【追加 0.947】Shapefile: 先頭 4 バイトが 9994 (大きい方の端から)、28 バイト目が版 1000 (小さい方の端から)
+    if (u8.length >= 100 && u8[0] === 0 && u8[1] === 0 && u8[2] === 0x27 && u8[3] === 0x0A && le32(u8, 28) === 1000) return { key: 'shp', label: ext === 'shx' ? 'ESRI Shapefile (索引 .shx)' : undefined };
     if (a4 === 'PK\x03\x04') {
       const first = FormatId.zipFirst(u8);
       if (first && first.name === 'mimetype') {
