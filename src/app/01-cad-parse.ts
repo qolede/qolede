@@ -193,6 +193,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   props.penNumber = po.penNumber;
   props.sxfColorCode = po.sxfColorCode;
   if (po.rasterIdx !== undefined) props.rasterIdx = po.rasterIdx;   // 【追加 0.575】
+  if (po.ltScale !== undefined) props.ltScale = po.ltScale;   // 【追加 0.952】
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);

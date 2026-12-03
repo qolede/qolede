@@ -984,7 +984,7 @@ export class BaseDwgParser {
       // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
       // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
       // dataFlagsビットフラグは「1の場合はデフォルト値を使い読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
-      let insertPt, alignPt = null, rotationAngle = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, textVal, ex: number[] | null = null;
+      let insertPt, alignPt = null, rotationAngle = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, gen = 0, textVal, ex: number[] | null = null;
       if (pre) {   // 【追加 0.580】R13・R14 は省略の無い並び
         r.readBD();
         insertPt = r.read2RD();
@@ -995,7 +995,7 @@ export class BaseDwgParser {
         height = r.readBD();
         widthFactor = r.readBD();
         textVal = T();
-        r.readBS();
+        gen = r.readBS();   // 【変更 0.952】文字の向きの印 (2 左右の鏡像・4 上下の鏡像)。0.951 までは読み捨てていた
         hAlign = r.readBS();
         vAlign = r.readBS();
       } else {
@@ -1010,7 +1010,7 @@ export class BaseDwgParser {
         height = r.readRD();
         if ((dataFlags & 0x10) === 0) widthFactor = r.readRD();
         textVal = T();
-        if ((dataFlags & 0x20) === 0) r.readBS();
+        if ((dataFlags & 0x20) === 0) gen = r.readBS();
         if ((dataFlags & 0x40) === 0) hAlign = r.readBS();
         if ((dataFlags & 0x80) === 0) vAlign = r.readBS();
       }
@@ -1026,6 +1026,7 @@ export class BaseDwgParser {
       const pos = new Point2D(insertPt[0], insertPt[1]);
       const align = alignPt ? new Point2D(alignPt[0], alignPt[1]) : pos;
       ent = new CadText(pos, height, textVal, rotationAngle * 180 / Math.PI, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, P0());
+      if (gen & 6) (ent as CadText).mirror = gen & 6;   // 【追加 0.952】DXF の 71 と同じ
       DwgHelpers.flipOcs(ent, ex);
     } else if (type === 7 || type === 8) { // CadInsert・MINSERT
       const ip = r.read3BD();

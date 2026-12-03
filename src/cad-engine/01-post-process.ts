@@ -13,6 +13,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   // 【追加 0.294】TypeScript のための値の宣言 (静的な値。式の展開の数を数える)
   declare static _expandOut: number;
   declare static _expandCallCount: number;
+  declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------
   /**
    * Removes near-duplicate CadText entities that have the same text value
@@ -285,14 +286,20 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   // transformInsertEntities の上限 (200 万) は上の段の展開 1 回ごとに 0 に戻るので、100 万件になる部分図の INSERT を
   // 上の段に N 個並べた小さな DXF で、N × 100 万件 (何 GB) を作れた。図面ごとに 1 つ作り、上の段の展開はこれを通す。
   static EXPAND_DOC_MAX = CAD_EXPAND_DOC_ENTITIES;
-  static expandBudget(): (insert: CadInsert, block: CadBlock, blocks: CadBlocks) => CadEntity[] {
+  // 【変更 0.952】上限で展開を省いたら onCut で知らせる (ステータスバーに「展開を省略」。0.951 までは console だけだった)
+  static expandBudget(onCut?: () => void): (insert: CadInsert, block: CadBlock, blocks: CadBlocks) => CadEntity[] {
     let used = 0, warned = false;
+    const cut = () => {
+      if (warned) return;
+      warned = true;
+      console.warn('[Qolédé] 部分図 (ブロック) を展開した図形が多すぎるため、残りの展開を省きました。');
+      if (onCut) onCut();
+    };
     return (insert, block, blocks) => {
-      if (used > DocumentPostProcessor.EXPAND_DOC_MAX) {
-        if (!warned) { warned = true; console.warn('[Qolédé] 部分図 (ブロック) を展開した図形が多すぎるため、残りの展開を省きました。'); }
-        return [];
-      }
+      if (used > DocumentPostProcessor.EXPAND_DOC_MAX) { cut(); return []; }
+      DocumentPostProcessor._expandCut = false;
       const r = DocumentPostProcessor.transformInsertEntities(insert, block, blocks, 0);
+      if (DocumentPostProcessor._expandCut) cut();
       used += r.length;
       return r;
     };
@@ -342,11 +349,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // ことを防ぐ。
     if (depth === 0) { this._expandCallCount = 0; this._expandOut = 0; }
     this._expandCallCount = (this._expandCallCount || 0) + 1;
-    if (this._expandCallCount > CAD_EXPAND_CALLS) return [];
+    if (this._expandCallCount > CAD_EXPAND_CALLS) { this._expandCut = true; return []; }
     // 【追加 0.185】1 回の展開で作る図形の数にも上限 (200 万)。入れ子の部分図を何段も
     // 重ねると、小さなファイルから何億もの図形ができてしまうため。
-    if ((this._expandOut || 0) > CAD_EXPAND_ONE_ENTITIES) return [];
-    if (depth > CAD_EXPAND_DEPTH) return [];
+    if ((this._expandOut || 0) > CAD_EXPAND_ONE_ENTITIES) { this._expandCut = true; return []; }
+    if (depth > CAD_EXPAND_DEPTH) { this._expandCut = true; return []; }
     // 【重大バグ修正】以前は深さ制限(10)のみで循環参照を防いでいたが、
     // 実データ(3D_Gas_station.dwg)で、複数の異なる無名ブロックが"*U"という
     // 同一の(切り詰められた)名前でblocks辞書に衝突し、結果として人為的な
@@ -380,6 +387,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       np.penAttr = p.penAttr;
       np.penNumber = p.penNumber;
       if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
+      if (p.ltScale !== undefined) np.ltScale = p.ltScale;   // 【追加 0.952】
       if (p.rasterColor) np.rasterColor = p.rasterColor;   // 【追加 0.576】
       if (p.jwwScreenColor) np.jwwScreenColor = p.jwwScreenColor;   // 【追加 0.758】
       return np;

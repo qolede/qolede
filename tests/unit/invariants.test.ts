@@ -37,7 +37,7 @@ const htmlFiles = walk('src').filter(f => /\.html$/.test(f) && !/00-head-changel
 
 interface Sink { file: string; match: string; method: string; why: string; count?: number }
 const SINKS = JSON.parse(fs.readFileSync('tests/unit/html-sinks.json', 'utf8')) as Sink[];
-const SINK = /\.innerHTML\s*\+?=(?!=)|\.outerHTML\s*=(?!=)|insertAdjacentHTML|document\.write|\bsrcdoc\b|\bDOMParser\b|createContextualFragment|setHTMLUnsafe|\.bindPopup\(|\.bindTooltip\(|\.setPopupContent\(|\.setTooltipContent\(|\bsetHtml\(|\braw\(/;   // 【変更 0.547】html テンプレートの setHtml・raw も数える
+const SINK = /\.innerHTML\s*\+?=(?!=)|\.outerHTML\s*=(?!=)|insertAdjacentHTML|document\.write|\bsrcdoc\b|\bDOMParser\b|createContextualFragment|setHTMLUnsafe|\.bindPopup\(|\.bindTooltip\(|\.setPopupContent\(|\.setTooltipContent\(|\bsetHtml\(|\braw\(|\bcontrol\.attribution\(|\battribution\s*:|\.addAttribution\(|\.setPrefix\(|\bdivIcon\(/;   // 【変更 0.547】html テンプレートの setHtml・raw も数える。【変更 0.952】Leaflet の帰属表示 (prefix・attribution) も HTML として入る
 
 describe('HTML を入れる出口の台帳', () => {
   // 行番号ではなく、ファイルと行の断片で照合する。合う断片が複数なら一番長いもの

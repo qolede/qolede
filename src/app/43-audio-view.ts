@@ -58,15 +58,21 @@ export const AudioView = {
       };
       const GEN = () => AudioView.gen;
       let waited = false;
+      // 【変更 0.952】見出しを読めた後も、次の音声・後片付けまでエラーを見張る (動画の 0.786 と同じ)。0.951 までは見出しが届いた時点で
+      // エラーの見張りも外し、中身の壊れた MP3・WAV が途中で黙って止まった
+      let refused = false;
       const onMeta = () => {
+        el.removeEventListener('loadedmetadata', onMeta);
         if (gen === AudioView.gen && isLive()) AudioView.info = { duration: el.duration };
         // 【追加 0.825】待ち (WAIT_MS) が先に終わった後に見出しが届いたら、状態欄を描き直す。0.824 までは、遅いドライブの長い録音などで
         // 長さが状態欄に出ず、そのファイルを選び直すまで出なかった
         if (waited && gen === GEN() && isLive() && AudioView.lateInfo) { try { AudioView.lateInfo(); } catch (e) { devLog('lateInfo', e); } }
-        finish();
+        if (gen !== AudioView.gen || !isLive()) { finish(); return; }
+        clearTimeout(timer);
+        resolve();
       };
       const onError = () => {
-        if (gen === AudioView.gen && isLive()) refuse();
+        if (!refused && gen === AudioView.gen && isLive()) { refused = true; refuse(); }
         finish();
       };
       const timer = setTimeout(() => { waited = true; resolve(); }, WAIT_MS);   // 待ちだけを終える

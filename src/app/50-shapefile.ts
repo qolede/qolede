@@ -30,7 +30,9 @@ export const ShpEncoding = {
     if (/^(ISO[-_]?2022[-_]?JP|50220|50221|50222)$/.test(t)) return 'iso-2022-jp';
     if (/^(UTF-?16(LE)?|1200)$/.test(t)) return 'utf-16le';
     const n = /^(?:CP|WINDOWS-?)?(\d{3,5})$/.exec(t);
-    const name = n ? (n[1] === '1252' || n[1].length === 4 && n[1].startsWith('125') ? 'windows-' + n[1] : (n[1] === '28591' ? 'iso-8859-1' : 'ibm' + n[1])) : t.toLowerCase();
+    // 【追加 0.952】中国語・韓国語・タイ語のコードページは、ブラウザーの知る名前にする (ibm936 などは断られ、Shift_JIS で読んで化けた)
+    const CJK: Record<string, string> = { '936': 'gbk', '949': 'euc-kr', '950': 'big5', '874': 'windows-874' };
+    const name = n ? (Object.prototype.hasOwnProperty.call(CJK, n[1]) ? CJK[n[1]] : n[1] === '1252' || n[1].length === 4 && n[1].startsWith('125') ? 'windows-' + n[1] : (n[1] === '28591' ? 'iso-8859-1' : 'ibm' + n[1])) : t.toLowerCase();
     try { return new TextDecoder(name).encoding; } catch (e) { return null; }
   },
   /** .dbf の言語ドライバ ID。日本語 (コードページ 932) だけを見る。0x57 (その PC の ANSI) などは分からないとして null */
@@ -134,8 +136,11 @@ export const Prj = {
     const name = head ? head[2] : '';
     const all = t.toUpperCase().replace(/[\s_-]+/g, '');
     const datum = /JGD2011/.test(all) ? 'JGD2011' : /JGD2000/.test(all) ? 'JGD2000' : /TOKYO/.test(all) ? '日本測地系 (旧)' : /WGS1984|WGS84/.test(all) ? 'WGS84' : '';
-    // 座標系そのものの EPSG 番号 (WKT1 は最後の AUTHORITY が外側の座標系のもの)
-    const ids = Array.from(t.matchAll(/(?:AUTHORITY|ID)\s*\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]/gi)).map(m => Number(m[1]));
+    // 座標系そのものの EPSG 番号。【変更 0.952】外側の括弧のすぐ内の AUTHORITY・ID だけを見る (外側に無い WKT で、内側の単位の
+    // EPSG:9001 (メートル) を座標系の番号として出した)
+    const depthAt: number[] = [];
+    { let d = 0, q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '"') q = !q; else if (!q && (c === '[' || c === '(')) d++; else if (!q && (c === ']' || c === ')')) d--; depthAt[i] = d; } }
+    const ids = Array.from(t.matchAll(/(?:AUTHORITY|ID)\s*\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]/gi)).filter(m => (m.index || 0) > 0 && depthAt[(m.index || 0) - 1] === 1).map(m => Number(m[1]));
     const epsg = ids.length ? ids[ids.length - 1] : 0;
     let zone = 0;
     const zm = /JAPAN(?:PLANERECTANGULARCS|ZONE)([IVX]+|\d{1,2})(?![IVX\d])/.exec(all);
@@ -184,7 +189,9 @@ export const ShpView = {
     let u8 = new Uint8Array(await dbfFile.slice(0, SHP_SIDE_HEAD_BYTES).arrayBuffer());
     let h = Dbf.head(u8);
     if (h.headerLen > u8.length) { u8 = new Uint8Array(await dbfFile.slice(0, h.headerLen).arrayBuffer()); h = Dbf.head(u8); }
-    const sample = new Uint8Array(await dbfFile.slice(h.headerLen, h.headerLen + SHP_DBF_SAMPLE_BYTES).arrayBuffer());
+    // 【変更 0.952】見本は行の切れ目で切る (字の途中で切れると、UTF-8 の表が Shift_JIS と推し量られて全部化けた)
+    const sampleLen = h.recordLen > 0 ? Math.max(h.recordLen, Math.floor(SHP_DBF_SAMPLE_BYTES / h.recordLen) * h.recordLen) : SHP_DBF_SAMPLE_BYTES;
+    const sample = new Uint8Array(await dbfFile.slice(h.headerLen, h.headerLen + sampleLen).arrayBuffer());
     const names = new Uint8Array(h.fields.reduce((n, f) => n + f.raw.length + 1, 0));
     let p = 0; for (const f of h.fields) { names.set(f.raw, p); p += f.raw.length + 1; names[p - 1] = 0x20; }
     const both = new Uint8Array(names.length + sample.length); both.set(names); both.set(sample, names.length);
@@ -319,11 +326,16 @@ export const ShpView = {
       else if (k >= st.head.records) h += row('属性', '.dbf にこの番号の行がありません', 'shp-pick');
       else {
         const at = st.head.headerLen + k * st.head.recordLen;
-        const rec = new Uint8Array(await st.dbf.slice(at, at + st.head.recordLen).arrayBuffer());
-        if (r.shpState !== st || st.sel !== k) return;   // 読む間に別の地物・図面へ移った
-        const v = Dbf.values(st.head, rec, st.dec);
-        if (v.deleted) h += row('属性', '⚠ この行には削除の印が付いています', 'shp-pick attr-warn');
-        st.head.fields.forEach((f, i) => { h += row(f.name, v.vals[i], 'shp-pick'); });
+        // 【変更 0.952】読めないとき (移動・削除) は欄にそう書く (黙って前の地物の属性が残った)
+        const rec = await st.dbf.slice(at, at + st.head.recordLen).arrayBuffer().then(b => new Uint8Array(b), () => null);
+        // 読む間に別の地物・図面へ移った (図面を閉じても r は残るので、今の図面かも見る)
+        if (r.shpState !== st || st.sel !== k || window.currentCadRenderer !== r) return;
+        if (!rec) h += row('属性', '⚠ 属性のファイル (.dbf) を読めませんでした (移動・削除されたかもしれません)', 'shp-pick attr-warn');
+        else {
+          const v = Dbf.values(st.head, rec, st.dec);
+          if (v.deleted) h += row('属性', '⚠ この行には削除の印が付いています', 'shp-pick attr-warn');
+          st.head.fields.forEach((f, i) => { h += row(f.name, v.vals[i], 'shp-pick'); });
+        }
       }
     }
     r.sxfRows = st.baseRows.replace(/<div class="attr-row"><span class="attr-tag">地物の属性<\/span>[^<]*<\/div>/, '') + h;
@@ -380,7 +392,9 @@ export const ShpView = {
       const r = Dbf.toCsv(u8, o.enc);
       const note = 'dBASE の表 (.dbf) を表にしています。' + r.head.records.toLocaleString() + ' 行・項目 ' + r.head.fields.length + ' 個、文字コードは ' + ShpEncoding.label(o.enc) + ' (' + o.why + ')' +
         (r.deleted ? '。削除の印の付いた ' + r.deleted.toLocaleString() + ' 行は除きました' : '') +
-        (cut ? '。大きなファイルのため、先頭の ' + Math.round(SHP_DBF_TABLE_BYTES / 1048576) + ' MB に入る ' + r.rows.toLocaleString() + ' 行だけを出しています' : '');
+        (cut ? '。大きなファイルのため、先頭の ' + Math.round(SHP_DBF_TABLE_BYTES / 1048576) + ' MB に入る ' + r.rows.toLocaleString() + ' 行だけを出しています' :
+          // 【追加 0.952】途中で切れたファイルは、出せた行の数を添える (黙って行が少なかった)
+          r.rows + r.deleted < r.head.records ? '。ファイルが途中で切れているため、' + r.rows.toLocaleString() + ' 行だけを出しています' : '');
       return { bytes: new TextEncoder().encode(r.csv), note };
     } catch (e) {
       return { bytes: new TextEncoder().encode('dBASE の表 (.dbf) を読めませんでした: ' + ((e as Error).message || e)), note: '.dbf を読めませんでした' };

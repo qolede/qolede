@@ -543,6 +543,8 @@ const PrintUI_ = {
         if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
         e.preventDefault();
         e.stopPropagation();
+        // 【追加 0.952】ヘルプ・読み取り結果の一覧などの下に隠れるときは開かない (パネルが窓の裏に開き、フォーカスも裏へ移った)
+        if (c.kind !== 'auth' && coveredByOverlay()) { showToast('先に開いている画面を閉じてください', 'warning'); return; }
         if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
         else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
       } else if (e.key === 'Escape' && !PrintUI.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)

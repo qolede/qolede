@@ -1,5 +1,5 @@
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.846】
-import { JPX_PIXELS, JPX_VIEW_PIXELS } from '../common/limits';
+import { JPX_FILE_BYTES, JPX_HEAD_BYTES, JPX_PIXELS, JPX_VIEW_PIXELS } from '../common/limits';
 import { ignored } from '../common/ignore';
 // =================================================================================================
 // 【追加 0.606】JPEG 2000 (.jp2 .j2k .j2c .jpx .jpf .jpc) を表示する (Jpx)
@@ -134,8 +134,18 @@ export const Jpx = {
 
   async _toPng(file: Blob, maxSide: number, stale?: () => boolean): Promise<Blob> {
     if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
-    const u8 = new Uint8Array(await file.arrayBuffer());
-    const info = Jpx.parse(u8);
+    // 【0.952】画素数は先頭だけで確かめ、全部は上限の内のときだけ読む (数百 MB のオルソ画像を一覧で通っただけで全部読んでいた)
+    const headLen = Math.min(file.size, JPX_HEAD_BYTES);
+    const head = new Uint8Array(await file.slice(0, headLen).arrayBuffer());
+    let info = Jpx.parse(head);
+    const tooBig = () => new UserError('ファイルが大きすぎて表示できません (' + (file.size / 1048576).toFixed(0) + ' MB。上限は ' + (JPX_FILE_BYTES / 1048576) + ' MB)。');
+    if (info && info.width * info.height > JPX_PIXELS) {
+      throw new UserError('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素)。');
+    }
+    if (file.size > JPX_FILE_BYTES) throw tooBig();
+    if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
+    const u8 = headLen === file.size ? head : new Uint8Array(await file.arrayBuffer());
+    if (!info) info = Jpx.parse(u8);
     if (!info) throw new FormatError('JPEG 2000 として読めません (先頭の印または画像の大きさの欄が壊れています)。');
     const pixels = info.width * info.height;
     if (pixels > JPX_PIXELS) {
