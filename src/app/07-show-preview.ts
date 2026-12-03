@@ -27,6 +27,7 @@ import { LayerPanel, PageBar } from './16-layers-pages';
 import type { FileRec } from './02-file-rec';
 import { RefStrip, renderRefButtons } from './07-ref-strip';
 import { ImageHold } from './06-image-hold';
+import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
 // =================================================================================================
 // 【変更 0.410】ファイルを開いて主表示に出す入口 (showPreview)。0.409 までは 07-ref-strip にあり、関連の帯と表示の振り分け
 //   (06-preview) が互いを読み合っていた。帯は RefStrip.open (23-start が showPreview を渡す) から開く。中身は変えていない。
@@ -74,6 +75,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   PointView.dispose();    // 【追加 0.503】
   VideoView.dispose();    // 【追加 0.525】URL を解放する前に手放す
   AudioView.dispose();    // 【追加 0.740】
+  GeoOverlay.dispose();   // 【追加 0.955】写真地図・シェープファイルの地図を閉じる (前のファイルの表示は下で全部隠す)
   if (AppState.previewUrl) {
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;
@@ -170,6 +172,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (isPreviewStale(token)) return;
   AppState.isThumbPaused = false;
   processThumbQueue();
+  // 【追加 0.955】写真地図 (ワールドファイル・GeoTIFF)・.shp なら、操作盤に「地図」を出す (GeoTIFF のタグは読んでから)
+  if (fileData.file) GeoOverlay.offer(fileData, () => isPreviewStale(token));
   const attrEl = pageEl('overlay-attr');   // 【変更 0.463】中身は描く前に入れた (下の「属性を先に」)
   // 【追加 v0.89】XML由来の属性に続けて、ファイル自身の属性(形式・バージョン・
   // 文字コード等)と EXIF を非同期で追記する。表示中のファイルが切り替わって

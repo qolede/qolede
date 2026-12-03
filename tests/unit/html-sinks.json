@@ -481,5 +481,17 @@
   "match": "attribution: ATTR",
   "method": "fixed",
   "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
+ },
+ {
+  "file": "app/52-geo-overlay.ts",
+  "match": "L.control.attribution({",
+  "method": "fixed",
+  "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.955)"
+ },
+ {
+  "file": "app/52-geo-overlay.ts",
+  "match": "attribution: ATTR",
+  "method": "fixed",
+  "why": "地図の出典 ATTR (26-geo-map)。固定の文字列だけ (0.955)"
  }
 ]

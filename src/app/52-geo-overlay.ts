@@ -1,0 +1,731 @@
+// =================================================================================================
+// 【追加 0.955】写真地図 (ワールドファイル付きの画像・GeoTIFF) とシェープファイルを、国土地理院の地図に重ねる (GeoOverlay)。
+//   ・入口は右下の操作盤の「地図」。今のファイルが写真地図・.shp・ワールドファイルのときに出す。
+//   ・同じフォルダの写真地図と .shp を一覧にし、チェックで重ねる・外す。写真は透明度を変えられる。
+//   ・位置: ワールドファイル (.tfw・.jgw・.pgw・.wld など 6 行) か、GeoTIFF の座標のタグ (ModelPixelScale・ModelTiepoint・
+//     ModelTransformation と GeoKey)。座標系は同じ名前の .prj (WKT)・GeoTIFF の EPSG 番号から決め、平面直角 (JGD2000・JGD2011)
+//     は 28-jpr.ts で緯度経度に直す。決まらなければ系を選んでもらう (決まった系があれば、それを候補にする)。
+//     旧日本測地系 (数百 m ずれる)・UTM などは重ねない (理由を出す)。
+//   ・写真は長い辺 GEO_OVERLAY_IMAGE_PX まで縮めて、3 隅の位置から CSS の変形 (アフィン) で置く。平面直角から緯度経度への変換は
+//     写真 1 枚の範囲 (数 km) ではほぼ平行四辺形なので、3 隅で決める誤差は小さい。
+//   ・.shp の図形は本体で読み (cad-engine の ShpReader)、緯度経度に直して描く。地物を押すと .dbf のその行を吹き出しに出す。
+//   ・背景の地図の画像だけをインターネットから読む (26-geo-map と同じ)。写真・図形・属性はどこへも送らない。
+//     繋がっていなくても写真と図形は重ねて描く (背景が出ないだけ)。
+// =================================================================================================
+import * as L from 'leaflet';
+import { GEO_OVERLAY_AUTO_PHOTOS, GEO_OVERLAY_IMAGE_PX, GEO_OVERLAY_SHP_BYTES, GEO_OVERLAY_TIFF_SCAN, SHP_SIDE_HEAD_BYTES } from '../common/limits';
+import { failReason } from '../common/errors';
+import { devLog } from '../common/ignore';
+import { AppState, revokePreviewUrl } from './02-app-state';
+import type { FileRec } from './02-file-rec';
+import { decodeTiffPage } from './10-tiff';
+import { sniffTextEncoding } from './11-file-types-records';
+import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
+import { Jpr } from './28-jpr';
+import { Dbf, Prj, ShpView } from './50-shapefile';
+import { CadPoint, CadPolyline, ParseWarn, ShpReader, shpBaseType } from '../cad-engine/index';
+
+// -------------------------------------------------------------------------------------------------
+// 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)
+//   x = a*u + b*v + c、y = d*u + e*v + f
+export interface Affine { a: number; b: number; c: number; d: number; e: number; f: number }
+export const affineAt = (t: Affine, u: number, v: number): [number, number] => [t.a * u + t.b * v + t.c, t.d * u + t.e * v + t.f];
+
+/** ワールドファイル (6 行: A・D・B・E・C・F。C・F は左上の画素の中心)。読めなければ null */
+export const WorldFile = {
+  /** 画像の拡張子から、ワールドファイルの拡張子の候補 (tif → tfw・tifw・tiffw、jpg → jgw・jpgw、どれも wld も) */
+  exts(imgExt: string): string[] {
+    const e = imgExt.toLowerCase();
+    const out = [e[0] + e[e.length - 1] + 'w', e + 'w'];
+    if (e === 'tif') out.push('tiffw');
+    if (e === 'tiff') out.push('tifw');
+    if (e === 'jpg') out.push('jpegw');
+    if (e === 'jpeg') out.push('jpgw', 'jgw');
+    out.push('wld');
+    return Array.from(new Set(out));
+  },
+  parse(text: string): Affine | null {
+    const v = String(text || '').replace(/^﻿/, '').trim().split(/\s+/).slice(0, 6).map(s => Number(s.replace(/[dD]/, 'e')));
+    if (v.length < 6 || !v.every(Number.isFinite)) return null;
+    const [A, D, B, E, C, F] = v;
+    if (A * E - B * D === 0) return null;
+    // 中心で数えた式を、縁で数える式に直す (u = 列 + 0.5)
+    return { a: A, b: B, c: C - (A + B) / 2, d: D, e: E, f: F - (D + E) / 2 };
+  }
+};
+
+// -------------------------------------------------------------------------------------------------
+// GeoTIFF の座標のタグ (先頭のページだけ)。ファイル全体は読まない (ヘッダー・IFD・タグの値だけを切り出して読む)
+export interface GeoTiffInfo { affine: Affine; epsg: number; geographic: boolean; pixelIsPoint: boolean; citation: string }
+export const GeoTiff = {
+  async read(blob: Blob): Promise<GeoTiffInfo | null> {
+    const t = await GeoTiff.tags(blob);
+    return t ? GeoTiff.fromTags(t) : null;
+  },
+  /** 先頭のページの画素の幅・高さ (タグ 256・257)。読めなければ null */
+  async size(blob: Blob): Promise<[number, number] | null> {
+    const t = await GeoTiff.tags(blob);
+    const w = t && Array.isArray(t[256]) ? (t[256] as number[])[0] : 0, h = t && Array.isArray(t[257]) ? (t[257] as number[])[0] : 0;
+    return w > 0 && h > 0 ? [w, h] : null;
+  },
+  /** 先頭の IFD から、幅・高さと座標のタグだけを読む */
+  async tags(blob: Blob): Promise<Record<number, number[] | string> | null> {
+    const get = async (off: number, len: number) => new DataView(await blob.slice(off, off + len).arrayBuffer());
+    const h = await get(0, 16);
+    if (h.byteLength < 8) return null;
+    const le = h.getUint8(0) === 0x49 && h.getUint8(1) === 0x49;
+    if (!le && !(h.getUint8(0) === 0x4D && h.getUint8(1) === 0x4D)) return null;
+    const magic = h.getUint16(2, le);
+    const big = magic === 43;
+    if (magic !== 42 && !big) return null;
+    const ifdOff = big ? Number(h.getBigUint64(8, le)) : h.getUint32(4, le);
+    if (!(ifdOff > 0 && ifdOff < blob.size)) return null;
+    const cntDv = await get(ifdOff, 8);
+    const n = big ? Number(cntDv.getBigUint64(0, le)) : cntDv.getUint16(0, le);
+    if (!(n > 0 && n < 4096)) return null;
+    const entSize = big ? 20 : 12, head = big ? 8 : 2;
+    const ents = await get(ifdOff + head, n * entSize);
+    const SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8 };
+    const want = new Set([256, 257, 33550, 33922, 34264, 34735, 34736, 34737]);
+    const tags: Record<number, number[] | string> = {};
+    for (let i = 0; i < n && (i + 1) * entSize <= ents.byteLength; i++) {
+      const p = i * entSize;
+      const tag = ents.getUint16(p, le);
+      if (!want.has(tag)) continue;
+      const type = ents.getUint16(p + 2, le);
+      const count = big ? Number(ents.getBigUint64(p + 4, le)) : ents.getUint32(p + 4, le);
+      const sz = SIZE[type];
+      if (!sz || count <= 0 || count > 1 << 16) continue;
+      const bytes = sz * count;
+      const inline = bytes <= (big ? 8 : 4);
+      const at = inline ? 0 : big ? Number(ents.getBigUint64(p + 12, le)) : ents.getUint32(p + 8, le);
+      const dv = inline ? new DataView(ents.buffer, ents.byteOffset + p + (big ? 12 : 8), bytes) : await get(at, bytes);
+      if (dv.byteLength < bytes) continue;
+      if (type === 2) { let s = ''; for (let k = 0; k < count; k++) { const c = dv.getUint8(k); if (c) s += String.fromCharCode(c); } tags[tag] = s; continue; }
+      const out: number[] = [];
+      for (let k = 0; k < count; k++) {
+        const o = k * sz;
+        out.push(type === 3 ? dv.getUint16(o, le) : type === 4 ? dv.getUint32(o, le) : type === 8 ? dv.getInt16(o, le) : type === 9 ? dv.getInt32(o, le) :
+          type === 11 ? dv.getFloat32(o, le) : type === 12 ? dv.getFloat64(o, le) : type === 16 ? Number(dv.getBigUint64(o, le)) : type === 5 ? dv.getUint32(o, le) / (dv.getUint32(o + 4, le) || 1) : dv.getUint8(o));
+      }
+      tags[tag] = out;
+    }
+    return tags;
+  },
+  /** タグ (番号 → 値) から位置と座標系を決める。座標のタグが無ければ null */
+  fromTags(tags: Record<number, number[] | string>): GeoTiffInfo | null {
+    const num = (t: number) => (Array.isArray(tags[t]) ? tags[t] as number[] : null);
+    // GeoKey の表: 見出し 4 つ (版・改訂・小改訂・キーの数) と、キーごとに 4 つ (番号・場所・数・値)
+    const keys = new Map<number, number | string>();
+    const dir = num(34735), dbl = num(34736), asc = typeof tags[34737] === 'string' ? tags[34737] as string : '';
+    if (dir && dir.length >= 4) {
+      for (let i = 0; i < dir[3] && 4 + i * 4 + 3 < dir.length; i++) {
+        const [id, loc, cnt, val] = dir.slice(4 + i * 4, 8 + i * 4);
+        if (loc === 0) keys.set(id, val);
+        else if (loc === 34736 && dbl) keys.set(id, dbl[val]);
+        else if (loc === 34737) keys.set(id, asc.slice(val, val + cnt).replace(/\|$/, ''));
+      }
+    }
+    const pixelIsPoint = keys.get(1025) === 2;
+    const sh = pixelIsPoint ? 0.5 : 0;   // 点で数える画像は、ラスターの座標 (0, 0) が左上の画素の中心
+    let affine: Affine | null = null;
+    const mt = num(34264), scale = num(33550), tie = num(33922);
+    if (mt && mt.length >= 8) {
+      affine = { a: mt[0], b: mt[1], c: mt[3] - (mt[0] + mt[1]) * sh, d: mt[4], e: mt[5], f: mt[7] - (mt[4] + mt[5]) * sh };
+    } else if (scale && scale.length >= 2 && tie && tie.length >= 6) {
+      const [i, j, , X, Y] = tie;
+      affine = { a: scale[0], b: 0, c: X - (i + sh) * scale[0], d: 0, e: -scale[1], f: Y + (j + sh) * scale[1] };
+    }
+    if (!affine || ![affine.a, affine.b, affine.c, affine.d, affine.e, affine.f].every(Number.isFinite) || affine.a * affine.e - affine.b * affine.d === 0) return null;
+    const model = keys.get(1024);
+    const pcs = Number(keys.get(3072)) || 0, gcs = Number(keys.get(2048)) || 0;
+    const geographic = model === 2 || (!pcs && !!gcs);
+    const citation = [keys.get(1026), keys.get(3073), keys.get(2049)].filter(x => typeof x === 'string' && x).join(' ・ ');
+    return { affine, epsg: geographic ? gcs : pcs, geographic, pixelIsPoint, citation };
+  }
+};
+
+// -------------------------------------------------------------------------------------------------
+// 座標系
+export type Crs =
+  | { kind: 'plane'; zone: number | null; label: string }   // 平面直角 (zone が null なら系が分からない)
+  | { kind: 'geo'; label: string }                          // 経緯度 (度)
+  | { kind: 'no'; label: string; why: string };              // 重ねない (旧日本測地系・UTM など)
+export const GeoCrs = {
+  fromEpsg(epsg: number, geographic: boolean, citation = ''): Crs {
+    const label = 'EPSG:' + epsg + (citation ? ' (' + citation + ')' : '');
+    if (epsg === 4301) return { kind: 'no', label, why: '旧日本測地系 (Tokyo Datum) の経緯度は数百 m ずれるので重ねません' };
+    if (geographic || [4326, 4612, 6668, 4019, 6667, 4258].includes(epsg)) {
+      return { kind: 'geo', label: '経緯度 (' + label + ')' };
+    }
+    const inf = Jpr.info({ epsgCode: String(epsg) }), z = inf.zone;
+    if (z && inf.datum === 'tokyo') return { kind: 'no', label: '旧日本測地系 平面直角座標系 第 ' + z + ' 系 (' + label + ')', why: '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません' };
+    if (z) return { kind: 'plane', zone: z, label: '平面直角座標系 第 ' + z + ' 系 (' + label + ')' };
+    if (epsg) return { kind: 'no', label, why: '平面直角座標系・経緯度でない座標系 (' + label + ') は重ねられません' };
+    return { kind: 'plane', zone: null, label: citation || '座標系の番号なし' };
+  },
+  fromPrj(wkt: string): Crs {
+    const d = Prj.describe(wkt);
+    if (d.label.indexOf('(旧)') >= 0) {
+      return { kind: 'no', label: d.label, why: '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません' };
+    }
+    if (d.zone) return { kind: 'plane', zone: d.zone, label: d.label };
+    if (d.geographic) return { kind: 'geo', label: d.label };
+    return { kind: 'no', label: d.label, why: '平面直角座標系・経緯度でない座標系 (' + d.label + ') は重ねられません' };
+  },
+  /** 座標系の手がかりが無いとき、値の大きさで見る (日本の経緯度に入れば経緯度、ほかは系の分からない平面直角) */
+  guess(xs: number[], ys: number[]): Crs {
+    const inJapan = xs.every(x => x >= 122 && x <= 154) && ys.every(y => y >= 20 && y <= 46);
+    return inJapan ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'plane', zone: null, label: '座標系の定義なし' };
+  }
+};
+
+/** 座標 (x 東, y 北) を [緯度, 経度] にする。平面直角は zone が要る */
+export function toLatLng(crs: Crs, zone: number | null, x: number, y: number): [number, number] | null {
+  if (crs.kind === 'geo') return [y, x];
+  if (crs.kind !== 'plane' || !zone) return null;
+  const r = Jpr.toLatLon(zone, y, x);   // 引数は (X 北, Y 東)
+  return Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] >= 20 && r[0] <= 46 && r[1] >= 122 && r[1] <= 154 ? r : null;
+}
+
+// -------------------------------------------------------------------------------------------------
+// 写真を 3 隅で置く層 (Leaflet の ImageOverlay は東西・南北にそろった四角しか置けないので、CSS の変形で傾ける)
+class AffineImage extends L.Layer {
+  img: HTMLImageElement;
+  pts: L.LatLng[];   // 左上・右上・左下 (画像の縁)
+  w: number; h: number;
+  constructor(img: HTMLImageElement, pts: L.LatLng[], opacity: number) {
+    super();
+    this.img = img; this.pts = pts;
+    this.w = img.naturalWidth || 1; this.h = img.naturalHeight || 1;
+    img.className = 'leaflet-image-layer leaflet-zoom-animated go-photo';
+    img.style.position = 'absolute'; img.style.left = '0'; img.style.top = '0';
+    img.style.transformOrigin = '0 0';
+    img.style.opacity = String(opacity);
+    img.draggable = false;
+  }
+  onAdd(map: L.Map) { (map.getPane('goPhoto') || map.getPane('overlayPane'))!.appendChild(this.img); this.reset(); return this; }
+  onRemove() { this.img.remove(); return this; }
+  getEvents() { return { zoom: this.reset, viewreset: this.reset, zoomanim: this.anim } as any; }
+  place(p: L.Point[]) {
+    const [p0, p1, p2] = p;
+    const a = (p1.x - p0.x) / this.w, b = (p1.y - p0.y) / this.w, c = (p2.x - p0.x) / this.h, d = (p2.y - p0.y) / this.h;
+    this.img.style.transform = 'matrix(' + [a, b, c, d, p0.x, p0.y].join(',') + ')';
+  }
+  reset() { const m = (this as any)._map as L.Map; if (m) this.place(this.pts.map(q => m.latLngToLayerPoint(q))); }
+  anim(e: L.ZoomAnimEvent) { const m = (this as any)._map; if (m) this.place(this.pts.map(q => m._latLngToNewLayerPoint(q, e.zoom, e.center))); }
+  setOpacity(o: number) { this.img.style.opacity = String(o); }
+  bounds() { return L.latLngBounds([this.pts[0], this.pts[1], this.pts[2], L.latLng(this.pts[1].lat + this.pts[2].lat - this.pts[0].lat, this.pts[1].lng + this.pts[2].lng - this.pts[0].lng)]); }
+}
+
+// -------------------------------------------------------------------------------------------------
+// 重ねる候補
+export interface GeoItem {
+  rec: FileRec;
+  kind: 'photo' | 'shp';
+  world: FileRec | null;          // 写真のワールドファイル
+  prj: FileRec | null;            // 同じ名前の .prj
+  tiff: GeoTiffInfo | null;       // GeoTIFF のタグ (読んだとき)
+  on: boolean;
+  layer: L.Layer | null;
+  bounds: L.LatLngBounds | null;
+  state: string;                  // 一覧に出す状態 (空 = 描いた)
+  warn: boolean;
+  url: string | null;             // 写真の縮小画像の URL (片付けで解放する)
+  crs: Crs | null;
+}
+const PHOTO_EXT = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'gif', 'bmp'];
+const WORLD_EXT = ['tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'jpegw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'];
+const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
+const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');
+const dirOf = (r: FileRec) => r.id.slice(0, r.id.lastIndexOf('/') + 1);
+const COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#5c940d'];
+
+async function readText(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<string | null> {
+  if (!r || !r.file) return null;
+  const u8 = new Uint8Array(await r.file.slice(0, max).arrayBuffer());
+  return new TextDecoder(sniffTextEncoding(u8)).decode(u8);
+}
+
+export const GeoOverlay = {
+  /** 操作盤の表示を合わせ直す (20-touch-ui が入れる。読み合いを避けるため) */
+  onChange: null as (() => void) | null,
+  offered: false,
+  subject: null as FileRec | null,   // 地図を開く元 (写真・.shp。ワールドファイルを開いているときはその写真)
+  seq: 0,
+  isOpen: false,
+  items: [] as GeoItem[],
+  map: null as L.Map | null,
+  ro: null as ResizeObserver | null,
+  base: 'photo' as keyof typeof TILES,
+  zone: null as number | null,       // 利用者が選んだ系 (null は自動)
+  opacity: 0.85,
+  hidden: [] as [HTMLElement, string][],
+  fitted: false,
+
+  // ---- 見つける ----
+  sibling(r: FileRec, exts: string[]): FileRec | null {
+    for (const x of exts) { const s = ShpView.findSibling(r, x); if (s) return s; }
+    return null;
+  },
+  worldOf(r: FileRec) { return GeoOverlay.sibling(r, WorldFile.exts(extOf(r.name))); },
+  /** ワールドファイルから、同じ名前の画像を探す */
+  imageOfWorld(r: FileRec): FileRec | null {
+    const dir = dirOf(r), base = baseOf(r.name).toLowerCase();
+    for (const e of PHOTO_EXT) {
+      for (const i of AppState.fileNameAll.get(base + '.' + e) || []) {
+        const f = AppState.files[i];
+        if (f && f.file && dirOf(f) === dir && WorldFile.exts(e).includes(extOf(r.name))) return f;
+      }
+    }
+    return null;
+  },
+  /** このファイルから地図を開けるか (GeoTIFF のタグは読んで確かめる) */
+  async subjectOf(r: FileRec): Promise<FileRec | null> {
+    if (!r.file) return null;
+    const e = extOf(r.name);
+    if (e === 'shp') return r;
+    if (WORLD_EXT.includes(e)) return GeoOverlay.imageOfWorld(r);
+    if (!PHOTO_EXT.includes(e)) return null;
+    if (GeoOverlay.worldOf(r)) return r;
+    if (e === 'tif' || e === 'tiff') { try { return (await GeoTiff.read(r.file)) ? r : null; } catch (x) { return null; } }
+    return null;
+  },
+  /** ファイルを開いた後に呼ぶ (07-show-preview)。地図を開けるなら操作盤に「地図」を出す */
+  offer(r: FileRec, stale: () => boolean) {
+    const seq = ++GeoOverlay.seq;
+    void GeoOverlay.subjectOf(r).then(s => {
+      if (seq !== GeoOverlay.seq || stale()) return;
+      GeoOverlay.subject = s;
+      GeoOverlay.offered = !!s;
+      GeoOverlay.syncButton();
+      if (GeoOverlay.onChange) GeoOverlay.onChange();
+    });
+  },
+  syncButton() {
+    const b = document.getElementById('tb-geo-map');
+    if (!b) return;
+    b.classList.toggle('active', GeoOverlay.isOpen);
+    b.setAttribute('aria-pressed', String(GeoOverlay.isOpen));
+    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイルを国土地理院の地図に重ねる (G)';
+  },
+  /** 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
+  async collect(subject: FileRec): Promise<GeoItem[]> {
+    const dir = dirOf(subject);
+    const out: GeoItem[] = [];
+    const mk = (rec: FileRec, kind: GeoItem['kind'], world: FileRec | null): GeoItem =>
+      ({ rec, kind, world, prj: ShpView.findSibling(rec, 'prj'), tiff: null, on: false, layer: null, bounds: null, state: '', warn: false, url: null, crs: null });
+    let scanned = 0;
+    for (const r of AppState.files) {
+      if (!r || !r.file || r.type === 'folder' || dirOf(r) !== dir) continue;
+      const e = extOf(r.name);
+      if (e === 'shp') { out.push(mk(r, 'shp', null)); continue; }
+      if (!PHOTO_EXT.includes(e)) continue;
+      const w = GeoOverlay.worldOf(r);
+      if (w) { out.push(mk(r, 'photo', w)); continue; }
+      if ((e === 'tif' || e === 'tiff') && (r === subject || scanned++ < GEO_OVERLAY_TIFF_SCAN)) {
+        try { const t = await GeoTiff.read(r.file); if (t) { const it = mk(r, 'photo', null); it.tiff = t; out.push(it); } } catch (x) { /* 読めない TIFF は候補にしない */ }
+      }
+    }
+    // 開いたものを先頭に。写真が多すぎなければ全部重ね、多ければ開いたものと .shp だけ
+    out.sort((a, b) => (a.rec === subject ? -1 : b.rec === subject ? 1 : 0));
+    const photos = out.filter(i => i.kind === 'photo').length;
+    for (const i of out) i.on = i.rec === subject || i.kind === 'shp' || photos <= GEO_OVERLAY_AUTO_PHOTOS;
+    return out;
+  },
+
+  // ---- 開く・閉じる ----
+  toggle() { if (GeoOverlay.isOpen) GeoOverlay.close(); else void GeoOverlay.open(); },
+  async open() {
+    const subject = GeoOverlay.subject;
+    const host = document.getElementById('view-geo');
+    if (!subject || !host || GeoOverlay.isOpen) return;
+    GeoOverlay.isOpen = true;
+    GeoOverlay.fitted = false;
+    const seq = GeoOverlay.seq;
+    // 今の表示を隠して覚える (閉じたら戻す。図面・写真は作り直さない)
+    GeoOverlay.hidden = [];
+    document.querySelectorAll<HTMLElement>('.viewer-element').forEach(el => {
+      if (el !== host && el.style.display && el.style.display !== 'none') { GeoOverlay.hidden.push([el, el.style.display]); el.style.display = 'none'; }
+    });
+    host.textContent = '';
+    host.style.display = 'flex';
+    GeoOverlay.syncButton();
+    if (GeoOverlay.onChange) GeoOverlay.onChange();
+    const wait = document.createElement('div');
+    wait.className = 'gm-msg';
+    wait.textContent = '同じフォルダの写真地図とシェープファイルを探しています…';
+    host.appendChild(wait);
+    const items = await GeoOverlay.collect(subject);
+    if (seq !== GeoOverlay.seq || !GeoOverlay.isOpen) return;
+    GeoOverlay.items = items;
+    host.textContent = '';
+    GeoOverlay.build(host);
+    await GeoOverlay.refresh();
+  },
+  close() {
+    if (!GeoOverlay.isOpen) return;
+    GeoOverlay.tearDown();
+    const host = document.getElementById('view-geo');
+    if (host) { host.style.display = 'none'; host.textContent = ''; }
+    for (const [el, d] of GeoOverlay.hidden) el.style.display = d;
+    GeoOverlay.hidden = [];
+    const r: any = window.currentCadRenderer;
+    if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch (e) { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
+    GeoOverlay.syncButton();
+    if (GeoOverlay.onChange) GeoOverlay.onChange();
+  },
+  /** 別のファイルを開くとき (07-show-preview の先頭) */
+  dispose() {
+    GeoOverlay.seq++;
+    GeoOverlay.tearDown();
+    const host = document.getElementById('view-geo');
+    if (host) host.textContent = '';
+    GeoOverlay.hidden = [];
+    GeoOverlay.offered = false;
+    GeoOverlay.subject = null;
+    GeoOverlay.zone = null;
+    GeoOverlay.syncButton();
+  },
+  tearDown() {
+    GeoOverlay.isOpen = false;
+    if (GeoOverlay.ro) { GeoOverlay.ro.disconnect(); GeoOverlay.ro = null; }
+    if (GeoOverlay.map) { try { GeoOverlay.map.remove(); } catch (e) { /* 片付けの失敗は無視 */ } GeoOverlay.map = null; }
+    for (const i of GeoOverlay.items) { if (i.url) revokePreviewUrl(i.url); i.url = null; i.layer = null; }
+    GeoOverlay.items = [];
+  },
+
+  // ---- 画面 ----
+  bar: null as HTMLElement | null,
+  list: null as HTMLElement | null,
+  info: null as HTMLElement | null,
+  zoneSel: null as HTMLSelectElement | null,
+  build(host: HTMLElement) {
+    ensureLeafletCss();
+    const bar = document.createElement('div');
+    bar.className = 'gm-bar';
+    const btn = (label: string, title: string, fn: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const baseBtns = (Object.keys(TILES) as (keyof typeof TILES)[]).map(k => {
+      const b = btn(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => GeoOverlay.setBase(k));
+      b.dataset.base = k;
+      return b;
+    });
+    const sel = document.createElement('select');
+    sel.title = '平面直角座標系 (第 I〜XIX 系)。.prj・GeoTIFF で決まらないものに使う';
+    sel.addEventListener('change', () => { GeoOverlay.zone = sel.value ? Number(sel.value) : null; void GeoOverlay.refresh(true); });
+    GeoOverlay.zoneSel = sel;
+    const op = document.createElement('label');
+    op.title = '写真の透明度';
+    const rg = document.createElement('input');
+    rg.type = 'range'; rg.min = '0.1'; rg.max = '1'; rg.step = '0.05'; rg.value = String(GeoOverlay.opacity);
+    rg.addEventListener('input', () => {
+      GeoOverlay.opacity = Number(rg.value);
+      for (const i of GeoOverlay.items) if (i.layer instanceof AffineImage) i.layer.setOpacity(GeoOverlay.opacity);
+    });
+    op.append('写真の濃さ ', rg);
+    const info = document.createElement('span');
+    info.className = 'gm-info';
+    GeoOverlay.info = info;
+    bar.append(btn('全体', '重ねたもの全体が入るように合わせる', () => GeoOverlay.fit(true)), ...baseBtns, sel, op,
+      btn('閉じる', '地図を閉じて元の表示に戻る (G・Esc)', () => GeoOverlay.close()), info);
+    const body = document.createElement('div');
+    body.className = 'go-body';
+    const list = document.createElement('div');
+    list.className = 'go-list';
+    list.setAttribute('aria-label', '重ねるもの');
+    const el = document.createElement('div');
+    el.className = 'gm-map';
+    body.append(list, el);
+    host.append(bar, body);
+    GeoOverlay.bar = bar; GeoOverlay.list = list;
+    const map = L.map(el, { keyboard: false, zoomControl: true, attributionControl: false, preferCanvas: true, maxZoom: 22 });
+    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+    // 写真は図形 (overlayPane、400) の下、背景の地図 (200) の上
+    map.createPane('goPhoto').style.zIndex = '350';
+    map.setView([36, 138], 5);
+    GeoOverlay.map = map;
+    GeoOverlay.setBase(GeoOverlay.base);
+    GeoOverlay.ro = new ResizeObserver(() => { if (GeoOverlay.map) GeoOverlay.map.invalidateSize(); });
+    GeoOverlay.ro.observe(el);
+  },
+  setBase(k: keyof typeof TILES) {
+    const map = GeoOverlay.map;
+    if (!map) return;
+    GeoOverlay.base = k;
+    map.eachLayer(l => { if (l instanceof L.TileLayer) map.removeLayer(l); });
+    if (navigator.onLine !== false) {
+      const t = L.tileLayer(TILES[k].url, { maxZoom: 22, maxNativeZoom: TILES[k].max, attribution: ATTR, crossOrigin: false });
+      t.addTo(map);
+      t.bringToBack();
+    }
+    if (GeoOverlay.bar) GeoOverlay.bar.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.base === k)));
+  },
+  /** 一覧を作り直し、チェックの入ったものを描く (redo: 系を選び直したので描き直す) */
+  async refresh(redo = false) {
+    const map = GeoOverlay.map;
+    if (!map) return;
+    const seq = GeoOverlay.seq;
+    if (redo) for (const i of GeoOverlay.items) GeoOverlay.drop(i);
+    GeoOverlay.renderList();
+    for (const i of GeoOverlay.items) {
+      if (!i.on || i.layer) continue;
+      i.state = '読み込み中…'; i.warn = false;
+      GeoOverlay.renderList();
+      try { await GeoOverlay.draw(i); } catch (e) { i.state = '読めませんでした (' + failReason(e).replace(/[。\s]+$/, '') + ')'; i.warn = true; }
+      if (seq !== GeoOverlay.seq || GeoOverlay.map !== map) return;
+      GeoOverlay.renderList();
+    }
+    GeoOverlay.renderZone();
+    if (!GeoOverlay.fitted) GeoOverlay.fit(false);
+    GeoOverlay.renderInfo();
+  },
+  drop(i: GeoItem) {
+    if (i.layer && GeoOverlay.map) GeoOverlay.map.removeLayer(i.layer);
+    i.layer = null; i.bounds = null; i.state = ''; i.warn = false;
+    if (i.url) { revokePreviewUrl(i.url); i.url = null; }
+  },
+  renderList() {
+    const list = GeoOverlay.list;
+    if (!list) return;
+    list.textContent = '';
+    const h = document.createElement('div');
+    h.className = 'go-head';
+    h.textContent = '重ねるもの (同じフォルダ)';
+    list.appendChild(h);
+    GeoOverlay.items.forEach((i, n) => {
+      const row = document.createElement('label');
+      row.className = 'go-item' + (i.warn ? ' go-warn' : '');
+      const ck = document.createElement('input');
+      ck.type = 'checkbox'; ck.checked = i.on;
+      ck.addEventListener('change', () => {
+        i.on = ck.checked;
+        if (!i.on) GeoOverlay.drop(i);
+        void GeoOverlay.refresh();
+      });
+      const sw = document.createElement('span');
+      sw.className = 'go-swatch go-' + i.kind;
+      if (i.kind === 'shp') sw.style.background = COLORS[n % COLORS.length];
+      const nm = document.createElement('span');
+      nm.className = 'go-name';
+      nm.textContent = i.rec.name;
+      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
+      row.append(ck, sw, nm);
+      if (i.state) { const st = document.createElement('span'); st.className = 'go-state'; st.textContent = i.state; row.appendChild(st); }
+      if (i.bounds) {
+        const z = document.createElement('button');
+        z.type = 'button'; z.className = 'go-zoom'; z.textContent = '⌖'; z.title = 'これに合わせる';
+        z.addEventListener('click', ev => { ev.preventDefault(); if (GeoOverlay.map && i.bounds) GeoOverlay.map.fitBounds(i.bounds, { padding: [24, 24] }); });
+        row.appendChild(z);
+      }
+      list.appendChild(row);
+    });
+    if (!GeoOverlay.items.length) { const p = document.createElement('div'); p.className = 'go-state'; p.textContent = '重ねられるものが見つかりません'; list.appendChild(p); }
+  },
+  /** 系の選び欄。決まった系 (.prj・GeoTIFF) が 1 つならそれを「自動」の中身として見せる */
+  autoZone(): number | null {
+    const zs = new Set<number>();
+    for (const i of GeoOverlay.items) if (i.crs && i.crs.kind === 'plane' && i.crs.zone) zs.add(i.crs.zone);
+    return zs.size === 1 ? [...zs][0] : null;
+  },
+  renderZone() {
+    const sel = GeoOverlay.zoneSel;
+    if (!sel) return;
+    const auto = GeoOverlay.autoZone();
+    const need = GeoOverlay.items.some(i => i.crs && i.crs.kind === 'plane' && !i.crs.zone);
+    sel.textContent = '';
+    const o0 = document.createElement('option');
+    o0.value = '';
+    o0.textContent = auto ? '第 ' + auto + ' 系 (.prj などから)' : need ? '系を選ぶ' : '系 (自動)';
+    sel.appendChild(o0);
+    for (let z = 1; z <= 19; z++) { const o = document.createElement('option'); o.value = String(z); o.textContent = '第 ' + z + ' 系'; sel.appendChild(o); }
+    sel.value = GeoOverlay.zone ? String(GeoOverlay.zone) : '';
+    sel.classList.toggle('go-need', need && !auto && !GeoOverlay.zone);
+  },
+  renderInfo() {
+    const info = GeoOverlay.info;
+    if (!info) return;
+    const drawn = GeoOverlay.items.filter(i => i.layer);
+    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length;
+    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個を重ねています'];
+    if (navigator.onLine === false) t.push('オフラインのため背景の地図は出ません');
+    info.textContent = t.join('。');
+  },
+  fit(force: boolean) {
+    const map = GeoOverlay.map;
+    if (!map) return;
+    const first = GeoOverlay.items.find(i => i.bounds && i.rec === GeoOverlay.subject);
+    let b: L.LatLngBounds | null = null;
+    if (!force && first && first.bounds) b = first.bounds;
+    else for (const i of GeoOverlay.items) if (i.bounds) b = b ? b.extend(i.bounds) : L.latLngBounds(i.bounds.getSouthWest(), i.bounds.getNorthEast());
+    if (!b || !b.isValid()) return;
+    GeoOverlay.fitted = true;
+    map.fitBounds(b, { padding: [24, 24], maxZoom: 19 });
+  },
+
+  // ---- 座標系を決める ----
+  async crsOf(i: GeoItem, sample: { xs: number[]; ys: number[] }): Promise<Crs> {
+    const wkt = await readText(i.prj);
+    if (wkt !== null && wkt.trim()) return GeoCrs.fromPrj(wkt);
+    if (i.tiff && (i.tiff.epsg || i.tiff.geographic)) return GeoCrs.fromEpsg(i.tiff.epsg, i.tiff.geographic, i.tiff.citation);
+    return GeoCrs.guess(sample.xs, sample.ys);
+  },
+  zoneFor(crs: Crs): number | null {
+    if (crs.kind !== 'plane') return null;
+    return GeoOverlay.zone || crs.zone || GeoOverlay.autoZone();
+  },
+  /** 描けないときの理由を状態にして false を返す */
+  check(i: GeoItem, crs: Crs): boolean {
+    i.crs = crs;
+    if (crs.kind === 'no') { i.state = crs.why; i.warn = true; return false; }
+    if (crs.kind === 'plane' && !GeoOverlay.zoneFor(crs)) { i.state = '座標系が分かりません。上の欄で平面直角座標系の系を選んでください'; i.warn = true; return false; }
+    return true;
+  },
+
+  // ---- 描く ----
+  async draw(i: GeoItem) {
+    if (i.kind === 'photo') await GeoOverlay.drawPhoto(i);
+    else await GeoOverlay.drawShp(i);
+  },
+  async drawPhoto(i: GeoItem) {
+    const map = GeoOverlay.map;
+    const file = i.rec.file;
+    if (!map || !file) return;
+    let t: Affine | null = null;
+    if (i.world) {
+      t = WorldFile.parse((await readText(i.world, 4096)) || '');
+      if (!t) { i.state = 'ワールドファイル (' + i.world.name + ') を読めません (6 行の数でありません)'; i.warn = true; return; }
+    } else if (i.tiff) t = i.tiff.affine;
+    if (!t) return;
+    // 画像を縮めて読む。TIFF は TIFF の部品で (原寸の大きさも返る)、ほかはブラウザーで
+    const e = extOf(i.rec.name);
+    let url: string, fullW: number, fullH: number;
+    if (e === 'tif' || e === 'tiff') {
+      // 原寸の幅・高さはヘッダーから (とても大きな TIFF は、展開の側が間引いた大きさを返すため)
+      const sz = await GeoTiff.size(file);
+      const r = await decodeTiffPage(file, 0, { thumbPx: GEO_OVERLAY_IMAGE_PX });
+      url = r.url; fullW = sz ? sz[0] : r.width; fullH = sz ? sz[1] : r.height;
+    } else {
+      const bmp = await createImageBitmap(file);
+      fullW = bmp.width; fullH = bmp.height;
+      const k = Math.min(1, GEO_OVERLAY_IMAGE_PX / Math.max(fullW, fullH));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(fullW * k)); cv.height = Math.max(1, Math.round(fullH * k));
+      cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height);
+      bmp.close();
+      const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'));
+      if (!blob) throw new Error('縮小画像を作れませんでした');
+      url = URL.createObjectURL(blob);
+    }
+    i.url = url;
+    const img = new Image();
+    img.decoding = 'async';
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('縮小画像を読めませんでした')); img.src = url; });
+    if (!fullW || !fullH) { fullW = img.naturalWidth; fullH = img.naturalHeight; }
+    const c4 = [affineAt(t, 0, 0), affineAt(t, fullW, 0), affineAt(t, 0, fullH), affineAt(t, fullW, fullH)];
+    const crs = await GeoOverlay.crsOf(i, { xs: c4.map(p => p[0]), ys: c4.map(p => p[1]) });
+    if (!GeoOverlay.check(i, crs)) return;
+    const zone = GeoOverlay.zoneFor(crs);
+    const ll = c4.slice(0, 3).map(p => toLatLng(crs, zone, p[0], p[1]));
+    if (ll.some(p => !p)) { i.state = '日本の外になります (系の選び方を確かめてください)'; i.warn = true; return; }
+    if (GeoOverlay.map !== map) return;
+    const layer = new AffineImage(img, ll.map(p => L.latLng(p![0], p![1])), GeoOverlay.opacity);
+    layer.addTo(map);
+    i.layer = layer;
+    i.bounds = layer.bounds();
+    i.state = '';
+  },
+  async drawShp(i: GeoItem) {
+    const map = GeoOverlay.map;
+    const file = i.rec.file;
+    if (!map || !file) return;
+    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
+    ParseWarn.reset();
+    const doc = ShpReader.parse(await file.arrayBuffer(), i.rec.name);
+    const meta = doc._shp;
+    const bb = meta ? meta.bbox : [0, 0, 0, 0];
+    const crs = await GeoOverlay.crsOf(i, { xs: [bb[0], bb[2]], ys: [bb[1], bb[3]] });
+    if (!GeoOverlay.check(i, crs)) return;
+    const zone = GeoOverlay.zoneFor(crs);
+    // 記録ごとに 1 つの地物にまとめる (面は輪をまとめて 1 つの Polygon。Leaflet は evenodd で塗るので穴も抜ける)
+    const base = meta ? shpBaseType(meta.shapeType) : 3;
+    const byRec = new Map<number, { pts: [number, number][]; lines: [number, number][][]; rings: [number, number][][] }>();
+    let outside = 0;
+    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };
+    for (const e of doc.entities()) {
+      const k = Number(e.properties().handle);
+      let g = byRec.get(k);
+      if (!g) byRec.set(k, g = { pts: [], lines: [], rings: [] });
+      if (e instanceof CadPoint) { const p = conv(e.pos.x, e.pos.y); if (p) g.pts.push(p); }
+      else if (e instanceof CadPolyline) {
+        const vs = e.vertices().map(v => conv(v.point.x, v.point.y)).filter((p): p is [number, number] => !!p);
+        if (e.closed() && (base === 5 || base === 31)) { if (vs.length >= 3) g.rings.push(vs.concat([vs[0]])); }
+        else if (vs.length >= 2) g.lines.push(e.closed() ? vs.concat([vs[0]]) : vs);
+      }
+    }
+    const feats: any[] = [];
+    for (const [k, g] of byRec) {
+      const geoms: any[] = [];
+      if (g.rings.length) geoms.push({ type: 'Polygon', coordinates: g.rings });
+      if (g.lines.length) geoms.push({ type: 'MultiLineString', coordinates: g.lines });
+      if (g.pts.length) geoms.push(g.pts.length === 1 ? { type: 'Point', coordinates: g.pts[0] } : { type: 'MultiPoint', coordinates: g.pts });
+      if (!geoms.length) continue;
+      feats.push({ type: 'Feature', properties: { rec: k }, geometry: geoms.length === 1 ? geoms[0] : { type: 'GeometryCollection', geometries: geoms } });
+    }
+    if (!feats.length) { i.state = outside ? '日本の外になります (系の選び方を確かめてください)' : '描ける図形がありません'; i.warn = true; return; }
+    if (GeoOverlay.map !== map) return;
+    const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
+    const layer = L.geoJSON(feats as any, {
+      style: () => ({ color, weight: 2, opacity: 0.95, fillColor: color, fillOpacity: 0.2 }),
+      pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 5, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.95 }),
+      onEachFeature: (f, ly) => {
+        const k = Number((f as any).properties.rec);
+        // 吹き出しは押したときに作り、.dbf の行を読んでから中身を入れて大きさを合わせ直す
+        ly.on('click', (ev: L.LeafletMouseEvent) => {
+          const box = document.createElement('div');
+          box.textContent = '読み込み中…';
+          const pp = L.popup({ maxWidth: 360, maxHeight: 320 }).setLatLng(ev.latlng).setContent(box).openOn(map);
+          void GeoOverlay.fillRow(i, k, box).then(() => { if (pp.isOpen()) pp.update(); });
+        });
+      }
+    }).addTo(map);
+    i.layer = layer;
+    i.bounds = layer.getBounds();
+    const skipped = ParseWarn.snapshot().count;
+    i.state = [outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない記録 ' + skipped.toLocaleString() + ' 件' : ''].filter(Boolean).join('、');
+    i.warn = !!i.state;
+  },
+  /** 地物の .dbf の行を吹き出しに出す */
+  dbfCache: new WeakMap<Blob, Promise<Awaited<ReturnType<typeof ShpView.openDbf>> | null>>(),
+  async fillRow(i: GeoItem, k: number, box: HTMLElement) {
+    const dbfRec = ShpView.findSibling(i.rec, 'dbf');
+    const t = document.createElement('table');
+    t.className = 'gm-pop';
+    const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+    add('地物', i.rec.name + ' の ' + (k + 1).toLocaleString() + ' 番');
+    try {
+      if (!dbfRec || !dbfRec.file) add('属性', '属性のファイル (.dbf) がありません');
+      else {
+        const f = dbfRec.file;
+        let p = GeoOverlay.dbfCache.get(f);
+        if (!p) { p = readText(ShpView.findSibling(i.rec, 'cpg'), 256).then(cpg => ShpView.openDbf(f, cpg)).catch(e => { devLog('GeoOverlay.dbf', e); return null; }); GeoOverlay.dbfCache.set(f, p); }
+        const o = await p;
+        if (!o) add('属性', '.dbf を読めませんでした');
+        else if (k >= o.head.records) add('属性', '.dbf にこの番号の行がありません');
+        else {
+          const at = o.head.headerLen + k * o.head.recordLen;
+          const rec = new Uint8Array(await f.slice(at, at + o.head.recordLen).arrayBuffer());
+          const v = Dbf.values(o.head, rec, o.dec);
+          if (v.deleted) add('⚠', 'この行には削除の印が付いています');
+          o.head.fields.forEach((fl, n) => add(fl.name, v.vals[n]));
+        }
+      }
+    } catch (e) { add('属性', '読めませんでした (' + failReason(e) + ')'); }
+    box.textContent = '';
+    box.appendChild(t);
+  }
+};
