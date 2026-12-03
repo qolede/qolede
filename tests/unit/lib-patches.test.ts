@@ -53,16 +53,23 @@ describe('ビルド時の書き換えと埋め込み', () => {
         'if (r = t && (self.URL || self.webkitURL).createObjectURL(t), !r) throw "";',
         '// config string is too long', 'var s = 8192, c = 32, l = 8192;', 'var a = ["file:", "blob:"];',
       ].join('\n'));
+      // 【追加 0.949】0.91.0 から多くの部品が詰めて書かれる (空白なし・変数の名前も違う)。同じ宣言で数えられる
+      fs.writeFileSync(path.join(d1, 'x2.js'), [
+        'import"./y.mjs";',
+        'function n(n){let r;try{if(r=t&&(self.URL||self.webkitURL).createObjectURL(t),!r)throw"";}catch{}}',
+        'var i=new Set(["docx"]),a=new Set(["http:","https:","file:","blob:"]),o=["moduleUrl"],s=16,c=8192,l=32,u=8192,d=16;',
+        'throw RangeError("model source config string is too long");',
+      ].join('\n'));
       fs.writeFileSync(path.join(d1, 'a.wasm'), '');
       fs.writeFileSync(path.join(d1, 'y.mjs'), '');
       fs.writeFileSync(path.join(d1, LINK_GUARD.part), LINK_GUARD.find);
       const r = spawnSync(process.execPath, ['tools/ooxml-pack.mjs', d1, out, '--legacy', d2], { encoding: 'utf8' });
       expect(r.status).toBe(1);
       // 宣言の 1 つずつが小さな部品で実際に効いて、数えられている
-      expect(r.stderr).toContain('ooxml-worker-file 1 (台帳は 7)');
-      expect(r.stderr).toContain('ooxml-config-length 1 (台帳は 4)');
-      expect(r.stderr).toContain('ooxml-config-data 1 (台帳は 6)');
-      expect(r.stderr).toContain('ooxml-refs 3 (台帳は 718)');
+      expect(r.stderr).toContain('ooxml-worker-file 2 (台帳は 7)');
+      expect(r.stderr).toContain('ooxml-config-length 2 (台帳は 4)');
+      expect(r.stderr).toContain('ooxml-config-data 2 (台帳は 6)');
+      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 778)');
       expect(fs.existsSync(out)).toBe(false);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
@@ -75,9 +82,9 @@ describe('実行時の書き換え', () => {
     expect(after).not.toContain(LINK_GUARD.find);
     expect(after.split(LINK_GUARD.replace).length - 1).toBe(1);
   });
-  test('置き換えの結果は 0.528 までの書き方と同じ', () => {
+  test('置き換えの結果は 0.528 までの書き方と同じ (0.949 から詰めた書き方)', () => {
     const s = parts[LINK_GUARD.part];
-    expect(applyLinkGuard(s, LINK_GUARD.part)).toBe(s.replace('return i === null || r.includes(i) ? n : null;', 'return i !== null && r.includes(i) ? n : null;'));
+    expect(applyLinkGuard(s, LINK_GUARD.part)).toBe(s.replace('return i===null||r.includes(i)?n1:null}', 'return i!==null&&r.includes(i)?n1:null}'));
   });
   test('対象の無い部品はそのまま。対象の部品に無いとき・2 か所あるときは例外', () => {
     expect(applyLinkGuard('const a = 1;', 'other.js')).toBe('const a = 1;');

@@ -6,14 +6,14 @@
 // tools/ から node でそのまま読むので、TypeScript にせず .mjs にしている。
 // ほかの分野を import しない (Worker のバンドルからも読む)。
 //
-// 【注記】OoxmlLib.DIR (qolede-ooxml-0.90.0.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
+// 【注記】OoxmlLib.DIR (qolede-ooxml-0.91.0.claudecode/) は、埋め込みが無いときだけ読みに行く先の名前。配る HTML は埋め込み
 // (実体は下の OOXML.version) を使うので読まない。【変更 0.762】0.761 までは qolede-ooxml-0.88.0.claudecode/ のままで同梱の版と食い違っていた
-// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
+// (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
-export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.90.0' };
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.91.0' };
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 export const EZJWW = { name: 'ezjww', version: '0.7.13' };
-export const WEBIFC = { name: 'web-ifc', version: '0.0.79' };   // 【追加 0.590】
+export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
 export const JSQUASH_JXL = { name: '@jsquash/jxl', version: '1.3.0' };   // 【追加 0.736】JPEG XL の復号 (libjxl)。接続部は書き換えない
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追加 0.756】STEP・IGES・BREP
@@ -22,9 +22,10 @@ export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追�
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
 export const LINK_GUARD = {
   // 【変更 0.828】0.90.0 で対象の関数が hyperlink-*.js に移り、変数の名前も変わった (中身は同じ: スキームが無ければ通す → 許す一覧にあるときだけ通す)
+  // 【変更 0.949】0.91.0 で部品の本文が詰めて書かれる (空白なし) ようになり、引数の名前も n から n1 に変わった (中身は同じ)
   id: 'ooxml-link-guard', lib: OOXML, part: 'hyperlink-BOJHX05H.js',
-  find: 'return i === null || r.includes(i) ? n : null;',
-  replace: 'return i !== null && r.includes(i) ? n : null;',
+  find: 'return i===null||r.includes(i)?n1:null}',
+  replace: 'return i!==null&&r.includes(i)?n1:null}',
   expected: 1,
   onMismatch: '実行時に例外 (部品を読まない)。埋め込みは試験と tools/ooxml-pack.mjs が先に確かめる',
 };
@@ -86,9 +87,10 @@ export function occtEvalSource(glue) { return glue + '\n;occtimportjs;'; }
 // when: これに合う部品だけ置き換える。group: 同じ印を作るものは合計で数える。
 // expected: 埋め込み全体での数 (after に合う数)。gone: 埋め込みに残っていてはいけない形。合わなければ pack は出力せずに止まり、試験も落ちる。
 // 旧形式 Office 用の検査の緩和は、これまで「9 か所」と言っていたが、数えると文字数の上限 4 + data: の許可 6 = 10 か所。
-const CONFIG_CHECK = /config string is too long|moduleUrl: new Set/;
+// 【変更 0.949】0.91.0 で部品の多くが詰めて書かれる (空白なし) ようになり、変数の名前も変わったので、空白と名前を問わない形にした
+const CONFIG_CHECK = /config string is too long|moduleUrl:\s*new Set/;
 export const BUILD_GROUPS = {
-  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 718, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 778, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
 };
 export const BUILD_PATCHES = [
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
@@ -100,19 +102,19 @@ export const BUILD_PATCHES = [
     replacer: () => (/** @type {string} */ m, /** @type {string} */ pre) => pre + '"@@QD:internal-companion.mjs@@"' },
   // new URL("x", import.meta.url).href で指す wasm と Worker のモジュール (0.89 から)。数式の mathjax-stix2.js・assets/ の下は元のまま
   { id: 'ooxml-ref-url', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
-    find: /new URL\("(?:\.\/)?([^"\/]+)", import\.meta\.url\)\.href/g,
+    find: /new URL\("(?:\.\/)?([^"\/]+)",\s*import\.meta\.url\)\.href/g,
     replacer: (/** @type {Set<string>} */ have) => (/** @type {string} */ m, /** @type {string} */ n) => (
       have.has(n) && /\.wasm$|-worker\.mjs$|^legacy-[a-z]+-source-module\.mjs$/.test(n) ? '"@@QD:' + n + '@@"' : null) },
   // Vite の ?worker&inline が作る「Blob URL で Worker を起こし、だめなら data: URL」の前半を file:// で飛ばす (file:// のページから作った Worker は Blob URL を読めない)
   { id: 'ooxml-worker-file', lib: OOXML, expected: 7, onMismatch: 'pack を止める',
-    find: /if \(([A-Za-z_$][\w$]*) = ([A-Za-z_$][\w$]*) && \(self\.URL \|\| self\.webkitURL\)\.createObjectURL\(\2\), !\1\) throw "";/g,
+    find: /if\s*\(([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*&&\s*\(self\.URL\s*\|\|\s*self\.webkitURL\)\.createObjectURL\(\2\),\s*!\1\)\s*throw\s*"";/g,
     after: /location\.protocol !== "file:" && [A-Za-z_$][\w$]* && \(self\.URL/g,
     replacer: () => (/** @type {string} */ m, /** @type {string} */ r, /** @type {string} */ t) => `if (${r} = location.protocol !== "file:" && ${t} && (self.URL || self.webkitURL).createObjectURL(${t}), !${r}) throw "";` },
   // 【0.485】旧形式の部品は data: URL で渡すので、読み手の設定の検査 (文字列 8192 字まで・moduleUrl の頭は http・https・file・blob) を、検査を持つ部品だけ緩める (wasm は 1 MB を超える)
   { id: 'ooxml-config-length', lib: OOXML, expected: 4, when: CONFIG_CHECK, onMismatch: 'pack を止める',
-    find: /\bs = 8192, c = 32, l = 8192\b/,
-    after: /\bs = 4194304, c = 32, l = 4194304\b/g,
-    replacer: () => () => 's = 4194304, c = 32, l = 4194304' },
+    find: /\b([A-Za-z_$][\w$]*)\s*=\s*8192,(\s*)([A-Za-z_$][\w$]*)\s*=\s*32,(\s*)([A-Za-z_$][\w$]*)\s*=\s*8192\b/,
+    after: /\b[A-Za-z_$][\w$]*\s*=\s*4194304,\s*[A-Za-z_$][\w$]*\s*=\s*32,\s*[A-Za-z_$][\w$]*\s*=\s*4194304\b/g,
+    replacer: () => (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ s1, /** @type {string} */ b, /** @type {string} */ s2, /** @type {string} */ c) => a + ' = 4194304,' + s1 + b + ' = 32,' + s2 + c + ' = 4194304' },
   { id: 'ooxml-config-data', lib: OOXML, expected: 6, when: CONFIG_CHECK, onMismatch: 'pack を止める',
     find: /"file:",(\s*)"blob:"(\s*)\]/g,
     after: /"file:",\s*"blob:",\s*"data:"\s*\]/g,
