@@ -31,6 +31,7 @@ beforeAll(() => {
   const meta = new Map<string, SortMeta>(fileIds.map((id, i) => [id, { name: id.split('/').pop()!, scanOrder: i }]));
   try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 無くてよい */ }
   FileOrder.setData(meta);
+  FileOrder.mode = 'scan';   // 【変更 0.950】開いたときはファイル名順になったので、読み込み順から始める試験はここで戻す
   TreeMode.apply('folder', true);
 });
 const shown = () => TreeView.nodes.filter(n => !n.isFolder).map(n => n.id);
@@ -90,16 +91,15 @@ describe('ファイルの順序を変えたときの状態', () => {
     expect(TreeMode.childIds.get('root::g::G1')).toEqual(['root/F2/y.jpg', 'root/F1/c.jpg', 'root/F1/a.jpg']);
     expect(JSON.stringify([folderTree, groupTree])).toBe(before);
   });
-  test('保存した並べ方が使えない成果品では読み込み順で表示し、理由を出す', () => {
+  // 【変更 0.950】並べ方は保存しない。開いたときは管理番号があれば管理番号順、無ければファイル名順 (0.949 までの保存は消す)
+  test('開いたときの並べ方は成果品で決まり、使えない並べ方の選択肢は無効', () => {
     localStorage.setItem(FileOrder.KEY, 'serial');
     FileOrder.setData(new Map([['root/F1/a.jpg', { name: 'a.jpg', scanOrder: 0 }]]));
-    expect(FileOrder.mode).toBe('scan');
-    expect(document.getElementById('tb-order-note')!.textContent).toContain('読み込み順で表示しています');
+    expect(FileOrder.mode).toBe('name');
     const opt = Array.from((document.getElementById('tb-order') as HTMLSelectElement).options).find(o => o.value === 'serial')!;
     expect(opt.disabled).toBe(true);
-    expect(localStorage.getItem(FileOrder.KEY)).toBe('serial');   // 保存した値は変えない
-    localStorage.setItem(FileOrder.KEY, 'bogus');
+    expect(localStorage.getItem(FileOrder.KEY)).toBe(null);
     FileOrder.setData(new Map());
-    expect(FileOrder.mode).toBe('scan');
+    expect(FileOrder.mode).toBe('name');
   });
 });

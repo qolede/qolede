@@ -33,6 +33,7 @@ beforeAll(() => {
   const meta = new Map<string, SortMeta>(fileIds.map((id, i) => [id, { name: id.split('/').pop()!, scanOrder: i }]));
   try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 無くてよい */ }
   FileOrder.setData(meta);
+  FileOrder.mode = 'scan';   // 【変更 0.950】開いたときはファイル名順になったので、読み込み順から始める試験はここで戻す
   TreeMode.apply('folder', true);
 });
 

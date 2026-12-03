@@ -1,8 +1,8 @@
 // 【追加 0.768】左ツリーの「ファイルの順序」(左ツリーソート_実装仕様書（統合版）_20261115)。並べ方の状態・保存・選択欄・写真の EXIF の時刻。
 // 並べ替えそのもの (画面を触らない部品) は 47-tree-sort.ts。ツリーの組み直しは 09-class-tree の TreeMode.reorder。
-//   ・並べ方は「フォルダで表示」「分類で表示」で共通の 1 つ。端末の localStorage に TreeMode.KEY とは別のキーで保存する
+//   ・並べ方は「フォルダで表示」「分類で表示」で共通の 1 つ。【変更 0.950】端末には保存しない。成果品を開くたびに、管理番号があれば
+//     管理番号順、無ければファイル名順で始める (0.949 までは localStorage の KEY に保存して次の成果品にも当てた。そのキーは開いたときに消す)
 //   ・並べ替えるのは表示の木だけ。AppState.files・fileIdMap・ファイルの id・分類のまとまりの並びは変えない
-//   ・保存した並べ方がこの成果品で使えないときは読み込み順で表示し、選択欄の下に理由を短く出す (保存した値は変えない)
 import { FILE_ORDER_EXIF_HEAD_BYTES } from '../common/limits';
 import { AppState } from './02-app-state';
 import { FILE_ORDER_LABEL, dateKeyOf, dateSourceOf, exifTimeOfDay, isFileOrderMode, missingCount, modeAvailable, sortFolderFileChildren } from './47-tree-sort';
@@ -16,15 +16,15 @@ const HELP_HTML =
   '<li><b>読み込み順</b>: 読み込んだときの順 (分類表示では分類を作ったときの順)。</li>' +
   '<li><b>管理XMLに書かれた順</b>: 写真・打合せ簿・図面・その他資料・施工計画書の管理 XML の記載の順。1 つのフォルダに別の XML の記載が混ざるときは、XML の相対パスの順、その中は記載の順。</li>' +
   '<li><b>管理番号順</b>: シリアル番号 (図面は図面番号) を数として比べます。</li>' +
-  '<li><b>ファイル名順</b>: 実際のファイル名 (表題ではなく) を、数字を数として比べます。</li>' +
+  '<li><b>ファイル名順</b>: ツリーに出ている名前 (表題・図面名など。無ければファイル名) を、数字を数として比べます。同じ名前は実際のファイル名の順です。</li>' +
   '<li><b>日付順</b>: 写真は撮影年月日 (同じ日の中は写真の撮影時刻)、打合せ簿は発行日付 (無ければ受理日付・完了日付)。' +
   '日付の種類は資料により異なり、XML の日付がないときはファイル更新日時を使います。</li>' +
-  '</ul><p>値の無いファイルは最後に表示します。管理 XML が無い・対象の値が 1 件も無い並べ方は選べません (この成果品には対象データがありません)。</p>';
+  '</ul><p>値の無いファイルは最後に表示します。管理 XML が無い・対象の値が 1 件も無い並べ方は選べません (この成果品には対象データがありません)。</p>' +
+  '<p>成果品を開いたときは、管理番号があれば管理番号順、無ければファイル名順で表示します。</p>';
 
 export const FileOrder = {
   KEY: 'edeliv-viewer-file-order',
   mode: 'scan' as FileOrderMode,          // いま表示に使っている並べ方
-  fallbackFrom: '' as '' | FileOrderMode, // 保存した並べ方が使えず読み込み順にしたときの、その並べ方
   meta: new Map<string, SortMeta>(),      // ファイルの id → 並べ替えの材料
   views: new Map<string, TreeDataNode[]>(),   // (表示モード:並べ方) → 表示の木
   treeMode: 'folder',                     // いまの表示モード (TreeMode が知らせる。説明の文に使う)
@@ -36,21 +36,21 @@ export const FileOrder = {
   exifReader: null as null | ((u8: Uint8Array) => string | null),
   EXIF_HEAD: FILE_ORDER_EXIF_HEAD_BYTES,   // 読むのは JPEG の先頭だけ (APP1 は 64 KB まで。上限は台帳から)
 
-  saved(): FileOrderMode {
-    let v: string | null = null;
-    try { v = localStorage.getItem(FileOrder.KEY); } catch (e) { /* 保存を読めない環境では読み込み順 */ }
-    return isFileOrderMode(v) ? v : 'scan';
+  /** 【追加 0.950】成果品を開いたときの並べ方 (作者の決定)。管理ファイルの管理番号 (写真・打合せ簿などのシリアル番号、図面番号) が
+   *  1 件でもあれば管理番号順、無ければ (管理ファイルが無い成果品・普通のフォルダ) ファイル名順 */
+  initialMode(meta: Map<string, SortMeta>): FileOrderMode {
+    return modeAvailable('serial', meta.values()) ? 'serial' : 'name';
   },
-  /** 成果品を読み込んだとき (08-folder-scan)。保存した並べ方を確かめて当てる */
+  /** 成果品を読み込んだとき (08-folder-scan)。
+   *  【変更 0.950】初期値の決まり (initialMode) で並べる。0.949 までは前に選んだ並べ方を端末に保存して次の成果品にも当て、
+   *  保存が無ければ読み込み順だった。選んだ並べ方は、その成果品を開いている間だけ効く */
   setData(meta: Map<string, SortMeta>) {
     FileOrder.meta = meta;
     FileOrder.views.clear();
     FileOrder.exifState = 'none';
     FileOrder.gen++;
-    const want = FileOrder.saved();
-    FileOrder.fallbackFrom = '';
-    if (modeAvailable(want, meta.values())) FileOrder.mode = want;
-    else { FileOrder.mode = 'scan'; FileOrder.fallbackFrom = want; }
+    FileOrder.mode = FileOrder.initialMode(meta);
+    try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 0.949 までの保存を片付ける。できない環境でも表示には関係しない */ }
     if (FileOrder.mode === 'date-desc' || FileOrder.mode === 'date-asc') void FileOrder.ensureExif();
     FileOrder.syncUi();
   },
@@ -70,10 +70,8 @@ export const FileOrder = {
   choose(mode: string) {
     if (!isFileOrderMode(mode)) return;
     if (!modeAvailable(mode, FileOrder.meta.values())) { FileOrder.syncUi(); return; }
-    try { localStorage.setItem(FileOrder.KEY, mode); } catch (e) { /* 保存できない環境でも今の表示には効かせる */ }
     const changed = mode !== FileOrder.mode;
     FileOrder.mode = mode;
-    FileOrder.fallbackFrom = '';
     if (changed && FileOrder.onChange) FileOrder.onChange();
     FileOrder.syncUi();
     FileOrder.announce('ファイルの順序: ' + FILE_ORDER_LABEL[mode]);
@@ -186,7 +184,6 @@ export const FileOrder = {
     }
     sel.value = FileOrder.mode;
     const lines: string[] = [];
-    if (FileOrder.fallbackFrom) lines.push('「' + FILE_ORDER_LABEL[FileOrder.fallbackFrom] + '」はこの成果品には対象データがないため、読み込み順で表示しています');
     const mode = FileOrder.mode;
     if (loaded && mode !== 'scan') {
       const miss = missingCount(mode, metas);
