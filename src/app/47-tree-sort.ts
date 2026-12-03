@@ -192,7 +192,20 @@ export function createXmlOrderCollector() {
 // -------------------------------------------------------------------------------------------------
 // 比べ方
 const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });   // 一度だけ作って使い回す
-export function compareFileName(a: string, b: string) { return collator.compare(a, b); }
+// 【変更 0.950】名前は「拡張子の前」を先に比べ、同じなら拡張子を比べる (エクスプローラーと同じ。「図.pdf」が「図 (1).pdf」より先)。
+// 0.949 までは拡張子の点も 1 文字として比べたので、「図 (1).pdf」〜「図 (9).pdf」の後に「図.pdf」が並んだ
+function splitExt(s: string): [string, string] {
+  const i = s.lastIndexOf('.');
+  return (i > 0 && s.length - i <= 6 && !/\s/.test(s.slice(i))) ? [s.slice(0, i), s.slice(i + 1)] : [s, ''];
+}
+export function compareFileName(a: string, b: string) {
+  const [ab, ae] = splitExt(a), [bb, be] = splitExt(b);
+  return collator.compare(ab, bb) || collator.compare(ae, be) || collator.compare(a, b);
+}
+/** 【追加 0.950】ツリーの行に出している名前 (表題があれば表題)。行末の印 (🗺️ 参考図あり・📷n 参照している写真の枚数) は除く */
+export function shownNameOf(n: TreeDataNode): string {
+  return String(n.text == null ? '' : n.text).replace(/(\s*(🗺️|🗺|📷\s*\d+))+\s*$/u, '').trim();
+}
 function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m && m.xml && !m.dup); }
 function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }
 /** 日付の並べ替えの値 (本物の時刻のミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null。
@@ -247,6 +260,13 @@ function cmpXml(a: XmlOrderKey, b: XmlOrderKey) {
 interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }
 /** 欠損は両方向とも末尾 (ある方を先に) */
 function missLast(ha: boolean, hb: boolean) { return ha === hb ? 0 : ha ? -1 : 1; }
+// 【修正 0.950】ファイル名順は、ツリーの行に見えている名前 (管理 XML の表題・図面名など。無ければ実ファイル名) で並べ、同じなら実ファイル名で並べる。
+// 0.949 までは実ファイル名 (D0001Z.P21 など、行には出ない名前) だけで並べたので、表題の出る図面・写真・打合せ簿では、見えている名前が
+// 管理番号の順などのばらばらな順に並び、「ファイル名順」を選んでも名前の順にならなかった (作者の報告。発注図の対象工種 001 で 005〜017、
+// 修正018、020、025、021… の順)
+function byShownName(a: Entry, b: Entry) {
+  return compareFileName(shownNameOf(a.n), shownNameOf(b.n)) || tail(a, b);
+}
 function tail(a: Entry, b: Entry) {
   return compareFileName(a.m ? a.m.name : '', b.m ? b.m.name : '') || ((a.m ? a.m.scanOrder : a.i) - (b.m ? b.m.scanOrder : b.i)) || (a.n.id < b.n.id ? -1 : a.n.id > b.n.id ? 1 : 0);
 }
@@ -266,7 +286,7 @@ function xmlThenTail(a: Entry, b: Entry) {
 }
 export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
   switch (mode) {
-    case 'name': return tail;
+    case 'name': return byShownName;
     case 'xml': return (a, b) => {
       const xa = xmlOk(a.m), xb = xmlOk(b.m);
       return missLast(xa, xb) || (xa && xb ? cmpXml(a.m!.xml!, b.m!.xml!) : 0) || tail(a, b);   // XML の相対パス → レコード → 子 → 実ファイル名 → 元順 → id
