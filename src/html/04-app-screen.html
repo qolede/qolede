@@ -31,6 +31,7 @@
         <button class="tb-btn" id="attr-toggle-btn" title="属性を表示 / 隠す (A・Alt+Enter)">属性</button>
         <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知 (K)">信憑性確認</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
+        <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイルを国土地理院の地図に重ねる (G)">地図</button>
         <button class="tb-btn" id="fullscreen-btn" title="全画面表示 / 元に戻す (F)">全画面</button>
       </div>
       <div class="tb-group" title="表示の背景色">
@@ -121,6 +122,8 @@
           <audio id="view-audio-player" controls preload="metadata" tabindex="0" aria-label="音声の再生"></audio>
         </div>
         <canvas id="view-cad-drawing" class="viewer-element" role="img" aria-label="図面"></canvas>
+        <!-- 【追加 0.955】写真地図・シェープファイルを地図に重ねる (GeoOverlay)。開いている間は、元の表示を隠して残す -->
+        <div id="view-geo" class="viewer-element" aria-label="地図に重ねた表示"></div>
         <div id="view-unsupported" class="viewer-element">
           <div id="unsupported-main">電子成果品ビューワは、このファイル形式のプレビューに対応していません。</div>
           <div style="font-size: 14px; font-weight: normal; margin-top: 10px;">「属性」でファイル情報を確認できます。ボタンが見当たらない場合は「…」(その他)を開いてください。</div>
@@ -228,6 +231,7 @@
           <span class="help-key">+ − 0</span><span>拡大 / 縮小 / 全体に合わせる</span>
           <span class="help-key">A・Alt + Enter</span><span>属性の表示 / 非表示</span>
           <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)。パネルの「閉じる」またはパネル内の Esc でも閉じる。名前の左の四角はレイヤの色で、今の背景で線を描く色で塗る (白/黒の色番号 7 は、白い背景では黒)。四角にマウスを載せると色の名前と色番号 (番号の無い色は #rrggbb の色コード) が出る</span>
+          <span class="help-key">G</span><span>写真地図 (ワールドファイル .tfw・.jgw などの付いた画像・GeoTIFF)・シェープファイル (.shp) を国土地理院の地図に重ねる (右下の操作盤の「地図」と同じ。開けるファイルのときだけ)。左の一覧で同じフォルダの写真地図・.shp を重ねる / 外す。座標系は .prj・GeoTIFF の番号から決め、決まらなければ上の欄で平面直角座標系の系を選ぶ。図形を押すと .dbf の属性を出す。もう一度 G か Esc で元の表示に戻る。背景の地図はインターネットに繋がっているときだけ</span>
           <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
           <span class="help-key">ツリーの OK・NG</span><span>写真の信憑性確認・改ざん検知の結果。開いた写真と、K の一覧で調べた写真に付きます。青OK・赤 NG・黄「一部」(一部未照合)。対象外の写真には付かない。フォルダの「NG 3」はその下のNGの数</span>
           <span class="help-key">R / Shift + R</span><span>表示を右へ / 左へ 90 度回す (写真・画像・図面・PDF)。画面の表示だけでファイルは変わらない。別のファイルへ移ると元の向きに戻る</span>

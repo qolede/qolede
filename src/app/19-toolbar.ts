@@ -6,6 +6,7 @@ import { TreeView } from './13-tree-view';
 import { LayerPanel } from './16-layers-pages';
 import { Gallery } from './17-image-gallery';
 import { ViewCmd, goRoot, goUp } from './18-nav-status';
+import { GeoOverlay } from './51-geo-overlay';   // 【追加 0.955】
 // =================================================================================================
 // ツールパレットの配線
 // =================================================================================================
@@ -52,6 +53,7 @@ export function initToolbar() {
     pageEl('overlay-attr').classList.toggle('show');
   });
   pageEl('layer-toggle-btn').addEventListener('click', () => LayerPanel.toggle());
+  document.getElementById('tb-geo-map')?.addEventListener('click', () => GeoOverlay.toggle());   // 【追加 0.955】(試験の簡単なページには無い)
   pageEl('fullscreen-btn').addEventListener('click', () => {
     if (!document.fullscreenElement) document.body.requestFullscreen().catch(err => console.error(err));
     else document.exitFullscreen();

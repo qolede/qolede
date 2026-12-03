@@ -19,6 +19,7 @@ import { FileOrder } from './47-file-order';   // 【追加 0.768】
 import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
 import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
+import { GeoOverlay } from './51-geo-overlay';   // 【追加 0.955】
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -614,10 +615,19 @@ const TouchUI_ = {
     layer.className = 'tb-group';
     layer.id = 'dock-layer';
     if (layerBtn) layer.appendChild(layerBtn);
+    // 【追加 0.955】写真地図・シェープファイルの「地図」。開けるファイルのときだけ出す
+    const geoBtn = document.getElementById('tb-geo-map');
+    const geo = document.createElement('div');
+    geo.className = 'tb-group';
+    geo.id = 'dock-geo';
+    geo.hidden = true;
+    if (geoBtn) { geoBtn.hidden = false; geo.appendChild(geoBtn); }
+    GeoOverlay.onChange = () => TouchUI.refresh();
     if (cols) { cols.id = 'dock-cols'; dock.appendChild(cols); }
     if (zoom) { zoom.id = 'dock-zoom'; dock.appendChild(zoom); }
     if (pdf) dock.appendChild(pdf);
     dock.appendChild(layer);
+    dock.appendChild(geo);
     // 設定: 背景色 / ホイールの向き / ツールバーの大きさ / 共通キー優先
     const row = (label: string, node: Node | null, note?: string) => {
       if (!node) return;
@@ -1323,6 +1333,7 @@ const TouchUI_ = {
     show('dock-cols', kind === 'gallery');
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
+    show('dock-geo', GeoOverlay.offered);   // 【追加 0.955】
     // 【追加 0.548】調べる写真が 1 枚も無い成果品では、信憑性確認のボタンを隠す (K キーは今までどおり開く)
     show('tb-auth', !TouchUI.authAvailable || TouchUI.authAvailable());
     TouchUI.updateFilePos();    // 【追加 0.202】
