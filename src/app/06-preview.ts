@@ -25,7 +25,7 @@ import { StatusBar } from './18-status-bar';
 import { PrintUI } from './21-print';
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
-import { CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { ArchiveView, CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ImageHold } from './06-image-hold';
 import { PointView } from './31-point-view';   // 【追加 0.503】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
@@ -333,6 +333,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     await OfficeView.load(fileData, token);
   },
   unsupported: async (fileData, viewImageEl, token) => {
+    // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (51-zip-in-folder)
+    if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;
     // 【追加 0.179】拡張子からは種類が分からなくても、中身が文字なら文字として出す
     if (fileData.file && await TextView.tryGuess(fileData, token)) return;
     if (isPreviewStale(token)) return;

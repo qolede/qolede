@@ -109,6 +109,12 @@ export const FileTypeConfig = {
     exts: ['wav', 'wave', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'weba'],
     icon: '🎵'
   },
+  // 【追加 0.954】書庫 (フォルダの中の ZIP)。目次を出し、選べば中のファイルをツリーに広げる (51-zip-in-folder)。
+  // 表示は PreviewStrategies に専用のものが無いので unsupported に回り、そこで ArchiveView が受ける
+  archive: {
+    exts: ['zip'],
+    icon: '🗜'
+  },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
   // 座標系の定義 (prj) も中身は文字。これら以外の拡張子でも、中身が文字なら
   // 文字として表示する (PreviewStrategies.unsupported)。

@@ -1,0 +1,176 @@
+// =================================================================================================
+// 【追加 0.954】フォルダの中の ZIP を開く (ZipInFolder)。作者の依頼 (電子納品_未対応ファイル形式の洗い出し_0952 の #12)。
+//   成果品の OTHRS・ORG・打合せ簿の添付などに入っている ZIP は、0.953 まで「対応していません」だった (ZIP を開けるのは、起動画面で
+//   選んだ納品 ZIP 1 つだけ。34-zip-open)。
+//
+// 作り:
+//   ・ツリーで ZIP を選ぶと、目次 (中のファイルの名前・大きさ) と「中のファイルをツリーに広げる」ボタンを出す。目次だけなら中身は展開しない。
+//     勝手には広げない (大きな ZIP のメモリと時間を、利用者が選んだときだけ使う)。
+//   ・広げると、ZIP の行がフォルダの行になり、その下に中のフォルダ・ファイルが並ぶ。ファイルはほかのファイルと同じ表示で開ける
+//     (写真・PDF・図面・Office・点群など。ZIP の中の ZIP も同じように広げられる)。
+//     展開は納品 ZIP と同じ部品 (common/zip-delivery。1 件ずつ取り出し、合計の上限・危ないパス・暗号化の扱いも同じ)。包みの段
+//     (PRODUCT/ など) は外さない。
+//   ・中の管理ファイル (INDEX_*.XML など) は読まない (属性・表題・分類は付かない)。中身が電子成果品なら、「電子成果品として開き直す」
+//     で、今のフォルダを閉じて納品 ZIP として開ける (34-zip-open の ZipDelivery.open)。
+//   ・広げたファイルの記録は AppState.files の後ろに足す (前からある添字・履歴・参考図の索引は変えない)。
+// 画面に触らない部分 (記録とツリーの行を作る zipChildren・目次の数の zipSummary) は 51-zip-children。試験 tests/unit/zip-in-folder-0954.test.ts。
+// =================================================================================================
+import { failReason } from '../common/errors';
+import { escapeHtml } from '../common/html';
+import { ZipReader } from '../common/zip';
+import type { ZipEntryList } from '../common/zip';
+import { ZipDelivery as ZipRead } from '../common/zip-delivery';
+import { showToast } from './00-prelude';
+import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
+import type { FileRec } from './02-file-rec';
+import { isPreviewStale } from './05-pdf-view';
+import { ArchiveView, showUnsupported } from './06-unsupported';
+import { TreeMode } from './09-class-tree';
+import { TreeView } from './13-tree-view';
+import { FileInfo } from './15-file-info';
+import type { TreeDataNode } from './13-tree-view';
+import { XmlInTree } from './24-xml-in-tree';
+import { ZipDelivery } from './34-zip-open';
+import { FileOrder } from './47-file-order';
+import { ZIP_LIST_ROWS, zipChildren, zipSummary } from './51-zip-children';
+import type { ZipChildren } from './51-zip-children';
+export * from './51-zip-children';
+
+const fmtBytes = (n: number) => FileInfo.fmt(n);
+
+export const ZipInFolder = {
+  busy: false,
+  /** ツリーで選んだ ZIP の目次を出す。ZIP でなければ false (ほかの表示に回す) */
+  async show(fd: FileRec, token: number): Promise<boolean> {
+    if (!fd.file || !/\.zip$/i.test(fd.name)) return false;
+    showUnsupported('ZIP の目次を読んでいます...');
+    let entries: ZipEntryList;
+    try { entries = await ZipReader.listEntriesOfBlob(fd.file); }
+    catch (e) {
+      if (isPreviewStale(token)) return true;
+      showUnsupported('ZIP を読めませんでした。' + (failReason(e) || ''), true);
+      return true;
+    }
+    if (isPreviewStale(token)) return true;
+    const s = zipSummary(entries);
+    showUnsupported('ZIP「' + fd.name + '」: ファイル ' + s.files.length.toLocaleString() + ' 件 (展開すると ' + fmtBytes(s.bytes) + ')');
+    const host = document.getElementById('view-unsupported');
+    if (!host) return true;
+    const box = document.createElement('div');
+    box.className = 'qd-zip-in';
+    const bar = document.createElement('div');
+    bar.className = 'qd-zip-in-bar';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = '中のファイルをツリーに広げる';
+    open.title = '中のファイルを取り出して、この ZIP の行の下に並べます。ほかのファイルと同じように開けます';
+    open.disabled = !s.files.length;
+    open.addEventListener('click', () => { void ZipInFolder.expand(fd); });
+    bar.appendChild(open);
+    if (s.delivery) {
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = '電子成果品として開き直す';
+      again.title = '中に管理ファイル (INDEX_*.XML) があります。今のフォルダを閉じて、この ZIP を電子成果品として開きます (属性・分類も付きます)';
+      again.addEventListener('click', () => { if (fd.file && !ZipInFolder.busy) void ZipDelivery.open(fd.file); });
+      bar.appendChild(again);
+    }
+    box.appendChild(bar);
+    const notes: string[] = [];
+    if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。');
+    if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString() + ' 件は開けません。');
+    if (entries.omitted) notes.push('目次の件数の上限を超えるため、' + entries.omitted.toLocaleString() + ' 件は数えていません。');
+    if (entries.broken) notes.push('目次が途中で壊れているため、' + entries.broken.toLocaleString() + ' 件は読めませんでした。');
+    for (const t of notes) { const p = document.createElement('p'); p.textContent = t; box.appendChild(p); }
+    const ul = document.createElement('ul');
+    ul.className = 'qd-zip-in-list';
+    for (const e of s.files.slice(0, ZIP_LIST_ROWS)) {
+      const li = document.createElement('li');
+      const n = document.createElement('span');
+      n.textContent = e.name.replace(/\\/g, '/');
+      const z = document.createElement('span');
+      z.className = 'qd-zip-in-size';
+      z.textContent = fmtBytes(e.uSize || 0) + (e.encrypted ? ' (暗号化)' : '');
+      li.append(n, z);
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+    if (s.files.length > ZIP_LIST_ROWS) { const p = document.createElement('p'); p.textContent = 'ほか ' + (s.files.length - ZIP_LIST_ROWS).toLocaleString() + ' 件'; box.appendChild(p); }
+    host.appendChild(box);
+    return true;
+  },
+  /** ZIP の中身を取り出し、ZIP の行の下に広げる */
+  async expand(fd: FileRec) {
+    if (ZipInFolder.busy || !fd.file) return;
+    const zip = fd.file;
+    const gen = AppState.datasetGeneration;
+    const main = document.getElementById('unsupported-main');
+    ZipInFolder.busy = true;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) b.disabled = true;
+    try {
+      const base = zip.customPath || zip.name;
+      let last = 0;
+      const r = await ZipRead.read(zip, (i, n) => {
+        const now = performance.now();
+        if (now - last < 150 || !main || AppState.files[AppState.currentIndex] !== fd) return;
+        last = now;
+        main.textContent = 'ZIP を展開中: ' + i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件';
+      }, { base });
+      if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
+      const hides = (x: string, path: string) => XmlInTree.hides(x, HIDDEN_EXTENSIONS, path);
+      const c = zipChildren(fd.id, fd.name, base, r.files, hides, AppState.files.length);
+      if (!c.fileCount) {
+        showToast('ZIP「' + fd.name + '」の中に開けるファイルがありませんでした' + (r.notes.length ? '。' + r.notes.join('。') : ''), 'warning');
+        if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = 'ZIP「' + fd.name + '」の中に開けるファイルがありませんでした。';
+        return;
+      }
+      ZipInFolder.apply(fd, c);
+      if (r.notes.length) showToast('ZIP: ' + r.notes.join('。'), 'warning');
+      // 開いているのがこの ZIP なら、フォルダの一覧に出し直す (TreeMode.reorder が今の行がフォルダなら出し直す。ほかを開いていれば触らない)
+    } catch (e) {
+      console.error(e);
+      if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = 'ZIP を展開できませんでした。' + (failReason(e) || '');
+    } finally {
+      ZipInFolder.busy = false;
+      for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) b.disabled = false;
+    }
+  },
+  /** 作った記録と行を、今の成果品に足す (ZIP の行はフォルダの行になる) */
+  apply(fd: FileRec, c: ZipChildren) {
+    const zipName = fd.name;
+    fd.type = 'folder';
+    fd.file = null;
+    fd.attrHtml = fd.tooltip = '<div class="attr-row attr-header">ZIP: ' + escapeHtml(zipName) + '</div>' +
+      '<div class="attr-row attr-note">中のファイル ' + c.fileCount.toLocaleString() + ' 件をこの下に広げました (管理ファイルの属性は付きません)。</div>';
+    for (const r of c.recs) {
+      const i = AppState.files.length;
+      AppState.files.push(r);
+      AppState.fileIdMap.set(r.id, i);
+      if (r.type === 'folder') continue;
+      const k = r.name.toLowerCase();
+      if (!AppState.fileNameMap.has(k)) AppState.fileNameMap.set(k, i);
+      let all = AppState.fileNameAll.get(k);
+      if (!all) AppState.fileNameAll.set(k, all = []);
+      all.push(i);
+    }
+    // 元の木 (フォルダ・分類の両方) の ZIP の行に子を付ける。分類の木は表題を付けた写しの行のことがあるので、id で探す
+    const seen = new Set<TreeDataNode>();
+    const walk = (list: TreeDataNode[]) => {
+      for (const n of list) {
+        if (n.id === fd.id && !seen.has(n)) {
+          seen.add(n);
+          n.icon = '📁';
+          n.children = c.nodes;
+          n.text = n.text + '  (' + c.fileCount + ')';
+          n.state = { collapsed: false };
+        } else if (n.children) walk(n.children);
+      }
+    };
+    if (TreeMode.trees) for (const k of Object.keys(TreeMode.trees)) walk(TreeMode.trees[k]);
+    for (const [id, m] of c.metas) FileOrder.meta.set(id, m);
+    FileOrder.views.clear();
+    TreeMode.reorder();
+    TreeView.setCollapsed(fd.id, false);
+  }
+};
+ArchiveView.show = ZipInFolder.show;

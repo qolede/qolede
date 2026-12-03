@@ -121,7 +121,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
-    fileData.type !== 'points' && fileData.type !== 'office' && fileData.file) {   // 【変更 0.178】office も URL は要らない
+    fileData.type !== 'points' && fileData.type !== 'office' && fileData.type !== 'archive' && fileData.file) {   // 【変更 0.954】書庫も URL は要らない   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : Svgz.typed(fileData.file, fileData.name));   // 【変更 0.542】PDF は種類を固定する 【変更 0.901】SVG も (S2)
   }
   // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。

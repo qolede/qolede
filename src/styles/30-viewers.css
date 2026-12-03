@@ -319,6 +319,15 @@
         box-sizing: border-box;
         pointer-events: none;
       }
+      /* 【追加 0.954】フォルダの中の ZIP の目次 (51-zip-in-folder) */
+      .qd-zip-in { margin-top: 14px; width: min(760px, 92%); font-size: 13px; font-weight: normal; color: var(--view-fg); text-align: left; display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 70%; }
+      .qd-zip-in p { margin: 0; color: #888; }
+      .qd-zip-in-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+      .qd-zip-in-bar button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 4px; border: 1px solid #888; background: var(--view-panel, transparent); color: var(--view-fg); cursor: pointer; }
+      .qd-zip-in-bar button:disabled { opacity: .5; cursor: default; }
+      .qd-zip-in-list { list-style: none; margin: 0; padding: 4px 8px; overflow: auto; min-height: 0; border: 1px solid rgba(128,128,128,.35); border-radius: 4px; }
+      .qd-zip-in-list li { display: flex; gap: 12px; justify-content: space-between; padding: 2px 0; overflow-wrap: anywhere; }
+      .qd-zip-in-size { flex: 0 0 auto; color: #888; }
 
       /* ギャラリー(フォルダ)ビュー: 上揃え・ウインドウ幅いっぱいのリキッド */
       #view-folder {
