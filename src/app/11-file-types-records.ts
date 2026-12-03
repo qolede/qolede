@@ -230,6 +230,10 @@ export function findRecordNode(startNode: Node, folderName: string): ParentNode 
     }
     p = p.parentNode;
   }
+  // 【変更 0.953】「…ファイル情報」が管理ファイルのいちばん外の要素のすぐ下にあるとき (REPORT.XML の 報告書ファイル情報) は、それ自身が
+  // 1 件の記録。0.952 まではその親 (文書の全体) を返したので、報告書が 2 件以上あると、どのファイルにも全部の報告書の項目が付き、
+  // ツリーの表題も別の報告書のものになった (0.952 のレビュー D-01)
+  if (fileNode && fileNode.parentNode && fileNode.parentNode === (fileNode.ownerDocument && fileNode.ownerDocument.documentElement)) return fileNode as ParentNode;
   return fileNode ? fileNode.parentNode : startNode.parentNode;
 }
 // =================================================================================================
@@ -403,7 +407,10 @@ export function extractRecordItems(recordNode: ParentNode | null, actualFileName
     const upperNodeName = leaf.nodeName.toUpperCase();
     const pName = leaf.parentNode ? leaf.parentNode.nodeName.toUpperCase() : "";
     let isRef = false;
-    if (val.includes('.') && val.toLowerCase() !== actualFileName.toLowerCase()) {
+    // 【変更 0.953】別のファイルを指す値とするのは、拡張子で終わる値だけ。日本語名・タイトルの項目は、ファイルの名前ではないので除く。
+    // 0.952 までは「.」を含むだけで参考図とみなし、「No.5 付近 位置図」のような題や「位置図.JPG」と書いた日本語名を
+    // 「成果品に含まれていない参考図」と知らせた (0.952 のレビュー D-02)
+    if (/\.[A-Za-z0-9]{1,5}$/.test(val) && val.toLowerCase() !== actualFileName.toLowerCase() && !/日本語名|タイトル|JPN|TITLE/.test(upperNodeName)) {
       if (upperNodeName.includes('REF') || upperNodeName.includes('参考') || pName.includes('REF') || pName.includes('参考')) {
         isRef = true;
       }
@@ -490,15 +497,32 @@ function ownLeaves(recordNode: ParentNode, actualFileName: string) {
 }
 export function extractSmartLabel(recordNode: ParentNode | null, actualFileName: string) {
   if (!recordNode) return null;
-  const leaves = ownLeaves(recordNode, actualFileName);
+  let leaves = ownLeaves(recordNode, actualFileName);
+  // 【追加 0.953】記録の中の、ほかのファイルを名指しする塊 (報告書の中の 報告書オリジナルファイル情報 など) の葉は、このファイルの表題に
+  // 使わない。自分の塊に日本語名があれば、それを先に使う (0.952 のレビュー D-01)
+  const selfLeaf = leaves.find(l => (l.textContent || '').trim() === actualFileName);
+  const ownBlock = selfLeaf ? selfLeaf.parentNode as Element | null : null;
+  const foreign = new Set<Node>();
+  for (const l of leaves) {
+    const v = (l.textContent || '').trim(), par = l.parentNode;
+    if (par && par !== recordNode && par !== ownBlock && v !== actualFileName && namesDeliveredFile(l.nodeName, v) && !(selfLeaf && par.contains(selfLeaf))) foreign.add(par);
+  }
+  if (foreign.size) leaves = leaves.filter(l => { for (const f of foreign) if (f.contains(l)) return false; return true; });
   const typeTags = ["CLASS", "TYPE", "種類", "区分", "工種"];
-  const titleTags = ["TITLE", "名称", "タイトル", "DRAWING", "図面", "SUBJECT", "被写体", "件名", "品名"];
+  const titleTags = ["TITLE", "名称", "タイトル", "DRAWING", "図面", "SUBJECT", "被写体", "件名", "品名", "報告書名"];   // 【変更 0.953】報告書名 (D-01)
   const jpnNameTags = ["JPN", "日本語名"];
-  const contTags = ["CONT", "内容", "DESC", "説明", "概要"];
+  const contTags = ["CONT", "内容", "DESC", "説明", "概要", "副題"];   // 【変更 0.953】報告書副題 (同じ報告書名の「本編」「数量計算編」を見分ける。D-01)
   let foundType = "";
   let foundTitle = "";
   let foundJpnName = "";
   let foundCont = "";
+  if (ownBlock && ownBlock !== recordNode) {
+    for (const leaf of leaves) {
+      if (leaf.parentNode !== ownBlock) continue;
+      const v = (leaf.textContent || '').trim().replace(/ /g, ' ');
+      if (v && v !== actualFileName && leaf.nodeName.includes('日本語名') && !leaf.nodeName.includes('参考')) { foundJpnName = v; break; }
+    }
+  }
   for (let leaf of leaves) {
     let nName = leaf.nodeName.toUpperCase();
     let val = leaf.textContent.trim().replace(/ /g, ' ');
@@ -515,6 +539,8 @@ export function extractSmartLabel(recordNode: ParentNode | null, actualFileName:
       foundType = val;
       continue;
     }
+    // 【変更 0.953】参考図の日本語名 (写真の 付加情報 の 参考図ファイル日本語名) は、写真そのものの名前ではないので使わない (0.952 のレビュー D-04)
+    if (jpnNameTags.some(t => nName.includes(t)) && (nName.includes('参考') || nName.includes('REF'))) continue;
     if (!foundJpnName && jpnNameTags.some(t => nName.includes(t))) {
       foundJpnName = val;
       continue;

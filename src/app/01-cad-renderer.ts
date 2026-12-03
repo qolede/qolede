@@ -46,6 +46,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sheetRect: any;
   declare _lastVsize: { w: any; h: any; } | { w: any; h: any; };
   declare _sheetIndex: any;
+  declare _modelExtra?: boolean;   // 【追加 0.953】選んだ用紙に何も映らずモデル空間を出したとき、シートの帯の最後に「モデル」を足す
   declare _paperMmPerUnit: number;   // 【追加 0.601】今のシートの用紙座標 1 単位の mm
   declare _docBB: any;
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
@@ -341,6 +342,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // シートは、たとえ空でもそのまま出す (選んだものと違うものが
     // 出るほうが分かりにくいので)。
     const autoPick = (typeof sheetIndex !== 'number');
+    if (autoPick) this._modelExtra = false;
     this._sheetIndex = autoPick ? doc.defaultPaperLayoutIndex() : sheetIndex;
     this._byLayerCache = Object.create(null);   // 【修正 0.185】"constructor" などの名前のレイヤーでも壊れないように
     this._viewportClips = [];
@@ -456,6 +458,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // モデル空間をそのまま描く経路へ切り替える。
     // 番号は -1 (用紙を使わない) にするので、この再帰は 1 回で止まる。
     if (autoPick && layout && doc.entities().length > 0 && !this._hasVisibleContent()) {
+      // 【追加 0.953】シートが 2 枚以上あるときは、シートの帯の最後に「モデル」を足し、今そこを見ていることが分かるようにする。
+      // 0.952 までは帯が「シート 1 / N」のままモデル空間を出し、次へ進むと空の 1 枚目が出て、モデル空間へは戻れなかった (0.952 のレビュー V-3)
+      this._modelExtra = (doc.paperLayouts() || []).length >= 2;
       return this.render(doc, -1);
     }
     registerLayers(this._byLayerCache);
@@ -505,7 +510,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const l = this.doc.layer(ln);
         let e = map.get(ln);
         if (!e) {
-          e = { name: ln, count: 0, color: l.color, visible: l.visible !== false, plottable: l.plottable !== false };
+          // 【変更 0.953】「印刷しない」レイヤ (DEFPOINTS など) は画面にも描かないので、レイヤの一覧でも「表示していない」とする。
+          // 0.952 までは一覧では表示中 (チェックあり) と出るのに何も描かず、チェックを切り替えても変わらなかった (0.952 のレビュー V-2)。
+          // 一覧でそのレイヤにチェックを入れたときだけ描く (setLayerVisible)。「全て表示」「反転」では変えない
+          e = { name: ln, count: 0, color: l.color, visible: l.visible !== false && l.plottable !== false, plottable: l.plottable !== false };
           map.set(ln, e);
         }
         e.count += cache[ln].length;
@@ -523,23 +531,28 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // これが 0 なら、解析は成功していても画面には何も出ない。
   drawableCount() {
     let n = 0;
-    for (const info of this.layerInfo()) n += info.count;
+    for (const info of this.layerInfo()) if (info.plottable) n += info.count;   // 【変更 0.953】描かないレイヤ (印刷しないレイヤ) は数えない (V-2)
     return n;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.132】シート(用紙レイアウト)の切り替え。
   // 1 つのファイルに複数のシートが入っていることがあり、0.131 までは
   // その中の 1 枚しか見ることができなかった。
-  sheetCount() {
+  _layoutCount() {
     return (this.doc && this.doc.paperLayouts()) ? this.doc.paperLayouts().length : 0;
   }
+  sheetCount() {
+    return this._layoutCount() + (this._modelExtra ? 1 : 0);   // 【変更 0.953】最後に「モデル」(V-3)
+  }
   sheetIndex() {
+    if (this._modelExtra && this._sheetIndex === -1) return this._layoutCount();
     return (typeof this._sheetIndex === 'number') ? this._sheetIndex : 0;
   }
   // 選択肢に出す文字。「番号 / 総数」は従来の表示と同じ形にしておき、
   // 名前が分かるとき(DXF は LAYOUT に名前が付いている)だけ後ろに添える。
   sheetLabel(i: number) {
     const base = (i + 1) + ' / ' + this.sheetCount();
+    if (this._modelExtra && i === this._layoutCount()) return base + '  モデル';
     let nm = '';
     try {
       const L = this.doc.paperLayouts()[i];
@@ -550,6 +563,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   setSheet(i: number) {
     if (!this.doc) return;
     if (!(i >= 0 && i < this.sheetCount()) || i === this.sheetIndex()) return;
+    if (this._modelExtra && i === this._layoutCount()) { this.render(this.doc, -1); return; }
     // シートごとに用紙の大きさも図形の広がりも違うので、切り替えたら
     // 全体が見える倍率へ合わせ直す (render() の末尾が fitToScreen する)。
     // TIFF のページ送りが拡大率を維持するのとは意図的に違えている。
@@ -559,14 +573,18 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   setLayerVisible(name: string, visible: boolean) {
     if (!this.doc) return;
-    this.doc.ensureLayer(name).visible = !!visible;
+    const l = this.doc.ensureLayer(name);
+    l.visible = !!visible;
+    if (visible) l.plottable = true;   // 【追加 0.953】印刷しないレイヤも、選んで入れたときは描く (V-2)
     this._queueDraw();
   }
   // -------------------------------------------------------------------------------------------------
   setAllLayersVisible(visible: boolean, exceptName?: string) {
     if (!this.doc) return;
     for (const info of this.layerInfo()) {
-      this.doc.ensureLayer(info.name).visible = (info.name === exceptName) ? true : !!visible;
+      if (info.name === exceptName) { this.setLayerVisible(info.name, true); continue; }
+      if (!info.plottable) continue;   // 【追加 0.953】印刷しないレイヤは、まとめての操作では変えない (V-2)
+      this.doc.ensureLayer(info.name).visible = !!visible;
     }
     this._queueDraw();
   }
@@ -816,6 +834,36 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     return b;
   }
+  // 【追加 0.953】描くか省くかを決めるときの外接矩形。文字 (TEXT・MTEXT) の bounds() は回転・そろえ方・行の数を見ない
+  // (基準点から右へ 1 行ぶん) ので、基準点のまわりに、文字の長さと行の数から見積もった大きめの正方形を取る。
+  // 0.952 までは、長い注記の下の方だけが画面に入ったとき、回した文字の先だけが入ったとき、「表示中の範囲」の印刷で文字が
+  // 範囲の縁にかかったときに、見えているはずの文字がまるごと消えた (0.952 のレビュー V-1)
+  static cullBounds(ent: CadEntity & { __bb?: Bounds2D | null; __cb?: Bounds2D | null }) {
+    if (!(ent instanceof CadText || ent instanceof CadMtext)) return CadRenderer.entityBounds(ent);
+    const keep = ent as { __cb?: Bounds2D | null };
+    let b = keep.__cb;
+    if (b === undefined) {
+      b = null;
+      try {
+        const t = String(ent.txt || ''), h = Math.abs(ent.h) || 0, n = t.length;
+        let r: number;
+        const pts: Point2D[] = [ent.pos];
+        if (ent instanceof CadMtext) {
+          const paras = t.split(/\\P|\n/).length, wrapped = ent.refW > 0 && h > 0 ? Math.ceil(n * h / ent.refW) : 0;
+          r = Math.max(ent.refW > 0 ? ent.refW : 0, n * h) + (paras + wrapped) * h * ent.lineSpacing();
+        } else {
+          r = n * h * Math.max(Math.abs(ent.wf) || 1, 1) + 2 * h;
+          if (isFinite(ent.fitW) && ent.fitW > 0) r = Math.max(r, ent.fitW + 2 * h);
+          if (ent.alignPt) pts.push(ent.alignPt);
+        }
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const q of pts) { x0 = Math.min(x0, q.x - r); y0 = Math.min(y0, q.y - r); x1 = Math.max(x1, q.x + r); y1 = Math.max(y1, q.y + r); }
+        if (isFinite(x0) && isFinite(y0) && isFinite(x1) && isFinite(y1)) b = new Bounds2D(x0, y0, x1, y1);
+      } catch (e) { b = null; }
+      keep.__cb = b;
+    }
+    return b;
+  }
   // -------------------------------------------------------------------------------------------------
   // レイヤ別に仕分け済みの図形を、描画順に流し込む。
   //
@@ -851,7 +899,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       for (const ent of layerCache[ln]) {
         if (rasters) { const ri = ent.properties().rasterIdx; if (ri !== undefined && rasters.has(ri)) continue; }   // 【追加 0.576】描けたラスタの枠は描かない
         if (cull) {
-          const b = CadRenderer.entityBounds(ent);
+          const b = CadRenderer.cullBounds(ent);
           if (b && (b.maxX < cull.minX || b.minX > cull.maxX ||
               b.maxY < cull.minY || b.minY > cull.maxY)) {
             // 描かなかった図形は破線位相の連鎖も切る。画面外の図形は

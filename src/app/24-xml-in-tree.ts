@@ -51,6 +51,9 @@ export function isManagementXml(path: string, root?: string): boolean {
   if (root && DATA_XML_ROOTS.test(root)) return false;
   if (/^INDEX_/.test(name)) return true;
   if (/^SURV_[A-Z]{3}\.XML$/.test(name)) return true;
+  // 【追加 0.953】地質・土質調査の、フォルダと名前の違う管理ファイル (BORING/PIC/COREPIC.XML・BORING/TEST/GRNDTST.XML・
+  // BORING/OTHRS/OTHRFLS.XML)。0.952 までは管理ファイルを出さない設定でも木と一覧に残った (0.952 のレビュー D-06)
+  if (/^(COREPIC|GRNDTST|OTHRFLS)\.XML$/.test(name)) return true;
   const dir = (parts.pop() || '').toUpperCase();
   return dir !== '' && name === dir + '.XML';
 }

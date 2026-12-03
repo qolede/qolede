@@ -1,6 +1,6 @@
 import { EMU_PER_PX, OfficeError, all, at, fontStack, h, hex6, imagePlaceholder, kid, kids, num, onOff, path, ptToPx, readRels, rid, safeUrl, svgEl, text } from './00-prelude';
 import { Dml } from './05-dml';
-import { DocxDoc, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx';
+import { DocxDoc, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, shdFill, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './07-docx';
 import { TW, twPx } from './17-units';
 import type { OfficeRel } from './00-prelude';
 import type { DmlCtx } from './05-dml';
@@ -682,7 +682,7 @@ const docxFlow = {
         for (const e of tcPrs) {
           for (const b of kids(kid(e, 'tcBorders'))) tb[side(b.localName)] = readBorder(b);
           const s = kid(e, 'shd');
-          if (s) { const f = at(s, 'fill'); shd = f && f !== 'auto' ? hex6(f) : null; }
+          if (s) shd = shdFill(s);
           const v = kid(e, 'vAlign'); if (v) va = at(v, 'val');
           const d = kid(e, 'textDirection'); if (d) dirV = at(d, 'val');
           for (const m of kids(kid(e, 'tcMar'))) mar[side(m.localName)] = num(at(m, 'w'), 0);

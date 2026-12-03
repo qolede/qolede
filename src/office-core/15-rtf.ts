@@ -2,6 +2,7 @@ import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, ODT_DEPTH, RTF_GROUP_DEPTH, RTF_ROW_C
 import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './19-dib';
+import { alignGrid } from './09-doc';   // 【変更 0.953】.doc でも使うので 09-doc へ移した
 import { Jtd } from './10-jtd';
 import { shapesOf } from './16-rtf-shape';
 import type { OfficeUrls } from './00-prelude';
@@ -735,50 +736,6 @@ function joinContinuous(blocks: DocModel['blocks'], sects: DocSect[], conts: boo
     else out[out.length - 1].cpEnd = s.cpEnd;
   });
   sects.splice(0, sects.length, ...out);
-}
-
-// 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は
-// ほかの行よりセルが少ない。renderDocTable は列の位置を表の頭の行で決めるので、そのままでは列がずれる。
-// 全部の行の境目を集め、境目をまたぐセルは「結合の頭 (first) + 続き (merged)」に分ける (中身は頭のセルに残す)
-function alignGrid(blocks: DocModel['blocks']) {
-  for (let s = 0; s < blocks.length; s++) {
-    if (!blocks[s].row) continue;
-    let e = s;
-    while (e + 1 < blocks.length && blocks[e + 1].row) e++;
-    const rows = blocks.slice(s, e + 1);
-    s = e;
-    const edges: number[] = [];
-    for (const r of rows) {
-      const t = r.tap;
-      if (!t || !t.cells) continue;
-      let x = t.left || 0;
-      for (const c of t.cells) { x += c.w; edges.push(x); }
-    }
-    edges.sort((a, b) => a - b);
-    const grid: number[] = [];
-    for (const x of edges) if (!grid.length || x - grid[grid.length - 1] > 20) grid.push(x);
-    if (grid.length > 200) continue;   // 境目がばらばらな表は、そろえない
-    for (const r of rows) {
-      const t = r.tap;
-      if (!t || !t.cells) continue;
-      const cells: DocTapCell[] = [], paras: DocPara[][] = [];
-      let x = t.left || 0;
-      t.cells.forEach((c, i) => {
-        const x1 = x + c.w;
-        const cut = grid.filter(g => g > x + 20 && g < x1 - 20);
-        if (!cut.length) { cells.push(c); paras.push((r.cells || [])[i] || []); x = x1; return; }
-        let a = x;
-        [...cut, x1].forEach((b, k) => {
-          cells.push(Object.assign({}, c, { w: b - a, first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true }));
-          paras.push(k === 0 ? (r.cells || [])[i] || [] : []);
-          a = b;
-        });
-        x = x1;
-      });
-      t.cells = cells;
-      r.cells = paras;
-    }
-  }
 }
 
 // WMF (頭 18 バイト + 命令) から、EMF を包んだ注釈 (META_ESCAPE の MFCOMMENT、識別子 "WMFC"。MS-WMF 2.3.3.1) を取り出す。

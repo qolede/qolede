@@ -1,4 +1,4 @@
-import { OfficeError, all, at, fontStack, hex6, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude';
+import { OfficeError, all, at, fontStack, hex6, mixHex, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './00-prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
 import { TW, twPx } from './17-units';
 /** 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
@@ -7,6 +7,17 @@ function ilvlOf(v: string | null | undefined): number {
   const n = Math.trunc(num(v, 0));
   return n >= 0 && n <= 8 ? n : n > 8 ? 8 : 0;
 }   // 【変更 0.442】0.441 まではここで決めていた
+/** 【追加 0.953】w:shd (網掛け) の塗りの色。w:val が solid なら w:color (auto は黒) で塗り、pctNN なら w:fill に w:color を NN % 混ぜる。
+ * そのほかは w:fill。0.952 までは w:fill だけを見たので、solid の黒地に白い字の見出しが白地に白い字になった (0.952 のレビュー F-6) */
+export function shdFill(c: Element): string | null {
+  const fl = at(c, 'fill'), val = at(c, 'val') || '', col = at(c, 'color');
+  const fill = fl && fl !== 'auto' ? hex6(fl) : null;
+  const fore = col && col !== 'auto' ? hex6(col) : null;
+  if (val === 'solid') return fore || '#000000';
+  const m = /^pct(\d{1,3})$/.exec(val);
+  if (m && Number(m[1]) > 0 && Number(m[1]) <= 100) return mixHex(fill || '#FFFFFF', fore || '#000000', Number(m[1]) / 100);
+  return fill;
+}
 // 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
 export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }   // none でなければ val・sz・color・space がそろう
 export interface WTab { pos: number; val: string | null; leader: string | null; }
@@ -179,7 +190,7 @@ export function readPPr(el: Element | null, P0: WPPr): WPPr {
       case 'pageBreakBefore': P.pbb = onOff(c); break;
       case 'contextualSpacing': P.ctxSp = onOff(c); break;
       case 'snapToGrid': P.snap = onOff(c); break;
-      case 'shd': { const fl = at(c, 'fill'); P.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
+      case 'shd': P.shd = shdFill(c); break;
       case 'pBdr': {
         const b: Record<string, WBorder> = Object.assign({}, P.bdr || {});
         for (const k of kids(c)) b[k.localName] = readBorder(k);
@@ -246,7 +257,7 @@ export function readRPr(el: Element | null, R0: WRPr): WRPr {
       case 'sz': R.sz = num(at(c, 'val'), R.sz); break;
       case 'highlight': R.hl = HIGHLIGHT[at(c, 'val')!] || null; break;
       case 'u': { const v = at(c, 'val'); R.u = v && v !== 'none' ? v : null; R.uColor = hex6(at(c, 'color')); break; }
-      case 'shd': { const fl = at(c, 'fill'); R.shd = fl && fl !== 'auto' ? hex6(fl) : null; break; }
+      case 'shd': R.shd = shdFill(c); break;
       case 'vertAlign': { const v = at(c, 'val'); R.va = v === 'superscript' || v === 'subscript' ? v : null; break; }
       case 'em': { const v = at(c, 'val'); R.em = v && v !== 'none' ? v : null; break; }
       case 'spacing': R.spacing = num(at(c, 'val'), 0); break;

@@ -19,6 +19,7 @@ export interface DwgEntityHead {
   info: DwgObjInfo; r: DwgBitReader; sr: DwgBitReader | null; type: number; selfH: bigint;
   mode: number; reac: number; xDicMissing: boolean; col: number; rgb: number | null; hasBook: boolean;
   ltF: number; plF: number; matF: number; shF: number; vis: number; lw: number; noLinks: boolean; byLayerLt: boolean;
+  invis?: number;   // 【追加 0.953】
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
@@ -26,6 +27,7 @@ interface DwgPending {
   wide?: WideVertex[];   // 【追加 0.616】幅のある LWPOLYLINE の頂点
   hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number;
   cols?: number; rows?: number; dx?: number; dy?: number;
+  dsw?: number; dew?: number;   // 【追加 0.953】2D ポリラインの既定の幅
   ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
 }
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
@@ -518,9 +520,9 @@ export class BaseDwgParser {
     const matF = v >= 21 ? r.readBB() : 0, shF = v >= 21 ? r.readUnsignedByte() : 0;
     let vis = 0;
     if (v >= 24) vis = (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0);
-    r.readBS();   // 非表示
+    const invis = r.readBS();   // 非表示 (1 のビットが立てば表示しない)
     const lw = v >= 15 ? r.readUnsignedByte() : 29;
-    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt };
+    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis };
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】共通のハンドルを読み、画層の名前と線種の名前を返す。hr は続きを読むリーダー。
@@ -576,6 +578,10 @@ export class BaseDwgParser {
       const dataPos = o.r.position();
       const { hr, layerName, lineTypeName } = this._commonHandles(o);
       const hPos = hr.position();
+      // 【追加 0.953】「表示しない」の印 (DXF の 60 = 1) の付いた図形は描かない (DXF は 0.698 から)。動的ブロックの表示の切り替えでは、
+      // 隠した状態の図形がこの印で残るので、0.952 までは全部の状態が重なって出た (0.952 のレビュー G-3)。
+      // 次の図形への参照 (_next) は _commonHandles が控えているので、鎖はそのままたどれる。ビューポート (34) は別の意味で使うので除く
+      if (((o.invis || 0) & 1) && o.type !== 34) return null;
       o.r.positionSet(dataPos);
       this._pend = null;
       const ent = this.parseEntityBody(o);
@@ -645,7 +651,9 @@ export class BaseDwgParser {
         for (let j = 0; j < m; j++) {
           for (let i = 0; i < n; i++) {
             const dx = i * pend.dx!, dy = j * pend.dy!;
-            out.push(finish(new CadInsert(ins._blockName, new Point2D(ins.pos.x + dx * c - dy * s, ins.pos.y + dx * s + dy * c), ins.sx, ins.sy, ins.rot, ins.properties())));
+            const one = new CadInsert(ins._blockName, new Point2D(ins.pos.x + dx * c - dy * s, ins.pos.y + dx * s + dy * c), ins.sx, ins.sy, ins.rot, ins.properties());
+            if (pend.ex) DwgHelpers.flipOcs(one, pend.ex);
+            out.push(finish(one));
           }
         }
       } else out.push(finish(ins));
@@ -658,6 +666,17 @@ export class BaseDwgParser {
       if (pend.kind === 'pface' || pend.kind === 'mesh') {
         const flags = pend.kind === 'pface' ? 64 : 16;
         return DwgHelpers.buildMeshEntities(recs, flags, pend.m || 0, pend.n || 0, props);
+      }
+      // 【追加 0.953】幅のある古い形の 2D ポリライン (PLINE の矢印・太い枠)。DXF の POLYLINE (0.616) と同じく、頂点の幅が無ければ既定の幅を
+      // 使い、帯の形にする。0.952 までは DWG では幅を読み捨て、細い線になった (0.952 のレビュー G-10)
+      if (pend.kind === 'poly2d') {
+        const fin = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+        const dsw = fin(pend.dsw), dew = fin(pend.dew), shown2 = recs.filter(v => (v.flags & 16) === 0);
+        if (dsw > 0 || dew > 0 || shown2.some(v => fin(v.sw) > 0 || fin(v.ew) > 0)) {
+          const wv: WideVertex[] = shown2.map(v => { const own = fin(v.sw) > 0 || fin(v.ew) > 0; return { x: v.x, y: v.y, bulge: v.b, sw: own ? fin(v.sw) : dsw, ew: own ? fin(v.ew) : dew }; });
+          const wide = expandWidePolyline(wv, !!pend.closed, props);
+          if (wide) { if (pend.ex) for (const e of wide) DwgHelpers.flipOcs(e, pend.ex); return wide; }
+        }
       }
       // 曲線にした 2D・3D ポリラインの制御点 (頂点のフラグ 16) は描かない
       const verts = recs.filter(v => (v.flags & 16) === 0).map(v => new CadPolyline.Vertex(new Point2D(v.x, v.y), v.b));
@@ -705,7 +724,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】ポリラインの頂点を読む。R2004 以降は Owned Object Count の数のハンドル、R13〜R2000 は最初・最後と次の参照
   _readVertices(hr: DwgBitReader, selfH: bigint, owned: number) {
-    const recs: { x: number; y: number; b: number; flags: number; idx: number[] }[] = [];
+    const recs: { x: number; y: number; b: number; flags: number; idx: number[]; sw: number; ew: number }[] = [];
     const list = this._ownedHandles(hr, selfH, owned);
     const one = (h: bigint) => {
       const v = this._readVertex(h);
@@ -732,18 +751,19 @@ export class BaseDwgParser {
       const r = o.r;
       if (o.type === 14) {
         const idx = [r.readBS(), r.readBS(), r.readBS(), r.readBS()].filter(i => i !== 0);
-        return { x: 0, y: 0, b: 0, flags: 128, idx };
+        return { x: 0, y: 0, b: 0, flags: 128, idx, sw: 0, ew: 0 };
       }
       if (o.type < 10 || o.type > 13) return null;
       const flags = r.readUnsignedByte(), p = r.read3BD();
-      let b = 0;
+      let b = 0, vsw = 0, vew = 0;
       if (o.type === 10) {
         const sw = r.readBD();
-        if (sw >= 0) r.readBD();   // 負の開始幅は、終了幅と同じ
+        // 負の開始幅は、終了幅と同じ。【変更 0.953】幅を控える (G-10)
+        if (sw >= 0) { vsw = sw; vew = r.readBD(); } else { vsw = vew = -sw; }
         b = r.readBD();
         // R2010 以降は接線の前に頂点の番号がある。接線は読まないので、ここでは読み進めない
       }
-      return { x: p[0], y: p[1], b, flags: o.type === 13 ? (flags | 64 | 128) : flags, idx: [] as number[] };
+      return { x: p[0], y: p[1], b, flags: o.type === 13 ? (flags | 64 | 128) : flags, idx: [] as number[], sw: vsw, ew: vew };
     } catch (e) {
       return null;
     }
@@ -980,6 +1000,12 @@ export class BaseDwgParser {
       let rotation = 0;
       if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
       ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
+      // 【追加 0.953】行送りの倍率 (R2000 以降。文字の後ろに 行送りの方式 BS・倍率 BD の順。DXF の 44 は 0.706 から)。0.952 までは DWG では
+      // 読まず、行送り 2 倍の複数行の文字が 1 倍で詰まって出た (0.952 のレビュー G-7)。ここが読めなくても文字は出す
+      if (v >= 15) {
+        try { r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; }
+        catch (e) { ParseWarn.skip("BaseDwgParser.mtextSpacing", e); }
+      }
     } else if (type === 1 || type === 2) { // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)
       // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
       // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
@@ -1057,7 +1083,10 @@ export class BaseDwgParser {
       if (type === 8) { p.cols = r.readBS(); p.rows = r.readBS(); p.dx = r.readBD(); p.dy = r.readBD(); }
       this._pend = p;
       ent = new CadInsert("", new Point2D(ip[0], ip[1]), sx, sy, rot * 180 / Math.PI, P0());
-      DwgHelpers.flipOcs(ent, ex);
+      // 【変更 0.953】並べる挿入 (MINSERT) は、並べ終えてから 1 つずつ裏返す (_entityTail)。0.952 までは先に裏返してから並べたので、
+      // 押し出しが下向きの MINSERT の列が逆の向きへ並んだ (0.952 のレビュー G-8)
+      if (type === 8 && (p.cols! > 1 || p.rows! > 1)) p.ex = ex;
+      else DwgHelpers.flipOcs(ent, ex);
     } else if (type === 34) { // CadViewport
       const cx = r.readBD(),
         cy = r.readBD();
@@ -1067,13 +1096,19 @@ export class BaseDwgParser {
       if (pre) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
       const viewTarget = r.read3BD();
       r.read3BD(); // view direction
-      r.readBD(); // twist
+      const twistRad = r.readBD(); // twist (ラジアン)
       const viewHeight = r.readBD();
       r.readBD(); r.readBD(); r.readBD(); r.readBD(); // lens, front, back, snap angle
       const viewCenter = r.read2RD();
       const modelCenterX = viewCenter[0] + viewTarget[0];
       const modelCenterY = viewCenter[1] + viewTarget[1];
       ent = new CadViewport(0, new Point2D(cx, cy), w, h, new Point2D(modelCenterX, modelCenterY), viewHeight);
+      // 【追加 0.953】ビューの傾き (DXF は 0.706 から)。0.952 までは DWG では読み捨て、傾けたビューポート (道路・河川の平面図を用紙に
+      // 沿わせたもの) も傾けずに描いた (0.952 のレビュー G-4)
+      if (Number.isFinite(twistRad) && Math.abs(twistRad) > 1e-9) {
+        const twDeg = twistRad * 180 / Math.PI;
+        if (Math.abs(twDeg % 360) > 1e-9) { (ent as CadViewport).twist = twDeg; (ent as CadViewport).target = new Point2D(viewTarget[0], viewTarget[1]); }
+      }
     } else if (type === 27) { // CadPoint (20.4.28 POINT)
       const px = r.readBD(),
         py = r.readBD();
@@ -1095,10 +1130,11 @@ export class BaseDwgParser {
       const smX = r.readBD(),
         smY = r.readBD();
       r.readBD(); // smAxisZ
-      r.read3BD(); // extrusion
+      const eEx = r.read3BD(); // extrusion
       const axisRatio = r.readBD(),
-        eSa = r.readBD(),
-        eEa = r.readBD();
+        eSa0 = r.readBD(),
+        eEa0 = r.readBD();
+      const [eSa, eEa] = DwgHelpers.ellipseParams(eSa0, eEa0, Math.abs(eEx[0]) < 1e-6 && Math.abs(eEx[1]) < 1e-6 ? eEx[2] : 1);   // 【変更 0.953】G-9
       ent = new CadEllipse(new Point2D(ecx, ecy), new Point2D(smX, smY), axisRatio, eSa, eEa, P0());
     } else if (type === 36) { // CadSpline (20.4.37 SPLINE)
       let scenario = r.readBL();
@@ -1217,11 +1253,11 @@ export class BaseDwgParser {
       } catch (e) { ParseWarn.skip("BaseDwgParser.dimension", e); }
       ent = new CadDimension("", toP(def), new Point2D(textMid[0], textMid[1]), fp1 ? toP(fp1) : null, fp2 ? toP(fp2) : null, dimType, userText, actual, rot, P0());
     } else if (type === 15 || type === 16) {   // 【追加 0.580】POLYLINE_2D・3D
-      let closed = false, ex: number[] | undefined;
+      let closed = false, ex: number[] | undefined, dsw = 0, dew = 0;
       if (type === 15) {
         const f = r.readBS();
         r.readBS();
-        r.readBD(); r.readBD();
+        dsw = r.readBD(); dew = r.readBD();   // 【変更 0.953】既定の幅 (G-10)
         r.readBT();
         r.readBD();
         ex = r.readBE();
@@ -1232,7 +1268,7 @@ export class BaseDwgParser {
       }
       // Owned Object Count は R2004 から (R2000 で読むと大半の 2D ポリラインが落ちる。ezdwg の CHANGELOG の失敗の型)
       const owned = v >= 18 ? r.readBL() : 0;
-      this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex };
+      this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, dsw, dew };
       return P0() as any;
     } else if (type === 29) {                  // 【追加 0.580】POLYLINE_PFACE
       const nv = r.readBS(), nf = r.readBS();

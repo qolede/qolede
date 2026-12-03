@@ -178,6 +178,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           hasMtext = true;
           if (!be.text()) needsTextFill = true;
         }
+        // 【追加 0.953】寸法の値を TEXT で持つ図形の組 (R12 の形の DXF、AutoCAD でない道具の書き出し) も「文字あり」と数える。
+        // 0.952 までは MTEXT だけを見て、同じ値をもう 1 つ足し、寸法の値が 2 つ重なって出た (0.952 のレビュー G-2)
+        else if (be instanceof CadText && String(be.txt || '').trim()) hasMtext = true;
       }
       const textMid = e.textMidpoint();
       if (needsTextFill) {

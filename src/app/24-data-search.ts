@@ -28,6 +28,23 @@ export const DataSearch = {
   targetText(e: Ent, p: Parsed | null): string {
     const all = DataSearch.textOf(e, p);
     if (St.target === 'both') return all;
+    // 【追加 0.953】XML の要素は名前 (k) を持たないので、要素名・属性の名前を「名前」、属性の値・中の文字を「値」とする。
+    // 0.952 までは XML で「名前」を選ぶと何も見つからず、「値」で要素名にも当たった (0.952 のレビュー M-2)
+    const v = e.v;
+    if (v instanceof Node) {
+      if (v.nodeType !== 1) return St.target === 'key' ? '' : all;
+      const el = v as Element, attrs = Array.from(el.attributes);
+      if (St.target === 'key') {
+        let s = el.nodeName;
+        if (p && p.landxml) s += ' ' + LandXml.hint(el);
+        for (const a of attrs) s += ' ' + a.name;
+        return s;
+      }
+      let s = attrs.map(a => a.value).join(' ');
+      const t = Xml.leafText(el);
+      if (t) s += (s ? ' ' : '') + t;
+      return s;
+    }
     const key = e.k !== null && e.k !== undefined ? String(e.k) : '';
     if (St.target === 'key') return key;
     return key && all.startsWith(key + ' ') ? all.slice(key.length + 1) : (key && all === key ? '' : all);

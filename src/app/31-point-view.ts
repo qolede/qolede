@@ -278,7 +278,13 @@ export const PointView = {
       clipAt.hidden = clipTh.hidden = P.clipAxis < 0;
       P.showClipInfo(); P.schedule(); P.syncMap();
     };
-    clipSel.addEventListener('change', () => { clipChange(); if (P.clipAxis === 0) { P.yaw = 0; P.pitch = 0; P.fit(); } else if (P.clipAxis === 1) P.side(); else if (P.clipAxis === 2) P.top(); });
+    // 【変更 0.953】X↔Y を入れているときは、画面の上の軸が入れ替わるので、見る向きも入れ替える。0.952 までは断面を真横 (板の縁) から
+    // 見て、細い縦の線になった (0.952 のレビュー T-3)
+    clipSel.addEventListener('change', () => {
+      clipChange();
+      const a = P.swap && P.clipAxis >= 0 && P.clipAxis < 2 ? 1 - P.clipAxis : P.clipAxis;
+      if (a === 0) { P.yaw = 0; P.pitch = 0; P.fit(); } else if (a === 1) P.side(); else if (a === 2) P.top();
+    });
     clipAt.addEventListener('input', clipChange);
     clipTh.addEventListener('change', () => { clipChange(); P.focus(); });
     tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, sw, meas, clipSel, clipAt, clipTh);

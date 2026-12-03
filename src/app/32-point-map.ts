@@ -120,8 +120,9 @@ export class PointMap {
     const map = this.map, cv = this.cv;
     if (!map || !cv) return;
     const sz = map.getSize(), W = Math.max(1, Math.round(sz.x)), H = Math.max(1, Math.round(sz.y));
-    // 地図の動きに合わせ、キャンバスは常に地図の左上に置く
-    L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
+    // 【変更 0.953】キャンバスは地図の入れ物 (動かない) の左上に CSS で置いてあるので、動かさない。0.952 までは地図の中の層と同じ
+    // つもりで、ずらした分だけ逆へ動かしていた。地図を引きずると点だけが画面に残り、引きずった分だけ違う所に出た (拡大縮小で直る)
+    // (0.952 のレビュー T-1)
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
     const c = cv.getContext('2d');
     if (!c) return;

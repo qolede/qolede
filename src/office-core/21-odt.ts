@@ -390,7 +390,15 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
             const img = await media(c);
             if (img) { items.push({ img }); lastR = null; }
             const tb = okid(c, 'text-box');
-            if (tb) { const t = flatText(tb).trim(); if (t) txbx.push(t); }
+            if (tb) {
+              // 【追加 0.953】テキストボックスの中の絵 (図の説明を付けた絵は、枠 → テキストボックス → 段落 → 絵の枠の形で入る) も出す。
+              // 0.952 までは中の文字だけを拾い、絵が消えた (0.952 のレビュー F-2)
+              for (const inner of odesc(tb, 'frame')) {
+                const im2 = await media(inner);
+                if (im2) { items.push({ img: im2 }); lastR = null; }
+              }
+              const t = flatText(tb).trim(); if (t) txbx.push(t);
+            }
             break;
           }
           case 'a-frame': break;
@@ -426,7 +434,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     sects.push(curSect);
     curSect = sectOf(st, ps.master);
   };
-  const block = async (el: Element, depth: number, list: { style: string | null; level: number } | null): Promise<void> => {
+  const block = async (el: Element, depth: number, list: { style: string | null; level: number; cont?: boolean } | null): Promise<void> => {
     if (depth > ODT_DEPTH || blocks.length > ODT_BLOCKS) return;
     const k = ln(el);
     if (k === 'p' || k === 'h') {
@@ -436,7 +444,10 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       if (list) {
         const ownList = paraStyle(oa(el, 'style-name')).list;
         lv = listLevel(st, list.style || ownList, list.level);
-        if (lv && lv.kind === 'bullet') label = lv.bullet;
+        // 【追加 0.953】項目の 2 つ目からの段落は、記号も番号も付けず、リストの左の字下げだけにする (番号も進めない)。0.952 までは
+        // リストの字下げごと外れ、項目の外 (左端) に出た (0.952 のレビュー F-7)
+        if (list.cont) lv = lv ? Object.assign({}, lv, { indF: lv.indF !== null ? 0 : null }) : null;
+        else if (lv && lv.kind === 'bullet') label = lv.bullet;
         else if (lv && lv.kind === 'number') {
           const key = list.style || ownList || '';
           const c = counters.get(key) || [];
@@ -483,7 +494,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           // 2 つ目からの段落 (と list-header) は記号を付けずに字下げだけ
           if (ln(c) === 'list') await block(c, depth + 1, { style, level });
           else if (first && ik === 'list-item') { await block(c, depth + 1, { style, level }); first = false; }
-          else await block(c, depth + 1, null);
+          else await block(c, depth + 1, ln(c) === 'p' || ln(c) === 'h' ? { style, level, cont: true } : null);
         }
       }
       const xid = oa(el, 'id');   // xml:id

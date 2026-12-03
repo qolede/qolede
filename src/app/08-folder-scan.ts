@@ -385,6 +385,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // まだ記録の無いファイルにだけ付け、すでにある記録を上書きしない。0.653 までは別の XML の <備考>map.jpg</備考> で
   // 正しい写真の題名が置き換わった (0.653 のレビューの「既報に関連する XML 属性の誤割当て」)
   const strongMeta = new Set<string>();
+  const strongNear = new Map<string, number>();   // 【追加 0.953】ファイルの記録を書いた XML の近さ (XML のフォルダがファイルの上にあればその深さ、無ければ -1)
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
   // 決まった実ファイルごとに控える。対応表 (47-tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
@@ -459,7 +460,15 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           const strong = namesDeliveredFile((leaf as Element).nodeName, textVal);   // 【追加 0.693】
           if (strong && orderProfile) orderCol.note(orderProfile, leaf as Element, xmlKey, xmlDirLower, actualFilePath);   // 【追加 0.768】
           if (!strong && metadataMap[actualFilePath]) continue;
-          if (strong) strongMeta.add(actualFilePath);
+          if (strong) {
+            // 【追加 0.953】ファイルの上のフォルダにある XML (図面なら DRAWINGF の DRAWING.XML) の記録を、よそのフォルダの XML
+            // (打合せ簿の 関連資料 の 図面ファイル名 など) の記録で上書きしない。近い XML を優先する。0.952 までは後から読んだ XML が勝ち、
+            // 図面の図面名・縮尺・分類が消えて「(分類情報なし)」に入った (0.952 のレビュー D-03)
+            const near = actualFilePath.startsWith(xmlDirLower) ? xmlDirLower.length : -1, had = strongNear.get(actualFilePath);
+            if (had !== undefined && near < had) continue;
+            strongNear.set(actualFilePath, near);
+            strongMeta.add(actualFilePath);
+          }
           else if (strongMeta.has(actualFilePath)) continue;
           // 【変更 0.280】0.279 の「ファイルに近いフォルダの XML の記録は上書きしない」をやめた (コードレビュー_0279 の C2)。
           // 管理ファイルかどうかを見なかったので、ORG フォルダの中の普通の XML が OTHRS.XML などの記録を必ず
@@ -569,7 +578,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   treeData.push({
     id: "root",
     parent: "#",
-    text: `<span>${rootName}</span>`,
+    // 【変更 0.953】名前そのものを label に持つ。0.952 までは text からタグを除いて名前に戻したので、「<」を含む工事名・業務名
+    // (「L<100m 区間」など) が「<」の所で切れた (0.952 のレビュー D-05)
+    text: `<span>${escapeHtml(rootName)}</span>`,
+    label: rootName,
     icon: "jstree-folder",
     state: {
       opened: true

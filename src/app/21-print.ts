@@ -430,7 +430,9 @@ export const CadPrint = {
     r.renderEntitiesByLayer = function (cache: LayerCache, cs = 1.0) {
       let mpu = 1;
       try { mpu = this._lwPolicy().mmPerUnit || 1; } catch (e) {}
-      this.fitScale = (o.lw === 'scaled' ? U * p.scale : U * mpu) / (cs || 1);
+      // 【変更 0.953】「縮小に合わせて」は、図面の 1 単位の mm を印刷の計画と同じ値 (単位の分からない図面でインチの用紙なら 25.4) で割る。
+      // 0.952 までは線の太さの方だけ 1 のままで、インチの用紙のシートで線が 25.4 倍の太さになった (0.952 のレビュー V-4)
+      this.fitScale = (o.lw === 'scaled' ? U * p.scale * mpu / (p.mmPerUnit || mpu) : U * mpu) / (cs || 1);
       return baseRender.call(this, cache, cs);
     };
     // 表示中の範囲だけを印刷するときは、範囲の外の図形を書き出さない (SVG を小さくする)
