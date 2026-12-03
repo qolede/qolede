@@ -40,6 +40,7 @@ import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
 import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 import { isGoneError } from '../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
+import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -754,6 +755,9 @@ window.addEventListener('keydown', (e) => {
     case 'f':
     case 'F':
       pageEl('fullscreen-btn').click(); break;
+    case 'g':   // 【追加 0.955】写真地図・シェープファイルを地図に重ねる (開ける写真・.shp のときだけ)
+    case 'G':
+      if (GeoOverlay.offered) GeoOverlay.toggle(); break;
     case 't':   // 【追加 0.194】
     case 'T':
       TouchUI.toggleTree(); break;
@@ -775,6 +779,7 @@ window.addEventListener('keydown', (e) => {
       // 【追加 0.903】引き出し式のツリー (幅 900px 以下) が開いていれば閉じる (K4)。0.902 までは Esc で閉じなかった
       else if (TouchUI.drawer && document.body.classList.contains('tree-open')) TouchUI.setDrawerOpen(false);
       else if (LayerPanel.open) LayerPanel.hide();
+      else if (GeoOverlay.isOpen) GeoOverlay.close();   // 【追加 0.955】
       else if (pageEl('overlay-attr').classList.contains('show')) {
         pageEl('attr-toggle-btn').click();
       }
@@ -1140,5 +1145,6 @@ if (overlayAttr) {
   office: OfficeView,   // 【追加 0.178】
   toolbarSize: ToolbarSize,   // 【追加 0.172】
   layers: LayerPanel,
-  view: ViewCmd
+  view: ViewCmd,
+  geo: GeoOverlay   // 【追加 0.955】
 });
