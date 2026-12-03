@@ -5,10 +5,11 @@
 import type { TreeDataNode } from './13-tree-view';
 // -------------------------------------------------------------------------------------------------
 /** ファイルの順序 (内部名)。初期値は scan (読み込み順) */
-export type FileOrderMode = 'scan' | 'xml' | 'serial' | 'name' | 'date-desc' | 'date-asc';
-export const FILE_ORDER_MODES: FileOrderMode[] = ['scan', 'xml', 'serial', 'name', 'date-desc', 'date-asc'];
+// 【変更 0.951】「表題（図面名）順」(title) を足し、ファイル名順 (name) は「実ファイル名順」に戻した (作者の依頼。両方欲しい)
+export type FileOrderMode = 'scan' | 'xml' | 'serial' | 'title' | 'name' | 'date-desc' | 'date-asc';
+export const FILE_ORDER_MODES: FileOrderMode[] = ['scan', 'xml', 'serial', 'title', 'name', 'date-desc', 'date-asc'];
 export const FILE_ORDER_LABEL: Record<FileOrderMode, string> = {
-  scan: '読み込み順', xml: '管理XMLに書かれた順', serial: '管理番号順', name: 'ファイル名順',
+  scan: '読み込み順', xml: '管理XMLに書かれた順', serial: '管理番号順', title: '表題（図面名）順', name: '実ファイル名順',
   'date-desc': '日付順（新しい順）', 'date-asc': '日付順（古い順）'
 };
 export function isFileOrderMode(v: unknown): v is FileOrderMode {
@@ -260,7 +261,7 @@ function cmpXml(a: XmlOrderKey, b: XmlOrderKey) {
 interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }
 /** 欠損は両方向とも末尾 (ある方を先に) */
 function missLast(ha: boolean, hb: boolean) { return ha === hb ? 0 : ha ? -1 : 1; }
-// 【修正 0.950】ファイル名順は、ツリーの行に見えている名前 (管理 XML の表題・図面名など。無ければ実ファイル名) で並べ、同じなら実ファイル名で並べる。
+// 【修正 0.950】【変更 0.951 で表題（図面名）順に】ツリーの行に見えている名前 (管理 XML の表題・図面名など。無ければ実ファイル名) で並べ、同じなら実ファイル名で並べる。
 // 0.949 までは実ファイル名 (D0001Z.P21 など、行には出ない名前) だけで並べたので、表題の出る図面・写真・打合せ簿では、見えている名前が
 // 管理番号の順などのばらばらな順に並び、「ファイル名順」を選んでも名前の順にならなかった (作者の報告。発注図の対象工種 001 で 005〜017、
 // 修正018、020、025、021… の順)
@@ -286,7 +287,8 @@ function xmlThenTail(a: Entry, b: Entry) {
 }
 export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
   switch (mode) {
-    case 'name': return byShownName;
+    case 'title': return byShownName;   // 【追加 0.951】見えている名前 (表題・図面名) → 実ファイル名
+    case 'name': return tail;           // 【変更 0.951】実ファイル名 (0.949 までと同じ。0.950 の拡張子の比べ方は使う)
     case 'xml': return (a, b) => {
       const xa = xmlOk(a.m), xb = xmlOk(b.m);
       return missLast(xa, xb) || (xa && xb ? cmpXml(a.m!.xml!, b.m!.xml!) : 0) || tail(a, b);   // XML の相対パス → レコード → 子 → 実ファイル名 → 元順 → id
@@ -349,7 +351,7 @@ export function missingCount(mode: FileOrderMode, metas: Iterable<SortMeta>): nu
 }
 /** その並べ方に使える値が 1 件でもあるか (無ければ選択肢を無効にする) */
 export function modeAvailable(mode: FileOrderMode, metas: Iterable<SortMeta>): boolean {
-  if (mode === 'scan' || mode === 'name') return true;
+  if (mode === 'scan' || mode === 'name' || mode === 'title') return true;
   for (const m of metas) {
     if (mode === 'xml' && xmlOk(m)) return true;
     if (mode === 'serial' && serialOk(m)) return true;
