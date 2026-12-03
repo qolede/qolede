@@ -413,6 +413,7 @@
           box-shadow: none !important; zoom: var(--pr-zoom, 1);
         }
         #print-root.pr-target { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+        #view-office.pr-target { background: #fff !important; }   /* 【追加 0.952】黒・システム (暗い) の表示の色で、表・Excel の裏が黒く刷られた */
         .pr-page { position: relative; overflow: hidden; box-sizing: border-box; background: #fff; break-after: page; break-inside: avoid; }
         .pr-page:last-child { break-after: auto; }
         .pr-page svg { width: 100%; height: auto; }

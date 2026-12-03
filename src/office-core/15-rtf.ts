@@ -1,4 +1,4 @@
-import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, ODT_DEPTH, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from './00-prelude';
 import { dibToBmp } from './19-dib';
@@ -552,6 +552,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (word === 'footnote') { flush(); noteBuf = ''; st.dest = 'note'; noteStart = stack.length; return true; }
     if (word === 'shp' || word === 'shpgrp') {   // 【変更 0.417】図形を読む
       flush();
+      // 【0.952】図形のグループの入れ子は ODT_DEPTH (64) 段まで。それより深いもの (5,000 段など) は描く所で再帰が溢れたので読まない
+      if (shapeStack.length >= ODT_DEPTH) { st.dest = 'skip'; return true; }
       st.shp = { inst: false };
       shapeStack.push({ ctx: { grp: word === 'shpgrp', ctl: {}, props: {}, children: [], text: '', textSz: 0, img: null }, depth: stack.length });
       return false;

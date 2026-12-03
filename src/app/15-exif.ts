@@ -115,11 +115,20 @@ export const Exif = {
       if (p + total > dv.byteLength) return null;
     }
     if (type === 2) {
-      let s2 = '';
+      let s2 = '', high = false, n = 0;
       for (let i = 0; i < num; i++) {
         const c = dv.getUint8(p + i);
         if (c === 0) break;
+        if (c >= 0x80) high = true;
         s2 += String.fromCharCode(c);
+        n++;
+      }
+      // 【追加 0.952】ASCII の外のバイトがあれば UTF-8 → Shift_JIS の順に読んでみる (日本のソフトが作成者・著作権などに書く。1 バイトずつ読むと化けた)
+      if (high) {
+        const bytes = new Uint8Array(dv.buffer, dv.byteOffset + p, n);
+        for (const enc of ['utf-8', 'shift_jis']) {
+          try { return new TextDecoder(enc, { fatal: true }).decode(bytes).trim(); } catch (e) { /* 次の文字コード */ }
+        }
       }
       return s2.trim();
     }

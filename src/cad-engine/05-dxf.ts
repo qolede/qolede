@@ -132,6 +132,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const tables = sections['TABLES'] || [];
     const layers = this.parseLayers(tables);
     const lineTypes = this.parseLineTypes(tables);
+    // 【追加 0.952】全体の線種の尺度 ($LTSCALE)。0.951 までは読まず、1/500 の mm の図面の一点鎖線が 500 分の 1 の細かさで実線のように見えた
+    const ltScale = parseFloat(header.variable('$LTSCALE') || '');
+    if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
     // 【変更 0.857】作る図形の合計は、図面 1 つ (全ブロックと ENTITIES) で数える。0.802 までは parseEntitiesSplit を呼ぶたびに 0 から数えたので、
     // ブロックごとに別の 200 万個ぶんがあり、配列挿入 2 個のブロックを 12 個並べた 2.5 KB の DXF で 2,500 万個・3 GB になった (0.802 のレビューの C3)
     this._producedTotal = 0; this._producedWarned = false;
@@ -574,9 +577,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       c = 256,
       tc = -1,   // 【追加 0.580】実 RGB (420)
       lt = "",
-      lw = -1;
+      lw = -1,
+      lts = 1;   // 【追加 0.952】図形の線種の尺度 (48)
     for (const gc of codes) {
       if (gc.code === 5) h = gc.value.trim();
+      else if (gc.code === 48) lts = parseFloat(gc.value);
       else if (gc.code === 8) l = gc.value.trim();
       else if (gc.code === 6) lt = gc.value.trim();
       else if (gc.code === 62) c = parseInt(gc.value);
@@ -592,7 +597,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 強いていた。ACI 番号のまま CadColor に持たせる。
     // 負値は「レイヤー非表示」を意味するので絶対値を採る。
     const color = tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(c < 0 ? -c : c);
-    return EntityProperties.of(h, l, color, lt, lwMm);
+    const p = EntityProperties.of(h, l, color, lt, lwMm);
+    if (Number.isFinite(lts) && lts > 0 && lts !== 1) p.ltScale = lts;
+    return p;
   }
   // -------------------------------------------------------------------------------------------------
   static getNum(codes: DxfCode[], code: number, def: number): number {

@@ -27,7 +27,7 @@ export function safeCssColor(v: unknown, fallback: string) { return typeof v ===
 export function pressable(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el || typeof el.closest !== 'function') return false;
-  const p = el.closest('button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]');
+  const p = el.closest('button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="tab"]');
   if (!p || p !== el) return false;
   try { return el.matches(':focus-visible'); } catch (e) { return false; }
 }

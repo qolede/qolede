@@ -434,9 +434,10 @@ export const TreeMode = {
   _syncButtons() {
     const bf = document.getElementById('tb-mode-folder');
     const bg = document.getElementById('tb-mode-group') as HTMLButtonElement;
-    if (bf) bf.classList.toggle('active', TreeMode.current === 'folder');
+    if (bf) { bf.classList.toggle('active', TreeMode.current === 'folder'); bf.setAttribute('aria-pressed', String(TreeMode.current === 'folder')); }   // 【追加 0.952】読み上げにも入・切
     if (bg) {
       bg.classList.toggle('active', TreeMode.current === 'group');
+      bg.setAttribute('aria-pressed', String(TreeMode.current === 'group'));
       bg.disabled = !TreeMode.hasGroups;
       bg.title = TreeMode.hasGroups
         ? '写真は 写真区分→工種→種別→細別、図面は 図面種類→工種 でまとめて表示します'

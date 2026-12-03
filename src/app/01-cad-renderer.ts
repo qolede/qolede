@@ -51,6 +51,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
   declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
   declare _compositionScale: any;
+  declare expandCut: boolean;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
   declare _dashLastPoint: Point2D | null;
   declare _dashLastLineType: any;
   declare _dashPhaseOffset: any;
@@ -210,6 +211,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this.panBy(-d.dx, -d.dy);
       return;
     }
+    // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
+    if (!e.deltaY) return;
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     // トラックパッドの細かいスクロールでも急激に変化しないよう deltaY に比例させる
@@ -362,7 +365,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
     };
-    const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】展開する図形の数は図面全体で数える
+    this.expandCut = false;
+    const expand = DocumentPostProcessor.expandBudget(() => { this.expandCut = true; });   // 【変更 0.439】展開する図形の数は図面全体で数える
     const expandAndPush = (cache: LayerCache, ent: CadEntity) => {
       if (ent instanceof CadInsert) {
         const block = doc.blocks()[ent.blockName()];
@@ -1386,7 +1390,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // 「点がまばらに散る」はずの線種が「密な点描」のように見えていた。
       // compositionScaleも掛けてエンティティ本体と同じ縮尺に揃えた上で、
       // パターン全体の比率を保ったまま最低限見える大きさへ一括拡大する。
-      const scaled = dashPattern.map((d: number) => Math.abs(d) * effectiveScale);
+      const lts = ent.properties().ltScale || 1;   // 【追加 0.952】図形の線種の尺度 (DXF の 48)。全体の $LTSCALE は読むときに掛けてある
+      const scaled = dashPattern.map((d: number) => Math.abs(d) * effectiveScale * lts);
       // 【変更 0.857】最大値は 1 つずつ比べて取る。Math.max(...scaled) は要素が約 12 万個を超えると引数が多すぎて RangeError になり、
       // その線種の図形で描画が止まって図面が出なかった (0.418 のレビューの U18。読み取り側でも個数を切る)
       let maxSeg = 0;
@@ -1703,10 +1708,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const vAp = Math.floor((ap - 1) / 3); // 0=top, 1=middle, 2=bottom
       ctx.textAlign = hAp === 2 ? "center" : (hAp === 3 ? "right" : "left");
       ctx.textBaseline = "top";
-      const totalH = fontSize * 1.2 * lines.length;
+      // 【修正 0.952】行の高さは行送りの倍率 (44) を入れた値で数える。0.951 までは 1.2 のままで、倍率 2 の下揃えの 3 行が基準点の下へはみ出た
+      const step = fontSize * (ent.lineSpacing() || 1.2);
+      const totalH = step * lines.length;
       let offsetY = vAp === 0 ? 0 : (vAp === 1 ? -totalH / 2 : -totalH);
       for (let i = 0; i < lines.length; i++) {
-        ctx.fillText(lines[i], 0, offsetY + i * fontSize * (ent.lineSpacing() || 1.2));
+        ctx.fillText(lines[i], 0, offsetY + i * step);
       }
       ctx.restore();
     } else if (ent instanceof CadEllipse) {

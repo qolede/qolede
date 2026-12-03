@@ -428,6 +428,7 @@ export const PointView = {
     on<MouseEvent>(canvas, 'contextmenu', e => e.preventDefault());
     on<WheelEvent>(canvas, 'wheel', e => {
       e.preventDefault();
+      if (!e.deltaY) return;   // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
       P.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2);   // 0.484 の 3D と同じ刻み   // 【変更 0.859】ホイールの向きの設定に従う (LandXML は 0.506 で直っていて、点群だけ残っていた。0.723 のレビュー)
     }, { passive: false });
     on<MouseEvent>(canvas, 'dblclick', () => P.fit());

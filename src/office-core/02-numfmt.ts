@@ -273,7 +273,10 @@ export const NumFmt = (() => {
       if (intPh > 1) e = Math.floor(e / intPh) * intPh; else e = e - (intPh - 1);
       let m = x === 0 ? 0 : x / Math.pow(10, e);
       // 丸めで 10 になったら繰り上げる
-      if (Number(m.toFixed(Math.min(20, sec.dec))) >= Math.pow(10, intPh)) { m /= 10; e += 1; }
+      // 【修正 0.952】工学表記 (##0.0E+0) では指数を intPh ずつ動かす。0.951 までは 1 つだけ動かし、999960 が 100.0E+4 になった (Excel は 1.0E+6)
+      if (Number(m.toFixed(Math.min(20, sec.dec))) >= Math.pow(10, intPh)) {
+        if (intPh > 1) { m /= Math.pow(10, intPh); e += intPh; } else { m /= 10; e += 1; }
+      }
       x = m;
       expPart = e;
     }

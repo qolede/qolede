@@ -197,7 +197,8 @@ const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' })
 // 0.949 までは拡張子の点も 1 文字として比べたので、「図 (1).pdf」〜「図 (9).pdf」の後に「図.pdf」が並んだ
 function splitExt(s: string): [string, string] {
   const i = s.lastIndexOf('.');
-  return (i > 0 && s.length - i <= 6 && !/\s/.test(s.slice(i))) ? [s.slice(0, i), s.slice(i + 1)] : [s, ''];
+  // 【変更 0.952】拡張子は英字で始まる 1〜5 文字だけ。表題の「No.9+15.5」「No.10」の「.5」「.10」を拡張子とみなし、No.9 → No.10 → No.11 → No.9+15.5 と並んだ
+  return (i > 0 && /^\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(s.slice(i))) ? [s.slice(0, i), s.slice(i + 1)] : [s, ''];
 }
 export function compareFileName(a: string, b: string) {
   const [ab, ae] = splitExt(a), [bb, be] = splitExt(b);

@@ -390,6 +390,7 @@ class Stage {
     const svg = this.svg;
     svg.addEventListener('wheel', ev => {
       ev.preventDefault();
+      if (!ev.deltaY) return;   // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
       const r = svg.getBoundingClientRect();
       this.zoomAt(ev.clientX - r.left, ev.clientY - r.top, WheelZoomDir.isZoomIn(ev.deltaY) ? 1.2 : 1 / 1.2);   // 【変更 0.506】ホイールの向きの設定に従う
     }, { passive: false });
@@ -578,8 +579,10 @@ const Large = {
     // 【変更 0.897】探すのは nextElem (0.896 までの正規表現 /<(?:[\w.-]+:)?P\b([^>]*)>([^<]*)<\/(?:[\w.-]+:)?P>/g と同じ規則)
     // 【追加 0.796】属性の値の文字参照 (&#49; など) を戻す。0.762 までは戻さず、id="&#49;" の点を面から引けなかった (0.680 のレビューの文字参照)
     const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-    const unent = (v: string) => v.indexOf('&') < 0 ? v : v.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, e: string) =>
-      e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e]);
+    // 【修正 0.952】Unicode の範囲の外の番号 (&#99999999; など) は、そのままの文字にする (RangeError で面の全部が読めなかった。DWF の 0.602 と同じ)
+    const cp = (n: number, raw: string) => n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : raw;
+    const unent = (v: string) => v.indexOf('&') < 0 ? v : v.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (m, e: string) =>
+      e[0] === '#' ? cp(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10), m) : ENT[e]);
     // 【追加 0.796】注釈 (<!-- -->) の中の点・面は読まない。0.762 までは注釈の中の <P> も点として読んだ (0.680 のレビューの XML の注釈)
     const noComment = (part: string) => part.indexOf('<!--') < 0 ? part : part.replace(/<!--[\s\S]*?-->/g, '');
     let closeTag = '';

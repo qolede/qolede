@@ -324,7 +324,7 @@ export class Gl3d {
   bind() {
     const c = this.canvas;
     c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
+    c.addEventListener('wheel', e => { e.preventDefault(); if (!e.deltaY) return; this.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); this.down.set(e.pointerId, [e.clientX, e.clientY]); this.lastPinch = 0; });
     c.addEventListener('pointermove', e => {
       const p = this.down.get(e.pointerId);

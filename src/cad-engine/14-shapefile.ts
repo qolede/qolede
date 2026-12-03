@@ -8,6 +8,7 @@
 //   図形の handle は記録の順番 (0 から)。.dbf の行の順番と同じなので、本体は handle で属性の行を引く。
 // =================================================================================================
 import { FormatError, UserError } from '../common/errors';
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';
 import { CadColor, CadDocument, CadHeader, CadLayer, CadPoint, CadPolyline, EntityProperties, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 
@@ -60,7 +61,9 @@ export const ShpReader = {
     let off = 100, idx = 0;
     const pt = (o: number) => new Point2D(dv.getFloat64(o, true), dv.getFloat64(o + 8, true));
     const ok = (p: Point2D) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e300 && Math.abs(p.y) < 1e300;
-    while (off + 8 <= end) {
+    // 【0.952】頂点の数の合計の上限。部分の始まりが前へ戻る記録で、同じ点を何度も数えて膨らむのを止める
+    let budget = CAD_EXPAND_DOC_ENTITIES, over = false;
+    while (off + 8 <= end && !over) {
       const len = dv.getInt32(off + 4, false) * 2;   // 中身の長さ (バイト)
       const c = off + 8;
       if (len < 4 || c + len > buffer.byteLength) {
@@ -80,6 +83,8 @@ export const ShpReader = {
         } else if (base === 8) {
           const n = dv.getInt32(c + 36, true);
           if (n < 0 || 40 + n * 16 > len) throw new Error('点の数が不正');
+          if (n > budget) { over = true; break; }
+          budget -= n;
           for (let k = 0; k < n; k++) {
             const p = pt(c + 40 + k * 16);
             if (ok(p)) { ents.push(new CadPoint(p, props(i))); meta.points++; }
@@ -91,8 +96,12 @@ export const ShpReader = {
           if (np < 0 || n < 0 || ptsAt - c + n * 16 > len) throw new Error('部分・点の数が不正');
           const starts: number[] = [];
           for (let k = 0; k < np; k++) starts.push(dv.getInt32(c + 44 + 4 * k, true));
-          for (let k = 0; k < np; k++) {
-            const a = Math.max(0, Math.min(n, starts[k])), b = k + 1 < np ? Math.max(a, Math.min(n, starts[k + 1])) : n;
+          let prevEnd = 0;   // 【0.952】部分の始まりは前の部分の終わりより前へ戻さない (規格では増えていく並び)
+          for (let k = 0; k < np && !over; k++) {
+            const a = Math.max(prevEnd, Math.min(n, starts[k])), b = k + 1 < np ? Math.max(a, Math.min(n, starts[k + 1])) : n;
+            prevEnd = b;
+            if (b - a > budget) { over = true; break; }
+            budget -= b - a;
             const ptype = base === 31 ? dv.getInt32(c + 44 + 4 * np + 4 * k, true) : -1;
             const vs: InstanceType<typeof CadPolyline.Vertex>[] = [];
             for (let q = a; q < b; q++) {
@@ -128,6 +137,7 @@ export const ShpReader = {
       }
       off = c + len;
     }
+    if (over) ParseWarn.skip('記録 ' + idx + ' から後ろ', new Error('頂点の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた'));
     if (meta.records === 0 && h.fileWords * 2 > 100) throw new FormatError('図形の記録を読めませんでした');
     if (ents.length === 0 && meta.records > 0 && meta.nulls === meta.records) throw new UserError('図形がすべて「なし」(Null) です。');
     const layers: Record<string, CadLayer> = {};

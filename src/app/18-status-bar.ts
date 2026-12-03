@@ -180,6 +180,8 @@ export const StatusBar = {
             base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">読み飛ばし</span> ' +
               w.count.toLocaleString();
           }
+          // 【追加 0.952】部分図 (ブロック) の展開を上限で省いたとき (図形が足りない理由が分かるように)
+          if (R.expandCut) base += '<span class="sb-sep">│</span><span class="sb-k sb-warn" title="部分図 (ブロック) を展開した図形が上限を超えたため、残りは描いていません">展開を省略</span>';
         } catch (e) {
           console.debug('StatusBar: CAD情報の取得に失敗', e);
         }
@@ -201,7 +203,7 @@ export const StatusBar = {
     }
     parts.push('<span class="sb-k">サイズ</span> ' + FileInfo.fmt(fileOf(f).size));
     const shot = await StatusBar._shotDate(f, ext);
-    if (shot) parts.push('<span class="sb-k">撮影日(Exif)</span> ' + escapeHtml(shot));
+    if (shot) parts.push('<span class="sb-k">' + (shot.edit ? '更新日(Exif)' : '撮影日(Exif)') + '</span> ' + escapeHtml(shot.date));
     else if (fileOf(f).lastModified) {
       parts.push('<span class="sb-k">更新日</span> ' +
         new Date(fileOf(f).lastModified).toLocaleDateString('ja-JP'));
@@ -215,11 +217,13 @@ export const StatusBar = {
     try {
       const buf = await Exif.headOf(fileOf(f), isTiff);   // 【変更 0.948】TIFF の後ろの IFD も読む
       const tags: Record<string, unknown> | null = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
-      const v = tags && (tags['撮影日時'] || tags['デジタル化日時'] || tags['更新日時']);
+      const shot = tags && (tags['撮影日時'] || tags['デジタル化日時']);
+      // 【変更 0.952】撮影日時が無く更新日時 (IFD0 の DateTime。編集したソフトが書く) だけのときは「更新日(Exif)」と出す (撮影日として出していた)
+      const v = shot || (tags && tags['更新日時']);
       if (!v) return null;
       // EXIF は "2023:09:13 15:14:53" 形式。日付だけを出す。
       const m = /^(\d{4})[:\-](\d{2})[:\-](\d{2})/.exec(String(v));
-      return m ? m[1] + '-' + m[2] + '-' + m[3] : String(v);
+      return { date: m ? m[1] + '-' + m[2] + '-' + m[3] : String(v), edit: !shot };
     } catch (e) {
       return null;
     }

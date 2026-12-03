@@ -1128,7 +1128,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     while (emitted < sc.count && !ended) {
       if (!o.alive()) return null;
       // 続きを 4 MB ずつ足す
-      const more = await e57Read(file, pos, 4 * 1024 * 1024).catch(() => new Uint8Array(0));
+      const more = await e57Read(file, pos, 4 * 1024 * 1024);   // 【0.952】読めない (移動・削除) ときは、壊れているとせずにそのまま知らせる
       if (!more.length) { ended = true; }
       else { const nb = new Uint8Array(buf.length + more.length); nb.set(buf); nb.set(more, buf.length); buf = nb; pos += more.length; }
       let off = 0;

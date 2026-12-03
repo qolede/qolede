@@ -288,6 +288,9 @@ function requeueThumbLater(el: ThumbImg | ThumbCanvas) {
 export function isThumbNear(el: Element): boolean {
   const root = document.getElementById('view-folder');
   if (!root || !el.isConnected) return true;
+  // 【追加 0.952】一覧からファイルを開いて一覧を隠したら、一覧のタイルは作らない (隠れた一覧は大きさ 0 で「中にある」とみなし、
+  // 予約の全部を作り続けて、開いた図面の描画を詰まらせた。一覧に戻れば作り直す)
+  if (root.style.display === 'none' && root.contains(el)) return false;
   const r = root.getBoundingClientRect();
   if (!(r.height > 0)) return true;
   const b = thumbTileOf(el).getBoundingClientRect();
@@ -388,7 +391,7 @@ export const TextThumb = {
       icon.textContent = '📝';
       if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
     };
-    if (/\.kmz$/i.test(fileData.name)) { toIcon(); return; }   // 【追加 0.575】中身は ZIP
+    if (/\.(kmz|dbf)$/i.test(fileData.name)) { toIcon(); return; }   // 【追加 0.575】中身は ZIP。【追加 0.952】.dbf は表 (中身は 2 進。文字のまま描くと見出しのバイトが並んだ)
     try {
       const { text, cut } = await TextThumb.read(file);
       if (stale()) return;

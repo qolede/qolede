@@ -681,6 +681,9 @@ window.addEventListener('keydown', (e) => {
   const startShown = pageEl('start-screen').style.display !== 'none';
   if (startShown && (e.altKey || [' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
     'Home', 'End', 'PageUp', 'PageDown', 'Backspace'].includes(e.key))) return;
+  // 【追加 0.952】起動画面では、ヘルプ (H・?)・Esc・表示の色 (1〜3) のほかの 1 文字のキーを受けない。0.951 までは K で空の信憑性確認の
+  // 一覧が出て、T でツリーを隠す設定が黙って保存され、次に開いた成果品にツリーが出なかった
+  if (startShown && !e.ctrlKey && !e.metaKey && !['h', 'H', '?', 'Escape', '1', '2', '3'].includes(e.key)) return;
   if (!e.altKey && !e.ctrlKey && !e.metaKey &&   // 【修正 0.439】Alt + ← → はツリーにフォーカスがあっても履歴へ
     (e.target as HTMLElement).closest && (e.target as HTMLElement).closest('#file-tree')) {
     // ツリーにフォーカスがあるときの ↑↓ などは TreeView 側で処理済み。
@@ -851,6 +854,7 @@ pageEl('content-pane').addEventListener('wheel', function(e) {
       requestAnimationFrame(ImageView.apply);
       return;
     }
+    if (!e.deltaY) return;   // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
     const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
     // 【変更 0.123】向きは WheelZoomDir (ツールバーで反転可能) に従う。CAD 側と揃える。
     const factor = WheelZoomDir.isZoomIn(e.deltaY) ? Math.pow(1.16, step) : Math.pow(1 / 1.16, step);

@@ -1043,7 +1043,8 @@ const TouchUI_ = {
       'アプリ', ['tb-open', '別の成果品を開く'], ['tb-help', '操作のヘルプ']];
     pop.innerHTML = items.map(it => typeof it === 'string'
       ? '<div class="mp-head" role="presentation">' + it + '</div>'
-      : '<button type="button" role="menuitem" data-for="' + it[0] + '" data-kind="' + (it[2] || '') + '">' + it[1] + '</button>').join('');
+      // 【変更 0.952】入・切のある項目は menuitemcheckbox と aria-checked (menuitem の aria-pressed は読み上げで使われない)
+      : '<button type="button" role="' + (['mode', 'toggle', 'fs'].includes(it[2] || '') ? 'menuitemcheckbox' : 'menuitem') + '" data-for="' + it[0] + '" data-kind="' + (it[2] || '') + '">' + it[1] + '</button>').join('');
     document.body.appendChild(pop);
     // ツールバーから全部「その他」へ移るまとまりは、区切りごと隠す
     const moved = new Set(['tb-root', 'attr-toggle-btn', 'tb-auth', 'fullscreen-btn', 'tb-print', 'tb-help']);
@@ -1064,8 +1065,8 @@ const TouchUI_ = {
         b.hidden = TouchUI.visibleControl(o);
         b.disabled = !!o.disabled;
         const k = b.getAttribute('data-kind');
-        if (k === 'mode' || k === 'toggle') b.setAttribute('aria-pressed', String(o.classList.contains('active')));
-        else if (k === 'fs') b.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+        if (k === 'mode' || k === 'toggle') b.setAttribute('aria-checked', String(o.classList.contains('active')));
+        else if (k === 'fs') b.setAttribute('aria-checked', String(!!document.fullscreenElement));
       });
       pop.querySelectorAll('.mp-head').forEach((head: any) => {
         let next: any = head.nextElementSibling, any = false;

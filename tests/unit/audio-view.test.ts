@@ -37,6 +37,11 @@ describe('音声', () => {
     await p;
     expect(AudioView.statusText(file)).toContain('1:02');
     expect(AudioView.statusText({ name: 'b.wav' } as any)).toBe('');
+    // 【変更 0.952】見出しを読めた後も、エラーの見張りは次の音声・後片付けまで残す (動画の 0.786 と同じ)
+    expect(AudioView.detach).not.toBeNull();
+    el.dispatchEvent(new Event('error'));
+    expect(unsupported).toHaveBeenCalledTimes(1);
+    AudioView.dispose();
     expect(AudioView.detach).toBeNull();
   });
 

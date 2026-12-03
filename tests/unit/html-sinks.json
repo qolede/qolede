@@ -445,5 +445,41 @@
   "match": "el.insertAdjacentHTML('beforeend', safeSanitize(h))",
   "method": "sanitize",
   "why": "Shapefile の地物の属性 (.dbf の値)。値は escapeHtml して行にし、safeSanitize も通す (0.947)"
+ },
+ {
+  "file": "app/26-geo-map.ts",
+  "match": "L.control.attribution({",
+  "method": "fixed",
+  "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.952)"
+ },
+ {
+  "file": "app/26-geo-map.ts",
+  "match": "attribution: ATTR",
+  "method": "fixed",
+  "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
+ },
+ {
+  "file": "app/29-landxml-gl.ts",
+  "match": "L.control.attribution({",
+  "method": "fixed",
+  "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.952)"
+ },
+ {
+  "file": "app/29-landxml-gl.ts",
+  "match": "attribution: ATTR",
+  "method": "fixed",
+  "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
+ },
+ {
+  "file": "app/32-point-map.ts",
+  "match": "L.control.attribution({",
+  "method": "fixed",
+  "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.952)"
+ },
+ {
+  "file": "app/32-point-map.ts",
+  "match": "attribution: ATTR",
+  "method": "fixed",
+  "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
  }
 ]
