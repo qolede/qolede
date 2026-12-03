@@ -20,13 +20,18 @@ export const Reopen = {
     return b;
   }
 };
+// 【追加 0.954】書庫 (フォルダの中の ZIP) の目次の表示。51-zip-in-folder が show を入れる (ここから読むと 06-preview と読み合いになるため)。
+// show は書庫でなければ false を返す
+export const ArchiveView = {
+  show: null as ((fileData: import('./02-file-rec').FileRec, token: number) => Promise<boolean>) | null
+};
 // 【変更 0.901】retry を渡すと、文の下に「読み直す」を出す (読み込みの失敗の案内だけ。形式に対応していない案内には出さない)
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。', retry = false) {
   const main = pageEl('unsupported-main'), host = pageEl('view-unsupported');
   main.textContent = message;
   host.classList.remove('vu-over');   // 【追加 0.902】図面に重ねる案内 (CadEmpty) の後でも、ふつうの案内の形に戻す
   CadEmpty.shown = false;
-  for (const b of host.querySelectorAll('.qd-reopen')) b.remove();
+  for (const b of host.querySelectorAll('.qd-reopen, .qd-zip-in')) b.remove();   // 【変更 0.954】書庫の目次 (.qd-zip-in) も消す
   if (retry) main.insertAdjacentElement('afterend', Reopen.button());
   host.style.display = 'flex';
 }

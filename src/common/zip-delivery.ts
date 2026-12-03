@@ -49,9 +49,12 @@ export function wrapperOf(paths: string[]): string {
 export const ZipDelivery = {
   isZipName(name: string) { return /\.zip$/i.test(name); },
   // ZIP を読んで、中のファイルの並びにする。onProgress は (取り出した件数, 全件数, 今のパス)
-  async read(zip: Blob & { name?: string }, onProgress: (done: number, total: number, path: string) => void = () => {}): Promise<ZipOpened> {
+  // 【変更 0.954】opts.base を渡すと、包みの段 (PRODUCT/ など) を外さず、customPath を「base/中のパス」にする (フォルダの中の ZIP を
+  // ツリーに広げるとき。src/app/51-zip-in-folder.ts)。渡さなければ 0.953 までと同じ (納品 ZIP)
+  async read(zip: Blob & { name?: string }, onProgress: (done: number, total: number, path: string) => void = () => {},
+    opts: { base?: string } = {}): Promise<ZipOpened> {
     const entries = await ZipReader.listEntriesOfBlob(zip);
-    const rootName = zipRootName(zip.name || '');
+    const rootName = opts.base !== undefined ? opts.base : zipRootName(zip.name || '');
     const notes: string[] = [];
     const files: ZipFile[] = [];
     const seen = new Set<string>();
@@ -73,7 +76,7 @@ export const ZipDelivery = {
     // 【追加 0.920】PRODUCT でなくても、直下にフォルダが 1 つだけあり、その中に管理ファイルがあるとき (成果品のフォルダごと圧縮したもの。
     // Windows の「送る → 圧縮 (zip 形式) フォルダー」など) は、同じようにその段を外す (作者の依頼)。0.919 までは包んだフォルダが
     // 要領に無い名前の 1 段 (要領外) として残った。直下に管理ファイルがあるときは外さない
-    const wrapper = wrapperOf(work.map(w => w.path));
+    const wrapper = opts.base !== undefined ? '' : wrapperOf(work.map(w => w.path));
     if (wrapper) {
       const inner = new Set<typeof work[number]>();
       const wl = wrapper.toLowerCase();

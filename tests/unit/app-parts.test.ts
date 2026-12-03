@@ -39,7 +39,8 @@ describe('ファイルの種類', () => {
     expect(['xlsx', 'docx', 'doc', 'jtd'].map(cat)).toEqual(['office', 'office', 'office', 'office']);
     expect(['txt', 'md', 'csv'].map(cat)).toEqual(['text', 'text', 'text']);
     // 大文字は呼ぶ側で小文字にしてから渡す (そのままでは表示できない扱い)
-    expect(['JPG', 'zip', 'exe'].map(cat)).toEqual(['unsupported', 'unsupported', 'unsupported']);
+    expect(['JPG', 'exe'].map(cat)).toEqual(['unsupported', 'unsupported']);
+    expect(cat('zip')).toBe('archive');   // 【変更 0.954】フォルダの中の ZIP は書庫 (目次とツリーに広げる。51-zip-in-folder)
     // 【変更 0.390】XML の仲間と JSON・YAML の仲間は文字 (木の形で見る)
     expect(['xml', 'kml', 'geojson', 'ndjson', 'yml'].map(cat)).toEqual(['text', 'text', 'text', 'text', 'text']);
   });

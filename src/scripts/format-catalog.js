@@ -98,7 +98,8 @@
   {"ext":["flac"],"name":"FLAC（Free Lossless Audio Codec）","desc":"可逆圧縮の音声形式。元の音を損なわずに小さくできる。","spec":"RFC 9639（Xiph.Org）","url":"https://ja.wikipedia.org/wiki/FLAC"},
   {"ext":["ogg","oga"],"name":"Ogg 音声（Vorbis など）","desc":"Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。","spec":"Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化","url":"https://ja.wikipedia.org/wiki/Ogg"},
   {"ext":["opus"],"name":"Opus","desc":"低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。","spec":"RFC 6716（IETF）","url":"https://en.wikipedia.org/wiki/Opus_(audio_format)"},
-  {"ext":["weba"],"name":"WebM 音声","desc":"WebM コンテナに Vorbis / Opus の音声だけを格納したもの。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"}]}];
+  {"ext":["weba"],"name":"WebM 音声","desc":"WebM コンテナに Vorbis / Opus の音声だけを格納したもの。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"}]},
+ {"id":"archive","name":"書庫","note":"成果品のフォルダの中の ZIP は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品なら「電子成果品として開き直す」で開き直せる。ZIP のまま納品された成果品そのものは、起動画面の「ZIP を開く」で開く。","rows":[{"ext":["zip"],"name":"ZIP","desc":"複数のファイルとフォルダを 1 つにまとめて圧縮する書庫の形式。オンライン電子納品の成果品や、打合せ簿・その他資料の添付をまとめるのに使われる。","spec":"PKWARE の APPNOTE（ZIP File Format Specification）、ISO/IEC 21320-1（文書の入れ物としての ZIP）","url":"https://ja.wikipedia.org/wiki/ZIP_(ファイルフォーマット)"}]}];
       // ==== データここまで ====
       (function () {
         // カード → 一覧の群 (と拡張子の絞り込み)。管理ファイルは text の群の XML 系だけ、テキストはそれ以外
@@ -109,7 +110,7 @@
           doc: (g) => g === 'doc' || g === 'office',
           cad: (g, ext) => g === 'cad' || g === 'points' || (g === 'text' && ext.includes('saf')),   // 【変更 0.922】SXF の属性ファイル (saf) は CAD 図面の欄に
           photo: (g) => g === 'image' || g === 'video' || g === 'audio',   // 【変更 0.875】音声の群も (0.848 のレビュー B8)
-          text: (g, ext) => g === 'text' && !ext.some(e => MGMT.includes(e)) && !ext.includes('saf')
+          text: (g, ext) => (g === 'text' && !ext.some(e => MGMT.includes(e)) && !ext.includes('saf')) || g === 'archive'   // 【変更 0.954】書庫 (ZIP) もテキスト・データの欄に
         };
         /** @param {string} tag @param {string} [cls] @param {string} [text] */
         const el = (tag, cls, text) => {

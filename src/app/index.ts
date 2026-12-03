@@ -64,5 +64,6 @@ export * from './37-soil-table';   // 【追加 0.543】土質試験の表
 export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './28-jpr';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度
 export * from './29-landxml-gl';   // 【追加 0.484】LandXML の面の WebGL (3D・地図への重ね描き)
-export * from './50-shapefile';   // 【追加 0.947】Shapefile の属性 (.dbf)・座標系 (.prj)・地物を押して属性を見る
+export * from './50-shapefile';
+export * from './51-zip-in-folder';   // 【追加 0.954】フォルダの中の ZIP の目次・ツリーに広げる   // 【追加 0.947】Shapefile の属性 (.dbf)・座標系 (.prj)・地物を押して属性を見る
 export * from './23-start';
