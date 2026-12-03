@@ -103,10 +103,13 @@ export class ZipReader {
     }
     // 【追加 0.692】UTF-8 の印の無い名前の文字コードを書庫ごとに決める: どれも Shift_JIS として正しく読めれば Shift_JIS (日本語 Windows の ZIP)、
     // 1 つでも読めなければ CP437 (ZIP の決まりの既定)。Info-ZIP の Unicode Path (名前の CRC が合うもの) があればそれを使う
+    // 【変更 0.948】印が無くても、どれも UTF-8 として正しく読めれば UTF-8 とみなす (macOS の「圧縮」は印を付けずに UTF-8 で書く)。
+    // 0.946 までは Shift_JIS として読み、写真 が 蜀咏悄 のように化けた。Shift_JIS の日本語の名前が UTF-8 として全部正しく読めることは、まず無い
     const legacy = raws.filter(r => !r.utf8 && !r.uni && r.bytes.some(b => b >= 0x80));
-    let sjis = true;
-    for (const r of legacy) { try { new TextDecoder('shift_jis', { fatal: true }).decode(r.bytes); } catch (e) { sjis = false; break; } }
-    raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
+    const allOk = (label: string) => legacy.every(r => { try { new TextDecoder(label, { fatal: true }).decode(r.bytes); return true; } catch (e) { return false; } });
+    const utf8 = legacy.length > 0 && allOk('utf-8');
+    const sjis = !utf8 && allOk('shift_jis');
+    raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 || utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
     // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)
     if (out.length >= ZIP_ENTRIES && p + 4 <= u8.length && dv.getUint32(p, true) === 0x02014b50) out.omitted = count > out.length ? count - out.length : 1;
     // 【追加 0.704】上限より前に、終端の件数に届かずに目次が終わったら (途中の識別子が違う・固定長の頭が切れている)、足りない件数を返す。
@@ -159,6 +162,13 @@ export class ZipReader {
     if (end > blob.size) throw bad();
     // 【追加 0.650】無圧縮で上限を超えるものは、読む前に断る (X02)
     if (entry.method === 0 && maxBytes > 0 && !(want > 0) && entry.cSize > maxBytes) throw ZipReader._tooLarge(entry);
+    // 【修正 0.948】先頭の want バイトだけが要るときは、圧縮データも要る分の見積もりまでしか読まない (無圧縮は want バイト、Deflate は
+    // want の 8 倍 + 64 KB。Deflate の 1 字はふつう 2 バイトに届かない)。0.946 までは中身の全部を読み、200 MB の SFZ の属性を出すたびに 200 MB を読んだ
+    if (want > 0) {
+      const head = end - entry.cSize, cRead = Math.min(entry.cSize, entry.method === 0 ? want : want * 8 + 65536);
+      const part = await blob.slice(entry.lho, head + cRead).arrayBuffer();
+      return ZipReader.extract(part, { ...entry, lho: 0, cSize: cRead }, want, maxBytes);
+    }
     const buf = await blob.slice(entry.lho, end).arrayBuffer();
     return ZipReader.extract(buf, { ...entry, lho: 0 }, want, maxBytes);
   }
@@ -229,7 +239,12 @@ export class ZipReader {
       try { out = new Uint8Array(first); } catch (e) { out = null; }
     }
     for (;;) {
-      const s = await r.read();
+      // 【修正 0.948】圧縮データが壊れている・途中で切れているときの展開の失敗 (TypeError) は、ファイルが壊れている知らせにする。
+      // 0.946 までは拾わずに「ビューワの不具合かもしれません」と出た (0.848 のレビューの D7 の 2 は TIFF だけを直していた)
+      let s: ReadableStreamReadResult<Uint8Array>;
+      try { s = await r.read(); } catch (e) {
+        throw new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。');
+      }
       if (s.done) break;
       const v = s.value;
       const k = Math.min(v.length, cap - len);

@@ -92,7 +92,9 @@ export const PdfFacts = {
     type Rect = [number, number, number, number];
     // 【修正 0.939】数は PDF の書き方 (整数・実数、先頭の + と -、「.5」「4.」) をどれも読む (938-01)。0.938 は - だけを許したので、
     // 「+320」のような値のある /CropBox を読み落とし、/MediaBox の大きさで幅・高さの選び方を決めた。直書きの配列と参照先の配列で同じ式を使う
-    const NUM = '([+-]?(?:\\d+\\.?\\d*|\\.\\d+))';
+    // 【修正 0.948】整数の部分と小数の部分の分け方が 1 通りになるように書く。0.946 までは \d+\.?\d* で、長い数字の並び (n 桁) を
+    // n 通りに分けて試し、細工した PDF (/MediaBox [ の後ろに数字を 200 万字) で数十分止まった
+    const NUM = '([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))';
     const NUM4 = '\\[\\s*' + NUM + '\\s+' + NUM + '\\s+' + NUM + '\\s+' + NUM + '\\s*\\]';
     const rect = (a: string[]): Rect | null => {
       const v = a.map(Number);

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { build } from 'vite';
 import { releaseName, root, srcDir } from './assemble.mjs';
-import { sha256Of } from './release-hash.mjs';
+import { manifestEntry, sha256Of } from './release-hash.mjs';
 
 if (!process.argv.includes('--dirty')) {
   const st = execSync('git status --porcelain', { cwd: root, encoding: 'utf8' }).trim();
@@ -41,5 +41,15 @@ if (fs.existsSync(rel)) {
   if (!a.equals(c)) { show('版の HTML との比較', a, c); ok = false; }
   else console.log('版の HTML と同じ: ' + path.basename(rel));
 } else console.log('版の HTML はまだありません: ' + path.basename(rel));
+// 【追加 0.948】docs/releases.txt に書いたハッシュとも比べる (版の HTML が手元に無い、取ってきたばかりのリポジトリでも確かめられる)。
+// 0.946 までは記録を書くだけで、どこからも読んでいなかった
+{
+  const rec = manifestEntry(path.join(root, 'docs', 'releases.txt'), String(Number(ver)));
+  if (rec) {
+    const h = sha256Of(a);
+    if (h !== rec.hash || a.length !== rec.bytes) { console.error(`docs/releases.txt の 0.${Number(ver)} の記録 (${rec.hash} ${rec.bytes} バイト) と違う: ${h} ${a.length} バイト`); ok = false; }
+    else console.log('docs/releases.txt の記録と同じ: 0.' + Number(ver));
+  } else console.log('docs/releases.txt にはまだ 0.' + Number(ver) + ' がありません');
+}
 if (!ok) process.exit(1);
 console.log('再現できました');

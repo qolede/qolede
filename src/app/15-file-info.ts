@@ -513,7 +513,7 @@ export const FileInfo = {
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return '';
     try {
-      const buf = await fileOf(fileData).slice(0, 256 * 1024).arrayBuffer();
+      const buf = await Exif.headOf(fileOf(fileData), isTiff);   // 【変更 0.948】TIFF の後ろの IFD も読む
       const tags = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       if (!tags || Object.keys(tags).length === 0) return '';
       let html = '<div class="attr-row attr-header">EXIF情報</div>';

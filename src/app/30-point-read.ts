@@ -811,7 +811,10 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     each(new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n, (j, q) => colOff[q] + j * sizes[q] * counts[q]);
     return sp.finish(n, 'PCD (binary_compressed)', []);
   }
-  const total = npts || Math.floor(bodyLen / rec);
+  // 【修正 0.948】点の数は、ファイルに残っている分 (本体の長さ ÷ 1 点の長さ) までにする (PLY は 0.769 で同じにした)。
+  // 0.946 までは見出しの数を信じ、途中で切れたファイルで DataView の範囲の外を読んで RangeError になり、1 点も出なかった
+  const have = rec > 0 ? Math.floor(bodyLen / rec) : 0;
+  const total = npts ? Math.min(npts, have) : have;
   const whole = await chunkedRead(file, o, bodyAt, rec, total, (dv, i, cnt) => {
     const kk = k;
     for (let j = 0; j < cnt; j++) {
@@ -824,7 +827,8 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     }
   });
   if (!whole) return null;
-  return sp.finish(total, 'PCD (binary)', []);
+  return sp.finish(total, 'PCD (binary)',
+    npts > total ? ['見出しの点の数 ' + npts.toLocaleString() + ' に対し、ファイルには ' + total.toLocaleString() + ' 点分しかありません (途中で切れています)'] : []);
 }
 
 // ---- 行ごとに流し読みする共通の部分 (PTX・OBJ) ----
@@ -1182,7 +1186,8 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
 
 export const PointRead = {
   exts: Object.keys(EXT_FMT),
-  fmtOf(name: string): Fmt | null { return EXT_FMT[(name.split('.').pop() || '').toLowerCase()] || null; },
+  // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor を点群と見ない)
+  fmtOf(name: string): Fmt | null { const e = (name.split('.').pop() || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(EXT_FMT, e) ? EXT_FMT[e] : null; },
   async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {
     const fmt = PointRead.fmtOf(file.name);
     if (!fmt) throw new UserError('対応していない点群の形式です');

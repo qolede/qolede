@@ -3,7 +3,7 @@ import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
 import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
-import { p21DecodeStepString } from './03-p21-text';   // 【追加 0.475】
+import { p21DecodeStepString, sxfFeatureMatch } from './03-p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch
 import type { SxfAttrName, SxfRaster } from './00-model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './04-sxf-hatch';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
@@ -33,7 +33,6 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static SXF_COMMENT_SUFFIXES = ['SXF3.1*/', 'SXF3*/', 'SXF*/'];
-  static SXF_FEATURE_PATTERN = /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s;
   static extractFeatures(text: string): SxfFeature[] {
     const features: SxfFeature[] = [];
     const dataStart = text.indexOf('DATA;');
@@ -78,7 +77,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
       // 【重要修正】mathacadはPattern.DOTALLでこの正規表現をコンパイルしている。
       // sフラグが無いと「.」が改行に一致せず、パラメータが複数行に渡る図形
       // (点数の多いポリライン・ハッチ境界・スプライン等)が無言で欠落していた。
-      const m = SfcReader.SXF_FEATURE_PATTERN.exec(commentBody);
+      const m = sxfFeatureMatch(commentBody);
       if (m) {
         const id = parseInt(m[1]);
         const name = m[2];
