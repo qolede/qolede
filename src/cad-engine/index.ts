@@ -14,3 +14,4 @@ export * from './09-transform';
 export * from './12-dgn-v8';              // 【追加 0.592】DGN V8
 export * from './11-dwf';                 // 【追加 0.586】DWF・DWFx
 export * from './10-dgn-v7';            // 【追加 0.585】DGN V7
+export * from './14-shapefile';           // 【追加 0.947】ESRI Shapefile

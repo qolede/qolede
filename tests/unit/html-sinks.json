@@ -439,5 +439,11 @@
   "match": "g.innerHTML = GRIP_SVG",
   "method": "fixed",
   "why": "つまみの点の絵。固定の文字列だけ (0.926)"
+ },
+ {
+  "file": "app/50-shapefile.ts",
+  "match": "el.insertAdjacentHTML('beforeend', safeSanitize(h))",
+  "method": "sanitize",
+  "why": "Shapefile の地物の属性 (.dbf の値)。値は escapeHtml して行にし、safeSanitize も通す (0.947)"
  }
 ]

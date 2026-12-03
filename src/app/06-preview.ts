@@ -32,6 +32,7 @@ import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
+import { ShpView } from './50-shapefile';   // 【追加 0.947】
 import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../tiff/tiff-pdf';
 import { tiffColorPaneLimit } from './10-tiff';   // 【追加 0.870】   // 【追加 0.687】
@@ -260,6 +261,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       }
       // 【追加 0.575】同じ名前の SAF を読み、属性の欄の行を作る。ATRF のラスタの枠はここで青くなる
       renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
+      // 【追加 0.947】Shapefile は同じ名前の .dbf・.prj・.cpg を読み、属性の欄の行を作る。図形を押すと地物の属性を出す
+      if (doc._shp) renderer.sxfRows = await ShpView.prepare(fileData, doc, renderer);
       if (isPreviewStale(token)) {
         if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
         renderer.destroy();

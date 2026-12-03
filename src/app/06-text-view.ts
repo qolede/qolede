@@ -24,6 +24,7 @@ import { OfficeView } from './06-office-view';
 import { ZipReader } from '../common/zip';   // 【追加 0.575】KMZ
 import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';   // 【追加 0.850】
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
+import { ShpView } from './50-shapefile';   // 【追加 0.947】.dbf を表で
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -288,7 +289,9 @@ const TextView_ = {
     // 【追加 0.575】KMZ は中の KML (doc.kml、無ければ最初の .kml) を、KML と同じに見せる
     // 【変更 0.604】KMZ の知らせは、古い読み込みでないことを確かめてから入れる。kmzBytes が共有の loadNote を書いていたので、
     // 前の KMZ の失敗が次の正しい KMZ を「読めない」扱いにした (コードレビュー_0602 の R5)
-    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
+    // 【追加 0.947】dBASE の表 (.dbf。Shapefile の属性) は CSV に直して表で見せる (50-shapefile)
+    if (ext0 === 'dbf') TextView.cut = false;
+    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : ext0 === 'dbf' ? await ShpView.dbfAsCsv(fileData, f) : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     const u8 = got.bytes;
     TextView.loadNote = got.note;
@@ -299,7 +302,7 @@ const TextView_ = {
     TextView.guessed = !!(opts && opts.guessed);
     TextView.detected = TextView.detect(u8);
     TextView.enc = 'auto';
-    const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0;   // 読めなかった KMZ は理由の文字を出す
+    const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0 === 'dbf' ? (got.note.startsWith('dBASE') ? 'csv' : 'txt') : ext0;   // 読めなかった KMZ は理由の文字を出す
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】

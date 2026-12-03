@@ -76,7 +76,8 @@ export const FileTypeConfig = {
   },
   cad: {
     // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
-    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'dgn', 'dwf', 'dwfx', 'w2d'],
+    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'dgn', 'dwf', 'dwfx', 'w2d',
+      'shp'],   // 【追加 0.947】ESRI Shapefile の図形 (属性の .dbf・座標系の .prj は同じフォルダから読む。50-shapefile)
     icon: '📐'
   },
   // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)
@@ -118,6 +119,7 @@ export const FileTypeConfig = {
       'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml',
       'kmz',   // 【追加 0.575】KML の ZIP (TextView が中の KML を出す)
       'saf',   // 【追加 0.575】SXF の属性ファイル (中身は XML)
+      'dbf', 'cpg',   // 【追加 0.947】dBASE の表 (Shapefile の属性。CSV に直して表で見せる)・Shapefile の文字コードの指定
       'ifc',   // 【追加 0.543】IFC (IfcView)
       'stp', 'step', 'igs', 'iges', 'brep', 'brp'],   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
     icon: '📝'
@@ -181,7 +183,7 @@ export const Icons = {
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';
-    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods)$/.test(ext)) return 'sheet';   // 【変更 0.614】ods・ots・fods も
+    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods|dbf)$/.test(ext)) return 'sheet';   // 【変更 0.947】dbf も   // 【変更 0.614】ods・ots・fods も
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc|odt|ott|fodt)$/.test(ext)) return 'doc';   // 【変更 0.684】odt・ott・fodt も   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm|odp|otp|fodp|odg|otg|fodg)$/.test(ext)) return 'slide';
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';

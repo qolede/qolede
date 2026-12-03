@@ -33,6 +33,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare initialFit: string;   // 【追加 0.921】
   declare fitMode: string;      // 【追加 0.921】
   declare initialRel: number;   // 【追加 0.921】最初に描いたあと、全体に合わせた大きさに掛ける倍率 (前の図面の倍率を引き継ぐとき)
+  declare overlay: ((ctx: CanvasRenderingContext2D, r: CadRenderer) => void) | null | undefined;   // 【追加 0.947】図の上に重ねて描く関数
   declare _inDimBlock: boolean | undefined;   // 【追加 0.857】寸法のブロックの中身を描いている間だけ true
   declare _lastLineWidth: any;
   declare _lastColor: any;
@@ -750,6 +751,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         this.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
         this.ctx.restore();
       }
+    }
+    // 【追加 0.947】図の上に重ねて描くもの (Shapefile で選んだ地物の強調。50-shapefile)
+    if (this.overlay && !this.isThumbnail) {
+      try { this.overlay(this.ctx, this); } catch (e) { console.debug('重ね描きに失敗', e); }
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -1555,7 +1560,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     } else if (ent instanceof CadPoint) {
       const p = this.toScreen(ent.pos.x, ent.pos.y);
       ctx.beginPath();
-      ctx.arc(p[0], p[1], 0.75, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
+      // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
+      ctx.arc(p[0], p[1], this.doc && this.doc._shp ? 2.5 : 0.75, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
       ctx.fill();
     } else if (ent instanceof CadText) {
       // 【追加 0.209】DXF・DWG の「両端揃え」(72=3) と「フィット」(72=5) は、点 10 から点 11 までに

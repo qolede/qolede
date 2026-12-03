@@ -33,7 +33,7 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 
 ## cad（CAD図面）
 
-Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。
+Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。shp は GIS の図形で、属性（.dbf）・座標系（.prj）は同じフォルダから読む。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -48,6 +48,7 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 | dwf | DWF（Design Web Format） | Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。 | Autodesk の Design Web Format（DWF Toolkit で仕様公開） | https://en.wikipedia.org/wiki/Design_Web_Format |
 | dwfx | DWFx | DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。 | Autodesk の Design Web Format（XPS ベース） | https://en.wikipedia.org/wiki/Design_Web_Format |
 | w2d | W2D | DWF に含まれる 2D ベクター画像ストリームの形式。単独ファイルとして現れることもある。 | Autodesk の Design Web Format の一部 | https://en.wikipedia.org/wiki/Design_Web_Format |
+| shp | Shapefile（シェープファイル） | Esri が仕様を公開した GIS のベクター形式。点・線・面の図形（.shp）に、索引（.shx）・属性の表（.dbf）・座標系（.prj）・文字コード（.cpg）の同じ名前のファイルが付く。測量成果の水部・低密度ポリゴンなどで使われる。Qolédé では図形を CAD 図面と同じ画面に描き、同じフォルダの .dbf・.prj・.cpg を読む。図形を押すとその地物の属性を出す。 | Esri Shapefile Technical Description（1998） | https://ja.wikipedia.org/wiki/シェープファイル |
 
 ## office（オフィス文書）
 
@@ -101,6 +102,8 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | json | JSON（JavaScript Object Notation） | 名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。 | RFC 8259、ECMA-404、ISO/IEC 21778 | https://en.wikipedia.org/wiki/JSON |
 | yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | https://ja.wikipedia.org/wiki/YAML |
 | prj | PRJ（座標系定義ファイル） | シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。 | ESRI の WKT 表記（シェープファイル付随ファイル） | https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems |
+| dbf | DBF（dBASE の表） | dBASE のデータベースの表の形式。シェープファイルの属性（地物ごとの 1 行）を持つ。Qolédé では CSV と同じ表にして表示する。文字コードは .cpg、無ければ言語ドライバ ID、それも無ければ中身から推定（UTF-8 か Shift_JIS）。 | dBASE III+ のファイル構造（シェープファイルの属性は Esri Shapefile Technical Description） | https://en.wikipedia.org/wiki/.dbf |
+| cpg | CPG（文字コードの指定） | シェープファイルの .dbf の文字コード（UTF-8・SJIS・932 など）を 1 行で書いたテキストファイル。 | Esri の慣習（シェープファイル付随ファイル） | https://ja.wikipedia.org/wiki/シェープファイル |
 | tfw, tifw, tiffw, jgw, jpgw, pgw, pngw, gfw, bpw, wld | ワールドファイル | 画像（TIFF/JPEG/PNG/GIF/BMP）に地理座標を与えるためのテキストファイル。アフィン変換の6係数を1行ずつ書く。拡張子は対象画像の形式ごとに決まる。wld は形式を問わない汎用名。 | ESRI の慣行形式 | https://en.wikipedia.org/wiki/World_file |
 | geojson | GeoJSON | JSON で点・線・面などの地理情報を表す形式。Web 地図でのデータ交換に広く使われる。 | RFC 7946 | https://ja.wikipedia.org/wiki/GeoJSON |
 | jsonld | JSON-LD | JSON で Linked Data（意味づけされたデータ）を表す形式。Web ページの構造化データなどに使われる。 | W3C 勧告（JSON-LD 1.1） | https://ja.wikipedia.org/wiki/JSON-LD |
