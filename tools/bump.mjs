@@ -28,6 +28,11 @@ const ver = '0.' + next, nnnn = String(next).padStart(4, '0');
 if (dirs.some(d => ['Qolede', 'Qolédé'].some(n => fs.existsSync(path.join(d, n + nnnn + '.html'))))) {
   console.error('Qolede' + nnnn + '.html は既にある。別の版を指定してください'); process.exit(1);
 }
+// 【追加 0.953】変更点のファイルが既にあれば、何も書き換える前に止まる。0.952 までは版番号を書き換えた後で止まり、
+// もう一度動かすと版が 1 つ飛んだ (0.952 のレビュー T-4)
+if (fs.existsSync(path.join(root, 'docs', 'changes', nnnn + '.md'))) {
+  console.error('docs/changes/' + nnnn + '.md は既にある。消すか、別の版を指定してください'); process.exit(1);
+}
 
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());
 js = js.replace(/const APP_VERSION = '[^']*';/, `const APP_VERSION = '${ver}';`)

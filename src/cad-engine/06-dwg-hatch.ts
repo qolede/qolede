@@ -5,6 +5,7 @@
 //     フィットポイントが 0 個のときは接線の組が無いことがある (AutoCAD 2018 の図面)
 import { DWG_ITEM_COUNT } from '../common/limits';
 import { CadHatch, EntityProperties, Point2D } from './00-model';
+import type { HatchPatLine } from './00-model';
 import type { DwgBitReader } from './06-dwg-bits';
 import { DwgHelpers } from './06-dwg-helpers';
 
@@ -173,24 +174,32 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
     if (loop.length) loops.push(loop);
   }
   // 模様の定義。ここから先が読めなくても、境界は描ける
-  let ang = 0, sp = NaN;
+  // 【変更 0.953】ハッチングの方式 (DXF の 75) と、模様の線の組の全部 (角度・基準点・ずれ・破線) を持つ (DXF は 0.706 から)。
+  // 0.952 までは DWG では 1 本目の線の組の角度と間隔だけを使い、網目の模様 (ANSI37・NET) が片方向だけ、破線の模様が実線になり、
+  // 「外側だけ」「内側も塗る」の方式も 1 つおきの塗りになった (0.952 のレビュー G-5)
+  let ang = 0, sp = NaN, hStyle = 0;
+  const patLines: HatchPatLine[] = [];
   try {
-    r.readBS(); r.readBS();
+    hStyle = r.readBS(); r.readBS();
     if (!solid) {
       const pa = r.readBD(), scale = r.readBD();
       r.readBit();
       const nl = checkCount(r.readBS(), '模様の線');
       for (let i = 0; i < nl; i++) {
-        const la = r.readBD(); r.readBD(); r.readBD();
+        const la = r.readBD(), bx = r.readBD(), by = r.readBD();
         const ox = r.readBD(), oy = r.readBD(), nd = checkCount(r.readBS(), '破線');
-        for (let k = 0; k < nd; k++) r.readBD();
+        const dash: number[] = [];
+        for (let k = 0; k < nd; k++) dash.push(r.readBD());
+        if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) patLines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
         if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { sp = d; ang = la * 180 / Math.PI; } }
       }
       if (!(sp > 0)) { sp = 3.175 * (scale || 1); ang = pa * 180 / Math.PI; }
     }
-  } catch { if (!(sp > 0)) sp = 5; }
+  } catch { if (!(sp > 0)) sp = 5; patLines.length = 0; }
   const isSolid = solid || /^solid$/i.test((name || '').trim());
   const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', ang, sp, props);
+  if (hStyle === 1 || hStyle === 2) hatch.style = hStyle;
+  if (!isSolid && patLines.length) hatch.patLines = patLines;
   DwgHelpers.flipOcs(hatch, extrusion);
   return hatch;
 }

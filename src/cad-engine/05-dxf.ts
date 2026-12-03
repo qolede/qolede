@@ -445,6 +445,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
               verts.push(this.extractVertex(currentCodes));
               vrecs.push(this.extractVertexRecord(currentCodes));
             }
+            // 【追加 0.953】60 が 1 (表示しない) の POLYLINE は描かない。ほかの図形は 0.698 から見ているが、POLYLINE は別の道を通るので
+            // 抜けていた (0.952 のレビュー G-3)
+            if (polyHdrs.some(c => c.code === 60 && parseInt(c.value) === 1)) { inPoly = false; currentType = null; currentCodes = []; continue; }
             // 【重大バグ修正 0.106】3Dメッシュ(ポリフェイスメッシュ /
             // 多角形メッシュ)を、ただの折れ線として読んでいた。
             //
@@ -693,7 +696,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
             const knots: number[] = [], ctrl: Point2D[] = [], ws: number[] = [], fit: Point2D[] = [];
             while (is(40)) knots.push(num());
             while (is(10)) { ctrl.push(pt(10)); if (is(42)) ws.push(num()); }
-            if (is(97)) { const c97 = i; const nf = parseInt(codes[i].value) || 0; if (i + 1 < codes.length && codes[i + 1].code === 11) { i++; for (let q = 0; q < nf && is(11); q++) fit.push(pt(11)); } else i = c97; }
+            if (is(97)) { const c97 = i; const nf = parseInt(codes[i].value) || 0; if (i + 1 < codes.length && codes[i + 1].code === 11) { i++; for (let q = 0; q < nf && is(11); q++) fit.push(pt(11)); }
+              // 【変更 0.953】通過点 0 個の 97 (AutoCAD 2010 以降はいつも書く) は、この辺のものとして読み進める。0.952 までは境界の元の図形の数
+              // (境界の終わりの 97) とみなして戻り、後ろの辺が全部落ちて、塗りの境界がまっすぐな弦で閉じた (0.952 のレビュー G-1)。
+              // 最後の辺では、すぐ後ろにもう 1 つ 97 があるときだけ、この辺のものとする
+              else if (j < ne - 1 || (i + 1 < codes.length && codes[i + 1].code === 97)) i++;
+              else i = c97; }
             if (is(12)) pt(12);
             if (is(13)) pt(13);
             appendEdge(loop, splineEdgePoints(deg, knots, ctrl, ws.length === ctrl.length ? ws : null) || (fit.length >= 2 ? fit : ctrl));
@@ -844,7 +852,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
       return new CadPolyline(verts, closedL, p);
     }
-    if (type === "ELLIPSE") return new CadEllipse(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 41, 0), this.getNum(codes, 42, Math.PI * 2), p);
+    if (type === "ELLIPSE") {
+      // 【変更 0.953】法線が下向きのだ円弧は、パラメーターの向きを返す (0.952 のレビュー G-9)
+      const nz = Math.abs(this.getNum(codes, 210, 0)) < 1e-6 && Math.abs(this.getNum(codes, 220, 0)) < 1e-6 ? this.getNum(codes, 230, 1) : 1;
+      const [esp, eep] = DwgHelpers.ellipseParams(this.getNum(codes, 41, 0), this.getNum(codes, 42, Math.PI * 2), nz);
+      return new CadEllipse(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), this.getNum(codes, 40, 1), esp, eep, p);
+    }
     if (type === "INSERT") return new CadInsert(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p);
     if (type === "DIMENSION") {
       const fp1X = this.getNum(codes, 13, NaN),

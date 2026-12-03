@@ -203,7 +203,9 @@ export function readXls(cfb: Cfb): XlWorkbook {
     const fore = color(w18 & 0x7F), back = color((w18 >> 7) & 0x7F);
     let fill = null;
     if (fls === 1) fill = fore || null;
-    else if (fls > 1) fill = mixHex(back || '#FFFFFF', fore || '#000000', 0.5);
+    // 【変更 0.953】網掛けの濃さを模様の番号から決める (2 = 50 %、3 = 75 %、4 = 25 %、17 = 12.5 %、18 = 6.25 %。xlsx と同じ)。
+    // 0.952 まではどれも 50 % で、薄い網掛けが濃い灰色になって字が読みにくかった (0.952 のレビュー F-5)
+    else if (fls > 1) fill = mixHex(back || '#FFFFFF', fore || '#000000', ({ 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 } as Record<number, number>)[fls] || 0.5);
     const ifmt = dv.getUint16(2, true);
     return {
       font: fontObjAt(dv.getUint16(0, true)),
@@ -379,7 +381,9 @@ export function readBiffLink(d: Uint8Array, sh: XlSheet) {
       url = UTF16.decode(d.subarray(p + 20, p + 20 + n));
     }
   }
-  url = safeUrl(url ? url.replace(/\0+$/, '') : null);
+  // 【変更 0.953】最初の NUL で切る。URL モニカの長さは、URL の後ろの 24 バイトの付け足し (Excel 2007 以降が書く) も含むので、
+  // 0.952 までは後ろの付け足しが化けた字としてリンク先に付いた (0.952 のレビュー F-4)
+  url = safeUrl(url ? url.split('\0')[0] : null);
   if (!url || sh.links.size > SHEET_LINKS) return;
   for (let r = r1; r <= Math.min(r2, r1 + 1000); r++) for (let c = c1; c <= Math.min(c2, c1 + 100); c++) sh.links.set(r + ',' + c, url);
 }

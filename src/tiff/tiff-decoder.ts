@@ -715,15 +715,22 @@ function floatPredictor(bytes: Uint8Array, width: number, spp: number, bps: numb
 
 // 組み直した浮動小数点 (ビッグエンディアン) の荒れ具合 (先頭の 512 個まで)。隣どうしの相対的な差の平均で、
 // 有限でない・絶対値 1e30 以上の値は 1 と数える。実際のデータは 0 に近く、並びを取り違えたバイトは 1 に近い
-function floatRoughness(bytes: Uint8Array, bps: number) {
+function floatRoughness(bytes: Uint8Array, bps: number, strict?: boolean) {
   var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), nb = bps / 8, n = Math.min(512, Math.floor(bytes.length / nb));
-  var prev = 0, sum = 0, cnt = 0;
+  var prev = 0, sum = 0, cnt = 0, prevBad = false, seen = false;
   for (var i = 0; i < n; i++) {
     var v = nb === 8 ? dv.getFloat64(i * 8, false) : dv.getFloat32(i * 4, false);
-    var bad = !isFinite(v) || Math.abs(v) >= 1e30;
-    if (i > 0) { sum += bad || !isFinite(prev) || Math.abs(prev) >= 1e30 ? 1 : Math.abs(v - prev) / (Math.abs(v) + Math.abs(prev) + 1e-30); cnt++; }
-    prev = v;
+    // 【変更 0.953】NaN・無限大 (値なしの印に使う) は荒れと数えず、比べる相手から外す。0 でないのに絶対値が 1e-30 より小さい値
+    // (並びを取り違えたバイトに多い) は荒れと数える。0.952 までは、NaN で始まる標高の絵や、隣どうしの差が大きい 64 ビットの絵で、
+    // 逆の並びの方が「なめらか」と出て、正しい絵を壊して出した (0.952 のレビュー M-1)
+    // 値なしの印によく使う ±3.4028235e38 (32 ビットの最大) も同じく外す。逆の並びを試すとき (strict) は、比べられる値が
+    // 4 分の 1 に満たなければ「荒れている」とする (値なしばかりに見える並びを選ばない)
+    if (isNaN(v) || !isFinite(v) || Math.abs(v) === 3.4028234663852886e38) continue;
+    var bad = Math.abs(v) >= 1e30 || (v !== 0 && Math.abs(v) < 1e-30);
+    if (seen) { sum += bad || prevBad ? 1 : Math.abs(v - prev) / (Math.abs(v) + Math.abs(prev) + 1e-30); cnt++; }
+    prev = v; prevBad = bad; seen = true;
   }
+  if (strict && cnt < n / 4) return 1;
   return cnt ? sum / cnt : 0;
 }
 
@@ -1102,7 +1109,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
         // 規格の並びで値が荒れ (隣どうしがばらばら)、逆の並びの方がはっきりなめらかなときだけ、逆の並びを使う
         var fp = floatPredictor(data, bwPix, sppPerPlane, bps);
         var rp = floatRoughness(fp, bps);
-        if (rp > 0.5) { var fq = floatPredictor(data, bwPix, sppPerPlane, bps, true); if (floatRoughness(fq, bps) < rp - 0.2) fp = fq; }
+        if (rp > 0.5) { var fq = floatPredictor(data, bwPix, sppPerPlane, bps, true); if (floatRoughness(fq, bps, true) < rp - 0.2) fp = fq; }
         data = fp; dataLe = false;
       }
       else data = applyPredictor(data, predictor, bwPix, sppPerPlane, bps, le);
@@ -1186,16 +1193,22 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     }
   } else if (spp >= 3) {
     var hasAlpha = spp >= 4 && extraSamples.length > 0;
+    // 【追加 0.953】ExtraSamples が 1 (色に透明度を掛けてある) のときは、色を透明度で割って戻す (画面は掛けていない色を待つ)。
+    // 0.952 までは掛けたままで、半透明の所が暗く出た (0.952 のレビュー M-4)
+    var premul = hasAlpha && extraSamples[0] === 1;
     for (var i3 = 0; i3 < n; i3++) {
-      rgbaOut[i3 * 4] = samples[i3 * spp];
-      rgbaOut[i3 * 4 + 1] = samples[i3 * spp + 1];
-      rgbaOut[i3 * 4 + 2] = samples[i3 * spp + 2];
-      rgbaOut[i3 * 4 + 3] = hasAlpha ? samples[i3 * spp + 3] : 255;
+      var r3 = samples[i3 * spp], g3 = samples[i3 * spp + 1], b3 = samples[i3 * spp + 2], a3 = hasAlpha ? samples[i3 * spp + 3] : 255;
+      if (premul && a3 > 0 && a3 < 255) { r3 = Math.min(255, Math.round(r3 * 255 / a3)); g3 = Math.min(255, Math.round(g3 * 255 / a3)); b3 = Math.min(255, Math.round(b3 * 255 / a3)); }
+      rgbaOut[i3 * 4] = r3;
+      rgbaOut[i3 * 4 + 1] = g3;
+      rgbaOut[i3 * 4 + 2] = b3;
+      rgbaOut[i3 * 4 + 3] = a3;
     }
   } else {
     for (var i1 = 0; i1 < n; i1++) {
       var g = samples[i1 * spp];
       if (invert) g = 255 - g;
+      if (spp >= 2 && extraSamples[0] === 1) { var a1 = samples[i1 * spp + 1]; if (a1 > 0 && a1 < 255) g = Math.min(255, Math.round(g * 255 / a1)); }   // 【追加 0.953】M-4
       rgbaOut[i1 * 4] = g;
       rgbaOut[i1 * 4 + 1] = g;
       rgbaOut[i1 * 4 + 2] = g;

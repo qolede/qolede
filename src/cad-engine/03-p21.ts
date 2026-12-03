@@ -1120,7 +1120,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
     // 【追加 0.185】塗りつぶし (CadHatch) にもレイヤーを付ける。0.184 は作り直す種類に無く、
     // 塗りつぶしだけがいつもレイヤー "0" のままで、レイヤーを隠しても消えなかった。
-    else if (old instanceof CadHatch) {
+    // 【変更 0.953】だ円・だ円弧 (0.705 で足した) にも同じ手当てをする。0.952 まではレイヤー "0" のままで、レイヤーを隠しても、
+    // 非表示 (INVISIBILITY) のレイヤーでも消えなかった (0.952 のレビュー G-6)
+    else if (old instanceof CadHatch || old instanceof CadEllipse) {
       const nh = Object.assign(Object.create(Object.getPrototypeOf(old)), old);
       nh._props = newProps;
       entities[idx] = nh;

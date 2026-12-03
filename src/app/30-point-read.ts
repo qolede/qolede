@@ -556,6 +556,10 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const unitCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => { const v = Number(t[col[key]]); return v > 0 && v < 1; }))
     && sample.every(t => ['r', 'g', 'b'].every(key => { const s = t[col[key]]; return s === undefined || s.trim() === '' || Number(s) <= 1; }));
   const cs = unitCol ? 255 : 1;
+  // 【追加 0.953】色が 16 ビット (0〜65535。LAS から書き出した文字の点群など) なら 8 ビットへ縮める。0.952 までは 255 で頭を切り、
+  // ほとんどの点が白になった (0.952 のレビュー T-2)。先頭の行に 255 を超える色があれば全部を縮め、無ければ超えた値だけを縮める (LAS と同じ)
+  const wideCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => Number(t[col[key]]) > 255));
+  const c8 = (v: number) => Math.max(0, Math.min(255, wideCol || v > 255 ? v >> 8 : v)) | 0;
   const lineProc = (line: string) => {
     if (skipLeft > 0) { skipLeft--; return; }
     if (line === '' || line === '\r') return;
@@ -571,7 +575,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     if (r > c16) c16 = r;
     if (g > c16) c16 = g;
     if (b > c16) c16 = b;
-    sp.add(x, y, z, Math.min(255, r) | 0, Math.min(255, g) | 0, Math.min(255, b) | 0, num(t, 'i'), num(t, 'c'));
+    sp.add(x, y, z, c8(r), c8(g), c8(b), num(t, 'i'), num(t, 'c'));
   };
   const rest = await streamText(file, o, {
     onText: text => {

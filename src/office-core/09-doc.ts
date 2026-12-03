@@ -434,6 +434,7 @@ export function readDoc(cfb: Cfb): DocModel {
   let txbx: string[] = [];
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);
   if (ccp(6) > 0) txbx = plain(allText.slice(tbStart, tbStart + ccp(6))).map(s => s.trim()).filter(Boolean);
+  alignGrid(blocks);   // 【追加 0.953】F-3
   return { blocks, sects, notes, txbx, data, mainLen };
 }
 
@@ -715,6 +716,51 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   tail('文書の中のテキストボックス・図形に入っている文字', model.txbx, false);
   return pages;
 }
+// 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は
+// ほかの行よりセルが少ない。renderDocTable は列の位置を表の頭の行で決めるので、そのままでは列がずれる。
+// 【変更 0.953】.doc も同じで、横に結合したセルは幅の広い 1 つのセルとして入る (0.952 までは .doc ではそろえず、結合のある表の列がずれた。0.952 のレビュー F-3)
+// 全部の行の境目を集め、境目をまたぐセルは「結合の頭 (first) + 続き (merged)」に分ける (中身は頭のセルに残す)
+export function alignGrid(blocks: DocModel['blocks']) {
+  for (let s = 0; s < blocks.length; s++) {
+    if (!blocks[s].row) continue;
+    let e = s;
+    while (e + 1 < blocks.length && blocks[e + 1].row) e++;
+    const rows = blocks.slice(s, e + 1);
+    s = e;
+    const edges: number[] = [];
+    for (const r of rows) {
+      const t = r.tap;
+      if (!t || !t.cells) continue;
+      let x = t.left || 0;
+      for (const c of t.cells) { x += c.w; edges.push(x); }
+    }
+    edges.sort((a, b) => a - b);
+    const grid: number[] = [];
+    for (const x of edges) if (!grid.length || x - grid[grid.length - 1] > 20) grid.push(x);
+    if (grid.length > 200) continue;   // 境目がばらばらな表は、そろえない
+    for (const r of rows) {
+      const t = r.tap;
+      if (!t || !t.cells) continue;
+      const cells: DocTapCell[] = [], paras: DocPara[][] = [];
+      let x = t.left || 0;
+      t.cells.forEach((c, i) => {
+        const x1 = x + c.w;
+        const cut = grid.filter(g => g > x + 20 && g < x1 - 20);
+        if (!cut.length) { cells.push(c); paras.push((r.cells || [])[i] || []); x = x1; return; }
+        let a = x;
+        [...cut, x1].forEach((b, k) => {
+          cells.push(Object.assign({}, c, { w: b - a, first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true }));
+          paras.push(k === 0 ? (r.cells || [])[i] || [] : []);
+          a = b;
+        });
+        x = x1;
+      });
+      t.cells = cells;
+      r.cells = paras;
+    }
+  }
+}
+
 export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   const table = h('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);

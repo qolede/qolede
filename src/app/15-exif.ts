@@ -188,6 +188,9 @@ export const Exif = {
       out['GPS高度'] = (below && h ? '-' : '') + h + ' m' + (below ? ' (海面下)' : '');
     }
     if (g['GPS日付'] !== undefined) out['GPS日付'] = g['GPS日付'];
+    // 【追加 0.953】測地系 (WGS-84・TOKYO など) も出す。読んではいたが出しておらず、日本測地系の古い写真の位置 (約 400 m のずれ) を
+    // 世界測地系と見分けられなかった (0.952 のレビュー M-5)
+    if (typeof g['GPS測地系'] === 'string' && g['GPS測地系'].trim()) out['GPS測地系'] = g['GPS測地系'].trim();
   }
 };
 

@@ -508,7 +508,14 @@ const TextView_ = {
     } else if (mode === 'table') {
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
-      const doc = OfficeCore.textTable(text, { delimiter: TextView.delimiter, name: TextView.file ? TextView.file.name : 'CSV' });
+      // 【追加 0.953】拡張子が .csv でも、先頭の行にカンマが無くタブがあれば、タブ区切りとして表にする (Excel の「Unicode テキスト」や
+      // 測量の道具の書き出しを .csv にしたもの)。0.952 までは 1 列の表になった (0.952 のレビュー M-3)
+      let delim = TextView.delimiter;
+      if (delim === ',') {
+        const first = (text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text).split(/\r\n|\n|\r/, 30).find(l => l.trim() !== '') || '';
+        if (first.includes('\t') && !first.includes(',')) delim = '\t';
+      }
+      const doc = OfficeCore.textTable(text, { delimiter: delim, name: TextView.file ? TextView.file.name : 'CSV' });
       TextView.tableRows = doc.rowCount ?? 0;
       TextView.tableCut = !!doc.cut;
       if (doc.cut) notes.push('セルが多いため (上限 ' + CSV_CELLS.toLocaleString() + ' セル)、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString() + ' 行を表示しています');   // 【変更 0.651】W02

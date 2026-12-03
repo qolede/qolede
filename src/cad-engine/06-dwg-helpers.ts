@@ -227,6 +227,17 @@ export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】押し出しが (0,0,-1) の図形は、その座標系の X が図面の X と逆を向く。鏡に映した部品に多い。
   // 0.579 までは押し出しを読み捨てていて、鏡に映した円・円弧・折れ線・ブロックが反対側に描かれた。斜めの押し出しは今までどおり無視する
+  // 【追加 0.953】法線が下向き (0, 0, -1) のだ円弧のパラメーター。だ円の中心と長軸は WCS だが、パラメーターは法線のまわりを反時計回りに
+  // 進むので、上から見ると時計回りになる。始まりと終わりを入れ替えて符号を返す。0.952 までは法線を見ず、鏡像にしただ円弧の
+  // 「残りの側」を描いた (全周のだ円は同じ。0.952 のレビュー G-9)
+  static ellipseParams(sp: number, ep: number, nz: number): [number, number] {
+    if (!(nz < 0) || !Number.isFinite(sp) || !Number.isFinite(ep)) return [sp, ep];
+    const span = ep - sp, TAU = Math.PI * 2;
+    if (Math.abs(Math.abs(span) - TAU) < 1e-9 || Math.abs(span) < 1e-12) return [sp, ep];
+    let a = -ep, b = -sp;
+    while (a < 0) { a += TAU; b += TAU; }
+    return [a, b];
+  }
   static flipOcs(e: CadEntity, ex: number[] | null | undefined) {
     if (!ex || !(ex[2] < 0) || Math.abs(ex[0]) > 1e-6 || Math.abs(ex[1]) > 1e-6) return;
     const fx = (p: Point2D) => new Point2D(-p.x, p.y);

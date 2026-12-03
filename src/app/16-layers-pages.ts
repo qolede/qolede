@@ -55,7 +55,8 @@ export const CadLayerSource = {
     return r.layerInfo().map(i => {
       const fileHex = (i.color && i.color.toHex) ? i.color.toHex() : '#ffffff';
       const hex = CadRenderer.resolveDisplayColor(fileHex, r.theme);
-      return { key: i.name, name: i.name, visible: i.visible, count: i.count, hex, tip: layerColorLabel(i.color, hex) as string | null };
+      const tip = layerColorLabel(i.color, hex) + (i.plottable ? '' : '\n印刷しないレイヤ (ふだんは描きません。チェックを入れると描きます)');   // 【追加 0.953】V-2
+      return { key: i.name, name: i.name, visible: i.visible, count: i.count, hex, tip: tip as string | null };
     });
   },
   setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setLayerVisible(key, on); },
@@ -68,7 +69,7 @@ export const CadLayerSource = {
   invert() {
     const r = window.currentCadRenderer;
     if (!r) return;
-    for (const i of r.layerInfo()) r.doc.ensureLayer(i.name).visible = !i.visible;
+    for (const i of r.layerInfo()) if (i.plottable) r.doc.ensureLayer(i.name).visible = !i.visible;   // 【変更 0.953】印刷しないレイヤは変えない (V-2)
     r.draw();
   }
 };
