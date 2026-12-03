@@ -107,13 +107,12 @@ describe('受入試験 (仕様書 7 節)', () => {
     expect(order(tree, 'xml', meta2)).toEqual(ids('BCA'));
     expect(order(tree, 'serial', meta2)).toEqual(ids('CAB'));
   });
-  // 【変更 0.950】ファイル名順は、ツリーに見えている名前 (表題) の自然順。0.949 までは実名だけで並べ、表題の並びがばらばらになった (作者の報告)
-  test('T02 ファイル名順は見えている名前の自然順 (表題があれば表題、同じなら実名)', () => {
+  // 【変更 0.951】実ファイル名順 (name) は実名の自然順で表示名に左右されない (0.949 までと同じ)。見えている名前の順は表題（図面名）順 (title)
+  test('T02 実ファイル名順は実名の自然順で、表示名に左右されない。表題順は見えている名前の順', () => {
     const tree = [folder('root', [file('root/い.jpg', '表題 2'), file('root/file10.jpg', '表題 10'), file('root/あ.jpg', '表題 1'), file('root/file2.jpg', 'file2.jpg')])];
     const meta = new Map<string, SortMeta>(['い.jpg', 'file10.jpg', 'あ.jpg', 'file2.jpg'].map((n, i) => ['root/' + n, { name: n, scanOrder: i }]));
-    expect(order(tree, 'name', meta)).toEqual(['root/file2.jpg', 'root/あ.jpg', 'root/い.jpg', 'root/file10.jpg']);
-    const plain = [folder('root', ['い.jpg', 'file10.jpg', 'あ.jpg', 'file2.jpg'].map(n => file('root/' + n)))];
-    expect(order(plain, 'name', meta)).toEqual(['root/file2.jpg', 'root/file10.jpg', 'root/あ.jpg', 'root/い.jpg']);
+    expect(order(tree, 'name', meta)).toEqual(['root/file2.jpg', 'root/file10.jpg', 'root/あ.jpg', 'root/い.jpg']);
+    expect(order(tree, 'title', meta)).toEqual(['root/file2.jpg', 'root/あ.jpg', 'root/い.jpg', 'root/file10.jpg']);
   });
   test('T03 XML の日付を優先し、更新日時へのフォールバックと欠損を区別する', () => {
     const col = collect([{ path: 'r/PHOTO/PHOTO.XML', text: photoXml([{ serial: '1', name: 'A.JPG', date: '2026-01-01' }, { serial: '2', name: 'B.JPG', date: '2026-02-01' }]) }]);
