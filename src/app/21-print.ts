@@ -16,6 +16,9 @@ import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 まで�
 import { TiffPager } from './16-layers-pages';
 import type { LayerCache } from './01-cad-renderer';
 import type { FileRec } from './02-file-rec';
+// 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを
+// 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
+export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
 import type { AuthItem, AuthRow } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUI.current の結果。token は run で足す開き直しの世代)
@@ -1170,7 +1173,7 @@ const PrintUI_ = {
     const now = new Date();
     const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
       now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
-    const cssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
+    const cssStr = printCssStr;   // 【変更 0.948】2 か所で同じものを書いていたのを 1 つに
     const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
     const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
     PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm ' + MX + 'mm 12mm; ' +
@@ -1284,7 +1287,7 @@ const PrintUI_ = {
     const now = new Date();
     const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
       now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
-    const cssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
+    const cssStr = printCssStr;   // 【変更 0.948】2 か所で同じものを書いていたのを 1 つに
     const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
     const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
     PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm 9mm 12mm; ' +

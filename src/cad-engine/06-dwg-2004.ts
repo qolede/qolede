@@ -1,6 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
+import { CAD_EXPAND_DOC_ENTITIES, DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { CadBlock, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -151,16 +151,23 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       if (name === "AcDb:AcDbObjects" || name === "AcDb:Handles" || name === "AcDb:Header" || name === "AcDb:Classes") {
         const pages = [];
         let total = 0;
+        // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
+        // 0.946 までは 1 ページを並べた数だけ展開してつなぎ、131 KB のファイルで 800 MB を超えた。見つからないページは TypeError だった
+        const usedPages = new Set<number>();
         for (let p = 0; p < pageCount; p++) {
           const pId = buf.getInt32(pos, true);
           pos += 4;
           const dSize = buf.getInt32(pos, true);
           pos += 12;
           const page = this.pageById(pId);
+          if (!page) throw new FormatError("Data page not found");
+          if (usedPages.has(pId)) continue;   // 二度目は読まない
+          usedPages.add(pId);
           const cData = this.data.subarray(page.addr + 32, page.addr + 32 + dSize);
           const dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData;
-          pages.push(dData);
           total += dData.length;
+          if (total > DWG_SECTION_BYTES) throw new FormatError("Section too large");
+          pages.push(dData);
         }
         const combined = new Uint8Array(total);
         let cOff = 0;
@@ -261,7 +268,13 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       // DwgHelpers.appendPaperSpaceHandle() のコメント。
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
       // 【修正 0.858】ブロック見出し 1 つずつを try で囲む。0.857 までは全体で 1 つだったので、1 つ壊れると後ろのブロックが全部無くなった (R2000 はもとから 1 つずつ)。0.802 のレビューの C13。
+      // 【修正 0.948】同じブロック見出しを何度も並べた細工を除き、図形の数の上限はブロックごとではなく全部のブロックの合計で見る
+      // (0802 のレビューの C4 の残り。0.946 までは *Paper_Space を 4,095 回並べると、同じ図形の写しが 4,096 組できた)
+      const seenHdr = new Set<bigint>();
+      let blockEnts = 0;
       for (const h of hdrs) try {
+        if (seenHdr.has(h)) continue;
+        seenHdr.add(h);
         if (!this.objectMap.has(h)) continue; // 無効/存在しないハンドルはスキップ
         const br = this.createObjReader(this.objectMap.get(h));
         const bst = br.position();
@@ -307,7 +320,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         // 【追加 0.760】同じハンドルを何度も並べた細工 (所有ハンドル列) で、同じ図形を読み直して図形が際限なく増えた。ブロックは同じ図形を 2 度持たない
         const seenEh = new Set<bigint>();
         for (const eh of oHdrs) {
-          if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
+          if (seenEh.has(eh) || blockEnts + ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
           seenEh.add(eh);
           BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
         }
@@ -315,6 +328,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         // キーを一意化する (ふつうのブロックは従来どおり後勝ちの上書き)。
         const bKey = DwgHelpers.uniqueBlockKey(blocks, bName);
         blocks[bKey] = new CadBlock(bKey, new Point2D(basePt[0], basePt[1]), ents);
+        blockEnts += ents.length;
         // 【追加 0.134】用紙空間だけ「ハンドル → blocks{} のキー」を控える。
         // LAYOUT (シート名・タブ順) と結び付けるのに使う。
         if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);

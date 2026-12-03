@@ -59,3 +59,17 @@ export function p21RefList(s: string): number[] {
   if (s.startsWith("(")) s = s.slice(1, -1);
   return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !isNaN(p));
 }
+
+// 【追加 0.948】SXF のフィーチャコメント (#10 = line_feature(…)) を拾う。0.946 までは 02-sxf と 03-p21 が
+// /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s をそのまま exec しており、「)」の無い長いコメントでは「#」の 1 つずつから
+// 末尾まで読み直して、100 KB で 0.6 秒、1 MB で約 60 秒かかった。同じ形を、先頭から 16 個までの「#」の位置だけで試す
+// (1 回の試しは末尾から最後の「)」まで戻るだけなので、長さに比例する)。返す値は前の exec と同じ形
+const SXF_FEATURE_AT = /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/sy;
+export function sxfFeatureMatch(s: string): RegExpExecArray | null {
+  for (let at = s.indexOf('#'), n = 0; at >= 0 && n < 16; at = s.indexOf('#', at + 1), n++) {
+    SXF_FEATURE_AT.lastIndex = at;
+    const m = SXF_FEATURE_AT.exec(s);
+    if (m) return m;
+  }
+  return null;
+}

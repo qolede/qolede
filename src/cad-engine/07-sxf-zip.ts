@@ -1,4 +1,5 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { CAD_FILE_BYTES } from '../common/limits';   // 【追加 0.948】
 import { SfcReader } from './02-sxf';
 import { P21Reader } from './03-p21';
 import { ZipReader } from '../common/zip';
@@ -41,8 +42,11 @@ export class SxfZipReader {
       throw new FormatError('ZIP 書庫の中に SXF (SFC / P21) が見つかりませんでした。' +
         '中身: ' + entries.map(e => e.name).slice(0, 5).join(', '));
     }
-    const bytes = await SxfZipReader.extract(buffer, target);
-    const inner = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    // 【修正 0.948】書庫の中の図面も、そのままの図面と同じ大きさ (CAD_FILE_BYTES) までに抑える。0.946 までは上限が ZIP の 1 GB だけで、
+    // 300 KB の SFZ が 300 MB に膨らみ、写しと文字への直しで 2 GB を超えた。展開したものは写さずにそのまま渡す
+    const bytes = await SxfZipReader.extract(buffer, target, 0, CAD_FILE_BYTES);
+    const inner = (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer
+      : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer;
     const kind = SxfZipReader.sniffKind(bytes, target.name);
     // 図面の名前は、書庫の中の名前ではなく成果品の中でのファイル名を使う。
     // ツリーやステータスバーに出ている名前と食い違わないようにするため。

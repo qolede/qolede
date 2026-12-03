@@ -2,6 +2,7 @@
 // 器は単純で、ファイルの先頭の位置表から節の位置を引く (圧縮も暗号も無い)。オブジェクトの位置はファイルの先頭からの位置。
 // 図形の読み方は BaseDwgParser が版を見て切り替える。決まりは ODA の DWG 仕様書と、ezdwg (MIT) の CHANGELOG に書かれた失敗の型で確かめた。
 import { FormatError } from '../common/errors';
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.948】
 import { CadBlock, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 import { BaseDwgParser } from './06-dwg-base';
@@ -122,9 +123,11 @@ export class Dwg2000Parser extends BaseDwgParser {
     return { hdrs, msH, psH };
   }
   // -------------------------------------------------------------------------------------------------
-  entitiesOf(first: bigint, last: bigint) {
+  // 【修正 0.948】図形の数を room まで (R2004 以降と同じ CAD_EXPAND_DOC_ENTITIES。0.946 までは R2000 だけ上限が無く、
+  // MINSERT を並べた細工で何億もの図形を作った。0802 のレビューの C4 の残り)
+  entitiesOf(first: bigint, last: bigint, room = CAD_EXPAND_DOC_ENTITIES) {
     const ents: CadEntity[] = [];
-    if (first && last) this.walkChain(first, last, h => BaseDwgParser.collectEntity(ents, this.parseEntity(h)));
+    if (first && last) this.walkChain(first, last, h => { if (ents.length <= room) BaseDwgParser.collectEntity(ents, this.parseEntity(h)); });
     return ents;
   }
   // -------------------------------------------------------------------------------------------------
@@ -135,14 +138,20 @@ export class Dwg2000Parser extends BaseDwgParser {
       const { hdrs, psH } = this.readControlEntries();
       if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
+      // 【修正 0.948】同じブロック見出しは 1 度だけ読み、図形の数は全部のブロックの合計で抑える (R2004 以降と同じ)
+      const seenHdr = new Set<bigint>();
+      let blockEnts = 0;
       for (const h of hdrs) {
-        if (!this.objectMap.has(h)) continue;
+        if (!this.objectMap.has(h) || seenHdr.has(h)) continue;
+        seenHdr.add(h);
         let b = null;
         try { b = this.readBlockHeader(h); } catch (e) { ParseWarn.skip("Dwg2000Parser.readBlockHeader", e); }
         if (!b || /^\*model_space/i.test(b.name)) continue;
         const bName = DwgHelpers.uniquifyAnonymousBlockName(b.name, h);
         const bKey = DwgHelpers.uniqueBlockKey(blocks, bName);
-        blocks[bKey] = new CadBlock(bKey, new Point2D(b.basePt[0], b.basePt[1]), this.entitiesOf(b.first, b.last));
+        const ents = this.entitiesOf(b.first, b.last, Math.max(0, CAD_EXPAND_DOC_ENTITIES - blockEnts));
+        blockEnts += ents.length;
+        blocks[bKey] = new CadBlock(bKey, new Point2D(b.basePt[0], b.basePt[1]), ents);
         if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);
       }
     } catch (e) { ParseWarn.skip("Dwg2000Parser.parseBlocks", e); }

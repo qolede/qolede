@@ -312,7 +312,8 @@ const TextView_ = {
     const sniffed = sniffText(ext, u8, TextView.treeFmt);
     TextView.isGeo = sniffed.isGeo;
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
-    TextView.step = (opts && opts.step) || STEP_EXTS[ext] || null;   // 【追加 0.756】.p21 でも中身が 3D の STEP なら (06-preview の cad から)
+    TextView.step = (opts && opts.step) || (Object.prototype.hasOwnProperty.call(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
+      // 【追加 0.756】.p21 でも中身が 3D の STEP なら (06-preview の cad から)
     TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
     TextView.isLx = sniffed.isLx;
@@ -529,13 +530,15 @@ const TextView_ = {
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
     ReadLogNote.text(notes);   // 【追加 0.861】読み取り結果の一覧にも残す
-    pageEl('text-mode-table').setAttribute('aria-pressed', String(TextView.mode !== 'text' && TextView.mode !== 'map' && TextView.mode !== 'draw' && TextView.mode !== 'points'));
-    pageEl('text-mode-points').setAttribute('aria-pressed', String(TextView.mode === 'points'));
+    // 【修正 0.948】押された印は実際に出している形 (mode) から決める。0.946 までは選んだ形 (TextView.mode) から決め、大きい・読めない
+    // Markdown や木を文字のまま出したときも「整形」が押された印のままだった
+    pageEl('text-mode-table').setAttribute('aria-pressed', String(mode !== 'text' && mode !== 'map' && mode !== 'draw' && mode !== 'points'));
+    pageEl('text-mode-points').setAttribute('aria-pressed', String(mode === 'points'));
     // 【修正 0.506】木にできない大きな LandXML では「整形」を押せなくする。0.503 までは押すと木にならず、ファイル全体を読み直していた
     (pageEl('text-mode-table') as HTMLButtonElement).disabled = bigLx;
-    pageEl('text-mode-map').setAttribute('aria-pressed', String(TextView.mode === 'map'));
-    pageEl('text-mode-draw').setAttribute('aria-pressed', String(TextView.mode === 'draw'));
-    pageEl('text-mode-text').setAttribute('aria-pressed', String(TextView.mode === 'text'));
+    pageEl('text-mode-map').setAttribute('aria-pressed', String(mode === 'map'));
+    pageEl('text-mode-draw').setAttribute('aria-pressed', String(mode === 'draw'));
+    pageEl('text-mode-text').setAttribute('aria-pressed', String(mode === 'text'));
     TextView.wrapChk.disabled = mode !== 'text';
     try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
   },

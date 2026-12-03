@@ -745,7 +745,12 @@ export const PdfPane = {
   zoom(factor: number, x = 0, y = 0) {
     const s = PdfPane.session;
     if (!s || !s.pdf || !PdfPane.current(s)) return;
-    const next = Math.max(0.05, Math.min(8, s.scale * factor));
+    // 【修正 0.948】範囲 (0.05〜8 倍) の外へさらに出る操作だけを止める (写真の 0.943 の 939-02 と同じ決まり)。0.946 までは操作の後の倍率を
+    // 範囲に収めたので、幅に合わせて 8 倍を超えていた小さなページ (幅 100 pt で 13.7 倍) を「拡大」すると 8 倍に縮んだ
+    let next = s.scale * factor;
+    if (!isFinite(next) || !(next > 0)) return;
+    if (factor > 1 && next > 8) { if (s.scale >= 8) return; next = 8; }
+    if (factor < 1 && next < 0.05) { if (s.scale <= 0.05) return; next = 0.05; }
     const ratio = next / s.scale;
     s.tx = x - (x - s.tx) * ratio;
     s.ty = y - (y - s.ty) * ratio;

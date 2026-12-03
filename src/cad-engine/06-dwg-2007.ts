@@ -337,12 +337,19 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   readDataSection(pages: { pId: number; cSize: number; uSize: number }[]) {
     const bufs = [];
     let tot = 0;
+    // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
+    // 記録の圧縮後の大きさがファイルに残る分より大きいページも断る (0.946 までは記録どおりに Reed-Solomon の表を確保した)
+    const used = new Set<number>();
     for (const p of pages) {
       const phys = this.pagesMap.get(p.pId);
       if (!phys) continue;
+      if (used.has(p.pId)) continue;   // 二度目は読まない
+      used.add(p.pId);
+      if (!(p.uSize >= 0 && p.cSize >= 0) || tot + p.uSize > DWG_SECTION_BYTES) throw new FormatError('DWG の区画が大きすぎます');
       const peSize = (p.cSize + 7) & ~7;
       const bc = Math.floor((peSize + 250) / 251);
       const rsSize = (bc * 255 + 7) & ~7;
+      if (phys.off + peSize > this.data.length) throw new FormatError('DWG のページがファイルの終わりを越えています');
       const rsData = this.data.subarray(phys.off, phys.off + rsSize);
       const peData = Dwg2007Parser.decodeRs(rsData, bc, 251);
       const d = p.cSize < p.uSize ? Dwg2007Parser.decompressR2007(peData.subarray(0, p.cSize), p.uSize) : peData.subarray(0, p.uSize);
@@ -472,7 +479,13 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const psH = DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl);
       if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
+      // 【修正 0.948】同じブロック見出しを何度も並べた細工を除き、図形の数の上限はブロックごとではなく全部のブロックの合計で見る
+      // (0802 のレビューの C4 の残り。0.946 までは *Paper_Space を 4,095 回並べると、同じ図形の写しが 4,096 組できた)
+      const seenHdr = new Set<bigint>();
+      let blockEnts = 0;
       for (const h of hdrs) try {   // 【修正 0.858】ブロック 1 つずつを try で囲む (1 つ壊れても後ろのブロックを読む。C13)
+        if (seenHdr.has(h)) continue;
+        seenHdr.add(h);
         if (!this.objectMap.has(h)) continue; // 無効/存在しないハンドルはスキップ
         const bCtx = this.createObjCtx(this.objectMap.get(h));
         if (bCtx.type !== 49) continue;
@@ -513,7 +526,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         // 【追加 0.858】R2004 (0.760) と同じ備え: 同じハンドルを 2 度読まず、図形の数が上限を超えたら止める。0.802 のレビューの C4。
         const seenEh = new Set<bigint>();
         for (const eh of oHdrs) {
-          if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
+          if (seenEh.has(eh) || blockEnts + ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
           seenEh.add(eh);
           BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
         }
@@ -521,6 +534,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         // キーを一意化する (ふつうのブロックは従来どおり後勝ちの上書き)。
         const bKey = DwgHelpers.uniqueBlockKey(blocks, bName);
         blocks[bKey] = new CadBlock(bKey, new Point2D(basePt[0], basePt[1]), ents);
+        blockEnts += ents.length;
         // 【追加 0.134】用紙空間だけ「ハンドル → blocks{} のキー」を控える。
         // LAYOUT (シート名・タブ順) と結び付けるのに使う。
         if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);

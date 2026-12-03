@@ -26,5 +26,9 @@ export function bomEncoding(u8: Uint8Array): BomEncoding | null {
  */
 export function xmlDeclEncoding(head: string): string | null {
   const m = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*['"]([^'"]+)['"]/i.exec(head);
+  // 【修正 0.948】UTF-16・UTF-32 (UCS-2・UCS-4) の名前は使わない。宣言を 1 バイトの字として読めたなら、中身は UTF-16 ではない
+  // (.NET の StringWriter で書くと、UTF-8 や Shift_JIS のファイルに encoding="utf-16" が残る)。0.946 までは UTF-16LE として読み、
+  // 管理ファイルが全部化けて項目が取れなかった。使う側は推し量りに下がる
+  if (m && m[1] && /^(?:utf-?(?:16|32)|ucs-?[24]|unicode)(?:[-_]?(?:le|be))?$/i.test(m[1].trim())) return null;
   return m && m[1] ? m[1] : null;
 }

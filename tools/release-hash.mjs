@@ -9,6 +9,15 @@ export const sha256Of = (buf) => crypto.createHash('sha256').update(buf).digest(
 export const hashLine = (hash, name) => hash + '  ' + name + '\n';
 export const manifestLine = (ver, hash, bytes, date) => '0.' + ver + ' ' + hash + ' ' + bytes + ' ' + date + '\n';
 
+// 【追加 0.948】docs/releases.txt に書いた版のハッシュ・バイト数 (無ければ null)。repro が組み立て直した HTML と比べ、release が書く前に確かめる
+export function manifestEntry(file, ver) {
+  if (!fs.existsSync(file)) return null;
+  const head = '0.' + ver + ' ';
+  const l = fs.readFileSync(file, 'utf8').split('\n').find(x => x.startsWith(head));
+  if (!l) return null;
+  const [, hash, bytes] = l.split(' ');
+  return { hash, bytes: Number(bytes) };
+}
 // 同じ版が既に書いてあれば止める (HTML を上書きしないのと同じ考え)
 export function addToManifest(file, line) {
   const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';

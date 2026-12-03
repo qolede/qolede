@@ -1,7 +1,7 @@
 // 【追加 0.586】DWF 6 (ZIP の中の W2D)・旧 DWF と裸の W2D・DWFx (OPC と XPS の FixedPage) を読み、図形のモデルに直す。
 // 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
 import { FormatError, UserError } from '../common/errors';
-import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.825】
+import { CAD_EXPAND_DOC_ENTITIES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
 import { ZipReader, ZipEntry } from '../common/zip';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './00-model';
 import { cadEllipseEntity } from './10-dgn-v7';
@@ -185,7 +185,8 @@ class Archive {
   async read(name: string) {
     const e = this.map.get(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase());
     if (!e) throw new FormatError('書庫の中にありません: ' + name);
-    return ZipReader.extract(this.buffer, e);
+    // 【修正 0.948】書庫の中の 1 件は W2D の展開と同じ上限まで (0.946 までは ZIP の 1 GB だけだった)
+    return ZipReader.extract(this.buffer, e, 0, W2D_EXPANDED_BYTES);
   }
   names() { return Array.from(this.map.keys()); }
 }

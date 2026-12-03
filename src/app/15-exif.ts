@@ -5,6 +5,7 @@
 //  ・JPEG の APP1(Exif) と TIFF の IFD を読む
 //  ・IFD0 / ExifIFD / GPSIFD の主要タグのみを人間可読な形にして返す
 // =================================================================================================
+import { EXIF_HEAD_BYTES, EXIF_TIFF_WHOLE_BYTES } from '../common/limits';   // 【追加 0.948】
 export const Exif = {
   TAGS: <Record<number, string>>{
     0x010F: 'メーカー', 0x0110: '機種', 0x0112: '向き(Orientation)',
@@ -46,6 +47,18 @@ export const Exif = {
   },
   fromTiff(buf: ArrayBuffer) {
     return Exif._readTiff(new DataView(buf), 0);
+  },
+  // 【追加 0.948】EXIF を読むための先頭部分。JPEG は先頭 256 KB。TIFF は IFD (タグの表) がファイルの後ろにあることが多い
+  // (libtiff や多くのスキャナーは絵の後ろに書く) ので、先頭の IFD が 256 KB より後ろなら、32 MB までのファイルは全部を読む。
+  // 0.946 までは 256 KB だけを読み、そうした TIFF の EXIF の欄と撮影日が黙って出なかった
+  async headOf(file: Blob, isTiff: boolean): Promise<ArrayBuffer> {
+    const HEAD = EXIF_HEAD_BYTES, WHOLE = EXIF_TIFF_WHOLE_BYTES;
+    const buf = await file.slice(0, HEAD).arrayBuffer();
+    if (!isTiff || file.size <= HEAD || file.size > WHOLE || buf.byteLength < 8) return buf;
+    const dv = new DataView(buf), b0 = dv.getUint8(0);
+    if (b0 !== 0x49 && b0 !== 0x4D) return buf;
+    const ifd0 = dv.getUint32(4, b0 === 0x49);
+    return ifd0 + 2 + 12 * 64 <= HEAD ? buf : file.arrayBuffer();
   },
   _readTiff(dv: DataView, base: number): Record<string, any> | null {
     if (base + 8 > dv.byteLength) return null;

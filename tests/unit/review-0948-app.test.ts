@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+// 【追加 0.948】コード全体のレビュー (0.946 が対象) の直しのうち、本体 (src/app) の分を確かめる。
+import { describe, expect, test } from 'vitest';
+import { PointRead } from '../../src/app/30-point-read';
+import { soilUnit } from '../../src/app/37-soil-table';
+import { DataParse } from '../../src/app/24-data-parse';
+import { PdfFacts } from '../../src/app/15-pdf-facts';
+import { printCssStr } from '../../src/app/21-print';
+
+describe('A3-01 PCD (binary): 途中で切れたファイルも、残っている点を読む', () => {
+  test('見出しは 10 点、中身は 2 点', async () => {
+    const hdr = 'VERSION .7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH 10\nHEIGHT 1\nPOINTS 10\nDATA binary\n';
+    const f = new File([hdr, new Float32Array([1, 2, 3, 4, 5, 6])], 'a.pcd');
+    const ps = await PointRead.read(f);   // 0.946 までは RangeError
+    expect(ps && ps.n).toBe(2);
+    expect(JSON.stringify(ps)).toContain('途中で切れています');
+  });
+});
+
+describe('A3-02 ファイルの中の名前で表を引くとき、constructor などを拾わない', () => {
+  test('土質の単位・拡張子の表', () => {
+    expect(soilUnit('constructor', 5)).toBe('');
+    expect(soilUnit('toString', 5)).toBe('');
+    expect(DataParse.formatOf('constructor')).toBeNull();
+    expect(DataParse.formatName('toString')).toBe('');
+    expect(PointRead.fmtOf('x.constructor')).toBeNull();
+    expect(PointRead.fmtOf('x.las')).toBe('las');
+  });
+});
+
+describe('A2-02 PDF のページの大きさ: 長い数字の並びでも止まらない', () => {
+  test('/MediaBox [ の後ろに 20 万字の数字', () => {
+    const t = Date.now();
+    expect(PdfFacts.pageSizeOf('<< /Type /Page /MediaBox [' + '1'.repeat(200000) + 'x] >>')).toBeNull();
+    expect(Date.now() - t).toBeLessThan(1000);   // 0.946 までは数十秒
+    expect(PdfFacts.pageSizeOf('<< /Type /Page /MediaBox [0 0 595.3 841.9] >>')).toEqual({ w: 595.3, h: 841.9 });
+  });
+});
+
+describe('A2-03 印刷の @page の文字列: 制御文字で CSS の文字列が終わらない', () => {
+  test('\\f も空白にする', () => {
+    const s = printCssStr('X\f}} tr{display:none} "a\\b');
+    expect(s).not.toMatch(/[\u0000-\u001f]/);
+    expect(s).toBe('"X }} tr{display:none} \\"a\\\\b"');
+  });
+});

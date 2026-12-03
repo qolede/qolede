@@ -152,8 +152,9 @@ export const Xml = {
 
 export const DataParse = {
   // 拡張子が木で見られる形式か
-  formatOf(ext: string): Fmt | null { return EXT_FMT[ext] || null; },
-  formatName(ext: string) { const f = EXT_FMT[ext]; return f ? FMT_NAME[f] : ''; },
+  // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor・x.toString を木の形式と見ない)
+  formatOf(ext: string): Fmt | null { return Object.prototype.hasOwnProperty.call(EXT_FMT, ext) ? EXT_FMT[ext] : null; },
+  formatName(ext: string) { const f = DataParse.formatOf(ext); return f ? FMT_NAME[f] : ''; },
   // ---- 読み取り (読み取れなければ投げる) ----
   parse(text: string, fmt: Fmt): Parsed {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);

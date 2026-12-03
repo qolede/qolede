@@ -3,7 +3,7 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor,
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfFeatureParser } from './02-sxf';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote } from './03-p21-text';
+import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './03-p21-text';
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**
@@ -139,7 +139,6 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     //    優先する) はそのまま保つ。
     const fromComment = new Map();
     const plain = new Map();
-    const FEATURE_RE = /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s;
     let pos = 0;
     let nextC = dataSection.indexOf('/*', 0);
     let nextH = dataSection.indexOf('#', 0);
@@ -155,7 +154,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
         //   SXF\n#10 = line_feature(...)\n SXF
         // のような形なので、位置を決め打ちせず正規表現で拾う。
         const inner = dataSection.substring(nextC + 2, end);
-        const m = FEATURE_RE.exec(inner);
+        const m = sxfFeatureMatch(inner);
         if (m) {
           const id = parseInt(m[1], 10);
           fromComment.set(id, {

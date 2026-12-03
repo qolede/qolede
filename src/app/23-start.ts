@@ -637,6 +637,15 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  // 【変更 0.948】信憑性確認・改ざん検知の一覧も、出しているあいだはキーを裏のビューワへ渡さず、Tab は一覧の中で回す。
+  // 0.946 までは Alt + ← → (履歴)・Alt + ↑・Alt + Enter・Ctrl + Home / End を先に処理し、一覧の裏のファイルが変わった
+  if (AuthList.isOpen()) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape' || ((e.key === 'k' || e.key === 'K') && !isTypingTarget(e.target as Element))) { e.preventDefault(); AuthList.hide(); }
+      else if (AuthList.el) trapTab(e, AuthList.el);
+    }
+    return;
+  }
   // 【追加 0.132】SELECT を加えた。ページ送りの帯にドロップダウンを
   // 置いたため、そこにフォーカスがある状態の ←→ や Space を横取りすると
   // 「選択肢を変えたつもりが隣のファイルへ移動していた」ことになる。
@@ -694,11 +703,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザ標準操作を邪魔しない
-  // 【追加 0.197】信憑性確認・改ざん検知の一覧を出しているあいだは、Esc と K だけを受ける
-  if (AuthList.isOpen()) {
-    if (e.key === 'Escape' || e.key === 'k' || e.key === 'K') { e.preventDefault(); AuthList.hide(); }
-    return;
-  }
+  // 【追加 0.197】信憑性確認・改ざん検知の一覧を出しているあいだは、Esc と K だけを受ける (【変更 0.948】上のヘルプの次へ移した)
   switch (e.key) {
     case 'ArrowRight':
     case ' ':

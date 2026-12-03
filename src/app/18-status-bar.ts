@@ -22,8 +22,10 @@ import { FileInfo } from './15-file-info';
 //   市販ソフトの下端表示に合わせたもの。閲覧の邪魔にならないよう1行に収める。
 // =================================================================================================
 export const StatusBar = {
-  // ファイルを読み直さないよう、諸元は id ごとに控えておく。
-  _cache: new Map<string, string>(),
+  // ファイルを読み直さないよう、諸元はファイルごとに控えておく。
+  // 【修正 0.948】控えはファイル (File) で引く。0.946 までは木の id (root/PHOTO/PIC/P0000001.JPG。成果品の名前を含まない) で引き、
+  // 別の成果品・直した成果品を開いても、同じパスのファイルに前の成果品の種類・画素数・サイズ・撮影日が出た
+  _cache: new WeakMap<Blob, string>(),
   // 【追加 0.839】PDF の表示の経路 (05-pdf-view の PdfDisplay.route)。読み合いが回り込まないよう 23-start が渡す
   pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string; copy?: boolean } | null),   // 【変更 0.918】copy: 写しである旨を添える
   _seq: 0,
@@ -102,12 +104,13 @@ export const StatusBar = {
     // 0.680 までは世代を進める前に戻ったので、読み終えた前の写真の種類・画素数がフォルダの詳細に出た (0.653 のレビューの X27)
     const seq = ++StatusBar._seq;
     if (!f || !f.file) { el.textContent = ''; el.removeAttribute('title'); return; }
-    const cached = StatusBar._cache.get(f.id);
+    const cached = StatusBar._cache.get(fileOf(f));
     if (cached !== undefined) { el.innerHTML = StatusBar._live(f, cached); StatusBar._title(el); return; }
     el.textContent = '';
     el.removeAttribute('title');
     StatusBar._build(f).then(s => {
-      StatusBar._cache.set(f.id, s);
+      // 【修正 0.948】TIFF の画素数は絵を読み終えてから分かる。分からないうちの諸元は控えない (0.946 までは控えて、画素数が出ないままだった)
+      if (!(/^tiff?$/i.test((f.name.split('.').pop() || '')) && s.indexOf('画素数') < 0)) StatusBar._cache.set(fileOf(f), s);
       // 読んでいるあいだに別のファイルへ移っていたら書き換えない。
       if (seq === StatusBar._seq) { el.innerHTML = StatusBar._live(f, s); StatusBar._title(el); }
     }).catch(() => {});
@@ -210,7 +213,7 @@ export const StatusBar = {
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return null;
     try {
-      const buf = await fileOf(f).slice(0, 256 * 1024).arrayBuffer();
+      const buf = await Exif.headOf(fileOf(f), isTiff);   // 【変更 0.948】TIFF の後ろの IFD も読む
       const tags: Record<string, unknown> | null = isJpeg ? Exif.fromJpeg(buf) : Exif.fromTiff(buf);
       const v = tags && (tags['撮影日時'] || tags['デジタル化日時'] || tags['更新日時']);
       if (!v) return null;

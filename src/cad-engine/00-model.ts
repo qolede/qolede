@@ -262,6 +262,16 @@ export class CadBlock { // mathacad/model/CadBlock.java
 //   %%nnn     → 文字コード指定
 //   \S a^b;   → a/b   (^ の他に / と # も区切りに使われる)
 // =================================================================================================
+const CAD_MBCS_NAMES: Record<string, string> = { '1': 'shift_jis', '2': 'big5', '3': 'euc-kr', '4': 'johab', '5': 'gbk' };
+const cadMbcsDecoders = new Map<string, TextDecoder | null>();
+function cadMbcsDecoder(n: string) {
+  if (!cadMbcsDecoders.has(n)) {
+    let d: TextDecoder | null = null;
+    try { d = new TextDecoder(CAD_MBCS_NAMES[n]); } catch (e) { d = null; }   // johab はブラウザが知らない (生のまま残す)
+    cadMbcsDecoders.set(n, d);
+  }
+  return cadMbcsDecoders.get(n) || null;
+}
 export function decodeCadTextCodes(s: string) {
   if (!s) return s;
   let t = s;
@@ -274,6 +284,15 @@ export function decodeCadTextCodes(s: string) {
   });
   // 【追加 0.209】\U+XXXX は Unicode の文字 (コードページに無い文字。R2004 までの DXF や ezdxf などが書く)
   t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
+  // 【追加 0.948】\M+nXXXX は図面のコードページの外の 2 バイト文字 (n は 1 = Shift_JIS・2 = Big5・3 = 韓国語・4 = Johab・5 = GBK。
+  // XXXX はその文字コードの 2 バイト)。日本語でないコードページで保存した DXF・R2004 までの DWG の日本語がこの形になる。0.946 までは生のまま出ていた
+  t = t.replace(/\\M\+([1-5])([0-9A-Fa-f]{4})/g, (m: string, n: string, h: string) => {
+    const d = cadMbcsDecoder(n);
+    if (!d) return m;
+    const c = parseInt(h, 16);
+    const r = d.decode(new Uint8Array([c >> 8, c & 0xff]));
+    return r && !r.includes('\uFFFD') ? r : m;
+  });
   // %%nnn は数値の文字コード
   t = t.replace(/%%(\d{3})/g, (m: string, n: string) => {
     const c = parseInt(n, 10);

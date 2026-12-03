@@ -87,8 +87,6 @@ const ALLOW: [string, string | null, string][] = [
   ['app/06-text-view.ts', 'text.length <= 256 * 1024', '一度に入れるか分けて入れるかの境目'],
   ['app/15-file-info.ts', 'bytes < 1024 * 1024', '大きさの表示の単位'],
   ['app/15-file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
-  ['app/15-file-info.ts', '256 * 1024', '先頭だけ読む長さ'],
-  ['app/18-status-bar.ts', '256 * 1024', '先頭だけ読む長さ'],
   ['app/27-landxml-draw.ts', 'K_MAX = 1e7', '拡大率の範囲'],
   ['app/27-landxml-draw.ts', '8 * 1024 * 1024', '流し読みで画面に順番を返す間隔'],
   ['app/28-jpr.ts', '30161', 'EPSG の番号'],

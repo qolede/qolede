@@ -98,7 +98,7 @@ export const ZipDelivery = {
       dup += work.length - kept.length;
       work = kept;
     }
-    let total = 0, enc = 0, bad = 0, capped = 0;
+    let total = 0, enc = 0, bad = 0, capped = 0, big = 0;
     const lastModified = (zip as File).lastModified || 0;
     for (let i = 0; i < work.length; i++) {
       const { e, path } = work[i];
@@ -107,11 +107,14 @@ export const ZipDelivery = {
       // 【変更 0.704】展開の残りの量を渡し、大きさの記録が 0 (分からない) のものも合計の上限で止める。0.701 までは記録の大きさだけで
       // 確かめたので、記録を 0 にしたものは合計の上限を超えて取り込んだ (0.680 のレビューの ZIP 展開上限)
       const room = ZIP_DELIVERY_BYTES - total;
-      if (room <= 0 || total + e.uSize > ZIP_DELIVERY_BYTES) { capped = work.length - i; break; }
+      // 【変更 0.948】合計の上限を超えるものは飛ばして、後ろの小さなものは開く (0.946 までは止めたので、大きなファイルの後ろの INDEX_C.XML も
+      // 開かなかった)。1 件の上限 (ZIP_EXPAND_BYTES) を超えるものは「大きすぎる」と知らせる (0.946 までは「壊れているか、未対応」と出た)
+      if (e.uSize > ZIP_EXPAND_BYTES) { big++; continue; }
+      if (room <= 0 || total + e.uSize > ZIP_DELIVERY_BYTES) { capped++; continue; }
       let bytes: Uint8Array;
       try { bytes = await ZipReader.extractOfBlob(zip, e, 0, room); }
       catch (err: any) {
-        if (err && err.tooLarge && room < ZIP_EXPAND_BYTES) { capped = work.length - i; break; }   // 残りの量を超えた
+        if (err && err.tooLarge) { if (room < ZIP_EXPAND_BYTES) capped++; else big++; continue; }   // 残りの量か 1 件の上限を超えた
         console.warn('ZIP の中身を取り出せませんでした:', path, err); bad++; continue;
       }
       total += bytes.length;
@@ -121,7 +124,8 @@ export const ZipDelivery = {
       files.push(f);
     }
     onProgress(work.length, work.length, '');
-    if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、残り ' + capped.toLocaleString() + ' 件は開いていません');
+    if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
+    if (big) notes.push('1 件の大きさの上限 (' + Math.round(ZIP_EXPAND_BYTES / 1048576).toLocaleString() + ' MB) を超える ' + big.toLocaleString() + ' 件は開いていません');
     if (enc) notes.push('暗号化された ' + enc + ' 件は開けません');
     if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');
     if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');

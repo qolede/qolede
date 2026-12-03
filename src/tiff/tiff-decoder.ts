@@ -974,6 +974,12 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     blockW = tileW; blockH = tileH;
     blocksAcross = Math.ceil(width / tileW);
     blocksDown = Math.ceil(height / tileH);
+    // 【修正 0.948】タイルを並べた面積が絵より極端に大きいものは断る (余白を含めて絵の 4 倍 + 1,600 万画素まで)。0.946 までは
+    // 上限がタイル 1 つずつだけで、1×200,000 画素の絵に 16384×10000 のタイルを 20 枚 (同じ LZW を指す) 並べた 563 KB の TIFF に
+    // 20 秒かかった (PDF に包む側は 0.857 で合計を見るようにした。0802 のレビューの D1 の残り)
+    if (blocksAcross * tileW * blocksDown * tileH > width * height * 4 + 16777216) {
+      throw new FormatError('タイルの大きさ (' + tileW + '×' + tileH + ') が絵の大きさ (' + width + '×' + height + ') に合いません。');
+    }
   } else {
     offsets = tags[273] || []; counts = tags[279] || [];
     var rps = t1(tags, 278, height);

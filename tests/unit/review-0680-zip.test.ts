@@ -37,14 +37,14 @@ describe('展開の合計の上限', () => {
   test('大きさの記録がある 2 件目は、展開の前に止める', async () => {
     const r = await ZipDelivery.read(new File([two()], 't.zip'));
     expect(r.files.length).toBe(1);
-    expect(r.notes[0]).toContain('残り 1 件は開いていません');
+    expect(r.notes[0]).toContain('を超えるため、1 件は開いていません');   // 【変更 0.948】「残り」をやめた (飛ばして後ろを開く)
   });
   test('大きさの記録が 0 の 2 件目も、残りの量 (24 バイト) を超えたところで止める', async () => {
     const z = two();
     z.writeUInt32LE(0, centralAt(z, 1) + 24);   // 目次の展開後の大きさを 0 (分からない) にする
     const r = await ZipDelivery.read(new File([z], 't.zip'));
     expect(r.files.length).toBe(1);   // 0.701 までは 2 件・80 バイトを取り込んだ
-    expect(r.notes[0]).toContain('残り 1 件は開いていません');
+    expect(r.notes[0]).toContain('を超えるため、1 件は開いていません');
   });
 });
 

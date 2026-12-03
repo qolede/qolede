@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'vite';
 import { currentChangePath, releaseName, root, srcDir } from './assemble.mjs';
-import { addToManifest, hashLine, manifestLine, sha256Of } from './release-hash.mjs';
+import { addToManifest, hashLine, manifestEntry, manifestLine, sha256Of } from './release-hash.mjs';
 
 const js = fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8');
 const ver = /const APP_VERSION = '0\.(\d+)';/.exec(js)[1];
@@ -27,6 +27,9 @@ const dest = path.resolve(root, '..', releaseName(nnnn));
 // 【変更 0.945】é の付いた前の名前 (Qolédé0NNN.html) で同じ版があっても止める
 const others = [path.resolve(root, '..', '..', '一太郎文書ファイル解析', releaseName(nnnn)), path.resolve(root, '..', 'Qolédé' + nnnn + '.html')];
 if ([dest, ...others].some(f => fs.existsSync(f))) { console.error('既にある: ' + releaseName(nnnn) + ' (版を上げてください)'); process.exit(1); }
+// 【追加 0.948】docs/releases.txt に同じ版が既にあれば、HTML と .sha256 を書く前に止める。0.946 までは書いた後で止まり、
+// 記録と違うハッシュの HTML が残った
+if (manifestEntry(path.join(root, 'docs', 'releases.txt'), ver)) { console.error('docs/releases.txt に 0.' + ver + ' が既にある (版を上げてください)'); process.exit(1); }
 
 await build({ root, logLevel: 'warn' });
 const out = fs.readFileSync(path.join(root, 'dist', 'index.html'));

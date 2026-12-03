@@ -6,7 +6,7 @@ export interface DmlBox { x: number; y: number; w: number; h: number; }
 export interface DmlCtx {
   theme: OfficeTheme; z?: OfficeZip; part?: string; rels?: Map<string, OfficeRel>; media?: OfficeMedia;
   grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string | null;
-  renderTxbx?: (host: HTMLElement, content: Element | null) => void;
+  renderTxbx?: (host: HTMLElement, content: Element | null, dgDepth?: number) => void;   // 【変更 0.948】dgDepth を渡す
   [k: string]: any;
 }
 type DmlColor = { color: string; alpha: number };
@@ -565,7 +565,9 @@ export const Dml = (() => {
       if (vert === 'vert' || vert === 'eaVert' || vert === 'wordArtVertRtl' || vert === 'mongolianVert') t.style.writingMode = 'vertical-rl';
       else if (vert === 'vert270') { t.style.writingMode = 'vertical-rl'; t.style.transform = 'rotate(180deg)'; }
       if (at(bodyPr, 'wrap') === 'none') t.style.whiteSpace = 'nowrap';
-      if (txbx && ctx.renderTxbx) ctx.renderTxbx(t, kid(txbx, 'txbxContent'));
+      // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
+      // SmartArt → テキストボックス → 同じ SmartArt … が終わらなかった (0.185 の上限のすり抜け)
+      if (txbx && ctx.renderTxbx) ctx.renderTxbx(t, kid(txbx, 'txbxContent'), ctx.dgDepth || 0);
       else if (tb) dmlText(t, tb, style, ctx);
       el.appendChild(t);
     }

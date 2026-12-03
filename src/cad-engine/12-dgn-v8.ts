@@ -20,13 +20,17 @@ export function readCompound(u: Uint8Array) {
   if (ss !== 512 && ss !== 4096) throw bad('セクタの大きさ');
   const sector = (n: number) => (n + 1) * ss;
   // DIFAT → FAT
-  const fatSecs: number[] = [];
-  for (let i = 0; i < 109; i++) { const v = u32(u, 76 + i * 4); if (v < 0xfffffffc) fatSecs.push(v); }
+  // 【修正 0.948】FAT の数をファイルの大きさから決まる上限で抑え、DIFAT の輪 (自分を指す) も止める (office-core/01-cfb と同じ)。
+  // 0.946 までは自分を指す DIFAT を 10 万回たどり、12 KB のファイルで 900 MB を使ったうえ 400 GB の確保を求めた
+  const fatSecs: number[] = [], nFatMax = Math.ceil(u.length / ss) + 1, difatSeen = new Set<number>();
+  for (let i = 0; i < 109 && fatSecs.length < nFatMax; i++) { const v = u32(u, 76 + i * 4); if (v < 0xfffffffc) fatSecs.push(v); }
   let di = u32(u, 68), guard = 0;
-  while (di < 0xfffffffc && guard++ < CFB_DIFAT_SECTORS) {
+  while (di < 0xfffffffc && fatSecs.length < nFatMax && guard++ < CFB_DIFAT_SECTORS) {
+    if (difatSeen.has(di)) throw bad('DIFAT が輪になっている');
+    difatSeen.add(di);
     const o = sector(di), n = ss / 4 - 1;
     if (o + ss > u.length) throw bad('DIFAT');
-    for (let i = 0; i < n; i++) { const v = u32(u, o + i * 4); if (v < 0xfffffffc) fatSecs.push(v); }
+    for (let i = 0; i < n && fatSecs.length < nFatMax; i++) { const v = u32(u, o + i * 4); if (v < 0xfffffffc) fatSecs.push(v); }
     di = u32(u, o + n * 4);
   }
   const perFat = ss / 4, fat = new Uint32Array(fatSecs.length * perFat).fill(0xffffffff);

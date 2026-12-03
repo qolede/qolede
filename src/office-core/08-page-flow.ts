@@ -17,6 +17,11 @@ interface WNoteRef { kind: 'fn' | 'en'; id: string | null; n: number; }
 export interface WPage { el: HTMLElement; body: HTMLElement; flow: HTMLElement; sect: WSect; fresh: boolean; notes: WNoteRef[]; firstOfSect: boolean; num?: number; }
 /** 読んでいる途中のフィールド (instr は命令の文字、phase は instr → result) */
 interface WField { instr: string; phase: string; R: WRPr; skip?: boolean; pushed?: WParaBuilder; }
+// 【追加 0.948】フィールドの山の中の「隠す」もの (指示の途中 'instr' か、値を差し替えた skip) の数を、山 (配列) に持つ。
+// 0.946 までは字のたびに山の全部を見ており、閉じない begin・separate の組を並べた文書で、組の数の 2 乗の時間がかかった
+// (10 万組で 16 秒、本文の描画が止まる。.doc は 0.900 で直した 0.877 のレビューの R7 の docx の側)
+type WFieldStack = WField[] & { hidden?: number };
+const fldHidden = (fld: WField[], d: number) => { (fld as WFieldStack).hidden = ((fld as WFieldStack).hidden || 0) + d; };
 /** 組んでいる段落 (stack はリンクなどの入れ子、cur はいま足す先) */
 interface WParaBuilder {
   p: HTMLElement; stack: HTMLElement[]; P: WPPr; geo: { indL: number }; hasContent: boolean;
@@ -29,6 +34,7 @@ interface WRenderCtx {
   pageEl: () => HTMLElement; stale?: () => boolean; prev: { el: HTMLElement; sid: string | null; ctxSp: boolean } | null;
   pb?: WParaBuilder; pageNum?: number; numPages?: number; noteNum?: string | number;
   tblP?: WPPr | null; tblR?: WRPr | null; inTable?: boolean; inShape?: boolean;
+  dgDepth?: number;   // 【追加 0.948】SmartArt の入れ子の深さ (テキストボックスの中の図へ引き継ぐ)
 }
 /** 浮動する図の置き方 (rH・rV は基準、off は基準からのずれ px、al は寄せ方) */
 interface WFloatSpec {
@@ -179,7 +185,7 @@ const docxFlow = {
     if (opts.stale && opts.stale()) return;
     for (const pg of flow.pages) await this.renderNotes(pg.notes, pg.el, 'fn');
     if (this.endList.length) await this.renderNotes(this.endList, flow.cur.el, 'en');
-    await this.renderHeaders(flow.pages);
+    await this.renderHeaders(flow.pages, opts.stale);
     this.pages = flow.pages;
     this.layoutTabs();
   },
@@ -381,14 +387,16 @@ const docxFlow = {
     return String(ctx.numPages !== undefined ? ctx.numPages : '');
   },
   inHiddenField(ctx: WRenderCtx) {
-    return ctx.fld.some(f => f.phase === 'instr' || f.skip);
+    return ((ctx.fld as WFieldStack).hidden || 0) > 0;   // 【変更 0.948】数えておいた数で見る
   },
   fieldStart(top: WField, pb: WParaBuilder, ctx: WRenderCtx) {
-    if (ctx.fld.some(f => f !== top && (f.phase === 'instr' || f.skip))) return;
+    // 【変更 0.948】数えておいた数で見る。呼ばれるときの top は 'result' で skip でもない (数に入っていない)
+    if (((ctx.fld as WFieldStack).hidden || 0) > 0) return;
     const kind = fieldKind(top.instr);
     if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
       this.text(pb, this.fieldValue(kind, ctx), top.R, ctx);
       top.skip = true;
+      fldHidden(ctx.fld, 1);
     } else if (kind === 'HYPERLINK') {
       const m = /HYPERLINK\s+(?:\\[a-z]\s+)*"([^"]+)"/i.exec(top.instr);
       const url = safeUrl(m && m[1]);
@@ -409,13 +417,14 @@ const docxFlow = {
       if (n === 'rPr') continue;
       if (n === 'fldChar') {
         const t = at(c, 'fldCharType');
-        if (t === 'begin') fld.push({ instr: '', phase: 'instr', R });
+        if (t === 'begin') { fld.push({ instr: '', phase: 'instr', R }); fldHidden(fld, 1); }
         else if (t === 'separate') {
           const top = fld[fld.length - 1];
-          if (top && top.phase === 'instr') { top.phase = 'result'; this.fieldStart(top, pb, ctx); }
+          if (top && top.phase === 'instr') { top.phase = 'result'; fldHidden(fld, -1); this.fieldStart(top, pb, ctx); }
         } else if (t === 'end') {
           const top = fld.pop();
-          if (top && top.phase === 'instr') { top.phase = 'result'; this.fieldStart(top, pb, ctx); }
+          if (top && top.phase === 'instr') { top.phase = 'result'; fldHidden(fld, -1); this.fieldStart(top, pb, ctx); }
+          if (top && top.skip) fldHidden(fld, -1);   // 山から出た skip の分
           if (top && top.pushed === pb) pb.pop();
         }
         continue;
@@ -529,13 +538,18 @@ const docxFlow = {
     this.partCache.set(rel.target, r);
     return r;
   },
-  async renderHeaders(pages: WPage[]) {
+  // 【変更 0.948】stale を見て、30 ページごとに一息つく。0.946 までは何万ページでも止まらずに描き続け、
+  // 別のファイルに移っても止まらなかった (本文の描画と同じ扱いにした)
+  async renderHeaders(pages: WPage[], stale?: () => boolean) {
     let num = 0;
     for (const pg of pages) {
       if (pg.firstOfSect && pg.sect.pgStart !== null) num = pg.sect.pgStart - 1;
       pg.num = ++num;
     }
+    let n = 0;
     for (const pg of pages) {
+      if (stale && stale()) return;
+      if (++n % 30 === 0) await new Promise(r => setTimeout(r, 0));
       const s = pg.sect;
       const kind = (s.titlePg && pg.firstOfSect) ? 'first' : (this.evenOdd && (pg.num || 0) % 2 === 0 ? 'even' : 'default');
       for (const [which, refs] of [['hdr', s.headers], ['ftr', s.footers]] as [string, Record<string, string | null>][]) {
@@ -546,7 +560,7 @@ const docxFlow = {
         box.style.right = twPx(s.mR) + 'px';
         if (which === 'hdr') box.style.top = twPx(s.hdr) + 'px'; else box.style.bottom = twPx(s.ftr) + 'px';
         const ctx: WRenderCtx = { rels: part.rels, sect: s, allowBreaks: false, fld: [], flow: simpleFlow(box), pageEl: () => pg.el,
-          pageNum: pg.num, numPages: pages.length, prev: null };
+          pageNum: pg.num, numPages: pages.length, prev: null, stale };
         await this.renderBlocks(kids(part.doc.documentElement), ctx);
         pg.el.appendChild(box);
       }
@@ -704,8 +718,9 @@ const docxFlow = {
 
   // ---- 図 (DrawingML) ------------------------------------------------------------------------
   dctx(ctx: WRenderCtx): DmlCtx {
-    return { theme: this.theme, rels: ctx.rels, media: this.media, z: this.z, defaultSz: 10.5,
-      defaultFont: this.theme.fonts.minorEa, renderTxbx: (host: HTMLElement, content: Element | null) => this.renderTxbx(host, content, ctx) };
+    return { theme: this.theme, rels: ctx.rels, media: this.media, z: this.z, defaultSz: 10.5, dgDepth: ctx.dgDepth || 0,
+      defaultFont: this.theme.fonts.minorEa,
+      renderTxbx: (host: HTMLElement, content: Element | null, dgDepth?: number) => this.renderTxbx(host, content, dgDepth === undefined ? ctx : Object.assign({}, ctx, { dgDepth })) };
   },
   renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;
