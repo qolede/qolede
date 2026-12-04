@@ -3,13 +3,13 @@ import { showUnsupported } from './06-unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, pageEl, safeSanitizeMarkdown, trimUtf8Tail } from './00-prelude';
+import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast, trimUtf8Tail } from './00-prelude';
 import { AppState } from './02-app-state';   // 【追加 0.861】
 import { fileOf } from './02-file-rec';
 import type { FileRec } from './02-file-rec';
 import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 までは 03-thumbnails から
 import { isPreviewStale } from './05-pdf-view';
-import { updateNavState } from './18-nav-status';
+import { goToId, updateNavState } from './18-nav-status';   // 【変更 0.978】goToId (Markdown の相対リンク)
 import { DataTree } from './24-data-tree';
 import { GeoMap } from './26-geo-map';
 import { LandXmlDraw } from './27-landxml-draw';
@@ -508,6 +508,18 @@ const TextView_ = {
       body.innerHTML = safeSanitizeMarkdown(html);   // 【変更 0.542】markdown-it の規則に加えて、入れる前に消毒する
       // 【追加 0.189】脚注の行き来 (#fn-…・#fnref-…) は、アドレスを変えずに表示の中で移動する
       body.addEventListener('click', (ev) => {
+        // 【追加 0.978】成果品の中のファイルへの相対リンク: そのファイルを開く (大文字・小文字の違いは許す)。見つからなければ知らせる
+        const rel = (ev.target as HTMLElement).closest && (ev.target as HTMLElement).closest('a.md-rel');
+        if (rel) {
+          ev.preventDefault();
+          const cur = AppState.files[AppState.currentIndex];
+          const want = MdRender.resolveRel(cur ? String(cur.id) : '', rel.getAttribute('data-qd-rel') || '');
+          let idx = want ? AppState.fileIdMap.get(want) ?? -1 : -1;
+          if (idx < 0 && want) { const w = want.toLowerCase(); idx = AppState.files.findIndex(f => String(f.id).toLowerCase() === w || String(f.id).toLowerCase().endsWith('/' + w)); }
+          if (idx >= 0) goToId(String(AppState.files[idx].id));
+          else showToast('成果品の中に見つかりません: ' + (rel.getAttribute('data-qd-rel') || ''), 'info');
+          return;
+        }
         const a = (ev.target as HTMLElement).closest && (ev.target as HTMLElement).closest('a[href^="#"]');
         if (!a) return;
         ev.preventDefault();

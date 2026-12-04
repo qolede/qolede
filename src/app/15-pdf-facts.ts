@@ -196,7 +196,7 @@ export const PdfFacts = {
   // 横長のページでも高さに合わせた (921-03)
   async nativeFit(file: Blob, frameW: number, frameH: number): Promise<string | undefined> {
     const m = InitialFit.pick('pdf').mode;
-    if (m !== 'both' && m !== 'scale') return undefined;
+    if (m !== 'both' && m !== 'scale' && InitialFit.current !== 'kind') return undefined;   // 【変更 0.978】種類で選ぶもページの形で決める
     const page = InitialFit.isFirefox() ? null : await PdfFacts.firstPageSize(file);
     return InitialFit.nativeParam(page, frameW, frameH);
   },

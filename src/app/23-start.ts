@@ -2,7 +2,7 @@ import { ignored } from '../common/ignore';
 import type { FileRec } from './02-file-rec';   // 【追加 0.915】
 import { failReason } from '../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from './00-prelude';
-import { GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from './02-app-state';
@@ -1113,6 +1113,7 @@ initToolbar();
 // ---- 21-print.js から ------------------------------------------------------------------------
 (SvgPrintContext as any).seq = 0;
 TouchUI.init();    // 【追加 0.194】
+FitInsets.start();   // 【追加 0.978】操作盤などの覆う部品の見張り (操作盤ができた後)
 PrintUI.init();    // 【追加 0.201】
 TreeAuth.init();
 XmlInTree.init();     // 【追加 0.390】

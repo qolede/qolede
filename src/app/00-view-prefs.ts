@@ -333,16 +333,19 @@ export const NativePdfBar = {
 // 効くのは、写真・画像・TIFF・PDF (PDFium と標準PDF)・図面 (SXF・DXF・DWG・JWW)・用紙のある文書 (Word・PowerPoint・一太郎など)。
 // 表 (Excel・CSV)・テキスト・LandXML の図・地図・点群・IFC は対象外 (今までどおり)。図面の 100% は図面の 1 単位を 1 画素で出すだけで
 // 意味が無いので全体にする。開いたあとに操作盤や倍率メニューで変えたものは、そのファイルの間だけ (次のファイルはまたこの設定で開く)
-export type InitialFitMode = 'both' | 'width' | 'height' | '1' | 'auto' | 'keep';
+export type InitialFitMode = 'kind' | 'both' | 'width' | 'height' | '1' | 'auto' | 'keep';
 export const INITIAL_FIT_CHOICES: [InitialFitMode, string][] = [
+  // 【追加 0.978】種類で選ぶ (既定)。写真・画像・TIFF・図面は全体、Word・PowerPoint などの文書は幅、PDF は自動と同じ (A4 縦などの文書は幅、図面の PDF は全体)。
+  // 0.921〜0.977 の既定の全体では、横長の画面で Word の A4 縦が 6 割ほどに縮み、本文が読めなかった (UIUX改良案 5)
+  ['kind', '種類で選ぶ (写真・図面は全体、文書は幅)'],
   ['both', '全体に合わせる (縦横フィット)'], ['width', '幅に合わせる'], ['height', '高さに合わせる'],
   ['1', '100% (等倍)'], ['keep', '前のファイルを引き継ぐ'], ['auto', '自動 (種類と画面の向きで選ぶ)']];
 export const InitialFit = {
-  current: 'both' as InitialFitMode,
+  current: 'kind' as InitialFitMode,   // 【変更 0.978】既定を全体から「種類で選ぶ」に (保存した選択はそのまま)
   KEY: 'edeliv-view-initial-fit',
   selId: 'set-initial-fit',
   norm(v: string | null): InitialFitMode {
-    return v === 'width' || v === 'height' || v === '1' || v === 'auto' || v === 'keep' ? v : 'both';
+    return v === 'both' || v === 'width' || v === 'height' || v === '1' || v === 'auto' || v === 'keep' ? v : 'kind';
   },
   init() {
     let v = null;
@@ -374,8 +377,10 @@ export const InitialFit = {
     return /\.tiff?$/i.test(String(name || '')) ? 'tiff' : 'image';
   },
     // 種類 kind のファイルを開くときの合わせ方。'scale' のときは scale (操作盤の倍率) で開く。keep 以外は選んだものそのまま
-  pick(kind: string): { mode: Exclude<InitialFitMode, 'keep'> | 'scale'; scale: number } {
+  pick(kind: string): { mode: Exclude<InitialFitMode, 'keep' | 'kind'> | 'scale'; scale: number } {
     const m = InitialFit.current;
+    // 【追加 0.978】種類で選ぶ: 文書 (office) は幅、PDF は自動 (ページの形と操作のモードで決める)、ほか (写真・画像・TIFF・図面) は全体
+    if (m === 'kind') return { mode: kind === 'office' ? 'width' : kind === 'pdf' ? 'auto' : 'both', scale: 1 };
     if (m !== 'keep') return { mode: m, scale: 1 };
     const l = InitialFit.last;
     if (!l) return { mode: 'both', scale: 1 };
@@ -402,10 +407,70 @@ export const InitialFit = {
   nativeParam(page: { w: number; h: number } | null = null, frameW = 0, frameH = 0): string {
     const p = InitialFit.pick('pdf');
     // 【追加 0.921】keep で前が手で拡大した見え方のときは全体 (標準PDFの倍率は PDFium の倍率と基準が違うため)
-    const m = p.mode === 'scale' ? 'both' : p.mode;
+    let m: string = p.mode === 'scale' ? 'both' : p.mode;
+    // 【追加 0.978】種類で選ぶ: 縦長のページ (A4 縦などの文書) は幅、横長のページ (図面) は全体。大きさが分からなければ幅 (多くの文書は A4 縦)
+    if (InitialFit.current === 'kind') m = page && page.w > 0 && page.h > 0 && page.w > page.h ? 'both' : 'width';
     if (InitialFit.isFirefox()) return m === 'both' ? 'zoom=page-fit' : m === 'width' ? 'zoom=page-width' : m === 'height' ? 'zoom=page-height' : m === '1' ? 'zoom=100' : '';
     if (m === 'both') return page && frameW > 0 && frameH > 0 && page.w / page.h > frameW / frameH ? 'view=FitH' : 'view=FitV';
     return m === 'width' ? 'view=FitH' : m === 'height' ? 'view=FitV' : m === '1' ? 'zoom=100' : '';
+  }
+};
+// =================================================================================================
+// 【追加 0.978】表示の枠 (pane) のうち、上下に浮かぶ部品 (操作盤・ページの帯・文字の帯・参考図の帯) に覆われている高さ。
+// 写真・図面・PDF を「全体」「高さ」で合わせるときは、この分を除いた範囲に合わせる。0.977 までは枠いっぱいに合わせたので、
+// 写真の下にある黒板や図面の表題欄が操作盤の裏に隠れた (UIUX改良案 1)。属性・レイヤのパネルは利用者が開け閉めするので数えない。
+// 部品の上下の中心が枠の下半分にあれば下から、上半分にあれば上から覆うと見る。どちらも枠の高さの 35% までにする
+export const FitInsets = {
+  IDS: ['view-dock', 'page-bar', 'text-tools', 'floating-ref-container'],
+  GAP: 6,
+  of(pane: Element | null | undefined): { top: number; bottom: number } {
+    const z = { top: 0, bottom: 0 };
+    if (!pane || typeof document === 'undefined' || typeof pane.getBoundingClientRect !== 'function') return z;
+    const pr = pane.getBoundingClientRect();
+    if (!(pr.width > 0 && pr.height > 0)) return z;
+    for (const id of FitInsets.IDS) {
+      const el = document.getElementById(id);
+      if (!el || el.hidden) continue;
+      let cs: CSSStyleDeclaration | null = null;
+      try { cs = getComputedStyle(el); } catch (e) { ignored('測れない部品は数えない', e); continue; }
+      if (!cs || cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue;
+      if (r.right <= pr.left || r.left >= pr.right || r.bottom <= pr.top || r.top >= pr.bottom) continue;
+      if ((r.top + r.bottom) / 2 > pr.top + pr.height / 2) z.bottom = Math.max(z.bottom, pr.bottom - r.top + FitInsets.GAP);
+      else z.top = Math.max(z.top, r.bottom - pr.top + FitInsets.GAP);
+    }
+    const cap = pr.height * 0.35;
+    z.top = Math.max(0, Math.min(z.top, cap));
+    z.bottom = Math.max(0, Math.min(z.bottom, cap));
+    return z;
+  },
+  // 覆う部品の大きさ・位置・出し入れが変わったら cb を呼ぶ (1 コマにまとめる)。写真・図面・PDF が「全体」に合わせ直すのに使う
+  _cbs: [] as (() => void)[],
+  _on: false,
+  _raf: 0,
+  watch(cb: () => void) {
+    FitInsets._cbs.push(cb);
+  },
+  // 見張りを始める (部品が画面にできてから。ImageView.init が呼ぶ)
+  start() {
+    if (FitInsets._on || typeof document === 'undefined') return;
+    FitInsets._on = true;
+    const fire = () => {
+      if (FitInsets._raf) return;
+      FitInsets._raf = requestAnimationFrame(() => {
+        FitInsets._raf = 0;
+        for (const f of FitInsets._cbs) { try { f(); } catch (e) { devLog('FitInsets.watch', e); } }
+      });
+    };
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fire) : null;
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(fire) : null;
+    for (const id of FitInsets.IDS) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      if (ro) ro.observe(el);
+      if (mo) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+    }
   }
 };
 // =================================================================================================

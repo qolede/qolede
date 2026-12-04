@@ -78,6 +78,12 @@
         font-weight: bold;
       }
 
+      /* 【追加 0.978】まだ調べていない写真があるうち (NG・一部未照合は 0 件) は、✓ を出さず薄い下線で「押すと調べる」ことを示す */
+      #sb-auth.sb-auth-pending {
+        text-decoration: underline dotted;
+        text-underline-offset: 3px;
+      }
+
       #sb-auth[hidden] {
         display: none;
       }

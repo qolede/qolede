@@ -688,3 +688,11 @@
       #overlay-layers .lp-head .lp-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       #overlay-layers .lp-head .lp-close:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
       @media (pointer: coarse) { #overlay-layers .lp-head .lp-close { min-height: 36px; } }
+      /* 【追加 0.978】キーボードで選んでいる印を、暗い背景でも見えるように太くし、外に縁取りを足す (UIUX改良案 14)。
+         0.977 までは 2px の水色の輪だけで、暗い背景の操作盤ではほとんど見えなかった */
+      .tb-btn:focus-visible, #view-dock button:focus-visible, #view-dock select:focus-visible {
+        outline: 3px solid var(--c-focus);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 5px rgba(0, 0, 0, .35);
+      }
+      #view-md a.md-rel { cursor: pointer; }

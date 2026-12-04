@@ -1,6 +1,6 @@
 import { ignored } from '../common/ignore';
 import { pageEl } from './00-prelude';
-import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
+import { FitInsets, InitialFit } from './00-view-prefs';   // 【追加 0.921】【変更 0.978】FitInsets
 import { AppState, createTrackedObjectURL } from './02-app-state';
 import { ImageHold } from './06-image-hold';   // 【追加 0.938】
 import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails';
@@ -17,6 +17,23 @@ export const ImageView = {
     if (window.ResizeObserver && ImageView.el.parentElement) {
       new ResizeObserver(() => ImageView.refit()).observe(ImageView.el.parentElement);
     }
+    // 【追加 0.978】操作盤などの覆う部品が変わったら、合わせ直す (写真の下の黒板が隠れないように)。図面も同じ
+    FitInsets.watch(() => {
+      ImageView.refit();
+      const r: any = (window as any).currentCadRenderer;
+      if (r && typeof r.refitInsets === 'function' && r.canvas && r.canvas.isConnected && r.canvas.offsetParent) r.refitInsets();
+    });
+  },
+  // 【追加 0.978】上下に浮かぶ部品に覆われた高さ (FitInsets)
+  insets() {
+    const el = ImageView.el;
+    return FitInsets.of(el ? el.parentElement || el : null);
+  },
+  // 【追加 0.978】「全体」「高さ」で合わせたときの縦のずらし (覆われていない範囲の中央に置く)
+  fitShift(mode: string) {
+    if (mode !== 'both' && mode !== 'height') return 0;
+    const ins = ImageView.insets();
+    return (ins.top - ins.bottom) / 2;
   },
   apply() {
     const st: any = AppState.imgState;
@@ -47,8 +64,11 @@ export const ImageView = {
     if (!(el.clientWidth > 0 && el.clientHeight > 0 && el.naturalWidth > 0 && el.naturalHeight > 0)) return;
     const sc = ImageView.fitScale(st.fit);
     if (st.fit === '1' || st.fit === 'px') st.fit = null;   // 【追加 0.921】100% で開いたあとは、手で拡大したのと同じ扱い (大きさが変わっても合わせ直さない)
-    if (Math.abs(sc - st.scale) < 1e-6) return;
+    // 【追加 0.978】全体・高さのときは、覆われていない範囲の中央に置く (横の位置は保つ)
+    const ty = st.fit ? ImageView.fitShift(st.fit) : st.ty;
+    if (Math.abs(sc - st.scale) < 1e-6 && Math.abs(ty - st.ty) < 0.5) return;
     st.scale = sc;
+    st.ty = ty;
     ImageView.apply();
   },
   // object-fit:contain で実際に描かれているサイズ
@@ -70,14 +90,17 @@ export const ImageView = {
   fitScale(mode: string) {
     const v = ImageView.visualSize();
     if (!(v.w > 0 && v.h > 0)) return 1;
+    // 【変更 0.978】高さは、上下に浮かぶ部品に覆われた分を除く (全体も同じ)
+    const ins = (mode === 'height' || mode === 'both') ? ImageView.insets() : { top: 0, bottom: 0 };
+    const ch = Math.max(1, v.ch - ins.top - ins.bottom);
     if (mode === 'width') return v.cw / v.w;
-    if (mode === 'height') return v.ch / v.h;
+    if (mode === 'height') return ch / v.h;
     if (mode === '1' || mode === 'px') {   // 【追加 0.921】100% (等倍)・決めた倍率 (imgState.px)
       const nw = ImageView.el ? ImageView.el.naturalWidth : 0, r = ImageView.renderedSize();
       const px = mode === 'px' ? Math.max(0.01, Math.min(80, (AppState.imgState as any).px || 1)) : 1;
       return nw > 0 && r.w > 0 ? px * nw / r.w : 1;
     }
-    return Math.min(v.cw / v.w, v.ch / v.h);
+    return Math.min(v.cw / v.w, ch / v.h);
   },
   // 【追加 0.213】90 度ずつ回す (d = 90 で右へ、-90 で左へ)。回したら全体に合わせ直す
   rotateBy(d: number) {
@@ -96,7 +119,7 @@ export const ImageView = {
     AppState.imgState.scale = ImageView.fitScale(mode);
     (AppState.imgState as any).fit = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.215】
     AppState.imgState.tx = 0;
-    AppState.imgState.ty = 0;
+    AppState.imgState.ty = ImageView.fitShift((AppState.imgState as any).fit);   // 【変更 0.978】覆われていない範囲の中央
     ImageView.apply();
   },
   zoomAt(mx: number, my: number, factor: number) {
