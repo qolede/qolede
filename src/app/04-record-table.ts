@@ -169,9 +169,49 @@ export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
   }
   if (children.length === 0) return html``;
   const icon = (kind: string) => html`<div class="gallery-icon">${raw(Icons.html(kind))}</div>`;
-  const items = children.map(item => {
-    const file = item.fileData;
-    const i = item.originalIndex;
+  // 【追加 0.981】写真区分・工種などの分類 (写真が直下に無く、下の階層にある) を開いたら、下の写真をすべて縮小画像で並べ、
+  //   フォルダ・分類ごとに「工種 › 種別 › 細別」の見出しを付ける (UIUX改良案 4)。0.980 までは「道路改良工」のフォルダの絵が
+  //   1 つ出るだけで、写真を見るには 3 段降りる必要があった。写真が多すぎる (PHOTO_GROUP_MAX 枚を超える) ときは今までどおり
+  const grouped = photoGroupsOf(folderId, children.map(c => c.fileData));
+  if (grouped) {
+    const parts = grouped.map(g => html`${g.label ? html`<div class="gallery-group-head" role="heading" aria-level="3">${g.label}<span class="gallery-group-n">${g.items.length} 枚</span></div>` : ''}${g.items.map(r => galleryTile(r.f, r.i, icon))}`);
+    return html`<div id="gallery-container" class="gallery-grouped">${parts}</div>`;
+  }
+  const items = children.map(item => galleryTile(item.fileData, item.originalIndex, icon));
+  return html`<div id="gallery-container">${items}</div>`;
+}
+
+export const PHOTO_GROUP_MAX = 400;
+/**
+ * 【追加 0.981】分類 (フォルダ) の下の写真を、写真のすぐ上の分類ごとにまとめる。まとめないときは null。
+ * まとめるのは、直下に写真が無くフォルダ (分類) があり、下の階層のファイルの半分以上が写真で、写真が 1〜PHOTO_GROUP_MAX 枚のとき。
+ * 見出しは開いた分類より下の分類の名前を「 › 」でつないだもの (並びはツリーと同じ)。
+ */
+export function photoGroupsOf(folderId: string, kids: FileRec[]): { label: string; items: RecRow[] }[] | null {
+  if (!kids.some(f => f.type === 'folder') || kids.some(f => f.type === 'image')) return null;
+  const all = collectDescendantFiles(folderId, []);
+  const nImg = all.filter(r => r.f.type === 'image').length;
+  if (nImg === 0 || nImg > PHOTO_GROUP_MAX || nImg * 2 < all.length) return null;
+  const groups: { label: string; items: RecRow[] }[] = [];
+  const walk = (id: string, path: string[]) => {
+    const ids = TreeMode.childIds.get(id) || [];
+    const imgs: RecRow[] = [];
+    const subs: string[] = [];
+    for (const cid of ids) {
+      const i = AppState.fileIdMap.get(cid);
+      if (i === undefined) continue;
+      const f = AppState.files[i];
+      if (f.type === 'folder') subs.push(cid);
+      else if (f.type === 'image') imgs.push({ f, i });
+    }
+    if (imgs.length) groups.push({ label: path.join(' › '), items: imgs });
+    for (const cid of subs) walk(cid, path.concat(recordNodeLabel(cid)));
+  };
+  walk(folderId, []);
+  return groups;
+}
+
+function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml): SafeHtml {
     let content: SafeHtml;
     if (file.type === 'folder') {
       content = icon('folder');   // 【変更 0.210】
@@ -218,6 +258,4 @@ export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
               <div class="gallery-name">${galleryCaption(file)}</div>
             </div>
           `;
-  });
-  return html`<div id="gallery-container">${items}</div>`;
 }

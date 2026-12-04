@@ -259,3 +259,8 @@
         display: none;
       }
 
+      /* 【追加 0.981】分類の下の写真を見出し付きで並べる (UIUX改良案 4)。見出しは 1 行をまるごと使う */
+      #gallery-container .gallery-group-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; margin: 6px 0 -4px;
+        padding: 0 0 4px 8px; border-left: 4px solid #64b5f6; border-bottom: 1px solid var(--view-border); font-weight: bold; font-size: 14px; color: var(--view-fg); }
+      #gallery-container .gallery-group-head:first-child { margin-top: 0; }
+      #gallery-container .gallery-group-n { font-weight: normal; font-size: 12px; opacity: .75; }
