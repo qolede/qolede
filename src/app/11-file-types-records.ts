@@ -128,7 +128,8 @@ export const FileTypeConfig = {
       'saf',   // 【追加 0.575】SXF の属性ファイル (中身は XML)
       'dbf', 'cpg',   // 【追加 0.947】dBASE の表 (Shapefile の属性。CSV に直して表で見せる)・Shapefile の文字コードの指定
       'ifc',   // 【追加 0.543】IFC (IfcView)
-      'stp', 'step', 'igs', 'iges', 'brep', 'brp'],   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
+      'stp', 'step', 'igs', 'iges', 'brep', 'brp',   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
+      'asc'],   // 【追加 0.958】ESRI ASCII グリッド (GridView の段彩・3D)
     icon: '📝'
   }
 };

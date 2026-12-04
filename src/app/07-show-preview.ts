@@ -13,6 +13,7 @@ import { Reopen, showUnsupported } from './06-unsupported';   // 【変更 0.445
 import { OfficeView } from './06-office-view';
 import { TextView } from './06-text-view';
 import { PointView } from './31-point-view';   // 【追加 0.503】
+import { GridView } from './54-grid-view';   // 【追加 0.958】
 import { VideoView } from './32-video-view';   // 【追加 0.525】
 import { AudioView } from './43-audio-view';   // 【追加 0.740】
 import { refIndexOf, refKey } from './12-navigation-refs';
@@ -73,6 +74,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   OfficeView.dispose();   // 【追加 0.178】
   TextView.dispose();     // 【追加 0.179】
   PointView.dispose();    // 【追加 0.503】
+  GridView.dispose();     // 【追加 0.958】
   VideoView.dispose();    // 【追加 0.525】URL を解放する前に手放す
   AudioView.dispose();    // 【追加 0.740】
   GeoOverlay.dispose();   // 【追加 0.955】写真地図・シェープファイルの地図を閉じる (前のファイルの表示は下で全部隠す)

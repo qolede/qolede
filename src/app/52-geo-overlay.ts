@@ -10,6 +10,7 @@
 //     写真 1 枚の範囲 (数 km) ではほぼ平行四辺形なので、3 隅で決める誤差は小さい。
 //   ・.shp の図形は本体で読み (cad-engine の ShpReader)、緯度経度に直して描く。地物を押すと .dbf のその行を吹き出しに出す。
 //   ・【追加 0.956】SIMA (.sim) の座標点・画地・路線も重ねる。SIMA には座標系の定義が無いので、系は選んでもらう (ほかのファイルの系があればそれ)。
+//   ・【追加 0.958】グリッドデータ (JPGIS の格子・ESRI ASCII グリッド・格子に並んだ X Y Z) を段彩の画像にして重ねる (54-grid-view)。押すとその升の高さ。
 //   ・背景の地図の画像だけをインターネットから読む (26-geo-map と同じ)。写真・図形・属性はどこへも送らない。
 //     繋がっていなくても写真と図形は重ねて描く (背景が出ないだけ)。
 // =================================================================================================
@@ -24,6 +25,8 @@ import { sniffTextEncoding } from './11-file-types-records';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
 import { Dbf, Prj, ShpView } from './50-shapefile';
+import { gridShade, gridSample, loadGrid, sniffGridFile } from './54-grid-view';   // 【追加 0.958】
+import type { GridData, GridKind } from './54-grid-read';
 import { CadPoint, CadPolyline, ParseWarn, ShpReader, SimaReader, shpBaseType, simaDecode } from '../cad-engine/index';
 
 // -------------------------------------------------------------------------------------------------
@@ -223,7 +226,8 @@ class AffineImage extends L.Layer {
 // 重ねる候補
 export interface GeoItem {
   rec: FileRec;
-  kind: 'photo' | 'shp' | 'sima';   // 【変更 0.956】sima を足した
+  kind: 'photo' | 'shp' | 'sima' | 'grid';   // 【変更 0.956】sima を足した 【変更 0.958】grid を足した
+  gridKind?: GridKind;            // 【追加 0.958】グリッドデータの形
   world: FileRec | null;          // 写真のワールドファイル
   prj: FileRec | null;            // 同じ名前の .prj
   tiff: GeoTiffInfo | null;       // GeoTIFF のタグ (読んだとき)
@@ -237,6 +241,7 @@ export interface GeoItem {
 }
 const PHOTO_EXT = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'gif', 'bmp'];
 const SIMA_EXT = ['sim', 'sima'];   // 【追加 0.956】
+const GRID_SCAN_EXT = ['asc', 'xml', 'gml'];   // 【追加 0.958】同じフォルダから頭を読んで探すグリッドデータ (X Y Z の文字は開いたものだけ)
 const WORLD_EXT = ['tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'jpegw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'];
 const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
 const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');
@@ -289,6 +294,8 @@ export const GeoOverlay = {
     if (e === 'shp') return r;
     // 【追加 0.956】SIMA は座標の記録 (A01) があるものだけ (縦断・横断だけのものは地図に置けない)
     if (SIMA_EXT.includes(e)) return (await GeoOverlay.simaHasPoints(r)) ? r : null;
+    // 【追加 0.958】グリッドデータ (頭を読んで見分ける)
+    try { if (await sniffGridFile(r.file, r.name)) return r; } catch (x) { /* 読めなければ候補にしない */ }
     if (WORLD_EXT.includes(e)) return GeoOverlay.imageOfWorld(r);
     if (!PHOTO_EXT.includes(e)) return null;
     if (GeoOverlay.worldOf(r)) return r;
@@ -311,7 +318,7 @@ export const GeoOverlay = {
     if (!b) return;
     b.classList.toggle('active', GeoOverlay.isOpen);
     b.setAttribute('aria-pressed', String(GeoOverlay.isOpen));
-    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA を国土地理院の地図に重ねる (G)';
+    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA・グリッドデータを国土地理院の地図に重ねる (G)';
   },
   /** 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
   async collect(subject: FileRec): Promise<GeoItem[]> {
@@ -325,6 +332,12 @@ export const GeoOverlay = {
       const e = extOf(r.name);
       if (e === 'shp') { out.push(mk(r, 'shp', null)); continue; }
       if (SIMA_EXT.includes(e)) { if (r === subject || await GeoOverlay.simaHasPoints(r)) out.push(mk(r, 'sima', null)); continue; }   // 【追加 0.956】
+      // 【追加 0.958】グリッドデータ。asc・xml・gml は頭を読んで探す (数の上限は GeoTIFF と共通)。X Y Z の文字は開いたものだけ
+      if (r === subject || (GRID_SCAN_EXT.includes(e) && scanned++ < GEO_OVERLAY_TIFF_SCAN)) {
+        let gk: GridKind | null = null;
+        try { gk = await sniffGridFile(r.file, r.name); } catch (x) { /* 読めないものは候補にしない */ }
+        if (gk) { const it = mk(r, 'grid', null); it.gridKind = gk; out.push(it); continue; }
+      }
       if (!PHOTO_EXT.includes(e)) continue;
       const w = GeoOverlay.worldOf(r);
       if (w) { out.push(mk(r, 'photo', w)); continue; }
@@ -335,7 +348,8 @@ export const GeoOverlay = {
     // 開いたものを先頭に。写真が多すぎなければ全部重ね、多ければ開いたものと .shp だけ
     out.sort((a, b) => (a.rec === subject ? -1 : b.rec === subject ? 1 : 0));
     const photos = out.filter(i => i.kind === 'photo').length;
-    for (const i of out) i.on = i.rec === subject || i.kind !== 'photo' || photos <= GEO_OVERLAY_AUTO_PHOTOS;
+    const grids = out.filter(i => i.kind === 'grid').length;
+    for (const i of out) i.on = i.rec === subject || (i.kind !== 'photo' && i.kind !== 'grid') || (i.kind === 'photo' ? photos : grids) <= GEO_OVERLAY_AUTO_PHOTOS;
     return out;
   },
 
@@ -359,7 +373,7 @@ export const GeoOverlay = {
     if (GeoOverlay.onChange) GeoOverlay.onChange();
     const wait = document.createElement('div');
     wait.className = 'gm-msg';
-    wait.textContent = '同じフォルダの写真地図・シェープファイル・SIMA を探しています…';
+    wait.textContent = '同じフォルダの写真地図・シェープファイル・SIMA・グリッドデータを探しています…';
     host.appendChild(wait);
     const items = await GeoOverlay.collect(subject);
     if (seq !== GeoOverlay.seq || !GeoOverlay.isOpen) return;
@@ -425,12 +439,13 @@ export const GeoOverlay = {
     sel.addEventListener('change', () => { GeoOverlay.zone = sel.value ? Number(sel.value) : null; void GeoOverlay.refresh(true); });
     GeoOverlay.zoneSel = sel;
     const op = document.createElement('label');
-    op.title = '写真の透明度';
+    op.title = '写真・段彩の透明度';
     const rg = document.createElement('input');
     rg.type = 'range'; rg.min = '0.1'; rg.max = '1'; rg.step = '0.05'; rg.value = String(GeoOverlay.opacity);
     rg.addEventListener('input', () => {
       GeoOverlay.opacity = Number(rg.value);
       for (const i of GeoOverlay.items) if (i.layer instanceof AffineImage) i.layer.setOpacity(GeoOverlay.opacity);
+      for (const i of GeoOverlay.items) if (i.layer && (i.layer as any)._gridImg instanceof AffineImage) (i.layer as any)._gridImg.setOpacity(GeoOverlay.opacity);
     });
     op.append('写真の濃さ ', rg);
     const info = document.createElement('span');
@@ -514,11 +529,11 @@ export const GeoOverlay = {
       });
       const sw = document.createElement('span');
       sw.className = 'go-swatch go-' + i.kind;
-      if (i.kind !== 'photo') sw.style.background = COLORS[n % COLORS.length];
+      if (i.kind !== 'photo' && i.kind !== 'grid') sw.style.background = COLORS[n % COLORS.length];
       const nm = document.createElement('span');
       nm.className = 'go-name';
       nm.textContent = i.rec.name;
-      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
+      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : i.kind === 'grid' ? 'グリッドデータ (高さの段彩)' : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
       row.append(ck, sw, nm);
       if (i.state) { const st = document.createElement('span'); st.className = 'go-state'; st.textContent = i.state; row.appendChild(st); }
       if (i.bounds) {
@@ -555,8 +570,8 @@ export const GeoOverlay = {
     const info = GeoOverlay.info;
     if (!info) return;
     const drawn = GeoOverlay.items.filter(i => i.layer);
-    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length, sm = drawn.filter(i => i.kind === 'sima').length;
-    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個' + (sm ? '・SIMA ' + sm + ' 個' : '') + 'を重ねています'];
+    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length, sm = drawn.filter(i => i.kind === 'sima').length, gr = drawn.filter(i => i.kind === 'grid').length;
+    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個' + (sm ? '・SIMA ' + sm + ' 個' : '') + (gr ? '・グリッドデータ ' + gr + ' 個' : '') + 'を重ねています'];
     if (navigator.onLine === false) t.push('オフラインのため背景の地図は出ません');
     info.textContent = t.join('。');
   },
@@ -595,6 +610,7 @@ export const GeoOverlay = {
   async draw(i: GeoItem) {
     if (i.kind === 'photo') await GeoOverlay.drawPhoto(i);
     else if (i.kind === 'sima') await GeoOverlay.drawSima(i);
+    else if (i.kind === 'grid') await GeoOverlay.drawGrid(i);
     else await GeoOverlay.drawShp(i);
   },
   async drawPhoto(i: GeoItem) {
@@ -769,6 +785,61 @@ export const GeoOverlay = {
     i.state = [local ? '座標が系の原点から 2 km 以内です。現場で決めた座標なら位置は合いません' : '',
       outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない行 ' + skipped.toLocaleString() + ' 行' : ''].filter(Boolean).join('、');
     i.warn = !!i.state;
+  },
+  /** 【追加 0.958】グリッドデータを段彩の画像にして重ねる。押すとその升の高さ */
+  async drawGrid(i: GeoItem) {
+    const map = GeoOverlay.map;
+    const file = i.rec.file;
+    if (!map || !file || !i.gridKind) return;
+    const g: GridData = await loadGrid(file, i.gridKind);
+    if (!g.valid) { i.state = '値のある升がありません'; i.warn = true; return; }
+    const c4 = [affineAt(g.aff, 0, 0), affineAt(g.aff, g.nx, 0), affineAt(g.aff, 0, g.ny), affineAt(g.aff, g.nx, g.ny)];
+    let crs: Crs;
+    if (g.crs.kind === 'geo') crs = { kind: 'geo', label: g.crs.label };
+    else if (g.crs.kind === 'tokyo') crs = { kind: 'no', label: g.crs.label, why: '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません' };
+    else if (g.crs.kind === 'plane' && g.crs.zone) crs = { kind: 'plane', zone: g.crs.zone, label: g.crs.label };
+    else crs = await GeoOverlay.crsOf(i, { xs: c4.map(p => p[0]), ys: c4.map(p => p[1]) });
+    if (!GeoOverlay.check(i, crs)) return;
+    const zone = GeoOverlay.zoneFor(crs);
+    // 段彩の画像 (長い辺 GEO_OVERLAY_IMAGE_PX まで間引く)
+    const stride = Math.max(1, Math.ceil(Math.max(g.nx, g.ny) / GEO_OVERLAY_IMAGE_PX));
+    const im = gridShade(g, { lo: g.zmin, hi: g.zmax, shade: true, contour: 0, stride });
+    const cv = document.createElement('canvas');
+    cv.width = im.w; cv.height = im.h;
+    cv.getContext('2d')!.putImageData(new ImageData(im.rgba as unknown as Uint8ClampedArray<ArrayBuffer>, im.w, im.h), 0, 0);
+    const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('段彩の画像を作れませんでした');
+    const url = URL.createObjectURL(blob);
+    i.url = url;
+    const img = new Image();
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('段彩の画像を読めませんでした')); img.src = url; });
+    // 画像の画素の縁 = stride 升ごと
+    const cs = [affineAt(g.aff, 0, 0), affineAt(g.aff, im.w * stride, 0), affineAt(g.aff, 0, im.h * stride)];
+    const ll = cs.map(p => toLatLng(crs, zone, p[0], p[1]));
+    if (ll.some(p => !p)) { i.state = '日本の外になります (系の選び方を確かめてください)'; i.warn = true; return; }
+    if (GeoOverlay.map !== map) return;
+    const pic = new AffineImage(img, ll.map(p => L.latLng(p![0], p![1])), GeoOverlay.opacity);
+    // 押した所の高さ (画像は押せないので、範囲の四角を透明にして受ける)
+    const box = L.polygon([ll[0]!, ll[1]!, [ll[1]![0] + ll[2]![0] - ll[0]![0], ll[1]![1] + ll[2]![1] - ll[0]![1]] as [number, number], ll[2]!], { color: '#c92a2a', weight: 1, opacity: 0.6, fill: true, fillOpacity: 0 });
+    box.on('click', (ev: L.LeafletMouseEvent) => {
+      let x: number, y: number;
+      if (crs.kind === 'geo') { x = ev.latlng.lng; y = ev.latlng.lat; } else { const q = Jpr.fromLatLon(zone!, ev.latlng.lat, ev.latlng.lng); x = q[1]; y = q[0]; }
+      const v = g.aff.b || g.aff.d ? null : gridSample(g, x, y);
+      const t = document.createElement('table');
+      t.className = 'gm-pop';
+      const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+      add('高さ', v === null ? '値なし' : v.toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m');
+      add(crs.kind === 'geo' ? '緯度・経度' : 'X (北)・Y (東)', crs.kind === 'geo' ? y.toFixed(6) + ', ' + x.toFixed(6) : y.toFixed(3) + ', ' + x.toFixed(3));
+      add('ファイル', i.rec.name);
+      L.popup({ maxWidth: 360 }).setLatLng(ev.latlng).setContent(t).openOn(map);
+    });
+    const group = L.featureGroup([pic as unknown as L.Layer, box]);
+    (group as any)._gridImg = pic;
+    group.addTo(map);
+    i.layer = group;
+    i.bounds = pic.bounds();
+    i.state = '高さ ' + g.zmin.toFixed(1) + '〜' + g.zmax.toFixed(1) + ' m';
+    i.warn = false;
   },
   /** 地物の .dbf の行を吹き出しに出す */
   dbfCache: new WeakMap<Blob, Promise<Awaited<ReturnType<typeof ShpView.openDbf>> | null>>(),
