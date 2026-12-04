@@ -1,4 +1,4 @@
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import type { HatchPatLine } from './00-model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './01-post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】
@@ -8,10 +8,14 @@ import { DwgHelpers } from './06-dwg';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './06-dwg-hatch';
 import type { CadEntity } from './00-model';
 import { SplineEvaluator } from './09-transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
+import { annotArrow, annotRawColor, buildMLeader, buildTolerance } from './17-annot';   // 【追加 0.971】
+import type { MLeaderLine } from './17-annot';
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
 interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; sw?: number; ew?: number; }
+/** 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
+interface DxfDimVars { txt: number; scale: number; gap: number; asz: number; ldrBlk: string | null; }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -23,6 +27,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _imageDefs: Map<string, string>;   // 【追加 0.580】IMAGEDEF のハンドル → ファイル名
   declare static _producedTotal: number;      // 【追加 0.857】この図面で作った図形の合計 (parse() ごとに 0 に戻す)
   declare static _producedWarned: boolean;
+  declare static _attMode: number;            // 【追加 0.971】$ATTMODE (0 = 属性を出さない、1 = ふつう、2 = 隠す属性も出す)
+  declare static _verticalStyles: Set<string>;   // 【追加 0.971】縦書きの文字スタイルの名前 (大文字)
+  declare static _layerHandles: Map<string, string>;   // 【追加 0.971】LAYER のハンドル (大文字) → 名前 (ビューポートの凍結した画層 331 を名前にする)   // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4) の名前 (大文字)
+  declare static _blockRecHandles: Record<string, string>;   // 【追加 0.971】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (MULTILEADER の 341・344・342)
+  declare static _dimStyles: Map<string, DxfDimVars>;   // 【追加 0.971】寸法スタイルの名前 (大文字) → 文字の高さ・尺度・すき間・矢印
+  declare static _dimDefault: DxfDimVars;   // 【追加 0.971】ヘッダーの $DIMTXT などの値 (寸法スタイルが無いとき)
+  declare static _inBlock: boolean;   // 【追加 0.971】ブロックの定義を読んでいる最中 (ATTDEF の扱いが変わる)
+  declare static _wipeoutFrame: boolean;   // 【追加 0.971】WIPEOUTVARIABLES の 70 (枠を出す)
+  declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
+  /** 【追加 0.971】点を WCS で持つ図形 (仕様書の OCS の表: line・point・3dface・3D の折れ線とメッシュ。各図形の表: LEADER・MLINE・SPLINE・ELLIPSE・MTEXT・TOLERANCE)。
+   * 3D の折れ線とメッシュは POLYLINE の読み方の中で分けている */
+  static WCS_TYPES = new Set(['LINE', 'POINT', '3DFACE', 'LEADER', 'MLINE', 'SPLINE', 'ELLIPSE', 'MTEXT', 'TOLERANCE']);
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
@@ -123,7 +139,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (!codeStr) continue;
         const code = parseInt(codeStr);
         // 【変更 0.698】文字の値 (1・3) は前後の空白を残す。MTEXT は 3 と 1 をつないで 1 つの文にするので、0.680 までは区切りの位置の空白が消えて語がくっついた (0.653 のレビューの X51)
-        const value = rawValue === undefined ? '' : (code === 1 || code === 3) ? rawValue : rawValue.trim();
+        let value = rawValue === undefined ? '' : (code === 1 || code === 3) ? rawValue : rawValue.trim();
+        // 【追加 0.971】999 は注釈 (仕様書「999 Comment」)。図形の値ではないので捨てる。0.970 までは図形の群コードに混ざり、境界の列などの途中にあると読み違えた
+        if (code === 999) continue;
+        // 【追加 0.971】テキストの DXF は文字の中の制御文字を「^ と英字」で書き、^ そのものは「^ と空白」で書く (仕様書「ASCII Control Characters
+        // in DXF Files」)。0.970 までは戻さず、「^ 」(MTEXT の積み上げ 1^ 2 など) や ^J がそのまま出た
+        if ((code === 1 || code === 3) && value.includes('^')) value = this.decodeCaret(value);
         codes.push({
           code,
           value
@@ -144,9 +165,24 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.857】作る図形の合計は、図面 1 つ (全ブロックと ENTITIES) で数える。0.802 までは parseEntitiesSplit を呼ぶたびに 0 から数えたので、
     // ブロックごとに別の 200 万個ぶんがあり、配列挿入 2 個のブロックを 12 個並べた 2.5 KB の DXF で 2,500 万個・3 GB になった (0.802 のレビューの C3)
     this._producedTotal = 0; this._producedWarned = false;
+    // 【追加 0.971】$ATTMODE と縦書きの文字スタイル。図形を読む前に決める
+    const am = parseInt(header.variable('$ATTMODE') || '');
+    this._attMode = am === 0 || am === 2 ? am : 1;
+    this._verticalStyles = this.parseVerticalStyles(tables);
+    this._layerHandles = this.parseTableHandles(tables, 'LAYER');
+    this._blockRecHandles = this.parseBlockRecordHandles(tables);
+    const hv = (n: string, d: number) => { const v = parseFloat(header.variable(n) || ''); return Number.isFinite(v) ? v : d; };
+    this._dimDefault = { txt: hv('$DIMTXT', 2.5), scale: hv('$DIMSCALE', 1), gap: hv('$DIMGAP', 0.625), asz: hv('$DIMASZ', 2.5), ldrBlk: null };
+    this._dimStyles = this.parseDimStyles(tables);
+    const objs = sections['OBJECTS'] || [];
+    this._wipeoutFrame = this.parseWipeoutFrame(objs);
+    this._underlayFiles = this.parseUnderlayDefs(objs);
+    this._inBlock = false;
     const blocks = this.parseBlocks(sections['BLOCKS'] || []);
     const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
     const modelEntities = entResult.modelEntities;
+    // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
+    this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
     const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);
     DocumentPostProcessor.fillDimensionBlockText(modelEntities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities, blocks);
@@ -163,6 +199,16 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.971】「^ と文字」を元の文字に戻す。^ + 空白 → ^、^@〜^_ → 制御文字 (0〜31)。字下げの ^I はタブ、^J は改行にし、
+   * ほかの制御文字は画面に出ないので落とす。^ の後が英大文字・@[\]^_ 以外なら書き換えない (AutoCAD でない道具の書いた「x^2」など) */
+  static decodeCaret(s: string) {
+    return s.replace(/\^([ @-_])/g, (m: string, c: string) => {
+      if (c === ' ') return '^';
+      const n = c.charCodeAt(0) - 64;
+      return n === 9 ? '\t' : n === 10 ? '\n' : '';
+    });
+  }
+  // -------------------------------------------------------------------------------------------------
   /** 【追加 0.598】$DWGCODEPAGE の値の行。無ければ null */
   static findCodePage(text: string) {
     const m = /(?:^|\n)[^\S\n]*9[^\S\n]*\n[^\S\n]*\$DWGCODEPAGE[^\S\n]*\n[^\S\n]*3[^\S\n]*\n([^\n]*)/i.exec(text);
@@ -175,10 +221,25 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const decoder = new TextDecoder(encoding);
     const codes: DxfCode[] = [];
     let offset = 22; // skip sentinel
+    // 【追加 0.971】R14 より前 (R10〜R13) のバイナリ DXF は群コードが 1 バイト。拡張データ (1000 以上) は 255 の後に 2 バイトの本当の群コードが続く
+    // (R12 の仕様書「Binary DXF Files」、2012 の仕様書「1 byte in DXF files prior to AutoCAD Release 14」)。0.970 までは
+    // いつも 2 バイトとして読み、R12 のバイナリ DXF は 1 つも図形が出なかった。最初の組は 0 SECTION なので、2 バイト目が 0 かどうかで見分ける
+    const oneByte = view.byteLength > 23 && view.getUint8(22) === 0 && view.getUint8(23) !== 0;
     while (offset < view.byteLength) {
-      if (offset + 2 > view.byteLength) break;
-      const code = view.getUint16(offset, true);
-      offset += 2;
+      let code: number;
+      if (oneByte) {
+        code = view.getUint8(offset);
+        offset += 1;
+        if (code === 255) {
+          if (offset + 2 > view.byteLength) break;
+          code = view.getUint16(offset, true);
+          offset += 2;
+        }
+      } else {
+        if (offset + 2 > view.byteLength) break;
+        code = view.getUint16(offset, true);
+        offset += 2;
+      }
       let valStr = "";
       if ((code >= 10 && code <= 59) || (code >= 110 && code <= 149) || (code >= 210 && code <= 239) || (code >= 460 && code <= 469) || (code >= 1010 && code <= 1059)) {
         if (offset + 8 > view.byteLength) break;
@@ -341,6 +402,120 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return ltypes;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.971】DIMSTYLE の表。名前 (大文字) → 値。無い値はヘッダーの値 */
+  static parseDimStyles(codes: DxfCode[]) {
+    const m = new Map<string, DxfDimVars>();
+    const d0 = this._dimDefault;
+    let inTable = false, cur: DxfDimVars | null = null, name = '';
+    const done = () => { if (cur && name) m.set(name.toUpperCase(), cur); cur = null; };
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
+      if (gc.code === 0) {
+        const v = gc.value.trim();
+        done();
+        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'DIMSTYLE';
+        else if (v === 'ENDTAB') inTable = false;
+        else if (inTable && v === 'DIMSTYLE') { cur = { ...d0 }; name = ''; }
+      } else if (cur) {
+        const f = parseFloat(gc.value);
+        if (gc.code === 2) name = gc.value.trim();
+        else if (gc.code === 140 && Number.isFinite(f)) cur.txt = f;
+        else if (gc.code === 40 && Number.isFinite(f)) cur.scale = f;
+        else if (gc.code === 147 && Number.isFinite(f)) cur.gap = f;
+        else if (gc.code === 41 && Number.isFinite(f)) cur.asz = f;
+        else if (gc.code === 341) cur.ldrBlk = (this._blockRecHandles || {})[gc.value.trim().toUpperCase()] || null;
+      }
+    }
+    done();
+    return m;
+  }
+  /** 【追加 0.971】図形の寸法スタイル (群コード dsCode の名前) と、拡張データの ACAD の DSTYLE の上書き (1070 の番号の後の値) */
+  static dimVarsOf(codes: DxfCode[], dsCode: number): DxfDimVars {
+    const base = (this._dimStyles && this._dimStyles.get(this.getStr(codes, dsCode, 'STANDARD').toUpperCase())) || this._dimDefault || { txt: 2.5, scale: 1, gap: 0.625, asz: 2.5, ldrBlk: null };
+    const v = { ...base };
+    const i = codes.findIndex(gc => gc.code === 1000 && gc.value.trim().toUpperCase() === 'DSTYLE');
+    if (i >= 0) for (let k = i + 1; k + 1 < codes.length && codes[k].code !== 1001; k++) {
+      if (codes[k].code !== 1070) continue;
+      const n = parseInt(codes[k].value), val = codes[k + 1];
+      const f = parseFloat(val.value);
+      if (n === 140 && Number.isFinite(f)) v.txt = f;
+      else if (n === 40 && Number.isFinite(f)) v.scale = f;
+      else if (n === 147 && Number.isFinite(f)) v.gap = f;
+      else if (n === 41 && Number.isFinite(f)) v.asz = f;
+      else if (n === 341 && val.code === 1005) v.ldrBlk = (this._blockRecHandles || {})[val.value.trim().toUpperCase()] || null;
+      k++;
+    }
+    if (!(v.scale > 0)) v.scale = 1;   // DIMSCALE 0 は「用紙に合わせる」。1 として扱う
+    return v;
+  }
+  /** 【追加 0.971】WIPEOUTVARIABLES の枠の表示 (70)。無ければ枠を出す (AutoCAD の既定) */
+  static parseWipeoutFrame(codes: DxfCode[]) {
+    let inW = false;
+    for (const gc of codes) {
+      if (gc.code === 0) inW = gc.value.trim() === 'WIPEOUTVARIABLES';
+      else if (inW && gc.code === 70) return parseInt(gc.value) !== 0;
+    }
+    return true;
+  }
+  /** 【追加 0.971】下敷きの定義 (PDFDEFINITION・DWFDEFINITION・DGNDEFINITION) のハンドル → ファイル名 (1) */
+  static parseUnderlayDefs(codes: DxfCode[]) {
+    const m = new Map<string, string>();
+    let inD = false, h = '', f = '';
+    const done = () => { if (inD && h && f) m.set(h.toUpperCase(), f); };
+    for (const gc of codes) {
+      if (gc.code === 0) { done(); inD = /^(PDF|DWF|DGN)DEFINITION$/.test(gc.value.trim()); h = ''; f = ''; }
+      else if (inD && gc.code === 5) h = gc.value.trim();
+      else if (inD && gc.code === 1) f = gc.value.trim();
+    }
+    done();
+    return m;
+  }
+  /** 【追加 0.971】表 (LAYER など) の項目のハンドル (大文字) → 名前 */
+  static parseTableHandles(codes: DxfCode[], table: string) {
+    const m = new Map<string, string>();
+    let inTable = false, inEntry = false, h = '', name = '';
+    const done = () => { if (inEntry && h && name) m.set(h.toUpperCase(), name); };
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
+      if (gc.code === 0) {
+        const v = gc.value.trim();
+        done();
+        inEntry = false;
+        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === table;
+        else if (v === 'ENDTAB') inTable = false;
+        else if (inTable && v === table) { inEntry = true; h = ''; name = ''; }
+      } else if (inEntry) {
+        if (gc.code === 2) name = gc.value.trim();
+        else if (gc.code === 5 || gc.code === 105) h = gc.value.trim();
+      }
+    }
+    done();
+    return m;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.971】STYLE の表から、縦書き (70 の 4「Vertical text」) の文字スタイルの名前 (大文字) を集める */
+  static parseVerticalStyles(codes: DxfCode[]) {
+    const out = new Set<string>();
+    let inTable = false, inEntry = false, name = '', flags = 0;
+    const done = () => { if (inEntry && name && (flags & 4) && !(flags & 1)) out.add(name.toUpperCase()); };
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
+      if (gc.code === 0) {
+        const v = gc.value.trim();
+        done();
+        inEntry = false;
+        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'STYLE';
+        else if (v === 'ENDTAB') inTable = false;
+        else if (inTable && v === 'STYLE') { inEntry = true; name = ''; flags = 0; }
+      } else if (inEntry) {
+        if (gc.code === 2) name = gc.value.trim();
+        else if (gc.code === 70) flags = parseInt(gc.value) || 0;
+      }
+    }
+    done();
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
   static parseBlocks(codes: DxfCode[]) {
     const blocks: Record<string, CadBlock> = {};
     let inHdr = false,
@@ -353,7 +528,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【バグ修正 0.580】ブロックの中身も ENTITIES と同じ読み方にする。0.579 までブロックの中の POLYLINE は
     // VERTEX ごと捨てられていた (POLYLINE の図枠や部品が消えていた)
     const finish = () => {
-      const r = this.parseEntitiesSplit(body);
+      this._inBlock = true;
+      let r;
+      try { r = this.parseEntitiesSplit(body); } finally { this._inBlock = false; }
       ents = r.modelEntities.concat(r.paperEntities);
       if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
     };
@@ -435,8 +612,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
       }
     };
+    let in102 = false;
     for (const gc of codes) {
       if (gc.code === 0) {
+        in102 = false;
         const nt = gc.value.trim();
         if (inPoly) {
           if (nt === "VERTEX") {
@@ -483,15 +662,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
                 const wv: WideVertex[] = recs.map(r => { const own = (r.sw || 0) > 0 || (r.ew || 0) > 0; return { x: r.x, y: r.y, bulge: r.b, sw: own ? r.sw || 0 : dsw, ew: own ? r.ew || 0 : dew }; });
                 const wide = expandWidePolyline(wv, polyClosed, this.extractProps(polyHdrs));
                 if (wide) {
-                  for (const e of wide) { this.flipByCodes(e, polyHdrs); if (polyPS) paperEntities.push(e); else modelEntities.push(e); }
+                  for (const w of wide) { const e = this.flipByCodes(w, polyHdrs); if (polyPS) paperEntities.push(e); else modelEntities.push(e); }
                   inPoly = false; currentType = null; currentCodes = [];
                   continue;
                 }
               }
-              const poly = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
+              let poly: CadEntity = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
               // 【変更 0.706】3D ポリライン (70 の 8) の頂点は WCS なので、押し出し方向で裏返さない。0.701 までは負の押し出しで左右反転した
               // (0.701 のレビューの DXF の 3D ポリライン)
-              if ((polyFlags & 8) === 0) this.flipByCodes(poly, polyHdrs);
+              if ((polyFlags & 8) === 0) poly = this.flipByCodes(poly, polyHdrs);
               if (polyPS) paperEntities.push(poly);
               else modelEntities.push(poly);
             }
@@ -524,6 +703,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           paperSpace = false;
         }
       } else {
+        // 【追加 0.971】102 の「{名前」から「}」までは、アプリケーションが決めた群 (仕様書「Common Group Codes for Entities」の 102)。
+        // 中の群コードは図形の値ではないので取り込まない。0.970 までは中の 10・40・70 などを図形の値として拾うことがあった
+        if (gc.code === 102) { in102 = gc.value.trim().startsWith('{'); continue; }
+        if (in102) continue;
         currentCodes.push(gc);
         if (gc.code === 67 && parseInt(gc.value) === 1) paperSpace = true;
         if (inPoly && currentType === "POLYLINE") {
@@ -624,9 +807,75 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】押し出し 210・220・230 が (0,0,-1) の図形を図面の座標へ直す
-  static flipByCodes(e: CadEntity, codes: DxfCode[]) {
-    const z = this.getNum(codes, 230, 1);
-    if (z < 0) DwgHelpers.flipOcs(e, [this.getNum(codes, 210, 0), this.getNum(codes, 220, 0), z]);
+  // 【変更 0.971】(0,0,-1) 以外の押し出し方向も、仕様書「Arbitrary Axis Algorithm」で OCS の X・Y 軸を求めて図面の座標 (の XY 面への投影) へ直す。
+  // 0.970 までは Z が負で X・Y が 0 のときだけ裏返し、傾いた押し出しの図形 (斜めの面に描いた円など) は OCS の座標のまま描いていた。
+  // 円・円弧は投影すると楕円になるので、新しい図形を返すことがある (呼ぶ側は戻り値を使う)
+  static flipByCodes(e: CadEntity, codes: DxfCode[]): CadEntity {
+    const nx0 = this.getNum(codes, 210, 0), ny0 = this.getNum(codes, 220, 0), nz0 = this.getNum(codes, 230, 1);
+    const len = Math.hypot(nx0, ny0, nz0);
+    if (!(len > 0)) return e;
+    const nx = nx0 / len, ny = ny0 / len, nz = nz0 / len;
+    if (Math.abs(nx) < 1e-9 && Math.abs(ny) < 1e-9) {
+      if (nz < 0) DwgHelpers.flipOcs(e, [0, 0, -1]);
+      return e;
+    }
+    const m = DxfReader.ocsMatrix(nx, ny, nz);
+    const elev = this.getNum(codes, 38, this.getNum(codes, 30, 0)) || 0;
+    return DxfReader.ocsApply(e, m.a, m.b, m.c, m.d, elev * nx, elev * ny);
+  }
+  // 【追加 0.971】任意軸のアルゴリズム。N が Z 軸に近い (|Nx| と |Ny| が 1/64 未満) ときは Ax = Wy × N、それ以外は Ax = Wz × N。Ay = N × Ax。
+  // 返すのは OCS の (x, y) を WCS の XY へ写す線形の部分 (a b; c d) = (Ax.x Ay.x; Ax.y Ay.y)
+  static ocsMatrix(nx: number, ny: number, nz: number) {
+    let ax: number, ay: number, az: number;
+    if (Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64) { ax = nz; ay = 0; az = -nx; }
+    else { ax = -ny; ay = nx; az = 0; }
+    const la = Math.hypot(ax, ay, az); ax /= la; ay /= la; az /= la;
+    let bx = ny * az - nz * ay, by = nz * ax - nx * az;
+    const bz = nx * ay - ny * ax, lb = Math.hypot(bx, by, bz); bx /= lb; by /= lb;
+    return { a: ax, b: bx, c: ay, d: by };
+  }
+  // 【追加 0.971】OCS の図形に (a b; c d) と平行移動 (tx, ty) を掛ける。文字・ブロックは向きと尺度を近似で合わせる (せん断は持たない)
+  static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity {
+    const tp = (q: Point2D) => new Point2D(a * q.x + b * q.y + tx, c * q.x + d * q.y + ty);
+    const det = a * d - b * c;
+    const axis = (deg: number) => {
+      const t = deg * Math.PI / 180, ux = a * Math.cos(t) + b * Math.sin(t), uy = c * Math.cos(t) + d * Math.sin(t);
+      const k = Math.hypot(ux, uy) || 1;
+      return { rot: Math.atan2(uy, ux) * 180 / Math.PI, kx: k, ky: det / k };
+    };
+    const props = e._props;
+    if (e instanceof CadArc) {
+      const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
+      const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, a0, a1 > a0 ? a1 : a1 + 2 * Math.PI, a, b, c, d);
+      return new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, props);
+    }
+    if (e instanceof CadCircle) {
+      const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, 0, 2 * Math.PI, a, b, c, d);
+      return new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, props);
+    }
+    if (e instanceof CadPolyline) {
+      const pts = e.verticesArr.some(v => v.bulge) ? DocumentPostProcessor.bulgePoints(e.verticesArr, e.closedFlag) : e.verticesArr.map(v => v.point);
+      const out = new CadPolyline(pts.map(q => new CadPolyline.Vertex(tp(q), 0)), e.closedFlag, props);
+      return out;
+    }
+    if (e instanceof CadSolid) { e.p1 = tp(e.p1); e.p2 = tp(e.p2); e.p3 = tp(e.p3); e.p4 = tp(e.p4); return e; }
+    if (e instanceof CadInsert) {
+      const r = axis(e.rot || 0);
+      e.pos = tp(e.pos); e.rot = r.rot; e.sx = e.sx * r.kx; e.sy = e.sy * r.ky;
+      return e;
+    }
+    if (e instanceof CadText) {
+      const r = axis(e.rot || 0);
+      e.pos = tp(e.pos);
+      if (e.alignPt) e.alignPt = tp(e.alignPt);
+      e.rot = r.rot;
+      const ky = Math.abs(r.ky);
+      if (ky > 1e-9) { e.h = e.h * ky; e.wf = (e.wf || 1) * r.kx / ky; }
+      if (det < 0) e.mirror = ((e.mirror || 0) ^ 4) || undefined;
+      return e;
+    }
+    if (e instanceof CadHatch) { e.boundariesArr = e.boundariesArr.map(l => l.map(tp)); return e; }
+    if (e instanceof CadLine) { e.startPt = tp(e.startPt); e.endPt = tp(e.endPt); return e; }
     return e;
   }
   // -------------------------------------------------------------------------------------------------
@@ -719,11 +968,233 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return loops;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.971】$PDMODE の下 3 ビット: 0 = 点、1 = 何も出さない、2 = +、3 = ×、4 = 上へ短い線。32 = 円を足す、64 = 四角を足す。
+   * $PDSIZE: 正 = 図面の単位の大きさ、0 = 図面の高さの 5%、負 = 図面の高さに対する割合 (%)。図面の高さは点以外の図形の範囲から出す。
+   * 寸法のブロック (*D…) の点 (寸法の定義点) と DEFPOINTS の画層の点はそのまま */
+  static applyPointDisplay(header: CadHeader, model: CadEntity[], paper: CadEntity[], blocks: Record<string, CadBlock>) {
+    const mode = parseInt(header.variable('$PDMODE') || '0') || 0;
+    if (mode === 0) return;
+    let size = parseFloat(header.variable('$PDSIZE') || '0') || 0;
+    if (!(size > 0)) {
+      let y0 = Infinity, y1 = -Infinity;
+      for (const e of model) {
+        if (e instanceof CadPoint || e instanceof CadXline) continue;
+        try { const b = e.bounds(); if (Number.isFinite(b.minY) && Number.isFinite(b.maxY)) { y0 = Math.min(y0, b.minY); y1 = Math.max(y1, b.maxY); } } catch (err) { ParseWarn.skip("DxfReader.applyPointDisplay", err); }
+      }
+      const hgt = y1 > y0 ? y1 - y0 : 1;
+      size = size < 0 ? hgt * Math.min(100, -size) / 100 : hgt * 0.05;
+    }
+    const shape = (pt: CadPoint): CadEntity[] => {
+      const p = pt.properties(), c = pt.pos, r = size / 2, V = CadPolyline.Vertex;
+      if (String(p.layerName || '').toUpperCase() === 'DEFPOINTS') return [pt];
+      const out: CadEntity[] = [];
+      const L = (x0: number, y0: number, x1: number, y1: number) => out.push(new CadLine(new Point2D(c.x + x0, c.y + y0), new Point2D(c.x + x1, c.y + y1), p));
+      const m = mode & 7;
+      if (m === 0) out.push(pt);
+      else if (m === 2) { L(-r, 0, r, 0); L(0, -r, 0, r); }
+      else if (m === 3) { L(-r, -r, r, r); L(-r, r, r, -r); }
+      else if (m === 4) L(0, 0, 0, r);
+      if (mode & 32) out.push(new CadCircle(c, r, p));
+      if (mode & 64) out.push(new CadPolyline([new V(new Point2D(c.x - r, c.y - r), 0), new V(new Point2D(c.x + r, c.y - r), 0), new V(new Point2D(c.x + r, c.y + r), 0), new V(new Point2D(c.x - r, c.y + r), 0)], true, p));
+      return out;
+    };
+    const conv = (list: CadEntity[]) => {
+      if (!list.some(e => e instanceof CadPoint)) return list;
+      const out: CadEntity[] = [];
+      for (const e of list) { if (e instanceof CadPoint) { for (const x of shape(e)) out.push(x); } else out.push(e); }
+      return out;
+    };
+    const rep = (list: CadEntity[]) => { const n = conv(list); if (n !== list) { list.length = 0; for (const x of n) list.push(x); } };
+    rep(model);
+    rep(paper);
+    for (const [name, b] of Object.entries(blocks)) {
+      if (/^\*D/i.test(name)) continue;
+      const ents = b.entities();
+      const n = conv(ents);
+      if (n !== ents) blocks[name] = new CadBlock(name, b.basePoint(), n);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.971】IMAGE・WIPEOUT の切り抜きの輪 (14・24、画素の座標。左上が 0,0 で下向き) を WCS の点にする (仕様書の IMAGE・WIPEOUT の 14)。
+   * 2 点なら向かい合う角の長方形。無ければ画像の全体 */
+  static imageClipPath(codes: DxfCode[]) {
+    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
+    const ins = P(10), u = P(11), v = P(12), size = P(13);
+    let pts: Point2D[] = [];
+    let x = NaN;
+    for (const gc of codes) {
+      if (gc.code === 14) x = parseFloat(gc.value);
+      else if (gc.code === 24 && Number.isFinite(x)) pts.push(new Point2D(x, parseFloat(gc.value)));
+    }
+    if (pts.length === 2) { const [a, b] = pts; pts = [a, new Point2D(b.x, a.y), b, new Point2D(a.x, b.y)]; }
+    if (pts.length < 3) pts = [new Point2D(-0.5, -0.5), new Point2D(size.x - 0.5, -0.5), new Point2D(size.x - 0.5, size.y - 0.5), new Point2D(-0.5, size.y - 0.5)];
+    // 画素の (0,0) の中心は挿入点から u/2・v/2 の所。y は下向きなので画像の高さから引く (ezdxf の boundary_path_wcs と同じ式)
+    const ox = ins.x + u.x * 0.5 - v.x * 0.5, oy = ins.y + u.y * 0.5 - v.y * 0.5, hgt = size.y;
+    return pts.map(q => new Point2D(ox + u.x * q.x + v.x * (hgt - q.y), oy + u.y * q.x + v.y * (hgt - q.y)));
+  }
+  /** 【追加 0.971】WIPEOUT。切り抜きの輪で背景の色の面を作る。枠は WIPEOUTVARIABLES の 70 に従う */
+  static wipeoutOf(codes: DxfCode[], p: EntityProperties) {
+    const pts = this.imageClipPath(codes);
+    if (pts.length < 3 || !pts.every(q => Number.isFinite(q.x) && Number.isFinite(q.y))) return null;
+    return new CadWipeout(pts, this._wipeoutFrame !== false, p);
+  }
+  /** 【追加 0.971】MULTILEADER (仕様書の MLEADER の 4 つの表)。CONTEXT_DATA{ の中の文字 (290・304・12・41・13・43・171)、ブロック (296・341・15・16・46)、
+   * LEADER{ の着地点 (10)・折れの向き (11)・長さ (40)、LEADER_LINE{ の頂点 (10)。CONTEXT_DATA の外の 170 (線の種類)・342 (矢印のブロック)・42 (矢印の大きさ)・
+   * 290/291 (着地・折れを使う)・91・92 (線・文字の色) */
+  static mleaderOf(codes: DxfCode[], p: EntityProperties) {
+    const leaders: MLeaderLine[] = [];
+    let depth = 0, inCtx = false;
+    let text: { ins: Point2D; height: number; content: string; width: number; attachment: number; rotation: number; color?: CadColor | null } | null = null;
+    let hasText = false, hasBlock = false, ctxArrow = NaN, ctxScale = 1;
+    let tIns: Point2D | null = null, tDir: Point2D | null = null, tH = NaN, tW = 0, tAtt = 1, tStr = '', tRot = NaN;
+    let bName = '', bIns: Point2D | null = null, bSx = 1, bSy = 1, bRot = 0;
+    let lineType = 1, arrowBlk: string | null = null, arrowSz = NaN, enableDogleg = true, lineColor: CadColor | null = null, textColor: CadColor | null = null;
+    interface MlNode { last: Point2D | null; dog: Point2D | null; dogLen: number; lines: Point2D[][] }
+    let cur: MlNode | null = null;
+    let line: Point2D[] | null = null;
+    const nodes: MlNode[] = [];
+    let x = NaN;
+    const num = (gc: DxfCode) => parseFloat(gc.value);
+    for (const gc of codes) {
+      const c = gc.code, v = gc.value.trim();
+      if (c === 300 && v === 'CONTEXT_DATA{') { inCtx = true; depth = 0; continue; }
+      if (c === 301) { inCtx = false; continue; }
+      if (inCtx && c === 302 && v === 'LEADER{') { cur = { last: null, dog: null, dogLen: 0, lines: [] }; nodes.push(cur); depth = 1; continue; }
+      if (inCtx && c === 303) { cur = null; depth = 0; continue; }
+      if (inCtx && c === 304 && v === 'LEADER_LINE{') { line = []; if (cur) cur.lines.push(line); depth = 2; continue; }
+      if (inCtx && c === 305) { line = null; depth = 1; continue; }
+      if (inCtx) {
+        if (depth === 2 && line) {
+          if (c === 10) x = num(gc); else if (c === 20) line.push(new Point2D(x, num(gc)));
+        } else if (depth === 1 && cur) {
+          if (c === 10) x = num(gc); else if (c === 20) cur.last = new Point2D(x, num(gc));
+          else if (c === 11) x = num(gc); else if (c === 21) cur.dog = new Point2D(x, num(gc));
+          else if (c === 40) cur.dogLen = num(gc);
+        } else if (depth === 0) {
+          if (c === 40) ctxScale = num(gc);
+          else if (c === 140) ctxArrow = num(gc);
+          else if (c === 41) tH = num(gc);
+          else if (c === 290) hasText = parseInt(v) !== 0;
+          else if (c === 304) tStr = gc.value;
+          else if (c === 12) x = num(gc); else if (c === 22) tIns = new Point2D(x, num(gc));
+          else if (c === 13) x = num(gc); else if (c === 23) tDir = new Point2D(x, num(gc));
+          else if (c === 42) tRot = num(gc);
+          else if (c === 43) tW = num(gc);
+          else if (c === 171) tAtt = parseInt(v) || 1;
+          else if (c === 90) textColor = annotRawColor(parseInt(v));
+          else if (c === 296) hasBlock = parseInt(v) !== 0;
+          else if (c === 341) bName = (this._blockRecHandles || {})[v.toUpperCase()] || '';
+          else if (c === 15) x = num(gc); else if (c === 25) bIns = new Point2D(x, num(gc));
+          else if (c === 16) { bSx = num(gc); bSy = bSx; }
+          else if (c === 46) bRot = num(gc);
+        }
+        continue;
+      }
+      // CONTEXT_DATA の外 (共通の群コード)
+      if (c === 170) lineType = parseInt(v);
+      else if (c === 91) lineColor = annotRawColor(parseInt(v));
+      else if (c === 291) enableDogleg = parseInt(v) !== 0;
+      else if (c === 342) arrowBlk = (this._blockRecHandles || {})[v.toUpperCase()] || null;
+      else if (c === 42) arrowSz = num(gc);
+    }
+    if (lineType !== 0) for (const n of nodes) {
+      // 各線: 頂点の後に着地点、折れがあれば着地点から折れの向きに長さの分
+      for (const l of n.lines) {
+        const pts = l.slice();
+        if (n.last) pts.push(n.last);
+        if (pts.length >= 2) leaders.push({ pts, arrow: true });
+      }
+      if (n.last && enableDogleg && n.dog && n.dogLen > 0) {
+        const d = Math.hypot(n.dog.x, n.dog.y);
+        if (d > 0) leaders.push({ pts: [n.last, new Point2D(n.last.x + n.dog.x / d * n.dogLen, n.last.y + n.dog.y / d * n.dogLen)], arrow: false });
+      }
+    }
+    if (hasText && tStr && tIns) {
+      let rot = Number.isFinite(tRot) ? tRot * 180 / Math.PI : 0;
+      if (tDir && (tDir.x !== 0 || tDir.y !== 0)) rot = Math.atan2(tDir.y, tDir.x) * 180 / Math.PI;
+      text = { ins: tIns, height: tH > 0 ? tH : 2.5, content: tStr, width: tW, attachment: tAtt, rotation: rot, color: textColor };
+    }
+    const size = ctxArrow > 0 ? ctxArrow : (arrowSz > 0 ? arrowSz * (ctxScale > 0 ? ctxScale : 1) : 0);
+    return buildMLeader({ leaders, arrowSize: size, arrowBlock: arrowBlk, spline: lineType === 2, lineColor, text,
+      block: hasBlock && bName && bIns ? { name: bName, ins: bIns, sx: bSx, sy: bSy, rot: bRot * 180 / Math.PI } : null }, p);
+  }
+  /** 【追加 0.971】MESH (仕様書の MESH: 92 頂点の数・10 頂点、93 面の並びの長さ・90 面の並び、94 辺の数・90 辺の両端の番号)。辺を線で描く。
+   * 辺が無ければ面の輪郭を描く */
+  static meshOf(codes: DxfCode[], p: EntityProperties) {
+    const pts: Point2D[] = [];
+    let i = codes.findIndex(gc => gc.code === 92);
+    if (i < 0) return null;
+    const nv = Math.min(parseInt(codes[i].value) || 0, 2000000);
+    i++;
+    let x = NaN;
+    for (; i < codes.length && pts.length < nv; i++) {
+      if (codes[i].code === 10) x = parseFloat(codes[i].value);
+      else if (codes[i].code === 20) pts.push(new Point2D(x, parseFloat(codes[i].value)));
+      else if (codes[i].code !== 30) break;
+    }
+    const ints = (code: number) => {
+      const k = codes.findIndex((gc, j) => j >= i && gc.code === code);
+      if (k < 0) return { at: i, list: [] as number[] };
+      const n = Math.min(parseInt(codes[k].value) || 0, 4000000), list: number[] = [];
+      let j = k + 1;
+      for (; j < codes.length && list.length < n && codes[j].code === 90; j++) list.push(parseInt(codes[j].value));
+      return { at: j, list };
+    };
+    const faces = ints(93);
+    i = faces.at;
+    const edges = ints(94);
+    const out: CadEntity[] = [];
+    const V = CadPolyline.Vertex, ok = (k: number) => k >= 0 && k < pts.length;
+    if (edges.list.length >= 2) {
+      for (let k = 0; k + 1 < edges.list.length; k += 2) {
+        const a = edges.list[k], b = edges.list[k + 1];
+        if (ok(a) && ok(b)) out.push(new CadLine(pts[a], pts[b], p));
+      }
+    } else {
+      for (let k = 0; k < faces.list.length;) {
+        const n = faces.list[k];
+        const idx = faces.list.slice(k + 1, k + 1 + n).filter(ok);
+        if (idx.length >= 2) out.push(new CadPolyline(idx.map(j => new V(pts[j], 0)), idx.length >= 3, p));
+        k += 1 + Math.max(0, n);
+      }
+    }
+    return out.length ? out : null;
+  }
+  /** 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
+   * 挿入点 (10)・尺度 (41・42)・角度 (50) で置いて枠にし、ファイル名を添える。輪が無ければファイル名だけ */
+  static underlayOf(type: string, codes: DxfCode[], p: EntityProperties) {
+    const ins = new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0));
+    const sx = this.getNum(codes, 41, 1), sy = this.getNum(codes, 42, 1), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const T = (q: Point2D) => new Point2D(ins.x + (q.x * sx) * c - (q.y * sy) * s, ins.y + (q.x * sx) * s + (q.y * sy) * c);
+    let pts: Point2D[] = [];
+    let x = NaN;
+    for (const gc of codes) {
+      if (gc.code === 11) x = parseFloat(gc.value);
+      else if (gc.code === 21 && Number.isFinite(x)) pts.push(new Point2D(x, parseFloat(gc.value)));
+    }
+    if (pts.length === 2) { const [q0, q1] = pts; pts = [q0, new Point2D(q1.x, q0.y), q1, new Point2D(q0.x, q1.y)]; }
+    const file = (this._underlayFiles && this._underlayFiles.get(this.getStr(codes, 340, "").toUpperCase())) || '';
+    const label = '[' + type.replace('UNDERLAY', '') + '] ' + (file ? String(file).split(/[\\/]/).pop() : '');
+    const out: CadEntity[] = [];
+    const h = Math.max(Math.abs(sy), 1e-9) * 0.2;
+    if (pts.length >= 3) {
+      const w = pts.map(T);
+      out.push(new CadPolyline(w.map(q => new CadPolyline.Vertex(q, 0)), true, p));
+      let y0 = Infinity, x0 = Infinity, y1 = -Infinity;
+      for (const q of w) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      const th = (y1 - y0) * 0.04;
+      if (th > 0) out.push(new CadText(new Point2D(x0 + th * 0.5, y1 - th * 1.5), th, label, 0, 1, "", 0, 0, null, p));
+    } else out.push(new CadText(ins, h, label, a * 180 / Math.PI, 1, "", 0, 0, null, p));
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
   static handleEntity(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
     // 【追加 0.698】60 が 1 の図形は「表示しない」(DXF の共通の群コード)。0.680 までは見ずに描いていた (0.653 のレビューの X53)
     for (const gc of codes) if (gc.code === 60 && parseInt(gc.value) === 1) return null;
-    const e = this.handleEntity0(type, codes);
-    if (e && !Array.isArray(e)) this.flipByCodes(e, codes);
+    let e = this.handleEntity0(type, codes);
+    // 【変更 0.971】点が WCS (図面の座標) で書かれる図形は、押し出し方向で裏返さない (仕様書「Object Coordinate Systems (OCS)」の表と
+    // 各図形の群コードの「in WCS」)。0.970 までは LEADER も裏返し、押し出しが (0,0,-1) の引出線が左右反対の位置に出た
+    if (e && !Array.isArray(e) && !DxfReader.WCS_TYPES.has(type)) e = this.flipByCodes(e, codes);
     return e;
   }
   // -------------------------------------------------------------------------------------------------
@@ -731,9 +1202,21 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const p = this.extractProps(codes);
     // 【追加 0.580】SOLID・TRACE・3DFACE・ATTRIB・MINSERT・LEADER・MLINE・IMAGE (DWG と揃えた)
     const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
-    if (type === "SOLID" || type === "TRACE") return new CadSolid(P(10), P(11), P(12), P(13), p);
-    if (type === "3DFACE") return DwgHelpers.faceEdges([10, 11, 12, 13].map(c => { const q = P(c); return [q.x, q.y, 0]; }), this.getNum(codes, 70, 0), p);
-    if (type === "ATTRIB" && (this.getNum(codes, 70, 0) & 1)) return null;
+    // 【変更 0.971】4 つ目の角 (13) が無ければ 3 つ目と同じ (仕様書の SOLID・TRACE・3DFACE「If only three corners are entered ... the same as the third」)。
+    // 0.970 までは (0,0) にして、AutoCAD でない道具の書いた三角形が原点まで伸びた
+    const P4 = () => codes.some(gc => gc.code === 13) ? P(13) : P(12);
+    if (type === "SOLID" || type === "TRACE") return new CadSolid(P(10), P(11), P(12), P4(), p);
+    if (type === "3DFACE") return DwgHelpers.faceEdges([P(10), P(11), P(12), P4()].map(q => [q.x, q.y, 0]), this.getNum(codes, 70, 0), p);
+    // 【変更 0.971】属性の表示は $ATTMODE にも従う (仕様書のヘッダー変数 ATTMODE: 0 = None・1 = Normal・2 = All)。0.970 までは 70 の 1 (隠す) だけを見た
+    if (type === "ATTRIB") {
+      const am = this._attMode ?? 1;
+      if (am === 0 || (am !== 2 && (this.getNum(codes, 70, 0) & 1))) return null;
+    }
+    // 【追加 0.971】表 (ACAD_TABLE) は無名のブロック (*T…) を挿入点に置いたもの (仕様書の TABLE: AcDbBlockReference の 2 と 10)。0.970 までは描かなかった
+    if (type === "ACAD_TABLE") {
+      const bn = this.getStr(codes, 2, "");
+      return bn ? new CadInsert(bn, P(10), 1, 1, 0, p) : null;
+    }
     if (type === "INSERT" && this.getNum(codes, 70, 1) * this.getNum(codes, 71, 1) > 1) {
       const n0 = this.getNum(codes, 70, 1), m0 = this.getNum(codes, 71, 1);
       const n = Math.min(n0, 1024), m = Math.min(m0, 1024);
@@ -758,7 +1241,25 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (gc.code === 10) x = parseFloat(gc.value);
         else if (gc.code === 20) verts.push(new CadPolyline.Vertex(new Point2D(x, parseFloat(gc.value)), 0));
       }
-      return verts.length >= 2 ? new CadPolyline(verts, false, p) : null;
+      if (verts.length < 2) return null;
+      // 【追加 0.971】72 = 1 は頂点を通るスプラインの引出線 (仕様書の LEADER「Leader path type: 0 = Straight line segments; 1 = Spline」)。0.970 までは折れ線で描いた
+      let line: CadEntity | null = null;
+      if (this.getNum(codes, 72, 0) === 1 && verts.length >= 3) {
+        const pts = verts.map(v => v.point);
+        const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
+        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, pts, p);
+      }
+      if (!line) line = new CadPolyline(verts, false, p);
+      // 【追加 0.971】71 = 1 は矢印あり (仕様書の LEADER「Arrowhead flag」)。大きさは寸法スタイル (3) の DIMASZ × DIMSCALE、形は DIMLDRBLK
+      // (無ければ塗りつぶした閉じた矢印)。拡張データの DSTYLE の上書きも見る。0.970 までは矢印を描かなかった
+      if (this.getNum(codes, 71, 1) === 1) {
+        const dv = this.dimVarsOf(codes, 3);
+        let k = 1;
+        while (k < verts.length - 1 && verts[k].point.x === verts[0].point.x && verts[k].point.y === verts[0].point.y) k++;
+        const arrow = annotArrow(verts[0].point, verts[k].point, dv.asz * dv.scale, dv.ldrBlk, p);
+        if (arrow.length) return [line, ...arrow];
+      }
+      return line;
     }
     if (type === "MLINE") {
       // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。20 億と書いた MLINE で空の配列を 20 億個作ろうとした
@@ -783,8 +1284,53 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "IMAGE") {
       const ins = P(10), u = P(11), v = P(12), size = P(13);
       const name = (this._imageDefs && this._imageDefs.get(this.getStr(codes, 340, "").toUpperCase())) || "";
-      return DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
+      const out = DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
+      // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) は、枠を切り抜きの輪にする (仕様書の IMAGE の 14・71・91)。0.970 までは画像の全体の枠だった
+      if ((this.getNum(codes, 70, 0) & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14)) {
+        const clip = this.imageClipPath(codes);
+        if (clip.length >= 3 && out[0] instanceof CadPolyline) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
+      }
+      return out;
     }
+    // ---- 【追加 0.971】0.970 まで描かなかった図形 (仕様書の各図形の群コードどおりに読む) ----
+    if (type === "XLINE" || type === "RAY") {
+      // 10 = 点 (WCS)、11 = 向きの単位ベクトル (WCS)
+      const d = P(11);
+      return Math.hypot(d.x, d.y) > 0 ? new CadXline(P(10), d, type === "RAY", p) : null;
+    }
+    if (type === "ATTDEF") {
+      // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
+      const fl = this.getNum(codes, 70, 0), am = this._attMode ?? 1;
+      if (am === 0 || (am !== 2 && (fl & 1))) return null;
+      const str = this._inBlock ? ((fl & 2) ? this.getStr(codes, 1, "") : "") : this.getStr(codes, 2, "");
+      if (!str) return null;
+      const t0 = this.handleEntity0("ATTRIB", codes.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]));
+      return t0;
+    }
+    if (type === "ARC_DIMENSION" || type === "LARGE_RADIAL_DIMENSION") return this.handleEntity0("DIMENSION", codes);   // 寸法の絵はブロック (2) にある
+    if (type === "HELIX") {
+      // 前半は SPLINE と同じ群コード (AcDbSpline)、100 AcDbHelix から後ろは軸などの値
+      const k = codes.findIndex(gc => gc.code === 100 && gc.value.trim() === 'AcDbHelix');
+      return this.handleEntity0("SPLINE", k >= 0 ? codes.slice(0, k) : codes);
+    }
+    if (type === "WIPEOUT") return this.wipeoutOf(codes, p);
+    if (type === "TOLERANCE") {
+      const dv = this.dimVarsOf(codes, 3);
+      const xd = P(11);
+      return buildTolerance(this.getStr(codes, 1, ""), P(10), Math.hypot(xd.x, xd.y) > 0 ? xd : new Point2D(1, 0), dv.txt * dv.scale, dv.gap * dv.scale, p);
+    }
+    if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
+    if (type === "MESH") return this.meshOf(codes, p);
+    if (type === "OLE2FRAME") {
+      // 10 = 左上、11 = 右下 (WCS)。中身 (OLE) は描けないので枠と名前
+      const a = P(10), b = P(11), V = CadPolyline.Vertex;
+      if (a.x === b.x || a.y === b.y) return null;
+      const name = (this.getStr(codes, 3, "") || "OLE").replace(/[\x00-\x1f]/g, "");
+      const h = Math.abs(a.y - b.y) * 0.06;
+      return [new CadPolyline([new V(a, 0), new V(new Point2D(b.x, a.y), 0), new V(b, 0), new V(new Point2D(a.x, b.y), 0)], true, p),
+        new CadText(new Point2D(Math.min(a.x, b.x) + h * 0.5, Math.max(a.y, b.y) - h * 1.5), h, "[OLE] " + name, 0, 1, "", 0, 0, null, p)];
+    }
+    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, codes, p);
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
     if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);
@@ -798,6 +1344,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
       const mir = this.getNum(codes, 71, 0) & 6;
       if (mir) t.mirror = mir;
+      // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)
+      const obl = this.getNum(codes, 51, 0);
+      if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
+      // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
+      if (this._verticalStyles && this._verticalStyles.has(t.style.toUpperCase())) t.isVert = true;
       return t;
     }
     if (type === "MTEXT") {
@@ -810,14 +1361,41 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
       txt = txt.replace(/\\P/g, '\n');
       // 【修正 0.209】向きは 50 (角度) か、11・21 (文字の進む向き) のどちらかで書かれる。0.208 は 50 だけを見ていた
-      let mrot = this.getNum(codes, 50, NaN);
-      if (!isFinite(mrot)) {
-        const dx = this.getNum(codes, 11, NaN), dy = this.getNum(codes, 21, NaN);
-        mrot = (isFinite(dx) && isFinite(dy) && (dx !== 0 || dy !== 0)) ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
+      // 【変更 0.971】両方あれば後に書かれた方 (仕様書の MTEXT の 11「if both a code 50 and codes 11, 21, 31 are passed, the last one wins」)。
+      // 段組みの群 (75 から始まり 76・78・79・48・49・50 と続く) の 50 は段の高さ、101 の後は埋め込みの別の物なので見ない (48 は図形の線種の尺度にも使う)。
+      // 0.970 までは 101 の後の 11・21 (埋め込みの物の値) を向きとして読み、R2018 の書き出しの MTEXT が 70 度あまり傾いた。0.970 までは 50 をいつも先にした。
+      // 仕様書は 50 を「radians」と書くが、AutoCAD の書き出しは度 (度として読む。照合一覧の △)
+      let mrot = 0, mx = NaN;
+      for (const gc of codes) {
+        const c = gc.code;
+        if (c === 101 || c === 75) break;
+        if (c === 50) { const v = parseFloat(gc.value); if (isFinite(v)) mrot = v; }
+        else if (c === 11) mx = parseFloat(gc.value);
+        else if (c === 21) { const dy = parseFloat(gc.value); if (isFinite(mx) && isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
       }
       const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
       const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
       if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
+      // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
+      // 文字の範囲は、幅は 41 (無ければ字数から見積もる)、高さは行の数 × 行送り (文字の高さの 5/3) で見積もる
+      const bf = this.getNum(codes, 90, 0);
+      if ((bf & 3) && mt.h > 0) {
+        const lines = mt.plainText().split('\n');
+        const h = mt.h, W = mt.refW > 0 ? mt.refW : Math.max(...lines.map(l => Array.from(l).length)) * h * 0.8;
+        const H = h + (lines.length - 1) * h * 5 / 3 * (mt.spacing || 1);
+        const sc = this.getNum(codes, 45, 1.5), mg = Math.max(0, (sc > 0 ? sc : 1.5) - 1) * h;
+        const ap = mt.ap >= 1 && mt.ap <= 9 ? mt.ap : 1, col = (ap - 1) % 3, row = Math.floor((ap - 1) / 3);
+        const x0 = -col * W / 2 - mg, x1 = x0 + W + 2 * mg, y1 = row * H / 2 + mg, y0 = y1 - H - 2 * mg;
+        const a = mrot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = mt.pos;
+        const box = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c));
+        if (bf & 1) {
+          const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
+          const col0 = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Number.isFinite(ci) && ci > 0 && ci < 257 ? ci : 7);
+          const fp = EntityProperties.of(p.handle, p.layerName, col0, '', p.lineWeightMm);
+          return [new CadHatch([box], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp), mt];
+        }
+        return [new CadWipeout(box, false, p), mt];
+      }
       return mt;
     }
     if (type === "LWPOLYLINE") {
@@ -853,8 +1431,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const closedL = (this.getNum(codes, 70, 0) & 1) !== 0;
       const wide = expandWidePolyline(wv, closedL, p);
       if (wide) {
-        for (const e of wide) this.flipByCodes(e, codes);
-        return wide;
+        return wide.map(w => this.flipByCodes(w, codes));
       }
       return new CadPolyline(verts, closedL, p);
     }
@@ -980,6 +1557,16 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (d > 0) { hSp = d; hAng = pa; }
       }
       if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
+      // 【追加 0.971】グラデーション (450 = 1) は 1 つ目の色で塗る (仕様書の HATCH 450〜470。色は 453 の後の 63・421)。0.970 までは図形の色で塗った
+      if (this.getNum(codes, 450, 0) === 1) {
+        const i453 = codes.findIndex(gc => gc.code === 453);
+        for (let k = i453 + 1; i453 >= 0 && k < codes.length; k++) {
+          const c = codes[k].code;
+          if (c === 421) { const v = parseInt(codes[k].value); p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; }
+          if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
+          if (c === 470) break;
+        }
+      }
       const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
       // 【追加 0.706】ハッチングの方式 (75) と、模様の線の組すべて (78 の後)。0.701 までは方式を読まずにいつも 1 つおきに塗り
       // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
@@ -1076,9 +1663,31 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       tx = 0,
       ty = 0,
       mh = 0,
-      tw = 0;
+      tw = 0,
+      st = 1,
+      sf = 0;
+    // 【追加 0.971】R12 のビューポートは、ビューの値を拡張データ (1001 ACAD・1000 MVIEW) に持つ (R12 の仕様書 Table 23〜25:
+    // 1010/1020/1030 ビューの目標点、1010/1020/1030 ビューの向き、1040 ねじれ角・ビューの高さ・中心 X・中心 Y …)。
+    // 0.970 までは 2000 以降の 12・17・45・51 だけを見て、R12 の DXF の用紙のビューポートはすべて捨てていた
+    let xMview = false, xApp = '', x1010 = 0, x1020 = 0;
+    const x1040: number[] = [], frozen: string[] = [];
     for (const gc of codes) {
-      if (gc.code === 69) id = parseInt(gc.value);
+      if (gc.code === 1001) { xApp = gc.value.trim().toUpperCase(); xMview = false; continue; }
+      if (xApp === 'ACAD') {
+        if (gc.code === 1000 && gc.value.trim().toUpperCase() === 'MVIEW') { xMview = true; continue; }
+        if (xMview) {
+          if (gc.code === 1010 && x1040.length === 0 && x1010 === 0 && x1020 === 0) x1010 = parseFloat(gc.value) || 0;
+          else if (gc.code === 1020 && x1040.length === 0 && x1020 === 0) x1020 = parseFloat(gc.value) || 0;
+          else if (gc.code === 1040 && x1040.length < 4) x1040.push(parseFloat(gc.value));
+          else if (gc.code === 1003) frozen.push(gc.value.trim());   // 【追加 0.971】このビューポートで凍結した画層 (R12 の Table 25)
+          continue;
+        }
+      }
+      if (gc.code >= 1000) continue;
+      if (gc.code === 331) { const n = this._layerHandles && this._layerHandles.get(gc.value.trim().toUpperCase()); if (n) frozen.push(n); }   // 【追加 0.971】凍結した画層
+      else if (gc.code === 68) st = parseInt(gc.value);   // 【追加 0.971】0 = 消してある
+      else if (gc.code === 90) sf = parseInt(gc.value) || 0;   // 【追加 0.971】0x20000 = 消してある
+      else if (gc.code === 69) id = parseInt(gc.value);
       else if (gc.code === 10) cx = parseFloat(gc.value);
       else if (gc.code === 20) cy = parseFloat(gc.value);
       else if (gc.code === 40) w = parseFloat(gc.value);
@@ -1090,10 +1699,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (gc.code === 45) mh = parseFloat(gc.value);
       else if (gc.code === 51) tw = parseFloat(gc.value);   // 【追加 0.706】ビューの傾き (度)
     }
+    // 【追加 0.971】R12 の拡張データから (2000 以降の値が無いときだけ)。中心は 12・22 と同じく DCS (目標点からのずれ)
+    if (mh <= 0 && xMview && x1040.length >= 4 && x1040.every(Number.isFinite)) {
+      tw = x1040[0]; mh = x1040[1]; dcx = x1040[2]; dcy = x1040[3]; tx = x1010; ty = x1020;
+    }
+    // 【追加 0.971】消してあるビューポート (68 = 0、または 90 の 0x20000「Turns the viewport off」) は描かない (仕様書の VIEWPORT)。
+    // 0.970 までは見ずに、消したビューポートの中身も用紙に出した
+    if (st === 0 || (sf & 0x20000)) return null;
     if (id === 1 || (id === 0 && !isSub) || mh <= 0 || h <= 0 || w <= 0) return null;
     const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
     // 【追加 0.706】ビューの傾き。0.701 までは読まず、傾けたビューポートも傾けずに描いた (0.701 のレビューの DXF ビューの傾斜角)
     if (Number.isFinite(tw) && Math.abs(tw % 360) > 1e-9) { vp.twist = tw; vp.target = new Point2D(tx, ty); }
+    // 【追加 0.971】このビューポートだけで凍結した画層 (2000 以降は 331 の LAYER のハンドル、R12 は拡張データの 1003 の名前)。0.970 までは読まず、
+    // ビューポートごとに隠した画層もすべての窓に出た
+    if (frozen.length) vp.frozen = frozen;
     return vp;
   }
   // 【追加 0.706】HATCH の模様の線の組 (78 = 組の数、各組は 53 角度・43/44 基準点・45/46 ずれ・79 破線の数・49 破線の長さ)。値は尺度と角度を掛けた後のもの

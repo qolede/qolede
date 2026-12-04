@@ -1017,13 +1017,13 @@ export class BaseDwgParser {
       // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
       // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
       // dataFlagsビットフラグは「1の場合はデフォルト値を使い読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
-      let insertPt, alignPt = null, rotationAngle = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, gen = 0, textVal, ex: number[] | null = null;
+      let insertPt, alignPt = null, rotationAngle = 0, oblique = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, gen = 0, textVal, ex: number[] | null = null;
       if (pre) {   // 【追加 0.580】R13・R14 は省略の無い並び
         r.readBD();
         insertPt = r.read2RD();
         alignPt = r.read2RD();
         ex = r.read3BD();
-        r.readBD(); r.readBD();
+        r.readBD(); oblique = r.readBD();   // 厚み・斜体の角度 (【変更 0.971】0.970 までは読み捨てた)
         rotationAngle = r.readBD();
         height = r.readBD();
         widthFactor = r.readBD();
@@ -1038,7 +1038,7 @@ export class BaseDwgParser {
         if ((dataFlags & 0x02) === 0) alignPt = r.read2DD(insertPt[0], insertPt[1]);
         ex = r.readBE(); // extrusion
         r.readBT(); // thickness
-        if ((dataFlags & 0x04) === 0) r.readRD();
+        if ((dataFlags & 0x04) === 0) oblique = r.readRD();   // 斜体の角度 (【変更 0.971】0.970 までは読み捨てた)
         if ((dataFlags & 0x08) === 0) rotationAngle = r.readRD();
         height = r.readRD();
         if ((dataFlags & 0x10) === 0) widthFactor = r.readRD();
@@ -1060,6 +1060,9 @@ export class BaseDwgParser {
       const align = alignPt ? new Point2D(alignPt[0], alignPt[1]) : pos;
       ent = new CadText(pos, height, textVal, rotationAngle * 180 / Math.PI, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, P0());
       if (gen & 6) (ent as CadText).mirror = gen & 6;   // 【追加 0.952】DXF の 71 と同じ
+      // 【追加 0.971】斜体の角度 (ラジアン)。DXF の 51 と同じに度で持つ
+      const obDeg = oblique * 180 / Math.PI;
+      if (Number.isFinite(obDeg) && Math.abs(obDeg) > 1e-6 && Math.abs(obDeg) < 85) (ent as CadText).oblique = obDeg;
       DwgHelpers.flipOcs(ent, ex);
     } else if (type === 7 || type === 8) { // CadInsert・MINSERT
       const ip = r.read3BD();

@@ -1,7 +1,7 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
 import { UserError, errorWithKind } from '../common/errors';   // 【追加 0.846】
 import { CAD_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../cad-engine/index';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D } from '../cad-engine/index';
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【追加 0.190】ezjww の WASM (gzip + base64 の文字列)。初めて JWC を開くときに読んで覚えておく
@@ -196,6 +196,8 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (po.ltScale !== undefined) props.ltScale = po.ltScale;   // 【追加 0.952】
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
+  if (e.base && e.dir && e.ray !== undefined) return new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);   // 【追加 0.971】
+  if (Array.isArray(e.boundary) && e.frame !== undefined) return new CadWipeout(e.boundary.map((p: any) => new Point2D(p.x, p.y)), !!e.frame, props);   // 【追加 0.971】
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
   if (e.r !== undefined && e.sa !== undefined) return new CadArc(new Point2D(e.centerPt.x, e.centerPt.y), e.r, e.sa, e.ea, props, e.isCw);
   if (e.r !== undefined && e.sa === undefined) return new CadCircle(new Point2D(e.centerPt.x, e.centerPt.y), e.r, props);
@@ -209,6 +211,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (e.literal) rt.literal = true;   // 【追加 0.475】
     if (e.halfSp) rt.halfSp = true;   // 【追加 0.616】
     if (e.mirror) rt.mirror = e.mirror;   // 【追加 0.706】
+    if (e.oblique) rt.oblique = e.oblique;   // 【追加 0.971】
     return rt;
   }
   if (e.txt !== undefined && e.refW !== undefined) {
@@ -272,6 +275,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
         new Point2D(vp.modelCenterPt.x, vp.modelCenterPt.y),
         vp.modelH
       );
+      if (Array.isArray(vp.frozen) && vp.frozen.length) v.frozen = vp.frozen.map(String);   // 【追加 0.971】
       if (vp.twist) { v.twist = vp.twist; v.target = vp.target ? new Point2D(vp.target.x, vp.target.y) : new Point2D(0, 0); }   // 【追加 0.706】
       return v;
     });

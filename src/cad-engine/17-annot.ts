@@ -1,0 +1,125 @@
+// 【追加 0.971】注釈の図形 (幾何公差 TOLERANCE・マルチ引出線 MULTILEADER・引出線の矢印) を、読んだ値から描ける図形に組み立てる。
+// DXF (05-dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
+//   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
+import { CadColor, CadInsert, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, Point2D } from './00-model';
+import type { CadEntity } from './00-model';
+import { SplineEvaluator } from './09-transform';
+
+/** MLEADER などの色の値 (32 ビット)。上の 1 バイトが 0xC0 = ByLayer・0xC1 = ByBlock・0xC2 = RGB・0xC3 = 色番号。ByLayer・ByBlock・分からない値は null (図形の色を使う) */
+export function annotRawColor(v: number): CadColor | null {
+  if (!Number.isFinite(v)) return null;
+  const u = v >>> 0, kind = u >>> 24;
+  if (kind === 0xC2) return new CadColor(CadColor.RGB, (u >> 16) & 255, (u >> 8) & 255, u & 255);
+  if (kind === 0xC3) { const i = u & 255; return i >= 1 && i <= 255 ? CadColor.byIndex(i) : null; }
+  return null;   // ByLayer・ByBlock は図形の色のまま
+}
+
+/** 色だけ替えた図形の性質 */
+export function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
+  if (!c) return p;
+  const np = EntityProperties.of(p.handle, p.layerName, c, p.lineTypeName, p.lineWeightMm);
+  if (p.ltScale !== undefined) np.ltScale = p.ltScale;
+  return np;
+}
+
+/** 矢印 1 つ。tip が先、from は線の 1 つ手前の点。block があれば (「_NONE」は描かない) そのブロックを大きさ size で置き、
+ * 無ければ AutoCAD の既定 (塗りつぶした閉じた矢印。長さ size・幅 size/3) の三角形にする */
+export function annotArrow(tip: Point2D, from: Point2D, size: number, block: string | null | undefined, props: EntityProperties): CadEntity[] {
+  if (!(size > 0) || !Number.isFinite(size)) return [];
+  const dx = tip.x - from.x, dy = tip.y - from.y, d = Math.hypot(dx, dy);
+  if (!(d > 0)) return [];
+  if (block && block.toUpperCase() === '_NONE') return [];
+  const ux = dx / d, uy = dy / d;
+  if (block) return [new CadInsert(block, tip, size, size, Math.atan2(uy, ux) * 180 / Math.PI, props)];
+  const bx = tip.x - ux * size, by = tip.y - uy * size, w = size / 6;
+  return [new CadSolid(tip, new Point2D(bx - uy * w, by + ux * w), new Point2D(bx + uy * w, by - ux * w), null, props)];
+}
+
+// GDT の字 (AutoCAD の gdt 書体の文字の割り当て) を Unicode の記号へ
+const GDT: Record<string, string> = {
+  a: '∠', b: '⟂', c: '▱', d: '⌓', e: '○', f: '∥', g: '⌭', h: '↗', i: '⌯', j: '⌖',
+  k: '⌒', l: 'Ⓛ', m: 'Ⓜ', n: '⌀', p: 'Ⓟ', r: '◎', s: 'Ⓢ', t: '⌰', u: '⏤'
+};
+function tolCellText(s: string) {
+  // {\Fgdt;j} のような GDT 書体の部分は記号に、ほかの書式は外す
+  let t = s.replace(/\{\\F[^;]*gdt[^;]*;([^}]*)\}/gi, (_m: string, x: string) => Array.from(x).map(ch => GDT[ch.toLowerCase()] || ch).join(''));
+  t = t.replace(/\\[A-Za-z][^;\\{}]*;/g, '').replace(/[{}]/g, '');
+  return t.replace(/%%[cC]/g, '⌀').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±');
+}
+/** 幾何公差 (TOLERANCE)。text の改行 (DXF の ^J、読んだ後は \n) が行、%%v が枠の区切り。height は文字の高さ (DIMTXT × DIMSCALE)、
+ * gap は文字と枠のすき間 (DIMGAP × DIMSCALE)。ins が 1 行目の枠の左上、xdir が文の進む向き */
+export function buildTolerance(text: string, ins: Point2D, xdir: Point2D, height: number, gap: number, props: EntityProperties): CadEntity[] {
+  const h = height > 0 && Number.isFinite(height) ? height : 2.5;
+  const g = gap > 0 && Number.isFinite(gap) ? gap : h * 0.25;
+  const dl = Math.hypot(xdir.x, xdir.y) || 1, ux = xdir.x / dl || 1, uy = xdir.y / dl || 0;
+  const vx = -uy, vy = ux;   // 上向き
+  const P = (a: number, b: number) => new Point2D(ins.x + ux * a + vx * b, ins.y + uy * a + vy * b);
+  const rot = Math.atan2(uy, ux) * 180 / Math.PI;
+  const rowH = h + 2 * Math.max(g, h * 0.5);
+  const out: CadEntity[] = [];
+  const rows = String(text || '').split(/\^J|\n|\r\n?/);
+  let y = 0;
+  for (const row of rows) {
+    const cells = row.split(/%%v/i);
+    if (!row.trim()) { y -= rowH; continue; }
+    let x = 0;
+    for (const c of cells) {
+      const t = tolCellText(c);
+      const w = Math.max(rowH, Array.from(t.trim()).length * h * 0.9 + 2 * g + h * 0.2);
+      if (t.trim() || cells.length > 1) {
+        const V = CadPolyline.Vertex;
+        out.push(new CadPolyline([new V(P(x, y), 0), new V(P(x + w, y), 0), new V(P(x + w, y - rowH), 0), new V(P(x, y - rowH), 0)], true, props));
+        if (t.trim()) {
+          const mid = P(x + w / 2, y - rowH / 2);
+          const tx = new CadText(mid, h, t.trim(), rot, 1, '', 4, 0, mid, props);
+          tx.literal = true;
+          out.push(tx);
+        }
+      }
+      x += w;
+    }
+    y -= rowH;
+  }
+  return out;
+}
+
+export interface MLeaderLine { pts: Point2D[]; arrow: boolean; }
+export interface MLeaderSpec {
+  leaders: MLeaderLine[];
+  arrowSize: number;
+  arrowBlock?: string | null;
+  spline?: boolean;          // 線の種類 (170) の 2 = スプライン
+  lineColor?: CadColor | null;
+  text?: { ins: Point2D; height: number; content: string; width: number; attachment: number; rotation: number; color?: CadColor | null } | null;
+  block?: { name: string; ins: Point2D; sx: number; sy: number; rot: number } | null;
+  color?: CadColor | null;
+}
+/** マルチ引出線 (MULTILEADER)。leaders の各線は先の点から順に (最後の点が着地点・折れの先まで入れてよい)。arrow が true なら最初の点に矢印。
+ * text の rotation は度、block の rot も度 */
+export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity[] {
+  const out: CadEntity[] = [];
+  const lp = annotWithColor(props, m.lineColor || m.color || null);
+  for (const l of m.leaders || []) {
+    const pts = (l.pts || []).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (pts.length < 2) continue;
+    let done = false;
+    if (m.spline && pts.length >= 3) {
+      const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
+      if (fit) { out.push(new CadSpline(3, 0, fit.knots, fit.ctrl, pts, lp)); done = true; }
+    }
+    if (!done) out.push(new CadPolyline(pts.map(p => new CadPolyline.Vertex(p, 0)), false, lp));
+    if (l.arrow) {
+      let k = 1;
+      while (k < pts.length - 1 && pts[k].x === pts[0].x && pts[k].y === pts[0].y) k++;
+      out.push(...annotArrow(pts[0], pts[k], m.arrowSize, m.arrowBlock, lp));
+    }
+  }
+  const t = m.text;
+  if (t && t.content && Number.isFinite(t.ins.x) && Number.isFinite(t.ins.y)) {
+    const mt = new CadMtext(t.ins, t.height > 0 ? t.height : 2.5, t.content, t.rotation || 0, t.width > 0 ? t.width : 0, t.attachment >= 1 && t.attachment <= 9 ? t.attachment : 1, '', annotWithColor(props, t.color || m.color || null));
+    out.push(mt);
+  }
+  const b = m.block;
+  if (b && b.name) out.push(new CadInsert(b.name, b.ins, b.sx || 1, b.sy || 1, b.rot || 0, annotWithColor(props, m.color || null)));
+  return out;
+}

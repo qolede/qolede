@@ -342,6 +342,7 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare modelH: number;
   declare twist?: number;   // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51、度。反時計回り)
   declare target?: Point2D;   // 【追加 0.706】ビューの目標点 (17・27。傾けるときの中心)
+  declare frozen?: string[];   // 【追加 0.971】このビューポートだけで凍結した画層の名前 (DXF の VIEWPORT の 331・R12 の 1003)
   constructor(id: number, paperCenter: Point2D, paperWidth: number, paperHeight: number, modelCenter: Point2D, modelHeight: number) {
     this.id = id;
     this.paperCenterPt = paperCenter;
@@ -728,6 +729,41 @@ export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   }
   bounds() {
     return new Bounds2D(this.pos.x, this.pos.y, this.pos.x, this.pos.y);
+  }
+}
+// =================================================================================================
+/** 【追加 0.971】限りの無い線 (DXF・DWG の XLINE) と半直線 (RAY)。base を通り dir の向き (長さは問わない)。
+ * ray が true なら base から dir の向きだけ。描くときに画面の端まで伸ばす。bounds() は base の 1 点 (全体表示を広げない) */
+export class CadXline extends CadEntity {
+  declare base: Point2D;
+  declare dir: Point2D;
+  declare ray: boolean;
+  constructor(base: Point2D, dir: Point2D, ray: boolean, props: EntityProperties) {
+    super(props);
+    this.base = base;
+    this.dir = dir;
+    this.ray = ray;
+  }
+  bounds() {
+    return new Bounds2D(this.base.x, this.base.y, this.base.x, this.base.y);
+  }
+}
+// =================================================================================================
+/** 【追加 0.971】背景で隠す図形 (DXF・DWG の WIPEOUT、MTEXT の背景のマスク)。boundary は閉じた多角形の点 (WCS)。
+ * 描くときは背景の色で塗り、frame が true なら図形の色で枠を引く */
+export class CadWipeout extends CadEntity {
+  declare boundary: Point2D[];
+  declare frame: boolean;
+  constructor(boundary: Point2D[], frame: boolean, props: EntityProperties) {
+    super(props);
+    this.boundary = boundary;
+    this.frame = frame;
+  }
+  bounds() {
+    if (!this.boundary.length) return new Bounds2D(0, 0, 0, 0);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of this.boundary) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    return new Bounds2D(x0, y0, x1, y1);
   }
 }
 // =================================================================================================
@@ -1156,6 +1192,7 @@ export class CadText extends CadEntity {
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
   declare mirror?: number;   // 【追加 0.706】DXF の TEXT の 71 (2 = 左右の鏡像、4 = 上下の鏡像)
+  declare oblique?: number;   // 【追加 0.971】斜体の角度 (度、右へ傾くのが正)。DXF の TEXT の 51・DWG の TEXT の Oblique ang
   constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D | null, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
     // 下位互換性対応：引数が10個の場合は arg10 に props が入る
     let isVert = false;
