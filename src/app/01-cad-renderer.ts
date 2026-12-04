@@ -2,7 +2,7 @@ import type { CadLayer, HatchPatLine } from '../cad-engine/00-model';   // 【�
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import type { RasterImg } from './39-sxf-raster';
-import { JwwColor, ViewTheme, WheelZoomDir } from './00-view-prefs';
+import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
@@ -16,6 +16,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare fileData: any;   // 【追加 0.304】表示中のファイル (本体の 18-nav-status などが付ける)
   declare ctx: any;
   declare isThumbnail: boolean;
+  declare _lastIns: { top: number; bottom: number } | null | undefined;   // 【追加 0.978】最後に合わせたときに除いた上下の高さ
   declare superSample: number;
   declare doc: any;
   declare margin: number;
@@ -266,15 +267,30 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return { sx, sy, both: Math.min(sx, sy), cx: (bounds.minX + bounds.maxX) / 2, cy: (bounds.minY + bounds.maxY) / 2 };
   }
   // 【追加 0.902】枠の大きさ size のときに「全体」(縦横とも収まる倍率で、中央) で見ているか
-  _isFitted(size: { w: number; h: number }) {
-    const f = this._fitFor(size);
+  // 【追加 0.978】合わせるときに除く上下の高さ (FitInsets)。サムネイルと、90・270 度に回しているときは除かない
+  _fitInsets() {
+    if (this.isThumbnail || this.rot % 180 || !this.canvas) return { top: 0, bottom: 0 };
+    return FitInsets.of(this.canvas.parentElement || this.canvas);
+  }
+  // 【追加 0.978】覆う部品の高さが変わったとき (操作盤の中身が変わった・動かした) に呼ぶ。前の高さで「全体」に合っていたら合わせ直す
+  refitInsets() {
+    const prev = this._lastIns;
+    if (!prev || !this.doc) return;
+    const now = this._fitInsets();
+    if (Math.abs(now.top - prev.top) < 1 && Math.abs(now.bottom - prev.bottom) < 1) return;
+    if (this._isFitted(this._vsize(), prev)) this.fitToScreen(this.fitMode);
+    else this._lastIns = now;
+  }
+  _isFitted(size: { w: number; h: number }, insIn?: { top: number; bottom: number }) {
+    const ins = insIn || this._lastIns || this._fitInsets();   // 【追加 0.978】最後に合わせたときの高さで比べる
+    const f = this._fitFor({ w: size.w, h: size.h - ins.top - ins.bottom });
     if (!f || !(size.w > 0) || !(size.h > 0) || !isFinite(f.both) || f.both <= 0) return false;
     // 【変更 0.921】最後に合わせた方 (fitMode) の倍率と比べる。回しているときは幅と高さが入れ替わる (fitToScreen と同じ)
     let m = this.fitMode;
     if (this.rot % 180) m = (m === 'width') ? 'height' : (m === 'height') ? 'width' : m;
     const want = m === 'width' ? f.sx : m === 'height' ? f.sy : f.both;
     if (!isFinite(want) || want <= 0 || Math.abs(this.view.scale / want - 1) >= 0.01) return false;
-    return Math.abs(this.view.tx - (size.w / 2 - f.cx * this.view.scale)) <= 1.5 && Math.abs(this.view.ty - (size.h / 2 + f.cy * this.view.scale)) <= 1.5;
+    return Math.abs(this.view.tx - (size.w / 2 - f.cx * this.view.scale)) <= 1.5 && Math.abs(this.view.ty - (ins.top + (size.h - ins.top - ins.bottom) / 2 + f.cy * this.view.scale)) <= 1.5;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.213】表示の回転 ----------------------------------------------------------------------
@@ -643,7 +659,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.fitMode = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.921】枠の大きさが変わったときに同じ方で合わせ直す
     if (this.rot % 180) mode = (mode === 'width') ? 'height' : (mode === 'height') ? 'width' : mode;
     // 【変更 0.902】倍率と中心の計算は _fitFor に切り出した (枠の大きさが変わったときにも使う)
-    const fit = this._fitFor({ w, h });
+    // 【変更 0.978】上下に浮かぶ部品 (操作盤など) に覆われた高さを除いた範囲に合わせる (表題欄が操作盤の裏に隠れないように)
+    const ins = this._fitInsets();
+    this._lastIns = ins;
+    const fit = this._fitFor({ w, h: h - ins.top - ins.bottom });
     if (!fit) return;
     const { sx, sy, cx, cy } = fit;
     let sc;
@@ -655,7 +674,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 縦横フィット時のスケールを線幅の基準として覚えておく
     this.fitScale = Math.min(sx, sy);
     this.view.tx = w / 2 - cx * this.view.scale;
-    this.view.ty = h / 2 + cy * this.view.scale;
+    this.view.ty = ins.top + (h - ins.top - ins.bottom) / 2 + cy * this.view.scale;
     this.draw();
   }
   // -------------------------------------------------------------------------------------------------

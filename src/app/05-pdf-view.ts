@@ -1,7 +1,7 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
 import { must, pageEl, showToast } from './00-prelude';
-import { InitialFit, NativePdfBar } from './00-view-prefs';   // 【追加 0.918】【変更 0.921】InitialFit
+import { FitInsets, InitialFit, NativePdfBar } from './00-view-prefs';   // 【追加 0.918】【変更 0.921】InitialFit【変更 0.978】FitInsets
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { AppState } from './02-app-state';
 import { showPreview } from './07-show-preview';
@@ -361,7 +361,9 @@ export const PdfPane = {
   // 【追加 0.240】次に頼む描画 (合わせ倍率・ページの置き方・描く四角)。render() と paint() で共用する
   plan(s: PdfSession, base: { width: number; height: number }) {
     const w = Math.max(100, PdfPane.stage.clientWidth - 32);
-    const h = Math.max(100, PdfPane.stage.clientHeight - 32);
+    // 【変更 0.978】全体・高さのときは、上下に浮かぶ部品 (操作盤・ページの帯) に覆われた高さを除く (FitInsets)
+    const ins = s.fitMode === 'both' || s.fitMode === 'height' ? FitInsets.of(PdfPane.stage) : { top: 0, bottom: 0 };
+    const h = Math.max(100, PdfPane.stage.clientHeight - 32 - ins.top - ins.bottom);
     const odd = (s.rot || 0) % 180 !== 0;
     const bw = odd ? base.height : base.width, bh = odd ? base.width : base.height;
     const fitScale = s.fitMode ? (s.fitMode === 'width' ? w / bw :
@@ -576,6 +578,8 @@ export const PdfPane = {
         if (!s.shown) {
           if (!s.tiff) ViewMode.setPdfPage({ w: base.width, h: base.height });   // 【変更 0.687】TIFF は写真・画像のモード
           try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
+          // 【追加 0.978】全体・高さで開いたときは、覆われていない範囲の中央に置く (操作盤を出し直した後の高さで測る)
+          if (s.fitMode && !(s.tiff && s.tiff.keep) && s.tx === 0 && s.ty === 0) s.ty = PdfPane.fitShift(s.fitMode);
           // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
           if (ViewMode.of(PdfPane.modeKey(s)) === 'doc' && !(s.tiff && s.tiff.keep)) {   // 【変更 0.687】TIFF のページ送りは位置を引き継ぐ
             const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;
@@ -648,7 +652,13 @@ export const PdfPane = {
   },
   fit(mode: string | null) {
     const s = PdfPane.session;
-    if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = mode; PdfPane.render(s, s.requestedIndex); }
+    if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = 0; s.fitMode = mode; s.ty = PdfPane.fitShift(mode); PdfPane.render(s, s.requestedIndex); }   // 【変更 0.978】縦は覆われていない範囲の中央
+  },
+  // 【追加 0.978】全体・高さで合わせたときの縦のずらし (上下に浮かぶ部品に覆われていない範囲の中央に置く)
+  fitShift(mode: string | null | undefined): number {
+    if (mode !== 'both' && mode !== 'height' || !PdfPane.stage) return 0;
+    const ins = FitInsets.of(PdfPane.stage);
+    return (ins.top - ins.bottom) / 2;
   },
   // 【追加 0.194】開いたときの合わせ方。縦長の表示領域 (縦置きのタブレットなど) では
   // ページ全体に合わせると文字が小さくなるので、幅に合わせて縦に送って読む。
@@ -877,6 +887,17 @@ export const pdfResizeObserver = new ResizeObserver(() => {
   if (s && s.pdf && s.fitMode) PdfPane.resizeTimer = setTimeout(() => {
     if (PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });   // 【変更 0.166】
   }, 150);
+});
+// 【追加 0.978】操作盤などの覆う部品が変わったら、全体・高さで見ているページを合わせ直す (縦の位置も覆われていない範囲の中央へ)
+let pdfInsetsKey = '';
+FitInsets.watch(() => {
+  const s = PdfPane.session;
+  if (!s || !s.pdf || !PdfPane.stage || !PdfPane.stage.offsetParent || (s.fitMode !== 'both' && s.fitMode !== 'height')) return;
+  const ins = FitInsets.of(PdfPane.stage), key = Math.round(ins.top) + ',' + Math.round(ins.bottom);
+  if (key === pdfInsetsKey) return;
+  pdfInsetsKey = key;
+  if (s.tx === 0) s.ty = PdfPane.fitShift(s.fitMode);
+  if (PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });
 });
 
 

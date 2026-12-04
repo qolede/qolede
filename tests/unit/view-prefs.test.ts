@@ -101,14 +101,14 @@ test('NativePdfBar は既定で隠し、#toolbar=0 を付ける。出すにす�
   NativePdfBar.init();
   expect(NativePdfBar.current).toBe(false);
   expect(NativePdfBar.KEY.startsWith('edeliv-')).toBe(true);   // 「すべて初期値に戻す」の対象
-  expect(NativePdfBar.url('blob:null/abc')).toBe('blob:null/abc#toolbar=0&view=FitV');   // 【変更 0.921】最初の倍率 (既定は全体) も足す
+  expect(NativePdfBar.url('blob:null/abc')).toBe('blob:null/abc#toolbar=0&view=FitH');   // 【変更 0.921】最初の倍率も足す【変更 0.978】既定は種類で選ぶ (大きさが分からなければ幅)
   expect(NativePdfBar.url('')).toBe('');
   let changed = 0;
   NativePdfBar.onChange = () => { changed++; };
   NativePdfBar.apply(true);
   expect(changed).toBe(1);
   expect(localStorage.getItem(NativePdfBar.KEY)).toBe('1');
-  expect(NativePdfBar.url('blob:null/abc')).toBe('blob:null/abc#view=FitV');
+  expect(NativePdfBar.url('blob:null/abc')).toBe('blob:null/abc#view=FitH');
   NativePdfBar.apply(true);
   expect(changed).toBe(1);   // 同じ値では呼ばない
   NativePdfBar.current = false;
@@ -127,9 +127,16 @@ test('InitialFit は既定で全体に合わせ、選んだものを保存する
   localStorage.clear();
   InitialFit.init();
   NativePdfBar.init();
-  expect(InitialFit.current).toBe('both');
+  expect(InitialFit.current).toBe('kind');   // 【変更 0.978】既定は種類で選ぶ (写真・図面は全体、文書は幅、PDF はページの形で)
   expect(InitialFit.KEY.startsWith('edeliv-')).toBe(true);   // 「すべて初期値に戻す」の対象
   expect(InitialFit.cad().mode).toBe('both');
+  expect(InitialFit.pick('image').mode).toBe('both');
+  expect(InitialFit.pick('office').mode).toBe('width');
+  expect(InitialFit.pick('pdf').mode).toBe('auto');
+  expect(NativePdfBar.url('blob:x')).toBe('blob:x#toolbar=0&view=FitH');
+  expect(InitialFit.nativeParam({ w: 595, h: 842 }, 1000, 600)).toBe('view=FitH');   // A4 縦は幅
+  expect(InitialFit.nativeParam({ w: 3370, h: 2384 }, 1000, 600)).toBe('view=FitV');  // A1 横は全体 (枠より縦長なので高さ)
+  InitialFit.apply('both');
   expect(NativePdfBar.url('blob:x')).toBe('blob:x#toolbar=0&view=FitV');
   // 全体は 1 ページ目と枠の縦横比で幅か高さを選ぶ (Edge は view=Fit を読まない)
   expect(InitialFit.nativeParam({ w: 595, h: 842 }, 1000, 600)).toBe('view=FitV');   // A4 縦・横長の枠
@@ -151,14 +158,14 @@ test('InitialFit は既定で全体に合わせ、選んだものを保存する
   NativePdfBar.apply(true);
   expect(NativePdfBar.url('blob:x')).toBe('blob:x');
   InitialFit.apply('nonsense');
-  expect(InitialFit.current).toBe('both');
+  expect(InitialFit.current).toBe('kind');
   InitialFit.apply('height');
   InitialFit.current = 'both';
   InitialFit.init();
   expect(InitialFit.current).toBe('height');   // 保存した選択を使う
   clearSavedPrefs();
   InitialFit.init();
-  expect(InitialFit.current).toBe('both');   // 「すべて初期値に戻す」で既定に
+  expect(InitialFit.current).toBe('kind');   // 「すべて初期値に戻す」で既定に
   localStorage.clear();
   NativePdfBar.init();
 });

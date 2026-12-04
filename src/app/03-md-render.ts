@@ -28,6 +28,20 @@ export const MdRender = {
   esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
   HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
   OK_URL: /^(https?:|mailto:)/i,
+  // 【追加 0.978】成果品の中のファイルへの相対リンク (スキームも // も # も無いもの)
+  REL: /^(?![a-z][a-z0-9+.-]*:)(?!\/\/)(?!#)[^\s<>"']+$/i,
+  // 相対リンク rel を、リンクを書いたファイルの id (成果品の中のパス) から解いて、成果品の中のパスにする。外へ出るなら null
+  resolveRel(fromId: string, rel: string): string | null {
+    let r = String(rel || '').split('#')[0].split('?')[0];
+    try { r = decodeURIComponent(r); } catch (e) { /* そのまま */ }
+    r = r.replace(/\\/g, '/');
+    const base = r.startsWith('/') ? [] : String(fromId || '').split('/').slice(0, -1);
+    for (const part of r.split('/')) {
+      if (!part || part === '.') continue;
+      if (part === '..') { if (!base.length) return null; base.pop(); } else base.push(part);
+    }
+    return base.length ? base.join('/') : null;
+  },
   md: null as any,   // markdown-it の部品 (型の宣言が無い)
   // markdown-it を一度だけ用意する (src/common/vendor.ts が window.QdMarkdownIt を置く。0.302 までは script#qd-markdown-it)
   engine() {
@@ -41,7 +55,8 @@ export const MdRender = {
     // markdown-it 15 の linkify-it 6 は自分でそこで切るので外した (処理のあり・なしで出力が同じことを確かめた)。
     md.use(lib.cjkFriendly).use(lib.taskLists).use(lib.footnote);   // 【変更 0.829】cj-friendly (非推奨) を後継の cjk-friendly に替えた
     // リンク・画像の行き先: http・https・mailto だけ通す (画像は下で代わりの文字にする。data: も描かない)
-    md.validateLink = (url: string) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim());
+    // 【変更 0.978】成果品の中のファイルへの相対リンク (週報.txt・../DOC/a.pdf など) も通す。外へは出ず、押すとそのファイルを開く (MdRender.REL)
+    md.validateLink = (url: string) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim()) || MdRender.REL.test(String(url).trim());
     const esc = md.utils.escapeHtml;
     const r = md.renderer.rules;
     r.image = ((tokens, i, opts, env, self) => {
@@ -56,6 +71,11 @@ export const MdRender = {
       const tok = tokens[i];
       const href = tok.attrGet('href') || '';
       if (/^data:/i.test(href)) { tok.attrs = [['class', 'md-link']]; return '<span class="md-link">'; }
+      // 【追加 0.978】相対リンクは、押すと成果品の中のそのファイルを開くリンクにする (06-text-view が押されたときに探す)
+      if (!MdRender.OK_URL.test(href) && MdRender.REL.test(href)) {
+        tok.attrs = [['href', '#'], ['class', 'md-rel'], ['data-qd-rel', href], ['title', '成果品の中のファイルを開く: ' + md.normalizeLinkText(href)]];
+        return self.renderToken(tokens, i, opts);
+      }
       tok.attrSet('target', '_blank');
       tok.attrSet('rel', 'noopener noreferrer');
       tok.attrSet('title', md.normalizeLinkText(href));
