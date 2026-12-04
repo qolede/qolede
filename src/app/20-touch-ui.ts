@@ -622,6 +622,8 @@ const TouchUI_ = {
     geo.id = 'dock-geo';
     geo.hidden = true;
     if (geoBtn) { geoBtn.hidden = false; geo.appendChild(geoBtn); }
+    const s3 = document.getElementById('tb-shp-3d');   // 【追加 0.972】Z 付きの Shapefile の 3D (出す・隠すは ShpView)
+    if (s3) geo.appendChild(s3);
     GeoOverlay.onChange = () => TouchUI.refresh();
     if (cols) { cols.id = 'dock-cols'; dock.appendChild(cols); }
     if (zoom) { zoom.id = 'dock-zoom'; dock.appendChild(zoom); }

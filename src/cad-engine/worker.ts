@@ -21,7 +21,7 @@ const JwcReader: any = evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)));
 // inflate の WASM は一度用意したら覚えておく (0.851 までは Worker が 1 件ごとに替わったので毎回用意していた)
 let inflateReady = false;
 self.onmessage = async function (e) {
-  const { job, buffer, fileName, ext, ezjwwPack, inflatePack } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
+  const { job, buffer, fileName, ext, ezjwwPack, inflatePack, shx } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
     if (inflatePack && !inflateReady) inflateReady = await prepareInflate(inflatePack);   // 【追加 0.594】DWF・DGN のときだけ届く
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
@@ -46,7 +46,7 @@ self.onmessage = async function (e) {
     } else if (ext === 'dgn') {
       doc = await E.DgnReader.parse(buffer, fileName);   // 【追加 0.585】
     } else if (ext === 'shp') {
-      doc = E.ShpReader.parse(buffer, fileName);   // 【追加 0.947】ESRI Shapefile (属性・座標系は本体が読む)
+      doc = E.ShpReader.parse(buffer, fileName, shx || null);   // 【変更 0.972】索引 (.shx) があれば位置をそこから取る   // 【追加 0.947】ESRI Shapefile (属性・座標系は本体が読む)
     } else if (ext === 'sim' || ext === 'sima') {
       doc = E.SimaReader.parse(buffer, fileName);   // 【追加 0.956】SIMA (測量データ共通フォーマット)
     } else if (ext === 'dm') {

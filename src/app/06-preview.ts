@@ -243,7 +243,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     { const c = InitialFit.cad(); renderer.initialFit = c.mode; renderer.initialRel = c.rel; }   // 【追加 0.921】⚙ の「最初の倍率」(100%・自動は全体。引き継ぐときは全体に対する割合も)
     window.currentCadRenderer = renderer;
     try {
-      const doc: any = await parseCadInWorker(fileOf(fileData), 30000, 'preview');
+      const doc: any = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null);   // 【変更 0.972】.shp には索引 (.shx) も渡す
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
       //
       // 0.110 は「window.currentCadRenderer が自分でなければ destroy」と
@@ -264,6 +264,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.575】同じ名前の SAF を読み、属性の欄の行を作る。ATRF のラスタの枠はここで青くなる
       renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
       // 【追加 0.947】Shapefile は同じ名前の .dbf・.prj・.cpg を読み、属性の欄の行を作る。図形を押すと地物の属性を出す
+      ShpView.dispose3d();   // 【追加 0.972】前の Shapefile の「3D」ボタン・3D の表示を片付ける
       if (doc._shp) renderer.sxfRows = await ShpView.prepare(fileData, doc, renderer);
       // 【追加 0.956】SIMA は現場名・点や画地の数・画地の面積を属性の欄に出す。点・画地を押すとその中身を出す
       if (doc._sima) renderer.sxfRows = SimaView.prepare(fileData, doc, renderer);

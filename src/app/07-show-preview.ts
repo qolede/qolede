@@ -29,6 +29,7 @@ import type { FileRec } from './02-file-rec';
 import { RefStrip, renderRefButtons } from './07-ref-strip';
 import { ImageHold } from './06-image-hold';
 import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
+import { ShpView } from './50-shapefile';   // 【追加 0.972】
 // =================================================================================================
 // 【変更 0.410】ファイルを開いて主表示に出す入口 (showPreview)。0.409 までは 07-ref-strip にあり、関連の帯と表示の振り分け
 //   (06-preview) が互いを読み合っていた。帯は RefStrip.open (23-start が showPreview を渡す) から開く。中身は変えていない。
@@ -77,6 +78,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   GridView.dispose();     // 【追加 0.958】
   VideoView.dispose();    // 【追加 0.525】URL を解放する前に手放す
   AudioView.dispose();    // 【追加 0.740】
+  ShpView.dispose3d();   // 【追加 0.972】Shapefile の 3D の表示を閉じる
   GeoOverlay.dispose();   // 【追加 0.955】写真地図・シェープファイルの地図を閉じる (前のファイルの表示は下で全部隠す)
   if (AppState.previewUrl) {
     revokePreviewUrl(AppState.previewUrl);
