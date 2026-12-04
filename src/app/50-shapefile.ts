@@ -5,6 +5,9 @@
 //   図形を押すと、その地物を赤く強調し、.dbf のその行 (地物の属性) を属性の欄に出す。.dbf は 1 行ずつ読む (全体は読まない)。
 //   .dbf を単独で開いたときは、CSV に直して表で見せる (06-text-view)。
 //   文字コード: .cpg → .dbf の言語ドライバ ID (29 バイト目) → 中身から推定 (UTF-8 として正しければ UTF-8、ほかは Shift_JIS)。
+// 【変更 0.969】規格書 (1998) との突き合わせ: 面の内側は輪の向きで決まる (右手側が内側。外の輪は時計回り、穴は反時計回り)。
+//   塗り・地物の選び方を偶奇 (evenodd) から巻き数 (nonzero) に変えた。正しい向きの面では同じで、穴が外の輪と同じ向き
+//   (規格の言う「汚れた面」) のときだけ違い、規格どおり内側が重なるものとして塗る。
 // =================================================================================================
 import { SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../common/limits';
 import { escapeHtml, safeSanitize } from './00-prelude';
@@ -29,6 +32,9 @@ export const ShpEncoding = {
     if (/^(EUC[-_]?JP|20932|51932)$/.test(t)) return 'euc-jp';
     if (/^(ISO[-_]?2022[-_]?JP|50220|50221|50222)$/.test(t)) return 'iso-2022-jp';
     if (/^(UTF-?16(LE)?|1200)$/.test(t)) return 'utf-16le';
+    // 【追加 0.969】ISO 8859 の書き方 (88591・8859-1・8859_1・ISO-8859-1)
+    const iso = /^(?:ISO[-_ ]?)?8859[-_ ]?(\d{1,2})$/.exec(t);
+    if (iso) { try { return new TextDecoder('iso-8859-' + iso[1]).encoding; } catch (e) { return null; } }
     const n = /^(?:CP|WINDOWS-?)?(\d{3,5})$/.exec(t);
     // 【追加 0.952】中国語・韓国語・タイ語のコードページは、ブラウザーの知る名前にする (ibm936 などは断られ、Shift_JIS で読んで化けた)
     const CJK: Record<string, string> = { '936': 'gbk', '949': 'euc-kr', '950': 'big5', '874': 'windows-874' };
@@ -69,14 +75,20 @@ export const Dbf = {
     const records = dv.getUint32(4, true), headerLen = dv.getUint16(8, true), recordLen = dv.getUint16(10, true);
     if (headerLen < 33 || recordLen < 1) throw new Error('.dbf のヘッダーの値が不正です');
     const fields: DbfField[] = [];
-    let off = 1;   // 先頭の 1 バイトは削除の印
+    const desc: { p: number; e: number; type: string; len: number; dec: number }[] = [];
     for (let p = 32; p + 32 <= Math.min(head.length, headerLen) && head[p] !== 0x0D; p += 32) {
       let e = p; while (e < p + 11 && head[e] !== 0) e++;
-      const len = head[p + 16], dec = head[p + 17];
-      const type = String.fromCharCode(head[p + 11]).toUpperCase();
-      // 文字の項目は 17 バイト目も長さの上位 (Clipper・FoxPro の長い文字の項目)
-      const flen = type === 'C' ? len + dec * 256 : len;
-      fields.push({ raw: head.slice(p, e), name: '', type, len: flen, dec: type === 'C' ? 0 : dec, off });
+      desc.push({ p, e, type: String.fromCharCode(head[p + 11]).toUpperCase(), len: head[p + 16], dec: head[p + 17] });
+    }
+    // 文字の項目は 17 バイト目も長さの上位 (Clipper・FoxPro の長い文字の項目)。
+    // 【変更 0.969】dBASE の規格では文字の項目の小数の桁は 0。上位として読んだ長さの合計が 1 行の長さに合わないときは、
+    // 規格どおり 16 バイト目だけを長さにする (小数の桁に 0 でない値を書くソフトで、項目の位置が全部ずれた)
+    const sumWith = (ext: boolean) => desc.reduce((n, d) => n + (ext && d.type === 'C' ? d.len + d.dec * 256 : d.len), 1);
+    const ext = desc.some(d => d.type === 'C' && d.dec) ? sumWith(true) === recordLen || sumWith(false) !== recordLen : false;
+    let off = 1;   // 先頭の 1 バイトは削除の印
+    for (const d of desc) {
+      const flen = ext && d.type === 'C' ? d.len + d.dec * 256 : d.len;
+      fields.push({ raw: head.slice(d.p, d.e), name: '', type: d.type, len: flen, dec: d.type === 'C' ? 0 : d.dec, off });
       off += flen;
     }
     if (!fields.length) throw new Error('.dbf に項目がありません');
@@ -93,7 +105,8 @@ export const Dbf = {
       const b = rec.subarray(f.off, Math.min(rec.length, f.off + f.len));
       let v: string;
       if (f.type === 'C' || f.type === 'V') v = dec.decode(b).replace(/[\0 ]+$/, '');
-      else if (f.type === 'D') { const t = latin1(b).trim(); v = /^\d{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6) : t; }
+      // 【変更 0.969】日付の「値なし」(00000000) は空にする (0000-00-00 と出した)
+      else if (f.type === 'D') { const t = latin1(b).replace(/\0/g, '').trim(); v = /^0{8}$/.test(t) ? '' : /^\d{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6) : t; }
       else if (f.type === 'L') { const t = latin1(b).trim().toUpperCase(); v = /^[TY]$/.test(t) ? '真' : /^[FN]$/.test(t) ? '偽' : ''; }
       else if (f.type === 'N' || f.type === 'F') { const t = latin1(b).replace(/\0/g, '').trim(); v = /^\*+$/.test(t) ? '' : t; }
       else if (f.type === 'I' && b.length === 4) v = String(new DataView(b.buffer, b.byteOffset, 4).getInt32(0, true));
@@ -163,6 +176,21 @@ export const Prj = {
 };
 
 // -------------------------------------------------------------------------------------------------
+/** 【追加 0.969】閉じた輪 pts (始点を繰り返さない) の、点 (x, y) の周りの巻き数 (反時計回り +1・時計回り -1)。
+ *  Shapefile の面は輪の向きで内側が決まるので、輪ぜんぶの巻き数の和が 0 でなければ内側 (規格の「右手側が内側」と同じ) */
+export function windingOf(pts: { x: number; y: number }[], x: number, y: number): number {
+  let w = 0;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const cross = (b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y);
+    if (a.y <= y) { if (b.y > y && cross > 0) w++; }
+    else if (b.y <= y && cross < 0) w--;
+  }
+  return w;
+}
+
+// -------------------------------------------------------------------------------------------------
 // 同じフォルダの同じ名前の関連ファイル
 export const SHP_SIDE_EXTS = ['shx', 'dbf', 'prj', 'cpg', 'sbn', 'sbx', 'qix', 'fix', 'shp.xml'];
 interface ShpState {
@@ -210,6 +238,16 @@ export const ShpView = {
     const f = (v: number) => Number.isFinite(v) ? (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) : '?';
     if (m.bbox.every(Number.isFinite)) h += row('範囲', 'X ' + f(m.bbox[0]) + ' 〜 ' + f(m.bbox[2]) + '、Y ' + f(m.bbox[1]) + ' 〜 ' + f(m.bbox[3]));
     if (m.zRange && m.zRange.every(Number.isFinite)) h += row('Z の範囲', f(m.zRange[0]) + ' 〜 ' + f(m.zRange[1]));
+    // 【追加 0.969】M (計測値) の範囲。規格の「値なし」(-10^38 より小さい) は「値なし」と書く
+    // Z 付き・マルチパッチの M は省ける (省いたファイルは 0 〜 0 が多い) ので、0 〜 0 なら出さない
+    if (m.mRange && ((m.shapeType >= 21 && m.shapeType <= 28) || m.mRange.some(v => v !== 0))) h += row('M の範囲', m.mRange.every(v => v === null) ? '値なし' : m.mRange.map(v => v === null ? '値なし' : f(v)).join(' 〜 '));
+    // 【追加 0.969】規格 (ESRI の技術資料) に合わない所。描くのは今までどおりで、知らせるだけ
+    const bad = [
+      m.typeMismatch ? 'ヘッダーの種類 (' + m.typeName + ') と違う種類の図形 ' + m.typeMismatch.toLocaleString() + ' 件' : '',
+      m.numberGaps ? '記録の番号が 1 からの続き番号でない記録 ' + m.numberGaps.toLocaleString() + ' 件 (属性は順番で対応させています)' : '',
+      m.openRings ? '始点と終点が違う (閉じていない) 輪 ' + m.openRings.toLocaleString() + ' 個 (閉じて描いています)' : ''
+    ].filter(Boolean);
+    if (bad.length) h += row('規格に合わない所', '⚠ ' + bad.join('、'), 'attr-warn');
     // 座標系
     const prj = ShpView.find(fileData, 'prj');
     let prjNote = '';
@@ -289,7 +327,9 @@ export const ShpView = {
     };
     let inBest = -1, inArea = Infinity;
     for (const [k, ents] of st.byRec) {
-      let crossings = 0, area = 0, poly = false;
+      // 【変更 0.969】内側は巻き数で決める (規格: 輪の向きの右手側が内側)。面積は向き付きの和 (穴は引く)。
+      // マルチパッチの三角形は向きがそろわないので、輪ごとの面積の大きさを足す
+      let winding = 0, area = 0, poly = false;
       for (const e of ents) {
         if (!visible(e.properties().layerName)) continue;
         if (e instanceof CadPoint) {
@@ -297,19 +337,17 @@ export const ShpView = {
           if (d <= bestD) { bestD = d; best = k; }
         } else if (e instanceof CadPolyline) {
           const vs = e.vertices(), n = vs.length, closed = e.closed();
+          let ringArea = 0;
           for (let i = 0; i < n - (closed ? 0 : 1); i++) {
             const a = vs[i].point, b = vs[(i + 1) % n].point;
             const d = segD(a.x, a.y, b.x, b.y);
             if (d <= bestD) { bestD = d; best = k; }
-            if (closed) {
-              if ((a.y > wy) !== (b.y > wy) && wx < (b.x - a.x) * (wy - a.y) / (b.y - a.y) + a.x) crossings++;
-              area += a.x * b.y - b.x * a.y;
-            }
+            if (closed) ringArea += a.x * b.y - b.x * a.y;
           }
-          if (closed) poly = true;
+          if (closed) { poly = true; winding += windingOf(vs.map(v => v.point), wx, wy); area += st.base === 31 ? Math.abs(ringArea) : ringArea; }
         }
       }
-      if (poly && (st.base === 5 || st.base === 31) && (crossings & 1)) {
+      if (poly && (st.base === 5 || st.base === 31) && winding !== 0) {
         const a = Math.abs(area) / 2;
         if (a < inArea) { inArea = a; inBest = k; }
       }
@@ -366,7 +404,7 @@ export const ShpView = {
     if (fillPoly) {
       ctx.beginPath();
       for (const e of ents) if (e instanceof CadPolyline) ShpView.pathOf(ctx, r, e);
-      ctx.fill('evenodd');
+      ctx.fill('nonzero');   // 【変更 0.969】規格どおり輪の向きで内側を決める (evenodd から)
     }
     for (const e of ents) {
       if (e instanceof CadPolyline) { ctx.beginPath(); ShpView.pathOf(ctx, r, e); ctx.stroke(); }

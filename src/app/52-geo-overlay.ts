@@ -25,7 +25,7 @@ import { decodeTiffPage } from './10-tiff';
 import { sniffTextEncoding } from './11-file-types-records';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
-import { Dbf, Prj, ShpView } from './50-shapefile';
+import { Dbf, Prj, ShpView, windingOf } from './50-shapefile';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, simaDecode } from '../cad-engine/index';
 import { DmView } from './54-dm';   // 【追加 0.957】
 import { GridView, gridShade, gridSample, loadGrid, sniffGridFile } from './55-grid-view';   // 【追加 0.958】
@@ -185,6 +185,18 @@ export const GeoCrs = {
     return inJapan ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'plane', zone: null, label: '座標系の定義なし' };
   }
 };
+
+/** 【追加 0.969】Leaflet の面の「押した所が内側か」を巻き数で決める (Leaflet は偶奇で決めるので、塗り (nonzero) と合わせる)。
+ *  _parts は画面の画素の輪 (切り抜き後)。縁の近くは今までどおり線として拾う */
+function shpNonzeroHit(ly: L.Polygon) {
+  const any = ly as any;
+  any._containsPoint = function (this: any, p: L.Point) {
+    if (!this._pxBounds || !this._pxBounds.contains(p)) return false;
+    let w = 0;
+    for (const part of this._parts as L.Point[][]) w += windingOf(part, p.x, p.y);
+    return w !== 0 || (L.Polyline.prototype as any)._containsPoint.call(this, p, true);
+  };
+}
 
 /** 座標 (x 東, y 北) を [緯度, 経度] にする。平面直角は zone が要る */
 export function toLatLng(crs: Crs, zone: number | null, x: number, y: number): [number, number] | null {
@@ -728,7 +740,8 @@ export const GeoOverlay = {
     const crs = await GeoOverlay.crsOf(i, { xs: [bb[0], bb[2]], ys: [bb[1], bb[3]] });
     if (!GeoOverlay.check(i, crs)) return;
     const zone = GeoOverlay.zoneFor(crs);
-    // 記録ごとに 1 つの地物にまとめる (面は輪をまとめて 1 つの Polygon。Leaflet は evenodd で塗るので穴も抜ける)
+    // 記録ごとに 1 つの地物にまとめる (面は輪をまとめて 1 つの Polygon)。【変更 0.969】塗りと押した所の判定は巻き数
+    // (nonzero) で、規格どおり輪の向きで内側を決める (穴は外の輪と逆向きなので抜ける)
     const base = meta ? shpBaseType(meta.shapeType) : 3;
     const byRec = new Map<number, { pts: [number, number][]; lines: [number, number][][]; rings: [number, number][][] }>();
     let outside = 0;
@@ -757,10 +770,11 @@ export const GeoOverlay = {
     if (GeoOverlay.map !== map) return;
     const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
     const layer = L.geoJSON(feats as any, {
-      style: () => ({ color, weight: 2, opacity: 0.95, fillColor: color, fillOpacity: 0.2 }),
+      style: () => ({ color, weight: 2, opacity: 0.95, fillColor: color, fillOpacity: 0.2, fillRule: 'nonzero' as const }),
       pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 5, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.95 }),
       onEachFeature: (f, ly) => {
         const k = Number((f as any).properties.rec);
+        if (ly instanceof L.Polygon) shpNonzeroHit(ly);
         // 吹き出しは押したときに作り、.dbf の行を読んでから中身を入れて大きさを合わせ直す
         ly.on('click', (ev: L.LeafletMouseEvent) => {
           const box = document.createElement('div');
