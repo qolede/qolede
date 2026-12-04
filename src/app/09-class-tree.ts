@@ -58,7 +58,9 @@ export const SPEC_FOLDER_NAMES = new Set([
   'SURVEY', 'SUCLT', 'SUEHT', 'SUKHT', 'SUCHM', 'SUOTHRS', 'SUIDX',
   // 【追加 0.964】測量の作業ごとのフォルダ (基準点・水準・地形・路線・河川・用地・資料) と、その下の WORK。BIM/CIM のフォルダ。
   // 0.963 の要領の下見で「要領に無い」と出た (0.963 のレビュー D-3)。名前は 11-file-types-records の記録を探す目印と同じ
-  'KITEN', 'SUIJUN', 'CHIKEI', 'ROSEN', 'KASEN', 'YOUCHI', 'DOC', 'WORK', 'BIMCIM'
+  'KITEN', 'SUIJUN', 'CHIKEI', 'ROSEN', 'KASEN', 'YOUCHI', 'DOC', 'WORK', 'BIMCIM',
+  // 【追加 0.991】R8.2 の台帳 (工事・業務) と公開用成果品 (業務)、測量の三次元点群
+  'REGISTER', 'OPENREP', 'SGTN'
 ]);
 
 // 打合せ簿・その他資料のサブフォルダは ORG001 … のような連番になる。
