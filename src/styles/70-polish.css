@@ -702,3 +702,10 @@
       #overlay-help details.help-kind > summary { cursor: pointer; padding: 7px 0; font-weight: bold; }
       #overlay-help details.help-kind[open] > summary { border-bottom: 1px solid var(--c-line); margin-bottom: 6px; }
       #overlay-help details.help-kind > p { margin: 6px 0 10px; }
+      /* 【追加 0.980】広い画面では、属性を内容の右の列に並べる (UIUX改良案 3) */
+      #workspace > #attr-host.attr-side { position: static; flex: 0 0 auto; width: clamp(300px, 24vw, 440px); height: auto; max-height: none; min-height: 0;
+        border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; backdrop-filter: none; background: var(--c-chrome); translate: none; }
+      #workspace > #attr-host.attr-side .pp-grip, #workspace > #attr-host.attr-side .pp-size { display: none; }
+      #attr-host #attr-side { font: inherit; font-size: 12.5px; color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; padding: 5px 8px; cursor: pointer; }
+      #attr-host #attr-side:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      #attr-host #attr-side[hidden] { display: none; }
