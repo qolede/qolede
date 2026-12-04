@@ -113,8 +113,9 @@ export const FileTypeConfig = {
   },
   // 【追加 0.954】書庫 (フォルダの中の ZIP)。目次を出し、選べば中のファイルをツリーに広げる (51-zip-in-folder)。
   // 表示は PreviewStrategies に専用のものが無いので unsupported に回り、そこで ArchiveView が受ける
+  // 【変更 0.959】LZH・tar・gz・tar.gz・ifcZIP も (common/archive)
   archive: {
-    exts: ['zip'],
+    exts: ['zip', 'ifczip', 'lzh', 'lha', 'tar', 'gz', 'tgz'],
     icon: '🗜'
   },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
@@ -199,7 +200,7 @@ export const Icons = {
     if (/^(odc|otc|fodc)$/.test(ext)) return 'sheet';   // 【追加 0.854】OpenDocument のグラフ
     if (/^(odf|fodf|odm|otm)$/.test(ext)) return 'doc';   // 【追加 0.855】OpenDocument の数式。【追加 0.856】マスター文書   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も
     if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も
-    if (/^(zip|lzh|7z|rar|gz|tar)$/.test(ext)) return 'archive';
+    if (/^(zip|ifczip|lzh|lha|7z|rar|gz|tgz|tar)$/.test(ext)) return 'archive';   // 【変更 0.959】ifczip・lha・tgz も
     if (FileTypeConfig.points.exts.includes(ext)) return 'points';   // 【追加 0.503】
     if (FileTypeConfig.video.exts.includes(ext)) return 'video';   // 【追加 0.525】
     if (FileTypeConfig.audio.exts.includes(ext)) return 'audio';   // 【追加 0.740】
