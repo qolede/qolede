@@ -1,5 +1,8 @@
 import { EMU_PER_PX, all, at, dmlColor, fontStack, h, imagePlaceholder, kid, kids, num, path, readRels, rid, svgEl } from './00-prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './00-prelude';
+import { ignored } from '../common/ignore';
+import { chartSvg } from './23-chart';
+import { dmlChartLabel, readDmlChart } from './25-dml-chart';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
 /** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
@@ -442,7 +445,7 @@ export const Dml = (() => {
     }
     if (/chart/.test(uri)) {
       const c = kid(gd, 'chart');
-      el.appendChild(await chartBox(rid(c), ctx));
+      el.appendChild(await chartBox(rid(c), ctx, box));
       return el;
     }
     if (/diagram/.test(uri)) {
@@ -452,25 +455,27 @@ export const Dml = (() => {
     el.appendChild(h('div', 'oc-ph', '埋め込まれたオブジェクト (表示できません)'));
     return el;
   }
-  // グラフ: 描画はせず、種類と表題を示す枠にする
-  async function chartBox(id: string | null, ctx: DmlCtx) {
-    const d = h('div', 'oc-ph oc-chart');
-    let title = '', kind = '';
+  // グラフ: 【変更 0.961】グラフの部品 (c:chartSpace) を読んで描く (25-dml-chart → 23-chart の chartSvg)。
+  // 0.960 までは種類と表題を示す枠だけだった。読めないグラフは今までどおり枠にする。box は描く大きさ (px)
+  async function chartBox(id: string | null, ctx: DmlCtx, box?: { w: number; h: number }) {
+    let doc: Document | null = null;
     try {
       const rel = id && ctx.rels ? ctx.rels.get(id) : null;
-      const doc = rel && ctx.z ? await ctx.z.xml(rel.target) : null;
-      if (doc) {
-        const t = all(doc, 'title')[0];
-        if (t) title = all(t, 't').map(x => x.textContent).join('');
-        const pa = all(doc, 'plotArea')[0];
-        const ty = kids(pa).find(k => /Chart$/.test(k.localName));
-        kind = ty ? (({ barChart: '棒グラフ', bar3DChart: '棒グラフ', lineChart: '折れ線グラフ', line3DChart: '折れ線グラフ',
-          pieChart: '円グラフ', pie3DChart: '円グラフ', doughnutChart: 'ドーナツグラフ', areaChart: '面グラフ', area3DChart: '面グラフ',
-          scatterChart: '散布図', radarChart: 'レーダーチャート', bubbleChart: 'バブルチャート', stockChart: '株価チャート',
-          surfaceChart: '等高線グラフ', surface3DChart: '等高線グラフ' } as Record<string, string>)[ty.localName] || 'グラフ') : 'グラフ';
+      doc = rel && !rel.external && ctx.z ? await ctx.z.xml(rel.target) : null;
+      const c = doc ? readDmlChart(doc, ctx.theme || null, !!ctx.date1904) : null;
+      if (c && c.series.length) {
+        const w = Math.max(80, Math.round(box && box.w > 0 ? box.w : 480)), hh = Math.max(60, Math.round(box && box.h > 0 ? box.h : 320));
+        const img = h('img', 'oc-chart-img');
+        img.alt = c.title || 'グラフ';
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(c, w, hh));
+        img.style.cssText = 'display:block;width:100%;height:100%';
+        img.draggable = false;
+        return img;
       }
-    } catch (e) {}
-    d.textContent = '📊 ' + (kind || 'グラフ') + (title ? '「' + title + '」' : '') + ' (グラフの表示には対応していません)';
+    } catch (e) { ignored('読めないグラフは種類と表題の枠にする', e); }
+    const d = h('div', 'oc-ph oc-chart');
+    const lb = dmlChartLabel(doc);
+    d.textContent = '📊 ' + lb.kind + (lb.title ? '「' + lb.title + '」' : '') + ' (グラフを描けませんでした)';
     return d;
   }
   // SmartArt: Office が保存しておく「描画済みの図形」(diagramDrawing) があればそれを描く

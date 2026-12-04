@@ -39,7 +39,7 @@ const LEFT: Record<string, number> = {
   'common/zip.ts': 3,
   'office-core/00-prelude.ts': 1,
   'office-core/01-cfb.ts': 2,
-  'office-core/05-dml.ts': 2,
+  'office-core/05-dml.ts': 1,   // 【変更 0.961】グラフの枠の catch を ignored にした
   'pdfium/loader.ts': 7,
   'scripts/landing.js': 1,   // 0.896 で背景のアニメーションを取り除き、6 から 1 に
   'tiff/tiff-decoder.ts': 3,

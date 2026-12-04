@@ -3,6 +3,8 @@ import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, p
 import { NumFmt } from './02-numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './00-prelude';
 import type { DmlCtx } from './05-dml';
+import type { OdfChart } from './23-chart';
+import { chartPartOfDrawing, readDmlChart } from './25-dml-chart';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
   try { return NumFmt.format(v, fmt, o); } catch (e) {
@@ -48,7 +50,7 @@ export interface XlSheet {
   /** 【追加 0.818】行を 1 行ずつ持たない、高さ・非表示だけの続いた行 (r1〜r2)。rows に無い行に使う (ods の大きな繰り返し) */
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
 }
-export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; }
+export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; chart?: (() => Promise<OdfChart | null>) | null; }   // 【変更 0.961】chart: グラフシートのグラフ
 export interface XlWorkbook {
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
   defaultFont: { name: string; sz: number }; theme?: OfficeTheme;
@@ -139,7 +141,8 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
       name: at(sh, 'name') || '',
       state: at(sh, 'state') || 'visible',
       kind,
-      load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null
+      load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null,
+      chart: kind === 'chart' && part ? () => readChartSheet(z, part, theme, date1904) : null
     });
   }
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
@@ -429,4 +432,19 @@ export async function readSheetDrawing(z: OfficeZip, part: string, theme: Office
     });
   }
   return out;
+}
+
+// 【追加 0.961】グラフシート (xl/chartsheets/sheetN.xml): 描画の部品 (drawing) の中のグラフ 1 つを読む。読めなければ null
+export async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
+  const rels = await readRels(z, part);
+  const ws = await z.xml(part);
+  const dr = kid(ws ? ws.documentElement : null, 'drawing');
+  const id = rid(dr);
+  const drRel = id ? rels.get(id) : null;
+  if (!drRel || drRel.external) return null;
+  const chartEl = chartPartOfDrawing(await z.xml(drRel.target));
+  const cid = rid(chartEl);
+  const cRel = cid ? (await readRels(z, drRel.target)).get(cid) : null;
+  if (!cRel || cRel.external) return null;
+  return readDmlChart(await z.xml(cRel.target), theme, date1904);
 }

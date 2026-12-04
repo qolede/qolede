@@ -742,7 +742,7 @@ const docxFlow = {
     let shape: HTMLElement | null;
     if (node.localName === 'chart') {
       shape = h('div', 'oc-shape oc-frame');
-      shape.appendChild(await Dml.chartBox(rid(node), dctx));
+      shape.appendChild(await Dml.chartBox(rid(node), dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
     } else if (node.localName === 'relIds') {
       shape = h('div', 'oc-shape oc-frame');
       shape.appendChild(await Dml.diagramBox(node, { x: 0, y: 0, w, h: hh }, dctx));
