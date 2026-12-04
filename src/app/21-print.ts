@@ -27,6 +27,8 @@ interface PrintPrefs {
   [k: string]: string | boolean;
   cadPaper: string; cadOrient: string; cadRange: string; mono: boolean; lw: string; footer: boolean;
   imgPaper: string; imgOrient: string; docPaper: string; docOrient: string; authPaper: string; authCols: string; recPaper: string;
+  // 【追加 0.965】工事写真台帳 (範囲・並び・1 ページの枚数・分類の見出し・説明を詳しく・表紙・高画質・部に分ける)
+  albumRange: string; albumSort: string; albumPer: string; albumCls: string; albumDetail: boolean; albumCover: boolean; albumHi: boolean; albumSplit: boolean;
 }
 interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; renderer?: CadRenderer; sub?: string; token?: number; }
 // =================================================================================================
@@ -495,7 +497,8 @@ const PrintUI_ = {
   // 用紙 (短辺, 長辺) mm。B4 は JIS
   PAPERS: <Record<string, number[]>>{ A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
   prefs: <PrintPrefs>{ cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
-    imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
+    imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land',
+    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
   busy: false,        // パネルから準備して印刷している最中
   prepared: false,    // 印刷の準備が済んで、後片付けを待っている
   marked: [] as Element[],
@@ -619,6 +622,20 @@ const PrintUI_ = {
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
     const papers = Object.keys(PrintUI.PAPERS).map(k => [k, k + ' (' + PrintUI.PAPERS[k][0] + '×' + PrintUI.PAPERS[k][1] + ')']);
     const row = (label: string, html: string) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + html + '</div></div>';
+    // 【追加 0.965】工事写真台帳の設定を出しているときは、台帳の中身にする
+    const PhotoAlbum = PrintUI.album;
+    if (PhotoAlbum && PhotoAlbum.active) {
+      pop.innerHTML = PhotoAlbum.panelHtml();
+      pop.hidden = false;
+      PrintUI.btn.setAttribute('aria-expanded', 'true');
+      PhotoAlbum.bindPanel(pop);
+      const ag = pop.querySelector('#pr-go');
+      if (ag) ag.addEventListener('click', () => PrintUI.run());
+      pop.querySelector('#pr-close').addEventListener('click', () => PrintUI.close());
+      pop.querySelector('#pr-x').addEventListener('click', () => PrintUI.close());
+      if (!focusInside(pop)) { const f = (ag || pop.querySelector('#pr-close')) as HTMLElement | null; if (f) f.focus(); }
+      return;
+    }
     const p = PrintUI.prefs;
     let h = '<h2>印刷</h2><button type="button" class="pop-close" id="pr-x" aria-label="印刷を閉じる" title="閉じる (Esc)">&times;</button>';   // 【変更 0.210】×
     const name = cur.fd ? esc(cur.fd.name) : '';
@@ -718,6 +735,7 @@ const PrintUI_ = {
     // 【追加 0.863】印刷の予告 (改良案 U19)。用紙・向き・倍率と、どの絵で出るか (経路) を 1 行で。下の選択を変えると出し直す
     if (can) h = h.replace(/(<p class="pr-what">[\s\S]*?<\/p>)/, '$1<p class="pr-preflight" id="pr-preflight" role="status"></p>');
     if (note.length) h += '<div class="set-note pr-notes">' + note.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
+    if (PrintUI.album) h += PrintUI.album.entryHtml();   // 【追加 0.965】
     h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     pop.innerHTML = h;
@@ -743,6 +761,7 @@ const PrintUI_ = {
     if (go) { go.addEventListener('click', () => PrintUI.run()); go.focus(); }
     pop.querySelector('#pr-close').addEventListener('click', () => PrintUI.close());
     pop.querySelector('#pr-x').addEventListener('click', () => PrintUI.close());
+    if (PrintUI.album) PrintUI.album.bindEntry(pop);   // 【追加 0.965】
     const nat = pop.querySelector('#pr-to-native');
     if (nat) nat.addEventListener('click', () => { PrintUI.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
     PrintUI.updateScaleNote();
@@ -818,6 +837,8 @@ const PrintUI_ = {
     // 【追加 0.903】フォーカスがパネルの中にあれば、閉じた後に、開く前の所 (「印刷」のボタン・ツリーなど。見えなくなっていたら
     // 「印刷」のボタン、それも「…」に入っているときは「…」) へ戻す (K8)。0.902 までは body に落ち、次の Tab は先頭の「ツリー」からに
     // なった。フォーカスがパネルの外にあるとき (外を押して閉じたなど) は動かさない
+    // 【追加 0.965】写真台帳の準備中なら止め、次に開くときは普段の印刷から
+    if (PrintUI.album) { if (PrintUI.album.running) PrintUI.album.stop(); PrintUI.album.active = false; }
     const back = !PrintUI.pop.hidden && focusInside(PrintUI.pop);
     const to = PrintUI.backFocus;
     PrintUI.backFocus = null;
@@ -1458,6 +1479,7 @@ const PrintUI_ = {
   // パネルの「印刷」
   async run() {
     if (PrintUI.busy) return;
+    if (PrintUI.album && PrintUI.album.active && PrintUI.pop && !PrintUI.pop.hidden) { await PrintUI.album.run(); return; }   // 【追加 0.965】
     const cur: any = PrintUI.current();
     if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUI.open(); return; }
     if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUI.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6
@@ -1524,12 +1546,19 @@ const PrintUI_ = {
     else PrintUI.cleanup();
   }
 };
+// 【追加 0.965】工事写真台帳 (56-photo-album) がつなぐ口。印刷から台帳の部品を import すると回り込みになるので、台帳の側が自分を入れる
+export interface PrintAlbumHook {
+  active: boolean; running: boolean;
+  entryHtml(): string; bindEntry(pop: HTMLElement): void; panelHtml(): string; bindPanel(pop: HTMLElement): void; run(): Promise<void>; stop(): void;
+}
 // 【追加 0.306】型 (中身は PrintUI_ のとおり。後から足す値はここに足す)
 export type PrintUIType = typeof PrintUI_ & {
+  album: PrintAlbumHook | null;
   btn: any;
   cur: any;
   pop: any;
   root: any;
 };
 export const PrintUI: PrintUIType = PrintUI_ as PrintUIType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
+PrintUI.album = null;   // 【追加 0.965】56-photo-album が入れる
 

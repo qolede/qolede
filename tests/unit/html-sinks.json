@@ -511,5 +511,17 @@
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",
   "why": "要領の下見 (0.963)。管理ファイルを解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
+ },
+ {
+  "file": "app/56-photo-album.ts",
+  "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
+  "method": "parse-only",
+  "why": "写真台帳 (0.965)。SVG を解析して外の画像を埋め込み、書き出して img に入れる。img の SVG はスクリプトが動かない"
+ },
+ {
+  "file": "app/21-print.ts",
+  "match": "pop.innerHTML = PhotoAlbum.panelHtml()",
+  "method": "escape",
+  "why": "写真台帳の設定 (0.965)。固定の文字列と数、分類・表紙の値は esc"
  }
 ]

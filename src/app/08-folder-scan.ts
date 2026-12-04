@@ -606,6 +606,14 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       ['発注者-大分類', '発注者-中分類', '発注者-小分類'].forEach(t => { const v = pick([t]); if (v && !ord.includes(v)) ord.push(v); });
       pi.orderer = ord.length ? ord.join(' ') : pick(['発注者機関事務所名', '発注者名', '発注者機関名']);
       pi.contractor = pick(['受注者名', '請負者名', '受注者-名称']);
+      // 【追加 0.965】工事写真台帳の表紙: 工事番号・発注年度・工期・工事箇所 (住所は複数なら「、」でつなぐ)
+      pi.no = pick(['工事番号']);
+      pi.year = pick(['発注年度']);
+      pi.start = pick(['工期開始日']);
+      pi.end = pick(['工期終了日']);
+      const addr: string[] = [];
+      for (const e of doc.getElementsByTagName('住所')) { const v = e.textContent.replace(/\s+/g, ' ').trim(); if (v && !addr.includes(v)) addr.push(v); }
+      pi.place = addr.join('、');
     }
     const nameTags = ['KOUJI_NAME', '工事名称', 'GYOUMU_NAME', '業務名称'];
     for (let tag of nameTags) {
