@@ -6,7 +6,7 @@ import { ignored } from '../common/ignore';
 import { SPEC_XML_BYTES } from '../common/limits';
 import { isManagementXml, specCheck, specRoots } from '../common/spec-check';
 import type { SpecFinding, SpecXml } from '../common/spec-check';
-import { xmlDeclEncoding } from '../common/text-encoding';
+import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';
 import { AppState } from './02-app-state';
 import { ReadLog } from './02-read-log';
 import { SPEC_FOLDER_NAMES } from './09-class-tree';
@@ -29,25 +29,28 @@ export const SpecCheck = {
     SpecCheck.update();
     const xmls: SpecXml[] = [];
     const dtds = new Map<string, string>();
+    const unread: { path: string; why: string }[] = [];
     for (const r of recs) {
       const p = r.path, file = r.file;
       const isXml = isManagementXml(p), isDtd = /\.DTD$/i.test(p);
       if (!isXml && !isDtd) continue;
-      if (file.size > SPEC_XML_BYTES) continue;
+      // 【変更 0.967】大きすぎて読まない管理ファイルは、下見の一覧に知らせる (0.966 までは黙って飛ばした)
+      if (file.size > SPEC_XML_BYTES) { if (isXml) unread.push({ path: p, why: Math.round(file.size / 1048576) + ' MB。' + Math.round(SPEC_XML_BYTES / 1048576) + ' MB までを読みます' }); continue; }
       await new Promise(r => setTimeout(r, 0));
       if (!alive()) return;
       try {
         const text = await detectEncodingAndReadText(file);
         if (isDtd) dtds.set(p.toUpperCase(), text);
         else {
-          const head = new TextDecoder('utf-8').decode(new Uint8Array(await file.slice(0, 512).arrayBuffer()));
-          xmls.push({ path: p, text, encoding: xmlDeclEncoding(head) });
+          const h8 = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+          const head = new TextDecoder('utf-8').decode(h8);
+          xmls.push({ path: p, text, encoding: xmlDeclEncoding(head), bom: bomEncoding(h8) });   // 【変更 0.967】BOM も渡す
         }
       } catch (e) { ignored('読めない管理ファイルは読み取り結果の方で知らせる', e); }
     }
     if (!alive()) return;
     let res;
-    try { res = specCheck({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES }); }
+    try { res = specCheck({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread }); }
     catch (e) { ignored('下見が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
     const per = new Map<string, SpecFinding[]>();
     for (const f of res.findings) { let a = per.get(f.path); if (!a) per.set(f.path, a = []); a.push(f); }

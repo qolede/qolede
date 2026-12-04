@@ -26,7 +26,7 @@ export const XLSX_SHEET_PIECE_CHARS = 1_000_000;     // 【追加 0.904】その
 export const ALBUM_PART_PHOTOS = 200;                 // この枚数を超えたら部に分けて印刷する (作者の決定 2026-12-04)
 export const ALBUM_PREP_PARALLEL = 2;                 // 写真を縮める処理を同時に動かす数 (6,000×4,000 画素は解くと 1 枚約 96 MB)
 export const ALBUM_PHOTO_BYTES = mb(256);             // 縮めて載せる写真 1 枚の大きさ (これより大きいものは「表示できません」の枠にする)
-export const SPEC_XML_BYTES = mb(20);                // 【追加 0.963】要領の下見で読む管理ファイル・DTD の大きさの上限 (これより大きいものは読まない)
+export const SPEC_XML_BYTES = mb(64);                // 【追加 0.963】要領の下見で読む管理ファイル・DTD の大きさの上限 (これより大きいものは読まない)。【変更 0.967】20 → 64 MB (MGMT_XML_BYTES と同じ)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
 export const SHEET_VIRTUAL_CELLS = 60000;            // 見える行 × 列がこれより多い表は、見ている所の行だけを作る (少ない表は今までどおり、下へ足していく)
 export const SHEET_WINDOW_CELLS = 30000;             // 仮想化した表で一度に作るセルの数のめやす (見ている所の上下の余白を含む)
@@ -149,6 +149,7 @@ export const TIFF_PANE_PIXELS = 1e9;                 // 白黒の CCITT を窓�
 export const TEXT_FILE_BYTES = mb(50);              // テキストとして読む大きさ (超えたら先頭だけ)
 export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ
 export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
+export const MGMT_XML_BYTES = mb(64);               // 【追加 0.967】名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML など) の XML を管理ファイルとして読む大きさ (写真 3 万枚の PHOTO.XML は約 22 MB)
 export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を木にする大きさ
 export const DATA_TREE_YAML_BYTES = mb(5);          // YAML を木にする大きさ
 export const DATA_TREE_OPEN_ALL_ROWS = 20000;        // 「すべて開く」で作る行の数
