@@ -238,6 +238,43 @@
       #print-pop .pr-btn:disabled { opacity: .6; cursor: wait; }
       @media (pointer: coarse) { #print-pop .pr-btn { min-height: 40px; } #print-pop input[type="checkbox"] { width: 22px; height: 22px; } }
       #print-root { display: none; }
+      /* 【追加 0.965】工事写真台帳 (PhotoAlbum)。パネルの入口・設定と、紙面 (A4 縦。説明の収まりを計るので画面の外でも同じ大きさに組む) */
+      #print-pop .pr-album-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e6ea; }
+      #print-pop .pr-album-cover { margin: 6px 0; padding-top: 4px; border-top: 1px solid #e0e6ea; }
+      #print-pop .pr-album-cover summary { cursor: pointer; font-weight: bold; }
+      #print-pop .pr-album-cv { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
+      #print-pop .pr-album-cv input { flex: 1; min-width: 0; max-width: 70%; font-size: 13px; }
+      #print-pop .pr-album-checks { margin: 6px 0; padding: 4px 8px; border-left: 3px solid #f9a825; background: #fff8e1; max-height: 150px; overflow: auto; }
+      #print-pop .pr-album-checks ul { margin: 2px 0 0; padding-left: 1.4em; }
+      #print-pop .pr-album-busy { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-weight: bold; }
+      #print-pop .pr-album-busy[hidden] { display: none; }
+      .pa-measure { position: fixed; left: -100000px; top: 0; visibility: hidden; pointer-events: none; }
+      .pa-book { font-family: 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .pa-page { position: relative; box-sizing: border-box; width: 210mm; height: 296.4mm; padding: 14mm 10mm 12mm 15mm; overflow: hidden; background: #fff; break-after: page; break-inside: avoid; }
+      .pa-page:last-child { break-after: auto; }
+      .pa-run { position: absolute; top: 6mm; left: 15mm; right: 10mm; display: flex; justify-content: space-between; gap: 4mm; padding-bottom: 0.8mm; border-bottom: 0.2mm solid #999; font-size: 7.5pt; color: #333; white-space: nowrap; }
+      .pa-run span { overflow: hidden; text-overflow: ellipsis; }
+      .pa-run-l { font-weight: bold; flex: none; max-width: 55%; }
+      .pa-foot { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font-size: 8pt; color: #333; }
+      .pa-head { box-sizing: border-box; height: 5mm; margin-bottom: 1mm; border-bottom: 0.3mm solid #333; font-size: 10pt; font-weight: bold; line-height: 4.6mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pa-slot + .pa-head, .pa-slot + .pa-slot { margin-top: 4mm; }
+      .pa-slot { display: flex; gap: 4mm; }
+      .pa-frame, .pa-desc { box-sizing: border-box; flex: none; border: 0.2mm solid #888; overflow: hidden; }
+      .pa-frame { display: flex; align-items: center; justify-content: center; }
+      .pa-frame img { display: block; max-width: 100%; max-height: 100%; }
+      .pa-noimg { font-size: 10pt; color: #555; }
+      .pa-desc { padding: 1.2mm 2mm; font-size: 10pt; line-height: 1.38; }
+      .pa-dl { display: flex; gap: 1.5mm; padding: 0.5mm 0; border-bottom: 0.1mm dotted #bbb; }
+      .pa-dk { flex: none; width: 7.2em; font-size: 0.85em; line-height: 1.6; color: #444; }
+      .pa-dv { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .pa-per2 .pa-dl { display: block; }
+      .pa-per2 .pa-dk { display: block; width: auto; line-height: 1.3; }
+      .pa-cover { margin-top: 62mm; text-align: center; }
+      .pa-cover h1 { margin: 0 0 22mm; font-size: 30pt; font-weight: bold; letter-spacing: 0.35em; }
+      .pa-cover-tbl { margin: 0 auto; border-collapse: collapse; font-size: 13pt; text-align: left; }
+      .pa-cover-tbl th { width: 30mm; padding: 3.2mm 4mm 3.2mm 0; font-weight: normal; color: #333; vertical-align: top; border-bottom: 0.2mm solid #999; white-space: nowrap; }
+      .pa-cover-tbl td { min-width: 95mm; max-width: 125mm; padding: 3.2mm 0; border-bottom: 0.2mm solid #999; overflow-wrap: anywhere; }
+      .pa-stamp { position: absolute; right: 10mm; bottom: 14mm; font-size: 8pt; color: #555; }
       /* 【追加 0.246】管理項目一覧の印刷 (prepareRecords)。印刷用の箱 (#print-root) の中でだけ使う */
       .pr-rec { font: 7.5pt 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .pr-rec .pr-rec-head { border: 0.3mm solid #666; padding: 2.5mm 3.5mm 1.5mm; margin: 0 0 3mm; }

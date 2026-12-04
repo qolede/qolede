@@ -14,6 +14,7 @@ import { PageBar } from './16-layers-pages';
 import { TreeView } from './13-tree-view';   // 【追加 0.838】
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
 import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
+import { PhotoAlbum } from './56-photo-album';   // 【追加 0.965】
 import { SpecCheck } from './15-spec-check';   // 【追加 0.963】
 import { forgetArchiveList } from '../common/archive';
 // =================================================================================================
@@ -36,6 +37,7 @@ export function resetAppState() {
   FormatSummary.reset();   // 【追加 0.867】
   SpecCheck.reset();   // 【追加 0.963】
   forgetArchiveList();   // 【追加 0.964】書庫の目次の使い回しは成果品ごと
+  PhotoAlbum.reset();   // 【追加 0.965】写真台帳の準備・表紙の上書きを捨てる
   OfficeView.dispose();   // 【追加 0.178】
   TextView.dispose();     // 【追加 0.179】
   SvgLayers.dispose();    // 【追加 0.195】
