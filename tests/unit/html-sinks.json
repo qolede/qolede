@@ -507,6 +507,12 @@
   "why": "DM の要素の属性 (注記・属性レコードの文字はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.957)"
  },
  {
+  "file": "common/delivery-diff.ts",
+  "match": "new DOMParser().parseFromString(clean, 'text/xml')",
+  "method": "parse-only",
+  "why": "納品の比べ合わせ (0.993)。管理ファイルを解析して葉の値を比べるだけで、DOM には入れない。値は textContent で画面に出す"
+ },
+ {
   "file": "common/spec-check.ts",
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",

@@ -1,0 +1,242 @@
+// 【追加 0.993】2 つの納品の比べ合わせ (参考の電子納品ビューアを読んで取り入れるとよいものの補足 11)。
+// 完了の後に訂正が出て納め直したとき (訂正前と訂正後) などに、今開いている成果品と、選んだもう 1 つのフォルダを比べ、
+//   ・こちらだけにあるファイル・相手だけにあるファイル
+//   ・両方にあって中身の違うファイル (大きさが同じなら中身を頭から比べる)
+//   ・中身の違う管理ファイルの項目の違い (common/delivery-diff の xmlDiff)
+// を一覧にする。CSV にも保存できる。相手のフォルダは読むだけで、ツリーには出さない (今の成果品はそのまま)。
+// ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
+import { COMPARE_CHUNK_BYTES } from '../common/limits';
+import { pairFiles, isManagementXml, shortPath, xmlDiff } from '../common/delivery-diff';
+import { ignored } from '../common/ignore';
+import { pageEl, showToast, trapTab } from './00-prelude';
+import { AppState } from './02-app-state';
+import { showPreview } from './07-show-preview';
+import { detectEncodingAndReadText } from './11-file-types-records';
+import { SpecCheck } from './15-spec-check';
+
+type CFile = File & { customPath?: string };
+interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }
+
+/** 2 つのファイルの中身が同じか (大きさが同じものだけを頼む)。塊ごとに読み、違えばそこでやめる */
+export async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<boolean> {
+  if (a.size !== b.size) return false;
+  for (let at = 0; at < a.size; at += COMPARE_CHUNK_BYTES) {
+    if (stopped()) throw Object.assign(new Error('比べるのをやめました'), { name: 'AbortError' });
+    const [x, y] = await Promise.all([a.slice(at, at + COMPARE_CHUNK_BYTES).arrayBuffer(), b.slice(at, at + COMPARE_CHUNK_BYTES).arrayBuffer()]);
+    const u = new Uint8Array(x), v = new Uint8Array(y);
+    for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
+  }
+  return true;
+}
+/** フォルダの扱い口から、全ファイル (customPath 付き)。読めないフォルダ・ファイルは飛ばす */
+async function walkDir(dir: any, path: string, out: CFile[], stopped: () => boolean) {   // dir: FileSystemDirectoryHandle
+  try {
+    for await (const e of dir.values()) {
+      if (stopped()) return;
+      if (e.kind === 'file') { try { const f = await e.getFile() as CFile; f.customPath = path + e.name; out.push(f); } catch (err) { ignored('読めないファイルは比べない', err); } }
+      else if (e.kind === 'directory') await walkDir(e, path + e.name + '/', out, stopped);
+    }
+  } catch (err) { ignored('読めないフォルダは比べない', err); }
+}
+
+export const DeliveryCompare = {
+  el: null as HTMLElement | null,
+  gen: 0,
+  rows: [] as CompareRow[],
+  otherName: '',
+  backFocus: null as HTMLElement | null,
+  NOTE: '今開いている成果品 (こちら) と、選んだフォルダ (相手) を比べた結果です。訂正前と訂正後の成果品を比べて、何を直したかを確かめるときなどに使います。' +
+    '道筋は、両方の INDEX_C.XML などのある根から下で比べます。中身の違う管理ファイルは、項目の違いも並べます (同じ名前の項目は、前から何番目かで組にします)。相手のフォルダは読むだけです。',
+  init() {
+    const b = document.getElementById('tb-compare');
+    if (b) b.addEventListener('click', () => { void DeliveryCompare.pick(); });
+  },
+  /** 相手のフォルダを選ぶ (Edge・Chrome はフォルダの選択、ほかは input の webkitdirectory) */
+  async pick() {
+    const mine = SpecCheck.scanned;
+    if (!mine.length) { showToast('先に成果品を開いてください', 'info'); return; }
+    const w = window as any;
+    if (typeof w.showDirectoryPicker === 'function') {
+      let dir: any;
+      try { dir = await w.showDirectoryPicker({ mode: 'read' }); } catch (e) { ignored('選ぶのを取り消した', e); return; }
+      const g = ++DeliveryCompare.gen;
+      DeliveryCompare.show(dir.name);
+      DeliveryCompare.status('相手のフォルダを読んでいます…');
+      const files: CFile[] = [];
+      await walkDir(dir, dir.name + '/', files, () => g !== DeliveryCompare.gen);
+      if (g !== DeliveryCompare.gen) return;
+      await DeliveryCompare.run(files, g);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    (input as any).webkitdirectory = true;
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files || []).map(f => { const c = f as CFile; c.customPath = (f as any).webkitRelativePath || f.name; return c; });
+      if (!files.length) return;
+      const g = ++DeliveryCompare.gen;
+      DeliveryCompare.show(String(files[0].customPath).split('/')[0]);
+      void DeliveryCompare.run(files, g);
+    });
+    input.click();
+  },
+  async run(other: CFile[], g: number) {
+    const alive = () => g === DeliveryCompare.gen && !!DeliveryCompare.el && !DeliveryCompare.el.hidden;
+    const ids = new Map<string, string>();
+    for (const fd of AppState.files) if (fd && fd.file && fd.id) ids.set(String((fd.file as CFile).customPath || fd.name), fd.id);
+    const pairs = pairFiles(SpecCheck.scanned.map(f => ({ path: String(f.customPath || f.name), item: f as CFile })), other.map(f => ({ path: String(f.customPath || f.name), item: f })));
+    const rows: CompareRow[] = [];
+    for (const x of pairs.onlyA) rows.push({ kind: 'こちらだけ', path: x.path, other: '', detail: [], id: ids.get(x.path) || null });
+    for (const y of pairs.onlyB) rows.push({ kind: '相手だけ', path: y.key, other: y.path, detail: [], id: null });
+    let n = 0;
+    const kb = (v: number) => v.toLocaleString('ja-JP') + ' バイト';
+    for (const [x, y] of pairs.both) {
+      if (!alive()) return;
+      if (++n % 20 === 0 || x.item.size > COMPARE_CHUNK_BYTES) DeliveryCompare.status('中身を比べています ' + n + ' / ' + pairs.both.length + ' (' + x.key + ')');
+      let same = false;
+      try { same = await sameBytes(x.item, y.item, () => !alive()); } catch (e) { if (!alive()) return; ignored('読めないファイルは違うものとして出す', e); }
+      if (same) continue;
+      const detail: string[] = [];
+      if (x.item.size !== y.item.size) detail.push('大きさ: こちら ' + kb(x.item.size) + '・相手 ' + kb(y.item.size));
+      if (isManagementXml(x.path)) {
+        try {
+          const d = xmlDiff(await detectEncodingAndReadText(x.item), await detectEncodingAndReadText(y.item));
+          if (!d) detail.push('管理ファイルの項目は、どちらかが XML として読めないので比べていません');
+          else {
+            for (const l of d.lines) detail.push(shortPath(l.path) + ': ' + (l.a === null ? '(無い)' : '「' + l.a + '」') + ' ← 相手 ' + (l.b === null ? '(無い)' : '「' + l.b + '」'));
+            if (d.more) detail.push('(項目の違いは、ほかに ' + d.more + ' 件あります)');
+            if (!d.lines.length) detail.push('項目の値は同じです (書き方・文字コード・並びだけが違います)');
+          }
+        } catch (e) { ignored('管理ファイルが読めなければ項目は比べない', e); }
+      }
+      rows.push({ kind: '中身が違う', path: x.path, other: y.path, detail, id: ids.get(x.path) || null });
+    }
+    if (!alive()) return;
+    const order = { '中身が違う': 0, 'こちらだけ': 1, '相手だけ': 2 };
+    const coll = new Intl.Collator('ja', { numeric: true });
+    rows.sort((a, b) => order[a.kind] - order[b.kind] || coll.compare(a.path, b.path));
+    DeliveryCompare.rows = rows;
+    const c = (k: string) => rows.filter(r => r.kind === k).length;
+    DeliveryCompare.status('同じ ' + (pairs.both.length - c('中身が違う')) + '・中身が違う ' + c('中身が違う') + '・こちらだけ ' + c('こちらだけ') + '・相手だけ ' + c('相手だけ') +
+      ' (比べた根: こちら ' + (pairs.baseA || '(先頭)') + '、相手 ' + (pairs.baseB || '(先頭)') + ')');
+    DeliveryCompare.render();
+  },
+  build() {
+    const el = document.createElement('div');
+    el.id = 'overlay-compare';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', '納品の比べ合わせ');
+    el.hidden = true;
+    const card = document.createElement('div');
+    card.className = 'auth-card readlog-card';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'help-close readlog-close';
+    close.setAttribute('aria-label', '閉じる');
+    close.textContent = '×';
+    close.addEventListener('click', () => DeliveryCompare.hide());
+    const h = document.createElement('h2');
+    h.id = 'compare-title';
+    const note = document.createElement('p');
+    note.className = 'auth-note';
+    note.textContent = DeliveryCompare.NOTE;
+    const bar = document.createElement('div');
+    bar.className = 'auth-bar';
+    const sum = document.createElement('span');
+    sum.id = 'compare-summary';
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.className = 'tb-btn';
+    again.textContent = 'ほかのフォルダと比べる';
+    again.addEventListener('click', () => { void DeliveryCompare.pick(); });
+    const csv = document.createElement('button');
+    csv.type = 'button';
+    csv.className = 'tb-btn';
+    csv.id = 'compare-csv';
+    csv.textContent = 'CSV で保存';
+    csv.addEventListener('click', () => DeliveryCompare.csv());
+    bar.append(sum, again, csv);
+    const scroll = document.createElement('div');
+    scroll.className = 'auth-scroll';
+    const t = document.createElement('table');
+    t.className = 'auth-table readlog-table compare-table';
+    const hr = t.createTHead().insertRow();
+    for (const s of ['違い', 'ファイル', '詳しく', '']) { const th = document.createElement('th'); th.textContent = s; hr.appendChild(th); }
+    t.createTBody().id = 'compare-tbody';
+    scroll.appendChild(t);
+    card.append(close, h, note, bar, scroll);
+    el.appendChild(card);
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); DeliveryCompare.hide(); return; }
+      trapTab(e, el);
+      e.stopPropagation();
+    });
+    el.addEventListener('pointerdown', e => { if (e.target === el) DeliveryCompare.hide(); });
+    document.body.appendChild(el);
+    DeliveryCompare.el = el;
+    return el;
+  },
+  show(otherName: string) {
+    const el = DeliveryCompare.el || DeliveryCompare.build();
+    DeliveryCompare.otherName = otherName;
+    DeliveryCompare.rows = [];
+    pageEl('compare-title').textContent = '納品の比べ合わせ (相手: ' + otherName + ')';
+    if (el.hidden) DeliveryCompare.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    el.hidden = false;
+    DeliveryCompare.render();
+    const c = el.querySelector<HTMLElement>('.readlog-close');
+    if (c) c.focus();
+  },
+  hide() {
+    DeliveryCompare.gen++;   // 比べている途中ならやめる
+    if (DeliveryCompare.el) DeliveryCompare.el.hidden = true;
+    const b = DeliveryCompare.backFocus;
+    DeliveryCompare.backFocus = null;
+    if (b && b.isConnected) b.focus();
+  },
+  status(text: string) { const s = document.getElementById('compare-summary'); if (s) s.textContent = text; },
+  ROWS_MAX: 2000,
+  render() {
+    const tb = document.getElementById('compare-tbody') as HTMLTableSectionElement | null;
+    if (!tb) return;
+    tb.textContent = '';
+    const rows = DeliveryCompare.rows;
+    const csv = document.getElementById('compare-csv');
+    if (csv) csv.hidden = !rows.length;
+    rows.slice(0, DeliveryCompare.ROWS_MAX).forEach(r => {
+      const tr = tb.insertRow();
+      tr.insertCell().textContent = r.kind;
+      tr.insertCell().textContent = r.path;
+      const d = tr.insertCell();
+      for (const t of r.detail) { const div = document.createElement('div'); div.textContent = '・' + t; d.appendChild(div); }
+      if (r.kind === '相手だけ') d.textContent = '相手: ' + r.other;
+      const o = tr.insertCell();
+      const idx = r.id ? AppState.fileIdMap.get(r.id) : undefined;
+      if (idx !== undefined) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tb-btn';
+        b.textContent = '開く';
+        b.addEventListener('click', () => { DeliveryCompare.hide(); showPreview(idx); });
+        o.appendChild(b);
+      }
+    });
+    if (rows.length > DeliveryCompare.ROWS_MAX) { const td = tb.insertRow().insertCell(); td.colSpan = 4; td.textContent = 'ほかに ' + (rows.length - DeliveryCompare.ROWS_MAX) + ' 件あります (CSV にはすべて出ます)'; }
+  },
+  csvText(): string {
+    const q = (v: unknown) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const lines = [['No.', '違い', 'ファイル', '相手のファイル', '詳しく'].map(q).join(',')];
+    DeliveryCompare.rows.forEach((r, i) => lines.push([i + 1, r.kind, r.kind === '相手だけ' ? '' : r.path, r.other, r.detail.join(' / ')].map(q).join(',')));
+    return '﻿' + lines.join('\r\n') + '\r\n';
+  },
+  csv() {
+    const blob = new Blob([DeliveryCompare.csvText()], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '納品の比べ合わせ.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
+  reset() { DeliveryCompare.hide(); DeliveryCompare.rows = []; }
+};

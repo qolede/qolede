@@ -64,7 +64,7 @@ const TouchUI_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
-  FOLDED: ['tb-open', 'tb-root', 'tb-up', 'btn-forward', 'tb-search-entry', 'fullscreen-btn'],   // 【追加 0.982】いつも「…」へ移すボタン
+  FOLDED: ['tb-open', 'tb-root', 'tb-up', 'btn-forward', 'tb-search-entry', 'fullscreen-btn', 'tb-compare'],   // 【変更 0.993】納品の比べ合わせも   // 【追加 0.982】いつも「…」へ移すボタン
   SIDE_MIN: 1400,
   PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
@@ -1229,7 +1229,7 @@ const TouchUI_ = {
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
       ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-search-entry', '名前で検索'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
-      '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-print', '印刷'],
+      '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-compare', '別の納品と比べる'], ['tb-print', '印刷'],
       // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)
       ['sb-readlog', '読み取り結果', 'sb'], ['sb-formats', '形式の一覧', 'sb'], ['sb-spec', '要領の下見', 'sb'],
       'アプリ', ['tb-open', '別の成果品を開く'], ['tb-help', '操作のヘルプ']];

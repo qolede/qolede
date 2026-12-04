@@ -16,10 +16,12 @@ import { detectEncodingAndReadText } from './11-file-types-records';
 export const SpecCheck = {
   FIX: '直し方: ',   // 【追加 0.989】読み取り結果の記録で、直し方の行の頭
   gen: 0,
+  scanned: [] as (File & { customPath?: string })[],   // 【追加 0.993】成果品の全ファイル (納品の比べ合わせで使う)
   counts: { error: 0, warn: 0, files: 0, running: false, ran: false },
   // scanned: フォルダの読み込みで集めた全ファイル (管理ファイルはツリー (AppState.files) に出ないことがあるので、こちらを見る)
   async start(scanned: (File & { customPath?: string })[]) {
     const g = ++SpecCheck.gen, ds = AppState.datasetGeneration;
+    SpecCheck.scanned = scanned;   // 【追加 0.993】
     const alive = () => g === SpecCheck.gen && ds === AppState.datasetGeneration;
     const recs = scanned.map(f => ({ file: f, path: String(f.customPath || f.name) }));
     const files = recs.map(r => r.path);
@@ -89,6 +91,7 @@ export const SpecCheck = {
   },
   reset() {
     SpecCheck.gen++;
+    SpecCheck.scanned = [];   // 【追加 0.993】
     SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false };
     SpecCheck.update();
   }

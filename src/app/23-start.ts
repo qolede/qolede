@@ -37,6 +37,7 @@ import { ZipReader } from '../common/zip';   // 【追加 0.819】
 import { ReadLogView } from './14-read-log-view';   // 【追加 0.861】
 import { TiffRoute } from './10-tiff';   // 【追加 0.866】
 import { FormatSummary } from './15-format-summary';
+import { DeliveryCompare } from './57-delivery-compare';   // 【追加 0.993】
 import { SpecCheck } from './15-spec-check';   // 【追加 0.963】   // 【追加 0.867】
 import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 import { isGoneError } from '../common/errors';   // 【追加 0.929】
@@ -514,6 +515,7 @@ AuthList.init();
 TouchUI.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
 ReadLogView.init();   // 【追加 0.861】読み取り結果の一覧
+DeliveryCompare.init();   // 【追加 0.993】納品の比べ合わせ
 // 【追加 0.866】TIFF の表示の経路: 窓で描いている (精細表示・全体像で表示中) か、PDFium で全体の絵か、自前の復号か
 StatusBar.tiffRoute = (f) => {
   const pane = PdfDisplay.tiffPaneRoute(f);

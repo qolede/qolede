@@ -69,6 +69,7 @@ export * from './55-grid-read';   // 【追加 0.958】グリッドデータの�
 export * from './55-grid-view';   // 【追加 0.958】グリッドデータの段彩・3D
 export * from './53-sima';   // 【追加 0.956】SIMA の属性の欄・点や画地を押して中身を見る
 export * from './56-photo-album';   // 【追加 0.965】工事写真台帳の印刷
+export * from './57-delivery-compare';   // 【追加 0.993】納品の比べ合わせ
 export * from './54-dm';   // 【追加 0.957】DM (数値地形図データ) の属性の欄・要素を押して属性を見る
 export * from './50-shapefile';
 export * from './51-zip-in-folder';   // 【追加 0.954】フォルダの中の ZIP の目次・ツリーに広げる   // 【追加 0.947】Shapefile の属性 (.dbf)・座標系 (.prj)・地物を押して属性を見る

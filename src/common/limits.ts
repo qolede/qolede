@@ -263,6 +263,7 @@ export const THUMB_RENDER_MARGIN_PX = 600;            // 【追加 0.904】一�
 export const THUMB_RELEASE_MARGIN_PX = 1200;          // 【追加 0.904】一覧の縮小画像: 表示範囲からこれより離れたタイルの画像を放す (画素)
 
 // ---- PDF ----
+export const COMPARE_CHUNK_BYTES = mb(4);           // 【追加 0.993】納品の比べ合わせで、大きさの同じファイルの中身を比べるときの 1 回に読む大きさ
 export const HASH_MAX_BYTES = mb(512);              // 【追加 0.841】SHA-256 を計算するファイルの大きさ (丸ごと読むので)。【変更 0.898】これを超えるものは WASM の流し読み
 export const HASH_PROGRESS_BYTES = mb(32);          // 【追加 0.841】これより大きいファイルは SHA-256 の読み込みの割合を出す
 export const PDFIUM_IDLE_BYTES = mb(128);           // 使っていないときに Worker を止める WASM のメモリの大きさ

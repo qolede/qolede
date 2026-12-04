@@ -1,0 +1,80 @@
+// =================================================================================================
+// 【追加 0.993】2 つの納品の比べ合わせ (参考の電子納品ビューアを読んで取り入れるとよいものの補足 11)。
+// 完了の後に訂正が出て納め直したときなどに、訂正前と訂正後の成果品を並べ、増えた・無くなった・中身の変わったファイルと、
+// 管理ファイルの項目の違いを出す。ここは画面に触らない (並べ方と、管理ファイルの項目の違いの計算だけ)。DOMParser だけを使う。
+// =================================================================================================
+import { isManagementXml, specRoots } from './spec-check';
+
+export interface DiffSide<T> { path: string; key: string; item: T; }
+export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; }
+
+/** 比べるときの基準のフォルダ (末尾 /)。INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ */
+export function diffBase(paths: string[]): string {
+  const roots = specRoots(paths).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+  if (roots.length) return roots[0];
+  if (!paths.length) return '';
+  const first = paths[0].split('/');
+  let n = first.length - 1;
+  for (const p of paths) {
+    const s = p.split('/');
+    let k = 0;
+    while (k < n && k < s.length - 1 && s[k] === first[k]) k++;
+    n = k;
+  }
+  return n ? first.slice(0, n).join('/') + '/' : '';
+}
+/** 基準のフォルダから下の道筋で、大文字・小文字を区別せずに組にする。基準の外のファイルは比べない */
+export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; item: T }[]): DiffPairs<T> {
+  const baseA = diffBase(a.map(x => x.path)), baseB = diffBase(b.map(x => x.path));
+  const side = (list: { path: string; item: T }[], base: string) => {
+    const m = new Map<string, DiffSide<T>>();
+    for (const x of list) if (x.path.startsWith(base)) { const key = x.path.slice(base.length).toUpperCase(); if (!m.has(key)) m.set(key, { path: x.path, key, item: x.item }); }
+    return m;
+  };
+  const ma = side(a, baseA), mb = side(b, baseB);
+  const coll = new Intl.Collator('ja', { numeric: true });
+  const out: DiffPairs<T> = { onlyA: [], onlyB: [], both: [], baseA, baseB };
+  for (const [k, x] of ma) { const y = mb.get(k); if (y) out.both.push([x, y]); else out.onlyA.push(x); }
+  for (const [k, y] of mb) if (!ma.has(k)) out.onlyB.push(y);
+  const by = (p: DiffSide<T>, q: DiffSide<T>) => coll.compare(p.key, q.key);
+  out.onlyA.sort(by); out.onlyB.sort(by); out.both.sort((p, q) => by(p[0], q[0]));
+  return out;
+}
+export { isManagementXml };
+
+// ---- 管理ファイルの項目の違い --------------------------------------------------------------------
+/** 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null */
+export function xmlLeaves(text: string): Map<string, string> | null {
+  const clean = text.replace(/^﻿/, '').replace(/<\?xml[^?]*\?>/, '').replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/i, '').replace(/\bxmlns="[^"]*"/g, '');
+  const doc = new DOMParser().parseFromString(clean, 'text/xml');
+  if (doc.getElementsByTagName('parsererror').length || !doc.documentElement) return null;
+  const out = new Map<string, string>();
+  const walk = (el: Element, path: string) => {
+    const kids = Array.from(el.children);
+    if (!kids.length) { out.set(path, (el.textContent || '').trim()); return; }
+    const seen = new Map<string, number>(), total = new Map<string, number>();
+    for (const c of kids) { const n = c.localName || c.nodeName; total.set(n, (total.get(n) || 0) + 1); }
+    for (const c of kids) {
+      const n = c.localName || c.nodeName;
+      const i = (seen.get(n) || 0) + 1;
+      seen.set(n, i);
+      walk(c, path + '/' + n + ((total.get(n) || 0) > 1 ? '[' + i + ']' : ''));
+    }
+  };
+  walk(doc.documentElement, doc.documentElement.localName || doc.documentElement.nodeName);
+  return out;
+}
+export interface XmlDiffLine { path: string; a: string | null; b: string | null; }
+/** 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null */
+export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDiffLine[]; more: number } | null {
+  const a = xmlLeaves(textA), b = xmlLeaves(textB);
+  if (!a || !b) return null;
+  const lines: XmlDiffLine[] = [];
+  let more = 0;
+  const push = (l: XmlDiffLine) => { if (lines.length < max) lines.push(l); else more++; };
+  for (const [k, v] of a) { const w = b.get(k); if (w === undefined) push({ path: k, a: v, b: null }); else if (w !== v) push({ path: k, a: v, b: w }); }
+  for (const [k, w] of b) if (!a.has(k)) push({ path: k, a: null, b: w });
+  return { lines, more };
+}
+/** 道筋を読みやすく (先頭のルート要素を落とす) */
+export function shortPath(p: string): string { return p.replace(/^[^/]+\//, ''); }
