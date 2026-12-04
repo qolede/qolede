@@ -285,11 +285,11 @@ export const NumFmt = (() => {
     const dd = Math.min(20, sec.dec);
     const shift = (n: number, k: number) => { const [mm, ee = '0'] = String(n).split('e'); return Number(mm + 'e' + (Number(ee) + k)); };
     let s;
-    if (x < 1e15) {
-      const rr = shift(Math.round(shift(Number(x.toPrecision(15)), dd)), -dd);
-      s = isFinite(rr) ? rr.toFixed(dd) : x.toFixed(dd);
-    } else s = x.toFixed(dd);
-    if (/e/.test(s)) s = BigInt(Math.round(x)).toString();
+    // 【変更 0.968】数字は有効数字 15 桁までを出し、その先は 0 にする (Excel と同じ)。0.967 までは toFixed・BigInt で 2 進の値を
+    // そのまま十進にしたので、12345678901234568 (Excel は 12345678901234600)・0.0000000000 の 20 桁で 1234.56780000000003383320
+    // (Excel は 1234.56780000000000000000) のように、Excel に無い数字が出た (0.967 のレビューの F-1)
+    const rr = x < 1e15 ? shift(Math.round(shift(Number(x.toPrecision(15)), dd)), -dd) : x;
+    s = fixed15(isFinite(rr) ? rr : x, dd);
     let [ip, fp] = s.split('.');
     fp = fp || '';
     if (ip === '0') ip = '';
@@ -337,6 +337,19 @@ export const NumFmt = (() => {
     }
     const isZero = !/[1-9]/.test(out);
     return (neg && !isZero ? '-' : '') + out;
+  }
+  // 【追加 0.968】有効数字 15 桁の十進の文字にし、小数点の下を dd 桁にする (15 桁より後ろは 0。toFixed と違い 2 進の端数を出さない)
+  function fixed15(n: number, dd: number) {
+    if (!(n > 0) || !isFinite(n)) return (0).toFixed(dd);
+    const [mm, ee] = n.toExponential(14).split('e');
+    const digs = mm.replace('.', '');
+    const il = Number(ee) + 1;   // 整数部の桁数 (0 以下なら 1 より小さい)
+    let ip: string, fp: string;
+    if (il <= 0) { ip = '0'; fp = '0'.repeat(-il) + digs; }
+    else if (il >= digs.length) { ip = digs + '0'.repeat(il - digs.length); fp = ''; }
+    else { ip = digs.slice(0, il); fp = digs.slice(il); }
+    fp = fp.padEnd(dd, '0').slice(0, dd);
+    return dd > 0 ? ip + '.' + fp : ip;
   }
   // 整数部の置き場 (0 # ?) に右から数字を詰める。間の文字 (〒の 000-0000 など) も残す。
   function fillInt(toks: NfTok[], digits: string, thousands: boolean) {
@@ -422,7 +435,10 @@ export const NumFmt = (() => {
     // 0.680 までは置き場が無くても繰り上げて、1 や 0.999 を ?/? で 0 と出していた (0.653 のレビューの X54)
     if (hasInt && nmr === den && den > 0) { ip += 1; nmr = 0; }
     let out = '';
-    if (hasInt) out += (ip || nmr === 0 ? String(ip) : '') + ' ';
+    // 【変更 0.968】整数部の置き場に 0 があれば (0 ?/?)、整数部が 0 でも「0」を出す (Excel は 0.5 を 0 1/2)。0.967 までは # と同じに
+    // 「1/2」と出した (0.967 のレビューの F-2)
+    const zeroInt = hasInt && T.slice(0, numStart + 1).some(t => t.t === 'd' && t.c === '0');
+    if (hasInt) out += (ip || nmr === 0 || zeroInt ? String(ip) : '') + ' ';
     if (nmr === 0) return prefix + (hasInt ? String(ip) : '0') + suffix;
     out += nmr + '/' + den;
     return prefix + out.trim() + suffix;
