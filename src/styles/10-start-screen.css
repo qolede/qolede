@@ -1045,3 +1045,11 @@
         opacity: 0.8;
         font-size: 0.92em;
       }
+      /* 【追加 0.983】履歴があるとき (2 回目から) は題字を半分ほどにし、「最近開いた成果品」を最初の画面に入れる (UIUX改良案 9) */
+      #start-screen.qd-has-recent .qd-hero-body { padding: 20px 0 56px; }
+      #start-screen.qd-has-recent .qd-kicker { margin-bottom: 8px; }
+      #start-screen.qd-has-recent .qd-wordmark { font-size: clamp(56px, min(9vw, 11vh), 110px); }
+      #start-screen.qd-has-recent .qd-tagline { margin-top: 10px; font-size: clamp(20px, 2.4vw, 30px); }
+      #start-screen.qd-has-recent .qd-lead { margin-top: 8px; margin-bottom: 8px; }
+      #start-screen.qd-has-recent .qd-points { margin-top: 4px; margin-bottom: 16px; }
+      #start-screen.qd-has-recent .qd-recent { margin-top: 14px; }
