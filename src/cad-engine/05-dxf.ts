@@ -7,6 +7,7 @@ import type { WideVertex } from './13-wide-polyline';
 import { DwgHelpers } from './06-dwg';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './06-dwg-hatch';
 import type { CadEntity } from './00-model';
+import { SplineEvaluator } from './09-transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
@@ -43,13 +44,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       try {
         // 【変更 0.598】文字コードは HEADER にある。全体を読むと、大きなファイルで 2 回分の時間とメモリがかかっていた
         const testCodes = this.tokenizeBinary(buffer, encoding, true);
+        // 【変更 0.968】$ACADVER が AC1021 (R2007) 以降なら、文字はいつも UTF-8 ($DWGCODEPAGE は元の図面のコードページの記録)。
+        // 0.967 までは $DWGCODEPAGE で読み、R2007 以降のバイナリ DXF の日本語が化けた (0.967 のレビューの C-2。テキストの DXF は
+        // 中身が UTF-8 として正しいかで決めているので起きない)
+        let cp: string | null = null, ver = '';
         for (let i = 0; i < testCodes.length - 1; i++) {
-          if (testCodes[i].code === 9 && testCodes[i].value.trim() === "$DWGCODEPAGE") {
-            encoding = DwgHelpers.dxfCharset(testCodes[i + 1].value);   // 【修正 0.209】
-            break;
-          }
+          const nm = testCodes[i].code === 9 ? testCodes[i].value.trim() : '';
+          if (nm === "$DWGCODEPAGE") cp = testCodes[i + 1].value;
+          else if (nm === "$ACADVER") ver = testCodes[i + 1].value.trim().toUpperCase();
           if (testCodes[i].code === 0 && testCodes[i].value.trim() === "ENDSEC") break;
         }
+        if (/^AC\d{4}$/.test(ver) && Number(ver.slice(2)) >= 1021) encoding = 'utf-8';
+        else if (cp !== null) encoding = DwgHelpers.dxfCharset(cp);   // 【修正 0.209】
       } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
       codes = this.tokenizeBinary(buffer, encoding);
     } else {
@@ -889,6 +895,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
         if (gc.code === 40) knts.push(parseFloat(gc.value));
         if (gc.code === 41) wts.push(parseFloat(gc.value));
+      }
+      // 【追加 0.968】制御点が無く通過点だけのスプラインは、通過点を通る 3 次の曲線の制御点を作る (12・22 と 13・23 は両端の接線)。
+      // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
+      if (cpts.length === 0 && fpts.length >= 2) {
+        const tan = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
+        const fit = SplineEvaluator.fromFitPoints(fpts, tan(12), tan(13), (flags & 1) !== 0);
+        if (fit) return new CadSpline(3, flags & ~4, fit.knots, fit.ctrl, fpts, p);
       }
       const sp = new CadSpline(deg, flags, knts, cpts, fpts, p);
       // 【追加 0.706】有理スプライン (70 の 4) の重み (41)。0.701 までは捨てて、重みの違う曲線もすべて重み 1 の形で描いた
