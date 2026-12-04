@@ -78,6 +78,7 @@ export interface XmlProfile {
   serial: string[][];      // 管理番号の要素 (親レコードからの道筋。上から順に探す)
   dates: string[][];       // 日付の要素 (親レコードからの道筋。優先の順)
   stopAt?: string[];       // record が空のとき、ここより上の祖先は親レコードにしない
+  byDtd?: boolean;         // 【追加 0.992】ルート要素の名前が違っても、DTD の名前が合えばこの種類とする
 }
 export const XML_PROFILES: XmlProfile[] = [
   { key: 'photo', label: '写真', root: 'photodata', dtd: /^PHOTO/i, record: ['写真情報'], fileTags: ['写真ファイル名'],
@@ -93,7 +94,12 @@ export const XML_PROFILES: XmlProfile[] = [
   { key: 'othrs', label: 'その他資料', root: 'othrsdata', dtd: /^OTHRS/i, record: [], fileTags: ['オリジナルファイル名'],
     serial: [['シリアル番号']], dates: [], stopAt: ['サブフォルダ情報'] },
   { key: 'plan', label: '施工計画書', root: 'plandata', dtd: /^PLAN/i, record: ['施工計画書情報'], fileTags: ['施工計画書オリジナルファイル名'],
-    serial: [['シリアル番号']], dates: [] }
+    serial: [['シリアル番号']], dates: [] },
+  // 【追加 0.992】台帳 (REGISTER.XML。工事 R8.2 の REGIST06.DTD・業務 R8.2 の REGIST07.DTD)。手元に実物が無いので、ルート要素の名前は
+  // ほかの管理ファイルにならった registerdata とし、DTD の名前 (REGISTnn.DTD) が合えばルート要素の名前に依らず採る (byDtd)。
+  // 台帳情報 の下に オリジナルファイル情報 (シリアル番号・オリジナルファイル名) が並ぶ形
+  { key: 'register', label: '台帳', root: 'registerdata', dtd: /^REGIST\d*\.DTD$/i, byDtd: true, record: ['台帳情報'], fileTags: ['オリジナルファイル名'],
+    serial: [['オリジナルファイル情報', 'シリアル番号'], ['シリアル番号']], dates: [] }
 ];
 /** 管理 XML の種類を見分ける。対応表に無いもの (INDEX_C.XML など) は null */
 export function detectXmlProfile(doc: Document | null | undefined): XmlProfile | null {
@@ -101,11 +107,11 @@ export function detectXmlProfile(doc: Document | null | undefined): XmlProfile |
   if (!root) return null;
   if (doc!.getElementsByTagName('parsererror').length) return null;   // 読めなかった XML
   const name = root.nodeName.toLowerCase();
-  const p = XML_PROFILES.find(x => x.root === name);
-  if (!p) return null;
   // DOCTYPE があれば DTD の名前も合うこと (無い XML もあるので、無いときはルート要素だけで決める)
   const dt = doc!.doctype;
   const sys = dt && dt.systemId ? String(dt.systemId).split(/[\\/]/).pop() || '' : '';
+  const p = XML_PROFILES.find(x => x.root === name) || (sys ? XML_PROFILES.find(x => x.byDtd && x.dtd.test(sys)) : undefined);   // 【変更 0.992】
+  if (!p) return null;
   if (sys && !p.dtd.test(sys)) return null;
   return p;
 }

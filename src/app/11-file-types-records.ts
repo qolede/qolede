@@ -309,6 +309,16 @@ export const GROUP_SPECS: Record<string, GroupSpec> = {
       { name: '対象工種', tags: ['対象工種', '工種', 'KOSHU', 'WORK-TYPE'] }
     ],
     order: {}
+  },
+  // 【追加 0.992】台帳 (REGISTER、R8.2)。台帳管理区分の大分類 → 小分類で分ける
+  register: {
+    label: '台帳',
+    folders: ['register'],
+    levels: [
+      { name: '台帳管理区分-大分類', tags: ['台帳管理区分-大分類', '台帳管理区分大分類'] },
+      { name: '台帳管理区分-小分類', optional: true, tags: ['台帳管理区分-小分類', '台帳管理区分小分類'] }
+    ],
+    order: {}
   }
 };
 
