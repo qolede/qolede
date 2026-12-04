@@ -22,6 +22,10 @@ export const SHEET_COLS = 16384;                     // シートの列の数 (E
 export const SHEET_ROWS = 1048576;                   // シートの行の数 (Excel の最大)
 export const XLSX_SHEET_SPLIT_BYTES = 4_000_000;     // 【追加 0.904】xlsx のシートの XML (展開した大きさ) がこれより大きいときは、行の並びを塊に分けて解析する (バイト)
 export const XLSX_SHEET_PIECE_CHARS = 1_000_000;     // 【追加 0.904】その 1 つの塊の大きさ (文字数。行の区切りまで少し伸びる)
+// 【追加 0.965】工事写真台帳の印刷
+export const ALBUM_PART_PHOTOS = 200;                 // この枚数を超えたら部に分けて印刷する (作者の決定 2026-12-04)
+export const ALBUM_PREP_PARALLEL = 2;                 // 写真を縮める処理を同時に動かす数 (6,000×4,000 画素は解くと 1 枚約 96 MB)
+export const ALBUM_PHOTO_BYTES = mb(256);             // 縮めて載せる写真 1 枚の大きさ (これより大きいものは「表示できません」の枠にする)
 export const SPEC_XML_BYTES = mb(20);                // 【追加 0.963】要領の下見で読む管理ファイル・DTD の大きさの上限 (これより大きいものは読まない)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
 export const SHEET_VIRTUAL_CELLS = 60000;            // 見える行 × 列がこれより多い表は、見ている所の行だけを作る (少ない表は今までどおり、下へ足していく)
