@@ -122,7 +122,8 @@ export function gridMesh(g: GridData, stride: number): { tin: GlTin; w: number; 
 // -------------------------------------------------------------------------------------------------
 // 読み込み (ファイルごとに覚える。地図の重ね描きと同じものを使う)
 // -------------------------------------------------------------------------------------------------
-const cache = new WeakMap<Blob, Map<string, Promise<GridData>>>();
+interface GridCacheEntry { p: Promise<GridData>; alive: () => boolean; done: boolean }
+const cache = new WeakMap<Blob, Map<string, GridCacheEntry>>();
 /** 文字のグリッドを流し読みする (X・Y・Z) */
 async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress?: (f: number) => void): Promise<GridData> {
   const c = new XyzGrid();
@@ -147,19 +148,24 @@ export async function loadGrid(file: File, kind: GridKind, opts: { swap?: boolea
   const key = kind + (opts.swap ? ':swap' : '');
   let m = cache.get(file);
   if (!m) cache.set(file, m = new Map());
-  let p = m.get(key);
-  if (!p) {
+  let ent = m.get(key);
+  // 【修正 0.964】読み途中のものを最初に頼んだ側がやめていたら (alive が偽)、その読み取りは「止めました」で終わるので、新しく読み直す。
+  // 0.963 は後から頼んだ側にも「止めました」を返した (0.963 のレビュー G-14)
+  if (ent && !ent.done && !ent.alive()) ent = undefined;
+  if (!ent) {
     const alive = opts.alive || (() => true);
-    p = (async () => {
+    const e: GridCacheEntry = { p: null as unknown as Promise<GridData>, alive, done: false };
+    e.p = (async () => {
       if (kind === 'xyz') return readXyz(file, !!opts.swap, alive, opts.progress);
       if (file.size > GRID_FILE_BYTES) throw new FormatError('大きすぎます (' + Math.round(file.size / 1048576) + ' MB。' + Math.round(GRID_FILE_BYTES / 1048576) + ' MB まで)');
       const text = await detectEncodingAndReadText(file);
       return GridRead.parse(text, kind);
     })();
-    m.set(key, p);
-    p.catch(() => { if (m!.get(key) === p) m!.delete(key); });   // 失敗は覚えない (読み直せるように)
+    ent = e;
+    m.set(key, e);
+    e.p.then(() => { e.done = true; }, () => { if (m!.get(key) === e) m!.delete(key); });   // 失敗は覚えない (読み直せるように)
   }
-  return p;
+  return ent.p;
 }
 /** ファイルの頭からグリッドデータの種類を見る (地図の候補探しにも使う) */
 export async function sniffGridFile(file: Blob, name: string): Promise<GridKind | null> {

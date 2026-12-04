@@ -196,7 +196,9 @@ export async function tarEntries(total: number, read: (off: number, len: number)
     }
     if (type === 'g' || type === 'K') continue;
     if (out.length >= ZIP_ENTRIES) { out.omitted = (out.omitted || 0) + 1; continue; }
-    const prefix = h[257] === 0x75 && h[345] ? nameText(cstr(h, 345, 155)) : '';
+    // 【修正 0.964】名前の前半 (prefix) は POSIX の ustar ("ustar\0") だけ。古い GNU の形 ("ustar  ") では同じ所に時刻があり、
+    // 増分の tar (-G) で「15304424421/src/…」のようなフォルダができた (0.963 のレビュー A-8)
+    const prefix = h[257] === 0x75 && h[262] === 0 && h[345] ? nameText(cstr(h, 345, 155)) : '';
     let name = paxPath || longName || ((prefix ? prefix + '/' : '') + nameText(cstr(h, 0, 100)));
     paxPath = longName = null;
     name = name.replace(/\\/g, '/');
@@ -254,7 +256,19 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
 }
 
 /** 書庫の目次を読む (中身は取り出さない。gz・tar.gz だけは展開する) */
+// 【追加 0.964】tar.gz・LZH は目次を作るのに全体を読む (tar.gz は全部を展開する) ので、最後の 1 つを覚えて、行を選び直したときと
+// 「広げる」で使い回す。0.963 は行を選ぶたびに全体を展開し直した (1 GB まで。0.963 のレビュー A-7)。広げ終えたら、別の成果品を開いたら忘れる
+let lastList: { blob: Blob; kind: string; p: Promise<ArchiveList> } | null = null;
+export function forgetArchiveList() { lastList = null; }
 export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
+  if (kind !== 'tgz' && kind !== 'lzh') return listArchiveNow(blob, kind);
+  if (lastList && lastList.blob === blob && lastList.kind === kind) return lastList.p;
+  const ent = { blob, kind, p: listArchiveNow(blob, kind) };
+  lastList = ent;
+  ent.p.catch(() => { if (lastList === ent) lastList = null; });
+  return ent.p;
+}
+async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
   if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
   if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()));
   if (kind === 'tgz') {
@@ -317,5 +331,6 @@ export async function readArchive(blob: Blob & { name?: string }, base: string,
   if (dup) notes.push('同じパスの重複 ' + dup + ' 件は最初のものだけ開きました');
   if (entries.omitted) notes.push('書庫の中身が ' + ZIP_ENTRIES.toLocaleString() + ' 件を超えるため、残りは開いていません');
   if (entries.broken) notes.push('書庫が途中で壊れているため、その後ろは開いていません');
+  forgetArchiveList();   // 【追加 0.964】取り出し終えたら、覚えた目次 (展開した中身) を放す
   return { rootName: base, files, notes };
 }

@@ -14,6 +14,7 @@ import { LayerPanel, currentViewKind } from './16-layers-pages';
 import { Gallery, ImageView } from './17-image-gallery';
 import { TouchUI } from './20-touch-ui';
 import { StatusBar } from './18-status-bar';
+import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.964】地図を開いているときは地図を拡大縮小する
 // =================================================================================================
 // ナビゲーション状態(ツールバーのボタン活性・◀▶の表示)
 // =================================================================================================
@@ -99,8 +100,12 @@ export function updateNavState() {
 // =================================================================================================
 // 表示倍率コマンド(ツールバー・キーボード共通の入口)
 // =================================================================================================
+// 【変更 0.964】地図 (写真地図・地図に重ねる) を開いている間は、拡大・縮小・全体を地図に向け、回転と原寸は何もしない。0.963 は隠れた図面・
+// 写真を拡大・回転し、地図を閉じると違う見え方に戻った (0.963 のレビュー U-8)
+const geoMap = () => GeoOverlay.isOpen ? GeoOverlay.map : null;
 export const ViewCmd = {
   fit(mode: string) {
+    if (geoMap()) { GeoOverlay.fit(true); return; }
     if (PdfPane.session) { PdfPane.fit(mode); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.fitToScreen(mode);
@@ -110,6 +115,8 @@ export const ViewCmd = {
     else if (kind === 'points') (GridView.host ? GridView : PointView).fit();        // 【追加 0.503】
   },
   zoom(factor: number) {
+    const gm = geoMap();
+    if (gm) { if (factor > 1) gm.zoomIn(); else if (factor < 1) gm.zoomOut(); return; }
     if (PdfPane.session) { PdfPane.zoom(factor); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.zoomBy(factor);
@@ -120,6 +127,7 @@ export const ViewCmd = {
   },
   // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) だけ
   rotate(d: number) {
+    if (geoMap()) return;
     if (PdfPane.session) { PdfPane.rotateBy(d); TouchUI.updateReadout && TouchUI.updateReadout(); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.rotateBy(d);
@@ -129,6 +137,7 @@ export const ViewCmd = {
   },
   // 今の表示の回転 (度)。回せない表示では null
   rotation() {
+    if (geoMap()) return null;
     const s = PdfPane.session;
     if (s) return s.pdf ? (s.rot || 0) : null;
     const kind = currentViewKind();
@@ -137,6 +146,7 @@ export const ViewCmd = {
     return null;
   },
   actual() {
+    if (geoMap()) return;
     if (PdfPane.session) { PdfPane.actual(); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.zoomActualSize();

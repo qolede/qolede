@@ -65,6 +65,8 @@ export const RTF_GROUP_DEPTH = 10000;                // RTF の「{」の入れ�
 export const RTF_ROW_CELLS = 256;                    // RTF の表の 1 行のセルの定義 (\cellx) の数 (Word の表は 63 列まで)
 export const DOC_TABLE_CELLS = 200000;               // .doc・RTF の 1 文書で作る表のセル (行の書式) の合計 (空のセル 50 万個の表は、描く所でタブが落ちた)
 export const JTD_FRAMES = 10000;                     // 一太郎の図の枠の表の件数
+// 【追加 0.964】一太郎の段落の頭のレコードで、章番号・箇条の印 (0xA3・0x50) を探す長さ (単位)。長い頭のレコードを 0x1F のたびに全部見直さない (0.963 のレビュー F-13)
+export const PARA_HEAD_SCAN = 1024;
 export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ
 export const METAFILE_WMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ WMF の大きさ
 export const EMF_RECORDS_JTD = 10000;                // 一太郎の EMF のレコードの数

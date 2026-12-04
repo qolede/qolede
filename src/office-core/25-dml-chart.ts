@@ -123,6 +123,8 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     if (g.localName === 'lineChart' && val(g, 'marker') === '0') symbols = false;
     if (g.localName === 'scatterChart' && /^(marker|none)$/.test(val(g, 'scatterStyle') || '')) lines = false;
     const lineLike = gk === 'line' || gk === 'scatter';
+    // 【追加 0.964】積み上げはグループごと (積み上げの棒 + 折れ線で、折れ線は積み上げない。0.963 のレビュー F-5)
+    const gStacked = /stacked/i.test(val(g, 'grouping') || '');
     for (const s of kids(g, 'ser')) {
       seriesAll++;
       if (series.length >= CHART_SERIES || points >= CHART_POINTS) continue;
@@ -130,7 +132,10 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
       const vRef = scatter ? kid(s, 'yVal') : kid(s, 'val');
       const cRef = scatter ? kid(s, 'xVal') : kid(s, 'cat');
       const values = cacheOf(vRef).vals.map(toNum);
-      const xs = scatter && cRef ? cacheOf(cRef).vals.map(toNum) : null;
+      // 【変更 0.964】散布図の X が文字・空だけなら 1, 2, 3… とする (Excel と同じ。0.963 は何も描かなかった。0.963 のレビュー F-7)
+      let xs = scatter && cRef ? cacheOf(cRef).vals.map(toNum) : null;
+      if (xs && !xs.some(x => x !== null)) xs = null;
+      else if (xs) xs = xs.map((x, i) => x === null ? i + 1 : x);
       if (!categories.length && !scatter && cRef) categories = categoryText(cRef, date1904);
       points += values.length + (xs ? xs.length : 0);
       const sp = kid(s, 'spPr');
@@ -141,6 +146,7 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
         values, xs, color: spColor(sp, theme, lineLike) || chartAccent(idx, theme),
         kind: gk === kind ? null : gk
       };
+      if (!gStacked) one.stack = false;
       if (lineLike) {
         if (sym) one.marks = sym !== 'none';
         if (lineOff(sp)) one.line = false;
@@ -159,6 +165,8 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
       series.push(one);
     }
   }
+  // 【追加 0.964】どの系列にも値が無い (控えの値の無い、参照 c:f だけのグラフ) ときは、空の図でなく「描けません」の枠にする (0.963 のレビュー F-8)
+  if (series.length && !series.some(s => s.values.some(v => v !== null))) return null;
   if (!categories.length) categories = (series[0] ? series[0].values : []).map((_, i) => String(i + 1));
   // 題名: c:title に文字があればそれ。文字の無い c:title は自動の題名 (系列が 1 つならその名前、円なら系列の名前)
   const tEl = kid(chart, 'title');
@@ -169,16 +177,24 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   const isX = (a: Element) => kind === 'scatter' ? /^[bt]$/.test(val(a, 'axPos') || '') : a.localName === 'catAx' || a.localName === 'dateAx';
   const xAx = axes.find(isX) || null, yAx = axes.find(a => a.localName === 'valAx' && !isX(a)) || null;
   const axTitle = (a: Element | null) => a && kid(a, 'title') && val(a, 'delete') !== '1' ? richText(kid(a, 'title')) : '';
+  // 【追加 0.964】軸の向き (c:scaling の orientation = maxMin は「軸を反転する」) と、値の軸の最小・最大 (0.963 のレビュー F-4)
+  const pie = kind === 'circle' || kind === 'ring';
+  if (!pie && kind !== 'scatter' && val(kid(xAx, 'scaling'), 'orientation') === 'maxMin') {
+    categories = categories.slice().reverse();
+    for (const s of series) { s.values = s.values.slice().reverse(); if (s.pointColors) s.pointColors = s.pointColors.slice().reverse(); }
+  }
+  const ysc = kid(yAx, 'scaling');
+  const yMin = ysc && kid(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && kid(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;
   const leg = kid(chart, 'legend');
   const lp = val(leg, 'legendPos') || 'r';
-  const pie = kind === 'circle' || kind === 'ring';
   return {
     kind, horizontal, stacked: /stacked/i.test(grouping), percent: grouping === 'percentStacked',
     lines, symbols,
     title, subtitle: '', xTitle: pie ? '' : axTitle(xAx), yTitle: pie ? '' : axTitle(yAx),
     legend: leg && val(leg, 'delete') !== '1' ? ({ l: 'start', r: 'end', tr: 'end', t: 'top', b: 'bottom' } as Record<string, string>)[lp] || 'end' : null,
     categories, series, w: 0, h: 0,
-    ...(seriesAll > series.length ? { seriesAll } : {})
+    ...(seriesAll > series.length ? { seriesAll } : {}),
+    ...(!pie && isFinite(yMin) ? { yMin } : {}), ...(!pie && isFinite(yMax) ? { yMax } : {})
   };
 }
 /** グラフの部品の、種類の呼び名と題名 (描けないときの枠に出す) */

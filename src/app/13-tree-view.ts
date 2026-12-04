@@ -556,3 +556,12 @@ export function initTrees(treeDataNodes: TreeDataNode[]) {
   pageEl('toolbar').classList.add('ready');
   pageEl('statusbar').classList.add('ready');
 }
+/** 【追加 0.964】initTrees の逆。成果品を表示している所から別の成果品を読み始めるとき (電子成果品として開き直す)、起動画面に戻して
+ *  進み具合・中止 (Esc)・失敗の知らせを見えるようにする。0.963 は起動画面を隠したまま読み、空の画面のまま止められなかった (0.963 のレビュー A-1) */
+export function showStartScreen() {
+  pageEl('start-screen').style.display = '';
+  pageEl('workspace').style.opacity = '0';
+  pageEl('workspace').setAttribute('inert', '');
+  pageEl('toolbar').classList.remove('ready');
+  pageEl('statusbar').classList.remove('ready');
+}

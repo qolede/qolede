@@ -37,13 +37,22 @@ const IZON = /[①-⓿Ⅰ-ⅿ㈠-㉟㊀-㏿]/;
 const up = (s: string) => s.toUpperCase();
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-/** 管理ファイルか (INDEX_*.XML、またはフォルダと同じ名前の XML) */
+/** 管理ファイルか (INDEX_*.XML、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
+// 【変更 0.964】測量 (SURV_xxx.XML) と地質・土質調査 (COREPIC.XML・GRNDTST.XML・OTHRFLS.XML) の管理ファイルも読む (ツリーの
+// 24-xml-in-tree の見分けと同じ)。0.963 では読まなかったので、コア写真・試験・測量のファイルが全部「BORING.XML (SURVEY.XML) に
+// 書かれていない」と出た (0.963 のレビュー D-1)
 export function isManagementXml(path: string): boolean {
   const parts = path.split('/').filter(Boolean);
   const name = up(parts[parts.length - 1] || '');
   if (!name.endsWith('.XML')) return false;
   if (/^INDEX_[A-Z]\.XML$/.test(name)) return true;
+  if (/^SURV_[A-Z]{3}\.XML$/.test(name) || /^(COREPIC|GRNDTST|OTHRFLS)\.XML$/.test(name)) return true;
   return parts.length >= 2 && up(parts[parts.length - 2]) + '.XML' === name;
+}
+/** データの XML (LandXML) か。名前が管理ファイルの形 (LANDXML/LANDXML.XML など) でも、管理ファイルとしては見ない */
+function isDataXml(text: string): boolean {
+  const body = text.replace(/^\uFEFF/, '').replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/gi, '');
+  return /^\s*<(?:[\w.-]+:)?LandXML[\s>/]/i.test(body);
 }
 /** 成果品の根 (INDEX_C.XML・INDEX_D.XML などのあるフォルダ。末尾は /) */
 export function specRoots(files: string[]): string[] {
@@ -63,7 +72,10 @@ export function parseDtd(text: string): Map<string, DtdElem> {
     const required: string[] = [];
     // 一番外の並び (a, b?, c*, (d|e)) の、? と * の付かない名前だけを必須とする。選択 (|) や括弧の中は見ない
     const inner = model.replace(/^\(/, '').replace(/\)[?*+]?$/, '');
-    if (!pcdata && !/^(EMPTY|ANY)$/.test(model)) {
+    // 【修正 0.964】並び全体に ? か * が付く ((a, b)* など) ときは、どれも必須ではない。0.963 では外して読み、空の要素を
+    // 「必須の項目がありません」とした (0.963 のレビュー D-7)。パラメーター実体 (%x;) は名前とみなさない
+    const optionalGroup = /\)[?*]$/.test(model);
+    if (!pcdata && !optionalGroup && !/^(EMPTY|ANY)$/.test(model)) {
       let depth = 0, cur = '';
       const items: string[] = [];
       for (const ch of inner) {
@@ -73,7 +85,7 @@ export function parseDtd(text: string): Map<string, DtdElem> {
       }
       if (cur.trim()) items.push(cur.trim());
       if (!(items.length === 1 && items[0].includes('|')))
-        for (const it of items) if (/^[^\s()|?*,]+\+?$/.test(it)) required.push(it.replace(/\+$/, ''));
+        for (const it of items) if (/^[^\s()|?*,%]+\+?$/.test(it)) required.push(it.replace(/\+$/, ''));
     }
     out.set(name, { required, pcdata });
   }
@@ -93,11 +105,17 @@ export function specCheck(inp: SpecInput): SpecResult {
   for (const p of filesUp) { const b = baseOf(p); let a = byBase.get(b); if (!a) byBase.set(b, a = []); a.push(p); }
   // フォルダの下のファイルの名前 (大文字) を、フォルダ (大文字、末尾 /) ごとに
   const declaredFolders = new Set<string>();      // 管理ファイルに書かれたフォルダ名 (大文字)
+  const orgFolders = new Set<string>();           // 【追加 0.964】…オリジナルファイルフォルダ名 に書かれたフォルダ (拡張子の長さを見ない)
+  const dataXml = new Set<string>();              // 【追加 0.964】管理ファイルの形の名前でも LandXML だったもの (格納パス、大文字)
+  // 【追加 0.964】分けて納めた成果品 (メディア総枚数が 2 以上) では、書かれたファイルがほかのメディアにあるかもしれない (0.963 のレビュー D-6)
+  let split = false;
+  for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) { const m = /<メディア総枚数>\s*(\d+)\s*</.exec(x.text); if (m && +m[1] > 1) split = true; }
   const referenced = new Map<string, Set<string>>();   // 管理ファイルのフォルダ (大文字) → 書かれたファイル名 (大文字)
 
   for (const x of inp.xmls) {
     const root = rootOf(x.path);
     if (!root) continue;
+    if (!/^INDEX_/i.test(baseOf(x.path)) && isDataXml(x.text)) { dataXml.add(up(x.path)); continue; }
     const kinds = new Map<string, string[]>();
     const note = (kind: string, msg: string) => { let a = kinds.get(kind); if (!a) kinds.set(kind, a = []); a.push(msg); };
     // 文字コードの宣言
@@ -147,19 +165,30 @@ export function specCheck(inp: SpecInput): SpecResult {
       if (DATE_TAG.test(name) && !validDate(v)) note('warn:date', '<' + name + '> の日付 「' + v + '」 が CCYY-MM-DD の形ではありません');
       if (HANKANA.test(v)) note('warn:kana', '<' + name + '> に半角カナがあります (「' + v.slice(0, 30) + '」)');
       if (IZON.test(v)) note('warn:izon', '<' + name + '> に機種依存文字があります (「' + (v.match(IZON) || [''])[0] + '」)');
-      if (name === 'シリアル番号' && el.parentElement) {
+      // 【変更 0.964】打合せ簿の 関連資料 のシリアル番号 (写真など、ほかの資料の番号) は、連番として見ない (0.963 のレビュー D-2)
+      const inRelated = closestName(el, '関連資料');
+      if (name === 'シリアル番号' && el.parentElement && !inRelated) {
         const n = Number(v);
         const pk = el.parentElement.localName || el.parentElement.nodeName;
         if (Number.isInteger(n)) { let a = serials.get(pk); if (!a) serials.set(pk, a = []); a.push(n); }
       }
       if (name === 'メディア番号') media = Number(v);
       if (name === 'メディア総枚数') mediaAll = Number(v);
-      if (/フォルダ名$/.test(name)) for (const seg of v.replace(/\\/g, '/').split('/')) if (seg) declaredFolders.add(up(seg));
+      // 【変更 0.964】…フォルダ名称 (図面の 追加サブフォルダ名称 など) もフォルダ名として集める (0.963 のレビュー D-3)
+      if (/フォルダ名(称)?$/.test(name)) for (const seg of v.replace(/\\/g, '/').split('/')) if (seg) {
+        declaredFolders.add(up(seg));
+        if (/オリジナルファイルフォルダ名(称)?$/.test(name)) orgFolders.add(up(seg));
+      }
       if (/ファイル名$/.test(name) && v.includes('.')) {
         const fn = up(baseOf(v.replace(/\\/g, '/')));
         refs!.add(fn);
-        const found = (byBase.get(fn) || []).some(p => p.startsWith(folderUp));
-        if (!found) note('error:missing', '<' + name + '> に書かれたファイル ' + v + ' が、このフォルダの下にありません');
+        // 【変更 0.964】関連資料 (打合せ簿から図面などを名指しする) は、成果品の中のどこかにあればよい (0.963 のレビュー D-2)
+        const where = inRelated ? up(root) : folderUp;
+        const found = (byBase.get(fn) || []).some(p => p.startsWith(where));
+        if (!found) {
+          if (split) note('warn:missing', '<' + name + '> に書かれたファイル ' + v + ' が、このメディアにありません (ほかのメディアにあるかもしれません)');
+          else note('error:missing', '<' + name + '> に書かれたファイル ' + v + ' が、' + (inRelated ? '成果品の中に' : 'このフォルダの下に') + 'ありません');
+        }
       }
     });
     for (const [pk, a] of serials) {
@@ -177,6 +206,15 @@ export function specCheck(inp: SpecInput): SpecResult {
 
   // ---- 名前・置き場所 ----
   const folderSeen = new Set<string>();
+  // 【追加 0.964】ファイルの名前の指摘は、同じフォルダの同じ種類を MAX_PER_KIND 件まで並べ、残りはフォルダに件数だけ出す。
+  // 0.963 では写真 3 万枚の名前が全部小文字だと 3 万行になり、一覧を開くのに 30 秒ほど止まった (0.963 のレビュー D-5)
+  const perFolder = new Map<string, { n: number; level: SpecLevel; dir: string; kind: string }>();
+  const addFile = (path: string, level: SpecLevel, kind: string, msg: string) => {
+    const dir = dirOf(path), k = dir + '\n' + kind;
+    let c = perFolder.get(k);
+    if (!c) perFolder.set(k, c = { n: 0, level, dir, kind });
+    if (++c.n <= MAX_PER_KIND) add(path, level, msg);
+  };
   for (const p of inp.files) {
     const root = rootOf(p);
     if (!root) continue;
@@ -186,7 +224,7 @@ export function specCheck(inp: SpecInput): SpecResult {
     const fileUp = up(file);
     // パスの長さ (根のフォルダ名から)
     const rootName = root.split('/').filter(Boolean).pop() || '';
-    if ((rootName + '/' + rel).length > 255) add(p, 'error', 'パスが 255 文字を超えています (' + (rootName + '/' + rel).length + ' 文字)');
+    if ((rootName + '/' + rel).length > 255) addFile(p, 'error', 'path', 'パスが 255 文字を超えています (' + (rootName + '/' + rel).length + ' 文字)');
     // フォルダ名 (1 つのフォルダは 1 回だけ)
     let acc = root;
     for (let i = 0; i < segs.length - 1; i++) {
@@ -198,29 +236,39 @@ export function specCheck(inp: SpecInput): SpecResult {
       const msgs: string[] = [];
       if (seg !== s || !/^[A-Z0-9_]+$/.test(s)) msgs.push('フォルダ名 ' + seg + ' に、半角英大文字・数字・_ 以外の文字があります');
       if (RESERVED.test(s)) msgs.push('フォルダ名 ' + seg + ' は Windows の予約語です');
-      if (!inp.knownFolders.has(s) && !declaredFolders.has(s) && !/^(ORG|DRA|PIC|SUB|TEST|LOG|DATA)\d*$/.test(s)) msgs.push('フォルダ名 ' + seg + ' は要領に無く、管理ファイルにも書かれていません');
+      if (!inp.knownFolders.has(s) && !declaredFolders.has(s) && !inBimcim(segs.slice(0, i)) && !/^(ORG|DRA|PIC|SUB|TEST|LOG|DATA)\d*$/.test(s) && !/^(BRG|SIT)\d{4}$/.test(s)) msgs.push('フォルダ名 ' + seg + ' は要領に無く、管理ファイルにも書かれていません');
       for (const m of msgs) add(acc, 'warn', m);
     }
     // ファイル名
     const dot = fileUp.lastIndexOf('.');
     const base = dot >= 0 ? fileUp.slice(0, dot) : fileUp, ext = dot >= 0 ? fileUp.slice(dot + 1) : '';
-    const inOrg = segs.slice(0, -1).some(s => /^(ORG\d*|OTHRS)$/i.test(s));
-    const inIcon = segs.slice(0, -1).some(s => /^ICON$/i.test(s));
-    if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) add(p, 'warn', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
-    if (RESERVED.test(base)) add(p, 'error', 'ファイル名 ' + file + ' は Windows の予約語です');
-    if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]$/.test(base)) add(p, 'warn', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
-    if (!inIcon && !inOrg && ext.length > 3) add(p, 'warn', '拡張子が 3 文字を超えています (' + ext + ')');
+    const inOrg = segs.slice(0, -1).some(s => /^(ORG\d*|OTHRS)$/i.test(s) || orgFolders.has(up(s)));
+    // 【変更 0.964】BIM/CIM のフォルダ (BIMCIM) の下は、ICON と同じく 8.3 の名前の決まりを見ない (0.963 のレビュー D-3)
+    const inIcon = segs.slice(0, -1).some(s => /^ICON$/i.test(s)) || inBimcim(segs.slice(0, -1));
+    // 【追加 0.964】オンライン電子納品の ZIP の、PRODUCT の外のチェック結果 (chkres.pdf) は成果品の一部として見ない (0.963 のレビュー D-4)
+    if (segs.length === 1 && fileUp === 'CHKRES.PDF') continue;
+    if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
+    if (RESERVED.test(base)) addFile(p, 'error', 'reserved', 'ファイル名 ' + file + ' は Windows の予約語です');
+    if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
+    if (!inIcon && !inOrg && ext.length > 3) addFile(p, 'warn', 'ext', '拡張子が 3 文字を超えています (' + ext + ')');
     // 管理ファイルに書かれていないファイル
-    if (isManagementXml(p) || ext === 'DTD' || ext === 'XSL' || inIcon) continue;
-    if (segs.length === 1) { add(p, 'warn', '成果品の根に、管理ファイル・DTD 以外のファイルがあります'); continue; }
+    if ((isManagementXml(p) && !dataXml.has(up(p))) || ext === 'DTD' || ext === 'XSL' || inIcon) continue;
+    if (segs.length === 1) { addFile(p, 'warn', 'root', '成果品の根に、管理ファイル・DTD 以外のファイルがあります'); continue; }
     // 根より下の、管理ファイルのある一番近いフォルダ
-    let owner: string | null = null;
-    for (let i = segs.length - 1; i >= 1 && !owner; i--) {
-      const f = up(root + segs.slice(0, i).join('/') + '/');
-      if (referenced.has(f)) owner = f;
+    // 【変更 0.964】その上の管理ファイル (根の INDEX_C.XML を含む) に書かれていれば、書かれたものとする (特記仕様書のオリジナル
+    // ファイルは DRAWINGS/SPEC にあり、INDEX_C.XML に書く。0.963 のレビュー D-3)
+    let owner: string | null = null, written = false;
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const f = up(root + segs.slice(0, i).join('/') + (i ? '/' : ''));
+      const r = referenced.get(f);
+      if (!r) continue;
+      if (i >= 1 && !owner) owner = f;
+      if (r.has(fileUp)) { written = true; break; }
     }
-    if (owner && !referenced.get(owner)!.has(fileUp)) add(p, 'warn', '管理ファイル (' + baseOf(owner.slice(0, -1)) + '.XML) に書かれていないファイルです');
+    if (owner && !written) addFile(p, 'warn', 'unlisted', '管理ファイル (' + baseOf(owner.slice(0, -1)) + '.XML) に書かれていないファイルです');
   }
+  for (const c of perFolder.values()) if (c.n > MAX_PER_KIND)
+    add(c.dir, c.level, '(このフォルダのファイルに、同じ種類の指摘がほかに ' + (c.n - MAX_PER_KIND) + ' 件あります)');
   return { findings, roots: rootInfo };
 }
 
@@ -230,6 +278,14 @@ function flush(path: string, kinds: Map<string, string[]>, add: (p: string, l: S
     for (const m of list.slice(0, MAX_PER_KIND)) add(path, level, m);
     if (list.length > MAX_PER_KIND) add(path, level, '(同じ種類の指摘が、ほかに ' + (list.length - MAX_PER_KIND) + ' 件あります)');
   }
+}
+function closestName(el: Element, name: string): boolean {
+  for (let p: Element | null = el.parentElement; p; p = p.parentElement) if ((p.localName || p.nodeName) === name) return true;
+  return false;
+}
+/** BIM/CIM のフォルダ (BIMCIM) の下か (segs は根からのフォルダ名) */
+function inBimcim(segs: string[]): boolean {
+  return segs.some(s => /^BIMCIM$/i.test(s));
 }
 function walk(el: Element, f: (e: Element) => void) {
   f(el);
