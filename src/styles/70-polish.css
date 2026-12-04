@@ -696,3 +696,9 @@
         box-shadow: 0 0 0 5px rgba(0, 0, 0, .35);
       }
       #view-md a.md-rel { cursor: pointer; }
+      /* 【追加 0.979】ヘルプの見出しと、ファイルの種類ごとの説明 (畳める) */
+      #overlay-help .help-h3 { font-size: 14px; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--c-line); }
+      #overlay-help details.help-kind { border: 1px solid var(--c-line); border-radius: 6px; margin: 6px 0; padding: 0 10px; }
+      #overlay-help details.help-kind > summary { cursor: pointer; padding: 7px 0; font-weight: bold; }
+      #overlay-help details.help-kind[open] > summary { border-bottom: 1px solid var(--c-line); margin-bottom: 6px; }
+      #overlay-help details.help-kind > p { margin: 6px 0 10px; }

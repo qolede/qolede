@@ -13,6 +13,7 @@ export const ReadLogView = {
   problemsOnly: false,
   ROWS_MAX: 2000,      // 【追加 0.964】一覧に作る行の数の上限
   specOnly: false,     // 【追加 0.963】要領の下見だけを見る (SpecCheck の状態表示から開いたとき)
+  specKey: '',         // 【追加 0.979】要領の下見で、指摘の種類を 1 つ選んで絞っているときの種類 (specKindOf の値)
   formatOnly: false,   // 【追加 0.867】形式の照合 (判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
   NOTE_ALL: '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。',
@@ -20,6 +21,15 @@ export const ReadLogView = {
   NOTE_SPEC: '要領に沿っているかの下見 (第 1 段) の結果です。管理ファイル・成果品の中の DTD・ファイル名から、必須の項目・書かれたファイルの有無・名前の決まり・日付・連番などを軽く確かめました。公式の電子納品チェックシステムの代わりではありません。納品の前には公式のチェックシステムで確かめてください。',
   NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (形式を判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
+  // 【追加 0.979】要領の下見の指摘の種類 (UIUX改良案 6)。行の文から、ファイルごとに違う所 (末尾の括弧の中・フォルダ名やファイル名) を除いたもの。
+  // 0.978 までは 1 ファイル 1 行で、同じ「ファイル名に半角英大文字…以外の文字があります」が何十行も並び、何を直せばよいかが見えにくかった
+  specKindOf(text: string): string {
+    return String(text || '')
+      .replace(/\s*[(（][^()（）]*[)）]\s*$/, '')
+      .replace(/(フォルダ名|ファイル名|フォルダ|ファイル) [^\s、。]+ (は|が|を|の)/, '$1 … $2')
+      .trim();
+  },
+  isSpecError(text: string): boolean { return !/^注意: /.test(text) && !/^適用要領基準 /.test(text); },
   init() {
     const sb = document.getElementById('sb-readlog');
     if (sb) {
@@ -71,6 +81,7 @@ export const ReadLogView = {
     close.textContent = '×';
     close.addEventListener('click', () => ReadLogView.hide());
     const h = document.createElement('h2');
+    h.id = 'readlog-title';   // 【追加 0.979】要領の下見だけのときは「要領の下見」にする
     h.textContent = '読み取り結果';
     const note = document.createElement('p');
     note.className = 'auth-note';
@@ -96,10 +107,15 @@ export const ReadLogView = {
     const box3 = document.createElement('input');
     box3.type = 'checkbox';
     box3.id = 'readlog-spec';
-    box3.addEventListener('change', () => { ReadLogView.specOnly = box3.checked; if (box3.checked) { ReadLogView.formatOnly = false; box2.checked = false; } ReadLogView.render(); });
+    box3.addEventListener('change', () => { ReadLogView.specOnly = box3.checked; ReadLogView.specKey = ''; if (box3.checked) { ReadLogView.formatOnly = false; box2.checked = false; } ReadLogView.render(); });
     box2.addEventListener('change', () => { if (box2.checked) { ReadLogView.specOnly = false; box3.checked = false; } });
     lab3.append(box3, ' 要領の下見だけ');
     bar.append(sum, lab, lab2, lab3);
+    // 【追加 0.979】要領の下見の、指摘の種類ごとの件数 (押すとその種類だけに絞る)
+    const groups = document.createElement('div');
+    groups.id = 'readlog-groups';
+    groups.className = 'readlog-groups';
+    groups.hidden = true;
     const scroll = document.createElement('div');
     scroll.className = 'auth-scroll';
     const t = document.createElement('table');
@@ -108,7 +124,7 @@ export const ReadLogView = {
     for (const s of ['ファイル', '何があったか', '']) { const th = document.createElement('th'); th.textContent = s; hr.appendChild(th); }
     t.createTBody().id = 'readlog-tbody';
     scroll.appendChild(t);
-    card.append(close, h, note, bar, scroll);
+    card.append(close, h, note, bar, groups, scroll);
     el.appendChild(card);
     el.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ReadLogView.hide(); return; }
@@ -125,6 +141,7 @@ export const ReadLogView = {
     const el = ReadLogView.el || ReadLogView.build();
     ReadLogView.formatOnly = mode === 'format';
     ReadLogView.specOnly = mode === 'spec';   // 【追加 0.963】
+    ReadLogView.specKey = '';   // 【追加 0.979】
     const fb = document.getElementById('readlog-format') as HTMLInputElement | null;
     if (fb) fb.checked = ReadLogView.formatOnly;
     const sb = document.getElementById('readlog-spec') as HTMLInputElement | null;
@@ -149,10 +166,27 @@ export const ReadLogView = {
     // 0.963 までは全部の記録を localeCompare で並べ、全部の行を作ったので、名前の指摘が 3 万件の成果品で一覧を開くのに 30 秒ほど止まった
     // (0.963 のレビュー D-5)
     const picked: { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[] = [];
+    const groups = new Map<string, { n: number; error: boolean }>();   // 【追加 0.979】
     for (const e of ReadLog.entries.values()) {
       // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
-      const items = Array.from(e.items.entries())
+      let items = Array.from(e.items.entries())
         .filter(([k, it]) => ReadLogView.specOnly ? k === 'spec' : ReadLogView.formatOnly ? k === 'format' : (k !== 'spec' && (k !== 'format' || it.problem))).map(([, it]) => it);   // 【変更 0.963】要領の下見は下見だけの表示で
+      if (ReadLogView.specOnly) {
+        // 【追加 0.979】指摘の種類ごとに数える (ファイルの数)。種類を選んでいれば、その種類の行だけを残す
+        const seen = new Set<string>();
+        for (const it of items) for (const t of it.texts) {
+          const k = ReadLogView.specKindOf(t);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const g = groups.get(k) || { n: 0, error: false };
+          g.n++;
+          if (it.problem && ReadLogView.isSpecError(t)) g.error = true;
+          groups.set(k, g);
+        }
+        if (ReadLogView.specKey) {
+          items = items.map(it => ({ ...it, texts: it.texts.filter(t => ReadLogView.specKindOf(t) === ReadLogView.specKey) })).filter(it => it.texts.length);
+        }
+      }
       if (!items.length) continue;
       const problem = items.some(i => i.problem);
       if (ReadLogView.problemsOnly && !problem) continue;
@@ -171,9 +205,10 @@ export const ReadLogView = {
       const w = tr.insertCell();
       for (const it of items) for (const text of it.texts) {
         const d = document.createElement('div');
-        const bad = it.problem && !/^注意: /.test(text) && !/^適用要領基準 /.test(text);   // 【変更 0.963】要領の下見は、誤りの行だけに印
+        const bad = it.problem && ReadLogView.isSpecError(text);   // 【変更 0.963】要領の下見は、誤りの行だけに印
         d.textContent = (bad ? '⚠ ' : '・') + text;
         if (bad) d.className = 'readlog-problem';
+        else if (/^注意: /.test(text)) d.className = 'readlog-caution';   // 【追加 0.979】注意は黄の印で分ける
         w.appendChild(d);
       }
       const o = tr.insertCell();
@@ -200,12 +235,42 @@ export const ReadLogView = {
     s.textContent = ReadLogView.formatOnly || ReadLogView.specOnly
       ? shown + ' ファイル (うち問題のあるもの ' + shownProblems + ')'
       : c.files + ' ファイル (うち問題のあるもの ' + c.problems + ')' + (ReadLogView.problemsOnly ? '・表示 ' + shown : '');
+    ReadLogView.renderGroups(groups);
+    const title = document.getElementById('readlog-title');
+    if (title) title.textContent = ReadLogView.specOnly ? '要領の下見' : '読み取り結果';   // 【追加 0.979】状態表示の名前とそろえる
+    if (ReadLogView.el) ReadLogView.el.setAttribute('aria-label', ReadLogView.specOnly ? '要領の下見' : '読み取り結果');
     const note = document.getElementById('readlog-note');
     if (note) note.textContent = ReadLogView.specOnly ? ReadLogView.NOTE_SPEC : ReadLogView.formatOnly ? ReadLogView.NOTE_FORMAT : ReadLogView.NOTE_ALL;
     if (!shown) {
       const td = tb.insertRow().insertCell();
       td.colSpan = 3;
       td.textContent = ReadLogView.problemsOnly ? '問題のあるファイルはありません' : 'まだ記録はありません';
+    }
+  },
+  // 【追加 0.979】指摘の種類ごとの件数の札。誤りを先に、同じなら多い順。押すとその種類だけに絞り、もう一度押すと戻す
+  renderGroups(groups: Map<string, { n: number; error: boolean }>) {
+    const box = document.getElementById('readlog-groups');
+    if (!box) return;
+    box.textContent = '';
+    box.hidden = !ReadLogView.specOnly || !groups.size;
+    if (box.hidden) return;
+    const head = document.createElement('div');
+    head.className = 'readlog-groups-head';
+    head.textContent = '指摘の種類 (押すと、その種類のファイルだけを並べます)';
+    box.appendChild(head);
+    const list = Array.from(groups.entries()).sort((a, b) => (Number(b[1].error) - Number(a[1].error)) || (b[1].n - a[1].n) || a[0].localeCompare(b[0], 'ja'));
+    for (const [k, g] of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'readlog-group' + (g.error ? ' is-error' : /^注意: /.test(k) ? ' is-caution' : '');
+      b.setAttribute('aria-pressed', String(ReadLogView.specKey === k));
+      const label = document.createElement('span');
+      label.textContent = (g.error ? '⚠ ' : '') + k;
+      const n = document.createElement('b');
+      n.textContent = g.n + ' 件';
+      b.append(label, n);
+      b.addEventListener('click', () => { ReadLogView.specKey = ReadLogView.specKey === k ? '' : k; ReadLogView.render(); });
+      box.appendChild(b);
     }
   }
 };
