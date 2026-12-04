@@ -1,7 +1,7 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
 import { UserError, errorWithKind } from '../common/errors';   // 【追加 0.846】
 import { CAD_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D } from '../cad-engine/index';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../cad-engine/index';
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【追加 0.190】ezjww の WASM (gzip + base64 の文字列)。初めて JWC を開くときに読んで覚えておく
@@ -103,7 +103,8 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   try { buffer = await file.arrayBuffer(); } catch (e) { release(); throw e; }
   // 【追加 0.972】Shapefile の索引 (.shx)。読めなければ使わない (本体を頭から順に読む)
   let shx: ArrayBuffer | undefined;
-  if (shxFile && ext === 'shp') { try { shx = await shxFile.arrayBuffer(); } catch (e) { shx = undefined; } }
+  // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
+  if (shxFile && ext === 'shp') { try { shx = await shxFile.slice(0, shxMaxBytes(buffer.byteLength) + 8).arrayBuffer(); } catch (e) { shx = undefined; } }
   if (aborted) { release(); throw abortError(); }
   const job = new Promise<CadDocument>((resolve, reject) => {
     {

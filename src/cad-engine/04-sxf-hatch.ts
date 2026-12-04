@@ -130,9 +130,22 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     const out: Array<[Point2D, Point2D]> = [];
     const edges: Array<[Point2D, Point2D]> = [];
     for (const l of loops) for (let k = 0; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length]; if (a.x !== b.x || a.y !== b.y) edges.push([a, b]); }
+    // 【変更 0.977】外形の辺を高さの帯に分けて持ち、線分・内外の判定ではその高さにかかる辺だけを見る。
+    // 0.976 はタイルの線分ごとに外形の辺をすべて見て、辺の多い外形 (円を 1000 辺) で十数秒〜分の単位で止まった
+    const B = Math.max(1, Math.min(1024, edges.length)), hY = (maxY - minY) / B || 1;
+    const band = (y: number) => Math.max(0, Math.min(B - 1, Math.floor((y - minY) / hY)));
+    const bands: number[][] = Array.from({ length: B }, () => []);
+    edges.forEach(([a, b], k) => { for (let r = band(Math.min(a.y, b.y)); r <= band(Math.max(a.y, b.y)); r++) bands[r].push(k); });
+    const seen = new Int32Array(edges.length).fill(-1);
+    let stamp = 0;
+    const near = (y0: number, y1: number, fn: (k: number) => void) => {
+      stamp++;
+      if (y1 < minY || y0 > maxY) return;
+      for (let r = band(y0); r <= band(y1); r++) for (const k of bands[r]) if (seen[k] !== stamp) { seen[k] = stamp; fn(k); }
+    };
     const inside = (x: number, y: number) => {
       let c = false;
-      for (const [a, b] of edges) if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c;
+      near(y, y, k => { const [a, b] = edges[k]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; });
       return c;
     };
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -140,15 +153,17 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
       for (const s of sym) {
         const P = (u: number, v: number) => new Point2D(bx + (u * kx) * ct - (v * ky) * st, by + (u * kx) * st + (v * ky) * ct);
         const a = P(s[0], s[1]), b = P(s[2], s[3]);
+        if (Math.max(a.x, b.x) < minX || Math.min(a.x, b.x) > maxX || Math.max(a.y, b.y) < minY || Math.min(a.y, b.y) > maxY) continue;   // 外形の外
         // 線分と外形の交点で区切り、中点が内側の区間だけ残す
         const ts = [0, 1];
         const dx = b.x - a.x, dy = b.y - a.y;
-        for (const [p, r] of edges) {
+        near(Math.min(a.y, b.y), Math.max(a.y, b.y), k => {
+          const [p, r] = edges[k];
           const ex = r.x - p.x, ey = r.y - p.y, den = dx * ey - dy * ex;
-          if (Math.abs(den) < 1e-15) continue;
+          if (Math.abs(den) < 1e-15) return;
           const u = ((p.x - a.x) * ey - (p.y - a.y) * ex) / den, w = ((p.x - a.x) * dy - (p.y - a.y) * dx) / den;
           if (u > 0 && u < 1 && w >= 0 && w <= 1) ts.push(u);
-        }
+        });
         ts.sort((m, n2) => m - n2);
         for (let k = 0; k + 1 < ts.length; k++) {
           const m = (ts[k] + ts[k + 1]) / 2;

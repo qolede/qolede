@@ -11,7 +11,7 @@ import { SplineEvaluator } from './09-transform';   // 【追加 0.968】通過�
 import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './06-dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './06-dwg-annot';
 import { CadWipeout, CadXline } from './00-model';   // 【追加 0.973】
-import { buildMLeader, buildTolerance } from './17-annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildMLeader, buildTolerance, obliqueDeg } from './17-annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
@@ -35,7 +35,7 @@ interface DwgPending {
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
   table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
   wide?: WideVertex[];   // 【追加 0.616】幅のある LWPOLYLINE の頂点
-  hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number;
+  hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number; flags?: number;
   cols?: number; rows?: number; dx?: number; dy?: number;
   dsw?: number; dew?: number;   // 【追加 0.953】2D ポリラインの既定の幅
   ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
@@ -682,7 +682,8 @@ export class BaseDwgParser {
       const recs = this._readVertices(hr, selfH, pend.owned || 0);
       const props = (finish(new CadPolyline([], false, ent0 as any)) as CadEntity).properties();
       if (pend.kind === 'pface' || pend.kind === 'mesh') {
-        const flags = pend.kind === 'pface' ? 64 : 16;
+        // 【変更 0.977】メッシュは旗の閉じる指定 (1・32) も渡す (0.976 までは 16 だけで、DXF と違い閉じる辺を引かなかった)
+        const flags = pend.kind === 'pface' ? 64 : 16 | ((pend.flags || 0) & 33);
         return DwgHelpers.buildMeshEntities(recs, flags, pend.m || 0, pend.n || 0, props);
       }
       // 【追加 0.953】幅のある古い形の 2D ポリライン (PLINE の矢印・太い枠)。DXF の POLYLINE (0.616) と同じく、頂点の幅が無ければ既定の幅を
@@ -1148,7 +1149,8 @@ export class BaseDwgParser {
       ent = new CadText(pos, height, textVal, rotationAngle * 180 / Math.PI, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, P0());
       if (gen & 6) (ent as CadText).mirror = gen & 6;   // 【追加 0.952】DXF の 71 と同じ
       // 【追加 0.971】斜体の角度 (ラジアン)。DXF の 51 と同じに度で持つ
-      const obDeg = oblique * 180 / Math.PI;
+      // 【変更 0.977】左へ傾けた文字は 360° から引いた角度 (例 -15° は 345°) で書かれる。-180〜180 に直してから見る (0.976 は左へ傾けた文字をまっすぐに描いた)
+      const obDeg = obliqueDeg(oblique * 180 / Math.PI);
       if (Number.isFinite(obDeg) && Math.abs(obDeg) > 1e-6 && Math.abs(obDeg) < 85) (ent as CadText).oblique = obDeg;
       DwgHelpers.flipOcs(ent, ex);
     } else if (type === 7 || type === 8 || type === 1005) { // CadInsert・MINSERT・【追加 0.973】ACAD_TABLE (仕様書 20.4.96: 先頭は INSERT と同じ並び)
@@ -1385,10 +1387,10 @@ export class BaseDwgParser {
       this._pend = { kind: 'pface', m: nv, n: nf, owned: v >= 18 ? r.readBL() : 0 };
       return P0() as any;
     } else if (type === 30) {                  // 【追加 0.580】POLYLINE_MESH
-      r.readBS(); r.readBS();
+      const mFlags = r.readBS(); r.readBS();   // 【変更 0.977】旗 (DXF の 70。1 = M の向きに閉じる・32 = N の向きに閉じる) を残す
       const m = r.readBS(), n = r.readBS();
       r.readBS(); r.readBS();
-      this._pend = { kind: 'mesh', m, n, owned: v >= 18 ? r.readBL() : 0 };
+      this._pend = { kind: 'mesh', m, n, owned: v >= 18 ? r.readBL() : 0, flags: mFlags };
       return P0() as any;
     } else if (type === 28) {                  // 【追加 0.580】3DFACE。見える辺を線で描く
       let p1, p2, p3, p4, inv = 0;

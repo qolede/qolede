@@ -1,10 +1,11 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfFeatureParser } from './02-sxf';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './03-p21-text';
-import { SxfAnnot } from './18-sxf-annot';   // 【追加 0.974】矢印・点マーカの形
+import { SxfAnnot } from './18-sxf-annot';
+import { SxfHatchParser } from './04-sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**
@@ -336,6 +337,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const fontPatterns = new Map<number, number[]>();   // 【追加 0.872】CURVE_STYLE_FONT_PATTERN: 番号 → [線の長さ, 空きの長さ]
     const fillColours = new Map<number, string>();      // 【追加 0.872】FILL_AREA_STYLE_COLOUR・FILL_AREA_STYLE: 番号 → 色
     const fillHatches = new Map<number, Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }>>();   // 【追加 0.974】ハッチングの線の組 (空 = Area_control で描かない)
+    // 【追加 0.977】既定義ハッチング (Area_control 以外の名前) とタイルの塗りの様式。塗りつぶしにはしない (名前 = 既定義の線、空 = 外形だけ)
+    const fillOther = new Map<number, { predef: string }>();
     const invisible = new Set<number>();                // 【追加 0.872】INVISIBILITY に並ぶ番号 (レイヤの割り当て)
     // 【追加 0.112】部分図の写像 (MAPPED_ITEM) を組み立てるための入れ物
     const symbolRepMaps = new Map();     // SYMBOL_REPRESENTATION_MAP: id -> {originRef, repRef}
@@ -447,11 +450,17 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       } else if (inst.name === "EXTERNALLY_DEFINED_HATCH_STYLE" && inst.params.length >= 1) {
         // 【追加 0.974】既定義ハッチングは Area_control (形の無い空白の領域。共通既定義要素編 1-6) だけ。描かない
         if (/area_control/i.test(String(inst.params[0]))) fillHatches.set(inst.id, []);
+        // 【追加 0.977】ほかの名前 (旧版の sxf_hatch_style_1 など) は SFC と同じく既定義の線で示す。0.974〜0.976 は黒の塗りつぶしになった
+        else fillOther.set(inst.id, { predef: p21StripQuotes(String(inst.params[0])).trim() });
+      } else if (inst.name === "FILL_AREA_STYLE_TILES") {
+        // 【追加 0.977】タイル (パターン) の塗り。形は読まず、SFC の知らないシンボルと同じく外形だけを示す。0.974〜0.976 は黒の塗りつぶしになった
+        fillOther.set(inst.id, { predef: '' });
       } else if (inst.name === "FILL_AREA_STYLE" && inst.params.length >= 2) {
         for (const ref of this.parseRefList(inst.params[1])) if (fillColours.has(ref)) { fillColours.set(inst.id, fillColours.get(ref)!); break; }
         // 【追加 0.974】ハッチング線の組 (1〜4 本)。0.973 までは色の無い塗りの様式を黒の塗りつぶしにしていて、ハッチングと Area_control の領域が真っ黒になった
         const hs = this.parseRefList(inst.params[1]).filter(r => fillHatches.has(r));
         if (hs.length && !fillColours.has(inst.id)) fillHatches.set(inst.id, hs.flatMap(r => fillHatches.get(r)!));
+        else if (!fillColours.has(inst.id)) { const o = this.parseRefList(inst.params[1]).find(r => fillOther.has(r)); if (o !== undefined) fillOther.set(inst.id, fillOther.get(o)!); }
       } else if (inst.name === "PRESENTATION_STYLE_ASSIGNMENT" && inst.params.length > 0) {
         for (const ref of this.parseRefList(inst.params[0])) {
           if (curveStyles.has(ref)) {
@@ -466,6 +475,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           }
           if (fillHatches.has(ref)) {   // 【追加 0.974】
             styleAssignments.set(inst.id, { color: "#000000", lineType: "continuous", widthMm: 0.25, hatch: fillHatches.get(ref) });
+            break;
+          }
+          if (fillOther.has(ref)) {   // 【追加 0.977】
+            styleAssignments.set(inst.id, { color: "#000000", lineType: "continuous", widthMm: 0.25, other: fillOther.get(ref) });
             break;
           }
         }
@@ -664,6 +677,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           lineTypeName = "CONTINUOUS",
           lineWidth = 0.25,
           hatchLines: Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }> | undefined;
+        let fillOtherStyle: { predef: string } | undefined;
         for (const ref of styleRefs) {
           if (styleAssignments.has(ref)) {
             const sa = styleAssignments.get(ref);
@@ -671,6 +685,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             lineTypeName = this.mapCurveFontToLineType(sa.lineType);
             lineWidth = sa.widthMm;
             hatchLines = sa.hatch;
+            fillOtherStyle = sa.other;
             break;
           }
         }
@@ -687,6 +702,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             return h;
           });
           if (!got.length) got = null;
+        } else if (fillOtherStyle && got instanceof CadHatch) {
+          // 【追加 0.977】既定義ハッチングは SFC と同じく既定義の線、タイルは外形だけ
+          const b = got.boundariesArr, nm = fillOtherStyle.predef;
+          got = nm ? new CadHatch(b, CadHatch.HatchType.PREDEFINED, nm, SxfHatchParser.resolvePredefHatchAngle(nm), 5.0, props)
+            : b.map(l => new CadPolyline(l.map(q => new CadPolyline.Vertex(q)), true, props));
         }
         const entity = Array.isArray(got) ? got[0] : got;
         if (entity) {
@@ -1139,7 +1159,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 塗りつぶしだけがいつもレイヤー "0" のままで、レイヤーを隠しても消えなかった。
     // 【変更 0.953】だ円・だ円弧 (0.705 で足した) にも同じ手当てをする。0.952 まではレイヤー "0" のままで、レイヤーを隠しても、
     // 非表示 (INVISIBILITY) のレイヤーでも消えなかった (0.952 のレビュー G-6)
-    else if (old instanceof CadHatch || old instanceof CadEllipse) {
+    // 【変更 0.977】点 (点マーカの「dot」など、0.974 から CadPoint) も。0.976 まではレイヤー "0" のままで、レイヤーを隠しても消えなかった
+    else if (old instanceof CadHatch || old instanceof CadEllipse || old instanceof CadPoint) {
       const nh = Object.assign(Object.create(Object.getPrototypeOf(old)), old);
       nh._props = newProps;
       entities[idx] = nh;

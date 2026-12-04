@@ -42,7 +42,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _scratchPt2: number[];
   declare _byLayerCache: any;
   declare _sxfSeq: CadEntity[] | null;   // 【追加 0.974】SXF: 用紙の図形を定義の順に (実装規約 2-1。_byLayerCache と同じ図形)
+  declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
+  declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
   declare _viewBounds: any;
   declare _sheetRect: any;
@@ -366,13 +368,18 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._compositionScale = 1.0;
     // 【追加 0.974】SXF (SFC) は、画像・塗りとほかの図形が重なるとき、ファイルの定義の順に描く (実装規約 2-1)。レイヤごとにまとめず、並びを控える。
     // 部分図・作図部品の配置のレイヤを隠したときは、中身 (別のレイヤの図形) も隠すので、展開した図形ごとに配置のレイヤを控える
-    this._sxfSeq = doc._sxfOrder ? [] : null;
+    // 【変更 0.977】WIPEOUT (背景の色で塗って下を隠す) のある図面も定義の順に描く。レイヤごとにまとめると、後ろにある別のレイヤの文字を
+    // 隠し、前にある後回しのレイヤの図形を隠さなかった。ビューポートの中 (仕分け先が別) もその仕分け先の中の順に描く
+    this._seqOf = doc._sxfOrder || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;
+    this._sxfSeq = this._seqOf ? [] : null;
+    if (this._sxfSeq) this._seqOf!.set(this._byLayerCache, this._sxfSeq);
     this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
+    this._ownerCount = doc._sxfOrder ? new Map() : null;
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
-      if (this._sxfSeq && cache === this._byLayerCache) this._sxfSeq.push(ent);
+      if (this._seqOf) { let sq = this._seqOf.get(cache); if (!sq) this._seqOf.set(cache, sq = []); sq.push(ent); }
     };
     this.expandCut = false;
     const expand = DocumentPostProcessor.expandBudget(() => { this.expandCut = true; });   // 【変更 0.439】展開する図形の数は図面全体で数える
@@ -385,6 +392,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           let transformed: CadEntity[];
           try { transformed = expand(ent, block, doc.blocks()); } finally { DocumentPostProcessor.owners = null; }
           const ol = ent.properties().layerName;
+          if (own && this._ownerCount) this._ownerCount.set(ol, (this._ownerCount.get(ol) || 0) + transformed.length);
           for (const t of transformed) {
             if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
             pushEntity(cache, t);
@@ -415,9 +423,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51): モデルを目標点のまわりに反時計回りに回してから用紙へ置く
         // (ezdxf の Viewport.get_transformation_matrix と同じ順)。0.701 までは傾きを読まず、傾けたビューも傾けずに描いた
         const twisted = vp.twist ? CadRenderer.twistEntities(doc, vp.twist, vp.target || new Point2D(0, 0)) : doc.entities();
-        const transformed = CadRenderer.composeModelEntities(twisted, xf, doc.blocks());
         // 【追加 0.971】このビューポートで凍結した画層の図形は出さない (VIEWPORT の 331)。名前は大文字小文字を区別しない
         const frz = vp.frozen && vp.frozen.length ? new Set(vp.frozen.map(n => n.toUpperCase())) : null;
+        // 【追加 0.977】凍結した画層に挿入したブロックは、中身 (別の画層の図形) ごと出さない。展開した後の図形の画層だけを見ていた
+        const onFrozen = (e: CadEntity) => !!frz && frz.has(String(e.properties()?.layerName || '').toUpperCase());
+        const transformed = CadRenderer.composeModelEntities(frz ? twisted.filter(e => !(e instanceof CadInsert && onFrozen(e))) : twisted, xf, doc.blocks());
         for (const t of transformed) if (!frz || !frz.has(String(t.properties()?.layerName || '').toUpperCase())) pushEntity(vpCache, t);
         this._viewportClips.push({
           rect: vp.paperBounds(),
@@ -517,6 +527,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return false;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.977】図面 (モデル・ブロック・用紙) に WIPEOUT があるか */
+  static hasWipeout(doc: CadDocument) {
+    const has = (list: CadEntity[] | undefined | null) => !!list && list.some(e => e instanceof CadWipeout);
+    if (has(doc.entities())) return true;
+    const blocks = doc.blocks() || {};
+    for (const k in blocks) if (has(blocks[k].entities())) return true;
+    for (const l of doc.paperLayouts() || []) if (has(l.entities())) return true;
+    return false;
+  }
+  // -------------------------------------------------------------------------------------------------
   /** レイヤーパネル用: 実際に図形を持つレイヤーの一覧と件数 */
   layerInfo() {
     if (!this.doc) return [];
@@ -537,6 +557,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     add(this._byLayerCache || {});
     for (const vpc of (this._viewportClips || [])) add(vpc.layerCache);
+    // 【追加 0.977】SXF の部分図・作図部品を置いたレイヤ (中身は別のレイヤ)。隠した配置のレイヤは中身も隠すので、一覧に出して表示を戻せるようにする。
+    // 0.974〜0.976 は一覧に無く、非表示のレイヤに置いた部分図を出す手立てが無かった。件数は置いた中身の数
+    if (this._ownerCount) for (const [ln, n] of this._ownerCount) {
+      if (map.has(ln)) continue;
+      const l = this.doc.layer(ln);
+      map.set(ln, { name: ln, count: n, color: l.color, visible: l.visible !== false && l.plottable !== false, plottable: l.plottable !== false, owner: true });
+    }
     return Array.from(map.values()).sort((a, b) =>
       a.name.localeCompare(b.name, 'ja', { numeric: true }));
   }
@@ -547,7 +574,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // これが 0 なら、解析は成功していても画面には何も出ない。
   drawableCount() {
     let n = 0;
-    for (const info of this.layerInfo()) if (info.plottable) n += info.count;   // 【変更 0.953】描かないレイヤ (印刷しないレイヤ) は数えない (V-2)
+    for (const info of this.layerInfo()) if (info.plottable && !info.owner) n += info.count;   // 【変更 0.953】描かないレイヤ (印刷しないレイヤ) は数えない (V-2)。【変更 0.977】配置のレイヤは中身と重なるので数えない
     return n;
   }
   // -------------------------------------------------------------------------------------------------
@@ -905,10 +932,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._lastDashKey = undefined;
     const rasters: Map<number, RasterImg> | null = (this as any).rasterImgs || null;   // 【追加 0.576】ほかの図形の下に描く
     // 【追加 0.974】SXF は定義の順に 1 つずつ描く (画像もその順に。実装規約 2-1)。配置のレイヤが隠れている図形は描かない
-    if (this._sxfSeq && layerCache === this._byLayerCache) {
+    const seq = this._seqOf ? this._seqOf.get(layerCache) : undefined;   // 【変更 0.977】
+    if (seq) {
       const own = this._sxfOwners;
       let lastLn: string | null = null;
-      for (const ent of this._sxfSeq) {
+      for (const ent of seq) {
         const ln = ent.properties().layerName;
         const layer = this.doc.layer(ln);
         if (!layer.visible || !layer.plottable) continue;

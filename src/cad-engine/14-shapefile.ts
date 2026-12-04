@@ -60,17 +60,32 @@ export function shxOffsets(shp: DataView, shx: ArrayBuffer): { offs: number[] } 
   const x = new DataView(shx);
   if (x.byteLength < 100 || x.getInt32(0, false) !== 9994) return { bad: '索引 (.shx) のファイルコードがありません' };
   if (x.getInt32(32, true) !== shp.getInt32(32, true)) return { bad: '索引 (.shx) と本体 (.shp) の図形の種類が違います' };
+  // 【追加 0.977】本体から見て多すぎる索引は使わない (小さい .shp と大きい .shx で同じ記録を何百万回も読ませない)
+  if (x.byteLength > shxMaxBytes(shp.byteLength)) return { bad: '索引 (.shx) が本体 (.shp) に比べて大きすぎます' };
   const words = x.getInt32(24, false);
   const end = Math.min(x.byteLength, words >= 50 ? words * 2 : x.byteLength);
   const n = Math.floor((end - 100) / 8), offs: number[] = [];
+  if (n <= 0) return { bad: '索引 (.shx) に記録がありません' };
+  let next = 100;   // 【追加 0.977】記録は前から順に、重ならずに並ぶ
   for (let i = 0; i < n; i++) {
     const o = x.getInt32(100 + i * 8, false) * 2, len = x.getInt32(104 + i * 8, false) * 2;
     if (o < 100 || o + 8 + len > shp.byteLength || len < 4) return { bad: '索引 (.shx) の ' + (i + 1) + ' 番目の位置が本体 (.shp) の外を指しています' };
+    if (o < next) return { bad: '索引 (.shx) の ' + (i + 1) + ' 番目の位置が前の記録と重なっています' };
     if (shp.getInt32(o + 4, false) * 2 !== len) return { bad: '索引 (.shx) の ' + (i + 1) + ' 番目の長さが本体 (.shp) と違います' };
     offs.push(o);
+    next = o + 8 + len;
+  }
+  // 【追加 0.977】索引の後ろにまだ記録が続くなら、索引は足りない (本体を頭から読む)
+  const shpWords = shp.getInt32(24, false);
+  const shpEnd = Math.min(shp.byteLength, shpWords >= 50 ? shpWords * 2 : shp.byteLength);
+  if (next + 12 <= shpEnd) {
+    const no = shp.getInt32(next, false), len = shp.getInt32(next + 4, false) * 2;
+    if (no === n + 1 && len >= 4 && next + 8 + len <= shp.byteLength) return { bad: '索引 (.shx) の記録が本体 (.shp) より少なくなっています' };
   }
   return { offs };
 }
+/** 【追加 0.977】本体の大きさから見た索引 (.shx) の大きさの上限 (記録は少なくとも 12 バイト)。呼ぶ側はこれより 8 バイト多くまでしか読まない */
+export function shxMaxBytes(shpBytes: number) { return 100 + 8 * Math.max(0, Math.floor((shpBytes - 100) / 12)); }
 
 export const ShpReader = {
   /** ヘッダーを確かめる。違えば FormatError */
@@ -221,8 +236,13 @@ export const ShpReader = {
       return { n: 1, z, m, mNoData: hasM && len >= mAt + 8 && !m };
     }
     let n: number, after: number;
+    if (len < (base === 8 ? 40 : 44)) return null;   // 【追加 0.977】数の欄まで無い記録
     if (base === 8) { n = dv.getInt32(c + 36, true); after = 40 + 16 * n; }
-    else { const np = dv.getInt32(c + 36, true); n = dv.getInt32(c + 40, true); after = 44 + 4 * np + (base === 31 ? 4 * np : 0) + 16 * n; }
+    else {
+      const np = dv.getInt32(c + 36, true); n = dv.getInt32(c + 40, true);
+      if (np < 0) return null;   // 【追加 0.977】部分の数が負 (0.976 は負の位置を読んで例外になった)
+      after = 44 + 4 * np + (base === 31 ? 4 * np : 0) + 16 * n;
+    }
     if (n < 0 || after > len) return null;
     let z: number[] | null = null;
     if (hasZ && after + 16 + 8 * n <= len) { z = rangeOf(c + after + 16, n, false); after += 16 + 8 * n; }
@@ -232,7 +252,7 @@ export const ShpReader = {
   },
   /** 【追加 0.972】3D の表示のために、Z 付き・マルチパッチの図形を (X, Y, Z) で読む。Z の無い種類は null。
    *  線・面の輪は lines、マルチパッチの三角形の帯・扇は tris (3 点ずつ)、点は pts。頂点の数は max までで打ち切る */
-  read3d(buffer: ArrayBuffer, max = CAD_EXPAND_DOC_ENTITIES): { lines: number[][][]; tris: number[][]; pts: number[][]; cut: boolean } | null {
+  read3d(buffer: ArrayBuffer, max = CAD_EXPAND_DOC_ENTITIES, offsets?: number[] | null): { lines: number[][][]; tris: number[][]; pts: number[][]; cut: boolean } | null {
     const dv = new DataView(buffer);
     const h = ShpReader.header(dv);
     if (!((h.shapeType >= 11 && h.shapeType <= 18) || h.shapeType === 31)) return null;
@@ -240,8 +260,11 @@ export const ShpReader = {
     const end = Math.min(buffer.byteLength, h.fileWords >= 50 ? h.fileWords * 2 : buffer.byteLength);
     const f = (o: number) => dv.getFloat64(o, true);
     const fin = (...v: number[]) => v.every(x => Number.isFinite(x) && Math.abs(x) < 1e300);
-    let off = 100, budget = max;
-    while (off + 8 <= end) {
+    let off = 100, budget = max, k0 = 0;
+    // 【変更 0.977】索引 (.shx) で読んだ記録の位置があればそれに従う (記録の間に空きのある本体で、2D と同じ記録を描く)
+    const useOffs = offsets && offsets.length ? offsets : null;
+    while (useOffs ? k0 < useOffs.length : off + 8 <= end) {
+      if (useOffs) off = useOffs[k0++];
       const len = dv.getInt32(off + 4, false) * 2, c = off + 8;
       if (len < 4 || c + len > buffer.byteLength) break;
       off = c + len;

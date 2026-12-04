@@ -40,6 +40,12 @@ const GDT: Record<string, string> = {
   a: '∠', b: '⟂', c: '▱', d: '⌓', e: '○', f: '∥', g: '⌭', h: '↗', i: '⌯', j: '⌖',
   k: '⌒', l: 'Ⓛ', m: 'Ⓜ', n: '⌀', p: 'Ⓟ', r: '◎', s: 'Ⓢ', t: '⌰', u: '⏤'
 };
+/** 【追加 0.977】文字の斜体の角度 (度) を -180〜180 にする。左へ傾けた文字は 360° から引いた角度 (-15° は 345°) で書かれる */
+export function obliqueDeg(d: number) {
+  if (!Number.isFinite(d)) return d;
+  const r = ((d % 360) + 360) % 360;
+  return r > 180 ? r - 360 : r;
+}
 function tolCellText(s: string) {
   // {\Fgdt;j} のような GDT 書体の部分は記号に、ほかの書式は外す
   let t = s.replace(/\{\\F[^;]*gdt[^;]*;([^}]*)\}/gi, (_m: string, x: string) => Array.from(x).map(ch => GDT[ch.toLowerCase()] || ch).join(''));
@@ -51,7 +57,8 @@ function tolCellText(s: string) {
 export function buildTolerance(text: string, ins: Point2D, xdir: Point2D, height: number, gap: number, props: EntityProperties): CadEntity[] {
   const h = height > 0 && Number.isFinite(height) ? height : 2.5;
   const g = gap > 0 && Number.isFinite(gap) ? gap : h * 0.25;
-  const dl = Math.hypot(xdir.x, xdir.y) || 1, ux = xdir.x / dl || 1, uy = xdir.y / dl || 0;
+  // 【変更 0.977】向きが真上・真下 (x が 0) のとき、0.976 は ux を 1 にして 45° に傾いた大きな枠を描いた。長さ 0 のときだけ右向き
+  const dl = Math.hypot(xdir.x, xdir.y), ux = dl > 0 ? xdir.x / dl : 1, uy = dl > 0 ? xdir.y / dl : 0;
   const vx = -uy, vy = ux;   // 上向き
   const P = (a: number, b: number) => new Point2D(ins.x + ux * a + vx * b, ins.y + uy * a + vy * b);
   const rot = Math.atan2(uy, ux) * 180 / Math.PI;

@@ -113,21 +113,27 @@ export const SxfAnnot = {
     const lo = Math.min(l0, l1), hi = Math.max(l0, l1);
     const n = Math.max(8, Math.min(512, Math.ceil((hi - lo) / A * 64)));
     const t = (isFinite(angDeg) ? angDeg : 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t), sg = dir === 1 ? -1 : 1;
-    // 原点から長さ l までの積分 (シンプソン則。刻みは A に対して細かく)
-    const xy = (l: number): [number, number] => {
-      const m = Math.max(8, Math.ceil(Math.abs(l) / A * 64) * 2);
-      const h = l / m;
+    // 【変更 0.977】積分は前の点から次の点まで足していく (シンプソン則。刻みは A と曲がり方に合わせる)。0.976 は点ごとに原点から積分し直し、
+    // A に比べて長いクロソイド (A=1・L=10000) で数十秒かかった。曲線長は ±20A までにする (その先は渦の中心にほぼ止まり、見分けられない)
+    const LIM = 20 * A, clampL = (l: number) => Math.max(-LIM, Math.min(LIM, l));
+    const seg = (a: number, b: number): [number, number] => {
+      const rate = Math.max(Math.abs(a), Math.abs(b)) / (A * A);   // 向きの変わる速さ (1/長さ)
+      const step = Math.min(A / 64, rate > 0 ? 0.1 / rate : Infinity);
+      const m = Math.max(2, Math.ceil(Math.abs(b - a) / step / 2) * 2), h = (b - a) / m;
       let sx = 0, sy = 0;
       for (let i = 0; i <= m; i++) {
-        const s = i * h, ph = s * s / (2 * A * A), w = i === 0 || i === m ? 1 : (i % 2 ? 4 : 2);
+        const q = a + i * h, ph = q * q / (2 * A * A), w = i === 0 || i === m ? 1 : (i % 2 ? 4 : 2);
         sx += w * Math.cos(ph); sy += w * Math.sin(ph);
       }
       return [sx * h / 3, sy * h / 3];
     };
     const pts: Point2D[] = [];
+    let prevL = 0, u = 0, v0 = 0;
     for (let i = 0; i <= n; i++) {
-      const l = lo + (hi - lo) * i / n;
-      const [u, v0] = xy(l), v = v0 * sg;
+      const l = clampL(lo + (hi - lo) * i / n);
+      const d = seg(prevL, l);
+      u += d[0]; v0 += d[1]; prevL = l;
+      const v = v0 * sg;
       pts.push(new Point2D(bx + u * ct - v * st, by + u * st + v * ct));
     }
     if (l1 < l0) pts.reverse();

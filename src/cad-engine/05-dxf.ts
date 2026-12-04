@@ -8,7 +8,7 @@ import { DwgHelpers } from './06-dwg';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './06-dwg-hatch';
 import type { CadEntity } from './00-model';
 import { SplineEvaluator } from './09-transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotArrow, annotRawColor, buildMLeader, buildTolerance } from './17-annot';   // 【追加 0.971】
+import { annotArrow, annotRawColor, buildMLeader, buildTolerance, obliqueDeg } from './17-annot';   // 【追加 0.971】
 import type { MLeaderLine } from './17-annot';
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
@@ -800,6 +800,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return def;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.977】寸法の文字 (1)。空白 1 つ (値を出さない) は前後を詰めずに残す (getStr は詰めるので、0.971 の「空白 1 つ」がはたらかなかった) */
+  static dimTextOf(codes: DxfCode[]): string {
+    const gc = codes.find(c => c.code === 1);
+    if (!gc) return "";
+    return gc.value.replace(/[\r\n]+$/, '') === " " ? " " : gc.value.trim();
+  }
   static getStr(codes: DxfCode[], code: number, def: string): string {
     for (const gc of codes)
       if (gc.code === code) return gc.value.trim();
@@ -874,7 +880,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (det < 0) e.mirror = ((e.mirror || 0) ^ 4) || undefined;
       return e;
     }
-    if (e instanceof CadHatch) { e.boundariesArr = e.boundariesArr.map(l => l.map(tp)); return e; }
+    if (e instanceof CadHatch) { e.boundariesArr = e.boundariesArr.map(l => l.map(tp)); DwgHelpers.hatchPatLinear(e, a, b, c, d, tp); return e; }   // 【変更 0.977】模様の線も
     if (e instanceof CadLine) { e.startPt = tp(e.startPt); e.endPt = tp(e.endPt); return e; }
     return e;
   }
@@ -1132,17 +1138,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (codes[i].code === 20) pts.push(new Point2D(x, parseFloat(codes[i].value)));
       else if (codes[i].code !== 30) break;
     }
-    const ints = (code: number) => {
+    // 【変更 0.977】94 は辺の数で、辺ごとに 90 が 2 つ (両端) 続く (93 は並びの長さそのもの)。0.976 は 94 の数だけ読み、辺が半分になった
+    const ints = (code: number, per = 1) => {
       const k = codes.findIndex((gc, j) => j >= i && gc.code === code);
       if (k < 0) return { at: i, list: [] as number[] };
-      const n = Math.min(parseInt(codes[k].value) || 0, 4000000), list: number[] = [];
+      const n = Math.min((parseInt(codes[k].value) || 0) * per, 4000000), list: number[] = [];
       let j = k + 1;
       for (; j < codes.length && list.length < n && codes[j].code === 90; j++) list.push(parseInt(codes[j].value));
       return { at: j, list };
     };
     const faces = ints(93);
     i = faces.at;
-    const edges = ints(94);
+    const edges = ints(94, 2);
     const out: CadEntity[] = [];
     const V = CadPolyline.Vertex, ok = (k: number) => k >= 0 && k < pts.length;
     if (edges.list.length >= 2) {
@@ -1345,7 +1352,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const mir = this.getNum(codes, 71, 0) & 6;
       if (mir) t.mirror = mir;
       // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)
-      const obl = this.getNum(codes, 51, 0);
+      const obl = obliqueDeg(this.getNum(codes, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
       if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
       // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
       if (this._verticalStyles && this._verticalStyles.has(t.style.toUpperCase())) t.isVert = true;
@@ -1448,7 +1455,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         fp2X = this.getNum(codes, 14, NaN),
         fp2Y = this.getNum(codes, 24, NaN),
         rot = this.getNum(codes, 50, NaN);
-      return new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.getStr(codes, 1, ""), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
+      return new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
     }
     if (type === "SPLINE") {
       const deg = this.getNum(codes, 71, 3),
