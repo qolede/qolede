@@ -293,3 +293,29 @@ describe('比較の一貫性 (レビュー指摘: 同値の比較が循環しな
     }
   });
 });
+
+// 【追加 0.992】台帳 (REGISTER.XML)
+import { groupSpecForFolder, extractGroupPath } from '../../src/app/11-file-types-records';
+describe('台帳 (REGISTER.XML、0.992)', () => {
+  const reg = (root: string) => '<?xml version="1.0"?>\n<!DOCTYPE ' + root + ' SYSTEM "REGIST06.DTD">\n<' + root + '><台帳情報><資料名>舗装台帳</資料名>' +
+    '<台帳管理区分-大分類>道路</台帳管理区分-大分類><台帳管理区分-小分類>舗装</台帳管理区分-小分類>' +
+    '<オリジナルファイル情報><シリアル番号>2</シリアル番号><オリジナルファイル名>HOSOU.PDF</オリジナルファイル名></オリジナルファイル情報></台帳情報></' + root + '>';
+  test('ルート要素の名前が違っても DTD の名前で見分け、番号を読む', () => {
+    for (const root of ['registerdata', 'regdata']) {
+      const doc = parse(reg(root));
+      const p = detectXmlProfile(doc)!;
+      expect(p.key).toBe('register');
+      const leaf = doc.getElementsByTagName('オリジナルファイル名')[0];
+      const c = createXmlOrderCollector();
+      expect(c.note(p, leaf, 'register/register.xml', 'register/', 'register/hosou.pdf')).toBe(true);
+      expect(c.info.get('register/hosou.pdf')!.serial).toBe(2);
+    }
+    expect(detectXmlProfile(parse('<?xml version="1.0"?>\n<!DOCTYPE regdata SYSTEM "OTHER.DTD">\n<regdata/>'))).toBeNull();
+  });
+  test('分類は台帳管理区分の大分類 → 小分類', () => {
+    expect(groupSpecForFolder('REGISTER')!.key).toBe('register');
+    const doc = parse(reg('registerdata'));
+    const g = extractGroupPath(doc.getElementsByTagName('台帳情報')[0], 'REGISTER');
+    expect(g).toEqual({ key: 'register', values: ['道路', '舗装'] });
+  });
+});
