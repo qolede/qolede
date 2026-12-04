@@ -1,9 +1,10 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDimension, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './00-model';
 import { DocumentPostProcessor } from './01-post-process';
 import { SxfFeatureParser } from './02-sxf';
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './03-p21-text';
+import { SxfAnnot } from './18-sxf-annot';   // 【追加 0.974】矢印・点マーカの形
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**
@@ -38,7 +39,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       // SxfFeatureParser に委譲している。JS版は SxfFeatureParser と
       // P21FeatureParser の2実装に分裂しており、対応フィーチャーや
       // レイヤ名解決の挙動が形式ごとに食い違っていた。実装を1本化する。
-      return SxfFeatureParser.convert(instances, headerVars);
+      return SxfFeatureParser.convert(instances, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -294,6 +295,9 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
 // P21 AP202モード専用パーサー
 // ---- AP202 STEP parsing ----
 export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
+  // 【追加 0.974】記号の名前 → SXF の矢印・マーカの番号 (共通既定義要素編 図 6・図 19)
+  static TERMINATORS: Record<string, number> = { 'blanked arrow': 1, 'blanked box': 2, 'blanked dot': 3, 'dimension origin': 4, 'filled box': 5, 'filled arrow': 6, 'filled dot': 7, 'integral symbol': 8, 'open arrow': 9, 'slash': 10, 'unfilled arrow': 11 };
+  static MARKERS: Record<string, number> = { asterisk: 1, circle: 2, dot: 3, plus: 4, square: 5, triangle: 6, x: 7 };
   // -------------------------------------------------------------------------------------------------
   static parse(text: string, headerVars: Record<string, any>) {
     const rawInstances = new Map();
@@ -331,6 +335,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const fillAreaBoundaries = new Map();
     const fontPatterns = new Map<number, number[]>();   // 【追加 0.872】CURVE_STYLE_FONT_PATTERN: 番号 → [線の長さ, 空きの長さ]
     const fillColours = new Map<number, string>();      // 【追加 0.872】FILL_AREA_STYLE_COLOUR・FILL_AREA_STYLE: 番号 → 色
+    const fillHatches = new Map<number, Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }>>();   // 【追加 0.974】ハッチングの線の組 (空 = Area_control で描かない)
     const invisible = new Set<number>();                // 【追加 0.872】INVISIBILITY に並ぶ番号 (レイヤの割り当て)
     // 【追加 0.112】部分図の写像 (MAPPED_ITEM) を組み立てるための入れ物
     const symbolRepMaps = new Map();     // SYMBOL_REPRESENTATION_MAP: id -> {originRef, repRef}
@@ -430,8 +435,23 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       } else if (inst.name === "FILL_AREA_STYLE_COLOUR" && inst.params.length >= 2) {
         const c = colors.get(this.parseRef(inst.params[1]));
         if (c) fillColours.set(inst.id, c);
+      } else if (inst.name === "FILL_AREA_STYLE_HATCHING" && inst.params.length >= 6) {
+        // 【追加 0.974】ユーザ定義ハッチング (AP202 サブセット): 線の様式, 次の線へのずれ (ONE_DIRECTION_REPEAT_FACTOR → VECTOR), 通る点, 模様の始まり, 角度 (弧度)
+        const cs = curveStyles.get(this.parseRef(inst.params[1]));
+        const rf = rawInstances.get(this.parseRef(inst.params[2]));
+        const vec = rf && rf.params.length >= 2 ? rawInstances.get(this.parseRef(rf.params[1])) : undefined;
+        const gap = vec && vec.name === "VECTOR" && vec.params.length >= 3 ? Math.abs(parseFloat(vec.params[2])) : NaN;
+        const at = points.get(this.parseRef(inst.params[3]));
+        const ang = parseFloat(inst.params[5]) * 180 / Math.PI;
+        if (gap > 0 && at && isFinite(ang)) fillHatches.set(inst.id, [{ color: cs ? cs.color : "#000000", lineType: cs ? cs.lineType : "CONTINUOUS", widthMm: cs ? cs.widthMm : 0.25, x: at.x, y: at.y, gap, ang }]);
+      } else if (inst.name === "EXTERNALLY_DEFINED_HATCH_STYLE" && inst.params.length >= 1) {
+        // 【追加 0.974】既定義ハッチングは Area_control (形の無い空白の領域。共通既定義要素編 1-6) だけ。描かない
+        if (/area_control/i.test(String(inst.params[0]))) fillHatches.set(inst.id, []);
       } else if (inst.name === "FILL_AREA_STYLE" && inst.params.length >= 2) {
         for (const ref of this.parseRefList(inst.params[1])) if (fillColours.has(ref)) { fillColours.set(inst.id, fillColours.get(ref)!); break; }
+        // 【追加 0.974】ハッチング線の組 (1〜4 本)。0.973 までは色の無い塗りの様式を黒の塗りつぶしにしていて、ハッチングと Area_control の領域が真っ黒になった
+        const hs = this.parseRefList(inst.params[1]).filter(r => fillHatches.has(r));
+        if (hs.length && !fillColours.has(inst.id)) fillHatches.set(inst.id, hs.flatMap(r => fillHatches.get(r)!));
       } else if (inst.name === "PRESENTATION_STYLE_ASSIGNMENT" && inst.params.length > 0) {
         for (const ref of this.parseRefList(inst.params[0])) {
           if (curveStyles.has(ref)) {
@@ -442,6 +462,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           // 塗りがどれも初期値の黒になった (薄い灰色の壁の塗りが真っ黒。0.848 のレビュー C5)
           if (fillColours.has(ref)) {
             styleAssignments.set(inst.id, { color: fillColours.get(ref), lineType: "continuous", widthMm: 0.25 });
+            break;
+          }
+          if (fillHatches.has(ref)) {   // 【追加 0.974】
+            styleAssignments.set(inst.id, { color: "#000000", lineType: "continuous", widthMm: 0.25, hatch: fillHatches.get(ref) });
             break;
           }
         }
@@ -631,25 +655,42 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const curveUser = new Map<number, number>();     // 複合曲線の番号 → それを外形・中抜きに使う塗りの STYLED_ITEM の番号
     for (const inst of rawInstances.values()) {
       if (inst.name.includes("STYLED_ITEM") && inst.params.length >= 2) {
+        // 【追加 0.974】INVISIBILITY に並ぶ表記要素 (SFC の composite_curve_org_feature の表示 = 0 にあたる、塗り・ハッチングの外形) は描かない。
+        // 0.973 まではレイヤの割り当てにだけ使い、隠した外形の線が出た (見本 20 図面で 120 本)
+        if (invisible.has(inst.id)) continue;
         const geomRef = this.parseRef(inst.params[inst.params.length - 1]),
           styleRefs = this.parseRefList(inst.params[inst.params.length - 2]);
         let color = "#000000",
           lineTypeName = "CONTINUOUS",
-          lineWidth = 0.25;
+          lineWidth = 0.25,
+          hatchLines: Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }> | undefined;
         for (const ref of styleRefs) {
           if (styleAssignments.has(ref)) {
             const sa = styleAssignments.get(ref);
             color = sa.color;
             lineTypeName = this.mapCurveFontToLineType(sa.lineType);
             lineWidth = sa.widthMm;
+            hatchLines = sa.hatch;
             break;
           }
         }
         const props = EntityProperties.of("0", color, lineTypeName, lineWidth);
-        const entity = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, arrowGeoms, fillAreaBoundaries, sheetWidth);
+        let got = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, arrowGeoms, fillAreaBoundaries, sheetWidth);
+        // 【追加 0.974】ハッチングの塗りの様式なら、塗りつぶしではなく線の組ごとのハッチングにする (SFC の fill_area_style_hatching_feature と同じ形)。Area_control は描かない
+        if (hatchLines && got instanceof CadHatch) {
+          const b = got.boundariesArr;
+          got = hatchLines.map(l => {
+            const lt = this.mapCurveFontToLineType(l.lineType), r = l.ang * Math.PI / 180;
+            const h = new CadHatch(b, CadHatch.HatchType.LINE_PATTERN, "", l.ang, l.gap, EntityProperties.of("0", l.color, lt, l.widthMm));
+            h.patLines = [{ a: l.ang, x: l.x, y: l.y, dx: -Math.sin(r) * l.gap, dy: Math.cos(r) * l.gap, dash: (SxfConstants.buildLineTypeMap()[lt] || []).slice() }];
+            h.patPaper = true;
+            return h;
+          });
+          if (!got.length) got = null;
+        }
+        const entity = Array.isArray(got) ? got[0] : got;
         if (entity) {
-          entities.push(entity);
-          entityToInstanceId.set(entity, inst.id);
+          for (const e of Array.isArray(got) ? got : [entity]) { entities.push(e); entityToInstanceId.set(e, inst.id); }   // 【変更 0.974】点マーカは線が何本か
           if (compositeCurves.has(geomRef)) curveStyled.set(geomRef, inst.id);
           if (fillAreaBoundaries.has(geomRef)) for (const b of fillAreaBoundaries.get(geomRef)) if (!curveUser.has(b)) curveUser.set(b, inst.id);
         }
@@ -742,40 +783,14 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       if (instanceIdToLayer.has(instId)) {
         const layerName = instanceIdToLayer.get(instId),
           oldProps = entity.properties();
-        this.replaceEntityProps(entities, entity, EntityProperties.of(layerName, oldProps.color, oldProps.lineTypeName, oldProps.lineWeightMm), entityToInstanceId, entityIndexMap);
+        const np = EntityProperties.of(layerName, oldProps.color, oldProps.lineTypeName, oldProps.lineWeightMm);
+        if (oldProps.fixAt) np.fixAt = oldProps.fixAt;   // 【追加 0.974】用紙に固定する記号
+        this.replaceEntityProps(entities, entity, np, entityToInstanceId, entityIndexMap);
       }
     }
-    for (const inst of rawInstances.values()) {
-      if (inst.name === "DIMENSION_CALLOUT_RELATIONSHIP" && inst.params.length >= 4) {
-        const linearDimMeta = complexMeta.get(this.parseRef(inst.params[2]));
-        if (!linearDimMeta || !linearDimMeta.types.has("LINEAR_DIMENSION")) continue;
-        let dimStart, dimEnd, dimText = "",
-          textPos, dimCurveInstanceId = -1;
-        for (const ref of linearDimMeta.calloutRefs) {
-          const refMeta = complexMeta.get(ref);
-          if (refMeta && refMeta.types.has("DIMENSION_CURVE") && rawInstances.has(ref)) {
-            dimCurveInstanceId = ref;
-            const geomRef = this.parseRef(rawInstances.get(ref).params[rawInstances.get(ref).params.length - 1]);
-            if (trimmedCurves.has(geomRef) && trimmedCurves.get(geomRef).length === 2) {
-              dimStart = trimmedCurves.get(geomRef)[0];
-              dimEnd = trimmedCurves.get(geomRef)[1];
-            }
-          }
-          if (refMeta && refMeta.types.has("ANNOTATION_TEXT_OCCURRENCE") && rawInstances.has(ref)) {
-            const geomRef = this.parseRef(rawInstances.get(ref).params[rawInstances.get(ref).params.length - 1]);
-            if (textGeoms.has(geomRef)) {
-              dimText = textGeoms.get(geomRef).text;
-              textPos = textGeoms.get(geomRef).position;
-            }
-          }
-        }
-        if (dimStart && dimEnd) {
-          const layerName = instanceIdToLayer.get(dimCurveInstanceId) || "0";
-          const midPt = new Point2D((dimStart.x + dimEnd.x) / 2, (dimStart.y + dimEnd.y) / 2);
-          entities.push(new CadDimension("", midPt, textPos || midPt, dimStart, dimEnd, 0, dimText, NaN, NaN, EntityProperties.of(layerName, "#000000", "CONTINUOUS", 0.25)));
-        }
-      }
-    }
+    // 【変更 0.974】寸法 (LINEAR_DIMENSION の DIMENSION_CALLOUT_RELATIONSHIP) から CadDimension を作るのをやめた。寸法線・補助線・矢印・文字は、
+    // それぞれの表記要素 (DIMENSION_CURVE・PROJECTION_CURVE・端末記号・ANNOTATION_TEXT_OCCURRENCE) として上で描いてある。0.973 までは
+    // 寸法線をもう 1 本と小さな矢じりを、黒・0.25 mm・レイヤ 0 で重ねて描き、レイヤを隠した寸法の上にも残った (見本 20 図面の P21 で 1,478 個。SFC の直線寸法の数と同じ)
     // =============================================================================================
     // 【重大修正 0.112】部分図の写像 (MAPPED_ITEM) を適用する
     //
@@ -1116,8 +1131,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       if (isFinite(old.fitW) && old.fitW > 0) nt.fitW = old.fitW;
       if (isFinite(old.fitSp) && old.fitSp !== 0) nt.fitSp = old.fitSp;
       if (old.literal) nt.literal = true;   // 【追加 0.475】
+      if (old.oblique) nt.oblique = old.oblique;   // 【追加 0.974】
       entities[idx] = nt;
     }
+    else if (old instanceof CadSolid) entities[idx] = new CadSolid(old.p1, old.p2, old.p3, old.p4, newProps);   // 【追加 0.974】塗った矢印
     // 【追加 0.185】塗りつぶし (CadHatch) にもレイヤーを付ける。0.184 は作り直す種類に無く、
     // 塗りつぶしだけがいつもレイヤー "0" のままで、レイヤーを隠しても消えなかった。
     // 【変更 0.953】だ円・だ円弧 (0.705 で足した) にも同じ手当てをする。0.952 まではレイヤー "0" のままで、レイヤーを隠しても、
@@ -1242,32 +1259,15 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       // 「寸法線に付いた大きな矢羽根」として見えるようになった。
       // 同じ図面の SFC 版にはこの記号が一切描かれない。
       // =========================================================================================
-      if (arrow.kind !== "terminator") {
-        // 点マーカー。実寸で描く (倍率がそのまま大きさ)。
-        // 1/100 の図面では用紙上 0.01mm 相当となり、SFC 版と同じく
-        // 実質見えない。1:1 の図面なら見える大きさで出る。
-        const r = Math.abs(arrow.scaleX) * 0.5;
-        if (!(r > 0)) return null;
-        const pts = [];
-        for (let i = 0; i < 8; i++) {
-          const a = 2 * Math.PI * i / 8;
-          pts.push(new CadPolyline.Vertex(new Point2D(arrow.tip.x + r * Math.cos(a), arrow.tip.y + r * Math.sin(a))));
-        }
-        return new CadPolyline(pts, true, props);
-      }
-      // 端末記号 (矢印)。大きさは SYMBOL_TARGET の倍率そのもの。
-      // 0.112 まではここで「モデル座標の広がり ÷ 用紙幅」を掛けていたが、
-      // それは MAPPED_ITEM の写像を適用していなかった時代の帳尻合わせで、
-      // 0.112 で写像を正しく適用した今は二重補正になる。
-      const arrowLen = Math.abs(arrow.scaleX);
-      const cos = Math.cos(15 * Math.PI / 180),
-        sin = Math.sin(15 * Math.PI / 180);
-      const tip = arrow.tip,
-        dx = arrow.direction.x,
-        dy = arrow.direction.y;
-      const lw = new Point2D(tip.x - (cos * dx - sin * dy) * arrowLen, tip.y - (cos * dy + sin * dx) * arrowLen);
-      const rw = new Point2D(tip.x - (cos * dx + sin * dy) * arrowLen, tip.y - (cos * dy - sin * dx) * arrowLen);
-      return new CadPolyline([new CadPolyline.Vertex(lw), new CadPolyline.Vertex(tip), new CadPolyline.Vertex(rw)], false, props);
+      // 【変更 0.974】記号の名前 (SXF Ver.3.1 の AP202 サブセット: PRE_DEFINED_TERMINATOR_SYMBOL・PRE_DEFINED_POINT_MARKER_SYMBOL) から、
+      // SFC と同じ形と大きさで描く (共通既定義要素編 図 6・図 19。大きさは SYMBOL_TARGET の倍率 × 7.5 などで、用紙に固定)。
+      // 0.973 までは、端末記号を長さ = 倍率 (0.27 mm ほど) の 15° の山形に、点マーカを半径 = 倍率の半分の八角形にしていた。
+      // 見本 20 図面の端末記号は 'open arrow' で、SFC の linear_dim_feature の矢印 (種類 9・倍率 0.27) と同じもの
+      const nm = String(arrow.symName || '').trim().toLowerCase();
+      const out = arrow.kind === "terminator"
+        ? SxfAnnot.arrow(P21Ap202Parser.TERMINATORS[nm] || 9, arrow.tip.x, arrow.tip.y, arrow.direction.x, arrow.direction.y, Math.abs(arrow.scaleX), props)
+        : SxfAnnot.marker(P21Ap202Parser.MARKERS[nm] || 3, arrow.tip.x, arrow.tip.y, Math.atan2(arrow.direction.y, arrow.direction.x) * 180 / Math.PI, Math.abs(arrow.scaleX), props);
+      return out.length === 1 ? out[0] : out.length ? out : null;
     }
     if (fillAreaBoundaries.has(geomRef)) {
       const bounds = [];

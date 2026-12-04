@@ -1,4 +1,4 @@
-import type { HatchPatLine } from '../cad-engine/00-model';   // 【追加 0.706】
+import type { CadLayer, HatchPatLine } from '../cad-engine/00-model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import type { RasterImg } from './39-sxf-raster';
@@ -41,6 +41,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _scratchPt1: number[];
   declare _scratchPt2: number[];
   declare _byLayerCache: any;
+  declare _sxfSeq: CadEntity[] | null;   // 【追加 0.974】SXF: 用紙の図形を定義の順に (実装規約 2-1。_byLayerCache と同じ図形)
+  declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _viewportClips: any[] | null;
   declare _viewBounds: any;
   declare _sheetRect: any;
@@ -362,10 +364,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // ワールド単位のまま読み込まれてしまう。この合成スケールを記録し、線種の
     // 長さ計算にも反映することで、エンティティ本体と線種パターンのスケールを一致させる。
     this._compositionScale = 1.0;
+    // 【追加 0.974】SXF (SFC) は、画像・塗りとほかの図形が重なるとき、ファイルの定義の順に描く (実装規約 2-1)。レイヤごとにまとめず、並びを控える。
+    // 部分図・作図部品の配置のレイヤを隠したときは、中身 (別のレイヤの図形) も隠すので、展開した図形ごとに配置のレイヤを控える
+    this._sxfSeq = doc._sxfOrder ? [] : null;
+    this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
+      if (this._sxfSeq && cache === this._byLayerCache) this._sxfSeq.push(ent);
     };
     this.expandCut = false;
     const expand = DocumentPostProcessor.expandBudget(() => { this.expandCut = true; });   // 【変更 0.439】展開する図形の数は図面全体で数える
@@ -373,8 +380,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (ent instanceof CadInsert) {
         const block = doc.blocks()[ent.blockName()];
         if (block) {
-          const transformed = expand(ent, block, doc.blocks());
-          for (const t of transformed) pushEntity(cache, t);
+          const own = this._sxfOwners;
+          DocumentPostProcessor.owners = own;
+          let transformed: CadEntity[];
+          try { transformed = expand(ent, block, doc.blocks()); } finally { DocumentPostProcessor.owners = null; }
+          const ol = ent.properties().layerName;
+          for (const t of transformed) {
+            if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
+            pushEntity(cache, t);
+          }
           return;
         }
       }
@@ -890,6 +904,29 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._lastColor = undefined;
     this._lastDashKey = undefined;
     const rasters: Map<number, RasterImg> | null = (this as any).rasterImgs || null;   // 【追加 0.576】ほかの図形の下に描く
+    // 【追加 0.974】SXF は定義の順に 1 つずつ描く (画像もその順に。実装規約 2-1)。配置のレイヤが隠れている図形は描かない
+    if (this._sxfSeq && layerCache === this._byLayerCache) {
+      const own = this._sxfOwners;
+      let lastLn: string | null = null;
+      for (const ent of this._sxfSeq) {
+        const ln = ent.properties().layerName;
+        const layer = this.doc.layer(ln);
+        if (!layer.visible || !layer.plottable) continue;
+        const ow = own ? own.get(ent) : undefined;
+        if (ow && ow.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
+        if (ln !== lastLn) { this._dashLastPoint = null; this._dashLastLineType = null; this._dashPhaseOffset = 0; lastLn = ln; }
+        if (rasters) {
+          const ri = ent.properties().rasterIdx;
+          if (ri !== undefined && rasters.has(ri)) { this._drawRasterEnt(ent, layer, rasters); continue; }
+        }
+        if (cull) {
+          const b = CadRenderer.cullBounds(ent);
+          if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) { this._dashLastPoint = null; this._dashLastLineType = null; continue; }
+        }
+        this.renderEntity(ent, layer.color, compositionScale);
+      }
+      return;
+    }
     if (rasters && rasters.size) this._drawRasters(layerCache, rasters);
     for (const ln in layerCache) {
       const layer = this.doc.layer(ln);
@@ -920,32 +957,38 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.576】SXF のラスタ。枠の折線は左下から用紙の上で時計回り (共通属性セット編 3-4) なので、
   // 画像の左上が第 2 点、右が第 3 点 - 第 2 点、下が第 1 点 - 第 2 点。回転・倍率は折線に入っている。
   _drawRasters(layerCache: LayerCache, rasters: Map<number, RasterImg>) {
-    const ctx = this.ctx, cull = this._cullRect;
     for (const ln in layerCache) {
       const layer = this.doc.layer(ln);
       if (!layer.visible || !layer.plottable) continue;
       for (const ent of layerCache[ln]) {
-        const pr = ent.properties(), ri = pr.rasterIdx;
-        const img = ri === undefined ? undefined : rasters.get(ri);
-        if (!img || !(ent instanceof CadPolyline)) continue;
-        const v = ent.vertices();
-        if (v.length < 4) continue;
-        if (cull) {
-          const b = CadRenderer.entityBounds(ent);
-          if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) continue;
-        }
-        const a = this.toScreen(v[0].point.x, v[0].point.y), o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
-        // 紙の白黒印刷では黒、それ以外は図面の線の色
-        const color = (ctx as any).mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);
-        ctx.save();
-        ctx.setLineDash([]);
-        // 【追加 0.579】2 値の画像を拡大するときは補間をかけない。倍率は描く先の画素で決める (印刷は pxPerUnit)
-        if (img.mono) ctx.imageSmoothingEnabled = SxfRasterView.smoothFor(Math.hypot(c[0] - o[0], c[1] - o[1]) * ((ctx as any).pxPerUnit || window.devicePixelRatio || 1), img.cv.width);
-        ctx.transform(c[0] - o[0], c[1] - o[1], a[0] - o[0], a[1] - o[1], o[0], o[1]);
-        ctx.drawImage(img.mono ? SxfRasterView.tinted(img, color) : img.cv, 0, 0, 1, 1);
-        ctx.restore();
+        const own = this._sxfOwners ? this._sxfOwners.get(ent) : undefined;   // 【追加 0.974】
+        if (own && own.some(o => !this.doc.layer(o).visible)) continue;
+        this._drawRasterEnt(ent, layer, rasters);
       }
     }
+  }
+  // 【変更 0.974】ラスタ 1 つ (0.973 までは _drawRasters の中。SXF で定義の順に描くときにも使う)
+  _drawRasterEnt(ent: CadEntity, layer: CadLayer, rasters: Map<number, RasterImg>) {
+    const ctx = this.ctx, cull = this._cullRect;
+    const pr = ent.properties(), ri = pr.rasterIdx;
+    const img = ri === undefined ? undefined : rasters.get(ri);
+    if (!img || !(ent instanceof CadPolyline)) return;
+    const v = ent.vertices();
+    if (v.length < 4) return;
+    if (cull) {
+      const b = CadRenderer.entityBounds(ent);
+      if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) return;
+    }
+    const a = this.toScreen(v[0].point.x, v[0].point.y), o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
+    // 紙の白黒印刷では黒、それ以外は図面の線の色
+    const color = (ctx as any).mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);
+    ctx.save();
+    ctx.setLineDash([]);
+    // 【追加 0.579】2 値の画像を拡大するときは補間をかけない。倍率は描く先の画素で決める (印刷は pxPerUnit)
+    if (img.mono) ctx.imageSmoothingEnabled = SxfRasterView.smoothFor(Math.hypot(c[0] - o[0], c[1] - o[1]) * ((ctx as any).pxPerUnit || window.devicePixelRatio || 1), img.cv.width);
+    ctx.transform(c[0] - o[0], c[1] - o[1], a[0] - o[0], a[1] - o[1], o[0], o[1]);
+    ctx.drawImage(img.mono ? SxfRasterView.tinted(img, color) : img.cv, 0, 0, 1, 1);
+    ctx.restore();
     this._lastLineWidth = undefined;
     this._lastColor = undefined;
     this._lastDashKey = undefined;

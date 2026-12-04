@@ -56,9 +56,12 @@ describe('SFC の複合曲線と塗り', () => {
   test('ユーザ定義・既定義のハッチングは、終わりの 3 つから外形を読む (仕様の並び)', () => {
     const sq = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]].map(([x, y]) => ({ x, y })) as any;
     const curves = new Map([[3, sq]]);
-    const u = SxfHatchParser.parseHatchFeature({ name: 'fill_area_style_hatching_feature', params: ["'1'", "'2'", "'(1,1)'", "'(1,1)'", "'(1,1)'", "'(0,0)'", "'(0,0)'", "'(2.5,2.5)'", "'(45,135)'", "'3'", "'0'", "'()'"] }, curves, {}, {})!;
+    // 【変更 0.974】ユーザ定義は線の組ごとに '(色,線種,線幅,通過点 X,通過点 Y,間隔,角度)' (実物の並び)。組ごとに 1 つのハッチング
+    const f = { name: 'fill_area_style_hatching_feature', params: ["'1'", "'2'", "'(1,1,1,0,0,2.5,45)'", "'(1,1,1,0,0,2.5,135)'", "'3'", "'0'", "'()'"] };
+    const u = SxfHatchParser.parseHatchFeature(f, curves, {}, {})!;
     expect(u.hType).toBe(CadHatch.HatchType.LINE_PATTERN);
-    expect(u.ang).toBe(45); expect(u.scl).toBe(2.5); expect(u.patLines!.length).toBe(2);
+    expect(u.ang).toBe(45); expect(u.scl).toBe(2.5);
+    expect(SxfHatchParser.parseHatchEntities(f, curves, {}, {})!.map((h: any) => h.ang)).toEqual([45, 135]);
     const p = SxfHatchParser.parseHatchFeature({ name: 'externally_defined_hatch_feature', params: ["'1'", "\\'sxf_hatch_style_2\\'", "'3'", "'0'", "'()'"] }, curves, {}, {})!;
     expect(p.pattern).toBe('sxf_hatch_style_2'); expect(p.ang).toBe(135);
     expect(SxfHatchParser.parseHatchFeature({ name: 'fill_area_style_colour_feature', params: ["'1'", "'1'", "'9'", "'0'", "'()'"] }, curves, {}, {})).toBeNull();   // 無い番号

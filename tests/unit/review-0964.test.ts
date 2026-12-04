@@ -3,8 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { isManagementXml, parseDtd, specCheck } from '../../src/common/spec-check';
 import { SPEC_FOLDER_NAMES } from '../../src/app/09-class-tree';
-import { CadArc, CadDimension, CadLine, DmReader, JwwReader, SfcReader } from '../../src/cad-engine/index';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { CadArc, CadLine, DmReader, JwwReader, SfcReader } from '../../src/cad-engine/index';
 import { GeoOverlay } from '../../src/app/52-geo-overlay';
 import { Jpr } from '../../src/app/28-jpr';
 import { dmYm } from '../../src/app/54-dm';
@@ -85,13 +84,12 @@ const q = (v: number | string) => typeof v === 'number' ? `'${v.toFixed(6)}'` : 
 const dim = (n: number, sun: number[], f2: number, ho1: number[], f3: number, ho2: number[], txt: number[], ang: number) =>
   F(n, 'linear_dim_feature(' + ["'1'", "'1'", "'1'", "'1'", ...sun.map(q), q(String(f2)), ...ho1.map(q), q(String(f3)), ...ho2.map(q),
     "'1'", "'2'", q(sun[0]), q(sun[1]), q(1), "'1'", "'2'", q(sun[2]), q(sun[3]), q(1), "'1'", "'1'", "\\'100\\'", q(txt[0]), q(txt[1]), q(3), q(9), q(0), `'${ang}'`, "'0'", "'2'", "'1'"].join(',') + ')');
-const drawn = (d: CadDimension) => {
-  const lines: number[][] = [];
-  const P = CadRenderer.prototype as any;
-  const fake: any = { view: { scale: 1, tx: 0, ty: 0 }, drawDimLine: (a: number, b: number, c: number, e: number) => lines.push([a, b, c, e].map(v => Math.round(v * 1000) / 1000)), drawArrowhead: () => {},
-    renderLinearDimFromPoints: P.renderLinearDimFromPoints, renderRadialDimFromPoints: P.renderRadialDimFromPoints, renderSimpleDimFromPoints: P.renderSimpleDimFromPoints };
-  P.renderDimensionFromPoints.call(fake, d);
-  return lines.filter(l => l[0] !== l[2] || l[1] !== l[3]);
+// 【変更 0.974】SXF の寸法は、寸法線・補助線・矢印・文字の図形の組で読む (仕様の並びどおり)。線分を並べる
+const drawn = (doc: any) => {
+  const ls: number[][] = [];
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  for (const e of [...doc.entities()]) if (e instanceof CadLine && !e.properties().fixAt) ls.push([e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y].map(r));
+  return ls;
 };
 // JWW の見出し (レイヤの状態) と線 1 本ずつ
 const w16 = (v: number) => [v & 255, (v >> 8) & 255];
@@ -119,20 +117,19 @@ const sen = (lay: number, glay: number, xx: number) => [...jwwBase(lay, glay), .
 describe('C: CAD', () => {
   test('C-1 SXF の縦の寸法は、寸法線の位置に描く', async () => {
     const doc = await sfc(dim(10, [100, 50, 100, 150], 1, [90, 50, 98, 50, 102, 50], 1, [90, 150, 98, 150, 102, 150], [99, 100], 90) + SHEET(20));
-    const ls = drawn(doc.entities()[0] as CadDimension);
+    const ls = drawn(doc);
     expect(ls.some(l => l[0] === 100 && l[2] === 100 && Math.abs(l[1] - l[3]) === 100)).toBe(true);
   });
   test('C-1 補助線の無い寸法は、原点へ線を引かない', async () => {
     const doc = await sfc(dim(10, [100, 50, 200, 50], 0, [0, 0, 0, 0, 0, 0], 0, [0, 0, 0, 0, 0, 0], [150, 51], 0) + SHEET(20));
-    const d = doc.entities()[0] as CadDimension;
-    const ls = drawn(d);
+    const ls = drawn(doc);
     expect(ls.some(l => (l[0] === 0 && l[1] === 0) || (l[2] === 0 && l[3] === 0))).toBe(false);
-    expect(ls).toContainEqual([100, 50, 200, 50]);
-    expect(d.meas).toBeCloseTo(100, 6);
+    expect(ls).toEqual([[100, 50, 200, 50]]);   // 寸法線だけ (補助線なし)
   });
   test('C-1 水平の寸法はこれまでどおり', async () => {
     const doc = await sfc(dim(10, [100, 50, 200, 50], 1, [100, 40, 100, 48, 100, 52], 1, [200, 40, 200, 48, 200, 52], [150, 51], 0) + SHEET(20));
-    expect(drawn(doc.entities()[0] as CadDimension)).toContainEqual([100, 50, 200, 50]);
+    expect(drawn(doc)).toContainEqual([100, 50, 200, 50]);
+    expect(drawn(doc)).toContainEqual([100, 48, 100, 52]);   // 補助線は始点から終点まで (基点との間は空ける)
   });
   test('C-2 JWW の非表示のレイヤ・レイヤグループは、非表示のレイヤで開く (書込みレイヤは表示)', async () => {
     const buf = jww((g, l) => (g === 0 && l === 1 ? 0 : 2), g => (g === 1 ? 0 : 2), [sen(0, 0, 10), sen(1, 0, 20), sen(0, 1, 30)]);

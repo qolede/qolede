@@ -4,7 +4,8 @@
 //   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押して属性を見る機能は今は無い。
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
-import { markRasterBlue } from '../cad-engine/index';
+import { markRasterBlue, SxfCheck } from '../cad-engine/index';
+import type { CadEntity } from '../cad-engine/index';
 import { SAF_FILE_BYTES } from '../common/limits';   // 【追加 0.705】
 import type { CadDocument } from '../cad-engine/index';
 import { escapeHtml } from './00-prelude';
@@ -102,6 +103,19 @@ export const SxfSaf = {
     const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
     if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString() + ' 件' : ''));
     if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚');
+    return h;
+  },
+  // 【追加 0.974】図面確認 (要件書 表 2 の定型確認) の行。読み取りで分かったもの (doc._sxfCheck) と、用紙に並べた図形 (描く側の並び) で分かるもの。
+  // 誤り・注意は先頭に印を付ける。図形の多い図面でも 1 回なめるだけ
+  checkRows(doc: CadDocument, seq: CadEntity[] | null) {
+    const notes = [...(doc._sxfCheck || [])];
+    const pl = (doc.paperLayouts() || [])[0];
+    if (seq && pl) { try { notes.push(...SxfCheck.afterLayout(seq, pl.paperW, pl.paperH)); } catch (e) { void e; } }
+    if (!notes.length) return '';
+    const mark = (lv: string) => (lv === 'error' ? '✖ ' : lv === 'warn' ? '⚠ ' : '');
+    const bad = notes.filter(n => n.level !== 'info').length;
+    let h = row('図面確認', bad ? '合わない・確かめる所 ' + bad + ' 件 (CAD 製図基準の定型確認。電子納品チェックシステムの代わりではありません)' : '定型確認で気になる所はありません');
+    for (const n of notes) h += row('確認 ' + n.item, mark(n.level) + n.text);
     return h;
   },
   // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す
