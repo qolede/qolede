@@ -1,4 +1,5 @@
-import { RECORD_BIG, RECORD_WORK, XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { isManagementXml } from '../common/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
 import { escapeHtml, pageEl, showToast } from './00-prelude';
 import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
@@ -340,6 +341,23 @@ export function xmlLeafNamesFile(tag: string, value: string, fileNameMap: Map<st
   return !!(same && same.length) || namesDeliveredFile(tag, value);
 }
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
+export const MGMT_XML_MAX = MGMT_XML_BYTES;   // 【追加 0.967】名前が管理ファイルの形 (isManagementXml) の XML の上限
+/** 【追加 0.967】先頭が LandXML か (名前が管理ファイルの形でも、大きな LandXML は管理ファイルとして読まない) */
+async function headIsLandXml(f: Blob): Promise<boolean> {
+  try {
+    const head = new TextDecoder('latin1').decode(new Uint8Array(await f.slice(0, 4096).arrayBuffer()));
+    return /<(?:[\w.-]+:)?LandXML[\s>/]/.test(head);
+  } catch (e) { return false; }
+}
+/** 【追加 0.967】管理ファイルとして読むには大きすぎるか。名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML・フォルダと同じ名前の XML など) のものは
+ *  MGMT_XML_MAX (64 MB) まで、ほかは XML_META_MAX (16 MB) まで読む。先頭が LandXML のもの (大きな 3 次元設計データ) は名前によらず 16 MB まで。
+ *  0.966 までは 16 MB で切り、写真が 2 万枚ほどを超える PHOTO.XML (3 万枚で約 22 MB) を管理ファイルとして読まず、写真の表題・分類・属性が全部出なかった
+ *  (3 万枚の PHOTO.XML の DOM は Chromium で約 2.4 秒) */
+export async function metaXmlTooLarge(f: ScanFile): Promise<boolean> {
+  if (f.size <= XML_META_MAX) return false;
+  if (!isManagementXml(String(f.customPath || f.name)) || f.size > MGMT_XML_MAX) return true;
+  return headIsLandXml(f);
+}
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const fileNameMap = new Map<string, ScanFile[]>();
   filesArray.forEach(f => {
@@ -373,7 +391,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     // 【追加 0.280】大きな XML (3 次元設計データの LandXML など) は管理ファイルとして読まない (コードレビュー_0279 の C5)。
     // 0.279 までは大きさに関係なく全部を DOM にし、葉を 2 回ずつ見ていた (42.8 MB で 4 秒ほど)。管理ファイルは
     // 大きくても数 MB。ファイルとしてはツリーに出し、開けば文字で見られる
-    if (xmlFile.size > XML_META_MAX) {
+    // 【変更 0.967】名前が管理ファイルの形のものは 64 MB まで読む (metaXmlTooLarge)
+    if (await metaXmlTooLarge(xmlFile)) {
       console.info('大きな XML のため、管理ファイルとしては読みませんでした:', xmlFile.customPath, xmlFile.size);
       xmlFile.xmlRoot = '#large';   // 【追加 0.938】管理ファイルとして隠さない (923-01)
       continue;

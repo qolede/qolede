@@ -18,12 +18,14 @@
 
 export type SpecLevel = 'error' | 'warn' | 'info';
 export interface SpecFinding { path: string; level: SpecLevel; msg: string; }
-export interface SpecXml { path: string; text: string; encoding: string | null; }
+// encoding は XML 宣言に書かれた文字コードの名前 (無ければ null)。bom はファイルの先頭の BOM (【追加 0.967】無ければ null か省く)
+export interface SpecXml { path: string; text: string; encoding: string | null; bom?: string | null; }
 export interface SpecInput {
   files: string[];                       // 成果品の全ファイルの格納パス (区切りは /)
   xmls: SpecXml[];                       // 管理ファイルの中身 (isManagementXml のもの)
   dtds: Map<string, string>;             // DTD の格納パス (大文字) → 中身
   knownFolders: Set<string>;             // 要領に載っているフォルダ名 (大文字)
+  unread?: { path: string; why: string }[];   // 【追加 0.967】読まなかった (大きすぎる・読めない) 管理ファイルと、その理由
 }
 export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }
 
@@ -33,6 +35,44 @@ const DATE_TAG = /(年月日|開始日|終了日|日付)$/;
 const HANKANA = /[｡-ﾟ]/;
 // 機種依存文字: 丸数字・ローマ数字・括弧付き・単位の組文字 (①・Ⅰ・㈱・㎝ など)
 const IZON = /[①-⓿Ⅰ-ⅿ㈠-㉟㊀-㏿]/;
+// 【追加 0.967】JIS X 0208 の文字の集まり (Shift_JIS の 1〜8 区・16〜84 区を、ブラウザーの Shift_JIS の読みで文字にしたもの)。
+// 上の IZON は範囲で見るので、NEC 特殊文字の残り (№・℡・∑・∮・∟・⊿・〝・〟)、IBM 拡張文字 (髙・﨑・德 など)、外字、Shift_JIS で
+// 書けない文字 (UTF-8 の管理ファイルの 𠮷・✓ など) を見落としていた。ASCII と半角カナ (HANKANA で別に見る) のほかで、この集まりに無い字を機種依存文字とする
+let jisSet: Set<number> | null = null;
+function jisX0208(): Set<number> {
+  if (jisSet) return jisSet;
+  const set = new Set<number>();
+  const dec = new TextDecoder('shift_jis');
+  const leads: number[] = [];
+  for (let b = 0x81; b <= 0x84; b++) leads.push(b);      // 1〜8 区
+  for (let b = 0x88; b <= 0x9F; b++) leads.push(b);      // 16〜62 区
+  for (let b = 0xE0; b <= 0xEA; b++) leads.push(b);      // 63〜84 区
+  const pair = new Uint8Array(2);
+  for (const l of leads) for (let t = 0x40; t <= 0xFC; t++) {
+    if (t === 0x7F) continue;
+    pair[0] = l; pair[1] = t;
+    const s = dec.decode(pair);
+    if (s.length === 1 && s !== '\uFFFD') set.add(s.charCodeAt(0));
+  }
+  // 同じ符号を Unicode の別の字で表す組 (〜 と ～、‖ と ∥、− と －、¢ £ ¬ と全角、— と ―、¥ と \、‾ と ~)。どちらで書かれていても同じ字とする
+  for (const [a, b] of [[0x301C, 0xFF5E], [0x2016, 0x2225], [0x2212, 0xFF0D], [0x00A2, 0xFFE0], [0x00A3, 0xFFE1], [0x00AC, 0xFFE2], [0x2014, 0x2015], [0x00A5, 0x005C], [0x203E, 0x007E]]) {
+    if (set.has(a) || set.has(b) || b < 0x80) { set.add(a); set.add(b); }   // ¥ ‾ は JIS ローマ字の 5C・7E
+  }
+  return jisSet = set;
+}
+/** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ '' */
+export function izonChar(v: string): string {
+  const m = v.match(IZON);
+  if (m) return m[0];
+  const jis = jisX0208();
+  for (const ch of v) {
+    const c = ch.codePointAt(0)!;
+    if (c < 0x80 || (c >= 0xFF61 && c <= 0xFF9F)) continue;   // ASCII・半角カナ
+    if (!jis.has(c)) return ch;
+  }
+  return '';
+}
+const SJIS_NAME = /^(shift_jis|shift-jis|sjis|x-sjis|windows-31j|cp932|ms_kanji)$/i;
 
 const up = (s: string) => s.toUpperCase();
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
@@ -112,6 +152,9 @@ export function specCheck(inp: SpecInput): SpecResult {
   for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) { const m = /<メディア総枚数>\s*(\d+)\s*</.exec(x.text); if (m && +m[1] > 1) split = true; }
   const referenced = new Map<string, Set<string>>();   // 管理ファイルのフォルダ (大文字) → 書かれたファイル名 (大文字)
 
+  // 【追加 0.967】大きすぎて (SPEC_XML_BYTES を超える) 読まなかった・読めなかった管理ファイルを知らせる。0.966 までは黙って飛ばし、
+  // その管理ファイルの指摘も、書かれていないファイルの指摘も出ないまま「誤り 0」と見えた (写真 3 万枚ほどの PHOTO.XML は 20 MB を超える)
+  for (const u of inp.unread || []) if (rootOf(u.path)) add(u.path, 'warn', '管理ファイルを下見で読んでいません (' + u.why + ')。この管理ファイルの項目と、書かれたファイルの有無は見ていません');
   for (const x of inp.xmls) {
     const root = rootOf(x.path);
     if (!root) continue;
@@ -119,7 +162,16 @@ export function specCheck(inp: SpecInput): SpecResult {
     const kinds = new Map<string, string[]>();
     const note = (kind: string, msg: string) => { let a = kinds.get(kind); if (!a) kinds.set(kind, a = []); a.push(msg); };
     // 文字コードの宣言
-    if (x.encoding && !/^(shift_jis|shift-jis|sjis|x-sjis|windows-31j|cp932|ms_kanji)$/i.test(x.encoding)) note('warn:enc', '文字コードの宣言が Shift_JIS ではありません (' + x.encoding + ')');
+    // 【変更 0.967】宣言が無い・宣言に encoding が無い (XML の決まりでは UTF-8 とみなされる)・先頭に BOM がある (中身が UTF-8 か UTF-16) ことも知らせる。
+    // 0.966 までは宣言の encoding が Shift_JIS 以外のときだけ知らせ、宣言の無い管理ファイルや、encoding="UTF-16" の宣言 (名前を読み取りに
+    // 使わないので null になっていた) は何も出なかった
+    const decl = /^\uFEFF?\s*<\?xml\b([^?]*)\?>/.exec(x.text);
+    const declEnc = decl ? (/\bencoding\s*=\s*["']([^"']*)["']/.exec(decl[1]) || [])[1] || null : null;
+    const enc = (x.encoding || declEnc || '').trim();
+    if (!decl && !x.encoding) note('warn:enc', 'XML 宣言 (<?xml version="1.0" encoding="Shift_JIS"?>) がありません');
+    else if (!enc) note('warn:enc', 'XML 宣言に文字コード (encoding) が書かれていません (XML の決まりでは UTF-8 とみなされます)');
+    else if (!SJIS_NAME.test(enc)) note('warn:enc', '文字コードの宣言が Shift_JIS ではありません (' + enc + ')');
+    else if (x.bom) note('warn:enc', '宣言は Shift_JIS ですが、先頭に ' + x.bom.toUpperCase() + ' の BOM があります (中身は ' + x.bom.toUpperCase() + ')');
     // DTD
     const dt = /<!DOCTYPE\s+[^\s>[]+\s+SYSTEM\s+["']([^"']+)["']/i.exec(x.text);
     let dtd: Map<string, DtdElem> | null = null;
@@ -164,7 +216,8 @@ export function specCheck(inp: SpecInput): SpecResult {
       if (!leaf || !v) return;
       if (DATE_TAG.test(name) && !validDate(v)) note('warn:date', '<' + name + '> の日付 「' + v + '」 が CCYY-MM-DD の形ではありません');
       if (HANKANA.test(v)) note('warn:kana', '<' + name + '> に半角カナがあります (「' + v.slice(0, 30) + '」)');
-      if (IZON.test(v)) note('warn:izon', '<' + name + '> に機種依存文字があります (「' + (v.match(IZON) || [''])[0] + '」)');
+      const iz = izonChar(v);   // 【変更 0.967】IBM 拡張文字 (髙・﨑 など)・NEC 特殊文字の残り・Shift_JIS で書けない字も
+      if (iz) note('warn:izon', '<' + name + '> に機種依存文字があります (「' + iz + '」)');
       // 【変更 0.964】打合せ簿の 関連資料 のシリアル番号 (写真など、ほかの資料の番号) は、連番として見ない (0.963 のレビュー D-2)
       const inRelated = closestName(el, '関連資料');
       if (name === 'シリアル番号' && el.parentElement && !inRelated) {
