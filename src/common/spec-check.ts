@@ -195,7 +195,8 @@ export function specCheck(inp: SpecInput): SpecResult {
       const seen = new Set<number>(), dup = new Set<number>();
       for (const n of a) { if (seen.has(n)) dup.add(n); seen.add(n); }
       if (dup.size) note('warn:serial', '<' + pk + '> のシリアル番号が重なっています (' + Array.from(dup).slice(0, 5).join('・') + ')');
-      const max = Math.max(...a);
+      let max = 0;   // 【修正 0.966】Math.max(...a) は番号が十数万を超えると RangeError になる
+      for (const n of a) if (n > max) max = n;
       const lack: number[] = [];
       for (let i = 1; i <= max && lack.length < 6; i++) if (!seen.has(i)) lack.push(i);
       if (lack.length && max <= a.length * 2 + 10) note('warn:serial', '<' + pk + '> のシリアル番号に抜けがあります (' + lack.slice(0, 5).join('・') + (lack.length > 5 ? ' ほか' : '') + ')');

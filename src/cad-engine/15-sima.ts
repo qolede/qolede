@@ -18,6 +18,10 @@ import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';
 import { CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './00-model';
 import type { CadEntity } from './00-model';
 
+// 【修正 0.966】Math.min(...配列) は要素が十数万を超えると引数が多すぎて RangeError になる。1 つずつ比べる
+const arrMin = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
+const arrMax = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
+
 export interface SimaPoint { no: string; name: string; x: number; y: number; h: number | null; line: number }
 export interface SimaParcel { name: string; kind: string; refs: number[]; missing: string[]; area: number; perim: number; line: number; declared: number }
 export interface SimaRoute { name: string; refs: number[]; missing: string[]; line: number; curves: number }
@@ -172,7 +176,7 @@ export const SimaReader = {
       meta.bbox = [a, b, c, d];
     }
     const pf = meta.profile, hs = pf.map(p => p.h).filter((h): h is number => h !== null);
-    if (pf.length > 1 && hs.length) meta.profileK = simaProfileK(pf[pf.length - 1].dist - pf[0].dist, Math.max(...hs) - Math.min(...hs));
+    if (pf.length > 1 && hs.length) meta.profileK = simaProfileK(pf[pf.length - 1].dist - pf[0].dist, arrMax(hs) - arrMin(hs));
     return meta;
   },
 
@@ -227,7 +231,7 @@ export const SimaReader = {
     if (pf.length >= 2) {
       const k = meta.profileK;
       const d0 = pf[0].dist, len = Math.max(pf[pf.length - 1].dist - d0, 1);
-      const hs = pf.map(p => p.h as number), hmin = Math.min(...hs), hmax = Math.max(...hs);
+      const hs = pf.map(p => p.h as number), hmin = arrMin(hs), hmax = arrMax(hs);
       const base = hmin - Math.max((hmax - hmin) * 0.5, len / 40 / k);   // 基準の高さ (図の下の線。地盤線のいちばん低い所から少し下)
       const ox = any ? right + gap() : 0, oy = any ? top - (hmax - base) * k : 0;
       const X = (d: number) => ox + (d - d0), Y = (h: number) => oy + (h - base) * k;
@@ -249,24 +253,24 @@ export const SimaReader = {
     const secs = meta.sections.filter(s => s.pts.length);
     if (secs.length) {
       const ds = secs.flatMap(s => s.pts.map(p => p.d));
-      const w = Math.max(Math.max(...ds) - Math.min(...ds), 1);
-      const spans = secs.map(s => { const hs = s.pts.map(p => p.h); return Math.max(...hs) - Math.min(...hs); });
-      const hcell = Math.max(...spans, 1) + w * 0.25;
+      const w = Math.max(arrMax(ds) - arrMin(ds), 1);
+      const spans = secs.map(s => { const hs = s.pts.map(p => p.h); return arrMax(hs) - arrMin(hs); });
+      const hcell = Math.max(arrMax(spans), 1) + w * 0.25;
       const wcell = w * 1.25;
       const cols = Math.max(1, Math.ceil(Math.sqrt(secs.length * hcell / wcell)));
-      const dmin = Math.min(...ds);
+      const dmin = arrMin(ds);
       const ox = any ? right + gap() : 0, oy = any ? top : 0;
       const th = w / 40;
       const lg = addLayer('横断 地盤線', 1), lc = addLayer('横断 中心', 7);
       secs.forEach((s, n) => {
         const col = n % cols, rowi = Math.floor(n / cols);
         const cx = ox + col * wcell - dmin, cy = oy - rowi * hcell;
-        const hs = s.pts.map(p => p.h), hmax = Math.max(...hs);
+        const hs = s.pts.map(p => p.h), hmax = arrMax(hs);
         const pts = s.pts.slice().sort((a, b) => a.d - b.d);
         const Y = (h: number) => cy - (hmax - h) - th * 3;
         ents.push(new CadPolyline(pts.map(p => new CadPolyline.Vertex(new Point2D(cx + p.d, Y(p.h)))), false, props('I' + n, lg)));
         const hc = s.h ?? (pts.find(p => p.d === 0)?.h ?? null);
-        const lo = Math.min(...hs);
+        const lo = arrMin(hs);
         ents.push(new CadLine(new Point2D(cx, Y(lo) - th), new Point2D(cx, Y(hmax) + th), props('I' + n, lc)));
         text1(cx, cy - th * 0.8, th * 1.2, s.name + (hc !== null ? '  (' + hc.toFixed(3) + ')' : ''), lc, 'I' + n, true);
       });

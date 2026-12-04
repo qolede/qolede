@@ -132,15 +132,16 @@ export function albumPlan(items: string[][], per: number, cls: AlbumCls, cover: 
   });
   return pages;
 }
-// 本文の大きさ (A4 縦、余白 上 14・下 12・左 15・右 10 mm)
-export const ALBUM_PAGE = { W: 210, H: 297, TOP: 14, BOTTOM: 12, LEFT: 15, RIGHT: 10, BODY_W: 185, BODY_H: 271, GAP: 4, HEAD: 6 };
+// 本文の大きさ (A4 縦、余白 上 14・下 12・左 15・右 10 mm)。ページの高さは画面の CSS (.pa-page) と同じ 296.4 mm (改ページのはみ出しよけ) なので、本文は 270.4 mm
+export const ALBUM_PAGE = { W: 210, H: 297, TOP: 14, BOTTOM: 12, LEFT: 15, RIGHT: 10, BODY_W: 185, BODY_H: 270.4, GAP: 4, HEAD: 6 };
 /** 1 ページの写真の枠の大きさ (mm)。見出しの行の数 heads だけ枠を小さくして、1 ページの枚数を保つ。説明欄の幅も返す */
 export function albumFrame(per: number, heads: number): { w: number; h: number; desc: number } {
   const P = ALBUM_PAGE;
   const maxH = per === 2 ? 102 : 84;
-  const h = Math.min(maxH, (P.BODY_H - (per - 1) * P.GAP - heads * P.HEAD) / per);
+  // 切り捨てて、丸めで本文の高さを超えないようにする
+  const h = Math.floor(Math.min(maxH, (P.BODY_H - (per - 1) * P.GAP - heads * P.HEAD) / per) * 100) / 100;
   const w = Math.round(h * 4 / 3 * 100) / 100;
-  return { w, h: Math.round(h * 100) / 100, desc: Math.round((P.BODY_W - w - P.GAP) * 100) / 100 };
+  return { w, h, desc: Math.round((P.BODY_W - w - P.GAP) * 100) / 100 };
 }
 /** 縮めた写真の幅・高さ (画素)。枠 (mm) に収まる大きさを dpi で。元より大きくはしない */
 export function albumPixels(iw: number, ih: number, frameW: number, frameH: number, dpi: number): { w: number; h: number } {
