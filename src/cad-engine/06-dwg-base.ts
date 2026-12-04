@@ -7,6 +7,7 @@ import type { CadEntity } from './00-model';
 import { DwgBitReader } from './06-dwg-bits';
 import { readDwgHatch } from './06-dwg-hatch';
 import { DwgHelpers } from './06-dwg-helpers';
+import { SplineEvaluator } from './09-transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
@@ -1150,10 +1151,11 @@ export class BaseDwgParser {
         fitPoints = [];
       const weights: number[] = [];   // 【追加 0.857】
       let flags = 0;
+      let tan0: Point2D | null = null, tan1: Point2D | null = null;
       if (scenario === 2) {
         r.readBD(); // fit tolerance
-        r.read3BD(); // begin tangent
-        r.read3BD(); // end tangent
+        const bt = r.read3BD(), et = r.read3BD();   // 【変更 0.968】両端の接線 (通過点を通る曲線を作るのに使う。C-1)
+        tan0 = new Point2D(bt[0], bt[1]); tan1 = new Point2D(et[0], et[1]);
         const numFitPts = r.readBL();
         if (!(numFitPts <= DWG_POLY_POINTS)) throw new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.857】上の LWPOLYLINE と同じ
         for (let i = 0; i < numFitPts; i++) {
@@ -1185,7 +1187,10 @@ export class BaseDwgParser {
           if (weightPresent) weights.push(r.readBD());
         }
       }
-      const sp = new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
+      // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
+      // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
+      const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, false) : null;
+      const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
       ent = sp;
       // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
       // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)
