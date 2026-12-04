@@ -77,6 +77,16 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   const predictor = first(tags, 317, 1);
   if (predictor !== 1 && !(predictor === 2 && (comp === 5 || comp === 8 || comp === 32946) && bps >= 8)) return null;
   if (bps === 16 && pg.le && comp !== 1) return null;        // PDF の 16 ビットは上位から。圧縮したものは並べ替えられない
+  // 【追加 0.975】自前のデコーダーと描き方をそろえる。符号つき・浮動小数点 (SampleFormat 2・3)、値の範囲 (SMinSampleValue・SMaxSampleValue) の
+  // 指定があるもの、RGB の ReferenceBlackWhite が既定でないもの、CMYK の DotRange・NumberOfInks があるものは、自前が式どおりに描くので包まない
+  const sfmt = first(tags, 339, 1);
+  if (sfmt !== 1 && sfmt !== 4) return null;
+  if (tags[340] && tags[341] && bps >= 8) return null;
+  if (photometric === 2 && comp !== 7 && tags[532] && tags[532].length >= 6) {
+    const top = Math.pow(2, bps) - 1, rbw: number[] = tags[532];
+    if (rbw[0] !== 0 || rbw[2] !== 0 || rbw[4] !== 0 || rbw[1] !== top || rbw[3] !== top || rbw[5] !== top) return null;
+  }
+  if (photometric === 5 && ((tags[336] && tags[336].length) || first(tags, 334, 4) !== 4)) return null;
   let colorSpace = '', decode = '';
   if (ccitt) {
     if (spp !== 1 || bps !== 1 || (photometric !== 0 && photometric !== 1)) return null;
@@ -87,6 +97,7 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
     if (bps !== 8 || (tags[347] && tags[347].length)) return null;   // JPEGTables 付きは自前 (ブラウザー)
     if (spp === 1 && photometric === 1) colorSpace = '/DeviceGray';
     else if (spp === 3 && (photometric === 2 || photometric === 6)) colorSpace = '/DeviceRGB';
+    else if (spp === 4 && photometric === 5 && first(tags, 332, 1) === 1) colorSpace = '/DeviceCMYK';   // 【追加 0.975】CMYK の JPEG (ブラウザーは Adobe の反転した CMYK とみなすので、PDFium で描く)
     else return null;
   } else if (photometric === 0 || photometric === 1) {
     if (spp !== 1) return null;
@@ -238,6 +249,8 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
       data = packBitsForPdf(data);
     } else if (pl.comp === 7) {
       filter = '/DCTDecode';
+      // 【追加 0.975】RGB のまま圧縮した JPEG (Photometric 2) は色を変換させない (PDF の既定は 3 成分なら YCbCr とみなす。Technical Note 2)
+      if (pl.photometric === 2) parms = '<< /ColorTransform 0 >>';
     } else if (pl.comp === 1) {
       const need = rowBytes * h;
       if (data.length < need || (pl.bps === 16 && pg.le)) {
