@@ -9,7 +9,8 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { chunkedRead, readerContext, streamText } from '../common/reader-context';   // 【追加 0.568】
+import { numberAtBytes } from '../common/num-text';   // 【追加 0.986】
+import { chunkedRead, readerContext, streamBytes, streamText } from '../common/reader-context';   // 【追加 0.568】
 import type { ReaderContext } from '../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.563】
@@ -505,6 +506,51 @@ function detectDelim(line: string): string | RegExp {
   return /\s+/;
 }
 const isNum = (s: string) => s !== '' && isFinite(Number(s));
+// 【追加 0.986】文字の点群の 1 行の欄の位置 (前後の空白を除いた始め・終わり)。readText の速い道が使う
+const FS = new Int32Array(64), FE = new Int32Array(64);
+/** UTF-8 のバイト列 s の [a, b) の 1 行を、文字にして line.trim() を split したときと同じ欄に分けて FS・FE に入れ、欄の数を返す。
+ * 数字・符号・小数点・e・空白 (空白・タブ・CR)・区切りの文字 (delim。-1 なら /\s+/) 以外のバイトがあるか、欄が 64 を超えれば 0。
+ * 使えるバイトはどれも ASCII なので、文字にしたときと位置も欄の分け方も変わらない */
+export function textFields(s: Uint8Array, a: number, b: number, delim: number): number {
+  let nf = 0, st = -1, en = -1;   // 今の欄の空白でない最初・最後の次
+  if (delim < 0) {    // line.trim() を /\s+/ で分ける (空の行は空の欄 1 つ)
+    for (let i = a; i < b; i++) {
+      const c = s[i];
+      if (c === 32 || c === 9 || c === 13) {
+        if (st >= 0) { if (nf < 64) { FS[nf] = st; FE[nf] = i; } nf++; st = -1; }
+      } else if ((c >= 48 && c <= 57) || c === 46 || c === 45 || c === 43 || c === 101 || c === 69) {
+        if (st < 0) st = i;
+      } else return 0;
+    }
+    if (st >= 0) { if (nf < 64) { FS[nf] = st; FE[nf] = b; } nf++; }
+    if (nf === 0) { FS[0] = FE[0] = a; nf = 1; }
+  } else {            // line.trim() を区切りの文字で分ける (空の欄も数える。Number と空欄の判定は欄の前後の空白を見ない)
+    // 先に行の前後の空白を除く (区切りがタブのとき、行末のタブは trim で消えて欄にならない)
+    while (a < b && (s[a] === 32 || s[a] === 9 || s[a] === 13)) a++;
+    while (b > a && (s[b - 1] === 32 || s[b - 1] === 9 || s[b - 1] === 13)) b--;
+    for (let i = a; i < b; i++) {
+      const c = s[i];
+      if (c === delim) {
+        if (nf < 64) { if (st >= 0) { FS[nf] = st; FE[nf] = en; } else FS[nf] = FE[nf] = i; }
+        nf++; st = -1;
+      } else if (c === 32 || c === 9 || c === 13) {
+        // 空白は欄の中身にしない
+      } else if ((c >= 48 && c <= 57) || c === 46 || c === 45 || c === 43 || c === 101 || c === 69) {
+        if (st < 0) st = i;
+        en = i + 1;
+      } else return 0;
+    }
+    if (nf < 64) { if (st >= 0) { FS[nf] = st; FE[nf] = en; } else FS[nf] = FE[nf] = b; }
+    nf++;
+  }
+  return nf <= 64 ? nf : 0;
+}
+/** 試験用: textFields の後の i 番目の欄の位置 [始め, 終わり) */
+export function textFieldRange(i: number): [number, number] { return [FS[i], FE[i]]; }
+/** textFields の後で、q 番目の欄の数。今までの num() と同じく、列が無い (-1) は 0、欄が足りない (Number(undefined)) は NaN、空欄は 0 */
+function fieldNum(s: Uint8Array, q: number, nf: number) {
+  return q < 0 ? 0 : q >= nf ? NaN : FS[q] === FE[q] ? 0 : numberAtBytes(s, FS[q], FE[q]);
+}
 async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {
   const ext = (name.split('.').pop() || '').toLowerCase();
   const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
@@ -560,11 +606,35 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   // ほとんどの点が白になった (0.952 のレビュー T-2)。先頭の行に 255 を超える色があれば全部を縮め、無ければ超えた値だけを縮める (LAS と同じ)
   const wideCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => Number(t[col[key]]) > 255));
   const c8 = (v: number) => Math.max(0, Math.min(255, wideCol || v > 255 ? v >> 8 : v)) | 0;
-  const lineProc = (line: string) => {
+  // 【追加 0.986】速い道: 行が数字・符号・小数点・e・空白 (空白・タブ・CR)・区切りの文字だけなら、split と Number をせず、
+  // 欄の位置だけを数えて numberAt で読む (下の textFields と common/num-text)。値・欄の分け方・空欄の扱いは今までの読み方と同じ。
+  // それ以外の文字 (引用符・全角の空白・Infinity など) を含む行は、今までの読み方に回す
+  const charDelim = typeof delim === 'string' ? delim.charCodeAt(0) : -1;
+  const cx = col.x, cy = col.y, cz = col.z;
+  const cr = col.r ?? -1, cg = col.g ?? -1, cb = col.b ?? -1, ci = col.i ?? -1, cc = col.c ?? -1;
+  const fastProc = (s: Uint8Array, nf: number) => {
+    if (cx >= nf || FS[cx] === FE[cx] || cy >= nf || FS[cy] === FE[cy] || cz >= nf || FS[cz] === FE[cz]) { bad++; return; }
+    const x = numberAtBytes(s, FS[cx], FE[cx]), y = numberAtBytes(s, FS[cy], FE[cy]), z = numberAtBytes(s, FS[cz], FE[cz]);
+    if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
+    const r = Math.round(fieldNum(s, cr, nf) * cs), g = Math.round(fieldNum(s, cg, nf) * cs), bb = Math.round(fieldNum(s, cb, nf) * cs);
+    if (r > c16) c16 = r;
+    if (g > c16) c16 = g;
+    if (bb > c16) c16 = bb;
+    sp.add(x, y, z, c8(r), c8(g), c8(bb), fieldNum(s, ci, nf), fieldNum(s, cc, nf));
+  };
+  // 【変更 0.986】行は UTF-8 のバイト列のまま受け取る (改行はどれも ASCII なので、文字にしてから分けたときと同じ行になる)。
+  // 速い道で読めない行だけ、その行を文字にして今までの読み方で読む
+  // 行の中の BOM は外さない (0.985 までの streamText はファイルの頭の BOM だけを外した。頭の BOM は下で飛ばす)
+  const lineTd = new TextDecoder('utf-8', { ignoreBOM: true });
+  const lineProc = (bytes: Uint8Array, ls: number, le: number, last = false) => {
     if (skipLeft > 0) { skipLeft--; return; }
-    if (line === '' || line === '\r') return;
+    if (ls === le || (le - ls === 1 && bytes[ls] === 13)) return;   // '' と '\r'
     const idx = lineNo++;
     if (k > 1 && idx % k !== 0) return;
+    const nf = textFields(bytes, ls, le, charDelim);
+    if (nf > 0) { fastProc(bytes, nf); return; }
+    // 最後の行は、0.985 までと同じく、途中で切れた UTF-8 の文字を捨てる (streamText は最後に decoder を流し切らなかった)
+    const line = last ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(ls, le), { stream: true }) : lineTd.decode(bytes.subarray(ls, le));
     const t = split(line.trim());
     // 【変更 0.648】空欄は Number('') = 0 になるので、x だけでなく y・z も空欄・欠けを先に確かめる (0.622 の詳細追加レビューの D02)
     const blank = (q: number) => t[q] === undefined || t[q].trim() === '';
@@ -577,16 +647,22 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     if (b > c16) c16 = b;
     sp.add(x, y, z, c8(r), c8(g), c8(b), num(t, 'i'), num(t, 'c'));
   };
-  const rest = await streamText(file, o, {
-    onText: text => {
-      let a = 0, nl: number;
-      while ((nl = text.indexOf(crOnly ? '\r' : '\n', a)) >= 0) { lineProc(text.slice(a, nl)); a = nl + 1; }
-      return a;
-    },
-    info: () => lineNo.toLocaleString() + ' 点',
-  });
-  if (rest === null) return null;
-  if (rest.trim()) lineProc(rest);
+  // 【変更 0.986】UTF-8 を文字にせず、バイト列のまま行に分ける (0.985 までは streamText で文字にしてから indexOf で分けていた)
+  const NL = crOnly ? 13 : 10;
+  let carry = new Uint8Array(0), done = 0;
+  const ok = await streamBytes(file, async value => {
+    done += value.length;
+    let buf = value;
+    if (carry.length) { buf = new Uint8Array(carry.length + value.length); buf.set(carry); buf.set(value, carry.length); }
+    let a = 0, nl: number;
+    if (done === value.length && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) a = 3;   // ファイルの頭の BOM
+    while ((nl = buf.indexOf(NL, a)) >= 0) { lineProc(buf, a, nl); a = nl + 1; }
+    carry = buf.slice(a);
+    o.progress(Math.min(1, done / file.size), lineNo.toLocaleString() + ' 点');
+    await o.yield();
+  }, { before: () => o.alive() });
+  if (!ok) return null;
+  if (new TextDecoder('utf-8', { ignoreBOM: true }).decode(carry, { stream: true }).trim()) lineProc(carry, 0, carry.length, true);
   void ncol;
   // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
   const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString() + ' 行は数として読めず、飛ばしました'] : []);

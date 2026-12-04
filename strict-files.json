@@ -116,6 +116,7 @@
     "src/app/27-landxml-draw.ts",
     "src/app/28-jpr.ts",
     "src/app/29-landxml-gl.ts",
+    "src/common/num-text.ts",
     "src/app/30-point-read.ts",
     "src/app/31-point-view.ts",
     "src/app/32-point-map.ts"
