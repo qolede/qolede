@@ -64,6 +64,7 @@ const TouchUI_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
+  SIDE_MIN: 1400,   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
   init() {
     TouchUI.arrangeToolbar();
@@ -285,7 +286,10 @@ const TouchUI_ = {
     const shelf = document.createElement('div'); shelf.id = 'viewer-shelf'; column.appendChild(shelf);
     const attr = pageEl('overlay-attr');
     const host = document.createElement('aside'); host.id = 'attr-host'; host.setAttribute('aria-label', 'ファイル属性');
-    host.innerHTML = '<div class="attr-heading"><strong>属性</strong><button type="button" id="attr-close">閉じる</button></div>';
+    // 【追加 0.980】広い画面では、属性を内容の右の列に並べる (UIUX改良案 3。0.935 で外した「右側に固定」を、見出しの切り替えで戻した)。
+    //   覚え方: edeliv-attr-side (無ければ並べる、'0' で浮かべる)。狭い画面では切り替えを隠し、いつも浮かべる
+    host.innerHTML = '<div class="attr-heading"><strong>属性</strong><button type="button" id="attr-side" aria-pressed="true" hidden>浮かべる</button>' +
+      '<button type="button" id="attr-close">閉じる</button></div>';
     pane.appendChild(host); host.appendChild(attr);
     const close = pageEl('attr-close');
     close.addEventListener('click', () => {
@@ -297,6 +301,14 @@ const TouchUI_ = {
     host.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.click(); }
     });
+    const sideBtn = pageEl('attr-side');
+    const sidePref = () => { try { return localStorage.getItem('edeliv-attr-side') !== '0'; } catch (e) { ignored('読めなければ並べる', e); return true; } };
+    sideBtn.addEventListener('click', () => {
+      try { localStorage.setItem('edeliv-attr-side', sidePref() ? '0' : '1'); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
+      apply();
+      sideBtn.focus();
+    });
+    sideBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
     const controls = document.createElement('div'); controls.id = 'tree-controls';
     pageEl('sidebar').prepend(controls);
     const searchGroup = pageEl('tb-search').closest('.tb-group') || pageEl('tb-search');
@@ -338,7 +350,16 @@ const TouchUI_ = {
       host.hidden = !shown;
       pageEl('attr-toggle-btn').setAttribute('aria-expanded', String(shown));
       let changed = false;
-      if (host.parentElement !== pane) { pane.appendChild(host); changed = true; }
+      // 広い画面 = 内容と左欄を合わせた幅が TouchUI.SIDE_MIN 以上 (属性の列を除いて測る)
+      const wide = workspace.clientWidth >= TouchUI.SIDE_MIN && !TouchUI.drawer;
+      const side = wide && sidePref();
+      sideBtn.hidden = !wide;
+      sideBtn.textContent = side ? '浮かべる' : '右に並べる';
+      sideBtn.title = side ? '属性を内容の上に重ねて表示します' : '属性を内容の右に並べて、内容を隠さないようにします';
+      sideBtn.setAttribute('aria-pressed', String(side));
+      host.classList.toggle('attr-side', side);
+      const hostTarget = side ? workspace : pane;
+      if (host.parentElement !== hostTarget) { hostTarget.appendChild(host); changed = true; }
       const toolTarget = bottom.checked ? shelf : pane;
       for (const tool of tools) if (tool.parentElement !== toolTarget) { toolTarget.appendChild(tool); changed = true; }
       if (imageWidth > 0) {
@@ -348,7 +369,7 @@ const TouchUI_ = {
           ImageView.apply();
         }
       }
-      const key = [shown, bottom.checked].join('/');
+      const key = [shown, bottom.checked, side].join('/');
       if (changed || TouchUI.layoutKey !== key) { TouchUI.closeZoomMenu?.(); TouchUI.layoutKey = key; TouchUI.relayout(); }
     };
     new MutationObserver(apply).observe(attr, { attributes: true, attributeFilter: ['class'] });
