@@ -33,7 +33,7 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 
 ## cad（CAD図面）
 
-Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。shp は GIS の図形で、属性（.dbf）・座標系（.prj）は同じフォルダから読む。
+Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。shp は GIS の図形で、属性（.dbf）・座標系（.prj）は同じフォルダから読む。sim は SIMA（測量の座標・画地・縦断・横断）を図にする。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -49,6 +49,7 @@ Qolédé での扱い: CAD 図面として表示。sfz は SFC の ZIP 圧縮、
 | dwfx | DWFx | DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。 | Autodesk の Design Web Format（XPS ベース） | https://en.wikipedia.org/wiki/Design_Web_Format |
 | w2d | W2D | DWF に含まれる 2D ベクター画像ストリームの形式。単独ファイルとして現れることもある。 | Autodesk の Design Web Format の一部 | https://en.wikipedia.org/wiki/Design_Web_Format |
 | shp | Shapefile（シェープファイル） | Esri が仕様を公開した GIS のベクター形式。点・線・面の図形（.shp）に、索引（.shx）・属性の表（.dbf）・座標系（.prj）・文字コード（.cpg）の同じ名前のファイルが付く。測量成果の水部・低密度ポリゴンなどで使われる。Qolédé では図形を CAD 図面と同じ画面に描き、同じフォルダの .dbf・.prj・.cpg を読む。図形を押すとその地物の属性を出す。 | Esri Shapefile Technical Description（1998） | https://ja.wikipedia.org/wiki/シェープファイル |
+| sim, sima | SIMA（測量データ共通フォーマット） | 日本測量システム工業会（JSIMA）が定めた、測量の成果を測量機・測量の CAD の間で受け渡す文字の形式。1 行が 1 つの記録（A01 座標、D00〜D99 画地、H01 縦断、I01・I02 横断など）で、文字コードは多くが Shift_JIS。Qolédé では座標の点と点名、画地（面積は座標法）、路線、縦断（高さを拡大）、横断を図にし、点や画地を押すと中身を出す。座標系は書かれていないので、地図に重ねるときは平面直角座標系の系を選ぶ。 | 測量データ共通フォーマット（SIMA）。JSIMA の仕様書 | https://www.jsima.or.jp/sima/index.html |
 
 ## office（オフィス文書）
 
