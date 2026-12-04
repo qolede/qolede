@@ -65,7 +65,8 @@ const TouchUI_ = {
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
   FOLDED: ['tb-open', 'tb-root', 'tb-up', 'btn-forward', 'tb-search-entry', 'fullscreen-btn'],   // 【追加 0.982】いつも「…」へ移すボタン
-  SIDE_MIN: 1400,   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
+  SIDE_MIN: 1400,
+  PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
   init() {
     TouchUI.arrangeToolbar();
@@ -256,9 +257,28 @@ const TouchUI_ = {
     const file = pageEl('dock-file');
     Array.from(dock.children).forEach(el => { if (el !== file) tools.appendChild(el); });
     dock.append(tools, file);
+    // 【追加 0.983】スマホの幅 (TouchUI.PHONE_W 未満) では、操作盤を「位置と ◀ ▶」と「…」の 1 段にし、他の操作は「…」で開く
+    //   (UIUX改良案 13。0.982 までは 2 段で一覧の下 4 分の 1 を覆っていた)。指で広げる・つまむ拡大はそのまま
+    const toolsBtn = document.createElement('button');
+    toolsBtn.type = 'button'; toolsBtn.className = 'tb-btn'; toolsBtn.id = 'dock-tools-btn';
+    toolsBtn.textContent = '…'; toolsBtn.title = '表示の操作 (倍率・モードなど)';
+    toolsBtn.setAttribute('aria-label', '表示の操作'); toolsBtn.setAttribute('aria-expanded', 'false'); toolsBtn.setAttribute('aria-controls', 'dock-tools');
+    file.appendChild(toolsBtn);
+    toolsBtn.addEventListener('click', () => {
+      const open = dock.classList.toggle('dock-tools-open');
+      toolsBtn.setAttribute('aria-expanded', String(open));
+      toolsBtn.classList.toggle('active', open);
+      TouchUI.closeZoomMenu?.();
+      PanelPlace.layout();
+    });
     const layout = () => {
       const width = dock.parentElement ? dock.parentElement.clientWidth : 0;
       const scale = ToolbarSize.scale();
+      const phone = width > 0 && width < TouchUI.PHONE_W;
+      if (dock.classList.contains('dock-phone') !== phone) {
+        dock.classList.toggle('dock-phone', phone);
+        if (!phone) { dock.classList.remove('dock-tools-open'); toolsBtn.setAttribute('aria-expanded', 'false'); toolsBtn.classList.remove('active'); }
+      }
       const stacked = width < 720 * scale;
       const compact = width - 40 < 230 * scale;
       if (dock.classList.contains('dock-stacked') !== stacked || dock.classList.contains('dock-compact') !== compact) TouchUI.closeZoomMenu?.();
@@ -1540,7 +1560,9 @@ const TouchUI_ = {
       TouchUI.drawer = !!(mq && mq.matches);
       document.body.classList.toggle('tree-drawer', TouchUI.drawer);
       // 引き出し式になった最初は、ツリーを出しておく (何も選べない画面にしない)
-      if (TouchUI.drawer && initial) document.body.classList.add('tree-open');
+      // 【変更 0.983】スマホの幅では始めは閉じる (一覧にフォルダが並ぶので選べる。UIUX改良案 13。0.982 までは開いたままで、成果品を
+      //   開くと引き出しが画面を覆っていた)
+      if (TouchUI.drawer && initial && window.innerWidth >= TouchUI.PHONE_W) document.body.classList.add('tree-open');
       if (!TouchUI.drawer) document.body.classList.remove('tree-open');
       TouchUI.syncTreeButton();
       if (!initial) TouchUI.relayout();

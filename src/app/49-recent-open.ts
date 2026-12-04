@@ -59,6 +59,9 @@ export const RecentOpen = {
     ul.textContent = '';
     for (const e of list) ul.appendChild(RecentOpen.row(e));
     box.hidden = list.length === 0;
+    // 【追加 0.983】履歴があるときは題字を小さくし、一覧を最初の画面に入れる (UIUX改良案 9。初めての人には今までの起動画面のまま)
+    const start = document.getElementById('start-screen');
+    if (start) start.classList.toggle('qd-has-recent', list.length > 0);
     if (!had) return;
     const lis = Array.from(ul.children) as HTMLElement[];
     const same = lis.find(l => l.dataset.id === id);

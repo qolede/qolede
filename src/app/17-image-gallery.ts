@@ -166,6 +166,9 @@ export const Gallery = {
    */
   minTilePx() {
     const dpr = window.devicePixelRatio || 1;
+    // 【追加 0.983】スマホの幅 (一覧の幅 560px 未満) では、4 列まで並べられるよう下限を 72px にする (UIUX改良案 13。0.982 までは 3 列まで)
+    const host = document.getElementById('view-folder');
+    if (host && host.clientWidth > 80 && host.clientWidth < 560) return 72;
     return dpr >= 2 ? 88 : 100;
   },
   /**
