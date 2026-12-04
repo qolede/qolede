@@ -149,3 +149,9 @@ export function albumPixels(iw: number, ih: number, frameW: number, frameH: numb
   const k = Math.min(1, fw / Math.max(1, iw), fh / Math.max(1, ih));
   return { w: Math.max(1, Math.round(iw * k)), h: Math.max(1, Math.round(ih * k)) };
 }
+
+// 【追加 0.990】撮影日順・ファイル名順でも先頭に置く写真区分 (検査でまず見る写真)。分類の見出しのどれかがこれなら 0、ほかは 1
+export const ALBUM_FIRST_CLASS = '着手前及び完成写真';
+export function albumFirstKey(heads: string[]): number {
+  return heads.some(h => String(h).replace(/および/g, '及び').replace(/\s+/g, '') === ALBUM_FIRST_CLASS) ? 0 : 1;
+}

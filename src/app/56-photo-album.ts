@@ -7,7 +7,7 @@
 // 写真は印刷の大きさ (200 dpi、高画質は 300 dpi) に縮めた JPEG にしてから並べる。縮める処理は同時に 2 件まで。
 // 片付けは PrintUI.cleanup (undo) に積む。印刷画面を閉じた後・中止・失敗・成果品の切り替えで必ず放す。
 import { ALBUM_PART_PHOTOS, ALBUM_PHOTO_BYTES, ALBUM_PREP_PARALLEL, EXIF_HEAD_BYTES } from '../common/limits';
-import { ALBUM_PAGE, albumDate, albumFrame, albumLines, albumParts, albumPeriod, albumPixels, albumPlan, parseYmd } from '../common/photo-album';
+import { ALBUM_PAGE, albumDate, albumFirstKey, albumFrame, albumLines, albumParts, albumPeriod, albumPixels, albumPlan, parseYmd } from '../common/photo-album';
 import type { AlbumCls, AlbumLine, AlbumPage } from '../common/photo-album';
 import { devLog } from '../common/ignore';
 import { showToast } from './00-prelude';
@@ -66,7 +66,9 @@ export const PhotoAlbum = {
     const cmp = (a: string, b: string) => a.localeCompare(b, 'ja', { numeric: true });
     const key = (t: AlbumItem) => { const p = parseYmd(t.date); return p ? p.y * 10000 + p.m * 100 + p.d : 99999999; };
     const pos = new Map(items.map((t, k) => [t, k]));
-    return items.slice().sort((a, b) => sort === 'date' ? key(a) - key(b) || (pos.get(a)! - pos.get(b)!) : cmp(a.path, b.path));
+    // 【追加 0.990】撮影日順・ファイル名順でも、写真区分「着手前及び完成写真」を先頭に置く (検査でまず見る写真なので。分類順では元から先頭)
+    const first = (t: AlbumItem) => albumFirstKey(t.heads);
+    return items.slice().sort((a, b) => first(a) - first(b) || (sort === 'date' ? key(a) - key(b) || (pos.get(a)! - pos.get(b)!) : cmp(a.path, b.path)));
   },
   /** 印刷の設定から、並べた写真・部・各部のページ */
   layout() {

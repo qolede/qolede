@@ -92,3 +92,14 @@ describe('ページの組み方', () => {
     expect(albumPixels(640, 480, 112, 84, 200)).toEqual({ w: 640, h: 480 });
   });
 });
+
+// 【追加 0.990】
+import { albumFirstKey } from '../../src/common/photo-album';
+describe('着手前及び完成写真を先頭に (0.990)', () => {
+  test('見出しのどれかが着手前及び完成写真 (および の書き方も) なら 0', () => {
+    expect(albumFirstKey(['写真', '着手前及び完成写真'])).toBe(0);
+    expect(albumFirstKey(['着手前および完成写真', '道路改良'])).toBe(0);
+    expect(albumFirstKey(['施工状況写真'])).toBe(1);
+    expect(albumFirstKey([])).toBe(1);
+  });
+});
