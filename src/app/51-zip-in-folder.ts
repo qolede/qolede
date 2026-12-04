@@ -14,12 +14,15 @@
 //     で、今のフォルダを閉じて納品 ZIP として開ける (34-zip-open の ZipDelivery.open)。
 //   ・広げたファイルの記録は AppState.files の後ろに足す (前からある添字・履歴・参考図の索引は変えない)。
 // 画面に触らない部分 (記録とツリーの行を作る zipChildren・目次の数の zipSummary) は 51-zip-children。試験 tests/unit/zip-in-folder-0954.test.ts。
+// 【変更 0.959】LZH (.lzh・.lha)・tar・gz・tar.gz (.tgz)・ifcZIP (.ifczip) も同じように目次を出して広げる (読みは common/archive)。
+//   「電子成果品として開き直す」は ZIP だけ (納品 ZIP の部品が ZIP しか読まないため)。試験 tests/unit/archive-0959.test.ts。
 // =================================================================================================
 import { failReason } from '../common/errors';
 import { escapeHtml } from '../common/html';
 import { ZipReader } from '../common/zip';
 import type { ZipEntryList } from '../common/zip';
-import { ZipDelivery as ZipRead } from '../common/zip-delivery';
+import { archiveKind, listArchive, readArchive } from '../common/archive';
+import type { ArchiveKind, ArchiveList } from '../common/archive';
 import { showToast } from './00-prelude';
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import type { FileRec } from './02-file-rec';
@@ -37,23 +40,27 @@ import type { ZipChildren } from './51-zip-children';
 export * from './51-zip-children';
 
 const fmtBytes = (n: number) => FileInfo.fmt(n);
+/** 【追加 0.959】書庫の種類の呼び名 */
+export const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : 'ZIP');
 
 export const ZipInFolder = {
   busy: false,
   /** ツリーで選んだ ZIP の目次を出す。ZIP でなければ false (ほかの表示に回す) */
   async show(fd: FileRec, token: number): Promise<boolean> {
-    if (!fd.file || !/\.zip$/i.test(fd.name)) return false;
-    showUnsupported('ZIP の目次を読んでいます...');
-    let entries: ZipEntryList;
-    try { entries = await ZipReader.listEntriesOfBlob(fd.file); }
+    const kind = fd.file ? archiveKind(fd.name) : null;
+    if (!fd.file || !kind) return false;
+    const label = archiveLabel(kind);
+    showUnsupported(label + ' の目次を読んでいます...');
+    let entries: ZipEntryList | ArchiveList;
+    try { entries = kind === 'zip' ? await ZipReader.listEntriesOfBlob(fd.file) : await listArchive(fd.file, kind); }
     catch (e) {
       if (isPreviewStale(token)) return true;
-      showUnsupported('ZIP を読めませんでした。' + (failReason(e) || ''), true);
+      showUnsupported(label + ' を読めませんでした。' + (failReason(e) || ''), true);
       return true;
     }
     if (isPreviewStale(token)) return true;
     const s = zipSummary(entries);
-    showUnsupported('ZIP「' + fd.name + '」: ファイル ' + s.files.length.toLocaleString() + ' 件 (展開すると ' + fmtBytes(s.bytes) + ')');
+    showUnsupported(label + '「' + fd.name + '」: ファイル ' + s.files.length.toLocaleString() + ' 件 (展開すると ' + fmtBytes(s.bytes) + ')');
     const host = document.getElementById('view-unsupported');
     if (!host) return true;
     const box = document.createElement('div');
@@ -64,10 +71,10 @@ export const ZipInFolder = {
     open.type = 'button';
     open.textContent = '中のファイルをツリーに広げる';
     open.title = '中のファイルを取り出して、この ZIP の行の下に並べます。ほかのファイルと同じように開けます';
-    open.disabled = !s.files.length;
+    open.disabled = !s.files.length || s.bad === s.files.length;
     open.addEventListener('click', () => { void ZipInFolder.expand(fd); });
     bar.appendChild(open);
-    if (s.delivery) {
+    if (s.delivery && kind === 'zip') {
       const again = document.createElement('button');
       again.type = 'button';
       again.textContent = '電子成果品として開き直す';
@@ -77,7 +84,9 @@ export const ZipInFolder = {
     }
     box.appendChild(bar);
     const notes: string[] = [];
-    if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。');
+    if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。' +
+      (kind === 'zip' ? '' : '(電子成果品として開き直せるのは ZIP だけです。)'));
+    if (s.bad) notes.push('取り出せない ' + s.bad.toLocaleString() + ' 件があります (古い圧縮方式・リンクなど)。');
     if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString() + ' 件は開けません。');
     if (entries.omitted) notes.push('目次の件数の上限を超えるため、' + entries.omitted.toLocaleString() + ' 件は数えていません。');
     if (entries.broken) notes.push('目次が途中で壊れているため、' + entries.broken.toLocaleString() + ' 件は読めませんでした。');
@@ -90,7 +99,8 @@ export const ZipInFolder = {
       n.textContent = e.name.replace(/\\/g, '/');
       const z = document.createElement('span');
       z.className = 'qd-zip-in-size';
-      z.textContent = fmtBytes(e.uSize || 0) + (e.encrypted ? ' (暗号化)' : '');
+      const bad = (e as { bad?: string }).bad;
+      z.textContent = fmtBytes(e.uSize || 0) + (e.encrypted ? ' (暗号化)' : '') + (bad ? ' (取り出せません: ' + bad + ')' : '');
       li.append(n, z);
       ul.appendChild(li);
     }
@@ -103,6 +113,7 @@ export const ZipInFolder = {
   async expand(fd: FileRec) {
     if (ZipInFolder.busy || !fd.file) return;
     const zip = fd.file;
+    const label = archiveLabel(archiveKind(fd.name));
     const gen = AppState.datasetGeneration;
     const main = document.getElementById('unsupported-main');
     ZipInFolder.busy = true;
@@ -110,37 +121,37 @@ export const ZipInFolder = {
     try {
       const base = zip.customPath || zip.name;
       let last = 0;
-      const r = await ZipRead.read(zip, (i, n) => {
+      const r = await readArchive(zip, base, (i, n) => {
         const now = performance.now();
         if (now - last < 150 || !main || AppState.files[AppState.currentIndex] !== fd) return;
         last = now;
-        main.textContent = 'ZIP を展開中: ' + i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件';
-      }, { base });
+        main.textContent = label + ' を展開中: ' + i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件';
+      });
       if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
       const hides = (x: string, path: string) => XmlInTree.hides(x, HIDDEN_EXTENSIONS, path);
-      const c = zipChildren(fd.id, fd.name, base, r.files, hides, AppState.files.length);
+      const c = zipChildren(fd.id, fd.name, base, r.files, hides, AppState.files.length, label);
       if (!c.fileCount) {
-        showToast('ZIP「' + fd.name + '」の中に開けるファイルがありませんでした' + (r.notes.length ? '。' + r.notes.join('。') : ''), 'warning');
-        if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = 'ZIP「' + fd.name + '」の中に開けるファイルがありませんでした。';
+        showToast(label + '「' + fd.name + '」の中に開けるファイルがありませんでした' + (r.notes.length ? '。' + r.notes.join('。') : ''), 'warning');
+        if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = label + '「' + fd.name + '」の中に開けるファイルがありませんでした。';
         return;
       }
-      ZipInFolder.apply(fd, c);
-      if (r.notes.length) showToast('ZIP: ' + r.notes.join('。'), 'warning');
+      ZipInFolder.apply(fd, c, label);
+      if (r.notes.length) showToast(label + ': ' + r.notes.join('。'), 'warning');
       // 開いているのがこの ZIP なら、フォルダの一覧に出し直す (TreeMode.reorder が今の行がフォルダなら出し直す。ほかを開いていれば触らない)
     } catch (e) {
       console.error(e);
-      if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = 'ZIP を展開できませんでした。' + (failReason(e) || '');
+      if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = label + ' を展開できませんでした。' + (failReason(e) || '');
     } finally {
       ZipInFolder.busy = false;
       for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) b.disabled = false;
     }
   },
   /** 作った記録と行を、今の成果品に足す (ZIP の行はフォルダの行になる) */
-  apply(fd: FileRec, c: ZipChildren) {
+  apply(fd: FileRec, c: ZipChildren, label = 'ZIP') {
     const zipName = fd.name;
     fd.type = 'folder';
     fd.file = null;
-    fd.attrHtml = fd.tooltip = '<div class="attr-row attr-header">ZIP: ' + escapeHtml(zipName) + '</div>' +
+    fd.attrHtml = fd.tooltip = '<div class="attr-row attr-header">' + escapeHtml(label) + ': ' + escapeHtml(zipName) + '</div>' +
       '<div class="attr-row attr-note">中のファイル ' + c.fileCount.toLocaleString() + ' 件をこの下に広げました (管理ファイルの属性は付きません)。</div>';
     for (const r of c.recs) {
       const i = AppState.files.length;

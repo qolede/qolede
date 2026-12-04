@@ -1,0 +1,321 @@
+// =================================================================================================
+// 【追加 0.959】ZIP 以外の書庫 (LZH・tar・gz・tar.gz) の目次と取り出し (画面に触らない部分)。
+// 作者の依頼 (先送りしてきた実装候補_0956 の 1。電子納品_未対応ファイル形式の洗い出し_0952 の #13・#14・#20)。
+//   ・LZH (.lzh・.lha): 平成 10 年代の成果品・添付に多い。ヘッダーのレベル 0・1・2、方式は -lh0- (無圧縮)・-lh5-・-lh6-・-lh7-
+//     (展開は一太郎の圧縮文書と同じ common/lh5 の lh5Decode)。-lh1-・-lh4- などの古い方式は「取り出せない」と数える。
+//     名前は Shift_JIS が多いので、UTF-8 として正しく読めなければ Shift_JIS で読む。中身ごとの CRC-16 を確かめる。
+//   ・tar (.tar): ustar・GNU の長い名前 (L)・pax の path を読む。中身は書庫のファイルから切り出すだけ (丸ごとは読まない)。
+//   ・gz (.gz): 中身 1 つ。名前は gzip の頭の元の名前 (無ければ .gz を外した名前)。展開はブラウザーの DecompressionStream。
+//   ・tar.gz (.tgz・.tar.gz): gz を展開してから tar として読む。
+//   ・ifcZIP (.ifczip) は中身が ZIP なので ZIP の部品 (common/zip) で読む (archiveKind が 'zip' を返す)。
+// 取り出した中身は ZIP と同じ形 (ZipFile。customPath は「base/中のパス」) にし、パスの掃除・深さ・重複・合計の上限の扱いも
+// zip-delivery と同じにする。7z・RAR は読まない (展開の部品が大きく、RAR は使用許諾に制約がある)。
+// 画面の部分は src/app/51-zip-in-folder.ts。ほかの分野を読まない。
+// =================================================================================================
+import { FormatError, UserError } from './errors';
+import { ignored } from './ignore';
+import { ARCHIVE_READ_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ZipDelivery, cleanEntryPath } from './zip-delivery';
+import type { ZipFile, ZipOpened } from './zip-delivery';
+import { crc16, lh5Decode } from './lh5';
+
+export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz';
+
+/** 書庫の 1 件 (目次)。data は中身を取り出す関数 (呼ぶまで展開しない) */
+export interface ArchiveEntry {
+  name: string;          // 書庫に書かれたパス (区切りは /)
+  uSize: number;         // 展開した大きさ (分からなければ 0)
+  encrypted: boolean;    // ZIP の目次と同じ形にするため (LZH・tar・gz は暗号化が無い)
+  mtime?: number;        // 更新日時 (ミリ秒)
+  dir?: boolean;
+  bad?: string;          // 取り出せない理由 (未対応の方式など)
+  data?: () => Promise<Uint8Array>;
+}
+export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };
+
+/** 拡張子から書庫の種類を決める。開けない書庫 (7z・RAR) や書庫でないものは null */
+export function archiveKind(name: string): ArchiveKind | null {
+  const n = name.toLowerCase();
+  if (/\.(zip|ifczip)$/.test(n)) return 'zip';
+  if (/\.(lzh|lha)$/.test(n)) return 'lzh';
+  if (/\.(tgz|tar\.gz)$/.test(n)) return 'tgz';
+  if (/\.tar$/.test(n)) return 'tar';
+  if (/\.gz$/.test(n)) return 'gz';
+  return null;
+}
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+let sjis: TextDecoder | null = null;
+/** 名前のバイト列を文字にする。UTF-8 として正しければ UTF-8、そうでなければ Shift_JIS */
+export function nameText(b: Uint8Array): string {
+  let ascii = true;
+  for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
+  if (ascii) return String.fromCharCode(...b);
+  try { return utf8.decode(b); } catch (e) { ignored('UTF-8 でない名前は Shift_JIS で読む', e); }
+  try { return (sjis || (sjis = new TextDecoder('shift_jis'))).decode(b); } catch (e) { ignored('Shift_JIS を読めない環境では 1 バイトずつ', e); return String.fromCharCode(...b); }
+}
+
+/** MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に */
+function dosTime(v: number): number | undefined {
+  const t = v & 0xffff, d = v >>> 16;
+  const y = 1980 + (d >>> 9), mo = (d >>> 5) & 15, da = d & 31;
+  if (!mo || mo > 12 || !da) return undefined;
+  const ms = new Date(y, mo - 1, da, t >>> 11, (t >>> 5) & 63, (t & 31) * 2).getTime();
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+async function readAll(blob: Blob, what: string): Promise<Uint8Array> {
+  if (blob.size > ARCHIVE_READ_BYTES) throw new UserError(what + 'が大きすぎるため開けません (上限 ' + Math.round(ARCHIVE_READ_BYTES / 1048576).toLocaleString() + ' MB)。');
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+// ---- LZH ----
+const LZH_METHODS: Record<string, [number, number] | null> = { '-lh5-': [14, 4], '-lh6-': [16, 5], '-lh7-': [17, 5], '-lh0-': null, '-lz4-': null };
+/** LZH の目次。a は書庫の全部 (LZH は中身ごとの頭が並ぶだけで、目次が無い) */
+export function lzhEntries(a: Uint8Array): ArchiveList {
+  const out: ArchiveList = [];
+  const dv = new DataView(a.buffer, a.byteOffset, a.byteLength);
+  const u16 = (i: number) => dv.getUint16(i, true), u32 = (i: number) => dv.getUint32(i, true);
+  // 自己解凍の書庫 (先頭が MZ) は、最初の頭を探す
+  let p = 0;
+  const headAt = (i: number) => a[i + 2] === 0x2d && a[i + 3] === 0x6c && (a[i + 4] === 0x68 || a[i + 4] === 0x7a) && a[i + 6] === 0x2d && a[i + 20] <= 2;
+  if (a.length > 22 && a[0] === 0x4d && a[1] === 0x5a && !headAt(0)) {
+    p = -1;
+    for (let i = 2; i + 22 < a.length && i < 0x100000; i++) if (headAt(i)) { p = i; break; }
+    if (p < 0) throw new FormatError('LZH 書庫として読めませんでした (中身の頭が見つかりません)。');
+  }
+  let broken = 0;
+  while (p < a.length && a[p] !== 0) {
+    if (out.length >= ZIP_ENTRIES) { out.omitted = (out.omitted || 0) + 1; break; }
+    if (p + 22 > a.length) { broken++; break; }
+    const level = a[p + 20];
+    const method = String.fromCharCode(a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6]);
+    if (!/^-l[hz][0-9a-z]-$/.test(method)) { broken++; break; }
+    let packed = u32(p + 7);
+    const size = u32(p + 11);
+    let name = '', dir = '', crc = -1, mtime: number | undefined, data = 0, hEnd = 0;
+    let nameBytes: Uint8Array | null = null, dirBytes: Uint8Array | null = null;
+    // 拡張ヘッダー (レベル 1・2): [種類 1][中身][次の大きさ 2]。大きさは種類と次の大きさを含む
+    const exts = (at: number, first: number, limit: number): number => {
+      let total = 0, size = first;
+      while (size) {
+        if (size < 3 || at + size > limit) throw new FormatError('LZH の拡張ヘッダーが壊れています。');
+        const type = a[at], body = a.subarray(at + 1, at + size - 2);
+        if (type === 0x01) nameBytes = body;
+        else if (type === 0x02) dirBytes = body;
+        total += size; at += size;
+        size = u16(at - 2);
+      }
+      return total;
+    };
+    try {
+      if (level === 0 || level === 1) {
+        const hsize = a[p], nl = a[p + 21];
+        if (p + 2 + hsize > a.length || 22 + nl + 2 > 2 + hsize) throw new FormatError('LZH の頭の長さ');
+        let sum = 0;
+        for (let i = p + 2; i < p + 2 + hsize; i++) sum = (sum + a[i]) & 255;
+        if (sum !== a[p + 1]) throw new FormatError('LZH の頭の検査値');
+        nameBytes = a.subarray(p + 22, p + 22 + nl);
+        crc = u16(p + 22 + nl);
+        mtime = dosTime(u32(p + 15));
+        hEnd = p + 2 + hsize;
+        if (level === 1) {
+          const extTotal = exts(hEnd, u16(hEnd - 2), a.length);
+          hEnd += extTotal;
+          packed -= extTotal;   // レベル 1 の圧縮の大きさは拡張ヘッダーを含む
+        }
+        data = hEnd;
+      } else if (level === 2) {
+        const total = u16(p);
+        if (total < 26 || p + total > a.length) throw new FormatError('LZH の頭の長さ');
+        crc = u16(p + 21);
+        const t = u32(p + 15);
+        mtime = t ? t * 1000 : undefined;
+        exts(p + 26, u16(p + 24), p + total);
+        data = p + total;
+      } else throw new FormatError('LZH の頭のレベル ' + level);
+    } catch (e) { ignored('壊れた頭から後ろは読まない (broken に数える)', e); broken++; break; }
+    if (packed < 0 || data + packed > a.length) { broken++; break; }
+    if (nameBytes) name = nameText(nameBytes);
+    if (dirBytes) dir = nameText(new Uint8Array([...(dirBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c))));
+    // レベル 0・1 の名前は、区切りに \ や 0xFF が入ることがある
+    if (!dirBytes && nameBytes) name = nameText(new Uint8Array([...(nameBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c))));
+    const path = (dir ? dir.replace(/\/*$/, '/') : '') + name;
+    const body = a.subarray(data, data + packed);
+    const isDir = method === '-lhd-';
+    const m = LZH_METHODS[method];
+    const e: ArchiveEntry = { name: (path.replace(/\\/g, '/')) + (isDir && !/\/$/.test(path) ? '/' : ''), uSize: size, encrypted: false, mtime, dir: isDir };
+    if (!isDir) {
+      if (m === undefined) e.bad = '未対応の方式 ' + method;
+      else e.data = async () => {
+        if (size > ZIP_EXPAND_BYTES) throw Object.assign(new UserError('大きすぎます'), { tooLarge: true });
+        const out = m === null ? body.slice(0, size) : lh5Decode(body, size, { np: m[0], pbit: m[1] });
+        if (out.length !== size) throw new FormatError('LZH の中身の大きさが合いません。');
+        if (crc >= 0 && crc16(out) !== crc) throw new FormatError('LZH の中身の CRC が合いません。');
+        return out;
+      };
+    }
+    out.push(e);
+    p = data + packed;
+  }
+  if (broken) out.broken = broken;
+  return out;
+}
+
+// ---- tar ----
+const tarNum = (h: Uint8Array, at: number, len: number) => {
+  if (h[at] & 0x80) {   // base-256 (8 GB を超える大きさ)
+    let v = 0;
+    for (let i = at + 1; i < at + len; i++) v = v * 256 + h[i];
+    return v;
+  }
+  const s = String.fromCharCode(...h.subarray(at, at + len)).replace(/[\0 ]+$/g, '').trim();
+  return s ? parseInt(s, 8) : 0;
+};
+const cstr = (h: Uint8Array, at: number, len: number) => { const b = h.subarray(at, at + len); const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
+/** tar の目次。read(off, len) は書庫の off から len バイトを返す */
+export async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>): Promise<ArchiveList> {
+  const out: ArchiveList = [];
+  let p = 0, longName: string | null = null, paxPath: string | null = null, broken = 0;
+  while (p + 512 <= total) {
+    const h = await read(p, 512);
+    if (h.every(c => c === 0)) break;   // 終わり (0 の区画)
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : h[i];
+    if (sum !== tarNum(h, 148, 8)) { broken++; break; }
+    const size = tarNum(h, 124, 12), type = String.fromCharCode(h[156] || 48);
+    const data = p + 512;
+    if (!Number.isFinite(size) || size < 0 || data + size > total) { broken++; break; }
+    p = data + Math.ceil(size / 512) * 512;
+    if (type === 'L') { longName = nameText(cstr(await read(data, Math.min(size, 65536)), 0, size)); continue; }
+    if (type === 'x') {
+      const t = new TextDecoder().decode(await read(data, Math.min(size, 1048576)));
+      const m = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(t);
+      if (m) paxPath = m[1];
+      continue;
+    }
+    if (type === 'g' || type === 'K') continue;
+    if (out.length >= ZIP_ENTRIES) { out.omitted = (out.omitted || 0) + 1; continue; }
+    const prefix = h[257] === 0x75 && h[345] ? nameText(cstr(h, 345, 155)) : '';
+    let name = paxPath || longName || ((prefix ? prefix + '/' : '') + nameText(cstr(h, 0, 100)));
+    paxPath = longName = null;
+    name = name.replace(/\\/g, '/');
+    const isDir = type === '5' || /\/$/.test(name);
+    const mt = tarNum(h, 136, 12);
+    const e: ArchiveEntry = { name: isDir && !/\/$/.test(name) ? name + '/' : name, uSize: size, encrypted: false, mtime: mt ? mt * 1000 : undefined, dir: isDir };
+    if (!isDir) {
+      if (type === '0' || type === '7' || h[156] === 0) e.data = () => read(data, size);
+      else e.bad = type === '1' || type === '2' ? 'リンク' : '未対応の種類 ' + type;
+    }
+    out.push(e);
+  }
+  if (broken) out.broken = broken;
+  return out;
+}
+
+// ---- gz ----
+/** gzip の頭から元の名前を読む (無ければ null) */
+export function gzName(h: Uint8Array): string | null {
+  if (h.length < 10 || h[0] !== 0x1f || h[1] !== 0x8b) return null;
+  const flg = h[3];
+  let p = 10;
+  if (flg & 4) { if (p + 2 > h.length) return null; p += 2 + (h[p] | (h[p + 1] << 8)); }
+  if (!(flg & 8)) return null;
+  const z = h.indexOf(0, p);
+  if (z < 0) return null;
+  const n = nameText(h.subarray(p, z)).replace(/\\/g, '/');
+  return n.split('/').pop() || null;
+}
+/** gzip を展開する (上限つき)。DecompressionStream が無いブラウザーでは開けない */
+export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは gzip の展開に対応していないため、開けません。');
+  const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  if (head[0] !== 0x1f || head[1] !== 0x8b) throw new FormatError('gzip として読めませんでした (頭が違います)。');
+  const reader = blob.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      n += value.length;
+      if (n > limit) throw Object.assign(new UserError('展開した大きさが上限 (' + Math.round(limit / 1048576).toLocaleString() + ' MB) を超えるため開けません。'), { tooLarge: true });
+      parts.push(value);
+    }
+  } catch (e) {
+    void reader.cancel().catch(x => ignored('取りやめの失敗は問わない', x));
+    if (e instanceof UserError) throw e;
+    throw new FormatError('gzip を展開できませんでした (壊れている可能性があります)。');
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+/** 書庫の目次を読む (中身は取り出さない。gz・tar.gz だけは展開する) */
+export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
+  if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
+  if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()));
+  if (kind === 'tgz') {
+    const u = await gunzip(blob);
+    return tarEntries(u.length, async (o, l) => u.subarray(o, o + l));
+  }
+  // gz: 中身は 1 つ。大きさは末尾の 4 バイト (2^32 で割った余り) なので目安
+  const head = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
+  const tail = new Uint8Array(await blob.slice(Math.max(0, blob.size - 4)).arrayBuffer());
+  const isize = tail.length === 4 ? (tail[0] | (tail[1] << 8) | (tail[2] << 16) | (tail[3] << 24)) >>> 0 : 0;
+  const name = gzName(head) || (blob.name || 'data.gz').replace(/\.gz$/i, '') || 'data';
+  const out: ArchiveList = [{ name, uSize: isize, encrypted: false, mtime: (blob as File).lastModified || undefined, data: () => gunzip(blob) }];
+  return out;
+}
+
+/** 書庫の中身を取り出し、customPath を「base/中のパス」にした並びにする (zip-delivery の read と同じ扱い。包みの段は外さない) */
+export async function readArchive(blob: Blob & { name?: string }, base: string,
+  onProgress: (done: number, total: number, path: string) => void = () => {}): Promise<ZipOpened> {
+  const kind = archiveKind(blob.name || '');
+  if (kind === 'zip' || kind === null) return ZipDelivery.read(blob, onProgress, { base });
+  const entries = await listArchive(blob, kind);
+  const notes: string[] = [], files: ZipFile[] = [];
+  const seen = new Set<string>();
+  const work: { e: ArchiveEntry; path: string }[] = [];
+  let unsafe = 0, dup = 0, deep = 0, bad = 0, capped = 0, big = 0, total = 0;
+  const reasons = new Set<string>();
+  for (const e of entries) {
+    if (e.dir) continue;
+    const path = cleanEntryPath(e.name);
+    if (path === null) { unsafe++; continue; }
+    if (path.split('/').length > ZIP_PATH_DEPTH) { deep++; continue; }
+    if (seen.has(path.toLowerCase())) { dup++; continue; }
+    seen.add(path.toLowerCase());
+    work.push({ e, path });
+  }
+  for (let i = 0; i < work.length; i++) {
+    const { e, path } = work[i];
+    onProgress(i, work.length, path);
+    if (e.bad || !e.data) { bad++; if (e.bad) reasons.add(e.bad); continue; }
+    if (e.uSize > ZIP_EXPAND_BYTES) { big++; continue; }
+    if (total + e.uSize > ZIP_DELIVERY_BYTES) { capped++; continue; }
+    let bytes: Uint8Array;
+    try { bytes = await e.data(); }
+    catch (err: any) {
+      if (err && err.tooLarge) { big++; continue; }
+      console.warn('書庫の中身を取り出せませんでした:', path, err); bad++; continue;
+    }
+    if (total + bytes.length > ZIP_DELIVERY_BYTES) { capped++; continue; }
+    total += bytes.length;
+    const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified: e.mtime ?? ((blob as File).lastModified || 0) }) as ZipFile;
+    f.customPath = base + '/' + path;
+    files.push(f);
+  }
+  onProgress(work.length, work.length, '');
+  if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
+  if (big) notes.push('1 件の大きさの上限 (' + Math.round(ZIP_EXPAND_BYTES / 1048576).toLocaleString() + ' MB) を超える ' + big.toLocaleString() + ' 件は開いていません');
+  if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (' + (reasons.size ? [...reasons].join('・') : '壊れているか、未対応の圧縮方式') + ')');
+  if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');
+  if (deep) notes.push('フォルダの階層が ' + ZIP_PATH_DEPTH + ' を超える ' + deep + ' 件を飛ばしました');
+  if (dup) notes.push('同じパスの重複 ' + dup + ' 件は最初のものだけ開きました');
+  if (entries.omitted) notes.push('書庫の中身が ' + ZIP_ENTRIES.toLocaleString() + ' 件を超えるため、残りは開いていません');
+  if (entries.broken) notes.push('書庫が途中で壊れているため、その後ろは開いていません');
+  return { rootName: base, files, notes };
+}
