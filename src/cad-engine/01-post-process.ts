@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, ownEntry, PaperLayout, Point2D } from './00-model';
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './00-model';
 // =================================================================================================
 /**
  * Post-processing logic shared between DxfReader and DwgReader.
@@ -170,7 +170,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       }
       if (!measurement) continue; // mathacadは計測値を算出できない場合その寸法をスキップする
       let dimText = e.dimensionText();
+      // 【変更 0.971】空白 1 つは「寸法の値を出さない」、文の中の <> は測った値に置き換える (仕様書の DIMENSION の 1)。
+      // 0.970 までは「<>」だけのときしか置き換えず、空白 1 つの寸法に空白を足し、「L=<>」はそのまま出した
+      if (dimText === " ") continue;
       if (!dimText || dimText === "<>") dimText = measurement;
+      else if (dimText.includes("<>")) dimText = dimText.split("<>").join(measurement);
       let hasMtext = false,
         needsTextFill = false;
       for (const be of block.entities()) {
@@ -456,6 +460,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (e.literal) nt.literal = true;   // 【追加 0.475】
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             if (e.mirror) nt.mirror = e.mirror;   // 【追加 0.706】文字の鏡像の印 (ブロックの鏡像の置き方での文字の扱いは今までどおり)
+            if (e.oblique) nt.oblique = e.oblique;   // 【追加 0.971】斜体の角度
             result.push(nt);
           }
         } else if (e instanceof CadMtext) {
@@ -466,6 +471,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(new CadSolid(tp(e.p1), tp(e.p2), tp(e.p3), tp(e.p4), resolveByBlock(e._props)));
         } else if (e instanceof CadPoint) {
           result.push(new CadPoint(tp(e.pos), resolveByBlock(e._props)));
+        } else if (e instanceof CadXline) {
+          // 【追加 0.971】向きは線形の部分だけを掛ける
+          result.push(new CadXline(tp(e.base), new Point2D(LA * e.dir.x + LB * e.dir.y, LC * e.dir.x + LD * e.dir.y), e.ray, resolveByBlock(e._props)));
+        } else if (e instanceof CadWipeout) {
+          result.push(new CadWipeout(e.boundary.map(tp), e.frame, resolveByBlock(e._props)));   // 【追加 0.971】
         } else if (e instanceof CadEllipse && nonUni) {
           // 【追加 0.706】縦横の尺度が違うときは、長軸・短軸を変えた 2 つの直径から新しい楕円の軸を求める
           const r = e.ratioVal, ux = e.majorEnd.x, uy = e.majorEnd.y;

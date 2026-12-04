@@ -1,5 +1,5 @@
 import type { HatchPatLine } from '../cad-engine/00-model';   // 【追加 0.706】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import type { RasterImg } from './39-sxf-raster';
 import { JwwColor, ViewTheme, WheelZoomDir } from './00-view-prefs';
@@ -402,7 +402,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // (ezdxf の Viewport.get_transformation_matrix と同じ順)。0.701 までは傾きを読まず、傾けたビューも傾けずに描いた
         const twisted = vp.twist ? CadRenderer.twistEntities(doc, vp.twist, vp.target || new Point2D(0, 0)) : doc.entities();
         const transformed = CadRenderer.composeModelEntities(twisted, xf, doc.blocks());
-        for (const t of transformed) pushEntity(vpCache, t);
+        // 【追加 0.971】このビューポートで凍結した画層の図形は出さない (VIEWPORT の 331)。名前は大文字小文字を区別しない
+        const frz = vp.frozen && vp.frozen.length ? new Set(vp.frozen.map(n => n.toUpperCase())) : null;
+        for (const t of transformed) if (!frz || !frz.has(String(t.properties()?.layerName || '').toUpperCase())) pushEntity(vpCache, t);
         this._viewportClips.push({
           rect: vp.paperBounds(),
           layerCache: vpCache,
@@ -839,6 +841,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 0.952 までは、長い注記の下の方だけが画面に入ったとき、回した文字の先だけが入ったとき、「表示中の範囲」の印刷で文字が
   // 範囲の縁にかかったときに、見えているはずの文字がまるごと消えた (0.952 のレビュー V-1)
   static cullBounds(ent: CadEntity & { __bb?: Bounds2D | null; __cb?: Bounds2D | null }) {
+    if (ent instanceof CadXline) return null;   // 【追加 0.971】画面の端まで伸ばすので、いつも描く
     if (!(ent instanceof CadText || ent instanceof CadMtext)) return CadRenderer.entityBounds(ent);
     const keep = ent as { __cb?: Bounds2D | null };
     let b = keep.__cb;
@@ -1610,6 +1613,32 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.lineTo(p3[0], p3[1]);
       ctx.closePath();
       ctx.fill();
+    } else if (ent instanceof CadXline) {
+      // 【追加 0.971】XLINE・RAY。画面の外まで伸ばして引く
+      const d = Math.hypot(ent.dir.x, ent.dir.y);
+      if (!(d > 0) || !Number.isFinite(d)) return;
+      const ux = ent.dir.x / d, uy = ent.dir.y / d;
+      // 伸ばす長さ: 基点から画面 (仮の画面) の中心までと、画面の対角線の分 (回した表示でも足りる)
+      const vs = this._vsize(), c = this._screenToWorld(vs.w / 2, vs.h / 2);
+      const far = Math.hypot(c[0] - ent.base.x, c[1] - ent.base.y) + 3 * Math.hypot(vs.w, vs.h) / Math.abs(this.view.scale || 1);
+      if (!(far > 0) || !Number.isFinite(far)) return;
+      const a = this.toScreen(ent.ray ? ent.base.x : ent.base.x - ux * far, ent.ray ? ent.base.y : ent.base.y - uy * far);
+      const b = this.toScreen(ent.base.x + ux * far, ent.base.y + uy * far);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    } else if (ent instanceof CadWipeout) {
+      // 【追加 0.971】WIPEOUT。背景の色で塗って下の図形を隠し、枠を出す指定なら図形の色で枠を引く
+      if (ent.boundary.length < 3) return;
+      ctx.beginPath();
+      ent.boundary.forEach((p, i) => { const s = this.toScreen(p.x, p.y); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
+      ctx.closePath();
+      ctx.save();
+      ctx.fillStyle = CadRenderer.themeBg(this.theme);
+      ctx.fill();
+      ctx.restore();
+      if (ent.frame) ctx.stroke();
     } else if (ent instanceof CadPoint) {
       const p = this.toScreen(ent.pos.x, ent.pos.y);
       ctx.beginPath();
@@ -1657,6 +1686,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (Math.abs(ent.wf - 1.0) > 0.01) ctx.scale(ent.wf, 1);
       // 【追加 0.706】DXF の TEXT の鏡像 (71 の 2 = 左右、4 = 上下)。挿入点を軸に裏返す
       if (ent.mirror) ctx.scale(ent.mirror & 2 ? -1 : 1, ent.mirror & 4 ? -1 : 1);
+      // 【追加 0.971】斜体 (DXF の 51・DWG の Oblique ang)。字の上ほど右へずらす (画面の y は下向きなので x' = x − tan(角度)·y)
+      if (ent.oblique) ctx.transform(1, 0, -Math.tan(ent.oblique * Math.PI / 180), 1, 0, 0);
       // 【重大バグ修正】以前はplainText()(改行\nを含みうる)を1回のfillText()
       // 呼び出しでそのまま渡していたが、Canvas APIは\nを改行として解釈しない
       // ため、複数行が全て同じ位置に重なって描画されていた(実データ:

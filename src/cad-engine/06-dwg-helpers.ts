@@ -110,6 +110,13 @@ export class DwgHelpers {
     const named: Record<string, string> = { SJIS: 'shift_jis', SHIFT_JIS: 'shift_jis', 'SHIFT-JIS': 'shift_jis', 'EUC-JP': 'euc-jp', EUCJP: 'euc-jp',
       GBK: 'gbk', GB2312: 'gbk', BIG5: 'big5', 'EUC-KR': 'euc-kr', KSC5601: 'euc-kr', JOHAB: 'euc-kr' };
     if (named[cp]) return named[cp];
+    // 【追加 0.971】$DWGCODEPAGE の名前 (DWG のコードページの並びと同じもの): ISO8859-1〜9・MAC-ROMAN・DOS866・ANSI_1361。
+    // 0.970 までは windows-1252 として読み、ISO 8859-5 (キリル文字) などが化けた
+    const iso = /^ISO[-_]?8859[-_]?([1-9])$/.exec(cp);
+    if (iso) return iso[1] === '1' ? 'windows-1252' : 'iso-8859-' + iso[1];
+    if (cp === 'MAC-ROMAN' || cp === 'MACINTOSH' || cp === 'MACROMAN') return 'macintosh';
+    if (cp === 'DOS866') return 'ibm866';
+    if (cp === '1361') return 'euc-kr';
     const win: Record<number, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251',
       1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
     if (/^\d+$/.test(cp)) return win[parseInt(cp, 10)] || 'windows-1252';
@@ -322,16 +329,27 @@ export class DwgHelpers {
         return null;
       }
       for (const f of faces) {
-        const loop = [];
+        // 【変更 0.971】負の番号は「その頂点から始まる辺は見えない」、0 は面の頂点の終わり (R12 の仕様書の VERTEX、2012 の POLYLINE の
+        // ポリフェイスメッシュ)。0.970 までは番号の符号を見ずに全部の辺を引き、三角に分けた面の分け目の線まで出た
+        const vs: { p: Point2D; vis: boolean }[] = [];
         for (const raw of f) {
+          if (!raw) break;
           const i = Math.abs(raw);
-          if (i >= 1 && i <= pts.length) {
-            const p = pts[i - 1];
-            const last = loop.length ? loop[loop.length - 1].point : null;
-            if (!last || last.x !== p.x || last.y !== p.y) loop.push(new CadPolyline.Vertex(p, 0));
-          }
+          if (i >= 1 && i <= pts.length) vs.push({ p: pts[i - 1], vis: raw > 0 });
         }
-        if (loop.length >= 2) out.push(new CadPolyline(loop, loop.length >= 3, props));
+        const loop = [];
+        for (const v of vs) {
+          const last = loop.length ? loop[loop.length - 1].point : null;
+          if (!last || last.x !== v.p.x || last.y !== v.p.y) loop.push(new CadPolyline.Vertex(v.p, 0));
+        }
+        if (loop.length < 2) continue;
+        if (vs.every(v => v.vis) || vs.length < 2) { out.push(new CadPolyline(loop, loop.length >= 3, props)); continue; }
+        const n = vs.length, edges = n >= 3 ? n : 1;
+        for (let k = 0; k < edges; k++) {
+          const a = vs[k], b = vs[(k + 1) % n];
+          if (!a.vis || (a.p.x === b.p.x && a.p.y === b.p.y)) continue;
+          out.push(new CadPolyline([new CadPolyline.Vertex(a.p, 0), new CadPolyline.Vertex(b.p, 0)], false, props));
+        }
       }
       return out.length ? out : null;
     }
@@ -341,15 +359,17 @@ export class DwgHelpers {
     const pts = vrecs.filter(v => (v.flags & 128) === 0 || (v.flags & 64) !== 0)
       .map(v => new Point2D(v.x, v.y));
     if (m < 2 || n < 2 || pts.length < m * n) return null;
+    // 【変更 0.971】70 の 1 は M の向きに閉じる、32 は N の向きに閉じる (仕様書の POLYLINE の 70)。0.970 までは閉じる辺を引かなかった
+    const closedM = (polyFlags & 1) !== 0, closedN = (polyFlags & 32) !== 0;
     for (let i = 0; i < m; i++) {
       const row = [];
       for (let j = 0; j < n; j++) row.push(new CadPolyline.Vertex(pts[i * n + j], 0));
-      if (row.length >= 2) out.push(new CadPolyline(row, false, props));
+      if (row.length >= 2) out.push(new CadPolyline(row, closedN, props));
     }
     for (let j = 0; j < n; j++) {
       const col = [];
       for (let i = 0; i < m; i++) col.push(new CadPolyline.Vertex(pts[i * n + j], 0));
-      if (col.length >= 2) out.push(new CadPolyline(col, false, props));
+      if (col.length >= 2) out.push(new CadPolyline(col, closedM, props));
     }
     return out.length ? out : null;
   }
