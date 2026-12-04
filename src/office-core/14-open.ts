@@ -6,7 +6,8 @@ import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, re
 import { flatOdfKind, openFlatOdt, openOdtZip } from './21-odt';   // 【追加 0.684】
 import { openFlatOdp, openOdpZip, renderOdp } from './22-odp';   // 【追加 0.824】
 import type { OdpModel } from './22-odp';
-import { chartDoc, readOdfChart } from './23-chart';   // 【追加 0.854】
+import { chartDoc, chartSvg, readOdfChart } from './23-chart';   // 【追加 0.854】【変更 0.961】chartSvg
+import type { OdfChart } from './23-chart';
 import { cleanMath, findMath, mathDoc } from './24-math';   // 【追加 0.855】
 import type { OdtDoc } from './21-odt';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './01-cfb';
@@ -270,9 +271,25 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
       if (cur) { cur.destroy(); cur = null; }
       const s = wb.sheets[i];
       if (!s) return null;
+      // 【追加 0.961】グラフシートはグラフを描く (読めなければ今までどおりの知らせ)
+      if (s.kind === 'chart' && s.chart) {
+        let c: OdfChart | null = null;
+        try { c = await s.chart(); } catch (e) { ignored('読めないグラフシートは知らせだけにする', e); }
+        if (my !== req) return null;
+        if (c && c.series.length) {
+          const root = h('div', 'ocs-root ocs-chart');
+          const w = Math.max(480, Math.min(1200, (scroller.clientWidth || 960) - 32)), hh = Math.round(w * 0.62);
+          const img = h('img', 'oc-chart-img');
+          img.alt = c.title || 'グラフ';
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(c, w, hh));
+          img.style.cssText = 'display:block;margin:16px;width:' + w + 'px;height:' + hh + 'px;background:#fff;box-shadow:0 0 0 1px #d0d0d0';
+          root.appendChild(img);
+          return { root, start: async () => {}, destroy() {} };
+        }
+      }
       if (s.kind !== 'sheet' || !s.load) {
         const root = h('div', 'ocs-root');
-        root.appendChild(h('div', 'oc-note', s.kind === 'chart' ? 'このシートはグラフシートです。グラフの表示には対応していません。' :
+        root.appendChild(h('div', 'oc-note', s.kind === 'chart' ? 'このシートはグラフシートです。グラフを読めませんでした。' :
           'このシートは表示に対応していない種類 (ダイアログ・マクロなど) です。'));
         return { root, start: async () => {}, destroy() {} };
       }
