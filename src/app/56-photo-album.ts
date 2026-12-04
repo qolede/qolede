@@ -34,7 +34,7 @@ export const PhotoAlbum = {
   seq: 0,             // 準備の番号 (設定が変わる・中止・成果品の切り替えで進め、古い準備の結果は使わない)
   running: false,
   part: 0,            // 印刷する部 (0 から)
-  cover: { no: '', name: '', place: '', period: '', orderer: '', contractor: '' } as AlbumCover,   // 表紙の上書き (印刷だけ。覚えない)
+  cover: {} as Partial<AlbumCover>,   // 表紙の上書き (印刷だけ。覚えない)。手を入れた欄だけ持つ (空にした欄は空のまま印刷する)
   coverFiles: null as unknown,   // 上書きを入れた成果品 (AppState.files)。別の成果品を開いたら消す
   checks: [] as string[],        // 前の準備で見つかった要確認 (No. とファイル名)
 
@@ -88,13 +88,14 @@ export const PhotoAlbum = {
   },
   coverValues(): AlbumCover {
     const info = (AppState as any).projectInfo || {};
-    if (PhotoAlbum.coverFiles !== AppState.files) { PhotoAlbum.coverFiles = AppState.files; PhotoAlbum.cover = { no: '', name: '', place: '', period: '', orderer: '', contractor: '' }; }
+    if (PhotoAlbum.coverFiles !== AppState.files) { PhotoAlbum.coverFiles = AppState.files; PhotoAlbum.cover = {}; }
     const o = PhotoAlbum.cover;
     const yr = info.year ? String(info.year).trim() : '';
     const no = info.no ? (yr ? (/^\d+$/.test(yr) ? yr + '年度 ' : yr + ' ') : '') + '第 ' + String(info.no).replace(/^第\s*|\s*号$/g, '') + ' 号' : '';
+    const v = (k: keyof AlbumCover, d: string) => (o[k] !== undefined ? o[k] as string : d);
     return {
-      no: o.no || no, name: o.name || info.name || '', place: o.place || info.place || '',
-      period: o.period || albumPeriod(info.start || '', info.end || ''), orderer: o.orderer || info.orderer || '', contractor: o.contractor || info.contractor || ''
+      no: v('no', no), name: v('name', info.name || ''), place: v('place', info.place || ''),
+      period: v('period', albumPeriod(info.start || '', info.end || '')), orderer: v('orderer', info.orderer || ''), contractor: v('contractor', info.contractor || '')
     };
   },
 
@@ -171,7 +172,7 @@ export const PhotoAlbum = {
       else if (k === 'albumDetail' || k === 'albumHi') p[k] = e.value === '1';
       else p[k] = e.value;
       PrintUI.save();
-      PhotoAlbum.seq++;
+      PhotoAlbum.stop();   // 準備の途中で設定を変えたら、その準備をやめる (「印刷…」が押せないまま残らないように)
       PhotoAlbum.checks = [];
       PhotoAlbum.part = 0;
       PrintUI.open();

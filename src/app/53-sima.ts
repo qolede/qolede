@@ -9,6 +9,10 @@ import { escapeHtml, safeSanitize } from './00-prelude';
 import type { FileRec } from './02-file-rec';
 import type { CadDocument, SimaMeta } from '../cad-engine/index';
 
+// 【修正 0.966】Math.min(...配列) は点が十数万を超えると引数が多すぎて RangeError になり、図も出なくなる。1 つずつ比べる
+const arrMin = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
+const arrMax = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
+
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 /** 現場名の、読めない制御文字を除く */
@@ -46,7 +50,7 @@ export const SimaView = {
       h += row('範囲', 'X (北) ' + f3(m.bbox[0]) + ' 〜 ' + f3(m.bbox[2]) + '、Y (東) ' + f3(m.bbox[1]) + ' 〜 ' + f3(m.bbox[3]));
       h += row('座標の向き', 'SIMA の X は北、Y は東 (測量の向き)。図は北を上にして描いています。座標系 (平面直角座標系の何系か) はファイルに書かれていません');
       const hs = m.points.map(p => p.h).filter((v): v is number => v !== null && v !== 0);
-      if (hs.length) h += row('標高 (H)', f3(Math.min(...hs)) + ' 〜 ' + f3(Math.max(...hs)) + ' (' + hs.length.toLocaleString() + ' 点)');
+      if (hs.length) h += row('標高 (H)', f3(arrMin(hs)) + ' 〜 ' + f3(arrMax(hs)) + ' (' + hs.length.toLocaleString() + ' 点)');
     }
     if (m.parcels.length) {
       const total = m.parcels.reduce((a, p) => a + (p.refs.length >= 3 ? p.area : 0), 0);
@@ -60,7 +64,7 @@ export const SimaView = {
     }
     if (m.profile.length) {
       const d = m.profile.map(p => p.dist);
-      h += row('縦断', '追加距離 ' + f3(Math.min(...d)) + ' 〜 ' + f3(Math.max(...d)) + ' m、主要な測点 ' + m.profile.filter(p => p.kind === '1' || p.name).length + '。図は高さを ' + m.profileK + ' 倍にしています');
+      h += row('縦断', '追加距離 ' + f3(arrMin(d)) + ' 〜 ' + f3(arrMax(d)) + ' m、主要な測点 ' + m.profile.filter(p => p.kind === '1' || p.name).length + '。図は高さを ' + m.profileK + ' 倍にしています');
     }
     if (m.sections.length) h += row('横断', m.sections.slice(0, 30).map(s => s.name || '(名前なし)').join('、') + (m.sections.length > 30 ? ' ほか' : '') + '。図は縦横同じ縮尺 (左が負)');
     const others = Object.entries(m.others);

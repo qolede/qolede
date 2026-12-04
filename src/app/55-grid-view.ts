@@ -70,7 +70,7 @@ export function gridShade(g: GridData, o: ShadeOpts): { w: number; h: number; rg
         let zl = at(Math.max(0, u - 1), v), zr = at(Math.min(w - 1, u + 1), v), zu = at(u, Math.max(0, v - 1)), zd = at(u, Math.min(h - 1, v + 1));
         if (zl !== zl) zl = c; if (zr !== zr) zr = c; if (zu !== zu) zu = c; if (zd !== zd) zd = c;
         // 法線 (東 x・北 y・上 z)。v は南へ増える
-        const nxv = -(zr - zl) / ex, nyv = (zu - zd) / ey;
+        const nxv = -(zr - zl) / ex, nyv = (zd - zu) / ey;   // 画面の y は南向き。北 (zu) が高いと北向きの面 (光の当たらない側)
         const k = (nxv * lx + nyv * ly + lz) / Math.sqrt(nxv * nxv + nyv * nyv + 1);
         const f = 0.45 + 0.65 * Math.max(0, k);
         r *= f; gg *= f; b *= f;
