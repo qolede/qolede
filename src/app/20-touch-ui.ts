@@ -64,6 +64,7 @@ const TouchUI_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
+  FOLDED: ['tb-open', 'tb-root', 'tb-up', 'btn-forward', 'tb-search-entry', 'fullscreen-btn'],   // 【追加 0.982】いつも「…」へ移すボタン
   SIDE_MIN: 1400,   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
   init() {
@@ -159,14 +160,49 @@ const TouchUI_ = {
     g.setAttribute('role', 'group');
     g.setAttribute('aria-label', '操作のモード');
     g.hidden = true;
-    g.innerHTML = '<button type="button" class="tb-btn" id="mode-draw" aria-pressed="false" title="図面・写真モード: ホイールで拡大縮小、ドラッグで全方向に移動 (M で切り替え)">図面</button>' +
-      '<button type="button" class="tb-btn" id="mode-doc" aria-pressed="false" title="文書モード: ホイールで上下にスクロール (Shift + ホイールで左右)、Ctrl + ホイールで拡大縮小 (M で切り替え)">文書</button>' +
-      '<button type="button" class="tb-btn" id="mode-auto" aria-pressed="false">自動</button>';
+    // 【変更 0.982】3 つのボタン (図面・文書・自動) を、今のモードを出して押すと切り替わる 1 つのボタンにまとめた (UIUX改良案 7。
+    //   モードは 0.418 の P2 のとおり図面・文書の 2 つで、変えたのは見せ方だけ)。自動のときは「自動・」の印を付け、
+    //   自分で選んだときだけ「自動に戻す」を出す。M キーは今までどおり
+    g.innerHTML = '<button type="button" class="tb-btn" id="mode-draw">図面</button>' +
+      '<button type="button" class="tb-btn" id="mode-auto" hidden>自動に戻す</button>';
     dock.insertBefore(g, dock.firstChild);
-    pageEl('mode-draw').addEventListener('click', () => ViewMode.set('draw'));
-    pageEl('mode-doc').addEventListener('click', () => ViewMode.set('doc'));
+    pageEl('mode-draw').addEventListener('click', () => TouchUI.toggleMode());
     pageEl('mode-auto').addEventListener('click', () => ViewMode.set('auto'));
     ViewMode.listeners.push(() => { TouchUI.updateMode(); TouchUI.modeNote(); });
+    // 【追加 0.982】文字・CSV・Markdown・XML の「整形・文字・表」と文字コード・折り返しの帯 (#text-tools) は、操作盤のボタンで
+    //   開いたときだけ出す (UIUX改良案 7。0.981 までは操作盤の上にもう 1 段浮かび、2 段で内容を覆っていた)。
+    //   ボタンの名前は今の表示の形 (無ければ「文字コード」)。知らせ (#text-note) があるときは閉じていても出す
+    const t = document.createElement('div');
+    t.className = 'tb-group'; t.id = 'dock-text'; t.hidden = true;
+    const tb = document.createElement('button');
+    tb.type = 'button'; tb.className = 'tb-btn'; tb.id = 'dock-text-btn';
+    tb.setAttribute('aria-expanded', 'false'); tb.setAttribute('aria-controls', 'text-tools');
+    tb.title = '表示の形 (整形・文字・表など)・文字コード・折り返し';
+    t.appendChild(tb);
+    g.after(t);
+    document.body.classList.add('tt-closed');
+    tb.addEventListener('click', () => {
+      const open = document.body.classList.toggle('tt-closed') === false;
+      tb.setAttribute('aria-expanded', String(open));
+      tb.classList.toggle('active', open);
+      PanelPlace.layout();
+      if (open) { const f = document.querySelector<HTMLElement>('#text-tools button:not([hidden]), #text-tools select'); if (f) f.focus(); }
+    });
+    const tt = document.getElementById('text-tools');
+    if (tt) new MutationObserver(() => TouchUI.updateTextBtn()).observe(tt, { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-pressed'] });
+  },
+  updateTextBtn() {
+    const t = document.getElementById('dock-text');
+    const tools = document.getElementById('text-tools');
+    if (!t || !tools) return;
+    const on = !tools.hidden;
+    if (t.hidden === on) t.hidden = !on;
+    if (!on) return;
+    const mode = document.getElementById('text-mode');
+    const pressed = mode && !mode.hidden ? mode.querySelector<HTMLElement>('button[aria-pressed="true"]:not([hidden])') : null;
+    const label = (pressed ? pressed.textContent : '文字コード') + ' ▾';
+    const b = pageEl('dock-text-btn');
+    if (b.textContent !== label) b.textContent = label;
   },
   updateMode() {
     const g = document.getElementById('dock-mode');
@@ -180,21 +216,19 @@ const TouchUI_ = {
     if (sb) sb.hidden = !k;
     if (!k || !m) return;
     const auto = ViewMode.pref === 'auto';
-    // 【変更 0.528】自動のときは「自動」のボタンが光り、判定の結果を「自動・文書」と出す (これまでは図面・文書のボタンに「(自動)」を足し、自動のボタンを隠していた)
-    for (const [id, v] of [['mode-draw', 'draw'], ['mode-doc', 'doc']]) {
-      const b = pageEl(id);
-      const on = !auto && m === v;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', String(on));
-    }
     const label = ViewMode.label(m), why = ViewMode.why(k);
+    const b = pageEl('mode-draw');
+    const text = (auto ? '自動・' : '') + (m === 'draw' ? '図面' : '文書');
+    if (b.textContent !== text) b.textContent = text;
+    b.classList.toggle('active', !auto);
+    const other = m === 'draw' ? '文書モード (ホイールで上下にスクロール、Shift + ホイールで左右、Ctrl + ホイールで拡大縮小)'
+      : '図面・写真モード (ホイールで拡大縮小、ドラッグで全方向に移動)';
+    b.title = (auto ? '自動で' + label + 'モードにしています。' + why : label + 'モードを選んでいます (次のファイルでも同じ)。') +
+      '\n押すと' + other + 'に切り替えます (M)';
+    b.setAttribute('aria-label', '操作のモード: ' + (auto ? '自動で' : '') + label + '。押すと切り替え');
     const a = pageEl('mode-auto');
-    a.classList.toggle('active', auto);
-    a.setAttribute('aria-pressed', String(auto));
-    const badge = auto ? '自動・' + (m === 'draw' ? '図面' : '文書') : '自動';
-    if (a.textContent !== badge) a.textContent = badge;
-    a.title = auto ? '自動で' + label + 'モードにしています。' + why + ' (M で切り替え)'
-      : 'ファイルの種類から選ぶのに戻す (写真・図面は図面、文書・表・文字は文書、PDF は横長・大きな用紙なら図面)。今のファイルなら: ' + why;
+    a.hidden = auto;
+    a.title = 'ファイルの種類から選ぶのに戻す (写真・図面は図面、文書・表・文字は文書、PDF は横長・大きな用紙なら図面)。今のファイルなら: ' + why;
     g.title = '操作のモード: ' + label + (auto ? ' (ファイルの種類から自動で選んだもの)' : ' (選んだもの。次のファイルでも同じ)');
     // 【追加 0.528】今のモードを下の状態表示にも出しておく
     if (sb) {
@@ -313,12 +347,14 @@ const TouchUI_ = {
     pageEl('sidebar').prepend(controls);
     const searchGroup = pageEl('tb-search').closest('.tb-group') || pageEl('tb-search');
     const modeGroup = pageEl('tb-mode-group').closest('.tb-group') || pageEl('tb-mode-group');
-    const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'tb-btn';
+    const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'tb-btn tb-folded';   // 【変更 0.982】「…」へ移す (UIUX改良案 8・10)
     entry.id = 'tb-search-entry'; entry.textContent = '名前で検索'; entry.title = 'ツリーを開いて名前で検索 ( / )';
-    const entryGroup = document.createElement('div'); entryGroup.className = 'tb-group';
+    const entryGroup = document.createElement('div'); entryGroup.className = 'tb-group tb-folded-group';
     searchGroup.before(entryGroup); entryGroup.appendChild(entry);
     // 【変更 0.768】「分類／フォルダ」のすぐ下、検索欄の上に「ファイルの順序」の選択欄を置く
-    controls.append(modeGroup, FileOrder.buildUi(), searchGroup);
+    const orderGroup = FileOrder.buildUi();
+    controls.append(modeGroup, orderGroup, searchGroup);
+    TouchUI.compactControls(controls, modeGroup, orderGroup, searchGroup);
     controls.addEventListener('keydown', e => {
       if ((e.target as HTMLElement).tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.stopPropagation();
     });
@@ -427,8 +463,62 @@ const TouchUI_ = {
     }
     schedule();
   },
+  // 【追加 0.982】左の欄の上の部分を 2 行に詰める (UIUX改良案 8)。0.981 までは「分類/フォルダ」「ファイルの順序」と説明 2 行・
+  //   検索欄・形式の札 7 つ・「名前が合ったフォルダ…」が縦に並び、1366×768 で約 290px を使っていた。
+  //   1 行目: 分類/フォルダ と「並べ替え」(今の順序の名前 ▾。押すと順序の選択欄と説明を開く)
+  //   2 行目: 検索欄と「絞る ▾」(押すと形式の札と「中も出す」を開く。絞っているあいだは印を付ける)
+  compactControls(controls: HTMLElement, modeGroup: Element, orderGroup: HTMLElement, searchGroup: Element) {
+    const row = document.createElement('div'); row.className = 'tc-row';
+    const orderBtn = document.createElement('button');
+    orderBtn.type = 'button'; orderBtn.className = 'tb-btn tc-toggle'; orderBtn.id = 'tc-order-btn';
+    orderBtn.setAttribute('aria-expanded', 'false'); orderBtn.setAttribute('aria-controls', 'tb-order-group');
+    modeGroup.before(row); row.append(modeGroup, orderBtn);
+    orderGroup.hidden = true;
+    const sel = orderGroup.querySelector('select') as HTMLSelectElement | null;
+    const syncOrder = () => {
+      const t = sel && sel.selectedOptions[0] ? sel.selectedOptions[0].text : '並べ替え';
+      const label = t + ' ▾';
+      if (orderBtn.textContent !== label) orderBtn.textContent = label;
+      orderBtn.title = 'ファイルの順序: ' + t + ' (押すと選べます)';
+    };
+    TouchUI.syncOrderBtn = syncOrder;
+    if (sel) sel.addEventListener('change', syncOrder);
+    orderBtn.addEventListener('click', () => {
+      orderGroup.hidden = !orderGroup.hidden;
+      orderBtn.setAttribute('aria-expanded', String(!orderGroup.hidden));
+      orderBtn.classList.toggle('active', !orderGroup.hidden);
+      if (!orderGroup.hidden && sel) sel.focus();
+    });
+    queueMicrotask(syncOrder);
+    const wrap = searchGroup.querySelector('.tb-search-wrap');
+    const filterBtn = document.createElement('button');
+    filterBtn.type = 'button'; filterBtn.className = 'tb-btn tc-toggle'; filterBtn.id = 'tc-filter-btn';
+    filterBtn.textContent = '絞る ▾';
+    filterBtn.setAttribute('aria-expanded', 'false'); filterBtn.setAttribute('aria-controls', 'search-kinds');
+    filterBtn.title = '形式 (写真・図面など) で絞る・名前が合ったフォルダの中も出す';
+    if (wrap) wrap.after(filterBtn); else searchGroup.appendChild(filterBtn);
+    searchGroup.classList.add('tc-search');
+    filterBtn.addEventListener('click', () => {
+      const open = !searchGroup.classList.contains('tc-filters-open');
+      searchGroup.classList.toggle('tc-filters-open', open);
+      filterBtn.setAttribute('aria-expanded', String(open));
+      filterBtn.classList.toggle('active', open);
+    });
+    for (const b of [orderBtn, filterBtn]) b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
+    controls.classList.add('tc-compact');
+  },
+  syncOrderBtn: null as null | (() => void),
   updateSearchState() {
     const state = pageEl('search-state');
+    TouchUI.syncOrderBtn?.();
+    // 【追加 0.982】絞っているあいだは「絞る」に印を付ける (札を畳んでいても分かるように)
+    const fb = document.getElementById('tc-filter-btn');
+    if (fb) {
+      const on = !!TreeView.kindFilter || !!TreeView.deepMatch;
+      fb.classList.toggle('tc-on', on);
+      const t = on ? '絞り込み中 ▾' : '絞る ▾';
+      if (fb.textContent !== t) fb.textContent = t;
+    }
     // 【追加 0.838】形式のボタンの押した状態と、形式ごとの数 (0 件の形式は隠す)
     const kinds = document.getElementById('search-kinds');
     if (kinds) {
@@ -1110,14 +1200,14 @@ const TouchUI_ = {
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', 'false');
     more.setAttribute('aria-controls', 'more-pop');
-    set.after(more);
+    (document.getElementById('tb-help') || set).after(more);   // 【変更 0.982】ツールバーの右端に
     const pop = document.createElement('div');
     pop.id = 'more-pop';
     pop.setAttribute('role', 'menu');
     pop.hidden = true;
     // 【変更 0.211】見出しでまとめた (UI洗練化提案_0209 の 3)
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
-      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
+      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-search-entry', '名前で検索'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-print', '印刷'],
       // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)
@@ -1133,6 +1223,14 @@ const TouchUI_ = {
     document.querySelectorAll('#toolbar > .tb-group').forEach(g => {
       const kids = Array.from(g.children);
       if (kids.length && kids.every(k => moved.has(k.id))) g.classList.add('more-only');
+    });
+    // 【追加 0.982】ツールバーを 13 個から 8 個ほどに減らす (UIUX改良案 10)。どの画面でも、別の成果品を開く・ルート・上へ・
+    //   履歴を進む・名前で検索・全画面は「…」へ移す (働き・キーはそのまま。上へ・ルートはパンくずと「一覧へ」、進むは Alt+→ と
+    //   マウスの進むボタン、名前で検索は / キーと左の欄の検索欄でもできる)
+    TouchUI.FOLDED.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
+    document.querySelectorAll('#toolbar > .tb-group').forEach(g => {
+      const kids = Array.from(g.children);
+      if (kids.length && kids.every(k => k.classList.contains('tb-folded'))) g.classList.add('tb-folded-group');
     });
     const close = () => { pop.hidden = true; more.classList.remove('active'); more.setAttribute('aria-expanded', 'false'); };
     TouchUI.closeMoreMenu = close;
@@ -1313,7 +1411,8 @@ const TouchUI_ = {
     const dock = pageEl('view-dock');
     const tools = document.getElementById('dock-tools') || dock;
     const deg = ViewCmd.rotation();
-    const on = deg !== null;
+    // 【変更 0.982】回転のボタンは写真・画像のときだけ出す (UIUX改良案 7。図面・PDF は R・Shift+R で回せ、回しているあいだは戻せるよう出す)
+    const on = deg !== null && (!!deg || TouchUI.modeKind() === 'image');
     if (g.hidden === on) g.hidden = !on;
     const lab = pageEl('dock-rotdeg');
     const t = on && deg ? deg + '°' : '';
@@ -1403,6 +1502,7 @@ const TouchUI_ = {
     const zoomBtn = document.getElementById('tb-fit-both') as HTMLButtonElement;
     const show = (id: string, on: boolean) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('dock-cols', kind === 'gallery');
+    TouchUI.updateTextBtn();   // 【追加 0.982】
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
     show('dock-geo', GeoOverlay.offered);   // 【追加 0.955】

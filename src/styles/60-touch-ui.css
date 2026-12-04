@@ -518,3 +518,25 @@
         color: var(--c-accent-line, #1565c0); text-decoration: underline; cursor: pointer; }
       #settings-pop .set-sec-fold { font: inherit; font-weight: bold; border: 0; background: none; color: inherit; padding: 0; cursor: pointer; }
       #settings-pop:not(.set-searching) .set-sec.is-folded .set-row { display: none; }
+      /* 【追加 0.982】ツールバーを減らす (UIUX改良案 10)。「…」はどの画面でも出し、.tb-folded のボタンはいつも「…」の中だけに出す */
+      #tb-more { display: inline-flex; }
+      #toolbar .tb-folded, #toolbar .tb-group.tb-folded-group { display: none; }
+      /* 【追加 0.982】左の欄の上の部分を 2 行に詰める (UIUX改良案 8) */
+      #tree-controls.tc-compact { padding: 6px 8px; }
+      #tree-controls .tc-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      #tree-controls .tc-row > .tb-group { padding: 0; flex: 0 0 auto; flex-wrap: nowrap; }
+      #tree-controls .tc-toggle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; padding: 0 8px; }
+      #tree-controls .tc-row .tc-toggle { margin-left: auto; }
+      #tree-controls #tb-order-group[hidden] { display: none; }
+      #tree-controls #tb-order-group { padding: 4px 0 0; }
+      #tree-controls .tc-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 0; }
+      #tree-controls .tc-search > .tb-search-wrap { flex: 1 1 120px; width: auto; }
+      #tree-controls .tc-search #tc-filter-btn { flex: 0 0 auto; min-height: 32px; }
+      #tree-controls .tc-search:not(.tc-filters-open) > #search-kinds,
+      #tree-controls .tc-search:not(.tc-filters-open) > .search-deep { display: none; }
+      #tree-controls .tc-search > #search-kinds, #tree-controls .tc-search > .search-deep { flex-basis: 100%; }
+      #tree-controls #tc-filter-btn.tc-on { border-color: var(--c-accent-line, #1565c0); color: var(--c-accent, #1565c0); font-weight: bold; }
+      /* 【追加 0.982】文字の表示の帯は、操作盤の「整形 ▾」などで開いたときだけ出す (知らせがあるときは閉じていても出す。UIUX改良案 7) */
+      body.tt-closed #text-tools:not(:has(> #text-note:not([hidden]))) { display: none; }
+      #dock-text[hidden] { display: none; }
+      #dock-mode #mode-auto[hidden] { display: none; }
