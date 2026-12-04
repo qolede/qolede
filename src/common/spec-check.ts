@@ -154,6 +154,7 @@ export function specCheck(inp: SpecInput): SpecResult {
   let split = false;
   for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) { const m = /<メディア総枚数>\s*(\d+)\s*</.exec(x.text); if (m && +m[1] > 1) split = true; }
   const referenced = new Map<string, Set<string>>();   // 管理ファイルのフォルダ (大文字) → 書かれたファイル名 (大文字)
+  const editions = new Map<string, SpecEdition>();     // 【追加 0.991】成果品の根 → DTD から分かった要領の版
 
   // 【追加 0.967】大きすぎて (SPEC_XML_BYTES を超える) 読まなかった・読めなかった管理ファイルを知らせる。0.966 までは黙って飛ばし、
   // その管理ファイルの指摘も、書かれていないファイルの指摘も出ないまま「誤り 0」と見えた (写真 3 万枚ほどの PHOTO.XML は 20 MB を超える)
@@ -197,7 +198,10 @@ export function specCheck(inp: SpecInput): SpecResult {
     if (/^INDEX_/i.test(baseOf(x.path))) {
       const spec = leafText(rootEl, '適用要領基準');
       rootInfo.push({ path: x.path, spec, dtdVersion: rootEl.getAttribute('DTD_version') || '' });
-      add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (rootEl.getAttribute('DTD_version') ? '・DTD_version ' + rootEl.getAttribute('DTD_version') : ''));
+      // 【変更 0.991】DTD のファイル名から要領の版が分かれば、その版の決まりでも見る (specEdition)
+      const ed = dt && dirOf(x.path) === root ? specEdition(dt[1]) : null;
+      if (ed) editions.set(root, ed);
+      add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (rootEl.getAttribute('DTD_version') ? '・DTD_version ' + rootEl.getAttribute('DTD_version') : '') + (ed ? ' (' + ed.label + ' のフォルダ構成でも見ています)' : ''));
     }
     const folderUp = up(dirOf(x.path));
     let refs = referenced.get(folderUp);
@@ -327,7 +331,7 @@ export function specCheck(inp: SpecInput): SpecResult {
   }
   for (const c of perFolder.values()) if (c.n > MAX_PER_KIND)
     add(c.dir, c.level, '(このフォルダのファイルに、同じ種類の指摘がほかに ' + (c.n - MAX_PER_KIND) + ' 件あります)');
-  for (const root of roots) folderContents(root, inp.files.filter(p => rootOf(p) === root), add);   // 【追加 0.989】
+  for (const root of roots) folderContents(root, inp.files.filter(p => rootOf(p) === root), add, editions.get(root) || null, inp.knownFolders);   // 【追加 0.989】
   return { findings, roots: rootInfo };
 }
 
@@ -438,11 +442,16 @@ export function indexTypos(files: string[]): { path: string; msg: string }[] {
 //   ・PIC の写真が JPEG でない、DRA の参考図が JPEG・TIFF でない (協議で決めた形式なら問題ない)
 //   ・書庫 (ZIP・LZH など) のまま納められている
 // を注意として出す。形式は拡張子で見る (中身の照合は「形式の照合」が別に見る)
-const OWN_XML = new Set(['MEET', 'PLAN', 'PHOTO', 'DRAWING', 'DRAWINGF', 'OTHRS', 'REPORT', 'BORING', 'SURVEY']);
+const OWN_XML = new Set(['MEET', 'PLAN', 'PHOTO', 'DRAWING', 'DRAWINGF', 'OTHRS', 'REPORT', 'BORING', 'SURVEY', 'REGISTER', 'OPENREP']);   // 【変更 0.991】REGISTER・OPENREP (R8.2)
 const ARCHIVE_EXT = /\.(ZIP|LZH|LHA|7Z|RAR|GZ|TGZ|TAR|CAB)$/;
-function folderContents(root: string, files: string[], add: (p: string, l: SpecLevel, m: string) => void) {
+function folderContents(root: string, files: string[], add: (p: string, l: SpecLevel, m: string) => void, ed: SpecEdition | null = null, known: Set<string> = new Set()) {
   const rel = files.map(p => ({ p, r: up(p.slice(root.length)) }));
   const tops = new Set(rel.map(x => x.r.split('/')).filter(a => a.length > 1).map(a => a[0]));
+  // 【追加 0.991】版の決まり: その版のフォルダ構成に無い (ほかの版の) フォルダ、決まった名前のファイルが無い
+  if (ed) {
+    for (const t of tops) if (known.has(t) && !ed.folders.includes(t)) add(root + t + '/', 'warn', 'フォルダ ' + t + ' は ' + ed.label + ' の要領のフォルダ構成にありません');
+    for (const f of ed.files) if (!rel.some(x => x.r === f.path)) add(root, 'warn', ed.label + ' の要領で決まった ' + f.what + ' (' + f.path + ') がありません');
+  }
   for (const t of tops) {
     const inT = rel.filter(x => x.r.startsWith(t + '/'));
     if (OWN_XML.has(t) && !inT.some(x => x.r === t + '/' + t + '.XML') && inT.some(x => !/\.(DTD|XSL)$/.test(x.r)))
@@ -508,9 +517,31 @@ const FIXES: [RegExp, string][] = [
   [/^PHOTO\/PIC に JPEG でないファイル/, '写真は JPEG で納めます。ほかの形式を協議で決めたのなら、そのままでかまいません'],
   [/^PHOTO\/DRA に JPEG・TIFF でない参考図/, '参考図は JPEG か TIFF で納めます。ほかの形式を協議で決めたのなら、そのままでかまいません'],
   [/に図面 \(SXF の/, '図面を SXF (P21・SFC など) で入れるか、協議で決めた形式か確かめてください'],
+  [/^フォルダ .* は .* の要領のフォルダ構成にありません/, '古い版のフォルダ構成のまま作っていないか、適用要領基準と DTD の版 (INDEX_C.XML の DOCTYPE) を確かめてください'],
+  [/ の要領で決まった .* がありません$/, '要領で決まった名前のファイルを、決まった場所に置いてください'],
   [/^書庫 \(.*\) のまま納められています/, '要領では原則として圧縮しないで納めます。展開して納めるか、圧縮のまま納めることを協議で決めたか確かめてください'],
 ];
 export function fixFor(msg: string): string {
   for (const [re, fix] of FIXES) if (re.test(msg)) return fix;
   return '';
+}
+
+// ---- 【追加 0.991】要領の版ごとの決まり -----------------------------------------------------------------
+// INDEX_C.XML・INDEX_D.XML の DOCTYPE に書かれた DTD のファイル名から版を決め、その版のフォルダ構成と、決まった名前のファイルを見る。
+// 必須の項目・文字種は成果品に入っている DTD から読むので (版に依らず正しい)、ここに載せるのはフォルダとファイルだけ。
+// 出典は国の要領の本編 (工事完成図書の電子納品等要領 R8.2・土木設計業務等の電子納品要領 R8.2。reports/電子納品データの対応可否検討_0510.md)。
+// 載っていない版 (古い版・ほかの機関) は、この決まりでは見ない。版が増えたら、この表に足す
+export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; }
+const EDITIONS: { dtd: RegExp; ed: SpecEdition }[] = [
+  { dtd: /^INDE_C09\.DTD$/i, ed: { label: '工事 R8.2',
+    folders: ['MEET', 'PLAN', 'DRAWINGF', 'REGISTER', 'BORING', 'OTHRS', 'ICON', 'BIMCIM'],
+    files: [{ path: 'REGISTER/PRE-PIC.JPG', what: '着手前の写真' }, { path: 'REGISTER/POST-PIC.JPG', what: '完成の写真' }] } },
+  { dtd: /^INDE_D08\.DTD$/i, ed: { label: '業務 R8.2',
+    folders: ['REPORT', 'OPENREP', 'REGISTER', 'DRAWING', 'PHOTO', 'SURVEY', 'BORING', 'ICON', 'BIMCIM'], files: [] } }
+];
+/** DTD のファイル名 (パスでもよい) から要領の版。表に無ければ null */
+export function specEdition(dtdName: string): SpecEdition | null {
+  const b = baseOf(String(dtdName || '').replace(/\\/g, '/'));
+  const hit = EDITIONS.find(e => e.dtd.test(b));
+  return hit ? hit.ed : null;
 }

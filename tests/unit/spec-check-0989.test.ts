@@ -76,3 +76,27 @@ describe('フォルダの中身 (0.989)', () => {
     expect(g.some(m => m.includes('1 枚もありません'))).toBe(false);
   });
 });
+
+// 【追加 0.991】要領の版ごとの決まり
+import { specEdition } from '../../src/common/spec-check';
+describe('要領の版ごとの決まり (0.991)', () => {
+  const KNOWN = new Set(['PHOTO', 'PIC', 'DRAWINGF', 'MEET', 'REGISTER', 'SPEC', 'DRAWINGS']);
+  const idx = (dtd: string) => x('R/INDEX_C.XML', '<!DOCTYPE constdata SYSTEM "' + dtd + '">\n<constdata DTD_version="09"><基礎情報><適用要領基準>土木202602-01</適用要領基準></基礎情報></constdata>');
+  const go = (dtd: string, files: string[]) => specCheck({ files: ['R/INDEX_C.XML', 'R/' + dtd, ...files], xmls: [idx(dtd)], dtds: new Map(), knownFolders: KNOWN }).findings.map(f => f.level + ' ' + f.msg);
+  test('DTD の名前から版', () => {
+    expect(specEdition('INDE_C09.DTD')!.label).toBe('工事 R8.2');
+    expect(specEdition('x/inde_d08.dtd')!.label).toBe('業務 R8.2');
+    expect(specEdition('INDE_C08.DTD')).toBeNull();
+  });
+  test('工事 R8.2: 着手前・完成の写真と、版に無いフォルダ', () => {
+    const f = go('INDE_C09.DTD', ['R/PHOTO/PHOTO.XML', 'R/PHOTO/PIC/P0000001.JPG', 'R/REGISTER/REGISTER.XML', 'R/REGISTER/PRE-PIC.JPG']);
+    expect(f).toContain('warn フォルダ PHOTO は 工事 R8.2 の要領のフォルダ構成にありません');
+    expect(f).toContain('warn 工事 R8.2 の要領で決まった 完成の写真 (REGISTER/POST-PIC.JPG) がありません');
+    expect(f.some(m => m.includes('PRE-PIC'))).toBe(false);
+    expect(f.some(m => m.startsWith('info 適用要領基準') && m.includes('工事 R8.2 のフォルダ構成でも見ています'))).toBe(true);
+  });
+  test('表に無い版では見ない', () => {
+    const f = go('INDE_C08.DTD', ['R/PHOTO/PHOTO.XML', 'R/PHOTO/PIC/P0000001.JPG']);
+    expect(f.some(m => m.includes('フォルダ構成にありません') || m.includes('要領で決まった'))).toBe(false);
+  });
+});
