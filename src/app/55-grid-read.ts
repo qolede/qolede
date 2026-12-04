@@ -13,6 +13,7 @@
 // u・v は升の縁で数える。x は東、y は北)。値の無い升は NaN。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
+import { numberAt } from '../common/num-text';   // 【追加 0.986】
 import { FormatError } from '../common/errors';
 import { GRID_CELLS, GRID_TEXT_POINTS } from '../common/limits';
 import type { Affine } from './52-geo-overlay';
@@ -326,7 +327,7 @@ export const GridRead = {
       if (p >= len) break;
       let q = p;
       while (q < len && (c = text.charCodeAt(q)) > 32 && c !== 44) q++;
-      const v = Number(text.slice(p, q));
+      const v = numberAt(text, p, q);   // 【変更 0.986】部分文字列を作らずに読む (値は Number(text.slice(p, q)) と同じ。common/num-text)
       z[k++] = Number.isFinite(v) && v !== nod ? v : NaN;
       p = q;
     }

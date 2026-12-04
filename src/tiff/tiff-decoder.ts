@@ -323,9 +323,11 @@ function skipEol(br: BitReader) {
  * CCITT G3/G4 を 1bpp の Uint8Array(0=白,1=黒) に展開する。
  * mode: 2 = modified Huffman, 3 = G3, 4 = G4
  */
-function decodeCCITT(u8: Uint8Array, width: number, height: number, mode: number, t4options: number, byteAlign: boolean) {
+// 【変更 0.986】onRow を渡すと、1 画素 1 バイトの絵 (width × height バイト) を作らず、行ごとに変化点の並び (fillRow と同じ形) を渡す。
+// 返すのは空の配列。本体の decode は、間引く行を飛ばしながら返す絵へ直に書く (26456×9368 の 1 ストリップで 2.5 億バイトを確保していた)
+function decodeCCITT(u8: Uint8Array, width: number, height: number, mode: number, t4options: number, byteAlign: boolean, onRow?: (y: number, changes: number[]) => void) {
   var br = new BitReader(u8);
-  var out = new Uint8Array(width * height);
+  var out = new Uint8Array(onRow ? 0 : width * height);
   var ref = [width, width];
   var g3_2d = (mode === 3) && ((t4options & 1) !== 0);
 
@@ -351,7 +353,7 @@ function decodeCCITT(u8: Uint8Array, width: number, height: number, mode: number
     }
     if (!ok && changes.length === 0) break;
 
-    fillRow(out.subarray(y * width, (y + 1) * width), changes, width);
+    if (onRow) onRow(y, changes); else fillRow(out.subarray(y * width, (y + 1) * width), changes, width);
     changes.push(width); changes.push(width);
     ref = changes;
   }
@@ -1405,24 +1407,58 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
         if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
         var mode = comp;
         var byteAlign = (comp === 2) ? true : ((comp === 3 ? (t4opt & 4) : (t6opt & 4)) !== 0);
-        var bits = decodeCCITT(raw, bwPix, bhPix, mode, t4opt, byteAlign);
-        // bits: 0=白 1=黒 → 1bpp のパック形式に戻さず直接展開する
-        for (var yy = 0; yy < bhPix; yy++) {
-          var gy = by * blockH + yy;
-          if (gy >= height) break;
-          for (var xx = 0; xx < bwPix; xx++) {
-            var gx = bx * blockW + xx;
-            if (gx >= width) break;
-            // decodeCCITT は白ラン=0 / 黒ラン=1 のビットを返す。ここでは
-            // 「生のサンプル値」として格納し、白黒の向きは後段の
-            // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。
-            var oc = at(gx, gy);
-            if (oc >= 0) {
-              samples[oc * spp] = bits[yy * bwPix + xx] ? 255 : 0;
-              if (pidx) pidx[oc] = bits[yy * bwPix + xx] ? 1 : 0;   // 【追加 0.977】パレットの色の番号 (0.975・0.976 は 0 のままで、すべて 0 番の色になった)
+        // 【変更 0.986】行ごとに変化点から返す絵へ直に書く。0.985 までは 1 画素 1 バイトの絵を作ってから、間引いて捨てる画素も含めて
+        // 1 画素ずつ at() を呼んで写し、G4 の図面 (2.4 億画素を間引く) で展開そのものの 2〜3 倍の時間がかかっていた。
+        // 書く値は前と同じ: 黒 (変化点の奇数番目からの区間) は 255、白は 0 を「生のサンプル値」として書き、白黒の向きは後段の
+        // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。パレットの番号は黒 1・白 0。読めなかった残りの行は白で埋める
+        var cx0: number = bx * blockW, cy0: number = by * blockH, cxEnd = Math.min(bwPix, width - cx0);
+        var cRow = function (yy: number, changes: number[] | null) {
+          var gy = cy0 + yy;
+          if (gy >= height || cxEnd <= 0) return;
+          if (red > 1 && gy % red) return;   // 間引く行
+          if (changes) {
+            // 壊れたデータで変化点が後戻りする行は、前と同じく fillRow で 1 行を作ってから写す (黒の重なり方を前と同じにする)
+            for (var cm = 1; cm < changes.length; cm++) if (changes[cm] < changes[cm - 1]) break;
+            if (cm < changes.length) {
+              var rowBuf = new Uint8Array(bwPix);
+              fillRow(rowBuf, changes, bwPix);
+              for (var xb = 0; xb < cxEnd; xb++) {
+                var ocb = red > 1 ? ((cx0 + xb) % red ? -1 : ((gy / red) | 0) * outW + (((cx0 + xb) / red) | 0)) : gy * width + cx0 + xb;
+                if (ocb < 0) continue;
+                samples[ocb * spp] = rowBuf[xb] ? 255 : 0;
+                if (pidx) pidx[ocb] = rowBuf[xb] ? 1 : 0;
+              }
+              return;
             }
           }
-        }
+          var color = 0, pos = 0, ci = 0;
+          for (;;) {
+            var end = changes && ci < changes.length ? Math.min(changes[ci], cxEnd) : cxEnd;
+            if (end > pos) {
+              var v = color ? 255 : 0, pv = color ? 1 : 0;
+              if (red === 1) {
+                var o0 = gy * width + cx0;
+                if (spp === 1) samples.fill(v, o0 + pos, o0 + end);
+                else for (var xa = pos; xa < end; xa++) samples[(o0 + xa) * spp] = v;
+                if (pidx) pidx.fill(pv, o0 + pos, o0 + end);
+              } else {
+                var ob = ((gy / red) | 0) * outW;
+                // 原寸の列 cx0 + x が red の倍数になる x だけを書く
+                for (var xr = pos + ((red - (cx0 + pos) % red) % red); xr < end; xr += red) {
+                  var oc = ob + (((cx0 + xr) / red) | 0);
+                  samples[oc * spp] = v;
+                  if (pidx) pidx[oc] = pv;
+                }
+              }
+            }
+            pos = Math.max(pos, end);
+            if (pos >= cxEnd || !changes || ci >= changes.length) break;
+            ci++; color ^= 1;
+          }
+        };
+        var cDone = 0;
+        decodeCCITT(raw, bwPix, bhPix, mode, t4opt, byteAlign, function (yy, changes) { cRow(yy, changes); cDone = yy + 1; });
+        for (var yz = cDone; yz < bhPix; yz++) cRow(yz, null);
         continue;
       } else {
         throw new UserError('未対応の圧縮方式です (Compression=' + comp + ')。');

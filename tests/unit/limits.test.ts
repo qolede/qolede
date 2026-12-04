@@ -80,6 +80,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/30-point-read.ts', 'val < 32767', 'GeoTIFF の EPSG の番号の範囲 (形式の決まり)'],
   ['app/30-point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],
   ['app/01-cad-renderer.ts', '7: 1e6', '単位の換算の表'],
+  ['common/num-text.ts', 'const P10 = [1e0', '10 のべき (double で正確な 10^22 まで) の表。上限ではない'],   // 【追加 0.986】
   ['app/03-thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/06-text-view.ts', '4 * 1024 * 1024', '文字コードの推定に使う先頭の長さ'],
   ['app/06-text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
