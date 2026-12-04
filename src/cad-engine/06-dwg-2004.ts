@@ -64,12 +64,14 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // LAYOUT から読んだシート名・タブ順をここで渡す。
     return DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), this.parseLineTypes());
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale));   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Container Format (Chapter 4) ----
   readFileHeader() {
     // 4.1 R2004 File Header
+    // 【追加 0.970】0x18 の Security flags の 1 は「データを暗号化した」(パスワードの保護)。暗号のままでは読めないので先に知らせる
+    if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
     this.textCharset = DwgHelpers.getCharset(this.fileBuffer.getInt16(0x13, true));
     this.textDecoder = new TextDecoder(this.textCharset);
     // Decrypt the 0x6C bytes at offset 0x80
@@ -124,66 +126,15 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   readDataSectionMap(mapData: Uint8Array) {
-    const buf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
-    const numDesc = buf.getInt32(0, true);
-    let pos = 20;
-    // 修正: ヘッダーデータを遅延解析するために保持する変数を追加
-    let headerData = null;
-    let classData = null;
-    for (let i = 0; i < numDesc; i++) {
-      pos += 8; // Size of section (8バイト、未使用)をスキップ
-      const pageCount = buf.getInt32(pos, true);
-      pos += 4;
-      const maxDecSize = buf.getInt32(pos, true);
-      pos += 4;
-      pos += 4; // 【重大バグ修正】不明な固定値フィールド(4バイト)のみをスキップする。
-      // 以前はここで12バイト分スキップしていたため、本来compressedフラグを
-      // 読むべき位置でsectionIdの値を誤って読んでおり(そしてセクション名の
-      // 読み取り開始位置も4バイトずれて)、名前比較が一致せずファイル全体が
-      // 読めなくなっていた。
-      const comp = buf.getInt32(pos, true);
-      pos += 4; // compressed
-      pos += 4; // sectionId(未使用、スキップ)
-      pos += 4; // encrypted(未使用、スキップ)
-      const nameBytes = new Uint8Array(mapData.buffer, mapData.byteOffset + pos, 64);
-      const name = DwgHelpers.extractString(nameBytes);
-      pos += 64;
-      if (name === "AcDb:AcDbObjects" || name === "AcDb:Handles" || name === "AcDb:Header" || name === "AcDb:Classes") {
-        const pages = [];
-        let total = 0;
-        // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
-        // 0.946 までは 1 ページを並べた数だけ展開してつなぎ、131 KB のファイルで 800 MB を超えた。見つからないページは TypeError だった
-        const usedPages = new Set<number>();
-        for (let p = 0; p < pageCount; p++) {
-          const pId = buf.getInt32(pos, true);
-          pos += 4;
-          const dSize = buf.getInt32(pos, true);
-          pos += 12;
-          const page = this.pageById(pId);
-          if (!page) throw new FormatError("Data page not found");
-          if (usedPages.has(pId)) continue;   // 二度目は読まない
-          usedPages.add(pId);
-          const cData = this.data.subarray(page.addr + 32, page.addr + 32 + dSize);
-          const dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData;
-          total += dData.length;
-          if (total > DWG_SECTION_BYTES) throw new FormatError("Section too large");
-          pages.push(dData);
-        }
-        const combined = new Uint8Array(total);
-        let cOff = 0;
-        for (const p of pages) {
-          combined.set(p, cOff);
-          cOff += p.length;
-        }
-        // 分岐処理を修正
-        if (name === "AcDb:AcDbObjects") this.objectsData = combined;
-        else if (name === "AcDb:Handles") DwgHelpers.parseHandlesSection(combined, this.objectMap);
-        else if (name === "AcDb:Header") headerData = combined; // 即座に解析せず保持
-        else classData = combined;
-      } else {
-        pos += pageCount * 16;
-      }
-    }
+    // 【変更 0.970】区画の組み立ては DwgHelpers.readR2004DataSections (R2010 以降と共通)。ページを「始まりの位置」に置き、
+    // 0 だけのページ (ファイルに書かれない) を 0 で埋め、区画の大きさで切る (仕様書 4.5)。暗号化された区画は開けないと知らせる
+    const secs = DwgHelpers.readR2004DataSections(this.data, mapData, id => this.pageById(id), ["AcDb:AcDbObjects", "AcDb:Handles", "AcDb:Header", "AcDb:Classes"]);
+    const objs = secs.get("AcDb:AcDbObjects");
+    if (objs) this.objectsData = objs;
+    const handles = secs.get("AcDb:Handles");
+    if (handles) DwgHelpers.parseHandlesSection(handles, this.objectMap);
+    const headerData = secs.get("AcDb:Header") || null;
+    const classData = secs.get("AcDb:Classes") || null;
     this.readClasses(classData);
     // 【重大バグ修正】以前はblockCtrl等を探すオブジェクトスキャンが
     // if(headerData)の中に誤って入れ子になっており、AcDb:Headerセクションが
@@ -204,6 +155,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     let sPos = DwgHelpers.findSentinel(data, sentinel);
     if (sPos < 0) sPos = 0;
     else sPos += 16;
+    this.headerVars = DwgHelpers.readHeaderVars(data, this.ver, this.maintRelease || 0, this.textDecoder || null);   // 【追加 0.970】
     this.scanForControlObjects();
   }
   // -------------------------------------------------------------------------------------------------

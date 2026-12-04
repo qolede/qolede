@@ -119,7 +119,10 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // -------------------------------------------------------------------------------------------------
   /** BLL: bitlonglong (R2010 以降の図形の代理図形の大きさ)。【追加 0.580】 */
   readBLL() {
-    const length = this.read3B();
+    // 【修正 0.970】長さは 3 ビットの数 (0〜7)。仕様書 2.4 は「1-3 bits (3B)」と書くが、ヘッダーの REQUIREDVERSIONS (R2013 から) を
+    // 見本 (R2013・R2018 の 9 件) で読むと、3 ビットとして読んだときだけ後ろの決まった値 (412148564080.0) が合う。
+    // 0.969 までは 3B で読み、長さ 1・3・4・5 の代理図形を持つ R2010 以降の図形が後ろへずれた
+    const length = this.readBits(3);
     let result = 0, mul = 1;
     for (let i = 0; i < length; i++) {
       result += this.readUnsignedByte() * mul;
@@ -380,7 +383,9 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     const c = this.readBS();
     this.lastRgb = null;
     this.lastHasBook = (c & 0x4000) !== 0;
-    if ((c & 0x8000) && !this.lastHasBook) this.lastRgb = this.readBL() & 0xFFFFFF;
+    // 【修正 0.970】0x4000 (色見本の参照) のときも 0x8000 が立っていて、RGB の BL はデータ部にある (仕様書 2.11「0x8000 is also set in
+    // this case」)。0.969 までは 0x4000 なら RGB を読まず、色見本の色の図形で後ろの値が 32 ビットずれて図形が落ちた
+    if (c & 0x8000) this.lastRgb = this.readBL() & 0xFFFFFF;
     if (c & 0x2000) this.readBL();
     return c & 0x1FF;
   }

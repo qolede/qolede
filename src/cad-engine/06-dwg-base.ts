@@ -21,6 +21,7 @@ export interface DwgEntityHead {
   mode: number; reac: number; xDicMissing: boolean; col: number; rgb: number | null; hasBook: boolean;
   ltF: number; plF: number; matF: number; shF: number; vis: number; lw: number; noLinks: boolean; byLayerLt: boolean;
   invis?: number;   // 【追加 0.953】
+  ltScale?: number;   // 【追加 0.970】図形の線種の尺度 (DXF の 48)
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
@@ -58,6 +59,7 @@ export class BaseDwgParser {
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare blockCtrl: bigint;
+  declare headerVars?: { ltScale: number; textSize: number; lunits: number } | null;   // 【追加 0.970】ヘッダーの変数 (線種の尺度まで)
   declare maintRelease: number;      // 【追加 0.580】ファイルの先頭の保守版の番号 (AcDb:Classes の並びに影響する)
   declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
   // -------------------------------------------------------------------------------------------------
@@ -516,14 +518,16 @@ export class BaseDwgParser {
     const noLinks = v <= 15 ? r.readBit() : true;
     const col = v >= 18 ? r.readENC() : r.readBS() & 0x1FF;
     const rgb = v >= 18 ? r.lastRgb : null, hasBook = v >= 18 ? r.lastHasBook : false;
-    r.readBD();   // 線種の尺度
+    // 【変更 0.970】図形の線種の尺度 (仕様書 20.4.1 の Ltype scale、DXF の 48)。0.969 までは読み捨て、DXF (0.952 から) と違って
+    // 尺度を変えた破線が既定の細かさで出た
+    const ltScale = r.readBD();
     const ltF = v >= 15 ? r.readBB() : 0, plF = v >= 15 ? r.readBB() : 0;
     const matF = v >= 21 ? r.readBB() : 0, shF = v >= 21 ? r.readUnsignedByte() : 0;
     let vis = 0;
     if (v >= 24) vis = (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0);
     const invis = r.readBS();   // 非表示 (1 のビットが立てば表示しない)
     const lw = v >= 15 ? r.readUnsignedByte() : 29;
-    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis };
+    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis, ltScale };
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】共通のハンドルを読み、画層の名前と線種の名前を返す。hr は続きを読むリーダー。
@@ -550,8 +554,10 @@ export class BaseDwgParser {
       layerRef = hr.readHandle();
       if (o.ltF === 3) ltRef = hr.readHandle();
       if (o.matF === 3) hr.readHandle();
-      if (o.plF === 3) hr.readHandle();
+      // 【変更 0.970】影の参照は材質の次・印刷スタイルの前 (仕様書 20.4.2 は影の参照を書いていない。実物の読み取りで知られた並び)。
+      // 0.969 までは印刷スタイルの後ろに読んでいて、両方を持つ図形では後ろのハンドル (ブロック・寸法のスタイルなど) を取り違えた
       if (v >= 21 && o.shF === 3) hr.readHandle();
+      if (o.plF === 3) hr.readHandle();
       for (let i = 0; i < o.vis; i++) hr.readHandle();
     }
     const layerName = this.resolveLayerName(DwgHelpers.resolveHandle(layerRef!, o.selfH));
@@ -634,7 +640,7 @@ export class BaseDwgParser {
   // 【追加 0.580】ハンドル部の続きを読んで図形を仕上げる
   _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
     const selfH = o.selfH;
-    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb);
+    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale);
     if (o.type >= 20 && o.type <= 26) {
       const d = ent0 as CadDimension;
       hr.readHandle();   // DIMSTYLE
@@ -946,7 +952,7 @@ export class BaseDwgParser {
       const f = r.readBS(),
         hasB = (f & 0x10),
         hasW = (f & 0x20),
-        hasV = (f & 0x400); // 2010用
+        hasV = v >= 24 && (f & 0x400); // 2010用。【修正 0.970】頂点の番号は R2010 から (仕様書 20.4.85)。R2007 までは 0x400 が立っていても読まない
       const cwDwg = (f & 0x04) ? r.readBD() : 0;   // 【追加 0.616】全体の幅
       if (f & 0x08) r.readBD();
       if (f & 0x02) r.readBD();   // 【修正 0.580】厚みは BD
@@ -1139,11 +1145,13 @@ export class BaseDwgParser {
       ent = new CadEllipse(new Point2D(ecx, ecy), new Point2D(smX, smY), axisRatio, eSa, eEa, P0());
     } else if (type === 36) { // CadSpline (20.4.37 SPLINE)
       let scenario = r.readBL();
+      let fitClosed = false;   // 【追加 0.970】
       // 【バグ修正 0.580】R2013 以降はフラグとパラメータ化の BL が 2 つ増え、種類もこの 2 つで決まる
       if (v >= 27) {
         const fl = r.readBL(), kp = r.readBL();
         if (fl & 1) scenario = 2;
         if (kp === 15) scenario = 1;
+        fitClosed = (fl & 4) !== 0;   // 【追加 0.970】閉じた曲線 (仕様書 20.4.40 の Spline flags 1 の 4)。通過点だけの閉じた曲線を閉じて作る
       }
       const degree = r.readBL();
       const knots = [],
@@ -1189,7 +1197,7 @@ export class BaseDwgParser {
       }
       // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
       // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
-      const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, false) : null;
+      const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed) : null;
       const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
       ent = sp;
       // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
@@ -1331,7 +1339,8 @@ export class BaseDwgParser {
       const closed = (oc & 3) === 3;
       return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, P0()));
     } else if (type === 78) {                  // 【追加 0.580】HATCH
-      if (pre) return null;
+      // 【変更 0.970】R14 (クラス番号の HATCH) も読む。R2004 より前の並びはグラデーションが無いだけ (仕様書 20.4.75 の Common の部分)。
+      // 0.969 までは R13・R14 の塗りつぶしを描かなかった
       ent = readDwgHatch(r, stringReader, v, P0());
     } else if (type === 1001 || type === 1002) {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
       r.readBL();

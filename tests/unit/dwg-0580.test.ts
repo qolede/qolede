@@ -37,10 +37,11 @@ describe('色 (ENC)', () => {
     expect(r.lastRgb).toBe(0x123456);
     expect(r.readBD()).toBe(2.5);
   });
-  test('0x4000 は色見本。値はハンドル部なのでデータは読まない', () => {
-    const r = new W().bs(0x4000 | 0x8000 | 42).bd(1.5).reader();
+  test('0x4000 は色見本。色見本の名前はハンドル部だが、0x8000 の RGB は読む (0.970、仕様書 2.11)', () => {
+    const r = new W().bs(0x4000 | 0x8000 | 42).bl(0xC2112233 | 0).bd(1.5).reader();
     expect(r.readENC()).toBe(42);
     expect(r.lastHasBook).toBe(true);
+    expect(r.lastRgb).toBe(0x112233);
     expect(r.readBD()).toBe(1.5);
   });
   test('0x2000 の透過は RGB の後', () => {

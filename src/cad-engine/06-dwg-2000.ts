@@ -36,7 +36,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     const entities = this.parseModelSpaceEntities();
     return DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), this.parseLineTypes());
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale));   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   readFileHeader() {
@@ -59,6 +59,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     const handles = slice(2);
     if (!handles) throw new FormatError("DWG のオブジェクトの表が見つかりません");
     DwgHelpers.parseHandlesSection(handles, this.objectMap);
+    this.headerVars = DwgHelpers.readHeaderVars(slice(0), this.ver, 0, this.textDecoder);   // 【追加 0.970】
     this.readClasses(slice(1));
     this.scanObjectTypes();
   }
