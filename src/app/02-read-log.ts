@@ -37,7 +37,7 @@ export const ReadLog = {
     let files = 0, problems = 0;
     for (const e of ReadLog.entries.values()) {
       // 【追加 0.867】形式の照合 (format) で問題でないもの (対象外・未確認) だけの記録は数えない。形式の集計の側で見る
-      const items = Array.from(e.items.entries()).filter(([k, it]) => k !== 'format' || it.problem);
+      const items = Array.from(e.items.entries()).filter(([k, it]) => k !== 'spec' && (k !== 'format' || it.problem));   // 【変更 0.963】要領の下見は別に数える (SpecCheck)
       if (!items.length) continue;
       files++;
       if (items.some(([, it]) => it.problem)) problems++;

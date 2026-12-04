@@ -36,7 +36,8 @@ import { FileOrder } from './47-file-order';   // 【追加 0.768】
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
 import { ReadLogView } from './14-read-log-view';   // 【追加 0.861】
 import { TiffRoute } from './10-tiff';   // 【追加 0.866】
-import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
+import { FormatSummary } from './15-format-summary';
+import { SpecCheck } from './15-spec-check';   // 【追加 0.963】   // 【追加 0.867】
 import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 import { isGoneError } from '../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
@@ -522,7 +523,8 @@ StatusBar.tiffRoute = (f) => {
   if (r === 'self') return { label: 'TIFF (自前の復号)', title: 'Qolédé の中の復号で、ページ全体の絵を作って出しています' };
   return null;
 };
-FormatSummary.init(() => ReadLogView.show('format'));   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
+FormatSummary.init(() => ReadLogView.show('format'));
+SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】要領の下見から、下見だけの一覧を開く   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
 // 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
 {
   const sa = pageEl('sb-auth');

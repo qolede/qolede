@@ -1,0 +1,87 @@
+// 【追加 0.963】要領に沿っているかの下見 (第 1 段)。中身の判定は common/spec-check。ここは、成果品を開いた後の手の空いたときに管理ファイルと
+// DTD を読み、指摘をファイルごとに読み取り結果の記録 (ReadLog の 'spec') に書き、下の状態表示に「要領の下見: 誤り n・注意 n」を出す。
+// 押すと、読み取り結果の一覧を下見だけの表示で開く。管理ファイル (INDEX_C.XML・INDEX_D.XML) の無いフォルダでは何もしない。
+// 公式の電子納品チェックシステムの代わりではない (一覧の説明にも書く)。
+import { ignored } from '../common/ignore';
+import { SPEC_XML_BYTES } from '../common/limits';
+import { isManagementXml, specCheck, specRoots } from '../common/spec-check';
+import type { SpecFinding, SpecXml } from '../common/spec-check';
+import { xmlDeclEncoding } from '../common/text-encoding';
+import { AppState } from './02-app-state';
+import { ReadLog } from './02-read-log';
+import { SPEC_FOLDER_NAMES } from './09-class-tree';
+import { detectEncodingAndReadText } from './11-file-types-records';
+
+
+export const SpecCheck = {
+  gen: 0,
+  counts: { error: 0, warn: 0, files: 0, running: false, ran: false },
+  // scanned: フォルダの読み込みで集めた全ファイル (管理ファイルはツリー (AppState.files) に出ないことがあるので、こちらを見る)
+  async start(scanned: (File & { customPath?: string })[]) {
+    const g = ++SpecCheck.gen, ds = AppState.datasetGeneration;
+    const alive = () => g === SpecCheck.gen && ds === AppState.datasetGeneration;
+    const recs = scanned.map(f => ({ file: f, path: String(f.customPath || f.name) }));
+    const files = recs.map(r => r.path);
+    const ids = new Map<string, string>();   // 格納パス → ツリーの id (一覧の「開く」)
+    for (const fd of AppState.files) if (fd && fd.file && fd.id) ids.set(String(fd.file.customPath || fd.name), fd.id);
+    if (!specRoots(files).length) { SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false }; SpecCheck.update(); return; }
+    SpecCheck.counts = { error: 0, warn: 0, files: 0, running: true, ran: false };
+    SpecCheck.update();
+    const xmls: SpecXml[] = [];
+    const dtds = new Map<string, string>();
+    for (const r of recs) {
+      const p = r.path, file = r.file;
+      const isXml = isManagementXml(p), isDtd = /\.DTD$/i.test(p);
+      if (!isXml && !isDtd) continue;
+      if (file.size > SPEC_XML_BYTES) continue;
+      await new Promise(r => setTimeout(r, 0));
+      if (!alive()) return;
+      try {
+        const text = await detectEncodingAndReadText(file);
+        if (isDtd) dtds.set(p.toUpperCase(), text);
+        else {
+          const head = new TextDecoder('utf-8').decode(new Uint8Array(await file.slice(0, 512).arrayBuffer()));
+          xmls.push({ path: p, text, encoding: xmlDeclEncoding(head) });
+        }
+      } catch (e) { ignored('読めない管理ファイルは読み取り結果の方で知らせる', e); }
+    }
+    if (!alive()) return;
+    let res;
+    try { res = specCheck({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES }); }
+    catch (e) { ignored('下見が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
+    const per = new Map<string, SpecFinding[]>();
+    for (const f of res.findings) { let a = per.get(f.path); if (!a) per.set(f.path, a = []); a.push(f); }
+    const c = SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: true };
+    for (const [p, list] of per) {
+      const name = p.endsWith('/') ? p.slice(0, -1).split('/').pop() + '/' : p.split('/').pop() || p;
+      const err = list.some(f => f.level === 'error');
+      if (list.some(f => f.level !== 'info')) c.files++;
+      c.error += list.filter(f => f.level === 'error').length;
+      c.warn += list.filter(f => f.level === 'warn').length;
+      ReadLog.put(p, name, ids.get(p) || null, 'spec', list.map(f => (f.level === 'error' ? '誤り: ' : f.level === 'warn' ? '注意: ' : '') + f.msg), err);
+    }
+    SpecCheck.update();
+  },
+  update() {
+    const b = document.getElementById('sb-spec');
+    if (!b) return;
+    const c = SpecCheck.counts;
+    b.hidden = !c.running && !c.ran;
+    if (b.hidden) return;
+    const t = c.running ? '要領の下見: 調べています' : (c.error || c.warn ? (c.error ? '⚠ ' : '') + '要領の下見: 誤り ' + c.error + '・注意 ' + c.warn : '要領の下見: 気になる所なし');
+    if (b.textContent !== t) b.textContent = t;
+    b.classList.toggle('sb-spec-bad', c.error > 0);
+    b.title = '要領に沿っているかを、管理ファイル・DTD・ファイル名から軽く確かめた結果です (公式の電子納品チェックシステムの代わりではありません)。押すと一覧を開きます';
+  },
+  init(open: () => void) {
+    const b = document.getElementById('sb-spec');
+    if (!b) return;
+    b.addEventListener('click', open);
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+  },
+  reset() {
+    SpecCheck.gen++;
+    SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false };
+    SpecCheck.update();
+  }
+};
