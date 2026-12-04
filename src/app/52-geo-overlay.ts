@@ -26,7 +26,7 @@ import { sniffTextEncoding } from './11-file-types-records';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
 import { Dbf, Prj, ShpView, windingOf } from './50-shapefile';
-import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, simaDecode } from '../cad-engine/index';
+import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../cad-engine/index';
 import { DmView } from './54-dm';   // 【追加 0.957】
 import { GridView, gridShade, gridSample, loadGrid, sniffGridFile } from './55-grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './55-grid-read';
@@ -378,6 +378,7 @@ export const GeoOverlay = {
     const subject = GeoOverlay.subject;
     const host = document.getElementById('view-geo');
     if (!subject || !host || GeoOverlay.isOpen) return;
+    ShpView.close3d();   // 【追加 0.977】Shapefile の 3D を開いていれば先に閉じる (隠した表示を互いに覚え合わない)
     GeoOverlay.isOpen = true;
     GeoOverlay.fitted = false;
     const seq = GeoOverlay.seq;
@@ -735,7 +736,8 @@ export const GeoOverlay = {
     if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
     ParseWarn.reset();
     const shxRec = ShpView.findSibling(i.rec, 'shx');   // 【追加 0.972】索引 (.shx) があれば位置をそこから取る
-    const shx = shxRec && shxRec.file ? await shxRec.file.arrayBuffer().catch((e: unknown) => { ignored('索引が読めなければ本体を頭から読む', e); return null; }) : null;
+    // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
+    const shx = shxRec && shxRec.file ? await shxRec.file.slice(0, shxMaxBytes(file.size) + 8).arrayBuffer().catch((e: unknown) => { ignored('索引が読めなければ本体を頭から読む', e); return null; }) : null;
     const doc = ShpReader.parse(await file.arrayBuffer(), i.rec.name, shx);
     const meta = doc._shp;
     const bb = meta ? meta.bbox : [0, 0, 0, 0];
@@ -1031,3 +1033,5 @@ export const GeoOverlay = {
     box.appendChild(t);
   }
 };
+// 【追加 0.977】Shapefile の 3D を開くときは地図を閉じる (50-shapefile は地図を知らないので、ここで入れる)
+ShpView.beforeOpen3d = () => GeoOverlay.close();

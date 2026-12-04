@@ -266,7 +266,19 @@ export class DwgHelpers {
     else if (e instanceof CadSolid) { e.p1 = fx(e.p1); e.p2 = fx(e.p2); e.p3 = fx(e.p3); e.p4 = fx(e.p4); }
     else if (e instanceof CadInsert) { e.pos = fx(e.pos); e.sx = -e.sx; e.rot = -e.rot; }
     else if (e instanceof CadText) { DwgHelpers.flipText(e); }
-    else if (e instanceof CadHatch) e.boundariesArr = e.boundariesArr.map(l => l.map(fx));
+    else if (e instanceof CadHatch) { e.boundariesArr = e.boundariesArr.map(l => l.map(fx)); DwgHelpers.hatchPatLinear(e, -1, 0, 0, 1, fx); }
+  }
+  /** 【追加 0.977】ハッチングの模様の線の組 (向き・基準点・ずれ・破線) と角度に、線形の変換 (a b; c d) と点の変換 tp を掛ける。
+   * 0.976 までは押し出しが負・斜めのハッチングで輪だけを直し、模様の向きは OCS のままだった (鏡像の図面の斜線が逆向き) */
+  static hatchPatLinear(e: CadHatch, a: number, b: number, c: number, d: number, tp: (q: Point2D) => Point2D) {
+    const dirDeg = (deg: number) => { const r = deg * Math.PI / 180; return Math.atan2(c * Math.cos(r) + d * Math.sin(r), a * Math.cos(r) + b * Math.sin(r)) * 180 / Math.PI; };
+    if (Number.isFinite(e.ang)) e.ang = dirDeg(e.ang);
+    if (e.patLines) e.patLines = e.patLines.map(l => {
+      const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
+      const Ux = a * ux + b * uy, Uy = c * ux + d * uy, k = Math.hypot(Ux, Uy) || 1;
+      const q = tp(new Point2D(l.x, l.y));
+      return { a: Math.atan2(Uy, Ux) * 180 / Math.PI, x: q.x, y: q.y, dx: a * l.dx + b * l.dy, dy: c * l.dx + d * l.dy, dash: e.patPaper ? l.dash : l.dash.map(v => v * k) };
+    });
   }
   static flipText(e: CadText) {
     const a: any = e;
@@ -452,6 +464,11 @@ export class DwgHelpers {
       end = Math.max(end, prev);
     }
     if (ok && end > DWG_SECTION_BYTES) ok = false;
+    // 【追加 0.977】書かれていない (0 だけの) 所が、書かれた中身に比べて多すぎるときは位置の記録を信じない。
+    // 16 バイトのページ 1 つに 250 MB 先の位置を書いた小さなファイルで、区画ごとに 256 MB の 0 を確保していた
+    let tot0 = 0;
+    for (const p of pages) tot0 += p.data.length;
+    if (ok && end - tot0 > Math.max(tot0 * 15, 1 << 20)) ok = false;
     if (!ok) {
       let tot = 0;
       for (const p of pages) tot += p.data.length;
@@ -543,7 +560,8 @@ export class DwgHelpers {
           if (root.conn) pts.push(P(root.conn));
           if (pts.length >= 2) leaders.push({ pts, arrow: true });
         }
-        const len = root.doglegLen * (m.scale > 0 ? m.scale : 1);
+        // 【変更 0.977】文脈の値 (折れの長さ・矢印の大きさ・文字の高さ) は尺度を掛けた後の値。尺度を掛けるのは様式の既定値だけ (DXF と同じ)
+        const len = root.doglegLen;
         if (m.dogleg && root.conn && root.dir && len > 0) {
           const c = root.conn, d = root.dir;
           leaders.push({ pts: [P(c), new Point2D(c[0] + d[0] * len, c[1] + d[1] * len)], arrow: false });
@@ -555,7 +573,7 @@ export class DwgHelpers {
     const cc = (c: { raw?: number } | null | undefined) => (c && c.raw !== undefined ? annotRawColor(c.raw) : null);
     return {
       leaders,
-      arrowSize: (m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize) * (m.scale > 0 ? m.scale : 1),
+      arrowSize: m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize * (m.scale > 0 ? m.scale : 1),
       arrowBlock: null,
       spline: m.leaderType === 2,
       lineColor: cc(m.leaderColor),

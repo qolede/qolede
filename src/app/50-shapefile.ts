@@ -77,6 +77,9 @@ export const ShpEncoding = {
     // 書くことがあるので、中身が UTF-8 か Shift_JIS として正しく読めるときはそちらを先にし、どちらでも読めないときだけ ID に従う
     const o = ShpEncoding.fromLdidOther(ldid);
     const hex = '0x' + ldid.toString(16).toUpperCase().padStart(2, '0');
+    // 【追加 0.977】中国語・韓国語や、ラテン文字でない言語の ID は、日本のソフトが既定値として書くことはまず無い。
+    // 一方、その中身は Shift_JIS としても読めてしまう (GBK の「北京市」が半角カナになった) ので、UTF-8 でなければ ID に従う
+    if (o && s !== 'utf-8' && !/^windows-125[0247]$/.test(o)) return { enc: o, why: '.dbf の言語ドライバ ID ' + hex + ' による' + cpgNote };
     if (o && s !== 'utf-8') {
       let sj = true;
       try { new TextDecoder('shift_jis', { fatal: true }).decode(sample); } catch (e) { sj = false; }
@@ -513,7 +516,9 @@ export const ShpView = {
   // ---- 【追加 0.972】Z 付きの Shapefile の 3D (操作盤の「3D」、#view-shp3d) ----
   //   線・面の輪は線、マルチパッチの三角形の帯・扇は面、点は点で描く (LandXML・グリッドと同じ Gl3d)。
   //   経緯度のときは、東西・南北を範囲の真ん中の緯度で m に直す。高さの倍率を選べる。Esc・「閉じる」・もう一度「3D」で元の図に戻る。
-  s3: null as null | { st: ShpState; open: boolean; gl: Gl3d | null; hidden: [HTMLElement, string][]; key: ((e: KeyboardEvent) => void) | null },
+  s3: null as null | { st: ShpState; open: boolean; gl: Gl3d | null; hidden: [HTMLElement, string][]; key: ((e: KeyboardEvent) => void) | null; gen?: number },
+  /** 【追加 0.977】3D を開く前に地図 (52-geo-overlay) を閉じる。地図の側が入れる (互いに隠した表示を覚え合って、閉じたあと両方が出ていた) */
+  beforeOpen3d: null as null | (() => void),
   offer3d(_r: any, st: ShpState) {
     ShpView.dispose3d();
     ShpView.s3 = { st, open: false, gl: null, hidden: [], key: null };
@@ -553,7 +558,10 @@ export const ShpView = {
   async open3d() {
     const s3 = ShpView.s3, host = document.getElementById('view-shp3d');
     if (!s3 || s3.open || !host || !s3.st.shp) return;
+    if (ShpView.beforeOpen3d) ShpView.beforeOpen3d();
     s3.open = true;
+    // 【追加 0.977】開くごとの番号。読み込み中に閉じて開き直すと、前の open も 3D を作り、片付けられずに残った
+    const gen = s3.gen = (s3.gen || 0) + 1;
     s3.hidden = [];
     document.querySelectorAll<HTMLElement>('.viewer-element').forEach(el => {
       if (el !== host && el.style.display && el.style.display !== 'none') { s3.hidden.push([el, el.style.display]); el.style.display = 'none'; }
@@ -585,8 +593,8 @@ export const ShpView = {
     document.addEventListener('keydown', s3.key, true);
     try {
       const buf = await s3.st.shp.arrayBuffer();
-      if (ShpView.s3 !== s3 || !s3.open) return;
-      const d = ShpReader.read3d(buf, 300000);
+      if (ShpView.s3 !== s3 || !s3.open || s3.gen !== gen) return;
+      const d = ShpReader.read3d(buf, 300000, s3.st.meta.index === 'shx' ? s3.st.meta.offsets : null);   // 【変更 0.977】索引で読んだ位置も渡す
       const scene = d ? ShpView.scene3d(d, s3.st.geographic) : null;
       if (!d || !scene) { info.textContent = 'Z (高さ) を持つ図形がありません'; return; }
       const gl = new Gl3d(view, scene, document.createElement('div'));
@@ -604,6 +612,7 @@ export const ShpView = {
     const s3 = ShpView.s3;
     if (!s3 || !s3.open) return;
     s3.open = false;
+    s3.gen = (s3.gen || 0) + 1;
     if (s3.key) { document.removeEventListener('keydown', s3.key, true); s3.key = null; }
     if (s3.gl) { s3.gl.dispose(); s3.gl = null; }
     const host = document.getElementById('view-shp3d');

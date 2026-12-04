@@ -944,8 +944,10 @@ function writeBits(bytes: Uint8Array, bit: number, n: number, v: number) {
 
 // 【追加 0.975】上位のビットから詰めた半端なビット数 (3・5・6・7・9〜15・17〜23・25〜31) のサンプルを、行ごとに広げて数の並びにする。
 // 行の終わりはバイトの境目まで詰めてある (TIFF 6.0 の 8 章) ので、行ごとに位置を数え直す
+// 【変更 0.977】値は 31 ビットまでなので 32 ビットの整数で持つ (0.976 は 8 バイトの Float64Array で、詰めた大きさの 7 倍ほどを確かめずに確保した)
 function unpackOdd(bytes: Uint8Array, rowSamples: number, rows: number, bps: number, sfmt: number) {
-  var out = new Float64Array(rowSamples * rows), rowBits = Math.ceil(rowSamples * bps / 8) * 8, half = Math.pow(2, bps - 1), full = Math.pow(2, bps);
+  if (rowSamples * rows * 4 > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
+  var out: Int32Array | Uint32Array = sfmt === 2 ? new Int32Array(rowSamples * rows) : new Uint32Array(rowSamples * rows), rowBits = Math.ceil(rowSamples * bps / 8) * 8, half = Math.pow(2, bps - 1), full = Math.pow(2, bps);
   for (var y = 0; y < rows; y++) {
     if ((y * rowBits + rowSamples * bps) > bytes.length * 8) break;
     for (var x = 0; x < rowSamples; x++) {
@@ -1104,7 +1106,9 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     else { lo = [0]; hi = [Math.pow(2, bps) - 1]; }
   }
   // 【追加 0.975】パレットの色の番号 (そのままの値)。灰色・色の値とは別に持つ
-  var pidx = photometric === 3 && palette ? new Uint32Array(outW * outH) : null;
+  // 【変更 0.977】番号は 16 ビットまで (上で確かめた) なので Uint16Array。確保の前に大きさを確かめる (0.976 は 4 バイト × 画素数を確かめずに確保した)
+  if (photometric === 3 && palette && outW * outH * 2 > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' のパレット)。');
+  var pidx = photometric === 3 && palette ? new Uint16Array(outW * outH) : null;
   var ycc2rgb = ycc ? yccConverter(tags) : null;
   // 浮動小数点で範囲 (340・341) の指定が無いときは、値をいったん持ち、0〜1 に収まっていれば 0〜1、収まらなければ
   // 実際の最小・最大で 0〜255 にする (標高などの単位のある値が真っ白にならないように。NaN と GDAL の NoData (42113) は除く)
@@ -1141,6 +1145,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     var jPlaneW = function (p: number) { return p > 0 && jChromaSmall ? Math.ceil(width / jSub[0]) : width; };
     var jPlaneH = function (p: number) { return p > 0 && jChromaSmall ? Math.ceil(height / jSub[1]) : height; };
     var jPlanes: Uint8Array[] = [];
+    // 【追加 0.977】面の大きさの合計を確保の前に確かめる (SamplesPerPixel 32 の面順次で数 GB を確保しかけた)
+    if (jPlanar && width * height * spp > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' × ' + spp + ' 面)。');
     if (jPlanar) for (var jp = 0; jp < spp; jp++) jPlanes.push(new Uint8Array(jPlaneW(jp) * jPlaneH(jp)));
     var out = new Uint8Array(width * height * 4);
     // 展開する単位: bytes (JPEG・WebP のストリーム)、x0・y0 (面の中の位置)、plane
@@ -1411,7 +1417,10 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
             // 「生のサンプル値」として格納し、白黒の向きは後段の
             // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。
             var oc = at(gx, gy);
-            if (oc >= 0) samples[oc * spp] = bits[yy * bwPix + xx] ? 255 : 0;
+            if (oc >= 0) {
+              samples[oc * spp] = bits[yy * bwPix + xx] ? 255 : 0;
+              if (pidx) pidx[oc] = bits[yy * bwPix + xx] ? 1 : 0;   // 【追加 0.977】パレットの色の番号 (0.975・0.976 は 0 のままで、すべて 0 番の色になった)
+            }
           }
         }
         continue;
@@ -1581,6 +1590,9 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     // 0.974 までは見ておらず、映像の 16〜235 の幅で書いた絵が白っぽく出た
     var rbw = photometric === 2 && tags[532] && tags[532].length >= 6 ? tags[532].map(function (v: number) { return v * 255 / (Math.pow(2, bps) - 1); }) : null;
     if (rbw && rbw[0] === 0 && rbw[2] === 0 && rbw[4] === 0 && rbw[1] === 255 && rbw[3] === 255 && rbw[5] === 255) rbw = null;
+    // 【追加 0.977】YCbCr の既定の組 (Cb・Cr の黒が中央) が RGB に写し残されたものは見ない (YCbCr から RGB に直す道具が 532 を写すことがある。
+    // そのまま使うと緑・青の下半分が 0 になる。libtiff は RGB で 532 を見ない)
+    if (rbw && rbw[0] < rbw[2] && Math.abs(rbw[2] - 128) < 1 && Math.abs(rbw[4] - 128) < 1) rbw = null;
     var expand = function (v: number, k: number) { if (!rbw || !(rbw[2 * k + 1] > rbw[2 * k])) return v; var t = Math.round((v - rbw[2 * k]) * 255 / (rbw[2 * k + 1] - rbw[2 * k])); return t < 0 ? 0 : t > 255 ? 255 : t; };
     for (var i3 = 0; i3 < n; i3++) {
       var r3 = expand(samples[i3 * spp], 0), g3 = expand(samples[i3 * spp + 1], 1), b3 = expand(samples[i3 * spp + 2], 2), a3 = hasAlpha ? samples[i3 * spp + 3] : 255;

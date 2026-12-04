@@ -3,7 +3,7 @@ import { DocumentPostProcessor } from './01-post-process';
 import { SxfHatchParser } from './04-sxf-hatch';
 import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './02-sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
-import { SxfAnnot } from './18-sxf-annot';   // 【追加 0.974】
+import { SxfAnnot, sxfFixedProps } from './18-sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './19-sxf-check';   // 【追加 0.974】
 import { p21DecodeStepString, sxfFeatureMatch } from './03-p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch
 import type { SxfAttrName, SxfRaster } from './00-model';   // 【追加 0.575】
@@ -798,7 +798,9 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const color = I(1) === 1 ? I(2) : 1;
       const nm = SxfFeatureParser.unquote(ps[3]) || '?';
       const t = new CadText(new Point2D(x, y), SXF_SYMBOL_TEXT_MM, nm, 0, 1.0, '', 1, 2, new Point2D(x, y), false,
-        SxfAnnot.solidProps(SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors)));
+        // 【変更 0.977】用紙の上の大きさ (1 mm) で置く (矢印と同じ fixAt)。0.976 はモデルの 1 で、1/100 の部分図では 0.01 mm になって見えず、
+        // 図面確認でファイルにない「小さすぎる文字」として数えた
+        sxfFixedProps(SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors), x, y));
       t.literal = true;
       return [t];
     }
