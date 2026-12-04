@@ -19,7 +19,7 @@ import { ZipDelivery } from './34-zip-open';   // 【追加 0.537】
 import { RefStrip } from './07-ref-strip';
 import { PreviewHooks, showPreview } from './07-show-preview';
 import { StatusBar } from './18-status-bar';
-import { ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
+import { LoadCancel, ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { TreeMode } from './09-class-tree';
 import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './12-navigation-refs';
 import { TreeView } from './13-tree-view';
@@ -275,6 +275,7 @@ RecentOpen.opener = async (e) => {
     console.error(err); loadingStatus.innerText = 'フォルダへのアクセスに失敗しました。'; return;
   }
   try { await openDirHandle(h); } catch (err) {
+    if (LoadCancel.handled(err)) return;   // 【追加 0.960】
     console.error(err);
     loadingStatus.innerText = 'フォルダへのアクセスに失敗しました。';
     unlockFolderBtn();
@@ -294,6 +295,7 @@ folderBtn.addEventListener('click', async () => {
     } catch (err) {
       // 取り消しは異常ではないので、そのまま選び直せるようにする
       if (err.name === 'AbortError') { unlockFolderBtn(); return; }
+      if (LoadCancel.handled(err)) return;   // 【追加 0.960】
       console.error(err);
       loadingStatus.innerText = `フォルダへのアクセスに失敗しました。`;
       unlockFolderBtn();
@@ -436,6 +438,7 @@ if (new URLSearchParams(location.search).has('test')) {
         else if (entry && entry.isDirectory) filesArray = await readDropEntry(entry, entry.name + '/');
         else throw Object.assign(new Error('file'), { name: 'NotDir' });
       } catch (err) {
+        if (LoadCancel.handled(err)) return;   // 【追加 0.960】
         if (err && err.name !== 'NotDir') console.error(err);
         loadingStatus.innerText = err && err.name === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダをドラッグ＆ドロップしてください。' : 'フォルダへのアクセスに失敗しました。';
         unlockFolderBtn();

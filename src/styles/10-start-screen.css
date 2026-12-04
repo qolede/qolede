@@ -538,6 +538,22 @@
         margin-top: 0;
       }
 
+      /* 【追加 0.960】読み込みの「中止」(08-folder-scan の LoadCancel)。読み込みが 3 秒を超えたら出す */
+      #start-screen .qd-load-cancel {
+        display: block;
+        margin: 10px auto 0;
+        padding: 6px 20px;
+        font: inherit;
+        font-size: 14px;
+        border: 1px solid currentColor;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      #start-screen .qd-load-cancel[hidden] { display: none; }
+      #start-screen .qd-load-cancel:disabled { opacity: .6; cursor: default; }
+
       #start-screen .qd-points {
         display: flex;
         flex-wrap: wrap;

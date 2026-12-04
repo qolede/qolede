@@ -24,6 +24,7 @@ import type { ZipEntryList } from '../common/zip';
 import { archiveKind, listArchive, readArchive } from '../common/archive';
 import type { ArchiveKind, ArchiveList } from '../common/archive';
 import { showToast } from './00-prelude';
+import { Busy } from './00-busy';   // 【追加 0.960】
 import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
 import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
@@ -116,17 +117,24 @@ export const ZipInFolder = {
     const label = archiveLabel(archiveKind(fd.name));
     const gen = AppState.datasetGeneration;
     const main = document.getElementById('unsupported-main');
+    const host = document.getElementById('view-unsupported');
     ZipInFolder.busy = true;
     for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) b.disabled = true;
+    // 【変更 0.960】展開の待ちを共通の待ちの表示 (Busy: 進み具合・経過秒・3 秒後に「中止」) にした (先送りしてきた実装候補_0956 の 5)。
+    // 0.959 までは案内の 1 行を書き換えるだけで、大きな書庫を止める手が無かった。止めたら何も足さない (途中まで取り出した分は捨てる)
+    let stopped = false;
+    const busy = host ? Busy.show(host, label + '「' + fd.name + '」を展開しています', { cancel: () => { stopped = true; }, cancelText: '展開をやめます (ツリーには何も足しません)' }) : null;
     try {
       const base = zip.customPath || zip.name;
       let last = 0;
       const r = await readArchive(zip, base, (i, n) => {
+        if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
         const now = performance.now();
-        if (now - last < 150 || !main || AppState.files[AppState.currentIndex] !== fd) return;
+        if (now - last < 150 || AppState.files[AppState.currentIndex] !== fd) return;
         last = now;
-        main.textContent = label + ' を展開中: ' + i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件';
+        if (busy) busy.set(n ? i / n : null, i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件');
       });
+      if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
       if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
       const hides = (x: string, path: string) => XmlInTree.hides(x, HIDDEN_EXTENSIONS, path);
       const c = zipChildren(fd.id, fd.name, base, r.files, hides, AppState.files.length, label);
@@ -139,9 +147,14 @@ export const ZipInFolder = {
       if (r.notes.length) showToast(label + ': ' + r.notes.join('。'), 'warning');
       // 開いているのがこの ZIP なら、フォルダの一覧に出し直す (TreeMode.reorder が今の行がフォルダなら出し直す。ほかを開いていれば触らない)
     } catch (e) {
+      if (stopped || (e as { name?: string }).name === 'ArchiveStopped') {
+        if (host && AppState.files[AppState.currentIndex] === fd) Busy.stopped(host, label + 'の展開', null);
+        return;
+      }
       console.error(e);
       if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = label + ' を展開できませんでした。' + (failReason(e) || '');
     } finally {
+      if (busy) busy.done();
       ZipInFolder.busy = false;
       for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) b.disabled = false;
     }

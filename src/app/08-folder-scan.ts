@@ -33,7 +33,7 @@ export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElem
 export const ScanProgress = {
   files: 0, folders: 0, t0: 0, last: 0, path: '',
   failed: [] as string[],   // 【追加 0.693】読めなかったファイルのパス (0.653 のレビューの X22)
-  start() { ScanProgress.failed = []; ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
+  start() { LoadCancel.begin(); ScanProgress.failed = []; ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
   counts() { return 'ファイル ' + ScanProgress.files.toLocaleString() + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString() + ' 件'; },
   show(force: boolean) {
     const now = performance.now();
@@ -56,6 +56,73 @@ export const ScanProgress = {
       : 'フォルダ内にファイルが見つかりませんでした。';
   }
 };
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.960】成果品の読み込み (フォルダのスキャン・納品 ZIP の展開・管理ファイルの解析) の「中止」。作者の依頼 (先送りしてきた実装候補_0956 の 5。
+// 0.877 のレビューの「入れなかった提案」のフォルダー・ZIP の読み込みの中止)。0.959 までは、数千ファイル・数 GB の成果品を間違えて開くと、
+// 終わるまで待つか、ページを読み込み直すしかなかった。
+//   ・読み込みが始まって CANCEL_AFTER_MS たつと、起動画面の読み込みの表示 (#loading-status) の下に「中止」を出す (すぐ終わる読み込みで
+//     ちらつかないように。00-busy と同じ 3 秒)。Esc でも止まる。
+//   ・止める所は、フォルダの 1 件ごと・ZIP の 1 件ごと・管理ファイルの 1 件ごと (check が LoadCancelled を投げる)。ツリーを作り始めた後
+//     (画面の組み立て) は止めない (途中の画面を残さないため。そこから先は短い)。
+//   ・止めたら「読み込みを中止しました。」を出して、起動画面のボタンを戻す (選び直せる)。
+export class LoadCancelled extends Error { constructor() { super('読み込みを中止しました。'); this.name = 'LoadCancelled'; } }
+const LOAD_CANCEL_AFTER_MS = 3000;
+export const LoadCancel = {
+  active: false, requested: false, timer: 0 as ReturnType<typeof setTimeout> | 0,
+  btn: null as HTMLButtonElement | null,
+  button(): HTMLButtonElement {
+    if (LoadCancel.btn) return LoadCancel.btn;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'load-cancel';
+    b.className = 'qd-load-cancel';
+    b.textContent = '中止';
+    b.title = '成果品の読み込みをやめます (Esc)';
+    b.hidden = true;
+    b.addEventListener('click', () => LoadCancel.request());
+    loadingStatus.insertAdjacentElement('afterend', b);
+    return (LoadCancel.btn = b);
+  },
+  /** 読み込みの始まり。もう始まっていれば何もしない (スキャン → 組み立てと続くため) */
+  begin() {
+    if (LoadCancel.active) return;
+    LoadCancel.active = true;
+    LoadCancel.requested = false;
+    const b = LoadCancel.button();
+    b.hidden = true;
+    b.disabled = false;
+    if (LoadCancel.timer) clearTimeout(LoadCancel.timer);
+    LoadCancel.timer = setTimeout(() => { if (LoadCancel.active && !LoadCancel.requested) b.hidden = false; }, LOAD_CANCEL_AFTER_MS);
+  },
+  /** 中止を頼む (次の check で止まる) */
+  request() {
+    if (!LoadCancel.active) return;
+    LoadCancel.requested = true;
+    if (LoadCancel.btn) { LoadCancel.btn.disabled = true; LoadCancel.btn.textContent = '中止しています…'; }
+  },
+  /** 止める所で呼ぶ。中止を頼まれていれば LoadCancelled を投げる */
+  check() { if (LoadCancel.active && LoadCancel.requested) throw new LoadCancelled(); },
+  /** 読み込みの終わり (うまくいっても、失敗しても、止めても) */
+  end() {
+    LoadCancel.active = false;
+    LoadCancel.requested = false;
+    if (LoadCancel.timer) { clearTimeout(LoadCancel.timer); LoadCancel.timer = 0; }
+    if (LoadCancel.btn) { LoadCancel.btn.hidden = true; LoadCancel.btn.disabled = false; LoadCancel.btn.textContent = '中止'; }
+  },
+  /** 中止の例外なら、案内を出して起動画面を戻し、true を返す (呼ぶ側はそこで終える) */
+  handled(e: unknown): boolean {
+    if (!(e instanceof LoadCancelled)) return false;
+    loadingStatus.innerText = '読み込みを中止しました。もう一度フォルダ (か ZIP) を選べます。';
+    unlockFolderBtn();
+    return true;
+  }
+};
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !LoadCancel.active || !LoadCancel.btn || LoadCancel.btn.hidden) return;
+  const ss = document.getElementById('start-screen');
+  if (ss && getComputedStyle(ss).display === 'none') return;
+  LoadCancel.request();
+});
 // 【修正 0.901】下位のフォルダの一覧が読めない (権限が無い・途中で消えた・道筋が長すぎるなど) ときは、そのフォルダだけを飛ばして続ける
 // (0.877 のレビューの R1)。0.900 までは例外が一番上まで抜け、読めたファイルも全部捨てて「フォルダへのアクセスに失敗しました。」と
 // だけ出た。飛ばしたフォルダは ScanProgress.failed に「…/」の形で入れ、件数と読み取り結果の一覧で知らせる。途中まで読めた分は残す。
@@ -70,6 +137,7 @@ export async function getFilesFromDirectoryHandle(dirHandle: any, path = '', top
   ScanProgress.show(false);
   try {
     for await (const entry of dirHandle.values()) {
+      LoadCancel.check();   // 【追加 0.960】
       if (entry.kind === 'file') {
         // 【修正 0.185】読めないファイル (使用中・途中で消えたなど) が 1 つあると、
         // フォルダ全体の読み込みが失敗していた。そのファイルだけ飛ばす。
@@ -86,7 +154,7 @@ export async function getFilesFromDirectoryHandle(dirHandle: any, path = '', top
       }
     }
   } catch (e) {
-    if (top) throw e;
+    if (top || e instanceof LoadCancelled) throw e;   // 【変更 0.960】中止は飛ばさずに一番上まで投げる
     skipFolder(path, e);   // 【修正 0.901】R1
   }
   return files;
@@ -112,6 +180,7 @@ export function lockFolderBtn() {
 }
 
 export function unlockFolderBtn() {
+  LoadCancel.end();   // 【追加 0.960】
   setStartStill(false);   // 【追加 0.221】取り消し・失敗・0 件で起動画面に戻ったら動きも戻す
   folderPicking = false;
   folderBtn.disabled = false;
@@ -139,13 +208,16 @@ function afterBuild(ok: boolean) {
   try { void RecentOpen.built(ok); } catch (e) { console.warn(e); }
 }
 export async function startBuild(filesArray: ScanFile[]) {
+  LoadCancel.begin();   // 【追加 0.960】フォルダの <input> (まとめて渡される) と試験の入口はここから
   try {
       const ok = await buildDirectoryAndMetadata(filesArray);
+      LoadCancel.end();
       // 表示できるファイルが無かった場合は false が返る。
       // 画面は組み上がっていないので、選び直せる状態に戻す。
       if (ok === false) unlockFolderBtn();
       afterBuild(ok !== false);
     } catch (err) {
+      if (LoadCancel.handled(err)) { afterBuild(false); return; }   // 【追加 0.960】
       console.error(err);
       loadingStatus.innerText = `解析エラーが発生しました。コンソールを確認してください。`;
       unlockFolderBtn();
@@ -164,6 +236,7 @@ export async function startBuild(filesArray: ScanFile[]) {
       const batch: any = await new Promise((res, rej) => reader.readEntries(res, rej));   // 100 件ずつ返る
       if (!batch.length) break;
       for (const en of batch) {
+        LoadCancel.check();   // 【追加 0.960】
         if (en.isFile) {
           let file: ScanFile;
           try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); ScanProgress.failed.push(path + en.name); continue; }   // 【変更 0.693】X22
@@ -179,7 +252,7 @@ export async function startBuild(filesArray: ScanFile[]) {
       }
     }
   } catch (e) {
-    if (top) throw e;
+    if (top || e instanceof LoadCancelled) throw e;   // 【変更 0.960】
     skipFolder(path, e);
   }
   return files;
@@ -293,6 +366,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     if (i % 5 === 0) {
       loadingStatus.innerText = `XMLデータを解析中... (${i + 1} / ${xmlFiles.length})`;
       await new Promise(resolve => setTimeout(resolve, 0));
+      LoadCancel.check();   // 【追加 0.960】
     }
     const xmlFile = xmlFiles[i];
     // 【追加 0.280】大きな XML (3 次元設計データの LandXML など) は管理ファイルとして読まない (コードレビュー_0279 の C5)。
@@ -394,6 +468,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     if (i % 5 === 0) {
       loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length})`;
       await new Promise(resolve => setTimeout(resolve, 0));
+      LoadCancel.check();   // 【追加 0.960】
     }
     const xmlFile = xmlFiles[i];
     if (!xmlFile.parsedDoc) continue;
