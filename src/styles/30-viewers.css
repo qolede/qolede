@@ -539,6 +539,8 @@
       .ocs-grid th.ocs-corner { position: sticky; top: 0; left: 0; z-index: 6; }
       .ocs-grid th.ocs-fz { background: #e6eef7; }
       .ocs-grid td.ocs-fzc { position: sticky; z-index: 2; }
+      .ocs-virtual { overflow-anchor: none; }   /* 【追加 0.962】行の仮想化 */
+      .ocs-grid tr.ocs-spacer > td { border: 0; padding: 0; background: transparent; }
       .ocs-draw { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
 
       /* ---- Word ---- */

@@ -679,7 +679,11 @@ const PrintUI_ = {
           h += row('向き', opt('docOrient', p.docOrient, [['port', '縦'], ['land', '横']]));
           note.push('用紙の幅に収まらないときは、幅に合わせて縮めます。');
         }
-        if (cur.kind === 'office' && OfficeView.sheet) note.push('表は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');   // 【修正 0.902】CSV の表でも「Excel は…」と出ていた (U11)
+        if (cur.kind === 'office' && OfficeView.sheet) {
+          const sv = (OfficeView.sheet as unknown as { view?: { virtual?: boolean } }).view;
+          note.push(sv && sv.virtual ? '行の多い表は、先頭から決まった行の数までを印刷します。'   // 【追加 0.962】行を仮想化した表
+            : '表は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');
+        }   // 【修正 0.902】CSV の表でも「Excel は…」と出ていた (U11)
         break;
       }
       case 'ooxml':
@@ -918,11 +922,21 @@ const PrintUI_ = {
     if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUI.undo.push(() => target.classList.remove('pr-plain')); }
     // 【追加 0.781】表計算の行は見えるところから順に作るので、まだ作っていない行があれば、紙の先頭に何行が欠けているかを書く。
     // 0.760 までは、ブラウザーのメニューから直接印刷すると知らせずに途中までを印刷した (0.701 のレビューの直接印刷の表計算の未読の行)
-    const sv = cur.kind === 'office' ? (OfficeView.sheet as unknown as { next?: number; vr?: unknown[] } | null) : null;
-    if (sv && Array.isArray(sv.vr) && typeof sv.next === 'number' && sv.next < sv.vr.length) {
+    // 【変更 0.962】OfficeView.sheet は { root, start, destroy, view } なので、行の数は view から読む (0.961 までは sheet から読んで、知らせが出なかった)。
+    // 行を仮想化した大きな表は、見ている所の行しか作っていないので、先頭から SHEET_PRINT_CELLS までの行を作り直して印刷し、終わったら戻す
+    const sheetView = cur.kind === 'office' && OfficeView.sheet ? (OfficeView.sheet as unknown as { view?: { next?: number; vr?: unknown[]; virtual?: boolean; printRows?: () => { rows: number; total: number; end: () => void } } }).view : null;
+    let printed: { rows: number; total: number } | null = null;
+    if (sheetView && sheetView.virtual && sheetView.printRows) {
+      const pr = sheetView.printRows();
+      PrintUI.undo.push(() => pr.end());
+      printed = pr;
+    } else if (sheetView && Array.isArray(sheetView.vr) && typeof sheetView.next === 'number') printed = { rows: sheetView.next, total: sheetView.vr.length };
+    if (printed && printed.rows < printed.total) {
       const note = document.createElement('div');
       note.className = 'pr-note';
-      note.textContent = '※ この表は ' + sv.vr.length.toLocaleString() + ' 行のうち、読み込んだ ' + sv.next.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
+      note.textContent = sheetView && sheetView.virtual
+        ? '※ この表は行が多いため、' + printed.total.toLocaleString() + ' 行のうち先頭の ' + printed.rows.toLocaleString() + ' 行までを印刷しています。'
+        : '※ この表は ' + printed.total.toLocaleString() + ' 行のうち、読み込んだ ' + printed.rows.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
       target.insertBefore(note, target.firstChild);
       PrintUI.undo.push(() => note.remove());
     }

@@ -22,6 +22,11 @@ export const SHEET_COLS = 16384;                     // シートの列の数 (E
 export const SHEET_ROWS = 1048576;                   // シートの行の数 (Excel の最大)
 export const XLSX_SHEET_SPLIT_BYTES = 4_000_000;     // 【追加 0.904】xlsx のシートの XML (展開した大きさ) がこれより大きいときは、行の並びを塊に分けて解析する (バイト)
 export const XLSX_SHEET_PIECE_CHARS = 1_000_000;     // 【追加 0.904】その 1 つの塊の大きさ (文字数。行の区切りまで少し伸びる)
+// 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
+export const SHEET_VIRTUAL_CELLS = 60000;            // 見える行 × 列がこれより多い表は、見ている所の行だけを作る (少ない表は今までどおり、下へ足していく)
+export const SHEET_WINDOW_CELLS = 30000;             // 仮想化した表で一度に作るセルの数のめやす (見ている所の上下の余白を含む)
+export const SHEET_MERGE_PULL_ROWS = 300;            // 作る範囲の上端にかかる結合は、ここまでなら結合の始まりの行から作る (それより高い結合は上端で切る)
+export const SHEET_PRINT_CELLS = 300000;             // 仮想化した表を印刷するときに作るセルの数の上限 (先頭から)
 export const SHEET_LINKS = 200000;                   // シートのリンクの数
 export const SHEET_MERGE_ROWS = 100000;              // 1 つの結合の行の数
 export const SHEET_MERGE_COLS = 2000;                // 1 つの結合の列の数
