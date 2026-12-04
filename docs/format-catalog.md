@@ -93,7 +93,7 @@ Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・
 
 ## text（テキスト・データ）
 
-Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。xsl・xslt・xsd はツリーと一覧には出さない。
+Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。グリッドデータ（JPGIS の格子の xml・gml、ESRI の asc、格子に並んだ X Y Z の txt・csv）は高さの段彩の図・3D で表示する。xsl・xslt・xsd はツリーと一覧には出さない。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -115,7 +115,8 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | xsl, xslt | XSLT | XML 文書を別の XML や HTML・テキストに変換するルールを書く言語。xsl はそのスタイルシートの拡張子。 | W3C XSLT（XSL の一部） | https://ja.wikipedia.org/wiki/XSL_Transformations |
 | xsd | XML Schema（XSD） | XML 文書の要素・属性・データ型の構造定義を XML 自身で書くスキーマ言語。 | W3C XML Schema | https://ja.wikipedia.org/wiki/XML_Schema |
 | kml | KML（Keyhole Markup Language） | Google Earth 系の地理情報 XML 形式。地点・線・面や説明を記述し、地図上に表示する。 | OGC KML 2.2 / 2.3 | https://ja.wikipedia.org/wiki/Keyhole_Markup_Language |
-| gml | GML（Geography Markup Language） | 地理情報を表す XML 文法の国際標準。基盤地図情報など公的地理データでも使われる。 | ISO 19136、OGC Geography Markup Language | https://ja.wikipedia.org/wiki/Geography_Markup_Language |
+| gml | GML（Geography Markup Language） | 地理情報を表す XML 文法の国際標準。基盤地図情報など公的地理データでも使われる。数値標高モデル・測量のグリッドデータ（gml:GridCoverage・RectifiedGridCoverage）は、高さの段彩の図・3D で表示し、地図に重ねられる。 | ISO 19136、OGC Geography Markup Language | https://ja.wikipedia.org/wiki/Geography_Markup_Language |
+| asc | ESRI ASCII グリッド | 格子の列・行の数、左下の座標、升の大きさ、値なしの値（ncols・nrows・xllcorner・yllcorner・cellsize・NODATA_value）の見出しに続けて、北の行から高さの値を並べた文字の形式。数値標高モデルの受け渡しに広く使われる。Qolédé では高さの段彩の図・3D で表示し、地図に重ねられる（座標系は同じ名前の .prj か、選んだ系）。 | Esri ASCII raster format | https://desktop.arcgis.com/en/arcmap/latest/manage-data/raster-and-images/esri-ascii-raster-format.htm |
 | kmz | KMZ | KML ファイル（と参照画像など）を ZIP で1つにまとめた形式。Qolédé では中の KML を取り出して表示する。 | KML（OGC KML 2.2 / 2.3）の ZIP 形 | https://en.wikipedia.org/wiki/KML |
 | saf | SAF（SXF 属性ファイル） | SXF Ver.3.0 以降で図形に付けた属性を格納するファイル。図面ファイルと同じ名前で拡張子だけが SAF、中身は XML。 | SXF Ver.3.1 仕様書 附属書 属性付加機構編 | https://ja.wikipedia.org/wiki/SXF |
 | ifc | IFC（Industry Foundation Classes） | BIM/CIM のモデル交換用データ形式。建物・土木構造物の形状と属性をベンダ中立に記述する。Qolédé では専用ビューで表示する。 | ISO 16739-1（buildingSMART） | https://ja.wikipedia.org/wiki/Industry_Foundation_Classes |

@@ -6,6 +6,7 @@ import { OfficeView } from './06-office-view';
 import { CadEmpty } from './06-unsupported';   // 【追加 0.902】
 import { TextView } from './06-text-view';
 import { PointView } from './31-point-view';   // 【追加 0.503】
+import { GridView } from './55-grid-view';   // 【追加 0.958】.xyz の段彩
 import { showPreview } from './07-show-preview';
 import { TreeMode } from './09-class-tree';
 import { NavScope, treeNeighborIndex } from './12-navigation-refs';
@@ -106,7 +107,7 @@ export const ViewCmd = {
     else if (kind === 'image') ImageView.fit(mode);
     else if (kind === 'office') OfficeView.fit(mode);   // 【追加 0.178】
     else if (kind === 'text') TextView.fit(mode);       // 【追加 0.179】
-    else if (kind === 'points') PointView.fit();        // 【追加 0.503】
+    else if (kind === 'points') (GridView.host ? GridView : PointView).fit();        // 【追加 0.503】
   },
   zoom(factor: number) {
     if (PdfPane.session) { PdfPane.zoom(factor); return; }
@@ -115,7 +116,7 @@ export const ViewCmd = {
     else if (kind === 'image') ImageView.zoomBy(factor);
     else if (kind === 'office') OfficeView.zoomBy(factor);   // 【追加 0.178】
     else if (kind === 'text') TextView.zoomBy(factor);       // 【追加 0.179】文字の大きさ
-    else if (kind === 'points') PointView.zoomBy(factor);    // 【追加 0.503】
+    else if (kind === 'points') (GridView.host ? GridView : PointView).zoomBy(factor);    // 【追加 0.503】
   },
   // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) だけ
   rotate(d: number) {
@@ -148,7 +149,7 @@ export const ViewCmd = {
     }
     else if (kind === 'office') OfficeView.setZoom(1);   // 【追加 0.178】
     else if (kind === 'text') TextView.actual();         // 【追加 0.179】
-    else if (kind === 'points') PointView.fit();         // 【追加 0.503】
+    else if (kind === 'points') (GridView.host ? GridView : PointView).fit();         // 【追加 0.503】
   }
 };
 // 【変更 0.408】履歴の ← → のボタン。0.407 までは 02-app-state にあった

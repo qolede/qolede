@@ -65,6 +65,8 @@ export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面
 export * from './28-jpr';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度
 export * from './29-landxml-gl';   // 【追加 0.484】LandXML の面の WebGL (3D・地図への重ね描き)
 export * from './52-geo-overlay';   // 【追加 0.955】写真地図・シェープファイルを地図に重ねる
+export * from './55-grid-read';   // 【追加 0.958】グリッドデータの読み取り
+export * from './55-grid-view';   // 【追加 0.958】グリッドデータの段彩・3D
 export * from './53-sima';   // 【追加 0.956】SIMA の属性の欄・点や画地を押して中身を見る
 export * from './54-dm';   // 【追加 0.957】DM (数値地形図データ) の属性の欄・要素を押して属性を見る
 export * from './50-shapefile';
