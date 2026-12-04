@@ -513,3 +513,8 @@
       #search-kinds .search-kind[hidden] { display: none; }
       .search-deep { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 2px; font-size: calc(12px * var(--tb-scale)); }
       #toolbar #search-kinds, #toolbar .search-deep { display: none; }
+      /* 【追加 0.979】⚙ の説明の続き (「詳しく」) と、畳んだ「詳しい設定」(UIUX改良案 12) */
+      #settings-pop .set-note-more { font: inherit; font-size: 12px; padding: 0 4px; margin-left: 2px; border: 0; background: none;
+        color: var(--c-accent-line, #1565c0); text-decoration: underline; cursor: pointer; }
+      #settings-pop .set-sec-fold { font: inherit; font-weight: bold; border: 0; background: none; color: inherit; padding: 0; cursor: pointer; }
+      #settings-pop:not(.set-searching) .set-sec.is-folded .set-row { display: none; }

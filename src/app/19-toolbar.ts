@@ -1,4 +1,5 @@
 import { pageEl } from './00-prelude';
+import { AppState } from './02-app-state';   // 【追加 0.979】ヘルプで、開いているファイルの種類の説明を開いておく
 import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { TreeMode } from './09-class-tree';
 import { navNext, navPrev } from './12-navigation-refs';
@@ -152,12 +153,29 @@ export function helpIsOpen() {
   const el = document.getElementById('overlay-help');
   return !!el && el.style.display === 'flex';
 }
+// 【追加 0.979】ファイル名から、ヘルプの「ファイルの種類ごとの説明」のどれを開くか (04-app-screen の data-help-kind)
+export function helpKindsOf(name: string): string[] {
+  const ext = (/\.([^./\\]+)$/.exec(String(name || '').toLowerCase()) || [])[1] || '';
+  if (ext === 'pdf') return ['pdf'];
+  if (/^(txt|csv|tsv|log|md|markdown)$/.test(ext)) return ['text'];
+  if (ext === 'xml') return ['xml', 'landxml'];
+  if (/^(json|yaml|yml)$/.test(ext)) return ['xml'];
+  if (/^(geojson|kml|kmz|gml)$/.test(ext)) return ['map'];
+  if (/^(xlsx|xlsm|xls|docx|docm|doc|pptx|pptm|ppt)$/.test(ext)) return ['office'];
+  if (ext === 'rtf') return ['rtf'];
+  if (/^f?od[a-z]$|^ot[a-z]$/.test(ext)) return ['odf'];
+  if (/^(jtd|jtt|jtdc|jttc)$/.test(ext)) return ['jtd'];
+  return [];
+}
 export function toggleHelp() {
   const el = pageEl('overlay-help');
   const open = el.style.display !== 'flex';
   if (open) helpBackFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   el.style.display = open ? 'flex' : 'none';
   if (open) {
+    // 【追加 0.979】開いているファイルの種類の説明だけを開いた状態にする (ほかは畳む)
+    const kinds = helpKindsOf(AppState.files[AppState.currentIndex]?.name || '');
+    el.querySelectorAll<HTMLDetailsElement>('details.help-kind').forEach(d => { d.open = kinds.includes(d.dataset.helpKind || ''); });
     const c = document.getElementById('help-close');
     if (c) c.focus();
     return;

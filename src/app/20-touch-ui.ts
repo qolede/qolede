@@ -480,13 +480,45 @@ const TouchUI_ = {
   // 【追加 0.865】⚙ の棚卸し (改良案 U21)。行を分類ごとの見出しの下に並べ直し、上に検索の欄を置く。
   // 行は別々のファイルの初期化で足されるので、開くたびに見出しの下へ移す (知らない見出しの行は「その他」)。
   // 行の中身・保存のしかた・キー操作は変えない。
+  // 【変更 0.979】めったに変えない行 (JWW の線の色・画像の表示・標準PDF・XML のファイル) は「詳しい設定」にまとめて畳む (UIUX改良案 12)。
+  // 「最初の倍率」は「移動と操作」へ (0.978 までは知らない行として「その他」の末尾だった)
   SET_GROUPS: <[string, string[]][]>[
-    ['移動と操作', ['ファイルを送る範囲', '押しっぱなしの送り方', 'ホイールの向き', '操作のモード']],
+    ['移動と操作', ['ファイルを送る範囲', '押しっぱなしの送り方', '最初の倍率', 'ホイールの向き', '操作のモード']],
     ['見た目', ['右側の背景', 'ボタンの大きさ', '文字の大きさ', 'ボタンの名前', '閲覧領域の配置', '部品の位置', '属性の吹き出し']],   // 【変更 0.928】部品の位置
-    ['図面・写真', ['JWW の線の色', '画像の表示', 'ツリーの検証の印']],
-    ['文書・データ', ['標準PDF', '標準PDFのツールバー', 'XML のファイル']],
-    ['その他', ['開いた成果品の履歴']]
+    ['写真', ['ツリーの検証の印']],
+    ['その他', ['開いた成果品の履歴']],
+    ['詳しい設定', ['JWW の線の色', '画像の表示', '標準PDF', '標準PDFのツールバー', 'XML のファイル']]
   ],
+  SET_FOLDED: '詳しい設定',   // 【追加 0.979】畳んで出す見出し (押すと開く。設定を探すときは畳まない)
+  // 【追加 0.979】行の説明は最初の 1 文だけを出し、続きは「詳しく」で開く (UIUX改良案 12)。0.978 までは ⚙ の説明が 2,900 字あり、
+  // 「最初の倍率」1 行だけで 300 字を超えて、見渡せなかった。設定を探す欄は続きの文字も探す (textContent に残す)
+  shortenNotes(pop: HTMLElement) {
+    pop.querySelectorAll<HTMLElement>('.set-row .set-note').forEach(n => {
+      if (n.dataset.short) return;
+      n.dataset.short = '1';
+      const t = String(n.textContent || '');
+      const m = /^(.{12,}?[。)）])\s*(.+)$/s.exec(t);
+      if (t.length <= 70 || !m || m[2].length < 20) return;
+      n.textContent = '';
+      const head = document.createElement('span');
+      head.textContent = m[1];
+      const rest = document.createElement('span');
+      rest.className = 'set-note-rest';
+      rest.hidden = true;
+      rest.textContent = ' ' + m[2];
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'set-note-more';
+      more.textContent = '詳しく';
+      more.setAttribute('aria-expanded', 'false');
+      more.addEventListener('click', () => {
+        rest.hidden = !rest.hidden;
+        more.textContent = rest.hidden ? '詳しく' : '閉じる';
+        more.setAttribute('aria-expanded', String(!rest.hidden));
+      });
+      n.append(head, rest, ' ', more);
+    });
+  },
   sortSettings() {
     const pop = pageEl('settings-pop');
     const name = (r: Element) => {
@@ -521,7 +553,21 @@ const TouchUI_ = {
         sec.dataset.sec = title;
         const h = document.createElement('h3');
         h.className = 'set-sec-h';
-        h.textContent = title;
+        if (title === TouchUI.SET_FOLDED) {
+          // 【追加 0.979】畳む見出しは押せるボタンにする
+          sec.classList.add('is-folded');
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'set-sec-fold';
+          b.setAttribute('aria-expanded', 'false');
+          b.textContent = '▸ ' + title;
+          b.addEventListener('click', () => {
+            const folded = sec!.classList.toggle('is-folded');
+            b.textContent = (folded ? '▸ ' : '▾ ') + title;
+            b.setAttribute('aria-expanded', String(!folded));
+          });
+          h.appendChild(b);
+        } else h.textContent = title;
         sec.appendChild(h);
         pop.appendChild(sec);
       }
@@ -539,6 +585,7 @@ const TouchUI_ = {
       if (sec) sec.appendChild(r);
     });
     for (const sec of secs.values()) sec.hidden = !sec.querySelector('.set-row');
+    TouchUI.shortenNotes(pop);   // 【追加 0.979】
     // 開くたびに探す欄を空にする (Esc は ⚙ を閉じるので、前の絞り込みが残らないように)
     search.value = '';
     TouchUI.filterSettings('');
@@ -574,6 +621,7 @@ const TouchUI_ = {
   filterSettings(q: string) {
     const pop = pageEl('settings-pop');
     const v = q.trim().toLowerCase();
+    pop.classList.toggle('set-searching', !!v);   // 【追加 0.979】探している間は「詳しい設定」も畳まない
     pop.querySelectorAll<HTMLElement>('.set-sec').forEach(sec => {
       let any = false;
       sec.querySelectorAll<HTMLElement>('.set-row').forEach(r => {
