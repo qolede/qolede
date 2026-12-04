@@ -174,7 +174,7 @@ export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
   //   1 つ出るだけで、写真を見るには 3 段降りる必要があった。写真が多すぎる (PHOTO_GROUP_MAX 枚を超える) ときは今までどおり
   const grouped = photoGroupsOf(folderId, children.map(c => c.fileData));
   if (grouped) {
-    const parts = grouped.map(g => html`${g.label ? html`<div class="gallery-group-head" role="heading" aria-level="3">${g.label}<span class="gallery-group-n">${g.items.length} 枚</span></div>` : ''}${g.items.map(r => galleryTile(r.f, r.i, icon))}`);
+    const parts = grouped.map(g => html`${g.label ? html`<div class="gallery-group-head" role="heading" aria-level="3">${g.label}<span class="gallery-group-n">${g.items.every(r => r.f.type === 'image') ? g.items.length + ' 枚' : g.items.length + ' 件'}</span></div>` : ''}${g.items.map(r => galleryTile(r.f, r.i, icon))}`);
     return html`<div id="gallery-container" class="gallery-grouped">${parts}</div>`;
   }
   const items = children.map(item => galleryTile(item.fileData, item.originalIndex, icon));
@@ -186,6 +186,7 @@ export const PHOTO_GROUP_MAX = 400;
  * 【追加 0.981】分類 (フォルダ) の下の写真を、写真のすぐ上の分類ごとにまとめる。まとめないときは null。
  * まとめるのは、直下に写真が無くフォルダ (分類) があり、下の階層のファイルの半分以上が写真で、写真が 1〜PHOTO_GROUP_MAX 枚のとき。
  * 見出しは開いた分類より下の分類の名前を「 › 」でつないだもの (並びはツリーと同じ)。
+ * 【変更 0.994】写真でないファイルも、置かれた分類の見出しの下に並べる (件数は写真だけなら「枚」、ほかもあれば「件」)。
  */
 export function photoGroupsOf(folderId: string, kids: FileRec[]): { label: string; items: RecRow[] }[] | null {
   if (!kids.some(f => f.type === 'folder') || kids.some(f => f.type === 'image')) return null;
@@ -202,7 +203,7 @@ export function photoGroupsOf(folderId: string, kids: FileRec[]): { label: strin
       if (i === undefined) continue;
       const f = AppState.files[i];
       if (f.type === 'folder') subs.push(cid);
-      else if (f.type === 'image') imgs.push({ f, i });
+      else imgs.push({ f, i });   // 【修正 0.994】写真でないファイル (PDF など) も並べる (0.994 のレビュー R6。0.981〜0.993 は一覧から消えた)
     }
     if (imgs.length) groups.push({ label: path.join(' › '), items: imgs });
     for (const cid of subs) walk(cid, path.concat(recordNodeLabel(cid)));

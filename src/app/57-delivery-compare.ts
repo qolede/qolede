@@ -87,7 +87,7 @@ export const DeliveryCompare = {
     const pairs = pairFiles(SpecCheck.scanned.map(f => ({ path: String(f.customPath || f.name), item: f as CFile })), other.map(f => ({ path: String(f.customPath || f.name), item: f })));
     const rows: CompareRow[] = [];
     for (const x of pairs.onlyA) rows.push({ kind: 'こちらだけ', path: x.path, other: '', detail: [], id: ids.get(x.path) || null });
-    for (const y of pairs.onlyB) rows.push({ kind: '相手だけ', path: y.key, other: y.path, detail: [], id: null });
+    for (const y of pairs.onlyB) rows.push({ kind: '相手だけ', path: y.path.slice(pairs.baseB.length), other: y.path, detail: [], id: null });   // 【修正 0.994】根から下の実際の名前 (0.993 は大文字にした鍵。0.994 のレビュー R4)
     let n = 0;
     const kb = (v: number) => v.toLocaleString('ja-JP') + ' バイト';
     for (const [x, y] of pairs.both) {
@@ -118,7 +118,9 @@ export const DeliveryCompare = {
     DeliveryCompare.rows = rows;
     const c = (k: string) => rows.filter(r => r.kind === k).length;
     DeliveryCompare.status('同じ ' + (pairs.both.length - c('中身が違う')) + '・中身が違う ' + c('中身が違う') + '・こちらだけ ' + c('こちらだけ') + '・相手だけ ' + c('相手だけ') +
-      ' (比べた根: こちら ' + (pairs.baseA || '(先頭)') + '、相手 ' + (pairs.baseB || '(先頭)') + ')');
+      ' (比べた根: こちら ' + (pairs.baseA || '(先頭)') + '、相手 ' + (pairs.baseB || '(先頭)') + ')' +
+      // 【追加 0.994】根の外にあって比べなかったファイルの数 (0.994 のレビュー R3)
+      (pairs.outA || pairs.outB ? '。根の外のファイル (こちら ' + pairs.outA + '・相手 ' + pairs.outB + ' 個) は比べていません' : ''));
     DeliveryCompare.render();
   },
   build() {
