@@ -24,7 +24,7 @@ const zip = buildZip([
 const tmp = path.join(os.tmpdir(), '納品物_試験.zip');
 fs.writeFileSync(tmp, zip);
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 const open = async (how) => {

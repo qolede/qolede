@@ -13,7 +13,7 @@
 import { failReason } from '../common/errors';   // 【追加 0.848】
 import { showToast } from './00-prelude';
 import { resetAppState } from './25-dataset-reset';
-import { folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
+import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { ZipDelivery as ZipRead } from '../common/zip-delivery';
 import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
 
@@ -26,9 +26,11 @@ export const ZipDelivery = {
     folderBtn.style.display = 'none';
     resetAppState();
     loadingStatus.innerText = 'ZIP の目次を読んでいます...';
+    LoadCancel.begin();   // 【追加 0.960】展開の 1 件ごとに中止を確かめる
     let t0 = performance.now(), last = 0;
     try {
       const r = await ZipRead.read(zip, (i, n, p) => {
+        LoadCancel.check();
         const now = performance.now();
         if (now - last < 150) return;
         last = now;
@@ -46,6 +48,7 @@ export const ZipDelivery = {
         if (r.notes.length) showToast('ZIP: ' + r.notes.join('。'), 'warning');
       }, 50);
     } catch (err: any) {
+      if (LoadCancel.handled(err)) return;   // 【追加 0.960】
       console.error(err);
       loadingStatus.innerText = 'ZIP を開けませんでした。\n' + failReason(err);   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
       unlockFolderBtn();
