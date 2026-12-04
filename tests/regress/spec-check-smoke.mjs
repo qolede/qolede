@@ -11,13 +11,14 @@ const sj = s => Buffer.from(new TextEncoder().encode(s));   // 中身は UTF-8 �
 const B = s => Buffer.from(s, 'utf8');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP4z8CAB+GTG8HSALfKY52fTcuYAAAAAElFTkSuQmCC', 'base64');
 const files = {
-  'INDEX_C.XML': sj('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE constdata SYSTEM "INDE_C08.DTD">\n<constdata DTD_version="08"><基礎情報><適用要領基準>土木202603-01</適用要領基準><写真フォルダ名>PHOTO</写真フォルダ名></基礎情報><工事件名>下見の試験工事</工事件名></constdata>'),
-  'INDE_C08.DTD': B('<!ELEMENT constdata (基礎情報,工事件名)>\n<!ELEMENT 基礎情報 (適用要領基準,写真フォルダ名?)>\n<!ELEMENT 適用要領基準 (#PCDATA)>\n<!ELEMENT 写真フォルダ名 (#PCDATA)>\n<!ELEMENT 工事件名 (#PCDATA)>'),
+  'INDEX_C.XML': sj('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE constdata SYSTEM "INDE_C08.DTD">\n<constdata DTD_version="08"><基礎情報><適用要領基準>土木202603-01</適用要領基準><写真フォルダ名>PHOTO</写真フォルダ名></基礎情報><工事件名>下見の試験工事</工事件名><工期開始日>2026-05-01</工期開始日><工期終了日>2026-04-30</工期終了日></constdata>'),
+  'INDE_C08.DTD': B('<!ELEMENT constdata (基礎情報,工事件名)>\n<!ELEMENT 基礎情報 (適用要領基準,写真フォルダ名?)>\n<!ELEMENT 適用要領基準 (#PCDATA)>\n<!ELEMENT 写真フォルダ名 (#PCDATA)>\n<!ELEMENT 工事件名 (#PCDATA)>\n<!ELEMENT 工期開始日 (#PCDATA)>\n<!ELEMENT 工期終了日 (#PCDATA)>'),
   'PHOTO/PHOTO.XML': sj('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE photodata SYSTEM "PHOTO05.DTD">\n<photodata><写真情報><シリアル番号>1</シリアル番号><写真ファイル名>P0000001.PNG</写真ファイル名><撮影年月日>2026-04-01</撮影年月日></写真情報>' +
     '<写真情報><シリアル番号>2</シリアル番号><写真ファイル名>P0000002.PNG</写真ファイル名><撮影年月日>2026/04/02</撮影年月日></写真情報></photodata>'),
   'PHOTO/PHOTO05.DTD': B('<!ELEMENT photodata (写真情報+)>\n<!ELEMENT 写真情報 (シリアル番号,写真ファイル名,撮影年月日)>\n<!ELEMENT シリアル番号 (#PCDATA)>\n<!ELEMENT 写真ファイル名 (#PCDATA)>\n<!ELEMENT 撮影年月日 (#PCDATA)>'),
   'PHOTO/PIC/P0000001.PNG': PNG,
-  'PHOTO/PIC/P0000009.PNG': PNG
+  'PHOTO/PIC/P0000009.PNG': PNG,
+  'OTHER/INDEX_C.XLM': B('x')   // 【追加 0.989】管理ファイルの名前の打ち間違い (別の根)
 };
 const data = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, b.toString('base64')]));
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -51,7 +52,7 @@ try {
   const { ctx, page } = await open(Object.keys(files));
   await page.waitForFunction(() => { const b = document.getElementById('sb-spec'); return b && !b.hidden && !/調べています/.test(b.textContent); }, null, { timeout: 15000 }).catch(() => {});
   const label = await page.evaluate(() => document.getElementById('sb-spec')?.textContent || '');
-  check('状態表示に下見の件数が出る', /要領の下見: 誤り 1・注意 [1-9]/.test(label), label);
+  check('状態表示に下見の件数が出る', /要領の下見: 誤り 3・注意 [1-9]/.test(label), label);   // 【変更 0.989】工期の前後・INDEX_C.XLM で誤り 3
   await page.click('#sb-spec');
   await page.waitForSelector('#overlay-readlog:not([hidden])', { timeout: 5000 });
   const rows = await page.evaluate(() => [...document.querySelectorAll('#readlog-tbody tr')].map(tr => tr.textContent));
@@ -61,6 +62,17 @@ try {
   check('日付の形', /2026\/04\/02/.test(all));
   check('管理ファイルに無いファイル', /P0000009\.PNG.*管理ファイル \(PHOTO\.XML\) に書かれていない/.test(all));
   check('版が出る', /適用要領基準 土木202603-01/.test(all));
+  // 【追加 0.989】直し方・工期の前後・打ち間違い・PIC の形式・CSV
+  check('工期の前後', /工期の始まり \(2026-05-01\) が終わり \(2026-04-30\) より後/.test(all));
+  check('打ち間違い', /INDEX_C\.XLM.*管理ファイルの名前が INDEX_C\.XML ではありません/.test(all));
+  check('PIC の形式', /PHOTO\/PIC に JPEG でないファイルが 2 個/.test(all));
+  check('直し方が字下げで出る', await page.evaluate(() => document.querySelectorAll('#readlog-tbody .readlog-fix').length >= 3 && /^→ 直し方: /.test(document.querySelector('#readlog-tbody .readlog-fix').textContent)));
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#readlog-csv')]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  // file:// の頁から blob を落とすと、試験の Chromium は download 属性の名前を使わないことがある (信憑性確認の CSV も同じ)
+  check('CSV の名前', ['要領の下見.csv', 'download'].includes(dl.suggestedFilename()), dl.suggestedFilename());
+  check('CSV の見出しと BOM', csv.startsWith('\uFEFF"No.","区分","ファイル","内容","直し方"'), csv.slice(0, 40));
+  check('CSV に誤りと直し方が同じ行に', /"誤り","[^"]*INDEX_C\.XML","工期の始まり[^"]*","契約書の工期/.test(csv));
   check('公式の代わりではないと書く', await page.evaluate(() => /公式の電子納品チェックシステムの代わりではありません/.test(document.getElementById('readlog-note').textContent)));
   check('読み取り結果の件数に下見を混ぜない', await page.evaluate(() => { const b = document.getElementById('sb-readlog'); return !b || b.hidden || !/問題/.test(b.textContent); }));
   if (shots) await page.screenshot({ path: path.join(shots, 'spec-check.png') });

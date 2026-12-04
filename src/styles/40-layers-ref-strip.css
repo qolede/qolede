@@ -790,3 +790,5 @@
       .readlog-group.is-caution { border-left-color: #f9a825; }
       .readlog-group[aria-pressed="true"] { background: #e3f2fd; border-color: #1565c0; }
       .readlog-group:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
+      .readlog-fix { margin: 0 0 4px 1.6em; font-size: 12px; opacity: .8; }   /* 【追加 0.989】要領の下見の直し方 */
+      #readlog-csv[hidden] { display: none; }

@@ -17,7 +17,8 @@
 // =================================================================================================
 
 export type SpecLevel = 'error' | 'warn' | 'info';
-export interface SpecFinding { path: string; level: SpecLevel; msg: string; }
+// 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
+export interface SpecFinding { path: string; level: SpecLevel; msg: string; fix?: string; }
 // encoding は XML 宣言に書かれた文字コードの名前 (無ければ null)。bom はファイルの先頭の BOM (【追加 0.967】無ければ null か省く)
 export interface SpecXml { path: string; text: string; encoding: string | null; bom?: string | null; }
 export interface SpecInput {
@@ -135,9 +136,11 @@ export function parseDtd(text: string): Map<string, DtdElem> {
 // ---- 下見 -------------------------------------------------------------------------------------
 export function specCheck(inp: SpecInput): SpecResult {
   const findings: SpecFinding[] = [];
-  const add = (path: string, level: SpecLevel, msg: string) => findings.push({ path, level, msg });
+  const add = (path: string, level: SpecLevel, msg: string) => { const fix = fixFor(msg); findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
   const roots = specRoots(inp.files);
   const rootInfo: SpecResult['roots'] = [];
+  // 【追加 0.989】管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML など)。根が 1 つも無いときにも出す
+  for (const t of indexTypos(inp.files)) add(t.path, 'error', t.msg);
   if (!roots.length) return { findings, roots: rootInfo };
   const rootOf = (p: string) => roots.filter(r => p.startsWith(r)).sort((a, b) => b.length - a.length)[0] || null;
   const filesUp = new Set(inp.files.map(up));
@@ -244,6 +247,7 @@ export function specCheck(inp: SpecInput): SpecResult {
         }
       }
     });
+    if (/^INDEX_[CD]\.XML$/i.test(baseOf(x.path))) indexValues(rootEl, note);   // 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合
     for (const [pk, a] of serials) {
       const seen = new Set<number>(), dup = new Set<number>();
       for (const n of a) { if (seen.has(n)) dup.add(n); seen.add(n); }
@@ -323,6 +327,7 @@ export function specCheck(inp: SpecInput): SpecResult {
   }
   for (const c of perFolder.values()) if (c.n > MAX_PER_KIND)
     add(c.dir, c.level, '(このフォルダのファイルに、同じ種類の指摘がほかに ' + (c.n - MAX_PER_KIND) + ' 件あります)');
+  for (const root of roots) folderContents(root, inp.files.filter(p => rootOf(p) === root), add);   // 【追加 0.989】
   return { findings, roots: rootInfo };
 }
 
@@ -356,4 +361,156 @@ export function validDate(v: string): boolean {
   const y = +m[1], mo = +m[2], d = +m[3];
   if (mo < 1 || mo > 12 || d < 1) return false;
   return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
+}
+
+// ---- 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合 ------------------------------------------------
+// 国の要領の管理項目で、版に依らず言えることだけを見る (機関ごとの運用の決まりは入れない)。
+//   ・工期 (履行期間) の始まりが終わりより後 (誤り)
+//   ・境界座標: 度 3 桁・分 2 桁・秒 2 桁の 7 桁の数字か、分・秒が 60 未満か、西 ≦ 東・南 ≦ 北か、日本のおおよその範囲か
+//   ・住所コード 5 桁、発注者コード 8 桁 (版で変わりうるので注意)
+//   ・発注年度が工期開始日の会計年度 (4 月始まり) と違う (繰越などで正しくても違うことがあるので注意)
+const JP_LON = [122, 154], JP_LAT = [20, 46];
+function indexValues(rootEl: Element, note: (kind: string, msg: string) => void) {
+  const v = (name: string) => leafText(rootEl, name);
+  for (const [a, b, what] of [['工期開始日', '工期終了日', '工期'], ['履行期間-着手', '履行期間-完了', '履行期間']]) {
+    const s = v(a), e = v(b);
+    if (validDate(s) && validDate(e) && s > e) note('error:term', what + 'の始まり (' + s + ') が終わり (' + e + ') より後になっています');
+  }
+  const ac = v('住所コード');
+  if (ac && !/^\d{5}$/.test(ac)) note('warn:code', '<住所コード> 「' + ac + '」 が 5 桁の数字ではありません');
+  const oc = v('発注者コード');
+  if (oc && !/^\d{8}$/.test(oc)) note('warn:code', '<発注者コード> 「' + oc + '」 が 8 桁の数字ではありません');
+  const fy = v('発注年度'), sd = v('工期開始日') || v('履行期間-着手');
+  if (fy && validDate(sd)) {
+    const y = fiscalYear(fy), [yy, mm] = sd.split('-').map(Number), want = mm >= 4 ? yy : yy - 1;
+    if (y === null) note('warn:year', '<発注年度> 「' + fy + '」 が西暦 4 桁の年ではありません');
+    else if (y !== want) note('warn:year', '<発注年度> ' + fy + ' が、工期の始まり (' + sd + ') の年度 (' + want + ' 年度) と違います');
+  }
+  // 境界座標: 西側境界座標経度 などを子に持つ要素ごとに
+  walk(rootEl, el => {
+    const kid = (n: string) => { const k = Array.from(el.children).find(c => (c.localName || c.nodeName) === n); return k ? (k.textContent || '').trim() : ''; };
+    const w = kid('西側境界座標経度'), e = kid('東側境界座標経度'), s = kid('南側境界座標緯度'), n = kid('北側境界座標緯度');
+    if (!w && !e && !s && !n) return;
+    const deg: Record<string, number> = {};
+    for (const [name, val, lat] of [['西側境界座標経度', w, false], ['東側境界座標経度', e, false], ['南側境界座標緯度', s, true], ['北側境界座標緯度', n, true]] as [string, string, boolean][]) {
+      if (!val) continue;
+      if (!/^\d{7}$/.test(val)) { note('warn:coord', '<' + name + '> 「' + val + '」 が 7 桁の数字 (度 3 桁・分 2 桁・秒 2 桁) ではありません'); continue; }
+      if (/^9+$/.test(val)) continue;   // 不明のときに 9 を並べる書き方は見ない
+      const d = +val.slice(0, 3), m = +val.slice(3, 5), sec = +val.slice(5, 7);
+      if (m >= 60 || sec >= 60) { note('error:coord', '<' + name + '> 「' + val + '」 の分か秒が 60 以上です'); continue; }
+      deg[name] = d + m / 60 + sec / 3600;
+      const [lo, hi] = lat ? JP_LAT : JP_LON;
+      if (deg[name] < lo || deg[name] > hi) note('warn:coord', '<' + name + '> 「' + val + '」 (' + d + ' 度) が日本のおおよその範囲 (' + (lat ? '北緯' : '東経') + ' ' + lo + '〜' + hi + ' 度) の外です');
+    }
+    if (deg['西側境界座標経度'] !== undefined && deg['東側境界座標経度'] !== undefined && deg['西側境界座標経度'] > deg['東側境界座標経度'])
+      note('error:coord', '西側境界座標経度 (' + w + ') が東側境界座標経度 (' + e + ') より東になっています');
+    if (deg['南側境界座標緯度'] !== undefined && deg['北側境界座標緯度'] !== undefined && deg['南側境界座標緯度'] > deg['北側境界座標緯度'])
+      note('error:coord', '南側境界座標緯度 (' + s + ') が北側境界座標緯度 (' + n + ') より北になっています');
+  });
+}
+/** 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null) */
+export function fiscalYear(v: string): number | null {
+  const m = /^(\d{4})(年度?)?$/.exec(v.replace(/[\s　]/g, '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
+  return m ? +m[1] : null;
+}
+
+// ---- 【追加 0.989】管理ファイルの名前の打ち間違い ------------------------------------------------
+// INDEX_C.XML が無いフォルダに、名前の近いファイル (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など) があれば知らせる。
+// 根が見つからないと下見そのものが走らないので、ここだけは根の外も見る
+export function indexTypos(files: string[]): { path: string; msg: string }[] {
+  const out: { path: string; msg: string }[] = [];
+  const has = new Set(files.filter(p => /^INDEX_[A-Z]\.XML$/i.test(baseOf(p))).map(p => up(dirOf(p))));
+  for (const p of files) {
+    const b = up(baseOf(p));
+    if (/^INDEX_[A-Z]\.XML$/.test(b) || has.has(up(dirOf(p)))) continue;
+    const m = /^INDEX[-_ ]?([CD])(\.[A-Z]{3,4})*$/.exec(b);
+    if (!m || /^INDEX_[CD]\.(DTD|XSL)$/.test(b)) continue;
+    if (/\.(JPG|PDF|PNG|TIF|DOCX?|XLSX?)$/.test(b)) continue;
+    out.push({ path: p, msg: '管理ファイルの名前が INDEX_' + m[1] + '.XML ではありません (' + baseOf(p) + ')。このフォルダには INDEX_' + m[1] + '.XML がありません' });
+  }
+  return out;
+}
+
+// ---- 【追加 0.989】フォルダの中身 (0 件・形式・書庫) --------------------------------------------------
+// 根の直下のフォルダについて、
+//   ・管理ファイル (フォルダと同じ名前の XML) が無い (中にファイルがあるのに)
+//   ・PHOTO があるのに PIC に写真が 1 枚も無い、DRAWINGF (DRAWING) に図面 (SXF) が 1 つも無い
+//   ・PIC の写真が JPEG でない、DRA の参考図が JPEG・TIFF でない (協議で決めた形式なら問題ない)
+//   ・書庫 (ZIP・LZH など) のまま納められている
+// を注意として出す。形式は拡張子で見る (中身の照合は「形式の照合」が別に見る)
+const OWN_XML = new Set(['MEET', 'PLAN', 'PHOTO', 'DRAWING', 'DRAWINGF', 'OTHRS', 'REPORT', 'BORING', 'SURVEY']);
+const ARCHIVE_EXT = /\.(ZIP|LZH|LHA|7Z|RAR|GZ|TGZ|TAR|CAB)$/;
+function folderContents(root: string, files: string[], add: (p: string, l: SpecLevel, m: string) => void) {
+  const rel = files.map(p => ({ p, r: up(p.slice(root.length)) }));
+  const tops = new Set(rel.map(x => x.r.split('/')).filter(a => a.length > 1).map(a => a[0]));
+  for (const t of tops) {
+    const inT = rel.filter(x => x.r.startsWith(t + '/'));
+    if (OWN_XML.has(t) && !inT.some(x => x.r === t + '/' + t + '.XML') && inT.some(x => !/\.(DTD|XSL)$/.test(x.r)))
+      add(root + t + '/', 'warn', 'フォルダ ' + t + ' に管理ファイル ' + t + '.XML がありません');
+    if (t === 'PHOTO') {
+      const pic = inT.filter(x => x.r.startsWith('PHOTO/PIC/')), dra = inT.filter(x => x.r.startsWith('PHOTO/DRA/'));
+      if (!pic.length) add(root + 'PHOTO/', 'warn', 'PHOTO/PIC に写真が 1 枚もありません');
+      const badPic = pic.filter(x => !/\.(JPG|JPEG)$/.test(x.r)), badDra = dra.filter(x => !/\.(JPG|JPEG|TIF|TIFF)$/.test(x.r));
+      if (badPic.length) add(root + 'PHOTO/PIC/', 'warn', 'PHOTO/PIC に JPEG でないファイルが ' + badPic.length + ' 個あります (' + badPic.slice(0, 3).map(x => baseOf(x.p)).join('・') + (badPic.length > 3 ? ' ほか' : '') + ')');
+      if (badDra.length) add(root + 'PHOTO/DRA/', 'warn', 'PHOTO/DRA に JPEG・TIFF でない参考図が ' + badDra.length + ' 個あります (' + badDra.slice(0, 3).map(x => baseOf(x.p)).join('・') + (badDra.length > 3 ? ' ほか' : '') + ')');
+    }
+    if ((t === 'DRAWINGF' || t === 'DRAWING') && !inT.some(x => /\.(P21|SFC|P2Z|SFZ)$/.test(x.r)))
+      add(root + t + '/', 'warn', 'フォルダ ' + t + ' に図面 (SXF の P21・SFC・P2Z・SFZ) が 1 つもありません');
+  }
+  const arch = rel.filter(x => ARCHIVE_EXT.test(x.r));
+  for (const x of arch.slice(0, MAX_PER_KIND)) add(x.p, 'warn', '書庫 (' + x.r.slice(x.r.lastIndexOf('.') + 1) + ') のまま納められています');
+  if (arch.length > MAX_PER_KIND) add(root, 'warn', '(書庫のまま納められたファイルが、ほかに ' + (arch.length - MAX_PER_KIND) + ' 個あります)');
+}
+
+// ---- 【追加 0.989】直し方 -----------------------------------------------------------------------
+// 指摘の文の形から、直し方の一文を選ぶ。表の上から最初に合ったもの。直し方の決まらない指摘 (知らせ・件数のまとめ) には付けない
+const FIXES: [RegExp, string][] = [
+  [/^管理ファイルの名前が INDEX_/, '名前を INDEX_C.XML (業務は INDEX_D.XML) に直し、成果品の根に置いてください'],
+  [/^管理ファイルを下見で読んでいません/, '公式の電子納品チェックシステムで、この管理ファイルを確かめてください'],
+  [/^XML 宣言 \(/, '先頭に <?xml version="1.0" encoding="Shift_JIS"?> を書き、Shift_JIS で保存し直してください'],
+  [/^XML 宣言に文字コード/, 'XML 宣言に encoding="Shift_JIS" を書き、Shift_JIS で保存し直してください'],
+  [/^文字コードの宣言が Shift_JIS ではありません/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
+  [/の BOM があります/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
+  [/^DOCTYPE \(/, '<!DOCTYPE … SYSTEM "DTD のファイル名"> を書き、要領の版に合う DTD を同じフォルダに置いてください'],
+  [/^DTD のファイル .* が同じフォルダにありません/, '要領の版に合う DTD のファイルを、管理ファイルと同じフォルダに置いてください'],
+  [/^XML の書き方に誤りがあります/, '電子納品作成ソフトで管理ファイルを作り直すか、タグの閉じ忘れ・使えない文字 (& < など) を直してください'],
+  [/^必須の項目 <.*> がありません/, '要領の管理項目の表を見て、この項目を書き足してください'],
+  [/^必須の項目 <.*> が空です/, '要領の管理項目の表を見て、値を書いてください (書くことが無い項目でも、決まった書き方があるものがあります)'],
+  [/の日付 .* が CCYY-MM-DD の形ではありません/, '西暦の年 4 桁・月 2 桁・日 2 桁をハイフンでつないで書いてください (例 2026-04-01)。ありえない日付も直してください'],
+  [/に半角カナがあります/, '全角のカタカナに直してください'],
+  [/に機種依存文字があります/, '①は (1)、㈱は (株)、㎝は cm のように、JIS の文字に書き換えてください'],
+  [/のシリアル番号が重なっています/, 'シリアル番号を 1 から重ならないように振り直してください'],
+  [/のシリアル番号に抜けがあります/, 'シリアル番号を 1 から抜けなく振り直すか、抜けた番号のデータが漏れていないか確かめてください'],
+  [/^メディア番号 .* がメディア総枚数/, 'メディア番号とメディア総枚数を、実際の枚数に合わせてください'],
+  [/^<.*> に書かれたファイル .* が、このメディアにありません/, 'ほかのメディアにそのファイルがあるか確かめてください'],
+  [/^<.*> に書かれたファイル .* が、/, 'ファイルを書かれた場所に置くか、管理ファイルの記載を実際のファイル名に合わせてください'],
+  [/^(工期|履行期間)の始まり/, '契約書の工期 (履行期間) のとおりに、始まりと終わりの日付を直してください'],
+  [/^<住所コード>/, '施工場所の住所コード (都道府県と市区町村の 5 桁のコード) を書いてください'],
+  [/^<発注者コード>/, '発注者のコード (8 桁) を、発注者に確かめて書いてください'],
+  [/^<発注年度> .* が西暦 4 桁の年ではありません/, '西暦の年 4 桁で書いてください (例 2026)'],
+  [/^<発注年度>/, '契約の年度を確かめてください。繰越などで工期の始まりの年度と違うのが正しいときは、そのままでかまいません'],
+  [/境界座標.* が 7 桁の数字/, '度 3 桁・分 2 桁・秒 2 桁の 7 桁で、頭の 0 を省かずに書いてください (例 東経 139 度 5 分 3 秒は 1390503)'],
+  [/境界座標.* の分か秒が 60 以上です/, '度・分・秒 (60 進) で書いてください。10 進の度のままではありませんか'],
+  [/境界座標.* が日本のおおよその範囲/, '経度と緯度を取り違えていないか、度の桁がずれていないか確かめてください'],
+  [/^(西側|南側)境界座標/, '西と東 (南と北) を取り違えていないか確かめてください'],
+  [/^フォルダ名 .* に、半角英大文字/, 'フォルダ名を半角英大文字・数字・_ に直してください (管理ファイルの記載も合わせて)'],
+  [/^フォルダ名 .* は Windows の予約語です/, 'フォルダ名を別の名前に直してください'],
+  [/^フォルダ名 .* は要領に無く/, '要領のフォルダ構成に合わせるか、オリジナルファイルのフォルダなら管理ファイルにフォルダ名を書いてください'],
+  [/^パスが 255 文字を超えています/, 'フォルダやファイルの名前を短くしてください'],
+  [/^ファイル名に、半角英大文字/, 'ファイル名を半角英大文字・数字・_ に直してください (管理ファイルの記載も合わせて)'],
+  [/^ファイル名 .* は Windows の予約語です/, 'ファイル名を別の名前に直してください'],
+  [/^ファイル名が 8 文字を超えています/, '要領のファイル名の決まり (8 文字 + 拡張子 3 文字) に合わせてください。オリジナルファイルなら、置き場所が ORG などのフォルダか確かめてください'],
+  [/^拡張子が 3 文字を超えています/, '拡張子を 3 文字にしてください (例 .JPEG は .JPG)。オリジナルファイルなら、置き場所が ORG などのフォルダか確かめてください'],
+  [/^成果品の根に、管理ファイル・DTD 以外/, '要領で決まったフォルダに移し、管理ファイルに書いてください'],
+  [/^管理ファイル \(.*\) に書かれていないファイルです/, '管理ファイルに書き足すか、要らないファイルなら成果品から外してください'],
+  [/^フォルダ .* に管理ファイル .* がありません/, '電子納品作成ソフトで、このフォルダの管理ファイルと DTD を作って置いてください'],
+  [/^PHOTO\/PIC に写真が 1 枚もありません/, '写真を PHOTO/PIC に入れ、PHOTO.XML に書いてください。写真が無い工事なら PHOTO フォルダごと要るか確かめてください'],
+  [/^PHOTO\/PIC に JPEG でないファイル/, '写真は JPEG で納めます。ほかの形式を協議で決めたのなら、そのままでかまいません'],
+  [/^PHOTO\/DRA に JPEG・TIFF でない参考図/, '参考図は JPEG か TIFF で納めます。ほかの形式を協議で決めたのなら、そのままでかまいません'],
+  [/に図面 \(SXF の/, '図面を SXF (P21・SFC など) で入れるか、協議で決めた形式か確かめてください'],
+  [/^書庫 \(.*\) のまま納められています/, '要領では原則として圧縮しないで納めます。展開して納めるか、圧縮のまま納めることを協議で決めたか確かめてください'],
+];
+export function fixFor(msg: string): string {
+  for (const [re, fix] of FIXES) if (re.test(msg)) return fix;
+  return '';
 }
