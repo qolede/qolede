@@ -1,0 +1,185 @@
+// 【追加 0.973】DWG の注記の図形 (MULTILEADER・属性の中の複数行の文字・寸法スタイル) の読み取り。
+// 並びは Open Design Specification for .dwg files 5.4.1 の 20.4.48 MLEADER・20.4.86 MLeaderAnnotContext・20.4.4 ATTRIB・
+// 20.4.68 DIMSTYLE。仕様書の書き方があいまいな所は、公開の参照の実装の読み方と見本の DXF の値で確かめた (コードは写していない)。
+// ハンドル (H) はオブジェクトの後ろのハンドルの流れにあるので、ここでは読まない (数だけ返し、呼ぶ側がハンドルの流れから読む)。
+import type { DwgBitReader } from './06-dwg-bits';
+
+export type P3 = [number, number, number];
+/** CMC (仕様書 2.11)。R2004 から 番号 BS・値 BL・種類 RC (1 色の名前・2 色見本の名前が続く)。R2000 までは番号 BS だけ */
+export function readDwgCmc(r: DwgBitReader, T: () => string, v: number): { index: number; rgb: number | null; raw?: number } {
+  const idx = r.readBS();
+  if (v < 18) return { index: idx, rgb: null };
+  const val = r.readBL();
+  const fl = r.readUnsignedByte();
+  if (fl & 1) T();
+  if (fl & 2) T();
+  const kind = (val >>> 24) & 0xFF;
+  return { index: kind === 0xC3 ? (val & 0xFF) : idx, rgb: kind === 0xC2 ? (val & 0xFFFFFF) : null, raw: val >>> 0 };
+}
+
+/** 埋め込まれた複数行の文字 (R2018 の複数行の属性。仕様書 20.4.4 の「MTEXT の欄を図形の種類 (Entmode) から」) */
+export interface DwgEmbeddedMtext { ins: P3; xdir: P3; width: number; height: number; attachment: number; text: string; }
+export function readDwgEmbeddedMtext(r: DwgBitReader, T: () => string): DwgEmbeddedMtext {
+  // 図形の共通の部分 (データの流れの分だけ。ハンドルはハンドルの流れ)
+  r.readBB();                  // 種類 (entmode)
+  r.readBL();                  // 反応の数
+  r.readBit();                 // 辞書なしの印
+  r.readBit();                 // 追加のデータの印
+  r.readBS();                  // 色
+  r.readBD();                  // 線種の尺度
+  r.readBB(); r.readBB();      // 線種・材質の印
+  r.readUnsignedByte();        // 影の印
+  r.readBB();                  // 印刷スタイルの印
+  r.readBit(); r.readBit(); r.readBit();   // 表示スタイル
+  r.readBS();                  // 非表示
+  r.readUnsignedByte();        // 線の太さ
+  // MTEXT の欄 (20.4.46 と同じ並び。R2007 からの四角の高さを含む)
+  const ins = r.read3BD() as P3;
+  r.read3BD();                 // 押し出し
+  const xdir = r.read3BD() as P3;
+  const width = r.readBD();
+  r.readBD();                  // 四角の高さ
+  const height = r.readBD();
+  const attachment = r.readBS();
+  r.readBS();                  // 流れの向き
+  r.readBD(); r.readBD();      // 広がりの高さ・幅
+  const text = T();
+  return { ins, xdir, width, height, attachment, text };
+}
+
+/** MULTILEADER の読み取りの結果 (描くのに使う分だけ) */
+export interface DwgMLeader {
+  roots: { conn: P3 | null; dir: P3 | null; doglegLen: number; lines: P3[][] }[];
+  lineHandles: number;          // 線ごとのハンドル (R2010 から 線種・矢印の 2 つずつ) の数
+  scale: number; textHeight: number; arrowSize: number; landingGap: number;
+  text: { content: string; loc: P3; dir: P3; rot: number; width: number; height: number; spacing: number; color: { index: number; rgb: number | null; raw?: number }; align: number } | null;
+  block: { loc: P3; scale: P3; rot: number; color: { index: number; rgb: number | null; raw?: number } } | null;
+  /** 文字・ブロックの後ろの、図形の欄 */
+  leaderType: number; leaderColor: { index: number; rgb: number | null; raw?: number }; landing: boolean; dogleg: boolean; landingDist: number; styleArrowSize: number;
+}
+const MAX = 5000;
+const count = (n: number) => { if (!(n >= 0 && n <= MAX)) throw new RangeError('MULTILEADER の数が正しくありません: ' + n); return n; };
+
+export function readDwgMLeader(r: DwgBitReader, T: () => string, v: number): DwgMLeader {
+  if (v >= 24) r.readBS();   // 版 (2)
+  // 引出線の根 (20.4.86)。根の始めの 2 つの B は「最後の点がある」「折れの向きがある」(仕様書は「内容が有効」「不明」と書き、
+  // 点と向きをいつも読む。実物は両方 1 なので同じ読み方になる)
+  const roots: DwgMLeader['roots'] = [];
+  let lineHandles = 0;
+  const nRoots = count(r.readBL());
+  for (let i = 0; i < nRoots; i++) {
+    const hasPt = r.readBit(), hasDir = r.readBit();
+    const conn = hasPt ? r.read3BD() as P3 : null;
+    const dir = hasDir ? r.read3BD() as P3 : null;
+    const nb = count(r.readBL());
+    for (let k = 0; k < nb; k++) { r.read3BD(); r.read3BD(); }
+    r.readBL();              // 根の番号
+    const doglegLen = r.readBD();
+    const nl = count(r.readBL());
+    const lines: P3[][] = [];
+    for (let j = 0; j < nl; j++) {
+      const np = count(r.readBL());
+      const pts: P3[] = [];
+      for (let k = 0; k < np; k++) pts.push(r.read3BD() as P3);
+      // 区切りの数と始め・終わりの点の組。仕様書は「区切りの数・区間の番号・組の数」の 3 つの BL と書くが、見本 (R2000〜R2013 の 4 件)
+      // では BL 1 つの後に組が続き、そう読んだときだけ後ろの内容 (文字の高さ 4・矢印 4・隙間 2) が DXF と合う
+      const nlb = count(r.readBL());
+      for (let k = 0; k < nlb; k++) { r.read3BD(); r.read3BD(); }
+      r.readBL();            // 線の番号
+      if (v >= 24) {
+        r.readBS();          // 線の種類
+        readDwgCmc(r, T, v); // 線の色
+        r.readBL();          // 線の太さ
+        r.readBD();          // 矢印の大きさ
+        r.readBL();          // 上書きの印
+        lineHandles += 2;    // 線種・矢印
+      }
+      lines.push(pts);
+    }
+    if (v >= 24) r.readBS(); // 付く向き
+    roots.push({ conn, dir, doglegLen, lines });
+  }
+  // 内容 (20.4.86 の Common)
+  const scale = r.readBD();
+  r.read3BD();               // 内容の基点
+  const textHeight = r.readBD();
+  const arrowSize = r.readBD();
+  const landingGap = r.readBD();
+  r.readBS(); r.readBS();    // 左・右の文字の付き方
+  const align = r.readBS();  // 文字のそろえ方
+  r.readBS();                // 付き方の種類
+  let text: DwgMLeader['text'] = null, block: DwgMLeader['block'] = null;
+  if (r.readBit()) {
+    const content = T();
+    r.read3BD();             // 法線
+    const loc = r.read3BD() as P3;
+    const dir = r.read3BD() as P3;
+    const rot = r.readBD();
+    const width = r.readBD();
+    const height = r.readBD();
+    const spacing = r.readBD();
+    r.readBS();              // 行送りの方式
+    const color = readDwgCmc(r, T, v);
+    r.readBS();              // そろえ方
+    r.readBS();              // 流れの向き
+    readDwgCmc(r, T, v);     // 背景の色
+    r.readBD(); r.readBL(); r.readBit(); r.readBit();   // 背景の尺度・透過・塗り・マスク
+    r.readBS();              // 段の種類
+    r.readBit();             // 高さの自動
+    r.readBD(); r.readBD();  // 段の幅・間
+    r.readBit();             // 段の流れの逆
+    const nc = count(r.readBL());
+    for (let k = 0; k < nc; k++) r.readBD();
+    r.readBit(); r.readBit();   // 語の区切り・不明
+    text = { content, loc, dir, rot, width, height, spacing, color, align };
+  } else if (r.readBit()) {
+    r.read3BD();             // 法線
+    const loc = r.read3BD() as P3;
+    const sc = r.read3BD() as P3;
+    const rot = r.readBD();
+    const color = readDwgCmc(r, T, v);
+    for (let k = 0; k < 16; k++) r.readBD();   // 変換の行列
+    block = { loc, scale: sc, rot, color };
+  }
+  r.read3BD(); r.read3BD(); r.read3BD(); r.readBit();   // 基点・基の向き・縦・法線の反転
+  if (v >= 24) { r.readBS(); r.readBS(); }             // 上・下の付き方
+  // 図形の欄 (20.4.48)
+  r.readBL();                // 上書きの印
+  const leaderType = r.readBS();
+  const leaderColor = readDwgCmc(r, T, v);
+  r.readBL();                // 線の太さ
+  const landing = r.readBit(), dogleg = r.readBit();
+  const landingDist = r.readBD();
+  const styleArrowSize = r.readBD();
+  return { roots, lineHandles, scale, textHeight, arrowSize, landingGap, text, block, leaderType, leaderColor, landing, dogleg, landingDist, styleArrowSize };
+}
+
+/** 寸法スタイル (DIMSTYLE、20.4.68) の文字の高さ・尺度・文字の隙間。名前などの共通の部分を読んだ後から */
+export function readDwgDimStyleSizes(r: DwgBitReader, T: () => string, v: number): { scale: number; txt: number; gap: number } {
+  if (v <= 14) {
+    for (let i = 0; i < 11; i++) r.readBit();   // DIMTOL〜DIMSOXD
+    r.readUnsignedByte(); r.readUnsignedByte();   // DIMALTD・DIMZIN
+    r.readBit(); r.readBit();                     // DIMSD1・DIMSD2
+    for (let i = 0; i < 3; i++) r.readUnsignedByte();   // DIMTOLJ・DIMJUST・DIMFIT
+    r.readBit();                                  // DIMUPT
+    for (let i = 0; i < 4; i++) r.readUnsignedByte();   // DIMTZIN・DIMALTZ・DIMALTTZ・DIMTAD
+    for (let i = 0; i < 6; i++) r.readBS();       // DIMUNIT〜DIMALTTD
+    const scale = r.readBD();
+    for (let i = 0; i < 8; i++) r.readBD();       // DIMASZ〜DIMTM
+    const txt = r.readBD();
+    for (let i = 0; i < 6; i++) r.readBD();       // DIMCEN〜DIMTFAC
+    const gap = r.readBD();
+    return { scale, txt, gap };
+  }
+  T(); T();                                       // DIMPOST・DIMAPOST
+  const scale = r.readBD();
+  for (let i = 0; i < 8; i++) r.readBD();         // DIMASZ〜DIMTM
+  if (v >= 21) { r.readBD(); r.readBD(); r.readBS(); readDwgCmc(r, T, v); }   // DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR
+  for (let i = 0; i < 6; i++) r.readBit();        // DIMTOL〜DIMSE2
+  r.readBS(); r.readBS(); r.readBS();             // DIMTAD・DIMZIN・DIMAZIN
+  if (v >= 21) r.readBS();                        // DIMARCSYM
+  const txt = r.readBD();
+  for (let i = 0; i < 6; i++) r.readBD();         // DIMCEN〜DIMTFAC
+  const gap = r.readBD();
+  return { scale, txt, gap };
+}

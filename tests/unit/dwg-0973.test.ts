@@ -1,0 +1,110 @@
+// 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
+import { describe, expect, test } from 'vitest';
+import { DwgBitReader } from '../../src/cad-engine/06-dwg-bits';
+import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from '../../src/cad-engine/06-dwg-annot';
+
+/** ビットを順に書く道具 (dwg-0580.test.ts と同じ) */
+class W {
+  bits: number[] = [];
+  strs: string[] = [];
+  b(v: number | boolean) { this.bits.push(v ? 1 : 0); return this; }
+  n(v: number, c: number) { for (let i = c - 1; i >= 0; i--) this.bits.push((v >> i) & 1); return this; }
+  rc(v: number) { return this.n(v & 255, 8); }
+  bb(v: number) { return this.n(v, 2); }
+  bs(v: number) { this.n(0, 2); this.rc(v & 255); return this.rc((v >> 8) & 255); }
+  bl(v: number) { this.n(0, 2); for (let i = 0; i < 4; i++) this.rc((v >>> (8 * i)) & 255); return this; }
+  rd(v: number) { const u = new Uint8Array(new Float64Array([v]).buffer); for (const x of u) this.rc(x); return this; }
+  bd(v: number) { this.n(0, 2); return this.rd(v); }
+  p3(x: number, y: number, z = 0) { return this.bd(x).bd(y).bd(z); }
+  /** 文字は別の流れ (R2007 以降と同じ) に積む */
+  t(s: string) { this.strs.push(s); return this; }
+  reader() {
+    const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8);
+    this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
+    return new DwgBitReader(u, 0, u.length * 8);
+  }
+  T() { let i = 0; const s = this.strs; return () => s[i++] ?? ''; }
+}
+
+describe('CMC (仕様書 2.11)', () => {
+  test('R2004 からは 番号・値・種類 (1 色の名前・2 色見本の名前が続く)。実 RGB (0xC2) は RGB', () => {
+    const w = new W().bs(0).bl(0xC2102030 | 0).rc(3).t('名前').t('見本').bd(9.5);
+    const r = w.reader(), T = w.T();
+    expect(readDwgCmc(r, T, 24)).toEqual({ index: 0, rgb: 0x102030, raw: 0xC2102030 });
+    expect(r.readBD()).toBe(9.5);
+  });
+  test('番号の色 (0xC3) は下の 1 バイトが番号。R2000 までは BS だけ', () => {
+    const w = new W().bs(0).bl(0xC3000005 | 0).rc(0).bs(3);
+    const r = w.reader(), T = w.T();
+    expect(readDwgCmc(r, T, 18)).toEqual({ index: 5, rgb: null, raw: 0xC3000005 });
+    expect(readDwgCmc(r, T, 15)).toEqual({ index: 3, rgb: null });
+  });
+});
+
+describe('埋め込みの複数行の文字 (R2018 の複数行の属性)', () => {
+  test('図形の共通の部分を飛ばして、挿入点・向き・幅・高さ・付き方・文字を読む', () => {
+    const w = new W().bb(0).bl(0).b(1).b(0).bs(256).bd(1).bb(0).bb(0).rc(0).bb(0).b(0).b(0).b(0).bs(0).rc(29)
+      .p3(10, 20).p3(0, 0, 1).p3(1, 0).bd(50).bd(12).bd(2.5).bs(1).bs(1).bd(5).bd(48).t('一行目\\P二行目');
+    const m = readDwgEmbeddedMtext(w.reader(), w.T());
+    expect(m).toEqual({ ins: [10, 20, 0], xdir: [1, 0, 0], width: 50, height: 2.5, attachment: 1, text: '一行目\\P二行目' });
+  });
+});
+
+describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
+  test('R2000: DIMPOST・DIMAPOST の後の DIMSCALE、DIMTXT、DIMGAP', () => {
+    const w = new W().t('').t('').bd(100);
+    for (let i = 0; i < 8; i++) w.bd(1);
+    for (let i = 0; i < 6; i++) w.b(0);
+    w.bs(0).bs(0).bs(0).bd(2.5);
+    for (let i = 0; i < 6; i++) w.bd(0);
+    w.bd(0.625);
+    expect(readDwgDimStyleSizes(w.reader(), w.T(), 15)).toEqual({ scale: 100, txt: 2.5, gap: 0.625 });
+  });
+  test('R2007 から DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR と DIMARCSYM が入る', () => {
+    const w = new W().t('').t('').bd(2);
+    for (let i = 0; i < 8; i++) w.bd(1);
+    w.bd(1).bd(0.7).bs(0).bs(0).bl(0xC1000000 | 0).rc(0);
+    for (let i = 0; i < 6; i++) w.b(0);
+    w.bs(0).bs(0).bs(0).bs(0).bd(3.5);
+    for (let i = 0; i < 6; i++) w.bd(0);
+    w.bd(1);
+    expect(readDwgDimStyleSizes(w.reader(), w.T(), 24)).toEqual({ scale: 2, txt: 3.5, gap: 1 });
+  });
+});
+
+describe('MULTILEADER (仕様書 20.4.48・20.4.86)', () => {
+  /** 根 1 つ・線 1 本 (点 1 つ)・文字の内容の R2010 の並び */
+  const make = (v: number) => {
+    const w = new W();
+    if (v >= 24) w.bs(2);
+    w.bl(1).b(1).b(1).p3(100, 50).p3(1, 0).bl(0).bl(0).bd(0.36).bl(1);
+    w.bl(1).p3(0, 0).bl(0).bl(0);                          // 点 1 つ・区切り 0・線の番号
+    if (v >= 24) w.bs(1).bs(0).bl(0).rc(0).bl(0).bd(4).bl(0);  // 種類・色 (CMC)・太さ・矢印・上書き
+    if (v >= 24) w.bs(0);                                   // 付く向き
+    w.bd(1).p3(100.36, 50).bd(4).bd(4).bd(2).bs(1).bs(1).bs(0).bs(1);
+    w.b(1).t('文字\\P二行').p3(0, 0, 1).p3(102, 52).p3(1, 0).bd(0).bd(30).bd(9).bd(1).bs(1);
+    w.bs(0).bl(0).rc(0).bs(1).bs(1).bs(0).bl(0).rc(0).bd(1).bl(0).b(0).b(0).bs(0).b(0).bd(0).bd(0).b(0).bl(0).b(0).b(0);
+    w.p3(0, 0).p3(1, 0).p3(0, 1).b(0);
+    if (v >= 24) w.bs(9).bs(9);
+    w.bl(0).bs(1).bs(0).bl(0).rc(0).bl(0).b(1).b(1).bd(0.36).bd(4);
+    return w;
+  };
+  for (const v of [21, 24]) {
+    test(`版 ${v}: 根の接続点と向き・線の点・文字の内容と位置・高さ`, () => {
+      const w = make(v);
+      const m = readDwgMLeader(w.reader(), w.T(), v);
+      expect(m.roots).toEqual([{ conn: [100, 50, 0], dir: [1, 0, 0], doglegLen: 0.36, lines: [[[0, 0, 0]]] }]);
+      expect(m.lineHandles).toBe(v >= 24 ? 2 : 0);
+      expect([m.scale, m.textHeight, m.arrowSize, m.landingGap]).toEqual([1, 4, 4, 2]);
+      expect(m.text && m.text.content).toBe('文字\\P二行');
+      expect(m.text && m.text.loc).toEqual([102, 52, 0]);
+      expect(m.text && m.text.width).toBe(30);
+      expect(m.block).toBe(null);
+      expect([m.leaderType, m.landing, m.dogleg, m.landingDist, m.styleArrowSize]).toEqual([1, true, true, 0.36, 4]);
+    });
+  }
+  test('数が大きすぎる (壊れた) ときは読むのをやめる', () => {
+    const w = new W().bs(2).bl(100000);
+    expect(() => readDwgMLeader(w.reader(), w.T(), 24)).toThrow();
+  });
+});
