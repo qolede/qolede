@@ -20,6 +20,7 @@ import { PointMap } from './32-point-map';   // 0.484 の 3D (Gl3d) と行列・
 import { Busy } from './00-busy';   // 【追加 0.864】
 import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
 import { Reopen } from './06-unsupported';   // 【追加 0.901】
+import { GridView, sniffGridFile } from './55-grid-view';   // 【追加 0.958】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
@@ -174,6 +175,7 @@ export const PointView = {
       if (!ps) throw new FormatError('読み取れる点がありませんでした');
       wrap.textContent = '';
       PointView.build(wrap, ps);
+      PointView.offerGrid(host, file, alive);   // 【追加 0.958】格子に並んだ X Y Z なら「段彩」も
       return ps;
     } catch (e) {
       if (!live()) return null;
@@ -193,6 +195,22 @@ export const PointView = {
     }
   },
 
+  // 【追加 0.958】点が等間隔の格子に並んだ文字 (グリッドデータ) なら、操作に「段彩」を足す (GridView に替える。そこから点群に戻れる)
+  offerGrid(host: HTMLElement, file: File, alive: () => boolean) {
+    const gen = PointView.gen;
+    void sniffGridFile(file, file.name).then(k => {
+      if (k !== 'xyz' || gen !== PointView.gen || !PointView.canvas) return;
+      const tools = PointView.host && PointView.host.querySelector('.pv-tools');
+      if (!tools) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = '段彩'; b.title = '格子に並んだ点 (グリッドデータ) を高さの段彩の図・3D の面で見る';
+      b.addEventListener('click', () => {
+        PointView.dispose();
+        void GridView.show(host, file, 'xyz', alive, () => { GridView.dispose(); void PointView.show(host, file, alive); });
+      });
+      tools.appendChild(b);
+    }, () => { /* 見分けられなければ出さない */ });
+  },
   build(wrap: HTMLElement, ps: PointSet) {
     PointView.ps = ps;
     const P = PointView;

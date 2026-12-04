@@ -10,6 +10,7 @@ import { LandXmlDraw } from '../../src/app/27-landxml-draw';
 import { BoringDraw } from '../../src/app/33-boring-draw';
 import { SoilTable } from '../../src/app/37-soil-table';
 import { PointRead } from '../../src/app/30-point-read';
+import { GridRead } from '../../src/app/55-grid-read';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const head = (u8: Uint8Array, n: number) => new TextDecoder('utf-8').decode(u8.subarray(0, n));
@@ -22,7 +23,9 @@ function before(ext: string, u8: Uint8Array) {
   const isBed = ext === 'xml' && !isLx && BoringDraw.isBed(head(u8, 8192));
   const soilKind = ext === 'xml' && !isLx && !isBed ? SoilTable.kindOf(head(u8, 8192)) : null;
   const isPts = ['csv', 'tsv', 'tab', 'txt'].includes(ext) && PointRead.looksLikePoints(head(u8, 16384));
-  return { isGeo, isLx, isBed, soilKind, isPts };
+  // 【追加 0.958】グリッドデータ (後から足した見分け。LandXML・柱状図・土質試験のときは見ない)
+  const gridKind = ['xml', 'gml', 'asc', 'csv', 'tsv', 'tab', 'txt', 'dat'].includes(ext) && !isLx && !isBed && !soilKind ? GridRead.sniff(ext, head(u8, ext === 'xml' || ext === 'gml' ? 65536 : 16384)) : null;
+  return { isGeo, isLx, isBed, soilKind, isPts, gridKind };
 }
 
 const SAMPLES: [string, string][] = [
@@ -40,6 +43,8 @@ const SAMPLES: [string, string][] = [
   ['csv', '名前,値\nあ,1\n'],
   ['yaml', 'type: Feature\n'],
   ['md', '# 見出し'],
+  ['xml', '<?xml version="1.0"?>\n<Dataset><DEM><coverage><gml:gridDomain><gml:Grid dimension="2"></gml:Grid></gml:gridDomain></coverage></DEM></Dataset>'],
+  ['asc', 'ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n1 2\n3 4\n'],
 ];
 
 describe('表にする前と同じ答え', () => {
@@ -52,13 +57,13 @@ describe('表にする前と同じ答え', () => {
 });
 
 test('表の順と、見る拡張子・先頭の長さ', () => {
-  expect(TEXT_SNIFFS.map(d => d.key)).toEqual(['isGeo', 'isLx', 'isBed', 'soilKind', 'isPts']);
-  expect(TEXT_SNIFFS.map(d => d.head('xml'))).toEqual([65536, 8192, 8192, 8192, 16384]);
+  expect(TEXT_SNIFFS.map(d => d.key)).toEqual(['isGeo', 'isLx', 'isBed', 'soilKind', 'isPts', 'gridKind']);
+  expect(TEXT_SNIFFS.map(d => d.head('xml'))).toEqual([65536, 8192, 8192, 8192, 16384, 65536]);
   expect(TEXT_SNIFFS[0].head('json')).toBe(GEOJSON_SNIFF_BYTES);
   expect(TEXT_SNIFFS[0].head('kml')).toBe(4096);
 });
 test('見本で、どの見分けも 1 度は当たる (同じ答えが「どれも外れ」だけで揃っていない)', () => {
-  const hit = { isGeo: 0, isLx: 0, isBed: 0, soilKind: 0, isPts: 0 } as Record<string, number>;
+  const hit = { isGeo: 0, isLx: 0, isBed: 0, soilKind: 0, isPts: 0, gridKind: 0 } as Record<string, number>;
   for (const [ext, s] of SAMPLES) for (const [k, v] of Object.entries(sniffText(ext, enc(s), DataTree.formatOf(ext)))) if (v) hit[k]++;
-  expect(hit).toEqual({ isGeo: 2, isLx: 1, isBed: 1, soilKind: 1, isPts: 2 });
+  expect(hit).toEqual({ isGeo: 2, isLx: 1, isBed: 1, soilKind: 1, isPts: 2, gridKind: 2 });
 });

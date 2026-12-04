@@ -191,6 +191,12 @@ export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面
 
 // ---- 点群 ----
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
+// 【追加 0.958】グリッドデータ (数値標高モデル。55-grid-read・55-grid-view)
+export const GRID_CELLS = 25_000_000;                // 格子の升の数 (列 × 行。Float32 で 100 MB)
+export const GRID_FILE_BYTES = mb(600);              // 丸ごと文字にして読むグリッドのファイルの大きさ (JPGIS の XML・ESRI ASCII)
+export const GRID_TEXT_POINTS = 25_000_000;          // X・Y・Z の文字のグリッドで読む点の数
+export const GRID_3D_CELLS = 2_000_000;              // 3D に描く升の数 (超えたら間引く)
+export const GRID_VIEW_PX = 4096;                    // 段彩の図の画像の長い辺 (画素。超えたら間引く)
 export const BORING_DEPTH_M = 5000;                  // 【追加 0.769】柱状図に描く深さ (m)。これより深い値は壊れているとみて描かない
 export const LAZ_FILE_BYTES = 1_500_000_000;         // 展開して読む LAZ の大きさ
 export const LAS_BLOCK_BYTES = 1_000_000_000;        // COPC・LAZ の点のレコードを置く大きさ (点数 × レコード長)

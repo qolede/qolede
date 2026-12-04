@@ -298,6 +298,7 @@
       #view-geo .go-warn .go-state { color: #e8590c; opacity: 1; }
       #view-geo .go-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(128, 128, 128, 0.7); }
       #view-geo .go-swatch.go-photo { background: linear-gradient(135deg, #8bb37a, #c9b38a); }
+      #view-geo .go-swatch.go-grid { background: linear-gradient(0deg, #2e7846, #c8d278, #aa7850, #f5f2ee); }   /* 【追加 0.958】グリッドデータ (段彩) */
       #view-geo .go-zoom { grid-column: 4; grid-row: 1; font: inherit; padding: 0 6px; cursor: pointer; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 4px; }
       #view-geo .gm-map { flex: 1 1 auto; min-width: 0; min-height: 240px; background: #dfe3e6; }
       #view-geo .gm-pop { border-collapse: collapse; font-size: 12px; }
@@ -831,6 +832,15 @@
       .pv-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; background: #dfe3e6; }
       .pv-map-pts { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 450; }
       .pv-tools, .pv-info, .pv-hint { z-index: 1000; }
+      /* 【追加 0.958】グリッドデータの段彩・3D (GridView)。操作・情報・説明は点群 (pv-) と同じ部品 */
+      .gv-3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+      .gv-3d .ld-gl3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+      .gv-legend { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 1000; padding: 6px 8px; border-radius: 6px; font-size: 11.5px; line-height: 1.4; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
+      .gv-legrow { display: flex; gap: 6px; align-items: stretch; }
+      .gv-bar { width: 16px; height: 140px; border: 1px solid rgba(255, 255, 255, 0.4); }
+      .gv-labs { display: flex; flex-direction: column; justify-content: space-between; }
+      .gv-readout { position: absolute; right: 8px; top: 8px; z-index: 1000; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: rgba(30, 30, 30, 0.8); color: #fff; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      @media (max-width: 760px) { .gv-legend { top: auto; bottom: 64px; transform: none; } .gv-readout { top: auto; bottom: 8px; white-space: normal; } }
 
       /* 【追加 0.841】SHA-256 の行 (FileHash) */
       .attr-hash-hex { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; word-break: break-all; }
