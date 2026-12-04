@@ -63,6 +63,7 @@ export function pdfEdgeOffset(base: { width: number; height: number }, rot: numb
 export interface PdfSession {
   token: number; fileData: FileRec; request: number; index: number; requestedIndex: number; scale: number;
   fitMode: string | null; tx: number; ty: number; rot: number; closed: boolean;
+  fitTy?: number;      // 【追加 0.994】全体・高さで合わせたときの縦のずらし (FitInsets)。ty がこれのままなら、縦には動かしていない
   autoFit?: boolean;   // 【追加 0.938】自動で決めた合わせ方を、1 ページ目の大きさで決め直す (923-02)
   edge?: { index: number; dir: number } | null;   // 【追加 0.859】ホイールで送った先のページと向き (描く前に、そのページの寸法で上端・下端に合わせる)
   pdf: any; worker: any; loadingTask: any; renderTask: any; tail: Promise<unknown>;
@@ -579,7 +580,7 @@ export const PdfPane = {
           if (!s.tiff) ViewMode.setPdfPage({ w: base.width, h: base.height });   // 【変更 0.687】TIFF は写真・画像のモード
           try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
           // 【追加 0.978】全体・高さで開いたときは、覆われていない範囲の中央に置く (操作盤を出し直した後の高さで測る)
-          if (s.fitMode && !(s.tiff && s.tiff.keep) && s.tx === 0 && s.ty === 0) s.ty = PdfPane.fitShift(s.fitMode);
+          if (s.fitMode && !(s.tiff && s.tiff.keep) && s.tx === 0 && s.ty === 0) s.ty = s.fitTy = PdfPane.fitShift(s.fitMode);
           // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
           if (ViewMode.of(PdfPane.modeKey(s)) === 'doc' && !(s.tiff && s.tiff.keep)) {   // 【変更 0.687】TIFF のページ送りは位置を引き継ぐ
             const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;
@@ -652,7 +653,7 @@ export const PdfPane = {
   },
   fit(mode: string | null) {
     const s = PdfPane.session;
-    if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = 0; s.fitMode = mode; s.ty = PdfPane.fitShift(mode); PdfPane.render(s, s.requestedIndex); }   // 【変更 0.978】縦は覆われていない範囲の中央
+    if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = 0; s.fitMode = mode; s.ty = s.fitTy = PdfPane.fitShift(mode); PdfPane.render(s, s.requestedIndex); }   // 【変更 0.978】縦は覆われていない範囲の中央
   },
   // 【追加 0.978】全体・高さで合わせたときの縦のずらし (上下に浮かぶ部品に覆われていない範囲の中央に置く)
   fitShift(mode: string | null | undefined): number {
@@ -895,8 +896,10 @@ FitInsets.watch(() => {
   if (!s || !s.pdf || !PdfPane.stage || !PdfPane.stage.offsetParent || (s.fitMode !== 'both' && s.fitMode !== 'height')) return;
   const ins = FitInsets.of(PdfPane.stage), key = Math.round(ins.top) + ',' + Math.round(ins.bottom);
   if (key === pdfInsetsKey) return;
+  // 【修正 0.994】縦に動かしていない (ty が合わせたときのずらし fitTy のまま) ときだけ、中央へ置き直す (0.994 のレビュー R5)。
+  //   0.978〜0.993 は横が 0 なら、縦に動かした位置も戻した
   pdfInsetsKey = key;
-  if (s.tx === 0) s.ty = PdfPane.fitShift(s.fitMode);
+  if (s.tx === 0 && Math.abs(s.ty - (s.fitTy ?? 0)) <= 1) s.ty = s.fitTy = PdfPane.fitShift(s.fitMode);
   if (PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });
 });
 

@@ -6,7 +6,9 @@
 import { isManagementXml, specRoots } from './spec-check';
 
 export interface DiffSide<T> { path: string; key: string; item: T; }
-export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; }
+// 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
+//   メディアごとに根のある成果品 (DISK1/INDEX_C.XML・DISK2/INDEX_C.XML) では 2 枚目からが比べられないまま「違いなし」に見えた)
+export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; outA: number; outB: number; }
 
 /** 比べるときの基準のフォルダ (末尾 /)。INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ */
 export function diffBase(paths: string[]): string {
@@ -28,12 +30,13 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
   const baseA = diffBase(a.map(x => x.path)), baseB = diffBase(b.map(x => x.path));
   const side = (list: { path: string; item: T }[], base: string) => {
     const m = new Map<string, DiffSide<T>>();
-    for (const x of list) if (x.path.startsWith(base)) { const key = x.path.slice(base.length).toUpperCase(); if (!m.has(key)) m.set(key, { path: x.path, key, item: x.item }); }
-    return m;
+    let out = 0;
+    for (const x of list) if (x.path.startsWith(base)) { const key = x.path.slice(base.length).toUpperCase(); if (!m.has(key)) m.set(key, { path: x.path, key, item: x.item }); } else out++;
+    return { m, out };
   };
-  const ma = side(a, baseA), mb = side(b, baseB);
+  const sa = side(a, baseA), sb = side(b, baseB), ma = sa.m, mb = sb.m;
   const coll = new Intl.Collator('ja', { numeric: true });
-  const out: DiffPairs<T> = { onlyA: [], onlyB: [], both: [], baseA, baseB };
+  const out: DiffPairs<T> = { onlyA: [], onlyB: [], both: [], baseA, baseB, outA: sa.out, outB: sb.out };
   for (const [k, x] of ma) { const y = mb.get(k); if (y) out.both.push([x, y]); else out.onlyA.push(x); }
   for (const [k, y] of mb) if (!ma.has(k)) out.onlyB.push(y);
   const by = (p: DiffSide<T>, q: DiffSide<T>) => coll.compare(p.key, q.key);

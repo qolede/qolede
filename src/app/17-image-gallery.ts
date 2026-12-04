@@ -65,10 +65,15 @@ export const ImageView = {
     const sc = ImageView.fitScale(st.fit);
     if (st.fit === '1' || st.fit === 'px') st.fit = null;   // 【追加 0.921】100% で開いたあとは、手で拡大したのと同じ扱い (大きさが変わっても合わせ直さない)
     // 【追加 0.978】全体・高さのときは、覆われていない範囲の中央に置く (横の位置は保つ)
-    const ty = st.fit ? ImageView.fitShift(st.fit) : st.ty;
+    // 【修正 0.994】縦の位置は、前に合わせたときのずらし (fitTy) との差だけ動かす (0.994 のレビュー R1)。0.978〜0.993 は位置を
+    //   ずらしの値そのものにしたので、幅に合わせて縦に送って見ていた写真が、窓の大きさを変えた・属性を開いたときに中央へ戻った
+    //   (0.977 までは位置を保った)
+    const shift = st.fit ? ImageView.fitShift(st.fit) : (st.fitTy || 0);
+    const ty = st.ty + shift - (st.fitTy || 0);
     if (Math.abs(sc - st.scale) < 1e-6 && Math.abs(ty - st.ty) < 0.5) return;
     st.scale = sc;
     st.ty = ty;
+    st.fitTy = shift;
     ImageView.apply();
   },
   // object-fit:contain で実際に描かれているサイズ
@@ -120,6 +125,7 @@ export const ImageView = {
     (AppState.imgState as any).fit = (mode === 'width' || mode === 'height') ? mode : 'both';   // 【追加 0.215】
     AppState.imgState.tx = 0;
     AppState.imgState.ty = ImageView.fitShift((AppState.imgState as any).fit);   // 【変更 0.978】覆われていない範囲の中央
+    (AppState.imgState as any).fitTy = AppState.imgState.ty;   // 【追加 0.994】合わせたときのずらし (refit が差だけ動かす)
     ImageView.apply();
   },
   zoomAt(mx: number, my: number, factor: number) {

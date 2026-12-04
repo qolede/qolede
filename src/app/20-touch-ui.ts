@@ -168,7 +168,8 @@ const TouchUI_ = {
       '<button type="button" class="tb-btn" id="mode-auto" hidden>自動に戻す</button>';
     dock.insertBefore(g, dock.firstChild);
     pageEl('mode-draw').addEventListener('click', () => TouchUI.toggleMode());
-    pageEl('mode-auto').addEventListener('click', () => ViewMode.set('auto'));
+    // 【修正 0.994】押すと「自動に戻す」は隠れるので、キーボードの選択をモードのボタンへ移す (0.994 のレビュー R7。0.982〜0.993 は選択が外れた)
+    pageEl('mode-auto').addEventListener('click', () => { const had = document.activeElement === pageEl('mode-auto'); ViewMode.set('auto'); if (had) pageEl('mode-draw').focus(); });
     ViewMode.listeners.push(() => { TouchUI.updateMode(); TouchUI.modeNote(); });
     // 【追加 0.982】文字・CSV・Markdown・XML の「整形・文字・表」と文字コード・折り返しの帯 (#text-tools) は、操作盤のボタンで
     //   開いたときだけ出す (UIUX改良案 7。0.981 までは操作盤の上にもう 1 段浮かび、2 段で内容を覆っていた)。
@@ -620,6 +621,7 @@ const TouchUI_ = {
     ['その他', ['開いた成果品の履歴']],
     ['詳しい設定', ['JWW の線の色', '画像の表示', '標準PDF', '標準PDFのツールバー', 'XML のファイル']]
   ],
+  NOTE_HEAD: /^(.{12,}?。)\s*(.+)$/s,   // 【追加 0.994】⚙ の説明の最初の文 (shortenNotes)
   SET_FOLDED: '詳しい設定',   // 【追加 0.979】畳んで出す見出し (押すと開く。設定を探すときは畳まない)
   // 【追加 0.979】行の説明は最初の 1 文だけを出し、続きは「詳しく」で開く (UIUX改良案 12)。0.978 までは ⚙ の説明が 2,900 字あり、
   // 「最初の倍率」1 行だけで 300 字を超えて、見渡せなかった。設定を探す欄は続きの文字も探す (textContent に残す)
@@ -628,7 +630,9 @@ const TouchUI_ = {
       if (n.dataset.short) return;
       n.dataset.short = '1';
       const t = String(n.textContent || '');
-      const m = /^(.{12,}?[。)）])\s*(.+)$/s.exec(t);
+      // 【修正 0.994】最初の文は「。」で切る (0.994 のレビュー R2)。0.979〜0.993 は閉じ括弧でも切ったので、「… (次に開いたファイルから)」で
+      //   切れて「。」が続きの頭に回り、「左上のつまみ (6 つの点)」のように文の途中で切れる行もあった (12 行のうち 5 行)
+      const m = TouchUI.NOTE_HEAD.exec(t);
       if (t.length <= 70 || !m || m[2].length < 20) return;
       n.textContent = '';
       const head = document.createElement('span');
