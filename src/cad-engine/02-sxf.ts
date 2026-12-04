@@ -860,10 +860,15 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       y1 = SxfFeatureParser.parseDouble(ps[5]);
       x2 = SxfFeatureParser.parseDouble(ps[6]);
       y2 = SxfFeatureParser.parseDouble(ps[7]);
-      fp1x = SxfFeatureParser.parseDouble(ps[9]);
-      fp1y = SxfFeatureParser.parseDouble(ps[10]);
-      fp2x = SxfFeatureParser.parseDouble(ps[16]);
-      fp2y = SxfFeatureParser.parseDouble(ps[17]);
+      // 【修正 0.964】補助線の有無 (flg2 = ps[8]・flg3 = ps[15]) を見る。補助線の無い寸法 (連続寸法など。座標は 0) は、寸法線の端を
+      // 測る点にする。0.963 までは 0 のまま使い、原点へ線を引き、図の範囲が原点まで広がった (0.963 のレビュー C-1)
+      const hasHo1 = SxfFeatureParser.parseInt(ps[8]) !== 0, hasHo2 = SxfFeatureParser.parseInt(ps[15]) !== 0;
+      fp1x = hasHo1 ? SxfFeatureParser.parseDouble(ps[9]) : x1;
+      fp1y = hasHo1 ? SxfFeatureParser.parseDouble(ps[10]) : y1;
+      fp2x = hasHo2 ? SxfFeatureParser.parseDouble(ps[16]) : x2;
+      fp2y = hasHo2 ? SxfFeatureParser.parseDouble(ps[17]) : y2;
+      if (!isFinite(fp1x) || !isFinite(fp1y)) { fp1x = x1; fp1y = y1; }
+      if (!isFinite(fp2x) || !isFinite(fp2y)) { fp2x = x2; fp2y = y2; }
       const t = SxfFeatureParser.parseDimTextTail(ps, (x1 + x2) / 2, y1);
       dimText = t.txt;
       textX = t.x;
@@ -888,8 +893,14 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         textY = y1;
       }
     }
-    const measurement = Math.sqrt((fp1x - fp2x) ** 2 + (fp1y - fp2y) ** 2);
-    return new CadDimension("", new Point2D((x1 + x2) / 2, (y1 + y2) / 2), new Point2D(textX, textY), new Point2D(fp1x, fp1y), new Point2D(fp2x, fp2y), 0, dimText, measurement, NaN,
+    // 【修正 0.964】寸法線の向きを渡す (弧度。-90° < 向き <= 90° にそろえる)。0.963 までは向きなし (NaN) で、描く側が水平の寸法とみなし、
+    // 縦・斜めの寸法線が測る点を通る線になって、違う所に出た (0.963 のレビュー C-1)。測った長さは寸法線の長さ
+    const long = ps.length >= 30;
+    let ang = long ? Math.atan2(y2 - y1, x2 - x1) : NaN;
+    if (ang > Math.PI / 2 + 1e-9) ang -= Math.PI;
+    else if (ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;
+    const measurement = long && isFinite(ang) ? Math.hypot(x2 - x1, y2 - y1) : Math.sqrt((fp1x - fp2x) ** 2 + (fp1y - fp2y) ** 2);
+    return new CadDimension("", new Point2D((x1 + x2) / 2, (y1 + y2) / 2), new Point2D(textX, textY), new Point2D(fp1x, fp1y), new Point2D(fp2x, fp2y), 0, dimText, measurement, isFinite(ang) ? ang : NaN,
       SxfConstants.propsForEntity(SxfFeatureParser.parseInt(ps[0]), SxfFeatureParser.parseInt(ps[1]), SxfFeatureParser.parseInt(ps[2]), SxfFeatureParser.parseInt(ps[3]), layerNames, userColors), textH, textRot);
   }
   static parseMultiEntityExtras(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {

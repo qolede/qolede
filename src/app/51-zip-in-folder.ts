@@ -30,7 +30,7 @@ import type { FileRec } from './02-file-rec';
 import { isPreviewStale } from './05-pdf-view';
 import { ArchiveView, showUnsupported } from './06-unsupported';
 import { TreeMode } from './09-class-tree';
-import { TreeView } from './13-tree-view';
+import { TreeView, showStartScreen } from './13-tree-view';
 import { FileInfo } from './15-file-info';
 import type { TreeDataNode } from './13-tree-view';
 import { XmlInTree } from './24-xml-in-tree';
@@ -46,6 +46,9 @@ export const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k 
 
 export const ZipInFolder = {
   busy: false,
+  // 【追加 0.964】展開している書庫と、その待ちの表示・中止。目次を出し直したとき (ほかのファイルを見て戻ったときなど) に、待ちの表示を
+  // 付け直す。0.963 は戻ると待ちの表示と「中止」が消え、押しても何も起きないボタンが出た (0.963 のレビュー A-4)
+  running: null as { fd: FileRec; label: string; cancel: () => void; busy: ReturnType<typeof Busy.show> | null } | null,
   /** ツリーで選んだ ZIP の目次を出す。ZIP でなければ false (ほかの表示に回す) */
   async show(fd: FileRec, token: number): Promise<boolean> {
     const kind = fd.file ? archiveKind(fd.name) : null;
@@ -72,7 +75,11 @@ export const ZipInFolder = {
     open.type = 'button';
     open.textContent = '中のファイルをツリーに広げる';
     open.title = '中のファイルを取り出して、この ZIP の行の下に並べます。ほかのファイルと同じように開けます';
-    open.disabled = !s.files.length || s.bad === s.files.length;
+    const off = !s.files.length || s.bad === s.files.length;
+    if (off) open.dataset.off = '1';   // 展開が終わっても使えないままにする
+    const run = ZipInFolder.running;
+    open.disabled = off || !!run;
+    if (run && run.fd !== fd) open.title = 'ほかの書庫 (' + run.fd.name + ') を展開しています。終わってから広げられます';
     open.addEventListener('click', () => { void ZipInFolder.expand(fd); });
     bar.appendChild(open);
     if (s.delivery && kind === 'zip') {
@@ -80,7 +87,13 @@ export const ZipInFolder = {
       again.type = 'button';
       again.textContent = '電子成果品として開き直す';
       again.title = '中に管理ファイル (INDEX_*.XML) があります。今のフォルダを閉じて、この ZIP を電子成果品として開きます (属性・分類も付きます)';
-      again.addEventListener('click', () => { if (fd.file && !ZipInFolder.busy) void ZipDelivery.open(fd.file); });
+      again.addEventListener('click', () => {
+        if (!fd.file || ZipInFolder.busy) return;
+        // 【変更 0.964】起動画面に戻してから読む (進み具合・中止・失敗の知らせが見えるように。前の木からは組み直さない。0.963 のレビュー A-1)
+        TreeMode.trees = null;
+        showStartScreen();
+        void ZipDelivery.open(fd.file);
+      });
       bar.appendChild(again);
     }
     box.appendChild(bar);
@@ -108,6 +121,7 @@ export const ZipInFolder = {
     box.appendChild(ul);
     if (s.files.length > ZIP_LIST_ROWS) { const p = document.createElement('p'); p.textContent = 'ほか ' + (s.files.length - ZIP_LIST_ROWS).toLocaleString() + ' 件'; box.appendChild(p); }
     host.appendChild(box);
+    if (run && run.fd === fd) { if (run.busy) run.busy.done(); run.busy = Busy.show(host, run.label + '「' + fd.name + '」を展開しています', { cancel: run.cancel, cancelText: '展開をやめます (ツリーには何も足しません)' }); }
     return true;
   },
   /** ZIP の中身を取り出し、ZIP の行の下に広げる */
@@ -123,7 +137,8 @@ export const ZipInFolder = {
     // 【変更 0.960】展開の待ちを共通の待ちの表示 (Busy: 進み具合・経過秒・3 秒後に「中止」) にした (先送りしてきた実装候補_0956 の 5)。
     // 0.959 までは案内の 1 行を書き換えるだけで、大きな書庫を止める手が無かった。止めたら何も足さない (途中まで取り出した分は捨てる)
     let stopped = false;
-    const busy = host ? Busy.show(host, label + '「' + fd.name + '」を展開しています', { cancel: () => { stopped = true; }, cancelText: '展開をやめます (ツリーには何も足しません)' }) : null;
+    const cancel = () => { stopped = true; };
+    const run = ZipInFolder.running = { fd, label, cancel, busy: host ? Busy.show(host, label + '「' + fd.name + '」を展開しています', { cancel, cancelText: '展開をやめます (ツリーには何も足しません)' }) : null };
     try {
       const base = zip.customPath || zip.name;
       let last = 0;
@@ -132,7 +147,7 @@ export const ZipInFolder = {
         const now = performance.now();
         if (now - last < 150 || AppState.files[AppState.currentIndex] !== fd) return;
         last = now;
-        if (busy) busy.set(n ? i / n : null, i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件');
+        if (run.busy) run.busy.set(n ? i / n : null, i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件');
       });
       if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
       if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
@@ -154,9 +169,10 @@ export const ZipInFolder = {
       console.error(e);
       if (main && AppState.files[AppState.currentIndex] === fd) main.textContent = label + ' を展開できませんでした。' + (failReason(e) || '');
     } finally {
-      if (busy) busy.done();
+      if (run.busy) run.busy.done();
+      ZipInFolder.running = null;
       ZipInFolder.busy = false;
-      for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) b.disabled = false;
+      for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) { b.disabled = b.dataset.off === '1'; if (!b.disabled && /ほかの書庫/.test(b.title)) b.title = '中のファイルを取り出して、この ZIP の行の下に並べます。ほかのファイルと同じように開けます'; }
     }
   },
   /** 作った記録と行を、今の成果品に足す (ZIP の行はフォルダの行になる) */
@@ -178,8 +194,12 @@ export const ZipInFolder = {
       all.push(i);
     }
     // 元の木 (フォルダ・分類の両方) の ZIP の行に子を付ける。分類の木は表題を付けた写しの行のことがあるので、id で探す
+    // 【変更 0.964】上のフォルダ・分類の行の「(n)」も、増えた分 (中のファイルの数 - 書庫の 1) だけ足す。0.963 は書庫の行だけを直し、
+    // 「sub (2)」の下に 5 件あるなどと食い違った (0.963 のレビュー A-5)
     const seen = new Set<TreeDataNode>();
-    const walk = (list: TreeDataNode[]) => {
+    const add = c.fileCount - 1;
+    const bump = (n: TreeDataNode) => { if (add) n.text = String(n.text).replace(/  \((\d+)\)$/, (_m, k) => '  (' + (Number(k) + add) + ')'); };
+    const walk = (list: TreeDataNode[], up: TreeDataNode[]) => {
       for (const n of list) {
         if (n.id === fd.id && !seen.has(n)) {
           seen.add(n);
@@ -187,10 +207,11 @@ export const ZipInFolder = {
           n.children = c.nodes;
           n.text = n.text + '  (' + c.fileCount + ')';
           n.state = { collapsed: false };
-        } else if (n.children) walk(n.children);
+          for (const a of up) bump(a);
+        } else if (n.children) walk(n.children, up.concat(n));
       }
     };
-    if (TreeMode.trees) for (const k of Object.keys(TreeMode.trees)) walk(TreeMode.trees[k]);
+    if (TreeMode.trees) for (const k of Object.keys(TreeMode.trees)) walk(TreeMode.trees[k], []);
     for (const [id, m] of c.metas) FileOrder.meta.set(id, m);
     FileOrder.views.clear();
     TreeMode.reorder();

@@ -15,6 +15,7 @@ import { TreeView } from './13-tree-view';   // 【追加 0.838】
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
 import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
 import { SpecCheck } from './15-spec-check';   // 【追加 0.963】
+import { forgetArchiveList } from '../common/archive';
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。
 //   表示を止め、状態を空にする。状態の部品 (02-app-state) が表示の部品を読まなくて済むよう、上の段に出した。
@@ -24,9 +25,17 @@ export function resetAppState() {
   if (PdfMetadata.cancel) PdfMetadata.cancel();
   PdfPane.dispose();
   TreeView.kindFilter = '';   // 【追加 0.838】形式の絞り込みは成果品ごと
+  // 【追加 0.964】名前の検索も成果品ごと。0.954 から読み込み直さずに別の成果品を開ける (電子成果品として開き直す) ので、前の検索語が
+  // 残って新しいツリーが空になった (0.963 のレビュー A-2)
+  TreeView.filterText = '';
+  const si = document.getElementById('tb-search') as HTMLInputElement | null;
+  if (si) si.value = '';
+  const sc = document.getElementById('tb-search-clear');
+  if (sc) sc.style.display = 'none';
   ReadLog.clear();   // 【追加 0.861】読み取り結果は成果品ごと
   FormatSummary.reset();   // 【追加 0.867】
   SpecCheck.reset();   // 【追加 0.963】
+  forgetArchiveList();   // 【追加 0.964】書庫の目次の使い回しは成果品ごと
   OfficeView.dispose();   // 【追加 0.178】
   TextView.dispose();     // 【追加 0.179】
   SvgLayers.dispose();    // 【追加 0.195】

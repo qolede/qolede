@@ -12,7 +12,13 @@ import type { CadDocument, CadEntity, DmElem, DmMeta } from '../cad-engine/index
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 const f2 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
 /** 年月 (西暦の下 2 桁 + 月、例 1103) を読める形に。0000・空は '' */
-export const dmYm = (s: string) => { const m = /^(\d{2})(\d{2})$/.exec(String(s || '').trim()); return m && m[0] !== '0000' && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? '20' + m[1] + ' 年 ' + Number(m[2]) + ' 月 (' + m[0] + ')' : ''; };
+// 【修正 0.964】下 2 桁が今年より後なら 1900 年代 (DM は 1980 年代から)。0.963 はいつも 20 を付け、9603 を 2096 年とした (0.963 のレビュー G-13)
+export const dmYm = (s: string) => {
+  const m = /^(\d{2})(\d{2})$/.exec(String(s || '').trim());
+  if (!m || m[0] === '0000' || Number(m[2]) < 1 || Number(m[2]) > 12) return '';
+  const yy = Number(m[1]);
+  return (yy > new Date().getFullYear() % 100 ? 1900 : 2000) + yy + ' 年 ' + Number(m[2]) + ' 月 (' + m[0] + ')';
+};
 export const DM_GEODETIC = ['日本測地系で作成 (旧日本測地系)', '世界測地系で作成', '日本測地系から世界測地系へ変換'];
 const FIG_NAMES: Record<number, string> = { 11: '射影部の上端', 12: '射影部の下端', 21: '高欄', 22: '橋脚', 23: '親柱', 26: 'ガードレール', 27: 'ガードパイプ', 31: '中庭線', 32: '棟割線', 33: '階層線', 34: '外付階段', 35: 'ポーチ・ひさし', 46: '両側敷地のへい', 47: '輸送管 (空間)', 51: '表層面', 52: '海水面', 61: '直線', 62: '円弧', 63: 'クロソイド', 64: 'その他の緩和曲線', 81: 'オリジナルデータ', 82: 'グランドデータ', 99: '表現補助データ' };
 

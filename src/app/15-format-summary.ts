@@ -31,6 +31,9 @@ export const FormatSummary = {
       if (!alive()) return;
       await FormatSummary.idle();
       if (!alive()) return;
+      // 【追加 0.964】調べる前に書庫をツリーに広げたもの (51-zip-in-folder でフォルダになる) は数えない。0.963 は「判定できない」と数えた
+      // (0.963 のレビュー A-6)
+      if (fd.type === 'folder' || !fd.file) { c.total--; FormatSummary.update(); continue; }
       let r = null;
       try { r = await FormatId.detect(fd, { light: true }); } catch (e) { ignored('判定できないものは開けないとして数える', e); }   // 【変更 0.867】PDF の中身 (PDF/A の申告) までは読まない
       if (!alive()) return;

@@ -71,6 +71,10 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   peekDouble(position: number) {
     return this.view.getFloat64(position, true);
   }
+  /** 【追加 0.964】位置を変えずに DWORD を読む */
+  peekDword(position: number) {
+    return this.view.getUint32(position, true);
+  }
   // -------------------------------------------------------------------------------------------------
   /**
    * Reads raw bytes.
@@ -195,15 +199,29 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (version < 200) throw new UserError("JWW version too old");
     const memo = reader.readCString();
     const paperSizeCode = reader.readDword();
-    reader.readDword(); // m_nWriteGLay
+    const writeGroup = reader.readDword(); // m_nWriteGLay
     const groupScales = [];
     const basePos = reader.position();
+    // 【追加 0.964】レイヤグループ・レイヤの状態 (0 非表示・1 表示のみ・2 編集可・3 書込)。グループごとに 148 バイト
+    // (m_anGLay・m_anWriteLay・縮尺・m_anGLayProtect・16 × (m_aanLay・保護))。0.963 までは縮尺だけを読み、非表示のレイヤも
+    // 描いた (0.963 のレビュー C-2)。書込みレイヤは jw_cad でも隠せないので、状態が 0 でも表示にする
+    const hidden = new Set<string>();
     for (let g = 0; g < 16; g++) {
       try {
         const s = reader.peekDouble(basePos + g * 148 + 8);
         groupScales.push(s > 0 && s < 1000000 && !isNaN(s) ? s : 1.0);
       } catch (e) {
         groupScales.push(1.0);
+      }
+      try {
+        const gState = reader.peekDword(basePos + g * 148), writeLay = reader.peekDword(basePos + g * 148 + 4);
+        for (let l = 0; l < 16; l++) {
+          const lState = reader.peekDword(basePos + g * 148 + 20 + l * 8);
+          const isWrite = g === writeGroup && l === writeLay;
+          if ((gState === 0 && g !== writeGroup) || (lState === 0 && !isWrite)) hidden.add(`G${g}-L${l}`);
+        }
+      } catch (e) {
+        ParseWarn.skip('JwwReader.layerState', e);   // 見出しの短い JWW はレイヤの状態を読まない (全部表示)
       }
     }
     reader.setPosition(basePos + 16 * 148);
@@ -266,7 +284,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
     for (const e of entities) {
       const ln = e._props.layerName;
-      if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true);
+      if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
     }
     // Paper sizes: index → {width_mm, height_mm}
     const pSizes = [

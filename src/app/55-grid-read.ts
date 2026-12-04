@@ -139,6 +139,17 @@ export const GridRead = {
     return n > 0 && same >= n * 0.8 && top >= same * 0.8;
   },
 
+  /** 【追加 0.964】頭の点が X・Y の両方の向きに並んでいるか (格子の 2 行目まで見えているか)。片方の向きだけなら、時刻・番号と値の
+   *  表 (0,1,3.00 / 10,1,3.01 …) と見分けられないので、段彩から始めない (0.963 のレビュー G-11) */
+  xyzTwoAxes(head: string): boolean {
+    const xs = new Set<number>(), ys = new Set<number>();
+    for (const l of head.split(/\r?\n/).slice(0, 300)) {
+      const p = xyzOfLine(l, null);
+      if (p) { xs.add(p[0]); ys.add(p[1]); }
+      if (xs.size > 1 && ys.size > 1) return true;
+    }
+    return false;
+  },
   /** 文字全体から読む (kind は sniff の結果) */
   parse(text: string, kind: GridKind): GridData {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
@@ -304,7 +315,8 @@ export const GridRead = {
     const center = head.xllcenter !== undefined;
     const x0 = (center ? head.xllcenter - dx / 2 : head.xllcorner), y0 = (center ? head.yllcenter - dy / 2 : head.yllcorner);
     if (!Number.isFinite(x0) || !Number.isFinite(y0)) throw new FormatError('ESRI ASCII グリッドの左下の座標 (xllcorner・yllcorner) を読めません');
-    const nod = head.nodata_value;
+    // 【修正 0.964】NODATA_value の行は省けて、省いたときは -9999 (0.963 のレビュー G-12)
+    const nod = head.nodata_value ?? -9999;
     const z = new Float32Array(nx * ny).fill(NaN);
     let k = 0;
     const len = text.length;

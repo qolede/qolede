@@ -327,7 +327,10 @@ const TextView_ = {
     TextView.isBed = sniffed.isBed;
     TextView.soilKind = sniffed.soilKind;
     TextView.gridKind = sniffed.gridKind;
-    if (TextView.gridKind) TextView.mode = 'draw';   // 【追加 0.958】グリッドデータは段彩の図から (値の並びの木・文字は大きく、見ても分かりにくい)
+    // 【追加 0.958】グリッドデータは段彩の図から (値の並びの木・文字は大きく、見ても分かりにくい)
+    // 【変更 0.964】X Y Z の文字で、頭の点が片方の向きにしか並んでいないもの (時刻と値の CSV など) は、いつもの表・文字から始める
+    // (「段彩・3D」のボタンは出す)。0.963 は段彩から始め、格子にならないと誤りの表示になった (0.963 のレビュー G-11)
+    if (TextView.gridKind && (TextView.gridKind !== 'xyz' || GridRead.xyzTwoAxes(new TextDecoder('utf-8').decode(u8.subarray(0, 16384))))) TextView.mode = 'draw';
     if (TextView.mode === 'draw' && !TextView.gridKind && !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc && !TextView.step) TextView.mode = 'tree';
     // 保存した表示が点群でも、点の並びでなければ戻す
     TextView.isPts = sniffed.isPts;

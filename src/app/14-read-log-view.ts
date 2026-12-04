@@ -5,11 +5,13 @@ import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../common/limits'; 
 import { pageEl, trapTab } from './00-prelude';
 import { AppState } from './02-app-state';
 import { ReadLog } from './02-read-log';
+import type { ReadLogEntry } from './02-read-log';
 import { showPreview } from './07-show-preview';
 
 export const ReadLogView = {
   el: null as HTMLElement | null,
   problemsOnly: false,
+  ROWS_MAX: 2000,      // 【追加 0.964】一覧に作る行の数の上限
   specOnly: false,     // 【追加 0.963】要領の下見だけを見る (SpecCheck の状態表示から開いたとき)
   formatOnly: false,   // 【追加 0.867】形式の照合 (判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
@@ -143,17 +145,26 @@ export const ReadLogView = {
     const tb = document.getElementById('readlog-tbody') as HTMLTableSectionElement | null;
     if (!tb) return;
     tb.textContent = '';
-    const list = Array.from(ReadLog.entries.values()).sort((a, b) => a.path.localeCompare(b.path, 'ja', { numeric: true }));
-    let shown = 0, shownProblems = 0;
-    for (const e of list) {
+    // 【変更 0.964】先に絞ってから並べる (並べ替えは 1 つの Collator で)。行は ROWS_MAX まで作り、残りは件数だけ出す。
+    // 0.963 までは全部の記録を localeCompare で並べ、全部の行を作ったので、名前の指摘が 3 万件の成果品で一覧を開くのに 30 秒ほど止まった
+    // (0.963 のレビュー D-5)
+    const picked: { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[] = [];
+    for (const e of ReadLog.entries.values()) {
       // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
       const items = Array.from(e.items.entries())
         .filter(([k, it]) => ReadLogView.specOnly ? k === 'spec' : ReadLogView.formatOnly ? k === 'format' : (k !== 'spec' && (k !== 'format' || it.problem))).map(([, it]) => it);   // 【変更 0.963】要領の下見は下見だけの表示で
       if (!items.length) continue;
       const problem = items.some(i => i.problem);
       if (ReadLogView.problemsOnly && !problem) continue;
+      picked.push({ e, items, problem });
+    }
+    const coll = new Intl.Collator('ja', { numeric: true });
+    picked.sort((a, b) => coll.compare(a.e.path, b.e.path));
+    let shown = 0, shownProblems = 0;
+    for (const { e, items, problem } of picked) {
       shown++;
       if (problem) shownProblems++;
+      if (shown > ReadLogView.ROWS_MAX) continue;
       const tr = tb.insertRow();
       const f = tr.insertCell();
       f.textContent = e.path;
@@ -176,6 +187,11 @@ export const ReadLogView = {
         b.addEventListener('click', () => { ReadLogView.hide(); showPreview(idx); });
         o.appendChild(b);
       }
+    }
+    if (shown > ReadLogView.ROWS_MAX) {
+      const td = tb.insertRow().insertCell();
+      td.colSpan = 3;
+      td.textContent = 'ほかに ' + (shown - ReadLogView.ROWS_MAX) + ' ファイルあります (多すぎるので、最初の ' + ReadLogView.ROWS_MAX + ' ファイルだけを並べています)';
     }
     const c = ReadLog.counts();
     const s = pageEl('readlog-summary');

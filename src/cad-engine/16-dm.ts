@@ -362,7 +362,9 @@ export const DmReader = {
             else {
               const ag = (p: Point2D) => Math.atan2(p.y - c.cy, p.x - c.cx) * 180 / Math.PI;
               const [a, m, b] = pts;
-              const ccw = (m.x - a.x) * (b.y - a.y) - (m.y - a.y) * (b.x - a.x) < 0;   // 始点 → 中間 → 終点が反時計回り
+              // 【修正 0.964】始点 → 中間 → 終点が反時計回りなのは、外積 (m - a) × (b - a) が正のとき。0.963 は符号が逆で、中間点を通らない
+              // 側の弧を描いた (図と地図の両方。0.963 のレビュー G-4)
+              const ccw = (m.x - a.x) * (b.y - a.y) - (m.y - a.y) * (b.x - a.x) > 0;
               ents.push(ccw ? new CadArc(new Point2D(c.cx, c.cy), c.r, ag(a), ag(b), pr) : new CadArc(new Point2D(c.cx, c.cy), c.r, ag(b), ag(a), pr));
             }
           } else if (t === 'E6') {

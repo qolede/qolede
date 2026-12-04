@@ -21,6 +21,7 @@ import { ln, oa, odfLenPx, okid, okids, opath } from './18-odf-xml';
 export interface ChartSeries {
   name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
   marks?: boolean; line?: boolean;   // 【追加 0.854】系列ごとの点の印・線の有無 (LibreOffice は系列の書式の chart:symbol-type・draw:stroke に書く)。無ければグラフ全体の設定
+  stack?: boolean;   // 【追加 0.964】false なら積み上げに入れない (積み上げの棒と、積み上げない折れ線の組み合わせ。無ければグラフ全体の設定)
 }
 export interface OdfChart {
   kind: string;                 // bar・line・area・circle・ring・scatter (chart: を外したもの)
@@ -30,6 +31,7 @@ export interface OdfChart {
   categories: string[]; series: ChartSeries[];
   w: number; h: number;         // 元の大きさ (px)。無ければ 0
   seriesAll?: number;           // 【追加 0.900】系列を上限で切ったときの、元の系列の数 (切っていなければ無い)
+  yMin?: number; yMax?: number; // 【追加 0.964】値の軸の最小・最大の指定 (Excel の「軸の書式設定」の固定値)
 }
 // LibreOffice の既定の系列の色
 const PALETTE = ['#004586', '#FF420E', '#FFD320', '#579D1C', '#7E0021', '#83CAFF', '#314004', '#AECF00', '#4B1F6F', '#FF950E', '#C5000B', '#0084D1'];
@@ -271,16 +273,30 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   const n = scatter ? 0 : Math.max(c.categories.length, ...c.series.map(s => s.values.length));
   // 値の範囲
   let vmin = Infinity, vmax = -Infinity;
+  // 【変更 0.964】積み上げるのは stack が false でない系列だけ (積み上げの棒 + 折れ線のグラフで、折れ線まで積み上げ、100 % の合計にも
+  // 入れていた。0.963 のレビュー F-5)。積み上げない系列は値そのもので範囲に入れる
+  // 棒と、折れ線・面は別々に積み上げる (Excel のグループごと)
+  const stk = (s: ChartSeries) => c.stacked && s.stack !== false;
+  const isBar = (s: ChartSeries) => (s.kind || c.kind) === 'bar';
+  const stackTot = (i: number, bar: boolean) => c.series.reduce((a, t) => a + (stk(t) && isBar(t) === bar ? Math.abs(t.values[i] || 0) : 0), 0);
   if (c.stacked && !scatter) {
-    for (let i = 0; i < n; i++) {
-      let pos = 0, neg = 0, tot = 0;
-      for (const s of c.series) { const v = s.values[i] || 0; if (v >= 0) pos += v; else neg += v; tot += Math.abs(v); }
+    for (const bar of [true, false]) for (let i = 0; i < n; i++) {
+      let pos = 0, neg = 0, tot = 0, any = false;
+      for (const s of c.series) { if (!stk(s) || isBar(s) !== bar) continue; any = true; const v = s.values[i] || 0; if (v >= 0) pos += v; else neg += v; tot += Math.abs(v); }
+      if (!any) continue;
       if (c.percent) { vmin = Math.min(vmin, tot ? neg / tot * 100 : 0); vmax = Math.max(vmax, tot ? pos / tot * 100 : 0); }
       else { vmin = Math.min(vmin, neg); vmax = Math.max(vmax, pos); }
     }
+    for (const s of c.series) if (!stk(s)) for (const v of s.values) if (v !== null) { vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
   } else for (const s of c.series) for (const v of s.values) if (v !== null) { vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
   if (c.kind === 'bar' || c.kind === 'area' || c.stacked) { vmin = Math.min(vmin, 0); vmax = Math.max(vmax, 0); }
-  const ys = niceScale(vmin, vmax);
+  // 【追加 0.964】値の軸の最小・最大の指定があれば、それに合わせる (0.963 のレビュー F-4)
+  const fixLo = c.yMin !== undefined && isFinite(c.yMin) ? c.yMin : null, fixHi = c.yMax !== undefined && isFinite(c.yMax) ? c.yMax : null;
+  const ys = niceScale(fixLo ?? vmin, fixHi ?? vmax);
+  if (fixLo !== null && fixHi !== null && fixHi > fixLo) { ys.lo = fixLo; ys.hi = fixHi; }
+  else if (fixLo !== null && fixLo < ys.hi) ys.lo = fixLo;
+  else if (fixHi !== null && fixHi > ys.lo) ys.hi = fixHi;
+  ys.ticks = ys.ticks.filter(t => t >= ys.lo - 1e-9 && t <= ys.hi + 1e-9);
   // 散布図の横軸
   let xs = { lo: 0, hi: 1, step: 1, ticks: [0, 1] };
   if (scatter) {
@@ -346,11 +362,12 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
       for (let i = 0; i < n; i += step) {
         let v = s.values[i];
         if (v === null || v === undefined) continue;
-        if (c.percent) { const tot = c.series.reduce((a, t) => a + Math.abs(t.values[i] || 0), 0); v = tot ? v / tot * 100 : 0; }
+        if (c.percent && stk(s)) { const tot = stackTot(i, isBar(s)); v = tot ? v / tot * 100 : 0; }
         let a0 = 0;
-        if (c.stacked) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
+        if (stk(s)) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
         const p0 = vy(a0), p1 = vy(a0 + v);
-        const off = c.stacked ? -bw / 2 : -slot * 0.35 + bi * bw;
+        // 【修正 0.964】横の棒は、項目の中でも系列 1 を下に置く (項目と同じ向き。Excel・LibreOffice と同じ。0.963 のレビュー F-6)
+        const off = c.stacked ? -bw / 2 : c.horizontal ? slot * 0.35 - (bi + 1) * bw : -slot * 0.35 + bi * bw;
         if (c.horizontal) parts.push('<rect x="' + f(Math.min(p0, p1)) + '" y="' + f(cpos(i) + off) + '" width="' + f(Math.abs(p1 - p0)) + '" height="' + f(bw) + '" fill="' + col + '"/>');
         else parts.push('<rect x="' + f(cpos(i) + off) + '" y="' + f(Math.min(p0, p1)) + '" width="' + f(bw) + '" height="' + f(Math.abs(p1 - p0)) + '" fill="' + col + '"/>');
       }
@@ -367,15 +384,15 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     for (let i = 0; i < n; i += step) {
       let v = s.values[i];
       if (v === null || v === undefined) continue;
-      if (c.percent) { const tot = c.series.reduce((a, t) => a + Math.abs(t.values[i] || 0), 0); v = tot ? v / tot * 100 : 0; }
-      const val = c.stacked ? (acc[i] || 0) + v : v;
-      if (c.stacked) acc[i] = val;
+      if (c.percent && stk(s)) { const tot = stackTot(i, isBar(s)); v = tot ? v / tot * 100 : 0; }
+      const val = stk(s) ? (acc[i] || 0) + v : v;
+      if (stk(s)) acc[i] = val;
       pts.push(c.horizontal ? [vy(val), cpos(i)] : [cpos(i), vy(val)]);
     }
     if (!pts.length) return;
     const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');
     if (k === 'area') {
-      const back = c.stacked ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
+      const back = stk(s) ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
       parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
     } else {
       const showLine = s.line ?? c.lines;

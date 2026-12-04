@@ -539,6 +539,9 @@
       .ocs-grid th.ocs-corner { position: sticky; top: 0; left: 0; z-index: 6; }
       .ocs-grid th.ocs-fz { background: #e6eef7; }
       .ocs-grid td.ocs-fzc { position: sticky; z-index: 2; }
+      /* 【追加 0.964】固定したセルは、塗りが無くても白で塗る (下を流れる行が透けて字が重なった。0.963 のレビュー F-1)。
+         セルの書式の塗り (.ocsN .xS) が勝つよう、詳しさの低い書き方にする */
+      .ocs-fzc { background-color: #fff; }
       .ocs-virtual { overflow-anchor: none; }   /* 【追加 0.962】行の仮想化 */
       .ocs-grid tr.ocs-spacer > td { border: 0; padding: 0; background: transparent; }
       .ocs-draw { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }

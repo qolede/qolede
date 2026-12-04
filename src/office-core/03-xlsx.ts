@@ -403,13 +403,13 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   if (dr) {
     const id = rid(dr);
     const r = id ? rels.get(id) : null;
-    if (r && !r.external) sh.drawings = await readSheetDrawing(z, r.target, theme, media);
+    if (r && !r.external) sh.drawings = await readSheetDrawing(z, r.target, theme, media, date1904);   // 【変更 0.964】グラフの日付の項目に 1904 年基準を渡す (0.963 のレビュー F-9)
   }
   return sh;
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
-export async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia): Promise<XlDrawing[]> {
+export async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia, date1904 = false): Promise<XlDrawing[]> {
   const doc = await z.xml(part);
   if (!doc) return [];
   const rels = await readRels(z, part);
@@ -428,7 +428,7 @@ export async function readSheetDrawing(z: OfficeZip, part: string, theme: Office
       kind: ln, from: anchorPos(kid(a, 'from')), to: anchorPos(kid(a, 'to')),
       ext: ext ? { cx: num(at(ext, 'cx'), 0), cy: num(at(ext, 'cy'), 0) } : null,
       pos: pos ? { x: num(at(pos, 'x'), 0), y: num(at(pos, 'y'), 0) } : null,
-      node, ctx: { z, part, rels, theme, media }
+      node, ctx: { z, part, rels, theme, media, date1904 }
     });
   }
   return out;

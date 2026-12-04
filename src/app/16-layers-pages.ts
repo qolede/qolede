@@ -212,7 +212,8 @@ export function currentViewKind() {
   const f = AppState.files[AppState.currentIndex];
   if (!f) return 'none';
   if (f.type === 'folder') return 'gallery';
-  if (f.type === 'cad') return 'cad';
+  // 【変更 0.964】.p21 で中身が 3D の STEP のものは文字の表示 (STEP の 3D) で出すので、図面の描き手が無ければ 'text' (0.963 のレビュー U-4)
+  if (f.type === 'cad') return !window.currentCadRenderer && TextView.active ? 'text' : 'cad';
   if (f.type === 'image') return 'image';
   if (f.type === 'doc') return 'doc';
   if (f.type === 'text') return 'text';

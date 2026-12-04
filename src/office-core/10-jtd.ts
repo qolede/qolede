@@ -1,4 +1,4 @@
-import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------
@@ -58,11 +58,13 @@ export const Jtd = (() => {
     if (i < 3 || u[i - 2] !== 0 || u[i - 1] !== 16) return '';
     const total = u[i - 3], start = i + 1 - total;
     if (total < 4 || start < 0 || !equal(u, start, [28, 16, total])) return '';
-    const hd = u.slice(start, i + 1);
+    // 【変更 0.964】見るのは頭の PARA_HEAD_SCAN 単位まで (写さずに直接読む)。0.963 は 0x1F のたびにレコード全体 (65,535 単位まで) を写して
+    // 見直し、入れ子のレコードの多い文書で 1 MB あたり 9 秒ほどかかった (0.963 のレビュー F-13)。ふつうの段落の頭は数十単位
+    const end = Math.min(i + 1, start + PARA_HEAD_SCAN);
     let style: number | null = null, level: number | null = null;
-    for (let w = 0; w < hd.length - 2; w++) {
-      if (style === null && hd[w] === 0xa3 && hd[w + 1] === 2) style = hd[w + 2];
-      if (level === null && hd[w] === 0x50 && hd[w + 1] === 2) level = hd[w + 2];
+    for (let w = start; w < end - 2; w++) {
+      if (style === null && u[w] === 0xa3 && u[w + 1] === 2) style = u[w + 2];
+      if (level === null && u[w] === 0x50 && u[w + 1] === 2) level = u[w + 2];
     }
     if (style === null) { st.listStyle = null; st.listCounter = 0; return ''; }
     if (style === 1 && level !== null) {
@@ -76,7 +78,8 @@ export const Jtd = (() => {
       return circled(st.c1) + '-' + (++st.c2) + ' ';
     }
     if ([2, 3, 4].includes(style)) {
-      const restart = hd.some((_, w) => equal(hd, w, [0xa3, 2, style, 0x7fff]));
+      let restart = false;
+      for (let w = start; w < end && !restart; w++) restart = equal(u, w, [0xa3, 2, style, 0x7fff]);
       st.listCounter = st.listStyle !== style || restart ? 1 : st.listCounter + 1;
       st.listStyle = style;
       const n = st.listCounter;
@@ -907,13 +910,25 @@ export const Jtd = (() => {
       else parts.push(`<svg ${box} viewBox="${cut.join(' ')}" overflow="hidden"><image width="${im.w}" height="${im.h}" preserveAspectRatio="none" href="${im.url}"/></svg>`);
     };
     const sjis = new TextDecoder('shift_jis'), latin = new TextDecoder('windows-1252');
-    const decode = (a: Uint8Array) => ((st.font && st.font.cs === 128) ? sjis : latin).decode(a);
-    const lead = (c: number) => st.font && st.font.cs === 128 && ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc));
+    // 【変更 0.964】字体の文字セットが SHIFTJIS (128) のほか、DEFAULT_CHARSET (1) と字体を選んでいないとき (システムの字体) も、日本語の
+    // Windows では Shift_JIS。0.963 は windows-1252 で読み、「日本」が「“ú–{」になった (0.963 のレビュー F-12)。ANSI (0) は、
+    // 0x80 以上のバイトが Shift_JIS として正しく読めるときだけ Shift_JIS にする
+    const sjisFatal = new TextDecoder('shift_jis', { fatal: true });
+    const isSjis = (a?: Uint8Array) => {
+      const cs = st.font ? st.font.cs : 1;
+      if (cs === 128 || cs === 1) return true;
+      if (cs !== 0 || !a || !a.some(x => x >= 0x80)) return false;
+      try { sjisFatal.decode(a); return true; } catch (e) { return false; }
+    };
+    const decode = (a: Uint8Array) => (isSjis(a) ? sjis : latin).decode(a);
+    let leadSjis = false;   // drawText の中で、その文字列を Shift_JIS で読んだか
+    const lead = (c: number) => leadSjis && ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc));
     // 【追加 0.276】XML で使えない制御文字 (タブ・改行以外の U+0000〜U+001F と U+007F)。図の SVG は <img> が XML として読むので、
     // 1 字でも入ると図全体が出なかった (コードレビュー_0275 の 2)
     const CTRL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
     const drawText = (x: number, y: number, raw: Uint8Array, dx: number[] | null) => {
       if (!st.ext || !raw.length) return;
+      leadSjis = isSjis(raw);
       let s = decode(raw).replace(CTRL, '');
       if (!s.trim()) return;
       const fnt = st.font || { h: 12, w: 400, it: false, esc: 0, name: '' };
@@ -967,7 +982,10 @@ export const Jtd = (() => {
         case 0x020c: if (need(4) && i16(q) && i16(q + 2)) st.ext = [i16(q + 2), i16(q)]; break;   // SetWindowExt
         case 0x020d: if (need(4)) st.vorg = [i16(q + 2), i16(q)]; break;   // 【追加 0.277】SetViewportOrg (y, x)
         case 0x020e: if (need(4) && i16(q) && i16(q + 2)) { st.vext = [i16(q + 2), i16(q)]; if (!vref) vref = st.vext.map(Math.abs); } break;   // 【追加 0.277】SetViewportExt
-        case 0x0103: case 0x0104: case 0x0107: case 0x0201: case 0x0102: case 0x0234: case 0x0035: case 0x00f7: case 0x0626: break;   // 写像モード・ROP2・伸縮の仕方・背景色・背景の塗り・パレット・Escape
+        case 0x0103: case 0x0104: case 0x0107: case 0x0201: case 0x0102: case 0x0234: case 0x0035: case 0x0626: break;   // 写像モード・ROP2・伸縮の仕方・背景色・背景の塗り・パレット・Escape
+        // 【修正 0.964】CreatePalette は物の表の欄を 1 つ使う (MS-WMF)。0.963 は何もしないとし、後の SelectObject の番号がずれて違うペン・
+        // 塗り・字体を選んだ (0.963 のレビュー F-11)
+        case 0x00f7: put({ t: 'other' }); break;
         case 0x0106: if (need(2)) st.fill = u16(q) === 2 ? 'nonzero' : 'evenodd'; break;
         case 0x012e: if (need(2)) st.align = u16(q); break;
         case 0x0209: if (need(4)) st.text = color(q); break;
@@ -979,7 +997,7 @@ export const Jtd = (() => {
         case 0x02fb: if (need(18)) {   // CreateFontIndirect
           let n = 0; while (n < 32 && q + 18 + n < p + size && b[q + 18 + n]) n++;
           const raw = b.subarray(q + 18, q + 18 + n);
-          put({ t: 'font', h: i16(q), esc: i16(q + 4), w: i16(q + 8), it: !!b[q + 10], cs: b[q + 13], name: (b[q + 13] === 128 ? sjis : latin).decode(raw).replace(CTRL, '') });   // 【変更 0.276】制御文字を除く
+          put({ t: 'font', h: i16(q), esc: i16(q + 4), w: i16(q + 8), it: !!b[q + 10], cs: b[q + 13], name: (b[q + 13] === 128 || b[q + 13] === 1 ? sjis : latin).decode(raw).replace(CTRL, '') });   // 【変更 0.276】制御文字を除く
         } break;
         case 0x06ff: case 0x00f8: put({ t: 'other' }); break;   // 領域など (表の番号を埋めるだけ)
         case 0x012d: if (need(2)) { const o = objs[u16(q)]; if (o) { if (o.t === 'pen') st.pen = o; else if (o.t === 'brush') st.brush = o; else if (o.t === 'font') st.font = o; } } break;

@@ -592,6 +592,8 @@ const PrintUI_ = {
     if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
     if (PrintUI.tiffPane(fd)) return { kind: 'image', fd };   // 【追加 0.687】窓で描いている TIFF も画像として印刷する
     if (PrintUI.shown('view-image') && pageEl('view-image').getAttribute('src')) return { kind: 'image', fd };
+    // 【追加 0.964】点群の表示 (WebGL) は印刷できない (黒い四角になった。0.963 のレビュー U-6)
+    if (PrintUI.shown('view-md') && TextView.mode === 'points') return { kind: 'none', fd: null };
     if (PrintUI.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
     if (PrintUI.shown('view-text') && pageEl('view-text').textContent) return { kind: 'text', fd };
     if (PrintUI.shown('view-office')) {
@@ -670,7 +672,7 @@ const PrintUI_ = {
         break;
       }
       case 'text': case 'md': case 'office': {
-        const what = cur.kind === 'md' && TextView.mode === 'map' ? '地図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'draw' ? '図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'tree' ? '木 (開いている枝のまま)' : { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];   // 【変更 0.390】
+        const what = cur.kind === 'md' && TextView.mode === 'map' ? '地図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'draw' ? '図 (画面のまま)' : cur.kind === 'md' && TextView.mode === 'tree' ? '木 (開いている枝のまま)' : cur.kind === 'md' && !TextView.isMd ? '表示 (画面のまま)' : { text: '文字', md: 'Markdown', office: '文書' }[cur.kind];   // 【変更 0.390】
         h += '<p class="pr-what">' + what + ': ' + name + '</p>';
         const isWordPages = cur.kind === 'office' && OfficeView.content && OfficeView.content.querySelector('.ofd-page');
         if (isWordPages) note.push('Word の文書は、文書の用紙の大きさで全ページを印刷します。');
@@ -939,6 +941,14 @@ const PrintUI_ = {
         : '※ この表は ' + printed.total.toLocaleString() + ' 行のうち、読み込んだ ' + printed.rows.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
       target.insertBefore(note, target.firstChild);
       PrintUI.undo.push(() => note.remove());
+      // 【追加 0.964】表の器の高さ (全部の行の高さ) を外す。0.963 は作っていない行の分が白い紙になり、10 万行の表で 870 枚ほど白紙が続いた
+      // (0.963 のレビュー F-2)
+      for (const w of Array.from((target as HTMLElement).querySelectorAll('.ocs-wrap')) as HTMLElement[]) {
+        const mh = w.style.minHeight;
+        if (!mh) continue;
+        w.style.minHeight = '';
+        PrintUI.undo.push(() => { w.style.minHeight = mh; });
+      }
     }
     // 内蔵 Office の拡大縮小は外しておく (紙の上は実寸)
     if (cur.kind === 'office' && OfficeView.content && OfficeView.content.style.zoom) {
@@ -950,7 +960,8 @@ const PrintUI_ = {
     if (firstPage) {
       // Word: 文書の用紙の大きさのまま (余白は文書の中にある)
       const r = firstPage.getBoundingClientRect();
-      const mmW = Math.round(r.width * 25.4 / 96), mmH = Math.round(r.height * 25.4 / 96);
+      // 【修正 0.964】mm を整数に丸めない。レターの 279.4 mm が 279 mm になり、毎ページの後に白紙が入った (0.963 のレビュー U-5)
+      const mmW = (r.width * 25.4 / 96).toFixed(2), mmH = (r.height * 25.4 / 96).toFixed(2);
       PrintUI.pageStyle('@page { size: ' + mmW + 'mm ' + mmH + 'mm; margin: 0; }');
     } else {
       const [W, H] = PrintUI.paperDims(p.docPaper, p.docOrient, false);

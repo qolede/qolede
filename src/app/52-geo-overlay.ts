@@ -28,7 +28,7 @@ import { Jpr } from './28-jpr';
 import { Dbf, Prj, ShpView } from './50-shapefile';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, simaDecode } from '../cad-engine/index';
 import { DmView } from './54-dm';   // 【追加 0.957】
-import { gridShade, gridSample, loadGrid, sniffGridFile } from './55-grid-view';   // 【追加 0.958】
+import { GridView, gridShade, gridSample, loadGrid, sniffGridFile } from './55-grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './55-grid-read';
 
 // -------------------------------------------------------------------------------------------------
@@ -240,6 +240,8 @@ export interface GeoItem {
   warn: boolean;
   url: string | null;             // 写真の縮小画像の URL (片付けで解放する)
   crs: Crs | null;
+  token?: number;                 // 【追加 0.964】drop のたびに増やす (描いている途中で外したものを、描き終えたときに外す)
+  tried?: string;                 // 【追加 0.964】描けなかったときの系の選び方 (zoneKey)。変わるまで描き直さない
 }
 const PHOTO_EXT = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'gif', 'bmp'];
 const SIMA_EXT = ['sim', 'sima'];   // 【追加 0.956】
@@ -367,6 +369,9 @@ export const GeoOverlay = {
     GeoOverlay.isOpen = true;
     GeoOverlay.fitted = false;
     const seq = GeoOverlay.seq;
+    // 【追加 0.964】開くごとの番号 (閉じる・別のファイルでも増やす)。探している間に閉じて開き直すと、前の open も続けて地図を 2 つ作り、
+    // 1 つしか片付けなかった (0.963 のレビュー G-10)
+    const my = ++GeoOverlay.openSeq;
     // 今の表示を隠して覚える (閉じたら戻す。図面・写真は作り直さない)
     GeoOverlay.hidden = [];
     document.querySelectorAll<HTMLElement>('.viewer-element').forEach(el => {
@@ -381,7 +386,7 @@ export const GeoOverlay = {
     wait.textContent = '同じフォルダの写真地図・シェープファイル・SIMA・DM・グリッドデータを探しています…';
     host.appendChild(wait);
     const items = await GeoOverlay.collect(subject);
-    if (seq !== GeoOverlay.seq || !GeoOverlay.isOpen) return;
+    if (seq !== GeoOverlay.seq || my !== GeoOverlay.openSeq || !GeoOverlay.isOpen) return;
     GeoOverlay.items = items;
     host.textContent = '';
     GeoOverlay.build(host);
@@ -413,6 +418,8 @@ export const GeoOverlay = {
   },
   tearDown() {
     GeoOverlay.isOpen = false;
+    GeoOverlay.openSeq++;
+    GeoOverlay.pending = null;
     if (GeoOverlay.ro) { GeoOverlay.ro.disconnect(); GeoOverlay.ro = null; }
     if (GeoOverlay.map) { try { GeoOverlay.map.remove(); } catch (e) { /* 片付けの失敗は無視 */ } GeoOverlay.map = null; }
     for (const i of GeoOverlay.items) { if (i.url) revokePreviewUrl(i.url); i.url = null; i.layer = null; }
@@ -491,27 +498,61 @@ export const GeoOverlay = {
     if (GeoOverlay.bar) GeoOverlay.bar.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.base === k)));
   },
   /** 一覧を作り直し、チェックの入ったものを描く (redo: 系を選び直したので描き直す) */
+  // 【変更 0.964】描くのは 1 つずつ。描いている間に呼ばれたら、終わってからもう一度回す (pending)。0.963 は描いている途中にチェックを
+  // 外すと同じものを 2 回描き、外せない写真と解放しない URL が残った (0.963 のレビュー G-3)。描けなかったもの (系が分からない・
+  // 日本の外) は、系の選び方 (zoneKey) が変わるまで読み直さない (G-9)。ほかのファイルの .prj で系が決まったら、系の分からなかった
+  // ものを描き直す (開いた SIMA などは先に描くので、0.963 では描かれないままだった。G-2)
+  pending: null as { redo: boolean } | null,
+  openSeq: 0,
+  zoneKey(): string { return (GeoOverlay.zone || '') + '|' + (GeoOverlay.autoZone() || ''); },
   async refresh(redo = false) {
+    if (GeoOverlay.pending) { GeoOverlay.pending.redo = GeoOverlay.pending.redo || redo; return; }
     const map = GeoOverlay.map;
     if (!map) return;
     const seq = GeoOverlay.seq;
-    if (redo) for (const i of GeoOverlay.items) GeoOverlay.drop(i);
-    GeoOverlay.renderList();
-    for (const i of GeoOverlay.items) {
-      if (!i.on || i.layer) continue;
-      i.state = '読み込み中…'; i.warn = false;
-      GeoOverlay.renderList();
-      try { await GeoOverlay.draw(i); } catch (e) { i.state = '読めませんでした (' + failReason(e).replace(/[。\s]+$/, '') + ')'; i.warn = true; }
-      if (seq !== GeoOverlay.seq || GeoOverlay.map !== map) return;
-      GeoOverlay.renderList();
+    GeoOverlay.pending = { redo };
+    try {
+      for (let round = 0; GeoOverlay.pending && round < 20; round++) {
+        const again = GeoOverlay.pending.redo;
+        GeoOverlay.pending.redo = false;
+        if (again) for (const i of GeoOverlay.items) GeoOverlay.drop(i);
+        GeoOverlay.renderList();
+        let drew = false;
+        for (const i of GeoOverlay.items) {
+          if (!i.on || i.layer) continue;
+          const key = GeoOverlay.zoneKey();
+          if (i.tried === key) continue;
+          const token = i.token || 0;
+          i.state = '読み込み中…'; i.warn = false;
+          GeoOverlay.renderList();
+          try { await GeoOverlay.draw(i); } catch (e) { i.state = '読めませんでした (' + failReason(e).replace(/[。\s]+$/, '') + ')'; i.warn = true; }
+          if (seq !== GeoOverlay.seq || GeoOverlay.map !== map) { GeoOverlay.release(i); return; }
+          if (!i.on || (i.token || 0) !== token) GeoOverlay.drop(i);   // 描いている間に外した
+          else if (!i.layer) { GeoOverlay.release(i); i.tried = key; }
+          else drew = true;
+          GeoOverlay.renderList();
+        }
+        // 系の決まり方が変わった (描いた .prj から系が決まった) ら、系が分からず描けなかったものをもう一度
+        const key = GeoOverlay.zoneKey();
+        const retry = drew && GeoOverlay.items.some(i => i.on && !i.layer && i.tried !== undefined && i.tried !== key);
+        if (!GeoOverlay.pending.redo && !retry && !GeoOverlay.items.some(i => i.on && !i.layer && i.tried === undefined)) break;
+      }
+    } finally {
+      if (GeoOverlay.map === map) GeoOverlay.pending = null;
     }
     GeoOverlay.renderZone();
     if (!GeoOverlay.fitted) GeoOverlay.fit(false);
     GeoOverlay.renderInfo();
   },
+  /** 描けなかった・描くのをやめたものの縮小画像の URL を解放する */
+  release(i: GeoItem) {
+    if (i.url && !i.layer) { revokePreviewUrl(i.url); i.url = null; }
+  },
   drop(i: GeoItem) {
     if (i.layer && GeoOverlay.map) GeoOverlay.map.removeLayer(i.layer);
     i.layer = null; i.bounds = null; i.state = ''; i.warn = false;
+    i.token = (i.token || 0) + 1;
+    i.tried = undefined;
     if (i.url) { revokePreviewUrl(i.url); i.url = null; }
   },
   renderList() {
@@ -601,7 +642,9 @@ export const GeoOverlay = {
   },
   zoneFor(crs: Crs): number | null {
     if (crs.kind !== 'plane') return null;
-    return GeoOverlay.zone || crs.zone || GeoOverlay.autoZone();
+    // 【修正 0.964】ファイルに書かれた系 (.prj・GeoTIFF) を、上の欄で選んだ系より先に使う。欄は系の分からないものだけに使う
+    // (欄の説明のとおり)。0.963 は欄で選ぶと、.prj のある図も選んだ系で置き直した (0.963 のレビュー G-5)
+    return crs.zone || GeoOverlay.zone || GeoOverlay.autoZone();
   },
   /** 描けないときの理由を状態にして false を返す */
   check(i: GeoItem, crs: Crs): boolean {
@@ -629,6 +672,12 @@ export const GeoOverlay = {
       if (!t) { i.state = 'ワールドファイル (' + i.world.name + ') を読めません (6 行の数でありません)'; i.warn = true; return; }
     } else if (i.tiff) t = i.tiff.affine;
     if (!t) return;
+    // 【追加 0.964】ワールドファイルのある GeoTIFF で .prj が無いときは、系をタグから読む (置き方はワールドファイル)。0.963 はタグを
+    // 読まず、「座標系の定義なし」で描かなかった (0.963 のレビュー G-6)
+    const ext0 = extOf(i.rec.name);
+    if (i.world && !i.tiff && !i.prj && (ext0 === 'tif' || ext0 === 'tiff')) {
+      try { i.tiff = await GeoTiff.read(file); } catch (x) { /* タグの読めない TIFF は、値の大きさから系を推し量る */ }
+    }
     // 画像を縮めて読む。TIFF は TIFF の部品で (原寸の大きさも返る)、ほかはブラウザーで
     const e = extOf(i.rec.name);
     let url: string, fullW: number, fullH: number;
@@ -816,7 +865,9 @@ export const GeoOverlay = {
     if (!GeoOverlay.check(i, crs)) return;
     const zone = GeoOverlay.zoneFor(crs);
     let outside = 0;
-    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, y, x); if (!p) { outside++; return null; } return [p[1], p[0]]; };   // 図は x = 東、y = 北
+    // 【修正 0.964】図は x = 東、y = 北。toLatLng も (東, 北) で受けるので、そのまま渡す。0.963 は入れ替えて渡し、北と東を取り違えた
+    // 所 (図郭 09LD123 で 28 km ほど離れた所) に重ねた (0.963 のレビュー G-1)。図郭の枠は [X 北, Y 東] を conv(Y, X) で渡す
+    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };
     const byElem = new Map<number, any[]>();
     const put = (k: number, g: any) => { let a = byElem.get(k); if (!a) byElem.set(k, a = []); a.push(g); };
     for (const e of ents) {
@@ -882,7 +933,9 @@ export const GeoOverlay = {
     const map = GeoOverlay.map;
     const file = i.rec.file;
     if (!map || !file || !i.gridKind) return;
-    const g: GridData = await loadGrid(file, i.gridKind);
+    // 【修正 0.964】X Y Z の文字は、グリッドの表示で選んだ X↔Y のとおりに読む。0.963 は入れ替えずに読み、測量の X (北) Y (東) Z の
+    // 並びを、表示で入れ替えていても地図では縦横を取り違えて置いた (0.963 のレビュー G-8)
+    const g: GridData = await loadGrid(file, i.gridKind, { swap: i.gridKind === 'xyz' && GridView.swap });
     if (!g.valid) { i.state = '値のある升がありません'; i.warn = true; return; }
     const c4 = [affineAt(g.aff, 0, 0), affineAt(g.aff, g.nx, 0), affineAt(g.aff, 0, g.ny), affineAt(g.aff, g.nx, g.ny)];
     let crs: Crs;
