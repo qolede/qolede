@@ -282,6 +282,16 @@
         border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
       #view-geo .gm-bar select option { color: #222; background: #fff; }
       #view-geo .gm-bar button:hover { background: rgba(128, 128, 128, 0.18); }
+      /* 【追加 0.972】Shapefile の 3D (50-shapefile の ShpView.open3d) */
+      #view-shp3d { position: relative; flex-direction: column; overflow: hidden; background: var(--view-panel); color: var(--view-fg); font-size: 13px; text-align: left;
+        padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box; }
+      #view-shp3d .s3-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
+      #view-shp3d .s3-bar button, #view-shp3d .s3-bar select { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
+        border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+      #view-shp3d .s3-bar select option { color: #222; background: #fff; }
+      #view-shp3d .s3-view { flex: 1 1 auto; position: relative; min-height: 0; }
+      #view-shp3d .ld-gl3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
       #view-geo .gm-bar button[aria-pressed="true"] { background: var(--c-accent, #1976d2); border-color: var(--c-accent-line, #1565c0); color: #fff; }
       #view-geo .gm-bar select.go-need { border-color: #e8590c; box-shadow: 0 0 0 2px rgba(232, 89, 12, 0.35); }
       #view-geo .gm-bar label { display: inline-flex; align-items: center; gap: 4px; }

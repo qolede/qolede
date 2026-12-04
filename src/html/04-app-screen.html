@@ -32,6 +32,7 @@
         <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知 (K)">信憑性確認</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
         <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)">地図</button>
+        <button class="tb-btn" id="tb-shp-3d" aria-pressed="false" hidden title="Z (高さ) を持つ Shapefile を立体で見る">3D</button>
         <button class="tb-btn" id="fullscreen-btn" title="全画面表示 / 元に戻す (F)">全画面</button>
       </div>
       <div class="tb-group" title="表示の背景色">
@@ -124,6 +125,8 @@
         <canvas id="view-cad-drawing" class="viewer-element" role="img" aria-label="図面"></canvas>
         <!-- 【追加 0.955】写真地図・シェープファイルを地図に重ねる (GeoOverlay)。開いている間は、元の表示を隠して残す -->
         <div id="view-geo" class="viewer-element" aria-label="地図に重ねた表示"></div>
+        <!-- 【追加 0.972】Z 付きの Shapefile の 3D (ShpView.open3d)。開いている間は、元の図を隠して残す -->
+        <div id="view-shp3d" class="viewer-element" aria-label="Shapefile の 3D の表示"></div>
         <div id="view-unsupported" class="viewer-element">
           <div id="unsupported-main">電子成果品ビューワは、このファイル形式のプレビューに対応していません。</div>
           <div style="font-size: 14px; font-weight: normal; margin-top: 10px;">「属性」でファイル情報を確認できます。ボタンが見当たらない場合は「…」(その他)を開いてください。</div>

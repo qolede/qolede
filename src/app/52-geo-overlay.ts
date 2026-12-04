@@ -18,7 +18,7 @@
 import * as L from 'leaflet';
 import { GEO_OVERLAY_AUTO_PHOTOS, GEO_OVERLAY_IMAGE_PX, GEO_OVERLAY_SHP_BYTES, GEO_OVERLAY_TIFF_SCAN, SHP_SIDE_HEAD_BYTES } from '../common/limits';
 import { failReason } from '../common/errors';
-import { devLog } from '../common/ignore';
+import { devLog, ignored } from '../common/ignore';
 import { AppState, revokePreviewUrl } from './02-app-state';
 import type { FileRec } from './02-file-rec';
 import { decodeTiffPage } from './10-tiff';
@@ -734,7 +734,9 @@ export const GeoOverlay = {
     if (!map || !file) return;
     if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
     ParseWarn.reset();
-    const doc = ShpReader.parse(await file.arrayBuffer(), i.rec.name);
+    const shxRec = ShpView.findSibling(i.rec, 'shx');   // 【追加 0.972】索引 (.shx) があれば位置をそこから取る
+    const shx = shxRec && shxRec.file ? await shxRec.file.arrayBuffer().catch((e: unknown) => { ignored('索引が読めなければ本体を頭から読む', e); return null; }) : null;
+    const doc = ShpReader.parse(await file.arrayBuffer(), i.rec.name, shx);
     const meta = doc._shp;
     const bb = meta ? meta.bbox : [0, 0, 0, 0];
     const crs = await GeoOverlay.crsOf(i, { xs: [bb[0], bb[2]], ys: [bb[1], bb[3]] });

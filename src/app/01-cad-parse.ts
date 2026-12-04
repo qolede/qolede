@@ -87,7 +87,7 @@ export const CadWorkerPool = {
   }
 };
 let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
-export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null) { // 30,000ms=30秒
+export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null) {   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
   const MAX_CAD_FILE_SIZE = CAD_FILE_BYTES; // 制限サイズ: 50MB
   if (file.size > MAX_CAD_FILE_SIZE) {
     throw new UserError(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
@@ -101,6 +101,9 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   // メインスレッドで安全にバイナリ化してからWorkerへ送る
   let buffer;
   try { buffer = await file.arrayBuffer(); } catch (e) { release(); throw e; }
+  // 【追加 0.972】Shapefile の索引 (.shx)。読めなければ使わない (本体を頭から順に読む)
+  let shx: ArrayBuffer | undefined;
+  if (shxFile && ext === 'shp') { try { shx = await shxFile.arrayBuffer(); } catch (e) { shx = undefined; } }
   if (aborted) { release(); throw abortError(); }
   const job = new Promise<CadDocument>((resolve, reject) => {
     {
@@ -168,8 +171,9 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
         ext: ext,
         // 【追加 0.190】JWC のときだけ ezjww の WASM (gzip + base64) を渡す
         ezjwwPack: ext === 'jwc' ? getEzjwwPack() : undefined,
-        inflatePack: ext === 'dwf' || ext === 'dwfx' || ext === 'w2d' || ext === 'dgn' ? getInflatePack() : undefined   // 【追加 0.594】
-      }, [buffer]);
+        inflatePack: ext === 'dwf' || ext === 'dwfx' || ext === 'w2d' || ext === 'dgn' ? getInflatePack() : undefined,   // 【追加 0.594】
+        shx   // 【追加 0.972】
+      }, shx ? [buffer, shx] : [buffer]);
     }
   });
   return job.finally(release);

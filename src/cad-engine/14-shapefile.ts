@@ -9,6 +9,9 @@
 // 【変更 0.969】規格書と突き合わせた直し: 記録が 1 件も無いファイル (長さ 50 語) は後ろのごみを読まない・その旨を出す。
 //   ヘッダーと違う種類の記録・番号の飛び (1 から続き番号のはず)・閉じていない輪を数える (描くのは今までどおり)。
 //   M 付き・Z 付きはヘッダーの M の範囲も持つ (-10^38 より小さい値は「値なし」)。
+// 【変更 0.972】索引 (.shx) があれば、記録の位置を索引から取る (仕様: 索引の I 番目は本体の I 番目の記録の位置と長さ)。
+//   索引が本体と合わない (位置が外れる・長さが違う) ときは使わず、頭から順に読む。記録の位置と番号を持ち、
+//   地物を押したときに、その記録の Z・M を読み直せるようにした (recordZM)。3D の表示のために Z を読む read3d も足した。
 // =================================================================================================
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';
@@ -28,6 +31,10 @@ export interface ShpMeta {
   typeMismatch: number;   // 【追加 0.969】ヘッダーの種類と違う種類の記録 (なしを除く) の数。規格では同じ種類だけ
   numberGaps: number;     // 【追加 0.969】記録の番号が順番 (1 から) と合わない記録の数
   openRings: number;      // 【追加 0.969】始点と終点が違う (閉じていない) 輪の数。規格では閉じていなければならない
+  index: 'shx' | 'shx-bad' | '';   // 【追加 0.972】索引 .shx で位置を取った ('shx')、索引が本体と合わず使わなかった ('shx-bad')、索引なし ('')
+  indexNote: string;      // 【追加 0.972】索引を使わなかった理由
+  offsets: number[];      // 【追加 0.972】記録の見出しの位置 (バイト)。地物を押したとき、その記録を読み直す
+  recNos: number[] | null;   // 【追加 0.972】記録の番号 (番号が順番と合わない記録があるときだけ)
   layer: string;          // 図形を置いたレイヤーの名前
 }
 
@@ -48,6 +55,23 @@ export function shpHasM(t: number) { return (t >= 11 && t <= 18) || (t >= 21 && 
 /** 【追加 0.969】規格の「値なし」: -10^38 より小さい浮動小数点数 (いまは M だけに使う) */
 export const SHP_NO_DATA = -1e38;
 
+/** 【追加 0.972】索引 (.shx) から記録の位置 (バイト) を読む。本体と合わなければ理由を返す */
+export function shxOffsets(shp: DataView, shx: ArrayBuffer): { offs: number[] } | { bad: string } {
+  const x = new DataView(shx);
+  if (x.byteLength < 100 || x.getInt32(0, false) !== 9994) return { bad: '索引 (.shx) のファイルコードがありません' };
+  if (x.getInt32(32, true) !== shp.getInt32(32, true)) return { bad: '索引 (.shx) と本体 (.shp) の図形の種類が違います' };
+  const words = x.getInt32(24, false);
+  const end = Math.min(x.byteLength, words >= 50 ? words * 2 : x.byteLength);
+  const n = Math.floor((end - 100) / 8), offs: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const o = x.getInt32(100 + i * 8, false) * 2, len = x.getInt32(104 + i * 8, false) * 2;
+    if (o < 100 || o + 8 + len > shp.byteLength || len < 4) return { bad: '索引 (.shx) の ' + (i + 1) + ' 番目の位置が本体 (.shp) の外を指しています' };
+    if (shp.getInt32(o + 4, false) * 2 !== len) return { bad: '索引 (.shx) の ' + (i + 1) + ' 番目の長さが本体 (.shp) と違います' };
+    offs.push(o);
+  }
+  return { offs };
+}
+
 export const ShpReader = {
   /** ヘッダーを確かめる。違えば FormatError */
   header(dv: DataView) {
@@ -59,16 +83,21 @@ export const ShpReader = {
     const f = (o: number) => dv.getFloat64(o, true);
     return { version, shapeType, fileWords: dv.getInt32(24, false), bbox: [f(36), f(44), f(52), f(60)], z: [f(68), f(76)], m: [f(84), f(92)] };
   },
-  parse(buffer: ArrayBuffer, fileName: string): CadDocument {
+  parse(buffer: ArrayBuffer, fileName: string, shx?: ArrayBuffer | null): CadDocument {
     const dv = new DataView(buffer);
     const h = ShpReader.header(dv);
+    // 【追加 0.972】索引 (.shx)
+    const ix = shx ? shxOffsets(dv, shx) : null;
+    const offs = ix && 'offs' in ix ? ix.offs : null;
     const layerName = (String(fileName || 'shape').split(/[\\/]/).pop() || 'shape').replace(/\.shp$/i, '') || 'shape';
     const props = (i: number) => EntityProperties.of(String(i), layerName, CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER);
     const ents: CadEntity[] = [];
     const meta: ShpMeta = { shapeType: h.shapeType, typeName: SHP_TYPE_NAMES[h.shapeType], records: 0, nulls: 0, parts: 0, points: 0,
       bbox: h.bbox, zRange: (h.shapeType >= 11 && h.shapeType <= 18) || h.shapeType === 31 ? h.z : null,
       mRange: shpHasM(h.shapeType) ? h.m.map(v => Number.isFinite(v) && v >= SHP_NO_DATA ? v : null) : null,
-      typeMismatch: 0, numberGaps: 0, openRings: 0, layer: layerName };
+      typeMismatch: 0, numberGaps: 0, openRings: 0, layer: layerName,
+      index: offs ? 'shx' : ix ? 'shx-bad' : '', indexNote: ix && 'bad' in ix ? ix.bad : '', offsets: [], recNos: null };
+    const recNos: number[] = [];
     // ファイルの長さはヘッダーの値より実際の大きさを信じる (途中で切れたファイルでも、読める所までは描く)
     // 【変更 0.969】長さ 50 語 (ヘッダーだけ = 記録なし) なら後ろは読まない (0.968 は 50 語ちょうどのとき、後ろのごみまで読んだ)
     const end = Math.min(buffer.byteLength, h.fileWords >= 50 ? h.fileWords * 2 : buffer.byteLength);
@@ -77,7 +106,9 @@ export const ShpReader = {
     const ok = (p: Point2D) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e300 && Math.abs(p.y) < 1e300;
     // 【0.952】頂点の数の合計の上限。部分の始まりが前へ戻る記録で、同じ点を何度も数えて膨らむのを止める
     let budget = CAD_EXPAND_DOC_ENTITIES, over = false;
-    while (off + 8 <= end && !over) {
+    while (!over) {
+      if (offs) { if (idx >= offs.length) break; off = offs[idx]; }   // 【追加 0.972】索引の位置 (shxOffsets で確かめ済み)
+      else if (off + 8 > end) break;
       const len = dv.getInt32(off + 4, false) * 2;   // 中身の長さ (バイト)
       const c = off + 8;
       if (len < 4 || c + len > buffer.byteLength) {
@@ -86,6 +117,8 @@ export const ShpReader = {
       }
       const i = idx++;
       meta.records++;
+      meta.offsets.push(off);
+      recNos.push(dv.getInt32(off, false));
       if (dv.getInt32(off, false) !== i + 1) meta.numberGaps++;   // 【追加 0.969】記録の番号は 1 から (大きい方の端から)
       try {
         const t = dv.getInt32(c, true);
@@ -154,6 +187,7 @@ export const ShpReader = {
       }
       off = c + len;
     }
+    if (meta.numberGaps) meta.recNos = recNos;
     if (over) ParseWarn.skip('記録 ' + idx + ' から後ろ', new Error('頂点の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた'));
     if (meta.records === 0 && h.fileWords * 2 > 100) throw new FormatError('図形の記録を読めませんでした');
     // 【追加 0.969】記録が 1 件も無い Shapefile (規格では範囲の値も決まっていない)
@@ -164,5 +198,82 @@ export const ShpReader = {
     const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], {});
     doc._shp = meta;
     return doc;
+  },
+  /** 【追加 0.972】記録 1 件 (見出しの位置 off) の Z・M の範囲と頂点の数。Z・M の無い種類・省いた M は null。
+   *  M の「値なし」(-10^38 より小さい) は数えない (すべて値なしなら mNoData)。 */
+  recordZM(dv: DataView, off: number): { n: number; z: number[] | null; m: number[] | null; mNoData: boolean } | null {
+    if (off + 12 > dv.byteLength) return null;
+    const len = dv.getInt32(off + 4, false) * 2, c = off + 8;
+    if (len < 4 || c + len > dv.byteLength) return null;
+    const t = dv.getInt32(c, true), base = shpBaseType(t);
+    const hasZ = (t >= 11 && t <= 18) || t === 31, hasM = shpHasM(t);
+    if (t === 0 || base < 0) return null;
+    const f = (o: number) => dv.getFloat64(o, true);
+    const rangeOf = (at: number, n: number, noData: boolean) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 0; k < n; k++) { const v = f(at + 8 * k); if (!Number.isFinite(v) || (noData && v < SHP_NO_DATA)) continue; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      return lo <= hi ? [lo, hi] : null;
+    };
+    if (base === 1) {
+      const z = hasZ && len >= 28 ? [f(c + 20), f(c + 20)] : null;
+      const mAt = hasZ ? 28 : 20;
+      const m = hasM && len >= mAt + 8 ? rangeOf(c + mAt, 1, true) : null;
+      return { n: 1, z, m, mNoData: hasM && len >= mAt + 8 && !m };
+    }
+    let n: number, after: number;
+    if (base === 8) { n = dv.getInt32(c + 36, true); after = 40 + 16 * n; }
+    else { const np = dv.getInt32(c + 36, true); n = dv.getInt32(c + 40, true); after = 44 + 4 * np + (base === 31 ? 4 * np : 0) + 16 * n; }
+    if (n < 0 || after > len) return null;
+    let z: number[] | null = null;
+    if (hasZ && after + 16 + 8 * n <= len) { z = rangeOf(c + after + 16, n, false); after += 16 + 8 * n; }
+    const mOk = hasM && after + 16 + 8 * n <= len;   // M は省ける (仕様の「optional」)
+    const m = mOk ? rangeOf(c + after + 16, n, true) : null;
+    return { n, z, m, mNoData: mOk && !m };
+  },
+  /** 【追加 0.972】3D の表示のために、Z 付き・マルチパッチの図形を (X, Y, Z) で読む。Z の無い種類は null。
+   *  線・面の輪は lines、マルチパッチの三角形の帯・扇は tris (3 点ずつ)、点は pts。頂点の数は max までで打ち切る */
+  read3d(buffer: ArrayBuffer, max = CAD_EXPAND_DOC_ENTITIES): { lines: number[][][]; tris: number[][]; pts: number[][]; cut: boolean } | null {
+    const dv = new DataView(buffer);
+    const h = ShpReader.header(dv);
+    if (!((h.shapeType >= 11 && h.shapeType <= 18) || h.shapeType === 31)) return null;
+    const out = { lines: [] as number[][][], tris: [] as number[][], pts: [] as number[][], cut: false };
+    const end = Math.min(buffer.byteLength, h.fileWords >= 50 ? h.fileWords * 2 : buffer.byteLength);
+    const f = (o: number) => dv.getFloat64(o, true);
+    const fin = (...v: number[]) => v.every(x => Number.isFinite(x) && Math.abs(x) < 1e300);
+    let off = 100, budget = max;
+    while (off + 8 <= end) {
+      const len = dv.getInt32(off + 4, false) * 2, c = off + 8;
+      if (len < 4 || c + len > buffer.byteLength) break;
+      off = c + len;
+      const t = dv.getInt32(c, true), base = shpBaseType(t);
+      if (!((t >= 11 && t <= 18) || t === 31)) continue;
+      if (base === 1) { if (len >= 28 && fin(f(c + 4), f(c + 12), f(c + 20))) { out.pts.push([f(c + 4), f(c + 12), f(c + 20)]); budget--; } }
+      else if (base === 8) {
+        const n = dv.getInt32(c + 36, true), zAt = c + 40 + 16 * n + 16;
+        if (n < 0 || zAt - c + 8 * n > len) continue;
+        for (let k = 0; k < n; k++) { const p = [f(c + 40 + 16 * k), f(c + 48 + 16 * k), f(zAt + 8 * k)]; if (fin(...p)) out.pts.push(p); }
+        budget -= n;
+      } else {
+        const np = dv.getInt32(c + 36, true), n = dv.getInt32(c + 40, true);
+        const ptsAt = c + 44 + 4 * np + (base === 31 ? 4 * np : 0), zAt = ptsAt + 16 * n + 16;
+        if (np < 0 || n < 0 || zAt - c + 8 * n > len) continue;
+        const P = (q: number) => [f(ptsAt + 16 * q), f(ptsAt + 16 * q + 8), f(zAt + 8 * q)];
+        let prev = 0;
+        for (let k = 0; k < np; k++) {
+          const a = Math.max(prev, Math.min(n, dv.getInt32(c + 44 + 4 * k, true)));
+          const b = k + 1 < np ? Math.max(a, Math.min(n, dv.getInt32(c + 48 + 4 * k, true))) : n;
+          prev = b;
+          const vs: number[][] = [];
+          for (let q = a; q < b; q++) { const p = P(q); if (fin(...p)) vs.push(p); }
+          const ptype = base === 31 ? dv.getInt32(c + 44 + 4 * np + 4 * k, true) : -1;
+          if (ptype === 0 || ptype === 1) {
+            for (let q = 2; q < vs.length; q++) out.tris.push(...(ptype === 0 ? [vs[q - 2], vs[q - 1], vs[q]] : [vs[0], vs[q - 1], vs[q]]));
+          } else if (vs.length >= 2) out.lines.push(base === 3 || vs.length < 3 ? vs : (vs[0][0] === vs[vs.length - 1][0] && vs[0][1] === vs[vs.length - 1][1] ? vs : vs.concat([vs[0]])));
+          budget -= vs.length;
+        }
+      }
+      if (budget <= 0) { out.cut = true; break; }
+    }
+    return out;
   }
 };

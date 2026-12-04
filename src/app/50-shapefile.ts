@@ -9,12 +9,16 @@
 //   塗り・地物の選び方を偶奇 (evenodd) から巻き数 (nonzero) に変えた。正しい向きの面では同じで、穴が外の輪と同じ向き
 //   (規格の言う「汚れた面」) のときだけ違い、規格どおり内側が重なるものとして塗る。
 // =================================================================================================
+import { ignored } from '../common/ignore';
 import { SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../common/limits';
 import { escapeHtml, safeSanitize } from './00-prelude';
 import { AppState } from './02-app-state';
 import type { FileRec } from './02-file-rec';
 import { sniffTextEncoding } from './11-file-types-records';
-import { CadPoint, CadPolyline, shpBaseType } from '../cad-engine/index';
+import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../cad-engine/index';
+import { Jpr } from './28-jpr';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
+import { Gl3d } from './29-landxml-gl';   // 【追加 0.972】Z 付きの 3D の表示
+import type { GlTin, Scene } from './29-landxml-gl';
 import type { CadDocument, CadEntity } from '../cad-engine/index';
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
@@ -46,6 +50,16 @@ export const ShpEncoding = {
     if (b === 0x13 || b === 0x7B) return 'shift_jis';
     return null;
   },
+  /** 【追加 0.972】日本語でない言語ドライバ ID のコードページ (ブラウザーが読めるものだけ)。分からなければ null */
+  LDID_OTHER: { 0x03: 'windows-1252', 0x57: '', 0x58: 'windows-1252', 0x59: 'windows-1252', 0x26: 'ibm866', 0x65: 'ibm866',
+    0x4D: 'gbk', 0x7A: 'gbk', 0x4E: 'euc-kr', 0x79: 'euc-kr', 0x4F: 'big5', 0x78: 'big5', 0x50: 'windows-874', 0x7C: 'windows-874',
+    0x7D: 'windows-1255', 0x7E: 'windows-1256', 0xC8: 'windows-1250', 0xC9: 'windows-1251', 0xCA: 'windows-1254', 0xCB: 'windows-1253',
+    0xCC: 'windows-1257', 0x96: 'x-mac-cyrillic' } as Record<number, string>,
+  fromLdidOther(b: number): string | null {
+    const n = ShpEncoding.LDID_OTHER[b];
+    if (!n) return null;
+    try { return new TextDecoder(n).encoding; } catch (e) { return null; }
+  },
   label(enc: string) {
     return ({ 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'euc-jp': 'EUC-JP', 'iso-2022-jp': 'ISO-2022-JP', 'utf-16le': 'UTF-16' } as Record<string, string>)[enc] || enc;
   },
@@ -58,7 +72,18 @@ export const ShpEncoding = {
     const l = ShpEncoding.fromLdid(ldid);
     if (l) return { enc: l, why: '.dbf の言語ドライバ ID 0x' + ldid.toString(16).toUpperCase().padStart(2, '0') + ' による' };
     const s = sniffTextEncoding(sample);
-    return { enc: s === 'utf-8' ? 'utf-8' : 'shift_jis', why: '中身から推定' + (cpgText !== null ? ' (.cpg の「' + String(cpgText).trim().slice(0, 20) + '」は分からない名前)' : '') };
+    const cpgNote = cpgText !== null ? ' (.cpg の「' + String(cpgText).trim().slice(0, 20) + '」は分からない名前)' : '';
+    // 【追加 0.972】日本語でない言語ドライバ ID (1252・中国語・韓国語など)。日本のソフトが既定の値 (0x03 など) のまま Shift_JIS で
+    // 書くことがあるので、中身が UTF-8 か Shift_JIS として正しく読めるときはそちらを先にし、どちらでも読めないときだけ ID に従う
+    const o = ShpEncoding.fromLdidOther(ldid);
+    const hex = '0x' + ldid.toString(16).toUpperCase().padStart(2, '0');
+    if (o && s !== 'utf-8') {
+      let sj = true;
+      try { new TextDecoder('shift_jis', { fatal: true }).decode(sample); } catch (e) { sj = false; }
+      if (!sj) return { enc: o, why: '.dbf の言語ドライバ ID ' + hex + ' による' + cpgNote };
+      return { enc: 'shift_jis', why: '中身から推定 (言語ドライバ ID ' + hex + ' は ' + ShpEncoding.label(o) + ' だが、Shift_JIS として読める)' + cpgNote };
+    }
+    return { enc: s === 'utf-8' ? 'utf-8' : 'shift_jis', why: '中身から推定' + cpgNote };
   }
 };
 
@@ -161,10 +186,14 @@ export const Prj = {
     // EPSG の番号から: 第 I 系の番号 (JGD2011・JGD2000・旧日本測地系)。どれも第 XIX 系まで続き番号
     for (const first of [6669, 2443, 30161]) if (!zone && epsg - first >= 0 && epsg - first < 19) zone = epsg - first + 1;
     if (zone < 1 || zone > 19) zone = 0;
+    // 【追加 0.972】名前・EPSG の番号で分からないときは、投影の数値 (横メルカトル・縮尺係数 0.9999・原点の緯度経度・偽の東距と北距 0)
+    // が平面直角座標系のどの系の原点と同じかで決める
+    let fromParams = false;
+    if (!zone) { const z = Prj.zoneFromParams(t); if (z) { zone = z; fromParams = true; } }
     const geographic = /^GEOG|^GEOD/.test(kind);
     const ds = datum ? ' (' + datum + ')' : '';
     let label: string;
-    if (zone) label = '平面直角座標系 ' + KANJI_ZONE(zone) + ds;
+    if (zone) label = '平面直角座標系 ' + KANJI_ZONE(zone) + ds + (fromParams ? ' (投影の数値から)' : '');
     else if (geographic) label = '経緯度' + ds;
     else {
       const um = /UTMZONE(\d{1,2})([NS]?)/.exec(all);
@@ -172,6 +201,20 @@ export const Prj = {
     }
     if (epsg) label += '、EPSG:' + epsg;
     return { label, name, geographic, zone };
+  },
+  /** 【追加 0.972】WKT の投影の数値から平面直角座標系の系 (1〜19) を決める。合わなければ 0。WKT 1 (PARAMETER) と WKT 2 の名前を読む */
+  zoneFromParams(wkt: string): number {
+    const up = wkt.toUpperCase();
+    if (!/PROJECTION\s*\[\s*"TRANSVERSE[_ ]MERCATOR"|METHOD\s*\[\s*"TRANSVERSE MERCATOR"/.test(up)) return 0;
+    const ps = new Map<string, number>();
+    for (const m of wkt.matchAll(/PARAMETER\s*\[\s*"([^"]+)"\s*,\s*(-?[\d.]+(?:[eE][-+]?\d+)?)/gi)) ps.set(m[1].toLowerCase().replace(/[\s_]+/g, ''), Number(m[2]));
+    const get = (...names: string[]) => { for (const n of names) if (ps.has(n)) return ps.get(n) as number; return NaN; };
+    const lat = get('latitudeoforigin', 'latitudeofnaturalorigin'), lon = get('centralmeridian', 'longitudeofnaturalorigin');
+    const k = get('scalefactor', 'scalefactoratnaturalorigin');
+    const fe = get('falseeasting'), fn = get('falsenorthing');
+    if (!(Math.abs(k - 0.9999) < 1e-9) || (Number.isFinite(fe) && fe !== 0) || (Number.isFinite(fn) && fn !== 0)) return 0;
+    const i = Jpr.ORIGIN.findIndex(o => Math.abs(o[0] - lat) < 1e-6 && Math.abs(o[1] - lon) < 1e-6);
+    return i + 1;
   }
 };
 
@@ -201,7 +244,11 @@ interface ShpState {
   sel: number;                       // 選んでいる記録 (-1 = なし)
   baseRows: string;                  // 属性の欄の、選ぶ前の行
   seq: number;
+  shp: Blob | null;                  // 【追加 0.972】本体 (.shp)。地物を押したとき、その記録の Z・M を読む
+  meta: ShpMetaLike;                 // 【追加 0.972】
+  geographic: boolean;               // 【追加 0.972】経緯度 (3D で東西・南北を m に直す)
 }
+type ShpMetaLike = NonNullable<CadDocument['_shp']>;
 export const ShpView = {
   PICK_PX: 6,               // 線・点を拾う距離 (画面の画素)
   seq: 0,
@@ -261,9 +308,14 @@ export const ShpView = {
       } else h += row('座標系', '定義のファイル (.prj) がありません');
     } catch (e) { h += row('座標系', (prj ? prj.name : '.prj') + ' を読めませんでした'); }
     if (prjNote) h += row('座標の向き', prjNote);
+    // 【追加 0.972】索引 (.shx)
+    if (m.index === 'shx') h += row('索引 (.shx)', '記録の位置を索引から読みました');
+    else if (m.index === 'shx-bad') h += row('索引 (.shx)', '⚠ ' + m.indexNote + '。索引は使わず、本体を頭から順に読みました', 'attr-warn');
     // 属性
     const dbfRec = ShpView.find(fileData, 'dbf'), cpgRec = ShpView.find(fileData, 'cpg');
-    const st: ShpState = { fileData, dbf: null, head: null, dec: null, byRec: new Map(), base: shpBaseType(m.shapeType), sel: -1, baseRows: '', seq };
+    const st: ShpState = { fileData, dbf: null, head: null, dec: null, byRec: new Map(), base: shpBaseType(m.shapeType), sel: -1, baseRows: '', seq,
+      shp: fileData.file || null, meta: m, geographic: /^X は経度/.test(prjNote) };
+    const hasZM = !!(m.zRange || m.mRange);
     if (dbfRec && dbfRec.file) {
       try {
         const cpg = await ShpView.text(cpgRec, 256);
@@ -277,7 +329,8 @@ export const ShpView = {
     } else h += row('属性 (.dbf)', '属性のファイル (.dbf) がありません');
     const side = SHP_SIDE_EXTS.map(x => ShpView.find(fileData, x)).filter(Boolean).map(r => (r as FileRec).name);
     h += row('関連ファイル', side.length ? side.join('、') : 'ありません (.shp だけ)');
-    if (st.head) h += row('地物の属性', '図形を押すと、その地物の属性をここに出します');
+    if (st.head || hasZM) h += row('地物の属性', '図形を押すと、その地物の属性' + (hasZM ? (st.head ? 'と ' : '') + (m.zRange ? 'Z・' : '') + 'M の値' : '') + 'をここに出します');
+    if (m.zRange) h += row('3D', '右下の操作盤の「3D」で、Z (高さ) を使って立体で見られます');
     st.baseRows = h;
     // 記録の番号 → 図形 (handle が記録の番号)
     for (const e of doc.entities()) {
@@ -290,6 +343,7 @@ export const ShpView = {
     renderer.shpState = st;
     renderer.overlay = ShpView.overlay;
     ShpView.install(renderer.canvas);
+    if (m.zRange) ShpView.offer3d(renderer, st);   // 【追加 0.972】
     return h;
   },
   // 図形を押したことを拾う (キャンバスは図面ごとに使い回すので、1 回だけ付ける。今の Renderer に shpState があるときだけ動く)
@@ -360,6 +414,24 @@ export const ShpView = {
     if (k < 0) h = row('地物の属性', 'この位置に地物はありません', 'shp-pick');
     else {
       h += '<div class="attr-row attr-header shp-pick">地物 ' + (k + 1).toLocaleString() + ' 番の属性</div>';
+      // 【追加 0.972】記録の番号が順番と違うときは書いておく (属性の行は仕様どおり順番で引く)
+      const no = st.meta.recNos ? st.meta.recNos[k] : k + 1;
+      if (no !== k + 1) h += row('記録の番号', no + ' (ファイルの中の ' + (k + 1).toLocaleString() + ' 番目。属性は順番で対応させています)', 'shp-pick attr-warn');
+      // 【追加 0.972】Z・M を持つ種類は、その地物の Z・M の範囲 (.shp を読み直す)
+      if ((st.meta.zRange || st.meta.mRange) && st.shp && st.meta.offsets[k] !== undefined) {
+        const off = st.meta.offsets[k];
+        const hb = await st.shp.slice(off, off + 8).arrayBuffer().then(b => new DataView(b), () => null);
+        const len = hb && hb.byteLength === 8 ? hb.getInt32(4, false) * 2 : -1;
+        const rb = len >= 4 && len <= 64 * 1048576 ? await st.shp.slice(off, off + 8 + len).arrayBuffer().catch((e: unknown) => { ignored('読めなければ Z・M を出さない', e); return null; }) : null;
+        const zm = rb ? ShpReader.recordZM(new DataView(rb), 0) : null;
+        const g = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 });
+        const rg = (r: number[]) => r[0] === r[1] ? g(r[0]) : g(r[0]) + ' 〜 ' + g(r[1]);
+        if (zm) {
+          if (st.meta.zRange) h += row('Z (高さ)', zm.z ? rg(zm.z) + (zm.n > 1 ? ' (頂点 ' + zm.n.toLocaleString() + ' 個)' : '') : 'なし', 'shp-pick');
+          if (st.meta.mRange) h += row('M (計測値)', zm.m ? rg(zm.m) : zm.mNoData ? '値なし' : 'なし (省かれています)', 'shp-pick');
+        }
+      }
+      if (r.shpState !== st || st.sel !== k || window.currentCadRenderer !== r) return;   // 読む間に別の地物・図面へ移った
       if (!st.head || !st.dbf || !st.dec) h += row('属性', '属性のファイル (.dbf) がありません', 'shp-pick');
       else if (k >= st.head.records) h += row('属性', '.dbf にこの番号の行がありません', 'shp-pick');
       else {
@@ -437,6 +509,122 @@ export const ShpView = {
     } catch (e) {
       return { bytes: new TextEncoder().encode('dBASE の表 (.dbf) を読めませんでした: ' + ((e as Error).message || e)), note: '.dbf を読めませんでした' };
     }
+  },
+  // ---- 【追加 0.972】Z 付きの Shapefile の 3D (操作盤の「3D」、#view-shp3d) ----
+  //   線・面の輪は線、マルチパッチの三角形の帯・扇は面、点は点で描く (LandXML・グリッドと同じ Gl3d)。
+  //   経緯度のときは、東西・南北を範囲の真ん中の緯度で m に直す。高さの倍率を選べる。Esc・「閉じる」・もう一度「3D」で元の図に戻る。
+  s3: null as null | { st: ShpState; open: boolean; gl: Gl3d | null; hidden: [HTMLElement, string][]; key: ((e: KeyboardEvent) => void) | null },
+  offer3d(_r: any, st: ShpState) {
+    ShpView.dispose3d();
+    ShpView.s3 = { st, open: false, gl: null, hidden: [], key: null };
+    ShpView.sync3dButton();
+  },
+  sync3dButton() {
+    const b = document.getElementById('tb-shp-3d');
+    if (!b) return;
+    const s3 = ShpView.s3;
+    b.hidden = !s3;
+    b.classList.toggle('active', !!(s3 && s3.open));
+    b.setAttribute('aria-pressed', String(!!(s3 && s3.open)));
+    b.title = s3 && s3.open ? '3D を閉じて元の図に戻る (Esc)' : 'Z (高さ) を持つ Shapefile を立体で見る';
+  },
+  toggle3d() { const s3 = ShpView.s3; if (!s3) return; if (s3.open) ShpView.close3d(); else void ShpView.open3d(); },
+  /** read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
+  scene3d(d: { lines: number[][][]; tris: number[][]; pts: number[][] }, geographic: boolean): Scene | null {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const all = (f: (p: number[]) => void) => { for (const l of d.lines) l.forEach(f); d.tris.forEach(f); d.pts.forEach(f); };
+    all(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); });
+    if (!(x0 <= x1)) return null;
+    const lat = (y0 + y1) / 2 * Math.PI / 180;
+    const kx = geographic ? 111320 * Math.cos(lat) : 1, ky = geographic ? 110574 : 1;
+    const E = (p: number[]) => (p[0] - x0) * kx, N = (p: number[]) => (p[1] - y0) * ky;
+    const lines = d.lines.map((l, i) => ({ name: String(i), en: l.map(p => [E(p), N(p)] as [number, number]), z: l.map(p => p[2]) }));
+    const cg = d.pts.map((p, i) => ({ name: String(i), code: '', e: E(p), n: N(p), z: p[2] }));
+    const tins: GlTin[] = [];
+    if (d.tris.length >= 3) {
+      const n = d.tris.length - d.tris.length % 3, pos = new Float32Array(n * 3), idx = new Uint32Array(n);
+      for (let i = 0; i < n; i++) { const p = d.tris[i]; pos[i * 3] = E(p); pos[i * 3 + 1] = -N(p); pos[i * 3 + 2] = p[2] - z0; idx[i] = i; }
+      tins.push({ pos, idx, zmin: 0, zmax: z1 - z0, nPts: n, nTri: n / 3 });
+    }
+    const zr = Math.max(z1 - z0, 1e-6);
+    return { org: [0, 0], zBase: z0, tins, zr: [0, zr], box: { w: Math.max((x1 - x0) * kx, 1e-6), h: Math.max((y1 - y0) * ky, 1e-6), z0: 0, z1: zr, x0: 0, y0: 0 },
+      lines, cg, zone: null, datum: '', csText: '' };
+  },
+  async open3d() {
+    const s3 = ShpView.s3, host = document.getElementById('view-shp3d');
+    if (!s3 || s3.open || !host || !s3.st.shp) return;
+    s3.open = true;
+    s3.hidden = [];
+    document.querySelectorAll<HTMLElement>('.viewer-element').forEach(el => {
+      if (el !== host && el.style.display && el.style.display !== 'none') { s3.hidden.push([el, el.style.display]); el.style.display = 'none'; }
+    });
+    host.textContent = '';
+    host.style.display = 'flex';
+    ShpView.sync3dButton();
+    const bar = document.createElement('div');
+    bar.className = 's3-bar';
+    const btn = (label: string, title: string, fn: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+    btn('閉じる', '3D を閉じて元の図に戻る (Esc)', () => ShpView.close3d());
+    btn('全体', '全体が入る向きと大きさに戻す', () => { if (s3.gl) s3.gl.fit(); });
+    const lab = document.createElement('label');
+    lab.textContent = '高さの倍率 ';
+    const sel = document.createElement('select');
+    for (const v of [1, 2, 5, 10, 20, 50]) { const o = document.createElement('option'); o.value = String(v); o.textContent = '× ' + v; sel.appendChild(o); }
+    sel.value = '1';
+    sel.addEventListener('change', () => { if (s3.gl) s3.gl.setVex(Number(sel.value)); });
+    lab.appendChild(sel);
+    bar.appendChild(lab);
+    const info = document.createElement('span');
+    info.textContent = '読み込み中…';
+    bar.appendChild(info);
+    const view = document.createElement('div');
+    view.className = 's3-view';
+    host.appendChild(bar);
+    host.appendChild(view);
+    s3.key = (e: KeyboardEvent) => { if (e.key === 'Escape' && ShpView.s3 === s3 && s3.open) { e.preventDefault(); e.stopPropagation(); ShpView.close3d(); } };
+    document.addEventListener('keydown', s3.key, true);
+    try {
+      const buf = await s3.st.shp.arrayBuffer();
+      if (ShpView.s3 !== s3 || !s3.open) return;
+      const d = ShpReader.read3d(buf, 300000);
+      const scene = d ? ShpView.scene3d(d, s3.st.geographic) : null;
+      if (!d || !scene) { info.textContent = 'Z (高さ) を持つ図形がありません'; return; }
+      const gl = new Gl3d(view, scene, document.createElement('div'));
+      if (!gl.ok) { gl.dispose(); info.textContent = '3D を描けません (この環境では WebGL2 が使えません' + (gl.err ? ': ' + gl.err : '') + ')'; return; }
+      s3.gl = gl;
+      gl.setVex(1);
+      const z = s3.st.meta.zRange;
+      info.textContent = 'ドラッグで回転 ・ Shift+ドラッグで移動 ・ ホイールで拡大縮小' + (z ? ' ・ Z ' + z.map(v => (Math.round(v * 1000) / 1000).toLocaleString('ja-JP')).join(' 〜 ') : '') +
+        (s3.st.geographic ? ' ・ 経緯度を m に直して描いています' : '') + (d.cut ? ' ・ 頂点が多いので途中まで描いています' : '');
+    } catch (e) {
+      info.textContent = '3D を描けませんでした (' + ((e as Error).message || e) + ')';
+    }
+  },
+  close3d() {
+    const s3 = ShpView.s3;
+    if (!s3 || !s3.open) return;
+    s3.open = false;
+    if (s3.key) { document.removeEventListener('keydown', s3.key, true); s3.key = null; }
+    if (s3.gl) { s3.gl.dispose(); s3.gl = null; }
+    const host = document.getElementById('view-shp3d');
+    if (host) { host.style.display = 'none'; host.textContent = ''; }
+    for (const [el, d] of s3.hidden) el.style.display = d;
+    s3.hidden = [];
+    const r: any = window.currentCadRenderer;
+    if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch (e) { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
+    ShpView.sync3dButton();
+  },
+  /** 別のファイルを開くとき (07-show-preview の先頭・06-preview)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */
+  dispose3d() {
+    const s3 = ShpView.s3;
+    if (s3) {
+      if (s3.key) document.removeEventListener('keydown', s3.key, true);
+      if (s3.gl) s3.gl.dispose();
+      const host = document.getElementById('view-shp3d');
+      if (host) { host.style.display = 'none'; host.textContent = ''; }
+      ShpView.s3 = null;
+    }
+    ShpView.sync3dButton();
   },
   findSibling(fileData: FileRec, ext: string): FileRec | null {
     const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
