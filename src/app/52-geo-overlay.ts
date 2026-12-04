@@ -9,6 +9,7 @@
 //   ・写真は長い辺 GEO_OVERLAY_IMAGE_PX まで縮めて、3 隅の位置から CSS の変形 (アフィン) で置く。平面直角から緯度経度への変換は
 //     写真 1 枚の範囲 (数 km) ではほぼ平行四辺形なので、3 隅で決める誤差は小さい。
 //   ・.shp の図形は本体で読み (cad-engine の ShpReader)、緯度経度に直して描く。地物を押すと .dbf のその行を吹き出しに出す。
+//   ・【追加 0.956】SIMA (.sim) の座標点・画地・路線も重ねる。SIMA には座標系の定義が無いので、系は選んでもらう (ほかのファイルの系があればそれ)。
 //   ・背景の地図の画像だけをインターネットから読む (26-geo-map と同じ)。写真・図形・属性はどこへも送らない。
 //     繋がっていなくても写真と図形は重ねて描く (背景が出ないだけ)。
 // =================================================================================================
@@ -23,7 +24,7 @@ import { sniffTextEncoding } from './11-file-types-records';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
 import { Dbf, Prj, ShpView } from './50-shapefile';
-import { CadPoint, CadPolyline, ParseWarn, ShpReader, shpBaseType } from '../cad-engine/index';
+import { CadPoint, CadPolyline, ParseWarn, ShpReader, SimaReader, shpBaseType, simaDecode } from '../cad-engine/index';
 
 // -------------------------------------------------------------------------------------------------
 // 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)
@@ -222,7 +223,7 @@ class AffineImage extends L.Layer {
 // 重ねる候補
 export interface GeoItem {
   rec: FileRec;
-  kind: 'photo' | 'shp';
+  kind: 'photo' | 'shp' | 'sima';   // 【変更 0.956】sima を足した
   world: FileRec | null;          // 写真のワールドファイル
   prj: FileRec | null;            // 同じ名前の .prj
   tiff: GeoTiffInfo | null;       // GeoTIFF のタグ (読んだとき)
@@ -235,6 +236,7 @@ export interface GeoItem {
   crs: Crs | null;
 }
 const PHOTO_EXT = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'gif', 'bmp'];
+const SIMA_EXT = ['sim', 'sima'];   // 【追加 0.956】
 const WORLD_EXT = ['tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'jpegw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'];
 const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
 const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');
@@ -285,6 +287,8 @@ export const GeoOverlay = {
     if (!r.file) return null;
     const e = extOf(r.name);
     if (e === 'shp') return r;
+    // 【追加 0.956】SIMA は座標の記録 (A01) があるものだけ (縦断・横断だけのものは地図に置けない)
+    if (SIMA_EXT.includes(e)) return (await GeoOverlay.simaHasPoints(r)) ? r : null;
     if (WORLD_EXT.includes(e)) return GeoOverlay.imageOfWorld(r);
     if (!PHOTO_EXT.includes(e)) return null;
     if (GeoOverlay.worldOf(r)) return r;
@@ -307,7 +311,7 @@ export const GeoOverlay = {
     if (!b) return;
     b.classList.toggle('active', GeoOverlay.isOpen);
     b.setAttribute('aria-pressed', String(GeoOverlay.isOpen));
-    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイルを国土地理院の地図に重ねる (G)';
+    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA を国土地理院の地図に重ねる (G)';
   },
   /** 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
   async collect(subject: FileRec): Promise<GeoItem[]> {
@@ -320,6 +324,7 @@ export const GeoOverlay = {
       if (!r || !r.file || r.type === 'folder' || dirOf(r) !== dir) continue;
       const e = extOf(r.name);
       if (e === 'shp') { out.push(mk(r, 'shp', null)); continue; }
+      if (SIMA_EXT.includes(e)) { if (r === subject || await GeoOverlay.simaHasPoints(r)) out.push(mk(r, 'sima', null)); continue; }   // 【追加 0.956】
       if (!PHOTO_EXT.includes(e)) continue;
       const w = GeoOverlay.worldOf(r);
       if (w) { out.push(mk(r, 'photo', w)); continue; }
@@ -330,7 +335,7 @@ export const GeoOverlay = {
     // 開いたものを先頭に。写真が多すぎなければ全部重ね、多ければ開いたものと .shp だけ
     out.sort((a, b) => (a.rec === subject ? -1 : b.rec === subject ? 1 : 0));
     const photos = out.filter(i => i.kind === 'photo').length;
-    for (const i of out) i.on = i.rec === subject || i.kind === 'shp' || photos <= GEO_OVERLAY_AUTO_PHOTOS;
+    for (const i of out) i.on = i.rec === subject || i.kind !== 'photo' || photos <= GEO_OVERLAY_AUTO_PHOTOS;
     return out;
   },
 
@@ -354,7 +359,7 @@ export const GeoOverlay = {
     if (GeoOverlay.onChange) GeoOverlay.onChange();
     const wait = document.createElement('div');
     wait.className = 'gm-msg';
-    wait.textContent = '同じフォルダの写真地図とシェープファイルを探しています…';
+    wait.textContent = '同じフォルダの写真地図・シェープファイル・SIMA を探しています…';
     host.appendChild(wait);
     const items = await GeoOverlay.collect(subject);
     if (seq !== GeoOverlay.seq || !GeoOverlay.isOpen) return;
@@ -509,11 +514,11 @@ export const GeoOverlay = {
       });
       const sw = document.createElement('span');
       sw.className = 'go-swatch go-' + i.kind;
-      if (i.kind === 'shp') sw.style.background = COLORS[n % COLORS.length];
+      if (i.kind !== 'photo') sw.style.background = COLORS[n % COLORS.length];
       const nm = document.createElement('span');
       nm.className = 'go-name';
       nm.textContent = i.rec.name;
-      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
+      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
       row.append(ck, sw, nm);
       if (i.state) { const st = document.createElement('span'); st.className = 'go-state'; st.textContent = i.state; row.appendChild(st); }
       if (i.bounds) {
@@ -550,8 +555,8 @@ export const GeoOverlay = {
     const info = GeoOverlay.info;
     if (!info) return;
     const drawn = GeoOverlay.items.filter(i => i.layer);
-    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length;
-    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個を重ねています'];
+    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length, sm = drawn.filter(i => i.kind === 'sima').length;
+    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個' + (sm ? '・SIMA ' + sm + ' 個' : '') + 'を重ねています'];
     if (navigator.onLine === false) t.push('オフラインのため背景の地図は出ません');
     info.textContent = t.join('。');
   },
@@ -589,6 +594,7 @@ export const GeoOverlay = {
   // ---- 描く ----
   async draw(i: GeoItem) {
     if (i.kind === 'photo') await GeoOverlay.drawPhoto(i);
+    else if (i.kind === 'sima') await GeoOverlay.drawSima(i);
     else await GeoOverlay.drawShp(i);
   },
   async drawPhoto(i: GeoItem) {
@@ -697,6 +703,71 @@ export const GeoOverlay = {
     i.bounds = layer.getBounds();
     const skipped = ParseWarn.snapshot().count;
     i.state = [outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない記録 ' + skipped.toLocaleString() + ' 件' : ''].filter(Boolean).join('、');
+    i.warn = !!i.state;
+  },
+  // 【追加 0.956】SIMA: 先頭の部分に座標の記録 (A01) があるか
+  simaSeen: new WeakMap<Blob, Promise<boolean>>(),
+  simaHasPoints(r: FileRec): Promise<boolean> {
+    const f = r.file;
+    if (!f) return Promise.resolve(false);
+    let p = GeoOverlay.simaSeen.get(f);
+    if (!p) {
+      p = f.slice(0, SHP_SIDE_HEAD_BYTES).arrayBuffer().then(b => /^\s*A01\s*,/m.test(simaDecode(new Uint8Array(b)).text), () => false);
+      GeoOverlay.simaSeen.set(f, p);
+    }
+    return p;
+  },
+  /** SIMA の座標点・画地・路線を描く。座標系は書かれていないので、平面直角の系を選んだものとして置く */
+  async drawSima(i: GeoItem) {
+    const map = GeoOverlay.map;
+    const file = i.rec.file;
+    if (!map || !file) return;
+    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
+    ParseWarn.reset();
+    const d = simaDecode(new Uint8Array(await file.arrayBuffer()));
+    const m = SimaReader.read(d.text, d.encoding);
+    if (!m.points.length || !m.bbox) { i.state = '座標の記録 (A01) がありません'; i.warn = true; return; }
+    const crs: Crs = { kind: 'plane', zone: null, label: '座標系の定義なし (SIMA)' };
+    if (!GeoOverlay.check(i, crs)) return;
+    const zone = GeoOverlay.zoneFor(crs);
+    let outside = 0;
+    const ll = m.points.map(p => { const q = toLatLng(crs, zone, p.y, p.x); if (!q) outside++; return q; });
+    const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
+    const group = L.featureGroup();
+    const pop = (ev: L.LeafletMouseEvent, rows: [string, string][]) => {
+      const t = document.createElement('table');
+      t.className = 'gm-pop';
+      for (const [a, b] of rows) { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); }
+      L.popup({ maxWidth: 360, maxHeight: 320 }).setLatLng(ev.latlng).setContent(t).openOn(map);
+    };
+    const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const pts = (refs: number[]) => refs.map(k => ll[k]).filter((q): q is [number, number] => !!q).map(q => L.latLng(q[0], q[1]));
+    m.parcels.forEach(pc => {
+      const vs = pts(pc.refs);
+      if (vs.length < 3) return;
+      L.polygon(vs, { color, weight: 2, opacity: 0.95, fillColor: color, fillOpacity: 0.15 })
+        .on('click', (ev: L.LeafletMouseEvent) => pop(ev, [['画地', pc.name || '(名前なし)'], ['面積 (座標法)', f3(pc.area) + ' m²'], ['構成点', pc.refs.length + ' 点'], ['ファイル', i.rec.name]]))
+        .addTo(group);
+    });
+    m.routes.forEach(rt => { const vs = pts(rt.refs); if (vs.length >= 2) L.polyline(vs, { color, weight: 3, opacity: 0.95 }).addTo(group); });
+    m.points.forEach((p, k) => {
+      const q = ll[k];
+      if (!q) return;
+      L.circleMarker(L.latLng(q[0], q[1]), { radius: 4, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.95 })
+        .on('click', (ev: L.LeafletMouseEvent) => pop(ev, [['点', (p.name || p.no) + (p.no ? ' (点番号 ' + p.no + ')' : '')], ['X (北)', f3(p.x)], ['Y (東)', f3(p.y)], ['H', p.h === null ? '(空欄)' : f3(p.h)], ['ファイル', i.rec.name]]))
+        .addTo(group);
+    });
+    if (!group.getLayers().length) { i.state = '日本の外になります (系の選び方を確かめてください)'; i.warn = true; return; }
+    if (GeoOverlay.map !== map) return;
+    group.addTo(map);
+    i.layer = group;
+    i.bounds = group.getBounds();
+    const [x0, y0, x1, y1] = m.bbox;
+    // 原点の近くだけにある座標は、現場で決めた座標 (任意の座標) のことが多い
+    const local = Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x1), Math.abs(y1)) < 2000;
+    const skipped = ParseWarn.snapshot().count;
+    i.state = [local ? '座標が系の原点から 2 km 以内です。現場で決めた座標なら位置は合いません' : '',
+      outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない行 ' + skipped.toLocaleString() + ' 行' : ''].filter(Boolean).join('、');
     i.warn = !!i.state;
   },
   /** 地物の .dbf の行を吹き出しに出す */

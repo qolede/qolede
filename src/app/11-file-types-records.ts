@@ -77,7 +77,8 @@ export const FileTypeConfig = {
   cad: {
     // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
     exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'dgn', 'dwf', 'dwfx', 'w2d',
-      'shp'],   // 【追加 0.947】ESRI Shapefile の図形 (属性の .dbf・座標系の .prj は同じフォルダから読む。50-shapefile)
+      'shp',   // 【追加 0.947】ESRI Shapefile の図形 (属性の .dbf・座標系の .prj は同じフォルダから読む。50-shapefile)
+      'sim', 'sima'],   // 【追加 0.956】SIMA (測量データ共通フォーマット)。座標・画地・縦断・横断を図にする (cad-engine/15-sima、53-sima)
     icon: '📐'
   },
   // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)

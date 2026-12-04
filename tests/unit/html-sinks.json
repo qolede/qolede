@@ -493,5 +493,11 @@
   "match": "attribution: ATTR",
   "method": "fixed",
   "why": "地図の出典 ATTR (26-geo-map)。固定の文字列だけ (0.955)"
+ },
+ {
+  "file": "app/53-sima.ts",
+  "match": "el.insertAdjacentHTML('beforeend', safeSanitize(h))",
+  "method": "sanitize",
+  "why": "SIMA の点・画地の中身 (点名・画地名はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.956)"
  }
 ]

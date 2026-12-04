@@ -47,6 +47,8 @@ self.onmessage = async function (e) {
       doc = await E.DgnReader.parse(buffer, fileName);   // 【追加 0.585】
     } else if (ext === 'shp') {
       doc = E.ShpReader.parse(buffer, fileName);   // 【追加 0.947】ESRI Shapefile (属性・座標系は本体が読む)
+    } else if (ext === 'sim' || ext === 'sima') {
+      doc = E.SimaReader.parse(buffer, fileName);   // 【追加 0.956】SIMA (測量データ共通フォーマット)
     } else if (ext === 'jwc') {
       // 【追加 0.190】DOS 版 Jw_cad の JWC
       doc = await JwcReader.parse(buffer, fileName, ezjwwPack);

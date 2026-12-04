@@ -1614,7 +1614,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const p = this.toScreen(ent.pos.x, ent.pos.y);
       ctx.beginPath();
       // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
-      ctx.arc(p[0], p[1], this.doc && this.doc._shp ? 2.5 : 0.75, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
+      ctx.arc(p[0], p[1], this.doc && (this.doc._shp || this.doc._sima) ? 2.5 : 0.75, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
       ctx.fill();
     } else if (ent instanceof CadText) {
       // 【追加 0.209】DXF・DWG の「両端揃え」(72=3) と「フィット」(72=5) は、点 10 から点 11 までに
