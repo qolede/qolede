@@ -10,6 +10,7 @@
 //     写真 1 枚の範囲 (数 km) ではほぼ平行四辺形なので、3 隅で決める誤差は小さい。
 //   ・.shp の図形は本体で読み (cad-engine の ShpReader)、緯度経度に直して描く。地物を押すと .dbf のその行を吹き出しに出す。
 //   ・【追加 0.956】SIMA (.sim) の座標点・画地・路線も重ねる。SIMA には座標系の定義が無いので、系は選んでもらう (ほかのファイルの系があればそれ)。
+//   ・【追加 0.957】DM (.dm) の要素 (面・線・円・点・方向) と図郭の枠も重ねる。系はインデックスの座標系か国土基本図の図郭番号から。注記は描かない。
 //   ・背景の地図の画像だけをインターネットから読む (26-geo-map と同じ)。写真・図形・属性はどこへも送らない。
 //     繋がっていなくても写真と図形は重ねて描く (背景が出ないだけ)。
 // =================================================================================================
@@ -24,7 +25,8 @@ import { sniffTextEncoding } from './11-file-types-records';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
 import { Dbf, Prj, ShpView } from './50-shapefile';
-import { CadPoint, CadPolyline, ParseWarn, ShpReader, SimaReader, shpBaseType, simaDecode } from '../cad-engine/index';
+import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, simaDecode } from '../cad-engine/index';
+import { DmView } from './54-dm';   // 【追加 0.957】
 
 // -------------------------------------------------------------------------------------------------
 // 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)
@@ -223,7 +225,7 @@ class AffineImage extends L.Layer {
 // 重ねる候補
 export interface GeoItem {
   rec: FileRec;
-  kind: 'photo' | 'shp' | 'sima';   // 【変更 0.956】sima を足した
+  kind: 'photo' | 'shp' | 'sima' | 'dm';   // 【変更 0.956】sima を足した 【変更 0.957】dm を足した
   world: FileRec | null;          // 写真のワールドファイル
   prj: FileRec | null;            // 同じ名前の .prj
   tiff: GeoTiffInfo | null;       // GeoTIFF のタグ (読んだとき)
@@ -237,6 +239,7 @@ export interface GeoItem {
 }
 const PHOTO_EXT = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'gif', 'bmp'];
 const SIMA_EXT = ['sim', 'sima'];   // 【追加 0.956】
+const DM_EXT = ['dm'];   // 【追加 0.957】
 const WORLD_EXT = ['tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'jpegw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'];
 const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
 const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');
@@ -289,6 +292,7 @@ export const GeoOverlay = {
     if (e === 'shp') return r;
     // 【追加 0.956】SIMA は座標の記録 (A01) があるものだけ (縦断・横断だけのものは地図に置けない)
     if (SIMA_EXT.includes(e)) return (await GeoOverlay.simaHasPoints(r)) ? r : null;
+    if (DM_EXT.includes(e)) return (await GeoOverlay.dmLooks(r)) ? r : null;   // 【追加 0.957】
     if (WORLD_EXT.includes(e)) return GeoOverlay.imageOfWorld(r);
     if (!PHOTO_EXT.includes(e)) return null;
     if (GeoOverlay.worldOf(r)) return r;
@@ -311,7 +315,7 @@ export const GeoOverlay = {
     if (!b) return;
     b.classList.toggle('active', GeoOverlay.isOpen);
     b.setAttribute('aria-pressed', String(GeoOverlay.isOpen));
-    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA を国土地理院の地図に重ねる (G)';
+    b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)';
   },
   /** 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
   async collect(subject: FileRec): Promise<GeoItem[]> {
@@ -325,6 +329,7 @@ export const GeoOverlay = {
       const e = extOf(r.name);
       if (e === 'shp') { out.push(mk(r, 'shp', null)); continue; }
       if (SIMA_EXT.includes(e)) { if (r === subject || await GeoOverlay.simaHasPoints(r)) out.push(mk(r, 'sima', null)); continue; }   // 【追加 0.956】
+      if (DM_EXT.includes(e)) { if (r === subject || await GeoOverlay.dmLooks(r)) out.push(mk(r, 'dm', null)); continue; }   // 【追加 0.957】
       if (!PHOTO_EXT.includes(e)) continue;
       const w = GeoOverlay.worldOf(r);
       if (w) { out.push(mk(r, 'photo', w)); continue; }
@@ -359,7 +364,7 @@ export const GeoOverlay = {
     if (GeoOverlay.onChange) GeoOverlay.onChange();
     const wait = document.createElement('div');
     wait.className = 'gm-msg';
-    wait.textContent = '同じフォルダの写真地図・シェープファイル・SIMA を探しています…';
+    wait.textContent = '同じフォルダの写真地図・シェープファイル・SIMA・DM を探しています…';
     host.appendChild(wait);
     const items = await GeoOverlay.collect(subject);
     if (seq !== GeoOverlay.seq || !GeoOverlay.isOpen) return;
@@ -518,7 +523,7 @@ export const GeoOverlay = {
       const nm = document.createElement('span');
       nm.className = 'go-name';
       nm.textContent = i.rec.name;
-      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
+      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : i.kind === 'dm' ? 'DM (数値地形図データ)' : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
       row.append(ck, sw, nm);
       if (i.state) { const st = document.createElement('span'); st.className = 'go-state'; st.textContent = i.state; row.appendChild(st); }
       if (i.bounds) {
@@ -555,8 +560,8 @@ export const GeoOverlay = {
     const info = GeoOverlay.info;
     if (!info) return;
     const drawn = GeoOverlay.items.filter(i => i.layer);
-    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length, sm = drawn.filter(i => i.kind === 'sima').length;
-    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個' + (sm ? '・SIMA ' + sm + ' 個' : '') + 'を重ねています'];
+    const ph = drawn.filter(i => i.kind === 'photo').length, sh = drawn.filter(i => i.kind === 'shp').length, sm = drawn.filter(i => i.kind === 'sima').length, dm = drawn.filter(i => i.kind === 'dm').length;
+    const t = ['写真 ' + ph + ' 枚・シェープファイル ' + sh + ' 個' + (sm ? '・SIMA ' + sm + ' 個' : '') + (dm ? '・DM ' + dm + ' 個' : '') + 'を重ねています'];
     if (navigator.onLine === false) t.push('オフラインのため背景の地図は出ません');
     info.textContent = t.join('。');
   },
@@ -595,6 +600,7 @@ export const GeoOverlay = {
   async draw(i: GeoItem) {
     if (i.kind === 'photo') await GeoOverlay.drawPhoto(i);
     else if (i.kind === 'sima') await GeoOverlay.drawSima(i);
+    else if (i.kind === 'dm') await GeoOverlay.drawDm(i);   // 【追加 0.957】
     else await GeoOverlay.drawShp(i);
   },
   async drawPhoto(i: GeoItem) {
@@ -769,6 +775,91 @@ export const GeoOverlay = {
     i.state = [local ? '座標が系の原点から 2 km 以内です。現場で決めた座標なら位置は合いません' : '',
       outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない行 ' + skipped.toLocaleString() + ' 行' : ''].filter(Boolean).join('、');
     i.warn = !!i.state;
+  },
+  // 【追加 0.957】DM: 先頭が図郭 (M) かインデックス (I) のレコードか
+  dmSeen: new WeakMap<Blob, Promise<boolean>>(),
+  dmLooks(r: FileRec): Promise<boolean> {
+    const f = r.file;
+    if (!f) return Promise.resolve(false);
+    let p = GeoOverlay.dmSeen.get(f);
+    if (!p) { p = f.slice(0, 2048).arrayBuffer().then(b => looksLikeDm(new Uint8Array(b)), () => false); GeoOverlay.dmSeen.set(f, p); }
+    return p;
+  },
+  /** DM の要素 (面・線・円・点・方向) と図郭の枠を描く。注記は描かない (地図の上では読みにくく、数も多い) */
+  async drawDm(i: GeoItem) {
+    const map = GeoOverlay.map;
+    const file = i.rec.file;
+    if (!map || !file) return;
+    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
+    ParseWarn.reset();
+    const { meta: m, ents } = DmReader.read(new Uint8Array(await file.arrayBuffer()));
+    if (!m.sheets.length) { i.state = '図郭 (M) のレコードがありません'; i.warn = true; return; }
+    const crs: Crs = m.geodetic === 0
+      ? { kind: 'no', label: '旧日本測地系 平面直角座標系' + (m.zone ? ' 第 ' + m.zone + ' 系' : ''), why: '旧日本測地系 (日本測地系で作成。測地成果識別コード 0) は数百 m ずれるので重ねません' }
+      : { kind: 'plane', zone: m.zone, label: m.zone ? '平面直角座標系 第 ' + m.zone + ' 系 (' + m.zoneWhy + ')' : '座標系の定義なし (DM)' };
+    if (!GeoOverlay.check(i, crs)) return;
+    const zone = GeoOverlay.zoneFor(crs);
+    let outside = 0;
+    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, y, x); if (!p) { outside++; return null; } return [p[1], p[0]]; };   // 図は x = 東、y = 北
+    const byElem = new Map<number, any[]>();
+    const put = (k: number, g: any) => { let a = byElem.get(k); if (!a) byElem.set(k, a = []); a.push(g); };
+    for (const e of ents) {
+      const k = Number(e.properties().handle);
+      if (!Number.isInteger(k) || k < 0) continue;
+      if (e instanceof CadPolyline) {
+        const vs = e.vertices().map(v => conv(v.point.x, v.point.y)).filter((p): p is [number, number] => !!p);
+        if (vs.length < 2) continue;
+        if (e.closed() && vs.length >= 3 && m.elems[k] && m.elems[k].t === 'E1') put(k, { type: 'Polygon', coordinates: [vs.concat([vs[0]])] });
+        else put(k, { type: 'LineString', coordinates: e.closed() ? vs.concat([vs[0]]) : vs });
+      } else if (e instanceof CadLine) {
+        const a = conv(e.start().x, e.start().y), b = conv(e.end().x, e.end().y);
+        if (a && b) put(k, { type: 'LineString', coordinates: [a, b] });
+      } else if (e instanceof CadCircle || e instanceof CadArc) {
+        const c = e.center(), rr = e.radius();
+        const a0 = e instanceof CadArc ? e.startAngle() : 0;
+        let a1 = e instanceof CadArc ? e.endAngle() : 360;
+        if (a1 <= a0) a1 += 360;
+        const n = Math.max(8, Math.min(64, Math.ceil((a1 - a0) / 10)));
+        const vs: [number, number][] = [];
+        for (let q = 0; q <= n; q++) { const t = (a0 + (a1 - a0) * q / n) * Math.PI / 180; const p = conv(c.x + rr * Math.cos(t), c.y + rr * Math.sin(t)); if (p) vs.push(p); }
+        if (vs.length >= 2) put(k, { type: 'LineString', coordinates: vs });
+      } else if (e instanceof CadPoint) {
+        const p = conv(e.pos.x, e.pos.y);
+        if (p) put(k, { type: 'Point', coordinates: p });
+      }
+    }
+    const feats: any[] = [];
+    for (const [k, gs] of byElem) feats.push({ type: 'Feature', properties: { k }, geometry: gs.length === 1 ? gs[0] : { type: 'GeometryCollection', geometries: gs } });
+    // 図郭の枠
+    for (const s of m.sheets) {
+      const cs = [[s.ll[0], s.ll[1]], [s.ll[0], s.ur[1]], [s.ur[0], s.ur[1]], [s.ur[0], s.ll[1]], [s.ll[0], s.ll[1]]].map(([x, y]) => conv(y, x));
+      if (cs.every(Boolean)) feats.push({ type: 'Feature', properties: { k: -1, sheet: s.id }, geometry: { type: 'LineString', coordinates: cs } });
+    }
+    if (!feats.length) { i.state = outside ? '日本の外になります (系の選び方を確かめてください)' : '描ける要素がありません'; i.warn = true; return; }
+    if (GeoOverlay.map !== map) return;
+    const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
+    const layer = L.geoJSON(feats as any, {
+      style: (f: any) => f && f.properties.k < 0 ? { color, weight: 2, opacity: 0.9, dashArray: '6 4', fill: false } : { color, weight: 1.2, opacity: 0.95, fillColor: color, fillOpacity: 0.12 },
+      pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 2.5, color, weight: 1, fillColor: color, fillOpacity: 0.9 }),
+      onEachFeature: (f, ly) => {
+        const k = Number((f as any).properties.k);
+        ly.on('click', (ev: L.LeafletMouseEvent) => {
+          const t = document.createElement('table');
+          t.className = 'gm-pop';
+          const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+          if (k < 0) add('図郭', String((f as any).properties.sheet));
+          else if (m.elems[k]) for (const [a, b] of DmView.elemRows(m, m.elems[k])) add(a, b);
+          add('ファイル', i.rec.name);
+          L.popup({ maxWidth: 360, maxHeight: 320 }).setLatLng(ev.latlng).setContent(t).openOn(map);
+        });
+      }
+    }).addTo(map);
+    i.layer = layer;
+    i.bounds = layer.getBounds();
+    const texts = m.counts.E7 || 0, skipped = ParseWarn.snapshot().count;
+    i.state = [outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めないレコード ' + skipped.toLocaleString() + ' 件' : '',
+      texts ? '注記 ' + texts.toLocaleString() + ' 件は描きません' : ''].filter(Boolean).join('、');
+    i.warn = !!(outside || skipped);
   },
   /** 地物の .dbf の行を吹き出しに出す */
   dbfCache: new WeakMap<Blob, Promise<Awaited<ReturnType<typeof ShpView.openDbf>> | null>>(),

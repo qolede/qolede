@@ -292,5 +292,6 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sxfFiles) rdoc._sxfFiles = plain._sxfFiles;         // 【追加 0.579】
   if (plain._shp) rdoc._shp = plain._shp;   // 【追加 0.947】Shapefile の図形の数・範囲
   if (plain._sima) rdoc._sima = plain._sima;   // 【追加 0.956】SIMA の点・画地・縦断・横断
+  if (plain._dm) rdoc._dm = plain._dm;   // 【追加 0.957】DM の図郭・要素の属性
   return rdoc;
 }
