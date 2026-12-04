@@ -10,22 +10,24 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // (点線 7 が長い二点鎖線に、一点鎖線 8 が別の鎖線になった。実物: 同じ図面の SFC の線種 7・10 が、P21 では 'dotted'・'dashed dotted')。
   // 表は「SXF の名前 → 図面の線種の名前と形」の 1 つにして、SFC は コード → 名前 → 形、P21 は 名前 → 形 で引く。
   // 形は mm (正 = 線、負 = 空き)。破線・点線・一点鎖線・二点鎖線は 0.871 までの形と名前のまま。ほかは JIS の線の組み立て (長い線・短い線・点の並び) に合わせた
+  // 【修正 0.974】線と空きの長さを SXF Ver.3.1 共通既定義要素編 1-2 の参考値 (線幅 0.5 mm 相当、単位 mm) にした。0.973 までは破線が 8・4 (長：空 = 2：1。仕様は 6・1.5 で 4：1)、
+  // 一点鎖線が 24・4・4・4 など、仕様と違う長さで、鎖線の点 (0.25) が 0.5 だった
   static SXF_FONTS: Array<[string, string, number[] | null]> = [
     ["continuous", "CONTINUOUS", null],
-    ["dashed", "DASHED", [8.0, -4.0]],
-    ["dashed spaced", "SXF_DASHED_SPACED", [8.0, -12.0]],
-    ["long dashed dotted", "SXF_LONG_DASHED_DOTTED", [24.0, -4.0, 0.5, -4.0]],
-    ["long dashed double-dotted", "SXF_LONG_DASHED_DOUBLE_DOTTED", [24.0, -4.0, 0.5, -4.0, 0.5, -4.0]],
-    ["long dashed triplicate-dotted", "SXF_LONG_DASHED_TRIPLICATE_DOTTED", [24.0, -4.0, 0.5, -4.0, 0.5, -4.0, 0.5, -4.0]],
-    ["dotted", "DOT", [0.5, -4.0]],
-    ["chain", "CENTER", [24.0, -4.0, 4.0, -4.0]],
-    ["chain double dash", "PHANTOM", [24.0, -4.0, 4.0, -4.0, 4.0, -4.0]],
-    ["dashed dotted", "SXF_DASHED_DOTTED", [8.0, -4.0, 0.5, -4.0]],
-    ["double-dashed dotted", "SXF_DOUBLE_DASHED_DOTTED", [8.0, -4.0, 8.0, -4.0, 0.5, -4.0]],
-    ["dashed double-dotted", "SXF_DASHED_DOUBLE_DOTTED", [8.0, -4.0, 0.5, -4.0, 0.5, -4.0]],
-    ["double-dashed double-dotted", "SXF_DOUBLE_DASHED_DOUBLE_DOTTED", [8.0, -4.0, 8.0, -4.0, 0.5, -4.0, 0.5, -4.0]],
-    ["dashed triplicate-dotted", "SXF_DASHED_TRIPLICATE_DOTTED", [8.0, -4.0, 0.5, -4.0, 0.5, -4.0, 0.5, -4.0]],
-    ["double-dashed triplicate-dotted", "SXF_DOUBLE_DASHED_TRIPLICATE_DOTTED", [8.0, -4.0, 8.0, -4.0, 0.5, -4.0, 0.5, -4.0, 0.5, -4.0]]
+    ["dashed", "DASHED", [6, -1.5]],
+    ["dashed spaced", "SXF_DASHED_SPACED", [6, -6]],
+    ["long dashed dotted", "SXF_LONG_DASHED_DOTTED", [12, -1.5, 0.25, -1.5]],
+    ["long dashed double-dotted", "SXF_LONG_DASHED_DOUBLE_DOTTED", [12, -1.5, 0.25, -1.5, 0.25, -1.5]],
+    ["long dashed triplicate-dotted", "SXF_LONG_DASHED_TRIPLICATE_DOTTED", [12, -1.5, 0.25, -1.5, 0.25, -1.5, 0.25, -1.5]],
+    ["dotted", "DOT", [0.25, -1.5]],
+    ["chain", "CENTER", [12, -1.5, 3.5, -1.5]],
+    ["chain double dash", "PHANTOM", [12, -1.5, 3.5, -1.5, 3.5, -1.5]],
+    ["dashed dotted", "SXF_DASHED_DOTTED", [6, -1.5, 0.25, -1.5]],
+    ["double-dashed dotted", "SXF_DOUBLE_DASHED_DOTTED", [6, -1.5, 6, -1.5, 0.25, -1.5]],
+    ["dashed double-dotted", "SXF_DASHED_DOUBLE_DOTTED", [6, -1.5, 0.25, -1.5, 0.25, -1.5]],
+    ["double-dashed double-dotted", "SXF_DOUBLE_DASHED_DOUBLE_DOTTED", [6, -1.5, 6, -1.5, 0.25, -1.5, 0.25, -1.5]],
+    ["dashed triplicate-dotted", "SXF_DASHED_TRIPLICATE_DOTTED", [6, -1.5, 0.25, -1.5, 0.25, -1.5, 0.25, -1.5]],
+    ["double-dashed triplicate-dotted", "SXF_DOUBLE_DASHED_TRIPLICATE_DOTTED", [6, -1.5, 6, -1.5, 0.25, -1.5, 0.25, -1.5, 0.25, -1.5]]
   ];
   /** SXF の線種の名前 (P21 の DRAUGHTING_PRE_DEFINED_CURVE_FONT の名前) → 図面の線種の名前。知らない名前は実線 */
   static lineTypeBySxfName(sxfName: string) {

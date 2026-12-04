@@ -198,6 +198,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   props.sxfColorCode = po.sxfColorCode;
   if (po.rasterIdx !== undefined) props.rasterIdx = po.rasterIdx;   // 【追加 0.575】
   if (po.ltScale !== undefined) props.ltScale = po.ltScale;   // 【追加 0.952】
+  if (po.fixAt) props.fixAt = new Point2D(po.fixAt.x, po.fixAt.y);   // 【追加 0.974】SXF の矢印・点マーカの置き場所
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
   if (e.base && e.dir && e.ray !== undefined) return new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);   // 【追加 0.971】
@@ -235,6 +236,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (e.opaque) h.opaque = true;   // 【追加 0.605】
     if (e.style) h.style = e.style;   // 【追加 0.706】
     if (Array.isArray(e.patLines)) h.patLines = e.patLines;
+    if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
     return h;
   }
   if (e._blockName !== undefined && e.pos !== undefined) return new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
@@ -298,6 +300,8 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sxfTitle) rdoc._sxfTitle = plain._sxfTitle;   // 【追加 0.578】
   if (plain._sxfSafName) rdoc._sxfSafName = plain._sxfSafName;   // 【追加 0.579】
   if (plain._sxfFiles) rdoc._sxfFiles = plain._sxfFiles;         // 【追加 0.579】
+  if (plain._sxfOrder) rdoc._sxfOrder = true;   // 【追加 0.974】
+  if (plain._sxfCheck) rdoc._sxfCheck = plain._sxfCheck;   // 【追加 0.974】
   if (plain._shp) rdoc._shp = plain._shp;   // 【追加 0.947】Shapefile の図形の数・範囲
   if (plain._sima) rdoc._sima = plain._sima;   // 【追加 0.956】SIMA の点・画地・縦断・横断
   if (plain._dm) rdoc._dm = plain._dm;   // 【追加 0.957】DM の図郭・要素の属性

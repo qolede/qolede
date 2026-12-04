@@ -13,6 +13,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   // 【追加 0.294】TypeScript のための値の宣言 (静的な値。式の展開の数を数える)
   declare static _expandOut: number;
   declare static _expandCallCount: number;
+  static _inFix = false;
+  static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
   declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------
   /**
@@ -395,6 +397,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       np.penNumber = p.penNumber;
       if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
       if (p.ltScale !== undefined) np.ltScale = p.ltScale;   // 【追加 0.952】
+      if (p.fixAt) np.fixAt = p.fixAt;   // 【追加 0.974】
       if (p.rasterColor) np.rasterColor = p.rasterColor;   // 【追加 0.576】
       if (p.jwwScreenColor) np.jwwScreenColor = p.jwwScreenColor;   // 【追加 0.758】
       return np;
@@ -406,6 +409,24 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         const tp = (pt: Point2D) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
     // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
     const emit = (e: CadEntity) => {
+        // 【追加 0.974】SXF の矢印・点マーカ (属性に置き場所 fixAt がある図形) は、置き場所を移し、回転 (と鏡像) だけを掛ける。
+        // 部分図の縮尺・作図部品の倍率は掛けない (実装規約 1-4・1-6: 用紙の上の大きさで描く)。0.973 までは矢印を描かず、点マーカは点だけだった
+        const fa = e._props && e._props.fixAt;
+        if (fa && !DocumentPostProcessor._inFix) {
+          const at = tp(fa);
+          const sg = (v: number) => (v < 0 ? -1 : 1);
+          const one = new CadInsert('*SXFFIX', at, sg(insert.xScale()), sg(insert.yScale()), insert.rotation(), ip);
+          DocumentPostProcessor._inFix = true;
+          let xs: CadEntity[];
+          try { xs = this.transformInsertEntities(one, new CadBlock('*SXFFIX', fa, [e]), blocks, depth + 1, nextVisited); } finally { DocumentPostProcessor._inFix = false; }
+          for (const x of xs) {
+            const np = Object.assign(Object.create(Object.getPrototypeOf(x._props)), x._props) as EntityProperties;
+            np.fixAt = at;
+            x._props = np;
+            result.push(x);
+          }
+          return;
+        }
         if (e instanceof CadLine) {
           result.push(new CadLine(tp(e.startPt), tp(e.endPt), resolveByBlock(e._props)));
         } else if (e instanceof CadCircle) {
@@ -502,12 +523,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const h = new CadHatch(e.boundariesArr.map((loop: Point2D[]) => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props));
           if (e.opaque) h.opaque = true;   // 【追加 0.605】
           if (e.style) h.style = e.style;   // 【追加 0.706】
+          if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
           // 【追加 0.706】模様の線の組も置く先へ: 基準点は点として、向き・ずれ・破線の長さは線形の部分 (LA〜LD) で変える
           if (e.patLines) h.patLines = e.patLines.map(l => {
             const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
             const Ux = LA * ux + LB * uy, Uy = LC * ux + LD * uy, k = Math.hypot(Ux, Uy) || 1;
             const b = tp(new Point2D(l.x, l.y));
-            return { a: Math.atan2(Uy, Ux) * 180 / Math.PI, x: b.x, y: b.y, dx: LA * l.dx + LB * l.dy, dy: LC * l.dx + LD * l.dy, dash: l.dash.map(d => d * k) };
+            return { a: Math.atan2(Uy, Ux) * 180 / Math.PI, x: b.x, y: b.y, dx: LA * l.dx + LB * l.dy, dy: LC * l.dx + LD * l.dy, dash: e.patPaper ? l.dash : l.dash.map(d => d * k) };   // 【変更 0.974】用紙の mm の破線はそのまま
           });
           result.push(h);
         } else if (e instanceof CadDimension) {
@@ -532,7 +554,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (nonUni && Math.abs(Math.sin(e.rotation() * Math.PI / 180)) > 1e-12) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) emit(x);
-        } else for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) result.push(x);
+        } else {
+          const own = DocumentPostProcessor.owners, ol = e.properties().layerName;   // 【追加 0.974】
+          for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
+            if (own) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
+            result.push(x);
+          }
+        }
       } else emit(e);
     }
     this._expandOut = (this._expandOut || 0) + result.length;

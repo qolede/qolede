@@ -502,6 +502,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   declare jwwScreenColor?: CadColor;   // 【追加 0.758】JWW の jw_cad の画面の色 (設定で選んだときだけ使う。color は印刷向けの色)
   declare rasterColor?: CadColor;   // 【追加 0.576】青くする前の色。モノクロのラスタはこの色で描く
   declare ltScale?: number;   // 【追加 0.952】図形の線種の尺度 (DXF の 48。無ければ 1)
+  declare fixAt?: Point2D;   // 【追加 0.974】SXF の矢印・点マーカ: 用紙の上の大きさが決まっている記号の置き場所。部分図・作図部品に置いても、回転と移動だけを受け、倍率を受けない (実装規約 1-4・1-6)
   declare rasterIdx?: number;   // 【追加 0.575】SXF のラスタの存在範囲を示す折線のとき、CadDocument._sxfRasters の番号
   // Line weight value meaning "use layer's line weight".
   static LW_BY_LAYER = -1.0;
@@ -1038,6 +1039,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   declare opaque?: boolean;   // 【追加 0.605】JWW の円のソリッド。四角のソリッド (CadSolid) と同じく、濃く塗って輪郭線を引かない
   declare style?: number;   // 【追加 0.706】DXF の HATCH の 75 (0 = 1 つおき、1 = いちばん外側だけ、2 = 内側も全部)
   declare patLines?: HatchPatLine[];   // 【追加 0.706】模様の線の組 (DXF の 78 の後の 53・43・44・45・46・79・49)
+  declare patPaper?: boolean;   // 【追加 0.974】patLines の破線の長さが用紙の上の mm (SXF のハッチング線の線種)。部分図の倍率を掛けない
   // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
   // (SOLID=0, LINE_PATTERN=1, PREDEFINED=2)。
   static HatchType = {
@@ -1302,6 +1304,8 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
   declare _sxfFiles?: string[];    // 【追加 0.579】ATRU の属性「ファイル名」の値
+  declare _sxfOrder?: boolean;     // 【追加 0.974】SXF (SFC): 定義の順に描く (実装規約 2-1)。配置のレイヤを隠すと中身も隠す
+  declare _sxfCheck?: import('./19-sxf-check').SxfCheckNote[];   // 【追加 0.974】SXF: 読み取りで分かった、仕様に合わない所・確かめる所
   declare _shp?: import('./14-shapefile').ShpMeta;   // 【追加 0.947】Shapefile の図形の数・範囲 (ShpReader)
   declare _sima?: import('./15-sima').SimaMeta;   // 【追加 0.956】SIMA の点・画地・縦断・横断 (SimaReader)
   declare _dm?: import('./16-dm').DmMeta;   // 【追加 0.957】数値地形図データ (DM) の図郭・要素の属性 (DmReader)

@@ -82,7 +82,7 @@ describe('SFC の色・線種・線幅・レイヤ (C7・C8・C9・C12・C14)', 
     const doc = await sfc(F(10, "pre_defined_font_feature(\\'chain\\')") + F(20, "pre_defined_font_feature(\\'continuous\\')") +
       line(30, 1, 1, 1) + line(40, 1, 2, 1) + line(50, 1, 7, 1) + line(60, 1, 8, 1) + line(70, 1, 9, 1) + line(80, 1, 10, 1) + line(90, 1, 16, 1) + SHEET(100));
     expect(doc.entities().map(e => e.properties().lineTypeName)).toEqual(['CONTINUOUS', 'DASHED', 'DOT', 'CENTER', 'PHANTOM', 'SXF_DASHED_DOTTED', '']);
-    expect(doc.lineTypes()['SXF_DASHED_DOTTED']).toEqual([8, -4, 0.5, -4]);
+    expect(doc.lineTypes()['SXF_DASHED_DOTTED']).toEqual([6, -1.5, 0.25, -1.5]);   // 【変更 0.974】共通既定義要素編 1-2 の参考値
     expect(SxfConstants.SXF_FONTS.map(f => f[0])).toEqual(['continuous', 'dashed', 'dashed spaced', 'long dashed dotted', 'long dashed double-dotted', 'long dashed triplicate-dotted', 'dotted', 'chain',
       'chain double dash', 'dashed dotted', 'double-dashed dotted', 'dashed double-dotted', 'double-dashed double-dotted', 'dashed triplicate-dotted', 'double-dashed triplicate-dotted']);
   });
