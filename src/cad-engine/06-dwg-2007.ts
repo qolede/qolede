@@ -68,7 +68,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // LAYOUT から読んだシート名・タブ順をここで渡す。
     return DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), this.parseLineTypes());
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale));   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ==== R2007 Container Format ====
@@ -244,6 +244,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // -------------------------------------------------------------------------------------------------
   // ---- R2007 File Header ----
   readFileHeader() {
+    // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
+    if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
     // Read 0x3D8 bytes at offset 0x80
     // RS de-interleave with blockCount=3, dataSize=239 -> 717 bytes
     const rsDec = Dwg2007Parser.decodeRs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
@@ -284,6 +286,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     while (p + 64 <= sb.byteLength) {
       const nLen = sb.getBigInt64(p + 32, true),
         pCnt = sb.getBigInt64(p + 56, true);
+      // 【追加 0.970】区画の大きさ (0x00) と暗号化 (0x10。1 = パスワードで暗号化)。仕様書 5 の区画の表
+      const secSize = Number(sb.getBigInt64(p, true)), encrypted = sb.getBigInt64(p + 16, true);
       p += 64;
       if (nLen < 0 || nLen > 1024) break; // 明らかに不正な値のみ本当に打ち切る
       if ((nLen as any) === 0) continue;   // 【注 0.294】nLen は BigInt なので、この比べ方は成り立たない (0.293 までと同じ動きのまま)。 // 【重大バグ修正】name長0・ページ数0の空(未使用)エントリは
@@ -295,16 +299,19 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const pages = [];
       for (let k = 0; k < Number(pCnt); k++) {
         pages.push({
+          start: Number(sb.getBigInt64(p, true)),   // 【追加 0.970】区画の中の位置 (0 だけのページは書かれないので、間を 0 で埋める)
           pId: Number(sb.getBigInt64(p + 16, true)),
           uSize: Number(sb.getBigInt64(p + 24, true)),
           cSize: Number(sb.getBigInt64(p + 32, true))
         });
         p += 56;
       }
-      if (sName === "AcDb:AcDbObjects") this.objectsData = this.readDataSection(pages);
-      else if (sName === "AcDb:Handles") DwgHelpers.parseHandlesSection(this.readDataSection(pages), this.objectMap);
-      else if (sName === "AcDb:Header") headerData = this.readDataSection(pages);
-      else if (sName === "AcDb:Classes") classData = this.readDataSection(pages);
+      const want = sName === "AcDb:AcDbObjects" || sName === "AcDb:Handles" || sName === "AcDb:Header" || sName === "AcDb:Classes";
+      if (want && encrypted === 1n) throw DwgHelpers.encryptedError();   // 【追加 0.970】
+      if (sName === "AcDb:AcDbObjects") this.objectsData = this.readDataSection(pages, secSize);
+      else if (sName === "AcDb:Handles") DwgHelpers.parseHandlesSection(this.readDataSection(pages, secSize), this.objectMap);
+      else if (sName === "AcDb:Header") headerData = this.readDataSection(pages, secSize);
+      else if (sName === "AcDb:Classes") classData = this.readDataSection(pages, secSize);
     }
     // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
     // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
@@ -319,6 +326,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       else sPos += 16;
     }
     this.maintRelease = this.data[0x0B];
+    this.headerVars = DwgHelpers.readHeaderVars(headerData, this.ver, this.maintRelease || 0, null);   // 【追加 0.970】
     this.readClasses(classData);
     // 【v0.91】LAYER_CONTROL(型 50)を探していなかったため、
     // R2007/R2010 では parseLayers() が起動すらできなかった。
@@ -334,8 +342,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return Number(sComp) < Number(sUncomp) ? Dwg2007Parser.decompressR2007(peData.subarray(0, Number(sComp)), Number(sUncomp)) : peData.subarray(0, Number(sUncomp));
   }
   // -------------------------------------------------------------------------------------------------
-  readDataSection(pages: { pId: number; cSize: number; uSize: number }[]) {
-    const bufs = [];
+  // 【変更 0.970】ページを区画の中の位置 (start) に置く。0.969 までは並んだ順につなぎ、0 だけのページ (ファイルに書かれない) の後ろがずれた
+  readDataSection(pages: { pId: number; cSize: number; uSize: number; start?: number }[], secSize = 0) {
+    const bufs: { data: Uint8Array; start: number }[] = [];
     let tot = 0;
     // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
     // 記録の圧縮後の大きさがファイルに残る分より大きいページも断る (0.946 までは記録どおりに Reed-Solomon の表を確保した)
@@ -353,16 +362,10 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const rsData = this.data.subarray(phys.off, phys.off + rsSize);
       const peData = Dwg2007Parser.decodeRs(rsData, bc, 251);
       const d = p.cSize < p.uSize ? Dwg2007Parser.decompressR2007(peData.subarray(0, p.cSize), p.uSize) : peData.subarray(0, p.uSize);
-      bufs.push(d);
+      bufs.push({ data: d, start: p.start === undefined ? NaN : p.start });
       tot += d.length;
     }
-    const out = new Uint8Array(tot);
-    let c = 0;
-    for (const b of bufs) {
-      out.set(b, c);
-      c += b.length;
-    }
-    return out;
+    return DwgHelpers.assemblePages(bufs, secSize);
   }
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】resolveLayerName等のオブジェクト検査用に、type/dsを一切

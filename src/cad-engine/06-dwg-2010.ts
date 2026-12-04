@@ -59,7 +59,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     // LAYOUT から読んだシート名・タブ順をここで渡す。
     return DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), this.parseLineTypes());
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale));   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Container Format (Chapter 4, same as R2004) ----
@@ -69,6 +69,8 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     this.isR2013 = (vStr === "AC1027" || vStr === "AC1032");
     this.ver = parseInt(vStr.slice(4), 10);
     this.maintRelease = this.data[0x0B];
+    // 【追加 0.970】0x18 の Security flags の 1 は「データを暗号化した」(パスワードの保護。仕様書 4.1)
+    if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
     const magic = DwgHelpers.generateMagicSequence(0x6C);
     const decrypted = new Uint8Array(0x6C);
     for (let i = 0; i < 0x6C; i++) decrypted[i] = this.data[0x80 + i] ^ magic[i];
@@ -99,72 +101,20 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     // 【追加 0.944】壊れたファイルで区画の表のページが見つからないときは、形式の誤りとして知らせる (Q42-03。0.943 までは TypeError)
     if (!secMapPage) throw new FormatError("Section map page not found");
     const secMapData = this.readSystemSection(secMapPage.addr, 0x4163003B);
-    const buf = new DataView(secMapData.buffer, secMapData.byteOffset, secMapData.byteLength);
-    const numDesc = buf.getInt32(0, true);
-    let sPos = 20;
-    let classData = null;
-    let headerData = null; // 【重大バグ修正】以前はforループ内で宣言されており、
-    // ループ外のif(headerData)到達時にはブロックスコープ外でReferenceErrorになっていた
-    for (let i = 0; i < numDesc; i++) {
-      sPos += 8;
-      const pageCount = buf.getInt32(sPos, true);
-      sPos += 4;
-      const maxDecSize = buf.getInt32(sPos, true);
-      sPos += 4;
-      sPos += 4; // 【重大バグ修正】不明な固定値フィールド(4バイト)のみをスキップする
-      // (以前は12バイト分スキップしており、compressedフラグをsectionIdの値で
-      // 誤って読み、セクション名の読み取り開始位置も4バイトずれていた)
-      const comp = buf.getInt32(sPos, true);
-      sPos += 4; // compressed
-      sPos += 4; // sectionId(未使用、スキップ)
-      sPos += 4; // encrypted(未使用、スキップ)
-      const nameBytes = new Uint8Array(secMapData.buffer, secMapData.byteOffset + sPos, 64);
-      const name = DwgHelpers.extractString(nameBytes);
-      sPos += 64;
-      if (name === "AcDb:AcDbObjects" || name === "AcDb:Handles" || name === "AcDb:Header" || name === "AcDb:Classes") {
-        const pages = [];
-        let total = 0;
-        // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
-        // 0.946 までは 1 ページを並べた数だけ展開してつなぎ、131 KB のファイルで 800 MB を超えた。見つからないページは TypeError だった
-        const usedPages = new Set<number>();
-        for (let p = 0; p < pageCount; p++) {
-          const pId = buf.getInt32(sPos, true);
-          sPos += 4;
-          const dSize = buf.getInt32(sPos, true);
-          sPos += 12;
-          const page = this.pageById(pId);
-          if (!page) throw new FormatError("Data page not found");
-          if (usedPages.has(pId)) continue;   // 二度目は読まない
-          usedPages.add(pId);
-          const cData = this.data.subarray(page.addr + 32, page.addr + 32 + dSize);
-          const dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData;
-          total += dData.length;
-          if (total > DWG_SECTION_BYTES) throw new FormatError("Section too large");
-          pages.push(dData);
-        }
-        const combined = new Uint8Array(total);
-        let cOff = 0;
-        for (const p of pages) {
-          combined.set(p, cOff);
-          cOff += p.length;
-        }
-        if (name === "AcDb:AcDbObjects") this.objectsData = combined;
-        else if (name === "AcDb:Handles") DwgHelpers.parseHandlesSection(combined, this.objectMap);
-        else if (name === "AcDb:Header") headerData = combined;
-        else classData = combined;
-      } else {
-        sPos += pageCount * 16;
-      }
-    }
-    // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
-    // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
-    // スキャン自体が実行されなかった(実データ: building.dwgでentities=0になる
-    // 原因だった)。スキャンは常に実行する。
+    // 【変更 0.970】区画の組み立ては R2004 と共通 (DwgHelpers.readR2004DataSections)。ページの始まりの位置・0 だけのページ・区画の大きさ・暗号化 (仕様書 4.5)
+    const secs = DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), ["AcDb:AcDbObjects", "AcDb:Handles", "AcDb:Header", "AcDb:Classes"]);
+    const objs = secs.get("AcDb:AcDbObjects");
+    if (objs) this.objectsData = objs;
+    const handles = secs.get("AcDb:Handles");
+    if (handles) DwgHelpers.parseHandlesSection(handles, this.objectMap);
+    const headerData = secs.get("AcDb:Header") || null;
+    const classData = secs.get("AcDb:Classes") || null;
     if (headerData) {
       const sentinel = new Uint8Array([0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F]);
       let ssPos = DwgHelpers.findSentinel(headerData, sentinel);
       if (ssPos < 0) ssPos = 0;
       else ssPos += 16;
+      this.headerVars = DwgHelpers.readHeaderVars(headerData, this.ver, this.maintRelease || 0, null);   // 【追加 0.970】
     }
     this.readClasses(classData);
     // 【v0.91】LAYER_CONTROL(型 50)を探していなかったため、

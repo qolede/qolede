@@ -3,6 +3,9 @@ import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadH
 import { DocumentPostProcessor } from './01-post-process';
 import type { Bounds2D, CadEntity } from './00-model';
 import type { DwgHandleRef, DwgLayoutInfo } from './06-dwg-base';
+import { DwgBitReader, DwgDecompressor } from './06-dwg-bits';   // 【追加 0.970】
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
+import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
 // =================================================================================================
 export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
@@ -113,16 +116,18 @@ export class DwgHelpers {
     return 'windows-1252';
   }
   static getCharset(cp: string | number) {
+    // 【変更 0.970】番号の表を足した (ANSI_936・949・950・1253〜1258・874、ISO 8859、DOS の各ページ)。仕様書 3.2.5 は「0x13 の RS が
+    // コードページ」とだけ書き、番号の意味は AutoCAD の DWGCODEPAGE の並び (0 未定・1 ASCII・2〜10 ISO 8859-1〜9・11〜21 DOS・
+    // 22 DOS932・23 Mac・24 BIG5・25 KSC5601・26 JOHAB・27 DOS866・28〜36 ANSI 1250〜1257・37 ANSI 874・38 ANSI 932・39 ANSI 936・
+    // 40 ANSI 949・41 ANSI 950・42 ANSI 1361・43 UTF-16 (ANSI 1200)・44 ANSI 1258)。0.969 までは 9 つだけで、残りは 1252 として読んだ
+    // (中国語の簡体字 ANSI_936 の図面の文字が化けた)。43 は R2007 より前の T の文字には使われないので UTF-8 のまま。
+    // 11〜21 (DOS 437・850 など) はブラウザーの TextDecoder が読めない (例外になる) ので 1252 として読む
     const m: Record<string, string> = {
-      22: 'shift_jis',
-      24: 'big5',
-      25: 'euc-kr',
-      28: 'windows-1250',
-      29: 'windows-1251',
-      30: 'windows-1252',
-      31: 'gb2312',
-      38: 'shift_jis',
-      43: 'utf-8'
+      1: 'windows-1252', 2: 'iso-8859-1', 3: 'iso-8859-2', 4: 'iso-8859-3', 5: 'iso-8859-4', 6: 'iso-8859-5', 7: 'iso-8859-6',
+      8: 'iso-8859-7', 9: 'iso-8859-8', 10: 'iso-8859-9', 22: 'shift_jis', 23: 'macintosh', 24: 'big5', 25: 'euc-kr',
+      26: 'euc-kr', 27: 'ibm866', 28: 'windows-1250', 29: 'windows-1251', 30: 'windows-1252', 31: 'gb2312', 32: 'windows-1253',
+      33: 'windows-1254', 34: 'windows-1255', 35: 'windows-1256', 36: 'windows-1257', 37: 'windows-874', 38: 'shift_jis', 39: 'gbk',
+      40: 'euc-kr', 41: 'big5', 42: 'euc-kr', 43: 'utf-8', 44: 'windows-1258'
     };
     return m[cp] || 'windows-1252';
   }
@@ -216,12 +221,15 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【0.319】ビューポート (CadViewport) も図形と同じ列に入れて返す (用紙空間のブロックの中身。finishDocument で振り分ける)
-  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number, rgb: number | null = null) {
+  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number, rgb: number | null = null, ltScale = 1) {
     const lwMm = this.dwgLineWeightToMm(lineweight);
     // 【v0.90】DWG も ACI 番号のまま保持する (256=ByLayer / 0=ByBlock)
     // 【追加 0.580】実 RGB を持つ図形はその色で描く
     const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : CadColor.byIndex(colorIndex);
-    (entity as CadEntity)._props = EntityProperties.of(handle.toString(16), layerName, color, lineTypeName, lwMm);
+    const props = EntityProperties.of(handle.toString(16), layerName, color, lineTypeName, lwMm);
+    // 【追加 0.970】図形の線種の尺度 (DXF の 48 と同じく 1 でないときだけ持つ)
+    if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) props.ltScale = ltScale;
+    (entity as CadEntity)._props = props;
     return entity as CadEntity;
   }
   // -------------------------------------------------------------------------------------------------
@@ -359,6 +367,146 @@ export class DwgHelpers {
     if (size & 0x8000) { size = (size & 0x7FFF) | (rd(fb - 32) << 15); info += 16; }
     const e = end - info, st = e - size;
     return st >= start && st < e ? [st, e] : null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】パスワードで保護 (暗号化) された DWG を開けないことを知らせる文。仕様書 4.1 の Security flags (0x18) の 1 と、
+  // 区画の表 (4.5・5) の Encrypted = 1。0.969 までは見ずに暗号のまま展開し、壊れた図面か「図形がありません」になった
+  static encryptedError() {
+    return new UserError("この DWG はパスワードで保護 (暗号化) されているため開けません。作成したソフトでパスワードを外して保存し直してからご覧ください。");
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】R2004 形式 (AC1018・AC1024 以降) の区画の表 (仕様書 4.5) から、names の区画を組み立てる。
+  // 0.969 までは R2004・R2010 の読み取りが同じ処理を別々に持ち、ページを並んだ順につないでいた。仕様書では
+  //   ・中身が 0 だけのページはファイルに書かれない。ページの「始まりの位置」(8 バイト) が前のページの終わりより後ろなら、その間は 0
+  //   ・区画の大きさ (先頭の 8 バイト) が論理の大きさで、最後のページの後ろの詰め物は中身ではない
+  //   ・Encrypted = 1 の区画はパスワードで暗号化されている
+  // と決まっている。0 のページを飛ばしたファイルでは、そこから後ろのオブジェクトの位置がずれて図形が落ちていた
+  static readR2004DataSections(data: Uint8Array, mapData: Uint8Array, pageById: (id: number) => { addr: number } | undefined, names: string[]) {
+    const buf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
+    const out = new Map<string, Uint8Array<ArrayBuffer>>();
+    const numDesc = buf.getInt32(0, true);
+    let pos = 20;
+    for (let i = 0; i < numDesc && pos + 96 <= mapData.length; i++) {
+      const secSize = Number(buf.getBigUint64(pos, true));
+      const pageCount = buf.getInt32(pos + 8, true);
+      const maxDecSize = buf.getInt32(pos + 12, true);
+      const comp = buf.getInt32(pos + 20, true);
+      const encrypted = buf.getInt32(pos + 28, true);
+      const name = DwgHelpers.extractString(mapData.subarray(pos + 32, pos + 96));
+      pos += 96;
+      if (!(pageCount >= 0) || pos + pageCount * 16 > mapData.length) throw new FormatError("DWG の区画の表が正しくありません");
+      if (!names.includes(name)) { pos += pageCount * 16; continue; }
+      if (encrypted === 1) throw DwgHelpers.encryptedError();
+      const pages: { data: Uint8Array; start: number }[] = [];
+      // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読む (0802 のレビューの C8 の (b) の残り)
+      const usedPages = new Set<number>();
+      let total = 0;
+      for (let p = 0; p < pageCount; p++) {
+        const pId = buf.getInt32(pos, true), dSize = buf.getInt32(pos + 4, true), start = Number(buf.getBigUint64(pos + 8, true));
+        pos += 16;
+        const page = pageById(pId);
+        if (!page) throw new FormatError("Data page not found");
+        if (usedPages.has(pId)) continue;   // 二度目は読まない
+        usedPages.add(pId);
+        const cData = data.subarray(page.addr + 32, page.addr + 32 + Math.max(0, dSize));
+        const dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData;
+        total += dData.length;
+        if (total > DWG_SECTION_BYTES) throw new FormatError("Section too large");
+        pages.push({ data: dData, start });
+      }
+      out.set(name, DwgHelpers.assemblePages(pages, secSize));
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】ページを「始まりの位置」に置いて 1 つの区画にする (R2004 形式の 4.5、R2007 の 5 の区画の表)。間の書かれていない所は 0。
+  // 区画の大きさ (size) が分かれば、それより後ろ (最後のページの詰め物) は切る。位置の記録がおかしい (前のページと重なる・大きすぎる) ときは、
+  // 0.969 までと同じく並んだ順につなぐ
+  static assemblePages(pages: { data: Uint8Array; start: number }[], size: number): Uint8Array<ArrayBuffer> {
+    let ok = pages.length > 0, end = 0, prev = 0;
+    for (const p of pages) {
+      if (!(Number.isSafeInteger(p.start) && p.start >= prev)) { ok = false; break; }
+      prev = p.start + p.data.length;
+      end = Math.max(end, prev);
+    }
+    if (ok && end > DWG_SECTION_BYTES) ok = false;
+    if (!ok) {
+      let tot = 0;
+      for (const p of pages) tot += p.data.length;
+      const cat = new Uint8Array(tot);
+      let c = 0;
+      for (const p of pages) { cat.set(p.data, c); c += p.data.length; }
+      return cat;
+    }
+    const len = Number.isSafeInteger(size) && size > 0 ? Math.min(size, end) : end;
+    const outBuf = new Uint8Array(len);
+    for (const p of pages) if (p.start < len) outBuf.set(p.data.subarray(0, len - p.start), p.start);
+    return outBuf;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】ヘッダーの変数 (仕様書 9 章、AcDb:Header・R2000 までは区画 0) のうち、線種の尺度 ($LTSCALE) までを読む。
+  // 0.969 までは区画を見つけるだけで中身を読まず、全体の線種の尺度を 1 として描いた (DXF は 0.952 から $LTSCALE を掛けている)。
+  // 並び: (R2013 から BLL) BD×4 (最初は 412148564080.0・続く 3 つは 1.0)、TV×4 (R2007 からは文字の流れにあり本体には無い)、BL×2、
+  // (R13・R14 BS)、(R2004 より前 H)、B の並び (版で増減)、BS の並び、(R2004 から BL×3)、BS×19、BD LTSCALE、BD TEXTSIZE。
+  // 始まりは見張りの 16 バイトの後の RL (大きさ)。R2010・R2013 の保守版 4 以上と R2018 からはもう 1 つ RL がある。
+  // R2007 からは本体の長さ (ビット) の RL が続く (仕様書は R2007 だけと書くが、見本では R2010〜R2018 にもある)。BLL の長さは
+  // 3 ビット (仕様書は 3B と書くが、見本では 3 ビット)。仕様書の書き方も残して組み合わせを順に試し、先頭の決まった値
+  // (412148564080.0 と 1.0) が読めたものを採る。読めなければ null (線種の尺度は 1 のまま)
+  static readHeaderVars(data: Uint8Array | null, ver: number, maint: number, decoder: TextDecoder | null): { ltScale: number; textSize: number; lunits: number } | null {
+    if (!data) return null;
+    const sentinel = new Uint8Array([0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F]);
+    const sPos = DwgHelpers.findSentinel(data, sentinel);
+    if (sPos < 0) return null;
+    const base = sPos + 16 + 4 + (((ver === 24 || ver === 27) && maint > 3) || ver >= 32 ? 4 : 0);
+    const tries: [boolean, number][] = [];
+    for (const bitSize of ver >= 21 ? [true, false] : [false]) for (const bll of ver >= 27 ? [1, 0] : [0]) tries.push([bitSize, bll]);
+    for (const [bitSize, bll] of tries) {
+      try {
+        const start = base + (bitSize ? 4 : 0);
+        if (start >= data.length) continue;
+        const r = new DwgBitReader(data, start * 8, data.length * 8);
+        if (decoder) r.setDecoder(decoder);
+        if (ver >= 27) {
+          const n = bll === 0 ? r.read3B() : r.readBits(3);
+          for (let i = 0; i < n; i++) r.readUnsignedByte();
+        }
+        const d0 = r.readBD(), d1 = r.readBD(), d2 = r.readBD(), d3 = r.readBD();
+        if (Math.abs(d0 - 412148564080.0) > 1 || d1 !== 1 || d2 !== 1 || d3 !== 1) continue;
+        if (ver < 21) for (let i = 0; i < 4; i++) r.readText();
+        r.readBL(); r.readBL();
+        if (ver <= 14) r.readBS();
+        if (ver < 18) r.readHandle();
+        let nb = 2 + 7 + 4 + 2 + 3 + 2;   // DIMASO・DIMSHO / PLINEGEN〜LIMCHECK / USRTIMER〜SPLFRAME / MIRRTEXT・WORLDVIEW / TILEMODE〜VISRETAIN / DISPSILH・PELLIPSE
+        if (ver <= 14) nb += 1 + 1 + 2 + 1 + 1;   // DIMSAV・BLIPMODE・ATTREQ と ATTDIA・WIREFRAME・DELOBJ
+        if (ver >= 18) nb += 1;
+        for (let i = 0; i < nb; i++) r.readBit();
+        r.readBS();   // PROXYGRAPHICS
+        if (ver <= 14) r.readBS();   // DRAGMODE
+        r.readBS();   // TREEDEPTH
+        const lunits = r.readBS();
+        r.readBS(); r.readBS(); r.readBS();   // LUPREC・AUNITS・AUPREC
+        if (ver <= 14) r.readBS();   // OSMODE
+        r.readBS();   // ATTMODE
+        if (ver <= 14) r.readBS();   // COORDS
+        r.readBS();   // PDMODE
+        if (ver <= 14) r.readBS();   // PICKSTYLE
+        if (ver >= 18) { r.readBL(); r.readBL(); r.readBL(); }
+        for (let i = 0; i < 19; i++) r.readBS();   // USERI1〜5・SPLINESEGS〜TEXTQLTY
+        const ltScale = r.readBD(), textSize = r.readBD();
+        if (!(lunits >= 1 && lunits <= 6) || !(Number.isFinite(ltScale) && ltScale > 0) || !(Number.isFinite(textSize) && textSize >= 0)) continue;
+        return { ltScale, textSize, lunits };
+      } catch (e) {
+        continue;
+      }
+    }
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】全体の線種の尺度を線種の表に掛ける (DXF の 0.952 と同じ扱い)
+  static applyLtScale(lineTypes: Record<string, number[]>, ltScale: number | null | undefined) {
+    if (!(ltScale !== null && ltScale !== undefined && Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1)) return lineTypes;
+    for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
+    return lineTypes;
   }
   // -------------------------------------------------------------------------------------------------
   static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
