@@ -1267,6 +1267,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfFiles?: string[];    // 【追加 0.579】ATRU の属性「ファイル名」の値
   declare _shp?: import('./14-shapefile').ShpMeta;   // 【追加 0.947】Shapefile の図形の数・範囲 (ShpReader)
   declare _sima?: import('./15-sima').SimaMeta;   // 【追加 0.956】SIMA の点・画地・縦断・横断 (SimaReader)
+  declare _dm?: import('./16-dm').DmMeta;   // 【追加 0.957】数値地形図データ (DM) の図郭・要素の属性 (DmReader)
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
   declare _blocks: Record<string, CadBlock>;

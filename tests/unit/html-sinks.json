@@ -499,5 +499,11 @@
   "match": "el.insertAdjacentHTML('beforeend', safeSanitize(h))",
   "method": "sanitize",
   "why": "SIMA の点・画地の中身 (点名・画地名はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.956)"
+ },
+ {
+  "file": "app/54-dm.ts",
+  "match": "box.insertAdjacentHTML('beforeend', safeSanitize(h))",
+  "method": "sanitize",
+  "why": "DM の要素の属性 (注記・属性レコードの文字はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.957)"
  }
 ]
