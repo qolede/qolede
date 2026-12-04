@@ -10,10 +10,12 @@ import { showPreview } from './07-show-preview';
 export const ReadLogView = {
   el: null as HTMLElement | null,
   problemsOnly: false,
+  specOnly: false,     // 【追加 0.963】要領の下見だけを見る (SpecCheck の状態表示から開いたとき)
   formatOnly: false,   // 【追加 0.867】形式の照合 (判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
   NOTE_ALL: '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。',
   // 【追加 0.902】形式の照合だけの表示のときの説明 (全ファイルを調べた結果なので、開いていないファイルも載る)
+  NOTE_SPEC: '要領に沿っているかの下見 (第 1 段) の結果です。管理ファイル・成果品の中の DTD・ファイル名から、必須の項目・書かれたファイルの有無・名前の決まり・日付・連番などを軽く確かめました。公式の電子納品チェックシステムの代わりではありません。納品の前には公式のチェックシステムで確かめてください。',
   NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (形式を判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
   init() {
@@ -88,7 +90,14 @@ export const ReadLogView = {
     box2.id = 'readlog-format';
     box2.addEventListener('change', () => { ReadLogView.formatOnly = box2.checked; ReadLogView.render(); });
     lab2.append(box2, ' 形式の照合だけ (判定できない・拡張子と違う)');
-    bar.append(sum, lab, lab2);
+    const lab3 = document.createElement('label');
+    const box3 = document.createElement('input');
+    box3.type = 'checkbox';
+    box3.id = 'readlog-spec';
+    box3.addEventListener('change', () => { ReadLogView.specOnly = box3.checked; if (box3.checked) { ReadLogView.formatOnly = false; box2.checked = false; } ReadLogView.render(); });
+    box2.addEventListener('change', () => { if (box2.checked) { ReadLogView.specOnly = false; box3.checked = false; } });
+    lab3.append(box3, ' 要領の下見だけ');
+    bar.append(sum, lab, lab2, lab3);
     const scroll = document.createElement('div');
     scroll.className = 'auth-scroll';
     const t = document.createElement('table');
@@ -113,8 +122,11 @@ export const ReadLogView = {
   show(mode?: string) {
     const el = ReadLogView.el || ReadLogView.build();
     ReadLogView.formatOnly = mode === 'format';
+    ReadLogView.specOnly = mode === 'spec';   // 【追加 0.963】
     const fb = document.getElementById('readlog-format') as HTMLInputElement | null;
     if (fb) fb.checked = ReadLogView.formatOnly;
+    const sb = document.getElementById('readlog-spec') as HTMLInputElement | null;
+    if (sb) sb.checked = ReadLogView.specOnly;
     ReadLogView.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     el.hidden = false;
     ReadLogView.render();
@@ -136,7 +148,7 @@ export const ReadLogView = {
     for (const e of list) {
       // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
       const items = Array.from(e.items.entries())
-        .filter(([k, it]) => ReadLogView.formatOnly ? k === 'format' : (k !== 'format' || it.problem)).map(([, it]) => it);
+        .filter(([k, it]) => ReadLogView.specOnly ? k === 'spec' : ReadLogView.formatOnly ? k === 'format' : (k !== 'spec' && (k !== 'format' || it.problem))).map(([, it]) => it);   // 【変更 0.963】要領の下見は下見だけの表示で
       if (!items.length) continue;
       const problem = items.some(i => i.problem);
       if (ReadLogView.problemsOnly && !problem) continue;
@@ -148,8 +160,9 @@ export const ReadLogView = {
       const w = tr.insertCell();
       for (const it of items) for (const text of it.texts) {
         const d = document.createElement('div');
-        d.textContent = (it.problem ? '⚠ ' : '・') + text;
-        if (it.problem) d.className = 'readlog-problem';
+        const bad = it.problem && !/^注意: /.test(text) && !/^適用要領基準 /.test(text);   // 【変更 0.963】要領の下見は、誤りの行だけに印
+        d.textContent = (bad ? '⚠ ' : '・') + text;
+        if (bad) d.className = 'readlog-problem';
         w.appendChild(d);
       }
       const o = tr.insertCell();
@@ -168,11 +181,11 @@ export const ReadLogView = {
     const s = pageEl('readlog-summary');
     // 【修正 0.902】形式の照合だけの表示では、件数と説明をその表に合わせる。0.901 までは開いたファイルの数 (「1 ファイル」) と
     // 「まだ開いていないファイルは載りません」のままで、150 行以上並ぶ表と合わなかった (0.877 のレビューの U6)
-    s.textContent = ReadLogView.formatOnly
+    s.textContent = ReadLogView.formatOnly || ReadLogView.specOnly
       ? shown + ' ファイル (うち問題のあるもの ' + shownProblems + ')'
       : c.files + ' ファイル (うち問題のあるもの ' + c.problems + ')' + (ReadLogView.problemsOnly ? '・表示 ' + shown : '');
     const note = document.getElementById('readlog-note');
-    if (note) note.textContent = ReadLogView.formatOnly ? ReadLogView.NOTE_FORMAT : ReadLogView.NOTE_ALL;
+    if (note) note.textContent = ReadLogView.specOnly ? ReadLogView.NOTE_SPEC : ReadLogView.formatOnly ? ReadLogView.NOTE_FORMAT : ReadLogView.NOTE_ALL;
     if (!shown) {
       const td = tb.insertRow().insertCell();
       td.colSpan = 3;

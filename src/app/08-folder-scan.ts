@@ -16,6 +16,7 @@ import type { ScanFile } from './02-file-rec';
 import type { TreeDataNode } from './13-tree-view';
 import { ReadLog } from './02-read-log';   // 【追加 0.861】
 import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
+import { SpecCheck } from './15-spec-check';   // 【追加 0.963】
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
 interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; }
 /** 管理 XML から拾ったファイル 1 つの情報 */
@@ -936,6 +937,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     TreeMode.init();            // 【v0.95】保存されたモードでツリーを描画
     TreeAuth.start();
     void FormatSummary.start();   // 【追加 0.867】形式の集計 (手の空いたときに進める)
+    void SpecCheck.start(filesArray);   // 【追加 0.963】要領の下見 (管理ファイルを含む全ファイル)
     // 【追加 0.861】読めなかったファイルを、読み取り結果の一覧に名前で出す (0.693 までは件数だけ)
     // 【変更 0.901】読めなかったフォルダ (「…/」) は、フォルダの名前と「中身を読めなかった」で載せる (R1)
     for (const p of ScanProgress.failed) {

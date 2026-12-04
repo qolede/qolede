@@ -518,7 +518,7 @@
       @media (pointer: coarse) {
         #search-kinds .search-kind { min-height: 36px; padding: 0 12px; }
         #statusbar { padding-top: 1px; padding-bottom: 1px; }
-        #sb-formats, #sb-readlog, #sb-auth { min-height: 28px; }
+        #sb-formats, #sb-readlog, #sb-spec, #sb-auth { min-height: 28px; }
         #auth-cols, #auth-paper { min-height: 36px; }
         #page-bar button { width: 44px; min-width: 44px; height: 40px; }
         .lp-actions button { min-height: 36px; }

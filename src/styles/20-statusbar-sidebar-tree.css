@@ -333,6 +333,7 @@
 
       /* 【追加 0.861】読み取り結果の一覧を開くボタン。状態表示の文字と同じ見た目で、高さを変えない */
       #sb-readlog,
+      #sb-spec,
       #sb-formats {
         flex: 0 0 auto;
         font: inherit;
@@ -348,6 +349,8 @@
 
       #sb-readlog:hover,
       #sb-readlog:focus-visible,
+      #sb-spec:hover,
+      #sb-spec:focus-visible,
       #sb-formats:hover,
       #sb-formats:focus-visible {
         outline: 1px solid currentColor;
@@ -364,4 +367,6 @@
       }
 
       #sb-readlog.sb-readlog-bad { font-weight: bold; }
-      #sb-readlog[hidden], #sb-formats[hidden] { display: none; }
+      #sb-readlog[hidden], #sb-formats[hidden], #sb-spec[hidden] { display: none; }
+      #sb-spec { flex: 0 1000 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; }   /* 【追加 0.963】 */
+      #sb-spec.sb-spec-bad { font-weight: bold; }

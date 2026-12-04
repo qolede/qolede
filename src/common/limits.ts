@@ -22,6 +22,7 @@ export const SHEET_COLS = 16384;                     // シートの列の数 (E
 export const SHEET_ROWS = 1048576;                   // シートの行の数 (Excel の最大)
 export const XLSX_SHEET_SPLIT_BYTES = 4_000_000;     // 【追加 0.904】xlsx のシートの XML (展開した大きさ) がこれより大きいときは、行の並びを塊に分けて解析する (バイト)
 export const XLSX_SHEET_PIECE_CHARS = 1_000_000;     // 【追加 0.904】その 1 つの塊の大きさ (文字数。行の区切りまで少し伸びる)
+export const SPEC_XML_BYTES = mb(20);                // 【追加 0.963】要領の下見で読む管理ファイル・DTD の大きさの上限 (これより大きいものは読まない)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
 export const SHEET_VIRTUAL_CELLS = 60000;            // 見える行 × 列がこれより多い表は、見ている所の行だけを作る (少ない表は今までどおり、下へ足していく)
 export const SHEET_WINDOW_CELLS = 30000;             // 仮想化した表で一度に作るセルの数のめやす (見ている所の上下の余白を含む)

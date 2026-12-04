@@ -505,5 +505,11 @@
   "match": "box.insertAdjacentHTML('beforeend', safeSanitize(h))",
   "method": "sanitize",
   "why": "DM の要素の属性 (注記・属性レコードの文字はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.957)"
+ },
+ {
+  "file": "common/spec-check.ts",
+  "match": "new DOMParser().parseFromString(clean, 'text/xml')",
+  "method": "parse-only",
+  "why": "要領の下見 (0.963)。管理ファイルを解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
  }
 ]
