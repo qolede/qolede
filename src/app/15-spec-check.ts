@@ -4,7 +4,7 @@
 // 公式の電子納品チェックシステムの代わりではない (一覧の説明にも書く)。
 import { ignored } from '../common/ignore';
 import { SPEC_XML_BYTES } from '../common/limits';
-import { isManagementXml, specCheck, specRoots } from '../common/spec-check';
+import { indexTypos, isManagementXml, specCheck, specRoots } from '../common/spec-check';
 import type { SpecFinding, SpecXml } from '../common/spec-check';
 import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';
 import { AppState } from './02-app-state';
@@ -14,6 +14,7 @@ import { detectEncodingAndReadText } from './11-file-types-records';
 
 
 export const SpecCheck = {
+  FIX: '直し方: ',   // 【追加 0.989】読み取り結果の記録で、直し方の行の頭
   gen: 0,
   counts: { error: 0, warn: 0, files: 0, running: false, ran: false },
   // scanned: フォルダの読み込みで集めた全ファイル (管理ファイルはツリー (AppState.files) に出ないことがあるので、こちらを見る)
@@ -24,7 +25,8 @@ export const SpecCheck = {
     const files = recs.map(r => r.path);
     const ids = new Map<string, string>();   // 格納パス → ツリーの id (一覧の「開く」)
     for (const fd of AppState.files) if (fd && fd.file && fd.id) ids.set(String(fd.file.customPath || fd.name), fd.id);
-    if (!specRoots(files).length) { SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false }; SpecCheck.update(); return; }
+    if (!specRoots(files).length && !indexTypos(files).length) {   // 【変更 0.989】管理ファイルの名前の打ち間違いだけでも出す
+      SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false }; SpecCheck.update(); return; }
     SpecCheck.counts = { error: 0, warn: 0, files: 0, running: true, ran: false };
     SpecCheck.update();
     const xmls: SpecXml[] = [];
@@ -61,7 +63,10 @@ export const SpecCheck = {
       if (list.some(f => f.level !== 'info')) c.files++;
       c.error += list.filter(f => f.level === 'error').length;
       c.warn += list.filter(f => f.level === 'warn').length;
-      ReadLog.put(p, name, ids.get(p) || null, 'spec', list.map(f => (f.level === 'error' ? '誤り: ' : f.level === 'warn' ? '注意: ' : '') + f.msg), err);
+      // 【変更 0.989】直し方のある指摘は、次の行に「直し方: 」を付けて置く (一覧では字下げして出し、CSV では同じ行の別の列にする)
+      const texts: string[] = [];
+      for (const f of list) { texts.push((f.level === 'error' ? '誤り: ' : f.level === 'warn' ? '注意: ' : '') + f.msg); if (f.fix) texts.push(SpecCheck.FIX + f.fix); }
+      ReadLog.put(p, name, ids.get(p) || null, 'spec', texts, err);
     }
     SpecCheck.update();
   },

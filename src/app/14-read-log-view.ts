@@ -8,6 +8,20 @@ import { ReadLog } from './02-read-log';
 import type { ReadLogEntry } from './02-read-log';
 import { showPreview } from './07-show-preview';
 
+type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
+const FIX = '直し方: ';   // 【追加 0.989】要領の下見の直し方の行の頭 (15-spec-check の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
+/** 【追加 0.989】keep に合う行と、そのすぐ後の直し方の行だけを残す */
+function keepWithFix(texts: string[], keep: (t: string) => boolean): string[] {
+  const out: string[] = [];
+  let last = false;
+  for (const t of texts) {
+    if (t.startsWith(FIX)) { if (last) out.push(t); continue; }
+    last = keep(t);
+    if (last) out.push(t);
+  }
+  return out;
+}
+
 export const ReadLogView = {
   el: null as HTMLElement | null,
   problemsOnly: false,
@@ -18,7 +32,7 @@ export const ReadLogView = {
   backFocus: null as HTMLElement | null,
   NOTE_ALL: '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。',
   // 【追加 0.902】形式の照合だけの表示のときの説明 (全ファイルを調べた結果なので、開いていないファイルも載る)
-  NOTE_SPEC: '要領に沿っているかの下見 (第 1 段) の結果です。管理ファイル・成果品の中の DTD・ファイル名から、必須の項目・書かれたファイルの有無・名前の決まり・日付・連番などを軽く確かめました。公式の電子納品チェックシステムの代わりではありません。納品の前には公式のチェックシステムで確かめてください。',
+  NOTE_SPEC: '要領に沿っているかの下見の結果です。管理ファイル・成果品の中の DTD・ファイル名から、必須の項目・書かれたファイルの有無・名前の決まり・日付・連番・工期や境界座標の整合・フォルダの中身などを軽く確かめました。指摘の下の「→ 直し方」は目安です。公式の電子納品チェックシステムの代わりではありません。納品の前には公式のチェックシステムで確かめてください。',
   NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (形式を判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
   // 【追加 0.979】要領の下見の指摘の種類 (UIUX改良案 6)。行の文から、ファイルごとに違う所 (末尾の括弧の中・フォルダ名やファイル名) を除いたもの。
@@ -110,7 +124,15 @@ export const ReadLogView = {
     box3.addEventListener('change', () => { ReadLogView.specOnly = box3.checked; ReadLogView.specKey = ''; if (box3.checked) { ReadLogView.formatOnly = false; box2.checked = false; } ReadLogView.render(); });
     box2.addEventListener('change', () => { if (box2.checked) { ReadLogView.specOnly = false; box3.checked = false; } });
     lab3.append(box3, ' 要領の下見だけ');
-    bar.append(sum, lab, lab2, lab3);
+    // 【追加 0.989】いま並んでいる指摘を CSV に保存する (受注者に返す・検査の記録に残す)
+    const csv = document.createElement('button');
+    csv.type = 'button';
+    csv.className = 'tb-btn';
+    csv.id = 'readlog-csv';
+    csv.textContent = 'CSV で保存';
+    csv.title = 'いま一覧に並んでいる内容を、1 指摘 1 行の CSV (Excel で開ける) に保存します';
+    csv.addEventListener('click', () => ReadLogView.csv());
+    bar.append(sum, lab, lab2, lab3, csv);
     // 【追加 0.979】要領の下見の、指摘の種類ごとの件数 (押すとその種類だけに絞る)
     const groups = document.createElement('div');
     groups.id = 'readlog-groups';
@@ -165,7 +187,12 @@ export const ReadLogView = {
     // 【変更 0.964】先に絞ってから並べる (並べ替えは 1 つの Collator で)。行は ROWS_MAX まで作り、残りは件数だけ出す。
     // 0.963 までは全部の記録を localeCompare で並べ、全部の行を作ったので、名前の指摘が 3 万件の成果品で一覧を開くのに 30 秒ほど止まった
     // (0.963 のレビュー D-5)
-    const picked: { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[] = [];
+    const { picked, groups } = ReadLogView.pick();
+    ReadLogView.renderRows(tb, picked, groups);
+  },
+  // 【変更 0.989】絞り込みを CSV と分け合う
+  pick(): { picked: Picked; groups: Map<string, { n: number; error: boolean }> } {
+    const picked: Picked = [];
     const groups = new Map<string, { n: number; error: boolean }>();   // 【追加 0.979】
     for (const e of ReadLog.entries.values()) {
       // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
@@ -175,6 +202,7 @@ export const ReadLogView = {
         // 【追加 0.979】指摘の種類ごとに数える (ファイルの数)。種類を選んでいれば、その種類の行だけを残す
         const seen = new Set<string>();
         for (const it of items) for (const t of it.texts) {
+          if (t.startsWith(FIX)) continue;   // 【追加 0.989】直し方の行は種類に数えない
           const k = ReadLogView.specKindOf(t);
           if (seen.has(k)) continue;
           seen.add(k);
@@ -184,7 +212,7 @@ export const ReadLogView = {
           groups.set(k, g);
         }
         if (ReadLogView.specKey) {
-          items = items.map(it => ({ ...it, texts: it.texts.filter(t => ReadLogView.specKindOf(t) === ReadLogView.specKey) })).filter(it => it.texts.length);
+          items = items.map(it => ({ ...it, texts: keepWithFix(it.texts, t => ReadLogView.specKindOf(t) === ReadLogView.specKey) })).filter(it => it.texts.length);
         }
       }
       if (!items.length) continue;
@@ -194,6 +222,9 @@ export const ReadLogView = {
     }
     const coll = new Intl.Collator('ja', { numeric: true });
     picked.sort((a, b) => coll.compare(a.e.path, b.e.path));
+    return { picked, groups };
+  },
+  renderRows(tb: HTMLTableSectionElement, picked: Picked, groups: Map<string, { n: number; error: boolean }>) {
     let shown = 0, shownProblems = 0;
     for (const { e, items, problem } of picked) {
       shown++;
@@ -205,6 +236,7 @@ export const ReadLogView = {
       const w = tr.insertCell();
       for (const it of items) for (const text of it.texts) {
         const d = document.createElement('div');
+        if (text.startsWith(FIX)) { d.className = 'readlog-fix'; d.textContent = '→ ' + text; w.appendChild(d); continue; }   // 【追加 0.989】
         const bad = it.problem && ReadLogView.isSpecError(text);   // 【変更 0.963】要領の下見は、誤りの行だけに印
         d.textContent = (bad ? '⚠ ' : '・') + text;
         if (bad) d.className = 'readlog-problem';
@@ -246,6 +278,39 @@ export const ReadLogView = {
       td.colSpan = 3;
       td.textContent = ReadLogView.problemsOnly ? '問題のあるファイルはありません' : 'まだ記録はありません';
     }
+    const cb = document.getElementById('readlog-csv');
+    if (cb) cb.hidden = !shown;   // 【追加 0.989】
+  },
+  // 【追加 0.989】いま並んでいる内容の CSV (UTF-8、BOM 付き)。列は 区分・ファイル・内容・直し方。区分は 誤り・注意・知らせ (下見) か 問題・知らせ
+  csvText(): string {
+    const q = (v: unknown) => {
+      let t = String(v == null ? '' : v);
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;   // Excel が式として動かさないように (14-auth-list と同じ)
+      return '"' + t.replace(/"/g, '""') + '"';
+    };
+    const lines = [['No.', '区分', 'ファイル', '内容', '直し方'].map(q).join(',')];
+    let n = 0;
+    for (const { e, items } of ReadLogView.pick().picked) for (const it of items) {
+      const texts = it.texts;
+      for (let i = 0; i < texts.length; i++) {
+        const t = texts[i];
+        if (t.startsWith(FIX)) continue;
+        const fix = i + 1 < texts.length && texts[i + 1].startsWith(FIX) ? texts[i + 1].slice(FIX.length) : '';
+        const m = /^(誤り|注意): /.exec(t);
+        const kind = m ? m[1] : ReadLogView.specOnly ? '知らせ' : it.problem ? '問題' : '知らせ';
+        lines.push([++n, kind, e.path, m ? t.slice(m[0].length) : t, fix].map(q).join(','));
+      }
+    }
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  },
+  csv() {
+    const blob = new Blob([ReadLogView.csvText()], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = ReadLogView.specOnly ? '要領の下見.csv' : ReadLogView.formatOnly ? '形式の照合.csv' : '読み取り結果.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   },
   // 【追加 0.979】指摘の種類ごとの件数の札。誤りを先に、同じなら多い順。押すとその種類だけに絞り、もう一度押すと戻す
   renderGroups(groups: Map<string, { n: number; error: boolean }>) {
