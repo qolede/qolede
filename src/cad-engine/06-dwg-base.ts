@@ -8,6 +8,10 @@ import { DwgBitReader } from './06-dwg-bits';
 import { readDwgHatch } from './06-dwg-hatch';
 import { DwgHelpers } from './06-dwg-helpers';
 import { SplineEvaluator } from './09-transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
+import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './06-dwg-annot';   // 【追加 0.973】
+import type { DwgMLeader } from './06-dwg-annot';
+import { CadWipeout, CadXline } from './00-model';   // 【追加 0.973】
+import { buildMLeader, buildTolerance } from './17-annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
@@ -22,10 +26,14 @@ export interface DwgEntityHead {
   ltF: number; plF: number; matF: number; shF: number; vis: number; lw: number; noLinks: boolean; byLayerLt: boolean;
   invis?: number;   // 【追加 0.953】
   ltScale?: number;   // 【追加 0.970】図形の線種の尺度 (DXF の 48)
+  owner?: bigint;     // 【追加 0.973】所有者 (種類 0 のとき。ブロックの中の図形)
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader';
+  tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
+  ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
+  table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
   wide?: WideVertex[];   // 【追加 0.616】幅のある LWPOLYLINE の頂点
   hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number;
   cols?: number; rows?: number; dx?: number; dy?: number;
@@ -33,7 +41,8 @@ interface DwgPending {
   ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
 }
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002 };
+// 【追加 0.973】ARC_DIMENSION 1003・MULTILEADER 1004・ACAD_TABLE 1005 (固定の番号の無いクラスの図形)
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005 };
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -56,6 +65,7 @@ export class BaseDwgParser {
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
   declare _pend: DwgPending | null;
+  declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number } | null> | undefined;   // 【追加 0.973】
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare blockCtrl: bigint;
@@ -534,7 +544,7 @@ export class BaseDwgParser {
   // R13〜R2000 は同じブロックの図形が前後のリンクでつながっているので、次の図形を this._next に控える
   _commonHandles(o: DwgEntityHead) {
     const hr = this.handleSectionReader(o.info), v = this.ver;
-    if (o.mode === 0) hr.readHandle();   // 所有者
+    if (o.mode === 0) o.owner = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);   // 所有者 (【変更 0.973】属性の定義の描き方に使う)
     for (let i = 0; i < o.reac; i++) hr.readHandle();
     if (!o.xDicMissing) hr.readHandle();
     let layerRef = null, ltRef = null;
@@ -604,7 +614,8 @@ export class BaseDwgParser {
     }
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
-  static DRAWN = new Set([1, 2, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 44, 45, 47, 77, 78, 1001, 1002]);
+  // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005]);
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -641,7 +652,7 @@ export class BaseDwgParser {
   _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
     const selfH = o.selfH;
     const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale);
-    if (o.type >= 20 && o.type <= 26) {
+    if ((o.type >= 20 && o.type <= 26) || o.type === 1003) {   // 【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
       const d = ent0 as CadDimension;
       hr.readHandle();   // DIMSTYLE
       const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
@@ -698,6 +709,30 @@ export class BaseDwgParser {
       if (!out) return null;
       if (pend.ex) for (const e of out) DwgHelpers.flipOcs(e, pend.ex);
       return out;
+    }
+    if (pend && pend.kind === 'tolerance' && pend.tol) {   // 【追加 0.973】TOLERANCE。文字の高さ・隙間は寸法スタイルから
+      const t = pend.tol;
+      let height = t.height, gap = t.gap;
+      try {
+        const ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        if (ds && !(height > 0)) { const sc = ds.scale > 0 ? ds.scale : 1; height = ds.txt * sc; gap = ds.gap * sc; }
+      } catch (e) { ParseWarn.skip("BaseDwgParser.tolerance", e); }
+      if (!(height > 0)) height = 2.5;
+      if (!(gap >= 0)) gap = height / 4;
+      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const out = buildTolerance(t.text, new Point2D(t.ins[0], t.ins[1]), new Point2D(t.xdir[0], t.xdir[1]), height, gap, props);
+      return out && out.length ? out : null;
+    }
+    if (pend && pend.kind === 'mleader' && pend.ml) {   // 【追加 0.973】MULTILEADER。ハンドルは線ごとの線種・矢印、文字のスタイルかブロック
+      const m = pend.ml;
+      let blockName: string | null = null;
+      try {
+        for (let i = 0; i < m.lineHandles; i++) hr.readHandle();
+        const h = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        if (m.block) blockName = this.readBlockHeaderName(h);
+      } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
+      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
     }
     if (pend && (pend.kind === 'image')) {
       let name = '';
@@ -777,6 +812,36 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】IMAGEDEF (画像の定義) からファイル名を読む
+  // 【追加 0.973】図形が配置の空間 (モデル・レイアウト) にあるか。種類 1・2 はレイアウト・モデル、0 は所有者のブロック (*Paper_Space はレイアウト)
+  _isLayoutOwned(o: DwgEntityHead) {
+    if (o.mode !== 0) return true;
+    if (!o.owner) return false;
+    const name = this.readBlockHeaderName(o.owner);
+    return !!name && /^\*(model|paper)_space/i.test(name);
+  }
+  // 【追加 0.973】寸法スタイル (DIMSTYLE、型 69) の文字の高さ・尺度・隙間 (TOLERANCE に使う)。読めなければ null
+  _dimStyleSizes(h: bigint) {
+    if (!h || !this.objectMap.has(h)) return null;
+    this._dimStyleCache ||= new Map();
+    if (this._dimStyleCache.has(h)) return this._dimStyleCache.get(h) || null;
+    let out: { scale: number; txt: number; gap: number } | null = null;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      if (info.type === 69) {
+        this._objHead(info);
+        const r = info.reader, sr = info.stringReader;
+        this.readNameString(r, sr);
+        r.readBit();
+        if (!info.dsAlreadyConsumed) r.readBS();
+        r.readBit();
+        const T = () => (sr ? sr.readTU() : r.readText());
+        const d = readDwgDimStyleSizes(r, T, this.ver);
+        if (Number.isFinite(d.txt) && d.txt > 0 && Number.isFinite(d.scale) && Number.isFinite(d.gap)) out = d;
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.dimStyle", e); }
+    this._dimStyleCache.set(h, out);
+    return out;
+  }
   _imageDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
@@ -847,7 +912,9 @@ export class BaseDwgParser {
       const size = view.getUint32(16, true);
       let pos = 20;
       const v = this.ver;
-      if (v >= 24 && this.maintRelease > 3) pos += 4;
+      // 【変更 0.973】R2018 は保守版によらず RL がもう 1 つある (仕様書 9 章のヘッダーと同じ「R2018+」。クラスの所の 5.8 は R2010 からの
+      // 保守版 4 以上とだけ書く)。0.972 までは保守版 0 の R2018 の見本でクラスの表が空になり、クラス番号の図形がすべて落ちた
+      if ((v >= 24 && this.maintRelease > 3) || v >= 32) pos += 4;
       let bitSize = 0;
       if (v >= 21) { bitSize = view.getUint32(pos, true); pos += 4; }
       const start = pos * 8;
@@ -1013,7 +1080,7 @@ export class BaseDwgParser {
         try { r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; }
         catch (e) { ParseWarn.skip("BaseDwgParser.mtextSpacing", e); }
       }
-    } else if (type === 1 || type === 2) { // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)
+    } else if (type === 1 || type === 2 || type === 3) { // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)・【追加 0.973】ATTDEF
       // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
       // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
       // dataFlagsビットフラグは「1の場合はデフォルト値を使い読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
@@ -1047,14 +1114,34 @@ export class BaseDwgParser {
         if ((dataFlags & 0x40) === 0) hAlign = r.readBS();
         if ((dataFlags & 0x80) === 0) vAlign = r.readBS();
       }
-      if (type === 2) {
-        // 属性: R2010 以降は版 (R2018 は加えて種類)。1 行の属性だけを読む。隠す印 (フラグ 1) が立っていれば描かない
+      if (type === 2 || type === 3) {
+        // 属性: R2010 以降は版 (R2018 は加えて種類)。隠す印 (フラグ 1) が立っていれば描かない
         if (v >= 24) r.readUnsignedByte();
-        if (v >= 32) { if (r.readUnsignedByte() !== 1) return null; }
-        T();   // タグ
+        const mtType = v >= 32 ? r.readUnsignedByte() : 1;
+        if (mtType > 1) {
+          // 【追加 0.973】R2018 の複数行の属性 (種類 2 = ATTRIB・4 = ATTDEF)。仕様書 20.4.4: 埋め込みの MTEXT の欄が続く。
+          // 0.970 までは描かなかった。埋め込みの後ろ (注釈の欄・タグ・フラグ) は仕様書と参照の実装で並びが分かれるので読まない
+          // (隠す印は見ない)。属性の定義はブロックの外 (配置の空間) だけ、文字をそのまま出す
+          if (type === 3 && !this._isLayoutOwned(o)) return null;
+          let em = null;
+          try { em = readDwgEmbeddedMtext(r, T); } catch (e) { ParseWarn.skip("BaseDwgParser.attribMtext", e); }
+          const txt = em && em.text ? em.text : textVal;
+          const at = em && Number.isFinite(em.ins[0]) ? em.ins : [insertPt[0], insertPt[1], 0];
+          const rot = em && (em.xdir[0] !== 0 || em.xdir[1] !== 0) ? Math.atan2(em.xdir[1], em.xdir[0]) * 180 / Math.PI : rotationAngle * 180 / Math.PI;
+          const mt = new CadMtext(new Point2D(at[0], at[1]), em && em.height > 0 ? em.height : height, txt, rot, em ? em.width : 0, em && em.attachment >= 1 && em.attachment <= 9 ? em.attachment : 1, "", P0());
+          DwgHelpers.flipOcs(mt, ex);
+          return mt;
+        }
+        const tag = T();   // タグ
         r.readBS();
         const af = r.readUnsignedByte();
         if (af & 1) return null;
+        // 【追加 0.973】属性の定義 (ATTDEF)。配置の空間 (モデル・レイアウト) ではタグを出す。ブロックの中では、挿入で属性 (ATTRIB) に
+        // 置き換わるので出さない。ただし定数の属性 (フラグ 2) は ATTRIB を作らず定義の既定値がそのまま出る (DXF の 0.971 と同じ)
+        if (type === 3) {
+          if (this._isLayoutOwned(o)) textVal = tag;
+          else if (!(af & 2)) return null;
+        }
       }
       const pos = new Point2D(insertPt[0], insertPt[1]);
       const align = alignPt ? new Point2D(alignPt[0], alignPt[1]) : pos;
@@ -1064,7 +1151,7 @@ export class BaseDwgParser {
       const obDeg = oblique * 180 / Math.PI;
       if (Number.isFinite(obDeg) && Math.abs(obDeg) > 1e-6 && Math.abs(obDeg) < 85) (ent as CadText).oblique = obDeg;
       DwgHelpers.flipOcs(ent, ex);
-    } else if (type === 7 || type === 8) { // CadInsert・MINSERT
+    } else if (type === 7 || type === 8 || type === 1005) { // CadInsert・MINSERT・【追加 0.973】ACAD_TABLE (仕様書 20.4.96: 先頭は INSERT と同じ並び)
       const ip = r.read3BD();
       let sx = 1,
         sy = 1;
@@ -1089,9 +1176,11 @@ export class BaseDwgParser {
       const hasAttribs = r.readBit();
       // 【変更 0.580】R2004 以降の属性の数は、属性があるときだけ入る
       const owned = (v >= 18 && hasAttribs) ? r.readBL() : 0;
-      const p: DwgPending = { kind: type === 7 ? 'insert' : 'minsert', hasAttribs, owned };
+      const p: DwgPending = { kind: type === 8 ? 'minsert' : 'insert', hasAttribs, owned };
       if (type === 8) { p.cols = r.readBS(); p.rows = r.readBS(); p.dx = r.readBD(); p.dy = r.readBD(); }
       this._pend = p;
+      // 【追加 0.973】表は、表の形を描いた無名ブロック (*T) を挿入点へ平行移動して置く (ブロックの中身は回転・尺度を含んだ形。DXF の 0.971 と同じ)
+      if (type === 1005) { ent = new CadInsert("", new Point2D(ip[0], ip[1]), 1, 1, 0, P0()); p.table = true; return ent; }
       ent = new CadInsert("", new Point2D(ip[0], ip[1]), sx, sy, rot * 180 / Math.PI, P0());
       // 【変更 0.953】並べる挿入 (MINSERT) は、並べ終えてから 1 つずつ裏返す (_entityTail)。0.952 までは先に裏返してから並べたので、
       // 押し出しが下向きの MINSERT の列が逆の向きへ並んだ (0.952 のレビュー G-8)
@@ -1206,7 +1295,7 @@ export class BaseDwgParser {
       // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
       // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)
       if (weights.length === controlPoints.length && weights.every(w => w > 0 && Number.isFinite(w)) && weights.some(w => w !== 1)) sp.weights = weights;
-    } else if (type >= 20 && type <= 26) { // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)
+    } else if ((type >= 20 && type <= 26) || type === 1003) { // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)・【追加 0.973】ARC_DIMENSION
       // LibreDWG dwg.spec COMMON_ENTITY_DIMENSION に基づく。
       // 【バグ修正 0.131】R2010 以降は先頭に class_version (RC) が 1 バイト増える。
       // R2007 以前には無いフィールドなので、付けると逆に壊れる (実測: house_plan.dwg / AC1021)。
@@ -1242,7 +1331,12 @@ export class BaseDwgParser {
       const P3 = () => r.read3BD();
       const toP = (a: number[]) => new Point2D(a[0], a[1]);
       try {
-        if (type === 21 || type === 22) {   // LINEAR・ALIGNED
+        if (type === 1003) {               // 【追加 0.973】弧の長さ (仕様書 20.4.19): 寸法線の弧の点・延長線 1・2・中心・部分か・始め・終わりの角度・引出線
+          const c = P3(), a = P3(), b = P3();
+          P3();
+          r.readBit(); r.readBD(); r.readBD(); r.readBit(); P3(); P3();
+          def = c; fp1 = a; fp2 = b;
+        } else if (type === 21 || type === 22) {   // LINEAR・ALIGNED
           const a = P3(), b = P3(), c = P3();
           r.readBD();   // 延長線の角度
           if (type === 21) rot = r.readBD();
@@ -1345,11 +1439,43 @@ export class BaseDwgParser {
       // 【変更 0.970】R14 (クラス番号の HATCH) も読む。R2004 より前の並びはグラデーションが無いだけ (仕様書 20.4.75 の Common の部分)。
       // 0.969 までは R13・R14 の塗りつぶしを描かなかった
       ent = readDwgHatch(r, stringReader, v, P0());
+    } else if (type === 40 || type === 41) {   // 【追加 0.973】RAY・XLINE (仕様書 20.4.42・43: 点 3BD・向き 3BD)。画面の端まで伸ばして描く
+      const p = r.read3BD(), d = r.read3BD();
+      if (!(d[0] !== 0 || d[1] !== 0)) return null;
+      ent = new CadXline(new Point2D(p[0], p[1]), new Point2D(d[0], d[1]), type === 40, P0());
+    } else if (type === 46) {                  // 【追加 0.973】TOLERANCE (仕様書 20.4.49)。R13・R14 は高さと隙間を持つ。R2000 からは寸法スタイルから
+      let height = 0, gap = -1;
+      if (pre) { r.readBS(); height = r.readBD(); gap = r.readBD(); }
+      const ins = r.read3BD(), xdir = r.read3BD();
+      r.read3BD();   // 押し出し
+      const text = T();
+      if (!text) return null;
+      this._pend = { kind: 'tolerance', tol: { text, ins, xdir: (xdir[0] !== 0 || xdir[1] !== 0) ? xdir : [1, 0, 0], height, gap } };
+      return P0() as any;
+    } else if (type === 1004) {                // 【追加 0.973】MULTILEADER (仕様書 20.4.48・20.4.86)
+      const ml = readDwgMLeader(r, T, v);
+      this._pend = { kind: 'mleader', ml };
+      return P0() as any;
     } else if (type === 1001 || type === 1002) {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
       r.readBL();
       const ins = r.read3BD(), u = r.read3BD(), vv = r.read3BD();
       const size = r.read2RD();
-      if (type === 1002) return null;   // WIPEOUT は下を隠すだけ。隠す描き方が無いので描かない
+      if (type === 1002) {
+        // 【変更 0.973】WIPEOUT は下を隠す多角形 (仕様書 20.4.80 の切り抜きの境界)。点は画素の座標 (-0.5〜0.5) で、
+        // 世界の座標は 挿入点 + u×(x + 0.5) + v×(高さ − 0.5 − y) (見本の DXF と比べて確かめた)。0.972 までは描かなかった
+        const dp = r.readBS();
+        r.readBit(); r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();
+        if (v >= 24) r.readBit();
+        const ct = r.readBS();
+        const raw: number[][] = [];
+        if (ct === 1) { const a = r.read2RD(), b = r.read2RD(); raw.push(a, [b[0], a[1]], b, [a[0], b[1]]); }
+        else { const n = r.readBL(); if (!(n >= 3 && n <= DWG_POLY_POINTS)) return null; for (let i = 0; i < n; i++) raw.push(r.read2RD()); }
+        const sy = size[1] > 0 ? size[1] : 1;
+        const pts = raw.map(q => new Point2D(ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])));
+        if (pts.length > 1 && pts[0].x === pts[pts.length - 1].x && pts[0].y === pts[pts.length - 1].y) pts.pop();
+        if (pts.length < 3) return null;
+        return new CadWipeout(pts, (dp & 2) !== 0, P0());
+      }
       this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size };
       return P0() as any;
     }

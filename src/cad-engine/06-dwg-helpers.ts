@@ -4,6 +4,8 @@ import { DocumentPostProcessor } from './01-post-process';
 import type { Bounds2D, CadEntity } from './00-model';
 import type { DwgHandleRef, DwgLayoutInfo } from './06-dwg-base';
 import { DwgBitReader, DwgDecompressor } from './06-dwg-bits';   // 【追加 0.970】
+import type { DwgMLeader } from './06-dwg-annot';   // 【追加 0.973】
+import { annotRawColor } from './17-annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
 // =================================================================================================
@@ -527,6 +529,39 @@ export class DwgHelpers {
     if (!(ltScale !== null && ltScale !== undefined && Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1)) return lineTypes;
     for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
     return lineTypes;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.973】MULTILEADER の読み取りの結果を、DXF (0.971) と共通の組み立て (buildMLeader) の形にする。
+  // 線ごとの点 (矢印の先から) の後ろに根の接続点を足し、折れ (dogleg) は接続点から向きへ長さだけの線。引出線の種類 0 は線を描かない
+  static mleaderSpec(m: DwgMLeader, blockName: string | null) {
+    const P = (a: number[]) => new Point2D(a[0], a[1]);
+    const leaders: { pts: Point2D[]; arrow: boolean }[] = [];
+    if (m.leaderType !== 0) {
+      for (const root of m.roots) {
+        for (const ln of root.lines) {
+          const pts = ln.map(P);
+          if (root.conn) pts.push(P(root.conn));
+          if (pts.length >= 2) leaders.push({ pts, arrow: true });
+        }
+        const len = root.doglegLen * (m.scale > 0 ? m.scale : 1);
+        if (m.dogleg && root.conn && root.dir && len > 0) {
+          const c = root.conn, d = root.dir;
+          leaders.push({ pts: [P(c), new Point2D(c[0] + d[0] * len, c[1] + d[1] * len)], arrow: false });
+        }
+      }
+    }
+    const t = m.text;
+    const align = t && t.align >= 0 && t.align <= 2 ? t.align : 0;
+    const cc = (c: { raw?: number } | null | undefined) => (c && c.raw !== undefined ? annotRawColor(c.raw) : null);
+    return {
+      leaders,
+      arrowSize: (m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize) * (m.scale > 0 ? m.scale : 1),
+      arrowBlock: null,
+      spline: m.leaderType === 2,
+      lineColor: cc(m.leaderColor),
+      text: t ? { ins: P(t.loc), height: m.textHeight, content: t.content, width: t.width, attachment: 1 + align, rotation: t.rot * 180 / Math.PI, color: cc(t.color) } : null,
+      block: m.block && blockName ? { name: blockName, ins: P(m.block.loc), sx: m.block.scale[0] || 1, sy: m.block.scale[1] || 1, rot: m.block.rot * 180 / Math.PI } : null,
+    };
   }
   // -------------------------------------------------------------------------------------------------
   static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
