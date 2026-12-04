@@ -1,4 +1,4 @@
-import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { EMU_PER_PX, fontStack, h, imagePlaceholder, ptToPx, safeUrl } from './00-prelude';
 import type { OfficeMediaRef } from './00-prelude';
 import { colName, safeFormat } from './03-xlsx';
@@ -110,6 +110,14 @@ export class SheetView {
   declare fzLeft: Map<number, number>;
   declare fzTop: Map<number, number>;
   declare drawCtx: any;
+  // 【追加 0.962】行の仮想化 (見える行 × 列が SHEET_VIRTUAL_CELLS を超える表)。win は今作ってある行の範囲 (vr の添字、a 以上 b 未満)。
+  // clipAt は、作る範囲の上端で切った結合 (左上のセルの番号 → 上端から始まる結合)
+  declare virtual: boolean;
+  declare win: { a: number; b: number } | null;
+  declare clipAt: Map<number, SvMerge>;
+  declare printing: boolean;
+  declare lastRow: number;   // 仮想化した表で作った最後の行 (これを越える結合は、ここで切る。0 は切らない)
+  declare _ro: ResizeObserver | null;
   constructor(wb: XlWorkbook, sh: XlSheet, scroller: HTMLElement) {
     this.wb = wb;
     this.sh = sh;
@@ -121,10 +129,17 @@ export class SheetView {
     this.busy = false;
     this.dead = false;
     this._onScroll = () => this._maybeMore();
+    this.virtual = false;
+    this.win = null;
+    this.clipAt = new Map();
+    this.printing = false;
+    this.lastRow = 0;
+    this._ro = null;
   }
   destroy() {
     this.dead = true;
     this.scroller.removeEventListener('scroll', this._onScroll);
+    if (this._ro) { this._ro.disconnect(); this._ro = null; }
   }
   // 組み立てた要素を返す (中身の大部分は後から足していく)
   async build(drawCtx?: any) {
@@ -209,6 +224,7 @@ export class SheetView {
     this.totalH = y;
     this.vc = vc;
     this.vr = vr;
+    this.virtual = vr.length * Math.max(1, vc.length) > SHEET_VIRTUAL_CELLS;   // 【追加 0.962】
     this.colLeft = colLeft;
     this.rowTop = rowTop;
     this.vcIdx = new Map(vc.map((c, i) => [c, i]));
@@ -258,6 +274,7 @@ export class SheetView {
     wrap.style.fontFamily = fontStack([df.name]);
     wrap.style.fontSize = (df.sz || 11) + 'pt';
     if (!sh.showGrid) wrap.classList.add('ocs-nogrid');
+    if (this.virtual) wrap.classList.add('ocs-virtual');   // 【追加 0.962】スクロールの位置を行の作り直しに引きずらせない (overflow-anchor)
     const tbl = h('table', 'ocs-grid');
     tbl.style.width = this.totalW + 'px';
     const cg = h('colgroup');
@@ -303,6 +320,7 @@ export class SheetView {
   // 画面に入れた後に呼ぶ。最初の分の行を組み、図を置き、以降はスクロールに合わせて足す。
   async start() {
     if (this.dead) return;   // 【追加 0.212】destroy 済みなら登録しない
+    if (this.virtual) { await this._startVirtual(); return; }   // 【追加 0.962】
     this._renderChunk(true);
     this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
     await this._placeDrawings();
@@ -321,6 +339,134 @@ export class SheetView {
       this._renderChunk(false);
       this._maybeMore();
     });
+  }
+  // ---- 【追加 0.962】行の仮想化 (0.877 のレビューの P7) -------------------------------------------------
+  // 0.961 までは、表の末尾へスクロールの つまみ を一気に動かすと、末尾までの行を全部作るまで (数万行 × 数十列の表で数十秒) 固まり、作った行は
+  // 捨てなかった。見える行 × 列が SHEET_VIRTUAL_CELLS を超える表は、見ている所の上下 (余白を含めて SHEET_WINDOW_CELLS ほど) の行だけを作り、
+  // スクロールして外れたら作り直す。上の作っていない行の分は、高さだけの行 (ocs-spacer) で埋める (表の高さ・図の位置・行の位置は今までと同じ)。
+  //   ・固定した行 (ウィンドウ枠の固定) は、いつも先頭に作る (sticky で上に留まる)。
+  //   ・作る範囲の上端にかかる結合は、結合の始まりの行から作る (SHEET_MERGE_PULL_ROWS 行まで)。それより高い結合は上端で切って作る (clipAt)。
+  //   ・ブラウザーの「ページ内検索」は作ってある行の中だけを探す。印刷は先頭から SHEET_PRINT_CELLS までの行を作って印刷する (printRows)。
+  async _startVirtual() {
+    this._onScroll = () => this._schedule();
+    this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') { this._ro = new ResizeObserver(() => this._schedule()); this._ro.observe(this.scroller); }
+    this._window();
+    await this._placeDrawings();
+  }
+  _schedule() {
+    if (this.dead || this.busy || this.printing) return;
+    this.busy = true;
+    requestAnimationFrame(() => { this.busy = false; if (!this.dead && !this.printing) this._window(); });
+  }
+  /** 倍率を変えた後などに、見ている所の行を作り直す */
+  refresh() { if (this.virtual) this._schedule(); }
+  /** 表の上端から y (px、表の座標) の所にある行の、vr の添字 */
+  _rowIndexAt(y: number) {
+    const vr = this.vr, top = this.rowTop;
+    let lo = 0, hi = vr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (top[vr[m]] + this.rowPx(vr[m]) <= y) lo = m + 1; else hi = m; }
+    return Math.min(lo, Math.max(0, vr.length - 1));
+  }
+  /** 今見ている範囲 (表の座標の px) */
+  _viewRange(): { y0: number; y1: number } {
+    const sr = this.scroller.getBoundingClientRect(), wr = this.wrap.getBoundingClientRect();
+    // 拡大縮小 (CSS の zoom) をしていると、画面の上の長さは表の座標と違う。表の高さとの比で戻す
+    const s = wr.height > 0 && this.totalH > 0 ? wr.height / this.totalH : 1;
+    const vh = Math.max(sr.height, 200);
+    return { y0: (sr.top - wr.top) / s, y1: (sr.top - wr.top + vh) / s };
+  }
+  /** 固定した行の数 (vr の先頭から) */
+  _frozenCount() { let f = 0; while (f < this.vr.length && this.vr[f] <= this.frozenR) f++; return f; }
+  _window(force = false) {
+    if (this.dead || !this.vr.length) return;
+    const { y0, y1 } = this._viewRange();
+    const span = Math.max(200, y1 - y0);
+    const f = this._frozenCount();
+    let i0 = Math.max(f, this._rowIndexAt(Math.max(0, y0 - span * 0.5)));
+    let i1 = Math.min(this.vr.length, this._rowIndexAt(y1 + span * 0.5) + 1);
+    if (i1 <= i0) i1 = Math.min(this.vr.length, i0 + 1);
+    if (!force && this.win && i0 >= this.win.a && i1 <= this.win.b) return;   // まだ作ってある範囲の中
+    // 余白: セルの数のめやす (SHEET_WINDOW_CELLS) までを上下に半分ずつ足す (見ている所は必ず作る)
+    const budgetRows = Math.floor(SHEET_WINDOW_CELLS / Math.max(1, this.vc.length));
+    const spare = Math.max(0, budgetRows - (i1 - i0)) >> 1;
+    let a = Math.max(f, i0 - spare), b = Math.min(this.vr.length, i1 + spare);
+    a = this._pullForMerges(a, f);
+    b = this._pushForMerges(a, b);
+    this._renderRange(f, a, b);
+  }
+  /** 作る範囲の中で始まって下端 b を越える結合は、SHEET_MERGE_PULL_ROWS 行までなら終わりの行まで作る (それより長い結合は下端で切る。_row) */
+  _pushForMerges(a: number, b: number) {
+    if (b >= this.vr.length) return b;
+    const first = this.vr[a], last = this.vr[b - 1];
+    let to = b;
+    for (const m of this.mergeAt.values()) {
+      if (m.r0 < first || m.r0 > last || m.rl <= last) continue;
+      const ib = lowerIdx(this.vr, m.rl + 1);
+      if (ib - b <= SHEET_MERGE_PULL_ROWS) to = Math.max(to, ib);
+    }
+    return Math.min(this.vr.length, to);
+  }
+  /** 作る範囲の上端 a にかかる結合を、始まりの行まで戻して作る。高すぎる結合は上端で切る (clipAt に入れる) */
+  _pullForMerges(a: number, f: number) {
+    this.clipAt = new Map();
+    if (a <= f || a >= this.vr.length) return a;
+    const R = this.vr[a];
+    let pullTo = a;
+    const tall: SvMerge[] = [];
+    const visit = (m: SvMerge) => {
+      if (!(m.r0 < R && m.rl >= R)) return;
+      const ia = lowerIdx(this.vr, m.r0);
+      if (a - ia <= SHEET_MERGE_PULL_ROWS) pullTo = Math.min(pullTo, Math.max(f, ia));
+      else tall.push(m);
+    };
+    for (const m of this.mergeAt.values()) visit(m);
+    if (pullTo < a) {
+      // 戻した先の上端にかかる結合があれば、それも同じように見る (1 回だけ。残りは切る)
+      const R2 = this.vr[pullTo];
+      for (const m of this.mergeAt.values()) if (m.r0 < R2 && m.rl >= R2 && !tall.includes(m)) tall.push(m);
+    }
+    const top = this.vr[pullTo];
+    const ia = pullTo;
+    for (const m of tall) {
+      if (!(m.r0 < top && m.rl >= top)) continue;
+      const rb = lowerIdx(this.vr, m.rl + 1);
+      this.clipAt.set(this.K(top, m.c0), { ...m, r0: top, rs: rb - ia });
+    }
+    return pullTo;
+  }
+  _renderRange(f: number, a: number, b: number) {
+    const frag = document.createDocumentFragment();
+    this.lastRow = b < this.vr.length ? this.vr[b - 1] : 0;   // 下端で切る結合 (_row)
+    for (let i = 0; i < f; i++) frag.appendChild(this._row(this.vr[i]));
+    const above = a > f ? this.rowTop[this.vr[a]] - (f > 0 ? this.rowTop[this.vr[f - 1]] + this.rowPx(this.vr[f - 1]) : this.hdrH) : 0;
+    if (above > 0) {
+      const sp = h('tr', 'ocs-spacer');
+      sp.style.height = above + 'px';
+      const td = h('td');
+      td.colSpan = this.vc.length + 1;
+      sp.appendChild(td);
+      frag.appendChild(sp);
+    }
+    for (let i = a; i < b; i++) frag.appendChild(this._row(this.vr[i]));
+    this.tbody.textContent = '';
+    this.tbody.appendChild(frag);
+    this.win = { a, b };
+    this.next = b;
+    if (this.rules.length) {
+      this.styleEl.textContent += this.rules.join('\n') + '\n';
+      this.rules = [];
+    }
+  }
+  /** 印刷のために、先頭から SHEET_PRINT_CELLS までの行を作る。返り値は作った行の数。end() で見ている所の行に戻す */
+  printRows(cells = SHEET_PRINT_CELLS): { rows: number; total: number; end: () => void } {
+    const total = this.vr.length;
+    if (!this.virtual || this.dead) return { rows: Math.min(this.next, total), total, end: () => {} };
+    this.printing = true;
+    const n = Math.min(total, Math.max(1, Math.floor(cells / Math.max(1, this.vc.length))));
+    this.clipAt = new Map();
+    this._renderRange(0, 0, n);
+    return { rows: n, total, end: () => { this.printing = false; if (!this.dead) this._window(true); } };
   }
   _renderChunk(firstChunk: boolean) {
     const vc = this.vc;
@@ -396,8 +542,10 @@ export class SheetView {
     const sh = this.sh;
     for (const c of this.vc) {
       const key = K(r, c);
-      if (this.isCovered(r, c)) continue;
-      const merge = this.mergeAt.get(key);
+      const clip = this.clipAt.size ? this.clipAt.get(key) : undefined;   // 【追加 0.962】上端で切った結合
+      if (!clip && this.isCovered(r, c)) continue;
+      let merge = clip || this.mergeAt.get(key);
+      if (merge && this.lastRow && merge.rl > this.lastRow) merge = { ...merge, rl: this.lastRow, rs: lowerIdx(this.vr, this.lastRow + 1) - lowerIdx(this.vr, merge.r0) };   // 【追加 0.962】
       const cell = merge ? this._cell(merge.m.r1, merge.m.c1) : this._cell(r, c);
       const s = merge ? this._xfIndex(merge.m.r1, merge.m.c1) : this._xfIndex(r, c);
       const xf = this.wb.xfs[s] || this.wb.xfs[0];
