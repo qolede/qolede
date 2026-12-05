@@ -5,7 +5,7 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { detectEncodingAndReadText, extractFolderItems, scopedFolderKey, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -425,6 +425,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         if (!textVal || textVal.includes('.')) continue;
         if (upperTagName.includes('フォルダ名') || upperTagName.includes('ディレクトリ名') || upperTagName === 'DIR_NAME') {
           let dirPathLower = textVal.toLowerCase().replace(/\\/g, '/');
+          // 【修正 0.1042】フォルダ名は、それを書いた管理ファイルのフォルダからの道筋として控える (OTHRS.XML の ORG001 は othrs/org001)。
+          //   0.1041 までは書いてある名前のまま (org001) 控え、ツリーでは道筋で見つからないとフォルダの名前だけで引いたので、
+          //   REGISTER/ORG001 にも OTHRS/ORG001 の日本語名「出来形管理資料」が付いた (使う人の目で通しで使った確認_1011 の #14)。
+          //   自分のフォルダの名前 (OTHRS.XML の その他フォルダ名 OTHRS) と、自分のフォルダから書いた道筋 (PHOTO/PIC) は、そのフォルダの親から数える
+          dirPathLower = scopedFolderKey(xmlFile.customPath || xmlFile.name, dirPathLower);
           let jpName = "";
           let parent = el.parentNode;
           // 【v0.96 バグ修正】以前は「日本語名を含む最初の兄弟」を無条件に採用していた。
@@ -690,7 +695,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
       }
     }
-    rootAttrs = extractFolderItems(doc);   // 【変更 0.449】項目をデータとして取り出してから HTML にする
+    rootAttrs = extractFolderItems(doc, true);   // 【変更 0.1042】深い項目も (#3)。 【変更 0.449】項目をデータとして取り出してから HTML にする
     rootAttrHtml = folderItemsHtml(rootName, rootAttrs);
     // 【修正 0.185】中の名前はエスケープ済みなので、エスケープした名前で探す。置き換え後の文字は関数で返す
     // ("$&" などが特別な意味にならないように)
@@ -827,10 +832,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       } else {
         if (!createdFolders.has(nodeId)) {
           let openedState = false;
-          let dNameLower = part.toLowerCase();
           let relativePath = nodeId.replace(/^root\//, '').toLowerCase();
           let fMeta = folderOrderMap[relativePath];
-          if (!fMeta) fMeta = folderOrderMap[dNameLower];
+          // 【変更 0.1042】道筋で見つからなければ、道筋の後ろが合うもののうち長いもの (0.1041 まではフォルダの名前だけで引いた。#14)
+          if (!fMeta) fMeta = folderOrderMap[Object.keys(folderOrderMap).filter(k => relativePath.endsWith('/' + k)).sort((a, b) => b.length - a.length)[0] || ''];
           let cOrder = fMeta ? fMeta.order : folderOrderCounter++;
           let jpName = fMeta && fMeta.jpName ? fMeta.jpName : "";
           let displayText = `<span>${part}</span>`;

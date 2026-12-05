@@ -19,12 +19,17 @@ const photo = (i, [k, ko, shu, sai, t]) => `<写真情報><写真ファイル情
 const meet = (n, name, kind, day, file) => `<打合せ簿情報><シリアル番号>${n}</シリアル番号><打合せ簿名称>${name}</打合せ簿名称><管理区分>0</管理区分><打合せ簿種類>${kind}</打合せ簿種類><発行者>受注者</発行者><発行日付>${day}</発行日付>` +
   `<打合せ簿オリジナルファイル情報><打合せ簿オリジナルファイル名>${file}</打合せ簿オリジナルファイル名></打合せ簿オリジナルファイル情報></打合せ簿情報>`;
 const files = {
-  'INDEX_C.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<constdata DTD_version="09"><基礎情報><メディア番号>1</メディア番号><適用要領基準>土木202602-01</適用要領基準></基礎情報><工事件名等><工事名称>通しの試験工事</工事名称><工期開始日>2026-05-01</工期開始日><工期終了日>2026-10-31</工期終了日></工事件名等></constdata>'),
+  'INDEX_C.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<constdata DTD_version="09"><基礎情報><メディア番号>1</メディア番号><適用要領基準>土木202602-01</適用要領基準></基礎情報><工事件名等><工事名称>通しの試験工事</工事名称><工期開始日>2026-05-01</工期開始日><工期終了日>2026-10-31</工期終了日></工事件名等>' +
+    '<場所情報><測地系>01</測地系><水系-路線情報><対象水系路線名>国道000号</対象水系路線名><測点情報><起点側測点-n>0</起点側測点-n><終点側測点-n>10</終点側測点-n></測点情報></水系-路線情報></場所情報></constdata>'),
   'MEET/MEET.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<meetdata DTD_version="05">' +
     meet(1, '施工計画書の提出', '提出', '2026-05-10', 'MEET0001.PNG') + meet(2, '段階確認願', '確認', '2026-08-01', 'MEET0002.PNG') + meet(3, '材料の承諾', '承諾', '2026-06-01', 'MEET0003.PNG') + '</meetdata>'),
   'MEET/ORG/MEET0001.PNG': PNG,
   'MEET/ORG/MEET0003.PNG': PNG,
   'PHOTO/PHOTO.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<photodata DTD_version="05"><基礎情報><写真フォルダ名>PHOTO/PIC</写真フォルダ名></基礎情報>' + PHOTOS.map((p, i) => photo(i + 1, p)).join('') + '</photodata>'),
+  'OTHRS/OTHRS.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<othrsdata DTD_version="05"><基礎情報><その他フォルダ名>OTHRS</その他フォルダ名></基礎情報><サブフォルダ情報><サブフォルダ名>ORG001</サブフォルダ名><サブフォルダ日本語名>出来形管理資料</サブフォルダ日本語名>' +
+    '<その他資料情報><シリアル番号>1</シリアル番号><資料名>出来形図表</資料名><オリジナルファイル名>OTH0001.PNG</オリジナルファイル名></その他資料情報></サブフォルダ情報></othrsdata>'),
+  'OTHRS/ORG001/OTH0001.PNG': PNG,
+  'REGISTER/ORG001/REG0001.PNG': PNG,
   ...Object.fromEntries(PHOTOS.map((p, i) => ['PHOTO/PIC/P000000' + (i + 1) + '.JPG', JPG]))
 };
 const data = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, b.toString('base64')]));
@@ -91,6 +96,15 @@ try {
   await page.locator('#dock-prev').click(); await page.waitForTimeout(600);
   check('◀ でも写真へ戻る', ((await page.locator('#file-tree .tree-row.selected').first().textContent()) || '').trim() === '完成 全景');
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1041.png') });
+  // ---- 0.1042 #3 全体情報に深い項目 (測点情報) とまとまりの小見出し、#14 REGISTER/ORG001 に OTHRS/ORG001 の日本語名を付けない ----
+  await page.locator('#tb-root').click(); await page.waitForTimeout(600);
+  const overall = await page.evaluate(() => document.getElementById('overlay-attr').innerText);
+  check('全体情報に測点情報', /水系-路線情報 › 測点情報/.test(overall) && /終点側測点-n\s+10/.test(overall), overall.slice(0, 80));
+  await page.locator('#tb-mode-folder').click(); await page.waitForTimeout(800);
+  await expand(page, 'REGISTER'); await expand(page, 'OTHRS');
+  const folderRows = await page.evaluate(() => [...document.querySelectorAll('#file-tree .tree-row')].map(e => e.textContent.trim()));
+  check('REGISTER の ORG001 に別の日本語名を付けない', folderRows.filter(t => /出来形管理資料/.test(t)).length === 1 && folderRows.some(t => /^[▶▼]?ORG001/.test(t)), folderRows.filter(t => /ORG001/.test(t)).join(' | '));
+  if (shots) await page.screenshot({ path: path.join(shots, 'usability-1042.png') });
   await ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
