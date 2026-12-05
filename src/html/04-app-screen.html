@@ -34,6 +34,8 @@
         <button class="tb-btn" id="tb-compare" title="今の成果品と、別のフォルダ (訂正前・訂正後など) を比べる">比べる</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
         <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)">地図</button>
+        <button class="tb-btn" id="tb-photo-pair" aria-pressed="false" hidden title="今の写真を左に残し、送った写真と 2 枚並べて比べる (W)">並べる</button><!-- 【追加 0.1065】 -->
+        <button class="tb-btn" id="tb-photo-tone" aria-expanded="false" aria-controls="photo-tone" hidden title="写真の明るさ・コントラスト (見るときだけ。写真は変えない)">明るさ</button><!-- 【追加 0.1065】 -->
         <button class="tb-btn" id="tb-cadtools" aria-pressed="false" hidden title="図面で測る・図面の中の文字を探す (D)">測る・探す</button><!-- 【追加 0.1064】 -->
         <button class="tb-btn" id="tb-shp-3d" aria-pressed="false" hidden title="Z (高さ) を持つ Shapefile を立体で見る">3D</button>
         <button class="tb-btn" id="fullscreen-btn" title="全画面表示 / 元に戻す (F)">全画面</button>
@@ -93,6 +95,18 @@
         <div id="drag-mask" class="drag-overlay"></div>
 
         <img id="view-image" class="viewer-element" alt="" />
+        <!-- 【追加 0.1065】写真を 2 枚並べて比べる (formats/image/photo-pair)。左は残した写真、右は今の写真 -->
+        <div id="photo-pair" role="region" aria-label="写真を 2 枚並べて比べる" hidden>
+          <div class="pp-bar"><span class="pp-name" id="pp-left-name"></span><label title="片方を拡大・移動すると、もう片方も同じだけ"><input type="checkbox" id="pp-sync" checked> 拡大・移動をそろえる</label>
+            <button type="button" id="pp-repin" title="今の写真を左に残し直す">今の写真を左へ</button><button type="button" id="pp-fit" title="2 枚とも全体に合わせる">全体</button>
+            <span class="pp-name pp-right" id="pp-right-name"></span><button type="button" class="pop-close" id="pp-close" aria-label="並べるのをやめる" title="やめる (W)">&times;</button></div>
+          <div class="pp-panes"><div class="pp-pane" id="pp-left"><img alt="残した写真" draggable="false"></div><div class="pp-pane" id="pp-right"><img alt="今の写真" draggable="false"></div></div>
+        </div>
+        <div id="photo-tone" role="dialog" aria-label="写真の明るさ・コントラスト" hidden>
+          <label>明るさ <input type="range" id="pt-bright" min="30" max="250" step="5" value="100"> <output id="pt-bright-v">100%</output></label>
+          <label>コントラスト <input type="range" id="pt-contrast" min="30" max="250" step="5" value="100"> <output id="pt-contrast-v">100%</output></label>
+          <div class="pt-foot"><span>見るときだけ変えます (写真・印刷は変えません)</span><button type="button" id="pt-reset">元に戻す</button><button type="button" class="pop-close" id="pt-close" aria-label="閉じる">&times;</button></div>
+        </div>
         <section id="view-native" class="viewer-element">
           <div id="native-pdf-help" role="status" hidden><span id="native-pdf-message">白画面・ダウンロードになった場合は</span><button id="native-pdf-rescue" title="このファイルだけPDFiumで開き直す(保存した表示方式は変わらない)">PDFiumで表示する</button></div>
           <iframe id="view-doc" src="about:blank" title="プレビュー"></iframe>
@@ -247,6 +261,8 @@
           <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)。パネルの「閉じる」またはパネル内の Esc でも閉じる。名前の左の四角はレイヤの色で、今の背景で線を描く色で塗る (白/黒の色番号 7 は、白い背景では黒)。四角にマウスを載せると色の名前と色番号 (番号の無い色は #rrggbb の色コード) が出る</span>
           <span class="help-key">G</span><span>写真地図 (ワールドファイル .tfw・.jgw などの付いた画像・GeoTIFF)・シェープファイル (.shp) を国土地理院の地図に重ねる (右下の操作盤の「地図」と同じ。開けるファイルのときだけ)。左の一覧で同じフォルダの写真地図・.shp を重ねる / 外す。座標系は .prj・GeoTIFF の番号から決め、決まらなければ上の欄で平面直角座標系の系を選ぶ。図形を押すと .dbf の属性を出す。もう一度 G か Esc で元の表示に戻る。背景の地図はインターネットに繋がっているときだけ</span>
           <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
+          <span class="help-key">W</span><span>写真を 2 枚並べて比べる (今の写真を左に残し、← → で送った写真を右に出す。操作盤の「明るさ」で明るさ・コントラストも変えられる)</span>
+          <span class="help-key">D</span><span>図面で測る (距離・折れ線・面積・座標) と、図面の中の文字を探す</span>
           <span class="help-key">I</span><span>検査の印 (検査済・指摘あり) とひとことを付ける欄。印はブラウザーの中に成果品ごとに残る (一覧から CSV・印刷・CSV の読み戻し)</span>
           <span class="help-key">ツリーの OK・NG</span><span>写真の信憑性確認・改ざん検知の結果。開いた写真と、K の一覧で調べた写真に付きます。青OK・赤 NG・黄「一部」(一部未照合)。対象外の写真には付かない。フォルダの「NG 3」はその下のNGの数</span>
           <span class="help-key">R / Shift + R</span><span>表示を右へ / 左へ 90 度回す (写真・画像・図面・PDF)。画面の表示だけでファイルは変わらない。別のファイルへ移ると元の向きに戻る</span>
