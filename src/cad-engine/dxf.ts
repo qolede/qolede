@@ -540,6 +540,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       bName: string | null = null,
       bx = 0,
       by = 0,
+      bFlag = 0,       // 【追加 0.1087】70 のフラグ (4 = 外部参照、8 = 上書きの外部参照)
+      bXref = '',      // 1 = 外部参照のファイル
       ents: CadEntity[] = [],
       body: DxfCode[] = [];
     // 【バグ修正 0.580】ブロックの中身も ENTITIES と同じ読み方にする。0.579 までブロックの中の POLYLINE は
@@ -558,11 +560,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           bName = null;
           bx = 0;
           by = 0;
+          bFlag = 0;
+          bXref = '';
           ents = [];
           body = [];
         }
       } else if (inHdr) {
         if (gc.code === 0) {
+          if (bName && bFlag & 12) ParseWarn.xref(bName, bXref);   // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す
           if (gc.value.trim() === "ENDBLK") {
             if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
             inHdr = false;
@@ -573,6 +578,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           }
         } else {
           if (gc.code === 2) bName = gc.value.trim();
+          else if (gc.code === 70) bFlag = parseInt(gc.value, 10) || 0;
+          else if (gc.code === 1) bXref = gc.value.trim();
           else if (gc.code === 10) bx = parseFloat(gc.value);
           else if (gc.code === 20) by = parseFloat(gc.value);
         }
