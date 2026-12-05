@@ -29,6 +29,7 @@ import { TextView } from '../formats/text/text-view';
 import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
+import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
@@ -312,6 +313,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【変更 0.902】4 秒で消えるトーストをやめ、同じ文を図面の上に残す (0.877 のレビューの U9。読み込みの失敗の案内 = 0.901 の R2 と同じ見た目)。
       // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
       CadEmpty.sync(renderer);
+      CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
     } catch (e) {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;

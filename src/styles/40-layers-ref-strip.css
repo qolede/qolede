@@ -847,3 +847,24 @@
       .inspect-table tr.insp-issue td { background: #fff0f0; }
       .inspect-table tr.insp-issue td:nth-child(3) { color: #c62828; font-weight: bold; }
       .inspect-table tr.insp-gone td:nth-child(2) { color: #6b6b6b; text-decoration: line-through; }
+
+      /* 【追加 0.1064】図面で測る・図面の中の文字を探す (formats/cad/cad-tools)。図面の左上に浮かべる */
+      #cad-tools {
+        position: absolute; left: 8px; top: 8px; z-index: 30; max-width: calc(100% - 16px); box-sizing: border-box;
+        background: rgba(255, 255, 255, .96); color: #222; border: 1px solid #b8c2cf; border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+        padding: 6px 30px 6px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 13px;
+      }
+      #cad-tools[hidden] { display: none; }
+      #cad-tools .pop-close { position: absolute; right: 4px; top: 4px; }
+      .ct-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      .ct-modes { display: inline-flex; }
+      .ct-modes button, #ct-clear, #ct-prev, #ct-next { font: inherit; padding: 2px 9px; border: 1px solid #b8c2cf; background: #f6f8fb; color: #222; cursor: pointer; }
+      .ct-modes button + button { border-left: 0; }
+      .ct-modes button:first-child { border-radius: 4px 0 0 4px; }
+      .ct-modes button:last-child { border-radius: 0 4px 4px 0; }
+      .ct-modes button[aria-pressed="true"] { background: #1565c0; color: #fff; border-color: #0d47a1; }
+      #ct-clear, #ct-prev, #ct-next { border-radius: 4px; }
+      #ct-find { font: inherit; width: 12em; }
+      #ct-result { font-variant-numeric: tabular-nums; min-height: 1.2em; }
+      #ct-result:empty { display: none; }
+      #ct-hits { min-width: 4em; text-align: center; font-size: 12px; color: #444; }

@@ -34,6 +34,7 @@
         <button class="tb-btn" id="tb-compare" title="今の成果品と、別のフォルダ (訂正前・訂正後など) を比べる">比べる</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
         <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)">地図</button>
+        <button class="tb-btn" id="tb-cadtools" aria-pressed="false" hidden title="図面で測る・図面の中の文字を探す (D)">測る・探す</button><!-- 【追加 0.1064】 -->
         <button class="tb-btn" id="tb-shp-3d" aria-pressed="false" hidden title="Z (高さ) を持つ Shapefile を立体で見る">3D</button>
         <button class="tb-btn" id="fullscreen-btn" title="全画面表示 / 元に戻す (F)">全画面</button>
       </div>
@@ -125,6 +126,17 @@
           <audio id="view-audio-player" controls preload="metadata" tabindex="0" aria-label="音声の再生"></audio>
         </div>
         <canvas id="view-cad-drawing" class="viewer-element" role="img" aria-label="図面"></canvas>
+        <!-- 【追加 0.1064】図面で測る・図面の中の文字を探す (formats/cad/cad-tools) -->
+        <div id="cad-tools" role="region" aria-label="図面で測る・文字を探す" hidden>
+          <button type="button" class="pop-close" id="ct-close" aria-label="測る・探すを閉じる" title="閉じる (D)">&times;</button>
+          <div class="ct-row"><b>測る</b><span class="ct-modes" role="group" aria-label="測り方">
+            <button type="button" data-mode="dist" aria-pressed="false" title="2 点の距離">距離</button><button type="button" data-mode="poly" aria-pressed="false" title="折れ線の長さ (押した点を順につなぐ)">折れ線</button><button type="button" data-mode="area" aria-pressed="false" title="囲んだ面積 (押した点を順につないで閉じる)">面積</button><button type="button" data-mode="coord" aria-pressed="false" title="点の座標">座標</button></span>
+            <label title="実寸に直す縮尺。自動は図面の単位と、SXF の部分図の縮尺から">縮尺 <select id="ct-scale"><option value="auto">自動</option><option value="1">1:1</option><option value="50">1:50</option><option value="100">1:100</option><option value="200">1:200</option><option value="250">1:250</option><option value="300">1:300</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2500">1:2500</option><option value="5000">1:5000</option></select></label>
+            <button type="button" id="ct-clear" title="測った線を消す">消す</button></div>
+          <div id="ct-result" aria-live="polite"></div>
+          <div class="ct-row"><b>文字を探す</b><input type="search" id="ct-find" placeholder="測点・構造物名など" aria-label="図面の中の文字を探す">
+            <button type="button" id="ct-prev" title="前の文字 (Shift+Enter)">◀</button><span id="ct-hits"></span><button type="button" id="ct-next" title="次の文字 (Enter)">▶</button></div>
+        </div>
         <!-- 【追加 0.955】写真地図・シェープファイルを地図に重ねる (GeoOverlay)。開いている間は、元の表示を隠して残す -->
         <div id="view-geo" class="viewer-element" aria-label="地図に重ねた表示"></div>
         <!-- 【追加 0.972】Z 付きの Shapefile の 3D (ShpView.open3d)。開いている間は、元の図を隠して残す -->

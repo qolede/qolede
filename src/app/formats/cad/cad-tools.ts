@@ -1,0 +1,286 @@
+// 【追加 0.1064】図面で測る・図面の中の文字を探す (他の電子納品ビューアにある機能_1011 の D1・D3、通しの実装計画の #43b)。
+//   ・図面を開いているとき、操作盤の「測る・探す」(D キー) で図面の左上に小さな欄を出す。
+//   ・測る: 距離 (2 点)・折れ線 (押した点を順に)・面積 (押した点で囲む)・座標。押した所の近く (画面で 12 画素) に端点・中点・中心・
+//     頂点・点があれば吸い付く (欄に「端点」などと出す)。ドラッグは今までどおり図面を動かす (動かした押し方は点にしない)。
+//     実寸は図面の単位 (DXF の $INSUNITS など) と、SXF の部分図の縮尺から出す (縮尺「自動」)。縮尺を選べば、図面の mm × 縮尺で出す。
+//   ・文字を探す: 打った文字を含む図面の文字 (TEXT・MTEXT、SXF・JWW の文字) を上から順に並べ、▶ ◀ (Enter・Shift+Enter) で
+//     その文字へ寄せて枠で示す。全角・半角、大文字・小文字、空白の違いは見ない。
+// 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
+import { collectSnaps, collectTexts, findTexts, fmtArea, fmtLen, nearestSnap, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
+import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
+import type { CadEntity } from '../../../cad-engine/index';
+import { CAD_FIND_TEXTS, CAD_SNAP_POINTS } from '../../../common/limits';
+import { pageEl } from '../../base/prelude';
+import type { CadRenderer } from './cad-renderer';
+
+const SNAP_PX = 12, MAX_SNAPS = CAD_SNAP_POINTS, MAX_TEXTS = CAD_FIND_TEXTS;
+type Mode = 'dist' | 'poly' | 'area' | 'coord';
+interface MPt { x: number; y: number; snap: SnapPt | null; }
+
+export const CadTools = {
+  r: null as CadRenderer | null,
+  el: null as HTMLElement | null,
+  wanted: false,          // 欄を開いている (次の図面でも開く)
+  mode: 'dist' as Mode,
+  pts: [] as MPt[],
+  hover: null as MPt | null,
+  snaps: [] as SnapPt[],
+  snapsCut: false,
+  texts: [] as CadTextHit[],
+  hits: [] as CadTextHit[],
+  hitAt: -1,
+  builtFor: null as unknown,
+  _down: null as { x: number; y: number } | null,
+  _raf: 0,
+  available() { return !!CadTools.r && !!CadTools.r.doc; },
+  /** 図面を描き終えたとき (shell/preview-strategies) */
+  attach(r: CadRenderer) {
+    CadTools.detach();
+    CadTools.r = r;
+    r.toolOverlay = (ctx, rr) => CadTools.draw(ctx, rr);
+    r.canvas.addEventListener('pointerdown', CadTools._onDown);
+    r.canvas.addEventListener('pointerup', CadTools._onUp);
+    r.canvas.addEventListener('pointermove', CadTools._onMove);
+    r.canvas.addEventListener('pointerleave', CadTools._onLeave);
+    CadTools.syncButton();
+    if (CadTools.wanted) CadTools.show();
+  },
+  /** 表示するファイルが変わったとき・図面を捨てたとき */
+  detach() {
+    const r = CadTools.r;
+    if (r) {
+      r.toolOverlay = null;
+      if (r.canvas) {
+        r.canvas.removeEventListener('pointerdown', CadTools._onDown);
+        r.canvas.removeEventListener('pointerup', CadTools._onUp);
+        r.canvas.removeEventListener('pointermove', CadTools._onMove);
+        r.canvas.removeEventListener('pointerleave', CadTools._onLeave);
+        r.canvas.style.cursor = '';
+      }
+    }
+    CadTools.r = null;
+    CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
+    if (CadTools.el) CadTools.el.hidden = true;
+    CadTools.syncButton();
+  },
+  toggle() {
+    if (!CadTools.available()) return;
+    if (CadTools.el && !CadTools.el.hidden) { CadTools.wanted = false; CadTools.hide(); }
+    else { CadTools.wanted = true; CadTools.show(); }
+  },
+  show() {
+    const r = CadTools.r;
+    if (!r || !CadTools.el) return;
+    CadTools.el.hidden = false;
+    CadTools.build();
+    r.canvas.style.cursor = 'crosshair';
+    CadTools.syncModes();
+    CadTools.syncButton();
+    CadTools.renderResult();
+    CadTools.runFind();
+  },
+  hide() {
+    if (CadTools.el) CadTools.el.hidden = true;
+    if (CadTools.r) { CadTools.r.canvas.style.cursor = ''; }
+    CadTools.pts = []; CadTools.hover = null; CadTools.hits = []; CadTools.hitAt = -1;
+    CadTools.redraw();
+    CadTools.syncButton();
+  },
+  isOpen() { return !!CadTools.el && !CadTools.el.hidden; },
+  syncButton() {
+    const b = document.getElementById('tb-cadtools');
+    if (!b) return;
+    b.setAttribute('aria-pressed', CadTools.isOpen() ? 'true' : 'false');
+    b.classList.toggle('active', CadTools.isOpen());
+  },
+  /** 図面の 1 単位の mm (図面の単位。分からなければ用紙の単位) */
+  mmPerUnit(): number {
+    const r = CadTools.r as any;
+    if (!r) return 1;
+    let mm = 1;
+    try { mm = r._lwPolicy().mmPerUnit || 1; } catch { mm = 1; }
+    return mm === 1 ? (r._paperMmPerUnit || 1) : mm;
+  },
+  build() {
+    const r = CadTools.r as any;
+    if (!r || CadTools.builtFor === r._byLayerCache) return;
+    CadTools.builtFor = r._byLayerCache;
+    const mm = CadTools.mmPerUnit();
+    const doc = r.doc;
+    const hidden = (e: CadEntity) => { const l = doc.layer(e.properties().layerName); return !l || l.visible === false || l.plottable === false; };
+    const flat = (cache: Record<string, CadEntity[]>) => ({ *[Symbol.iterator]() { for (const k in cache) yield* cache[k]; } });
+    const exp: WeakMap<CadEntity, number> | null = r._expScale || null;
+    const groups = [{ ents: flat(r._byLayerCache || {}), f: (e: CadEntity) => mm / ((exp && exp.get(e)) || 1), hidden }];
+    for (const vp of r._viewportClips || []) groups.push({ ents: flat(vp.layerCache || {}), f: () => mm / (vp.compositionScale || 1), hidden });
+    const s = collectSnaps(groups, MAX_SNAPS);
+    CadTools.snaps = s.pts; CadTools.snapsCut = s.truncated;
+    CadTools.texts = collectTexts(groups, MAX_TEXTS);
+  },
+  /** 実寸の倍率 (実寸 mm / 図面の 1 単位) と、縮尺の札 */
+  factor(): { f: number; label: string } {
+    const sel = (document.getElementById('ct-scale') as HTMLSelectElement | null)?.value || 'auto';
+    const mm = CadTools.mmPerUnit();
+    if (sel !== 'auto') return { f: mm * Number(sel), label: '1:' + sel + ' (選んだ縮尺)' };
+    const s = CadTools.pts.find(p => p.snap);
+    const f = s && s.snap ? s.snap.f : mm;
+    const l = scaleLabel(f, mm);
+    return { f, label: l && l !== '1:1' ? l + ' (部分図・ビューの縮尺)' : '' };
+  },
+  renderResult() {
+    const out = document.getElementById('ct-result');
+    if (!out) return;
+    const p = CadTools.pts, { f, label } = CadTools.factor();
+    const tail = label ? ' ・ 縮尺 ' + label : '';
+    let t = '';
+    if (CadTools.mode === 'coord') {
+      const q = p[p.length - 1];
+      t = q ? '座標 X ' + q.x.toFixed(3) + ' ・ Y ' + q.y.toFixed(3) + ' (図面の座標)' + (q.snap ? ' ・ ' + SNAP_LABEL[q.snap.k] : '') : '点を押してください';
+    } else if (!p.length) t = CadTools.mode === 'dist' ? '1 点目を押してください' : '点を順に押してください';
+    else if (CadTools.mode === 'dist') {
+      if (p.length < 2) t = '2 点目を押してください';
+      else {
+        const dx = p[1].x - p[0].x, dy = p[1].y - p[0].y;
+        t = '距離 ' + fmtLen(Math.hypot(dx, dy) * f) + ' (横 ' + fmtLen(Math.abs(dx) * f) + '・縦 ' + fmtLen(Math.abs(dy) * f) + ')' + tail;
+      }
+    } else if (CadTools.mode === 'poly') t = '長さ ' + fmtLen(polyLength(p) * f) + ' (' + p.length + ' 点)' + tail;
+    else t = p.length < 3 ? '3 点目からは面積を出します (' + p.length + ' 点)' : '面積 ' + fmtArea(polyArea(p) * f * f) + ' ・ 周 ' + fmtLen((polyLength(p) + Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y)) * f) + ' (' + p.length + ' 点)' + tail;
+    if (CadTools.snapsCut) t += ' ・ 図形が多いので吸い付く点は途中まで';
+    out.textContent = t;
+  },
+  syncModes() {
+    CadTools.el?.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === CadTools.mode ? 'true' : 'false'));
+  },
+  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
+  clear() { CadTools.pts = []; CadTools.renderResult(); CadTools.redraw(); },
+  redraw() { const r = CadTools.r as any; if (r && r._queueDraw) r._queueDraw(); },
+  // ---- 押した点 ----
+  pick(e: PointerEvent): MPt | null {
+    const r = CadTools.r as any;
+    if (!r) return null;
+    const rect = r.canvas.getBoundingClientRect();
+    const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
+    const s = nearestSnap(CadTools.snaps, vx, vy, SNAP_PX, (x, y, o) => r.toScreen(x, y, o));
+    if (s) return { x: s.x, y: s.y, snap: s };
+    const [x, y] = r._screenToWorld(vx, vy);
+    return { x, y, snap: null };
+  },
+  _onDown(e: PointerEvent) { if (CadTools.isOpen() && e.button === 0) CadTools._down = { x: e.clientX, y: e.clientY }; },
+  _onUp(e: PointerEvent) {
+    const d = CadTools._down;
+    CadTools._down = null;
+    if (!d || !CadTools.isOpen() || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;   // 動かしたらドラッグ (図面を動かす)
+    const p = CadTools.pick(e);
+    if (!p) return;
+    if (CadTools.mode === 'dist' && CadTools.pts.length >= 2) CadTools.pts = [];
+    if (CadTools.mode === 'coord') CadTools.pts = [];
+    CadTools.pts.push(p);
+    CadTools.renderResult();
+    CadTools.redraw();
+  },
+  _onMove(e: PointerEvent) {
+    if (!CadTools.isOpen() || CadTools._down) return;
+    if (CadTools._raf) return;
+    CadTools._raf = requestAnimationFrame(() => {
+      CadTools._raf = 0;
+      CadTools.hover = CadTools.pick(e);
+      CadTools.redraw();
+    });
+  },
+  _onLeave() { if (CadTools.hover) { CadTools.hover = null; CadTools.redraw(); } },
+  // ---- 文字を探す ----
+  runFind() {
+    const q = (document.getElementById('ct-find') as HTMLInputElement | null)?.value || '';
+    CadTools.hits = findTexts(CadTools.texts, q);
+    CadTools.hitAt = -1;
+    CadTools.syncHits(q);
+    CadTools.redraw();
+  },
+  syncHits(q = (document.getElementById('ct-find') as HTMLInputElement | null)?.value || '') {
+    const el = document.getElementById('ct-hits');
+    if (el) el.textContent = !q.trim() ? '' : CadTools.hits.length ? (CadTools.hitAt >= 0 ? (CadTools.hitAt + 1) + ' / ' : '') + CadTools.hits.length + ' 件' : '見つかりません';
+  },
+  step(dir: number) {
+    const n = CadTools.hits.length;
+    if (!n) return;
+    CadTools.hitAt = CadTools.hitAt < 0 ? (dir > 0 ? 0 : n - 1) : (CadTools.hitAt + dir + n) % n;
+    CadTools.syncHits();
+    CadTools.goTo(CadTools.hits[CadTools.hitAt]);
+  },
+  /** 文字へ寄せる (文字の高さが画面で 28 画素ほどになるように拡大し、真ん中に置く。今より拡大しているときは倍率を変えない) */
+  goTo(t: CadTextHit) {
+    const r = CadTools.r as any;
+    if (!r) return;
+    const { w, h } = r._vsize();
+    const want = 28 / t.h;
+    if (r.view.scale < want) r.view.scale = Math.min(want, r.view.scale * 400);
+    const cx = t.x + Math.cos(t.rot * Math.PI / 180) * t.h * Math.min(t.text.length, 20) * 0.45;
+    const cy = t.y + Math.sin(t.rot * Math.PI / 180) * t.h * Math.min(t.text.length, 20) * 0.45 + t.h / 2;
+    r.view.tx = w / 2 - cx * r.view.scale;
+    r.view.ty = h / 2 + cy * r.view.scale;
+    CadTools.redraw();
+  },
+  // ---- 重ねて描く (CadRenderer.draw の最後。ctx は回した仮の画面の座標) ----
+  draw(ctx: CanvasRenderingContext2D, r: CadRenderer) {
+    if (!CadTools.isOpen()) return;
+    const S = (x: number, y: number) => r.toScreen(x, y);
+    ctx.save();
+    ctx.setLineDash([]);
+    // 文字を探した結果: 当たった文字すべてに薄い枠、今の文字に太い枠
+    CadTools.hits.forEach((t, i) => {
+      const len = Math.max(1, Math.min(t.text.length, 40)) * t.h * 0.9;
+      const a = t.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      const corners = [[0, -0.2], [len, -0.2], [len, 1.2], [0, 1.2]].map(([u, v]) => S(t.x + u * c - v * t.h * s, t.y + u * s + v * t.h * c));
+      ctx.beginPath();
+      corners.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      const cur = i === CadTools.hitAt;
+      ctx.lineWidth = cur ? 3 : 1.5;
+      ctx.strokeStyle = cur ? '#ff6d00' : 'rgba(255,145,0,.75)';
+      if (cur) { ctx.fillStyle = 'rgba(255,145,0,.18)'; ctx.fill(); }
+      ctx.stroke();
+    });
+    // 測った線
+    const p = CadTools.pts.slice();
+    const hv = CadTools.hover;
+    const live = hv && CadTools.mode !== 'coord' && !(CadTools.mode === 'dist' && p.length >= 2) ? p.concat([hv]) : p;
+    if (live.length) {
+      const sp = live.map(q => S(q.x, q.y));
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#00b0ff';
+      if (CadTools.mode === 'area' && live.length >= 3) {
+        ctx.beginPath(); sp.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+        ctx.fillStyle = 'rgba(0,176,255,.15)'; ctx.fill(); ctx.stroke();
+      } else if (sp.length >= 2) {
+        ctx.beginPath(); sp.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+      }
+      ctx.fillStyle = '#00b0ff';
+      for (const [x, y] of sp.slice(0, p.length)) { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // 吸い付く点の印
+    if (hv && hv.snap) {
+      const [x, y] = S(hv.x, hv.y);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#00e676';
+      ctx.strokeRect(x - 6, y - 6, 12, 12);
+      ctx.font = '12px sans-serif'; ctx.fillStyle = '#00c853';
+      ctx.fillText(SNAP_LABEL[hv.snap.k], x + 9, y - 8);
+    }
+    ctx.restore();
+  },
+  init() {
+    CadTools.el = document.getElementById('cad-tools');
+    const b = document.getElementById('tb-cadtools');
+    if (b) b.addEventListener('click', () => CadTools.toggle());
+    if (!CadTools.el) return;
+    pageEl('ct-close').addEventListener('click', () => { CadTools.wanted = false; CadTools.hide(); });
+    CadTools.el.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(x => x.addEventListener('click', () => CadTools.setMode(x.dataset.mode as Mode)));
+    pageEl('ct-clear').addEventListener('click', () => CadTools.clear());
+    pageEl('ct-scale').addEventListener('change', () => CadTools.renderResult());
+    const f = pageEl('ct-find') as HTMLInputElement;
+    f.addEventListener('input', () => CadTools.runFind());
+    f.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); CadTools.step(e.shiftKey ? -1 : 1); }
+    });
+    pageEl('ct-prev').addEventListener('click', () => CadTools.step(-1));
+    pageEl('ct-next').addEventListener('click', () => CadTools.step(1));
+  }
+};
