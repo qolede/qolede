@@ -4,10 +4,13 @@
 //   ・surfaceDiff: 点ごとに「点の高さ − 面の高さ」(出来形 − 設計)。面の外の点は NaN
 //   ・detectFlip: 点群の x・y と面の東・北の向きが合うか (測量の X=北・Y=東 の点群か) を、重なる点の数で決める
 //   ・diffStats: 差の数・平均・標準偏差・最大・最小・規格値の内の割合、升 (1 m など) ごとの平均での集計、ヒストグラム
+//   ・【追加 0.1075】HeightGrid: 点群を平面の升に分けた高さの平均 (点群どうしの差・土量に使う)
+//   ・【追加 0.1075】cloudDiffRange: 点ごとに「点の高さ − 相手の点群の升の高さ」(高さの差、2.5D)
+//   ・【追加 0.1075】volumeBetween: 升ごとに点の差を平均し、盛土・切土の量
 // 点群の点は「原点からの差」(PointSet.pos) で、org を足すと座標。画面の部品は読まない。
 // =================================================================================================
 
-import { POINT_TIN_INDEX_CELLS } from '../../../common/limits';
+import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../common/limits';
 
 /** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
 export const NO_DIFF = 3e38;
@@ -126,7 +129,7 @@ export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], 
   return { v, i: ix.slice(0, m) };
 }
 /** 差の集計を CSV に (項目, 値)。単位は m など */
-export function diffStatsCsv(st: DiffStats, unit: string, title: string): string {
+export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
   const f = (v: number) => isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
   const rows: [string, string][] = [
     ['比べた相手', title], ['規格値 (±)', f(st.tol) + ' ' + unit], ['比べた点', String(st.n)], ['面の外の点', String(st.outside)],
@@ -134,6 +137,7 @@ export function diffStatsCsv(st: DiffStats, unit: string, title: string): string
     ['規格値の内の点', String(st.within)], ['規格値の内の割合 (%)', st.n ? f(st.within / st.n * 100) : '']
   ];
   if (st.cells) rows.push(['升の大きさ', f(st.cells.size) + ' ' + unit], ['升の数', String(st.cells.n)], ['升の平均の平均', f(st.cells.mean)], ['升の平均の最小', f(st.cells.min)], ['升の平均の最大', f(st.cells.max)], ['規格値の内の升', String(st.cells.within)], ['規格値の内の升の割合 (%)', st.cells.n ? f(st.cells.within / st.cells.n * 100) : '']);
+  if (vol) rows.push(['土量の升の大きさ', f(vol.cell) + ' ' + unit], ['土量を比べた面積', f(vol.area)], ['盛土 (相手より高い分) の体積', f(vol.fill)], ['盛土の面積', f(vol.fillArea)], ['切土 (相手より低い分) の体積', f(vol.cut)], ['切土の面積', f(vol.cutArea)], ['差し引き (盛土 − 切土)', f(vol.fill - vol.cut)]);
   rows.push(['', ''], ['差の区間の下 (' + unit + ')', '点の数']);
   const B = st.hist.bins.length, w = (st.hist.hi - st.hist.lo) / B;
   for (let k = 0; k < B; k++) rows.push([f(st.hist.lo + k * w), String(st.hist.bins[k])]);
@@ -197,4 +201,138 @@ export function diffRgb(d: number, tol: number): [number, number, number] {
   const t = (d / tol + 1) / 2, RAMP = [[0.17, 0.25, 0.75], [0.10, 0.70, 0.75], [0.45, 0.85, 0.30], [0.98, 0.85, 0.20], [0.90, 0.20, 0.15]];
   const x = Math.max(0, Math.min(1, t)) * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = RAMP[i], b = RAMP[i + 1];
   return [Math.round((a[0] + (b[0] - a[0]) * f) * 255), Math.round((a[1] + (b[1] - a[1]) * f) * 255), Math.round((a[2] + (b[2] - a[2]) * f) * 255)];
+}
+
+// ---- 【追加 0.1075】点群どうしの差と土量 ----
+
+/** 点群を平面の升 (世界座標で cell の倍数に合わせる) に分け、升ごとの高さの平均を持つ */
+export class HeightGrid {
+  i0 = 0; j0 = 0; nx = 0; ny = 0;
+  sum: Float64Array; cnt: Uint32Array;
+  /** cell は升の大きさ。升が多すぎるときは大きくする (cell を見て確かめる) */
+  constructor(pos: Float32Array, n: number, org: number[], public cell: number, shown?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (shown && !shown(i)) continue;
+      const x = pos[i * 3], y = pos[i * 3 + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (!(x1 >= x0)) { this.sum = new Float64Array(0); this.cnt = new Uint32Array(0); return; }
+    for (;;) {
+      this.i0 = Math.floor((x0 + org[0]) / this.cell); this.j0 = Math.floor((y0 + org[1]) / this.cell);
+      this.nx = Math.floor((x1 + org[0]) / this.cell) - this.i0 + 1; this.ny = Math.floor((y1 + org[1]) / this.cell) - this.j0 + 1;
+      if (this.nx * this.ny <= maxCells) break;
+      this.cell *= 2;
+    }
+    const NC = this.nx * this.ny;
+    this.sum = new Float64Array(NC); this.cnt = new Uint32Array(NC);
+    for (let i = 0; i < n; i++) {
+      if (shown && !shown(i)) continue;
+      const c = this.index(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1]);
+      if (c < 0) continue;
+      this.sum[c] += pos[i * 3 + 2] + org[2]; this.cnt[c]++;
+    }
+  }
+  /** 世界座標 (x, y) の升の番号 (外は −1) */
+  index(x: number, y: number): number {
+    const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
+    return i < 0 || j < 0 || i >= this.nx || j >= this.ny ? -1 : j * this.nx + i;
+  }
+  /** 升の高さの平均 (点が無ければ NaN) */
+  zAt(x: number, y: number): number {
+    const c = this.index(x, y);
+    return c >= 0 && this.cnt[c] ? this.sum[c] / this.cnt[c] : NaN;
+  }
+  /** 升に点が無ければ、周りの 8 升の平均 (小さな穴を埋める) */
+  zNear(x: number, y: number): number {
+    const z = this.zAt(x, y);
+    if (isFinite(z)) return z;
+    const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
+    let s = 0, k = 0;
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+      if (a < 0 || b < 0 || a >= this.nx || b >= this.ny) continue;
+      const c = b * this.nx + a;
+      if (this.cnt[c]) { s += this.sum[c] / this.cnt[c]; k++; }
+    }
+    return k ? s / k : NaN;
+  }
+  /** 升の中心の高さを 4 つ使って滑らかに (双一次) 引く。4 つ揃わなければ zNear */
+  zSmooth(x: number, y: number): number {
+    const fx = x / this.cell - this.i0 - 0.5, fy = y / this.cell - this.j0 - 0.5;
+    const i = Math.floor(fx), j = Math.floor(fy), t = fx - i, u = fy - j;
+    if (i >= 0 && j >= 0 && i + 1 < this.nx && j + 1 < this.ny) {
+      const c = j * this.nx + i, n = this.cnt, s = this.sum, W = this.nx;
+      if (n[c] && n[c + 1] && n[c + W] && n[c + W + 1]) {
+        const a = s[c] / n[c], b = s[c + 1] / n[c + 1], d = s[c + W] / n[c + W], e = s[c + W + 1] / n[c + W + 1];
+        return (a * (1 - t) + b * t) * (1 - u) + (d * (1 - t) + e * t) * u;
+      }
+    }
+    return this.zNear(x, y);
+  }
+  /** 点の入った升の数 */
+  filled(): number { let k = 0; for (let c = 0; c < this.cnt.length; c++) if (this.cnt[c]) k++; return k; }
+}
+
+/** 点の間隔の目安 (広がりの面積 ÷ 点の数 の平方根) から、相手の点群の升の大きさ (0.1〜5 m) */
+export function autoCell(min: number[], max: number[], n: number): number {
+  const a = Math.max(1e-6, (max[0] - min[0]) * (max[1] - min[1]));
+  const s = 2 * Math.sqrt(a / Math.max(1, n));
+  const nice = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5];
+  for (const v of nice) if (s <= v) return v;
+  return 5;
+}
+
+/** 点ごとの「点の高さ − 相手の升の高さ (升の中心から双一次で引く)」(i0 〜 i1 − 1)。相手の点の無い所は NO_DIFF */
+export function cloudDiffRange(pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array, i0: number, i1: number) {
+  for (let i = i0; i < i1; i++) {
+    const z = ref.zSmooth(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1]);
+    out[i] = isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
+  }
+}
+
+export interface Volume {
+  cell: number;       // 使った升の大きさ (多すぎて大きくしたときは選んだものより大きい)
+  cells: number;      // 比べた升の数
+  area: number;       // その面積
+  fill: number;       // 盛土 (今の点群が相手より高い分) の体積
+  cut: number;        // 切土 (低い分) の体積
+  fillArea: number; cutArea: number;
+}
+/**
+ * 土量: 点ごとの差 (diff。今の点の高さ − その位置の相手の高さ) を平面の升 (世界座標で cell の倍数に合わせる) ごとに平均し、
+ * 升の面積を掛けて足す。升の中心でなく点の位置で相手を引くので、斜面でも点の位置の偏りで量がずれない。
+ * 差の無い点 (相手の外) だけの升は数えない。升が多すぎるときは升を大きくする
+ */
+export function volumeBetween(pos: Float32Array, n: number, org: number[], cell: number, shown: ((i: number) => boolean) | null, diff: Float32Array, maxCells = POINT_HEIGHT_GRID_CELLS): Volume {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const use = (i: number) => !isNoDiff(diff[i]) && (!shown || shown(i));
+  for (let i = 0; i < n; i++) {
+    if (!use(i)) continue;
+    const x = pos[i * 3], y = pos[i * 3 + 1];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const empty = { cell, cells: 0, area: 0, fill: 0, cut: 0, fillArea: 0, cutArea: 0 };
+  if (!(x1 >= x0)) return empty;
+  let i0 = 0, j0 = 0, nx = 0, ny = 0;
+  for (;;) {
+    i0 = Math.floor((x0 + org[0]) / cell); j0 = Math.floor((y0 + org[1]) / cell);
+    nx = Math.floor((x1 + org[0]) / cell) - i0 + 1; ny = Math.floor((y1 + org[1]) / cell) - j0 + 1;
+    if (nx * ny <= maxCells) break;
+    cell *= 2;
+  }
+  const sum = new Float64Array(nx * ny), cnt = new Uint32Array(nx * ny);
+  for (let i = 0; i < n; i++) {
+    if (!use(i)) continue;
+    const c = (Math.floor((pos[i * 3 + 1] + org[1]) / cell) - j0) * nx + Math.floor((pos[i * 3] + org[0]) / cell) - i0;
+    sum[c] += diff[i]; cnt[c]++;
+  }
+  const A = cell * cell;
+  let cells = 0, fill = 0, cut = 0, fa = 0, ca = 0;
+  for (let c = 0; c < cnt.length; c++) {
+    if (!cnt[c]) continue;
+    const d = sum[c] / cnt[c];
+    cells++;
+    if (d > 0) { fill += d * A; fa += A; } else if (d < 0) { cut -= d * A; ca += A; }
+  }
+  return { cell, cells, area: cells * A, fill, cut, fillArea: fa, cutArea: ca };
 }

@@ -4,21 +4,27 @@
 //   ・点ごとに「点の高さ − 面の高さ」を計算し、規格値 (±) で色を付ける (内は青〜緑〜赤、外は紺・赤紫、面の外は灰色)
 //   ・集計: 数・平均・標準偏差・最大・最小・規格値の内の割合。升 (1 m など) ごとに平均した集計。ヒストグラム。CSV で保存
 //   ・点群の x・y が面の (東, 北) と入れ替わっている (測量の X=北・Y=東) かは、面に入る点の数で自動で決める
+//   ・【追加 0.1075】相手に別の点群 (前の測量など) も選べる。点ごとに「点の高さ − 相手の点群の升の高さの平均」(高さの差)
+//   ・【追加 0.1075】土量: 升ごとに今の点群の平均と相手 (面・点群) の高さの差から、盛土・切土の体積と面積
 // 画面の点群 (PointView) とは CompareHost でつなぐ。計算は少しずつ行い、画面を止めない。
 // =================================================================================================
 import { AppState } from '../../base/app-state';
+import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
-import { TinIndex, detectFlip, diffRgb, diffStats, diffStatsCsv, surfaceDiffRange, surfaceMesh } from './point-compare';
-import type { DiffStats } from './point-compare';
+import { HeightGrid, TinIndex, autoCell, cloudDiffRange, detectFlip, diffRgb, diffStats, diffStatsCsv, isNoDiff, surfaceDiffRange, surfaceMesh, volumeBetween } from './point-compare';
+import type { DiffStats, Volume } from './point-compare';
 import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
 import { fmtLen } from './point-measure';
 
 export interface CompareHost {
   ps: PointSet;
+  file: File | null;   // 【追加 0.1075】今の点群のファイル (相手の候補から除く)
   unit: string;
   /** 描いている点か (隠した分類など)。全部なら null */
   shown(): ((i: number) => boolean) | null;
+  /** 【追加 0.1075】隠した分類 (相手の点群にも当てる) */
+  hidden(): ReadonlySet<number>;
   /** 差を点に渡す (null は比べるのをやめる) */
   apply(diff: Float32Array | null): void;
   /** 規格値・見せ方が変わった */
@@ -39,6 +45,10 @@ export class ComparePanel {
   drawMesh = true;
   diff: Float32Array | null = null;
   stats: DiffStats | null = null;
+  vol: Volume | null = null;
+  ref: PointSet | null = null;        // 【追加 0.1075】相手の点群
+  refGrid: HeightGrid | null = null;
+  private refKey = '';                // 相手の升を作ったときの隠した分類
   title = '';
   idx: TinIndex | null = null;
   flip = false;
@@ -50,8 +60,9 @@ export class ComparePanel {
   private statsEl: HTMLElement;
   private hist: HTMLCanvasElement;
   private csvBtn: HTMLButtonElement;
-  private cands: File[] = [];
+  private cands: { f: File; kind: 'landxml' | 'points' }[] = [];
   private k = -1;   // 選んだ面
+  private meshRow: HTMLElement;
 
   constructor(parent: HTMLElement, private host: CompareHost) {
     const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
@@ -62,23 +73,23 @@ export class ComparePanel {
     };
     const el = mk('div', undefined, 'pv-panel pv-cmp');
     el.setAttribute('role', 'region');
-    el.setAttribute('aria-label', '設計面と比べる');
+    el.setAttribute('aria-label', '比べる');
     const head = mk('div', undefined, 'pv-panel-head');
     const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
     close.title = '比べるのをやめる (色は元に戻す)';
     close.addEventListener('click', () => this.host.close());
-    head.append(mk('span', '設計面と比べる (出来形)'), close);
+    head.append(mk('span', '比べる (設計面・別の点群)'), close);
     el.appendChild(head);
     el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.host.close(); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
 
     const s1 = mk('div', undefined, 'pv-sec');
-    s1.appendChild(mk('div', '設計面 (LandXML の面)', 'pv-sec-title'));
-    const src = mk('select'); src.title = '比べる LandXML のファイル'; src.setAttribute('aria-label', '比べる LandXML のファイル');
+    s1.appendChild(mk('div', '比べる相手 (LandXML の面・点群)', 'pv-sec-title'));
+    const src = mk('select'); src.title = '比べる相手のファイル (設計面の LandXML か、前の測量などの点群)'; src.setAttribute('aria-label', '比べる相手のファイル');
     this.src = src;
-    const pick = mk('button', 'ファイルを選ぶ…'); pick.type = 'button'; pick.title = '手元の LandXML (.xml) を選ぶ';
-    const fin = mk('input'); fin.type = 'file'; fin.accept = '.xml,.XML'; fin.hidden = true;
+    const pick = mk('button', 'ファイルを選ぶ…'); pick.type = 'button'; pick.title = '手元の LandXML (.xml) か点群 (LAS・LAZ・PLY など) を選ぶ';
+    const fin = mk('input'); fin.type = 'file'; fin.accept = '.xml,.las,.laz,.ply,.pcd,.ptx,.e57,.xyz,.pts,.txt,.csv'; fin.hidden = true;
     pick.addEventListener('click', () => fin.click());
-    fin.addEventListener('change', () => { const f = fin.files && fin.files[0]; if (f) { this.addCand(f, true); void this.load(f); } });
+    fin.addEventListener('change', () => { const f = fin.files && fin.files[0]; if (f) { const k = /\.xml$/i.test(f.name) ? 'landxml' : 'points'; this.addCand(f, k, true); void this.load(this.cands[Number(this.src.value)]); } });
     const r1 = mk('div', undefined, 'pv-row'); r1.append(src, pick, fin);
     const surfSel = mk('select'); surfSel.title = '比べる面'; surfSel.setAttribute('aria-label', '比べる面'); surfSel.hidden = true;
     this.surfSel = surfSel;
@@ -87,7 +98,7 @@ export class ComparePanel {
     this.status = status;
     s1.append(r1, surfSel, status);
     el.appendChild(s1);
-    src.addEventListener('change', () => { const f = this.cands[Number(src.value)]; if (f) void this.load(f); });
+    src.addEventListener('change', () => { const c = this.cands[Number(src.value)]; if (c) void this.load(c); });
 
     const s2 = mk('div', undefined, 'pv-sec');
     s2.appendChild(mk('div', '見せ方', 'pv-sec-title'));
@@ -104,6 +115,7 @@ export class ComparePanel {
     const mc = mk('input'); mc.type = 'checkbox'; mc.checked = this.drawMesh;
     mc.addEventListener('change', () => { this.drawMesh = mc.checked; this.pushMesh(); });
     ml.append(mc, document.createTextNode('設計面を薄く描く'));
+    this.meshRow = ml;
     const r2 = mk('div', undefined, 'pv-row'); r2.append(tolSel, cellSel);
     s2.append(r2, showSel, ml);
     el.appendChild(s2);
@@ -113,7 +125,7 @@ export class ComparePanel {
     const csv = mk('button', 'CSV'); csv.type = 'button'; csv.title = '集計とヒストグラムを CSV で保存する'; csv.disabled = true;
     csv.addEventListener('click', () => this.saveCsv());
     this.csvBtn = csv;
-    t3.append(mk('span', '差 (点 − 面) の集計'), csv);
+    t3.append(mk('span', '差 (点 − 相手) の集計・土量'), csv);
     const statsEl = mk('div', '', 'pv-cmp-stats');
     this.statsEl = statsEl;
     const hist = mk('canvas', undefined, 'pv-cmp-hist'); hist.setAttribute('aria-hidden', 'true'); hist.hidden = true;
@@ -125,46 +137,57 @@ export class ComparePanel {
     void this.findCands();
   }
 
-  /** 成果品の中の LandXML を探して選択欄に並べる。1 つだけならそれを読む */
+  /** 成果品の中の LandXML と、ほかの点群を探して選択欄に並べる。LandXML が 1 つだけならそれを読む */
   private async findCands() {
     const my = this.gen;
-    const files: File[] = [];
+    const xmls: File[] = [], clouds: File[] = [];
     let sniffed = 0;
     for (const r of AppState.files) {
       const f = r.file;
-      if (!f || !/\.xml$/i.test(f.name)) continue;
-      if (f.xmlRoot && f.xmlRoot !== '#large') { if (f.xmlRoot === 'LandXML') files.push(f); continue; }
+      if (!f) continue;
+      if (r.type === 'points') { if (f !== this.host.file) clouds.push(f); continue; }   // 【追加 0.1075】
+      if (!/\.xml$/i.test(f.name)) continue;
+      if (f.xmlRoot && f.xmlRoot !== '#large') { if (f.xmlRoot === 'LandXML') xmls.push(f); continue; }
       if (sniffed++ > 400) continue;   // 根が分からない XML は頭だけ読む (多すぎるときは打ち切る)
-      try { if (/<LandXML[\s>]/.test(await f.slice(0, 4096).text())) files.push(f); } catch { /* 読めないものは除く */ }
+      try { if (/<LandXML[\s>]/.test(await f.slice(0, 4096).text())) xmls.push(f); } catch { /* 読めないものは除く */ }
       if (my !== this.gen) return;
     }
-    for (const f of files) this.addCand(f, false);
-    if (!this.cands.length) { this.status.textContent = '成果品の中に LandXML が見つかりません。「ファイルを選ぶ…」で選んでください'; this.syncSrc(); return; }
+    for (const f of xmls) this.addCand(f, 'landxml', false);
+    for (const f of clouds) this.addCand(f, 'points', false);
+    if (!this.cands.length) { this.status.textContent = '成果品の中に LandXML もほかの点群も見つかりません。「ファイルを選ぶ…」で選んでください'; this.syncSrc(); return; }
     this.syncSrc();
-    if (this.cands.length === 1 && !this.idx) { this.src.value = '0'; void this.load(this.cands[0]); }
-    else if (!this.idx) this.status.textContent = '比べる LandXML を選んでください';
+    if (xmls.length === 1 && !this.diff) { this.src.value = '0'; void this.load(this.cands[0]); }
+    else if (!this.diff) this.status.textContent = '比べる相手を選んでください';
   }
-  private addCand(f: File, select: boolean) {
-    let k = this.cands.indexOf(f);
-    if (k < 0) { this.cands.push(f); k = this.cands.length - 1; }
+  private addCand(f: File, kind: 'landxml' | 'points', select: boolean) {
+    let k = this.cands.findIndex(c => c.f === f);
+    if (k < 0) { this.cands.push({ f, kind }); k = this.cands.length - 1; }
     this.syncSrc();
     if (select) this.src.value = String(k);
   }
   private syncSrc() {
     const cur = this.src.value;
     this.src.textContent = '';
-    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = this.cands.length ? 'LandXML を選ぶ' : '(LandXML なし)';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = this.cands.length ? '相手を選ぶ' : '(相手なし)';
     this.src.appendChild(o0);
-    this.cands.forEach((f, k) => {
-      const o = document.createElement('option'); o.value = String(k);
-      o.textContent = (f as File & { customPath?: string }).customPath || f.name;
-      this.src.appendChild(o);
-    });
+    for (const [kind, label] of [['landxml', '設計面 (LandXML)'], ['points', '点群']] as const) {
+      if (!this.cands.some(c => c.kind === kind)) continue;
+      const g = document.createElement('optgroup'); g.label = label;
+      this.cands.forEach((c, k) => {
+        if (c.kind !== kind) return;
+        const o = document.createElement('option'); o.value = String(k);
+        o.textContent = (c.f as File & { customPath?: string }).customPath || c.f.name;
+        g.appendChild(o);
+      });
+      this.src.appendChild(g);
+    }
     this.src.value = cur;
   }
 
-  /** LandXML を読み、面を選ぶ */
-  async load(f: File) {
+  /** 相手を読む (LandXML は面を選ぶ、点群は升の高さを作る) */
+  async load(c: { f: File; kind: 'landxml' | 'points' }) {
+    if (c.kind === 'points') return this.loadCloud(c.f);
+    const f = c.f;
     const my = ++this.gen;
     const alive = () => my === this.gen;
     this.k = -1;
@@ -179,6 +202,7 @@ export class ComparePanel {
     }
     if (!alive() || !list) return;
     if (!list.length) { this.status.textContent = f.name + ' には面 (Surface の三角形) がありません'; return; }
+    this.ref = null; this.refGrid = null;
     this.surfaces = list;
     this.title = f.name;
     this.surfSel.textContent = '';
@@ -210,7 +234,7 @@ export class ComparePanel {
     const fl = detectFlip(ps.pos, ps.n, ps.org, idx);
     if (!fl.hits) {
       this.status.textContent = name + ' は点群と重なりません (座標系か場所が違うようです)';
-      this.idx = null; this.diff = null; this.stats = null; this.host.apply(null); this.host.mesh(null); this.refresh();
+      this.idx = null; this.refGrid = null; this.diff = null; this.stats = null; this.host.apply(null); this.host.mesh(null); this.refresh();
       return;
     }
     const out = new Float32Array(ps.n);
@@ -223,7 +247,7 @@ export class ComparePanel {
         if (!alive()) return;
       }
     }
-    this.idx = idx; this.flip = fl.flip; this.diff = out;
+    this.idx = idx; this.flip = fl.flip; this.diff = out; this.refGrid = null; this.ref = null;
     this.title = name;
     this.status.textContent = name + (fl.flip ? ' (点群の X を北・Y を東として重ねました)' : '');
     this.host.apply(out);
@@ -236,10 +260,73 @@ export class ComparePanel {
   }
   /** 原点からの差の (x, y) での面の高さ (原点からの差)。面の外・比べていなければ NaN */
   zAt(x: number, y: number): number {
-    const idx = this.idx, o = this.host.ps.org;
+    const o = this.host.ps.org;
+    return this.zWorld(x + o[0], y + o[1]) - o[2];
+  }
+  /** 世界座標の (x, y) での相手の高さ (面か、相手の点群の升の平均) */
+  zWorld(X: number, Y: number): number {
+    if (this.refGrid) return this.refGrid.zSmooth(X, Y);
+    const idx = this.idx;
     if (!idx) return NaN;
-    const X = x + o[0], Y = y + o[1];
-    return (this.flip ? idx.zAt(Y, X) : idx.zAt(X, Y)) - o[2];
+    return this.flip ? idx.zAt(Y, X) : idx.zAt(X, Y);
+  }
+
+  // ---- 【追加 0.1075】相手が点群 ----
+  private hiddenKey() { return Array.from(this.host.hidden()).sort((a, b) => a - b).join(','); }
+  async loadCloud(f: File) {
+    const my = ++this.gen;
+    const alive = () => my === this.gen;
+    this.k = -1; this.surfSel.hidden = true; this.surfaces = []; this.idx = null;
+    this.host.mesh(null);
+    this.status.textContent = f.name + ' を読んでいます';
+    let ps: PointSet | null;
+    try {
+      ps = await PointRead.read(f, { alive, progress: fr => { if (alive()) this.status.textContent = f.name + ' を読んでいます ' + Math.round(fr * 100) + '%'; } });
+    } catch (e) {
+      if (alive()) this.status.textContent = f.name + ' を読めません: ' + (e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (!alive()) return;
+    if (!ps || !ps.n) { this.status.textContent = f.name + ' に点がありません'; return; }
+    this.ref = ps;
+    this.title = f.name;
+    await this.useCloud();
+  }
+  /** 相手の点群を升に分け (隠した分類は除く)、点ごとの高さの差を計算する */
+  async useCloud() {
+    const ref = this.ref;
+    if (!ref) return;
+    const my = ++this.gen;
+    const alive = () => my === this.gen;
+    const ps = this.host.ps, hid = this.host.hidden(), cls = ref.cls;
+    this.refKey = this.hiddenKey();
+    const name = this.title;
+    this.status.textContent = name + ' と比べています';
+    await new Promise(r => setTimeout(r, 0));
+    if (!alive()) return;
+    const shown = hid.size ? (i: number) => !hid.has(cls ? cls[i] : 0) : null;
+    const grid = new HeightGrid(ref.pos, ref.n, ref.org, autoCell(ref.min, ref.max, ref.n), shown);
+    const out = new Float32Array(ps.n);
+    const STEP = 1 << 18;
+    for (let i = 0; i < ps.n; i += STEP) {
+      cloudDiffRange(ps.pos, ps.org, grid, out, i, Math.min(ps.n, i + STEP));
+      if (i + STEP < ps.n) {
+        this.status.textContent = name + ' と比べています ' + Math.round(i / ps.n * 100) + '%';
+        await new Promise(r => setTimeout(r, 0));
+        if (!alive()) return;
+      }
+    }
+    let hits = 0;
+    for (let i = 0; i < ps.n && !hits; i++) if (!isNoDiff(out[i])) hits++;
+    if (!hits) {
+      this.status.textContent = name + ' は点群と重なりません (座標系か場所が違うようです)';
+      this.refGrid = null; this.diff = null; this.host.apply(null); this.refresh();
+      return;
+    }
+    this.refGrid = grid; this.diff = out;
+    this.status.textContent = name + ' (点群。升 ' + grid.cell + ' m の高さの平均と比べる' + (hid.size ? '、隠した分類は相手でも除く' : '') + ')';
+    this.host.apply(out);
+    this.refresh();
   }
 
   /** 集計とヒストグラムを描き直す (規格値・升・見せる分類が変わったとき) */
@@ -248,9 +335,15 @@ export class ComparePanel {
     this.statsEl.textContent = '';
     this.hist.hidden = !d;
     this.csvBtn.disabled = !d;
-    if (!d) { this.stats = null; return; }
-    const st = diffStats(d, ps.n, this.tol, this.cell, ps.pos, this.host.shown());
+    this.meshRow.hidden = !!this.ref;   // 相手が点群のときは描く面が無い
+    if (!d) { this.stats = null; this.vol = null; return; }
+    // 【追加 0.1075】相手が点群で、隠す分類が変わったら、相手の升から作り直す
+    if (this.ref && this.refKey !== this.hiddenKey()) { void this.useCloud(); return; }
+    const shown = this.host.shown();
+    const st = diffStats(d, ps.n, this.tol, this.cell, ps.pos, shown);
     this.stats = st;
+    const vol = volumeBetween(ps.pos, ps.n, ps.org, this.cell || 1, shown, d);
+    this.vol = vol;
     const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtLen(Math.abs(r), 3); };
     const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString() + ' %' : '—';
     const lines = [
@@ -260,6 +353,10 @@ export class ComparePanel {
       st.n ? '規格値 ±' + Math.round(this.tol * 1000) + ' mm の内 ' + pc(st.within, st.n) + ' (' + st.within.toLocaleString() + ' 点)' : ''
     ];
     if (st.cells && st.cells.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString() + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
+    if (vol.cells) {
+      const m3 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 100 ? 2 : 1 }) + ' m³';
+      lines.push('土量 (升 ' + vol.cell + ' m、' + vol.area.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m²): 盛土 ' + m3(vol.fill) + ' ・ 切土 ' + m3(vol.cut) + ' ・ 差し引き ' + (vol.fill - vol.cut >= 0 ? '+' : '−') + m3(Math.abs(vol.fill - vol.cut)));
+    }
     for (const l of lines) if (l) { const e = document.createElement('div'); e.textContent = l; this.statsEl.appendChild(e); }
     this.drawHist(st);
   }
@@ -292,10 +389,10 @@ export class ComparePanel {
   }
   private saveCsv() {
     if (!this.stats) return;
-    const blob = new Blob(['﻿' + diffStatsCsv(this.stats, this.host.unit, this.title)], { type: 'text/csv' });
+    const blob = new Blob(['\ufeff' + diffStatsCsv(this.stats, this.host.unit, this.title, this.vol)], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = '設計面との差の集計.csv';
+    a.download = (this.ref ? '点群' : '設計面') + 'との差の集計.csv';
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -303,6 +400,6 @@ export class ComparePanel {
   dispose() {
     this.gen++;
     this.el.remove();
-    this.diff = null; this.idx = null; this.surfaces = []; this.stats = null;
+    this.diff = null; this.idx = null; this.surfaces = []; this.stats = null; this.ref = null; this.refGrid = null; this.vol = null;
   }
 }
