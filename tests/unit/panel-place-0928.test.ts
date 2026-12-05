@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PanelPlace } from '../../src/app/48-panel-place';
+import { PanelPlace } from '../../src/app/shell/panel-place';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const css = readFileSync(resolve(__dirname, '../../src/styles/70-polish.css'), 'utf8');

@@ -7,8 +7,8 @@ import { SPEC_XML_BYTES } from '../common/limits';
 import { indexTypos, isManagementXml, specCheck, specRoots } from '../common/spec-check';
 import type { SpecFinding, SpecXml } from '../common/spec-check';
 import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';
-import { AppState } from './02-app-state';
-import { ReadLog } from './02-read-log';
+import { AppState } from './base/app-state';
+import { ReadLog } from './base/read-log';
 import { SPEC_FOLDER_NAMES } from './09-class-tree';
 import { detectEncodingAndReadText } from './11-file-types-records';
 

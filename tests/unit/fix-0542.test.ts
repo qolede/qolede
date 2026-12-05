@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import '../../src/common/vendor';   // window.QdMarkdownIt・DOMPurify を置く
 import '../../src/common/sanitize';
-import { safeCssColor } from '../../src/app/00-prelude';
+import { safeCssColor } from '../../src/app/base/prelude';
 import { MdRender } from '../../src/app/03-md-render';
 import { PdfDisplay } from '../../src/app/05-pdf-view';
 

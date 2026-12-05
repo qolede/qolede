@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PanelPlace, PLACES, nearestPlace, stackOffsets, stepPlace } from '../../src/app/48-panel-place';
-import { clearSavedPrefs } from '../../src/app/00-view-prefs';
+import { PanelPlace, PLACES, nearestPlace, stackOffsets, stepPlace } from '../../src/app/shell/panel-place';
+import { clearSavedPrefs } from '../../src/app/base/view-prefs';
 
 const css = readFileSync(resolve(__dirname, '../../src/styles/70-polish.css'), 'utf8');
 const kd = (key: string) => new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });

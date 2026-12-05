@@ -2,9 +2,9 @@
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { devLog } from '../common/ignore';   // 【追加 0.562】
 import { PHOTO_AUTH_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import { FileInfo } from './shell/file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from './15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
-import type { FileRec } from './02-file-rec';
+import type { FileRec } from './base/file-rec';
 import { TreeAuth } from './14-tree-auth';
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
 // imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)

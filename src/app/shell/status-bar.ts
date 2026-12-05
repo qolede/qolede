@@ -1,20 +1,20 @@
 // 【追加 0.451】下の状態表示 (StatusBar)。0.450 までは 18-nav-status.ts にあった (中身は変えずに移した)。
-// 状態表示のためだけに 18-nav-status (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
-import { html, raw, setHtml } from '../common/html';   // 【追加 0.547】
-import { escapeHtml } from './00-prelude';
-import { AppState } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import type { FileRec } from './02-file-rec';
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
-import { VideoView } from './32-video-view';   // 【追加 0.525】
-import { AudioView } from './43-audio-view';   // 【追加 0.740】
-import { TreeMode } from './09-class-tree';
-import { Icons } from './11-file-types-records';
-import { TreeView } from './13-tree-view';
-import { Exif } from './15-exif';
-import { FormatId } from './15-format-id';   // 【追加 0.842】
-import { FileInfo } from './15-file-info';
+// 状態表示のためだけに shell/history-nav (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
+import { html, raw, setHtml } from '../../common/html';   // 【追加 0.547】
+import { escapeHtml } from '../base/prelude';
+import { AppState } from '../base/app-state';
+import { fileOf } from '../base/file-rec';
+import type { FileRec } from '../base/file-rec';
+import { OfficeView } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { VideoView } from '../32-video-view';   // 【追加 0.525】
+import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { TreeMode } from '../09-class-tree';
+import { Icons } from '../11-file-types-records';
+import { TreeView } from './tree-view';
+import { Exif } from '../15-exif';
+import { FormatId } from '../15-format-id';   // 【追加 0.842】
+import { FileInfo } from './file-info';
 // =================================================================================================
 // 【新設 0.104】ステータスバー
 //   左 : 選択中のノードの件数 (フォルダなら 直下/下位合計、ファイルなら 何件中の何件目)
@@ -26,7 +26,7 @@ export const StatusBar = {
   // 【修正 0.948】控えはファイル (File) で引く。0.946 までは木の id (root/PHOTO/PIC/P0000001.JPG。成果品の名前を含まない) で引き、
   // 別の成果品・直した成果品を開いても、同じパスのファイルに前の成果品の種類・画素数・サイズ・撮影日が出た
   _cache: new WeakMap<Blob, string>(),
-  // 【追加 0.839】PDF の表示の経路 (05-pdf-view の PdfDisplay.route)。読み合いが回り込まないよう 23-start が渡す
+  // 【追加 0.839】PDF の表示の経路 (05-pdf-view の PdfDisplay.route)。読み合いが回り込まないよう shell/start が渡す
   pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string; copy?: boolean } | null),   // 【変更 0.918】copy: 写しである旨を添える
   _seq: 0,
   KIND: <Record<string, string>>{
@@ -118,7 +118,7 @@ export const StatusBar = {
     }).catch(() => {});
   },
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
-  // 【追加 0.866】TIFF の表示の経路。23-start が渡す (読み合いを回り込ませないため)
+  // 【追加 0.866】TIFF の表示の経路。shell/start が渡す (読み合いを回り込ませないため)
   tiffRoute: null as null | ((f: FileRec) => { label: string; title: string } | null),
   // 【追加 0.902】諸元の区切り
   SEP: '<span class="sb-sep">│</span>',

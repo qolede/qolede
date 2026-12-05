@@ -1,26 +1,26 @@
-import { VideoView } from './32-video-view';   // 【追加 0.525】
-import { AudioView } from './43-audio-view';   // 【追加 0.740】
-import { pageEl } from './00-prelude';
-import { cancelCadParse } from './01-cad-renderer';
-import { AppState, revokePreviewUrl } from './02-app-state';
-import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
-import { PdfDisplay, PdfPane } from './05-pdf-view';
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
-import { RefStrip } from './07-ref-strip';
-import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { PageBar } from './16-layers-pages';
-import { TreeView } from './13-tree-view';   // 【追加 0.838】
-import { ReadLog } from './02-read-log';   // 【追加 0.861】
-import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
-import { PhotoAlbum } from './56-photo-album';   // 【追加 0.965】
-import { SpecCheck } from './15-spec-check';   // 【追加 0.963】
-import { DeliveryCompare } from './57-delivery-compare';   // 【追加 0.993】
-import { forgetArchiveList } from '../common/archive';
+import { VideoView } from '../32-video-view';   // 【追加 0.525】
+import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { pageEl } from './prelude';
+import { cancelCadParse } from '../01-cad-renderer';
+import { AppState, revokePreviewUrl } from './app-state';
+import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from '../shell/thumbnails';
+import { PdfDisplay, PdfPane } from '../05-pdf-view';
+import { OfficeView } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { RefStrip } from '../07-ref-strip';
+import { NativePdf, PdfMetadata } from '../14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { PageBar } from '../shell/layer-page-bars';
+import { TreeView } from '../shell/tree-view';   // 【追加 0.838】
+import { ReadLog } from './read-log';   // 【追加 0.861】
+import { FormatSummary } from '../15-format-summary';   // 【追加 0.867】
+import { PhotoAlbum } from '../56-photo-album';   // 【追加 0.965】
+import { SpecCheck } from '../15-spec-check';   // 【追加 0.963】
+import { DeliveryCompare } from '../57-delivery-compare';   // 【追加 0.993】
+import { forgetArchiveList } from '../../common/archive';
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。
-//   表示を止め、状態を空にする。状態の部品 (02-app-state) が表示の部品を読まなくて済むよう、上の段に出した。
+//   表示を止め、状態を空にする。状態の部品 (base/app-state) が表示の部品を読まなくて済むよう、上の段に出した。
 // =================================================================================================
 export function resetAppState() {
   NativePdf.stop();

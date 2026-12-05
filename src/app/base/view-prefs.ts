@@ -1,7 +1,7 @@
-import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
+import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
 // 【追加 0.444】表示の設定: 表示の色 (ViewTheme)・ホイールの向き (WheelZoomDir)・ツールバーの大きさ (ToolbarSize)。
 // 選んだものは localStorage に覚える (キーは今までどおり)。0.443 までは 00-prelude.ts にあった。中身は変えずに移し、
-// 色を変えたときの一覧の描き直しだけを、23-start が渡す関数 (ViewTheme.onThemeChange) にした。
+// 色を変えたときの一覧の描き直しだけを、shell/start が渡す関数 (ViewTheme.onThemeChange) にした。
 // =================================================================================================
 // 【新設 v0.89 / 0.116 で 2 色に】右ペインの背景テーマ(白/黒)。
 // CAD キャンバス・画像・ギャラリー・PDF の下地を一括で切り替える。
@@ -10,7 +10,7 @@ export const ViewTheme = {
   current: 'black',   // 実際に使っている色 (white / black)
   pref: 'black',      // 【追加 0.223】選んだもの (white / black / system)
   KEY: 'edeliv-viewer-theme',
-  // 【追加 0.444】色が変わったときに呼ぶ (23-start が一覧の CAD サムネイルの描き直しを入れる)
+  // 【追加 0.444】色が変わったときに呼ぶ (shell/start が一覧の CAD サムネイルの描き直しを入れる)
   onThemeChange: null as ((theme: string) => void) | null,
   // 【追加 0.223】OS のダーク・ライト。「システム」を選んでいる間だけ使う。
   _mq: null as MediaQueryList | null,
@@ -215,7 +215,7 @@ export const ImgSelf = {
   }
 };
 // =================================================================================================
-// 【追加 0.914】ツリーの行にポインタを乗せたときの属性の吹き出し (23-start の initTooltip) を出すか。既定は出す (0.913 までと同じ)。
+// 【追加 0.914】ツリーの行にポインタを乗せたときの属性の吹き出し (shell/start の initTooltip) を出すか。既定は出す (0.913 までと同じ)。
 // 出さないにしても、選んだファイルの属性は今までどおり属性の欄で見られる。作者の依頼
 // 【変更 0.915】右の一覧のサムネイルにも同じ吹き出しを出すようにし (GalleryTip)、ツリーと別に切り替えられるようにした。
 // 作りは同じなので、どちらも tipPref で作る
@@ -223,7 +223,7 @@ export const ImgSelf = {
 // 【変更 0.917】右の一覧のサムネイルも既定は出さないにした (作者の依頼)
 export type TipPref = {
   current: boolean; KEY: string; boxId: string;
-  onOff: (() => void) | null;   // 出さないにしたとき、いま出ている吹き出しを消す (23-start が渡す)
+  onOff: (() => void) | null;   // 出さないにしたとき、いま出ている吹き出しを消す (shell/start が渡す)
   init(): void; apply(on: boolean): void;
 };
 function tipPref(KEY: string, boxId: string, def: boolean): TipPref {
@@ -253,7 +253,7 @@ function tipPref(KEY: string, boxId: string, def: boolean): TipPref {
 }
 export const TreeTip = tipPref('edeliv-viewer-tree-tip', 'set-tree-tip', false);   // 【変更 0.916】既定は出さない
 export const GalleryTip = tipPref('edeliv-viewer-gallery-tip', 'set-gallery-tip', false);   // 【追加 0.915】【変更 0.917】既定は出さない
-// 【追加 0.929】起動画面の「最近開いた成果品」を残すか (作者の決定で既定はオン)。オフにしたときは onOff で今までの分も消す (49-recent-open)
+// 【追加 0.929】起動画面の「最近開いた成果品」を残すか (作者の決定で既定はオン)。オフにしたときは onOff で今までの分も消す (shell/recent-open)
 export const RecentPref = tipPref('edeliv-viewer-recent', 'set-recent', true);
 // =================================================================================================
 // 【追加 0.758】JWW の線の色。既定 (print) は印刷向けの色 (線色 1〜7 は黒、8 は灰、9 は薄灰) で、白い地で読みやすい。
@@ -264,7 +264,7 @@ export const RecentPref = tipPref('edeliv-viewer-recent', 'set-recent', true);
 export const JwwColor = {
   current: 'screen',
   KEY: 'edeliv-viewer-jww-color',
-  // 変わったときに呼ぶ (23-start が一覧の CAD サムネイルの描き直しを入れる)
+  // 変わったときに呼ぶ (shell/start が一覧の CAD サムネイルの描き直しを入れる)
   onChange: null as (() => void) | null,
   init() {
     let v = null;
@@ -294,7 +294,7 @@ export const NativePdfBar = {
   current: false,
   KEY: 'edeliv-pdf-native-toolbar',
   boxId: 'set-pdf-toolbar',
-  // 変わったときに呼ぶ (20-touch-ui が、いま出ている標準PDFを読み直す)
+  // 変わったときに呼ぶ (shell/touch-ui が、いま出ている標準PDFを読み直す)
   onChange: null as (() => void) | null,
   init() {
     let v = null;
@@ -363,7 +363,7 @@ export const InitialFit = {
   // 【追加 0.921】前のファイルの見え方 (keep のときに使う)。kind は 'image' | 'tiff' | 'pdf' | 'cad' | 'office'。
   // mode は合わせ方 (手で拡大縮小していれば null)、scale は操作盤の倍率 (図面は全体を 1 とした割合)
   last: null as { kind: string; mode: string | null; scale: number } | null,
-  // 表示を替える前に呼ぶ (07-show-preview)。今の見え方を返す関数は 23-start が入れる (20-touch-ui の zoomState から作る)
+  // 表示を替える前に呼ぶ (shell/show-preview)。今の見え方を返す関数は shell/start が入れる (shell/touch-ui の zoomState から作る)
   snapshot: null as (() => { kind: string; mode: string | null; scale: number } | null) | null,
   capture() {
     if (!InitialFit.snapshot) return;

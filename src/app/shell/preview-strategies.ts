@@ -1,47 +1,47 @@
-import { errorKind, failReason, failText, goneErrorOf } from '../common/errors';   // 【追加 0.846】
-import { html, setHtml } from '../common/html';   // 【追加 0.547】
-import { pageEl, showToast } from './00-prelude';
-import { InitialFit, NativePdfBar, ViewTheme } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
-import { isStep3dSchema, readStepHeadOf } from './45-step-read';   // 【追加 0.756】
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import { PdfFacts } from './15-pdf-facts';   // 【追加 0.921】
-import type { FileRec } from './02-file-rec';
-import { releaseGalleryCanvases, thumbObserver } from './03-thumbnails';
-import { buildGalleryHtmlForFolder, buildRecordTableHtml } from './04-record-table';
-import { PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
-import { showPreview } from './07-show-preview';
-import { NativePdf } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from './15-svgz';
-import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
-import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
-import { FormatError } from '../common/errors';   // 【追加 0.736】
-import { ImageEntry, browserTiffInfo } from './44-image-entry';   // 【追加 0.802】
-import { HAS_SELF } from './44-native-img';   // 【追加 0.802】
-import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './16-layers-pages';
-import { StatusBar } from './18-status-bar';
-import { PrintUI } from './21-print';
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
-import { ArchiveView, CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
-import { ImageHold } from './06-image-hold';
-import { PointView } from './31-point-view';   // 【追加 0.503】
-import { VideoView } from './32-video-view';   // 【追加 0.525】
-import { AudioView } from './43-audio-view';   // 【追加 0.740】
-import { SxfSaf } from './38-sxf-saf';   // 【追加 0.575】
-import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
-import { ShpView } from './50-shapefile';   // 【追加 0.947】
-import { SimaView } from './53-sima';   // 【追加 0.956】
-import { DmView } from './54-dm';   // 【追加 0.957】
-import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
-import { wrapTiffPage } from '../tiff/tiff-pdf';
-import { tiffColorPaneLimit } from './10-tiff';   // 【追加 0.870】   // 【追加 0.687】
-import { pageInfo } from '../tiff/tiff-decoder';   // 【追加 0.687】
+import { errorKind, failReason, failText, goneErrorOf } from '../../common/errors';   // 【追加 0.846】
+import { html, setHtml } from '../../common/html';   // 【追加 0.547】
+import { pageEl, showToast } from '../base/prelude';
+import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { CadRenderer, parseCadInWorker } from '../01-cad-renderer';
+import { isStep3dSchema, readStepHeadOf } from '../45-step-read';   // 【追加 0.756】
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
+import { fileOf } from '../base/file-rec';
+import { PdfFacts } from '../15-pdf-facts';   // 【追加 0.921】
+import type { FileRec } from '../base/file-rec';
+import { releaseGalleryCanvases, thumbObserver } from './thumbnails';
+import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../04-record-table';
+import { PdfDisplay, PdfPane, isPreviewStale } from '../05-pdf-view';
+import { showPreview } from './show-preview';
+import { NativePdf } from '../14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../15-svgz';
+import { Jpx } from '../42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { JxlJxr } from '../43-jxl-jxr';   // 【追加 0.736】
+import { FormatError } from '../../common/errors';   // 【追加 0.736】
+import { ImageEntry, browserTiffInfo } from '../44-image-entry';   // 【追加 0.802】
+import { HAS_SELF } from '../44-native-img';   // 【追加 0.802】
+import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './layer-page-bars';
+import { StatusBar } from './status-bar';
+import { PrintUI } from './print';
+import { OfficeView } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { ArchiveView, CadEmpty, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { ImageHold } from './image-hold';
+import { PointView } from '../31-point-view';   // 【追加 0.503】
+import { VideoView } from '../32-video-view';   // 【追加 0.525】
+import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { SxfSaf } from '../38-sxf-saf';   // 【追加 0.575】
+import { SxfRasterView } from '../39-sxf-raster';   // 【追加 0.576】
+import { ShpView } from '../50-shapefile';   // 【追加 0.947】
+import { SimaView } from '../53-sima';   // 【追加 0.956】
+import { DmView } from '../54-dm';   // 【追加 0.957】
+import { Pdf3d } from '../05-pdf-3d';   // 【追加 0.575】
+import { wrapTiffPage } from '../../tiff/tiff-pdf';
+import { tiffColorPaneLimit } from '../10-tiff';   // 【追加 0.870】   // 【追加 0.687】
+import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
-  TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common/limits';   // 【追加 0.687・0.688】
-import { ReadLog } from './02-read-log';   // 【追加 0.861】
+  TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
+import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 // 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */

@@ -1,32 +1,32 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // 15-exif・15-svgz・15-svg-layers に分けた (中身は変えずに移した)。
-import { devLog } from '../common/ignore';   // 【追加 0.562】
-import { ZipReader } from '../common/zip';   // 【追加 0.704】
-import { bomEncoding } from '../common/text-encoding';   // 【追加 0.850】
-import { SxfFeatureParser, SxfZipReader } from '../cad-engine/index';
-import { escapeHtml, safeSanitize, trimUtf8Tail } from './00-prelude';
-import { fileOf } from './02-file-rec';
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
-import { VideoView, formatDuration } from './32-video-view';   // 【追加 0.525】
-import { AudioView } from './43-audio-view';   // 【追加 0.740】
-import { FileTypeConfig } from './11-file-types-records';
-import { PdfMetadata } from './14-pdf-meta';
-import { PhotoAuth } from './14-photo-auth';
-import { TiffPager } from './16-layers-pages';
-import { StatusBar } from './18-status-bar';
-import type { FileRec } from './02-file-rec';
-import type { OfficeInfo } from './06-office-view';
-import { DataTree } from './24-data-tree';
-import { Exif } from './15-exif';
-import { Svgz } from './15-svgz';
-import { Jpx } from './42-jpx';   // 【追加 0.606】
-import { JxlJxr, sniffJxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
-import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
-import { GeoMap } from './26-geo-map';
-import { Pdf3d } from './05-pdf-3d';   // 【追加 0.575】
-import { FormatId } from './15-format-id';   // 【追加 0.842】
-import { PdfFacts } from './15-pdf-facts';   // 【追加 0.843】
+import { devLog } from '../../common/ignore';   // 【追加 0.562】
+import { ZipReader } from '../../common/zip';   // 【追加 0.704】
+import { bomEncoding } from '../../common/text-encoding';   // 【追加 0.850】
+import { SxfFeatureParser, SxfZipReader } from '../../cad-engine/index';
+import { escapeHtml, safeSanitize, trimUtf8Tail } from '../base/prelude';
+import { fileOf } from '../base/file-rec';
+import { OfficeView } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { VideoView, formatDuration } from '../32-video-view';   // 【追加 0.525】
+import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { FileTypeConfig } from '../11-file-types-records';
+import { PdfMetadata } from '../14-pdf-meta';
+import { PhotoAuth } from '../14-photo-auth';
+import { TiffPager } from './layer-page-bars';
+import { StatusBar } from './status-bar';
+import type { FileRec } from '../base/file-rec';
+import type { OfficeInfo } from '../06-office-view';
+import { DataTree } from '../24-data-tree';
+import { Exif } from '../15-exif';
+import { Svgz } from '../15-svgz';
+import { Jpx } from '../42-jpx';   // 【追加 0.606】
+import { JxlJxr, sniffJxlJxr } from '../43-jxl-jxr';   // 【追加 0.736】
+import { ImageEntry } from '../44-image-entry';   // 【追加 0.802】
+import { GeoMap } from '../26-geo-map';
+import { Pdf3d } from '../05-pdf-3d';   // 【追加 0.575】
+import { FormatId } from '../15-format-id';   // 【追加 0.842】
+import { PdfFacts } from '../15-pdf-facts';   // 【追加 0.843】
 export const FileInfo = {
   fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';

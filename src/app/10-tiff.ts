@@ -29,7 +29,7 @@ import { checkTiffMemory } from '../tiff/check-memory';   // 【追加 0.685】
 // 4GB の PC で codex 版と同じ 1024MiB になる。8 以上と、値を返さない
 // ブラウザ (Firefox など) は 0 (上限なし)。
 // 【追加 0.866】TIFF の主表示の経路 (改良案 U18 の TIFF の分)。'pdfium' は PDFium で全体の絵を作った、'self' は自前の復号。
-// 窓で描く経路 (06-preview の TiffPane) は PdfPane の側で分かるので、ここには入れない
+// 窓で描く経路 (shell/preview-strategies の TiffPane) は PdfPane の側で分かるので、ここには入れない
 export const TiffRoute = {
   map: new WeakMap<Blob, 'pdfium' | 'self'>(),
   set(file: Blob, r: 'pdfium' | 'self') { TiffRoute.map.set(file, r); },
@@ -41,7 +41,7 @@ export function tiffDeviceGb() {
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
   return gb > 0 ? gb : 8;
 }
-// 【変更 0.870】カラーを PDFium で描く画素数の上限 (0.688 の 06-preview の TiffPane.colorLimit をここへ移した。縮小画像も使う)。
+// 【変更 0.870】カラーを PDFium で描く画素数の上限 (0.688 の shell/preview-strategies の TiffPane.colorLimit をここへ移した。縮小画像も使う)。
 // PDFium はカラーを 1 画素 4 バイトほどで全部復号して持つので、PC のメモリーの 1/TIFF_PANE_COLOR_BYTES_PER_PX
 // (8 GB で 2.7 億画素、4 GB で 1.3 億画素)。TIFF_PANE_COLOR_PIXELS より上げない
 export function tiffColorPaneLimit() {

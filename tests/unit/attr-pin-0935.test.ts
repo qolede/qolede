@@ -7,7 +7,7 @@ const src = (p: string) => fs.readFileSync(path.resolve(__dirname, '../../src', 
 
 describe('属性を右側に固定をやめた', () => {
   test('⚙ に「属性を右側に固定」の行がなく、「操作盤を内容の外の下端に置く」は残る', () => {
-    const ts = src('app/20-touch-ui.ts');
+    const ts = src('app/shell/touch-ui.ts');
     expect(ts).not.toContain('id="layout-pin-attr"');
     expect(ts).not.toContain('属性を右側に固定 (広い画面のみ)</label>');
     expect(ts).toContain('id="layout-bottom-dock">操作盤を内容の外の下端に置く');

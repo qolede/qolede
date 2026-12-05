@@ -11,7 +11,7 @@ import { LANDXML_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
 import { Jpr } from './28-jpr';
-import { WheelZoomDir } from './00-view-prefs';
+import { WheelZoomDir } from './base/view-prefs';
 
 export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
 type P2 = [number, number];

@@ -2,19 +2,19 @@ import { failText } from '../common/errors';   // 【追加 0.846】
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES, OFFICE_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, pageEl, showToast } from './00-prelude';
-import { AppState } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import type { FileRec } from './02-file-rec';
+import { escapeHtml, pageEl, showToast } from './base/prelude';
+import { AppState } from './base/app-state';
+import { fileOf } from './base/file-rec';
+import type { FileRec } from './base/file-rec';
 import { isPreviewStale } from './05-pdf-view';
-import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
-import { PageBar } from './16-layers-pages';
-import { StatusBar } from './18-status-bar';
+import { FileInfo } from './shell/file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import { PageBar } from './shell/layer-page-bars';
+import { StatusBar } from './shell/status-bar';
 import { OoxmlLib } from './06-ooxml-lib';
-import { showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
-import { ReadLog } from './02-read-log';   // 【追加 0.861】
-import { Busy } from './00-busy';   // 【追加 0.864】
-import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
+import { showUnsupported } from './shell/unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { ReadLog } from './base/read-log';   // 【追加 0.861】
+import { Busy } from './base/busy';   // 【追加 0.864】
+import { InitialFit } from './base/view-prefs';   // 【追加 0.921】
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {

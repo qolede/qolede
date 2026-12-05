@@ -1,38 +1,38 @@
-import { errorKind, failText } from '../common/errors';   // 【追加 0.846】
-import { devLog } from '../common/ignore';   // 【追加 0.562】
-import { pageEl, safeSanitize } from './00-prelude';
-import { InitialFit } from './00-view-prefs';   // 【追加 0.921】
-import { cancelCadParse } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import { updateHistoryButtons, updateNavState } from './18-nav-status';
-import { processThumbQueue } from './03-thumbnails';
-import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from './05-pdf-view';
-import { PreviewStrategies } from './06-preview';
-import { Reopen, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
-import { PointView } from './31-point-view';   // 【追加 0.503】
-import { GridView } from './55-grid-view';   // 【追加 0.958】
-import { VideoView } from './32-video-view';   // 【追加 0.525】
-import { AudioView } from './43-audio-view';   // 【追加 0.740】
-import { refIndexOf, refKey } from './12-navigation-refs';
-import { TreeView } from './13-tree-view';
-import { NativePdf, PdfMetadata } from './14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { PhotoAuth } from './14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
-import { FileHash } from './15-file-hash';   // 【追加 0.841】
-import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from './15-svgz';
-import { LayerPanel, PageBar } from './16-layers-pages';
-import type { FileRec } from './02-file-rec';
-import { RefStrip, renderRefButtons } from './07-ref-strip';
-import { ImageHold } from './06-image-hold';
-import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
-import { ShpView } from './50-shapefile';   // 【追加 0.972】
+import { errorKind, failText } from '../../common/errors';   // 【追加 0.846】
+import { devLog } from '../../common/ignore';   // 【追加 0.562】
+import { pageEl, safeSanitize } from '../base/prelude';
+import { InitialFit } from '../base/view-prefs';   // 【追加 0.921】
+import { cancelCadParse } from '../01-cad-renderer';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
+import { fileOf } from '../base/file-rec';
+import { updateHistoryButtons, updateNavState } from './history-nav';
+import { processThumbQueue } from './thumbnails';
+import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from '../05-pdf-view';
+import { PreviewStrategies } from './preview-strategies';
+import { Reopen, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { OfficeView } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { PointView } from '../31-point-view';   // 【追加 0.503】
+import { GridView } from '../55-grid-view';   // 【追加 0.958】
+import { VideoView } from '../32-video-view';   // 【追加 0.525】
+import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { refIndexOf, refKey } from './navigation';
+import { TreeView } from './tree-view';
+import { NativePdf, PdfMetadata } from '../14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { PhotoAuth } from '../14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { FileInfo } from './file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import { FileHash } from '../15-file-hash';   // 【追加 0.841】
+import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../15-svgz';
+import { LayerPanel, PageBar } from './layer-page-bars';
+import type { FileRec } from '../base/file-rec';
+import { RefStrip, renderRefButtons } from '../07-ref-strip';
+import { ImageHold } from './image-hold';
+import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
+import { ShpView } from '../50-shapefile';   // 【追加 0.972】
 // =================================================================================================
 // 【変更 0.410】ファイルを開いて主表示に出す入口 (showPreview)。0.409 までは 07-ref-strip にあり、関連の帯と表示の振り分け
-//   (06-preview) が互いを読み合っていた。帯は RefStrip.open (23-start が showPreview を渡す) から開く。中身は変えていない。
+//   (shell/preview-strategies) が互いを読み合っていた。帯は RefStrip.open (shell/start が showPreview を渡す) から開く。中身は変えていない。
 // =================================================================================================
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.461】送りの間引き (操作性の改善案_0418 の 1-C)。前の showPreview から SETTLE_MS より短い間に次が来たら
@@ -40,7 +40,7 @@ import { ShpView } from './50-shapefile';   // 【追加 0.972】
 // SETTLE_MS のあいだ次が来なかったときだけにする。0.460 までは途中のファイルも 1 つずつ開き、大きな写真が続くと
 // 1 回に 100 ms ほどかかって押しっぱなしでも 1 秒に 10 枚ほどしか進まなかった。
 export const SETTLE_MS = 120;
-// 【変更 0.462】選んだ直後に動かす表示 (操作盤の位置・パンくず・ステータスバーの左)。23-start が入れる
+// 【変更 0.462】選んだ直後に動かす表示 (操作盤の位置・パンくず・ステータスバーの左)。shell/start が入れる
 // (ここから TouchUI・StatusBar を読むと読み合いになるため。RefStrip.open と同じやり方)
 // 【追加 0.901】shown は、表示を組み終えた後に呼ぶ (開いている印刷のパネルを今の表示に合わせる。0.877 のレビューの R5)
 export const PreviewHooks = { selected: null as ((f: FileRec) => void) | null, shown: null as (() => void) | null };

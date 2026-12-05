@@ -1,5 +1,5 @@
-import type { FileRec, ThumbTask } from './02-file-rec';
-// 【変更 0.408】型・後片付け (25-dataset-reset)・履歴のボタン (18-nav-status)・ヘルプ (19-toolbar) をほかへ出し、
+import type { FileRec, ThumbTask } from './file-rec';
+// 【変更 0.408】型・後片付け (base/dataset-reset)・履歴のボタン (shell/history-nav)・ヘルプ (shell/toolbar) をほかへ出し、
 //   状態とその小さな道具だけにした。ここからは表示の部品を読まない。
 export const HIDDEN_EXTENSIONS = ['xml', 'dtd', 'xsl', 'xslt', 'xsd', 'html', 'htm', 'ini', 'db'];
 export const AppState = {

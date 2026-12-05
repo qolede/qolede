@@ -6,9 +6,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DwgReader, Dwg2010Parser } from '../../src/cad-engine/index';
 import { readCfb } from '../../src/office-core/01-cfb';
 import { PointRead } from '../../src/app/30-point-read';
-import { coveredByOverlay } from '../../src/app/00-prelude';
+import { coveredByOverlay } from '../../src/app/base/prelude';
 import { DeliveryCompare } from '../../src/app/57-delivery-compare';
-import { ReadLogView } from '../../src/app/14-read-log-view';
+import { ReadLogView } from '../../src/app/shell/read-log-view';
 import { errorKind } from '../../src/common/errors';
 
 afterEach(() => { document.body.innerHTML = ''; DeliveryCompare.el = null; (ReadLogView as any).el = null; });

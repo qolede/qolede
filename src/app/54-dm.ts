@@ -4,8 +4,8 @@
 //   ここでは属性の欄に、図郭 (番号・名称・地図情報レベル・範囲・作成と修正の履歴)・座標系・要素の数を出す。
 //   図形を押すと、その要素の分類コードと名前・種類 (面・線・円・点・方向・注記)・要素識別番号・属性数値 (標高など)・取得年月を出し、赤く強調する。
 // =================================================================================================
-import { escapeHtml, safeSanitize } from './00-prelude';
-import type { FileRec } from './02-file-rec';
+import { escapeHtml, safeSanitize } from './base/prelude';
+import type { FileRec } from './base/file-rec';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName } from '../cad-engine/index';
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../cad-engine/index';
 

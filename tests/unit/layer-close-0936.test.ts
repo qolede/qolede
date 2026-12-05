@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const ts = readFileSync(resolve(__dirname, '../../src/app/16-layers-pages.ts'), 'utf8');
+const ts = readFileSync(resolve(__dirname, '../../src/app/shell/layer-page-bars.ts'), 'utf8');
 const css = readFileSync(resolve(__dirname, '../../src/styles/70-polish.css'), 'utf8');
 
 describe('レイヤパネルの「閉じる」', () => {

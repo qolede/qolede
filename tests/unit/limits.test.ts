@@ -81,13 +81,13 @@ const ALLOW: [string, string | null, string][] = [
   ['app/30-point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],
   ['app/01-cad-renderer.ts', '7: 1e6', '単位の換算の表'],
   ['common/num-text.ts', 'const P10 = [1e0', '10 のべき (double で正確な 10^22 まで) の表。上限ではない'],   // 【追加 0.986】
-  ['app/03-thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
+  ['app/shell/thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/06-text-view.ts', '4 * 1024 * 1024', '文字コードの推定に使う先頭の長さ'],
   ['app/06-text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
   ['app/06-text-view.ts', 'head: () => 16384', '点の並びかを見る先頭の長さ (形式の見分けの表。0.851)'],
   ['app/06-text-view.ts', 'text.length <= 256 * 1024', '一度に入れるか分けて入れるかの境目'],
-  ['app/15-file-info.ts', 'bytes < 1024 * 1024', '大きさの表示の単位'],
-  ['app/15-file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
+  ['app/shell/file-info.ts', 'bytes < 1024 * 1024', '大きさの表示の単位'],
+  ['app/shell/file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
   ['app/27-landxml-draw.ts', 'K_MAX = 1e7', '拡大率の範囲'],
   ['app/27-landxml-draw.ts', '8 * 1024 * 1024', '流し読みで画面に順番を返す間隔'],
   ['app/28-jpr.ts', '30161', 'EPSG の番号'],
@@ -100,8 +100,8 @@ const ALLOW: [string, string | null, string][] = [
   ['office-core/10-jtd.ts', 'k >= 65535', 'WMF の部品の番号の範囲 (形式の決まり)'],
   ['office-core/11-jtdx.ts', 'Math.abs(s.pageStart) < 100000', '開始ページの値の確かめ'],
   ['tiff/check-memory.ts', 'pixels / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
-  ['app/06-preview.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
-  ['app/06-preview.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],
+  ['app/shell/preview-strategies.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
+  ['app/shell/preview-strategies.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/42-jpx.ts', 'JPX_PIXELS / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
 ];
 

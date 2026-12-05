@@ -10,8 +10,8 @@ import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../common/limits';
 import { sha256FromPack } from '../common/sha256-wasm';
 import type { Sha256Stream } from '../common/sha256-wasm';
 import { packText } from './01-cad-parse';
-import { fileOf } from './02-file-rec';
-import type { FileRec } from './02-file-rec';
+import { fileOf } from './base/file-rec';
+import type { FileRec } from './base/file-rec';
 
 export const FileHash = {
   // 【追加 0.898】流し読みの部品。初めて大きなファイルを計算するときに起こす

@@ -1,10 +1,10 @@
-import { showToast } from './00-prelude';
-import { AppState } from './02-app-state';
-import type { FileRec } from './02-file-rec';
-import { showPreview } from './07-show-preview';
-import { TreeMode } from './09-class-tree';
-import { TreeView } from './13-tree-view';
-import { updateNavState } from './18-nav-status';
+import { showToast } from '../base/prelude';
+import { AppState } from '../base/app-state';
+import type { FileRec } from '../base/file-rec';
+import { showPreview } from './show-preview';
+import { TreeMode } from '../09-class-tree';
+import { TreeView } from './tree-view';
+import { updateNavState } from './history-nav';
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.137】← / → (と ◀ ▶ の帯) の移動先を、いま画面に出ている
 // ツリーの並び順で決める。
@@ -207,7 +207,7 @@ export const NavHold = {
     NavHold.mode = mode === 'skip' ? 'skip' : 'show';
     try { localStorage.setItem(NavHold.KEY, NavHold.mode); } catch (e) {}
   },
-  // キーの入口 (23-start の keydown)。repeat はキーの自動の繰り返しか
+  // キーの入口 (shell/start の keydown)。repeat はキーの自動の繰り返しか
   key(dir: number, repeat: boolean) {
     if (NavHold.mode !== 'show') { NavHold.step(dir); return; }
     if (repeat && NavHold.busy) return;   // 描いている間の自動の繰り返しは溜めずに捨てる

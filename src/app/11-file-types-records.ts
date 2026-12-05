@@ -1,5 +1,5 @@
 import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';   // 【追加 0.850】
-import { escapeHtml } from './00-prelude';
+import { escapeHtml } from './base/prelude';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.131】BOM とバイト列から文字コードを推定する。
 //
@@ -62,7 +62,7 @@ export async function detectEncodingAndReadText(file: Blob) {
 // -------------------------------------------------------------------------------------------------
 export const FileTypeConfig = {
   doc: {
-    exts: ['pdf'],   // 【注記 0.515】PDF だけ。sandbox の無い iframe で開くので、足すときは 06-preview の doc の注記を読む (試験 review-0514 で固定)
+    exts: ['pdf'],   // 【注記 0.515】PDF だけ。sandbox の無い iframe で開くので、足すときは shell/preview-strategies の doc の注記を読む (試験 review-0514 で固定)
     icon: '📄'
   },
   image: {

@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DmReader, ParseWarn, dmCodeName, dmIsHead, dmRecords, dmZoneFromSheet, looksLikeDm } from '../../src/cad-engine/index';
 import { DmView, dmYm } from '../../src/app/54-dm';
 import { GeoOverlay } from '../../src/app/52-geo-overlay';
-import { AppState } from '../../src/app/02-app-state';
+import { AppState } from '../../src/app/base/app-state';
 import { FileTypeConfig, Icons } from '../../src/app/11-file-types-records';
 
 const enc = (s: string) => new TextEncoder().encode(s);

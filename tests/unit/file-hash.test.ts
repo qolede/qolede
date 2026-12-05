@@ -2,7 +2,7 @@
 // 【追加 0.873】SHA-256 の計算 (FileHash)。別のファイルへ移ったら読み込みをやめ、計算は 1 つずつにする (0.848 のレビュー A6)。
 import { describe, expect, it, vi } from 'vitest';
 import { FileHash } from '../../src/app/15-file-hash';
-import type { FileRec } from '../../src/app/02-file-rec';
+import type { FileRec } from '../../src/app/base/file-rec';
 
 const SIZE = 40 * 1024 * 1024;   // 進み具合を出す道 (32 MB 以上) を通す大きさ。中身は確保しない
 // 読み込みを手で進められる、にせのファイル

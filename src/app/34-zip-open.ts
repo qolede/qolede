@@ -11,11 +11,11 @@
 // 入口は起動画面の「ZIP を開く」・ZIP を落とす・フォルダの中の ZIP ではなく利用者が選んだ ZIP 1 つ。
 // =================================================================================================
 import { failReason } from '../common/errors';   // 【追加 0.848】
-import { showToast } from './00-prelude';
-import { resetAppState } from './25-dataset-reset';
+import { showToast } from './base/prelude';
+import { resetAppState } from './base/dataset-reset';
 import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './08-folder-scan';
 import { ZipDelivery as ZipRead } from '../common/zip-delivery';
-import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
+import { RecentOpen } from './shell/recent-open';   // 【追加 0.929】
 
 export const ZipDelivery = {
   isZipName: ZipRead.isZipName,
@@ -92,7 +92,7 @@ export const ZipDelivery = {
     input.addEventListener('change', () => {
       const f = input.files && input.files[0];
       // フォーカスの保険で先に鍵を外した後に、ほかの読み込みが始まっていれば捨てる。始まっていなければ鍵を取り直す
-      // 【変更 0.942】フォルダの <input> (23-start) と同じ書き方にそろえた (Q39-02)
+      // 【変更 0.942】フォルダの <input> (shell/start) と同じ書き方にそろえた (Q39-02)
       if (settled) { if (folderPicking) return; lockFolderBtn(); }
       settled = true;
       if (!f) { unlockFolderBtn(); return; }

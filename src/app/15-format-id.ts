@@ -5,9 +5,9 @@
 import { ignored } from '../common/ignore';
 import { FORMAT_SNIFF_BYTES } from '../common/limits';
 import { ZipReader } from '../common/zip';   // 【追加 0.873】
-import { fileOf } from './02-file-rec';
+import { fileOf } from './base/file-rec';
 import { PdfFacts } from './15-pdf-facts';   // 【追加 0.843】
-import type { FileRec } from './02-file-rec';
+import type { FileRec } from './base/file-rec';
 
 export interface FormatResult {
   key: string;          // 判定キー (pdf・pdf-a1・png など)

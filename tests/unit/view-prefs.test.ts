@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// 【追加 0.444】表示の設定 (app/00-view-prefs.ts。0.443 までは 00-prelude の中) の試験
+// 【追加 0.444】表示の設定 (app/base/view-prefs.ts。0.443 までは 00-prelude の中) の試験
 import { expect, test } from 'vitest';
-import { ViewTheme } from '../../src/app/00-view-prefs';
+import { ViewTheme } from '../../src/app/base/view-prefs';
 
 test('表示の色を変えると、覚えて、渡された関数を色が変わったときだけ呼ぶ', () => {
   const seen: string[] = [];
@@ -20,7 +20,7 @@ test('表示の色を変えると、覚えて、渡された関数を色が変�
 // 【追加 0.914】ツリーの属性の吹き出しを出すか (⚙ の「ツリーの吹き出し」)
 // 【変更 0.916】既定は出さない。保存した「出す」「出さない」はそのまま使う
 test('ツリーの吹き出しは既定で出さず、選んだものを覚えて、オフにしたときだけ出ている吹き出しを消す', async () => {
-  const { TreeTip } = await import('../../src/app/00-view-prefs');
+  const { TreeTip } = await import('../../src/app/base/view-prefs');
   localStorage.removeItem(TreeTip.KEY);
   TreeTip.init();
   expect(TreeTip.current).toBe(false);   // 保存が無ければ出さない (0.916 から)
@@ -53,7 +53,7 @@ test('ツリーの吹き出しは既定で出さず、選んだものを覚え�
 
 // 【追加 0.915】右の一覧のサムネイルの吹き出しは、ツリーとは別に覚える
 test('一覧の吹き出しはツリーと別のキーで覚え、片方をオフにしても他方は変わらない', async () => {
-  const { GalleryTip, TreeTip } = await import('../../src/app/00-view-prefs');
+  const { GalleryTip, TreeTip } = await import('../../src/app/base/view-prefs');
   localStorage.removeItem(TreeTip.KEY);
   localStorage.removeItem(GalleryTip.KEY);
   TreeTip.init();
@@ -78,7 +78,7 @@ test('一覧の吹き出しはツリーと別のキーで覚え、片方をオ�
 
 // 【追加 0.917】保存した設定をすべて初期値に戻す
 test('clearSavedPrefs は edeliv- で始まるキーだけを消し、消した数を返す', async () => {
-  const { clearSavedPrefs, TreeTip } = await import('../../src/app/00-view-prefs');
+  const { clearSavedPrefs, TreeTip } = await import('../../src/app/base/view-prefs');
   localStorage.clear();
   localStorage.setItem('edeliv-viewer-theme', 'white');
   localStorage.setItem('edeliv-viewer-tree-tip', '1');
@@ -96,7 +96,7 @@ test('clearSavedPrefs は edeliv- で始まるキーだけを消し、消した�
 
 // 【追加 0.918】標準PDFのツールバー (既定は隠す。隠すときは URL の末尾に #toolbar=0)
 test('NativePdfBar は既定で隠し、#toolbar=0 を付ける。出すにすると付けず、保存した選択を使う', async () => {
-  const { NativePdfBar, clearSavedPrefs } = await import('../../src/app/00-view-prefs');
+  const { NativePdfBar, clearSavedPrefs } = await import('../../src/app/base/view-prefs');
   localStorage.removeItem(NativePdfBar.KEY);
   NativePdfBar.init();
   expect(NativePdfBar.current).toBe(false);
@@ -123,7 +123,7 @@ test('NativePdfBar は既定で隠し、#toolbar=0 を付ける。出すにす�
 
 // 【追加 0.921】ファイルを開いたときの最初の倍率 (既定は全体に合わせる)
 test('InitialFit は既定で全体に合わせ、選んだものを保存する。標準PDFの URL にも開き方を足す', async () => {
-  const { InitialFit, NativePdfBar, clearSavedPrefs } = await import('../../src/app/00-view-prefs');
+  const { InitialFit, NativePdfBar, clearSavedPrefs } = await import('../../src/app/base/view-prefs');
   localStorage.clear();
   InitialFit.init();
   NativePdfBar.init();
@@ -180,7 +180,7 @@ test('PdfFacts.pageSizeOf は最初のページの MediaBox と Rotate を読む
 });
 
 test('InitialFit は Firefox では pdf.js の #zoom= の書き方にする', async () => {
-  const { InitialFit } = await import('../../src/app/00-view-prefs');
+  const { InitialFit } = await import('../../src/app/base/view-prefs');
   const ff = InitialFit.isFirefox;
   InitialFit.isFirefox = () => true;
   const want: [string, string][] = [['both', 'zoom=page-fit'], ['width', 'zoom=page-width'], ['height', 'zoom=page-height'], ['1', 'zoom=100'], ['auto', '']];
@@ -190,7 +190,7 @@ test('InitialFit は Firefox では pdf.js の #zoom= の書き方にする', as
 });
 
 test('InitialFit の「前のファイルを引き継ぐ」は合わせ方を引き継ぎ、手で拡大した倍率は同じ種類だけ引き継ぐ', async () => {
-  const { InitialFit } = await import('../../src/app/00-view-prefs');
+  const { InitialFit } = await import('../../src/app/base/view-prefs');
   InitialFit.current = 'keep';
   InitialFit.last = null;
   expect(InitialFit.pick('pdf')).toEqual({ mode: 'both', scale: 1 });   // 最初は全体
@@ -217,7 +217,7 @@ test('InitialFit の「前のファイルを引き継ぐ」は合わせ方を引
 
 // 【追加 0.933】JWW の線の色は、既定で jw_cad の画面の色。保存した「印刷向け」はそのまま使う
 test('JWW の線の色は既定で screen、保存した print は尊重する', async () => {
-  const { JwwColor, clearSavedPrefs } = await import('../../src/app/00-view-prefs');
+  const { JwwColor, clearSavedPrefs } = await import('../../src/app/base/view-prefs');
   localStorage.removeItem(JwwColor.KEY);
   JwwColor.init();
   expect(JwwColor.current).toBe('screen');

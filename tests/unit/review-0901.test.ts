@@ -2,8 +2,8 @@
 // 【追加 0.901】0.877 のレビュー (堅牢性 R1〜R6・安全性 S1〜S4) の直しを確かめる。
 // 画面だけの直し (R2 図面の失敗の案内・R5 印刷のパネル・R6 Ctrl+P の押しっぱなし) は Playwright で確かめた (docs/changes/0901.md)
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { Busy } from '../../src/app/00-busy';
-import { Reopen, showUnsupported } from '../../src/app/06-unsupported';
+import { Busy } from '../../src/app/base/busy';
+import { Reopen, showUnsupported } from '../../src/app/shell/unsupported';
 import { PhotoAuth } from '../../src/app/14-photo-auth';
 import { PdfFacts } from '../../src/app/15-pdf-facts';
 import { Svgz } from '../../src/app/15-svgz';

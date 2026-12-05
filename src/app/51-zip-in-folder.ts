@@ -23,19 +23,19 @@ import { ZipReader } from '../common/zip';
 import type { ZipEntryList } from '../common/zip';
 import { archiveKind, listArchive, readArchive } from '../common/archive';
 import type { ArchiveKind, ArchiveList } from '../common/archive';
-import { showToast } from './00-prelude';
-import { Busy } from './00-busy';   // 【追加 0.960】
-import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { showToast } from './base/prelude';
+import { Busy } from './base/busy';   // 【追加 0.960】
+import { AppState, HIDDEN_EXTENSIONS } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { isPreviewStale } from './05-pdf-view';
-import { ArchiveView, showUnsupported } from './06-unsupported';
+import { ArchiveView, showUnsupported } from './shell/unsupported';
 import { TreeMode } from './09-class-tree';
-import { TreeView, showStartScreen } from './13-tree-view';
-import { FileInfo } from './15-file-info';
-import type { TreeDataNode } from './13-tree-view';
+import { TreeView, showStartScreen } from './shell/tree-view';
+import { FileInfo } from './shell/file-info';
+import type { TreeDataNode } from './shell/tree-view';
 import { XmlInTree } from './24-xml-in-tree';
 import { ZipDelivery } from './34-zip-open';
-import { FileOrder } from './47-file-order';
+import { FileOrder } from './shell/file-order';
 import { ZIP_LIST_ROWS, zipChildren, zipSummary } from './51-zip-children';
 import type { ZipChildren } from './51-zip-children';
 export * from './51-zip-children';

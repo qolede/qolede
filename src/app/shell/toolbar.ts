@@ -1,14 +1,14 @@
-import { pageEl } from './00-prelude';
-import { AppState } from './02-app-state';   // 【追加 0.979】ヘルプで、開いているファイルの種類の説明を開いておく
-import { ToolbarSize, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { TreeMode } from './09-class-tree';
-import { navNext, navPrev } from './12-navigation-refs';
-import { TreeView } from './13-tree-view';
-import { LayerPanel } from './16-layers-pages';
-import { Gallery } from './17-image-gallery';
-import { ViewCmd, goRoot, goUp } from './18-nav-status';
-import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
-import { ShpView } from './50-shapefile';   // 【追加 0.972】
+import { pageEl } from '../base/prelude';
+import { AppState } from '../base/app-state';   // 【追加 0.979】ヘルプで、開いているファイルの種類の説明を開いておく
+import { ToolbarSize, ViewTheme, WheelZoomDir } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { TreeMode } from '../09-class-tree';
+import { navNext, navPrev } from './navigation';
+import { TreeView } from './tree-view';
+import { LayerPanel } from './layer-page-bars';
+import { Gallery } from './gallery';
+import { ViewCmd, goRoot, goUp } from './history-nav';
+import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
+import { ShpView } from '../50-shapefile';   // 【追加 0.972】
 // =================================================================================================
 // ツールパレットの配線
 // =================================================================================================

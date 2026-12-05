@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { firstDiff, normalizeOutput, parseRenames, rewriteImports, rewritePathStrings } from '../../tools/rename-lib.mjs';
+import { firstDiff, normalizeOutput, parseRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from '../../tools/rename-lib.mjs';
 
 const moves = new Map([
   ['src/app/52-geo-overlay.ts', 'src/app/formats/geo/geo-overlay.ts'],
@@ -76,4 +76,12 @@ test('src のソースに NUL などの制御文字をそのまま書かない (
     e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
   const bad = walk(root).filter(f => /\.(ts|js|mjs)$/.test(f) && /[\x00-\x08\x0e-\x1f\x7f]/.test(fs.readFileSync(f, 'latin1')));
   expect(bad.map(f => path.relative(root, f))).toEqual([]);
+});
+
+test('【0.998】rewriteBareNames は注釈の中の名前を直し、履歴の行は残す。rewritePathStrings も注釈の履歴の行は残す', () => {
+  const bare = new Map([['23-start', 'shell/start'], ['52-geo-overlay', 'formats/geo/geo-overlay']]);
+  const src = '// 23-start が渡す\n// 0.443 までは 23-start にあった\nexpect(src(\'23-start.ts\'))\n// 52-geo-overlay-x と 152-geo-overlay は別\n';
+  expect(rewriteBareNames(src, bare)).toEqual({ text: '// shell/start が渡す\n// 0.443 までは 23-start にあった\nexpect(src(\'shell/start.ts\'))\n// 52-geo-overlay-x と 152-geo-overlay は別\n', kept: 1 });
+  expect(rewritePathStrings("// 0.546 までは app/02-file-rec.ts にあった\nconst f = 'src/app/02-file-rec.ts';", moves))
+    .toBe("// 0.546 までは app/02-file-rec.ts にあった\nconst f = 'src/app/base/file-rec.ts';");
 });

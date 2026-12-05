@@ -1,15 +1,15 @@
 import { isGoneError } from '../common/errors';   // 【追加 0.901】
-import { showUnsupported } from './06-unsupported';   // 【追加 0.902】
+import { showUnsupported } from './shell/unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast, trimUtf8Tail } from './00-prelude';
-import { AppState } from './02-app-state';   // 【追加 0.861】
-import { fileOf } from './02-file-rec';
-import type { FileRec } from './02-file-rec';
+import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast, trimUtf8Tail } from './base/prelude';
+import { AppState } from './base/app-state';   // 【追加 0.861】
+import { fileOf } from './base/file-rec';
+import type { FileRec } from './base/file-rec';
 import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 までは 03-thumbnails から
 import { isPreviewStale } from './05-pdf-view';
-import { goToId, updateNavState } from './18-nav-status';   // 【変更 0.978】goToId (Markdown の相対リンク)
+import { goToId, updateNavState } from './shell/history-nav';   // 【変更 0.978】goToId (Markdown の相対リンク)
 import { DataTree } from './24-data-tree';
 import { GeoMap } from './26-geo-map';
 import { LandXmlDraw } from './27-landxml-draw';
@@ -23,7 +23,7 @@ import { PointView } from './31-point-view';
 import { OfficeView } from './06-office-view';
 import { ZipReader } from '../common/zip';   // 【追加 0.575】KMZ
 import { bomEncoding, xmlDeclEncoding } from '../common/text-encoding';   // 【追加 0.850】
-import { ReadLog } from './02-read-log';   // 【追加 0.861】
+import { ReadLog } from './base/read-log';   // 【追加 0.861】
 import { ShpView } from './50-shapefile';   // 【追加 0.947】.dbf を表で
 import { GridRead } from './55-grid-read';   // 【追加 0.958】グリッドデータ
 import type { GridKind } from './55-grid-read';
@@ -320,7 +320,7 @@ const TextView_ = {
     TextView.isGeo = sniffed.isGeo;
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
     TextView.step = (opts && opts.step) || (Object.prototype.hasOwnProperty.call(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
-      // 【追加 0.756】.p21 でも中身が 3D の STEP なら (06-preview の cad から)
+      // 【追加 0.756】.p21 でも中身が 3D の STEP なら (shell/preview-strategies の cad から)
     TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
     TextView.isLx = sniffed.isLx;

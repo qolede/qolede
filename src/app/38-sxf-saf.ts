@@ -8,9 +8,9 @@ import { markRasterBlue, SxfCheck } from '../cad-engine/index';
 import type { CadEntity } from '../cad-engine/index';
 import { SAF_FILE_BYTES } from '../common/limits';   // 【追加 0.705】
 import type { CadDocument } from '../cad-engine/index';
-import { escapeHtml } from './00-prelude';
-import { AppState } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { escapeHtml } from './base/prelude';
+import { AppState } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { sniffTextEncoding } from './11-file-types-records';
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }

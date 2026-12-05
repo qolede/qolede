@@ -10,7 +10,7 @@ import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAG
 import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, valueText } from './35-ifc-read';
 import { IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './40-ifc-geom';
 import { IfcGl } from './41-ifc-gl';
-import { Busy } from './00-busy';   // 【追加 0.864】
+import { Busy } from './base/busy';   // 【追加 0.864】
 
 const el = (tag: string, cls?: string, text?: string) => {
   const e = document.createElement(tag);

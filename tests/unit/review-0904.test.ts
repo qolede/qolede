@@ -5,15 +5,15 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { AUTH_LIST_REFRESH_MS, READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX, XLSX_SHEET_SPLIT_BYTES } from '../../src/common/limits';
 import { CadRenderer } from '../../src/app/01-cad-renderer';
-import { AppState } from '../../src/app/02-app-state';
-import { ReadLog } from '../../src/app/02-read-log';
-import { TextThumb, isThumbNear, processThumbQueue, releaseThumb } from '../../src/app/03-thumbnails';
-import type { ThumbCanvas, ThumbImg } from '../../src/app/03-thumbnails';
+import { AppState } from '../../src/app/base/app-state';
+import { ReadLog } from '../../src/app/base/read-log';
+import { TextThumb, isThumbNear, processThumbQueue, releaseThumb } from '../../src/app/shell/thumbnails';
+import type { ThumbCanvas, ThumbImg } from '../../src/app/shell/thumbnails';
 import { OoxmlLib } from '../../src/app/06-ooxml-lib';
 import { OfficeView } from '../../src/app/06-office-view';
 import { AuthList } from '../../src/app/14-auth-list';
 import { PhotoAuth } from '../../src/app/14-photo-auth';
-import { ReadLogView } from '../../src/app/14-read-log-view';
+import { ReadLogView } from '../../src/app/shell/read-log-view';
 import { defaultXf, readXlsxSheet, splitSheetData } from '../../src/office-core/03-xlsx';
 import { parseTheme } from '../../src/office-core/00-prelude';
 
@@ -79,7 +79,7 @@ describe('P3・P4 図面の描き直しの予約は 1 コマに 1 つ', () => {
     expect(r._drawQueued).toBe(false);
   });
   test('P3: 図面を開いたとき、背景の色が同じなら setTheme を呼ばない (2 回目の全部の描き直しをしない)', () => {
-    const code = src('app/06-preview.ts');
+    const code = src('app/shell/preview-strategies.ts');
     expect(code).toContain('if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);');
     expect(code.match(/renderer\.setTheme\(/g)!.length).toBe(1);
   });
@@ -130,7 +130,7 @@ describe('P5 表示用ライブラリの大きさの上限は、内蔵の読み�
     OfficeView.lib = null;
   });
   test('縮小画像は「不具合かもしれません」ではなく「省略しました」と出す', () => {
-    const code = src('app/03-thumbnails.ts');
+    const code = src('app/shell/thumbnails.ts');
     expect(code).toContain("OoxmlLib.isLimit(err) ? '大きな表のため、縮小画像を省略しました。");
   });
 });

@@ -2,12 +2,12 @@
 // 【追加 0.547】html テンプレートへ移した出口の結果を、移す前のコードの結果 (__snapshots__) と文字列で比べる。
 // 記録は 0.542 のコードで作った。移した後も 1 文字も変わらないことを確かめる。値には悪意のある文字を混ぜる。
 import { beforeEach, describe, expect, test } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
-import type { FileRec } from '../../src/app/02-file-rec';
+import { AppState } from '../../src/app/base/app-state';
+import type { FileRec } from '../../src/app/base/file-rec';
 import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../../src/app/04-record-table';
 import { TreeMode } from '../../src/app/09-class-tree';
-import { LayerPanel, PageBar } from '../../src/app/16-layers-pages';
-import { StatusBar } from '../../src/app/18-status-bar';
+import { LayerPanel, PageBar } from '../../src/app/shell/layer-page-bars';
+import { StatusBar } from '../../src/app/shell/status-bar';
 
 const EVIL = `<img src=x onerror="a('b')">&"'>`;
 const str = (v: unknown) => String(v);

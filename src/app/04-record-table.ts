@@ -1,12 +1,12 @@
 import { RECORD_TABLE_ROWS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { SafeHtml, html, raw } from '../common/html';   // 【追加 0.547】
-import { AppState } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { AppState } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { TreeMode } from './09-class-tree';
 import { Icons } from './11-file-types-records';
-import { refSourcesOf } from './12-navigation-refs';
-import { parentFolderId } from './18-nav-status';
-import { StatusBar } from './18-status-bar';
+import { refSourcesOf } from './shell/navigation';
+import { parentFolderId } from './shell/history-nav';
+import { StatusBar } from './shell/status-bar';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【v0.98】管理項目一覧表

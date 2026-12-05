@@ -3,17 +3,17 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const view = vi.hoisted(() => ({ kind: 'image' }));
-vi.mock('../../src/app/16-layers-pages', async (orig) => ({ ...(await orig<any>()), currentViewKind: () => view.kind }));
+vi.mock('../../src/app/shell/layer-page-bars', async (orig) => ({ ...(await orig<any>()), currentViewKind: () => view.kind }));
 
-import { FitInsets } from '../../src/app/00-view-prefs';
-import { ViewMode } from '../../src/app/00-view-mode';
-import { AppState } from '../../src/app/02-app-state';
+import { FitInsets } from '../../src/app/base/view-prefs';
+import { ViewMode } from '../../src/app/base/view-mode';
+import { AppState } from '../../src/app/base/app-state';
 import { photoGroupsOf } from '../../src/app/04-record-table';
 import { PdfPane } from '../../src/app/05-pdf-view';
 import { TreeMode } from '../../src/app/09-class-tree';
 import { SpecCheck } from '../../src/app/15-spec-check';
-import { ImageView } from '../../src/app/17-image-gallery';
-import { TouchUI } from '../../src/app/20-touch-ui';
+import { ImageView } from '../../src/app/shell/gallery';
+import { TouchUI } from '../../src/app/shell/touch-ui';
 import { DeliveryCompare } from '../../src/app/57-delivery-compare';
 import { pairFiles } from '../../src/common/delivery-diff';
 

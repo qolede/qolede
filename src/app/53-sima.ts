@@ -5,8 +5,8 @@
 //   図を押すと、点ならその点番号・点名・X・Y・H、画地ならその構成点と面積・周長を出し、赤く強調する。
 //   SIMA には座標系の定義が無い。X は北、Y は東 (測量の向き) で、図は北を上にして描く。
 // =================================================================================================
-import { escapeHtml, safeSanitize } from './00-prelude';
-import type { FileRec } from './02-file-rec';
+import { escapeHtml, safeSanitize } from './base/prelude';
+import type { FileRec } from './base/file-rec';
 import type { CadDocument, SimaMeta } from '../cad-engine/index';
 
 // 【修正 0.966】Math.min(...配列) は点が十数万を超えると引数が多すぎて RangeError になり、図も出なくなる。1 つずつ比べる

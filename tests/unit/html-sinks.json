@@ -1,6 +1,6 @@
 [
  {
-  "file": "app/03-thumbnails.ts",
+  "file": "app/shell/thumbnails.ts",
   "match": "icon.innerHTML = Icons.html('video')",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
@@ -78,19 +78,19 @@
   "why": "題名は escapeHtml"
  },
  {
-  "file": "app/07-show-preview.ts",
+  "file": "app/shell/show-preview.ts",
   "match": "attrEl.innerHTML = safeSanitize(rawHtml)",
   "method": "sanitize",
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/07-show-preview.ts",
+  "file": "app/shell/show-preview.ts",
   "match": "attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra))",
   "method": "sanitize",
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/07-show-preview.ts",
+  "file": "app/shell/show-preview.ts",
   "match": "hd.insertAdjacentHTML('afterend', sum)",
   "method": "sanitize",
   "why": "2 行前の safeSanitize の結果 (sum) を入れる"
@@ -102,13 +102,13 @@
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "app/13-tree-view.ts",
+  "file": "app/shell/tree-view.ts",
   "match": "el.innerHTML = '<div id=\"tree-canvas\"></div>'",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/13-tree-view.ts",
+  "file": "app/shell/tree-view.ts",
   "match": "TreeView.canvasEl.innerHTML = html",
   "method": "escape",
   "why": "名前と id は escapeHtml。アイコンと印は固定の文字列"
@@ -132,7 +132,7 @@
   "why": "badgeHtml。固定の文字列と数、固定の表の文字 (escapeHtml)"
  },
  {
-  "file": "app/15-file-info.ts",
+  "file": "app/shell/file-info.ts",
   "match": "rows[k].insertAdjacentHTML('afterend', safeSanitize(FileInfo.jtdRows(c)))",
   "method": "sanitize",
   "why": "safeSanitize を通してから入れる"
@@ -144,127 +144,127 @@
   "why": "解析して属性を変え、書き出して img に入れる。img の SVG はスクリプトが動かない"
  },
  {
-  "file": "app/16-layers-pages.ts",
+  "file": "app/shell/layer-page-bars.ts",
   "match": "LayerPanel.el.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/18-status-bar.ts",
+  "file": "app/shell/status-bar.ts",
   "match": "el.innerHTML = StatusBar._live(f, cached)",
   "method": "escape",
   "why": "_build・_live の値は escapeHtml か数"
  },
  {
-  "file": "app/18-status-bar.ts",
+  "file": "app/shell/status-bar.ts",
   "match": "el.innerHTML = StatusBar._live(f, s)",
   "method": "escape",
   "why": "_build・_live の値は escapeHtml か数"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "g.innerHTML = '<button type=\"button\" class=\"tb-btn\" id=\"mode-draw\"",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "host.innerHTML = '<div class=\"attr-heading\">",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "row.innerHTML = '<span class=\"set-label\">閲覧領域の配置",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "fg.innerHTML = '<button class=\"tb-btn\" id=\"dock-prev\"",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "menu.innerHTML = items.map",
   "method": "fixed",
   "why": "コードの中の固定の表"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "pj.innerHTML =",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "pn.innerHTML =",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "r.innerHTML = '<span class=\"set-label\">ファイルを送る範囲",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "h.innerHTML = '<span class=\"set-label\">押しっぱなしの送り方",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "pop.innerHTML = items.map",
   "method": "fixed",
   "why": "コードの中の固定の表"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "set.innerHTML = Icons.html('gear')",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "g.innerHTML = '<button type=\"button\" class=\"tb-btn\" id=\"dock-rotl\"",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "sb.innerHTML = '<span class=\"sb-k\">モード</span>",
   "method": "fixed",
   "why": "ViewMode.label の固定の文字だけ。ファイルの中身は入らない (0.528 から)"
  },
  {
-  "file": "app/20-touch-ui.ts",
+  "file": "app/shell/touch-ui.ts",
   "match": "host.innerHTML = parts.join(",
   "method": "escape",
   "why": "名前と id は escapeHtml"
  },
  {
-  "file": "app/21-print.ts",
+  "file": "app/shell/print.ts",
   "match": "btn.innerHTML = Icons.html('print')",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/21-print.ts",
+  "file": "app/shell/print.ts",
   "match": "pop.innerHTML = h",
   "method": "escape",
   "why": "名前と文は esc。残りは固定の文字列と数"
  },
  {
-  "file": "app/21-print.ts",
+  "file": "app/shell/print.ts",
   "match": "pg.innerHTML = res.svg",
   "method": "escape",
   "why": "図面の文字・色・書体は SvgPrintContext.esc、座標は数、画像は canvas の toDataURL"
  },
  {
-  "file": "app/23-start.ts",
+  "file": "app/shell/start.ts",
   "match": "tooltip.innerHTML = safeSanitize(",
   "method": "sanitize",
   "why": "safeSanitize を通してから入れる"
@@ -288,7 +288,7 @@
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/25-dataset-reset.ts",
+  "file": "app/base/dataset-reset.ts",
   "match": "fileTreeEl.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
@@ -391,32 +391,32 @@
   "why": "setHtml の定義"
  },
  {
-  "file": "app/06-preview.ts",
+  "file": "app/shell/preview-strategies.ts",
   "match": "setHtml(pageEl('folder-attr-container'), folderHtml)",
   "method": "template",
   "why": "一覧と管理項目の表。値は html テンプレートがエスケープする"
  },
  {
-  "file": "app/16-layers-pages.ts",
+  "file": "app/shell/layer-page-bars.ts",
   "match": "setHtml(LayerPanel.el,",
   "method": "template",
   "why": "レイヤの名前・キーは html テンプレートがエスケープ。色は safeCssColor で確かめてからエスケープ"
  },
  {
-  "file": "app/16-layers-pages.ts",
+  "file": "app/shell/layer-page-bars.ts",
   "match": "setHtml(PageBar.sel,",
   "method": "template",
   "why": "ページの題は html テンプレートがエスケープ"
  },
  {
-  "file": "app/18-status-bar.ts",
+  "file": "app/shell/status-bar.ts",
   "match": "setHtml(el, html`<span>${raw(Icons.html(",
   "method": "raw",
   "why": "raw は固定のアイコンの SVG だけ。名前は html テンプレートがエスケープ",
   "count": 1
  },
  {
-  "file": "app/18-status-bar.ts",
+  "file": "app/shell/status-bar.ts",
   "match": "setHtml(el, html`<span>${raw(Icons.html('folder'))}",
   "method": "raw",
   "why": "raw は固定のアイコンの SVG だけ。名前は html テンプレートがエスケープ",
@@ -429,13 +429,13 @@
   "why": "raw は固定のアイコンの SVG だけ"
  },
  {
-  "file": "app/47-file-order.ts",
+  "file": "app/shell/file-order.ts",
   "match": "g.innerHTML =",
   "method": "fixed",
   "why": "固定の文字列と並べ方の名前 (FILE_ORDER_LABEL の固定の文字) だけ。ファイルの中身は入らない (0.768)"
  },
  {
-  "file": "app/48-panel-place.ts",
+  "file": "app/shell/panel-place.ts",
   "match": "g.innerHTML = GRIP_SVG",
   "method": "fixed",
   "why": "つまみの点の絵。固定の文字列だけ (0.926)"
@@ -525,7 +525,7 @@
   "why": "写真台帳 (0.965)。SVG を解析して外の画像を埋め込み、書き出して img に入れる。img の SVG はスクリプトが動かない"
  },
  {
-  "file": "app/21-print.ts",
+  "file": "app/shell/print.ts",
   "match": "pop.innerHTML = PhotoAlbum.panelHtml()",
   "method": "escape",
   "why": "写真台帳の設定 (0.965)。固定の文字列と数、分類・表紙の値は esc"

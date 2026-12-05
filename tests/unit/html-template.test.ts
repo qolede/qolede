@@ -2,7 +2,7 @@
 // 【追加 0.547】html テンプレート (src/common/html.ts) の単体試験。
 import { describe, expect, test } from 'vitest';
 import { SafeHtml, escapeHtml, html, raw, setHtml } from '../../src/common/html';
-import { escapeHtml as fromPrelude } from '../../src/app/00-prelude';
+import { escapeHtml as fromPrelude } from '../../src/app/base/prelude';
 
 describe('値のエスケープ', () => {
   test('script・img onerror は文字になる', () => {

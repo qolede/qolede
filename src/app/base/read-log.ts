@@ -1,8 +1,8 @@
 // 【追加 0.861】読み取り結果の記録 (改良案 U16)。読み取りのときに分かったこと (表示の欄の注記・読み飛ばし・読めなかったファイル) を
-// ファイルごとに覚えておき、後から一覧 (14-read-log-view の ReadLogView) で確かめられるようにする。
-// 記録するだけで、ほかの部品は読まない (どこからでも書けるように)。成果品を読み直すと消す (25-dataset-reset)。
+// ファイルごとに覚えておき、後から一覧 (shell/read-log-view の ReadLogView) で確かめられるようにする。
+// 記録するだけで、ほかの部品は読まない (どこからでも書けるように)。成果品を読み直すと消す (base/dataset-reset)。
 // 同じファイル・同じ出どころは上書きする (開き直すたびに増えない)。
-import { ignored } from '../common/ignore';
+import { ignored } from '../../common/ignore';
 export interface ReadLogEntry {
   path: string;                 // 格納パス (並べ替えと、ファイルを開くときの鍵)
   name: string;                 // ファイル名

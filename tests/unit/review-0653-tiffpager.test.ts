@@ -10,12 +10,12 @@ vi.mock('../../src/app/10-tiff', () => ({
     pend.list.push({ page, file: file.name, ok: () => res({ url: 'blob:' + file.name + page, pageCount: 3, pageIndex: page, width: 10, height: 10 }), ng: () => rej(new Error('壊れたページ')) });
   }),
 }));
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: () => {}, Reopen: { run: null, button: () => document.createElement('button') },
+vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: () => {}, Reopen: { run: null, button: () => document.createElement('button') },
   CadEmpty: { shown: false, onChange: null, isEmpty: () => false, sync: () => {} } }));   // 【変更 0.901】Reopen (読み直す) が増えた 【変更 0.902】CadEmpty (図形の無い図面の案内) が増えた
 
-import { PageBar, TiffPager, TiffPageSource } from '../../src/app/16-layers-pages';
-import { AppState } from '../../src/app/02-app-state';
-import type { FileRec } from '../../src/app/02-file-rec';
+import { PageBar, TiffPager, TiffPageSource } from '../../src/app/shell/layer-page-bars';
+import { AppState } from '../../src/app/base/app-state';
+import type { FileRec } from '../../src/app/base/file-rec';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 const rec = (name: string) => ({ id: 'root/' + name, name, type: 'image', file: new File([], name) }) as unknown as FileRec;

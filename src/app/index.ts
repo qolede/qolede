@@ -1,52 +1,52 @@
-// 本体の部品をまとめて読み込む。【追加 0.299】23-start が最後に読まれ、起動時の処理を動かす。
-export * from './00-prelude';
-export * from './00-view-prefs';   // 【追加 0.444】ViewTheme・WheelZoomDir・ToolbarSize (0.443 までは 00-prelude)
-export * from './00-view-mode';    // 【追加 0.514】操作のモード (図面・写真 / 文書)
+// 本体の部品をまとめて読み込む。【追加 0.299】shell/start が最後に読まれ、起動時の処理を動かす。
+export * from './base/prelude';
+export * from './base/view-prefs';   // 【追加 0.444】ViewTheme・WheelZoomDir・ToolbarSize (0.443 までは 00-prelude)
+export * from './base/view-mode';    // 【追加 0.514】操作のモード (図面・写真 / 文書)
 export * from './01-cad-renderer';
-export * from './02-file-rec';      // 【追加 0.408】型と fileOf
-export * from './02-app-state';
-export * from './03-thumbnails';
+export * from './base/file-rec';      // 【追加 0.408】型と fileOf
+export * from './base/app-state';
+export * from './shell/thumbnails';
 export * from './03-md-render';    // 【追加 0.443】MdRender (0.442 までは 03-thumbnails)
 export * from './04-record-table';
 export * from './05-pdf-view';
 export * from './06-ooxml-lib';     // 【追加 0.410】0.409 で 06-preview から分けたもの
 export * from './06-office-view';
 export * from './06-text-view';
-export * from './06-preview';
-export * from './06-image-hold';   // 【追加 0.462】ImageHold (0.461 は 17-image-gallery)
-export * from './06-unsupported';  // 【追加 0.445】showUnsupported (0.444 までは 06-preview)
+export * from './shell/preview-strategies';
+export * from './shell/image-hold';   // 【追加 0.462】ImageHold (0.461 は 17-image-gallery)
+export * from './shell/unsupported';  // 【追加 0.445】showUnsupported (0.444 までは 06-preview)
 export * from './07-ref-strip';
-export * from './07-show-preview';   // 【追加 0.410】
+export * from './shell/show-preview';   // 【追加 0.410】
 export * from './08-folder-scan';
 export * from './09-class-tree';
 export * from './10-tiff';
 export * from './11-file-types-records';
-export * from './12-navigation-refs';
-export * from './13-tree-view';
+export * from './shell/navigation';
+export * from './shell/tree-view';
 export * from './14-pdf-meta';      // 【変更 0.450】0.449 までの 14-pdf-meta-auth を 4 つに分けた
 export * from './14-photo-auth';
 export * from './14-auth-list';
 export * from './14-tree-auth';
-export * from './15-file-info';
+export * from './shell/file-info';
 export * from './15-exif';         // 【追加 0.450】Exif・Svgz・SvgLayers (0.449 までは 15-file-info)
 export * from './15-svgz';
 export * from './15-svg-layers';
-export * from './16-layers-pages';
-export * from './17-image-gallery';
-export * from './18-nav-status';
-export * from './18-status-bar';    // 【追加 0.451】StatusBar (0.450 までは 18-nav-status)
-export * from './19-toolbar';
-export * from './20-touch-ui';
-export * from './21-print';
-export * from './22-wiring';
+export * from './shell/layer-page-bars';
+export * from './shell/gallery';
+export * from './shell/history-nav';
+export * from './shell/status-bar';    // 【追加 0.451】StatusBar (0.450 までは 18-nav-status)
+export * from './shell/toolbar';
+export * from './shell/touch-ui';
+export * from './shell/print';
+export * from './shell/dynamic-clicks';
 export * from './24-data-tree';   // 【追加 0.390】JSON・YAML・XML の木
-export * from './25-dataset-reset';   // 【追加 0.408】フォルダを読み込む前の後片付け
+export * from './base/dataset-reset';   // 【追加 0.408】フォルダを読み込む前の後片付け
 export * from './26-geo-map';   // 【追加 0.476】GeoJSON・KML・GML の地図 (オンラインのときだけ)
 export * from './30-point-read';   // 【追加 0.503】
 export * from './31-point-view';
 export * from './32-video-view';
 export * from './43-audio-view';   // 【追加 0.740】音声の再生
-export * from './49-recent-open';   // 【追加 0.929】起動画面の「最近開いた成果品」
+export * from './shell/recent-open';   // 【追加 0.929】起動画面の「最近開いた成果品」
 export * from './34-zip-open';   // 【追加 0.537】ZIP の納品物を開く
 export * from './33-boring-draw';   // 【追加 0.536】ボーリング交換用データの柱状図
 export * from './35-ifc-read';   // 【追加 0.543】IFC の読み取り
@@ -56,10 +56,10 @@ export * from './41-ifc-gl';   // 【追加 0.590】IFC の形状の 3D
 export * from './42-jpx';   // 【追加 0.606】JPEG 2000
 export * from './43-jxl-jxr';   // 【追加 0.736】JPEG XL・JPEG XR
 export * from './45-step-read';   // 【追加 0.756】STEP・IGES・BREP の読み取り (Worker の occt-import-js)
-export * from './47-tree-sort';   // 【追加 0.768】左ツリーのファイルの並べ替え
-export * from './47-file-order';   // 【追加 0.768】ファイルの順序の選択欄と状態
+export * from './shell/tree-sort';   // 【追加 0.768】左ツリーのファイルの並べ替え
+export * from './shell/file-order';   // 【追加 0.768】ファイルの順序の選択欄と状態
 export * from './46-step-view';
-export * from './48-panel-place';   // 【追加 0.926】属性・レイヤなどを動かす (6 か所に吸い付く)   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
+export * from './shell/panel-place';   // 【追加 0.926】属性・レイヤなどを動かす (6 か所に吸い付く)   // 【追加 0.756】STEP・IGES・BREP の 3D と部品の木
 export * from './37-soil-table';   // 【追加 0.543】土質試験の表
 export * from './27-landxml-draw';   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
 export * from './28-jpr';   // 【追加 0.484】平面直角座標 ⇄ 緯度経度
@@ -73,4 +73,4 @@ export * from './57-delivery-compare';   // 【追加 0.993】納品の比べ合
 export * from './54-dm';   // 【追加 0.957】DM (数値地形図データ) の属性の欄・要素を押して属性を見る
 export * from './50-shapefile';
 export * from './51-zip-in-folder';   // 【追加 0.954】フォルダの中の ZIP の目次・ツリーに広げる   // 【追加 0.947】Shapefile の属性 (.dbf)・座標系 (.prj)・地物を押して属性を見る
-export * from './23-start';
+export * from './shell/start';

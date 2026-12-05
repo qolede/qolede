@@ -3,7 +3,7 @@
 // 圧縮された部分 (オブジェクトストリーム) の中は読まないので、そこにしか無いものは「見つからない」になる。その旨も出す。
 // 大きなファイルは先頭と末尾だけを読む (PDF_FACTS_SCAN_BYTES)。読んだ範囲も出す。
 import { ignored } from '../common/ignore';
-import { InitialFit } from './00-view-prefs';   // 【追加 0.924】
+import { InitialFit } from './base/view-prefs';   // 【追加 0.924】
 import { PDF_FACTS_SCAN_BYTES, PDF_PAGE_HEAD_BYTES, PDF_PAGE_TAIL_BYTES } from '../common/limits';
 
 export interface PdfFacts {

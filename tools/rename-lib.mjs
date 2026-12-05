@@ -111,6 +111,8 @@ export function rewriteImports(text, oldFile, newFile, moves, exists) {
  * 試験が読むソースの名前・strict-files.json・BUILD.md などに使う。拡張子は元のまま
  */
 export function rewritePathStrings(text, moves) {
+  // 【追加 0.998】注釈だけの行で履歴を書いたもの (「0.546 までは app/00-prelude.ts にあった」) は変えない
+  if (text.includes('\n')) return text.split('\n').map(l => (/^\s*(\/\/|\/\*|\*|<!--)/.test(l) && HISTORY_LINE.test(l)) ? l : rewritePathStrings(l, moves)).join('\n');
   let out = text;
   for (const [from, to] of moves) {
     const re = new RegExp(esc(stripExt(from)) + '(?![A-Za-z0-9_-])', 'g');
@@ -122,4 +124,25 @@ export function rewritePathStrings(text, moves) {
     }
   }
   return out;
+}
+
+// 【追加 0.998】注釈や説明の中の、番号付きの名前だけの記述 (「23-start が渡す」「52-geo-overlay と同じ形」) を新しい名前にする。
+// 履歴を書いた行 (「0.443 までは 00-prelude にあった」など) は変えずに残す。
+export const HISTORY_LINE = /までは|から分け|から移し|で分けた|を分けた|\b0\.\d{3} は|旧 /;
+
+/**
+ * bare: Map<古い名前 (23-start), 新しい名前 (shell/start)>。text を行ごとに見て、履歴の行でなければ置き換える。
+ * 戻り値は書き換えた文字と、履歴として残した行の数
+ */
+export function rewriteBareNames(text, bare) {
+  if (!bare.size) return { text, kept: 0 };
+  const re = new RegExp('(?<![A-Za-z0-9_./-])(' + [...bare.keys()].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?![A-Za-z0-9_-])', 'g');
+  let kept = 0;
+  const out = text.split('\n').map(l => {
+    re.lastIndex = 0;
+    if (!re.test(l)) return l;
+    if (HISTORY_LINE.test(l)) { kept++; return l; }
+    return l.replace(re, (m) => bare.get(m));
+  });
+  return { text: out.join('\n'), kept };
 }

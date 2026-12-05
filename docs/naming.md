@@ -63,10 +63,12 @@ node tools/rename-apply.mjs 0NNN          # git mv と import・道筋の書き�
 (tools/deps-check.mjs の決まりはファイル名の正規表現で書いてあるので、新しい名前に合わせて直す。合わないと決まりが黙って効かなくなる)
 (BUILD.md の「src/app/ の中身」の表・docs/css.md・docs/strict-null.md も直す)
 npm run typecheck && npm run deps && npm test
-node tools/rename-check.mjs main          # 前の版の出力を対応表で置き換えると、今の出力とバイト単位で同じか
-git diff -M --stat main                   # 全部が名前の変更 (R) として数えられているか
+node tools/rename-check.mjs origin/main   # 前の版の出力を対応表で置き換えると、今の出力とバイト単位で同じか (手元の main が古いときは origin/main)
+git diff -M --stat origin/main            # 全部が名前の変更 (R) として数えられているか
 ```
 
 - 他の枝 (古い名前のまま作った枝) を新しい main に載せ直すときも、その枝で `node tools/rename-apply.mjs 0NNN` を当てる。
 - `rename-check` は、前の版のソースを `.rename-check/` に取り出し、版番号の行だけ今のものにそろえて組み立てる。違いが無ければ、画面の回帰試験 (regress・compare) は省いてよい。
+- 【0.998】`rename-apply` は注釈の中の番号付きの名前だけの記述 (「23-start が渡す」) も新しい名前 (`shell/start`) に直す。履歴の行 (「までは」「から分けた」などを含む行) は残す。2 つのフォルダーにある名前 (`00-prelude` は app と office-core) は直さない。出力の HTML に入る `src/html`・`src/styles`・`src/scripts` の注釈は段 4 でまとめて直す。
+- 【0.998】Vite は `/** … */` (JSDoc) の注釈を出力に残す。注釈の中の名前を直すと、その文字だけ出力が違う。`rename-check` は、まずそのまま比べ、違えば JSDoc の注釈を除いて両方を組み立て直して比べる。後者で同じなら合格 (違いは注釈の文字だけ)。
 - `grep` は NUL を含むファイルをバイナリとして扱い、何も出さない。ソースに制御文字をそのまま書かない (`\0`・`\x01` と書く。`tests/unit/rename-tools.test.ts` が見張る)。

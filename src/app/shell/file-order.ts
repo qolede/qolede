@@ -1,13 +1,13 @@
 // 【追加 0.768】左ツリーの「ファイルの順序」(左ツリーソート_実装仕様書（統合版）_20261115)。並べ方の状態・保存・選択欄・写真の EXIF の時刻。
-// 並べ替えそのもの (画面を触らない部品) は 47-tree-sort.ts。ツリーの組み直しは 09-class-tree の TreeMode.reorder。
+// 並べ替えそのもの (画面を触らない部品) は shell/tree-sort.ts。ツリーの組み直しは 09-class-tree の TreeMode.reorder。
 //   ・並べ方は「フォルダで表示」「分類で表示」で共通の 1 つ。【変更 0.950】端末には保存しない。成果品を開くたびに、管理番号があれば
 //     管理番号順、無ければ実ファイル名順で始める (0.949 までは localStorage の KEY に保存して次の成果品にも当てた。そのキーは開いたときに消す)
 //   ・並べ替えるのは表示の木だけ。AppState.files・fileIdMap・ファイルの id・分類のまとまりの並びは変えない
-import { FILE_ORDER_EXIF_HEAD_BYTES } from '../common/limits';
-import { AppState } from './02-app-state';
-import { FILE_ORDER_LABEL, dateKeyOf, dateSourceOf, exifTimeOfDay, isFileOrderMode, missingCount, modeAvailable, sortFolderFileChildren } from './47-tree-sort';
-import type { FileOrderMode, SortMeta } from './47-tree-sort';
-import type { TreeDataNode } from './13-tree-view';
+import { FILE_ORDER_EXIF_HEAD_BYTES } from '../../common/limits';
+import { AppState } from '../base/app-state';
+import { FILE_ORDER_LABEL, dateKeyOf, dateSourceOf, exifTimeOfDay, isFileOrderMode, missingCount, modeAvailable, sortFolderFileChildren } from './tree-sort';
+import type { FileOrderMode, SortMeta } from './tree-sort';
+import type { TreeDataNode } from './tree-view';
 
 const HELP_HTML =
   '<p>同じフォルダ (分類表示では同じ分類) の直下のファイルだけを並べ替えます。フォルダ・分類の並びと親子関係は変わりません。' +
@@ -33,7 +33,7 @@ export const FileOrder = {
   gen: 0,
   /** 並べ方が変わったときにツリーを組み直す (TreeMode.reorder。09-class-tree が入れる) */
   onChange: null as null | (() => void),
-  /** JPEG の先頭から DateTimeOriginal の文字を読む (信憑性確認と同じ読み取り専用の経路。23-start が入れる) */
+  /** JPEG の先頭から DateTimeOriginal の文字を読む (信憑性確認と同じ読み取り専用の経路。shell/start が入れる) */
   exifReader: null as null | ((u8: Uint8Array) => string | null),
   EXIF_HEAD: FILE_ORDER_EXIF_HEAD_BYTES,   // 読むのは JPEG の先頭だけ (APP1 は 64 KB まで。上限は台帳から)
 
@@ -133,7 +133,7 @@ export const FileOrder = {
     FileOrder.syncUi();
   },
   // ---------------------------------------------------------------------------------------------
-  // 選択欄 (左ツリーの「分類／フォルダ」のすぐ下、検索欄の上。20-touch-ui の initPhase3 が置く)
+  // 選択欄 (左ツリーの「分類／フォルダ」のすぐ下、検索欄の上。shell/touch-ui の initPhase3 が置く)
   buildUi(): HTMLElement {
     const g = document.createElement('div');
     g.className = 'tb-group';

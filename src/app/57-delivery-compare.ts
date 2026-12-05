@@ -8,9 +8,9 @@
 import { COMPARE_CHUNK_BYTES } from '../common/limits';
 import { pairFiles, isManagementXml, shortPath, xmlDiff } from '../common/delivery-diff';
 import { ignored } from '../common/ignore';
-import { pageEl, showToast, trapTab } from './00-prelude';
-import { AppState } from './02-app-state';
-import { showPreview } from './07-show-preview';
+import { pageEl, showToast, trapTab } from './base/prelude';
+import { AppState } from './base/app-state';
+import { showPreview } from './shell/show-preview';
 import { detectEncodingAndReadText } from './11-file-types-records';
 import { SpecCheck } from './15-spec-check';
 

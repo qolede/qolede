@@ -2,9 +2,9 @@
 // 【追加 0.952】2 回目のコード全体のレビュー (0.951 が対象) の直しのうち、本体 (src/app) の分を確かめる。
 import { describe, expect, test } from 'vitest';
 import { Prj, ShpEncoding, ShpView } from '../../src/app/50-shapefile';
-import { compareFileName } from '../../src/app/47-tree-sort';
+import { compareFileName } from '../../src/app/shell/tree-sort';
 import { Exif } from '../../src/app/15-exif';
-import { isThumbNear } from '../../src/app/03-thumbnails';
+import { isThumbNear } from '../../src/app/shell/thumbnails';
 import { makeDbf } from './shp-make';
 
 describe('N-01 .dbf の文字コード: 見本を行の切れ目で切る', () => {

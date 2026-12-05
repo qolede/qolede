@@ -1,9 +1,9 @@
-import { ignored } from '../common/ignore';
-import { pageEl } from './00-prelude';
-import { FitInsets, InitialFit } from './00-view-prefs';   // 【追加 0.921】【変更 0.978】FitInsets
-import { AppState, createTrackedObjectURL } from './02-app-state';
-import { ImageHold } from './06-image-hold';   // 【追加 0.938】
-import { processThumbQueue, refreshTiffThumbnail } from './03-thumbnails';
+import { ignored } from '../../common/ignore';
+import { pageEl } from '../base/prelude';
+import { FitInsets, InitialFit } from '../base/view-prefs';   // 【追加 0.921】【変更 0.978】FitInsets
+import { AppState, createTrackedObjectURL } from '../base/app-state';
+import { ImageHold } from './image-hold';   // 【追加 0.938】
+import { processThumbQueue, refreshTiffThumbnail } from './thumbnails';
 // =================================================================================================
 // 画像(写真・TIFF)の拡大縮小・パン
 // =================================================================================================

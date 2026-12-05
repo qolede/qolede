@@ -1,12 +1,12 @@
 // 【追加 0.850】文字コードの見分けの小さな部品 (リファクタリング提案 N4)。ほかの分野を import しない。
 // 本体の文字・XML の読みで、同じ確かめを別々に書いていた所をここに集めた。どこまで読むか (先頭の長さ) と、
 // 見分けられなかったときの推し量りは、使う側がそれぞれ決める (ここでは決めない)。
-//   bomEncoding       先頭の BOM (UTF-8・UTF-16LE・UTF-16BE)。11-file-types-records・06-text-view・15-file-info
+//   bomEncoding       先頭の BOM (UTF-8・UTF-16LE・UTF-16BE)。11-file-types-records・06-text-view・shell/file-info
 //   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding。11-file-types-records・06-text-view
 // まだ集めていない所 (読み方が違い、揃えると動きが変わるもの):
 //   15-svg-layers   先頭 256 バイトで、前に空白を許さない宣言だけを見る
 //   27-landxml-draw 宣言の中に限らず、先頭の「encoding="…"」を見る
-//   15-file-info    情報の欄の表示用。宣言の中に限らず、先頭 200 バイトの「encoding="…"」を見る
+//   shell/file-info    情報の欄の表示用。宣言の中に限らず、先頭 200 バイトの「encoding="…"」を見る
 
 export type BomEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
 

@@ -1,15 +1,15 @@
 // 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { AUTH_LIST_REFRESH_MS } from '../common/limits';   // 【追加 0.904】
-import { pageEl } from './00-prelude';
-import { AppState } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import { showPreview } from './07-show-preview';
+import { pageEl } from './base/prelude';
+import { AppState } from './base/app-state';
+import { fileOf } from './base/file-rec';
+import { showPreview } from './shell/show-preview';
 import { GROUP_ID_SEP, TreeMode } from './09-class-tree';
 import { GROUP_SPECS } from './11-file-types-records';
-import { PrintUI } from './21-print';
-import type { FileRec } from './02-file-rec';
-import type { TreeDataNode } from './13-tree-view';
+import { PrintUI } from './shell/print';
+import type { FileRec } from './base/file-rec';
+import type { TreeDataNode } from './shell/tree-view';
 import { PhotoAuth } from './14-photo-auth';
 import type { AuthResult } from './14-photo-auth';
 /** 一覧の 1 行 (sec: 0 分類のある写真・1 分類の無い写真・2 参考図・3 PHOTO の外、heads: 分類の見出し) */

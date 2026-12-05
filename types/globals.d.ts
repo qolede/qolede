@@ -2,7 +2,7 @@
 // 【変更 0.304】window に後から足す名前を 1 つずつ宣言した (0.303 までは window のどの名前も any にしていた)。
 // window に新しい名前を足すときは、ここにも足す。
 interface Window {
-  /** 外に出す窓口 (本体・サニタイザ・DOMPurify)。src/app/22-wiring.ts・src/common/sanitize.ts・src/common/vendor.ts */
+  /** 外に出す窓口 (本体・サニタイザ・DOMPurify)。src/app/shell/dynamic-clicks.ts・src/common/sanitize.ts・src/common/vendor.ts */
   EDelivViewer: any;
   /** いま表示している図面の描き手 (src/entry/globals.ts で null にする) */
   currentCadRenderer: import('../src/app/01-cad-renderer').CadRenderer | null;
@@ -20,10 +20,10 @@ interface Window {
   createPdfWorker: () => any;
   disposePdfWorker: (w?: any) => void;
   PdfCMapReaderFactory: any;
-  /** 本体が window に載せる関数 (src/app/12-navigation-refs.ts・17-image-gallery.ts) */
+  /** 本体が window に載せる関数 (src/app/shell/navigation.ts・shell/gallery.ts) */
   jumpToFileName: (fileName: string) => void;
   resetImageTransform: () => void;
-  /** 自動の確かめ用の入口 (?test を付けて開いたとき。src/app/23-start.ts) */
+  /** 自動の確かめ用の入口 (?test を付けて開いたとき。src/app/shell/start.ts) */
   QoledeTest: any;
   /** モジュールの下調べ用 (src/entry/probe.ts) */
   __qdProbe: any;

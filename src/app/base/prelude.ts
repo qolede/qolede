@@ -1,9 +1,9 @@
-import { escapeHtml } from '../common/html';
+import { escapeHtml } from '../../common/html';
 
       // =================================================================================================
 // 【変更 0.298】アプリケーション全体を囲んでいた即時実行関数 ((function(global) { … })(window)) をやめ、
 // ファイルごとのモジュールにした。モジュールの中の名前は外に漏れないので、囲む必要が無くなった。
-// 外に出す名前は今までどおり window.EDelivViewer だけ (22-wiring)。global は window のこと。
+// 外に出す名前は今までどおり window.EDelivViewer だけ (shell/dynamic-clicks)。global は window のこと。
 export const global: any = window;
 // =================================================================================================
 // 【変更 0.108】サニタイザは EDelivViewer 名前空間へ移した (旧 window.safeSanitize)。
