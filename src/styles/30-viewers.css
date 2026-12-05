@@ -615,6 +615,9 @@
       .jtd-page .jtd-rules { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; fill: none; stroke: #222; }
       .jtd-page .jtd-frame { position: absolute; z-index: 1; display: block; margin: 0; }
       .jtd-page .jtd-frame.jtd-fvec { z-index: 2; }
+      .jtd-page .jtd-tbox { position: absolute; z-index: 1; box-sizing: border-box; overflow: hidden; margin: 0; }   /* 【追加 0.1020】文字枠 */
+      .jtd-page .jtd-tbox .ofd-p { margin: 0; }
+      .jtd-page .jtd-tbox.jtd-tbox-v { writing-mode: vertical-rl; }
       .ofd-num { text-indent: 0; white-space: pre; }
       .ofd-a { color: inherit; }
       .ofd-a:hover { text-decoration: underline; }
