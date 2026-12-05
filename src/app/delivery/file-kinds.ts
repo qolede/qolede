@@ -414,6 +414,28 @@ export function extractRecordItems(recordNode: ParentNode | null, actualFileName
   }
   return out;
 }
+// 【追加 0.1043】管理ファイルのコードの値に添える意味 (使う人の目で通しで使った確認_1011 の #4)。表は要領の記入説明から起こした
+//   (測地系・現道-旧道区分・左右岸上下線コード は工事完成図書の電子納品等要領、代表写真・提出頻度写真 はデジタル写真管理情報基準)。
+//   左右岸上下線コード は河川 (01〜03) と道路 (10〜30) で番号が分かれている。表に無い値・コードでない値には何も添えない
+const CODE_MEANINGS: Record<string, Record<string, string>> = {
+  '測地系': { '00': '日本測地系', '01': '世界測地系 JGD2000', '02': '世界測地系 JGD2011' },
+  '現道-旧道区分': { '0': '未調査', '1': '現道', '2': '旧道', '3': '新道' },
+  '左右岸上下線コード': { '00': '不明', '01': '左岸', '02': '右岸', '03': '中州', '10': '上り線', '20': '下り線', '30': '上下線共通', '99': 'その他' },
+  '代表写真': { '0': '代表写真でない', '1': '代表写真' },
+  '提出頻度写真': { '0': '提出頻度写真でない', '1': '提出頻度写真' }
+};
+export function codeMeaning(tag: string, value: string): string {
+  const t = CODE_MEANINGS[tag];
+  if (t) return t[value.trim()] || '';
+  // 境界座標は度・分・秒を並べた数 (経度は度 3 桁、緯度は度 2〜3 桁。先頭の 0 を 1 つ多く書く例もある)
+  const m = /^境界座標(経度|緯度)$/.test(tag.replace(/^(東|西|南|北)側/, '')) ? /^(-?)(\d{1,4})(\d{2})(\d{2})$/.exec(value.trim()) : null;
+  if (m && Number(m[3]) < 60 && Number(m[4]) < 60) return m[1] + Number(m[2]) + '°' + m[3] + '′' + m[4] + '″';
+  return '';
+}
+function codeNote(tag: string, value: string): string {
+  const c = codeMeaning(tag, value);
+  return c ? ' <span class="attr-code">(' + escapeHtml(c) + ')</span>' : '';
+}
 // 属性の欄の HTML (参考図は開くボタンにする)
 export function recordItemsHtml(actualFileName: string, items: RecordItem[]) {
   let html = `<div class="attr-row attr-header">属性情報: ${escapeHtml(actualFileName)}</div>`;
@@ -421,7 +443,7 @@ export function recordItemsHtml(actualFileName: string, items: RecordItem[]) {
     if (it.isRef) {
       html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> <button class="ref-jump-btn" data-filename="${escapeHtml(it.value)}">🗺️ ${escapeHtml(it.value)} を開く</button></div>`;
     } else {
-      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
+      html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}${codeNote(it.tag, it.value)}</div>`;
     }
   }
   return html;
@@ -493,7 +515,7 @@ export function folderItemsHtml(folderName: string, items: RecordItem[]) {
   for (const it of items) {
     // 【追加 0.1042】まとまり (工種-工法型式 (1) など) が変わるところに小見出しを入れ、その中の項目は字下げする
     if (it.group !== group) { group = it.group; if (group) html += `<div class="attr-row attr-subhead">${escapeHtml(group)}</div>`; }
-    html += `<div class="attr-row${it.group ? ' attr-sub' : ''}"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
+    html += `<div class="attr-row${it.group ? ' attr-sub' : ''}"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}${codeNote(it.tag, it.value)}</div>`;
   }
   return html;
 }
