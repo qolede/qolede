@@ -225,3 +225,4 @@
 1006	move	src/app/delivery/file-kinds.ts	src/common/text-encoding.ts	sniffTextEncoding (記録のため 0.1007 で足した)
 1007	move	src/app/shell/layer-page-bars.ts	src/app/formats/image/tiff-pager.ts	TiffPager・TiffPageSource
 1008	move	src/app/shell/navigation.ts	src/app/delivery/ref-index.ts	normRefName・deliveryOfPath・deliveryOf・refKey・refKeyOfFile・refIndexOf・buildRefIndex・refSourcesOf・treeRefMark
+1009	move	src/cad-engine/inflate.ts	src/cad-engine/w2d-dict.ts	w2dDefaultColors・w2dZlibDictionary・w2dLzHistory (W2D の辞書と既定の色表)

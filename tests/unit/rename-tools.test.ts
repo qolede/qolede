@@ -137,4 +137,10 @@ describe('compareMovedModules', () => {
     expect(r.ok).toBe(true);
     expect(r.sideEffects).toEqual(['// src/c/z.ts']);
   });
+  test('Worker の文字列の中も宣言ごとに比べる (0.1009)', () => {
+    const w = (body: string) => 'var jsContent = ' + JSON.stringify('(function() {\n' + body + '})();\n') + ';\n';
+    const a = B('<html>\n// src/a/x.ts\n' + w('\tvar A = 1;\n\tvar Y = 2;\n'));
+    expect(compareMovedModules(a, B('<html>\n// src/a/x.ts\n' + w('\tvar Y = 2;\n\tvar A = 1;\n')), rows).ok).toBe(true);
+    expect(compareMovedModules(a, B('<html>\n// src/a/x.ts\n' + w('\tvar Y = 3;\n\tvar A = 1;\n')), rows).ok).toBe(false);
+  });
 });

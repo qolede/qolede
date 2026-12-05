@@ -201,7 +201,19 @@ export function compareMovedModules(before, now, moveRows) {
   // 一番外側の宣言 (var・function・class など) ごとに切って、全部の集まりが同じかを見る。Vite (rolldown) は、モジュールの一部の
   // 宣言 (var DB_NAME など) を印の無い所へ寄せることがあり、並びが変わるとそれが前のモジュールの印の下に入る。そのため
   // モジュールごとではなく、全体の宣言の集まりで比べる (0.1008)。移し替えに関わるモジュール (move の行) は報告にだけ使う
-  const chunks = (side) => [...side.m.values()].flatMap(t => t.split(/^(?=(?:var|let|const|function|async function|class) )/m)).filter(c => c.trim() !== '').sort();
+  // 【追加 0.1009】Worker は文字列として埋め込まれる (var jsContent = "(function() {…")。その中も同じように宣言ごとに切って比べる
+  const cut = (t, ind) => t.split(new RegExp('^(?=' + ind + '(?:var|let|const|function|async function|class) )', 'm'));
+  const expand = (c) => {
+    const m = /^var ([A-Za-z_$][\w$]*) = ("(?:[^"\\]|\\.)*");\n/.exec(c);
+    if (!m || !m[2].startsWith('"(function() {')) return [c];
+    let inner;
+    try { inner = new Function('return ' + m[2])(); } catch (e) { return [c]; }   // 自分で組み立てた出力の文字列 (\x・字のままのタブなど JSON に無い書き方がある)
+    inner = inner.replace(/^\t*\/\/ (?:src|node_modules)\/[^\n]*\n/gm, '');
+    const tail = /\}\)\(\);\n?$/.exec(inner);   // 包みの終わりは、最後の宣言に付けない (並びが変わっても同じに見るため)
+    if (tail) inner = inner.slice(0, tail.index);
+    return ['var ' + m[1] + ' = <Worker>;\n' + c.slice(m[0].length), ...cut(inner, '\\t').map(x => '<Worker ' + m[1] + '>' + x)];
+  };
+  const chunks = (side) => [...side.m.values()].flatMap(t => cut(t, '')).flatMap(expand).filter(c => c.trim() !== '').sort();
   const ca = chunks(A), cb = chunks(B);
   if (ca.length !== cb.length || ca.some((c, i) => c !== cb[i])) {
     const i = ca.findIndex((c, j) => c !== cb[j]);

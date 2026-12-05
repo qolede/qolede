@@ -3,7 +3,8 @@
 import { FormatError, UserError } from '../common/errors';
 import { W2D_ASCII_DEPTH, W2D_EXPANDED_BYTES, W2D_NEST } from '../common/limits';
 import { ParseWarn } from './model';
-import { expandLz, expandZlib, w2dDefaultColors } from './inflate';
+import { expandLz, expandZlib } from './inflate';
+import { w2dDefaultColors } from './w2d-dict';   // 【変更 0.1009】0.1008 までは inflate
 
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
 export type W2dShape =
