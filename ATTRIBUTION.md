@@ -73,6 +73,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | DOMPurify | Apache-2.0 (MPL-2.0 との選択式) | [github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) | HTML の安全な表示 |
 | regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |
 | web-ifc | MPL-2.0 | [github.com/ThatOpen/engine_web-ifc](https://github.com/ThatOpen/engine_web-ifc) | IFC の形状の取り出し (書き換えずに使用)。中の予備の形の計算部品 geokernel も使う (0.1112 から) |
+| @cornerstonejs/codec-libjpeg-turbo-8bit (libjpeg-turbo) | MIT・ISC (libjpeg-turbo は IJG・BSD-3-Clause・zlib) | [github.com/cornerstonejs/codecs](https://github.com/cornerstonejs/codecs)、[libjpeg-turbo.org](https://libjpeg-turbo.org/) | ブラウザで描けない JPEG (算術符号・可逆) の予備の復号 (0.1122 から)。この部品は一部に Independent JPEG Group のソフトウェアを使っています |
 | mediabunny | MPL-2.0 | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny) | AVCHD の .mts・.m2ts (MPEG-TS) を MP4 に詰め替えて再生 |
 | occt-import-js (Open CASCADE Technology) | LGPL-2.1 (OCCT は LGPL-2.1 と Open CASCADE の例外) | [github.com/kovacsv/occt-import-js](https://github.com/kovacsv/occt-import-js)、[github.com/Open-Cascade-SAS/OCCT](https://github.com/Open-Cascade-SAS/OCCT) | STEP・IGES・BREP の形状の取り出し (書き換えずに使用) |
 | laz-perf | Apache-2.0 | [github.com/hobuinc/laz-perf](https://github.com/hobuinc/laz-perf) | LAZ の点群の展開 |

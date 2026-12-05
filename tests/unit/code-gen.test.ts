@@ -32,6 +32,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGeokernelModule(src))'],   // 【追加 0.1112】予備の形の計算部品 geokernel
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
+  ['app/formats/image/jpeg-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1122】libjpeg-turbo の予備の接続部 (末尾に export default を足しただけ)
   ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1082】@file-viewer/ppt
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc
   ['pdfium/loader.ts', 'bundled(p.script)'],

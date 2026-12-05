@@ -161,6 +161,8 @@ describe('台帳の外で書き換えない', () => {
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?raw'",   // 【追加 0.1112】予備の形の計算部品
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
+      "jpeg-fallback.ts from '../../../vendor/ljt/ljt.glue.gz.b64.txt?raw'",   // 【追加 0.1122】libjpeg-turbo の予備 (末尾に export default を足すだけ)
+      "jpeg-fallback.ts from '../../../vendor/ljt/ljt.wasm.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
