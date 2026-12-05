@@ -3,7 +3,7 @@
 // show が作る DOM・検索の結果・stats・kids・parse の出力を形式ごとに見る。記録は分割の前の 0.547 のコードで作った。
 import { afterEach, describe, expect, test } from 'vitest';
 import { DataTree, LandXml, XmlInTree } from '../../src/app/formats/data/data-tree';
-import { isManagementXml } from '../../src/app/delivery/xml-in-tree';
+import { isTreeManagementXml } from '../../src/app/delivery/xml-in-tree';
 
 const EVIL = '<img src=x onerror=a>&"';
 const INPUTS: Record<string, { text: string; fmt: 'json' | 'yaml' | 'xml' | 'ndjson'; q: string }> = {
@@ -68,15 +68,15 @@ describe('分ける前と同じ', () => {
     XmlInTree.show = save;
     expect([on, off]).toEqual([[false, true, false], [true, true, true, false, false, false, false]]);
   });
-  test('isManagementXml', () => {
+  test('isTreeManagementXml', () => {
     expect(['INDEX_D.XML', 'p/index_c.xml', 'p/Photo/photo.xml', 'p\\DRAWINGF\\DRAWINGF.XML', 'p/PHOTO/PIC/P0000001.XML', 'PHOTO.XML', 'p/PHOTO/PHOTO.DTD']
-      .map(isManagementXml)).toEqual([true, true, true, true, false, false, false]);
+      .map(isTreeManagementXml)).toEqual([true, true, true, true, false, false, false]);
   });
   // 【追加 0.938】923-01: 測量成果の管理ファイル (SURV_xxx.XML) は管理ファイル。根が LandXML のもの・大きくて読まなかったものは名前が管理ファイルの形でも出す
-  test('isManagementXml (0.938)', () => {
-    expect([isManagementXml('r/SURVEY/KITEN/SURV_KTN.XML'), isManagementXml('r/SURVEY/SURV_DOC.XML'), isManagementXml('r/SURVEY/KITEN/SURV_KTN_1.XML'),
-      isManagementXml('r/LANDXML/LANDXML.XML'), isManagementXml('r/LANDXML/LANDXML.XML', 'LandXML'), isManagementXml('r/LANDXML/LANDXML.XML', '#large'),
-      isManagementXml('r/PHOTO/PHOTO.XML', 'photodata')]).toEqual([true, true, false, true, false, false, true]);
+  test('isTreeManagementXml (0.938)', () => {
+    expect([isTreeManagementXml('r/SURVEY/KITEN/SURV_KTN.XML'), isTreeManagementXml('r/SURVEY/SURV_DOC.XML'), isTreeManagementXml('r/SURVEY/KITEN/SURV_KTN_1.XML'),
+      isTreeManagementXml('r/LANDXML/LANDXML.XML'), isTreeManagementXml('r/LANDXML/LANDXML.XML', 'LandXML'), isTreeManagementXml('r/LANDXML/LANDXML.XML', '#large'),
+      isTreeManagementXml('r/PHOTO/PHOTO.XML', 'photodata')]).toEqual([true, true, false, true, false, false, true]);
     const save = XmlInTree.show;
     XmlInTree.show = false;
     const r = [XmlInTree.hides('xml', ['xml'], 'r/LANDXML/LANDXML.XML', 'LandXML'), XmlInTree.hides('xml', ['xml'], 'r/SURVEY/KITEN/SURV_KTN.XML', 'surveydata')];

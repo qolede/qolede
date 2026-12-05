@@ -6,13 +6,13 @@
 // 今のソースも組み立てる。前の出力を docs/renames.tsv の行で置き換えてから、バイト単位で比べる。
 // 同じなら 0、違えば最初に違う所を出して 1 で終わる。
 // ファイル名だけの段 (種類 file・text) は同じになるはず。識別子の段 (種類 id) は、Vite が名前のぶつかりを避けて付ける $1 などが
-// 動くと違いが出る。そのときは出た所を目で確かめて、変更点に書く。
+// 動くと違いが出る。そのときは単語ごとに比べ、違う単語が対応表の「古い → 新しい」だけかを見る (0.1002 から)。
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { build } from 'vite';
 import { root, srcDir } from './assemble.mjs';
-import { firstDiff, normalizeOutput, readRenames } from './rename-lib.mjs';
+import { compareIdTokens, firstDiff, normalizeOutput, readRenames } from './rename-lib.mjs';
 
 const args = process.argv.slice(2);
 const ref = args.find(a => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--ver');
@@ -65,7 +65,7 @@ const now = await once(root);
 const rows = readRenames(root, ver);
 const { buf, counts } = normalizeOutput(before, rows);
 console.log(`対応表の 0.${Number(ver)} の行: ${rows.length} 行 (file ${rows.filter(r => r.kind === 'file').length}・id ${rows.filter(r => r.kind === 'id').length}・text ${rows.filter(r => r.kind === 'text').length})`);
-const unused = rows.filter((r, i) => counts[i] === 0 && r.kind !== 'file');
+const unused = rows.filter((r, i) => counts[i] === 0 && r.kind !== 'file' && !rows.slice(0, i).some(q => q.kind === 'id' && q.from === r.from));   // 2 か所にある名前の 2 行目は、1 行目が先に置き換えている
 for (const r of unused) console.log(`  出力に出てこない行 (書き違いかもしれない): ${r.kind} ${r.from} → ${r.to}`);
 const show = (label, a, b) => {
   const i = firstDiff(a, b);
@@ -91,4 +91,16 @@ if (firstDiff(before2, now2) < 0) {
   done(true);
 }
 show('違う (JSDoc の注釈を除いても)', before2, now2);
+// 【追加 0.1002】識別子の段: 対応表の id の行は名前で置き換えず、単語ごとに「古い → 新しい」の対応だけが違うことを見る
+const idRows = rows.filter(r => r.kind === 'id');
+if (idRows.length) {
+  const before3 = normalizeOutput(await once(baseDir, false), rows.filter(r => r.kind !== 'id')).buf;
+  const r = compareIdTokens(before3, now2, idRows);
+  if (r.ok) {
+    console.log(`同じ (JSDoc の注釈を除き、名前の違いは対応表どおり): 違う単語 ${r.pairs.length} 種類`);
+    for (const [x, y, k] of r.pairs) console.log(`  ${x} → ${y} (${k} か所)`);
+    done(true);
+  }
+  console.error('名前の対応で比べても違う: ' + r.bad);
+}
 done(false);

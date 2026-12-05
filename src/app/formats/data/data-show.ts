@@ -122,7 +122,7 @@ function openFirst(p: Parsed) {
  * 【追加 0.769】木の値 (配列・オブジェクト・数) を写すための文字。数の無限大・NaN は YAML の書き方 (.inf・-.inf・.nan) にする。
  * 循環する値は null (文字にできない)
  */
-export function valueText(v: unknown): string | null {
+export function dataValueText(v: unknown): string | null {
   if (typeof v === 'number' && !isFinite(v)) return isNaN(v) ? '.nan' : (v > 0 ? '.inf' : '-.inf');
   const mark = '\u0000QDNUM:';
   try {
@@ -185,7 +185,7 @@ export const DataShow = {
       // 【修正 0.769】YAML の無限大・NaN は null にせず、YAML の書き方 (.inf・-.inf・.nan) で写す。0.766 までは JSON.stringify が null にした
       // (0.701 のレビューの YAML 特殊数値コピー)。循環する値 (アンカーの自己参照) は文字にできないので、[object Object] を写さずに知らせる
       // (0.701 のレビューの YAML 循環値コピー)
-      const r = valueText(e.v);
+      const r = dataValueText(e.v);
       if (r === null) { St.note('値が自分自身を含む (循環する) ため、文字にできませんでした。元の文字の表示から写してください'); return; }
       t = r;
     }

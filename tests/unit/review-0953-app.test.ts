@@ -2,7 +2,7 @@
 // 【追加 0.953】3 回目のコード全体のレビュー (0.952 が対象) の直しのうち、本体 (src/app) と DOM の要る分を確かめる。
 import { describe, expect, test } from 'vitest';
 import { extractRecordItems, extractSmartLabel, findRecordNode } from '../../src/app/delivery/file-kinds';
-import { isManagementXml } from '../../src/app/delivery/xml-in-tree';
+import { isTreeManagementXml } from '../../src/app/delivery/xml-in-tree';
 import { Exif } from '../../src/app/formats/image/exif';
 import { DataSearch } from '../../src/app/formats/data/data-search';
 import { St } from '../../src/app/formats/data/data-state';
@@ -59,10 +59,10 @@ describe('D-02・D-04 参考図: ファイルの名前だけを参考図とし�
 
 describe('D-06 地質・土質調査の、フォルダと名前の違う管理ファイル', () => {
   test('COREPIC.XML・GRNDTST.XML・OTHRFLS.XML', () => {
-    expect(isManagementXml('BORING/PIC/COREPIC.XML')).toBe(true);
-    expect(isManagementXml('BORING/TEST/GRNDTST.XML')).toBe(true);
-    expect(isManagementXml('BORING/OTHRS/OTHRFLS.XML')).toBe(true);
-    expect(isManagementXml('BORING/DATA/BED0001.XML')).toBe(false);
+    expect(isTreeManagementXml('BORING/PIC/COREPIC.XML')).toBe(true);
+    expect(isTreeManagementXml('BORING/TEST/GRNDTST.XML')).toBe(true);
+    expect(isTreeManagementXml('BORING/OTHRS/OTHRFLS.XML')).toBe(true);
+    expect(isTreeManagementXml('BORING/DATA/BED0001.XML')).toBe(false);
   });
 });
 

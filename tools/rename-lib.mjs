@@ -147,3 +147,30 @@ export function rewriteBareNames(text, bare) {
   });
   return { text: out.join('\n'), kept };
 }
+
+/**
+ * 【追加 0.1002】識別子の段の比べ方。前と今の出力 (Buffer) を英数字の単語とそれ以外に分け、単語以外はすべて同じで、
+ * 違う単語は対応表の id の行の「古い → 新しい」(Vite が付ける $1 などの印は除いて見る) だけであることを確かめる。
+ * 同じ名前が 2 か所にあると (valueText など) Vite は片方に $1 を付けるので、名前で置き換えてからでは比べられない。
+ * 単語の対応は 1 対 1 でなければならない (前の同じ単語が今の 2 つの単語に分かれたら違うと見る)。
+ * 戻り値: { ok, pairs: [[前, 今, 数]], bad: 最初のおかしな所の説明 }
+ */
+export function compareIdTokens(before, now, idRows) {
+  const a = before.toString('latin1').split(/([A-Za-z_$][A-Za-z0-9_$]*)/);
+  const b = now.toString('latin1').split(/([A-Za-z_$][A-Za-z0-9_$]*)/);
+  const base = (s) => s.replace(/\$\d+$/, '');
+  const olds = new Set(idRows.map(r => r.from));
+  const allowed = new Set(idRows.map(r => r.from + '\t' + r.to));
+  if (a.length !== b.length) return { ok: false, pairs: [], bad: `単語の数が違う (前 ${a.length} / 今 ${b.length})` };
+  const fwd = new Map(), back = new Map(), n = new Map();
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const at = `${i} 番目 (前 ${JSON.stringify(a.slice(Math.max(0, i - 6), i + 3).join(''))} / 今 ${JSON.stringify(b.slice(Math.max(0, i - 6), i + 3).join(''))})`;
+    if (i % 2 === 0) return { ok: false, pairs: [], bad: '単語でない所が違う: ' + at };
+    const x = a[i], y = b[i];
+    if (!olds.has(base(x)) || !(base(y) === base(x) || allowed.has(base(x) + '\t' + base(y)))) return { ok: false, pairs: [], bad: `対応表にない名前の違い ${x} → ${y}: ` + at };
+    if ((fwd.has(x) && fwd.get(x) !== y) || (back.has(y) && back.get(y) !== x)) return { ok: false, pairs: [], bad: `対応が 1 対 1 でない ${x} → ${y}: ` + at };
+    fwd.set(x, y); back.set(y, x); n.set(x, (n.get(x) || 0) + 1);
+  }
+  return { ok: true, pairs: [...fwd].map(([x, y]) => [x, y, n.get(x)]), bad: '' };
+}

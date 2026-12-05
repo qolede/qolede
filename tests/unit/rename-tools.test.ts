@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { firstDiff, normalizeOutput, parseRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from '../../tools/rename-lib.mjs';
+import { compareIdTokens, firstDiff, normalizeOutput, parseRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from '../../tools/rename-lib.mjs';
 
 const moves = new Map([
   ['src/app/52-geo-overlay.ts', 'src/app/formats/geo/geo-overlay.ts'],
@@ -89,4 +89,22 @@ test('【0.998】rewriteBareNames は注釈の中の名前を直し、履歴の�
 test('【0.1000】declare module の道筋も直す', () => {
   expect(rewriteImports("declare module './14-shapefile' {", 'src/cad-engine/00-model.ts', 'src/cad-engine/00-model.ts', moves, exists))
     .toBe("declare module './shapefile' {");
+});
+
+// 【追加 0.1002】識別子の段の比べ方 (同じ名前が 2 つあると Vite が片方に $1 を付ける)
+describe('compareIdTokens', () => {
+  const rows = parseRenames('1002\tid\tvalueText\tifcValueText\ta.ts\n1002\tid\tvalueText\tdataValueText\tb.ts\n');
+  const B = (s: string) => Buffer.from(s, 'utf8');
+  test('対応表どおりの名前の違いと $1 の付け直しだけなら同じ', () => {
+    const r = compareIdTokens(B('function valueText(v){}\nfunction valueText$1(v){} valueText(1); valueText$1(2); /* 平面 */'),
+      B('function ifcValueText(v){}\nfunction dataValueText(v){} ifcValueText(1); dataValueText(2); /* 平面 */'), rows);
+    expect(r.ok).toBe(true);
+    expect(r.pairs).toEqual([['valueText', 'ifcValueText', 2], ['valueText$1', 'dataValueText', 2]]);
+  });
+  test('対応表にない名前・単語でない所・1 対 1 でない対応は違うと見る', () => {
+    expect(compareIdTokens(B('foo(1)'), B('bar(1)'), rows).ok).toBe(false);
+    expect(compareIdTokens(B('valueText(1)'), B('ifcValueText(2)'), rows).ok).toBe(false);
+    expect(compareIdTokens(B('valueText; valueText'), B('ifcValueText; dataValueText'), rows).ok).toBe(false);
+    expect(compareIdTokens(B('a b'), B('a b c'), rows).ok).toBe(false);
+  });
 });

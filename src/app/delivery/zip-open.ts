@@ -17,7 +17,7 @@ import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, sta
 import { ZipDelivery as ZipRead } from '../../common/zip-delivery';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 
-export const ZipDelivery = {
+export const ZipOpen = {
   isZipName: ZipRead.isZipName,
   // 起動画面から開く (フォルダを選んだときと同じ流れ: ボタンを止める → 読む → startBuild)
   // 【変更 0.929】handle は ZIP の扱い口 (選ぶ画面・ドラッグ＆ドロップ・履歴から)。組み上がったら「最近開いた成果品」に残す。無ければ null
@@ -72,7 +72,7 @@ export const ZipDelivery = {
         unlockFolderBtn();
         return;
       }
-      await ZipDelivery.open(file, handle);
+      await ZipOpen.open(file, handle);
       return;
     }
     // 古い作りのブラウザーの <input>
@@ -96,7 +96,7 @@ export const ZipDelivery = {
       if (settled) { if (folderPicking) return; lockFolderBtn(); }
       settled = true;
       if (!f) { unlockFolderBtn(); return; }
-      void ZipDelivery.open(f);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
+      void ZipOpen.open(f);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
     });
     input.click();
   }

@@ -15,7 +15,7 @@ import { ImageHold } from './image-hold';   // 【追加 0.938】
 import { TextView } from '../formats/text/text-view';
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
-import { ZipDelivery } from '../delivery/zip-open';   // 【追加 0.537】
+import { ZipOpen } from '../delivery/zip-open';   // 【追加 0.537】
 import { RefStrip } from '../delivery/ref-strip';
 import { PreviewHooks, showPreview } from './show-preview';
 import { StatusBar } from './status-bar';
@@ -216,7 +216,7 @@ window.addEventListener('resize', () => {
 // 【追加 0.537】ZIP のまま納品された成果品を開く
 // 【修正 0.902】選ぶ画面を出すときに、前の失敗の文 (「ファイルではなく…」「フォルダ内にファイルが見つかりませんでした」など) を消す。
 // 0.901 までは、選ぶ画面が開いているあいだも、取り消した後も、前の文が残った (0.877 のレビューの U12)
-pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) { loadingStatus.innerText = ''; void ZipDelivery.pick(); } });
+pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) { loadingStatus.innerText = ''; void ZipOpen.pick(); } });
 // 【追加 0.929】選んだフォルダの扱い口から読む (「電子成果品フォルダを開く」と「最近開いた成果品」で共通)。鍵 (lockFolderBtn) は呼ぶ側が取る。
 // 読めなかったときの例外は呼ぶ側へ投げる
 async function openDirHandle(dirHandle: any) {
@@ -266,7 +266,7 @@ RecentOpen.opener = async (e) => {
       if (isGoneError(err)) { await gone(); return; }
       console.error(err); unlockFolderBtn(); loadingStatus.innerText = 'ZIP を開けませんでした。'; return;
     }
-    await ZipDelivery.open(f, h);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
+    await ZipOpen.open(f, h);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
     return;
   }
   try {
@@ -414,10 +414,10 @@ if (new URLSearchParams(location.search).has('test')) {
     // (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く。「.zip」という名前のフォルダは entry で除く)
     const zf: File | null = it.getAsFile ? it.getAsFile() : null;
     // 【変更 0.929】ZIP の扱い口も受け取り (drop の処理の中ですぐ求める)、履歴に残せるようにする。受け取れなければ扱い口なしで開く
-    if (zf && ZipDelivery.isZipName(zf.name) && !(entry && entry.isDirectory)) {
+    if (zf && ZipOpen.isZipName(zf.name) && !(entry && entry.isDirectory)) {
       const zp: Promise<any> = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
       lockFolderBtn();   // 【修正 0.938】扱い口を待つ間も鍵を取っておく (936-01 と同じ。待つ間にほかの読み込みを始めさせない)
-      void zp.then(h => ZipDelivery.open(zf, h && h.kind === 'file' ? h : null));
+      void zp.then(h => ZipOpen.open(zf, h && h.kind === 'file' ? h : null));
       return;
     }
     if (entry && !entry.isDirectory) {
