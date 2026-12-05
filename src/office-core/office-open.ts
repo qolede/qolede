@@ -135,7 +135,12 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       }
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
-      if (cfb.has('Workbook') || cfb.has('Book')) return sheetDoc('xls', readXls(cfb), props, urls, destroy);
+      if (cfb.has('Workbook') || cfb.has('Book')) {
+        const wb = readXls(cfb);
+        const d = sheetDoc('xls', wb, props, urls, destroy);
+        // 【追加 0.1081】既定のパスワードで暗号化を解いたブックは、そのことを知らせる (中身は変えていない)
+        return wb.decrypted ? Object.assign(d, { note: 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' }) : d;
+      }
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
       // 【変更 0.460】根に /DocumentText が無く、シート (/ObjectSheets/DocSheet/DOCS_nnnn) にだけ本文がある文書も一太郎として開く

@@ -3,6 +3,7 @@ import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './prelude';
 import { NumFmt } from './numfmt';
 import { defaultXf } from './xlsx';
 import type { Cfb } from './cfb';
+import { decryptXlsWorkbook, findFilePass } from './xls-crypt';
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
 export interface BiffRecord { type: number; data: Uint8Array; conts: Uint8Array[]; }
@@ -118,11 +119,21 @@ export function decodeRk(v: number) {
 }
 
 export function readXls(cfb: Cfb): XlWorkbook {
-  const wbBytes = cfb.stream('Workbook');
+  let wbBytes = cfb.stream('Workbook');
   if (!wbBytes) {
     if (cfb.has('Book')) throw new OfficeError('Excel 95 以前の形式 (BIFF5) のブックには対応していません。');
     throw new OfficeError('Excel のブックとして読めませんでした (Workbook が見つかりません)。');
   }
+  // 【追加 0.1081】暗号化されたブック (FILEPASS がある) は、既定のパスワード (VelvetSweatshop) で解いてみる。Excel はブックの構成の
+  // 保護などで、利用者がパスワードを決めていなくてもこの値で暗号化して保存する。合わなければ (本当にパスワードがあるとき) これまでどおり断る
+  let decrypted = false;
+  if (findFilePass(wbBytes)) {
+    const plain = decryptXlsWorkbook(wbBytes);
+    if (!plain) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+    wbBytes = plain;
+    decrypted = true;
+  }
+  const wb = wbBytes;
   const fonts: BiffFont[] = [], fmts = new Map<number, string>(), xfRaw: Uint8Array[] = [], sst: BiffSst[] = [], bounds = [];
   let palette = XL_INDEXED.slice();
   let date1904 = false, active = 0;
@@ -139,7 +150,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
     try {
       switch (rec.type) {
         case 0x000A: break;                                         // EOF (ブックの全体部の終わり)
-        case 0x002F: throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+        case 0x002F: throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');   // 解いた写しでは FILEPASS は種類 0 になっている
         case 0x0022: date1904 = dv.getUint16(0, true) === 1; break;   // DATEMODE
         case 0x003D: active = dv.getUint16(10, true); break;          // WINDOW1
         case 0x0031: {                                               // FONT
@@ -222,11 +233,11 @@ export function readXls(cfb: Cfb): XlWorkbook {
   const df = fontAt(0);
   const sheets = bounds.map(b => ({
     name: b.name, state: b.state, kind: b.kind,
-    load: b.kind === 'sheet' ? async () => readXlsSheet(wbBytes, b.pos, sst, fontObjAt) : null
+    load: b.kind === 'sheet' ? async () => readXlsSheet(wb, b.pos, sst, fontObjAt) : null
   }));
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
   if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
-  return { format: 'xls', date1904, sheets, active, xfs, defaultFont: df ? { name: df.name, sz: df.sz } : { name: 'ＭＳ Ｐゴシック', sz: 11 } };
+  return { format: 'xls', decrypted, date1904, sheets, active, xfs, defaultFont: df ? { name: df.name, sz: df.sz } : { name: 'ＭＳ Ｐゴシック', sz: 11 } };
 }
 
 export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont): XlSheet {
