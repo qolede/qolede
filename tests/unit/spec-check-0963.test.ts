@@ -58,7 +58,7 @@ describe('小道具', () => {
 describe('管理ファイル', () => {
   test('INDEX_C: 版・必須の空欄・メディア番号', () => {
     const f = at('工事/INDEX_C.XML');
-    expect(f).toContain('info 適用要領基準 土木202603-01・DTD_version 08');
+    expect(f).toContain('info 適用要領基準 土木202603-01・DTD_version 08 (工事 R4.3 のフォルダ構成でも見ています)');   // 【変更 0.1109】INDE_C08.DTD は R4.3 として表に入った
     expect(f).toContain('warn 必須の項目 <工事件名> が空です');
     expect(f).toContain('warn メディア番号 2 がメディア総枚数 1 を超えています');
     expect(f.some(s => /予備/.test(s))).toBe(false);   // * の項目は必須でない
@@ -86,7 +86,8 @@ describe('名前と置き場所', () => {
     expect(at('工事/PHOTO/PIC/photo1.jpg')).toContain('warn ファイル名に、半角英大文字・数字・_ 以外の文字があります');
     expect(at('工事/README.TXT')).toContain('warn 成果品の根に、管理ファイル・DTD 以外のファイルがあります');
     expect(at('工事/WORK/')).toContain('warn フォルダ名 WORK は要領に無く、管理ファイルにも書かれていません');
-    expect(at('工事/PHOTO/')).toEqual([]);
+    // 【変更 0.1109】INDE_C08.DTD が工事 R4.3 として表に入ったので、版のフォルダ構成の参考 (info) だけが出る
+    expect(at('工事/PHOTO/').filter(m => !m.startsWith('info フォルダ PHOTO は 工事 R4.3 の工事完成図書の要領のフォルダ構成にはありません'))).toEqual([]);
   });
   test('オリジナルファイルは拡張子 4 文字でもよい。ICON は名前を見ない', () => {
     expect(at('工事/OTHRS/ORG001/HOUKOKU1.DOCX')).toEqual([]);

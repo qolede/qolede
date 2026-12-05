@@ -199,8 +199,10 @@ export function specCheck(inp: SpecInput): SpecResult {
       const spec = leafText(rootEl, '適用要領基準');
       rootInfo.push({ path: x.path, spec, dtdVersion: rootEl.getAttribute('DTD_version') || '' });
       // 【変更 0.991】DTD のファイル名から要領の版が分かれば、その版の決まりでも見る (specEdition)
-      const ed = dt && dirOf(x.path) === root ? specEdition(dt[1]) : null;
+      const ed = dt && dirOf(x.path) === root ? specEdition(dt[1], spec) : null;   // 【変更 0.1109】適用要領基準も見る
       if (ed) editions.set(root, ed);
+      const mis = dt ? specMismatch(dt[1], spec, rootEl.getAttribute('DTD_version') || '') : '';   // 【追加 0.1109】
+      if (mis) add(x.path, 'warn', mis);
       add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (rootEl.getAttribute('DTD_version') ? '・DTD_version ' + rootEl.getAttribute('DTD_version') : '') + (ed ? ' (' + ed.label + ' のフォルダ構成でも見ています)' : ''));
     }
     const folderUp = up(dirOf(x.path));
@@ -458,6 +460,14 @@ function folderContents(root: string, files: string[], add: (p: string, l: SpecL
       else add(root + t + '/', 'warn', 'フォルダ ' + t + ' は ' + ed.label + ' の要領のフォルダ構成にありません');
     }
     for (const f of ed.files) if (!rel.some(x => x.r === f.path)) add(root, 'warn', ed.label + ' の要領で決まった ' + f.what + ' (' + f.path + ') がありません');
+    // 【追加 0.1109】BIM/CIM の実施計画書 (BIMCIMPLAnn_mm.PDF。nn は変更回数で当初 00) と実施報告書 (BIMCIMREP_mm.PDF) の名前 (R5.3 から)。
+    // ほかの BIM/CIM の書類は名前を決めていない
+    if (ed.bimcimNames) for (const x of rel) {
+      if (!x.r.startsWith('BIMCIM/')) continue;
+      const b = baseOf(x.r);
+      if (/^BIMCIMPLA/.test(b) && !/^BIMCIMPLA\d{2}_\d{2}\.PDF$/.test(b)) add(x.p, 'warn', 'BIM/CIM 実施計画書の名前が ' + ed.label + ' の要領の決まり (BIMCIMPLAnn_mm.PDF) と違います');
+      else if (/^BIMCIMREP/.test(b) && !/^BIMCIMREP_\d{2}\.PDF$/.test(b)) add(x.p, 'warn', 'BIM/CIM 実施報告書の名前が ' + ed.label + ' の要領の決まり (BIMCIMREP_mm.PDF) と違います');
+    }
   }
   for (const t of tops) {
     const inT = rel.filter(x => x.r.startsWith(t + '/'));
@@ -488,6 +498,9 @@ const FIXES: [RegExp, string][] = [
   [/^文字コードの宣言が Shift_JIS ではありません/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
   [/の BOM があります/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
   [/^DOCTYPE \(/, '<!DOCTYPE … SYSTEM "DTD のファイル名"> を書き、要領の版に合う DTD を同じフォルダに置いてください'],
+  [/^適用要領基準 .* と DTD .* の版が合いません/, '契約で決まった要領の版に合わせて、適用要領基準か DTD (DOCTYPE とファイル) のどちらかを直してください (電子納品作成ソフトの要領の版の設定を確かめる)'],   // 【追加 0.1109】
+  [/^DTD_version .* の版番号が合いません/, 'INDEX の DTD_version の値を、DTD のファイル名の版番号 (INDE_C09.DTD なら 09) に合わせてください'],
+  [/^BIM\/CIM 実施(計画|報告)書の名前が/, '実施計画書は BIMCIMPLAnn_mm.PDF (nn は変更回数で当初 00、mm は連番 01〜99)、実施報告書は BIMCIMREP_mm.PDF にしてください'],
   [/^DTD のファイル .* が同じフォルダにありません/, '要領の版に合う DTD のファイルを、管理ファイルと同じフォルダに置いてください'],
   [/^XML の書き方に誤りがあります/, '電子納品作成ソフトで管理ファイルを作り直すか、タグの閉じ忘れ・使えない文字 (& < など) を直してください'],
   [/^必須の項目 <.*> がありません/, '要領の管理項目の表を見て、この項目を書き足してください'],
@@ -542,19 +555,65 @@ export function fixFor(msg: string): string {
 // 必須の項目・文字種は成果品に入っている DTD から読むので (版に依らず正しい)、ここに載せるのはフォルダとファイルだけ。
 // 出典は国の要領の本編 (工事完成図書の電子納品等要領 R8.2・土木設計業務等の電子納品要領 R8.2。reports/電子納品データの対応可否検討_0510.md)。
 // 載っていない版 (古い版・ほかの機関) は、この決まりでは見ない。版が増えたら、この表に足す
-export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; }
-const EDITIONS: { dtd: RegExp; ed: SpecEdition }[] = [
-  { dtd: /^INDE_C09\.DTD$/i, ed: { label: '工事 R8.2',
-    folders: ['MEET', 'PLAN', 'DRAWINGF', 'REGISTER', 'BORING', 'OTHRS', 'ICON', 'BIMCIM'],
-    files: [{ path: 'REGISTER/PRE-PIC.JPG', what: '着手前の写真' }, { path: 'REGISTER/POST-PIC.JPG', what: '完成の写真' }] } },
-  { dtd: /^INDE_D08\.DTD$/i, ed: { label: '業務 R8.2',
-    folders: ['REPORT', 'OPENREP', 'REGISTER', 'DRAWING', 'PHOTO', 'SURVEY', 'BORING', 'ICON', 'BIMCIM'], files: [] } }
+// 【変更 0.1109】版の表を H31.3〜R8.2 にした (0.1108 までは R8.2 だけ。オンライン電子納品はまだ R4.3〜も受け付ける)。版は 適用要領基準 (土木YYYYMM-01) で
+// 決め、無いか表に無いときは DTD のファイル名で決める。同じ DTD を使う版がある (工事 R5.3 と R8.2 は INDE_C09、業務 R5.3・R6.3・R8.2 は INDE_D08、
+// 工事 R2.3 と R3.3 は INDE_C07) ので、DTD だけで決めたときは版を並べて出す (同じ DTD の版はフォルダ構成も同じ)。
+// 出典: cals-ed.go.jp の各版の要領の本編 (3 フォルダ構成・6 ファイルの命名規則・改定履歴) と「DTD・XML記入例」(INDEX_C.XML・INDEX_D.XML の DOCTYPE と適用要領基準)。2026-12-05 に確かめた
+export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; dtd: string; code: string; bimcimNames: boolean; }
+const PICS = [{ path: 'REGISTER/PRE-PIC.JPG', what: '着手前の写真' }, { path: 'REGISTER/POST-PIC.JPG', what: '完成の写真' }];
+const C_FOLDERS = ['MEET', 'PLAN', 'DRAWINGF', 'REGISTER', 'BORING', 'OTHRS', 'ICON'];
+const D_FOLDERS = ['REPORT', 'REGISTER', 'DRAWING', 'PHOTO', 'SURVEY', 'BORING', 'ICON'];
+// [種類, 版, 適用要領基準の年月, DTD, BIMCIM (と業務の OPENREP) があるか, 着手前・完成の写真 (工事), BIM/CIM の実施計画書・報告書の名前の決まり]
+const ED_ROWS: ReadonlyArray<readonly ['C' | 'D', string, string, string, boolean, boolean, boolean]> = [
+  ['C', 'H31.3', '201903', 'INDE_C06.DTD', false, false, false],
+  ['C', 'R2.3', '202003', 'INDE_C07.DTD', false, true, false],
+  ['C', 'R3.3', '202103', 'INDE_C07.DTD', false, true, false],
+  ['C', 'R4.3', '202203', 'INDE_C08.DTD', true, true, false],
+  ['C', 'R5.3', '202303', 'INDE_C09.DTD', true, true, true],
+  ['C', 'R8.2', '202602', 'INDE_C09.DTD', true, true, true],
+  ['D', 'H31.3', '201903', 'INDE_D05.DTD', false, false, false],
+  ['D', 'R2.3', '202003', 'INDE_D06.DTD', false, false, false],
+  ['D', 'R4.3', '202203', 'INDE_D07.DTD', true, false, false],
+  ['D', 'R5.3', '202303', 'INDE_D08.DTD', true, false, true],
+  ['D', 'R6.3', '202403', 'INDE_D08.DTD', true, false, true],
+  ['D', 'R8.2', '202602', 'INDE_D08.DTD', true, false, true],
 ];
-/** DTD のファイル名 (パスでもよい) から要領の版。表に無ければ null */
-export function specEdition(dtdName: string): SpecEdition | null {
-  const b = baseOf(String(dtdName || '').replace(/\\/g, '/'));
-  const hit = EDITIONS.find(e => e.dtd.test(b));
-  return hit ? hit.ed : null;
+const EDITIONS: SpecEdition[] = ED_ROWS.map(([k, v, code, dtd, bim, pics, names]) => ({
+  label: (k === 'C' ? '工事 ' : '業務 ') + v, code, dtd, bimcimNames: names, files: pics ? PICS : [],
+  folders: k === 'C' ? [...C_FOLDERS, ...(bim ? ['BIMCIM'] : [])] : [...D_FOLDERS, ...(bim ? ['OPENREP', 'BIMCIM'] : [])],
+}));
+/** 適用要領基準 (土木202303-01 など) の年月 (6 桁)。形が違えば '' */
+export function specCode(spec: string): string {
+  const m = /土木\s*(\d{6})(?:-\d+)?/.exec(String(spec || '').normalize('NFKC'));
+  return m ? m[1] : '';
+}
+/** DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null。
+ *  適用要領基準が表にあれば、その版 (DTD が合わなくても。食い違いは specMismatch が言う)。無ければ DTD の名前で、同じ DTD の版を並べた名前にする */
+export function specEdition(dtdName: string, spec = ''): SpecEdition | null {
+  const b = baseOf(String(dtdName || '').replace(/\\/g, '/')).toUpperCase();
+  const kind = /^INDE_C/.test(b) ? '工事' : /^INDE_D/.test(b) ? '業務' : '';
+  const code = specCode(spec);
+  const byCode = code ? EDITIONS.find(e => e.code === code && (!kind || e.label.startsWith(kind))) : undefined;
+  if (byCode) return byCode;
+  const same = EDITIONS.filter(e => e.dtd === b);
+  if (!same.length) return null;
+  const last = same[same.length - 1];
+  return same.length === 1 ? last : { ...last, label: last.label.split(' ')[0] + ' ' + same.map(e => e.label.split(' ')[1]).join('・') };
+}
+/** 【追加 0.1109】適用要領基準・DOCTYPE の DTD・DTD_version の食い違い。無ければ '' */
+export function specMismatch(dtdName: string, spec: string, dtdVersion: string): string {
+  const b = baseOf(String(dtdName || '').replace(/\\/g, '/')).toUpperCase();
+  const code = specCode(spec);
+  const kind = /^INDE_C/.test(b) ? '工事' : /^INDE_D/.test(b) ? '業務' : '';
+  const ed = code ? EDITIONS.find(e => e.code === code && (!kind || e.label.startsWith(kind))) : undefined;
+  if (ed && ed.dtd !== b) {
+    const other = specEdition(b);
+    return '適用要領基準 (' + spec.trim() + ' = ' + ed.label + ') と DTD (' + b + (other ? ' = ' + other.label : '') + ') の版が合いません (' + ed.label + ' の DTD は ' + ed.dtd + ')';
+  }
+  const num = /^INDE_[CD](\d{2})\.DTD$/.exec(b);
+  if (num && /^\d{1,2}$/.test(dtdVersion.trim()) && Number(dtdVersion) !== Number(num[1]))
+    return 'DTD_version (' + dtdVersion.trim() + ') と DTD のファイル名 (' + b + ') の版番号が合いません';
+  return '';
 }
 
 // ---- 【削除 0.1062】0.1044 の写真の中身の下見 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
