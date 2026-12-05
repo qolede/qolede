@@ -38,6 +38,7 @@ import { ZipReader } from '../../common/zip';   // 【追加 0.819】
 import { ReadLogView } from './read-log-view';   // 【追加 0.861】
 import { TiffRoute } from '../formats/image/tiff-queue';   // 【追加 0.866】
 import { FormatSummary } from '../delivery/format-summary';
+import { DirPicker } from './dir-picker';   // 【追加 0.1014】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】   // 【追加 0.867】
 import { RecentOpen } from './recent-open';   // 【追加 0.929】
@@ -289,14 +290,22 @@ folderBtn.addEventListener('click', async () => {
   if (folderPicking) return;   // 連打・二重起動をここで止める
   loadingStatus.innerText = '';
   lockFolderBtn();
-  if ('showDirectoryPicker' in window) {
+  // 【変更 0.1014】管理者の設定などで選ぶ画面が止められていると分かった後は、input の webkitdirectory で選ぶ (shell/dir-picker)
+  if (DirPicker.usable()) {
+    let dirHandle: FileSystemDirectoryHandle;
     try {
-      const picker = window.showDirectoryPicker;
-      if (!picker) throw new Error('フォルダを選ぶ画面が使えません');
-      const dirHandle = await picker.call(window);
-      await openDirHandle(dirHandle);   // 【変更 0.929】履歴から開くときと共通にした
+      dirHandle = await (window as any).showDirectoryPicker();
     } catch (err) {
       // 取り消しは異常ではないので、そのまま選び直せるようにする
+      if (err.name === 'AbortError') { unlockFolderBtn(); return; }
+      console.error(err);
+      loadingStatus.innerText = DirPicker.noteError(err) ? DirPicker.BLOCKED_MSG + DirPicker.DROP_HINT : 'フォルダへのアクセスに失敗しました。';
+      unlockFolderBtn();
+      return;
+    }
+    try {
+      await openDirHandle(dirHandle);   // 【変更 0.929】履歴から開くときと共通にした
+    } catch (err) {
       if (err.name === 'AbortError') { unlockFolderBtn(); return; }
       if (LoadCancel.handled(err)) return;   // 【追加 0.960】
       console.error(err);
