@@ -14,12 +14,13 @@ import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファ�
 import { createXmlOrderCollector, detectXmlProfile } from '../shell/tree-sort';
 import type { SortMeta } from '../shell/tree-sort';
 import type { ScanFile } from '../base/file-rec';
+import { isMissingScanFile, missingScanFile } from '../base/file-rec';
 import type { TreeDataNode } from '../shell/tree-view';
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { FormatSummary } from './format-summary';   // 【追加 0.867】
 import { SpecCheck } from './spec-check-view';   // 【追加 0.963】
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
-interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; }
+interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; }
 /** 管理 XML から拾ったファイル 1 つの情報 */
 interface FileMeta {
   html: string; treeExtra: string; hasRef: boolean; refFiles: string[];
@@ -484,6 +485,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
   // 決まった実ファイルごとに控える。対応表 (shell/tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
   const orderCol = createXmlOrderCollector();
+  // 【追加 0.1040】管理ファイルに書かれているのに無いファイル (使う人の目で通しで使った確認_1011 の #1)。0.1011 までは知らせが数秒出るだけで、
+  // ツリー・一覧からは黙って消え、検査員が欠けに気付けなかった。記録の属性・分類を作り、ツリーと一覧に「ファイルなし」の行で残す
+  const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leaf: Element; profile: ReturnType<typeof detectXmlProfile>; xmlDirLower: string }[] = [];
+  const xmlFileDirs = new Map<string, Map<string, number>>();   // 管理ファイル → 書かれたファイルが見つかったフォルダ (元の大文字・小文字) と数
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {
       loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length})`;
@@ -549,10 +554,27 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery, relPath);
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
-        if (!actualFile && namesDeliveredFile((leaf as Element).nodeName, textVal)) AppState.fileMissing.push(textVal);
+        if (!actualFile && namesDeliveredFile((leaf as Element).nodeName, textVal)) {
+          AppState.fileMissing.push(textVal);
+          // 【追加 0.1040】無いファイルの記録も、属性・分類・一覧の項目を作って控える (置き場は下で決める)
+          let rn = findRecordNode(leaf as Node, folderName);
+          if (tooBig(rn)) rn = null;
+          const items = extractRecordItems(rn, textVal);
+          const smart = extractSmartLabel(rn, textVal);
+          missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replace(/\\/g, '/'),
+            meta: { html: rn ? recordItemsHtml(textVal, items) : '', treeExtra: smart ? smart.full : '', hasRef: false, refFiles: [],
+              group: extractGroupPath(rn, folderName), fields: recordFieldsOf(items), title: smart ? smart.title : '', attrs: items },
+            leaf: leaf as Element, profile: orderProfile, xmlDirLower });
+        }
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
           const strong = namesDeliveredFile((leaf as Element).nodeName, textVal);   // 【追加 0.693】
+          if (strong) {   // 【追加 0.1040】無いファイルの置き場を、同じ管理ファイルのほかのファイルの置き場から決める
+            const dir = (actualFile.customPath || actualFile.name).replace(/[^/]*$/, '');
+            let m = xmlFileDirs.get(xmlKey);
+            if (!m) xmlFileDirs.set(xmlKey, m = new Map());
+            m.set(dir, (m.get(dir) || 0) + 1);
+          }
           if (strong && orderProfile) orderCol.note(orderProfile, leaf as Element, xmlKey, xmlDirLower, actualFilePath);   // 【追加 0.768】
           if (!strong && metadataMap[actualFilePath]) continue;
           if (strong) {
@@ -596,6 +618,29 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       }
     }
     if (recSkipped) showToast(xmlFile.name + ': 記録の区切りが読み取れず、要素が多すぎるため、' + recSkipped.toLocaleString() + ' 件のファイルには属性を付けていません', 'warning');   // 【追加 0.859】
+  }
+  // 【追加 0.1040】無いファイルの行の置き場。記録にフォルダが書いてあれば管理ファイルのフォルダからの道筋、無ければ同じ管理ファイルの
+  // ほかのファイルがいちばん多く入っているフォルダ (打合せ簿なら MEET/ORG)、それも無ければ管理ファイルのフォルダ
+  const phantoms: ScanFile[] = [];
+  {
+    const seen = new Set<string>();
+    const existing = new Set(filesArray.map(f => (f.customPath || f.name).toLowerCase()));
+    for (const m of missingRecs) {
+      const parts = m.rel.split('/').map(x => x.trim()).filter(x => x && x !== '.' && x !== '..');
+      const name = parts.pop() || m.rel;
+      let dir = m.xmlDir;
+      if (parts.length) dir = m.xmlDir + parts.join('/') + '/';
+      else {
+        const d = xmlFileDirs.get(m.xmlKey);
+        if (d && d.size) dir = [...d.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      }
+      const p = dir + name, key = p.toLowerCase();
+      if (seen.has(key) || existing.has(key)) continue;
+      seen.add(key);
+      metadataMap[key] = m.meta;
+      if (m.profile) orderCol.note(m.profile, m.leaf, m.xmlKey, m.xmlDirLower, key);   // 管理番号・日付の順にも並ぶように
+      phantoms.push(missingScanFile(name, p));
+    }
   }
   let rootName = filesArray.length > 0 ? (filesArray[0].customPath || filesArray[0].name).split('/')[0] : "電子成果品";
   let rootTooltipHtml = '';
@@ -670,6 +715,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     visibleFiles = filesArray.filter(f => (f.name.split('.').pop() || '').toLowerCase() === 'xml');
     if (visibleFiles.length) showToast('管理ファイル (XML) だけの成果品なので、管理ファイルも出しています。', 'info');
   }
+  if (visibleFiles.length > 0 && phantoms.length) visibleFiles = visibleFiles.concat(phantoms);   // 【追加 0.1040】無いファイルの行
   if (visibleFiles.length === 0) {
     loadingStatus.innerText = "表示できるファイルがありませんでした。";
     // 【変更 0.109】false を返して、呼び出し元 (startBuild) に
@@ -713,7 +759,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let nodeId = currentParent + "/" + part;
       if (isFile) {
         let ext = (part.split('.').pop() || '').toLowerCase();
-        let category = getFileCategory(ext);
+        const isMissing = isMissingScanFile(f);   // 【追加 0.1040】管理ファイルにあって成果品に無いファイルの行
+        let category = isMissing ? 'missing' : getFileCategory(ext);
         let mapKey = (f.customPath || f.name).toLowerCase();
         let meta = metadataMap[mapKey];
         let displayText = '';
@@ -723,6 +770,12 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         let hasRef = meta ? meta.hasRef : false;
         let refFiles = meta && meta.refFiles ? meta.refFiles : [];
         let smartLabel = hasAttributes ? meta.treeExtra : part;
+        if (isMissing) {
+          // 【追加 0.1040】属性の先頭に、無いことを書く
+          const note = `<div class="attr-row attr-note attr-missing">このファイルは管理ファイルに書かれていますが、電子成果品の中にありません (置き場は推定: ${escapeHtml(f.customPath || part)})。</div>`;
+          attrHtml = (attrHtml || `<div class="attr-row attr-header">ファイル情報: ${escapeHtml(part)}</div>`).replace(/(<div class="attr-row attr-header">[\s\S]*?<\/div>)/, (h: string) => h + note);
+          if (!attrHtml.includes('attr-missing')) attrHtml += note;
+        }
         if (hasAttributes) {
           displayText = `<span>${escapeHtml(meta.treeExtra)}</span>`;
           tooltipHtml = attrHtml;
@@ -753,13 +806,14 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 後ろが消えていた (例: 管径φ<300 の施工写真 → 管径φ)。
           label: smartLabel + (hasRef ? ' 🗺️' : ''),
           icon: "jstree-file",
-          customOrder: 1000000 + fileCounter++
+          customOrder: 1000000 + fileCounter++,
+          missing: isMissing || undefined   // 【追加 0.1040】
         });
         AppState.files.push({
           id: nodeId,
           name: part,
           type: category,
-          file: f,
+          file: isMissing ? null : f,   // 【追加 0.1040】無いファイルの行は中身を持たない
           attrHtml: attrHtml,
           tooltip: tooltipHtml,
           hasRef: hasRef,
@@ -872,6 +926,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       text: rawText,
       icon: isFolder ? '📁' : '📄',
       offSpec: offSpec,
+      missing: jsTreeNode.missing || undefined,   // 【追加 0.1040】
       state: {
         collapsed: !(nodeId === "root" || hasSubFolder)
       },
@@ -915,7 +970,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   AppState.deliveryCache = new Map();
   AppState.files.forEach((f, index) => {
     AppState.fileIdMap.set(f.id, index);
-    if (f.name) {
+    // 【追加 0.1040】無いファイルの行は名前で引かせない (参考図の「同梱なし」の見分けが、この行を見つけて「ある」にならないように)
+    if (f.name && f.type !== 'missing') {
       AppState.fileNameMap.set(f.name.toLowerCase(), index);
       // 【追加 0.279】同じ名前をすべて持つ (refIndexOf で成果品ごとに選ぶ)
       const k = f.name.toLowerCase();
@@ -986,7 +1042,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       const m = Array.from(new Set(AppState.fileMissing));
       const head = m.slice(0, 3).join('、');
       showToast('管理XMLに書かれたファイル ' + m.length + ' 件が、電子成果品に' +
-        '含まれていません (' + head + (m.length > 3 ? ' ほか ' + (m.length - 3) + ' 件' : '') + ')',
+        '含まれていません (' + head + (m.length > 3 ? ' ほか ' + (m.length - 3) + ' 件' : '') + ')。ツリーと一覧に「ファイルなし」で出しています',
         'warning');
     }
   }, 50);

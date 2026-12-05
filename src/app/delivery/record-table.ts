@@ -115,7 +115,9 @@ export function buildRecordTableHtml(nodeId: string): SafeHtml {
   // 【変更 0.246】表題をフォルダ名からの「○○一覧」にし、場所・件数を下に、右に「印刷…」
   const body = shown.map((r, n) => {
     const map = new Map(r.f.fields);
-    return html`<tr data-preview-index="${r.i}"><td class="rt-num">${n + 1}</td><td class="rt-name">${r.f.name}</td>${cols.map(c => html`<td>${map.get(c) || ''}</td>`)}</tr>`;
+    // 【追加 0.1040】無いファイルの行は薄く出し、名前の後ろに「ファイルなし」
+    const miss = r.f.type === 'missing';
+    return html`<tr data-preview-index="${r.i}" class="${miss ? 'rt-missing-row' : ''}"><td class="rt-num">${n + 1}</td><td class="rt-name">${r.f.name}${miss ? html`<span class="rt-missing" title="管理ファイルに書かれていますが、電子成果品の中にありません">ファイルなし</span>` : ''}</td>${cols.map(c => html`<td>${map.get(c) || ''}</td>`)}</tr>`;
   });
   return html`<div class="folder-dashboard-header rt-head"><div class="rt-head-row"><span class="rt-title">${recordListTitle(nodeId)}</span><button type="button" class="tb-btn rt-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div><div class="rt-sub">${recordListPlace(nodeId)}<span class="rt-count">${recordCountText(d, shown.length)}</span></div></div><div class="record-table-wrap"><table class="record-table"><thead><tr><th class="rt-num">#</th><th>ファイル名</th>${cols.map(c => html`<th>${c}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
@@ -231,7 +233,7 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
         : icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'video') {
       content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.525】描けなければアイコンに差し替える
-    } else if (file.type === 'unsupported') {
+    } else if (file.type === 'unsupported' || file.type === 'missing') {   // 【変更 0.1040】無いファイルもアイコン
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'cad' || (file.file && file.file.name.toLowerCase().endsWith('.pdf'))) {
       content = html`<canvas data-file-index="${i}"></canvas>`;
@@ -250,11 +252,13 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
         badge = html`<div class="gallery-badge" title="この図を参照している写真 ${nSrc} 枚">📷${nSrc}</div>`;
       }
     }
+    const miss = file.type === 'missing';   // 【追加 0.1040】
     return html`
-            <div class="gallery-item" data-preview-index="${i}" title="${galleryCaptionTooltip(file)}">
+            <div class="gallery-item${miss ? ' is-missing' : ''}" data-preview-index="${i}" title="${galleryCaptionTooltip(file)}${miss ? '\n管理ファイルに書かれていますが、電子成果品の中にありません' : ''}">
               <div class="gallery-thumb">
                 ${content}
                 ${badge}
+                ${miss ? html`<div class="gallery-missing-badge">ファイルなし</div>` : ''}
               </div>
               <div class="gallery-name">${galleryCaption(file)}</div>
             </div>
