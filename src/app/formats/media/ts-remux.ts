@@ -5,14 +5,20 @@
 // 入れ物だけを MP4 に替える (mediabunny 1.66.5、MPL-2.0。https://github.com/Vanilagy/mediabunny)。
 //   ・映像は写すだけ (H.264・H.265)。速く、画質も変わらない。
 //   ・音は、このブラウザーが MP4 の中で再生できる形式なら写す。AVCHD の音のほとんどは AC-3 (Dolby Digital) で、Chrome は
-//     再生できないので省き、無音で再生すると知らせる (AC-3 を読む部品は中身が LGPL の FFmpeg で約 6.6 MB のため入れない)。
+//     再生できない。【変更 0.1125】AC-3・E-AC-3 は、同梱の @mediabunny/ac3 (中は FFmpeg の AC-3 の部分、LGPL。gzip で約 0.3 MB) で
+//     読んで、ブラウザーが符号化できる AAC (無ければ Opus) に直して入れる。部品はその動画を開いたときに初めて展開する。
+//     部品を起こせなかったときだけ、0.1124 までと同じく省いて無音で再生すると知らせる。
 //     LPCM などはブラウザーが符号化できれば (AAC・Opus) 直して入れる。
 //   ・詰め替えた MP4 は Blob にする。書き出しは 16 MB ずつ Blob の部品にして、メモリに全部を持たないようにする
 //     (Chrome は大きな Blob を必要に応じてディスクに置く)。MP4 の頭 (mdat の大きさ) だけが最後に書き直されるので、最初の部品は持っておく。
 //   ・どこへも送らない (ファイルを読んで、手元で詰め替えるだけ)。
 // =================================================================================================
-import { BlobSource, Conversion, Input, MPEG_TS, Mp4OutputFormat, Output, StreamTarget } from 'mediabunny';
+import { AudioSample, BlobSource, Conversion, CustomAudioDecoder, CustomAudioEncoder, EncodedPacket, Input, Logging, MPEG_TS, Mp4OutputFormat, Output, StreamTarget,
+  canEncodeAudio, registerDecoder, registerEncoder } from 'mediabunny';
 import type { StreamTargetChunk } from 'mediabunny';
+import ac3Gz from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?raw';
+import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
+import { devLog } from '../../../common/ignore';
 import { FormatError } from '../../../common/errors';
 import { TS_REMUX_BYTES } from '../../../common/limits';
 
@@ -47,6 +53,27 @@ function playableInMp4(codec: string | null) {
   return !!codec && !!q[codec] && v.canPlayType(q[codec]) !== '';
 }
 
+// 【追加 0.1125】AC-3・E-AC-3 の復号 (@mediabunny/ac3)。拡張は本体の mediabunny を globalThis.__qdMediabunny から受け取る (tools/ac3-pack.mjs)
+let ac3Ready: Promise<boolean> | null = null;
+export function loadAc3(): Promise<boolean> {
+  if (!ac3Ready) {
+    ac3Ready = (async () => {
+      (globalThis as any).__qdMediabunny = { Logging, CustomAudioDecoder, AudioSample, registerDecoder, CustomAudioEncoder, EncodedPacket, registerEncoder };
+      const gz = Uint8Array.from(atob(ac3Gz.replace(/\s+/g, '')), c => c.charCodeAt(0));
+      const code = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      const m = await importBundled(bundledDataUrl(bundled(code)));
+      (m.registerAc3Decoder as () => void)();
+      return true;
+    })().catch(e => { devLog('AC-3 の部品を起こせませんでした', e); ac3Ready = null; return false; });
+  }
+  return ac3Ready;
+}
+/** AC-3 を直して入れる先 (ブラウザーが MP4 の中で再生でき、符号化もできる形式) */
+async function ac3Target(): Promise<'aac' | 'opus' | null> {
+  for (const c of ['aac', 'opus'] as const) if (playableInMp4(c) && await canEncodeAudio(c, { numberOfChannels: 2, sampleRate: 48000 })) return c;
+  return null;
+}
+
 const CODEC_NAME: Record<string, string> = { ac3: 'AC-3 (Dolby Digital)', eac3: 'E-AC-3', dts: 'DTS', mp2: 'MPEG Audio', 'pcm-s16be': 'LPCM', 'pcm-s16': 'LPCM', 'pcm-s24be': 'LPCM' };
 
 /**
@@ -68,7 +95,13 @@ export async function remuxTs(file: Blob, opts: { progress?: (f: number) => void
       audio: async track => {
         const c = track.codec;
         // MP4 に入れられても、video 要素で再生できない音は省く (入れると映像ごと再生できなくなることがある)
-        if (c === 'ac3' || c === 'eac3') { if (!playableInMp4(c)) { dropped.push(CODEC_NAME[c]); return { discard: true }; } return {}; }
+        if (c === 'ac3' || c === 'eac3') {
+          if (playableInMp4(c)) return {};
+          // 【変更 0.1125】同梱の部品で読んで、AAC (無ければ Opus) に直す。できなければ今までどおり省いて無音
+          const to = await loadAc3() ? await ac3Target() : null;
+          if (to) { notes.push('音 (' + CODEC_NAME[c] + ') は ' + (to === 'aac' ? 'AAC' : 'Opus') + ' に直して再生します'); return { codec: to, sampleRate: 48000, numberOfChannels: 2 }; }   // 5.1ch は 2ch にまとめる (ブラウザーの符号化は 2ch まで)
+          dropped.push(CODEC_NAME[c]); return { discard: true };
+        }
         if (c && /^(aac|mp3|opus|flac)$/.test(c)) return playableInMp4(c) ? {} : { codec: 'opus' as const };
         return {};   // 他は mediabunny に任せる (直せなければ省かれる)
       }
