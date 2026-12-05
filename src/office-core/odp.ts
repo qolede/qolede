@@ -14,8 +14,9 @@
 // =================================================================================================
 import { ODP_SHAPES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { OfficeError, fontStack, h, hex6, imagePlaceholder, makeMedia, mediaFromBytes, num, parseXml, svgEl } from './prelude';
-import { odfLocalName, odfAttr, odfKindOfMime, odfLenPx, odfUnsupported, odfChild, odfChildren, odfPath, readOdfMeta } from './ods';
+import { OfficeError, fontStack, htmlEl, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from './prelude';
+import { odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
+import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { addProps, applyText, baseOdtRun, collectOdtStyles, listLevel, newProps, odfNumber, papOf } from './odt';
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
@@ -189,7 +190,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
           if (n.nodeType === 3) { const t = (n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '); if (t) runs.push({ text: t, R }); continue; }
           if (n.nodeType !== 1) continue;
           const c = n as Element, k = odfLocalName(c);
-          if (k === 's') runs.push({ text: ' '.repeat(Math.min(1000, num(odfAttr(c, 'c'), 1))), R });
+          if (k === 's') runs.push({ text: ' '.repeat(Math.min(1000, ooxmlNum(odfAttr(c, 'c'), 1))), R });
           else if (k === 'tab') runs.push({ text: '\t', R });
           else if (k === 'line-break') runs.push({ text: '\n', R });
           else if (k === 'span') { const sn = odfAttr(c, 'style-name'); const R2 = sn ? Object.assign({}, R) : R; if (sn) applyText(st, R2, textStyle(sn)); walk(c, R2, depth + 1); }
@@ -302,7 +303,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
           // 列の幅 (table:table-column のスタイルの column-width) も読む。0.873 までは結合を読まずにセルを左へ詰め、
           // 結合の右のセルが 1 列左の見出しの下に出た (結合に隠れるセル covered-table-cell は今までどおり出さない)
           const rows: OdpCell[][] = [];
-          const span = (c: Element, name: string) => Math.max(1, Math.min(200, Math.floor(num(odfAttr(c, name), 1)) || 1));
+          const span = (c: Element, name: string) => Math.max(1, Math.min(200, Math.floor(ooxmlNum(odfAttr(c, name), 1)) || 1));
           for (const r of odfChildren(tbl, 'table-row').slice(0, 200)) rows.push(odfChildren(r).filter(c => odfLocalName(c) === 'table-cell').slice(0, 50)
             .map(c => ({ paras: readParas(c, gp, null), cs: span(c, 'number-columns-spanned'), rs: span(c, 'number-rows-spanned') })));
           const cols: number[] = [];
@@ -412,16 +413,16 @@ const runCss = (R: DocChp) => {
   return d.join(';');
 };
 function textBox(paras: OdpPara[], vAlign: string, pad: [number, number, number, number]) {
-  const box = h('div');
+  const box = htmlEl('div');
   box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;' +
     'justify-content:' + (vAlign === 'middle' ? 'center' : (vAlign === 'bottom' ? 'flex-end' : 'flex-start')) + ';padding:' + pad.map(v => v + 'px').join(' ');
   for (const p of paras) {
-    const e = h('p');
+    const e = htmlEl('p');
     e.style.cssText = 'margin:0;white-space:pre-wrap;overflow-wrap:anywhere;text-align:' + (['left', 'center', 'right', 'justify', 'justify'][p.jc] || 'left') +
       ';padding-left:' + p.indL + 'px;text-indent:' + p.indF + 'px;padding-top:' + p.spB + 'px;padding-bottom:' + p.spA + 'px' + (p.line ? ';line-height:' + (p.line * 1.15).toFixed(2) : ';line-height:1.15');
     if (!p.runs.length) e.textContent = '​';
     let maxPt = 0;
-    for (const r of p.runs) { const s = h('span', null, r.text); s.style.cssText = runCss(r.R); e.appendChild(s); maxPt = Math.max(maxPt, r.R.sz / 2); }
+    for (const r of p.runs) { const s = htmlEl('span', null, r.text); s.style.cssText = runCss(r.R); e.appendChild(s); maxPt = Math.max(maxPt, r.R.sz / 2); }
     if (maxPt) e.style.fontSize = maxPt + 'pt';
     box.appendChild(e);
   }
@@ -449,7 +450,7 @@ function fillAttr(svg: SVGSVGElement, f: Fill): string {
 }
 function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
   if (s.kind === 'group') {
-    const g = h('div');
+    const g = htmlEl('div');
     g.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible';
     for (const c of s.children || []) { const e = drawShape(c); if (e) g.appendChild(e); }
     return g;
@@ -463,12 +464,12 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
     svg.appendChild(svgEl('line', { x1: x1 - l, y1: y1 - t, x2: x2 - l, y2: y2 - t, stroke: st.color, 'stroke-width': st.width, 'stroke-dasharray': st.dash ? '6 4' : null }));
     return svg;
   }
-  const wrap = h('div');
+  const wrap = htmlEl('div');
   wrap.style.cssText = 'position:absolute;left:' + s.x + 'px;top:' + s.y + 'px;width:' + s.w + 'px;height:' + s.h + 'px;' +
     (s.rot ? 'transform:rotate(' + s.rot.toFixed(3) + 'deg);transform-origin:0 0;' : '');
   if (s.kind === 'image') {
     if (s.img && s.img.url) {
-      const img = h('img');
+      const img = htmlEl('img');
       img.alt = '';
       img.src = s.img.url;
       img.style.cssText = 'display:block;width:100%;height:100%';
@@ -481,26 +482,26 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
     return wrap;
   }
   if (s.kind === 'object') {
-    const ph = h('div', 'oc-ph', 'グラフ・埋め込みの部品 (表示に対応していません)');
+    const ph = htmlEl('div', 'oc-ph', 'グラフ・埋め込みの部品 (表示に対応していません)');
     ph.style.cssText = 'width:100%;height:100%';
     wrap.appendChild(ph);
     return wrap;
   }
   if (s.kind === 'table' && s.rows) {
-    const t = h('table');
+    const t = htmlEl('table');
     t.style.cssText = 'width:100%;height:100%;border-collapse:collapse;table-layout:fixed';
     // 【追加 0.874】列の幅 (全部の列で分かるときだけ。表の幅に対する割合にする)
     const cols = s.cols || [];
     const colSum = cols.reduce((a, b) => a + b, 0);
     if (cols.length && cols.every(v => v > 0)) {
-      const cg = h('colgroup');
-      for (const v of cols) { const col = h('col'); col.style.width = (v / colSum * 100).toFixed(3) + '%'; cg.appendChild(col); }
+      const cg = htmlEl('colgroup');
+      for (const v of cols) { const col = htmlEl('col'); col.style.width = (v / colSum * 100).toFixed(3) + '%'; cg.appendChild(col); }
       t.appendChild(cg);
     }
     for (const r of s.rows) {
-      const tr = h('tr');
+      const tr = htmlEl('tr');
       for (const c of r) {
-        const td = h('td');
+        const td = htmlEl('td');
         td.style.cssText = 'border:1px solid #000;position:relative;vertical-align:top;padding:0';
         if (c.cs > 1) td.colSpan = c.cs;   // 【追加 0.874】結合
         if (c.rs > 1) td.rowSpan = c.rs;
@@ -547,10 +548,10 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
 export async function renderOdp(model: OdpModel, host: HTMLElement, stale?: () => boolean) {
   const pages: { el: HTMLElement }[] = [];
   // 【追加 0.874】(0.848 のレビュー D3) 図形の数の上限で打ち切ったことを知らせる。0.873 までは何も出さず、欠けていることに気付けなかった
-  if (model.cut) host.appendChild(h('div', 'oc-note', '図形が多いため、' + ODP_SHAPES.toLocaleString('en-US') + ' 個までを表示しています (それより後ろの図形と文字は出ていません)。'));
+  if (model.cut) host.appendChild(htmlEl('div', 'oc-note', '図形が多いため、' + ODP_SHAPES.toLocaleString('en-US') + ' 個までを表示しています (それより後ろの図形と文字は出ていません)。'));
   for (const sl of model.slides) {
     if (stale && stale()) break;
-    const pg = h('section', 'ofd-page');
+    const pg = htmlEl('section', 'ofd-page');
     pg.style.cssText = 'position:relative;overflow:hidden;padding:0;box-sizing:border-box;width:' + model.w + 'px;height:' + model.h + 'px;min-height:' + model.h + 'px';
     if (sl.bg.kind === 'solid') pg.style.background = sl.bg.color;
     else if (sl.bg.kind === 'gradient') pg.style.background = 'linear-gradient(' + (180 - sl.bg.angle) + 'deg,' + sl.bg.from + ',' + sl.bg.to + ')';

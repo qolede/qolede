@@ -17,8 +17,9 @@
 // =================================================================================================
 import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml } from './prelude';
-import { attrsOf, odfLocalName, odfAttr, odfDescendants, odfKindOfMime, odfLenPx, odfUnsupported, odfChild, odfChildren, odfPath, readOdfMeta } from './ods';
+import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from './prelude';
+import { attrsOf, odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
+import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
@@ -125,7 +126,7 @@ export function applyText(st: OdtStyles, R: DocChp, t: Record<string, string>) {
   const sz = ptOf(t['font-size-asian'], R.sz / 2) ?? ptOf(t['font-size'], R.sz / 2);
   if (sz !== null && sz > 0) R.sz = Math.round(sz * 2);
   const w = t['font-weight-asian'] || t['font-weight'];
-  if (w) R.b = w === 'bold' || num(w, 400) >= 600;
+  if (w) R.b = w === 'bold' || ooxmlNum(w, 400) >= 600;
   const it = t['font-style-asian'] || t['font-style'];
   if (it) R.i = it === 'italic' || it === 'oblique';
   const ul = t['text-underline-style'];
@@ -171,7 +172,7 @@ export function listLevel(st: OdtStyles, styleName: string | null, level: number
   const ls = styleName ? st.lists.get(styleName) : undefined;
   if (!ls) return null;
   let e: Element | null = null;
-  for (const k of odfChildren(ls)) if (num(odfAttr(k, 'level'), 1) === level) { e = k; break; }
+  for (const k of odfChildren(ls)) if (ooxmlNum(odfAttr(k, 'level'), 1) === level) { e = k; break; }
   if (!e) return null;
   const n = odfLocalName(e);
   const al = odfPath(e, 'list-level-properties', 'list-level-label-alignment');
@@ -189,7 +190,7 @@ export function listLevel(st: OdtStyles, styleName: string | null, level: number
   return {
     kind: n === 'list-level-style-bullet' ? 'bullet' : (n === 'list-level-style-number' ? 'number' : 'none'),
     bullet, fmt: odfAttr(e, 'num-format') ?? '1', prefix: odfAttr(e, 'num-prefix') || '', suffix: odfAttr(e, 'num-suffix') || '',
-    start: num(odfAttr(e, 'start-value'), 1), indL, indF, display: Math.max(1, num(odfAttr(e, 'display-levels'), 1))
+    start: ooxmlNum(odfAttr(e, 'start-value'), 1), indL, indF, display: Math.max(1, ooxmlNum(odfAttr(e, 'display-levels'), 1))
   };
 }
 const ROMAN: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
@@ -240,7 +241,7 @@ function sectOf(st: OdtStyles, masterName: string | null): DocSect {
   if (hdr) s.mT += (lenTw(odfAttr(hdr, 'min-height')) || 0) + (lenTw(odfAttr(hdr, 'margin-bottom')) || 0);
   const ftr = mp && odfChild(mp, 'footer') ? odfPath(lay, 'footer-style', 'header-footer-properties') : null;
   if (ftr) s.mB += (lenTw(odfAttr(ftr, 'min-height')) || 0) + (lenTw(odfAttr(ftr, 'margin-top')) || 0);
-  const cols = num(odfAttr(odfChild(pp, 'columns'), 'column-count'), 1);
+  const cols = ooxmlNum(odfAttr(odfChild(pp, 'columns'), 'column-count'), 1);
   if (cols > 1) s.cols = cols;
   if (/^tb/.test(odfAttr(pp, 'writing-mode') || '')) s.vertical = true;
   const grid = odfAttr(pp, 'layout-grid-mode');
@@ -333,7 +334,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       if (n.nodeType === 3) { s += (n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '); continue; }
       if (n.nodeType !== 1) continue;
       const e = n as Element, k = odfLocalName(e);
-      if (k === 's') s += ' '.repeat(Math.min(1000, num(odfAttr(e, 'c'), 1)));
+      if (k === 's') s += ' '.repeat(Math.min(1000, ooxmlNum(odfAttr(e, 'c'), 1)));
       else if (k === 'tab') s += '\t';
       else if (k === 'line-break') s += '\n';
       else if (k === 'p' || k === 'h') s += (s && !s.endsWith('\n') ? '\n' : '') + flatText(e, depth + 1);
@@ -368,7 +369,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         if (n.nodeType !== 1) continue;
         const c = n as Element, k = odfLocalName(c);
         switch (k) {
-          case 's': push(' '.repeat(Math.min(1000, num(odfAttr(c, 'c'), 1))), R); break;
+          case 's': push(' '.repeat(Math.min(1000, ooxmlNum(odfAttr(c, 'c'), 1))), R); break;
           case 'tab': push('\t', R); break;
           case 'line-break': items.push({ br: true }); lastR = null; break;
           case 'span': {
@@ -470,9 +471,9 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     // (0.723 のレビューの ODT の番号付きの段落。ODF 1.3 の 5.3.6)
     if (k === 'numbered-paragraph') {
       const style = odfAttr(el, 'style-name');
-      const level = Math.max(1, Math.min(10, num(odfAttr(el, 'level'), 1)));
+      const level = Math.max(1, Math.min(10, ooxmlNum(odfAttr(el, 'level'), 1)));
       const sv = odfAttr(el, 'start-value');
-      if (sv && style) { const c = counters.get(style) || []; c[level - 1] = num(sv, 1) - 1; counters.set(style, c); }
+      if (sv && style) { const c = counters.get(style) || []; c[level - 1] = ooxmlNum(sv, 1) - 1; counters.set(style, c); }
       for (const c of odfChildren(el)) await block(c, depth + 1, { style, level });
       return;
     }
@@ -488,7 +489,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         const ik = odfLocalName(item);
         if (ik !== 'list-item' && ik !== 'list-header') continue;
         const sv = odfAttr(item, 'start-value');
-        if (sv && style) { const c = counters.get(style) || []; c[level - 1] = num(sv, 1) - 1; counters.set(style, c); }
+        if (sv && style) { const c = counters.get(style) || []; c[level - 1] = ooxmlNum(sv, 1) - 1; counters.set(style, c); }
         let first = true;
         for (const c of odfChildren(item)) {
           // 2 つ目からの段落 (と list-header) は記号を付けずに字下げだけ
@@ -542,7 +543,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         const k = odfLocalName(c);
         if (k === 'table-columns' || k === 'table-header-columns' || k === 'table-column-group') { readCols(c); continue; }
         if (k !== 'table-column') continue;
-        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, num(odfAttr(c, 'number-columns-repeated'), 1)));
+        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, ooxmlNum(odfAttr(c, 'number-columns-repeated'), 1)));
         const cp = propsOf(st, 'table-column', odfAttr(c, 'style-name'));
         const w = lenTw(cp.col['column-width']) || 0;
         for (let i = 0; i < rep && widths.length < ODT_TABLE_COLS; i++) widths.push(w);
@@ -555,7 +556,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       for (const c of odfChildren(p)) {
         const k = odfLocalName(c);
         if (k === 'table-rows' || k === 'table-header-rows' || k === 'table-row-group') readRows(c);
-        else if (k === 'table-row') { const rep = Math.max(1, Math.min(ODT_ROW_REPEAT, num(odfAttr(c, 'number-rows-repeated'), 1))); for (let i = 0; i < rep; i++) rowEls.push(c); }
+        else if (k === 'table-row') { const rep = Math.max(1, Math.min(ODT_ROW_REPEAT, ooxmlNum(odfAttr(c, 'number-rows-repeated'), 1))); for (let i = 0; i < rep; i++) rowEls.push(c); }
       }
     };
     readRows(el);
@@ -578,7 +579,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       for (const ce of odfChildren(row)) {
         const k = odfLocalName(ce);
         if (k !== 'table-cell' && k !== 'covered-table-cell') continue;
-        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, num(odfAttr(ce, 'number-columns-repeated'), 1)));
+        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, ooxmlNum(odfAttr(ce, 'number-columns-repeated'), 1)));
         // 【追加 0.760】繰り返しのセルの中身は 1 回だけ作って使い回す。0.755 までは繰り返しのたびに作り直し、段落は blocks に入れてすぐ取り除くので
         // blocks.length の上限をすり抜け、「行 ×100・セル ×1024」の繰り返しで数 KB の文書が数百万〜数千万段落を作った
         let repCps: DocPara[] | null = null;
@@ -599,8 +600,8 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           const cp = propsOf(st, 'table-cell', odfAttr(ce, 'style-name'));
           // 【変更 0.784】結合の数は ODT_SPAN (1,024) までにする。0.762 までは上限が無く、縦の結合の予約を巨大な数だけ積んで固まった
           // (0.721 のレビューの N1。ODS の読み取りは結合の数を切っていた)。【変更 0.824】横の結合は、表の残りの列の数でも切る
-          const cs = Math.max(1, Math.min(ODT_SPAN, ODT_TABLE_COLS - col, num(odfAttr(ce, 'number-columns-spanned'), 1)));
-          const rs = Math.max(1, Math.min(ODT_SPAN, num(odfAttr(ce, 'number-rows-spanned'), 1)));
+          const cs = Math.max(1, Math.min(ODT_SPAN, ODT_TABLE_COLS - col, ooxmlNum(odfAttr(ce, 'number-columns-spanned'), 1)));
+          const rs = Math.max(1, Math.min(ODT_SPAN, ooxmlNum(odfAttr(ce, 'number-rows-spanned'), 1)));
           if (rs > 1) for (let j = 0; j < cs; j++) nextV.push([col + j, { left: rs - 1, head: j === 0 }]);   // 次の行から
           const all4 = cp.cell['border'];
           const side = (s: string) => docBorder(cp.cell['border-' + s] ?? all4);

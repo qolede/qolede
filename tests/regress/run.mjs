@@ -33,7 +33,7 @@ async function settle(page, timeout = 30000) {
   return prev;
 }
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 // --only のときは、前に撮った分の結果を残して足す
 let results = {};
 if (only) try { results = JSON.parse(fs.readFileSync(path.join(out, 'results.json'), 'utf8')).results; } catch (e) { /* 初めて */ }

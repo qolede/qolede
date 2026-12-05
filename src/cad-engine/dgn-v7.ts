@@ -6,7 +6,7 @@
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
 import { FormatError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
-import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import { CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints } from './cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
 
 /** レコード 1 件。bytes は 4 バイトの見出しを含む */

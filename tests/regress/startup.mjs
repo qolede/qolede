@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 
 const url = pathToFileURL(path.resolve(process.argv[2])).href;
 const n = Number(process.argv[3]) || 5;
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const rows = [];
 try {
   for (let i = 0; i < n; i++) {

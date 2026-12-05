@@ -1,4 +1,4 @@
-import { h, imagePlaceholder, svgEl } from './prelude';
+import { htmlEl, imagePlaceholder, svgEl } from './prelude';
 import { twPx } from './units';
 import type { DocImg } from './word-model';
 // -------------------------------------------------------------------------------------------------
@@ -153,7 +153,7 @@ export function drawShape(s: DocShape, para: HTMLElement, page: HTMLElement, mar
   }
   const y0 = inPara ? 0 : pageTop + (s.by === 'page' ? 0 : marginPx.t);
   const L = x0 + twPx(s.x), T = y0 + twPx(s.y), W = Math.max(1, twPx(s.w)), H = Math.max(1, twPx(s.h));
-  const box = h('div', 'ofd-shape');
+  const box = htmlEl('div', 'ofd-shape');
   box.style.cssText = `left:${L.toFixed(2)}px;top:${T.toFixed(2)}px;width:${W.toFixed(2)}px;height:${H.toFixed(2)}px;z-index:${s.behind ? -1 : 2}`;
   const tf: string[] = [];
   if (s.rot) tf.push(`rotate(${s.rot}deg)`);
@@ -162,7 +162,7 @@ export function drawShape(s: DocShape, para: HTMLElement, page: HTMLElement, mar
   if (tf.length) box.style.transform = tf.join(' ');
   if (s.img) {
     if (s.img.url) {
-      const img = h('img');
+      const img = htmlEl('img');
       img.alt = '';
       img.src = s.img.url;
       img.style.cssText = 'width:100%;height:100%;display:block';
@@ -172,7 +172,7 @@ export function drawShape(s: DocShape, para: HTMLElement, page: HTMLElement, mar
   const svg = shapeSvg(s, W, H);
   if (svg) box.appendChild(svg);
   if (s.text) {
-    const t = h('div', 'ofd-shape-text', s.text);
+    const t = htmlEl('div', 'ofd-shape-text', s.text);
     t.style.cssText = `padding:${s.textPad.map(v => v.toFixed(1) + 'px').join(' ')};font-size:${s.textPt}pt`;
     box.appendChild(t);
   }

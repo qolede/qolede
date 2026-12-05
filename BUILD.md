@@ -109,7 +109,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/dynamic-clicks | クリックのまとめ受け |
 | shell/start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 | formats/data/data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
-| base/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
+| shell/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した。画面の部品を片付けるので 0.1012 で base/ から shell/ へ |
 | formats/geo/plane-coords | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (PlaneCoords)。LandXML の図を地図に重ねるために使う。0.484 から |
 | formats/landxml/landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
 | delivery/zip-open | ZIP の納品物を開く (ZipOpen)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
@@ -126,6 +126,36 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
 | shell/file-order | 左ツリーの「ファイルの順序」(FileOrder)。選択欄・開いたときの並べ方 (管理番号があれば管理番号順、無ければ実ファイル名順。0.950 から保存しない。0.951 で表題（図面名）順を追加)・使えない並べ方の扱い・写真の EXIF の撮影時刻。ツリーの組み直しは delivery/class-tree の TreeMode.reorder。試験は `tests/unit/tree-sort-state.test.ts`。0.768 から |
 | formats/geo/geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
+| base/busy | 長い処理の待ちの表示を 1 つの型にそろえる (Busy)。0.864 から |
+| base/read-log | 読み取り結果の記録 (ReadLog。表示の欄の注記・読み飛ばし・読めなかったファイル)。画面の部品を読まない。0.861 から |
+| base/view-mode | 操作のモード (図面・写真か文書か) の判定 (ViewMode)。0.514 から |
+| shell/read-log-view | 読み取り結果の一覧 (下の状態表示の「読み取り結果 n」から開く重ね窓)。0.861 から |
+| shell/image-hold | 次の写真を描けるまで前の写真を残す (ImageHold)。0.461 から |
+| shell/panel-place | 操作盤・属性・レイヤ・3D 点群の操作を、ドラッグで 6 か所に動かす (PanelPlace)。0.926 から |
+| shell/recent-open | 起動画面の「最近開いた成果品」(RecentOpen。記録は common/recent-store)。0.929 から |
+| delivery/xml-in-tree | XML をツリーに出す設定 (XmlInTree) と、ツリーで隠す管理ファイルの判定 (isTreeManagementXml)。0.558 から |
+| delivery/zip-in-folder・delivery/zip-children | フォルダの中の書庫 (ZIP・LZH・tar・gz) を開く (ZipInFolder) と、そのうち画面に触らない部分 (広げた中身から記録とツリーの行を作る)。0.954 から |
+| delivery/file-hash | ファイルの SHA-256 (属性の「サイズ」の下に、裏で計算して出す)。0.841 から |
+| delivery/format-id・delivery/format-summary | 形式の判定 (中身の先頭から) と、成果品を開いた後のフォルダの形式の集計。0.842・0.867 から |
+| delivery/spec-check-view | 要領に沿っているかの下見の画面 (判定は common/spec-check)。0.963 から |
+| delivery/photo-album-print | 工事写真台帳の印刷 (組み方は common/photo-album)。0.965 から |
+| delivery/delivery-compare | 2 つの納品の比べ合わせ (違いの求め方は common/delivery-diff)。0.993 から |
+| formats/cad/cad-worker-pool | 図面の解析の Worker の起こし方・使い回し・取り消しと、届いた図面の復元。0.379 から |
+| formats/data/data-read・data-state・data-rows・data-open・data-search・data-show | JSON・YAML・XML の木の読み取り (画面を作らない)・状態・行・枝の開閉・検索・画面の組み立て (窓口は formats/data/data-tree)。0.559〜0.561 から |
+| formats/landxml/landxml-summary | LandXML の要約 (LandXml)。ほかのファイルを読まない。0.558 から |
+| formats/geo/shapefile-view | ESRI Shapefile の表示 (ShpView・Dbf・Prj・ShpEncoding。読み取りは cad-engine/shapefile)。0.947 から |
+| formats/geo/geo-overlay | 写真地図 (ワールドファイル・GeoTIFF) とシェープファイルなどを国土地理院の地図に重ねる (GeoOverlay)。0.955 から |
+| formats/geo/sima-view | SIMA の表示 (SimaView。読み取りは cad-engine/sima)。0.956 から |
+| formats/geo/dm-view | 数値地形図データ (DM) の表示 (DmView。読み取りは cad-engine/dm)。0.957 から |
+| formats/geo/grid-read・formats/geo/grid-view | グリッドデータの読み取り (GridRead) と、段彩の図・3D (GridView)。0.958 から |
+| formats/image/image-entry | 画像を表示する一か所の入口 (ImageEntry)。0.802 から |
+| formats/image/native-img・native-img-samples | ブラウザが表示できる画像形式はブラウザに任せ、できない形式は自前で出す振り分け (NativeImg) と、その確かめの見本。0.802 から |
+| formats/image/jpx | JPEG 2000 の表示 (Jpx。PDFium に包んで描く)。0.606 から |
+| formats/image/tiff-pager | TIFF の多ページのページ送り (TiffPager・TiffPageSource)。0.1007 で shell/layer-page-bars から移した |
+| formats/media/audio-view | 音声の再生 (AudioView)。0.740 から |
+| formats/pdf/pdf-facts | PDF の簡易な確かめ (PDF/A の申告・版・暗号化・フォントの埋め込み・外を参照する動作)。0.843 から |
+| formats/points/point-read・point-view・point-map | 3D 点群の読み取り (LAS・LAZ・XYZ・PLY・PCD)、WebGL2 の表示、国土地理院の地図への重ね。0.503・0.521 から |
+| formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 
@@ -137,6 +167,7 @@ npm run verify -- --base tests/regress/out/0NNN   # 回帰試験の画面を前�
 npm run verify -- --quick                         # ブラウザを使わないものだけ (回帰試験と煙試験を飛ばす)
 ```
 
+- ブラウザを使う試験は Microsoft Edge で走る。Edge の無い所 (Linux など) では、環境変数 `QD_BROWSER` に Chromium の実行ファイルの場所を書く (0.1012 から `tests/regress` の台本はすべてこれを見る)。
 - どれかが通らなければ、最後の「まとめ」に NG と出て 1 で終わる。通ってから `npm run release` で版の HTML を出す。
 - 回帰試験の画面は `tests/regress/out/verify/` に撮る。版を出した後は、いつもどおり版の HTML でも `npm run regress` を走らせて基準を残す。
 
@@ -184,6 +215,7 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
 
 - 見本の図面・文書を読み、図形の種類ごとの数・範囲・本文の文字数などを記録と比べる。表示は試さない (回帰試験で見る)。
 - 見本の図面・文書はリポジトリに入れていない (作者の手元の見本のフォルダーがあれば使い、無いものは飛ばす)。
+- 【0.1012 から】`npm run fixtures` で `tests/fixtures/` の見本をまとめて作る (Node.js の台本すべてと、Python と部品 numpy・pillow・tifffile・imagecodecs があれば TIFF・JPEG XL/XR の見本も)。0.910 から見本はリポジトリに入れていないので、取り出したばかりの作業ツリーでは先に走らせる。走らせないと約 100 件の試験が飛ぶ。
 - 【0.448 から】repo の中の小さな見本 (`tests/fixtures/`。`node tests/fixtures/make.mjs` で作る): DXF・SFC・SFZ・RTF・docx・xlsx・管理ファイル (PHOTO.XML)。
   試験は `tests/unit/fixtures.test.ts`。外の見本と違い、無ければ飛ばさずに失敗する (どの PC でも必ず走る)。
 - 外の見本をいくつ試したかは、試験の名前「外の見本 (CAD): 33 件中 33 件を試した」などに出る (`npm run verify` のまとめにも出る)。

@@ -1,5 +1,5 @@
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, all } from './prelude';
+import { OfficeError, ooxmlAll } from './prelude';
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 export interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
@@ -227,7 +227,7 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
   try {
     const core = await z.xml('docProps/core.xml');
     if (core) {
-      const g = (n: string) => { const e: any = all(core, n)[0]; return e ? e.textContent.trim() : ''; };
+      const g = (n: string) => { const e: any = ooxmlAll(core, n)[0]; return e ? e.textContent.trim() : ''; };
       if (g('title')) out.title = g('title');
       if (g('creator')) out.creator = g('creator');
       if (g('lastModifiedBy')) out.lastModifiedBy = g('lastModifiedBy');
@@ -237,7 +237,7 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
     }
     const app = await z.xml('docProps/app.xml');
     if (app) {
-      const g = (n: string) => { const e: any = all(app, n)[0]; return e ? e.textContent.trim() : ''; };
+      const g = (n: string) => { const e: any = ooxmlAll(app, n)[0]; return e ? e.textContent.trim() : ''; };
       if (g('Application')) out.application = g('Application') + (g('AppVersion') ? ' ' + g('AppVersion') : '');
       if (g('Pages')) out.pages = Number(g('Pages'));
     }

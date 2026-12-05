@@ -470,7 +470,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static readCDataBase(reader: JwwBinaryReader, version: number, isText = false) {
-    const groupNum = reader.readDword();   // 曲線属性番号
+    reader.readDword();   // 曲線属性番号 (使わない。読み進めるだけ)
     // 【修正 0.604】jwdatafmt.txt の CData::Serialize のとおり BYTE 線種・WORD 線色 で読む (コードレビュー_0602 の R1)。
     // 0.603 までは「属性・色・線種」の 3 バイトと読み、線種は線色の上位バイト (いつも 0) になって、破線もすべて実線で描いていた。
     // 点 (CDataTen) では線種の BYTE が 100 のとき印つき。その判定に使うので penAttr にも線種の BYTE を入れる。
@@ -480,8 +480,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const penAttr = lineStyle;
     const width = version >= 351 ? reader.readWord() : 0;
     const layerNum = reader.readWord(),
-      layerGroupNum = reader.readWord(),
-      flags = reader.readWord();
+      layerGroupNum = reader.readWord();
+    reader.readWord();   // 属性のフラグ (使わない。読み進めるだけ)
     const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
     let lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
     // 【追加 0.758】図形ごとの線幅 (線色幅 WORD)。見出しが「線幅を 1/100mm 単位とする」の図面で 0 でないときだけ、値 ÷ 100 mm を使う

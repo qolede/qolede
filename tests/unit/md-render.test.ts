@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.443】Markdown を HTML にする部品 (app/03-md-render.ts。0.442 までは 03-thumbnails の中) の試験
+// 【追加 0.443】Markdown を HTML にする部品 (app/formats/text/md-render.ts。0.442 までは 03-thumbnails の中) の試験
 import { expect, test } from 'vitest';
 import '../../src/common/vendor';   // window.QdMarkdownIt を置く
 import { MdRender } from '../../src/app/formats/text/md-render';

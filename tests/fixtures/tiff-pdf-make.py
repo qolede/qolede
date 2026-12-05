@@ -1,6 +1,6 @@
 # 【追加 0.685】TIFF を PDF に包む試験 (tests/unit/tiff-pdf.test.ts・tests/regress/tiff-pdf-smoke.mjs) の見本を作る。
 #   python tests/fixtures/tiff-pdf-make.py      (Pillow・tifffile・numpy・imagecodecs が要る)
-# できた tests/fixtures/tiff-pdf/*.tif はコミットしてあるので、試験を走らせるだけなら Python は要らない。
+# できた tests/fixtures/tiff-pdf/*.tif は 0.910 からリポジトリに入れていない (.gitignore)。npm run fixtures がほかの見本とまとめて作る (0.1012 で注釈を直した)。
 # 絵はどれも決まった式で作る (乱数を使わない)。大きさは奇数にして、ストリップ・タイルの端を試す。
 import os
 import numpy as np

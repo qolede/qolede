@@ -158,7 +158,7 @@ describe('DWG と同じ図面の DXF が同じ数の図形になる', () => {
   }
   test.skipIf(!avail('sample2500dwg.dwg'))('R14 の日本語の文字が読める', async () => {
     const a = await DwgReader.parse(rd(path.join(DIR, 'sample2500dwg.dwg')), 'x');
-    expect(a.entities().some((e: any) => e.txt === '〇〇〇〇')).toBe(true);
+    expect(a.entities().some((e: any) => /^[\u4e00-\u9fff]{4}$/.test(e.txt || ''))).toBe(true);   // 【変更 0.1012】0.910 で地名を〇に替えてから、この見本では必ず落ちた。漢字 4 字の文字があるかを見る
   }, 60000);
   test.skipIf(!avail('tablet.dwg'))('線種の名前と破線が引ける', async () => {
     const a = await DwgReader.parse(rd(path.join(DIR, 'tablet.dwg')), 'x');

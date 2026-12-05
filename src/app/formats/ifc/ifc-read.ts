@@ -470,7 +470,6 @@ export class IfcModel {
       if (Array.isArray(a[5])) for (const x of a[5]) {
         const r = refOf(x);
         if (r === null) continue;
-        const q = this.args(r), qt = this.type(r);
         this.quantityRows(r, rows, 0, new Set());
       }
       out.push({ title: (ifcValueText(a[2]) || '数量') + ' (数量)' + (tail ? ' ' + tail : ''), rows });

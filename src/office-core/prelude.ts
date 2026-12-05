@@ -79,7 +79,7 @@ export function parseXml(text: string, name?: string, notes?: string[]) {
 
 // 名前空間の接頭辞はファイルによって違う (w: / ns0: など) ので、要素も属性も
 // 局所名 (localName) で探す。
-export function kids(el: XmlNode, name?: string) {
+export function ooxmlChildren(el: XmlNode, name?: string) {
   const out: Element[] = [];
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
@@ -87,26 +87,26 @@ export function kids(el: XmlNode, name?: string) {
   }
   return out;
 }
-export function kid(el: XmlNode, name: string): Element | null {
+export function ooxmlChild(el: XmlNode, name: string): Element | null {
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name) return c;
   return null;
 }
-export function path(el: XmlNode, ...names: string[]): Element | null {
-  for (const n of names) { el = kid(el, n); if (!el) return null; }
+export function ooxmlPath(el: XmlNode, ...names: string[]): Element | null {
+  for (const n of names) { el = ooxmlChild(el, n); if (!el) return null; }
   return el as Element;
 }
-export function all(el: XmlNode, name: string): Element[] {
+export function ooxmlAll(el: XmlNode, name: string): Element[] {
   return el ? Array.from(el.getElementsByTagNameNS('*', name)) : [];
 }
-export function at(el: Element | null | undefined, name: string): string | null {
+export function ooxmlAttr(el: Element | null | undefined, name: string): string | null {
   if (!el || !el.attributes) return null;
   const a = el.attributes;
   for (let i = 0; i < a.length; i++) if (a[i].localName === name) return a[i].value;
   return null;
 }
 // r:id / r:embed など「関係」名前空間の属性だけを見る (同名の素の属性と区別する)
-export function rid(el: Element | null | undefined, name = 'id'): string | null {
+export function ooxmlRelId(el: Element | null | undefined, name = 'id'): string | null {
   if (!el || !el.attributes) return null;
   const a = el.attributes;
   for (let i = 0; i < a.length; i++) {
@@ -115,9 +115,9 @@ export function rid(el: Element | null | undefined, name = 'id'): string | null 
   return null;
 }
 // 【変更 0.357】既定の値 d を数で渡せば数を返す (渡さなければ、読めないときは null)
-export function num(v: string | number | null | undefined, d: number): number;
-export function num<D extends number | null | undefined = null>(v: string | number | null | undefined, d?: D): number | D;
-export function num(v: string | number | null | undefined, d: number | null = null): number | null {
+export function ooxmlNum(v: string | number | null | undefined, d: number): number;
+export function ooxmlNum<D extends number | null | undefined = null>(v: string | number | null | undefined, d?: D): number | D;
+export function ooxmlNum(v: string | number | null | undefined, d: number | null = null): number | null {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);
   return isFinite(n) ? n : d;
@@ -128,17 +128,17 @@ export function onOff(el: Element): boolean;
 export function onOff(el: Element | null | undefined): boolean | undefined;
 export function onOff(el: Element | null | undefined): boolean | undefined {
   if (!el) return undefined;
-  const v = at(el, 'val');
+  const v = ooxmlAttr(el, 'val');
   return !(v === '0' || v === 'false' || v === 'off' || v === 'none');
 }
-export function text(el: Element | null | undefined) { return el ? el.textContent : ''; }
+export function ooxmlText(el: Element | null | undefined) { return el ? el.textContent : ''; }
 
 // Excel / OOXML の文字列に入る _x000D_ のような逃がし表記を戻す
 export function unescapeX(s: string) {
   return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {
+export function htmlEl<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (txt !== undefined && txt !== null) e.textContent = txt;
@@ -242,7 +242,7 @@ export async function readRels(z: OfficeZip, part: string) {
   const m = new Map<string, OfficeRel>();
   const doc = await z.xml(relsPathFor(part));
   if (!doc) return m;
-  for (const r of all(doc, 'Relationship')) {
+  for (const r of ooxmlAll(doc, 'Relationship')) {
     const type = r.getAttribute('Type') || '';
     const target = r.getAttribute('Target') || '';
     const ext = (r.getAttribute('TargetMode') || '') === 'External';
@@ -325,7 +325,7 @@ export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: strin
 }
 // 表示できない画像 (EMF・WMF など) の代わりに置く枠
 export function imagePlaceholder(kind: string, wPx?: number, hPx?: number) {
-  const d = h('div', 'oc-ph');
+  const d = htmlEl('div', 'oc-ph');
   if (wPx) d.style.width = wPx + 'px';
   if (hPx) d.style.height = hPx + 'px';
   const label = ({ emf: 'EMF', wmf: 'WMF', tiff: 'TIFF', unknown: '不明な形式' } as Record<string, string>)[kind] || String(kind || '').toUpperCase();
@@ -415,44 +415,44 @@ export function parseTheme(doc: Document | null): OfficeTheme {
     lineW: [9525, 19050, 28575]
   };
   if (!doc) return th;
-  const cs = all(doc, 'clrScheme')[0];
-  for (const c of kids(cs)) {
-    const v = kid(c, 'srgbClr'), sys = kid(c, 'sysClr');
-    const hex = v ? hex6(at(v, 'val')) : (sys ? hex6(at(sys, 'lastClr')) : null);
+  const cs = ooxmlAll(doc, 'clrScheme')[0];
+  for (const c of ooxmlChildren(cs)) {
+    const v = ooxmlChild(c, 'srgbClr'), sys = ooxmlChild(c, 'sysClr');
+    const hex = v ? hex6(ooxmlAttr(v, 'val')) : (sys ? hex6(ooxmlAttr(sys, 'lastClr')) : null);
     if (hex) th.colors[c.localName] = hex;
   }
-  const fs = all(doc, 'fontScheme')[0];
+  const fs = ooxmlAll(doc, 'fontScheme')[0];
   const pick = (f: Element | null): [string | null, string | null] => {
     if (!f) return [null, null];
-    const lat = at(kid(f, 'latin'), 'typeface') || null;
-    let ea = at(kid(f, 'ea'), 'typeface') || null;
-    if (!ea) for (const x of kids(f, 'font')) if (at(x, 'script') === 'Jpan') ea = at(x, 'typeface');
+    const lat = ooxmlAttr(ooxmlChild(f, 'latin'), 'typeface') || null;
+    let ea = ooxmlAttr(ooxmlChild(f, 'ea'), 'typeface') || null;
+    if (!ea) for (const x of ooxmlChildren(f, 'font')) if (ooxmlAttr(x, 'script') === 'Jpan') ea = ooxmlAttr(x, 'typeface');
     return [lat, ea];
   };
-  [th.fonts.majorLatin, th.fonts.majorEa] = pick(kid(fs, 'majorFont'));
-  [th.fonts.minorLatin, th.fonts.minorEa] = pick(kid(fs, 'minorFont'));
-  const ls = all(doc, 'lnStyleLst')[0];
-  const ws = kids(ls, 'ln').map(l => num(at(l, 'w'), 9525));
+  [th.fonts.majorLatin, th.fonts.majorEa] = pick(ooxmlChild(fs, 'majorFont'));
+  [th.fonts.minorLatin, th.fonts.minorEa] = pick(ooxmlChild(fs, 'minorFont'));
+  const ls = ooxmlAll(doc, 'lnStyleLst')[0];
+  const ws = ooxmlChildren(ls, 'ln').map(l => ooxmlNum(ooxmlAttr(l, 'w'), 9525));
   if (ws.length) th.lineW = ws;
   return th;
 }
 // Excel の色指定 (<color rgb|theme|indexed tint>) → #RRGGBB
 export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null): string | null {
   if (!el) return null;
-  if (at(el, 'auto') === '1' || at(el, 'auto') === 'true') return null;
+  if (ooxmlAttr(el, 'auto') === '1' || ooxmlAttr(el, 'auto') === 'true') return null;
   let c = null;
-  const rgb = at(el, 'rgb');
+  const rgb = ooxmlAttr(el, 'rgb');
   if (rgb) c = hex6(rgb);
-  else if (at(el, 'theme') !== null) {
-    const i = num(at(el, 'theme'), 0);
+  else if (ooxmlAttr(el, 'theme') !== null) {
+    const i = ooxmlNum(ooxmlAttr(el, 'theme'), 0);
     const k = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'][i];
     c = k && theme ? theme.colors[k] : null;
-  } else if (at(el, 'indexed') !== null) {
-    const i = num(at(el, 'indexed'), 64);
+  } else if (ooxmlAttr(el, 'indexed') !== null) {
+    const i = ooxmlNum(ooxmlAttr(el, 'indexed'), 64);
     if (i === 64 || i === 65) return null;
     c = (indexed && indexed[i]) || XL_INDEXED[i] || null;
   }
-  const tint = num(at(el, 'tint'), 0);
+  const tint = ooxmlNum(ooxmlAttr(el, 'tint'), 0);
   return c && tint ? applyTint(c, tint) : c;
 }
 // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
@@ -462,14 +462,14 @@ export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: 
   // el は solidFill などの親。子の色要素を探す。
   if (!el) return null;
   let c = null, node = null;
-  for (const k of kids(el)) {
+  for (const k of ooxmlChildren(el)) {
     const n = k.localName;
-    if (n === 'srgbClr') { c = hex6(at(k, 'val')); node = k; break; }
-    if (n === 'scrgbClr') { c = toHex(num(at(k, 'r'), 0) / 1000 * 2.55, num(at(k, 'g'), 0) / 1000 * 2.55, num(at(k, 'b'), 0) / 1000 * 2.55); node = k; break; }
-    if (n === 'sysClr') { c = hex6(at(k, 'lastClr')) || (at(k, 'val') === 'window' ? '#FFFFFF' : '#000000'); node = k; break; }
-    if (n === 'prstClr') { c = PRST_CLR[at(k, 'val')!] || '#000000'; node = k; break; }
+    if (n === 'srgbClr') { c = hex6(ooxmlAttr(k, 'val')); node = k; break; }
+    if (n === 'scrgbClr') { c = toHex(ooxmlNum(ooxmlAttr(k, 'r'), 0) / 1000 * 2.55, ooxmlNum(ooxmlAttr(k, 'g'), 0) / 1000 * 2.55, ooxmlNum(ooxmlAttr(k, 'b'), 0) / 1000 * 2.55); node = k; break; }
+    if (n === 'sysClr') { c = hex6(ooxmlAttr(k, 'lastClr')) || (ooxmlAttr(k, 'val') === 'window' ? '#FFFFFF' : '#000000'); node = k; break; }
+    if (n === 'prstClr') { c = PRST_CLR[ooxmlAttr(k, 'val')!] || '#000000'; node = k; break; }
     if (n === 'schemeClr') {
-      let v = at(k, 'val') || '';
+      let v = ooxmlAttr(k, 'val') || '';
       v = ({ tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' } as Record<string, string>)[v] || v;
       c = v === 'phClr' ? (phClr || null) : ((theme && theme.colors[v]) || null);
       node = k;
@@ -479,8 +479,8 @@ export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: 
   if (!c || !node) return c ? { color: c, alpha: 1 } : null;
   let alpha = 1;
   let mod = 1, off = 0;
-  for (const m of kids(node)) {
-    const v = num(at(m, 'val'), 100000) / 100000;
+  for (const m of ooxmlChildren(node)) {
+    const v = ooxmlNum(ooxmlAttr(m, 'val'), 100000) / 100000;
     switch (m.localName) {
       case 'lumMod': mod = v; break;
       case 'lumOff': off = v; break;

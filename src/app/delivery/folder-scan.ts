@@ -9,7 +9,7 @@ import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extrac
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { XmlInTree } from '../formats/data/data-tree';
+import { XmlInTree } from './xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序
 import { createXmlOrderCollector, detectXmlProfile } from '../shell/tree-sort';
 import type { SortMeta } from '../shell/tree-sort';

@@ -11,7 +11,7 @@
 // =================================================================================================
 import { MATH_FIND_NODES, MFENCED_CHARS, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { h, mediaFromBytes } from './prelude';
+import { htmlEl, mediaFromBytes } from './prelude';
 import { odfLocalName, odfAttr, odfChild, odfChildren } from './odf-xml';
 import { chartImage, embeddedChart } from './odf-chart';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
@@ -152,7 +152,7 @@ export function mathDoc(format: string, m: MNode, info: DocProps, destroy: () =>
   return {
     kind: 'word', format, info, pages: 0, stats: { formulas: 1 }, destroy,
     async render(host: HTMLElement) {
-      const pg = h('section', 'ofd-page');
+      const pg = htmlEl('section', 'ofd-page');
       pg.style.cssText = 'padding:40px 48px;box-sizing:border-box;width:794px;min-height:200px;background:#fff;font-size:24px;color:#000';
       const root = mathDom(m.tag === 'math' ? m : { tag: 'math', attrs: [], kids: [m] });
       root.setAttribute('display', 'block');

@@ -1,16 +1,16 @@
-import { OfficeError, all, at, fontStack, hex6, mixHex, kid, kids, makeMedia, num, onOff, parseTheme, path, ptToPx, readRels, relOfType } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, fontStack, hex6, mixHex, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, ooxmlPath, ptToPx, readRels, relOfType } from './prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
-import { TW, twPx } from './units';
+import { TWIPS_PER_PT } from './units';
 /** 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
  * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
 function ilvlOf(v: string | null | undefined): number {
-  const n = Math.trunc(num(v, 0));
+  const n = Math.trunc(ooxmlNum(v, 0));
   return n >= 0 && n <= 8 ? n : n > 8 ? 8 : 0;
 }   // 【変更 0.442】0.441 まではここで決めていた
 /** 【追加 0.953】w:shd (網掛け) の塗りの色。w:val が solid なら w:color (auto は黒) で塗り、pctNN なら w:fill に w:color を NN % 混ぜる。
  * そのほかは w:fill。0.952 までは w:fill だけを見たので、solid の黒地に白い字の見出しが白地に白い字になった (0.952 のレビュー F-6) */
 export function shdFill(c: Element): string | null {
-  const fl = at(c, 'fill'), val = at(c, 'val') || '', col = at(c, 'color');
+  const fl = ooxmlAttr(c, 'fill'), val = ooxmlAttr(c, 'val') || '', col = ooxmlAttr(c, 'color');
   const fill = fl && fl !== 'auto' ? hex6(fl) : null;
   const fore = col && col !== 'auto' ? hex6(col) : null;
   if (val === 'solid') return fore || '#000000';
@@ -156,35 +156,35 @@ export function fmtListNum(n: number, fmt: string) {
 export function readPPr(el: Element | null, P0: WPPr): WPPr {
   if (!el) return P0;
   const P: WPPr = Object.assign({}, P0);
-  for (const c of kids(el)) {
+  for (const c of ooxmlChildren(el)) {
     switch (c.localName) {
-      case 'jc': P.jc = at(c, 'val'); break;
+      case 'jc': P.jc = ooxmlAttr(c, 'val'); break;
       case 'ind': {
-        const l = at(c, 'left') ?? at(c, 'start'); if (l !== null) P.indL = num(l, 0);
-        const r = at(c, 'right') ?? at(c, 'end'); if (r !== null) P.indR = num(r, 0);
-        const hg = at(c, 'hanging'), fl = at(c, 'firstLine');
-        if (hg !== null) P.indF = -num(hg, 0); else if (fl !== null) P.indF = num(fl, 0);
-        const lc = at(c, 'leftChars') ?? at(c, 'startChars'); if (lc !== null) P.indLC = num(lc, 0);
-        const hc = at(c, 'hangingChars'), fc = at(c, 'firstLineChars');
-        if (hc !== null) P.indFC = -num(hc, 0); else if (fc !== null) P.indFC = num(fc, 0);
-        const rc = at(c, 'rightChars') ?? at(c, 'endChars'); if (rc !== null) P.indRC = num(rc, 0);
+        const l = ooxmlAttr(c, 'left') ?? ooxmlAttr(c, 'start'); if (l !== null) P.indL = ooxmlNum(l, 0);
+        const r = ooxmlAttr(c, 'right') ?? ooxmlAttr(c, 'end'); if (r !== null) P.indR = ooxmlNum(r, 0);
+        const hg = ooxmlAttr(c, 'hanging'), fl = ooxmlAttr(c, 'firstLine');
+        if (hg !== null) P.indF = -ooxmlNum(hg, 0); else if (fl !== null) P.indF = ooxmlNum(fl, 0);
+        const lc = ooxmlAttr(c, 'leftChars') ?? ooxmlAttr(c, 'startChars'); if (lc !== null) P.indLC = ooxmlNum(lc, 0);
+        const hc = ooxmlAttr(c, 'hangingChars'), fc = ooxmlAttr(c, 'firstLineChars');
+        if (hc !== null) P.indFC = -ooxmlNum(hc, 0); else if (fc !== null) P.indFC = ooxmlNum(fc, 0);
+        const rc = ooxmlAttr(c, 'rightChars') ?? ooxmlAttr(c, 'endChars'); if (rc !== null) P.indRC = ooxmlNum(rc, 0);
         break;
       }
       case 'spacing': {
-        const g = (n: string) => at(c, n);
-        if (g('before') !== null) P.spB = num(g('before'), 0);
-        if (g('after') !== null) P.spA = num(g('after'), 0);
-        if (g('beforeLines') !== null) P.spBL = num(g('beforeLines'), 0);
-        if (g('afterLines') !== null) P.spAL = num(g('afterLines'), 0);
-        if (g('line') !== null) { P.line = num(g('line'), 240); P.lineRule = g('lineRule') || 'auto'; }
+        const g = (n: string) => ooxmlAttr(c, n);
+        if (g('before') !== null) P.spB = ooxmlNum(g('before'), 0);
+        if (g('after') !== null) P.spA = ooxmlNum(g('after'), 0);
+        if (g('beforeLines') !== null) P.spBL = ooxmlNum(g('beforeLines'), 0);
+        if (g('afterLines') !== null) P.spAL = ooxmlNum(g('afterLines'), 0);
+        if (g('line') !== null) { P.line = ooxmlNum(g('line'), 240); P.lineRule = g('lineRule') || 'auto'; }
         if (g('beforeAutospacing') !== null) P.autoB = g('beforeAutospacing') === '1' || g('beforeAutospacing') === 'true';
         if (g('afterAutospacing') !== null) P.autoA = g('afterAutospacing') === '1' || g('afterAutospacing') === 'true';
         break;
       }
       case 'numPr': {
-        const il = kid(c, 'ilvl'), ni = kid(c, 'numId');
-        if (ni) P.numId = at(ni, 'val');
-        if (il) P.ilvl = ilvlOf(at(il, 'val'));   // 【変更 0.857】0〜8 に収める
+        const il = ooxmlChild(c, 'ilvl'), ni = ooxmlChild(c, 'numId');
+        if (ni) P.numId = ooxmlAttr(ni, 'val');
+        if (il) P.ilvl = ilvlOf(ooxmlAttr(il, 'val'));   // 【変更 0.857】0〜8 に収める
         break;
       }
       case 'pageBreakBefore': P.pbb = onOff(c); break;
@@ -193,21 +193,21 @@ export function readPPr(el: Element | null, P0: WPPr): WPPr {
       case 'shd': P.shd = shdFill(c); break;
       case 'pBdr': {
         const b: Record<string, WBorder> = Object.assign({}, P.bdr || {});
-        for (const k of kids(c)) b[k.localName] = readBorder(k);
+        for (const k of ooxmlChildren(c)) b[k.localName] = readBorder(k);
         P.bdr = b;
         break;
       }
       case 'tabs': {
         const t = new Map<number, WTab>(P.tabs || []);
-        for (const tb of kids(c, 'tab')) {
-          const pos = num(at(tb, 'pos'), 0), v = at(tb, 'val');
-          if (v === 'clear') t.delete(pos); else t.set(pos, { pos, val: v, leader: at(tb, 'leader') });
+        for (const tb of ooxmlChildren(c, 'tab')) {
+          const pos = ooxmlNum(ooxmlAttr(tb, 'pos'), 0), v = ooxmlAttr(tb, 'val');
+          if (v === 'clear') t.delete(pos); else t.set(pos, { pos, val: v, leader: ooxmlAttr(tb, 'leader') });
         }
         P.tabs = t;
         break;
       }
-      case 'outlineLvl': P.outline = num(at(c, 'val'), null); break;
-      case 'textDirection': P.textDir = at(c, 'val'); break;
+      case 'outlineLvl': P.outline = ooxmlNum(ooxmlAttr(c, 'val'), null); break;
+      case 'textDirection': P.textDir = ooxmlAttr(c, 'val'); break;
     }
   }
   return P;
@@ -216,9 +216,9 @@ export function readBorder(el: Element): WBorder;
 export function readBorder(el: Element | null): WBorder | null;
 export function readBorder(el: Element | null): WBorder | null {
   if (!el) return null;
-  const v = at(el, 'val');
+  const v = ooxmlAttr(el, 'val');
   if (!v || v === 'nil' || v === 'none') return { none: true };
-  return { val: v, sz: num(at(el, 'sz'), 4), color: hex6(at(el, 'color')) || '#000000', space: num(at(el, 'space'), 0) };
+  return { val: v, sz: ooxmlNum(ooxmlAttr(el, 'sz'), 4), color: hex6(ooxmlAttr(el, 'color')) || '#000000', space: ooxmlNum(ooxmlAttr(el, 'space'), 0) };
 }
 export function wBorderCss(b: WBorder | null | undefined) {
   if (!b || b.none) return 'none';
@@ -234,10 +234,10 @@ export function wBorderCss(b: WBorder | null | undefined) {
 export function readRPr(el: Element | null, R0: WRPr): WRPr {
   if (!el) return R0;
   const R: WRPr = Object.assign({}, R0);
-  for (const c of kids(el)) {
+  for (const c of ooxmlChildren(el)) {
     switch (c.localName) {
       case 'rFonts': {
-        const g = (n: string) => at(c, n);
+        const g = (n: string) => ooxmlAttr(c, n);
         if (g('ascii')) { R.fA = g('ascii'); R.fAT = null; }
         if (g('hAnsi')) { R.fH = g('hAnsi'); R.fHT = null; }
         if (g('eastAsia')) { R.fE = g('eastAsia'); R.fET = null; }
@@ -253,17 +253,17 @@ export function readRPr(el: Element | null, R0: WRPr): WRPr {
       case 'strike': R.strike = onOff(c); break;
       case 'dstrike': R.dstrike = onOff(c); break;
       case 'vanish': R.vanish = onOff(c); break;
-      case 'color': { const v = at(c, 'val'); R.color = v && v !== 'auto' ? hex6(v) : null; break; }
-      case 'sz': R.sz = num(at(c, 'val'), R.sz); break;
-      case 'highlight': R.hl = HIGHLIGHT[at(c, 'val')!] || null; break;
-      case 'u': { const v = at(c, 'val'); R.u = v && v !== 'none' ? v : null; R.uColor = hex6(at(c, 'color')); break; }
+      case 'color': { const v = ooxmlAttr(c, 'val'); R.color = v && v !== 'auto' ? hex6(v) : null; break; }
+      case 'sz': R.sz = ooxmlNum(ooxmlAttr(c, 'val'), R.sz); break;
+      case 'highlight': R.hl = HIGHLIGHT[ooxmlAttr(c, 'val')!] || null; break;
+      case 'u': { const v = ooxmlAttr(c, 'val'); R.u = v && v !== 'none' ? v : null; R.uColor = hex6(ooxmlAttr(c, 'color')); break; }
       case 'shd': R.shd = shdFill(c); break;
-      case 'vertAlign': { const v = at(c, 'val'); R.va = v === 'superscript' || v === 'subscript' ? v : null; break; }
-      case 'em': { const v = at(c, 'val'); R.em = v && v !== 'none' ? v : null; break; }
-      case 'spacing': R.spacing = num(at(c, 'val'), 0); break;
-      case 'position': R.pos = num(at(c, 'val'), 0); break;
+      case 'vertAlign': { const v = ooxmlAttr(c, 'val'); R.va = v === 'superscript' || v === 'subscript' ? v : null; break; }
+      case 'em': { const v = ooxmlAttr(c, 'val'); R.em = v && v !== 'none' ? v : null; break; }
+      case 'spacing': R.spacing = ooxmlNum(ooxmlAttr(c, 'val'), 0); break;
+      case 'position': R.pos = ooxmlNum(ooxmlAttr(c, 'val'), 0); break;
       case 'bdr': R.bdr = readBorder(c); break;
-      case 'w': R.w = num(at(c, 'val'), 100); break;
+      case 'w': R.w = ooxmlNum(ooxmlAttr(c, 'val'), 100); break;
     }
   }
   return R;
@@ -325,9 +325,9 @@ export class DocxDoc {
     this.defTab = 720;
     this.evenOdd = false;
     if (sd) {
-      const dt = all(sd, 'defaultTabStop')[0];
-      if (dt) this.defTab = num(at(dt, 'val'), 720) || 720;
-      this.evenOdd = !!onOff(all(sd, 'evenAndOddHeaders')[0]);
+      const dt = ooxmlAll(sd, 'defaultTabStop')[0];
+      if (dt) this.defTab = ooxmlNum(ooxmlAttr(dt, 'val'), 720) || 720;
+      this.evenOdd = !!onOff(ooxmlAll(sd, 'evenAndOddHeaders')[0]);
     }
     this.notes = { fn: new Map(), en: new Map(), fnRels: null, enRels: null };
     for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']] as ['fn' | 'en', string][]) {
@@ -335,7 +335,7 @@ export class DocxDoc {
       if (!r) continue;
       const nd = await z.xml(r.target);
       if (!nd) continue;
-      for (const n of kids(nd.documentElement)) { const id = at(n, 'id'); if (id) this.notes[k].set(id, n); }
+      for (const n of ooxmlChildren(nd.documentElement)) { const id = ooxmlAttr(n, 'id'); if (id) this.notes[k].set(id, n); }
       this.notes[(k + 'Rels') as 'fnRels' | 'enRels'] = await readRels(z, r.target);
     }
     this.media = makeMedia(z, this.urls);
@@ -352,20 +352,20 @@ export class DocxDoc {
     this.cacheR = new Map();
     this.cacheT = new Map();
     if (!doc) return;
-    const dd = all(doc, 'docDefaults')[0];
+    const dd = ooxmlAll(doc, 'docDefaults')[0];
     if (dd) {
-      this.defR = readRPr(path(dd, 'rPrDefault', 'rPr'), { sz: 20 });
-      this.defP = readPPr(path(dd, 'pPrDefault', 'pPr'), {});
+      this.defR = readRPr(ooxmlPath(dd, 'rPrDefault', 'rPr'), { sz: 20 });
+      this.defP = readPPr(ooxmlPath(dd, 'pPrDefault', 'pPr'), {});
     } else this.defR = { sz: 20 };
-    for (const s of kids(doc.documentElement, 'style')) {
-      const id = at(s, 'styleId');
-      const type = at(s, 'type');
+    for (const s of ooxmlChildren(doc.documentElement, 'style')) {
+      const id = ooxmlAttr(s, 'styleId');
+      const type = ooxmlAttr(s, 'type');
       const cond: WStyle['cond'] = new Map();
-      for (const c of kids(s, 'tblStylePr')) cond.set(at(c, 'type') || '', { pPr: kid(c, 'pPr'), rPr: kid(c, 'rPr'), tblPr: kid(c, 'tblPr'), tcPr: kid(c, 'tcPr'), trPr: kid(c, 'trPr') });
+      for (const c of ooxmlChildren(s, 'tblStylePr')) cond.set(ooxmlAttr(c, 'type') || '', { pPr: ooxmlChild(c, 'pPr'), rPr: ooxmlChild(c, 'rPr'), tblPr: ooxmlChild(c, 'tblPr'), tcPr: ooxmlChild(c, 'tcPr'), trPr: ooxmlChild(c, 'trPr') });
       if (!id) continue;   // 【変更 0.382】番号の無いスタイルは引けないので入れない
-      this.styles.set(id, { type, basedOn: at(kid(s, 'basedOn'), 'val'), pPr: kid(s, 'pPr'), rPr: kid(s, 'rPr'), tblPr: kid(s, 'tblPr'), tcPr: kid(s, 'tcPr'), cond,
-        name: at(kid(s, 'name'), 'val') || '' });
-      const isDef = at(s, 'default') === '1' || at(s, 'default') === 'true';
+      this.styles.set(id, { type, basedOn: ooxmlAttr(ooxmlChild(s, 'basedOn'), 'val'), pPr: ooxmlChild(s, 'pPr'), rPr: ooxmlChild(s, 'rPr'), tblPr: ooxmlChild(s, 'tblPr'), tcPr: ooxmlChild(s, 'tcPr'), cond,
+        name: ooxmlAttr(ooxmlChild(s, 'name'), 'val') || '' });
+      const isDef = ooxmlAttr(s, 'default') === '1' || ooxmlAttr(s, 'default') === 'true';
       if (isDef && type === 'paragraph') this.defParaStyle = id;
       if (isDef && type === 'table') this.defTableStyle = id;
     }
@@ -433,30 +433,30 @@ export class DocxDoc {
     this.numStarted = new Set();
     if (!doc) return;
     const readLvl = (l: Element): WLvl => ({
-      start: num(at(kid(l, 'start'), 'val'), 1),
-      fmt: at(kid(l, 'numFmt'), 'val') || 'decimal',
-      text: kid(l, 'lvlText') ? (at(kid(l, 'lvlText'), 'val') || '') : '',
-      suff: at(kid(l, 'suff'), 'val') || 'tab',
-      restart: kid(l, 'lvlRestart') ? num(at(kid(l, 'lvlRestart'), 'val'), null) : null,
-      isLgl: !!onOff(kid(l, 'isLgl')),
-      jc: at(kid(l, 'lvlJc'), 'val'),
-      pPr: kid(l, 'pPr'),
-      rPr: kid(l, 'rPr')
+      start: ooxmlNum(ooxmlAttr(ooxmlChild(l, 'start'), 'val'), 1),
+      fmt: ooxmlAttr(ooxmlChild(l, 'numFmt'), 'val') || 'decimal',
+      text: ooxmlChild(l, 'lvlText') ? (ooxmlAttr(ooxmlChild(l, 'lvlText'), 'val') || '') : '',
+      suff: ooxmlAttr(ooxmlChild(l, 'suff'), 'val') || 'tab',
+      restart: ooxmlChild(l, 'lvlRestart') ? ooxmlNum(ooxmlAttr(ooxmlChild(l, 'lvlRestart'), 'val'), null) : null,
+      isLgl: !!onOff(ooxmlChild(l, 'isLgl')),
+      jc: ooxmlAttr(ooxmlChild(l, 'lvlJc'), 'val'),
+      pPr: ooxmlChild(l, 'pPr'),
+      rPr: ooxmlChild(l, 'rPr')
     });
-    for (const a of kids(doc.documentElement, 'abstractNum')) {
+    for (const a of ooxmlChildren(doc.documentElement, 'abstractNum')) {
       const lv = new Map<number, WLvl>();
-      for (const l of kids(a, 'lvl')) lv.set(ilvlOf(at(l, 'ilvl')), readLvl(l));
-      const aid = at(a, 'abstractNumId');
-      if (aid) this.abs.set(aid, { lvls: lv, link: at(kid(a, 'numStyleLink'), 'val') });
+      for (const l of ooxmlChildren(a, 'lvl')) lv.set(ilvlOf(ooxmlAttr(l, 'ilvl')), readLvl(l));
+      const aid = ooxmlAttr(a, 'abstractNumId');
+      if (aid) this.abs.set(aid, { lvls: lv, link: ooxmlAttr(ooxmlChild(a, 'numStyleLink'), 'val') });
     }
-    for (const n of kids(doc.documentElement, 'num')) {
+    for (const n of ooxmlChildren(doc.documentElement, 'num')) {
       const ov: WNum['ov'] = new Map();
-      for (const o of kids(n, 'lvlOverride')) {
-        const so = kid(o, 'startOverride'), l = kid(o, 'lvl');
-        ov.set(ilvlOf(at(o, 'ilvl')), { start: so ? num(at(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
+      for (const o of ooxmlChildren(n, 'lvlOverride')) {
+        const so = ooxmlChild(o, 'startOverride'), l = ooxmlChild(o, 'lvl');
+        ov.set(ilvlOf(ooxmlAttr(o, 'ilvl')), { start: so ? ooxmlNum(ooxmlAttr(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
       }
-      const nid = at(n, 'numId');
-      if (nid) this.nums.set(nid, { abs: at(kid(n, 'abstractNumId'), 'val'), ov });
+      const nid = ooxmlAttr(n, 'numId');
+      if (nid) this.nums.set(nid, { abs: ooxmlAttr(ooxmlChild(n, 'abstractNumId'), 'val'), ov });
     }
   }
   lvlOf(numId: string, ilvl: number) {
@@ -533,8 +533,8 @@ export class DocxDoc {
     const rule = P.lineRule || 'auto';
     const line = P.line;
     const nat = szPt * (/游|Yu /.test(fonts.join(' ')) ? 1.73 : (/メイリオ|Meiryo/.test(fonts.join(' ')) ? 1.55 : 1.3));
-    if (line && rule === 'exact') return Math.abs(line) / TW;
-    if (line && rule === 'atLeast') return Math.max(line / TW, gridLh(1));
+    if (line && rule === 'exact') return Math.abs(line) / TWIPS_PER_PT;
+    if (line && rule === 'atLeast') return Math.max(line / TWIPS_PER_PT, gridLh(1));
     const m = (line || 240) / 240;
     return gridLh(m);
     function gridLh(mult: number) {
@@ -577,7 +577,7 @@ export class DocxDoc {
     else if (R.pos) d.push('vertical-align:' + (R.pos / 2) + 'pt');
     if (R.caps) d.push('text-transform:uppercase');
     if (R.smallCaps) d.push('font-variant:small-caps');
-    if (R.spacing) d.push('letter-spacing:' + (R.spacing / TW) + 'pt');
+    if (R.spacing) d.push('letter-spacing:' + (R.spacing / TWIPS_PER_PT) + 'pt');
     if (R.em) d.push('text-emphasis:' + (R.em === 'comma' ? 'filled sesame' : (R.em === 'circle' ? 'open circle' : 'filled dot')) +
       ';text-emphasis-position:' + (R.em === 'underDot' ? 'under right' : 'over right'));
     if (R.bdr && !R.bdr.none) d.push('border:' + wBorderCss(R.bdr));

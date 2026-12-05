@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// 【変更 0.1012】0.982 から表示の形のボタン (#text-mode-*) は操作盤の「整形 ▾」の中に入り、見えないまま押せなかった。押すのは要素の click() で行う
 import { chromium } from 'playwright-core';
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 
@@ -11,7 +12,7 @@ const files = [['geom.ifc', Buffer.from(IFC_GEOM_TEXT)], ['plain.txt', Buffer.fr
 if (dir) for (const f of fs.readdirSync(dir).sort()) if (/\.ifc$/i.test(f)) files.push([f, fs.readFileSync(path.join(dir, f))]);
 const data = files.map(f => f[1].toString('base64')), names = files.map(f => f[0]);
 if (shots) fs.mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ ...(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER } : { channel: 'msedge' }), headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 try {
@@ -113,10 +114,10 @@ try {
   await redraw();
   check('ドラッグで選択が動かない', await page.evaluate(() => document.querySelector('#view-md .ifc-sel')?.dataset.id) === '20');
   // 文字へ移って戻る (後片付け)
-  await page.locator('#text-mode-text').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-text');
   await page.waitForTimeout(300);
   check('文字に移ると 3D を片付ける', await page.evaluate(() => !document.querySelector('#view-md .ifc-gl')));
-  await page.locator('#text-mode-draw').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-draw');
   await page.waitForFunction(() => /三角形/.test(document.querySelector('#view-md .ifc-gl-info')?.textContent || ''), null, { timeout: 20000 });
   check('戻ると描き直す', true);
 

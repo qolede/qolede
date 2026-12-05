@@ -81,7 +81,7 @@ async function capture(browser, html, scene) {
   return map;
 }
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 let total = 0;
 try {
   for (const scene of SCENES) {

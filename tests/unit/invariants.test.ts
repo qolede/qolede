@@ -117,7 +117,7 @@ describe('#view-doc (sandbox の無い iframe)', () => {
   });
   test('src を入れる所は 3 か所で、中身を入れるのは doc の表示の 1 か所だけ', () => {
     expect(all(/getElementById\('view-doc'\).*\.src\s*=/).sort()).toEqual([
-      "app/base/dataset-reset.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
+      "app/shell/dataset-reset.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
       "app/shell/show-preview.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
     ]);
     // 【変更 0.918】PDF は ⚙ の「標準PDFのツールバー」で末尾に #toolbar=0 を付ける (中身は同じ previewUrl)

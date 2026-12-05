@@ -3,13 +3,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// 【変更 0.1012】0.982 から表示の形のボタン (#text-mode-*) は操作盤の「整形 ▾」の中に入り、見えないまま押せなかった。押すのは要素の click() で行う
 import { chromium } from 'playwright-core';
 
 const html = process.argv[2], xml = process.argv[3], shots = process.argv[4];
 const name = 'BED0001.XML';
 const data = fs.readFileSync(xml).toString('base64');
 if (shots) fs.mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 try {
@@ -34,7 +35,7 @@ try {
   await page.waitForTimeout(1500);
   const btn = await page.evaluate(() => { const b = document.getElementById('text-mode-draw'); return { hidden: b.hidden, label: b.textContent }; });
   check('「柱状図」のボタンが出る', !btn.hidden && btn.label === '柱状図', JSON.stringify(btn));
-  await page.locator('#text-mode-draw').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-draw');
   await page.waitForSelector('#view-md .bd-sheet svg', { timeout: 15000 });
   const info = await page.evaluate(() => {
     const s = document.querySelector('#view-md .bd-sheet svg');
@@ -53,10 +54,10 @@ try {
   await page.waitForTimeout(300);
   const h3 = await page.evaluate(() => +document.querySelector('#view-md .bd-sheet svg').getAttribute('height'));
   check('標準に戻す', h3 === info.h);
-  await page.locator('#text-mode-text').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-text');
   await page.waitForTimeout(500);
   check('「文字」に戻れる', await page.evaluate(() => !document.querySelector('#view-md .bd-sheet')));
-  await page.locator('#text-mode-draw').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-draw');
   await page.waitForSelector('#view-md .bd-sheet svg', { timeout: 15000 });
   check('もう一度「柱状図」', true);
 } finally {

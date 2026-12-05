@@ -846,9 +846,7 @@ function floatRoughness(bytes: Uint8Array, bps: number, strict?: boolean) {
 // 16・32・64 ビットや、符号つき・浮動小数点のサンプルを読み、0〜255 にそろえる関数を作る (ch は色の番号)。
 // rawOut を渡すと、0〜255 にせず値のまま返す (浮動小数点で範囲の指定が無いとき。後で実際の最小・最大で 0〜255 にする)
 // 【変更 0.975】値の読み取りは numReader (半端なビット数・24 ビット・半精度の浮動小数点も読む) に任せ、ここでは 0〜255 にそろえるだけにした
-function wideReader(bytes: Uint8Array, bps: number, sfmt: number, le: boolean, lo: number[], hi: number[], rawOut = false) {
-  return wideFrom(numReader(bytes, bps, sfmt, le), lo, hi, rawOut);
-}
+// 【削除 0.1012】wideReader (numReader と wideFrom をつなぐだけ。0.975 からどこも呼ばず、wideFrom を直に使う)
 function wideFrom(readAt: (i: number) => number, lo: number[], hi: number[], rawOut = false) {
   return function (i: number, ch: number) {
     var v = readAt(i);

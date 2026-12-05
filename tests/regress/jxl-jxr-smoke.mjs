@@ -31,7 +31,7 @@ const files = [
 if (extra) for (const f of fs.readdirSync(extra).sort()) if (/\.(jxl|jxr)$/i.test(f)) files.push([f, fs.readFileSync(path.join(extra, f))]);
 const names = files.map(f => f[0]);
 if (shots) fs.mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 let ng = 0;
 const check = (label, ok, detail = '') => { console.log((ok ? '  ok  ' : '  NG  ') + label + (detail ? '  ' + detail : '')); if (!ok) ng++; };
 try {

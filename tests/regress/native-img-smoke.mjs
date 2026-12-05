@@ -29,7 +29,7 @@ const check = (label, ok, detail = '') => { console.log((ok ? '  ok  ' : '  NG  
 let browser;
 try {
   browser = which === 'webkit' ? await webkit.launch({ headless: true })
-    : await chromium.launch(which === 'chromium' ? { headless: true } : { channel: which, headless: true });
+    : await chromium.launch(process.env.QD_BROWSER && which === 'msedge' ? { executablePath: process.env.QD_BROWSER, headless: true } : which === 'chromium' ? { headless: true } : { channel: which, headless: true });
 } catch (e) {
   console.log('ブラウザ ' + which + ' を起動できない: ' + String(e.message || e).split('\n')[0]);
   process.exit(2);

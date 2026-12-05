@@ -1,14 +1,14 @@
 import { DOC_TABLE_CELLS } from '../common/limits';
-import { OfficeError, TABLE_CELLS_MSG, fontStack, h, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
+import { OfficeError, TABLE_CELLS_MSG, fontStack, htmlEl, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
 import { UTF16 } from './xls';
-import { TW, twPx } from './units';
+import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
 import type { Cfb } from './cfb';
 import type { DocShape } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
-import type { DocChp, DocPap, DocSect, DocImg, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel } from './word-model';
+import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel } from './word-model';
 // 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
 interface DocSprm { sprm: number; p: number; len: number; }
 /** ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
@@ -522,7 +522,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   const pages: DocPage[] = [];
   let page: DocPage = null!;   // 最初の newPage で入れる
   const newPage = () => {
-    const pg = h('section', 'ofd-page');
+    const pg = htmlEl('section', 'ofd-page');
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
     // 【変更 0.803】縦書きの節は縦書きの用紙にする (docx の PageFlow と同じ ofd-vert)。0.766 までは読んだ縦書きの印を使わず、横書きで描いた
     // (0.680 のレビューの DOC 縦書きの節)
@@ -534,7 +534,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       pg.style.width = twPx(sect.pgW) + 'px';
       pg.style.minHeight = twPx(sect.pgH) + 'px';
     }
-    const body = h('div', 'ofd-body');
+    const body = htmlEl('div', 'ofd-body');
     if (sect.cols > 1) { body.style.columnCount = String(Math.min(6, sect.cols)); body.style.columnGap = '24px'; }
     pg.appendChild(body);
     host.appendChild(pg);
@@ -561,54 +561,54 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   };
   const lineH = (sz: number, P: DocPap) => {
     const nat = sz * 1.3;
-    if (P.line && !P.mult) return P.line < 0 ? -P.line / TW : Math.max(P.line / TW, nat);
+    if (P.line && !P.mult) return P.line < 0 ? -P.line / TWIPS_PER_PT : Math.max(P.line / TWIPS_PER_PT, nat);
     const m = P.line && P.mult ? P.line / 240 : 1;
     if (sect.pitch) return sect.pitch * Math.max(1, Math.ceil(sz * 1.25 / sect.pitch - 0.01)) * m;
     return nat * m;
   };
   const renderPara: DocRenderPara = (para, target, allowPage) => {
     const { P, items } = para;
-    let el = h('p', 'ofd-p');
+    let el = htmlEl('p', 'ofd-p');
     const st = (e: HTMLElement) => {
       const s = e.style;
       const jc = ['left', 'center', 'right', 'justify', 'justify'][P.jc || 0] || 'left';
       s.textAlign = jc;
       if (P.jc === 4) s.textAlignLast = 'justify';
-      if (P.indL) s.marginLeft = (P.indL / TW) + 'pt';
-      if (P.indR) s.marginRight = (P.indR / TW) + 'pt';
-      if (P.spA) s.paddingBottom = (P.spA / TW) + 'pt';
+      if (P.indL) s.marginLeft = (P.indL / TWIPS_PER_PT) + 'pt';
+      if (P.indR) s.marginRight = (P.indR / TWIPS_PER_PT) + 'pt';
+      if (P.spA) s.paddingBottom = (P.spA / TWIPS_PER_PT) + 'pt';
       s.tabSize = '42pt';
     };
     st(el);
-    if (P.indF) el.style.textIndent = (P.indF / TW) + 'pt';
-    if (P.spB) el.style.paddingTop = (P.spB / TW) + 'pt';
+    if (P.indF) el.style.textIndent = (P.indF / TWIPS_PER_PT) + 'pt';
+    if (P.spB) el.style.paddingTop = (P.spB / TWIPS_PER_PT) + 'pt';
     let any = false;
     const firstR = items.find(x => x.R);
     const shapes: DocShape[] = [];   // 【追加 0.417】段落を置いてから、用紙に重ねる図形
     for (const it of items) {
       if (it.shapes) { shapes.push(...it.shapes); continue; }
       if (it.page) {
-        if (!allowPage) { el.appendChild(h('br')); continue; }
+        if (!allowPage) { el.appendChild(htmlEl('br')); continue; }
         if (any) { target().appendChild(el); page.fresh = false; }
         if (!page.fresh) newPage();
-        el = h('p', 'ofd-p');
+        el = htmlEl('p', 'ofd-p');
         st(el);
         any = false;
         continue;
       }
       // 【追加 0.803】段区切り: 段落を切り、続きを次の段の頭から置く (CSS の break-before: column)。段組みでない所や表の中は改行
       if (it.col) {
-        if (!allowPage) { el.appendChild(h('br')); continue; }
+        if (!allowPage) { el.appendChild(htmlEl('br')); continue; }
         if (any) { target().appendChild(el); page.fresh = false; }
-        el = h('p', 'ofd-p');
+        el = htmlEl('p', 'ofd-p');
         st(el);
         el.style.breakBefore = 'column';
         any = false;
         continue;
       }
-      if (it.br) { el.appendChild(h('br')); continue; }
+      if (it.br) { el.appendChild(htmlEl('br')); continue; }
       if (it.note) {
-        const s = h('sup', 'ofd-noteref', String(it.note));
+        const s = htmlEl('sup', 'ofd-noteref', String(it.note));
         el.appendChild(s);
         any = true;
         continue;
@@ -616,7 +616,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       if (it.img) {   // 【追加 0.405】RTF の図
         const m = it.img;
         if (m.url) {
-          const img = h('img', 'ofd-docimg');
+          const img = htmlEl('img', 'ofd-docimg');
           img.alt = '';
           img.src = m.url;
           if (m.w > 0) img.style.width = m.w + 'px';
@@ -624,7 +624,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
           // 【追加 0.803】切り抜き: 切り抜いた後の大きさの枠に入れ、外を隠す (負の量は外の余白)
           const c = m.crop;
           if (c && m.w > 0 && m.h > 0) {
-            const box = h('span', 'ofd-docimg-crop');
+            const box = htmlEl('span', 'ofd-docimg-crop');
             box.style.cssText = 'display:inline-block;overflow:hidden;vertical-align:bottom;width:' + (m.w - c.l - c.r) + 'px;height:' + (m.h - c.t - c.b) + 'px';
             img.style.display = 'block';
             img.style.maxWidth = 'none';
@@ -645,7 +645,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         let pic = pics.get(it.pic);
         if (pic === undefined) pics.set(it.pic, pic = docPicture(model.data, it.pic, urls));
         if (pic && pic.media && pic.media.url) {
-          const img = h('img', 'ofd-docimg');
+          const img = htmlEl('img', 'ofd-docimg');
           img.alt = '';
           img.src = pic.media.url;
           if (pic.w > 0) img.style.width = pic.w + 'px';
@@ -655,7 +655,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         any = true;
         continue;
       }
-      const s = h('span', null, it.text);
+      const s = htmlEl('span', null, it.text);
       if (it.R) s.style.cssText = runCss(it.R, P);
       el.appendChild(s);
       any = true;
@@ -702,11 +702,11 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   }
   const tail = (title: string | null, list: string[], numbered: boolean) => {
     if (!list.length) return;
-    const box = h('div', 'ofd-notes');
-    box.appendChild(h('div', 'ofd-notes-sep'));
-    if (title) box.appendChild(h('p', 'ofd-p ofd-doc-extra', title));
+    const box = htmlEl('div', 'ofd-notes');
+    box.appendChild(htmlEl('div', 'ofd-notes-sep'));
+    if (title) box.appendChild(htmlEl('p', 'ofd-p ofd-doc-extra', title));
     list.forEach((t, i) => {
-      const p = h('p', 'ofd-p');
+      const p = htmlEl('p', 'ofd-p');
       p.textContent = (numbered ? (i + 1) + ' ' : '') + t;
       box.appendChild(p);
     });
@@ -762,7 +762,7 @@ export function alignGrid(blocks: DocModel['blocks']) {
 }
 
 export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
-  const table = h('table', 'ofd-tbl');
+  const table = htmlEl('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);
   const fcells = first && first.tap && first.tap.cells;
   if (first && first.tap && fcells && fcells.length) {
@@ -770,7 +770,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     if (sum > 0) table.style.width = twPx(sum) + 'px';
     if (first.tap.left) table.style.marginLeft = twPx(first.tap.left) + 'px';
   }
-  const tbody = h('tbody');
+  const tbody = htmlEl('tbody');
   const bcss = (b: DocBrc | null) => {
     if (!b) return '1px solid #000';
     if (b.type === 0 || b.type === 0xFF) return 'none';
@@ -791,7 +791,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     });
   });
   rows.forEach((r, ri) => {
-    const tr = h('tr');
+    const tr = htmlEl('tr');
     if (r.tap && r.tap.rowH) tr.style.height = twPx(Math.abs(r.tap.rowH)) + 'px';
     let xAcc = (r.tap && r.tap.left) || 0;   // 【追加 0.417】セルの左端 (余白から。RTF の図形の位置に使う)
     (r.cells || []).forEach((paras, ci) => {
@@ -800,7 +800,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
       if (c) xAcc += Math.max(0, c.w);
       if (c && c.merged) return;
       if (c && spans[ri][ci] === 0) return;
-      const td = h('td');
+      const td = htmlEl('td');
       td.dataset.x = String(twPx(cx));
       if (c) {
         if (spans[ri][ci] > 1) td.rowSpan = spans[ri][ci];

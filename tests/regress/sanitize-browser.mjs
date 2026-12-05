@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 
 const html = process.argv[2];
 if (!html) { console.error('使い方: node tests/regress/sanitize-browser.mjs <HTML>'); process.exit(1); }
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const ctx = await browser.newContext();
 await ctx.route(/^https?:/, r => r.abort());
 const page = await ctx.newPage();

@@ -1,18 +1,18 @@
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
-import { pageEl } from './prelude';
+import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-renderer';
-import { AppState, revokePreviewUrl } from './app-state';
-import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from '../shell/thumbnails';
+import { AppState, revokePreviewUrl } from '../base/app-state';
+import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
 import { PdfDisplay, PdfPane } from '../formats/pdf/pdf-view';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { RefStrip } from '../delivery/ref-strip';
 import { NativePdf, PdfMetadata } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { PageBar } from '../shell/layer-page-bars';
-import { TreeView } from '../shell/tree-view';   // 【追加 0.838】
-import { ReadLog } from './read-log';   // 【追加 0.861】
+import { PageBar } from './layer-page-bars';
+import { TreeView } from './tree-view';   // 【追加 0.838】
+import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.867】
 import { PhotoAlbum } from '../delivery/photo-album-print';   // 【追加 0.965】
 import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】

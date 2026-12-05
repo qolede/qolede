@@ -1,4 +1,4 @@
-import { fontStack, h } from './prelude';
+import { fontStack, htmlEl } from './prelude';
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
 import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun } from './jtdx';
 // 【追加 0.314】型。readJtd (jtd-read) の結果
@@ -68,7 +68,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   const fontNames = (fm && fm.fonts) || new Map();   // 【追加 0.261】書体の番号 → 書体名
   const maxH = ps ? Math.max(200, paperH - padT - padB - 175) : JTD_MAX_H;
-  const note = h('div', 'oc-note jtd-note', fm ?
+  const note = htmlEl('div', 'oc-note jtd-note', fm ?
     '一太郎文書は、用紙・余白・行数・段組・縦書き、文字の書体・大きさ・太字・斜体・下線・色、段落の揃え・字下げ・行送り、表の列の位置と罫線 (線の種類も)、ルビ・改ページ、' +   // 【追加 0.260】(0.261 書体・行送り・罫線、0.273 段組)
     '埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形の位置を、読み取れた範囲で再現しています。端末に無い書体は近い書体で表示します。' +
     '表のセルの結合、文字の回り込み (画像・図形は本文の上に重ねています)、表のある文書の縦書き、ヘッダー・フッター・脚注、' +
@@ -93,7 +93,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   let pageCols = nCols;   // 【追加 0.273】これから作る用紙の段数
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
   const newPage = () => {
-    const pg = h('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
+    const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
     pg.style.width = paperW + 'px';   // 【変更 0.260】書式付きのときは文書の用紙と余白
     pg.style.minHeight = paperH + 'px';
     pg.style.padding = padT + 'px ' + padR + 'px ' + padB + 'px ' + padL + 'px';
@@ -109,7 +109,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const tab = fmTabMm > 0 ? fmTabMm : ps.fontPt * 25.4 / 72 * 4;
       pg.style.setProperty('--jtd-tab', tab.toFixed(2) + 'mm');
     }
-    const body = h('div', 'ofd-body');
+    const body = htmlEl('div', 'ofd-body');
     pg.appendChild(body);
     if (pageVert) { body.classList.add('jtd-vbody'); body.style.height = innerH + 'px'; }   // 【追加 0.275】縦書き
     // 【追加 0.273】段組の用紙は、本文の中に段の幅の箱 (.jtd-col) を段の間をあけて並べ、page.body を今の段にする
@@ -118,7 +118,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       body.classList.add('jtd-cols');
       body.style.columnGap = colGapPx.toFixed(1) + 'px';
       cols = [];
-      for (let k = 0; k < pageCols; k++) { const c = h('div', 'jtd-col'); c.style.width = colW.toFixed(1) + 'px'; body.appendChild(c); cols.push(c); }
+      for (let k = 0; k < pageCols; k++) { const c = htmlEl('div', 'jtd-col'); c.style.width = colW.toFixed(1) + 'px'; body.appendChild(c); cols.push(c); }
     }
     host.appendChild(pg);
     page = { el: pg, body: cols ? cols[0] : body, cols, ci: 0, h0: pg.offsetHeight, n: 0 };
@@ -149,12 +149,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     keep = [];
   };
   const paraEl = (para: JtdBlock, cls?: string) => {
-    const el = h('p', cls ? 'ofd-p ' + cls : 'ofd-p');
+    const el = htmlEl('p', cls ? 'ofd-p ' + cls : 'ofd-p');
     for (const it of para.items || []) {
       if (it.rt !== undefined) {
-        const r = h('ruby');
+        const r = htmlEl('ruby');
         r.appendChild(document.createTextNode(it.base || ''));
-        r.appendChild(h('rt', null, it.rt));
+        r.appendChild(htmlEl('rt', null, it.rt));
         el.appendChild(r);
       } else el.appendChild(document.createTextNode(it.text || ''));
     }
@@ -209,11 +209,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     page.n++;
     keep = isHeading ? keep.concat(el) : [];
   };
-  const tableEl = () => h('table', 'jtd-tbl');
+  const tableEl = () => htmlEl('table', 'jtd-tbl');
   const rowEl = (r: JtdBlock[][]) => {
-    const tr = h('tr');
+    const tr = htmlEl('tr');
     for (const c of r) {
-      const td = h('td');
+      const td = htmlEl('td');
       for (const p of c) td.appendChild(paraEl(p));
       tr.appendChild(td);
     }
@@ -267,9 +267,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【変更 0.257】いちばん高い画像が JTD_MAX_H を超えるときは、組ごと同じ割合で縮める (Claude のコードレビュー_0256 の C1)
     const kz = Math.min(1, (innerW - gap * (ims.length - 1)) / ws.reduce((a, w) => a + w, 0),
       maxH / Math.max(...ims.map((im, i) => ws[i] * im.height / im.width)));
-    const row = h('div', 'jtd-imgrow');
+    const row = htmlEl('div', 'jtd-imgrow');
     ims.forEach((im, i) => {
-      const img = h('img', 'jtd-img');
+      const img = htmlEl('img', 'jtd-img');
       img.alt = '文書の中の画像';
       img.decoding = 'async';
       const w = Math.round(ws[i] * kz);
@@ -290,7 +290,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
   const useLineMark = !!(fm && fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical));   // 表があって横書きで組む縦書きの文書も
   const fParaEl = (p: JtdxPara) => {
-    const el: JtdRuledEl = h('p', 'ofd-p jtd-fp');
+    const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
     const ind: JtdxIndent | null | undefined = p.indent;
     if (ind) {
@@ -302,7 +302,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       // 1 行目だけを短くする (CSS には 1 行目だけの右余白が無い)。0.766 までは読んでも使わず、純正の一太郎と折り返しの位置が違った
       // (0.680 のレビューの JTD 先頭行右余白)。後ろの行より小さい (1 行目が長い) ときは今までどおり
       if (ind.firstRight > ind.right) {
-        const sp = h('span', 'jtd-first-right');
+        const sp = htmlEl('span', 'jtd-first-right');
         sp.style.cssText = 'float:inline-end;block-size:1px;inline-size:' + u(ind.firstRight - ind.right);
         el.appendChild(sp);
       }
@@ -346,8 +346,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (!y) return;
           // 1 個ずつの箱にする (並び全体を 1 つの箱にすると行末で途中から折り返せず、並びごと次の行へ送られて行が増えた)。
           // 幅は CSS の .jtd-sp (その文字の大きさの半分 + 字間の半分。文字の大きさを変えた段落でも一太郎の半角 1 字と同じ)
-          if (j % 2 && tabPitch) { for (const c of y) into.appendChild(h('span', 'jtd-sp', c)); }
-          else into.appendChild(h('span', 'jtd-h', y));
+          if (j % 2 && tabPitch) { for (const c of y) into.appendChild(htmlEl('span', 'jtd-sp', c)); }
+          else into.appendChild(htmlEl('span', 'jtd-h', y));
         });
       });
       const n = cols(s);
@@ -361,7 +361,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           const next = (Math.floor(col / tabCols) + 1) * tabCols;
           // 【変更 0.803】箱の中にタブの文字を残す (選んで写すとタブが入る。見た目は CSS で字の大きさ 0)。0.766 までは空の箱で、
           // 選んだ文字からタブが消え、項目名と値がつながった (0.680 のレビューの JTD タブの文字選択)
-          const t = h('span', 'jtd-tab', '\t');
+          const t = htmlEl('span', 'jtd-tab', '\t');
           const to = next * stopMm;   // 【変更 0.266】一太郎のタブ位置 (mm)
           t.style.inlineSize = Math.max(0, to - xMm).toFixed(2) + 'mm';   // 【変更 0.275】縦書きでは高さ
           f.appendChild(t);
@@ -389,10 +389,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (useLineMark && !p.free) el.classList.add('jtd-lm');   // 【変更 0.393】LineMark の行が届かない段落は折り返す
     const leftCol = ind && ind.left ? (ind.mm ? (tabPitch ? Math.round(ind.left / 100 / (tabPitch / 2)) : 0) : ind.left) : 0;
     for (const r of runs) {
-      if (r.lineBreak) { if (useLineMark) { el.appendChild(h('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
-      if (r.anchor !== undefined) { const a = h('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); el.appendChild(a); continue; }
+      if (r.lineBreak) { if (useLineMark) { el.appendChild(htmlEl('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
+      if (r.anchor !== undefined) { const a = htmlEl('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); el.appendChild(a); continue; }
       let node: Node;
-      if (r.ruby) { node = h('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(h('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
+      if (r.ruby) { node = htmlEl('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(htmlEl('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
       else if (r.style && (r.style.scaleX || r.style.scaleY) && !r.text.includes('\t')) {
         // 【追加 0.401】横の倍率。1 字ずつ、幅を倍率どおりにした箱に入れ、字の形を横に縮める (CSS の .jtd-sx)。
         // 箱にするのは、字の形を縮めるだけ (transform) では行の中で占める幅が元のまま残るため。1 字ずつなので箱の間で折り返せる。
@@ -402,7 +402,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const f = document.createDocumentFragment(), k = (r.style.scaleX || 100) / 100, ky = (r.style.scaleY || 100) / 100;
         for (const ch of r.text) {
           const half = /[ -~｡-ﾟ]/.test(ch);
-          const b = h('span', 'jtd-sx', ch);
+          const b = htmlEl('span', 'jtd-sx', ch);
           b.style.setProperty('--jtd-sx', String(k));
           if (ky !== 1) {
             b.style.setProperty('--jtd-sy', String(ky));
@@ -419,7 +419,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const st: JtdxPara['runs'][number]['style'] = r.style || {};
       const face = st.font !== undefined ? fontNames.get(st.font) : undefined;   // 【追加 0.261】書体
       if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face) {
-        const sp = h('span');
+        const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack([face]);
         if (st.bold) sp.style.fontWeight = 'bold';
         if (st.italic) sp.style.fontStyle = 'italic';
@@ -447,16 +447,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const first = edges[0] || 0, total = Math.max(1, (edges[edges.length - 1] || 1) - first), ncols = Math.max(0, edges.length - 1);
     const unit = gridUnit(Math.max(t.width || 0, ...t.rows.flatMap(r => r.cells.map(c => c.right)), 1));   // 【追加 0.261】
     const make = () => {
-      const tb = h('table', 'jtd-ftbl'), cg = h('colgroup');
+      const tb = htmlEl('table', 'jtd-ftbl'), cg = htmlEl('colgroup');
       tb.style.width = (total * unit).toFixed(1) + 'px';   // 【追加 0.261】格子のとおりの幅と左の位置
       tb.style.marginLeft = (first * unit).toFixed(1) + 'px';
-      for (let i = 0; i + 1 < edges.length; i++) { const c = h('col'); c.style.width = ((edges[i + 1] - edges[i]) / total * 100).toFixed(2) + '%'; cg.appendChild(c); }
+      for (let i = 0; i + 1 < edges.length; i++) { const c = htmlEl('col'); c.style.width = ((edges[i + 1] - edges[i]) / total * 100).toFixed(2) + '%'; cg.appendChild(c); }
       tb.appendChild(cg);
       return tb;
     };
-    const gap = (k: number) => { const td = h('td', 'gap'); td.colSpan = k; return td; };
+    const gap = (k: number) => { const td = htmlEl('td', 'gap'); td.colSpan = k; return td; };
     const rows = t.rows.map((r, ri) => {
-      const tr: JtdRuledEl = h('tr', r.ruled ? 'ruled' : null);
+      const tr: JtdRuledEl = htmlEl('tr', r.ruled ? 'ruled' : null);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
       const rh = feedMm(r.feed);
       tr.style.height = (rh !== null ? rh : pitchMm).toFixed(2) + 'mm';
@@ -465,7 +465,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       r.cells.forEach((c, ci) => {
         const a = col(spans[ri][ci][0]), b = col(spans[ri][ci][1]);
         if (a > at) tr.appendChild(gap(a - at));
-        const span = Math.max(1, b - a), td = h('td');
+        const span = Math.max(1, b - a), td = htmlEl('td');
         td.colSpan = span;
         for (const p of c.paragraphs) td.appendChild(fParaEl(p.feed ? p : Object.assign({}, p, { feed: r.feed })));   // 【変更 0.261】行の改行幅
         tr.appendChild(td);
@@ -513,7 +513,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;   // 用紙の大きさが分からない (画面の外) ときは 0.279 と同じ
         w *= k; hh *= k;
         framed.add(o);
-        const img = h('img', vec ? 'jtd-frame jtd-fvec' : 'jtd-frame');
+        const img = htmlEl('img', vec ? 'jtd-frame jtd-fvec' : 'jtd-frame');
         img.alt = vec ? ((o as JtdVector).texts.join(' ').trim() || '図形') : '文書の中の画像';
         img.decoding = 'async';
         img.style.width = w + 'px';
@@ -681,7 +681,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const start = Number.isFinite(pn.start) ? pn.start : 1;
     pages.forEach((pg, i) => {
       if (start + i < 1) return;
-      const d = h('div', 'jtd-pageno', pn.format.replace('?', String(start + i)));
+      const d = htmlEl('div', 'jtd-pageno', pn.format.replace('?', String(start + i)));
       d.style.bottom = pn.bottomMm + 'mm';
       pg.el.appendChild(d);
     });
@@ -727,7 +727,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const label0 = v.texts.join(' ').trim(), label = label0.length > 60 ? label0.slice(0, 60) + '…' : label0;   // 【変更 0.270】図の文字が多いときは見出しを短く
       place(paraEl({ items: [{ text: '図形 ' + (k + 1) + (label ? ': ' + label : '') + (v.unsupportedRecords.length ? ' (未対応の描画命令があります)' : '') + (v.truncated ? ' (大きな図のため一部だけ描いています)' : '') }] }, 'jtd-box'), true);   // 【変更 0.276】truncated
       const url = imageUrl(v);   // 【変更 0.257】文書ごとに 1 つ (R2)
-      const img = h('img', 'jtd-img jtd-vec');
+      const img = htmlEl('img', 'jtd-img jtd-vec');
       img.alt = label || '図形 ' + (k + 1);
       img.decoding = 'async';
       const w0 = v.geometry ? v.geometry.width / 100 * 96 / 25.4 : Math.min(500, v.width);
@@ -735,7 +735,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       img.style.width = w + 'px';
       img.style.height = Math.max(1, Math.round(w * v.height / v.width)) + 'px';
       img.src = url;
-      const p = h('p', 'ofd-p jtd-fig');
+      const p = htmlEl('p', 'ofd-p jtd-fig');
       p.appendChild(img);
       place(p);
     }
@@ -751,14 +751,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (urls && urls.closed) return pages;
       place(paraEl({ items: [{ text: '画像 ' + (k + 1) + ' (' + im.width + ' × ' + im.height + ' 画素、' + (im.mime || 'image/jpeg').replace('image/', '').toUpperCase() + ')' }] }, 'jtd-box'), true);
       const url = imageUrl(im);
-      const img = h('img', 'jtd-img');
+      const img = htmlEl('img', 'jtd-img');
       img.alt = '文書の中の画像 ' + (k + 1);
       img.decoding = 'async';
       const kz = Math.min(1, innerW / im.width, maxH / im.height);   // 【変更 0.257】高さも見る (C1)
       img.style.width = Math.round(im.width * kz) + 'px';
       img.style.height = Math.round(im.height * kz) + 'px';
       img.src = url;
-      const p = h('p', 'ofd-p jtd-fig');
+      const p = htmlEl('p', 'ofd-p jtd-fig');
       p.appendChild(img);
       place(p);
     }
