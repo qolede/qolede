@@ -1,10 +1,10 @@
 // 【変更 0.561】24-data-tree.ts から分けた: 木の画面を組み立てる所 (中身は同じ。show を小さな部品に分けた)。
 import { DataOpen } from './data-open';
 import { DataParse, FMT_NAME, JsonNum, Xml } from './data-parse';
-import type { Ent, Parsed } from './data-parse';
+import type { DataNode, Parsed } from './data-parse';
 import { DataRows } from './data-rows';
 import { DataSearch } from './data-search';
-import { St } from './data-state';
+import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
 
 // 操作の帯 (開く・閉じる・検索・コピー)
@@ -37,11 +37,11 @@ function makeBar(p: Parsed) {
   targets.setAttribute('aria-label', '探す所');
   for (const [v, label, title] of [['both', '名前と値', '名前と値の両方を探す'], ['key', '名前', '名前 (キー・要素名) だけを探す'], ['value', '値', '値だけを探す']] as const) {
     const b = btn(label, title, () => {
-      St.target = v;
+      DataTreeState.target = v;
       targets.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
       if (find.value.trim()) DataSearch.search(find.value);
     });
-    const on = St.target === v;
+    const on = DataTreeState.target === v;
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', String(on));
     targets.appendChild(b);
@@ -61,8 +61,8 @@ function makeBar(p: Parsed) {
     btn('道筋をコピー', '選んだ行の道筋をコピー', () => DataShow.copy('path')),
     btn('値をコピー', '選んだ行の値をコピー', () => DataShow.copy('value')));
   find.addEventListener('input', () => {
-    clearTimeout(St.timer);
-    St.timer = window.setTimeout(() => DataSearch.search(find.value), 200);
+    clearTimeout(DataTreeState.timer);
+    DataTreeState.timer = window.setTimeout(() => DataSearch.search(find.value), 200);
   });
   find.addEventListener('keydown', ev => {
     ev.stopPropagation();
@@ -70,7 +70,7 @@ function makeBar(p: Parsed) {
     if (ev.isComposing || ev.keyCode === 229) return;
     // 【修正 0.769】探した語 (St.q) は前後の空白を除いたものなので、比べるときも除く。0.766 までは前後に空白があると毎回探し直し、
     // Enter・Shift+Enter がいつも最初の当たりに戻った (0.701 のレビューのデータ検索前後空白)
-    if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(St.timer); if (find.value.trim() !== St.q) DataSearch.search(find.value); else DataSearch.step(ev.shiftKey ? -1 : 1); }
+    if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(DataTreeState.timer); if (find.value.trim() !== DataTreeState.q) DataSearch.search(find.value); else DataSearch.step(ev.shiftKey ? -1 : 1); }
     if (ev.key === 'Escape' && find.value) { ev.preventDefault(); find.value = ''; DataSearch.search(''); }
   });
   return bar;
@@ -87,7 +87,7 @@ function makeBody(name: string) {
     if (more) { DataRows.moreOf(more); return; }
     const h = t.closest('.dt-h') as HTMLElement | null;
     if (!h || !h.parentElement) return;
-    const e = St.entOf(h.parentElement);
+    const e = DataTreeState.entOf(h.parentElement);
     if (!e) return;
     DataOpen.select(e);
     // 文字を選んでいる途中 (ドラッグ) なら開閉しない
@@ -100,14 +100,14 @@ function makeBody(name: string) {
 // 最初に開く枝を決める
 function openFirst(p: Parsed) {
   // 小さければすべて開く。大きければ上の段の枝を、作る行が OPEN_FIRST_MAX に収まる所まで開く
-  const small = DataOpen.countUpTo(p.top, St.SMALL) < St.SMALL;
+  const small = DataOpen.countUpTo(p.top, DataTreeState.SMALL) < DataTreeState.SMALL;
   if (small) DataOpen.openAll();
   else {
-    let budget = St.OPEN_FIRST_MAX;
+    let budget = DataTreeState.OPEN_FIRST_MAX;
     for (const e of p.top) {
       if (!e.el) break;
       if (!DataParse.isBranch(e)) continue;
-      const n = Math.min(DataParse.kidCount(e), St.CHUNK);
+      const n = Math.min(DataParse.kidCount(e), DataTreeState.CHUNK);
       if (n > budget) break;
       DataOpen.setOpen(e, true);
       budget -= n;
@@ -138,8 +138,8 @@ export const DataShow = {
   // host (#view-md) に木を出す。p は parse の結果
   show(host: HTMLElement, p: Parsed, name: string) {
     DataShow.dispose();
-    St.cur = p;
-    St.host = host;
+    DataTreeState.cur = p;
+    DataTreeState.host = host;
     const wrap = document.createElement('div');
     wrap.className = 'dt-wrap';
     wrap.append(makeBar(p));
@@ -148,31 +148,31 @@ export const DataShow = {
     wrap.append(body);
     host.textContent = '';
     host.appendChild(wrap);
-    St.body = body;
+    DataTreeState.body = body;
     // 【追加 0.407】上の段も、見えない根の子として CHUNK 件ずつ出す。0.406 までは全部の行を一度に作っていた
     //   (ファイル全体が配列の JSON や NDJSON は、中身がそのまま上の段になる)
-    const root: Ent = { k: null, v: null, p: '', d: -1, kc: p.top, el: wrap };
-    St.root = root;
-    St.ents.set(wrap, root);
-    DataRows.fill(root, body, St.CHUNK);
+    const root: DataNode = { k: null, v: null, p: '', d: -1, kc: p.top, el: wrap };
+    DataTreeState.root = root;
+    DataTreeState.ents.set(wrap, root);
+    DataRows.fill(root, body, DataTreeState.CHUNK);
     openFirst(p);
   },
   dispose() {
-    clearTimeout(St.timer);
-    St.cur = null;
-    St.body = null;
-    St.root = null;
-    St.host = null;
-    St.sel = null;
-    St.q = '';
-    St.hits = [];
-    St.hitAt = -1;
-    St.ents = new WeakMap();
+    clearTimeout(DataTreeState.timer);
+    DataTreeState.cur = null;
+    DataTreeState.body = null;
+    DataTreeState.root = null;
+    DataTreeState.host = null;
+    DataTreeState.sel = null;
+    DataTreeState.q = '';
+    DataTreeState.hits = [];
+    DataTreeState.hitAt = -1;
+    DataTreeState.ents = new WeakMap();
   },
   // 選んだ行の道筋か値をコピーする
   async copy(what: 'path' | 'value') {
-    const e = St.sel;
-    if (!e) { St.note('先に行を選んでください'); return; }
+    const e = DataTreeState.sel;
+    if (!e) { DataTreeState.note('先に行を選んでください'); return; }
     let t = '';
     if (what === 'path') t = e.p;
     else if (e.v instanceof Node) {
@@ -186,7 +186,7 @@ export const DataShow = {
       // (0.701 のレビューの YAML 特殊数値コピー)。循環する値 (アンカーの自己参照) は文字にできないので、[object Object] を写さずに知らせる
       // (0.701 のレビューの YAML 循環値コピー)
       const r = dataValueText(e.v);
-      if (r === null) { St.note('値が自分自身を含む (循環する) ため、文字にできませんでした。元の文字の表示から写してください'); return; }
+      if (r === null) { DataTreeState.note('値が自分自身を含む (循環する) ため、文字にできませんでした。元の文字の表示から写してください'); return; }
       t = r;
     }
     // 【変更 0.694】両方の道でコピーできなかったときは「できませんでした」と知らせる。0.680 までは結果を見ずに「コピーしました」と出した (0.653 のレビューの X34)
@@ -202,20 +202,20 @@ export const DataShow = {
       try { ok = document.execCommand('copy') === true; } catch (err2) { ok = false; }
       ta.remove();
     }
-    St.note(!ok ? 'コピーできませんでした (ブラウザーがクリップボードを使わせませんでした)' : what === 'path' ? '道筋をコピーしました' : '値をコピーしました');
+    DataTreeState.note(!ok ? 'コピーできませんでした (ブラウザーがクリップボードを使わせませんでした)' : what === 'path' ? '道筋をコピーしました' : '値をコピーしました');
   },
   // 属性の欄に出す概要 (形式・節の数・深さ)
   stats() {
-    const p = St.cur;
+    const p = DataTreeState.cur;
     if (!p) return null;
     let n = 0, depth = 0, cut = false;
     // 【修正 0.875】子は番号で 1 つずつ読み、上限に届いたら次の子を読む前に止める。0.874 までは枝の子を全部積んでから上限を見たので、
     // 1,000 件を超える配列の「読まれた番号の子だけを作る」(0.785) が効かず、属性の欄を出すだけで全部の子を作った (0.848 のレビュー B5)
-    const st: { ks: Ent[]; i: number; d: number }[] = [{ ks: p.top, i: 0, d: 1 }];
+    const st: { ks: DataNode[]; i: number; d: number }[] = [{ ks: p.top, i: 0, d: 1 }];
     while (st.length) {
       const f = st[st.length - 1];
       if (f.i >= f.ks.length) { st.pop(); continue; }
-      if (n >= St.WALK_MAX) { n++; cut = true; break; }
+      if (n >= DataTreeState.WALK_MAX) { n++; cut = true; break; }
       const e = f.ks[f.i++];
       n++;
       if (f.d > depth) depth = f.d;

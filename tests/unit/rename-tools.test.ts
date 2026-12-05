@@ -108,3 +108,11 @@ describe('compareIdTokens', () => {
     expect(compareIdTokens(B('a b'), B('a b c'), rows).ok).toBe(false);
   });
 });
+
+describe('compareIdTokens (短く書いた属性)', () => {
+  test('{ open } が { open: openOfficeFile } になったのは同じと見る', () => {
+    const rows = parseRenames('1003\tid\topen\topenOfficeFile\to.ts\n');
+    const r = compareIdTokens(Buffer.from('function open(){}\nconst O = { open, x };'), Buffer.from('function openOfficeFile(){}\nconst O = { open: openOfficeFile, x };'), rows);
+    expect(r.ok).toBe(true);
+  });
+});

@@ -13,7 +13,7 @@ import { DataShow } from '../../src/app/formats/data/data-show';
 import { DataSearch } from '../../src/app/formats/data/data-search';
 import { DataOpen } from '../../src/app/formats/data/data-open';
 import { DataRows } from '../../src/app/formats/data/data-rows';
-import { St } from '../../src/app/formats/data/data-state';
+import { DataTreeState } from '../../src/app/formats/data/data-state';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { IFC_DETAIL_SECTIONS, IFC_TREE_PAGE } from '../../src/common/limits';
@@ -149,13 +149,13 @@ describe('B5 データの木: 大きな配列の子は、概要・検索・す�
     const host = document.createElement('div');
     document.body.appendChild(host);
     DataShow.show(host, p, 'a.json');
-    expect(made(p.top)).toBeLessThanOrEqual(St.CHUNK + 1);
+    expect(made(p.top)).toBeLessThanOrEqual(DataTreeState.CHUNK + 1);
     const st = DataShow.stats()!;
-    expect(st).toMatchObject({ nodes: St.WALK_MAX + 1, depth: 1, cut: true });
-    expect(made(p.top)).toBeLessThanOrEqual(St.WALK_MAX);
+    expect(st).toMatchObject({ nodes: DataTreeState.WALK_MAX + 1, depth: 1, cut: true });
+    expect(made(p.top)).toBeLessThanOrEqual(DataTreeState.WALK_MAX);
     DataSearch.search('zzz');
-    expect(St.hitCut).toBe(true);
-    expect(made(p.top)).toBeLessThanOrEqual(St.WALK_MAX);
+    expect(DataTreeState.hitCut).toBe(true);
+    expect(made(p.top)).toBeLessThanOrEqual(DataTreeState.WALK_MAX);
     host.remove();
   });
   test('概要の数と深さ・検索の当たりの順は今までどおり', () => {
@@ -167,7 +167,7 @@ describe('B5 データの木: 大きな配列の子は、概要・検索・す�
     const big = DataParse.parse(JSON.stringify({ list: Array.from({ length: 5000 }, (_, i) => (i === 4321 || i === 7 ? 'needle' : 'x' + i)), tail: 'needle' }), 'json');
     DataShow.show(host, big, 'b.json');
     DataSearch.search('needle');
-    expect(St.hits.map(c => c[c.length - 1].p)).toEqual(['list[7]', 'list[4321]', 'tail']);
+    expect(DataTreeState.hits.map(c => c[c.length - 1].p)).toEqual(['list[7]', 'list[4321]', 'tail']);
     // 当たりの行を出しても、手前の子を全部は作らない (位置は番号で引く)
     const list = DataParse.kids(big.top[0]);
     DataSearch.step(1); DataSearch.step(1);
@@ -183,9 +183,9 @@ describe('B5 データの木: 大きな配列の子は、概要・検索・す�
     DataShow.show(host, p, 'c.json');
     DataOpen.openAll();
     const a = DataParse.kids(p.top[0]);
-    expect(made(a)).toBeLessThanOrEqual(St.CHUNK + 1);
+    expect(made(a)).toBeLessThanOrEqual(DataTreeState.CHUNK + 1);
     expect(DataOpen.isOpen(a[0])).toBe(true);
-    expect(DataOpen.isOpen(a[St.CHUNK - 1])).toBe(true);
+    expect(DataOpen.isOpen(a[DataTreeState.CHUNK - 1])).toBe(true);
     expect(DataOpen.isOpen(DataParse.kids(p.top[1])[0])).toBe(true);
     host.remove();
   });

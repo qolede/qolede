@@ -2,7 +2,7 @@
 // グラフ (odf-chart) が ods を読むと ods → odf-chart → ods の回り込みになるので、ほかの分野を読まないここに移した (ods が同じ名前で出し直す)。
 // ---- XML の小道具 (局所名で見る) -----------------------------------------------------------------
 /** 属性の値 (局所名で引く。接頭辞の付いた localName を返す DOM にも合わせる) */
-export function oa(el: Element | null | undefined, name: string): string | null {
+export function odfAttr(el: Element | null | undefined, name: string): string | null {
   if (!el || !el.attributes) return null;
   const a = el.attributes;
   for (let i = 0; i < a.length; i++) {
@@ -13,33 +13,33 @@ export function oa(el: Element | null | undefined, name: string): string | null 
   }
   return null;
 }
-export function ln(el: Element) {
+export function odfLocalName(el: Element) {
   const n = el.localName || el.nodeName;
   const k = n.indexOf(':');
   return k >= 0 ? n.slice(k + 1) : n;
 }
-export function okids(el: Element | Document | null | undefined, name?: string): Element[] {
+export function odfChildren(el: Element | Document | null | undefined, name?: string): Element[] {
   const out: Element[] = [];
   if (!el) return out;
-  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (!name || ln(c) === name) out.push(c);
+  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (!name || odfLocalName(c) === name) out.push(c);
   return out;
 }
-export function okid(el: Element | Document | null | undefined, name: string): Element | null {
+export function odfChild(el: Element | Document | null | undefined, name: string): Element | null {
   if (!el) return null;
-  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (ln(c) === name) return c;
+  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (odfLocalName(c) === name) return c;
   return null;
 }
-export function opath(el: Element | Document | null | undefined, ...names: string[]): Element | null {
+export function odfPath(el: Element | Document | null | undefined, ...names: string[]): Element | null {
   let e: Element | Document | null | undefined = el;
-  for (const n of names) { e = okid(e, n); if (!e) return null; }
+  for (const n of names) { e = odfChild(e, n); if (!e) return null; }
   return (e as Element) || null;
 }
 /** 子孫を深さ優先でたどって、名前の合うものを集める (getElementsByTagNameNS を使わない) */
-export function odesc(el: Element | null | undefined, name: string, out: Element[] = []): Element[] {
+export function odfDescendants(el: Element | null | undefined, name: string, out: Element[] = []): Element[] {
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
-    if (ln(c) === name) out.push(c);
-    odesc(c, name, out);
+    if (odfLocalName(c) === name) out.push(c);
+    odfDescendants(c, name, out);
   }
   return out;
 }

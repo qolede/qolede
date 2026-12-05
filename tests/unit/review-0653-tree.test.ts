@@ -7,7 +7,7 @@ import { DataTree } from '../../src/app/formats/data/data-tree';
 import { Xml } from '../../src/app/formats/data/data-parse';
 import { DataRows } from '../../src/app/formats/data/data-rows';
 import { DataShow } from '../../src/app/formats/data/data-show';
-import { St } from '../../src/app/formats/data/data-state';
+import { DataTreeState } from '../../src/app/formats/data/data-state';
 import { TextView } from '../../src/app/formats/text/text-view';
 
 const mount = () => { const host = document.createElement('div'); document.body.appendChild(host); return host; };
@@ -32,11 +32,11 @@ describe('X20 小文字にして長さが変わる文字の後でも、当たっ
   test('İxyx を x で探すと、2 つの x に印', () => {
     const h = document.createElement('div');
     const s = document.createElement('span'); s.textContent = 'İxyx'; h.appendChild(s);
-    St.q = 'x';
+    DataTreeState.q = 'x';
     DataRows.markHead(h);
     expect(Array.from(h.querySelectorAll('mark')).map(m => m.textContent)).toEqual(['x', 'x']);
     expect(h.textContent).toBe('İxyx');
-    St.q = '';
+    DataTreeState.q = '';
   });
 });
 
@@ -45,7 +45,7 @@ describe('X33・X34 値のコピー', () => {
     const p = DataTree.parse(xml, 'xml');
     DataTree.show(mount(), p, 'a.xml');
     const root = p.top[p.top.length - 1];
-    St.sel = DataTree.kids(root)[0];
+    DataTreeState.sel = DataTree.kids(root)[0];
   };
   const clip = (impl: (t: string) => Promise<void>) => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: impl } });
   test('xml:space="preserve" の値は前後の空白も写す。ほかは今までどおり', async () => {
@@ -63,7 +63,7 @@ describe('X33・X34 値のコピー', () => {
     (document as any).execCommand = () => false;
     sel('<r><v>x</v></r>');
     await DataShow.copy('value');
-    expect(St.host && St.host.textContent).toContain('コピーできませんでした');
+    expect(DataTreeState.host && DataTreeState.host.textContent).toContain('コピーできませんでした');
   });
 });
 
@@ -71,7 +71,7 @@ describe('X35 変換中の Enter・Esc は検索に使わない', () => {
   test('isComposing の Enter で探さない', () => {
     const p = DataTree.parse('{"a":"needle"}', 'json');
     DataTree.show(mount(), p, 't.json');
-    const find = St.host && St.host.querySelector('input') as HTMLInputElement;
+    const find = DataTreeState.host && DataTreeState.host.querySelector('input') as HTMLInputElement;
     if (!find) throw new Error('検索欄が無い');
     find.value = 'needle';
     const ev = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true });

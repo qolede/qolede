@@ -65,6 +65,12 @@ for (const r of rows) {
   const info = ls.getRenameInfo(decl, pos, { allowRenameOfImportPath: false });
   if (!info.canRename) { console.error(`${r.from} は名前を変えられない: ${info.localizedErrorMessage}`); bad++; continue; }
   const locs = ls.findRenameLocations(decl, pos, false, false, { providePrefixAndSuffixTextForRename: false }) || [];
+  // 短く書いた属性 ({ open }) は、名前だけ替えると属性の名前まで変わる。前置き付きで尋ねると「open: 」が返るので、それだけを使う
+  // (import の「as 古い名前」は使わない。読む側の名前も新しくしたいので)
+  const keep = new Map();
+  for (const l of ls.findRenameLocations(decl, pos, false, false, { providePrefixAndSuffixTextForRename: true }) || [])
+    if (/^[A-Za-z_$][\w$]*: $/.test(l.prefixText || '')) keep.set(l.fileName + ':' + l.textSpan.start, l.prefixText);
+  for (const l of locs) l.prefixText = keep.get(l.fileName + ':' + l.textSpan.start) || '', l.suffixText = '';
   const byFile = new Map();
   for (const l of locs) { if (!byFile.has(l.fileName)) byFile.set(l.fileName, []); byFile.get(l.fileName).push(l); }
   for (const [f, ls2] of byFile) {

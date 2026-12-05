@@ -12,7 +12,7 @@
 import { MATH_FIND_NODES, MFENCED_CHARS, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { h, mediaFromBytes } from './prelude';
-import { ln, oa, okid, okids } from './odf-xml';
+import { odfLocalName, odfAttr, odfChild, odfChildren } from './odf-xml';
 import { chartImage, embeddedChart } from './odf-chart';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
@@ -31,10 +31,10 @@ interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)
 export function cleanMath(root: Element): MNode | null {
   const walk = (e: Element, depth: number): MNode | null => {
     if (depth > ODT_DEPTH) return null;
-    let tag = ln(e);
+    let tag = odfLocalName(e);
     if (!TAGS.has(tag)) return null;
     // semantics は最初の子 (式そのもの) だけ。annotation (StarMath の元の式) は描かない
-    if (tag === 'semantics') { const first = Array.from(e.children).find(c => ln(c) !== 'annotation' && ln(c) !== 'annotation-xml'); return first ? walk(first, depth + 1) : null; }
+    if (tag === 'semantics') { const first = Array.from(e.children).find(c => odfLocalName(c) !== 'annotation' && odfLocalName(c) !== 'annotation-xml'); return first ? walk(first, depth + 1) : null; }
     const attrs: [string, string][] = [];
     for (let i = 0; i < e.attributes.length; i++) {
       let n = e.attributes[i].localName || e.attributes[i].name;
@@ -86,12 +86,12 @@ export function mathDom(m: MNode): Element {
 /** office:document-content (または math:math を根にした文書) から数式を探す */
 export function findMath(doc: Document | Element): Element | null {
   const root = 'documentElement' in doc ? doc.documentElement : doc;
-  if (ln(root) === 'math') return root;
+  if (odfLocalName(root) === 'math') return root;
   const stack: Element[] = [root];
   let n = 0;
   while (stack.length && n++ < MATH_FIND_NODES) {
     const e = stack.pop() as Element;
-    if (ln(e) === 'math') return e;
+    if (odfLocalName(e) === 'math') return e;
     for (let c = e.lastElementChild; c; c = c.previousElementSibling) stack.push(c);
   }
   return null;
@@ -128,9 +128,9 @@ export function mathSvg(m: MNode, w: number, hgt: number) {
 }
 /** 埋め込みの数式を読む (Object N/content.xml、またはフラット XML の中の office:document) */
 export async function embeddedMath(obj: Element, z: OfficeZip | null): Promise<MNode | null> {
-  const inline = okid(obj, 'document') || okids(obj).find(c => ln(c) === 'math') || null;
+  const inline = odfChild(obj, 'document') || odfChildren(obj).find(c => odfLocalName(c) === 'math') || null;
   if (inline) { const m = findMath(inline); return m ? cleanMath(m) : null; }
-  const href = (oa(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');
+  const href = (odfAttr(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');
   if (!href || !z || /^[a-z][a-z0-9+.-]*:/i.test(href) || /\.\./.test(href)) return null;
   try {
     const content = await z.xml(href + '/content.xml');

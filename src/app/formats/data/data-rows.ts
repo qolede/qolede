@@ -1,8 +1,8 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 行の見た目と作り方 (中身は同じ)。LandXML の日本語の名前を添えるかは引数の cur で決める。
 import { DATA_TREE_VALUE_CHARS } from '../../../common/limits';
 import { DataParse, JsonNum, Xml, isObj } from './data-parse';
-import type { Ent, Parsed } from './data-parse';
-import { St } from './data-state';
+import type { DataNode, Parsed } from './data-parse';
+import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
 
 export const DataRows = {
@@ -24,7 +24,7 @@ export const DataRows = {
     if (isObj(v)) return [S('dt-punc', '{ }')];
     return [S('dt-str', String(v))];
   },
-  headSpans(e: Ent, cur: Parsed | null): HTMLElement[] {
+  headSpans(e: DataNode, cur: Parsed | null): HTMLElement[] {
     const S = DataRows.span;
     const v = e.v;
     const out: HTMLElement[] = [];
@@ -67,7 +67,7 @@ export const DataRows = {
     else out.push(S('dt-punc dt-ob', Array.isArray(v) ? '[' : '{'));   // 開いているときだけ見える
     return out;
   },
-  row(e: Ent) {
+  row(e: DataNode) {
     const n = document.createElement('div');
     n.className = 'dt-n';
     n.setAttribute('role', 'treeitem');
@@ -79,18 +79,18 @@ export const DataRows = {
     const br = DataParse.isBranch(e);
     tg.textContent = br ? '▸' : '';
     h.appendChild(tg);
-    h.append(...DataRows.headSpans(e, St.cur));
+    h.append(...DataRows.headSpans(e, DataTreeState.cur));
     if (br) {
       n.setAttribute('aria-expanded', 'false');
       h.appendChild(DataRows.span('dt-sum', ' ' + DataParse.summary(e)));
     }
     n.appendChild(h);
     e.el = n;
-    St.ents.set(n, e);
-    if (St.q) DataRows.markHead(h);
+    DataTreeState.ents.set(n, e);
+    if (DataTreeState.q) DataRows.markHead(h);
     return n;
   },
-  kidsBox(e: Ent) {
+  kidsBox(e: DataNode) {
     const n = e.el;
     if (!n) return null;
     let box = n.querySelector(':scope > .dt-k') as HTMLElement | null;
@@ -99,12 +99,12 @@ export const DataRows = {
       box.className = 'dt-k';
       box.setAttribute('role', 'group');
       n.appendChild(box);
-      DataRows.fill(e, box, St.CHUNK);
+      DataRows.fill(e, box, DataTreeState.CHUNK);
     }
     return box;
   },
   // 子を upto 件目まで出す (続きのボタンは付け直す)
-  fill(e: Ent, box: HTMLElement, upto: number) {
+  fill(e: DataNode, box: HTMLElement, upto: number) {
     const ks = DataParse.kids(e);
     const old = box.querySelector(':scope > .dt-more');
     if (old) old.remove();
@@ -117,7 +117,7 @@ export const DataRows = {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'dt-more';
-      const n = Math.min(St.CHUNK, ks.length - end);
+      const n = Math.min(DataTreeState.CHUNK, ks.length - end);
       b.textContent = '続きを ' + n.toLocaleString() + ' 件 (残り ' + (ks.length - end).toLocaleString() + ' 件)';
       box.appendChild(b);
     }
@@ -125,15 +125,15 @@ export const DataRows = {
   moreOf(b: HTMLElement) {
     const box = b.parentElement;
     const n = box && box.parentElement;
-    const e = n && St.entOf(n);
+    const e = n && DataTreeState.entOf(n);
     if (!box || !e) return;
-    DataRows.fill(e, box, box.querySelectorAll(':scope > .dt-n').length + St.CHUNK);
+    DataRows.fill(e, box, box.querySelectorAll(':scope > .dt-n').length + DataTreeState.CHUNK);
   },
   // 行の中の当たりに印を付ける (付け直す)
   markHead(h: HTMLElement) {
     h.querySelectorAll('mark').forEach(m => m.replaceWith(document.createTextNode(m.textContent || '')));
     h.normalize();
-    const q = St.q;
+    const q = DataTreeState.q;
     if (!q) return;
     const low = q.toLowerCase();
     h.querySelectorAll('span:not(.dt-tg):not(.dt-sum)').forEach(s => {

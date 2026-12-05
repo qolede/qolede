@@ -15,8 +15,8 @@
 import { ODP_SHAPES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { OfficeError, fontStack, h, hex6, imagePlaceholder, makeMedia, mediaFromBytes, num, parseXml, svgEl } from './prelude';
-import { ln, oa, odfKindOfMime, odfLenPx, odfUnsupported, okid, okids, opath, readOdfMeta } from './ods';
-import { addProps, applyText, baseR, collect, listLevel, newProps, odfNumber, papOf } from './odt';
+import { odfLocalName, odfAttr, odfKindOfMime, odfLenPx, odfUnsupported, odfChild, odfChildren, odfPath, readOdfMeta } from './ods';
+import { addProps, applyText, baseOdtRun, collectOdtStyles, listLevel, newProps, odfNumber, papOf } from './odt';
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
@@ -61,7 +61,7 @@ export function odfGradientAngle(raw: string | null | undefined, legacy: boolean
 }
 const legacyAngle = (el: Element) => {
   const root = el.ownerDocument ? el.ownerDocument.documentElement : null;
-  const v = parseFloat(oa(root, 'version') || '');
+  const v = parseFloat(odfAttr(root, 'version') || '');
   return !(v >= 1.3);
 };
 interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
@@ -69,36 +69,36 @@ const px = (s: string | null | undefined) => odfLenPx(s) || 0;
 export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
   const sroot = src.styles ? src.styles.documentElement : null, croot = src.content.documentElement;
-  if (sroot && sroot !== croot) collect(st, sroot);
-  collect(st, croot);
+  if (sroot && sroot !== croot) collectOdtStyles(st, sroot);
+  collectOdtStyles(st, croot);
   // グラデーションと、スタイルの中に入った箇条書きのスタイル (プレゼンテーションのスタイルが持つ)
   const gradients = new Map<string, Element>();
   for (const root of [sroot, croot]) {
     if (!root) continue;
-    for (const sec of okids(root)) {
-      if (ln(sec) !== 'styles' && ln(sec) !== 'automatic-styles') continue;
-      for (const s of okids(sec)) {
-        if (ln(s) === 'gradient' && oa(s, 'name')) gradients.set(oa(s, 'name') || '', s);
-        if (ln(s) === 'style') for (const ls of okids(s, 'list-style')) { const n = oa(ls, 'name'); if (n && !st.lists.has(n)) st.lists.set(n, ls); }
+    for (const sec of odfChildren(root)) {
+      if (odfLocalName(sec) !== 'styles' && odfLocalName(sec) !== 'automatic-styles') continue;
+      for (const s of odfChildren(sec)) {
+        if (odfLocalName(s) === 'gradient' && odfAttr(s, 'name')) gradients.set(odfAttr(s, 'name') || '', s);
+        if (odfLocalName(s) === 'style') for (const ls of odfChildren(s, 'list-style')) { const n = odfAttr(ls, 'name'); if (n && !st.lists.has(n)) st.lists.set(n, ls); }
       }
     }
   }
   // 【追加 0.824】図形描画 (odg) も、同じ draw:page の並び (office:drawing の下) なので同じ描き方で出す
   // 画像文書 (odi) は office:image の下に枠 (draw:frame) が直に並ぶので、それを 1 ページとして出す
-  const pres = opath(croot, 'body', 'presentation') || opath(croot, 'body', 'drawing');
-  const imageBody = pres ? null : opath(croot, 'body', 'image');
+  const pres = odfPath(croot, 'body', 'presentation') || odfPath(croot, 'body', 'drawing');
+  const imageBody = pres ? null : odfPath(croot, 'body', 'image');
   if (!pres && !imageBody) throw new OfficeError('OpenDocument のプレゼンテーション・図形描画として読めませんでした (ページがありません)。');
-  const pages = imageBody ? [imageBody] : okids(pres, 'page');
+  const pages = imageBody ? [imageBody] : odfChildren(pres, 'page');
   // スライドの大きさ: 最初のスライドのマスターページのページのレイアウト
   const masterOf = (name: string | null) => st.masters.get(name || '') || (st.firstMaster ? st.masters.get(st.firstMaster) : undefined);
-  const m0 = masterOf(pages[0] ? oa(pages[0], 'master-page-name') : null);
-  const lay = m0 ? st.layouts.get(oa(m0, 'page-layout-name') || '') : undefined;
-  const pp = okid(lay, 'page-layout-properties');
-  let W = px(oa(pp, 'page-width')) || 960, H = px(oa(pp, 'page-height')) || 720;
+  const m0 = masterOf(pages[0] ? odfAttr(pages[0], 'master-page-name') : null);
+  const lay = m0 ? st.layouts.get(odfAttr(m0, 'page-layout-name') || '') : undefined;
+  const pp = odfChild(lay, 'page-layout-properties');
+  let W = px(odfAttr(pp, 'page-width')) || 960, H = px(odfAttr(pp, 'page-height')) || 720;
   if (imageBody && !pp) {
     // 用紙の無い画像文書は、枠の右端・下端までの大きさにする
     let r = 0, b = 0;
-    for (const f of okids(imageBody)) { r = Math.max(r, px(oa(f, 'x')) + px(oa(f, 'width'))); b = Math.max(b, px(oa(f, 'y')) + px(oa(f, 'height'))); }
+    for (const f of odfChildren(imageBody)) { r = Math.max(r, px(odfAttr(f, 'x')) + px(odfAttr(f, 'width'))); b = Math.max(b, px(odfAttr(f, 'y')) + px(odfAttr(f, 'height'))); }
     if (r > 0 && b > 0) { W = r; H = b; }
   }
   let shapeCount = 0, images = 0;
@@ -136,8 +136,8 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     const chain: Element[] = [];
     const seen = new Set<string>();
     let cur: string | null = name;
-    while (cur && fam && !seen.has(cur) && chain.length < 16) { seen.add(cur); const s = fam.get(cur); if (!s) break; chain.unshift(s); cur = oa(s, 'parent-style-name'); }
-    for (const s of chain) { addProps(out, s); const ls = okid(s, 'list-style'); if (ls && oa(ls, 'name')) out.style['list-style-name'] = oa(ls, 'name') || ''; const lsn = oa(s, 'list-style-name'); if (lsn) out.style['list-style-name'] = lsn; }
+    while (cur && fam && !seen.has(cur) && chain.length < 16) { seen.add(cur); const s = fam.get(cur); if (!s) break; chain.unshift(s); cur = odfAttr(s, 'parent-style-name'); }
+    for (const s of chain) { addProps(out, s); const ls = odfChild(s, 'list-style'); if (ls && odfAttr(ls, 'name')) out.style['list-style-name'] = odfAttr(ls, 'name') || ''; const lsn = odfAttr(s, 'list-style-name'); if (lsn) out.style['list-style-name'] = lsn; }
     return out;
   }
   const fillOf = (g: Record<string, string>): Fill => {
@@ -145,7 +145,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     if (f === 'none') return { kind: 'none' };
     if (f === 'gradient') {
       const gr = gradients.get(g['fill-gradient-name'] || '');
-      if (gr) return { kind: 'gradient', from: hex6(oa(gr, 'start-color')) || '#FFFFFF', to: hex6(oa(gr, 'end-color')) || '#000000', angle: odfGradientAngle(oa(gr, 'angle'), legacyAngle(gr)) };
+      if (gr) return { kind: 'gradient', from: hex6(odfAttr(gr, 'start-color')) || '#FFFFFF', to: hex6(odfAttr(gr, 'end-color')) || '#000000', angle: odfGradientAngle(odfAttr(gr, 'angle'), legacyAngle(gr)) };
     }
     if (f === 'bitmap') return { kind: 'solid', color: hex6(g['fill-color']) || '#DDDDDD' };   // 模様の画像は描かず、色で
     if (f === 'solid' || f === 'gradient') return { kind: 'solid', color: hex6(g['fill-color']) || '#729FCF' };
@@ -171,13 +171,13 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   const paraStyle = (name: string | null): OdtProps => name ? chainProps('paragraph', name) : newProps();
   const readParas = (box: Element, gp: OdtProps, textStyleName: string | null): OdpPara[] => {
     const out: OdpPara[] = [];
-    const base = baseR();
+    const base = baseOdtRun();
     applyText(st, base, gp.text);
     const frameP = paraStyle(textStyleName);
     applyText(st, base, frameP.text);
     const counters = new Map<string, number[]>();
     const para = (p: Element, lv: ListLevel | null, label: string | null) => {
-      const ps = paraStyle(oa(p, 'style-name'));
+      const ps = paraStyle(odfAttr(p, 'style-name'));
       const R0: DocChp = Object.assign({}, base);
       applyText(st, R0, ps.text);
       const P = papOf(Object.assign({}, gp.para, frameP.para, ps.para));
@@ -188,11 +188,11 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
         for (let n = e.firstChild; n; n = n.nextSibling) {
           if (n.nodeType === 3) { const t = (n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '); if (t) runs.push({ text: t, R }); continue; }
           if (n.nodeType !== 1) continue;
-          const c = n as Element, k = ln(c);
-          if (k === 's') runs.push({ text: ' '.repeat(Math.min(1000, num(oa(c, 'c'), 1))), R });
+          const c = n as Element, k = odfLocalName(c);
+          if (k === 's') runs.push({ text: ' '.repeat(Math.min(1000, num(odfAttr(c, 'c'), 1))), R });
           else if (k === 'tab') runs.push({ text: '\t', R });
           else if (k === 'line-break') runs.push({ text: '\n', R });
-          else if (k === 'span') { const sn = oa(c, 'style-name'); const R2 = sn ? Object.assign({}, R) : R; if (sn) applyText(st, R2, textStyle(sn)); walk(c, R2, depth + 1); }
+          else if (k === 'span') { const sn = odfAttr(c, 'style-name'); const R2 = sn ? Object.assign({}, R) : R; if (sn) applyText(st, R2, textStyle(sn)); walk(c, R2, depth + 1); }
           else if (k === 'annotation' || k === 'bookmark' || k === 'note') continue;
           else walk(c, R, depth + 1);
         }
@@ -204,7 +204,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     };
     const block = (el: Element, list: { style: string | null; level: number } | null, depth: number) => {
       if (depth > ODT_DEPTH) return;
-      const k = ln(el);
+      const k = odfLocalName(el);
       if (k === 'p' || k === 'h') {
         let lv: ListLevel | null = null, label: string | null = null;
         if (list) {
@@ -223,39 +223,39 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
         return;
       }
       if (k === 'list') {
-        const style = oa(el, 'style-name') || (list ? list.style : null) || gp.style['list-style-name'] || null;
+        const style = odfAttr(el, 'style-name') || (list ? list.style : null) || gp.style['list-style-name'] || null;
         const level = list ? list.level + 1 : 1;
-        for (const item of okids(el)) {
-          if (ln(item) !== 'list-item' && ln(item) !== 'list-header') continue;
+        for (const item of odfChildren(el)) {
+          if (odfLocalName(item) !== 'list-item' && odfLocalName(item) !== 'list-header') continue;
           let first = true;
-          for (const c of okids(item)) {
-            if (ln(c) === 'list') block(c, { style, level }, depth + 1);
-            else { block(c, first && ln(item) === 'list-item' ? { style, level } : null, depth + 1); first = false; }
+          for (const c of odfChildren(item)) {
+            if (odfLocalName(c) === 'list') block(c, { style, level }, depth + 1);
+            else { block(c, first && odfLocalName(item) === 'list-item' ? { style, level } : null, depth + 1); first = false; }
           }
         }
       }
     };
-    for (const c of okids(box)) block(c, null, 0);
+    for (const c of odfChildren(box)) block(c, null, 0);
     return out;
   };
   // 位置と回転 (draw:transform="rotate (a) translate (x y)" のときは svg:x・svg:y が無い)
   const placeOf = (el: Element) => {
-    let x = px(oa(el, 'x')), y = px(oa(el, 'y')), rot = 0;
-    const tf = oa(el, 'transform');
+    let x = px(odfAttr(el, 'x')), y = px(odfAttr(el, 'y')), rot = 0;
+    const tf = odfAttr(el, 'transform');
     if (tf) {
       const r = /rotate\s*\(\s*(-?[\d.eE+-]+)\s*\)/.exec(tf);
       const t = /translate\s*\(\s*(-?[\d.]+[a-z]*)\s*,?\s*(-?[\d.]+[a-z]*)\s*\)/.exec(tf);
       if (r) rot = -Number(r[1]) * 180 / Math.PI;   // ODF は反時計回りのラジアン
       if (t) { x = px(t[1]); y = px(t[2]); }
     }
-    return { x, y, w: px(oa(el, 'width')), h: px(oa(el, 'height')), rot };
+    return { x, y, w: px(odfAttr(el, 'width')), h: px(odfAttr(el, 'height')), rot };
   };
   // 【修正 0.874】(0.848 のレビュー D5) 同じ要素 (draw:image) の埋め込みの画像は 1 回だけ取り出す。0.873 までは、フラット形式 (fodp・fodg) の
   // マスターページの画像を、スライドの数だけ base64 から解いて Blob を作った (fods は 0.860 で直してある)。
   // パッケージの中の参照は、odt (0.784) と同じく、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す。0.873 までは %20 などで書かれた画像が出なかった
   const embedded = new Map<Element, OfficeMediaRef>();
   const media = async (img: Element): Promise<OfficeMediaRef | null> => {
-    const href = oa(img, 'href');
+    const href = odfAttr(img, 'href');
     if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
       const rel = href.replace(/^(?:\.\/)+/, '');
       let m = await src.media.get(rel);
@@ -264,7 +264,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     }
     const hit = embedded.get(img);
     if (hit) return hit;
-    const bin = okid(img, 'binary-data');
+    const bin = odfChild(img, 'binary-data');
     let out: OfficeMediaRef = { url: null, kind: 'unknown' };
     if (bin && bin.textContent) {
       try {
@@ -285,31 +285,31 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   const shape = async (el: Element, depth: number): Promise<OdpShape | null> => {
     if (shapeCount > ODP_SHAPES) { cut = true; return null; }
     if (depth > ODT_DEPTH) return null;
-    const k = ln(el);
+    const k = odfLocalName(el);
     const gp = graphicProps(el);
     const g = gp.graphic;
     const pl = placeOf(el);
     const pad: [number, number, number, number] = [px(g['padding-top']), px(g['padding-right']), px(g['padding-bottom']), px(g['padding-left'])];
     const base: OdpShape = { kind: 'box', ...pl, fill: fillOf(g), stroke: strokeOf(g), paras: [], vAlign: g['textarea-vertical-align'] || 'top', pad };
-    const tsn = oa(el, 'text-style-name');
+    const tsn = odfAttr(el, 'text-style-name');
     switch (k) {
       case 'frame': {
         shapeCount++;
-        const tb = okid(el, 'text-box'), img = okid(el, 'image'), obj = okid(el, 'object') || okid(el, 'object-ole'), tbl = okid(el, 'table');
+        const tb = odfChild(el, 'text-box'), img = odfChild(el, 'image'), obj = odfChild(el, 'object') || odfChild(el, 'object-ole'), tbl = odfChild(el, 'table');
         if (tb) return { ...base, paras: readParas(tb, gp, tsn) };
         if (tbl) {
           // 【修正 0.874】(0.848 のレビュー D4) 結合セル (number-columns-spanned・number-rows-spanned) を colSpan・rowSpan にし、
           // 列の幅 (table:table-column のスタイルの column-width) も読む。0.873 までは結合を読まずにセルを左へ詰め、
           // 結合の右のセルが 1 列左の見出しの下に出た (結合に隠れるセル covered-table-cell は今までどおり出さない)
           const rows: OdpCell[][] = [];
-          const span = (c: Element, name: string) => Math.max(1, Math.min(200, Math.floor(num(oa(c, name), 1)) || 1));
-          for (const r of okids(tbl, 'table-row').slice(0, 200)) rows.push(okids(r).filter(c => ln(c) === 'table-cell').slice(0, 50)
+          const span = (c: Element, name: string) => Math.max(1, Math.min(200, Math.floor(num(odfAttr(c, name), 1)) || 1));
+          for (const r of odfChildren(tbl, 'table-row').slice(0, 200)) rows.push(odfChildren(r).filter(c => odfLocalName(c) === 'table-cell').slice(0, 50)
             .map(c => ({ paras: readParas(c, gp, null), cs: span(c, 'number-columns-spanned'), rs: span(c, 'number-rows-spanned') })));
           const cols: number[] = [];
           const colFam = st.byFamily.get('table-column');
-          for (const c of okids(tbl, 'table-column')) {
-            const cs = colFam ? colFam.get(oa(c, 'style-name') || '') : undefined;
-            const cw = px(oa(okid(cs, 'table-column-properties'), 'column-width'));
+          for (const c of odfChildren(tbl, 'table-column')) {
+            const cs = colFam ? colFam.get(odfAttr(c, 'style-name') || '') : undefined;
+            const cw = px(odfAttr(odfChild(cs, 'table-column-properties'), 'column-width'));
             for (let i = span(c, 'number-columns-repeated'); i > 0 && cols.length < 50; i--) cols.push(cw);
           }
           return { ...base, kind: 'table', rows, cols };
@@ -322,26 +322,26 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
       case 'rect': case 'custom-shape': case 'ellipse': case 'circle': {
         shapeCount++;
         let kind: OdpShape['kind'] = k === 'ellipse' || k === 'circle' ? 'ellipse' : 'box';
-        if (k === 'rect' && oa(el, 'corner-radius')) kind = 'roundrect';
-        if (k === 'custom-shape') { const eg = okid(el, 'enhanced-geometry'); kind = GEOM[oa(eg, 'type') || ''] || 'box'; }
+        if (k === 'rect' && odfAttr(el, 'corner-radius')) kind = 'roundrect';
+        if (k === 'custom-shape') { const eg = odfChild(el, 'enhanced-geometry'); kind = GEOM[odfAttr(eg, 'type') || ''] || 'box'; }
         return { ...base, kind, paras: readParas(el, gp, tsn) };
       }
       case 'line': case 'connector': {
         shapeCount++;
-        const x1 = px(oa(el, 'x1')), y1 = px(oa(el, 'y1')), x2 = px(oa(el, 'x2')), y2 = px(oa(el, 'y2'));
+        const x1 = px(odfAttr(el, 'x1')), y1 = px(odfAttr(el, 'y1')), x2 = px(odfAttr(el, 'x2')), y2 = px(odfAttr(el, 'y2'));
         return { ...base, kind: 'line', x: 0, y: 0, w: 0, h: 0, line: [x1, y1, x2, y2], stroke: base.stroke || { color: '#000000', width: 1, dash: false } };
       }
       case 'polyline': case 'polygon': {
         shapeCount++;
-        return { ...base, kind: 'poly', pts: oa(el, 'points') || '', vb: oa(el, 'viewBox') || ('0 0 ' + pl.w + ' ' + pl.h), closed: k === 'polygon', paras: readParas(el, gp, tsn) };
+        return { ...base, kind: 'poly', pts: odfAttr(el, 'points') || '', vb: odfAttr(el, 'viewBox') || ('0 0 ' + pl.w + ' ' + pl.h), closed: k === 'polygon', paras: readParas(el, gp, tsn) };
       }
       case 'path': {
         shapeCount++;
-        return { ...base, kind: 'path', d: oa(el, 'd') || '', vb: oa(el, 'viewBox') || ('0 0 ' + pl.w + ' ' + pl.h), paras: readParas(el, gp, tsn) };
+        return { ...base, kind: 'path', d: odfAttr(el, 'd') || '', vb: odfAttr(el, 'viewBox') || ('0 0 ' + pl.w + ' ' + pl.h), paras: readParas(el, gp, tsn) };
       }
       case 'g': {
         const children: OdpShape[] = [];
-        for (const c of okids(el)) { const s = await shape(c, depth + 1); if (s) children.push(s); }
+        for (const c of odfChildren(el)) { const s = await shape(c, depth + 1); if (s) children.push(s); }
         return { ...base, kind: 'group', x: 0, y: 0, w: 0, h: 0, rot: 0, children };
       }
       default: return null;
@@ -351,8 +351,8 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   const bgOf = (styleName: string | null): Fill | null => {
     if (!styleName) return null;
     const s = (st.byFamily.get('drawing-page') || new Map()).get(styleName);
-    const dp = okid(s, 'drawing-page-properties');
-    if (!dp || !oa(dp, 'fill')) return null;
+    const dp = odfChild(s, 'drawing-page-properties');
+    if (!dp || !odfAttr(dp, 'fill')) return null;
     const g: Record<string, string> = {};
     for (let i = 0; i < dp.attributes.length; i++) { let n = dp.attributes[i].localName || dp.attributes[i].name; const c = n.indexOf(':'); if (c >= 0) n = n.slice(c + 1); g[n] = dp.attributes[i].value; }
     return fillOf(g);
@@ -364,8 +364,8 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     const hit = masterShapes.get(master);
     if (hit) return hit;
     const out: OdpShape[] = [];
-    for (const c of okids(master)) {
-      if (ln(c) === 'notes' || PLACEHOLDER.test(oa(c, 'class') || '')) continue;
+    for (const c of odfChildren(master)) {
+      if (odfLocalName(c) === 'notes' || PLACEHOLDER.test(odfAttr(c, 'class') || '')) continue;
       const s = await shape(c, 0);
       if (s) out.push(s);
     }
@@ -374,23 +374,23 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   };
   const slides: OdpSlide[] = [];
   for (const pg of pages) {
-    const master = masterOf(oa(pg, 'master-page-name'));
-    const dps = (st.byFamily.get('drawing-page') || new Map()).get(oa(pg, 'style-name') || '');
-    const dpp = okid(dps, 'drawing-page-properties');
-    const bg = bgOf(oa(pg, 'style-name')) || bgOf(master ? oa(master, 'style-name') : null) || { kind: 'solid', color: '#FFFFFF' };
+    const master = masterOf(odfAttr(pg, 'master-page-name'));
+    const dps = (st.byFamily.get('drawing-page') || new Map()).get(odfAttr(pg, 'style-name') || '');
+    const dpp = odfChild(dps, 'drawing-page-properties');
+    const bg = bgOf(odfAttr(pg, 'style-name')) || bgOf(master ? odfAttr(master, 'style-name') : null) || { kind: 'solid', color: '#FFFFFF' };
     const shapes: OdpShape[] = [];
     // マスターページの飾り (プレースホルダーでないもの)
-    if (master && oa(dpp, 'background-objects-visible') !== 'false') {
+    if (master && odfAttr(dpp, 'background-objects-visible') !== 'false') {
       for (const s of await decoOf(master)) shapes.push(s);
     }
-    for (const c of okids(pg)) {
-      if (ln(c) === 'notes' || ln(c) === 'forms' || ln(c) === 'animations') continue;
+    for (const c of odfChildren(pg)) {
+      if (odfLocalName(c) === 'notes' || odfLocalName(c) === 'forms' || odfLocalName(c) === 'animations') continue;
       // 空のプレースホルダー (文字の無い枠) は、編集のための案内なので描かない
-      if (oa(c, 'placeholder') === 'true') continue;
+      if (odfAttr(c, 'placeholder') === 'true') continue;
       const s = await shape(c, 0);
       if (s) shapes.push(s);
     }
-    slides.push({ name: oa(pg, 'name') || '', bg, shapes });
+    slides.push({ name: odfAttr(pg, 'name') || '', bg, shapes });
   }
   return { w: W, h: H, slides, stats: { slides: slides.length, shapes: shapeCount, images }, cut };
 }
@@ -577,8 +577,8 @@ export async function openOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpMod
 export async function openFlatOdp(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdpModel> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
   const doc = parseXml(text, 'fodp', notes);
   const root = doc.documentElement;
-  if (ln(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
-  const kind = odfKindOfMime(oa(root, 'mimetype'));
+  if (odfLocalName(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
+  const kind = odfKindOfMime(odfAttr(root, 'mimetype'));
   if (kind && kind !== 'odp' && kind !== 'odg' && kind !== 'odi') throw new OfficeError(odfUnsupported(kind));
   const m = await readOdp({ content: doc, styles: doc, media: null, urls });
   return Object.assign(m, { info: readOdfMeta(doc) });

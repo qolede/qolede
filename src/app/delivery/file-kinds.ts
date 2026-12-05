@@ -336,24 +336,24 @@ export function groupSpecForFolder(folderName: string | null | undefined) {
 // querySelectorAll を 5 回走らせることになり、写真 1 万枚規模では
 // 読み込み時間に効く。レコードノードごとに 1 回だけ作って使い回す。
 // WeakMap なので XML を捨てたときの解放を妨げない。
-export const _recordLeafCache = new WeakMap<ParentNode, Element[]>();
+export const recordLeafCache = new WeakMap<ParentNode, Element[]>();
 export function recordLeaves(node: ParentNode | null): Element[] {
   if (!node) return [];
-  let v = _recordLeafCache.get(node);
+  let v = recordLeafCache.get(node);
   if (v === undefined) {
     v = Array.from(node.querySelectorAll('*')).filter((el: any) => el.children.length === 0);
-    _recordLeafCache.set(node, v);
+    recordLeafCache.set(node, v);
   }
   return v;
 }
 // タグ名の大文字化も、同じ葉に対して階層数×タグ候補数だけ繰り返していた。
 // 葉の配列ごとに 1 回だけ作る (recordLeaves は同じ配列を返すのでヒットする)。
-export const _upperNameCache = new WeakMap<Element[], string[]>();
+export const upperNameCache = new WeakMap<Element[], string[]>();
 export function leafUpperNames(leaves: Element[]) {
-  let u = _upperNameCache.get(leaves);
+  let u = upperNameCache.get(leaves);
   if (u === undefined) {
     u = leaves.map(l => l.nodeName.toUpperCase());
-    _upperNameCache.set(leaves, u);
+    upperNameCache.set(leaves, u);
   }
   return u;
 }
