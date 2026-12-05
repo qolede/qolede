@@ -34,6 +34,7 @@ export const SECOND_WINDOW_PX = 4096;                // 【追加 0.1068】別�
 export const PHOTO_PAIR_PX = 4096;                   // 【追加 0.1065】写真を 2 枚並べるとき、左に残す写真の長い辺の画素の上限 (写し取る大きさ)
 export const CAD_SNAP_POINTS = 400000;               // 【追加 0.1064】図面で測るときに吸い付く点を集める数の上限 (超えたら途中まで。欄に知らせる)
 export const CAD_FIND_TEXTS = 200000;                // 【追加 0.1064】図面の中の文字を探すときに集める文字の数の上限
+export const SXF_CHECK_ENTITIES = 3000000;           // 【追加 0.1096】AP202 の P21 の図面確認で、配置をほどいて確かめる図形の数の上限 (残りは確かめない)
 export const SPEC_PHOTO_FILES = 30000;               // 【追加 0.1062】要領の下見で中身 (Exif の撮影日時・画素数) を確かめる写真の数の上限 (残りは確かめない。一覧に知らせる)
 export const SPEC_PHOTO_HEAD = 131072;               // 【追加 0.1062】写真の頭を読む長さ (Exif と SOF がここに無ければ 1 MB まで読み直す)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
