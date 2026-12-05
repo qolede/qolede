@@ -549,8 +549,9 @@ const PrintUi_ = {
         e.preventDefault();
         e.stopPropagation();
         // 【追加 0.952】ヘルプ・読み取り結果の一覧などの下に隠れるときは開かない (パネルが窓の裏に開き、フォーカスも裏へ移った)
-        if (c.kind !== 'auth' && coveredByOverlay()) { showToast('先に開いている画面を閉じてください', 'warning'); return; }
+        if (c.kind !== 'auth' && c.kind !== 'inspect' && coveredByOverlay()) { showToast('先に開いている画面を閉じてください', 'warning'); return; }
         if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
+        else if (c.kind === 'inspect') { if (!(document.getElementById('inspect-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('印がまだありません', 'warning'); }   // 【追加 0.1063】
         else if (PrintUi.pop.hidden) PrintUi.open(); else PrintUi.run();
       } else if (e.key === 'Escape' && !PrintUi.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
         e.preventDefault();
@@ -587,6 +588,7 @@ const PrintUi_ = {
     const i = AppState.currentIndex;
     const fd = (i >= 0 && i < AppState.files.length) ? AppState.files[i] : null;
     if (AuthList.isOpen()) return { kind: 'auth', fd };   // 【追加 0.219】信憑性確認・改ざん検知の一覧
+    if (PrintUi.inspect && PrintUi.inspect.isOpen()) return { kind: 'inspect', fd };   // 【追加 0.1063】検査の印の一覧
     const start = document.getElementById('start-screen');
     if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
     if (fd.type === 'folder' && PrintUi.shown('view-folder')) return { kind: 'folder', fd };
@@ -645,6 +647,11 @@ const PrintUi_ = {
     let can = true;
     const note = [];
     switch (cur.kind) {
+      case 'inspect':   // 【追加 0.1063】
+        h += '<p class="pr-what">検査の印の一覧</p>';
+        note.push('一覧の「印刷…」で印刷します。');
+        can = false;
+        break;
       case 'auth':   // 【追加 0.219】一覧の上に出すことは普段ないが、念のため
         h += '<p class="pr-what">工事写真の信憑性確認・改ざん検知の一覧</p>';
         note.push('一覧の「印刷…」で印刷します。用紙は一覧の右上で選べます。');
@@ -1494,7 +1501,7 @@ const PrintUi_ = {
     if (PrintUi.busy) return;
     if (PrintUi.album && PrintUi.album.active && PrintUi.pop && !PrintUi.pop.hidden) { await PrintUi.album.run(); return; }   // 【追加 0.965】
     const cur: any = PrintUi.current();
-    if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUi.open(); return; }
+    if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth', 'inspect'].includes(cur.kind)) { PrintUi.open(); return; }
     if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUi.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6
     PrintUi.busy = true;
     cur.token = AppState.previewToken;   // 【追加 0.207】
@@ -1505,6 +1512,7 @@ const PrintUi_ = {
       PrintUi.cleanup();
       if (cur.kind === 'cad') { PrintUi.prepareCad(cur); ok = true; }
       else if (cur.kind === 'auth') ok = PrintUi.prepareAuth();   // 【追加 0.219】
+      else if (cur.kind === 'inspect') ok = !!PrintUi.inspect && PrintUi.inspect.prepare();   // 【追加 0.1063】
       else if (cur.kind === 'folder') ok = PrintUi.prepareRecords(cur);   // 【追加 0.246】
       else if (cur.kind === 'image') { await PrintUi.prepareImage(cur); ok = true; }   // 【変更 0.215】失敗は例外で止める
       else if (cur.kind === 'ooxml') ok = await PrintUi.prepareOoxml(cur);
@@ -1544,6 +1552,7 @@ const PrintUi_ = {
     let ok = false;
     if (cur.kind === 'cad') { PrintUi.prepareCad(cur); ok = true; }
     else if (cur.kind === 'auth') ok = PrintUi.prepareAuth();   // 【追加 0.219】
+    else if (cur.kind === 'inspect') ok = !!PrintUi.inspect && PrintUi.inspect.prepare();   // 【追加 0.1063】
     else if (cur.kind === 'image') {
       ok = PrintUi.prepareImageSync(cur);   // 【変更 0.215】
       // 【追加 0.786】写真を準備できなかったとき (切り替えの読み込み中・読めない・回した画像を作れない) は、ビューアーの画面を
@@ -1567,6 +1576,7 @@ export interface PrintAlbumHook {
 // 【追加 0.306】型 (中身は PrintUi_ のとおり。後から足す値はここに足す)
 export type PrintUiType = typeof PrintUi_ & {
   album: PrintAlbumHook | null;
+  inspect: { isOpen(): boolean; prepare(): boolean } | null;   // 【追加 0.1063】検査の印の一覧 (delivery/inspect-panel が入れる)
   btn: any;
   cur: any;
   pop: any;
@@ -1574,4 +1584,5 @@ export type PrintUiType = typeof PrintUi_ & {
 };
 export const PrintUi: PrintUiType = PrintUi_ as PrintUiType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
 PrintUi.album = null;   // 【追加 0.965】delivery/photo-album-print が入れる
+PrintUi.inspect = null;   // 【追加 0.1063】delivery/inspect-panel が入れる
 

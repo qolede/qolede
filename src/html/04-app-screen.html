@@ -30,6 +30,7 @@
       <div class="tb-group">
         <button class="tb-btn" id="attr-toggle-btn" title="属性を表示 / 隠す (A・Alt+Enter)">属性</button>
         <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知 (K)">信憑性確認</button>
+        <button class="tb-btn" id="tb-inspect" aria-pressed="false" title="検査の印 (検査済・指摘あり) とひとことを付ける (I)">検査の印</button><!-- 【追加 0.1063】 -->
         <button class="tb-btn" id="tb-compare" title="今の成果品と、別のフォルダ (訂正前・訂正後など) を比べる">比べる</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
         <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)">地図</button>
@@ -218,6 +219,7 @@
           <div><b>一覧へ戻る</b><span>Backspace、上の「一覧へ」</span></div>
           <div><b>属性</b><span>A</span></div>
           <div><b>信憑性確認</b><span>K</span></div>
+          <div><b>検査の印</b><span>I</span></div>
         </div>
         <!-- 【変更 0.979】よく使う操作 (上の 6 つ) を先頭に、キー操作を次に、ファイルの種類ごとの説明は畳んで後ろに置く (UIUX改良案 11)。
              0.978 までは先頭が標準PDFの技術的な説明 (3 段落) で、テキストを開いていても同じだった。開いているファイルの種類の説明は開いた状態で出す (toggleHelp) -->
@@ -233,6 +235,7 @@
           <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)。パネルの「閉じる」またはパネル内の Esc でも閉じる。名前の左の四角はレイヤの色で、今の背景で線を描く色で塗る (白/黒の色番号 7 は、白い背景では黒)。四角にマウスを載せると色の名前と色番号 (番号の無い色は #rrggbb の色コード) が出る</span>
           <span class="help-key">G</span><span>写真地図 (ワールドファイル .tfw・.jgw などの付いた画像・GeoTIFF)・シェープファイル (.shp) を国土地理院の地図に重ねる (右下の操作盤の「地図」と同じ。開けるファイルのときだけ)。左の一覧で同じフォルダの写真地図・.shp を重ねる / 外す。座標系は .prj・GeoTIFF の番号から決め、決まらなければ上の欄で平面直角座標系の系を選ぶ。図形を押すと .dbf の属性を出す。もう一度 G か Esc で元の表示に戻る。背景の地図はインターネットに繋がっているときだけ</span>
           <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
+          <span class="help-key">I</span><span>検査の印 (検査済・指摘あり) とひとことを付ける欄。印はブラウザーの中に成果品ごとに残る (一覧から CSV・印刷・CSV の読み戻し)</span>
           <span class="help-key">ツリーの OK・NG</span><span>写真の信憑性確認・改ざん検知の結果。開いた写真と、K の一覧で調べた写真に付きます。青OK・赤 NG・黄「一部」(一部未照合)。対象外の写真には付かない。フォルダの「NG 3」はその下のNGの数</span>
           <span class="help-key">R / Shift + R</span><span>表示を右へ / 左へ 90 度回す (写真・画像・図面・PDF)。画面の表示だけでファイルは変わらない。別のファイルへ移ると元の向きに戻る</span>
           <span class="help-key">F</span><span>全画面表示の切り替え</span>
@@ -329,6 +332,34 @@
         <div class="auth-scroll"><table class="auth-table">
           <thead><tr><th>No.</th><th>ファイル</th><th>信憑性確認・改ざん検知</th><th>画像</th><th>撮影日時の値</th><th>撮影日時</th><th>作成ソフト・備考</th></tr></thead>
           <tbody id="auth-tbody"></tbody></table></div>
+      </div>
+    </div>
+    <!-- 【追加 0.1063】検査の印とひとこと: 今のファイルに付ける小さな欄 (裏の表示はそのまま操作できる) と、印の一覧 -->
+    <div id="inspect-pop" role="region" aria-label="検査の印" hidden>
+      <div class="ip-head"><b>検査の印</b><span id="ip-file" class="ip-file"></span><button type="button" class="pop-close" id="ip-close" aria-label="検査の印を閉じる" title="閉じる (I)">&times;</button></div>
+      <div class="ip-states" role="group" aria-label="印">
+        <button type="button" class="ip-state" data-state="" aria-pressed="false" title="印を外す">未</button>
+        <button type="button" class="ip-state done" data-state="done" aria-pressed="false" title="検査済にする">検査済</button>
+        <button type="button" class="ip-state issue" data-state="issue" aria-pressed="false" title="指摘ありにする">指摘あり</button>
+        <button type="button" class="ip-next" id="ip-next" title="次のファイルへ (→)">次へ ▶</button>
+      </div>
+      <textarea id="ip-note" rows="2" maxlength="2000" placeholder="ひとこと (指摘の内容など。打つとそのまま残ります)" aria-label="ひとこと"></textarea>
+      <div class="ip-foot"><span id="ip-count"></span><button type="button" class="tb-btn" id="ip-list">一覧…</button></div>
+    </div>
+    <div id="overlay-inspect" role="dialog" aria-modal="true" aria-label="検査の印の一覧" hidden>
+      <div class="auth-card">
+        <button type="button" class="readlog-close" id="inspect-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
+        <h2>検査の印の一覧</h2>
+        <p class="auth-note">印とひとことは、このブラウザーの中に成果品ごとに残ります (次に同じ成果品を開いても残っています)。
+        別のパソコンへは「CSV で保存」で持っていき、「CSV を読む」で続きから検査できます。ブラウザーの閲覧データを消すと印も消えます。</p>
+        <div class="auth-bar"><span id="inspect-summary"></span>
+          <label><input type="checkbox" id="inspect-issueonly"> 指摘ありだけ表示</label>
+          <button class="tb-btn" id="inspect-csv">CSV で保存</button>
+          <button class="tb-btn" id="inspect-load">CSV を読む…</button><input type="file" id="inspect-file" accept=".csv,text/csv" hidden>
+          <button class="tb-btn" id="inspect-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div>
+        <div class="auth-scroll"><table class="auth-table inspect-table">
+          <thead><tr><th>No.</th><th>ファイル</th><th>印</th><th>ひとこと</th><th>更新日時</th></tr></thead>
+          <tbody id="inspect-tbody"></tbody></table></div>
       </div>
     </div>
     <div id="custom-tooltip"></div>

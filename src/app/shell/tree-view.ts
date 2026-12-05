@@ -3,7 +3,8 @@ import { escapeHtml, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from './show-preview';
 import { Icons } from '../delivery/file-kinds';
-import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { TreeAuth } from '../delivery/tree-auth';
+import { InspectStore } from '../delivery/inspect-store';   // 【追加 0.1063】検査の印   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { updateNavState } from './history-nav';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
@@ -33,6 +34,7 @@ export interface TreeNode {
   // 【追加 0.1060】管理項目の値 (工種・撮影箇所・発議事項など) の照合用の文字 (値を \u0001 でつないだもの) と、元の組。
   //   hitField は、名前では合わず管理項目の値で合ったときの「項目名: 値」(行の後ろに小さく出す)
   keyFieldSrc?: [string, string][] | null; keyFields?: string; hitField?: string;
+  inspIssue?: number;   // 【追加 0.1063】この下の、検査で「指摘あり」の印を付けたファイルの数 (delivery/inspect-store が数える)
   authNg?: number;   // この下の信憑性確認が NG の写真の数 (delivery/tree-auth の TreeAuth が数える。0.449 までは 14-pdf-meta-auth)
 }
 const TreeView_ = {
@@ -95,6 +97,7 @@ const TreeView_ = {
     };
     walk(treeDataNodes, 0, -1);
     try { TreeAuth.recount(); } catch (e) { devLog('TreeAuth.recount', e); }   // 【追加 0.219】フォルダの NG の数
+    try { InspectStore.recount(TreeView.nodes); } catch (e) { devLog('InspectStore.recount', e); }   // 【追加 0.1063】フォルダの「指摘あり」の数
     const probeH = parseInt(getComputedStyle(document.documentElement)
       .getPropertyValue('--tree-row-h'), 10);
     if (probeH > 0) TreeView.rowH = probeH;
@@ -188,6 +191,7 @@ const TreeView_ = {
         '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
         (n.match && n.hitField && TreeView.filterText ? '<span class="tree-hitfield" title="管理項目の値で一致">' + escapeHtml(n.hitField) + '</span>' : '') +   // 【追加 0.1060】
         (n.offSpec ? '<span class="tree-offspec" title="要領のフォルダ一覧にない名前です">要領外</span>' : '') +
+        InspectStore.badgeHtml(n) +   // 【追加 0.1063】検査の印
         TreeAuth.badgeHtml(n) +   // 【追加 0.219】
         '</div>';
     }
