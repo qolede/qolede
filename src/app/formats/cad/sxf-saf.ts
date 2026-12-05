@@ -4,9 +4,9 @@
 //   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押して属性を見る機能は今は無い。
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
-import { markRasterBlue, SxfCheck } from '../../../cad-engine/index';
+import { CadInsert, DocumentPostProcessor, markRasterBlue, SxfCheck } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
-import { SAF_FILE_BYTES } from '../../../common/limits';   // 【追加 0.705】
+import { SAF_FILE_BYTES, SXF_CHECK_ENTITIES } from '../../../common/limits';   // 【追加 0.705】
 import type { CadDocument } from '../../../cad-engine/index';
 import { escapeHtml } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
@@ -110,6 +110,9 @@ export const SxfSaf = {
   checkRows(doc: CadDocument, seq: CadEntity[] | null) {
     const notes = [...(doc._sxfCheck || [])];
     const pl = (doc.paperLayouts() || [])[0];
+    // 【追加 0.1096】AP202 の P21 は描く側が並びを作らない (定義の順に描くのは SFC だけ) ので、配置をほどいた図形で確かめる。0.1095 までは
+    //   P21 では用紙外・重複・文字の大きさの確認が出なかった
+    if (!seq && pl && doc._sxfCheck) seq = SxfSaf.flatten(doc);
     if (seq && pl) { try { notes.push(...SxfCheck.afterLayout(seq, pl.paperW, pl.paperH)); } catch (e) { void e; } }
     if (!notes.length) return '';
     const mark = (lv: string) => (lv === 'error' ? '✖ ' : lv === 'warn' ? '⚠ ' : '');
@@ -117,6 +120,21 @@ export const SxfSaf = {
     let h = row('図面確認', bad ? '合わない・確かめる所 ' + bad + ' 件 (CAD 製図基準の定型確認。電子納品チェックシステムの代わりではありません)' : '定型確認で気になる所はありません');
     for (const n of notes) h += row('確認 ' + n.item, mark(n.level) + n.text);
     return h;
+  },
+  // 【追加 0.1096】配置 (CadInsert) をほどいた用紙の座標の図形。入れ子は 8 段まで、図形は SXF_CHECK_ENTITIES まで
+  flatten(doc: CadDocument): CadEntity[] {
+    const out: CadEntity[] = [], blocks = doc.blocks();
+    const walk = (es: CadEntity[], d: number) => {
+      for (const e of es) {
+        if (out.length >= SXF_CHECK_ENTITIES) return;
+        if (e instanceof CadInsert) {
+          const b = blocks[e.blockName()];
+          if (b && d < 8) walk(DocumentPostProcessor.transformInsertEntities(e, b, blocks, d), d + 1);
+        } else out.push(e);
+      }
+    };
+    walk(doc.entities(), 0);
+    return out;
   },
   // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す
   async prepare(fileData: FileRec, doc: CadDocument) {
