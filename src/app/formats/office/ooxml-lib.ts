@@ -3,7 +3,7 @@ import type { BundledSource, BundledUrl } from '../../../common/bundled-code';
 import { OOXML_LIB_IMPORT_DEPTH } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
-import { applyLinkGuard, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.178】外部ライブラリ @silurus/ooxml (xlsx・docx・pptx の表示) の読み込み役
@@ -19,6 +19,10 @@ import { applyLinkGuard, resolveOoxmlRefs } from '../../../common/lib-patches.mj
 //   ・同梱していない部品 (描画を Worker で行う方式の部品) は、読み込もうとしたら
 //     例外を出す小さな代わりのモジュールにする (既定の使い方では読まれない)。
 // =================================================================================================
+// 【追加 0.1106】渡す部品の名前とモジュールの中の名前
+export const OOXML_EXTRAS: ReadonlyArray<readonly [string, string]> = [
+  ['math', 'math.mjs'], ['chartEx', 'chart-ex.mjs'], ['threeD', 'three-d.mjs'], ['regionMap', 'region-map.mjs'], ['tiff', 'tiff.mjs'],
+];
 export const OoxmlLib = {
   DIR: 'qolede-ooxml-0.91.1.claudecode/',    // 【注記 0.515】埋め込みが無いときだけ見る置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
                                              // 【変更 0.762】同梱の版 (lib-patches.mjs の OOXML.version) に合わせて 0.88.0 から 0.89.11 にした (レビュー指摘 F2)。【変更 0.828】0.90.0 にした。【変更 0.949】0.91.0 にした。【変更 0.976】0.91.1 にした
@@ -119,6 +123,7 @@ export const OoxmlLib = {
       let src = resolveOoxmlRefs(f.s, (n: string) => OoxmlLib.url(n, depth + 1));
       // 【変更 0.391】0.89 からリンクの判定は hyperlink-* ではなく別の部品 (bounded-raw-part-cache-*) に入ったので、名前ではなく中身で探す
       src = OoxmlLib.guardLinks(src, name);
+      src = applyMathEngineUrl(src, name);   // 【追加 0.1106】数式の部品が描き手 (mathjax-stix2.js) を同梱のものから読むように
       code = bundled(src);
     }
     const u = bundledBlobUrl(code);
@@ -152,6 +157,34 @@ export const OoxmlLib = {
     if (!(h[0] === 0xD0 && h[1] === 0xCF && h[2] === 0x11 && h[3] === 0xE0)) return null;
     const e = (name.split('.').pop() || '').toLowerCase();
     return /^(doc|dot)$/.test(e) ? 'doc' : /^(xls|xlt)$/.test(e) ? 'xls' : /^(ppt|pps|pot)$/.test(e) ? 'ppt' : null;
+  },
+  // 【追加 0.1106】ライブラリが「使う側が渡したときだけ使う」部品 (同梱はしていたが 0.1105 まで渡していなかった)。
+  //   math: Word・PowerPoint の数式 (OMML) を MathJax (STIX2 の字形を内蔵) で描く。描き手 (約 4 MB) は数式のある文書を開いたときに読む。
+  //   chartEx: Excel 2016 からのグラフ (じょうご・パレート・箱ひげ・サンバースト・ツリーマップ・ヒストグラム・ウォーターフォール)。
+  //   threeD: 3-D のグラフ。regionMap: 地図のグラフ (Natural Earth の境界)。tiff: 文書に貼った TIFF の画像。
+  // どれも読むだけでは何も取りに行かない。1 つが読めなくても、ほかの部品と文書の表示は続ける (その部分だけ今までどおり描かない)
+  extrasP: null as Promise<Record<string, unknown>> | null,
+  extras(): Promise<Record<string, unknown>> {
+    if (!OoxmlLib.extrasP) {
+      OoxmlLib.extrasP = (async () => {
+        await OoxmlLib.loadScript('common');
+        const out: Record<string, unknown> = {};
+        for (const [key, part] of OOXML_EXTRAS) {
+          try {
+            const m = await importBundled(OoxmlLib.url(part));
+            if (m && m[key]) out[key] = m[key];
+          } catch (e) { console.warn('ooxml: 部品 ' + part + ' を読めません', e); }
+        }
+        return out;
+      })();
+      OoxmlLib.extrasP.catch(() => { OoxmlLib.extrasP = null; });
+    }
+    return OoxmlLib.extrasP;
+  },
+  // 【追加 0.1106】表示・印刷・縮小画像で同じに渡すオプション。regionalFormat は数値・日付の書式の「地域の既定」(既定の auto はブラウザの言語で、
+  // 英語のブラウザだと和暦・円の既定の書式が米国式になる)。0.91 で無くなった useGoogleFonts は渡さない (渡すと注意が出るだけ)
+  async baseOptions(): Promise<Record<string, unknown>> {
+    return Object.assign({ cjkFallback: 'jp', regionalFormat: 'ja-JP' }, await OoxmlLib.extras());
   },
   async module(kind: string): Promise<any> {   // @silurus/ooxml のモジュール (型の宣言が無い)
     await Promise.all([OoxmlLib.loadScript('common'), OoxmlLib.loadScript(kind)]);

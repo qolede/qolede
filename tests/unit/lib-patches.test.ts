@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, ezjwwScriptSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, ezjwwScriptSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 
 function packParts(): Record<string, string> {
   const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
@@ -91,6 +91,23 @@ describe('実行時の書き換え', () => {
     expect(applyLinkGuard(LINK_GUARD.find)).toBe(LINK_GUARD.replace);
     expect(() => applyLinkGuard('const a = 1;', LINK_GUARD.part)).toThrow(/0 か所/);
     expect(() => applyLinkGuard(LINK_GUARD.find + LINK_GUARD.find, 'other.js')).toThrow(/2 か所/);
+  });
+  // 【追加 0.1106】数式の部品の描き手の置き場
+  test('数式の描き手の置き場は、数式の部品に 1 か所だけあり、同梱の描き手を指す形にする', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(MATH_ENGINE_URL.find)).map(([n]) => n)).toEqual([MATH_ENGINE_URL.part]);
+    expect(parts['mathjax-stix2.js']).toContain('__ooxmlStix2=');   // 描き手は同梱していて、読むと globalThis に置くクラシックなスクリプト
+    expect(parts['mathjax-stix2.js']).not.toMatch(/\bnew Function\(|\beval\(|\bfetch\(|\bimportScripts\(/);   // CSP に unsafe-eval が無くても動き、外へ取りに行かない
+    const after = applyMathEngineUrl(parts[MATH_ENGINE_URL.part], MATH_ENGINE_URL.part);
+    expect(after).not.toContain('import.meta.url).href,r=null');
+    expect(after.split(MATH_ENGINE_URL.replace).length - 1).toBe(1);
+    expect(applyMathEngineUrl('const a = 1;', 'other.js')).toBe('const a = 1;');
+    expect(() => applyMathEngineUrl('const a = 1;', MATH_ENGINE_URL.part)).toThrow(/0 か所/);
+  });
+  test('使う側が渡す部品 (数式・新しいグラフ・3-D・地図・TIFF) は同梱していて、それぞれの名前で出す', () => {
+    for (const [key, part] of [['math', 'math.mjs'], ['chartEx', 'chart-ex.mjs'], ['threeD', 'three-d.mjs'], ['regionMap', 'region-map.mjs'], ['tiff', 'tiff.mjs']]) {
+      expect(parts[part], part).toBeTruthy();
+      expect(parts[part], part).toMatch(new RegExp('export\\{[^}]*\\bas ' + key + '\\b'));
+    }
   });
   test('参照の印は import() と URL に分けて差し替える', () => {
     expect(resolveOoxmlRefs('import("@@QD:a.mjs@@");from "@@QD:b.mjs@@";', n => 'blob:' + n))
