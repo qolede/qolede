@@ -252,15 +252,17 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
         // 食い違い、ブロック参照が一切見つからなくなる。詳細はDwgHelpers.
         // uniquifyAnonymousBlockNameのコメントを参照。
         const bName = DwgHelpers.uniquifyAnonymousBlockName(rawBName, h);
-        bCtx.reader.readBit();
-        bCtx.reader.readBit();
-        bCtx.reader.readBit();
-        bCtx.reader.readBit();
-        bCtx.reader.readBit();
-        bCtx.reader.readBit();
-        bCtx.reader.readBit();
-        const oCnt = bCtx.reader.readBL();
+        // 【修正 0.1087】所有の数 (BL) は、外部参照でも上書きの外部参照でもないブロックだけが持つ (ezdwg 0.22 の CHANGELOG の失敗の型)。
+        // 0.1086 までは外部参照のブロックでも読み、そこから後ろ (基点など) がずれていた。R2007 からは外部参照の番号 (BS) が無い
+        const bFlags: boolean[] = [];   // 64 の旗・依存・無名・属性・外部参照・上書き・読み込み済み
+        for (let i = 0; i < 7; i++) bFlags.push(!!bCtx.reader.readBit());
+        const oCnt = bFlags[4] || bFlags[5] ? 0 : bCtx.reader.readBL();
         const basePt = bCtx.reader.read3BD();
+        if (bFlags[4] || bFlags[5]) {   // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す (ファイル名は文字列の流れで名前の次)
+          let xrefPath = '';
+          try { xrefPath = bCtx.stringReader ? bCtx.stringReader.readTU() : ''; } catch { xrefPath = ''; }
+          ParseWarn.xref(rawBName, xrefPath);
+        }
         bCtx.handleReader.readHandle();
         for (let i = 0; i < bnReac; i++) bCtx.handleReader.readHandle();
         if (!bxD) bCtx.handleReader.readHandle();
