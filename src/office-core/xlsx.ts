@@ -55,6 +55,7 @@ export interface XlWorkbook {
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
   /** 【追加 0.1081】既定のパスワードで暗号化を解いて読んだ (xls) */
   decrypted?: boolean;
+  biff5?: boolean;   // 【追加 0.1083】Excel 5.0 / 95 のブック
   defaultFont: { name: string; sz: number }; theme?: OfficeTheme;
 }
 /** 共有文字列 1 つ (書式付きなら runs に分けて持つ) */

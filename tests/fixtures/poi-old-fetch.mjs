@@ -1,0 +1,39 @@
+// 【追加 0.1083】Excel 5.0 / 95 (BIFF5) と Word 6.0 / 95 の試験の見本を取ってくる (リポジトリには入れない)。
+//   node tests/fixtures/poi-old-fetch.mjs      (tests/fixtures/poi-old/ に置く。もうあれば何もしない)
+// 見本は Apache POI (https://github.com/apache/poi、Apache-2.0) のコミット dfa0854 の test-data/spreadsheet・document。
+// SHA-256 が違えば置かない。取れないとき (つながらない場所) は何もせずに終わり、見本を使う試験は飛ばす。
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(here, 'poi-old');
+const BASE = 'https://raw.githubusercontent.com/apache/poi/dfa08541f18c3d11c0202d6f5887060329b55330/test-data/';
+const FILES = {
+  'spreadsheet/testEXCEL_95.xls': 'ac0ce3a2eff43e32e56d6b789df6aaa1645ae846d22fa3a2fe3057391d0f1cae',   // BIFF5 (流れ Book)
+  'spreadsheet/BOOK_in_capitals.xls': '26f541119e88b4f97433b5c1581ba67ccd7d55f3ece1361c8ec14b8a62b6ea17',   // BIFF8 だが流れの名前が BOOK
+  'spreadsheet/60284.xls': '2f96ebb78c473cff7db826f4a3659368d3f874bf446af468b846f3f715360573',   // BIFF5 で暗号化
+  'document/Word6.doc': '58ea3347378e85e7c8d19ad64e74ad533b2f51b30f047594b434f380712f8b50',
+  'document/Word95.doc': 'a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789',
+  'document/Word6_sections.doc': '2786192392dbd409db0ad80a955960e762f98d939608c282106cf8b8ec951a55',
+};
+
+export async function fetchPoiOld() {
+  for (const [name, sum] of Object.entries(FILES)) {
+    const to = path.join(OUT, path.basename(name));
+    if (fs.existsSync(to)) continue;
+    const res = await fetch(BASE + name, { signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + name);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const got = crypto.createHash('sha256').update(buf).digest('hex');
+    if (got !== sum) throw new Error('SHA-256 が違う: ' + name + ' ' + got);
+    fs.mkdirSync(OUT, { recursive: true });
+    fs.writeFileSync(to, buf);
+  }
+  return true;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  fetchPoiOld().then(() => console.log('見本を置いた:', OUT), (e) => { console.log('見本を取れなかった (試験は飛ばす):', e.message); });
+}
