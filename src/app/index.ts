@@ -15,6 +15,8 @@ export * from './formats/text/text-view';
 export * from './shell/preview-strategies';
 export * from './shell/image-hold';   // 【追加 0.462】ImageHold (0.461 は 17-image-gallery)
 export * from './shell/unsupported';  // 【追加 0.445】showUnsupported (0.444 までは 06-preview)
+export * from './shell/archive-view';   // 【追加 0.1011】書庫の目次の差し込み口 (0.1010 までは shell/unsupported)
+export * from './formats/cad/cad-empty';   // 【追加 0.1011】図形の無い図面の案内 (0.1010 までは shell/unsupported)
 export * from './delivery/ref-strip';
 export * from './shell/show-preview';   // 【追加 0.410】
 export * from './delivery/folder-scan';

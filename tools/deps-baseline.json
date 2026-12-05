@@ -17,6 +17,7 @@
     "app/delivery/ref-strip.ts -> app/shell/thumbnails.ts",
     "app/delivery/tree-auth.ts -> app/delivery/photo-auth.ts",
     "app/delivery/tree-auth.ts -> app/shell/tree-view.ts",
+    "app/formats/cad/cad-empty.ts -> app/shell/unsupported.ts",
     "app/formats/image/svg-layers.ts -> app/formats/pdf/pdf-view.ts",
     "app/formats/image/svg-layers.ts -> app/shell/layer-page-bars.ts",
     "app/formats/image/tiff-pager.ts -> app/formats/pdf/pdf-view.ts",
@@ -110,6 +111,7 @@
     "app/shell/touch-ui.ts -> app/shell/tree-view.ts",
     "app/shell/tree-view.ts -> app/delivery/tree-auth.ts",
     "app/shell/tree-view.ts -> app/shell/history-nav.ts",
-    "app/shell/tree-view.ts -> app/shell/show-preview.ts"
+    "app/shell/tree-view.ts -> app/shell/show-preview.ts",
+    "app/shell/unsupported.ts -> app/formats/cad/cad-empty.ts"
   ]
 }

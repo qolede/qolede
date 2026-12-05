@@ -3,7 +3,7 @@ import { pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { PdfPane } from '../formats/pdf/pdf-view';
 import { OfficeView } from '../formats/office/office-view';
-import { CadEmpty } from './unsupported';   // 【追加 0.902】
+import { CadEmpty } from '../formats/cad/cad-empty';   // 【追加 0.902】【変更 0.1011】0.1010 までは shell/unsupported
 import { TextView } from '../formats/text/text-view';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { GridView } from '../formats/geo/grid-view';   // 【追加 0.958】.xyz の段彩

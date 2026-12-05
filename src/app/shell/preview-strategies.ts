@@ -26,7 +26,9 @@ import { StatusBar } from './status-bar';
 import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
-import { ArchiveView, CadEmpty, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
+import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】

@@ -28,7 +28,8 @@ import { Busy } from '../base/busy';   // 【追加 0.960】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
 import { isPreviewStale } from '../formats/pdf/pdf-view';
-import { ArchiveView, showUnsupported } from '../shell/unsupported';
+import { showUnsupported } from '../shell/unsupported';
+import { ArchiveView } from '../shell/archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { TreeMode } from './class-tree';
 import { TreeView, showStartScreen } from '../shell/tree-view';
 import { FileInfo } from '../shell/file-info';
