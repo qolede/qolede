@@ -31,6 +31,7 @@
         <button class="tb-btn" id="attr-toggle-btn" title="属性を表示 / 隠す (A・Alt+Enter)">属性</button>
         <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知 (K)">信憑性確認</button>
         <button class="tb-btn" id="tb-inspect" aria-pressed="false" title="検査の印 (検査済・指摘あり) とひとことを付ける (I)">検査の印</button><!-- 【追加 0.1063】 -->
+        <button class="tb-btn" id="tb-dmap" title="成果品の地図: 境界座標の枠と、写真の撮影位置 (GPS) を国土地理院の地図に出す">成果品の地図</button><!-- 【追加 0.1066】 -->
         <button class="tb-btn" id="tb-compare" title="今の成果品と、別のフォルダ (訂正前・訂正後など) を比べる">比べる</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
         <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)">地図</button>
@@ -373,6 +374,16 @@
       </div>
       <textarea id="ip-note" rows="2" maxlength="2000" placeholder="ひとこと (指摘の内容など。打つとそのまま残ります)" aria-label="ひとこと"></textarea>
       <div class="ip-foot"><span id="ip-count"></span><button type="button" class="tb-btn" id="ip-list">一覧…</button></div>
+    </div>
+    <!-- 【追加 0.1066】成果品の地図 (delivery/delivery-map) -->
+    <div id="overlay-dmap" role="dialog" aria-modal="true" aria-label="成果品の地図" hidden>
+      <div class="auth-card dmap-card">
+        <button type="button" class="readlog-close" id="dmap-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
+        <h2>成果品の地図</h2>
+        <p class="auth-note">管理ファイルの境界座標の枠 (緑) と、写真の撮影位置 (写真の Exif の GPS。枠の中は青、外は赤) を出します。背景の地図の画像だけを国土地理院から読みます (写真・座標はどこへも送りません)。点を押すと写真の名前と「開く」が出ます。</p>
+        <div class="auth-bar"><span id="dmap-summary"></span><button class="tb-btn" id="dmap-fit">全体</button><button class="tb-btn" id="dmap-base">背景: 写真</button></div>
+        <div id="dmap-map" class="gm-map"></div>
+      </div>
     </div>
     <div id="overlay-inspect" role="dialog" aria-modal="true" aria-label="検査の印の一覧" hidden>
       <div class="auth-card">

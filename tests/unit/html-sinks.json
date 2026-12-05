@@ -542,5 +542,35 @@
   "match": "pop.innerHTML = PhotoAlbum.panelHtml()",
   "method": "escape",
   "why": "写真台帳の設定 (0.965)。固定の文字列と数、分類・表紙の値は esc"
+ },
+ {
+  "file": "app/delivery/delivery-map.ts",
+  "match": "L.control.attribution({",
+  "method": "fixed",
+  "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.1066)"
+ },
+ {
+  "file": "app/delivery/delivery-map.ts",
+  "match": "attribution: ATTR",
+  "method": "fixed",
+  "why": "地図の出典 ATTR (formats/geo/geo-map)。固定の文字列だけ (0.1066)"
+ },
+ {
+  "file": "app/delivery/delivery-map.ts",
+  "match": "r.bindTooltip(tip)",
+  "method": "textContent",
+  "why": "境界座標の枠の名前 (管理ファイルの文字)。要素を渡し、中身は textContent (0.1066)"
+ },
+ {
+  "file": "app/delivery/delivery-map.ts",
+  "match": "m.bindPopup(box)",
+  "method": "textContent",
+  "why": "写真の表題・ファイル名。要素を渡し、中身は textContent (0.1066)"
+ },
+ {
+  "file": "common/delivery-geo.ts",
+  "match": "new DOMParser().parseFromString(clean, 'text/xml')",
+  "method": "parse-only",
+  "why": "成果品の地図 (0.1066)。INDEX_C・INDEX_D の境界座標を解析するだけで、DOM には入れない。読むのは数と名前の文字の値"
  }
 ]

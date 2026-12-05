@@ -32,6 +32,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ECMA-376 (Office Open XML)](https://ecma-international.org/publications-and-standards/standards/ecma-376/)、[Microsoft Office File Formats ([MS-DOC] など)](https://learn.microsoft.com/en-us/openspecs/office_file_formats/) | Word・Excel・PowerPoint の表示の補い | 表示の本体は @silurus/ooxml |
 | [OpenDocument 1.3 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.3/) | ods・odt・odp の読み取り | |
 | [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換 | |
+| 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
 
 ## 2. 同梱しているライブラリ・書体 Bundled Libraries and Fonts
 
