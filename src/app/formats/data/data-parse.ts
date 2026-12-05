@@ -5,32 +5,32 @@ import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../common/lim
 import { LandXml } from '../landxml/landxml-summary';
 
 /** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
-export interface Ent {
+export interface DataNode {
   k: string | null;        // 名前 (JSON の鍵・配列の番号・NDJSON の行)。XML は null
   v: unknown;              // 値 (XML は Node)
   p: string;               // 道筋 (帯に出す・コピーする)
   d: number;               // 深さ (上の段が 0)
   idx?: boolean;           // 配列の番号
-  kc?: Ent[];              // 子 (一度作ったら使い回す)
+  kc?: DataNode[];              // 子 (一度作ったら使い回す)
   el?: HTMLElement;        // 画面の行 (作ったとき)
   bad?: string;            // NDJSON の読み取れない行の理由
-  up?: Ent;                // 親 (検索で当たった行までの並びを作る・循環を見つける)。【追加 0.407】
-  loop?: Ent;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
+  up?: DataNode;                // 親 (検索で当たった行までの並びを作る・循環を見つける)。【追加 0.407】
+  loop?: DataNode;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
   tree?: boolean;          // 【追加 0.900】値が JSON から作ったもの (循環も共有も無い木)。子に引き継ぎ、循環の見張りを飛ばす
 }
-export type Fmt = 'json' | 'yaml' | 'xml' | 'ndjson';
-export interface Parsed { fmt: Fmt; top: Ent[]; xml: boolean; landxml?: [string, string][] | null;
+export type DataFormat = 'json' | 'yaml' | 'xml' | 'ndjson';
+export interface Parsed { fmt: DataFormat; top: DataNode[]; xml: boolean; landxml?: [string, string][] | null;
   /** 【追加 0.785】JSON の同じ名前のキーの数と、最初のものの道筋 */
   dup?: { n: number; first: string } | null; }   // landxml: 【追加 0.479】LandXML の概要
 
 // 拡張子 → 木で見る形式
-const EXT_FMT: Record<string, Fmt> = {
+const EXT_FMT: Record<string, DataFormat> = {
   json: 'json', geojson: 'json', jsonld: 'json', topojson: 'json',
   ndjson: 'ndjson', jsonl: 'ndjson',
   yaml: 'yaml', yml: 'yaml',
   xml: 'xml', xsl: 'xml', xslt: 'xml', xsd: 'xml', kml: 'xml', gml: 'xml', saf: 'xml'
 };
-export const FMT_NAME: Record<Fmt, string> = { json: 'JSON', yaml: 'YAML', xml: 'XML', ndjson: 'NDJSON' };
+export const FMT_NAME: Record<DataFormat, string> = { json: 'JSON', yaml: 'YAML', xml: 'XML', ndjson: 'NDJSON' };
 
 // 【追加 0.649】JSON の数を、書かれたとおりの字面で持つ入れ物 (0.622 の詳細追加レビューの D04)。
 // JavaScript の数にすると下の桁が変わる数 (9007199254740993 など) だけをこれにする。木・検索・コピーは raw を使う。
@@ -153,10 +153,10 @@ export const Xml = {
 export const DataParse = {
   // 拡張子が木で見られる形式か
   // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor・x.toString を木の形式と見ない)
-  formatOf(ext: string): Fmt | null { return Object.prototype.hasOwnProperty.call(EXT_FMT, ext) ? EXT_FMT[ext] : null; },
+  formatOf(ext: string): DataFormat | null { return Object.prototype.hasOwnProperty.call(EXT_FMT, ext) ? EXT_FMT[ext] : null; },
   formatName(ext: string) { const f = DataParse.formatOf(ext); return f ? FMT_NAME[f] : ''; },
   // ---- 読み取り (読み取れなければ投げる) ----
-  parse(text: string, fmt: Fmt): Parsed {
+  parse(text: string, fmt: DataFormat): Parsed {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     if (fmt === 'xml') {
       const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -165,7 +165,7 @@ export const DataParse = {
       return { fmt, xml: true, landxml: LandXml.summary(doc),
         top: Xml.kids(doc).map(n => DataParse.xmlEnt(n, '', 0, n.nodeType === 1 ? n.nodeName : null)) };
     }
-    let root: Ent;
+    let root: DataNode;
     let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
@@ -173,12 +173,12 @@ export const DataParse = {
       root = { k: null, v, p: '', d: -1, tree: true };
       dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {
-      const rows: Ent[] = [];
+      const rows: DataNode[] = [];
       const lines = text.split(/\r\n|\n|\r/);
       let good = 0;
       lines.forEach((l, i) => {
         if (!l.trim()) return;
-        const e: Ent = { k: (i + 1) + ' 行', v: null, p: (i + 1) + ' 行', d: 0, tree: true };
+        const e: DataNode = { k: (i + 1) + ' 行', v: null, p: (i + 1) + ' 行', d: 0, tree: true };
         try { e.v = parseJsonExact(l); good++; } catch (err) {   // 【変更 0.649】D04
           e.bad = (err as Error).message; e.v = l; }
         rows.push(e);
@@ -237,25 +237,25 @@ export const DataParse = {
     }
     return e.message;
   },
-  xmlEnt(n: Node, base: string, d: number, name: string | null): Ent {
+  xmlEnt(n: Node, base: string, d: number, name: string | null): DataNode {
     return { k: null, v: n, p: name ? (base ? base + '/' : '') + name : base, d };
   },
   // ---- 子 ----
   // 【追加 0.407】子は親を覚える。子の値が祖先のどれかと同じ (YAML の別名の循環) なら印を付け、枝にしない。
   //   0.406 までは a: &a { next: *a } を a.next.next… と際限なく開き、検索・属性の欄の集計が上限まで辿っていた。
   //   別の枝から同じ値を指すだけ (循環でない共有) は、今までどおりどちらでも開ける。
-  kids(e: Ent): Ent[] {
+  kids(e: DataNode): DataNode[] {
     if (e.kc) return e.kc;
-    let out: Ent[] = [];
+    let out: DataNode[] = [];
     const v = e.v;
-    const link = (c: Ent) => {
+    const link = (c: DataNode) => {
       c.up = e;
       // 【修正 0.900】JSON・NDJSON の値は循環を作れないので、祖先を辿る見張りを飛ばす。0.887 までは子を 1 つ作るたびに根まで辿り、
       // 深さ 10 万の入れ子の JSON (200 KB) で 1 分半固まった (0.877 のレビュー R9)。YAML は今までどおり見張る
       if (e.tree) { c.tree = true; return c; }
       const x = c.v;
       if (x !== null && typeof x === 'object' && !(x instanceof Node)) {
-        for (let a: Ent | undefined = e; a; a = a.up) if (a.v === x) { c.loop = a; break; }
+        for (let a: DataNode | undefined = e; a; a = a.up) if (a.v === x) { c.loop = a; break; }
       }
       return c;
     };
@@ -287,7 +287,7 @@ export const DataParse = {
       // 【変更 0.785】1,000 件を超える配列は、読まれた番号の子だけを作る (表示は 1,000 件ずつ)。0.762 までは開いたときに全部の子を作り、
       // 50 万件の配列で 90 MB ほどを使った (0.701 のレビューのデータツリーの配列のメモリー)
       if (v.length > 1000) {
-        const arr: Ent[] = new Array(v.length);
+        const arr: DataNode[] = new Array(v.length);
         out = new Proxy(arr, {
           get(t, prop, r) {
             if (typeof prop === 'string' && /^\d+$/.test(prop)) { const i = +prop; if (i < t.length && t[i] === undefined) t[i] = mk(i); return t[i]; }
@@ -304,26 +304,26 @@ export const DataParse = {
     return out;
   },
   // 【追加 0.407】子の数 (子の行を作らずに数える)
-  kidCount(e: Ent) {
+  kidCount(e: DataNode) {
     const v = e.v;
     if (v instanceof Node) return Xml.leafText(v) === null ? Xml.kids(v).length : 0;
     if (Array.isArray(v)) return v.length;
     return isObj(v) ? Object.keys(v).length : 0;
   },
   // 【追加 0.407】行の並び (上の段から e まで)。見えない根 (d < 0) は含めない
-  chainOf(e: Ent) {
-    const out: Ent[] = [];
-    for (let a: Ent | undefined = e; a && a.d >= 0; a = a.up) out.push(a);
+  chainOf(e: DataNode) {
+    const out: DataNode[] = [];
+    for (let a: DataNode | undefined = e; a && a.d >= 0; a = a.up) out.push(a);
     return out.reverse();
   },
-  isBranch(e: Ent) {
+  isBranch(e: DataNode) {
     const v = e.v;
     if (e.bad || e.loop) return false;
     if (v instanceof Node) return (v.nodeType === 1 || v.nodeType === 9) && Xml.leafText(v) === null;
     if (Array.isArray(v)) return v.length > 0;
     return isObj(v) && Object.keys(v).length > 0;
   },
-  summary(e: Ent) {
+  summary(e: DataNode) {
     const v = e.v;
     if (v instanceof Node) {
       const n = (v as Element).childElementCount || 0;
@@ -347,7 +347,7 @@ export const DataParse = {
   // ---- 文字の表示 (JSON は字下げして整える) ----
   // 【変更 0.604】字面を保ったまま字下げする。JSON.stringify(JSON.parse()) では、安全な整数を超える数 (9007199254740993 など) の
   // 下の桁が変わって見えていた (第 3 回の別レビューの R8)。正しい JSON かは JSON.parse で確かめ、並べ直しは文字を写すだけにする
-  pretty(text: string, fmt: Fmt) {
+  pretty(text: string, fmt: DataFormat) {
     if (fmt !== 'json') return null;
     const src = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
     try { JSON.parse(src); } catch (e) { return null; }

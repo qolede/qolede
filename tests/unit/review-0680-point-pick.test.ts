@@ -2,7 +2,7 @@
 // 【追加 0.813】0.680 のレビューの点群測定のクリップとクリック位置。レビューの台本は 0.762 からの組み立てでは中を取り出せないので、
 // 同じ条件 (視点 (0,-10,0)・近 0.02・遠 70 の透視、100×100 と 500×500 の画面) をここで作る
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { lookAt, mul, perspective } from '../../src/app/formats/landxml/landxml-gl';
+import { mat4LookAt, mat4Mul, mat4Perspective } from '../../src/app/formats/landxml/landxml-gl';
 import { PointView } from '../../src/app/formats/points/point-view';
 
 function setup(pts: number[][], size: number, W: number) {
@@ -11,7 +11,7 @@ function setup(pts: number[][], size: number, W: number) {
   cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: W, right: W, bottom: W, x: 0, y: 0, toJSON() {} }) as DOMRect;
   P.canvas = cv;
   P.ps = { n: pts.length, pos: new Float32Array(pts.flat()) };
-  P.vp = mul(perspective(Math.PI / 4, 1, 0.02, 70), lookAt([0, -10, 0], [0, 0, 0], [0, 0, 1]));
+  P.vp = mat4Mul(mat4Perspective(Math.PI / 4, 1, 0.02, 70), mat4LookAt([0, -10, 0], [0, 0, 0], [0, 0, 1]));
   P.clipAxis = -1;
   P.swap = false;
   P.size = size;

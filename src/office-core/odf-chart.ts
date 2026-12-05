@@ -16,7 +16,7 @@ import { ignored } from '../common/ignore';
 import { h as h_, hex6, mediaFromBytes, num } from './prelude';
 import type { DocProps } from './cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
-import { ln, oa, odfLenPx, okid, okids, opath } from './odf-xml';
+import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';
 
 export interface ChartSeries {
   name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
@@ -49,20 +49,20 @@ function readGrid(t: Element | null): GridInfo {
   if (!t) return { g, desc };
   const rows = (p: Element, depth: number) => {
     if (depth > ODT_DEPTH) return;
-    for (const e of okids(p)) {
-      const k = ln(e);
+    for (const e of odfChildren(p)) {
+      const k = odfLocalName(e);
       if (k === 'table-header-rows' || k === 'table-rows' || k === 'table-row-group') { rows(e, depth + 1); continue; }
       if (k !== 'table-row') continue;
-      const rep = Math.max(1, Math.min(1000, num(oa(e, 'number-rows-repeated'), 1)));
+      const rep = Math.max(1, Math.min(1000, num(odfAttr(e, 'number-rows-repeated'), 1)));
       const row: (string | number | null)[] = [];
-      for (const c of okids(e)) {
-        if (ln(c) !== 'table-cell' && ln(c) !== 'covered-table-cell') continue;
-        const cr = Math.max(1, Math.min(1000, num(oa(c, 'number-columns-repeated'), 1)));
-        const vt = oa(c, 'value-type');
+      for (const c of odfChildren(e)) {
+        if (odfLocalName(c) !== 'table-cell' && odfLocalName(c) !== 'covered-table-cell') continue;
+        const cr = Math.max(1, Math.min(1000, num(odfAttr(c, 'number-columns-repeated'), 1)));
+        const vt = odfAttr(c, 'value-type');
         let v: string | number | null = null;
-        if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = num(oa(c, 'value'), null);
-        else { const p = okids(c, 'p').map(x => x.textContent || '').join('\n'); v = p || null; }
-        const d = okid(okid(c, 'g'), 'desc');
+        if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = num(odfAttr(c, 'value'), null);
+        else { const p = odfChildren(c, 'p').map(x => x.textContent || '').join('\n'); v = p || null; }
+        const d = odfChild(odfChild(c, 'g'), 'desc');
         if (d && d.textContent && !desc.has(normRange(d.textContent))) desc.set(normRange(d.textContent), { r: g.length, c: row.length });
         for (let i = 0; i < cr && row.length < 1000; i++) row.push(v);
       }
@@ -104,58 +104,58 @@ function cellsOf(gi: GridInfo, s: string | null | undefined): (string | number |
   return out;
 }
 const asNum = (v: string | number | null) => typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v)) ? Number(v) : null);
-const textOf = (el: Element | null) => el ? okids(el, 'p').map(p => (p.textContent || '').trim()).join(' ') : '';
+const textOf = (el: Element | null) => el ? odfChildren(el, 'p').map(p => (p.textContent || '').trim()).join(' ') : '';
 
 // ---- 読む ---------------------------------------------------------------------------------------
 /** office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
 export function readOdfChart(content: Document | Element, styles: Document | Element | null): OdfChart | null {
   const croot = 'documentElement' in content ? content.documentElement : content;
   const sroot = styles ? ('documentElement' in styles ? styles.documentElement : styles) : null;
-  const ch = opath(croot, 'body', 'chart', 'chart') || (ln(croot) === 'chart' ? croot : null);
+  const ch = odfPath(croot, 'body', 'chart', 'chart') || (odfLocalName(croot) === 'chart' ? croot : null);
   if (!ch) return null;
   // 書式 (自動のスタイル) の名前 → 性質
   const props = new Map<string, Record<string, string>>();
   for (const root of [sroot, croot]) {
-    for (const sec of okids(root)) {
-      if (ln(sec) !== 'automatic-styles' && ln(sec) !== 'styles') continue;
-      for (const s of okids(sec, 'style')) {
-        const name = oa(s, 'name');
+    for (const sec of odfChildren(root)) {
+      if (odfLocalName(sec) !== 'automatic-styles' && odfLocalName(sec) !== 'styles') continue;
+      for (const s of odfChildren(sec, 'style')) {
+        const name = odfAttr(s, 'name');
         if (!name) continue;
         const rec: Record<string, string> = {};
-        for (const p of okids(s)) for (let i = 0; i < p.attributes.length; i++) { let n = p.attributes[i].localName || p.attributes[i].name; const k = n.indexOf(':'); if (k >= 0) n = n.slice(k + 1); rec[n] = p.attributes[i].value; }
+        for (const p of odfChildren(s)) for (let i = 0; i < p.attributes.length; i++) { let n = p.attributes[i].localName || p.attributes[i].name; const k = n.indexOf(':'); if (k >= 0) n = n.slice(k + 1); rec[n] = p.attributes[i].value; }
         props.set(name, rec);
       }
     }
   }
-  const st = (el: Element | null) => props.get(oa(el, 'style-name') || '') || {};
-  const kind = (oa(ch, 'class') || 'chart:bar').replace(/^chart:/, '');
-  const plot = okid(ch, 'plot-area');
+  const st = (el: Element | null) => props.get(odfAttr(el, 'style-name') || '') || {};
+  const kind = (odfAttr(ch, 'class') || 'chart:bar').replace(/^chart:/, '');
+  const plot = odfChild(ch, 'plot-area');
   const pp = st(plot);
-  const gi = readGrid(okids(ch, 'table').find(t => (oa(t, 'name') || '') === 'local-table') || okid(ch, 'table'));
+  const gi = readGrid(odfChildren(ch, 'table').find(t => (odfAttr(t, 'name') || '') === 'local-table') || odfChild(ch, 'table'));
   const g = gi.g;
   const col = (c: number) => g.slice(1).map(r => r[c] ?? null);   // 控えの表の並び (1 行目が系列の名前) の c 列の値
-  const axes = okids(plot, 'axis');
-  const xAxis = axes.find(a => oa(a, 'dimension') === 'x') || null;
-  const yAxis = axes.find(a => oa(a, 'dimension') === 'y') || null;
-  let categories = (cellsOf(gi, oa(okid(xAxis, 'categories'), 'cell-range-address')) || []).map(v => v === null ? '' : String(v));
+  const axes = odfChildren(plot, 'axis');
+  const xAxis = axes.find(a => odfAttr(a, 'dimension') === 'x') || null;
+  const yAxis = axes.find(a => odfAttr(a, 'dimension') === 'y') || null;
+  let categories = (cellsOf(gi, odfAttr(odfChild(xAxis, 'categories'), 'cell-range-address')) || []).map(v => v === null ? '' : String(v));
   const series: ChartSeries[] = [];
   // 【修正 0.900】系列の数 (CHART_SERIES) と、グラフ 1 つの値の合計 (CHART_POINTS) に上限を置く。超えた系列は読まず、絵の下に知らせを書く。
   // 0.887 までは系列の数に上限が無く、1 万行の控えの表を指す系列を 400 個並べた 30 KB のファイルで画面が固まり続けた (0.877 のレビュー R2)
   let points = 0, seriesAll = 0;
   const full = () => series.length >= CHART_SERIES || points >= CHART_POINTS;
-  okids(plot, 'series').forEach((s, i) => {
+  odfChildren(plot, 'series').forEach((s, i) => {
     seriesAll++;
     if (full()) return;
     // 引けない範囲は、控えの表の並び (系列 i は i+1 列目、1 行目が名前) で読む
-    const vals = (cellsOf(gi, oa(s, 'values-cell-range-address')) || col(i + 1)).map(asNum);
-    const lab = cellsOf(gi, oa(s, 'label-cell-address'));
+    const vals = (cellsOf(gi, odfAttr(s, 'values-cell-range-address')) || col(i + 1)).map(asNum);
+    const lab = cellsOf(gi, odfAttr(s, 'label-cell-address'));
     const label = lab ? lab[0] : (g[0] ? g[0][i + 1] : null);
-    const dom = okid(s, 'domain');
-    const xs = dom ? (cellsOf(gi, oa(dom, 'cell-range-address')) || col(0)).map(asNum) : null;
+    const dom = odfChild(s, 'domain');
+    const xs = dom ? (cellsOf(gi, odfAttr(dom, 'cell-range-address')) || col(0)).map(asNum) : null;
     points += vals.length + (xs ? xs.length : 0);
     const sp = st(s);
     const color = hex6(sp['fill-color']) || hex6(sp['stroke-color']) || null;
-    series.push({ name: label === null || label === undefined ? '系列 ' + (i + 1) : String(label), values: vals, xs, color, kind: (oa(s, 'class') || '').replace(/^chart:/, '') || null,
+    series.push({ name: label === null || label === undefined ? '系列 ' + (i + 1) : String(label), values: vals, xs, color, kind: (odfAttr(s, 'class') || '').replace(/^chart:/, '') || null,
       marks: sp['symbol-type'] ? sp['symbol-type'] !== 'none' : undefined, line: sp['stroke'] ? sp['stroke'] !== 'none' : undefined });
   });
   // 範囲の書き込みが無い (または読めない) グラフは、控えの表の並び (1 列目が項目、1 行目が系列の名前) で読む
@@ -172,17 +172,17 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
   }
   if (!categories.length) categories = (series[0] ? series[0].values : []).map((_, i) => String(i + 1));
   // 円グラフの点ごとの色 (chart:data-point)
-  const firstS = okids(plot, 'series')[0];
-  const pointColors = firstS ? okids(firstS, 'data-point').flatMap(dp => { const c = hex6(st(dp)['fill-color']); return Array(Math.max(1, Math.min(1000, num(oa(dp, 'repeated'), 1)))).fill(c); }) : [];
+  const firstS = odfChildren(plot, 'series')[0];
+  const pointColors = firstS ? odfChildren(firstS, 'data-point').flatMap(dp => { const c = hex6(st(dp)['fill-color']); return Array(Math.max(1, Math.min(1000, num(odfAttr(dp, 'repeated'), 1)))).fill(c); }) : [];
   if ((kind === 'circle' || kind === 'ring') && series[0] && pointColors.some(Boolean)) series[0].pointColors = pointColors;
-  const leg = okid(ch, 'legend');
+  const leg = odfChild(ch, 'legend');
   return {
     kind, horizontal: pp['vertical'] === 'true', stacked: pp['stacked'] === 'true' || pp['percentage'] === 'true', percent: pp['percentage'] === 'true',
     lines: pp['lines'] !== 'false', symbols: (pp['symbol-type'] || 'automatic') !== 'none',
-    title: textOf(okid(ch, 'title')), subtitle: textOf(okid(ch, 'subtitle')),
-    xTitle: textOf(okid(xAxis, 'title')), yTitle: textOf(okid(yAxis, 'title')),
-    legend: leg ? (oa(leg, 'legend-position') || 'end') : null,
-    categories, series, w: odfLenPx(oa(ch, 'width')) || 0, h: odfLenPx(oa(ch, 'height')) || 0,
+    title: textOf(odfChild(ch, 'title')), subtitle: textOf(odfChild(ch, 'subtitle')),
+    xTitle: textOf(odfChild(xAxis, 'title')), yTitle: textOf(odfChild(yAxis, 'title')),
+    legend: leg ? (odfAttr(leg, 'legend-position') || 'end') : null,
+    categories, series, w: odfLenPx(odfAttr(ch, 'width')) || 0, h: odfLenPx(odfAttr(ch, 'height')) || 0,
     ...(seriesAll > series.length ? { seriesAll } : {})
   };
 }
@@ -412,9 +412,9 @@ function wrap(parts: string[], w: number, h: number, font: string) {
 // ---- 埋め込みのグラフ -----------------------------------------------------------------------------
 /** draw:object (xlink:href="./Object 1"、またはフラット XML の中の office:document) のグラフを読む。グラフでなければ null */
 export async function embeddedChart(obj: Element, z: OfficeZip | null): Promise<OdfChart | null> {
-  const inline = okid(obj, 'document');
+  const inline = odfChild(obj, 'document');
   if (inline) return readOdfChart(inline, inline);
-  const href = (oa(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');
+  const href = (odfAttr(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');
   if (!href || !z || /^[a-z][a-z0-9+.-]*:/i.test(href) || /\.\./.test(href)) return null;
   try {
     const content = await z.xml(href + '/content.xml');

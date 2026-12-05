@@ -3,13 +3,13 @@
 // JSON・NDJSON の木で、大きな整数が丸められ、検索とコピーにも丸めた値が出ていた。入力はレビューの台本と同じ形。
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DataParse, JsonNum, parseJsonExact } from '../../src/app/formats/data/data-parse';
-import type { Ent } from '../../src/app/formats/data/data-parse';
+import type { DataNode } from '../../src/app/formats/data/data-parse';
 import { DataRows } from '../../src/app/formats/data/data-rows';
 import { DataSearch } from '../../src/app/formats/data/data-search';
 import { DataShow } from '../../src/app/formats/data/data-show';
-import { St } from '../../src/app/formats/data/data-state';
+import { DataTreeState } from '../../src/app/formats/data/data-state';
 
-const leaf = (top: Ent[], k: string) => {
+const leaf = (top: DataNode[], k: string) => {
   const e = top.find(x => x.k === k);
   if (!e) throw new Error('行 ' + k + ' がありません');
   return e;
@@ -49,11 +49,11 @@ describe('D04 JSON の数の字面', () => {
     expect(DataSearch.textOf(leaf(p.top, 'id'), p)).toBe('id 9007199254740993');
   });
   describe('コピー', () => {
-    afterEach(() => { vi.restoreAllMocks(); St.sel = null; });
-    const copied = async (e: Ent) => {
+    afterEach(() => { vi.restoreAllMocks(); DataTreeState.sel = null; });
+    const copied = async (e: DataNode) => {
       let got = '';
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { got = t; } } });
-      St.sel = e;
+      DataTreeState.sel = e;
       await DataShow.copy('value');
       return got;
     };

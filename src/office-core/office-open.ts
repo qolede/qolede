@@ -29,7 +29,7 @@ export const FILE_LIMIT = OFFICE_FILE_BYTES;
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
-export async function sniff(buf: ArrayBuffer) {
+export async function sniffOfficeFile(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
   const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
@@ -58,7 +58,7 @@ export async function sniff(buf: ArrayBuffer) {
 export function oleProps(buf: ArrayBuffer): DocProps | null {
   try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch (e) { return null; }
 }
-export async function open(file: File, buf0?: ArrayBuffer | null) {
+export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
   const buf = buf0 || await file.arrayBuffer();
@@ -445,4 +445,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open, sniff, oleProps, textTable, parseDelimited, OfficeError, NumFmt };   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt };   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

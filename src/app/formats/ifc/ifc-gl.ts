@@ -4,7 +4,7 @@
 //   ・選んだ物を光らせる (物の通し番号を見出しの R8 テクスチャで引くので、物がいくつあっても描く回数は増えない)。隠れていても薄く透けて見える。
 //   ・クリックした所の物を返す (通し番号を色にして裏で描き、1 画素読む)。
 // =================================================================================================
-import { compile, Gl3d, lookAt, mul, perspective, Scene } from '../landxml/landxml-gl';
+import { compileGlProgram, Gl3d, mat4LookAt, mat4Mul, mat4Perspective, Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES } from '../../../common/limits';   // 【追加 0.787】
 
@@ -117,8 +117,8 @@ export class IfcGl extends Gl3d {
     const gl = this.gl;
     if (!gl || !this.ok) return;
     try {
-      this.prog = compile(gl, VS, FS);
-      this.progP = compile(gl, VSP, FSP);
+      this.prog = compileGlProgram(gl, VS, FS);
+      this.progP = compileGlProgram(gl, VSP, FSP);
     } catch (e) { this.err = (e as Error).message; return; }
     this.selTex = gl.createTexture();
     this.allocSel();
@@ -233,7 +233,7 @@ export class IfcGl extends Gl3d {
   }
   private matrix(w: number, h: number) {
     const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01), far = this.dist + this.radius * 3;
-    return mul(perspective(Math.PI / 4, w / h, near, far), lookAt(this.eye(), this.target, [0, 0, 1]));
+    return mat4Mul(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(this.eye(), this.target, [0, 0, 1]));
   }
   draw() {
     const gl = this.gl, prog = this.prog, progF = this.progF;

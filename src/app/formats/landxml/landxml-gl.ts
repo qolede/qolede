@@ -25,7 +25,7 @@ export interface Scene {
   lines: SceneLine[]; cg: SceneCg[]; zone: number | null; datum: string; csText: string;
 }
 
-export const compile = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
+export const compileGlProgram = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
   const sh = (type: number, src: string) => {
     const s = gl.createShader(type);
     if (!s) throw new Error('シェーダを作れません');
@@ -95,7 +95,7 @@ export class TinGl {
     const gl = this.gl;
     if (!gl) return;
     try {
-      this.prog = compile(gl, VS2D, FS2D);
+      this.prog = compileGlProgram(gl, VS2D, FS2D);
     } catch (e) { this.err = (e as Error).message; return; }
     const loc = gl.getAttribLocation(this.prog, 'aPos');
     for (const t of tins) {
@@ -157,21 +157,21 @@ export class TinGl {
 }
 
 // ---- 3D ----
-export type V3 = [number, number, number];
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export type Vec3 = [number, number, number];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // 列を先にした 4×4 (WebGL の並び)
-export const perspective = (fovy: number, aspect: number, n: number, f: number) => {
+export const mat4Perspective = (fovy: number, aspect: number, n: number, f: number) => {
   const t = 1 / Math.tan(fovy / 2);
   return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
 };
-export const lookAt = (eye: V3, c: V3, up: V3) => {
+export const mat4LookAt = (eye: Vec3, c: Vec3, up: Vec3) => {
   const f = norm(sub(c, eye)), s = norm(cross(f, up)), u = cross(s, f);
   return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
 };
-export const mul = (a: Float32Array, b: Float32Array) => {
+export const mat4Mul = (a: Float32Array, b: Float32Array) => {
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0;
@@ -222,7 +222,7 @@ export class Gl3d {
   lines: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; n: number; name: string }[] = [];
   pts: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; n: number } | null = null;
   yaw = 0.6; pitch = 0.8; dist = 1; vex = 1.5;
-  target: V3 = [0, 0, 0];
+  target: Vec3 = [0, 0, 0];
   radius = 1;
   W = 800; H = 500;
   raf = 0;
@@ -240,8 +240,8 @@ export class Gl3d {
     const gl = this.gl;
     if (!gl) return;
     try {
-      this.progT = compile(gl, VS3D, FS3D);
-      this.progF = compile(gl, VSF, FSF);
+      this.progT = compileGlProgram(gl, VS3D, FS3D);
+      this.progF = compileGlProgram(gl, VSF, FSF);
     } catch (e) { this.err = (e as Error).message; return; }
     const lt = gl.getAttribLocation(this.progT, 'aPos');
     for (const t of scene.tins) {
@@ -309,7 +309,7 @@ export class Gl3d {
     this.schedule();
   }
   zoomBy(f: number) { this.dist = Math.min(this.radius * 30, Math.max(this.radius * 0.02, this.dist / f)); this.schedule(); }
-  eye(): V3 {
+  eye(): Vec3 {
     const cp = Math.cos(this.pitch);
     return [this.target[0] + this.dist * Math.sin(this.yaw) * cp, this.target[1] - this.dist * Math.cos(this.yaw) * cp, this.target[2] + this.dist * Math.sin(this.pitch)];
   }
@@ -366,7 +366,7 @@ export class Gl3d {
     gl.clearColor(c[0], c[1], c[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01), far = this.dist + this.radius * 3;
-    const m = mul(perspective(Math.PI / 4, w / h, near, far), lookAt(this.eye(), this.target, [0, 0, 1]));
+    const m = mat4Mul(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(this.eye(), this.target, [0, 0, 1]));
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.BLEND);

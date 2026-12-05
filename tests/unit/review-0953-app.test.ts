@@ -5,7 +5,7 @@ import { extractRecordItems, extractSmartLabel, findRecordNode } from '../../src
 import { isTreeManagementXml } from '../../src/app/delivery/xml-in-tree';
 import { Exif } from '../../src/app/formats/image/exif';
 import { DataSearch } from '../../src/app/formats/data/data-search';
-import { St } from '../../src/app/formats/data/data-state';
+import { DataTreeState } from '../../src/app/formats/data/data-state';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CadMtext, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { shdFill } from '../../src/office-core/docx';
@@ -70,15 +70,15 @@ describe('M-2 XML の木の検索: 「名前」は要素名と属性の名前、
   test('名前で PHOTO_FILE が見つかり、値では見つからない', () => {
     const d = xml('<photodata><PHOTO_INFO id="7"><PHOTO_FILE>P0001.JPG</PHOTO_FILE></PHOTO_INFO></photodata>');
     const file = { k: null, v: d.getElementsByTagName('PHOTO_FILE')[0], p: '', d: 2 } as any, info = { k: null, v: d.getElementsByTagName('PHOTO_INFO')[0], p: '', d: 1 } as any;
-    const old = St.target;
+    const old = DataTreeState.target;
     try {
-      St.target = 'key';
+      DataTreeState.target = 'key';
       expect(DataSearch.targetText(file, null)).toContain('PHOTO_FILE');   // 0.952 までは ''
       expect(DataSearch.targetText(info, null)).toContain('id');
-      St.target = 'value';
+      DataTreeState.target = 'value';
       expect(DataSearch.targetText(file, null)).toBe('P0001.JPG');
       expect(DataSearch.targetText(info, null)).toBe('7');
-    } finally { St.target = old; }
+    } finally { DataTreeState.target = old; }
   });
 });
 

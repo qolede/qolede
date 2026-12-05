@@ -156,11 +156,14 @@ export function rewriteBareNames(text, bare) {
  * 戻り値: { ok, pairs: [[前, 今, 数]], bad: 最初のおかしな所の説明 }
  */
 export function compareIdTokens(before, now, idRows) {
-  const a = before.toString('latin1').split(/([A-Za-z_$][A-Za-z0-9_$]*)/);
-  const b = now.toString('latin1').split(/([A-Za-z_$][A-Za-z0-9_$]*)/);
   const base = (s) => s.replace(/\$\d+$/, '');
   const olds = new Set(idRows.map(r => r.from));
   const allowed = new Set(idRows.map(r => r.from + '\t' + r.to));
+  // 短く書いた属性 ({ open }) は、名前を替えると { open: openOfficeFile } になる (属性の名前は変えない)。比べる前に今の側を元の形に戻す
+  const nowText = now.toString('latin1').replace(/(?<![A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*): ([A-Za-z_$][A-Za-z0-9_$]*)(?![A-Za-z0-9_$])/g,
+    (m, k, v) => allowed.has(k + '\t' + base(v)) ? k : m);
+  const a = before.toString('latin1').split(/([A-Za-z_$][A-Za-z0-9_$]*)/);
+  const b = nowText.split(/([A-Za-z_$][A-Za-z0-9_$]*)/);
   if (a.length !== b.length) return { ok: false, pairs: [], bad: `単語の数が違う (前 ${a.length} / 今 ${b.length})` };
   const fwd = new Map(), back = new Map(), n = new Map();
   for (let i = 0; i < a.length; i++) {

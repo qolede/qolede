@@ -16,17 +16,17 @@ const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, nam
 const txt = (el: Element | null | undefined, name: string) => { const k = kid(el, name); return k ? (k.textContent || '').trim() : ''; };
 const num = (s: string) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
 
-export interface Band { top: number; bottom: number; text: string; extra?: string }
-export interface Layer extends Band { sym: string; kind: string }
+export interface BoringBand { top: number; bottom: number; text: string; extra?: string }
+export interface BoringLayer extends BoringBand { sym: string; kind: string }
 export interface SptRow { depth: number; hits: number; pen: number; plot: number; label: string }
-export interface Sample { top: number; bottom: number; no: string }
-export interface Water { date: string; depth: number | null; memo: string }
-export interface RockCol { label: string; bands: Band[]; bar?: boolean }
+export interface BoringSample { top: number; bottom: number; no: string }
+export interface BoringWater { date: string; depth: number | null; memo: string }
+export interface RockCol { label: string; bands: BoringBand[]; bar?: boolean }
 export interface BoringModel {
   head: [string, string][];
   total: number; elev: number | null;
-  layers: Layer[]; colors: Band[]; notes: Band[]; dens: Band[];
-  spt: SptRow[]; samples: Sample[]; water: Water[]; rock: RockCol[];
+  layers: BoringLayer[]; colors: BoringBand[]; notes: BoringBand[]; dens: BoringBand[];
+  spt: SptRow[]; samples: BoringSample[]; water: BoringWater[]; rock: RockCol[];
   cosA?: number;   // 【追加 0.695】孔に沿った深度 1 m あたりの鉛直の深さ (削孔角度の cos。鉛直下方が 0°)
 }
 
@@ -57,8 +57,8 @@ export function soilKind(name: string, sym: string): string {
 }
 
 // 下端深度だけを持つ帯の並びを、上端と下端をもつ帯にする (上端は 1 つ前の下端、先頭は 0)
-function bands(root: Element, tag: string, pick: (e: Element) => { text: string; extra?: string } | null, useTop = false): Band[] {
-  const out: Band[] = [];
+function bands(root: Element, tag: string, pick: (e: Element) => { text: string; extra?: string } | null, useTop = false): BoringBand[] {
+  const out: BoringBand[] = [];
   let prev = 0;
   for (const e of kids(root, tag)) {
     const bottom = num(txt(e, tag + '_下端深度'));
@@ -120,7 +120,7 @@ export function readBoring(doc: Document): BoringModel | null {
 
   // 地層 (土質名)。工学的地質区分名現場土質名
   const L = '工学的地質区分名現場土質名';
-  const layers: Layer[] = [];
+  const layers: BoringLayer[] = [];
   let prev = 0;
   for (const e of kids(core, L)) {
     const bottom = num(txt(e, L + '_下端深度'));
@@ -141,7 +141,7 @@ export function readBoring(doc: Document): BoringModel | null {
     }
   }
   const colors = bands(core, '色調', e => ({ text: txt(e, '色調_色調名') }));
-  const notes: Band[] = [];
+  const notes: BoringBand[] = [];
   for (const e of kids(core, '観察記事')) {
     const top = num(txt(e, '観察記事_上端深度')), bottom = num(txt(e, '観察記事_下端深度'));
     const text = txt(e, '観察記事_記事').replace(/[¥\\]n/g, '\n');
@@ -168,12 +168,12 @@ export function readBoring(doc: Document): BoringModel | null {
     const label = p < 300 ? hits + '/' + String(Math.round(p) / 10) : String(hits);
     spt.push({ depth, hits, pen: p, plot, label });
   }
-  const samples: Sample[] = [];
+  const samples: BoringSample[] = [];
   for (const e of kids(core, '試料採取')) {
     const top = num(txt(e, '試料採取_上端深度')), bottom = num(txt(e, '試料採取_下端深度'));
     if (top !== null && bottom !== null) samples.push({ top, bottom, no: txt(e, '試料採取_試料番号') });
   }
-  const water: Water[] = [];
+  const water: BoringWater[] = [];
   for (const e of kids(core, '孔内水位')) {
     water.push({ date: txt(e, '孔内水位_測定年月日'), depth: num(txt(e, '孔内水位_孔内水位')), memo: txt(e, '孔内水位_水位種別備考') });
   }
@@ -316,7 +316,7 @@ export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
   }
 
   // 帯の欄 (色調・相対密度稠度・岩盤の区分)
-  const bandCol = (key: string, bs: Band[], o: { bar?: boolean } = {}) => {
+  const bandCol = (key: string, bs: BoringBand[], o: { bar?: boolean } = {}) => {
     const wd = cw(key), xx = x0[key];
     for (const b of bs) {
       const y1 = yd(b.top), y2 = yd(b.bottom), h = y2 - y1;
@@ -370,7 +370,7 @@ export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
   // 孔内水位: 横線と三角の印 (水位があるものだけ。日付ごとに最後のものを実線にする)
   // 【変更 0.695】同じ水位を別の日に測ったものは 1 本の線にし、測定日を並べる (0.680 のレビューの水位のラベルの重なり)
   const ws0 = m.water.filter(w => w.depth !== null);
-  const ws: Water[] = [];
+  const ws: BoringWater[] = [];
   for (const w of ws0) {
     const same = ws.find(x => x.depth === w.depth);
     if (same) { if (w.date) same.date = same.date ? same.date + '、' + w.date : w.date; }
