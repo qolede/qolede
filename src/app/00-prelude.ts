@@ -57,7 +57,9 @@ export { escapeHtml };   // 【変更 0.547】中身は common/html.ts へ移し
 // パネルより上に出るので、開いているあいだは下のパネルが Esc を取らないようにする (0.877 のレビューの U10)
 export function coveredByOverlay(): boolean {
   const shown = (id: string) => { const el = document.getElementById(id); return !!el && !el.hidden && getComputedStyle(el).display !== 'none'; };
-  return shown('overlay-help') || shown('overlay-auth') || shown('overlay-readlog');
+  // 【変更 0.995】0.993 で足した「納品の比べ合わせ」も入れる。0.994 までは比べ合わせを開いたまま Ctrl+P を押すと印刷のパネルが窓の裏に開き、
+  // Esc は見えない印刷のパネルを先に閉じた (0.995 のレビュー R4)
+  return shown('overlay-help') || shown('overlay-auth') || shown('overlay-readlog') || shown('overlay-compare');
 }
 // =================================================================================================
 // 【追加 0.903】キーとフォーカスの共通の道具 (0.877 のレビューの K1〜K9)

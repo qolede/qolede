@@ -28,10 +28,19 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     let vStr = "";
     for (let i = 0; i < 6; i++) vStr += String.fromCharCode(u8[i]);
     // 【追加 0.580】R13・R14・R2000
-    if (vStr === "AC1012" || vStr === "AC1014" || vStr === "AC1015") return new Dwg2000Parser(buffer).parse();
-    if (vStr === "AC1018") return new Dwg2004Parser(buffer).parse();
-    if (vStr === "AC1021") return new Dwg2007Parser(buffer).parse();
-    if (vStr === "AC1024" || vStr === "AC1027" || vStr === "AC1032") return new Dwg2010Parser(buffer).parse();
+    // 【変更 0.995】ファイルの頭・ページの表・区画の表が壊れていて、記録がファイルの範囲の外を指すとき、DataView・型付き配列の
+    // RangeError がそのまま上がり、画面に「ビューワの不具合かもしれません」と出た (0.995 のレビュー R1。壊れた DWG を読ませる試験で
+    // R2004・R2007・R2010 の 6 か所)。範囲の外を読んだ RangeError は、形式の誤り (壊れている) として知らせる
+    const run = () => {
+      if (vStr === "AC1012" || vStr === "AC1014" || vStr === "AC1015") return new Dwg2000Parser(buffer).parse();
+      if (vStr === "AC1018") return new Dwg2004Parser(buffer).parse();
+      if (vStr === "AC1021") return new Dwg2007Parser(buffer).parse();
+      if (vStr === "AC1024" || vStr === "AC1027" || vStr === "AC1032") return new Dwg2010Parser(buffer).parse();
+      return null;
+    };
+    let doc;
+    try { doc = run(); } catch (e) { throw DwgReader.asFormatError(e); }
+    if (doc) return doc;
     // 【v0.91】未対応バージョンのとき、利用者に何が起きたのか分かる日本語の
     // メッセージを出す。以前は "Unsupported DWG version: AC1014" とだけ出て、
     // 「壊れたファイル」なのか「対応していないだけ」なのか判別できなかった。
@@ -45,6 +54,13 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
       "DXF または SXF(P21/SFC)に変換してからご覧ください" +
       "(電子納品要領ではCAD製図データはSXFが標準です)。"
     );
+  }
+  /** 【追加 0.995】範囲の外を読んだ RangeError (DataView・型付き配列) を FormatError にする。ほかの例外はそのまま (R1) */
+  static asFormatError(e: unknown): unknown {
+    if (e instanceof RangeError && /outside the bounds|out of bounds|Invalid typed array length|Invalid DataView length|offset is out of bounds/i.test(e.message)) {
+      return new FormatError('DWG の記録がファイルの範囲の外を指しています: ' + e.message);   // 画面では「ファイルが壊れているか、形式が違うようです (…)」と添えて出る
+    }
+    return e;
   }
 }
 export * from './06-dwg-base';

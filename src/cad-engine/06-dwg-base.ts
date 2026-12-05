@@ -1,4 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './13-wide-polyline';
 import type { WideVertex } from './13-wide-polyline';
 import { DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
@@ -889,6 +890,9 @@ export class BaseDwgParser {
   // 【追加 0.580】オブジェクトの型を 1 回だけ見て、後で要るハンドルを控える。
   // 0.579 は制御オブジェクトを探す走査と LAYOUT を探す走査で、オブジェクトの全件を 2 回開いていた
   scanObjectTypes() {
+    // 【追加 0.995】オブジェクトの区画 (AcDb:AcDbObjects) が区画の表に無い壊れたファイルでは、TypeError (null の length) になり
+    // 「ビューワの不具合かもしれません」と出た (0.995 のレビュー R1)
+    if (!this.objectsData) throw new FormatError('DWG のオブジェクトの区画 (AcDb:AcDbObjects) が見つかりません');
     this.ltypeHandles = [];
     this.layoutHandles = [];
     for (const [h, off] of this.objectMap.entries()) {

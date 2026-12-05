@@ -19,6 +19,9 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const dv = new DataView(buffer);
   const sig = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
   for (let i = 0; i < 8; i++) if (u8[i] !== sig[i]) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした。');
+  // 【追加 0.995】見出し (512 バイト) より短いファイルは、見出しを読むところで DataView の範囲の外を読み、英語の RangeError が
+  // 「ビューワの不具合かもしれません」と出た (0.995 のレビュー R2。途中で切れた .doc・.xls)
+  if (u8.length < 512) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした (ファイルが途中で切れています)。');
   // 【修正 0.439】セクタの大きさの指数を確かめる。規格では 9 (512 バイト) か 12 (4096 バイト)、ミニは 6 (64 バイト)。
   // 少し外れた書き手も読めるよう 7〜16 (ミニはそれより小さい 2 以上) を受ける。0.418 までは確かめず、1 KB の細工した
   // ファイルで 2 GB の FAT の表を確保した (30)。0・1・31 では英語の例外が画面に出た。

@@ -64,7 +64,7 @@
       </div>
       <div class="tb-group">
         <button class="tb-btn" id="tb-settings" aria-expanded="false" aria-controls="settings-pop" title="設定 (送る範囲・背景色・ホイールの向き・ボタンの大きさ・配置など)">⚙</button>
-        <button class="tb-btn" id="tb-help" title="操作のヘルプ (H)">？</button>
+        <button class="tb-btn" id="tb-help" title="操作のヘルプ (H)" aria-label="操作のヘルプ">？</button>
       </div>
     </div>
 
@@ -295,7 +295,7 @@
       </div> <!-- class="help-card" -->
     </div> <!-- id="overlay-help" -->
     <!-- 【追加 0.197】信憑性確認・改ざん検知の一覧 (AuthList) -->
-    <div id="overlay-auth" role="dialog" aria-label="工事写真の信憑性確認・改ざん検知">
+    <div id="overlay-auth" role="dialog" aria-modal="true" aria-label="工事写真の信憑性確認・改ざん検知">
       <div class="auth-card">
         <span class="help-close" id="auth-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
         <h2>工事写真の信憑性確認・改ざん検知</h2>
