@@ -128,7 +128,7 @@ function exifDateOf(seg: Uint8Array): string | null {
     const ex = find(u32(4), 0x8769);
     if (ex < 0) return null;
     const e = find(u32(ex + 8), 0x9003);
-    if (e < 0 || u16(e + 2) !== 2) return null;
+    if (e < 0 || (u16(e + 2) !== 2 && u16(e + 2) !== 129)) return null;   // 【変更 0.1108】Exif 3.0 の UTF-8 の型 (129) で書いた日時も読む
     const cnt = u32(e + 4), p = cnt <= 4 ? e + 8 : u32(e + 8);
     if (cnt < 10 || p + 10 > t.length) return null;
     const s = String.fromCharCode(...t.subarray(p, p + 10));
