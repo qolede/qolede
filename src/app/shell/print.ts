@@ -21,7 +21,7 @@ import type { FileRec } from '../base/file-rec';
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
 import type { AuthItem, AuthRow } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
-// 今表示しているものの種類 (PrintUI.current の結果。token は run で足す開き直しの世代)
+// 今表示しているものの種類 (PrintUi.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }
 interface PrintPrefs {
   [k: string]: string | boolean;
@@ -32,7 +32,7 @@ interface PrintPrefs {
 }
 interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; renderer?: CadRenderer; sub?: string; token?: number; }
 // =================================================================================================
-// 【追加 0.201】印刷 (PrintUI・SvgPrintContext・CadPrint)
+// 【追加 0.201】印刷 (PrintUi・SvgPrintContext・CadPrint)
 //
 // 方針 (reports/印刷機能の検討_0194.md の第 1 段・第 2 段):
 //   ・ツールバーの 🖨 か Ctrl+P で印刷パネルを出し、「印刷」で Edge の印刷画面を開く。
@@ -352,7 +352,7 @@ export const CadPrint = {
     const mmPerUnit = CadPrint.mmPerUnitOf(src);   // 【変更 0.705】
     const w = (r.maxX - r.minX) * mmPerUnit, h = (r.maxY - r.minY) * mmPerUnit;
     const L = Math.max(w, h), S = Math.min(w, h);
-    for (const [name, ps] of Object.entries(PrintUI.PAPERS)) {
+    for (const [name, ps] of Object.entries(PrintUi.PAPERS)) {
       if (Math.abs(L - ps[1]) <= ps[1] * 0.02 && Math.abs(S - ps[0]) <= ps[0] * 0.02) return name;
     }
     return Math.round(w) + '×' + Math.round(h) + 'mm';
@@ -376,7 +376,7 @@ export const CadPrint = {
     const odd = ((src.rot || 0) % 180) !== 0;
     const ew = Math.max(1e-9, reg.maxX - reg.minX), eh = Math.max(1e-9, reg.maxY - reg.minY);
     const rw = odd ? eh : ew, rh = odd ? ew : eh;
-    const ps = PrintUI.PAPERS[o.paper] || PrintUI.PAPERS.A3;
+    const ps = PrintUi.PAPERS[o.paper] || PrintUi.PAPERS.A3;
     const land = o.orient === 'land' || (o.orient !== 'port' && rw >= rh);
     const PW = land ? ps[1] : ps[0], PH = land ? ps[0] : ps[1];
     // 図面の用紙ごと縮小するときは余白無し (図面の用紙の余白がそのまま残る)
@@ -481,7 +481,7 @@ export const CadPrint = {
       if (sn) parts.push(CadPrint.ratioLabel(p.ratio));
       else parts.push('用紙に合わせて縮小');
       if (o.range === 'view') parts.push('表示中の範囲');
-      parts.push(PrintUI.today());
+      parts.push(PrintUi.today());
       body += '<text x="' + (W - 4 * U) + '" y="' + (H - 3 * U) + '" font-size="' + (2.4 * U) + '" text-anchor="end" fill="#555" stroke="#fff" stroke-width="' + (0.8 * U) + '" paint-order="stroke" style="white-space:pre" font-family="\'MS Gothic\', sans-serif">' +
         SvgPrintContext.esc(parts.filter(Boolean).join('  ')) + '</text>';
     }
@@ -492,7 +492,7 @@ export const CadPrint = {
   }
 };
 // -------------------------------------------------------------------------------------------------
-const PrintUI_ = {
+const PrintUi_ = {
   KEY: 'edeliv-viewer-print',
   // 用紙 (短辺, 長辺) mm。B4 は JIS
   PAPERS: <Record<string, number[]>>{ A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
@@ -505,10 +505,10 @@ const PrintUI_ = {
   undo: [] as (() => void)[],
   init() {
     try {
-      const v = JSON.parse(localStorage.getItem(PrintUI.KEY) || '{}');
-      for (const k of Object.keys(PrintUI.prefs)) if (v[k] !== undefined && typeof v[k] === typeof PrintUI.prefs[k]) PrintUI.prefs[k] = v[k];
+      const v = JSON.parse(localStorage.getItem(PrintUi.KEY) || '{}');
+      for (const k of Object.keys(PrintUi.prefs)) if (v[k] !== undefined && typeof v[k] === typeof PrintUi.prefs[k]) PrintUi.prefs[k] = v[k];
       // 【追加 0.241】0.240 までに覚えた信憑性確認・改ざん検知の用紙 (既定の A4 横) は、標準の列に合わせて一度だけ A4 縦に戻す
-      if (v.authCols === undefined) PrintUI.prefs.authPaper = 'A4-port';
+      if (v.authCols === undefined) PrintUi.prefs.authPaper = 'A4-port';
     } catch (e) {}
     // ⚙ の左にボタンを置く
     const set = document.getElementById('tb-settings');
@@ -521,22 +521,22 @@ const PrintUI_ = {
     btn.innerHTML = Icons.html('print') + '<span class="tb-lbl">印刷</span>';   // 【変更 0.210】絵文字をやめた (0.211 で文字も)
     btn.setAttribute('aria-label', '印刷');
     if (set && set.parentNode) set.parentNode.insertBefore(btn, set);
-    PrintUI.btn = btn;
+    PrintUi.btn = btn;
     const pop = document.createElement('div');
     pop.id = 'print-pop';
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', '印刷');
     pop.hidden = true;
     document.body.appendChild(pop);
-    PrintUI.pop = pop;
+    PrintUi.pop = pop;
     // 【追加 0.903】パネルの中で押した送りのキー (← → ・Space など) を裏のビューワへ渡さない (0.877 のレビューの K8)。チェックボックスに
     // フォーカスがあるときの ← → が、パネルを開いたままファイルを送らないように (0.903 でチェックボックスは打ち込む欄の扱いをやめた)
     holdNavKeys(pop);
     const root = document.createElement('div');
     root.id = 'print-root';
     document.body.appendChild(root);
-    PrintUI.root = root;
-    btn.addEventListener('click', () => { if (pop.hidden) PrintUI.open(); else PrintUI.close(); });
+    PrintUi.root = root;
+    btn.addEventListener('click', () => { if (pop.hidden) PrintUi.open(); else PrintUi.close(); });
     // Ctrl+P は Edge の印刷をすぐ出さず、このパネルを開く (文字入力中も)
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
@@ -544,36 +544,36 @@ const PrintUI_ = {
         // 繰り返しの 2 回目で印刷が走った (用紙・向きを選ぶ間が無い)。Edge の印刷の画面も出さない
         if (e.repeat) { e.preventDefault(); e.stopPropagation(); return; }
         // 標準PDFで「共通キー優先」のときは、これまでどおり PDF 側の印刷へ渡す
-        const c = PrintUI.current();
+        const c = PrintUi.current();
         if (c.kind === 'pdf' && c.mode !== 'pdfjs' && PdfFocus.enabled()) return;
         e.preventDefault();
         e.stopPropagation();
         // 【追加 0.952】ヘルプ・読み取り結果の一覧などの下に隠れるときは開かない (パネルが窓の裏に開き、フォーカスも裏へ移った)
         if (c.kind !== 'auth' && coveredByOverlay()) { showToast('先に開いている画面を閉じてください', 'warning'); return; }
-        if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUI.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
-        else if (PrintUI.pop.hidden) PrintUI.open(); else PrintUI.run();
-      } else if (e.key === 'Escape' && !PrintUI.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
+        if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
+        else if (PrintUi.pop.hidden) PrintUi.open(); else PrintUi.run();
+      } else if (e.key === 'Escape' && !PrintUi.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
         e.preventDefault();
         e.stopPropagation();
-        PrintUI.close();
-      } else if (!PrintUI.pop.hidden && !e.ctrlKey && !e.altKey && !e.metaKey && NAV_KEYS.includes(e.key) && !focusInside(PrintUI.pop) &&
+        PrintUi.close();
+      } else if (!PrintUi.pop.hidden && !e.ctrlKey && !e.altKey && !e.metaKey && NAV_KEYS.includes(e.key) && !focusInside(PrintUi.pop) &&
         !isTypingTarget(e.target) && !(e.key === ' ' && pressable(e.target)) && !coveredByOverlay()) {
         // 【追加 0.903】パネルの外 (Tab で抜けた先の body など) で送りのキーを押したら、先にパネルを閉じる (0.877 のレビューの K8)。
         // 0.902 まではパネルを開いたままファイルが変わり、パネルの説明が前のファイルのまま残った。外を押したときと同じく閉じて、キーはそのまま通す
-        PrintUI.close();
+        PrintUi.close();
       }
     }, true);
     document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !pop.contains((e.target as HTMLElement)) && e.target !== btn) PrintUI.close();
+      if (!pop.hidden && !pop.contains((e.target as HTMLElement)) && e.target !== btn) PrintUi.close();
     }, true);
     // Edge のメニューなど、パネルを通さずに印刷されたとき
     window.addEventListener('beforeprint', () => {
-      if (PrintUI.prepared) return;
-      try { PrintUI.prepareSync(); } catch (e) { console.warn('印刷の準備に失敗しました', e); PrintUI.cleanup(); }
+      if (PrintUi.prepared) return;
+      try { PrintUi.prepareSync(); } catch (e) { console.warn('印刷の準備に失敗しました', e); PrintUi.cleanup(); }
     });
-    window.addEventListener('afterprint', () => PrintUI.cleanup());
+    window.addEventListener('afterprint', () => PrintUi.cleanup());
   },
-  save() { try { localStorage.setItem(PrintUI.KEY, JSON.stringify(PrintUI.prefs)); } catch (e) {} },
+  save() { try { localStorage.setItem(PrintUi.KEY, JSON.stringify(PrintUi.prefs)); } catch (e) {} },
   today() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -589,17 +589,17 @@ const PrintUI_ = {
     if (AuthList.isOpen()) return { kind: 'auth', fd };   // 【追加 0.219】信憑性確認・改ざん検知の一覧
     const start = document.getElementById('start-screen');
     if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
-    if (fd.type === 'folder' && PrintUI.shown('view-folder')) return { kind: 'folder', fd };
+    if (fd.type === 'folder' && PrintUi.shown('view-folder')) return { kind: 'folder', fd };
     if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
     const r = window.currentCadRenderer;
-    if (PrintUI.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
-    if (PrintUI.tiffPane(fd)) return { kind: 'image', fd };   // 【追加 0.687】窓で描いている TIFF も画像として印刷する
-    if (PrintUI.shown('view-image') && pageEl('view-image').getAttribute('src')) return { kind: 'image', fd };
+    if (PrintUi.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
+    if (PrintUi.tiffPane(fd)) return { kind: 'image', fd };   // 【追加 0.687】窓で描いている TIFF も画像として印刷する
+    if (PrintUi.shown('view-image') && pageEl('view-image').getAttribute('src')) return { kind: 'image', fd };
     // 【追加 0.964】点群の表示 (WebGL) は印刷できない (黒い四角になった。0.963 のレビュー U-6)
-    if (PrintUI.shown('view-md') && TextView.mode === 'points') return { kind: 'none', fd: null };
-    if (PrintUI.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
-    if (PrintUI.shown('view-text') && pageEl('view-text').textContent) return { kind: 'text', fd };
-    if (PrintUI.shown('view-office')) {
+    if (PrintUi.shown('view-md') && TextView.mode === 'points') return { kind: 'none', fd: null };
+    if (PrintUi.shown('view-md') && (TextView as any).mdEl && (TextView as any).mdEl.childElementCount) return { kind: 'md', fd };
+    if (PrintUi.shown('view-text') && pageEl('view-text').textContent) return { kind: 'text', fd };
+    if (PrintUi.shown('view-office')) {
       if (OfficeView.lib) return { kind: 'ooxml', fd, sub: OfficeView.lib.kind };
       if (OfficeView.content) return { kind: 'office', fd };
     }
@@ -615,31 +615,31 @@ const PrintUI_ = {
   // ---- パネル ----
   backFocus: null as HTMLElement | null,   // 【追加 0.903】開く前にフォーカスのあった所 (閉じたら戻す。K8)
   open() {
-    const cur = PrintUI.current();
-    PrintUI.cur = cur;
-    const pop = PrintUI.pop;
-    if (pop.hidden) PrintUI.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    const cur = PrintUi.current();
+    PrintUi.cur = cur;
+    const pop = PrintUi.pop;
+    if (pop.hidden) PrintUi.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const esc = SvgPrintContext.esc;
     const opt = (name: string, value: unknown, list: string[][]) => '<select data-pref="' + name + '">' + list.map(([v, t]) =>
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
-    const papers = Object.keys(PrintUI.PAPERS).map(k => [k, k + ' (' + PrintUI.PAPERS[k][0] + '×' + PrintUI.PAPERS[k][1] + ')']);
+    const papers = Object.keys(PrintUi.PAPERS).map(k => [k, k + ' (' + PrintUi.PAPERS[k][0] + '×' + PrintUi.PAPERS[k][1] + ')']);
     const row = (label: string, html: string) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + html + '</div></div>';
     // 【追加 0.965】工事写真台帳の設定を出しているときは、台帳の中身にする
-    const PhotoAlbum = PrintUI.album;
+    const PhotoAlbum = PrintUi.album;
     if (PhotoAlbum && PhotoAlbum.active) {
       pop.innerHTML = PhotoAlbum.panelHtml();
       pop.hidden = false;
-      anchorPop(pop, PrintUI.btn);   // 【追加 0.996】印刷のボタンのすぐ下に
-      PrintUI.btn.setAttribute('aria-expanded', 'true');
+      anchorPop(pop, PrintUi.btn);   // 【追加 0.996】印刷のボタンのすぐ下に
+      PrintUi.btn.setAttribute('aria-expanded', 'true');
       PhotoAlbum.bindPanel(pop);
       const ag = pop.querySelector('#pr-go');
-      if (ag) ag.addEventListener('click', () => PrintUI.run());
-      pop.querySelector('#pr-close').addEventListener('click', () => PrintUI.close());
-      pop.querySelector('#pr-x').addEventListener('click', () => PrintUI.close());
+      if (ag) ag.addEventListener('click', () => PrintUi.run());
+      pop.querySelector('#pr-close').addEventListener('click', () => PrintUi.close());
+      pop.querySelector('#pr-x').addEventListener('click', () => PrintUi.close());
       if (!focusInside(pop)) { const f = (ag || pop.querySelector('#pr-close')) as HTMLElement | null; if (f) f.focus(); }
       return;
     }
-    const p = PrintUI.prefs;
+    const p = PrintUi.prefs;
     let h = '<h2>印刷</h2><button type="button" class="pop-close" id="pr-x" aria-label="印刷を閉じる" title="閉じる (Esc)">&times;</button>';   // 【変更 0.210】×
     const name = cur.fd ? esc(cur.fd.name) : '';
     let can = true;
@@ -683,7 +683,7 @@ const PrintUI_ = {
         note.push('長い値は折り返します。列が多くて用紙の幅に収まらないときは縮めます。字が小さすぎるときは、用紙を横にするか A3 にしてください。');
         if (d.withFields.length > 300) {
           const [pap, ori] = String(p.recPaper || 'A4-land').split('-');
-          const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
+          const pd = PrintUi.PAPERS[pap] || PrintUi.PAPERS.A4;
           const ph = (ori === 'port' ? pd[1] : pd[0]) - 26;
           note.push('およそ ' + Math.max(1, Math.ceil(d.withFields.length / Math.max(10, Math.floor((ph - 6) / 4.6)))) + ' ページになります (値の長さで変わります)。');
         }
@@ -712,7 +712,7 @@ const PrintUI_ = {
         else {
           const v = must(OfficeView.lib, 'Office の表示').viewer;
           const pg = (cur.sub === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0;
-          note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUI.dpi() + 'dpi の画像にして印刷します。');
+          note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUi.dpi() + 'dpi の画像にして印刷します。');
         }
         break;
       case 'pdf':
@@ -732,64 +732,64 @@ const PrintUI_ = {
       default:
         can = false;
         // 【修正 0.902】ファイルを開いているのに「ファイルを開いてから」と出ていた (点群・動画・対応していない形式など。0.877 のレビューの U11)
-        h += '<p class="set-note pr-msg">' + PrintUI.noneText(cur.fd) + '</p>';
+        h += '<p class="set-note pr-msg">' + PrintUi.noneText(cur.fd) + '</p>';
     }
     if (can) note.push('印刷画面の「送信先」で「PDF に保存」を選ぶと PDF にできます。用紙の大きさは印刷画面でも同じものを選んでください。');
     // 【追加 0.863】印刷の予告 (改良案 U19)。用紙・向き・倍率と、どの絵で出るか (経路) を 1 行で。下の選択を変えると出し直す
     if (can) h = h.replace(/(<p class="pr-what">[\s\S]*?<\/p>)/, '$1<p class="pr-preflight" id="pr-preflight" role="status"></p>');
     if (note.length) h += '<div class="set-note pr-notes">' + note.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
-    if (PrintUI.album) h += PrintUI.album.entryHtml();   // 【追加 0.965】
+    if (PrintUi.album) h += PrintUi.album.entryHtml();   // 【追加 0.965】
     h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     pop.innerHTML = h;
     pop.hidden = false;
-    anchorPop(pop, PrintUI.btn);   // 【追加 0.996】印刷のボタンのすぐ下に出す (⚙・「…」と同じ。0.995 までは窓の右上)
-    PrintUI.btn.setAttribute('aria-expanded', 'true');
+    anchorPop(pop, PrintUi.btn);   // 【追加 0.996】印刷のボタンのすぐ下に出す (⚙・「…」と同じ。0.995 までは窓の右上)
+    PrintUi.btn.setAttribute('aria-expanded', 'true');
     pop.querySelectorAll('[data-pref]').forEach((el: HTMLInputElement) => el.addEventListener('change', () => {
       const k = el.dataset.pref || '';
-      if (el.type === 'checkbox') PrintUI.prefs[k] = el.checked;
-      else if (k === 'mono') PrintUI.prefs.mono = (el.value === '1');
-      else PrintUI.prefs[k] = el.value;
-      PrintUI.save();
-      PrintUI.updateScaleNote();
-      PrintUI.updatePreflight();   // 【追加 0.863】
+      if (el.type === 'checkbox') PrintUi.prefs[k] = el.checked;
+      else if (k === 'mono') PrintUi.prefs.mono = (el.value === '1');
+      else PrintUi.prefs[k] = el.value;
+      PrintUi.save();
+      PrintUi.updateScaleNote();
+      PrintUi.updatePreflight();   // 【追加 0.863】
       if (k === 'recPaper') {
-        PrintUI.open();   // 【追加 0.246】ページ数の目安を出し直す
+        PrintUi.open();   // 【追加 0.246】ページ数の目安を出し直す
         // 【修正 0.903】作り直した後は、同じ選択欄へフォーカスを戻す (K8)。0.902 までは「印刷…」へ飛び、矢印キーで用紙を選び直している
         // 途中の Enter で印刷が始まった
-        const again = PrintUI.pop.querySelector('[data-pref="recPaper"]') as HTMLElement | null;
+        const again = PrintUi.pop.querySelector('[data-pref="recPaper"]') as HTMLElement | null;
         if (again) again.focus();
       }
     }));
     const go = pop.querySelector('#pr-go');
-    if (go) { go.addEventListener('click', () => PrintUI.run()); go.focus(); }
-    pop.querySelector('#pr-close').addEventListener('click', () => PrintUI.close());
-    pop.querySelector('#pr-x').addEventListener('click', () => PrintUI.close());
-    if (PrintUI.album) PrintUI.album.bindEntry(pop);   // 【追加 0.965】
+    if (go) { go.addEventListener('click', () => PrintUi.run()); go.focus(); }
+    pop.querySelector('#pr-close').addEventListener('click', () => PrintUi.close());
+    pop.querySelector('#pr-x').addEventListener('click', () => PrintUi.close());
+    if (PrintUi.album) PrintUi.album.bindEntry(pop);   // 【追加 0.965】
     const nat = pop.querySelector('#pr-to-native');
-    if (nat) nat.addEventListener('click', () => { PrintUI.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
-    PrintUI.updateScaleNote();
-    PrintUI.updatePreflight();   // 【追加 0.863】
+    if (nat) nat.addEventListener('click', () => { PrintUi.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
+    PrintUi.updateScaleNote();
+    PrintUi.updatePreflight();   // 【追加 0.863】
   },
   // 【追加 0.901】表示が変わったときに、開いているパネルを今の表示に合わせて作り直す (0.877 のレビューの R5)。showPreview の終わりが呼ぶ。
   // 0.900 まではパネルが前のファイルの名前・設定のまま残り、「印刷…」を押すと今のファイルが別の設定 (図面なら図面の側の用紙) で
   // 印刷された。読み込みの途中で開いた「印刷できるものを表示していません」も、表示が出た後までそのままだった。
   // 準備中 (busy) は触らない。フォーカスがパネルの外にあったら、作り直した後で元へ戻す (送りのキーを奪わない)
   sync() {
-    const pop = PrintUI.pop;
-    if (!pop || pop.hidden || PrintUI.busy) return;
+    const pop = PrintUi.pop;
+    if (!pop || pop.hidden || PrintUi.busy) return;
     const act = document.activeElement as HTMLElement | null;
-    PrintUI.open();
+    PrintUi.open();
     if (act && act !== document.body && !pop.contains(act) && act.isConnected && document.activeElement !== act) act.focus({ preventScroll: true });
   },
   // 【追加 0.863】印刷の予告の 1 行。押す前に、用紙・向き・倍率と、どの絵で出るか (経路) を読めるようにする
   preflight(): string {
-    const cur = PrintUI.cur, p = PrintUI.prefs;
+    const cur = PrintUi.cur, p = PrintUi.prefs;
     if (!cur) return '';
     const ori = (o: string, auto: string) => o === 'land' ? '横' : o === 'port' ? '縦' : auto;
     switch (cur.kind) {
       case 'cad': {
-        const o = PrintUI.cadOptions(cur);
+        const o = PrintUi.cadOptions(cur);
         const pl = CadPrint.plan(must(cur.renderer, '印刷する図面'), o);
         const sn = CadPrint.sheetName(must(cur.renderer, '印刷する図面'));
         const range = o.range === 'view' ? '表示中の範囲' : o.range === 'sheet' && cur.renderer && cur.renderer._sheetRect ? '図面の用紙ごと' : '図面全体';
@@ -810,26 +810,26 @@ const PrintUI_ = {
         return p.docPaper + ' ' + ori(p.docOrient, '') + '・幅に収まらなければ縮める・' + (map ? '画面の表示のまま印刷' : '表示の内容を組み直して印刷');
       }
       case 'ooxml':
-        return cur.sub === 'xlsx' ? '表示中の範囲・画面の解像度のまま画像で印刷' : 'A4 (向きは中身に合わせる)・表示中の 1 枚を ' + PrintUI.dpi() + 'dpi の画像にして印刷';
+        return cur.sub === 'xlsx' ? '表示中の範囲・画面の解像度のまま画像で印刷' : 'A4 (向きは中身に合わせる)・表示中の 1 枚を ' + PrintUi.dpi() + 'dpi の画像にして印刷';
       default:
         return '';
     }
   },
   updatePreflight() {
-    const el = PrintUI.pop && PrintUI.pop.querySelector('#pr-preflight');
+    const el = PrintUi.pop && PrintUi.pop.querySelector('#pr-preflight');
     if (!el) return;
     let t = '';
-    try { t = PrintUI.preflight(); } catch (e) { devLog('PrintUI.preflight', e); }
+    try { t = PrintUi.preflight(); } catch (e) { devLog('PrintUi.preflight', e); }
     el.textContent = t ? '予告: ' + t : '';
     (el as HTMLElement).hidden = !t;
   },
   // 図面: 選んだ用紙での縮尺を見せる
   updateScaleNote() {
-    const el = PrintUI.pop && PrintUI.pop.querySelector('#pr-scale');
-    const cur = PrintUI.cur;
+    const el = PrintUi.pop && PrintUi.pop.querySelector('#pr-scale');
+    const cur = PrintUi.cur;
     if (!el || !cur || cur.kind !== 'cad') return;
     try {
-      const o = PrintUI.cadOptions(cur);
+      const o = PrintUi.cadOptions(cur);
       const p = CadPrint.plan(cur.renderer, o);
       const sn = CadPrint.sheetName(cur.renderer);
       el.textContent = (sn ? '図面の ' + CadPrint.ratioLabel(p.ratio) + ' で印刷します' : '用紙に合わせて縮小します') +
@@ -837,23 +837,23 @@ const PrintUI_ = {
     } catch (e) { el.textContent = ''; }
   },
   close() {
-    if (!PrintUI.pop) return;
+    if (!PrintUi.pop) return;
     // 【追加 0.903】フォーカスがパネルの中にあれば、閉じた後に、開く前の所 (「印刷」のボタン・ツリーなど。見えなくなっていたら
     // 「印刷」のボタン、それも「…」に入っているときは「…」) へ戻す (K8)。0.902 までは body に落ち、次の Tab は先頭の「ツリー」からに
     // なった。フォーカスがパネルの外にあるとき (外を押して閉じたなど) は動かさない
     // 【追加 0.965】写真台帳の準備中なら止め、次に開くときは普段の印刷から
-    if (PrintUI.album) { if (PrintUI.album.running) PrintUI.album.stop(); PrintUI.album.active = false; }
-    const back = !PrintUI.pop.hidden && focusInside(PrintUI.pop);
-    const to = PrintUI.backFocus;
-    PrintUI.backFocus = null;
-    PrintUI.pop.hidden = true;
-    PrintUI.btn.setAttribute('aria-expanded', 'false');
+    if (PrintUi.album) { if (PrintUi.album.running) PrintUi.album.stop(); PrintUi.album.active = false; }
+    const back = !PrintUi.pop.hidden && focusInside(PrintUi.pop);
+    const to = PrintUi.backFocus;
+    PrintUi.backFocus = null;
+    PrintUi.pop.hidden = true;
+    PrintUi.btn.setAttribute('aria-expanded', 'false');
     if (!back) return;
     if (to && to.isConnected && isShown(to)) to.focus({ preventScroll: true });
-    else if (!focusFirstShown(PrintUI.btn.id, 'tb-more')) (document.activeElement as HTMLElement).blur();
+    else if (!focusFirstShown(PrintUi.btn.id, 'tb-more')) (document.activeElement as HTMLElement).blur();
   },
   cadOptions(cur: PrintCur): CadPrintOpts {
-    const p = PrintUI.prefs;
+    const p = PrintUi.prefs;
     return { paper: p.cadPaper, orient: p.cadOrient, range: p.cadRange, mono: p.mono, lw: p.lw, footer: p.footer, title: cur.fd ? cur.fd.name : '' };
   },
   // PC のメモリーが少ないときは解像度を下げる (Edge が教える目安。8 以上は 8)
@@ -866,28 +866,28 @@ const PrintUI_ = {
   },
   // 印刷する要素と、その祖先だけを残す
   markTarget(target: Element) {
-    PrintUI.unmark();
+    PrintUi.unmark();
     document.documentElement.classList.add('qd-printing');
     for (let n = target; n && n !== document.body && n.parentElement; n = n.parentElement) {
       n.classList.add(n === target ? 'pr-target' : 'pr-anc');
-      PrintUI.marked.push(n);
+      PrintUi.marked.push(n);
       for (const s of n.parentElement.children) {
-        if (s !== n && !s.classList.contains('pr-hide')) { s.classList.add('pr-hide'); PrintUI.marked.push(s); }
+        if (s !== n && !s.classList.contains('pr-hide')) { s.classList.add('pr-hide'); PrintUi.marked.push(s); }
       }
     }
   },
   unmark() {
-    for (const n of PrintUI.marked) n.classList.remove('pr-target', 'pr-anc', 'pr-hide');
-    PrintUI.marked = [];
+    for (const n of PrintUi.marked) n.classList.remove('pr-target', 'pr-anc', 'pr-hide');
+    PrintUi.marked = [];
     document.documentElement.classList.remove('qd-printing');
   },
   cleanup() {
-    PrintUI.unmark();
-    for (const f of PrintUI.undo.splice(0)) { try { f(); } catch (e) {} }
-    if (PrintUI.root) PrintUI.root.textContent = '';
+    PrintUi.unmark();
+    for (const f of PrintUi.undo.splice(0)) { try { f(); } catch (e) {} }
+    if (PrintUi.root) PrintUi.root.textContent = '';
     const st = document.getElementById('print-page-style');
     if (st) st.textContent = '';
-    PrintUI.prepared = false;
+    PrintUi.prepared = false;
   },
   // 1 枚の用紙 (mm) を作る
   page(W: number, H: number) {
@@ -896,7 +896,7 @@ const PrintUI_ = {
     // 高さをわずかに小さくして、余分な白紙のページが出ないようにする
     pg.style.width = W + 'mm';
     pg.style.height = (H - 0.6) + 'mm';
-    PrintUI.root.appendChild(pg);
+    PrintUi.root.appendChild(pg);
     return pg;
   },
   footer(pg: HTMLElement, text: string) {
@@ -906,45 +906,45 @@ const PrintUI_ = {
     pg.appendChild(f);
   },
   paperDims(name: string, orient: string, landscapeHint: boolean) {
-    const ps = PrintUI.PAPERS[name] || PrintUI.PAPERS.A4;
+    const ps = PrintUi.PAPERS[name] || PrintUi.PAPERS.A4;
     const land = orient === 'land' || (orient === 'auto' && landscapeHint);
     return land ? [ps[1], ps[0]] : [ps[0], ps[1]];
   },
   // 画像を 1 枚の用紙に置く
   imagePage(src: string, iw: number, ih: number, paper: string, orient: string, footerText: string, marginMm?: number) {
-    const [W, H] = PrintUI.paperDims(paper, orient, iw > ih);
-    PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
-    const pg = PrintUI.page(W, H);
+    const [W, H] = PrintUi.paperDims(paper, orient, iw > ih);
+    PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
+    const pg = PrintUi.page(W, H);
     pg.style.padding = (marginMm === undefined ? 10 : marginMm) + 'mm';
     pg.classList.add('pr-imgpage');
     const img = document.createElement('img');
     img.src = src;
     img.alt = '';
     pg.appendChild(img);
-    if (footerText) PrintUI.footer(pg, footerText);
+    if (footerText) PrintUi.footer(pg, footerText);
     return img;
   },
   /** 【追加 0.786】印刷できなかったことだけを書いた A4 の 1 枚 (ファイル名も写真も載せない) */
   failPage() {
-    PrintUI.pageStyle('@page { size: 210mm 297mm; margin: 0; }');
-    const pg = PrintUI.page(210, 297);
+    PrintUi.pageStyle('@page { size: 210mm 297mm; margin: 0; }');
+    const pg = PrintUi.page(210, 297);
     pg.style.padding = '20mm';
     const t = document.createElement('div');
     t.className = 'pr-failnote';
     t.textContent = '写真を印刷できませんでした。写真の読み込みが終わっていないか、印刷用の画像を作れませんでした。' +
       '読み込みが終わってから、画面の右下の印刷パネルから印刷してください。';
     pg.appendChild(t);
-    PrintUI.markTarget(PrintUI.root);
+    PrintUi.markTarget(PrintUi.root);
   },
   // 画面の HTML をそのまま印刷する (文字・Markdown・内蔵の Office・一覧表)
   prepareLive(cur: PrintCur) {
-    const p = PrintUI.prefs;
+    const p = PrintUi.prefs;
     let target = null;
     if (cur.kind === 'text') target = document.getElementById('view-text');
     else if (cur.kind === 'md') target = (TextView as any).mdEl;
     else target = OfficeView.el;
     if (!target) return false;
-    if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUI.undo.push(() => target.classList.remove('pr-plain')); }
+    if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUi.undo.push(() => target.classList.remove('pr-plain')); }
     // 【追加 0.781】表計算の行は見えるところから順に作るので、まだ作っていない行があれば、紙の先頭に何行が欠けているかを書く。
     // 0.760 までは、ブラウザーのメニューから直接印刷すると知らせずに途中までを印刷した (0.701 のレビューの直接印刷の表計算の未読の行)
     // 【変更 0.962】OfficeView.sheet は { root, start, destroy, view } なので、行の数は view から読む (0.961 までは sheet から読んで、知らせが出なかった)。
@@ -953,7 +953,7 @@ const PrintUI_ = {
     let printed: { rows: number; total: number } | null = null;
     if (sheetView && sheetView.virtual && sheetView.printRows) {
       const pr = sheetView.printRows();
-      PrintUI.undo.push(() => pr.end());
+      PrintUi.undo.push(() => pr.end());
       printed = pr;
     } else if (sheetView && Array.isArray(sheetView.vr) && typeof sheetView.next === 'number') printed = { rows: sheetView.next, total: sheetView.vr.length };
     if (printed && printed.rows < printed.total) {
@@ -963,21 +963,21 @@ const PrintUI_ = {
         ? '※ この表は行が多いため、' + printed.total.toLocaleString() + ' 行のうち先頭の ' + printed.rows.toLocaleString() + ' 行までを印刷しています。'
         : '※ この表は ' + printed.total.toLocaleString() + ' 行のうち、読み込んだ ' + printed.rows.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
       target.insertBefore(note, target.firstChild);
-      PrintUI.undo.push(() => note.remove());
+      PrintUi.undo.push(() => note.remove());
       // 【追加 0.964】表の器の高さ (全部の行の高さ) を外す。0.963 は作っていない行の分が白い紙になり、10 万行の表で 870 枚ほど白紙が続いた
       // (0.963 のレビュー F-2)
       for (const w of Array.from((target as HTMLElement).querySelectorAll('.ocs-wrap')) as HTMLElement[]) {
         const mh = w.style.minHeight;
         if (!mh) continue;
         w.style.minHeight = '';
-        PrintUI.undo.push(() => { w.style.minHeight = mh; });
+        PrintUi.undo.push(() => { w.style.minHeight = mh; });
       }
     }
     // 内蔵 Office の拡大縮小は外しておく (紙の上は実寸)
     if (cur.kind === 'office' && OfficeView.content && OfficeView.content.style.zoom) {
       const c = OfficeView.content, z = c.style.zoom;
       c.style.zoom = '';
-      PrintUI.undo.push(() => { c.style.zoom = z; });
+      PrintUi.undo.push(() => { c.style.zoom = z; });
     }
     const firstPage = cur.kind === 'office' && OfficeView.content ? OfficeView.content.querySelector('.ofd-page') : null;
     if (firstPage) {
@@ -985,11 +985,11 @@ const PrintUI_ = {
       const r = firstPage.getBoundingClientRect();
       // 【修正 0.964】mm を整数に丸めない。レターの 279.4 mm が 279 mm になり、毎ページの後に白紙が入った (0.963 のレビュー U-5)
       const mmW = (r.width * 25.4 / 96).toFixed(2), mmH = (r.height * 25.4 / 96).toFixed(2);
-      PrintUI.pageStyle('@page { size: ' + mmW + 'mm ' + mmH + 'mm; margin: 0; }');
+      PrintUi.pageStyle('@page { size: ' + mmW + 'mm ' + mmH + 'mm; margin: 0; }');
     } else {
-      const [W, H] = PrintUI.paperDims(p.docPaper, p.docOrient, false);
+      const [W, H] = PrintUi.paperDims(p.docPaper, p.docOrient, false);
       const M = 12;
-      PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: ' + M + 'mm; }');
+      PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: ' + M + 'mm; }');
       // 幅が用紙に収まらないときは縮める
       const avail = (W - 2 * M) * 96 / 25.4;
       const inner = (cur.kind === 'office' && OfficeView.content) ? OfficeView.content : target;
@@ -997,43 +997,43 @@ const PrintUI_ = {
       if (cur.kind !== 'text' && cur.kind !== 'md' && cw > avail) {
         const z = Math.max(0.2, avail / cw);
         target.style.setProperty('--pr-zoom', String(z));
-        PrintUI.undo.push(() => target.style.removeProperty('--pr-zoom'));
+        PrintUi.undo.push(() => target.style.removeProperty('--pr-zoom'));
       }
     }
-    PrintUI.markTarget(target);
+    PrintUi.markTarget(target);
     return true;
   },
   prepareCad(cur: PrintCur) {
-    const o = PrintUI.cadOptions(cur);
+    const o = PrintUi.cadOptions(cur);
     const res = CadPrint.buildSvg(must(cur.renderer, '印刷する図面'), o);
-    PrintUI.pageStyle('@page { size: ' + res.plan.PW + 'mm ' + res.plan.PH + 'mm; margin: 0; }');
-    const pg = PrintUI.page(res.plan.PW, res.plan.PH);
+    PrintUi.pageStyle('@page { size: ' + res.plan.PW + 'mm ' + res.plan.PH + 'mm; margin: 0; }');
+    const pg = PrintUi.page(res.plan.PW, res.plan.PH);
     pg.innerHTML = res.svg;
-    PrintUI.markTarget(PrintUI.root);
+    PrintUi.markTarget(PrintUi.root);
   },
   // 【変更 0.215】async にした。回しているときは回した画像を Blob で作る (下の rotatedImage)。
   //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
   //   (外部のコードレビュー_0213 の R2)。
   async prepareImage(cur: PrintCur) {
-    PrintUI.checkNotHolding();   // 【追加 0.604】
+    PrintUi.checkNotHolding();   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
-    const p = PrintUI.prefs;
-    const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
+    const p = PrintUi.prefs;
+    const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUi.today()) : '';
     const rot = (AppState.imgState as any).rot || 0;
     let img;
     // 【追加 0.687】窓で描いている TIFF は、原寸の絵が無いので、印刷のときに PDFium で描く (表示の向きで、2400 万画素まで)
-    const tp = PrintUI.tiffPane(cur.fd) ? await PdfPane.printImage() : null;
+    const tp = PrintUi.tiffPane(cur.fd) ? await PdfPane.printImage() : null;
     if (tp) {
-      PrintUI.undo.push(() => URL.revokeObjectURL(tp.src));
-      img = PrintUI.imagePage(tp.src, tp.w, tp.h, p.imgPaper, p.imgOrient, ft);
+      PrintUi.undo.push(() => URL.revokeObjectURL(tp.src));
+      img = PrintUi.imagePage(tp.src, tp.w, tp.h, p.imgPaper, p.imgOrient, ft);
     } else if (rot) {
-      const rr = await PrintUI.rotatedImage(el, rot, must(cur.fd, '印刷するファイル').name);
-      PrintUI.undo.push(() => URL.revokeObjectURL(rr.src));
-      img = PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
+      const rr = await PrintUi.rotatedImage(el, rot, must(cur.fd, '印刷するファイル').name);
+      PrintUi.undo.push(() => URL.revokeObjectURL(rr.src));
+      img = PrintUi.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
     } else {
-      img = PrintUI.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
+      img = PrintUi.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
     }
-    PrintUI.markTarget(PrintUI.root);
+    PrintUi.markTarget(PrintUi.root);
     // 【変更 0.215】読めなかった画像では印刷へ進まない (0.214 までは decode の失敗を握りつぶしていた)
     try { await img.decode(); } catch (e) {
       if (!(img.naturalWidth > 0)) throw new Error('印刷する画像を読み込めませんでした。');
@@ -1068,7 +1068,7 @@ const PrintUI_ = {
   // 色のある 2,400 万画素の PNG では 2 秒ほど画面が止まり、55 MB の文字列を持った
   // (コードレビュー_0213 の N3)。URL は呼び出し側が印刷の後片付けで revoke する。
   async rotatedImage(el: HTMLImageElement, rot: number, name: string) {
-    const c = PrintUI.rotatedCanvas(el, rot);
+    const c = PrintUi.rotatedCanvas(el, rot);
     try {
       // 写真 (JPEG) は JPEG、ほかは PNG にする (TIFF の白黒の図面を JPEG にすると線がにじむ)
       const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
@@ -1084,28 +1084,28 @@ const PrintUI_ = {
   // 【追加 0.215】パネルを通さない印刷の画像。回した画像を作れなければ準備しない (false)
   prepareImageSync(cur: PrintCur) {
     // 【追加 0.687】窓で描いている TIFF は、待てないので画面の絵を印刷する (きれいに印刷するには右下の印刷パネルから)
-    if (PrintUI.tiffPane(cur.fd)) return PrintUI.snapshotCanvas(pageEl('view-pdf'), cur);
-    if (ImageHold.isHolding()) { showToast(PrintUI.HOLD_MSG, 'warn'); return false; }   // 【追加 0.604】
+    if (PrintUi.tiffPane(cur.fd)) return PrintUi.snapshotCanvas(pageEl('view-pdf'), cur);
+    if (ImageHold.isHolding()) { showToast(PrintUi.HOLD_MSG, 'warn'); return false; }   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
-    const p = PrintUI.prefs;
-    const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUI.today()) : '';
+    const p = PrintUi.prefs;
+    const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUi.today()) : '';
     const rot = (AppState.imgState as any).rot || 0;
     if (rot) {
-      const rr = PrintUI.rotatedImageSync(el, rot, must(cur.fd, '印刷するファイル').name);
+      const rr = PrintUi.rotatedImageSync(el, rot, must(cur.fd, '印刷するファイル').name);
       if (!rr) { showToast('回した画像を作れませんでした。右下の印刷パネルから印刷してください', 'warn'); return false; }
-      PrintUI.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
+      PrintUi.imagePage(rr.src, rr.w, rr.h, p.imgPaper, p.imgOrient, ft);
     } else {
       if (!(el.naturalWidth > 0)) return false;
-      PrintUI.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
+      PrintUi.imagePage(el.currentSrc || el.src, el.naturalWidth, el.naturalHeight, p.imgPaper, p.imgOrient, ft);
     }
-    PrintUI.markTarget(PrintUI.root);
+    PrintUi.markTarget(PrintUi.root);
     return true;
   },
   // 【追加 0.215】パネルを通さない印刷 (beforeprint、待てない) のための同期版。作れなければ null
   rotatedImageSync(el: HTMLImageElement, rot: number, name: string) {
     let c = null;
     try {
-      c = PrintUI.rotatedCanvas(el, rot);
+      c = PrintUi.rotatedCanvas(el, rot);
       const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
       const src = jpeg ? c.toDataURL('image/jpeg', 0.95) : c.toDataURL('image/png');
       if (!/^data:image\/(jpeg|png);base64,./.test(src.slice(0, 40))) return null;   // 「data:,」は失敗
@@ -1120,7 +1120,7 @@ const PrintUI_ = {
   // 【追加 0.687】fd の TIFF を、PdfPane で窓だけ描いているか
   tiffPane(fd: FileRec | null) {
     const s = PdfPane.session;
-    return !!(fd && s && s.tiff && s.pdf && s.fileData === fd && PdfPane.current(s) && PrintUI.shown('view-pdf'));
+    return !!(fd && s && s.tiff && s.pdf && s.fileData === fd && PdfPane.current(s) && PrintUi.shown('view-pdf'));
   },
   // 画面の canvas をそのまま 1 枚に (xlsx・PDFium・パネルを通さないとき)
   snapshotCanvas(container: Element, cur: PrintCur) {
@@ -1133,28 +1133,28 @@ const PrintUI_ = {
     if (!best) return false;
     let url;
     try { url = best.toDataURL('image/png'); } catch (e) { return false; }
-    const p = PrintUI.prefs;
-    PrintUI.imagePage(url, best.width, best.height, p.imgPaper, 'auto', p.footer ? must(cur.fd, '印刷するファイル').name + '  ' + PrintUI.today() : '');
-    PrintUI.markTarget(PrintUI.root);
+    const p = PrintUi.prefs;
+    PrintUi.imagePage(url, best.width, best.height, p.imgPaper, 'auto', p.footer ? must(cur.fd, '印刷するファイル').name + '  ' + PrintUi.today() : '');
+    PrintUi.markTarget(PrintUi.root);
     return true;
   },
   // docx・pptx の表示中のページを印刷用の解像度で描き直す
   async prepareOoxml(cur: PrintCur) {
     const kind = cur.sub;
-    if (kind === 'xlsx') return PrintUI.snapshotCanvas(OfficeView.el, cur);
+    if (kind === 'xlsx') return PrintUi.snapshotCanvas(OfficeView.el, cur);
     const v = must(OfficeView.lib, 'Office の表示').viewer;
     const idx = Math.max(0, (kind === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0);
     // 【修正 0.205】待つ前にファイルを控える (待つ間に別の文書へ移っても、控えた文書だけを読む)
     const file = OfficeView.file;
     if (!file) return false;
     const m = await OoxmlLib.module(must(kind, 'Office の種類'));
-    PrintUI.checkSame(cur);
+    PrintUi.checkSame(cur);
     const buf = await file.arrayBuffer();
-    PrintUI.checkSame(cur);
+    PrintUi.checkSame(cur);
     const lg = OfficeView.lib && OfficeView.lib.legacy;   // 【追加 0.485】古い形式 (doc・ppt) は、開いたときと同じ旧形式の読みで読み直す
     const opts = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp' }, lg ? await OoxmlLib.legacy(lg) : {});
-    PrintUI.checkSame(cur);
-    const dpi = PrintUI.dpi();
+    PrintUi.checkSame(cur);
+    const dpi = PrintUi.dpi();
     let doc = null, bmp = null;
     try {
       let Wmm, Hmm;
@@ -1164,14 +1164,14 @@ const PrintUI_ = {
         // ページ割りが決まるのを待ってから描く。待つ関数の無い版でも落ちないよう、あるときだけ呼ぶ。
         // pptx は renderSlideToBitmap がそのスライドの読み終わりを自分で待つので要らない。
         if (typeof doc.waitUntilLayoutComplete === 'function') await doc.waitUntilLayoutComplete();
-        PrintUI.checkSame(cur);
+        PrintUi.checkSame(cur);
         const sz = doc.pageSize(idx) || doc.pageSize(0);
         Wmm = sz.widthPt * 25.4 / 72; Hmm = sz.heightPt * 25.4 / 72;
         bmp = await doc.renderPageToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
       } else {
         doc = await m.PptxPresentation.load(buf, opts);
         const sw = doc.slideWidth || 16, sh = doc.slideHeight || 9;
-        const [W, H] = PrintUI.paperDims('A4', 'auto', sw >= sh);
+        const [W, H] = PrintUi.paperDims('A4', 'auto', sw >= sh);
         const k = Math.min((W - 16) / sw, (H - 16) / sh);
         Wmm = sw * k; Hmm = sh * k;
         bmp = await doc.renderSlideToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
@@ -1186,22 +1186,22 @@ const PrintUI_ = {
       cv.width = cv.height = 1;
       if (!blob) return false;
       const url = URL.createObjectURL(blob);
-      PrintUI.undo.push(() => URL.revokeObjectURL(url));
+      PrintUi.undo.push(() => URL.revokeObjectURL(url));
       let img;
       if (kind === 'docx') {
         // Word は文書の用紙の大きさのまま (余白は文書の中にある)
         const W = Math.round(Wmm * 10) / 10, H = Math.round(Hmm * 10) / 10;
-        PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
-        const pg = PrintUI.page(W, H);
+        PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 0; }');
+        const pg = PrintUi.page(W, H);
         pg.classList.add('pr-imgpage');
         img = document.createElement('img');
         img.src = url;
         pg.appendChild(img);
       } else {
-        img = PrintUI.imagePage(url, bmp.width, bmp.height, 'A4', 'auto', PrintUI.prefs.footer ? must(cur.fd, '印刷するファイル').name + '  ' + (idx + 1) + ' 枚目  ' + PrintUI.today() : '', 8);
+        img = PrintUi.imagePage(url, bmp.width, bmp.height, 'A4', 'auto', PrintUi.prefs.footer ? must(cur.fd, '印刷するファイル').name + '  ' + (idx + 1) + ' 枚目  ' + PrintUi.today() : '', 8);
       }
       try { await img.decode(); } catch (e) {}
-      PrintUI.markTarget(PrintUI.root);
+      PrintUi.markTarget(PrintUi.root);
       return true;
     } finally {
       if (bmp && bmp.close) { try { bmp.close(); } catch (e) {} }
@@ -1216,8 +1216,8 @@ const PrintUI_ = {
     if (!id) return false;
     const d = recordTableData(id);
     if (!d.withFields.length) { showToast('この一覧には印刷する管理項目がありません', 'warning'); return false; }
-    const [pap, ori] = String(PrintUI.prefs.recPaper || 'A4-land').split('-');
-    const pd = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
+    const [pap, ori] = String(PrintUi.prefs.recPaper || 'A4-land').split('-');
+    const pd = PrintUi.PAPERS[pap] || PrintUi.PAPERS.A4;
     const W = ori === 'port' ? pd[0] : pd[1], H = ori === 'port' ? pd[1] : pd[0];
     const MX = 9;
     const info = (AppState as any).projectInfo || {};
@@ -1228,7 +1228,7 @@ const PrintUI_ = {
     const cssStr = printCssStr;   // 【変更 0.948】2 か所で同じものを書いていたのを 1 つに
     const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
     const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
-    PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm ' + MX + 'mm 12mm; ' +
+    PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm ' + MX + 'mm 12mm; ' +
       '@top-left { content: ' + cssStr(title) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
@@ -1322,8 +1322,8 @@ const PrintUI_ = {
     }
     tb.appendChild(body);
     box.appendChild(tb);
-    PrintUI.root.appendChild(box);
-    PrintUI.markTarget(PrintUI.root);
+    PrintUi.root.appendChild(box);
+    PrintUi.markTarget(PrintUi.root);
     return true;
   },
   // 【追加 0.219】信憑性確認・改ざん検知の一覧を印刷用の表に組む (画面の一覧と同じ行・同じ中身)
@@ -1332,8 +1332,8 @@ const PrintUI_ = {
   prepareAuth() {
     const all = AuthList.rows;
     if (!all.length) return false;
-    const [pap, ori] = String(PrintUI.prefs.authPaper || 'A4-port').split('-');
-    const d = PrintUI.PAPERS[pap] || PrintUI.PAPERS.A4;
+    const [pap, ori] = String(PrintUi.prefs.authPaper || 'A4-port').split('-');
+    const d = PrintUi.PAPERS[pap] || PrintUi.PAPERS.A4;
     const W = ori === 'port' ? d[0] : d[1], H = ori === 'port' ? d[1] : d[0];
     const info = (AppState as any).projectInfo || {};
     const now = new Date();
@@ -1342,7 +1342,7 @@ const PrintUI_ = {
     const cssStr = printCssStr;   // 【変更 0.948】2 か所で同じものを書いていたのを 1 つに
     const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
     const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
-    PrintUI.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm 9mm 12mm; ' +
+    PrintUi.pageStyle('@page { size: ' + W + 'mm ' + H + 'mm; margin: 14mm 9mm 12mm; ' +
       '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
       '@page :first { @top-right { content: ""; } }');   // 【変更 0.243】none だと Edge の見出し (日付・題名) が表紙に入る
@@ -1464,7 +1464,7 @@ const PrintUI_ = {
     if (!AuthList.ngOnly) {
       const sec = el('section', 'pr-auth-list');
       sec.appendChild(el('h2', '', '信憑性確認・改ざん検知結果 (明細)'));
-      sec.appendChild(table(all.map((x, i) => ({ x, i })), PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std', true));
+      sec.appendChild(table(all.map((x, i) => ({ x, i })), PrintUi.prefs.authCols === 'detail' ? 'detail' : 'std', true));
       box.appendChild(sec);
     }
     // 表紙に出せなかったものを知らせる (印刷は止めない)。markTarget より前に出して、紙には載せない
@@ -1472,15 +1472,15 @@ const PrintUI_ = {
     if (!info.name) warn.push('工事名称 (INDEX_C.XML) が見つかりません');
     if (photos.length && !photos.some(x => x.heads && x.heads.length)) warn.push('写真の分類 (PHOTO.XML) が読めないので、場所の名前順にします');
     if (warn.length && typeof showToast === 'function') showToast('印刷: ' + warn.join('。') + '。', 'warning');
-    PrintUI.root.appendChild(box);
-    PrintUI.markTarget(PrintUI.root);
+    PrintUi.root.appendChild(box);
+    PrintUi.markTarget(PrintUi.root);
     return true;
   },
   // 【追加 0.604】写真を切り替えている途中 (前の写真を薄く残して次を読み込んでいる間) は、画像の印刷を始めない。
   // 前の画像と次のファイル名の組み合わせで印刷の準備ができていた (コードレビュー_0602 の R6)。文は画面の札「読み込み中: …」に合わせる
   HOLD_MSG: '読み込み中です (薄く見えているのは前の写真)。表示されてから印刷してください',
   checkNotHolding() {
-    if (ImageHold.isHolding()) { const e = new Error(PrintUI.HOLD_MSG); e.name = 'PrintHolding'; throw e; }
+    if (ImageHold.isHolding()) { const e = new Error(PrintUi.HOLD_MSG); e.name = 'PrintHolding'; throw e; }
   },
   // 【追加 0.205】印刷の準備を始めたときと表示中のファイルが違えば中止する
   checkSame(cur: PrintCur) {
@@ -1491,72 +1491,72 @@ const PrintUI_ = {
   },
   // パネルの「印刷」
   async run() {
-    if (PrintUI.busy) return;
-    if (PrintUI.album && PrintUI.album.active && PrintUI.pop && !PrintUI.pop.hidden) { await PrintUI.album.run(); return; }   // 【追加 0.965】
-    const cur: any = PrintUI.current();
-    if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUI.open(); return; }
-    if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUI.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6
-    PrintUI.busy = true;
+    if (PrintUi.busy) return;
+    if (PrintUi.album && PrintUi.album.active && PrintUi.pop && !PrintUi.pop.hidden) { await PrintUi.album.run(); return; }   // 【追加 0.965】
+    const cur: any = PrintUi.current();
+    if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth'].includes(cur.kind)) { PrintUi.open(); return; }
+    if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUi.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6
+    PrintUi.busy = true;
     cur.token = AppState.previewToken;   // 【追加 0.207】
-    const go = PrintUI.pop.querySelector('#pr-go');
+    const go = PrintUi.pop.querySelector('#pr-go');
     if (go) { go.disabled = true; go.textContent = '準備しています…'; }
     let ok = false, moved = false;
     try {
-      PrintUI.cleanup();
-      if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
-      else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
-      else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
-      else if (cur.kind === 'image') { await PrintUI.prepareImage(cur); ok = true; }   // 【変更 0.215】失敗は例外で止める
-      else if (cur.kind === 'ooxml') ok = await PrintUI.prepareOoxml(cur);
-      else ok = PrintUI.prepareLive(cur);
-      if (ok) PrintUI.checkSame(cur);
+      PrintUi.cleanup();
+      if (cur.kind === 'cad') { PrintUi.prepareCad(cur); ok = true; }
+      else if (cur.kind === 'auth') ok = PrintUi.prepareAuth();   // 【追加 0.219】
+      else if (cur.kind === 'folder') ok = PrintUi.prepareRecords(cur);   // 【追加 0.246】
+      else if (cur.kind === 'image') { await PrintUi.prepareImage(cur); ok = true; }   // 【変更 0.215】失敗は例外で止める
+      else if (cur.kind === 'ooxml') ok = await PrintUi.prepareOoxml(cur);
+      else ok = PrintUi.prepareLive(cur);
+      if (ok) PrintUi.checkSame(cur);
     } catch (e) {
       if (e && e.name === 'PrintMoved') { moved = true; showToast('準備中に表示が変わったため、印刷を中止しました', 'warn'); }
-      else if (e && e.name === 'PrintHolding') showToast(PrintUI.HOLD_MSG, 'warn');   // 【追加 0.604】
+      else if (e && e.name === 'PrintHolding') showToast(PrintUi.HOLD_MSG, 'warn');   // 【追加 0.604】
       else { console.error(e); showToast(failText('この内容', e, '印刷'), 'error'); }
       ok = false;
     }
-    PrintUI.busy = false;
+    PrintUi.busy = false;
     if (!ok) {
-      PrintUI.cleanup();
+      PrintUi.cleanup();
       if (go) { go.disabled = false; go.textContent = '印刷…'; }
-      if (moved) PrintUI.sync();   // 【追加 0.901】準備中に表示が変わったら、パネルも今の表示に合わせる (R5)
+      if (moved) PrintUi.sync();   // 【追加 0.901】準備中に表示が変わったら、パネルも今の表示に合わせる (R5)
       return;
     }
-    PrintUI.close();
-    PrintUI.prepared = true;
+    PrintUi.close();
+    PrintUi.prepared = true;
     // 描画が反映されてから印刷画面を開く
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
-    try { PrintUI.checkSame(cur); } catch (e) {
-      PrintUI.cleanup();
+    try { PrintUi.checkSame(cur); } catch (e) {
+      PrintUi.cleanup();
       showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
       return;
     }
     try { window.print(); } finally {
       // Edge の印刷画面は閉じるまで戻ってこない。閉じた後で片付ける (afterprint と二重でも害は無い)
-      setTimeout(() => PrintUI.cleanup(), 0);
+      setTimeout(() => PrintUi.cleanup(), 0);
     }
   },
   // パネルを通さずに印刷されたときの準備 (待たずにできることだけ)
   prepareSync() {
-    const cur = PrintUI.current();
-    PrintUI.cleanup();
+    const cur = PrintUi.current();
+    PrintUi.cleanup();
     let ok = false;
-    if (cur.kind === 'cad') { PrintUI.prepareCad(cur); ok = true; }
-    else if (cur.kind === 'auth') ok = PrintUI.prepareAuth();   // 【追加 0.219】
+    if (cur.kind === 'cad') { PrintUi.prepareCad(cur); ok = true; }
+    else if (cur.kind === 'auth') ok = PrintUi.prepareAuth();   // 【追加 0.219】
     else if (cur.kind === 'image') {
-      ok = PrintUI.prepareImageSync(cur);   // 【変更 0.215】
+      ok = PrintUi.prepareImageSync(cur);   // 【変更 0.215】
       // 【追加 0.786】写真を準備できなかったとき (切り替えの読み込み中・読めない・回した画像を作れない) は、ビューアーの画面を
       // 印刷させず、印刷できなかったことだけを書いた 1 枚にする (beforeprint では印刷を止められない)。0.766 までは準備をやめて画面が
       // そのまま印刷され、前の写真と次のファイル名が紙に並ぶことがあった (0.701 のレビューの画像切替中のブラウザー直接印刷、0.602 の R6 の続き)
-      if (!ok) { PrintUI.cleanup(); PrintUI.failPage(); ok = true; }
+      if (!ok) { PrintUi.cleanup(); PrintUi.failPage(); ok = true; }
     }
-    else if (cur.kind === 'folder') ok = PrintUI.prepareRecords(cur);   // 【追加 0.246】
-    else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUI.prepareLive(cur);
-    else if (cur.kind === 'ooxml') ok = PrintUI.snapshotCanvas(OfficeView.el, cur);
-    else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUI.snapshotCanvas(pageEl('view-pdf'), cur);
-    if (ok) PrintUI.prepared = true;
-    else PrintUI.cleanup();
+    else if (cur.kind === 'folder') ok = PrintUi.prepareRecords(cur);   // 【追加 0.246】
+    else if (['text', 'md', 'office'].includes(cur.kind)) ok = PrintUi.prepareLive(cur);
+    else if (cur.kind === 'ooxml') ok = PrintUi.snapshotCanvas(OfficeView.el, cur);
+    else if (cur.kind === 'pdf' && cur.mode === 'pdfjs') ok = PrintUi.snapshotCanvas(pageEl('view-pdf'), cur);
+    if (ok) PrintUi.prepared = true;
+    else PrintUi.cleanup();
   }
 };
 // 【追加 0.965】工事写真台帳 (delivery/photo-album-print) がつなぐ口。印刷から台帳の部品を import すると回り込みになるので、台帳の側が自分を入れる
@@ -1564,14 +1564,14 @@ export interface PrintAlbumHook {
   active: boolean; running: boolean;
   entryHtml(): string; bindEntry(pop: HTMLElement): void; panelHtml(): string; bindPanel(pop: HTMLElement): void; run(): Promise<void>; stop(): void;
 }
-// 【追加 0.306】型 (中身は PrintUI_ のとおり。後から足す値はここに足す)
-export type PrintUIType = typeof PrintUI_ & {
+// 【追加 0.306】型 (中身は PrintUi_ のとおり。後から足す値はここに足す)
+export type PrintUiType = typeof PrintUi_ & {
   album: PrintAlbumHook | null;
   btn: any;
   cur: any;
   pop: any;
   root: any;
 };
-export const PrintUI: PrintUIType = PrintUI_ as PrintUIType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
-PrintUI.album = null;   // 【追加 0.965】delivery/photo-album-print が入れる
+export const PrintUi: PrintUiType = PrintUi_ as PrintUiType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
+PrintUi.album = null;   // 【追加 0.965】delivery/photo-album-print が入れる
 

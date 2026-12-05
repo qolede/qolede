@@ -27,8 +27,8 @@ import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 �
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
-import { TouchUI } from './touch-ui';
-import { PrintUI, SvgPrintContext } from './print';
+import { TouchUi } from './touch-ui';
+import { PrintUi, SvgPrintContext } from './print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './dynamic-clicks';
 import { XmlInTree } from '../formats/data/data-tree';
 import { PhotoAuth } from '../delivery/photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
@@ -121,7 +121,7 @@ PdfPane.host.addEventListener('pointerdown', e => {
 });
 PdfPane.stage.addEventListener('pointerdown', e => {
   const s = PdfPane.session;
-  if (e.pointerType === 'touch') return;   // 【追加 0.194】指は TouchUI が受け持つ (ピンチ・スワイプのため)
+  if (e.pointerType === 'touch') return;   // 【追加 0.194】指は TouchUi が受け持つ (ピンチ・スワイプのため)
   if (!s || !s.pdf || !PdfPane.current(s) || ![0, 1].includes(e.button) || PdfPane.drag) return;
   e.preventDefault();
   PdfPane.host.focus({ preventScroll: true });
@@ -512,7 +512,7 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
   showPreview(i, { force: true, pdfAttempt: PdfDisplay.attempt, pdfMode: 'pdfjs' });
 });
 AuthList.init();
-TouchUI.authAvailable = () => AuthList.hasTargets();
+TouchUi.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
 ReadLogView.init();   // 【追加 0.861】読み取り結果の一覧
 DeliveryCompare.init();   // 【追加 0.993】納品の比べ合わせ
@@ -767,13 +767,13 @@ window.addEventListener('keydown', (e) => {
       if (GeoOverlay.offered) GeoOverlay.toggle(); break;
     case 't':   // 【追加 0.194】
     case 'T':
-      TouchUI.toggleTree(); break;
+      TouchUi.toggleTree(); break;
     case 'k':   // 【追加 0.197】
     case 'K':
       AuthList.toggle(); break;
     case 'm':   // 【追加 0.514】操作のモード (図面・写真 ⇔ 文書) を切り替える
     case 'M':
-      TouchUI.toggleMode(); break;
+      TouchUi.toggleMode(); break;
     case 'r':   // 【追加 0.213】表示を右へ 90 度 (Shift+R で左へ)。CapsLock の R は右へ
     case 'R':
       ViewCmd.rotate(e.shiftKey ? -90 : 90); break;
@@ -784,7 +784,7 @@ window.addEventListener('keydown', (e) => {
     case 'Escape':
       if (pageEl('overlay-help').style.display === 'flex') toggleHelp();
       // 【追加 0.903】引き出し式のツリー (幅 900px 以下) が開いていれば閉じる (K4)。0.902 までは Esc で閉じなかった
-      else if (TouchUI.drawer && document.body.classList.contains('tree-open')) TouchUI.setDrawerOpen(false);
+      else if (TouchUi.drawer && document.body.classList.contains('tree-open')) TouchUi.setDrawerOpen(false);
       else if (LayerPanel.open) LayerPanel.hide();
       else if (GeoOverlay.isOpen) GeoOverlay.close();   // 【追加 0.955】
       else if (pageEl('overlay-attr').classList.contains('show')) {
@@ -792,7 +792,7 @@ window.addEventListener('keydown', (e) => {
       }
       break;
     case '/':
-      TouchUI.openSearch();
+      TouchUi.openSearch();
       e.preventDefault();
       pageEl('tb-search').focus();
       break;
@@ -822,7 +822,7 @@ pageEl('content-pane').addEventListener('wheel', function(e) {
   if (e.defaultPrevented || !e.deltaY) return;
   const t = e.target as HTMLElement;
   // 【追加 0.514】図面モードの文書・表・文字は、Ctrl なしのホイールでも拡大縮小する
-  const drawDoc = !e.ctrlKey && ViewMode.of('office') === 'draw' && !!TouchUI.modeKind() &&
+  const drawDoc = !e.ctrlKey && ViewMode.of('office') === 'draw' && !!TouchUi.modeKind() &&
     !!(t.closest('#view-office') || t.closest('#view-text') || t.closest('#view-md'));
   if (!e.ctrlKey && !drawDoc) return;
   if (t.closest('#view-folder')) {
@@ -917,7 +917,7 @@ document.addEventListener('mouseup', () => {
   if (window.currentCadRenderer) window.currentCadRenderer._onResize();
   // 【追加 0.103】右ペインが狭くなったら、サムネイルの列数の上限も下がる。
   Gallery.reflow();
-  TouchUI.saveTreeWidth();   // 【追加 0.462】
+  TouchUi.saveTreeWidth();   // 【追加 0.462】
 });
 
 // 【追加 0.103】ウインドウの大きさが変わったら列数の上限を計算し直す。
@@ -1022,7 +1022,7 @@ document.addEventListener('mouseup', () => {
     return stop;
   };
   pageEl('content-pane').addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || ViewMode.of('office') !== 'draw' || !TouchUI.modeKind()) return;
+    if (e.button !== 0 || ViewMode.of('office') !== 'draw' || !TouchUi.modeKind()) return;
     const t = e.target as HTMLElement;
     const host = t.closest<HTMLElement>('#view-office, #view-text, #view-md');
     if (!host || t.closest('a, button, input, select, textarea, label')) return;
@@ -1094,7 +1094,7 @@ InitialFit.snapshot = () => {
   }
   if (kind === 'office' && OfficeView.el && OfficeView.el.querySelector('.oc-loading')) return null;
   if (kind === 'office' && (OfficeView.lib ? OfficeView.lib.kind === 'xlsx' : !(OfficeView.content && OfficeView.content.querySelector('.ofd-page')))) return null;
-  const z = TouchUI.zoomState();
+  const z = TouchUi.zoomState();
   return z ? { kind, mode: z.mode, scale: z.scale } : null;
 };
 NativePdfBar.onChange = () => PdfDisplay.reshowNative();   // 【追加 0.918】
@@ -1106,17 +1106,17 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
-PreviewHooks.selected = (f) => { TouchUI.updateFilePos(); TouchUI.updateCrumbs(); StatusBar._count(f); };
-PreviewHooks.shown = () => PrintUI.sync();   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
+PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); };
+PreviewHooks.shown = () => PrintUi.sync();   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();
 
 // ---- shell/print.js から ------------------------------------------------------------------------
 (SvgPrintContext as any).seq = 0;
-TouchUI.init();    // 【追加 0.194】
+TouchUi.init();    // 【追加 0.194】
 FitInsets.start();   // 【追加 0.978】操作盤などの覆う部品の見張り (操作盤ができた後)
-PrintUI.init();    // 【追加 0.201】
+PrintUi.init();    // 【追加 0.201】
 TreeAuth.init();
 XmlInTree.init();     // 【追加 0.390】
 
@@ -1144,7 +1144,7 @@ if (overlayAttr) {
   jumpToFileName: jumpToFileName,
   // 以下は自動テスト・デバッグから内部状態を触るための公開。
   // (UI からは使わないが、回帰テストを書くときに必要)
-  print: PrintUI,   // 【追加 0.201】
+  print: PrintUi,   // 【追加 0.201】
   state: AppState,
   tree: TreeView,
   treeMode: TreeMode,

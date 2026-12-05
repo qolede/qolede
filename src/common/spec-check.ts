@@ -62,7 +62,7 @@ function jisX0208(): Set<number> {
   return jisSet = set;
 }
 /** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ '' */
-export function izonChar(v: string): string {
+export function machineDependentChar(v: string): string {
   const m = v.match(IZON);
   if (m) return m[0];
   const jis = jisX0208();
@@ -223,7 +223,7 @@ export function specCheck(inp: SpecInput): SpecResult {
       if (!leaf || !v) return;
       if (DATE_TAG.test(name) && !validDate(v)) note('warn:date', '<' + name + '> の日付 「' + v + '」 が CCYY-MM-DD の形ではありません');
       if (HANKANA.test(v)) note('warn:kana', '<' + name + '> に半角カナがあります (「' + v.slice(0, 30) + '」)');
-      const iz = izonChar(v);   // 【変更 0.967】IBM 拡張文字 (髙・﨑 など)・NEC 特殊文字の残り・Shift_JIS で書けない字も
+      const iz = machineDependentChar(v);   // 【変更 0.967】IBM 拡張文字 (髙・﨑 など)・NEC 特殊文字の残り・Shift_JIS で書けない字も
       if (iz) note('warn:izon', '<' + name + '> に機種依存文字があります (「' + iz + '」)');
       // 【変更 0.964】打合せ簿の 関連資料 のシリアル番号 (写真など、ほかの資料の番号) は、連番として見ない (0.963 のレビュー D-2)
       const inRelated = closestName(el, '関連資料');

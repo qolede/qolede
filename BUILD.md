@@ -101,13 +101,13 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/history-nav | 移動のボタンの状態、履歴の ← → のボタン、表示の操作 (ViewCmd) |
 | shell/status-bar | 下の状態表示 (StatusBar)。0.451 から (0.450 までは 18-nav-status) |
 | shell/toolbar | ツールバーの配線、ツールチップ、ヘルプの表示 |
-| shell/touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
-| shell/print | 印刷 (PrintUI・CadPrint) |
+| shell/touch-ui | 初期化、タッチ操作の画面 (TouchUi) |
+| shell/print | 印刷 (PrintUi・CadPrint) |
 | shell/dynamic-clicks | クリックのまとめ受け |
 | shell/start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 | formats/data/data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
 | base/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
-| formats/geo/plane-coords | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
+| formats/geo/plane-coords | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (PlaneCoords)。LandXML の図を地図に重ねるために使う。0.484 から |
 | formats/landxml/landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
 | delivery/zip-open | ZIP の納品物を開く (ZipOpen)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
 | formats/ifc/ifc-read・formats/ifc/ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性・3D の並び (IfcView。TextView の「3D・階層」)。0.543 から |

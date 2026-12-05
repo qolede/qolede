@@ -6,7 +6,7 @@
 //   D-3 要領の下見: 大きすぎて読まなかった管理ファイルを知らせる
 import { beforeAll, describe, expect, test } from 'vitest';
 import { MGMT_XML_BYTES, SPEC_XML_BYTES, XML_META_BYTES } from '../../src/common/limits';
-import { izonChar, specCheck } from '../../src/common/spec-check';
+import { machineDependentChar, specCheck } from '../../src/common/spec-check';
 import type { SpecXml } from '../../src/common/spec-check';
 
 // delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
@@ -49,15 +49,15 @@ describe('M-1 大きな管理ファイル', () => {
 
 describe('D-2 機種依存文字', () => {
   test('IBM 拡張文字・NEC 特殊文字の残り・Shift_JIS で書けない字', () => {
-    expect(izonChar('髙橋建設')).toBe('髙');
-    expect(izonChar('山﨑')).toBe('﨑');
-    for (const ch of ['№', '℡', '∑', '∮', '∟', '⊿', '〝', '〟', '𠮷', '✓', 'ü']) expect(izonChar('a' + ch + 'b')).toBe(ch);
-    expect(izonChar('ガードレール①')).toBe('①');   // 今までの範囲 (丸数字など) も今までどおり
+    expect(machineDependentChar('髙橋建設')).toBe('髙');
+    expect(machineDependentChar('山﨑')).toBe('﨑');
+    for (const ch of ['№', '℡', '∑', '∮', '∟', '⊿', '〝', '〟', '𠮷', '✓', 'ü']) expect(machineDependentChar('a' + ch + 'b')).toBe(ch);
+    expect(machineDependentChar('ガードレール①')).toBe('①');   // 今までの範囲 (丸数字など) も今までどおり
   });
   test('JIS X 0208 の字・ASCII・半角カナは機種依存文字にしない', () => {
-    expect(izonChar('工事写真 No.120+15.0 左 ～〜−－‐―…℃∥‖＼￥¥ー々〆ヶ・　「」【】※〒≒≡∫√⊥∠∵∩∪')).toBe('');
-    expect(izonChar('ｶﾞｰﾄﾞﾚｰﾙ')).toBe('');   // 半角カナは HANKANA で別に知らせる
-    expect(izonChar('abc\t\n<>&')).toBe('');
+    expect(machineDependentChar('工事写真 No.120+15.0 左 ～〜−－‐―…℃∥‖＼￥¥ー々〆ヶ・　「」【】※〒≒≡∫√⊥∠∵∩∪')).toBe('');
+    expect(machineDependentChar('ｶﾞｰﾄﾞﾚｰﾙ')).toBe('');   // 半角カナは HANKANA で別に知らせる
+    expect(machineDependentChar('abc\t\n<>&')).toBe('');
   });
 });
 

@@ -15,7 +15,7 @@ import type { FileRec } from '../../base/file-rec';
 import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
 import { compileGlProgram, mat4LookAt, mat4Mul, mat4Perspective } from '../landxml/landxml-gl';
-import { Jpr } from '../geo/plane-coords';
+import { PlaneCoords } from '../geo/plane-coords';
 import { PointMap } from './point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
@@ -559,7 +559,7 @@ export const PointView = {
     // 入れ子の楕円体 (7019 など) の番号で系を選べなかった (0.723 のレビューの LAS の WKT 入れ子識別子)
     const m = /^EPSG:(\d{4,5})$/i.exec(cs) || /^(\d{4,5})$/.exec(cs);
     const code = m ? m[1] : wktRootEpsg(cs);
-    const inf = Jpr.info({ name: cs, epsgCode: code || '' });
+    const inf = PlaneCoords.info({ name: cs, epsgCode: code || '' });
     // 【修正 0.769】旧日本測地系 (Tokyo Datum) と分かったら、自動では重ねない (数百 m ずれる)。0.766 までは JGD2011 として重ねた
     // (0.680 のレビューの LAS 旧日本測地系)。系は手で選べば、JGD2011 として重ねる (断り書きを出す)
     if (inf.datum === 'tokyo') { PointView.tokyo = true; return null; }

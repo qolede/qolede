@@ -96,7 +96,7 @@ export function initToolbar() {
     if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
   });
 
-  // ---- 【追加 0.838】形式で絞る・名前の合ったフォルダの中も出す (改良案 U3)。押した状態は TouchUI.updateSearchState が合わせる ----
+  // ---- 【追加 0.838】形式で絞る・名前の合ったフォルダの中も出す (改良案 U3)。押した状態は TouchUi.updateSearchState が合わせる ----
   const wrap = si.closest('.tb-group');
   if (wrap) {
     const kinds = document.createElement('div');

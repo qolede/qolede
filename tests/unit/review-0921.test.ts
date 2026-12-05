@@ -11,7 +11,7 @@ import { AppState } from '../../src/app/base/app-state';
 import { PdfPane } from '../../src/app/formats/pdf/pdf-view';
 import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { ImageView } from '../../src/app/shell/gallery';
-import { TouchUI } from '../../src/app/shell/touch-ui';
+import { TouchUi } from '../../src/app/shell/touch-ui';
 
 afterEach(() => {
   InitialFit.current = 'both';
@@ -31,7 +31,7 @@ function photo(nw: number, nh: number) {
   }
   return img;
 }
-const snap = () => { const z = TouchUI.zoomState(); return z ? { kind: view.kind, mode: z.mode, scale: z.scale } : null; };
+const snap = () => { const z = TouchUi.zoomState(); return z ? { kind: view.kind, mode: z.mode, scale: z.scale } : null; };
 
 describe('921-01 幅・高さに合わせたものは、全体と同じ倍率でも幅・高さとして引き継ぐ', () => {
   test('写真: 横長を幅に合わせて (全体と同じ倍率)、次の縦長も幅に合わせて開く', () => {
@@ -41,7 +41,7 @@ describe('921-01 幅・高さに合わせたものは、全体と同じ倍率で
     AppState.imgState = { scale: 1, tx: 0, ty: 0, rot: 0 } as any;
     ImageView.fit('width');
     expect(ImageView.fitScale('width')).toBeCloseTo(ImageView.fitScale('both'));
-    expect(TouchUI.zoomState()!.mode).toBe('width');   // 0.923 までは 'both'
+    expect(TouchUi.zoomState()!.mode).toBe('width');   // 0.923 までは 'both'
     InitialFit.current = 'keep';
     InitialFit.snapshot = snap;
     InitialFit.capture();
@@ -58,12 +58,12 @@ describe('921-01 幅・高さに合わせたものは、全体と同じ倍率で
     photo(500, 1000);
     AppState.imgState = { scale: 1, tx: 0, ty: 0, rot: 0 } as any;
     ImageView.fit('height');
-    expect(TouchUI.zoomState()!.mode).toBe('height');
+    expect(TouchUi.zoomState()!.mode).toBe('height');
     ImageView.fit('both');
-    expect(TouchUI.zoomState()!.mode).toBe('both');
+    expect(TouchUi.zoomState()!.mode).toBe('both');
     ImageView.fit('width');
     (AppState.imgState as any).fit = null; AppState.imgState.scale = 3;   // 手で拡大した
-    expect(TouchUI.zoomState()!.mode).toBe(null);
+    expect(TouchUi.zoomState()!.mode).toBe(null);
   });
   test('図面: 幅に合わせた図面は、全体と同じ倍率でも幅と出す。縦横比の違う図面は今までどおり', () => {
     view.kind = 'cad';
@@ -77,13 +77,13 @@ describe('921-01 幅・高さに合わせたものは、全体と同じ倍率で
       return r;
     };
     make(1000, 700).fitToScreen('width');   // 枠と同じ縦横比: 幅 = 全体
-    expect(TouchUI.zoomState()!.mode).toBe('width');
+    expect(TouchUi.zoomState()!.mode).toBe('width');
     make(1000, 700).fitToScreen('height');
-    expect(TouchUI.zoomState()!.mode).toBe('height');
+    expect(TouchUi.zoomState()!.mode).toBe('height');
     make(1000, 700).fitToScreen('both');
-    expect(TouchUI.zoomState()!.mode).toBe('both');
+    expect(TouchUi.zoomState()!.mode).toBe('both');
     make(2000, 700).fitToScreen('height');   // 横長の図面を高さに (全体とは違う倍率)
-    expect(TouchUI.zoomState()!.mode).toBe('height');
+    expect(TouchUi.zoomState()!.mode).toBe('height');
   });
 });
 

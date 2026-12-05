@@ -1,5 +1,5 @@
       /* =========================================================================
-       [CSS] 9. 指の操作と画面の配置 (【追加 0.194】TouchUI)
+       [CSS] 9. 指の操作と画面の配置 (【追加 0.194】TouchUi)
        ========================================================================= */
       /* パンくず: 今いる場所。どの段も押せばそのフォルダへ移る */
       #crumbs {
@@ -198,7 +198,7 @@
         #settings-pop input[type="radio"] { width: 22px; height: 22px; }
         #settings-pop .set-value label { min-height: 40px; }
       }
-      /* 【追加 0.201】印刷 (PrintUI)。パネルは ⚙ の設定と同じ形 */
+      /* 【追加 0.201】印刷 (PrintUi)。パネルは ⚙ の設定と同じ形 */
       #print-pop {
         position: fixed;
         top: calc(48px * var(--tb-scale));
@@ -290,7 +290,7 @@
       .pr-rec .pr-rec-tbl td.c-short { white-space: nowrap; }
       .pr-rec .pr-rec-tbl th { background: #e8eef5; font-weight: bold; overflow-wrap: anywhere; }
       .pr-rec .pr-rec-tbl.pr-rec-tight th, .pr-rec .pr-rec-tbl.pr-rec-tight td { overflow-wrap: anywhere; white-space: normal; }
-      /* 【追加 0.206】UI改善提案_0204 の第 1 段 (TouchUI.initPhase1)
+      /* 【追加 0.206】UI改善提案_0204 の第 1 段 (TouchUi.initPhase1)
          ・⚙ 設定と印刷のパネルは、ツールバーの実際の下端 (--tb-bottom) の下に出す
          ・設定の見出しは選択肢の上に置き、狭い列での折り返しを無くす
          ・右下の操作盤の ⛶ ⇔ ⇕ 1:1 は倍率メニューへまとめた (要素は残して隠すだけ)

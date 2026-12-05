@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { GeoCrs, GeoOverlay, GeoTiff, WorldFile, affineAt, toLatLng } from '../../src/app/formats/geo/geo-overlay';
 import { AppState } from '../../src/app/base/app-state';
-import { Jpr } from '../../src/app/formats/geo/plane-coords';
+import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 
 // 小さな GeoTIFF (リトルエンディアン、IFD 1 つ)。値はすべて IFD の後ろに置く
 function makeGeoTiff(w: number, h: number, scale: number[], tie: number[], keys: number[], dbl: number[] = []): Uint8Array {
@@ -100,7 +100,7 @@ describe('GeoCrs と toLatLng', () => {
     // x (東) を増やすと経度が増える
     const p = toLatLng(crs, 9, 1000, 0)!;
     expect(p[1]).toBeGreaterThan(lon);
-    expect(Jpr.fromLatLon(9, p[0], p[1])[1]).toBeCloseTo(1000, 3);
+    expect(PlaneCoords.fromLatLon(9, p[0], p[1])[1]).toBeCloseTo(1000, 3);
   });
   test('系が分からない・日本の外は null', () => {
     expect(toLatLng({ kind: 'plane', zone: null, label: '' }, null, 0, 0)).toBeNull();

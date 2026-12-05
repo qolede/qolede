@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { GeoMap, planeOfSrs } from '../../src/app/formats/geo/geo-map';
-import { Jpr } from '../../src/app/formats/geo/plane-coords';
+import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 import { Pdf3d } from '../../src/app/formats/pdf/pdf-3d';
 import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
 import { P21Reader } from '../../src/cad-engine/sxf-p21';
@@ -27,7 +27,7 @@ describe('平面直角の系の名前', () => {
 });
 
 describe('GML を緯度経度に直す', () => {
-  const [lat, lon] = Jpr.toLatLon(9, -35000, -6000);
+  const [lat, lon] = PlaneCoords.toLatLon(9, -35000, -6000);
   test('EPSG から系を決める。lon, lat の順', () => {
     const c = GeoMap.convert(text('plane-epsg.gml'), 'gml');
     expect(c.plane).toMatchObject({ auto: 9, need: false });
@@ -44,7 +44,7 @@ describe('GML を緯度経度に直す', () => {
   });
   test('X↔Y を入れ替えられる', () => {
     const g: any = GeoMap.convert(text('plane-epsg.gml'), 'gml', { swap: true }).features[0].geometry;
-    const [la2, lo2] = Jpr.toLatLon(9, -6000, -35000);
+    const [la2, lo2] = PlaneCoords.toLatLon(9, -6000, -35000);
     expect(g.coordinates[0]).toBeCloseTo(lo2, 9);
     expect(g.coordinates[1]).toBeCloseTo(la2, 9);
   });

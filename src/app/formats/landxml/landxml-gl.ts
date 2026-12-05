@@ -10,7 +10,7 @@
 import { LANDXML_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../../../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.814】地図の格子)
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss } from '../geo/geo-map';
-import { Jpr } from '../geo/plane-coords';
+import { PlaneCoords } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 
 export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
@@ -454,10 +454,10 @@ export class MapOverlay {
     const GX = gN(w), GY = gN(h);
     const gx = new Float64Array(GX * GY), gy = new Float64Array(GX * GY);
     for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
-      const [lat, lon] = Jpr.toLatLon(zone, oy + h * j / (GY - 1), ox + w * i / (GX - 1));
+      const [lat, lon] = PlaneCoords.toLatLon(zone, oy + h * j / (GY - 1), ox + w * i / (GX - 1));
       gx[j * GX + i] = mercX(lon); gy[j * GX + i] = mercY(lat);
     }
-    const [cLat, cLon] = Jpr.toLatLon(zone, oy + h / 2, ox + w / 2);
+    const [cLat, cLon] = PlaneCoords.toLatLon(zone, oy + h / 2, ox + w / 2);
     this.m0 = [mercX(cLon), mercY(cLat)];   // 【変更 0.814】格子の真ん中の点の代わりに、範囲の真ん中を直接変換する
     this.secLat = 1 / Math.cos(cLat * Math.PI / 180);
     const interp = (e: number, n: number): P2 => {
@@ -487,7 +487,7 @@ export class MapOverlay {
       if (tg.ok) { this.tin = tg; this.canvas = cv; } else { tg.dispose(); this.note = '面は WebGL2 が使えないので描けません'; }
     }
     // 線形・座標点 (Leaflet の図形。属性は textContent の吹き出し)
-    const latlng = (e: number, n: number): L.LatLngTuple => Jpr.toLatLon(zone, n, e);
+    const latlng = (e: number, n: number): L.LatLngTuple => PlaneCoords.toLatLon(zone, n, e);
     for (const ln of scene.lines) {
       if (ln.en.length < 2) continue;
       // 【修正 0.506】吹き出しは文字列を渡すと Leaflet が HTML として入れる。線形の名前はファイルの中身なので、要素で渡す
@@ -504,8 +504,8 @@ export class MapOverlay {
       m.bindPopup(() => { const d = document.createElement('div'); d.textContent = c.name + (c.code ? ' (' + c.code + ')' : '') + (c.z !== null ? ' ・ 標高 ' + c.z.toFixed(3) + ' m' : ''); return d; });
     }
     // 全体を入れる
-    const sw = Jpr.toLatLon(zone, oy, ox), ne = Jpr.toLatLon(zone, oy + h, ox + w);
-    const se = Jpr.toLatLon(zone, oy, ox + w), nw = Jpr.toLatLon(zone, oy + h, ox);
+    const sw = PlaneCoords.toLatLon(zone, oy, ox), ne = PlaneCoords.toLatLon(zone, oy + h, ox + w);
+    const se = PlaneCoords.toLatLon(zone, oy, ox + w), nw = PlaneCoords.toLatLon(zone, oy + h, ox);
     this.bounds = L.latLngBounds([sw, ne, se, nw]);
     map.fitBounds(this.bounds, { padding: [24, 24], maxZoom: 18 });
     map.on('move zoom resize viewreset', () => this.schedule());

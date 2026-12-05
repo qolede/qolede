@@ -16,7 +16,7 @@ import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../delivery/file-kinds';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../../../cad-engine/index';
-import { Jpr } from './plane-coords';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
+import { PlaneCoords } from './plane-coords';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
 import { Gl3d } from '../landxml/landxml-gl';   // 【追加 0.972】Z 付きの 3D の表示
 import type { GlTin, Scene } from '../landxml/landxml-gl';
 import type { CadDocument, CadEntity } from '../../../cad-engine/index';
@@ -216,7 +216,7 @@ export const Prj = {
     const k = get('scalefactor', 'scalefactoratnaturalorigin');
     const fe = get('falseeasting'), fn = get('falsenorthing');
     if (!(Math.abs(k - 0.9999) < 1e-9) || (Number.isFinite(fe) && fe !== 0) || (Number.isFinite(fn) && fn !== 0)) return 0;
-    const i = Jpr.ORIGIN.findIndex(o => Math.abs(o[0] - lat) < 1e-6 && Math.abs(o[1] - lon) < 1e-6);
+    const i = PlaneCoords.ORIGIN.findIndex(o => Math.abs(o[0] - lat) < 1e-6 && Math.abs(o[1] - lon) < 1e-6);
     return i + 1;
   }
 };

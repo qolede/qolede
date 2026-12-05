@@ -13,7 +13,7 @@ import { PdfPane } from '../../src/app/formats/pdf/pdf-view';
 import { TreeMode } from '../../src/app/delivery/class-tree';
 import { SpecCheck } from '../../src/app/delivery/spec-check-view';
 import { ImageView } from '../../src/app/shell/gallery';
-import { TouchUI } from '../../src/app/shell/touch-ui';
+import { TouchUi } from '../../src/app/shell/touch-ui';
 import { DeliveryCompare } from '../../src/app/delivery/delivery-compare';
 import { pairFiles } from '../../src/common/delivery-diff';
 
@@ -85,9 +85,9 @@ describe('R5 PDF: 覆う部品が変わっても、縦に動かした位置を�
 describe('R2 ⚙ の説明は最初の「。」で切る', () => {
   test('括弧の後の「。」を続きに回さない・括弧の中で切らない', () => {
     const t1 = 'ファイルを開いたときの倍率です (次に開いたファイルから)。写真・画像・TIFF・PDF・図面・Word などの用紙のある文書に効きます。';
-    expect(TouchUI.NOTE_HEAD.exec(t1)![1]).toBe('ファイルを開いたときの倍率です (次に開いたファイルから)。');
+    expect(TouchUi.NOTE_HEAD.exec(t1)![1]).toBe('ファイルを開いたときの倍率です (次に開いたファイルから)。');
     const t2 = '操作盤・属性・レイヤは、左上のつまみ (6 つの点) をドラッグすると、6 か所のどこかに置けます。置き場は保存されます。ここで初期値に戻せます。';
-    expect(TouchUI.NOTE_HEAD.exec(t2)![1]).toBe('操作盤・属性・レイヤは、左上のつまみ (6 つの点) をドラッグすると、6 か所のどこかに置けます。');
+    expect(TouchUi.NOTE_HEAD.exec(t2)![1]).toBe('操作盤・属性・レイヤは、左上のつまみ (6 つの点) をドラッグすると、6 か所のどこかに置けます。');
   });
 });
 
@@ -131,7 +131,7 @@ describe('R7 「自動に戻す」を押しても、キーボードの選択が�
   test('選択はモードのボタンへ移る', () => {
     view.kind = 'text';
     const dock = document.createElement('div'); dock.id = 'view-dock'; document.body.appendChild(dock);
-    TouchUI.initMode();
+    TouchUi.initMode();
     ViewMode.set('doc');
     const auto = document.getElementById('mode-auto') as HTMLButtonElement;
     auto.hidden = false;

@@ -22,7 +22,7 @@ import { ImageEntry, browserTiffInfo } from '../formats/image/image-entry';   //
 import { HAS_SELF } from '../formats/image/native-img';   // 【追加 0.802】
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './layer-page-bars';
 import { StatusBar } from './status-bar';
-import { PrintUI } from './print';
+import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { ArchiveView, CadEmpty, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
@@ -212,7 +212,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     });
     // 【追加 0.246】一覧の「印刷…」は、ツールバーの印刷と同じパネルを開く
     const rtp = document.querySelector('#folder-attr-container .rt-print');
-    if (rtp) rtp.addEventListener('click', (e) => { e.stopPropagation(); PrintUI.open(); });
+    if (rtp) rtp.addEventListener('click', (e) => { e.stopPropagation(); PrintUi.open(); });
     // 【v0.98】表の行をクリックしたらそのファイルを開く
     document.querySelectorAll('.record-table tbody tr[data-preview-index]').forEach((tr: any) => {
       tr.addEventListener('click', () => {

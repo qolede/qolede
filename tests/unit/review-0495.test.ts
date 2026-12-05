@@ -2,7 +2,7 @@
 // 【追加 0.506】全体のコードレビュー (reports/コードレビュー_全体_0495_Claude.md) の直しの単体試験。地図の吹き出しの XSS は画面の試験で確かめた (報告の 2 節)。
 import { describe, expect, test } from 'vitest';
 import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
-import { Jpr } from '../../src/app/formats/geo/plane-coords';
+import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { OfficeCore } from '../../src/office-core/index';
@@ -13,27 +13,27 @@ const fake = (text: string) => {
   return { size: bytes.length, stream: () => new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes); c.close(); } }) } as unknown as File;
 };
 
-describe('座標系の見分け (Jpr.info)', () => {
+describe('座標系の見分け (PlaneCoords.info)', () => {
   test('測地系の欄が空で、名前や説明に Tokyo・旧日本測地系とあれば旧日本測地系', () => {
-    expect(Jpr.info({ name: 'Tokyo / Japan Plane Rectangular CS IX' }).datum).toBe('tokyo');
-    expect(Jpr.info({ desc: '旧日本測地系 第 9 系' }).datum).toBe('tokyo');
+    expect(PlaneCoords.info({ name: 'Tokyo / Japan Plane Rectangular CS IX' }).datum).toBe('tokyo');
+    expect(PlaneCoords.info({ desc: '旧日本測地系 第 9 系' }).datum).toBe('tokyo');
   });
   test('日本測地系 2000・2011 は JGD で、旧日本測地系と取り違えない', () => {
-    expect(Jpr.info({ horizontalDatum: '日本測地系2011' }).datum).toBe('jgd');
-    expect(Jpr.info({ horizontalDatum: '日本測地系 2000' }).datum).toBe('jgd');
-    expect(Jpr.info({ horizontalDatum: '日本測地系' }).datum).toBe('tokyo');
-    expect(Jpr.info({ horizontalDatum: 'TD' }).datum).toBe('tokyo');
-    expect(Jpr.info({ name: 'JGD2011 Tokyo office' }).datum).toBe('jgd');
+    expect(PlaneCoords.info({ horizontalDatum: '日本測地系2011' }).datum).toBe('jgd');
+    expect(PlaneCoords.info({ horizontalDatum: '日本測地系 2000' }).datum).toBe('jgd');
+    expect(PlaneCoords.info({ horizontalDatum: '日本測地系' }).datum).toBe('tokyo');
+    expect(PlaneCoords.info({ horizontalDatum: 'TD' }).datum).toBe('tokyo');
+    expect(PlaneCoords.info({ name: 'JGD2011 Tokyo office' }).datum).toBe('jgd');
   });
   test('系の番号は、名前・説明・系の名前のどれからでも、全角やローマ数字でも読む', () => {
-    expect(Jpr.info({ horizontalCoordinateSystemName: 'IX(X,Y)' }).zone).toBe(9);
-    expect(Jpr.info({ horizontalCoordinateSystemName: '9(X,Y)' }).zone).toBe(9);
-    expect(Jpr.info({ horizontalCoordinateSystemName: '第９系' }).zone).toBe(9);
-    expect(Jpr.info({ desc: '第 7 座標系' }).zone).toBe(7);
-    expect(Jpr.info({ name: '第IX系' }).zone).toBe(9);
-    expect(Jpr.info({ name: '平面直角座標系 Ⅸ' }).zone).toBe(9);
-    expect(Jpr.info({ horizontalCoordinateSystemName: 'Japan Plane Rectangular CS XIII' }).zone).toBe(13);
-    expect(Jpr.info({ name: 'なにか' }).zone).toBeNull();
+    expect(PlaneCoords.info({ horizontalCoordinateSystemName: 'IX(X,Y)' }).zone).toBe(9);
+    expect(PlaneCoords.info({ horizontalCoordinateSystemName: '9(X,Y)' }).zone).toBe(9);
+    expect(PlaneCoords.info({ horizontalCoordinateSystemName: '第９系' }).zone).toBe(9);
+    expect(PlaneCoords.info({ desc: '第 7 座標系' }).zone).toBe(7);
+    expect(PlaneCoords.info({ name: '第IX系' }).zone).toBe(9);
+    expect(PlaneCoords.info({ name: '平面直角座標系 Ⅸ' }).zone).toBe(9);
+    expect(PlaneCoords.info({ horizontalCoordinateSystemName: 'Japan Plane Rectangular CS XIII' }).zone).toBe(13);
+    expect(PlaneCoords.info({ name: 'なにか' }).zone).toBeNull();
   });
 });
 

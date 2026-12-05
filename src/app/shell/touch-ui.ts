@@ -24,7 +24,7 @@ import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 // 初期化
 // =================================================================================================
 // =================================================================================================
-// 【追加 0.194】指の操作と画面の配置 (TouchUI)
+// 【追加 0.194】指の操作と画面の配置 (TouchUi)
 //
 // 0.193 までは、写真 (img#view-image) と図面 (canvas#view-cad-drawing) が
 // touch-action:none なのに、受け手がマウスの mousedown / mousemove だけだった。
@@ -50,7 +50,7 @@ import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 //     共通キー優先) を ⚙ の設定 (#settings-pop) へ移す。要素は作り直さず
 //     移すだけなので、id とイベントはそのまま働く。
 // =================================================================================================
-// 【追加 0.337】型。指の操作の受け口 (表示ごと。TouchUI.gesture の説明を参照)
+// 【追加 0.337】型。指の操作の受け口 (表示ごと。TouchUi.gesture の説明を参照)
 interface GestureAdapter {
   ready(): boolean; fitted(): boolean; canSwipe?(): boolean;
   pan(dx: number, dy: number): void; zoomAt(x: number, y: number, f: number): void; fit(): void;
@@ -60,7 +60,7 @@ interface GestureAdapter {
 type TouchGesture =
   | { n: 1; sx: number; sy: number; lx: number; ly: number; t0: number; lock: string | null; moved: boolean }
   | { n: 2; cx: number; cy: number; d: number; lock?: undefined; moved?: boolean };
-const TouchUI_ = {
+const TouchUi_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
@@ -74,24 +74,24 @@ const TouchUI_ = {
   PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
   init() {
-    TouchUI.arrangeToolbar();
-    TouchUI.initExtras();   // 【追加 0.202】
-    TouchUI.initPhase1();   // 【追加 0.206】
-    TouchUI.initPolish();   // 【追加 0.210】
-    TouchUI.initRotate();   // 【追加 0.213】
-    TouchUI.initTree();
-    TouchUI.initCrumbs();
-    TouchUI.initResizer();
-    TouchUI.attachGestures();
-    TouchUI.initPhase2();
-    TouchUI.initPhase3();
-    TouchUI.initMode();   // 【追加 0.514】(操作盤の可変の操作の先頭に入れるので、initStableDock より前)
-    TouchUI.initStableDock();
-    TouchUI.initCaps();   // 【追加 0.845】(ボタンが全部そろった後)
+    TouchUi.arrangeToolbar();
+    TouchUi.initExtras();   // 【追加 0.202】
+    TouchUi.initPhase1();   // 【追加 0.206】
+    TouchUi.initPolish();   // 【追加 0.210】
+    TouchUi.initRotate();   // 【追加 0.213】
+    TouchUi.initTree();
+    TouchUi.initCrumbs();
+    TouchUi.initResizer();
+    TouchUi.attachGestures();
+    TouchUi.initPhase2();
+    TouchUi.initPhase3();
+    TouchUi.initMode();   // 【追加 0.514】(操作盤の可変の操作の先頭に入れるので、initStableDock より前)
+    TouchUi.initStableDock();
+    TouchUi.initCaps();   // 【追加 0.845】(ボタンが全部そろった後)
     PanelPlace.init();    // 【追加 0.926】属性・レイヤなどのつまみ (属性の入れ物を作る initPhase3 の後)
-    PanelPlace.afterLayout.push(() => TouchUI.updateCover());   // 【追加 0.927】操作盤の置き場が変わったら、文字の上下の余白も測り直す
+    PanelPlace.afterLayout.push(() => TouchUi.updateCover());   // 【追加 0.927】操作盤の置き場が変わったら、文字の上下の余白も測り直す
     PanelPlace.buildSettings(pageEl('settings-pop'));   // 【追加 0.928】⚙ の「部品の位置」
-    PanelPlace.onFold.push(() => TouchUI.closeZoomMenu?.());   // 【追加 0.928】畳むと倍率のメニューの位置がずれるので閉じる
+    PanelPlace.onFold.push(() => TouchUi.closeZoomMenu?.());   // 【追加 0.928】畳むと倍率のメニューの位置がずれるので閉じる
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.845】記号・アイコンだけのボタンに、小さな名前を添える (改良案 U5 の残り)。
@@ -102,7 +102,7 @@ const TouchUI_ = {
     ['dock-prev', '前'], ['dock-next', '次'], ['dock-rotl', '左回転'], ['dock-rotr', '右回転'],
     ['tb-zoom-out', '縮小'], ['tb-zoom-in', '拡大']],
   initCaps() {
-    for (const [id, text] of TouchUI.CAPS) {
+    for (const [id, text] of TouchUi.CAPS) {
       const b = document.getElementById(id);
       if (!b || b.querySelector('.tb-cap')) continue;
       const s = document.createElement('span');
@@ -112,7 +112,7 @@ const TouchUI_ = {
       b.appendChild(s);
     }
     let on = true;
-    try { on = localStorage.getItem(TouchUI.CAPS_KEY) !== '0'; } catch (e) { ignored('保存できない環境では既定 (出す)', e); }
+    try { on = localStorage.getItem(TouchUi.CAPS_KEY) !== '0'; } catch (e) { ignored('保存できない環境では既定 (出す)', e); }
     document.body.classList.toggle('no-btn-caps', !on);
     const pop = document.getElementById('settings-pop');
     if (!pop || document.getElementById('set-btn-caps')) return;
@@ -137,7 +137,7 @@ const TouchUI_ = {
     pop.appendChild(r);
     box.addEventListener('change', () => {
       document.body.classList.toggle('no-btn-caps', !box.checked);
-      try { localStorage.setItem(TouchUI.CAPS_KEY, box.checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
+      try { localStorage.setItem(TouchUi.CAPS_KEY, box.checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
       window.dispatchEvent(new Event('resize'));   // ツールバー・操作盤の詰め方を測り直す
     });
   },
@@ -154,7 +154,7 @@ const TouchUI_ = {
     return null;
   },
   toggleMode() {
-    const k = TouchUI.modeKind();
+    const k = TouchUi.modeKind();
     if (!k) return;
     ViewMode.set(ViewMode.of(k) === 'draw' ? 'doc' : 'draw');
   },
@@ -172,10 +172,10 @@ const TouchUI_ = {
     g.innerHTML = '<button type="button" class="tb-btn" id="mode-draw">図面</button>' +
       '<button type="button" class="tb-btn" id="mode-auto" hidden>自動に戻す</button>';
     dock.insertBefore(g, dock.firstChild);
-    pageEl('mode-draw').addEventListener('click', () => TouchUI.toggleMode());
+    pageEl('mode-draw').addEventListener('click', () => TouchUi.toggleMode());
     // 【修正 0.994】押すと「自動に戻す」は隠れるので、キーボードの選択をモードのボタンへ移す (0.994 のレビュー R7。0.982〜0.993 は選択が外れた)
     pageEl('mode-auto').addEventListener('click', () => { const had = document.activeElement === pageEl('mode-auto'); ViewMode.set('auto'); if (had) pageEl('mode-draw').focus(); });
-    ViewMode.listeners.push(() => { TouchUI.updateMode(); TouchUI.modeNote(); });
+    ViewMode.listeners.push(() => { TouchUi.updateMode(); TouchUi.modeNote(); });
     // 【追加 0.982】文字・CSV・Markdown・XML の「整形・文字・表」と文字コード・折り返しの帯 (#text-tools) は、操作盤のボタンで
     //   開いたときだけ出す (UIUX改良案 7。0.981 までは操作盤の上にもう 1 段浮かび、2 段で内容を覆っていた)。
     //   ボタンの名前は今の表示の形 (無ければ「文字コード」)。知らせ (#text-note) があるときは閉じていても出す
@@ -196,7 +196,7 @@ const TouchUI_ = {
       if (open) { const f = document.querySelector<HTMLElement>('#text-tools button:not([hidden]), #text-tools select'); if (f) f.focus(); }
     });
     const tt = document.getElementById('text-tools');
-    if (tt) new MutationObserver(() => TouchUI.updateTextBtn()).observe(tt, { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-pressed'] });
+    if (tt) new MutationObserver(() => TouchUi.updateTextBtn()).observe(tt, { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-pressed'] });
   },
   updateTextBtn() {
     const t = document.getElementById('dock-text');
@@ -214,7 +214,7 @@ const TouchUI_ = {
   updateMode() {
     const g = document.getElementById('dock-mode');
     if (!g) return;
-    const k = TouchUI.modeKind();
+    const k = TouchUi.modeKind();
     g.hidden = !k;
     const m = k ? ViewMode.of(k) : null;
     document.body.classList.toggle('vm-draw', m === 'draw');
@@ -246,15 +246,15 @@ const TouchUI_ = {
   },
   // 切り替えたときに 1.6 秒だけ、表示の上の真ん中にモードの意味を出す
   modeNote() {
-    const k = TouchUI.modeKind();
+    const k = TouchUi.modeKind();
     if (!k) return;
     const host = pageEl('content-pane');
     let n = document.getElementById('qd-mode-note');
     if (!n) { n = document.createElement('div'); n.id = 'qd-mode-note'; n.setAttribute('role', 'status'); host.appendChild(n); }
     n.textContent = ViewMode.of(k) === 'draw' ? '図面・写真モード: ホイールで拡大縮小・ドラッグで移動' : '文書モード: ホイールでスクロール・Ctrl + ホイールで拡大縮小';
     n.hidden = false;
-    clearTimeout(TouchUI._modeNoteTimer);
-    TouchUI._modeNoteTimer = setTimeout(() => { if (n) n.hidden = true; }, 1600);
+    clearTimeout(TouchUi._modeNoteTimer);
+    TouchUi._modeNoteTimer = setTimeout(() => { if (n) n.hidden = true; }, 1600);
   },
   // 0.233: DOM順とTab順を揃え、可変操作だけをスクロールする。
   initStableDock() {
@@ -263,7 +263,7 @@ const TouchUI_ = {
     const file = pageEl('dock-file');
     Array.from(dock.children).forEach(el => { if (el !== file) tools.appendChild(el); });
     dock.append(tools, file);
-    // 【追加 0.983】スマホの幅 (TouchUI.PHONE_W 未満) では、操作盤を「位置と ◀ ▶」と「…」の 1 段にし、他の操作は「…」で開く
+    // 【追加 0.983】スマホの幅 (TouchUi.PHONE_W 未満) では、操作盤を「位置と ◀ ▶」と「…」の 1 段にし、他の操作は「…」で開く
     //   (UIUX改良案 13。0.982 までは 2 段で一覧の下 4 分の 1 を覆っていた)。指で広げる・つまむ拡大はそのまま
     const toolsBtn = document.createElement('button');
     toolsBtn.type = 'button'; toolsBtn.className = 'tb-btn'; toolsBtn.id = 'dock-tools-btn';
@@ -274,29 +274,29 @@ const TouchUI_ = {
       const open = dock.classList.toggle('dock-tools-open');
       toolsBtn.setAttribute('aria-expanded', String(open));
       toolsBtn.classList.toggle('active', open);
-      TouchUI.closeZoomMenu?.();
+      TouchUi.closeZoomMenu?.();
       PanelPlace.layout();
     });
     const layout = () => {
       const width = dock.parentElement ? dock.parentElement.clientWidth : 0;
       const scale = ToolbarSize.scale();
-      const phone = width > 0 && width < TouchUI.PHONE_W;
+      const phone = width > 0 && width < TouchUi.PHONE_W;
       if (dock.classList.contains('dock-phone') !== phone) {
         dock.classList.toggle('dock-phone', phone);
         if (!phone) { dock.classList.remove('dock-tools-open'); toolsBtn.setAttribute('aria-expanded', 'false'); toolsBtn.classList.remove('active'); }
       }
       const stacked = width < 720 * scale;
       const compact = width - 40 < 230 * scale;
-      if (dock.classList.contains('dock-stacked') !== stacked || dock.classList.contains('dock-compact') !== compact) TouchUI.closeZoomMenu?.();
+      if (dock.classList.contains('dock-stacked') !== stacked || dock.classList.contains('dock-compact') !== compact) TouchUi.closeZoomMenu?.();
       dock.classList.toggle('dock-stacked', stacked);
       dock.classList.toggle('dock-compact', compact);
-      TouchUI.updateRot();
+      TouchUi.updateRot();
     };
     let pending = false;
     const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; layout(); }); } };
     if (window.ResizeObserver) { const ro = new ResizeObserver(schedule); ro.observe(pageEl('viewer-column')); ro.observe(dock); }
     window.addEventListener('resize', schedule);
-    layout(); TouchUI.refresh();
+    layout(); TouchUi.refresh();
   },
   visibleControl(el: HTMLElement | null) {
     if (!el || el.hidden || !el.getClientRects().length) return false;
@@ -341,8 +341,8 @@ const TouchUI_ = {
     });
   },
   openSearch() {
-    if (TouchUI.drawer) TouchUI.setDrawerOpen(true);
-    else if (document.body.classList.contains('tree-hidden')) TouchUI.toggleTree();
+    if (TouchUi.drawer) TouchUi.setDrawerOpen(true);
+    else if (document.body.classList.contains('tree-hidden')) TouchUi.toggleTree();
     pageEl('tb-search').focus();
   },
   initPhase3() {
@@ -387,11 +387,11 @@ const TouchUI_ = {
     // 【変更 0.768】「分類／フォルダ」のすぐ下、検索欄の上に「ファイルの順序」の選択欄を置く
     const orderGroup = FileOrder.buildUi();
     controls.append(modeGroup, orderGroup, searchGroup);
-    TouchUI.compactControls(controls, modeGroup, orderGroup, searchGroup);
+    TouchUi.compactControls(controls, modeGroup, orderGroup, searchGroup);
     controls.addEventListener('keydown', e => {
       if ((e.target as HTMLElement).tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.stopPropagation();
     });
-    entry.addEventListener('click', () => TouchUI.openSearch());
+    entry.addEventListener('click', () => TouchUi.openSearch());
     entry.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); });
     const row = document.createElement('div'); row.className = 'set-row';
     row.innerHTML = '<span class="set-label">閲覧領域の配置</span><div class="set-value">' +
@@ -419,8 +419,8 @@ const TouchUI_ = {
       host.hidden = !shown;
       pageEl('attr-toggle-btn').setAttribute('aria-expanded', String(shown));
       let changed = false;
-      // 広い画面 = 内容と左欄を合わせた幅が TouchUI.SIDE_MIN 以上 (属性の列を除いて測る)
-      const wide = workspace.clientWidth >= TouchUI.SIDE_MIN && !TouchUI.drawer;
+      // 広い画面 = 内容と左欄を合わせた幅が TouchUi.SIDE_MIN 以上 (属性の列を除いて測る)
+      const wide = workspace.clientWidth >= TouchUi.SIDE_MIN && !TouchUi.drawer;
       const side = wide && sidePref();
       sideBtn.hidden = !wide;
       sideBtn.textContent = side ? '浮かべる' : '右に並べる';
@@ -439,7 +439,7 @@ const TouchUI_ = {
         }
       }
       const key = [shown, bottom.checked, side].join('/');
-      if (changed || TouchUI.layoutKey !== key) { TouchUI.closeZoomMenu?.(); TouchUI.layoutKey = key; TouchUI.relayout(); }
+      if (changed || TouchUi.layoutKey !== key) { TouchUi.closeZoomMenu?.(); TouchUi.layoutKey = key; TouchUi.relayout(); }
     };
     new MutationObserver(apply).observe(attr, { attributes: true, attributeFilter: ['class'] });
     let scheduled = false;
@@ -462,23 +462,23 @@ const TouchUI_ = {
         return tb.scrollWidth > tb.clientWidth + 1 || groups.some(el =>
           el.getBoundingClientRect().top > groups[0].getBoundingClientRect().top + 4);
       };
-      // 【追加 0.996】窓の幅に応じてボタンの数を増減する (作者の依頼)。まず全部出し、1 段に収まらなければ TouchUI.FOLDED の順に
+      // 【追加 0.996】窓の幅に応じてボタンの数を増減する (作者の依頼)。まず全部出し、1 段に収まらなければ TouchUi.FOLDED の順に
       //   1 つずつ「…」へ移す。0.982〜0.995 は幅にかかわらず 6 つを「…」へ移したので、広い窓でも 8 個ほどしか出なかった
       const more = document.getElementById('tb-more');
       if (more) more.hidden = false;
-      const folded = TouchUI.FOLDED.map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
+      const folded = TouchUi.FOLDED.map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
       folded.forEach(el => el.classList.remove('tb-folded'));
-      TouchUI.markFoldedGroups();
+      TouchUi.markFoldedGroups();
       for (const el of folded) {
         if (!overflow()) break;
         el.classList.add('tb-folded');
-        TouchUI.markFoldedGroups();
+        TouchUi.markFoldedGroups();
       }
       if (overflow()) tb.classList.add('toolbar-compact');
       if (overflow()) tb.classList.add('toolbar-small');
       if (overflow()) tb.classList.add('toolbar-tiny');
       // 【追加 0.996】全部がツールバーに出ていて「…」の中が空なら、「…」も隠す
-      if (more && TouchUI.refreshMore) more.hidden = TouchUI.refreshMore() === 0;
+      if (more && TouchUi.refreshMore) more.hidden = TouchUi.refreshMore() === 0;
       const scale = parseFloat(getComputedStyle(tb).getPropertyValue('--tb-scale')) || 1;
       pane.classList.toggle('controls-narrow', pane.clientWidth < 720 * scale);
     };
@@ -501,8 +501,8 @@ const TouchUI_ = {
       if (entry) entry.focus();
     });
     pageEl('search-show-results').addEventListener('click', () => {
-      if (TouchUI.drawer) TouchUI.setDrawerOpen(true);
-      else if (document.body.classList.contains('tree-hidden')) TouchUI.toggleTree();
+      if (TouchUi.drawer) TouchUi.setDrawerOpen(true);
+      else if (document.body.classList.contains('tree-hidden')) TouchUi.toggleTree();
       pageEl('file-tree').focus();
     });
     // 【追加 0.838】結果を前へ・次へ
@@ -533,7 +533,7 @@ const TouchUI_ = {
       if (orderBtn.textContent !== label) orderBtn.textContent = label;
       orderBtn.title = 'ファイルの順序: ' + t + ' (押すと選べます)';
     };
-    TouchUI.syncOrderBtn = syncOrder;
+    TouchUi.syncOrderBtn = syncOrder;
     if (sel) sel.addEventListener('change', syncOrder);
     orderBtn.addEventListener('click', () => {
       orderGroup.hidden = !orderGroup.hidden;
@@ -562,7 +562,7 @@ const TouchUI_ = {
   syncOrderBtn: null as null | (() => void),
   updateSearchState() {
     const state = pageEl('search-state');
-    TouchUI.syncOrderBtn?.();
+    TouchUi.syncOrderBtn?.();
     // 【追加 0.982】絞っているあいだは「絞る」に印を付ける (札を畳んでいても分かるように)
     const fb = document.getElementById('tc-filter-btn');
     if (fb) {
@@ -636,8 +636,8 @@ const TouchUI_ = {
       tag(r, 'この閲覧だけ', '保存しません。開き直すと自動に戻ります');
     }
     pop.querySelectorAll('.set-row').forEach(r => tag(r, '保存される', 'このブラウザに保存され、次回も使います'));
-    TouchUI.sortSettings();   // 【追加 0.865】
-    TouchUI.addResetAll();    // 【追加 0.917】
+    TouchUi.sortSettings();   // 【追加 0.865】
+    TouchUi.addResetAll();    // 【追加 0.917】
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.865】⚙ の棚卸し (改良案 U21)。行を分類ごとの見出しの下に並べ直し、上に検索の欄を置く。
@@ -663,7 +663,7 @@ const TouchUI_ = {
       const t = String(n.textContent || '');
       // 【修正 0.994】最初の文は「。」で切る (0.994 のレビュー R2)。0.979〜0.993 は閉じ括弧でも切ったので、「… (次に開いたファイルから)」で
       //   切れて「。」が続きの頭に回り、「左上のつまみ (6 つの点)」のように文の途中で切れる行もあった (12 行のうち 5 行)
-      const m = TouchUI.NOTE_HEAD.exec(t);
+      const m = TouchUi.NOTE_HEAD.exec(t);
       if (t.length <= 70 || !m || m[2].length < 20) return;
       n.textContent = '';
       const head = document.createElement('span');
@@ -703,15 +703,15 @@ const TouchUI_ = {
       const h = pop.querySelector('h2');
       if (h) h.after(search); else pop.prepend(search);
       const box = search;
-      box.addEventListener('input', () => TouchUI.filterSettings(box.value));
+      box.addEventListener('input', () => TouchUi.filterSettings(box.value));
       box.addEventListener('keydown', e => {
         e.stopPropagation();   // 打った文字を閲覧のキー操作に渡さない
-        if (e.key === 'Escape' && box.value) { e.preventDefault(); box.value = ''; TouchUI.filterSettings(''); }
+        if (e.key === 'Escape' && box.value) { e.preventDefault(); box.value = ''; TouchUi.filterSettings(''); }
       });
     }
     // 見出し (分類) ごとの入れ物
     const secs = new Map<string, HTMLElement>();
-    for (const [title] of TouchUI.SET_GROUPS) {
+    for (const [title] of TouchUi.SET_GROUPS) {
       let sec = pop.querySelector<HTMLElement>('.set-sec[data-sec="' + title + '"]');
       if (!sec) {
         sec = document.createElement('section');
@@ -719,7 +719,7 @@ const TouchUI_ = {
         sec.dataset.sec = title;
         const h = document.createElement('h3');
         h.className = 'set-sec-h';
-        if (title === TouchUI.SET_FOLDED) {
+        if (title === TouchUi.SET_FOLDED) {
           // 【追加 0.979】畳む見出しは押せるボタンにする
           sec.classList.add('is-folded');
           const b = document.createElement('button');
@@ -743,7 +743,7 @@ const TouchUI_ = {
     const rows = Array.from(pop.querySelectorAll<HTMLElement>('.set-row'));
     const order = (r: HTMLElement) => {
       const n = name(r);
-      for (const [title, list] of TouchUI.SET_GROUPS) { const i = list.indexOf(n); if (i >= 0) return { title, i }; }
+      for (const [title, list] of TouchUi.SET_GROUPS) { const i = list.indexOf(n); if (i >= 0) return { title, i }; }
       return { title: 'その他', i: 999 };
     };
     rows.map(r => ({ r, o: order(r) })).sort((a, b) => a.o.i - b.o.i).forEach(({ r, o }) => {
@@ -751,10 +751,10 @@ const TouchUI_ = {
       if (sec) sec.appendChild(r);
     });
     for (const sec of secs.values()) sec.hidden = !sec.querySelector('.set-row');
-    TouchUI.shortenNotes(pop);   // 【追加 0.979】
+    TouchUi.shortenNotes(pop);   // 【追加 0.979】
     // 開くたびに探す欄を空にする (Esc は ⚙ を閉じるので、前の絞り込みが残らないように)
     search.value = '';
-    TouchUI.filterSettings('');
+    TouchUi.filterSettings('');
   },
   // 【追加 0.917】⚙ の下端に「すべて初期値に戻す」を置く (作者の依頼)。設定の検索で絞り込んでも隠さない。
   // 押すと確かめてから、このブラウザに保存した設定 (clearSavedPrefs) をすべて消し、開き直す。開いている成果品は閉じて起動画面に戻る
@@ -838,7 +838,7 @@ const TouchUI_ = {
     if (geoBtn) { geoBtn.hidden = false; geo.appendChild(geoBtn); }
     const s3 = document.getElementById('tb-shp-3d');   // 【追加 0.972】Z 付きの Shapefile の 3D (出す・隠すは ShpView)
     if (s3) geo.appendChild(s3);
-    GeoOverlay.onChange = () => TouchUI.refresh();
+    GeoOverlay.onChange = () => TouchUi.refresh();
     if (cols) { cols.id = 'dock-cols'; dock.appendChild(cols); }
     if (zoom) { zoom.id = 'dock-zoom'; dock.appendChild(zoom); }
     if (pdf) dock.appendChild(pdf);
@@ -973,7 +973,7 @@ const TouchUI_ = {
       box.type = 'checkbox';
       box.id = 'set-img-self';
       box.checked = ImgSelf.current;
-      box.addEventListener('change', () => { ImgSelf.apply(box.checked); TouchUI.renderImgProbe(); });   // 【修正 0.886】形式ごとの経路の行もすぐ書き直す (0.802 の追加レビューの 0802-03)
+      box.addEventListener('change', () => { ImgSelf.apply(box.checked); TouchUi.renderImgProbe(); });   // 【修正 0.886】形式ごとの経路の行もすぐ書き直す (0.802 の追加レビューの 0802-03)
       lab.append(box, document.createTextNode(' 画像は常に自前で表示する'));
       const list = document.createElement('div');
       list.id = 'set-img-probe';
@@ -983,12 +983,12 @@ const TouchUI_ = {
       check.className = 'tb-btn';
       check.id = 'set-img-probe-run';
       check.textContent = 'このブラウザの対応を確かめる';
-      check.addEventListener('click', () => { void NativeImg.probeAll().then(() => TouchUI.renderImgProbe()); });
+      check.addEventListener('click', () => { void NativeImg.probeAll().then(() => TouchUi.renderImgProbe()); });
       g.append(lab, list, check);
       row('画像の表示', g, 'オフ (既定) では、JPEG XL・JPEG XR・JPEG 2000・TIFF のうち、このブラウザが表示できる形式はブラウザに任せ、' +
         'できない形式は Qolédé の中の部品で表示します (多ページ・大きな TIFF はいつも部品で)。オンにすると、いつも部品で表示します (次に開いた画像から)。' +
         'HEIC・AVIF は部品が無いので、いつもブラウザで表示します');
-      TouchUI.renderImgProbe();
+      TouchUi.renderImgProbe();
     }
     const keyBox = document.getElementById('pdf-key-priority');
     const keyLabel = keyBox ? keyBox.closest('label') : null;
@@ -1024,8 +1024,8 @@ const TouchUI_ = {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const open = pop.hidden;
-      if (open) TouchUI.tagSettings();   // 【追加 0.556】
-      if (open) TouchUI.renderImgProbe();   // 【追加 0.802】開くたびに、その時点までの判定の結果を出す
+      if (open) TouchUi.tagSettings();   // 【追加 0.556】
+      if (open) TouchUi.renderImgProbe();   // 【追加 0.802】開くたびに、その時点までの判定の結果を出す
       pop.hidden = !open;
       if (open) anchorPop(pop, btn);   // 【追加 0.996】押した ⚙ のすぐ下に出す (作者の依頼。0.995 までは窓の右上に出た)
       btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
@@ -1091,8 +1091,8 @@ const TouchUI_ = {
       const src: Record<string, string> = { both: 'tb-fit-both', width: 'tb-fit-width', height: 'tb-fit-height', '1': 'tb-zoom-100' };
       document.body.appendChild(menu);
       const close = () => { menu.hidden = true; rb.setAttribute('aria-expanded', 'false'); };
-      TouchUI.closeZoomMenu = close;
-      TouchUI.bindMenuKeys(menu, rb, close);
+      TouchUi.closeZoomMenu = close;
+      TouchUi.bindMenuKeys(menu, rb, close);
       let anchorRect: DOMRect | null = null;
       const position = () => {
         const r = rb.getBoundingClientRect(), margin = 8, gap = 6;
@@ -1122,8 +1122,8 @@ const TouchUI_ = {
       rb.addEventListener('click', (e) => {
         e.stopPropagation();
         if (menu.hidden) {
-          TouchUI.closeMoreMenu?.();
-          const z: any = TouchUI.zoomState() || {};
+          TouchUi.closeMoreMenu?.();
+          const z: any = TouchUi.zoomState() || {};
           const text = !!z.textPx, cad = !!z.rel;
           menu.querySelectorAll('button[data-v]').forEach((b: any) => {
             const v = b.getAttribute('data-v');
@@ -1155,12 +1155,12 @@ const TouchUI_ = {
         else if (v === 'tstd') TextView.actual();
         else if (v && v.charAt(0) === 't') { TextView.size = Number(v.slice(1)); TextView.save(); TextView.applyStyle(); }
         else {
-          const z = TouchUI.zoomState();
+          const z = TouchUi.zoomState();
           if (z && z.scale > 0) ViewCmd.zoom(Number(v) / z.scale);
         }
         close();
-        if (TouchUI.visibleControl(rb)) rb.focus();
-        TouchUI.updateReadout();
+        if (TouchUi.visibleControl(rb)) rb.focus();
+        TouchUi.updateReadout();
       });
       document.addEventListener('pointerdown', (e) => {
         if (!menu.hidden && !(e.target as HTMLElement).closest('#zoom-menu') && !(e.target as HTMLElement).closest('#zoom-readout')) close();
@@ -1168,7 +1168,7 @@ const TouchUI_ = {
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden && !coveredByOverlay()) { close(); rb.focus(); e.preventDefault(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
       // 倍率はホイール・指・キーなど色々な所で変わるので、見えている間だけ少しずつ見直す
       // 【変更 0.942】成果品を開く前 (起動画面) は見直さない (Q39-04。見直す倍率・回転が無い)
-      setInterval(() => { if (!document.hidden && AppState.files.length) { TouchUI.updateReadout(); TouchUI.updateRot(); } }, 250);
+      setInterval(() => { if (!document.hidden && AppState.files.length) { TouchUi.updateReadout(); TouchUi.updateRot(); } }, 250);
     }
     // サムネイルの大きさ: 「小さく」(列を増やす) を左、「大きく」(列を減らす) を右に
     const dec = document.getElementById('tb-cols-dec'), inc = document.getElementById('tb-cols-inc');
@@ -1285,20 +1285,20 @@ const TouchUI_ = {
     // 【追加 0.982】ツールバーを 13 個から 8 個ほどに減らす (UIUX改良案 10)。どの画面でも、別の成果品を開く・ルート・上へ・
     //   履歴を進む・名前で検索・全画面は「…」へ移す (働き・キーはそのまま。上へ・ルートはパンくずと「一覧へ」、進むは Alt+→ と
     //   マウスの進むボタン、名前で検索は / キーと左の欄の検索欄でもできる)
-    // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (TouchUI.foldToolbar。initPhase2 の fit が呼ぶ)
-    TouchUI.FOLDED_ALWAYS.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
-    TouchUI.markFoldedGroups();
+    // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (TouchUi.foldToolbar。initPhase2 の fit が呼ぶ)
+    TouchUi.FOLDED_ALWAYS.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
+    TouchUi.markFoldedGroups();
     const close = () => { pop.hidden = true; more.classList.remove('active'); more.setAttribute('aria-expanded', 'false'); };
-    TouchUI.closeMoreMenu = close;
-    TouchUI.bindMenuKeys(pop, more, close);
+    TouchUi.closeMoreMenu = close;
+    TouchUi.bindMenuKeys(pop, more, close);
     // 【追加 0.996】中に出す項目があるかを数える (無ければ「…」を隠す。fit が呼ぶ)
-    TouchUI.refreshMore = () => {
+    TouchUi.refreshMore = () => {
       pop.querySelectorAll('button[data-for]').forEach((b: any) => {
         const o: any = document.getElementById(b.getAttribute('data-for'));
         if (!o || o.hidden) { b.hidden = true; return; }   // 【変更 0.548】文脈で隠した操作は「その他」にも出さない
         // 【追加 0.902】状態表示のボタンは、全体が見えていないとき (狭い画面で右へ切れる) だけ出す
-        if (b.getAttribute('data-kind') === 'sb') { b.hidden = !TouchUI.clippedInStatusbar(o); b.disabled = false; return; }
-        b.hidden = TouchUI.visibleControl(o);
+        if (b.getAttribute('data-kind') === 'sb') { b.hidden = !TouchUi.clippedInStatusbar(o); b.disabled = false; return; }
+        b.hidden = TouchUi.visibleControl(o);
         b.disabled = !!o.disabled;
         const k = b.getAttribute('data-kind');
         if (k === 'mode' || k === 'toggle') b.setAttribute('aria-checked', String(o.classList.contains('active')));
@@ -1312,8 +1312,8 @@ const TouchUI_ = {
       return pop.querySelectorAll('button[data-for]:not([hidden])').length;
     };
     const open = () => {
-      TouchUI.closeZoomMenu?.();
-      TouchUI.refreshMore?.();
+      TouchUi.closeZoomMenu?.();
+      TouchUi.refreshMore?.();
       pop.hidden = false;
       anchorPop(pop, more);   // 【追加 0.996】押した「…」のすぐ下に出す (作者の依頼。0.995 までは窓の右上に出た)
       more.classList.add('active');
@@ -1361,7 +1361,7 @@ const TouchUI_ = {
         if (h > 0) root.style.setProperty('--dock-h', h + 'px');
       }).observe(dock);
       // 【追加 0.902】内容の下端に重なっている操作盤・帯の高さ (--cover-h)。大きさが変わるたびに測り直す (U4)
-      const cover = new ResizeObserver(() => TouchUI.updateCover());
+      const cover = new ResizeObserver(() => TouchUi.updateCover());
       for (const id of ['view-dock', 'page-bar', 'text-tools', 'content-pane']) { const el = document.getElementById(id); if (el) cover.observe(el); }
     }
   },
@@ -1436,7 +1436,7 @@ const TouchUI_ = {
     if (!rb) return;
     const g = document.getElementById('dock-zoom');
     if (g && g.hidden) return;
-    const z = TouchUI.zoomState();
+    const z = TouchUi.zoomState();
     let t = '';
     if (z) {
       const p = z.scale * 100;
@@ -1474,7 +1474,7 @@ const TouchUI_ = {
     const tools = document.getElementById('dock-tools') || dock;
     const deg = ViewCmd.rotation();
     // 【変更 0.982】回転のボタンは写真・画像のときだけ出す (UIUX改良案 7。図面・PDF は R・Shift+R で回せ、回しているあいだは戻せるよう出す)
-    const on = deg !== null && (!!deg || TouchUI.modeKind() === 'image');
+    const on = deg !== null && (!!deg || TouchUi.modeKind() === 'image');
     if (g.hidden === on) g.hidden = !on;
     const lab = pageEl('dock-rotdeg');
     const t = on && deg ? deg + '°' : '';
@@ -1490,18 +1490,18 @@ const TouchUI_ = {
     // 【変更 0.217】操作部の大きさ (⚙ の設定、--tb-scale) と指の画面かどうかも含める。0.216 は含めず、
     // 大きさを 200% などに変えて回転ボタンが 2 段目に折り返しても、メニューへ移さなかった
     // (外部のコードレビュー_0216 の R2)。
-    const coarse = (TouchUI._coarseMq || (TouchUI._coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null));
+    const coarse = (TouchUi._coarseMq || (TouchUi._coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null));
     const sig = on + '|' + dock.hidden + '|' + (host ? host.clientWidth : 0) + '|' +
       ToolbarSize.scale() + '|' + (coarse && coarse.matches ? 1 : 0) + '|' +
       (tools ? Array.from(tools.children).map((c: any) => c.hidden ? 0 : 1).join('') + '|' + tools.textContent : '');
-    if (sig === TouchUI._rotSig) return;
-    TouchUI._rotSig = sig;
+    if (sig === TouchUi._rotSig) return;
+    TouchUi._rotSig = sig;
     dock.classList.remove('rot-in-menu');
     if (on && !dock.hidden && tools) {
       const children = Array.from(tools.children).filter((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
       const gap = parseFloat(getComputedStyle(tools).columnGap) || 0;
       const needed = children.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0) + Math.max(0, children.length - 1) * gap;
-      if (needed > tools.clientWidth + 1 && TouchUI.visibleControl(document.getElementById('zoom-readout'))) dock.classList.add('rot-in-menu');
+      if (needed > tools.clientWidth + 1 && TouchUi.visibleControl(document.getElementById('zoom-readout'))) dock.classList.add('rot-in-menu');
     }
   },
   updateFilePos() {
@@ -1532,8 +1532,8 @@ const TouchUI_ = {
       const left = NavScope.crossUntil - Date.now();
       if (files && left > 0 && NavScope.cross) {
         label = '→ ' + NavScope.cross;
-        clearTimeout(TouchUI._crossTimer);
-        TouchUI._crossTimer = setTimeout(() => TouchUI.updateFilePos(), left + 20);
+        clearTimeout(TouchUi._crossTimer);
+        TouchUi._crossTimer = setTimeout(() => TouchUi.updateFilePos(), left + 20);
       }
       const descriptionText = (pos ? '' : (files ? 'ツリーの順でファイルだけ: ' : 'ツリーの順 (フォルダにも止まる): ')) + label + (TreeView.filterText ? ' (絞込中)' : '');
       const labelEl = pageEl('dock-filepos');
@@ -1557,94 +1557,94 @@ const TouchUI_ = {
   },
   // 選択や表示が変わったとき (updateNavState の末尾から呼ぶ)
   refresh() {
-    if (TouchUI._menuIndex !== AppState.currentIndex) { TouchUI.closeZoomMenu?.(); TouchUI._menuIndex = AppState.currentIndex; }
-    TouchUI.updateSearchState();
+    if (TouchUi._menuIndex !== AppState.currentIndex) { TouchUi.closeZoomMenu?.(); TouchUi._menuIndex = AppState.currentIndex; }
+    TouchUi.updateSearchState();
     const kind = currentViewKind();
     document.body.classList.toggle('view-gallery', kind === 'gallery');   // 【追加 0.210】端の ◀ ▶ を一覧で隠す
     const zoomBtn = document.getElementById('tb-fit-both') as HTMLButtonElement;
     const show = (id: string, on: boolean) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('dock-cols', kind === 'gallery');
-    TouchUI.updateTextBtn();   // 【追加 0.982】
+    TouchUi.updateTextBtn();   // 【追加 0.982】
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
     show('dock-geo', GeoOverlay.offered);   // 【追加 0.955】
     // 【追加 0.548】調べる写真が 1 枚も無い成果品では、信憑性確認のボタンを隠す (K キーは今までどおり開く)
-    show('tb-auth', !TouchUI.authAvailable || TouchUI.authAvailable());
-    TouchUI.updateFilePos();    // 【追加 0.202】
-    TouchUI.updateReadout();    // 【追加 0.202】
-    TouchUI.updateRot();        // 【追加 0.213】
-    TouchUI.updateMode();       // 【追加 0.514】
+    show('tb-auth', !TouchUi.authAvailable || TouchUi.authAvailable());
+    TouchUi.updateFilePos();    // 【追加 0.202】
+    TouchUi.updateReadout();    // 【追加 0.202】
+    TouchUi.updateRot();        // 【追加 0.213】
+    TouchUi.updateMode();       // 【追加 0.514】
     const dock = pageEl('view-dock');
     const tools = document.getElementById('dock-tools');
     const anyTools = Array.from((tools || dock).children).some((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
     if (tools) tools.hidden = !anyTools;
     const any = anyTools || !pageEl('dock-file').hidden;
     dock.hidden = !any;
-    if (!TouchUI.visibleControl(document.getElementById('zoom-readout'))) TouchUI.closeZoomMenu?.();
-    TouchUI.updateCrumbs();
+    if (!TouchUi.visibleControl(document.getElementById('zoom-readout'))) TouchUi.closeZoomMenu?.();
+    TouchUi.updateCrumbs();
     // 引き出し式のツリーは、何かを選んだら引っ込める (選んだものが見えるように)。
     // フォルダを開くだけ (▶) なら選択は変わらないので、出したまま。
     // 読み込んだ直後の最初の選択 (ルート) では引っ込めない。
-    if (AppState.currentIndex !== TouchUI.lastIndex) {
-      const first = TouchUI.lastIndex === -1;
-      TouchUI.lastIndex = AppState.currentIndex;
-      if (TouchUI.drawer && !first) TouchUI.setDrawerOpen(false);
+    if (AppState.currentIndex !== TouchUi.lastIndex) {
+      const first = TouchUi.lastIndex === -1;
+      TouchUi.lastIndex = AppState.currentIndex;
+      if (TouchUi.drawer && !first) TouchUi.setDrawerOpen(false);
     }
   },
   // -----------------------------------------------------------------------------------------------
   // ツリーの表示 / 非表示と引き出し式
   initTree() {
-    const mq = window.matchMedia ? window.matchMedia(TouchUI.DRAWER_MQ) : null;
+    const mq = window.matchMedia ? window.matchMedia(TouchUi.DRAWER_MQ) : null;
     let hidden = false;
-    try { hidden = localStorage.getItem(TouchUI.TREE_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    try { hidden = localStorage.getItem(TouchUi.TREE_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     document.body.classList.toggle('tree-hidden', hidden);
     const applyMode = (initial: boolean) => {
-      TouchUI.drawer = !!(mq && mq.matches);
-      document.body.classList.toggle('tree-drawer', TouchUI.drawer);
+      TouchUi.drawer = !!(mq && mq.matches);
+      document.body.classList.toggle('tree-drawer', TouchUi.drawer);
       // 引き出し式になった最初は、ツリーを出しておく (何も選べない画面にしない)
       // 【変更 0.983】スマホの幅では始めは閉じる (一覧にフォルダが並ぶので選べる。UIUX改良案 13。0.982 までは開いたままで、成果品を
       //   開くと引き出しが画面を覆っていた)
-      if (TouchUI.drawer && initial && window.innerWidth >= TouchUI.PHONE_W) document.body.classList.add('tree-open');
-      if (!TouchUI.drawer) document.body.classList.remove('tree-open');
-      TouchUI.syncTreeButton();
-      if (!initial) TouchUI.relayout();
+      if (TouchUi.drawer && initial && window.innerWidth >= TouchUi.PHONE_W) document.body.classList.add('tree-open');
+      if (!TouchUi.drawer) document.body.classList.remove('tree-open');
+      TouchUi.syncTreeButton();
+      if (!initial) TouchUi.relayout();
     };
     applyMode(true);
     if (mq) {
       if (mq.addEventListener) mq.addEventListener('change', () => applyMode(false));
       else if (mq.addListener) mq.addListener(() => applyMode(false));
     }
-    pageEl('tb-tree').addEventListener('click', () => TouchUI.toggleTree());
-    pageEl('tree-backdrop').addEventListener('click', () => TouchUI.setDrawerOpen(false));
+    pageEl('tb-tree').addEventListener('click', () => TouchUi.toggleTree());
+    pageEl('tree-backdrop').addEventListener('click', () => TouchUi.setDrawerOpen(false));
     // 【追加 0.903】開いた引き出しから Tab で幕の裏 (表示の中の参考図のボタン・操作盤など) へ出たら、幕を押したときと同じく引き出しを閉じる
     // (0.877 のレビューの K4)。0.902 までは引き出しを開いたまま、幕に隠れた部品にフォーカスが止まった
     pageEl('sidebar').addEventListener('focusout', e => {
       const to = e.relatedTarget as Node | null;
-      if (TouchUI.drawer && document.body.classList.contains('tree-open') && to &&
-        pageEl('workspace').contains(to) && !pageEl('sidebar').contains(to)) TouchUI.setDrawerOpen(false);
+      if (TouchUi.drawer && document.body.classList.contains('tree-open') && to &&
+        pageEl('workspace').contains(to) && !pageEl('sidebar').contains(to)) TouchUi.setDrawerOpen(false);
     });
   },
   toggleTree() {
-    if (TouchUI.drawer) { TouchUI.setDrawerOpen(!document.body.classList.contains('tree-open')); return; }
+    if (TouchUi.drawer) { TouchUi.setDrawerOpen(!document.body.classList.contains('tree-open')); return; }
     const hidden = !document.body.classList.contains('tree-hidden');
     document.body.classList.toggle('tree-hidden', hidden);
-    try { localStorage.setItem(TouchUI.TREE_KEY, hidden ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
-    TouchUI.syncTreeButton();
-    TouchUI.relayout();
+    try { localStorage.setItem(TouchUi.TREE_KEY, hidden ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+    TouchUi.syncTreeButton();
+    TouchUi.relayout();
   },
   setDrawerOpen(open: boolean) {
     // 【追加 0.903】閉じるときにフォーカスが引き出しの中にあれば、「ツリー」のボタンへ戻す (0.877 のレビューの K4)。0.902 までは
     // 画面の外へ出たツリーにフォーカスが残り、↑↓ で見えないまま選択とファイルが変わった (閉じた引き出しは CSS でも Tab を止めない)
-    if (!open && TouchUI.drawer && document.body.classList.contains('tree-open') && focusInside(document.getElementById('sidebar'))) {
+    if (!open && TouchUi.drawer && document.body.classList.contains('tree-open') && focusInside(document.getElementById('sidebar'))) {
       if (!focusFirstShown('tb-tree', 'tb-more')) (document.activeElement as HTMLElement).blur();
     }
     document.body.classList.toggle('tree-open', !!open);
-    TouchUI.syncTreeButton();
+    TouchUi.syncTreeButton();
   },
   syncTreeButton() {
     const b = document.getElementById('tb-tree');
     if (!b) return;
-    const shown = TouchUI.drawer ? document.body.classList.contains('tree-open')
+    const shown = TouchUi.drawer ? document.body.classList.contains('tree-open')
       : !document.body.classList.contains('tree-hidden');
     b.classList.toggle('active', shown);
     b.setAttribute('aria-pressed', String(shown));
@@ -1698,21 +1698,21 @@ const TouchUI_ = {
   WIDTH_KEY: 'edeliv-viewer-tree-width',
   saveTreeWidth() {
     const w = pageEl('sidebar').offsetWidth;
-    if (w >= 160) { try { localStorage.setItem(TouchUI.WIDTH_KEY, String(w)); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); } }
+    if (w >= 160) { try { localStorage.setItem(TouchUi.WIDTH_KEY, String(w)); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); } }
   },
   initResizer() {
     const rz = pageEl('resizer-h');
     const side = pageEl('sidebar');
     let saved = NaN;
-    try { saved = parseInt(localStorage.getItem(TouchUI.WIDTH_KEY) || '', 10); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    try { saved = parseInt(localStorage.getItem(TouchUi.WIDTH_KEY) || '', 10); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     if (saved >= 160) side.style.width = Math.min(Math.max(240, window.innerWidth - 260), saved) + 'px';
     let drag: { id: number; x: number; w: number } | null = null, lastTap = 0;
-    rz.addEventListener('dblclick', () => TouchUI.toggleTree());
+    rz.addEventListener('dblclick', () => TouchUi.toggleTree());
     rz.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
       e.preventDefault();
       const now = Date.now();
-      if (now - lastTap < 350) { lastTap = 0; TouchUI.toggleTree(); return; }
+      if (now - lastTap < 350) { lastTap = 0; TouchUi.toggleTree(); return; }
       lastTap = now;
       drag = { id: e.pointerId, x: e.clientX, w: side.offsetWidth };
       rz.setPointerCapture(e.pointerId);
@@ -1728,7 +1728,7 @@ const TouchUI_ = {
       const moved = Math.abs(e.clientX - drag.x) > 4;
       drag = null;
       rz.classList.remove('is-dragging');
-      if (moved) { lastTap = 0; TouchUI.relayout(); TouchUI.saveTreeWidth(); }
+      if (moved) { lastTap = 0; TouchUi.relayout(); TouchUi.saveTreeWidth(); }
     };
     rz.addEventListener('pointerup', end);
     rz.addEventListener('pointercancel', end);
@@ -1737,7 +1737,7 @@ const TouchUI_ = {
   // 指の操作
   attachGestures() {
     const img = pageEl('view-image');
-    TouchUI.gesture(img, {
+    TouchUi.gesture(img, {
       ready: () => img.offsetWidth > 0 && !!img.getAttribute('src'),
       fitted: () => AppState.imgState.scale <= ImageView.fitScale('both') * 1.001,
       // 【追加 0.202】横に収まっているときだけスワイプ (はみ出していればパン)
@@ -1752,7 +1752,7 @@ const TouchUI_ = {
     });
     const cad = pageEl('view-cad-drawing');
     const R = () => { const r = window.currentCadRenderer; return r && r.canvas === cad && r.doc ? r : null; };
-    TouchUI.gesture(cad, {
+    TouchUi.gesture(cad, {
       ready: () => !!R(),
       fitted: () => { const r = R(); return !r || !r.fitScale || r.view.scale <= r.fitScale * 1.01; },
       canSwipe: () => {
@@ -1770,7 +1770,7 @@ const TouchUI_ = {
     });
     const stage = PdfPane.stage;
     const S = () => { const s = PdfPane.session; return s && s.pdf && PdfPane.current(s) ? s : null; };
-    TouchUI.gesture(stage, {
+    TouchUi.gesture(stage, {
       ready: () => !!S(),
       fitted: () => { const s = S(); return !s || !!s.fitMode; },
       // 【修正 0.202】0.201 までは「幅・高さ・全体のどれかに合わせているか」で判定していたので、
@@ -1885,8 +1885,8 @@ const TouchUI_ = {
     el.addEventListener('pointercancel', up);
   }
 };
-// 【追加 0.306】型 (中身は TouchUI_ のとおり。後から足す値はここに足す)
-export type TouchUIType = typeof TouchUI_ & {
+// 【追加 0.306】型 (中身は TouchUi_ のとおり。後から足す値はここに足す)
+export type TouchUiType = typeof TouchUi_ & {
   _coarseMq: any;
   _crossTimer: any;
   _modeNoteTimer: any;
@@ -1898,4 +1898,4 @@ export type TouchUIType = typeof TouchUI_ & {
   closeZoomMenu: any;
   layoutKey: any;
 };
-export const TouchUI: TouchUIType = TouchUI_ as TouchUIType;
+export const TouchUi: TouchUiType = TouchUi_ as TouchUiType;

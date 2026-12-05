@@ -12,7 +12,7 @@ import { TreeMode } from '../delivery/class-tree';
 import { NavScope, treeNeighborIndex } from './navigation';
 import { LayerPanel, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
-import { TouchUI } from './touch-ui';
+import { TouchUi } from './touch-ui';
 import { StatusBar } from './status-bar';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.964】地図を開いているときは地図を拡大縮小する
 // =================================================================================================
@@ -94,7 +94,7 @@ export function updateNavState() {
   // 【追加 0.104】選択が変わるたびにステータスバーを更新する。
   try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
   // 【追加 0.194】右下の操作盤・パンくず・引き出し式のツリー
-  try { TouchUI.refresh(); } catch (e) { devLog('TouchUI.refresh', e); }
+  try { TouchUi.refresh(); } catch (e) { devLog('TouchUi.refresh', e); }
 }
 
 // =================================================================================================
@@ -128,12 +128,12 @@ export const ViewCmd = {
   // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) だけ
   rotate(d: number) {
     if (geoMap()) return;
-    if (PdfPane.session) { PdfPane.rotateBy(d); TouchUI.updateReadout && TouchUI.updateReadout(); return; }
+    if (PdfPane.session) { PdfPane.rotateBy(d); TouchUi.updateReadout && TouchUi.updateReadout(); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.rotateBy(d);
     else if (kind === 'image' && ImageView.el && ImageView.el.getAttribute('src')) ImageView.rotateBy(d);
     else return;
-    if (TouchUI.updateReadout) TouchUI.updateReadout();
+    if (TouchUi.updateReadout) TouchUi.updateReadout();
   },
   // 今の表示の回転 (度)。回せない表示では null
   rotation() {

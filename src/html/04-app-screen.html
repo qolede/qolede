@@ -68,7 +68,7 @@
       </div>
     </div>
 
-    <!-- 【追加 0.194】パンくず (今いる場所)。中身は TouchUI.updateCrumbs() が組む -->
+    <!-- 【追加 0.194】パンくず (今いる場所)。中身は TouchUi.updateCrumbs() が組む -->
     <nav id="crumbs" aria-label="今いる場所"></nav>
     <section id="search-state" aria-label="名前検索の状態" hidden>
       <span id="search-state-text" role="status" aria-live="polite"></span>
@@ -76,7 +76,7 @@
       <button type="button" id="search-show-results">検索結果を表示</button>
       <button type="button" id="search-reset">検索を解除</button>
     </section>
-    <!-- 【追加 0.194】設定。中身は TouchUI.arrangeToolbar() がツールバーなどから移す -->
+    <!-- 【追加 0.194】設定。中身は TouchUi.arrangeToolbar() がツールバーなどから移す -->
     <div id="settings-pop" role="dialog" aria-label="設定" hidden><h2>設定</h2><button type="button" class="pop-close" id="settings-close" aria-label="設定を閉じる" title="閉じる (Esc)">&times;</button></div>
     <!-- 【追加 0.903】起動画面を出しているあいだは、裏の本体 (ツリーの操作・検索欄・ツリー・拡大縮小) に Tab を止めない (inert。0.877 のレビューの K5)。
          成果品を読み込んだら外す (shell/tree-view の initTrees) -->
@@ -160,7 +160,7 @@
              真ん中は「1 / 3」という文字だけだったが、選択肢から直接飛べるよう
              ドロップダウンにした。CAD はシート名を持つことがあるので、
              名前が分かる場合は番号と一緒に出す。 -->
-        <!-- 【追加 0.194】表示中のファイル用の操作盤。中身は TouchUI.arrangeToolbar() がツールバーから移す -->
+        <!-- 【追加 0.194】表示中のファイル用の操作盤。中身は TouchUi.arrangeToolbar() がツールバーから移す -->
         <div id="view-dock" role="toolbar" aria-label="表示の操作" hidden></div>
         <div id="page-bar">
           <button id="page-first" title="最初のページ (Ctrl+Home)">|◀</button>
@@ -187,7 +187,7 @@
       <button type="button" id="sb-formats" hidden></button><!-- 【追加 0.867】形式の集計 (FormatSummary) -->
       <button type="button" id="sb-readlog" hidden></button><!-- 【追加 0.861】読み取り結果の一覧を開く (ReadLogView) -->
       <button type="button" id="sb-auth" hidden></button><!-- 【追加 0.683】信憑性確認の件数 (TreeAuth.updateSummary が書く) -->
-      <span id="sb-mode" hidden></span><!-- 【追加 0.528】操作のモード (TouchUI.updateMode が書く) -->
+      <span id="sb-mode" hidden></span><!-- 【追加 0.528】操作のモード (TouchUi.updateMode が書く) -->
       <span id="sb-detail"></span>
       <!-- 【追加 0.172】上部ツールバーの大きさ (ToolbarSize)。高解像度の画面で
            ボタンが小さく見えるとき、ツールバーだけを大きくする。ツールバーの

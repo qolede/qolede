@@ -5,7 +5,7 @@ import { isManagementXml, parseDtd, specCheck } from '../../src/common/spec-chec
 import { SPEC_FOLDER_NAMES } from '../../src/app/delivery/class-tree';
 import { CadArc, CadLine, DmReader, JwwReader, SfcReader } from '../../src/cad-engine/index';
 import { GeoOverlay } from '../../src/app/formats/geo/geo-overlay';
-import { Jpr } from '../../src/app/formats/geo/plane-coords';
+import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 import { dmYm } from '../../src/app/formats/geo/dm-view';
 import { GridRead } from '../../src/app/formats/geo/grid-read';
 import { loadGrid } from '../../src/app/formats/geo/grid-view';
@@ -167,7 +167,7 @@ describe('G: 地図・測量', () => {
     const item: any = { rec: { name: 'a.dm', file: new Blob([u8]) }, kind: 'dm', world: null, prj: null, tiff: null, on: true, layer: null, bounds: null, state: '', warn: false, url: null, crs: null };
     GeoOverlay.items = [item];
     await GeoOverlay.drawDm(item);
-    const sw = Jpr.toLatLon(9, LLX, LLY), ne = Jpr.toLatLon(9, LLX + 1500, LLY + 2000);
+    const sw = PlaneCoords.toLatLon(9, LLX, LLY), ne = PlaneCoords.toLatLon(9, LLX + 1500, LLY + 2000);
     expect(item.bounds.getSouth()).toBeCloseTo(sw[0], 3);
     expect(item.bounds.getWest()).toBeCloseTo(sw[1], 3);
     expect(item.bounds.getNorth()).toBeCloseTo(ne[0], 3);

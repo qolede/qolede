@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ZipDelivery } from '../../src/common/zip-delivery';
 import { TextView } from '../../src/app/formats/text/text-view';
 import { ImageHold } from '../../src/app/shell/image-hold';
-import { PrintUI } from '../../src/app/shell/print';
+import { PrintUi } from '../../src/app/shell/print';
 import { DataParse } from '../../src/app/formats/data/data-parse';
 import { VideoView } from '../../src/app/formats/media/video-view';
 
@@ -68,20 +68,20 @@ describe('R6 前の写真を残している間の印刷', () => {
   };
   test('ブラウザーの印刷 (同期の準備) は準備せず、画面の札と同じ言葉で知らせる', () => {
     setup();
-    expect(PrintUI.prepareImageSync({ kind: 'image', fd } as any)).toBe(false);
+    expect(PrintUi.prepareImageSync({ kind: 'image', fd } as any)).toBe(false);
     expect(document.getElementById('toast-container')?.textContent).toContain('読み込み中です (薄く見えているのは前の写真)');
   });
   test('パネルの印刷の準備も始めない', async () => {
     setup();
-    await expect(PrintUI.prepareImage({ kind: 'image', fd } as any)).rejects.toMatchObject({ name: 'PrintHolding' });
+    await expect(PrintUi.prepareImage({ kind: 'image', fd } as any)).rejects.toMatchObject({ name: 'PrintHolding' });
   });
   test('パネルの「印刷」は準備に入らずに知らせる', async () => {
     setup();
-    vi.spyOn(PrintUI, 'current').mockReturnValue({ kind: 'image', fd } as any);
-    const prep = vi.spyOn(PrintUI, 'prepareImage');
-    await PrintUI.run();
+    vi.spyOn(PrintUi, 'current').mockReturnValue({ kind: 'image', fd } as any);
+    const prep = vi.spyOn(PrintUi, 'prepareImage');
+    await PrintUi.run();
     expect(prep).not.toHaveBeenCalled();
-    expect(PrintUI.busy).toBeFalsy();
+    expect(PrintUi.busy).toBeFalsy();
     expect(document.getElementById('toast-container')?.textContent).toContain('表示されてから印刷してください');
   });
 });
