@@ -7,6 +7,7 @@ import { AppState } from '../../base/app-state';
 import { showPreview } from '../../shell/show-preview';
 import { LayerPanel, PageBar } from '../../shell/layer-page-bars';
 import { PdfOutline } from './pdf-outline';   // 【追加 0.1061】
+import { PdfFind } from './pdf-find';   // 【追加 0.1069】
 import { updateNavState } from '../../shell/history-nav';
 import { fileOf } from '../../base/file-rec';   // 【追加 0.924】
 import type { FileRec } from '../../base/file-rec';
@@ -360,6 +361,8 @@ export const PdfPane = {
         ctx.restore();
       }
     }
+    // 【追加 0.1069】本文で探した文字の印 (PdfFind)。描き足しの前でも、今の絵の上に描く
+    if (PdfFind.query) PdfFind.draw(ctx, s, g, () => { if (PdfPane.session === s) PdfPane.paint(s, { schedule: false }); });
     if (opts.schedule === false) return;
     let covered = exact;
     if (exact) {

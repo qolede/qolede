@@ -1,0 +1,218 @@
+// 【追加 0.1069】本文で探す (他の電子納品ビューアにある機能_1011 の A5・E2、通しの実装計画の #49b)。
+//   ・ツールバー (幅が足りなければ「…」の「場所」) の「本文で探す」(S キー) で窓を開き、成果品の PDF・Word・Excel・PowerPoint・文字の
+//     ファイルの中の文字を探す (国のチェックシステムのビューアの全文検索に当たるもの。名前・管理項目で探すのは左の欄の検索)。
+//   ・全角・半角、大文字・小文字、空白・改行の違いは見ない (common/fulltext)。結果はファイルごとに、ページ (PDF)・シート (Excel)・
+//     スライド (PowerPoint) と前後の文字を出す。押すとそのファイルを開き、PDF はそのページへ送って見つけた所に印を付ける (formats/pdf/pdf-find)。
+//   ・読んだ本文は成果品を開いている間だけ覚え (FULLTEXT_CACHE_CHARS まで)、2 回目からはすぐ探す。どこへも送らない。
+//   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
+import { findAll, normQuery, pptxSlideNames, pptxSlideText, snippet } from '../../common/fulltext';
+import { ignored } from '../../common/ignore';
+import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
+import { docxParagraphs, xlsxCells, xlsxSharedStrings, xlsxSheets } from '../../common/office-diff';
+import { ZipReader } from '../../common/zip';
+import { pageEl, showToast } from '../base/prelude';
+import { AppState } from '../base/app-state';
+import { isMissingScanFile } from '../base/file-rec';
+import { PdfFind } from '../formats/pdf/pdf-find';
+import { PdfPane } from '../formats/pdf/pdf-view';
+import { showPreview } from '../shell/show-preview';
+import { detectEncodingAndReadText } from './file-kinds';
+import { SpecCheck } from './spec-check-view';
+
+type Kind = 'pdf' | 'office' | 'text';
+interface Part { label: string; page: number; text: string; }      // page: PDF のページ (0 始まり)。PDF 以外は -1
+interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
+const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : null;
+
+export const FullText = {
+  el: null as HTMLElement | null,
+  cache: new Map<string, Part[] | null>(),   // 格納パス → 読んだ本文 (読めなかったら null)
+  chars: 0,
+  gen: 0,
+  running: false,
+  backFocus: null as HTMLElement | null,
+  isOpen() { return !!FullText.el && !FullText.el.hidden; },
+  open() {
+    if (!FullText.el) return;
+    if (!SpecCheck.scanned.length) { showToast('先に成果品を開いてください', 'warning'); return; }
+    FullText.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    FullText.el.hidden = false;
+    const q = pageEl('fts-q') as HTMLInputElement;
+    q.focus(); q.select();
+  },
+  close() {
+    if (!FullText.el) return;
+    FullText.el.hidden = true;
+    FullText.gen++;
+    FullText.running = false;
+    FullText.syncBtn();
+    const b = FullText.backFocus; FullText.backFocus = null;
+    if (b && b.isConnected) b.focus();
+  },
+  toggle() { if (FullText.isOpen()) FullText.close(); else FullText.open(); },
+  syncBtn() { const b = pageEl('fts-go') as HTMLButtonElement; b.textContent = FullText.running ? '中止' : '探す'; },
+  /** 探すファイル (成果品の全ファイルのうち、本文を読める種類) */
+  targets(): { path: string; file: File; kind: Kind }[] {
+    const scope = (pageEl('fts-scope') as HTMLSelectElement).value;
+    const want = (k: Kind) => (pageEl('fts-k-' + k) as HTMLInputElement).checked;
+    const cur = AppState.files[AppState.currentIndex];
+    const curPath = cur && cur.file ? String(cur.file.customPath || cur.name) : '';
+    const out: { path: string; file: File; kind: Kind }[] = [];
+    for (const f of SpecCheck.scanned) {
+      if (!f || isMissingScanFile(f)) continue;
+      const path = String(f.customPath || f.name), k = kindOf(f.name);
+      if (!k || !want(k)) continue;
+      if (scope === 'here' && path !== curPath) continue;
+      out.push({ path, file: f, kind: k });
+    }
+    return out;
+  },
+  async run() {
+    if (FullText.running) { FullText.gen++; FullText.running = false; FullText.syncBtn(); return; }
+    const query = (pageEl('fts-q') as HTMLInputElement).value;
+    const sum = pageEl('fts-summary'), list = pageEl('fts-list');
+    list.textContent = '';
+    if (!normQuery(query)) { PdfFind.clear(); sum.textContent = '探す文字を入れてください'; return; }
+    const g = ++FullText.gen;
+    FullText.running = true; FullText.syncBtn();
+    const all = FullText.targets();
+    const files = all.slice(0, FULLTEXT_FILES);
+    let done = 0, nFiles = 0, nHits = 0, unread = 0, shown = 0;
+    const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };
+    tell();
+    if (!files.length) { FullText.running = false; FullText.syncBtn(); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字)' : '本文を探せるファイルがありません'; return; }
+    let last = performance.now();
+    for (const t of files) {
+      if (g !== FullText.gen) return;
+      const parts = await FullText.read(t);
+      if (g !== FullText.gen) return;
+      done++;
+      if (!parts) unread++;
+      else {
+        const hits: Hit[] = [];
+        for (const p of parts) findAll(p.text, query, 200).forEach(([start, len], n) => hits.push({ part: p, start, len, n }));
+        if (hits.length) {
+          nFiles++; nHits += hits.length;
+          if (shown < FULLTEXT_SHOW_FILES) { shown++; list.appendChild(FullText.rowsOf(t, hits, query)); }
+        }
+      }
+      if (performance.now() - last > 120) { tell(); await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
+    }
+    FullText.running = false; FullText.syncBtn();
+    tell();
+    if (!nHits) sum.textContent += ' ・ 見つかりません';
+    if (nFiles > shown) list.appendChild(Object.assign(document.createElement('div'), { className: 'fts-more', textContent: 'ほか ' + (nFiles - shown) + ' ファイル (多いので出していません。言葉を足して絞ってください)' }));
+  },
+  /** 1 つのファイルの本文 (覚えていればそれ) */
+  async read(t: { path: string; file: File; kind: Kind }): Promise<Part[] | null> {
+    if (FullText.cache.has(t.path)) return FullText.cache.get(t.path)!;
+    let parts: Part[] | null = null;
+    if (t.file.size <= FULLTEXT_FILE_BYTES) {
+      try { parts = t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : [{ label: '', page: -1, text: await detectEncodingAndReadText(t.file) }]; }
+      catch (e) { ignored('読めないファイルは数だけ出す', e); parts = null; }
+    }
+    const n = parts ? parts.reduce((a, p) => a + p.text.length, 0) : 0;
+    if (FullText.chars + n <= FULLTEXT_CACHE_CHARS) { FullText.cache.set(t.path, parts); FullText.chars += n; }
+    return parts;
+  },
+  async readPdf(file: File): Promise<Part[] | null> {
+    const w = window as any;
+    if (typeof w.ensurePdfJs === 'function') await w.ensurePdfJs();
+    if (!w.pdfjsLib || !w.pdfjsLib.getDocument) return null;
+    const task = w.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    task.onPassword = (cb: (p: string | null) => void) => cb(null);   // パスワードのある PDF は開かない
+    let doc: any = null;
+    try {
+      doc = await task.promise;
+      if (typeof doc.getPageTextQd !== 'function') return null;
+      const out: Part[] = [];
+      for (let i = 0; i < Math.min(doc.numPages, FULLTEXT_PDF_PAGES); i++) out.push({ label: (i + 1) + ' ページ', page: i, text: await doc.getPageTextQd(i) });
+      return out;
+    } finally { try { if (doc) await doc.destroy(); else await task.destroy(); } catch (e) { ignored('閉じ損ねても続ける', e); } }
+  },
+  async readOffice(file: File): Promise<Part[] | null> {
+    const list = await ZipReader.listEntriesOfBlob(file);
+    const text = async (name: string) => {
+      const e = list.find(x => x.name.replace(/^\//, '') === name);
+      if (!e || e.encrypted || e.uSize > FULLTEXT_OFFICE_ENTRY_BYTES) return null;
+      return new TextDecoder('utf-8').decode(await ZipReader.extractOfBlob(file, e, 0, FULLTEXT_OFFICE_ENTRY_BYTES));
+    };
+    if (/\.(docx|docm)$/i.test(file.name)) {
+      const x = await text('word/document.xml');
+      return x === null ? null : [{ label: '', page: -1, text: docxParagraphs(x).join('\n') }];
+    }
+    if (/\.(xlsx|xlsm)$/i.test(file.name)) {
+      const wb = await text('xl/workbook.xml'), rels = await text('xl/_rels/workbook.xml.rels');
+      if (!wb || !rels) return null;
+      const shared = xlsxSharedStrings((await text('xl/sharedStrings.xml')) || '');
+      const out: Part[] = [];
+      for (const s of xlsxSheets(wb, rels)) out.push({ label: 'シート ' + s.name, page: -1, text: [...xlsxCells((await text(s.path)) || '', shared).values()].join('\n') });
+      return out;
+    }
+    const names = pptxSlideNames(list.map(e => e.name.replace(/^\//, '')));
+    const out: Part[] = [];
+    for (const [i, n] of names.entries()) out.push({ label: 'スライド ' + (i + 1), page: -1, text: pptxSlideText((await text(n)) || '') });
+    return out;
+  },
+  /** 1 つのファイルの結果 (見出しと、見つけた所 5 件まで) */
+  rowsOf(t: { path: string; kind: Kind }, hits: Hit[], query: string): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'fts-file';
+    const fd = AppState.files.find(f => f && f.file && String(f.file.customPath || f.name) === t.path);
+    const head = document.createElement('button');
+    head.type = 'button'; head.className = 'fts-head';
+    head.textContent = (fd && fd.title ? fd.title + ' ' : '') + t.path.split('/').slice(1).join('/') + ' (' + hits.length + ')';
+    head.title = t.path;
+    head.addEventListener('click', () => void FullText.go(t.path, hits[0], query));
+    box.appendChild(head);
+    for (const h of hits.slice(0, 5)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'fts-hit';
+      const sn = snippet(h.part.text, h.start, h.len);
+      if (h.part.label) { const l = document.createElement('span'); l.className = 'fts-where'; l.textContent = h.part.label; b.appendChild(l); }
+      const m = document.createElement('mark'); m.textContent = sn.hit;
+      b.append(document.createTextNode(sn.before), m, document.createTextNode(sn.after));
+      b.addEventListener('click', () => void FullText.go(t.path, h, query));
+      box.appendChild(b);
+    }
+    if (hits.length > 5) { const more = document.createElement('div'); more.className = 'fts-more'; more.textContent = 'ほか ' + (hits.length - 5) + ' 件'; box.appendChild(more); }
+    return box;
+  },
+  /** 結果を押したとき: そのファイルを開き、PDF はそのページへ送って印を付ける */
+  async go(path: string, h: Hit, query: string) {
+    const idx = AppState.files.findIndex(f => f && f.file && String(f.file.customPath || f.name) === path);
+    if (idx < 0) { showToast('このファイルはツリーにありません (管理ファイルなど)', 'warning'); return; }
+    const fd = AppState.files[idx];
+    const pdf = /\.pdf$/i.test(fd.name);
+    if (pdf) {
+      const parts = FullText.cache.get(path);
+      const texts = new Map<number, string>();
+      if (parts) for (const p of parts) if (p.page >= 0) texts.set(p.page, p.text);
+      PdfFind.set(fd.id, query, texts, h.part.page, h.n);
+    }
+    FullText.close();
+    if (AppState.currentIndex !== idx) await showPreview(idx);
+    if (!pdf || h.part.page < 0) return;
+    // PDF を開き終えるのを待って (最大 10 秒)、そのページへ送る
+    for (let i = 0; i < 100; i++) {
+      const s = PdfPane.session;
+      if (s && s.fileData && s.fileData.id === fd.id && s.pdf && s.base) {
+        if (s.requestedIndex !== h.part.page) { if (s.pageSource) s.pageSource.go(h.part.page); else PdfPane.render(s, h.part.page); }
+        else PdfPane.paint(s);
+        return;
+      }
+      if (AppState.currentIndex !== idx) return;
+      await new Promise(r => setTimeout(r, 100));
+    }
+  },
+  reset() { FullText.close(); FullText.cache.clear(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },
+  init() {
+    FullText.el = document.getElementById('overlay-fts');
+    document.getElementById('tb-fts')?.addEventListener('click', () => FullText.open());
+    if (!FullText.el) return;
+    pageEl('fts-close').addEventListener('click', () => FullText.close());
+    pageEl('fts-go').addEventListener('click', () => void FullText.run());
+    pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); if (!FullText.running) void FullText.run(); } });
+    FullText.el.addEventListener('click', e => { if (e.target === FullText.el) FullText.close(); });
+  }
+};

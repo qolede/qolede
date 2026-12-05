@@ -281,6 +281,46 @@
       const d = doc(m.doc);
       return { revision: M.FPDF_GetSecurityHandlerRevision(d.handle), perms: M.FPDF_GetDocPermissions(d.handle) >>> 0 };
     },
+    // 【追加 0.1069】ページの文字 (全文検索)。文字の並び (FPDFText_GetText) をそのまま返す。文字の数は PAGE_TEXT_MAX まで
+    text(m) {
+      const PAGE_TEXT_MAX = 200000;
+      return withPage(m.doc, m.index, (page) => {
+        const tp = M.FPDFText_LoadPage(page);
+        if (!tp) return { text: '' };
+        try {
+          const n = Math.min(M.FPDFText_CountChars(tp), PAGE_TEXT_MAX);
+          if (!(n > 0)) return { text: '' };
+          const p = malloc((n + 1) * 2);
+          try {
+            const got = M.FPDFText_GetText(tp, 0, n, p);
+            return { text: got > 1 ? new TextDecoder('utf-16le').decode(heap().subarray(p, p + (got - 1) * 2)) : '' };
+          } finally { free(p); }
+        } finally { M.FPDFText_ClosePage(tp); }
+      });
+    },
+    // 【追加 0.1069】文字の並びの範囲 ([始まり, 長さ] の並び。text の何文字目か) を囲む四角 (ページの座標、左下が原点の pt)。
+    //   見つけた所に印を付けるため。範囲は RECT_RANGES 個、四角は 1 つの範囲で RECT_MAX 個まで
+    textRects(m) {
+      const RECT_RANGES = 500, RECT_MAX = 50;
+      return withPage(m.doc, m.index, (page) => {
+        const tp = M.FPDFText_LoadPage(page);
+        if (!tp) return { rects: [] };
+        const buf = malloc(32);
+        try {
+          const out = [];
+          for (const [st, len] of (m.ranges || []).slice(0, RECT_RANGES)) {
+            const one = [];
+            const n = M.FPDFText_CountRects(tp, st | 0, len | 0);
+            for (let i = 0; i < Math.min(n, RECT_MAX); i++) {
+              if (!M.FPDFText_GetRect(tp, i, buf, buf + 8, buf + 16, buf + 24)) continue;
+              one.push([P.getValue(buf, 'double'), P.getValue(buf + 8, 'double'), P.getValue(buf + 16, 'double'), P.getValue(buf + 24, 'double')]);
+            }
+            out.push(one);
+          }
+          return { rects: out };
+        } finally { free(buf); M.FPDFText_ClosePage(tp); }
+      });
+    },
     close(m) {
       const d = docs.get(m.doc);
       if (d) { docs.delete(m.doc); M.FPDF_CloseDocument(d.handle); free(d.ptr); }

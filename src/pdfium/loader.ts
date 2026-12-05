@@ -452,6 +452,18 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const r: any = await call('security', { doc: this._id });
       return { revision: typeof r.revision === 'number' ? r.revision : -1, perms: typeof r.perms === 'number' ? r.perms : 0xFFFFFFFF };
     }
+    // 【追加 0.1069】ページの文字 (全文検索) と、文字の範囲を囲む四角 (見つけた所の印)。index は 0 始まり。
+    //   四角は [左, 上, 右, 下] (ページの座標、左下が原点の pt)。範囲は text の何文字目からいくつか
+    async getPageTextQd(index: number): Promise<string> {
+      this._check();
+      const r: any = await call('text', { doc: this._id, index });
+      return typeof r.text === 'string' ? r.text : '';
+    }
+    async getTextRectsQd(index: number, ranges: [number, number][]): Promise<[number, number, number, number][][]> {
+      this._check();
+      const r: any = await call('textRects', { doc: this._id, index, ranges });
+      return Array.isArray(r.rects) ? r.rects : [];
+    }
     async destroy() {
       if (this._closed) return;
       this._closed = true;
