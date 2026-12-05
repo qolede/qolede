@@ -16,7 +16,12 @@ export const Exif = {
     0x829A: '露出時間', 0x829D: 'F値', 0x8827: 'ISO感度',
     0x9204: '露出補正', 0x920A: '焦点距離', 0xA002: '画素数(幅)', 0xA003: '画素数(高さ)',
     0x9207: '測光モード', 0x9209: 'フラッシュ', 0xA405: '35mm換算焦点距離',
-    0xA434: 'レンズ'
+    0xA434: 'レンズ',
+    // 【追加 0.1108】画像の説明 (IFD0)、撮影時刻の時差 (Exif 2.31、OffsetTime*)、Exif 3.0 (CIPA DC-008-2023・JEITA CP-3451G) で足されたタグ
+    0x010E: '画像の説明',
+    0x9010: '更新日時の時差', 0x9011: '撮影日時の時差', 0x9012: 'デジタル化日時の時差',
+    0xA436: '表題', 0xA437: '撮影者', 0xA438: '編集者', 0xA439: 'カメラのファームウェア',
+    0xA43A: 'RAW 現像ソフト', 0xA43B: '画像編集ソフト', 0xA43C: 'メタデータ編集ソフト'
   },
   GPS_TAGS: <Record<number, string>>{
     0x0001: 'GPS緯度(N/S)', 0x0002: 'GPS緯度', 0x0003: 'GPS経度(E/W)',
@@ -105,7 +110,9 @@ export const Exif = {
     return links;
   },
   _value(dv: DataView, base: number, entry: number, type: number, num: number, le: boolean) {
-    const sizes: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+    // 【変更 0.1108】129 は Exif 3.0 の UTF-8 の型 (文字の欄を ASCII (2) でなく UTF-8 で書ける)。0.1107 までは知らない型として捨て、
+    // Exif 3.0 で書いた作成者・著作権・表題などが出なかった
+    const sizes: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 129: 1 };
     const sz = sizes[type];
     if (!sz) return null;
     const total = sz * num;
@@ -113,6 +120,11 @@ export const Exif = {
     if (total > 4) {
       p = base + dv.getUint32(entry + 8, le);
       if (p + total > dv.byteLength) return null;
+    }
+    if (type === 129) {
+      const bytes = new Uint8Array(dv.buffer, dv.byteOffset + p, num);
+      const end = bytes.indexOf(0);
+      return new TextDecoder('utf-8').decode(end >= 0 ? bytes.subarray(0, end) : bytes).trim();
     }
     if (type === 2) {
       let s2 = '', high = false, n = 0;
@@ -183,9 +195,10 @@ export const Exif = {
       out['GPS経度'] = ref + ' ' + (Math.round(lon * 1000000) / 1000000) + '°';
     }
     // 【変更 0.696】高度基準 (GPSAltitudeRef) が 1 なら海面下 (負の高さ)。0.680 までは見ずに正の値で出していた (0.653 のレビューの X11)
+    // 【変更 0.1108】Exif 3.0 で基準 2 (楕円体より上の楕円体高)・3 (楕円体より下) が加わった。0.1107 までは 2・3 も海面からの高さとして出した
     if (g['GPS高度'] !== undefined && typeof g['GPS高度'] === 'number') {
-      const below = g['GPS高度基準'] === 1, h = Math.round(g['GPS高度'] * 100) / 100;
-      out['GPS高度'] = (below && h ? '-' : '') + h + ' m' + (below ? ' (海面下)' : '');
+      const ref = g['GPS高度基準'], below = ref === 1 || ref === 3, h = Math.round(g['GPS高度'] * 100) / 100;
+      out['GPS高度'] = (below && h ? '-' : '') + h + ' m' + (ref === 2 || ref === 3 ? ' (楕円体高)' : below ? ' (海面下)' : '');
     }
     if (g['GPS日付'] !== undefined) out['GPS日付'] = g['GPS日付'];
     // 【追加 0.953】測地系 (WGS-84・TOKYO など) も出す。読んではいたが出しておらず、日本測地系の古い写真の位置 (約 400 m のずれ) を
