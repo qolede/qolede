@@ -19,7 +19,7 @@ const from = api.indexOf('var WebIFCWasm2 = (() => {', mark);
 const end = api.indexOf('})();\n    if (typeof exports === "object"', from);
 if (mark < 0 || from < 0 || end < 0) throw new Error('web-ifc-api.js に単一スレッド用の接続部が見つかりません');
 const glue = api.slice(from, end + '})();'.length) + '\n';
-// 【追加 0.1111→0.1112】予備の形の計算部品 geokernel (dist/geokernel/geokernel.js、web-ifc 0.0.79 から)。web-ifc は引き算・足し算の
+// 【追加 0.1112】予備の形の計算部品 geokernel (dist/geokernel/geokernel.js、web-ifc 0.0.79 から)。web-ifc は引き算・足し算の
 // 結果に開いた縁が残ったときだけ、globalThis.__morphBool に置いた関数でやり直し、縁の少ない方を採る。IfcAPI.Init が置く関数と同じものを
 // ifc-geom.ts が置く。esbuild の包み (require_geokernel) の中の、root.geokernel を置く即時関数を書き換えずに切り出す
 const gkMark = api.indexOf('// dist/geokernel/geokernel.js\n');

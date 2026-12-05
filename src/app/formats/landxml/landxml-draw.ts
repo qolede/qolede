@@ -7,8 +7,9 @@
 //   ・横断: 測点ごとの横断面 (CrossSectSurf・DesignCrossSectSurf)。◀ ▶ で測点を送る。
 //   ・ホイール・ドラッグ・2 本指の操作で拡大縮小と移動。+ − 0 は TextView から。
 //   ・図はすべて textContent と属性で作る (中身を HTML として読まない)。
-//   ・座標は LandXML の「北 東 高さ」の順で、画面では 東 を右、北 を上にする。緩和曲線は交点 (PI) を通る
-//     2 次曲線で近い形に略して描く (厳密な形ではない)。
+//   ・座標は LandXML の「北 東 高さ」の順で、画面では 東 を右、北 を上にする。
+//   ・【変更 0.1113】緩和曲線は、長さ・開始半径・終了半径・向き (J-LandXML で必須) からクロソイドを計算して描く。0.1112 までは
+//     交点 (PI) を通る 2 次曲線で近い形に略していた。属性が無い・食い違うときは今までどおり 2 次曲線で略す。
 // =================================================================================================
 import { failReason } from '../../../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
@@ -73,9 +74,61 @@ const grow = (b: Box | null, x: number, y: number): Box => {
   return b;
 };
 
+// 【追加 0.1113】クロソイド (曲率が長さに比例して変わる緩和曲線)。J-LandXML Ver.1.8 の 4-3-20: Spiral の length (緩和曲線長)・
+//   radiusStart・radiusEnd (直線側は INF)・rot (進む向きに cw・ccw)・spiType (clothoid) は必須。始点の接線は始点から交点 (PI) への向き
+//   (交点は 2 本の接線の交わり。4-3-21)。曲率 k(s) = k0 + (k1 - k0)·s / L の向きの角 θ(s) を積分して点を出す (シンプソン則)。
+//   座標の丸めで終点がわずかにずれるので、ずれを長さに比例して配る。ずれが長さの 2 % + 2 cm を超える (属性と点が食い違う) ときや、
+//   クロソイド以外 (spiType が clothoid 以外の 3 次放物線など) は null を返し、呼び手が 2 次曲線で略す。
+//   長さが無くクロソイドパラメータ A (Feature の Property "A") があれば、L = A² / R で長さを出す (片方の半径が無限のとき)
+const radiusOf = (v: string | null) => {
+  if (v == null || v.trim() === '' || /^inf/i.test(v.trim())) return Infinity;
+  const r = Number(v);
+  return fin(r) && r !== 0 ? Math.abs(r) : NaN;
+};
+export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | null {
+  const type = (spiral.getAttribute('spiType') || 'clothoid').toLowerCase();
+  if (type !== 'clothoid') return null;
+  const rs = radiusOf(spiral.getAttribute('radiusStart')), re = radiusOf(spiral.getAttribute('radiusEnd'));
+  if (Number.isNaN(rs) || Number.isNaN(re) || (rs === Infinity && re === Infinity)) return null;
+  let L = Number(spiral.getAttribute('length'));
+  if (!(L > 0)) {
+    const aProp = Array.from(spiral.getElementsByTagName('*')).find(x => x.localName === 'Property' && (x.getAttribute('label') || '').trim() === 'A');
+    const A = Number(aProp?.getAttribute('value'));
+    const R = rs === Infinity ? re : re === Infinity ? rs : NaN;
+    if (!(A > 0) || !(R > 0)) return null;
+    L = A * A / R;
+  }
+  const rot = (spiral.getAttribute('rot') || '').toLowerCase();
+  if (rot !== 'cw' && rot !== 'ccw') return null;
+  const sg = rot === 'ccw' ? 1 : -1;
+  const k0 = rs === Infinity ? 0 : 1 / rs, k1 = re === Infinity ? 0 : 1 / re;
+  const th0 = Math.atan2(pi[1] - s[1], pi[0] - s[0]);
+  if (!(Math.hypot(pi[0] - s[0], pi[1] - s[1]) > 0)) return null;
+  const theta = (u: number) => th0 + sg * (k0 * u + (k1 - k0) * u * u / (2 * L));
+  const turn = Math.abs(theta(L) - th0);
+  const n = Math.min(64, Math.max(12, Math.ceil(turn / (Math.PI / 72))));
+  const SUB = 8;   // 1 区間をさらに分けてシンプソン則で積分する
+  const pts: P2[] = [];
+  let x = s[0], y = s[1];
+  for (let i = 1; i <= n; i++) {
+    const a = L * (i - 1) / n, b = L * i / n, h = (b - a) / SUB;
+    let sx = 0, sy = 0;
+    for (let j = 0; j <= SUB; j++) {
+      const w = j === 0 || j === SUB ? 1 : j % 2 ? 4 : 2, t = theta(a + h * j);
+      sx += w * Math.cos(t); sy += w * Math.sin(t);
+    }
+    x += sx * h / 3; y += sy * h / 3;
+    pts.push([x, y]);
+  }
+  const dx = e[0] - x, dy = e[1] - y;
+  if (Math.hypot(dx, dy) > L * 0.02 + 0.02) return null;
+  pts.pop();   // 最後は終点そのもの
+  return pts.map((p, i) => [p[0] + dx * (i + 1) / n, p[1] + dy * (i + 1) / n] as P2);
+}
+
 // ---- 読み取り ----
 const Read = {
-  // 平面線形 (CoordGeom) を点の並び [東, 北] にする。円弧は 5 度ごと、緩和曲線は 2 次曲線で 12 分割に略す
+  // 平面線形 (CoordGeom) を点の並び [東, 北] にする。円弧は 5 度ごと、緩和曲線はクロソイド (0.1113。計算できなければ 2 次曲線で 12 分割に略す)
   coordGeom(cg: Element): P2[] {
     const out: P2[] = [];
     const push = (p: P2) => { const l = out[out.length - 1]; if (!l || l[0] !== p[0] || l[1] !== p[1]) out.push(p); };
@@ -106,7 +159,9 @@ const Read = {
             if (!s || !e) break;
             const pi = pEN(kid(c, 'PI'));
             push(s);
-            if (pi) {
+            const cl = pi ? clothoidPoints(c, s, pi, e) : null;
+            if (cl) cl.forEach(push);
+            else if (pi) {
               for (let i = 1; i < 12; i++) {
                 const t = i / 12, u = 1 - t;
                 push([u * u * s[0] + 2 * u * t * pi[0] + t * t * e[0], u * u * s[1] + 2 * u * t * pi[1] + t * t * e[1]]);

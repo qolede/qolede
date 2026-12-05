@@ -25,7 +25,8 @@ export const LandXml = {
     // J-LandXML (Ver.1.8 の仕様書の要素)
     AlignPIs: '交点の一覧', AlignPI: '交点 (IP)', Speeds: '速度の一覧', DesignSpeed: '設計速度', FullSuperelev: '片勾配の全幅',
     FullSuperSta: '片勾配のすりつけの終わりの測点', RunoffSta: 'すりつけの測点', BeginRunoffSta: 'すりつけの始まりの測点',
-    BeginRunoutSta: '片勾配の始まりの測点', EndofRunoutSta: '片勾配の終わりの測点', StartofRunoutSta: '片勾配の始まりの測点'
+    BeginRunoutSta: '片勾配の始まりの測点', EndofRunoutSta: '片勾配の終わりの測点', StartofRunoutSta: '片勾配の始まりの測点',
+    AdverseSE: '待ち勾配区間の有無'   // 【追加 0.1113】
   },
   // J-LandXML の Property の label の日本語の名前 (仕様書で確かめられた名前だけ)
   PROPS: <Record<string, string>>{
@@ -34,14 +35,25 @@ export const LandXml = {
     classification: '道路の規格', trafficVolume: '計画交通量', side: '左右', method: '線形の作り方', main: '主な間隔', sub: '細かい間隔',
     normalCrown: '標準の横断勾配', singleLaneRoad: '1 車線の道路', useSlopeList: '勾配の一覧を使う', slopeValue: '勾配の値 (測点・%)',
     widthLeftValue: '左の幅 (測点・幅)', widthRightValue: '右の幅 (測点・幅)', pavementClass: '舗装の区分', xSectType: '横断の種類',
-    bulkingFactorL: '土量変化率 L', bulkingFactorC: '土量変化率 C', codeCriterion: 'コードの基準', accountingLength: '延長の計上'
+    bulkingFactorL: '土量変化率 L (ほぐし)', bulkingFactorC: '土量変化率 C (締固め)', accountingLength: '計上延長',
+    // 【追加 0.1113】J-LandXML Ver.1.8 (令和 8 年 7 月) の「フィーチャによる拡張一覧」で、名前の無かったもの。codeCriterion は 1.8 で
+    //   「工事工種体系適用年月」(工事工種体系ツリーコードデータのファイル名の 202604_01 など) と決まったので直した (0.1112 までは「コードの基準」)
+    codeCriterion: '工事工種体系適用年月', codeL0: 'L0 体系管理番号', codeL1: 'L1 体系管理番号', codeL2: 'L2 体系管理番号',
+    codeL3: 'L3 体系管理番号', codeL4: 'L4 体系管理番号', itemAnswer: '回答番号', item: '数量区分', constructionClass: '施工区分',
+    clearance: '建築限界', heightType: '鉛直方向の高さのタイプ', length: '長さ (法面長・舗装幅)', A: 'クロソイドパラメータ',
+    type: '接合タイプ (open・close)', class: '基準点・水準点の種類', designGmType: '構築物の情報', clOffset: 'CL 離れ', fhOffset: '計画高との高低差',
+    controlSect: '管理断面', targetPntID: '目標座標の名前', rounding: 'ラウンディング距離', startSta: '開始の累加距離標', endSta: '終了の累加距離標',
+    upper: '上側の土質区分', lower: '下側の土質区分', areaList: 'サーフェスの領域 (点の ID)'
   },
   // J-LandXML の名前の値 (Feature の name・Surface の desc・横断の面の name) の日本語の名前
   VALUES: <Record<string, string>>{
     Horizontal: '平面線形の作り方', Interval: '測点の間隔', SuperelevationConfig: '片勾配の設定', WideningList: '拡幅の一覧', SlopeList: '勾配の一覧',
-    ReverseCrown: '逆勾配', FlatSta: '勾配 0 の測点', IntermediatePnts: '中間点', WidthStakePnts: '幅杭', AreaPnts: '面積の点', Formation: '施工基面',
+    ReverseCrown: '勾配の変化点', FlatSta: '横断勾配の反転位置 (勾配 0 の測点)', IntermediatePnts: '中間点', WidthStakePnts: '幅杭', AreaPnts: 'サーフェスの領域', Formation: '施工基面',
     material: '材料', Carriageway: '車道', CenterStrip: '中央帯', MarginalStrip: '側帯', Pavement: '舗装', SlopeFill: '盛土ののり面', SubBase: '路盤',
-    SubGrade: '路床', ExistingGround: '現況地盤', FinishedGrade: '仕上げ面', Excavation: '掘削', TargetPnts: '標定点'
+    SubGrade: '路床', ExistingGround: '現況地盤', FinishedGrade: '仕上げ面', Excavation: '掘削', TargetPnts: '標定点',
+    // 【追加 0.1113】J-LandXML Ver.1.8 の Feature の name と、横断の面の name (数量の要素種別。表 4-4)
+    xSection: '横断の情報', StandardCrossSection: '標準横断',
+    areaFill: '盛土', areaCut: '掘削', areaExcavation: '床掘工', areaBackfill: '埋戻し工', SlopeCut: '切土ののり面'
   },
   // 【追加 0.875】Property の label に添える日本語。hint (0.859) と同じに、表は「自分の持ち物」だけを引く。0.874 までは木の行と検索が
   // PROPS を素で引き、label が constructor・toString のとき、Object から継いだ関数の中身が行に出た (0.848 のレビュー B7)
