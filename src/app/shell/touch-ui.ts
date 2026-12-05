@@ -69,7 +69,7 @@ const TouchUi_ = {
   // 【変更 0.996】窓の幅に収まらないときだけ「…」へ移す (作者の依頼「広いときは多くのボタンを出す」)。並びは移す順 (先頭ほど先に移す)。
   //   名前で検索 (tb-search-entry) は左の欄の検索欄と同じ働きなので、今までどおりいつも「…」の中 (FOLDED_ALWAYS)
   //   信憑性確認は移してよく、閲覧履歴を進むはなるべく移さない (作者の言葉) ので、それぞれ先頭近くと末尾に置いた
-  FOLDED: ['tb-dmap', 'tb-compare', 'tb-inspect', 'tb-auth', 'tb-open', 'tb-root', 'fullscreen-btn', 'tb-up', 'btn-forward'],
+  FOLDED: ['tb-second', 'tb-dmap', 'tb-compare', 'tb-inspect', 'tb-auth', 'tb-open', 'tb-root', 'fullscreen-btn', 'tb-up', 'btn-forward'],
   FOLDED_ALWAYS: ['tb-search-entry'],
   SIDE_MIN: 1400,
   PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
@@ -1286,7 +1286,7 @@ const TouchUi_ = {
     pop.hidden = true;
     // 【変更 0.211】見出しでまとめた (UI洗練化提案_0209 の 3)
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
-      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-search-entry', '名前・項目で検索'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
+      ['fullscreen-btn', '全画面', 'fs'], ['tb-second', '別の窓に出す'], '場所', ['tb-search-entry', '名前・項目で検索'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-inspect', '検査の印'], ['tb-dmap', '成果品の地図'], ['tb-compare', '別の納品と比べる'], ['tb-print', '印刷'],
       // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)

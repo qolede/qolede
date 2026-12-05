@@ -30,6 +30,7 @@ export const SPEC_XML_BYTES = mb(64);                // 【追加 0.963】要領
 export const SPEC_PDF_BYTES = mb(200);               // 【追加 0.1061】要領の下見で PDFium に開かせて確かめる PDF の大きさの上限 (これより大きいものは開かない。一覧に知らせる)
 export const SPEC_PDF_FILES = 2000;                  // 【追加 0.1061】要領の下見で確かめる PDF の数の上限 (残りは確かめない。一覧に知らせる)
 export const DMAP_PHOTOS = 5000;                     // 【追加 0.1066】成果品の地図で撮影位置 (GPS) を読む写真の数の上限 (残りは読まない。地図の上の文に出す)
+export const SECOND_WINDOW_PX = 4096;                // 【追加 0.1068】別の窓に出す写真の長い辺の画素の上限 (写し取る大きさ)
 export const PHOTO_PAIR_PX = 4096;                   // 【追加 0.1065】写真を 2 枚並べるとき、左に残す写真の長い辺の画素の上限 (写し取る大きさ)
 export const CAD_SNAP_POINTS = 400000;               // 【追加 0.1064】図面で測るときに吸い付く点を集める数の上限 (超えたら途中まで。欄に知らせる)
 export const CAD_FIND_TEXTS = 200000;                // 【追加 0.1064】図面の中の文字を探すときに集める文字の数の上限

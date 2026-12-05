@@ -28,6 +28,7 @@ import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 �
 import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
+import { SecondWindow } from './second-window';   // 【追加 0.1068】
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
@@ -529,6 +530,7 @@ AuthList.init();
 InspectPanel.init();   // 【追加 0.1063】検査の印
 CadTools.init();   // 【追加 0.1064】図面で測る・文字を探す
 PhotoPair.init();   // 【追加 0.1065】写真を 2 枚並べる・明るさ
+SecondWindow.init();   // 【追加 0.1068】別の窓に出す
 DeliveryMap.init();   // 【追加 0.1066】成果品の地図
 InspectPanel.next = () => NavHold.key(1, false);
 TouchUi.authAvailable = () => AuthList.hasTargets();
@@ -800,6 +802,9 @@ window.addEventListener('keydown', (e) => {
     case 't':   // 【追加 0.194】
     case 'T':
       TouchUi.toggleTree(); break;
+    case 'o':   // 【追加 0.1068】写真・PDF を別の窓に出す
+    case 'O':
+      SecondWindow.toggle(); break;
     case 'w':   // 【追加 0.1065】写真を 2 枚並べる (写真を出しているとき)
     case 'W':
       PhotoPair.toggle(); break;
@@ -1148,7 +1153,7 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
 PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); if (CadTools.r && CadTools.r !== window.currentCadRenderer) CadTools.detach(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
-PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); };   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
+PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); SecondWindow.show(false); };   // 【変更 0.1068】別の窓も今の写真・PDF に   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();

@@ -18,6 +18,7 @@ import { PhotoAlbum } from '../delivery/photo-album-print';   // 【追加 0.965
 import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】
 import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
+import { SecondWindow } from './second-window';   // 【追加 0.1068】
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { forgetArchiveList } from '../../common/archive';
@@ -42,6 +43,7 @@ export function resetAppState() {
   SpecCheck.reset();   // 【追加 0.963】
   InspectPanel.reset();   // 【追加 0.1063】検査の印は成果品ごと
   PhotoPair.reset();   // 【追加 0.1065】並べた写真・明るさ
+  SecondWindow.reset();   // 【追加 0.1068】別の窓を閉じる
   DeliveryMap.reset();   // 【追加 0.1066】
   DeliveryCompare.reset();   // 【追加 0.993】
   forgetArchiveList();   // 【追加 0.964】書庫の目次の使い回しは成果品ごと
