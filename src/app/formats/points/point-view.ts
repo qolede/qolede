@@ -24,6 +24,7 @@ import { GridView, sniffGridFile } from '../geo/grid-view';   // 【追加 0.958
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { MEASURE_LABEL, MEASURE_MIN, MEASURE_POINTS, measureCsv, measureValues } from './point-measure';   // 【追加 0.1072】
 import type { MeasureKind, MeasureResult } from './point-measure';
+import { ProfileView, bandCsv, extractBand, shiftLine } from './point-profile';   // 【追加 0.1073】
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
@@ -139,6 +140,14 @@ export const PointView = {
   kindSel: null as HTMLSelectElement | null,
   resBox: null as HTMLElement | null,
   sideEl: null as HTMLElement | null,
+  // 【追加 0.1073】断面図: 平面で指した線 A → B (原点からの差)、帯の幅、ずらした量
+  profPicking: false,
+  profA: null as number[] | null,
+  profB: null as number[] | null,
+  profW: 1,
+  profShift: 0,
+  prof: null as ProfileView | null,
+  profBtn: null as HTMLButtonElement | null,
   toolsEl: null as HTMLElement | null,
   resList: null as HTMLElement | null,
   vp: null as Float32Array | null,
@@ -328,6 +337,10 @@ export const PointView = {
     kindSel.hidden = true;
     kindSel.addEventListener('change', () => { P.measKind = kindSel.value as MeasureKind; P.picks = []; P.pickIdx = []; P.showHint(); P.showMeasure(); P.schedule(); });
     P.kindSel = kindSel;
+    // 【追加 0.1073】断面図 (平面で 2 点を指した線に沿った帯の点を、横に距離・縦に高さで見る)
+    const profBtn = btn('断面図', '平面で 2 点 (A・B) をクリックし、その線に沿った断面図を下に出す (もう一度押すと閉じる)', () => { if (P.prof || P.profPicking) P.closeProfile(); else P.startProfile(); });
+    profBtn.setAttribute('aria-pressed', 'false');
+    P.profBtn = profBtn;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
     for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
@@ -354,7 +367,7 @@ export const PointView = {
     const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
     styleBtn.setAttribute('aria-pressed', 'false');
     P.styleBtn = styleBtn;
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, clipSel, clipAt, clipTh);
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -572,7 +585,7 @@ export const PointView = {
     row2.append(auto, all);
     const hl = mk('label', undefined, 'pv-row');
     const hc = mk('input'); hc.type = 'checkbox'; hc.checked = P.hideOut;
-    hc.addEventListener('change', () => { P.hideOut = hc.checked; P.schedule(); });
+    hc.addEventListener('change', () => { P.hideOut = hc.checked; P.refreshProfile(); P.schedule(); });
     hl.append(hc, document.createTextNode('範囲の外の点を隠す'));
     rb.append(rt, row1, row2, hl);
     panel.appendChild(rb);
@@ -582,7 +595,7 @@ export const PointView = {
       const cb = mk('div', undefined, 'pv-sec');
       const ct = mk('div', '分類 (点の数)', 'pv-sec-title');
       const boxes: [number, HTMLInputElement][] = [];
-      const apply = () => { P.hidden = new Set(boxes.filter(b => !b[1].checked).map(b => b[0])); P.uploadClasses(); P.schedule(); };
+      const apply = () => { P.hidden = new Set(boxes.filter(b => !b[1].checked).map(b => b[0])); P.uploadClasses(); P.refreshProfile(); P.schedule(); };
       const allOn = mk('button', 'すべて'); allOn.type = 'button';
       const allOff = mk('button', 'なし'); allOff.type = 'button';
       allOn.addEventListener('click', () => { boxes.forEach(b => { b[1].checked = true; }); apply(); });
@@ -612,6 +625,7 @@ export const PointView = {
   syncStyle() {
     const P = PointView, ps = P.ps;
     if (!ps) return;
+    P.refreshProfile();   // 【追加 0.1073】断面図の色も合わせる
     const ranged = P.mode === 'height' || P.mode === 'inten';
     if (P.rangeBox) P.rangeBox.hidden = !ranged;
     const [lo, hi] = P.colorRange();
@@ -717,7 +731,7 @@ export const PointView = {
       }
     });
     const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
-    on<PointerEvent>(canvas, 'pointerup', e => { const click = moved < 5 && ptr.size === 1 && !multi && P.measuring && e.button === 0; up(e); if (click) P.pick(e.clientX, e.clientY); });
+    on<PointerEvent>(canvas, 'pointerup', e => { const click = moved < 5 && ptr.size === 1 && !multi && (P.measuring || P.profPicking) && e.button === 0; up(e); if (click) P.pick(e.clientX, e.clientY); });
     on<PointerEvent>(canvas, 'pointercancel', up);
     on<MouseEvent>(canvas, 'contextmenu', e => e.preventDefault());
     on<WheelEvent>(canvas, 'wheel', e => {
@@ -729,6 +743,7 @@ export const PointView = {
     on<MouseEvent>(canvas, 'dblclick', () => { if (P.measuring && MEASURE_POINTS[P.measKind] === 0) P.finishMeasure(); else P.fit(); });
     void mx; void my;
     on<KeyboardEvent>(host, 'keydown', e => {
+      if (P.profPicking && e.key === 'Escape') { P.closeProfile(); e.stopPropagation(); return; }   // 【追加 0.1073】
       if (!P.measuring) return;
       const tg = (e.target as HTMLElement).tagName;
       if (tg === 'SELECT' || tg === 'INPUT' || tg === 'BUTTON' || tg === 'TEXTAREA') return;
@@ -902,6 +917,7 @@ export const PointView = {
   // ---- 測定 (【変更 0.1072】距離だけでなく、点・角度・面積・折れ線。結果は一覧に残す) ----
   setMeasure(on: boolean) {
     const P = PointView;
+    if (on && (P.profPicking)) { P.profPicking = false; P.profA = null; if (P.profBtn) P.profBtn.setAttribute('aria-pressed', String(!!P.prof)); }
     P.measuring = on;
     P.picks = []; P.pickIdx = [];
     if (P.measBtn) P.measBtn.setAttribute('aria-pressed', String(on));
@@ -916,6 +932,7 @@ export const PointView = {
     const P = PointView;
     if (!P.hint) return;
     const k = P.measKind;
+    if (P.profPicking) { P.hint.textContent = '断面図: 平面で線の始め (A) と終わり (B) の点をクリック ・ Esc で取り消し'; return; }
     P.hint.textContent = !P.measuring ? 'ドラッグで回転 ・ 右ドラッグ / Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 0 で全体'
       : '測定中 (' + MEASURE_LABEL[k] + '): 点をクリック' + (MEASURE_POINTS[k] === 0 ? ' ・ Enter かダブルクリックで終える' : '') + ' ・ Backspace で 1 点戻す ・ Esc で取り消し ・ 回転などの操作はそのまま使えます';
   },
@@ -954,6 +971,7 @@ export const PointView = {
       } else if (!under && (d2 < bd || (d2 === bd && w < bw))) { bd = d2; bw = w; best = i; }
     }
     if (best < 0) return;
+    if (P.profPicking) { P.profPick(best); return; }   // 【追加 0.1073】断面図の線の端
     P.addPick(best);
   },
   /** 【追加 0.1072】選んだ点を足す。その種類の点の数になったら測り終える */
@@ -1102,6 +1120,114 @@ export const PointView = {
       shape(r.pts, r.kind, '#ffcc00', '#' + (i + 1) + ' ' + (r.kind === 'point' ? 'z ' : '') + v[1]);
     });
     if (P.measuring && P.picks.length) shape(P.picks, P.measKind, '#4dd0e1', '');
+    // 【追加 0.1073】断面図の線と帯 (紫)
+    const A = P.profA, B = P.profB;
+    if (A) {
+      c.strokeStyle = '#e040fb'; c.fillStyle = '#e040fb'; c.lineWidth = 2;
+      const a = P.toScreen(A, W, H);
+      if (a) { c.beginPath(); c.arc(a[0], a[1], 5, 0, Math.PI * 2); c.stroke(); c.fillText('A', a[0] + 7, a[1] - 7); }
+      if (B) {
+        const [l1, l2] = shiftLine(A, B, P.profW / 2), [r1, r2] = shiftLine(A, B, -P.profW / 2);
+        const q = [l1, l2, r2, r1].map(p => P.toScreen(p, W, H)), b = P.toScreen(B, W, H);
+        if (q.every(v => v)) {
+          const s = q as [number, number][];
+          c.beginPath(); c.moveTo(s[0][0], s[0][1]); for (let i = 1; i < 4; i++) c.lineTo(s[i][0], s[i][1]); c.closePath();
+          c.globalAlpha = 0.2; c.fill(); c.globalAlpha = 1; c.lineWidth = 1; c.stroke();
+        }
+        if (a && b) { c.lineWidth = 2; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.fillText('B', b[0] + 7, b[1] - 7); }
+      }
+    }
+  },
+  // ---- 【追加 0.1073】断面図 ----
+  startProfile() {
+    const P = PointView;
+    if (P.measuring) P.setMeasure(false);
+    P.closeProfile();
+    P.profPicking = true; P.profA = null; P.profB = null; P.profShift = 0;
+    if (P.profBtn) P.profBtn.setAttribute('aria-pressed', 'true');
+    if (P.canvas) P.canvas.style.cursor = 'crosshair';
+    P.top();
+    P.showHint();
+  },
+  profPick(i: number) {
+    const P = PointView, ps = P.ps;
+    if (!ps) return;
+    const p = [ps.pos[i * 3], ps.pos[i * 3 + 1], ps.pos[i * 3 + 2]];
+    if (!P.profA) { P.profA = p; P.schedule(); return; }
+    if (Math.hypot(p[0] - P.profA[0], p[1] - P.profA[1]) <= 0) return;   // 同じ所は線にならない
+    P.profB = p;
+    P.profPicking = false;
+    if (P.canvas) P.canvas.style.cursor = '';
+    P.showHint();
+    P.openProfile();
+  },
+  /** 点の色 (今の色の付け方。断面図が使う) */
+  pointColor(i: number): [number, number, number] {
+    const P = PointView, ps = P.ps as PointSet;
+    if (P.mode === 'rgb' && ps.col) return [ps.col[i * 3], ps.col[i * 3 + 1], ps.col[i * 3 + 2]];
+    if (P.mode === 'class') return classColor(ps.cls ? ps.cls[i] : 0);
+    const [lo, hi] = P.colorRange(), span = Math.max(hi - lo, 1e-9);
+    if (P.mode === 'inten') { const g = Math.round((Math.max(0, Math.min(1, ((ps.inten ? ps.inten[i] : 0.5) - lo) / span)) * 0.9 + 0.1) * 255); return [g, g, g]; }
+    return rampRgb((ps.pos[i * 3 + 2] + ps.org[2] - lo) / span);
+  },
+  openProfile() {
+    const P = PointView, ps = P.ps, wrap = P.mapBox;
+    if (!ps || !wrap || !P.profA || !P.profB) return;
+    const f = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+    P.prof = new ProfileView(wrap, {
+      unit: P.unit, org: ps.org, width: P.profW,
+      color: i => P.pointColor(i),
+      dark: () => P.dark,
+      title: () => {
+        const A = P.profA as number[], B = P.profB as number[];
+        return 'A (' + f(A[0] + ps.org[0]) + ', ' + f(A[1] + ps.org[1]) + ') → B (' + f(B[0] + ps.org[0]) + ', ' + f(B[1] + ps.org[1]) + ')' +
+          (P.profShift ? ' ・ 最初の線から ' + (P.profShift > 0 ? '左へ ' : '右へ ') + f(Math.abs(P.profShift)) + ' ' + P.unit : '') + ' ・ 幅 ' + P.profW + ' ' + P.unit;
+      },
+      onStep: (dir, step) => {
+        if (!P.profA || !P.profB) return;
+        [P.profA, P.profB] = shiftLine(P.profA, P.profB, dir * step);
+        P.profShift += dir * step;
+        P.updateProfile(true); P.schedule();
+      },
+      onSwap: () => { const t = P.profA; P.profA = P.profB; P.profB = t; P.profShift = -P.profShift; P.updateProfile(false); P.schedule(); },
+      onWidth: w => { P.profW = w; P.updateProfile(true); P.schedule(); },
+      onClose: () => P.closeProfile(),
+      saveCsv: () => P.saveProfileCsv()
+    });
+    wrap.classList.add('pv-has-prof');
+    P.layoutSide();
+    P.updateProfile(false);
+    P.schedule();
+  },
+  updateProfile(keep: boolean) {
+    const P = PointView, ps = P.ps;
+    if (!ps || !P.prof || !P.profA || !P.profB) return;
+    const band = extractBand(ps.pos, ps.n, P.profA, P.profB, P.profW, P.shownTest());
+    P.prof.setBand(band, Math.hypot(P.profB[0] - P.profA[0], P.profB[1] - P.profA[1]), keep);
+  },
+  /** 色・分類を変えたとき、断面図も描き直す */
+  refreshProfile() { if (PointView.prof) PointView.updateProfile(true); },
+  saveProfileCsv() {
+    const P = PointView, ps = P.ps, pr = P.prof;
+    if (!ps || !pr || !pr.band) return;
+    const blob = new Blob(['\ufeff' + bandCsv(pr.band, ps.pos, ps.org, P.unit)], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '断面図の点.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
+  closeProfile() {
+    const P = PointView;
+    if (P.prof) { P.prof.dispose(); P.prof = null; }
+    P.profPicking = false; P.profA = null; P.profB = null; P.profShift = 0;
+    if (P.mapBox) P.mapBox.classList.remove('pv-has-prof');
+    if (P.profBtn) P.profBtn.setAttribute('aria-pressed', 'false');
+    if (P.canvas && !P.measuring) P.canvas.style.cursor = '';
+    P.layoutSide();
+    P.showHint();
+    P.schedule();
   },
 
   dispose() {
@@ -1127,6 +1253,8 @@ export const PointView = {
     if (P.host) { P.host.classList.remove('pv-host'); P.host.textContent = ''; }
     P.host = null; P.info = null; P.hint = null; P.modeSel = null; P.measBtn = null; P.clipInfo = null; P.measInfo = null; P.ov = null; P.vp = null;
     P.sideEl = null; P.toolsEl = null;
+    if (P.prof) { P.prof.dispose(); P.prof = null; }
+    P.profPicking = false; P.profA = null; P.profB = null; P.profShift = 0; P.profBtn = null;
     P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
     P.edlProg = null; P.clsTex = null; P.edlOk = true; P.rangeH = null; P.rangeI = null; P.hideOut = false; P.hidden = new Set();
