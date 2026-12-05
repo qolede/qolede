@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { bundled, evalBundled } from '../../src/common/bundled-code';
-import { occtEvalSource } from '../../src/common/lib-patches.mjs';
+import vm from 'node:vm';
+import { occtScriptSource } from '../../src/common/lib-patches.mjs';
 import { convertOcct, OcctResult, STEP_VERTEX_BYTES } from '../../src/occt/convert';
 import { IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
 import { isStep3dSchema, isSxfSchema, readBlobAlive, readStepHead } from '../../src/app/formats/step/step-read';
@@ -18,7 +18,12 @@ afterAll(() => vi.unstubAllGlobals());
 let occt: { ReadFile(f: string, b: Uint8Array, p: object): OcctResult } | null = null;
 const read = async (fmt: string, file: string) => {
   if (!occt) {
-    const factory = evalBundled(bundled(occtEvalSource(un('occt-import-js.glue.gz.b64.txt').toString('utf8')))) as (o: object) => Promise<typeof occt>;
+    // 【変更 0.1016】Worker では runBundledScript (importScripts) で読む。Node には importScripts が無いので vm で同じ本文を動かす
+    const g = globalThis as any;
+    if (!g.self) g.self = g;
+    vm.runInThisContext(occtScriptSource(un('occt-import-js.glue.gz.b64.txt').toString('utf8')));
+    const factory = g.QdBundledResult as (o: object) => Promise<typeof occt>;
+    delete g.QdBundledResult;
     occt = await factory({ wasmBinary: new Uint8Array(un('occt-import-js.wasm.gz.b64.txt')), print: () => {}, printErr: () => {} });
   }
   return occt!.ReadFile(fmt, new Uint8Array(fs.readFileSync(T + file)), { linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio' });

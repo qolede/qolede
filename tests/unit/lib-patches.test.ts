@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, ezjwwEvalSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, ezjwwScriptSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 
 function packParts(): Record<string, string> {
   const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
@@ -105,7 +105,7 @@ describe('実行時の書き換え', () => {
     expect(lazGlueModule(laz).endsWith('\n;export default createLazPerf;')).toBe(true);
     const jw = fs.readFileSync('src/cad-engine/ezjww-glue.js', 'utf8');
     expect(jw).toMatch(/^const JwcReader = \{/m);
-    expect(ezjwwEvalSource(jw).endsWith('\n;JwcReader;')).toBe(true);
+    expect(ezjwwScriptSource(jw).endsWith('\n;self.QdBundledResult = JwcReader;')).toBe(true);
   });
   test('台帳に書いた版は、同梱の注記の版と同じ', () => {
     const lic = fs.readFileSync('src/html/26-ooxml-license.html', 'utf8');

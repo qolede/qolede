@@ -1,20 +1,20 @@
 // CAD 解析の Worker。【追加 0.288】0.287 までは本体の getCadWorkerUrl() が文字でつないで作っていたもの。
 // 読み取り部 (./index.js。0.293 からファイルごとのモジュール) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
 // 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
-// 文字として実行し、JwcReader を取り出す。
+// blob: から importScripts で読み、JwcReader を取り出す (【変更 0.1016】0.1015 までは eval)。
 import { errorKind } from '../common/errors';   // 【追加 0.846】
 import { UserError } from '../common/errors';   // 【追加 0.567】
-import { bundled, evalBundled } from '../common/bundled-code';   // 【追加 0.566】
+import { bundled, runBundledScript } from '../common/bundled-code';   // 【追加 0.566】【変更 0.1016】
 import * as E from './index';
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
 // 【追加 0.819】SFZ・DWFx などの ZIP の記録の CRC が 0 で中身と合わないものは、読み取りの注意にする (図面は開く)
 ZipReader.onCrcZero = (name: string) => E.ParseWarn.skip('ZIP', new Error(ZipReader.crcZeroText(name)));
 import { prepareInflate } from './inflate-wasm';   // 【追加 0.594】
-import { ezjwwEvalSource } from '../common/lib-patches.mjs';   // 【追加 0.529】
+import { ezjwwScriptSource } from '../common/lib-patches.mjs';   // 【追加 0.529】【変更 0.1016】
 import ezjwwGlue from './ezjww-glue.js?raw';
 
 Object.assign(self, E);
-const JwcReader: any = evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)));
+const JwcReader: any = runBundledScript(bundled(ezjwwScriptSource(ezjwwGlue)));
 
 // 【追加 0.852】本体は Worker を使い回す (src/app/formats/cad/cad-worker-pool.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
 // ファイルをまたいで残してよいのは、読み取り部の定数・JWC の部品 (JwcReader._ez)・inflate の WASM だけ。読み飛ばしの数は毎回数え直す。

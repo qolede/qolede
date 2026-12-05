@@ -2,8 +2,10 @@
 // 【追加 0.566】文字からコードを作る所は src/common/bundled-code.ts だけ。外に増えないよう見張る。
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
-import { bundled, bundledDataUrl, bundledWasmUrl, evalBundled } from '../../src/common/bundled-code';
+import zlib from 'node:zlib';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { bundled, bundledDataUrl, bundledWasmUrl, runBundledScript } from '../../src/common/bundled-code';
+import { ezjwwScriptSource, occtScriptSource } from '../../src/common/lib-patches.mjs';
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
@@ -24,8 +26,8 @@ const ALLOW: [string, string, string][] = [
 ];
 // bundled() を呼ぶ所。入力は同梱の定数だけ
 const SOURCES: [string, string][] = [
-  ['cad-engine/worker.ts', 'bundled(ezjwwEvalSource(ezjwwGlue))'],
-  ['occt/worker.ts', 'bundled(occtEvalSource(await unpack(glueGz)))'],
+  ['cad-engine/worker.ts', 'bundled(ezjwwScriptSource(ezjwwGlue))'],
+  ['occt/worker.ts', 'bundled(occtScriptSource(await unpack(glueGz)))'],
   ['app/formats/points/point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XL の接続部
@@ -67,13 +69,44 @@ describe('コードを作る所', () => {
   });
   test('CSP の理由は bundled-code.ts に書いてあり、HTML の注釈から指している', () => {
     const b = fs.readFileSync('src/common/bundled-code.ts', 'utf8');
-    for (const k of ["'unsafe-eval'", "'wasm-unsafe-eval'", 'blob:', 'data:', "'unsafe-inline'"]) expect(b).toContain(k);
+    for (const k of ["'wasm-unsafe-eval'", 'blob:', 'data:', "'unsafe-inline'"]) expect(b).toContain(k);
     expect(fs.readFileSync('src/html/00-head-changelog.html', 'utf8')).toContain('src/common/bundled-code.ts');
+  });
+  test('【追加 0.1016】CSP に unsafe-eval が無く、src (同梱の部品を除く) に eval・new Function が無い', () => {
+    const csp = fs.readFileSync('src/html/00-head-changelog.html', 'utf8').match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)![1];
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).toContain("'wasm-unsafe-eval'");
+    const hits = sources.filter(f => code(f).some(l => /new Function\(|\beval\)?\(/.test(l))).map(rel);
+    expect(hits).toEqual([]);
   });
 });
 
 describe('部品', () => {
-  test('evalBundled は最後の式の値を返す', () => { expect(evalBundled(bundled('1 + 2'))).toBe(3); });
+  afterEach(() => { vi.unstubAllGlobals(); delete (self as any).QdBundledResult; });
+  test('【変更 0.1016】runBundledScript は blob: を importScripts で読み、置かれた値を返して片付ける', () => {
+    const urls: string[] = [];
+    vi.stubGlobal('importScripts', (u: string) => { urls.push(u); (self as any).QdBundledResult = 3; });
+    expect(runBundledScript(bundled('self.QdBundledResult = 3;'))).toBe(3);
+    expect(urls.length).toBe(1);
+    expect(urls[0].startsWith('blob:')).toBe(true);
+    expect('QdBundledResult' in self).toBe(false);
+  });
+  test('runBundledScript は値が置かれないと止まり、importScripts が無い所では使えない', () => {
+    vi.stubGlobal('importScripts', () => {});
+    expect(() => runBundledScript(bundled(''))).toThrow('値を置きませんでした');
+    vi.unstubAllGlobals();
+    expect(() => runBundledScript(bundled(''))).toThrow('クラシックな Worker');
+  });
+  test('接続部への付け足しは、最後に self.QdBundledResult へ置く', () => {
+    expect(ezjwwScriptSource('const JwcReader = {};')).toBe('const JwcReader = {};\n;self.QdBundledResult = JwcReader;');
+  });
+  test('【追加 0.1016】occt-import-js の接続部は new Function を使う所を置き換え、残りに eval・Function の呼び出しが無い', () => {
+    const glue = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/occt/occt-import-js.glue.gz.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64')).toString('utf8');
+    const out = occtScriptSource(glue);
+    expect(out.endsWith('\n;self.QdBundledResult = occtimportjs;')).toBe(true);
+    expect(out).not.toMatch(/newFunc\(Function|new Function|[^\w.$]Function\(|[^\w.$]eval\(/);
+    expect(() => occtScriptSource('var occtimportjs = 1;')).toThrow('置き換え先');
+  });
   test('data: URL の形は今までと同じ', () => {
     expect(bundledDataUrl(bundled('a b'))).toBe('data:text/javascript;charset=utf-8,a%20b');
     expect(bundledWasmUrl(bundled('QUJD'))).toBe('data:application/wasm;base64,QUJD');

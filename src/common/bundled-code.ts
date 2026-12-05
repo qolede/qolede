@@ -1,14 +1,16 @@
 // 【追加 0.566】同梱のコードを読み込んで起動する所。文字からコードを作るのは、ここだけにする
-// (eval・Worker・実行時の import・data: と blob: のスクリプト)。tests/unit/code-gen.test.ts が、ここの外に増えないよう見張る。
+// (Worker・importScripts・実行時の import・data: と blob: のスクリプト。【変更 0.1016】eval は使わない)。tests/unit/code-gen.test.ts が、ここの外に増えないよう見張る。
 //
 // 入力は同梱の定数だけ。読み込んだファイルの中身を混ぜない。bundled() で印を付けた文字列しか受けないので、
 // ただの文字列は型で渡せない。bundled() を呼ぶ所も試験の表で決めている。
 //
 // CSP (src/html/00-head-changelog.html) の script-src が次を許しているのは、ここで使うため:
-//   'unsafe-eval'       evalBundled: ezjww の接続部 (クラシックなスクリプト) を CAD の Worker で、occt-import-js の接続部を STEP の Worker で動かす (0.756)
+//   (【変更 0.1016】'unsafe-eval' は外した。ezjww・occt-import-js の接続部は runBundledScript が blob: から importScripts で読む。
+//    0.1015 までは evalBundled ((0, eval)) で動かしていたが、ウイルス対策ソフトの見方と CSP を締めるために替えた)
 //   'wasm-unsafe-eval'  PDFium・ooxml・laz-perf・ezjww・web-ifc・JPEG XL (@jsquash/jxl 1.3.0)・JPEG XR (@kreijstal/jxrlib-wasm 1.1.0-build.1)・occt-import-js 0.0.23 の wasm
 //                       (【追加 0.736】版の台帳は src/common/lib-patches.mjs の JSQUASH_JXL・JXRLIB_WASM)
-//   blob:               bundledBlobUrl: PDFium の Worker、ooxml の部品。Vite が作る CAD・TIFF の Worker (?worker&inline)
+//   blob:               bundledBlobUrl: PDFium の Worker、ooxml の部品。Vite が作る CAD・TIFF・STEP の Worker (?worker&inline)。
+//                       runBundledScript: CAD の Worker の ezjww と STEP の Worker の occt-import-js の接続部 (クラシックなスクリプト)
 //   data:               bundledDataUrl・importBundledModule: file:// から起こした Worker は blob: を読めないので、ooxml の部品と laz-perf・web-ifc・JPEG XL・JPEG XR の接続部は data: で渡す
 //   'unsafe-inline'     HTML の中のスクリプト
 // CSP を締めるときに見直すのは、この一覧と下の関数だけでよい。
@@ -22,8 +24,24 @@ export type BundledUrl = string & { readonly [brand]: 'url' };
 
 /** 同梱の定数に印を付ける。呼べる所は tests/unit/code-gen.test.ts の表で決めている */
 export function bundled(s: string): BundledSource { return s as BundledSource; }
-/** クラシックなスクリプトをグローバルの場所で動かし、最後の式の値を返す */
-export function evalBundled(src: BundledSource): unknown { return (0, eval)(src); }
+/** 【変更 0.1016】クラシックな Worker の中で、同梱のスクリプトを blob: URL から importScripts で読み、
+ * スクリプトが self.QdBundledResult に置いた値を返す (src/common/lib-patches.mjs の ezjwwScriptSource・occtScriptSource が付け足す)。
+ * 0.1015 までの evalBundled ((0, eval)) の代わり。CSP の 'unsafe-eval' が要らなくなる */
+export function runBundledScript(src: BundledSource): unknown {
+  const g = self as unknown as { importScripts?: (u: string) => void; QdBundledResult?: unknown };
+  if (typeof g.importScripts !== 'function') throw new Error('runBundledScript はクラシックな Worker の中でだけ使えます');
+  const url = bundledBlobUrl(src);
+  try {
+    delete g.QdBundledResult;
+    g.importScripts(url);
+    const v = g.QdBundledResult;
+    if (v === undefined) throw new Error('同梱のスクリプトが値を置きませんでした');
+    return v;
+  } finally {
+    delete g.QdBundledResult;
+    URL.revokeObjectURL(url);
+  }
+}
 export function bundledBlobUrl(src: BundledSource): BundledUrl {
   return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })) as BundledUrl;
 }
