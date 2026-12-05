@@ -6,6 +6,7 @@ import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 ま
 import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
+import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
@@ -851,6 +852,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 写像に属する図形をブロックへ入れ、倍率付きの CadInsert で用紙に貼る。
     // 描画時の座標変換は既存の実績あるコードがそのまま効く。
     // =============================================================================================
+    // 【追加 0.1098】部分図・作図グループの名前 ('$$SXF_G_' などを除いたもの) → ブロック。属性付加機構 ($$ATRF$$・$$ATRU$$) のラスタと SAF の名前を探すのに使う
+    const namedBlocks: Record<string, CadBlock> = {};
+    const sfigKinds = new Map<string, number>();   // 【追加 0.1098】ブロック名 → 種別
     {
       // 【性能改善 0.120】以前は MAPPED_ITEM 1 件ごとに entities 全体を
       // 走査して inBlock/rest へ振り分け、そのたびに entities を作り直して
@@ -892,12 +896,18 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const first = infoBySrm.get(meta.mappedItem[0]);
         const owners = [cid];
         if (styledOf.has(cid)) owners.push(styledOf.get(cid));
+        const repInst = rawInstances.get(srm.repRef);
+        const rawName = repInst && repInst.params.length ? (P21Reader.unquote(repInst.params[0]) || '') : '';
+        const subName = rawName.replace(/^\$\$SXF_[A-Z]+_/, '');
         const info = first
-          ? { blockName: first.blockName, mPt: first.mPt, tPt, sx, sy, rotDeg, inBlock: first.inBlock as CadEntity[], owners }
-          : { blockName: '*SXF_MAP' + (++mapSeq), mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[], owners };
+          ? { blockName: first.blockName, mPt: first.mPt, tPt, sx, sy, rotDeg, inBlock: first.inBlock as CadEntity[], owners, subName }
+          : { blockName: '*SXF_MAP' + (++mapSeq), mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[], owners, subName };
         mapInfos.push(info);
         if (first) continue;
         infoBySrm.set(meta.mappedItem[0], info);
+        // 【追加 0.1098】種別 (接頭語 $$SXF_FM_ 部分図 (数学)・$$SXF_FG_ 部分図 (測地)・$$SXF_G_ 作図グループ・$$SXF_P_ 作図部品。無ければグループ)
+        const pre = /^\$\$SXF_(FM|FG|G|P)_/.exec(rawName);
+        sfigKinds.set(info.blockName, pre ? ({ FM: 1, FG: 2, G: 3, P: 4 } as Record<string, number>)[pre[1]] : 3);
         for (const ref of itemRefs) if (!refToMapInfo.has(ref)) refToMapInfo.set(ref, info);
       }
       for (const [curve, styled] of curveStyled) {
@@ -944,7 +954,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           // (基準点を引いて倍率と回転をかけ、配置点へ足す) が
           // STEP の写像の定義とそのまま一致する。
           blocks[info.blockName] = new CadBlock(info.blockName, new Point2D(info.mPt.x, info.mPt.y), info.inBlock);
+          if (info.subName && !namedBlocks[info.subName]) namedBlocks[info.subName] = blocks[info.blockName];
         }
+        SxfGeodetic.apply(blocks, sfigKinds);   // 【追加 0.1098】測地座標系の部分図の中は X と Y を入れ替える
         for (const e of top) if (blocks[(e as CadInsert).blockName()]) entities.push(e);
       }
     }
@@ -959,6 +971,15 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    // 【追加 0.1098】ラスタ (属性付加機構の作図グループ $$ATRF$$・$$ATRU$$…$$画像$$ の存在範囲の折線)、SAF の名前、属性「ファイル名」。SFC (0.575・0.579) と同じ。
+    //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
+    const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
+    if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
+    for (const bn of Object.keys(namedBlocks)) {
+      const a = SxfFeatureParser.parseAttrName(bn);
+      if (a && a.saf && !p21Doc._sxfSafName) p21Doc._sxfSafName = a.saf;
+      if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (p21Doc._sxfFiles = p21Doc._sxfFiles || []).push(a.value);
+    }
     const tt = this.readTitle(rawInstances);   // 【追加 0.578】
     if (tt.length) p21Doc._sxfTitle = tt;
     // 【追加 0.1096】図面確認 (要件書 表 2) を AP202 の P21 でも出す。0.1095 までは SFC とフィーチャの P21 だけで、CAD 製図基準 R7.12 が対象とする

@@ -5,6 +5,7 @@ import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
+import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
 import { p21DecodeStepString, sxfFeatureMatch } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './sxf-hatch';
@@ -445,7 +446,8 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           // 【0.103 重大バグ修正】形式(b): sfig_org_feature(名前, 種別)
           //
           // 以前は最後の引数をメンバー数として読んでいた。しかしこの引数は
-          // 「種別」(1=部分図 / 2=作図グループ / 3=作図部品)であって個数では
+          // 「種別」(1=部分図 (数学座標系) / 2=部分図 (測地座標系) / 3=作図グループ / 4=作図部品。【訂正 0.1098】0.1097 までの注釈は
+          // 1=部分図 / 2=作図グループ / 3=作図部品 と誤っていた。フィーチャ仕様編 2-5・SFC 編) であって個数では
           // ない。種別 1 の部分図では parseInt('1') = 1 となり、メンバーが
           // 常に 1 個しか集まらなかった。
           //
@@ -479,6 +481,10 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
+    // 【追加 0.1098】測地座標系の部分図 (種別 2) の中は X と Y を入れ替える (sxf-geodetic.ts)
+    const sfigKinds = new Map<string, number>();
+    for (const org of sfigOrgs) if (org.params.length === 2) sfigKinds.set(SxfFeatureParser.unquote(org.params[0]), SxfFeatureParser.parseInt(org.params[1]));
+    SxfGeodetic.apply(blocks, sfigKinds);
     // エンティティ一覧を構築(ブロック・複合曲線のメンバーは除外)
     const entities: CadEntity[] = [];
     for (const idStr in entityMap) {
