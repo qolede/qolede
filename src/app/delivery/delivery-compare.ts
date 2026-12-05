@@ -5,9 +5,13 @@
 //   ・中身の違う管理ファイルの項目の違い (common/delivery-diff の xmlDiff)
 // を一覧にする。CSV にも保存できる。相手のフォルダは読むだけで、ツリーには出さない (今の成果品はそのまま)。
 // ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
-import { COMPARE_CHUNK_BYTES } from '../../common/limits';
+import { COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
 import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
 import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
+import { docxParagraphs, pdfDiff, seqDiff, xlsxCells, xlsxDiff, xlsxSharedStrings, xlsxSheets } from '../../common/office-diff';
+import type { PdfSummary } from '../../common/office-diff';
+import { ZipReader } from '../../common/zip';
+import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { ignored } from '../../common/ignore';
 import { pageEl, showToast, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -113,6 +117,11 @@ export const DeliveryCompare = {
             if (!d.lines.length) detail.push('項目の値は同じです (書き方・文字コード・並びだけが違います)');
           }
         } catch (e) { ignored('管理ファイルが読めなければ項目は比べない', e); }
+      } else {
+        // 【追加 0.1046】PDF・Word・Excel は、どこが違うかを短く並べる (#9)
+        try { detail.push(...await contentDiff(x.item, y.item, x.path)); }
+        catch (e) { ignored('中身を比べられなければ大きさだけ', e); }
+        if (!alive()) return;
       }
       rows.push({ kind: '中身が違う', path: x.path, other: y.path, detail, id: ids.get(x.path) || null });
     }
@@ -249,3 +258,59 @@ export const DeliveryCompare = {
   },
   reset() { DeliveryCompare.hide(); DeliveryCompare.rows = []; }
 };
+
+// ---- 【追加 0.1046】PDF・Word・Excel の中身の違い (#9) ---------------------------------------------------
+const OFFICE_ENTRY_MAX = COMPARE_OFFICE_BYTES;   // 書庫の 1 つの中身はここまで展開する
+async function zipText(blob: Blob, name: string): Promise<string | null> {
+  const list = await ZipReader.listEntriesOfBlob(blob);
+  const e = list.find(x => x.name.replace(/^\//, '') === name);
+  if (!e || e.encrypted || e.uSize > OFFICE_ENTRY_MAX) return null;
+  return new TextDecoder('utf-8').decode(await ZipReader.extractOfBlob(blob, e, 0, OFFICE_ENTRY_MAX));
+}
+async function xlsxOf(blob: Blob) {
+  const wb = await zipText(blob, 'xl/workbook.xml'), rels = await zipText(blob, 'xl/_rels/workbook.xml.rels');
+  if (!wb || !rels) return null;
+  const shared = xlsxSharedStrings((await zipText(blob, 'xl/sharedStrings.xml')) || '');
+  const out: { name: string; cells: Map<string, string> }[] = [];
+  for (const s of xlsxSheets(wb, rels)) out.push({ name: s.name, cells: xlsxCells((await zipText(blob, s.path)) || '', shared) });
+  return out;
+}
+async function pdfOf(blob: Blob): Promise<PdfSummary | null> {
+  const w = window as any;
+  if (typeof w.ensurePdfJs === 'function') await w.ensurePdfJs();
+  if (!w.pdfjsLib || !w.pdfjsLib.getDocument) return null;
+  const task = w.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
+  task.onPassword = (cb: (p: string | null) => void) => cb(null);   // パスワードのある PDF は開かない
+  let doc: any = null;
+  try {
+    doc = await task.promise;
+    const papers: string[] = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 200); i++) papers.push(PdfMetadata.paper(await doc.getPage(i)).replace(/／定形判定なし$/, '').replace(/相当（推定）$/, ''));
+    const meta = await doc.getMetadata().catch(() => ({ info: {} }));
+    const info: Record<string, string> = {};
+    for (const [k, v] of Object.entries((meta && meta.info) || {})) if (typeof v === 'string') info[k] = /Date$/.test(k) ? String(PdfMetadata.date(v) || v) : v;
+    return { pages: doc.numPages, papers, info };
+  } finally { try { if (doc) await doc.destroy(); else await task.destroy(); } catch (e) { ignored('閉じ損ねても続ける', e); } }
+}
+export async function contentDiff(a: Blob, b: Blob, path: string): Promise<string[]> {
+  if (/\.PDF$/i.test(path)) {
+    const [x, y] = [await pdfOf(a), await pdfOf(b)];
+    return x && y ? pdfDiff(x, y) : ['PDF の中は、どちらかが開けない (パスワードなど) ので比べていません'];
+  }
+  if (/\.DOCX$/i.test(path)) {
+    const [x, y] = [await zipText(a, 'word/document.xml'), await zipText(b, 'word/document.xml')];
+    if (x === null || y === null) return ['Word の中は、どちらかが読めないので比べていません'];
+    const d = seqDiff(docxParagraphs(x), docxParagraphs(y), '段落');
+    return d.length ? d : ['段落の文字は同じです (書式・図・表の罫線などだけが違います)'];
+  }
+  if (/\.XLSX$/i.test(path)) {
+    const [x, y] = [await xlsxOf(a), await xlsxOf(b)];
+    return x && y ? xlsxDiff(x, y) : ['Excel の中は、どちらかが読めないので比べていません'];
+  }
+  if (/\.(CSV|TXT|SIM|XYZ)$/i.test(path) && a.size <= OFFICE_ENTRY_MAX && b.size <= OFFICE_ENTRY_MAX) {
+    const lines = async (f: Blob) => (await detectEncodingAndReadText(f as File)).split(/\r?\n/).filter(l => l !== '');
+    const d = seqDiff(await lines(a), await lines(b), '行');
+    return d.length ? d : ['行の文字は同じです (改行・文字コードなどだけが違います)'];
+  }
+  return [];
+}
