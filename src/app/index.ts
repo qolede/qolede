@@ -75,6 +75,7 @@ export * from './formats/geo/grid-read';   // 【追加 0.958】グリッドデ�
 export * from './formats/geo/grid-view';   // 【追加 0.958】グリッドデータの段彩・3D
 export * from './formats/geo/sima-view';   // 【追加 0.956】SIMA の属性の欄・点や画地を押して中身を見る
 export * from './delivery/photo-album-print';   // 【追加 0.965】工事写真台帳の印刷
+export * from './delivery/catalog-print';   // 【追加 0.1067】成果品の目録の印刷
 export * from './delivery/delivery-compare';   // 【追加 0.993】納品の比べ合わせ
 export * from './formats/geo/dm-view';   // 【追加 0.957】DM (数値地形図データ) の属性の欄・要素を押して属性を見る
 export * from './formats/geo/shapefile-view';

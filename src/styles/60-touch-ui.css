@@ -498,6 +498,13 @@
         .pr-auth .pr-auth-tbl td.c-no { text-align: right; white-space: nowrap; }
         .pr-auth .pr-auth-tbl td.c-res, .pr-auth .pr-auth-tbl td.c-yn, .pr-auth .pr-auth-tbl td.c-shot, .pr-auth .pr-auth-tbl td.c-file { white-space: nowrap; }
         .pr-auth .pr-auth-tbl td.c-path, .pr-auth .pr-auth-tbl td.c-soft { overflow-wrap: anywhere; }
+        /* 【追加 0.1067】成果品の目録 (delivery/catalog-print)。一番上のフォルダの行は地に色、数は右寄せ */
+        .pr-catalog .pr-auth-info { margin-bottom: 6mm; }
+        .pr-catalog .pr-catalog-tbl th, .pr-catalog .pr-catalog-tbl td { font-size: 9pt; padding: 1mm 1.6mm; }
+        .pr-catalog .pr-catalog-tbl td.c-n, .pr-catalog .pr-catalog-tbl th.c-n { text-align: right; white-space: nowrap; }
+        .pr-catalog .pr-catalog-tbl tr.c-top td { background: #f3f6f9; font-weight: bold; }
+        .pr-catalog .pr-catalog-tbl tr.c-top td.c-soft:last-child { font-weight: normal; }
+        .pr-catalog .pr-auth-note { margin-top: 3mm; }
         .pr-auth .pr-auth-tbl tr.pr-auth-head td { background: #eef0f3; font-weight: bold; break-after: avoid; }
         .pr-auth .pr-auth-tbl tr.auth-ok td.c-res { color: #0d47a1; font-weight: bold; }
         .pr-auth .pr-auth-tbl tr.auth-ng td { background: #ffe3e3; }
