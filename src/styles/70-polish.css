@@ -720,3 +720,11 @@
 
       /* 【追加 0.1048】狭いときは操作盤の道具の文字を隠して 1 段に収める (#18。押す所の名前は title と aria-label に残る) */
       #view-dock.dock-lean #dock-tools .tb-cap { display: none; }
+
+      /* 【追加 0.1118】暗号化した ZIP の合言葉を聞く画面 (delivery/zip-password) */
+      .qd-pw-dialog { border: 1px solid var(--c-line, #ccc); border-radius: 8px; padding: 16px 20px; max-width: 440px; background: var(--c-float, #fff); color: var(--c-text, #222); }
+      .qd-pw-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+      .qd-pw-title { font-weight: bold; margin-bottom: 8px; }
+      .qd-pw-dialog p { margin: 0 0 10px; line-height: 1.5; }
+      .qd-pw-dialog input { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 1em; }
+      .qd-pw-bar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
