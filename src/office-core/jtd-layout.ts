@@ -676,14 +676,40 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)
   // 【変更 0.273】1 枚目の番号は文書の開始ページ番号 (/DocumentViewStyles の 1002)。1 に満たない番号は出さない
   // (開始番号 −1 の文書Lは、表紙と目次に番号が無く、3 枚目が「- 1 -」だった)
-  if (fm && ps && ps.pageNumber) {
-    const pn = ps.pageNumber;
-    const start = Number.isFinite(pn.start) ? pn.start : 1;
+  // 【変更 0.1019】ページ番号だけでなく柱 (ヘッダー・フッター) を出す。場所 2・3 は上 (用紙の上端から文字の上端まで距離)、ほかは下
+  // (用紙の下端から文字の下端まで)。2 と 3 (6 と 7) がそろうと、2 (6) は奇数ページ、3 (7) は偶数ページ。揃えは本文の左右の余白の間で
+  // 左・中央・右。中身は /Header の場所 − 1 番のサブで、文字の書式は本文と同じに描き、"?" をページ番号に替える (番号が 1 に満たない用紙には、
+  // "?" のある柱を出さない)。ezpzfile-jtd 0.5.11 の読み方で、一太郎の PDF 9 件と距離・揃えが 0.4 mm 以内で合った。縦組みの用紙でも
+  // 揃えは左右を入れ替えない (ezpzfile-jtd は入れ替えるが、縦組みの四常任 (建公) の PDF は左寄せの柱が左にあった)
+  if (fm && ps && ps.headers && ps.headers.length) {
+    const hs = ps.headers.filter(hd => hd.blocks && hd.blocks.length);
+    const has = (k: number) => hs.some(hd => hd.place === k);
+    const start = Number.isFinite(ps.pageStart) ? ps.pageStart : 1;
     pages.forEach((pg, i) => {
-      if (start + i < 1) return;
-      const d = h('div', 'jtd-pageno', pn.format.replace('?', String(start + i)));
-      d.style.bottom = pn.bottomMm + 'mm';
-      pg.el.appendChild(d);
+      const odd = i % 2 === 0, n = start + i;
+      for (const hd of hs) {
+        if ((hd.place === 3 && has(2) && odd) || (hd.place === 2 && has(3) && !odd) || (hd.place === 7 && has(6) && odd) || (hd.place === 6 && has(7) && !odd)) continue;
+        const paras = (hd.blocks || []).filter((b): b is JtdxPara => b.type === 'paragraph');
+        const numbered = paras.some(p => p.runs.some(r => r.text.includes('?')));
+        if (numbered && n < 1) continue;
+        const top = hd.place === 2 || hd.place === 3;
+        const d = h('div', 'jtd-pageno jtd-header');
+        d.style.left = padL + 'px'; d.style.right = padR + 'px';
+        if (top) d.style.top = hd.distMm + 'mm'; else d.style.bottom = hd.distMm + 'mm';
+        // 上の柱は最後の空の段落、下の柱は最初の空の段落を落とす (文字の端を距離に合わせるため)
+        let list = paras;
+        while (list.length > 1 && !list[top ? list.length - 1 : 0].runs.some(r => r.text.trim())) list = top ? list.slice(0, -1) : list.slice(1);
+        for (const p of list) {
+          const q: JtdxPara = Object.assign({}, p, { align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null,
+            runs: p.runs.map(r => (r.text.includes('?') ? Object.assign({}, r, { text: r.text.split('?').join(String(n)) }) : r)) }) as JtdxPara;
+          const el = fParaEl(q);
+          el.style.lineHeight = '1';
+          el.style.margin = '0';
+          el.style.textAlign = q.align as string;   // 左寄せも書く (.jtd-pageno の中央寄せを受け継がないように)
+          d.appendChild(el);
+        }
+        pg.el.appendChild(d);
+      }
     });
   }
   if (model.boxes.length) {

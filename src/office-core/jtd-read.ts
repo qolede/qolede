@@ -1,6 +1,7 @@
 import { OfficeError } from './prelude';
 import { Jtd } from './jtd';
 import { JtdX } from './jtdx';
+import type { JtdxBlocks, JtdxHeader } from './jtdx';
 import type { Cfb } from './cfb';
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
@@ -34,9 +35,12 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
         let fonts: Map<number, string> = new Map();   // 【追加 0.261】書体の番号 → 書体名
         try { fonts = JtdX.fonts(fontBytes); } catch (e) { console.warn('一太郎の書体の表:', e); }
         formatted = { blocks: fb, page: (viewStyles && JtdX.pageSetup(viewStyles)) || null, fonts };
-        // 【追加 0.267】ページ番号の書式
-        if (formatted.page && formatted.page.pageNumber && headerBytes) {
-          try { formatted.page.pageNumber.format = JtdX.pageNumberFormat(headerBytes) || formatted.page.pageNumber.format; } catch (e) { console.warn('一太郎のページ番号:', e); }
+        // 【追加 0.267】ページ番号の書式。【変更 0.1019】柱 (ヘッダー・フッター) の場所 k に /Header の k − 1 番のサブの中身を付ける。
+        // 中身の無い柱は出さない (0.267〜0.1018 は場所 1 のページ番号だけで、中身が読めないときは "- ? -" にしていた)
+        if (formatted.page && formatted.page.headers.length) {
+          let texts = new Map<number, JtdxBlocks>();
+          try { texts = JtdX.headerTexts(headerBytes); } catch (e) { console.warn('一太郎の柱:', e); }
+          formatted.page.headers = formatted.page.headers.filter((hd: JtdxHeader) => (hd.blocks = texts.get(hd.place - 1) || null));
         }
       }
     } catch (e) { console.warn('一太郎の書式:', e); formatted = null; }
