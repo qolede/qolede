@@ -113,7 +113,12 @@ describe('#view-doc (sandbox の無い iframe)', () => {
   test('iframe は HTML の 1 つだけで、sandbox の属性を持たない前提', () => {
     const tags = htmlFiles.flatMap(f => fs.readFileSync(f, 'utf8').match(/<iframe\b[^>]*>/g) || []);
     expect(tags).toEqual(['<iframe id="view-doc" src="about:blank" title="プレビュー">']);
-    expect(all(/createElement\(\s*['"](iframe|object|embed|frame)['"]/)).toEqual([]);
+    // 【変更 0.1068】別の窓 (shell/second-window) の PDF の iframe だけは作る。中身は #view-doc と同じく、種類を application/pdf に
+    //   固定した Blob (PdfDisplay.pdfBlob) の URL だけ (下の試験で確かめる)
+    expect(all(/createElement\(\s*['"](iframe|object|embed|frame)['"]/)).toEqual(["app/shell/second-window.ts: const f = d.createElement('iframe');"]);
+    expect(all(/\bf\.src\s*=|URL\.createObjectURL\(PdfDisplay\.pdfBlob/).filter(l => l.startsWith('app/shell/second-window.ts'))).toEqual([
+      'app/shell/second-window.ts: SecondWindow.url = URL.createObjectURL(PdfDisplay.pdfBlob(fd.file));',
+      'app/shell/second-window.ts: f.src = SecondWindow.url;']);
   });
   test('src を入れる所は 3 か所で、中身を入れるのは doc の表示の 1 か所だけ', () => {
     expect(all(/getElementById\('view-doc'\).*\.src\s*=/).sort()).toEqual([
