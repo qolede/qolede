@@ -14,7 +14,7 @@ import { SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
-import { sniffTextEncoding } from '../../delivery/file-kinds';
+import { sniffTextEncoding } from '../../../common/text-encoding';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../../../cad-engine/index';
 import { PlaneCoords } from './plane-coords';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
 import { Gl3d } from '../landxml/landxml-gl';   // 【追加 0.972】Z 付きの 3D の表示

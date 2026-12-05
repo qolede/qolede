@@ -3,7 +3,8 @@
 // 今の動き (0.375) をそのまま書き留め、書き直したときに変わったら気づけるようにする。画面の見た目は回帰試験 (tests/regress) で見る。
 import { describe, expect, test } from 'vitest';
 import { escapeHtml, pageEl } from '../../src/app/base/prelude';
-import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder, sniffTextEncoding } from '../../src/app/delivery/file-kinds';
+import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder } from '../../src/app/delivery/file-kinds';
+import { sniffTextEncoding } from '../../src/common/text-encoding';
 import { normRefName } from '../../src/app/shell/navigation';
 import { isSpecFolder, labelForGroup } from '../../src/app/delivery/class-tree';
 import { parentFolderId } from '../../src/app/shell/history-nav';

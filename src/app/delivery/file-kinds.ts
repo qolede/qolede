@@ -1,32 +1,7 @@
-import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';   // 【追加 0.850】
+import { bomEncoding, sniffTextEncoding, xmlDeclEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も
 import { escapeHtml } from '../base/prelude';
 // -------------------------------------------------------------------------------------------------
-// 【追加 0.131】BOM とバイト列から文字コードを推定する。
-//
-// 判定の順序・条件は FileInfo.detectCharset() と揃えてある。
-//   ・BOM があればそれが答え
-//   ・非 ASCII を 1 バイトも含まないなら、どの推定でも復号結果は同じ
-//   ・ファイル「全体」が UTF-8 として妥当なときだけ UTF-8 とみなす。
-//     先頭だけで判定すると、頭が ASCII で後半が Shift_JIS のファイル
-//     (電子納品のテキストでは珍しくない) を UTF-8 と誤判定してしまう。
-//   ・それ以外は従来どおり Shift_JIS
-// 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
-// 事実上ないので、この向きの誤判定は起きない。
-export function sniffTextEncoding(u8: Uint8Array) {
-  const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
-  if (bom) return bom;
-  let hasNonAscii = false;
-  for (let i = 0; i < u8.length; i++) {
-    if (u8[i] >= 0x80) { hasNonAscii = true; break; }
-  }
-  if (!hasNonAscii) return 'utf-8';   // ASCII のみ: Shift_JIS で読んでも同一
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(u8);
-    return 'utf-8';
-  } catch (e) {
-    return 'Shift_JIS';
-  }
-}
+// (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
 // -------------------------------------------------------------------------------------------------
 // 【バグ修正 0.131】XML 宣言が無いテキストを常に Shift_JIS として読んでいた。
 //

@@ -3,6 +3,8 @@
 // 見分けられなかったときの推し量りは、使う側がそれぞれ決める (ここでは決めない)。
 //   bomEncoding       先頭の BOM (UTF-8・UTF-16LE・UTF-16BE)。delivery/file-kinds・formats/text/text-view・shell/file-info
 //   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding。delivery/file-kinds・formats/text/text-view
+//   sniffTextEncoding BOM とバイト列から UTF-8 か Shift_JIS か (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
+//                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf
 // まだ集めていない所 (読み方が違い、揃えると動きが変わるもの):
 //   formats/image/svg-layers   先頭 256 バイトで、前に空白を許さない宣言だけを見る
 //   formats/landxml/landxml-draw 宣言の中に限らず、先頭の「encoding="…"」を見る
@@ -31,4 +33,33 @@ export function xmlDeclEncoding(head: string): string | null {
   // 管理ファイルが全部化けて項目が取れなかった。使う側は推し量りに下がる
   if (m && m[1] && /^(?:utf-?(?:16|32)|ucs-?[24]|unicode)(?:[-_]?(?:le|be))?$/i.test(m[1].trim())) return null;
   return m && m[1] ? m[1] : null;
+}
+
+// -------------------------------------------------------------------------------------------------
+// 【移動 0.1006】delivery/file-kinds.ts から移した (中身は同じ)。
+// 【追加 0.131】BOM とバイト列から文字コードを推定する。
+//
+// 判定の順序・条件は FileInfo.detectCharset() と揃えてある。
+//   ・BOM があればそれが答え
+//   ・非 ASCII を 1 バイトも含まないなら、どの推定でも復号結果は同じ
+//   ・ファイル「全体」が UTF-8 として妥当なときだけ UTF-8 とみなす。
+//     先頭だけで判定すると、頭が ASCII で後半が Shift_JIS のファイル
+//     (電子納品のテキストでは珍しくない) を UTF-8 と誤判定してしまう。
+//   ・それ以外は従来どおり Shift_JIS
+// 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
+// 事実上ないので、この向きの誤判定は起きない。
+export function sniffTextEncoding(u8: Uint8Array) {
+  const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
+  if (bom) return bom;
+  let hasNonAscii = false;
+  for (let i = 0; i < u8.length; i++) {
+    if (u8[i] >= 0x80) { hasNonAscii = true; break; }
+  }
+  if (!hasNonAscii) return 'utf-8';   // ASCII のみ: Shift_JIS で読んでも同一
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(u8);
+    return 'utf-8';
+  } catch (e) {
+    return 'Shift_JIS';
+  }
 }
