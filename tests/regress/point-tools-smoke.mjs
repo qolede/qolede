@@ -18,7 +18,7 @@ const browser = await chromium.launch({ ...(process.env.QD_BROWSER ? { executabl
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce', locale: 'ja-JP' });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce', locale: 'ja-JP', acceptDownloads: true });
   await ctx.route(/^https?:/, r => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', e => check('ページのエラー', false, e.message));
@@ -42,7 +42,7 @@ try {
     await page.waitForFunction(() => { const v = document.getElementById('view-points'); return v && getComputedStyle(v).display !== 'none' && v.querySelector('canvas.pv-canvas') && v.querySelector('.pv-info'); }, null, { timeout: 60000 });
     await page.waitForTimeout(700);
   };
-  const click = async (text) => page.evaluate(t => { const b = Array.from(document.querySelectorAll('#view-points .pv-tools button, #view-points .pv-panel button')).find(x => x.textContent === t); if (!b) return false; b.click(); return true; }, text);
+  const click = async (text) => page.evaluate(t => { const b = Array.from(document.querySelectorAll('#view-points .pv-tools button, #view-points .pv-panel button, #view-points .pv-results button')).find(x => x.textContent === t); if (!b) return false; b.click(); return true; }, text);
 
   // ---- 0.1071 見やすさ ----
   await open('site.las');
@@ -73,6 +73,40 @@ try {
   await shot('1071-class-noedl');
   await click('陰影');
   await page.keyboard.press('Escape');
+  await page.evaluate(() => { for (const r of document.querySelectorAll('#view-points .pv-cls input')) { r.checked = true; r.dispatchEvent(new Event('change')); } });
+  await click('閉じる');
+
+  // ---- 0.1072 測定 (点・距離・角度・面積・折れ線、結果の一覧) ----
+  await page.keyboard.press('1');   // 真上から
+  await page.evaluate(() => document.getElementById('view-points').focus());
+  await page.keyboard.press('1');
+  await page.waitForTimeout(300);
+  await click('測定');
+  const box = await page.locator('#view-points canvas.pv-canvas').boundingBox();
+  const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
+  const setKind = k => page.evaluate(k => { const s = Array.from(document.querySelectorAll('#view-points .pv-tools select')).find(x => x.title === '測るもの'); s.value = k; s.dispatchEvent(new Event('change')); }, k);
+  const tap = async (fx, fy) => { const [x, y] = at(fx, fy); await page.mouse.click(x, y); await page.waitForTimeout(120); };
+  await setKind('point'); await tap(0.5, 0.5);
+  await setKind('dist'); await tap(0.4, 0.5); await tap(0.6, 0.5);
+  await setKind('angle'); await tap(0.4, 0.4); await tap(0.5, 0.5); await tap(0.6, 0.4);
+  await setKind('area'); await tap(0.42, 0.42); await tap(0.58, 0.42); await tap(0.58, 0.58); await tap(0.42, 0.58); await page.keyboard.press('Enter');
+  await setKind('line'); await tap(0.35, 0.65); await tap(0.45, 0.62);
+  { const [x, y] = at(0.55, 0.66); await page.mouse.dblclick(x, y); }
+  await page.waitForTimeout(300);
+  const res = await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-res-list li')).map(l => l.textContent));
+  console.log('   ' + res.join('\n    '));
+  check('測った結果が 5 つ (点・距離・角度・面積・折れ線)', res.length === 5 && /#1 点.*x .*分類 /.test(res[0]) && /#2 距離.*斜距離/.test(res[1]) && /#3 角度.*°/.test(res[2]) && /#4 面積.*水平の面積 [\d,.]+ m²/.test(res[3]) && /#5 折れ線.*点の数 3/.test(res[4]));
+  check('面積を閉じたあとの帯の 1 行', await page.evaluate(() => /折れ線: 延長/.test(document.querySelector('#view-points .pv-info').textContent)));
+  await shot('1072-measure');
+  const dl = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await click('CSV');
+  const d = await dl;
+  const csv = d ? fs.readFileSync(await d.path(), 'utf8') : '';
+  check('CSV で保存', /^\ufeff番号,種類,値,点/.test(csv) && csv.trim().split('\r\n').length === 6, d ? d.suggestedFilename() : 'ダウンロードなし');
+  await page.evaluate(() => document.querySelector('#view-points .pv-res-list li button').click());
+  check('1 つ消す', await page.evaluate(() => document.querySelectorAll('#view-points .pv-res-list li').length === 4));
+  await click('測定');
+  check('測定を終えても結果は残す', await page.evaluate(() => !document.querySelector('#view-points .pv-results').hidden));
 } catch (e) {
   check('例外', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' '));
 } finally {
