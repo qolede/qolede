@@ -28,6 +28,7 @@ export interface DocPara { P: DocPap; items: DocItem[]; }
 export interface DocBrc { w: number; type: number; ico: number; color?: string | null; }
 export interface DocTapCell {
   w: number; merged: boolean; first: boolean; vmerge: boolean; vrestart: boolean; valign: number; vertical: boolean;
+  btlr?: boolean;   // 【追加 0.1119】下から上へ読む縦書き (ODF 1.4 の writing-mode="bt-lr"、Word の btLr)
   brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;
 }
 /** 表の行の書式 */

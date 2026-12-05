@@ -96,6 +96,12 @@ function dataStyleCode(st: Element): string | null {
         // 【修正 0.769】1・1000・100 万のほかの表示用の除数 (100 など) は書式記号で表せないので、書かれた表示の文字を使う。
         // 0.766 までは除数を捨て、100 で割って見せる数量が 100 倍に見えた (0.680 のレビューの FODS の表示用除数)
         else if (factor !== 1) return null;
+        // 【修正 0.1119】小数の桁の指定が無く、1 桁以上・桁区切りなし・間の文字なしの number:number は LibreOffice の「標準」
+        // (Excel の General を LibreOffice が書く形。min-integer-digits="1" だけを持つ)。0.1118 までは小数 0 桁にしたので 1.5 が 2 になった
+        if (odfAttr(e, 'decimal-places') === null && odfAttr(e, 'min-decimal-places') === null && odfAttr(e, 'min-integer-digits') !== null && !group && minInt === 1 && factor === 1 && !odfChildren(e, 'embedded-text').length) {
+          out += 'General';
+          break;
+        }
         // 【修正 0.769】数字の間に置く文字 (number:position は小数点から左へ数えた桁)。0.766 までは位置を見ずに後ろに足した (0.680 のレビューの FODS の区切り文字)
         const emb = odfChildren(e, 'embedded-text').map(t => ({ pos: Math.max(0, Math.min(30, ooxmlNum(odfAttr(t, 'position'), 0))), s: quoteLit(t.textContent || '') }));
         if (emb.length && !group) {
@@ -202,8 +208,13 @@ function dataStyleCode(st: Element): string | null {
 export function odfFormatCode(name: string, styles: Map<string, Element>, depth = 0): string | null {
   const st = styles.get(name);
   if (!st || depth > 3) return null;
-  const main = dataStyleCode(st);
+  let main = dataStyleCode(st);
   if (main === null) return null;
+  // 【追加 0.1119】漢数字・大字・全角数字 (number:transliteration-format="一"・"壱"・"１")。LibreOffice は Excel の [DBNum] をこれで書く。
+  // transliteration-style="long" は位取り (千二百三十四)、short は 1 字ずつ
+  const tf = odfAttr(st, 'transliteration-format');
+  const dbn = tf === '一' || tf === '〇' ? 1 : tf === '壱' ? 2 : tf === '１' ? 3 : 0;
+  if (dbn) main = '[DBNum' + dbn + ']' + (odfAttr(st, 'transliteration-style') === 'long' ? '[QdPlace]' : '') + main;
   const maps = odfChildren(st, 'map');
   if (!maps.length) return main;
   const parts: string[] = [];
@@ -360,6 +371,7 @@ function xfOf(set: OdsStyleSet, p: OdsProps, fmtCode: string | null): XlXf {
   const vert = c['direction'] === 'ttb' || p.para['writing-mode'] === 'tb-rl';
   let rot = 0;
   if (vert) rot = 255;
+  else if ((p.para['writing-mode'] || c['writing-mode']) === 'bt-lr') rot = 90;   // 【追加 0.1119】ODF 1.4 の下から上へ読む縦書き = 左へ 90 度回した文字
   else if (rotDeg) { const d = ((Math.round(rotDeg) % 360) + 360) % 360; rot = d <= 90 ? d : (d >= 270 ? 90 + (360 - d) : 0); }
   const align: XlAlign | null = (h || v || wrap || indentPx || rot || c['shrink-to-fit'] === 'true')
     ? { h, v, wrap, indent: Math.round(indentPx / 9), rot, shrink: c['shrink-to-fit'] === 'true' } : null;

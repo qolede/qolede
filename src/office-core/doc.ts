@@ -918,6 +918,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
       if (c && spans[ri][ci] === 0) return;
       const td = htmlEl('td');
       td.dataset.x = String(twPx(cx));
+      let host: HTMLElement = td;
       if (c) {
         if (spans[ri][ci] > 1) td.rowSpan = spans[ri][ci];
         let w = Math.max(0, c.w), k = ci + 1;
@@ -931,8 +932,11 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
         if (c.shd) td.style.backgroundColor = c.shd;
         td.style.verticalAlign = ['top', 'middle', 'bottom'][c.valign] || 'top';
         if (c.vertical) td.style.writingMode = 'vertical-rl';
+        // 【追加 0.1119】下から上へ読む縦書きは、縦書きを 180 度回す (docx の btLr と同じ作り)
+        if (c.btlr) { host = htmlEl('div', 'ofd-btlr'); td.appendChild(host); }
       } else td.style.border = '1px solid #000';
-      for (const p of paras) renderPara(p, () => td, false);
+      const into = host;
+      for (const p of paras) renderPara(p, () => into, false);
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
