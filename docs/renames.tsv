@@ -165,3 +165,14 @@
 1000	file	src/office-core/23-chart.ts	src/office-core/odf-chart.ts
 1000	file	src/office-core/24-math.ts	src/office-core/odf-math.ts
 1000	file	src/office-core/25-dml-chart.ts	src/office-core/dml-chart.ts
+1001	file	src/html/06.html	src/html/06-modules-note.html
+1001	file	src/html/10.html	src/html/10-tiff-entry.html
+1001	file	src/html/14.html	src/html/14-cad-entry.html
+1001	file	src/html/24.html	src/html/24-app-entry.html
+1001	text	<!-- 【追加 0.929】最近開いた成果品 (Edge・Chrome のみ。中身は 49-recent-open が入れる。履歴が無いとき・Firefox などでは出さない) -->	<!-- 【追加 0.929】最近開いた成果品 (Edge・Chrome のみ。中身は shell/recent-open が入れる。履歴が無いとき・Firefox などでは出さない) -->	src/html/02-start-screen.html
+1001	text	成果品を読み込んだら外す (13-tree-view の initTrees) -->	成果品を読み込んだら外す (shell/tree-view の initTrees) -->	src/html/04-app-screen.html
+1001	text	/* 【追加 0.929】最近開いた成果品 (49-recent-open)。読み込みのあいだは隠す */	/* 【追加 0.929】最近開いた成果品 (shell/recent-open)。読み込みのあいだは隠す */	src/styles/10-start-screen.css
+1001	text	/* 【追加 0.960】読み込みの「中止」(08-folder-scan の LoadCancel)。読み込みが 3 秒を超えたら出す */	/* 【追加 0.960】読み込みの「中止」(delivery/folder-scan の LoadCancel)。読み込みが 3 秒を超えたら出す */	src/styles/10-start-screen.css
+1001	text	/* 【追加 0.972】Shapefile の 3D (50-shapefile の ShpView.open3d) */	/* 【追加 0.972】Shapefile の 3D (formats/geo/shapefile-view の ShpView.open3d) */	src/styles/30-viewers.css
+1001	text	/* 【追加 0.954】フォルダの中の ZIP の目次 (51-zip-in-folder) */	/* 【追加 0.954】フォルダの中の ZIP の目次 (delivery/zip-in-folder) */	src/styles/30-viewers.css
+1001	text	【追加 0.926】部品の置き場 (PanelPlace。48-panel-place.ts)	【追加 0.926】部品の置き場 (PanelPlace。shell/panel-place.ts)	src/styles/70-polish.css
