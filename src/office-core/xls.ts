@@ -4,6 +4,7 @@ import { NumFmt } from './numfmt';
 import { defaultXf } from './xlsx';
 import type { Cfb } from './cfb';
 import { decryptXlsWorkbook, findFilePass } from './xls-crypt';
+import { codepageDecoder } from './ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
 export interface BiffRecord { type: number; data: Uint8Array; conts: Uint8Array[]; }
@@ -118,12 +119,49 @@ export function decodeRk(v: number) {
   return (v & 1) ? x / 100 : x;
 }
 
+// 【追加 0.1083】Excel 5.0 / 95 (BIFF5) の文字列。長さ (1 か 2 バイト) の後にコードページの文字が並ぶ (Unicode の印は無い)
+export type Biff5Str = (d: Uint8Array, off: number, shortLen: boolean) => string;
+export function biff5Reader(dec: TextDecoder): Biff5Str {
+  return (d, off, shortLen) => {
+    const n = shortLen ? d[off] : (d[off] | (d[off + 1] << 8));
+    const p = off + (shortLen ? 1 : 2);
+    return dec.decode(d.subarray(p, Math.min(d.length, p + n)));
+  };
+}
+// 【追加 0.1083】BIFF5 の XF (16 バイト) を、BIFF8 の XF (20 バイト) の並びに写す (罫線・塗り・揃え・書式の番号)
+export function biff5Xf(d: Uint8Array): Uint8Array {
+  const x = new Uint8Array(20);
+  const src = new Uint8Array(16);
+  src.set(d.subarray(0, 16));
+  const sv = new DataView(src.buffer), xv = new DataView(x.buffer);
+  xv.setUint16(0, sv.getUint16(0, true), true);              // 書体
+  xv.setUint16(2, sv.getUint16(2, true), true);              // 表示形式
+  xv.setUint16(4, sv.getUint16(4, true), true);              // 種類・保護
+  x[6] = src[6] & 0x7F;                                       // 横・折り返し・縦 (同じ並び)
+  const orient = src[7] & 3;                                  // 0 横書き、1 縦に積む、2 左へ 90°、3 右へ 90°
+  x[7] = orient === 1 ? 255 : orient === 2 ? 90 : orient === 3 ? 180 : 0;
+  const a = sv.getUint32(8, true), b = sv.getUint32(12, true);
+  const fore = a & 0x7F, back = (a >>> 7) & 0x7F, fls = (a >>> 16) & 0x3F;
+  const bS = (a >>> 22) & 7, bC = (a >>> 25) & 0x7F;
+  const tS = b & 7, lS = (b >>> 3) & 7, rS = (b >>> 6) & 7, tC = (b >>> 9) & 0x7F, lC = (b >>> 16) & 0x7F, rC = (b >>> 23) & 0x7F;
+  xv.setUint32(10, (lS | (rS << 4) | (tS << 8) | (bS << 12) | (lC << 16) | (rC << 23)) >>> 0, true);
+  xv.setUint32(14, (tC | (bC << 7) | (fls << 26)) >>> 0, true);
+  xv.setUint16(18, fore | (back << 7), true);
+  return x;
+}
+
 export function readXls(cfb: Cfb): XlWorkbook {
-  let wbBytes = cfb.stream('Workbook');
-  if (!wbBytes) {
-    if (cfb.has('Book')) throw new OfficeError('Excel 95 以前の形式 (BIFF5) のブックには対応していません。');
-    throw new OfficeError('Excel のブックとして読めませんでした (Workbook が見つかりません)。');
+  // 【変更 0.1083】Excel 5.0 / 95 (BIFF5) のブックも読む。流れの名前は "Book" (BIFF8 でも "Book" のものがある)。0.1082 までは断っていた
+  let wbBytes = cfb.stream('Workbook') || cfb.stream('Book');
+  if (!wbBytes) throw new OfficeError('Excel のブックとして読めませんでした (Workbook が見つかりません)。');
+  const ver = wbBytes.length >= 6 && (wbBytes[0] | (wbBytes[1] << 8)) === 0x0809 ? (wbBytes[4] | (wbBytes[5] << 8)) : 0;
+  const b5 = ver >= 0x0500 && ver < 0x0600;
+  if (!b5 && ver !== 0x0600) {
+    const t = wbBytes.length >= 2 ? (wbBytes[0] | (wbBytes[1] << 8)) : 0;
+    if (t === 0x0409 || t === 0x0209 || t === 0x0009) throw new OfficeError('Excel 4.0 以前の形式 (BIFF2〜4) のブックには対応していません。');
   }
+  if (b5 && findFilePass(wbBytes)) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+  let str5: Biff5Str | null = b5 ? biff5Reader(codepageDecoder(1252)) : null;
   // 【追加 0.1081】暗号化されたブック (FILEPASS がある) は、既定のパスワード (VelvetSweatshop) で解いてみる。Excel はブックの構成の
   // 保護などで、利用者がパスワードを決めていなくてもこの値で暗号化して保存する。合わなければ (本当にパスワードがあるとき) これまでどおり断る
   let decrypted = false;
@@ -144,7 +182,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
     if (first) {
       first = false;
       if (rec.type !== 0x0809) throw new OfficeError('Excel のブックとして読めませんでした。');
-      if (d.length >= 2 && dv.getUint16(0, true) !== 0x0600) throw new OfficeError('Excel 95 以前の形式 (BIFF5) のブックには対応していません。');
+      if (d.length >= 2 && dv.getUint16(0, true) !== 0x0600 && !b5) throw new OfficeError('Excel のブックとして読めませんでした (版 0x' + dv.getUint16(0, true).toString(16) + ')。');
       continue;
     }
     try {
@@ -153,8 +191,9 @@ export function readXls(cfb: Cfb): XlWorkbook {
         case 0x002F: throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');   // 解いた写しでは FILEPASS は種類 0 になっている
         case 0x0022: date1904 = dv.getUint16(0, true) === 1; break;   // DATEMODE
         case 0x003D: active = dv.getUint16(10, true); break;          // WINDOW1
+        case 0x0042: if (b5) str5 = biff5Reader(codepageDecoder(dv.getUint16(0, true))); break;   // CODEPAGE (【追加 0.1083】BIFF5 の文字)
         case 0x0031: {                                               // FONT
-          const name = biffString(d, 14, true).s;
+          const name = str5 ? str5(d, 14, true) : biffString(d, 14, true).s;
           const bls = dv.getUint16(6, true), grbit = dv.getUint16(2, true), sss = dv.getUint16(8, true);
           const uls = d[10];
           fonts.push({
@@ -164,8 +203,8 @@ export function readXls(cfb: Cfb): XlWorkbook {
           });
           break;
         }
-        case 0x041E: fmts.set(dv.getUint16(0, true), biffString(d, 2, false, rec.conts).s); break;   // FORMAT
-        case 0x00E0: { const x = new Uint8Array(20); x.set(d.subarray(0, 20)); xfRaw.push(x); break; }   // XF (【修正 0.185】短いものは 0 で埋める)
+        case 0x041E: fmts.set(dv.getUint16(0, true), str5 ? str5(d, 2, true) : biffString(d, 2, false, rec.conts).s); break;   // FORMAT
+        case 0x00E0: { if (b5) { xfRaw.push(biff5Xf(d)); break; } const x = new Uint8Array(20); x.set(d.subarray(0, 20)); xfRaw.push(x); break; }   // XF (【修正 0.185】短いものは 0 で埋める)
         case 0x0092: {                                               // PALETTE
           const n = dv.getUint16(0, true);
           for (let i = 0; i < n && 2 + i * 4 + 3 <= d.length; i++) palette[8 + i] = toHex(d[2 + i * 4], d[3 + i * 4], d[4 + i * 4]);
@@ -173,7 +212,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
         }
         case 0x0085: {                                               // BOUNDSHEET8
           const st = d[4] & 3, dt = d[5];
-          bounds.push({ pos: dv.getUint32(0, true), name: biffString(d, 6, true).s,
+          bounds.push({ pos: dv.getUint32(0, true), name: str5 ? str5(d, 6, true) : biffString(d, 6, true).s,
             state: st === 0 ? 'visible' : (st === 1 ? 'hidden' : 'veryHidden'),
             kind: dt === 0 ? 'sheet' : (dt === 2 ? 'chart' : 'other') });
           break;
@@ -231,16 +270,17 @@ export function readXls(cfb: Cfb): XlWorkbook {
   });
   if (!xfs.length) xfs.push(defaultXf());
   const df = fontAt(0);
+  const s5 = str5;
   const sheets = bounds.map(b => ({
     name: b.name, state: b.state, kind: b.kind,
-    load: b.kind === 'sheet' ? async () => readXlsSheet(wb, b.pos, sst, fontObjAt) : null
+    load: b.kind === 'sheet' ? async () => readXlsSheet(wb, b.pos, sst, fontObjAt, s5) : null
   }));
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
   if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
-  return { format: 'xls', decrypted, date1904, sheets, active, xfs, defaultFont: df ? { name: df.name, sz: df.sz } : { name: 'ＭＳ Ｐゴシック', sz: 11 } };
+  return { format: 'xls', decrypted, biff5: b5, date1904, sheets, active, xfs, defaultFont: df ? { name: df.name, sz: df.sz } : { name: 'ＭＳ Ｐゴシック', sz: 11 } };
 }
 
-export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont): XlSheet {
+export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, str5: Biff5Str | null = null): XlSheet {
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
@@ -318,7 +358,7 @@ export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontOb
           break;
         }
         case 0x0204: case 0x00D6:                                   // LABEL / RSTRING
-          put(dv.getUint16(0, true), dv.getUint16(2, true), biffString(d, 6, false, rec.conts).s, 's', dv.getUint16(4, true));
+          put(dv.getUint16(0, true), dv.getUint16(2, true), str5 ? str5(d, 6, false) : biffString(d, 6, false, rec.conts).s, 's', dv.getUint16(4, true));
           break;
         case 0x0203:                                                // NUMBER
           put(dv.getUint16(0, true), dv.getUint16(2, true), dv.getFloat64(6, true), 'n', dv.getUint16(4, true));
@@ -359,7 +399,7 @@ export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontOb
         }
         case 0x0207:                                                // STRING
           if (pendingStr) {
-            put(pendingStr.r, pendingStr.c, biffString(d, 0, false, rec.conts).s, 's', pendingStr.s);
+            put(pendingStr.r, pendingStr.c, str5 ? str5(d, 0, false) : biffString(d, 0, false, rec.conts).s, 's', pendingStr.s);
             pendingStr = null;
           }
           break;
