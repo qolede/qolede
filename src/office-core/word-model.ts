@@ -35,4 +35,4 @@ export interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; }
 /** 本文の並び (段落か、表の行) */
 export interface DocBlock { para?: DocPara; cpEnd?: number; row?: boolean; cells?: DocPara[][]; tap?: DocTap | null; }
 /** readDoc の結果 */
-export interface DocModel { blocks: DocBlock[]; sects: DocSect[]; notes: string[]; txbx: string[]; data: Uint8Array | null; mainLen: number; }
+export interface DocModel { blocks: DocBlock[]; sects: DocSect[]; notes: string[]; txbx: string[]; data: Uint8Array | null; mainLen: number; word6?: boolean; }   // 【変更 0.1084】word6: Word 6.0 / 95 の文書

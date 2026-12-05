@@ -5,6 +5,7 @@ import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
 import type { Cfb } from './cfb';
+import { charsetCodepage, codepageDecoder } from './ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
 import type { DocShape } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
@@ -54,31 +55,122 @@ export function* docSprms(u8: Uint8Array, p: number, end: number): Generator<Doc
   }
 }
 
+// 【追加 0.1084】Word 6.0 / 95 の書式の指定 (sprm) は 1 バイトの番号。長さ (-1 は次の 1 バイトが長さ、-2 は次の 2 バイト) と、
+// 同じ意味の Word 97 の番号 (今までの書式の処理に渡す。0 は読まない)。番号と長さは Word 6.0 / 95 のファイル形式の資料による
+const W6_SPRM: Record<number, [number, number]> = {
+  2: [2, 0], 3: [-1, 0], 4: [1, 0], 5: [1, 0x2403], 6: [1, 0], 7: [1, 0], 8: [1, 0], 9: [1, 0x2407], 10: [1, 0], 11: [1, 0], 12: [-1, 0],
+  13: [1, 0], 14: [1, 0], 15: [-1, 0], 16: [2, 0x840E], 17: [2, 0x840F], 18: [2, 0], 19: [2, 0x8411], 20: [4, 0x6412], 21: [2, 0xA413],
+  22: [2, 0xA414], 23: [-1, 0], 24: [1, 0x2416], 25: [1, 0x2417], 26: [2, 0], 27: [2, 0], 28: [2, 0], 29: [1, 0], 30: [2, 0], 31: [2, 0],
+  32: [2, 0], 33: [2, 0], 34: [2, 0], 35: [2, 0], 36: [2, 0], 37: [1, 0], 38: [2, 0], 39: [2, 0], 40: [2, 0], 41: [2, 0], 42: [2, 0],
+  43: [2, 0], 44: [1, 0], 45: [2, 0], 46: [2, 0], 47: [2, 0], 48: [2, 0], 49: [2, 0], 50: [1, 0], 51: [1, 0], 52: [-1, 0],
+  65: [1, 0], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0], 75: [1, 0],
+  80: [2, 0x4A30], 81: [-1, 0], 82: [-1, 0], 83: [0, 0], 85: [1, 0x0835], 86: [1, 0x0836], 87: [1, 0x0837], 88: [1, 0], 89: [1, 0],
+  90: [1, 0], 91: [1, 0], 92: [1, 0x083C], 93: [2, 0x4A4F], 94: [1, 0x2A3E], 95: [3, 0], 96: [2, 0], 97: [2, 0], 98: [1, 0x2A42],
+  99: [2, 0x4A43], 100: [1, 0], 101: [2, 0], 102: [1, 0], 103: [-1, 0], 104: [1, 0x2A48], 105: [-1, 0], 106: [-1, 0], 107: [2, 0],
+  108: [-1, 0], 109: [2, 0], 110: [2, 0], 117: [1, 0x0855], 118: [1, 0], 119: [1, 0], 120: [12, 0], 121: [2, 0], 122: [2, 0], 123: [2, 0],
+  124: [2, 0], 131: [1, 0], 132: [1, 0], 133: [-1, 0], 136: [3, 0], 137: [3, 0], 138: [1, 0], 139: [1, 0], 140: [2, 0], 141: [2, 0],
+  142: [1, 0], 143: [1, 0], 144: [2, 0x500B], 145: [2, 0], 146: [1, 0], 147: [1, 0], 148: [2, 0], 149: [2, 0], 150: [1, 0], 151: [1, 0],
+  152: [1, 0], 153: [1, 0], 154: [2, 0], 155: [2, 0], 156: [2, 0], 157: [2, 0], 158: [1, 0], 159: [1, 0], 160: [2, 0], 161: [2, 0],
+  162: [1, 0], 164: [2, 0xB01F], 165: [2, 0xB020], 166: [2, 0xB021], 167: [2, 0xB022], 168: [2, 0x9023], 169: [2, 0x9024], 170: [2, 0],
+  171: [2, 0], 182: [2, 0], 183: [2, 0], 184: [2, 0], 185: [1, 0], 186: [1, 0], 187: [12, 0], 188: [-2, 0], 189: [2, 0x9407], 190: [-2, 0],
+  191: [-1, 0], 192: [4, 0], 193: [5, 0], 194: [4, 0], 195: [2, 0], 196: [4, 0], 197: [2, 0], 198: [2, 0], 199: [5, 0], 200: [4, 0],
+};
+/** 【追加 0.1084】Word 6.0 / 95 の書式の指定を、Word 97 の番号に直して並べる。知らない番号に出会ったら、そこで読むのをやめる
+ * (長さが分からないので先へ進めない)。書体 (93) は欧文と和文の両方に当てる */
+export function* docSprms6(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
+  while (p < end) {
+    const t = W6_SPRM[u8[p]];
+    if (!t) return;
+    p += 1;
+    let len = t[0];
+    if (len === -1) { len = u8[p]; p += 1; }
+    else if (len === -2) { len = (u8[p] | (u8[p + 1] << 8)) - 1; p += 2; }
+    if (len < 0 || p + len > end) return;
+    if (t[1] === 0x6A03) { if (len >= 4) yield { sprm: t[1], p, len: 4 }; }   // 図の位置 (Word 6 は長さの付いた形)
+    else if (t[1]) {
+      yield { sprm: t[1], p, len };
+      if (t[1] === 0x4A4F) yield { sprm: 0x4A50, p, len };
+    }
+    p += len;
+  }
+}
+/** 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
+export function byteText(u8: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u8.subarray(i, i + 0x8000)));
+  return s;
+}
+/** 【追加 0.1084】1 バイトの文字 (0〜255 の文字コード) を並べた文字列を、コードページで読んだ文字列にする (256 以上の字はそのまま) */
+export function decodeByteText(s: string, dec: TextDecoder): string {
+  let out = '', buf: number[] = [];
+  const flush = () => { if (buf.length) { out += dec.decode(new Uint8Array(buf)); buf = []; } };
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 0xFF) { flush(); out += s[i]; } else buf.push(c);
+  }
+  flush();
+  return out;
+}
+// 【追加 0.1084】Word 6.0 / 95 の文書の文字のコードページ (FIB の言語、無ければ書体の文字セット。どちらも分からなければ 1252)
+export function word6Codepage(lid: number, charsets: number[]): number {
+  const byLid: Record<number, number> = { 0x0411: 932, 0x0404: 950, 0x0C04: 950, 0x0804: 936, 0x0412: 949 };
+  if (byLid[lid]) return byLid[lid];
+  for (const c of charsets) if (c !== 0 && c !== 1 && c !== 2) { const cp = charsetCodepage(c); if (cp) return cp; }
+  return 1252;
+}
+
 export function readDoc(cfb: Cfb): DocModel {
   const wd = cfb.stream('WordDocument');
   if (!wd) throw new OfficeError('Word 文書として読めませんでした (WordDocument が見つかりません)。');
   const dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
-  if (dv.getUint16(0, true) !== 0xA5EC) throw new OfficeError('Word 97-2003 形式の文書として読めませんでした。');
+  const wIdent = dv.getUint16(0, true);   // 【変更 0.1084】Word 6.0 / 95 は 0xA5DC
+  if (wIdent !== 0xA5EC && wIdent !== 0xA5DC) throw new OfficeError('Word 97-2003 形式の文書として読めませんでした。');
   const nFib = dv.getUint16(2, true);
-  if (nFib < 0xC1) throw new OfficeError('Word 6.0 / 95 以前の形式の文書には対応していません。');
+  // 【変更 0.1084】Word 6.0 (nFib 101) と Word 95 (104) も読む。0.1083 までは断っていた。FIB の並び (文字数と各表の位置) は Word 97 と
+  // 同じ順で、置き場が固定 (文字数 0x34〜、表の位置 0x58〜)。表の流れは無く、WordDocument の中にある。文字はコードページの 1 バイト・2 バイト。
+  // 書式の指定は 1 バイトの番号 (docSprms6)。Word 2.0 以前 (nFib 100 未満) は断る
+  if (nFib < 100) throw new OfficeError('Word 2.0 以前の形式の文書には対応していません。');
+  const w6 = nFib < 0xC1;
   const flags = dv.getUint16(10, true);
   if (flags & 0x0100) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
-  const tbl = cfb.stream(flags & 0x0200 ? '1Table' : '0Table');
+  const tbl = w6 ? wd : cfb.stream(flags & 0x0200 ? '1Table' : '0Table');
   if (!tbl) throw new OfficeError('Word 文書として読めませんでした (表の流れが見つかりません)。');
   const tdv = new DataView(tbl.buffer, tbl.byteOffset, tbl.byteLength);
-  const data = cfb.stream('Data');
-  const csw = dv.getUint16(32, true);
+  const data = w6 ? wd : cfb.stream('Data');   // Word 6.0 / 95 の図は WordDocument の中にある
+  const sprms = w6 ? docSprms6 : docSprms;
+  const csw = w6 ? 0 : dv.getUint16(32, true);
   const lw = 34 + csw * 2 + 2;
-  const cslw = dv.getUint16(lw - 2, true);
-  const ccp = (i: number) => dv.getInt32(lw + 12 + i * 4, true);   // 0:本文 1:脚注 2:ヘッダー 3:マクロ 4:コメント 5:文末脚注 6:テキストボックス 7:ヘッダー内テキストボックス
-  const fl = lw + cslw * 4 + 2;
+  const cslw = w6 ? 0 : dv.getUint16(lw - 2, true);
+  const ccp = w6 ? (i: number) => dv.getInt32(0x34 + i * 4, true)
+    : (i: number) => dv.getInt32(lw + 12 + i * 4, true);   // 0:本文 1:脚注 2:ヘッダー 3:マクロ 4:コメント 5:文末脚注 6:テキストボックス 7:ヘッダー内テキストボックス
+  const fl = w6 ? 0x58 : lw + cslw * 4 + 2;
   const pair = (i: number) => ({ fc: dv.getUint32(fl + i * 8, true), lcb: dv.getUint32(fl + i * 8 + 4, true) });
+  // 【追加 0.1084】Word 6.0 / 95 の書体の表 (全体の大きさ 2 バイトの後に、長さ 1 バイト・文字セット (4 バイト目)・名前 (6 バイト目から NUL まで))
+  const ffn6: { chs: number; name: Uint8Array }[] = [];
+  if (w6) {
+    const ff = pair(15);
+    const end = Math.min(wd.length, ff.fc + Math.min(ff.lcb, dv.getUint16(ff.fc, true) || ff.lcb));
+    for (let q = ff.fc + 2; q + 6 < end;) {
+      const len = wd[q] + 1;
+      let z = q + 6;
+      while (z < Math.min(end, q + len) && wd[z]) z++;
+      ffn6.push({ chs: wd[q + 4], name: wd.slice(q + 6, z) });
+      q += len;
+    }
+  }
+  const dec6 = w6 ? codepageDecoder(word6Codepage(dv.getUint16(6, true), ffn6.map(f => f.chs))) : null;
 
   // ---- ピース表 ----
   const clx = pair(33);
   const pieces: DocPiece[] = [];
   let p = clx.fc;
   const clxEnd = clx.fc + clx.lcb;
+  // 【追加 0.1084】Word 6.0 / 95 で「複雑な保存」でないものは、本文が fcMin〜fcMac に 1 バイトずつ並ぶ (ピース表は使わない)
+  if (w6 && !(flags & 0x0004)) {
+    const fcMin = dv.getUint32(0x18, true), fcMac = dv.getUint32(0x1C, true);
+    if (fcMac > fcMin && fcMac <= wd.length) pieces.push({ cs: 0, ce: fcMac - fcMin, fc: fcMin, comp: true });
+    p = clxEnd;
+  }
   while (p < clxEnd) {
     const t = tbl[p];
     if (t === 1) { p += 3 + tdv.getUint16(p + 1, true); continue; }
@@ -89,8 +181,8 @@ export function readDoc(cfb: Cfb): DocModel {
     for (let i = 0; i < n; i++) {
       const cs = tdv.getUint32(p + i * 4, true), ce = tdv.getUint32(p + (i + 1) * 4, true);
       const raw = tdv.getUint32(p + (n + 1) * 4 + i * 8 + 2, true);
-      const comp = !!(raw & 0x40000000);
-      pieces.push({ cs, ce, fc: comp ? (raw & 0x3FFFFFFF) / 2 : raw, comp });
+      const comp = w6 || !!(raw & 0x40000000);   // 【変更 0.1084】Word 6.0 / 95 は 1 バイトの文字 (位置はそのまま)
+      pieces.push({ cs, ce, fc: w6 ? raw : comp ? (raw & 0x3FFFFFFF) / 2 : raw, comp });
     }
     break;
   }
@@ -103,7 +195,8 @@ export function readDoc(cfb: Cfb): DocModel {
   for (const pc of pieces) {
     const n = Math.max(0, Math.min(pc.ce - pc.cs, wd.length - textTotal));
     textTotal += n;
-    textParts.push(pc.comp ? dec1252.decode(wd.subarray(pc.fc, pc.fc + n)) : UTF16.decode(wd.subarray(pc.fc, pc.fc + n * 2)));
+    // 【変更 0.1084】Word 6.0 / 95 は、ここではバイトをそのまま文字にしておき (制御文字の位置を変えないため)、段落にしてからコードページで読む
+    textParts.push(w6 ? byteText(wd.subarray(pc.fc, pc.fc + n)) : pc.comp ? dec1252.decode(wd.subarray(pc.fc, pc.fc + n)) : UTF16.decode(wd.subarray(pc.fc, pc.fc + n * 2)));
   }
   const allText = textParts.join('');
   const pieceAt = (cp: number) => {
@@ -117,9 +210,10 @@ export function readDoc(cfb: Cfb): DocModel {
   const readBte = (pr: { fc: number; lcb: number }, isPap: boolean) => {
     const runs: DocFkpRun[] = [];
     if (!pr.lcb) return runs;
-    const n = Math.floor((pr.lcb - 4) / 8);
+    // 【変更 0.1084】Word 6.0 / 95 はページの番号が 2 バイト、段落の FKP の BX が 7 バイト、段落のスタイルの番号が 1 バイト
+    const n = Math.floor((pr.lcb - 4) / (w6 ? 6 : 8));
     for (let i = 0; i < n; i++) {
-      const pn = tdv.getUint32(pr.fc + (n + 1) * 4 + i * 4, true) & 0x3FFFFF;
+      const pn = w6 ? tdv.getUint16(pr.fc + (n + 1) * 4 + i * 2, true) : tdv.getUint32(pr.fc + (n + 1) * 4 + i * 4, true) & 0x3FFFFF;
       const base = pn * 512;
       if (base + 512 > wd.length) continue;
       const crun = wd[base + 511];
@@ -127,8 +221,13 @@ export function readDoc(cfb: Cfb): DocModel {
         const f0 = dv.getUint32(base + k * 4, true), f1 = dv.getUint32(base + (k + 1) * 4, true);
         let b, s = 0, e = 0, istd = 0;
         if (isPap) {
-          b = wd[base + (crun + 1) * 4 + k * 13] * 2;
-          if (b) {
+          b = wd[base + (crun + 1) * 4 + k * (w6 ? 7 : 13)] * 2;
+          if (b && w6) {
+            const cb = wd[base + b] * 2;
+            const q = base + b + 1;
+            istd = wd[q];
+            s = q + 1; e = Math.min(base + 511, q + cb);
+          } else if (b) {
             let cb = wd[base + b];
             let q = base + b + 1;
             if (cb === 0) { cb = wd[q] * 2; q += 1; } else cb = cb * 2 - 1;
@@ -158,7 +257,8 @@ export function readDoc(cfb: Cfb): DocModel {
   // ---- 書体名 ----
   const fonts: string[] = [];
   const ff = pair(15);
-  if (ff.lcb > 4) {
+  if (w6) for (const f of ffn6) fonts.push(dec6!.decode(f.name));   // 【追加 0.1084】
+  else if (ff.lcb > 4) {
     let q = ff.fc;
     const cnt = tdv.getUint16(q, true);
     q += 4;
@@ -178,7 +278,8 @@ export function readDoc(cfb: Cfb): DocModel {
   if (st.lcb > 4) {
     const cbStshi = tdv.getUint16(st.fc, true);
     const cstd = tdv.getUint16(st.fc + 2, true), cbBase = tdv.getUint16(st.fc + 4, true);
-    if (cbStshi >= 18) defFonts = [tdv.getUint16(st.fc + 2 + 12, true), tdv.getUint16(st.fc + 2 + 14, true), tdv.getUint16(st.fc + 2 + 16, true)];
+    if (w6 && cbStshi >= 14) { const f = tdv.getUint16(st.fc + 2 + 12, true); defFonts = [f, f, f]; }   // 【追加 0.1084】Word 6.0 / 95 は書体 1 つ
+    else if (cbStshi >= 18) defFonts = [tdv.getUint16(st.fc + 2 + 12, true), tdv.getUint16(st.fc + 2 + 14, true), tdv.getUint16(st.fc + 2 + 16, true)];
     let q = st.fc + 2 + cbStshi;
     for (let i = 0; i < cstd && q + 2 <= st.fc + st.lcb; i++) {
       const cb = tdv.getUint16(q, true);
@@ -189,10 +290,18 @@ export function readDoc(cfb: Cfb): DocModel {
         const w0 = tdv.getUint16(s0, true), w1 = tdv.getUint16(s0 + 2, true), w2 = tdv.getUint16(s0 + 4, true);
         const sti = w0 & 0x0FFF, stk = w1 & 0x000F, base = w1 >> 4, cupx = w2 & 0x000F;
         let r = s0 + cbBase;
-        const cch = tdv.getUint16(r, true);
         let name = '';
-        for (let k = 0; k < cch; k++) name += String.fromCharCode(tdv.getUint16(r + 2 + k * 2, true));
-        r += 2 + cch * 2 + 2;
+        if (w6) {
+          // 【追加 0.1084】Word 6.0 / 95 の名前は長さ 1 バイト + コードページの文字 + NUL。後ろの UPX は偶数の位置から
+          const cch = tbl[r];
+          name = dec6!.decode(tbl.subarray(r + 1, r + 1 + cch));
+          r += 1 + cch + 1;
+          if ((r - s0) & 1) r++;
+        } else {
+          const cch = tdv.getUint16(r, true);
+          for (let k = 0; k < cch; k++) name += String.fromCharCode(tdv.getUint16(r + 2 + k * 2, true));
+          r += 2 + cch * 2 + 2;
+        }
         const upx = [];
         for (let k = 0; k < cupx && r + 2 <= q; k++) {
           const cbu = tdv.getUint16(r, true);
@@ -217,7 +326,7 @@ export function readDoc(cfb: Cfb): DocModel {
     fA: fonts[defFonts[0]] || null, fE: fonts[defFonts[1]] || null, spec: false, pic: null, istdC: 0 };
   const toggle = (v: number, cur: boolean) => v === 0 ? false : (v === 1 ? true : (v === 0x80 ? cur : !cur));
   const applyChp = (R: DocChp, s: number, e: number, buf: Uint8Array, bdv: DataView) => {
-    for (const x of docSprms(buf, s, e)) {
+    for (const x of sprms(buf, s, e)) {
       const o = x.p;
       switch (x.sprm) {
         case 0x0835: R.b = toggle(buf[o], R.b); break;
@@ -247,7 +356,7 @@ export function readDoc(cfb: Cfb): DocModel {
     return R;
   };
   const applyPap = (P: DocPap, s: number, e: number, buf: Uint8Array, bdv: DataView) => {
-    for (const x of docSprms(buf, s, e)) {
+    for (const x of sprms(buf, s, e)) {
       const o = x.p;
       switch (x.sprm) {
         case 0x2403: case 0x2461: P.jc = buf[o]; break;
@@ -290,7 +399,7 @@ export function readDoc(cfb: Cfb): DocModel {
       const s: DocSect = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
       if (fcSepx !== 0xFFFFFFFF && fcSepx + 2 < wd.length) {
         const cb = dv.getUint16(fcSepx, true);
-        for (const x of docSprms(wd, fcSepx + 2, fcSepx + 2 + cb)) {
+        for (const x of sprms(wd, fcSepx + 2, fcSepx + 2 + cb)) {
           const o = x.p;
           switch (x.sprm) {
             case 0xB01F: s.pgW = dv.getUint16(o, true); break;
@@ -364,7 +473,7 @@ export function readDoc(cfb: Cfb): DocModel {
       if (ch === 0x09) s = '\t';
       else if (ch === 0x1E) s = '‑';
       else if (ch === 0x1F) s = '­';
-      else if (ch === 0xA0) s = ' ';
+      else if (ch === 0xA0 && !w6) s = ' ';
       else if (ch < 0x20) continue;
       else s = allText[cp];
       if (lastKey === R) items[items.length - 1].text += s;
@@ -434,8 +543,15 @@ export function readDoc(cfb: Cfb): DocModel {
   let txbx: string[] = [];
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);
   if (ccp(6) > 0) txbx = plain(allText.slice(tbStart, tbStart + ccp(6))).map(s => s.trim()).filter(Boolean);
+  // 【追加 0.1084】Word 6.0 / 95: バイトのままの文字を、コードページで読む
+  if (dec6) {
+    const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, dec6); };
+    for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
+    for (let i = 0; i < notes.length; i++) notes[i] = decodeByteText(notes[i], dec6);
+    txbx = txbx.map(t => decodeByteText(t, dec6));
+  }
   alignGrid(blocks);   // 【追加 0.953】F-3
-  return { blocks, sects, notes, txbx, data, mainLen };
+  return { blocks, sects, notes, txbx, data, mainLen, word6: w6 };
 }
 
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
