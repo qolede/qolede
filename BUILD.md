@@ -59,7 +59,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 同梱ライブラリの文字列の書き換え | `src/common/lib-patches.mjs` の台帳 (0.529 から)。実行時の書き換えはここだけ。`tools/ooxml-pack.mjs` も宣言を読む。`tests/unit/lib-patches.test.ts` が数を確かめる |
 | サニタイザ | `src/common/sanitize.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it。js-yaml は formats/data/data-tree が npm から直に読む)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
-| Rust で書いた部品 (WebAssembly) | `rust/<名前>/` (crate を使わない)。作り直すのは `npm run wasm` (`-- --check` で pack と同じか確かめる)。できた pack は `src/vendor/packs/` にコミットする。大きさとハッシュは `docs/wasm.txt`。出力の試験は `tests/unit/wasm-compare-*.test.ts` (inflate は 0.876 から TypeScript の版を消し、記録した台帳 `tests/fixtures/inflate-ledger.json` と比べる)。0.594 から |
+| Rust で書いた部品 (WebAssembly) | `rust/<名前>/` (inflate・sha256 は crate を使わない。0.1018 からの jxl は jxl-oxide・moxcms などを使い、版は `rust/Cargo.lock`、使用許諾は `rust/jxl/LICENSES.txt` (`node tools/jxl-licenses.mjs` で書く))。作り直すのは `npm run wasm` (`-- --check` で pack と同じか確かめる。`-- --only jxl` で 1 つだけ。Rust の版が違うとバイトも変わる)。jxl の pack は `src/vendor/jxl/` に置く。できた pack は `src/vendor/packs/` にコミットする。大きさとハッシュは `docs/wasm.txt`。出力の試験は `tests/unit/wasm-compare-*.test.ts` (inflate は 0.876 から TypeScript の版を消し、記録した台帳 `tests/fixtures/inflate-ledger.json` と比べる)。0.594 から |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
 ### `src/app/` の中身
@@ -124,7 +124,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/pdf/pdf-3d | 3D PDF の案内 (Pdf3d)。0.575 から |
 | formats/cad/sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは formats/cad/cad-renderer の _drawRasters。0.576 から |
 | formats/cad/sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
-| formats/image/jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (@jsquash/jxl・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
+| formats/image/jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (rust/jxl の jxl-oxide・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
 | shell/tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
 | shell/file-order | 左ツリーの「ファイルの順序」(FileOrder)。選択欄・開いたときの並べ方 (管理番号があれば管理番号順、無ければ実ファイル名順。0.950 から保存しない。0.951 で表題（図面名）順を追加)・使えない並べ方の扱い・写真の EXIF の撮影時刻。ツリーの組み直しは delivery/class-tree の TreeMode.reorder。試験は `tests/unit/tree-sort-state.test.ts`。0.768 から |
 | formats/geo/geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |

@@ -1,8 +1,9 @@
-# 【追加 0.594】Rust で書いて WebAssembly にする部品。第三者の crate は使わない (reports/Rust_WebAssembly置き換え計画_0594.md の 5 節)。
+# 【追加 0.594】Rust で書いて WebAssembly にする部品。inflate・sha256 は第三者の crate を使わない (reports/Rust_WebAssembly置き換え計画_0594.md の 5 節)。
+# 【変更 0.1018】jxl (JPEG XL の復号) は jxl-oxide (MIT OR Apache-2.0)・moxcms (BSD-3-Clause OR Apache-2.0) とその依存を使う。版は Cargo.lock で固定。
 # 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
 [workspace]
 resolver = "2"
-members = ["inflate", "sha256"]
+members = ["inflate", "sha256", "jxl"]
 
 [profile.release]
 opt-level = 3
@@ -10,3 +11,10 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# 【追加 0.1018】JPEG XL (jxl-oxide とその依存) は大きさを優先する ("s")。WASM の SIMD (simd128) と合わせると、3 より 3 割小さく、0.1017 までの libjxl より少し速い。
+# inflate・sha256 は 3 のまま。simd128 は jxl だけに付ける (tools/wasm-build.mjs が jxl を別に組み立てる)
+[profile.release.package.jxl]
+opt-level = "s"
+[profile.release.package."*"]
+opt-level = "s"

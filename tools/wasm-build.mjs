@@ -1,8 +1,12 @@
 // 【追加 0.594】rust/ の部品を WebAssembly に組み立て、gzip + base64 にして src/vendor/packs に置く。
-//   npm run wasm          (Rust と wasm32-unknown-unknown が要る。crate は使わないのでネットもリンカーも要らない)
+//   npm run wasm          (Rust と wasm32-unknown-unknown が要る。リンカーは要らない)
+//   【変更 0.1018】jxl は外の crate (jxl-oxide・moxcms とその依存) を使う。版は rust/Cargo.lock で固定 (--locked)。
+//   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。inflate・sha256 は今までどおり crate を使わない
 //   npm run wasm -- --check   (作り直して、コミットされた pack と同じバイトか確かめる。書き換えない)
+//   npm run wasm -- --only jxl   (【追加 0.1018】名前を挙げた部品だけ書く・確かめる。Rust の版が違うと、ほかの部品のバイトも変わるため)
 // できた pack はコミットするので、Rust が無くても npm run release は通る。大きさとハッシュは docs/wasm.txt に残す。
 // target は OneDrive の同期を避けて一時フォルダに置く。
+// 【追加 0.1018】Rust の版が違うと wasm のバイトも変わる (jxl は rustc 1.97.0 で作った。inflate・sha256 はそれより前の版)。
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,17 +15,32 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { root, srcDir } from './assemble.mjs';
 
-const MODULES = [{ name: 'inflate', pack: 'qd-inflate-pack.b64' }, { name: 'sha256', pack: 'qd-sha256-pack.b64' }];   // 【変更 0.898】sha256 を足した
+// 【変更 0.1018】jxl (JPEG XL の復号) を足した。jxl だけは HTML の埋め込みでなく、jxl-jxr.ts が ?raw で読む src/vendor/jxl に置く
+const MODULES = [
+  { name: 'inflate', pack: 'packs/qd-inflate-pack.b64' }, { name: 'sha256', pack: 'packs/qd-sha256-pack.b64' },   // 【変更 0.898】sha256 を足した
+  { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
+];
 const check = process.argv.includes('--check');
-const target = path.join(os.tmpdir(), 'qolede-wasm-target');
-const r = spawnSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown'], { cwd: path.join(root, 'rust'), stdio: 'inherit', shell: false, env: { ...process.env, CARGO_TARGET_DIR: target } });
-if (r.status !== 0) { console.error('cargo build が通りませんでした: ' + (r.error ? r.error.message : '終了コード ' + r.status)); process.exit(1); }
+const onlyAt = process.argv.indexOf('--only'), only = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
+if (only && !MODULES.some(m => m.name === only)) { console.error('--only の名前が違います: ' + only); process.exit(1); }
+// 【変更 0.1018】jxl は WASM の SIMD (simd128) を使うので、RUSTFLAGS を変えて別の置き場で組み立てる (inflate・sha256 のバイトを変えないため)
+const targetOf = (m) => path.join(os.tmpdir(), m.simd ? 'qolede-wasm-target-simd' : 'qolede-wasm-target');
+for (const simd of [false, true]) {
+  const names = MODULES.filter(m => !!m.simd === simd && (!only || m.name === only)).map(m => m.name);
+  if (!names.length) continue;
+  const env = { ...process.env, CARGO_TARGET_DIR: targetOf({ simd }) };
+  if (simd) env.RUSTFLAGS = ((process.env.RUSTFLAGS || '') + ' -C target-feature=+simd128').trim();
+  const r = spawnSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', ...names.flatMap(n => ['-p', n])], { cwd: path.join(root, 'rust'), stdio: 'inherit', shell: false, env });
+  if (r.status !== 0) { console.error('cargo build が通りませんでした: ' + (r.error ? r.error.message : '終了コード ' + r.status)); process.exit(1); }
+}
 const lines = ['# rust/ から作った wasm の記録 (tools/wasm-build.mjs が書く)。名前 / wasm のバイト数 / pack のバイト数 / wasm の SHA-256'];
 let same = true;
+const recorded = new Map(fs.existsSync(path.join(root, 'docs', 'wasm.txt')) ? fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').filter(l => l && !l.startsWith('#')).map(l => [l.split(' ')[0], l]) : []);
 for (const m of MODULES) {
-  const wasm = fs.readFileSync(path.join(target, 'wasm32-unknown-unknown', 'release', m.name + '.wasm'));
+  if (only && m.name !== only) { if (recorded.has(m.name)) lines.push(recorded.get(m.name)); continue; }   // 挙げなかった部品は記録をそのまま残す
+  const wasm = fs.readFileSync(path.join(targetOf(m), 'wasm32-unknown-unknown', 'release', m.name + '.wasm'));
   const b64 = zlib.gzipSync(wasm, { level: 9 }).toString('base64') + '\n';
-  const out = path.join(srcDir, 'vendor', 'packs', m.pack);
+  const out = path.join(srcDir, 'vendor', ...m.pack.split('/'));
   const sha = crypto.createHash('sha256').update(wasm).digest('hex');
   if (check) {
     const eq = fs.existsSync(out) && fs.readFileSync(out, 'utf8') === b64;

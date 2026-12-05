@@ -142,8 +142,7 @@ describe('台帳の外で書き換えない', () => {
     expect(raw).toEqual([
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
-      "jxl-jxr.ts from '../../../vendor/jxl/jxl_dec.glue.gz.b64.txt?raw'",   // 【追加 0.736】
-      "jxl-jxr.ts from '../../../vendor/jxl/jxl_dec.wasm.gz.b64.txt?raw'",
+      "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
       "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.js.txt?raw'",

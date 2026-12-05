@@ -14,7 +14,7 @@ export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-of
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 export const EZJWW = { name: 'ezjww', version: '0.7.13' };
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
-export const JSQUASH_JXL = { name: '@jsquash/jxl', version: '1.3.0' };   // 【追加 0.736】JPEG XL の復号 (libjxl)。接続部は書き換えない
+export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追加 0.756】STEP・IGES・BREP
 

@@ -1,3 +1,4 @@
 # rust/ から作った wasm の記録 (tools/wasm-build.mjs が書く)。名前 / wasm のバイト数 / pack のバイト数 / wasm の SHA-256
 inflate 4907 3217 9561d4620dd403f7789ed16e623a1792cd1ffb28a96d36c7a507e6c13ebd686c
 sha256 2658 1873 2ed5363a0719c684b51199b8e9e8228201a6401f550e1a233c1818b2884c0dfd
+jxl 1483543 719641 d1050ceedaca28798c6596330aaf653f72e3ecf72bdfbfadabc6b8ed00bc5b8a

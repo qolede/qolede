@@ -2,7 +2,8 @@
 // 【追加 0.736】JPEG XL (.jxl) と JPEG XR (.jxr .hdp .wdp) を自前で表示する (JxlJxr)
 //
 // Edge・Chrome は JPEG XL も JPEG XR も表示できない。復号の部品を同梱し、開いたときだけ起こす。
-//   ・JPEG XL: @jsquash/jxl 1.3.0 の復号の部品 (libjxl)。8 ビットの sRGB の RGBA が返る (色の管理は部品の中の skcms)。
+//   ・JPEG XL: 【変更 0.1018】jxl-oxide 0.12.6 (Rust) を rust/jxl で WASM にした部品。8 ビットの sRGB の RGBA が返る
+//     (色の管理は moxcms。ICC の CMYK・Display P3 なども sRGB に直す)。0.1017 までは @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) だった。
 //   ・JPEG XR: @kreijstal/jxrlib-wasm 1.1.0-build.1 (Microsoft の jxrlib 1.1)。画素は元の形式のまま返るので、
 //     8 ビットの RGBA へはここで直す (jxrToRgba)。整数の形式はそのまま縮め、固定小数点・半精度・単精度の浮動小数点と
 //     RGBE は scRGB (線形) なので sRGB の曲線にかける (jxrlib の JXRGluePFC の変換と同じ考え)。CMYK は TIFF の自前の
@@ -19,10 +20,9 @@
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
-import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
+import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXL_WORK_BYTES, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
 import { rgbaToBmp } from '../../../tiff/bmp';
-import jxlGlueGz from '../../../vendor/jxl/jxl_dec.glue.gz.b64.txt?raw';
-import jxlWasmGz from '../../../vendor/jxl/jxl_dec.wasm.gz.b64.txt?raw';
+import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
 import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw';
 import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw';
 
@@ -215,7 +215,15 @@ const moduleOpts = (bin: Uint8Array<ArrayBuffer>) => ({
     return {};
   },
 });
-interface JxlMod { decode(data: Uint8Array): { width: number; height: number; data: Uint8ClampedArray } | null }
+// 【変更 0.1018】rust/jxl/src/lib.rs の関数 (wasm-bindgen は使わない)
+interface JxlMod {
+  memory: WebAssembly.Memory;
+  alloc(n: number): number;
+  decode(ptr: number, n: number, limit: number): number;
+  release(): void;
+  out_ptr(): number; out_len(): number; out_width(): number; out_height(): number;
+  err_ptr(): number; err_len(): number;
+}
 interface JxrMod {
   HEAPU8: Uint8Array; HEAP32: Int32Array;
   _malloc(n: number): number; _free(p: number): void;
@@ -224,9 +232,8 @@ interface JxrMod {
 let jxlPromise: Promise<JxlMod> | null = null;
 let jxrPromise: Promise<JxrMod> | null = null;
 async function startJxl(): Promise<JxlMod> {
-  const [g, bin] = await Promise.all([unpack(jxlGlueGz), unpack(jxlWasmGz)]);
-  const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
-  return (m.default as (o: object) => Promise<JxlMod>)(moduleOpts(bin));
+  const { instance } = await WebAssembly.instantiate(await unpack(jxlWasmGz));
+  return instance.exports as unknown as JxlMod;
 }
 async function startJxr(): Promise<JxrMod> {
   const [g, bin] = await Promise.all([unpack(jxrGlueGz), unpack(jxrWasmGz)]);
@@ -368,21 +375,35 @@ export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): P
 }
 async function decodeJxl(u8: Uint8Array): Promise<JxImage> {
   const m = await jxlMod();
-  let r;
-  try { r = m.decode(u8); }
-  catch (e: any) {
-    jxlPromise = null;   // 部品の中で止まったら、次は起こし直す
+  let st: number;
+  try {
+    const p = m.alloc(u8.length) >>> 0;
+    if (!p) throw new UserError('JPEG XL を読むメモリーが足りません。');
+    new Uint8Array(m.memory.buffer).set(u8, p);
+    st = m.decode(p, u8.length, JXL_WORK_BYTES);   // 入力の置き場は decode が手放す
+  } catch (e: any) {
+    if (e instanceof UserError) throw e;
+    jxlPromise = null;   // 部品の中で止まったら (panic・メモリー不足の trap)、次は起こし直す
     throw new FormatError('JPEG XL を復号できません (' + (e && e.message ? String(e.message).slice(0, 120) : String(e)) + ')。');
   }
-  if (!r) throw new FormatError('JPEG XL を復号できません (壊れているか、対応していない作りです)。');
-  const rgba = r.data;
+  const mem = () => new Uint8Array(m.memory.buffer);   // 復号でメモリーが増えると buffer は作り直されるので、呼んだ後に引く
+  if (st !== 0) {
+    const why = new TextDecoder().decode(mem().slice(m.err_ptr() >>> 0, (m.err_ptr() >>> 0) + m.err_len())).slice(0, 120);
+    m.release();
+    if (st === 2) throw new UserError('JPEG XL の復号に使うメモリーが上限を超えました (' + why + ')。');
+    throw new FormatError('JPEG XL を復号できません (壊れているか、対応していない作りです' + (why ? '。' + why : '') + ')。');
+  }
+  const w = m.out_width(), h = m.out_height(), at = m.out_ptr() >>> 0;
+  const rgba = new Uint8ClampedArray(mem().slice(at, at + m.out_len()).buffer);
+  m.release();
+  if (rgba.length !== w * h * 4) throw new FormatError('JPEG XL を復号できません (画素の数が合いません)。');
   let alpha = false, gray = true;
   for (let i = 0; i < rgba.length; i += 4) {
     if (rgba[i + 3] !== 255) alpha = true;
     if (gray && (rgba[i] !== rgba[i + 1] || rgba[i] !== rgba[i + 2])) gray = false;
     if (alpha && !gray) break;
   }
-  return { width: r.width, height: r.height, rgba: new Uint8ClampedArray(rgba), alpha, gray };
+  return { width: w, height: h, rgba, alpha, gray };
 }
 async function decodeJxr(u8: Uint8Array): Promise<JxImage> {
   const m = await jxrMod();
