@@ -7,6 +7,7 @@
 import { FormatError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
 import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints } from './cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
 
 /** レコード 1 件。bytes は 4 バイトの見出しを含む */
 interface DgnRecord { off: number; level: number; type: number; deleted: boolean; component: boolean; bytes: Uint8Array; }
@@ -18,7 +19,6 @@ const TCB = 9, CELL = 2, LINE = 3, LINE_STRING = 4, GROUP_DATA = 5, SHAPE = 6, T
   ELLIPSE = 15, ARC = 16, TEXT = 17, BS_POLE = 21, BS_KNOT = 26, BS_CURVE = 27, BS_WEIGHT = 28, DIMENSION = 33, SC_DEF = 34, SC_INST = 35;
 const ANGLE_UNIT = 360000;     // 角度の 1 度
 const INT_UNIT = 2147483647;   // B スプラインの節点・重みの 1
-const TAU = Math.PI * 2;
 // 色表が無いファイルの色 (MicroStation の V7 の既定の 256 色。値は ezdgn の表と同じ)
 function defaultColors(): Xy3[] {
   const c: Xy3[] = [[255, 255, 255], [0, 0, 255], [0, 255, 0], [255, 0, 0], [255, 255, 0], [255, 0, 255], [255, 127, 0], [0, 255, 255],
@@ -62,52 +62,10 @@ export const dgnWeightMm = (w: number) => DGN_WEIGHT_BASE_MM + DGN_WEIGHT_STEP_M
 export const DGN_LW_BASE_MM = DGN_WEIGHT_BASE_MM;
 export const DGN_LW_PX_PER_MM = 0.25 / DGN_WEIGHT_STEP_MM;
 
-/** 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
-export function cadCurvePoints(p: Xy[]): Xy[] {
-  if (p.length < 6) return p;
-  const out: Xy[] = [p[2]];
-  for (let i = 2; i < p.length - 3; i++) {
-    const p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
-    for (let k = 1; k <= 8; k++) {
-      const t = k / 8, t2 = t * t, t3 = t2 * t;
-      const f = (c: 0 | 1) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3);
-      out.push([f(0), f(1)]);
-    }
-  }
-  return out;
-}
+// 型 11 の曲線の点 (cadCurvePoints) は 0.1010 で cad-engine/cad-curves.ts へ移した
 export const dgnDefaultColors = () => DEFAULT_COLORS;
 
-/** 【追加 0.586】中心 c、t=0 の方向 u、t=90° の方向 v の楕円 (start・sweep は度の媒介変数) を図形にする。DWF も使う */
-export interface CadEllipseGeom { c: Xy; ux: number; uy: number; vx: number; vy: number; start: number; sweep: number; }
-export function cadEllipsePoints(g: CadEllipseGeom) {
-  const n = Math.max(4, Math.ceil(Math.abs(g.sweep) / 360 * 128)), pts: Xy[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = (g.start + g.sweep * i / n) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
-    pts.push([g.c[0] + g.ux * cs + g.vx * sn, g.c[1] + g.uy * cs + g.vy * sn]);
-  }
-  return pts;
-}
-export function cadEllipseEntity(g: CadEllipseGeom, props: EntityProperties): CadEntity | null {
-  const lu = Math.hypot(g.ux, g.uy), lv = Math.hypot(g.vx, g.vy), dot = g.ux * g.vx + g.uy * g.vy, det = g.ux * g.vy - g.uy * g.vx;
-  const big = Math.max(lu, lv), full = Math.abs(g.sweep) >= 360 - 1e-9;
-  const perp = Math.abs(dot) <= big * big * 1e-9;
-  const center = new Point2D(g.c[0], g.c[1]);
-  if (perp && big > 0 && Math.abs(lu - lv) <= big * 1e-9) {
-    // 円・円弧。Y が反転していれば角度の向きも逆になる
-    if (full) return new CadCircle(center, lu, props);
-    const rot = Math.atan2(g.uy, g.ux) * 180 / Math.PI, sgn = det >= 0 ? 1 : -1;
-    const a0 = rot + sgn * g.start, a1 = a0 + sgn * g.sweep;
-    return a1 >= a0 ? new CadArc(center, lu, a0, a1, props) : new CadArc(center, lu, a1, a0, props);
-  }
-  if (perp && big > 0 && full) {
-    const major = lu >= lv ? new Point2D(g.ux, g.uy) : new Point2D(g.vx, g.vy);
-    return new CadEllipse(center, major, Math.min(lu, lv) / big, 0, TAU, props);
-  }
-  // 楕円弧と、斜めに潰れた楕円は折線で描く
-  const clean = cadEllipsePoints(g).filter(p => isFinite(p[0]) && isFinite(p[1]));
-  return clean.length < 2 ? null : new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), full, props);
-}
+// 楕円・円弧の図形 (CadEllipseGeom・cadEllipsePoints・cadEllipseEntity) は 0.1010 で cad-engine/cad-curves.ts へ移した
 
 /**
  * 【追加 0.593】CadArc の範囲は円全体で数える。半径の大きな短い円弧があると、全体を出したときに図面が小さくなる (実物 06944)。

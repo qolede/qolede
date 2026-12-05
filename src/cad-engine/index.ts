@@ -14,6 +14,7 @@ export * from './transform';
 export * from './dgn-v8';              // 【追加 0.592】DGN V8
 export * from './dwf';                 // 【追加 0.586】DWF・DWFx
 export * from './dgn-v7';            // 【追加 0.585】DGN V7
+export * from './cad-curves';        // 【追加 0.1010】曲線と楕円の小道具 (0.1009 までは dgn-v7)
 export * from './shapefile';           // 【追加 0.947】ESRI Shapefile
 export * from './sima';                // 【追加 0.956】SIMA (測量データ共通フォーマット)
 export * from './dm';                  // 【追加 0.957】数値地形図データ (DM・拡張 DM)
