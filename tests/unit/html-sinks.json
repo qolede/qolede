@@ -542,5 +542,17 @@
   "match": "pop.innerHTML = PhotoAlbum.panelHtml()",
   "method": "escape",
   "why": "写真台帳の設定 (0.965)。固定の文字列と数、分類・表紙の値は esc"
+ },
+ {
+  "file": "app/formats/office/doc-fallback.ts",
+  "match": "f.srcdoc = docFrameDocument(",
+  "method": "raw",
+  "why": "【追加 0.1085】.doc の 3 番目の予備の読み取り (@file-viewer/doc) が描いた HTML。sandbox に allow-scripts の無い iframe の中だけに入れ、文書の先頭の CSP (default-src 'none'、画像と書体は data: だけ) で外への読み込みを止める。本体の DOM には入れない"
+ },
+ {
+  "file": "app/formats/office/doc-fallback.ts",
+  "match": "frame.srcdoc = ''",
+  "method": "fixed",
+  "why": "【追加 0.1085】片付けで空にするだけ"
  }
 ]
