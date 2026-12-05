@@ -596,5 +596,11 @@
   "match": "new DOMParser().parseFromString(src, 'image/svg+xml')",
   "method": "parse-only",
   "why": "読む順に入った SVG の中の image の参照を読むだけ。SVG そのものは DOM に入れない"
+ },
+ {
+  "file": "app/shell/thumbnails.ts",
+  "match": "icon.innerHTML = Icons.html('doc')",
+  "method": "fixed",
+  "why": "固定の文字列だけ。ファイルの中身は入らない"
  }
 ]

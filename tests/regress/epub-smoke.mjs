@@ -1,4 +1,4 @@
-// EPUB の表示の煙試験 (0.1140): 見本の本 (tests/fixtures/epub-make.mjs がその場で作る) を開き、縦書き・ルビ・画像・目次・章送り・
+// EPUB の表示の煙試験 (0.1140・0.1141): 見本の本 (tests/fixtures/epub-make.mjs がその場で作る) を開き、縦書き・ルビ・画像・目次・章送り・
 // 本の中のリンク・消毒 (スクリプト・外の画像・url( の CSS)・入れ物の外に出ないこと・DRM の案内・EPUB 2・固定レイアウトを確かめる。
 //   node tests/regress/epub-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 //   Edge が無いときは QD_BROWSER に Chrome などの実行ファイルを入れる
@@ -159,6 +159,41 @@ try {
   s = await st();
   check('固定レイアウトはページを画面に合わせる', /^scale\(/.test(s.fixedPage) && s.bar === 'ページ 0 / 2' && s.imgs.length === 1 && s.imgs[0] === 'blob::true', JSON.stringify({ t: s.fixedPage, bar: s.bar, imgs: s.imgs }));
   await shot('epub-fixed');
+
+  // ---- 0.1141 本文で探す (EPUB の章へ送って色を付ける) ----
+  await page.evaluate(() => document.getElementById('tb-fts').click());
+  await page.fill('#fts-q', '二節の文');
+  await page.click('#fts-go');
+  await page.waitForFunction(() => document.getElementById('fts-go').textContent === '探す' && document.querySelector('#fts-list .fts-hit'), null, { timeout: 15000 }).catch(() => {});
+  const hits = await page.evaluate(() => Array.from(document.querySelectorAll('#fts-list .fts-hit')).map(b => b.textContent));
+  check('本文で探すで EPUB の章の文が見つかる', hits.length === 1 && /二節/.test(hits[0]) && /二節の文/.test(hits[0]), JSON.stringify(hits));
+  await page.click('#fts-list .fts-hit');
+  await page.waitForTimeout(1500);
+  s = await st();
+  const hl = await page.evaluate(() => !!(CSS.highlights && CSS.highlights.has('epub-find')));
+  check('結果を押すとその章へ送り、見つけた所に色を付ける', s.bar === '章 1 / 2' && hl, JSON.stringify({ bar: s.bar, hl }));
+  await shot('epub-find');
+
+  // ---- 0.1141 一覧の表紙の縮小画像 ----
+  await page.click('#tb-root');
+  await page.waitForTimeout(2500);
+  const tiles = await page.evaluate(() => {
+    const files = window.EDelivViewer.state.files;
+    const out = {};
+    for (const n of ['a-縦書き.epub', 'b-two.epub', 'd-固定.epub']) {
+      const i = files.findIndex(f => f && f.name === n);
+      const item = document.querySelector('#view-folder .gallery-item[data-preview-index="' + i + '"]');
+      if (!item) { out[n] = '無し'; continue; }
+      const c = item.querySelector('canvas');
+      if (!c) { out[n] = item.querySelector('.gallery-icon svg, .gallery-thumb svg') ? 'アイコン' : 'その他'; continue; }
+      if (!c.width || c.width < 2) { out[n] = '空'; continue; }
+      const d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+      out[n] = d[0] + ',' + d[1] + ',' + d[2];
+    }
+    return out;
+  });
+  check('一覧に表紙の縮小画像 (表紙の無い本はアイコン)', tiles['a-縦書き.epub'] === '220,20,20' && tiles['d-固定.epub'] === '30,160,60' && tiles['b-two.epub'] === 'アイコン', JSON.stringify(tiles));
+  await shot('epub-gallery');
 
   check('外へ読みに行かない', outside.length === 0, JSON.stringify(outside));
 } finally {
