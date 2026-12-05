@@ -85,3 +85,8 @@ test('【0.998】rewriteBareNames は注釈の中の名前を直し、履歴の�
   expect(rewritePathStrings("// 0.546 までは app/02-file-rec.ts にあった\nconst f = 'src/app/02-file-rec.ts';", moves))
     .toBe("// 0.546 までは app/02-file-rec.ts にあった\nconst f = 'src/app/base/file-rec.ts';");
 });
+
+test('【0.1000】declare module の道筋も直す', () => {
+  expect(rewriteImports("declare module './14-shapefile' {", 'src/cad-engine/00-model.ts', 'src/cad-engine/00-model.ts', moves, exists))
+    .toBe("declare module './shapefile' {");
+});

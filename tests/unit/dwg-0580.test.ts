@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadPolyline, CadText, DwgReader, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgBitReader } from '../../src/cad-engine/06-dwg-bits';
-import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
-import { arcEdgePoints, bulgePathPoints, readDwgHatch, splineEdgePoints } from '../../src/cad-engine/06-dwg-hatch';
-import { BaseDwgParser } from '../../src/cad-engine/06-dwg-base';
+import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { arcEdgePoints, bulgePathPoints, readDwgHatch, splineEdgePoints } from '../../src/cad-engine/dwg-hatch';
+import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
 
 /** ビットを順に書く道具 */
 class W {

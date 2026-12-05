@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DwgReader } from '../../src/cad-engine/06-dwg';
-import { ParseWarn } from '../../src/cad-engine/00-model';
+import { DwgReader } from '../../src/cad-engine/dwg';
+import { ParseWarn } from '../../src/cad-engine/model';
 
 const DIR = path.resolve(__dirname, '../../../samples/data file sample');
 const files = fs.existsSync(DIR) ? fs.readdirSync(DIR).filter(n => /_(R14|2000)\.dwg$/i.test(n)) : [];

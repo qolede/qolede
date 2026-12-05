@@ -8,7 +8,7 @@ import { DataSearch } from '../../src/app/formats/data/data-search';
 import { St } from '../../src/app/formats/data/data-state';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CadMtext, CadText, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { shdFill } from '../../src/office-core/07-docx';
+import { shdFill } from '../../src/office-core/docx';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const leafOf = (d: Document, text: string) => Array.from(d.querySelectorAll('*')).find(e => e.children.length === 0 && (e.textContent || '').trim() === text) as Element;

@@ -8,7 +8,7 @@ import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { IfcScanner } from '../../src/app/formats/ifc/ifc-read';
 import { jxrCodestreamSize, jxrHead, readJxHead } from '../../src/app/formats/image/jxl-jxr';
 import { ZipReader } from '../../src/common/zip';
-import { readOdt } from '../../src/office-core/21-odt';
+import { readOdt } from '../../src/office-core/odt';
 
 const JX = path.resolve(__dirname, '../fixtures/jxl-jxr');
 

@@ -1,0 +1,1032 @@
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
+import { JWW_BLOCK_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
+import { DocumentPostProcessor } from './post-process';
+import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
+// =================================================================================================
+/**
+ * Low-level binary reader for JWW (Jw_cad) files.
+ * JWW uses little-endian byte order and MFC CArchive serialization.
+ * Strings are encoded in Shift_JIS (with UTF-8 fallback validation).
+ */
+/** 【追加 0.758】JWW の見出しにある色の表 (#rrggbb)。screen は画面表示色 0〜9、ext は SXF の拡張線色 0〜256 (Ver4.20 以降)。
+ *  width100 は「線幅を 1/100mm 単位とする」の設定 (線描画の最大幅が負の値)。このとき図形ごとの線幅は 1/100 mm */
+export interface JwwColors { screen: string[]; ext: string[] | null; width100?: boolean; }
+export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare view: DataView<any>;
+  declare pos: number;
+  declare colors?: JwwColors | null;   // 【追加 0.758】見出しの色の表 (読めなければ null。図形の色を決めるときに使う)
+  // -------------------------------------------------------------------------------------------------
+  constructor(buffer: ArrayBuffer) {
+    this.view = new DataView(buffer);
+    this.pos = 0;
+  }
+  // -------------------------------------------------------------------------------------------------
+  position() {
+    return this.pos;
+  }
+  // -------------------------------------------------------------------------------------------------
+  setPosition(pos: number) {
+    this.pos = pos;
+  }
+  // -------------------------------------------------------------------------------------------------
+  remaining() {
+    return this.view.byteLength - this.pos;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readByte() {
+    const v = this.view.getInt8(this.pos);
+    this.pos += 1;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readUByte() {
+    const v = this.view.getUint8(this.pos);
+    this.pos += 1;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readWord() {
+    const v = this.view.getUint16(this.pos, true);
+    this.pos += 2;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readDword() {
+    const v = this.view.getInt32(this.pos, true);
+    this.pos += 4;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  readDouble() {
+    const v = this.view.getFloat64(this.pos, true);
+    this.pos += 8;
+    return v;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads a double at an absolute position without changing the current position.
+   */
+  peekDouble(position: number) {
+    return this.view.getFloat64(position, true);
+  }
+  /** 【追加 0.964】位置を変えずに DWORD を読む */
+  peekDword(position: number) {
+    return this.view.getUint32(position, true);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads raw bytes.
+   */
+  readBytes(len: number) {
+    if (len < 0 || this.pos + len > this.view.byteLength) throw new FormatError("EOF");
+    const arr = new Uint8Array(this.view.buffer, this.view.byteOffset + this.pos, len);
+    this.pos += len;
+    return arr;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads an MFC CString: byte-length prefix, or 0xFF marker + WORD length.
+   * Decoded from Shift_JIS (validated UTF-8 first to handle misidentified files).
+   */
+  readCString() {
+    // 【変更 0.759】長さは MFC の AfxReadStringLength の規則で読む: BYTE (0xFF 未満ならそれが長さ)、0xFF なら WORD、
+    // WORD が 0xFFFE なら Unicode の印で、続けて長さを最初から (BYTE → WORD) 読み直す。WORD が 0xFFFF なら DWORD が長さ。
+    // 0.758 までは Unicode の印のあとの長さを必ず 1 バイトで読み、ANSI の 0xFFFF を長さとしていたので、255 文字以上の
+    // Unicode の文字列と 65,535 バイト以上の文字列で、続くデータの読み位置がずれていた (0.701 と 0.720 のレビュー)。
+    // 【重大バグ修正 (以前)】0xFF の後の WORD が 0xFFFE のときは長さではなく Unicode の印。「長さ 65534」と誤読すると以降が破綻する。
+    let unicode = false;
+    let len = this.readUByte();
+    if (len === 0xFF) {
+      let word = this.readWord();
+      if (word === 0xFFFE) {
+        unicode = true;
+        len = this.readUByte();
+        word = len === 0xFF ? this.readWord() : -1;
+      }
+      if (word >= 0) len = word === 0xFFFF ? this.readDword() >>> 0 : word;
+    }
+    if (len === 0) return "";
+    const byteLen = unicode ? len * 2 : len;
+    if (byteLen > this.remaining()) throw new FormatError("JWW の文字列の長さがファイルの残りを超えています: " + byteLen);
+    if (unicode) return new TextDecoder('utf-16le').decode(this.readBytes(byteLen));
+    const bytes = this.readBytes(len);
+    // 【修正】mathacadはUTF-8として厳密に妥当か検証したうえでUTF-8を優先し、
+    // ダメな場合のみShift_JISにフォールバックする。以前は順序が逆だった。
+    try {
+      return new TextDecoder('utf-8', {
+        fatal: true
+      }).decode(bytes);
+    } catch (e) {
+      return new TextDecoder('shift_jis').decode(bytes);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Searches forward for the byte pattern 0xFF 0xFF followed by a valid class name.
+   * Returns the position of the 0xFF 0xFF marker, or -1 if not found.
+   */
+  findMfcClassTag(className: string) {
+    const nameBytes = new TextEncoder().encode(className);
+    const limit = this.view.byteLength - 6 - nameBytes.length;
+    for (let i = this.pos; i < limit; i++) {
+      if (this.view.getUint8(i) === 0xFF && this.view.getUint8(i + 1) === 0xFF) {
+        const nameLen = this.view.getUint16(i + 4, true);
+        if (nameLen === nameBytes.length) {
+          let match = true;
+          for (let j = 0; j < nameLen; j++) {
+            if (this.view.getUint8(i + 6 + j) !== nameBytes[j]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) return i;
+        }
+      }
+    }
+    return -1;
+  }
+}
+// =================================================================================================
+export class MfcClassTracker {
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare mapCount: number;
+  declare classAtIndex: Record<number, string>;
+  // -------------------------------------------------------------------------------------------------
+  constructor() {
+    this.mapCount = 1;
+    this.classAtIndex = {};
+  }
+  // DWG のクラス表/オブジェクト表を、読み進めた順に数えながら覚える。
+  //
+  // DWG はオブジェクトの型を「表の何番目か」で持つため、出てきた順に
+  // 番号を振らないと型が引けない。registerObject は名前を持たない
+  // エントリで、番号だけ進めれば足りる。
+  registerClass(name: string) {
+    this.classAtIndex[this.mapCount++] = name;
+  }
+  registerObject() {
+    this.mapCount++;
+  }
+  classAtIndexStr(index: number) {
+    return this.classAtIndex[index];
+  }
+}
+// =================================================================================================
+/**
+ * Reader for JWW (Jw_cad) binary file format.
+ * <p>
+ * JWW files use MFC CArchive serialization with a heterogeneous CObArray
+ * for the main entity list. Entity types are identified by MFC class tags
+ * where class references use the shared map index (not a sequential counter).
+ * <p>
+ * Supported entity types: CDataSen (line), CDataEnko (arc/circle/ellipse),
+ * CDataTen (point), CDataMoji (text), CDataSolid (filled shape),
+ * CDataBlock (block reference), CDataSunpou (dimension → line + text).
+ * <p>
+ * Reference: <a href="https://www.jwcad.net/jwdatafmt.txt">JWW Data Format</a>
+ */
+export class JwwReader { // mathacad/reader/jww/JwwReader.java
+  // -------------------------------------------------------------------------------------------------
+  // 【修正】引数を buffer に変更し、最初の2行を書き換え
+  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
+    const reader = new JwwBinaryReader(buffer);
+    reader.colors = JwwReader.readHeaderColors(buffer);   // 【追加 0.758】
+    const magic = String.fromCharCode(...reader.readBytes(8));
+    if (magic !== 'JwwData.') throw new FormatError("Not a JWW file");
+    const version = reader.readDword();
+    if (version < 200) throw new UserError("JWW version too old");
+    const memo = reader.readCString();
+    const paperSizeCode = reader.readDword();
+    const writeGroup = reader.readDword(); // m_nWriteGLay
+    const groupScales = [];
+    const basePos = reader.position();
+    // 【追加 0.964】レイヤグループ・レイヤの状態 (0 非表示・1 表示のみ・2 編集可・3 書込)。グループごとに 148 バイト
+    // (m_anGLay・m_anWriteLay・縮尺・m_anGLayProtect・16 × (m_aanLay・保護))。0.963 までは縮尺だけを読み、非表示のレイヤも
+    // 描いた (0.963 のレビュー C-2)。書込みレイヤは jw_cad でも隠せないので、状態が 0 でも表示にする
+    const hidden = new Set<string>();
+    for (let g = 0; g < 16; g++) {
+      try {
+        const s = reader.peekDouble(basePos + g * 148 + 8);
+        groupScales.push(s > 0 && s < 1000000 && !isNaN(s) ? s : 1.0);
+      } catch (e) {
+        groupScales.push(1.0);
+      }
+      try {
+        const gState = reader.peekDword(basePos + g * 148), writeLay = reader.peekDword(basePos + g * 148 + 4);
+        for (let l = 0; l < 16; l++) {
+          const lState = reader.peekDword(basePos + g * 148 + 20 + l * 8);
+          const isWrite = g === writeGroup && l === writeLay;
+          if ((gState === 0 && g !== writeGroup) || (lState === 0 && !isWrite)) hidden.add(`G${g}-L${l}`);
+        }
+      } catch (e) {
+        ParseWarn.skip('JwwReader.layerState', e);   // 見出しの短い JWW はレイヤの状態を読まない (全部表示)
+      }
+    }
+    reader.setPosition(basePos + 16 * 148);
+    let entityStart = -1;
+    for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
+      reader.setPosition(0);
+      const pos = reader.findMfcClassTag(cn);
+      if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
+    }
+    if (entityStart < 0) throw new FormatError("Could not find entity data section");
+    const entityCount = JwwReader.readMfcCount(reader, entityStart);
+    const mfc = new MfcClassTracker();
+    let entities: CadEntity[] = [];
+    const blocks: Record<string, CadBlock> = {};
+    for (let i = 0; i < entityCount; i++) {
+      // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
+      let className;
+      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); break; }
+      if (!className) {
+        mfc.registerObject();
+        continue;
+      }
+      try {
+        JwwReader.parseEntityInto(reader, className, version, entities);
+      } catch (e) {
+        ParseWarn.skip("JwwReader.parseEntityInto", e);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
+        break;
+      }
+    }
+    // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
+    // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
+    // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
+    // 「View_Direct2d = 0」等)。これは可視の図面内容ではなく、jw_cad自身も
+    // 画面上には表示しない。以前はこれをそのまま図面エンティティとして扱って
+    // いたため、図面全体のバウンディングボックス計算がy=-1000まで異常に拡大され、
+    // 本来1ページに収まるはずの図面が「複数ページへの分割が必要」と誤判定され、
+    // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
+    // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
+    entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
+    JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
+    JwwReader.applyTextHeightCorrection(entities, blocks);
+    const expanded = [];
+    const toRemove = new Set();
+    const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
+    // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
+    for (const e of entities) {
+      if (e instanceof CadInsert) {
+        const b = blocks[e.blockName()];
+        if (b) {
+          for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
+          toRemove.add(e);
+        }
+      }
+    }
+    entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない。JWW に寸法ブロックは無く (寸法データは文字を 1 つだけ持つ)、0.871 までは面積表の同じ値の行などを消していた
+    // (見本の mensekihyo.jww で 48 個のうち 4 個。0.848 のレビュー C3)
+    const layers: Record<string, CadLayer> = {
+      "0": CadLayer.defaultLayer()
+    };
+    for (const e of entities) {
+      const ln = e._props.layerName;
+      if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
+    }
+    // Paper sizes: index → {width_mm, height_mm}
+    const pSizes = [
+      [841, 1189], // 0: A0
+      [594, 841], // 1: A1
+      [420, 594], // 2: A2
+      [297, 420], // 3: A3
+      [210, 297] // 4: A4
+    ];
+    let paperW = 0,
+      paperH = 0;
+    if (paperSizeCode >= 0 && paperSizeCode < pSizes.length) {
+      paperW = pSizes[paperSizeCode][1];
+      paperH = pSizes[paperSizeCode][0];
+    }
+    let paperLayouts: PaperLayout[] = [];
+    if (paperW > 0 && paperH > 0 && entities.length > 0) {
+      paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
+      // 【修正 0.475】用紙が 1 枚もできなかったときは、図形をモデル空間に残す。0.474 までは用紙 0 枚・図形 0 件になり、
+      // 何も描かれなかった (中身が用紙の 1.1 倍を超え、仕切り線が無く、どの升目も用紙の 1 割に届かないとき)
+      if (paperLayouts.length) entities = []; // All entities mapped to pages
+    }
+    const header = new CadHeader({
+      "$JWWVERSION": String(version),
+      "$MEMO": memo,
+      "$PAPERSIZE": String(paperSizeCode)
+    });
+    return new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【バグ修正 0.131】要素数を WORD 1 個としてしか読んでいなかった。
+  //
+  // JWW の図形一覧は MFC の CObArray として直列化されており、その要素数は
+  // CArchive::WriteCount が次の 2 通りで書く:
+  //     0xFFFF 未満 … WORD 1 個
+  //     0xFFFF 以上 … WORD 0xFFFF に続けて DWORD
+  // 以前は entityStart-2 の WORD を無条件に件数として読んでいたため、
+  // 65,535 件以上の図面では「DWORD の上位ワード」を件数と誤読していた。
+  // 例えば 100,000 件 (0x000186A0) なら 1 と読まれ、図形が 1 個だけ
+  // 読まれた時点で終わる = 実質ほぼ真っ白になる。
+  //
+  // ややこしいのは、拡張形式かどうかを目印の 0xFFFF だけでは判定しきれない点。
+  // 通常形式でも「件数の 6 バイト手前がたまたま FF FF」というファイルはありえて、
+  // そのとき DWORD として読むと上位に本来の件数が乗るため、値の大小だけでは
+  // 区別できない (件数 12 なら 12<<16 = 786,432 という、それらしい値になる)。
+  // そこで、残りのファイル長から見て有り得ない件数なら拡張形式ではないと
+  // みなす。1 要素は最小のもの (CDataTen) でも 35 バイト前後を占めるので、
+  // 「残りバイト数 ÷ 16」を超える件数は物理的にありえない。
+  // この判定に外れた場合は従来と 1 バイトも変わらない読み方に落ちる。
+  static readMfcCount(reader: JwwBinaryReader, tagPos: number) {
+    if (tagPos >= 6) {
+      reader.setPosition(tagPos);
+      const restBytes = reader.remaining();
+      reader.setPosition(tagPos - 6);
+      const escape = reader.readWord();          // 拡張形式なら 0xFFFF
+      const wide = reader.readDword() >>> 0;     // 続く DWORD が真の件数
+      if (escape === 0xFFFF && wide >= 0xFFFF && wide <= restBytes / 16) return wide;
+    }
+    reader.setPosition(tagPos - 2);
+    return reader.readWord();
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Reads an MFC class tag and returns the class name.
+   * Handles both new class registrations (0xFFFF) and existing class references (0x8xxx).
+   */
+  static readMfcClassTag(reader: JwwBinaryReader, mfc: MfcClassTracker) {
+    const tag = reader.readWord();
+    if (tag === 0xFFFF) {
+      reader.readWord();
+      const nameLen = reader.readWord();
+      const className = String.fromCharCode(...reader.readBytes(nameLen));
+      mfc.registerClass(className);
+      mfc.registerObject();
+      return className;
+    } else if (tag === 0x7FFF) {
+      // 【修正 0.858】MFC は、通し番号が 0x7FFF 以上になると WORD 0x7FFF に続けて DWORD で書く (最上位ビットが立っていればクラスの番号)。
+      //   0.857 までは 0x7FFF を「クラスなし」と読んで DWORD を残し、図形が約 3 万個を超えた図面で、その後に初めて出た種類の
+      //   2 個目から読み位置がずれた (2 つ目以降のブロック定義が全部無くなる)。0.802 のレビューの C2。
+      const big = reader.readDword() >>> 0;
+      if ((big & 0x80000000) === 0) return null;   // 既出の図形そのものへの参照 (jw_cad は書かない)
+      const className = mfc.classAtIndexStr(big & 0x7FFFFFFF);
+      mfc.registerObject();
+      return className;
+    } else if ((tag & 0x8000) !== 0) {
+      const className = mfc.classAtIndexStr(tag & 0x7FFF);
+      mfc.registerObject();
+      return className;
+    }
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.604】jw_cad の線種の番号 → 線種の名前 (コードレビュー_0602 の R1)。
+  //   1 実線、2〜4 点線 1〜3、5・6 一点鎖 1・2、7・8 二点鎖 1・2、9 補助線種、11〜15 ランダム線 1〜5、16〜19 倍長線種 6〜9、30 以上 SXF の拡張線種。
+  //   0.603 までは線種を線色 (WORD) の上位バイトから読んでいて、番号はいつも 0 (実線) だった。表も 0 始まりの別の並びだった。
+  //   形は jw_cad の既定の形に近い長さ (用紙の mm) にした。図面の見出しにある形 (m_alLType) はまだ読まない。
+  //   ランダム線 (波線) は描けないので実線、SXF の拡張線種は形の定義を読まないので実線のまま。
+  static JWW_LT_NAMES: Record<number, string> = {
+    2: "JWW_DOT1", 3: "JWW_DOT2", 4: "JWW_DOT3", 5: "JWW_CHAIN1", 6: "JWW_CHAIN2", 7: "JWW_CHAIN3", 8: "JWW_CHAIN4", 9: "JWW_AUX",
+    16: "JWW_W6", 17: "JWW_W7", 18: "JWW_W8", 19: "JWW_W9"
+  };
+  /** 線種の形 (用紙の mm。正 = 線、負 = 空き) */
+  static jwwLineTypes() {
+    const t: Record<string, number[]> = {
+      "JWW_DOT1": [1.0, -0.7],                       // 点線1 (細かい)
+      "JWW_DOT2": [2.0, -1.0],                       // 点線2
+      "JWW_DOT3": [4.0, -1.5],                       // 点線3 (粗い)
+      "JWW_CHAIN1": [6.0, -1.0, 0.5, -1.0],          // 一点鎖1
+      "JWW_CHAIN2": [10.0, -1.5, 1.0, -1.5],         // 一点鎖2
+      "JWW_CHAIN3": [6.0, -1.0, 0.5, -1.0, 0.5, -1.0],   // 二点鎖1
+      "JWW_CHAIN4": [10.0, -1.5, 1.0, -1.5, 1.0, -1.5],  // 二点鎖2
+      "JWW_AUX": [0.5, -1.0]                         // 補助線種
+    };
+    // 倍長線種 6〜9 は一点鎖2・二点鎖1・二点鎖2・補助線種の 2 倍の長さ
+    t["JWW_W6"] = t["JWW_CHAIN2"].map(v => v * 2);
+    t["JWW_W7"] = t["JWW_CHAIN3"].map(v => v * 2);
+    t["JWW_W8"] = t["JWW_CHAIN4"].map(v => v * 2);
+    t["JWW_W9"] = t["JWW_AUX"].map(v => v * 2);
+    return t;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.758】線色 0〜9 の既定の描き方 (印刷向け。白い地で読みやすい) と、jw_cad の画面表示色の既定値 (見出しが読めない図面に使う。
+  // 見本の .jww は版 2.30〜7.00 のすべてがこの値)。0 は背景色
+  static JWW_PRINT_COLORS = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
+  static JWW_SCREEN_COLORS = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.758】見出しの色の表を読む。jwdatafmt.txt の見出しの並びのとおり先頭から順に読み、
+   * 画面表示色 (色番号 0〜9) と、Ver4.20 以降は SXF 対応拡張線色の画面表示色 (0〜256) を取る。
+   * 図形の読み (途中を飛ばして図形の始まりを探す) とは別の読み手で読むので、ここが失敗しても図形は今までどおり読める。
+   * 色の値 (COLORREF = 0x00BBGGRR) が色として有り得ない、または途中で切れたときは null (既定の色を使う)。
+   */
+  static readHeaderColors(buffer: ArrayBuffer): JwwColors | null {
+    try {
+      const r = new JwwBinaryReader(buffer);
+      r.setPosition(8);
+      const ver = r.readDword();
+      r.readCString();                                  // ファイルメモ
+      r.readDword(); r.readDword();                     // 図面サイズ、書込レイヤグループ
+      r.setPosition(r.position() + 16 * 148);           // レイヤグループ・レイヤ状態
+      for (let i = 0; i < 14 + 5 + 1; i++) r.readDword();   // ダミー 14、寸法関係の設定 5、ダミー 1
+      const width100 = r.readDword() < 0;              // 線描画の最大幅 (負の値は「線幅を 1/100mm 単位とする」)
+      r.readDouble(); r.readDouble(); r.readDouble();   // プリンタ出力範囲の原点、倍率
+      r.readDword(); r.readDword();                     // プリンタ 90° 回転など、目盛設定モード
+      for (let i = 0; i < 5; i++) r.readDouble();       // 目盛の最小間隔・間隔 X Y・基準点 X Y
+      for (let i = 0; i < 16 * 16 + 16; i++) r.readCString();   // レイヤ名、レイヤグループ名
+      r.readDouble(); r.readDouble(); r.readDword(); r.readDouble();   // 日影計算の条件
+      if (ver >= 300) { r.readDouble(); r.readDouble(); }   // 天空図の条件
+      r.readDword();                                    // 2.5D の計算単位
+      for (let i = 0; i < 6; i++) r.readDouble();       // 保存時の画面倍率と原点、範囲記憶倍率と基準点
+      if (ver >= 300) for (let n = 0; n < 8; n++) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }
+      else for (let n = 0; n < 4; n++) { r.readDouble(); r.readDouble(); r.readDouble(); }   // マークジャンプ
+      if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }   // 文字の描画状態
+      for (let i = 0; i < 11; i++) r.readDouble();      // 複線間隔 10、両側複線の留線出
+      const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join('');
+      const ok = (c: number) => c >>> 0 <= 0xFFFFFF;
+      const screen: string[] = [];
+      for (let n = 0; n <= 9; n++) {
+        const c = r.readDword(); r.readDword();         // 画面表示色、線幅
+        if (!ok(c)) return null;
+        screen.push(hex(c));
+      }
+      let ext: string[] | null = null;
+      if (ver >= 420) {
+        // プリンタ出力色 0〜9、線種 2〜9、ランダム線 11〜15、倍長線種 16〜19、実点の描画〜表示のみレイヤの指定 11 個
+        for (let n = 0; n <= 9; n++) { r.readDword(); r.readDword(); r.readDouble(); }
+        for (let i = 0; i < 8 * 4 + 5 * 5 + 4 * 4 + 11; i++) r.readDword();
+        for (let i = 0; i < 5; i++) r.readDword();      // 作図時間、2.5D の視点の設定と水平角 (Ver2.23 以降)
+        for (let i = 0; i < 5 + 4; i++) r.readDouble();   // 2.5D の視点 (Ver2.23 以降)、長さ・矩形・半径の最終値 (Ver2.25 以降)
+        r.readDword(); r.readDword();                   // ソリッドの任意色 (Ver2.30 以降)
+        ext = [];
+        for (let n = 0; n <= 256; n++) {
+          const c = r.readDword(); r.readDword();       // SXF 対応拡張線色の画面表示色、線幅
+          if (!ok(c)) { ext = null; break; }
+          ext.push(hex(c));
+        }
+      }
+      return { screen, ext, width100 };
+    } catch (e) {
+      ParseWarn.skip("JwwReader.readHeaderColors", e);
+      return null;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static readCDataBase(reader: JwwBinaryReader, version: number, isText = false) {
+    const groupNum = reader.readDword();   // 曲線属性番号
+    // 【修正 0.604】jwdatafmt.txt の CData::Serialize のとおり BYTE 線種・WORD 線色 で読む (コードレビュー_0602 の R1)。
+    // 0.603 までは「属性・色・線種」の 3 バイトと読み、線種は線色の上位バイト (いつも 0) になって、破線もすべて実線で描いていた。
+    // 点 (CDataTen) では線種の BYTE が 100 のとき印つき。その判定に使うので penAttr にも線種の BYTE を入れる。
+    // 線色 100 以上は SXF の拡張線色 (番号 - 100)。
+    const lineStyle = reader.readUByte(),
+      colorNum = reader.readWord();
+    const penAttr = lineStyle;
+    const width = version >= 351 ? reader.readWord() : 0;
+    const layerNum = reader.readWord(),
+      layerGroupNum = reader.readWord(),
+      flags = reader.readWord();
+    const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
+    let lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
+    // 【追加 0.758】図形ごとの線幅 (線色幅 WORD)。見出しが「線幅を 1/100mm 単位とする」の図面で 0 でないときだけ、値 ÷ 100 mm を使う
+    // (0 は線色ごとの幅)。1/100mm 単位でない図面での値の意味は仕様から読み取れないので使わない。文字ではこの WORD は寸法値設定の印
+    if (!isText && width > 0 && reader.colors && reader.colors.width100) lwMm = width / 100;
+    const lineType = Object.prototype.hasOwnProperty.call(JwwReader.JWW_LT_NAMES, lineStyle) ? JwwReader.JWW_LT_NAMES[lineStyle] : "";
+    // 【変更 0.758】線色 0〜9 は今までどおり印刷向けの色 (1〜7 は黒、8 は灰、9 は薄灰) にし、jw_cad の画面の色を jwwScreenColor に持つ
+    // (設定で切り替える)。線色 100 以上の SXF の拡張線色は、見出しの拡張線色の表 (無ければ SXF の標準 16 色) から引く。
+    // 0.670 までは番号から 100 を引いて 0〜9 の表に当てていたので、SXF の赤も黒になり、白 (8) と牡丹 (9) は灰になっていた。
+    let color: string;
+    let screen: string | null = null;
+    if (colorNum >= 100) {
+      const ext = reader.colors && reader.colors.ext;
+      color = (ext && ext[pen]) || SxfConstants.colorByIndex(pen);
+    } else {
+      color = JwwReader.JWW_PRINT_COLORS[pen] || "#000000";
+      screen = ((reader.colors && reader.colors.screen) || JwwReader.JWW_SCREEN_COLORS)[pen] || null;
+    }
+    // jw_cad にも ByLayer は無いので明示色として保持する
+    const props = EntityProperties.of(`G${layerGroupNum}-L${layerNum}`, CadColor.fromHex(color, CadColor.RGB), lineType, lwMm);
+    if (screen && screen !== color) props.jwwScreenColor = CadColor.fromHex(screen, CadColor.RGB);
+    props.penAttr = penAttr;
+    props.penNumber = colorNum;   // 【変更 0.758】ファイルの線色番号のまま (ソリッドの任意色 10 の判定に使う。拡張線色 110 を 10 と取り違えない)
+    return props;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseEntityInto(reader: JwwBinaryReader, className: string, version: number, entities: CadEntity[]) {
+    if (className === "CDataSunpou") {
+      JwwReader.readCDataBase(reader, version);
+      entities.push(JwwReader.parseCDataSen(reader, version));
+      const text = JwwReader.parseCDataMoji(reader, version);
+      if (text.text()) entities.push(text);
+      // 【追加 0.602】Ver4.20 以降の寸法データは、文字のあとに続きがある (jwdatafmt.txt の CDataSunpou::Serialize)。
+      // SXF のモード (WORD)、補助線 1・2 (線)、矢印の点 1・2 と基準点 1・2 (点)。
+      // 以前は読まずに止めていたので、SXF 形式の寸法が入った図面では最初の寸法で読みがずれていた。
+      if (version >= 420) {
+        reader.readWord();   // m_bSxfMode
+        for (let i = 0; i < 2; i++) {
+          const ho = JwwReader.parseCDataSen(reader, version);
+          if (ho.start().x !== ho.end().x || ho.start().y !== ho.end().y) entities.push(ho);
+        }
+        // 【変更 0.604】点 4 つのうち前の 2 つは矢印 (線種 100 の印つきの点)。ほかの印つきの点と同じに点として描く (コードレビュー_0602 の R2)。
+        // 後ろの 2 つ (基準点) は位置合わせのため読むだけで描かない
+        for (let i = 0; i < 4; i++) {
+          const t = JwwReader.parseCDataTen(reader, version);
+          if (i < 2 && t && t.properties().penAttr === 100) entities.push(t);   // 【変更 0.872】印つきの点だけ (実点を返すようにしたので、ここは今までと同じものに限る)
+        }
+      }
+    } else {
+      const e = JwwReader.parseEntity(reader, className, version);
+      if (e) entities.push(e);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseEntity(reader: JwwBinaryReader, className: string, version: number) {
+    if (className === "CDataSen") return JwwReader.parseCDataSen(reader, version);
+    if (className === "CDataMoji") return JwwReader.parseCDataMoji(reader, version);
+    if (className === "CDataEnko") return JwwReader.parseCDataEnko(reader, version);
+    if (className === "CDataBlock") return JwwReader.parseCDataBlock(reader, version);
+    if (className === "CDataTen") return JwwReader.parseCDataTen(reader, version);
+    if (className === "CDataSolid") return JwwReader.parseCDataSolid(reader, version);
+    throw new FormatError("Unknown JWW entity type: " + className);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataSen(reader: JwwBinaryReader, version: number) {
+    const p = JwwReader.readCDataBase(reader, version);
+    return new CadLine(new Point2D(reader.readDouble(), reader.readDouble()), new Point2D(reader.readDouble(), reader.readDouble()), p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataMoji(reader: JwwBinaryReader, version: number) {
+    const p = JwwReader.readCDataBase(reader, version, true);
+    p.lineTypeName = '';   // 【追加 0.604】文字の線種の BYTE は基点の位置 (線種ではない)
+    const sx = reader.readDouble(),
+      sy = reader.readDouble(),
+      ex = reader.readDouble(),
+      ey = reader.readDouble();
+    reader.readDword();   // 文字種 (斜体・太字の加算つき。斜体と太字は描き分けられないので使わない)
+    const sizeX = reader.readDouble(),
+      sizeY = reader.readDouble();
+    const spacing = reader.readDouble();   // 文字間隔
+    const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
+    const fontName = reader.readCString(),
+      text = reader.readCString();
+    // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
+    // Use sizeY directly as the character height, matching LibreCAD behavior.
+    let h = sizeY;
+    if (h <= 0) h = Math.abs(sizeX);
+    if (h <= 0) h = 2.5;
+    const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
+    JwwReader.applyTextPitch(t, sizeX, h, spacing, Math.hypot(ex - sx, ey - sy));
+    return t;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.616】文字の幅と字間。jw_cad は全角を横のサイズ、半角をその半分で送り、字間も半角のあとは半分にする。
+   * 見本の文字 1,646 個のうち 1,595 個は、この送りの合計が始点から終点までの長さにちょうど合う。
+   * 描画の等幅組み (SXF と同じ fitW・fitSp) に渡す。等幅組みは全角の幅を文字の高さとして組むので、
+   * 横と縦の比を幅の係数 wf にし、長さと字間は wf で割っておく (描画で wf 倍に縮めるため)。
+   * 長さは終点までの距離を使う (送りの合計と少し違う文字 ― Shift_JIS で 2 バイトの「×」や特殊文字 ― も終点に揃う)。
+   */
+  static applyTextPitch(t: CadText, sizeX: number, h: number, spacing: number, endDist: number) {
+    const wf = sizeX > 0 && sizeX / h > 0.1 && sizeX / h < 10 ? sizeX / h : 1;
+    t.wf = wf;
+    const s = Array.from(t.text());
+    if (s.length < 2 && !(spacing > 0)) return;   // 1 文字で字間も無いなら、組む必要がない
+    let len = endDist;
+    if (!(len > 0)) {
+      // 終点が始点と同じとき (古い版など) は、送りの合計から決める
+      const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
+      len = s.reduce((a, ch, i) => a + (full(ch) ? 1 : 0.5) * (sizeX + (i < s.length - 1 ? spacing : 0)), 0);
+    }
+    if (!(len > 0)) return;
+    t.fitW = len / wf;
+    if (spacing > 0) t.fitSp = spacing / wf;
+    t.halfSp = true;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataEnko(reader: JwwBinaryReader, version: number) {
+    const p = JwwReader.readCDataBase(reader, version);
+    const cx = reader.readDouble(),
+      cy = reader.readDouble(),
+      r = reader.readDouble();
+    const sa = reader.readDouble(), // radians (not scaled)
+      arc = reader.readDouble(), // sweep in radians (not scaled)
+      rot = reader.readDouble(), // rotation in radians (not scaled)
+      ecc = reader.readDouble(); // ratio (not scaled)
+    const full = reader.readDword();
+    return JwwReader.enkoOutline(cx, cy, r, sa, arc, rot, ecc, full !== 0, p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.605】円・円弧・楕円の外形。円弧データと、外形だけで描く円のソリッドで使う (角度は弧度)
+  static enkoOutline(cx: number, cy: number, r: number, sa: number, arc: number, rot: number, ecc: number, isFull: boolean, p: EntityProperties) {
+    // Full circle or ellipse
+    if (isFull) {
+      if (Math.abs(ecc - 1.0) < 1e-6) {
+        return new CadCircle(new Point2D(cx, cy), r, p);
+      } else {
+        // Ellipse: major axis along rotation angle
+        return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, 0, 2 * Math.PI, p);
+      }
+    } else {
+      // Arc or elliptical arc
+      if (Math.abs(ecc - 1.0) < 1e-6) {
+        // mathacad同様、負の角度になり得るケースに備えて剰余を二重に取る
+        const norm = (deg: number) => (((deg % 360) + 360) % 360);
+        let startDeg = norm((sa + rot) * 180 / Math.PI);
+        let endDeg = norm((sa + arc + rot) * 180 / Math.PI);
+        // 【重大バグ修正】arc(掃引角)は負値(時計回り)を取り得るが、start/endを
+        // 独立に[0,360)へ正規化するとこの符号(方向)情報が失われ、負のarcを持つ
+        // 円弧が常に補角側(本来と逆側、270°等)で描画されていた。SFC(arc_featureの
+        // ps[7])・P21(TRIMMED_CURVEのsense_agreement)で見つかったのと同じ
+        // 「方向情報の欠落」パターン。arcが負の場合は開始・終了をスワップすることで
+        // 正しい掃引方向にする(実データ171件全てで180°超スイープが解消することを確認済み)。
+        if (arc < 0) {
+          const tmp = startDeg;
+          startDeg = endDeg;
+          endDeg = tmp;
+        }
+        return new CadArc(new Point2D(cx, cy), r, startDeg, endDeg, p);
+      } else {
+        // 【修正 0.209】負の開き角は始まりと終わりを入れ替える (円弧と同じ。逆側を描いていた)
+        return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, arc < 0 ? sa + arc : sa, arc < 0 ? sa : sa + arc, p);
+      }
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataBlock(reader: JwwBinaryReader, version: number) {
+    // 【重大修正】以前は bNum(double,8B)+dword+dword+insertPt(2×double)+scaleX+scaleY+rot で
+    // 計56バイト読んでいたが、mathacadの実構造は rx,ry,sx,sy,rotation(5×double)+blockIndex(dword)
+    // の計44バイト。ズレたままだとこのエンティティ以降の解析位置が全てずれ、
+    // ファイル内に一つでもブロック挿入(CDataBlock)があると以降の図形が全て壊れる。
+    const p = JwwReader.readCDataBase(reader, version);
+    p.lineTypeName = '';   // 【追加 0.604】部品の線種は部品の中の図形が持つ
+    const rx = reader.readDouble(),
+      ry = reader.readDouble(); // block insertion point (基点)
+    const sx = reader.readDouble(),
+      sy = reader.readDouble(); // block scale factors (not coordinates)
+    const rot = reader.readDouble(); // radians
+    const blockIndex = reader.readDword();
+    return new CadInsert("BLOCK_" + blockIndex, new Point2D(rx, ry), sx, sy, rot * 180 / Math.PI, p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Parses CDataTen (point data). Returns null for 仮点 (m_bKariten != 0, 印刷されない作図用の点).
+   * Returns CadPoint for 実点 and for explicit point markers (penAttr==100).
+   */
+  static parseCDataTen(reader: JwwBinaryReader, version: number) {
+    const p = JwwReader.readCDataBase(reader, version);
+    const px = reader.readDouble(),
+      py = reader.readDouble();
+    const kariten = reader.readDword(); // 仮点の印 (m_bKariten。0 でなければ仮点)
+    // 【重大修正】判定はisTemp(直後に読んだ無関係なDWORD)ではなく、CDataBase由来のpenAttrで行う。
+    // mathacad: if (base.penAttr() == 100) のみ追加3フィールド(markerCode/rotation/scale)が存在する。
+    if (p.penAttr === 100) {
+      reader.readDword(); // markerCode
+      reader.readDouble(); // rotation
+      reader.readDouble(); // scale
+      return new CadPoint(new Point2D(px, py), p);
+    }
+    // 【修正 0.872】仮点でない点 (実点) は描く。実点は印刷される図形で、寸法線の端・測点・基準点に使う。0.871 までは「通常の点は補助要素」として
+    // 仮点かどうかを見ずに全部捨てていた (見本の 見本の平面例.jww で寸法線の端の 10 個。jw_cad が書いた同じ図面の SFC・DXF には点がある。0.848 のレビュー C10)。
+    // 仮点 (印刷されない作図用の点) は今までどおり描かない
+    if (kariten === 0) return new CadPoint(new Point2D(px, py), p);
+    return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  static parseCDataSolid(reader: JwwBinaryReader, version: number) {
+    const p = JwwReader.readCDataBase(reader, version);
+    // 【重大バグ修正】ファイルのバイト順を p1,p4,p2,p3 とラベル付けしていたが、
+    // これは共通のCadSolid描画ロジック(p1→p2→p4→p3の対角順、SXF/DXF由来)と
+    // 噛み合わず、JWW由来のハッチング(CDataSolid)が蝶ネクタイ状に自己交差して
+    // 描画される原因になっていた。実データで検証したところ、ファイルは単純に
+    // 四角形の頂点を順番(隣接順)に格納しており、p1,p2,p4,p3とラベル付けすることで
+    // 共通描画ロジック(p1→p2→p4→p3)がそのまま正しい非交差の四角形を描くようになる。
+    const p1x = reader.readDouble(),
+      p1y = reader.readDouble(),
+      p2x = reader.readDouble(),
+      p2y = reader.readDouble();
+    const p4x = reader.readDouble(),
+      p4y = reader.readDouble(),
+      p3x = reader.readDouble(),
+      p3y = reader.readDouble();
+    // mathacadは pen==10 のRGB(DWORD)を読み捨てるだけで独自色には使わない。
+    // 独自色を適用すると他箇所と色表現(hex文字列)が食い違い、白黒補正等が効かなくなる。
+    if (p.penNumber === 10) {
+      // 【変更 0.758】任意色の RGB (COLORREF)。既定の描き方では今までどおり使わず、jw_cad の画面の色にしたときに使う
+      const c = reader.readDword();
+      if (c >>> 0 <= 0xFFFFFF) p.jwwScreenColor = CadColor.fromHex('#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join(''), CadColor.RGB);
+    }
+    // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
+    // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。
+    if (p.penAttr >= 101) return JwwReader.circleSolid(p1x, p1y, p2x, p2y, p4x, p4y, p3x, p3y, p);
+    return new CadSolid(new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p3x, p3y), new Point2D(p4x, p4y), p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.605】円のソリッド。値は読んだ順に 中心 X・Y、半径、扁平率、傾き角、開始角、円弧角、種類 (角度は弧度)。
+   * 塗りつぶし (CadHatch) の多角形にする。角度は円弧データと同じく傾き角 + 開始角から、円弧角の向き (負は時計回り) に取る。
+   *   線種 101: 種類 100 は全円、0 は扇形、5 は弓形、-1 は外側円弧 (円弧と両端の接線で囲む所。円弧角は 90° 以下)
+   *   線種 105・106: 円環。種類の欄が内側の円の半径。106 の楕円は外と内の差を長軸と短軸で同じにする。全円かは円弧角で決まる
+   *   線種 111 (円周) と仕様に無い線種: 塗り方が分からないので、外形の線だけ描く
+   */
+  static circleSolid(cx: number, cy: number, r: number, ecc: number, rot: number, sa: number, arc: number, kind: number, p: EntityProperties): CadEntity {
+    const style = p.penAttr;
+    const full = (style === 101 && kind === 100) || Math.abs(arc) >= 2 * Math.PI - 1e-9;
+    if (!(r > 0) || !(ecc > 0) || (style !== 101 && style !== 105 && style !== 106)) {
+      return JwwReader.enkoOutline(cx, cy, r, sa, arc, rot, ecc, style === 111 ? kind === 100 : full, p);
+    }
+    const cos = Math.cos(rot), sin = Math.sin(rot);
+    // 楕円の上の点 (k 倍した位置まで出せる。外側円弧の角に使う)
+    const at = (rx: number, ry: number, t: number, k = 1) => {
+      const x = rx * k * Math.cos(t), y = ry * k * Math.sin(t);
+      return new Point2D(cx + x * cos - y * sin, cy + x * sin + y * cos);
+    };
+    const sweep = full ? 2 * Math.PI : arc;
+    const n = Math.max(8, Math.ceil(Math.abs(sweep) / (2 * Math.PI) * 128));
+    const curve = (rx: number, ry: number) => {
+      const pts: Point2D[] = [];
+      for (let i = 0; i <= n; i++) if (!(full && i === n)) pts.push(at(rx, ry, sa + sweep * i / n));
+      return pts;
+    };
+    const outer = curve(r, r * ecc);
+    let loops: Point2D[][];
+    if (style === 105 || style === 106) {
+      const ri = kind, riy = style === 106 ? r * ecc - (r - ri) : ri * ecc;
+      const inner = ri > 0 && riy > 0 ? curve(ri, riy) : [];
+      if (full) loops = inner.length ? [outer, inner] : [outer];
+      else loops = [outer.concat(inner.length ? inner.reverse() : [new Point2D(cx, cy)])];
+    } else if (full || kind === 5) {
+      loops = [outer];
+    } else if (kind === -1 && Math.cos(sweep / 2) > 1e-6) {
+      loops = [outer.concat([at(r, r * ecc, sa + sweep / 2, 1 / Math.cos(sweep / 2))])];
+    } else {
+      loops = [[new Point2D(cx, cy)].concat(outer)];   // 扇形 (仕様に無い種類もここ)
+    }
+    return Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true });
+  }
+  // -------------------------------------------------------------------------------------------------
+  // ---- Block definitions (CDataList) ----
+  static parseBlockDefinitions(reader: JwwBinaryReader, mfc: MfcClassTracker, blocks: Record<string, CadBlock>, version: number) {
+    if (reader.remaining() < 4) return;
+    try {
+      const bCnt = reader.readWord();
+      if (bCnt <= 0 || bCnt > JWW_BLOCK_ENTRIES) return;
+      for (let i = 0; i < bCnt; i++) {
+        if (JwwReader.readMfcClassTag(reader, mfc) !== "CDataList") break;
+        JwwReader.readCDataBase(reader, version);
+        const bNum = reader.readDword();
+        reader.readDword();
+        reader.readDword();
+        const bName = reader.readCString(),
+          nCnt = reader.readWord();
+        const bEnts: CadEntity[] = [];
+        for (let j = 0; j < nCnt; j++) {
+          const nCls = JwwReader.readMfcClassTag(reader, mfc);
+          if (nCls) try {
+            JwwReader.parseEntityInto(reader, nCls, version, bEnts);
+          } catch (e) {
+            break;
+          }
+        }
+        const name = bName || "BLOCK_" + bNum;
+        blocks[name] = new CadBlock(name, new Point2D(0, 0), bEnts);
+        // "BLOCK_X" での登録も常に行う（Javaの元コードに準拠）
+        if (name !== "BLOCK_" + bNum) {
+          blocks["BLOCK_" + bNum] = new CadBlock("BLOCK_" + bNum, new Point2D(0, 0), bEnts);
+        }
+      }
+    } catch (e) {
+      console.warn("JWW Block parsing error:", e);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Detects and corrects text heights for JWW files that store text at
+   * block-definition scale (half the paper-mm height).
+   * <p>
+   * Some JWW files define all entities (including direct text) at a reduced
+   * scale, with CadInsert entities using a uniform scale factor to bring
+   * block content to paper size. Direct text entities lack this INSERT
+   * expansion, so they need the same factor applied explicitly.
+   * <p>
+   * Detection: if all non-dimension CadInsert entities in the entity list
+   * share the same yScale value (>1), that factor is applied to all CadText
+   * heights in both the entity list and all block definitions.
+   */
+  static applyTextHeightCorrection(entities: CadEntity[], blocks: Record<string, CadBlock>) {
+    // Collect yScale values from non-dimension INSERTs
+    let unanScale = 0,
+      unan = true,
+      count = 0,
+      hasText = false;
+    for (const e of entities) {
+      if (e instanceof CadInsert) {
+        const b = blocks[e.blockName()];
+        if (b && !JwwReader.isDimensionLikeBlock(b)) {
+          const ys = Math.abs(e.sy);
+          count++;
+          if (unanScale === 0) unanScale = ys;
+          else if (Math.abs(unanScale - ys) > 0.001) {
+            unan = false;
+            break;
+          }
+          // Check if any scaled INSERT references a block with text
+          if (Math.abs(ys - 1.0) > 0.001 && !hasText)
+            if (b.entities().some((be: CadEntity) => be instanceof CadText)) hasText = true;
+        }
+      }
+    }
+    // Apply correction only if there's a unanimous scale > 1 across
+    // a meaningful number of non-dim INSERTs
+    if (!unan || count < 2 || unanScale <= 1.001) return;
+    // Scale direct text heights UP by unanimousScale (they are at reduced scale).
+    // Block text is NOT scaled here because it will be multiplied by the INSERT
+    // yScale during rendering, which naturally produces the correct paper-mm size.
+    for (let i = 0; i < entities.length; i++) {
+      if (entities[i] instanceof CadText) {
+        const t = entities[i] as CadText;
+        // 【修正 0.131】以前は引数 10 個で呼んでおり、縦書きフラグ(isVert)が
+        // 常に false へ戻り、文字列長(fitW)・字間(fitSp)も落ちていた。
+        // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃える。
+        // fitW/fitSp は文字高と同じ「用紙上の長さ」なので、文字高に掛けるのと
+        // 同じ倍率で拡大する(掛けないと等幅組版だけ縮小前の寸法で行われる)。
+        // 現状の JWW 経路はこの 3 つを一度も設定しないため、この変更で
+        // 挙動が変わるファイルは無い(引数 10 個でも props は正しく渡っており、
+        // 属性が消えていたわけではない)。
+        const nt = new CadText(t.pos, t.h * unanScale, t.txt, t.rot, t.wf, t.style,
+          t.ha, t.va, t.alignPt, !!t.isVert, t._props);
+        if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
+        if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
+        if (t.literal) nt.literal = true;   // 【追加 0.475】
+        if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
+        entities[i] = nt;
+      }
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static isDimensionLikeBlock(block: CadBlock) {
+    if (block.entities().length > 15) return false;
+    let hT = false,
+      hL = false,
+      hC = false;
+    for (const e of block.entities()) {
+      if (e instanceof CadText) hT = true;
+      if (e instanceof CadLine) hL = true;
+      if (e instanceof CadCircle || e instanceof CadArc) hC = true;
+    }
+    return hT && hL && !hC;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // ---- Page layout creation ----
+  /**
+   * Creates paper layouts by detecting vertical separator lines to determine
+   * page boundaries. Falls back to a fixed grid if no separators are detected.
+   */
+  static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const e of entities) {
+      const b = e.bounds();
+      if (b.minX < minX) minX = b.minX;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.minY < minY) minY = b.minY;
+      if (b.maxY > maxY) maxY = b.maxY;
+    }
+    // If content fits in a single page, return single centered layout
+    if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
+      const cx = (minX + maxX) / 2,
+        cy = (minY + maxY) / 2;
+      const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
+      return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
+    }
+    const sep = JwwReader.detectPageSeparators(entities, paperW);
+    if (sep) return JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep);
+    return JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Detects vertical separator lines that define page boundaries.
+   * Returns split positions (outer edges + interior separator midpoints)
+   * and the Y extent of the frame lines, or null if not enough separators found.
+   */
+  static detectPageSeparators(entities: CadEntity[], paperW: number) {
+    let maxVSpan = 0;
+    for (const e of entities) {
+      if (e instanceof CadLine) {
+        const dx = Math.abs(e.endPt.x - e.startPt.x),
+          dy = Math.abs(e.endPt.y - e.startPt.y);
+        if (dx < 1.0 && dy > maxVSpan) maxVSpan = dy;
+      }
+    }
+    if (maxVSpan < 100) return null;
+    const minYSpan = maxVSpan * 0.9;
+    let xPos = [],
+      fMinY = Infinity,
+      fMaxY = -Infinity;
+    for (const e of entities) {
+      if (e instanceof CadLine) {
+        const dx = Math.abs(e.endPt.x - e.startPt.x),
+          dy = Math.abs(e.endPt.y - e.startPt.y);
+        if (dx < 1.0 && dy >= minYSpan) {
+          xPos.push((e.startPt.x + e.endPt.x) / 2);
+          const yMin = Math.min(e.startPt.y, e.endPt.y),
+            yMax = Math.max(e.startPt.y, e.endPt.y);
+          if (yMin < fMinY) fMinY = yMin;
+          if (yMax > fMaxY) fMaxY = yMax;
+        }
+      }
+    }
+    if (xPos.length < 3) return null;
+    xPos.sort((a, b) => a - b);
+    let clusters = [
+      [xPos[0]]
+    ];
+    for (let i = 1; i < xPos.length; i++) {
+      const x = xPos[i],
+        cur = clusters[clusters.length - 1];
+      if (x - cur[cur.length - 1] <= 15.0) cur.push(x);
+      else clusters.push([x]);
+    }
+    const merged = [
+      [...clusters[0]]
+    ];
+    for (let i = 1; i < clusters.length; i++) {
+      const cur = clusters[i],
+        prev = merged[merged.length - 1];
+      if (cur[0] - prev[prev.length - 1] < paperW * 0.25) prev.push(...cur);
+      else merged.push([...cur]);
+    }
+    if (merged.length < 3) return null;
+    const splits = merged.map(c => c.reduce((a, b) => a + b, 0) / c.length);
+    return {
+      splits,
+      fMinY,
+      fMaxY
+    };
+  }
+  // -------------------------------------------------------------------------------------------------
+  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>) {
+    const cy = (sep.fMinY + sep.fMaxY) / 2,
+      yMin = cy - paperH / 2,
+      yMax = cy + paperH / 2;
+    const lays = [];
+    for (let i = 0; i < sep.splits.length - 1; i++) {
+      const sC = (sep.splits[i] + sep.splits[i + 1]) / 2;
+      const xMin = sC - paperW / 2,
+        xMax = sC + paperW / 2;
+      const pEnts = entities.filter(e => {
+        const b = e.bounds(),
+          ecx = (b.minX + b.maxX) / 2;
+        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && b.maxY >= yMin && b.minY <= yMax;
+      });
+      if (pEnts.length) lays.push(new PaperLayout(pEnts, new Bounds2D(xMin, yMin, xMax, yMax), new Bounds2D(xMin, yMin, xMax, yMax), [], paperW, paperH, 0));
+    }
+    return lays;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * Fallback: fixed grid page tiling with area coverage filtering.
+   */
+  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number) {
+    const iMin = Math.floor((minX + paperW / 2) / paperW),
+      iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
+    const jMin = Math.floor((minY + paperH / 2) / paperH),
+      jMax = Math.floor((maxY + paperH / 2 - 0.001) / paperH);
+    const lays = [];
+    // 【追加 0.475】升目が多すぎるとき (遠く離れた図形が 1 つあるなど) は割り付けない (呼び出し側がモデル空間に残す)。
+    // 0.474 までは升目の数 (離れた距離の 2 乗) × 図形の数だけ調べ、(1e6, 1e6) の線 1 本で 1 分を超えた
+    if (!((iMax - iMin + 1) * (jMax - jMin + 1) <= 400)) return [];
+    for (let j = jMax; j >= jMin; j--) {
+      for (let i = iMin; i <= iMax; i++) {
+        const pMinX = i * paperW - paperW / 2,
+          pMinY = j * paperH - paperH / 2,
+          pMaxX = pMinX + paperW,
+          pMaxY = pMinY + paperH;
+        const pEnts = entities.filter(e => {
+          const b = e.bounds();
+          return b.maxX >= pMinX && b.minX <= pMaxX && b.maxY >= pMinY && b.minY <= pMaxY;
+        });
+        if (pEnts.length) {
+          let emx = Infinity,
+            eMx = -Infinity,
+            emy = Infinity,
+            eMy = -Infinity;
+          for (const e of pEnts) {
+            const b = e.bounds(),
+              cx1 = Math.max(b.minX, pMinX),
+              cy1 = Math.max(b.minY, pMinY),
+              cx2 = Math.min(b.maxX, pMaxX),
+              cy2 = Math.min(b.maxY, pMaxY);
+            if (cx1 <= cx2 && cy1 <= cy2) {
+              if (cx1 < emx) emx = cx1;
+              if (cx2 > eMx) eMx = cx2;
+              if (cy1 < emy) emy = cy1;
+              if (cy2 > eMy) eMy = cy2;
+            }
+          }
+          if (((eMx - emx) * (eMy - emy)) / (paperW * paperH) >= 0.10) {
+            lays.push(new PaperLayout(pEnts, new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), [], paperW, paperH, 0));
+          }
+        }
+      }
+    }
+    return lays;
+  }
+}

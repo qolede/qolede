@@ -1,0 +1,448 @@
+import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
+import { ignored } from '../common/ignore';
+import { FormatError } from '../common/errors';   // 【追加 0.874】
+import { OfficeError, all, at, decodeXmlBytes, h, openZip, parseXml, readRels, relOfType } from './prelude';
+import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
+import { flatOdfKind, openFlatOdt, openOdtZip } from './odt';   // 【追加 0.684】
+import { openFlatOdp, openOdpZip, renderOdp } from './odp';   // 【追加 0.824】
+import type { OdpModel } from './odp';
+import { chartDoc, chartSvg, readOdfChart } from './odf-chart';   // 【追加 0.854】【変更 0.961】chartSvg
+import type { OdfChart } from './odf-chart';
+import { cleanMath, findMath, mathDoc } from './odf-math';   // 【追加 0.855】
+import type { OdtDoc } from './odt';
+import { readCfb, readOoxmlProps, readSummaryInfo } from './cfb';
+import { NumFmt } from './numfmt';
+import { readXlsx } from './xlsx';
+import { readXls } from './xls';
+import { SheetView } from './sheet-view';
+import { DocxDoc } from './docx';
+import { readDoc, renderDoc } from './doc';
+import { readJtd, readJtdSheets } from './jtd-read';
+import { jtdDoc } from './jtd-layout';
+import { unwrapJtdc } from './jtd-lh5';
+import { readRtf } from './rtf';
+import type { OfficeUrls } from './prelude';
+import type { DocProps } from './cfb';
+import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
+import type { JtdModel, JtdUrls } from './jtd-layout';
+export const FILE_LIMIT = OFFICE_FILE_BYTES;
+// 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
+// PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
+//   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
+export async function sniff(buf: ArrayBuffer) {
+  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
+  try {
+    const z = await openZip(buf);
+    // 【追加 0.614】OpenDocument (ods など)。kind は null のまま (表示用ライブラリには渡さず、内蔵の読み取りで開く)
+    const odf = await odfKindOfZip(z);
+    if (odf) {
+      out.odf = odf;
+      try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch (e) { out.info = {}; }
+      return out;
+    }
+    out.info = await readOoxmlProps(z);
+    const off = relOfType(await readRels(z, ''), 'officeDocument');
+    const main = (off ? off.target : '').toLowerCase();
+    if (/^xl\/.*\.xml$/.test(main) || (!main && z.has('xl/workbook.xml'))) {
+      out.kind = 'xlsx';
+      const wb = await z.xml(main || 'xl/workbook.xml');
+      if (wb) out.sheets = all(wb, 'sheet').map(s => ({ name: at(s, 'name') || '', state: at(s, 'state') || 'visible', kind: 'sheet' }));
+    } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml'); }
+    else if (/^ppt\//.test(main) || (!main && z.has('ppt/presentation.xml'))) out.kind = 'pptx';
+  } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }
+  return out;
+}
+// 【追加 0.506】OLE の複合文書 (doc・xls・ppt) の文書のプロパティ。表示用ライブラリの旧形式の読みで開くときの属性の欄に使う。読めなければ null
+export function oleProps(buf: ArrayBuffer): DocProps | null {
+  try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch (e) { return null; }
+}
+export async function open(file: File, buf0?: ArrayBuffer | null) {
+  if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
+  if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
+  const buf = buf0 || await file.arrayBuffer();
+  const head = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
+  const urls: JtdUrls = [];
+  // 【変更 0.212】閉じた印 (urls.closed) を立て、閉じた後に読み終わった画像では URL を作らない
+  // (外部のコードレビュー_0209 の R2)。0.211 までは、画像の読み出しを待っている間に文書を閉じると、
+  // 読み終わった画像の URL を片付け済みの配列に足し、revoke されずに残った。
+  const destroy = () => { urls.closed = true; for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (urls.of) urls.of.clear(); };   // 【変更 0.257】urls.of: 一太郎の画像の URL の覚え
+  try {
+    if (head[0] === 0x50 && head[1] === 0x4B) {
+      const z = await openZip(buf);
+      // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。【追加 0.684】文書 (.odt・.ott)。odp はまだ読まない
+      const odf = await odfKindOfZip(z);
+      if (odf) {
+        if (odf === 'odt' || odf === 'odm') return odtDoc(odf, await openOdtZip(z, urls), urls, destroy);   // 【変更 0.856】マスター文書 (odm) も同じ読み
+        if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);
+        if (odf === 'odf') {   // 【追加 0.855】数式
+          const content = await z.xml('content.xml');
+          const mm = content ? findMath(content) : null;
+          const m = mm ? cleanMath(mm) : null;
+          if (!m) throw new OfficeError('OpenDocument の数式として読めませんでした。');
+          return mathDoc('odf', m, readOdfMeta(await z.xml('meta.xml').catch((e: unknown) => { ignored('odf の meta.xml は無くても描ける', e); return null; })), destroy);
+        }
+        if (odf === 'odc') {   // 【追加 0.854】グラフ
+          const content = await z.xml('content.xml');
+          const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });
+          const c = content ? readOdfChart(content, await opt('styles.xml')) : null;
+          if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
+          return chartDoc('odc', c, readOdfMeta(await opt('meta.xml')), urls, destroy);
+        }   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
+        if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
+        const { wb, props } = await openOdsZip(z, urls, 'ods');
+        return sheetDoc('ods', wb, props, urls, destroy);
+      }
+      const props = await readOoxmlProps(z);
+      const rr = await readRels(z, '');
+      const off = relOfType(rr, 'officeDocument');
+      const main = (off ? off.target : '').toLowerCase();
+      if (/^xl\//.test(main) || (!main && z.has('xl/workbook.xml'))) {
+        if (/\.bin$/.test(main)) throw new OfficeError('Excel バイナリ ブック (.xlsb) には対応していません。');
+        const wb = await readXlsx(z, { urls });
+        return sheetDoc('xlsx', wb, props, urls, destroy);
+      }
+      if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) {
+        const d = new DocxDoc(z, { urls });
+        await d.load();
+        return wordDoc('docx', d, props, destroy);
+      }
+      if (/^ppt\//.test(main)) throw new OfficeError('PowerPoint の表示用ライブラリを読み込めなかったため、表示できません。');
+      throw new OfficeError('Excel / Word のファイルとして読めませんでした (中身が ZIP ですが、ブックや文書が入っていません)。');
+    }
+    // 【追加 0.265】古い一太郎の形式。先頭が "DOC\0" で、128 バイト目に "JXW.JEX" がある (OLE の複合文書ではない)。
+    // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/round2/追加知見.md の 4。本文の読み方は未解明
+    if (head[0] === 0x44 && head[1] === 0x4F && head[2] === 0x43 && head[3] === 0) {
+      const tag = buf.byteLength >= 135 ? String.fromCharCode(...new Uint8Array(buf, 128, 7)) : '';
+      throw new OfficeError(tag === 'JXW.JEX'
+        ? '古い一太郎の形式 (JXW) の文書です。この形式には対応していません。一太郎・一太郎ビューアで開いてください。'
+        : '古い形式の文書 (先頭が DOC) のようです。この形式には対応していません。');
+    }
+    if (head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0) {
+      let cfb = readCfb(buf);
+      // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc)。/JSCompDocument を展開した中身 (普通の一太郎文書) を読む。
+      // 文書の概要情報 (作成者など) は外側にあるので、外側のものを使う
+      // 【変更 0.414】外側に概要情報が無いとき (readSummaryInfo は空の {} を返す) は、中のものを使う。0.406 は {} でも外側を使っていた
+      let outerProps: DocProps | null = cfb.has('JSCompDocument') ? readSummaryInfo(cfb.stream('\u0005SummaryInformation')) : null;
+      if (outerProps && !Object.keys(outerProps).length) outerProps = null;
+      const packed = cfb.has('JSCompDocument') ? cfb.stream('JSCompDocument') : null;
+      if (packed) {
+        const inner = unwrapJtdc(packed);
+        cfb = readCfb(inner.buffer as ArrayBuffer);   // 【変更 0.414】展開した結果は自分だけの配列 (先頭から全部) なので、写さずに渡す (0.406 は写していて、展開した大きさの分だけ一時にメモリが多く要った)
+        if (cfb.has('JSCompDocument')) throw new OfficeError('圧縮した一太郎文書の中がさらに圧縮されているため、表示できません。');
+        if (!cfb.has('DocumentText')) throw new OfficeError('圧縮した一太郎文書を展開しましたが、本文がありませんでした。');
+      }
+      if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+      const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
+      if (cfb.has('Workbook') || cfb.has('Book')) return sheetDoc('xls', readXls(cfb), props, urls, destroy);
+      if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
+      // 【追加 0.247】一太郎文書 (本文は DocumentText)
+      // 【変更 0.460】根に /DocumentText が無く、シート (/ObjectSheets/DocSheet/DOCS_nnnn) にだけ本文がある文書も一太郎として開く
+      // (1 枚目のシートが空。文書O2・文書O3・新旧差異・文書O4。
+      // 0.459 までは「ブックや文書がありません」と断り、縮小画像も作れなかった。一太郎文書ファイル解析フォルダの round62)
+      const rootText = cfb.has('DocumentText');
+      if (rootText || cfb.sub('ObjectSheets', 'DocSheet').some(n => /^DOCS_[0-9A-F]{4}$/i.test(n) && !!cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'))) {   // 【変更 0.249】枠の文字も (0.252 埋め込みの画像も)
+        // 【変更 0.260】格納庫 (根、またはシートの /ObjectSheets/DocSheet/DOCS_nnnn) ごとに、埋め込みの画像・図形、
+        // 画像の位置 (EmbeddingInfo・Frame)、枠の文字、用紙を読む (jtd.js の readEmbeds と同じ分け方)。
+        // 0.259 は根のものだけを読んで 1 枚目のシートに出していた
+        // 【追加 0.857】取り出す埋め込みの件数と合計の上限 (文書 1 つで数える)。目次の「Embedding n」をどれも同じ 1 本の流れに向けると、
+        // その数だけ複写して持つので、1.2 MB のファイル (1,500 件 × 1 MB) で 1.5 GB になった (0.802 のレビューの D3)。超えた分は読まない
+        let embedCount = 0, embedBytes = 0;
+        const partsOf = (...base: string[]) => {
+          const embeds = [], presses = [];
+          for (const nm of cfb.sub(...base, 'EmbedItems')) {
+            const m = /^Embedding (\d+)$/.exec(nm);
+            if (!m) continue;
+            if (++embedCount > JTD_FRAMES || embedBytes > OFFICE_MEDIA_TOTAL_BYTES) break;
+            const bytes = cfb.at(...base, 'EmbedItems', nm, 'Contents');
+            if (bytes) { embeds.push({ n: +m[1], bytes }); embedBytes += bytes.length; }
+            const press = cfb.at(...base, 'EmbedItems', nm, '\u0003EmbeddedPress');   // 【追加 0.255】文字枠・図形
+            if (press) { presses.push({ n: +m[1], bytes: press }); embedBytes += press.length; }
+          }
+          return {
+            embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表
+            header: cfb.at(...base, 'Header'),   // 【追加 0.267】ページ番号の書式
+            lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
+            link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame') }
+          };
+        };
+        const rp = partsOf();
+        const root: JtdModel = rootText ? readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark)
+          : { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートには本文がありません (一太郎の文書でも空のシートです)。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } };   // 【変更 0.460】根に本文が無いときは空のシート。【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
+        // 【追加 0.253】シート。読めないシートは空のシートとして並べる (ほかのシートは見られるように)
+        let found = null;
+        try { found = readJtdSheets(cfb); } catch (e) { console.warn('一太郎のシート:', e); found = null; }
+        if (!found) { if (!rootText) throw new OfficeError('一太郎の文書として読めませんでした (本文がありません)。'); return jtdDoc(root, props, destroy, urls); }   // 【変更 0.460】
+        // 【変更 0.460】根のシートは x.root (並びの頭とは限らない)。本文の無いシート・OLE のシートは、そう書いた空のシートとして並べる
+        const empty = (why: string): JtdModel => ({ blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: [why], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } });
+        const sheets = found.sheets.map((x) => {
+          if (x.root) return { name: x.name, model: root };
+          if (x.ole) return { name: x.name, model: empty('このシートは OLE のシート' + (x.app ? ' (' + x.app + ')' : '') + 'で、表示に対応していません。') };   // 【変更 0.477】アプリケーション名
+          if (!x.bytes) return { name: x.name, model: empty('このシートには本文がありません (一太郎の文書でも空のシートです)。') };
+          let m: JtdModel;
+          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir || ''); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark); }   // 【変更 0.260】シートの格納庫から
+          catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (e && e.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
+          return { name: x.name, model: m };
+        });
+        return jtdDoc(root, props, destroy, urls, sheets, found.active);
+      }
+      if (cfb.has('JustCompressedDocument')) throw new OfficeError('この形の一太郎の圧縮形式には対応していません。');   // 【変更 0.406】/JSCompDocument は上で展開する
+      if (cfb.has('WordDocument')) {
+        // 【修正 0.874】(0.848 のレビュー D7) 壊れた .doc で、位置が範囲の外を指すと DataView の RangeError がそのまま出て、
+        // 0.846 からの分類で「ビューワの不具合かもしれません」と出ていた。ファイルの壊れとして伝える
+        let model: ReturnType<typeof readDoc>;
+        try { model = readDoc(cfb); }
+        catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。'); throw e; }
+        return {
+          kind: 'word', format: 'doc', info: props, pages: 0, destroy,
+          async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+            const pages = await renderDoc(model, host, urls, o && o.stale);
+            this.pages = pages.length;
+            return pages;
+          }
+        };
+      }
+      throw new OfficeError('Excel / Word のファイルとして読めませんでした (OLE 複合文書の中にブックや文書がありません)。');
+    }
+    // 【追加 0.247】OLE 複合文書でない一太郎文書は、本文の断片を拾い集める
+    // 【変更 0.251】.jttc も (断片が無ければ一太郎の文言で断る。コードレビュー_0250 の R11)
+    if (/\.(jtd|jtt|jttc|jtdc)$/i.test(file.name || ''))   // 【変更 0.406】.jtdc も
+      return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy);
+    const t = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)));
+    // 【変更 0.405】RTF を読む (0.404 までは「対応していません」と断っていた)。描くのは .doc と同じ renderDoc
+    if (/^\{\\rtf/.test(t)) {
+      const model = readRtf(new Uint8Array(buf), urls);
+      return {
+        kind: 'word', format: 'rtf', info: model.info, pages: 0, stats: model.stats, destroy,
+        async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+          const pages = await renderDoc(model, host, urls, o && o.stale);
+          this.pages = pages.length;
+          return pages;
+        }
+      };
+    }
+    // 【追加 0.614】1 つの XML の OpenDocument (.fods)。文字コードは XML の宣言どおり (ふつうは UTF-8)
+    // 【修正 0.769】先頭は BOM (UTF-8・UTF-16) を外して見る。0.766 までは BOM の付いた fods・fodt を XML と見られず開けなかった
+    // (0.720 のレビューの FODS の BOM 判定)
+    const head1 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).replace(/^﻿/, '');
+    if (/^\s*</.test(head1) && looksFlatOdf(head1)) {
+      // 【追加 0.684】.fodt (文書)。種類は根の office:mimetype (先頭の 8 KB の中にある)
+      const head8 = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
+      // 【追加 0.900】1 つの XML の OpenDocument は ZIP の検査値が無いので、コピーの途中で切れたものも読めた所までが出る。0.887 までは知らせずに
+      // 途中までを表示した (200 行の表が 120 行で終わっていても分からない)。切れていたら、開いた文書に知らせの文 (note) を付ける (0.877 のレビュー R6)
+      const notes: string[] = [];
+      const noted = <T extends object>(d: T): T => notes.length ? Object.assign(d, { note: notes[0] }) : d;
+      if (flatOdfKind(head8) === 'odt') return noted(odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));
+      if (flatOdfKind(head8) === 'odm') return noted(odtDoc('fodm', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));   // 【追加 0.856】
+      const fk = flatOdfKind(head8);
+      if (fk === 'odp' || fk === 'odg' || fk === 'odi') return noted(odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls, notes), destroy));   // 【追加 0.824】
+      if (fk === 'odf') {   // 【追加 0.855】
+        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodf', notes);
+        const mm = findMath(doc);
+        const m = mm ? cleanMath(mm) : null;
+        if (!m) throw new OfficeError('OpenDocument の数式として読めませんでした。');
+        return noted(mathDoc('fodf', m, readOdfMeta(doc), destroy));
+      }
+      if (fk === 'odc') {   // 【追加 0.854】
+        const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodc', notes);
+        const c = readOdfChart(doc, doc);
+        if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
+        return noted(chartDoc('fodc', c, readOdfMeta(doc), urls, destroy));
+      }
+      const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls, notes);
+      return noted(sheetDoc('fods', wb, props, urls, destroy));
+    }
+    if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
+    throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
+  } catch (e) {
+    destroy();
+    throw e;
+  }
+}
+export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+  let cur: SheetView | null = null, req = 0;   // req: 頼まれた順の番号 (0.212)
+  return {
+    kind: 'sheet', format, info: props, sheets: wb.sheets, active: wb.active,
+    destroy() { if (cur) cur.destroy(); cur = null; destroy(); },
+    // シート 1 枚を描く。返り値の root を画面に入れてから start() を呼ぶ。
+    async sheet(i: number, scroller: HTMLElement) {
+      const my = ++req;
+      if (cur) { cur.destroy(); cur = null; }
+      const s = wb.sheets[i];
+      if (!s) return null;
+      // 【追加 0.961】グラフシートはグラフを描く (読めなければ今までどおりの知らせ)
+      if (s.kind === 'chart' && s.chart) {
+        let c: OdfChart | null = null;
+        try { c = await s.chart(); } catch (e) { ignored('読めないグラフシートは知らせだけにする', e); }
+        if (my !== req) return null;
+        if (c && c.series.length) {
+          const root = h('div', 'ocs-root ocs-chart');
+          const w = Math.max(480, Math.min(1200, (scroller.clientWidth || 960) - 32)), hh = Math.round(w * 0.62);
+          const img = h('img', 'oc-chart-img');
+          img.alt = c.title || 'グラフ';
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(c, w, hh));
+          img.style.cssText = 'display:block;margin:16px;width:' + w + 'px;height:' + hh + 'px;background:#fff;box-shadow:0 0 0 1px #d0d0d0';
+          root.appendChild(img);
+          return { root, start: async () => {}, destroy() {} };
+        }
+      }
+      if (s.kind !== 'sheet' || !s.load) {
+        const root = h('div', 'ocs-root');
+        root.appendChild(h('div', 'oc-note', s.kind === 'chart' ? 'このシートはグラフシートです。グラフを読めませんでした。' :
+          'このシートは表示に対応していない種類 (ダイアログ・マクロなど) です。'));
+        return { root, start: async () => {}, destroy() {} };
+      }
+      const sh = await s.load();
+      const v = new SheetView(wb, sh, scroller);
+      const root = await v.build();
+      // 【追加 0.212】組み立てている間に別のシートが頼まれていたら、この分は捨てる
+      // (cur が後の分だけを指し、先の分は文書を閉じても destroy されなかった。コードレビュー_0209 の M2)
+      if (my !== req) { v.destroy(); return null; }
+      cur = v;
+      return { root, start: () => v.start(), destroy: () => v.destroy(), view: v };
+    }
+  };
+}
+// 【追加 0.684】OpenDocument の文書。描くのは doc・RTF と同じ renderDoc
+// 【追加 0.824】OpenDocument のプレゼンテーション。スライドを 1 枚ずつ用紙の形で描く (文書と同じ表示に乗る)
+export function odpDoc(format: string, model: OdpModel, destroy: () => void) {
+  return {
+    kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+      const pages = await renderOdp(model, host, o && o.stale);
+      this.pages = pages.length;
+      return pages;
+    }
+  };
+}
+export function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
+  return {
+    kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+      const pages = await renderDoc(model, host, urls, o && o.stale);
+      this.pages = pages.length;
+      return pages;
+    }
+  };
+}
+export function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => void) {
+  return {
+    kind: 'word', format, info: props, pages: 0, destroy,
+    async render(host: HTMLElement, o?: { lrpb?: boolean; stale?: () => boolean }) {
+      await d.render(host, o || {});
+      this.pages = d.pages ? d.pages.length : 0;
+      return d.pages;
+    }
+  };
+}
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.179】CSV / TSV を表にする (テキスト表示の「表」の形)
+//
+// 区切り文字で分けた文字列を、Excel のシートと同じ模型にして SheetView で描く。
+// 値は文字のまま扱う (先頭の 0 や長い番号を数値に直さない)。数値に見える欄だけ
+// 右に寄せる。列の幅は先頭 2,000 行の文字数から決める。
+// -------------------------------------------------------------------------------------------------
+// RFC 4180 の CSV: 「"」で囲んだ欄の中の区切り文字・改行・「""」(引用符そのもの) を扱う
+// 【変更 0.651】セルの数の上限は、セルを足すたびに確かめる。上限を超える行は入れずに止め、cut を立てる (0.630 の広範囲詳細レビューの W02)。
+// 0.640 までは行の終わりでしか数えず、1 行の中・最後の行では上限が効かなかった (カンマ 300 万個の 1 行で 300 万 1 セル、cut は false)
+export function parseDelimited(text: string, delim: string, maxCells: number) {
+  const rows: string[][] = [];
+  const n = text.length;
+  let row: string[] = [], i = 0, cells = 0;
+  let unclosed = 0;   // 【追加 0.769】閉じ引用符が無いまま終わった欄の行 (1 始まり。0 なら無い)
+  const add = (v: string) => { if (cells + row.length >= maxCells) return false; row.push(v); return true; };
+  while (i < n) {
+    let v;
+    if (text.charCodeAt(i) === 34) {                 // " で始まる欄
+      let j = i + 1, s = '';
+      for (;;) {
+        const k = text.indexOf('"', j);
+        if (k < 0) { s += text.slice(j); j = n; unclosed = rows.length + 1; break; }
+        s += text.slice(j, k);
+        if (text.charCodeAt(k + 1) === 34) { s += '"'; j = k + 2; continue; }
+        j = k + 1;
+        break;
+      }
+      // 閉じた引用符の後ろに残った文字 (崩れた CSV) は、そのまま足す
+      let e = j;
+      while (e < n && text[e] !== delim && text[e] !== '\n' && text[e] !== '\r') e++;
+      v = s + text.slice(j, e);
+      i = e;
+    } else {
+      let e = i;
+      while (e < n && text[e] !== delim && text[e] !== '\n' && text[e] !== '\r') e++;
+      v = text.slice(i, e);
+      i = e;
+    }
+    if (!add(v)) return { rows, cut: true, unclosed: unclosed || undefined };
+    if (i >= n) break;
+    if (text[i] === delim) { i++; if (i >= n && !add('')) return { rows, cut: true, unclosed: unclosed || undefined }; continue; }
+    // 行の終わり (\r\n・\n・\r)
+    if (text[i] === '\r' && text[i + 1] === '\n') i++;
+    i++;
+    rows.push(row);
+    cells += row.length;
+    row = [];
+  }
+  if (row.length) rows.push(row);
+  return { rows, cut: false, unclosed: unclosed || undefined };
+}
+export function guessDelimiter(text: string) {
+  const head = text.slice(0, 20000).split(/\r\n|\n|\r/).slice(0, 30).join('\n');
+  const count = (ch: string) => head.split(ch).length - 1;
+  const t = count('\t'), c = count(','), s = count(';');
+  if (t > c && t >= s) return '\t';
+  if (s > c * 2) return ';';
+  return ',';
+}
+export function textTable(text: string, opts?: { delimiter?: string | null; name?: string }) {
+  const o = opts || {};
+  const delim = o.delimiter || guessDelimiter(text);
+  const { rows, cut, unclosed } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, CSV_CELLS);
+  const sh: XlSheet = {
+    rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
+    showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
+  };
+  const NUM = /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?%?\s*$/;
+  const widths: number[] = [];
+  rows.forEach((r, ri) => {
+    const cells = new Map<number, XlCell>();
+    let lines = 1;
+    for (let ci = 0; ci < r.length; ci++) {
+      let v = r[ci];
+      if (v === '') continue;
+      // 欄の中の改行は、折り返し・上揃えにして、行をその行数分の高さにする
+      let s = NUM.test(v) ? 1 : 0;
+      if (/[\r\n]/.test(v)) {
+        v = v.replace(/\r\n?/g, '\n');
+        // 【変更 0.781】行の高さは 200 行ぶんまで取る。0.760 までは 10 行で止め、30 行の欄の後ろが隠れた (0.680 のレビューの CSV の複数行のセル)
+        lines = Math.max(lines, Math.min(200, v.split('\n').length));
+        s = 2;
+      }
+      cells.set(ci + 1, { v, t: 's', s, rich: null });
+      if (ri < 2000) {
+        let w = 0;
+        for (let k = 0; k < v.length && w < 80; k++) w += v.charCodeAt(k) > 0xFF ? 2 : 1;
+        if (!(widths[ci] >= w)) widths[ci] = w;
+      }
+    }
+    sh.rows.set(ri + 1, { ht: lines > 1 ? lines * 13.5 : null, hidden: false, s: null, cells });
+  });
+  widths.forEach((w, ci) => {
+    if (w) sh.cols.push({ min: ci + 1, max: ci + 1, width: Math.min(60, Math.max(8.43, w * 0.95 + 1.2)), hidden: false, s: 0 });
+  });
+  const xf = (h: string | null, wrap?: boolean): XlXf => ({ font: null, fill: null, border: null, align: h || wrap ? { h, wrap, v: wrap ? 'top' : undefined } as XlAlign : null, fmt: '@' });   // 字下げ・回転は持たない
+  const wb: XlWorkbook = {
+    format: 'csv', date1904: false, active: 0, defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 },
+    xfs: [xf(null), xf('right'), xf(null, true)],
+    sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: async () => sh }]
+  };
+  const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string; unclosed?: number } = sheetDoc('csv', wb, {}, [], () => {});
+  doc.rowCount = rows.length;
+  doc.cut = cut;
+  doc.unclosed = unclosed;
+  doc.delimiter = delim;
+  return doc;
+}
+export const OfficeCore = { open, sniff, oleProps, textTable, parseDelimited, OfficeError, NumFmt };   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

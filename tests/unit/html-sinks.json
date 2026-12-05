@@ -361,13 +361,13 @@
   "why": "サニタイザの内蔵の予備。解析した木から許したものだけを残す"
  },
  {
-  "file": "office-core/00-prelude.ts",
+  "file": "office-core/prelude.ts",
   "match": "new DOMParser().parseFromString('<', 'application/xml')",
   "method": "parse-only",
   "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.900)"
  },
  {
-  "file": "office-core/00-prelude.ts",
+  "file": "office-core/prelude.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"

@@ -1,7 +1,7 @@
 // 【追加 0.446】P21 (STEP) の値の文字の読み方 (cad-engine/03-p21-text.ts。0.445 までは P21Reader の中) の試験
 import { expect, test } from 'vitest';
-import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote } from '../../src/cad-engine/03-p21-text';
-import { P21Ap202Parser, P21Reader } from '../../src/cad-engine/03-p21';
+import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote } from '../../src/cad-engine/p21-text';
+import { P21Ap202Parser, P21Reader } from '../../src/cad-engine/sxf-p21';
 
 const B = '\\';   // バックスラッシュ 1 文字
 test('引用符を外し、X2・X の符号と 2 つ重ねの引用符を戻す', () => {

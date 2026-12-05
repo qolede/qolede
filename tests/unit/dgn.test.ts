@@ -3,9 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { dgnReadVax, dgnReadI32, tightenDgnArcs } from '../../src/cad-engine/10-dgn-v7';
-import { DgnReader } from '../../src/cad-engine/12-dgn-v8';
-import { CadArc, CadLine, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/00-model';
+import { dgnReadVax, dgnReadI32, tightenDgnArcs } from '../../src/cad-engine/dgn-v7';
+import { DgnReader } from '../../src/cad-engine/dgn-v8';
+import { CadArc, CadLine, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
 
 const DIR = path.resolve(__dirname, '../fixtures/dgn');
 const ab = (full: string) => { const u = fs.readFileSync(full); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

@@ -2,8 +2,8 @@
 // 【追加 0.803】0.680 のレビューの JTD タブの文字選択・JTD 先頭行右余白・DOC 縦書きの節。レビューの台本は 0.762 からの組み立てでは
 // 中を取り出せないので、同じ形のモデル (全角の Ａ・タブ・Ｂ の段落、先頭行の右余白、縦書きの節) をここで作って描く
 import { describe, expect, test } from 'vitest';
-import { renderJtd } from '../../src/office-core/13-jtd-layout';
-import { renderDoc } from '../../src/office-core/09-doc';
+import { renderJtd } from '../../src/office-core/jtd-layout';
+import { renderDoc } from '../../src/office-core/doc';
 
 const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageNumber: null };
 async function jtd(para: Record<string, unknown>) {

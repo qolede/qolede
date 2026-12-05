@@ -1,9 +1,9 @@
 // 【追加 0.858】SFC の複合曲線と塗り・ハッチング (0.802 のレビューの C1)。入力は実物 (見本の mensekihyo.sfc・〇〇〇〇〇〇〇〇〇.sfc) と同じ書き方。
 import { describe, expect, test } from 'vitest';
 import { SfcReader } from '../../src/cad-engine/index';
-import { CadHatch, CadInsert, CadLine, CadPolyline } from '../../src/cad-engine/00-model';
-import { SxfHatchParser } from '../../src/cad-engine/04-sxf-hatch';
-import { SxfFeatureParser } from '../../src/cad-engine/02-sxf';
+import { CadHatch, CadInsert, CadLine, CadPolyline } from '../../src/cad-engine/model';
+import { SxfHatchParser } from '../../src/cad-engine/sxf-hatch';
+import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
 
 const sfc = (lines: string[]) => {
   const head = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 feature_mode'),'2;1');\nFILE_NAME('a.sfc','2026-11-17T0:0:0',(''),(''),'SCADEC_API_Ver3.30','t','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\n";

@@ -1,5 +1,5 @@
 // 1 つのファイルについて、厳しい検査 (【変更 0.353】--strictNullChecks。0.352 までは --noImplicitAny) の指摘を、元の行と並べて出す (型を手で書くときの手元の一覧)。
-//   node tools/strict-lines.mjs src/cad-engine/03-p21.ts
+//   node tools/strict-lines.mjs src/cad-engine/sxf-p21.ts
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

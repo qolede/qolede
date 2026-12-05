@@ -1,12 +1,12 @@
 // 【追加 0.953】3 回目のコード全体のレビュー (0.952 が対象) の直しを確かめる。番号は採否一覧と同じ。
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadMtext, CadText, CadEllipse, CadPolyline, CadInsert, DxfReader, P21Reader, EntityProperties } from '../../src/cad-engine/index';
-import { DwgBitReader } from '../../src/cad-engine/06-dwg-bits';
-import { readDwgHatch } from '../../src/cad-engine/06-dwg-hatch';
-import { BaseDwgParser } from '../../src/cad-engine/06-dwg-base';
-import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
-import { NumFmt } from '../../src/office-core/02-numfmt';
-import { alignGrid } from '../../src/office-core/09-doc';
+import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { readDwgHatch } from '../../src/cad-engine/dwg-hatch';
+import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { NumFmt } from '../../src/office-core/numfmt';
+import { alignGrid } from '../../src/office-core/doc';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 
 // DWG のビットの並びを書く小さな道具 (試験用)

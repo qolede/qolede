@@ -2,7 +2,7 @@
 // 入力はレビューの台本 (reports/review-0653-crosscheck.cjs・review-0680-exif-exposure-check.cjs・jpeg-marker-fill-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
 import { Exif } from '../../src/app/formats/image/exif';
-import { p21DecodeStepString } from '../../src/cad-engine/03-p21-text';
+import { p21DecodeStepString } from '../../src/cad-engine/p21-text';
 
 type Ent = { tag: number; type: number; vals: number[] };   // type 3 = SHORT・5 = RATIONAL (vals は分子・分母の並び)・1 = BYTE
 /** IFD0 (と Exif・GPS の IFD) を持つ TIFF のメタデータ。le なら II、そうでなければ MM */

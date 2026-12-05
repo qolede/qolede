@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // 【追加 0.769】未対策事項統合 (reports/コードレビュー結果_未対策事項統合_20261115.md) から採った指摘の直しを確かめる
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/02-numfmt';
-import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-core/20-ods';
-import { flatOdfKind } from '../../src/office-core/21-odt';
-import { oemText } from '../../src/office-core/15-rtf';
-import { parseDelimited } from '../../src/office-core/14-open';
+import { NumFmt } from '../../src/office-core/numfmt';
+import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-core/ods';
+import { flatOdfKind } from '../../src/office-core/odt';
+import { oemText } from '../../src/office-core/rtf';
+import { parseDelimited } from '../../src/office-core/office-open';
 import { countLines } from '../../src/app/formats/text/text-view';
 import { valueText } from '../../src/app/formats/data/data-show';
 import { DataParse } from '../../src/app/formats/data/data-parse';

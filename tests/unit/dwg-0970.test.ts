@@ -3,8 +3,8 @@
 //   図形の線種の尺度・コードページの番号
 import { describe, expect, test } from 'vitest';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgBitReader } from '../../src/cad-engine/06-dwg-bits';
-import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
+import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { UserError } from '../../src/common/errors';
 
 /** ビットを順に書く道具 (dwg-0580.test.ts と同じ) */

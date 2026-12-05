@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 // 【追加 0.614】OpenDocument の表計算 (ods・fods) の読み取り。ZIP は手で組んだ最小の ods (表示は試さない。回帰試験・煙試験で見る)
-// happy-dom は属性の localName に接頭辞を残すが、20-ods は接頭辞を落として比べるので、そのまま読める。
+// happy-dom は属性の localName に接頭辞を残すが、ods は接頭辞を落として比べるので、そのまま読める。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ODS_CELLS } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOds, odfBorder, odfCellAddress, odfDateSerial, odfFormatCode, odfFormulaText, odfLenPx, odfTimeFraction } from '../../src/office-core/20-ods';
-import { NumFmt } from '../../src/office-core/02-numfmt';
+import { readOds, odfBorder, odfCellAddress, odfDateSerial, odfFormatCode, odfFormulaText, odfLenPx, odfTimeFraction } from '../../src/office-core/ods';
+import { NumFmt } from '../../src/office-core/numfmt';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 
@@ -109,7 +109,7 @@ describe('ODF の値と書式の小道具', () => {
     expect(odfBorder('none')).toBeNull();
     expect(odfFormulaText('of:=SUM([.B2:.B9]);[$表2.C3]')).toBe('=SUM(B2:B9),表2!C3');
   });
-  test('表示形式を Excel の書式記号に直し、02-numfmt で同じ見た目になる', () => {
+  test('表示形式を Excel の書式記号に直し、numfmt で同じ見た目になる', () => {
     const doc = new DOMParser().parseFromString('<r ' + NS + '>' + STYLES + '</r>', 'application/xml');
     const map = new Map<string, Element>();
     for (const e of Array.from(doc.documentElement.children).filter(e => e.localName === 'styles').flatMap(e => Array.from(e.children))) {

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import { ZipReader } from '../../src/common/zip';
-import { SxfZipReader } from '../../src/cad-engine/07-sxf-zip';
+import { SxfZipReader } from '../../src/cad-engine/sxf-zip';
 
 // 小さな ZIP を組み立てる (method 0 = 無圧縮、8 = Deflate)
 function makeZip(files: { name: string; data: Uint8Array; method: 0 | 8; utf8?: boolean }[]) {

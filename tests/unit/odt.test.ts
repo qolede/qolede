@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { docBorder, odfNumber, readOdt } from '../../src/office-core/21-odt';
+import { docBorder, odfNumber, readOdt } from '../../src/office-core/odt';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

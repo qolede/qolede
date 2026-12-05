@@ -2,8 +2,8 @@
 // 0.769 が直したので 0.769 の直し方を残した (固定分母は 0.769 の上で同じ結果になることを見る試験として残す。閉じていない引用符は 0.769 の試験にある)。
 // XLSX の広いリンク・シートの切り替え・直接印刷・管理項目一覧の印刷の幅は、レビューの台本を 0.781 の配布 HTML に当てて確かめた
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/02-numfmt';
-import { parseDelimited, textTable } from '../../src/office-core/14-open';
+import { NumFmt } from '../../src/office-core/numfmt';
+import { parseDelimited, textTable } from '../../src/office-core/office-open';
 
 describe('分数の固定の分母', () => {
   test('?/10・??/100 は分母を 10・100 として読む。0 を含まない分母は今までどおり', () => {

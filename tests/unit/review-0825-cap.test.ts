@@ -5,8 +5,8 @@ import { buildZip } from '../fixtures/zip-make.mjs';
 
 vi.mock('../../src/common/limits', async (orig) => ({ ...(await orig<Record<string, unknown>>()), CAD_EXPAND_DOC_ENTITIES: 50 }));
 
-const { DwfReader } = await import('../../src/cad-engine/11-dwf');
-const { ParseWarn } = await import('../../src/cad-engine/00-model');
+const { DwfReader } = await import('../../src/cad-engine/dwf');
+const { ParseWarn } = await import('../../src/cad-engine/model');
 
 const dwfx = (fpage: string) => {
   const z: Buffer = buildZip([

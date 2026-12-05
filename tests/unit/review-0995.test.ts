@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { DwgReader, Dwg2010Parser } from '../../src/cad-engine/index';
-import { readCfb } from '../../src/office-core/01-cfb';
+import { readCfb } from '../../src/office-core/cfb';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { coveredByOverlay } from '../../src/app/base/prelude';
 import { DeliveryCompare } from '../../src/app/delivery/delivery-compare';

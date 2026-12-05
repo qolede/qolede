@@ -2,9 +2,9 @@
 // 【追加 0.651】0.630 の広範囲詳細レビュー (reports/コードレビュー_Qolédé0630_広範囲詳細_20261107.md) の W01・W02・W03。表 (XLSX・CSV)。
 // 入力はレビューの台本 (reports/review-0630-wide-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { parseTheme } from '../../src/office-core/00-prelude';
-import { defaultXf, readXlsxSheet, xsdBool } from '../../src/office-core/03-xlsx';
-import { parseDelimited } from '../../src/office-core/14-open';
+import { parseTheme } from '../../src/office-core/prelude';
+import { defaultXf, readXlsxSheet, xsdBool } from '../../src/office-core/xlsx';
+import { parseDelimited } from '../../src/office-core/office-open';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

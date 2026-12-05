@@ -2,8 +2,8 @@
 //   0.970 まで描かなかった図形の試験
 import { describe, expect, test } from 'vitest';
 import { CadArc, CadCircle, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DxfReader, Point2D } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
-import { annotArrow, annotRawColor, buildTolerance } from '../../src/cad-engine/17-annot';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { annotArrow, annotRawColor, buildTolerance } from '../../src/cad-engine/annot';
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];

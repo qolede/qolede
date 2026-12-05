@@ -8,8 +8,8 @@ import { constants, deflateRawSync, gunzipSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { W2D_EXPANDED_BYTES } from '../../src/common/limits';
 import { DgnReader, DwfReader, ParseWarn } from '../../src/cad-engine/index';
-import { inflateRaw, useInflateEngine } from '../../src/cad-engine/11-dwf-inflate';
-import { inflateEngineFromWasm, prepareInflate } from '../../src/cad-engine/11-dwf-inflate-wasm';
+import { inflateRaw, useInflateEngine } from '../../src/cad-engine/inflate';
+import { inflateEngineFromWasm, prepareInflate } from '../../src/cad-engine/inflate-wasm';
 
 const pack = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/packs/qd-inflate-pack.b64'), 'utf8').trim();
 const wasmBytes = gunzipSync(Buffer.from(pack, 'base64'));

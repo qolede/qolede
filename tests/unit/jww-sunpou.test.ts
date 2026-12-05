@@ -1,7 +1,7 @@
 // JWW の寸法データ (CDataSunpou) の読み取り (0.602)。jwdatafmt.txt のとおりに作った小さな列を読み、
 // Ver4.20 以降の続き (SXF のモード・補助線 2 本・点 4 つ) まで読み切ることを確かめる。見本の .jww に寸法データが無いための合成。
 import { describe, expect, test } from 'vitest';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/08-jww';
+import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
 
 function bytes(parts: number[][]): ArrayBuffer {
   return new Uint8Array(parts.flat()).buffer;

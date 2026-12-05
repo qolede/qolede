@@ -63,7 +63,7 @@ export const ViewTheme = {
     // 背景テーマで塗り替えるのはかえって誤り) ため、
     // 描き直し対象は CAD だけでよい。
     // 【変更 0.444】描き直しは、起動のとき 23-start が渡す関数 (onThemeChange) で呼ぶ。0.443 まではここで
-    // Gallery.rerenderThumbs(true) を直に呼んでいたので、どのファイルも使う 00-prelude が一覧の部品を読んでいた。
+    // Gallery.rerenderThumbs(true) を直に呼んでいたので、どのファイルも使う prelude が一覧の部品を読んでいた。
     // 起動時にはまだ一覧が無い。それ以外の失敗も表示を妨げないよう、丸ごと try で囲う。
     try {
       if (ViewTheme.onThemeChange) ViewTheme.onThemeChange(theme);

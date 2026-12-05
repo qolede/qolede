@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { ParseWarn } from '../../src/cad-engine/00-model';
+import { ParseWarn } from '../../src/cad-engine/model';
 import { DwgReader } from '../../src/cad-engine/index';
 
 const DIR = process.env.QD_DWG_SAMPLES || path.resolve(__dirname, '../../../samples/dwg');

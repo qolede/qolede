@@ -7,8 +7,8 @@ import { GeoMap, planeOfSrs } from '../../src/app/formats/geo/geo-map';
 import { Jpr } from '../../src/app/formats/geo/plane-coords';
 import { Pdf3d } from '../../src/app/formats/pdf/pdf-3d';
 import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
-import { P21Reader } from '../../src/cad-engine/03-p21';
-import { SfcReader, SxfFeatureParser } from '../../src/cad-engine/02-sxf';
+import { P21Reader } from '../../src/cad-engine/sxf-p21';
+import { SfcReader, SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { SxfRasterView } from '../../src/app/formats/cad/sxf-raster';
 

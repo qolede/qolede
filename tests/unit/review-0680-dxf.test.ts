@@ -2,10 +2,10 @@
 // 【追加 0.706】0.680・0.701・0.720 のレビューの DXF の形 (配列挿入の上限・文字の鏡像・MTEXT の行送り・有理スプライン・ハッチング方式・複数線ハッチング・
 // 3D ポリライン・ビューの傾斜角・ブロック内のレイヤ 0・ByBlock の線種と線幅・ブロックの異なる尺度 2 件)。入力はレビューの台本と同じ形
 import { describe, expect, test } from 'vitest';
-import { DxfReader } from '../../src/cad-engine/05-dxf';
-import { CadArc, CadBlock, CadCircle, CadColor, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSpline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/00-model';
-import { DocumentPostProcessor } from '../../src/cad-engine/01-post-process';
-import { SplineEvaluator } from '../../src/cad-engine/09-transform';
+import { DxfReader } from '../../src/cad-engine/dxf';
+import { CadArc, CadBlock, CadCircle, CadColor, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSpline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
+import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
+import { SplineEvaluator } from '../../src/cad-engine/transform';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const dxf = (pairs: [number, string][]) => {

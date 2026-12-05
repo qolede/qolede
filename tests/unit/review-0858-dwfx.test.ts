@@ -1,7 +1,7 @@
 // 【追加 0.858】DWFx: IsFilled="false" の PathFigure は塗りに入れない (0.701 のレビュー 701-013)。
 import { deflateRawSync } from 'node:zlib';
 import { expect, test } from 'vitest';
-import { DwfReader } from '../../src/cad-engine/11-dwf';
+import { DwfReader } from '../../src/cad-engine/dwf';
 
 function makeZip(files: [string, string][]) {
   const locals: Buffer[] = [], centrals: Buffer[] = [];

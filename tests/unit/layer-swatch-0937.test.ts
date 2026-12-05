@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { layerColorLabel } from '../../src/app/shell/layer-page-bars';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
-import { CadColor } from '../../src/cad-engine/00-model';
+import { CadColor } from '../../src/cad-engine/model';
 
 describe('layerColorLabel', () => {
   test('色番号 1〜7 は名前と番号', () => {

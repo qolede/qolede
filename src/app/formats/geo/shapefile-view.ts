@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.947】ESRI Shapefile の本体の側 (ShpView・Dbf・Prj・ShpEncoding)。
-//   図形 (.shp) は CAD の解析の Worker が読み (src/cad-engine/14-shapefile.ts)、CAD の図と同じ画面で描く。
+//   図形 (.shp) は CAD の解析の Worker が読み (src/cad-engine/shapefile.ts)、CAD の図と同じ画面で描く。
 //   ここでは同じフォルダの同じ名前の .dbf (属性)・.prj (座標系)・.cpg (文字コード) を読み、属性の欄に行を出す。
 //   図形を押すと、その地物を赤く強調し、.dbf のその行 (地物の属性) を属性の欄に出す。.dbf は 1 行ずつ読む (全体は読まない)。
 //   .dbf を単独で開いたときは、CSV に直して表で見せる (formats/text/text-view)。

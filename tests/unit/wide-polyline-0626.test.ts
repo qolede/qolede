@@ -1,8 +1,8 @@
 // 【追加 0.616】幅のある折れ線 (LWPOLYLINE の 40・41・43、POLYLINE の 40・41) を塗りの帯にする試験。
 import { describe, expect, test } from 'vitest';
 import { CadPolyline, CadSolid, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { expandWidePolyline, hasWidth } from '../../src/cad-engine/13-wide-polyline';
-import type { WideVertex } from '../../src/cad-engine/13-wide-polyline';
+import { expandWidePolyline, hasWidth } from '../../src/cad-engine/wide-polyline';
+import type { WideVertex } from '../../src/cad-engine/wide-polyline';
 
 const props = () => EntityProperties.of('1', '0', '#000', '', -1);
 const wv = (x: number, y: number, sw = 0, ew = 0, bulge = 0): WideVertex => ({ x, y, bulge, sw, ew });

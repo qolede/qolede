@@ -3,7 +3,7 @@
 // レビューの台本は 0.762 からの組み立てでは中を取り出せないので、同じ入力をここで試す
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOdt } from '../../src/office-core/21-odt';
+import { readOdt } from '../../src/office-core/odt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ' +
   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

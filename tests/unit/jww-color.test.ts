@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/08-jww';
-import { CadColor, EntityProperties } from '../../src/cad-engine/00-model';
+import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
+import { CadColor, EntityProperties } from '../../src/cad-engine/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const w = (v: number) => [v & 255, (v >> 8) & 255];

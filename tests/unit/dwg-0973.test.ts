@@ -1,7 +1,7 @@
 // 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
 import { describe, expect, test } from 'vitest';
-import { DwgBitReader } from '../../src/cad-engine/06-dwg-bits';
-import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from '../../src/cad-engine/06-dwg-annot';
+import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from '../../src/cad-engine/dwg-annot';
 
 /** ビットを順に書く道具 (dwg-0580.test.ts と同じ) */
 class W {

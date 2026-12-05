@@ -2,7 +2,7 @@
 // 【追加 0.855】OpenDocument の数式 (odf と、odt などに埋め込んだ数式) の試験。安全のための作り直し (許した要素・属性だけ) も見る
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { cleanMath, findMath, mathString, mathSvg } from '../../src/office-core/24-math';
+import { cleanMath, findMath, mathString, mathSvg } from '../../src/office-core/odf-math';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { FORMULAS, mathXml, odfFile, odtWithMath } from '../fixtures/odf-math-make.mjs';
 

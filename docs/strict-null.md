@@ -22,10 +22,10 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
 
 | 場所 | 何が起きえたか | 0.374 の直し |
 | --- | --- | --- |
-| office-core/14-open.ts (readJtd(cfb.stream('DocumentText')!)) | 本文の流れが無い一太郎ファイル | readJtd が前から null を確かめて「本文が見つかりません」と出していた (動きは同じ)。readJtd が null を受ける型にし、! を外した |
-| office-core/03-xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む | 範囲・関係 ID の無い結合・リンク・図は飛ばす |
-| office-core/00-prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
-| office-core/05-dml.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
+| office-core/office-open.ts (readJtd(cfb.stream('DocumentText')!)) | 本文の流れが無い一太郎ファイル | readJtd が前から null を確かめて「本文が見つかりません」と出していた (動きは同じ)。readJtd が null を受ける型にし、! を外した |
+| office-core/xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む | 範囲・関係 ID の無い結合・リンク・図は飛ばす |
+| office-core/prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
+| office-core/dml.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
 | app/formats/cad/cad-renderer.ts (renderDimensionFromPoints) | 点の欠けた寸法で例外 (図面の描画が止まりうる) | 寸法線の点が欠けていたら描かない。定義点・文字の位置が欠けていたら寸法線の点で代える |
 
 ## `!` の置き換え (0.381〜0.388)
@@ -37,4 +37,4 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
 - 段落と表 (JtdxPara・JtdxTable)、1 本と 2 本の指 (TouchGesture)、写真の行と見出し (AuthItem) は、2 通りの型に分けた。
 
 残した `!` は 6 か所。どれも「最初に使う前に必ず入れる」値の初期値 (`null!`):
-DWG の読み取りの objectsData (06-dwg-2004・2007・2010)、docx・doc・一太郎の組版の最初の用紙 (08-page-flow・09-doc・13-jtd-layout)。
+DWG の読み取りの objectsData (dwg-2004・2007・2010)、docx・doc・一太郎の組版の最初の用紙 (page-flow・doc・jtd-layout)。

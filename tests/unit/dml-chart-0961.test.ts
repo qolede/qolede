@@ -2,8 +2,8 @@
 // 【追加 0.961】Excel・Word のグラフ (DrawingML の c:chartSpace) を読んで描く (内蔵の読み取り = 簡易表示・グラフシート)
 // 見本は tests/fixtures/dml-chart-make.mjs が Excel の書き方に合わせて手で組む
 import { describe, expect, test } from 'vitest';
-import { chartAccent, readDmlChart } from '../../src/office-core/25-dml-chart';
-import { chartSvg } from '../../src/office-core/23-chart';
+import { chartAccent, readDmlChart } from '../../src/office-core/dml-chart';
+import { chartSvg } from '../../src/office-core/odf-chart';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { SAMPLE_BAR, SAMPLE_PIE, chartSpaceXml } from '../fixtures/dml-chart-make.mjs';
 
