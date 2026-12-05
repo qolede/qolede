@@ -73,6 +73,7 @@ export class BaseDwgParser {
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare blockCtrl: bigint;
+  acdsSolids: Map<bigint, Uint8Array> | null = null;   // 【追加 0.1090】R2013 以降の立体の形 (ハンドル → SAB)
   declare headerVars?: { ltScale: number; textSize: number; lunits: number } | null;   // 【追加 0.970】ヘッダーの変数 (線種の尺度まで)
   declare maintRelease: number;      // 【追加 0.580】ファイルの先頭の保守版の番号 (AcDb:Classes の並びに影響する)
   declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
@@ -641,46 +642,17 @@ export class BaseDwgParser {
     if (out) ParseWarn.proxies++;
     return out;
   }
-  // 【追加 0.1089】REGION・3DSOLID・BODY・サーフェスの形の中身 (ACIS) を読んで辺を描く。仕様書 5.4.1 の 20.4.40 (3DSOLID):
-  // 空の印 B、(印 B)、版 BS。版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返す。版 2 は SAB がそのまま続く (長さ無し)。
-  // R2013 以降は形の中身が別の区分 (AcDs) にあり、図形の中には無い (まだ読まない)。null なら描けなかった
+  // 【追加 0.1089】REGION・3DSOLID・BODY・サーフェスの形の中身 (ACIS) を読んで辺を描く。null なら描けなかった。
+  // 【変更 0.1090】R2013 以降は形の中身がデータの保管庫 (AcDs) にあり、図形には無い。保管庫に図形のハンドルがあればそれを使う
   _modelerEntity(o: DwgEntityHead): CadEntity[] | null {
-    if (this.ver >= 27) return null;
     const r = o.r, dataPos = r.position();
+    const stored = this.ver >= 27 && this.acdsSolids ? this.acdsSolids.get(o.selfH) : undefined;
     let out: CadEntity[] | null = null;
     try {
       const { layerName, lineTypeName } = this._commonHandles(o);
       if ((o.invis || 0) & 1) return [];
       r.positionSet(dataPos);
-      if (r.readBit()) return null;   // 空
-      r.readBit();
-      const ver = r.readBS();
-      let doc = null;
-      if (ver === 1) {
-        const parts: string[] = [];
-        let total = 0;
-        for (;;) {
-          const len = r.readBL();
-          if (len <= 0) break;
-          total += len;
-          if (total > CAD_ACIS_BYTES) throw new RangeError('ACIS が大きすぎる');
-          let s = '';
-          for (let i = 0; i < len; i++) {
-            const c = r.readUnsignedByte();
-            s += String.fromCharCode(c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
-          }
-          parts.push(s);
-        }
-        doc = parseAcis(parts.join(''));
-      } else if (ver === 2) {
-        // 長さが無いので、データの終わり (ハンドルの始まり。R2007 は文字の区分を含む) まで取り、SAB の終わりの印で止める
-        const end = o.info.ds > 0 ? o.info.start + o.info.ds : Infinity;
-        const bytes: number[] = [];
-        try {
-          while (r.hasMore() && r.position() + 8 <= end && bytes.length < CAD_ACIS_BYTES) bytes.push(r.readUnsignedByte());
-        } catch { /* 読み手の終わり (8 ビットに足りない端) */ }
-        doc = parseSab(Uint8Array.from(bytes));
-      }
+      const doc = stored ? parseSab(stored) : this._inlineAcis(o);
       if (!doc) return null;
       const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale).properties();
       out = acisWireframe(doc, base);
@@ -689,6 +661,41 @@ export class BaseDwgParser {
       return null;
     }
     return out && out.length ? out : null;
+  }
+  // 【追加 0.1089】図形の中の形。仕様書 5.4.1 の 20.4.40 (3DSOLID): 空の印 B、(印 B)、版 BS。
+  // 版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返す。版 2 は SAB がそのまま続く (長さ無し)
+  _inlineAcis(o: DwgEntityHead) {
+    const r = o.r;
+    if (r.readBit()) return null;   // 空
+    r.readBit();
+    const ver = r.readBS();
+    if (ver === 1) {
+      const parts: string[] = [];
+      let total = 0;
+      for (;;) {
+        const len = r.readBL();
+        if (len <= 0) break;
+        total += len;
+        if (total > CAD_ACIS_BYTES) throw new RangeError('ACIS が大きすぎる');
+        let s = '';
+        for (let i = 0; i < len; i++) {
+          const c = r.readUnsignedByte();
+          s += String.fromCharCode(c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
+        }
+        parts.push(s);
+      }
+      return parseAcis(parts.join(''));
+    }
+    if (ver === 2) {
+      // 長さが無いので、データの終わり (ハンドルの始まり。R2007 は文字の区分を含む) まで取り、SAB の終わりの印で止める
+      const end = o.info.ds > 0 ? o.info.start + o.info.ds : Infinity;
+      const bytes: number[] = [];
+      try {
+        while (r.hasMore() && r.position() + 8 <= end && bytes.length < CAD_ACIS_BYTES) bytes.push(r.readUnsignedByte());
+      } catch { /* 読み手の終わり (8 ビットに足りない端) */ }
+      return parseSab(Uint8Array.from(bytes));
+    }
+    return null;
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
