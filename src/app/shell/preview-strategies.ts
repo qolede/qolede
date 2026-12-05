@@ -33,6 +33,9 @@ import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
+import { TS_VIDEO_EXT, remuxTs } from '../formats/media/ts-remux';   // 【追加 0.1117】
+import type { RemuxResult } from '../formats/media/ts-remux';
+import { Busy } from '../base/busy';
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
@@ -354,6 +357,36 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   },
   // 【追加 0.525】動画
   video: async (fileData, viewImageEl, token) => {
+    // 【追加 0.1117】AVCHD の .mts・.m2ts (MPEG-TS) は、映像を符号化し直さずに MP4 に詰め替えてから再生する (formats/media/ts-remux)
+    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    if (TS_VIDEO_EXT.test(ext)) {
+      // 待ちの表示は、書庫の展開と同じく案内の枠 (view-unsupported) に出す
+      showUnsupported('AVCHD などの動画 (MPEG-TS) は、映像はそのままで、入れ物だけを MP4 に直してから再生します。');
+      const host = pageEl('view-unsupported');
+      let canceled = false;
+      const busy = Busy.show(host, '動画を再生できる形 (MP4) に直しています', { cancel: () => { canceled = true; } });
+      let r: RemuxResult;
+      try {
+        r = await remuxTs(fileOf(fileData), { progress: f => busy.set(f), stale: () => canceled || isPreviewStale(token) });
+      } catch (e) {
+        busy.done();
+        if (isPreviewStale(token)) return;
+        if (canceled || (e && (e as Error).name === 'AbortError')) { showUnsupported('動画を直すのを中止しました。', true); return; }
+        const gone = await goneErrorOf(fileOf(fileData));
+        if (isPreviewStale(token)) return;
+        showUnsupported(failText('この動画', gone || e, '再生'), !!gone);
+        ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', ['再生できる形に直せなかった: ' + (failReason(gone || e) || '理由は分かりません')], true);
+        return;
+      }
+      busy.done();
+      if (isPreviewStale(token)) return;
+      host.style.display = 'none';
+      const old = AppState.previewUrl;
+      AppState.previewUrl = createTrackedObjectURL(r.blob);
+      if (old) revokePreviewUrl(old);
+      for (const n of r.notes) showToast(n, 'warn');
+      ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', ['MPEG-TS を MP4 に詰め替えて再生', ...r.notes], false);
+    }
     await VideoView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
   // 【追加 0.740】音声

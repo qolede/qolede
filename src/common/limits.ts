@@ -272,6 +272,7 @@ export const POINT_MAP_GRID_MAX = 257;     // 【追加 0.814】その格子の 
 export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 export const OVERLAY_CANVAS_PX = 4096;               // 【追加 0.1116】KML の地図の画像 (GroundOverlay) を回して描き直すときの長い辺の上限 (画素)
 export const KMZ_IMAGE_BYTES = mb(64);              // 【追加 0.1116】KMZ の中の地図の画像 1 枚の上限
+export const TS_REMUX_BYTES = 4 * 2 ** 30;          // 【追加 0.1117】MP4 に詰め替える .mts・.m2ts の上限 (4 GB。AVCHD は 2 GB 前後で分かれる)
 
 // ---- 一覧の描き直しの間隔 ----
 export const AUTH_LIST_REFRESH_MS = 500;             // 【追加 0.904】信憑性確認の一覧: 調べている間、結果の出た行と件数を書き換える間隔 (前の分が画面に出てから)

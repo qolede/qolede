@@ -72,6 +72,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | DOMPurify | Apache-2.0 (MPL-2.0 との選択式) | [github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) | HTML の安全な表示 |
 | regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |
 | web-ifc | MPL-2.0 | [github.com/ThatOpen/engine_web-ifc](https://github.com/ThatOpen/engine_web-ifc) | IFC の形状の取り出し (書き換えずに使用)。中の予備の形の計算部品 geokernel も使う (0.1112 から) |
+| mediabunny | MPL-2.0 | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny) | AVCHD の .mts・.m2ts (MPEG-TS) を MP4 に詰め替えて再生 |
 | occt-import-js (Open CASCADE Technology) | LGPL-2.1 (OCCT は LGPL-2.1 と Open CASCADE の例外) | [github.com/kovacsv/occt-import-js](https://github.com/kovacsv/occt-import-js)、[github.com/Open-Cascade-SAS/OCCT](https://github.com/Open-Cascade-SAS/OCCT) | STEP・IGES・BREP の形状の取り出し (書き換えずに使用) |
 | laz-perf | Apache-2.0 | [github.com/hobuinc/laz-perf](https://github.com/hobuinc/laz-perf) | LAZ の点群の展開 |
 | jxl-oxide | MIT (MIT と Apache-2.0 から選択) | [github.com/tirr-c/jxl-oxide](https://github.com/tirr-c/jxl-oxide) | JPEG XL の復号 (`rust/jxl` で WebAssembly に組む) |
