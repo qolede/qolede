@@ -12,6 +12,7 @@ import { PageBar } from '../../shell/layer-page-bars';
 import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
+import { DocFallback } from './doc-fallback';   // 【追加 0.1085】
 import { showUnsupported } from '../../shell/unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { Busy } from '../../base/busy';   // 【追加 0.864】
@@ -179,6 +180,15 @@ const OfficeView_ = {
   // 【追加 0.1082】.ppt を予備の読み取りで開いたときの知らせ
   PPT_FALLBACK_NOTE: '表示用ライブラリで開けなかったため、予備の読み取りで表示しています。文字の位置や図の形が元と違うことがあります。',
   LIMIT_NOTE: '大きな表のため、表示用ライブラリでは開けませんでした。簡易表示で表示しています。',
+  // 【追加 0.1085】.doc の 3 番目の予備の読み取り。暗号化 (内蔵の読み取りが「パスワード」と断ったもの) と、.doc でないものは試さない
+  DOC_FALLBACK_NOTE: '表示用ライブラリと内蔵の読み取りで開けなかったため、予備の読み取りで表示しています。',
+  async tryDocFallback(fileData: FileRec, buf: ArrayBuffer, e: unknown) {
+    let kind: string | null = null;
+    try { kind = OoxmlLib.legacyKind(fileOf(fileData).name, buf); } catch (x) { ignored('見分けられないものは試さない', x); }
+    if (kind !== 'doc' || /パスワード/.test(String((e as { message?: string } | null)?.message || ''))) return null;
+    try { return await DocFallback.open(buf, OfficeCore.oleProps(buf)); }
+    catch (x) { console.warn('doc の予備の読み取り:', x); return null; }
+  },
   // 【追加 0.1082】古い形式の PowerPoint (OLE の .ppt・.pps・.pot) か
   isLegacyPpt(fileData: FileRec, buf: ArrayBuffer) {
     try { return OoxmlLib.legacyKind(fileOf(fileData).name, buf) === 'ppt'; } catch (x) { ignored('見分けられないものは内蔵の読み取りへ', x); return false; }
@@ -201,8 +211,10 @@ const OfficeView_ = {
       const legacy = OfficeView.isLegacyPpt(fileData, buf);
       doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf);
     } catch (e) {
-      if (!stale()) OfficeView.fail(e);
-      return;
+      // 【追加 0.1085】.doc は、内蔵の読み取りも開けなければ 3 番目の予備の読み取り (DocFallback) で開いてみる。それも開けなければ、内蔵の読み取りの理由を出す
+      doc = stale() ? null : await OfficeView.tryDocFallback(fileData, buf, e);
+      if (!doc) { if (!stale()) OfficeView.fail(e); return; }
+      note = OfficeView.DOC_FALLBACK_NOTE;
     }
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
@@ -487,7 +499,9 @@ const OfficeView_ = {
     else if (c.kind === 'slides' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">スライド</span> ' + c.pages;
     // 【変更 0.839】表示の経路 (改良案 U18)。ライブラリで出したか、内蔵の簡易表示か。簡易表示の理由はツールチップに
     // 【追加 0.1082】.ppt の予備の読み取り
-    if (c.lite && c.format === 'ppt') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '予備の読み取り (@file-viewer/ppt) で表示しています') + '">予備の読み取り</span>';
+    // 【変更 0.1085】.doc の 3 番目の予備の読み取り (@file-viewer/doc) も
+    const spare = c.format === 'ppt' ? '@file-viewer/ppt' : c.note === OfficeView.DOC_FALLBACK_NOTE ? '@file-viewer/doc' : null;
+    if (c.lite && spare) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '予備の読み取り (' + spare + ') で表示しています') + '">予備の読み取り</span>';
     else if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '内蔵の読み取りで表示しているので、図や細かな書式は出ないことがあります') + '">簡易表示</span>';
     else if (c.lib) s += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="表示用ライブラリ (@silurus/ooxml) で表示しています">表示 ライブラリ</span>';
     return s;
