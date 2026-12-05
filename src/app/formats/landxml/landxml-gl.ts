@@ -12,6 +12,7 @@ import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss } from '../geo/geo-map';
 import { PlaneCoords } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
 type P2 = [number, number];
@@ -94,6 +95,7 @@ export class TinGl {
     this.gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });   // 印刷で絵が消えないように残す
     const gl = this.gl;
     if (!gl) return;
+    GlNote.watch(canvas);   // 【追加 0.1017】描画部品が止まったら知らせる
     try {
       this.prog = compileGlProgram(gl, VS2D, FS2D);
     } catch (e) { this.err = (e as Error).message; return; }
@@ -239,6 +241,7 @@ export class Gl3d {
     this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true, preserveDrawingBuffer: true });   // 印刷で絵が消えないように残す
     const gl = this.gl;
     if (!gl) return;
+    GlNote.watch(this.canvas);   // 【追加 0.1017】描画部品が止まったら知らせる
     try {
       this.progT = compileGlProgram(gl, VS3D, FS3D);
       this.progF = compileGlProgram(gl, VSF, FSF);
@@ -484,7 +487,7 @@ export class MapOverlay {
       cv.className = 'ld-gl-over';
       map.getContainer().appendChild(cv);
       const tg = new TinGl(cv, tins, scene.zr, 1, 2 * this.secLat);
-      if (tg.ok) { this.tin = tg; this.canvas = cv; } else { tg.dispose(); this.note = '面は WebGL2 が使えないので描けません'; }
+      if (tg.ok) { this.tin = tg; this.canvas = cv; } else { tg.dispose(); this.note = GlNote.short('面'); }   // 【変更 0.1017】
     }
     // 線形・座標点 (Leaflet の図形。属性は textContent の吹き出し)
     const latlng = (e: number, n: number): L.LatLngTuple => PlaneCoords.toLatLon(zone, n, e);

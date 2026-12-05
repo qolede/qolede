@@ -9,6 +9,7 @@ import type { StepGeom, StepNode } from '../../../occt/convert';
 import type { IfcRow } from '../ifc/ifc-read';
 import { IfcGl } from '../ifc/ifc-gl';
 import { isIfcSchema, isSxfSchema, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 const el = (tag: string, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -112,7 +113,7 @@ export const StepView = {
     const what = STEP_FORMAT_NAME[StepView.format];
     const gl = new IfcGl(info.parentElement as HTMLElement, info);
     if (!gl.ready) {
-      StepView.say('この環境では WebGL2 が使えないので、形状は描けません' + (gl.err ? ' (' + gl.err + ')' : ''));
+      StepView.say(GlNote.unavailable('形状', gl.err));   // 【変更 0.1017】
       gl.dispose();
       return;
     }

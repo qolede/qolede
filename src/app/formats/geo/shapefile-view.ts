@@ -20,6 +20,7 @@ import { PlaneCoords } from './plane-coords';   // 【追加 0.972】平面直�
 import { Gl3d } from '../landxml/landxml-gl';   // 【追加 0.972】Z 付きの 3D の表示
 import type { GlTin, Scene } from '../landxml/landxml-gl';
 import type { CadDocument, CadEntity } from '../../../cad-engine/index';
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 const latin1 = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; };
@@ -598,7 +599,7 @@ export const ShpView = {
       const scene = d ? ShpView.scene3d(d, s3.st.geographic) : null;
       if (!d || !scene) { info.textContent = 'Z (高さ) を持つ図形がありません'; return; }
       const gl = new Gl3d(view, scene, document.createElement('div'));
-      if (!gl.ok) { gl.dispose(); info.textContent = '3D を描けません (この環境では WebGL2 が使えません' + (gl.err ? ': ' + gl.err : '') + ')'; return; }
+      if (!gl.ok) { gl.dispose(); info.textContent = GlNote.unavailable('3D', gl.err); return; }   // 【変更 0.1017】
       s3.gl = gl;
       gl.setVex(1);
       const z = s3.st.meta.zRange;
