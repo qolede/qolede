@@ -36,6 +36,8 @@ import { PointView } from '../formats/points/point-view';   // 【追加 0.503�
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { TS_VIDEO_EXT, remuxTs } from '../formats/media/ts-remux';   // 【追加 0.1117】
 import { isMjpeg, parseAvi, transcodeMjpegAvi } from '../formats/media/avi';   // 【追加 0.1121】
+import { JpegFallback, jpegKindLabel, needsCheck } from '../formats/image/jpeg-fallback';   // 【追加 0.1122】
+import type { JpegKind } from '../formats/image/jpeg-fallback';
 import type { AviInfo } from '../formats/media/avi';
 import type { RemuxResult } from '../formats/media/ts-remux';
 import { Busy } from '../base/busy';
@@ -182,6 +184,28 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         const old = AppState.previewUrl;
         AppState.previewUrl = createTrackedObjectURL(svg);
         if (old) revokePreviewUrl(old);
+      }
+      // 【追加 0.1122】算術符号・可逆・12 ビットの JPEG は、ブラウザが白いまま出すことがあるので、試して読めなければ予備の部品で描く
+      if (/^(jpe?g|jpe|jfif)$/.test(ext)) {
+        const k = await JpegFallback.kindOf(fileOf(fileData));
+        if (isPreviewStale(token)) return;
+        if (needsCheck(k) && !await JpegFallback.browserCan(fileOf(fileData))) {
+          if (isPreviewStale(token)) return;
+          // 12 ビットなどは同梱の部品でも読めない。壊れているのではないので、そのまま理由を出す
+          if ((k as JpegKind).precision !== 8) { failHeld('この JPEG は ' + (k as JpegKind).precision + ' ビットの画像で、このブラウザーでは表示できません (同梱の予備の部品は 8 ビットだけ読めます)。'); return; }
+          let png: Blob;
+          try { png = await JpegFallback.toPng(fileOf(fileData), k as JpegKind, { stale: () => isPreviewStale(token) }); }
+          catch (e) {
+            if (!isPreviewStale(token) && !(e && (e as Error).name === 'AbortError')) failHeld(failText('この JPEG ファイル', e));
+            return;
+          }
+          if (isPreviewStale(token)) return;
+          const old = AppState.previewUrl;
+          AppState.previewUrl = createTrackedObjectURL(png);
+          if (old) revokePreviewUrl(old);
+          ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'image',
+            ['ブラウザで描けない JPEG (' + jpegKindLabel(k as JpegKind) + ') を同梱の libjpeg-turbo で描いた'], false);
+        }
       }
       // 【追加 0.280】先頭の 2 バイトを読む間に別のファイルへ移っていたら、何もしない (コードレビュー_0279 の C1)。
       // 0.279 は、移った先のファイルの URL (文字・図面などでは null) を <img> に入れて、壊れた画像の枠を残していた
