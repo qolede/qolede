@@ -2,7 +2,7 @@
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { DwgBitReader } from './dwg-bits';
@@ -13,6 +13,7 @@ import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dw
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
@@ -28,6 +29,7 @@ export interface DwgEntityHead {
   invis?: number;   // 【追加 0.953】
   ltScale?: number;   // 【追加 0.970】図形の線種の尺度 (DXF の 48)
   owner?: bigint;     // 【追加 0.973】所有者 (種類 0 のとき。ブロックの中の図形)
+  gfx?: Uint8Array | null;   // 【追加 0.1086】代理図形 (proxy graphics) のバイト列。描けない独自の図形はこれで描く
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
@@ -517,9 +519,14 @@ export class BaseDwgParser {
       }
     }
     // 【バグ修正 0.580】R2010 以降の代理図形の大きさは BLL (0.579 は RL で読み、代理図形を持つ図形が落ちていた)
+    // 【変更 0.1086】代理図形を読み捨てずに控える (上限より大きいもの・ファイルに残りが足りないものは今までどおり飛ばす)
+    let gfx: Uint8Array | null = null;
     if (r.readBit()) {
       const gSize = v >= 24 ? r.readBLL() : r.readRL();
-      r.skip(gSize * 8);
+      if (gSize >= 8 && gSize <= CAD_PROXY_GFX_BYTES && r.position() + gSize * 8 <= r.endBit) {
+        gfx = new Uint8Array(gSize);
+        for (let i = 0; i < gSize; i++) gfx[i] = r.readUnsignedByte();
+      } else r.skip(gSize * 8);
     }
     if (v <= 14) info.ds = r.readRL();
     const mode = r.readBB(), reac = r.readBL();
@@ -538,7 +545,7 @@ export class BaseDwgParser {
     if (v >= 24) vis = (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0);
     const invis = r.readBS();   // 非表示 (1 のビットが立てば表示しない)
     const lw = v >= 15 ? r.readUnsignedByte() : 29;
-    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis, ltScale };
+    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis, ltScale, gfx };
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】共通のハンドルを読み、画層の名前と線種の名前を返す。hr は続きを読むリーダー。
@@ -586,8 +593,11 @@ export class BaseDwgParser {
   parseEntity(h: bigint): CadEntity | CadEntity[] | null {
     this._next = 0n;
     if (!this.objectMap.has(h)) return null;
+    let o: DwgEntityHead | null = null;
     try {
-      const o = this._openEntity(this.objectMap.get(h));
+      o = this._openEntity(this.objectMap.get(h));
+      // 【追加 0.1086】描き方を知らない図形 (Civil 3D の AECC_*・Architecture の AEC_*・ACAD_PROXY_ENTITY など) は、代理図形があればそれで描く
+      if (!BaseDwgParser.DRAWN.has(o.type) && o.gfx) return this._proxyEntity(o);
       if (!BaseDwgParser.DRAWN.has(o.type)) {
         // 【追加 0.647】3D のソリッド・サーフェス・メッシュは描かないので、件数だけ控えて「図形がありません」の理由に使う
         if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames && this.classNames.get(o.type)) || ''))) ParseWarn.solids++;
@@ -611,8 +621,19 @@ export class BaseDwgParser {
       this._next = next;
       return out;
     } catch (e) {
+      // 【追加 0.1086】描き方を知っている図形でも、読めなかったときは代理図形があればそれで描く (MULTILEADER・表などは AutoCAD が代理図形も書く)
+      if (o && o.gfx) { try { return this._proxyEntity(o); } catch (e2) { ParseWarn.skip('BaseDwgParser.proxy', e2); } }
       return null;
     }
+  }
+  // 【追加 0.1086】代理図形で描く。画層・色・線種・太さは図形の共通の欄から (代理図形の中で色・太さを変えることがある)
+  _proxyEntity(o: DwgEntityHead): CadEntity[] | null {
+    const { layerName, lineTypeName } = this._commonHandles(o);
+    if ((o.invis || 0) & 1) return null;
+    const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale).properties();
+    const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver });
+    if (out) ParseWarn.proxies++;
+    return out;
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
