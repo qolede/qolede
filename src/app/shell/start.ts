@@ -28,6 +28,7 @@ import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 �
 import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
+import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
@@ -528,6 +529,7 @@ AuthList.init();
 InspectPanel.init();   // 【追加 0.1063】検査の印
 CadTools.init();   // 【追加 0.1064】図面で測る・文字を探す
 PhotoPair.init();   // 【追加 0.1065】写真を 2 枚並べる・明るさ
+DeliveryMap.init();   // 【追加 0.1066】成果品の地図
 InspectPanel.next = () => NavHold.key(1, false);
 TouchUi.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
@@ -665,6 +667,11 @@ window.addEventListener('keydown', (e) => {
   // 【変更 0.948】信憑性確認・改ざん検知の一覧も、出しているあいだはキーを裏のビューワへ渡さず、Tab は一覧の中で回す。
   // 0.946 までは Alt + ← → (履歴)・Alt + ↑・Alt + Enter・Ctrl + Home / End を先に処理し、一覧の裏のファイルが変わった
   // 【追加 0.1063】検査の印の一覧も、出しているあいだはキーを裏へ渡さない (Esc で閉じる)
+  // 【追加 0.1066】成果品の地図も、出しているあいだはキーを裏へ渡さない (Esc で閉じる。地図の矢印キーは地図が使う)
+  if (DeliveryMap.isOpen()) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Escape') { e.preventDefault(); DeliveryMap.close(); }
+    return;
+  }
   if (InspectPanel.listOpen()) {
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.key === 'Escape') { e.preventDefault(); InspectPanel.hideList(); }

@@ -893,3 +893,10 @@
       .pt-foot .pop-close { position: absolute; right: -6px; top: -2px; }
       #tb-photo-tone.tone-on { box-shadow: inset 0 -3px 0 #ff9800; }
       @media print { img#view-image, #photo-pair img { filter: none !important; } }
+
+      /* 【追加 0.1066】成果品の地図 */
+      #overlay-dmap { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001; display: flex; justify-content: center; align-items: center; }
+      #overlay-dmap[hidden] { display: none; }
+      .dmap-card { height: calc(100vh - 48px); }
+      #dmap-map { flex: 1; min-height: 200px; border: 1px solid #ccc; }
+      .dmap-pop button { margin-top: 4px; }

@@ -16,6 +16,8 @@
 // 画面に触らない (結果は SpecFinding の並び)。DOMParser だけを使う。
 // =================================================================================================
 
+import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
+
 export type SpecLevel = 'error' | 'warn' | 'info';
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
 export interface SpecFinding { path: string; level: SpecLevel; msg: string; fix?: string; }
@@ -385,6 +387,23 @@ function indexValues(rootEl: Element, note: (kind: string, msg: string) => void)
   }
   const ac = v('住所コード');
   if (ac && !/^\d{5}$/.test(ac)) note('warn:code', '<住所コード> 「' + ac + '」 が 5 桁の数字ではありません');
+  // 【追加 0.1066】住所コードを地方公共団体コードの表 (common/lg-codes) で市区町村名に引き、同じ組の <住所> に、その名前があるかを見る
+  //   (他の電子納品ビューアにある機能_1011 の B4)。国の要領の住所コードは 5 桁 (検査数字なし)。00000・99999 などの「不明」は見ない
+  walk(rootEl, el => {
+    const kid = (n: string) => { const k = Array.from(el.children).find(c => (c.localName || c.nodeName) === n); return k ? (k.textContent || '').trim() : null; };
+    const code = kid('住所コード');
+    if (code === null || !/^\d{5}$/.test(code) || /^(0+|9+)$/.test(code)) return;
+    const hit = lgName(code);
+    if (!hit) { note('warn:lgcode', '<住所コード> が地方公共団体コードの表 (' + LG_CODES_AS_OF + '現在) にありません (' + code + ')'); return; }
+    const addr = kid('住所');
+    const name = hit.pref + hit.city;
+    if (!addr) return;
+    const n = (s: string) => s.normalize('NFKC').replace(/[\s　]/g, '');
+    const a = n(addr);
+    const city = hit.city, ward = /^(.+?市)(.+区)$/.exec(city);
+    const ok = city ? (a.includes(n(city)) || (!!ward && (a.includes(n(ward[2])) && a.includes(n(ward[1]))))) : a.includes(n(hit.pref));
+    if (!ok) note('warn:lgcode', '<住所コード> の市区町村と <住所> が合いません (' + code + ' = ' + name + '・<住所> ' + addr.slice(0, 40) + ')');   // 値は末尾の括弧に (種類の札でまとまるように)
+  });
   const oc = v('発注者コード');
   if (oc && !/^\d{8}$/.test(oc)) note('warn:code', '<発注者コード> 「' + oc + '」 が 8 桁の数字ではありません');
   const fy = v('発注年度'), sd = v('工期開始日') || v('履行期間-着手');
@@ -501,6 +520,8 @@ const FIXES: [RegExp, string][] = [
   [/^<.*> に書かれたファイル .* が、このメディアにありません/, 'ほかのメディアにそのファイルがあるか確かめてください'],
   [/^<.*> に書かれたファイル .* が、/, 'ファイルを書かれた場所に置くか、管理ファイルの記載を実際のファイル名に合わせてください'],
   [/^(工期|履行期間)の始まり/, '契約書の工期 (履行期間) のとおりに、始まりと終わりの日付を直してください'],
+  [/^<住所コード> が地方公共団体コードの表/, '総務省の全国地方公共団体コードの頭 5 桁と見比べてください。表の後にできた市区町村 (合併など) なら、そのままでかまいません'],   // 【追加 0.1066】
+  [/^<住所コード> の市区町村と <住所> が合いません/, '住所コードと住所のどちらが正しいか確かめ、同じ市区町村にそろえてください'],   // 【追加 0.1066】
   [/^<住所コード>/, '施工場所の住所コード (都道府県と市区町村の 5 桁のコード) を書いてください'],
   [/^<発注者コード>/, '発注者のコード (8 桁) を、発注者に確かめて書いてください'],
   [/^<発注年度> .* が西暦 4 桁の年ではありません/, '西暦の年 4 桁で書いてください (例 2026)'],
