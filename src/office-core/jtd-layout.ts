@@ -1,11 +1,11 @@
 import { fontStack, h } from './prelude';
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
-import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun } from './jtdx';
+import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun, JtdxTextBox } from './jtdx';
 // 【追加 0.314】型。readJtd (jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string> } | null; anchors: JtdToken[];
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -491,6 +491,68 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const marks = fm ? countMarks(fm.blocks) : 0;
   const useFrames = !!fm && !vert && marks > 0 && marks === (model.anchors || []).length;   // 【変更 0.275】縦書きでは重ねない
   const framed = new Set<object>();
+  // 【追加 0.1020】文字枠を用紙の上に置く (ezpzfile-jtd 0.5.14 の layout.rs の box_items と web/editor/app.js の枠の描き方を DOM にした)。
+  //   位置・大きさは /Frame の種類 2 の枠 (x は本文の左端から、y は目印のある行の上端から。用紙に固定した枠は用紙の左上から)。
+  //   線は枠の辺の上に線の幅で引き (二重線は外側の太線と内側の細線で約 4 倍の幅)、影は右下へずらした同じ形 (影のある枠は影の分だけ小さく、
+  //   中は白)。塗りは単色かグラデーション (角度 0 が左から右)。文字は枠の余白の内側に、枠の文字の大きさ (無ければ本文の大きさ) で、
+  //   行送りは文字の大きさ + 枠の行間 (無ければ 1.25 字)、1 行の字数があればその字数の字送りで (文字の大きさを超えない)、行の中央に組む。
+  //   縦書きの枠は右から左へ縦に組む。枠からはみ出た文字は出さない。表は組まない (枠の中の表は見本に無かった)
+  const textBoxes: JtdxTextBox[] = (fm && fm.textBoxes) || [];
+  const fixedFrames = new Set<number>((fm && fm.fixedFrames) || []);
+  const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[] }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
+  const textBoxEl = (tb: JtdxTextBox, ox: number, oy: number) => {
+    const f = tb.frame;
+    if (!f) return null;
+    const bd = tb.border;
+    let bw = f.w / 100, bh = f.h / 100;   // mm
+    const sx = bd && bd.shadow ? Math.min(bd.shadow[0], bw / 4) : 0, sy = bd && bd.shadow ? Math.min(bd.shadow[1], bh / 4) : 0;
+    bw -= sx; bh -= sy;
+    const x0 = ox + f.x / 100 * MM, y0 = oy + f.y / 100 * MM;
+    if (![bw, bh, x0, y0].every(Number.isFinite) || bw <= 0 || bh <= 0) return null;
+    const lw = bd && bd.line ? (bd.double ? 4 : 1) * bd.widthMm : 0;
+    const out = bd && bd.line && !bd.double ? lw / 2 : 0;   // 実線・点線は辺の上に引くので、線の半分だけ外へ出る
+    const d = h('div', 'jtd-tbox');
+    d.style.left = (x0 - out * MM).toFixed(2) + 'px';
+    d.style.top = (y0 - out * MM).toFixed(2) + 'px';
+    d.style.width = (bw + out * 2) + 'mm';
+    d.style.height = (bh + out * 2) + 'mm';
+    if (bd) {
+      if (bd.line) d.style.border = lw.toFixed(2) + 'mm ' + (bd.double ? 'double' : bd.dotted ? 'dotted' : 'solid') + ' ' + bd.color;
+      if (bd.radiusMm) d.style.borderRadius = Math.min(bd.radiusMm, bw / 2, bh / 2) + 'mm';
+      if (bd.fill.length === 1) d.style.background = bd.fill[0][1];
+      else if (bd.fill.length > 1) d.style.background = 'linear-gradient(' + (bd.angle + 90) + 'deg, ' + bd.fill.map(([p, c]) => c + ' ' + (p * 100).toFixed(1) + '%').join(', ') + ')';
+      else if (bd.shadow) d.style.background = '#fff';
+      if (bd.shadow) d.style.boxShadow = sx + 'mm ' + sy + 'mm 0 0 ' + bd.shadow[2];
+    }
+    const [pl, pr, pt, pb] = tb.pad.map(v => v / 100);
+    const fontPt = Math.max(4, Math.min(100, tb.sizePt || (ps ? ps.fontPt : 10.5)));
+    const fontMm = fontPt * 25.4 / 72;
+    // 行の長さの向き (縦書きの枠は高さ) で 1 行の字数を当てる
+    const lineLen = tb.vertical ? bh - pt - pb : bw - pl - pr;
+    let side = 0, ls = 0;
+    const c = tb.halfChars ? tb.halfChars / 2 : 0;
+    if (c >= 1 && c <= lineLen / fontMm + 0.05) {
+      // いちばん多くの文字が使っている大きさ (本文の大きさより小さければ本文の大きさ) の c 字分を行の長さにする
+      const sizes = new Map<number, number>();
+      for (const bl of tb.blocks) if (bl.type === 'paragraph') for (const r of bl.runs) { const z = r.style.sizePt || fontPt; sizes.set(z, (sizes.get(z) || 0) + r.text.replace(/\s/g, '').length); }
+      let big = fontPt, most = -1;
+      for (const [z, n] of sizes) if (n > most) { most = n; big = z; }
+      const line = Math.min(c * Math.max(big, fontPt) * 25.4 / 72, lineLen);
+      side = Math.max(0, (lineLen - line) / 2 - 0.25 * 25.4 / 72);
+      ls = Math.min(line / c, fontMm) - fontMm;
+    }
+    const inset = bd && bd.line ? lw : 0;   // 線の内側から余白を測る分を引く (余白は枠の辺から)
+    const pad = (v: number) => Math.max(0, v - inset + out).toFixed(2) + 'mm';
+    d.style.padding = tb.vertical ? pad(pt + side) + ' ' + pad(pr) + ' ' + pad(pb + side) + ' ' + pad(pl)
+      : pad(pt) + ' ' + pad(pr + side) + ' ' + pad(pb) + ' ' + pad(pl + side);
+    d.style.fontSize = fontPt + 'pt';
+    d.style.setProperty('--jtd-lh', (tb.lineGap !== null ? fontMm + tb.lineGap / 100 : fontMm * 1.25).toFixed(2) + 'mm');
+    d.style.setProperty('--jtd-ls', (ls / fontMm).toFixed(4) + 'em');
+    if (tb.textColor) d.style.color = tb.textColor;
+    if (tb.vertical) d.classList.add('jtd-tbox-v');
+    for (const bl of tb.blocks) if (bl.type === 'paragraph') d.appendChild(fParaEl(bl));
+    return d;
+  };
   const frameUp = (el: HTMLElement) => {
     if (!useFrames || (urls && urls.closed)) return;
     for (const a of el.querySelectorAll<HTMLElement>('.jtd-anchor')) {
@@ -498,17 +560,22 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (!t) continue;
       const objs: [JtdImage | JtdVector, any, boolean][] = (model.images.filter(im => im.placement && im.placement.anchorByte === t.byteStart).map(im => [im, im.placement, false]) as [JtdImage | JtdVector, any, boolean][])
         .concat((model.vectors || []).filter(v => v.geometry && v.geometry.anchorByte === t.byteStart).map(v => [v, v.geometry, true] as [JtdVector, any, boolean]));
-      if (!objs.length) continue;
+      const tbs = textBoxes.filter(tb => tb.frame && tb.frame.id === t.frameRef && !framed.has(tb));   // 【追加 0.1020】文字枠
+      if (!objs.length && !tbs.length) continue;
       let top = 0;
       for (let e = a; e && e !== page.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
       const left = leftOf(a, page.el);   // 【追加 0.273】段組なら目印のある段の左端から
+      // 【追加 0.1020】用紙に固定した枠 (/Frame の語 6 = 2) は、目印のある用紙の左上から測る (ezpzfile-jtd 0.5.14。一太郎ビューアで確かめた読み方)
+      const fixed = t.frameRef !== undefined && fixedFrames.has(t.frameRef);
+      const ox = fixed ? 0 : left, oy = fixed ? 0 : top;
+      for (const tb of tbs) { const el = textBoxEl(tb, ox, oy); if (el) { framed.add(tb); page.el.appendChild(el); placedBoxes.push({ tb, el, pg: page, r: [ox / MM + tb.frame!.x / 100, oy / MM + tb.frame!.y / 100, tb.frame!.w / 100, tb.frame!.h / 100] }); } }
       // 【変更 0.280】用紙より大きい枠は縦横比を保って用紙に収め、左右も用紙の中に寄せる (コードレビュー_0279 の Codex R4)。
       // 大きさや位置が数として読めない枠は置かず、framed に入れないので、末尾の一覧に残る。
       // 0.279 までは大きさをそのまま使い、置く前に framed に入れていたので、用紙の外へ出た分がどこにも出なかった
       const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
       for (const [o, g, vec] of objs) {
         let w = Math.max(1, g.width / 100 * MM), hh = Math.max(1, g.height / 100 * MM);
-        const x0 = left + g.x / 100 * MM, y0 = top + g.y / 100 * MM;
+        const x0 = ox + g.x / 100 * MM, y0 = oy + g.y / 100 * MM;   // 【変更 0.1020】用紙に固定した枠は用紙の左上から
         if (![w, hh, x0, y0].every(Number.isFinite)) continue;
         const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;   // 用紙の大きさが分からない (画面の外) ときは 0.279 と同じ
         w *= k; hh *= k;
@@ -712,13 +779,31 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
     });
   }
-  if (model.boxes.length) {
+  // 【追加 0.1020】同じ用紙の文字枠どうしが、入れ子でなく重なり合う (小さいほうの 2 割〜95%) 組が 3 つ以上あるときは、本文の組み方が
+  // 一太郎と違って目印の用紙がずれている (別の用紙の枠が 1 枚に集まった) とみなし、文字枠を用紙に置かずに後ろの一覧に戻す。
+  // 見本の 8 文書では、そうなったのは 13 枚の文書を 29 枚に組んだ 1 文書 (重なり 32 組) だけで、ほかは 0 組だった
+  let clash = 0;
+  for (let i = 0; i < placedBoxes.length; i++) for (let j = i + 1; j < placedBoxes.length; j++) {
+    const A = placedBoxes[i], B = placedBoxes[j];
+    if (A.pg !== B.pg) continue;
+    const [a, b] = [A.r, B.r], w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]), hh = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+    const small = Math.min(a[2] * a[3], b[2] * b[3]);
+    if (w > 0 && hh > 0 && w * hh > 0.2 * small && w * hh < 0.95 * small) clash++;
+  }
+  const boxesBack = clash >= 3;
+  if (boxesBack) for (const p of placedBoxes) { p.el.remove(); framed.delete(p.tb); }
+  // 【追加 0.1020】用紙に置いた文字枠と同じ文字の枠は、後ろの一覧に出さない
+  const squash = (t: string) => t.replace(/\s/g, '');
+  const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash(tb.blocks.map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : '').join(''))));
+  const oldText = (bs: JtdBlock[]): string => bs.map(b => b.items ? b.items.map(x => (x.base !== undefined ? x.base : x.text)).join('') : b.rows ? b.rows.map(r => r.map(oldText).join('')).join('') : '').join('');
+  const restBoxes = placedTexts.size ? model.boxes.filter(bx => !placedTexts.has(squash(oldText(bx.blocks)))) : model.boxes;
+  if (restBoxes.length) {
     toSingle();   // 【追加 0.273】
     place(paraEl({ items: [{ text: '枠の中の文字 (配置は再現していません)' }] }, 'jtd-sec'), true);
-    place(paraEl({ items: [{ text: '本文と同じ文字が入っていることがあります。枠を文書の中に入っている順に並べています。' }] }, 'jtd-sec-note'), true);
+    place(paraEl({ items: [{ text: '本文と同じ文字が入っていることがあります。枠を文書の中に入っている順に並べています。' + (boxesBack ? '文字枠の位置が本文の組み方と合わず重なり合うため、用紙には置いていません。' : '') }] }, 'jtd-sec-note'), true);
     // 【変更 0.251】番号は文字のある枠だけで 1 から付ける。0.250 までは空の枠も数えた通し番号で、
     // 「枠 5」の次が「枠 32」のように飛んでいた (コードレビュー_0250 の R7)
-    for (const [k, bx] of model.boxes.entries()) {
+    for (const [k, bx] of restBoxes.entries()) {
       place(paraEl({ items: [{ text: '枠 ' + (k + 1) + (bx.truncated ? ' (データが途中で終わっています)' : '') }] }, 'jtd-box'), true);
       if (!await flow(bx.blocks)) return pages;
     }
