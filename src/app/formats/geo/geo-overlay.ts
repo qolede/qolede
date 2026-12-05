@@ -22,7 +22,7 @@ import { devLog, ignored } from '../../../common/ignore';
 import { AppState, revokePreviewUrl } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
-import { sniffTextEncoding } from '../../delivery/file-kinds';
+import { sniffTextEncoding } from '../../../common/text-encoding';
 import { ATTR, TILES, ensureLeafletCss } from './geo-map';
 import { PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';

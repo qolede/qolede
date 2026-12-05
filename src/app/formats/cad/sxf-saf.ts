@@ -11,7 +11,7 @@ import type { CadDocument } from '../../../cad-engine/index';
 import { escapeHtml } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
-import { sniffTextEncoding } from '../../delivery/file-kinds';
+import { sniffTextEncoding } from '../../../common/text-encoding';
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
 export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[] }
