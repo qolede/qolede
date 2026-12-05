@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.525】動画の部品: 長さの表記と、種類の見分け
 import { describe, expect, it } from 'vitest';
-import { formatDuration } from '../../src/app/32-video-view';
-import { getFileCategory, Icons } from '../../src/app/11-file-types-records';
+import { formatDuration } from '../../src/app/formats/media/video-view';
+import { getFileCategory, Icons } from '../../src/app/delivery/file-kinds';
 
 describe('動画', () => {
   it('長さの表記', () => {

@@ -26,7 +26,7 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
 | office-core/03-xlsx.ts (decodeRange(at(m, 'ref')!) など) | ref の無い結合・リンクで "null" を範囲として読む | 範囲・関係 ID の無い結合・リンク・図は飛ばす |
 | office-core/00-prelude.ts (readRels の m.set(r.getAttribute('Id')!)) | Id の無い関係が null のキーで入る | Id の無い関係は入れない |
 | office-core/05-dml.ts (lineOf の color!) | lnRef (idx > 0) だけで色の子が無いと例外 | 色が無ければ黒の線にする |
-| app/01-cad-renderer.ts (renderDimensionFromPoints) | 点の欠けた寸法で例外 (図面の描画が止まりうる) | 寸法線の点が欠けていたら描かない。定義点・文字の位置が欠けていたら寸法線の点で代える |
+| app/formats/cad/cad-renderer.ts (renderDimensionFromPoints) | 点の欠けた寸法で例外 (図面の描画が止まりうる) | 寸法線の点が欠けていたら描かない。定義点・文字の位置が欠けていたら寸法線の点で代える |
 
 ## `!` の置き換え (0.381〜0.388)
 

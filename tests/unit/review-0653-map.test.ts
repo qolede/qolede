@@ -2,7 +2,7 @@
 // 【追加 0.691】0.653 のレビューの X29・X32・X43 と、0.680 のレビューの地図の可視性と外周・KML ポリゴンの塗り・GeoJSON 形式判定・GML 座標の組。地図。
 // 入力はレビューの台本 (reports/review-0653-geo-curve-srs-check.cjs・gml-surface-patches-check.cjs・review-0680-map-*・geojson-detection-check.cjs・gml-coordinate-tuples-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { GeoMap } from '../../src/app/26-geo-map';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
 
 const G = 'xmlns:gml="http://www.opengis.net/gml/3.2"';
 const K = 'xmlns="http://www.opengis.net/kml/2.2"';

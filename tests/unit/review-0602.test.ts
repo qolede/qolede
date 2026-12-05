@@ -13,7 +13,7 @@ import { useInflateEngine } from '../../src/cad-engine/11-dwf-inflate';
 import { prepareInflate } from '../../src/cad-engine/11-dwf-inflate-wasm';
 import { decodeW2d } from '../../src/cad-engine/11-dwf-w2d';
 import { readCompound } from '../../src/cad-engine/12-dgn-v8';
-import { packText } from '../../src/app/01-cad-parse';
+import { packText } from '../../src/app/formats/cad/cad-worker-pool';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 
@@ -32,8 +32,8 @@ describe('R3 inflate の WASM の pack', () => {
     // 0.602 の取り出し方では起こせない (0.875 までは TypeScript の版に落ちた。0.876 からは展開するときに UserError)
     expect(await prepareInflate(inHtml.replace(/s+/g, ''))).toBe(false);
   });
-  test('01-cad-parse は inflate の pack も packText で取り出す', () => {
-    const src = fs.readFileSync(path.join(ROOT, 'src/app/01-cad-parse.ts'), 'utf8');
+  test('formats/cad/cad-worker-pool は inflate の pack も packText で取り出す', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'src/app/formats/cad/cad-worker-pool.ts'), 'utf8');
     expect(src).not.toMatch(/replace\(\/s\+\/g/);
     expect(src).toMatch(/inflatePack = el \? packText\(el\.textContent\)/);
   });

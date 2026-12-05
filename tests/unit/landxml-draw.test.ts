@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// 【追加 0.480】LandXML の図 (src/app/27-landxml-draw.ts) の読み取りの単体試験。描いた見た目は画面で見る。
+// 【追加 0.480】LandXML の図 (src/app/formats/landxml/landxml-draw.ts) の読み取りの単体試験。描いた見た目は画面で見る。
 import { describe, expect, test } from 'vitest';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
 
 const parse = (xml: string) => new DOMParser().parseFromString('<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2">' + xml + '</LandXML>', 'application/xml');
 const read = (xml: string) => LandXmlDraw.read(parse(xml));

@@ -2,7 +2,7 @@
 // 【追加 0.852】CAD の解析の Worker を使い回す (CadWorkerPool)。偽の Worker で、使い回し・空きの上限・空き時間での停止、
 // タイムアウト・取り消し・エラー・解析の失敗では捨てて戻さないこと、前の仕事の返信が次の仕事に混ざらないことを確かめる。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { CadWorkerPool, cancelCadParse, parseCadInWorker } from '../../src/app/01-cad-parse';
+import { CadWorkerPool, cancelCadParse, parseCadInWorker } from '../../src/app/formats/cad/cad-worker-pool';
 import { FormatError, UserError, errorKind } from '../../src/common/errors';
 
 class FakeWorker {

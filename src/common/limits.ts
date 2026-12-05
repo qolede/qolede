@@ -180,14 +180,14 @@ export const JPX_PIXELS = 120e6;                     // JPEG 2000 を復号す�
 export const JPX_FILE_BYTES = mb(256);               // 【追加 0.952】JPEG 2000 を読むファイルの大きさ (画素数は先頭 JPX_HEAD_BYTES で先に確かめる)
 export const JPX_HEAD_BYTES = mb(1);                 // 【追加 0.952】画像の大きさの欄 (SIZ) を探す先頭の大きさ
 export const JPX_VIEW_PIXELS = 60e6;                 // JPEG 2000 を表示するときの画素数 (これより大きければ縮めて描く)
-// ---- JPEG XL・JPEG XR (0.736。src/app/43-jxl-jxr.ts) ----
+// ---- JPEG XL・JPEG XR (0.736。src/app/formats/image/jxl-jxr.ts) ----
 export const JXL_JXR_FILE_BYTES = mb(100);          // 開くファイルの大きさ (TIFF_FILE_BYTES と同じ)
 export const JXL_JXR_HEAD_BYTES = 64 * 1024;         // 幅と高さを読むために先頭から読む長さ (JPEG XR の IFD)
 export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する画素数 (部品が中で 1 画素あたり 30 バイトほど使うので、TIFF より小さい)
 export const JXR_PIXELS = 120e6;                     // JPEG XR を復号する画素数 (TIFF_PIXELS と同じ)
 export const JXR_DECODE_BYTES = mb(500);            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
 export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)
-// ---- ブラウザに任せる画像 (0.802。src/app/44-native-img.ts) ----
+// ---- ブラウザに任せる画像 (0.802。src/app/formats/image/native-img.ts) ----
 export const NATIVE_IMG_PIXELS = 120e6;              // ブラウザに任せる画素数 (これより大きいものは自前の道。TIFF_PIXELS と同じ)
 export const NATIVE_SNIFF_BYTES = 4 * 1024;           // 【追加 0.886】形式を中身で見分けるときに読む先頭の長さ (ISOBMFF の ftyp の互換の銘柄まで)
 export const NATIVE_IMG_PROBE_MS = 5000;             // 見本を読ませる判定の待ち時間 (これを過ぎたら「表示できない」)
@@ -205,7 +205,7 @@ export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面
 
 // ---- 点群 ----
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
-// 【追加 0.958】グリッドデータ (数値標高モデル。55-grid-read・55-grid-view)
+// 【追加 0.958】グリッドデータ (数値標高モデル。formats/geo/grid-read・formats/geo/grid-view)
 export const GRID_CELLS = 25_000_000;                // 格子の升の数 (列 × 行。Float32 で 100 MB)
 export const GRID_FILE_BYTES = mb(600);              // 丸ごと文字にして読むグリッドのファイルの大きさ (JPGIS の XML・ESRI ASCII)
 export const GRID_TEXT_POINTS = 25_000_000;          // X・Y・Z の文字のグリッドで読む点の数

@@ -300,7 +300,7 @@ describe('K10・K13・K14 の CSS', () => {
     const h = src('src/html/04-app-screen.html');
     expect(h).toMatch(/<canvas id="view-cad-drawing" class="viewer-element" role="img" aria-label="図面"><\/canvas>/);
     expect(src('src/app/shell/show-preview.ts')).toMatch(/viewImageEl\.alt = fileData\.name \|\| '';/);
-    expect(src('src/app/04-record-table.ts')).toMatch(/<img data-file-index="\$\{i\}" alt="" \/>/);
+    expect(src('src/app/delivery/record-table.ts')).toMatch(/<img data-file-index="\$\{i\}" alt="" \/>/);
   });
   test('K10: 指の画面で、形式で絞るボタン・状態表示のボタン・ページ送り・信憑性の選択欄を大きくする', () => {
     const coarse = src('src/styles/70-polish.css').match(/K10[\s\S]*?@media \(pointer: coarse\) \{([\s\S]*?)\n {6}\}/)![1];

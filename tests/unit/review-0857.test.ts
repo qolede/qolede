@@ -9,12 +9,12 @@ import { xmlTags } from '../../src/cad-engine/11-dwf';
 import { SplineEvaluator } from '../../src/cad-engine/09-transform';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES, RTF_GROUP_DEPTH } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
-import { Svgz } from '../../src/app/15-svgz';
-import { IfcModel, IfcScanner } from '../../src/app/35-ifc-read';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
+import { Svgz } from '../../src/app/formats/image/svgz';
+import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
 import { TiffPdf } from '../../src/tiff/tiff-pdf';
-import { rehydrateCadDocument } from '../../src/app/01-cad-parse';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { rehydrateCadDocument } from '../../src/app/formats/cad/cad-worker-pool';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const dxf = (s: string) => DxfReader.parse(new TextEncoder().encode(s).buffer as ArrayBuffer, 'a.dxf') as Promise<any>;

@@ -1,8 +1,8 @@
-// 【追加 0.590】IFC の形状の取り出し (src/app/40-ifc-geom.ts)。同梱の wasm をそのまま動かす。画面は煙試験 (tests/regress/ifc-geom-smoke.mjs) で見る
+// 【追加 0.590】IFC の形状の取り出し (src/app/formats/ifc/ifc-geom.ts)。同梱の wasm をそのまま動かす。画面は煙試験 (tests/regress/ifc-geom-smoke.mjs) で見る
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { IfcModel, IfcScanner } from '../../src/app/35-ifc-read';
-import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, ifcNormalMatrix, mainBox, readIfcGeometry } from '../../src/app/40-ifc-geom';
+import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, ifcNormalMatrix, mainBox, readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 

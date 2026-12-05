@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-// 【追加 0.521】E57 の読み取り (src/app/30-point-read.ts の readE57) の単体試験。XML は DOMParser で読むので happy-dom の上で動かす。
+// 【追加 0.521】E57 の読み取り (src/app/formats/points/point-read.ts の readE57) の単体試験。XML は DOMParser で読むので happy-dom の上で動かす。
 // E57 の試験ファイルは、ここで組み立てる (ページごとの CRC は 0 で埋める。読み取り側は検査しない)。
 import { describe, expect, test } from 'vitest';
-import { PointRead } from '../../src/app/30-point-read';
+import { PointRead } from '../../src/app/formats/points/point-read';
 
 const PAGE = 1024, PAY = 1020;
 const phys = (l: number) => Math.floor(l / PAY) * PAGE + (l % PAY);

@@ -1592,7 +1592,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
     // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
     // flower-separated-contig-08.tif を同じ絵の RGB 版と比べると、平均の差は 足し算 70・掛け算 42・PDFium 35。掛け算と PDFium の差は 9。
-    // 包める CMYK は PDFium で描く (10-tiff の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
+    // 包める CMYK は PDFium で描く (formats/image/tiff-queue の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
     for (var i5 = 0; i5 < n; i5++) {
       var A5 = ca >= 0 ? samples[i5 * spp + ca] : 255;
       if (inks < 4) {   // 版が 1〜3 つ: 1 つ目のインクの量を濃さにする
@@ -1913,5 +1913,5 @@ export const TiffDecoder = {
   // テスト用に内部関数も公開する
   _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize, decodeThunder: decodeThunder, decodeNext: decodeNext, jpegFrame: jpegFrame, jpegWithAdobe: jpegWithAdobe, ojpegHeader: ojpegHeader }   // 【変更 0.975】試験のため
 };
-// 【追加 0.685】PDFium で描く経路 (tiff-pdf.ts・本体の 10-tiff) が、ページの一覧と諸元をこのデコーダーと同じものにするために使う
+// 【追加 0.685】PDFium で描く経路 (tiff-pdf.ts・本体の formats/image/tiff-queue) が、ページの一覧と諸元をこのデコーダーと同じものにするために使う
 export { listPages, pageInfo };

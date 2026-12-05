@@ -2,7 +2,7 @@
 // 【追加 0.939】0.937 の追加レビュー (937-09・937-10) と、0.938 のレビューの直しを確かめる。
 import { beforeAll, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
-import { TreeMode } from '../../src/app/09-class-tree';
+import { TreeMode } from '../../src/app/delivery/class-tree';
 import { NavScope } from '../../src/app/shell/navigation';
 import { TreeView } from '../../src/app/shell/tree-view';
 import { FileOrder } from '../../src/app/shell/file-order';
@@ -10,7 +10,7 @@ import type { FileRec } from '../../src/app/base/file-rec';
 import type { TreeDataNode } from '../../src/app/shell/tree-view';
 import type { SortMeta } from '../../src/app/shell/tree-sort';
 import { dateKeyOf, localEpochOf } from '../../src/app/shell/tree-sort';
-import { PdfFacts } from '../../src/app/15-pdf-facts';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 
 const NFD = 'ガイド'.normalize('NFD') + '.jpg';
 const f = (id: string): TreeDataNode => ({ id, text: id.split('/').pop()!, icon: '📄' });

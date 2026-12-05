@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
-import { PointRead } from '../../src/app/30-point-read';
-import { OoxmlLib } from '../../src/app/06-ooxml-lib';
+import { PointRead } from '../../src/app/formats/points/point-read';
+import { OoxmlLib } from '../../src/app/formats/office/ooxml-lib';
 import { LINK_GUARD } from '../../src/common/lib-patches.mjs';
-import { FileTypeConfig } from '../../src/app/11-file-types-records';
+import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);

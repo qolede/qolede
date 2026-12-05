@@ -3,23 +3,23 @@ import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from '../base/prelude';
-import { CadRenderer } from '../01-cad-renderer';
+import { CadRenderer } from '../formats/cad/cad-renderer';
 import { AppState } from '../base/app-state';
-import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../04-record-table';
-import { PdfDisplay, PdfFocus, PdfPane } from '../05-pdf-view';
+import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../delivery/record-table';
+import { PdfDisplay, PdfFocus, PdfPane } from '../formats/pdf/pdf-view';
 import { ImageHold } from './image-hold';   // 【追加 0.604】
-import { OfficeView } from '../06-office-view';
-import { OoxmlLib } from '../06-ooxml-lib';
-import { TextView } from '../06-text-view';
-import { Icons } from '../11-file-types-records';
-import { AuthList } from '../14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { OfficeView } from '../formats/office/office-view';
+import { OoxmlLib } from '../formats/office/ooxml-lib';
+import { TextView } from '../formats/text/text-view';
+import { Icons } from '../delivery/file-kinds';
+import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { TiffPager } from './layer-page-bars';
-import type { LayerCache } from '../01-cad-renderer';
+import type { LayerCache } from '../formats/cad/cad-renderer';
 import type { FileRec } from '../base/file-rec';
 // 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを
 // 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
-import type { AuthItem, AuthRow } from '../14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import type { AuthItem, AuthRow } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUI.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }
@@ -1559,7 +1559,7 @@ const PrintUI_ = {
     else PrintUI.cleanup();
   }
 };
-// 【追加 0.965】工事写真台帳 (56-photo-album) がつなぐ口。印刷から台帳の部品を import すると回り込みになるので、台帳の側が自分を入れる
+// 【追加 0.965】工事写真台帳 (delivery/photo-album-print) がつなぐ口。印刷から台帳の部品を import すると回り込みになるので、台帳の側が自分を入れる
 export interface PrintAlbumHook {
   active: boolean; running: boolean;
   entryHtml(): string; bindEntry(pop: HTMLElement): void; panelHtml(): string; bindPanel(pop: HTMLElement): void; run(): Promise<void>; stop(): void;
@@ -1573,5 +1573,5 @@ export type PrintUIType = typeof PrintUI_ & {
   root: any;
 };
 export const PrintUI: PrintUIType = PrintUI_ as PrintUIType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
-PrintUI.album = null;   // 【追加 0.965】56-photo-album が入れる
+PrintUI.album = null;   // 【追加 0.965】delivery/photo-album-print が入れる
 

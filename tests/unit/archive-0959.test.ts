@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
 import { archiveKind, gzName, lzhEntries, readArchive, listArchive } from '../../src/common/archive';
 import { lh5Decode } from '../../src/common/lh5';
-import { zipChildren, zipSummary } from '../../src/app/51-zip-children';
+import { zipChildren, zipSummary } from '../../src/app/delivery/zip-children';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildLzh, buildTar, lhEncode } from '../fixtures/lzh-make.mjs';
 // @ts-ignore

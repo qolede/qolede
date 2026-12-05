@@ -1,14 +1,14 @@
 import { pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';   // 【追加 0.979】ヘルプで、開いているファイルの種類の説明を開いておく
 import { ToolbarSize, ViewTheme, WheelZoomDir } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { TreeMode } from '../09-class-tree';
+import { TreeMode } from '../delivery/class-tree';
 import { navNext, navPrev } from './navigation';
 import { TreeView } from './tree-view';
 import { LayerPanel } from './layer-page-bars';
 import { Gallery } from './gallery';
 import { ViewCmd, goRoot, goUp } from './history-nav';
-import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
-import { ShpView } from '../50-shapefile';   // 【追加 0.972】
+import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
+import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
 // =================================================================================================
 // ツールパレットの配線
 // =================================================================================================

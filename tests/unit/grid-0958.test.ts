@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.958】グリッドデータ (数値標高モデル) の読み取り (GridRead)。見本は公開の仕様の形でその場で作る
 import { describe, expect, test } from 'vitest';
-import { GridRead, XyzGrid, gridCrsOfSrs } from '../../src/app/55-grid-read';
-import { gridShade, niceStep, gridMesh, gridSample } from '../../src/app/55-grid-view';
+import { GridRead, XyzGrid, gridCrsOfSrs } from '../../src/app/formats/geo/grid-read';
+import { gridShade, niceStep, gridMesh, gridSample } from '../../src/app/formats/geo/grid-view';
 
 // 基盤地図情報の数値標高モデルの形 (GridCoverage、+x-y、tupleList は「種別,値」)
 function fgDem(nx: number, ny: number, val: (i: number, j: number) => number | null, opts: { start?: [number, number]; srs?: string; skipTail?: number } = {}) {

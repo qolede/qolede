@@ -1,7 +1,7 @@
 // 【追加 0.696】0.653 のレビューの X10・X11・X12 と、0.680 のレビューの EXIF 露出時間・JPEG マーカー。写真の属性と STEP の文字。
 // 入力はレビューの台本 (reports/review-0653-crosscheck.cjs・review-0680-exif-exposure-check.cjs・jpeg-marker-fill-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { Exif } from '../../src/app/15-exif';
+import { Exif } from '../../src/app/formats/image/exif';
 import { p21DecodeStepString } from '../../src/cad-engine/03-p21-text';
 
 type Ent = { tag: number; type: number; vals: number[] };   // type 3 = SHORT・5 = RATIONAL (vals は分子・分母の並び)・1 = BYTE

@@ -3,13 +3,13 @@
 // 今の動き (0.375) をそのまま書き留め、書き直したときに変わったら気づけるようにする。画面の見た目は回帰試験 (tests/regress) で見る。
 import { describe, expect, test } from 'vitest';
 import { escapeHtml, pageEl } from '../../src/app/base/prelude';
-import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder, sniffTextEncoding } from '../../src/app/11-file-types-records';
+import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder, sniffTextEncoding } from '../../src/app/delivery/file-kinds';
 import { normRefName } from '../../src/app/shell/navigation';
-import { isSpecFolder, labelForGroup } from '../../src/app/09-class-tree';
+import { isSpecFolder, labelForGroup } from '../../src/app/delivery/class-tree';
 import { parentFolderId } from '../../src/app/shell/history-nav';
 import { CadPrint, SvgPrintContext } from '../../src/app/shell/print';
 import { FileInfo } from '../../src/app/shell/file-info';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from '../../src/app/15-svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../../src/app/formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 
 describe('文字の扱い', () => {
   test('escapeHtml は HTML の特別な文字を置き換える', () => {
@@ -40,7 +40,7 @@ describe('ファイルの種類', () => {
     expect(['txt', 'md', 'csv'].map(cat)).toEqual(['text', 'text', 'text']);
     // 大文字は呼ぶ側で小文字にしてから渡す (そのままでは表示できない扱い)
     expect(['JPG', 'exe'].map(cat)).toEqual(['unsupported', 'unsupported']);
-    expect(cat('zip')).toBe('archive');   // 【変更 0.954】フォルダの中の ZIP は書庫 (目次とツリーに広げる。51-zip-in-folder)
+    expect(cat('zip')).toBe('archive');   // 【変更 0.954】フォルダの中の ZIP は書庫 (目次とツリーに広げる。delivery/zip-in-folder)
     // 【変更 0.390】XML の仲間と JSON・YAML の仲間は文字 (木の形で見る)
     expect(['xml', 'kml', 'geojson', 'ndjson', 'yml'].map(cat)).toEqual(['text', 'text', 'text', 'text', 'text']);
   });

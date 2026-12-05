@@ -26,7 +26,7 @@ export const RecentOpen = {
     // 【変更 0.939】ここで例外が出ても、後に続く組み立て (startBuild) を止めない (R-04)
     try { RecentOpen.pending = handle && RecentOpen.enabled() ? handle : null; } catch (e) { ignored('履歴に残せなくても開く', e); RecentOpen.pending = null; }
   },
-  /** 組み立ての終わり (08-folder-scan の startBuild が呼ぶ)。組み上がったときだけ残す */
+  /** 組み立ての終わり (delivery/folder-scan の startBuild が呼ぶ)。組み上がったときだけ残す */
   async built(ok: boolean) {
     const h = RecentOpen.pending;
     RecentOpen.pending = null;

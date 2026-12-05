@@ -80,7 +80,7 @@ const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 /** 管理ファイルか (INDEX_*.XML、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
 // 【変更 0.964】測量 (SURV_xxx.XML) と地質・土質調査 (COREPIC.XML・GRNDTST.XML・OTHRFLS.XML) の管理ファイルも読む (ツリーの
-// 24-xml-in-tree の見分けと同じ)。0.963 では読まなかったので、コア写真・試験・測量のファイルが全部「BORING.XML (SURVEY.XML) に
+// delivery/xml-in-tree の見分けと同じ)。0.963 では読まなかったので、コア写真・試験・測量のファイルが全部「BORING.XML (SURVEY.XML) に
 // 書かれていない」と出た (0.963 のレビュー D-1)
 export function isManagementXml(path: string): boolean {
   const parts = path.split('/').filter(Boolean);

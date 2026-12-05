@@ -2,7 +2,7 @@
 // 【追加 0.652】0.642 の詳細広範囲追加レビュー (reports/コードレビュー_Qolédé0642_詳細広範囲追加_20261107.md) の X04・X05。地図 (GML・GeoJSON)。
 // 入力はレビューの台本 (reports/review-0642-expanded-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { GeoMap } from '../../src/app/26-geo-map';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
 
 const G = 'xmlns:gml="http://www.opengis.net/gml/3.2"';
 const coords = (text: string, ext = 'gml') => GeoMap.clean(GeoMap.convert(text, ext)).map(f => (f.geometry as { coordinates: unknown }).coordinates);

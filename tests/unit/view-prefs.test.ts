@@ -172,7 +172,7 @@ test('InitialFit は既定で全体に合わせ、選んだものを保存する
 
 // 【追加 0.921】標準PDFを全体で開くときに使う、1 ページ目の大きさ
 test('PdfFacts.pageSizeOf は最初のページの MediaBox と Rotate を読む', async () => {
-  const { PdfFacts } = await import('../../src/app/15-pdf-facts');
+  const { PdfFacts } = await import('../../src/app/formats/pdf/pdf-facts');
   expect(PdfFacts.pageSizeOf('%PDF-1.4\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /MediaBox [0 0 595 842] >> endobj')).toEqual({ w: 595, h: 842 });
   expect(PdfFacts.pageSizeOf('3 0 obj << /Type /Page /MediaBox [0 0 595 842] /Rotate 90 >> endobj')).toEqual({ w: 842, h: 595 });
   expect(PdfFacts.pageSizeOf('2 0 obj << /Type /Pages /MediaBox [0 0 2384 1684] >> endobj 3 0 obj << /Type /Page /Parent 2 0 R >> endobj')).toEqual({ w: 2384, h: 1684 });   // 受け継ぐ形

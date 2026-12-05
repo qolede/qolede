@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ZipDelivery } from '../../src/common/zip-delivery';
-import { TextView } from '../../src/app/06-text-view';
+import { TextView } from '../../src/app/formats/text/text-view';
 import { ImageHold } from '../../src/app/shell/image-hold';
 import { PrintUI } from '../../src/app/shell/print';
-import { DataParse } from '../../src/app/24-data-parse';
-import { VideoView } from '../../src/app/32-video-view';
+import { DataParse } from '../../src/app/formats/data/data-parse';
+import { VideoView } from '../../src/app/formats/media/video-view';
 
 const unsupported = vi.hoisted(() => vi.fn());
 vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') },
@@ -50,7 +50,7 @@ describe('R5 KMZ の読めなかった知らせ', () => {
     expect(new TextDecoder().decode(good.bytes)).toBe('<kml><Document/></kml>');
   });
   test('load は古い読み込みかを確かめた後で loadNote に入れる', () => {
-    const src = fs.readFileSync(path.resolve(__dirname, '../../src/app/06-text-view.ts'), 'utf8');
+    const src = fs.readFileSync(path.resolve(__dirname, '../../src/app/formats/text/text-view.ts'), 'utf8');
     const body = src.slice(src.indexOf('  async load('), src.indexOf('  async kmzBytes('));
     const stale = body.indexOf('if (isPreviewStale(token) || seq !== TextView.seq) return;');
     expect(stale).toBeGreaterThan(0);

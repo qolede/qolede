@@ -1,7 +1,7 @@
 // 【追加 0.648】0.622 の詳細追加レビュー (reports/コードレビュー_Qolédé0622_詳細追加_20261107.md) の D01・D02・D03・D05。点群の読み取り。
 // 入力はレビューの台本 (reports/review-0622-detailed-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { PointRead, PointSet } from '../../src/app/30-point-read';
+import { PointRead, PointSet } from '../../src/app/formats/points/point-read';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const file = (bytes: Uint8Array | string, name: string) => new File([bytes as BlobPart], name);

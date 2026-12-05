@@ -1,4 +1,4 @@
-// 【追加 0.802】画像をブラウザに任せるか自前で出すか (src/app/44-native-img.ts・44-image-entry.ts) の試験。
+// 【追加 0.802】画像をブラウザに任せるか自前で出すか (src/app/formats/image/native-img.ts・formats/image/image-entry.ts) の試験。
 //   ・見本: 埋め込んだ見本が tests/fixtures の元のファイルと同じで、合わせて 10 KB 以内。中身で形式を見分けられる。
 //     JPEG XL・JPEG XR の見本は自前の部品で復号しても判定に通る (見本の式どおり)。TIFF の見本は 1 ページ 32 × 24。
 //   ・判定: decode を差し替えて、成功・失敗 (例外)・時間切れ・大きさ違い・色違い (回した絵) を確かめる。結果は形式ごとに 1 度だけ。
@@ -7,11 +7,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { decodeJxlJxr } from '../../src/app/43-jxl-jxr';
-import { measureImage } from '../../src/app/44-image-entry';
+import { decodeJxlJxr } from '../../src/app/formats/image/jxl-jxr';
+import { measureImage } from '../../src/app/formats/image/image-entry';
 import { NATIVE_FMTS, NativeImg, decideRoute, judgeProbe, nativeFmtOfName, probeWith, sampleBlob, sniffNativeFmt,
-  type NativeFmt, type ProbeLoad, type RouteInput } from '../../src/app/44-native-img';
-import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from '../../src/app/44-native-img-samples';
+  type NativeFmt, type ProbeLoad, type RouteInput } from '../../src/app/formats/image/native-img';
+import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from '../../src/app/formats/image/native-img-samples';
 import { NATIVE_IMG_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS } from '../../src/common/limits';
 
 const fx = path.join(__dirname, '..', 'fixtures');
@@ -33,7 +33,7 @@ function goodLoad(fmt: NativeFmt, opt: { rot180?: boolean; w?: number; h?: numbe
 const fmtOfBlob = async (b: Blob): Promise<NativeFmt> => sniffNativeFmt(new Uint8Array(await b.arrayBuffer())) as NativeFmt;
 
 let procType: unknown;
-beforeAll(() => { procType = (process as any).type; (process as any).type = 'renderer'; });   // jxrlib の接続部 (43-jxl-jxr の試験と同じ)
+beforeAll(() => { procType = (process as any).type; (process as any).type = 'renderer'; });   // jxrlib の接続部 (formats/image/jxl-jxr の試験と同じ)
 afterAll(() => { (process as any).type = procType; });
 beforeEach(() => { NativeImg.reset(); NativeImg.forceSelf = () => false; });
 

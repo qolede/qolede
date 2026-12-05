@@ -2,21 +2,21 @@ import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, 
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { CadRenderer, parseCadInWorker } from '../01-cad-renderer';
+import { CadRenderer, parseCadInWorker } from '../formats/cad/cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
-import { OoxmlLib } from '../06-ooxml-lib';
-import { TextView } from '../06-text-view';
-import { MdRender } from '../03-md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
-import { decodeTiffToBlobUrl } from '../10-tiff';
-import { Icons } from '../11-file-types-records';
-import { drawVideoThumbnail } from '../32-video-view';   // 【追加 0.525】
-import { Svgz } from '../15-svgz';
-import { Jpx } from '../42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
-import { JxlJxr } from '../43-jxl-jxr';   // 【追加 0.736】
-import { ImageEntry } from '../44-image-entry';   // 【追加 0.802】
+import { OoxmlLib } from '../formats/office/ooxml-lib';
+import { TextView } from '../formats/text/text-view';
+import { MdRender } from '../formats/text/md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
+import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
+import { Icons } from '../delivery/file-kinds';
+import { drawVideoThumbnail } from '../formats/media/video-view';   // 【追加 0.525】
+import { Svgz } from '../formats/image/svgz';
+import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
+import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802】
 import { Gallery } from './gallery';
-import { LandXmlDraw } from '../27-landxml-draw';   // 【追加 0.681】LandXML の縮小画像
+import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from '../base/file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
@@ -175,7 +175,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (el.tagName.toLowerCase() === 'img') {
         const ext = (fileData.name.split('.').pop() || '').toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
-        // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF は、ブラウザが表示できる形式なら元のファイルをそのまま入れる (44-image-entry)。
+        // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF は、ブラウザが表示できる形式なら元のファイルをそのまま入れる (formats/image/image-entry)。
         // ブラウザで出せなかったもの・ブラウザに任せない大きさや多ページの TIFF は、下の自前の道 (selfThumb) で描く
         if (ImageEntry.handles(fileData.name)) {
           revokePreviewUrl(url);

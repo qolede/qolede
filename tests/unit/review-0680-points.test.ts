@@ -4,7 +4,7 @@
 // 【変更 0.806】一定の強度・小さい RGB・EVLR・E57 の色の範囲などは 0.769 が直したので、0.769 の直し方を残した (一定の強度と小さい RGB の試験は
 // 0.769 と振る舞いが違うので外し、0.769 の試験に任せる)。全点黒の RGB・OBJ の色の見本・E57 の定数の項目が 0.806 の分
 import { describe, expect, test } from 'vitest';
-import { PointRead } from '../../src/app/30-point-read';
+import { PointRead } from '../../src/app/formats/points/point-read';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const file = (b: Uint8Array | string, name: string) => new File([b as BlobPart], name);

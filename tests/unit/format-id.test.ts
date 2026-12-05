@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
 import { crc32 } from '../../src/common/zip';
-import { FormatId } from '../../src/app/15-format-id';
+import { FormatId } from '../../src/app/delivery/format-id';
 
 const enc = (s: string) => Uint8Array.from(Array.from(s).map(c => c.charCodeAt(0) & 255));
 const rec = (name: string, u8: Uint8Array) => ({ name, file: new Blob([u8 as Uint8Array<ArrayBuffer>]) } as never);

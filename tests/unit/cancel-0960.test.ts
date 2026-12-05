@@ -2,11 +2,11 @@
 // 【追加 0.960】成果品の読み込みの「中止」(LoadCancel) と (書庫の展開の待ち表示は煙試験で確かめる)
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
-let F: typeof import('../../src/app/08-folder-scan');
+let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
   const el = document.createElement('div'); el.id = 'loading-status'; document.body.appendChild(el);
   const fb = document.createElement('button'); fb.id = 'folder-btn'; document.body.appendChild(fb);
-  F = await import('../../src/app/08-folder-scan');
+  F = await import('../../src/app/delivery/folder-scan');
 });
 afterEach(() => { F.LoadCancel.end(); vi.useRealTimers(); });
 

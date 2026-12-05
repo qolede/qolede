@@ -3,12 +3,12 @@
 // 画面の配置だけの直し (U3 の縮め方と「…」の入口・U4・U5・U8・U12) は Playwright で確かめた (docs/changes/0902.md)
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { coveredByOverlay } from '../../src/app/base/prelude';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { AppState } from '../../src/app/base/app-state';
 import { ReadLog } from '../../src/app/base/read-log';
-import { EMPTY_FILE_TEXT } from '../../src/app/06-text-view';
+import { EMPTY_FILE_TEXT } from '../../src/app/formats/text/text-view';
 import { CadEmpty, showUnsupported } from '../../src/app/shell/unsupported';
-import { TreeMode } from '../../src/app/09-class-tree';
+import { TreeMode } from '../../src/app/delivery/class-tree';
 import { TreeView } from '../../src/app/shell/tree-view';
 import type { TreeNode } from '../../src/app/shell/tree-view';
 import { ReadLogView } from '../../src/app/shell/read-log-view';

@@ -1,0 +1,173 @@
+// 【変更 0.560】24-data-tree.ts から分けた: 行の見た目と作り方 (中身は同じ)。LandXML の日本語の名前を添えるかは引数の cur で決める。
+import { DATA_TREE_VALUE_CHARS } from '../../../common/limits';
+import { DataParse, JsonNum, Xml, isObj } from './data-parse';
+import type { Ent, Parsed } from './data-parse';
+import { St } from './data-state';
+import { LandXml } from '../landxml/landxml-summary';
+
+export const DataRows = {
+  // ---- 行の見た目 ----
+  span(cls: string, t: string) {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = t.length > DATA_TREE_VALUE_CHARS ? t.slice(0, DATA_TREE_VALUE_CHARS) + ' …(全 ' + t.length.toLocaleString() + ' 文字)' : t;
+    return s;
+  },
+  valueSpans(v: unknown): HTMLElement[] {
+    const S = DataRows.span;
+    if (v === null || v === undefined) return [S('dt-lit', 'null')];
+    if (typeof v === 'string') return [S('dt-str', '"' + v + '"')];
+    if (typeof v === 'number' || typeof v === 'bigint' || v instanceof JsonNum) return [S('dt-num', String(v))];   // 【変更 0.649】JsonNum は字面のまま (D04)
+    if (typeof v === 'boolean') return [S('dt-lit', String(v))];
+    if (v instanceof Date) return [S('dt-str', isNaN(v.getTime()) ? String(v) : v.toISOString())];
+    if (Array.isArray(v)) return [S('dt-punc', '[ ]')];
+    if (isObj(v)) return [S('dt-punc', '{ }')];
+    return [S('dt-str', String(v))];
+  },
+  headSpans(e: Ent, cur: Parsed | null): HTMLElement[] {
+    const S = DataRows.span;
+    const v = e.v;
+    const out: HTMLElement[] = [];
+    if (v instanceof Node) {
+      switch (v.nodeType) {
+        case 1: {
+          const el = v as Element;
+          out.push(S('dt-key', el.nodeName));
+          // 【追加 0.479】LandXML: 要素の名前に日本語の名前を添える。Property は「label = value」の 1 行に
+          const lx = cur && cur.landxml ? LandXml.hint(el) : '';
+          if (lx) out.push(S('dt-note', ' ' + lx));
+          if (lx && el.localName === 'Property' && el.hasAttribute('label')) {
+            const lb = el.getAttribute('label') || '', jp = LandXml.prop(lb);   // 【修正 0.875】自分の持ち物だけを引く (0.848 のレビュー B7)
+            out.push(S('dt-punc', ' '), S('dt-attr', lb), S('dt-note', jp ? ' ' + jp : ''), S('dt-punc', ' = '), S('dt-str', el.getAttribute('value') || ''));
+            break;
+          }
+          for (const a of Array.from(el.attributes)) out.push(S('dt-attr', ' ' + a.name + '='), S('dt-str', '"' + a.value + '"'));
+          const t = Xml.leafText(v);
+          if (t === '') out.push(S('dt-punc', ' (空)'));
+          else if (t !== null) out.push(S('dt-punc', ' : '), S('dt-str', t));
+          break;
+        }
+        case 3: case 4: out.push(S('dt-str', (v.nodeValue || '').trim())); break;
+        case 7: out.push(S('dt-punc', '<?' + (v as ProcessingInstruction).target + ' ' + (v.nodeValue || '') + '?>')); break;
+        case 8: out.push(S('dt-punc', '<!-- ' + (v.nodeValue || '').trim() + ' -->')); break;
+        case 10: {
+          const dt = v as DocumentType;
+          out.push(S('dt-punc', 'DOCTYPE ' + dt.name + (dt.publicId ? ' PUBLIC "' + dt.publicId + '"' : '') + (dt.systemId ? ' SYSTEM "' + dt.systemId + '"' : '')),
+            S('dt-note', '  外部の DTD は読みません'));
+          break;
+        }
+        default: out.push(S('dt-punc', v.nodeName));
+      }
+      return out;
+    }
+    if (e.k !== null) out.push(S(e.idx ? 'dt-idx' : 'dt-key', e.k), S('dt-punc', ': '));
+    if (e.bad) { out.push(S('dt-str', String(v)), S('dt-bad', '  読み取れない行: ' + e.bad)); return out; }
+    if (e.loop) { out.push(S('dt-punc', '↻ '), S('dt-note', (e.loop.p || '(全体)') + ' と同じ (循環しているため開きません)')); return out; }
+    if (!DataParse.isBranch(e)) out.push(...DataRows.valueSpans(v));
+    else out.push(S('dt-punc dt-ob', Array.isArray(v) ? '[' : '{'));   // 開いているときだけ見える
+    return out;
+  },
+  row(e: Ent) {
+    const n = document.createElement('div');
+    n.className = 'dt-n';
+    n.setAttribute('role', 'treeitem');
+    const h = document.createElement('div');
+    h.className = 'dt-h';
+    const tg = document.createElement('span');
+    tg.className = 'dt-tg';
+    tg.setAttribute('aria-hidden', 'true');
+    const br = DataParse.isBranch(e);
+    tg.textContent = br ? '▸' : '';
+    h.appendChild(tg);
+    h.append(...DataRows.headSpans(e, St.cur));
+    if (br) {
+      n.setAttribute('aria-expanded', 'false');
+      h.appendChild(DataRows.span('dt-sum', ' ' + DataParse.summary(e)));
+    }
+    n.appendChild(h);
+    e.el = n;
+    St.ents.set(n, e);
+    if (St.q) DataRows.markHead(h);
+    return n;
+  },
+  kidsBox(e: Ent) {
+    const n = e.el;
+    if (!n) return null;
+    let box = n.querySelector(':scope > .dt-k') as HTMLElement | null;
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'dt-k';
+      box.setAttribute('role', 'group');
+      n.appendChild(box);
+      DataRows.fill(e, box, St.CHUNK);
+    }
+    return box;
+  },
+  // 子を upto 件目まで出す (続きのボタンは付け直す)
+  fill(e: Ent, box: HTMLElement, upto: number) {
+    const ks = DataParse.kids(e);
+    const old = box.querySelector(':scope > .dt-more');
+    if (old) old.remove();
+    const have = box.childElementCount;
+    const end = Math.min(ks.length, Math.max(upto, have));
+    const frag = document.createDocumentFragment();
+    for (let i = have; i < end; i++) frag.appendChild(DataRows.row(ks[i]));
+    box.appendChild(frag);
+    if (end < ks.length) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dt-more';
+      const n = Math.min(St.CHUNK, ks.length - end);
+      b.textContent = '続きを ' + n.toLocaleString() + ' 件 (残り ' + (ks.length - end).toLocaleString() + ' 件)';
+      box.appendChild(b);
+    }
+  },
+  moreOf(b: HTMLElement) {
+    const box = b.parentElement;
+    const n = box && box.parentElement;
+    const e = n && St.entOf(n);
+    if (!box || !e) return;
+    DataRows.fill(e, box, box.querySelectorAll(':scope > .dt-n').length + St.CHUNK);
+  },
+  // 行の中の当たりに印を付ける (付け直す)
+  markHead(h: HTMLElement) {
+    h.querySelectorAll('mark').forEach(m => m.replaceWith(document.createTextNode(m.textContent || '')));
+    h.normalize();
+    const q = St.q;
+    if (!q) return;
+    const low = q.toLowerCase();
+    h.querySelectorAll('span:not(.dt-tg):not(.dt-sum)').forEach(s => {
+      const tn = s.firstChild;
+      if (!tn || tn.nodeType !== 3) return;
+      const t = tn.nodeValue || '';
+      // 【変更 0.694】小文字にして長さが変わる文字 (İ など) があっても、元の文字の位置で印を付ける。0.680 までは小文字にした後の位置を
+      // そのまま元の文字に使い、別の文字に印を付けていた (0.653 のレビューの X20)。1 文字ずつ小文字にして、元の位置との対応表を作る
+      const map: number[] = [];
+      let lowT = '';
+      for (let k = 0; k < t.length;) {
+        const ch = String.fromCodePoint(t.codePointAt(k) as number);
+        const lc = ch.toLowerCase();
+        for (let j = 0; j < lc.length; j++) map.push(k);
+        lowT += lc;
+        k += ch.length;
+      }
+      map.push(t.length);
+      let i = lowT.indexOf(low);
+      if (i < 0) return;
+      const frag = document.createDocumentFragment();
+      let at = 0;
+      while (i >= 0) {
+        const s0 = map[i], e0 = map[Math.min(i + low.length, map.length - 1)];
+        if (s0 > at) frag.appendChild(document.createTextNode(t.slice(at, s0)));
+        const m = document.createElement('mark');
+        m.textContent = t.slice(s0, Math.max(e0, s0 + 1));
+        frag.appendChild(m);
+        at = Math.max(e0, s0 + 1);
+        i = lowT.indexOf(low, i + Math.max(1, low.length));
+      }
+      if (at < t.length) frag.appendChild(document.createTextNode(t.slice(at)));
+      s.textContent = '';
+      s.appendChild(frag);
+    });
+  },
+};

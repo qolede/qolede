@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.952】2 回目のコード全体のレビュー (0.951 が対象) の直しのうち、本体 (src/app) の分を確かめる。
 import { describe, expect, test } from 'vitest';
-import { Prj, ShpEncoding, ShpView } from '../../src/app/50-shapefile';
+import { Prj, ShpEncoding, ShpView } from '../../src/app/formats/geo/shapefile-view';
 import { compareFileName } from '../../src/app/shell/tree-sort';
-import { Exif } from '../../src/app/15-exif';
+import { Exif } from '../../src/app/formats/image/exif';
 import { isThumbNear } from '../../src/app/shell/thumbnails';
 import { makeDbf } from './shp-make';
 

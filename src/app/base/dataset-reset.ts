@@ -1,22 +1,22 @@
-import { VideoView } from '../32-video-view';   // 【追加 0.525】
-import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
+import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { pageEl } from './prelude';
-import { cancelCadParse } from '../01-cad-renderer';
+import { cancelCadParse } from '../formats/cad/cad-renderer';
 import { AppState, revokePreviewUrl } from './app-state';
 import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from '../shell/thumbnails';
-import { PdfDisplay, PdfPane } from '../05-pdf-view';
-import { OfficeView } from '../06-office-view';
-import { TextView } from '../06-text-view';
-import { RefStrip } from '../07-ref-strip';
-import { NativePdf, PdfMetadata } from '../14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { PdfDisplay, PdfPane } from '../formats/pdf/pdf-view';
+import { OfficeView } from '../formats/office/office-view';
+import { TextView } from '../formats/text/text-view';
+import { RefStrip } from '../delivery/ref-strip';
+import { NativePdf, PdfMetadata } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { PageBar } from '../shell/layer-page-bars';
 import { TreeView } from '../shell/tree-view';   // 【追加 0.838】
 import { ReadLog } from './read-log';   // 【追加 0.861】
-import { FormatSummary } from '../15-format-summary';   // 【追加 0.867】
-import { PhotoAlbum } from '../56-photo-album';   // 【追加 0.965】
-import { SpecCheck } from '../15-spec-check';   // 【追加 0.963】
-import { DeliveryCompare } from '../57-delivery-compare';   // 【追加 0.993】
+import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.867】
+import { PhotoAlbum } from '../delivery/photo-album-print';   // 【追加 0.965】
+import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】
+import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { forgetArchiveList } from '../../common/archive';
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。

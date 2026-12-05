@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const pend = vi.hoisted(() => ({ list: [] as Array<{ page: number; file: string; ok: () => void; ng: () => void }> }));
-vi.mock('../../src/app/10-tiff', () => ({
+vi.mock('../../src/app/formats/image/tiff-queue', () => ({
   decodeTiffPage: (file: File, page: number) => new Promise((res, rej) => {
     pend.list.push({ page, file: file.name, ok: () => res({ url: 'blob:' + file.name + page, pageCount: 3, pageIndex: page, width: 10, height: 10 }), ng: () => rej(new Error('壊れたページ')) });
   }),

@@ -5,13 +5,13 @@ import { focusFirstShown, focusInside, pageEl, safeCssColor, showToast } from '.
 import { AppState, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import type { FileRec } from '../base/file-rec';
-import { isPreviewStale } from '../05-pdf-view';
+import { isPreviewStale } from '../formats/pdf/pdf-view';
 import { CadEmpty, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 までは 06-preview から
-import { JtdSheetSource, OfficeSheetSource } from '../06-office-view';
-import { TextView } from '../06-text-view';
-import { decodeTiffPage } from '../10-tiff';
-import { CadRenderer } from '../01-cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
-import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { JtdSheetSource, OfficeSheetSource } from '../formats/office/office-view';
+import { TextView } from '../formats/text/text-view';
+import { decodeTiffPage } from '../formats/image/tiff-queue';
+import { CadRenderer } from '../formats/cad/cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
+import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { ImageView } from './gallery';
 import { ImageHold } from './image-hold';
 import { StatusBar } from './status-bar';

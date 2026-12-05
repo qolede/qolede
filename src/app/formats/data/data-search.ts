@@ -1,0 +1,127 @@
+// 【変更 0.560】24-data-tree.ts から分けた: 木の中の検索 (中身は同じ)。LandXML の日本語の名前でも探すかは引数の cur で決める。
+import { DataOpen } from './data-open';
+import { DataParse, JsonNum, Xml } from './data-parse';
+import type { Ent, Parsed } from './data-parse';
+import { DataRows } from './data-rows';
+import { St } from './data-state';
+import { LandXml } from '../landxml/landxml-summary';
+
+export const DataSearch = {
+  // 検索に使う、行の文字
+  textOf(e: Ent, cur: Parsed | null) {
+    const v = e.v;
+    if (v instanceof Node) {
+      if (v.nodeType === 1) {
+        let s = v.nodeName;
+        if (cur && cur.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + LandXml.prop((v as Element).getAttribute('label') || '');   // 【追加 0.479】日本語の名前でも探せる
+        for (const a of Array.from((v as Element).attributes)) s += ' ' + a.name + '=' + a.value;
+        const t = Xml.leafText(v);
+        return t ? s + ' ' + t : s;
+      }
+      return v.nodeValue || (v.nodeType === 10 ? (v as DocumentType).name : '');
+    }
+    const s = (e.k !== null ? e.k + ' ' : '');
+    if (v === null || typeof v !== 'object' || v instanceof JsonNum) return s + String(v);   // 【変更 0.649】字面の数でも探せる (D04)
+    return s;
+  },
+  // 【追加 0.862】探す所 (St.target) に合わせた文字。名前だけ・値だけでも探せる (改良案 U20。ツリーの検索の形式の絞り込みにあたる)
+  targetText(e: Ent, p: Parsed | null): string {
+    const all = DataSearch.textOf(e, p);
+    if (St.target === 'both') return all;
+    // 【追加 0.953】XML の要素は名前 (k) を持たないので、要素名・属性の名前を「名前」、属性の値・中の文字を「値」とする。
+    // 0.952 までは XML で「名前」を選ぶと何も見つからず、「値」で要素名にも当たった (0.952 のレビュー M-2)
+    const v = e.v;
+    if (v instanceof Node) {
+      if (v.nodeType !== 1) return St.target === 'key' ? '' : all;
+      const el = v as Element, attrs = Array.from(el.attributes);
+      if (St.target === 'key') {
+        let s = el.nodeName;
+        if (p && p.landxml) s += ' ' + LandXml.hint(el);
+        for (const a of attrs) s += ' ' + a.name;
+        return s;
+      }
+      let s = attrs.map(a => a.value).join(' ');
+      const t = Xml.leafText(el);
+      if (t) s += (s ? ' ' : '') + t;
+      return s;
+    }
+    const key = e.k !== null && e.k !== undefined ? String(e.k) : '';
+    if (St.target === 'key') return key;
+    return key && all.startsWith(key + ' ') ? all.slice(key.length + 1) : (key && all === key ? '' : all);
+  },
+  // ---- 検索 ----
+  search(q: string) {
+    St.q = q = q.trim();
+    St.hits = [];
+    St.hitAt = -1;
+    St.hitCut = false;
+    const body = St.body, p = St.cur;
+    if (!body || !p) return;
+    body.querySelectorAll('.dt-h').forEach(h => DataRows.markHead(h as HTMLElement));
+    body.querySelectorAll('.dt-cur').forEach(x => x.classList.remove('dt-cur'));
+    if (!q) { St.note(''); return; }
+    const low = q.toLowerCase();
+    let seen = 0;
+    // 深さ優先で辿る。【追加 0.407】行の並びは当たったときだけ親から作る (0.406 までは 1 段ごとに並びを写していた)
+    // 【修正 0.875】子は番号で 1 つずつ読み、上限に届いたら次の子を読む前に止める (辿る順は今までと同じ)。0.874 までは枝の子を全部積んだので、
+    // 1,000 件を超える配列の子を全部作った (0.848 のレビュー B5)
+    const st: { ks: Ent[]; i: number }[] = [{ ks: p.top, i: 0 }];
+    while (st.length) {
+      const f = st[st.length - 1];
+      if (f.i >= f.ks.length) { st.pop(); continue; }
+      if (seen >= St.WALK_MAX) { St.hitCut = true; break; }
+      const e = f.ks[f.i++];
+      seen++;
+      if (DataSearch.targetText(e, p).toLowerCase().indexOf(low) >= 0) {
+        St.hits.push(DataParse.chainOf(e));
+        if (St.hits.length >= St.HIT_MAX) { St.hitCut = true; break; }
+      }
+      if (DataParse.isBranch(e)) st.push({ ks: DataParse.kids(e), i: 0 });
+    }
+    if (!St.hits.length) {
+      // 【追加 0.407】途中で打ち切ったときは、無いとは言わない
+      St.note(St.hitCut ? '大きいため ' + St.WALK_MAX.toLocaleString() + ' 節まで探しましたが、見つかりません' : '見つかりません');
+      return;
+    }
+    DataSearch.step(1);
+  },
+  step(dir: number) {
+    const n = St.hits.length;
+    if (!n) return;
+    St.hitAt = (St.hitAt + dir + n) % n;
+    const chain = St.hits[St.hitAt];
+    DataSearch.reveal(chain);
+    const e = chain[chain.length - 1];
+    if (St.body) St.body.querySelectorAll('.dt-cur').forEach(x => x.classList.remove('dt-cur'));
+    if (e.el) {
+      const h = e.el.querySelector(':scope > .dt-h');
+      if (h) { h.classList.add('dt-cur'); h.scrollIntoView({ block: 'center' }); }
+      DataOpen.select(e);
+    }
+    St.note((St.hitAt + 1).toLocaleString() + ' / ' + n.toLocaleString() + (St.hitCut ? ' 以上' : '') + ' 件');
+  },
+  // 【追加 0.875】子の並びの中の位置。配列の子は自分の番号を持つので、それで引く。indexOf は頭から 1 つずつ読むので、
+  // 1,000 件を超える配列では、当たりより前の子を全部作っていた (0.848 のレビュー B5)
+  at(ks: Ent[], c: Ent) {
+    if (c.idx && c.k !== null) { const i = +c.k; if (i < ks.length && ks[i] === c) return i; }
+    return ks.indexOf(c);
+  },
+  // 上から順に枝を開き、行を作る
+  reveal(chain: Ent[]) {
+    // 【追加 0.407】上の段の行がまだ無ければ (CHUNK 件より後ろ)、根から出す
+    const root = St.root, top = chain[0];
+    if (top && !top.el && root && St.body) {
+      const at = root.kc ? DataSearch.at(root.kc, top) : -1;
+      if (at >= 0) DataRows.fill(root, St.body, Math.ceil((at + 1) / St.CHUNK) * St.CHUNK);
+    }
+    for (let i = 0; i < chain.length - 1; i++) {
+      const e = chain[i], next = chain[i + 1];
+      DataOpen.setOpen(e, true);
+      if (!next.el) {
+        const box = DataRows.kidsBox(e);
+        const at = DataSearch.at(DataParse.kids(e), next);
+        if (box && at >= 0) DataRows.fill(e, box, Math.ceil((at + 1) / St.CHUNK) * St.CHUNK);
+      }
+    }
+  },
+};

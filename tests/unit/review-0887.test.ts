@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.887】0.875 のコードレビュー (code-review-qolede-0875.md) の 875-I1・875-I2 の直しの試験
 import { describe, expect, test } from 'vitest';
-import { readIfc } from '../../src/app/35-ifc-read';
-import { GeoMap } from '../../src/app/26-geo-map';
+import { readIfc } from '../../src/app/formats/ifc/ifc-read';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
 
 describe('875-I1 IFC: 型と物の両方に付いた同じ定義は 1 回', () => {
   const head = ['ISO-10303-21;', 'HEADER;', "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',

@@ -1,6 +1,6 @@
-// 【追加 0.503】点群の読み取り (src/app/30-point-read.ts) の単体試験。画面の描きは画面で見る。
+// 【追加 0.503】点群の読み取り (src/app/formats/points/point-read.ts) の単体試験。画面の描きは画面で見る。
 import { describe, expect, test } from 'vitest';
-import { PointRead } from '../../src/app/30-point-read';
+import { PointRead } from '../../src/app/formats/points/point-read';
 
 // laz-perf の Web 用の組み立ては、ブラウザーの外では動かない。Node の上では window があるふりをする
 (globalThis as unknown as { window: unknown }).window = globalThis;

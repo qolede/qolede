@@ -17,7 +17,7 @@ const GEN = /\beval\)?\(|new Function\(|new Worker\(|\bimport\(\s*(?!['"])[^)]|d
 const ALLOW: [string, string, string][] = [
   ['entry/cad-main.ts', "worker.ts?worker&inline'", 'Vite が組み立てる CAD の Worker。別のバンドルで、起こす形は Vite が作る'],
   ['entry/tiff-main.ts', "worker.ts?worker&inline'", 'Vite が組み立てる TIFF の Worker。同上'],
-  ['app/45-step-read.ts', "worker.ts?worker&inline'", 'Vite が組み立てる STEP・IGES・BREP の Worker (occt-import-js)。同上。0.756 から'],
+  ['app/formats/step/step-read.ts', "worker.ts?worker&inline'", 'Vite が組み立てる STEP・IGES・BREP の Worker (occt-import-js)。同上。0.756 から'],
   ['entry/probe.ts', 'new Worker(', '下調べの部品。QD_PROBE=1 のときだけ組み込む (配る HTML には入らない)'],
   ['common/lib-patches.mjs', "'import(self.QdOoxmlUrl('", '埋め込みの部品の import の文字を書き換える台帳 (R2)。動かすのは OoxmlLib'],
   ['common/lib-patches.mjs', "id: 'ooxml-dynamic-import'", '台帳の宣言の文字'],
@@ -26,15 +26,15 @@ const ALLOW: [string, string, string][] = [
 const SOURCES: [string, string][] = [
   ['cad-engine/worker.ts', 'bundled(ezjwwEvalSource(ezjwwGlue))'],
   ['occt/worker.ts', 'bundled(occtEvalSource(await unpack(glueGz)))'],
-  ['app/30-point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
-  ['app/40-ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
-  ['app/43-jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XL の接続部
-  ['app/43-jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
+  ['app/formats/points/point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
+  ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
+  ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XL の接続部
+  ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
   ['pdfium/loader.ts', 'bundled(p.script)'],
-  ['app/06-ooxml-lib.ts', 'bundled(f.s)'],   // wasm
-  ['app/06-ooxml-lib.ts', 'bundled(f.s)'],   // Worker が読む部品
-  ['app/06-ooxml-lib.ts', "bundled('throw new Error(' + JSON.stringify('Qolédé に同梱していない部品です: ' + name) + ');')"],
-  ['app/06-ooxml-lib.ts', 'bundled(src)'],
+  ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // wasm
+  ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // Worker が読む部品
+  ['app/formats/office/ooxml-lib.ts', "bundled('throw new Error(' + JSON.stringify('Qolédé に同梱していない部品です: ' + name) + ');')"],
+  ['app/formats/office/ooxml-lib.ts', 'bundled(src)'],
 ];
 
 describe('コードを作る所', () => {

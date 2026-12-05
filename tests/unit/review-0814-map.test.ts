@@ -2,7 +2,7 @@
 // 【追加 0.814】0.701 のレビューの KML 軌跡省略・GML 未対応投影座標、0.720 のレビューの点群地図補間精度。
 // レビューの台本は 0.762 からの組み立てでは中を取り出せないので、同じ入力をここで試す
 import { describe, expect, test } from 'vitest';
-import { GeoMap } from '../../src/app/26-geo-map';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
 
 const kml = (body: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document>${body}</Document></kml>`;
 const pt = '<Placemark><name>P</name><Point><coordinates>139.0,35.0</coordinates></Point></Placemark>';

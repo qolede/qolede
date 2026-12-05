@@ -1,0 +1,136 @@
+// =================================================================================================
+// 【追加 0.575】SXF の属性ファイル SAF (SxfSaf)。図面と同じフォルダの「図面ファイル名.SAF」(附属書 属性付加機構編 2-3)。
+//   中身は XML: 根 SxfAttributeXML、AttributeSet (内容が属性セット識別番号)、Figure (id・name) > AttrSetRef (id) > [AttrGroup >] Attr (name)。
+//   図面を開いたときに読み、属性セットの一覧を属性の欄に出す。図形を押して属性を見る機能は今は無い。
+//   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
+// =================================================================================================
+import { markRasterBlue, SxfCheck } from '../../../cad-engine/index';
+import type { CadEntity } from '../../../cad-engine/index';
+import { SAF_FILE_BYTES } from '../../../common/limits';   // 【追加 0.705】
+import type { CadDocument } from '../../../cad-engine/index';
+import { escapeHtml } from '../../base/prelude';
+import { AppState } from '../../base/app-state';
+import type { FileRec } from '../../base/file-rec';
+import { sniffTextEncoding } from '../../delivery/file-kinds';
+
+export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
+export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[] }
+const local = (e: Element) => e.localName || e.nodeName;
+const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
+
+export const SxfSaf = {
+  parse(text: string): SafInfo {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML として読み取れません');
+    const root = doc.documentElement;
+    if (!root || local(root) !== 'SxfAttributeXML') throw new Error('根の要素が SxfAttributeXML ではありません');
+    // 【変更 0.579】属性セットは根の直下。Ver.3.0 は Figure の直下に AttributeSet を直に書く形もある (3.1 は AttrSetRef)。
+    // 直に書いたものは名前・版・設計者が同じなら 1 つのセットとして数える
+    const kids = (e: Element) => Array.from(e.children);
+    const sets: SafSet[] = kids(root).filter(e => local(e) === 'AttributeSet').map(e => ({
+      id: (e.textContent || '').trim(), name: e.getAttribute('name') || '', version: e.getAttribute('version') || '', designedBy: e.getAttribute('designedBy') || '', figures: 0 }));
+    // 【修正 0.875】属性セットは、番号の表と「名前・版・設計者」の表で引く (同じ鍵は、今までどおり先に出たもの)。0.874 までは図形ごとに
+    // 先頭から探したので、セットと図形が数万ある SAF で件数の 2 乗の時間がかかり、図面を開くときに画面が止まった (0.848 のレビュー B4)
+    const keyOf = (name: string, version: string, designedBy: string) => JSON.stringify([name, version, designedBy]);
+    const byId = new Map<string, SafSet>(), byKey = new Map<string, SafSet>();
+    for (const st of sets) {
+      if (!byId.has(st.id)) byId.set(st.id, st);
+      const k = keyOf(st.name, st.version, st.designedBy);
+      if (!byKey.has(k)) byKey.set(k, st);
+    }
+    const inlineSet = (e: Element) => {
+      const name = e.getAttribute('name') || '', version = e.getAttribute('version') || '', designedBy = e.getAttribute('designedBy') || '';
+      const k = keyOf(name, version, designedBy);
+      let st = byKey.get(k);
+      if (!st) { st = { id: '', name, version, designedBy, figures: 0 }; sets.push(st); byKey.set(k, st); }
+      return st;
+    };
+    const figs = kids(root).filter(e => local(e) === 'Figure');
+    const images = new Map<string, string>(), files: string[] = [];
+    for (const f of figs) {
+      const seen = new Set<SafSet>();
+      for (const c of kids(f)) {
+        const st = local(c) === 'AttrSetRef' ? byId.get(c.getAttribute('id') || '') : (local(c) === 'AttributeSet' ? inlineSet(c) : null);
+        if (st) seen.add(st);
+      }
+      seen.forEach(st => { st.figures++; });
+      const id = f.getAttribute('id');
+      for (const a of Array.from(f.getElementsByTagName('*'))) {
+        if (local(a) !== 'Attr') continue;
+        const nm = a.getAttribute('name'), val = (a.textContent || '').trim();
+        if (!val) continue;
+        if (nm === '画像' && id) images.set(id, val);
+        if (nm === 'ファイル名') files.push(val);
+      }
+    }
+    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images, files };
+  },
+  // 【追加 0.579】UTF-8 (BOM 付きも) と Shift_JIS
+  decode(u8: Uint8Array) { return new TextDecoder(sniffTextEncoding(u8)).decode(u8); },
+  // 同じフォルダの同じ名前の SAF (大文字小文字は問わない。「図面.SAF」と「図面.P21.SAF」)
+  // 【変更 0.579】$$ATRF$$ に属性ファイルの名前があれば、それを先に探す
+  find(fileData: FileRec, named?: string): FileRec | null {
+    const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
+    const low = fileData.name.toLowerCase();
+    const first = named ? [(named.split(/[\\/]/).pop() || named).toLowerCase()] : [];
+    for (const nm of [...first, low.replace(/\.[^.]*$/, '') + '.saf', low + '.saf']) {
+      for (const i of AppState.fileNameAll.get(nm) || []) {
+        const r = AppState.files[i];
+        if (r && r.file && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) return r;
+      }
+    }
+    return null;
+  },
+  // ATRF のラスタに SAF の「画像」を結び付け、枠を青くする。描く前に呼ぶ
+  applyImages(doc: CadDocument, saf: SafInfo) {
+    const rs = doc._sxfRasters;
+    if (!rs) return;
+    for (const r of rs) if (!r.file) r.file = saf.images.get(r.figId) || null;
+    const blocks = doc.blocks();
+    for (const k of Object.keys(blocks)) for (const e of blocks[k].entities()) {
+      const p = e.properties(), i = p.rasterIdx;
+      if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
+    }
+  },
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = []) {
+    let h = '';
+    // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
+    if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
+    if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString() + ' 件' +
+      (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : ''));
+    else if (safNote) h += row('SXF 属性', safNote);
+    const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
+    if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString() + ' 件' : ''));
+    if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚');
+    return h;
+  },
+  // 【追加 0.974】図面確認 (要件書 表 2 の定型確認) の行。読み取りで分かったもの (doc._sxfCheck) と、用紙に並べた図形 (描く側の並び) で分かるもの。
+  // 誤り・注意は先頭に印を付ける。図形の多い図面でも 1 回なめるだけ
+  checkRows(doc: CadDocument, seq: CadEntity[] | null) {
+    const notes = [...(doc._sxfCheck || [])];
+    const pl = (doc.paperLayouts() || [])[0];
+    if (seq && pl) { try { notes.push(...SxfCheck.afterLayout(seq, pl.paperW, pl.paperH)); } catch (e) { void e; } }
+    if (!notes.length) return '';
+    const mark = (lv: string) => (lv === 'error' ? '✖ ' : lv === 'warn' ? '⚠ ' : '');
+    const bad = notes.filter(n => n.level !== 'info').length;
+    let h = row('図面確認', bad ? '合わない・確かめる所 ' + bad + ' 件 (CAD 製図基準の定型確認。電子納品チェックシステムの代わりではありません)' : '定型確認で気になる所はありません');
+    for (const n of notes) h += row('確認 ' + n.item, mark(n.level) + n.text);
+    return h;
+  },
+  // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す
+  async prepare(fileData: FileRec, doc: CadDocument) {
+    let saf: SafInfo | null = null, note = '';
+    const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
+    // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
+    if (rec && rec.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
+    else if (rec && rec.file) {
+      try {
+        const u8 = new Uint8Array(await rec.file.arrayBuffer());
+        saf = SxfSaf.parse(SxfSaf.decode(u8));
+        SxfSaf.applyImages(doc, saf);
+      } catch (e) { note = rec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
+    }
+    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles);
+  }
+};

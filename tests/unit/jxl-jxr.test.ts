@@ -1,4 +1,4 @@
-// 【追加 0.736】JPEG XL・JPEG XR の自前の表示 (src/app/43-jxl-jxr.ts) の試験。
+// 【追加 0.736】JPEG XL・JPEG XR の自前の表示 (src/app/formats/image/jxl-jxr.ts) の試験。
 //   ・中身の先頭での見分け (TIFF・PNG を取り違えない)。先頭の欄から読む幅と高さ。
 //   ・見本 (tests/fixtures/jxl-jxr。tests/fixtures/jxl-jxr-make.py で作った) を同梱の部品で復号し、作った式の値と比べる。
 //     JPEG XL は可逆・非可逆・透明・16 ビットの灰色 (箱の形)。JPEG XR は 8 ビット・RGBA・灰色 8/16 ビット・16 ビット RGB・
@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { decodeJxlJxr, jxlSize, jxrHead, jxrToRgba, readJxHead, sniffJxlJxr, type JxImage } from '../../src/app/43-jxl-jxr';
+import { decodeJxlJxr, jxlSize, jxrHead, jxrToRgba, readJxHead, sniffJxlJxr, type JxImage } from '../../src/app/formats/image/jxl-jxr';
 import { FormatError, UserError } from '../../src/common/errors';
 
 const dir = path.join(__dirname, '..', 'fixtures', 'jxl-jxr');

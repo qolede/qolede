@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // 【追加 0.948】コード全体のレビュー (0.946 が対象) の直しのうち、本体 (src/app) の分を確かめる。
 import { describe, expect, test } from 'vitest';
-import { PointRead } from '../../src/app/30-point-read';
-import { soilUnit } from '../../src/app/37-soil-table';
-import { DataParse } from '../../src/app/24-data-parse';
-import { PdfFacts } from '../../src/app/15-pdf-facts';
+import { PointRead } from '../../src/app/formats/points/point-read';
+import { soilUnit } from '../../src/app/formats/geotech/soil-table';
+import { DataParse } from '../../src/app/formats/data/data-parse';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { printCssStr } from '../../src/app/shell/print';
 
 describe('A3-01 PCD (binary): 途中で切れたファイルも、残っている点を読む', () => {

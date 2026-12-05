@@ -2,9 +2,9 @@
 // 【追加 0.568】読み取りの安全網。整理する前のコード (0.567) で、進み具合の呼ばれた列・alive を見た回数・cancel の回数・結果を記録した。
 // 共通の土台に移した後も、この記録と同じになることを確かめる。
 import { describe, expect, test } from 'vitest';
-import { PointRead } from '../../src/app/30-point-read';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
-import { readIfc } from '../../src/app/35-ifc-read';
+import { PointRead } from '../../src/app/formats/points/point-read';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
+import { readIfc } from '../../src/app/formats/ifc/ifc-read';
 
 function spy(f: File | Blob, n: { cancel: number }) {
   const orig = f.stream.bind(f);

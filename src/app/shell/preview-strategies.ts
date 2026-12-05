@@ -2,47 +2,47 @@ import { errorKind, failReason, failText, goneErrorOf } from '../../common/error
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { CadRenderer, parseCadInWorker } from '../01-cad-renderer';
-import { isStep3dSchema, readStepHeadOf } from '../45-step-read';   // 【追加 0.756】
+import { CadRenderer, parseCadInWorker } from '../formats/cad/cad-renderer';
+import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
-import { PdfFacts } from '../15-pdf-facts';   // 【追加 0.921】
+import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.921】
 import type { FileRec } from '../base/file-rec';
 import { releaseGalleryCanvases, thumbObserver } from './thumbnails';
-import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../04-record-table';
-import { PdfDisplay, PdfPane, isPreviewStale } from '../05-pdf-view';
+import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../delivery/record-table';
+import { PdfDisplay, PdfPane, isPreviewStale } from '../formats/pdf/pdf-view';
 import { showPreview } from './show-preview';
-import { NativePdf } from '../14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from '../15-svgz';
-import { Jpx } from '../42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
-import { JxlJxr } from '../43-jxl-jxr';   // 【追加 0.736】
+import { NativePdf } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../formats/image/svgz';
+import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
 import { FormatError } from '../../common/errors';   // 【追加 0.736】
-import { ImageEntry, browserTiffInfo } from '../44-image-entry';   // 【追加 0.802】
-import { HAS_SELF } from '../44-native-img';   // 【追加 0.802】
+import { ImageEntry, browserTiffInfo } from '../formats/image/image-entry';   // 【追加 0.802】
+import { HAS_SELF } from '../formats/image/native-img';   // 【追加 0.802】
 import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './layer-page-bars';
 import { StatusBar } from './status-bar';
 import { PrintUI } from './print';
-import { OfficeView } from '../06-office-view';
-import { TextView } from '../06-text-view';
+import { OfficeView } from '../formats/office/office-view';
+import { TextView } from '../formats/text/text-view';
 import { ArchiveView, CadEmpty, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ImageHold } from './image-hold';
-import { PointView } from '../31-point-view';   // 【追加 0.503】
-import { VideoView } from '../32-video-view';   // 【追加 0.525】
-import { AudioView } from '../43-audio-view';   // 【追加 0.740】
-import { SxfSaf } from '../38-sxf-saf';   // 【追加 0.575】
-import { SxfRasterView } from '../39-sxf-raster';   // 【追加 0.576】
-import { ShpView } from '../50-shapefile';   // 【追加 0.947】
-import { SimaView } from '../53-sima';   // 【追加 0.956】
-import { DmView } from '../54-dm';   // 【追加 0.957】
-import { Pdf3d } from '../05-pdf-3d';   // 【追加 0.575】
+import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
+import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
+import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
+import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
+import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.947】
+import { SimaView } from '../formats/geo/sima-view';   // 【追加 0.956】
+import { DmView } from '../formats/geo/dm-view';   // 【追加 0.957】
+import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../../tiff/tiff-pdf';
-import { tiffColorPaneLimit } from '../10-tiff';   // 【追加 0.870】   // 【追加 0.687】
+import { tiffColorPaneLimit } from '../formats/image/tiff-queue';   // 【追加 0.870】   // 【追加 0.687】
 import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
-// 【変更 0.409】Office の読み込み役 (06-ooxml-lib)・Office の表示 (06-office-view)・文字の表示 (06-text-view) を別のファイルに出した。
+// 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
 type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token: number) => Promise<void>;
@@ -56,7 +56,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       viewImageEl.style.display = 'none';
       showUnsupported(msg);
     };
-    // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF・HEIC・AVIF は、ブラウザが表示できる形式ならブラウザに任せる (44-image-entry)。
+    // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF・HEIC・AVIF は、ブラウザが表示できる形式ならブラウザに任せる (formats/image/image-entry)。
     // 判定 (見本を読ませる) は形式ごとに初めてのときだけ。ブラウザで展開できなかったファイルは、覚えて下の自前の道で出す。
     // 設定「画像は常に自前で表示する」がオンなら、判定もせずに自前の道 (下の今までの組み立て)
     const file0 = fileOf(fileData);
@@ -81,7 +81,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       }
     }
     if (plan.fmt && HAS_SELF[plan.fmt]) ImageEntry.noteShown(file0, 'self');
-    // 【追加 0.736】JPEG XL・JPEG XR は中身の先頭で見分け、同梱の部品で復号して出す (43-jxl-jxr)。
+    // 【追加 0.736】JPEG XL・JPEG XR は中身の先頭で見分け、同梱の部品で復号して出す (formats/image/jxl-jxr)。
     // TIFF より先に見る (JPEG XR の先頭 49 49 BC 01 は TIFF に似ていて、拡張子が .tif のこともある)。
     // 拡張子が .jxl・.jxr などで中身が違うものは、理由を出して止める
     const jx = await JxlJxr.kindOf(fileOf(fileData));
@@ -341,7 +341,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     await OfficeView.load(fileData, token);
   },
   unsupported: async (fileData, viewImageEl, token) => {
-    // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (51-zip-in-folder)
+    // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (delivery/zip-in-folder)
     if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;
     // 【追加 0.179】拡張子からは種類が分からなくても、中身が文字なら文字として出す
     if (fileData.file && await TextView.tryGuess(fileData, token)) return;
@@ -353,7 +353,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
 // 【追加 0.687】TIFF を PDF に包んで、PDF と同じく見えている範囲だけ描く (PDFiumでTIFFを窓だけ描く_案2の検討_0609.md の段階 1)
 //   ・対象は白黒の CCITT (G2・G3・G4) で、包んだ PDF が TIFF_PDF_PANE_BYTES (64 MB) までのもの。
 //     原寸の絵を作らないので、A1 の G4 で出るまでが約 1.5 秒から 0.5 秒前後に、メモリーも数十 MB になる。
-//   ・描くのは PdfPane (05-pdf-view)。拡大・縮小・回転・ドラッグ・ホイール・指の操作は PDF と同じ作りを使う。
+//   ・描くのは PdfPane (formats/pdf/pdf-view)。拡大・縮小・回転・ドラッグ・ホイール・指の操作は PDF と同じ作りを使う。
 //     操作のモード (写真・文書) は写真・画像のもの (PdfPane.modeKey)。
 //   ・ページ数・画素数・属性の欄は、今までどおり TiffPager の値を見るので、ここで入れる。
 //   ・ページを送るときは、そのページを包み直して開き直す (見え方は引き継ぐ)。包めないページなら <img> の作りで出す。
@@ -377,7 +377,7 @@ export const TiffPane = {
   // 【追加 0.688】カラーを窓で描くときの画素数の上限。PDFium はカラーを 1 画素 4 バイトほどで全部復号して持つので、
   // PC のメモリー (navigator.deviceMemory。分からなければ 8 GB とみなす) の 1/TIFF_PANE_COLOR_BYTES_PER_PX を上限にする
   // (8 GB で 2.7 億画素、4 GB で 1.3 億画素)。TIFF_PANE_COLOR_PIXELS より上げない (wasm のメモリーは 4 GB まで)
-  colorLimit() { return tiffColorPaneLimit(); },   // 【変更 0.870】10-tiff へ移した (縮小画像も同じ上限を使う)
+  colorLimit() { return tiffColorPaneLimit(); },   // 【変更 0.870】formats/image/tiff-queue へ移した (縮小画像も同じ上限を使う)
   /** 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
   async show(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token: number,
     keep: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null = null): Promise<boolean> {

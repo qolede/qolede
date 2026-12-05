@@ -5,15 +5,15 @@ import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import type { FileRec } from '../base/file-rec';
-import { OfficeView } from '../06-office-view';
-import { TextView } from '../06-text-view';
-import { VideoView } from '../32-video-view';   // 【追加 0.525】
-import { AudioView } from '../43-audio-view';   // 【追加 0.740】
-import { TreeMode } from '../09-class-tree';
-import { Icons } from '../11-file-types-records';
+import { OfficeView } from '../formats/office/office-view';
+import { TextView } from '../formats/text/text-view';
+import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
+import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { TreeMode } from '../delivery/class-tree';
+import { Icons } from '../delivery/file-kinds';
 import { TreeView } from './tree-view';
-import { Exif } from '../15-exif';
-import { FormatId } from '../15-format-id';   // 【追加 0.842】
+import { Exif } from '../formats/image/exif';
+import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { FileInfo } from './file-info';
 // =================================================================================================
 // 【新設 0.104】ステータスバー
@@ -26,7 +26,7 @@ export const StatusBar = {
   // 【修正 0.948】控えはファイル (File) で引く。0.946 までは木の id (root/PHOTO/PIC/P0000001.JPG。成果品の名前を含まない) で引き、
   // 別の成果品・直した成果品を開いても、同じパスのファイルに前の成果品の種類・画素数・サイズ・撮影日が出た
   _cache: new WeakMap<Blob, string>(),
-  // 【追加 0.839】PDF の表示の経路 (05-pdf-view の PdfDisplay.route)。読み合いが回り込まないよう shell/start が渡す
+  // 【追加 0.839】PDF の表示の経路 (formats/pdf/pdf-view の PdfDisplay.route)。読み合いが回り込まないよう shell/start が渡す
   pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string; copy?: boolean } | null),   // 【変更 0.918】copy: 写しである旨を添える
   _seq: 0,
   KIND: <Record<string, string>>{

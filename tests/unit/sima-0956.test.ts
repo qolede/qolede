@@ -3,10 +3,10 @@
 //   見本はここで作る (手元の見本ファイルはリポジトリに入れない)
 import { describe, expect, test } from 'vitest';
 import { ParseWarn, SimaReader, looksLikeSima, simaArea, simaDecode, simaProfileK } from '../../src/cad-engine/index';
-import { SimaView } from '../../src/app/53-sima';
-import { GeoOverlay } from '../../src/app/52-geo-overlay';
+import { SimaView } from '../../src/app/formats/geo/sima-view';
+import { GeoOverlay } from '../../src/app/formats/geo/geo-overlay';
 import { AppState } from '../../src/app/base/app-state';
-import { FileTypeConfig, Icons } from '../../src/app/11-file-types-records';
+import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const buf = (u8: Uint8Array) => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;

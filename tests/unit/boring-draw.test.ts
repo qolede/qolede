@@ -2,7 +2,7 @@
 // 【追加 0.536】ボーリング柱状図の読み取り (BED0500 の要素名)。表示は試さない (煙試験 tests/regress/boring-smoke.mjs で見る)
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BoringDraw, buildSvg, readBoring, soilKind } from '../../src/app/33-boring-draw';
+import { BoringDraw, buildSvg, readBoring, soilKind } from '../../src/app/formats/geotech/boring-draw';
 
 const XML = `<?xml version="1.0" encoding="Shift_JIS"?>
 <!DOCTYPE ボーリング情報 SYSTEM "BED0500.DTD">

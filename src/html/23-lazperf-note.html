@@ -1,7 +1,7 @@
     <!-- =================================================================================================
      【追加 0.503】LAZ (圧縮した LAS) の点群を展開する laz-perf 0.0.7 (Apache-2.0。https://github.com/hobuinc/laz-perf、npm の laz-perf 0.0.7)。
      Emscripten で作った WASM (laz-perf.wasm、214,351 バイト、SHA-256 9c1802bc31b567dd4aa1ce9ab010e7e51e095dc42af8379b474ae6f221a9327f) と接続の JS を
-     src/vendor/lazperf に置き、点群を開くとき (src/app/30-point-read.ts) に初めて読み込む。LASzip の圧縮方式の C++ 実装で、COPYING は次のとおり。
+     src/vendor/lazperf に置き、点群を開くとき (src/app/formats/points/point-read.ts) に初めて読み込む。LASzip の圧縮方式の C++ 実装で、COPYING は次のとおり。
 
  ---- laz-perf 0.0.7 ----
 

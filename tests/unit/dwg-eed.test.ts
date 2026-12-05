@@ -59,7 +59,7 @@ describe('拡張データのあるブロック', () => {
 
 describe('用紙の単位', () => {
   test('インチの用紙だけ 25.4、ほかは 1', async () => {
-    const { CadRenderer } = await import('../../src/app/01-cad-renderer');
+    const { CadRenderer } = await import('../../src/app/formats/cad/cad-renderer');
     const L = (paperUnits: number, size = true) => ({ paperUnits, hasPaperSize: () => size });
     expect(CadRenderer.paperMmPerUnit(L(0))).toBe(25.4);
     expect(CadRenderer.paperMmPerUnit(L(1))).toBe(1);

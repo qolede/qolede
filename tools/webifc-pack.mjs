@@ -2,7 +2,7 @@
 //   node tools/webifc-pack.mjs     (node_modules/web-ifc から作る。package.json で版を固定している)
 // web-ifc-api.js (5.9 MB) の大半は全スキーマの定数 (約 5.6 MB) で、形状を取り出すだけなら要らない。
 // esbuild が束ねた中から単一スレッド用の接続部 (dist/web-ifc.js、約 200 KB) だけを、書き換えずに切り出す。
-// 部品の呼び方は src/app/40-ifc-geom.ts。切り出す印が見つからなければ、何も書かずに止まる。
+// 部品の呼び方は src/app/formats/ifc/ifc-geom.ts。切り出す印が見つからなければ、何も書かずに止まる。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +35,7 @@ const sha = crypto.createHash('sha256').update(wasm).digest('hex');
 fs.writeFileSync(path.join(srcDir, 'html', '23-webifc-note.html'), `    <!-- =================================================================================================
      【追加 0.590】IFC の形状を三角形にする ${WEBIFC.name} ${WEBIFC.version} (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ ${WEBIFC.version.replace(/^0\.0\./, '0.')}、npm の web-ifc ${WEBIFC.version})。
      Emscripten で作った WASM (web-ifc.wasm、${wasm.length.toLocaleString()} バイト、SHA-256 ${sha}) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) を、
-     書き換えずに gzip + base64 にして src/vendor/webifc に置き、IFC の形状を読むとき (src/app/40-ifc-geom.ts) に初めて展開する。起動時には読まない。作り方は tools/webifc-pack.mjs。
+     書き換えずに gzip + base64 にして src/vendor/webifc に置き、IFC の形状を読むとき (src/app/formats/ifc/ifc-geom.ts) に初めて展開する。起動時には読まない。作り方は tools/webifc-pack.mjs。
      全スキーマの定数と複数スレッド用の部品は含めない。これらのソースは上のタグから入手できる。使用許諾は次のとおり (Mozilla Public License 2.0)。
 
  ---- ${WEBIFC.name} ${WEBIFC.version} (LICENSE.md) ----

@@ -16,12 +16,12 @@ vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: unsupported
 import { AppState } from '../../src/app/base/app-state';
 import { ImageHold } from '../../src/app/shell/image-hold';
 import { TreeView } from '../../src/app/shell/tree-view';
-import { PhotoAuth } from '../../src/app/14-photo-auth';
+import { PhotoAuth } from '../../src/app/delivery/photo-auth';
 import { LayerPanel } from '../../src/app/shell/layer-page-bars';
 import { Gallery } from '../../src/app/shell/gallery';
 import { initToolbar } from '../../src/app/shell/toolbar';
 import { PrintUI } from '../../src/app/shell/print';
-import { VideoView } from '../../src/app/32-video-view';
+import { VideoView } from '../../src/app/formats/media/video-view';
 
 describe('ファイルツリーの検索と IME', () => {
   test('変換の前に予約した検索は、変換が始まったら行わない。確定したら確定した語で探す', () => {

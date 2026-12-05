@@ -3,12 +3,12 @@
 // 入力はレビューの台本 (reports/review-0653-ui-openall-check.cjs・ui-highlight-check.cjs・data-copy-check.cjs・data-search-ime-check.cjs・
 // text-encoding-sample-check.cjs・xml-parsererror-*.cjs・review-0680-euc-tail-detection-check.cjs) と同じ形。
 import { afterEach, describe, expect, test } from 'vitest';
-import { DataTree } from '../../src/app/24-data-tree';
-import { Xml } from '../../src/app/24-data-parse';
-import { DataRows } from '../../src/app/24-data-rows';
-import { DataShow } from '../../src/app/24-data-show';
-import { St } from '../../src/app/24-data-state';
-import { TextView } from '../../src/app/06-text-view';
+import { DataTree } from '../../src/app/formats/data/data-tree';
+import { Xml } from '../../src/app/formats/data/data-parse';
+import { DataRows } from '../../src/app/formats/data/data-rows';
+import { DataShow } from '../../src/app/formats/data/data-show';
+import { St } from '../../src/app/formats/data/data-state';
+import { TextView } from '../../src/app/formats/text/text-view';
 
 const mount = () => { const host = document.createElement('div'); document.body.appendChild(host); return host; };
 afterEach(() => { DataTree.dispose(); document.body.innerHTML = ''; });

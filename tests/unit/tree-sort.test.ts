@@ -12,7 +12,7 @@ import type { TreeDataNode } from '../../src/app/shell/tree-view';
 const parse = (xml: string) => new DOMParser().parseFromString(xml, 'text/xml');
 const file = (id: string, text = id.split('/').pop()!): TreeDataNode => ({ id, text, icon: '📄' });
 const folder = (id: string, children: TreeDataNode[], isGroup = false): TreeDataNode => ({ id, text: id, icon: '📁', isGroup, children });
-/** XML の葉を文書の順にたどり、ファイル名の要素を実ファイル (xmlDir + 値) に結び付ける (08-folder-scan の流れを縮めたもの) */
+/** XML の葉を文書の順にたどり、ファイル名の要素を実ファイル (xmlDir + 値) に結び付ける (delivery/folder-scan の流れを縮めたもの) */
 function collect(xmls: { path: string; text: string }[], col = createXmlOrderCollector(), target?: (v: string, dir: string) => string) {
   for (const x of xmls) {
     const doc = parse(x.text);
@@ -295,7 +295,7 @@ describe('比較の一貫性 (レビュー指摘: 同値の比較が循環しな
 });
 
 // 【追加 0.992】台帳 (REGISTER.XML)
-import { groupSpecForFolder, extractGroupPath } from '../../src/app/11-file-types-records';
+import { groupSpecForFolder, extractGroupPath } from '../../src/app/delivery/file-kinds';
 describe('台帳 (REGISTER.XML、0.992)', () => {
   const reg = (root: string) => '<?xml version="1.0"?>\n<!DOCTYPE ' + root + ' SYSTEM "REGIST06.DTD">\n<' + root + '><台帳情報><資料名>舗装台帳</資料名>' +
     '<台帳管理区分-大分類>道路</台帳管理区分-大分類><台帳管理区分-小分類>舗装</台帳管理区分-小分類>' +

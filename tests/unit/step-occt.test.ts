@@ -6,8 +6,8 @@ import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { bundled, evalBundled } from '../../src/common/bundled-code';
 import { occtEvalSource } from '../../src/common/lib-patches.mjs';
 import { convertOcct, OcctResult, STEP_VERTEX_BYTES } from '../../src/occt/convert';
-import { IFC_VERTEX_BYTES } from '../../src/app/40-ifc-geom';
-import { isStep3dSchema, isSxfSchema, readBlobAlive, readStepHead } from '../../src/app/45-step-read';
+import { IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
+import { isStep3dSchema, isSxfSchema, readBlobAlive, readStepHead } from '../../src/app/formats/step/step-read';
 
 const un = (f: string) => zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/occt/' + f, 'utf8').replace(/\s+/g, ''), 'base64'));
 const T = 'node_modules/occt-import-js/test/testfiles/';
@@ -100,7 +100,7 @@ describe('見出しの字句の読み', () => {
 
 describe('長い見出し・中断', () => {
   test('256 KB より後ろの FILE_SCHEMA も読む (readStepHeadOf)', async () => {
-    const { readStepHeadOf } = await import('../../src/app/45-step-read');
+    const { readStepHeadOf } = await import('../../src/app/formats/step/step-read');
     const t = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('" + 'x'.repeat(300 * 1024) + "'),'2;1');\nFILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
     const h = await readStepHeadOf(new Blob([t]));
     expect(h!.schema).toBe('CONFIG_CONTROL_DESIGN');
@@ -108,7 +108,7 @@ describe('長い見出し・中断', () => {
     expect(h!.tooLong).toBeUndefined();
   });
   test('上限まで読んでも見出しが終わらなければ tooLong', async () => {
-    const { readStepHeadOf } = await import('../../src/app/45-step-read');
+    const { readStepHeadOf } = await import('../../src/app/formats/step/step-read');
     const { STEP_HEAD_MAX_BYTES } = await import('../../src/common/limits');
     const t = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('" + 'x'.repeat(STEP_HEAD_MAX_BYTES + 1024) + "'),'2;1');\nFILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));\nENDSEC;\n";
     const h = await readStepHeadOf(new Blob([t]));

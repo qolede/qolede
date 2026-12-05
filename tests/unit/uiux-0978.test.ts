@@ -2,7 +2,7 @@
 // 【追加 0.978】UI・UX の改良 (UIUX改良案 1・2・5・14) の試験
 import { afterEach, expect, test } from 'vitest';
 import { FitInsets, InitialFit } from '../../src/app/base/view-prefs';
-import { MdRender } from '../../src/app/03-md-render';
+import { MdRender } from '../../src/app/formats/text/md-render';
 
 afterEach(() => { document.body.innerHTML = ''; InitialFit.current = 'kind'; });
 

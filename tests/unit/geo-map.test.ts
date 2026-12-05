@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// 【追加 0.476】GeoJSON・KML・GML の地図 (src/app/26-geo-map.ts) の読み取りの単体試験。地図そのものは画面で見る。
+// 【追加 0.476】GeoJSON・KML・GML の地図 (src/app/formats/geo/geo-map.ts) の読み取りの単体試験。地図そのものは画面で見る。
 import { describe, expect, test } from 'vitest';
-import { GeoMap } from '../../src/app/26-geo-map';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
 
 describe('地図にできるか', () => {
   test('拡張子と、.json は中身の頭で決める', () => {

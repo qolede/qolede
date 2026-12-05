@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.506】全体のコードレビュー (reports/コードレビュー_全体_0495_Claude.md) の直しの単体試験。地図の吹き出しの XSS は画面の試験で確かめた (報告の 2 節)。
 import { describe, expect, test } from 'vitest';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
-import { Jpr } from '../../src/app/28-jpr';
-import { GeoMap } from '../../src/app/26-geo-map';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
+import { Jpr } from '../../src/app/formats/geo/plane-coords';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { OfficeCore } from '../../src/office-core/index';
 

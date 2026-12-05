@@ -10,7 +10,7 @@
 //   ・ifcZIP (.ifczip) は中身が ZIP なので ZIP の部品 (common/zip) で読む (archiveKind が 'zip' を返す)。
 // 取り出した中身は ZIP と同じ形 (ZipFile。customPath は「base/中のパス」) にし、パスの掃除・深さ・重複・合計の上限の扱いも
 // zip-delivery と同じにする。7z・RAR は読まない (展開の部品が大きく、RAR は使用許諾に制約がある)。
-// 画面の部分は src/app/51-zip-in-folder.ts。ほかの分野を読まない。
+// 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
 // =================================================================================================
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';

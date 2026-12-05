@@ -2,34 +2,34 @@ import { errorKind, failText } from '../../common/errors';   // 【追加 0.846�
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from '../base/prelude';
 import { InitialFit } from '../base/view-prefs';   // 【追加 0.921】
-import { cancelCadParse } from '../01-cad-renderer';
+import { cancelCadParse } from '../formats/cad/cad-renderer';
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import { updateHistoryButtons, updateNavState } from './history-nav';
 import { processThumbQueue } from './thumbnails';
-import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from '../05-pdf-view';
+import { PdfDisplay, PdfFocus, PdfPane, isPreviewStale } from '../formats/pdf/pdf-view';
 import { PreviewStrategies } from './preview-strategies';
 import { Reopen, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 までは 06-preview から
-import { OfficeView } from '../06-office-view';
-import { TextView } from '../06-text-view';
-import { PointView } from '../31-point-view';   // 【追加 0.503】
-import { GridView } from '../55-grid-view';   // 【追加 0.958】
-import { VideoView } from '../32-video-view';   // 【追加 0.525】
-import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { OfficeView } from '../formats/office/office-view';
+import { TextView } from '../formats/text/text-view';
+import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
+import { GridView } from '../formats/geo/grid-view';   // 【追加 0.958】
+import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
+import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { refIndexOf, refKey } from './navigation';
 import { TreeView } from './tree-view';
-import { NativePdf, PdfMetadata } from '../14-pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { PhotoAuth } from '../14-photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { NativePdf, PdfMetadata } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { PhotoAuth } from '../delivery/photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { FileInfo } from './file-info';   // 【変更 0.450】0.449 までは 15-file-info から
-import { FileHash } from '../15-file-hash';   // 【追加 0.841】
-import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from '../15-svgz';
+import { FileHash } from '../delivery/file-hash';   // 【追加 0.841】
+import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { Svgz } from '../formats/image/svgz';
 import { LayerPanel, PageBar } from './layer-page-bars';
 import type { FileRec } from '../base/file-rec';
-import { RefStrip, renderRefButtons } from '../07-ref-strip';
+import { RefStrip, renderRefButtons } from '../delivery/ref-strip';
 import { ImageHold } from './image-hold';
-import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
-import { ShpView } from '../50-shapefile';   // 【追加 0.972】
+import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
+import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
 // =================================================================================================
 // 【変更 0.410】ファイルを開いて主表示に出す入口 (showPreview)。0.409 までは 07-ref-strip にあり、関連の帯と表示の振り分け
 //   (shell/preview-strategies) が互いを読み合っていた。帯は RefStrip.open (shell/start が showPreview を渡す) から開く。中身は変えていない。

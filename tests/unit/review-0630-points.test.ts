@@ -1,7 +1,7 @@
 // 【追加 0.653】0.630 の広範囲詳細レビュー (reports/コードレビュー_Qolédé0630_広範囲詳細_20261107.md) の W04・W05。点群の読み取り (PTX・OBJ)。
 // 入力はレビューの台本 (reports/review-0630-wide-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { PointRead, PointSet } from '../../src/app/30-point-read';
+import { PointRead, PointSet } from '../../src/app/formats/points/point-read';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const file = (s: string, name: string) => new File([s], name);

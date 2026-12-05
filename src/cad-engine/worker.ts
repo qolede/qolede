@@ -16,7 +16,7 @@ import ezjwwGlue from './ezjww-glue.js?raw';
 Object.assign(self, E);
 const JwcReader: any = evalBundled(bundled(ezjwwEvalSource(ezjwwGlue)));
 
-// 【追加 0.852】本体は Worker を使い回す (src/app/01-cad-parse.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
+// 【追加 0.852】本体は Worker を使い回す (src/app/formats/cad/cad-worker-pool.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
 // ファイルをまたいで残してよいのは、読み取り部の定数・JWC の部品 (JwcReader._ez)・inflate の WASM だけ。読み飛ばしの数は毎回数え直す。
 // inflate の WASM は一度用意したら覚えておく (0.851 までは Worker が 1 件ごとに替わったので毎回用意していた)
 let inflateReady = false;

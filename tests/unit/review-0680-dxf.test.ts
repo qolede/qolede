@@ -6,7 +6,7 @@ import { DxfReader } from '../../src/cad-engine/05-dxf';
 import { CadArc, CadBlock, CadCircle, CadColor, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSpline, CadText, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/00-model';
 import { DocumentPostProcessor } from '../../src/cad-engine/01-post-process';
 import { SplineEvaluator } from '../../src/cad-engine/09-transform';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 const dxf = (pairs: [number, string][]) => {
   const t = pairs.map(([c, v]) => String(c).padStart(3) + '\n' + v).join('\n') + '\n';

@@ -1,6 +1,6 @@
 // 【追加 0.408】読み込んだファイルの一覧の型と、ファイルの中身を取り出す fileOf。0.407 までは 02-app-state にあった
 //   (状態の部品が表示の部品を読んでいたため、型を使いたいだけの所も表示の部品まで引き込んでいた)
-import type { RecordItem } from '../11-file-types-records';
+import type { RecordItem } from '../delivery/file-kinds';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.331】型。読み込んだファイル (customPath は成果品の根からの道筋)
 export type ScanFile = File & { customPath?: string; parsedDoc?: Document; xmlRoot?: string };   // parsedDoc: 管理 XML を読んだもの (読み込みの間だけ持つ)。xmlRoot: 【追加 0.938】XML の根の要素名 (大きくて読まなかったものは '#large')

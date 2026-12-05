@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.826】0.755 の再レビュー (reports/コードレビュー_全体_0755_Claude.md) の P4 の残りの試験。
 import { describe, expect, test } from 'vitest';
-import { IfcModel, IfcScanner } from '../../src/app/35-ifc-read';
-import { IfcView } from '../../src/app/36-ifc-view';
+import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcView } from '../../src/app/formats/ifc/ifc-view';
 import { IFC_TREE_PAGE } from '../../src/common/limits';
 
 // 階 (#12) に組立て (IFCELEMENTASSEMBLY) を N 個入れ、どれも部品 (IFCPLATE) を 1 つずつ持つ IFC
@@ -50,7 +50,7 @@ describe('IFC の木', () => {
 
 describe('JSON の大きな数の判定', () => {
   test('15 桁の数 (小数点つき) だけなら速い道 (数のまま)、16 桁以上なら字面を取る', async () => {
-    const { parseJsonExact, JsonNum } = await import('../../src/app/24-data-parse');
+    const { parseJsonExact, JsonNum } = await import('../../src/app/formats/data/data-parse');
     // 15 桁 (小数点つき 16 文字) の数は倍精度でそのまま戻るので、速い道で数のまま (0.825 までは字面を取る道に入り、1.50000000000000 を字面の入れ物にした)
     const a: any = parseJsonExact('{"c":[139.123456789012,1.50000000000000]}');
     expect(typeof a.c[0]).toBe('number');

@@ -2,8 +2,8 @@
 // 【追加 0.787】0.680 のレビューの IFC 半透明描画順。半透明のバッチを物ごとの範囲に分け、目から遠い順に描く。
 // レビューの台本は 0.762 からの組み立てでは中を取り出せないので、同じ条件 (同じ透明度の赤と青の平面、手前と奥の入れ替え) をここで作る
 import { describe, expect, test } from 'vitest';
-import { IFC_VERTEX_BYTES } from '../../src/app/40-ifc-geom';
-import { glassPieces, sortGlass } from '../../src/app/41-ifc-gl';
+import { IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
+import { glassPieces, sortGlass } from '../../src/app/formats/ifc/ifc-gl';
 
 /** 物の通し番号 ord の、高さ z の 1 枚の四角 (三角形 2 つ) をバッチに書く */
 function batch(planes: { ord: number; z: number }[]) {

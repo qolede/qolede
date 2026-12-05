@@ -2,7 +2,7 @@
 // 【追加 0.689】0.653 のレビューの X15・X16・X17・X21・X28・X50 と、0.680 のレビューの PLY 色の型・PLY ストリーム分割。点群の読み取り。
 // 入力はレビューの台本 (reports/review-0653-*・review-0680-ply-*) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { PointRead, PointSet } from '../../src/app/30-point-read';
+import { PointRead, PointSet } from '../../src/app/formats/points/point-read';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const file = (b: Uint8Array | string, name: string) => new File([b as BlobPart], name);

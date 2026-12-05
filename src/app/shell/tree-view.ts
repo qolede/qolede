@@ -2,8 +2,8 @@ import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { escapeHtml, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from './show-preview';
-import { Icons } from '../11-file-types-records';
-import { TreeAuth } from '../14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { Icons } from '../delivery/file-kinds';
+import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { updateNavState } from './history-nav';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
@@ -22,7 +22,7 @@ import { updateNavState } from './history-nav';
 //   ・フォルダのダブルクリック / Enter で開閉
 //   ・キーボード ↑↓←→ / Home / End / Enter
 // =================================================================================================
-// 【追加 0.333】型。ツリーを組む元のノード (09-class-tree・08-folder-scan が作る)
+// 【追加 0.333】型。ツリーを組む元のノード (delivery/class-tree・delivery/folder-scan が作る)
 export interface TreeDataNode { id: string; text: string; icon?: string; isGroup?: boolean; offSpec?: boolean; state?: { collapsed?: boolean }; children?: TreeDataNode[]; }
 /** ツリーの行 1 つ (parent は親の行番号、match は検索に合ったか) */
 export interface TreeNode {

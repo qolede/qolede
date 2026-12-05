@@ -8,13 +8,13 @@ vi.mock('../../src/app/shell/layer-page-bars', async (orig) => ({ ...(await orig
 import { FitInsets } from '../../src/app/base/view-prefs';
 import { ViewMode } from '../../src/app/base/view-mode';
 import { AppState } from '../../src/app/base/app-state';
-import { photoGroupsOf } from '../../src/app/04-record-table';
-import { PdfPane } from '../../src/app/05-pdf-view';
-import { TreeMode } from '../../src/app/09-class-tree';
-import { SpecCheck } from '../../src/app/15-spec-check';
+import { photoGroupsOf } from '../../src/app/delivery/record-table';
+import { PdfPane } from '../../src/app/formats/pdf/pdf-view';
+import { TreeMode } from '../../src/app/delivery/class-tree';
+import { SpecCheck } from '../../src/app/delivery/spec-check-view';
 import { ImageView } from '../../src/app/shell/gallery';
 import { TouchUI } from '../../src/app/shell/touch-ui';
-import { DeliveryCompare } from '../../src/app/57-delivery-compare';
+import { DeliveryCompare } from '../../src/app/delivery/delivery-compare';
 import { pairFiles } from '../../src/common/delivery-diff';
 
 const keep = { files: AppState.files, map: AppState.fileIdMap, kids: TreeMode.childIds, img: AppState.imgState };
