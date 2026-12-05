@@ -615,7 +615,10 @@
       .jtd-page .jtd-rules { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; fill: none; stroke: #222; }
       .jtd-page .jtd-frame { position: absolute; z-index: 1; display: block; margin: 0; }
       .jtd-page .jtd-bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: -1; display: block; margin: 0; pointer-events: none; }   /* 【追加 0.1024】ページの背景の絵 (用紙いっぱいに伸ばし、本文の下に。用紙を isolation で重なりの基準にする) */
-      .jtd-page.jtd-fmt { print-color-adjust: exact; -webkit-print-color-adjust: exact; }   /* 【追加 0.1024】背景の色を印刷にも */
+      .jtd-page.jtd-fmt { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .jtd-page .jtd-fnotes { position: absolute; font-size: .85em; }   /* 【追加 0.1025】脚注 (本文の領域の下端に、区切りの線の下へ) */
+      .jtd-page .jtd-fnotes::before { content: ''; display: block; width: 33%; border-top: 1px solid currentColor; margin-bottom: 1mm; }
+      .jtd-page .jtd-fnotes .ofd-p { margin: 0; }   /* 【追加 0.1024】背景の色を印刷にも */
       .jtd-page .jtd-frame.jtd-fvec { z-index: 2; }
       .jtd-page .jtd-tbox { position: absolute; z-index: 1; box-sizing: border-box; overflow: hidden; margin: 0; }   /* 【追加 0.1020】文字枠 */
       .jtd-page .jtd-tbox .ofd-p { margin: 0; }
