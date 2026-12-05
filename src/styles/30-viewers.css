@@ -611,6 +611,7 @@
       .jtd-page .jtd-ftbl td { padding: 0 1px; vertical-align: top; overflow-wrap: anywhere; }
       /* 【追加 0.261】表の 1 行は本文の 1 行なので、セルの中では折り返さない (はみ出しは見えたままにする。jtd_ezpz.js と同じ) */
       .jtd-page .jtd-ftbl td .ofd-p { white-space: pre; overflow-wrap: normal; }
+      .jtd-page .jtd-ftbl td .jtd-vpart { overflow: visible; }   /* 【追加 0.1026】縦に結合したセルの、元の 1 行分の箱 */
       /* 【変更 0.261】罫線はセルの枠線ではなく、用紙に重ねた SVG (.jtd-rules) で引く */
       .jtd-page .jtd-rules { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; fill: none; stroke: #222; }
       .jtd-page .jtd-frame { position: absolute; z-index: 1; display: block; margin: 0; }
