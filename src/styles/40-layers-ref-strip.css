@@ -868,3 +868,28 @@
       #ct-result { font-variant-numeric: tabular-nums; min-height: 1.2em; }
       #ct-result:empty { display: none; }
       #ct-hits { min-width: 4em; text-align: center; font-size: 12px; color: #444; }
+
+      /* 【追加 0.1065】写真の明るさ・コントラスト (見るときだけ) と、写真を 2 枚並べて比べる (formats/image/photo-pair) */
+      img#view-image, #photo-pair img { filter: var(--photo-tone, none); }
+      #photo-pair { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--view-bg); }
+      #photo-pair[hidden], #photo-tone[hidden] { display: none; }
+      .pp-bar { display: flex; gap: 8px; align-items: center; padding: 4px 34px 4px 8px; font-size: 12px; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); position: relative; flex-wrap: wrap; }
+      .pp-bar .pop-close { position: absolute; right: 4px; top: 2px; }
+      .pp-bar button:not(.pop-close) { font: inherit; padding: 2px 8px; }
+      .pp-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30%; }
+      .pp-right { margin-left: auto; }
+      .pp-panes { flex: 1; display: flex; min-height: 0; gap: 2px; background: #888; }
+      .pp-pane { flex: 1; position: relative; overflow: hidden; background: var(--view-bg); cursor: grab; touch-action: none; }
+      .pp-pane:active { cursor: grabbing; }
+      .pp-pane img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; max-width: none; }
+      #photo-tone {
+        position: absolute; right: 12px; bottom: 96px; z-index: 60; background: #fff; color: #222; border: 1px solid #b8c2cf; border-radius: 8px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, .3); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 300px;
+      }
+      #photo-tone label { display: grid; grid-template-columns: 6.5em 1fr 3.5em; align-items: center; gap: 6px; }
+      #photo-tone output { text-align: right; font-variant-numeric: tabular-nums; }
+      .pt-foot { display: flex; gap: 8px; align-items: center; font-size: 11px; color: #555; padding-right: 24px; position: relative; }
+      .pt-foot span { margin-right: auto; }
+      .pt-foot .pop-close { position: absolute; right: -6px; top: -2px; }
+      #tb-photo-tone.tone-on { box-shadow: inset 0 -3px 0 #ff9800; }
+      @media print { img#view-image, #photo-pair img { filter: none !important; } }
