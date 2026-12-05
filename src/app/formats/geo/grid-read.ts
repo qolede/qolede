@@ -79,7 +79,7 @@ export function gridCrsOfSrs(srs: string): GridCrs {
     if (pl.tokyo) return { kind: 'tokyo', label: s };
     return { kind: 'plane', zone: pl.zone, label: pl.zone ? '平面直角座標系 第 ' + pl.zone + ' 系 (' + s + ')' : s };
   }
-  if (/\.bl\b|EPSG\D{0,12}(4612|6668|4326|6667|4019)\b|経緯度|緯度|JGD20(00|11)\s*$/i.test(s)) return { kind: 'geo', label: '経緯度 (' + s + ')' };
+  if (/\.bl\b|EPSG\D{0,12}(4612|6668|4326|6667|4019|6697)\b|経緯度|緯度|JGD20(00|11|24)\s*$/i.test(s)) return { kind: 'geo', label: '経緯度 (' + s + ')' };
   return { kind: 'unknown', label: s };
 }
 

@@ -91,7 +91,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/shell/file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
   ['app/formats/landxml/landxml-draw.ts', 'K_MAX = 1e7', '拡大率の範囲'],
   ['app/formats/landxml/landxml-draw.ts', '8 * 1024 * 1024', '流し読みで画面に順番を返す間隔'],
-  ['app/formats/geo/plane-coords.ts', '30161', 'EPSG の番号'],
+  // 【変更 0.1107】plane-coords.ts の EPSG の番号 (30161 など) は表 (EPSG_ZONES) にして、比べる形の数が無くなった
   ['cad-engine/jww.ts', 's < 1000000', '縮尺の値の確かめ'],
   ['office-core/numfmt.ts', 'ms >= 86400000', '1 日のミリ秒'],
   ['office-core/numfmt.ts', 'v > 2958465', 'Excel の日付の最大 (形式の決まり)'],

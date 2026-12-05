@@ -24,7 +24,7 @@ import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import { ATTR, TILES, ensureLeafletCss } from './geo-map';
-import { PlaneCoords } from './plane-coords';
+import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
 import { DmView } from './dm-view';   // 【追加 0.957】
@@ -161,7 +161,7 @@ export const GeoCrs = {
   fromEpsg(epsg: number, geographic: boolean, citation = ''): Crs {
     const label = 'EPSG:' + epsg + (citation ? ' (' + citation + ')' : '');
     if (epsg === 4301) return { kind: 'no', label, why: '旧日本測地系 (Tokyo Datum) の経緯度は数百 m ずれるので重ねません' };
-    if (geographic || [4326, 4612, 6668, 4019, 6667, 4258].includes(epsg)) {
+    if (geographic || GEOGRAPHIC_EPSG.includes(epsg)) {   // 【変更 0.1107】JGD2024 + 標高の複合 6697 も
       return { kind: 'geo', label: '経緯度 (' + label + ')' };
     }
     const inf = PlaneCoords.info({ epsgCode: String(epsg) }), z = inf.zone;
