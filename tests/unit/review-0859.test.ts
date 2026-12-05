@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // 【追加 0.859】0.802 のレビューの再検討で「実装すべき」に変えた、画面まわりの直しの試験。
 import { describe, expect, test, vi } from 'vitest';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
-import { LandXml } from '../../src/app/24-landxml-summary';
-import { pdfEdgeOffset } from '../../src/app/05-pdf-view';
-import { Jpx } from '../../src/app/42-jpx';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
+import { LandXml } from '../../src/app/formats/landxml/landxml-summary';
+import { pdfEdgeOffset } from '../../src/app/formats/pdf/pdf-view';
+import { Jpx } from '../../src/app/formats/image/jpx';
 
 const parse = (xml: string) => new DOMParser().parseFromString('<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2">' + xml + '</LandXML>', 'application/xml');
 const align = (inner: string) => LandXmlDraw.read(parse('<Alignments><Alignment name="a" length="100" staStart="0"><CoordGeom><Line><Start>0 0</Start><End>0 100</End></Line></CoordGeom>' + inner + '</Alignment></Alignments>')).aligns[0];

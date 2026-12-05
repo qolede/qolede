@@ -1,0 +1,310 @@
+// 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
+import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.846】
+import { CAD_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
+// =================================================================================================
+// 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
+// 【追加 0.190】ezjww の WASM (gzip + base64 の文字列)。初めて JWC を開くときに読んで覚えておく
+export let globalEzjwwPack: string | null = null;
+// 【追加 0.604】pack の文字から空白 (改行・字下げ) を外す。ezjww と inflate で同じものを使う
+export function packText(t: string | null | undefined) { return (t || '').replace(/\s+/g, ''); }
+export function getEzjwwPack() {
+  if (globalEzjwwPack === null) {
+    const el = document.getElementById('qd-ezjww-pack');
+    globalEzjwwPack = el ? packText(el.textContent) : '';
+  }
+  return globalEzjwwPack;
+}
+// 【追加 0.594】inflate の WASM (gzip + base64)。DWF・DGN を開くときに読む
+let inflatePack: string | null = null;
+export function getInflatePack() {
+  if (inflatePack === null) {
+    const el = document.getElementById('qd-inflate-pack');
+    // 【修正 0.604】0.594〜0.602 は /s+/g (「s」の字を消す) と書いていて WASM を一度も読めず、毎回 TypeScript の版で読んでいた (コードレビュー_0602 の R3)
+    inflatePack = el ? packText(el.textContent) : '';
+  }
+  return inflatePack;
+}
+// -------------------------------------------------------------------------------------------------
+// 【変更 0.288】CAD 解析の Worker は、Vite が組み立てたもの (src/cad-engine/worker.js) を
+// window.QdCadWorker として受け取って起こす。0.287 までの getCadWorkerUrl() は、
+// script#cad-engine-core と JWC の接続部の文字をつないで Blob の URL を作っていた。
+// globalCadWorkerUrl はもう作らない (後始末の側の参照のため、変数だけ残す)。
+// -------------------------------------------------------------------------------------------------
+// 【整理 0.110】new Promise(async …) をやめた。
+// Promise の実行関数を async にすると、その中で投げた例外は Promise の
+// reject にならず、素の unhandledrejection になる。ここは全体を
+// try/catch で包んでいたので実害は無かったが、読む側にその保証が
+// 見えない書き方だった。
+// ファイルの読み出し (await) を Promise の外へ出し、Worker の
+// コールバックを Promise にするという本来の役割だけを中に残す。
+// 副次的に、タイムアウトの計測がディスク読み出しを含まなくなり、
+// 「解析に 30 秒」という意図どおりの意味になる。
+// 【追加 0.212】図面の解析の取り消し (コードレビュー_0209 の M1)
+//   0.211 までは解析を取り消す手段が無く、→ キーやスワイプで図面を送ると、前の図面の解析 Worker が
+//   最後まで (最大 30 秒) 走り、結果をメイン側で組み立て直してから捨てていた。大きな図面 8 件を
+//   続けて送ると 8 本が同時に動いた。表示用の解析は枠 'preview' で 1 本だけにし、次の解析を
+//   始めるときと、表示を切り替えたとき (showPreview・resetAppState) に前の Worker を止める。
+export const cadParseSlots = new Map<string, () => void>();   // 枠の名前 → 取り消す関数
+export function cancelCadParse(slot: string) {
+  const c = cadParseSlots.get(slot);
+  if (c) c();
+}
+// 【追加 0.852】CAD の解析の Worker を使い回す (画面の待ち時間の改善_0852)。
+//   0.851 までは 1 ファイルごとに new window.QdCadWorker() して、終わったら terminate していた。Worker を起こすたびに、
+//   Worker の側で読み取り部 (約 500 KB の JS) を読み直し、JWC の接続部も評価し直すので、図面の縮小画像 1 枚ごとにその分だけ遅れた。
+//   ・空いている Worker があれば使い、無ければ作る。同時に走る数は今までどおりで、上限は設けない。
+//   ・終わったら空きに戻す。空きとして置くのは IDLE_MAX 本まで。空いて IDLE_MS 経ったら terminate してメモリを返す。
+//   ・1 本の Worker は一度に 1 件だけ受け持つ。仕事には番号を付け、返信の番号が違えば捨てる。
+//   ・タイムアウト・取り消し・onerror・onmessageerror・解析の失敗 (success: false) のときは、その Worker を terminate し、空きに戻さない。
+export const CadWorkerPool = {
+  IDLE_MAX: 2,
+  IDLE_MS: 30000,   // 30 秒
+  idle: [] as { worker: Worker; timer: ReturnType<typeof setTimeout> }[],
+  make: (): Worker => new window.QdCadWorker(),   // 試験で差し替える
+  created: 0,       // 作った数 (試験・計測用)
+  /** 空いている Worker を渡す。無ければ作る */
+  acquire(): Worker {
+    const it = CadWorkerPool.idle.pop();
+    if (it) { clearTimeout(it.timer); return it.worker; }
+    CadWorkerPool.created++;
+    return CadWorkerPool.make();
+  },
+  /** 仕事が無事に終わった Worker を空きに戻す。空きが一杯なら terminate する */
+  release(worker: Worker) {
+    worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
+    if (CadWorkerPool.idle.length >= CadWorkerPool.IDLE_MAX) { worker.terminate(); return; }
+    const it = { worker, timer: setTimeout(() => {
+      const i = CadWorkerPool.idle.indexOf(it);
+      if (i >= 0) CadWorkerPool.idle.splice(i, 1);
+      worker.terminate();
+    }, CadWorkerPool.IDLE_MS) };
+    CadWorkerPool.idle.push(it);
+  },
+  /** 空きの Worker をすべて止める (試験と後始末用) */
+  clear() {
+    for (const it of CadWorkerPool.idle.splice(0)) { clearTimeout(it.timer); it.worker.terminate(); }
+  }
+};
+let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
+export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null) {   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
+  const MAX_CAD_FILE_SIZE = CAD_FILE_BYTES; // 制限サイズ: 50MB
+  if (file.size > MAX_CAD_FILE_SIZE) {
+    throw new UserError(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
+  }
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
+  let aborted = false, abortNow: (() => void) | null = null;
+  const myCancel = () => { aborted = true; if (abortNow) abortNow(); };
+  const release = () => { if (slot && cadParseSlots.get(slot) === myCancel) cadParseSlots.delete(slot); };
+  if (slot) { cancelCadParse(slot); cadParseSlots.set(slot, myCancel); }
+  // メインスレッドで安全にバイナリ化してからWorkerへ送る
+  let buffer;
+  try { buffer = await file.arrayBuffer(); } catch (e) { release(); throw e; }
+  // 【追加 0.972】Shapefile の索引 (.shx)。読めなければ使わない (本体を頭から順に読む)
+  let shx: ArrayBuffer | undefined;
+  // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
+  if (shxFile && ext === 'shp') { try { shx = await shxFile.slice(0, shxMaxBytes(buffer.byteLength) + 8).arrayBuffer(); } catch (e) { shx = undefined; } }
+  if (aborted) { release(); throw abortError(); }
+  const job = new Promise<CadDocument>((resolve, reject) => {
+    {
+      const worker = CadWorkerPool.acquire();   // 【変更 0.852】0.851 までは new window.QdCadWorker()
+      const jobId = ++cadJobSeq;
+      let done = false;
+      // 【追加 0.852】失敗したときは、その Worker を止めて空きに戻さない (中の状態が壊れているかもしれないため)
+      const fail = (err: Error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timeoutId);
+        worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
+        worker.terminate();
+        reject(err);
+      };
+      abortNow = () => fail(abortError());
+      const timeoutId = setTimeout(() => {
+        fail(new UserError('CAD解析がタイムアウトしました。ファイルが複雑すぎるか破損しています。'));   // 【変更 0.852】0.846 の種類 (UserError) のまま、Worker を止めて空きに戻さない
+      }, timeoutMs);
+      worker.onmessage = function(e) {
+        // 【追加 0.852】前の仕事の返信なら捨てる
+        if (done || !e.data || e.data.job !== jobId) return;
+        const {
+          success,
+          doc,
+          error,
+          kind,
+          warn
+        } = e.data;
+        if (!success) { fail(errorWithKind(error, kind)); return; }   // 【変更 0.852】0.846 の失敗の種類を付けたまま、Worker は捨てる
+        done = true;
+        clearTimeout(timeoutId);
+        CadWorkerPool.release(worker);   // 【変更 0.852】0.851 までは terminate
+        try {
+          const rd: any = rehydrateCadDocument(doc);
+          // 【追加 0.109】読み飛ばしの件数を文書に添えて持ち回る。
+          // ステータスバーがこれを読んで「読み飛ばし N」を出す。
+          if (rd && warn) {
+            rd.parseWarn = warn;
+            if (warn.count > 0) {
+              console.warn('CAD解析で ' + warn.count + ' 件を読み飛ばしました:',
+                file.name, warn.samples);
+            }
+          }
+          resolve(rd);
+        } catch (rehydrateErr) {
+          reject(rehydrateErr);
+        }
+      };
+      worker.onerror = function(err) {
+        // 【修正 0.185】ErrorEvent のままだと理由が空や [object Event] と出ていた
+        fail(new Error((err && err.message) || '図面の解析部でエラーが起きました。'));
+      };
+      // 【追加 0.108】onmessageerror = ワーカーからの返信を構造化複製で
+      // 復元できなかった場合に発火する。これが無いと onmessage も onerror も
+      // 呼ばれないまま 30 秒のタイムアウトを待つことになり、
+      // 「タイムアウトしました」という実態と違うメッセージが出ていた。
+      worker.onmessageerror = function() {
+        fail(new Error('CAD解析の結果を受け取れませんでした (データの復元に失敗)。'));
+      };
+      worker.postMessage({
+        job: jobId,   // 【追加 0.852】
+        buffer: buffer,
+        fileName: file.name,
+        ext: ext,
+        // 【追加 0.190】JWC のときだけ ezjww の WASM (gzip + base64) を渡す
+        ezjwwPack: ext === 'jwc' ? getEzjwwPack() : undefined,
+        inflatePack: ext === 'dwf' || ext === 'dwfx' || ext === 'w2d' || ext === 'dgn' ? getInflatePack() : undefined,   // 【追加 0.594】
+        shx   // 【追加 0.972】
+      }, shx ? [buffer, shx] : [buffer]);
+    }
+  });
+  return job.finally(release);
+}
+// -------------------------------------------------------------------------------------------------
+// 【重大バグ修正】以前はエンティティ復元ロジックがrehydrateCadDocument内にインライン化されており、
+// ブロック(plain._blocks)や用紙レイアウト(plain._paperLayouts)の中身はプレーンオブジェクトの
+// まま(entities()等のメソッドを持たない)CadDocumentに渡されていた。Web Worker経由の
+// postMessage(構造化複製)はクラスのプロトタイプを保持しないため、CadRenderer.render()が
+// ブロック展開(block.entities())や用紙レイアウト判定(layout.hasViewports()等)を行うと
+// 必ず例外が発生し、ブロック挿入や用紙レイアウトを含む全てのSFC/P21/DXF/DWG/JWWファイルで
+// 描画が失敗していた。エンティティ復元処理を関数化し、トップレベル・ブロック内・
+// 用紙レイアウト内のいずれでも同じロジックで正しく実クラスへ復元する。
+export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
+  if (!e || !e._props) return null;
+  const po = e._props;
+  // 【v0.90】構造化複製でプロトタイプが失われるため CadColor を作り直す。
+  const props = EntityProperties.of(po.layerName, CadColor.of(po.color), po.lineTypeName, po.lineWeightMm);
+  props.handle = po.handle;
+  props.penAttr = po.penAttr;
+  props.penNumber = po.penNumber;
+  props.sxfColorCode = po.sxfColorCode;
+  if (po.rasterIdx !== undefined) props.rasterIdx = po.rasterIdx;   // 【追加 0.575】
+  if (po.ltScale !== undefined) props.ltScale = po.ltScale;   // 【追加 0.952】
+  if (po.fixAt) props.fixAt = new Point2D(po.fixAt.x, po.fixAt.y);   // 【追加 0.974】SXF の矢印・点マーカの置き場所
+  if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
+  if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
+  if (e.base && e.dir && e.ray !== undefined) return new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);   // 【追加 0.971】
+  if (Array.isArray(e.boundary) && e.frame !== undefined) return new CadWipeout(e.boundary.map((p: any) => new Point2D(p.x, p.y)), !!e.frame, props);   // 【追加 0.971】
+  if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
+  if (e.r !== undefined && e.sa !== undefined) return new CadArc(new Point2D(e.centerPt.x, e.centerPt.y), e.r, e.sa, e.ea, props, e.isCw);
+  if (e.r !== undefined && e.sa === undefined) return new CadCircle(new Point2D(e.centerPt.x, e.centerPt.y), e.r, props);
+  if (e.verticesArr) return new CadPolyline(e.verticesArr.map((v: any) => new CadPolyline.Vertex(new Point2D(v.point.x, v.point.y), v.bulge)), e.closedFlag, props);
+  if (e.p1 && e.p2 && e.p3) return new CadSolid(new Point2D(e.p1.x, e.p1.y), new Point2D(e.p2.x, e.p2.y), new Point2D(e.p3.x, e.p3.y), e.p4 ? new Point2D(e.p4.x, e.p4.y) : null, props);
+  if (e.txt !== undefined && e.wf !== undefined) {
+    const rt = new CadText(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.wf, e.style, e.ha, e.va, e.alignPt ? new Point2D(e.alignPt.x, e.alignPt.y) : null, e.isVert, props);
+    // 【修正 0.103】Workerからの構造化複製で fitW が失われないよう明示的に復元する。
+    if (isFinite(e.fitW) && e.fitW > 0) rt.fitW = e.fitW;
+    if (isFinite(e.fitSp) && e.fitSp !== 0) rt.fitSp = e.fitSp;
+    if (e.literal) rt.literal = true;   // 【追加 0.475】
+    if (e.halfSp) rt.halfSp = true;   // 【追加 0.616】
+    if (e.mirror) rt.mirror = e.mirror;   // 【追加 0.706】
+    if (e.oblique) rt.oblique = e.oblique;   // 【追加 0.971】
+    return rt;
+  }
+  if (e.txt !== undefined && e.refW !== undefined) {
+    const mt = new CadMtext(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.refW, e.ap, e.style, props);
+    if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+    return mt;
+  }
+  if (e.ratioVal !== undefined) return new CadEllipse(new Point2D(e.centerPt.x, e.centerPt.y), new Point2D(e.majorEnd.x, e.majorEnd.y), e.ratioVal, e.sp, e.ep, props);
+  if (e.cpts !== undefined) {
+    const sp = new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map((p: any) => new Point2D(p.x, p.y)), (e.fitPts || []).map((p: any) => new Point2D(p.x, p.y)), props);
+    if (Array.isArray(e.weights)) sp.weights = e.weights;   // 【追加 0.706】
+    return sp;
+  }
+  if (e.dimType !== undefined) return new CadDimension(e.blkName, e.defPt ? new Point2D(e.defPt.x, e.defPt.y) : null, e.txtPos ? new Point2D(e.txtPos.x, e.txtPos.y) : null, e.fp1 ? new Point2D(e.fp1.x, e.fp1.y) : null, e.fp2 ? new Point2D(e.fp2.x, e.fp2.y) : null, e.dimType, e.txt, e.meas, e.ang, props, e.txtH, e.txtRot);
+  if (e.boundariesArr !== undefined) {
+    const h = new CadHatch(e.boundariesArr.map((loop: any[]) => loop.map((p: any) => new Point2D(p.x, p.y))), e.hType, e.pattern, e.ang, e.scl, props);
+    if (e.opaque) h.opaque = true;   // 【追加 0.605】
+    if (e.style) h.style = e.style;   // 【追加 0.706】
+    if (Array.isArray(e.patLines)) h.patLines = e.patLines;
+    if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
+    return h;
+  }
+  if (e._blockName !== undefined && e.pos !== undefined) return new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
+  if (e.pos !== undefined) return new CadPoint(new Point2D(e.pos.x, e.pos.y), props);
+  return new CadEntity(props);
+}
+// -------------------------------------------------------------------------------------------------
+export function rehydrateCadDocument(plain: any) {   // plain: Worker から届いた CadDocument (プロトタイプの無い入れ物)
+  if (!plain) return null;
+  // 【変更 0.857】表は Object.prototype を継がない入れ物にする。constructor・toString という名前のレイヤー・ブロックを引いたとき、
+  // 継いだ関数を「ある」と見なしていた (寸法のブロックで TypeError になり、図面が出なかった。0.802 のレビューの A5)
+  const layers: Record<string, CadLayer> = Object.create(null);
+  if (plain._layers) {
+    for (const [name, l] of Object.entries(plain._layers)) {
+      // 【重大バグ修正 v0.90】以前は lineTypeName と lineWeightMm を復元して
+      // おらず、Worker から戻った時点で全レイヤーが既定値("" / -1.0)に
+      // なっていた。resolveStrokeWidth()/resolveDashArray() は
+      // 「エンティティが ByLayer のときレイヤーの値にフォールバックする」
+      // 実装なので、実質レイヤーの線幅・線種が一度も効いていなかった。
+      layers[name] = new CadLayer((l as any).name, CadColor.of((l as any).color), (l as any).visible, (l as any).plottable,
+        (l as any).lineTypeName || "", ((l as any).lineWeightMm === undefined ? -1.0 : (l as any).lineWeightMm));
+    }
+  }
+  const entities = (plain._entities || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+  // ブロックを実CadBlockへ復元(中のエンティティも再帰的に復元する)
+  const blocks: Record<string, CadBlock> = Object.create(null);   // 【変更 0.857】上の layers と同じ
+  if (plain._blocks) {
+    for (const [name, b] of Object.entries(plain._blocks)) {
+      const blockEntities = ((b as any).entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+      const basePt = (b as any).basePt ? new Point2D((b as any).basePt.x, (b as any).basePt.y) : new Point2D(0, 0);
+      blocks[name] = new CadBlock((b as any)._name, basePt, blockEntities);
+    }
+  }
+  // 用紙レイアウト・ビューポートを実クラスへ復元
+  const paperLayouts = (plain._paperLayouts || []).map((pl: any) => {
+    const plEntities = (pl.entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+    const viewports = (pl.viewportsArr || []).map((vp: any) => {
+      const v = new CadViewport(
+        vp.id,
+        new Point2D(vp.paperCenterPt.x, vp.paperCenterPt.y),
+        vp.paperW, vp.paperH,
+        new Point2D(vp.modelCenterPt.x, vp.modelCenterPt.y),
+        vp.modelH
+      );
+      if (Array.isArray(vp.frozen) && vp.frozen.length) v.frozen = vp.frozen.map(String);   // 【追加 0.971】
+      if (vp.twist) { v.twist = vp.twist; v.target = vp.target ? new Point2D(vp.target.x, vp.target.y) : new Point2D(0, 0); }   // 【追加 0.706】
+      return v;
+    });
+    const frameBounds = pl.frameBds ? new Bounds2D(pl.frameBds.minX, pl.frameBds.minY, pl.frameBds.maxX, pl.frameBds.maxY) : null;
+    const drawingArea = pl.drawingAreaBds ? new Bounds2D(pl.drawingAreaBds.minX, pl.drawingAreaBds.minY, pl.drawingAreaBds.maxX, pl.drawingAreaBds.maxY) : null;
+    return new PaperLayout(plEntities, frameBounds, drawingArea, viewports, pl.paperW, pl.paperH, pl.plotRot, pl.layoutName || '',
+      { units: pl.paperUnits, margins: pl.paperMargins });
+  });
+  // 【修正 0.106】ヘッダは構造化複製でプロトタイプを失い、変数を引く
+  // variable() が消えていた。DXF の $LWDISPLAY / $INSUNITS を描画側で
+  // 見るようになったので、CadHeader として復元する。
+  const hdrVars = (plain._header && plain._header.variables) ? plain._header.variables :
+    (plain._header && typeof plain._header === 'object' ? plain._header : {});
+  const rdoc = new CadDocument(new CadHeader(hdrVars), layers, blocks, entities, paperLayouts, plain._lineTypes);
+  if (plain._sxfRasters) rdoc._sxfRasters = plain._sxfRasters;   // 【追加 0.575】
+  if (plain._sxfTitle) rdoc._sxfTitle = plain._sxfTitle;   // 【追加 0.578】
+  if (plain._sxfSafName) rdoc._sxfSafName = plain._sxfSafName;   // 【追加 0.579】
+  if (plain._sxfFiles) rdoc._sxfFiles = plain._sxfFiles;         // 【追加 0.579】
+  if (plain._sxfOrder) rdoc._sxfOrder = true;   // 【追加 0.974】
+  if (plain._sxfCheck) rdoc._sxfCheck = plain._sxfCheck;   // 【追加 0.974】
+  if (plain._shp) rdoc._shp = plain._shp;   // 【追加 0.947】Shapefile の図形の数・範囲
+  if (plain._sima) rdoc._sima = plain._sima;   // 【追加 0.956】SIMA の点・画地・縦断・横断
+  if (plain._dm) rdoc._dm = plain._dm;   // 【追加 0.957】DM の図郭・要素の属性
+  return rdoc;
+}

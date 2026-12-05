@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { FileHash } from '../../src/app/15-file-hash';
+import { FileHash } from '../../src/app/delivery/file-hash';
 import { HASH_MAX_BYTES } from '../../src/common/limits';
 
 const pack = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/packs/qd-sha256-pack.b64'), 'utf8');

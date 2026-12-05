@@ -2,7 +2,7 @@
 //   node tools/jxl-jxr-pack.mjs     (node_modules の @jsquash/jxl と @kreijstal/jxrlib-wasm から作る。package.json で版を固定している)
 // 接続の JS は、どちらも書き換えずに入れる (どちらも ES モジュールで export default を持つ)。
 // JPEG XL は復号の部品 (codec/dec) だけ。符号化の部品 (codec/enc) は入れない。
-// 部品の呼び方は src/app/43-jxl-jxr.ts。版が台帳 (src/common/lib-patches.mjs) と違えば、何も書かずに止まる。
+// 部品の呼び方は src/app/formats/image/jxl-jxr.ts。版が台帳 (src/common/lib-patches.mjs) と違えば、何も書かずに止まる。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,7 +80,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `;
 
 fs.writeFileSync(path.join(srcDir, 'html', '23-jxl-jxr-note.html'), `    <!-- =================================================================================================
-     【追加 0.736】JPEG XL と JPEG XR の復号部品。どちらも、そのファイルを開いたとき (src/app/43-jxl-jxr.ts) に初めて展開する。起動時には読まない。作り方は tools/jxl-jxr-pack.mjs。
+     【追加 0.736】JPEG XL と JPEG XR の復号部品。どちらも、そのファイルを開いたとき (src/app/formats/image/jxl-jxr.ts) に初めて展開する。起動時には読まない。作り方は tools/jxl-jxr-pack.mjs。
 
      ・JPEG XL: ${JSQUASH_JXL.name} ${JSQUASH_JXL.version} (Apache-2.0。jSquash、https://github.com/jamsinclair/jSquash。Squoosh https://github.com/GoogleChromeLabs/squoosh の部品を元にしたもの) の
        復号の部品だけ (codec/dec/jxl_dec.wasm、${jxlWasm.length.toLocaleString()} バイト、SHA-256 ${sha(jxlWasm)}、と接続の JS の codec/dec/jxl_dec.js)。符号化の部品は含めない。

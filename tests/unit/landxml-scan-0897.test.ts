@@ -2,7 +2,7 @@
 // 【追加 0.897】大きな LandXML の流し読みで、点・面の切り出しを正規表現と split から手書きの走査に変えた。
 // 0.896 までの読み方 (下の before。正規表現・trim().split(/\s+/)・parseFloat・parseInt) と同じ点と面になることを確かめる。
 import { describe, expect, test } from 'vitest';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
 
 const fake = (text: string, step: number) => {
   const bytes = new TextEncoder().encode(text);

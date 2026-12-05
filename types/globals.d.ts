@@ -5,7 +5,7 @@ interface Window {
   /** 外に出す窓口 (本体・サニタイザ・DOMPurify)。src/app/shell/dynamic-clicks.ts・src/common/sanitize.ts・src/common/vendor.ts */
   EDelivViewer: any;
   /** いま表示している図面の描き手 (src/entry/globals.ts で null にする) */
-  currentCadRenderer: import('../src/app/01-cad-renderer').CadRenderer | null;
+  currentCadRenderer: import('../src/app/formats/cad/cad-renderer').CadRenderer | null;
   /** Vite が組み立てた Worker (src/entry/cad-main.ts・tiff-main.ts) */
   QdCadWorker: new () => Worker;
   QdTiffWorker: new () => Worker;

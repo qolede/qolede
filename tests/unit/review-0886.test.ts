@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.886】追加レビュー (0.800・0.802・0.813・0.822・0.847・0.856) から採った指摘の直しを確かめる
 import { describe, expect, test } from 'vitest';
-import { jxrHead } from '../../src/app/43-jxl-jxr';
-import { sniffNativeFmt } from '../../src/app/44-native-img';
+import { jxrHead } from '../../src/app/formats/image/jxl-jxr';
+import { sniffNativeFmt } from '../../src/app/formats/image/native-img';
 import { failReason, failText } from '../../src/common/errors';
 
 // JPEG XR の先頭 (II BC 01・IFD の位置 8) と、幅・高さの 2 つの欄

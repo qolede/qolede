@@ -1,5 +1,5 @@
 // 【追加 0.768】左ツリーの「ファイルの順序」(左ツリーソート_実装仕様書（統合版）_20261115)。並べ方の状態・保存・選択欄・写真の EXIF の時刻。
-// 並べ替えそのもの (画面を触らない部品) は shell/tree-sort.ts。ツリーの組み直しは 09-class-tree の TreeMode.reorder。
+// 並べ替えそのもの (画面を触らない部品) は shell/tree-sort.ts。ツリーの組み直しは delivery/class-tree の TreeMode.reorder。
 //   ・並べ方は「フォルダで表示」「分類で表示」で共通の 1 つ。【変更 0.950】端末には保存しない。成果品を開くたびに、管理番号があれば
 //     管理番号順、無ければ実ファイル名順で始める (0.949 までは localStorage の KEY に保存して次の成果品にも当てた。そのキーは開いたときに消す)
 //   ・並べ替えるのは表示の木だけ。AppState.files・fileIdMap・ファイルの id・分類のまとまりの並びは変えない
@@ -31,7 +31,7 @@ export const FileOrder = {
   treeMode: 'folder',                     // いまの表示モード (TreeMode が知らせる。説明の文に使う)
   exifState: 'none' as 'none' | 'reading' | 'done',
   gen: 0,
-  /** 並べ方が変わったときにツリーを組み直す (TreeMode.reorder。09-class-tree が入れる) */
+  /** 並べ方が変わったときにツリーを組み直す (TreeMode.reorder。delivery/class-tree が入れる) */
   onChange: null as null | (() => void),
   /** JPEG の先頭から DateTimeOriginal の文字を読む (信憑性確認と同じ読み取り専用の経路。shell/start が入れる) */
   exifReader: null as null | ((u8: Uint8Array) => string | null),
@@ -42,7 +42,7 @@ export const FileOrder = {
   initialMode(meta: Map<string, SortMeta>): FileOrderMode {
     return modeAvailable('serial', meta.values()) ? 'serial' : 'name';
   },
-  /** 成果品を読み込んだとき (08-folder-scan)。
+  /** 成果品を読み込んだとき (delivery/folder-scan)。
    *  【変更 0.950】初期値の決まり (initialMode) で並べる。0.949 までは前に選んだ並べ方を端末に保存して次の成果品にも当て、
    *  保存が無ければ読み込み順だった。選んだ並べ方は、その成果品を開いている間だけ効く */
   setData(meta: Map<string, SortMeta>) {

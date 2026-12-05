@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.693】0.653 のレビューの X22・X24・X38・X39 と、管理 XML の対象の照合 (既報 R7 に関わる経路)。管理 XML とフォルダの読み込み。
-// 08-folder-scan は読み込むときにページの #loading-status を引くので、先に作ってから読み込む。
+// delivery/folder-scan は読み込むときにページの #loading-status を引くので、先に作ってから読み込む。
 import { beforeAll, describe, expect, test } from 'vitest';
-import { detectEncodingAndReadText } from '../../src/app/11-file-types-records';
+import { detectEncodingAndReadText } from '../../src/app/delivery/file-kinds';
 import type { ScanFile } from '../../src/app/base/file-rec';
 
-let F: typeof import('../../src/app/08-folder-scan');
+let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
   const el = document.createElement('div'); el.id = 'loading-status'; document.body.appendChild(el);
-  F = await import('../../src/app/08-folder-scan');
+  F = await import('../../src/app/delivery/folder-scan');
 });
 const sf = (path: string, body = '') => Object.assign(new File([body], path.split('/').pop() as string), { customPath: path }) as unknown as ScanFile;
 

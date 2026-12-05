@@ -4,18 +4,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readIfc } from '../../src/app/35-ifc-read';
-import { GeoMap } from '../../src/app/26-geo-map';
-import { StepView } from '../../src/app/46-step-view';
-import { SxfSaf } from '../../src/app/38-sxf-saf';
-import { DataParse } from '../../src/app/24-data-parse';
-import { DataShow } from '../../src/app/24-data-show';
-import { DataSearch } from '../../src/app/24-data-search';
-import { DataOpen } from '../../src/app/24-data-open';
-import { DataRows } from '../../src/app/24-data-rows';
-import { St } from '../../src/app/24-data-state';
-import { PointRead } from '../../src/app/30-point-read';
-import { FileTypeConfig } from '../../src/app/11-file-types-records';
+import { readIfc } from '../../src/app/formats/ifc/ifc-read';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
+import { StepView } from '../../src/app/formats/step/step-view';
+import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
+import { DataParse } from '../../src/app/formats/data/data-parse';
+import { DataShow } from '../../src/app/formats/data/data-show';
+import { DataSearch } from '../../src/app/formats/data/data-search';
+import { DataOpen } from '../../src/app/formats/data/data-open';
+import { DataRows } from '../../src/app/formats/data/data-rows';
+import { St } from '../../src/app/formats/data/data-state';
+import { PointRead } from '../../src/app/formats/points/point-read';
+import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { IFC_DETAIL_SECTIONS, IFC_TREE_PAGE } from '../../src/common/limits';
 
 describe('B1 IFC: 関係が同じ参照を繰り返しても、属性の節は掛け算にならない', () => {

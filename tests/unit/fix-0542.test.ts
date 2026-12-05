@@ -5,8 +5,8 @@ import { describe, expect, test } from 'vitest';
 import '../../src/common/vendor';   // window.QdMarkdownIt・DOMPurify を置く
 import '../../src/common/sanitize';
 import { safeCssColor } from '../../src/app/base/prelude';
-import { MdRender } from '../../src/app/03-md-render';
-import { PdfDisplay } from '../../src/app/05-pdf-view';
+import { MdRender } from '../../src/app/formats/text/md-render';
+import { PdfDisplay } from '../../src/app/formats/pdf/pdf-view';
 
 delete (window as any).EDelivViewer.DOMPurify;
 const San = () => (window as any).EDelivViewer.HtmlSanitizer as { sanitizeMarkdown(h: string): string; engine(): string };

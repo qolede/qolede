@@ -2,12 +2,12 @@
 // 【追加 0.649】0.622 の詳細追加レビュー (reports/コードレビュー_Qolédé0622_詳細追加_20261107.md) の D04。
 // JSON・NDJSON の木で、大きな整数が丸められ、検索とコピーにも丸めた値が出ていた。入力はレビューの台本と同じ形。
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { DataParse, JsonNum, parseJsonExact } from '../../src/app/24-data-parse';
-import type { Ent } from '../../src/app/24-data-parse';
-import { DataRows } from '../../src/app/24-data-rows';
-import { DataSearch } from '../../src/app/24-data-search';
-import { DataShow } from '../../src/app/24-data-show';
-import { St } from '../../src/app/24-data-state';
+import { DataParse, JsonNum, parseJsonExact } from '../../src/app/formats/data/data-parse';
+import type { Ent } from '../../src/app/formats/data/data-parse';
+import { DataRows } from '../../src/app/formats/data/data-rows';
+import { DataSearch } from '../../src/app/formats/data/data-search';
+import { DataShow } from '../../src/app/formats/data/data-show';
+import { St } from '../../src/app/formats/data/data-state';
 
 const leaf = (top: Ent[], k: string) => {
   const e = top.find(x => x.k === k);

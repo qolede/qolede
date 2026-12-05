@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.740】音声の部品: 種類の見分け、読み込み・再生できないときの案内・後片付け、状態表示の長さ
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AudioView } from '../../src/app/43-audio-view';
-import { getFileCategory, Icons } from '../../src/app/11-file-types-records';
+import { AudioView } from '../../src/app/formats/media/audio-view';
+import { getFileCategory, Icons } from '../../src/app/delivery/file-kinds';
 
 const unsupported = vi.hoisted(() => vi.fn());
 vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') } }));   // 【変更 0.901】Reopen (読み直す) が増えた

@@ -18,7 +18,7 @@ async function bundle() {
   const entry = path.join(dir, 'entry.ts');
   fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/cad-engine/index.ts').replace(/\\/g, '/'))};
 export { prepareInflate } from ${JSON.stringify(path.join(root, 'src/cad-engine/11-dwf-inflate-wasm.ts').replace(/\\/g, '/'))};
-export { PointRead } from ${JSON.stringify(path.join(root, 'src/app/30-point-read.ts').replace(/\\/g, '/'))};\n`);
+export { PointRead } from ${JSON.stringify(path.join(root, 'src/app/formats/points/point-read.ts').replace(/\\/g, '/'))};\n`);
   await build({ configFile: false, root: dir, logLevel: 'error', build: { outDir: path.join(dir, 'out'), minify: false, target: 'esnext', ssr: entry, rollupOptions: { output: { entryFileNames: 'bench.mjs' } } } });
   return path.join(dir, 'out', 'bench.mjs');
 }

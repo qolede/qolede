@@ -1,6 +1,6 @@
 // 【追加 0.843】PDF の簡易な確かめ (PdfFacts.scan)。文字を探すだけなので、手で組んだ文字列で試す
 import { describe, expect, it } from 'vitest';
-import { PdfFacts } from '../../src/app/15-pdf-facts';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 
 describe('PdfFacts.scan', () => {
   it('PDF/A の申告 (属性の形)・版・フォント・外の参照を拾う', () => {

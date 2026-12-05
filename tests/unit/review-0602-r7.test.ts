@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.622】第 3 回の別レビュー (reports/コードレビュー_Qolédé0602_第3回_20261106.md) の R7。
 // 参考図をフォルダ付きで書いたとき、同じ名前の別のフォルダの図を開いていた。照合は shell/navigation の refIndexOf に集め、
-// 札 (07-ref-strip)・属性のボタン (shell/show-preview)・右下のボタン (shell/start の jumpToFileName)・欠落の数え・逆引きが同じ結果を使う。
+// 札 (delivery/ref-strip)・属性のボタン (shell/show-preview)・右下のボタン (shell/start の jumpToFileName)・欠落の数え・逆引きが同じ結果を使う。
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
 import { buildRefIndex, normRefName, refIndexOf, refKey, refKeyOfFile, refSourcesOf } from '../../src/app/shell/navigation';
 
-/** ファイルの並びから AppState の索引を作る (08-folder-scan と同じ作り方)。refs は 写真の id → 参考図ファイル名 */
+/** ファイルの並びから AppState の索引を作る (delivery/folder-scan と同じ作り方)。refs は 写真の id → 参考図ファイル名 */
 function load(ids: string[], refs: Record<string, string[]> = {}, roots: string[] = []) {
   AppState.files = ids.map(id => ({ id, name: id.split('/').pop(), refFiles: refs[id] || [], hasRef: !!refs[id] } as any));
   AppState.fileIdMap.clear(); AppState.fileNameMap.clear(); AppState.fileNameAll.clear();
@@ -103,9 +103,9 @@ describe('R7 照合を使う所', () => {
   test('札・属性のボタン・右下のボタンは refKey で引く (ファイル名だけにしてから引かない)', () => {
     expect(src('shell/show-preview.ts')).toMatch(/refIndexOf\(refKey\(nm\), index\)/);
     expect(src('shell/start.ts')).toMatch(/const lowerName = refKey\(fileName\)/);
-    expect(src('07-ref-strip.ts')).not.toMatch(/refIndexOf\(normRefName/);
+    expect(src('delivery/ref-strip.ts')).not.toMatch(/refIndexOf\(normRefName/);
   });
   test('信憑性確認の一覧・写真 1 枚の確認は参考図の照合を使わない (この直しで変わらない)', () => {
-    for (const f of ['14-auth-list.ts', '14-photo-auth.ts', '14-tree-auth.ts']) expect(src(f)).not.toMatch(/refIndexOf|normRefName|refKey|refSourcesOf/);
+    for (const f of ['delivery/auth-list.ts', 'delivery/photo-auth.ts', 'delivery/tree-auth.ts']) expect(src(f)).not.toMatch(/refIndexOf|normRefName|refKey|refSourcesOf/);
   });
 });

@@ -25,8 +25,8 @@ vi.mock('../../src/common/bundled-code', async (orig) => {
   return { ...real, importBundled: async () => ({ default: async () => mod }) };
 });
 
-import { IFC_VERTEX_BYTES, readIfcGeometry } from '../../src/app/40-ifc-geom';
-import type { IfcBatch, IfcElem } from '../../src/app/40-ifc-geom';
+import { IFC_VERTEX_BYTES, readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom';
+import type { IfcBatch, IfcElem } from '../../src/app/formats/ifc/ifc-geom';
 
 describe('X14 物の途中の失敗', () => {
   test('失敗した #10 の三角形は残らず、#20 だけが通し番号 0 で描かれる', async () => {

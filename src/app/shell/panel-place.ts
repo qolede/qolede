@@ -634,7 +634,7 @@ export const PanelPlace = {
     });
     PanelPlace.register({
       name: 'pv', label: '3D 点群の操作', def: 'tl', prio: 30, edge: 8,
-      el: () => null,   // 点群を開くたびに作る (31-point-view が attach を呼ぶ)
+      el: () => null,   // 点群を開くたびに作る (formats/points/point-view が attach を呼ぶ)
       head: el => el
     });
     const pane = document.getElementById('content-pane');

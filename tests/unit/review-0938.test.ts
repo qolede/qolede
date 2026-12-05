@@ -2,7 +2,7 @@
 // 【追加 0.938】0.923・0.936・0.937 の追加レビュー (923-01〜04、936-01・02、937-01〜08) と、0.937 の Fable 5.2 レビュー (A1〜A5、B1〜B7) の直しの試験
 import { afterEach, describe, expect, test } from 'vitest';
 import { InitialFit, NativePdfBar } from '../../src/app/base/view-prefs';
-import { PdfFacts } from '../../src/app/15-pdf-facts';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { localEpochOf, dateKeyOf } from '../../src/app/shell/tree-sort';
 import { LayerPanel } from '../../src/app/shell/layer-page-bars';
 import { PanelPlace } from '../../src/app/shell/panel-place';

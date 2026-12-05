@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { FormatError, UserError } from '../../src/common/errors';
 import { ZipReader } from '../../src/common/zip';
-import { PointRead } from '../../src/app/30-point-read';
+import { PointRead } from '../../src/app/formats/points/point-read';
 import { OfficeError } from '../../src/office-core/00-prelude';
 import { DwgReader, JwwReader } from '../../src/cad-engine/index';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
@@ -91,7 +91,7 @@ describe('当てた throw', () => {
       const code = fs.readFileSync(p, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
       return { user: (code.match(/new UserError\(/g) || []).length, format: (code.match(/new FormatError\(/g) || []).length, plain: (code.match(/new Error\(/g) || []).length };
     };
-    expect(count('src/app/30-point-read.ts')).toMatchSnapshot();
+    expect(count('src/app/formats/points/point-read.ts')).toMatchSnapshot();
     expect(count('src/common/zip.ts')).toMatchSnapshot();
     expect(count('src/tiff/tiff-decoder.ts')).toMatchSnapshot();
   });

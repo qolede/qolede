@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.955】写真地図 (ワールドファイル・GeoTIFF) とシェープファイルを地図に重ねる (GeoOverlay)
 import { describe, expect, test } from 'vitest';
-import { GeoCrs, GeoOverlay, GeoTiff, WorldFile, affineAt, toLatLng } from '../../src/app/52-geo-overlay';
+import { GeoCrs, GeoOverlay, GeoTiff, WorldFile, affineAt, toLatLng } from '../../src/app/formats/geo/geo-overlay';
 import { AppState } from '../../src/app/base/app-state';
-import { Jpr } from '../../src/app/28-jpr';
+import { Jpr } from '../../src/app/formats/geo/plane-coords';
 
 // 小さな GeoTIFF (リトルエンディアン、IFD 1 つ)。値はすべて IFD の後ろに置く
 function makeGeoTiff(w: number, h: number, scale: number[], tie: number[], keys: number[], dbl: number[] = []): Uint8Array {

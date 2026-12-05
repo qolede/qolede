@@ -44,7 +44,7 @@ self.onmessage = async function(e) {
          if (small) { small.width = 0; small.height = 0; }
        }
      }
-    // 【追加 0.686】主表示は、PNG にせず無圧縮の BMP にして渡す (本体の 10-tiff は <img> にそのまま出す)。
+    // 【追加 0.686】主表示は、PNG にせず無圧縮の BMP にして渡す (本体の formats/image/tiff-queue は <img> にそのまま出す)。
     // PNG にする手間 (A1 の G4 で 1.5 秒) が要らなくなる。アルファのありうるものは今までどおり RGBA を渡す (本体が PNG にする)
     const bits = px ? 0 : bmpBitsFor(r.info);
     if (bits) {

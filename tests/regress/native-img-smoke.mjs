@@ -1,4 +1,4 @@
-// 【追加 0.802】画像をブラウザに任せるか自前で出すか (44-native-img・44-image-entry) の煙試験。
+// 【追加 0.802】画像をブラウザに任せるか自前で出すか (formats/image/native-img・formats/image/image-entry) の煙試験。
 //   node tests/regress/native-img-smoke.mjs <Qolede0NNN.html か dist/index.html> [msedge|webkit|chromium]
 // 見本 (JPEG XL・JPEG XR・JPEG 2000・TIFF (1 ページと多ページ)・HEIC・AVIF) を開いて、
 //   ・主表示に何かが出る (<img> か窓描きか、出せない理由) こと、属性の欄の「表示」(ブラウザ / 自前) を書き出す。

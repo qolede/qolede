@@ -2,8 +2,8 @@
 // 【追加 0.695】0.653 のレビューの X19・X47・X48 と、0.680 のレビューの旧版 BED 柱状図・柱状図の標高と孔内水位・土質表の算定不能と NP。
 // 入力はレビューの台本 (reports/review-0653-boring-*・soil-*、review-0680-boring-*・soil-list-sentinel-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { buildSvg, readBoring } from '../../src/app/33-boring-draw';
-import { readSoilList, soilVersion } from '../../src/app/37-soil-table';
+import { buildSvg, readBoring } from '../../src/app/formats/geotech/boring-draw';
+import { readSoilList, soilVersion } from '../../src/app/formats/geotech/soil-table';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const bed = (ver: string, base: string, core: string) => '<?xml version="1.0"?><!DOCTYPE ボーリング情報 SYSTEM "BED0' + ver.replace('.', '') + '.DTD"><ボーリング情報 DTD_version="' + ver + '">' +

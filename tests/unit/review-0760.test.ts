@@ -7,10 +7,10 @@ import { DwgDecompressor } from '../../src/cad-engine/06-dwg-bits';
 import { parseXpsData } from '../../src/cad-engine/11-dwf';
 import { odfFormatCode } from '../../src/office-core/20-ods';
 import { odfNumber } from '../../src/office-core/21-odt';
-import { soilKind } from '../../src/app/33-boring-draw';
-import { GeoMap } from '../../src/app/26-geo-map';
-import { PointRead } from '../../src/app/30-point-read';
-import { IfcModel, IfcScanner, parseIfcArgs } from '../../src/app/35-ifc-read';
+import { soilKind } from '../../src/app/formats/geotech/boring-draw';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
+import { PointRead } from '../../src/app/formats/points/point-read';
+import { IfcModel, IfcScanner, parseIfcArgs } from '../../src/app/formats/ifc/ifc-read';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const file = (bytes: Uint8Array | string, name: string) => new File([bytes as BlobPart], name);
@@ -163,7 +163,7 @@ describe('IFC', () => {
 
 describe('JPEG XL/XR', () => {
   test('S7 復号中に取り消された (AbortError) 結果を、あとから来た有効な呼び出しにそのまま返さない', async () => {
-    const { JxlJxr } = await import('../../src/app/43-jxl-jxr');
+    const { JxlJxr } = await import('../../src/app/formats/image/jxl-jxr');
     const J = JxlJxr as any;
     const orig = J._toBlob;
     let calls = 0;

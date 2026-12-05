@@ -4,15 +4,15 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { Busy } from '../../src/app/base/busy';
 import { Reopen, showUnsupported } from '../../src/app/shell/unsupported';
-import { PhotoAuth } from '../../src/app/14-photo-auth';
-import { PdfFacts } from '../../src/app/15-pdf-facts';
-import { Svgz } from '../../src/app/15-svgz';
+import { PhotoAuth } from '../../src/app/delivery/photo-auth';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
+import { Svgz } from '../../src/app/formats/image/svgz';
 import { failText, goneErrorOf, isGoneError } from '../../src/common/errors';
 
-let F: typeof import('../../src/app/08-folder-scan');
+let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
   const el = document.createElement('div'); el.id = 'loading-status'; document.body.appendChild(el);
-  F = await import('../../src/app/08-folder-scan');
+  F = await import('../../src/app/delivery/folder-scan');
 });
 afterEach(() => { Reopen.run = null; });
 

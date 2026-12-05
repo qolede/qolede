@@ -6,13 +6,13 @@ import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-c
 import { flatOdfKind } from '../../src/office-core/21-odt';
 import { oemText } from '../../src/office-core/15-rtf';
 import { parseDelimited } from '../../src/office-core/14-open';
-import { countLines } from '../../src/app/06-text-view';
-import { valueText } from '../../src/app/24-data-show';
-import { DataParse } from '../../src/app/24-data-parse';
-import { PointRead, PointSet, splitQuoted } from '../../src/app/30-point-read';
-import { pointUnit, wktRootEpsg } from '../../src/app/31-point-view';
-import { readStepHead } from '../../src/app/45-step-read';
-import { IfcModel, IfcScanner } from '../../src/app/35-ifc-read';
+import { countLines } from '../../src/app/formats/text/text-view';
+import { valueText } from '../../src/app/formats/data/data-show';
+import { DataParse } from '../../src/app/formats/data/data-parse';
+import { PointRead, PointSet, splitQuoted } from '../../src/app/formats/points/point-read';
+import { pointUnit, wktRootEpsg } from '../../src/app/formats/points/point-view';
+import { readStepHead } from '../../src/app/formats/step/step-read';
+import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
 
 const fmt = (v: number, code: string) => NumFmt.format(v, code).text;
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

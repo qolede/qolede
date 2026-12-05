@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// 【追加 0.482】大きな LandXML の流し読み (src/app/27-landxml-draw.ts の scan) の単体試験。WebGL の描きは画面で見る。
+// 【追加 0.482】大きな LandXML の流し読み (src/app/formats/landxml/landxml-draw.ts の scan) の単体試験。WebGL の描きは画面で見る。
 import { describe, expect, test } from 'vitest';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
 
 // 数バイトずつ区切って渡す (タグの途中で切れても読めるかを確かめる)
 const fake = (text: string, step: number) => {

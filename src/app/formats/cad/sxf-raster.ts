@@ -1,0 +1,154 @@
+// =================================================================================================
+// 【追加 0.576】SXF のラスタの本体を描く (SxfRasterView)。枠と結び付けは 0.575 (cad-engine の tagRasters・formats/cad/sxf-saf)。
+//   ・ファイルは図面と同じフォルダから探す (共通属性セット編 3-4)。ZIP で開いたときは ZIP の中の同じフォルダ。
+//     書かれたファイル名は変えずに使う (実装規約 1-9 (3))。大文字小文字だけは問わない。
+//   ・TIFF は自前の復号 (src/tiff)、JPEG はブラウザーの復号。縮めてから持つ (上限は common/limits.ts)。
+//   ・モノクロ 2 値は実装規約 1-9 (1) のとおり、図形の部分を図面の線の色で描き、地の部分は透かす。
+//   ・描くのは formats/cad/cad-renderer の _drawRasters。ほかの図形の下に描く。印刷も同じ経路を通る。
+//   ・見つからない・読めないものは 0.575 の青い枠のまま。理由は属性の欄に出す。
+// =================================================================================================
+import { SXF_RASTER_FILE_BYTES, SXF_RASTER_HOLD_PX, SXF_RASTER_TOTAL_BYTES } from '../../../common/limits';
+import type { CadDocument, SxfRaster } from '../../../cad-engine/index';
+import { AppState } from '../../base/app-state';
+import type { FileRec } from '../../base/file-rec';
+import { decodeTiffPage } from '../image/tiff-queue';
+
+export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
+export interface RasterFail { file: string; reason: string }
+interface Decoded { cv: HTMLCanvasElement; mono: boolean }
+
+// 1 枚を縮める先の長辺。拡大して見ることがあるので画面の 2 倍まで持つ
+function holdPx() {
+  const s = Math.max(window.screen ? Math.max(window.screen.width, window.screen.height) : 0, 1024) * (window.devicePixelRatio || 1) * 2;
+  return Math.min(SXF_RASTER_HOLD_PX, Math.ceil(s));
+}
+function fitCanvas(src: CanvasImageSource, w: number, h: number, px: number) {
+  const k = Math.min(1, px / w, px / h);
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(w * k));
+  cv.height = Math.max(1, Math.round(h * k));
+  const g = cv.getContext('2d');
+  if (!g) throw new Error('canvas が使えません');
+  g.drawImage(src, 0, 0, cv.width, cv.height);
+  return cv;
+}
+
+export const SxfRasterView = {
+  // 属性の値のファイル名。パスが付いていても、見るのはファイル名だけ (同じフォルダに置く決まり)
+  baseName(file: string) { return file.split(/[\\/]/).pop() || file; },
+  find(fileData: FileRec, r: SxfRaster): FileRec | null {
+    if (!r.file) return null;
+    const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
+    for (const i of AppState.fileNameAll.get(SxfRasterView.baseName(r.file).toLowerCase()) || []) {
+      const c = AppState.files[i];
+      if (c && c.file && c.id.slice(0, c.id.lastIndexOf('/') + 1) === dir) return c;
+    }
+    return null;
+  },
+  // RGBA の明るさから透明度を作る (黒い図形 → 不透明、白い地 → 透明)。縮めたときの灰色は半透明になる
+  maskFrom(d: Uint8ClampedArray) {
+    for (let i = 0; i < d.length; i += 4) {
+      const a = 255 - Math.round((d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000);
+      d[i] = d[i + 1] = d[i + 2] = 0;
+      d[i + 3] = a;
+    }
+  },
+  // 【追加 0.579】滑らかにするのは縮小するときだけ
+  smoothFor(drawnPx: number, imagePx: number) { return drawnPx <= imagePx; },
+  kindOf(h: Uint8Array) {
+    if ((h[0] === 0x49 && h[1] === 0x49 && h[2] === 0x2A) || (h[0] === 0x4D && h[1] === 0x4D && h[3] === 0x2A)) return 'tiff';
+    if (h[0] === 0xFF && h[1] === 0xD8) return 'jpeg';
+    return '';
+  },
+  async decode(file: Blob, stale: () => boolean): Promise<Decoded> {
+    if (file.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
+    const kind = SxfRasterView.kindOf(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
+    const px = holdPx();
+    if (kind === 'jpeg') {
+      const bm = await createImageBitmap(file);
+      try { return { cv: fitCanvas(bm, bm.width, bm.height, px), mono: false }; } finally { bm.close(); }
+    }
+    if (kind !== 'tiff') throw new Error('TIFF でも JPEG でもありません');
+    const r = await decodeTiffPage(file, 0, { holdPx: px, stale });
+    try {
+      const im = new Image();
+      im.src = r.url;
+      await im.decode();
+      const cv = fitCanvas(im, im.naturalWidth, im.naturalHeight, px);
+      const mono = !!(r.info && r.info.bitsPerSample === 1);
+      if (mono) {
+        const g = cv.getContext('2d');
+        if (!g) throw new Error('canvas が使えません');
+        const id = g.getImageData(0, 0, cv.width, cv.height);
+        SxfRasterView.maskFrom(id.data);
+        g.putImageData(id, 0, 0);
+      }
+      return { cv, mono };
+    } finally { URL.revokeObjectURL(r.url); }
+  },
+  // 属性の欄の文 (枚数は file の分かっているラスタだけ)
+  summary(shown: number, total: number, fails: RasterFail[]) {
+    if (!fails.length) return total.toLocaleString() + ' 枚を表示';
+    const why = fails.slice(0, 5).map(f => f.file + ' (' + f.reason + ')').join('、') + (fails.length > 5 ? ' ほか ' + (fails.length - 5) + ' 枚' : '');
+    return total.toLocaleString() + ' 枚中 ' + shown.toLocaleString() + ' 枚を表示。表示できない ' + fails.length.toLocaleString() + ' 枚は青い枠: ' + why;
+  },
+  // 属性の欄の「ラスタ」の行だけを書き換える
+  setRow(renderer: any, text: string) {
+    renderer.sxfRows = typeof renderer.sxfRows === 'string' ? renderer.sxfRows.replace(/(<span class="attr-tag">ラスタ<\/span> )[^<]*/, (_: string, h: string) => h + text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')) : renderer.sxfRows;
+    const el = document.getElementById('overlay-attr');
+    if (!el) return;
+    for (const r of Array.from(el.children)) {
+      const t = r.querySelector('.attr-tag');
+      if (t && t.textContent === 'ラスタ' && r.lastChild) r.lastChild.textContent = ' ' + text;
+    }
+  },
+  // 図面を描いた後に呼ぶ。読めたものから描き足す
+  async load(renderer: any, fileData: FileRec, doc: CadDocument, stale: () => boolean) {
+    const rs = doc._sxfRasters || [];
+    const targets = rs.map((r, i) => ({ r, i })).filter(x => x.r.file);
+    if (!targets.length) return;
+    const imgs = new Map<number, RasterImg>(), fails: RasterFail[] = [];
+    let used = 0;
+    SxfRasterView.setRow(renderer, targets.length.toLocaleString() + ' 枚 (読み込み中)');
+    for (const { r, i } of targets) {
+      const name = r.file || '';
+      const rec = SxfRasterView.find(fileData, r);
+      if (!rec || !rec.file) { fails.push({ file: name, reason: '同じフォルダに見つかりません' }); continue; }
+      try {
+        const d = await SxfRasterView.decode(rec.file, stale);
+        if (stale()) { d.cv.width = 0; return; }
+        const bytes = d.cv.width * d.cv.height * 4;
+        if (used + bytes > SXF_RASTER_TOTAL_BYTES) { d.cv.width = 0; fails.push({ file: name, reason: 'メモリの上限を超えます' }); continue; }
+        used += bytes;
+        imgs.set(i, { cv: d.cv, mono: d.mono, tint: null, tintColor: '' });
+        renderer.rasterImgs = imgs;
+        if (renderer.canvas) renderer.draw();
+      } catch (e) {
+        if (stale()) return;
+        fails.push({ file: name, reason: '読めません: ' + ((e as Error).message || e) });
+      }
+    }
+    if (!stale()) SxfRasterView.setRow(renderer, SxfRasterView.summary(imgs.size, targets.length, fails));
+  },
+  // モノクロの型を指定の色に染めたもの (色が変わるまで使い回す)
+  tinted(img: RasterImg, color: string) {
+    if (img.tint && img.tintColor === color) return img.tint;
+    const t = img.tint || document.createElement('canvas');
+    t.width = img.cv.width;
+    t.height = img.cv.height;
+    const g = t.getContext('2d');
+    if (!g) return img.cv;
+    g.drawImage(img.cv, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, t.width, t.height);
+    img.tint = t;
+    img.tintColor = color;
+    return t;
+  },
+  free(imgs: Map<number, RasterImg> | null | undefined) {
+    if (!imgs) return;
+    for (const m of imgs.values()) { m.cv.width = 0; if (m.tint) m.tint.width = 0; }
+    imgs.clear();
+  }
+};

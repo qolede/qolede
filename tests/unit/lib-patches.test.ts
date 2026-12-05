@@ -140,15 +140,15 @@ describe('台帳の外で書き換えない', () => {
   test('ライブラリの本文の文字列 (?raw) は、決まった所からだけ読む', () => {
     const raw = sources.flatMap(f => (code(f).match(/from '[^']+\?raw'/g) || []).map(m => path.basename(f) + ' ' + m)).sort();
     expect(raw).toEqual([
-      "30-point-read.ts from '../vendor/lazperf/laz-perf.glue.js.txt?raw'",
-      "30-point-read.ts from '../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
-      "40-ifc-geom.ts from '../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",
-      "40-ifc-geom.ts from '../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
-      "43-jxl-jxr.ts from '../vendor/jxl/jxl_dec.glue.gz.b64.txt?raw'",   // 【追加 0.736】
-      "43-jxl-jxr.ts from '../vendor/jxl/jxl_dec.wasm.gz.b64.txt?raw'",
-      "43-jxl-jxr.ts from '../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
-      "43-jxl-jxr.ts from '../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
-      "45-step-read.ts from '../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw'",
+      "ifc-geom.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
+      "ifc-geom.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
+      "jxl-jxr.ts from '../../../vendor/jxl/jxl_dec.glue.gz.b64.txt?raw'",   // 【追加 0.736】
+      "jxl-jxr.ts from '../../../vendor/jxl/jxl_dec.wasm.gz.b64.txt?raw'",
+      "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
+      "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
+      "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.js.txt?raw'",
+      "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
+      "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw'",
       "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",
       "worker.ts from './ezjww-glue.js?raw'",
     ]);

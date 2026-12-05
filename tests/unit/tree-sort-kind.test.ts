@@ -2,7 +2,7 @@
 // 【追加 0.873】形式だけで絞っている間にファイルの順序を変えても、絞り込みが残る (0.848 のレビュー A5)。準備は tree-sort-state.test.ts と同じ。
 import { beforeAll, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
-import { TreeMode } from '../../src/app/09-class-tree';
+import { TreeMode } from '../../src/app/delivery/class-tree';
 import { NavScope, treeNeighborIndex } from '../../src/app/shell/navigation';
 import { TreeView } from '../../src/app/shell/tree-view';
 import { FileOrder } from '../../src/app/shell/file-order';

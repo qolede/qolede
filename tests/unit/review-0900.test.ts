@@ -12,8 +12,8 @@ import { SheetView } from '../../src/office-core/06-sheet-view';
 import { defaultXf } from '../../src/office-core/03-xlsx';
 import { cleanMath, mathString } from '../../src/office-core/24-math';
 import { openFlatOds } from '../../src/office-core/20-ods';
-import { DataParse } from '../../src/app/24-data-parse';
-import { PointRead, lazFail } from '../../src/app/30-point-read';
+import { DataParse } from '../../src/app/formats/data/data-parse';
+import { PointRead, lazFail } from '../../src/app/formats/points/point-read';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const urls = () => { const u: any = []; u.closed = false; return u; };

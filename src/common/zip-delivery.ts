@@ -3,7 +3,7 @@
 // フォルダを読んだときと同じ形のファイル (customPath は「ZIP の名前/中のパス」) の並びにする。
 //   ・ZIP 全体を 1 度にメモリへ読まず、1 件ずつ必要な範囲だけ読んで展開する。展開した中身の合計には上限 (ZIP_DELIVERY_BYTES) がある。
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、知らせの文を返す。ZIP の中の ZIP は開かない。
-// 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/34-zip-open.ts。ほかの分野を import しない。
+// 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/delivery/zip-open.ts。ほかの分野を import しない。
 // =================================================================================================
 import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipReader } from './zip';
@@ -50,7 +50,7 @@ export const ZipDelivery = {
   isZipName(name: string) { return /\.zip$/i.test(name); },
   // ZIP を読んで、中のファイルの並びにする。onProgress は (取り出した件数, 全件数, 今のパス)
   // 【変更 0.954】opts.base を渡すと、包みの段 (PRODUCT/ など) を外さず、customPath を「base/中のパス」にする (フォルダの中の ZIP を
-  // ツリーに広げるとき。src/app/51-zip-in-folder.ts)。渡さなければ 0.953 までと同じ (納品 ZIP)
+  // ツリーに広げるとき。src/app/delivery/zip-in-folder.ts)。渡さなければ 0.953 までと同じ (納品 ZIP)
   async read(zip: Blob & { name?: string }, onProgress: (done: number, total: number, path: string) => void = () => {},
     opts: { base?: string } = {}): Promise<ZipOpened> {
     const entries = await ZipReader.listEntriesOfBlob(zip);

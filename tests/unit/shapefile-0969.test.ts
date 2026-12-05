@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { ParseWarn, ShpReader } from '../../src/cad-engine/index';
 import { UserError } from '../../src/common/errors';
-import { Dbf, ShpEncoding, ShpView, windingOf } from '../../src/app/50-shapefile';
+import { Dbf, ShpEncoding, ShpView, windingOf } from '../../src/app/formats/geo/shapefile-view';
 import { makeDbf, makeShp } from './shp-make';
 import type { Pt } from './shp-make';
 

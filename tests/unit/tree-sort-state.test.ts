@@ -3,7 +3,7 @@
 // TreeMode.reorder が、選択・開いているフォルダ・検索語を保ち、索引 (childIds) と前後の移動 (treeNeighborIndex・NavScope) を新しい順にするか。
 import { beforeAll, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
-import { TreeMode } from '../../src/app/09-class-tree';
+import { TreeMode } from '../../src/app/delivery/class-tree';
 import { NavScope, treeNeighborIndex } from '../../src/app/shell/navigation';
 import { TreeView } from '../../src/app/shell/tree-view';
 import { FileOrder } from '../../src/app/shell/file-order';

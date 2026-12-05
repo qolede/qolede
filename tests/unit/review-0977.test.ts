@@ -5,8 +5,8 @@ import { describe, expect, test } from 'vitest';
 import { CadBlock, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadText, DxfReader, EntityProperties, P21Reader, Point2D, SfcReader, ShpReader, SxfHatchParser, shxMaxBytes } from '../../src/cad-engine/index';
 import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
 import { buildTolerance, obliqueDeg } from '../../src/cad-engine/17-annot';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
-import { ShpEncoding } from '../../src/app/50-shapefile';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
+import { ShpEncoding } from '../../src/app/formats/geo/shapefile-view';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { makeShp } from './shp-make';
 

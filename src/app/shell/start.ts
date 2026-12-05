@@ -3,46 +3,46 @@ import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
 import { failReason } from '../../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
 import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
-import { NativeImg } from '../44-native-img';   // 【追加 0.802】
+import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from '../base/app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './history-nav';
 import { resetAppState } from '../base/dataset-reset';
 import { helpIsOpen, toggleHelp, initToolbar, tooltip } from './toolbar';
-import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from '../05-pdf-view';
-import { OfficeView } from '../06-office-view';
+import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from '../formats/pdf/pdf-view';
+import { OfficeView } from '../formats/office/office-view';
 import { ImageHold } from './image-hold';   // 【追加 0.938】
-import { TextView } from '../06-text-view';
-import { VideoView } from '../32-video-view';   // 【追加 0.525】
-import { AudioView } from '../43-audio-view';   // 【追加 0.740】
-import { ZipDelivery } from '../34-zip-open';   // 【追加 0.537】
-import { RefStrip } from '../07-ref-strip';
+import { TextView } from '../formats/text/text-view';
+import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
+import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { ZipDelivery } from '../delivery/zip-open';   // 【追加 0.537】
+import { RefStrip } from '../delivery/ref-strip';
 import { PreviewHooks, showPreview } from './show-preview';
 import { StatusBar } from './status-bar';
-import { LoadCancel, ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from '../08-folder-scan';
-import { TreeMode } from '../09-class-tree';
+import { LoadCancel, ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from '../delivery/folder-scan';
+import { TreeMode } from '../delivery/class-tree';
 import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './navigation';
 import { TreeView } from './tree-view';
-import { AuthList } from '../14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { TreeAuth } from '../14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
 import { TouchUI } from './touch-ui';
 import { PrintUI, SvgPrintContext } from './print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './dynamic-clicks';
-import { XmlInTree } from '../24-data-tree';
-import { PhotoAuth } from '../14-photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
+import { XmlInTree } from '../formats/data/data-tree';
+import { PhotoAuth } from '../delivery/photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
 import { FileOrder } from './file-order';   // 【追加 0.768】
 import { ZipReader } from '../../common/zip';   // 【追加 0.819】
 import { ReadLogView } from './read-log-view';   // 【追加 0.861】
-import { TiffRoute } from '../10-tiff';   // 【追加 0.866】
-import { FormatSummary } from '../15-format-summary';
-import { DeliveryCompare } from '../57-delivery-compare';   // 【追加 0.993】
-import { SpecCheck } from '../15-spec-check';   // 【追加 0.963】   // 【追加 0.867】
+import { TiffRoute } from '../formats/image/tiff-queue';   // 【追加 0.866】
+import { FormatSummary } from '../delivery/format-summary';
+import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
+import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】   // 【追加 0.867】
 import { RecentOpen } from './recent-open';   // 【追加 0.929】
 import { isGoneError } from '../../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
-import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
+import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -115,7 +115,7 @@ btnForward.addEventListener('click', () => {
   }
 });
 
-// ---- 05-pdf-view.js から ------------------------------------------------------------------------
+// ---- formats/pdf/pdf-view.js から ------------------------------------------------------------------------
 PdfPane.host.addEventListener('pointerdown', e => {
   if (!(e.target as HTMLElement).closest('a, button, input, select')) PdfPane.host.focus({ preventScroll: true });
 });
@@ -198,7 +198,7 @@ pageEl('tb-pdf-native').addEventListener('click', () => PdfDisplay.select('nativ
 TextView.init();
 OfficeView.init();
 
-// ---- 07-ref-strip.js から ------------------------------------------------------------------------
+// ---- delivery/ref-strip.js から ------------------------------------------------------------------------
 // -------------------------------------------------------------------------------------------------
 // 窓の大きさが変わると、帯に入る枚数も変わる。現在地が外へ出ることが
 // あるので送り直す。幅が 0 の状態 (最小化など) から戻ったときの復帰も
@@ -212,7 +212,7 @@ window.addEventListener('resize', () => {
   RefStrip.mark(AppState.currentIndex);
 });
 
-// ---- 08-folder-scan.js から ------------------------------------------------------------------------
+// ---- delivery/folder-scan.js から ------------------------------------------------------------------------
 // 【追加 0.537】ZIP のまま納品された成果品を開く
 // 【修正 0.902】選ぶ画面を出すときに、前の失敗の文 (「ファイルではなく…」「フォルダ内にファイルが見つかりませんでした」など) を消す。
 // 0.901 までは、選ぶ画面が開いているあいだも、取り消した後も、前の文が残った (0.877 のレビューの U12)

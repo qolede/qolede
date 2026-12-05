@@ -2,8 +2,8 @@
 // 【追加 0.947】ESRI Shapefile: 図形 (.shp) の読み取り、属性 (.dbf)・文字コード (.cpg・言語ドライバ ID・推定)・座標系 (.prj)、地物の選び方
 import { describe, expect, test } from 'vitest';
 import { CadPoint, CadPolyline, ParseWarn, ShpReader, shpBaseType } from '../../src/cad-engine/index';
-import { Dbf, Prj, ShpEncoding, ShpView } from '../../src/app/50-shapefile';
-import { FileTypeConfig, Icons } from '../../src/app/11-file-types-records';
+import { Dbf, Prj, ShpEncoding, ShpView } from '../../src/app/formats/geo/shapefile-view';
+import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 import { makeDbf, makeShp } from './shp-make';
 
 const buf = (u8: Uint8Array) => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;

@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { GeoMap } from '../../src/app/26-geo-map';
-import { IfcScanner } from '../../src/app/35-ifc-read';
-import { jxrCodestreamSize, jxrHead, readJxHead } from '../../src/app/43-jxl-jxr';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
+import { IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { jxrCodestreamSize, jxrHead, readJxHead } from '../../src/app/formats/image/jxl-jxr';
 import { ZipReader } from '../../src/common/zip';
 import { readOdt } from '../../src/office-core/21-odt';
 

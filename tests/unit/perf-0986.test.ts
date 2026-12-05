@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // 【追加 0.986】WASM 化の検討 (reports/WASM化の検討_0976.md) の勧めを TypeScript で直した所の試験。
 //   ・common/num-text: 部分文字列を作らずに読む数が Number と 1 ビットも違わない
-//   ・30-point-read の文字の点群: バイト列のまま分けた欄が、文字にして line.trim() を split したときと同じ。読んだ点も同じ
+//   ・formats/points/point-read の文字の点群: バイト列のまま分けた欄が、文字にして line.trim() を split したときと同じ。読んだ点も同じ
 //   ・tiff-decoder の CCITT: 行ごとに返す絵へ直に書いても、原寸の絵・間引いた絵 (原寸を k 画素ごとに拾ったもの) が変わらない
 import { describe, expect, test } from 'vitest';
 import { fastDecimal, fastDecimalBytes, numberAt, numberAtBytes } from '../../src/common/num-text';
-import { PointRead, splitQuoted, textFieldRange, textFields } from '../../src/app/30-point-read';
+import { PointRead, splitQuoted, textFieldRange, textFields } from '../../src/app/formats/points/point-read';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 
 let seed = 986;

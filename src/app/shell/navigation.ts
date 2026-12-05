@@ -2,7 +2,7 @@ import { showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
 import { showPreview } from './show-preview';
-import { TreeMode } from '../09-class-tree';
+import { TreeMode } from '../delivery/class-tree';
 import { TreeView } from './tree-view';
 import { updateNavState } from './history-nav';
 // -------------------------------------------------------------------------------------------------

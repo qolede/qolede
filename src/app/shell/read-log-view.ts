@@ -1,4 +1,4 @@
-// 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (14-auth-list) と同じ型の重ね窓。
+// 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (delivery/auth-list) と同じ型の重ね窓。
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は base/read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
 import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
@@ -9,7 +9,7 @@ import type { ReadLogEntry } from '../base/read-log';
 import { showPreview } from './show-preview';
 
 type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
-const FIX = '直し方: ';   // 【追加 0.989】要領の下見の直し方の行の頭 (15-spec-check の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
+const FIX = '直し方: ';   // 【追加 0.989】要領の下見の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
 /** 【追加 0.989】keep に合う行と、そのすぐ後の直し方の行だけを残す */
 function keepWithFix(texts: string[], keep: (t: string) => boolean): string[] {
   const out: string[] = [];
@@ -286,7 +286,7 @@ export const ReadLogView = {
   csvText(): string {
     const q = (v: unknown) => {
       let t = String(v == null ? '' : v);
-      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;   // Excel が式として動かさないように (14-auth-list と同じ)
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;   // Excel が式として動かさないように (delivery/auth-list と同じ)
       return '"' + t.replace(/"/g, '""') + '"';
     };
     const lines = [['No.', '区分', 'ファイル', '内容', '直し方'].map(q).join(',')];

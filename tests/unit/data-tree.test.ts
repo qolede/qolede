@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// 【追加 0.390】JSON・YAML・XML の木 (src/app/24-data-tree.ts) の読み取りと検索の単体試験。見た目は回帰試験 (tests/regress) で見る。
+// 【追加 0.390】JSON・YAML・XML の木 (src/app/formats/data/data-tree.ts) の読み取りと検索の単体試験。見た目は回帰試験 (tests/regress) で見る。
 import { describe, expect, test } from 'vitest';
-import { DataTree } from '../../src/app/24-data-tree';
+import { DataTree } from '../../src/app/formats/data/data-tree';
 
 const names = (top: { k: string | null; v: unknown }[]) => top.map(e => e.k ?? (e.v as Node).nodeName);
 

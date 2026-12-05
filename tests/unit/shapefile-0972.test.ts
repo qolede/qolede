@@ -2,7 +2,7 @@
 // 【追加 0.972】Shapefile の 0.969 で見送った 5 件: 索引 (.shx)・記録の番号・日本語でない言語ドライバ ID・.prj の投影の数値・Z と M
 import { describe, expect, test } from 'vitest';
 import { ParseWarn, ShpReader, shxOffsets } from '../../src/cad-engine/index';
-import { Prj, ShpEncoding, ShpView } from '../../src/app/50-shapefile';
+import { Prj, ShpEncoding, ShpView } from '../../src/app/formats/geo/shapefile-view';
 import { makeShp } from './shp-make';
 
 const buf = (u8: Uint8Array) => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;

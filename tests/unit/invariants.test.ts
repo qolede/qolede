@@ -24,9 +24,9 @@ const lf = vi.hoisted(() => {
 });
 vi.mock('leaflet', () => Object.fromEntries(['map', 'control', 'tileLayer', 'polyline', 'circleMarker', 'latLngBounds', 'canvas', 'geoJSON', 'layerGroup', 'circle', 'marker', 'polygon'].map(k => [k, lf.part()])));
 
-import { GeoMap } from '../../src/app/26-geo-map';
-import { MapOverlay } from '../../src/app/29-landxml-gl';
-import { FileTypeConfig } from '../../src/app/11-file-types-records';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
+import { MapOverlay } from '../../src/app/formats/landxml/landxml-gl';
+import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);

@@ -34,7 +34,7 @@ fs.writeFileSync(path.join(srcDir, 'html', '23-occt-note.html'), `    <!-- =====
      【追加 0.756】STEP (ISO 10303-21)・IGES・BREP の形状を三角形にする ${OCCT.name} ${OCCT.version} (LGPL-2.1。Viktor Kovacs。https://github.com/kovacsv/occt-import-js のタグ v${OCCT.version}、npm の ${OCCT.name} ${OCCT.version})。
      中身は Open CASCADE Technology (OCCT。LGPL-2.1 と Open CASCADE の例外。https://github.com/Open-Cascade-SAS/OCCT) の読み取りを Emscripten で WebAssembly にしたもの。
      WASM (occt-import-js.wasm、${wasm.length.toLocaleString()} バイト、SHA-256 ${sha}) と接続部 (dist/occt-import-js.js) を、
-     書き換えずに gzip + base64 にして src/vendor/occt に置き、STEP などを開いたとき (src/app/45-step-read.ts → src/occt/worker.ts) に初めて展開する。起動時には読まない。作り方は tools/occt-pack.mjs。
+     書き換えずに gzip + base64 にして src/vendor/occt に置き、STEP などを開いたとき (src/app/formats/step/step-read.ts → src/occt/worker.ts) に初めて展開する。起動時には読まない。作り方は tools/occt-pack.mjs。
      ソースは上の 2 つの所から入手できる。この 2 つの部品を、同じ版をもとに作り直したものと差し替えて使うこともできる (src/vendor/occt の 2 つのファイル)。使用許諾は次のとおり。
 
  ---- Open CASCADE Technology (dist/license.occt.txt) ----

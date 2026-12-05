@@ -4,7 +4,7 @@
 //   node tools/ooxml-pack.mjs <dist のフォルダ> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--list]
 //
 // 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {t: 'js'|'wasm', o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
-// 展開と読み込みは src/app/06-ooxml-lib.ts の OoxmlLib。変換の宣言は src/common/lib-patches.mjs の BUILD_PATCHES。変換は次のとおり (http(s) で開いたときの動きは元のまま):
+// 展開と読み込みは src/app/formats/office/ooxml-lib.ts の OoxmlLib。変換の宣言は src/common/lib-patches.mjs の BUILD_PATCHES。変換は次のとおり (http(s) で開いたときの動きは元のまま):
 //   ・モジュール同士の参照 "./名前" (import … from・import()・new URL(…, import.meta.url).href) を "@@QD:名前@@" にする。
 //     OoxmlLib.url が Blob URL (wasm は data: URL) に差し替える。
 //   ・Worker を Blob URL で起こす所は、file:// のときは起こさずに、元からある data: URL の道へ回す

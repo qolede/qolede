@@ -9,11 +9,11 @@ import { MGMT_XML_BYTES, SPEC_XML_BYTES, XML_META_BYTES } from '../../src/common
 import { izonChar, specCheck } from '../../src/common/spec-check';
 import type { SpecXml } from '../../src/common/spec-check';
 
-// 08-folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
-let F: typeof import('../../src/app/08-folder-scan');
+// delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
+let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
   const el = document.createElement('div'); el.id = 'loading-status'; document.body.appendChild(el);
-  F = await import('../../src/app/08-folder-scan');
+  F = await import('../../src/app/delivery/folder-scan');
 });
 
 describe('M-1 大きな管理ファイル', () => {

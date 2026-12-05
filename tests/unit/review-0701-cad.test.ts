@@ -4,11 +4,11 @@
 // review-0701-cad-print-inch-sheet-check.cjs・review-0701-cad-print-footer-sheet-overlap-check.cjs) と同じ形
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FileInfo } from '../../src/app/shell/file-info';
-import { SxfSaf } from '../../src/app/38-sxf-saf';
+import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
 import { CadPrint } from '../../src/app/shell/print';
 import type { FileRec } from '../../src/app/base/file-rec';
 import type { CadDocument } from '../../src/cad-engine/index';
-import type { CadRenderer } from '../../src/app/01-cad-renderer';
+import type { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 
 afterEach(() => { vi.restoreAllMocks(); });
 

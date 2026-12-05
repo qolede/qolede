@@ -6,73 +6,73 @@
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/06-text-view.ts",
+  "file": "app/formats/text/text-view.ts",
   "match": "body.innerHTML = safeSanitizeMarkdown(html)",
   "method": "sanitize",
   "why": "Markdown。markdown-it の html: false とリンクの絞り込みに加えて、safeSanitizeMarkdown を通す (0.542)"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "RefStrip.body.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "body.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "RefStrip.navEl.innerHTML =",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "c.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "more.innerHTML =",
   "method": "escape",
   "why": "参考図の名前は escapeHtml。残りは数"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "m.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "b.innerHTML =",
   "method": "escape",
   "why": "題名とファイル名は escapeHtml。残りは数"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "p.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "refContainer.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "backBtn.innerHTML =",
   "method": "escape",
   "why": "題名は escapeHtml"
  },
  {
-  "file": "app/07-ref-strip.ts",
+  "file": "app/delivery/ref-strip.ts",
   "match": "btn.innerHTML =",
   "method": "escape",
   "why": "題名は escapeHtml"
@@ -96,7 +96,7 @@
   "why": "2 行前の safeSanitize の結果 (sum) を入れる"
  },
  {
-  "file": "app/08-folder-scan.ts",
+  "file": "app/delivery/folder-scan.ts",
   "match": "new DOMParser().parseFromString(cleanText, \"text/xml\")",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
@@ -114,19 +114,19 @@
   "why": "名前と id は escapeHtml。アイコンと印は固定の文字列"
  },
  {
-  "file": "app/14-photo-auth.ts",
+  "file": "app/delivery/photo-auth.ts",
   "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "app/14-tree-auth.ts",
+  "file": "app/delivery/tree-auth.ts",
   "match": "r.innerHTML = '<span class=\"set-label\">ツリーの検証の印",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/14-tree-auth.ts",
+  "file": "app/delivery/tree-auth.ts",
   "match": "row.insertAdjacentHTML('beforeend', h)",
   "method": "escape",
   "why": "badgeHtml。固定の文字列と数、固定の表の文字 (escapeHtml)"
@@ -138,7 +138,7 @@
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/15-svg-layers.ts",
+  "file": "app/formats/image/svg-layers.ts",
   "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
   "method": "parse-only",
   "why": "解析して属性を変え、書き出して img に入れる。img の SVG はスクリプトが動かない"
@@ -270,19 +270,19 @@
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/24-data-parse.ts",
+  "file": "app/formats/data/data-parse.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析して、木は textContent で作る"
  },
  {
-  "file": "app/24-data-parse.ts",
+  "file": "app/formats/data/data-parse.ts",
   "match": "new DOMParser().parseFromString('<', 'application/xml')",
   "method": "parse-only",
   "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.694)"
  },
  {
-  "file": "app/24-xml-in-tree.ts",
+  "file": "app/delivery/xml-in-tree.ts",
   "match": "r.innerHTML = '<span class=\"set-label\">XML のファイル",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
@@ -294,62 +294,62 @@
   "why": "空にするだけ"
  },
  {
-  "file": "app/38-sxf-saf.ts",
+  "file": "app/formats/cad/sxf-saf.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "app/26-geo-map.ts",
+  "file": "app/formats/geo/geo-map.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "app/26-geo-map.ts",
+  "file": "app/formats/geo/geo-map.ts",
   "match": "ly.bindPopup(() => GeoMap.popup(pr)",
   "method": "textContent",
   "why": "要素を渡す。中身は textContent (試験あり)"
  },
  {
-  "file": "app/27-landxml-draw.ts",
+  "file": "app/formats/landxml/landxml-draw.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "count": 2,
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.681 から、一覧の縮小画像 LandXmlDraw.thumb でも同じ形で読む)"
  },
  {
-  "file": "app/27-landxml-draw.ts",
+  "file": "app/formats/landxml/landxml-draw.ts",
   "match": "new DOMParser().parseFromString(r.rest, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "app/29-landxml-gl.ts",
+  "file": "app/formats/landxml/landxml-gl.ts",
   "match": ".bindTooltip(tip, { sticky: true })",
   "method": "textContent",
   "why": "要素を渡す。中身は textContent (試験あり)"
  },
  {
-  "file": "app/29-landxml-gl.ts",
+  "file": "app/formats/landxml/landxml-gl.ts",
   "match": "m.bindPopup(() =>",
   "method": "textContent",
   "why": "要素を渡す。中身は textContent (試験あり)"
  },
  {
-  "file": "app/30-point-read.ts",
+  "file": "app/formats/points/point-read.ts",
   "match": "new DOMParser().parseFromString(xml, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
  },
  {
-  "file": "app/33-boring-draw.ts",
+  "file": "app/formats/geotech/boring-draw.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.526 から)"
  },
  {
-  "file": "app/37-soil-table.ts",
+  "file": "app/formats/geotech/soil-table.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "土質試験の XML を読むだけ。読んだ値は textContent でしか画面に入れない"
@@ -423,7 +423,7 @@
   "count": 1
  },
  {
-  "file": "app/04-record-table.ts",
+  "file": "app/delivery/record-table.ts",
   "match": "const icon = (kind: string) => html`",
   "method": "raw",
   "why": "raw は固定のアイコンの SVG だけ"
@@ -441,67 +441,67 @@
   "why": "つまみの点の絵。固定の文字列だけ (0.926)"
  },
  {
-  "file": "app/50-shapefile.ts",
+  "file": "app/formats/geo/shapefile-view.ts",
   "match": "el.insertAdjacentHTML('beforeend', safeSanitize(h))",
   "method": "sanitize",
   "why": "Shapefile の地物の属性 (.dbf の値)。値は escapeHtml して行にし、safeSanitize も通す (0.947)"
  },
  {
-  "file": "app/26-geo-map.ts",
+  "file": "app/formats/geo/geo-map.ts",
   "match": "L.control.attribution({",
   "method": "fixed",
   "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.952)"
  },
  {
-  "file": "app/26-geo-map.ts",
+  "file": "app/formats/geo/geo-map.ts",
   "match": "attribution: ATTR",
   "method": "fixed",
   "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
  },
  {
-  "file": "app/29-landxml-gl.ts",
+  "file": "app/formats/landxml/landxml-gl.ts",
   "match": "L.control.attribution({",
   "method": "fixed",
   "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.952)"
  },
  {
-  "file": "app/29-landxml-gl.ts",
+  "file": "app/formats/landxml/landxml-gl.ts",
   "match": "attribution: ATTR",
   "method": "fixed",
   "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
  },
  {
-  "file": "app/32-point-map.ts",
+  "file": "app/formats/points/point-map.ts",
   "match": "L.control.attribution({",
   "method": "fixed",
   "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.952)"
  },
  {
-  "file": "app/32-point-map.ts",
+  "file": "app/formats/points/point-map.ts",
   "match": "attribution: ATTR",
   "method": "fixed",
   "why": "地図の出典 ATTR。固定の文字列だけ (0.952)"
  },
  {
-  "file": "app/52-geo-overlay.ts",
+  "file": "app/formats/geo/geo-overlay.ts",
   "match": "L.control.attribution({",
   "method": "fixed",
   "why": "Leaflet の帰属表示の prefix。固定のリンクだけ (0.955)"
  },
  {
-  "file": "app/52-geo-overlay.ts",
+  "file": "app/formats/geo/geo-overlay.ts",
   "match": "attribution: ATTR",
   "method": "fixed",
-  "why": "地図の出典 ATTR (26-geo-map)。固定の文字列だけ (0.955)"
+  "why": "地図の出典 ATTR (formats/geo/geo-map)。固定の文字列だけ (0.955)"
  },
  {
-  "file": "app/53-sima.ts",
+  "file": "app/formats/geo/sima-view.ts",
   "match": "el.insertAdjacentHTML('beforeend', safeSanitize(h))",
   "method": "sanitize",
   "why": "SIMA の点・画地の中身 (点名・画地名はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.956)"
  },
  {
-  "file": "app/54-dm.ts",
+  "file": "app/formats/geo/dm-view.ts",
   "match": "box.insertAdjacentHTML('beforeend', safeSanitize(h))",
   "method": "sanitize",
   "why": "DM の要素の属性 (注記・属性レコードの文字はファイルの文字)。値は escapeHtml して行にし、safeSanitize も通す (0.957)"
@@ -519,7 +519,7 @@
   "why": "要領の下見 (0.963)。管理ファイルを解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
  },
  {
-  "file": "app/56-photo-album.ts",
+  "file": "app/delivery/photo-album-print.ts",
   "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
   "method": "parse-only",
   "why": "写真台帳 (0.965)。SVG を解析して外の画像を埋め込み、書き出して img に入れる。img の SVG はスクリプトが動かない"

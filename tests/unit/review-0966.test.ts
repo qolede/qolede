@@ -5,9 +5,9 @@ import { describe, expect, test } from 'vitest';
 import { ALBUM_PAGE, albumFrame } from '../../src/common/photo-album';
 import { specCheck } from '../../src/common/spec-check';
 import { SimaReader } from '../../src/cad-engine/index';
-import { SimaView } from '../../src/app/53-sima';
-import { GridRead } from '../../src/app/55-grid-read';
-import { gridShade } from '../../src/app/55-grid-view';
+import { SimaView } from '../../src/app/formats/geo/sima-view';
+import { GridRead } from '../../src/app/formats/geo/grid-read';
+import { gridShade } from '../../src/app/formats/geo/grid-view';
 
 describe('写真台帳', () => {
   test('A-3 見出しが 2 行でも、3 枚の枠と見出しが本文の高さ (画面の .pa-page と同じ 296.4 mm から上下の余白を引いた 270.4 mm) に収まる', () => {

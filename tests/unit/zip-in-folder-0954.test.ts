@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ZipDelivery } from '../../src/common/zip-delivery';
 import { ZipReader } from '../../src/common/zip';
-import { zipChildren, zipSummary } from '../../src/app/51-zip-children';
+import { zipChildren, zipSummary } from '../../src/app/delivery/zip-children';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

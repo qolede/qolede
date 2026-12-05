@@ -52,48 +52,50 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.300 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて読み、最後の `shell/start.ts` が起動時の処理を動かす。入口は `src/entry/app-main.ts`。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
 | CAD の読み取り | `src/cad-engine/` (0.294 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出す。00-model 図形のモデル・01-post-process・02-sxf SFC・02-sxf-constants SXF の線種・色の決まり・03-p21・03-p21-text P21 の値の文字の読み方・04-sxf-hatch・05-dxf・06-dwg・06-dwg-2000 R13〜R2000・06-dwg-hatch HATCH の境界・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `worker.ts`、JWC の接続部は `ezjww-glue.js` (クラシックなスクリプトのまま)。本体側の入口は `src/entry/cad-main.ts` (部品を window に載せる)。型は `tsconfig.json` で検査する |
 | Office・一太郎の読み取りと表示 | `src/office-core/` (0.297 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出し、本体が使う `OfficeCore` は `14-open.ts` が作る。00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口・15-rtf・16-rtf-shape RTF の図形・17-units 長さの換算・17-word-model DOC と RTF が分け合う型・19-dib DIB を BMP に)。本体側の入口は `src/entry/office-main.ts` (window.OfficeCore を作る)。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
-| TIFF の復号 | `src/tiff/` (0.295 から TypeScript。Vite が組み立てる Worker。`tiff-decoder.ts` が復号、`check-memory.ts` が展開前のメモリの判定、`worker.ts` が Worker の本体)。本体側の入口は `src/entry/tiff-main.ts`。【0.685 から】`tiff-pdf.ts` が TIFF を 1 ページの PDF に包み、本体の `10-tiff` が PDFium で描く (縮小画像とカラーの主表示)。試験は `tests/unit/tiff-pdf.test.ts` と、Edge で画素を比べる `tests/regress/tiff-pdf-smoke.mjs` (verify に入っている) |
+| TIFF の復号 | `src/tiff/` (0.295 から TypeScript。Vite が組み立てる Worker。`tiff-decoder.ts` が復号、`check-memory.ts` が展開前のメモリの判定、`worker.ts` が Worker の本体)。本体側の入口は `src/entry/tiff-main.ts`。【0.685 から】`tiff-pdf.ts` が TIFF を 1 ページの PDF に包み、本体の `formats/image/tiff-queue` が PDFium で描く (縮小画像とカラーの主表示)。試験は `tests/unit/tiff-pdf.test.ts` と、Edge で画素を比べる `tests/regress/tiff-pdf-smoke.mjs` (verify に入っている) |
 | PDF の表示の起動役 | `src/pdfium/loader.ts` (0.302 からモジュール。本体の入口が先に読む) |
 | ZIP 書庫の読み取り | `src/common/zip.ts` (0.441 から。Office の器と SFZ・P2Z が使う。ほかの分野を import しない) |
 | 上限の値 (ファイルの大きさ・展開後の大きさ・点数・階層など) | `src/common/limits.ts` の台帳 (0.516 から)。新しい上限もここに足す。`tests/unit/limits.test.ts` が src に残ったリテラルを見張る |
 | 同梱ライブラリの文字列の書き換え | `src/common/lib-patches.mjs` の台帳 (0.529 から)。実行時の書き換えはここだけ。`tools/ooxml-pack.mjs` も宣言を読む。`tests/unit/lib-patches.test.ts` が数を確かめる |
 | サニタイザ | `src/common/sanitize.ts` (0.302 からモジュール。本体の入口が先に読む) |
-| 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it。js-yaml は 24-data-tree が npm から直に読む)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
+| 同梱の外部部品 | `src/vendor/` (DOMPurify・markdown-it。js-yaml は formats/data/data-tree が npm から直に読む)、`src/vendor/packs/` (PDFium・ooxml・ezjww の gzip + base64)。中身は直さない |
 | Rust で書いた部品 (WebAssembly) | `rust/<名前>/` (crate を使わない)。作り直すのは `npm run wasm` (`-- --check` で pack と同じか確かめる)。できた pack は `src/vendor/packs/` にコミットする。大きさとハッシュは `docs/wasm.txt`。出力の試験は `tests/unit/wasm-compare-*.test.ts` (inflate は 0.876 から TypeScript の版を消し、記録した台帳 `tests/fixtures/inflate-ledger.json` と比べる)。0.594 から |
 | 使用許諾の注釈 | `src/html/26-ooxml-license.html`・`28-pdfium-license.html`・`30-licenses-end.html` など |
 
 ### `src/app/` の中身
 
+0.999 から区分けのフォルダーに置く (docs/naming.md)。`base/` 土台 (状態・設定・ファイルの記録)、`shell/` 画面の枠と操作、`delivery/` 成果品として扱う所、`formats/<形式>/` 形式ごとの表示。読み込みの順は `index.ts` の export の順。0.997 までの番号付きの名前は `docs/renames.tsv` で引く。
+
 | ファイル | 中身 |
 |---|---|
 | base/prelude | ページの部品を引く (pageEl・must)、トースト、文字の置き換え。画面の部品を import しない |
 | base/view-prefs | 表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ、JWW の線の色 (JwwColor。0.758 から。⚙ の「JWW の線の色」で印刷向けと jw_cad の画面の色を切り替える)。0.444 から (0.443 までは 00-prelude) |
-| 01-cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
+| formats/cad/cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
 | base/file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
 | base/app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
 | shell/thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
-| 03-md-render | Markdown を HTML にする (MdRender)。主表示と縮小画像が使う。0.443 から |
-| 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
-| 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
+| formats/text/md-render | Markdown を HTML にする (MdRender)。主表示と縮小画像が使う。0.443 から |
+| delivery/record-table | 管理項目一覧表、フォルダの一覧の HTML |
+| formats/pdf/pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
 | shell/preview-strategies | 表示の振り分け (PreviewStrategies) |
 | shell/unsupported | 「表示できません」の案内 (showUnsupported)。0.445 から (0.444 までは 06-preview) |
-| 06-ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
-| 06-office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
-| 06-text-view | テキストの表示 (TextView)。0.409 から |
-| 07-ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (shell/start が showPreview を渡す) で開く |
+| formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
+| formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
+| formats/text/text-view | テキストの表示 (TextView)。0.409 から |
+| delivery/ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (shell/start が showPreview を渡す) で開く |
 | shell/show-preview | プレビューの入口 (showPreview)。0.410 から |
-| 08-folder-scan | フォルダの読み込み、管理 XML の読み取り |
-| 09-class-tree | 分類表示のツリー |
-| 10-tiff | TIFF の Worker と復号の呼び出し |
-| 11-file-types-records | 文字コードの推定、拡張子の分類 (FileTypeConfig)、管理 XML の記録から項目を拾う |
+| delivery/folder-scan | フォルダの読み込み、管理 XML の読み取り |
+| delivery/class-tree | 分類表示のツリー |
+| formats/image/tiff-queue | TIFF の Worker と復号の呼び出し |
+| delivery/file-kinds | 文字コードの推定、拡張子の分類 (FileTypeConfig)、管理 XML の記録から項目を拾う |
 | shell/navigation | ← → の移動先、参考図の対応 |
 | shell/tree-view | 左のツリー (TreeView) |
-| 14-pdf-meta | 標準 PDF の窓口 (NativePdf)、PDF の属性 (PdfMetadata)。0.450 から (0.449 までは 14-pdf-meta-auth) |
-| 14-photo-auth | 写真 1 枚の信憑性確認・改ざん検知 (PhotoAuth)。0.450 から |
-| 14-auth-list | 信憑性確認の一覧 (AuthList)。0.450 から |
-| 14-tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
+| formats/pdf/pdf-meta | 標準 PDF の窓口 (NativePdf)、PDF の属性 (PdfMetadata)。0.450 から (0.449 までは 14-pdf-meta-auth) |
+| delivery/photo-auth | 写真 1 枚の信憑性確認・改ざん検知 (PhotoAuth)。0.450 から |
+| delivery/auth-list | 信憑性確認の一覧 (AuthList)。0.450 から |
+| delivery/tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
 | shell/file-info | 属性の表示 (FileInfo) |
-| 15-exif・15-svgz・15-svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info) |
+| formats/image/exif・svgz・svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info) |
 | shell/layer-page-bars | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | shell/gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
 | shell/history-nav | 移動のボタンの状態、履歴の ← → のボタン、表示の操作 (ViewCmd) |
@@ -103,24 +105,24 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/print | 印刷 (PrintUI・CadPrint) |
 | shell/dynamic-clicks | クリックのまとめ受け |
 | shell/start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
-| 24-data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
+| formats/data/data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
 | base/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
-| 28-jpr | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
-| 29-landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
-| 34-zip-open | ZIP の納品物を開く (ZipDelivery)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
-| 35-ifc-read・36-ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性・3D の並び (IfcView。TextView の「3D・階層」)。0.543 から |
-| 40-ifc-geom・41-ifc-gl | IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて起こす) と、その 3D (IfcGl。Gl3d を継ぐ。選択の光り・クリックで選ぶ)。同梱の作り方は `tools/webifc-pack.mjs`。煙試験は `tests/regress/ifc-geom-smoke.mjs`。0.590 から |
-| 37-soil-table | 土質試験結果一覧表データ (SOILTESTLIST)・データシート交換用データの表 (SoilTable。TextView の「表」)。0.543 から |
-| 33-boring-draw | ボーリング交換用データ (BEDnnnn.XML) の柱状図 (BoringDraw。TextView の「柱状図」)。深度を縦軸に地層・N値・観察記事などを SVG で描く。0.526 から |
-| 27-landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |
-| 32-video-view | 動画の再生 (VideoView)、一覧の縮小画像。ブラウザー標準の video 要素。0.525 から |
-| 05-pdf-3d | 3D PDF の案内 (Pdf3d)。0.575 から |
-| 39-sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは 01-cad-renderer の _drawRasters。0.576 から |
-| 38-sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
-| 43-jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (@jsquash/jxl・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
+| formats/geo/plane-coords | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
+| formats/landxml/landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
+| delivery/zip-open | ZIP の納品物を開く (ZipDelivery)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
+| formats/ifc/ifc-read・formats/ifc/ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性・3D の並び (IfcView。TextView の「3D・階層」)。0.543 から |
+| formats/ifc/ifc-geom・formats/ifc/ifc-gl | IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて起こす) と、その 3D (IfcGl。Gl3d を継ぐ。選択の光り・クリックで選ぶ)。同梱の作り方は `tools/webifc-pack.mjs`。煙試験は `tests/regress/ifc-geom-smoke.mjs`。0.590 から |
+| formats/geotech/soil-table | 土質試験結果一覧表データ (SOILTESTLIST)・データシート交換用データの表 (SoilTable。TextView の「表」)。0.543 から |
+| formats/geotech/boring-draw | ボーリング交換用データ (BEDnnnn.XML) の柱状図 (BoringDraw。TextView の「柱状図」)。深度を縦軸に地層・N値・観察記事などを SVG で描く。0.526 から |
+| formats/landxml/landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |
+| formats/media/video-view | 動画の再生 (VideoView)、一覧の縮小画像。ブラウザー標準の video 要素。0.525 から |
+| formats/pdf/pdf-3d | 3D PDF の案内 (Pdf3d)。0.575 から |
+| formats/cad/sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは formats/cad/cad-renderer の _drawRasters。0.576 から |
+| formats/cad/sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
+| formats/image/jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (@jsquash/jxl・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
 | shell/tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
-| shell/file-order | 左ツリーの「ファイルの順序」(FileOrder)。選択欄・開いたときの並べ方 (管理番号があれば管理番号順、無ければ実ファイル名順。0.950 から保存しない。0.951 で表題（図面名）順を追加)・使えない並べ方の扱い・写真の EXIF の撮影時刻。ツリーの組み直しは 09-class-tree の TreeMode.reorder。試験は `tests/unit/tree-sort-state.test.ts`。0.768 から |
-| 26-geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
+| shell/file-order | 左ツリーの「ファイルの順序」(FileOrder)。選択欄・開いたときの並べ方 (管理番号があれば管理番号順、無ければ実ファイル名順。0.950 から保存しない。0.951 で表題（図面名）順を追加)・使えない並べ方の扱い・写真の EXIF の撮影時刻。ツリーの組み直しは delivery/class-tree の TreeMode.reorder。試験は `tests/unit/tree-sort-state.test.ts`。0.768 から |
+| formats/geo/geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
 

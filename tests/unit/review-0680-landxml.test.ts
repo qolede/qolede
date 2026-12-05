@@ -2,7 +2,7 @@
 // 【追加 0.796】0.680・0.720・0.723 のレビューと仕様照合の LandXML (大きいファイルの注釈・名前空間・文字参照、横断の地形線と相対高さ、縦断の地盤線の空き、pntRef・フィート)。
 // レビューの台本は 0.762 からの組み立て (//#region の印が無い) では中を取り出せないので、同じ入力をここで試す
 import { describe, expect, test } from 'vitest';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
 
 const fake = (text: string, step: number) => {
   const bytes = new TextEncoder().encode(text);

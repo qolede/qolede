@@ -44,7 +44,7 @@ describe('言い回し', () => {
 
 describe('画面に出す所', () => {
   // 【0.846】直した所では、例外の文を直に画面の文に足さない (failText・failReason を通す)
-  const SITES = ['app/06-office-view.ts', 'app/shell/preview-strategies.ts', 'app/shell/layer-page-bars.ts', 'app/shell/print.ts', 'app/26-geo-map.ts', 'app/27-landxml-draw.ts', 'app/31-point-view.ts', 'app/36-ifc-view.ts', 'app/shell/thumbnails.ts', 'app/34-zip-open.ts'];   // 【変更 0.848】N5 で 2 つ足した
+  const SITES = ['app/formats/office/office-view.ts', 'app/shell/preview-strategies.ts', 'app/shell/layer-page-bars.ts', 'app/shell/print.ts', 'app/formats/geo/geo-map.ts', 'app/formats/landxml/landxml-draw.ts', 'app/formats/points/point-view.ts', 'app/formats/ifc/ifc-view.ts', 'app/shell/thumbnails.ts', 'app/delivery/zip-open.ts'];   // 【変更 0.848】N5 で 2 つ足した
   test('showToast・showUnsupported・知らせの文に e.message を直に足していない', () => {
     const bad: string[] = [];
     for (const f of SITES) fs.readFileSync('src/' + f, 'utf8').split('\n').forEach((l, i) => {

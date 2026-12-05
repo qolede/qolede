@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
-// 【追加 0.851】中身を見て決める見分けの表 (06-text-view の TEXT_SNIFFS・sniffText) の試験。リファクタリング提案 N7。
+// 【追加 0.851】中身を見て決める見分けの表 (formats/text/text-view の TEXT_SNIFFS・sniffText) の試験。リファクタリング提案 N7。
 // 表にする前 (0.850) の書き方をここに写し、同じ答えになることを確かめる。
 import { describe, expect, test } from 'vitest';
 import { GEOJSON_SNIFF_BYTES } from '../../src/common/limits';
-import { sniffText, TEXT_SNIFFS } from '../../src/app/06-text-view';
-import { DataTree } from '../../src/app/24-data-tree';
-import { GeoMap } from '../../src/app/26-geo-map';
-import { LandXmlDraw } from '../../src/app/27-landxml-draw';
-import { BoringDraw } from '../../src/app/33-boring-draw';
-import { SoilTable } from '../../src/app/37-soil-table';
-import { PointRead } from '../../src/app/30-point-read';
-import { GridRead } from '../../src/app/55-grid-read';
+import { sniffText, TEXT_SNIFFS } from '../../src/app/formats/text/text-view';
+import { DataTree } from '../../src/app/formats/data/data-tree';
+import { GeoMap } from '../../src/app/formats/geo/geo-map';
+import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
+import { BoringDraw } from '../../src/app/formats/geotech/boring-draw';
+import { SoilTable } from '../../src/app/formats/geotech/soil-table';
+import { PointRead } from '../../src/app/formats/points/point-read';
+import { GridRead } from '../../src/app/formats/geo/grid-read';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const head = (u8: Uint8Array, n: number) => new TextDecoder('utf-8').decode(u8.subarray(0, n));

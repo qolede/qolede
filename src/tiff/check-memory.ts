@@ -32,7 +32,7 @@ export function checkTiffMemory(bufferBytes: number, width: number, height: numb
       ' 億画素)。このビューワで原寸に展開できるのは 1.2 億画素までです。元のTIFFファイルを、大きな画像に対応した別のビューワで開いてください。'), { code: 'TIFF_SIZE_LIMIT' });
   }
   const estimated = bufferBytes + pixels * 16;
-  const thumbLimit = Math.max(TIFF_THUMB_MEMORY_BYTES, thumbLimitIn || 0);   // 【変更 0.870】本体が PC のメモリーで上げた値 (10-tiff の tiffThumbLimit)
+  const thumbLimit = Math.max(TIFF_THUMB_MEMORY_BYTES, thumbLimitIn || 0);   // 【変更 0.870】本体が PC のメモリーで上げた値 (formats/image/tiff-queue の tiffThumbLimit)
   const limit = mainLimit || 0;   // 【変更 0.381】上限が分からないときは 0 (かけない)
   if (limit > 0 && estimated > limit) {
     throw Object.assign(new UserError('画像の展開に必要なメモリ(概算' + Math.round(estimated / 1048576) + 'MiB)が、この PC のメモリ(約' +

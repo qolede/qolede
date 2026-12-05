@@ -4,8 +4,8 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
 import type { FileRec } from '../../src/app/base/file-rec';
-import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../../src/app/04-record-table';
-import { TreeMode } from '../../src/app/09-class-tree';
+import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../../src/app/delivery/record-table';
+import { TreeMode } from '../../src/app/delivery/class-tree';
 import { LayerPanel, PageBar } from '../../src/app/shell/layer-page-bars';
 import { StatusBar } from '../../src/app/shell/status-bar';
 

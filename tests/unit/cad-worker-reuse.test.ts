@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { ParseWarn } from '../../src/cad-engine/index';
-import { packText } from '../../src/app/01-cad-parse';
+import { packText } from '../../src/app/formats/cad/cad-worker-pool';
 
 type Reply = { job: number; success: boolean; doc?: any; warn?: { count: number }; error?: string };
 const replies: Reply[] = [];

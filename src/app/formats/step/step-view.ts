@@ -1,0 +1,410 @@
+// =================================================================================================
+// 【追加 0.756】STEP・IGES・BREP の 3D と部品の木 (StepView。TextView の「3D・部品」)。
+// 並びは IFC (formats/ifc/ifc-view) と同じ: 左に組み立ての木、真ん中に 3D (formats/ifc/ifc-gl の IfcGl をそのまま使う)、右に概要・選んだ部品。
+// 形は Worker の occt-import-js が作る (formats/step/step-read)。木で選んだ部品が光り、3D でクリックした部品を木で選ぶ。
+// 中身はすべて textContent で入れる (HTML として読まない)。
+// =================================================================================================
+import { STEP_AUTO_BYTES, STEP_FILE_BYTES, IFC_TREE_PAGE } from '../../../common/limits';
+import type { StepGeom, StepNode } from '../../../occt/convert';
+import type { IfcRow } from '../ifc/ifc-read';
+import { IfcGl } from '../ifc/ifc-gl';
+import { isIfcSchema, isSxfSchema, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
+
+const el = (tag: string, cls?: string, text?: string) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const MB = 1048576;
+// 【変更 0.769】BREP は単位を持たないので、数値のまま単位を付けない。0.766 までは BREP にも mm・m を付け、同じ概要の「単位なし」と食い違った
+// (0.758 のレビューの BREP 寸法単位)
+const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString(undefined, { maximumFractionDigits: 3 })
+  : (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' m' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' mm');
+
+interface Row { node: StepNode; parent: number; path: string; kids?: number[] }
+
+export const StepView = {
+  host: null as HTMLElement | null,
+  wrap: null as HTMLElement | null,
+  tree: null as HTMLElement | null,
+  side: null as HTMLElement | null,
+  info: null as HTMLElement | null,
+  gl: null as IfcGl | null,
+  geom: null as StepGeom | null,
+  head: null as StepHead | null,
+  file: null as Blob | null,
+  format: 'step' as StepFormat,
+  nodes: [] as Row[],                       // 木の行の番号 → 部品
+  top: [] as number[],                      // 一番上の行
+  rows: new Map<number, HTMLElement>(),
+  sel: null as number | null,
+  fontSize: 13,
+  seq: 0,
+  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void) {
+    StepView.dispose();
+    const seq = StepView.seq;
+    const ok = () => alive() && seq === StepView.seq;
+    host.textContent = '';
+    host.classList.add('md-map');
+    StepView.host = host;
+    StepView.file = file;
+    StepView.format = format;
+    const wrap = el('div', 'ifc-wrap');
+    wrap.style.fontSize = StepView.fontSize + 'px';
+    host.appendChild(wrap);
+    StepView.wrap = wrap;
+    const head = format === 'step' ? await readStepHeadOf(file) : null;
+    if (!ok()) return;
+    StepView.head = head;
+    if (head && isSxfSchema(head.schema)) {   // SXF の P21 を .stp で受け取ったとき。形は図面の読み取り (拡張子 .p21) で見る
+      wrap.appendChild(el('div', 'ifc-msg', 'このファイルは SXF の図面 (P21、FILE_SCHEMA が ' + head.schema + ') です。3D のモデルではないので、ここでは描きません。拡張子を .p21 にすると図面として見られます。「文字」で中身を見られます。'));
+      return;
+    }
+    if (head && isIfcSchema(head.schema)) {
+      wrap.appendChild(el('div', 'ifc-msg', 'このファイルは IFC (FILE_SCHEMA が ' + head.schema + ') です。拡張子を .ifc にすると、IFC の 3D・階層で見られます。「文字」で中身を見られます。'));
+      return;
+    }
+    StepView.layout();
+    if (file.size > STEP_FILE_BYTES) {
+      StepView.say('ファイルが大きすぎるので形状は読みません (' + Math.round(STEP_FILE_BYTES / MB) + ' MB まで)。「文字」で中身を見られます');
+      return;
+    }
+    if (file.size <= STEP_AUTO_BYTES) { void StepView.load(ok, note); return; }
+    StepView.say('大きなファイル (' + Math.round(file.size / MB) + ' MB) なので、形状はまだ読んでいません。読むのに時間とメモリを使います');
+    const b = el('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
+    b.type = 'button';
+    b.addEventListener('click', () => { b.remove(); void StepView.load(ok, note); });
+    StepView.info?.parentElement?.appendChild(b);
+  },
+  say(t: string) { if (StepView.info) StepView.info.textContent = t; },
+  layout() {
+    const wrap = StepView.wrap;
+    if (!wrap) return;
+    wrap.textContent = '';
+    const bar = el('div', 'ifc-bar');
+    const btn = (t: string, fn: () => void) => { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+    btn('概要', () => StepView.select(null));
+    btn('全体を見る', () => { if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); } });
+    btn('選んだ部品へ寄る', () => StepView.focusSel());
+    const body = el('div', 'ifc-body');
+    const tree = el('div', 'ifc-tree');
+    tree.setAttribute('role', 'tree');
+    tree.setAttribute('aria-label', STEP_FORMAT_NAME[StepView.format] + ' の部品');
+    tree.tabIndex = 0;
+    tree.addEventListener('click', StepView.onClick);
+    tree.addEventListener('keydown', StepView.onKey);
+    const glBox = el('div', 'ifc-gl');
+    StepView.info = el('div', 'ifc-gl-info');
+    StepView.info.setAttribute('role', 'status');
+    glBox.appendChild(StepView.info);
+    const side = el('div', 'ifc-side');
+    side.tabIndex = 0;
+    body.append(tree, glBox, side);
+    wrap.append(bar, body);
+    StepView.tree = tree;
+    StepView.side = side;
+    StepView.select(null);
+  },
+  async load(ok: () => boolean, note: (m: string[]) => void) {
+    const file = StepView.file, info = StepView.info;
+    if (!file || !info) return;
+    const what = STEP_FORMAT_NAME[StepView.format];
+    const gl = new IfcGl(info.parentElement as HTMLElement, info);
+    if (!gl.ready) {
+      StepView.say('この環境では WebGL2 が使えないので、形状は描けません' + (gl.err ? ' (' + gl.err + ')' : ''));
+      gl.dispose();
+      return;
+    }
+    gl.canvas.setAttribute('aria-label', what + ' の形状の 3D');
+    StepView.gl = gl;
+    const t0 = performance.now();
+    // 【修正 0.886】表示が替わったら経過の書き換えをやめる。0.885 までは、前の読み込みが部品の展開やファイルの読みを待つ間、
+    // 次に開いた BREP などの状態欄を古い経過で書き換えた (0.822 の追加レビューの STEP 旧タイマー表示上書き)
+    const tick = setInterval(() => {
+      if (!ok()) { clearInterval(tick); return; }
+      StepView.say(what + ' を読んでいます… ' + Math.round((performance.now() - t0) / 1000) + ' 秒 (大きなファイルは数十秒かかります)');
+    }, 1000);
+    StepView.say(what + ' を読んでいます…');
+    let geom: StepGeom | null = null;
+    try {
+      geom = await readStepGeometry(file, StepView.format, ok);
+    } catch (e) {
+      clearInterval(tick);
+      if (!ok()) return;
+      console.warn(what + ' の読み取り:', e);
+      const why = e instanceof StepReadError && !e.message ? '' : ' (' + ((e as Error).message || e) + ')';
+      StepView.say(what + ' ファイルを読み取れませんでした。対応していない作りか、ファイルが壊れている可能性があります' + why + '。「文字」で中身を見られます');
+      return;
+    }
+    clearInterval(tick);
+    if (!geom || !ok()) return;
+    StepView.geom = geom;
+    gl.reserve(geom.parts.length + 1);
+    for (const p of geom.parts) if (p.tris) gl.grow(p.box[0], p.box[1], p.box[2], p.box[3], p.box[4], p.box[5]);
+    for (const b of geom.batches) gl.addBatch(b);
+    geom.batches = [];   // 頂点は GPU に渡したので持たない
+    gl.onPick = ord => StepView.select(ord < 0 ? null : StepView.rowOfMesh(ord));
+    gl.refit();
+    StepView.buildTree();
+    StepView.select(null);
+    const shown = geom.parts.filter(p => p.tris).length;
+    StepView.say(shown.toLocaleString() + ' 部品 ・ ' + geom.tris.toLocaleString() + ' 三角形 ・ ' + ((performance.now() - t0) / 1000).toFixed(1) + ' 秒 ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ');
+    const notes: string[] = [];
+    if (!geom.tris) notes.push(what + ' の中に面にできる形がありませんでした (線や点だけのファイル、または対応していない作り)');
+    if (geom.rest) notes.push('三角形が多いため、' + geom.rest.toLocaleString() + ' 部品は読んでいません');
+    if (StepView.format === 'brep') notes.push('BREP は単位を持たないため、ファイルの数値のまま描いています');
+    if (notes.length) note(notes);
+  },
+  // ---- 木 ----
+  buildTree() {
+    const g = StepView.geom, tree = StepView.tree;
+    if (!g || !tree) return;
+    StepView.nodes = [];
+    StepView.rows = new Map();
+    tree.textContent = '';
+    // 名前の無い根 (occt-import-js は必ず空の根を作る) は飛ばして、その子を並べる
+    const top = !g.tree.name && !g.tree.meshes.length ? g.tree.children : [g.tree];
+    StepView.top = top.map(n => StepView.add(n, -1));
+    StepView.fill(tree, StepView.top, 0);
+    if (StepView.top.length === 1) StepView.setOpen(StepView.top[0], true);   // 組み立ての一番上は開いておく
+  },
+  add(node: StepNode, parent: number) {
+    const id = StepView.nodes.length;
+    const pname = parent >= 0 ? StepView.nodes[parent].path + ' › ' : '';
+    StepView.nodes.push({ node, parent, path: pname + StepView.label(node) });
+    return id;
+  },
+  label(n: StepNode) {
+    const g = StepView.geom;
+    if (n.name) return n.name;
+    if (n.meshes.length === 1 && g && g.parts[n.meshes[0]].name) return g.parts[n.meshes[0]].name;
+    return '(名前なし)';
+  },
+  kids(id: number) {
+    const r = StepView.nodes[id];
+    if (!r) return [] as number[];
+    if (!r.kids) {
+      // 子の組み立てと、この行の部品 (形) を子として並べる。部品が 1 つだけで子が無ければ、行そのものが部品
+      const k: number[] = r.node.children.map(c => StepView.add(c, id));
+      if (r.node.meshes.length > 1 || (r.node.meshes.length && r.node.children.length)) {
+        for (const m of r.node.meshes) k.push(StepView.add({ name: '', meshes: [m], children: [] }, id));
+      }
+      r.kids = k;
+    }
+    return r.kids;
+  },
+  hasKids(id: number) {
+    const n = StepView.nodes[id].node;
+    return n.children.length > 0 || n.meshes.length > 1 || (n.meshes.length > 0 && n.children.length > 0);
+  },
+  fill(box: HTMLElement, ids: number[], from: number) {
+    const end = Math.min(ids.length, from + IFC_TREE_PAGE);
+    for (let i = from; i < end; i++) box.appendChild(StepView.row(ids[i]));
+    if (end < ids.length) {
+      const more = el('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
+      more.type = 'button';
+      more.addEventListener('click', () => { more.remove(); StepView.fill(box, ids, end); });
+      box.appendChild(more);
+    }
+  },
+  row(id: number) {
+    const r = StepView.nodes[id];
+    const n = el('div', 'ifc-n');
+    n.dataset.id = String(id);
+    n.setAttribute('role', 'treeitem');
+    const h = el('div', 'ifc-h');
+    const kids = StepView.hasKids(id);
+    h.appendChild(el('span', 'ifc-tg', kids ? '▸' : ''));
+    h.appendChild(el('span', 'ifc-ty', kids ? '組立' : '部品'));
+    h.appendChild(el('span', 'ifc-name', StepView.label(r.node)));
+    if (kids) n.setAttribute('aria-expanded', 'false');
+    n.appendChild(h);
+    StepView.rows.set(id, n);
+    return n;
+  },
+  setOpen(id: number, open: boolean) {
+    const n = StepView.rows.get(id);
+    if (!n || !n.hasAttribute('aria-expanded')) return;
+    n.setAttribute('aria-expanded', String(open));
+    (n.querySelector(':scope > .ifc-h > .ifc-tg') as HTMLElement).textContent = open ? '▾' : '▸';
+    let box = n.querySelector(':scope > .ifc-k') as HTMLElement | null;
+    if (open && !box) {
+      box = el('div', 'ifc-k');
+      box.setAttribute('role', 'group');
+      n.appendChild(box);
+      StepView.fill(box, StepView.kids(id), 0);
+    }
+    if (box) box.hidden = !open;
+  },
+  onClick(ev: Event) {
+    const t = ev.target as HTMLElement;
+    const h = t.closest && t.closest('.ifc-h');
+    if (!h) return;
+    const n = h.parentElement as HTMLElement;
+    const id = Number(n.dataset.id);
+    if (t.classList.contains('ifc-tg')) { StepView.setOpen(id, n.getAttribute('aria-expanded') !== 'true'); return; }
+    if (n.hasAttribute('aria-expanded') && StepView.sel === id) StepView.setOpen(id, n.getAttribute('aria-expanded') !== 'true');
+    StepView.select(id);
+  },
+  onKey(ev: KeyboardEvent) {
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const tree = StepView.tree;
+    if (!tree) return;
+    const cur = StepView.sel === null ? null : StepView.rows.get(StepView.sel) || null;
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      if (cur && StepView.sel !== null) {
+        const open = cur.getAttribute('aria-expanded') === 'true';
+        if (ev.key === 'ArrowRight' && !open) StepView.setOpen(StepView.sel, true);
+        else if (ev.key === 'ArrowLeft' && open) StepView.setOpen(StepView.sel, false);
+        else if (ev.key === 'ArrowLeft') { const p = StepView.nodes[StepView.sel].parent; if (p >= 0) StepView.select(p); }
+      }
+      return;
+    }
+    const vis = Array.from(tree.querySelectorAll('.ifc-n')).filter(n => (n as HTMLElement).offsetParent !== null) as HTMLElement[];
+    const i = cur ? vis.indexOf(cur) : -1;
+    const nx = vis[ev.key === 'ArrowDown' ? i + 1 : Math.max(0, i - 1)];
+    if (nx) StepView.select(Number(nx.dataset.id));
+  },
+  /** 部品 (ord) の行。木を開いて作る */
+  rowOfMesh(ord: number): number | null {
+    const g = StepView.geom;
+    if (!g) return null;
+    // 木の行をたどって、この部品を持つ一番深い行を探す (開いていない所は、ここで行を作る)
+    const find = (ids: number[]): number | null => {
+      for (const id of ids) {
+        if (!StepView.meshesUnder(id).has(ord)) continue;
+        const k = StepView.hasKids(id) ? find(StepView.kids(id)) : null;
+        return k === null ? id : k;
+      }
+      return null;
+    };
+    return find(StepView.top);
+  },
+  meshesUnder(id: number) {
+    const out = new Set<number>(), st = [StepView.nodes[id].node];
+    while (st.length) { const n = st.pop() as StepNode; for (const m of n.meshes) out.add(m); for (const c of n.children) st.push(c); }
+    return out;
+  },
+  reveal(id: number) {
+    const path: number[] = [];
+    for (let p = StepView.nodes[id].parent; p >= 0; p = StepView.nodes[p].parent) path.unshift(p);
+    // 【修正 0.875】IFC の木 (0.826) と同じに、上から 1 段ずつ、親を開き、その段の行がまだ無ければ「続きを出す」を押して出してから下る。
+    // 0.874 までは、いちばん下の親の続きしか出さず、最上段は続きを出さなかったので、選んだ部品やその先祖が続きの後ろ (同じ親の子が
+    // IFC_TREE_PAGE を超えた後ろ) にあると、行が出ず選んだ印も付かなかった (0.848 のレビュー B3)
+    const chain = [...path, id];
+    for (let k = 0; k < chain.length; k++) {
+      if (k > 0) StepView.setOpen(chain[k - 1], true);
+      if (StepView.rows.has(chain[k])) continue;
+      const box = k === 0 ? StepView.tree : StepView.rows.get(chain[k - 1])?.querySelector(':scope > .ifc-k') as HTMLElement | null | undefined;
+      if (!box) break;
+      for (let more = box.querySelector(':scope > .ifc-more') as HTMLElement | null; more && !StepView.rows.has(chain[k]); more = box.querySelector(':scope > .ifc-more') as HTMLElement | null) more.click();
+      if (!StepView.rows.has(chain[k])) break;
+    }
+    return StepView.rows.get(id) || null;
+  },
+  select(id: number | null) {
+    const side = StepView.side;
+    if (!side) return;
+    if (StepView.sel !== null) StepView.rows.get(StepView.sel)?.classList.remove('ifc-sel');
+    StepView.sel = id;
+    side.textContent = '';
+    side.scrollTop = 0;
+    const ords = id === null ? [] : Array.from(StepView.meshesUnder(id));
+    if (StepView.gl) StepView.gl.setSelected(ords);
+    if (id === null) { StepView.overview(side); return; }
+    const row = StepView.reveal(id);
+    if (row) { row.classList.add('ifc-sel'); (row.querySelector(':scope > .ifc-h') as HTMLElement).scrollIntoView({ block: 'nearest' }); }
+    const r = StepView.nodes[id], g = StepView.geom;
+    side.appendChild(el('h3', 'ifc-title', StepView.label(r.node)));
+    side.appendChild(el('div', 'ifc-path', r.path));
+    const rows: IfcRow[] = [];
+    if (g) {
+      const ps = ords.map(o => g.parts[o]).filter(p => p && p.tris);
+      rows.push({ name: '部品の数', value: ps.length.toLocaleString() });
+      rows.push({ name: '三角形の数', value: ps.reduce((a, p) => a + p.tris, 0).toLocaleString() });
+      const b = StepView.boxOf(ords);
+      if (b) rows.push({ name: '外形 (幅 × 奥行 × 高さ)', value: [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(mm).join(' × ') });
+      if (ps.length === 1) {
+        const p = ps[0];
+        if (p.name) rows.push({ name: '形の名前', value: p.name });
+        rows.push({ name: '面の数', value: p.faces.toLocaleString() });
+        rows.push({ name: '色 (RGB)', value: p.color ? p.color.map(v => Math.round(v * 255)).join(', ') : '指定なし (既定の灰色で描いています)' });
+      }
+    }
+    side.appendChild(StepView.table(rows));
+  },
+  boxOf(ords: number[]) {
+    const g = StepView.geom;
+    if (!g) return null;
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const o of ords) {
+      const p = g.parts[o];
+      if (!p || !p.tris) continue;
+      for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], p.box[i]); b[i + 3] = Math.max(b[i + 3], p.box[i + 3]); }
+    }
+    return b[3] >= b[0] ? b : null;
+  },
+  focusSel() {
+    const gl = StepView.gl;
+    if (!gl || StepView.sel === null) return;
+    const b = StepView.boxOf(Array.from(StepView.meshesUnder(StepView.sel)));
+    if (!b) return;
+    gl.focus(b);
+    gl.touched = true;
+  },
+  overview(side: HTMLElement) {
+    const what = STEP_FORMAT_NAME[StepView.format], head = StepView.head, g = StepView.geom, file = StepView.file;
+    side.appendChild(el('h3', 'ifc-title', what + ' の概要'));
+    const rows: IfcRow[] = [];
+    const add = (name: string, v: string | undefined) => { if (v && v.trim()) rows.push({ name, value: v }); };
+    if (head) {
+      add('スキーマ (FILE_SCHEMA)', head.schema);
+      add('ファイル名', head.name[0]); add('作成日時', head.name[1]); add('作成者', head.name[2]); add('組織', head.name[3]);
+      add('処理系', head.name[4]); add('作成元', head.name[5]); add('承認', head.name[6]);
+      add('説明', head.desc[0]);
+    }
+    if (file) add('大きさ', file.size.toLocaleString() + ' バイト');
+    if (g) {
+      add('部品の数', g.parts.filter(p => p.tris).length.toLocaleString());
+      add('三角形の数', g.tris.toLocaleString());
+      const b = StepView.boxOf(g.parts.map(p => p.ord));
+      if (b) add('外形 (幅 × 奥行 × 高さ)', [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(mm).join(' × '));
+      add('単位', StepView.format === 'brep' ? 'ファイルの数値のまま (BREP は単位を持たない)' : 'mm にそろえて表示');
+    }
+    side.appendChild(StepView.table(rows));
+    side.appendChild(el('div', 'ifc-none', '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
+  },
+  table(rows: IfcRow[]) {
+    const t = el('table', 'ifc-t');
+    const body = el('tbody');
+    for (const r of rows) {
+      const tr = el('tr');
+      const th = el('th', '', r.name) as HTMLTableCellElement;
+      th.scope = 'row';
+      tr.append(th, el('td', '', r.value));
+      body.appendChild(tr);
+    }
+    t.appendChild(body);
+    return t;
+  },
+  zoomBy(f: number) {
+    const s = Math.round(StepView.fontSize * f);
+    StepView.fontSize = Math.max(9, Math.min(32, s === StepView.fontSize ? s + (f > 1 ? 1 : -1) : s));
+    if (StepView.wrap) StepView.wrap.style.fontSize = StepView.fontSize + 'px';
+  },
+  fit() {
+    if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); }
+    StepView.fontSize = 13;
+    if (StepView.wrap) StepView.wrap.style.fontSize = '13px';
+  },
+  dispose() {
+    StepView.seq++;
+    if (StepView.gl) { StepView.gl.dispose(); StepView.gl = null; }
+    if (StepView.host) StepView.host.classList.remove('md-map');
+    StepView.host = null; StepView.wrap = null; StepView.tree = null; StepView.side = null; StepView.info = null;
+    StepView.geom = null; StepView.head = null; StepView.file = null; StepView.nodes = []; StepView.top = []; StepView.rows = new Map(); StepView.sel = null;
+  }
+};

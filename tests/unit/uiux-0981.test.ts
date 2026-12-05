@@ -2,8 +2,8 @@
 // 【追加 0.981】分類の下の写真を見出し付きで並べる (UIUX改良案 4) の試験
 import { afterEach, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
-import { TreeMode } from '../../src/app/09-class-tree';
-import { photoGroupsOf, PHOTO_GROUP_MAX } from '../../src/app/04-record-table';
+import { TreeMode } from '../../src/app/delivery/class-tree';
+import { photoGroupsOf, PHOTO_GROUP_MAX } from '../../src/app/delivery/record-table';
 
 const keep = { files: AppState.files, map: AppState.fileIdMap, kids: TreeMode.childIds };
 afterEach(() => { (AppState as any).files = keep.files; AppState.fileIdMap = keep.map; TreeMode.childIds = keep.kids; });

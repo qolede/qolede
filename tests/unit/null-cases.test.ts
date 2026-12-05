@@ -6,7 +6,7 @@ import { readRels, parseTheme } from '../../src/office-core/00-prelude';
 import { readXlsxSheet, defaultXf } from '../../src/office-core/03-xlsx';
 import { Dml } from '../../src/office-core/05-dml';
 import { readJtd } from '../../src/office-core/12-jtd-read';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { Point2D } from '../../src/cad-engine/00-model';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');

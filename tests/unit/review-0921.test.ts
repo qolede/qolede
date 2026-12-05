@@ -6,10 +6,10 @@ const view = vi.hoisted(() => ({ kind: 'image' }));
 vi.mock('../../src/app/shell/layer-page-bars', async (orig) => ({ ...(await orig<any>()), currentViewKind: () => view.kind }));
 
 import { InitialFit } from '../../src/app/base/view-prefs';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { AppState } from '../../src/app/base/app-state';
-import { PdfPane } from '../../src/app/05-pdf-view';
-import { PdfFacts } from '../../src/app/15-pdf-facts';
+import { PdfPane } from '../../src/app/formats/pdf/pdf-view';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { ImageView } from '../../src/app/shell/gallery';
 import { TouchUI } from '../../src/app/shell/touch-ui';
 
@@ -184,7 +184,7 @@ describe('921-03 標準PDFは、実際に使う合わせ方が全体なら、ど
     } finally { InitialFit.isFirefox = ff; }
   });
   test('PDFium の画面の「標準PDFビューワで開く」も、読み込みのあと大きさで決めた開き方にする', () => {
-    const src = require('node:fs').readFileSync('src/app/05-pdf-view.ts', 'utf8');
+    const src = require('node:fs').readFileSync('src/app/formats/pdf/pdf-view.ts', 'utf8');
     expect(src).toMatch(/PdfFacts\.nativeFit\(fileOf\(s\.fileData\), window\.innerWidth, window\.innerHeight\)\.then\(fit => \{\s*if \(fit !== undefined && PdfPane\.current\(s\)/);
     const pv = require('node:fs').readFileSync('src/app/shell/preview-strategies.ts', 'utf8');
     expect(pv).not.toMatch(/InitialFit\.current === 'both'/);

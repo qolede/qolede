@@ -4,24 +4,24 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { AUTH_LIST_REFRESH_MS, READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX, XLSX_SHEET_SPLIT_BYTES } from '../../src/common/limits';
-import { CadRenderer } from '../../src/app/01-cad-renderer';
+import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { AppState } from '../../src/app/base/app-state';
 import { ReadLog } from '../../src/app/base/read-log';
 import { TextThumb, isThumbNear, processThumbQueue, releaseThumb } from '../../src/app/shell/thumbnails';
 import type { ThumbCanvas, ThumbImg } from '../../src/app/shell/thumbnails';
-import { OoxmlLib } from '../../src/app/06-ooxml-lib';
-import { OfficeView } from '../../src/app/06-office-view';
-import { AuthList } from '../../src/app/14-auth-list';
-import { PhotoAuth } from '../../src/app/14-photo-auth';
+import { OoxmlLib } from '../../src/app/formats/office/ooxml-lib';
+import { OfficeView } from '../../src/app/formats/office/office-view';
+import { AuthList } from '../../src/app/delivery/auth-list';
+import { PhotoAuth } from '../../src/app/delivery/photo-auth';
 import { ReadLogView } from '../../src/app/shell/read-log-view';
 import { defaultXf, readXlsxSheet, splitSheetData } from '../../src/office-core/03-xlsx';
 import { parseTheme } from '../../src/office-core/00-prelude';
 
-// 08-folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
-let F: typeof import('../../src/app/08-folder-scan');
+// delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
+let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
   const el = document.createElement('div'); el.id = 'loading-status'; document.body.appendChild(el);
-  F = await import('../../src/app/08-folder-scan');
+  F = await import('../../src/app/delivery/folder-scan');
 });
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); vi.useRealTimers(); });
 const src = (p: string) => readFileSync(new URL('../../src/' + p, import.meta.url), 'utf8');
@@ -395,7 +395,7 @@ describe('P10 管理ファイルでない XML の DOM は、後で使わない�
     expect(F.xmlLeafNamesFile('備考', '1.5 m', map)).toBe(false);
   });
   test('読み込みの走査は、使わない XML の parsedDoc をその場で消す', () => {
-    const code = src('app/08-folder-scan.ts');
+    const code = src('app/delivery/folder-scan.ts');
     expect(code).toContain('if (!usedLater) delete xmlFile.parsedDoc;');
   });
 });

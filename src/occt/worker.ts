@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.756】STEP・IGES・BREP を読む Worker (occt-import-js 0.0.23)。本体は src/app/45-step-read.ts。
+// 【追加 0.756】STEP・IGES・BREP を読む Worker (occt-import-js 0.0.23)。本体は src/app/formats/step/step-read.ts。
 //   ・接続部 (UMD のクラシックなスクリプト) は同梱の定数で、CAD の Worker の ezjww と同じく evalBundled で動かして factory を取り出す。
 //   ・wasm は本体が展開して渡す (Worker の中に 4 MB の文字を二重に持たない)。wasmBinary で渡すので、外のファイルを探しに行かない。
 //   ・1 ファイルごとに Worker を起こして捨てる。WASM のメモリは縮まないのと、読み取りの途中で止めるには Worker を止めるしかないため。

@@ -1,6 +1,6 @@
-// 【追加 0.484】平面直角座標と緯度経度の変換 (src/app/28-jpr.ts) の単体試験。
+// 【追加 0.484】平面直角座標と緯度経度の変換 (src/app/formats/geo/plane-coords.ts) の単体試験。
 import { describe, expect, test } from 'vitest';
-import { Jpr } from '../../src/app/28-jpr';
+import { Jpr } from '../../src/app/formats/geo/plane-coords';
 
 describe('平面直角座標', () => {
   test('原点の緯度経度は (0, 0) になり、逆も同じ (第 IX 系: 北緯 36 度・東経 139 度 50 分)', () => {

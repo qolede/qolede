@@ -1,20 +1,20 @@
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
-import { PdfPane } from '../05-pdf-view';
-import { OfficeView } from '../06-office-view';
+import { PdfPane } from '../formats/pdf/pdf-view';
+import { OfficeView } from '../formats/office/office-view';
 import { CadEmpty } from './unsupported';   // 【追加 0.902】
-import { TextView } from '../06-text-view';
-import { PointView } from '../31-point-view';   // 【追加 0.503】
-import { GridView } from '../55-grid-view';   // 【追加 0.958】.xyz の段彩
+import { TextView } from '../formats/text/text-view';
+import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
+import { GridView } from '../formats/geo/grid-view';   // 【追加 0.958】.xyz の段彩
 import { showPreview } from './show-preview';
-import { TreeMode } from '../09-class-tree';
+import { TreeMode } from '../delivery/class-tree';
 import { NavScope, treeNeighborIndex } from './navigation';
 import { LayerPanel, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
 import { TouchUI } from './touch-ui';
 import { StatusBar } from './status-bar';
-import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.964】地図を開いているときは地図を拡大縮小する
+import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.964】地図を開いているときは地図を拡大縮小する
 // =================================================================================================
 // ナビゲーション状態(ツールバーのボタン活性・◀▶の表示)
 // =================================================================================================

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { extractAttributesHtml, extractFolderItems, extractRecordFields, extractRecordItems, findRecordNode, folderItemsHtml, recordFieldsOf, recordItemsHtml } from '../../src/app/11-file-types-records';
+import { extractAttributesHtml, extractFolderItems, extractRecordFields, extractRecordItems, findRecordNode, folderItemsHtml, recordFieldsOf, recordItemsHtml } from '../../src/app/delivery/file-kinds';
 
 const xml = fs.readFileSync(path.resolve(__dirname, '../fixtures/PHOTO.XML'), 'utf8');
 const doc = new DOMParser().parseFromString(xml, 'application/xml');
