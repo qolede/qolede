@@ -20,4 +20,8 @@ export default function setup() {
     if (fs.existsSync(path.join(FX, out))) continue;
     execFileSync(process.execPath, [path.join(FX, script)], { stdio: 'ignore' });
   }
+  // 【追加 0.1030】JWW・JWC の見本 (cad-geometry-test-suite、MIT) は取ってくる。つながらなければ使う試験を飛ばす (台本は失敗しない)
+  if (!fs.existsSync(path.join(FX, 'cgts', 'manifest.json'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'cgts-fetch.mjs')], { stdio: 'ignore', timeout: 30000 }); } catch { /* 飛ばす */ }
+  }
 }

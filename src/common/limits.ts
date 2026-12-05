@@ -120,7 +120,6 @@ export const DGN_INFINITE_LINE = 1000000;            // DGN V8 でこれより�
 export const W2D_EXPANDED_BYTES = mb(512);          // DWF の W2D を展開した後の大きさ
 export const W2D_NEST = 16;                          // 【追加 0.604】W2D の圧縮の記録の中にまた圧縮の記録がある入れ子の回数
 export const W2D_ASCII_DEPTH = 256;                  // 【追加 0.604】W2D の拡張 ASCII の括弧の入れ子の深さ
-export const JWW_BLOCK_ENTRIES = 10000;              // JWW の部分図の件数
 export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
 export const DWG_SECTION_BYTES = mb(256);           // 【追加 0.760】DWG の 1 つの節・ページを展開した後の大きさ (記録を信じて 2 GB 近く確保しないため)
 export const DWG_POLY_POINTS = 2000000;              // DWG の LWPOLYLINE・SPLINE の点・ノットなどの数 (0.857)
