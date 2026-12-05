@@ -597,7 +597,7 @@ const TouchUi_ = {
     const excluded = current && (nodeIndex === undefined || !TreeView.nodes[nodeIndex].match);
     const kind = TreeView.kindFilter ? TreeView.KINDS[TreeView.kindFilter].label : '';
     const label = (query ? '「' + (document.getElementById('tb-search') as HTMLInputElement).value.trim() + '」' + (TreeView.deepMatch ? ' (中も)' : '') : '') +
-      (kind ? (query ? '・' : '') + '形式: ' + kind : '') +
+      (kind ? (query ? '・' : '') + (TreeView.FLAG_FIELDS[TreeView.kindFilter] ? '' : '形式: ') + kind : '') +   // 【変更 0.1045】代表写真・提出頻度写真は形式でない
       (count ? ' ファイル一致 ' + count + ' 件' : ' 一致するファイルはありません') +
       (excluded ? '。表示中の項目は検索結果の対象外です。' : '');
     const text = pageEl('search-state-text');

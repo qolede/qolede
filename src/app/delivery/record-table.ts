@@ -47,9 +47,24 @@ export function collectDescendantFiles(nodeId: string, out: RecRow[]): RecRow[] 
 // 行のクリックでそのファイルを開く (リスナ登録は呼び出し側)。
 // 項目を持つファイルが 1 つも無ければ、その旨だけを出す。
 // 【追加 0.246】表に載せる行と列 (画面の表と印刷で同じものを使う)
+// 【追加 0.1045】一覧の並べ替え (見出しを押す。もう一度で逆順、3 度目で元の順)。この閲覧の間だけ。印刷も同じ順にする (#8)
+//   col は列の名前 ('ファイル名' か管理項目の名前)。'' は元の順 (ツリーの順)。数を含む値は数の大きさで比べる
+export const RecordSort = { col: '', dir: 1 as 1 | -1 };
+export function recordSortClick(col: string) {
+  if (RecordSort.col !== col) { RecordSort.col = col; RecordSort.dir = 1; }
+  else if (RecordSort.dir === 1) RecordSort.dir = -1;
+  else RecordSort.col = '';
+}
 export function recordTableData(nodeId: string) {
   const rows = collectDescendantFiles(nodeId, []);
   const withFields = rows.filter(r => r.f.fields && r.f.fields.length);
+  const sc = RecordSort.col;
+  if (sc) {
+    const val = (r: { f: FileRec }) => sc === 'ファイル名' ? r.f.name : ((r.f.fields || []).find(([t]) => t === sc) || [])[1] || '';
+    const cmp = new Intl.Collator('ja', { numeric: true }).compare;
+    // 空の値は向きによらず後ろに
+    withFields.sort((a, b) => { const x = val(a), y = val(b); return !x === !y ? cmp(x, y) * RecordSort.dir : (x ? -1 : 1); });
+  }
   // 列は「最初に現れた順」。ファイル名だけは先頭に固定する。
   const cols: string[] = [];
   const colSet = new Set<string>();
@@ -119,7 +134,7 @@ export function buildRecordTableHtml(nodeId: string): SafeHtml {
     const miss = r.f.type === 'missing';
     return html`<tr data-preview-index="${r.i}" class="${miss ? 'rt-missing-row' : ''}"><td class="rt-num">${n + 1}</td><td class="rt-name">${r.f.name}${miss ? html`<span class="rt-missing" title="管理ファイルに書かれていますが、電子成果品の中にありません">ファイルなし</span>` : ''}</td>${cols.map(c => html`<td>${map.get(c) || ''}</td>`)}</tr>`;
   });
-  return html`<div class="folder-dashboard-header rt-head"><div class="rt-head-row"><span class="rt-title">${recordListTitle(nodeId)}</span><button type="button" class="tb-btn rt-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div><div class="rt-sub">${recordListPlace(nodeId)}<span class="rt-count">${recordCountText(d, shown.length)}</span></div></div><div class="record-table-wrap"><table class="record-table"><thead><tr><th class="rt-num">#</th><th>ファイル名</th>${cols.map(c => html`<th>${c}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return html`<div class="folder-dashboard-header rt-head"><div class="rt-head-row"><span class="rt-title">${recordListTitle(nodeId)}</span><button type="button" class="tb-btn rt-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div><div class="rt-sub">${recordListPlace(nodeId)}<span class="rt-count">${recordCountText(d, shown.length)}</span></div></div><div class="record-table-wrap"><table class="record-table"><thead><tr><th class="rt-num">#</th>${['ファイル名'].concat(cols).map(c => html`<th class="rt-sort" tabindex="0" data-sort="${c}" aria-sort="${RecordSort.col === c ? (RecordSort.dir > 0 ? 'ascending' : 'descending') : 'none'}" title="押すとこの列で並べ替え (もう一度で逆順、3 度目で元の順)">${c}${RecordSort.col === c ? (RecordSort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 // 【v1.00】管理ファイル(*.xml)に載っているファイルは、キャプションを
