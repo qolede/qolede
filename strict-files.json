@@ -84,6 +84,7 @@
     "src/cad-engine/dwg-acds.ts",
     "src/cad-engine/proxy-graphics.ts",
     "src/cad-engine/dwg-r12.ts",
+    "src/cad-engine/dwf-image.ts",
     "src/common/dom-parsed.ts",
     "src/app/formats/data/data-tree.ts",
     "src/common/errors.ts",
