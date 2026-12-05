@@ -4,7 +4,7 @@
 //                                    extra はネットから取ってきた書体 {種類: ArrayBuffer} (0.187)
 //   font   {style, data}           → ネットから取ってきた書体を加える (順番待ちせず、すぐ受け取る)
 //   Worker からは、同梱の書体で代わりに描いた種類を {type: 'needFont', style} で知らせる (0.187)
-//   open   {data, password}        → {doc, numPages} / 失敗時 {error, code}
+//   open   {data, password}        → {doc, numPages, form} / 失敗時 {error, code}。form はフォームの欄を描く用意ができたか (0.1111)
 //   page   {doc, index}            → {width, height} (pt。/Rotate を反映した向き)
 //   render {doc, index, width, height} → {rgba} (RGBA の画素。width × height)
 //   meta   {doc}                   → {info: {Title, Author, ...}, version}
@@ -132,11 +132,41 @@
     if (!d) throw new Error('PDF の文書が閉じられています。');
     return d;
   }
+  // 【変更 0.1111】フォームのある PDF は、ページを開いた後と閉じる前に、フォームの仕組みに知らせる
+  //   (知らせたページで、外観の無い欄の外観を PDFium が作る)
   function withPage(id, index, f) {
     const d = doc(id);
     const page = M.FPDF_LoadPage(d.handle, index);
     if (!page) throw new Error((index + 1) + ' ページを読み込めませんでした。');
-    try { return f(page); } finally { M.FPDF_ClosePage(page); }
+    if (d.form) M.FORM_OnAfterLoadPage(page, d.form);
+    try { return f(page, d); } finally {
+      if (d.form) M.FORM_OnBeforeClosePage(page, d.form);
+      M.FPDF_ClosePage(page);
+    }
+  }
+  // 【追加 0.1111】フォーム (AcroForm) の欄を描く仕組みを用意する。FPDF_RenderPageBitmap は、外観 (/AP) の無い欄や、
+  //   NeedAppearances で「見る側が外観を作る」とした欄の値を描かない。Acrobat などは値を描くので、受注者が入れた値が
+  //   Qolédé だけ空欄に見えていた。PDFium の FORM の仕組み (JavaScript は動かさない作り) を開き、描いた後に FPDF_FFLDraw で欄を重ねる。
+  //   欄の強調 (薄い青) は付けない (印刷の見え方に合わせる)。用意できなければ、これまでどおり欄を描かずに続ける
+  function openForm(handle) {
+    let info = 0;
+    try {
+      if (!(M.FPDF_GetFormType(handle) > 0)) return null;   // 0 = フォームなし。2・3 = XFA (PDFium は XFA 抜きの作りなので AcroForm として扱う)
+      info = M.PDFiumExt_OpenFormFillInfo();
+      if (!info) return null;
+      const form = M.PDFiumExt_InitFormFillEnvironment(handle, info);
+      if (!form) { M.PDFiumExt_CloseFormFillInfo(info); return null; }
+      M.FPDF_RemoveFormFieldHighlight(form);
+      return { form, info };
+    } catch (e) {
+      if (info) { try { M.PDFiumExt_CloseFormFillInfo(info); } catch (err) { /* 片付けの失敗は無視する */ } }
+      return null;
+    }
+  }
+  function closeForm(d) {
+    if (!d.form) return;
+    try { M.PDFiumExt_ExitFormFillEnvironment(d.form); M.PDFiumExt_CloseFormFillInfo(d.formInfo); } catch (e) { /* 片付けの失敗は無視する */ }
+    d.form = 0;
   }
   function metaText(handle, tag) {
     const n = M.FPDF_GetMetaText(handle, tag, 0, 0);
@@ -172,21 +202,23 @@
           code === 5 ? 'この PDF の暗号化には対応していません。' : 'PDF を開けませんでした (エラー ' + code + ')。', code };
       }
       const id = nextDoc++;
-      docs.set(id, { ptr, handle });
-      return { doc: id, numPages: M.FPDF_GetPageCount(handle) };
+      const f = openForm(handle);
+      docs.set(id, { ptr, handle, form: f ? f.form : 0, formInfo: f ? f.info : 0 });
+      return { doc: id, numPages: M.FPDF_GetPageCount(handle), form: !!f };
     },
     page(m) {
       return withPage(m.doc, m.index, (page) => ({ width: M.FPDF_GetPageWidthF(page), height: M.FPDF_GetPageHeightF(page) }));
     },
     render(m) {
       const w = Math.max(1, Math.floor(m.width)), h = Math.max(1, Math.floor(m.height));
-      return withPage(m.doc, m.index, (page) => {
+      return withPage(m.doc, m.index, (page, d) => {
         const bmp = M.FPDFBitmap_Create(w, h, 1);
         if (!bmp) throw new Error('描画用の画像を確保できませんでした (' + w + '×' + h + ')。');
         try {
           M.FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xFFFFFFFF);
           // FPDF_ANNOT (注釈も描く) | FPDF_REVERSE_BYTE_ORDER (RGBA の順で受け取る)
           M.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, 0x01 | 0x10);
+          if (d.form) M.FPDF_FFLDraw(d.form, bmp, page, 0, 0, w, h, 0, 0x01 | 0x10);   // 【追加 0.1111】フォームの欄
           const buf = M.FPDFBitmap_GetBuffer(bmp), stride = M.FPDFBitmap_GetStride(bmp);
           const out = new Uint8ClampedArray(w * h * 4);
           const hp = heap();
@@ -205,13 +237,14 @@
       const pw = Math.max(1, Math.round(m.pageWidth)), ph = Math.max(1, Math.round(m.pageHeight));
       const rot = (((m.rotate | 0) % 4) + 4) % 4;
       const x = Math.round(m.x) || 0, y = Math.round(m.y) || 0;
-      return withPage(m.doc, m.index, (page) => {
+      return withPage(m.doc, m.index, (page, d) => {
         const bmp = M.FPDFBitmap_Create(w, h, 1);
         if (!bmp) throw new Error('描画用の画像を確保できませんでした (' + w + '×' + h + ')。');
         try {
           M.FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xFFFFFFFF);
           // FPDF_ANNOT (注釈も描く) | FPDF_REVERSE_BYTE_ORDER (RGBA の順で受け取る)
           M.FPDF_RenderPageBitmap(bmp, page, -x, -y, pw, ph, rot, 0x01 | 0x10);
+          if (d.form) M.FPDF_FFLDraw(d.form, bmp, page, -x, -y, pw, ph, rot, 0x01 | 0x10);   // 【追加 0.1111】フォームの欄
           const buf = M.FPDFBitmap_GetBuffer(bmp), stride = M.FPDFBitmap_GetStride(bmp);
           const out = new Uint8ClampedArray(w * h * 4);
           const hp = heap();
@@ -283,7 +316,7 @@
     },
     close(m) {
       const d = docs.get(m.doc);
-      if (d) { docs.delete(m.doc); M.FPDF_CloseDocument(d.handle); free(d.ptr); }
+      if (d) { docs.delete(m.doc); closeForm(d); M.FPDF_CloseDocument(d.handle); free(d.ptr); }
       return {};
     },
     mem() {
