@@ -288,9 +288,9 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
 
 /** 書庫の中身を取り出し、customPath を「base/中のパス」にした並びにする (zip-delivery の read と同じ扱い。包みの段は外さない) */
 export async function readArchive(blob: Blob & { name?: string }, base: string,
-  onProgress: (done: number, total: number, path: string) => void = () => {}): Promise<ZipOpened> {
+  onProgress: (done: number, total: number, path: string) => void = () => {}, password: string | null = null): Promise<ZipOpened> {   // 【変更 0.1118】password (ZIP だけ)
   const kind = archiveKind(blob.name || '');
-  if (kind === 'zip' || kind === null) return ZipDelivery.read(blob, onProgress, { base });
+  if (kind === 'zip' || kind === null) return ZipDelivery.read(blob, onProgress, { base, password });
   const entries = await listArchive(blob, kind);
   const notes: string[] = [], files: ZipFile[] = [];
   const seen = new Set<string>();

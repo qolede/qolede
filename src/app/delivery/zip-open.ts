@@ -15,6 +15,8 @@ import { showToast } from '../base/prelude';
 import { resetAppState } from '../shell/dataset-reset';
 import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './folder-scan';
 import { ZipDelivery as ZipRead } from '../../common/zip-delivery';
+import { ZipReader } from '../../common/zip';   // 【追加 0.1118】
+import { askZipPassword } from './zip-password';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 
 export const ZipOpen = {
@@ -29,13 +31,15 @@ export const ZipOpen = {
     LoadCancel.begin();   // 【追加 0.960】展開の 1 件ごとに中止を確かめる
     let t0 = performance.now(), last = 0;
     try {
+      // 【追加 0.1118】暗号化した中身があれば、展開の前に合言葉を聞く (delivery/zip-password)
+      const password = await askZipPassword(zip, await ZipReader.listEntriesOfBlob(zip), zip.name);
       const r = await ZipRead.read(zip, (i, n, p) => {
         LoadCancel.check();
         const now = performance.now();
         if (now - last < 150) return;
         last = now;
         loadingStatus.innerText = 'ZIP を展開中: ' + i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件 (' + Math.floor((now - t0) / 1000) + ' 秒)' + (p ? '\n' + p : '');
-      });
+      }, { password });
       if (!r.files.length) {
         loadingStatus.innerText = 'ZIP の中に開けるファイルがありませんでした。' + (r.notes.length ? '\n' + r.notes.join('。') : '');
         unlockFolderBtn();
