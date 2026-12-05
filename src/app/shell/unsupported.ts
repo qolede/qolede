@@ -2,6 +2,7 @@
 // TIFF のページ送り (16-layers-pages) が使う。0.444 までは 06-preview.ts にあり、Office の表示は案内のために
 // 振り分けのファイルを読んでいた (振り分けも Office の表示を読むので、互いに読み合っていた)。中身は変えずに移した。
 import { pageEl } from '../base/prelude';
+import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 まではこのファイルにあった (案内を出すときに、図面の案内の印を下ろす)
 
 // 【追加 0.901】表示中のファイルを読み直す (0.877 のレビューの R3・提案 P2 のうち小さく入る範囲)。shell/show-preview が run を入れる
 // (ここから showPreview を読むと読み合いになるため)。同じファイルを選び直しても開き直さない作り (履歴が同じ項目で埋まらないように) なので、
@@ -20,11 +21,7 @@ export const Reopen = {
     return b;
   }
 };
-// 【追加 0.954】書庫 (フォルダの中の ZIP) の目次の表示。delivery/zip-in-folder が show を入れる (ここから読むと shell/preview-strategies と読み合いになるため)。
-// show は書庫でなければ false を返す
-export const ArchiveView = {
-  show: null as ((fileData: import('../base/file-rec').FileRec, token: number) => Promise<boolean>) | null
-};
+// 書庫の目次の差し込み口 (ArchiveView) は 0.1011 で shell/archive-view.ts へ移した
 // 【変更 0.901】retry を渡すと、文の下に「読み直す」を出す (読み込みの失敗の案内だけ。形式に対応していない案内には出さない)
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。', retry = false) {
   const main = pageEl('unsupported-main'), host = pageEl('view-unsupported');
@@ -36,46 +33,4 @@ export function showUnsupported(message = '電子成果品ビューワは、こ�
   host.style.display = 'flex';
 }
 
-// 【追加 0.902】図形が 1 つも無い図面の案内 (0.877 のレビューの U9)。0.901 までは 4 秒で消えるトーストだけで、後には白い (背景色の) 図面の
-// 画面が残った。読み込みの失敗の案内 (0.901 の R2) と同じ見た目の文を残す。図面そのものは開いているので (レイヤ・シートの切り替えは使える)、
-// キャンバスは隠さず、その上に重ねる (vu-over)。SXF のラスタだけの図面は、後からラスタが描かれるので出さない
-/** 図面の表示のうち、案内が見るもの (CadRenderer が満たす) */
-export interface CadEmptySource {
-  doc: { entities(): unknown[]; parseWarn?: { count?: number; solids?: number } | null; _sxfRasters?: { file?: string }[] } | null;
-  drawableCount(): number;
-}
-export const CadEmpty = {
-  shown: false,
-  /** 案内の出し入れが変わったときに呼ぶ (shell/history-nav が操作盤の拡大・縮小の出し入れを入れる) */
-  onChange: null as (() => void) | null,
-  /** 描ける図形もラスタも無いか */
-  isEmpty(R: CadEmptySource | null | undefined): boolean {
-    if (!R || !R.doc) return false;
-    if ((R.doc._sxfRasters || []).some(r => !!r.file)) return false;
-    return R.drawableCount() === 0;
-  },
-  /** 案内の文。parsed は解析できた要素の数、skipped は読み飛ばした数、solids は描けない 3D の数 */
-  text(parsed: number, skipped: number, solids: number): string {
-    if (parsed === 0 && skipped === 0 && solids === 0) return 'この図面には図形が 1 つもありません (空の図面か、壊れている可能性があります)。';
-    return 'この図面には表示できる図形がありません。' +
-      (solids > 0 ? '3D のソリッド・サーフェス・メッシュが ' + solids.toLocaleString() + ' 個あり、本ビューワは描けません。' : '') +
-      (skipped > 0 ? '解析中に ' + skipped.toLocaleString() + ' 件を読み飛ばしています。' : '') +
-      (solids > 0 ? '' : '3D 主体の図面など、本ビューワが対応していない要素だけで構成されている可能性があります。');
-  },
-  /** 今の図面 (シート) に合わせて、案内を出す・消す */
-  sync(R: CadEmptySource | null | undefined) {
-    const host = document.getElementById('view-unsupported'), main = document.getElementById('unsupported-main');
-    if (!host || !main) return;
-    const on = CadEmpty.isEmpty(R), was = CadEmpty.shown;
-    if (on && R && R.doc) {
-      const w = R.doc.parseWarn;
-      showUnsupported(CadEmpty.text(R.doc.entities().length, (w && w.count) || 0, (w && w.solids) || 0));
-      host.classList.add('vu-over');
-    } else if (CadEmpty.shown) {
-      host.classList.remove('vu-over');
-      host.style.display = 'none';
-    }
-    CadEmpty.shown = on;
-    if (was !== on && CadEmpty.onChange) CadEmpty.onChange();
-  }
-};
+// 図形の無い図面の案内 (CadEmpty) は 0.1011 で formats/cad/cad-empty.ts へ移した

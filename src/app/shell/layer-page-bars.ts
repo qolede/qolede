@@ -2,7 +2,7 @@ import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { focusFirstShown, focusInside, pageEl, safeCssColor } from '../base/prelude';
 import { AppState } from '../base/app-state';
-import { CadEmpty } from './unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { JtdSheetSource, OfficeSheetSource } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { TiffPager } from '../formats/image/tiff-pager';   // 【変更 0.1007】0.1006 まではこのファイルにあった

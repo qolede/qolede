@@ -227,3 +227,5 @@
 1008	move	src/app/shell/navigation.ts	src/app/delivery/ref-index.ts	normRefName・deliveryOfPath・deliveryOf・refKey・refKeyOfFile・refIndexOf・buildRefIndex・refSourcesOf・treeRefMark
 1009	move	src/cad-engine/inflate.ts	src/cad-engine/w2d-dict.ts	w2dDefaultColors・w2dZlibDictionary・w2dLzHistory (W2D の辞書と既定の色表)
 1010	move	src/cad-engine/dgn-v7.ts	src/cad-engine/cad-curves.ts	cadCurvePoints・CadEllipseGeom・cadEllipsePoints・cadEllipseEntity
+1011	move	src/app/shell/unsupported.ts	src/app/shell/archive-view.ts	ArchiveView
+1011	move	src/app/shell/unsupported.ts	src/app/formats/cad/cad-empty.ts	CadEmptySource・CadEmpty
