@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { makeSamples } from './point-tools-samples.mjs';
+import { makeSamples, DESIGN_PATCH } from './point-tools-samples.mjs';
 
 const html = process.argv[2], shots = process.argv[3];
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -135,6 +135,55 @@ try {
   check('断面図の点の CSV', /^\ufeffA からの距離/.test(csv2) && csv2.split('\r\n').length > 50);
   await clickProf('閉じる');
   check('断面図を閉じる', await page.evaluate(() => !document.querySelector('#view-points .pv-prof')));
+
+  // ---- 0.1074 設計面 (LandXML) と比べる ----
+  check('「比べる」を押す', await click('比べる'));
+  await page.waitForFunction(() => /規格値 ±50 mm の内/.test((document.querySelector('#view-points .pv-cmp-stats') || {}).textContent || ''), null, { timeout: 30000 });
+  const cs = await page.evaluate(() => ({
+    status: document.querySelector('#view-points .pv-cmp-status').textContent,
+    stats: document.querySelector('#view-points .pv-cmp-stats').textContent,
+    surf: Array.from(document.querySelectorAll('#view-points .pv-cmp select')).map(s => s.hidden ? '' : s.options[s.selectedIndex].textContent).join(' | '),
+    mode: document.querySelector('#view-points .pv-tools select').value,
+    legend: !document.querySelector('#view-points .pv-legend').hidden
+  }));
+  console.log('   ' + cs.status + '\n    ' + cs.surf + '\n    ' + cs.stats);
+  check('成果品の中の LandXML を見つけ、計画面を選ぶ', /design\.xml/.test(cs.surf) && /計画面/.test(cs.surf), cs.surf);
+  check('色の付け方が「差」になり凡例を出す', cs.mode === 'diff' && cs.legend);
+  // 建物・木・ノイズを隠すと、地表と道路だけ: 設計面は −2 cm なので点は +2 cm 前後、パッチ (30 m × 20 m) だけ −15 cm
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#view-points .pv-tools button')).find(x => x.textContent === '色・分類'); b.click(); for (const r of document.querySelectorAll('#view-points .pv-cls')) if (/建物|ノイズ|植生/.test(r.textContent)) { const c = r.querySelector('input'); c.checked = false; c.dispatchEvent(new Event('change')); } b.click(); });
+  await page.waitForTimeout(500);
+  const st2 = await page.evaluate(() => document.querySelector('#view-points .pv-cmp-stats').textContent);
+  const pct = Number((/規格値 ±50 mm の内 ([\d.]+) %/.exec(st2) || [0, 0])[1]);
+  const patch = (DESIGN_PATCH.e1 - DESIGN_PATCH.e0) * (DESIGN_PATCH.n1 - DESIGN_PATCH.n0) / (160 * 130) * 100;
+  check('地表だけの規格値の内の割合 (パッチの分だけ外)', pct > 100 - patch - 2 && pct < 100 - patch + 1, pct + ' % (見込み ' + (100 - patch).toFixed(1) + ' %) ' + st2);
+  check('最小はパッチの −15 cm 前後', /最小 −0\.1[3-7]/.test(st2), st2);
+  await shot('1074-compare');
+  // 規格値の外だけ
+  await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '描く点'); s.value = '2'; s.dispatchEvent(new Event('change')); });
+  await page.waitForTimeout(300);
+  await shot('1074-compare-out-only');
+  await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '描く点'); s.value = '0'; s.dispatchEvent(new Event('change')); });
+  // 断面図に設計面の線
+  await click('断面図'); await page.waitForTimeout(300);
+  await tap(0.45, 0.66); await tap(0.75, 0.66);   // パッチを横切る
+  await page.waitForTimeout(500);
+  check('比べながら断面図を出す', await page.evaluate(() => !!document.querySelector('#view-points .pv-prof')));
+  await shot('1074-profile-surface');
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#view-points .pv-prof-bar button')).find(x => x.textContent === '閉じる'); if (b) b.click(); });
+  const dl3 = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-cmp button')).find(x => x.textContent === 'CSV').click());
+  const d3 = await dl3;
+  const csv3 = d3 ? fs.readFileSync(await d3.path(), 'utf8') : '';
+  check('集計の CSV', /^\ufeff項目,値/.test(csv3) && /比べた相手,design\.xml ・ 計画面/.test(csv3), d3 ? d3.suggestedFilename() : 'ダウンロードなし');
+  // 面を「現況」に替えると、ほぼ全部が規格値の内
+  await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '比べる面'); s.value = '0'; s.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => /現況/.test(document.querySelector('#view-points .pv-cmp-status').textContent) && /規格値/.test(document.querySelector('#view-points .pv-cmp-stats').textContent), null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const st3 = await page.evaluate(() => document.querySelector('#view-points .pv-cmp-stats').textContent);
+  const pct3 = Number((/規格値 ±50 mm の内 ([\d.]+) %/.exec(st3) || [0, 0])[1]);
+  check('現況の面とはほぼ規格値の内', pct3 > 99, st3);
+  await click('比べる');
+  check('閉じると色の付け方を戻す', await page.evaluate(() => !document.querySelector('#view-points .pv-cmp') && document.querySelector('#view-points .pv-tools select').value !== 'diff' && !Array.from(document.querySelector('#view-points .pv-tools select').options).some(o => o.value === 'diff')));
 } catch (e) {
   check('例外', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' '));
 } finally {

@@ -879,6 +879,13 @@
       .pv-row { display: flex; align-items: center; gap: 5px; margin: 3px 0; flex-wrap: wrap; }
       .pv-row input[type="number"] { width: 84px; }
       .pv-cls { flex-wrap: nowrap; }
+      /* 【追加 0.1074】設計面と比べる欄 */
+      .pv-cmp select { max-width: 100%; }
+      .pv-cmp .pv-sec-title.pv-row { justify-content: space-between; margin: 0 0 3px; }
+      .pv-cmp-status { font-size: 12px; opacity: 0.85; word-break: break-all; }
+      .pv-cmp-stats { font-variant-numeric: tabular-nums; }
+      .pv-cmp-hist { display: block; margin-top: 4px; }
+      .pv-cmp-hist[hidden] { display: none; }
       .pv-cls > span:nth-child(3) { flex: 1 1 auto; }
       .pv-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(128, 128, 128, 0.7); flex: 0 0 auto; }
       .pv-num { font-variant-numeric: tabular-nums; opacity: 0.85; }
