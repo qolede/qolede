@@ -184,6 +184,7 @@ export const JPX_VIEW_PIXELS = 60e6;                 // JPEG 2000 を表示す�
 export const JXL_JXR_FILE_BYTES = mb(100);          // 開くファイルの大きさ (TIFF_FILE_BYTES と同じ)
 export const JXL_JXR_HEAD_BYTES = 64 * 1024;         // 幅と高さを読むために先頭から読む長さ (JPEG XR の IFD)
 export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する画素数 (部品が中で 1 画素あたり 30 バイトほど使うので、TIFF より小さい)
+export const JXL_WORK_BYTES = mb(3000);              // 【追加 0.1018】JPEG XL の部品 (jxl-oxide) が作業用の面に使ってよい大きさ。WASM の 4 GB より下に抑え、超えたら断る
 export const JXR_PIXELS = 120e6;                     // JPEG XR を復号する画素数 (TIFF_PIXELS と同じ)
 export const JXR_DECODE_BYTES = mb(500);            // JPEG XR の復号した画素の大きさ (TIFF_DECODE_BYTES と同じ。単精度の RGBA は 1 画素 16 バイト)
 export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画素数 (これより大きいものは縮小画像を省く)

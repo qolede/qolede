@@ -41,7 +41,9 @@ try {
   page.on('pageerror', e => check('ページのエラー', false, e.message));
   page.on('console', m => { if (m.type() === 'error' && !/サムネイル生成エラー/.test(m.text())) check('コンソールのエラー', false, m.text().slice(0, 200)); });
   await page.exposeFunction('__qdRead', i => files[i][1].toString('base64'));
+  // 【追加 0.1018】Chrome 155 から JPEG XL をブラウザが出すので、自前の部品を確かめるために「画像は常に自前で表示する」をオンにする
   await page.addInitScript(names => {
+    try { localStorage.setItem('edeliv-viewer-img-self', '1'); } catch (e) { /* 保存できない所では、ブラウザの道のまま */ }
     window.__wasm = [];
     const inst = WebAssembly.instantiate;
     WebAssembly.instantiate = function (b, i) { if (b && (b.byteLength || b.length)) window.__wasm.push(b.byteLength || b.length); return inst.apply(this, arguments); };
@@ -54,7 +56,9 @@ try {
     } });
   }, names);
   await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
-  const wasmJx = () => page.evaluate(() => window.__wasm.filter(n => n === 849240 || n === 158910).length);
+  // 【変更 0.1018】JPEG XL の wasm の大きさは docs/wasm.txt の jxl の行から (0.1017 までは @jsquash/jxl の 849240)。JPEG XR は 158910
+  const jxlBytes = Number(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('jxl ')).split(' ')[1]);
+  const wasmJx = () => page.evaluate(n => window.__wasm.filter(b => b === n || b === 158910).length, jxlBytes);
   check('起動時に JPEG XL・JPEG XR の wasm を読まない', await wasmJx() === 0);
   await page.locator('#folder-btn').first().click({ timeout: 3000 });
   await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });

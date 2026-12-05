@@ -1,0 +1,13 @@
+[package]
+name = "jxl"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.1018】JPEG XL の復号。jxl-oxide (MIT OR Apache-2.0) と、ICC の色の変換に moxcms (BSD-3-Clause OR Apache-2.0)。
+# Worker・スレッドは使わない (rayon を外す)。版は Cargo.lock で固定する。
+[dependencies]
+jxl-oxide = { version = "=0.12.6", default-features = false, features = ["moxcms"] }
