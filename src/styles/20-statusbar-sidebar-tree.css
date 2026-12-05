@@ -299,6 +299,19 @@
       .tree-row.is-missing .tree-label { opacity: .6; font-style: italic; }
       .tree-missing { background: #eee; color: #555; border-color: #aaa; }
       body[data-theme="black"] .tree-missing { background: #2a2a2a; color: #ccc; border-color: #666; }
+      /* 【追加 0.1060】管理項目の値で検索に合った行の「項目名: 値」。表示名を押し出さないよう、縮んで … になる側にする */
+      .tree-hitfield {
+        flex-shrink: 1;
+        min-width: 0;
+        margin-left: 6px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 10.5px;
+        color: #5a6470;
+      }
+      body[data-theme="black"] .tree-hitfield { color: #a8b2bd; }
+      .tree-row.selected .tree-hitfield { color: inherit; opacity: .8; }
 
       /* 【追加 0.219】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)。文字の色は変えず、地を持つ印を付ける。
          要領外の印と同じく、ツリーの地の色や選んだ行の色に関係なく読めるようにする。 */
