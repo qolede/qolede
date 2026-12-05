@@ -28,7 +28,7 @@ import { PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
 import { DmView } from './dm-view';   // 【追加 0.957】
-import { GridView, gridShade, gridSample, loadGrid, sniffGridFile } from './grid-view';   // 【追加 0.958】
+import { GridView, gridShade, gridSample, readGridFile, sniffGridFile } from './grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './grid-read';
 
 // -------------------------------------------------------------------------------------------------
@@ -953,7 +953,7 @@ export const GeoOverlay = {
     if (!map || !file || !i.gridKind) return;
     // 【修正 0.964】X Y Z の文字は、グリッドの表示で選んだ X↔Y のとおりに読む。0.963 は入れ替えずに読み、測量の X (北) Y (東) Z の
     // 並びを、表示で入れ替えていても地図では縦横を取り違えて置いた (0.963 のレビュー G-8)
-    const g: GridData = await loadGrid(file, i.gridKind, { swap: i.gridKind === 'xyz' && GridView.swap });
+    const g: GridData = await readGridFile(file, i.gridKind, { swap: i.gridKind === 'xyz' && GridView.swap });
     if (!g.valid) { i.state = '値のある升がありません'; i.warn = true; return; }
     const c4 = [affineAt(g.aff, 0, 0), affineAt(g.aff, g.nx, 0), affineAt(g.aff, 0, g.ny), affineAt(g.aff, g.nx, g.ny)];
     let crs: Crs;

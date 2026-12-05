@@ -8,7 +8,7 @@ import { ZipDelivery } from '../../src/common/zip-delivery';
 import { TextView } from '../../src/app/formats/text/text-view';
 import { ImageHold } from '../../src/app/shell/image-hold';
 import { PrintUi } from '../../src/app/shell/print';
-import { DataParse } from '../../src/app/formats/data/data-parse';
+import { DataRead } from '../../src/app/formats/data/data-read';
 import { VideoView } from '../../src/app/formats/media/video-view';
 
 const unsupported = vi.hoisted(() => vi.fn());
@@ -90,16 +90,16 @@ describe('R6 前の写真を残している間の印刷', () => {
 describe('R8 JSON の字下げで数の字面を変えない', () => {
   test('安全な整数を超える数・小数・指数・文字列の中の記号をそのまま写す', () => {
     const src = '{"id":9007199254740993,"f":0.1000,"e":1E+400,"s":"a,b:{[\\"]}","a":[],"o":{},"n":[1,{"x":null}],"t":true}';
-    const out = DataParse.pretty(src, 'json') as string;
+    const out = DataRead.pretty(src, 'json') as string;
     expect(out).toContain('"id": 9007199254740993');
     expect(out).toContain('"f": 0.1000');
     expect(out).toContain('"e": 1E+400');
     expect(out).toContain('"s": "a,b:{[\\"]}"');
     // 数以外は JSON.stringify(…, null, 2) と同じ形
     const plain = '{"a":[],"o":{},"n":[1,{"x":null}],"t":true,"u":"\u3042"}';
-    expect(DataParse.pretty(plain, 'json')).toBe(JSON.stringify(JSON.parse(plain), null, 2).replace('"あ"', '"\u3042"'));
-    expect(DataParse.pretty('{"a":', 'json')).toBeNull();
-    expect(DataParse.pretty('﻿ [ 1 , 2 ] ', 'json')).toBe('[\n  1,\n  2\n]');
+    expect(DataRead.pretty(plain, 'json')).toBe(JSON.stringify(JSON.parse(plain), null, 2).replace('"あ"', '"\u3042"'));
+    expect(DataRead.pretty('{"a":', 'json')).toBeNull();
+    expect(DataRead.pretty('﻿ [ 1 , 2 ] ', 'json')).toBe('[\n  1,\n  2\n]');
   });
 });
 

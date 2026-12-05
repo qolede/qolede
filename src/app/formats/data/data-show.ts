@@ -1,7 +1,7 @@
 // 【変更 0.561】24-data-tree.ts から分けた: 木の画面を組み立てる所 (中身は同じ。show を小さな部品に分けた)。
 import { DataOpen } from './data-open';
-import { DataParse, FMT_NAME, JsonNum, Xml } from './data-parse';
-import type { DataNode, Parsed } from './data-parse';
+import { DataRead, FMT_NAME, JsonNum, Xml } from './data-read';
+import type { DataNode, Parsed } from './data-read';
 import { DataRows } from './data-rows';
 import { DataSearch } from './data-search';
 import { DataTreeState } from './data-state';
@@ -93,7 +93,7 @@ function makeBody(name: string) {
     // 文字を選んでいる途中 (ドラッグ) なら開閉しない
     const s = window.getSelection();
     if (s && !s.isCollapsed && h.contains(s.anchorNode)) return;
-    if (DataParse.isBranch(e)) DataOpen.toggle(e);
+    if (DataRead.isBranch(e)) DataOpen.toggle(e);
   });
   return body;
 }
@@ -106,15 +106,15 @@ function openFirst(p: Parsed) {
     let budget = DataTreeState.OPEN_FIRST_MAX;
     for (const e of p.top) {
       if (!e.el) break;
-      if (!DataParse.isBranch(e)) continue;
-      const n = Math.min(DataParse.kidCount(e), DataTreeState.CHUNK);
+      if (!DataRead.isBranch(e)) continue;
+      const n = Math.min(DataRead.kidCount(e), DataTreeState.CHUNK);
       if (n > budget) break;
       DataOpen.setOpen(e, true);
       budget -= n;
     }
   }
   if (p.top.length === 1 && !small) {
-    for (const c of DataParse.kids(p.top[0]).slice(0, 50)) if (DataParse.isBranch(c) && DataParse.kids(c).length <= 50) DataOpen.setOpen(c, true);
+    for (const c of DataRead.kids(p.top[0]).slice(0, 50)) if (DataRead.isBranch(c) && DataRead.kids(c).length <= 50) DataOpen.setOpen(c, true);
   }
 }
 
@@ -219,7 +219,7 @@ export const DataShow = {
       const e = f.ks[f.i++];
       n++;
       if (f.d > depth) depth = f.d;
-      if (DataParse.isBranch(e)) st.push({ ks: DataParse.kids(e), i: 0, d: f.d + 1 });
+      if (DataRead.isBranch(e)) st.push({ ks: DataRead.kids(e), i: 0, d: f.d + 1 });
     }
     return { fmt: p.landxml ? 'LandXML (3 次元設計データの XML)' : FMT_NAME[p.fmt], nodes: n, depth, cut };   // 【変更 0.479】LandXML
   }

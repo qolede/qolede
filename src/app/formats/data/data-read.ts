@@ -150,11 +150,11 @@ export const Xml = {
   }
 };
 
-export const DataParse = {
+export const DataRead = {
   // 拡張子が木で見られる形式か
   // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor・x.toString を木の形式と見ない)
   formatOf(ext: string): DataFormat | null { return Object.prototype.hasOwnProperty.call(EXT_FMT, ext) ? EXT_FMT[ext] : null; },
-  formatName(ext: string) { const f = DataParse.formatOf(ext); return f ? FMT_NAME[f] : ''; },
+  formatName(ext: string) { const f = DataRead.formatOf(ext); return f ? FMT_NAME[f] : ''; },
   // ---- 読み取り (読み取れなければ投げる) ----
   parse(text: string, fmt: DataFormat): Parsed {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
@@ -163,13 +163,13 @@ export const DataParse = {
       const err = Xml.errorOf(doc);
       if (err) throw new FormatError(err);
       return { fmt, xml: true, landxml: LandXml.summary(doc),
-        top: Xml.kids(doc).map(n => DataParse.xmlEnt(n, '', 0, n.nodeType === 1 ? n.nodeName : null)) };
+        top: Xml.kids(doc).map(n => DataRead.xmlEnt(n, '', 0, n.nodeType === 1 ? n.nodeName : null)) };
     }
     let root: DataNode;
     let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
-      try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataParse.jsonError(text, e as Error)); }   // 【変更 0.649】D04
+      try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error)); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1, tree: true };
       dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {
@@ -195,7 +195,7 @@ export const DataParse = {
       else return { fmt, xml: false, top: docs.map((v, i) => ({ k: '文書 ' + (i + 1), v, p: '文書 ' + (i + 1), d: 0 })) };
     }
     // 上の段が入れ物なら、その中身を上の段として並べる
-    if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataParse.kids(root), dup };
+    if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataRead.kids(root), dup };
     return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0, tree: root.tree }], dup };
   },
   // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
@@ -279,7 +279,7 @@ export const DataParse = {
             seen.set(kind, i);
             nm = kind + '[' + i + ']';
           }
-          return link(DataParse.xmlEnt(c, e.p, e.d + 1, nm));
+          return link(DataRead.xmlEnt(c, e.p, e.d + 1, nm));
         });
       }
     } else if (Array.isArray(v)) {
@@ -351,7 +351,7 @@ export const DataParse = {
     if (fmt !== 'json') return null;
     const src = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
     try { JSON.parse(src); } catch (e) { return null; }
-    return DataParse.reindentJson(src);
+    return DataRead.reindentJson(src);
   },
   /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
   reindentJson(src: string): string | null {

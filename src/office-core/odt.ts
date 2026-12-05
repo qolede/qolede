@@ -676,7 +676,7 @@ export function docBorder(s: string | undefined): DocBrc {
 
 // ---- 入口 ---------------------------------------------------------------------------------------
 export type OdtDoc = DocModel & { stats: Record<string, number>; info: DocProps };
-export async function openOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc> {
+export async function readOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc> {
   const content = await z.xml('content.xml');
   if (!content) throw new OfficeError('OpenDocument の文書として読めませんでした (content.xml がありません)。');
   const optional = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odt の ' + n + ' は無くても本文を出せる', e); return null; });
@@ -692,7 +692,7 @@ export function flatOdfKind(head: string): string | null {
   const m = /<[A-Za-z_][\w.-]*:document[\s\S]*?\s[A-Za-z_][\w.-]*:mimetype\s*=\s*(["'])([^"']+)\1/.exec(head);
   return m ? odfKindOfMime(m[2]) : null;
 }
-export async function openFlatOdt(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdtDoc> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
+export async function readFlatOdt(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdtDoc> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
   const doc = parseXml(text, 'fodt', notes);
   const root = doc.documentElement;
   if (odfLocalName(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');

@@ -11,8 +11,8 @@ import { chartSvg, readOdfChart } from '../../src/office-core/odf-chart';
 import { SheetView } from '../../src/office-core/sheet-view';
 import { defaultXf } from '../../src/office-core/xlsx';
 import { cleanMath, mathString } from '../../src/office-core/odf-math';
-import { openFlatOds } from '../../src/office-core/ods';
-import { DataParse } from '../../src/app/formats/data/data-parse';
+import { readFlatOds } from '../../src/office-core/ods';
+import { DataRead } from '../../src/app/formats/data/data-read';
 import { PointRead, lazFail } from '../../src/app/formats/points/point-read';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -217,11 +217,11 @@ describe('R6 途中で切れた fods', () => {
   test('parsererror があれば知らせの文を足す。無ければ足さない', async () => {
     await withBrokenParser(async () => {
       const notes: string[] = [];
-      const { wb } = await openFlatOds(fods('<!--切れた-->'), urls(), notes);
+      const { wb } = await readFlatOds(fods('<!--切れた-->'), urls(), notes);
       expect(wb.sheets.length).toBe(1);               // 読めた所までは開く
       expect(notes).toEqual([XML_BROKEN_NOTE]);
       const ok: string[] = [];
-      await openFlatOds(fods(''), urls(), ok);
+      await readFlatOds(fods(''), urls(), ok);
       expect(ok).toEqual([]);
       expect(() => parseXml(fods('<!--切れた-->'), 'fods')).not.toThrow();   // notes を渡さない呼び方は今までどおり
     });
@@ -251,23 +251,23 @@ describe('R8 数式の mfenced', () => {
 describe('R9 データの木: 深い入れ子の JSON', () => {
   test('深さ 4 万の入れ子を根から葉まで下りても、深さの 2 乗の時間にならない', () => {
     const N = 40000;
-    const p = DataParse.parse('['.repeat(N) + ']'.repeat(N), 'json');
+    const p = DataRead.parse('['.repeat(N) + ']'.repeat(N), 'json');
     const t0 = performance.now();
     let ks = p.top, d = 0;
-    while (ks.length) { const e = ks[0]; d++; if (!DataParse.isBranch(e)) break; ks = DataParse.kids(e); }
+    while (ks.length) { const e = ks[0]; d++; if (!DataRead.isBranch(e)) break; ks = DataRead.kids(e); }
     expect(d).toBeGreaterThan(N - 3);
     expect(performance.now() - t0).toBeLessThan(2000);   // 0.887 までは 9 秒
   });
   test('NDJSON の行の中も見張りを飛ばす', () => {
-    const p = DataParse.parse('{"a":{"b":[1]}}\n', 'ndjson');
-    const a = DataParse.kids(p.top[0])[0];
+    const p = DataRead.parse('{"a":{"b":[1]}}\n', 'ndjson');
+    const a = DataRead.kids(p.top[0])[0];
     expect(a.tree).toBe(true);
-    expect(DataParse.kids(a)[0].tree).toBe(true);
+    expect(DataRead.kids(a)[0].tree).toBe(true);
   });
   test('YAML の別名の循環は今までどおり見つける', () => {
-    const p = DataParse.parse('a: &a\n  next: *a\n', 'yaml');
+    const p = DataRead.parse('a: &a\n  next: *a\n', 'yaml');
     const a = p.top[0];
-    const next = DataParse.kids(a)[0];
+    const next = DataRead.kids(a)[0];
     expect(next.k).toBe('next');
     expect(next.loop).toBe(a);
     expect(next.tree).toBeUndefined();

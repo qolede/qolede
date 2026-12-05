@@ -50,7 +50,7 @@ describe('IFC の木', () => {
 
 describe('JSON の大きな数の判定', () => {
   test('15 桁の数 (小数点つき) だけなら速い道 (数のまま)、16 桁以上なら字面を取る', async () => {
-    const { parseJsonExact, JsonNum } = await import('../../src/app/formats/data/data-parse');
+    const { parseJsonExact, JsonNum } = await import('../../src/app/formats/data/data-read');
     // 15 桁 (小数点つき 16 文字) の数は倍精度でそのまま戻るので、速い道で数のまま (0.825 までは字面を取る道に入り、1.50000000000000 を字面の入れ物にした)
     const a: any = parseJsonExact('{"c":[139.123456789012,1.50000000000000]}');
     expect(typeof a.c[0]).toBe('number');

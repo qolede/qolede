@@ -784,7 +784,7 @@ export function readOdfMeta(doc: Document | null): DocProps {
   return out;
 }
 /** ZIP の ods を読む (open から呼ぶ) */
-export async function openOdsZip(z: OfficeZip, urls: OfficeUrls, format: string) {
+export async function readOdsZip(z: OfficeZip, urls: OfficeUrls, format: string) {
   const content = await z.xml('content.xml');
   if (!content) throw new OfficeError('OpenDocument の表計算として読めませんでした (content.xml がありません)。');
   // 書式・設定・プロパティは無くても (壊れていても) 表は出せる
@@ -796,7 +796,7 @@ export async function openOdsZip(z: OfficeZip, urls: OfficeUrls, format: string)
   return { wb, props: readOdfMeta(meta) };
 }
 /** 1 つの XML の ods (.fods) を読む */
-export async function openFlatOds(text: string, urls: OfficeUrls, notes?: string[]) {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
+export async function readFlatOds(text: string, urls: OfficeUrls, notes?: string[]) {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
   const doc = parseXml(text, 'fods', notes);
   const root = doc.documentElement;
   if (odfLocalName(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');

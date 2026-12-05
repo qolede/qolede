@@ -270,13 +270,13 @@
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/formats/data/data-parse.ts",
+  "file": "app/formats/data/data-read.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
   "why": "解析して、木は textContent で作る"
  },
  {
-  "file": "app/formats/data/data-parse.ts",
+  "file": "app/formats/data/data-read.ts",
   "match": "new DOMParser().parseFromString('<', 'application/xml')",
   "method": "parse-only",
   "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.694)"
