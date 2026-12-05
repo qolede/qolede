@@ -28,7 +28,7 @@ import { PdfOutline } from '../formats/pdf/pdf-outline';   // 【追加 0.1061�
 // 【変更 0.195】レイヤー化工事写真 (SVG) にも使う。どちらのレイヤかは src() が返す受け口で吸収し、
 // 図面のときの動きは 0.194 と同じ。
 // 【追加 0.333】型。ページ送りの帯 (PageBar) に渡す供給側 (TIFF のページ・CAD のシート・Excel のシートなど)
-export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; }
+export interface PageSource { count(): number; index(): number; label(i: number): string | number; go(i: number): unknown; kind?(): string; }   // 【変更 0.1140】kind: 帯の札 (無ければ ページ・シート)
 // 【追加 0.937】色の見本の説明 (作者の依頼)。色番号 (ACI) 1〜7 は名前で、それ以外は番号、番号の無い色 (SXF・JWW など) は #rrggbb
 const ACI_NAME: Record<number, string> = { 1: '赤', 2: '黄', 3: '緑', 4: '水色', 5: '青', 6: '紫', 7: '白/黒' };
 // 【変更 0.940】番号の無い色が真っ白・真っ黒で、今の背景では反対の色で描くとき (見本もその色) は、そのことを書き添える (937-I2)。
@@ -246,6 +246,7 @@ export function currentViewKind() {
   if (f.type === 'points') return 'points';   // 【追加 0.503】
   if (f.type === 'video') return 'video';     // 【追加 0.525】
   if (f.type === 'audio') return 'audio';     // 【追加 0.740】
+  if (f.type === 'ebook') return 'ebook';     // 【追加 0.1140】EPUB
   if (TextView.active) return 'text';          // 【追加 0.179】拡張子の分からない文字のファイル
   return 'other';
 }
@@ -351,7 +352,7 @@ export const PageBar = {
     // 【追加 0.202】ファイルの位置と見分けがつくよう、「ページ」「シート」と総数を添える
     const kindEl = document.getElementById('page-kind'), totalEl = document.getElementById('page-total');
     if (kindEl) {
-      const kind = (s === CadSheetSource || s === OfficeSheetSource || s === JtdSheetSource) ? 'シート' : 'ページ';   // 【変更 0.253】一太郎のシート
+      const kind = s.kind ? s.kind() : (s === CadSheetSource || s === OfficeSheetSource || s === JtdSheetSource) ? 'シート' : 'ページ';   // 【変更 0.1140】EPUB の章   // 【変更 0.253】一太郎のシート
       kindEl.textContent = kind;
       // 【変更 0.462】札は常に出す。0.461 までは選択肢の文字に「ページ」「シート」が含まれると隠したので、一太郎では
       // 「(開いたときのシート)」に引っかかって札が消えていた。選択肢の側から「ページ」の言葉を外した (TIFF・PDF は番号だけ)

@@ -1,5 +1,6 @@
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-renderer';
 import { AppState, revokePreviewUrl } from '../base/app-state';
@@ -55,6 +56,7 @@ export function resetAppState() {
   SvgLayers.dispose();    // 【追加 0.195】
   VideoView.dispose();    // 【追加 0.525】止めないと音が残る
   AudioView.dispose();    // 【追加 0.740】
+  EpubView.dispose();     // 【追加 0.1140】
   cancelCadParse('preview');   // 【追加 0.212】
   ++AppState.previewToken;
   ++AppState.attrToken;

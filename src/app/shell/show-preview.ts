@@ -16,6 +16,7 @@ import { PointView } from '../formats/points/point-view';   // 【追加 0.503�
 import { GridView } from '../formats/geo/grid-view';   // 【追加 0.958】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { refIndexOf, refKey } from '../delivery/ref-index';
 import { TreeView } from './tree-view';
 import { NativePdf, PdfMetadata } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -78,6 +79,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   GridView.dispose();     // 【追加 0.958】
   VideoView.dispose();    // 【追加 0.525】URL を解放する前に手放す
   AudioView.dispose();    // 【追加 0.740】
+  EpubView.dispose();     // 【追加 0.1140】
   ShpView.dispose3d();   // 【追加 0.972】Shapefile の 3D の表示を閉じる
   GeoOverlay.dispose();   // 【追加 0.955】写真地図・シェープファイルの地図を閉じる (前のファイルの表示は下で全部隠す)
   if (AppState.previewUrl) {
@@ -127,7 +129,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
-    fileData.type !== 'points' && fileData.type !== 'office' && fileData.type !== 'archive' && fileData.file) {   // 【変更 0.954】書庫も URL は要らない   // 【変更 0.178】office も URL は要らない
+    fileData.type !== 'points' && fileData.type !== 'office' && fileData.type !== 'archive' && fileData.type !== 'ebook' && fileData.file) {   // 【変更 0.1140】EPUB も   // 【変更 0.954】書庫も URL は要らない   // 【変更 0.178】office も URL は要らない
     AppState.previewUrl = createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : Svgz.typed(fileData.file, fileData.name));   // 【変更 0.542】PDF は種類を固定する 【変更 0.901】SVG も (S2)
   }
   // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。

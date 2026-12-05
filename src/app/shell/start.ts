@@ -15,6 +15,7 @@ import { ImageHold } from './image-hold';   // 【追加 0.938】
 import { TextView } from '../formats/text/text-view';
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { EpubSpineSource, EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { ZipOpen } from '../delivery/zip-open';   // 【追加 0.537】
 import { RefStrip } from '../delivery/ref-strip';
 import { PreviewHooks, showPreview } from './show-preview';
@@ -759,6 +760,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザ標準操作を邪魔しない
   // 【追加 0.197】信憑性確認・改ざん検知の一覧を出しているあいだは、Esc と K だけを受ける (【変更 0.948】上のヘルプの次へ移した)
+  // 【追加 0.1140】EPUB は PageDown・PageUp・↑↓・End で本文を送る (章の端では次・前の章へ)。← → はファイル送りのまま
+  if (EpubView.key(e)) { e.preventDefault(); return; }
   switch (e.key) {
     case 'ArrowRight':
     case ' ':
@@ -1165,6 +1168,9 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
+// 【追加 0.1140】EPUB の章送りの帯と、章が変わったときの帯・状態の欄の描き直し
+EpubView.barAttach = () => PageBar.attach(EpubSpineSource);
+EpubView.changed = () => { PageBar.update(); StatusBar.update(); };
 PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); if (CadTools.r && CadTools.r !== window.currentCadRenderer) CadTools.detach(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
 PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); SecondWindow.show(false); };   // 【変更 0.1068】別の窓も今の写真・PDF に   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】

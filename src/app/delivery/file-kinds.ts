@@ -86,6 +86,11 @@ export const FileTypeConfig = {
     exts: ['wav', 'wave', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'weba'],
     icon: '🎵'
   },
+  // 【追加 0.1140】電子書籍 (EPUB)。章ごとに出し、目次・縦書き・ルビに対応する (formats/ebook)
+  ebook: {
+    exts: ['epub'],
+    icon: '📖'
+  },
   // 【追加 0.954】書庫 (フォルダの中の ZIP)。目次を出し、選べば中のファイルをツリーに広げる (delivery/zip-in-folder)。
   // 表示は PreviewStrategies に専用のものが無いので unsupported に回り、そこで ArchiveView が受ける
   // 【変更 0.959】LZH・tar・gz・tar.gz・ifcZIP も (common/archive)
@@ -173,6 +178,7 @@ export const Icons = {
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm|odp|otp|fodp|odg|otg|fodg)$/.test(ext)) return 'slide';
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';
     if (/^(odc|otc|fodc)$/.test(ext)) return 'sheet';   // 【追加 0.854】OpenDocument のグラフ
+    if (ext === 'epub') return 'doc';   // 【追加 0.1140】
     if (/^(odf|fodf|odm|otm)$/.test(ext)) return 'doc';   // 【追加 0.855】OpenDocument の数式。【追加 0.856】マスター文書   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も
     if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も
     if (/^(zip|ifczip|lzh|lha|7z|rar|gz|tgz|tar)$/.test(ext)) return 'archive';   // 【変更 0.959】ifczip・lha・tgz も

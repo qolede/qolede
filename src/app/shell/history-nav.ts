@@ -7,6 +7,7 @@ import { CadEmpty } from '../formats/cad/cad-empty';   // 【追加 0.902】【�
 import { TextView } from '../formats/text/text-view';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { GridView } from '../formats/geo/grid-view';   // 【追加 0.958】.xyz の段彩
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { showPreview } from './show-preview';
 import { TreeMode } from '../delivery/class-tree';
 import { NavScope, treeNeighborIndex } from './navigation';
@@ -78,7 +79,7 @@ export function updateNavState() {
   const R = window.currentCadRenderer;
   const cadOk = kind === 'cad' && !!R && !!R.doc && !CadEmpty.isEmpty(R);
   const textOk = kind === 'text' && TextView.active;
-  const zoomable = (cadOk || kind === 'image' || (kind === 'office' && !!OfficeView.content) || textOk ||
+  const zoomable = (cadOk || kind === 'image' || (kind === 'office' && !!OfficeView.content) || textOk || (kind === 'ebook' && !!EpubView.book) ||   // 【変更 0.1140】EPUB (文字の大きさ)
     !!(PdfPane.session && PdfPane.session.pdf));   // 【変更 0.178】office を加えた
   ['tb-fit-both', 'tb-fit-width', 'tb-fit-height', 'tb-zoom-in', 'tb-zoom-out', 'tb-zoom-100'].forEach(id => {
     const b: any = document.getElementById(id);
@@ -120,6 +121,7 @@ export const ViewCmd = {
     else if (kind === 'office') OfficeView.fit(mode);   // 【追加 0.178】
     else if (kind === 'text') TextView.fit(mode);       // 【追加 0.179】
     else if (kind === 'points') (GridView.host ? GridView : PointView).fit();        // 【追加 0.503】
+    else if (kind === 'ebook') EpubView.fit();   // 【追加 0.1140】文字の大きさを元に
   },
   zoom(factor: number) {
     const gm = geoMap();
@@ -131,6 +133,7 @@ export const ViewCmd = {
     else if (kind === 'office') OfficeView.zoomBy(factor);   // 【追加 0.178】
     else if (kind === 'text') TextView.zoomBy(factor);       // 【追加 0.179】文字の大きさ
     else if (kind === 'points') (GridView.host ? GridView : PointView).zoomBy(factor);    // 【追加 0.503】
+    else if (kind === 'ebook') EpubView.zoomBy(factor);   // 【追加 0.1140】文字の大きさ
   },
   // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) だけ
   rotate(d: number) {
@@ -167,6 +170,7 @@ export const ViewCmd = {
     else if (kind === 'office') OfficeView.setZoom(1);   // 【追加 0.178】
     else if (kind === 'text') TextView.actual();         // 【追加 0.179】
     else if (kind === 'points') (GridView.host ? GridView : PointView).fit();         // 【追加 0.503】
+    else if (kind === 'ebook') EpubView.actual();   // 【追加 0.1140】
   }
 };
 // 【変更 0.408】履歴の ← → のボタン。0.407 までは 02-app-state にあった

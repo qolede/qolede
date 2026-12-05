@@ -10,6 +10,7 @@ import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { VideoView, formatDuration } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { FileTypeConfig } from '../delivery/file-kinds';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { PhotoAuth } from '../delivery/photo-auth';
@@ -384,6 +385,21 @@ export const FileInfo = {
       html += FileInfo.row('形式', StatusBar.KIND[ext] || '音声 (' + ext.toUpperCase() + ')');
       const inf = AudioView.file === file ? AudioView.info : null;
       if (inf && formatDuration(inf.duration)) html += FileInfo.row('長さ', formatDuration(inf.duration));
+    } else if (ext === 'epub') {
+      // 【追加 0.1140】EPUB: 表示のときに読んだ目録 (表題・著者・言語・出版者・日付) と、章の数・目次・向き
+      html += FileInfo.row('形式', 'EPUB' + (EpubView.infoCache.get(file)?.version ? ' ' + EpubView.infoCache.get(file)?.version : '') + ' (電子書籍)');
+      const c = EpubView.infoCache.get(file);
+      if (c) {
+        html += FileInfo.row('表題', c.title);
+        html += FileInfo.row('著者', c.creators.join('、'));
+        html += FileInfo.row('出版者', c.publisher);
+        html += FileInfo.row('日付', c.date);
+        html += FileInfo.row('言語', c.language);
+        html += FileInfo.row('章 (読む順)', c.chapters + ' 個');
+        html += FileInfo.row('目次の項目', c.toc ? c.toc + ' 個' : 'なし');
+        html += FileInfo.row('レイアウト', (c.fixed ? '固定レイアウト' : 'リフロー') + (c.vertical ? '・縦書き' : '') + (c.rtl ? '・右開き' : ''));
+        for (const n of c.notes) html += FileInfo.row('注意', n);
+      }
     } else if (FileTypeConfig.office.exts.includes(ext)) {
       // 【追加 0.178】Excel・Word: 表示のときに読んだ概要 (文書のプロパティ) を出す
       const c = OfficeView.infoCache.get(file);
