@@ -15,7 +15,6 @@ import { Gallery, ImageView } from './gallery';
 import { TouchUi } from './touch-ui';
 import { StatusBar } from './status-bar';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.964】地図を開いているときは地図を拡大縮小する
-import { CadMeasure } from '../formats/cad/cad-measure';
 // =================================================================================================
 // ナビゲーション状態(ツールバーのボタン活性・◀▶の表示)
 // =================================================================================================
@@ -98,7 +97,6 @@ export function updateNavState() {
     if (lb.textContent !== label) { lb.textContent = label; lb.title = ol ? 'PDF のしおり (目次) を表示 / 隠す (L)' : 'レイヤを表示 / 隠す (L)'; }
     if (LayerPanel.open && !LayerPanel.available()) LayerPanel.hide();
   }
-  try { CadMeasure.sync(); } catch (e) { devLog('CadMeasure.sync', e); }   // 【追加 0.1047】図面のときだけ「測る」を出す
   if (kind === 'gallery') Gallery.reflow();   // 【変更 0.939】列数が変わったら一覧も描き直す (レビュー D2。0.938 までは apply)
   // 【追加 0.104】選択が変わるたびにステータスバーを更新する。
   try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }

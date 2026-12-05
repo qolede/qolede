@@ -35,6 +35,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare fitMode: string;      // 【追加 0.921】
   declare initialRel: number;   // 【追加 0.921】最初に描いたあと、全体に合わせた大きさに掛ける倍率 (前の図面の倍率を引き継ぐとき)
   declare overlay: ((ctx: CanvasRenderingContext2D, r: CadRenderer) => void) | null | undefined;   // 【追加 0.947】図の上に重ねて描く関数
+  declare toolOverlay: ((ctx: CanvasRenderingContext2D, r: CadRenderer) => void) | null | undefined;   // 【追加 0.1064】測る・文字を探すの印 (formats/cad/cad-tools)。overlay の後に描く
+  declare _expScale: WeakMap<CadEntity, number> | null;   // 【追加 0.1064】SXF: 部分図を展開した図形 → 部分図の倍率 (実寸で測るため)
   declare _inDimBlock: boolean | undefined;   // 【追加 0.857】寸法のブロックの中身を描いている間だけ true
   declare _lastLineWidth: any;
   declare _lastColor: any;
@@ -57,9 +59,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
   declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
   declare _compositionScale: any;
-  declare expandCut: boolean;
-  declare measuring: boolean;   // 【追加 0.1047】測っているあいだ (図形を押しても選ばない)
-  declare measureDraw: ((ctx: CanvasRenderingContext2D) => void) | null;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
+  declare expandCut: boolean;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
+  declare measuring: boolean;   // 【追加 0.1047】測っているあいだ (図形を押しても選ばない)。【変更 0.1064】formats/cad/cad-tools が欄を開いている間 true
   declare _dashLastPoint: Point2D | null;
   declare _dashLastLineType: any;
   declare _dashPhaseOffset: any;
@@ -393,6 +394,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this._sxfSeq) this._seqOf!.set(this._byLayerCache, this._sxfSeq);
     this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
     this._ownerCount = doc._sxfOrder ? new Map() : null;
+    this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
@@ -411,8 +413,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           try { transformed = expand(ent, block, doc.blocks()); } finally { DocumentPostProcessor.owners = null; }
           const ol = ent.properties().layerName;
           if (own && this._ownerCount) this._ownerCount.set(ol, (this._ownerCount.get(ol) || 0) + transformed.length);
+          const xs = Math.abs(ent.sx || 1);   // 【追加 0.1064】部分図の倍率 (用紙の mm ÷ 実寸の mm)
           for (const t of transformed) {
             if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
+            if (this._expScale && xs !== 1 && !this._expScale.has(t)) this._expScale.set(t, xs);
             pushEntity(cache, t);
           }
           return;
@@ -842,9 +846,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this.overlay && !this.isThumbnail) {
       try { this.overlay(this.ctx, this); } catch (e) { console.debug('重ね描きに失敗', e); }
     }
-    // 【追加 0.1047】測った点と線 (formats/cad/cad-measure)
-    if (this.measureDraw && !this.isThumbnail) {
-      try { this.measureDraw(this.ctx); } catch (e) { console.debug('測った線を描けません', e); }
+    if (this.toolOverlay && !this.isThumbnail) {   // 【追加 0.1064】
+      try { this.toolOverlay(this.ctx, this); } catch (e) { console.debug('測る・探すの印を描けない', e); }
     }
   }
   // -------------------------------------------------------------------------------------------------

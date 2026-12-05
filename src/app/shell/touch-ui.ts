@@ -843,6 +843,12 @@ const TouchUi_ = {
     geo.id = 'dock-geo';
     geo.hidden = true;
     if (geoBtn) { geoBtn.hidden = false; geo.appendChild(geoBtn); }
+    const ctb = document.getElementById('tb-cadtools');   // 【追加 0.1064】図面で測る・文字を探す (図面のときだけ出す)
+    const cad = document.createElement('div');
+    cad.className = 'tb-group';
+    cad.id = 'dock-cad';
+    cad.hidden = true;
+    if (ctb) { ctb.hidden = false; cad.appendChild(ctb); }
     const s3 = document.getElementById('tb-shp-3d');   // 【追加 0.972】Z 付きの Shapefile の 3D (出す・隠すは ShpView)
     if (s3) geo.appendChild(s3);
     GeoOverlay.onChange = () => TouchUi.refresh();
@@ -850,6 +856,7 @@ const TouchUi_ = {
     if (zoom) { zoom.id = 'dock-zoom'; dock.appendChild(zoom); }
     if (pdf) dock.appendChild(pdf);
     dock.appendChild(layer);
+    dock.appendChild(cad);   // 【追加 0.1064】
     dock.appendChild(geo);
     // 設定: 背景色 / ホイールの向き / ツールバーの大きさ / 共通キー優先
     const row = (label: string, node: Node | null, note?: string) => {
@@ -1578,6 +1585,7 @@ const TouchUi_ = {
     show('dock-zoom', !!(zoomBtn && !zoomBtn.disabled));
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
     show('dock-geo', GeoOverlay.offered);   // 【追加 0.955】
+    show('dock-cad', kind === 'cad' && !!window.currentCadRenderer);   // 【追加 0.1064】
     // 【追加 0.548】調べる写真が 1 枚も無い成果品では、信憑性確認のボタンを隠す (K キーは今までどおり開く)
     show('tb-auth', !TouchUi.authAvailable || TouchUi.authAvailable());
     TouchUi.updateFilePos();    // 【追加 0.202】
