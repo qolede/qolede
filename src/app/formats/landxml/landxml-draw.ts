@@ -488,7 +488,7 @@ class Chunks<T extends Float64Array | Uint32Array> {
   }
   get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
 }
-interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number }
+interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number; name?: string }
 
 // 【追加 0.897】点・面の数を、trim().split(/\s+/) の配列を作らずに切り出す (309 MB の LandXML で、split と配列が時間の 4 分の 1 ほど)。
 // 区切りは正規表現の \s と同じ文字。切り出した語の始めと終わりを tok に入れ、語の数を返す (max 個まで)
@@ -647,7 +647,12 @@ const Large = {
           buf = buf.slice(gt + 1);
           if (selfClose) continue;
           closeTag = '</' + mm[1] + mm[2] + '>';
-          if (mm[2] === 'Pnts') { cur = mk(); tins.push(cur); mode = 'pnts'; } else { mode = 'faces'; }
+          if (mm[2] === 'Pnts') {
+            cur = mk(); tins.push(cur); mode = 'pnts';
+            // 【追加 0.1074】面の名前 (直前の <Surface name="…">)。点群と比べる面を選ぶときに出す
+            const sm = /<(?:[\w.-]+:)?Surface\b[^>]*?\bname\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(?![\s\S]*<(?:[\w.-]+:)?Surface\b)/.exec(rest.slice(-8192));
+            if (sm) cur.name = unent(sm[1] ?? sm[2]);
+          } else { mode = 'faces'; }
         } else {
           const close = closeTag;
           const end = buf.indexOf(close);
@@ -725,6 +730,28 @@ const Large = {
     return { pos, idx, zmin: lo, zmax: hi, nPts: t.n, nTri: idx.length / 3 };
   }
 };
+
+/** 【追加 0.1074】LandXML の面 (TIN)。点は (東, 北, 高さ) の 3 つ組 (高さの無い点は NaN)、三角形は点の番号の 3 つ組 */
+export interface LandXmlSurface { name: string; pts: Float64Array; n: number; tri: Uint32Array }
+/**
+ * 【追加 0.1074】LandXML のファイルから面 (TIN) を全部読む (点群と比べるため。図の表示と同じ流し読み)。
+ * 面が無ければ空の配列。大きすぎて読めないときは FormatError ではなく Error を投げる (理由の文つき)
+ */
+export async function readLandXmlSurfaces(file: File, alive: () => boolean = () => true, progress: (frac: number, info: string) => void = () => {}): Promise<LandXmlSurface[] | null> {
+  const r = await Large.scan(file, alive, progress);
+  if (!r) return null;
+  if ('over' in r) throw new Error(r.over);
+  const out: LandXmlSurface[] = [];
+  r.tins.forEach((t, k) => {
+    if (t.n < 3 || t.faces.n < 3) return;
+    const pts = new Float64Array(t.n * 3);
+    for (let i = 0; i < pts.length; i++) pts[i] = t.pts.get(i);
+    const tri = new Uint32Array(t.faces.n);
+    for (let i = 0; i < tri.length; i++) tri[i] = t.faces.get(i);
+    out.push({ name: t.name || '面 ' + (k + 1), pts, n: t.n, tri });
+  });
+  return out;
+}
 
 const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#d6336c', '#0c8599', '#f08c00', '#5c7cfa'];
 

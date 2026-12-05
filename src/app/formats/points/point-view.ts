@@ -25,16 +25,19 @@ import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が
 import { MEASURE_LABEL, MEASURE_MIN, MEASURE_POINTS, measureCsv, measureValues } from './point-measure';   // 【追加 0.1072】
 import type { MeasureKind, MeasureResult } from './point-measure';
 import { ProfileView, bandCsv, extractBand, shiftLine } from './point-profile';   // 【追加 0.1073】
+import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
+import { ComparePanel } from './point-compare-panel';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 
-type Mode = 'rgb' | 'height' | 'inten' | 'class';
-const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
+type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
+const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類', diff: '差 (比べた相手)' };   // 【変更 0.1074】差
 
 const VS = `#version 300 es
 in vec3 aPos;
 in vec3 aCol;
 in float aInt;
 in float aCls;
+in float aDiff;        // 【追加 0.1074】比べた相手との差 (3e38 は比べられない点)
 uniform mat4 uVP;
 uniform float uSize;
 uniform vec2 uRange;   // 【変更 0.1071】色の範囲 (高さは原点からの差、強度は 0〜1)。0.1070 までは uZ (高さの全体の範囲) だけ
@@ -43,6 +46,8 @@ uniform int uMode;
 uniform bool uSwap;
 uniform vec3 uClip;   // 断面: 軸 (0 X・1 Y・2 高さ。負なら無し)・下限・上限 (原点からの差)
 uniform sampler2D uClsTex;   // 【追加 0.1071】分類の色と表示の入り切り (256 × 1。A が 0 なら描かない)
+uniform float uTol;          // 【追加 0.1074】差の規格値 (± の幅)
+uniform int uDiffShow;       // 【追加 0.1074】0 すべて・1 比べられない点を隠す・2 規格値の外だけ
 out vec3 vC;
 vec3 ramp(float t) {
   vec3 a = vec3(0.17, 0.25, 0.75), b = vec3(0.10, 0.70, 0.75), c = vec3(0.45, 0.85, 0.30), d = vec3(0.98, 0.85, 0.20), e = vec3(0.90, 0.20, 0.15);
@@ -59,6 +64,9 @@ void main() {
   }
   vec4 ct = texelFetch(uClsTex, ivec2(clamp(int(aCls + 0.5), 0, 255), 0), 0);
   if (ct.a < 0.5) { hide(); return; }
+  bool nod = aDiff > 1e37;
+  if (uDiffShow >= 1 && nod) { hide(); return; }
+  if (uDiffShow == 2 && abs(aDiff) <= uTol) { hide(); return; }
   float v = uMode == 1 ? aPos.z : aInt;
   if (uHide && (uMode == 1 || uMode == 2) && (v < uRange.x || v > uRange.y)) { hide(); return; }
   vec3 p = uSwap ? aPos.yxz : aPos;
@@ -68,6 +76,7 @@ void main() {
   if (uMode == 0) vC = aCol;
   else if (uMode == 1) vC = ramp(t);
   else if (uMode == 2) vC = vec3(t) * 0.9 + 0.1;
+  else if (uMode == 4) vC = nod ? vec3(0.45) : aDiff > uTol ? vec3(0.85, 0.1, 0.6) : aDiff < -uTol ? vec3(0.1, 0.1, 0.45) : ramp((aDiff / uTol + 1.0) * 0.5);
   else vC = ct.rgb;
 }`;
 const FS = `#version 300 es
@@ -79,6 +88,18 @@ void main() {
   if (uRound) { vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }
   o = vec4(vC, 1.0);
 }`;
+
+// 【追加 0.1074】比べる設計面 (三角形を一色で薄く)
+const MESH_VS = `#version 300 es
+in vec3 aPos;
+uniform mat4 uVP;
+uniform bool uSwap;
+void main() { vec3 p = uSwap ? aPos.yxz : aPos; gl_Position = uVP * vec4(p, 1.0); }`;
+const MESH_FS = `#version 300 es
+precision mediump float;
+uniform vec4 uCol;
+out vec4 o;
+void main() { o = uCol; }`;
 
 /**
  * 【追加 0.769】WKT の一番外の座標系の EPSG 番号 (WKT1 の AUTHORITY["EPSG","6677"]、WKT2 の ID["EPSG",6677])。無ければ ''。
@@ -149,6 +170,17 @@ export const PointView = {
   prof: null as ProfileView | null,
   profBtn: null as HTMLButtonElement | null,
   toolsEl: null as HTMLElement | null,
+  // 【追加 0.1074】設計面と比べる
+  cmp: null as ComparePanel | null,
+  cmpBtn: null as HTMLButtonElement | null,
+  diff: null as Float32Array | null,
+  diffBuf: null as WebGLBuffer | null,
+  cmpTol: 0.05,
+  cmpShow: 0,
+  meshProg: null as WebGLProgram | null,
+  meshVao: null as WebGLVertexArrayObject | null,
+  meshBufs: [] as WebGLBuffer[],
+  meshN: 0,
   resList: null as HTMLElement | null,
   vp: null as Float32Array | null,
   ov: null as HTMLCanvasElement | null,
@@ -291,6 +323,7 @@ export const PointView = {
     attr('aCol', ps.col, 3, gl.UNSIGNED_BYTE, true, [0.8, 0.8, 0.8, 1]);
     attr('aInt', ps.inten, 1, gl.FLOAT, false, [0.5, 0, 0, 1]);
     attr('aCls', ps.cls, 1, gl.UNSIGNED_BYTE, false, [0, 0, 0, 1]);
+    attr('aDiff', null, 1, gl.FLOAT, false, [NO_DIFF, 0, 0, 1]);   // 【追加 0.1074】比べるまでは「比べられない」
     gl.bindVertexArray(null);
     P.vao = vao;
     gl.enable(gl.DEPTH_TEST);
@@ -315,7 +348,7 @@ export const PointView = {
     P.mode = modes[0];
     const sel = mk('select', undefined, '点の色の付け方');
     for (const m of modes) { const o = mk('option', MODE_LABEL[m]); o.value = m; sel.appendChild(o); }
-    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.syncStyle(); P.schedule(); if (P.pmap) P.pmap.recolor(P.mode); });
+    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.syncStyle(); P.schedule(); if (P.pmap) P.pmap.recolor(P.mode === 'diff' ? 'height' : P.mode); });
     P.modeSel = sel;
     const sz = mk('select', undefined, '点の大きさ');
     [1, 2, 3, 4, 6].forEach(v => { const o = mk('option', '点 ' + v); o.value = String(v); if (v === P.size) o.selected = true; sz.appendChild(o); });
@@ -341,6 +374,10 @@ export const PointView = {
     const profBtn = btn('断面図', '平面で 2 点 (A・B) をクリックし、その線に沿った断面図を下に出す (もう一度押すと閉じる)', () => { if (P.prof || P.profPicking) P.closeProfile(); else P.startProfile(); });
     profBtn.setAttribute('aria-pressed', 'false');
     P.profBtn = profBtn;
+    // 【追加 0.1074】設計面 (LandXML の TIN) と比べる (出来形のヒートマップ)
+    const cmpBtn = btn('比べる', '設計面 (LandXML の面) との高さの差で色を付け、規格値の内の割合などを数える (もう一度押すと閉じる)', () => { if (P.cmp) P.closeCompare(); else P.openCompare(); });
+    cmpBtn.setAttribute('aria-pressed', 'false');
+    P.cmpBtn = cmpBtn;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
     for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
@@ -367,7 +404,7 @@ export const PointView = {
     const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
     styleBtn.setAttribute('aria-pressed', 'false');
     P.styleBtn = styleBtn;
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, clipSel, clipAt, clipTh);
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -637,6 +674,12 @@ export const PointView = {
     if (tt) tt.textContent = '色の範囲 (' + (pct ? '強度' : '高さ') + ')';
     const lg = P.legend;
     if (!lg) return;
+    if (P.mode === 'diff') {   // 【追加 0.1074】差の凡例 (規格値の幅。外は端の色)
+      lg.hidden = false;
+      const t = P.cmpTol;
+      drawLegend(lg, -t, t, (u: number) => diffRgb((u * 2 - 1) * t, t), (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.round(Math.abs(v) * 1000), '差 (mm)', getComputedStyle(lg).color || '#ddd');
+      return;
+    }
     lg.hidden = !ranged;
     if (!ranged) return;
     const fmt = (v: number) => pct ? Math.round(v * 100) + '%' : v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
@@ -816,7 +859,9 @@ export const PointView = {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, P.clsTex);
     gl.uniform1i(gl.getUniformLocation(P.prog, 'uClsTex'), 0);
-    gl.uniform1i(gl.getUniformLocation(P.prog, 'uMode'), { rgb: 0, height: 1, inten: 2, class: 3 }[P.mode]);
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uMode'), { rgb: 0, height: 1, inten: 2, class: 3, diff: 4 }[P.mode]);
+    gl.uniform1f(gl.getUniformLocation(P.prog, 'uTol'), Math.max(1e-6, P.cmpTol));
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uDiffShow'), P.diff ? P.cmpShow : 0);
     gl.uniform1i(gl.getUniformLocation(P.prog, 'uSwap'), P.swap ? 1 : 0);
     const cl = P.clipRange();
     gl.uniform3f(gl.getUniformLocation(P.prog, 'uClip'), P.clipAxis, cl[0], cl[1]);
@@ -824,6 +869,18 @@ export const PointView = {
     gl.bindVertexArray(P.vao);
     gl.drawArrays(gl.POINTS, 0, ps.n);
     gl.bindVertexArray(null);
+    // 【追加 0.1074】比べている設計面を薄く (奥行きは書かない)
+    if (P.meshProg && P.meshVao && P.meshN) {
+      gl.useProgram(P.meshProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(P.meshProg, 'uVP'), false, vp);
+      gl.uniform1i(gl.getUniformLocation(P.meshProg, 'uSwap'), P.swap ? 1 : 0);
+      gl.uniform4f(gl.getUniformLocation(P.meshProg, 'uCol'), 1, 0.48, 0, P.dark ? 0.22 : 0.28);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.bindVertexArray(P.meshVao);
+      gl.drawElements(gl.TRIANGLES, P.meshN, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(null);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
     if (edl && P.edlProg) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.disable(gl.DEPTH_TEST);
@@ -905,7 +962,7 @@ export const PointView = {
       return;
     }
     try {
-      P.pmap = new PointMap(P.mapBox, ps, P.zone, P.swap, P.mode);
+      P.pmap = new PointMap(P.mapBox, ps, P.zone, P.swap, P.mode === 'diff' ? 'height' : P.mode);
       P.syncMap();
       if (P.baseSel) P.pmap.setBase(P.baseSel.value as 'std' | 'photo');
       if (mi) mi.textContent = '地図: 第 ' + P.zone + ' 系 (JGD2011) として重ねています' + (P.tokyo ? ' (元は旧日本測地系なので、数百 m ずれます)' : '') + (navigator.onLine ? '' : ' (インターネットに繋がっていないため、背景の地図は出ません)') + ' ・ 向きが合わなければ X↔Y か系を変えてください';
@@ -1164,6 +1221,7 @@ export const PointView = {
   /** 点の色 (今の色の付け方。断面図が使う) */
   pointColor(i: number): [number, number, number] {
     const P = PointView, ps = P.ps as PointSet;
+    if (P.mode === 'diff') return diffRgb(P.diff ? P.diff[i] : NO_DIFF, P.cmpTol);   // 【追加 0.1074】
     if (P.mode === 'rgb' && ps.col) return [ps.col[i * 3], ps.col[i * 3 + 1], ps.col[i * 3 + 2]];
     if (P.mode === 'class') return classColor(ps.cls ? ps.cls[i] : 0);
     const [lo, hi] = P.colorRange(), span = Math.max(hi - lo, 1e-9);
@@ -1192,7 +1250,13 @@ export const PointView = {
       onSwap: () => { const t = P.profA; P.profA = P.profB; P.profB = t; P.profShift = -P.profShift; P.updateProfile(false); P.schedule(); },
       onWidth: w => { P.profW = w; P.updateProfile(true); P.schedule(); },
       onClose: () => P.closeProfile(),
-      saveCsv: () => P.saveProfileCsv()
+      saveCsv: () => P.saveProfileCsv(),
+      surface: () => {   // 【追加 0.1074】比べている設計面の線
+        const cmp = P.cmp, A = P.profA, B = P.profB;
+        if (!cmp || !cmp.diff || !A || !B) return null;
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+        return (t: number) => cmp.zAt(A[0] + (B[0] - A[0]) * t / L, A[1] + (B[1] - A[1]) * t / L);
+      }
     });
     wrap.classList.add('pv-has-prof');
     P.layoutSide();
@@ -1206,7 +1270,7 @@ export const PointView = {
     P.prof.setBand(band, Math.hypot(P.profB[0] - P.profA[0], P.profB[1] - P.profA[1]), keep);
   },
   /** 色・分類を変えたとき、断面図も描き直す */
-  refreshProfile() { if (PointView.prof) PointView.updateProfile(true); },
+  refreshProfile() { if (PointView.prof) PointView.updateProfile(true); if (PointView.cmp) PointView.cmp.refresh(); },
   saveProfileCsv() {
     const P = PointView, ps = P.ps, pr = P.prof;
     if (!ps || !pr || !pr.band) return;
@@ -1230,6 +1294,91 @@ export const PointView = {
     P.schedule();
   },
 
+  // ---- 【追加 0.1074】設計面と比べる ----
+  openCompare() {
+    const P = PointView, ps = P.ps, side = P.sideEl;
+    if (!ps || !side || P.cmp) return;
+    P.cmp = new ComparePanel(side, {
+      ps, unit: P.unit,
+      shown: () => P.shownTest(),
+      apply: d => P.setDiff(d),
+      changed: () => { if (P.cmp) { P.cmpTol = P.cmp.tol; P.cmpShow = P.cmp.show; } P.syncStyle(); P.schedule(); },
+      mesh: m => P.setMesh(m),
+      close: () => P.closeCompare()
+    });
+    P.cmpTol = P.cmp.tol; P.cmpShow = P.cmp.show;
+    if (P.cmpBtn) P.cmpBtn.setAttribute('aria-pressed', 'true');
+    P.layoutSide();
+  },
+  closeCompare() {
+    const P = PointView;
+    if (P.cmp) { P.cmp.dispose(); P.cmp = null; }
+    P.setDiff(null);
+    P.setMesh(null);
+    if (P.cmpBtn) P.cmpBtn.setAttribute('aria-pressed', 'false');
+    P.layoutSide();
+    P.focus();
+  },
+  /** 点ごとの差を描画部品に渡し、色の付け方を「差」にする (null は元に戻す) */
+  setDiff(d: Float32Array | null) {
+    const P = PointView, gl = P.gl, sel = P.modeSel;
+    if (!gl || !P.prog || !P.vao) return;
+    P.diff = d;
+    const loc = gl.getAttribLocation(P.prog, 'aDiff');
+    gl.bindVertexArray(P.vao);
+    if (d && loc >= 0) {
+      if (!P.diffBuf) P.diffBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, P.diffBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, 0, 0);
+    } else if (loc >= 0) {
+      gl.disableVertexAttribArray(loc);
+      gl.vertexAttrib4f(loc, NO_DIFF, 0, 0, 1);
+    }
+    gl.bindVertexArray(null);
+    if (!d && P.diffBuf) { gl.deleteBuffer(P.diffBuf); P.diffBuf = null; }
+    if (sel) {
+      let opt = Array.from(sel.options).find(o => o.value === 'diff');
+      if (d && !opt) { opt = document.createElement('option'); opt.value = 'diff'; opt.textContent = MODE_LABEL.diff; sel.appendChild(opt); }
+      if (!d && opt) opt.remove();
+    }
+    if (d) P.mode = 'diff';
+    else if (P.mode === 'diff') P.mode = (sel && sel.options[0] ? sel.options[0].value : 'height') as Mode;
+    if (sel) sel.value = P.mode;
+    if (P.pmap) P.pmap.recolor(P.mode === 'diff' ? 'height' : P.mode);
+    P.syncStyle();
+    P.schedule();
+  },
+  /** 設計面の三角形を描画部品に渡す (null は消す) */
+  setMesh(m: { v: Float32Array; i: Uint32Array } | null) {
+    const P = PointView, gl = P.gl;
+    if (!gl) return;
+    for (const b of P.meshBufs) gl.deleteBuffer(b);
+    P.meshBufs = [];
+    if (P.meshVao) { gl.deleteVertexArray(P.meshVao); P.meshVao = null; }
+    P.meshN = 0;
+    if (m && m.i.length) {
+      if (!P.meshProg) { try { P.meshProg = compileGlProgram(gl, MESH_VS, MESH_FS); } catch { P.schedule(); return; } }
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vb = gl.createBuffer(), ib = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(P.meshProg, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      if (vb) P.meshBufs.push(vb);
+      if (ib) P.meshBufs.push(ib);
+      P.meshVao = vao; P.meshN = m.i.length;
+    }
+    P.refreshProfile();
+    P.schedule();
+  },
+
   dispose() {
     const P = PointView;
     P.gen++;
@@ -1245,6 +1394,10 @@ export const PointView = {
       if (P.prog) gl.deleteProgram(P.prog);
       if (P.edlProg) gl.deleteProgram(P.edlProg);   // 【追加 0.1071】
       if (P.clsTex) gl.deleteTexture(P.clsTex);
+      for (const b of P.meshBufs) gl.deleteBuffer(b);   // 【追加 0.1074】
+      if (P.meshVao) gl.deleteVertexArray(P.meshVao);
+      if (P.meshProg) gl.deleteProgram(P.meshProg);
+      if (P.diffBuf) gl.deleteBuffer(P.diffBuf);
       P.dropFbo();
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
@@ -1255,6 +1408,8 @@ export const PointView = {
     P.sideEl = null; P.toolsEl = null;
     if (P.prof) { P.prof.dispose(); P.prof = null; }
     P.profPicking = false; P.profA = null; P.profB = null; P.profShift = 0; P.profBtn = null;
+    if (P.cmp) { P.cmp.dispose(); P.cmp = null; }   // 【追加 0.1074】
+    P.cmpBtn = null; P.diff = null; P.diffBuf = null; P.meshProg = null; P.meshVao = null; P.meshBufs = []; P.meshN = 0; P.cmpShow = 0;
     P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
     P.edlProg = null; P.clsTex = null; P.edlOk = true; P.rangeH = null; P.rangeI = null; P.hideOut = false; P.hidden = new Set();
