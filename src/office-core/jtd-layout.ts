@@ -5,7 +5,7 @@ import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, 
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -511,7 +511,48 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   縦書きの枠は右から左へ縦に組む。枠からはみ出た文字は出さない。表は組まない (枠の中の表は見本に無かった)
   const textBoxes: JtdxTextBox[] = (fm && fm.textBoxes) || [];
   const fixedFrames = new Set<number>((fm && fm.fixedFrames) || []);
-  const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[] }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
+  // 【追加 0.1022】回り込み (文字が枠をよけて流れる)。/Frame の語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い枠 (ezpzfile-jtd 0.5.14)。
+  //   目印のある段落の、目印の前に枠と同じ大きさの浮き (CSS の float) を入れ、目印の行から下の行を枠の横の広いほうへ流す
+  //   (ezpzfile-jtd も行ごとに枠の横の空きのいちばん広い所に組む)。横に 3 字分の空きが無ければ、画像・図形は文字を枠の下へ送る。
+  //   文字枠は段の幅の 9 割以上のものだけ文字を下へ送り (4 mm あける)、狭いものはよけない (事業所ＨＰ作成の手引きの「ここが表示される
+  //   部分」の縦の枠の横の行は、一太郎の PDF でも一太郎が折り返した行のまま並ぶ。よけると行が枠の下まで送られた)。
+  //   本文の領域の 8 割以上を覆う文字枠 (用紙の飾り枠) はよけない。表のセルの中の目印・同じ高さにもう浮きのある枠はよけない。
+  //   浮きを入れて用紙からあふれたら入れない
+  const wrapFrames = new Set<number>((fm && fm.wrapFrames) || []);
+  const wraps: { pg: JtdPage; y1: number; y2: number }[] = [];
+  const wrapAround = (a: HTMLElement, lineTop: number, x: number, y: number, w: number, hh: number, box: boolean): HTMLElement | null => {
+    const p = a.closest<HTMLElement>('.jtd-fp');
+    if (!p || p.closest('td, .jtd-tbox') || !page.body.contains(p) || !ps) return null;
+    const textTop = padT, textBottom = padT + innerH, cl = leftOf(a, page.el), cw = page.cols ? colW : innerW;
+    if (box && hh >= innerH * 0.8 && w >= innerW * 0.8) return null;
+    let y1 = Math.max(y, lineTop);
+    const y2 = Math.min(y + hh, textBottom);
+    if (y2 - y1 < 1 || y1 < textTop - 1) return null;
+    if (wraps.some(o => o.pg === page && o.y1 < y2 && y1 < o.y2)) return null;
+    const cs = getComputedStyle(p), padLeft = parseFloat(cs.paddingLeft) || 0, padRight = parseFloat(cs.paddingRight) || 0;
+    let pl = padLeft;
+    for (let e: HTMLElement | null = p; e && e !== page.el; e = e.offsetParent as HTMLElement | null) pl += e.offsetLeft;
+    const pw = p.clientWidth - padLeft - padRight;
+    const segL = x - cl, segR = cl + cw - (x + w), room = ps.fontPt * 96 / 72 * 3;
+    const full = box ? w >= cw * 0.9 : true;
+    if (box && !full) return null;   // 狭い文字枠は文字を動かさない (一太郎ビューアでも、文字は一太郎が折り返した行のまま横に並ぶ)
+    const sp = h('span', 'jtd-wrap');
+    sp.setAttribute('aria-hidden', 'true');
+    if (Math.max(segL, segR) < room) {
+      if (!full) return null;
+      sp.style.cssText = 'float:left;width:' + pw.toFixed(1) + 'px';
+      if (box) y1 = Math.max(y1, lineTop);
+    } else if (segR >= segL) sp.style.cssText = 'float:left;width:' + w.toFixed(1) + 'px;margin-left:' + (x - pl).toFixed(1) + 'px';
+    else sp.style.cssText = 'float:right;width:' + w.toFixed(1) + 'px;margin-right:' + (pl + pw - (x + w)).toFixed(1) + 'px';
+    const gap = box && full && Math.max(segL, segR) < room ? 4 * MM : 0;
+    sp.style.height = (Math.min(y2 + gap, textBottom) - y1).toFixed(1) + 'px';
+    sp.style.marginTop = (y1 - lineTop).toFixed(1) + 'px';
+    a.before(sp);
+    if (over()) { sp.remove(); return null; }
+    wraps.push({ pg: page, y1, y2 });
+    return sp;
+  };
+  const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[]; sp?: HTMLElement | null }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
   const textBoxEl = (tb: JtdxTextBox, ox: number, oy: number) => {
     const f = tb.frame;
     if (!f) return null;
@@ -562,7 +603,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     d.style.setProperty('--jtd-ls', (ls / fontMm).toFixed(4) + 'em');
     if (tb.textColor) d.style.color = tb.textColor;
     if (tb.vertical) d.classList.add('jtd-tbox-v');
-    for (const bl of tb.blocks) if (bl.type === 'paragraph') d.appendChild(fParaEl(bl));
+    // 【変更 0.1022】枠の中の段落は Qolédé が折り返す。0.1020 は本文が LineMark で改行する文書で枠の中も折り返さず (.jtd-lm)、
+    // 枠の幅を超えた行が切れていた (事業所ＨＰ作成の手引きの表紙の次の枠)
+    for (const bl of tb.blocks) if (bl.type === 'paragraph') { const pe = fParaEl(bl); pe.classList.remove('jtd-lm'); d.appendChild(pe); }
     return d;
   };
   const frameUp = (el: HTMLElement) => {
@@ -580,7 +623,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       // 【追加 0.1020】用紙に固定した枠 (/Frame の語 6 = 2) は、目印のある用紙の左上から測る (ezpzfile-jtd 0.5.14。一太郎ビューアで確かめた読み方)
       const fixed = t.frameRef !== undefined && fixedFrames.has(t.frameRef);
       const ox = fixed ? 0 : left, oy = fixed ? 0 : top;
-      for (const tb of tbs) { const el = textBoxEl(tb, ox, oy); if (el) { framed.add(tb); page.el.appendChild(el); placedBoxes.push({ tb, el, pg: page, r: [ox / MM + tb.frame!.x / 100, oy / MM + tb.frame!.y / 100, tb.frame!.w / 100, tb.frame!.h / 100] }); } }
+      const wrapIt = t.frameRef !== undefined && wrapFrames.has(t.frameRef);   // 【追加 0.1022】
+      for (const tb of tbs) {
+        const el = textBoxEl(tb, ox, oy);
+        if (!el) continue;
+        framed.add(tb); page.el.appendChild(el);
+        const f = tb.frame!;
+        placedBoxes.push({ tb, el, pg: page, r: [ox / MM + f.x / 100, oy / MM + f.y / 100, f.w / 100, f.h / 100],
+          sp: wrapIt ? wrapAround(a, top, ox + f.x / 100 * MM, oy + f.y / 100 * MM, f.w / 100 * MM, f.h / 100 * MM, true) : null });
+      }
       // 【変更 0.280】用紙より大きい枠は縦横比を保って用紙に収め、左右も用紙の中に寄せる (コードレビュー_0279 の Codex R4)。
       // 大きさや位置が数として読めない枠は置かず、framed に入れないので、末尾の一覧に残る。
       // 0.279 までは大きさをそのまま使い、置く前に framed に入れていたので、用紙の外へ出た分がどこにも出なかった
@@ -601,6 +652,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         img.style.top = Math.max(0, Math.min(y0, PH - hh)) + 'px';
         img.src = imageUrl(o);
         page.el.appendChild(img);
+        if (wrapIt) wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false);   // 【追加 0.1022】
       }
     }
   };
@@ -804,7 +856,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (w > 0 && hh > 0 && w * hh > 0.2 * small && w * hh < 0.95 * small) clash++;
   }
   const boxesBack = clash >= 3;
-  if (boxesBack) for (const p of placedBoxes) { p.el.remove(); framed.delete(p.tb); }
+  if (boxesBack) for (const p of placedBoxes) { p.el.remove(); if (p.sp) p.sp.remove(); framed.delete(p.tb); }
   // 【追加 0.1020】用紙に置いた文字枠と同じ文字の枠は、後ろの一覧に出さない
   const squash = (t: string) => t.replace(/\s/g, '');
   const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash(tb.blocks.map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : '').join(''))));
