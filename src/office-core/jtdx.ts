@@ -40,8 +40,12 @@ interface JtdxToken { kind: 'inline' | 'record' | 'ctrl' | 'text'; start: number
 /** 用紙の設定 (pageSetup の結果) */
 export interface JtdxPageSetup {
   paperMm: number[]; marginsMm: number[]; charsPerLine: number; linesPerPage: number; fontPt: number; columns: number; colGapMm: number; vertical: boolean;
-  pageNumber: { bottomMm: number; format: string; start: number } | null;
+  // 【変更 0.1019】0.267〜0.1018 の pageNumber (下の中央のページ番号だけ) を、柱 (ヘッダー・フッター) の一覧 headers と開始ページ番号 pageStart に替えた
+  headers: JtdxHeader[]; pageStart: number;
 }
+/** 【追加 0.1019】柱 (ヘッダー・フッター) 1 つ。place: 場所 1〜9 (2・3 は上、ほかは下。2 と 3・6 と 7 がそろうと奇数ページと偶数ページ)、
+ *  align: 0 左・1 中央・2 右、distMm: 用紙の端から文字の端まで (mm)、blocks: /Header の place − 1 番の中身 (headerTexts が入れる。"?" がページ番号) */
+export interface JtdxHeader { place: number; align: number; distMm: number; blocks?: JtdxBlocks | null; }
 
 export const JtdX = (() => {
   const be32 = (b: Uint8Array, o: number): number | null => (o + 4 <= b.length ? ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0 : null);
@@ -64,6 +68,11 @@ export const JtdX = (() => {
   //   "SsmgV.01" | u32 サブ数 | u32 ブロックサイズ(256) | u32 ブロック数 | ブロック…
   //   ディレクトリ: サブごとに u32 番号 | u32 0 | u32 バイト長 | u32 n | u32 n | u32 ブロック番号×n。形が合わなければ null
   function substreams(b: Uint8Array): Uint8Array[] | null {
+    const subs = substreamsIndexed(b);
+    return subs && subs.map(x => x.data);
+  }
+  // 【追加 0.1019】substreams の、ディレクトリの番号 (id) も返すもの。/Header は場所 k の柱が番号 k − 1 のサブ (ezpzfile-jtd 0.5.11)
+  function substreamsIndexed(b: Uint8Array): { id: number; data: Uint8Array }[] | null {
     if (b.length < 20 || ascii(b, 0, 8) !== 'SsmgV.01') return null;
     const subCount = be32(b, 8), blockSize = be32(b, 12), blockCount = be32(b, 16);
     if (!blockSize || !subCount || blockCount === null || subCount > 4096) return null;
@@ -74,7 +83,7 @@ export const JtdX = (() => {
     // 入力の何千倍もの大きさを確保しにいった。宣言の長さがブロックの合計を超える・範囲外のブロックを指す・
     // 足りない・全体で入力の 8 倍 (少なくとも 1 MB) を超えるものは、ブロック格納庫として読まない (null。
     // normalize は元のバイト列を返し、0.259 までと同じ読み方になる)
-    const out: Uint8Array[] = [];
+    const out: { id: number; data: Uint8Array }[] = [];
     const limit = Math.max(b.length * 8, 1 << 20);
     let total = 0;
     let o = dir;
@@ -95,7 +104,7 @@ export const JtdX = (() => {
         w += part.length;
       }
       if (w < len) return null;
-      out.push(buf);
+      out.push({ id: be32(b, o) ?? s, data: buf });
       o += 20 + n * 4;
     }
     return out;
@@ -653,8 +662,9 @@ export const JtdX = (() => {
       }
       return { f, next: i };
     };
-    const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; colGap?: number; pageStart?: number; columns?: number;
-      pageNumber?: { bottomMm: number; format: string; start: number } } = { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
+    const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; colGap?: number; pageStart?: number; columns?: number } =
+      { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
+    const headers: JtdxHeader[] = [], headerAlign = new Map<number, number>();   // 【追加 0.1019】
     for (const [tag, p] of recs) {
       if (tag === 0x1001) {
         const g = group(p, 0, [0, 4, 4, 1, 0, 1, 1, 0]);
@@ -693,11 +703,25 @@ export const JtdX = (() => {
       } else if (tag === 0x1006 && p.length && p[0] & 1) {
         const v = be32(p, 1);
         if (v !== null && v > 0) s.font = v;
-      } else if (tag === 0x3106 && p.length >= 3) {
-        // 【追加 0.267】ページ番号。03 00 の後にマスク: bit0 u8 = 出す (1)、bit1 u8 = 揃え (推測)、bit3 u16 = 用紙の下端からの距離 1/100 mm。
-        // 一太郎文書ファイル解析フォルダの 解析_ページ番号.md (sample のページ番号の出る 3 文書だけが 03 00 09 01 07 08)
-        const g = group(p, 2, [1, 1, 0, 2, 0, 0, 0, 0]);
-        if (g && g.f[0] === 1) s.pageNumber = { bottomMm: g.f[3] > 0 ? g.f[3] / 100 : 18, format: '- ? -', start: 1 };
+      } else if ((tag & 0xf0ff) === 0x3006 && (tag >> 8 & 15) >= 1 && (tag >> 8 & 15) <= 9 && p.length >= 3 && p[0] === 3) {
+        // 【変更 0.1019】柱 (ヘッダー・フッター) の場所 k (1〜9) の 3k06。03・マスク (中身なし)・マスク: bit0 u8 = 出す (1)、bit1 u8、
+        // bit2 が立つものは出さない、bit3 u16 = 用紙の端からの距離 1/100 mm。ezpzfile-jtd 0.5.11 (page.rs) の読み方。0.267〜0.1018 は
+        // 場所 1 (3106、下) のページ番号だけを読んでいた。一太郎文書ファイル解析の sample 1,137 件で柱のある 509 件を数え、
+        // 一太郎の PDF 9 件で距離・揃えが 0.4 mm 以内で合うことを確かめた (作業_ezpz0514/形式資料12〜14章の確認_20261205.md)
+        const k = tag >> 8 & 15, m = p[2];
+        let j = 3, on = false, dist = 0;
+        if (m & 1) { on = p[j] === 1; j += 1; }
+        if (m & 2) j += 1;
+        if (!(m & 4) && m & 8) dist = be16(p, j) ?? 0;
+        if (on && !(m & 4)) {
+          for (let x = headers.length - 1; x >= 0; x--) if (headers[x].place === k) headers.splice(x, 1);
+          headers.push({ place: k, align: headerAlign.get(k) ?? 0, distMm: dist / 100 });
+        }
+      } else if ((tag & 0xf0ff) === 0x3007 && (tag >> 8 & 15) >= 1 && (tag >> 8 & 15) <= 9 && p.length >= 4 && p[1] & 0x20) {
+        // 【追加 0.1019】3k07 の終わりから 2 つ目の u8 が揃え (0 左・1 中央・2 右)
+        const k = tag >> 8 & 15, a = Math.min(p[p.length - 2], 2);
+        headerAlign.set(k, a);
+        for (const hd of headers) if (hd.place === k) hd.align = a;
       }
     }
     const mm = (v: number) => v / 100;
@@ -714,7 +738,8 @@ export const JtdX = (() => {
     let columns = s.columns || 1, colGapMm = s.colGap != null ? s.colGap / 100 : fontPt * 25.4 / 72 * 2;
     if (columns > 1 && (w - l - r - colGapMm * (columns - 1)) / columns < 20) columns = 1;
     if (columns === 1) colGapMm = 0;
-    if (s.pageNumber && s.pageStart !== undefined && Math.abs(s.pageStart) < 100000) s.pageNumber.start = s.pageStart;   // 【追加 0.273】
+    // 【追加 0.273】開始ページ番号 (1002)。【変更 0.1019】柱の "?" に振る 1 枚目の番号として返す
+    const pageStart = s.pageStart !== undefined && Math.abs(s.pageStart) < 100000 ? s.pageStart : 1;
     return {
       paperMm: [w, h], marginsMm: [t, bo, l, r],
       // 【変更 0.393】半角の字数 ÷ 2 を切り捨てない (103 半角 = 51.5 字)。round41 で、奇数の文書の PDF の字送りが半字を残した方に合った
@@ -723,16 +748,24 @@ export const JtdX = (() => {
       fontPt,
       columns, colGapMm,   // 【追加 0.273】
       vertical: s.vertical,
-      pageNumber: s.pageNumber || null   // 【追加 0.267】(0.273 start: 開始ページ番号)
+      headers: headers.sort((a, b) => a.place - b.place), pageStart   // 【変更 0.1019】0.267〜0.1018 は pageNumber
     };
   }
-  // 【追加 0.267】/Header → ページ番号の書式 ("?" が番号の位置)。本文と同じブロック格納庫。sample の 10 文書はすべて "- ? -"
-  function pageNumberFormat(b: Uint8Array | null): string | null {
-    const d = b && documentUnits(b);
-    if (!d) return null;
-    let s = '';
-    for (const w of d.units) { if (w === 0) break; if (w >= 0x20) s += String.fromCharCode(w); }
-    return s.includes('?') && s.length <= 40 ? s : null;
+  // 【変更 0.1019】/Header → 柱の中身。本文と同じブロック格納庫で、サブの番号 k − 1 が場所 k の柱 (ezpzfile-jtd 0.5.11)。
+  // 各サブは TextV.01 (u32 字数・本文・書式列) で、本文と同じく段落・文字の書式に分ける。返り値: Map (サブの番号 → ブロック列)。
+  // 0.267〜0.1018 の pageNumberFormat は 0 番のサブの文字だけを読み、"?" を含むときだけページ番号の書式にしていた
+  function headerTexts(b: Uint8Array | null | undefined): Map<number, JtdxBlocks> {
+    const out = new Map<number, JtdxBlocks>();
+    const subs = b ? substreamsIndexed(b) : null;
+    if (!subs) return out;
+    for (const { id, data } of subs.slice(0, 16)) {
+      if (data.length < 12 || ascii(data, 0, 8) !== 'TextV.01' || out.has(id)) continue;
+      const n = Math.min(be32(data, 8) ?? 0, (data.length - 12) >> 1);
+      const units = toUnits(data.subarray(12, 12 + n * 2));
+      const blocks = buildBlocks(units, styleMap(styleSpans(data.subarray(12 + n * 2), n, 0)), null);
+      if (blocks.some(bl => bl.type !== 'paragraph' || bl.runs.some(r => r.text.trim()))) out.set(id, blocks);
+    }
+    return out;
   }
   // 【追加 0.261】/Font: "FontV.01" | u16 数 | 項目ごとに u16 番号、28 バイト、書体名 (UTF-16BE、0 で終わる)、12 バイト、
   //   スタイル名 (同じ形)。文字の書式の書体 (id 3) はこの番号を指す (並び順ではない。番号が飛ぶ文書がある)。
@@ -757,5 +790,5 @@ export const JtdX = (() => {
     }
     return out;
   }
-  return { normalize, parseBlocks, pageSetup, fonts, pageNumberFormat };   // 【変更 0.267】pageNumberFormat
+  return { normalize, parseBlocks, pageSetup, fonts, headerTexts };   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
 })();
