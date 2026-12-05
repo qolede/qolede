@@ -271,19 +271,65 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     // 【追加 0.1032】まず CP932 で読み、文字列がどれも UTF-8 らしければ UTF-8 で読み直す (ezjww と同じ。読み直しで失敗したら CP932 の結果)。
     //   文字列の長さは文字コードによらないので、2 回目も同じ所を読む。読み飛ばしの記録は 2 回目の分だけにする
+    // 【追加 0.1035】先頭が JwsData. なら Jw_cad の図形登録のファイル (JWS)
+    const isJws = buffer.byteLength >= 8 && String.fromCharCode(...new Uint8Array(buffer, 0, 8)) === 'JwsData.';
+    const read = (enc: 'cp932' | 'utf-8') => (isJws ? JwwReader.parseJwsAs(buffer, enc) : JwwReader.parseAs(buffer, providedFileName, enc));
     const warn = ParseWarn.snapshot();
-    const first = await JwwReader.parseAs(buffer, providedFileName, 'cp932');
+    const first = await read('cp932');
     if (!prefersUtf8(first.ev)) return first.doc;
     const after1 = ParseWarn.snapshot();
     Object.assign(ParseWarn, { count: warn.count, samples: warn.samples, solids: warn.solids });
     try {
-      const again = await JwwReader.parseAs(buffer, providedFileName, 'utf-8');
+      const again = await read('utf-8');
       again.doc.header().variables["$JWWTEXTENC"] = 'UTF-8';
       return again.doc;
     } catch (e) {
       Object.assign(ParseWarn, { count: after1.count, samples: after1.samples, solids: after1.solids });
       return first.doc;
     }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1035】Jw_cad の図形登録のファイル (JWS、先頭 JwsData.)。ezjww の JWS_FORMAT.md と jws/parser.rs のとおり、
+   * 452 バイトの決まった見出し (200 から版、204 から挿入の基準点、220 から 16 グループの縮尺、420 から範囲) のあとに、
+   * JWW と同じ図形の一覧と部分図の一覧が続く。版 351・420・600・700。Jw_cad 10.02 の旧形式の保存は見出しが 600 で図形のクラスの版が 700 なので、
+   * クラスの版が 351〜700 のどれかで見出しと違えば、クラスの版で読む。座標は用紙の mm のまま (基準点を引かない。ezjww と同じ)。
+   * 用紙・レイヤ名・色の表は持たないので、既定の色と線種で、用紙に並べずに描く
+   */
+  static async parseJwsAs(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8') {
+    if (buffer.byteLength < 452) throw new FormatError('JWS: 見出し (452 バイト) の途中で終わっています');
+    const reader = new JwwBinaryReader(buffer, enc);
+    reader.setPosition(200);
+    const hv = reader.readDword();
+    if (![351, 420, 600, 700].includes(hv)) throw new UserError('この版の JWS (図形登録のファイル) は読めません: ' + hv);
+    const ox = reader.readDouble(), oy = reader.readDouble();
+    const scales: number[] = [];
+    for (let g = 0; g < 16; g++) scales.push(reader.readDouble());
+    // 図形の一覧の最初のクラスの版 (件数のあとの FF FF・版・名前の長さ・CData…)
+    let version = hv;
+    {
+      let at = 452;
+      if (reader.peekWord(at) === 0xFFFF) at += 4;
+      at += 2;
+      if (at + 6 <= buffer.byteLength && reader.peekWord(at) === 0xFFFF) {
+        const sch = reader.peekWord(at + 2);
+        if ([351, 420, 600, 700].includes(sch)) version = sch;
+      }
+    }
+    reader.setPosition(452);
+    const count = JwwReader.readCount(reader);
+    const { entities, blocks, rasters, layers } = JwwReader.readBody(reader, version, count, new Set(), false);
+    const header = new CadHeader({ "$JWSVERSION": String(hv), "$JWWVERSION": String(hv) });
+    const doc = new CadDocument(header, layers, blocks, entities, [], JwwReader.jwwLineTypes());
+    if (rasters.length) doc._sxfRasters = rasters;
+    const used = new Set<number>();
+    for (const e of entities) { const g = reader.layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); }
+    doc._jww = {
+      paper: '',
+      groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: '', scale: scales[g] > 0 && isFinite(scales[g]) ? scales[g] : 1 })),
+      symbol: { x: ox, y: oy }
+    };
+    return { doc, ev: reader.ev };
   }
   // -------------------------------------------------------------------------------------------------
   static async parseAs(buffer: ArrayBuffer, providedFileName: string | null, enc: 'cp932' | 'utf-8') {
@@ -352,61 +398,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (entityStart < 0) throw new FormatError("Could not find entity data section");
       entityCount = JwwReader.readMfcCount(reader, entityStart);
     }
-    const mfc = new MfcClassTracker();
-    let entities: CadEntity[] = [];
-    const blocks: Record<string, CadBlock> = {};
-    let listDone = true;   // 【追加 0.1031】図形の一覧を終わりまで読めたか (読めなければ後ろの部分図・画像の場所が分からない)
-    for (let i = 0; i < entityCount; i++) {
-      // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
-      let className;
-      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); listDone = false; break; }
-      if (!className) continue;   // 【変更 0.1030】空のオブジェクトは番号を使わない (0.1029 までは 1 つ進めていた)
-      try {
-        JwwReader.parseEntityInto(reader, className, version, entities);
-      } catch (e) {
-        ParseWarn.skip("JwwReader.parseEntityInto", e);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
-        listDone = false;
-        break;
-      }
-    }
-    // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
-    // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
-    // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
-    // 「View_Direct2d = 0」等)。これは可視の図面内容ではなく、jw_cad自身も
-    // 画面上には表示しない。以前はこれをそのまま図面エンティティとして扱って
-    // いたため、図面全体のバウンディングボックス計算がy=-1000まで異常に拡大され、
-    // 本来1ページに収まるはずの図面が「複数ページへの分割が必要」と誤判定され、
-    // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
-    // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
-    entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
-    const blocksDone = JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
-    // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
-    const images = version >= 700 && listDone && blocksDone ? JwwReader.readImageList(reader) : [];
-    const rasters = JwwReader.placeImages(entities, blocks, images);
-    JwwReader.applyTextHeightCorrection(entities, blocks);
-    const expanded = [];
-    const toRemove = new Set();
-    const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
-    // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
-    for (const e of entities) {
-      if (e instanceof CadInsert) {
-        const b = blocks[e.blockName()];
-        if (b) {
-          for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
-          toRemove.add(e);
-        }
-      }
-    }
-    entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
-    // 【修正 0.872】寸法の文字の重複除去は呼ばない。JWW に寸法ブロックは無く (寸法データは文字を 1 つだけ持つ)、0.871 までは面積表の同じ値の行などを消していた
-    // (見本の mensekihyo.jww で 48 個のうち 4 個。0.848 のレビュー C3)
-    const layers: Record<string, CadLayer> = {
-      "0": CadLayer.defaultLayer()
-    };
-    for (const e of entities) {
-      const ln = e._props.layerName;
-      if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
-    }
+    const body = JwwReader.readBody(reader, version, entityCount, hidden, true);
+    let entities = body.entities;
+    const { blocks, rasters, layers } = body;
     const paper = JwwReader.paperSize(paperSizeCode);
     const paperW = paper ? paper.w : 0,
       paperH = paper ? paper.h : 0;
@@ -663,11 +657,67 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   static JWW_SCREEN_COLORS = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
   // -------------------------------------------------------------------------------------------------
   /**
-   * 【追加 0.758】見出しの色の表を読む。jwdatafmt.txt の見出しの並びのとおり先頭から順に読み、
-   * 画面表示色 (色番号 0〜9) と、Ver4.20 以降は SXF 対応拡張線色の画面表示色 (0〜256) を取る。
-   * 図形の読み (途中を飛ばして図形の始まりを探す) とは別の読み手で読むので、ここが失敗しても図形は今までどおり読める。
-   * 色の値 (COLORREF = 0x00BBGGRR) が色として有り得ない、または途中で切れたときは null (既定の色を使う)。
+   * 【変更 0.1035】図形の一覧・部分図の一覧・同梱画像と、部分図の展開・レイヤ。0.1034 までは parse の中。JWS (図形登録のファイル) と共通にした
    */
+  static readBody(reader: JwwBinaryReader, version: number, entityCount: number, hidden: Set<string>, withImages: boolean) {
+    const mfc = new MfcClassTracker();
+    let entities: CadEntity[] = [];
+    const blocks: Record<string, CadBlock> = {};
+    let listDone = true;   // 【追加 0.1031】図形の一覧を終わりまで読めたか (読めなければ後ろの部分図・画像の場所が分からない)
+    for (let i = 0; i < entityCount; i++) {
+      // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
+      let className;
+      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); listDone = false; break; }
+      if (!className) continue;   // 【変更 0.1030】空のオブジェクトは番号を使わない (0.1029 までは 1 つ進めていた)
+      try {
+        JwwReader.parseEntityInto(reader, className, version, entities);
+      } catch (e) {
+        ParseWarn.skip("JwwReader.parseEntityInto", e);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
+        listDone = false;
+        break;
+      }
+    }
+    // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
+    // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
+    // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
+    // 「View_Direct2d = 0」等)。これは可視の図面内容ではなく、jw_cad自身も
+    // 画面上には表示しない。以前はこれをそのまま図面エンティティとして扱って
+    // いたため、図面全体のバウンディングボックス計算がy=-1000まで異常に拡大され、
+    // 本来1ページに収まるはずの図面が「複数ページへの分割が必要」と誤判定され、
+    // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
+    // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
+    entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
+    const blocksDone = JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
+    // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
+    const images = version >= 700 && listDone && blocksDone && withImages ? JwwReader.readImageList(reader) : [];
+    const rasters = JwwReader.placeImages(entities, blocks, images);
+    JwwReader.applyTextHeightCorrection(entities, blocks);
+    const expanded = [];
+    const toRemove = new Set();
+    const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
+    // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
+    for (const e of entities) {
+      if (e instanceof CadInsert) {
+        const b = blocks[e.blockName()];
+        if (b) {
+          for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
+          toRemove.add(e);
+        }
+      }
+    }
+    entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない。JWW に寸法ブロックは無く (寸法データは文字を 1 つだけ持つ)、0.871 までは面積表の同じ値の行などを消していた
+    // (見本の mensekihyo.jww で 48 個のうち 4 個。0.848 のレビュー C3)
+    const layers: Record<string, CadLayer> = {
+      "0": CadLayer.defaultLayer()
+    };
+    for (const e of entities) {
+      const ln = e._props.layerName;
+      if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
+    }
+    return { entities, blocks, rasters, layers };
+  }
+  // -------------------------------------------------------------------------------------------------
   /**
    * 【追加 0.1033】用紙の大きさのコード。0〜4 は A0〜A4、8〜11 は 2A〜5A (どれも横長。zumen の jww.md と同じ)。
    * 5〜7 と 12 以上 (10m・50m・100m など) は用紙の大きさが無いものとして、今までどおり用紙に並べない。0.1032 までは 0〜4 だけ
@@ -701,7 +751,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /**
    * 【変更 0.1033】見出しを読む (0.758〜0.1032 は readHeaderColors で色の表だけ)。色の表に加えて、レイヤ名 256・グループ名 16 と、
    * 版 700 では見出しの終わりの位置 (ezjww の header_end_v700 と同じ並び。図形の無い図面で図形の一覧を見つけるのに使う)。
-   * 読めない所があれば、そこまでに読めたものを返す
+   * 読めない所があれば、そこまでに読めたものを返す。
+   * 【追加 0.758 の説明】jwdatafmt.txt の見出しの並びのとおり先頭から順に読み、画面表示色 (色番号 0〜9) と、Ver4.20 以降は
+   * SXF 対応拡張線色の画面表示色 (0〜256) を取る。図形の読み (途中を飛ばして図形の始まりを探す) とは別の読み手で読むので、
+   * ここが失敗しても図形は今までどおり読める。色の値 (COLORREF = 0x00BBGGRR) が色として有り得ないときは色の表を null (既定の色を使う)
    */
   static readHeader(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932'): JwwHeaderInfo {
     const info: JwwHeaderInfo = { colors: null, layerNames: [], groupNames: [], end: -1, ev: { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 }, lineTypes: {}, lineTypeNames: {} };

@@ -1305,7 +1305,7 @@ export function ownEntry<T>(table: Record<string, T> | null | undefined, name: s
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
-  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }> };   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
+  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number } };   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
   declare _sxfFiles?: string[];    // 【追加 0.579】ATRU の属性「ファイル名」の値
