@@ -54,9 +54,9 @@ function huff(freq, limit) {
   return { len, code: codes(len) };
 }
 
-/** data を -lh5- (np 14・pbit 4・辞書 8 KB)、-lh6- (16・5・32 KB)、-lh7- (17・5・64 KB) で圧縮する */
+/** data を -lh5- (np 14・pbit 4・辞書 8 KB)、-lh6- (16・5・32 KB)、-lh7- (17・5・64 KB) で圧縮する。【追加 0.1110】-lh4- (13・4・4 KB) も */
 export function lhEncode(data, method = 5) {
-  const np = method === 5 ? 14 : method === 6 ? 16 : 17, pbit = method === 5 ? 4 : 5, dict = method === 5 ? 8192 : method === 6 ? 32768 : 65536;
+  const np = method === 4 ? 13 : method === 5 ? 14 : method === 6 ? 16 : 17, pbit = method <= 5 ? 4 : 5, dict = method === 4 ? 4096 : method === 5 ? 8192 : method === 6 ? 32768 : 65536;
   const toks = [];
   const head = new Map();
   for (let i = 0; i < data.length;) {
@@ -125,14 +125,85 @@ export function lhEncode(data, method = 5) {
   return bw.done();
 }
 
+// 【追加 0.1110】-lh1- の符号器 (LHarc 1.x。奥村晴彦氏の LZHUF の組み方)。辞書 4 KB (最初は空白)、一致の長さ 3〜60、
+// 文字と長さは適応型のハフマン符号、距離の上の 6 ビットは決まった表の符号。展開側 (src/common/lh5 の lh1Decode) とは別に書いた。
+// far を true にすると、最初の空白の辞書を指す一致も作る (展開の前の辞書が空白であることを試す)
+export function lh1Encode(data, far = false) {
+  const N = 314, T = N * 2 - 1, R = T - 1, MAXF = 0x8000, RING = 4096;
+  const freq = new Array(T + 1).fill(0), son = new Array(T).fill(0), prnt = new Array(T + N).fill(0);
+  for (let i = 0; i < N; i++) { freq[i] = 1; son[i] = i + T; prnt[i + T] = i; }
+  for (let i = 0, j = N; j <= R; i += 2, j++) { freq[j] = freq[i] + freq[i + 1]; son[j] = i; prnt[i] = prnt[i + 1] = j; }
+  freq[T] = 0xffffffff; prnt[R] = 0;
+  const reconst = () => {
+    let j = 0;
+    for (let i = 0; i < T; i++) if (son[i] >= T) { freq[j] = (freq[i] + 1) >>> 1; son[j] = son[i]; j++; }
+    for (let i = 0, k = N; k < T; i += 2, k++) {
+      const f = freq[i] + freq[i + 1];
+      let at = k - 1; while (f < freq[at]) at--; at++;
+      freq.splice(at, 0, f); freq.splice(k + 1, 1);
+      son.splice(at, 0, i); son.splice(k + 1, 1);
+    }
+    for (let i = 0; i < T; i++) { const x = son[i]; if (x >= T) prnt[x] = i; else prnt[x] = prnt[x + 1] = i; }
+  };
+  const update = (c) => {
+    if (freq[R] === MAXF) reconst();
+    let n = prnt[c + T];
+    do {
+      const k = ++freq[n];
+      let l = n + 1;
+      if (k > freq[l]) {
+        while (k > freq[++l]); l--;
+        freq[n] = freq[l]; freq[l] = k;
+        const i = son[n]; prnt[i] = l; if (i < T) prnt[i + 1] = l;
+        const j = son[l]; son[l] = i; prnt[j] = n; if (j < T) prnt[j + 1] = n;
+        son[n] = j; n = l;
+      }
+      n = prnt[n];
+    } while (n !== 0);
+  };
+  const bw = new Bits();
+  // 記号 c の符号: 葉の置き場 (prnt[c + T]) から根までの道 (兄弟の組の 2 番目なら 1) を、根の側から出す
+  const putSym = (c) => {
+    const path = [];
+    for (let x = prnt[c + T]; x !== R;) { const p = prnt[x]; path.push(x - son[p]); x = p; }
+    for (let i = path.length - 1; i >= 0; i--) bw.put(path[i], 1);
+    update(c);
+  };
+  // 距離の上の 6 ビットの符号 (長さ 3〜8 の符号を順に振る)
+  const counts = [1, 3, 8, 12, 24, 16], pcode = [], plen = [];
+  { let code = 0; counts.forEach((n, i) => { const bits = i + 3; for (let j = 0; j < n; j++) { pcode.push(code >>> (8 - bits)); plen.push(bits); code += 1 << (8 - bits); } }); }
+  const ring = new Uint8Array(RING).fill(0x20);
+  let r = 0;
+  const push = (b) => { ring[r] = b; r = (r + 1) & (RING - 1); };
+  for (let i = 0; i < data.length;) {
+    // 辞書 (直前 4096 バイト。最初は空白) から貪欲に一致を探す
+    let best = 0, bestOff = 0;
+    const lim = far ? RING - 2 : Math.min(i, 1024);
+    for (let off = 0; off < lim; off++) {
+      // k バイト目の元: 一致の中で書いたばかりの所 (k > off) は、この一致の前の方の中身
+      const src = (k) => (k <= off ? ring[(r - off - 1 + k) & (RING - 1)] : data[i + k - off - 1]);
+      let l = 0;
+      while (l < 60 && i + l < data.length && src(l) === data[i + l]) l++;
+      if (l > best) { best = l; bestOff = off; if (l === 60) break; }
+    }
+    if (best >= 3) {
+      putSym(256 + best - 3);
+      bw.put(pcode[bestOff >>> 6], plen[bestOff >>> 6]); bw.put(bestOff & 63, 6);
+      for (let k = 0; k < best; k++) push(data[i + k]);
+      i += best;
+    } else { putSym(data[i]); push(data[i]); i++; }
+  }
+  return bw.done();
+}
+
 const le16 = (v) => [v & 255, (v >>> 8) & 255];
 const le32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
 const ascii = (s) => Array.from(s, c => c.charCodeAt(0));
 
-/** 1 件の LZH の中身。name・dir はバイト列 (Shift_JIS も渡せる)。method は 'lh0'・'lh5'・'lh6'・'lh7'・'lh1' (中身はそのまま入れる)・'lhd' */
+/** 1 件の LZH の中身。name・dir はバイト列 (Shift_JIS も渡せる)。method は 'lh0'・'lh1'・'lh4'・'lh5'・'lh6'・'lh7'・'lhd'、ほか (lh3 など) は中身をそのまま入れる */
 export function lzhEntry({ name, dir = null, data = new Uint8Array(0), method = 'lh5', level = 1, crc = null, dos = 0x5a2a6000 }) {
   const m = '-' + method + '-';
-  const body = method === 'lh5' ? lhEncode(data, 5) : method === 'lh6' ? lhEncode(data, 6) : method === 'lh7' ? lhEncode(data, 7) : method === 'lhd' ? new Uint8Array(0) : data;
+  const body = method === 'lh4' ? lhEncode(data, 4) : method === 'lh1' ? lh1Encode(data) : method === 'lh5' ? lhEncode(data, 5) : method === 'lh6' ? lhEncode(data, 6) : method === 'lh7' ? lhEncode(data, 7) : method === 'lhd' ? new Uint8Array(0) : data;
   const c = crc === null ? CRC16(data) : crc;
   const size = method === 'lhd' ? 0 : data.length;
   if (level === 0) {
