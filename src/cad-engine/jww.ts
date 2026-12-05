@@ -1,5 +1,4 @@
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
-import { JWW_BLOCK_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
@@ -240,10 +239,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
       let className;
       try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); break; }
-      if (!className) {
-        mfc.registerObject();
-        continue;
-      }
+      if (!className) continue;   // 【変更 0.1030】空のオブジェクトは番号を使わない (0.1029 までは 1 つ進めていた)
       try {
         JwwReader.parseEntityInto(reader, className, version, entities);
       } catch (e) {
@@ -351,7 +347,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * Reads an MFC class tag and returns the class name.
    * Handles both new class registrations (0xFFFF) and existing class references (0x8xxx).
    */
-  static readMfcClassTag(reader: JwwBinaryReader, mfc: MfcClassTracker) {
+  static readMfcClassTag(reader: JwwBinaryReader, mfc: MfcClassTracker): string {
+    // 【変更 0.1030】戻り値は 3 通り: クラスの名前、空の文字列 (空のオブジェクト。MFC の wNullTag = 0、他の CAD が書く 0x8000)、
+    //   例外 (既出のオブジェクトへの参照、覚えていないクラスの番号)。ezjww (MIT) の read_object_tag と同じ扱い。
+    //   0.1029 までは空のオブジェクトも番号を 1 つ進め (呼び出し側でもう 1 つ)、覚えていないクラスの番号は undefined を返して
+    //   読み続けたので、その後のクラスの番号がずれ、読み位置もずれたまま図形を読んでいた。
     const tag = reader.readWord();
     if (tag === 0xFFFF) {
       reader.readWord();
@@ -360,21 +360,21 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       mfc.registerClass(className);
       mfc.registerObject();
       return className;
-    } else if (tag === 0x7FFF) {
-      // 【修正 0.858】MFC は、通し番号が 0x7FFF 以上になると WORD 0x7FFF に続けて DWORD で書く (最上位ビットが立っていればクラスの番号)。
-      //   0.857 までは 0x7FFF を「クラスなし」と読んで DWORD を残し、図形が約 3 万個を超えた図面で、その後に初めて出た種類の
-      //   2 個目から読み位置がずれた (2 つ目以降のブロック定義が全部無くなる)。0.802 のレビューの C2。
-      const big = reader.readDword() >>> 0;
-      if ((big & 0x80000000) === 0) return null;   // 既出の図形そのものへの参照 (jw_cad は書かない)
-      const className = mfc.classAtIndexStr(big & 0x7FFFFFFF);
-      mfc.registerObject();
-      return className;
-    } else if ((tag & 0x8000) !== 0) {
-      const className = mfc.classAtIndexStr(tag & 0x7FFF);
+    }
+    // 【修正 0.858】MFC は、通し番号が 0x7FFF 以上になると WORD 0x7FFF に続けて DWORD で書く (最上位ビットが立っていればクラスの番号)。
+    //   0.857 までは 0x7FFF を「クラスなし」と読んで DWORD を残し、図形が約 3 万個を超えた図面で、その後に初めて出た種類の
+    //   2 個目から読み位置がずれた (2 つ目以降のブロック定義が全部無くなる)。0.802 のレビューの C2。
+    const big = tag === 0x7FFF ? reader.readDword() >>> 0 : (((tag & 0x8000) << 16) | (tag & 0x7FFF)) >>> 0;
+    if ((big & 0x80000000) !== 0) {
+      const pid = big & 0x7FFFFFFF;
+      if (pid === 0) return '';
+      const className = mfc.classAtIndexStr(pid);
+      if (!className) throw new FormatError('JWW: 覚えていないクラスの番号 ' + pid);
       mfc.registerObject();
       return className;
     }
-    return null;
+    if (big === 0) return '';
+    throw new FormatError('JWW: 既に読んだオブジェクトへの参照 ' + big + ' (Jw_cad は書かない)');
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.604】jw_cad の線種の番号 → 線種の名前 (コードレビュー_0602 の R1)。
@@ -567,11 +567,17 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       text = reader.readCString();
     // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
     // Use sizeY directly as the character height, matching LibreCAD behavior.
-    let h = sizeY;
-    if (h <= 0) h = Math.abs(sizeX);
-    if (h <= 0) h = 2.5;
+    // 【変更 0.1030】Jw_cad 10.03 から、文字の大きさにマイナスを入れられる (横がマイナスなら左右、縦がマイナスなら上下に裏返した文字)。
+    //   大きさは絶対値で組み、裏返しは DXF の文字と同じ印 (mirror: 2 左右・4 上下。始点を軸に裏返す) で描く。
+    //   0.1029 までは、縦がマイナスだと横の絶対値を高さにし、横がマイナスだと幅の比を 1 にして、裏返さずに描いていた。
+    const mirror = (sizeX < 0 ? 2 : 0) | (sizeY < 0 ? 4 : 0);
+    const ax = Math.abs(sizeX);
+    let h = Math.abs(sizeY);
+    if (!(h > 0)) h = ax;
+    if (!(h > 0)) h = 2.5;
     const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
-    JwwReader.applyTextPitch(t, sizeX, h, spacing, Math.hypot(ex - sx, ey - sy));
+    if (mirror) t.mirror = mirror;
+    JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
     return t;
   }
   // -------------------------------------------------------------------------------------------------
@@ -762,24 +768,33 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // ---- Block definitions (CDataList) ----
   static parseBlockDefinitions(reader: JwwBinaryReader, mfc: MfcClassTracker, blocks: Record<string, CadBlock>, version: number) {
-    if (reader.remaining() < 4) return;
+    if (reader.remaining() < 2) return;
+    // 【変更 0.1030】件数は MFC の ReadCount (WORD。0xFFFF なら続く DWORD)。部分図の中の図形の件数も同じ。
+    //   0.1029 までは WORD だけを読み、10,000 件を超えたら部分図を全部捨てていた (ezjww の issue #17 と同じ不具合)。
+    //   件数で先に場所を取らず、読めた分だけ足す。壊れた件数でもファイルの終わりで止まる。
+    //   空のオブジェクトの印は飛ばす (0.1029 までは そこで止めていた)。
     try {
-      const bCnt = reader.readWord();
-      if (bCnt <= 0 || bCnt > JWW_BLOCK_ENTRIES) return;
+      const bCnt = JwwReader.readCount(reader);
+      // ezjww 0.6 より前の書き方 (件数を DWORD で書いた) も読む: 件数の後ろが 00 00 FF FF なら上位の WORD を飛ばす
+      if (bCnt > 0 && bCnt < 0xFFFF && reader.remaining() >= 4 && reader.peekDword(reader.position()) === 0xFFFF0000) reader.setPosition(reader.position() + 2);
       for (let i = 0; i < bCnt; i++) {
-        if (JwwReader.readMfcClassTag(reader, mfc) !== "CDataList") break;
+        const cls = JwwReader.readMfcClassTag(reader, mfc);
+        if (cls === '') continue;
+        if (cls !== "CDataList") break;
         JwwReader.readCDataBase(reader, version);
         const bNum = reader.readDword();
-        reader.readDword();
-        reader.readDword();
+        reader.readDword();   // 参照されているか
+        reader.readDword();   // 作った時刻 (CTime)
         const bName = reader.readCString(),
-          nCnt = reader.readWord();
+          nCnt = JwwReader.readCount(reader);
         const bEnts: CadEntity[] = [];
         for (let j = 0; j < nCnt; j++) {
           const nCls = JwwReader.readMfcClassTag(reader, mfc);
-          if (nCls) try {
+          if (!nCls) continue;
+          try {
             JwwReader.parseEntityInto(reader, nCls, version, bEnts);
           } catch (e) {
+            ParseWarn.skip("JwwReader.blockEntity", e);
             break;
           }
         }
@@ -791,8 +806,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         }
       }
     } catch (e) {
-      console.warn("JWW Block parsing error:", e);
+      ParseWarn.skip("JwwReader.parseBlockDefinitions", e);   // 【変更 0.1030】読めた部分図は残す (console.warn だけだった)
     }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1030】MFC の CArchive::ReadCount。WORD の件数、0xFFFF なら続く DWORD が件数 */
+  static readCount(reader: JwwBinaryReader) {
+    const w = reader.readWord();
+    return w === 0xFFFF ? reader.readDword() >>> 0 : w;
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -854,6 +875,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
+        if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
         entities[i] = nt;
       }
     }
