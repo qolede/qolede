@@ -15,7 +15,9 @@ export type W2dShape =
   | { k: 'mark'; p: number[]; s: W2dStyle }
   | { k: 'bez'; p: number[]; s: W2dStyle }
   | { k: 'ell'; c: number[]; a: number; b: number; start: number; end: number; tilt: number; s: W2dStyle }
-  | { k: 'text'; p: number[]; text: string; h: number; s: W2dStyle };
+  | { k: 'text'; p: number[]; text: string; h: number; s: W2dStyle }
+  // 【追加 0.1091】画像。p は左下・右上 (論理座標)、map は色表 (r, g, b, a の平らな並び)、data は中身 (形は dwf-image が読む)
+  | { k: 'image'; p: number[]; format: string; cols: number; rows: number; map: number[]; data: Uint8Array; s: W2dStyle };
 
 type Node = string | Node[];
 /** 拡張 ASCII の ( … ) を木にする。文字列は「'」を外したものを { q: } ではなく文字列で返す */
@@ -102,6 +104,9 @@ function patternName(n: string) {
   return s.includes('dot') ? 'DWF_DOT' : 'DWF_DASH';
 }
 
+/** 【追加 0.1091】画像の命令の番号 → 形の名前 (ezdwf の image_format_for_opcode と同じ並び) */
+const W2D_IMAGE_FORMATS: Record<number, string> = { 2: 'bitonal_mapped', 3: 'group3x_mapped', 4: 'indexed', 5: 'mapped', 6: 'rgb', 7: 'rgba', 8: 'jpeg', 9: 'group4', 0x0c: 'png', 0x0d: 'group4x_mapped' };
+/** images は描けない画像の数 (【変更 0.1091】0.1090 までは画像の数) */
 export interface W2dResult { shapes: W2dShape[]; version: string; images: number; complete: boolean; }
 
 export function decodeW2d(input: Uint8Array): W2dResult {
@@ -174,6 +179,14 @@ export function decodeW2d(input: Uint8Array): W2dResult {
     while (p < b.length && !white(b[p]) && b[p] !== 0x28 && b[p] !== 0x29) p++;
     return decodeBytes(b.subarray(s0, p));
   };
+  /** 【追加 0.1091】数えた UTF-16 の文字 (00.32 より前の文字の命令) */
+  const utf16Counted = () => {
+    const n = count();
+    if (n * 2 > b.length - p) throw eof();
+    let t = '';
+    for (let i = 0; i < n; i++) t += String.fromCharCode(ru16());
+    return t;
+  };
   const skipCountVector = () => { const n = count(); if (!n) throw new FormatError('W2D の文字の指定が正しくない'); for (let i = 1; i < n; i++) count(); };
   const textShape = (at: number[], text: string, h: number) => { if (text) emit({ k: 'text', p: at, text, h, s: st }); };
 
@@ -198,6 +211,8 @@ export function decodeW2d(input: Uint8Array): W2dResult {
   const version = String(head[1] || '').replace(/^V/, '');
   const vm = /^(\d+)\.(\d+)/.exec(version);
   const revision = vm ? Number(vm[1]) * 100 + Number(vm[2]) : 0;
+  // 【追加 0.1091】WHIP! 2.0 の頃 (00.30 まで) の命令の形を見分ける版。分からない版は新しい形とみなす (ezdwf 0.0.16 と同じ)
+  const rev = vm ? revision : Infinity;
   p = end;
 
   const ascii = (raw: Node[]) => {
@@ -236,7 +251,23 @@ export function decodeW2d(input: Uint8Array): W2dResult {
         textShape([x, y], String(rest[2] ?? ''), 0);
         return;
       }
-      case 'Image': case 'Group4PNGImage': images++; return;
+      case 'Image': {   // 【追加 0.1091】(Image 形 番号 列 行 x0 y0 x1 y1 [(ColorMap …)] (大きさ 16 進の中身 …))
+        const v = rest.slice(4, 8).map(Number), cols = Number(rest[2]), rowsN = Number(rest[3]);
+        let map: number[] = rest[0] === 'indexed' ? colors : [], data: Uint8Array | null = null;
+        for (const n of rest.slice(8)) {
+          if (!Array.isArray(n) || !n.length) continue;
+          if (/^colou?rmap$/i.test(String(n[0]))) map = flatNums(n.slice(2));
+          else if (/^\d+$/.test(String(n[0]))) {
+            const hex = n.slice(1).filter(x => typeof x === 'string').join('').replace(/[^0-9a-fA-F]/g, '');
+            const size = Number(n[0]);
+            if (hex.length === size * 2) { data = new Uint8Array(size); for (let i = 0; i < size; i++) data[i] = parseInt(hex.substr(i * 2, 2), 16); }
+          }
+        }
+        if (data && v.length === 4 && v.every(isFinite)) emit({ k: 'image', p: v, format: String(rest[0]), cols, rows: rowsN, map, data, s: st });
+        else images++;
+        return;
+      }
+      case 'Group4PNGImage': images++; return;
       case 'EndOfDWF': p = b.length; return;
       default: return;   // 情報だけの記録 (作者・作成日・Viewport など)
     }
@@ -266,7 +297,23 @@ export function decodeW2d(input: Uint8Array): W2dResult {
     if (op === 1) {
       const enc = u8(), n = enc === 0 ? 256 : enc;
       if (p + n * 4 <= recEnd - 1) { colors = Array.from(b.subarray(p, p + n * 4)); if (colorIndex >= 0) setColorIndex(colorIndex); }
-    } else if ((op >= 2 && op <= 9) || op === 0x0c || op === 0x0d) images++;
+    } else if ((op >= 2 && op <= 9) || op === 0x0c || op === 0x0d) {
+      // 【追加 0.1091】画像: 列 u16・行 u16・左下と右上 (相対の i32 の点)・番号 i32・(色表)・大きさ i32・中身
+      const format = W2D_IMAGE_FORMATS[op];
+      const cols = ru16(), rowsN = ru16(), v: number[] = [];
+      rel32(v); rel32(v);
+      i32();
+      let map: number[] = [];
+      if (op === 2 || op === 3 || op === 5 || op === 0x0d) {
+        const enc = u8(), n = enc === 0 ? 256 : enc;
+        if (p + n * 4 > recEnd - 1) throw new FormatError('W2D の画像の色表が切れている');
+        map = Array.from(b.subarray(p, p + n * 4));
+        p += n * 4;
+      } else if (op === 4) map = colors;
+      const size = ru32();
+      if (p + size !== recEnd - 1) images++;   // 大きさが記録と合わない
+      else emit({ k: 'image', p: v, format, cols, rows: rowsN, map, data: b.slice(p, p + size), s: st });
+    }
     p = recEnd;
   };
 
@@ -276,10 +323,18 @@ export function decodeW2d(input: Uint8Array): W2dResult {
       case 0x76: visible = false; return;    // v
       case 0x46: fill = true; return;        // F
       case 0x66: fill = false; return;       // f
-      case 0x03: { colorIndex = -1; const c = [u8(), u8(), u8(), u8()]; set({ color: c }); return; }
+      case 0x03: {
+        colorIndex = -1;
+        const c = [u8(), u8(), u8(), u8()];
+        if (rev < 33) { const t = c[0]; c[0] = c[2]; c[2] = t; }   // 【追加 0.1091】00.33 より前は B G R A の順
+        set({ color: c });
+        return;
+      }
       case 0x43: setColorIndex(asciiInt()); return;   // C
       case 0x63: setColorIndex(u8()); return;   // c
       case 0x06: {   // 書体
+        // 【追加 0.1091】00.31 より前は欄の印が無く、数えた名前・飾り 1 バイト・文字集合と字の形の 4 バイトずつ (高さは文字ごと)
+        if (rev < 31) { const n = count(); if (n > b.length - p) throw eof(); p += n; u8(); i32(); i32(); return; }
         const f = ru16(), patch: Partial<W2dStyle> = {};
         if (f & 1) string();
         if (f & 2) u8();
@@ -321,8 +376,27 @@ export function decodeW2d(input: Uint8Array): W2dResult {
       case 0x52: { const c = asciiPts(1), r = asciiInt(); emit({ k: 'ell', c, a: r, b: r, start: 0, end: 65536, tilt: 0, s: st }); return; }   // R
       case 0x65: { const c: number[] = []; rel32(c); const a = ru32(), bb = ru32(), s = ru16(), e = ru16(), t = ru16(); emit({ k: 'ell', c, a, b: bb, start: s, end: e, tilt: t, s: st }); return; }   // e
       case 0x45: { const c = asciiPts(1), ax = asciiPts(1); emit({ k: 'ell', c, a: ax[0], b: ax[1], start: 0, end: 65536, tilt: 0, s: st }); return; }   // E
-      case 0x78: { const at: number[] = []; rel32(at); textShape(at, string(), 0); return; }   // x
+      case 0x78: {   // x
+        if (rev < 32) {   // 【追加 0.1091】00.32 より前は書体の形を前に持ち、文字は数えた UTF-16
+          const wscale = ru16(); ru16(); ru32(); ru16();
+          skipCountVector(); skipCountVector();
+          const rot = ru16(), h = i32();
+          set({ fontRot: rot * 360 / 65536, fontH: h, fontWidth: wscale ? wscale / 1024 : 1 });
+          const at: number[] = []; rel32(at);
+          for (let i = 0; i < 8; i++) i32();   // 外枠
+          textShape(at, utf16Counted(), 0);
+          return;
+        }
+        const at: number[] = []; rel32(at); textShape(at, string(), 0); return;
+      }
       case 0x18: {   // 文字 (外枠つき)
+        if (rev < 32) {   // 【追加 0.1091】00.32 より前は 回転 u16・高さ i32・位置・数えた UTF-16
+          const rot = ru16(), h = i32();
+          set({ fontRot: rot * 360 / 65536, fontH: h });
+          const at0: number[] = []; rel32(at0);
+          textShape(at0, utf16Counted(), 0);
+          return;
+        }
         const at: number[] = []; rel32(at);
         const text = string();
         skipCountVector(); skipCountVector();
