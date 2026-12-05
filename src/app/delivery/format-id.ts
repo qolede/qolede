@@ -55,6 +55,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   'flat-docx': { label: 'Word 文書 (フラット XML)', ext: 'xml', exts: ['xml'] },
   'flat-pptx': { label: 'PowerPoint プレゼンテーション (フラット XML)', ext: 'xml', exts: ['xml'] },
   'flat-xlsx': { label: 'Excel ブック (フラット XML)', ext: 'xml', exts: ['xml'] },
+  xmlss: { label: 'Excel XML スプレッドシート 2003', ext: 'xml', exts: ['xml'] },   // 【追加 0.1137】
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
@@ -130,8 +131,8 @@ export const FormatId = {
     if (u8.length > 752 && [0, 188, 376, 564, 752].every(o => u8[o] === 0x47)) return { key: 'mpeg2', label: 'MPEG-2 (トランスポートストリーム)' };
     // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)
     if (ext === 'xml') {
-      const fk = OfficeCore.flatOpcKindOf(u8);
-      if (fk) return { key: 'flat-' + fk };
+      const fk = OfficeCore.officeXmlKindOf(u8);   // 【変更 0.1137】XML スプレッドシート 2003 も
+      if (fk) return { key: fk === 'xmlss' ? 'xmlss' : 'flat-' + fk };
     }
     if (a8 === '\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1') {
       if (/^(jtd|jtt)$/.test(ext)) return { key: 'jtd' };
