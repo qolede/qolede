@@ -27,6 +27,8 @@ import type { MeasureKind, MeasureResult } from './point-measure';
 import { ProfileView, bandCsv, extractBand, shiftLine } from './point-profile';   // 【追加 0.1073】
 import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
+import { isNoDiff } from './point-compare';
+import { epsgOf, lasBytes, pointsCsv, polygonMask } from './point-crop';   // 【追加 0.1076】
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
@@ -38,6 +40,7 @@ in vec3 aCol;
 in float aInt;
 in float aCls;
 in float aDiff;        // 【追加 0.1074】比べた相手との差 (3e38 は比べられない点)
+in float aKeep;        // 【追加 0.1076】切り出しで残した点 (0 は描かない)
 uniform mat4 uVP;
 uniform float uSize;
 uniform vec2 uRange;   // 【変更 0.1071】色の範囲 (高さは原点からの差、強度は 0〜1)。0.1070 までは uZ (高さの全体の範囲) だけ
@@ -62,6 +65,7 @@ void main() {
     float cv = uClip.x < 0.5 ? aPos.x : (uClip.x < 1.5 ? aPos.y : aPos.z);
     if (cv < uClip.y || cv > uClip.z) { hide(); return; }
   }
+  if (aKeep < 0.5) { hide(); return; }
   vec4 ct = texelFetch(uClsTex, ivec2(clamp(int(aCls + 0.5), 0, 255), 0), 0);
   if (ct.a < 0.5) { hide(); return; }
   bool nod = aDiff > 1e37;
@@ -173,6 +177,18 @@ export const PointView = {
   // 【追加 0.1074】設計面と比べる
   cmp: null as ComparePanel | null,
   file: null as File | null,   // 【追加 0.1075】出している点群のファイル
+  // 【追加 0.1076】切り出し
+  cropping: false,                         // 多角形を描いている
+  cropPoly: [] as number[],                // 画面の多角形 (CSS 画素。x0, y0, x1, y1, …)
+  cropMouse: null as [number, number] | null,
+  cropClosed: false,                       // 多角形を閉じた (内側・外側を選ぶ前)
+  keep: null as Uint8Array | null,         // 残した点 (null は全部)
+  keepBuf: null as WebGLBuffer | null,
+  cropBox: null as HTMLElement | null,
+  cropStat: null as HTMLElement | null,
+  cropInfo: null as HTMLElement | null,
+  cropBtn: null as HTMLButtonElement | null,
+  cropApply: [] as HTMLButtonElement[],
   cmpBtn: null as HTMLButtonElement | null,
   diff: null as Float32Array | null,
   diffBuf: null as WebGLBuffer | null,
@@ -326,6 +342,7 @@ export const PointView = {
     attr('aInt', ps.inten, 1, gl.FLOAT, false, [0.5, 0, 0, 1]);
     attr('aCls', ps.cls, 1, gl.UNSIGNED_BYTE, false, [0, 0, 0, 1]);
     attr('aDiff', null, 1, gl.FLOAT, false, [NO_DIFF, 0, 0, 1]);   // 【追加 0.1074】比べるまでは「比べられない」
+    attr('aKeep', null, 1, gl.FLOAT, false, [1, 0, 0, 1]);          // 【追加 0.1076】切り出すまでは全部
     gl.bindVertexArray(null);
     P.vao = vao;
     gl.enable(gl.DEPTH_TEST);
@@ -380,6 +397,10 @@ export const PointView = {
     const cmpBtn = btn('比べる', '設計面 (LandXML の面) や別の点群との高さの差で色を付け、規格値の内の割合・土量 (盛土・切土) などを数える (もう一度押すと閉じる)', () => { if (P.cmp) P.closeCompare(); else P.openCompare(); });
     cmpBtn.setAttribute('aria-pressed', 'false');
     P.cmpBtn = cmpBtn;
+    // 【追加 0.1076】切り出し (画面に多角形を描いて、内側か外側を残す) と書き出し (LAS・CSV)
+    const cropBtn = btn('切り出し', '画面に多角形を描いて、その内側か外側の点だけを残す。残した点を LAS・CSV に書き出す', () => { if (P.cropBox && !P.cropBox.hidden) P.closeCrop(); else P.openCrop(); });
+    cropBtn.setAttribute('aria-pressed', 'false');
+    P.cropBtn = cropBtn;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
     for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
@@ -406,7 +427,7 @@ export const PointView = {
     const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
     styleBtn.setAttribute('aria-pressed', 'false');
     P.styleBtn = styleBtn;
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, clipSel, clipAt, clipTh);
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, cropBtn, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -455,6 +476,7 @@ export const PointView = {
     for (const l of lines) { const d = mk('div', l); info.appendChild(d); }
     P.clipInfo = mk('div'); P.clipInfo.hidden = true; info.appendChild(P.clipInfo);
     P.measInfo = mk('div'); P.measInfo.hidden = true; info.appendChild(P.measInfo);
+    P.cropInfo = mk('div'); P.cropInfo.hidden = true; info.appendChild(P.cropInfo);   // 【追加 0.1076】
     P.mapInfo = mk('div'); P.mapInfo.hidden = true; info.appendChild(P.mapInfo);
     P.mapBox = wrap;
 
@@ -543,11 +565,13 @@ export const PointView = {
     if (!ps) return null;
     const hid = P.hidden, cls = ps.cls;
     const byRange = P.hideOut && (P.mode === 'height' || P.mode === 'inten');
-    if (!hid.size && !byRange) return null;
+    const keep = P.keep;   // 【追加 0.1076】切り出しで外した点
+    if (!hid.size && !byRange && !keep) return null;
     const [lo, hi] = P.colorRange();
     const pos = ps.pos, inten = ps.inten, oz = ps.org[2], height = P.mode === 'height';
     const c0 = hid.has(0);
     return (i: number) => {
+      if (keep && !keep[i]) return false;
       if (hid.size && (cls ? hid.has(cls[i]) : c0)) return false;
       if (byRange) { const v = height ? pos[i * 3 + 2] + oz : inten ? inten[i] : 0.5; if (v < lo || v > hi) return false; }
       return true;
@@ -763,6 +787,7 @@ export const PointView = {
       const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
       moved += Math.abs(dx) + Math.abs(dy);
       ptr.set(e.pointerId, [e.clientX, e.clientY]);
+      if (P.cropping && (P.cropPoly.length || P.cropClosed)) return;   // 【追加 0.1076】頂点を置き始めたら、見る向きを変えない (多角形は今の向きで切る)
       if (ptr.size >= 2) {                           // 2 本指: 移動とピンチ
         const [a, b] = Array.from(ptr.values());
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -776,7 +801,19 @@ export const PointView = {
       }
     });
     const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
-    on<PointerEvent>(canvas, 'pointerup', e => { const click = moved < 5 && ptr.size === 1 && !multi && (P.measuring || P.profPicking) && e.button === 0; up(e); if (click) P.pick(e.clientX, e.clientY); });
+    on<PointerEvent>(canvas, 'pointerup', e => {
+      const click = moved < 5 && ptr.size === 1 && !multi && (P.measuring || P.profPicking || P.cropping) && e.button === 0;
+      up(e);
+      if (click && P.cropping) { const r = canvas.getBoundingClientRect(); P.cropVertex(e.clientX - r.left, e.clientY - r.top); return; }   // 【追加 0.1076】
+      if (click) P.pick(e.clientX, e.clientY);
+    });
+    // 【追加 0.1076】多角形の次の辺をカーソルまで描く
+    on<PointerEvent>(canvas, 'pointermove', e => {
+      if (!P.cropping || !P.cropPoly.length) return;
+      const r = canvas.getBoundingClientRect();
+      P.cropMouse = [e.clientX - r.left, e.clientY - r.top];
+      P.drawOverlay();
+    });
     on<PointerEvent>(canvas, 'pointercancel', up);
     on<MouseEvent>(canvas, 'contextmenu', e => e.preventDefault());
     on<WheelEvent>(canvas, 'wheel', e => {
@@ -785,10 +822,17 @@ export const PointView = {
       P.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2);   // 0.484 の 3D と同じ刻み   // 【変更 0.859】ホイールの向きの設定に従う (LandXML は 0.506 で直っていて、点群だけ残っていた。0.723 のレビュー)
     }, { passive: false });
     // 【変更 0.1072】面積・折れ線を測っているときのダブルクリックは、測り終える (全体に合わせない)
-    on<MouseEvent>(canvas, 'dblclick', () => { if (P.measuring && MEASURE_POINTS[P.measKind] === 0) P.finishMeasure(); else P.fit(); });
+    on<MouseEvent>(canvas, 'dblclick', () => { if (P.cropping) { P.finishCropPoly(); return; } if (P.measuring && MEASURE_POINTS[P.measKind] === 0) P.finishMeasure(); else P.fit(); });
     void mx; void my;
     on<KeyboardEvent>(host, 'keydown', e => {
       if (P.profPicking && e.key === 'Escape') { P.closeProfile(); e.stopPropagation(); return; }   // 【追加 0.1073】
+      if (P.cropping) {   // 【追加 0.1076】
+        const tg0 = (e.target as HTMLElement).tagName;
+        if (tg0 === 'SELECT' || tg0 === 'INPUT' || tg0 === 'BUTTON') return;
+        if (e.key === 'Escape') { if (P.cropPoly.length || P.cropClosed) P.clearCropPoly(); else P.closeCrop(); e.stopPropagation(); return; }
+        if (e.key === 'Enter') { P.finishCropPoly(); e.preventDefault(); e.stopPropagation(); return; }
+        if (e.key === 'Backspace') { if (!P.cropClosed) { P.cropPoly.splice(-2, 2); P.showHint(); P.drawOverlay(); } e.preventDefault(); e.stopPropagation(); return; }
+      }
       if (!P.measuring) return;
       const tg = (e.target as HTMLElement).tagName;
       if (tg === 'SELECT' || tg === 'INPUT' || tg === 'BUTTON' || tg === 'TEXTAREA') return;
@@ -991,6 +1035,7 @@ export const PointView = {
     const P = PointView;
     if (!P.hint) return;
     const k = P.measKind;
+    if (P.cropping) { P.hint.textContent = P.cropClosed ? '切り出し: 右の欄で「内側を残す」か「外側を残す」を選ぶ ・ Esc で描き直す' : '切り出し: 画面で多角形の頂点をクリック (' + P.cropPoly.length / 2 + ' 点) ・ Enter かダブルクリックで閉じる ・ Backspace で 1 点戻す ・ Esc で取り消し ・ 回転・移動は頂点を置く前に'; return; }   // 【追加 0.1076】
     if (P.profPicking) { P.hint.textContent = '断面図: 平面で線の始め (A) と終わり (B) の点をクリック ・ Esc で取り消し'; return; }
     P.hint.textContent = !P.measuring ? 'ドラッグで回転 ・ 右ドラッグ / Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 0 で全体'
       : '測定中 (' + MEASURE_LABEL[k] + '): 点をクリック' + (MEASURE_POINTS[k] === 0 ? ' ・ Enter かダブルクリックで終える' : '') + ' ・ Backspace で 1 点戻す ・ Esc で取り消し ・ 回転などの操作はそのまま使えます';
@@ -1196,6 +1241,188 @@ export const PointView = {
         if (a && b) { c.lineWidth = 2; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.fillText('B', b[0] + 7, b[1] - 7); }
       }
     }
+    P.drawCropPoly(c);   // 【追加 0.1076】
+  },
+  /** 【追加 0.1076】切り出しの多角形 (画面の座標で持つので、そのまま描く) */
+  drawCropPoly(c: CanvasRenderingContext2D) {
+    const P = PointView, q = P.cropPoly;
+    if (!P.cropping || !q.length) return;
+    c.lineWidth = 2; c.strokeStyle = '#ff9f1a'; c.fillStyle = '#ff9f1a';
+    c.beginPath(); c.moveTo(q[0], q[1]);
+    for (let k = 2; k < q.length; k += 2) c.lineTo(q[k], q[k + 1]);
+    if (P.cropClosed) { c.closePath(); c.globalAlpha = 0.15; c.fill(); c.globalAlpha = 1; }
+    else if (P.cropMouse) { c.lineTo(P.cropMouse[0], P.cropMouse[1]); c.setLineDash([5, 4]); c.lineTo(q[0], q[1]); }
+    c.stroke(); c.setLineDash([]);
+    for (let k = 0; k < q.length; k += 2) { c.beginPath(); c.arc(q[k], q[k + 1], 3.5, 0, Math.PI * 2); c.fill(); }
+  },
+  // ---- 【追加 0.1076】切り出し・書き出し ----
+  openCrop() {
+    const P = PointView, ps = P.ps, side = P.sideEl;
+    if (!ps || !side) return;
+    if (P.measuring) P.setMeasure(false);
+    if (P.profPicking) P.closeProfile();
+    if (!P.cropBox) P.buildCrop(side, ps);
+    if (P.cropBox) P.cropBox.hidden = false;
+    if (P.cropBtn) P.cropBtn.setAttribute('aria-pressed', 'true');
+    P.startCropPoly();
+    P.layoutSide();
+  },
+  closeCrop() {
+    const P = PointView;
+    P.cropping = false; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null;
+    if (P.cropBox) P.cropBox.hidden = true;
+    if (P.cropBtn) P.cropBtn.setAttribute('aria-pressed', 'false');
+    if (P.canvas && !P.measuring) P.canvas.style.cursor = '';
+    P.layoutSide(); P.showHint(); P.schedule(); P.focus();
+  },
+  startCropPoly() {
+    const P = PointView;
+    P.cropping = true; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null;
+    if (P.canvas) P.canvas.style.cursor = 'crosshair';
+    P.syncCrop(); P.showHint(); P.schedule();
+  },
+  clearCropPoly() { PointView.startCropPoly(); },
+  cropVertex(x: number, y: number) {
+    const P = PointView, q = P.cropPoly;
+    if (P.cropClosed) return;
+    const n = q.length;
+    if (n && Math.hypot(q[n - 2] - x, q[n - 1] - y) < 4) return;   // ダブルクリックの 2 回目など、同じ所は足さない
+    q.push(x, y);
+    P.showHint(); P.drawOverlay();
+  },
+  finishCropPoly() {
+    const P = PointView;
+    if (!P.cropping || P.cropClosed || P.cropPoly.length < 6) return;
+    P.cropClosed = true; P.cropMouse = null;
+    P.syncCrop(); P.showHint(); P.drawOverlay();
+  },
+  /** 多角形の内側 (inside) か外側の点だけを残す (前に残した点と重ねる) */
+  applyCrop(inside: boolean) {
+    const P = PointView, ps = P.ps, vp = P.vp, cv = P.canvas;
+    if (!ps || !vp || !cv || !P.cropClosed) return;
+    const m = polygonMask(ps.pos, ps.n, vp, P.swap, cv.clientWidth, cv.clientHeight, P.cropPoly);
+    const keep = P.keep || new Uint8Array(ps.n).fill(1);
+    const want = inside ? 1 : 0;
+    for (let i = 0; i < ps.n; i++) if (m[i] !== want) keep[i] = 0;
+    P.setKeep(keep);
+    P.startCropPoly();
+  },
+  /** 残す点を描画部品に渡す (null は全部に戻す) */
+  setKeep(keep: Uint8Array | null) {
+    const P = PointView, gl = P.gl;
+    if (!gl || !P.prog || !P.vao) return;
+    P.keep = keep;
+    const loc = gl.getAttribLocation(P.prog, 'aKeep');
+    gl.bindVertexArray(P.vao);
+    if (keep && loc >= 0) {
+      if (!P.keepBuf) P.keepBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, P.keepBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, keep, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 1, gl.UNSIGNED_BYTE, false, 0, 0);
+    } else if (loc >= 0) {
+      gl.disableVertexAttribArray(loc);
+      gl.vertexAttrib4f(loc, 1, 0, 0, 1);
+    }
+    gl.bindVertexArray(null);
+    if (!keep && P.keepBuf) { gl.deleteBuffer(P.keepBuf); P.keepBuf = null; }
+    P.refreshProfile();
+    P.syncCrop();
+    P.schedule();
+  },
+  /** 残した点の広がりに見る範囲を合わせる (残していなければ全体) */
+  fitKept() {
+    const P = PointView, ps = P.ps, k = P.keep;
+    if (!ps || !k) { P.fit(); return; }
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < ps.n; i++) {
+      if (!k[i]) continue;
+      for (let a = 0; a < 3; a++) { const v = ps.pos[i * 3 + a]; if (v < mn[a]) mn[a] = v; if (v > mx[a]) mx[a] = v; }
+    }
+    if (!(mx[0] >= mn[0])) return;
+    const c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
+    P.tg = P.swap ? [c[1], c[0], c[2]] : c;
+    P.radius = Math.max(1e-6, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2);
+    P.dist = P.radius * 2.2;
+    P.schedule();
+  },
+  /** 残した点の数 (use があればそれも満たす点) */
+  countKept(use?: ((i: number) => boolean) | null): number {
+    const P = PointView, ps = P.ps;
+    if (!ps) return 0;
+    let k = 0;
+    for (let i = 0; i < ps.n; i++) if ((!P.keep || P.keep[i]) && (!use || use(i))) k++;
+    return k;
+  },
+  syncCrop() {
+    const P = PointView, ps = P.ps;
+    if (!ps) return;
+    const kept = P.keep ? P.countKept() : ps.n;
+    const t = '残した点 ' + kept.toLocaleString() + ' / ' + ps.n.toLocaleString() + ' 点';
+    if (P.cropStat) P.cropStat.textContent = t + (ps.total > ps.n ? ' (読み込みで全体 ' + ps.total.toLocaleString() + ' 点から間引いた点。書き出すのもこの点です)' : '');
+    if (P.cropInfo) { P.cropInfo.hidden = !P.keep; P.cropInfo.textContent = '切り出し: ' + t; }
+    for (const b of P.cropApply) b.disabled = !P.cropClosed;
+  },
+  buildCrop(wrap: HTMLElement, ps: PointSet) {
+    const P = PointView;
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
+      const e = document.createElement(tag);
+      if (text !== undefined) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    const box = mk('div', undefined, 'pv-panel pv-crop');
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', '切り出し・書き出し');
+    const head = mk('div', undefined, 'pv-panel-head');
+    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button'; close.title = '欄を閉じる (残した点はそのまま)';
+    close.addEventListener('click', () => P.closeCrop());
+    head.append(mk('span', '切り出し・書き出し'), close);
+    box.appendChild(head);
+    box.addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+    const b = (text: string, title: string, fn: () => void) => { const x = mk('button', text); x.type = 'button'; x.title = title; x.addEventListener('click', () => { fn(); P.focus(); }); return x; };
+    const s1 = mk('div', undefined, 'pv-sec');
+    s1.appendChild(mk('div', '多角形で切る (今の見る向きで)', 'pv-sec-title'));
+    const inB = b('内側を残す', '多角形の内側に写る点だけを残す', () => P.applyCrop(true));
+    const outB = b('外側を残す', '多角形の内側に写る点を外す', () => P.applyCrop(false));
+    P.cropApply = [inB, outB];
+    const r1 = mk('div', undefined, 'pv-row'); r1.append(inB, outB);
+    const r2 = mk('div', undefined, 'pv-row');
+    r2.append(b('描き直す', '多角形を消して描き直す', () => P.startCropPoly()), b('残した点に合わせる', '残した点が画面いっぱいになるように見る', () => P.fitKept()), b('全部に戻す', '切り出しをやめて、全部の点を出す', () => P.setKeep(null)));
+    const stat = mk('div', '', 'pv-cmp-status'); stat.setAttribute('role', 'status');
+    P.cropStat = stat;
+    s1.append(r1, r2, stat);
+    const s2 = mk('div', undefined, 'pv-sec');
+    s2.appendChild(mk('div', '書き出す', 'pv-sec-title'));
+    const hl = mk('label', undefined, 'pv-row');
+    const hc = mk('input'); hc.type = 'checkbox'; hc.checked = true;
+    hl.append(hc, document.createTextNode('隠した分類・範囲の外の点は書き出さない'));
+    const use = () => { const sh = hc.checked ? P.shownTest() : null; const k = P.keep; return sh || (k ? (i: number) => !!k[i] : () => true); };
+    const base = (P.file ? P.file.name : '点群').replace(/\.[^.]+$/, '') + (P.keep ? '_切り出し' : '');
+    const r3 = mk('div', undefined, 'pv-row');
+    r3.append(
+      b('LAS', '残した点を LAS 1.2 で保存する (座標は 1 mm 刻み。色・強度・分類も)', () => {
+        const u = use(), n = P.countKept(u);
+        if (!n) { stat.textContent = '書き出す点がありません'; return; }
+        P.download(new Blob([lasBytes(ps, u, epsgOf(ps.cs, wktRootEpsg))], { type: 'application/octet-stream' }), base + (P.keep ? '' : '_書き出し') + '.las');
+      }),
+      b('CSV', '残した点を CSV で保存する (座標・強度・分類・色、比べているときは差も)', () => {
+        const u = use();
+        if (!P.countKept(u)) { stat.textContent = '書き出す点がありません'; return; }
+        P.download(new Blob(['\ufeff', ...pointsCsv(ps, u, P.unit, P.diff, isNoDiff)], { type: 'text/csv' }), base + (P.keep ? '' : '_書き出し') + '.csv');
+      }));
+    s2.append(hl, r3);
+    box.append(s1, s2);
+    wrap.appendChild(box);
+    P.cropBox = box;
+  },
+  download(blob: Blob, name: string) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   },
   // ---- 【追加 0.1073】断面図 ----
   startProfile() {
@@ -1401,6 +1628,7 @@ export const PointView = {
       if (P.meshVao) gl.deleteVertexArray(P.meshVao);
       if (P.meshProg) gl.deleteProgram(P.meshProg);
       if (P.diffBuf) gl.deleteBuffer(P.diffBuf);
+      if (P.keepBuf) gl.deleteBuffer(P.keepBuf);   // 【追加 0.1076】
       P.dropFbo();
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
@@ -1412,6 +1640,8 @@ export const PointView = {
     if (P.prof) { P.prof.dispose(); P.prof = null; }
     P.profPicking = false; P.profA = null; P.profB = null; P.profShift = 0; P.profBtn = null;
     if (P.cmp) { P.cmp.dispose(); P.cmp = null; }   // 【追加 0.1074】
+    P.cropping = false; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null; P.keep = null; P.keepBuf = null;   // 【追加 0.1076】
+    P.cropBox = null; P.cropStat = null; P.cropInfo = null; P.cropBtn = null; P.cropApply = [];
     P.file = null; P.cmpBtn = null; P.diff = null; P.diffBuf = null; P.meshProg = null; P.meshVao = null; P.meshBufs = []; P.meshN = 0; P.cmpShow = 0;
     P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
