@@ -40,6 +40,13 @@ export const MATH_ENGINE_URL = {
   onMismatch: '実行時に例外 (数式の部品を読まない。文書は数式なしで描く)。埋め込みは試験が先に確かめる',
 };
 
+// 【追加 0.1112】web-ifc の geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
+export const GEOKERNEL_EXPORT = {
+  id: 'webifc-geokernel-export', lib: WEBIFC,
+  find: '})(typeof globalThis !== "undefined" ? globalThis : self);', replace: '})(__qdGk);export default __qdGk.geokernel;', expected: 1,
+  onMismatch: '見つからなければ例外にし、geokernel なしで形を取り出す (0.1111 までと同じ)',
+};
+
 // 実行時の書き換えの一覧 (報告と試験のため)。関数は下にある
 export const RUNTIME_PATCHES = [
   LINK_GUARD,
@@ -48,6 +55,8 @@ export const RUNTIME_PATCHES = [
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'lazperf-export', lib: LAZPERF, find: '(末尾に付け足す)', replace: ';export default createLazPerf;', expected: 1, onMismatch: 'createLazPerf が無ければ読み込みの例外。試験で確かめる' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
+  // 【追加 0.1112】geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
+  GEOKERNEL_EXPORT,
   { id: 'occt-eval', lib: OCCT, find: '(末尾に付け足す)', replace: ';occtimportjs;', expected: 1, onMismatch: 'occtimportjs が無ければ実行の例外。STEP の表示の Worker が失敗を知らせる' },   // 【追加 0.756】
   { id: 'ezjww-eval', lib: EZJWW, find: '(末尾に付け足す)', replace: ';JwcReader;', expected: 1, onMismatch: 'JwcReader が無ければ実行の例外。試験で確かめる' },
 ];
@@ -97,6 +106,15 @@ export function lazGlueModule(glue) { return glue + '\n;export default createLaz
  * @param {string} glue
  * @returns {string} */
 export function webIfcGlueModule(glue) { return glue + '\n;export default WebIFCWasm2;'; }
+/** 【追加 0.1112】geokernel の即時関数を、geokernel の API を export する module にする
+ * @param {string} src
+ * @returns {string} */
+export function webIfcGeokernelModule(src) {
+  const p = GEOKERNEL_EXPORT;
+  const n = src.split(p.find).length - 1;
+  if (n !== p.expected) throw new Error('geokernel の書き換え先が ' + n + ' か所 (' + p.expected + ' か所のはず)');
+  return 'const __qdGk = {};\n' + src.replace(p.find, p.replace);
+}
 /** 【変更 0.1016】runBundledScript が受け取る名前。スクリプトの最後で、取り出したい値をここに置く */
 export const BUNDLED_RESULT = 'QdBundledResult';
 /** ezjww の接続部を、読み込むと JwcReader を self.QdBundledResult に置く本文にする (0.1015 までは eval で最後の式の値を取っていた)

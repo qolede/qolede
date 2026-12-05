@@ -12,8 +12,9 @@
 // =================================================================================================
 import glueGz from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?raw';
 import wasmGz from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw';
+import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?raw';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
-import { webIfcGlueModule } from '../../../common/lib-patches.mjs';
+import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
 
 type Vec<T> = { size(): number; get(i: number): T };
@@ -36,21 +37,45 @@ const unpack = async (b64: string) => {
   const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
-let partsPromise: Promise<{ factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array }> | null = null;
+// 【追加 0.1112】予備の形の計算部品 geokernel (web-ifc 0.0.79 から同梱。MPL-2.0)。web-ifc は引き算 (開口・切り取り) と足し算の
+//   ひと続きを自分で計算した後、結果に開いた縁 (穴) が残ったときだけ、globalThis.__morphBool の関数でやり直し、開いた縁の
+//   少ない方を採る (同じならweb-ifc の方)。IfcAPI.Init はこの関数を既定で置くが、Qolédé は IfcAPI を通らずに wasm を直に呼ぶので、
+//   0.1111 まではやり直しが一度も働かず、壁の開口などで面が抜けたままだった。IfcAPI.Init と同じ関数をここで置く。
+//   読み込みに失敗したら置かずに続ける (0.1111 までと同じ形)。数え (__morphBoolStats) は IfcGeomResult.reserve に写す
+type MorphBool = (op: string, a: object, b: object, o: object) => object;
+type ReserveStats = { chainsChecked?: number; chainsOpen?: number; chainsRedone?: number; chainsKeptGeokernel?: number; chainsKeptWebifc?: number; geokernelFails?: number };
+const G = globalThis as unknown as { __morphBool?: MorphBool; __morphBoolStats?: ReserveStats & Record<string, unknown>; __morphBoolPrev?: unknown; __morphBoolLast?: unknown };
+let partsPromise: Promise<{ factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null }> | null = null;
+async function loadGeokernel(): Promise<MorphBool | null> {
+  try {
+    const src = new TextDecoder().decode(await unpack(geokernelGz));
+    const gk = (await importBundled(bundledDataUrl(bundled(webIfcGeokernelModule(src))))).default as { webifcBool?: MorphBool };
+    const f = gk && gk.webifcBool;
+    return typeof f === 'function' ? (op, a, b, o) => f(op, a, b, o) : null;
+  } catch (e) {
+    console.warn('IFC の予備の形の計算部品 (geokernel) を読めませんでした:', e);
+    return null;
+  }
+}
 function loadParts() {
   if (!partsPromise) {
     partsPromise = (async () => {
-      const [g, bin] = await Promise.all([unpack(glueGz), unpack(wasmGz)]);
+      const [g, bin, morph] = await Promise.all([unpack(glueGz), unpack(wasmGz), loadGeokernel()]);
       const m = await importBundled(bundledDataUrl(bundled(webIfcGlueModule(new TextDecoder().decode(g)))));
-      return { factory: m.default, bin };
+      return { factory: m.default, bin, morph };
     })();
     partsPromise.catch(() => { partsPromise = null; });
   }
   return partsPromise;
 }
+/** 予備の形の計算部品を使うか (試験で使わないときと比べる)。既定は使う */
+let useReserve = true;
+export function setIfcBooleanReserve(on: boolean) { useReserve = on; }
 /** wasm を起こす (試験からも呼ぶ) */
 export async function startWebIfc(): Promise<WebIfcMod> {
-  const { factory, bin } = await loadParts();
+  const { factory, bin, morph } = await loadParts();
+  G.__morphBool = useReserve && morph ? morph : undefined;
+  G.__morphBoolStats = undefined; G.__morphBoolPrev = undefined; G.__morphBoolLast = undefined;
   const mod = await factory({ noInitialRun: true, wasmBinary: bin });
   mod.SetLogLevel(6);   // 形にできない物の知らせは数えて画面に出すので、コンソールには出さない
   return mod;
@@ -81,6 +106,8 @@ export interface IfcGeomResult {
   rest: number;         // 上限や wasm の停止で試さなかった物
   stopped: string;      // wasm が止まったときの知らせ
   lines: Float32Array[];   // 線形 (x, y, z の並び。高さが z)
+  /** 【追加 0.1112】予備の形の計算部品の数え。checked: 調べた引き算のひと続き、open: そのうち開いた縁が残った、kept: 予備の結果を採った */
+  reserve: { checked: number; open: number; kept: number } | null;
 }
 
 const yieldNow = () => new Promise<void>(r => setTimeout(r, 0));
@@ -127,7 +154,7 @@ export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlign
     return n;
   });
   if (model < 0) throw new Error('web-ifc がファイルを開けませんでした');
-  const res: IfcGeomResult = { elems: 0, tris: 0, empty: [], failed: [], rest: 0, stopped: '', lines: [] };
+  const res: IfcGeomResult = { elems: 0, tris: 0, empty: [], failed: [], rest: 0, stopped: '', lines: [], reserve: null };
   const opaque = new Writer(false, b => sink.batch(b)), trans = new Writer(true, b => sink.batch(b));
   let t0 = performance.now();
   let i = 0;
@@ -154,6 +181,9 @@ export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlign
   }
   sink.progress(ids.length, ids.length);
   closeModel(mod, model);
+  const st = G.__morphBoolStats;
+  if (G.__morphBool) res.reserve = { checked: st?.chainsChecked || 0, open: st?.chainsOpen || 0, kept: st?.chainsKeptGeokernel || 0 };
+  G.__morphBoolPrev = undefined; G.__morphBoolLast = undefined;   // 大きな形を持ち続けない
   return res;
 }
 const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch (e) { /* 止まった wasm は閉じられない。捨てるので構わない */ } };
