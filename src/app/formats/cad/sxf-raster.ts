@@ -15,6 +15,7 @@ import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { gunzip } from '../../../common/archive';
+import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
 export interface RasterFail { file: string; reason: string }
@@ -132,15 +133,25 @@ export const SxfRasterView = {
     const imgs = new Map<number, RasterImg>(), fails: RasterFail[] = [];
     let used = 0;
     SxfRasterView.setRow(renderer, targets.length.toLocaleString() + ' 枚 (読み込み中)');
+    const ents = targets.some(x => !x.r.embedded) ? await SxfArchive.entries(fileData) : null;
+    if (stale()) return;
     for (const { r, i } of targets) {
       const name = r.file || '';
       let blob: Blob | null = null;
       if (r.embedded) {
         if (!r.data) { fails.push({ file: name, reason: '図面に同梱されていません' }); continue; }
       } else {
-        const rec = SxfRasterView.find(fileData, r);
-        if (!rec || !rec.file) { fails.push({ file: name, reason: '同じフォルダに見つかりません' }); continue; }
-        blob = rec.file;
+        // 【追加 0.1097】SFZ・P2Z なら、まず書庫の中 (CAD 製図基準 1-5-5)。無ければ今までどおり同じフォルダ
+        const ent = ents ? SxfArchive.find(ents, [r.file]) : null;
+        if (ent) {
+          try { blob = new Blob([await SxfArchive.read(fileData, ent, SXF_RASTER_FILE_BYTES) as BlobPart]); }
+          catch (e) { if (stale()) return; fails.push({ file: name, reason: '書庫から取り出せません: ' + ((e as Error).message || e) }); continue; }
+          if (stale()) return;
+        } else {
+          const rec = SxfRasterView.find(fileData, r);
+          if (!rec || !rec.file) { fails.push({ file: name, reason: ents ? '書庫の中にも同じフォルダにも見つかりません' : '同じフォルダに見つかりません' }); continue; }
+          blob = rec.file;
+        }
       }
       try {
         if (!blob) blob = await SxfRasterView.unpack(r.data as Uint8Array, !!r.packed);
