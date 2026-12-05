@@ -29,6 +29,8 @@ export const ALBUM_PHOTO_BYTES = mb(256);             // 縮めて載せる写�
 export const SPEC_XML_BYTES = mb(64);                // 【追加 0.963】要領の下見で読む管理ファイル・DTD の大きさの上限 (これより大きいものは読まない)。【変更 0.967】20 → 64 MB (MGMT_XML_BYTES と同じ)
 export const SPEC_PDF_BYTES = mb(200);               // 【追加 0.1061】要領の下見で PDFium に開かせて確かめる PDF の大きさの上限 (これより大きいものは開かない。一覧に知らせる)
 export const SPEC_PDF_FILES = 2000;                  // 【追加 0.1061】要領の下見で確かめる PDF の数の上限 (残りは確かめない。一覧に知らせる)
+export const CAD_SNAP_POINTS = 400000;               // 【追加 0.1064】図面で測るときに吸い付く点を集める数の上限 (超えたら途中まで。欄に知らせる)
+export const CAD_FIND_TEXTS = 200000;                // 【追加 0.1064】図面の中の文字を探すときに集める文字の数の上限
 export const SPEC_PHOTO_FILES = 30000;               // 【追加 0.1062】要領の下見で中身 (Exif の撮影日時・画素数) を確かめる写真の数の上限 (残りは確かめない。一覧に知らせる)
 export const SPEC_PHOTO_HEAD = 131072;               // 【追加 0.1062】写真の頭を読む長さ (Exif と SOF がここに無ければ 1 MB まで読み直す)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)

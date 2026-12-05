@@ -29,6 +29,7 @@ import { TextView } from '../formats/text/text-view';
 import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
+import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
@@ -46,7 +47,6 @@ import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
-import { CadMeasure } from '../formats/cad/cad-measure';   // 【追加 0.1047】
 // 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -305,7 +305,6 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);
       // 【追加 0.104】ステータスバーの「要素」数はここで初めて確定する。
       renderer.fileData = fileData;
-      CadMeasure.fresh();   // 【追加 0.1047】「測る」の点を消し、縮尺を管理ファイルの図面縮尺から取る
       // 【追加 0.861】読み飛ばした要素・描けない 3D・描ける図形が無いことを、読み取り結果の一覧に残す
       {
         const pw = doc && doc.parseWarn, path = String((fileData.file && fileData.file.customPath) || fileData.name);
@@ -333,6 +332,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【変更 0.902】4 秒で消えるトーストをやめ、同じ文を図面の上に残す (0.877 のレビューの U9。読み込みの失敗の案内 = 0.901 の R2 と同じ見た目)。
       // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
       CadEmpty.sync(renderer);
+      CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
     } catch (e) {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;

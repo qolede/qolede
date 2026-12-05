@@ -9,7 +9,6 @@ import { Gallery } from './gallery';
 import { ViewCmd, goRoot, goUp } from './history-nav';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
-import { CadMeasure } from '../formats/cad/cad-measure';
 // =================================================================================================
 // ツールパレットの配線
 // =================================================================================================
@@ -56,7 +55,6 @@ export function initToolbar() {
     pageEl('overlay-attr').classList.toggle('show');
   });
   pageEl('layer-toggle-btn').addEventListener('click', () => LayerPanel.toggle());
-  document.getElementById('tb-measure')?.addEventListener('click', () => CadMeasure.toggle());   // 【追加 0.1047】
   document.getElementById('tb-geo-map')?.addEventListener('click', () => GeoOverlay.toggle());   // 【追加 0.955】(試験の簡単なページには無い)
   document.getElementById('tb-shp-3d')?.addEventListener('click', () => ShpView.toggle3d());   // 【追加 0.972】Z 付きの Shapefile の 3D
   pageEl('fullscreen-btn').addEventListener('click', () => {

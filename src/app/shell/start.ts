@@ -26,6 +26,7 @@ import { refIndexOf, refKey } from '../delivery/ref-index';   // 【変更 0.100
 import { TreeView } from './tree-view';
 import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
+import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
@@ -524,6 +525,7 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
 });
 AuthList.init();
 InspectPanel.init();   // 【追加 0.1063】検査の印
+CadTools.init();   // 【追加 0.1064】図面で測る・文字を探す
 InspectPanel.next = () => NavHold.key(1, false);
 TouchUi.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
@@ -789,6 +791,9 @@ window.addEventListener('keydown', (e) => {
     case 't':   // 【追加 0.194】
     case 'T':
       TouchUi.toggleTree(); break;
+    case 'd':   // 【追加 0.1064】図面で測る・文字を探す (図面を出しているときだけ)
+    case 'D':
+      CadTools.toggle(); break;
     case 'i':   // 【追加 0.1063】検査の印
     case 'I':
       InspectPanel.toggle(); break;
@@ -1130,7 +1135,7 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
-PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
+PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); if (CadTools.r && CadTools.r !== window.currentCadRenderer) CadTools.detach(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
 PreviewHooks.shown = () => PrintUi.sync();   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
