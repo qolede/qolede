@@ -13,7 +13,7 @@ import { listPages, type TiffPage, type TiffTags } from './tiff-decoder';
 //     デコーダーに落とす。
 //   ・ページの一覧は自前の listPages と同じ (【変更 0.870】BigTIFF の 64 ビットの IFD も、自前の listPages が読む)。
 //   ・Orientation は既定では付けない (orient: true で付ける)。【変更 0.766】自前のデコーダーが向きを付けるようになったので、
-//     本体 (10-tiff・06-preview) は orient: true で呼び、どの経路でも同じ向きで出す。
+//     本体 (10-tiff・shell/preview-strategies) は orient: true で呼び、どの経路でも同じ向きで出す。
 //   ・PDFium (本体の window.pdfjsLib) には触らない。描くのは本体の 10-tiff。
 // 0.606 の JPEG 2000 (42-jpx の wrapPdf) とは別に置いた (0.606 が先に載ったら、PDF の書き出しを寄せる)。
 // =================================================================================================
@@ -35,7 +35,7 @@ export interface TiffPdfOpts {
   // 縮小画像) が上げる。PDFium は CCITT を 1 画素 1 ビットで持つので、5 億画素でも 70 MB ほど。カラーは上げない
   ccittPixels?: number;
   // 【追加 0.688】カラー・灰色・パレットに許す画素数 (既定は TIFF_PIXELS)。窓で描く主表示だけが上げる。PDFium はカラーを
-  // 全部 1 画素 4 バイトほどで復号するので、上げる量は呼ぶ側が PC のメモリーで決める (06-preview の TiffPane.colorLimit)
+  // 全部 1 画素 4 バイトほどで復号するので、上げる量は呼ぶ側が PC のメモリーで決める (shell/preview-strategies の TiffPane.colorLimit)
   colorPixels?: number;
 }
 

@@ -1,16 +1,16 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
 import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
-import { must, pageEl, showToast } from './00-prelude';
-import { FitInsets, InitialFit, NativePdfBar } from './00-view-prefs';   // 【追加 0.918】【変更 0.921】InitialFit【変更 0.978】FitInsets
-import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { AppState } from './02-app-state';
-import { showPreview } from './07-show-preview';
-import { PageBar } from './16-layers-pages';
-import { updateNavState } from './18-nav-status';
-import { fileOf } from './02-file-rec';   // 【追加 0.924】
-import type { FileRec } from './02-file-rec';
+import { must, pageEl, showToast } from './base/prelude';
+import { FitInsets, InitialFit, NativePdfBar } from './base/view-prefs';   // 【追加 0.918】【変更 0.921】InitialFit【変更 0.978】FitInsets
+import { ViewMode } from './base/view-mode';   // 【追加 0.514】
+import { AppState } from './base/app-state';
+import { showPreview } from './shell/show-preview';
+import { PageBar } from './shell/layer-page-bars';
+import { updateNavState } from './shell/history-nav';
+import { fileOf } from './base/file-rec';   // 【追加 0.924】
+import type { FileRec } from './base/file-rec';
 import { PdfFacts } from './15-pdf-facts';   // 【追加 0.924】
-import type { PageSource } from './16-layers-pages';
+import type { PageSource } from './shell/layer-page-bars';
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX, TIFF_OVERVIEW_BAND_PIXELS, TIFF_OVERVIEW_PIXELS, TIFF_OVERVIEW_WORK_PIXELS } from '../common/limits';   // 【追加 0.687】
 // 【追加 0.687】TIFF を PDF に包んだもの (src/tiff/tiff-pdf.ts) を、PDF と同じく見えている範囲だけ描くための出どころ。
 //   data … 包んだ PDF のバイト列 (1 ページ。TIFF の pageIndex ページ目)

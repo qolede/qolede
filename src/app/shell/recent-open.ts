@@ -4,21 +4,21 @@
 // フォルダ・ZIP を開いて画面が組み上がったら、その扱い口を履歴に残す (src/common/recent-store.ts)。
 // 起動画面の ZIP の案内の下に、新しい順に「フォルダ名・ZIP 名 / 工事名 / 開いた日時 / ×」を並べる。
 //   ・行を押すと、ブラウザーが閲覧の許可を 1 回確かめ (requestPermission)、許されればいつもと同じ流れで開く
-//     (開く流れそのものは 23-start が opener に渡す)。
+//     (開く流れそのものは shell/start が opener に渡す)。
 //   ・見つからない (移動・削除・USB メモリなどを外した) ものは、灰色の取り消し線にして理由を添える。× で外せる。
 //   ・「履歴を消す」で全部消す。⚙ の「開いた成果品の履歴」をオフにすると、残さず、今までの分も消す。既定はオン (作者の決定)。
-//   ・「すべて初期値に戻す」(0.917) でも消す (20-touch-ui)。
+//   ・「すべて初期値に戻す」(0.917) でも消す (shell/touch-ui)。
 //   ・Firefox・Safari (扱い口を残せない) では、一覧も ⚙ の行も出さない。
 // 残すのは「画面が組み上がったとき」だけ。取り消し・失敗・0 件のときは残さない。
 // =================================================================================================
-import { ignored } from '../common/ignore';
-import { RecentStore, recentSupported, recentWhen, type RecentEntry } from '../common/recent-store';
-import { RecentPref } from './00-view-prefs';
-import { AppState } from './02-app-state';
+import { ignored } from '../../common/ignore';
+import { RecentStore, recentSupported, recentWhen, type RecentEntry } from '../../common/recent-store';
+import { RecentPref } from '../base/view-prefs';
+import { AppState } from '../base/app-state';
 
 export const RecentOpen = {
   pending: null as any,     // これから組み立てる成果品の扱い口 (無ければ null)
-  opener: null as null | ((e: RecentEntry) => Promise<void>),   // 行を押したときの開き方 (23-start が入れる)
+  opener: null as null | ((e: RecentEntry) => Promise<void>),   // 行を押したときの開き方 (shell/start が入れる)
   supported(): boolean { return recentSupported(); },
   enabled(): boolean { return RecentOpen.supported() && RecentPref.current; },
   /** 組み立てを始める直前に呼ぶ。扱い口が無い経路 (古い作りの選択・試験の入口) は null を渡す */

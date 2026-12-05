@@ -5,11 +5,11 @@
 // 大きな動画でも開ける。音が出るので自動では再生しない。再生できるかは中身の符号化で決まる (同じ .mp4 でも H.265 は
 // 環境による) ので、拡張子で断らずに試し、ブラウザーが断ったときに案内を出す。
 // =================================================================================================
-import { pageEl } from './00-prelude';
+import { pageEl } from './base/prelude';
 import { devLog } from '../common/ignore';   // 【追加 0.825】
-import { showUnsupported } from './06-unsupported';
+import { showUnsupported } from './shell/unsupported';
 import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
-import type { ScanFile } from './02-file-rec';
+import type { ScanFile } from './base/file-rec';
 
 /** 再生できたときの映像の大きさと長さ */
 export interface VideoInfo { width: number; height: number; duration: number; }
@@ -29,7 +29,7 @@ export const VideoView = {
   file: null as ScanFile | null,
   info: null as VideoInfo | null,
   detach: null as (() => void) | null,
-  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (23-start が状態欄の描き直しを入れる)   // 【追加 0.604】今の動画の見張りを外す関数
+  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (shell/start が状態欄の描き直しを入れる)   // 【追加 0.604】今の動画の見張りを外す関数
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const el = pageEl('view-video') as HTMLVideoElement;

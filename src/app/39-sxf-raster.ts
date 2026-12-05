@@ -9,8 +9,8 @@
 // =================================================================================================
 import { SXF_RASTER_FILE_BYTES, SXF_RASTER_HOLD_PX, SXF_RASTER_TOTAL_BYTES } from '../common/limits';
 import type { CadDocument, SxfRaster } from '../cad-engine/index';
-import { AppState } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { AppState } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { decodeTiffPage } from './10-tiff';
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }

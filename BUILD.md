@@ -49,7 +49,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 起動画面の版番号の表示と小さな仕掛け | `src/scripts/landing.js` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
 | ファイル・関数・クラスの名前の付け方 | `docs/naming.md` (0.997 から。0.998 からファイル名の番号を外し、`src/app` を区分けのフォルダーに移していく。古い名前は `docs/renames.tsv` で引く) |
-| 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.300 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて読み、最後の `23-start.ts` が起動時の処理を動かす。入口は `src/entry/app-main.ts`。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
+| 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.300 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて読み、最後の `shell/start.ts` が起動時の処理を動かす。入口は `src/entry/app-main.ts`。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
 | CAD の読み取り | `src/cad-engine/` (0.294 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出す。00-model 図形のモデル・01-post-process・02-sxf SFC・02-sxf-constants SXF の線種・色の決まり・03-p21・03-p21-text P21 の値の文字の読み方・04-sxf-hatch・05-dxf・06-dwg・06-dwg-2000 R13〜R2000・06-dwg-hatch HATCH の境界・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `worker.ts`、JWC の接続部は `ezjww-glue.js` (クラシックなスクリプトのまま)。本体側の入口は `src/entry/cad-main.ts` (部品を window に載せる)。型は `tsconfig.json` で検査する |
 | Office・一太郎の読み取りと表示 | `src/office-core/` (0.297 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出し、本体が使う `OfficeCore` は `14-open.ts` が作る。00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口・15-rtf・16-rtf-shape RTF の図形・17-units 長さの換算・17-word-model DOC と RTF が分け合う型・19-dib DIB を BMP に)。本体側の入口は `src/entry/office-main.ts` (window.OfficeCore を作る)。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
 | TIFF の復号 | `src/tiff/` (0.295 から TypeScript。Vite が組み立てる Worker。`tiff-decoder.ts` が復号、`check-memory.ts` が展開前のメモリの判定、`worker.ts` が Worker の本体)。本体側の入口は `src/entry/tiff-main.ts`。【0.685 から】`tiff-pdf.ts` が TIFF を 1 ページの PDF に包み、本体の `10-tiff` が PDFium で描く (縮小画像とカラーの主表示)。試験は `tests/unit/tiff-pdf.test.ts` と、Edge で画素を比べる `tests/regress/tiff-pdf-smoke.mjs` (verify に入っている) |
@@ -66,45 +66,45 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | ファイル | 中身 |
 |---|---|
-| 00-prelude | ページの部品を引く (pageEl・must)、トースト、文字の置き換え。画面の部品を import しない |
-| 00-view-prefs | 表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ、JWW の線の色 (JwwColor。0.758 から。⚙ の「JWW の線の色」で印刷向けと jw_cad の画面の色を切り替える)。0.444 から (0.443 までは 00-prelude) |
+| base/prelude | ページの部品を引く (pageEl・must)、トースト、文字の置き換え。画面の部品を import しない |
+| base/view-prefs | 表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ、JWW の線の色 (JwwColor。0.758 から。⚙ の「JWW の線の色」で印刷向けと jw_cad の画面の色を切り替える)。0.444 から (0.443 までは 00-prelude) |
 | 01-cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
-| 02-file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
-| 02-app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
-| 03-thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
+| base/file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
+| base/app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
+| shell/thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
 | 03-md-render | Markdown を HTML にする (MdRender)。主表示と縮小画像が使う。0.443 から |
 | 04-record-table | 管理項目一覧表、フォルダの一覧の HTML |
 | 05-pdf-view | PDF の表示 (PdfPane・PdfDisplay) |
-| 06-preview | 表示の振り分け (PreviewStrategies) |
-| 06-unsupported | 「表示できません」の案内 (showUnsupported)。0.445 から (0.444 までは 06-preview) |
+| shell/preview-strategies | 表示の振り分け (PreviewStrategies) |
+| shell/unsupported | 「表示できません」の案内 (showUnsupported)。0.445 から (0.444 までは 06-preview) |
 | 06-ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
 | 06-office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
 | 06-text-view | テキストの表示 (TextView)。0.409 から |
-| 07-ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (23-start が showPreview を渡す) で開く |
-| 07-show-preview | プレビューの入口 (showPreview)。0.410 から |
+| 07-ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (shell/start が showPreview を渡す) で開く |
+| shell/show-preview | プレビューの入口 (showPreview)。0.410 から |
 | 08-folder-scan | フォルダの読み込み、管理 XML の読み取り |
 | 09-class-tree | 分類表示のツリー |
 | 10-tiff | TIFF の Worker と復号の呼び出し |
 | 11-file-types-records | 文字コードの推定、拡張子の分類 (FileTypeConfig)、管理 XML の記録から項目を拾う |
-| 12-navigation-refs | ← → の移動先、参考図の対応 |
-| 13-tree-view | 左のツリー (TreeView) |
+| shell/navigation | ← → の移動先、参考図の対応 |
+| shell/tree-view | 左のツリー (TreeView) |
 | 14-pdf-meta | 標準 PDF の窓口 (NativePdf)、PDF の属性 (PdfMetadata)。0.450 から (0.449 までは 14-pdf-meta-auth) |
 | 14-photo-auth | 写真 1 枚の信憑性確認・改ざん検知 (PhotoAuth)。0.450 から |
 | 14-auth-list | 信憑性確認の一覧 (AuthList)。0.450 から |
 | 14-tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
-| 15-file-info | 属性の表示 (FileInfo) |
+| shell/file-info | 属性の表示 (FileInfo) |
 | 15-exif・15-svgz・15-svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info) |
-| 16-layers-pages | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
-| 17-image-gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
-| 18-nav-status | 移動のボタンの状態、履歴の ← → のボタン、表示の操作 (ViewCmd) |
-| 18-status-bar | 下の状態表示 (StatusBar)。0.451 から (0.450 までは 18-nav-status) |
-| 19-toolbar | ツールバーの配線、ツールチップ、ヘルプの表示 |
-| 20-touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
-| 21-print | 印刷 (PrintUI・CadPrint) |
-| 22-wiring | クリックのまとめ受け |
-| 23-start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
+| shell/layer-page-bars | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
+| shell/gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |
+| shell/history-nav | 移動のボタンの状態、履歴の ← → のボタン、表示の操作 (ViewCmd) |
+| shell/status-bar | 下の状態表示 (StatusBar)。0.451 から (0.450 までは 18-nav-status) |
+| shell/toolbar | ツールバーの配線、ツールチップ、ヘルプの表示 |
+| shell/touch-ui | 初期化、タッチ操作の画面 (TouchUI) |
+| shell/print | 印刷 (PrintUI・CadPrint) |
+| shell/dynamic-clicks | クリックのまとめ受け |
+| shell/start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 | 24-data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
-| 25-dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
+| base/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
 | 28-jpr | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
 | 29-landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
 | 34-zip-open | ZIP の納品物を開く (ZipDelivery)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
@@ -118,8 +118,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 39-sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは 01-cad-renderer の _drawRasters。0.576 から |
 | 38-sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
 | 43-jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (@jsquash/jxl・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
-| 47-tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
-| 47-file-order | 左ツリーの「ファイルの順序」(FileOrder)。選択欄・開いたときの並べ方 (管理番号があれば管理番号順、無ければ実ファイル名順。0.950 から保存しない。0.951 で表題（図面名）順を追加)・使えない並べ方の扱い・写真の EXIF の撮影時刻。ツリーの組み直しは 09-class-tree の TreeMode.reorder。試験は `tests/unit/tree-sort-state.test.ts`。0.768 から |
+| shell/tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
+| shell/file-order | 左ツリーの「ファイルの順序」(FileOrder)。選択欄・開いたときの並べ方 (管理番号があれば管理番号順、無ければ実ファイル名順。0.950 から保存しない。0.951 で表題（図面名）順を追加)・使えない並べ方の扱い・写真の EXIF の撮影時刻。ツリーの組み直しは 09-class-tree の TreeMode.reorder。試験は `tests/unit/tree-sort-state.test.ts`。0.768 から |
 | 26-geo-map | GeoJSON・KML・GML を地図に描く (GeoMap。TextView の「地図」)。インターネットに繋がっているときだけ。地図の部品は同梱の Leaflet、背景は国土地理院の地理院タイル。0.476 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。

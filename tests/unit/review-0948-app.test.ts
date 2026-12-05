@@ -5,7 +5,7 @@ import { PointRead } from '../../src/app/30-point-read';
 import { soilUnit } from '../../src/app/37-soil-table';
 import { DataParse } from '../../src/app/24-data-parse';
 import { PdfFacts } from '../../src/app/15-pdf-facts';
-import { printCssStr } from '../../src/app/21-print';
+import { printCssStr } from '../../src/app/shell/print';
 
 describe('A3-01 PCD (binary): 途中で切れたファイルも、残っている点を読む', () => {
   test('見出しは 10 点、中身は 2 点', async () => {

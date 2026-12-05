@@ -36,7 +36,7 @@ describe('XML 宣言の encoding', () => {
 });
 
 test('集めた所に、BOM と宣言の確かめの書き写しが残っていない', () => {
-  for (const f of ['src/app/11-file-types-records.ts', 'src/app/06-text-view.ts', 'src/app/15-file-info.ts']) {
+  for (const f of ['src/app/11-file-types-records.ts', 'src/app/06-text-view.ts', 'src/app/shell/file-info.ts']) {
     const s = fs.readFileSync(f, 'utf8');
     expect(s.includes('u8[0] === 0xEF && u8[1] === 0xBB'), f).toBe(false);
     expect(/<\\\?xml\\b\[\^\?\]\*\?\\bencoding/.test(s), f).toBe(false);

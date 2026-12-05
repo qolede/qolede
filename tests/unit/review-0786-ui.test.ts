@@ -4,23 +4,23 @@
 // 取り出せないので、同じ条件をここで作る
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-// 19-toolbar は読み込むときに #custom-tooltip を引くので、先に部品を置く
+// shell/toolbar は読み込むときに #custom-tooltip を引くので、先に部品を置く
 vi.hoisted(() => {
   document.body.innerHTML = ['attr-toggle-btn', 'overlay-attr', 'layer-toggle-btn', 'fullscreen-btn', 'tb-search-clear', 'nav-prev', 'nav-next', 'custom-tooltip', 'overlay-help']
     .map(id => '<div id="' + id + '"></div>').join('') + '<input id="tb-search">';
 });
 const unsupported = vi.hoisted(() => vi.fn());
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') },
+vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: unsupported, Reopen: { run: null, button: () => document.createElement('button') },
   CadEmpty: { shown: false, onChange: null, isEmpty: () => false, sync: () => {} } }));   // 【変更 0.901】Reopen (読み直す) が増えた 【変更 0.902】CadEmpty (図形の無い図面の案内) が増えた
 
-import { AppState } from '../../src/app/02-app-state';
-import { ImageHold } from '../../src/app/06-image-hold';
-import { TreeView } from '../../src/app/13-tree-view';
+import { AppState } from '../../src/app/base/app-state';
+import { ImageHold } from '../../src/app/shell/image-hold';
+import { TreeView } from '../../src/app/shell/tree-view';
 import { PhotoAuth } from '../../src/app/14-photo-auth';
-import { LayerPanel } from '../../src/app/16-layers-pages';
-import { Gallery } from '../../src/app/17-image-gallery';
-import { initToolbar } from '../../src/app/19-toolbar';
-import { PrintUI } from '../../src/app/21-print';
+import { LayerPanel } from '../../src/app/shell/layer-page-bars';
+import { Gallery } from '../../src/app/shell/gallery';
+import { initToolbar } from '../../src/app/shell/toolbar';
+import { PrintUI } from '../../src/app/shell/print';
 import { VideoView } from '../../src/app/32-video-view';
 
 describe('ファイルツリーの検索と IME', () => {

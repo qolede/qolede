@@ -2,14 +2,14 @@
 // 【追加 0.768】ファイルの順序を変えたときの状態 (左ツリーソート_実装仕様書 6 節・7 節の T09・T10・T12)。
 // TreeMode.reorder が、選択・開いているフォルダ・検索語を保ち、索引 (childIds) と前後の移動 (treeNeighborIndex・NavScope) を新しい順にするか。
 import { beforeAll, describe, expect, test } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
+import { AppState } from '../../src/app/base/app-state';
 import { TreeMode } from '../../src/app/09-class-tree';
-import { NavScope, treeNeighborIndex } from '../../src/app/12-navigation-refs';
-import { TreeView } from '../../src/app/13-tree-view';
-import { FileOrder } from '../../src/app/47-file-order';
-import type { FileRec } from '../../src/app/02-file-rec';
-import type { TreeDataNode } from '../../src/app/13-tree-view';
-import type { SortMeta } from '../../src/app/47-tree-sort';
+import { NavScope, treeNeighborIndex } from '../../src/app/shell/navigation';
+import { TreeView } from '../../src/app/shell/tree-view';
+import { FileOrder } from '../../src/app/shell/file-order';
+import type { FileRec } from '../../src/app/base/file-rec';
+import type { TreeDataNode } from '../../src/app/shell/tree-view';
+import type { SortMeta } from '../../src/app/shell/tree-sort';
 
 const f = (id: string): TreeDataNode => ({ id, text: id.split('/').pop()!, icon: '📄' });
 const d = (id: string, children: TreeDataNode[], isGroup = false): TreeDataNode => ({ id, text: id, icon: '📁', isGroup, children, state: { collapsed: true } });

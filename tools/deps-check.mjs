@@ -20,7 +20,7 @@ const RULES = [
   { name: 'Office の読み取りは、画面と CAD を読まない', from: /^office-core\//, to: /^(app|cad-engine)\// },
   { name: 'CAD の読み取りは、画面と Office を読まない', from: /^cad-engine\//, to: /^(app|office-core)\// },
   { name: 'TIFF の復号は、画面を読まない', from: /^tiff\//, to: /^app\// },
-  { name: '状態 (02-app-state・02-file-rec) は、画面の部品を読まない', from: /^app\/02-(app-state|file-rec)\.ts$/, to: /^app\/(?!00-prelude|02-)/ },
+  { name: '状態 (base/app-state・base/file-rec) は、画面の部品を読まない', from: /^app\/base\/(app-state|file-rec)\.ts$/, to: /^app\/(?!base\/(prelude|app-state|file-rec|read-log)\.ts$)/ },   // 【変更 0.998】置き場が base/ になった (0.997 までは 00-prelude と 02- の 3 つ)
 ];
 
 function walk(dir, out = []) {

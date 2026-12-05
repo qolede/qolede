@@ -1,11 +1,11 @@
 // 【追加 0.450】標準 PDF の表示の窓口 (NativePdf) と PDF の属性 (PdfMetadata)。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
-import { pageEl } from './00-prelude';
-import { AppState } from './02-app-state';
-import { fileOf } from './02-file-rec';
+import { pageEl } from './base/prelude';
+import { AppState } from './base/app-state';
+import { fileOf } from './base/file-rec';
 import { PdfAsync, PdfDisplay, PdfPane, isPreviewStale } from './05-pdf-view';
-import { FileInfo } from './15-file-info';   // 【変更 0.450】0.449 までは 15-file-info から
-import type { FileRec } from './02-file-rec';
+import { FileInfo } from './shell/file-info';   // 【変更 0.450】0.449 までは 15-file-info から
+import type { FileRec } from './base/file-rec';
 // =================================================================================================
 // 【新設 v0.89】ファイル属性 / EXIF の抽出
 //   管理XML由来の属性(従来から表示)に加えて、

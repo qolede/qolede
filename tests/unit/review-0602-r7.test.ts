@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 // 【追加 0.622】第 3 回の別レビュー (reports/コードレビュー_Qolédé0602_第3回_20261106.md) の R7。
-// 参考図をフォルダ付きで書いたとき、同じ名前の別のフォルダの図を開いていた。照合は 12-navigation-refs の refIndexOf に集め、
-// 札 (07-ref-strip)・属性のボタン (07-show-preview)・右下のボタン (23-start の jumpToFileName)・欠落の数え・逆引きが同じ結果を使う。
+// 参考図をフォルダ付きで書いたとき、同じ名前の別のフォルダの図を開いていた。照合は shell/navigation の refIndexOf に集め、
+// 札 (07-ref-strip)・属性のボタン (shell/show-preview)・右下のボタン (shell/start の jumpToFileName)・欠落の数え・逆引きが同じ結果を使う。
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
-import { buildRefIndex, normRefName, refIndexOf, refKey, refKeyOfFile, refSourcesOf } from '../../src/app/12-navigation-refs';
+import { AppState } from '../../src/app/base/app-state';
+import { buildRefIndex, normRefName, refIndexOf, refKey, refKeyOfFile, refSourcesOf } from '../../src/app/shell/navigation';
 
 /** ファイルの並びから AppState の索引を作る (08-folder-scan と同じ作り方)。refs は 写真の id → 参考図ファイル名 */
 function load(ids: string[], refs: Record<string, string[]> = {}, roots: string[] = []) {
@@ -101,8 +101,8 @@ describe('R7 名前だけの参考図 (今までどおりのもの)', () => {
 describe('R7 照合を使う所', () => {
   const src = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../src/app', f), 'utf8');
   test('札・属性のボタン・右下のボタンは refKey で引く (ファイル名だけにしてから引かない)', () => {
-    expect(src('07-show-preview.ts')).toMatch(/refIndexOf\(refKey\(nm\), index\)/);
-    expect(src('23-start.ts')).toMatch(/const lowerName = refKey\(fileName\)/);
+    expect(src('shell/show-preview.ts')).toMatch(/refIndexOf\(refKey\(nm\), index\)/);
+    expect(src('shell/start.ts')).toMatch(/const lowerName = refKey\(fileName\)/);
     expect(src('07-ref-strip.ts')).not.toMatch(/refIndexOf\(normRefName/);
   });
   test('信憑性確認の一覧・写真 1 枚の確認は参考図の照合を使わない (この直しで変わらない)', () => {

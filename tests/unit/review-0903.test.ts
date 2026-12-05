@@ -5,19 +5,19 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-// 19-toolbar は読み込むときに #custom-tooltip を引くので、先に部品を置く
+// shell/toolbar は読み込むときに #custom-tooltip を引くので、先に部品を置く
 vi.hoisted(() => {
   document.body.innerHTML = ['attr-toggle-btn', 'overlay-attr', 'fullscreen-btn', 'tb-search-clear', 'nav-prev', 'nav-next', 'custom-tooltip']
     .map(id => '<div id="' + id + '"></div>').join('') + '<input id="tb-search">';
 });
-vi.mock('../../src/app/06-unsupported', () => ({ showUnsupported: vi.fn(), Reopen: { run: null, button: () => document.createElement('button') },
+vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: vi.fn(), Reopen: { run: null, button: () => document.createElement('button') },
   CadEmpty: { shown: false, onChange: null, isEmpty: () => false, sync: () => {} } }));
 
-import { Busy } from '../../src/app/00-busy';
-import { choiceOwnsKey, focusFirstShown, holdNavKeys, isTypingTarget, showToast, trapTab } from '../../src/app/00-prelude';
-import { LayerPanel } from '../../src/app/16-layers-pages';
-import { helpIsOpen, toggleHelp } from '../../src/app/19-toolbar';
-import { PrintUI } from '../../src/app/21-print';
+import { Busy } from '../../src/app/base/busy';
+import { choiceOwnsKey, focusFirstShown, holdNavKeys, isTypingTarget, showToast, trapTab } from '../../src/app/base/prelude';
+import { LayerPanel } from '../../src/app/shell/layer-page-bars';
+import { helpIsOpen, toggleHelp } from '../../src/app/shell/toolbar';
+import { PrintUI } from '../../src/app/shell/print';
 
 const ROOT = resolve(__dirname, '../..');
 const src = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -57,7 +57,7 @@ describe('K6 チェックボックス・ラジオボタンは、打ち込む欄�
     expect(choiceOwnsKey($('t'), ' ')).toBe(false);            // 文字の欄は別の枝 (isTypingTarget) で止める
   });
   test('全体のキー操作と標準 PDF のキーは、INPUT を丸ごと止める形をやめた', () => {
-    const s = src('src/app/23-start.ts');
+    const s = src('src/app/shell/start.ts');
     expect(s).not.toMatch(/tag === 'INPUT' \|\| tag === 'TEXTAREA'/);
     expect(s).not.toMatch(/\/\^\(INPUT\|SELECT\|TEXTAREA\)\$\/\.test/);
     expect(s.match(/isTypingTarget\(e\.target\)/g)!.length).toBeGreaterThanOrEqual(2);
@@ -100,7 +100,7 @@ describe('K2・K3 全面の窓の中で Tab を回す (trapTab)', () => {
     expect(document.activeElement).toBe($('a4'));
   });
   test('全体のキー操作は、ヘルプ・読み取り結果の一覧が出ている間はキーを裏へ渡さない', () => {
-    const s = src('src/app/23-start.ts');
+    const s = src('src/app/shell/start.ts');
     expect(s).toMatch(/if \(helpIsOpen\(\)\) \{ helpKey\(e\); return; \}/);
     expect(s).toMatch(/if \(ReadLogView\.isOpen\(\)\) \{[\s\S]{0,200}ReadLogView\.hide\(\)[\s\S]{0,120}return;/);
   });
@@ -161,10 +161,10 @@ describe('K4 閉じた引き出しに Tab を止めない。Esc で閉じる', (
     expect(css).toMatch(/body\.tree-drawer\.tree-open #sidebar \{[^}]*visibility: visible;/);
   });
   test('閉じるときにフォーカスを「ツリー」へ戻す・Tab で幕の裏へ出たら閉じる・Esc の枝', () => {
-    const t = src('src/app/20-touch-ui.ts');
+    const t = src('src/app/shell/touch-ui.ts');
     expect(t).toMatch(/focusInside\(document\.getElementById\('sidebar'\)\)\) \{\s*if \(!focusFirstShown\('tb-tree', 'tb-more'\)\)/);
     expect(t).toMatch(/pageEl\('sidebar'\)\.addEventListener\('focusout'/);
-    expect(src('src/app/23-start.ts')).toMatch(/else if \(TouchUI\.drawer && document\.body\.classList\.contains\('tree-open'\)\) TouchUI\.setDrawerOpen\(false\);/);
+    expect(src('src/app/shell/start.ts')).toMatch(/else if \(TouchUI\.drawer && document\.body\.classList\.contains\('tree-open'\)\) TouchUI\.setDrawerOpen\(false\);/);
   });
   test('focusFirstShown: 見えない部品は飛ばして次へ', () => {
     const d = mk('<button id="ff1" hidden>1</button><button id="ff2">2</button>');
@@ -179,14 +179,14 @@ describe('K4 閉じた引き出しに Tab を止めない。Esc で閉じる', (
 describe('K5 起動画面のあいだは裏の本体に Tab を止めない', () => {
   test('本体は inert で始まり、成果品を読み込んだら外す', () => {
     expect(src('src/html/04-app-screen.html')).toMatch(/<div id="workspace" inert>/);
-    expect(src('src/app/13-tree-view.ts')).toMatch(/pageEl\('workspace'\)\.removeAttribute\('inert'\)/);
+    expect(src('src/app/shell/tree-view.ts')).toMatch(/pageEl\('workspace'\)\.removeAttribute\('inert'\)/);
   });
 });
 
 describe('K7 長い文書をキーで送れる', () => {
   test('文字の表示領域は Tab で止まれて名前がある。全体のキー操作に ↑↓・End の送りがある', () => {
     expect(src('src/html/04-app-screen.html')).toMatch(/<pre id="view-text" class="viewer-element" tabindex="0" aria-label="[^"]+"><\/pre>/);
-    const s = src('src/app/23-start.ts');
+    const s = src('src/app/shell/start.ts');
     expect(s).toMatch(/if \(PageBar\.step\(1\) \|\| scrollViewByKey\(e\)\) e\.preventDefault\(\);/);
     expect(s).toMatch(/case 'ArrowDown':\s*case 'ArrowUp':\s*case 'End':\s*if \(scrollViewByKey\(e\)\) e\.preventDefault\(\);/);
   });
@@ -226,12 +226,12 @@ describe('K8・K9 印刷・設定の欄', () => {
     } finally { PrintUI.pop = popBak; PrintUI.btn = btnBak; }
   });
   test('印刷の欄: 用紙を変えて作り直した後は同じ選択欄へ、外で送りのキーを押したら閉じる', () => {
-    const p = src('src/app/21-print.ts');
+    const p = src('src/app/shell/print.ts');
     expect(p).toMatch(/querySelector\('\[data-pref="recPaper"\]'\) as HTMLElement \| null;\s*if \(again\) again\.focus\(\);/);
     expect(p).toMatch(/NAV_KEYS\.includes\(e\.key\) && !focusInside\(PrintUI\.pop\)/);
   });
   test('設定の欄: 開いたら「×」へ、送りのキーを止め、Tab で外へ出たら閉じる', () => {
-    const t = src('src/app/20-touch-ui.ts');
+    const t = src('src/app/shell/touch-ui.ts');
     expect(t).toMatch(/if \(open && x\) x\.focus\(\);/);
     expect(t).toMatch(/holdNavKeys\(pop\);\s*pop\.addEventListener\('focusout'/);
   });
@@ -299,7 +299,7 @@ describe('K10・K13・K14 の CSS', () => {
     expect(src('src/styles/70-polish.css')).toMatch(/#view-md:focus-visible, #view-text:focus-visible[^{]*\{ outline: 2px solid/);
     const h = src('src/html/04-app-screen.html');
     expect(h).toMatch(/<canvas id="view-cad-drawing" class="viewer-element" role="img" aria-label="図面"><\/canvas>/);
-    expect(src('src/app/07-show-preview.ts')).toMatch(/viewImageEl\.alt = fileData\.name \|\| '';/);
+    expect(src('src/app/shell/show-preview.ts')).toMatch(/viewImageEl\.alt = fileData\.name \|\| '';/);
     expect(src('src/app/04-record-table.ts')).toMatch(/<img data-file-index="\$\{i\}" alt="" \/>/);
   });
   test('K10: 指の画面で、形式で絞るボタン・状態表示のボタン・ページ送り・信憑性の選択欄を大きくする', () => {

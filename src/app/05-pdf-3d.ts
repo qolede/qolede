@@ -5,7 +5,7 @@
 // =================================================================================================
 import { ignored } from '../common/ignore';
 import { PDF_3D_SCAN_BYTES } from '../common/limits';
-import { showToast } from './00-prelude';
+import { showToast } from './base/prelude';
 
 const MARK = /\/Subtype\s*\/(?:3D|RichMedia|U3D|PRC)(?![A-Za-z0-9])/;
 const latin1 = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);

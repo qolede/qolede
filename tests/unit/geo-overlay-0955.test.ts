@@ -2,7 +2,7 @@
 // 【追加 0.955】写真地図 (ワールドファイル・GeoTIFF) とシェープファイルを地図に重ねる (GeoOverlay)
 import { describe, expect, test } from 'vitest';
 import { GeoCrs, GeoOverlay, GeoTiff, WorldFile, affineAt, toLatLng } from '../../src/app/52-geo-overlay';
-import { AppState } from '../../src/app/02-app-state';
+import { AppState } from '../../src/app/base/app-state';
 import { Jpr } from '../../src/app/28-jpr';
 
 // 小さな GeoTIFF (リトルエンディアン、IFD 1 つ)。値はすべて IFD の後ろに置く

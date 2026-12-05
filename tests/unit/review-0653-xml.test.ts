@@ -3,7 +3,7 @@
 // 08-folder-scan は読み込むときにページの #loading-status を引くので、先に作ってから読み込む。
 import { beforeAll, describe, expect, test } from 'vitest';
 import { detectEncodingAndReadText } from '../../src/app/11-file-types-records';
-import type { ScanFile } from '../../src/app/02-file-rec';
+import type { ScanFile } from '../../src/app/base/file-rec';
 
 let F: typeof import('../../src/app/08-folder-scan');
 beforeAll(async () => {

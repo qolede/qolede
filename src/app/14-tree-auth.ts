@@ -1,10 +1,10 @@
 // 【追加 0.450】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
-import { escapeHtml } from './00-prelude';
-import { AppState } from './02-app-state';
-import { TreeView } from './13-tree-view';
-import type { FileRec } from './02-file-rec';
-import type { TreeNode } from './13-tree-view';
+import { escapeHtml } from './base/prelude';
+import { AppState } from './base/app-state';
+import { TreeView } from './shell/tree-view';
+import type { FileRec } from './base/file-rec';
+import type { TreeNode } from './shell/tree-view';
 import { PhotoAuth } from './14-photo-auth';
 import type { AuthResult } from './14-photo-auth';
 // =================================================================================================
@@ -65,7 +65,7 @@ export const TreeAuth = {
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.683】下の状態表示の件数 (改良案 U9)。調べ終わった写真 (PhotoAuth.cache) だけを数える。
   // ここから写真を調べることはしない (数えるために読むと、CD やネットワークのフォルダで重い)。
-  // 押すと NG・一部未照合だけの一覧を開く (23-start が AuthList.openNg を繋ぐ)
+  // 押すと NG・一部未照合だけの一覧を開く (shell/start が AuthList.openNg を繋ぐ)
   _sumFrame: 0,
   summary() {
     const s = { total: 0, checked: 0, ng: 0, part: 0 };

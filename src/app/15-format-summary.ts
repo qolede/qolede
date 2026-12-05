@@ -5,8 +5,8 @@
 // 判定は FormatId の軽い判定 (先頭 64 KB と ZIP の目次だけ。PDF/A の申告は探さない。中身の展開や描画もしない)。手の空いたときに 1 つずつ進め、
 // 別の成果品を開いたらやめる。結果は 1 ファイル 1 回だけ (FormatId の覚え) で、開いたときの判定とも分け合う。
 import { ignored } from '../common/ignore';
-import { AppState } from './02-app-state';
-import { ReadLog } from './02-read-log';
+import { AppState } from './base/app-state';
+import { ReadLog } from './base/read-log';
 import { FormatId } from './15-format-id';
 
 export const FormatSummary = {

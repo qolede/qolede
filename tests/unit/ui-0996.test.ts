@@ -3,7 +3,7 @@
 // 写真を合わせる前の大きさで描かない (ImageView.settle) の試験
 import fs from 'node:fs';
 import { afterEach, expect, test } from 'vitest';
-import { anchorPop } from '../../src/app/00-prelude';
+import { anchorPop } from '../../src/app/base/prelude';
 
 afterEach(() => { document.body.innerHTML = ''; });
 
@@ -47,7 +47,7 @@ test('anchorPop: ボタンが見えていなければ CSS の既定の位置に�
 });
 
 test('ツールバー: 幅に収まらないときだけ移す。信憑性確認は早めに、閲覧履歴を進むは最後に移す。「？」が右端', () => {
-  const src = fs.readFileSync('src/app/20-touch-ui.ts', 'utf8');
+  const src = fs.readFileSync('src/app/shell/touch-ui.ts', 'utf8');
   const m = src.match(/FOLDED: \[([^\]]*)\]/);
   expect(m).toBeTruthy();
   const order = m![1].split(',').map(s => s.trim().replace(/'/g, ''));
@@ -59,7 +59,7 @@ test('ツールバー: 幅に収まらないときだけ移す。信憑性確認
 });
 
 test('写真: src を入れた直後 (描く前) に合わせ、前の写真を残している間は reset で大きさを変えない', () => {
-  const src = fs.readFileSync('src/app/17-image-gallery.ts', 'utf8');
+  const src = fs.readFileSync('src/app/shell/gallery.ts', 'utf8');
   expect(src).toMatch(/new MutationObserver\(\(\) => ImageView\.settle\(\)\)\.observe\(ImageView\.el, \{ attributes: true, attributeFilter: \['src'\] \}\)/);
   expect(src).toMatch(/if \(!ImageHold\.isHolding\(\)\) ImageView\.apply\(\);\n  \},/);
   const css = fs.readFileSync('src/styles/70-polish.css', 'utf8');

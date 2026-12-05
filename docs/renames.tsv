@@ -2,3 +2,33 @@
 # 種類 file: ファイルの置き場と名前 (直下からの道筋) / id: 識別子 / text: 出力の HTML に入る注釈の文字。
 # tools/rename-apply.mjs <版> が file の行を作業ツリーに当て、tools/rename-check.mjs <前の版の参照> が出力の同じを確かめる。
 # 古い名前で書いた注釈・報告・docs/changes を読むときは、ここで今の名前を引く。行は消さずに足していく。
+0998	file	src/app/00-busy.ts	src/app/base/busy.ts
+0998	file	src/app/00-prelude.ts	src/app/base/prelude.ts
+0998	file	src/app/00-view-mode.ts	src/app/base/view-mode.ts
+0998	file	src/app/00-view-prefs.ts	src/app/base/view-prefs.ts
+0998	file	src/app/02-app-state.ts	src/app/base/app-state.ts
+0998	file	src/app/02-file-rec.ts	src/app/base/file-rec.ts
+0998	file	src/app/02-read-log.ts	src/app/base/read-log.ts
+0998	file	src/app/25-dataset-reset.ts	src/app/base/dataset-reset.ts
+0998	file	src/app/03-thumbnails.ts	src/app/shell/thumbnails.ts
+0998	file	src/app/06-image-hold.ts	src/app/shell/image-hold.ts
+0998	file	src/app/06-preview.ts	src/app/shell/preview-strategies.ts
+0998	file	src/app/06-unsupported.ts	src/app/shell/unsupported.ts
+0998	file	src/app/07-show-preview.ts	src/app/shell/show-preview.ts
+0998	file	src/app/12-navigation-refs.ts	src/app/shell/navigation.ts	参考図の対応づけは段 6 で delivery/ へ
+0998	file	src/app/13-tree-view.ts	src/app/shell/tree-view.ts
+0998	file	src/app/14-read-log-view.ts	src/app/shell/read-log-view.ts
+0998	file	src/app/15-file-info.ts	src/app/shell/file-info.ts
+0998	file	src/app/16-layers-pages.ts	src/app/shell/layer-page-bars.ts
+0998	file	src/app/17-image-gallery.ts	src/app/shell/gallery.ts
+0998	file	src/app/18-nav-status.ts	src/app/shell/history-nav.ts
+0998	file	src/app/18-status-bar.ts	src/app/shell/status-bar.ts
+0998	file	src/app/19-toolbar.ts	src/app/shell/toolbar.ts
+0998	file	src/app/20-touch-ui.ts	src/app/shell/touch-ui.ts
+0998	file	src/app/21-print.ts	src/app/shell/print.ts
+0998	file	src/app/22-wiring.ts	src/app/shell/dynamic-clicks.ts
+0998	file	src/app/23-start.ts	src/app/shell/start.ts
+0998	file	src/app/47-file-order.ts	src/app/shell/file-order.ts
+0998	file	src/app/47-tree-sort.ts	src/app/shell/tree-sort.ts
+0998	file	src/app/48-panel-place.ts	src/app/shell/panel-place.ts
+0998	file	src/app/49-recent-open.ts	src/app/shell/recent-open.ts

@@ -1,10 +1,10 @@
-import { devLog } from '../common/ignore';   // 【追加 0.562】
-import { escapeHtml, pageEl } from './00-prelude';
-import { AppState } from './02-app-state';
-import { showPreview } from './07-show-preview';
-import { Icons } from './11-file-types-records';
-import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { updateNavState } from './18-nav-status';
+import { devLog } from '../../common/ignore';   // 【追加 0.562】
+import { escapeHtml, pageEl } from '../base/prelude';
+import { AppState } from '../base/app-state';
+import { showPreview } from './show-preview';
+import { Icons } from '../11-file-types-records';
+import { TreeAuth } from '../14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { updateNavState } from './history-nav';
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 左ペインのツリー (v0.90 で仮想スクロール化)
@@ -366,7 +366,7 @@ const TreeView_ = {
 
   // ツリーのキーボード操作。Windows エクスプローラーの作法に合わせる。
   //   ↑ ↓      … 見えている行を 1 つ上/下へ移動
-  //   ← →      … 【変更 0.603】ここでは扱わず、23-start のファイル送り (NavHold・navStep) に任せる。
+  //   ← →      … 【変更 0.603】ここでは扱わず、shell/start のファイル送り (NavHold・navStep) に任せる。
   //               0.602 までは → が「閉じた枝なら開く・それ以外は次の行」、← が「開いた枝なら閉じる・
   //               それ以外は一つ前の兄弟 (無ければ親)」で、ツリーにフォーカスがあるとき (行をクリックした後)
   //               だけ ← が送りの逆にならず、フォルダを飛び飛びに渡り、開いたフォルダを順に閉じていた。
@@ -377,7 +377,7 @@ const TreeView_ = {
   // 閉じた枝の中の行は飛ばされる。処理したキーは preventDefault して、
   // ページ全体のスクロールやショートカットと二重に効かないようにする。
   _onKeyDown(e: KeyboardEvent) {
-    // 【修正 0.439】Alt・Ctrl などとの組み合わせは扱わない (Alt + ← → は閲覧履歴。23-start が受ける)。
+    // 【修正 0.439】Alt・Ctrl などとの組み合わせは扱わない (Alt + ← → は閲覧履歴。shell/start が受ける)。
     // 0.418 までは修飾キーを見ずに ← → をツリーの移動に使い、ツリーを触った後は履歴が効かなかった。
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const vis = TreeView.visible;

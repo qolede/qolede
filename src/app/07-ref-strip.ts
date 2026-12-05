@@ -1,14 +1,14 @@
-import { escapeHtml, must, showToast } from './00-prelude';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
-import { showTiffThumbnailError } from './03-thumbnails';
+import { escapeHtml, must, showToast } from './base/prelude';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './base/app-state';
+import { showTiffThumbnailError } from './shell/thumbnails';
 import { decodeTiffToBlobUrl } from './10-tiff';
 import { FileTypeConfig } from './11-file-types-records';
-import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './12-navigation-refs';
+import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './shell/navigation';
 import { Svgz } from './15-svgz';
 import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.802】
 import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
-import type { FileRec } from './02-file-rec';
+import type { FileRec } from './base/file-rec';
 // 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
 interface RefCard { key: string; index: number; raw: string; photos: number[]; }
 // -------------------------------------------------------------------------------------------------
@@ -62,7 +62,7 @@ interface RefCard { key: string; index: number; raw: string; photos: number[]; }
 // =================================================================================================
 export const RefStrip = {
   KEY: 'edeliv-viewer-refstrip',
-  // 【追加 0.410】写真・参考図を開く関数。23-start が showPreview を渡す (帯から主表示の部品を直に読まないため)
+  // 【追加 0.410】写真・参考図を開く関数。shell/start が showPreview を渡す (帯から主表示の部品を直に読まないため)
   open: null as ((index: number) => unknown) | null,
   el: null as HTMLElement | null,
   body: null as HTMLElement | null,

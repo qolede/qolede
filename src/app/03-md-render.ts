@@ -1,4 +1,4 @@
-// 【追加 0.443】Markdown を HTML にする (MdRender)。主表示 (06-text-view) と縮小画像 (03-thumbnails) が使う。
+// 【追加 0.443】Markdown を HTML にする (MdRender)。主表示 (06-text-view) と縮小画像 (shell/thumbnails) が使う。
 // 0.442 までは 03-thumbnails.ts の中にあり、主表示が縮小画像のファイルを、縮小画像が主表示のファイルを互いに読んでいた。
 // 中身は変えずに移した。
 /** markdown-it の規則が受け取るもの (markdown-it には型の宣言が無いので any) */

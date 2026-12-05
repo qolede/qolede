@@ -1,12 +1,12 @@
 // 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (14-auth-list) と同じ型の重ね窓。
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
-// 中身は 02-read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
-import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../common/limits';   // 【追加 0.904】
-import { pageEl, trapTab } from './00-prelude';
-import { AppState } from './02-app-state';
-import { ReadLog } from './02-read-log';
-import type { ReadLogEntry } from './02-read-log';
-import { showPreview } from './07-show-preview';
+// 中身は base/read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
+import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
+import { pageEl, trapTab } from '../base/prelude';
+import { AppState } from '../base/app-state';
+import { ReadLog } from '../base/read-log';
+import type { ReadLogEntry } from '../base/read-log';
+import { showPreview } from './show-preview';
 
 type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
 const FIX = '直し方: ';   // 【追加 0.989】要領の下見の直し方の行の頭 (15-spec-check の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる

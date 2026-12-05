@@ -117,11 +117,11 @@ describe('#view-doc (sandbox の無い iframe)', () => {
   });
   test('src を入れる所は 3 か所で、中身を入れるのは doc の表示の 1 か所だけ', () => {
     expect(all(/getElementById\('view-doc'\).*\.src\s*=/).sort()).toEqual([
-      "app/07-show-preview.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
-      "app/25-dataset-reset.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
+      "app/base/dataset-reset.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
+      "app/shell/show-preview.ts: (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';",
     ]);
     // 【変更 0.918】PDF は ⚙ の「標準PDFのツールバー」で末尾に #toolbar=0 を付ける (中身は同じ previewUrl)
-    expect(all(/\bviewDocEl\.src\s*=/)).toEqual(["app/06-preview.ts: viewDocEl.src = PdfDisplay.isPdf(fileData) ? NativePdfBar.url(AppState.previewUrl || '', fit) : (AppState.previewUrl || '');"]);
+    expect(all(/\bviewDocEl\.src\s*=/)).toEqual(["app/shell/preview-strategies.ts: viewDocEl.src = PdfDisplay.isPdf(fileData) ? NativePdfBar.url(AppState.previewUrl || '', fit) : (AppState.previewUrl || '');"]);
   });
   test('srcdoc はどこにも使わない', () => { expect(all(/\bsrcdoc\b/)).toEqual([]); });
 });

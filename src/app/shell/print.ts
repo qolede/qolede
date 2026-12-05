@@ -1,25 +1,25 @@
-import { failText } from '../common/errors';   // 【追加 0.846】
-import { NativePdfBar } from './00-view-prefs';   // 【追加 0.918】
-import { devLog } from '../common/ignore';   // 【追加 0.863】
-import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from './00-prelude';
-import { CadRenderer } from './01-cad-renderer';
-import { AppState } from './02-app-state';
-import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
-import { PdfDisplay, PdfFocus, PdfPane } from './05-pdf-view';
-import { ImageHold } from './06-image-hold';   // 【追加 0.604】
-import { OfficeView } from './06-office-view';
-import { OoxmlLib } from './06-ooxml-lib';
-import { TextView } from './06-text-view';
-import { Icons } from './11-file-types-records';
-import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { TiffPager } from './16-layers-pages';
-import type { LayerCache } from './01-cad-renderer';
-import type { FileRec } from './02-file-rec';
+import { failText } from '../../common/errors';   // 【追加 0.846】
+import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
+import { devLog } from '../../common/ignore';   // 【追加 0.863】
+import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from '../base/prelude';
+import { CadRenderer } from '../01-cad-renderer';
+import { AppState } from '../base/app-state';
+import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../04-record-table';
+import { PdfDisplay, PdfFocus, PdfPane } from '../05-pdf-view';
+import { ImageHold } from './image-hold';   // 【追加 0.604】
+import { OfficeView } from '../06-office-view';
+import { OoxmlLib } from '../06-ooxml-lib';
+import { TextView } from '../06-text-view';
+import { Icons } from '../11-file-types-records';
+import { AuthList } from '../14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { TiffPager } from './layer-page-bars';
+import type { LayerCache } from '../01-cad-renderer';
+import type { FileRec } from '../base/file-rec';
 // 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを
 // 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
-import type { AuthItem, AuthRow } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import type { AuthItem, AuthRow } from '../14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUI.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }

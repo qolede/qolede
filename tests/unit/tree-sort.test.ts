@@ -5,9 +5,9 @@ import { describe, expect, test } from 'vitest';
 import {
   createXmlOrderCollector, dateKeyOf, dateSourceOf, detectXmlProfile, exifTimeOfDay, fileIdsInOrder, missingCount, modeAvailable,
   normalizeSerial, parseXmlDate, readRecordKeys, sortFolderFileChildren
-} from '../../src/app/47-tree-sort';
-import type { FileOrderMode, SortMeta } from '../../src/app/47-tree-sort';
-import type { TreeDataNode } from '../../src/app/13-tree-view';
+} from '../../src/app/shell/tree-sort';
+import type { FileOrderMode, SortMeta } from '../../src/app/shell/tree-sort';
+import type { TreeDataNode } from '../../src/app/shell/tree-view';
 
 const parse = (xml: string) => new DOMParser().parseFromString(xml, 'text/xml');
 const file = (id: string, text = id.split('/').pop()!): TreeDataNode => ({ id, text, icon: '📄' });

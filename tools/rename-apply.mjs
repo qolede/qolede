@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { root } from './assemble.mjs';
-import { readRenames, rewriteImports, rewritePathStrings } from './rename-lib.mjs';
+import { HISTORY_LINE, readRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from './rename-lib.mjs';
 
 const args = process.argv.slice(2);
 const ver = (args.find(a => /^\d{3,4}$/.test(a)) || '').padStart(4, '0');
@@ -38,19 +38,35 @@ if (!moves.size) { console.log('当てる行はありません'); process.exit(0
 const CODE = /\.(ts|mts|js|mjs|cjs)$/;
 const TEXT = /\.(ts|mts|js|mjs|cjs|json|md|html|css)$/;
 const skip = (f) => f.startsWith('docs/changes/') || f === 'docs/releases.txt' || f === 'docs/renames.tsv' ||
-  f.startsWith('src/vendor/') || f === 'package-lock.json' || f.startsWith('rust/');
+  f.startsWith('src/vendor/') || f === 'package-lock.json' || f.startsWith('rust/') ||
+  // 【追加 0.998】名前の整理の道具とその試験・決まりは、例として古い名前を書いているので書き換えない
+  f.startsWith('tools/rename-') || f === 'tests/unit/rename-tools.test.ts' || f === 'docs/naming.md';
+// 【追加 0.998】注釈の中の番号付きの名前だけの記述も直す。src/app の名前は app の中の新しい道筋 (shell/start)、ほかはファイル名。
+// 2 つのフォルダーにある名前 (00-prelude は app と office-core) はどちらを指すか分からないので直さず、残りの一覧に出す。
+// 出力の HTML に入る src/html・src/styles・src/scripts の注釈は、段 4 でまとめて直す。
+const stem = (f) => path.posix.basename(f).replace(/\.[a-z]+$/, '');
+const stems = new Map();
+for (const f of tracked) if (f.startsWith('src/') && !f.startsWith('src/vendor/')) stems.set(stem(f), (stems.get(stem(f)) || 0) + 1);
+const bare = new Map();
+for (const [a, b] of moves) {
+  if (stems.get(stem(a)) > 1) { console.log(`2 か所にある名前なので注釈は直さない: ${stem(a)}`); continue; }
+  bare.set(stem(a), a.startsWith('src/app/') && b.startsWith('src/app/') ? b.slice(8).replace(/\.[a-z]+$/, '') : stem(b));
+}
+const outputSide = (f) => /^src\/(html|styles|scripts)\//.test(f);
+let keptHistory = 0;
 const changed = [];
 const outputs = new Map();   // 新しい道筋 → 中身
 for (const f of tracked) {
   if (skip(f) || !TEXT.test(f)) continue;
   const nf = moves.get(f) || f;
-  const before = fs.readFileSync(path.join(root, f), 'latin1');
-  // latin1 で読み書きして、UTF-8 の文字も制御文字もバイトのまま残す (道筋は ASCII だけなので latin1 のまま比べられる)
+  const before = fs.readFileSync(path.join(root, f), 'utf8');
+  // 【変更 0.998】UTF-8 で読み書きする (0.997 は latin1 で、注釈の日本語の履歴の行を見分けられなかった)
   let after = CODE.test(f) ? rewriteImports(before, f, nf, moves, (p) => have.has(p)) : before;
   after = rewritePathStrings(after, moves);
+  if (!outputSide(f)) { const r = rewriteBareNames(after, bare); after = r.text; keptHistory += r.kept; }
   if (after !== before || nf !== f) { outputs.set(nf, { from: f, text: after }); if (after !== before) changed.push(nf); }
 }
-console.log(`動かす: ${moves.size} ファイル / 中身を書き換える: ${changed.length} ファイル`);
+console.log(`動かす: ${moves.size} ファイル / 中身を書き換える: ${changed.length} ファイル / 履歴として残した行: ${keptHistory} 行`);
 for (const [a, b] of moves) console.log(`  ${a} → ${b}`);
 if (dry) { for (const f of changed) console.log('  書き換え: ' + f); process.exit(0); }
 
@@ -58,19 +74,23 @@ for (const [a, b] of moves) {
   fs.mkdirSync(path.dirname(path.join(root, b)), { recursive: true });
   git('mv', a, b);
 }
-for (const [nf, { text }] of outputs) fs.writeFileSync(path.join(root, nf), text, 'latin1');
+for (const [nf, { text }] of outputs) fs.writeFileSync(path.join(root, nf), text, 'utf8');
 
 // 古い名前 (番号付きの名前など、ファイル名から拡張子を除いたもの) が残っている所を出す
 const olds = [...moves.keys()].map(f => path.posix.basename(f).replace(/\.[a-z]+$/, ''));
+// 【追加 0.998】2 か所にある名前は、動かさなかった方のフォルダー (office-core の 00-prelude など) の中の行・その道筋を書いた行は出さない
+const otherDirs = new Map(olds.map(o => [o, tracked.filter(f => f.startsWith('src/') && !moves.has(f) && stem(f) === o).map(f => path.posix.dirname(f))]));
+const otherSide = (o, f, l) => otherDirs.get(o).some(d => f.startsWith(d + '/') || l.includes(d.slice(4) + '/' + o));
 const now = git('ls-files', '-z').split('\0').filter(f => f && !skip(f) && TEXT.test(f));
 const left = [];
 for (const f of now) {
-  const lines = fs.readFileSync(path.join(root, f), 'latin1').split('\n');
+  const lines = fs.readFileSync(path.join(root, f), 'utf8').split('\n');
   lines.forEach((l, i) => {
-    for (const o of olds) if (new RegExp('(?<![A-Za-z0-9_-])' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9_-])').test(l)) {
-      left.push(`${f}:${i + 1}: ${Buffer.from(l.trim().slice(0, 160), 'latin1').toString('utf8')}`); break;
+    if (HISTORY_LINE.test(l)) return;   // 【追加 0.998】履歴の行は出さない
+    for (const o of olds) if (!otherSide(o, f, l) && new RegExp('(?<![A-Za-z0-9_-])' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9_-])').test(l)) {
+      left.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`); break;
     }
   });
 }
-console.log(`古い名前が残っている行: ${left.length} 行${left.length ? ' (今を説明している所は直す。履歴の注釈は残す)' : ''}`);
+console.log(`古い名前が残っている行 (履歴の行を除く): ${left.length} 行${left.length ? ' (今を説明している所・組み立てた道筋を手で直す)' : ''}`);
 for (const l of left) console.log('  ' + l);

@@ -8,7 +8,7 @@
 //     自前と大きく違うブラウザには任せない)。キャンバスから画素を読めないとき (テストの DOM など) は大きさだけで決める。
 //     結果は形式ごとに Promise で覚え、起動している間は判定し直さない。ネットワークは使わない。
 //   ・振り分け (decideRoute): 設定「画像は常に自前で表示する」がオンなら判定もせずに自前。自前の道が無い形式 (HEIC・AVIF) は
-//     いつもブラウザ。TIFF は 1 ページだけで、今の自前の窓描き (06-preview の TiffPane) を使わない大きさのものだけをブラウザに任せる
+//     いつもブラウザ。TIFF は 1 ページだけで、今の自前の窓描き (shell/preview-strategies の TiffPane) を使わない大きさのものだけをブラウザに任せる
 //     (Safari は多ページの 2 ページ目以降を出せない。数億画素をブラウザに展開させない)。どの形式も NATIVE_IMG_PIXELS を超えるものは自前。
 //   ・ブラウザで出せなかったファイル (onerror・decode の失敗・大きさ 0) は、そのファイルだけ自前に落とし、覚えておく (failed)。
 //     縮小画像や関連の帯も、覚えたファイルは自前で描く。
@@ -167,7 +167,7 @@ export function decideRoute(i: RouteInput): ImgRoute {
     if (!t || t.pages !== 1) return 'self';     // 多ページは自前 (Safari は 2 ページ目以降を出せない)
     const px = t.width * t.height;
     if (!(px > 0) || px > TIFF_PANE_COLOR_MIN_PIXELS || px > TIFF_PIXELS) return 'self';   // 窓描きを使う大きさ
-    if (t.ccitt && t.blocks <= TIFF_PANE_STRIPS) return 'self';   // 白黒の CCITT で窓描きを使うもの (06-preview の TiffPane.wanted)
+    if (t.ccitt && t.blocks <= TIFF_PANE_STRIPS) return 'self';   // 白黒の CCITT で窓描きを使うもの (shell/preview-strategies の TiffPane.wanted)
   }
   return 'browser';
 }
@@ -180,7 +180,7 @@ export const NativeImg = {
   results: new Map<NativeFmt, ProbeResult>(),
   failed: new WeakSet<Blob>(),
   shown: new WeakMap<Blob, ImgRoute>(),         // 主表示で使った道 (属性の欄に出す)
-  /** 設定 (00-view-prefs の ImgSelf が差し替える)。true なら判定もせず全部自前 */
+  /** 設定 (base/view-prefs の ImgSelf が差し替える)。true なら判定もせず全部自前 */
   forceSelf: (): boolean => false,
 
   /** その形式をブラウザが表示できるか (初めてのときだけ見本で確かめる) */

@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.873】形式だけで絞っている間にファイルの順序を変えても、絞り込みが残る (0.848 のレビュー A5)。準備は tree-sort-state.test.ts と同じ。
 import { beforeAll, describe, expect, test } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
+import { AppState } from '../../src/app/base/app-state';
 import { TreeMode } from '../../src/app/09-class-tree';
-import { NavScope, treeNeighborIndex } from '../../src/app/12-navigation-refs';
-import { TreeView } from '../../src/app/13-tree-view';
-import { FileOrder } from '../../src/app/47-file-order';
-import type { FileRec } from '../../src/app/02-file-rec';
-import type { TreeDataNode } from '../../src/app/13-tree-view';
-import type { SortMeta } from '../../src/app/47-tree-sort';
+import { NavScope, treeNeighborIndex } from '../../src/app/shell/navigation';
+import { TreeView } from '../../src/app/shell/tree-view';
+import { FileOrder } from '../../src/app/shell/file-order';
+import type { FileRec } from '../../src/app/base/file-rec';
+import type { TreeDataNode } from '../../src/app/shell/tree-view';
+import type { SortMeta } from '../../src/app/shell/tree-sort';
 
 const f = (id: string): TreeDataNode => ({ id, text: id.split('/').pop()!, icon: '📄' });
 const d = (id: string, children: TreeDataNode[], isGroup = false): TreeDataNode => ({ id, text: id, icon: '📁', isGroup, children, state: { collapsed: true } });

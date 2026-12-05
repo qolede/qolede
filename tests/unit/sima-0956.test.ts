@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { ParseWarn, SimaReader, looksLikeSima, simaArea, simaDecode, simaProfileK } from '../../src/cad-engine/index';
 import { SimaView } from '../../src/app/53-sima';
 import { GeoOverlay } from '../../src/app/52-geo-overlay';
-import { AppState } from '../../src/app/02-app-state';
+import { AppState } from '../../src/app/base/app-state';
 import { FileTypeConfig, Icons } from '../../src/app/11-file-types-records';
 
 const enc = (s: string) => new TextEncoder().encode(s);

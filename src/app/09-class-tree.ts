@@ -1,14 +1,14 @@
-import { escapeHtml } from './00-prelude';
-import { AppState } from './02-app-state';
-import { showPreview } from './07-show-preview';
+import { escapeHtml } from './base/prelude';
+import { AppState } from './base/app-state';
+import { showPreview } from './shell/show-preview';
 import { groupSpecForFolder } from './11-file-types-records';
-import { treeRefMark } from './12-navigation-refs';
-import { TreeView, initTrees } from './13-tree-view';
-import { updateNavState } from './18-nav-status';
-import { FileOrder } from './47-file-order';   // 【追加 0.768】ファイルの順序
-import type { FileRec } from './02-file-rec';
+import { treeRefMark } from './shell/navigation';
+import { TreeView, initTrees } from './shell/tree-view';
+import { updateNavState } from './shell/history-nav';
+import { FileOrder } from './shell/file-order';   // 【追加 0.768】ファイルの順序
+import type { FileRec } from './base/file-rec';
 import type { GroupSpec } from './11-file-types-records';
-import type { TreeDataNode } from './13-tree-view';
+import type { TreeDataNode } from './shell/tree-view';
 // 【追加 0.334】型。分類の入れ物 (children: 値 → 下の入れ物、files: ここに直接入るファイル)
 interface Bucket { children: Map<string, Bucket>; files: TreeDataNode[]; level?: string; value?: string; }
 // =================================================================================================

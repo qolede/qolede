@@ -11,9 +11,9 @@
 // =================================================================================================
 import { ignored } from '../common/ignore';
 import { SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../common/limits';
-import { escapeHtml, safeSanitize } from './00-prelude';
-import { AppState } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { escapeHtml, safeSanitize } from './base/prelude';
+import { AppState } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { sniffTextEncoding } from './11-file-types-records';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../cad-engine/index';
 import { Jpr } from './28-jpr';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
@@ -623,7 +623,7 @@ export const ShpView = {
     if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch (e) { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
     ShpView.sync3dButton();
   },
-  /** 別のファイルを開くとき (07-show-preview の先頭・06-preview)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */
+  /** 別のファイルを開くとき (shell/show-preview の先頭・shell/preview-strategies)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */
   dispose3d() {
     const s3 = ShpView.s3;
     if (s3) {

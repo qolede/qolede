@@ -3,7 +3,7 @@
 // ページの部品を引く const (document.getElementById(...) など) を 2 か所以上で言われたら、使う所ではなく引いた所に 1 つだけ付ける。
 // 指摘の多いファイルの下ごしらえに使い、付けた所を見直して、残りは手で直す (0.360)。
 // 【追加 0.372】--args を付けると、引数に null・undefined かもしれない値を渡している所 (TS2345 で、外せば渡せるもの) にも付ける。
-//   node tools/ts-null-bang.mjs [--args] src/app/20-touch-ui.ts [ほかのファイル ...]
+//   node tools/ts-null-bang.mjs [--args] src/app/shell/touch-ui.ts [ほかのファイル ...]
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'ts5';

@@ -1,48 +1,48 @@
-import { ignored } from '../common/ignore';
-import type { FileRec } from './02-file-rec';   // 【追加 0.915】
-import { failReason } from '../common/errors';   // 【追加 0.846】
-import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from './00-prelude';
-import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from './00-view-prefs';
-import { NativeImg } from './44-native-img';   // 【追加 0.802】
-import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
-import { AppState } from './02-app-state';
-import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './18-nav-status';
-import { resetAppState } from './25-dataset-reset';
-import { helpIsOpen, toggleHelp, initToolbar, tooltip } from './19-toolbar';
-import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from './05-pdf-view';
-import { OfficeView } from './06-office-view';
-import { ImageHold } from './06-image-hold';   // 【追加 0.938】
-import { TextView } from './06-text-view';
-import { VideoView } from './32-video-view';   // 【追加 0.525】
-import { AudioView } from './43-audio-view';   // 【追加 0.740】
-import { ZipDelivery } from './34-zip-open';   // 【追加 0.537】
-import { RefStrip } from './07-ref-strip';
-import { PreviewHooks, showPreview } from './07-show-preview';
-import { StatusBar } from './18-status-bar';
-import { LoadCancel, ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from './08-folder-scan';
-import { TreeMode } from './09-class-tree';
-import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './12-navigation-refs';
-import { TreeView } from './13-tree-view';
-import { AuthList } from './14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { LayerPanel, PageBar, currentViewKind } from './16-layers-pages';
-import { Gallery, ImageView } from './17-image-gallery';
-import { TouchUI } from './20-touch-ui';
-import { PrintUI, SvgPrintContext } from './21-print';
-import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './22-wiring';
-import { XmlInTree } from './24-data-tree';
-import { PhotoAuth } from './14-photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
-import { FileOrder } from './47-file-order';   // 【追加 0.768】
-import { ZipReader } from '../common/zip';   // 【追加 0.819】
-import { ReadLogView } from './14-read-log-view';   // 【追加 0.861】
-import { TiffRoute } from './10-tiff';   // 【追加 0.866】
-import { FormatSummary } from './15-format-summary';
-import { DeliveryCompare } from './57-delivery-compare';   // 【追加 0.993】
-import { SpecCheck } from './15-spec-check';   // 【追加 0.963】   // 【追加 0.867】
-import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
-import { isGoneError } from '../common/errors';   // 【追加 0.929】
-import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
-import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
+import { ignored } from '../../common/ignore';
+import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
+import { failReason } from '../../common/errors';   // 【追加 0.846】
+import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
+import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
+import { NativeImg } from '../44-native-img';   // 【追加 0.802】
+import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
+import { AppState } from '../base/app-state';
+import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './history-nav';
+import { resetAppState } from '../base/dataset-reset';
+import { helpIsOpen, toggleHelp, initToolbar, tooltip } from './toolbar';
+import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from '../05-pdf-view';
+import { OfficeView } from '../06-office-view';
+import { ImageHold } from './image-hold';   // 【追加 0.938】
+import { TextView } from '../06-text-view';
+import { VideoView } from '../32-video-view';   // 【追加 0.525】
+import { AudioView } from '../43-audio-view';   // 【追加 0.740】
+import { ZipDelivery } from '../34-zip-open';   // 【追加 0.537】
+import { RefStrip } from '../07-ref-strip';
+import { PreviewHooks, showPreview } from './show-preview';
+import { StatusBar } from './status-bar';
+import { LoadCancel, ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from '../08-folder-scan';
+import { TreeMode } from '../09-class-tree';
+import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './navigation';
+import { TreeView } from './tree-view';
+import { AuthList } from '../14-auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { TreeAuth } from '../14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
+import { Gallery, ImageView } from './gallery';
+import { TouchUI } from './touch-ui';
+import { PrintUI, SvgPrintContext } from './print';
+import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './dynamic-clicks';
+import { XmlInTree } from '../24-data-tree';
+import { PhotoAuth } from '../14-photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
+import { FileOrder } from './file-order';   // 【追加 0.768】
+import { ZipReader } from '../../common/zip';   // 【追加 0.819】
+import { ReadLogView } from './read-log-view';   // 【追加 0.861】
+import { TiffRoute } from '../10-tiff';   // 【追加 0.866】
+import { FormatSummary } from '../15-format-summary';
+import { DeliveryCompare } from '../57-delivery-compare';   // 【追加 0.993】
+import { SpecCheck } from '../15-spec-check';   // 【追加 0.963】   // 【追加 0.867】
+import { RecentOpen } from './recent-open';   // 【追加 0.929】
+import { isGoneError } from '../../common/errors';   // 【追加 0.929】
+import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
+import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -87,7 +87,7 @@ ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), '
   });
 })();
 
-// ---- 02-app-state.js から ------------------------------------------------------------------------
+// ---- base/app-state.js から ------------------------------------------------------------------------
 // -------------------------------------------------------------------------------------------------
 window.addEventListener('beforeunload', function(e) {
   // 【削除 0.299】CAD・TIFF の Worker の URL の後始末。0.288・0.289 から Worker は Vite が作り、この URL は作らなくなった。
@@ -194,7 +194,7 @@ PdfDisplay.init();
 pageEl('tb-pdf-js').addEventListener('click', () => PdfDisplay.select('pdfjs'));
 pageEl('tb-pdf-native').addEventListener('click', () => PdfDisplay.select('native'));
 
-// ---- 06-preview.js から ------------------------------------------------------------------------
+// ---- shell/preview-strategies.js から ------------------------------------------------------------------------
 TextView.init();
 OfficeView.init();
 
@@ -466,7 +466,7 @@ if (new URLSearchParams(location.search).has('test')) {
   window.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
 })();
 
-// ---- 12-navigation-refs.js から ------------------------------------------------------------------------
+// ---- shell/navigation.js から ------------------------------------------------------------------------
 NavScope.init();
 NavHold.init();   // 【追加 0.464】
 // 【追加 0.768】ファイルの順序の日付順で、写真の同じ撮影年月日の中を並べる撮影時刻。信憑性確認と同じ読み取り専用の経路 (scanJpeg・exifRaw) で読む
@@ -534,10 +534,10 @@ SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】要領の
   sa.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
 }   // 【追加 0.548】
 
-// ---- 17-image-gallery.js から ------------------------------------------------------------------------
+// ---- shell/gallery.js から ------------------------------------------------------------------------
 window.resetImageTransform = () => ImageView.reset();
 
-// ---- 19-toolbar.js から ------------------------------------------------------------------------
+// ---- shell/toolbar.js から ------------------------------------------------------------------------
 document.addEventListener('fullscreenchange', () => {
   const btn = pageEl('fullscreen-btn');
   if (document.fullscreenElement) {
@@ -1066,7 +1066,7 @@ document.addEventListener('mouseup', () => {
   });
 })();
 
-// ---- 20-touch-ui.js から ------------------------------------------------------------------------
+// ---- shell/touch-ui.js から ------------------------------------------------------------------------
 // 【追加 0.444】表示の色が変わったら、一覧に出ている CAD サムネイルも描き直す (0.443 までは ViewTheme.apply の中で直に呼んでいた)
 ViewTheme.onThemeChange = () => Gallery.rerenderThumbs(true);
 ViewTheme.init();
@@ -1112,7 +1112,7 @@ RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();
 
-// ---- 21-print.js から ------------------------------------------------------------------------
+// ---- shell/print.js から ------------------------------------------------------------------------
 (SvgPrintContext as any).seq = 0;
 TouchUI.init();    // 【追加 0.194】
 FitInsets.start();   // 【追加 0.978】操作盤などの覆う部品の見張り (操作盤ができた後)
@@ -1120,7 +1120,7 @@ PrintUI.init();    // 【追加 0.201】
 TreeAuth.init();
 XmlInTree.init();     // 【追加 0.390】
 
-// ---- 22-wiring.js から ------------------------------------------------------------------------
+// ---- shell/dynamic-clicks.js から ------------------------------------------------------------------------
 if (folderAttrContainer) {
   folderAttrContainer.addEventListener('click', handleDynamicClicks as EventListener);
 }

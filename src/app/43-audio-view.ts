@@ -5,12 +5,12 @@
 // Blob URL はファイル全体を読み込まないので、長い録音でも開ける。音が出るので自動では再生しない。再生できるかは
 // 中身の符号化で決まるので、拡張子で断らずに試し、ブラウザーが断ったときに案内を出す。
 // =================================================================================================
-import { pageEl } from './00-prelude';
+import { pageEl } from './base/prelude';
 import { devLog } from '../common/ignore';   // 【追加 0.825】
-import { showUnsupported } from './06-unsupported';
+import { showUnsupported } from './shell/unsupported';
 import { failText, goneErrorOf } from '../common/errors';   // 【追加 0.901】
 import { formatDuration } from './32-video-view';
-import type { ScanFile } from './02-file-rec';
+import type { ScanFile } from './base/file-rec';
 
 /** 再生できたときの長さ */
 export interface AudioInfo { duration: number; }
@@ -22,7 +22,7 @@ export const AudioView = {
   file: null as ScanFile | null,
   info: null as AudioInfo | null,
   detach: null as (() => void) | null,
-  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (23-start が状態欄の描き直しを入れる)   // 今の音声の見張りを外す関数
+  lateInfo: null as (() => void) | null,   // 【追加 0.825】待ちの後に見出しが届いたときに呼ぶ (shell/start が状態欄の描き直しを入れる)   // 今の音声の見張りを外す関数
   // url は showPreview が作り、次のファイルへ移るときに解放する。isLive は、まだこの表示の番かどうか
   load(file: ScanFile, url: string, isLive: () => boolean) {
     const box = pageEl('view-audio');

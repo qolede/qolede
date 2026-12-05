@@ -1,23 +1,23 @@
-import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { failReason } from '../common/errors';   // 【追加 0.848】
-import { must } from './00-prelude';
-import { OfficeCore } from '../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { CadRenderer, parseCadInWorker } from './01-cad-renderer';
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import { OoxmlLib } from './06-ooxml-lib';
-import { TextView } from './06-text-view';
-import { MdRender } from './03-md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
-import { decodeTiffToBlobUrl } from './10-tiff';
-import { Icons } from './11-file-types-records';
-import { drawVideoThumbnail } from './32-video-view';   // 【追加 0.525】
-import { Svgz } from './15-svgz';
-import { Jpx } from './42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
-import { JxlJxr } from './43-jxl-jxr';   // 【追加 0.736】
-import { ImageEntry } from './44-image-entry';   // 【追加 0.802】
-import { Gallery } from './17-image-gallery';
-import { LandXmlDraw } from './27-landxml-draw';   // 【追加 0.681】LandXML の縮小画像
-import type { FileRec, ThumbTask } from './02-file-rec';
+import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { failReason } from '../../common/errors';   // 【追加 0.848】
+import { must } from '../base/prelude';
+import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { CadRenderer, parseCadInWorker } from '../01-cad-renderer';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
+import { fileOf } from '../base/file-rec';
+import { OoxmlLib } from '../06-ooxml-lib';
+import { TextView } from '../06-text-view';
+import { MdRender } from '../03-md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
+import { decodeTiffToBlobUrl } from '../10-tiff';
+import { Icons } from '../11-file-types-records';
+import { drawVideoThumbnail } from '../32-video-view';   // 【追加 0.525】
+import { Svgz } from '../15-svgz';
+import { Jpx } from '../42-jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
+import { JxlJxr } from '../43-jxl-jxr';   // 【追加 0.736】
+import { ImageEntry } from '../44-image-entry';   // 【追加 0.802】
+import { Gallery } from './gallery';
+import { LandXmlDraw } from '../27-landxml-draw';   // 【追加 0.681】LandXML の縮小画像
+import type { FileRec, ThumbTask } from '../base/file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number };

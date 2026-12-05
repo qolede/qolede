@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.864】待ちの表示 (Busy)。経過の秒は 2 秒から、中止は 3 秒から出る。中止すると表示を外して cancel を呼ぶ
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Busy } from '../../src/app/00-busy';
+import { Busy } from '../../src/app/base/busy';
 
 describe('Busy', () => {
   afterEach(() => { vi.useRealTimers(); document.body.textContent = ''; });

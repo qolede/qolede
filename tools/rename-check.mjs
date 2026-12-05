@@ -44,33 +44,51 @@ execSync(`git archive --format=tar ${JSON.stringify(ref)} | tar -x -C ${JSON.str
 // node_modules は今のものを使う (道筋が出力の印 // node_modules/… に出るので、取り出した所の下に見えるように繋ぐ)
 fs.symlinkSync(path.join(root, 'node_modules'), path.join(baseDir, 'node_modules'), 'junction');
 
-const once = async (dir) => {
-  const outDir = path.join(work, path.basename(dir) === 'base' ? 'out-base' : 'out-now');
+// jsdoc: false のときは /** … */ の注釈を出力に残さない (Vite は既定で JSDoc の注釈を出力に残す。名前を説明した注釈を
+// 直すと、その文字だけが違ってくる)。【追加 0.998】
+const once = async (dir, jsdoc = true) => {
+  const outDir = path.join(work, (path.basename(dir) === 'base' ? 'out-base' : 'out-now') + (jsdoc ? '' : '-nojsdoc'));
+  const comments = jsdoc ? undefined : { output: { comments: { jsdoc: false } } };
   // Worker の印 (// src/tiff/worker.ts?worker&inline) は今いるフォルダーからの道筋になるので、組み立てる間はそこへ移る
   const cwd = process.cwd();
   process.chdir(dir);
   try {
-    await build({ root: dir, configFile: path.join(dir, 'vite.config.js'), logLevel: 'warn', resolve: { preserveSymlinks: true }, build: { outDir, emptyOutDir: true } });
+    await build({ root: dir, configFile: path.join(dir, 'vite.config.js'), logLevel: 'warn', resolve: { preserveSymlinks: true },
+      build: { outDir, emptyOutDir: true, ...(comments ? { rolldownOptions: comments } : {}) },
+      ...(comments ? { worker: { rolldownOptions: comments } } : {}) });
   } finally { process.chdir(cwd); }
   return fs.readFileSync(path.join(outDir, 'index.html'));
 };
 const before = await once(baseDir);
 const now = await once(root);
-if (!args.includes('--keep')) fs.rmSync(baseDir, { recursive: true, force: true });
 
 const rows = readRenames(root, ver);
 const { buf, counts } = normalizeOutput(before, rows);
 console.log(`対応表の 0.${Number(ver)} の行: ${rows.length} 行 (file ${rows.filter(r => r.kind === 'file').length}・id ${rows.filter(r => r.kind === 'id').length}・text ${rows.filter(r => r.kind === 'text').length})`);
 const unused = rows.filter((r, i) => counts[i] === 0 && r.kind !== 'file');
 for (const r of unused) console.log(`  出力に出てこない行 (書き違いかもしれない): ${r.kind} ${r.from} → ${r.to}`);
-const i = firstDiff(buf, now);
-if (i < 0) {
+const show = (label, a, b) => {
+  const i = firstDiff(a, b);
+  console.error(`${label}: ${i} バイト目から (大きさ 前 ${a.length} / 今 ${b.length})`);
+  console.error('  前: ' + JSON.stringify(a.subarray(Math.max(0, i - 80), i + 80).toString('utf8')));
+  console.error('  今: ' + JSON.stringify(b.subarray(Math.max(0, i - 80), i + 80).toString('utf8')));
+};
+const done = (ok) => {
+  if (ok && !args.includes('--keep')) fs.rmSync(work, { recursive: true, force: true });
+  else console.error(`組み立てたものは ${path.relative(root, work)}/ にある`);
+  process.exit(ok ? 0 : 1);
+};
+if (firstDiff(buf, now) < 0) {
   console.log(`同じ: 前の版 (${ref}) の出力を対応表で置き換えると、今の出力とバイト単位で同じ (${now.length} バイト)`);
-  if (!args.includes('--keep')) fs.rmSync(work, { recursive: true, force: true });
-  process.exit(0);
+  done(true);
 }
-console.error(`違う: ${i} バイト目から (大きさ 前 ${buf.length} / 今 ${now.length})`);
-console.error('  前: ' + JSON.stringify(buf.subarray(Math.max(0, i - 80), i + 80).toString('utf8')));
-console.error('  今: ' + JSON.stringify(now.subarray(Math.max(0, i - 80), i + 80).toString('utf8')));
-console.error(`組み立てたものは ${path.relative(root, work)}/ にある`);
-process.exit(1);
+// 【追加 0.998】違うときは、JSDoc の注釈を残さずに両方を組み立て直して比べる。同じなら、違いは注釈の文字だけ
+show('JSDoc の注釈を含めると違う', buf, now);
+const before2 = normalizeOutput(await once(baseDir, false), rows).buf;
+const now2 = await once(root, false);
+if (firstDiff(before2, now2) < 0) {
+  console.log(`同じ (JSDoc の注釈を除けば): 違いは /** … */ の注釈の中の文字だけ (${now2.length} バイト)`);
+  done(true);
+}
+show('違う (JSDoc の注釈を除いても)', before2, now2);
+done(false);

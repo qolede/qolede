@@ -9,13 +9,13 @@
 // =================================================================================================
 import { FormatError, errorKind, failText } from '../common/errors';
 import { GRID_3D_CELLS, GRID_FILE_BYTES, GRID_VIEW_PX } from '../common/limits';
-import { WheelZoomDir } from './00-view-prefs';
-import { Busy } from './00-busy';
-import { Reopen } from './06-unsupported';
+import { WheelZoomDir } from './base/view-prefs';
+import { Busy } from './base/busy';
+import { Reopen } from './shell/unsupported';
 import { detectEncodingAndReadText } from './11-file-types-records';
 import { Gl3d } from './29-landxml-gl';
 import type { GlTin, Scene } from './29-landxml-gl';
-import { PanelPlace } from './48-panel-place';
+import { PanelPlace } from './shell/panel-place';
 import { GridRead, XyzGrid } from './55-grid-read';
 import type { GridData, GridKind } from './55-grid-read';
 

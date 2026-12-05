@@ -19,8 +19,8 @@ import * as L from 'leaflet';
 import { GEO_OVERLAY_AUTO_PHOTOS, GEO_OVERLAY_IMAGE_PX, GEO_OVERLAY_SHP_BYTES, GEO_OVERLAY_TIFF_SCAN, SHP_SIDE_HEAD_BYTES } from '../common/limits';
 import { failReason } from '../common/errors';
 import { devLog, ignored } from '../common/ignore';
-import { AppState, revokePreviewUrl } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { AppState, revokePreviewUrl } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { decodeTiffPage } from './10-tiff';
 import { sniffTextEncoding } from './11-file-types-records';
 import { ATTR, TILES, ensureLeafletCss } from './26-geo-map';
@@ -272,7 +272,7 @@ async function readText(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<s
 }
 
 export const GeoOverlay = {
-  /** 操作盤の表示を合わせ直す (20-touch-ui が入れる。読み合いを避けるため) */
+  /** 操作盤の表示を合わせ直す (shell/touch-ui が入れる。読み合いを避けるため) */
   onChange: null as (() => void) | null,
   offered: false,
   subject: null as FileRec | null,   // 地図を開く元 (写真・.shp。ワールドファイルを開いているときはその写真)
@@ -320,7 +320,7 @@ export const GeoOverlay = {
     if (e === 'tif' || e === 'tiff') { try { return (await GeoTiff.read(r.file)) ? r : null; } catch (x) { return null; } }
     return null;
   },
-  /** ファイルを開いた後に呼ぶ (07-show-preview)。地図を開けるなら操作盤に「地図」を出す */
+  /** ファイルを開いた後に呼ぶ (shell/show-preview)。地図を開けるなら操作盤に「地図」を出す */
   offer(r: FileRec, stale: () => boolean) {
     const seq = ++GeoOverlay.seq;
     void GeoOverlay.subjectOf(r).then(s => {
@@ -417,7 +417,7 @@ export const GeoOverlay = {
     GeoOverlay.syncButton();
     if (GeoOverlay.onChange) GeoOverlay.onChange();
   },
-  /** 別のファイルを開くとき (07-show-preview の先頭) */
+  /** 別のファイルを開くとき (shell/show-preview の先頭) */
   dispose() {
     GeoOverlay.seq++;
     GeoOverlay.tearDown();

@@ -8,7 +8,7 @@ import { ignored } from './ignore';
 //   ・HTML をファイルとして開いたとき (file://) も残せる。名前の違う HTML (版を上げたもの) からも同じ履歴が見える
 //     (2026-11-22 に Chromium 153 と作者の Edge で確かめた)。
 //   ・localStorage ではなく IndexedDB に置くのは、扱い口が文字にできないため (構造化複製でしか残せない)。
-// ここは保存と並べ替えだけ。画面は src/app/49-recent-open.ts。
+// ここは保存と並べ替えだけ。画面は src/app/shell/recent-open.ts。
 // =================================================================================================
 
 export type RecentKind = 'directory' | 'file';

@@ -112,7 +112,7 @@ describe('M1: リンクの制限と N3: 旧形式の読みの設定', () => {
 describe('L1: サニタイザが無いときの予備', () => {
   test('タグにせず、全部を文字にする', async () => {
     vi.resetModules();
-    const { safeSanitize } = await import('../../src/app/00-prelude');
+    const { safeSanitize } = await import('../../src/app/base/prelude');
     expect((window as unknown as { EDelivViewer?: { sanitize?: unknown } }).EDelivViewer?.sanitize).toBeUndefined();
     expect(safeSanitize('<img src=x onerror=a>')).toBe('&lt;img src=x onerror=a&gt;');
     expect(safeSanitize(null)).toBe('');

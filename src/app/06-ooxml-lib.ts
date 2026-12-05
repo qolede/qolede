@@ -1,7 +1,7 @@
 import { bundled, bundledBlobUrl, bundledDataUrl, bundledWasmUrl, importBundled } from '../common/bundled-code';   // 【追加 0.566】
 import type { BundledSource, BundledUrl } from '../common/bundled-code';
 import { OOXML_LIB_IMPORT_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { pageEl } from './00-prelude';
+import { pageEl } from './base/prelude';
 import { whenParsed } from '../common/dom-parsed';
 import { applyLinkGuard, resolveOoxmlRefs } from '../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない

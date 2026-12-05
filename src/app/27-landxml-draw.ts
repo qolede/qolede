@@ -18,7 +18,7 @@ import { Gl3d, MapOverlay, TinGl } from './29-landxml-gl';
 import type { GlTin, Scene, SceneLine } from './29-landxml-gl';
 import { Jpr } from './28-jpr';
 import type { CsInfo } from './28-jpr';
-import { WheelZoomDir } from './00-view-prefs';
+import { WheelZoomDir } from './base/view-prefs';
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }

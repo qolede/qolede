@@ -1,21 +1,21 @@
 import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, XML_META_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { isManagementXml } from '../common/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
-import { escapeHtml, pageEl, showToast } from './00-prelude';
-import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
-import { AppState, HIDDEN_EXTENSIONS } from './02-app-state';
-import { showPreview } from './07-show-preview';
+import { escapeHtml, pageEl, showToast } from './base/prelude';
+import { RecentOpen } from './shell/recent-open';   // 【追加 0.929】
+import { AppState, HIDDEN_EXTENSIONS } from './base/app-state';
+import { showPreview } from './shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './09-class-tree';
 import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './11-file-types-records';
 import type { RecordItem } from './11-file-types-records';
-import { buildRefIndex, deliveryOfPath, treeRefMark } from './12-navigation-refs';
+import { buildRefIndex, deliveryOfPath, treeRefMark } from './shell/navigation';
 import { TreeAuth } from './14-tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { XmlInTree } from './24-data-tree';
-import { FileOrder } from './47-file-order';   // 【追加 0.768】ファイルの順序
-import { createXmlOrderCollector, detectXmlProfile } from './47-tree-sort';
-import type { SortMeta } from './47-tree-sort';
-import type { ScanFile } from './02-file-rec';
-import type { TreeDataNode } from './13-tree-view';
-import { ReadLog } from './02-read-log';   // 【追加 0.861】
+import { FileOrder } from './shell/file-order';   // 【追加 0.768】ファイルの順序
+import { createXmlOrderCollector, detectXmlProfile } from './shell/tree-sort';
+import type { SortMeta } from './shell/tree-sort';
+import type { ScanFile } from './base/file-rec';
+import type { TreeDataNode } from './shell/tree-view';
+import { ReadLog } from './base/read-log';   // 【追加 0.861】
 import { FormatSummary } from './15-format-summary';   // 【追加 0.867】
 import { SpecCheck } from './15-spec-check';   // 【追加 0.963】
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
@@ -63,7 +63,7 @@ export const ScanProgress = {
 // 0.877 のレビューの「入れなかった提案」のフォルダー・ZIP の読み込みの中止)。0.959 までは、数千ファイル・数 GB の成果品を間違えて開くと、
 // 終わるまで待つか、ページを読み込み直すしかなかった。
 //   ・読み込みが始まって CANCEL_AFTER_MS たつと、起動画面の読み込みの表示 (#loading-status) の下に「中止」を出す (すぐ終わる読み込みで
-//     ちらつかないように。00-busy と同じ 3 秒)。Esc でも止まる。
+//     ちらつかないように。base/busy と同じ 3 秒)。Esc でも止まる。
 //   ・止める所は、フォルダの 1 件ごと・ZIP の 1 件ごと・管理ファイルの 1 件ごと (check が LoadCancelled を投げる)。ツリーを作り始めた後
 //     (画面の組み立て) は止めない (途中の画面を残さないため。そこから先は短い)。
 //   ・止めたら「読み込みを中止しました。」を出して、起動画面のボタンを戻す (選び直せる)。
@@ -482,7 +482,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const strongNear = new Map<string, number>();   // 【追加 0.953】ファイルの記録を書いた XML の近さ (XML のフォルダがファイルの上にあればその深さ、無ければ -1)
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
-  // 決まった実ファイルごとに控える。対応表 (47-tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
+  // 決まった実ファイルごとに控える。対応表 (shell/tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
   const orderCol = createXmlOrderCollector();
   for (let i = 0; i < xmlFiles.length; i++) {
     if (i % 5 === 0) {

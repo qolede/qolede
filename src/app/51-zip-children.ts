@@ -7,10 +7,10 @@ import { cleanEntryPath, wrapperOf } from '../common/zip-delivery';
 import type { ZipFile } from '../common/zip-delivery';
 import type { ZipEntryList } from '../common/zip';
 import type { ArchiveList } from '../common/archive';
-import type { FileRec } from './02-file-rec';
+import type { FileRec } from './base/file-rec';
 import { getFileCategory } from './11-file-types-records';
-import type { TreeDataNode } from './13-tree-view';
-import type { SortMeta } from './47-tree-sort';
+import type { TreeDataNode } from './shell/tree-view';
+import type { SortMeta } from './shell/tree-sort';
 
 /** 目次に名前を並べる数 (それより多いときは件数だけ) */
 export const ZIP_LIST_ROWS = 200;

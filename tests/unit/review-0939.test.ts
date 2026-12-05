@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 // 【追加 0.939】0.937 の追加レビュー (937-09・937-10) と、0.938 のレビューの直しを確かめる。
 import { beforeAll, describe, expect, test } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
+import { AppState } from '../../src/app/base/app-state';
 import { TreeMode } from '../../src/app/09-class-tree';
-import { NavScope } from '../../src/app/12-navigation-refs';
-import { TreeView } from '../../src/app/13-tree-view';
-import { FileOrder } from '../../src/app/47-file-order';
-import type { FileRec } from '../../src/app/02-file-rec';
-import type { TreeDataNode } from '../../src/app/13-tree-view';
-import type { SortMeta } from '../../src/app/47-tree-sort';
-import { dateKeyOf, localEpochOf } from '../../src/app/47-tree-sort';
+import { NavScope } from '../../src/app/shell/navigation';
+import { TreeView } from '../../src/app/shell/tree-view';
+import { FileOrder } from '../../src/app/shell/file-order';
+import type { FileRec } from '../../src/app/base/file-rec';
+import type { TreeDataNode } from '../../src/app/shell/tree-view';
+import type { SortMeta } from '../../src/app/shell/tree-sort';
+import { dateKeyOf, localEpochOf } from '../../src/app/shell/tree-sort';
 import { PdfFacts } from '../../src/app/15-pdf-facts';
 
 const NFD = 'ガイド'.normalize('NFD') + '.jpg';
@@ -132,7 +132,7 @@ describe('938-02 日付順: 夏時間の終わりで時計が戻っても、更�
 
 describe('レビュー D2 サムネイルの列数: 選んだ列数は、幅で詰めても保存した値を書き換えない', () => {
   test('一覧が出る前 (仮の幅で上限 7 列) に始めても、保存した 12 列が残り、幅が広ければ 12 列に戻る', async () => {
-    const { Gallery } = await import('../../src/app/17-image-gallery');
+    const { Gallery } = await import('../../src/app/shell/gallery');
     localStorage.setItem(Gallery.KEY, '12');
     Gallery.init();
     expect(Gallery.want).toBe(12);
@@ -158,7 +158,7 @@ describe('レビュー D2 サムネイルの列数: 選んだ列数は、幅で�
 describe('938-04 履歴から開けなかった知らせは、次の操作を受け付ける前に書く', () => {
   test('gone(): 知らせ → 鍵を外す → 履歴への記録の順', async () => {
     const { readFileSync } = await import('node:fs');
-    const src = readFileSync('src/app/23-start.ts', 'utf8');
+    const src = readFileSync('src/app/shell/start.ts', 'utf8');
     const a = src.indexOf('const gone = async () => {');
     const body = src.slice(a, src.indexOf('};', a));
     const msg = body.indexOf('loadingStatus.innerText'), unlock = body.indexOf('unlockFolderBtn()'), mark = body.indexOf('RecentStore.markGone');

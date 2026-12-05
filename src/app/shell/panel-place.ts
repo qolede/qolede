@@ -13,7 +13,7 @@
 // ● ⚙ の「操作盤を内容の外の下端に置く」で内容の外へ出しているあいだは、その部品は動かさない (つまみも隠す。CSS)。
 //   (0.934 までの「属性を右側に固定」は 0.935 でやめた)
 // =================================================================================================
-import { ignored } from '../common/ignore';
+import { ignored } from '../../common/ignore';
 
 export type Place = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br';
 export const PLACES: Place[] = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];

@@ -1,25 +1,25 @@
-import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from './00-prelude';
-import { ViewMode } from './00-view-mode';   // 【追加 0.514】
-import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { NativeImg } from './44-native-img';   // 【追加 0.802】
-import { AppState } from './02-app-state';
-import { PdfPane } from './05-pdf-view';
-import { OfficeView } from './06-office-view';
-import { TextView } from './06-text-view';
-import { TreeMode } from './09-class-tree';
-import { Icons } from './11-file-types-records';
-import { NavHold, NavScope, navNext, navPrev } from './12-navigation-refs';
-import { TreeView } from './13-tree-view';
-import { LayerPanel, currentViewKind } from './16-layers-pages';
-import { Gallery, ImageView } from './17-image-gallery';
-import { ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './18-nav-status';
-import { StatusBar } from './18-status-bar';
-import { FileOrder } from './47-file-order';   // 【追加 0.768】
-import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
-import { RecentOpen } from './49-recent-open';   // 【追加 0.929】
-import { RecentStore } from '../common/recent-store';   // 【追加 0.929】
-import { GeoOverlay } from './52-geo-overlay';   // 【追加 0.955】
+import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
+import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from '../base/prelude';
+import { ViewMode } from '../base/view-mode';   // 【追加 0.514】
+import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { NativeImg } from '../44-native-img';   // 【追加 0.802】
+import { AppState } from '../base/app-state';
+import { PdfPane } from '../05-pdf-view';
+import { OfficeView } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { TreeMode } from '../09-class-tree';
+import { Icons } from '../11-file-types-records';
+import { NavHold, NavScope, navNext, navPrev } from './navigation';
+import { TreeView } from './tree-view';
+import { LayerPanel, currentViewKind } from './layer-page-bars';
+import { Gallery, ImageView } from './gallery';
+import { ViewCmd, goToId, goUp, hasNextFile, hasPrevFile, parentFolderId } from './history-nav';
+import { StatusBar } from './status-bar';
+import { FileOrder } from './file-order';   // 【追加 0.768】
+import { PanelPlace } from './panel-place';   // 【追加 0.926】
+import { RecentOpen } from './recent-open';   // 【追加 0.929】
+import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
+import { GeoOverlay } from '../52-geo-overlay';   // 【追加 0.955】
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -142,7 +142,7 @@ const TouchUI_ = {
     });
   },
   // -----------------------------------------------------------------------------------------------
-  // 【追加 0.514】操作のモード (図面・写真 / 文書。00-view-mode の ViewMode)。操作盤の左端に置く。
+  // 【追加 0.514】操作のモード (図面・写真 / 文書。base/view-mode の ViewMode)。操作盤の左端に置く。
   // 選べるのは、写真・TIFF・図面・PDF (見る)・Office・一太郎・RTF・文字のとき。一覧・標準PDF・未対応では出さない
   modeKind(): string | null {
     const k = currentViewKind();
@@ -1890,7 +1890,7 @@ export type TouchUIType = typeof TouchUI_ & {
   _coarseMq: any;
   _crossTimer: any;
   _modeNoteTimer: any;
-  authAvailable?: () => boolean;   // 【追加 0.548】23-start が渡す
+  authAvailable?: () => boolean;   // 【追加 0.548】shell/start が渡す
   _menuIndex: any;
   _rotSig: any;
   closeMoreMenu: any;

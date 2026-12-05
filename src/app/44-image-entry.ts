@@ -1,13 +1,13 @@
 // =================================================================================================
 // 【追加 0.802】画像を表示する一か所の入口 (ImageEntry)
 //
-// 主表示 (06-preview)・一覧の縮小画像 (03-thumbnails)・関連の帯 (07-ref-strip) は、JPEG XL・JPEG XR・JPEG 2000・TIFF・
+// 主表示 (shell/preview-strategies)・一覧の縮小画像 (shell/thumbnails)・関連の帯 (07-ref-strip) は、JPEG XL・JPEG XR・JPEG 2000・TIFF・
 // HEIC・AVIF をここを通して出す。どちらの道で出すかは 44-native-img (判定と振り分け) が決める。
 //   ・ブラウザの道: 元のファイルの Blob URL をそのまま <img> に入れる。入れる前に decode() させ、失敗・大きさ 0 なら
 //     そのファイルを覚えて (NativeImg.markFailed) 自前の道で出し直す。縮小画像は onerror で同じことをする。
 //   ・自前の道: 今までどおり (43-jxl-jxr の JxlJxr・42-jpx の Jpx (PDFium)・10-tiff の TIFF の Worker と PDFium・
-//     06-preview の TiffPane の窓描き)。中身はここでは変えない。呼ぶ側が持っている今までの組み立てをそのまま使う。
-//   ・印刷 (21-print) は、主表示に出ている <img> (または TIFF の窓描き) を使うので、ここを通さなくても同じ道になる。
+//     shell/preview-strategies の TiffPane の窓描き)。中身はここでは変えない。呼ぶ側が持っている今までの組み立てをそのまま使う。
+//   ・印刷 (shell/print) は、主表示に出ている <img> (または TIFF の窓描き) を使うので、ここを通さなくても同じ道になる。
 // 振り分けに使う画素数と TIFF の諸元 (measureImage) は、ブラウザが対応している形式のときだけ読む (Edge・Chrome では
 // TIFF・JPEG XL などはたいてい非対応なので、今までと同じく読まずに自前へ進む)。
 // =================================================================================================

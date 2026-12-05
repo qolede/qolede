@@ -3,13 +3,13 @@
 // 入力はレビューの台本 (reports/review-0653-navhold-busy-check.cjs・review-0653-auth-summary-check.cjs・
 // review-0701-svg-auth-extra-image-check.mjs) と同じ形。X37・X40 は台本を 0.697 の配布 HTML に当てて確かめた。
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { NavHold } from '../../src/app/12-navigation-refs';
+import { NavHold } from '../../src/app/shell/navigation';
 import { AuthList } from '../../src/app/14-auth-list';
 import type { AuthRow } from '../../src/app/14-auth-list';
 import { PhotoAuth } from '../../src/app/14-photo-auth';
 import type { AuthResult } from '../../src/app/14-photo-auth';
-import { StatusBar } from '../../src/app/18-status-bar';
-import type { FileRec } from '../../src/app/02-file-rec';
+import { StatusBar } from '../../src/app/shell/status-bar';
+import type { FileRec } from '../../src/app/base/file-rec';
 
 afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 

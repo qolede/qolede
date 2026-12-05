@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // 【追加 0.940】0.938 の追加レビュー (938-05) の直しを確かめる。
 import { describe, expect, test } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
-import { FileOrder } from '../../src/app/47-file-order';
-import { dateKeyOf } from '../../src/app/47-tree-sort';
-import type { FileRec } from '../../src/app/02-file-rec';
-import type { SortMeta } from '../../src/app/47-tree-sort';
+import { AppState } from '../../src/app/base/app-state';
+import { FileOrder } from '../../src/app/shell/file-order';
+import { dateKeyOf } from '../../src/app/shell/tree-sort';
+import type { FileRec } from '../../src/app/base/file-rec';
+import type { SortMeta } from '../../src/app/shell/tree-sort';
 
 describe('938-05 日付順: その日の写真が 1 件でも、同じ日に更新日時で並ぶファイルがあれば EXIF の時刻を読む', () => {
   test('1 件の日でも読む日・読まない日', async () => {
@@ -39,7 +39,7 @@ describe('938-05 日付順: その日の写真が 1 件でも、同じ日に更�
 
 describe('939-01 日付順: 夏時間の始まりで存在しない時刻の写真も、時計の読みの順に並ぶ', () => {
   test('ニューヨークの 3 月 8 日: 01:55 → 02:50 → 02:55 → 03:10', async () => {
-    const { localEpochOf } = await import('../../src/app/47-tree-sort');
+    const { localEpochOf } = await import('../../src/app/shell/tree-sort');
     const old = process.env.TZ;
     process.env.TZ = 'America/New_York';
     try {
@@ -59,7 +59,7 @@ describe('939-01 日付順: 夏時間の始まりで存在しない時刻の写�
 
 describe('939-02 写真の倍率: 範囲の外にいるときも、範囲へ戻る向きの操作は受け付ける', () => {
   test('226 倍から縮小できる。80 倍を超える拡大・0.05 倍を下回る縮小は断る', async () => {
-    const { ImageView } = await import('../../src/app/17-image-gallery');
+    const { ImageView } = await import('../../src/app/shell/gallery');
     const el = document.createElement('img');
     el.id = 'view-image';
     document.body.appendChild(el);

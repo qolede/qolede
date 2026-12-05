@@ -60,7 +60,7 @@ describe('recentSupported', () => {
 describe('RecentOpen.row', () => {
   test('名前・工事名・日時・× を並べ、見つからないものは印を付ける', async () => {
     const el = document.createElement('div'); el.id = 'loading-status'; document.body.appendChild(el);
-    const { RecentOpen } = await import('../../src/app/49-recent-open');
+    const { RecentOpen } = await import('../../src/app/shell/recent-open');
     const li = RecentOpen.row({ ...ent('a', 'directory', '電子成果品_○○'), title: '○○工事', time: Date.now() });
     expect(li.querySelector('b')!.textContent).toBe('電子成果品_○○');
     expect(li.querySelector('small')!.textContent).toBe('○○工事');

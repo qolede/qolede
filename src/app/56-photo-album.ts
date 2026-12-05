@@ -10,15 +10,15 @@ import { ALBUM_PART_PHOTOS, ALBUM_PHOTO_BYTES, ALBUM_PREP_PARALLEL, EXIF_HEAD_BY
 import { ALBUM_PAGE, albumDate, albumFirstKey, albumFrame, albumLines, albumParts, albumPeriod, albumPixels, albumPlan, parseYmd } from '../common/photo-album';
 import type { AlbumCls, AlbumLine, AlbumPage } from '../common/photo-album';
 import { devLog } from '../common/ignore';
-import { showToast } from './00-prelude';
-import { AppState } from './02-app-state';
-import type { FileRec } from './02-file-rec';
+import { showToast } from './base/prelude';
+import { AppState } from './base/app-state';
+import type { FileRec } from './base/file-rec';
 import { collectDescendantFiles } from './04-record-table';
 import { AuthList } from './14-auth-list';
 import { Exif } from './15-exif';
 import { SvgLayers } from './15-svg-layers';
 import { Svgz } from './15-svgz';
-import { PrintUI } from './21-print';
+import { PrintUI } from './shell/print';
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }

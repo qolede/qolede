@@ -9,17 +9,17 @@
 //   ・図は textContent と属性で作る (中身を HTML として読まない)。
 // =================================================================================================
 import { FormatError, errorKind, failReason, failText } from '../common/errors';   // 【追加 0.846】
-import { WheelZoomDir } from './00-view-prefs';   // 【追加 0.859】
-import { fileOf } from './02-file-rec';
-import type { FileRec } from './02-file-rec';
+import { WheelZoomDir } from './base/view-prefs';   // 【追加 0.859】
+import { fileOf } from './base/file-rec';
+import type { FileRec } from './base/file-rec';
 import { PointRead } from './30-point-read';
 import type { PointSet } from './30-point-read';
 import { compile, lookAt, mul, perspective } from './29-landxml-gl';
 import { Jpr } from './28-jpr';
 import { PointMap } from './32-point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
-import { Busy } from './00-busy';   // 【追加 0.864】
-import { PanelPlace } from './48-panel-place';   // 【追加 0.926】
-import { Reopen } from './06-unsupported';   // 【追加 0.901】
+import { Busy } from './base/busy';   // 【追加 0.864】
+import { PanelPlace } from './shell/panel-place';   // 【追加 0.926】
+import { Reopen } from './shell/unsupported';   // 【追加 0.901】
 import { GridView, sniffGridFile } from './55-grid-view';   // 【追加 0.958】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
@@ -708,7 +708,7 @@ export const PointView = {
     P.mapOn = false; P.mapBox = null; P.zoneSel = null; P.baseSel = null; P.mapInfo = null; P.mapBtn = null; P.zone = null;
   },
 
-  // 表示の振り分け (06-preview) から呼ぶ
+  // 表示の振り分け (shell/preview-strategies) から呼ぶ
   async load(fileData: FileRec, alive: () => boolean) {
     const host = document.getElementById('view-points');
     if (!host) return;

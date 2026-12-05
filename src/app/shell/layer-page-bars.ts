@@ -1,21 +1,21 @@
-import { failText } from '../common/errors';   // 【追加 0.846】
-import { devLog } from '../common/ignore';   // 【追加 0.562】
-import { html, setHtml } from '../common/html';   // 【追加 0.547】
-import { focusFirstShown, focusInside, pageEl, safeCssColor, showToast } from './00-prelude';
-import { AppState, revokePreviewUrl } from './02-app-state';
-import { fileOf } from './02-file-rec';
-import type { FileRec } from './02-file-rec';
-import { isPreviewStale } from './05-pdf-view';
-import { CadEmpty, showUnsupported } from './06-unsupported';   // 【変更 0.445】0.444 までは 06-preview から
-import { JtdSheetSource, OfficeSheetSource } from './06-office-view';
-import { TextView } from './06-text-view';
-import { decodeTiffPage } from './10-tiff';
-import { CadRenderer } from './01-cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
-import { SvgLayers } from './15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
-import { ImageView } from './17-image-gallery';
-import { ImageHold } from './06-image-hold';
-import { StatusBar } from './18-status-bar';
-// 【変更 0.450】下の見出しは 0.449 まで 15-file-info.ts の終わりにあった (レイヤーの欄はこのファイル)
+import { failText } from '../../common/errors';   // 【追加 0.846】
+import { devLog } from '../../common/ignore';   // 【追加 0.562】
+import { html, setHtml } from '../../common/html';   // 【追加 0.547】
+import { focusFirstShown, focusInside, pageEl, safeCssColor, showToast } from '../base/prelude';
+import { AppState, revokePreviewUrl } from '../base/app-state';
+import { fileOf } from '../base/file-rec';
+import type { FileRec } from '../base/file-rec';
+import { isPreviewStale } from '../05-pdf-view';
+import { CadEmpty, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { JtdSheetSource, OfficeSheetSource } from '../06-office-view';
+import { TextView } from '../06-text-view';
+import { decodeTiffPage } from '../10-tiff';
+import { CadRenderer } from '../01-cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
+import { SvgLayers } from '../15-svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { ImageView } from './gallery';
+import { ImageHold } from './image-hold';
+import { StatusBar } from './status-bar';
+// 【変更 0.450】下の見出しは 0.449 まで shell/file-info.ts の終わりにあった (レイヤーの欄はこのファイル)
 // =================================================================================================
 // ============================ v0.89 UI レイヤ ====================================================
 // =================================================================================================

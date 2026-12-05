@@ -3,10 +3,10 @@
 // ツリーに見えている名前 (表題・図面名) で並べること (作者の報告: 図面名が 005〜017、修正018、020、025、021… と並んだ)。
 // 【変更 0.951】見えている名前の順は「表題（図面名）順」(title)、実ファイル名の順は「実ファイル名順」(name) に分けた
 import { describe, expect, test } from 'vitest';
-import { compareFileName, fileIdsInOrder, shownNameOf, sortFolderFileChildren } from '../../src/app/47-tree-sort';
-import { FileOrder } from '../../src/app/47-file-order';
-import type { SortMeta } from '../../src/app/47-tree-sort';
-import type { TreeDataNode } from '../../src/app/13-tree-view';
+import { compareFileName, fileIdsInOrder, shownNameOf, sortFolderFileChildren } from '../../src/app/shell/tree-sort';
+import { FileOrder } from '../../src/app/shell/file-order';
+import type { SortMeta } from '../../src/app/shell/tree-sort';
+import type { TreeDataNode } from '../../src/app/shell/tree-view';
 
 const file = (id: string, text: string): TreeDataNode => ({ id, text, icon: '📄' });
 const group = (id: string, children: TreeDataNode[]): TreeDataNode => ({ id, text: id, icon: '📁', isGroup: true, children });

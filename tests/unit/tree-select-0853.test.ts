@@ -2,9 +2,9 @@
 // 【追加 0.853】ツリーの選択を軽くする: select はレイアウトを読まず、スクロール・選択の印・縦の線を 1 フレームに 1 回にまとめる。
 // 今の動き (キー操作・見えない行を選ぶと見える所までスクロール・縦の線・ダブルクリックで開閉・検索) は変えない。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AppState } from '../../src/app/02-app-state';
-import { TreeView } from '../../src/app/13-tree-view';
-import type { TreeDataNode } from '../../src/app/13-tree-view';
+import { AppState } from '../../src/app/base/app-state';
+import { TreeView } from '../../src/app/shell/tree-view';
+import type { TreeDataNode } from '../../src/app/shell/tree-view';
 
 const f = (id: string): TreeDataNode => ({ id, text: id.split('/').pop()!, icon: '📄' });
 const d = (id: string, children: TreeDataNode[], collapsed = false): TreeDataNode => ({ id, text: id.split('/').pop()!, icon: '📁', children, state: { collapsed } });

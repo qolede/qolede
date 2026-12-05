@@ -1,11 +1,11 @@
 // 【追加 0.450】レイヤー化工事写真 (SVG) のレイヤの表示 / 非表示 (SvgLayers)。
 // 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { SVG_LAYERS_BYTES, SVG_LINKED_IMAGE_BYTES, SVG_LINKED_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { AppState, createTrackedObjectURL, revokePreviewUrl } from './02-app-state';
-import { fileOf } from './02-file-rec';
+import { AppState, createTrackedObjectURL, revokePreviewUrl } from './base/app-state';
+import { fileOf } from './base/file-rec';
 import { isPreviewStale } from './05-pdf-view';
-import { currentViewKind } from './16-layers-pages';
-import type { FileRec } from './02-file-rec';
+import { currentViewKind } from './shell/layer-page-bars';
+import type { FileRec } from './base/file-rec';
 import { Svgz } from './15-svgz';
 // 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、
 // orig*: 元の style・display・visibility (表示に戻すときに使う))

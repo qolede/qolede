@@ -2,8 +2,8 @@ import type { CadLayer, HatchPatLine } from '../cad-engine/00-model';   // 【�
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './39-sxf-raster';   // 【追加 0.576】
 import type { RasterImg } from './39-sxf-raster';
-import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from './00-view-prefs';   // 【変更 0.978】FitInsets
-import { ViewMode } from './00-view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
+import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from './base/view-prefs';   // 【変更 0.978】FitInsets
+import { ViewMode } from './base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
@@ -13,7 +13,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static ZOOM_MAX_REL = 4000;
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare canvas: any;
-  declare fileData: any;   // 【追加 0.304】表示中のファイル (本体の 18-nav-status などが付ける)
+  declare fileData: any;   // 【追加 0.304】表示中のファイル (本体の shell/history-nav などが付ける)
   declare ctx: any;
   declare isThumbnail: boolean;
   declare _lastIns: { top: number; bottom: number } | null | undefined;   // 【追加 0.978】最後に合わせたときに除いた上下の高さ
@@ -508,7 +508,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     registerLayers(this._byLayerCache);
     for (const vpc of this._viewportClips) registerLayers(vpc.layerCache);
     this._resizeCanvas();
-    this.fitToScreen(this.initialFit);   // 【変更 0.921】右の表示は ⚙ の「最初の倍率」(06-preview が入れる)。サムネイルは全体
+    this.fitToScreen(this.initialFit);   // 【変更 0.921】右の表示は ⚙ の「最初の倍率」(shell/preview-strategies が入れる)。サムネイルは全体
     // 【追加 0.921】前の図面の倍率を引き継ぐときは、全体から同じ割合だけ拡大縮小する (中心は図面の中央)。1 回だけ (シートを替えたら全体)
     // 【修正 0.924】割合は zoomAt と同じ範囲 (ZOOM_MIN_REL〜ZOOM_MAX_REL) に収めてから掛ける。0.923 までは 0.01〜10000 に収めたので、
     // 全体の 4000 倍を超える倍率 (大きな座標の図面の 100% など) を引き継ぐと zoomAt に断られ、全体のままだった (921-04)

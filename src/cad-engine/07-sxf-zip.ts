@@ -15,7 +15,7 @@ import type { ZipEntry } from '../common/zip';
  *
  * 【変更 0.441】書庫の一覧・展開は common/zip.ts の ZipReader に移した。ここに残るのは、
  * 書庫の中のどれを SFC・P21 として読むか (pickEntry・sniffKind) と、その読み取りへの受け渡し (parse)。
- * listEntries・extract は、属性の欄 (app/15-file-info) と window から使う名前のために ZipReader へ渡す口として残す。
+ * listEntries・extract は、属性の欄 (app/shell/file-info) と window から使う名前のために ZipReader へ渡す口として残す。
  */
 // ZIP の中央ディレクトリの 1 件の型 (【追加 0.309】)。0.441 から common/zip.ts にある
 export type { ZipEntry } from '../common/zip';
