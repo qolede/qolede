@@ -18,14 +18,15 @@ export const ParseWarn = {
   samples: [] as string[],
   MAX_SAMPLES: 5,
   solids: 0,   // 【追加 0.647】描けなかった 3D のソリッド・サーフェス・メッシュの数
-  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; },
+  proxies: 0,   // 【追加 0.1086】代理図形 (proxy graphics) で描いた独自の図形 (Civil 3D の AECC_* など) の数
+  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; },
   skip(where: string, err: unknown) {
     ParseWarn.count++;
     if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
       ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
     }
   },
-  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids }; }
+  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies }; }
 };
 // =================================================================================================
 export class Point2D { // mathacad/model/Point2D.java

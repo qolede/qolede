@@ -10,6 +10,7 @@ import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { annotArrow, annotRawColor, buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
+import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
@@ -33,6 +34,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _blockRecHandles: Record<string, string>;   // 【追加 0.971】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (MULTILEADER の 341・344・342)
   declare static _dimStyles: Map<string, DxfDimVars>;   // 【追加 0.971】寸法スタイルの名前 (大文字) → 文字の高さ・尺度・すき間・矢印
   declare static _dimDefault: DxfDimVars;   // 【追加 0.971】ヘッダーの $DIMTXT などの値 (寸法スタイルが無いとき)
+  declare static _proxyDecoder: TextDecoder | null;   // 【追加 0.1086】代理図形の文字 (型 10・11) のコードページ ($DWGCODEPAGE)
+  declare static _proxyVer: number;   // 【追加 0.1086】代理図形の LWPOLYLINE (型 33) の並びの版 ($ACADVER の下 2 桁)
   declare static _inBlock: boolean;   // 【追加 0.971】ブロックの定義を読んでいる最中 (ATTDEF の扱いが変わる)
   declare static _wipeoutFrame: boolean;   // 【追加 0.971】WIPEOUTVARIABLES の 70 (枠を出す)
   declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
@@ -166,6 +169,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // ブロックごとに別の 200 万個ぶんがあり、配列挿入 2 個のブロックを 12 個並べた 2.5 KB の DXF で 2,500 万個・3 GB になった (0.802 のレビューの C3)
     this._producedTotal = 0; this._producedWarned = false;
     // 【追加 0.971】$ATTMODE と縦書きの文字スタイル。図形を読む前に決める
+    // 【追加 0.1086】代理図形の文字のコードページと、LWPOLYLINE のビットの並びの版
+    try { this._proxyDecoder = new TextDecoder(DwgHelpers.dxfCharset(header.variable('$DWGCODEPAGE') || '')); } catch { this._proxyDecoder = null; }
+    { const av = /^AC10(\d\d)$/i.exec(String(header.variable('$ACADVER') || '').trim()); this._proxyVer = av ? Number(av[1]) : 15; }
     const am = parseInt(header.variable('$ATTMODE') || '');
     this._attMode = am === 0 || am === 2 ? am : 1;
     this._verticalStyles = this.parseVerticalStyles(tables);
@@ -225,6 +231,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // (R12 の仕様書「Binary DXF Files」、2012 の仕様書「1 byte in DXF files prior to AutoCAD Release 14」)。0.970 までは
     // いつも 2 バイトとして読み、R12 のバイナリ DXF は 1 つも図形が出なかった。最初の組は 0 SECTION なので、2 バイト目が 0 かどうかで見分ける
     const oneByte = view.byteLength > 23 && view.getUint8(22) === 0 && view.getUint8(23) !== 0;
+    // 【追加 0.1086】92 の直後から続く 310 (代理図形) だけは 16 進の文字にして残す。ほかの 310 (ACIS・縮小画像) は今までどおり飛ばす
+    let prevCode = -1, gfxRun = false;
     while (offset < view.byteLength) {
       let code: number;
       if (oneByte) {
@@ -266,7 +274,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         // 7 MB の ACIS で 700 MB を使っていた (3D Gas station.dxf)
         // 【バグ修正 0.598】1004 も長さつき。0.597 までは文字列として NUL まで読み、続きをごみの組として読んでいた
         if (offset + 1 > view.byteLength) break;
-        offset += 1 + view.getUint8(offset);
+        const n = view.getUint8(offset);
+        if (code === 310 && (gfxRun || prevCode === 92) && offset + 1 + n <= view.byteLength) {
+          let h = '';
+          for (let i = 0; i < n; i++) h += (view.getUint8(offset + 1 + i) | 0x100).toString(16).slice(1);
+          valStr = h.toUpperCase();
+          gfxRun = true;
+        }
+        offset += 1 + n;
       } else {
         let end = offset;
         while (end < view.byteLength && view.getUint8(end) !== 0) end++;
@@ -277,6 +292,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         code,
         value: valStr
       });
+      if (code !== 310) gfxRun = false;
+      prevCode = code;
       if (code === 0 && valStr.trim().toUpperCase() === "EOF") break;
       if (headerOnly && code === 0 && valStr.trim() === "ENDSEC") break;
     }
@@ -1199,6 +1216,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【追加 0.698】60 が 1 の図形は「表示しない」(DXF の共通の群コード)。0.680 までは見ずに描いていた (0.653 のレビューの X53)
     for (const gc of codes) if (gc.code === 60 && parseInt(gc.value) === 1) return null;
     let e = this.handleEntity0(type, codes);
+    // 【追加 0.1086】描き方を知らない図形 (ACAD_PROXY_ENTITY・Civil 3D の AECC_* など) は、代理図形 (92 の大きさと 310 の行) があればそれで描く。
+    // 代理図形は WCS (図面の座標) なので押し出しで裏返さない
+    if (!e) {
+      const g = proxyBytesFromDxf(codes);
+      if (g) {
+        const out = proxyGraphicsEntities(g, this.extractProps(codes), { decoder: this._proxyDecoder, ver: this._proxyVer || 15 });
+        if (out) { ParseWarn.proxies++; return out; }
+      }
+    }
     // 【変更 0.971】点が WCS (図面の座標) で書かれる図形は、押し出し方向で裏返さない (仕様書「Object Coordinate Systems (OCS)」の表と
     // 各図形の群コードの「in WCS」)。0.970 までは LEADER も裏返し、押し出しが (0,0,-1) の引出線が左右反対の位置に出た
     if (e && !Array.isArray(e) && !DxfReader.WCS_TYPES.has(type)) e = this.flipByCodes(e, codes);
