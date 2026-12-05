@@ -381,3 +381,6 @@
       #sb-readlog[hidden], #sb-formats[hidden], #sb-spec[hidden] { display: none; }
       #sb-spec { flex: 0 1000 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; }   /* 【追加 0.963】 */
       #sb-spec.sb-spec-bad { font-weight: bold; }
+
+/* 【追加 0.1048】0 件の分類 (打合せ簿の使っていない種類など) は薄く */
+.tree-row.is-empty-group .tree-label { opacity: 0.45; }

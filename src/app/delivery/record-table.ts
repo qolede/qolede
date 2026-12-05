@@ -194,7 +194,9 @@ export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
     const parts = grouped.map(g => html`${g.label ? html`<div class="gallery-group-head" role="heading" aria-level="3">${g.label}<span class="gallery-group-n">${g.items.every(r => r.f.type === 'image') ? g.items.length + ' 枚' : g.items.length + ' 件'}</span></div>` : ''}${g.items.map(r => galleryTile(r.f, r.i, icon))}`);
     return html`<div id="gallery-container" class="gallery-grouped">${parts}</div>`;
   }
-  const items = children.map(item => galleryTile(item.fileData, item.originalIndex, icon));
+  // 【変更 0.1048】0 件の分類 (打合せ簿の使っていない 指示・提示・通知 など) は一覧に並べない (ツリーには薄く残す。#12)
+  const items = children.filter(item => !(item.fileData.type === 'folder' && item.fileData.groupMembers && item.fileData.groupMembers.length === 0))
+    .map(item => galleryTile(item.fileData, item.originalIndex, icon));
   return html`<div id="gallery-container">${items}</div>`;
 }
 

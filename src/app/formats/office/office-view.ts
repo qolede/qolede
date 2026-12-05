@@ -264,7 +264,7 @@ const OfficeView_ = {
       if (!loaded) limitErr = limitErr || e;
       else if (onLimit) onLimit(e);
     };
-    const base = Object.assign({ useGoogleFonts: false, cjkFallback: 'jp', enableHyperlinks: true, onError }, lg);
+    const base = Object.assign({ cjkFallback: 'jp', enableHyperlinks: true, onError }, lg);
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
       v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',

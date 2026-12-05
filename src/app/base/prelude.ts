@@ -177,6 +177,12 @@ export function showToast(message: string, type = 'error') {
     container.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;';
     document.body.appendChild(container);
   }
+  // 【追加 0.1048】知らせはツールバー (とパンくず) の下に出す。0.1047 までは画面の上から 20px で、狭い窓ではツールバーのボタンに重なった (#18)
+  {
+    const tb = document.getElementById('toolbar');
+    const r = tb && tb.getClientRects().length ? tb.getBoundingClientRect() : null;
+    container.style.top = (r && r.bottom > 0 ? Math.round(r.bottom) + 8 : 20) + 'px';
+  }
   // トースト要素の作成
   const toast = document.createElement('div');
   const bgColor = type === 'error' ? '#d32f2f' : '#f57c00'; // エラーは赤、警告はオレンジ

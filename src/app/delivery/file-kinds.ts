@@ -530,6 +530,19 @@ export function scopedFolderKey(xmlPath: string, name: string): string {
   if (n === own || n.startsWith(own + '/')) return dir.slice(0, -1).concat(n).join('/');
   return dir.concat(n).join('/');
 }
+// 【追加 0.1048】成果品の合計の大きさと、1 枚に収まる媒体 (使う人の目で通しで使った確認_1011 の #16)。受注者が納める媒体を選ぶときの目安
+//   容量は書き込める大きさの公称 (CD-R 700 MB = 737,280,000 バイト、DVD-R 4.7 GB = 4,707,319,808 バイト、BD-R 25 GB = 25,025,314,816 バイト)
+export const MEDIA: [string, number][] = [['CD-R (700 MB)', 737280000], ['DVD-R (4.7 GB)', 4707319808], ['BD-R (25 GB)', 25025314816], ['BD-R DL (50 GB)', 50050629632]];
+export function sizeText(b: number): string {
+  const u = [['GB', 1024 ** 3], ['MB', 1024 ** 2], ['KB', 1024]] as [string, number][];
+  for (const [n, v] of u) if (b >= v) return (b / v).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' ' + n;
+  return b.toLocaleString('ja-JP') + ' バイト';
+}
+export function sizeSummaryHtml(total: number, n: number): string {
+  const fit = MEDIA.find(([, cap]) => total <= cap);
+  return '<div class="attr-row"><span class="attr-tag">合計の大きさ</span> ' + escapeHtml(sizeText(total)) + ' (' + n.toLocaleString('ja-JP') + ' ファイル、' + total.toLocaleString('ja-JP') + ' バイト)</div>' +
+    '<div class="attr-row"><span class="attr-tag">収まる媒体</span> ' + escapeHtml(fit ? fit[0] + ' 1 枚' : '1 枚に収まりません (分けて納めるか、発注者と協議)') + '</div>';
+}
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.557】1 つの記録に同じ形の塊がいくつもあるとき (打合せ簿のオリジナルファイル情報など)、ほかのファイルの塊の葉を除く。
 // 0.552 までは記録の葉を前から見ていたので、2 つ目以降のファイルにも 1 つ目の日本語名と内容が付いていた

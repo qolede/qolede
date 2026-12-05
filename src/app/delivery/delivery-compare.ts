@@ -51,11 +51,12 @@ export const DeliveryCompare = {
   rows: [] as CompareRow[],
   otherName: '',
   backFocus: null as HTMLElement | null,
+  openedByPointer: false,   // 【追加 0.1048】マウス・指で開いたか (閉じたときにボタンへ戻すかを決める)
   NOTE: '今開いている成果品 (こちら) と、選んだフォルダ (相手) を比べた結果です。訂正前と訂正後の成果品を比べて、何を直したかを確かめるときなどに使います。' +
     '道筋は、両方の INDEX_C.XML などのある根から下で比べます。中身の違う管理ファイルは、項目の違いも並べます (同じ名前の項目は、前から何番目かで組にします)。相手のフォルダは読むだけです。',
   init() {
     const b = document.getElementById('tb-compare');
-    if (b) b.addEventListener('click', () => { void DeliveryCompare.pick(); });
+    if (b) b.addEventListener('click', (e) => { DeliveryCompare.openedByPointer = e.detail > 0; void DeliveryCompare.pick(); });
   },
   /** 相手のフォルダを選ぶ (Edge・Chrome はフォルダの選択、ほかは input の webkitdirectory) */
   async pick() {
@@ -151,7 +152,7 @@ export const DeliveryCompare = {
     close.className = 'help-close readlog-close';
     close.setAttribute('aria-label', '閉じる');
     close.textContent = '×';
-    close.addEventListener('click', () => DeliveryCompare.hide());
+    close.addEventListener('click', (e) => DeliveryCompare.hide(e.detail > 0));
     const h = document.createElement('h2');
     h.id = 'compare-title';
     const note = document.createElement('p');
@@ -189,7 +190,7 @@ export const DeliveryCompare = {
       trapTab(e, el);
       e.stopPropagation();
     });
-    el.addEventListener('pointerdown', e => { if (e.target === el) DeliveryCompare.hide(); });
+    el.addEventListener('pointerdown', e => { if (e.target === el) DeliveryCompare.hide(true); });
     document.body.appendChild(el);
     DeliveryCompare.el = el;
     return el;
@@ -205,12 +206,15 @@ export const DeliveryCompare = {
     const c = el.querySelector<HTMLElement>('.readlog-close');
     if (c) c.focus();
   },
-  hide() {
+  // 【変更 0.1048】マウス・指で開いてマウス・指で閉じたときは、ボタンに戻さない。0.1047 までは戻した印 (フォーカスの色) が残り、
+  //   「比べる」が押されたままに見えた (使う人の目で通しで使った確認_1011 の #20)。キーボードで開け閉めしたときは今までどおり戻す
+  hide(byPointer = false) {
     DeliveryCompare.gen++;   // 比べている途中ならやめる
     if (DeliveryCompare.el) DeliveryCompare.el.hidden = true;
     const b = DeliveryCompare.backFocus;
     DeliveryCompare.backFocus = null;
-    if (b && b.isConnected) b.focus();
+    if (b && b.isConnected && !(byPointer && DeliveryCompare.openedByPointer)) b.focus();
+    else if (b && document.activeElement && DeliveryCompare.el && DeliveryCompare.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   },
   status(text: string) { const s = document.getElementById('compare-summary'); if (s) s.textContent = text; },
   ROWS_MAX: 2000,

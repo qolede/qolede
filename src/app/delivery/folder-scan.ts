@@ -5,7 +5,7 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { detectEncodingAndReadText, extractFolderItems, scopedFolderKey, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { detectEncodingAndReadText, extractFolderItems, scopedFolderKey, sizeSummaryHtml, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -703,6 +703,12 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     rootTooltipHtml = rootAttrHtml;
   } else {
     rootAttrHtml = `<div class="attr-row attr-header">全体情報: ${escapeHtml(rootName)}</div><div class="attr-row attr-note">管理XMLが見つかりません。</div>`;
+    rootTooltipHtml = rootAttrHtml;
+  }
+  // 【追加 0.1048】合計の大きさと収まる媒体を全体情報の終わりに足す (#16)
+  {
+    const total = filesArray.reduce((a, f) => a + (f.size || 0), 0);
+    rootAttrHtml += sizeSummaryHtml(total, filesArray.length);
     rootTooltipHtml = rootAttrHtml;
   }
   loadingStatus.innerText = `ツリーを展開中...`;

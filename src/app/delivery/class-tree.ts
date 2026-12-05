@@ -265,7 +265,10 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
 
   const transform = (nodes: TreeDataNode[]): TreeDataNode[] => nodes.map(n => {
     // フォルダ名 (id の末尾) で分類定義を引く
-    const leafName = String(n.id).split('/').pop();
+    // 【変更 0.1048】PHOTO・DRAWINGF などのフォルダだけを開いたとき (根がそのフォルダ) も、フォルダの名前で分類の決まりを引く。
+    //   0.1047 までは根の id (root) で引いたので、写真の CD を別に受け取って PHOTO だけを選ぶと分類にならなかった (#15)
+    let leafName = String(n.id).split('/').pop();
+    if (n.id === 'root') { const ri = AppState.fileIdMap.get('root'); const rr = ri === undefined ? null : AppState.files[ri]; if (rr && rr.name) leafName = String(rr.name); }
     const hit = (n.icon === '📁') ? groupSpecForFolder(leafName) : null;
     if (hit) {
       const files: TreeDataNode[] = [];
