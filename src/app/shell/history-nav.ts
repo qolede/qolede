@@ -89,7 +89,14 @@ export function updateNavState() {
     if (b) b.disabled = (kind !== 'gallery');
   });
   const lb = document.getElementById('layer-toggle-btn') as HTMLButtonElement;
-  if (lb) lb.disabled = !LayerPanel.available();   // 【変更 0.195】レイヤー化工事写真も
+  if (lb) {
+    lb.disabled = !LayerPanel.available();   // 【変更 0.195】レイヤー化工事写真も
+    // 【追加 0.1061】PDF のしおりを出せるときは、同じボタンを「しおり」にする (L キーも同じ)
+    const ol = LayerPanel.outline();
+    const label = ol ? 'しおり' : 'レイヤ';
+    if (lb.textContent !== label) { lb.textContent = label; lb.title = ol ? 'PDF のしおり (目次) を表示 / 隠す (L)' : 'レイヤを表示 / 隠す (L)'; }
+    if (LayerPanel.open && !LayerPanel.available()) LayerPanel.hide();
+  }
   if (kind === 'gallery') Gallery.reflow();   // 【変更 0.939】列数が変わったら一覧も描き直す (レビュー D2。0.938 までは apply)
   // 【追加 0.104】選択が変わるたびにステータスバーを更新する。
   try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }

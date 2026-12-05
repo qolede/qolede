@@ -545,3 +545,32 @@ export function specEdition(dtdName: string): SpecEdition | null {
   const hit = EDITIONS.find(e => e.dtd.test(b));
   return hit ? hit.ed : null;
 }
+
+// =================================================================================================
+// 【追加 0.1061】PDF の確かめ (他の電子納品ビューアにある機能_1011 の B1、通しの実装計画の #12b)。PDFium で開いて分かったことから指摘を作る。
+// 国の電子納品チェックシステムの PDF のチェック (パスワード・印刷や変更などの制限・報告書のしおり) と同じ観点。読むのは呼ぶ側 (spec-check-view)。
+//   needPassword … 開くのにパスワードが要った。revision … 暗号化の版 (暗号化していなければ -1)。perms … 許可のビット (/P)
+//   outline … しおりの数。pages … ページ数
+// しおりは、業務の報告書 (REPORT フォルダの直下) の 2 ページ以上の PDF だけを見る (要領で報告書にしおりを付けることになっているもの)
+export interface SpecPdfInfo { needPassword?: boolean; revision?: number; perms?: number; outline?: number; pages?: number }
+const PDF_PERMS: [number, string][] = [[0x4, '印刷'], [0x8, '変更'], [0x10, '内容の写し (コピー)'], [0x20, '注釈の追加'], [0x100, 'フォームの入力'],
+  [0x200, '読み上げなどのための内容の取り出し'], [0x400, 'ページの組み立て'], [0x800, '高い品質での印刷']];
+export function pdfSpecFindings(path: string, info: SpecPdfInfo): SpecFinding[] {
+  const out: SpecFinding[] = [];
+  if (info.needPassword) {
+    out.push({ path, level: 'error', msg: '開くのにパスワードが要る PDF です', fix: 'パスワード (セキュリティ) を設定しないで PDF を作り直してください' });
+    return out;
+  }
+  if (typeof info.revision === 'number' && info.revision >= 0) {
+    const perms = typeof info.perms === 'number' ? info.perms >>> 0 : 0xFFFFFFFF;
+    const denied = PDF_PERMS.filter(([bit]) => !(perms & bit)).map(([, name]) => name);
+    out.push(denied.length
+      ? { path, level: 'warn', msg: 'セキュリティが設定され、' + denied.join('・') + 'が禁止されています', fix: 'セキュリティ (権限のパスワード) を外して PDF を作り直してください' }
+      : { path, level: 'warn', msg: 'セキュリティ (暗号化) が設定されています (禁止されている操作はありません)', fix: 'セキュリティを外して PDF を作り直してください' });
+  }
+  const segs = path.toUpperCase().split('/');
+  if (segs.length >= 2 && segs[segs.length - 2] === 'REPORT' && (info.pages || 0) >= 2 && info.outline === 0) {   // REPORT の直下だけ (ORG の原本は見ない)
+    out.push({ path, level: 'warn', msg: '報告書の PDF にしおりがありません', fix: '章・節などの見出しにしおり (ブックマーク) を付けてください' });
+  }
+  return out;
+}
