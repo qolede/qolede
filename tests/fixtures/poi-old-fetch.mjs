@@ -17,6 +17,7 @@ const FILES = {
   'document/Word6.doc': '58ea3347378e85e7c8d19ad64e74ad533b2f51b30f047594b434f380712f8b50',
   'document/Word95.doc': 'a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789',
   'document/Word6_sections.doc': '2786192392dbd409db0ad80a955960e762f98d939608c282106cf8b8ec951a55',
+  'document/hyperlink.doc': '090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6',   // 【追加 0.1085】Word 97 (リンク入り。予備の読み取りの試験)
 };
 
 export async function fetchPoiOld() {

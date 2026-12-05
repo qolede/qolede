@@ -572,5 +572,17 @@
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",
   "why": "成果品の地図 (0.1066)。INDEX_C・INDEX_D の境界座標を解析するだけで、DOM には入れない。読むのは数と名前の文字の値"
+ },
+ {
+  "file": "app/formats/office/doc-fallback.ts",
+  "match": "f.srcdoc = docFrameDocument(",
+  "method": "raw",
+  "why": "【追加 0.1085】.doc の 3 番目の予備の読み取り (@file-viewer/doc) が描いた HTML。sandbox に allow-scripts の無い iframe の中だけに入れ、文書の先頭の CSP (default-src 'none'、画像と書体は data: だけ) で外への読み込みを止める。本体の DOM には入れない"
+ },
+ {
+  "file": "app/formats/office/doc-fallback.ts",
+  "match": "frame.srcdoc = ''",
+  "method": "fixed",
+  "why": "【追加 0.1085】片付けで空にするだけ"
  }
 ]

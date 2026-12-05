@@ -2,7 +2,7 @@
 // 【追加 0.533】崩れると安全に関わる前提を、常に見張る試験。
 //   ・HTML を入れる出口の台帳 (html-sinks.json): 台帳に無い新しい出口が現れたら落ちる。
 //   ・LandXML の地図の吹き出し: ファイルの中の名前が HTML として読まれない。
-//   ・#view-doc: sandbox の無い iframe に入れるものが増えない。
+//   ・#view-doc: sandbox の無い iframe に入れるものが増えない。【変更 0.1085】作る iframe は .doc の予備の読み取り (sandbox 付き) だけ。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
@@ -115,7 +115,10 @@ describe('#view-doc (sandbox の無い iframe)', () => {
     expect(tags).toEqual(['<iframe id="view-doc" src="about:blank" title="プレビュー">']);
     // 【変更 0.1068】別の窓 (shell/second-window) の PDF の iframe だけは作る。中身は #view-doc と同じく、種類を application/pdf に
     //   固定した Blob (PdfDisplay.pdfBlob) の URL だけ (下の試験で確かめる)
-    expect(all(/createElement\(\s*['"](iframe|object|embed|frame)['"]/)).toEqual(["app/shell/second-window.ts: const f = d.createElement('iframe');"]);
+    // 【変更 0.1085】もう 1 つは .doc の予備の読み取りの iframe (sandbox 付き。下の試験)
+    expect(all(/createElement\(\s*['"](iframe|object|embed|frame)['"]/).sort()).toEqual([
+      "app/formats/office/doc-fallback.ts: const f = document.createElement('iframe');",
+      "app/shell/second-window.ts: const f = d.createElement('iframe');"]);
     expect(all(/\bf\.src\s*=|URL\.createObjectURL\(PdfDisplay\.pdfBlob/).filter(l => l.startsWith('app/shell/second-window.ts'))).toEqual([
       'app/shell/second-window.ts: SecondWindow.url = URL.createObjectURL(PdfDisplay.pdfBlob(fd.file));',
       'app/shell/second-window.ts: f.src = SecondWindow.url;']);
@@ -128,5 +131,19 @@ describe('#view-doc (sandbox の無い iframe)', () => {
     // 【変更 0.918】PDF は ⚙ の「標準PDFのツールバー」で末尾に #toolbar=0 を付ける (中身は同じ previewUrl)
     expect(all(/\bviewDocEl\.src\s*=/)).toEqual(["app/shell/preview-strategies.ts: viewDocEl.src = PdfDisplay.isPdf(fileData) ? NativePdfBar.url(AppState.previewUrl || '', fit) : (AppState.previewUrl || '');"]);
   });
-  test('srcdoc はどこにも使わない', () => { expect(all(/\bsrcdoc\b/)).toEqual([]); });
+  // 【変更 0.1085】srcdoc は .doc の予備の読み取りの iframe (sandbox 付き) だけ
+  test('srcdoc は .doc の予備の読み取りの iframe だけ', () => {
+    expect(all(/\bsrcdoc\b/)).toEqual([
+      'app/formats/office/doc-fallback.ts: f.srcdoc = docFrameDocument(r.layoutPages?.[0]?.html || r.html, r.css);',
+      "app/formats/office/doc-fallback.ts: if (frame) { frame.srcdoc = ''; frame.remove(); frame = null; }",
+    ]);
+  });
+  // 【追加 0.1085】その iframe は sandbox でスクリプトを止め、中の CSP で外への読み込みを止める
+  test('.doc の予備の読み取りの iframe は、スクリプトが動かず外へ読みに行かない', () => {
+    const src = fs.readFileSync('src/app/formats/office/doc-fallback.ts', 'utf8').split('\n').map(stripComment).join('\n');
+    const sb = src.match(/setAttribute\('sandbox', '([^']*)'\)/g) || [];
+    expect(sb).toEqual(["setAttribute('sandbox', 'allow-same-origin')"]);
+    expect(src).not.toMatch(/allow-scripts|allow-top-navigation|allow-popups|allow-forms/);
+    expect(src).toMatch(/DOC_FRAME_CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"/);
+  });
 });
