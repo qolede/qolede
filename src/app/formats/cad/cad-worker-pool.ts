@@ -302,7 +302,8 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sxfTitle) rdoc._sxfTitle = plain._sxfTitle;   // 【追加 0.578】
   if (plain._sxfSafName) rdoc._sxfSafName = plain._sxfSafName;   // 【追加 0.579】
   if (plain._sxfFiles) rdoc._sxfFiles = plain._sxfFiles;         // 【追加 0.579】
-  if (plain._sxfAtrf) rdoc._sxfAtrf = plain._sxfAtrf;            // 【追加 0.1099】
+  if (plain._sxfAtrf) rdoc._sxfAtrf = plain._sxfAtrf;
+  if (plain._sxfGroupNames) rdoc._sxfGroupNames = plain._sxfGroupNames;   // 【追加 0.1100】            // 【追加 0.1099】
   if (plain._sxfOrder) rdoc._sxfOrder = true;   // 【追加 0.974】
   if (plain._sxfCheck) rdoc._sxfCheck = plain._sxfCheck;   // 【追加 0.974】
   if (plain._shp) rdoc._shp = plain._shp;   // 【追加 0.947】Shapefile の図形の数・範囲
