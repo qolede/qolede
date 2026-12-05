@@ -520,6 +520,12 @@
   "why": "要領の下見 (0.963)。管理ファイルを解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
  },
  {
+  "file": "common/photo-check.ts",
+  "match": "new DOMParser().parseFromString(clean, 'text/xml')",
+  "method": "parse-only",
+  "why": "写真の確かめ (0.1062)。INDEX_C・INDEX_D・PHOTO.XML を解析するだけで、DOM には入れない。読むのは写真ファイル名・撮影年月日・写真区分・工期の値"
+ },
+ {
   "file": "app/delivery/photo-album-print.ts",
   "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
   "method": "parse-only",
