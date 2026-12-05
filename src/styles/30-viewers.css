@@ -566,6 +566,10 @@
         box-shadow: 0 1px 6px rgba(0, 0, 0, .35); isolation: isolate; text-align: left;
         font-family: "Yu Mincho", "游明朝", "MS Mincho", serif; font-size: 10.5pt;
       }
+      /* 【追加 0.1082】.ppt の予備の読み取り (スライドを SVG の画像で) */
+      .oc-ppt-slide { overflow: hidden; }
+      .oc-ppt-slide > img { display: block; width: 100%; height: 100%; user-select: none; }
+      .oc-ppt-fail { margin: auto; color: #a00; font-family: sans-serif; }
       .ofd-vert { writing-mode: vertical-rl; width: fit-content; }
       .ofd-body { flex: 0 0 auto; }
       .ofd-cols { column-fill: auto; }

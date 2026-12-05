@@ -11,6 +11,7 @@ import { FileInfo } from '../../shell/file-info';   // 【変更 0.450】0.449 �
 import { PageBar } from '../../shell/layer-page-bars';
 import { StatusBar } from '../../shell/status-bar';
 import { OoxmlLib } from './ooxml-lib';
+import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
 import { showUnsupported } from '../../shell/unsupported';   // 【変更 0.445】0.444 までは 06-preview から
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { Busy } from '../../base/busy';   // 【追加 0.864】
@@ -163,7 +164,8 @@ const OfficeView_ = {
             : failText('この PowerPoint のファイル', e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
           return;
         }
-        note = legacy ? null : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
+        // 【変更 0.1082】.ppt は予備の読み取り (@file-viewer/ppt) で開くので、その知らせを出す
+        note = legacy === 'ppt' ? OfficeView.PPT_FALLBACK_NOTE : legacy ? null : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
           : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
@@ -174,7 +176,13 @@ const OfficeView_ = {
   // 【追加 0.904】表示用ライブラリの「大きさの上限を超えた」の知らせか (0.877 のレビューの P5)。@silurus/ooxml は、1 枚のシートのセルが 25 万個を
   // 超える xlsx などで、読み込みは成功で返したうえで onError にこの例外を渡し、何も描かない。0.902 までは console に書くだけだったので、
   // 見出しと拡大率だけが出て中身は白紙のまま、知らせも無かった (13,000 行 × 20 列で起きる)。内蔵の読み取り (簡易表示) に切り替えて中身を出す
+  // 【追加 0.1082】.ppt を予備の読み取りで開いたときの知らせ
+  PPT_FALLBACK_NOTE: '表示用ライブラリで開けなかったため、予備の読み取りで表示しています。文字の位置や図の形が元と違うことがあります。',
   LIMIT_NOTE: '大きな表のため、表示用ライブラリでは開けませんでした。簡易表示で表示しています。',
+  // 【追加 0.1082】古い形式の PowerPoint (OLE の .ppt・.pps・.pot) か
+  isLegacyPpt(fileData: FileRec, buf: ArrayBuffer) {
+    try { return OoxmlLib.legacyKind(fileOf(fileData).name, buf) === 'ppt'; } catch (x) { ignored('見分けられないものは内蔵の読み取りへ', x); return false; }
+  },
   isLibLimit(e: unknown) { return OoxmlLib.isLimit(e); },
   // 【追加 0.904】表示用ライブラリの表示を片付ける (内蔵の読み取りへ切り替える前)
   dropLib() {
@@ -189,7 +197,9 @@ const OfficeView_ = {
     Busy.show(el, '文書を読み込んでいます (内蔵の読み取り)').el.classList.add('oc-loading');   // 【変更 0.864】
     let doc: any;   // OfficeCore.open の結果 (kind でシートか文書かを分ける)
     try {
-      doc = await OfficeCore.open(fileOf(fileData), buf);
+      // 【追加 0.1082】.ppt は内蔵の読み取りが無いので、予備の読み取り (PptFallback) で開く
+      const legacy = OfficeView.isLegacyPpt(fileData, buf);
+      doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf);
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
       return;
@@ -473,10 +483,12 @@ const OfficeView_ = {
       const sh = c.sheets[OfficeView.sheetIndex];
       s = '<span class="sb-sep">│</span><span class="sb-k">シート</span> ' + (OfficeView.sheetIndex + 1) + ' / ' + c.sheets.length +
         (sh ? ' ' + escapeHtml(sh.name) : '');
-    } else if (c.kind === 'word' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">' + (c.format === 'odp' || c.format === 'fodp' ? 'スライド' : /^f?od[gi]$/.test(c.format) ? 'ページ' : (c.lib ? 'ページ' : '用紙')) + '</span> ' + c.pages;   // 【変更 0.824】odp はスライド
+    } else if (c.kind === 'word' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">' + (c.format === 'odp' || c.format === 'fodp' ? 'スライド' : /^f?od[gi]$/.test(c.format) ? 'ページ' : (c.lib ? 'ページ' : c.format === 'ppt' ? 'スライド' : '用紙')) + '</span> ' + c.pages;   // 【変更 0.824】odp はスライド
     else if (c.kind === 'slides' && c.pages) s = '<span class="sb-sep">│</span><span class="sb-k">スライド</span> ' + c.pages;
     // 【変更 0.839】表示の経路 (改良案 U18)。ライブラリで出したか、内蔵の簡易表示か。簡易表示の理由はツールチップに
-    if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '内蔵の読み取りで表示しているので、図や細かな書式は出ないことがあります') + '">簡易表示</span>';
+    // 【追加 0.1082】.ppt の予備の読み取り
+    if (c.lite && c.format === 'ppt') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '予備の読み取り (@file-viewer/ppt) で表示しています') + '">予備の読み取り</span>';
+    else if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '内蔵の読み取りで表示しているので、図や細かな書式は出ないことがあります') + '">簡易表示</span>';
     else if (c.lib) s += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="表示用ライブラリ (@silurus/ooxml) で表示しています">表示 ライブラリ</span>';
     return s;
   }
