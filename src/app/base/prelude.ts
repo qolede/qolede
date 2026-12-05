@@ -13,6 +13,9 @@ export const safeSanitize = (global.EDelivViewer && global.EDelivViewer.sanitize
 // 【追加 0.542】Markdown の出力用 (許可の一覧が違う。common/sanitize.ts)
 export const safeSanitizeMarkdown = (global.EDelivViewer && global.EDelivViewer.sanitizeMarkdown) ||
   function (h: unknown) { return escapeHtml(String(h == null ? '' : h)); };
+// 【追加 0.1140】EPUB の本文 (要素の木) をその場で消毒する (common/sanitize.ts)。サニタイザが無いときは文字だけを残す
+export const safeSanitizeEpub: (root: Element) => void = (global.EDelivViewer && global.EDelivViewer.sanitizeEpub) ||
+  function (root: Element) { root.textContent = root.textContent || ''; };
 // 【追加 0.542】style に入れる色の値を確かめる。#rgb・#rgba・#rrggbb・#rrggbbaa・rgb()・rgba()・hsl()・hsla() の数の形だけを通し、ほかは fallback にする
 const N = '\\s*[0-9]+(?:\\.[0-9]+)?%?\\s*';
 const CSS_COLOR = new RegExp('^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\\(' + N + ',' + N + ',' + N + '(?:,' + N + ')?\\))$', 'i');

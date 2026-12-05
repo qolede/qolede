@@ -34,6 +34,7 @@ import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
 import { JwwInfo } from '../formats/cad/jww-info';   // 【追加 0.1032】
@@ -359,6 +360,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   // 【追加 0.740】音声
   audio: async (fileData, viewImageEl, token) => {
     await AudioView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
+  },
+  // 【追加 0.1140】EPUB
+  ebook: async (fileData, viewImageEl, token) => {
+    await EpubView.load(fileData, () => !isPreviewStale(token));
   },
   // 【追加 0.178】Excel・Word
   office: async (fileData, viewImageEl, token) => {

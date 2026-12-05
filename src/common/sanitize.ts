@@ -91,6 +91,32 @@
   var MD_STYLE_OK = function (v: string) { return /^\s*text-align\s*:\s*(left|right|center)\s*;?\s*$/i.test(String(v)); };
   var mdMode = false;   // sanitizeMarkdown の間だけ true
 
+  // 【追加 0.1140】EPUB の本文の許可の一覧 (formats/ebook/epub-view)。本文は影の木 (shadow DOM) の中に入れるので、本の CSS はアプリの画面に効かない。
+  // 画像 (img) は通すが、src は書庫の中を指す相対の参照だけ (表示の側で書庫から取り出した blob: に替える)。リンクは書庫の中・http・https・mailto。
+  // style 属性は、ブラウザーに一度読ませて整えた値に url( などが無いときだけ通す (CSS の \75 rl( のような書き方も、整えた後は url( になる)。
+  // ルビ (ruby・rt・rp・rb・rtc) と HTML5 の区分けの要素を足す。SVG・MathML・フォームは通さない (SVG の表紙は表示の側で img にしてから通す)
+  var EPUB_TAGS = new Set(Array.from(ALLOWED_TAGS).filter(function (t) { return t !== 'BUTTON'; }).concat(['SECTION', 'ARTICLE', 'ASIDE', 'NAV', 'HEADER', 'FOOTER',
+    'MAIN', 'FIGURE', 'FIGCAPTION', 'IMG', 'RUBY', 'RT', 'RP', 'RB', 'RTC', 'CAPTION', 'COLGROUP', 'COL', 'Q', 'CITE', 'DFN', 'KBD', 'SAMP', 'VAR',
+    'BDI', 'BDO', 'WBR', 'ADDRESS', 'BIG', 'CENTER', 'HGROUP', 'PICTURE']));
+  var EPUB_ATTR = new Set(Array.from(ALLOWED_ATTR).filter(function (a) { return a !== 'target' && a !== 'rel'; }).concat(['src', 'alt', 'width', 'height', 'style',
+    'span', 'start', 'reversed', 'type', 'value', 'abbr', 'scope', 'headers', 'cite', 'align', 'valign']));
+  var epubMode = false;   // sanitizeEpub の間だけ true
+  var EPUB_URL_OK = function (name: string, v: string) {
+    v = String(v).replace(/[\u0000-\u0020]/g, '');
+    if (name === 'href' && /^(https?:|mailto:)/i.test(v)) return true;
+    if (/^[a-z][a-z0-9+.\-]*:/i.test(v)) return false;   // ほかの種類 (javascript: data: file: など)
+    if (/^[\/\\]{2}/.test(v)) return false;           // "//host" (別のホスト)
+    return true;
+  };
+  // style 属性: ブラウザーに読ませて整えた文字にし、外を読みに行く値 (url( image-set( image( var( expression) があれば捨てる
+  var EPUB_STYLE = function (v: string): string | null {
+    var probe = document.createElement('span');
+    probe.style.cssText = String(v);
+    var t = probe.style.cssText;
+    if (/url\(|image-set\(|image\(|var\(|expression|@import|\\/i.test(t)) return null;
+    return t;
+  };
+
   function cleanNode(node: Element, doc: Document) {
     var i;
     for (i = node.childNodes.length - 1; i >= 0; i--) {
@@ -162,6 +188,14 @@
     ALLOW_ARIA_ATTR: false,
     ADD_FORBID_CONTENTS: PURIFY_CFG.ADD_FORBID_CONTENTS
   };
+  var EPUB_PURIFY_CFG = {
+    ALLOWED_TAGS: Array.from(EPUB_TAGS, function (t) { return t.toLowerCase(); }),
+    ALLOWED_ATTR: Array.from(EPUB_ATTR),
+    ALLOW_DATA_ATTR: true,
+    ALLOW_ARIA_ATTR: true,
+    ADD_FORBID_CONTENTS: PURIFY_CFG.ADD_FORBID_CONTENTS,
+    IN_PLACE: true
+  };
   var purifier: typeof import('dompurify').default | false | null = null;   // null: まだ調べていない / false: 使えない
   function getPurifier() {
     if (purifier !== null) return purifier;
@@ -170,6 +204,14 @@
     if (!DP || !DP.isSupported || typeof DP.sanitize !== 'function') return purifier;
     // href は従来と同じ URL_OK で判定する (DOMPurify の既定は http(s): や "//" を通す)
     DP.addHook('uponSanitizeAttribute', function (node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }) {
+      if (epubMode) {   // 【追加 0.1140】EPUB の本文
+        if (data.attrName === 'href' || data.attrName === 'src') { if (!EPUB_URL_OK(data.attrName, String(data.attrValue == null ? '' : data.attrValue))) data.keepAttr = false; }
+        else if (data.attrName === 'style') {
+          var st = EPUB_STYLE(String(data.attrValue == null ? '' : data.attrValue));
+          if (st === null) data.keepAttr = false; else data.attrValue = st;
+        }
+        return;
+      }
       if (data.attrName === 'href' || data.attrName === 'src') {
         var v = String(data.attrValue == null ? '' : data.attrValue);
         if (!(mdMode ? data.attrName === 'href' && MD_URL_OK(v) : URL_OK(v.trim()))) data.keepAttr = false;
@@ -225,10 +267,23 @@
         try { return sanitizeBuiltin(html); } catch (e2) { return escapeAll(html); }
       } finally { mdMode = false; }
     },
+    // 【追加 0.1140】EPUB の本文 (要素の木) をその場で消毒する。DOMPurify が使えないときは、文字だけを残す (タグを全部外す)
+    sanitizeEpub: function (root: Element) {
+      if (!root) return;
+      epubMode = true;
+      try {
+        var DP = getPurifier();
+        if (!DP) { root.textContent = root.textContent || ''; return; }
+        DP.sanitize(root, EPUB_PURIFY_CFG);
+      } catch (e) {
+        root.textContent = root.textContent || '';
+      } finally { epubMode = false; }
+    },
     // 試験用: どちらで消毒しているか
     engine: function () { return getPurifier() ? 'DOMPurify ' + (getPurifier() as typeof import('dompurify').default).version : 'builtin'; }
   };
   window.EDelivViewer.sanitize = window.EDelivViewer.HtmlSanitizer.sanitize;
   window.EDelivViewer.sanitizeMarkdown = window.EDelivViewer.HtmlSanitizer.sanitizeMarkdown;
+  window.EDelivViewer.sanitizeEpub = window.EDelivViewer.HtmlSanitizer.sanitizeEpub;
 })();
 export {};

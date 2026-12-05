@@ -12,6 +12,15 @@ export const OFFICE_FILE_BYTES = mb(300);           // 開くファイルの大�
 export const OFFICE_PART_BYTES = mb(256);           // ZIP の中の 1 部品を展開した大きさ
 export const OFFICE_MEDIA_TOTAL_BYTES = mb(512);    // 1 文書から取り出す画像の合計
 export const OFFICE_THUMB_FILE_BYTES = mb(80);      // 縮小画像を作るファイルの大きさ
+// 【追加 0.1140】EPUB (formats/ebook)
+export const EPUB_FILE_BYTES = mb(500);             // 開く EPUB の大きさ (目次と使う部品だけを読むので、全体は読まない)
+export const EPUB_PART_BYTES = mb(64);              // 中の 1 部品 (本文の XHTML・CSS・画像・書体) を展開した大きさ
+export const EPUB_CHAPTER_BYTES = mb(256);          // 1 つの章で取り出す部品 (本文・CSS・画像・書体) の合計
+export const EPUB_CHAPTER_PARTS = 2000;              // 1 つの章で取り出す部品 (画像・CSS・書体) の数
+export const EPUB_CSS_IMPORT_DEPTH = 8;              // CSS の @import をたどる深さ
+export const EPUB_TOC_ENTRIES = 5000;                // 目次の項目の数
+export const EPUB_TOC_DEPTH = 32;                    // 目次の入れ子の深さ
+export const EPUB_VIEWPORT_PX = 100000;              // 固定レイアウトの本文の viewport の幅・高さ (これ以上は無いものとみなす)
 export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
 export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
