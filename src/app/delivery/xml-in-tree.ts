@@ -34,7 +34,7 @@ export const XmlInTree = {
   hides(ext: string, hidden: string[], path = '', root?: string) {
     if (!hidden.includes(ext)) return false;
     if (ext !== 'xml') return true;
-    return !XmlInTree.show && isManagementXml(path, root);
+    return !XmlInTree.show && isTreeManagementXml(path, root);
   }
 };
 // 【追加 0.922】電子納品の管理ファイルか (名前だけで見分ける)。INDEX_C.XML などの INDEX_*.XML と、
@@ -44,7 +44,7 @@ export const XmlInTree = {
 // 根の要素が分かっていて (root)、それがデータの XML (LandXML) なら、名前が管理ファイルの形 (LANDXML/LANDXML.XML など) でも管理ファイルにしない。
 // 管理ファイルとして読むには大きすぎた XML (root が '#large'。XML_META_MAX 超え) も管理ファイルにしない
 const DATA_XML_ROOTS = /^(landxml|#large)$/i;
-export function isManagementXml(path: string, root?: string): boolean {
+export function isTreeManagementXml(path: string, root?: string): boolean {
   const parts = String(path || '').split(/[\\/]/).filter(p => p !== '');
   const name = (parts.pop() || '').toUpperCase();
   if (!/\.XML$/.test(name)) return false;

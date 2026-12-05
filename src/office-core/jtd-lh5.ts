@@ -17,7 +17,7 @@ const MAX_OUT = JTDC_EXPANDED_BYTES;   // 展開後の上限 (読める大きさ
 // 【変更 0.959】CRC-16 と -lh5- の展開は common/lh5.ts へ移した (フォルダの中の LZH でも使うため。共通の部品はほかの分野を読まない決まり)。
 // 失敗の文は今までどおり「圧縮した一太郎文書を展開できませんでした (…)」
 export { crc16 } from '../common/lh5';
-export function lh5Decode(data: Uint8Array, size: number): Uint8Array { return lh5Core(data, size, { fail }); }
+export function jtdLh5Decode(data: Uint8Array, size: number): Uint8Array { return lh5Core(data, size, { fail }); }
 // /JSCompDocument → 中の一太郎文書 (複合文書) のバイト列
 export function unwrapJtdc(b: Uint8Array): Uint8Array {
   const MARK = 'JustCompressedDocument';
@@ -40,7 +40,7 @@ export function unwrapJtdc(b: Uint8Array): Uint8Array {
   if (h + packed > a.length) fail('圧縮の本体の長さ');
   const tail = a.subarray(h + packed);
   if (tail.length > 1 || (tail.length === 1 && tail[0] !== 0)) fail('後ろに余り');
-  const out = lh5Decode(a.subarray(h, h + packed), size);
+  const out = jtdLh5Decode(a.subarray(h, h + packed), size);
   if (crc16(out) !== u16(22 + nameLen)) fail('CRC');
   return out;
 }

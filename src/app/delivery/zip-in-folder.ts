@@ -11,7 +11,7 @@
 //     展開は納品 ZIP と同じ部品 (common/zip-delivery。1 件ずつ取り出し、合計の上限・危ないパス・暗号化の扱いも同じ)。包みの段
 //     (PRODUCT/ など) は外さない。
 //   ・中の管理ファイル (INDEX_*.XML など) は読まない (属性・表題・分類は付かない)。中身が電子成果品なら、「電子成果品として開き直す」
-//     で、今のフォルダを閉じて納品 ZIP として開ける (delivery/zip-open の ZipDelivery.open)。
+//     で、今のフォルダを閉じて納品 ZIP として開ける (delivery/zip-open の ZipOpen.open)。
 //   ・広げたファイルの記録は AppState.files の後ろに足す (前からある添字・履歴・参考図の索引は変えない)。
 // 画面に触らない部分 (記録とツリーの行を作る zipChildren・目次の数の zipSummary) は delivery/zip-children。試験 tests/unit/zip-in-folder-0954.test.ts。
 // 【変更 0.959】LZH (.lzh・.lha)・tar・gz・tar.gz (.tgz)・ifcZIP (.ifczip) も同じように目次を出して広げる (読みは common/archive)。
@@ -34,7 +34,7 @@ import { TreeView, showStartScreen } from '../shell/tree-view';
 import { FileInfo } from '../shell/file-info';
 import type { TreeDataNode } from '../shell/tree-view';
 import { XmlInTree } from './xml-in-tree';
-import { ZipDelivery } from './zip-open';
+import { ZipOpen } from './zip-open';
 import { FileOrder } from '../shell/file-order';
 import { ZIP_LIST_ROWS, zipChildren, zipSummary } from './zip-children';
 import type { ZipChildren } from './zip-children';
@@ -92,7 +92,7 @@ export const ZipInFolder = {
         // 【変更 0.964】起動画面に戻してから読む (進み具合・中止・失敗の知らせが見えるように。前の木からは組み直さない。0.963 のレビュー A-1)
         TreeMode.trees = null;
         showStartScreen();
-        void ZipDelivery.open(fd.file);
+        void ZipOpen.open(fd.file);
       });
       bar.appendChild(again);
     }

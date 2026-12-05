@@ -176,3 +176,8 @@
 1001	text	/* 【追加 0.972】Shapefile の 3D (50-shapefile の ShpView.open3d) */	/* 【追加 0.972】Shapefile の 3D (formats/geo/shapefile-view の ShpView.open3d) */	src/styles/30-viewers.css
 1001	text	/* 【追加 0.954】フォルダの中の ZIP の目次 (51-zip-in-folder) */	/* 【追加 0.954】フォルダの中の ZIP の目次 (delivery/zip-in-folder) */	src/styles/30-viewers.css
 1001	text	【追加 0.926】部品の置き場 (PanelPlace。48-panel-place.ts)	【追加 0.926】部品の置き場 (PanelPlace。shell/panel-place.ts)	src/styles/70-polish.css
+1002	id	valueText	dataValueText	src/app/formats/data/data-show.ts
+1002	id	valueText	ifcValueText	src/app/formats/ifc/ifc-read.ts
+1002	id	ZipDelivery	ZipOpen	src/app/delivery/zip-open.ts
+1002	id	lh5Decode	jtdLh5Decode	src/office-core/jtd-lh5.ts
+1002	id	isManagementXml	isTreeManagementXml	src/app/delivery/xml-in-tree.ts

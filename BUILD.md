@@ -109,7 +109,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | base/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した |
 | formats/geo/plane-coords | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。0.484 から |
 | formats/landxml/landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
-| delivery/zip-open | ZIP の納品物を開く (ZipDelivery)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
+| delivery/zip-open | ZIP の納品物を開く (ZipOpen)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
 | formats/ifc/ifc-read・formats/ifc/ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性・3D の並び (IfcView。TextView の「3D・階層」)。0.543 から |
 | formats/ifc/ifc-geom・formats/ifc/ifc-gl | IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて起こす) と、その 3D (IfcGl。Gl3d を継ぐ。選択の光り・クリックで選ぶ)。同梱の作り方は `tools/webifc-pack.mjs`。煙試験は `tests/regress/ifc-geom-smoke.mjs`。0.590 から |
 | formats/geotech/soil-table | 土質試験結果一覧表データ (SOILTESTLIST)・データシート交換用データの表 (SoilTable。TextView の「表」)。0.543 から |
@@ -152,6 +152,7 @@ npm run check:vite       # Vite の出力が src/ をつないだものとバイ
 npm run build            # Vite を通さずに src/ をつないで dist/Qolede.html を作る
 node tools/rename-apply.mjs 0NNN [--dry]   # 名前の整理: docs/renames.tsv の 0.NNN のファイルの行を当てる (0.997 から。決まりと手順は docs/naming.md)
 node tools/rename-check.mjs <前の版の参照> # 名前の整理: 前の版の出力を対応表で置き換えると、今の出力とバイト単位で同じか
+TS_API=<typescript 5> node tools/rename-ids.mjs 0NNN   # 名前の整理: 対応表の 0.NNN の識別子の行を TypeScript の名前の変更で当てる (0.1002 から)
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
 npm run dev              # 開発サーバ (http://localhost:5173 をブラウザで開く)。下の「画面を見ながら直す」
 npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰かが HTML を直接直してしまったときの取り込み用

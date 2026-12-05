@@ -71,4 +71,18 @@ git diff -M --stat origin/main            # 全部が名前の変更 (R) とし�
 - `rename-check` は、前の版のソースを `.rename-check/` に取り出し、版番号の行だけ今のものにそろえて組み立てる。違いが無ければ、画面の回帰試験 (regress・compare) は省いてよい。
 - 【0.998】`rename-apply` は注釈の中の番号付きの名前だけの記述 (「23-start が渡す」) も新しい名前 (`shell/start`) に直す。履歴の行 (「までは」「から分けた」などを含む行) は残す。2 つのフォルダーにある名前 (`00-prelude` は app と office-core) は直さない。出力の HTML に入る `src/html`・`src/styles`・`src/scripts` の注釈は段 4 でまとめて直す。
 - 【0.998】Vite は `/** … */` (JSDoc) の注釈を出力に残す。注釈の中の名前を直すと、その文字だけ出力が違う。`rename-check` は、まずそのまま比べ、違えば JSDoc の注釈を除いて両方を組み立て直して比べる。後者で同じなら合格 (違いは注釈の文字だけ)。
+### 識別子の段の手順 (0.1002 から)
+
+```
+(docs/renames.tsv に「版 id 古い名前 新しい名前 宣言しているファイル」の行を足す。同じ名前が 2 か所にあれば行を 2 つ)
+npm i --prefix /tmp/ts5 typescript@5      # 言語サービスのある typescript (package.json の 7 系は Go 製で JavaScript から呼べない)
+TS_API=/tmp/ts5/node_modules/typescript node tools/rename-ids.mjs 0NNN
+(最後に出る「残り」のうち、今を説明している注釈・BUILD.md・試験の題を手で直す。同じ名前の別のものと履歴の注釈は残す)
+npm run typecheck && npm run deps && npm test
+node tools/rename-check.mjs origin/main
+```
+
+- `rename-ids` は TypeScript の「名前の変更」で当てるので、同じ名前の別のもの・文字列・注釈は書き換えない (sed では当てない)。
+- 同じ名前が 2 つあると、Vite は出力で片方に `$1` を付ける。名前を替えると `$1` が外れたり付け替わったりするので、名前の置き換えでは比べられない。`rename-check` は最後に、出力を単語に分けて比べ、違う単語が対応表の「古い → 新しい」(と `$1` の付け直し) だけで、対応が 1 対 1 なら合格にする。
+
 - `grep` は NUL を含むファイルをバイナリとして扱い、何も出さない。ソースに制御文字をそのまま書かない (`\0`・`\x01` と書く。`tests/unit/rename-tools.test.ts` が見張る)。

@@ -10,7 +10,7 @@ import StepWorker from '../../../occt/worker.ts?worker&inline';
 import { devLog } from '../../../common/ignore';
 import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
-import { parseIfcArgs, valueText } from '../ifc/ifc-read';
+import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 
 export type StepFormat = 'step' | 'iges' | 'brep';
 export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep' };
@@ -55,7 +55,7 @@ export function readStepHead(text: string): StepHead | null {
     if (!m) continue;
     let args: unknown[];
     try { args = parseIfcArgs(m[2]); } catch (e) { continue; }
-    const flat = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(flat) : [valueText(v)];
+    const flat = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(flat) : [ifcValueText(v)];
     const k = m[1].toUpperCase();
     if (k === 'FILE_SCHEMA') head.schema = flat(args[0]).filter(Boolean).join(', ');
     else if (k === 'FILE_NAME') head.name = args.map(a => flat(a).filter(Boolean).join(', '));

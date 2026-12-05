@@ -7,7 +7,7 @@ import { flatOdfKind } from '../../src/office-core/odt';
 import { oemText } from '../../src/office-core/rtf';
 import { parseDelimited } from '../../src/office-core/office-open';
 import { countLines } from '../../src/app/formats/text/text-view';
-import { valueText } from '../../src/app/formats/data/data-show';
+import { dataValueText } from '../../src/app/formats/data/data-show';
 import { DataParse } from '../../src/app/formats/data/data-parse';
 import { PointRead, PointSet, splitQuoted } from '../../src/app/formats/points/point-read';
 import { pointUnit, wktRootEpsg } from '../../src/app/formats/points/point-view';
@@ -105,11 +105,11 @@ describe('文字・表', () => {
     expect(countLines('')).toBe(0);
   });
   test('値のコピー: 無限大・NaN は YAML の書き方、循環は null', () => {
-    expect(valueText(Infinity)).toBe('.inf');
-    expect(valueText({ a: -Infinity, b: [NaN, 1] })).toBe('{\n  "a": -.inf,\n  "b": [\n    .nan,\n    1\n  ]\n}');
+    expect(dataValueText(Infinity)).toBe('.inf');
+    expect(dataValueText({ a: -Infinity, b: [NaN, 1] })).toBe('{\n  "a": -.inf,\n  "b": [\n    .nan,\n    1\n  ]\n}');
     const o: Record<string, unknown> = {};
     o.self = o;
-    expect(valueText(o)).toBeNull();
+    expect(dataValueText(o)).toBeNull();
   });
   test('深い JSON の字下げは増え方に上限', () => {
     const deep = '['.repeat(5000) + ']'.repeat(5000);
