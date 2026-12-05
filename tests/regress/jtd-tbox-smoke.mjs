@@ -47,10 +47,12 @@ try {
       const rest = [...document.querySelectorAll('.jtd-page .jtd-box')].map(e => e.textContent.trim()).filter(t => /^枠 /.test(t)).length;
       // 【追加 0.1021】セルの網掛け・均等割付・色付きの罫線の数 (用紙ごと)
       const cells = pgs.map(pg => [pg.querySelectorAll('td[style*="background"]').length, pg.querySelectorAll('.jtd-fit, .jtd-dist').length, [...pg.querySelectorAll('.jtd-rules path[stroke]')].filter(e => !/^#888/.test(e.getAttribute('stroke'))).length]);
-      return { pages: pgs.length, per, list, rest: rest + ' 個の枠が一覧', cells };
+      const wraps = pgs.map(pg => pg.querySelectorAll('.jtd-wrap').length);   // 【追加 0.1022】回り込みの浮き
+      return { pages: pgs.length, per, list, rest: rest + ' 個の枠が一覧', cells, wraps };
     });
     const total = info.per.reduce((s, x) => s + x.length, 0);
     const sum = k => info.cells.reduce((s, x) => s + x[k], 0);
+    console.log('   回り込み ' + info.wraps.reduce((a, b) => a + b, 0) + (process.env.QD_VERBOSE ? ' ' + JSON.stringify(info.wraps.map((n, k) => [k + 1, n]).filter(x => x[1])) : ''));
     console.log('   網掛けのセル ' + sum(0) + '、均等割付 ' + sum(1) + '、色付きの罫線 ' + sum(2) + (process.env.QD_VERBOSE ? ' ' + JSON.stringify(info.cells.map((x, k) => [k + 1, ...x]).filter(x => x[1] + x[2] + x[3])) : ''));
     check(n + ': 用紙', info.pages > 0, info.pages + ' 枚、文字枠 ' + total + ' 個' + (info.list ? ' (後ろに枠の一覧あり)' : '') + ' ' + JSON.stringify(info.rest));
     // 重なり: 小さいほうの面積の 2 割〜95% が重なる枠の組の数 (文字の重なりの目安。入れ子は除く)
@@ -66,7 +68,7 @@ try {
     });
     console.log('   重なる枠の組 ' + over);
     if (shots) {
-      const at = process.env.QD_PAGE ? +process.env.QD_PAGE - 1 : process.env.QD_CELLS ? info.cells.reduce((best, x, k) => (x[0] + x[1] > info.cells[best][0] + info.cells[best][1] ? k : best), 0) : info.per.reduce((best, x, k) => (x.length > info.per[best].length ? k : best), 0);
+      const at = process.env.QD_PAGE ? +process.env.QD_PAGE - 1 : process.env.QD_WRAPS ? info.wraps.reduce((best, n, k) => (n > info.wraps[best] ? k : best), 0) : process.env.QD_CELLS ? info.cells.reduce((best, x, k) => (x[0] + x[1] > info.cells[best][0] + info.cells[best][1] ? k : best), 0) : info.per.reduce((best, x, k) => (x.length > info.per[best].length ? k : best), 0);
       const pg = page.locator('.jtd-page').nth(Math.min(at, info.pages - 1));
       await pg.scrollIntoViewIfNeeded();
       await pg.screenshot({ path: path.join(shots, n.replace(/\.[^.]+$/, '') + '-p' + (at + 1) + '.png') });

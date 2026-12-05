@@ -49,7 +49,11 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
           formatted.textBoxes = tb.filter(b => b.frame && b.frame.w > 0 && b.frame.h > 0 && (b.border || b.blocks.length));
         }
         // 【追加 0.1020】用紙に固定した枠 (画像・図形・文字枠) の番号
-        if (link && link.frame) { try { formatted.fixedFrames = JtdX.frames(link.frame).filter(f => f.fixed).map(f => f.id); } catch (e) { console.warn('一太郎の枠:', e); } }
+        // 【追加 0.1022】回り込みの枠 (語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い) の番号
+        if (link && link.frame) {
+          try { const fr = JtdX.frames(link.frame); formatted.fixedFrames = fr.filter(f => f.fixed).map(f => f.id); formatted.wrapFrames = fr.filter(f => f.wrap & 0x380 && !(f.wrap & 4)).map(f => f.id); }
+          catch (e) { console.warn('一太郎の枠:', e); }
+        }
       }
     } catch (e) { console.warn('一太郎の書式:', e); formatted = null; }
   }
