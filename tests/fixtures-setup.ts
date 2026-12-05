@@ -28,4 +28,8 @@ export default function setup() {
   if (!fs.existsSync(path.join(FX, 'offcrypto', 'plain.xls'))) {
     try { execFileSync(process.execPath, [path.join(FX, 'offcrypto-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
   }
+  // 【追加 0.1082】.ppt の見本 (Apache POI、Apache-2.0) も取ってくる。つながらなければ使う試験を飛ばす
+  if (!fs.existsSync(path.join(FX, 'poi-ppt', 'backgrounds.ppt'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'poi-ppt-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
+  }
 }
