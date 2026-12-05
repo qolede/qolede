@@ -610,7 +610,9 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           const cell: DocTapCell = {
             w, merged: false, first: cs > 1, vmerge: rs > 1, vrestart: rs > 1,
             valign: va === 'middle' ? 1 : (va === 'bottom' ? 2 : 0),
-            vertical: /^tb/.test(cp.para['writing-mode'] || cp.cell['writing-mode'] || ''),
+            // 【変更 0.1119】ODF 1.4 の下から上へ読む縦書き (bt-lr) も縦にする
+            vertical: /^(tb|bt)/.test(cp.para['writing-mode'] || cp.cell['writing-mode'] || ''),
+            btlr: (cp.para['writing-mode'] || cp.cell['writing-mode']) === 'bt-lr',
             brc: { t: side('top'), l: side('left'), b: side('bottom'), r: side('right') }
           };
           if (bg && bg !== 'transparent') { const c = hex6(bg); if (c) cell.shd = c; }

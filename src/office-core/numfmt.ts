@@ -5,6 +5,8 @@ interface NfTok { t: string; s?: string; c?: string; n?: number; u?: string; f?:
 interface NfSection {
   toks: NfTok[]; color: string | null; cond: { op: string; v: number } | null;
   isDate: boolean; isText: boolean; isGeneral: boolean; jp: boolean; gannen: boolean; hasDigits: boolean; hasAmpm?: boolean;
+  dbnum?: number;   // 【追加 0.1119】[DBNum1]〜[DBNum3] (漢数字・大字・全角数字)
+  place?: boolean;  // 【追加 0.1119】[QdPlace]: 数字の置き場でも整数部を位取りにする (ODS の transliteration-style="long"。読み取りの内側だけの印)
   // analyzeNumber が足す: 数値の書式の形
   pct?: number; frac?: boolean; thousands?: boolean; scale?: number; dec?: number; dotAt?: number; expAt?: number; intEnd?: number;
 }
@@ -53,6 +55,54 @@ export const NumFmt = (() => {
   const JDAY = ['日', '月', '火', '水', '木', '金', '土'];
   const cache = new Map<string, NfSection[]>();
 
+  // ---- [DBNum1]〜[DBNum3] 【追加 0.1119】 ----
+  // Excel (日本語) の見え方に合わせる: G/標準 は位取り (1234 → 千二百三十四・壱阡弐百参拾四・千２百３十４)、
+  // 数字の置き場 (0・#) は 1 字ずつの置き換え (1,234 → 一,二三四・壱,弐参四・１,２３４)。
+  // 日付は年 (yyyy・yy) を 1 字ずつ、ほかの欄 (月・日・時・分・元号の年) を位取りにする。
+  const DB_DIGITS = ['〇一二三四五六七八九', '〇壱弐参四伍六七八九', '０１２３４５６７８９'];
+  const DB_SMALL = [['', '十', '百', '千'], ['', '拾', '百', '阡'], ['', '十', '百', '千']];
+  const DB_BIG = [['', '万', '億', '兆', '京'], ['', '萬', '億', '兆', '京'], ['', '万', '億', '兆', '京']];
+  /** 数字を 1 字ずつ置き換える (数字でない字はそのまま) */
+  function dbDigits(s: string, k: number) {
+    const D = DB_DIGITS[k - 1];
+    return s.replace(/[0-9]/g, c => D[c.charCodeAt(0) - 48]);
+  }
+  /** 0 以上の整数の文字列 (数字だけ) を位取りで書く */
+  function dbPlace(int: string, k: number) {
+    const D = DB_DIGITS[k - 1], sm = DB_SMALL[k - 1], bg = DB_BIG[k - 1];
+    const ds = int.replace(/^0+(?=\d)/, '');
+    if (/^0*$/.test(ds)) return D[0];
+    if (ds.length > 20) return dbDigits(ds, k);   // 京を超える桁は位取りにしない
+    let out = '';
+    for (let g = Math.ceil(ds.length / 4) - 1; g >= 0; g--) {
+      const end = ds.length - g * 4, grp = ds.slice(Math.max(0, end - 4), end);
+      let part = '';
+      for (let i = 0; i < grp.length; i++) {
+        const d = grp.charCodeAt(i) - 48, pos = grp.length - 1 - i;
+        if (!d) continue;
+        // 十・百・千の前の「一」は漢数字・全角では省き、大字では書く (Excel と同じ)
+        part += (d === 1 && pos > 0 && k !== 2 ? '' : D[d]) + sm[pos];
+      }
+      if (part) out += part + bg[g];
+    }
+    return out;
+  }
+  /** G/標準 の結果 (-1234.5・1.2E+20 など) を位取りにする。小数・指数は 1 字ずつ */
+  function dbGeneral(s: string, k: number) {
+    const m = /^(-?)(\d+)(.*)$/.exec(s);
+    if (!m || /E/i.test(m[3])) return dbDigits(s, k);
+    return m[1] + dbPlace(m[2], k) + dbDigits(m[3], k);
+  }
+  /** 書式の文字 (lit) を守って、数字を置き換える */
+  function dbNumberText(sec: NfSection, make: (s: NfSection) => string) {
+    const lits: string[] = [];
+    const toks = sec.toks.map(t => t.t === 'lit' ? { ...t, s: String.fromCharCode(0xE000 + lits.push(t.s || '') - 1) } : t);
+    const raw = make({ ...sec, toks });
+    // 位取り: 最初の数字の並び (桁区切りを除く) を整数部として位取りにし、残りは 1 字ずつ
+    const out = sec.place ? dbDigits(raw.replace(/\d[\d,]*/, x => dbPlace(x.replace(/,/g, ''), sec.dbnum!)), sec.dbnum!) : dbDigits(raw, sec.dbnum!);
+    return out.replace(/[\uE000-\uF8FF]/g, c => lits[c.charCodeAt(0) - 0xE000] ?? c);
+  }
+
   function splitSections(code: string) {
     const out: string[] = [];
     let cur = '', q = false, br = false;
@@ -97,6 +147,8 @@ export const NumFmt = (() => {
         if (COLORS[body.toLowerCase()] || COLORS[body]) sec.color = COLORS[body.toLowerCase()] || COLORS[body];
         else if ((m = /^color\s*(\d+)$/i.exec(body))) sec.color = XL_INDEXED[Math.min(63, Number(m[1]) + 7)] || null;
         else if ((m = /^(<=|>=|<>|<|>|=)\s*(-?[\d.]+(?:E[+-]?\d+)?)$/i.exec(body))) sec.cond = { op: m[1], v: Number(m[2]) };
+        else if ((m = /^DBNum([123])$/i.exec(body))) sec.dbnum = Number(m[1]);
+        else if (body === 'QdPlace') sec.place = true;
         else if (/^(h+|m+|s+)$/i.test(body)) { T.push({ t: 'el', u: body[0].toLowerCase(), n: body.length }); sec.isDate = true; }
         else if (body[0] === '$') {
           const dash = body.indexOf('-');
@@ -499,40 +551,42 @@ export const NumFmt = (() => {
       if (S === 60) { S = 0; M += 1; if (M === 60) { M = 0; H += 1; } }
     }
     const total = vr * 86400;
+    // [DBNum] の欄: 位取り (place) か 1 字ずつか
+    const db = (x: string, place = true) => !sec.dbnum ? x : (place ? dbPlace(x, sec.dbnum) : dbDigits(x, sec.dbnum));
     for (const t of T) {
       switch (t.t) {
         case 'lit': out += t.s; break;
         case 'dt': {
           const n = t.n || 1;
           switch (t.c) {
-            case 'y': out += n <= 2 ? pad(p.y % 100, 2) : pad(p.y, 4); break;
+            case 'y': out += db(n <= 2 ? pad(p.y % 100, 2) : pad(p.y, 4), false); break;
             case 'm':
-              if (t.min) out += n >= 2 ? pad(M, 2) : String(M);
-              else if (n === 1) out += String(p.m);
-              else if (n === 2) out += pad(p.m, 2);
+              if (t.min) out += db(n >= 2 ? pad(M, 2) : String(M));
+              else if (n === 1) out += db(String(p.m));
+              else if (n === 2) out += db(pad(p.m, 2));
               else if (n === 3) out += MON[p.m - 1].slice(0, 3);
               else if (n === 5) out += MON[p.m - 1][0];
               else out += MON[p.m - 1];
               break;
             case 'd':
-              if (n === 1) out += String(p.d);
-              else if (n === 2) out += pad(p.d, 2);
+              if (n === 1) out += db(String(p.d));
+              else if (n === 2) out += db(pad(p.d, 2));
               else if (n === 3) out += sec.jp ? JDAY[p.wd] : DAY[p.wd].slice(0, 3);
               else out += sec.jp ? JDAY[p.wd] + '曜日' : DAY[p.wd];
               break;
             case 'h': {
               let hh = H;
               if (ampm) { hh = hh % 12; if (hh === 0) hh = 12; }
-              out += n >= 2 ? pad(hh, 2) : String(hh);
+              out += db(n >= 2 ? pad(hh, 2) : String(hh));
               break;
             }
-            case 's': out += n >= 2 ? pad(S, 2) : String(S); break;
+            case 's': out += db(n >= 2 ? pad(S, 2) : String(S)); break;
             case 'a': out += n >= 4 ? JDAY[p.wd] + '曜日' : JDAY[p.wd]; break;
             case 'g': { const e = era(p); out += e ? e.e.n[Math.min(2, n - 1)] : ''; break; }
             case 'e': {
               const e = era(p);
-              if (!e) { out += String(p.y); break; }
-              out += (sec.gannen && e.y === 1) ? '元' : (n >= 2 ? pad(e.y, 2) : String(e.y));
+              if (!e) { out += db(String(p.y), false); break; }
+              out += (sec.gannen && e.y === 1) ? '元' : db(n >= 2 ? pad(e.y, 2) : String(e.y));
               break;
             }
           }
@@ -540,10 +594,10 @@ export const NumFmt = (() => {
         }
         case 'el': {
           const k = ({ h: 3600, m: 60, s: 1 } as Record<string, number>)[t.u!];
-          out += String(Math.floor((total + 1e-6) / k)).padStart(t.n || 1, '0');
+          out += db(String(Math.floor((total + 1e-6) / k)).padStart(t.n || 1, '0'));
           break;
         }
-        case 'fs': { const fn = t.n || 1; out += '.' + String(Math.floor(p.ms / Math.pow(10, 3 - fn))).padStart(fn, '0'); break; }
+        case 'fs': { const fn = t.n || 1; out += '.' + db(String(Math.floor(p.ms / Math.pow(10, 3 - fn))).padStart(fn, '0'), false); break; }
         case 'ampm':
           out += t.f === 2 ? (H < 12 ? 'AM' : 'PM') : (H < 12 ? 'A' : 'P');
           break;
@@ -575,7 +629,7 @@ export const NumFmt = (() => {
     if (sec.isGeneral && !sec.hasDigits && !sec.isDate) {
       let out = '';
       for (const t of sec.toks) {
-        if (t.t === 'gen') out += general(abs ? Math.abs(v) : v, o.width);
+        if (t.t === 'gen') { const g = general(abs ? Math.abs(v) : v, o.width); out += sec.dbnum ? dbGeneral(g, sec.dbnum) : g; }
         else if (t.t === 'lit') out += t.s;
       }
       return { text: out, color: sec.color };
@@ -589,6 +643,7 @@ export const NumFmt = (() => {
       for (const t of sec.toks) if (t.t === 'at') out += general(v, o.width); else if (t.t === 'lit') out += t.s;
       return { text: out, color: sec.color };
     }
+    if (sec.dbnum) return { text: dbNumberText(sec, x => fmtNumber(v, x as NfNumSection, abs, o.width)), color: sec.color };
     return { text: fmtNumber(v, sec as NfNumSection, abs, o.width), color: sec.color };
   }
   return { format, codeFor, isDateCode, general, BUILTIN };
