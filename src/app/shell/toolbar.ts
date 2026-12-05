@@ -130,7 +130,21 @@ export function initToolbar() {
       TreeView.deepMatch = box.checked;
       if (TreeView.rootEl && TreeView.filterText) TreeView.filter(si.value);
     });
-    for (const el of [kinds, deep] as HTMLElement[]) {
+    // 【追加 0.1060】管理項目の値でも探す (既定は入)。工種・撮影箇所・発議事項・発議者・日付・図面名などの値で当たったファイルは、
+    // 行の後ろに「項目名: 値」を小さく出す
+    const byField = document.createElement('label');
+    byField.className = 'search-deep search-field';
+    byField.title = 'オンにすると、管理ファイル (PHOTO.XML・MEET.XML など) に書かれた項目の値 (工種・撮影箇所・発議事項・日付など) でもファイルを探します';
+    const fbox = document.createElement('input');
+    fbox.type = 'checkbox';
+    fbox.id = 'search-field';
+    fbox.checked = TreeView.fieldMatch;
+    byField.append(fbox, ' 管理項目の値でも探す');
+    fbox.addEventListener('change', () => {
+      TreeView.fieldMatch = fbox.checked;
+      if (TreeView.rootEl && TreeView.filterText) TreeView.filter(si.value);
+    });
+    for (const el of [kinds, deep, byField] as HTMLElement[]) {
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
       wrap.appendChild(el);
     }
