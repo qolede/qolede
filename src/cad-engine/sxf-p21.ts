@@ -788,6 +788,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, "", tha, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
           // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
           if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
+          // 【追加 0.1099】字間と斜体 (SFC の text_string_feature の [8] 文字間隔・[10] スラント角と同じもの)。0.1098 までは読まず、
+          //   字間を空けた表題・斜体の文字が P21 では詰まって・まっすぐに出た
+          const ts = this.textSpacingSlant(styleRefs, rawInstances, complexMeta);
+          if (isFinite(ts.spacing) && ts.spacing !== 0) textEntity.fitSp = ts.spacing;
+          if (isFinite(ts.slantDeg) && Math.abs(ts.slantDeg) > 1e-9 && Math.abs(ts.slantDeg) < 90) textEntity.oblique = ts.slantDeg;
           textEntity.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
           entities.push(textEntity);
           entityToInstanceId.set(textEntity, inst.id);
@@ -979,6 +984,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       const a = SxfFeatureParser.parseAttrName(bn);
       if (a && a.saf && !p21Doc._sxfSafName) p21Doc._sxfSafName = a.saf;
       if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (p21Doc._sxfFiles = p21Doc._sxfFiles || []).push(a.value);
+      if (a && a.kind === 'ATRF') (p21Doc._sxfAtrf = p21Doc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
     }
     const tt = this.readTitle(rawInstances);   // 【追加 0.578】
     if (tt.length) p21Doc._sxfTitle = tt;
@@ -1116,11 +1122,16 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             if (tp.length >= 2) textStyle = this.parseRef(tp[1]);
           }
         }
+        // 【追加 0.1099】文字の字間 TEXT_STYLE_WITH_SPACING(LENGTH_MEASURE(字間)) と斜体 BOX_SLANT_ANGLE(弧度)
+        const spm = /TEXT_STYLE_WITH_SPACING\s*\(\s*LENGTH_MEASURE\s*\(\s*([-+0-9.eE]+)/.exec(body);
+        const slm = /BOX_SLANT_ANGLE\s*\(\s*([-+0-9.eE]+)/.exec(body);
         if (types.size > 0) complexMeta.set(id, {
           types,
           calloutRefs,
           mappedItem,
-          textStyle
+          textStyle,
+          textSpacing: spm ? parseFloat(spm[1]) : NaN,
+          textSlant: slm ? parseFloat(slm[1]) : NaN
         });
         const styledIdx = body.indexOf("STYLED_ITEM");
         if (styledIdx >= 0) {
@@ -1200,6 +1211,18 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return SxfConstants.lineTypeBySxfName(f);
   }
   // 【追加 0.872】様式の割り当て (PRESENTATION_STYLE_ASSIGNMENT) の番号から、文字の色を引く (無ければ null)
+  // 【追加 0.1099】文字の様式の割り当て → 複合の文字の様式 (TEXT_STYLE … TEXT_STYLE_WITH_BOX_CHARACTERISTICS … TEXT_STYLE_WITH_SPACING) の字間と斜体 (度)
+  static textSpacingSlant(styleRefs: number[], raw: Map<number, P21Instance>, complexMeta: Map<number, any>): { spacing: number; slantDeg: number } {
+    for (const psaRef of styleRefs) {
+      const psa = raw.get(psaRef);
+      if (!psa || psa.name !== "PRESENTATION_STYLE_ASSIGNMENT" || !psa.params.length) continue;
+      for (const r of this.parseRefList(psa.params[0])) {
+        const meta = complexMeta.get(r);
+        if (meta && (isFinite(meta.textSpacing) || isFinite(meta.textSlant))) return { spacing: meta.textSpacing, slantDeg: meta.textSlant * 180 / Math.PI };
+      }
+    }
+    return { spacing: NaN, slantDeg: NaN };
+  }
   static textColourOf(psaRef: number, raw: Map<number, P21Instance>, complexMeta: Map<number, any>, textStyleColors: Map<number, string>): string | null {
     const psa = raw.get(psaRef);
     if (!psa || psa.name !== "PRESENTATION_STYLE_ASSIGNMENT" || !psa.params.length) return null;

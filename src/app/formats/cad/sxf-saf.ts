@@ -15,7 +15,7 @@ import { sniffTextEncoding } from '../../../common/text-encoding';
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
-export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[] }
+export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[] }   // figIds: 【追加 0.1099】Figure の id
 const local = (e: Element) => e.localName || e.nodeName;
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
@@ -65,7 +65,7 @@ export const SxfSaf = {
         if (nm === 'ファイル名') files.push(val);
       }
     }
-    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images, files };
+    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images, files, figIds: figs.map(f => f.getAttribute('id') || '') };
   },
   // 【追加 0.579】UTF-8 (BOM 付きも) と Shift_JIS
   decode(u8: Uint8Array) { return new TextDecoder(sniffTextEncoding(u8)).decode(u8); },
@@ -94,7 +94,7 @@ export const SxfSaf = {
       if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
     }
   },
-  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '') {
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '', atrf?: string[]) {
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
     if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
@@ -105,7 +105,20 @@ export const SxfSaf = {
     const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
     if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString() + ' 件' : ''));
     if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚');
+    if (saf && atrf && atrf.length) h += row('SXF 属性の対応', SxfSaf.matchText(atrf, saf.figIds || []));
     return h;
+  },
+  // 【追加 0.1099】図面の $$ATRF$$ の図形識別番号と、SAF の Figure の id を照らす (附属書 属性付加機構編 3 章。MIT の SXF 読み取り (zumen) の
+  //   sxf.saf-figure.missing・dropped と同じ見方)。0.1098 までは件数だけを出し、片方にしか無い図形に気付けなかった
+  matchText(atrf: string[], figIds: string[]) {
+    const inSaf = new Set(figIds), inDwg = new Set(atrf);
+    const noSaf = [...inDwg].filter(id => !inSaf.has(id)), noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
+    const list = (a: string[]) => a.slice(0, 10).join('・') + (a.length > 10 ? ' ほか ' + (a.length - 10).toLocaleString() + ' 件' : '');
+    let t = '図面の図形 ' + inDwg.size.toLocaleString() + ' 件・SAF の図形 ' + inSaf.size.toLocaleString() + ' 件';
+    if (!noSaf.length && !noDwg.length) return t + '。図形識別番号はすべて合います';
+    if (noSaf.length) t += '。⚠ SAF に無い図形識別番号: ' + list(noSaf);
+    if (noDwg.length) t += '。⚠ 図面に無い図形識別番号: ' + list(noDwg);
+    return t;
   },
   // 【追加 0.974】図面確認 (要件書 表 2 の定型確認) の行。読み取りで分かったもの (doc._sxfCheck) と、用紙に並べた図形 (描く側の並び) で分かるもの。
   // 誤り・注意は先頭に印を付ける。図形の多い図面でも 1 回なめるだけ
@@ -153,7 +166,7 @@ export const SxfSaf = {
           SxfSaf.applyImages(doc, saf);
         } catch (e) { note = nm + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
       }
-      return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, saf ? nm : '');
+      return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, saf ? nm : '', doc._sxfAtrf);
     }
     const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
     // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
@@ -165,6 +178,6 @@ export const SxfSaf = {
         SxfSaf.applyImages(doc, saf);
       } catch (e) { note = rec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
     }
-    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles);
+    return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, '', doc._sxfAtrf);
   }
 };
