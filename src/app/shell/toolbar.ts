@@ -90,6 +90,17 @@ export function initToolbar() {
   si.addEventListener('compositionstart', () => { composing = true; clearTimeout(filterTimer); });
   si.addEventListener('compositionend', () => { composing = false; clearTimeout(filterTimer); run(); });
   si.addEventListener('input', runDebounced);
+  // 【追加 0.1045】Enter で、合ったファイルが 1 つならそれを開き、2 つ以上なら「検索結果を表示」と同じにする (使う人の目で通しで使った確認_1011 の #11)
+  si.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || composing || e.isComposing) return;
+    e.preventDefault(); e.stopPropagation();
+    clearTimeout(filterTimer);
+    if (!TreeView.rootEl || (!si.value.trim() && !TreeView.kindFilter)) return;
+    TreeView.filter(si.value);
+    const ids = TreeView.nodes.filter(n => n.match && !n.isFolder && !n.isGroup && !n.hasKids).map(n => n.id);
+    if (ids.length === 1) TreeView._open(ids[0]);
+    else if (ids.length > 1) document.getElementById('search-show-results')?.click();
+  });
   sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer); run(); si.focus(); });
   // ボタン本来のEnter/Space操作を、閲覧用ショートカットへ渡さない。
   sc.addEventListener('keydown', (e) => {

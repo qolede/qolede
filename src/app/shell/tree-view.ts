@@ -454,7 +454,20 @@ const TreeView_ = {
     pdf: { label: 'PDF', kinds: ['pdf'] },
     doc: { label: '文書', kinds: ['doc', 'sheet', 'slide'] },
     points: { label: '点群', kinds: ['points'] },
-    other: { label: 'その他', kinds: ['xml', 'text', 'archive', 'video', 'other'] }
+    other: { label: 'その他', kinds: ['xml', 'text', 'archive', 'video', 'other'] },
+    // 【追加 0.1045】写真管理項目の印で絞る (使う人の目で通しで使った確認_1011 の #5)。形式ではないので kinds は空 (kindKey はこれらを返さない)
+    rep: { label: '代表写真', kinds: [] },
+    freq: { label: '提出頻度写真', kinds: [] }
+  },
+  // 【追加 0.1045】絞り込みの鍵に合うファイルの行か。代表写真・提出頻度写真は管理項目の値が 1 のもの
+  FLAG_FIELDS: <Record<string, string>>{ rep: '代表写真', freq: '提出頻度写真' },
+  kindMatch(n: TreeNode, kind: string) {
+    const tag = TreeView.FLAG_FIELDS[kind];
+    if (!tag) return TreeView.kindKey(n) === kind;
+    if (n.isFolder || n.isGroup || n.hasKids) return false;
+    const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+    const fd = i === undefined ? null : AppState.files[i];
+    return !!(fd && fd.fields && fd.fields.some(([t, v]) => t === tag && String(v).trim() === '1'));
   },
   // ファイルの行の形式 (KINDS の鍵)。フォルダ・分類の行は ''
   kindKey(n: TreeNode) {
@@ -471,7 +484,10 @@ const TreeView_ = {
     const c = TreeView._kindCounts;
     if (c && c.nodes === TreeView.nodes) return c.counts;
     const counts: Record<string, number> = {};
-    for (const n of TreeView.nodes) { const k = TreeView.kindKey(n); if (k) counts[k] = (counts[k] || 0) + 1; }
+    for (const n of TreeView.nodes) {
+      const k = TreeView.kindKey(n); if (k) counts[k] = (counts[k] || 0) + 1;
+      if (k === 'photo') for (const f of Object.keys(TreeView.FLAG_FIELDS)) if (TreeView.kindMatch(n, f)) counts[f] = (counts[f] || 0) + 1;   // 【追加 0.1045】
+    }
     TreeView._kindCounts = { nodes: TreeView.nodes, counts };
     return counts;
   },
@@ -517,7 +533,7 @@ const TreeView_ = {
       const up = n.parent >= 0 && inside[n.parent] === 1;
       if (TreeView.deepMatch && v && n.hasKids && (own || up)) inside[i] = 1;
       const isFile = !n.isFolder && !n.isGroup && !n.hasKids;
-      if (kind) n.match = isFile && TreeView.kindKey(n) === kind && (own || (TreeView.deepMatch && up));
+      if (kind) n.match = isFile && TreeView.kindMatch(n, kind) && (own || (TreeView.deepMatch && up));
       else n.match = own || (TreeView.deepMatch && up);
       if (n.match) { hits++; if (isFile) fileHits++; }
     });

@@ -273,3 +273,8 @@
 .record-table tr.rt-missing-row td { color: #888; font-style: italic; }
 .rt-missing { margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-style: normal; background: #eee; color: #555; border: 1px solid #aaa; }
 body[data-theme="black"] .gallery-missing-badge, body[data-theme="black"] .rt-missing { background: #2a2a2a; color: #ccc; border-color: #666; }
+
+/* 【追加 0.1045】見出しを押して並べ替え */
+.record-table th.rt-sort { cursor: pointer; user-select: none; }
+.record-table th.rt-sort:hover { text-decoration: underline; }
+.record-table th[aria-sort="ascending"], .record-table th[aria-sort="descending"] { color: var(--c-accent, #1976d2); }

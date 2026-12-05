@@ -9,7 +9,7 @@ import { fileOf } from '../base/file-rec';
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.921】
 import type { FileRec } from '../base/file-rec';
 import { releaseGalleryCanvases, thumbObserver } from './thumbnails';
-import { buildGalleryHtmlForFolder, buildRecordTableHtml } from '../delivery/record-table';
+import { buildGalleryHtmlForFolder, buildRecordTableHtml, recordSortClick } from '../delivery/record-table';
 import { PdfDisplay, PdfPane, isPreviewStale } from '../formats/pdf/pdf-view';
 import { showPreview } from './show-preview';
 import { NativePdf } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -50,6 +50,32 @@ import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
 type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token: number) => Promise<void>;
+// 【変更 0.1045】一覧の表の操作 (印刷・行を押して開く・見出しを押して並べ替え)。並べ替えたら表だけを作り直してつなぎ直す
+function wireRecordTable(id: string) {
+  const box = document.querySelector<HTMLElement>('#folder-attr-container .rt-box');
+  if (!box) return;
+  // 【追加 0.246】一覧の「印刷…」は、ツールバーの印刷と同じパネルを開く
+  const rtp = box.querySelector('.rt-print');
+  if (rtp) rtp.addEventListener('click', (e) => { e.stopPropagation(); PrintUi.open(); });
+  // 【v0.98】表の行をクリックしたらそのファイルを開く
+  box.querySelectorAll<HTMLElement>('.record-table tbody tr[data-preview-index]').forEach(tr => {
+    tr.addEventListener('click', () => {
+      const i = parseInt(tr.dataset.previewIndex || '', 10);
+      if (!Number.isNaN(i)) showPreview(i);
+    });
+  });
+  box.querySelectorAll<HTMLElement>('.record-table th[data-sort]').forEach(th => {
+    th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); th.click(); } });
+    th.addEventListener('click', () => {
+      recordSortClick(th.dataset.sort || '');
+      const wrap = box.querySelector('.record-table-wrap'), x = wrap ? wrap.scrollLeft : 0;
+      setHtml(box, buildRecordTableHtml(id));
+      const w2 = box.querySelector('.record-table-wrap'); if (w2) w2.scrollLeft = x;
+      wireRecordTable(id);
+      (box.querySelector<HTMLElement>('.record-table th[data-sort="' + CSS.escape(th.dataset.sort || '') + '"]'))?.focus();
+    });
+  });
+}
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
@@ -202,7 +228,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   },
   folder: async (fileData) => {
     // 【v0.98】XML の構造ダンプ(dashboardHtml)をやめ、管理項目一覧表を出す。
-    const folderHtml = html`${buildGalleryHtmlForFolder(fileData.id)}${buildRecordTableHtml(fileData.id)}`;
+    const folderHtml = html`${buildGalleryHtmlForFolder(fileData.id)}<div class="rt-box">${buildRecordTableHtml(fileData.id)}</div>`;
     // 【修正 0.107】innerHTML を差し替える前に、今出ているサムネイルの
     // 画素バッファを明示的に捨てる。DOM から外すだけでは回収が GC 任せに
     // なり、スーパーサンプリングで 1 枚あたり最大 2.4MB あるため、
@@ -214,16 +240,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     document.querySelectorAll('#gallery-container [data-file-index]').forEach(el => {
       thumbObserver.observe(el);
     });
-    // 【追加 0.246】一覧の「印刷…」は、ツールバーの印刷と同じパネルを開く
-    const rtp = document.querySelector('#folder-attr-container .rt-print');
-    if (rtp) rtp.addEventListener('click', (e) => { e.stopPropagation(); PrintUi.open(); });
-    // 【v0.98】表の行をクリックしたらそのファイルを開く
-    document.querySelectorAll('.record-table tbody tr[data-preview-index]').forEach((tr: any) => {
-      tr.addEventListener('click', () => {
-        const i = parseInt(tr.dataset.previewIndex, 10);
-        if (!Number.isNaN(i)) showPreview(i);
-      });
-    });
+    wireRecordTable(fileData.id);
   },
   // 【変更 0.179】文字コードの切り替え・折り返し・CSV の表などは TextView が受け持つ
   text: async (fileData, viewImageEl, token) => {

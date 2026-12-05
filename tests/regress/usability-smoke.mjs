@@ -15,7 +15,7 @@ const PHOTOS = [['着手前及び完成写真', '道路改良工', '', '', '着�
   ['施工状況写真', '道路土工', '掘削工', '', '掘削状況'], ['施工状況写真', '舗装工', 'アスファルト舗装工', '表層', '表層 敷均し']];
 const photo = (i, [k, ko, shu, sai, t]) => `<写真情報><写真ファイル情報><シリアル番号>${i}</シリアル番号><写真ファイル名>P000000${i}.JPG</写真ファイル名><メディア番号>1</メディア番号></写真ファイル情報>` +
   `<撮影工種区分><写真-大分類>工事</写真-大分類><写真区分>${k}</写真区分><工種>${ko}</工種>${shu ? '<種別>' + shu + '</種別>' : ''}${sai ? '<細別>' + sai + '</細別>' : ''}<写真タイトル>${t}</写真タイトル></撮影工種区分>` +
-  `<撮影情報><撮影年月日>${i === 4 ? '2026-11-04' : '2026-06-0' + i}</撮影年月日></撮影情報><代表写真>0</代表写真><提出頻度写真>0</提出頻度写真></写真情報>`;
+  `<撮影情報><撮影年月日>${i === 4 ? '2026-11-04' : '2026-06-0' + i}</撮影年月日></撮影情報><代表写真>${i === 2 ? 1 : 0}</代表写真><提出頻度写真>0</提出頻度写真></写真情報>`;
 const meet = (n, name, kind, day, file) => `<打合せ簿情報><シリアル番号>${n}</シリアル番号><打合せ簿名称>${name}</打合せ簿名称><管理区分>0</管理区分><打合せ簿種類>${kind}</打合せ簿種類><発行者>受注者</発行者><発行日付>${day}</発行日付>` +
   `<打合せ簿オリジナルファイル情報><打合せ簿オリジナルファイル名>${file}</打合せ簿オリジナルファイル名></打合せ簿オリジナルファイル情報></打合せ簿情報>`;
 const files = {
@@ -112,6 +112,21 @@ try {
   const spec = await page.evaluate(() => document.body.innerText);
   check('下見で工期の外の撮影日', /撮影年月日 2026-11-04 が工期 \(2026-05-01〜2026-10-31\) の外です/.test(spec));
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1044.png') });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // ---- 0.1045 #8 一覧の見出しで並べ替え、#11 検索の Enter で開く、#5 代表写真で絞る ----
+  await page.locator('#tb-mode-class').click().catch(() => {}); await page.waitForTimeout(600);
+  await row(page, 'MEET').click(); await page.waitForTimeout(800);
+  await page.locator('.record-table th[data-sort="発行日付"]').click(); await page.waitForTimeout(500);
+  const sorted = await page.evaluate(() => [...document.querySelectorAll('.record-table tbody tr td.rt-name')].map(td => td.textContent.replace('ファイルなし', '')).join(','));
+  check('見出しで並べ替え', sorted === 'MEET0001.PNG,MEET0003.PNG,MEET0002.PNG', sorted);
+  await page.fill('#tb-search', 'P0000003'); await page.locator('#tb-search').press('Enter'); await page.waitForTimeout(1000);
+  const opened = ((await page.locator('#file-tree .tree-row.selected').first().textContent()) || '').trim();
+  check('検索で 1 件なら Enter で開く', /掘削状況$/.test(opened), opened);
+  await page.fill('#tb-search', ''); await page.locator('#tb-search').dispatchEvent('input'); await page.waitForTimeout(500);
+  await page.evaluate(() => { const b = document.querySelector('#search-kinds button[data-kind="rep"]'); b && b.click(); }); await page.waitForTimeout(600);
+  const repRows = await page.evaluate(() => [...document.querySelectorAll('#file-tree .tree-row')].filter(e => !e.querySelector('.tree-twisty') || e.getAttribute('aria-expanded') === null).map(e => e.textContent.trim()));
+  check('代表写真だけに絞る', repRows.some(t => /完成 全景$/.test(t)) && !repRows.some(t => /着手前 全景$|掘削状況$/.test(t)), repRows.join(' | '));
+  if (shots) await page.screenshot({ path: path.join(shots, 'usability-1045.png') });
   await ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
