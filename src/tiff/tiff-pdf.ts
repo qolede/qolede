@@ -1,5 +1,5 @@
-import { TIFF_DECODE_BYTES, TIFF_PDF_BLOCKS, TIFF_PIXELS } from '../common/limits';
-import { listPages, type TiffPage, type TiffTags } from './tiff-decoder';
+import { TIFF_DECODE_BYTES, TIFF_ICC_BYTES, TIFF_PDF_BLOCKS, TIFF_PIXELS } from '../common/limits';
+import { ICC_TAG, listPages, type TiffPage, type TiffTags } from './tiff-decoder';
 // =================================================================================================
 // 【追加 0.685】TIFF を、圧縮したままのデータで 1 ページの PDF に包む (TiffPdf)
 //
@@ -24,6 +24,7 @@ export interface TiffPdf {
   width: number; height: number;          // 画像の大きさ (orient のときは向きを付けた後)
   pageCount: number; pageIndex: number;
   tags: TiffTags; big: boolean;
+  icc: boolean;                            // 【追加 0.1124】埋め込みの ICC で色を変換させる
   comp: number; photometric: number; bps: number; spp: number;
   ccitt: boolean;                          // 白黒の CCITT (2・3・4)
   tiled: boolean; blocks: number; rowsPerStrip: number;
@@ -51,6 +52,23 @@ export function tiffPages(buffer: ArrayBuffer): { pages: TiffPage[]; big: boolea
   const le = dv.byteLength >= 2 && dv.getUint8(0) === 0x49;
   const big = dv.byteLength >= 8 && dv.getUint16(2, le) === 43;
   return { pages: listPages(buffer), big };
+}
+
+// ---- 【追加 0.1124】埋め込みの ICC -------------------------------------------------------------------
+// RGB・CMYK の TIFF に ICC (InterColorProfile) があれば、PDF の色空間を [/ICCBased] にして PDFium (中の Little CMS) に sRGB へ変換させる。
+// 0.1123 までは /DeviceCMYK の簡単な式 (印刷用の CMYK だと全体に濃く・鮮やかに出る) や、Adobe RGB などを sRGB とみなして描いていた。
+// 見出し (128 バイト) の印 acsp・色空間 (RGB / CMYK) が版の数と合うときだけ使う。合わなければ今までどおり。
+const ICC_SPACE: Record<number, string> = { 3: 'RGB ', 4: 'CMYK' };
+export function iccOf(u8: Uint8Array, tags: TiffTags, spp: number): Uint8Array | null {
+  const loc = tags[ICC_TAG];
+  if (!loc || loc.length < 2 || !ICC_SPACE[spp]) return null;
+  const at = loc[0], n = loc[1];
+  if (!(at >= 0 && n >= 132 && n <= TIFF_ICC_BYTES && at + n <= u8.length)) return null;
+  const icc = u8.subarray(at, at + n);
+  const str = (o: number) => String.fromCharCode(icc[o], icc[o + 1], icc[o + 2], icc[o + 3]);
+  const size = ((icc[0] << 24) | (icc[1] << 16) | (icc[2] << 8) | icc[3]) >>> 0;
+  if (str(36) !== 'acsp' || str(16) !== ICC_SPACE[spp] || size > n || size < 132) return null;
+  return icc.subarray(0, size);
 }
 
 // ---- 包めるかを決める ---------------------------------------------------------------------------
@@ -207,6 +225,10 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
 
   const blocks = pl.across * pl.down;
   const firstImg = 5;
+  // 【追加 0.1124】ICC があれば、画像の後ろに置く ICC の流れを色空間にする (CCITT・パレット・JPEG の灰色は対象外)
+  const icc = !ccitt && (pl.colorSpace === '/DeviceRGB' || pl.colorSpace === '/DeviceCMYK') ? iccOf(u8, tags, pl.spp) : null;
+  const iccObj = firstImg + blocks;
+  const colorSpace = icc ? '[/ICCBased ' + iccObj + ' 0 R]' : pl.colorSpace;
   let content = '';
   let names = '';
   const o = opts && opts.orient ? orientMatrix(first(tags, 274, 1), W, H) : null;
@@ -260,11 +282,12 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
         data = copy;
       }
     }
-    obj(firstImg + i, '<< /Type /XObject /Subtype /Image /Width ' + pl.bw + ' /Height ' + h + ' /ColorSpace ' + pl.colorSpace +
+    obj(firstImg + i, '<< /Type /XObject /Subtype /Image /Width ' + pl.bw + ' /Height ' + h + ' /ColorSpace ' + colorSpace +
       ' /BitsPerComponent ' + pl.bps + pl.decode + (filter ? ' /Filter ' + filter : '') + (parms ? ' /DecodeParms ' + parms : '') +
       ' /Length ' + data.length + ' >>\nstream\n', data, '\nendstream');
   }
-  const size = firstImg + blocks;
+  if (icc) obj(iccObj, '<< /N ' + pl.spp + ' /Alternate ' + pl.colorSpace + ' /Length ' + icc.length + ' >>\nstream\n', icc, '\nendstream');
+  const size = firstImg + blocks + (icc ? 1 : 0);
   const xrefAt = off;
   let tbl = 'xref\n0 ' + size + '\n0000000000 65535 f \n';
   for (let n = 1; n < size; n++) tbl += String(xref[n]).padStart(10, '0') + ' 00000 n \n';
@@ -274,7 +297,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   let p = 0;
   for (const b of parts) { pdf.set(b, p); p += b.length; }
   return {
-    pdf, width: outW, height: outH, pageCount: pages.length, pageIndex: index, tags, big,
+    pdf, width: outW, height: outH, pageCount: pages.length, pageIndex: index, tags, big, icc: !!icc,
     comp: pl.comp, photometric: pl.photometric, bps: pl.bps, spp: pl.spp, ccitt,
     tiled: pl.tiled, blocks, rowsPerStrip: pl.tiled ? 0 : pl.bh, blockW: pl.bw, blockH: pl.bh,
   };
@@ -289,4 +312,4 @@ export function pdfRenderScale(w: Pick<TiffPdf, 'tiled' | 'blockW' | 'blockH'>, 
   return Math.min(1, Math.max(scale, TIFF_PDF_BLOCK_PX / Math.max(1, b)));
 }
 
-export const TiffPdf = { wrap: wrapTiffPage, pages: tiffPages, _internal: { packBitsForPdf, orientMatrix } };
+export const TiffPdf = { wrap: wrapTiffPage, pages: tiffPages, _internal: { packBitsForPdf, orientMatrix, iccOf } };
