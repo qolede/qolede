@@ -746,6 +746,7 @@ const PrintUi_ = {
     if (can) h = h.replace(/(<p class="pr-what">[\s\S]*?<\/p>)/, '$1<p class="pr-preflight" id="pr-preflight" role="status"></p>');
     if (note.length) h += '<div class="set-note pr-notes">' + note.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
     if (PrintUi.album) h += PrintUi.album.entryHtml();   // 【追加 0.965】
+    if (PrintUi.catalog) h += PrintUi.catalog.entryHtml();   // 【追加 0.1067】成果品の目録
     h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     pop.innerHTML = h;
@@ -773,6 +774,7 @@ const PrintUi_ = {
     pop.querySelector('#pr-close').addEventListener('click', () => PrintUi.close());
     pop.querySelector('#pr-x').addEventListener('click', () => PrintUi.close());
     if (PrintUi.album) PrintUi.album.bindEntry(pop);   // 【追加 0.965】
+    if (PrintUi.catalog) PrintUi.catalog.bindEntry(pop);   // 【追加 0.1067】
     const nat = pop.querySelector('#pr-to-native');
     if (nat) nat.addEventListener('click', () => { PrintUi.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
     PrintUi.updateScaleNote();
@@ -1545,6 +1547,20 @@ const PrintUi_ = {
       setTimeout(() => PrintUi.cleanup(), 0);
     }
   },
+  /** 【追加 0.1067】今の表示と関係のない紙面 (成果品の目録など) を印刷する。prepare は PrintUi.root に紙面を入れて true を返す */
+  async printWith(prepare: () => boolean) {
+    if (PrintUi.busy) return;
+    PrintUi.busy = true;
+    let ok = false;
+    try { PrintUi.cleanup(); ok = prepare(); }
+    catch (e) { console.error(e); showToast(failText('この内容', e, '印刷'), 'error'); ok = false; }
+    PrintUi.busy = false;
+    if (!ok) { PrintUi.cleanup(); return; }
+    PrintUi.close();
+    PrintUi.prepared = true;
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    try { window.print(); } finally { setTimeout(() => PrintUi.cleanup(), 0); }
+  },
   // パネルを通さずに印刷されたときの準備 (待たずにできることだけ)
   prepareSync() {
     const cur = PrintUi.current();
@@ -1577,6 +1593,7 @@ export interface PrintAlbumHook {
 export type PrintUiType = typeof PrintUi_ & {
   album: PrintAlbumHook | null;
   inspect: { isOpen(): boolean; prepare(): boolean } | null;   // 【追加 0.1063】検査の印の一覧 (delivery/inspect-panel が入れる)
+  catalog: { entryHtml(): string; bindEntry(pop: HTMLElement): void } | null;   // 【追加 0.1067】成果品の目録 (delivery/catalog-print が入れる)
   btn: any;
   cur: any;
   pop: any;
@@ -1585,4 +1602,5 @@ export type PrintUiType = typeof PrintUi_ & {
 export const PrintUi: PrintUiType = PrintUi_ as PrintUiType;   // 【追加 0.219】⚙ の設定の行は印刷・操作盤の行の後に置く
 PrintUi.album = null;   // 【追加 0.965】delivery/photo-album-print が入れる
 PrintUi.inspect = null;   // 【追加 0.1063】delivery/inspect-panel が入れる
+PrintUi.catalog = null;   // 【追加 0.1067】delivery/catalog-print が入れる
 
