@@ -22,6 +22,7 @@ import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
 import { Reopen } from '../../shell/unsupported';   // 【追加 0.901】
 import { GridView, sniffGridFile } from '../geo/grid-view';   // 【追加 0.958】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
@@ -33,10 +34,12 @@ in float aInt;
 in float aCls;
 uniform mat4 uVP;
 uniform float uSize;
-uniform vec2 uZ;
+uniform vec2 uRange;   // 【変更 0.1071】色の範囲 (高さは原点からの差、強度は 0〜1)。0.1070 までは uZ (高さの全体の範囲) だけ
+uniform bool uHide;    // 【追加 0.1071】範囲の外の点を描かない
 uniform int uMode;
 uniform bool uSwap;
 uniform vec3 uClip;   // 断面: 軸 (0 X・1 Y・2 高さ。負なら無し)・下限・上限 (原点からの差)
+uniform sampler2D uClsTex;   // 【追加 0.1071】分類の色と表示の入り切り (256 × 1。A が 0 なら描かない)
 out vec3 vC;
 vec3 ramp(float t) {
   vec3 a = vec3(0.17, 0.25, 0.75), b = vec3(0.10, 0.70, 0.75), c = vec3(0.45, 0.85, 0.30), d = vec3(0.98, 0.85, 0.20), e = vec3(0.90, 0.20, 0.15);
@@ -45,39 +48,34 @@ vec3 ramp(float t) {
   if (t < 0.75) return mix(c, d, (t - 0.5) / 0.25);
   return mix(d, e, (t - 0.75) / 0.25);
 }
-vec3 cls(float k) {
-  int i = int(k + 0.5);
-  if (i == 2) return vec3(0.65, 0.50, 0.30);
-  if (i == 3) return vec3(0.55, 0.80, 0.40);
-  if (i == 4) return vec3(0.30, 0.70, 0.30);
-  if (i == 5) return vec3(0.10, 0.50, 0.20);
-  if (i == 6) return vec3(0.90, 0.35, 0.30);
-  if (i == 7) return vec3(0.95, 0.30, 0.80);
-  if (i == 9) return vec3(0.25, 0.50, 0.95);
-  if (i == 10) return vec3(0.50, 0.50, 0.60);
-  if (i == 11) return vec3(0.40, 0.40, 0.40);
-  if (i == 17) return vec3(0.95, 0.80, 0.20);
-  if (i == 1) return vec3(0.75, 0.75, 0.75);
-  return vec3(0.60, 0.60, 0.70);
-}
+void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }
 void main() {
   if (uClip.x >= -0.5) {
     float cv = uClip.x < 0.5 ? aPos.x : (uClip.x < 1.5 ? aPos.y : aPos.z);
-    if (cv < uClip.y || cv > uClip.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+    if (cv < uClip.y || cv > uClip.z) { hide(); return; }
   }
+  vec4 ct = texelFetch(uClsTex, ivec2(clamp(int(aCls + 0.5), 0, 255), 0), 0);
+  if (ct.a < 0.5) { hide(); return; }
+  float v = uMode == 1 ? aPos.z : aInt;
+  if (uHide && (uMode == 1 || uMode == 2) && (v < uRange.x || v > uRange.y)) { hide(); return; }
   vec3 p = uSwap ? aPos.yxz : aPos;
   gl_Position = uVP * vec4(p, 1.0);
   gl_PointSize = uSize;
+  float t = clamp((v - uRange.x) / max(uRange.y - uRange.x, 1e-6), 0.0, 1.0);
   if (uMode == 0) vC = aCol;
-  else if (uMode == 1) vC = ramp(clamp((aPos.z - uZ.x) / max(uZ.y - uZ.x, 1e-6), 0.0, 1.0));
-  else if (uMode == 2) vC = vec3(aInt) * 0.9 + 0.1;
-  else vC = cls(aCls);
+  else if (uMode == 1) vC = ramp(t);
+  else if (uMode == 2) vC = vec3(t) * 0.9 + 0.1;
+  else vC = ct.rgb;
 }`;
 const FS = `#version 300 es
 precision mediump float;
 in vec3 vC;
+uniform bool uRound;   // 【追加 0.1071】丸い点
 out vec4 o;
-void main() { o = vec4(vC, 1.0); }`;
+void main() {
+  if (uRound) { vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }
+  o = vec4(vC, 1.0);
+}`;
 
 /**
  * 【追加 0.769】WKT の一番外の座標系の EPSG 番号 (WKT1 の AUTHORITY["EPSG","6677"]、WKT2 の ID["EPSG",6677])。無ければ ''。
@@ -150,6 +148,28 @@ export const PointView = {
   mapInfo: null as HTMLElement | null,
   clipInfo: null as HTMLElement | null,
   measInfo: null as HTMLElement | null,
+  // 【追加 0.1071】見やすさ: 陰影 (EDL)・丸い点・色の範囲・範囲の外を隠す・分類の入り切り・凡例
+  edl: true,
+  edlOk: true,             // 奥行きの画像が作れないとき false (陰影なしで描く)
+  round: false,
+  rangeH: null as [number, number] | null,   // 高さの色の範囲 (座標の値)。null は全体
+  rangeI: null as [number, number] | null,   // 強度の色の範囲 (0〜1)。null は全体
+  hideOut: false,
+  hidden: new Set<number>(),                 // 描かない分類
+  clsTex: null as WebGLTexture | null,
+  edlProg: null as WebGLProgram | null,
+  fbo: null as WebGLFramebuffer | null,
+  fboCol: null as WebGLTexture | null,
+  fboDep: null as WebGLTexture | null,
+  fboW: 0, fboH: 0,
+  edlBtn: null as HTMLButtonElement | null,
+  styleBtn: null as HTMLButtonElement | null,
+  panel: null as HTMLElement | null,
+  legend: null as HTMLCanvasElement | null,
+  rangeBox: null as HTMLElement | null,
+  rangeLo: null as HTMLInputElement | null,
+  rangeHi: null as HTMLInputElement | null,
+  rangeUnit: null as HTMLElement | null,
 
   // host に点群の画面を作って、file を読み込んで出す。返り値は読み込みを終えたときに解ける (止められたら null)
   async show(host: HTMLElement, file: File, alive: () => boolean = () => true): Promise<PointSet | null> {
@@ -255,6 +275,10 @@ export const PointView = {
     gl.bindVertexArray(null);
     P.vao = vao;
     gl.enable(gl.DEPTH_TEST);
+    // 【追加 0.1071】分類の色と入り切りの表 (点のシェーダが引く)・陰影のシェーダ
+    P.clsTex = gl.createTexture();
+    P.uploadClasses();
+    try { P.edlProg = compileGlProgram(gl, EDL_VS, EDL_FS); } catch { P.edlOk = false; }
 
     // 画面の操作の部品
     const tools = document.createElement('div');
@@ -272,13 +296,13 @@ export const PointView = {
     P.mode = modes[0];
     const sel = mk('select', undefined, '点の色の付け方');
     for (const m of modes) { const o = mk('option', MODE_LABEL[m]); o.value = m; sel.appendChild(o); }
-    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.schedule(); if (P.pmap) P.pmap.recolor(P.mode); });
+    sel.addEventListener('change', () => { P.mode = sel.value as Mode; P.syncStyle(); P.schedule(); if (P.pmap) P.pmap.recolor(P.mode); });
     P.modeSel = sel;
     const sz = mk('select', undefined, '点の大きさ');
     [1, 2, 3, 4, 6].forEach(v => { const o = mk('option', '点 ' + v); o.value = String(v); if (v === P.size) o.selected = true; sz.appendChild(o); });
     sz.addEventListener('change', () => { P.size = Number(sz.value); P.schedule(); P.syncMap(); });
     const btn = (text: string, title: string, fn: () => void) => { const b = mk('button', text, title); b.type = 'button'; b.addEventListener('click', () => { fn(); P.focus(); }); return b; };
-    const bg = btn('背景', '背景の明暗を切り替える', () => { P.dark = !P.dark; P.schedule(); });
+    const bg = btn('背景', '背景の明暗を切り替える', () => { P.dark = !P.dark; P.syncStyle(); P.schedule(); });
     const sw = mk('label', undefined, '測量の座標 (X が北・Y が東) のときは入れ替える');
     const swc = mk('input'); swc.type = 'checkbox';
     // 【修正 0.769】入れ替えの設定は点群を替えても残るので、印もそれに合わせる。0.766 までは印だけ外れ、見た目と表示・地図・測定の向きが食い違った
@@ -307,7 +331,14 @@ export const PointView = {
     });
     clipAt.addEventListener('input', clipChange);
     clipTh.addEventListener('change', () => { clipChange(); P.focus(); });
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, sw, meas, clipSel, clipAt, clipTh);
+    // 【追加 0.1071】陰影 (EDL) の入り切りと、色の範囲・分類の欄
+    const edlBtn = btn('陰影', '奥行きの差で点の縁を暗くして、形を読みやすくする (Eye-Dome Lighting)', () => { P.edl = !P.edl; edlBtn.setAttribute('aria-pressed', String(P.edl)); P.schedule(); });
+    edlBtn.setAttribute('aria-pressed', String(P.edl));
+    P.edlBtn = edlBtn;
+    const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
+    styleBtn.setAttribute('aria-pressed', 'false');
+    P.styleBtn = styleBtn;
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -328,6 +359,9 @@ export const PointView = {
     wrap.appendChild(tools);
     PanelPlace.attach('pv', tools);   // 【追加 0.926】つまみで 6 か所に動かせる
     const ov = mk('canvas'); ov.className = 'pv-over'; wrap.appendChild(ov); P.ov = ov;
+    // 【追加 0.1071】凡例 (高さ・強度の色の段) と、色・分類の欄
+    const legend = mk('canvas'); legend.className = 'pv-legend'; legend.setAttribute('aria-hidden', 'true'); wrap.appendChild(legend); P.legend = legend;
+    P.buildPanel(wrap, ps);
     const info = mk('div'); info.className = 'pv-info'; info.setAttribute('role', 'status');
     P.info = info;
     wrap.appendChild(info);
@@ -353,6 +387,7 @@ export const PointView = {
     P.mapBox = wrap;
 
     P.fit();
+    P.syncStyle();   // 【追加 0.1071】単位が決まってから凡例を描く
     P.bind(canvas, wrap);
     const ro = new ResizeObserver(() => P.schedule());
     ro.observe(wrap);
@@ -361,6 +396,210 @@ export const PointView = {
   },
 
   focus() { if (PointView.host) PointView.host.focus({ preventScroll: true }); },
+
+  // ---- 【追加 0.1071】見やすさ (色の範囲・分類・陰影・凡例) ----
+  /** 分類の色と入り切りの表を描画部品に渡す */
+  uploadClasses() {
+    const gl = PointView.gl;
+    if (!gl || !PointView.clsTex) return;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, PointView.clsTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, classTable(PointView.hidden));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  },
+  /** 陰影のための色と奥行きの画像 (画面と同じ大きさ)。作れなければ false (陰影なしで描く) */
+  ensureFbo(w: number, h: number): boolean {
+    const P = PointView, gl = P.gl;
+    if (!gl) return false;
+    if (P.fbo && P.fboW === w && P.fboH === h) return true;
+    P.dropFbo();
+    const tex = (fmt: number, f: number, t: number) => {
+      const x = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, x);
+      gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, f, t, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return x;
+    };
+    gl.activeTexture(gl.TEXTURE1);
+    P.fboCol = tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
+    P.fboDep = tex(gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT);
+    gl.activeTexture(gl.TEXTURE0);
+    P.fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, P.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, P.fboCol, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, P.fboDep, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) { P.dropFbo(); P.edlOk = false; return false; }
+    P.fboW = w; P.fboH = h;
+    return true;
+  },
+  dropFbo() {
+    const P = PointView, gl = P.gl;
+    if (gl) {
+      if (P.fbo) gl.deleteFramebuffer(P.fbo);
+      if (P.fboCol) gl.deleteTexture(P.fboCol);
+      if (P.fboDep) gl.deleteTexture(P.fboDep);
+    }
+    P.fbo = null; P.fboCol = null; P.fboDep = null; P.fboW = 0; P.fboH = 0;
+  },
+  /** 今の色の付け方の色の範囲 (高さは座標の値、強度は 0〜1) */
+  colorRange(): [number, number] {
+    const P = PointView, ps = P.ps;
+    if (!ps) return [0, 1];
+    if (P.mode === 'height') return P.rangeH || [ps.min[2], ps.max[2]];
+    if (P.mode === 'inten') return P.rangeI || [0, 1];
+    return [0, 1];
+  },
+  /** 描いている点か (断面は見ない)。隠した分類も範囲の外を隠すことも無ければ null (全部描く) */
+  shownTest(): ((i: number) => boolean) | null {
+    const P = PointView, ps = P.ps;
+    if (!ps) return null;
+    const hid = P.hidden, cls = ps.cls;
+    const byRange = P.hideOut && (P.mode === 'height' || P.mode === 'inten');
+    if (!hid.size && !byRange) return null;
+    const [lo, hi] = P.colorRange();
+    const pos = ps.pos, inten = ps.inten, oz = ps.org[2], height = P.mode === 'height';
+    const c0 = hid.has(0);
+    return (i: number) => {
+      if (hid.size && (cls ? hid.has(cls[i]) : c0)) return false;
+      if (byRange) { const v = height ? pos[i * 3 + 2] + oz : inten ? inten[i] : 0.5; if (v < lo || v > hi) return false; }
+      return true;
+    };
+  },
+  togglePanel(open?: boolean) {
+    const P = PointView;
+    if (!P.panel) return;
+    const on = open === undefined ? P.panel.hidden : open;
+    P.panel.hidden = !on;
+    if (P.styleBtn) P.styleBtn.setAttribute('aria-pressed', String(on));
+    if (!on) P.focus();
+  },
+  /** 色・分類の欄 (右上に出す)。色の範囲は高さ・強度のときだけ、分類は点に分類があるときだけ */
+  buildPanel(wrap: HTMLElement, ps: PointSet) {
+    const P = PointView;
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
+      const e = document.createElement(tag);
+      if (text !== undefined) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    const panel = mk('div', undefined, 'pv-panel');
+    panel.hidden = true;
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', '色・分類');
+    const head = mk('div', undefined, 'pv-panel-head');
+    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    close.addEventListener('click', () => P.togglePanel(false));
+    head.append(mk('span', '色・分類'), close);
+    panel.appendChild(head);
+    panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); P.togglePanel(false); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+    // 点の形
+    const rl = mk('label', undefined, 'pv-row');
+    const rc = mk('input'); rc.type = 'checkbox'; rc.checked = P.round;
+    rc.addEventListener('change', () => { P.round = rc.checked; P.schedule(); });
+    rl.append(rc, document.createTextNode('丸い点 (四角でなく丸く描く)'));
+    panel.appendChild(rl);
+    // 色の範囲
+    const rb = mk('div', undefined, 'pv-sec');
+    P.rangeBox = rb;
+    const rt = mk('div', '色の範囲', 'pv-sec-title');
+    const lo = mk('input'); lo.type = 'number'; lo.step = 'any'; lo.title = '下限'; lo.setAttribute('aria-label', '色の範囲の下限');
+    const hi = mk('input'); hi.type = 'number'; hi.step = 'any'; hi.title = '上限'; hi.setAttribute('aria-label', '色の範囲の上限');
+    const unit = mk('span');
+    P.rangeLo = lo; P.rangeHi = hi; P.rangeUnit = unit;
+    const setRange = (r: [number, number] | null) => {
+      if (P.mode === 'height') P.rangeH = r; else if (P.mode === 'inten') P.rangeI = r;
+      P.syncStyle(); P.schedule();
+    };
+    const fromInputs = () => {
+      const k = P.mode === 'inten' ? 100 : 1;
+      const a = parseFloat(lo.value) / k, b = parseFloat(hi.value) / k;
+      if (!isFinite(a) || !isFinite(b)) return;
+      setRange(a <= b ? [a, b] : [b, a]);
+    };
+    lo.addEventListener('change', fromInputs); hi.addEventListener('change', fromInputs);
+    const auto = mk('button', '自動'); auto.type = 'button'; auto.title = '上と下の外れ (2% ずつ) を除いた範囲にする';
+    auto.addEventListener('click', () => {
+      if (P.mode === 'height') {
+        const r = percentileRange(ps.pos, ps.n, 3, 2, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], 0.02, 0.02);
+        if (r) setRange([r[0] + ps.org[2], r[1] + ps.org[2]]);
+      } else if (P.mode === 'inten' && ps.inten) {
+        const r = percentileRange(ps.inten, ps.n, 1, 0, 0, 1, 0.02, 0.02);
+        if (r) setRange(r);
+      }
+    });
+    const all = mk('button', '全体'); all.type = 'button'; all.title = '全部の点の範囲に戻す';
+    all.addEventListener('click', () => setRange(null));
+    const row1 = mk('div', undefined, 'pv-row');
+    row1.append(lo, mk('span', '〜'), hi, unit);
+    const row2 = mk('div', undefined, 'pv-row');
+    row2.append(auto, all);
+    const hl = mk('label', undefined, 'pv-row');
+    const hc = mk('input'); hc.type = 'checkbox'; hc.checked = P.hideOut;
+    hc.addEventListener('change', () => { P.hideOut = hc.checked; P.schedule(); });
+    hl.append(hc, document.createTextNode('範囲の外の点を隠す'));
+    rb.append(rt, row1, row2, hl);
+    panel.appendChild(rb);
+    // 分類
+    if (ps.cls) {
+      const cnt = classCounts(ps.cls, ps.n);
+      const cb = mk('div', undefined, 'pv-sec');
+      const ct = mk('div', '分類 (点の数)', 'pv-sec-title');
+      const boxes: [number, HTMLInputElement][] = [];
+      const apply = () => { P.hidden = new Set(boxes.filter(b => !b[1].checked).map(b => b[0])); P.uploadClasses(); P.schedule(); };
+      const allOn = mk('button', 'すべて'); allOn.type = 'button';
+      const allOff = mk('button', 'なし'); allOff.type = 'button';
+      allOn.addEventListener('click', () => { boxes.forEach(b => { b[1].checked = true; }); apply(); });
+      allOff.addEventListener('click', () => { boxes.forEach(b => { b[1].checked = false; }); apply(); });
+      const r0 = mk('div', undefined, 'pv-row');
+      r0.append(allOn, allOff);
+      cb.append(ct, r0);
+      for (let k = 0; k < 256; k++) {
+        if (!cnt[k]) continue;
+        const l = mk('label', undefined, 'pv-row pv-cls');
+        const c = mk('input'); c.type = 'checkbox'; c.checked = !P.hidden.has(k);
+        c.addEventListener('change', apply);
+        const sw = mk('span', undefined, 'pv-swatch');
+        const [r, g, b] = classColor(k);
+        sw.style.background = 'rgb(' + r + ',' + g + ',' + b + ')';
+        l.append(c, sw, mk('span', k + ' ' + className(k)), mk('span', cnt[k].toLocaleString(), 'pv-num'));
+        cb.appendChild(l);
+        boxes.push([k, c]);
+      }
+      panel.appendChild(cb);
+    }
+    wrap.appendChild(panel);
+    P.panel = panel;
+    P.syncStyle();
+  },
+  /** 色の付け方に合わせて、範囲の欄と凡例を直す */
+  syncStyle() {
+    const P = PointView, ps = P.ps;
+    if (!ps) return;
+    const ranged = P.mode === 'height' || P.mode === 'inten';
+    if (P.rangeBox) P.rangeBox.hidden = !ranged;
+    const [lo, hi] = P.colorRange();
+    const pct = P.mode === 'inten';
+    const f = (v: number) => pct ? String(Math.round(v * 1000) / 10) : String(Math.round(v * 1000) / 1000);
+    if (P.rangeLo && P.rangeHi && ranged) { P.rangeLo.value = f(lo); P.rangeHi.value = f(hi); }
+    if (P.rangeUnit) P.rangeUnit.textContent = pct ? '%' : P.unit;
+    const tt = P.rangeBox && P.rangeBox.querySelector('.pv-sec-title');
+    if (tt) tt.textContent = '色の範囲 (' + (pct ? '強度' : '高さ') + ')';
+    const lg = P.legend;
+    if (!lg) return;
+    lg.hidden = !ranged;
+    if (!ranged) return;
+    const fmt = (v: number) => pct ? Math.round(v * 100) + '%' : v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+    const col = pct ? (t: number): [number, number, number] => { const g = Math.round((t * 0.9 + 0.1) * 255); return [g, g, g]; } : rampRgb;
+    drawLegend(lg, lo, hi, col, fmt, pct ? '強度' : '高さ (' + P.unit + ')', getComputedStyle(lg).color || '#ddd');
+  },
 
   // 全体が見えるよう、目標と距離を合わせる
   fit() {
@@ -503,6 +742,10 @@ export const PointView = {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     const bg = P.dark ? [0.08, 0.09, 0.11] : [0.96, 0.96, 0.97];
+    // 【追加 0.1071】陰影 (EDL) は、色と奥行きを画像に描いてから、全画面の三角形で陰を付けて写す
+    const edl = P.edl && P.edlOk && !!P.edlProg && P.ensureFbo(w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, edl ? P.fbo : null);
+    gl.enable(gl.DEPTH_TEST);
     gl.clearColor(bg[0], bg[1], bg[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const cp = Math.cos(P.pitch), sp = Math.sin(P.pitch);
@@ -512,7 +755,14 @@ export const PointView = {
     gl.useProgram(P.prog);
     gl.uniformMatrix4fv(gl.getUniformLocation(P.prog, 'uVP'), false, vp);
     gl.uniform1f(gl.getUniformLocation(P.prog, 'uSize'), Math.max(1, P.size * dpr));
-    gl.uniform2f(gl.getUniformLocation(P.prog, 'uZ'), ps.min[2] - ps.org[2], ps.max[2] - ps.org[2]);
+    const rg = P.colorRange();
+    const ro = P.mode === 'height' ? ps.org[2] : 0;
+    gl.uniform2f(gl.getUniformLocation(P.prog, 'uRange'), rg[0] - ro, rg[1] - ro);
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uHide'), P.hideOut ? 1 : 0);
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uRound'), P.round ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, P.clsTex);
+    gl.uniform1i(gl.getUniformLocation(P.prog, 'uClsTex'), 0);
     gl.uniform1i(gl.getUniformLocation(P.prog, 'uMode'), { rgb: 0, height: 1, inten: 2, class: 3 }[P.mode]);
     gl.uniform1i(gl.getUniformLocation(P.prog, 'uSwap'), P.swap ? 1 : 0);
     const cl = P.clipRange();
@@ -521,6 +771,22 @@ export const PointView = {
     gl.bindVertexArray(P.vao);
     gl.drawArrays(gl.POINTS, 0, ps.n);
     gl.bindVertexArray(null);
+    if (edl && P.edlProg) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.disable(gl.DEPTH_TEST);
+      const ep = P.edlProg;
+      gl.useProgram(ep);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, P.fboCol); gl.uniform1i(gl.getUniformLocation(ep, 'uCol'), 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, P.fboDep); gl.uniform1i(gl.getUniformLocation(ep, 'uDep'), 2);
+      gl.uniform2f(gl.getUniformLocation(ep, 'uPx'), 1 / w, 1 / h);
+      gl.uniform1f(gl.getUniformLocation(ep, 'uNear'), near);
+      gl.uniform1f(gl.getUniformLocation(ep, 'uFar'), far);
+      gl.uniform1f(gl.getUniformLocation(ep, 'uStr'), 1);
+      gl.uniform1f(gl.getUniformLocation(ep, 'uRad'), Math.max(1, 1.4 * dpr));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.enable(gl.DEPTH_TEST);
+    }
     P.drawOverlay();
   },
 
@@ -619,10 +885,12 @@ export const PointView = {
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
     let best = -1, bw = Infinity, bd = Infinity, under = false;
     const pos = ps.pos;
+    const shown = P.shownTest();   // 【追加 0.1071】隠した分類・範囲の外の点は選ばない
     for (let i = 0; i < ps.n; i++) {
       let x = pos[i * 3], y = pos[i * 3 + 1];
       const z = pos[i * 3 + 2];
       if (ca >= 0) { const v = ca === 0 ? x : ca === 1 ? y : z; if (v < cl[0] || v > cl[1]) continue; }
+      if (shown && !shown(i)) continue;
       if (P.swap) { const t = x; x = y; y = t; }
       const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
       if (w <= 0) continue;
@@ -699,6 +967,9 @@ export const PointView = {
       for (const b of P.bufs) gl.deleteBuffer(b);
       if (P.vao) gl.deleteVertexArray(P.vao);
       if (P.prog) gl.deleteProgram(P.prog);
+      if (P.edlProg) gl.deleteProgram(P.edlProg);   // 【追加 0.1071】
+      if (P.clsTex) gl.deleteTexture(P.clsTex);
+      P.dropFbo();
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
     }
@@ -706,6 +977,9 @@ export const PointView = {
     if (P.host) { P.host.classList.remove('pv-host'); P.host.textContent = ''; }
     P.host = null; P.info = null; P.hint = null; P.modeSel = null; P.measBtn = null; P.clipInfo = null; P.measInfo = null; P.ov = null; P.vp = null;
     P.measuring = false; P.picks = []; P.clipAxis = -1;
+    // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
+    P.edlProg = null; P.clsTex = null; P.edlOk = true; P.rangeH = null; P.rangeI = null; P.hideOut = false; P.hidden = new Set();
+    P.edlBtn = null; P.styleBtn = null; P.panel = null; P.legend = null; P.rangeBox = null; P.rangeLo = null; P.rangeHi = null; P.rangeUnit = null;
     if (P.pmap) { P.pmap.dispose(); P.pmap = null; }
     P.mapOn = false; P.mapBox = null; P.zoneSel = null; P.baseSel = null; P.mapInfo = null; P.mapBtn = null; P.zone = null;
   },
