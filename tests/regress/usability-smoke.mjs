@@ -15,7 +15,7 @@ const PHOTOS = [['着手前及び完成写真', '道路改良工', '', '', '着�
   ['施工状況写真', '道路土工', '掘削工', '', '掘削状況'], ['施工状況写真', '舗装工', 'アスファルト舗装工', '表層', '表層 敷均し']];
 const photo = (i, [k, ko, shu, sai, t]) => `<写真情報><写真ファイル情報><シリアル番号>${i}</シリアル番号><写真ファイル名>P000000${i}.JPG</写真ファイル名><メディア番号>1</メディア番号></写真ファイル情報>` +
   `<撮影工種区分><写真-大分類>工事</写真-大分類><写真区分>${k}</写真区分><工種>${ko}</工種>${shu ? '<種別>' + shu + '</種別>' : ''}${sai ? '<細別>' + sai + '</細別>' : ''}<写真タイトル>${t}</写真タイトル></撮影工種区分>` +
-  `<撮影情報><撮影年月日>2026-06-0${i}</撮影年月日></撮影情報><代表写真>0</代表写真><提出頻度写真>0</提出頻度写真></写真情報>`;
+  `<撮影情報><撮影年月日>${i === 4 ? '2026-11-04' : '2026-06-0' + i}</撮影年月日></撮影情報><代表写真>0</代表写真><提出頻度写真>0</提出頻度写真></写真情報>`;
 const meet = (n, name, kind, day, file) => `<打合せ簿情報><シリアル番号>${n}</シリアル番号><打合せ簿名称>${name}</打合せ簿名称><管理区分>0</管理区分><打合せ簿種類>${kind}</打合せ簿種類><発行者>受注者</発行者><発行日付>${day}</発行日付>` +
   `<打合せ簿オリジナルファイル情報><打合せ簿オリジナルファイル名>${file}</打合せ簿オリジナルファイル名></打合せ簿オリジナルファイル情報></打合せ簿情報>`;
 const files = {
@@ -106,6 +106,12 @@ try {
   const folderRows = await page.evaluate(() => [...document.querySelectorAll('#file-tree .tree-row')].map(e => e.textContent.trim()));
   check('REGISTER の ORG001 に別の日本語名を付けない', folderRows.filter(t => /出来形管理資料/.test(t)).length === 1 && folderRows.some(t => /^[▶▼]?ORG001/.test(t)), folderRows.filter(t => /ORG001/.test(t)).join(' | '));
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1042.png') });
+  // ---- 0.1044 #6 下見で撮影年月日を工期と比べる ----
+  await page.waitForFunction(() => /誤り|気になる/.test(document.getElementById('sb-spec')?.textContent || ''), null, { timeout: 30000 });
+  await page.locator('#sb-spec').click(); await page.waitForTimeout(1200);
+  const spec = await page.evaluate(() => document.body.innerText);
+  check('下見で工期の外の撮影日', /撮影年月日 2026-11-04 が工期 \(2026-05-01〜2026-10-31\) の外です/.test(spec));
+  if (shots) await page.screenshot({ path: path.join(shots, 'usability-1044.png') });
   await ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
