@@ -18,6 +18,7 @@ import type { GlTin, Scene } from '../landxml/landxml-gl';
 import { PanelPlace } from '../../shell/panel-place';
 import { GridRead, XyzGrid } from './grid-read';
 import type { GridData, GridKind } from './grid-read';
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
 const STOPS: [number, number, number, number][] = [
@@ -384,7 +385,7 @@ export const GridView = {
     const info = document.createElement('div');
     try {
       const gl = new Gl3d(view, scene, info);
-      if (!gl.ok) { gl.dispose(); view.textContent = '3D を描けません (この環境では WebGL2 が使えません' + (gl.err ? ': ' + gl.err : '') + ')'; return; }
+      if (!gl.ok) { gl.dispose(); view.textContent = GlNote.unavailable('3D', gl.err); return; }   // 【変更 0.1017】
       gl.setVex(G.vex);
       G.gl = gl;
       if (s > 1 && G.info) { const d = document.createElement('div'); d.textContent = '3D は ' + s + ' 升に 1 つに間引いて描いています'; G.info.appendChild(d); }

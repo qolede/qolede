@@ -11,6 +11,7 @@ import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from 
 import { IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './ifc-geom';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 const el = (tag: string, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -311,7 +312,7 @@ export const IfcView = {
     const box = info.parentElement as HTMLElement;
     const gl = new IfcGl(box, info);
     if (!gl.ready) {
-      info.textContent = 'この環境では WebGL2 が使えないので、形状は描けません。階層と属性は見られます' + (gl.err ? ' (' + gl.err + ')' : '');
+      info.textContent = GlNote.unavailable('形状', gl.err) + ' 階層と属性は見られます。';   // 【変更 0.1017】
       gl.dispose();
       return;
     }

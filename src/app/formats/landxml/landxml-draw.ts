@@ -19,6 +19,7 @@ import type { GlTin, Scene, SceneLine } from './landxml-gl';
 import { PlaneCoords } from '../geo/plane-coords';
 import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -1197,7 +1198,7 @@ export const LandXmlDraw = {
   show3d(m: Model, view: HTMLElement, info: HTMLElement) {
     try {
       const g = new Gl3d(view, LandXmlDraw.scene(m), info);
-      if (!g.ok) { g.dispose(); LandXmlDraw.message(view, '3D を描けません', 'この環境では WebGL2 が使えません' + (g.err ? ' (' + g.err + ')' : '') + '。'); return; }
+      if (!g.ok) { g.dispose(); LandXmlDraw.message(view, '3D を描けません', GlNote.unavailable('3D', g.err)); return; }   // 【変更 0.1017】
       g.setVex(LandXmlDraw.vex3);
       LandXmlDraw.gl3 = g;
       info.textContent = 'ドラッグで回転 ・ Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 三角形 ' + m.tinFaces.toLocaleString();
@@ -1273,7 +1274,7 @@ export const LandXmlDraw = {
         cv.className = 'ld-gl';
         st.svg.parentElement.insertBefore(cv, st.svg);
         const tg = new TinGl(cv, m.gl, m.glZ, -1, 2);
-        if (tg.ok) { LandXmlDraw.gl = tg; st.onApply = () => tg.later(() => tg.render(st.cx, st.cy, st.k, st.W, st.H, 1)); } else { tg.dispose(); glNote = 'この環境では WebGL2 が使えないため、面は描けません'; }
+        if (tg.ok) { LandXmlDraw.gl = tg; st.onApply = () => tg.later(() => tg.render(st.cx, st.cy, st.k, st.W, st.H, 1)); } else { tg.dispose(); glNote = GlNote.short('面'); }   // 【変更 0.1017】
       } catch (e) { glNote = '面を描けませんでした (' + ((e as Error).message || e) + ')'; }
     }
     m.aligns.forEach((a, ai) => {

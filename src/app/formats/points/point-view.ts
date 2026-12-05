@@ -21,6 +21,7 @@ import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
 import { Reopen } from '../../shell/unsupported';   // 【追加 0.901】
 import { GridView, sniffGridFile } from '../geo/grid-view';   // 【追加 0.958】
+import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類' };
@@ -222,11 +223,12 @@ export const PointView = {
     if (!gl) {
       const box = document.createElement('div');
       box.className = 'pv-msg';
-      box.textContent = 'この環境では WebGL2 が使えないため、点群を描けません';
+      box.textContent = GlNote.unavailable('点群');   // 【変更 0.1017】ほかの 3D と同じ文に、何をすればよいかを足した
       wrap.appendChild(box);
       return;
     }
     P.gl = gl;
+    GlNote.watch(canvas);   // 【追加 0.1017】描画部品が止まったら知らせる
     const prog = compileGlProgram(gl, VS, FS);
     P.prog = prog;
     const vao = gl.createVertexArray();
