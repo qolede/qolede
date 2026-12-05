@@ -37,6 +37,7 @@ export const FULLTEXT_PDF_PAGES = 3000;
 export const FULLTEXT_CACHE_CHARS = 40_000_000;
 export const FULLTEXT_SHOW_FILES = 300;
 export const FULLTEXT_OFFICE_ENTRY_BYTES = mb(64);    // 【追加 0.1069】本文で探すとき Office の中の 1 つの XML (本文・シート・スライド) の大きさの上限 (展開後)
+export const CHALKBOARD_HEAD_BYTES = mb(1);            // 【追加 0.1070】小黒板の記入内容を探すとき写真 (JPEG) の頭を読む長さ (XMP などの区画は画像の前にある)
 export const SECOND_WINDOW_PX = 4096;                // 【追加 0.1068】別の窓に出す写真の長い辺の画素の上限 (写し取る大きさ)
 export const PHOTO_PAIR_PX = 4096;                   // 【追加 0.1065】写真を 2 枚並べるとき、左に残す写真の長い辺の画素の上限 (写し取る大きさ)
 export const CAD_SNAP_POINTS = 400000;               // 【追加 0.1064】図面で測るときに吸い付く点を集める数の上限 (超えたら途中まで。欄に知らせる)

@@ -9,8 +9,10 @@
 //      カメラの「100万」「300万」の設定 (1280×960・2048×1536 など) を外れと言わないように、95 万画素未満・320 万画素超を外れとする
 //   5. 中身が同じ写真 (SHA-256 が同じ。大きさの同じものだけ計算する) (注意)
 //   6. 写真区分が写真管理基準の 9 つの区分に無い (注意。工事 (INDEX_C) だけ)
+//   7. 【追加 0.1070】電子小黒板の記入内容 (写真の XMP。common/chalkboard) と PHOTO.XML の工種・種別・細別・撮影箇所などが違う (注意)
 // 画面に触らない。DOMParser だけを使う。写真のバイト列を読むのは呼ぶ側 (app/delivery/spec-check-view)。
 // =================================================================================================
+import { BOARD_COMPARE, boardDiffs, boardFromJpegApps } from './chalkboard';
 import type { SpecFinding, SpecXml } from './spec-check';
 
 export const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
@@ -30,6 +32,8 @@ export interface SpecPhoto {
   w?: number; h?: number;    // 画素数 (読めなければ undefined)
   size?: number;             // ファイルの大きさ (バイト)
   hash?: string;             // SHA-256 (大きさの同じ写真があるときだけ)
+  terms?: Record<string, string>;        // 【追加 0.1070】PHOTO.XML の工種・撮影箇所など (chalkboard の BOARD_COMPARE の項目)
+  board?: Record<string, string> | null; // 【追加 0.1070】写真の中の小黒板の記入内容 (無ければ null)
 }
 
 const up = (s: string) => s.toUpperCase();
@@ -82,7 +86,9 @@ export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
       if (!name) continue;
       const rel = name.replace(/\\/g, '/');
       const path = byUp.get(up(dir + (rel.includes('/') ? rel : 'PIC/' + rel))) || byUp.get(up(dir + 'PIC/' + baseOf(rel))) || null;
-      out.push({ xml: x.path, name, path, date: leaf(e, '撮影年月日'), division: leaf(e, '写真区分'), ...term });
+      const terms: Record<string, string> = {};
+      for (const k of BOARD_COMPARE) terms[k] = leaf(e, k);
+      out.push({ xml: x.path, name, path, date: leaf(e, '撮影年月日'), division: leaf(e, '写真区分'), ...term, terms });
     }
   }
   return out;
@@ -90,24 +96,28 @@ export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
 
 /** JPEG の頭から、Exif の撮影日 (CCYY-MM-DD。無ければ null) と画素数を読む。JPEG でなければ null。
  *  more: 頭だけでは SOF (画素数) まで届かなかった (呼ぶ側はもっと長く読んで呼び直す) */
-export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number; h?: number; more?: boolean } | null {
+export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number; h?: number; more?: boolean; board?: Record<string, string> | null } | null {
   if (u8.length < 4 || u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
   let off = 2, exifDate: string | null = null;
+  // 【追加 0.1070】小黒板の記入内容 (XMP と、XML の区画) の材料。区画は SOF より前にある
+  const apps: { m: number; seg: Uint8Array }[] = [];
+  const board = () => { const b = boardFromJpegApps(apps); return b ? { board: b.terms } : {}; };   // 無ければ付けない
   while (off + 4 <= u8.length) {
-    if (u8[off] !== 0xFF) return { exifDate };
+    if (u8[off] !== 0xFF) return { exifDate, ...board() };
     const m = u8[off + 1];
     if (m === 0xFF) { off++; continue; }
     if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { off += 2; continue; }
-    if (m === 0xDA || m === 0xD9) return { exifDate };
+    if (m === 0xDA || m === 0xD9) return { exifDate, ...board() };
     const len = (u8[off + 2] << 8) | u8[off + 3];
-    if (len < 2) return { exifDate };
+    if (len < 2) return { exifDate, ...board() };
     if (off + 2 + len > u8.length) return { exifDate, more: true };
     const seg = u8.subarray(off + 4, off + 2 + len);
     // SOF0〜SOF15 (DHT C4・JPG C8・DAC CC を除く): 精度 1・高さ 2・幅 2
     if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC && seg.length >= 5) {
-      return { exifDate, h: (seg[1] << 8) | seg[2], w: (seg[3] << 8) | seg[4] };
+      return { exifDate, h: (seg[1] << 8) | seg[2], w: (seg[3] << 8) | seg[4], ...board() };
     }
     if (m === 0xE1 && exifDate === null) exifDate = exifDateOf(seg);
+    if (m >= 0xE0 && m <= 0xEF) apps.push({ m, seg });
     off += 2 + len;
   }
   return { exifDate, more: true };
@@ -160,6 +170,13 @@ export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
         out.push({ path: p.path, level: 'warn', msg: '撮影年月日が' + what + 'の始まりより前です (' + p.date + '。' + what + 'の始まり ' + p.start + ')', fix: '撮影年月日と、写真区分 (着手前の写真なら「着手前及び完成写真」) を確かめてください' });
       else if (p.date > p.end)
         out.push({ path: p.path, level: 'warn', msg: '撮影年月日が' + what + 'の終わりより後です (' + p.date + '。' + what + 'の終わり ' + p.end + ')', fix: '撮影年月日と' + what + 'を確かめてください' });
+    }
+    // 【追加 0.1070】小黒板の記入内容と PHOTO.XML の項目 (両方に値があって違うもの)
+    if (p.board && p.terms) {
+      const t = p.terms;
+      for (const d of boardDiffs(p.board, n => t[n] || ''))
+        out.push({ path: p.path, level: 'warn', msg: '小黒板の記入内容と PHOTO.XML の <' + d.name + '> が違います (小黒板「' + d.board + '」・PHOTO.XML「' + d.xml + '」)',
+          fix: '写真の小黒板と管理項目のどちらが正しいか確かめ、PHOTO.XML を直してください (写真そのものは編集しないでください)' });
     }
     if (p.exifDate === null) g(p).noExif.push(p);
     if (p.w && p.h) { const px = p.w * p.h; if (px < PIXELS_LOW || px > PIXELS_HIGH) g(p).pix.push(p); }
