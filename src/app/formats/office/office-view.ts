@@ -107,9 +107,17 @@ const OfficeView_ = {
     Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
     if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number };
+    let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     try {
       if (fileOf(fileData).size > OFFICE_FILE_BYTES) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
       buf = await fileOf(fileData).arrayBuffer();
+      // 【追加 0.1136】フラット XML の Word・PowerPoint・Excel (.xml) は、部品を ZIP に入れ直して docx・pptx・xlsx として開く
+      if (/\.xml$/i.test(fileOf(fileData).name)) {
+        const fz = OfficeCore.flatOpcToZip(new Uint8Array(buf));
+        if (!fz) throw new OfficeCore.OfficeError('Office の XML 文書として読めませんでした。');
+        buf = fz.zip.buffer as ArrayBuffer;
+        flat = 'flat-' + fz.kind;
+      }
       sn = await OfficeCore.sniff(buf);
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
@@ -124,7 +132,7 @@ const OfficeView_ = {
     const libKind = sn.kind || (legacy ? ({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy] : null);
     if (libKind) {
       // 【修正 0.506】古い形式は、形式の名前と文書のプロパティを元の形式のものにする (0.485 〜 0.503 は .doc が「Word 文書 (Office Open XML)」と出て、表題・作成者も消えた)
-      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
+      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || flat || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
         info: legacy ? OfficeCore.oleProps(buf) : sn.info, sheets: sn.sheets, pages: 0, lib: true });
       // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
       // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
@@ -139,7 +147,7 @@ const OfficeView_ = {
           if (libStale()) return;
           abandoned = true;
           OfficeView.dropLib();
-          void OfficeView.openCore(fileData, buf, OfficeView.LIMIT_NOTE, stale);
+          void OfficeView.openCore(fileData, buf, OfficeView.LIMIT_NOTE, stale, flat);
           console.warn('ooxml library:', e);
         };
         const lib = OfficeView.loadLib(libKind, buf, libStale, legacy, onLimit);
@@ -172,7 +180,7 @@ const OfficeView_ = {
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
       }
     }
-    await OfficeView.openCore(fileData, buf, note, stale);
+    await OfficeView.openCore(fileData, buf, note, stale, flat);
   },
   // 【追加 0.904】表示用ライブラリの「大きさの上限を超えた」の知らせか (0.877 のレビューの P5)。@silurus/ooxml は、1 枚のシートのセルが 25 万個を
   // 超える xlsx などで、読み込みは成功で返したうえで onError にこの例外を渡し、何も描かない。0.902 までは console に書くだけだったので、
@@ -200,7 +208,7 @@ const OfficeView_ = {
     OfficeView.el.classList.remove('oc-libview');
   },
   // 【変更 0.904】内蔵の読み取りで開く所を load から分けた (ライブラリが後から上限を知らせたときにも使う。中身は変えていない)
-  async openCore(fileData: FileRec, buf: ArrayBuffer, note: string | null, stale: () => boolean) {
+  async openCore(fileData: FileRec, buf: ArrayBuffer, note: string | null, stale: () => boolean, flat = '') {   // 【変更 0.1136】flat: フラット XML の形式の名前
     const el = OfficeView.el;
     // 内蔵の読み取り (xls・doc、またはライブラリが使えない xlsx・docx)
     el.textContent = '';
@@ -218,7 +226,7 @@ const OfficeView_ = {
     }
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
-    OfficeView.infoCache.set(fileOf(fileData), { format: doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
+    OfficeView.infoCache.set(fileOf(fileData), { format: flat || doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
     // 【追加 0.900】読み取りが付けた知らせ (途中で切れた fods・fodt など。R6) も札と読み取りの記録に出す

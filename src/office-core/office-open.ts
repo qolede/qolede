@@ -3,6 +3,7 @@ import { ignored } from '../common/ignore';
 import { FormatError } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, ooxmlAll, ooxmlAttr, decodeXmlBytes, htmlEl, openZip, parseXml, readRels, relOfType } from './prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
+import { flatOpcKindOf, flatOpcToZip } from './flat-opc';   // 【追加 0.1136】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
 import { readFlatOdp, readOdpZip, renderOdp } from './odp';   // 【追加 0.824】
 import type { OdpModel } from './odp';
@@ -465,4 +466,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt };   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf };   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

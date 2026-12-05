@@ -7,6 +7,7 @@ import { FORMAT_SNIFF_BYTES } from '../../common/limits';
 import { ZipReader } from '../../common/zip';   // 【追加 0.873】
 import { fileOf } from '../base/file-rec';
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
+import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け
 import type { FileRec } from '../base/file-rec';
 
 export interface FormatResult {
@@ -50,6 +51,10 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   p21: { label: 'SXF P21 (STEP 物理ファイル)', ext: 'p21', exts: ['p21', 'sxf'], soft: true, fam: 'step' },
   ifc: { label: 'IFC (STEP 物理ファイル)', ext: 'ifc', exts: ['ifc'], soft: true, fam: 'step' },
   step: { label: 'STEP (ISO 10303-21)', ext: 'stp', exts: ['stp', 'step', 'p21', 'sfc', 'sxf', 'ifc'], soft: true, fam: 'step' },
+  // 【追加 0.1136】Word・PowerPoint・Excel のフラット XML (部品を 1 つの XML に並べたもの)
+  'flat-docx': { label: 'Word 文書 (フラット XML)', ext: 'xml', exts: ['xml'] },
+  'flat-pptx': { label: 'PowerPoint プレゼンテーション (フラット XML)', ext: 'xml', exts: ['xml'] },
+  'flat-xlsx': { label: 'Excel ブック (フラット XML)', ext: 'xml', exts: ['xml'] },
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
@@ -123,6 +128,11 @@ export const FormatId = {
     if (u8[0] === 0 && u8[1] === 0 && u8[2] === 1 && u8[3] === 0xBA) return { key: 'mpeg2', label: 'MPEG-2 (プログラムストリーム)' };
     // 【変更 0.873】188 バイトおきの 0x47 を 5 つ見る (0.872 までは 3 つで、G で始まる行の並んだ文字のファイルも当たった。A4)
     if (u8.length > 752 && [0, 188, 376, 564, 752].every(o => u8[o] === 0x47)) return { key: 'mpeg2', label: 'MPEG-2 (トランスポートストリーム)' };
+    // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)
+    if (ext === 'xml') {
+      const fk = OfficeCore.flatOpcKindOf(u8);
+      if (fk) return { key: 'flat-' + fk };
+    }
     if (a8 === '\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1') {
       if (/^(jtd|jtt)$/.test(ext)) return { key: 'jtd' };
       // 【変更 0.873】Office の旧形式の拡張子のときだけ Office 97-2003 とする。OLE 複合ファイルは DGN V8・暗号化した OOXML なども使う入れ物で、
