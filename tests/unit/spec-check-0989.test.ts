@@ -84,9 +84,10 @@ describe('要領の版ごとの決まり (0.991)', () => {
   const idx = (dtd: string) => x('R/INDEX_C.XML', '<!DOCTYPE constdata SYSTEM "' + dtd + '">\n<constdata DTD_version="09"><基礎情報><適用要領基準>土木202602-01</適用要領基準></基礎情報></constdata>');
   const go = (dtd: string, files: string[]) => specCheck({ files: ['R/INDEX_C.XML', 'R/' + dtd, ...files], xmls: [idx(dtd)], dtds: new Map(), knownFolders: KNOWN }).findings.map(f => f.level + ' ' + f.msg);
   test('DTD の名前から版', () => {
-    expect(specEdition('INDE_C09.DTD')!.label).toBe('工事 R8.2');
-    expect(specEdition('x/inde_d08.dtd')!.label).toBe('業務 R8.2');
-    expect(specEdition('INDE_C08.DTD')).toBeNull();
+    // 【変更 0.1109】同じ DTD を使う版があるので、DTD だけでは版を並べて出す。適用要領基準があればその版 (spec-check-1109.test.ts)
+    expect(specEdition('INDE_C09.DTD')!.label).toBe('工事 R5.3・R8.2');
+    expect(specEdition('x/inde_d08.dtd')!.label).toBe('業務 R5.3・R6.3・R8.2');
+    expect(specEdition('INDE_C05.DTD')).toBeNull();
   });
   test('工事 R8.2: 着手前・完成の写真と、版に無いフォルダ', () => {
     const f = go('INDE_C09.DTD', ['R/PHOTO/PHOTO.XML', 'R/PHOTO/PIC/P0000001.JPG', 'R/REGISTER/REGISTER.XML', 'R/REGISTER/PRE-PIC.JPG']);
@@ -98,7 +99,9 @@ describe('要領の版ごとの決まり (0.991)', () => {
     expect(f.some(m => m.startsWith('info 適用要領基準') && m.includes('工事 R8.2 のフォルダ構成でも見ています'))).toBe(true);
   });
   test('表に無い版では見ない', () => {
-    const f = go('INDE_C08.DTD', ['R/PHOTO/PHOTO.XML', 'R/PHOTO/PIC/P0000001.JPG']);
+    // 【変更 0.1109】C08 は R4.3 として表に入ったので、表に無い古い版 (H20.5 の C05) にした。適用要領基準も古い版にする (R8.2 の適用要領基準なら R8.2 で見る)
+    const old = x('R/INDEX_C.XML', '<!DOCTYPE constdata SYSTEM "INDE_C05.DTD">\n<constdata DTD_version="05"><基礎情報><適用要領基準>土木200805-01</適用要領基準></基礎情報></constdata>');
+    const f = specCheck({ files: ['R/INDEX_C.XML', 'R/INDE_C05.DTD', 'R/PHOTO/PHOTO.XML', 'R/PHOTO/PIC/P0000001.JPG'], xmls: [old], dtds: new Map(), knownFolders: KNOWN }).findings.map(f => f.level + ' ' + f.msg);
     expect(f.some(m => m.includes('フォルダ構成にありません') || m.includes('要領で決まった'))).toBe(false);
   });
 });
