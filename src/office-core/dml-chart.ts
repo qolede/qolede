@@ -12,7 +12,7 @@
 // 近く描くもの: 3D は平らに、株価・レーダー・等高線は折れ線、バブルは散布図、補助円グラフ付きは円。
 // =================================================================================================
 import { CHART_POINTS, CHART_SERIES, CHART_VALUES } from '../common/limits';
-import { all, at, dmlColor, kid, kids, lumModOff, num } from './prelude';
+import { ooxmlAll, ooxmlAttr, dmlColor, ooxmlChild, ooxmlChildren, lumModOff, ooxmlNum } from './prelude';
 import type { OfficeTheme } from './prelude';
 import { NumFmt } from './numfmt';
 import type { ChartSeries, OdfChart } from './odf-chart';
@@ -30,10 +30,10 @@ export const DML_CHART_NAME: Record<string, string> = {
   surfaceChart: '等高線グラフ', surface3DChart: '等高線グラフ'
 };
 const DEFAULT_ACCENTS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
-const val = (el: Element | null, name: string) => at(kid(el, name), 'val');
+const val = (el: Element | null, name: string) => ooxmlAttr(ooxmlChild(el, name), 'val');
 /** 子孫の要素を名前 (localName) で集める (all と同じ。getElementsByTagNameNS を使わないので、試験用の DOM でも読める) */
 function desc(el: Element | null, name: string, out: Element[] = []): Element[] {
-  for (const k of kids(el)) { if (k.localName === name) out.push(k); desc(k, name, out); }
+  for (const k of ooxmlChildren(el)) { if (k.localName === name) out.push(k); desc(k, name, out); }
   return out;
 }
 
@@ -49,31 +49,31 @@ export function chartAccent(i: number, theme: OfficeTheme | null): string {
 function cacheOf(ref: Element | null): { vals: (string | null)[]; code: string | null } {
   if (!ref) return { vals: [], code: null };
   let cache: Element | null = null;
-  for (const k of kids(ref)) {
+  for (const k of ooxmlChildren(ref)) {
     const n = k.localName;
     if (n === 'strLit' || n === 'numLit') { cache = k; break; }
-    if (n === 'strRef' || n === 'numRef' || n === 'multiLvlStrRef') { cache = kids(k).find(x => /Cache$/.test(x.localName)) || null; break; }
+    if (n === 'strRef' || n === 'numRef' || n === 'multiLvlStrRef') { cache = ooxmlChildren(k).find(x => /Cache$/.test(x.localName)) || null; break; }
   }
   if (!cache) return { vals: [], code: null };
   // 階層のある項目 (multiLvlStrCache) は、いちばん内側 (最初の lvl) を使う
-  const lvl = kid(cache, 'lvl');
+  const lvl = ooxmlChild(cache, 'lvl');
   const src = lvl || cache;
-  const count = Math.min(CHART_VALUES, Math.max(0, num(val(cache, 'ptCount'), 0)));
+  const count = Math.min(CHART_VALUES, Math.max(0, ooxmlNum(val(cache, 'ptCount'), 0)));
   const vals: (string | null)[] = new Array(count).fill(null);
-  for (const pt of kids(src, 'pt')) {
-    const i = num(at(pt, 'idx'), -1);
+  for (const pt of ooxmlChildren(src, 'pt')) {
+    const i = ooxmlNum(ooxmlAttr(pt, 'idx'), -1);
     if (i < 0 || i >= CHART_VALUES) continue;
     while (vals.length <= i) vals.push(null);
-    const v = kid(pt, 'v');
+    const v = ooxmlChild(pt, 'v');
     vals[i] = v ? (v.textContent || '') : null;
   }
-  return { vals, code: (kid(cache, 'formatCode') || { textContent: null }).textContent };
+  return { vals, code: (ooxmlChild(cache, 'formatCode') || { textContent: null }).textContent };
 }
 const toNum = (s: string | null) => s === null || s.trim() === '' || !isFinite(Number(s)) ? null : Number(s);
 /** 項目の名前: 数値の控えは表示形式 (日付など) で文字にする */
 function categoryText(ref: Element | null, date1904: boolean): string[] {
   const { vals, code } = cacheOf(ref);
-  const numeric = !!ref && kids(ref).some(k => k.localName === 'numRef' || k.localName === 'numLit');
+  const numeric = !!ref && ooxmlChildren(ref).some(k => k.localName === 'numRef' || k.localName === 'numLit');
   return vals.map(v => {
     if (v === null) return '';
     if (!numeric || !code || code === 'General') return v;
@@ -85,30 +85,30 @@ function categoryText(ref: Element | null, date1904: boolean): string[] {
 /** 文字の入れ物 (c:tx の rich か strRef、c:title) の文字 */
 function richText(el: Element | null): string {
   if (!el) return '';
-  const tx = kid(el, 'tx') || el;
-  const rich = kid(tx, 'rich');
-  if (rich) return kids(rich, 'p').map(p => desc(p, 't').map(t => t.textContent || '').join('')).join(' ').trim();
+  const tx = ooxmlChild(el, 'tx') || el;
+  const rich = ooxmlChild(tx, 'rich');
+  if (rich) return ooxmlChildren(rich, 'p').map(p => desc(p, 't').map(t => t.textContent || '').join('')).join(' ').trim();
   const c = cacheOf(tx).vals.filter(v => v !== null);
   if (c.length) return c.join(' ').trim();
-  return (kid(tx, 'v') || { textContent: '' }).textContent!.trim();
+  return (ooxmlChild(tx, 'v') || { textContent: '' }).textContent!.trim();
 }
 /** 塗りか線の色 (spPr の solidFill、または ln の solidFill)。noFill は 'none' */
 function spColor(sp: Element | null, theme: OfficeTheme | null, lineFirst: boolean): string | null {
   if (!sp) return null;
-  const fill = () => { const s = kid(sp, 'solidFill'); if (s) { const c = dmlColor(s, theme); return c ? c.color : null; } const g = kid(sp, 'gradFill'); if (g) { const c = dmlColor(desc(g, 'gs')[0] || null, theme); return c ? c.color : null; } return null; };
-  const line = () => { const ln = kid(sp, 'ln'); const s = kid(ln, 'solidFill'); if (!s) return null; const c = dmlColor(s, theme); return c ? c.color : null; };
+  const fill = () => { const s = ooxmlChild(sp, 'solidFill'); if (s) { const c = dmlColor(s, theme); return c ? c.color : null; } const g = ooxmlChild(sp, 'gradFill'); if (g) { const c = dmlColor(desc(g, 'gs')[0] || null, theme); return c ? c.color : null; } return null; };
+  const line = () => { const ln = ooxmlChild(sp, 'ln'); const s = ooxmlChild(ln, 'solidFill'); if (!s) return null; const c = dmlColor(s, theme); return c ? c.color : null; };
   return lineFirst ? (line() || fill()) : (fill() || line());
 }
-const lineOff = (sp: Element | null) => !!kid(kid(sp, 'ln'), 'noFill');
+const lineOff = (sp: Element | null) => !!ooxmlChild(ooxmlChild(sp, 'ln'), 'noFill');
 
 /** c:chartSpace の文書を OdfChart にする。グラフでなければ null。theme は系列の既定の色に使う */
 export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme | null, date1904 = false): OdfChart | null {
   if (!doc) return null;
   const root = 'documentElement' in doc ? doc.documentElement : doc;
-  const chart = root && root.localName === 'chartSpace' ? kid(root, 'chart') : (root && root.localName === 'chart' ? root : null);
-  const plot = kid(chart, 'plotArea');
+  const chart = root && root.localName === 'chartSpace' ? ooxmlChild(root, 'chart') : (root && root.localName === 'chart' ? root : null);
+  const plot = ooxmlChild(chart, 'plotArea');
   if (!chart || !plot) return null;
-  const groups = kids(plot).filter(k => KIND[k.localName]);
+  const groups = ooxmlChildren(plot).filter(k => KIND[k.localName]);
   if (!groups.length) return null;
   const first = groups[0];
   const kind = KIND[first.localName];
@@ -125,12 +125,12 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     const lineLike = gk === 'line' || gk === 'scatter';
     // 【追加 0.964】積み上げはグループごと (積み上げの棒 + 折れ線で、折れ線は積み上げない。0.963 のレビュー F-5)
     const gStacked = /stacked/i.test(val(g, 'grouping') || '');
-    for (const s of kids(g, 'ser')) {
+    for (const s of ooxmlChildren(g, 'ser')) {
       seriesAll++;
       if (series.length >= CHART_SERIES || points >= CHART_POINTS) continue;
       const scatter = gk === 'scatter';
-      const vRef = scatter ? kid(s, 'yVal') : kid(s, 'val');
-      const cRef = scatter ? kid(s, 'xVal') : kid(s, 'cat');
+      const vRef = scatter ? ooxmlChild(s, 'yVal') : ooxmlChild(s, 'val');
+      const cRef = scatter ? ooxmlChild(s, 'xVal') : ooxmlChild(s, 'cat');
       const values = cacheOf(vRef).vals.map(toNum);
       // 【変更 0.964】散布図の X が文字・空だけなら 1, 2, 3… とする (Excel と同じ。0.963 は何も描かなかった。0.963 のレビュー F-7)
       let xs = scatter && cRef ? cacheOf(cRef).vals.map(toNum) : null;
@@ -138,11 +138,11 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
       else if (xs) xs = xs.map((x, i) => x === null ? i + 1 : x);
       if (!categories.length && !scatter && cRef) categories = categoryText(cRef, date1904);
       points += values.length + (xs ? xs.length : 0);
-      const sp = kid(s, 'spPr');
-      const idx = num(val(s, 'idx'), series.length);
-      const sym = val(kid(s, 'marker'), 'symbol');
+      const sp = ooxmlChild(s, 'spPr');
+      const idx = ooxmlNum(val(s, 'idx'), series.length);
+      const sym = val(ooxmlChild(s, 'marker'), 'symbol');
       const one: ChartSeries = {
-        name: richText(kid(s, 'tx') ? s : null) || '系列 ' + (series.length + 1),
+        name: richText(ooxmlChild(s, 'tx') ? s : null) || '系列 ' + (series.length + 1),
         values, xs, color: spColor(sp, theme, lineLike) || chartAccent(idx, theme),
         kind: gk === kind ? null : gk
       };
@@ -155,9 +155,9 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
       if (gk === 'circle' || gk === 'ring') {
         const vary = val(g, 'varyColors') !== '0';
         const pc: (string | null)[] = values.map((_, i) => vary ? chartAccent(i, theme) : one.color);
-        for (const dp of kids(s, 'dPt')) {
-          const i = num(val(dp, 'idx'), -1);
-          const c = spColor(kid(dp, 'spPr'), theme, false);
+        for (const dp of ooxmlChildren(s, 'dPt')) {
+          const i = ooxmlNum(val(dp, 'idx'), -1);
+          const c = spColor(ooxmlChild(dp, 'spPr'), theme, false);
           if (i >= 0 && i < pc.length && c) pc[i] = c;
         }
         one.pointColors = pc;
@@ -169,23 +169,23 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   if (series.length && !series.some(s => s.values.some(v => v !== null))) return null;
   if (!categories.length) categories = (series[0] ? series[0].values : []).map((_, i) => String(i + 1));
   // 題名: c:title に文字があればそれ。文字の無い c:title は自動の題名 (系列が 1 つならその名前、円なら系列の名前)
-  const tEl = kid(chart, 'title');
+  const tEl = ooxmlChild(chart, 'title');
   let title = tEl ? richText(tEl) : '';
   if (tEl && !title && val(chart, 'autoTitleDeleted') !== '1' && series.length === 1) title = series[0].name;
   // 軸の題名: 項目の軸 (散布図は下の値の軸) を xTitle、値の軸を yTitle
-  const axes = kids(plot).filter(k => /Ax$/.test(k.localName));
+  const axes = ooxmlChildren(plot).filter(k => /Ax$/.test(k.localName));
   const isX = (a: Element) => kind === 'scatter' ? /^[bt]$/.test(val(a, 'axPos') || '') : a.localName === 'catAx' || a.localName === 'dateAx';
   const xAx = axes.find(isX) || null, yAx = axes.find(a => a.localName === 'valAx' && !isX(a)) || null;
-  const axTitle = (a: Element | null) => a && kid(a, 'title') && val(a, 'delete') !== '1' ? richText(kid(a, 'title')) : '';
+  const axTitle = (a: Element | null) => a && ooxmlChild(a, 'title') && val(a, 'delete') !== '1' ? richText(ooxmlChild(a, 'title')) : '';
   // 【追加 0.964】軸の向き (c:scaling の orientation = maxMin は「軸を反転する」) と、値の軸の最小・最大 (0.963 のレビュー F-4)
   const pie = kind === 'circle' || kind === 'ring';
-  if (!pie && kind !== 'scatter' && val(kid(xAx, 'scaling'), 'orientation') === 'maxMin') {
+  if (!pie && kind !== 'scatter' && val(ooxmlChild(xAx, 'scaling'), 'orientation') === 'maxMin') {
     categories = categories.slice().reverse();
     for (const s of series) { s.values = s.values.slice().reverse(); if (s.pointColors) s.pointColors = s.pointColors.slice().reverse(); }
   }
-  const ysc = kid(yAx, 'scaling');
-  const yMin = ysc && kid(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && kid(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;
-  const leg = kid(chart, 'legend');
+  const ysc = ooxmlChild(yAx, 'scaling');
+  const yMin = ysc && ooxmlChild(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && ooxmlChild(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;
+  const leg = ooxmlChild(chart, 'legend');
   const lp = val(leg, 'legendPos') || 'r';
   return {
     kind, horizontal, stacked: /stacked/i.test(grouping), percent: grouping === 'percentStacked',
@@ -199,12 +199,12 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
 }
 /** グラフの部品の、種類の呼び名と題名 (描けないときの枠に出す) */
 export function dmlChartLabel(doc: Document | null): { kind: string; title: string } {
-  const t = doc ? all(doc, 'title')[0] : null;
-  const pa = doc ? all(doc, 'plotArea')[0] : null;
-  const ty = kids(pa).find(k => /Chart$/.test(k.localName));
-  return { kind: ty ? DML_CHART_NAME[ty.localName] || 'グラフ' : 'グラフ', title: t ? all(t, 't').map(x => x.textContent).join('') : '' };
+  const t = doc ? ooxmlAll(doc, 'title')[0] : null;
+  const pa = doc ? ooxmlAll(doc, 'plotArea')[0] : null;
+  const ty = ooxmlChildren(pa).find(k => /Chart$/.test(k.localName));
+  return { kind: ty ? DML_CHART_NAME[ty.localName] || 'グラフ' : 'グラフ', title: t ? ooxmlAll(t, 't').map(x => x.textContent).join('') : '' };
 }
 /** シートのグラフ (chartsheet) の部品から、描画の部品を辿ってグラフの部品の場所を探す */
 export function chartPartOfDrawing(drawing: Document | null): Element | null {
-  return drawing ? all(drawing, 'chart').find(c => c.namespaceURI && /drawingml\/2006\/chart/.test(c.namespaceURI)) || null : null;
+  return drawing ? ooxmlAll(drawing, 'chart').find(c => c.namespaceURI && /drawingml\/2006\/chart/.test(c.namespaceURI)) || null : null;
 }

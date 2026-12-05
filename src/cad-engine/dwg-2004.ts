@@ -1,6 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { CAD_EXPAND_DOC_ENTITIES, DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
 import { CadBlock, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { BaseDwgParser } from './dwg-base';
@@ -84,7 +84,6 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 0x34=repeatedHeaderDataAddr(8) 0x3C=gapAmount(4) 0x40=sectionPageAmount(4)
     // 0x44=0x20固定値(4) 0x48=0x80固定値(4) 0x4C=0x40固定値(4)
     // 0x50=sectionPageMapId(4) 0x54=sectionPageMapAddress(8) 0x5C=sectionMapId(4)
-    const pageMapId = hdr.getInt32(0x50, true);
     const pageMapAddr = hdr.getBigInt64(0x54, true);
     const secMapId = hdr.getInt32(0x5C, true);
     const mapData = this.readSystemSection(0x100 + Number(pageMapAddr), 0x41630E3B);
@@ -213,7 +212,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       if (!xD) r.readHandle();
       const hdrs = [];
       for (let i = 0; i < numEntries; i++) hdrs.push(DwgHelpers.resolveHandle(r.readHandle(), this.blockCtrl));
-      const msH = DwgHelpers.resolveHandle(r.readHandle(), this.blockCtrl);
+      r.readHandle();   // *MODEL_SPACE (読み進めるだけ。図形は下のブロックの並びから読む)
       const psH = DwgHelpers.resolveHandle(r.readHandle(), this.blockCtrl);
       if (psH) this.psBlockHandles.push(psH);
       // 【追加 0.133】末尾の *PAPER_SPACE も解析対象に入れる。詳細は

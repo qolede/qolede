@@ -42,7 +42,7 @@ import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../../tiff/tiff-pdf';
 import { tiffColorPaneLimit } from '../formats/image/tiff-queue';   // 【追加 0.870】   // 【追加 0.687】
 import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
-import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
+import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 // 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。

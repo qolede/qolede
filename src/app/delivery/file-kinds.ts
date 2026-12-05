@@ -476,9 +476,7 @@ export function folderItemsHtml(folderName: string, items: RecordItem[]) {
   for (const it of items) html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
   return html;
 }
-export function extractFolderAttributesHtml(xmlDoc: Document, folderName: string) {
-  return folderItemsHtml(folderName, extractFolderItems(xmlDoc));
-}
+// 【削除 0.1012】extractFolderAttributesHtml (どこからも呼ばない。folderItemsHtml と extractFolderItems を直に使う)
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.557】1 つの記録に同じ形の塊がいくつもあるとき (打合せ簿のオリジナルファイル情報など)、ほかのファイルの塊の葉を除く。
 // 0.552 までは記録の葉を前から見ていたので、2 つ目以降のファイルにも 1 つ目の日本語名と内容が付いていた

@@ -1,4 +1,4 @@
-import { ownEntry, CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
+import { ownEntry, CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfHatchParser } from './sxf-hatch';
 import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】

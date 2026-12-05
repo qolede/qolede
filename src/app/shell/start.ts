@@ -7,7 +7,7 @@ import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from '../base/app-state';
 import { btnBack, btnForward, ViewCmd, goRoot, goUp } from './history-nav';
-import { resetAppState } from '../base/dataset-reset';
+import { resetAppState } from './dataset-reset';
 import { helpIsOpen, toggleHelp, initToolbar, tooltip } from './toolbar';
 import { PDF_KEY_PRIORITY_KEY, PdfDisplay, PdfFocus, PdfPane, pdfResizeObserver } from '../formats/pdf/pdf-view';
 import { OfficeView } from '../formats/office/office-view';
@@ -31,7 +31,7 @@ import { Gallery, ImageView } from './gallery';
 import { TouchUi } from './touch-ui';
 import { PrintUi, SvgPrintContext } from './print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './dynamic-clicks';
-import { XmlInTree } from '../formats/data/data-tree';
+import { XmlInTree } from '../delivery/xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { PhotoAuth } from '../delivery/photo-auth';   // 【追加 0.768】ファイルの順序の EXIF の時刻
 import { FileOrder } from './file-order';   // 【追加 0.768】
 import { ZipReader } from '../../common/zip';   // 【追加 0.819】

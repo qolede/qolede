@@ -25,7 +25,7 @@ const unwrappable = new Set(['gray16-le-deflate.tif', 'rgb-planar.tif', 'rgba-lz
 // 自前は BigTIFF を断るので、同じ絵の普通の TIFF を自前で展開して比べる
 const reference = { 'rgb-bigtiff.tif': 'rgb-lzw.tif' };
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(String(e)));

@@ -6,7 +6,8 @@
 // を一覧にする。CSV にも保存できる。相手のフォルダは読むだけで、ツリーには出さない (今の成果品はそのまま)。
 // ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
 import { COMPARE_CHUNK_BYTES } from '../../common/limits';
-import { pairFiles, isManagementXml, shortPath, xmlDiff } from '../../common/delivery-diff';
+import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
+import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
 import { ignored } from '../../common/ignore';
 import { pageEl, showToast, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';

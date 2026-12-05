@@ -44,7 +44,7 @@ export * from './shell/touch-ui';
 export * from './shell/print';
 export * from './shell/dynamic-clicks';
 export * from './formats/data/data-tree';   // 【追加 0.390】JSON・YAML・XML の木
-export * from './base/dataset-reset';   // 【追加 0.408】フォルダを読み込む前の後片付け
+export * from './shell/dataset-reset';   // 【追加 0.408】フォルダを読み込む前の後片付け
 export * from './formats/geo/geo-map';   // 【追加 0.476】GeoJSON・KML・GML の地図 (オンラインのときだけ)
 export * from './formats/points/point-read';   // 【追加 0.503】
 export * from './formats/points/point-view';

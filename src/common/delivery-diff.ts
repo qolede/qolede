@@ -3,7 +3,7 @@
 // 完了の後に訂正が出て納め直したときなどに、訂正前と訂正後の成果品を並べ、増えた・無くなった・中身の変わったファイルと、
 // 管理ファイルの項目の違いを出す。ここは画面に触らない (並べ方と、管理ファイルの項目の違いの計算だけ)。DOMParser だけを使う。
 // =================================================================================================
-import { isManagementXml, specRoots } from './spec-check';
+import { specRoots } from './spec-check';
 
 export interface DiffSide<T> { path: string; key: string; item: T; }
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
@@ -43,7 +43,7 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
   out.onlyA.sort(by); out.onlyB.sort(by); out.both.sort((p, q) => by(p[0], q[0]));
   return out;
 }
-export { isManagementXml };
+// 【削除 0.1012】isManagementXml の中継の export (使う側は common/spec-check から読む。0.1012 のレビュー R2)
 
 // ---- 管理ファイルの項目の違い --------------------------------------------------------------------
 /** 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null */

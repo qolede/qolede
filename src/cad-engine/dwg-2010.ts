@@ -1,6 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { CAD_EXPAND_DOC_ENTITIES, DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.858】
+import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.858】
 import { CadBlock, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { BaseDwgParser } from './dwg-base';
@@ -77,7 +77,6 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     const hdr = new DataView(decrypted.buffer, decrypted.byteOffset, decrypted.byteLength);
     // 【重大バグ修正】Dwg2004Parserと同じ12バイトのオフセットずれ。
     // ODA仕様「R2010はファイルヘッダーがR2004と同じ」と明記されている。
-    const pageMapId = hdr.getInt32(0x50, true);
     const pageMapAddr = hdr.getBigInt64(0x54, true);
     const secMapId = hdr.getInt32(0x5C, true);
     const mapData = this.readSystemSection(0x100 + Number(pageMapAddr), 0x41630E3B);
@@ -130,6 +129,8 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
   // -------------------------------------------------------------------------------------------------
   readSystemSection(offset: number, expectedType: number) {
     const type = this.fileBuffer.getInt32(offset, true);
+    // 【修正 0.1012】節の種類を確かめる (RX と同じ。仕様書 4.3・4.4)。0.1011 までは確かめずに、違う節も展開した (0.1012 のレビュー R4)
+    if (type !== expectedType) throw new FormatError("Invalid section type");
     const decSize = this.fileBuffer.getInt32(offset + 4, true);
     const compSize = this.fileBuffer.getInt32(offset + 8, true);
     return DwgDecompressor.decompress(this.data.subarray(offset + 20, offset + 20 + compSize), decSize);
@@ -227,7 +228,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
       const hdrs = [];
       for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(ctx.handleReader.readHandle(), this.blockCtrl));
       // 【追加 0.133】末尾は *MODEL_SPACE, *PAPER_SPACE の順。
-      const msH = DwgHelpers.resolveHandle(ctx.handleReader.readHandle(), this.blockCtrl);
+      ctx.handleReader.readHandle();   // *MODEL_SPACE (読み進めるだけ)
       const psH = DwgHelpers.resolveHandle(ctx.handleReader.readHandle(), this.blockCtrl);
       if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);

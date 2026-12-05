@@ -230,7 +230,7 @@ export class Gl3d {
   lastPinch = 0;
   ro: ResizeObserver | null = null;
   err = '';
-  constructor(protected view: HTMLElement, protected scene: Scene, private info: HTMLElement) {
+  constructor(protected view: HTMLElement, protected scene: Scene, _info: HTMLElement) {   // 【変更 0.1012】_info は使わない (呼ぶ側の形を変えないため受けるだけ。0.1011 までは使わない private の欄)
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'ld-gl3d';
     this.canvas.setAttribute('role', 'img');

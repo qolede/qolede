@@ -1,5 +1,5 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { EMU_PER_PX, fontStack, h, imagePlaceholder, ptToPx, safeUrl } from './prelude';
+import { EMU_PER_PX, fontStack, htmlEl, imagePlaceholder, ptToPx, safeUrl } from './prelude';
 import type { OfficeMediaRef } from './prelude';
 import { colName, safeFormat } from './xlsx';
 import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './xlsx';
@@ -35,13 +35,13 @@ export const BORDER_CSS: Record<string, [number, string]> = {
 };
 // 【追加 0.614】画像を箱いっぱいに置く (ods の draw:image。xlsx の図は Dml.render が描く)
 export function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: number }) {
-  const wrap = h('div', 'oc-shape oc-pic');
+  const wrap = htmlEl('div', 'oc-shape oc-pic');
   wrap.style.left = box.x + 'px';
   wrap.style.top = box.y + 'px';
   wrap.style.width = box.w + 'px';
   wrap.style.height = box.h + 'px';
   if (m.url) {
-    const img = h('img');
+    const img = htmlEl('img');
     img.alt = '';
     img.decoding = 'async';
     img.draggable = false;
@@ -264,40 +264,40 @@ export class SheetView {
     this.frozenC = sh.freeze ? sh.freeze.cols : 0;
 
     // 器
-    const root = h('div', 'ocs-root ' + this.id);
-    this.styleEl = h('style');
+    const root = htmlEl('div', 'ocs-root ' + this.id);
+    this.styleEl = htmlEl('style');
     root.appendChild(this.styleEl);
-    if (this.cut) root.appendChild(h('div', 'oc-note', '列が多いため、1,024 列目 (' + colName(1024) + ' 列) までを表示しています。'));
-    const wrap = h('div', 'ocs-wrap');
+    if (this.cut) root.appendChild(htmlEl('div', 'oc-note', '列が多いため、1,024 列目 (' + colName(1024) + ' 列) までを表示しています。'));
+    const wrap = htmlEl('div', 'ocs-wrap');
     wrap.style.width = this.totalW + 'px';
     wrap.style.minHeight = this.totalH + 'px';
     wrap.style.fontFamily = fontStack([df.name]);
     wrap.style.fontSize = (df.sz || 11) + 'pt';
     if (!sh.showGrid) wrap.classList.add('ocs-nogrid');
     if (this.virtual) wrap.classList.add('ocs-virtual');   // 【追加 0.962】スクロールの位置を行の作り直しに引きずらせない (overflow-anchor)
-    const tbl = h('table', 'ocs-grid');
+    const tbl = htmlEl('table', 'ocs-grid');
     tbl.style.width = this.totalW + 'px';
-    const cg = h('colgroup');
-    const c0 = h('col');
+    const cg = htmlEl('colgroup');
+    const c0 = htmlEl('col');
     c0.style.width = this.rhW + 'px';
     cg.appendChild(c0);
-    for (const c of vc) { const e = h('col'); e.style.width = this.colPx(c) + 'px'; cg.appendChild(e); }
+    for (const c of vc) { const e = htmlEl('col'); e.style.width = this.colPx(c) + 'px'; cg.appendChild(e); }
     tbl.appendChild(cg);
-    const thead = h('thead');
-    const htr = h('tr');
+    const thead = htmlEl('thead');
+    const htr = htmlEl('tr');
     htr.style.height = this.hdrH + 'px';
-    htr.appendChild(h('th', 'ocs-corner'));
+    htr.appendChild(htmlEl('th', 'ocs-corner'));
     for (const c of vc) {
-      const th = h('th', 'ocs-ch', colName(c));
+      const th = htmlEl('th', 'ocs-ch', colName(c));
       if (c <= this.frozenC) th.classList.add('ocs-fz');
       htr.appendChild(th);
     }
     thead.appendChild(htr);
     tbl.appendChild(thead);
-    this.tbody = h('tbody');
+    this.tbody = htmlEl('tbody');
     tbl.appendChild(this.tbody);
     wrap.appendChild(tbl);
-    this.draw = h('div', 'ocs-draw');
+    this.draw = htmlEl('div', 'ocs-draw');
     wrap.appendChild(this.draw);
     root.appendChild(wrap);
     this.root = root;
@@ -310,7 +310,7 @@ export class SheetView {
     let ft = this.hdrH;
     for (const r of vr) { if (r > this.frozenR) break; this.fzTop.set(r, ft); ft += this.rowPx(r); }
     if (!maxR || !maxC) {
-      const empty = h('div', 'oc-note', 'このシートには何も入っていません。');
+      const empty = htmlEl('div', 'oc-note', 'このシートには何も入っていません。');
       root.insertBefore(empty, wrap);
       wrap.style.display = 'none';
     }
@@ -441,9 +441,9 @@ export class SheetView {
     for (let i = 0; i < f; i++) frag.appendChild(this._row(this.vr[i]));
     const above = a > f ? this.rowTop[this.vr[a]] - (f > 0 ? this.rowTop[this.vr[f - 1]] + this.rowPx(this.vr[f - 1]) : this.hdrH) : 0;
     if (above > 0) {
-      const sp = h('tr', 'ocs-spacer');
+      const sp = htmlEl('tr', 'ocs-spacer');
       sp.style.height = above + 'px';
-      const td = h('td');
+      const td = htmlEl('td');
       td.colSpan = this.vc.length + 1;
       sp.appendChild(td);
       frag.appendChild(sp);
@@ -532,10 +532,10 @@ export class SheetView {
     return !cell || cell.v === null || cell.v === '';
   }
   _row(r: number) {
-    const tr = h('tr');
+    const tr = htmlEl('tr');
     const rh = this.rowPx(r);
     tr.style.height = rh + 'px';
-    const th = h('th', 'ocs-rh', String(r));
+    const th = htmlEl('th', 'ocs-rh', String(r));
     if (r <= this.frozenR) { th.classList.add('ocs-fz'); th.style.top = this.fzTop.get(r) + 'px'; }
     tr.appendChild(th);
     const K = this.K;
@@ -549,7 +549,7 @@ export class SheetView {
       const cell = merge ? this._cell(merge.m.r1, merge.m.c1) : this._cell(r, c);
       const s = merge ? this._xfIndex(merge.m.r1, merge.m.c1) : this._xfIndex(r, c);
       const xf = this.wb.xfs[s] || this.wb.xfs[0];
-      const td = h('td', this._cls(s));
+      const td = htmlEl('td', this._cls(s));
       let hPx = rh, wPx = this.colPx(c);
       let rightC = c, bottomR = r;
       if (merge) {
@@ -614,18 +614,18 @@ export class SheetView {
     if (ha === 'fill') ha = 'left';
     const va = al.v || 'bottom';
     const wrap = !!al.wrap || ha === 'justify' || ha === 'distributed' || va === 'justify' || va === 'distributed';
-    const div = h('div', 'cv');
+    const div = htmlEl('div', 'cv');
     div.style.height = Math.max(0, hPx - 1) + 'px';
     div.style.alignItems = va === 'top' ? 'flex-start' : (va === 'center' ? 'center' : (va === 'bottom' ? 'flex-end' : 'stretch'));
     div.style.justifyContent = ha === 'center' ? 'center' : (ha === 'right' ? 'flex-end' : 'flex-start');
-    const span = h('span', wrap ? 'w' : null);
+    const span = htmlEl('span', wrap ? 'w' : null);
     // 【変更 0.781】セルごとのリンクが無ければ、広い範囲のリンク (linkRanges) から引く
     // 【変更 0.939】描く所でも safeUrl を通す (R-05。読み取りの側で通してあるが、Word の側と同じく二重に確かめる)
     const link = safeUrl(sh.links.get(r + ',' + c) ?? (sh.linkRanges ? sh.linkRanges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2)?.url : undefined)) || undefined;
-    const holder = link ? (() => { const a = h('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
+    const holder = link ? (() => { const a = htmlEl('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
     if (cell.rich && cell.t === 's' && txt === String(cell.v)) {
       for (const run of cell.rich) {
-        const rs = h('span', null, run.text);
+        const rs = htmlEl('span', null, run.text);
         const fo = run.font;
         if (fo) {
           if (fo.name) rs.style.fontFamily = fontStack([fo.name]);

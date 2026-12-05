@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// 【変更 0.1012】0.982 から表示の形のボタン (#text-mode-*) は操作盤の「整形 ▾」の中に入り、見えないまま押せなかった。押すのは要素の click() で行う
 import { chromium } from 'playwright-core';
 import { IFC_TEXT, SHEET_A1216, SOIL_LIST } from '../fixtures/ifc-soil-make.mjs';
 
@@ -11,7 +12,7 @@ const files = [['sample.ifc', Buffer.from(IFC_TEXT)], ['STB0001.XML', Buffer.fro
 if (realList) files.push(['STREAL.XML', fs.readFileSync(realList)]);
 const data = files.map(f => f[1].toString('base64')), names = files.map(f => f[0]);
 if (shots) fs.mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 try {
@@ -67,10 +68,10 @@ try {
   await page.locator('#view-md .ifc-find').fill('存在しない');
   await page.locator('#view-md .ifc-find').press('Enter');
   check('見つからないと出る', /見つかりません/.test(await page.locator('#view-md .ifc-count').innerText()));
-  await page.locator('#text-mode-text').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-text');
   await page.waitForTimeout(400);
   check('「文字」で中身', await page.evaluate(() => !document.querySelector('#view-md .ifc-wrap') && /IFCPROJECT/.test(document.getElementById('view-text').textContent)));
-  await page.locator('#text-mode-draw').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-draw');
   await page.waitForSelector('#view-md .ifc-tree .ifc-n', { timeout: 10000 });
   check('「3D・階層」に戻れる', true);
 
@@ -78,7 +79,7 @@ try {
   await open('STB0001.XML');
   const b2 = await btn();
   check('一覧表に「表」のボタン', !b2.hidden && b2.label === '表', JSON.stringify(b2));
-  await page.locator('#text-mode-draw').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-draw');
   await page.waitForSelector('#view-md .sl-wrap table', { timeout: 5000 });
   const t = await page.evaluate(() => ({ rows: document.querySelectorAll('#view-md .sl-t tbody tr').length, head: document.querySelector('#view-md .sl-head').textContent, ths: [...document.querySelectorAll('#view-md .sl-t thead th')].map(x => x.textContent) }));
   check('一覧表が 2 行', t.rows === 2, JSON.stringify(t.ths.slice(0, 6)));
@@ -94,7 +95,7 @@ try {
   check('データシートの中身', ['土の一軸圧縮試験', '供試体 1', '軸圧縮過程', '35.0, 35.1', '110'].every(k => s.includes(k)));
   check('グラフは数えるだけと知らせる', /グラフ 1 件/.test(await page.evaluate(() => document.getElementById('text-note').textContent)));
   if (shots) await page.screenshot({ path: path.join(shots, 'soil-sheet.png') });
-  await page.locator('#text-mode-table').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-table');
   await page.waitForTimeout(400);
   check('「整形」で木に戻れる', await page.evaluate(() => !!document.querySelector('#view-md .dt-wrap')));
 
@@ -104,7 +105,7 @@ try {
 
   if (realList) {
     await open('STREAL.XML');
-    await page.locator('#text-mode-draw').click();
+    await page.evaluate(id => document.getElementById(id).click(), 'text-mode-draw');
     await page.waitForSelector('#view-md .sl-wrap table', { timeout: 5000 });
     const n = await page.evaluate(() => ({ rows: document.querySelectorAll('#view-md .sl-t tbody tr').length, cols: document.querySelectorAll('#view-md .sl-t thead tr:last-child th').length, head: document.querySelector('#view-md .sl-head').textContent.slice(0, 120) }));
     console.log('   実物の様式', JSON.stringify(n));

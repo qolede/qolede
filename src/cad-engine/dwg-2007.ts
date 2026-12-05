@@ -478,7 +478,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const hdrs = [];
       for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl));
       // 【追加 0.133】末尾は *MODEL_SPACE, *PAPER_SPACE の順。
-      const msH = DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl);
+      ctx.reader.readHandle();   // *MODEL_SPACE (読み進めるだけ)
       const psH = DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl);
       if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);

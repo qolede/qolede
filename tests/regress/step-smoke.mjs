@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// 【変更 0.1012】0.982 から表示の形のボタン (#text-mode-*) は操作盤の「整形 ▾」の中に入り、見えないまま押せなかった。押すのは要素の click() で行う
 import { chromium } from 'playwright-core';
 
 const html = process.argv[2], shots = process.argv[3], dir = process.argv[4];
@@ -26,7 +27,7 @@ const files = [
 if (dir) for (const f of fs.readdirSync(dir).sort()) if (/\.(stp|step|igs|iges|brep|brp)$/i.test(f)) files.push([f, fs.readFileSync(path.join(dir, f))]);
 const data = files.map(f => f[1].toString('base64')), names = files.map(f => f[0]);
 if (shots) fs.mkdirSync(shots, { recursive: true });
-const exe = process.env.QD_CHROMIUM;
+const exe = process.env.QD_BROWSER || process.env.QD_CHROMIUM;   // 【変更 0.1012】ほかの煙試験と同じ QD_BROWSER も見る (QD_CHROMIUM は前からの名前)
 const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : { channel: 'msedge' }), headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
@@ -78,7 +79,7 @@ try {
   check('立方体 (STEP) は 12 三角形', /1 部品 ・ 12 三角形/.test(t), t.split('\n').find(l => /三角形/.test(l)) || '');
   check('立方体が描かれる', (await painted()).share > 0.01);
   check('外形 10 mm', /10 mm × 10 mm × 10 mm/.test(await page.locator('#view-md .ifc-side').innerText()));
-  check('ボタンは 3D・部品', (await page.locator('#text-mode-draw').innerText()).includes('3D・部品'));
+  check('ボタンは 3D・部品', (await page.evaluate(() => document.getElementById('text-mode-draw').textContent || '')).includes('3D・部品'));
   await shot('step-cube');
 
   t = await open('as1_pe_203.stp');
@@ -115,7 +116,7 @@ try {
   check('壊れた STEP は読み取れないと出す', /STEP ファイルを読み取れませんでした/.test(t));
   t = await open('sxf.stp');
   check('SXF の P21 を .stp にしたものは案内', /SXF の図面/.test(t));
-  await page.locator('#text-mode-text').click();
+  await page.evaluate(id => document.getElementById(id).click(), 'text-mode-text');
   await page.waitForTimeout(300);
   check('文字に移ると 3D を片付ける', await page.evaluate(() => !document.querySelector('#view-md .ifc-gl')));
 

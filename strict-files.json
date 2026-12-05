@@ -92,7 +92,7 @@
     "src/app/formats/data/data-read.ts",
     "src/app/delivery/xml-in-tree.ts",
     "src/app/formats/landxml/landxml-summary.ts",
-    "src/app/base/dataset-reset.ts",
+    "src/app/shell/dataset-reset.ts",
     "src/common/zip.ts",
     "src/common/reader-context.ts",
     "src/common/bundled-code.ts",

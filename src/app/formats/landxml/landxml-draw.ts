@@ -13,7 +13,7 @@
 import { failReason } from '../../../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
 import { LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
-import { LandXml } from '../data/data-tree';
+import { LandXml } from './landxml-summary';   // 【変更 0.1012】0.1011 までは data-tree の中継から
 import { Gl3d, MapOverlay, TinGl } from './landxml-gl';
 import type { GlTin, Scene, SceneLine } from './landxml-gl';
 import { PlaneCoords } from '../geo/plane-coords';

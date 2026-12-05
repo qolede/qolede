@@ -15,10 +15,8 @@ import { DataRows } from './data-rows';
 import { DataSearch } from './data-search';
 import { DataShow } from './data-show';   // 【変更 0.561】画面の組み立ては formats/data/data-show.ts。ここは窓口だけ
 import { DataTreeState } from './data-state';
-import { LandXml } from '../landxml/landxml-summary';   // 【変更 0.558】0.560 まではこのファイルにあった
-import { XmlInTree } from '../../delivery/xml-in-tree';
 
-export { LandXml, XmlInTree };
+// 【削除 0.1012】LandXml・XmlInTree の中継の export (使う側は landxml/landxml-summary・delivery/xml-in-tree から読む。0.1012 のレビュー R2)
 
 export const DataTree = {
   ...DataRead,

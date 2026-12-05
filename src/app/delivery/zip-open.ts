@@ -12,7 +12,7 @@
 // =================================================================================================
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { showToast } from '../base/prelude';
-import { resetAppState } from '../base/dataset-reset';
+import { resetAppState } from '../shell/dataset-reset';
 import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './folder-scan';
 import { ZipDelivery as ZipRead } from '../../common/zip-delivery';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】

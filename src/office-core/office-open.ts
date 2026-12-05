@@ -1,7 +1,7 @@
 import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { FormatError } from '../common/errors';   // 【追加 0.874】
-import { OfficeError, all, at, decodeXmlBytes, h, openZip, parseXml, readRels, relOfType } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, decodeXmlBytes, htmlEl, openZip, parseXml, readRels, relOfType } from './prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
 import { readFlatOdp, readOdpZip, renderOdp } from './odp';   // 【追加 0.824】
@@ -48,7 +48,7 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
     if (/^xl\/.*\.xml$/.test(main) || (!main && z.has('xl/workbook.xml'))) {
       out.kind = 'xlsx';
       const wb = await z.xml(main || 'xl/workbook.xml');
-      if (wb) out.sheets = all(wb, 'sheet').map(s => ({ name: at(s, 'name') || '', state: at(s, 'state') || 'visible', kind: 'sheet' }));
+      if (wb) out.sheets = ooxmlAll(wb, 'sheet').map(s => ({ name: ooxmlAttr(s, 'name') || '', state: ooxmlAttr(s, 'state') || 'visible', kind: 'sheet' }));
     } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml'); }
     else if (/^ppt\//.test(main) || (!main && z.has('ppt/presentation.xml'))) out.kind = 'pptx';
   } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }
@@ -277,9 +277,9 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
         try { c = await s.chart(); } catch (e) { ignored('読めないグラフシートは知らせだけにする', e); }
         if (my !== req) return null;
         if (c && c.series.length) {
-          const root = h('div', 'ocs-root ocs-chart');
+          const root = htmlEl('div', 'ocs-root ocs-chart');
           const w = Math.max(480, Math.min(1200, (scroller.clientWidth || 960) - 32)), hh = Math.round(w * 0.62);
-          const img = h('img', 'oc-chart-img');
+          const img = htmlEl('img', 'oc-chart-img');
           img.alt = c.title || 'グラフ';
           img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(c, w, hh));
           img.style.cssText = 'display:block;margin:16px;width:' + w + 'px;height:' + hh + 'px;background:#fff;box-shadow:0 0 0 1px #d0d0d0';
@@ -288,8 +288,8 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
         }
       }
       if (s.kind !== 'sheet' || !s.load) {
-        const root = h('div', 'ocs-root');
-        root.appendChild(h('div', 'oc-note', s.kind === 'chart' ? 'このシートはグラフシートです。グラフを読めませんでした。' :
+        const root = htmlEl('div', 'ocs-root');
+        root.appendChild(htmlEl('div', 'oc-note', s.kind === 'chart' ? 'このシートはグラフシートです。グラフを読めませんでした。' :
           'このシートは表示に対応していない種類 (ダイアログ・マクロなど) です。'));
         return { root, start: async () => {}, destroy() {} };
       }

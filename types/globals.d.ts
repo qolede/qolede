@@ -20,7 +20,7 @@ interface Window {
   createPdfWorker: () => any;
   disposePdfWorker: (w?: any) => void;
   PdfCMapReaderFactory: any;
-  /** 本体が window に載せる関数 (src/app/shell/navigation.ts・shell/gallery.ts) */
+  /** 本体が window に載せる関数 (src/app/shell/start.ts) */
   jumpToFileName: (fileName: string) => void;
   resetImageTransform: () => void;
   /** 自動の確かめ用の入口 (?test を付けて開いたとき。src/app/shell/start.ts) */

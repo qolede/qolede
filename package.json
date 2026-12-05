@@ -21,7 +21,8 @@
     "deps": "node tools/deps-check.mjs",
     "verify": "node tools/verify.mjs",
     "test": "vitest run",
-    "wasm": "node tools/wasm-build.mjs"
+    "wasm": "node tools/wasm-build.mjs",
+    "fixtures": "node tools/fixtures.mjs"
   },
   "devDependencies": {
     "@jsquash/jxl": "1.3.0",

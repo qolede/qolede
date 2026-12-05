@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+// 【変更 0.1012】0.982 から表示の形のボタン (#text-mode-*) は操作盤の「整形 ▾」の中に入り、見えないまま押せなかった。押すのは要素の click() で行う
 import { chromium } from 'playwright-core';
 
 const html = process.argv[2], shots = process.argv[3];
@@ -12,7 +13,7 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../fixtures
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ja-JP' });
 await ctx.route(/^https?:/, r => r.abort());
 const page = await ctx.newPage();
@@ -46,8 +47,8 @@ const shot = async (n) => { if (shots) await page.screenshot({ path: path.join(s
 
 // 1. .xml の GML に「地図」の帯が出て、系を自動で決めて描く
 await openFile('CL01B3001.XML');
-check('.xml の GML に地図のボタン', await page.locator('#text-mode-map').isVisible());
-await page.locator('#text-mode-map').click();
+check('.xml の GML に地図のボタン', await page.evaluate(() => !document.getElementById('text-mode-map').hidden));
+await page.evaluate(id => document.getElementById(id).click(), 'text-mode-map');
 await page.waitForTimeout(800);
 check('系を自動で決めて描く', (await page.locator('#view-md .gm-info').textContent() || '').includes('2 件'));
 check('系の欄に第 9 系', (await page.locator('#view-md .gm-bar select option').first().textContent() || '').includes('第 9 系'));
@@ -65,10 +66,10 @@ await shot('gml-pick');
 // 3. KMZ
 await openFile('min.kmz');
 check('KMZ を地図で描く', (await page.locator('#view-md .gm-info').textContent() || '').includes('1 件'));
-await page.locator('#text-mode-table').click();
+await page.evaluate(id => document.getElementById(id).click(), 'text-mode-table');
 await page.waitForTimeout(500);
 check('KMZ を木で見る', (await page.locator('#view-md').textContent() || '').includes('Placemark'));
-await page.locator('#text-mode-map').click();
+await page.evaluate(id => document.getElementById(id).click(), 'text-mode-map');
 // 4. SAF は木、図面は属性の欄に SXF 属性とラスタ
 await openFile('raster.saf');
 await page.waitForTimeout(300);

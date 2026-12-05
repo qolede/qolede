@@ -19,7 +19,7 @@ const dir = path.join(here, '..', 'fixtures', 'tiff-pdf');
 const names = ['g4.tif', 'g4-pages3.tif', 'g4-huge.tif', 'rgb-lzw.tif', 'rgb-big-flat.tif'];
 const data = names.map(n => fs.readFileSync(path.join(dir, n)));
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const page = await ctx.newPage();
 const errors = [];

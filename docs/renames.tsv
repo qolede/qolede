@@ -229,3 +229,15 @@
 1010	move	src/cad-engine/dgn-v7.ts	src/cad-engine/cad-curves.ts	cadCurvePoints・CadEllipseGeom・cadEllipsePoints・cadEllipseEntity
 1011	move	src/app/shell/unsupported.ts	src/app/shell/archive-view.ts	ArchiveView
 1011	move	src/app/shell/unsupported.ts	src/app/formats/cad/cad-empty.ts	CadEmptySource・CadEmpty
+1012	file	src/app/base/dataset-reset.ts	src/app/shell/dataset-reset.ts	0.1012 のレビュー R1: 画面の部品を 16 個読むので base/ (画面の部品を読まない) から shell/ へ
+1012	id	kids	ooxmlChildren	src/office-core/prelude.ts
+1012	id	kid	ooxmlChild	src/office-core/prelude.ts
+1012	id	path	ooxmlPath	src/office-core/prelude.ts
+1012	id	all	ooxmlAll	src/office-core/prelude.ts
+1012	id	at	ooxmlAttr	src/office-core/prelude.ts
+1012	id	rid	ooxmlRelId	src/office-core/prelude.ts
+1012	id	num	ooxmlNum	src/office-core/prelude.ts
+1012	id	text	ooxmlText	src/office-core/prelude.ts
+1012	id	h	htmlEl	src/office-core/prelude.ts
+1012	id	TW	TWIPS_PER_PT	src/office-core/units.ts
+1012	id	P3	DwgPoint3	src/cad-engine/dwg-annot.ts

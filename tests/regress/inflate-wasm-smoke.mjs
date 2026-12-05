@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 
 const [html, ...rest] = process.argv.slice(2);
 const files = rest.length ? rest : ['dgn/House_Model.dgn', 'dgn/Microstation2DSamples9.dgn', 'dwf/l-flr1.dwf', 'dwf/int1.dwf'].map(f => path.resolve('..', 'samples', f));
-const browser = await chromium.launch({ channel: 'msedge' });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER } : { channel: 'msedge' });
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(String(e)));

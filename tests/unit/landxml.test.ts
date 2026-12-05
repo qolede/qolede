@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.479】LandXML の概要と日本語の名前 (src/app/formats/data/data-tree.ts の LandXml) の単体試験。見た目は回帰試験で見る。
 import { describe, expect, test } from 'vitest';
-import { DataTree, LandXml } from '../../src/app/formats/data/data-tree';
+import { DataTree } from '../../src/app/formats/data/data-tree';
+import { LandXml } from '../../src/app/formats/landxml/landxml-summary';
 
 const X = '<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2">' +
   '<Units><Metric linearUnit="meter" angularUnit="decimal degrees"/></Units>' +

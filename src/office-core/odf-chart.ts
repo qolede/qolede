@@ -13,7 +13,7 @@
 // =================================================================================================
 import { CHART_DRAW_POINTS, CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { h as h_, hex6, mediaFromBytes, num } from './prelude';
+import { htmlEl as h_, hex6, mediaFromBytes, ooxmlNum } from './prelude';
 import type { DocProps } from './cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';
@@ -53,14 +53,14 @@ function readGrid(t: Element | null): GridInfo {
       const k = odfLocalName(e);
       if (k === 'table-header-rows' || k === 'table-rows' || k === 'table-row-group') { rows(e, depth + 1); continue; }
       if (k !== 'table-row') continue;
-      const rep = Math.max(1, Math.min(1000, num(odfAttr(e, 'number-rows-repeated'), 1)));
+      const rep = Math.max(1, Math.min(1000, ooxmlNum(odfAttr(e, 'number-rows-repeated'), 1)));
       const row: (string | number | null)[] = [];
       for (const c of odfChildren(e)) {
         if (odfLocalName(c) !== 'table-cell' && odfLocalName(c) !== 'covered-table-cell') continue;
-        const cr = Math.max(1, Math.min(1000, num(odfAttr(c, 'number-columns-repeated'), 1)));
+        const cr = Math.max(1, Math.min(1000, ooxmlNum(odfAttr(c, 'number-columns-repeated'), 1)));
         const vt = odfAttr(c, 'value-type');
         let v: string | number | null = null;
-        if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = num(odfAttr(c, 'value'), null);
+        if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = ooxmlNum(odfAttr(c, 'value'), null);
         else { const p = odfChildren(c, 'p').map(x => x.textContent || '').join('\n'); v = p || null; }
         const d = odfChild(odfChild(c, 'g'), 'desc');
         if (d && d.textContent && !desc.has(normRange(d.textContent))) desc.set(normRange(d.textContent), { r: g.length, c: row.length });
@@ -173,7 +173,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
   if (!categories.length) categories = (series[0] ? series[0].values : []).map((_, i) => String(i + 1));
   // 円グラフの点ごとの色 (chart:data-point)
   const firstS = odfChildren(plot, 'series')[0];
-  const pointColors = firstS ? odfChildren(firstS, 'data-point').flatMap(dp => { const c = hex6(st(dp)['fill-color']); return Array(Math.max(1, Math.min(1000, num(odfAttr(dp, 'repeated'), 1)))).fill(c); }) : [];
+  const pointColors = firstS ? odfChildren(firstS, 'data-point').flatMap(dp => { const c = hex6(st(dp)['fill-color']); return Array(Math.max(1, Math.min(1000, ooxmlNum(odfAttr(dp, 'repeated'), 1)))).fill(c); }) : [];
   if ((kind === 'circle' || kind === 'ring') && series[0] && pointColors.some(Boolean)) series[0].pointColors = pointColors;
   const leg = odfChild(ch, 'legend');
   return {

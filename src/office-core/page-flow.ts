@@ -1,7 +1,7 @@
-import { EMU_PER_PX, OfficeError, all, at, fontStack, h, hex6, imagePlaceholder, kid, kids, num, onOff, path, ptToPx, readRels, rid, safeUrl, svgEl, text } from './prelude';
+import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, htmlEl, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
 import { Dml } from './dml';
 import { DocxDoc, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, shdFill, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
-import { TW, twPx } from './units';
+import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
 import type { WBorder, WFlow, WPPr, WRPr } from './docx';
@@ -51,8 +51,8 @@ export class PageFlow {
   declare cur: WPage;
   constructor(host: HTMLElement) { this.host = host; this.pages = []; this.cur = null!; }   // cur は newPage で入れる
   newPage(sect: WSect, firstOfSect: boolean) {
-    const pg = h('section', 'ofd-page');
-    const body = h('div', 'ofd-body');
+    const pg = htmlEl('section', 'ofd-page');
+    const body = htmlEl('div', 'ofd-body');
     pg.appendChild(body);
     this.host.appendChild(pg);
     const page: WPage = { el: pg, body, flow: body, sect, fresh: true, notes: [], firstOfSect: !!firstOfSect };
@@ -78,7 +78,7 @@ export class PageFlow {
   }
   columns(page: WPage, sect: WSect) {
     if (sect.cols > 1) {
-      const c = h('div', 'ofd-cols');
+      const c = htmlEl('div', 'ofd-cols');
       c.style.columnCount = String(sect.cols);
       c.style.columnGap = twPx(sect.colSp) + 'px';
       page.body.appendChild(c);
@@ -105,37 +105,37 @@ const docxFlow = {
     const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
     if (!sp) return s;
-    const pz = kid(sp, 'pgSz');
-    if (pz) { s.pgW = num(at(pz, 'w'), s.pgW); s.pgH = num(at(pz, 'h'), s.pgH); }
-    const pm = kid(sp, 'pgMar');
+    const pz = ooxmlChild(sp, 'pgSz');
+    if (pz) { s.pgW = ooxmlNum(ooxmlAttr(pz, 'w'), s.pgW); s.pgH = ooxmlNum(ooxmlAttr(pz, 'h'), s.pgH); }
+    const pm = ooxmlChild(sp, 'pgMar');
     if (pm) {
-      s.mT = Math.abs(num(at(pm, 'top'), s.mT)); s.mB = Math.abs(num(at(pm, 'bottom'), s.mB));
-      s.mL = num(at(pm, 'left') ?? at(pm, 'start'), s.mL); s.mR = num(at(pm, 'right') ?? at(pm, 'end'), s.mR);
-      s.hdr = num(at(pm, 'header'), s.hdr); s.ftr = num(at(pm, 'footer'), s.ftr);
+      s.mT = Math.abs(ooxmlNum(ooxmlAttr(pm, 'top'), s.mT)); s.mB = Math.abs(ooxmlNum(ooxmlAttr(pm, 'bottom'), s.mB));
+      s.mL = ooxmlNum(ooxmlAttr(pm, 'left') ?? ooxmlAttr(pm, 'start'), s.mL); s.mR = ooxmlNum(ooxmlAttr(pm, 'right') ?? ooxmlAttr(pm, 'end'), s.mR);
+      s.hdr = ooxmlNum(ooxmlAttr(pm, 'header'), s.hdr); s.ftr = ooxmlNum(ooxmlAttr(pm, 'footer'), s.ftr);
     }
-    const cl = kid(sp, 'cols');
-    if (cl) { s.cols = Math.max(1, Math.min(6, num(at(cl, 'num'), 1))); s.colSp = num(at(cl, 'space'), 425); }
-    const ty = kid(sp, 'type');
-    if (ty) s.type = at(ty, 'val') || 'nextPage';
-    s.titlePg = !!onOff(kid(sp, 'titlePg'));
-    const td = kid(sp, 'textDirection');
-    if (td && /tbRl|tbV/.test(at(td, 'val') || '')) s.vertical = true;
-    const dg = kid(sp, 'docGrid');
-    if (dg) s.grid = { type: at(dg, 'type') || 'default', pitch: num(at(dg, 'linePitch'), 360) / TW };
-    for (const r of kids(sp, 'headerReference')) s.headers[at(r, 'type') || 'default'] = rid(r);
-    for (const r of kids(sp, 'footerReference')) s.footers[at(r, 'type') || 'default'] = rid(r);
-    const pn = kid(sp, 'pgNumType');
-    if (pn && at(pn, 'start') !== null) s.pgStart = num(at(pn, 'start'), 1);
+    const cl = ooxmlChild(sp, 'cols');
+    if (cl) { s.cols = Math.max(1, Math.min(6, ooxmlNum(ooxmlAttr(cl, 'num'), 1))); s.colSp = ooxmlNum(ooxmlAttr(cl, 'space'), 425); }
+    const ty = ooxmlChild(sp, 'type');
+    if (ty) s.type = ooxmlAttr(ty, 'val') || 'nextPage';
+    s.titlePg = !!onOff(ooxmlChild(sp, 'titlePg'));
+    const td = ooxmlChild(sp, 'textDirection');
+    if (td && /tbRl|tbV/.test(ooxmlAttr(td, 'val') || '')) s.vertical = true;
+    const dg = ooxmlChild(sp, 'docGrid');
+    if (dg) s.grid = { type: ooxmlAttr(dg, 'type') || 'default', pitch: ooxmlNum(ooxmlAttr(dg, 'linePitch'), 360) / TWIPS_PER_PT };
+    for (const r of ooxmlChildren(sp, 'headerReference')) s.headers[ooxmlAttr(r, 'type') || 'default'] = ooxmlRelId(r);
+    for (const r of ooxmlChildren(sp, 'footerReference')) s.footers[ooxmlAttr(r, 'type') || 'default'] = ooxmlRelId(r);
+    const pn = ooxmlChild(sp, 'pgNumType');
+    if (pn && ooxmlAttr(pn, 'start') !== null) s.pgStart = ooxmlNum(ooxmlAttr(pn, 'start'), 1);
     return s;
   },
   // 内容コントロール (sdt) などの入れ物をほどいて、段落と表の並びにする
   flatten(el: Element | null, out: Element[]) {
-    for (const c of kids(el)) {
+    for (const c of ooxmlChildren(el)) {
       switch (c.localName) {
         case 'p': case 'tbl': out.push(c); break;
-        case 'sdt': this.flatten(kid(c, 'sdtContent'), out); break;
+        case 'sdt': this.flatten(ooxmlChild(c, 'sdtContent'), out); break;
         case 'customXml': case 'ins': case 'moveTo': this.flatten(c, out); break;
-        case 'AlternateContent': this.flatten(kid(c, 'Choice') || kid(c, 'Fallback'), out); break;
+        case 'AlternateContent': this.flatten(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback'), out); break;
       }
     }
     return out;
@@ -145,12 +145,12 @@ const docxFlow = {
     this.tabItems = [];
     this.noteCount = { fn: 0, en: 0 };
     this.endList = [];
-    const body = all(this.doc, 'body')[0];
+    const body = ooxmlAll(this.doc, 'body')[0];
     if (!body) throw new OfficeError('文書の本文が見つかりませんでした。');
     const blocks = this.flatten(body, []);
     const sects: WSect[] = [];
-    for (const b of blocks) if (b.localName === 'p') { const sp = path(b, 'pPr', 'sectPr'); if (sp) sects.push(this.parseSect(sp)); }
-    sects.push(this.parseSect(kid(body, 'sectPr')));
+    for (const b of blocks) if (b.localName === 'p') { const sp = ooxmlPath(b, 'pPr', 'sectPr'); if (sp) sects.push(this.parseSect(sp)); }
+    sects.push(this.parseSect(ooxmlChild(body, 'sectPr')));
     // ヘッダー・フッターの指定が無いセクションは、前のセクションのものを使う
     for (let i = 1; i < sects.length; i++) {
       for (const t of ['default', 'first', 'even']) {
@@ -168,7 +168,7 @@ const docxFlow = {
       if (opts.stale && opts.stale()) return;
       if (b.localName === 'p') await this.renderPara(b, ctx, flow);
       else { flow.append(await this.renderTable(b, ctx), true); ctx.prev = null; }
-      if (b.localName === 'p' && path(b, 'pPr', 'sectPr')) {
+      if (b.localName === 'p' && ooxmlPath(b, 'pPr', 'sectPr')) {
         si++;
         const ns = sects[Math.min(si, sects.length - 1)];
         ctx.sect = ns;
@@ -196,7 +196,7 @@ const docxFlow = {
       if (n.localName === 'p' || n.localName === 'tbl') blocks.push(n);
       else if (['sdt', 'customXml', 'AlternateContent', 'ins'].includes(n.localName)) {
         const tmp: Element[] = [];
-        this.flatten(n.localName === 'sdt' ? kid(n, 'sdtContent') : (n.localName === 'AlternateContent' ? (kid(n, 'Choice') || kid(n, 'Fallback')) : n), tmp);
+        this.flatten(n.localName === 'sdt' ? ooxmlChild(n, 'sdtContent') : (n.localName === 'AlternateContent' ? (ooxmlChild(n, 'Choice') || ooxmlChild(n, 'Fallback')) : n), tmp);
         for (const b of tmp) blocks.push(b);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
       }
     }
@@ -208,7 +208,7 @@ const docxFlow = {
 
   // ---- 段落 ---------------------------------------------------------------------------------
   paraProps(pPr: Element | null, ctx: WRenderCtx) {
-    const sid = at(kid(pPr, 'pStyle'), 'val') || this.defParaStyle;
+    const sid = ooxmlAttr(ooxmlChild(pPr, 'pStyle'), 'val') || this.defParaStyle;
     const isDef = sid === this.defParaStyle;
     // 表のスタイルは「標準」段落スタイルより強く、他の段落スタイルより弱い (Word と同じ)
     let P = isDef ? Object.assign({}, this.defP, this.styleP(sid), ctx.tblP || {}) : Object.assign({}, this.defP, ctx.tblP || {}, this.styleP(sid));
@@ -246,15 +246,15 @@ const docxFlow = {
       if (jc === 'distribute') st.textAlignLast = 'justify';
     }
     const cp = this.charPt();
-    const indL = P.indLC ? P.indLC / 100 * cp : (P.indL || 0) / TW;
-    const indR = P.indRC ? P.indRC / 100 * cp : (P.indR || 0) / TW;
-    const indF = P.indFC ? P.indFC / 100 * cp : (P.indF || 0) / TW;
+    const indL = P.indLC ? P.indLC / 100 * cp : (P.indL || 0) / TWIPS_PER_PT;
+    const indR = P.indRC ? P.indRC / 100 * cp : (P.indR || 0) / TWIPS_PER_PT;
+    const indF = P.indFC ? P.indFC / 100 * cp : (P.indF || 0) / TWIPS_PER_PT;
     if (indL) st.marginLeft = indL + 'pt';
     if (indR) st.marginRight = indR + 'pt';
     if (indF) st.textIndent = indF + 'pt';
     const g = ctx.sect && ctx.sect.grid && ctx.sect.grid.type !== 'default' ? ctx.sect.grid.pitch : 12;
-    let b = P.autoB ? 14 : (P.spBL ? P.spBL / 100 * g : (P.spB || 0) / TW);
-    let a = P.autoA ? 14 : (P.spAL ? P.spAL / 100 * g : (P.spA || 0) / TW);
+    let b = P.autoB ? 14 : (P.spBL ? P.spBL / 100 * g : (P.spB || 0) / TWIPS_PER_PT);
+    let a = P.autoA ? 14 : (P.spAL ? P.spAL / 100 * g : (P.spA || 0) / TWIPS_PER_PT);
     if (b) st.paddingTop = b + 'pt';
     if (a) st.paddingBottom = a + 'pt';
     if (P.shd) st.backgroundColor = P.shd;
@@ -267,15 +267,15 @@ const docxFlow = {
         }
       }
     }
-    st.tabSize = (this.defTab / TW) + 'pt';
+    st.tabSize = (this.defTab / TWIPS_PER_PT) + 'pt';
     return { indL };
   },
   async renderPara(p: Element, ctx: WRenderCtx, flow: WFlow) {
-    const pPr = kid(p, 'pPr');
+    const pPr = ooxmlChild(p, 'pPr');
     const { sid, P, baseR, numInfo } = this.paraProps(pPr, ctx);
-    const markR = readRPr(kid(pPr, 'rPr'), baseR);
+    const markR = readRPr(ooxmlChild(pPr, 'rPr'), baseR);
     if (P.pbb && ctx.allowBreaks && flow.breakPage) flow.breakPage();
-    const el = h('p', 'ofd-p');
+    const el = htmlEl('p', 'ofd-p');
     const geo = this.applyP(el, P, markR, ctx);
     // 前の段落と同じスタイルなら間隔を詰める (contextualSpacing)
     if (P.ctxSp && ctx.prev && ctx.prev.sid === sid) {
@@ -290,7 +290,7 @@ const docxFlow = {
       add(node: Node, content = true) { this.cur.appendChild(node); if (content) this.hasContent = true; this.lastSpan = null; }
     };
     pb.splitPage = async () => {
-      if (!ctx.allowBreaks || !flow.breakPage) { pb.add(h('br')); return; }
+      if (!ctx.allowBreaks || !flow.breakPage) { pb.add(htmlEl('br')); return; }
       if (!pb.hasContent) { flow.breakPage(); return; }
       flow.append(pb.p, true);
       flow.breakPage();
@@ -310,9 +310,9 @@ const docxFlow = {
       const nt = this.nextNumber(numInfo.numId, numInfo.ilvl);
       if (nt && nt.text) {
         const nr = readRPr(nt.lvl.rPr, Object.assign({}, markR, { u: null, hl: null, shd: null }));
-        const s = h('span', 'ofd-num', nt.text);
+        const s = htmlEl('span', 'ofd-num', nt.text);
         s.style.cssText = this.runCss(nr, P, ctx);
-        const indF = P.indFC ? P.indFC / 100 * this.charPt() : (P.indF || 0) / TW;
+        const indF = P.indFC ? P.indFC / 100 * this.charPt() : (P.indF || 0) / TWIPS_PER_PT;
         if (nt.lvl.suff === 'tab') {
           if (indF < 0) { s.style.display = 'inline-block'; s.style.minWidth = (-indF) + 'pt'; s.style.textIndent = '0'; }
           else s.textContent = nt.text + '\t';
@@ -324,7 +324,7 @@ const docxFlow = {
     await this.renderInline(p, pb, ctx, baseR);
     if (pb.hasContent || !pb.split) {
       if (!pb.hasContent) {
-        const z = h('span', null, '​');
+        const z = htmlEl('span', null, '​');
         z.style.cssText = this.runCss(markR, P, ctx);
         pb.p.appendChild(z);
       }
@@ -333,20 +333,20 @@ const docxFlow = {
     ctx.prev = { el: pb.p, sid, ctxSp: !!P.ctxSp };
   },
   runBase(R0: WRPr, rPr: Element | null) {
-    const rs = at(kid(rPr, 'rStyle'), 'val');
+    const rs = ooxmlAttr(ooxmlChild(rPr, 'rStyle'), 'val');
     return rs ? Object.assign({}, R0, this.styleR(rs)) : R0;
   },
   async renderInline(parent: Element | null, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    for (const c of kids(parent)) {
+    for (const c of ooxmlChildren(parent)) {
       switch (c.localName) {
         case 'r': await this.renderRun(c, pb, ctx, R0); break;
         case 'hyperlink': {
-          const r = rid(c);
+          const r = ooxmlRelId(c);
           const rel = r ? ctx.rels.get(r) : null;
           const url = rel && rel.external ? safeUrl(rel.target) : null;
-          const anchor = at(c, 'anchor');
+          const anchor = ooxmlAttr(c, 'anchor');
           if (!url && !anchor) { await this.renderInline(c, pb, ctx, R0); break; }
-          const a = h('a', 'ofd-a');
+          const a = htmlEl('a', 'ofd-a');
           if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.href = '#'; a.dataset.anchor = anchor || ''; }
           pb.push(a);
           await this.renderInline(c, pb, ctx, R0);
@@ -354,11 +354,11 @@ const docxFlow = {
           break;
         }
         case 'fldSimple': {
-          const instr = at(c, 'instr') || '';
+          const instr = ooxmlAttr(c, 'instr') || '';
           const kind = fieldKind(instr);
           if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
-            const r1 = kids(c, 'r')[0];
-            const rPr = kid(r1, 'rPr');
+            const r1 = ooxmlChildren(c, 'r')[0];
+            const rPr = ooxmlChild(r1, 'rPr');
             this.text(pb, this.fieldValue(kind, ctx), readRPr(rPr, this.runBase(R0, rPr)), ctx);
             break;
           }
@@ -367,15 +367,15 @@ const docxFlow = {
         }
         case 'ins': case 'moveTo': case 'smartTag': case 'customXml': case 'dir': case 'bdo':
           await this.renderInline(c, pb, ctx, R0); break;
-        case 'sdt': await this.renderInline(kid(c, 'sdtContent'), pb, ctx, R0); break;
-        case 'AlternateContent': await this.renderInline(kid(c, 'Choice') || kid(c, 'Fallback'), pb, ctx, R0); break;
+        case 'sdt': await this.renderInline(ooxmlChild(c, 'sdtContent'), pb, ctx, R0); break;
+        case 'AlternateContent': await this.renderInline(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback'), pb, ctx, R0); break;
         case 'bookmarkStart': {
-          const nm = at(c, 'name');
-          if (nm && nm !== '_GoBack') { const s = h('span', 'ofd-bm'); s.dataset.bm = nm; pb.add(s, false); }
+          const nm = ooxmlAttr(c, 'name');
+          if (nm && nm !== '_GoBack') { const s = htmlEl('span', 'ofd-bm'); s.dataset.bm = nm; pb.add(s, false); }
           break;
         }
         case 'oMath': case 'oMathPara': {
-          const t = all(c, 't').map((x: any) => x.textContent).join('');
+          const t = ooxmlAll(c, 't').map((x: any) => x.textContent).join('');
           if (t) this.text(pb, t, Object.assign({}, R0, { i: true, fA: 'Cambria Math' }), ctx);
           break;
         }
@@ -401,7 +401,7 @@ const docxFlow = {
       const m = /HYPERLINK\s+(?:\\[a-z]\s+)*"([^"]+)"/i.exec(top.instr);
       const url = safeUrl(m && m[1]);
       if (url) {
-        const a = h('a', 'ofd-a');
+        const a = htmlEl('a', 'ofd-a');
         a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
         pb.push(a);
         top.pushed = pb;
@@ -409,14 +409,14 @@ const docxFlow = {
     }
   },
   async renderRun(r: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    const rPr = kid(r, 'rPr');
+    const rPr = ooxmlChild(r, 'rPr');
     const R = readRPr(rPr, this.runBase(R0, rPr));
     const fld = ctx.fld;
-    for (const c of kids(r)) {
+    for (const c of ooxmlChildren(r)) {
       const n = c.localName;
       if (n === 'rPr') continue;
       if (n === 'fldChar') {
-        const t = at(c, 'fldCharType');
+        const t = ooxmlAttr(c, 'fldCharType');
         if (t === 'begin') { fld.push({ instr: '', phase: 'instr', R }); fldHidden(fld, 1); }
         else if (t === 'separate') {
           const top = fld[fld.length - 1];
@@ -439,21 +439,21 @@ const docxFlow = {
       switch (n) {
         case 't': this.text(pb, c.textContent, R, ctx); break;
         case 'tab': case 'ptab': this.tab(pb, R, ctx); break;
-        case 'br': if (at(c, 'type') === 'page' && pb.splitPage) await pb.splitPage(); else pb.add(h('br')); break;
-        case 'cr': pb.add(h('br')); break;
+        case 'br': if (ooxmlAttr(c, 'type') === 'page' && pb.splitPage) await pb.splitPage(); else pb.add(htmlEl('br')); break;
+        case 'cr': pb.add(htmlEl('br')); break;
         case 'lastRenderedPageBreak': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
         case 'noBreakHyphen': this.text(pb, '‑', R, ctx); break;
         case 'softHyphen': this.text(pb, '­', R, ctx); break;
-        case 'sym': this.text(pb, mapSymbol(at(c, 'font'), parseInt(at(c, 'char') || '0', 16)), R, ctx); break;
+        case 'sym': this.text(pb, mapSymbol(ooxmlAttr(c, 'font'), parseInt(ooxmlAttr(c, 'char') || '0', 16)), R, ctx); break;
         case 'drawing': await this.drawing(c, pb, ctx); break;
         case 'pict': case 'object': await this.vml(c, pb, ctx); break;
         case 'AlternateContent': {
-          const ch = kid(c, 'Choice');
-          const d = ch ? kids(ch).find(k => k.localName === 'drawing') : null;
+          const ch = ooxmlChild(c, 'Choice');
+          const d = ch ? ooxmlChildren(ch).find(k => k.localName === 'drawing') : null;
           if (d) await this.drawing(d, pb, ctx);
           else {
-            const fb = kid(c, 'Fallback');
-            for (const k of kids(fb)) if (k.localName === 'pict' || k.localName === 'object') await this.vml(k, pb, ctx);
+            const fb = ooxmlChild(c, 'Fallback');
+            for (const k of ooxmlChildren(fb)) if (k.localName === 'pict' || k.localName === 'object') await this.vml(k, pb, ctx);
           }
           break;
         }
@@ -463,7 +463,7 @@ const docxFlow = {
           break;
         case 'ruby': this.ruby(c, pb, ctx, R0); break;
         case 'pgNum': if (ctx.pageNum !== undefined) this.text(pb, String(ctx.pageNum), R, ctx); break;
-        case 'separator': case 'continuationSeparator': pb.add(h('span', 'ofd-fnsep'), false); break;
+        case 'separator': case 'continuationSeparator': pb.add(htmlEl('span', 'ofd-fnsep'), false); break;
       }
     }
   },
@@ -474,7 +474,7 @@ const docxFlow = {
     if (pb.lastSpan && pb.lastSpan.parentNode === pb.cur && pb.lastCss === css) {
       pb.lastSpan.appendChild(document.createTextNode(s));
     } else {
-      const sp = h('span', null, s);
+      const sp = htmlEl('span', null, s);
       sp.style.cssText = css;
       pb.cur.appendChild(sp);
       pb.lastSpan = sp;
@@ -485,28 +485,28 @@ const docxFlow = {
   // タブ: 位置の指定 (タブ位置) がある段落だけ、後で幅を測って合わせる
   tab(pb: WParaBuilder, R: WRPr, ctx: WRenderCtx) {
     if (pb.P.tabs && pb.P.tabs.size) {
-      const t = h('span', 'ofd-tab');
+      const t = htmlEl('span', 'ofd-tab');
       t.style.cssText = R._css !== undefined ? R._css : (R._css = this.runCss(R, pb.P, ctx));
       pb.add(t);
       this.tabItems.push({ span: t, P: pb.P });
     } else this.text(pb, '\t', R, ctx);
   },
   ruby(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    const base = kid(c, 'rubyBase'), rt = kid(c, 'rt');
-    const r1 = all(base, 'r')[0];
-    const rPr = kid(r1, 'rPr');
+    const base = ooxmlChild(c, 'rubyBase'), rt = ooxmlChild(c, 'rt');
+    const r1 = ooxmlAll(base, 'r')[0];
+    const rPr = ooxmlChild(r1, 'rPr');
     const R = readRPr(rPr, this.runBase(R0, rPr));
-    const rb = h('ruby');
+    const rb = htmlEl('ruby');
     rb.style.cssText = this.runCss(R, pb.P, ctx);
-    rb.appendChild(document.createTextNode(all(base, 't').map((x: any) => x.textContent).join('')));
-    const rtE = h('rt', null, all(rt, 't').map((x: any) => x.textContent).join(''));
+    rb.appendChild(document.createTextNode(ooxmlAll(base, 't').map((x: any) => x.textContent).join('')));
+    const rtE = htmlEl('rt', null, ooxmlAll(rt, 't').map((x: any) => x.textContent).join(''));
     rb.appendChild(rtE);
     pb.add(rb);
   },
   noteRef(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R: WRPr, kind: 'fn' | 'en') {
-    const id = at(c, 'id');
+    const id = ooxmlAttr(c, 'id');
     const n = ++this.noteCount[kind];
-    const s = h('sup', 'ofd-noteref', kind === 'en' ? roman(n).toLowerCase() : String(n));
+    const s = htmlEl('sup', 'ofd-noteref', kind === 'en' ? roman(n).toLowerCase() : String(n));
     s.style.fontSize = (this.szOf(R) * 0.65) + 'pt';
     pb.add(s);
     if (kind === 'en') this.endList.push({ kind, id, n });
@@ -514,8 +514,8 @@ const docxFlow = {
   },
   async renderNotes(list: WNoteRef[], pageEl: HTMLElement, kind: string) {
     if (!list.length) return;
-    const box = h('div', 'ofd-notes');
-    box.appendChild(h('div', 'ofd-notes-sep'));
+    const box = htmlEl('div', 'ofd-notes');
+    box.appendChild(htmlEl('div', 'ofd-notes-sep'));
     // 【修正 0.185】写しを回す。脚注の中に脚注の参照があると、回しているうちに
     // 一覧 (endList) が伸び続け、自分を参照する文末脚注では止まらなかった。
     for (const it of list.slice()) {
@@ -523,7 +523,7 @@ const docxFlow = {
       if (!el) continue;
       const ctx: WRenderCtx = { rels: this.notes[(it.kind + 'Rels') as 'fnRels' | 'enRels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
         pageEl: () => pageEl, noteNum: it.kind === 'en' ? roman(it.n).toLowerCase() : it.n, prev: null };
-      await this.renderBlocks(kids(el), ctx);
+      await this.renderBlocks(ooxmlChildren(el), ctx);
     }
     pageEl.appendChild(box);
   },
@@ -555,13 +555,13 @@ const docxFlow = {
       for (const [which, refs] of [['hdr', s.headers], ['ftr', s.footers]] as [string, Record<string, string | null>][]) {
         const part = await this.partDoc(refs[kind]);
         if (!part) continue;
-        const box = h('div', 'ofd-' + which);
+        const box = htmlEl('div', 'ofd-' + which);
         box.style.left = twPx(s.mL) + 'px';
         box.style.right = twPx(s.mR) + 'px';
         if (which === 'hdr') box.style.top = twPx(s.hdr) + 'px'; else box.style.bottom = twPx(s.ftr) + 'px';
         const ctx: WRenderCtx = { rels: part.rels, sect: s, allowBreaks: false, fld: [], flow: simpleFlow(box), pageEl: () => pg.el,
           pageNum: pg.num, numPages: pages.length, prev: null, stale };
-        await this.renderBlocks(kids(part.doc.documentElement), ctx);
+        await this.renderBlocks(ooxmlChildren(part.doc.documentElement), ctx);
         pg.el.appendChild(box);
       }
     }
@@ -569,47 +569,47 @@ const docxFlow = {
 
   // ---- 表 -----------------------------------------------------------------------------------
   async renderTable(tbl: Element, ctx: WRenderCtx) {
-    const tblPr = kid(tbl, 'tblPr');
-    const sid = at(kid(tblPr, 'tblStyle'), 'val') || this.defTableStyle;
+    const tblPr = ooxmlChild(tbl, 'tblPr');
+    const sid = ooxmlAttr(ooxmlChild(tblPr, 'tblStyle'), 'val') || this.defTableStyle;
     const T = this.styleT(sid) || { tblPr: [] as Element[], tcPr: [] as Element[], pPr: {}, rPr: {}, cond: new Map() };
     const tp: { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null } | null; layout: string | null } = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null };
     const side = (n: string) => (({ start: 'left', end: 'right' } as Record<string, string>)[n] || n);
     const readTblPr = (el: Element | null) => {
       if (!el) return;
-      for (const k of kids(kid(el, 'tblBorders'))) tp.borders[side(k.localName)] = readBorder(k);
-      for (const k of kids(kid(el, 'tblCellMar'))) tp.mar[side(k.localName)] = num(at(k, 'w'), 0);
-      const j = kid(el, 'jc'); if (j) tp.jc = at(j, 'val');
-      const ind = kid(el, 'tblInd'); if (ind) tp.ind = num(at(ind, 'w'), 0);
-      const tw = kid(el, 'tblW'); if (tw) tp.w = { w: num(at(tw, 'w'), 0), type: at(tw, 'type') };
-      const lay = kid(el, 'tblLayout'); if (lay) tp.layout = at(lay, 'type');
+      for (const k of ooxmlChildren(ooxmlChild(el, 'tblBorders'))) tp.borders[side(k.localName)] = readBorder(k);
+      for (const k of ooxmlChildren(ooxmlChild(el, 'tblCellMar'))) tp.mar[side(k.localName)] = ooxmlNum(ooxmlAttr(k, 'w'), 0);
+      const j = ooxmlChild(el, 'jc'); if (j) tp.jc = ooxmlAttr(j, 'val');
+      const ind = ooxmlChild(el, 'tblInd'); if (ind) tp.ind = ooxmlNum(ooxmlAttr(ind, 'w'), 0);
+      const tw = ooxmlChild(el, 'tblW'); if (tw) tp.w = { w: ooxmlNum(ooxmlAttr(tw, 'w'), 0), type: ooxmlAttr(tw, 'type') };
+      const lay = ooxmlChild(el, 'tblLayout'); if (lay) tp.layout = ooxmlAttr(lay, 'type');
     };
     T.tblPr.forEach(readTblPr);
     readTblPr(tblPr);
-    const lk = kid(tblPr, 'tblLook');
-    const lv = lk ? parseInt(at(lk, 'val') || '0', 16) || 0 : 0x04A0;
-    const flag = (name: string, bit: number) => lk && at(lk, name) !== null ? at(lk, name) === '1' : !!(lv & bit);
+    const lk = ooxmlChild(tblPr, 'tblLook');
+    const lv = lk ? parseInt(ooxmlAttr(lk, 'val') || '0', 16) || 0 : 0x04A0;
+    const flag = (name: string, bit: number) => lk && ooxmlAttr(lk, name) !== null ? ooxmlAttr(lk, name) === '1' : !!(lv & bit);
     const look = { firstRow: flag('firstRow', 0x20), lastRow: flag('lastRow', 0x40), firstCol: flag('firstColumn', 0x80),
       lastCol: flag('lastColumn', 0x100), noH: flag('noHBand', 0x200), noV: flag('noVBand', 0x400) };
-    const grid = kids(kid(tbl, 'tblGrid'), 'gridCol').map(g => num(at(g, 'w'), 0));
+    const grid = ooxmlChildren(ooxmlChild(tbl, 'tblGrid'), 'gridCol').map(g => ooxmlNum(ooxmlAttr(g, 'w'), 0));
     const nGrid = grid.length;
     // 行と、各セルの開始列 (グリッド上)
     const rows = [];
     const rowEls: Element[] = [];
-    const flatRows = (el: Element | null) => { for (const c of kids(el)) { if (c.localName === 'tr') rowEls.push(c); else if (c.localName === 'sdt') flatRows(kid(c, 'sdtContent')); else if (c.localName === 'customXml') flatRows(c); } };
+    const flatRows = (el: Element | null) => { for (const c of ooxmlChildren(el)) { if (c.localName === 'tr') rowEls.push(c); else if (c.localName === 'sdt') flatRows(ooxmlChild(c, 'sdtContent')); else if (c.localName === 'customXml') flatRows(c); } };
     flatRows(tbl);
     for (const tr of rowEls) {
-      const trPr = kid(tr, 'trPr');
-      const before = num(at(kid(trPr, 'gridBefore'), 'val'), 0), after = num(at(kid(trPr, 'gridAfter'), 'val'), 0);
+      const trPr = ooxmlChild(tr, 'trPr');
+      const before = ooxmlNum(ooxmlAttr(ooxmlChild(trPr, 'gridBefore'), 'val'), 0), after = ooxmlNum(ooxmlAttr(ooxmlChild(trPr, 'gridAfter'), 'val'), 0);
       const cells: { tc: Element; tcPr: Element | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
       let g = before;
       const tcs: Element[] = [];
-      const flatCells = (el: Element | null) => { for (const c of kids(el)) { if (c.localName === 'tc') tcs.push(c); else if (c.localName === 'sdt') flatCells(kid(c, 'sdtContent')); else if (c.localName === 'customXml') flatCells(c); } };
+      const flatCells = (el: Element | null) => { for (const c of ooxmlChildren(el)) { if (c.localName === 'tc') tcs.push(c); else if (c.localName === 'sdt') flatCells(ooxmlChild(c, 'sdtContent')); else if (c.localName === 'customXml') flatCells(c); } };
       flatCells(tr);
       for (const tc of tcs) {
-        const tcPr = kid(tc, 'tcPr');
-        const span = Math.max(1, num(at(kid(tcPr, 'gridSpan'), 'val'), 1));
-        const vm = kid(tcPr, 'vMerge');
-        cells.push({ tc, tcPr, g, span, vm: vm ? (at(vm, 'val') === 'restart' ? 'restart' : 'cont') : null, rs: 1 });
+        const tcPr = ooxmlChild(tc, 'tcPr');
+        const span = Math.max(1, ooxmlNum(ooxmlAttr(ooxmlChild(tcPr, 'gridSpan'), 'val'), 1));
+        const vm = ooxmlChild(tcPr, 'vMerge');
+        cells.push({ tc, tcPr, g, span, vm: vm ? (ooxmlAttr(vm, 'val') === 'restart' ? 'restart' : 'cont') : null, rs: 1 });
         g += span;
       }
       rows.push({ tr, trPr, before, after, cells, end: g });
@@ -624,34 +624,34 @@ const docxFlow = {
         }
       }
     }
-    const table = h('table', 'ofd-tbl');
+    const table = htmlEl('table', 'ofd-tbl');
     const sumTw = grid.reduce((s, v) => s + v, 0);
     if (sumTw > 0) {
       table.style.width = twPx(sumTw) + 'px';
-      const cg = h('colgroup');
-      for (const w of grid) { const col = h('col'); col.style.width = twPx(w) + 'px'; cg.appendChild(col); }
+      const cg = htmlEl('colgroup');
+      for (const w of grid) { const col = htmlEl('col'); col.style.width = twPx(w) + 'px'; cg.appendChild(col); }
       table.appendChild(cg);
     } else if (tp.w && tp.w.type === 'pct') table.style.width = (tp.w.w / 50) + '%';
     if (tp.jc === 'center') { table.style.marginLeft = 'auto'; table.style.marginRight = 'auto'; }
     else if (tp.jc === 'right' || tp.jc === 'end') table.style.marginLeft = 'auto';
     else if (tp.ind) table.style.marginLeft = twPx(tp.ind - tp.mar.left) + 'px';
-    const tbody = h('tbody');
+    const tbody = htmlEl('tbody');
     const nRows = rows.length;
     let gEnd = nGrid;   // 【修正 0.185】引数に広げると、行がとても多い表で呼び出しの上限を超えた
     for (const r of rows) if (r.end > gEnd) gEnd = r.end;
     for (let ri = 0; ri < nRows; ri++) {
       const row = rows[ri];
-      const tr = h('tr');
-      const th = kid(row.trPr, 'trHeight');
+      const tr = htmlEl('tr');
+      const th = ooxmlChild(row.trPr, 'trHeight');
       if (th) {
-        const v = num(at(th, 'val'), 0);
+        const v = ooxmlNum(ooxmlAttr(th, 'val'), 0);
         if (v) tr.style.height = twPx(v) + 'px';
-        if (at(th, 'hRule') === 'exact') tr.classList.add('ofd-exact');
+        if (ooxmlAttr(th, 'hRule') === 'exact') tr.classList.add('ofd-exact');
       }
-      if (row.before) { const td = h('td', 'ofd-gap'); td.colSpan = row.before; tr.appendChild(td); }
+      if (row.before) { const td = htmlEl('td', 'ofd-gap'); td.colSpan = row.before; tr.appendChild(td); }
       for (const cell of row.cells) {
         if (cell.hidden) continue;
-        const td = h('td');
+        const td = htmlEl('td');
         if (cell.span > 1) td.colSpan = cell.span;
         if (cell.rs > 1) td.rowSpan = cell.rs;
         // 条件付きの書式 (見出し行・縞模様・先頭列…)
@@ -673,19 +673,19 @@ const docxFlow = {
           cP = Object.assign(cP, cd.pPr);
           cR = Object.assign(cR, cd.rPr);
           tcPrs.push(...cd.tcPr);
-          for (const tpr of cd.tblPr) for (const b of kids(kid(tpr, 'tblBorders'))) cb[side(b.localName)] = readBorder(b);
+          for (const tpr of cd.tblPr) for (const b of ooxmlChildren(ooxmlChild(tpr, 'tblBorders'))) cb[side(b.localName)] = readBorder(b);
         }
         if (cell.tcPr) tcPrs.push(cell.tcPr);
         // セルの設定 (塗り・罫線・余白・縦位置・文字の向き)
         const tb: Record<string, WBorder | null> = {};
         let shd = null, va = null, dirV = null, mar = Object.assign({}, tp.mar);
         for (const e of tcPrs) {
-          for (const b of kids(kid(e, 'tcBorders'))) tb[side(b.localName)] = readBorder(b);
-          const s = kid(e, 'shd');
+          for (const b of ooxmlChildren(ooxmlChild(e, 'tcBorders'))) tb[side(b.localName)] = readBorder(b);
+          const s = ooxmlChild(e, 'shd');
           if (s) shd = shdFill(s);
-          const v = kid(e, 'vAlign'); if (v) va = at(v, 'val');
-          const d = kid(e, 'textDirection'); if (d) dirV = at(d, 'val');
-          for (const m of kids(kid(e, 'tcMar'))) mar[side(m.localName)] = num(at(m, 'w'), 0);
+          const v = ooxmlChild(e, 'vAlign'); if (v) va = ooxmlAttr(v, 'val');
+          const d = ooxmlChild(e, 'textDirection'); if (d) dirV = ooxmlAttr(d, 'val');
+          for (const m of ooxmlChildren(ooxmlChild(e, 'tcMar'))) mar[side(m.localName)] = ooxmlNum(ooxmlAttr(m, 'w'), 0);
         }
         const edge = (name: string, outer: string, inner: string, isOuter: boolean) => {
           const b = tb[name] || (isOuter ? cb[outer] : cb[inner]);
@@ -702,14 +702,14 @@ const docxFlow = {
         if (dirV && /tbRl|tbV|tb/.test(dirV)) td.style.writingMode = 'vertical-rl';
         else if (dirV && /btLr/.test(dirV)) {
           td.style.writingMode = 'vertical-rl';
-          host = h('div', 'ofd-btlr');
+          host = htmlEl('div', 'ofd-btlr');
           td.appendChild(host);
         }
         const sub = Object.assign({}, ctx, { tblP: cP, tblR: cR, allowBreaks: false, inTable: true, flow: simpleFlow(host), prev: null });
-        await this.renderBlocks(kids(cell.tc), sub);
+        await this.renderBlocks(ooxmlChildren(cell.tc), sub);
         tr.appendChild(td);
       }
-      if (row.after) { const td = h('td', 'ofd-gap'); td.colSpan = row.after; tr.appendChild(td); }
+      if (row.after) { const td = htmlEl('td', 'ofd-gap'); td.colSpan = row.after; tr.appendChild(td); }
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
@@ -727,24 +727,24 @@ const docxFlow = {
     // 【修正 0.439】フィールドの山 (fld) は本文と分ける。テキストボックスは本文と並んで描くので、共有すると
     // 中の PAGE などのフィールドの途中で、本文側が「隠れたフィールドの中」と見て後ろの字を飛ばした。
     const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] });
-    return this.renderBlocks(kids(content), sub);
+    return this.renderBlocks(ooxmlChildren(content), sub);
   },
   async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {
-    const inl = kid(dr, 'inline'), anc = kid(dr, 'anchor');
+    const inl = ooxmlChild(dr, 'inline'), anc = ooxmlChild(dr, 'anchor');
     const el = inl || anc;
     if (!el) return;
-    const ext = kid(el, 'extent');
-    const w = num(at(ext, 'cx'), 0) / EMU_PER_PX, hh = num(at(ext, 'cy'), 0) / EMU_PER_PX;
-    const gd = path(el, 'graphic', 'graphicData');
-    const node = kids(gd)[0];
+    const ext = ooxmlChild(el, 'extent');
+    const w = ooxmlNum(ooxmlAttr(ext, 'cx'), 0) / EMU_PER_PX, hh = ooxmlNum(ooxmlAttr(ext, 'cy'), 0) / EMU_PER_PX;
+    const gd = ooxmlPath(el, 'graphic', 'graphicData');
+    const node = ooxmlChildren(gd)[0];
     if (!node) return;
     const dctx = this.dctx(ctx);
     let shape: HTMLElement | null;
     if (node.localName === 'chart') {
-      shape = h('div', 'oc-shape oc-frame');
-      shape.appendChild(await Dml.chartBox(rid(node), dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
+      shape = htmlEl('div', 'oc-shape oc-frame');
+      shape.appendChild(await Dml.chartBox(ooxmlRelId(node), dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
     } else if (node.localName === 'relIds') {
-      shape = h('div', 'oc-shape oc-frame');
+      shape = htmlEl('div', 'oc-shape oc-frame');
       shape.appendChild(await Dml.diagramBox(node, { x: 0, y: 0, w, h: hh }, dctx));
     } else shape = await Dml.render(node, { x: 0, y: 0, w, h: hh }, dctx);
     if (!shape) return;
@@ -753,24 +753,24 @@ const docxFlow = {
     shape.style.width = w + 'px';
     shape.style.height = hh + 'px';
     if (inl) {
-      const box = h('span', 'ofd-inl');
+      const box = htmlEl('span', 'ofd-inl');
       box.style.width = w + 'px';
       box.style.height = hh + 'px';
       box.appendChild(shape);
       pb.add(box);
       return;
     }
-    const posH = kid(anc, 'positionH'), posV = kid(anc, 'positionV');
-    const off = (p: Element | null) => kid(p, 'posOffset') ? num(text(kid(p, 'posOffset')), 0) / EMU_PER_PX : null;
-    const wrapEl = kids(anc).find(k => /^wrap/.test(k.localName));
+    const posH = ooxmlChild(anc, 'positionH'), posV = ooxmlChild(anc, 'positionV');
+    const off = (p: Element | null) => ooxmlChild(p, 'posOffset') ? ooxmlNum(ooxmlText(ooxmlChild(p, 'posOffset')), 0) / EMU_PER_PX : null;
+    const wrapEl = ooxmlChildren(anc).find(k => /^wrap/.test(k.localName));
     const wrapName = wrapEl ? wrapEl.localName : 'wrapNone';
-    const sp = at(anc, 'simplePos') === '1' ? kid(anc, 'simplePos') : null;
+    const sp = ooxmlAttr(anc, 'simplePos') === '1' ? ooxmlChild(anc, 'simplePos') : null;
     const spec: WFloatSpec = {
-      rH: sp ? 'page' : (at(posH, 'relativeFrom') || 'column'), offH: sp ? num(at(sp, 'x'), 0) / EMU_PER_PX : off(posH), alH: text(kid(posH, 'align')).trim() || null,
-      rV: sp ? 'page' : (at(posV, 'relativeFrom') || 'paragraph'), offV: sp ? num(at(sp, 'y'), 0) / EMU_PER_PX : off(posV), alV: text(kid(posV, 'align')).trim() || null,
+      rH: sp ? 'page' : (ooxmlAttr(posH, 'relativeFrom') || 'column'), offH: sp ? ooxmlNum(ooxmlAttr(sp, 'x'), 0) / EMU_PER_PX : off(posH), alH: ooxmlText(ooxmlChild(posH, 'align')).trim() || null,
+      rV: sp ? 'page' : (ooxmlAttr(posV, 'relativeFrom') || 'paragraph'), offV: sp ? ooxmlNum(ooxmlAttr(sp, 'y'), 0) / EMU_PER_PX : off(posV), alV: ooxmlText(ooxmlChild(posV, 'align')).trim() || null,
       wrap: wrapName === 'wrapTopAndBottom' ? 'topBottom' : (wrapName === 'wrapNone' ? 'none' : 'square'),
-      behind: at(anc, 'behindDoc') === '1' || at(anc, 'behindDoc') === 'true',
-      dist: { l: num(at(anc, 'distL'), 0) / EMU_PER_PX, r: num(at(anc, 'distR'), 0) / EMU_PER_PX, t: num(at(anc, 'distT'), 0) / EMU_PER_PX, b: num(at(anc, 'distB'), 0) / EMU_PER_PX }
+      behind: ooxmlAttr(anc, 'behindDoc') === '1' || ooxmlAttr(anc, 'behindDoc') === 'true',
+      dist: { l: ooxmlNum(ooxmlAttr(anc, 'distL'), 0) / EMU_PER_PX, r: ooxmlNum(ooxmlAttr(anc, 'distR'), 0) / EMU_PER_PX, t: ooxmlNum(ooxmlAttr(anc, 'distT'), 0) / EMU_PER_PX, b: ooxmlNum(ooxmlAttr(anc, 'distB'), 0) / EMU_PER_PX }
     };
     this.placeFloat(spec, shape, w, hh, pb, ctx);
   },
@@ -792,7 +792,7 @@ const docxFlow = {
     let x = spec.offH !== null ? refL + spec.offH :
       (spec.alH === 'center' ? refL + (refW - w) / 2 : (spec.alH === 'right' || spec.alH === 'outside' ? refL + refW - w : refL));
     const pLeft = mL + ptToPx(pb.geo ? pb.geo.indL : 0);
-    const holder = h('span', 'ofd-anc');
+    const holder = htmlEl('span', 'ofd-anc');
     holder.style.width = w + 'px';
     holder.style.height = hh + 'px';
     holder.appendChild(shape);
@@ -847,15 +847,15 @@ const docxFlow = {
 
   // ---- 図 (VML: Word 2003 までの形式から変換された文書に多い) ----------------------------------
   async vml(c: Element, pb: WParaBuilder, ctx: WRenderCtx) {
-    for (const s of kids(c)) {
+    for (const s of ooxmlChildren(c)) {
       if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline', 'arc'].includes(s.localName)) continue;
-      const st = vmlStyle(at(s, 'style'));
+      const st = vmlStyle(ooxmlAttr(s, 'style'));
       const el = await this.vmlShape(s, ctx, st);
       if (!el) continue;
       const w = parseFloat(el.style.width) || 0, hh = parseFloat(el.style.height) || 0;
       if (st.position === 'absolute' && !(st['mso-position-horizontal-relative'] === 'char' && !st['mso-position-vertical-relative'])) {
-        const wrap = all(s, 'wrap')[0];
-        const wt = wrap ? at(wrap, 'type') : null;
+        const wrap = ooxmlAll(s, 'wrap')[0];
+        const wt = wrap ? ooxmlAttr(wrap, 'type') : null;
         const rel = (v: string | undefined, d: string) => (({ page: 'page', margin: 'margin', text: d, char: 'character', line: 'line',
           'left-margin-area': 'leftMargin', 'right-margin-area': 'rightMargin', 'top-margin-area': 'topMargin', 'bottom-margin-area': 'bottomMargin' } as Record<string, string>)[v!] || d);
         const spec: WFloatSpec = {
@@ -872,7 +872,7 @@ const docxFlow = {
         el.style.top = '0';
         this.placeFloat(spec, el, w, hh, pb, ctx);
       } else {
-        const box = h('span', 'ofd-inl');
+        const box = htmlEl('span', 'ofd-inl');
         box.style.width = w + 'px';
         box.style.height = hh + 'px';
         el.style.left = '0';
@@ -886,28 +886,28 @@ const docxFlow = {
     const ln = s.localName;
     let w = vmlLen(st.width) || 0, hh = vmlLen(st.height) || 0;
     if (scale) { w *= scale.x; hh *= scale.y; }
-    const el = h('div', 'oc-shape ofd-vml');
+    const el = htmlEl('div', 'oc-shape ofd-vml');
     if (ln === 'line') {
-      const fr = (at(s, 'from') || '0,0').split(','), to = (at(s, 'to') || '0,0').split(',');
+      const fr = (ooxmlAttr(s, 'from') || '0,0').split(','), to = (ooxmlAttr(s, 'to') || '0,0').split(',');
       const x1 = vmlLen(fr[0]) || 0, y1 = vmlLen(fr[1]) || 0, x2 = vmlLen(to[0]) || 0, y2 = vmlLen(to[1]) || 0;
       w = Math.max(1, Math.abs(x2 - x1)); hh = Math.max(1, Math.abs(y2 - y1));
       st['margin-left'] = (Math.min(x1, x2) * 0.75) + 'pt';
       st['margin-top'] = (Math.min(y1, y2) * 0.75) + 'pt';
       const svg = svgEl('svg', { class: 'oc-geo', width: w, height: hh, viewBox: `0 0 ${w} ${hh}` });
       svg.appendChild(svgEl('line', { x1: x1 - Math.min(x1, x2), y1: y1 - Math.min(y1, y2), x2: x2 - Math.min(x1, x2), y2: y2 - Math.min(y1, y2),
-        stroke: vmlColor(at(s, 'strokecolor')) || '#000000', 'stroke-width': vmlLen(at(s, 'strokeweight') || '0.75pt') || 1 }));
+        stroke: vmlColor(ooxmlAttr(s, 'strokecolor')) || '#000000', 'stroke-width': vmlLen(ooxmlAttr(s, 'strokeweight') || '0.75pt') || 1 }));
       el.appendChild(svg);
     }
     el.style.width = w + 'px';
     el.style.height = hh + 'px';
     if (st.rotation) el.style.transform = 'rotate(' + parseFloat(st.rotation) + 'deg)';
     if (ln === 'group') {
-      const cs = (at(s, 'coordsize') || '1000,1000').split(',').map(Number);
-      const co = (at(s, 'coordorigin') || '0,0').split(',').map(Number);
+      const cs = (ooxmlAttr(s, 'coordsize') || '1000,1000').split(',').map(Number);
+      const co = (ooxmlAttr(s, 'coordorigin') || '0,0').split(',').map(Number);
       const sx = w / (cs[0] || 1), sy = hh / (cs[1] || 1);
-      for (const c of kids(s)) {
+      for (const c of ooxmlChildren(s)) {
         if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline'].includes(c.localName)) continue;
-        const cst = vmlStyle(at(c, 'style'));
+        const cst = vmlStyle(ooxmlAttr(c, 'style'));
         const cw = (Number(parseFloat(cst.width)) || 0) * sx, ch = (Number(parseFloat(cst.height)) || 0) * sy;
         const sub = Object.assign({}, cst, { width: cw + 'px', height: ch + 'px' });
         const ce = await this.vmlShape(c, ctx, sub);
@@ -918,13 +918,13 @@ const docxFlow = {
       }
       return el;
     }
-    const imd = kid(s, 'imagedata');
+    const imd = ooxmlChild(s, 'imagedata');
     if (imd) {
-      const id = rid(imd) || at(imd, 'relid');
+      const id = ooxmlRelId(imd) || ooxmlAttr(imd, 'relid');
       const rel = id ? ctx.rels.get(id) : null;
       const m = rel && !rel.external ? await this.media.get(rel.target) : null;
       if (m && m.url) {
-        const img = h('img');
+        const img = htmlEl('img');
         img.alt = '';
         img.src = m.url;
         img.draggable = false;
@@ -940,38 +940,38 @@ const docxFlow = {
       return el;
     }
     if (ln !== 'line') {
-      const filled = !/^(f|false)$/i.test(at(s, 'filled') || '');
-      const stroked = !/^(f|false)$/i.test(at(s, 'stroked') || '');
-      const fillEl = kid(s, 'fill');
-      const fc = filled ? (vmlColor(at(fillEl, 'color')) || vmlColor(at(s, 'fillcolor')) || '#FFFFFF') : null;
-      const sc = stroked ? (vmlColor(at(kid(s, 'stroke'), 'color')) || vmlColor(at(s, 'strokecolor')) || '#000000') : null;
-      const sw = vmlLen(at(s, 'strokeweight') || '0.75pt') || 1;
-      const isText = /t202/.test(at(s, 'type') || '') || !!kid(s, 'textbox');
-      const custom = ln === 'shape' && at(s, 'path') && !isText;
+      const filled = !/^(f|false)$/i.test(ooxmlAttr(s, 'filled') || '');
+      const stroked = !/^(f|false)$/i.test(ooxmlAttr(s, 'stroked') || '');
+      const fillEl = ooxmlChild(s, 'fill');
+      const fc = filled ? (vmlColor(ooxmlAttr(fillEl, 'color')) || vmlColor(ooxmlAttr(s, 'fillcolor')) || '#FFFFFF') : null;
+      const sc = stroked ? (vmlColor(ooxmlAttr(ooxmlChild(s, 'stroke'), 'color')) || vmlColor(ooxmlAttr(s, 'strokecolor')) || '#000000') : null;
+      const sw = vmlLen(ooxmlAttr(s, 'strokeweight') || '0.75pt') || 1;
+      const isText = /t202/.test(ooxmlAttr(s, 'type') || '') || !!ooxmlChild(s, 'textbox');
+      const custom = ln === 'shape' && ooxmlAttr(s, 'path') && !isText;
       if ((fc || sc) && !custom && w > 0 && hh > 0) {
         const svg = svgEl('svg', { class: 'oc-geo', width: w, height: hh, viewBox: `0 0 ${w} ${hh}` });
         let g;
         if (ln === 'oval') g = svgEl('ellipse', { cx: w / 2, cy: hh / 2, rx: Math.max(0, w / 2 - sw / 2), ry: Math.max(0, hh / 2 - sw / 2) });
         else {
-          const arc = ln === 'roundrect' ? (parseFloat(at(s, 'arcsize') || '0.2') / (/f$/.test(at(s, 'arcsize') || '') ? 65536 : 1)) : 0;
+          const arc = ln === 'roundrect' ? (parseFloat(ooxmlAttr(s, 'arcsize') || '0.2') / (/f$/.test(ooxmlAttr(s, 'arcsize') || '') ? 65536 : 1)) : 0;
           g = svgEl('rect', { x: sw / 2, y: sw / 2, width: Math.max(0, w - sw), height: Math.max(0, hh - sw), rx: Math.min(w, hh) * arc });
         }
         g.setAttribute('fill', fc || 'none');
-        const op = at(fillEl, 'opacity');
+        const op = ooxmlAttr(fillEl, 'opacity');
         if (op) g.setAttribute('fill-opacity', String(parseFloat(op) / (/f$/.test(op) ? 65536 : 1)));
         g.setAttribute('stroke', sc || 'none');
         g.setAttribute('stroke-width', String(sw));
         svg.appendChild(g);
         el.appendChild(svg);
       }
-      const tbx = kid(s, 'textbox');
-      const content = tbx ? all(tbx, 'txbxContent')[0] : null;
+      const tbx = ooxmlChild(s, 'textbox');
+      const content = tbx ? ooxmlAll(tbx, 'txbxContent')[0] : null;
       if (content) {
-        const t = h('div', 'oc-tx');
-        const ins = (at(tbx, 'inset') || '7.2pt,3.6pt,7.2pt,3.6pt').split(',');
+        const t = htmlEl('div', 'oc-tx');
+        const ins = (ooxmlAttr(tbx, 'inset') || '7.2pt,3.6pt,7.2pt,3.6pt').split(',');
         const iv = (i: number, d: string) => vmlLen(ins[i] || d) ?? vmlLen(d);
         t.style.padding = iv(1, '3.6pt') + 'px ' + iv(2, '7.2pt') + 'px ' + iv(3, '3.6pt') + 'px ' + iv(0, '7.2pt') + 'px';
-        if (/layout-flow:\s*vertical/.test(at(tbx, 'style') || '')) t.style.writingMode = 'vertical-rl';
+        if (/layout-flow:\s*vertical/.test(ooxmlAttr(tbx, 'style') || '')) t.style.writingMode = 'vertical-rl';
         this.renderTxbx(t, content, ctx);
         el.appendChild(t);
       }
@@ -1011,7 +1011,7 @@ const docxFlow = {
       });
       work.forEach(([p, a, t], i) => {
         const { x, segW } = reads[i];
-        const indL = ptToPx((a.P.indL || 0) / TW);
+        const indL = ptToPx((a.P.indL || 0) / TWIPS_PER_PT);
         if (!a.stops) a.stops = [...(a.P.tabs || new Map()).values()].filter(s => s.val !== 'clear' && s.val !== 'bar').map(s => ({ pos: twPx(s.pos) - indL, val: s.val, leader: s.leader })).sort((u, v) => u.pos - v.pos);
         const st = a.stops.find(s => s.pos > x + 1);
         let target, kind: string | null = 'left', leader = null;

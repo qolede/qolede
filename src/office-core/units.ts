@@ -2,5 +2,5 @@
 // docx (07-docx)・ページ割り (08-page-flow)・DOC (09-doc)・RTF の図形 (16-rtf-shape) が使う。0.441 までは 07-docx.ts にあった。
 import { ptToPx } from './prelude';
 
-export const TW = 20;                              // 1pt = 20 twip
-export const twPx = (t: number) => ptToPx(t / TW);
+export const TWIPS_PER_PT = 20;                              // 1pt = 20 twip
+export const twPx = (t: number) => ptToPx(t / TWIPS_PER_PT);

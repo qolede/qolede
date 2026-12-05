@@ -4,7 +4,7 @@
 // ハンドル (H) はオブジェクトの後ろのハンドルの流れにあるので、ここでは読まない (数だけ返し、呼ぶ側がハンドルの流れから読む)。
 import type { DwgBitReader } from './dwg-bits';
 
-export type P3 = [number, number, number];
+export type DwgPoint3 = [number, number, number];
 /** CMC (仕様書 2.11)。R2004 から 番号 BS・値 BL・種類 RC (1 色の名前・2 色見本の名前が続く)。R2000 までは番号 BS だけ */
 export function readDwgCmc(r: DwgBitReader, T: () => string, v: number): { index: number; rgb: number | null; raw?: number } {
   const idx = r.readBS();
@@ -18,7 +18,7 @@ export function readDwgCmc(r: DwgBitReader, T: () => string, v: number): { index
 }
 
 /** 埋め込まれた複数行の文字 (R2018 の複数行の属性。仕様書 20.4.4 の「MTEXT の欄を図形の種類 (Entmode) から」) */
-export interface DwgEmbeddedMtext { ins: P3; xdir: P3; width: number; height: number; attachment: number; text: string; }
+export interface DwgEmbeddedMtext { ins: DwgPoint3; xdir: DwgPoint3; width: number; height: number; attachment: number; text: string; }
 export function readDwgEmbeddedMtext(r: DwgBitReader, T: () => string): DwgEmbeddedMtext {
   // 図形の共通の部分 (データの流れの分だけ。ハンドルはハンドルの流れ)
   r.readBB();                  // 種類 (entmode)
@@ -34,9 +34,9 @@ export function readDwgEmbeddedMtext(r: DwgBitReader, T: () => string): DwgEmbed
   r.readBS();                  // 非表示
   r.readUnsignedByte();        // 線の太さ
   // MTEXT の欄 (20.4.46 と同じ並び。R2007 からの四角の高さを含む)
-  const ins = r.read3BD() as P3;
+  const ins = r.read3BD() as DwgPoint3;
   r.read3BD();                 // 押し出し
-  const xdir = r.read3BD() as P3;
+  const xdir = r.read3BD() as DwgPoint3;
   const width = r.readBD();
   r.readBD();                  // 四角の高さ
   const height = r.readBD();
@@ -49,11 +49,11 @@ export function readDwgEmbeddedMtext(r: DwgBitReader, T: () => string): DwgEmbed
 
 /** MULTILEADER の読み取りの結果 (描くのに使う分だけ) */
 export interface DwgMLeader {
-  roots: { conn: P3 | null; dir: P3 | null; doglegLen: number; lines: P3[][] }[];
+  roots: { conn: DwgPoint3 | null; dir: DwgPoint3 | null; doglegLen: number; lines: DwgPoint3[][] }[];
   lineHandles: number;          // 線ごとのハンドル (R2010 から 線種・矢印の 2 つずつ) の数
   scale: number; textHeight: number; arrowSize: number; landingGap: number;
-  text: { content: string; loc: P3; dir: P3; rot: number; width: number; height: number; spacing: number; color: { index: number; rgb: number | null; raw?: number }; align: number } | null;
-  block: { loc: P3; scale: P3; rot: number; color: { index: number; rgb: number | null; raw?: number } } | null;
+  text: { content: string; loc: DwgPoint3; dir: DwgPoint3; rot: number; width: number; height: number; spacing: number; color: { index: number; rgb: number | null; raw?: number }; align: number } | null;
+  block: { loc: DwgPoint3; scale: DwgPoint3; rot: number; color: { index: number; rgb: number | null; raw?: number } } | null;
   /** 文字・ブロックの後ろの、図形の欄 */
   leaderType: number; leaderColor: { index: number; rgb: number | null; raw?: number }; landing: boolean; dogleg: boolean; landingDist: number; styleArrowSize: number;
 }
@@ -69,18 +69,18 @@ export function readDwgMLeader(r: DwgBitReader, T: () => string, v: number): Dwg
   const nRoots = count(r.readBL());
   for (let i = 0; i < nRoots; i++) {
     const hasPt = r.readBit(), hasDir = r.readBit();
-    const conn = hasPt ? r.read3BD() as P3 : null;
-    const dir = hasDir ? r.read3BD() as P3 : null;
+    const conn = hasPt ? r.read3BD() as DwgPoint3 : null;
+    const dir = hasDir ? r.read3BD() as DwgPoint3 : null;
     const nb = count(r.readBL());
     for (let k = 0; k < nb; k++) { r.read3BD(); r.read3BD(); }
     r.readBL();              // 根の番号
     const doglegLen = r.readBD();
     const nl = count(r.readBL());
-    const lines: P3[][] = [];
+    const lines: DwgPoint3[][] = [];
     for (let j = 0; j < nl; j++) {
       const np = count(r.readBL());
-      const pts: P3[] = [];
-      for (let k = 0; k < np; k++) pts.push(r.read3BD() as P3);
+      const pts: DwgPoint3[] = [];
+      for (let k = 0; k < np; k++) pts.push(r.read3BD() as DwgPoint3);
       // 区切りの数と始め・終わりの点の組。仕様書は「区切りの数・区間の番号・組の数」の 3 つの BL と書くが、見本 (R2000〜R2013 の 4 件)
       // では BL 1 つの後に組が続き、そう読んだときだけ後ろの内容 (文字の高さ 4・矢印 4・隙間 2) が DXF と合う
       const nlb = count(r.readBL());
@@ -112,8 +112,8 @@ export function readDwgMLeader(r: DwgBitReader, T: () => string, v: number): Dwg
   if (r.readBit()) {
     const content = T();
     r.read3BD();             // 法線
-    const loc = r.read3BD() as P3;
-    const dir = r.read3BD() as P3;
+    const loc = r.read3BD() as DwgPoint3;
+    const dir = r.read3BD() as DwgPoint3;
     const rot = r.readBD();
     const width = r.readBD();
     const height = r.readBD();
@@ -134,8 +134,8 @@ export function readDwgMLeader(r: DwgBitReader, T: () => string, v: number): Dwg
     text = { content, loc, dir, rot, width, height, spacing, color, align };
   } else if (r.readBit()) {
     r.read3BD();             // 法線
-    const loc = r.read3BD() as P3;
-    const sc = r.read3BD() as P3;
+    const loc = r.read3BD() as DwgPoint3;
+    const sc = r.read3BD() as DwgPoint3;
     const rot = r.readBD();
     const color = readDwgCmc(r, T, v);
     for (let k = 0; k < 16; k++) r.readBD();   // 変換の行列

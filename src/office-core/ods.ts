@@ -18,7 +18,7 @@
 // =================================================================================================
 import { ODS_CELLS, ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, num, parseXml, safeUrl } from './prelude';
+import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, safeUrl } from './prelude';
 import { maxDigitWidth } from './sheet-view';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
@@ -27,7 +27,7 @@ import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlDrawing, XlFont,
 // ---- XML の小道具と長さ (【変更 0.854】odf-xml.ts に移した。同じ名前で出し直す) ------------------------
 import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath, pxToPt } from './odf-xml';
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
-export { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath };
+// 【削除 0.1012】odf-xml の小道具の中継の export (odt・odp は odf-xml から読む。0.1012 のレビュー R2)
 
 // ---- 日付・時刻の値 ------------------------------------------------------------------------------
 /** office:date-value (2026-11-06 / 2026-11-06T13:45:00.5) → Excel の 1900 年基準の通し番号 */
@@ -81,15 +81,15 @@ function dataStyleCode(st: Element): string | null {
       case 'fill-character': break;
       case 'number': {
         // 【修正 0.760】桁数は 0〜30 に切る (Excel の上限)。0.755 までは number:decimal-places="300000000" で 3 億文字の書式記号を作った
-        const dec = digits(num(odfAttr(e, 'decimal-places'), 0));
-        const minDec = digits(num(odfAttr(e, 'min-decimal-places'), dec));
-        const minInt = num(odfAttr(e, 'min-integer-digits'), 1);
+        const dec = digits(ooxmlNum(odfAttr(e, 'decimal-places'), 0));
+        const minDec = digits(ooxmlNum(odfAttr(e, 'min-decimal-places'), dec));
+        const minInt = ooxmlNum(odfAttr(e, 'min-integer-digits'), 1);
         const group = odfAttr(e, 'grouping') === 'true';
         let ip = '0'.repeat(Math.max(0, Math.min(minInt, 30))) || '#';
         if (group) ip = minInt <= 0 ? '#,###' : (minInt === 1 ? '#,##0' : '#,' + ip);
         let fp = '';
         if (dec > 0) fp = '.' + '0'.repeat(Math.min(dec, minDec)) + '#'.repeat(Math.max(0, dec - minDec));
-        const factor = num(odfAttr(e, 'display-factor'), 1);
+        const factor = ooxmlNum(odfAttr(e, 'display-factor'), 1);
         let scale = '';
         if (factor === 1000) scale = ',';
         else if (factor === 1000000) scale = ',,';
@@ -97,7 +97,7 @@ function dataStyleCode(st: Element): string | null {
         // 0.766 までは除数を捨て、100 で割って見せる数量が 100 倍に見えた (0.680 のレビューの FODS の表示用除数)
         else if (factor !== 1) return null;
         // 【修正 0.769】数字の間に置く文字 (number:position は小数点から左へ数えた桁)。0.766 までは位置を見ずに後ろに足した (0.680 のレビューの FODS の区切り文字)
-        const emb = odfChildren(e, 'embedded-text').map(t => ({ pos: Math.max(0, Math.min(30, num(odfAttr(t, 'position'), 0))), s: quoteLit(t.textContent || '') }));
+        const emb = odfChildren(e, 'embedded-text').map(t => ({ pos: Math.max(0, Math.min(30, ooxmlNum(odfAttr(t, 'position'), 0))), s: quoteLit(t.textContent || '') }));
         if (emb.length && !group) {
           // 【変更 0.820】文字の左にも桁の置き場を 1 つ残す (pos + 1 桁)。0.819 までは pos 桁にしたので、文字が頭に来て
           // 12345 の位置 3 の - が「-12345」になった (0.680 のレビューの FODS の区切り文字。旧 0.795 の直し)
@@ -120,25 +120,25 @@ function dataStyleCode(st: Element): string | null {
         break;
       }
       case 'scientific-number': {
-        const dec = digits(num(odfAttr(e, 'decimal-places'), 2));
-        const exp = digits(num(odfAttr(e, 'min-exponent-digits'), 2));
+        const dec = digits(ooxmlNum(odfAttr(e, 'decimal-places'), 2));
+        const exp = digits(ooxmlNum(odfAttr(e, 'min-exponent-digits'), 2));
         // 【修正 0.769】指数の間隔 (exponent-interval。工学表記の 3 など) と指数の符号 (forced-exponent-sign)。
         // 0.766 までは読まず、指数をいつも 1 刻み・+ 付きで出した (0.680 のレビューの FODS の指数間隔)
-        const iv = Math.max(1, Math.min(9, num(odfAttr(e, 'exponent-interval'), 1)));
+        const iv = Math.max(1, Math.min(9, ooxmlNum(odfAttr(e, 'exponent-interval'), 1)));
         const sign = odfAttr(e, 'forced-exponent-sign') === 'false' ? 'E-' : 'E+';
         out += '#'.repeat(iv - 1) + '0' + (dec > 0 ? '.' + '0'.repeat(Math.min(30, dec)) : '') + sign + '0'.repeat(Math.max(1, Math.min(9, exp)));
         break;
       }
       case 'fraction': {
-        const mi = num(odfAttr(e, 'min-integer-digits'), 0);
+        const mi = ooxmlNum(odfAttr(e, 'min-integer-digits'), 0);
         const dv = odfAttr(e, 'denominator-value');
-        const nd = Math.max(1, Math.min(9, num(odfAttr(e, 'min-numerator-digits'), 1)));
-        let dd = Math.max(1, Math.min(9, num(odfAttr(e, 'min-denominator-digits'), 1)));
+        const nd = Math.max(1, Math.min(9, ooxmlNum(odfAttr(e, 'min-numerator-digits'), 1)));
+        let dd = Math.max(1, Math.min(9, ooxmlNum(odfAttr(e, 'min-denominator-digits'), 1)));
         // 【修正 0.769】分母の上限 (max-denominator-value)。9・99・999・9999 は桁数で表せる。それ以外 (4 など) は書式記号で表せないので、
         // 書かれた表示の文字を使う。0.766 までは上限を見ず、上限より大きい分母で出した (0.680 のレビューの FODS の分母の上限)
         const maxDen = odfAttr(e, 'max-denominator-value');
         if (!dv && maxDen) {
-          const md = num(maxDen, 0);
+          const md = ooxmlNum(maxDen, 0);
           const k = [9, 99, 999, 9999].indexOf(md);
           if (k < 0) return null;
           dd = k + 1;
@@ -179,7 +179,7 @@ function dataStyleCode(st: Element): string | null {
         break;
       }
       case 'seconds': {
-        const dec = digits(num(odfAttr(e, 'decimal-places'), 0));
+        const dec = digits(ooxmlNum(odfAttr(e, 'decimal-places'), 0));
         const kinds = odfChildren(st).map(odfLocalName);
         const before = kinds.slice(0, kinds.indexOf('seconds'));
         const over = kind === 'time-style' && odfAttr(st, 'truncate-on-overflow') === 'false';
@@ -311,7 +311,7 @@ function fontOf(set: OdsStyleSet, t: Record<string, string>): XlFont {
   const color = t['use-window-font-color'] === 'true' && !t['color'] ? null : hex6(t['color']);
   const lift = /^super/.test(pos) ? 1 : (/^sub/.test(pos) ? -1 : Math.sign(parseFloat(pos) || 0));
   return {
-    name: cleanFont(nm), sz, b: t['font-weight'] === 'bold' || num(t['font-weight'], 0) >= 600, i: t['font-style'] === 'italic' || t['font-style'] === 'oblique',
+    name: cleanFont(nm), sz, b: t['font-weight'] === 'bold' || ooxmlNum(t['font-weight'], 0) >= 600, i: t['font-style'] === 'italic' || t['font-style'] === 'oblique',
     u: ul && ul !== 'none' ? (t['text-underline-type'] === 'double' ? 'double' : 'single') : null,
     strike: !!strike && strike !== 'none', color,
     va: lift > 0 ? 'superscript' : (lift < 0 ? 'subscript' : null)
@@ -356,7 +356,7 @@ function xfOf(set: OdsStyleSet, p: OdsProps, fmtCode: string | null): XlXf {
   const v = c['vertical-align'] ? (V_ALIGN[c['vertical-align']] || null) : null;
   const wrap = c['wrap-option'] === 'wrap';
   const indentPx = odfLenPx(p.para['margin-left']) || 0;
-  const rotDeg = num(c['rotation-angle'], 0);
+  const rotDeg = ooxmlNum(c['rotation-angle'], 0);
   const vert = c['direction'] === 'ttb' || p.para['writing-mode'] === 'tb-rl';
   let rot = 0;
   if (vert) rot = 255;
@@ -497,7 +497,7 @@ function cellText(cell: Element, set: OdsStyleSet): CellText {
       if (n.nodeType === 3) { push((n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '), f); continue; }   // ODF の空白は 1 つにまとめる (続く空白は text:s で書かれる)
       if (n.nodeType !== 1) continue;
       const e = n as Element, k = odfLocalName(e);
-      if (k === 's') push(' '.repeat(Math.min(1000, num(odfAttr(e, 'c'), 1))), f);
+      if (k === 's') push(' '.repeat(Math.min(1000, ooxmlNum(odfAttr(e, 'c'), 1))), f);
       else if (k === 'tab') push('\t', f);
       else if (k === 'line-break') push('\n', f);
       else if (k === 'span') {
@@ -556,7 +556,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
   // 固定した行と列 (分割の種類 2 = 固定)
   const hFix = cfg['HorizontalSplitMode'] === '2', vFix = cfg['VerticalSplitMode'] === '2';
   if (hFix || vFix) {
-    const cols = hFix ? num(cfg['HorizontalSplitPosition'], 0) : 0, rows = vFix ? num(cfg['VerticalSplitPosition'], 0) : 0;
+    const cols = hFix ? ooxmlNum(cfg['HorizontalSplitPosition'], 0) : 0, rows = vFix ? ooxmlNum(cfg['VerticalSplitPosition'], 0) : 0;
     if (cols > 0 || rows > 0) sh.freeze = { rows, cols };
   }
   // 列 (列ごとの既定の書式は、書式の書かれていないセルに使う)
@@ -571,7 +571,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       const k = odfLocalName(e);
       if (k === 'table-columns' || k === 'table-header-columns' || k === 'table-column-group') { readCols(e, gh || groupOff(e)); continue; }
       if (k !== 'table-column') continue;
-      const rep = Math.max(1, Math.min(SHEET_COLS, num(odfAttr(e, 'number-columns-repeated'), 1)));
+      const rep = Math.max(1, Math.min(SHEET_COLS, ooxmlNum(odfAttr(e, 'number-columns-repeated'), 1)));
       const cs = set.col.get(odfAttr(e, 'style-name') || '');
       const wPx = odfLenPx(odfAttr(odfChild(cs, 'table-column-properties'), 'column-width'));
       const vis = odfAttr(e, 'visibility');
@@ -589,7 +589,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
   let r0 = 0, cells = 0;
   const readRow = (row: Element, gh: boolean) => {
     const r = r0 + 1;   // この行 (繰り返しの 1 回目) の番号
-    const rep0 = Math.max(1, num(odfAttr(row, 'number-rows-repeated'), 1));
+    const rep0 = Math.max(1, ooxmlNum(odfAttr(row, 'number-rows-repeated'), 1));
     const rp = odfChild(set.row.get(odfAttr(row, 'style-name') || ''), 'table-row-properties');
     const hPx = odfLenPx(odfAttr(rp, 'row-height'));
     const vis = odfAttr(row, 'visibility');
@@ -603,7 +603,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       if (cc >= SHEET_COLS) break;
       const k = odfLocalName(ce);
       if (k !== 'table-cell' && k !== 'covered-table-cell') continue;
-      const rep = Math.max(1, num(odfAttr(ce, 'number-columns-repeated'), 1));
+      const rep = Math.max(1, ooxmlNum(odfAttr(ce, 'number-columns-repeated'), 1));
       if (k === 'covered-table-cell') { cc += rep; continue; }   // 結合に覆われたセル (値が残っていても出さない)
       const styleName = odfAttr(ce, 'style-name') || rowDefault || colDefault[cc] || null;
       const types = oaAll(ce, 'value-type');   // office:value-type と calcext:value-type
@@ -613,7 +613,7 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       let v: XlCell['v'] = null, kind = 'n';
       if (types.includes('error')) { v = ct.text || '#N/A'; kind = 'e'; }
       else switch (vt) {
-        case 'float': case 'percentage': case 'currency': v = num(odfAttr(ce, 'value'), null); break;
+        case 'float': case 'percentage': case 'currency': v = ooxmlNum(odfAttr(ce, 'value'), null); break;
         case 'date': { const d = odfDateSerial(odfAttr(ce, 'date-value')); v = d === null ? null : d + X.dateShift; break; }
         case 'time': v = odfTimeFraction(odfAttr(ce, 'time-value')); break;
         case 'boolean': { const b = odfAttr(ce, 'boolean-value'); v = b === null ? null : (b === 'true' || b === '1'); kind = 'b'; break; }
@@ -628,8 +628,8 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
       const early = vt === 'date' && typeof v === 'number' && v < (X.dateShift ? 0 : 1);
       if (kind === 'n' && ct.text && (v === null || X.rawXf.has(s) || general || early)) { v = ct.text; kind = 's'; s = X.xfFor(styleName, true); }
       const rich = kind === 's' && ct.runs && ct.runs.length ? ct.runs : null;
-      const spanC = Math.max(1, num(odfAttr(ce, 'number-columns-spanned'), 1));
-      const spanR = Math.max(1, num(odfAttr(ce, 'number-rows-spanned'), 1));
+      const spanC = Math.max(1, ooxmlNum(odfAttr(ce, 'number-columns-spanned'), 1));
+      const spanR = Math.max(1, ooxmlNum(odfAttr(ce, 'number-rows-spanned'), 1));
       const frames = odfChildren(ce, 'frame');
       const any = v !== null && v !== '';
       const keep = any || (s !== 0 && visibleXf(s)) || spanC > 1 || spanR > 1 || frames.length > 0;

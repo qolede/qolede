@@ -4,13 +4,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// 【変更 0.1012】0.982 から表示の形のボタン (#text-mode-*) は操作盤の「整形 ▾」の中に入り、見えないまま押せなかった。押すのは要素の click() で行う
 import { chromium } from 'playwright-core';
 
 const html = process.argv[2], dir = process.argv[3], shots = process.argv[4];
 const names = fs.readdirSync(dir).filter(n => /\.(las|laz|ply|pcd|ptx|obj|e57|xyz|pts|csv)$/i.test(n));
 const data = names.map(n => fs.readFileSync(path.join(dir, n)).toString('base64'));
 if (shots) fs.mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ ...(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER } : { channel: 'msedge' }), headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ja-JP' });
@@ -53,14 +54,14 @@ try {
     await step('「点群」ボタン ' + n, async () => {
       await page.evaluate(n => window.EDelivViewer.jumpToFileName(n), n);
       await page.waitForTimeout(1000);
-      await page.locator('#text-mode-points').click({ timeout: 5000 });
+      await page.evaluate(id => document.getElementById(id).click(), 'text-mode-points');
       await page.waitForSelector('#view-md canvas.pv-canvas', { timeout: 30000 });
       await page.waitForTimeout(800);
       const info = await page.evaluate(() => (document.querySelector('#view-md .pv-info') || {}).textContent || '');
       console.log('   ', n, info);
       if (!/テキスト/.test(info)) throw new Error('点群にならない: ' + info);
       await shot('csv-' + n.replace(/\W/g, '_'));
-      await page.locator('#text-mode-text').click();
+      await page.evaluate(id => document.getElementById(id).click(), 'text-mode-text');
     });
   }
   const first = names.find(n => /\.las$/i.test(n)) || names[0];

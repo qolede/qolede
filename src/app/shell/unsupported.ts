@@ -1,5 +1,5 @@
 // 【追加 0.445】「このファイルは表示できません」の案内を出す。表示の振り分け (shell/preview-strategies)・Office の表示 (formats/office/office-view)・
-// TIFF のページ送り (16-layers-pages) が使う。0.444 までは 06-preview.ts にあり、Office の表示は案内のために
+// TIFF のページ送り (formats/image/tiff-pager)・書庫・音声・動画・テキストの表示などが使う (0.1012 で注釈の名前を今のものに)。0.444 までは 06-preview.ts にあり、Office の表示は案内のために
 // 振り分けのファイルを読んでいた (振り分けも Office の表示を読むので、互いに読み合っていた)。中身は変えずに移した。
 import { pageEl } from '../base/prelude';
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 まではこのファイルにあった (案内を出すときに、図面の案内の印を下ろす)

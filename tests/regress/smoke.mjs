@@ -15,7 +15,7 @@ const files = ['PHOTO/P0000001.JPG', 'PHOTO/P0000002.JPG', 'tiff viewer/32bpp-No
 const data = files.map(f => fs.readFileSync(f).toString('base64'));
 const names = files.map(f => path.basename(f));
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];
 let skipped = 0;   // 【追加 0.375】数えなかった知らせ (開発サーバーのとき)
 try {

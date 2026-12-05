@@ -288,7 +288,7 @@
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },
  {
-  "file": "app/base/dataset-reset.ts",
+  "file": "app/shell/dataset-reset.ts",
   "match": "fileTreeEl.innerHTML = ''",
   "method": "fixed",
   "why": "空にするだけ"

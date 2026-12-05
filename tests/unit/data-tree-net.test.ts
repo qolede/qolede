@@ -2,7 +2,9 @@
 // 【追加 0.558】formats/data/data-tree.ts を分ける前のコードで取った記録 (__snapshots__) と比べる安全網。
 // show が作る DOM・検索の結果・stats・kids・parse の出力を形式ごとに見る。記録は分割の前の 0.547 のコードで作った。
 import { afterEach, describe, expect, test } from 'vitest';
-import { DataTree, LandXml, XmlInTree } from '../../src/app/formats/data/data-tree';
+import { DataTree } from '../../src/app/formats/data/data-tree';
+import { LandXml } from '../../src/app/formats/landxml/landxml-summary';
+import { XmlInTree } from '../../src/app/delivery/xml-in-tree';
 import { isTreeManagementXml } from '../../src/app/delivery/xml-in-tree';
 
 const EVIL = '<img src=x onerror=a>&"';

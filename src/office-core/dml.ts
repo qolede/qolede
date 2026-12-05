@@ -1,4 +1,4 @@
-import { EMU_PER_PX, all, at, dmlColor, fontStack, h, imagePlaceholder, kid, kids, num, path, readRels, rid, svgEl } from './prelude';
+import { EMU_PER_PX, ooxmlAll, ooxmlAttr, dmlColor, fontStack, htmlEl, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
@@ -38,9 +38,9 @@ export const Dml = (() => {
 
   function adjOf(geom: Element | null) {
     const av: Record<string, number> = {};
-    for (const gd of kids(kid(geom, 'avLst'), 'gd')) {
-      const m = /^val\s+(-?\d+)/.exec(at(gd, 'fmla') || '');
-      if (m) av[at(gd, 'name')!] = Number(m[1]);
+    for (const gd of ooxmlChildren(ooxmlChild(geom, 'avLst'), 'gd')) {
+      const m = /^val\s+(-?\d+)/.exec(ooxmlAttr(gd, 'fmla') || '');
+      if (m) av[ooxmlAttr(gd, 'name')!] = Number(m[1]);
     }
     return av;
   }
@@ -197,8 +197,8 @@ export const Dml = (() => {
   function customPath(geom: Element, w: number, h: number): DmlPath {
     const out: string[] = [];
     let open = false;
-    for (const p of kids(kid(geom, 'pathLst'), 'path')) {
-      const pw = num(at(p, 'w'), 0) || 1, ph = num(at(p, 'h'), 0) || 1;
+    for (const p of ooxmlChildren(ooxmlChild(geom, 'pathLst'), 'path')) {
+      const pw = ooxmlNum(ooxmlAttr(p, 'w'), 0) || 1, ph = ooxmlNum(ooxmlAttr(p, 'h'), 0) || 1;
       const sx = w / pw, sy = h / ph;
       const val = (v: string | null, isX: boolean) => {
         const n = Number(v);
@@ -207,17 +207,17 @@ export const Dml = (() => {
         return k !== undefined ? k : 0;
       };
       let cx = 0, cy = 0;
-      if (at(p, 'fill') === 'none') open = true;
-      for (const c of kids(p)) {
-        const pts = kids(c, 'pt').map(q => [val(at(q, 'x'), true), val(at(q, 'y'), false)]);
+      if (ooxmlAttr(p, 'fill') === 'none') open = true;
+      for (const c of ooxmlChildren(p)) {
+        const pts = ooxmlChildren(c, 'pt').map(q => [val(ooxmlAttr(q, 'x'), true), val(ooxmlAttr(q, 'y'), false)]);
         switch (c.localName) {
           case 'moveTo': if (pts[0]) { out.push('M' + f(pts[0][0]) + ',' + f(pts[0][1])); [cx, cy] = pts[0]; } break;
           case 'lnTo': if (pts[0]) { out.push('L' + f(pts[0][0]) + ',' + f(pts[0][1])); [cx, cy] = pts[0]; } break;
           case 'cubicBezTo': if (pts.length === 3) { out.push('C' + pts.map(q => f(q[0]) + ',' + f(q[1])).join(' ')); [cx, cy] = pts[2]; } break;
           case 'quadBezTo': if (pts.length === 2) { out.push('Q' + pts.map(q => f(q[0]) + ',' + f(q[1])).join(' ')); [cx, cy] = pts[1]; } break;
           case 'arcTo': {
-            const wr = val(at(c, 'wR'), true), hr = val(at(c, 'hR'), false);
-            const st = num(at(c, 'stAng'), 0) / 60000 * Math.PI / 180, sw = num(at(c, 'swAng'), 0) / 60000 * Math.PI / 180;
+            const wr = val(ooxmlAttr(c, 'wR'), true), hr = val(ooxmlAttr(c, 'hR'), false);
+            const st = ooxmlNum(ooxmlAttr(c, 'stAng'), 0) / 60000 * Math.PI / 180, sw = ooxmlNum(ooxmlAttr(c, 'swAng'), 0) / 60000 * Math.PI / 180;
             const ox = cx - wr * Math.cos(st), oy = cy - hr * Math.sin(st);
             const ex = ox + wr * Math.cos(st + sw), ey = oy + hr * Math.sin(st + sw);
             out.push(`A${f(wr)},${f(hr)} 0 ${Math.abs(sw) > Math.PI ? 1 : 0} ${sw > 0 ? 1 : 0} ${f(ex)},${f(ey)}`);
@@ -234,36 +234,36 @@ export const Dml = (() => {
   // 塗りと線 (図形の spPr と、図形の既定 style を合わせて決める)
   function fillOf(spPr: Element | null, style: Element | null, ctx: DmlCtx): DmlFill | null {
     const th = ctx.theme;
-    for (const c of kids(spPr)) {
+    for (const c of ooxmlChildren(spPr)) {
       switch (c.localName) {
         case 'noFill': return null;
         case 'solidFill': return dmlColor(c, th);
-        case 'pattFill': return dmlColor(kid(c, 'fgClr'), th) || dmlColor(kid(c, 'bgClr'), th);
+        case 'pattFill': return dmlColor(ooxmlChild(c, 'fgClr'), th) || dmlColor(ooxmlChild(c, 'bgClr'), th);
         case 'gradFill': {
-          const gs = kids(kid(c, 'gsLst'), 'gs').map(g => ({ pos: num(at(g, 'pos'), 0) / 100000, c: dmlColor(g, th) })).filter((g): g is { pos: number; c: DmlColor } => !!g.c);
+          const gs = ooxmlChildren(ooxmlChild(c, 'gsLst'), 'gs').map(g => ({ pos: ooxmlNum(ooxmlAttr(g, 'pos'), 0) / 100000, c: dmlColor(g, th) })).filter((g): g is { pos: number; c: DmlColor } => !!g.c);
           if (!gs.length) return null;
-          const lin = kid(c, 'lin');
-          return { grad: gs, ang: lin ? num(at(lin, 'ang'), 0) / 60000 : 90, color: gs[0].c.color, alpha: gs[0].c.alpha };
+          const lin = ooxmlChild(c, 'lin');
+          return { grad: gs, ang: lin ? ooxmlNum(ooxmlAttr(lin, 'ang'), 0) / 60000 : 90, color: gs[0].c.color, alpha: gs[0].c.alpha };
         }
         case 'grpFill': return ctx.grpFill || null;
         case 'blipFill': return { blip: c };
       }
     }
-    const ref = kid(style, 'fillRef');
-    if (ref && num(at(ref, 'idx'), 0) > 0) return dmlColor(ref, th);
+    const ref = ooxmlChild(style, 'fillRef');
+    if (ref && ooxmlNum(ooxmlAttr(ref, 'idx'), 0) > 0) return dmlColor(ref, th);
     return null;
   }
   function lineOf(spPr: Element | null, style: Element | null, ctx: DmlCtx, isConnector?: boolean): DmlLine | null {
     const th = ctx.theme;
-    const ln = kid(spPr, 'ln');
-    const ref = kid(style, 'lnRef');
-    const refIdx = ref ? num(at(ref, 'idx'), 0) : 0;
+    const ln = ooxmlChild(spPr, 'ln');
+    const ref = ooxmlChild(style, 'lnRef');
+    const refIdx = ref ? ooxmlNum(ooxmlAttr(ref, 'idx'), 0) : 0;
     let color: DmlColor | null = null;
-    let wEmu = ln ? num(at(ln, 'w'), null) : null;
+    let wEmu = ln ? ooxmlNum(ooxmlAttr(ln, 'w'), null) : null;
     if (ln) {
-      if (kid(ln, 'noFill')) return null;
-      const sf = kid(ln, 'solidFill') || kid(ln, 'gradFill');
-      if (sf) color = sf.localName === 'gradFill' ? dmlColor(kids(kid(sf, 'gsLst'), 'gs')[0], th) : dmlColor(sf, th);
+      if (ooxmlChild(ln, 'noFill')) return null;
+      const sf = ooxmlChild(ln, 'solidFill') || ooxmlChild(ln, 'gradFill');
+      if (sf) color = sf.localName === 'gradFill' ? dmlColor(ooxmlChildren(ooxmlChild(sf, 'gsLst'), 'gs')[0], th) : dmlColor(sf, th);
     }
     if (!color) {
       if (refIdx > 0) color = dmlColor(ref, th) || { color: '#000000', alpha: 1 };   // 【修正 0.374】lnRef に色が無ければ黒 (0.373 までは例外)
@@ -271,11 +271,11 @@ export const Dml = (() => {
       else color = { color: '#000000', alpha: 1 };
     }
     if (wEmu === null) wEmu = refIdx > 0 ? (th.lineW[refIdx - 1] || 9525) : 9525;
-    const dash = ln ? at(kid(ln, 'prstDash'), 'val') : null;
+    const dash = ln ? ooxmlAttr(ooxmlChild(ln, 'prstDash'), 'val') : null;
     const end = (n: string): DmlLineEnd | null => {
-      const e = ln ? kid(ln, n) : null;
-      const t = e ? at(e, 'type') : null;
-      return t && t !== 'none' ? { type: t, w: at(e, 'w') || 'med', len: at(e, 'len') || 'med' } : null;
+      const e = ln ? ooxmlChild(ln, n) : null;
+      const t = e ? ooxmlAttr(e, 'type') : null;
+      return t && t !== 'none' ? { type: t, w: ooxmlAttr(e, 'w') || 'med', len: ooxmlAttr(e, 'len') || 'med' } : null;
     };
     return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
   }
@@ -308,14 +308,14 @@ export const Dml = (() => {
   }
 
   function xfrmOf(spPr: Element | null): DmlXfrm | null {
-    const x = kid(spPr, 'xfrm');
+    const x = ooxmlChild(spPr, 'xfrm');
     if (!x) return null;
-    const o = kid(x, 'off'), e = kid(x, 'ext'), co = kid(x, 'chOff'), ce = kid(x, 'chExt');
+    const o = ooxmlChild(x, 'off'), e = ooxmlChild(x, 'ext'), co = ooxmlChild(x, 'chOff'), ce = ooxmlChild(x, 'chExt');
     return {
-      x: num(at(o, 'x'), 0), y: num(at(o, 'y'), 0), cx: num(at(e, 'cx'), 0), cy: num(at(e, 'cy'), 0),
-      chx: co ? num(at(co, 'x'), 0) : null, chy: co ? num(at(co, 'y'), 0) : null,
-      chcx: ce ? num(at(ce, 'cx'), 0) : null, chcy: ce ? num(at(ce, 'cy'), 0) : null,
-      rot: num(at(x, 'rot'), 0) / 60000, flipH: at(x, 'flipH') === '1', flipV: at(x, 'flipV') === '1'
+      x: ooxmlNum(ooxmlAttr(o, 'x'), 0), y: ooxmlNum(ooxmlAttr(o, 'y'), 0), cx: ooxmlNum(ooxmlAttr(e, 'cx'), 0), cy: ooxmlNum(ooxmlAttr(e, 'cy'), 0),
+      chx: co ? ooxmlNum(ooxmlAttr(co, 'x'), 0) : null, chy: co ? ooxmlNum(ooxmlAttr(co, 'y'), 0) : null,
+      chcx: ce ? ooxmlNum(ooxmlAttr(ce, 'cx'), 0) : null, chcy: ce ? ooxmlNum(ooxmlAttr(ce, 'cy'), 0) : null,
+      rot: ooxmlNum(ooxmlAttr(x, 'rot'), 0) / 60000, flipH: ooxmlAttr(x, 'flipH') === '1', flipV: ooxmlAttr(x, 'flipV') === '1'
     };
   }
   function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
@@ -329,14 +329,14 @@ export const Dml = (() => {
   // AlternateContent: 分かる方を選ぶ。スライサーなど知らない図は代替 (Fallback) にする。
   function choose(node: Element | null): Element | null | undefined {
     if (!node || node.localName !== 'AlternateContent') return node;
-    const ch = kid(node, 'Choice');
-    const pick = (e: Element | null) => e ? kids(e).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp', 'drawing', 'pict'].includes(k.localName)) : null;
+    const ch = ooxmlChild(node, 'Choice');
+    const pick = (e: Element | null) => e ? ooxmlChildren(e).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp', 'drawing', 'pict'].includes(k.localName)) : null;
     const c = pick(ch);
     if (c && c.localName === 'graphicFrame') {
-      const uri = at(path(c, 'graphic', 'graphicData'), 'uri') || '';
-      if (!/chart|diagram|picture/.test(uri)) return pick(kid(node, 'Fallback')) || c;
+      const uri = ooxmlAttr(ooxmlPath(c, 'graphic', 'graphicData'), 'uri') || '';
+      if (!/chart|diagram|picture/.test(uri)) return pick(ooxmlChild(node, 'Fallback')) || c;
     }
-    return c || pick(kid(node, 'Fallback'));
+    return c || pick(ooxmlChild(node, 'Fallback'));
   }
 
   // 図 1 つを描く。box は親の座標系での位置 (px)。
@@ -353,8 +353,8 @@ export const Dml = (() => {
   }
 
   async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
-    const g = h('div', 'oc-shape oc-grp');
-    const gp = kid(node, 'grpSpPr');
+    const g = htmlEl('div', 'oc-shape oc-grp');
+    const gp = ooxmlChild(node, 'grpSpPr');
     const xf = xfrmOf(gp);
     place(g, box, xf);
     // 子の座標 (chOff / chExt の空間) → この箱の中の px
@@ -364,14 +364,14 @@ export const Dml = (() => {
     const chcy = xf && xf.chcy ? xf.chcy : (xf && xf.cy ? xf.cy : box.h * EMU_PER_PX);
     const sx = box.w / chcx, sy = box.h / chcy;
     const sub = Object.assign({}, ctx, { grpFill: fillOf(gp, null, ctx) || ctx.grpFill });
-    for (const c0 of kids(node)) {
+    for (const c0 of ooxmlChildren(node)) {
       const c = choose(c0);
       if (!c || !['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp'].includes(c.localName)) continue;
-      const sp = kid(c, 'spPr') || kid(c, 'grpSpPr');
+      const sp = ooxmlChild(c, 'spPr') || ooxmlChild(c, 'grpSpPr');
       let cx: Pick<DmlXfrm, 'x' | 'y' | 'cx' | 'cy'> | null = xfrmOf(sp);
       if (c.localName === 'graphicFrame') {
-        const x = kid(c, 'xfrm');
-        if (x) cx = { x: num(at(kid(x, 'off'), 'x'), 0), y: num(at(kid(x, 'off'), 'y'), 0), cx: num(at(kid(x, 'ext'), 'cx'), 0), cy: num(at(kid(x, 'ext'), 'cy'), 0) };
+        const x = ooxmlChild(c, 'xfrm');
+        if (x) cx = { x: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'off'), 'x'), 0), y: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'off'), 'y'), 0), cx: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'ext'), 'cx'), 0), cy: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'ext'), 'cy'), 0) };
       }
       if (!cx) continue;
       const cb = { x: (cx.x - chx) * sx, y: (cx.y - chy) * sy, w: cx.cx * sx, h: cx.cy * sy };
@@ -382,22 +382,22 @@ export const Dml = (() => {
   }
 
   async function renderPic(node: Element, box: DmlBox, ctx: DmlCtx) {
-    const wrap = h('div', 'oc-shape oc-pic');
-    const spPr = kid(node, 'spPr');
+    const wrap = htmlEl('div', 'oc-shape oc-pic');
+    const spPr = ooxmlChild(node, 'spPr');
     const xf = xfrmOf(spPr);
     place(wrap, box, xf);
-    const bf = kid(node, 'blipFill');
+    const bf = ooxmlChild(node, 'blipFill');
     await fillImage(wrap, bf, box, ctx, xf);
-    const ln = lineOf(spPr, kid(node, 'style'), ctx);
+    const ln = lineOf(spPr, ooxmlChild(node, 'style'), ctx);
     if (ln) wrap.style.outline = f(ln.width) + 'px solid ' + ln.color;
     return wrap;
   }
   // 画像を箱いっぱいに置く (トリミング srcRect も反映)
   async function fillImage(wrap: HTMLElement, bf: Element | null, box: DmlBox, ctx: DmlCtx, xf: DmlXfrm | null) {
-    const blip = kid(bf, 'blip');
-    let id = rid(blip, 'embed');
+    const blip = ooxmlChild(bf, 'blip');
+    let id = ooxmlRelId(blip, 'embed');
     // SVG 画像があれば、くっきりする方を使う
-    for (const e of all(blip, 'svgBlip')) { const s = rid(e, 'embed'); if (s) id = s; }
+    for (const e of ooxmlAll(blip, 'svgBlip')) { const s = ooxmlRelId(e, 'embed'); if (s) id = s; }
     const rel = id && ctx.rels ? ctx.rels.get(id) : null;
     const m = rel && !rel.external && ctx.media ? await ctx.media.get(rel.target) : null;
     if (!m || !m.url) {
@@ -407,13 +407,13 @@ export const Dml = (() => {
       wrap.appendChild(ph);
       return;
     }
-    const img = h('img');
+    const img = htmlEl('img');
     img.alt = '';
     img.decoding = 'async';
     img.draggable = false;
     img.src = m.url;
-    const sr = kid(bf, 'srcRect');
-    const l = num(at(sr, 'l'), 0) / 100000, t = num(at(sr, 't'), 0) / 100000, r = num(at(sr, 'r'), 0) / 100000, b = num(at(sr, 'b'), 0) / 100000;
+    const sr = ooxmlChild(bf, 'srcRect');
+    const l = ooxmlNum(ooxmlAttr(sr, 'l'), 0) / 100000, t = ooxmlNum(ooxmlAttr(sr, 't'), 0) / 100000, r = ooxmlNum(ooxmlAttr(sr, 'r'), 0) / 100000, b = ooxmlNum(ooxmlAttr(sr, 'b'), 0) / 100000;
     if (l || t || r || b) {
       const fw = 1 - l - r, fh = 1 - t - b;
       if (fw > 0 && fh > 0) {
@@ -427,32 +427,32 @@ export const Dml = (() => {
     }
     if (xf && (xf.flipH || xf.flipV)) img.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
     const filters: string[] = [];
-    if (all(blip, 'grayscl').length) filters.push('grayscale(1)');
-    const amf = all(blip, 'alphaModFix')[0];
-    if (amf) img.style.opacity = String(num(at(amf, 'amt'), 100000) / 100000);
+    if (ooxmlAll(blip, 'grayscl').length) filters.push('grayscale(1)');
+    const amf = ooxmlAll(blip, 'alphaModFix')[0];
+    if (amf) img.style.opacity = String(ooxmlNum(ooxmlAttr(amf, 'amt'), 100000) / 100000);
     if (filters.length) img.style.filter = filters.join(' ');
     wrap.appendChild(img);
   }
 
   async function renderFrame(node: Element, box: DmlBox, ctx: DmlCtx) {
-    const gd = path(node, 'graphic', 'graphicData');
-    const uri = at(gd, 'uri') || '';
-    const el = h('div', 'oc-shape oc-frame');
+    const gd = ooxmlPath(node, 'graphic', 'graphicData');
+    const uri = ooxmlAttr(gd, 'uri') || '';
+    const el = htmlEl('div', 'oc-shape oc-frame');
     place(el, box, null);
     if (/picture/.test(uri)) {
-      const pic = kid(gd, 'pic');
+      const pic = ooxmlChild(gd, 'pic');
       if (pic) return await renderPic(pic, box, ctx);
     }
     if (/chart/.test(uri)) {
-      const c = kid(gd, 'chart');
-      el.appendChild(await chartBox(rid(c), ctx, box));
+      const c = ooxmlChild(gd, 'chart');
+      el.appendChild(await chartBox(ooxmlRelId(c), ctx, box));
       return el;
     }
     if (/diagram/.test(uri)) {
-      el.appendChild(await diagramBox(kid(gd, 'relIds'), box, ctx));
+      el.appendChild(await diagramBox(ooxmlChild(gd, 'relIds'), box, ctx));
       return el;
     }
-    el.appendChild(h('div', 'oc-ph', '埋め込まれたオブジェクト (表示できません)'));
+    el.appendChild(htmlEl('div', 'oc-ph', '埋め込まれたオブジェクト (表示できません)'));
     return el;
   }
   // グラフ: 【変更 0.961】グラフの部品 (c:chartSpace) を読んで描く (dml-chart → odf-chart の chartSvg)。
@@ -465,7 +465,7 @@ export const Dml = (() => {
       const c = doc ? readDmlChart(doc, ctx.theme || null, !!ctx.date1904) : null;
       if (c && c.series.length) {
         const w = Math.max(80, Math.round(box && box.w > 0 ? box.w : 480)), hh = Math.max(60, Math.round(box && box.h > 0 ? box.h : 320));
-        const img = h('img', 'oc-chart-img');
+        const img = htmlEl('img', 'oc-chart-img');
         img.alt = c.title || 'グラフ';
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(chartSvg(c, w, hh));
         img.style.cssText = 'display:block;width:100%;height:100%';
@@ -473,7 +473,7 @@ export const Dml = (() => {
         return img;
       }
     } catch (e) { ignored('読めないグラフは種類と表題の枠にする', e); }
-    const d = h('div', 'oc-ph oc-chart');
+    const d = htmlEl('div', 'oc-ph oc-chart');
     const lb = dmlChartLabel(doc);
     d.textContent = '📊 ' + lb.kind + (lb.title ? '「' + lb.title + '」' : '') + ' (グラフを描けませんでした)';
     return d;
@@ -481,23 +481,23 @@ export const Dml = (() => {
   // SmartArt: Office が保存しておく「描画済みの図形」(diagramDrawing) があればそれを描く
   async function diagramBox(relIds: Element | null, box: DmlBox, ctx: DmlCtx) {
     // 【修正 0.185】SmartArt の中に自分自身を指す SmartArt があると、終わりなく描き続けた。深さに上限を置く。
-    if ((ctx.dgDepth || 0) >= 4) return h('div', 'oc-ph', 'SmartArt (表示できません)');
+    if ((ctx.dgDepth || 0) >= 4) return htmlEl('div', 'oc-ph', 'SmartArt (表示できません)');
     try {
-      const z = ctx.z, dmId = rid(relIds, 'dm');
+      const z = ctx.z, dmId = ooxmlRelId(relIds, 'dm');
       const dm = ctx.rels && dmId ? ctx.rels.get(dmId) : null;
       const dmDoc = dm && z ? await z.xml(dm.target) : null;
-      const ext = dmDoc ? all(dmDoc, 'dataModelExt')[0] : null;
-      const drId = ext ? at(ext, 'relId') : null;
+      const ext = dmDoc ? ooxmlAll(dmDoc, 'dataModelExt')[0] : null;
+      const drId = ext ? ooxmlAttr(ext, 'relId') : null;
       const dr = drId && ctx.rels ? ctx.rels.get(drId) : null;
       const doc = dr && z ? await z.xml(dr.target) : null;
-      const tree = doc ? all(doc, 'spTree')[0] : null;
+      const tree = doc ? ooxmlAll(doc, 'spTree')[0] : null;
       if (tree && dr && z) {
         const rels = await readRels(z, dr.target);
         const sub = Object.assign({}, ctx, { rels, dgDepth: (ctx.dgDepth || 0) + 1 });
-        const g = h('div', 'oc-shape oc-grp');
+        const g = htmlEl('div', 'oc-shape oc-grp');
         g.style.left = '0'; g.style.top = '0'; g.style.width = '100%'; g.style.height = '100%';
-        for (const c of kids(tree)) {
-          const sp = kid(c, 'spPr');
+        for (const c of ooxmlChildren(tree)) {
+          const sp = ooxmlChild(c, 'spPr');
           const xf = xfrmOf(sp);
           if (!xf) continue;
           const cb = { x: xf.x / EMU_PER_PX, y: xf.y / EMU_PER_PX, w: xf.cx / EMU_PER_PX, h: xf.cy / EMU_PER_PX };
@@ -507,19 +507,19 @@ export const Dml = (() => {
         return g;
       }
     } catch (e) {}
-    return h('div', 'oc-ph', 'SmartArt (表示できません)');
+    return htmlEl('div', 'oc-ph', 'SmartArt (表示できません)');
   }
 
   function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
-    const spPr = kid(node, 'spPr');
-    const style = kid(node, 'style');
+    const spPr = ooxmlChild(node, 'spPr');
+    const style = ooxmlChild(node, 'style');
     const xf = xfrmOf(spPr);
-    const el = h('div', 'oc-shape');
+    const el = htmlEl('div', 'oc-shape');
     place(el, box, xf);
     const w = Math.max(0, box.w), hh = Math.max(0, box.h);
-    const geomP = kid(spPr, 'prstGeom'), geomC = kid(spPr, 'custGeom');
+    const geomP = ooxmlChild(spPr, 'prstGeom'), geomC = ooxmlChild(spPr, 'custGeom');
     const isConn = node.localName === 'cxnSp';
-    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath((geomP && at(geomP, 'prst')) || 'rect', w, hh, adjOf(geomP));
+    const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath((geomP && ooxmlAttr(geomP, 'prst')) || 'rect', w, hh, adjOf(geomP));
     const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
     const line = lineOf(spPr, style, ctx, isConn);
     if (fill || line) {
@@ -537,7 +537,7 @@ export const Dml = (() => {
         p.setAttribute('fill', 'url(#' + id + ')');
       } else if (fill && fill.blip) {
         p.setAttribute('fill', 'none');
-        const pic = h('div', 'oc-pic oc-fillpic');
+        const pic = htmlEl('div', 'oc-pic oc-fillpic');
         fillImage(pic, fill.blip, box, ctx, null);
         el.appendChild(pic);
       } else if (fill) {
@@ -557,59 +557,59 @@ export const Dml = (() => {
       el.appendChild(svg);
     }
     // 図形の中の文字
-    const tb = kid(node, 'txBody');
-    const txbx = kid(node, 'txbx');
-    const bodyPr = kid(node, 'bodyPr') || kid(tb, 'bodyPr');
+    const tb = ooxmlChild(node, 'txBody');
+    const txbx = ooxmlChild(node, 'txbx');
+    const bodyPr = ooxmlChild(node, 'bodyPr') || ooxmlChild(tb, 'bodyPr');
     if ((tb && hasText(tb)) || txbx) {
-      const t = h('div', 'oc-tx');
-      const ins = (n: string, d: number) => num(at(bodyPr, n), d) / EMU_PER_PX;
+      const t = htmlEl('div', 'oc-tx');
+      const ins = (n: string, d: number) => ooxmlNum(ooxmlAttr(bodyPr, n), d) / EMU_PER_PX;
       t.style.padding = f(ins('tIns', 45720)) + 'px ' + f(ins('rIns', 91440)) + 'px ' + f(ins('bIns', 45720)) + 'px ' + f(ins('lIns', 91440)) + 'px';
-      const anc = at(bodyPr, 'anchor') || 't';
+      const anc = ooxmlAttr(bodyPr, 'anchor') || 't';
       t.style.justifyContent = anc === 'ctr' ? 'center' : (anc === 'b' ? 'flex-end' : 'flex-start');
-      const vert = at(bodyPr, 'vert');
+      const vert = ooxmlAttr(bodyPr, 'vert');
       if (vert === 'vert' || vert === 'eaVert' || vert === 'wordArtVertRtl' || vert === 'mongolianVert') t.style.writingMode = 'vertical-rl';
       else if (vert === 'vert270') { t.style.writingMode = 'vertical-rl'; t.style.transform = 'rotate(180deg)'; }
-      if (at(bodyPr, 'wrap') === 'none') t.style.whiteSpace = 'nowrap';
+      if (ooxmlAttr(bodyPr, 'wrap') === 'none') t.style.whiteSpace = 'nowrap';
       // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
       // SmartArt → テキストボックス → 同じ SmartArt … が終わらなかった (0.185 の上限のすり抜け)
-      if (txbx && ctx.renderTxbx) ctx.renderTxbx(t, kid(txbx, 'txbxContent'), ctx.dgDepth || 0);
+      if (txbx && ctx.renderTxbx) ctx.renderTxbx(t, ooxmlChild(txbx, 'txbxContent'), ctx.dgDepth || 0);
       else if (tb) dmlText(t, tb, style, ctx);
       el.appendChild(t);
     }
     return el;
   }
   function hasText(tb: Element) {
-    return all(tb, 't').some(t => t.textContent.length > 0);
+    return ooxmlAll(tb, 't').some(t => t.textContent.length > 0);
   }
   // DrawingML の文字 (a:p / a:r)
   function dmlText(host: HTMLElement, tb: Element, style: Element | null, ctx: DmlCtx) {
     const th = ctx.theme;
-    const fref = kid(style, 'fontRef');
+    const fref = ooxmlChild(style, 'fontRef');
     const defColor = fref ? dmlColor(fref, th) : null;
-    const major = fref && at(fref, 'idx') === 'major';
-    const lst = kid(tb, 'lstStyle');
-    const lvl1 = path(lst, 'lvl1pPr', 'defRPr');
-    for (const p of kids(tb, 'p')) {
-      const pe = h('div', 'oc-tp');
-      const pPr = kid(p, 'pPr');
-      const algn = at(pPr, 'algn');
+    const major = fref && ooxmlAttr(fref, 'idx') === 'major';
+    const lst = ooxmlChild(tb, 'lstStyle');
+    const lvl1 = ooxmlPath(lst, 'lvl1pPr', 'defRPr');
+    for (const p of ooxmlChildren(tb, 'p')) {
+      const pe = htmlEl('div', 'oc-tp');
+      const pPr = ooxmlChild(p, 'pPr');
+      const algn = ooxmlAttr(pPr, 'algn');
       if (algn) pe.style.textAlign = ({ l: 'left', ctr: 'center', r: 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] || 'left';
-      const marL = num(at(pPr, 'marL'), 0), ind = num(at(pPr, 'indent'), 0);
+      const marL = ooxmlNum(ooxmlAttr(pPr, 'marL'), 0), ind = ooxmlNum(ooxmlAttr(pPr, 'indent'), 0);
       if (marL) pe.style.paddingLeft = f(marL / EMU_PER_PX) + 'px';
       if (ind) pe.style.textIndent = f(ind / EMU_PER_PX) + 'px';
-      const end = kid(p, 'endParaRPr');
+      const end = ooxmlChild(p, 'endParaRPr');
       let any = false;
-      for (const r of kids(p)) {
-        if (r.localName === 'br') { pe.appendChild(h('br')); continue; }
+      for (const r of ooxmlChildren(p)) {
+        if (r.localName === 'br') { pe.appendChild(htmlEl('br')); continue; }
         if (r.localName !== 'r' && r.localName !== 'fld') continue;
-        const te = kid(r, 't');
-        const s = h('span', null, te ? te.textContent : '');
-        runStyle(s, kid(r, 'rPr') || lvl1, defColor, major, ctx);
+        const te = ooxmlChild(r, 't');
+        const s = htmlEl('span', null, te ? te.textContent : '');
+        runStyle(s, ooxmlChild(r, 'rPr') || lvl1, defColor, major, ctx);
         pe.appendChild(s);
         any = true;
       }
       if (!any) {
-        const s = h('span', null, '​');
+        const s = htmlEl('span', null, '​');
         runStyle(s, end || lvl1, defColor, major, ctx);
         pe.appendChild(s);
       }
@@ -618,21 +618,21 @@ export const Dml = (() => {
   }
   function runStyle(s: HTMLElement, rPr: Element | null, defColor: DmlColor | null, major: boolean | null, ctx: DmlCtx) {
     const th = ctx.theme;
-    const sz = num(at(rPr, 'sz'), null);
+    const sz = ooxmlNum(ooxmlAttr(rPr, 'sz'), null);
     s.style.fontSize = (sz ? sz / 100 : (ctx.defaultSz || 11)) + 'pt';
-    if (at(rPr, 'b') === '1') s.style.fontWeight = 'bold';
-    if (at(rPr, 'i') === '1') s.style.fontStyle = 'italic';
-    const u = at(rPr, 'u'), st = at(rPr, 'strike');
+    if (ooxmlAttr(rPr, 'b') === '1') s.style.fontWeight = 'bold';
+    if (ooxmlAttr(rPr, 'i') === '1') s.style.fontStyle = 'italic';
+    const u = ooxmlAttr(rPr, 'u'), st = ooxmlAttr(rPr, 'strike');
     const deco: string[] = [];
     if (u && u !== 'none') deco.push('underline');
     if (st && st !== 'noStrike') deco.push('line-through');
     if (deco.length) s.style.textDecoration = deco.join(' ');
-    const bl = num(at(rPr, 'baseline'), 0);
+    const bl = ooxmlNum(ooxmlAttr(rPr, 'baseline'), 0);
     if (bl) { s.style.verticalAlign = bl > 0 ? 'super' : 'sub'; s.style.fontSize = 'smaller'; }
-    const c = dmlColor(kid(rPr, 'solidFill'), th) || defColor;
+    const c = dmlColor(ooxmlChild(rPr, 'solidFill'), th) || defColor;
     s.style.color = c ? c.color : '#000000';
     const tf = (e: Element | null) => {
-      const v = at(e, 'typeface');
+      const v = ooxmlAttr(e, 'typeface');
       if (!v) return null;
       if (v === '+mn-lt') return th.fonts.minorLatin;
       if (v === '+mj-lt') return th.fonts.majorLatin;
@@ -640,8 +640,8 @@ export const Dml = (() => {
       if (v === '+mj-ea') return th.fonts.majorEa;
       return v;
     };
-    const lat = tf(kid(rPr, 'latin')) || (major ? th.fonts.majorLatin : th.fonts.minorLatin);
-    const ea = tf(kid(rPr, 'ea')) || (major ? th.fonts.majorEa : th.fonts.minorEa) || ctx.defaultFont;
+    const lat = tf(ooxmlChild(rPr, 'latin')) || (major ? th.fonts.majorLatin : th.fonts.minorLatin);
+    const ea = tf(ooxmlChild(rPr, 'ea')) || (major ? th.fonts.majorEa : th.fonts.minorEa) || ctx.defaultFont;
     s.style.fontFamily = fontStack([lat, ea, ctx.defaultFont]);
   }
 

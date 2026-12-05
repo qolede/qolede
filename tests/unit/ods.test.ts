@@ -6,7 +6,8 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ODS_CELLS } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOds, odfBorder, odfCellAddress, odfDateSerial, odfFormatCode, odfFormulaText, odfLenPx, odfTimeFraction } from '../../src/office-core/ods';
+import { readOds, odfBorder, odfCellAddress, odfDateSerial, odfFormatCode, odfFormulaText, odfTimeFraction } from '../../src/office-core/ods';
+import { odfLenPx } from '../../src/office-core/odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { NumFmt } from '../../src/office-core/numfmt';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';

@@ -1,5 +1,5 @@
 import { SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, all, at, hex6, kid, kids, makeMedia, mixHex, num, onOff, parseTheme, parseXml, path, readRels, relOfType, rid, safeUrl, text, unescapeX, xlColor } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, hex6, ooxmlChild, ooxmlChildren, makeMedia, mixHex, ooxmlNum, onOff, parseTheme, parseXml, ooxmlPath, readRels, relOfType, ooxmlRelId, safeUrl, ooxmlText, unescapeX, xlColor } from './prelude';
 import { NumFmt } from './numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import type { DmlCtx } from './dml';
@@ -91,16 +91,16 @@ export function colName(c: number) {
 export function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null) {
   const f: XlFont = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
   if (!el) return f;
-  for (const c of kids(el)) {
+  for (const c of ooxmlChildren(el)) {
     switch (c.localName) {
-      case 'name': case 'rFont': f.name = at(c, 'val'); break;
-      case 'sz': f.sz = num(at(c, 'val'), null); break;
+      case 'name': case 'rFont': f.name = ooxmlAttr(c, 'val'); break;
+      case 'sz': f.sz = ooxmlNum(ooxmlAttr(c, 'val'), null); break;
       case 'b': f.b = onOff(c); break;
       case 'i': f.i = onOff(c); break;
       case 'strike': f.strike = onOff(c); break;
-      case 'u': f.u = at(c, 'val') || 'single'; if (f.u === 'none') f.u = null; break;
+      case 'u': f.u = ooxmlAttr(c, 'val') || 'single'; if (f.u === 'none') f.u = null; break;
       case 'color': f.color = xlColor(c, theme, indexed); break;
-      case 'vertAlign': { const v = at(c, 'val'); f.va = (v === 'superscript' || v === 'subscript') ? v : null; break; }
+      case 'vertAlign': { const v = ooxmlAttr(c, 'val'); f.va = (v === 'superscript' || v === 'subscript') ? v : null; break; }
     }
   }
   return f;
@@ -115,14 +115,14 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   const wbRels = await readRels(z, wbPart);
   const themeRel = relOfType(wbRels, 'theme');
   const theme = parseTheme(themeRel ? await z.xml(themeRel.target) : null);
-  const wbPr = all(wbDoc, 'workbookPr')[0];
-  const date1904 = at(wbPr, 'date1904') === '1' || at(wbPr, 'date1904') === 'true';
+  const wbPr = ooxmlAll(wbDoc, 'workbookPr')[0];
+  const date1904 = ooxmlAttr(wbPr, 'date1904') === '1' || ooxmlAttr(wbPr, 'date1904') === 'true';
   // 共有文字列
   const sstRel = relOfType(wbRels, 'sharedStrings');
   const sst: XlRichText[] = [];
   if (sstRel) {
     const sd = await z.xml(sstRel.target);
-    if (sd) for (const si of kids(sd.documentElement, 'si')) sst.push(readRichText(si, theme, null));
+    if (sd) for (const si of ooxmlChildren(sd.documentElement, 'si')) sst.push(readRichText(si, theme, null));
   }
   // 書式
   const stRel = relOfType(wbRels, 'styles');
@@ -131,41 +131,41 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   if (styles.indexed) for (const s of sst) if (s.runs) s.runs.forEach(r => { if (r.fontEl) r.font = xlFont(r.fontEl, theme, styles.indexed); });
   const media = makeMedia(z, info.urls);
   const sheets: XlSheetEntry[] = [];
-  const view = all(wbDoc, 'workbookView')[0];
-  for (const sh of all(wbDoc, 'sheet')) {
-    const id = rid(sh);
+  const view = ooxmlAll(wbDoc, 'workbookView')[0];
+  for (const sh of ooxmlAll(wbDoc, 'sheet')) {
+    const id = ooxmlRelId(sh);
     const r = id ? wbRels.get(id) : undefined;
     const kind = !r ? 'other' : (r.type === 'worksheet' ? 'sheet' : (r.type === 'chartsheet' ? 'chart' : 'other'));
     const part = r ? r.target : null;
     sheets.push({
-      name: at(sh, 'name') || '',
-      state: at(sh, 'state') || 'visible',
+      name: ooxmlAttr(sh, 'name') || '',
+      state: ooxmlAttr(sh, 'state') || 'visible',
       kind,
       load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null,
       chart: kind === 'chart' && part ? () => readChartSheet(z, part, theme, date1904) : null
     });
   }
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
-  let active = num(at(view, 'activeTab'), 0);
+  let active = ooxmlNum(ooxmlAttr(view, 'activeTab'), 0);
   if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
   return { format: 'xlsx', date1904, sheets, active, xfs: styles.xfs, defaultFont: styles.defaultFont, theme };
 }
 
 // 文字列 (si / is)。書式付きなら runs に分けて持つ。ふりがな (rPh) は本文に入れない。
 export function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string | null)[] | null): XlRichText {
-  const rs = kids(si, 'r');
+  const rs = ooxmlChildren(si, 'r');
   if (!rs.length) {
-    const t = kid(si, 't');
+    const t = ooxmlChild(si, 't');
     return { text: t ? unescapeX(t.textContent) : '' };
   }
   const runs: XlRun[] = [];
   let whole = '';
-  const t0 = kid(si, 't');
+  const t0 = ooxmlChild(si, 't');
   if (t0) { const s = unescapeX(t0.textContent); runs.push({ text: s, font: null }); whole += s; }
   for (const r of rs) {
-    const t = kid(r, 't');
+    const t = ooxmlChild(r, 't');
     const s = t ? unescapeX(t.textContent) : '';
-    const fe = kid(r, 'rPr');
+    const fe = ooxmlChild(r, 'rPr');
     runs.push({ text: s, font: fe ? xlFont(fe, theme, indexed) : null, fontEl: fe });
     whole += s;
   }
@@ -176,51 +176,51 @@ export function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
   const st: XlStyles = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
   if (!doc) { st.xfs.push(defaultXf()); return st; }
   const root = doc.documentElement;
-  const ic = path(root, 'colors', 'indexedColors');
-  if (ic) st.indexed = kids(ic, 'rgbColor').map(c => hex6(at(c, 'rgb')));
+  const ic = ooxmlPath(root, 'colors', 'indexedColors');
+  if (ic) st.indexed = ooxmlChildren(ic, 'rgbColor').map(c => hex6(ooxmlAttr(c, 'rgb')));
   const fmts = new Map();
-  for (const nf of kids(kid(root, 'numFmts'), 'numFmt')) fmts.set(num(at(nf, 'numFmtId'), 0), at(nf, 'formatCode') || 'General');
-  const fonts = kids(kid(root, 'fonts'), 'font').map(f => xlFont(f, theme, st.indexed));
+  for (const nf of ooxmlChildren(ooxmlChild(root, 'numFmts'), 'numFmt')) fmts.set(ooxmlNum(ooxmlAttr(nf, 'numFmtId'), 0), ooxmlAttr(nf, 'formatCode') || 'General');
+  const fonts = ooxmlChildren(ooxmlChild(root, 'fonts'), 'font').map(f => xlFont(f, theme, st.indexed));
   if (fonts[0]) st.defaultFont = { name: fonts[0].name || 'ＭＳ Ｐゴシック', sz: fonts[0].sz || 11 };
-  const fills = kids(kid(root, 'fills'), 'fill').map(f => {
-    const pf = kid(f, 'patternFill');
+  const fills = ooxmlChildren(ooxmlChild(root, 'fills'), 'fill').map(f => {
+    const pf = ooxmlChild(f, 'patternFill');
     if (pf) {
-      const pt = at(pf, 'patternType');
+      const pt = ooxmlAttr(pf, 'patternType');
       if (!pt || pt === 'none') return null;
-      const fg = xlColor(kid(pf, 'fgColor'), theme, st.indexed);
-      const bg = xlColor(kid(pf, 'bgColor'), theme, st.indexed);
+      const fg = xlColor(ooxmlChild(pf, 'fgColor'), theme, st.indexed);
+      const bg = xlColor(ooxmlChild(pf, 'bgColor'), theme, st.indexed);
       if (pt === 'solid') return fg || bg || null;
       // 網掛けの模様は再現しない。前景と背景の中間の色で塗る。
       const ratio = ({ gray125: 0.125, gray0625: 0.0625, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 } as Record<string, number>)[pt] || 0.5;
       return mixHex(bg || '#FFFFFF', fg || '#000000', ratio);
     }
-    const gf = kid(f, 'gradientFill');
+    const gf = ooxmlChild(f, 'gradientFill');
     if (gf) {
-      const stop = kids(gf, 'stop')[0];
-      return stop ? xlColor(kid(stop, 'color'), theme, st.indexed) : null;
+      const stop = ooxmlChildren(gf, 'stop')[0];
+      return stop ? xlColor(ooxmlChild(stop, 'color'), theme, st.indexed) : null;
     }
     return null;
   });
-  const borders = kids(kid(root, 'borders'), 'border').map(b => {
+  const borders = ooxmlChildren(ooxmlChild(root, 'borders'), 'border').map(b => {
     const side = (n: string): XlBorderSide | null => {
-      const e = kid(b, n);
-      const s = at(e, 'style');
+      const e = ooxmlChild(b, n);
+      const s = ooxmlAttr(e, 'style');
       if (!e || !s || s === 'none') return null;
-      return { style: s, color: xlColor(kid(e, 'color'), theme, st.indexed) || '#000000' };
+      return { style: s, color: xlColor(ooxmlChild(e, 'color'), theme, st.indexed) || '#000000' };
     };
     return { l: side('left') || side('start'), r: side('right') || side('end'), t: side('top'), b: side('bottom') };
   });
-  for (const xf of kids(kid(root, 'cellXfs'), 'xf')) {
-    const al = kid(xf, 'alignment');
-    const id = num(at(xf, 'numFmtId'), 0);
+  for (const xf of ooxmlChildren(ooxmlChild(root, 'cellXfs'), 'xf')) {
+    const al = ooxmlChild(xf, 'alignment');
+    const id = ooxmlNum(ooxmlAttr(xf, 'numFmtId'), 0);
     st.xfs.push({
-      font: fonts[num(at(xf, 'fontId'), 0)] || fonts[0] || null,
-      fill: fills[num(at(xf, 'fillId'), 0)] || null,
-      border: borders[num(at(xf, 'borderId'), 0)] || null,
+      font: fonts[ooxmlNum(ooxmlAttr(xf, 'fontId'), 0)] || fonts[0] || null,
+      fill: fills[ooxmlNum(ooxmlAttr(xf, 'fillId'), 0)] || null,
+      border: borders[ooxmlNum(ooxmlAttr(xf, 'borderId'), 0)] || null,
       align: al ? {
-        h: at(al, 'horizontal'), v: at(al, 'vertical'), wrap: at(al, 'wrapText') === '1' || at(al, 'wrapText') === 'true',
-        indent: num(at(al, 'indent'), 0), rot: num(at(al, 'textRotation'), 0),
-        shrink: at(al, 'shrinkToFit') === '1'
+        h: ooxmlAttr(al, 'horizontal'), v: ooxmlAttr(al, 'vertical'), wrap: ooxmlAttr(al, 'wrapText') === '1' || ooxmlAttr(al, 'wrapText') === 'true',
+        indent: ooxmlNum(ooxmlAttr(al, 'indent'), 0), rot: ooxmlNum(ooxmlAttr(al, 'textRotation'), 0),
+        shrink: ooxmlAttr(al, 'shrinkToFit') === '1'
       } : null,
       fmt: NumFmt.codeFor(id, fmts)
     });
@@ -274,7 +274,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     if (xmlText === null) throw new OfficeError('シートの中身が見つかりませんでした。');
     split = splitSheetData(xmlText, XLSX_SHEET_PIECE_CHARS);
     doc = parseXml(split ? split.shell : xmlText, part);
-    if (split && !kid(doc.documentElement, 'sheetData')) { split = null; doc = parseXml(xmlText, part); }
+    if (split && !ooxmlChild(doc.documentElement, 'sheetData')) { split = null; doc = parseXml(xmlText, part); }
   } else {
     doc = await z.xml(part);
     if (!doc) throw new OfficeError('シートの中身が見つかりませんでした。');
@@ -284,39 +284,39 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
   };
-  const sv = path(ws, 'sheetViews', 'sheetView');
+  const sv = ooxmlPath(ws, 'sheetViews', 'sheetView');
   if (sv) {
-    if (at(sv, 'showGridLines') === '0' || at(sv, 'showGridLines') === 'false') sh.showGrid = false;
-    if (at(sv, 'showZeros') === '0' || at(sv, 'showZeros') === 'false') sh.showZeros = false;
-    const pane = kid(sv, 'pane');
-    if (pane && /frozen/.test(at(pane, 'state') || '')) {
-      sh.freeze = { rows: num(at(pane, 'ySplit'), 0), cols: num(at(pane, 'xSplit'), 0) };
+    if (ooxmlAttr(sv, 'showGridLines') === '0' || ooxmlAttr(sv, 'showGridLines') === 'false') sh.showGrid = false;
+    if (ooxmlAttr(sv, 'showZeros') === '0' || ooxmlAttr(sv, 'showZeros') === 'false') sh.showZeros = false;
+    const pane = ooxmlChild(sv, 'pane');
+    if (pane && /frozen/.test(ooxmlAttr(pane, 'state') || '')) {
+      sh.freeze = { rows: ooxmlNum(ooxmlAttr(pane, 'ySplit'), 0), cols: ooxmlNum(ooxmlAttr(pane, 'xSplit'), 0) };
     }
   }
-  const fp = kid(ws, 'sheetFormatPr');
+  const fp = ooxmlChild(ws, 'sheetFormatPr');
   if (fp) {
-    sh.defRowHt = num(at(fp, 'defaultRowHeight'), null);
-    sh.defColW = num(at(fp, 'defaultColWidth'), null);
-    sh.baseColW = num(at(fp, 'baseColWidth'), 8);
-    sh.zeroHeight = xsdBool(at(fp, 'zeroHeight'), false);   // 【変更 0.651】"true" も真 (W03)
+    sh.defRowHt = ooxmlNum(ooxmlAttr(fp, 'defaultRowHeight'), null);
+    sh.defColW = ooxmlNum(ooxmlAttr(fp, 'defaultColWidth'), null);
+    sh.baseColW = ooxmlNum(ooxmlAttr(fp, 'baseColWidth'), 8);
+    sh.zeroHeight = xsdBool(ooxmlAttr(fp, 'zeroHeight'), false);   // 【変更 0.651】"true" も真 (W03)
   }
-  for (const c of kids(kid(ws, 'cols'), 'col')) {
+  for (const c of ooxmlChildren(ooxmlChild(ws, 'cols'), 'col')) {
     sh.cols.push({
-      min: num(at(c, 'min'), 1), max: Math.min(SHEET_COLS, num(at(c, 'max'), 1)),
-      width: num(at(c, 'width'), null), hidden: xsdBool(at(c, 'hidden'), false),
-      s: num(at(c, 's') || at(c, 'style'), 0)
+      min: ooxmlNum(ooxmlAttr(c, 'min'), 1), max: Math.min(SHEET_COLS, ooxmlNum(ooxmlAttr(c, 'max'), 1)),
+      width: ooxmlNum(ooxmlAttr(c, 'width'), null), hidden: xsdBool(ooxmlAttr(c, 'hidden'), false),
+      s: ooxmlNum(ooxmlAttr(c, 's') || ooxmlAttr(c, 'style'), 0)
     });
   }
   let rAuto = 0;
   // 【変更 0.904】行を読む所を関数にした (塊ごとに呼ぶ。中身は変えていない)
   const readRows = (data: Element | null) => {
-  for (const row of kids(data, 'row')) {
-    const r = num(at(row, 'r'), rAuto + 1);
+  for (const row of ooxmlChildren(data, 'row')) {
+    const r = ooxmlNum(ooxmlAttr(row, 'r'), rAuto + 1);
     rAuto = r;
     const rec: XlRow = {
-      ht: num(at(row, 'ht'), null),
-      hidden: xsdBool(at(row, 'hidden'), false),
-      s: xsdBool(at(row, 'customFormat'), false) ? num(at(row, 's'), 0) : null,   // 【変更 0.651】"true" も真 (W03)
+      ht: ooxmlNum(ooxmlAttr(row, 'ht'), null),
+      hidden: xsdBool(ooxmlAttr(row, 'hidden'), false),
+      s: xsdBool(ooxmlAttr(row, 'customFormat'), false) ? ooxmlNum(ooxmlAttr(row, 's'), 0) : null,   // 【変更 0.651】"true" も真 (W03)
       cells: new Map()
     };
     let cAuto = 0;
@@ -326,15 +326,15 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       const col = ref ? decodeRef(ref).c : cAuto + 1;
       cAuto = col;
       const t = ce.getAttribute('t') || 'n';
-      const s = num(ce.getAttribute('s'), 0);
+      const s = ooxmlNum(ce.getAttribute('s'), 0);
       let v = null, rich = null, kind = t;
-      const ve = kid(ce, 'v');
+      const ve = ooxmlChild(ce, 'v');
       if (t === 's') {
-        const e = sst[num(ve ? ve.textContent : null, -1)];
+        const e = sst[ooxmlNum(ve ? ve.textContent : null, -1)];
         if (e) { v = e.text; rich = e.runs || null; }
         kind = 's';
       } else if (t === 'inlineStr') {
-        const is = kid(ce, 'is');
+        const is = ooxmlChild(ce, 'is');
         if (is) { const e = readRichText(is, theme, styles.indexed); v = e.text; rich = e.runs || null; }
         kind = 's';
       } else if (t === 'str') { v = ve ? unescapeX(ve.textContent) : ''; kind = 's'; }
@@ -350,7 +350,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
           : (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
         kind = 'n';
       } else {
-        v = ve ? num(ve.textContent, null) : null;
+        v = ve ? ooxmlNum(ve.textContent, null) : null;
         kind = 'n';
       }
       if (v === null && !s) continue;
@@ -364,7 +364,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     for (let k = 0; k < split.count; k++) {
       let pd: Document | null = null;
       try { pd = parseXml(split.piece(k), part); } catch (e) { pd = null; }
-      const data = pd && !pd.getElementsByTagName('parsererror').length ? kid(pd.documentElement, 'sheetData') : null;
+      const data = pd && !pd.getElementsByTagName('parsererror').length ? ooxmlChild(pd.documentElement, 'sheetData') : null;
       if (!data) { pieceOk = false; break; }
       readRows(data);
       await new Promise<void>(resolve => setTimeout(resolve, 0));   // 塊の間で画面に手を離す
@@ -373,17 +373,17 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   if (!pieceOk) {
     // 丸ごと解析する (小さなシート・分けられなかったシート)。分けて読みかけた行は捨てて、読み直す
     if (split) { sh.rows.clear(); rAuto = 0; }
-    readRows(kid(split && xmlText !== null ? parseXml(xmlText, part).documentElement : ws, 'sheetData'));
+    readRows(ooxmlChild(split && xmlText !== null ? parseXml(xmlText, part).documentElement : ws, 'sheetData'));
   }
-  for (const m of kids(kid(ws, 'mergeCells'), 'mergeCell')) {
-    const ref = at(m, 'ref');
+  for (const m of ooxmlChildren(ooxmlChild(ws, 'mergeCells'), 'mergeCell')) {
+    const ref = ooxmlAttr(m, 'ref');
     if (!ref) continue;   // 【修正 0.374】範囲の無い結合は飛ばす (0.373 までは "null" を範囲として読んでいた)
     const g = decodeRange(ref);
     if (g.r1 > 0 && g.c1 > 0) sh.merges.push(g);
   }
   const rels = await readRels(z, part);
-  for (const hl of kids(kid(ws, 'hyperlinks'), 'hyperlink')) {
-    const id = rid(hl), ref = at(hl, 'ref');
+  for (const hl of ooxmlChildren(ooxmlChild(ws, 'hyperlinks'), 'hyperlink')) {
+    const id = ooxmlRelId(hl), ref = ooxmlAttr(hl, 'ref');
     const rr = id ? rels.get(id) : null;
     const url = rr && rr.external ? safeUrl(rr.target) : null;
     if (!url || !ref) continue;   // 【修正 0.374】関係 ID・範囲の無いリンクは飛ばす
@@ -399,9 +399,9 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     if ((r2 - g.r1 + 1) * (c2 - g.c1 + 1) > 1024) { (sh.linkRanges || (sh.linkRanges = [])).push({ r1: g.r1, c1: g.c1, r2, c2, url }); sh.links.set(g.r1 + ',' + g.c1, url); continue; }
     for (let rr2 = g.r1; rr2 <= r2; rr2++) for (let cc2 = g.c1; cc2 <= c2; cc2++) sh.links.set(rr2 + ',' + cc2, url);
   }
-  const dr = kid(ws, 'drawing');
+  const dr = ooxmlChild(ws, 'drawing');
   if (dr) {
-    const id = rid(dr);
+    const id = ooxmlRelId(dr);
     const r = id ? rels.get(id) : null;
     if (r && !r.external) sh.drawings = await readSheetDrawing(z, r.target, theme, media, date1904);   // 【変更 0.964】グラフの日付の項目に 1904 年基準を渡す (0.963 のレビュー F-9)
   }
@@ -415,19 +415,19 @@ export async function readSheetDrawing(z: OfficeZip, part: string, theme: Office
   const rels = await readRels(z, part);
   const out: XlDrawing[] = [];
   const anchorPos = (e: Element | null): XlAnchorPos | null => e ? {
-    c: num(text(kid(e, 'col')), 0), cOff: num(text(kid(e, 'colOff')), 0),
-    r: num(text(kid(e, 'row')), 0), rOff: num(text(kid(e, 'rowOff')), 0)
+    c: ooxmlNum(ooxmlText(ooxmlChild(e, 'col')), 0), cOff: ooxmlNum(ooxmlText(ooxmlChild(e, 'colOff')), 0),
+    r: ooxmlNum(ooxmlText(ooxmlChild(e, 'row')), 0), rOff: ooxmlNum(ooxmlText(ooxmlChild(e, 'rowOff')), 0)
   } : null;
-  for (const a of kids(doc.documentElement)) {
+  for (const a of ooxmlChildren(doc.documentElement)) {
     const ln = a.localName;
     if (ln !== 'twoCellAnchor' && ln !== 'oneCellAnchor' && ln !== 'absoluteAnchor') continue;
-    const ext = kid(a, 'ext'), pos = kid(a, 'pos');
-    const node = kids(a).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'AlternateContent'].includes(k.localName));
+    const ext = ooxmlChild(a, 'ext'), pos = ooxmlChild(a, 'pos');
+    const node = ooxmlChildren(a).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'AlternateContent'].includes(k.localName));
     if (!node) continue;
     out.push({
-      kind: ln, from: anchorPos(kid(a, 'from')), to: anchorPos(kid(a, 'to')),
-      ext: ext ? { cx: num(at(ext, 'cx'), 0), cy: num(at(ext, 'cy'), 0) } : null,
-      pos: pos ? { x: num(at(pos, 'x'), 0), y: num(at(pos, 'y'), 0) } : null,
+      kind: ln, from: anchorPos(ooxmlChild(a, 'from')), to: anchorPos(ooxmlChild(a, 'to')),
+      ext: ext ? { cx: ooxmlNum(ooxmlAttr(ext, 'cx'), 0), cy: ooxmlNum(ooxmlAttr(ext, 'cy'), 0) } : null,
+      pos: pos ? { x: ooxmlNum(ooxmlAttr(pos, 'x'), 0), y: ooxmlNum(ooxmlAttr(pos, 'y'), 0) } : null,
       node, ctx: { z, part, rels, theme, media, date1904 }
     });
   }
@@ -438,12 +438,12 @@ export async function readSheetDrawing(z: OfficeZip, part: string, theme: Office
 export async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
   const rels = await readRels(z, part);
   const ws = await z.xml(part);
-  const dr = kid(ws ? ws.documentElement : null, 'drawing');
-  const id = rid(dr);
+  const dr = ooxmlChild(ws ? ws.documentElement : null, 'drawing');
+  const id = ooxmlRelId(dr);
   const drRel = id ? rels.get(id) : null;
   if (!drRel || drRel.external) return null;
   const chartEl = chartPartOfDrawing(await z.xml(drRel.target));
-  const cid = rid(chartEl);
+  const cid = ooxmlRelId(chartEl);
   const cRel = cid ? (await readRels(z, drRel.target)).get(cid) : null;
   if (!cRel || cRel.external) return null;
   return readDmlChart(await z.xml(cRel.target), theme, date1904);

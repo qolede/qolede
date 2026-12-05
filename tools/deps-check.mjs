@@ -20,6 +20,8 @@ const RULES = [
   { name: 'Office の読み取りは、画面と CAD を読まない', from: /^office-core\//, to: /^(app|cad-engine)\// },
   { name: 'CAD の読み取りは、画面と Office を読まない', from: /^cad-engine\//, to: /^(app|office-core)\// },
   { name: 'TIFF の復号は、画面を読まない', from: /^tiff\//, to: /^app\// },
+  // 【追加 0.1012】docs/naming.md の 3 (base/ は土台。画面の部品を読まない)。0.1011 までは base/dataset-reset が画面の部品を 16 個読んでいた (0.1012 のレビュー R1)
+  { name: '土台 (app/base) は、画面の部品 (shell・delivery・formats) を読まない', from: /^app\/base\//, to: /^app\/(shell|delivery|formats)\// },
   { name: '状態 (base/app-state・base/file-rec) は、画面の部品を読まない', from: /^app\/base\/(app-state|file-rec)\.ts$/, to: /^app\/(?!base\/(prelude|app-state|file-rec|read-log)\.ts$)/ },   // 【変更 0.998】置き場が base/ になった (0.997 までは 00-prelude と 02- の 3 つ)
 ];
 

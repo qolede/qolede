@@ -30,7 +30,7 @@ export interface TreeNode {
   hasKids: boolean; collapsed: boolean; match: boolean;
   // 【追加 0.939】名前検索の照合用の文字 (NFC にして小文字にしたもの)。元の文字 (keySrc) が変わったら作り直す (937-10)
   keySrc?: string; keyText?: string; keyFile?: string;
-  authNg?: number;   // この下の信憑性確認が NG の写真の数 (14-tree-auth の TreeAuth が数える。0.449 までは 14-pdf-meta-auth)
+  authNg?: number;   // この下の信憑性確認が NG の写真の数 (delivery/tree-auth の TreeAuth が数える。0.449 までは 14-pdf-meta-auth)
 }
 const TreeView_ = {
   rootEl: null as HTMLElement | null,

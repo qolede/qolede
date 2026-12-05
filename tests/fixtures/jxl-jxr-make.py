@@ -1,6 +1,6 @@
 # 【追加 0.736】JPEG XL・JPEG XR の試験 (tests/unit/jxl-jxr.test.ts) の見本を作る。
 #   python tests/fixtures/jxl-jxr-make.py      (numpy・imagecodecs が要る。imagecodecs の JPEG XL は libjxl、JPEG XR は jxrlib)
-# できた tests/fixtures/jxl-jxr/* はコミットしてあるので、試験を走らせるだけなら Python は要らない。
+# できた tests/fixtures/jxl-jxr/* は 0.910 からリポジトリに入れていない (.gitignore)。npm run fixtures がほかの見本とまとめて作る (0.1012 で注釈を直した)。
 # 絵はどれも決まった式で作る (乱数を使わない)。試験は同じ式で期待の値を作って比べる (tests/unit/jxl-jxr.test.ts の rgbAt など)。
 #   R = x * 7 (0..252)、G = y * 9 (0..252)、B = 64 (左上 8×8 だけ 255)。透明は右半分 (x >= 19) を 96。
 import os

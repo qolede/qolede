@@ -1,10 +1,10 @@
 // 【追加 0.442】Office の読み取りの小さな部品 (0.441 までは 07-docx・09-doc の中にあったもの) の試験
 import { expect, test } from 'vitest';
-import { TW, twPx } from '../../src/office-core/units';
+import { TWIPS_PER_PT, twPx } from '../../src/office-core/units';
 import { dibToBmp } from '../../src/office-core/dib';
 
 test('twip の換算 (1pt = 20 twip、96 dpi)', () => {
-  expect(TW).toBe(20);
+  expect(TWIPS_PER_PT).toBe(20);
   expect(twPx(1440)).toBe(96);   // 1 インチ
 });
 
