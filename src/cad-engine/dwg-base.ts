@@ -2,7 +2,7 @@
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_ACIS_BYTES, CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { DwgBitReader } from './dwg-bits';
@@ -14,6 +14,7 @@ import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
+import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
@@ -600,7 +601,12 @@ export class BaseDwgParser {
       if (!BaseDwgParser.DRAWN.has(o.type) && o.gfx) return this._proxyEntity(o);
       if (!BaseDwgParser.DRAWN.has(o.type)) {
         // 【追加 0.647】3D のソリッド・サーフェス・メッシュは描かないので、件数だけ控えて「図形がありません」の理由に使う
-        if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames && this.classNames.get(o.type)) || ''))) ParseWarn.solids++;
+        if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames && this.classNames.get(o.type)) || ''))) {
+          // 【追加 0.1089】形の中身 (ACIS) があれば、辺を上から見た線で描く。描けなければ今までどおり数えるだけ
+          const solid = this._modelerEntity(o);
+          if (solid) return solid;
+          ParseWarn.solids++;
+        }
         if (this.ver >= 18) return null;
       }
       const dataPos = o.r.position();
@@ -634,6 +640,55 @@ export class BaseDwgParser {
     const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver });
     if (out) ParseWarn.proxies++;
     return out;
+  }
+  // 【追加 0.1089】REGION・3DSOLID・BODY・サーフェスの形の中身 (ACIS) を読んで辺を描く。仕様書 5.4.1 の 20.4.40 (3DSOLID):
+  // 空の印 B、(印 B)、版 BS。版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返す。版 2 は SAB がそのまま続く (長さ無し)。
+  // R2013 以降は形の中身が別の区分 (AcDs) にあり、図形の中には無い (まだ読まない)。null なら描けなかった
+  _modelerEntity(o: DwgEntityHead): CadEntity[] | null {
+    if (this.ver >= 27) return null;
+    const r = o.r, dataPos = r.position();
+    let out: CadEntity[] | null = null;
+    try {
+      const { layerName, lineTypeName } = this._commonHandles(o);
+      if ((o.invis || 0) & 1) return [];
+      r.positionSet(dataPos);
+      if (r.readBit()) return null;   // 空
+      r.readBit();
+      const ver = r.readBS();
+      let doc = null;
+      if (ver === 1) {
+        const parts: string[] = [];
+        let total = 0;
+        for (;;) {
+          const len = r.readBL();
+          if (len <= 0) break;
+          total += len;
+          if (total > CAD_ACIS_BYTES) throw new RangeError('ACIS が大きすぎる');
+          let s = '';
+          for (let i = 0; i < len; i++) {
+            const c = r.readUnsignedByte();
+            s += String.fromCharCode(c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
+          }
+          parts.push(s);
+        }
+        doc = parseAcis(parts.join(''));
+      } else if (ver === 2) {
+        // 長さが無いので、データの終わり (ハンドルの始まり。R2007 は文字の区分を含む) まで取り、SAB の終わりの印で止める
+        const end = o.info.ds > 0 ? o.info.start + o.info.ds : Infinity;
+        const bytes: number[] = [];
+        try {
+          while (r.hasMore() && r.position() + 8 <= end && bytes.length < CAD_ACIS_BYTES) bytes.push(r.readUnsignedByte());
+        } catch { /* 読み手の終わり (8 ビットに足りない端) */ }
+        doc = parseSab(Uint8Array.from(bytes));
+      }
+      if (!doc) return null;
+      const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale).properties();
+      out = acisWireframe(doc, base);
+    } catch (e) {
+      ParseWarn.skip('BaseDwgParser.acis', e);
+      return null;
+    }
+    return out && out.length ? out : null;
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
