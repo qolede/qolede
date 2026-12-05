@@ -402,7 +402,7 @@
       <div class="auth-card fts-card">
         <button type="button" class="readlog-close" id="fts-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
         <h2>本文で探す</h2>
-        <p class="auth-note">成果品の PDF・Word・Excel・PowerPoint・文字のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。</p>
+        <p class="auth-note">成果品の PDF・Word・Excel・PowerPoint・文字・EPUB のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。</p>
         <div class="auth-bar fts-bar">
           <input type="search" id="fts-q" placeholder="探す文字" aria-label="探す文字" maxlength="200">
           <button class="tb-btn" id="fts-go">探す</button>
@@ -410,6 +410,7 @@
           <label><input type="checkbox" id="fts-k-pdf" checked> PDF</label>
           <label><input type="checkbox" id="fts-k-office" checked> Word・Excel・PowerPoint</label>
           <label><input type="checkbox" id="fts-k-text" checked> 文字</label>
+          <label><input type="checkbox" id="fts-k-epub" checked> EPUB</label>
         </div>
         <div id="fts-summary" class="fts-summary" aria-live="polite"></div>
         <div id="fts-list" class="auth-scroll fts-list"></div>

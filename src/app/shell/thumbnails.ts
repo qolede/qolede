@@ -1,4 +1,4 @@
-import { LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -11,6 +11,7 @@ import { MdRender } from '../formats/text/md-render';   // 【変更 0.443】0.4
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
 import { Icons } from '../delivery/file-kinds';
 import { drawVideoThumbnail } from '../formats/media/video-view';   // 【追加 0.525】
+import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
@@ -106,6 +107,8 @@ export async function processThumbQueue() {
         await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'text') {     // 【追加 0.183】
         await TextThumb.render(task.fileData, task.canvas, px, stale);
+      } else if (task.fileData.type === 'ebook') {   // 【追加 0.1141】EPUB の表紙
+        await renderEpubThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'video' && task.url) {   // 【追加 0.525】
         if (await drawVideoThumbnail(task.url, task.canvas, px, stale)) {
           (task.canvas as ThumbCanvas).__renderedPx = px;
@@ -171,7 +174,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (index === undefined) return;
       const fileData = AppState.files[index];
       if (!fileData || !fileData.file) return;
-      const url = (fileData.type === 'office' || fileData.type === 'text') ? null : createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
+      const url = (fileData.type === 'office' || fileData.type === 'text' || fileData.type === 'ebook') ? null : createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
       if (el.tagName.toLowerCase() === 'img') {
         const ext = (fileData.name.split('.').pop() || '').toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
@@ -965,6 +968,34 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
       : '縮小画像を作れませんでした。' + failReason(err));   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
   } finally {
     if (bmp && bmp.close) bmp.close();
+  }
+}
+// 【追加 0.1141】EPUB の表紙を縮小画像にする (formats/ebook/epub-read の cover)。表紙が無い・読めないときは本のアイコン
+export async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+  const size = px || 150;
+  const toIcon = (title?: string) => {
+    const icon = document.createElement('div');
+    icon.className = 'gallery-icon';
+    icon.innerHTML = Icons.html('doc');
+    if (title) icon.title = title;
+    if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
+  };
+  const file = fileOf(fileData);
+  if (file.size > EPUB_FILE_BYTES) { toIcon(); return; }
+  let bmp: ImageBitmap | null = null;
+  try {
+    const book = await EpubBook.open(file);
+    if (stale()) return;
+    const cover = await book.cover();
+    if (stale()) return;
+    if (!cover) { toIcon(); return; }
+    bmp = await createImageBitmap(cover);
+    if (stale()) return;
+    OfficeThumb.paint(canvas, bmp, size);
+  } catch (e) {
+    if (!stale()) toIcon(failReason(e) ? '縮小画像を作れませんでした。' + failReason(e) : '');
+  } finally {
+    if (bmp) bmp.close();
   }
 }
 export async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, stale: () => boolean) {
