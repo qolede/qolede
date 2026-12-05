@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { soilUnit } from '../../src/app/formats/geotech/soil-table';
-import { DataParse } from '../../src/app/formats/data/data-parse';
+import { DataRead } from '../../src/app/formats/data/data-read';
 import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { printCssStr } from '../../src/app/shell/print';
 
@@ -21,8 +21,8 @@ describe('A3-02 ファイルの中の名前で表を引くとき、constructor �
   test('土質の単位・拡張子の表', () => {
     expect(soilUnit('constructor', 5)).toBe('');
     expect(soilUnit('toString', 5)).toBe('');
-    expect(DataParse.formatOf('constructor')).toBeNull();
-    expect(DataParse.formatName('toString')).toBe('');
+    expect(DataRead.formatOf('constructor')).toBeNull();
+    expect(DataRead.formatName('toString')).toBe('');
     expect(PointRead.fmtOf('x.constructor')).toBeNull();
     expect(PointRead.fmtOf('x.las')).toBe('las');
   });

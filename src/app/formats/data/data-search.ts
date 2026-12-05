@@ -1,7 +1,7 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 木の中の検索 (中身は同じ)。LandXML の日本語の名前でも探すかは引数の cur で決める。
 import { DataOpen } from './data-open';
-import { DataParse, JsonNum, Xml } from './data-parse';
-import type { DataNode, Parsed } from './data-parse';
+import { DataRead, JsonNum, Xml } from './data-read';
+import type { DataNode, Parsed } from './data-read';
 import { DataRows } from './data-rows';
 import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
@@ -73,10 +73,10 @@ export const DataSearch = {
       const e = f.ks[f.i++];
       seen++;
       if (DataSearch.targetText(e, p).toLowerCase().indexOf(low) >= 0) {
-        DataTreeState.hits.push(DataParse.chainOf(e));
+        DataTreeState.hits.push(DataRead.chainOf(e));
         if (DataTreeState.hits.length >= DataTreeState.HIT_MAX) { DataTreeState.hitCut = true; break; }
       }
-      if (DataParse.isBranch(e)) st.push({ ks: DataParse.kids(e), i: 0 });
+      if (DataRead.isBranch(e)) st.push({ ks: DataRead.kids(e), i: 0 });
     }
     if (!DataTreeState.hits.length) {
       // 【追加 0.407】途中で打ち切ったときは、無いとは言わない
@@ -119,7 +119,7 @@ export const DataSearch = {
       DataOpen.setOpen(e, true);
       if (!next.el) {
         const box = DataRows.kidsBox(e);
-        const at = DataSearch.at(DataParse.kids(e), next);
+        const at = DataSearch.at(DataRead.kids(e), next);
         if (box && at >= 0) DataRows.fill(e, box, Math.ceil((at + 1) / DataTreeState.CHUNK) * DataTreeState.CHUNK);
       }
     }

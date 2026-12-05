@@ -1,6 +1,6 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 木の画面の状態と決まりの数 (中身は同じ)。
 import { DATA_TREE_HITS, DATA_TREE_OPEN_ALL_ROWS, DATA_TREE_OPEN_FIRST_ROWS, DATA_TREE_WALK_NODES } from '../../../common/limits';
-import type { DataNode, Parsed } from './data-parse';
+import type { DataNode, Parsed } from './data-read';
 
 export const DataTreeState = {
   CHUNK: 1000,              // 1 つの枝で一度に出す子の数

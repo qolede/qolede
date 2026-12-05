@@ -2,9 +2,9 @@ import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_BYTES, OFFICE_MEDIA_TOTAL_BYTES } fr
 import { ignored } from '../common/ignore';
 import { FormatError } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, all, at, decodeXmlBytes, h, openZip, parseXml, readRels, relOfType } from './prelude';
-import { looksFlatOdf, odfKindOfZip, odfUnsupported, openFlatOds, openOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
-import { flatOdfKind, openFlatOdt, openOdtZip } from './odt';   // 【追加 0.684】
-import { openFlatOdp, openOdpZip, renderOdp } from './odp';   // 【追加 0.824】
+import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
+import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
+import { readFlatOdp, readOdpZip, renderOdp } from './odp';   // 【追加 0.824】
 import type { OdpModel } from './odp';
 import { chartDoc, chartSvg, readOdfChart } from './odf-chart';   // 【追加 0.854】【変更 0.961】chartSvg
 import type { OdfChart } from './odf-chart';
@@ -74,8 +74,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。【追加 0.684】文書 (.odt・.ott)。odp はまだ読まない
       const odf = await odfKindOfZip(z);
       if (odf) {
-        if (odf === 'odt' || odf === 'odm') return odtDoc(odf, await openOdtZip(z, urls), urls, destroy);   // 【変更 0.856】マスター文書 (odm) も同じ読み
-        if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await openOdpZip(z, urls), destroy);
+        if (odf === 'odt' || odf === 'odm') return odtDoc(odf, await readOdtZip(z, urls), urls, destroy);   // 【変更 0.856】マスター文書 (odm) も同じ読み
+        if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await readOdpZip(z, urls), destroy);
         if (odf === 'odf') {   // 【追加 0.855】数式
           const content = await z.xml('content.xml');
           const mm = content ? findMath(content) : null;
@@ -91,7 +91,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
           return chartDoc('odc', c, readOdfMeta(await opt('meta.xml')), urls, destroy);
         }   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
         if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
-        const { wb, props } = await openOdsZip(z, urls, 'ods');
+        const { wb, props } = await readOdsZip(z, urls, 'ods');
         return sheetDoc('ods', wb, props, urls, destroy);
       }
       const props = await readOoxmlProps(z);
@@ -233,10 +233,10 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       // 途中までを表示した (200 行の表が 120 行で終わっていても分からない)。切れていたら、開いた文書に知らせの文 (note) を付ける (0.877 のレビュー R6)
       const notes: string[] = [];
       const noted = <T extends object>(d: T): T => notes.length ? Object.assign(d, { note: notes[0] }) : d;
-      if (flatOdfKind(head8) === 'odt') return noted(odtDoc('fodt', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));
-      if (flatOdfKind(head8) === 'odm') return noted(odtDoc('fodm', await openFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));   // 【追加 0.856】
+      if (flatOdfKind(head8) === 'odt') return noted(odtDoc('fodt', await readFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));
+      if (flatOdfKind(head8) === 'odm') return noted(odtDoc('fodm', await readFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));   // 【追加 0.856】
       const fk = flatOdfKind(head8);
-      if (fk === 'odp' || fk === 'odg' || fk === 'odi') return noted(odpDoc('f' + fk, await openFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls, notes), destroy));   // 【追加 0.824】
+      if (fk === 'odp' || fk === 'odg' || fk === 'odi') return noted(odpDoc('f' + fk, await readFlatOdp(decodeXmlBytes(new Uint8Array(buf)), urls, notes), destroy));   // 【追加 0.824】
       if (fk === 'odf') {   // 【追加 0.855】
         const doc = parseXml(decodeXmlBytes(new Uint8Array(buf)), 'fodf', notes);
         const mm = findMath(doc);
@@ -250,7 +250,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
         return noted(chartDoc('fodc', c, readOdfMeta(doc), urls, destroy));
       }
-      const { wb, props } = await openFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls, notes);
+      const { wb, props } = await readFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls, notes);
       return noted(sheetDoc('fods', wb, props, urls, destroy));
     }
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');

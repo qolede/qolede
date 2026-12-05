@@ -8,7 +8,7 @@ import { readIfc } from '../../src/app/formats/ifc/ifc-read';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { StepView } from '../../src/app/formats/step/step-view';
 import { SxfSaf } from '../../src/app/formats/cad/sxf-saf';
-import { DataParse } from '../../src/app/formats/data/data-parse';
+import { DataRead } from '../../src/app/formats/data/data-read';
 import { DataShow } from '../../src/app/formats/data/data-show';
 import { DataSearch } from '../../src/app/formats/data/data-search';
 import { DataOpen } from '../../src/app/formats/data/data-open';
@@ -145,7 +145,7 @@ describe('B5 データの木: 大きな配列の子は、概要・検索・す�
   const made = (ks: unknown[]) => Object.keys(ks).length;   // 作られた子の数 (作っていない番号は穴のまま)
   test('100 万件の配列: 概要と検索は上限の数までしか子を作らない (0.874 までは全部)', () => {
     const N = 1000000;
-    const p = DataParse.parse('[' + Array.from({ length: N }, (_, i) => i % 10).join(',') + ']', 'json');
+    const p = DataRead.parse('[' + Array.from({ length: N }, (_, i) => i % 10).join(',') + ']', 'json');
     const host = document.createElement('div');
     document.body.appendChild(host);
     DataShow.show(host, p, 'a.json');
@@ -159,17 +159,17 @@ describe('B5 データの木: 大きな配列の子は、概要・検索・す�
     host.remove();
   });
   test('概要の数と深さ・検索の当たりの順は今までどおり', () => {
-    const p = DataParse.parse('{"a":[1,{"b":[2,3]},4],"c":{"d":5},"e":6}', 'json');
+    const p = DataRead.parse('{"a":[1,{"b":[2,3]},4],"c":{"d":5},"e":6}', 'json');
     const host = document.createElement('div');
     document.body.appendChild(host);
     DataShow.show(host, p, 'a.json');
     expect(DataShow.stats()).toMatchObject({ nodes: 10, depth: 4, cut: false });
-    const big = DataParse.parse(JSON.stringify({ list: Array.from({ length: 5000 }, (_, i) => (i === 4321 || i === 7 ? 'needle' : 'x' + i)), tail: 'needle' }), 'json');
+    const big = DataRead.parse(JSON.stringify({ list: Array.from({ length: 5000 }, (_, i) => (i === 4321 || i === 7 ? 'needle' : 'x' + i)), tail: 'needle' }), 'json');
     DataShow.show(host, big, 'b.json');
     DataSearch.search('needle');
     expect(DataTreeState.hits.map(c => c[c.length - 1].p)).toEqual(['list[7]', 'list[4321]', 'tail']);
     // 当たりの行を出しても、手前の子を全部は作らない (位置は番号で引く)
-    const list = DataParse.kids(big.top[0]);
+    const list = DataRead.kids(big.top[0]);
     DataSearch.step(1); DataSearch.step(1);
     expect(list[4321].el).toBeTruthy();
     expect(DataSearch.at(list, list[4321])).toBe(4321);
@@ -177,16 +177,16 @@ describe('B5 データの木: 大きな配列の子は、概要・検索・す�
     host.remove();
   });
   test('すべて開く: 出ている行だけを見て、配列の残りの子は作らない', () => {
-    const p = DataParse.parse(JSON.stringify({ a: Array.from({ length: 5000 }, (_, i) => [i]), b: { c: [1] } }), 'json');
+    const p = DataRead.parse(JSON.stringify({ a: Array.from({ length: 5000 }, (_, i) => [i]), b: { c: [1] } }), 'json');
     const host = document.createElement('div');
     document.body.appendChild(host);
     DataShow.show(host, p, 'c.json');
     DataOpen.openAll();
-    const a = DataParse.kids(p.top[0]);
+    const a = DataRead.kids(p.top[0]);
     expect(made(a)).toBeLessThanOrEqual(DataTreeState.CHUNK + 1);
     expect(DataOpen.isOpen(a[0])).toBe(true);
     expect(DataOpen.isOpen(a[DataTreeState.CHUNK - 1])).toBe(true);
-    expect(DataOpen.isOpen(DataParse.kids(p.top[1])[0])).toBe(true);
+    expect(DataOpen.isOpen(DataRead.kids(p.top[1])[0])).toBe(true);
     host.remove();
   });
 });
@@ -246,10 +246,10 @@ describe('B7 LandXML: Property の label が Object から継いだ名前でも�
   test('constructor・toString と、表にある名前', () => {
     const xml = '<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2"><Alignments><Alignment name="a"><Feature>' +
       '<Property label="constructor" value="1"/><Property label="toString" value="2"/></Feature></Alignment></Alignments></LandXML>';
-    const p = DataParse.parse(xml, 'xml');
+    const p = DataRead.parse(xml, 'xml');
     const doc = (p.top[0].v as Element).ownerDocument!;
     const texts = Array.from(doc.getElementsByTagName('Property')).map(el => {
-      const e = DataParse.xmlEnt(el, '', 0, 'Property');
+      const e = DataRead.xmlEnt(el, '', 0, 'Property');
       return [DataRows.headSpans(e, p).map(s => s.textContent).join(''), DataSearch.textOf(e, p)];
     });
     for (const [row, find] of texts) { expect(row).not.toContain('function'); expect(find).not.toContain('function'); }

@@ -213,3 +213,12 @@
 1004	id	PrintUIType	PrintUiType	src/app/shell/print.ts
 1004	id	Jpr	PlaneCoords	src/app/formats/geo/plane-coords.ts
 1004	id	izonChar	machineDependentChar	src/common/spec-check.ts
+1005	file	src/app/formats/data/data-parse.ts	src/app/formats/data/data-read.ts
+1005	id	DataParse	DataRead	src/app/formats/data/data-read.ts
+1005	id	loadGrid	readGridFile	src/app/formats/geo/grid-view.ts
+1005	id	openOdsZip	readOdsZip	src/office-core/ods.ts
+1005	id	openFlatOds	readFlatOds	src/office-core/ods.ts
+1005	id	openOdtZip	readOdtZip	src/office-core/odt.ts
+1005	id	openFlatOdt	readFlatOdt	src/office-core/odt.ts
+1005	id	openOdpZip	readOdpZip	src/office-core/odp.ts
+1005	id	openFlatOdp	readFlatOdp	src/office-core/odp.ts

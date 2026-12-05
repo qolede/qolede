@@ -144,7 +144,7 @@ async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress
   if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
   return g;
 }
-export async function loadGrid(file: File, kind: GridKind, opts: { swap?: boolean; alive?: () => boolean; progress?: (f: number) => void } = {}): Promise<GridData> {
+export async function readGridFile(file: File, kind: GridKind, opts: { swap?: boolean; alive?: () => boolean; progress?: (f: number) => void } = {}): Promise<GridData> {
   const key = kind + (opts.swap ? ':swap' : '');
   let m = cache.get(file);
   if (!m) cache.set(file, m = new Map());
@@ -220,7 +220,7 @@ export const GridView = {
     host.appendChild(wrap);
     const busy = Busy.show(wrap, 'グリッドデータを読み込んでいます', { cancel: () => { GridView.gen++; Busy.stopped(wrap, 'グリッドデータの読み込み', Reopen.run ? Reopen.button() : null); } });
     try {
-      const g = await loadGrid(file, kind, { swap: GridView.swap, alive: live, progress: f => busy.set(f, '') });
+      const g = await readGridFile(file, kind, { swap: GridView.swap, alive: live, progress: f => busy.set(f, '') });
       if (!live()) return null;
       busy.done();
       wrap.textContent = '';

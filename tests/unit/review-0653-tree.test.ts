@@ -4,7 +4,7 @@
 // text-encoding-sample-check.cjs・xml-parsererror-*.cjs・review-0680-euc-tail-detection-check.cjs) と同じ形。
 import { afterEach, describe, expect, test } from 'vitest';
 import { DataTree } from '../../src/app/formats/data/data-tree';
-import { Xml } from '../../src/app/formats/data/data-parse';
+import { Xml } from '../../src/app/formats/data/data-read';
 import { DataRows } from '../../src/app/formats/data/data-rows';
 import { DataShow } from '../../src/app/formats/data/data-show';
 import { DataTreeState } from '../../src/app/formats/data/data-state';

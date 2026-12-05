@@ -89,7 +89,7 @@
     "src/app/formats/data/data-open.ts",
     "src/app/formats/data/data-rows.ts",
     "src/app/formats/data/data-state.ts",
-    "src/app/formats/data/data-parse.ts",
+    "src/app/formats/data/data-read.ts",
     "src/app/delivery/xml-in-tree.ts",
     "src/app/formats/landxml/landxml-summary.ts",
     "src/app/base/dataset-reset.ts",

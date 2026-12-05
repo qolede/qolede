@@ -1,7 +1,7 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 行の見た目と作り方 (中身は同じ)。LandXML の日本語の名前を添えるかは引数の cur で決める。
 import { DATA_TREE_VALUE_CHARS } from '../../../common/limits';
-import { DataParse, JsonNum, Xml, isObj } from './data-parse';
-import type { DataNode, Parsed } from './data-parse';
+import { DataRead, JsonNum, Xml, isObj } from './data-read';
+import type { DataNode, Parsed } from './data-read';
 import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
 
@@ -63,7 +63,7 @@ export const DataRows = {
     if (e.k !== null) out.push(S(e.idx ? 'dt-idx' : 'dt-key', e.k), S('dt-punc', ': '));
     if (e.bad) { out.push(S('dt-str', String(v)), S('dt-bad', '  読み取れない行: ' + e.bad)); return out; }
     if (e.loop) { out.push(S('dt-punc', '↻ '), S('dt-note', (e.loop.p || '(全体)') + ' と同じ (循環しているため開きません)')); return out; }
-    if (!DataParse.isBranch(e)) out.push(...DataRows.valueSpans(v));
+    if (!DataRead.isBranch(e)) out.push(...DataRows.valueSpans(v));
     else out.push(S('dt-punc dt-ob', Array.isArray(v) ? '[' : '{'));   // 開いているときだけ見える
     return out;
   },
@@ -76,13 +76,13 @@ export const DataRows = {
     const tg = document.createElement('span');
     tg.className = 'dt-tg';
     tg.setAttribute('aria-hidden', 'true');
-    const br = DataParse.isBranch(e);
+    const br = DataRead.isBranch(e);
     tg.textContent = br ? '▸' : '';
     h.appendChild(tg);
     h.append(...DataRows.headSpans(e, DataTreeState.cur));
     if (br) {
       n.setAttribute('aria-expanded', 'false');
-      h.appendChild(DataRows.span('dt-sum', ' ' + DataParse.summary(e)));
+      h.appendChild(DataRows.span('dt-sum', ' ' + DataRead.summary(e)));
     }
     n.appendChild(h);
     e.el = n;
@@ -105,7 +105,7 @@ export const DataRows = {
   },
   // 子を upto 件目まで出す (続きのボタンは付け直す)
   fill(e: DataNode, box: HTMLElement, upto: number) {
-    const ks = DataParse.kids(e);
+    const ks = DataRead.kids(e);
     const old = box.querySelector(':scope > .dt-more');
     if (old) old.remove();
     const have = box.childElementCount;

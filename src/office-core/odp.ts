@@ -565,7 +565,7 @@ export async function renderOdp(model: OdpModel, host: HTMLElement, stale?: () =
 }
 
 // ---- 入口 ---------------------------------------------------------------------------------------
-export async function openOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpModel> {
+export async function readOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpModel> {
   const content = await z.xml('content.xml');
   if (!content) throw new OfficeError('OpenDocument のプレゼンテーションとして読めませんでした (content.xml がありません)。');
   const optional = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odp の ' + n + ' は無くてもスライドを出せる', e); return null; });
@@ -574,7 +574,7 @@ export async function openOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpMod
   const m = await readOdp({ content, styles, media: makeMedia(z, urls), urls, z });
   return Object.assign(m, { info: readOdfMeta(meta) });
 }
-export async function openFlatOdp(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdpModel> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
+export async function readFlatOdp(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdpModel> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
   const doc = parseXml(text, 'fodp', notes);
   const root = doc.documentElement;
   if (odfLocalName(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
