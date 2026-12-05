@@ -313,6 +313,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (pw && pw.solids > 0) t.push('描けない 3D のソリッド・サーフェス・メッシュが ' + pw.solids.toLocaleString() + ' 個');
         // 【追加 0.1086】独自の図形 (Civil 3D の AECC_* など) を、図面に入っていた代理図形 (作ったソフトが描いた結果の線と文字) で描いたこと
         if (pw && pw.proxies > 0) t.push('独自の図形 ' + pw.proxies.toLocaleString() + ' 個を、図面に入っていた代理図形で描いた');
+        // 【追加 0.1087】外部参照 (別のファイルの図面を重ねる) は中身がこの図面に無いので描けない。どのファイルかを知らせる
+        if (pw && pw.xrefs && pw.xrefs.length) t.push('外部参照 (別のファイルの図面) ' + pw.xrefs.length + ' 個は描いていない: ' + pw.xrefs.join('、'));
         if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
         ReadLog.put(path, fileData.name, fileData.id, 'cad', t, true);
       }

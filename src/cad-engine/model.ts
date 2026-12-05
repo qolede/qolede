@@ -19,14 +19,21 @@ export const ParseWarn = {
   MAX_SAMPLES: 5,
   solids: 0,   // 【追加 0.647】描けなかった 3D のソリッド・サーフェス・メッシュの数
   proxies: 0,   // 【追加 0.1086】代理図形 (proxy graphics) で描いた独自の図形 (Civil 3D の AECC_* など) の数
-  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; },
+  xrefs: [] as string[],   // 【追加 0.1087】外部参照 (別のファイルの図面を重ねるブロック) の「名前 (ファイル)」。中身は図面に無いので描けない
+  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.xrefs = []; },
+  /** 外部参照のブロックを控える (同じものは 1 つ、20 個まで) */
+  xref(name: string, file: string) {
+    const base = (file || '').split(/[\\/]/).pop() || '';   // 作った PC のフォルダーは役に立たないので、ファイル名だけ
+    const s = (name || '?') + (base && base !== name ? ' (' + base + ')' : '');
+    if (ParseWarn.xrefs.length < 20 && !ParseWarn.xrefs.includes(s)) ParseWarn.xrefs.push(s);
+  },
   skip(where: string, err: unknown) {
     ParseWarn.count++;
     if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
       ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
     }
   },
-  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies }; }
+  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, xrefs: ParseWarn.xrefs.slice() }; }
 };
 // =================================================================================================
 export class Point2D { // mathacad/model/Point2D.java
