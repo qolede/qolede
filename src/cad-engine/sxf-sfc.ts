@@ -543,6 +543,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const a = SxfFeatureParser.parseAttrName(bn);
       if (a && a.saf && !sxfDoc._sxfSafName) sxfDoc._sxfSafName = a.saf;
       if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (sxfDoc._sxfFiles = sxfDoc._sxfFiles || []).push(a.value);
+      if (a && a.kind === 'ATRF') (sxfDoc._sxfAtrf = sxfDoc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
     }
     return sxfDoc;
   }
@@ -553,12 +554,14 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   static tagRasters(blocks: Record<string, CadBlock>): SxfRaster[] {
     const out: SxfRaster[] = [];
     for (const name of Object.keys(blocks)) {
-      const a = SxfFeatureParser.parseAttrName(name);
+      // 【追加 0.1099】SXF Ver.2.0 の画像の作図グループ '$$RASTER$$ファイル名' (SXF 技術者リファレンスブック 3.5.4「画像」。MIT の SXF 読み取り (zumen) と同じ読み方)
+      const v2 = /^\$\$RASTER\$\$(.+)$/.exec(/\\X/.test(name) ? p21DecodeStepString(name) : name);
+      const a = v2 ? { kind: 'RASTER', figId: '', name: '', attr: '画像', value: v2[1] } : SxfFeatureParser.parseAttrName(name);
       if (!a || a.kind === 'ATRS' || (a.kind === 'ATRU' && a.attr !== '画像')) continue;
       const frame = blocks[name].entities().find(e => e instanceof CadPolyline && e.vertices().length >= 4);
       if (!frame) continue;
       frame.properties().rasterIdx = out.length;
-      const file = a.kind === 'ATRU' ? a.value : null;
+      const file = a.kind === 'ATRF' ? null : a.value;
       if (file) markRasterBlue(frame.properties());
       out.push({ figId: a.figId, name: a.name, file });
     }
