@@ -282,7 +282,7 @@
         border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
       #view-geo .gm-bar select option { color: #222; background: #fff; }
       #view-geo .gm-bar button:hover { background: rgba(128, 128, 128, 0.18); }
-      /* 【追加 0.972】Shapefile の 3D (50-shapefile の ShpView.open3d) */
+      /* 【追加 0.972】Shapefile の 3D (formats/geo/shapefile-view の ShpView.open3d) */
       #view-shp3d { position: relative; flex-direction: column; overflow: hidden; background: var(--view-panel); color: var(--view-fg); font-size: 13px; text-align: left;
         padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box; }
       #view-shp3d .s3-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
@@ -364,7 +364,7 @@
         box-sizing: border-box;
         pointer-events: none;
       }
-      /* 【追加 0.954】フォルダの中の ZIP の目次 (51-zip-in-folder) */
+      /* 【追加 0.954】フォルダの中の ZIP の目次 (delivery/zip-in-folder) */
       .qd-zip-in { margin-top: 14px; width: min(760px, 92%); font-size: 13px; font-weight: normal; color: var(--view-fg); text-align: left; display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 70%; }
       .qd-zip-in p { margin: 0; color: #888; }
       .qd-zip-in-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }

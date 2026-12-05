@@ -505,7 +505,7 @@
       #start-screen .qd-linkbtn:hover, #start-screen .qd-linkbtn:focus-visible { opacity: 0.8; }
       #start-screen:has(#folder-btn:disabled) .qd-zip-hint { visibility: hidden; }
 
-      /* 【追加 0.929】最近開いた成果品 (49-recent-open)。読み込みのあいだは隠す */
+      /* 【追加 0.929】最近開いた成果品 (shell/recent-open)。読み込みのあいだは隠す */
       #start-screen .qd-recent { width: min(560px, 100%); margin: 22px auto 4px; text-align: left; font-size: 14px; }
       #start-screen:has(#folder-btn:disabled) .qd-recent { display: none; }
       #start-screen .qd-recent-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 6px; }
@@ -538,7 +538,7 @@
         margin-top: 0;
       }
 
-      /* 【追加 0.960】読み込みの「中止」(08-folder-scan の LoadCancel)。読み込みが 3 秒を超えたら出す */
+      /* 【追加 0.960】読み込みの「中止」(delivery/folder-scan の LoadCancel)。読み込みが 3 秒を超えたら出す */
       #start-screen .qd-load-cancel {
         display: block;
         margin: 10px auto 0;

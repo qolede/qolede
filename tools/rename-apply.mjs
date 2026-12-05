@@ -36,7 +36,7 @@ for (const r of rows) {
 if (!moves.size) { console.log('当てる行はありません'); process.exit(0); }
 
 const CODE = /\.(ts|mts|js|mjs|cjs)$/;
-const TEXT = /\.(ts|mts|js|mjs|cjs|json|md|html|css)$/;
+const TEXT = /\.(ts|mts|js|mjs|cjs|json|md|html|css|py)$/;   // 【変更 0.1001】py (試験の見本を作る台本) も
 const skip = (f) => f.startsWith('docs/changes/') || f === 'docs/releases.txt' || f === 'docs/renames.tsv' ||
   f.startsWith('src/vendor/') || f === 'package-lock.json' || f.startsWith('rust/') ||
   // 【追加 0.998】名前の整理の道具とその試験・決まりは、例として古い名前を書いているので書き換えない
@@ -49,6 +49,7 @@ const stems = new Map();
 for (const f of tracked) if (f.startsWith('src/') && !f.startsWith('src/vendor/')) stems.set(stem(f), (stems.get(stem(f)) || 0) + 1);
 const bare = new Map();
 for (const [a, b] of moves) {
+  if (!/[a-z]/i.test(stem(a))) continue;   // 【追加 0.1001】番号だけの名前 (html/06) は注釈の数と見分けられないので直さない
   if (stems.get(stem(a)) > 1) { console.log(`2 か所にある名前なので注釈は直さない: ${stem(a)}`); continue; }
   bare.set(stem(a), a.startsWith('src/app/') && b.startsWith('src/app/') ? b.slice(8).replace(/\.[a-z]+$/, '') : stem(b));
 }
@@ -77,7 +78,7 @@ for (const [a, b] of moves) {
 for (const [nf, { text }] of outputs) fs.writeFileSync(path.join(root, nf), text, 'utf8');
 
 // 古い名前 (番号付きの名前など、ファイル名から拡張子を除いたもの) が残っている所を出す
-const olds = [...moves.keys()].map(f => path.posix.basename(f).replace(/\.[a-z]+$/, ''));
+const olds = [...moves.keys()].map(f => path.posix.basename(f).replace(/\.[a-z]+$/, '')).filter(o => /[a-z]/i.test(o));
 // 【追加 0.998】2 か所にある名前は、動かさなかった方のフォルダー (office-core の 00-prelude など) の中の行・その道筋を書いた行は出さない
 const otherDirs = new Map(olds.map(o => [o, tracked.filter(f => f.startsWith('src/') && !moves.has(f) && stem(f) === o).map(f => path.posix.dirname(f))]));
 const otherSide = (o, f, l) => otherDirs.get(o).some(d => f.startsWith(d + '/') || l.includes(d.slice(4) + '/' + o));

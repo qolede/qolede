@@ -1,4 +1,4 @@
-# 【追加 0.802】ブラウザが画像の形式を表示できるかを確かめる見本 (src/app/44-native-img-samples.ts) を作る (Pillow の分)。
+# 【追加 0.802】ブラウザが画像の形式を表示できるかを確かめる見本 (src/app/formats/image/native-img-samples.ts) を作る (Pillow の分)。
 #   python tests/fixtures/native-img/make.py <出力フォルダー>
 # 絵は tests/fixtures/jxl-jxr-make.py と同じ式 (R = x * 7、G = y * 9、B = 64。左上 8 × 8 だけ B = 255)。
 # 右へ赤、下へ緑が増え、左上だけ青いので、色と向き (回転・裏返し) を同時に確かめられる。
