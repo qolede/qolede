@@ -4,7 +4,7 @@ import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
 import { ZipReader, ZipEntry } from '../common/zip';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
-import { cadEllipseEntity } from './dgn-v7';
+import { cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { decodeW2d, W2dShape, W2dStyle } from './dwf-w2d';
 
 const LINE_TYPES: Record<string, number[]> = { DWF_DASH: [4, -2], DWF_DOT: [0.5, -1.5], DWF_DASHDOT: [6, -1.5, 0.5, -1.5] };
