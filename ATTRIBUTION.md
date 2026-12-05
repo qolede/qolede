@@ -54,6 +54,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | Noto Serif JP (一部の文字) | SIL OFL 1.1 | [github.com/notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) | PDF の日本語の表示を補う書体 |
 | @silurus/ooxml (Office Open XML Viewer) | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | Word・Excel・PowerPoint の表示 |
 | @silurus/ooxml-legacy-office | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | 古い doc・xls・ppt の読み取り |
+| @silurus/ooxml-opendocument | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | OpenDocument (odt・ods・odp) の読み取り |
 | MathJax, STIX Two Math (@silurus/ooxml の中) | Apache-2.0 | [github.com/mathjax/MathJax-src](https://github.com/mathjax/MathJax-src) | Office の数式 |
 | Unicode Character Database 由来のデータ (@silurus/ooxml の中) | Unicode License v3 | [unicode.org/ucd](https://www.unicode.org/ucd/) | 文字の性質の表 |
 | Adobe Symbol Encoding to Unicode の対応表 (@silurus/ooxml の中) | Unicode, Inc. の許諾 | [unicode.org](https://www.unicode.org/Public/MAPPINGS/VENDORS/ADOBE/symbol.txt) | Symbol 等の記号フォントの文字の変換 |

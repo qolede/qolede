@@ -27,9 +27,9 @@ describe('ビルド時の書き換えと埋め込み', () => {
       expect(count(p.find)).toBe(0);
     });
   }
-  test('旧形式 Office 用の検査の緩和は 4 + 6 = 10 か所', () => {
+  test('旧形式 Office・OpenDocument 用の検査の緩和は 4 + 8 = 12 か所 (【変更 0.1115】OpenDocument の 2 か所)', () => {
     const n = BUILD_PATCHES.filter(p => p.when).map(p => p.expected);
-    expect(n).toEqual([4, 6]);
+    expect(n).toEqual([4, 8]);
   });
   for (const [g, d] of Object.entries(BUILD_GROUPS)) {
     test(g + ': 参照の印が ' + d.expected + ' か所あり、元の形は残っていない', () => {
@@ -68,8 +68,8 @@ describe('ビルド時の書き換えと埋め込み', () => {
       // 宣言の 1 つずつが小さな部品で実際に効いて、数えられている
       expect(r.stderr).toContain('ooxml-worker-file 2 (台帳は 7)');
       expect(r.stderr).toContain('ooxml-config-length 2 (台帳は 4)');
-      expect(r.stderr).toContain('ooxml-config-data 2 (台帳は 6)');
-      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 778)');
+      expect(r.stderr).toContain('ooxml-config-data 2 (台帳は 8)');
+      expect(r.stderr).toContain('ooxml-refs 4 (台帳は 788)');
       expect(fs.existsSync(out)).toBe(false);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });

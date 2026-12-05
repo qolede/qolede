@@ -108,7 +108,8 @@ export const OoxmlLib = {
       OoxmlLib.urls.set(name, u);
       f.s = '';
       return u;
-    } else if (/^(legacy-[a-z]+-source-module|[a-z]+-source-worker).mjs$/.test(name)) {
+    } else if (/^(legacy-[a-z]+-source-module|od[tps]-source-module|[a-z]+-source-worker).mjs$/.test(name)) {
+      // 【追加 0.1115】OpenDocument の読みの本体 (odt・ods・odp-source-module) も同じ形 (他の部品を読まない 1 本。Worker から読む)
       // 【追加 0.485】旧形式の読みの本体 (legacy-*-source-module) と、それを開く Worker が読み込む本体側の窓口 (*-source-worker)。どちらも他の部品を読まない自己完結の 1 本で、data: URL で渡す。file:// のページから起こした
       // Worker (data: URL) は Blob URL を読めない (tools/ooxml-pack.mjs の説明を参照)
       const u = bundledDataUrl(bundled(f.s));
@@ -150,6 +151,19 @@ export const OoxmlLib = {
     const m = await importBundled(OoxmlLib.url(ext + '.mjs'));
     const key = 'legacy' + ext[0].toUpperCase() + ext.slice(1);
     return { [key]: m[key] };
+  },
+  // 【追加 0.1115】OpenDocument (odt・ods・odp) を読む部品 (@silurus/ooxml-opendocument、MIT)。ext: 'odt' | 'ods' | 'odp'。
+  // 返すのは { odt } などの、表示のオプションにそのまま渡せるもの (odt は Word、ods は Excel、odp は PowerPoint の表示に渡す)。
+  // 読むだけでは何も取りに行かない (読みの本体と wasm は文書を開いたときに読む)
+  async odf(ext: string): Promise<Record<string, unknown>> {
+    if (!/^od[tps]$/.test(ext)) throw new Error('OpenDocument の種類が違います: ' + ext);
+    await OoxmlLib.loadScript('common');
+    const m = await importBundled(OoxmlLib.url(ext + '.mjs'));
+    return { [ext]: m[ext] };
+  },
+  // 表示用ライブラリで描く OpenDocument の種類と、渡す先の表示 (odm・odg などはライブラリが読まないので内蔵の読み取りのまま)
+  odfLibKind(odf: string | null | undefined): string | null {
+    return odf ? ({ odt: 'docx', ods: 'xlsx', odp: 'pptx' } as Record<string, string>)[odf] || null : null;
   },
   // 古い形式の種類 (中身が OLE の複合文書で、名前の末尾が doc・xls・ppt の仲間)。違っていても、ライブラリが断るだけ
   legacyKind(name: string, buf: ArrayBuffer): 'doc' | 'xls' | 'ppt' | null {

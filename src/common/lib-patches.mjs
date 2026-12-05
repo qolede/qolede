@@ -10,7 +10,7 @@
 // (実体は下の OOXML.version) を使うので読まない。【変更 0.762】0.761 までは qolede-ooxml-0.88.0.claudecode/ のままで同梱の版と食い違っていた
 // (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に、0.976 で 0.91.1 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
-export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', version: '0.91.1' };
+export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.91.1' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 export const EZJWW = { name: 'ezjww', version: '0.7.13' };
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
@@ -166,9 +166,10 @@ export function occtScriptSource(glue) {
 // expected: 埋め込み全体での数 (after に合う数)。gone: 埋め込みに残っていてはいけない形。合わなければ pack は出力せずに止まり、試験も落ちる。
 // 旧形式 Office 用の検査の緩和は、これまで「9 か所」と言っていたが、数えると文字数の上限 4 + data: の許可 6 = 10 か所。
 // 【変更 0.949】0.91.0 で部品の多くが詰めて書かれる (空白なし) ようになり、変数の名前も変わったので、空白と名前を問わない形にした
-const CONFIG_CHECK = /config string is too long|moduleUrl:\s*new Set/;
+const CONFIG_CHECK = /config string is too long|moduleUrl:\s*(?:\/\*[^*]*\*\/\s*)?new Set/;   // 【変更 0.1115】OpenDocument の部品は「moduleUrl: /* @__PURE__ */ new Set」
+// 【変更 0.1115】ooxml-refs は 778 → 788 (OpenDocument の odt・ods・odp.mjs が 3 つずつ、odf-source が companion を 1 つ)
 export const BUILD_GROUPS = {
-  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 778, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
+  'ooxml-refs': { after: /@@QD:[^@"'`]+@@/g, expected: 788, gone: [/(\bfrom\s*|\bimport\s*\(\s*)"\.\/[^"]+"/g, /"@silurus\/ooxml\/internal\/companion"/g] },
 };
 export const BUILD_PATCHES = [
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
@@ -182,7 +183,7 @@ export const BUILD_PATCHES = [
   { id: 'ooxml-ref-url', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
     find: /new URL\("(?:\.\/)?([^"\/]+)",\s*import\.meta\.url\)\.href/g,
     replacer: (/** @type {Set<string>} */ have) => (/** @type {string} */ m, /** @type {string} */ n) => (
-      have.has(n) && /\.wasm$|-worker\.mjs$|^legacy-[a-z]+-source-module\.mjs$/.test(n) ? '"@@QD:' + n + '@@"' : null) },
+      have.has(n) && /\.wasm$|-worker\.mjs$|^legacy-[a-z]+-source-module\.mjs$|^od[tps]-source-module\.mjs$/.test(n) ? '"@@QD:' + n + '@@"' : null) },   // 【変更 0.1115】od?-source-module (OpenDocument の読み手の本体) を足した
   // Vite の ?worker&inline が作る「Blob URL で Worker を起こし、だめなら data: URL」の前半を file:// で飛ばす (file:// のページから作った Worker は Blob URL を読めない)
   { id: 'ooxml-worker-file', lib: OOXML, expected: 7, onMismatch: 'pack を止める',
     find: /if\s*\(([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*&&\s*\(self\.URL\s*\|\|\s*self\.webkitURL\)\.createObjectURL\(\2\),\s*!\1\)\s*throw\s*"";/g,
@@ -193,7 +194,8 @@ export const BUILD_PATCHES = [
     find: /\b([A-Za-z_$][\w$]*)\s*=\s*8192,(\s*)([A-Za-z_$][\w$]*)\s*=\s*32,(\s*)([A-Za-z_$][\w$]*)\s*=\s*8192\b/,
     after: /\b[A-Za-z_$][\w$]*\s*=\s*4194304,\s*[A-Za-z_$][\w$]*\s*=\s*32,\s*[A-Za-z_$][\w$]*\s*=\s*4194304\b/g,
     replacer: () => (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ s1, /** @type {string} */ b, /** @type {string} */ s2, /** @type {string} */ c) => a + ' = 4194304,' + s1 + b + ' = 32,' + s2 + c + ' = 4194304' },
-  { id: 'ooxml-config-data', lib: OOXML, expected: 6, when: CONFIG_CHECK, onMismatch: 'pack を止める',
+  { id: 'ooxml-config-data', lib: OOXML, expected: 8, when: CONFIG_CHECK,   // 【変更 0.1115】6 → 8 (OpenDocument の部品の moduleUrl を緩めた 1 と、wasmUrl が元から data: を許す 1)
+    onMismatch: 'pack を止める',
     find: /"file:",(\s*)"blob:"(\s*)\]/g,
     after: /"file:",\s*"blob:",\s*"data:"\s*\]/g,
     replacer: () => (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ b) => '"file:",' + a + '"blob:",' + a + '"data:"' + b + ']' },

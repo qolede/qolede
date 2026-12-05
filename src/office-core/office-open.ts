@@ -39,6 +39,7 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
     const odf = await odfKindOfZip(z);
     if (odf) {
       out.odf = odf;
+      if (odf === 'odt') out.mainSize = z.size('content.xml');   // 【追加 0.1115】odt も表示用ライブラリで描くので、大きな本文は docx と同じく初めから内蔵の読み取りに
       try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch (e) { out.info = {}; }
       return out;
     }
