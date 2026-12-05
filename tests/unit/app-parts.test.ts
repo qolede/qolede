@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { escapeHtml, pageEl } from '../../src/app/base/prelude';
 import { extractRecordFields, findRecordNode, getFileCategory, groupSpecForFolder } from '../../src/app/delivery/file-kinds';
 import { sniffTextEncoding } from '../../src/common/text-encoding';
-import { normRefName } from '../../src/app/shell/navigation';
+import { normRefName } from '../../src/app/delivery/ref-index';
 import { isSpecFolder, labelForGroup } from '../../src/app/delivery/class-tree';
 import { parentFolderId } from '../../src/app/shell/history-nav';
 import { CadPrint, SvgPrintContext } from '../../src/app/shell/print';

@@ -3,7 +3,7 @@ import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-
 import { showTiffThumbnailError } from '../shell/thumbnails';
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
 import { FileTypeConfig } from './file-kinds';
-import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from '../shell/navigation';
+import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './ref-index';
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.802】

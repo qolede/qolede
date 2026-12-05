@@ -16,7 +16,7 @@ import { PointView } from '../formats/points/point-view';   // 【追加 0.503�
 import { GridView } from '../formats/geo/grid-view';   // 【追加 0.958】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
-import { refIndexOf, refKey } from './navigation';
+import { refIndexOf, refKey } from '../delivery/ref-index';
 import { TreeView } from './tree-view';
 import { NativePdf, PdfMetadata } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { PhotoAuth } from '../delivery/photo-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から

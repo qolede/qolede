@@ -2,7 +2,7 @@ import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { groupSpecForFolder } from './file-kinds';
-import { treeRefMark } from '../shell/navigation';
+import { treeRefMark } from './ref-index';
 import { TreeView, initTrees } from '../shell/tree-view';
 import { updateNavState } from '../shell/history-nav';
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序

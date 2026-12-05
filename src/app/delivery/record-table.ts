@@ -4,7 +4,7 @@ import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
 import { TreeMode } from './class-tree';
 import { Icons } from './file-kinds';
-import { refSourcesOf } from '../shell/navigation';
+import { refSourcesOf } from './ref-index';
 import { parentFolderId } from '../shell/history-nav';
 import { StatusBar } from '../shell/status-bar';
 // -------------------------------------------------------------------------------------------------
