@@ -75,6 +75,7 @@ if (!quick && built) {
   run('TIFF を窓で (Edge)', node, ['tests/regress/tiff-pane-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.687】
   run('JPEG XL・JPEG XR (Edge)', node, ['tests/regress/jxl-jxr-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.736】
   run('画像のブラウザ・自前の振り分け (Edge)', node, ['tests/regress/native-img-smoke.mjs', html, 'msedge'], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.802】
+  run('使う人の目の直し (Edge)', node, ['tests/regress/usability-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1040】
 }
 
 console.log('\n-- まとめ');

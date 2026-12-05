@@ -295,6 +295,11 @@
         border-color: #7a4630;
       }
 
+      /* 【追加 0.1040】管理ファイルにあって成果品に無いファイルの行。名前を薄く・斜めにし、「ファイルなし」の印を付ける */
+      .tree-row.is-missing .tree-label { opacity: .6; font-style: italic; }
+      .tree-missing { background: #eee; color: #555; border-color: #aaa; }
+      body[data-theme="black"] .tree-missing { background: #2a2a2a; color: #ccc; border-color: #666; }
+
       /* 【追加 0.219】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)。文字の色は変えず、地を持つ印を付ける。
          要領外の印と同じく、ツリーの地の色や選んだ行の色に関係なく読めるようにする。 */
       .tree-auth {

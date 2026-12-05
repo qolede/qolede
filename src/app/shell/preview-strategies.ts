@@ -345,6 +345,11 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   office: async (fileData, viewImageEl, token) => {
     await OfficeView.load(fileData, token);
   },
+  // 【追加 0.1040】管理ファイルにあって成果品に無いファイル。中身は出せないので、無いことと確かめる所を書く (属性は管理ファイルの記録を出す)
+  missing: async (fileData) => {
+    showUnsupported('「' + fileData.name + '」は管理ファイルに書かれていますが、電子成果品の中にありません。' +
+      '差し替えの漏れや、別のメディア (メディア番号) に入っていないかを確かめてください。属性 (A) で管理ファイルの記録を見られます。');
+  },
   unsupported: async (fileData, viewImageEl, token) => {
     // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (delivery/zip-in-folder)
     if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;

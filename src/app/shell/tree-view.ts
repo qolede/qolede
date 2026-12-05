@@ -23,10 +23,11 @@ import { updateNavState } from './history-nav';
 //   ・キーボード ↑↓←→ / Home / End / Enter
 // =================================================================================================
 // 【追加 0.333】型。ツリーを組む元のノード (delivery/class-tree・delivery/folder-scan が作る)
-export interface TreeDataNode { id: string; text: string; icon?: string; isGroup?: boolean; offSpec?: boolean; state?: { collapsed?: boolean }; children?: TreeDataNode[]; }
+export interface TreeDataNode { id: string; text: string; icon?: string; isGroup?: boolean; offSpec?: boolean; missing?: boolean; state?: { collapsed?: boolean }; children?: TreeDataNode[]; }
 /** ツリーの行 1 つ (parent は親の行番号、match は検索に合ったか) */
 export interface TreeNode {
   id: string; text: string; isFolder: boolean; isGroup: boolean; offSpec: boolean; depth: number; parent: number;
+  missing?: boolean;   // 【追加 0.1040】管理ファイルにあって成果品に無いファイルの行
   hasKids: boolean; collapsed: boolean; match: boolean;
   // 【追加 0.939】名前検索の照合用の文字 (NFC にして小文字にしたもの)。元の文字 (keySrc) が変わったら作り直す (937-10)
   keySrc?: string; keyText?: string; keyFile?: string;
@@ -77,6 +78,7 @@ const TreeView_ = {
           // 要領のフォルダ一覧に無い実フォルダを、アイコンで見分けられるようにする。
           isGroup: !!n.isGroup,
           offSpec: !!n.offSpec,
+          missing: !!n.missing,   // 【追加 0.1040】
           depth: depth,
           parent: parentIdx,
           hasKids: kids.length > 0,
@@ -171,7 +173,7 @@ const TreeView_ = {
       let guides = '';
       for (let i = 0; i < n.depth; i++) guides += '<i class="tree-guide" style="--i:' + i + '"></i>';
       const twisty = n.hasKids ? (n.collapsed ? '▶' : '▼') : '';
-      html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') +
+      html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') + (n.missing ? ' is-missing' : '') +
         '" data-id="' + escapeHtml(n.id) + '" data-folder="' + (n.isFolder ? 1 : 0) +
         '" data-vi="' + k + '"' +
         (n.hasKids ? ' aria-expanded="' + (n.collapsed ? 'false' : 'true') + '"' : '') +
@@ -181,6 +183,7 @@ const TreeView_ = {
         '<span class="tree-ico">' + TreeView._icon(n) + '</span>' +
         '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
         (n.offSpec ? '<span class="tree-offspec" title="要領のフォルダ一覧にない名前です">要領外</span>' : '') +
+        (n.missing ? '<span class="tree-offspec tree-missing" title="管理ファイルに書かれていますが、電子成果品の中にありません">ファイルなし</span>' : '') +   // 【追加 0.1040】
         TreeAuth.badgeHtml(n) +   // 【追加 0.219】
         '</div>';
     }

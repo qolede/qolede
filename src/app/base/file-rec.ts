@@ -22,3 +22,12 @@ export function fileOf(fd: FileRec): ScanFile {
   if (!fd.file) throw new Error('ファイルの中身がありません: ' + fd.name);
   return fd.file;
 }
+// 【追加 0.1040】管理ファイルに書かれているのに成果品に無いファイルの行の材料 (中身は無い。ツリー・一覧に「ファイルなし」で出すためだけ)。
+// FileRec にするときは file を null にし、type を 'missing' にする (delivery/folder-scan)
+const MISSING = Symbol('missing');
+export function missingScanFile(name: string, customPath: string): ScanFile {
+  return { name, customPath, size: 0, lastModified: 0, [MISSING]: true } as unknown as ScanFile;
+}
+export function isMissingScanFile(f: unknown): boolean {
+  return !!f && typeof f === 'object' && (f as Record<symbol, unknown>)[MISSING] === true;
+}

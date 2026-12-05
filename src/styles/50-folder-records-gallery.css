@@ -264,3 +264,12 @@
         padding: 0 0 4px 8px; border-left: 4px solid #64b5f6; border-bottom: 1px solid var(--view-border); font-weight: bold; font-size: 14px; color: var(--view-fg); }
       #gallery-container .gallery-group-head:first-child { margin-top: 0; }
       #gallery-container .gallery-group-n { font-weight: normal; font-size: 12px; opacity: .75; }
+
+/* 【追加 0.1040】管理ファイルにあって成果品に無いファイル (一覧のタイルと表の行) */
+.gallery-item.is-missing .gallery-thumb { outline: 1px dashed #999; outline-offset: -4px; }
+.gallery-item.is-missing .gallery-thumb > :not(.gallery-missing-badge) { opacity: .45; }
+.gallery-item.is-missing .gallery-name { font-style: italic; opacity: .75; }
+.gallery-missing-badge { position: absolute; left: 4px; bottom: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; line-height: 14px; background: #eee; color: #555; border: 1px solid #aaa; }
+.record-table tr.rt-missing-row td { color: #888; font-style: italic; }
+.rt-missing { margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-style: normal; background: #eee; color: #555; border: 1px solid #aaa; }
+body[data-theme="black"] .gallery-missing-badge, body[data-theme="black"] .rt-missing { background: #2a2a2a; color: #ccc; border-color: #666; }
