@@ -407,6 +407,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     }
     cleanup() {}
   }
+  interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // 【追加 0.1061】
   class PdfiumDocument {
     // 【追加 0.307】TypeScript のための値の宣言
     declare _closed: boolean;
@@ -438,6 +439,18 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const info = Object.assign({}, r.info);
       if (r.version) info.PDFFormatVersion = r.version;
       return { info, metadata: null };
+    }
+    // 【追加 0.1061】しおり (目次) と、暗号化・許可。PDFium だけの窓口 (pdf.js の getOutline・getPermissions とは形が違う)。
+    //   しおりの項目は {title, page (0 始まり。行き先が分からなければ -1), items}。pageMode は /PageMode (1 = UseOutlines)
+    async getOutlineQd(): Promise<{ items: PdfOutlineItem[]; truncated: boolean; pageMode: number }> {
+      this._check();
+      const r: any = await call('outline', { doc: this._id });
+      return { items: r.items || [], truncated: !!r.truncated, pageMode: typeof r.pageMode === 'number' ? r.pageMode : -1 };
+    }
+    async getSecurityQd(): Promise<{ revision: number; perms: number }> {
+      this._check();
+      const r: any = await call('security', { doc: this._id });
+      return { revision: typeof r.revision === 'number' ? r.revision : -1, perms: typeof r.perms === 'number' ? r.perms : 0xFFFFFFFF };
     }
     async destroy() {
       if (this._closed) return;
@@ -495,7 +508,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
           asked = true;
           continue;
         }
-        throw new Error(r.fail || 'PDF を開けませんでした。');
+        throw Object.assign(new Error(r.fail || 'PDF を開けませんでした。'), { code: r.code });   // 【変更 0.1061】code (4 = パスワードが要る) を付ける
       }
     })();
     task.promise.catch(() => {}).then(() => { opening--; task._stopWait = null; touch(); });

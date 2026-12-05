@@ -96,6 +96,21 @@
         background: rgba(255, 255, 255, .10);
       }
 
+      /* 【追加 0.1061】PDF のしおり (レイヤの欄を使い回す)。1 行が 1 つのボタン。今のページの章に印 */
+      .po-item {
+        width: 100%;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-size: 12px;
+        text-align: left;
+      }
+      .po-item .lp-name { flex: 1; min-width: 0; }
+      .po-item:disabled { cursor: default; opacity: .55; }
+      .po-item:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px; }
+      .po-item.po-here { background: rgba(110, 168, 255, .28); }
+
       /* 【追加 0.786】チェックボックス・色・名前・数を包む label (「単独」のボタンはその外) */
       .lp-label {
         display: flex;

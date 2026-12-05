@@ -533,9 +533,7 @@ FIXES.push(
   [/^撮影年月日 .* が工期/, '撮影年月日の書き間違いか、工期の前後に撮った写真 (着手前・完成後など) かを確かめてください'],
   [/^撮影年月日 .* と写真の撮影日時/, 'PHOTO.XML の撮影年月日か、カメラの日付の設定を確かめてください'],
   [/^写真の画素数が/, '写真管理基準の有効画素数の目安 (100 万〜300 万画素程度。黒板の文字が読めること) に合っているか確かめてください'],
-  [/^PDF に保護 \(暗号化\)/, '印刷・複写の禁止やパスワードを外して作り直してください'],
-  [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください'],
-  [/^PDF にしおりがありません/, '報告書の PDF には、目次の見出しに合わせたしおりを付けてください']
+  [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください']
 );
 export function fixFor(msg: string): string {
   for (const [re, fix] of FIXES) if (re.test(msg)) return fix;
@@ -601,11 +599,38 @@ export interface PdfFact { path: string; encrypted: boolean; fonts: number; font
 export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
   const out: SpecFinding[] = [];
   for (const p of pdfs) {
-    if (p.encrypted) out.push({ path: p.path, level: 'warn', msg: 'PDF に保護 (暗号化) がかかっています (印刷・複写の禁止やパスワード)' });
-    // 圧縮された部分 (オブジェクトストリーム) があると、そこにある印は見えないので、埋め込み・しおりは言わない
+    // 【変更 0.1061】保護 (暗号化・パスワード・権限) と報告書のしおりは、PDFium で開いて確かめる (pdfSpecFindings) ので、ここではフォントの埋め込みだけを見る
+    // 圧縮された部分 (オブジェクトストリーム) があると、そこにある印は見えないので、埋め込みは言わない
     if (!p.compressed && p.fonts > 0 && p.fontFiles === 0) out.push({ path: p.path, level: 'warn', msg: 'PDF のフォントが埋め込まれていません (' + p.fonts + ' 個)' });
-    if (!p.compressed && !p.outlines && /(^|\/)REPORT\//i.test(p.path) && !/\/ORG\d*\//i.test(p.path)) out.push({ path: p.path, level: 'warn', msg: 'PDF にしおりがありません (報告書の PDF)' });
   }
   for (const f of out) f.fix = fixFor(f.msg);
+  return out;
+}
+// =================================================================================================
+// 【追加 0.1061】PDF の確かめ (他の電子納品ビューアにある機能_1011 の B1、通しの実装計画の #12b)。PDFium で開いて分かったことから指摘を作る。
+// 国の電子納品チェックシステムの PDF のチェック (パスワード・印刷や変更などの制限・報告書のしおり) と同じ観点。読むのは呼ぶ側 (spec-check-view)。
+//   needPassword … 開くのにパスワードが要った。revision … 暗号化の版 (暗号化していなければ -1)。perms … 許可のビット (/P)
+//   outline … しおりの数。pages … ページ数
+// しおりは、業務の報告書 (REPORT フォルダの直下) の 2 ページ以上の PDF だけを見る (要領で報告書にしおりを付けることになっているもの)
+export interface SpecPdfInfo { needPassword?: boolean; revision?: number; perms?: number; outline?: number; pages?: number }
+const PDF_PERMS: [number, string][] = [[0x4, '印刷'], [0x8, '変更'], [0x10, '内容の写し (コピー)'], [0x20, '注釈の追加'], [0x100, 'フォームの入力'],
+  [0x200, '読み上げなどのための内容の取り出し'], [0x400, 'ページの組み立て'], [0x800, '高い品質での印刷']];
+export function pdfSpecFindings(path: string, info: SpecPdfInfo): SpecFinding[] {
+  const out: SpecFinding[] = [];
+  if (info.needPassword) {
+    out.push({ path, level: 'error', msg: '開くのにパスワードが要る PDF です', fix: 'パスワード (セキュリティ) を設定しないで PDF を作り直してください' });
+    return out;
+  }
+  if (typeof info.revision === 'number' && info.revision >= 0) {
+    const perms = typeof info.perms === 'number' ? info.perms >>> 0 : 0xFFFFFFFF;
+    const denied = PDF_PERMS.filter(([bit]) => !(perms & bit)).map(([, name]) => name);
+    out.push(denied.length
+      ? { path, level: 'warn', msg: 'セキュリティが設定され、' + denied.join('・') + 'が禁止されています', fix: 'セキュリティ (権限のパスワード) を外して PDF を作り直してください' }
+      : { path, level: 'warn', msg: 'セキュリティ (暗号化) が設定されています (禁止されている操作はありません)', fix: 'セキュリティを外して PDF を作り直してください' });
+  }
+  const segs = path.toUpperCase().split('/');
+  if (segs.length >= 2 && segs[segs.length - 2] === 'REPORT' && (info.pages || 0) >= 2 && info.outline === 0) {   // REPORT の直下だけ (ORG の原本は見ない)
+    out.push({ path, level: 'warn', msg: '報告書の PDF にしおりがありません', fix: '章・節などの見出しにしおり (ブックマーク) を付けてください' });
+  }
   return out;
 }
