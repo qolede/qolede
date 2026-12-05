@@ -559,6 +559,8 @@ function reverseBits(u8: Uint8Array) {
 // 値の置き場 (項目の中か外か) を取り違えていた
 var TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 
+/** 【追加 0.1124】埋め込みの ICC (InterColorProfile)。tags[ICC_TAG] は値でなく [ファイルの中の位置, バイト数] */
+export const ICC_TAG = 34675;
 // budget: 1 つのファイルで読む値の数の残り (【追加 0.185】listPages が全 IFD で共有する)。
 // 0.184 は 1 項目あたり 10 万個までの上限しか無く、全項目が同じ場所を指す細工した
 // 100 KB ほどのファイルで、何十秒も止まり何 GB も使った。
@@ -586,6 +588,9 @@ function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number
     var size = (TYPE_SIZE[type] || 1) * num;
     var p = (size > 4) ? dv.getUint32(e + 8, le) : (e + 8);
     var vals = [];
+    // 【追加 0.1124】ICC (InterColorProfile、34675) は値を読まず、[位置, バイト数] だけを覚える (数百 KB あり、値の数の上限で切れる)。
+    // 読むのは PDF に包むとき (tiff-pdf の iccOf) だけ
+    if (tag === ICC_TAG) { tags[tag] = [p, num]; continue; }
     if (type === 2) {
       var s = '';
       for (var k = 0; k < num && budget.left > 0; k++, budget.left--) {
@@ -654,6 +659,7 @@ function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: numb
     const unit = BIG_TYPE_SIZE[type] || 1;
     const p = unit * num > 8 ? u64(dv, e + 12, le) : e + 12;
     const vals: any[] = [];
+    if (tag === ICC_TAG) { tags[tag] = [p, num]; continue; }   // 【追加 0.1124】readIfd と同じ (位置とバイト数だけ)
     if (type === 2) {
       let s = '';
       for (let k = 0; k < num && budget.left > 0; k++, budget.left--) {
