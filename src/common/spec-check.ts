@@ -327,6 +327,9 @@ export function specCheck(inp: SpecInput): SpecResult {
       if (i >= 1 && !owner) owner = f;
       if (r.has(fileUp)) { written = true; break; }
     }
+    // 【追加 0.1044】版の決まりで名前の決まったファイル (工事 R8.2 の REGISTER/PRE-PIC.JPG・POST-PIC.JPG) は管理ファイルに書かないので、書かれていないとは言わない (#7)
+    const edNow = editions.get(root);
+    if (edNow && edNow.files.some(f => up(f.path) === up(p.slice(root.length)))) continue;
     if (owner && !written) addFile(p, 'warn', 'unlisted', '管理ファイル (' + baseOf(owner.slice(0, -1)) + '.XML) に書かれていないファイルです');
   }
   for (const c of perFolder.values()) if (c.n > MAX_PER_KIND)
@@ -449,7 +452,11 @@ function folderContents(root: string, files: string[], add: (p: string, l: SpecL
   const tops = new Set(rel.map(x => x.r.split('/')).filter(a => a.length > 1).map(a => a[0]));
   // 【追加 0.991】版の決まり: その版のフォルダ構成に無い (ほかの版の) フォルダ、決まった名前のファイルが無い
   if (ed) {
-    for (const t of tops) if (known.has(t) && !ed.folders.includes(t)) add(root + t + '/', 'warn', 'フォルダ ' + t + ' は ' + ed.label + ' の要領のフォルダ構成にありません');
+    for (const t of tops) if (known.has(t) && !ed.folders.includes(t)) {
+      // 【変更 0.1044】工事の PHOTO は写真管理基準で同じ媒体に納めることが多いので、注意にせず参考として言い方を変える (使う人の目で通しで使った確認_1011 の #7)
+      if (t === 'PHOTO' && ed.folders.includes('MEET')) add(root + t + '/', 'info', 'フォルダ PHOTO は ' + ed.label + ' の工事完成図書の要領のフォルダ構成にはありません (写真管理基準に沿って工事写真を同じ媒体で納めているのなら問題ありません)');
+      else add(root + t + '/', 'warn', 'フォルダ ' + t + ' は ' + ed.label + ' の要領のフォルダ構成にありません');
+    }
     for (const f of ed.files) if (!rel.some(x => x.r === f.path)) add(root, 'warn', ed.label + ' の要領で決まった ' + f.what + ' (' + f.path + ') がありません');
   }
   for (const t of tops) {
@@ -521,6 +528,15 @@ const FIXES: [RegExp, string][] = [
   [/ の要領で決まった .* がありません$/, '要領で決まった名前のファイルを、決まった場所に置いてください'],
   [/^書庫 \(.*\) のまま納められています/, '要領では原則として圧縮しないで納めます。展開して納めるか、圧縮のまま納めることを協議で決めたか確かめてください'],
 ];
+// 【追加 0.1044】写真の中身と PDF の下見の直し方 (#6・#21)
+FIXES.push(
+  [/^撮影年月日 .* が工期/, '撮影年月日の書き間違いか、工期の前後に撮った写真 (着手前・完成後など) かを確かめてください'],
+  [/^撮影年月日 .* と写真の撮影日時/, 'PHOTO.XML の撮影年月日か、カメラの日付の設定を確かめてください'],
+  [/^写真の画素数が/, '写真管理基準の有効画素数の目安 (100 万〜300 万画素程度。黒板の文字が読めること) に合っているか確かめてください'],
+  [/^PDF に保護 \(暗号化\)/, '印刷・複写の禁止やパスワードを外して作り直してください'],
+  [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください'],
+  [/^PDF にしおりがありません/, '報告書の PDF には、目次の見出しに合わせたしおりを付けてください']
+);
 export function fixFor(msg: string): string {
   for (const [re, fix] of FIXES) if (re.test(msg)) return fix;
   return '';
@@ -544,4 +560,52 @@ export function specEdition(dtdName: string): SpecEdition | null {
   const b = baseOf(String(dtdName || '').replace(/\\/g, '/'));
   const hit = EDITIONS.find(e => e.dtd.test(b));
   return hit ? hit.ed : null;
+}
+
+// ---- 【追加 0.1044】写真の中身の下見 (使う人の目で通しで使った確認_1011 の #6) ---------------------------------------
+// PHOTO.XML の撮影年月日を INDEX_C.XML の工期と、写真の Exif の撮影日時と比べ、画素数を写真管理基準の目安と比べる。どれも注意 (誤りにはしない)
+export interface PhotoFact { path: string; date: string; exifDate?: string; w?: number; h?: number; }
+const PIX_LOW = 800000, PIX_HIGH = 4000000;   // 目安 100 万〜300 万画素程度を「大きく」外れたときだけ
+export function photoFindings(photos: PhotoFact[], start: string, end: string): SpecFinding[] {
+  const out: SpecFinding[] = [];
+  const d = (v: string) => (/^(\d{4})[-:/](\d{2})[-:/](\d{2})/.exec(v.trim()) || []).slice(1, 4).join('-');
+  const s0 = d(start), e0 = d(end);
+  for (const p of photos) {
+    const pd = d(p.date);
+    if (pd && s0 && e0 && (pd < s0 || pd > e0)) out.push({ path: p.path, level: 'warn', msg: '撮影年月日 ' + pd + ' が工期 (' + s0 + '〜' + e0 + ') の外です' });
+    const xd = p.exifDate ? d(p.exifDate) : '';
+    if (pd && xd && pd !== xd) out.push({ path: p.path, level: 'warn', msg: '撮影年月日 ' + pd + ' と写真の撮影日時 (Exif ' + xd + ') が違います' });
+    if (p.w && p.h) {
+      const px = p.w * p.h;
+      if (px > PIX_HIGH || px < PIX_LOW) out.push({ path: p.path, level: 'warn', msg: '写真の画素数が ' + p.w + '×' + p.h + ' (約 ' + Math.round(px / 10000) + ' 万画素) で、目安の 100 万〜300 万画素程度を' + (px > PIX_HIGH ? '大きく超えています' : '大きく下回っています') });
+    }
+  }
+  for (const f of out) f.fix = fixFor(f.msg);
+  return out;
+}
+// PHOTO.XML から [写真ファイル名, 撮影年月日] を、INDEX_C.XML から工期を、文字のまま拾う (DOM を作らない)
+export function photoDates(photoXml: string): { name: string; date: string }[] {
+  const out: { name: string; date: string }[] = [];
+  for (const m of photoXml.split(/<写真情報>/).slice(1)) {
+    const n = /<写真ファイル名>\s*([^<]+?)\s*</.exec(m), dt = /<撮影年月日>\s*([^<]+?)\s*</.exec(m);
+    if (n) out.push({ name: n[1], date: dt ? dt[1] : '' });
+  }
+  return out;
+}
+export function workPeriod(indexXml: string): { start: string; end: string } | null {
+  const a = /<工期開始日>\s*([^<]+?)\s*</.exec(indexXml), b = /<工期終了日>\s*([^<]+?)\s*</.exec(indexXml);
+  return a && b ? { start: a[1], end: b[1] } : null;
+}
+// ---- 【追加 0.1044】PDF の下見 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
+export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; }
+export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
+  const out: SpecFinding[] = [];
+  for (const p of pdfs) {
+    if (p.encrypted) out.push({ path: p.path, level: 'warn', msg: 'PDF に保護 (暗号化) がかかっています (印刷・複写の禁止やパスワード)' });
+    // 圧縮された部分 (オブジェクトストリーム) があると、そこにある印は見えないので、埋め込み・しおりは言わない
+    if (!p.compressed && p.fonts > 0 && p.fontFiles === 0) out.push({ path: p.path, level: 'warn', msg: 'PDF のフォントが埋め込まれていません (' + p.fonts + ' 個)' });
+    if (!p.compressed && !p.outlines && /(^|\/)REPORT\//i.test(p.path) && !/\/ORG\d*\//i.test(p.path)) out.push({ path: p.path, level: 'warn', msg: 'PDF にしおりがありません (報告書の PDF)' });
+  }
+  for (const f of out) f.fix = fixFor(f.msg);
+  return out;
 }

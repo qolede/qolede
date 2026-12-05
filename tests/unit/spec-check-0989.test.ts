@@ -90,7 +90,9 @@ describe('要領の版ごとの決まり (0.991)', () => {
   });
   test('工事 R8.2: 着手前・完成の写真と、版に無いフォルダ', () => {
     const f = go('INDE_C09.DTD', ['R/PHOTO/PHOTO.XML', 'R/PHOTO/PIC/P0000001.JPG', 'R/REGISTER/REGISTER.XML', 'R/REGISTER/PRE-PIC.JPG']);
-    expect(f).toContain('warn フォルダ PHOTO は 工事 R8.2 の要領のフォルダ構成にありません');
+    // 【変更 0.1044】工事の PHOTO は注意にせず参考 (info) で、写真管理基準なら問題ないと書く
+    expect(f.some(m => m.startsWith('info フォルダ PHOTO は 工事 R8.2 の工事完成図書の要領のフォルダ構成にはありません'))).toBe(true);
+    expect(f.some(m => m.startsWith('warn フォルダ PHOTO'))).toBe(false);
     expect(f).toContain('warn 工事 R8.2 の要領で決まった 完成の写真 (REGISTER/POST-PIC.JPG) がありません');
     expect(f.some(m => m.includes('PRE-PIC'))).toBe(false);
     expect(f.some(m => m.startsWith('info 適用要領基準') && m.includes('工事 R8.2 のフォルダ構成でも見ています'))).toBe(true);

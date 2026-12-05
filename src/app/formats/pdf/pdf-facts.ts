@@ -17,6 +17,7 @@ export interface PdfFacts {
   embedded: boolean;      // 【追加 0.901】埋め込みファイル (/EmbeddedFile・/EmbeddedFiles) がある
   whole: boolean;         // ファイル全体を読んだか (偽なら先頭と末尾だけ)
   compressed: boolean;    // オブジェクトストリーム (/ObjStm) がある (中は読んでいない)
+  outlines: boolean;      // 【追加 0.1044】しおり (/Outlines) の指定が見つかった (要領の下見 #21)
 }
 
 // 【変更 0.873】TextDecoder で文字列にする。0.872 までは 32 KB ごとに配列にしてから String.fromCharCode に渡し、32 MB の PDF で
@@ -60,7 +61,8 @@ export const PdfFacts = {
       auto,
       embedded: /\/EmbeddedFiles?\b/.test(s),
       whole,
-      compressed: /\/Type\s*\/ObjStm\b/.test(s)
+      compressed: /\/Type\s*\/ObjStm\b/.test(s),
+      outlines: /\/Outlines\s*(?:\d+\s+\d+\s+R\b|<<)/.test(s)
     };
   },
   async inspect(file: Blob): Promise<PdfFacts | null> {

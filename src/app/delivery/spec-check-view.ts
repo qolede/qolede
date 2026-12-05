@@ -4,8 +4,10 @@
 // 公式の電子納品チェックシステムの代わりではない (一覧の説明にも書く)。
 import { ignored } from '../../common/ignore';
 import { SPEC_XML_BYTES } from '../../common/limits';
-import { indexTypos, isManagementXml, specCheck, specRoots } from '../../common/spec-check';
-import type { SpecFinding, SpecXml } from '../../common/spec-check';
+import { indexTypos, isManagementXml, pdfFindings, photoDates, photoFindings, specCheck, specRoots, workPeriod } from '../../common/spec-check';
+import type { PdfFact, PhotoFact, SpecFinding, SpecXml } from '../../common/spec-check';
+import { Exif } from '../formats/image/exif';
+import { PdfFacts } from '../formats/pdf/pdf-facts';
 import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
@@ -56,6 +58,10 @@ export const SpecCheck = {
     let res;
     try { res = specCheck({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread }); }
     catch (e) { ignored('下見が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
+    // 【追加 0.1044】写真の中身 (#6) と PDF (#21) の下見。ファイルの先頭を読むので、管理ファイルの下見の後に続けて行う
+    try { res.findings.push(...await SpecCheck.contentChecks(recs, xmls, alive)); }
+    catch (e) { ignored('中身の下見が失敗しても、管理ファイルの下見は出す', e); }
+    if (!alive()) return;
     const per = new Map<string, SpecFinding[]>();
     for (const f of res.findings) { let a = per.get(f.path); if (!a) per.set(f.path, a = []); a.push(f); }
     const c = SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: true };
@@ -71,6 +77,46 @@ export const SpecCheck = {
       ReadLog.put(p, name, ids.get(p) || null, 'spec', texts, err);
     }
     SpecCheck.update();
+  },
+  // 【追加 0.1044】写真 (PHOTO.XML の撮影年月日と工期・Exif の撮影日時・画素数) と PDF (保護・フォントの埋め込み・報告書のしおり) を見る。
+  //   多すぎる成果品では、写真は PHOTO_MAX 枚、PDF は PDF_MAX 個までにする
+  PHOTO_MAX: 5000, PDF_MAX: 500,
+  async contentChecks(recs: { file: File; path: string }[], xmls: SpecXml[], alive: () => boolean): Promise<SpecFinding[]> {
+    const out: SpecFinding[] = [];
+    const byPath = new Map(recs.map(r => [r.path.toUpperCase(), r]));
+    let n = 0;
+    const tick = async () => { if (++n % 20 === 0) await new Promise(r => setTimeout(r, 0)); return alive(); };
+    for (const x of xmls) {
+      const m = /^(.*?)PHOTO\/PHOTO\.XML$/i.exec(x.path);
+      if (!m) continue;
+      const root = m[1];
+      const idx = xmls.find(y => y.path.toUpperCase() === (root + 'INDEX_C.XML').toUpperCase());
+      const period = idx ? workPeriod(idx.text) : null;
+      const facts: PhotoFact[] = [];
+      for (const d of photoDates(x.text).slice(0, SpecCheck.PHOTO_MAX)) {
+        const r = byPath.get((root + 'PHOTO/PIC/' + d.name).toUpperCase());
+        if (!r) continue;
+        if (!await tick()) return out;
+        const f: PhotoFact = { path: r.path, date: d.date };
+        try {
+          const buf = await r.file.slice(0, 131072).arrayBuffer();
+          const ex = Exif.fromJpeg(buf);
+          if (ex && ex['撮影日時']) f.exifDate = String(ex['撮影日時']);
+          const sz = jpegSize(new DataView(buf));
+          if (sz) { f.w = sz.w; f.h = sz.h; }
+        } catch (e) { ignored('読めない写真は日付だけ見る', e); }
+        facts.push(f);
+      }
+      out.push(...photoFindings(facts, period ? period.start : '', period ? period.end : ''));
+    }
+    const pdfs: PdfFact[] = [];
+    for (const r of recs.filter(r => /\.PDF$/i.test(r.path)).slice(0, SpecCheck.PDF_MAX)) {
+      if (!await tick()) return out;
+      const pf = await PdfFacts.inspect(r.file);
+      if (pf) pdfs.push({ path: r.path, encrypted: pf.encrypted, fonts: pf.fonts, fontFiles: pf.fontFiles, outlines: pf.outlines, compressed: pf.compressed || !pf.whole });
+    }
+    out.push(...pdfFindings(pdfs));
+    return out;
   },
   update() {
     const b = document.getElementById('sb-spec');
@@ -96,3 +142,18 @@ export const SpecCheck = {
     SpecCheck.update();
   }
 };
+// 【追加 0.1044】JPEG の幅・高さ (SOF の印から)。先頭の読んだ範囲に無ければ null
+function jpegSize(dv: DataView): { w: number; h: number } | null {
+  if (dv.byteLength < 4 || dv.getUint16(0) !== 0xFFD8) return null;
+  let off = 2;
+  while (off + 9 < dv.byteLength) {
+    if (dv.getUint8(off) !== 0xFF) return null;
+    const mk = dv.getUint8(off + 1);
+    if (mk === 0xFF) { off++; continue; }
+    if (mk === 0x01 || (mk >= 0xD0 && mk <= 0xD7)) { off += 2; continue; }
+    if (mk >= 0xC0 && mk <= 0xCF && mk !== 0xC4 && mk !== 0xC8 && mk !== 0xCC) return { h: dv.getUint16(off + 5), w: dv.getUint16(off + 7) };
+    if (mk === 0xDA) return null;
+    off += 2 + dv.getUint16(off + 2);
+  }
+  return null;
+}
