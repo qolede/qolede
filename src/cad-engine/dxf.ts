@@ -4,7 +4,7 @@ import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { DwgHelpers } from './dwg';
+import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
@@ -155,6 +155,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (code === 0 && value.toUpperCase() === "EOF") break;
       }
     }
+    return this.parseCodes(codes);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1088】群コードの列から図面を作る (parse の後半を分けた)。R12 の DWG (dwg-r12.ts) も、読んだ記録を DXF の群コードにしてここへ渡す */
+  static parseCodes(codes: DxfCode[]) {
     const sections = this.splitSections(codes);
     codes = [];   // 【追加 0.598】節に切り出したので手放す
     this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
