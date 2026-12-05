@@ -16,6 +16,7 @@ import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.867】
 import { PhotoAlbum } from '../delivery/photo-album-print';   // 【追加 0.965】
 import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】
+import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { forgetArchiveList } from '../../common/archive';
 // =================================================================================================
@@ -37,6 +38,7 @@ export function resetAppState() {
   ReadLog.clear();   // 【追加 0.861】読み取り結果は成果品ごと
   FormatSummary.reset();   // 【追加 0.867】
   SpecCheck.reset();   // 【追加 0.963】
+  InspectPanel.reset();   // 【追加 0.1063】検査の印は成果品ごと
   DeliveryCompare.reset();   // 【追加 0.993】
   forgetArchiveList();   // 【追加 0.964】書庫の目次の使い回しは成果品ごと
   PhotoAlbum.reset();   // 【追加 0.965】写真台帳の準備・表紙の上書きを捨てる

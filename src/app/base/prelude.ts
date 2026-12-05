@@ -59,7 +59,7 @@ export function coveredByOverlay(): boolean {
   const shown = (id: string) => { const el = document.getElementById(id); return !!el && !el.hidden && getComputedStyle(el).display !== 'none'; };
   // 【変更 0.995】0.993 で足した「納品の比べ合わせ」も入れる。0.994 までは比べ合わせを開いたまま Ctrl+P を押すと印刷のパネルが窓の裏に開き、
   // Esc は見えない印刷のパネルを先に閉じた (0.995 のレビュー R4)
-  return shown('overlay-help') || shown('overlay-auth') || shown('overlay-readlog') || shown('overlay-compare');
+  return shown('overlay-help') || shown('overlay-auth') || shown('overlay-readlog') || shown('overlay-compare') || shown('overlay-inspect');   // 【変更 0.1063】検査の印の一覧
 }
 // =================================================================================================
 // 【追加 0.903】キーとフォーカスの共通の道具 (0.877 のレビューの K1〜K9)
