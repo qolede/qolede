@@ -1,7 +1,7 @@
 import { isGoneError } from '../../../common/errors';   // 【追加 0.901】
 import { showUnsupported } from '../../shell/unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { CSV_CELLS, GEOJSON_SNIFF_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, GEOJSON_SNIFF_BYTES, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast, trimUtf8Tail } from '../../base/prelude';
 import { AppState } from '../../base/app-state';   // 【追加 0.861】
@@ -11,7 +11,8 @@ import { MdRender } from './md-render';   // 【変更 0.443】0.442 までは 0
 import { isPreviewStale } from '../pdf/pdf-view';
 import { goToId, updateNavState } from '../../shell/history-nav';   // 【変更 0.978】goToId (Markdown の相対リンク)
 import { DataTree } from '../data/data-tree';
-import { GeoMap } from '../geo/geo-map';
+import { GeoMap, kmzEntryOf } from '../geo/geo-map';
+import type { OverlayRes } from '../geo/geo-map';
 import { LandXmlDraw } from '../landxml/landxml-draw';
 import { BoringDraw } from '../geotech/boring-draw';   // 【追加 0.536】
 import { IfcView } from '../ifc/ifc-view';   // 【追加 0.543】
@@ -129,6 +130,7 @@ const TextView_ = {
   gridKind: null as GridKind | null,   // 【追加 0.958】グリッドデータなら「段彩・3D」(既定)
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
   ext: '',
+  kmzKml: null as string | null,   // 【追加 0.1116】KMZ を見ているとき、中の KML の名前 (地図の画像の場所を決める)
   loadNote: '',          // 【追加 0.575】読み込みのときに分かった知らせ (読めなかった KMZ)
   MD_LIMIT: MARKDOWN_BYTES,
   active: false,
@@ -302,6 +304,7 @@ const TextView_ = {
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     const u8 = got.bytes;
     TextView.loadNote = got.note;
+    TextView.kmzKml = 'kml' in got && typeof got.kml === 'string' ? got.kml : null;   // 【追加 0.1116】
     TextView.active = true;
     TextView.file = f;
     TextView.bytes = u8;
@@ -361,15 +364,28 @@ const TextView_ = {
     TextView.bar.hidden = false;
     await TextView.render();
   },
+  // 【追加 0.1116】KMZ の中の画像 (KML の GroundOverlay の href) を読む口。名前は KML の場所から決め、大文字・小文字は問わない
+  kmzRes(f: File, kmlPath: string): OverlayRes {
+    let list: Promise<Awaited<ReturnType<typeof ZipReader.listEntriesOfBlob>>> | null = null;
+    return async (href: string) => {
+      const name = kmzEntryOf(href, kmlPath);
+      if (name === null) return null;
+      list ??= ZipReader.listEntriesOfBlob(f);
+      const es = await list;
+      const ent = es.find(e => e.name === name) || es.find(e => e.name.toLowerCase() === name.toLowerCase());
+      if (!ent) return null;
+      return new Blob([await ZipReader.extractOfBlob(f, ent, 0, KMZ_IMAGE_BYTES) as BlobPart]);
+    };
+  },
   // 【追加 0.575】KMZ の中の KML を取り出す。読めないときは理由を文字にして返す
   // 【変更 0.604】{ bytes, note } を返す。note (読めなかった知らせ) は呼び出し側が世代を確かめてから loadNote に入れる
-  async kmzBytes(f: File): Promise<{ bytes: Uint8Array; note: string }> {
+  async kmzBytes(f: File): Promise<{ bytes: Uint8Array; note: string; kml?: string }> {
     try {
       const es = await ZipReader.listEntriesOfBlob(f);
       const kmls = es.filter(e => /\.kml$/i.test(e.name));
       const ent = kmls.find(e => /(^|\/)doc\.kml$/i.test(e.name)) || kmls[0];
       if (!ent) throw new Error('中に KML がありません');
-      return { bytes: await ZipReader.extractOfBlob(f, ent, 0, TextView.LIMIT), note: '' };
+      return { bytes: await ZipReader.extractOfBlob(f, ent, 0, TextView.LIMIT), note: '', kml: ent.name };
     } catch (e) {
       if (isGoneError(e)) throw e;   // 【修正 0.901】ファイルそのものを読めないときは、外側の案内 (移動・削除・変更されたかもしれません) に任せる (0.877 のレビューの R4)
       return { bytes: new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e)), note: 'KMZ を読めませんでした' };
@@ -483,7 +499,7 @@ const TextView_ = {
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
       mdEl.style.display = 'flex';
-      notes.push(...GeoMap.show(mdEl, text, TextView.ext));
+      notes.push(...GeoMap.show(mdEl, text, TextView.ext, TextView.kmzKml && TextView.file ? TextView.kmzRes(TextView.file, TextView.kmzKml) : null));   // 【変更 0.1116】KMZ の中の画像
     } else if (mode === 'tree' && tree) {
       OfficeView.dispose();
       office.style.display = 'none';

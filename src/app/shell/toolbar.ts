@@ -185,7 +185,7 @@ export function helpKindsOf(name: string): string[] {
   if (/^(txt|csv|tsv|log|md|markdown)$/.test(ext)) return ['text'];
   if (ext === 'xml') return ['xml', 'landxml'];
   if (/^(json|yaml|yml)$/.test(ext)) return ['xml'];
-  if (/^(geojson|kml|kmz|gml)$/.test(ext)) return ['map'];
+  if (/^(geojson|topojson|kml|kmz|gml)$/.test(ext)) return ['map'];   // 【変更 0.1116】topojson
   if (/^(xlsx|xlsm|xls|docx|docm|doc|pptx|pptm|ppt)$/.test(ext)) return ['office'];
   if (ext === 'rtf') return ['rtf'];
   if (/^f?od[a-z]$|^ot[a-z]$/.test(ext)) return ['odf'];
