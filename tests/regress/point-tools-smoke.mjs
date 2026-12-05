@@ -107,6 +107,34 @@ try {
   check('1 つ消す', await page.evaluate(() => document.querySelectorAll('#view-points .pv-res-list li').length === 4));
   await click('測定');
   check('測定を終えても結果は残す', await page.evaluate(() => !document.querySelector('#view-points .pv-results').hidden));
+  await click('すべて消す');
+
+  // ---- 0.1073 断面図 ----
+  await page.evaluate(() => { const s = document.querySelector('#view-points .pv-tools select'); s.value = 'rgb'; s.dispatchEvent(new Event('change')); });
+  await click('断面図');
+  await page.waitForTimeout(300);
+  await tap(0.45, 0.35); await tap(0.78, 0.5);   // 斜めの線 (建物と木を横切る)
+  await page.waitForTimeout(500);
+  const pinfo = await page.evaluate(() => (document.querySelector('#view-points .pv-prof-info') || {}).textContent || '');
+  const pn = Number((/帯の点 ([\d,]+)/.exec(pinfo) || [0, '0'])[1].replace(/,/g, ''));
+  check('断面図の帯の点', pn > 100, pinfo);
+  const clickProf = async (text) => page.evaluate(t => { const b = Array.from(document.querySelectorAll('#view-points .pv-prof-bar button')).find(x => x.textContent === t); if (b) b.click(); return !!b; }, text);
+  const cb = await page.locator('#view-points .pv-prof-canvas').boundingBox();
+  await page.mouse.click(cb.x + cb.width * 0.3, cb.y + cb.height * 0.6); await page.waitForTimeout(150);
+  await page.mouse.click(cb.x + cb.width * 0.7, cb.y + cb.height * 0.6); await page.waitForTimeout(300);
+  const pinfo2 = await page.evaluate(() => document.querySelector('#view-points .pv-prof-info').textContent);
+  check('断面図の上で測る', /水平距離 .* 高低差 /.test(pinfo2), pinfo2);
+  await shot('1073-profile');
+  await clickProf('次 ▶'); await page.waitForTimeout(400);
+  const pinfo3 = await page.evaluate(() => document.querySelector('#view-points .pv-prof-info').textContent);
+  check('次の断面へずらす', /帯の点/.test(pinfo3) && pinfo3 !== pinfo2, pinfo3);
+  const dl2 = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await clickProf('CSV');
+  const d2 = await dl2;
+  const csv2 = d2 ? fs.readFileSync(await d2.path(), 'utf8') : '';
+  check('断面図の点の CSV', /^\ufeffA からの距離/.test(csv2) && csv2.split('\r\n').length > 50);
+  await clickProf('閉じる');
+  check('断面図を閉じる', await page.evaluate(() => !document.querySelector('#view-points .pv-prof')));
 } catch (e) {
   check('例外', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' '));
 } finally {
