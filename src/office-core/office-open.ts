@@ -179,7 +179,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
             embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表
             header: cfb.at(...base, 'Header'),   // 【追加 0.267】ページ番号の書式
             lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
-            link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base) }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形)
+            link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData') }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形、0.1024 bg: ページの背景)
           };
         };
         const rp = partsOf();
