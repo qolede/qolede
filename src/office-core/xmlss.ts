@@ -293,7 +293,8 @@ function readTable(ws: Element, opt: Element | null, xfFor: (id: string | null) 
     if (st) for (let c = min; c <= Math.min(max, 1024); c++) colStyle[c] = st;
     c0 = max;
   }
-  const visibleXf = (s: number) => { const x = xfs[s]; return !!x && !!(x.fill || x.border); };
+  // 【変更 0.1139】「選択範囲内で中央」の空のセルも残す (左のセルの文字をまたいで置く幅になる)
+  const visibleXf = (s: number) => { const x = xfs[s]; return !!x && !!(x.fill || x.border || (x.align && x.align.h === 'centerContinuous')); };
   // 行
   let r0 = 0, cells = 0;
   for (const row of kids(tb, 'Row')) {
