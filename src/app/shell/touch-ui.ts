@@ -20,6 +20,7 @@ import { PanelPlace } from './panel-place';   // 【追加 0.926】
 import { RecentOpen } from './recent-open';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
+import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 // =================================================================================================
 // 初期化
 // =================================================================================================
@@ -843,6 +844,11 @@ const TouchUi_ = {
     geo.id = 'dock-geo';
     geo.hidden = true;
     if (geoBtn) { geoBtn.hidden = false; geo.appendChild(geoBtn); }
+    const pho = document.createElement('div');   // 【追加 0.1065】写真を並べる・明るさ (写真のときだけ出す)
+    pho.className = 'tb-group';
+    pho.id = 'dock-photo';
+    pho.hidden = true;
+    for (const id of ['tb-photo-pair', 'tb-photo-tone']) { const b = document.getElementById(id); if (b) { b.hidden = false; pho.appendChild(b); } }
     const ctb = document.getElementById('tb-cadtools');   // 【追加 0.1064】図面で測る・文字を探す (図面のときだけ出す)
     const cad = document.createElement('div');
     cad.className = 'tb-group';
@@ -857,6 +863,7 @@ const TouchUi_ = {
     if (pdf) dock.appendChild(pdf);
     dock.appendChild(layer);
     dock.appendChild(cad);   // 【追加 0.1064】
+    dock.appendChild(pho);   // 【追加 0.1065】
     dock.appendChild(geo);
     // 設定: 背景色 / ホイールの向き / ツールバーの大きさ / 共通キー優先
     const row = (label: string, node: Node | null, note?: string) => {
@@ -1586,6 +1593,7 @@ const TouchUi_ = {
     show('dock-layer', LayerPanel.available());   // 【変更 0.195】レイヤー化工事写真も
     show('dock-geo', GeoOverlay.offered);   // 【追加 0.955】
     show('dock-cad', kind === 'cad' && !!window.currentCadRenderer);   // 【追加 0.1064】
+    show('dock-photo', kind === 'image' || PhotoPair.isOpen());   // 【追加 0.1065】並べている間は、写真でないファイルでも閉じられるように
     // 【追加 0.548】調べる写真が 1 枚も無い成果品では、信憑性確認のボタンを隠す (K キーは今までどおり開く)
     show('tb-auth', !TouchUi.authAvailable || TouchUi.authAvailable());
     TouchUi.updateFilePos();    // 【追加 0.202】
