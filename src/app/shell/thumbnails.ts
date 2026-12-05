@@ -695,7 +695,7 @@ export const OfficeThumb = {
     if (OfficeThumb.lingering > 0) throw new Error('前の文書の縮小画像を作り終えていないため、アイコンで表示しています。');
     const m = await OoxmlLib.module(kind);
     if (stale()) return null;
-    const opts = Object.assign({ cjkFallback: 'jp' }, legacy ? await OoxmlLib.legacy(legacy) : {});   // 【追加 0.485】legacy: 古い形式の読み
+    const opts = Object.assign(await OoxmlLib.baseOptions(), legacy ? await OoxmlLib.legacy(legacy) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す   // 【追加 0.485】legacy: 古い形式の読み
     let doc: any = null, timer: ReturnType<typeof setTimeout> | number = 0, timedOut = false;   // doc: @silurus/ooxml の文書
     const work = (async () => {
       if (kind === 'docx') {

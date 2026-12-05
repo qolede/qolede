@@ -268,6 +268,7 @@ const OfficeView_ = {
     const el = OfficeView.el;
     const m = await OoxmlLib.module(kind);
     const lg = legacy ? await OoxmlLib.legacy(legacy) : {};   // 【追加 0.485】古い形式の読み
+    const libOpts = await OoxmlLib.baseOptions();   // 【追加 0.1106】画面を片付ける前に読んでおく
     if (stale()) return;
     el.textContent = '';
     el.classList.add('oc-libview');
@@ -286,7 +287,7 @@ const OfficeView_ = {
       if (!loaded) limitErr = limitErr || e;
       else if (onLimit) onLimit(e);
     };
-    const base = Object.assign({ cjkFallback: 'jp', enableHyperlinks: true, onError }, lg);
+    const base = Object.assign({}, libOpts, { enableHyperlinks: true, onError }, lg);   // 【変更 0.1106】数式 (math)・Excel 2016 からのグラフ (chartEx)・3-D のグラフ・地図のグラフ・貼った TIFF の部品と、地域の書式 (ja-JP) を渡す
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
       v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',

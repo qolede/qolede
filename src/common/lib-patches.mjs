@@ -32,9 +32,20 @@ export const LINK_GUARD = {
   onMismatch: '実行時に例外 (部品を読まない)。埋め込みは試験と tools/ooxml-pack.mjs が先に確かめる',
 };
 
+// 【追加 0.1106】数式の部品 (math.mjs) が数式の描き手 (mathjax-stix2.js、クラシックなスクリプト) の置き場を、自分の URL からの相対で求める所。
+// 部品は Blob URL で読むので相対の URL は作れず (new URL が例外)、読み込んだだけで止まる。同梱の描き手の Blob URL を、使うときに作る形にする
+export const MATH_ENGINE_URL = {
+  id: 'ooxml-math-engine-url', lib: OOXML, part: 'math.mjs',
+  find: 'new URL("mathjax-stix2.js",import.meta.url).href',
+  replace: 'self.QdOoxmlUrl("mathjax-stix2.js")',
+  expected: 1,
+  onMismatch: '実行時に例外 (数式の部品を読まない。文書は数式なしで描く)。埋め込みは試験が先に確かめる',
+};
+
 // 実行時の書き換えの一覧 (報告と試験のため)。関数は下にある
 export const RUNTIME_PATCHES = [
   LINK_GUARD,
+  MATH_ENGINE_URL,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
   { id: 'lazperf-export', lib: LAZPERF, find: '(末尾に付け足す)', replace: ';export default createLazPerf;', expected: 1, onMismatch: 'createLazPerf が無ければ読み込みの例外。試験で確かめる' },
@@ -56,6 +67,19 @@ export function applyLinkGuard(src, name) {
     throw new Error('ライブラリのリンクの制限を入れる所が ' + n + ' か所あります (部品 ' + name + ')。');
   }
   return n ? src.replace(LINK_GUARD.find, () => LINK_GUARD.replace) : src;
+}
+/**
+ * 【追加 0.1106】数式の部品 (MATH_ENGINE_URL.part) の描き手の置き場を、同梱の描き手の URL にする。ほかの部品は元のまま。
+ * 対象の部品で 1 か所でないときは例外にする
+ * @param {string} src
+ * @param {string} [name] 部品の名前
+ * @returns {string}
+ */
+export function applyMathEngineUrl(src, name) {
+  if (name !== MATH_ENGINE_URL.part) return src;
+  const n = src.split(MATH_ENGINE_URL.find).length - 1;
+  if (n !== MATH_ENGINE_URL.expected) throw new Error('数式の描き手の置き場を書き換える所が ' + n + ' か所あります (部品 ' + name + ')。');
+  return src.replace(MATH_ENGINE_URL.find, () => MATH_ENGINE_URL.replace);
 }
 /**
  * 部品の中の「@@QD:名前@@」を実際の URL にする。import() は、動いたときに URL を作るよう self.QdOoxmlUrl を呼ぶ形にする
