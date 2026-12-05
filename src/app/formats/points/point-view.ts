@@ -29,6 +29,10 @@ import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { isNoDiff } from './point-compare';
 import { epsgOf, lasBytes, pointsCsv, polygonMask } from './point-crop';   // 【追加 0.1076】
+import { GRID_STAT_LABEL, cloudToGrid, gridAsc, zoneOfEpsg } from './point-grid';   // 【追加 0.1077】
+import type { GridStat } from './point-grid';
+import { autoCell } from './point-compare';
+import type { GridCrs } from '../geo/grid-read';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
@@ -189,6 +193,9 @@ export const PointView = {
   cropInfo: null as HTMLElement | null,
   cropBtn: null as HTMLButtonElement | null,
   cropApply: [] as HTMLButtonElement[],
+  // 【追加 0.1077】点群から格子
+  gridBox: null as HTMLElement | null,
+  gridBtn: null as HTMLButtonElement | null,
   cmpBtn: null as HTMLButtonElement | null,
   diff: null as Float32Array | null,
   diffBuf: null as WebGLBuffer | null,
@@ -401,6 +408,10 @@ export const PointView = {
     const cropBtn = btn('切り出し', '画面に多角形を描いて、その内側か外側の点だけを残す。残した点を LAS・CSV に書き出す', () => { if (P.cropBox && !P.cropBox.hidden) P.closeCrop(); else P.openCrop(); });
     cropBtn.setAttribute('aria-pressed', 'false');
     P.cropBtn = cropBtn;
+    // 【追加 0.1077】点群から格子 (升ごとの高さ) を作り、段彩・3D で見る・ASC で書き出す
+    const gridBtn = btn('格子', '点群から升ごとの高さの格子 (グリッドデータ) を作り、段彩・等高線・3D の面で見る。ESRI ASCII グリッドに書き出す', () => P.toggleGrid());
+    gridBtn.setAttribute('aria-pressed', 'false');
+    P.gridBtn = gridBtn;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
     for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
@@ -427,7 +438,7 @@ export const PointView = {
     const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
     styleBtn.setAttribute('aria-pressed', 'false');
     P.styleBtn = styleBtn;
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, cropBtn, clipSel, clipAt, clipTh);
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, cropBtn, gridBtn, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -1416,6 +1427,81 @@ export const PointView = {
     wrap.appendChild(box);
     P.cropBox = box;
   },
+  // ---- 【追加 0.1077】点群から格子 ----
+  toggleGrid(open?: boolean) {
+    const P = PointView, ps = P.ps, side = P.sideEl;
+    if (!ps || !side) return;
+    if (!P.gridBox) P.buildGrid(side, ps);
+    const box = P.gridBox as HTMLElement;
+    const on = open === undefined ? box.hidden : open;
+    box.hidden = !on;
+    if (P.gridBtn) P.gridBtn.setAttribute('aria-pressed', String(on));
+    P.layoutSide();
+    if (!on) P.focus();
+  },
+  /** 格子の座標系 (地図に重ねる系)。選んだ系、無ければ LAS の EPSG 番号から */
+  gridCrs(): GridCrs {
+    const P = PointView, ps = P.ps as PointSet;
+    if (P.tokyo) return { kind: 'tokyo', label: '旧日本測地系 (点群の座標系)' };
+    const z = P.zone || zoneOfEpsg(epsgOf(ps.cs, wktRootEpsg));
+    return z ? { kind: 'plane', zone: z, label: '平面直角座標 第 ' + z + ' 系 (点群の座標系)' } : { kind: 'unknown', label: '点群の座標のまま (座標系は分かりません)' };
+  },
+  buildGrid(wrap: HTMLElement, ps: PointSet) {
+    const P = PointView;
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
+      const e = document.createElement(tag);
+      if (text !== undefined) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    const box = mk('div', undefined, 'pv-panel pv-grid');
+    box.hidden = true;
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', '点群から格子');
+    const head = mk('div', undefined, 'pv-panel-head');
+    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    close.addEventListener('click', () => P.toggleGrid(false));
+    head.append(mk('span', '点群から格子 (グリッドデータ)'), close);
+    box.appendChild(head);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); P.toggleGrid(false); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+    const auto = autoCell(ps.min, ps.max, ps.n);
+    const cellSel = mk('select'); cellSel.title = '升の大きさ'; cellSel.setAttribute('aria-label', '升の大きさ');
+    for (const v of [0.1, 0.25, 0.5, 1, 2, 5, 10, 20]) { const o = mk('option', '升 ' + v + ' m' + (v === auto ? ' (点の間隔から)' : '')); o.value = String(v); cellSel.appendChild(o); }
+    if (!Array.from(cellSel.options).some(o => Number(o.value) === auto)) { const o = mk('option', '升 ' + auto + ' m (点の間隔から)'); o.value = String(auto); cellSel.appendChild(o); }
+    cellSel.value = String(auto);
+    const statSel = mk('select'); statSel.title = '升の高さの取り方'; statSel.setAttribute('aria-label', '升の高さの取り方');
+    for (const k of ['mean', 'min', 'max'] as GridStat[]) { const o = mk('option', GRID_STAT_LABEL[k]); o.value = k; statSel.appendChild(o); }
+    const hl = mk('label', undefined, 'pv-row');
+    const hc = mk('input'); hc.type = 'checkbox'; hc.checked = true;
+    hl.append(hc, document.createTextNode('隠した分類・切り出しで外した点は使わない'));
+    const note = mk('div', '地表の格子 (DEM) にするときは、「色・分類」で地表 (2) だけを出してから作ってください', 'pv-cmp-status');
+    const stat = mk('div', '', 'pv-cmp-status'); stat.setAttribute('role', 'status');
+    const make = () => {
+      const use = hc.checked ? P.shownTest() : null;
+      const g = cloudToGrid(ps, Number(cellSel.value), statSel.value as GridStat, use, P.swap, P.gridCrs());
+      if (!g) stat.textContent = '格子にする点がありません';
+      return g;
+    };
+    const b = (text: string, title: string, fn: () => void) => { const x = mk('button', text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); return x; };
+    const r1 = mk('div', undefined, 'pv-row'); r1.append(cellSel, statSel);
+    const r2 = mk('div', undefined, 'pv-row');
+    r2.append(
+      b('段彩で見る', '格子を段彩・等高線・3D の面で見る (「点群」で点群に戻る。点群は読み直す)', () => {
+        const g = make(), host = P.host, file = P.file;
+        if (!g || !host || !file) return;
+        P.dispose();
+        GridView.showData(host, g, () => { GridView.dispose(); void PointView.show(host, file); });
+      }),
+      b('ASC', '格子を ESRI ASCII グリッド (.asc) で保存する', () => {
+        const g = make();
+        if (!g) return;
+        stat.textContent = g.nx + ' × ' + g.ny + ' 升 (升 ' + g.aff.a + ' m) を書き出しました';
+        P.download(new Blob(gridAsc(g), { type: 'text/plain' }), (P.file ? P.file.name.replace(/\.[^.]+$/, '') : '点群') + '_格子' + g.aff.a + 'm.asc');
+      }));
+    box.append(r1, hl, r2, note, stat);
+    wrap.appendChild(box);
+    P.gridBox = box;
+  },
   download(blob: Blob, name: string) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1642,6 +1728,7 @@ export const PointView = {
     if (P.cmp) { P.cmp.dispose(); P.cmp = null; }   // 【追加 0.1074】
     P.cropping = false; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null; P.keep = null; P.keepBuf = null;   // 【追加 0.1076】
     P.cropBox = null; P.cropStat = null; P.cropInfo = null; P.cropBtn = null; P.cropApply = [];
+    P.gridBox = null; P.gridBtn = null;   // 【追加 0.1077】
     P.file = null; P.cmpBtn = null; P.diff = null; P.diffBuf = null; P.meshProg = null; P.meshVao = null; P.meshBufs = []; P.meshN = 0; P.cmpShow = 0;
     P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)

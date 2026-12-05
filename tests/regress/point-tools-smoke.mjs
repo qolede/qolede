@@ -264,6 +264,31 @@ try {
   check('全部に戻す', await page.evaluate(() => document.querySelector('#view-points .pv-info div:not([hidden])') && !/切り出し: 残した点/.test(Array.from(document.querySelectorAll('#view-points .pv-info div')).filter(d => !d.hidden).map(d => d.textContent).join())));
   await click('切り出し');
   check('欄を閉じる', await page.evaluate(() => document.querySelector('#view-points .pv-crop').hidden));
+
+  // ---- 0.1077 点群から格子 ----
+  check('「格子」を押す', await click('格子') && await page.evaluate(() => !document.querySelector('#view-points .pv-grid').hidden));
+  const cellTxt = await page.evaluate(() => { const s = document.querySelector('#view-points .pv-grid select'); return s.options[s.selectedIndex].textContent; });
+  check('升の大きさは点の間隔から', /点の間隔から/.test(cellTxt), cellTxt);
+  // 地表だけにして、升 1 m・最低で
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#view-points .pv-tools button')).find(x => x.textContent === '色・分類'); b.click(); for (const r of document.querySelectorAll('#view-points .pv-cls')) { const c = r.querySelector('input'); c.checked = /地表|道路/.test(r.textContent); c.dispatchEvent(new Event('change')); } b.click(); });
+  await page.evaluate(() => { const [c, m] = document.querySelectorAll('#view-points .pv-grid select'); c.value = '1'; m.value = 'min'; });
+  const dl8 = page.waitForEvent('download', { timeout: 10000 }).catch(() => null);
+  await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-grid button')).find(x => x.textContent === 'ASC').click());
+  const d8 = await dl8;
+  const asc = d8 ? fs.readFileSync(await d8.path(), 'utf8') : '';
+  check('ASC に書き出す (200 × 150 升前後)', /^ncols 20\d\r\nnrows 15\d\r\nxllcorner -1200\d\r\nyllcorner -3600\d\r\ncellsize 1\r\nNODATA_value -9999/.test(asc), asc.slice(0, 90).replace(/\r\n/g, ' | '));
+  await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-grid button')).find(x => x.textContent === '段彩で見る').click());
+  await page.waitForFunction(() => document.querySelector('#view-points .gv-wrap canvas'), null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  const gi = await page.evaluate(() => document.querySelector('#view-points .gv-wrap .pv-info').textContent);
+  check('段彩で見る (点群から作った格子)', /点群から作った格子/.test(gi) && /第 9 系/.test(gi), gi.slice(0, 200));
+  await shot('1077-grid');
+  await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-tools button')).find(x => x.textContent === '3D').click());
+  await page.waitForTimeout(1200);
+  await shot('1077-grid-3d');
+  await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-tools button')).find(x => x.textContent === '点群').click());
+  await page.waitForFunction(() => document.querySelector('#view-points canvas.pv-canvas') && document.querySelector('#view-points .pv-info'), null, { timeout: 60000 });
+  check('「点群」で点群に戻る', await page.evaluate(() => !document.querySelector('#view-points .gv-wrap')));
 } catch (e) {
   check('例外', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' '));
 } finally {

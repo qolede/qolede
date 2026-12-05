@@ -246,6 +246,20 @@ export const GridView = {
     }
   },
 
+  /** 【追加 0.1077】作った格子 (点群から作ったものなど) をそのまま出す。back を渡すと「点群」に戻るボタンを出す */
+  showData(host: HTMLElement, g: GridData, back?: () => void) {
+    GridView.dispose();
+    GridView.gen++;
+    GridView.file = null; GridView.kind = 'jpgis'; GridView.onBack = back || null;
+    host.textContent = '';
+    host.classList.add('pv-host');
+    GridView.host = host;
+    const wrap = document.createElement('div');
+    wrap.className = 'pv-wrap gv-wrap';
+    host.appendChild(wrap);
+    GridView.build(wrap, g);
+  },
+
   build(wrap: HTMLElement, g: GridData) {
     const G = GridView;
     G.g = g;
