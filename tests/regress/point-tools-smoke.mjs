@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { makeSamples, DESIGN_PATCH } from './point-tools-samples.mjs';
+import { makeSamples, DESIGN_PATCH, BEFORE } from './point-tools-samples.mjs';
 
 const html = process.argv[2], shots = process.argv[3];
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -165,7 +165,7 @@ try {
   await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '描く点'); s.value = '0'; s.dispatchEvent(new Event('change')); });
   // 断面図に設計面の線
   await click('断面図'); await page.waitForTimeout(300);
-  await tap(0.45, 0.66); await tap(0.75, 0.66);   // パッチを横切る
+  await tap(0.45, 0.66); await tap(0.68, 0.66);   // パッチを横切る
   await page.waitForTimeout(500);
   check('比べながら断面図を出す', await page.evaluate(() => !!document.querySelector('#view-points .pv-prof')));
   await shot('1074-profile-surface');
@@ -182,6 +182,31 @@ try {
   const st3 = await page.evaluate(() => document.querySelector('#view-points .pv-cmp-stats').textContent);
   const pct3 = Number((/規格値 ±50 mm の内 ([\d.]+) %/.exec(st3) || [0, 0])[1]);
   check('現況の面とはほぼ規格値の内', pct3 > 99, st3);
+  // 計画面との土量 (地表は 2 cm 上、パッチ 30 m × 20 m は 15 cm 下): 盛土 ≒ 0.02 × (20800 − 600)、切土 ≒ 0.15 × 600
+  // ---- 0.1075 点群どうしの差と土量 ----
+  await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '比べる相手のファイル'); const o = Array.from(s.options).find(x => /before\.las/.test(x.textContent)); s.value = o.value; s.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => /before\.las \(点群/.test(document.querySelector('#view-points .pv-cmp-status').textContent) && /土量/.test(document.querySelector('#view-points .pv-cmp-stats').textContent), null, { timeout: 60000 });
+  await page.waitForTimeout(300);
+  const st4 = await page.evaluate(() => ({ s: document.querySelector('#view-points .pv-cmp-stats').textContent, st: document.querySelector('#view-points .pv-cmp-status').textContent, mesh: document.querySelector('#view-points .pv-cmp input[type=checkbox]').checked }));
+  console.log('   ' + st4.st + '\n    ' + st4.s);
+  const num = re => Number(((re.exec(st4.s) || [0, 'NaN'])[1]).replace(/,/g, ''));
+  const fill = num(/盛土 ([\d,.]+) m³/), cut = num(/切土 ([\d,.]+) m³/);
+  const ef = (BEFORE.fill.e1 - BEFORE.fill.e0) * (BEFORE.fill.n1 - BEFORE.fill.n0) * -BEFORE.fill.dz, ec = (BEFORE.cut.e1 - BEFORE.cut.e0) * (BEFORE.cut.n1 - BEFORE.cut.n0) * BEFORE.cut.dz;
+  check('前の点群との土量: 盛土 (地表のゆらぎの分だけ多め)', fill > ef && fill < ef * 1.1, fill + ' m³ (見込み ' + ef + ')');
+  check('前の点群との土量: 切土 (同じ)', cut > ec && cut < ec * 1.5, cut + ' m³ (見込み ' + ec + ')');
+  check('前の点群との土量: 差し引き', Math.abs(fill - cut - (ef - ec)) < (ef - ec) * 0.03, (fill - cut).toFixed(1) + ' m³ (見込み ' + (ef - ec) + ')');
+  await shot('1075-cloud-diff');
+  // 分類を全部出すと、建物・木の分だけ盛土が増え、相手の升も作り直す
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#view-points .pv-tools button')).find(x => x.textContent === '色・分類'); b.click(); for (const r of document.querySelectorAll('#view-points .pv-cls input')) { r.checked = true; r.dispatchEvent(new Event('change')); } b.click(); });
+  await page.waitForTimeout(1200);
+  const st5 = await page.evaluate(() => document.querySelector('#view-points .pv-cmp-stats').textContent);
+  const fill5 = Number(((/盛土 ([\d,.]+) m³/.exec(st5) || [0, 'NaN'])[1]).replace(/,/g, ''));
+  check('建物・木を入れると盛土が増える', fill5 > fill + 500, fill5 + ' m³');
+  const dl4 = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-cmp button')).find(x => x.textContent === 'CSV').click());
+  const d4 = await dl4;
+  const csv4 = d4 ? fs.readFileSync(await d4.path(), 'utf8') : '';
+  check('点群との差の CSV に土量', /盛土 \(相手より高い分\) の体積,\d/.test(csv4) && /比べた相手,before\.las/.test(csv4), d4 ? d4.suggestedFilename() + ' ' + csv4.slice(0, 300).replace(/\r\n/g, ' | ') : 'ダウンロードなし');
   await click('比べる');
   check('閉じると色の付け方を戻す', await page.evaluate(() => !document.querySelector('#view-points .pv-cmp') && document.querySelector('#view-points .pv-tools select').value !== 'diff' && !Array.from(document.querySelector('#view-points .pv-tools select').options).some(o => o.value === 'diff')));
 } catch (e) {

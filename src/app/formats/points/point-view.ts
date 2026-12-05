@@ -172,6 +172,7 @@ export const PointView = {
   toolsEl: null as HTMLElement | null,
   // 【追加 0.1074】設計面と比べる
   cmp: null as ComparePanel | null,
+  file: null as File | null,   // 【追加 0.1075】出している点群のファイル
   cmpBtn: null as HTMLButtonElement | null,
   diff: null as Float32Array | null,
   diffBuf: null as WebGLBuffer | null,
@@ -230,6 +231,7 @@ export const PointView = {
     host.textContent = '';
     host.classList.add('pv-host');
     PointView.host = host;
+    PointView.file = file;
     const wrap = document.createElement('div');
     wrap.className = 'pv-wrap';
     host.appendChild(wrap);
@@ -375,7 +377,7 @@ export const PointView = {
     profBtn.setAttribute('aria-pressed', 'false');
     P.profBtn = profBtn;
     // 【追加 0.1074】設計面 (LandXML の TIN) と比べる (出来形のヒートマップ)
-    const cmpBtn = btn('比べる', '設計面 (LandXML の面) との高さの差で色を付け、規格値の内の割合などを数える (もう一度押すと閉じる)', () => { if (P.cmp) P.closeCompare(); else P.openCompare(); });
+    const cmpBtn = btn('比べる', '設計面 (LandXML の面) や別の点群との高さの差で色を付け、規格値の内の割合・土量 (盛土・切土) などを数える (もう一度押すと閉じる)', () => { if (P.cmp) P.closeCompare(); else P.openCompare(); });
     cmpBtn.setAttribute('aria-pressed', 'false');
     P.cmpBtn = cmpBtn;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
@@ -1299,8 +1301,9 @@ export const PointView = {
     const P = PointView, ps = P.ps, side = P.sideEl;
     if (!ps || !side || P.cmp) return;
     P.cmp = new ComparePanel(side, {
-      ps, unit: P.unit,
+      ps, unit: P.unit, file: P.file,
       shown: () => P.shownTest(),
+      hidden: () => P.hidden,
       apply: d => P.setDiff(d),
       changed: () => { if (P.cmp) { P.cmpTol = P.cmp.tol; P.cmpShow = P.cmp.show; } P.syncStyle(); P.schedule(); },
       mesh: m => P.setMesh(m),
@@ -1409,7 +1412,7 @@ export const PointView = {
     if (P.prof) { P.prof.dispose(); P.prof = null; }
     P.profPicking = false; P.profA = null; P.profB = null; P.profShift = 0; P.profBtn = null;
     if (P.cmp) { P.cmp.dispose(); P.cmp = null; }   // 【追加 0.1074】
-    P.cmpBtn = null; P.diff = null; P.diffBuf = null; P.meshProg = null; P.meshVao = null; P.meshBufs = []; P.meshN = 0; P.cmpShow = 0;
+    P.file = null; P.cmpBtn = null; P.diff = null; P.diffBuf = null; P.meshProg = null; P.meshVao = null; P.meshBufs = []; P.meshN = 0; P.cmpShow = 0;
     P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
     P.edlProg = null; P.clsTex = null; P.edlOk = true; P.rangeH = null; P.rangeI = null; P.hideOut = false; P.hidden = new Set();

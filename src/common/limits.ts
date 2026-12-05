@@ -270,6 +270,7 @@ export const POINT_MAP_POINTS = 300000;
 export const POINT_MAP_GRID_CELL = 1000;   // 【追加 0.814】点群を地図に載せるとき、正確に変換する格子の 1 マスの大きさ (m)
 export const POINT_MAP_GRID_MAX = 257;     // 【追加 0.814】その格子の 1 辺の点の数の上限
 export const POINT_TIN_INDEX_CELLS = 4_000_000;   // 【追加 0.1074】点群と比べる面 (TIN) を分ける平面の升の数の上限 (升ごとの三角形の表の大きさ)
+export const POINT_HEIGHT_GRID_CELLS = 16_000_000;   // 【追加 0.1075】点群どうしの差・土量の升の数の上限 (超えるときは升を大きくする)
 export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 
 // ---- 一覧の描き直しの間隔 ----

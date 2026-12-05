@@ -107,3 +107,95 @@ describe('面を描く形と色', () => {
     expect(g[1]).toBeGreaterThan(g[2]);
   });
 });
+
+// ---- 【追加 0.1075】点群どうしの差と土量 ----
+import { HeightGrid, autoCell, cloudDiffRange, surfaceDiffRange, volumeBetween } from '../../src/app/formats/points/point-compare';
+
+/** 0.5 m 間隔の点 (升の中心を外す)。高さ h(x, y) */
+function cloud(x0: number, y0: number, w: number, d: number, h: (x: number, y: number) => number, org: number[], step = 0.5) {
+  const a: number[] = [];
+  for (let y = y0 + step / 2; y < y0 + d; y += step) for (let x = x0 + step / 2; x < x0 + w; x += step) a.push(x - org[0], y - org[1], h(x, y) - org[2]);
+  return new Float32Array(a);
+}
+describe('点群を升に分けた高さ', () => {
+  const org = [100, 200, 10];
+  const pos = cloud(100, 200, 10, 6, (x, y) => 10 + 0.1 * (x - 100) + 0.2 * (y - 200), org);
+  const n = pos.length / 3;
+  test('升の数と平均 (平面なので升の中心の高さ)', () => {
+    const g = new HeightGrid(pos, n, org, 1);
+    expect(g.nx).toBe(10); expect(g.ny).toBe(6);
+    expect(g.filled()).toBe(60);
+    expect(g.zAt(103.2, 202.9)).toBeCloseTo(10 + 0.1 * 3.5 + 0.2 * 2.5, 5);
+    expect(g.zAt(99, 202)).toBeNaN();
+  });
+  test('双一次で引くと平面は正確', () => {
+    const g = new HeightGrid(pos, n, org, 1);
+    expect(g.zSmooth(104.3, 202.7)).toBeCloseTo(10 + 0.43 + 0.54, 5);
+  });
+  test('穴は周りの升で埋める', () => {
+    const g = new HeightGrid(pos, n, org, 1, i => !(pos[i * 3] >= 4 && pos[i * 3] < 5 && pos[i * 3 + 1] >= 3 && pos[i * 3 + 1] < 4));
+    expect(g.zAt(104.5, 203.5)).toBeNaN();
+    expect(g.zNear(104.5, 203.5)).toBeCloseTo(10 + 0.45 + 0.7, 5);
+  });
+  test('升が多すぎるときは大きくする', () => {
+    const g = new HeightGrid(pos, n, org, 0.1, null, 100);
+    expect(g.cell).toBeCloseTo(1.6, 9);   // 0.1 → 0.2 → … → 0.8 でも 13 × 8 升なので 1.6
+    expect(g.nx * g.ny).toBeLessThanOrEqual(100);
+  });
+  test('升の大きさの目安', () => {
+    expect(autoCell([0, 0], [100, 100], 10000)).toBe(2);
+    expect(autoCell([0, 0], [100, 100], 1000000)).toBe(0.2);
+    expect(autoCell([0, 0], [1000, 1000], 100)).toBe(5);
+  });
+});
+describe('点群どうしの差と土量', () => {
+  const org = [0, 0, 0];
+  // 前: 20 m × 10 m の平ら (高さ 5)。今: 東の半分 (x 10〜20) だけ 0.5 m 高い、西の 2 m × 10 m (x 0〜2) は 0.25 m 低い
+  const before = cloud(0, 0, 20, 10, () => 5, org);
+  const now = cloud(0, 0, 20, 10, x => x >= 10 ? 5.5 : x < 2 ? 4.75 : 5, org);
+  const ref = new HeightGrid(before, before.length / 3, org, 1);
+  test('点ごとの差', () => {
+    const out = new Float32Array(now.length / 3);
+    cloudDiffRange(now, org, ref, out, 0, out.length);
+    expect(out[0]).toBeCloseTo(-0.25, 5);            // (0.25, 0.25)
+    expect(out[30]).toBeCloseTo(0.5, 5);             // (15.25, 0.25)
+    expect(out[10]).toBeCloseTo(0, 5);               // (5.25, 0.25)
+  });
+  const dOf = () => { const out = new Float32Array(now.length / 3); cloudDiffRange(now, org, ref, out, 0, out.length); return out; };
+  test('盛土 50 m³ (10 × 10 × 0.5)・切土 5 m³ (2 × 10 × 0.25)', () => {
+    const v = volumeBetween(now, now.length / 3, org, 1, null, dOf());
+    expect(v.cells).toBe(200);
+    expect(v.area).toBe(200);
+    expect(v.fill).toBeCloseTo(50, 6);
+    expect(v.cut).toBeCloseTo(5, 6);
+    expect(v.fillArea).toBe(100);
+    expect(v.cutArea).toBe(20);
+  });
+  test('相手の無い升は数えない・見せない点は除く', () => {
+    const d = dOf();
+    for (let i = 0; i < d.length; i++) if (now[i * 3] >= 5) d[i] = NO_DIFF;
+    const v = volumeBetween(now, now.length / 3, org, 1, i => now[i * 3] < 10, d);
+    expect(v.cells).toBe(50);
+    expect(v.cut).toBeCloseTo(5, 6);
+    expect(v.fill).toBe(0);
+  });
+  test('集計の CSV に土量', () => {
+    const out = new Float32Array(now.length / 3);
+    cloudDiffRange(now, org, ref, out, 0, out.length);
+    const v = volumeBetween(now, now.length / 3, org, 1, null, out);
+    const csv = diffStatsCsv(diffStats(out, out.length, 0.05), 'm', 'before.las', v);
+    expect(csv).toContain('盛土 (相手より高い分) の体積,50');
+    expect(csv).toContain('切土 (相手より低い分) の体積,5');
+    expect(csv).toContain('差し引き (盛土 − 切土),45');
+  });
+  test('斜面でも点の位置で引くので、升の中の点の偏りで量が出ない', () => {
+    const slope = (x: number, y: number) => 3 * x + y;
+    const a: number[] = [];
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) a.push(x + 0.1, y + 0.2, slope(x + 0.1, y + 0.2), x + 0.3, y + 0.1, slope(x + 0.3, y + 0.1));   // 升の左下に偏った点
+    const p = new Float32Array(a), m = p.length / 3, d = new Float32Array(m);
+    const flat = new TinIndex(new Float64Array([0, 0, 0, 10, 0, 30, 0, 10, 10, 10, 10, 40]), new Uint32Array([0, 1, 3, 0, 3, 2]));
+    surfaceDiffRange(p, org, flat, false, d, 0, m);
+    const v = volumeBetween(p, m, org, 1, null, d);
+    expect(v.fill + v.cut).toBeLessThan(1e-3);
+  });
+});
