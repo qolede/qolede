@@ -50,6 +50,11 @@ export function treeNeighborIndex(dir: number) {
   if (cur && TreeView.idIndex.has(cur.id)) curId = cur.id;
   else if (TreeView.selectedId != null && TreeView.idIndex.has(TreeView.selectedId)) curId = TreeView.selectedId;
   if (curId == null) return -1;
+  // 【追加 0.1041】写真から送るときは、分類 (写真区分・工種・種別・細別) のまとまりの行を飛ばして次の写真へ進む
+  //   (使う人の目で通しで使った確認_1011 の #2)。0.1040 までは「ツリーの順 (フォルダにも止まる)」の既定で分類の段ごとに止まり、
+  //   写真 14 枚を見るのに → を 38 回押した。実在のフォルダ (PHOTO → REGISTER など) と、写真でないファイルの前の分類には今までどおり止まる
+  const fromPhoto = !!cur && cur.id === curId && cur.type === 'image';
+  let skipped = -1;   // 飛ばした分類の行のうち最初のもの (その先が写真でなければ、そこに止まる)
   for (let k = (TreeView.idIndex.get(curId) ?? -1) + dir; k >= 0 && k < nodes.length; k += dir) {
     const n = nodes[k];
     if (!n.match) continue;
@@ -57,8 +62,12 @@ export function treeNeighborIndex(dir: number) {
     if (idx < 0) continue;
     // 【追加 0.461】送る範囲が「ファイルだけ」のときは、フォルダ (分類のまとまり) の行を飛ばす
     if (NavScope.mode === 'files' && AppState.files[idx] && AppState.files[idx].type === 'folder') continue;
+    if (fromPhoto && NavScope.mode === 'tree' && n.isGroup) { if (skipped < 0) skipped = idx; continue; }
+    if (skipped >= 0 && AppState.files[idx] && AppState.files[idx].type !== 'image') return dir > 0 ? skipped : idx;
+    if (skipped >= 0) noteGroupCross(idx);
     return idx;
   }
+  if (skipped >= 0) return skipped;
   return -1;   // ツリーはあるが、この向きにはもう行が無い
 }
 // -------------------------------------------------------------------------------------------------
@@ -153,6 +162,17 @@ function endToast(msg: string) {
   if (now - lastEndToast < 1500) return;
   lastEndToast = now;
   showToast(msg, 'warn');
+}
+// 【追加 0.1041】写真から分類を飛ばして次の写真へ進んだとき、操作盤の位置の表示に入った分類の名前を少し出す (「ファイルだけ」と同じ)
+function noteGroupCross(to: number) {
+  if (!TreeMode.parentIds) return;
+  const b = AppState.files[to];
+  const pb = b ? TreeMode.parentIds.get(b.id) : undefined;
+  if (!pb) return;
+  const di = AppState.fileIdMap.get(pb);
+  const n = TreeView.nodeAt ? TreeView.nodeAt(pb) : null;
+  NavScope.cross = (di !== undefined && AppState.files[di] ? AppState.files[di].name : '') || (n && n.text) || '';
+  NavScope.crossUntil = Date.now() + 1500;
 }
 function noteCross(to: number) {
   if (NavScope.mode !== 'files' || !TreeMode.parentIds) return;

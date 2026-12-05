@@ -1530,7 +1530,7 @@ const TouchUi_ = {
       }
       // 【追加 0.461】「ファイルだけ」でフォルダをまたいだ直後は、入ったフォルダの名前を 1.5 秒出す
       const left = NavScope.crossUntil - Date.now();
-      if (files && left > 0 && NavScope.cross) {
+      if (left > 0 && NavScope.cross) {   // 【変更 0.1041】写真から分類を飛ばしたとき (ツリーの順) も出す
         label = '→ ' + NavScope.cross;
         clearTimeout(TouchUi._crossTimer);
         TouchUi._crossTimer = setTimeout(() => TouchUi.updateFilePos(), left + 20);
