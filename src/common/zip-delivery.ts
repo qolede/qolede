@@ -52,7 +52,7 @@ export const ZipDelivery = {
   // 【変更 0.954】opts.base を渡すと、包みの段 (PRODUCT/ など) を外さず、customPath を「base/中のパス」にする (フォルダの中の ZIP を
   // ツリーに広げるとき。src/app/delivery/zip-in-folder.ts)。渡さなければ 0.953 までと同じ (納品 ZIP)
   async read(zip: Blob & { name?: string }, onProgress: (done: number, total: number, path: string) => void = () => {},
-    opts: { base?: string } = {}): Promise<ZipOpened> {
+    opts: { base?: string; password?: string | null } = {}): Promise<ZipOpened> {   // 【変更 0.1118】password: 暗号化した中身を解く合言葉
     const entries = await ZipReader.listEntriesOfBlob(zip);
     const rootName = opts.base !== undefined ? opts.base : zipRootName(zip.name || '');
     const notes: string[] = [];
@@ -101,12 +101,13 @@ export const ZipDelivery = {
       dup += work.length - kept.length;
       work = kept;
     }
-    let total = 0, enc = 0, bad = 0, capped = 0, big = 0;
+    let total = 0, enc = 0, bad = 0, capped = 0, big = 0, wrongPw = 0;
     const lastModified = (zip as File).lastModified || 0;
     for (let i = 0; i < work.length; i++) {
-      const { e, path } = work[i];
+      const { path } = work[i];
+      let e = work[i].e;
       onProgress(i, work.length, path);
-      if (e.encrypted) { enc++; continue; }
+      if (e.encrypted) { if (!opts.password) { enc++; continue; } e = { ...e, password: opts.password }; }   // 【変更 0.1118】合言葉があれば解く
       // 【変更 0.704】展開の残りの量を渡し、大きさの記録が 0 (分からない) のものも合計の上限で止める。0.701 までは記録の大きさだけで
       // 確かめたので、記録を 0 にしたものは合計の上限を超えて取り込んだ (0.680 のレビューの ZIP 展開上限)
       const room = ZIP_DELIVERY_BYTES - total;
@@ -118,6 +119,7 @@ export const ZipDelivery = {
       try { bytes = await ZipReader.extractOfBlob(zip, e, 0, room); }
       catch (err: any) {
         if (err && err.tooLarge) { if (room < ZIP_EXPAND_BYTES) capped++; else big++; continue; }   // 残りの量か 1 件の上限を超えた
+        if (err && err.badPassword) { wrongPw++; continue; }   // 【追加 0.1118】ファイルごとに違う合言葉のもの
         console.warn('ZIP の中身を取り出せませんでした:', path, err); bad++; continue;
       }
       total += bytes.length;
@@ -129,7 +131,8 @@ export const ZipDelivery = {
     onProgress(work.length, work.length, '');
     if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
     if (big) notes.push('1 件の大きさの上限 (' + Math.round(ZIP_EXPAND_BYTES / 1048576).toLocaleString() + ' MB) を超える ' + big.toLocaleString() + ' 件は開いていません');
-    if (enc) notes.push('暗号化された ' + enc + ' 件は開けません');
+    if (enc) notes.push('暗号化された ' + enc + ' 件は開けません (合言葉を入れていません)');
+    if (wrongPw) notes.push('合言葉が合わない ' + wrongPw + ' 件は開いていません');   // 【追加 0.1118】
     if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');
     if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');
     if (deep) notes.push('フォルダの階層が ' + ZIP_PATH_DEPTH + ' を超える ' + deep + ' 件を飛ばしました');

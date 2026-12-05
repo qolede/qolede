@@ -36,6 +36,7 @@ import { FileInfo } from '../shell/file-info';
 import type { TreeDataNode } from '../shell/tree-view';
 import { XmlInTree } from './xml-in-tree';
 import { ZipOpen } from './zip-open';
+import { askZipPassword } from './zip-password';   // 【追加 0.1118】
 import { FileOrder } from '../shell/file-order';
 import { ZIP_LIST_ROWS, zipChildren, zipSummary } from './zip-children';
 import type { ZipChildren } from './zip-children';
@@ -102,7 +103,7 @@ export const ZipInFolder = {
     if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。' +
       (kind === 'zip' ? '' : '(電子成果品として開き直せるのは ZIP だけです。)'));
     if (s.bad) notes.push('取り出せない ' + s.bad.toLocaleString() + ' 件があります (古い圧縮方式・リンクなど)。');
-    if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString() + ' 件は開けません。');
+    if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString() + ' 件があります。広げるときに合言葉 (パスワード) を聞きます。');   // 【変更 0.1118】
     if (entries.omitted) notes.push('目次の件数の上限を超えるため、' + entries.omitted.toLocaleString() + ' 件は数えていません。');
     if (entries.broken) notes.push('目次が途中で壊れているため、' + entries.broken.toLocaleString() + ' 件は読めませんでした。');
     for (const t of notes) { const p = document.createElement('p'); p.textContent = t; box.appendChild(p); }
@@ -143,13 +144,16 @@ export const ZipInFolder = {
     try {
       const base = zip.customPath || zip.name;
       let last = 0;
+      // 【追加 0.1118】暗号化した中身があれば、展開の前に合言葉を聞く (delivery/zip-password)
+      const password = archiveKind(fd.name) === 'zip' ? await askZipPassword(zip, await ZipReader.listEntriesOfBlob(zip), fd.name) : null;
+      if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
       const r = await readArchive(zip, base, (i, n) => {
         if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
         const now = performance.now();
         if (now - last < 150 || AppState.files[AppState.currentIndex] !== fd) return;
         last = now;
         if (run.busy) run.busy.set(n ? i / n : null, i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件');
-      });
+      }, password);
       if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
       if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
       const hides = (x: string, path: string) => XmlInTree.hides(x, HIDDEN_EXTENSIONS, path);

@@ -1,5 +1,8 @@
 import { FormatError, UserError } from './errors';   // 【追加 0.563】
 import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
+import { aesCheck, aesDecrypt, aesInfoOf, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from './zip-crypto';   // 【追加 0.1118】
+import type { AesInfo } from './zip-crypto';
+import { inflate64 } from './inflate64';   // 【追加 0.1118】
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
 // 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
@@ -12,7 +15,11 @@ import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES
 // 持たない (同じものを 2 つ抱えないため)。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
-export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
+export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number;
+  /** 【追加 0.1118】WinZip の AES (方式 99) のときの拡張フィールド 0x9901 の中身 */
+  aes?: AesInfo | null;
+  /** 【追加 0.1118】暗号化した中身を解く合言葉 (利用者が入れたもの。呼ぶ側が付ける。保存しない) */
+  password?: string; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
 // 【追加 0.692】CP437 (ZIP の決まりで、UTF-8 の印の無い名前の既定の文字コード) の 0x80〜0xFF
 const CP437_HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
 export function cp437(b: Uint8Array) {
@@ -97,7 +104,9 @@ export class ZipReader {
           if (lho === 0xFFFFFFFF && ex.length > 0) lho = ex.shift() ?? lho;
         }
       }
-      out.push({ name, method, cSize, uSize, lho, encrypted: (flags & 0x1) !== 0, crc, mtime });
+      const encrypted = (flags & 0x1) !== 0;
+      const aes = encrypted && method === 99 ? aesInfoOf(u8.subarray(extra.at, extra.at + extra.len)) : null;   // 【追加 0.1118】
+      out.push({ name, method, cSize, uSize, lho, encrypted, crc, mtime, ...(aes ? { aes } : {}) });
       p += 46 + nameLen + extraLen + cmtLen;
       if (out.length >= count && count > 0) break;
     }
@@ -164,7 +173,7 @@ export class ZipReader {
     if (entry.method === 0 && maxBytes > 0 && !(want > 0) && entry.cSize > maxBytes) throw ZipReader._tooLarge(entry);
     // 【修正 0.948】先頭の want バイトだけが要るときは、圧縮データも要る分の見積もりまでしか読まない (無圧縮は want バイト、Deflate は
     // want の 8 倍 + 64 KB。Deflate の 1 字はふつう 2 バイトに届かない)。0.946 までは中身の全部を読み、200 MB の SFZ の属性を出すたびに 200 MB を読んだ
-    if (want > 0) {
+    if (want > 0 && !entry.encrypted) {   // 【変更 0.1118】暗号化したものは全体を読む (AES は最後の認証の値まで要る)
       const head = end - entry.cSize, cRead = Math.min(entry.cSize, entry.method === 0 ? want : want * 8 + 65536);
       const part = await blob.slice(entry.lho, head + cRead).arrayBuffer();
       return ZipReader.extract(part, { ...entry, lho: 0, cSize: cRead }, want, maxBytes);
@@ -180,7 +189,7 @@ export class ZipReader {
   // 書庫に書かれた大きさは 0 (不明) と偽れるので、呼び出し側の上限を大きさの記録だけで見ると素通りした
   // (Office の部品の上限 256 MB を、大きさ 0 の部品が通り、512 MB まで展開した)。
   static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
-    if (entry.encrypted) throw new UserError('暗号化された ZIP 書庫は開けません。');
+    if (entry.encrypted && !entry.password) throw new UserError('暗号化された ZIP 書庫は開けません。');
     const dv = new DataView(buffer);
     const u8 = new Uint8Array(buffer);
     // 【追加 0.217】位置と大きさが書庫の中に収まるかを先に確かめる (外部のコードレビュー_0216 の R1)
@@ -196,25 +205,63 @@ export class ZipReader {
     // 【変更 0.217】記録された圧縮後の大きさが書庫の残りより大きければ、末尾で切り詰めて続けず、断る。
     // 0.216 までは切り詰めて続けたので、偽の圧縮後の大きさを先の確保の基準に使えた (外部のコードレビュー_0216 の R1)。
     if (start > u8.length || start + entry.cSize > u8.length) throw bad();
-    const raw = u8.subarray(start, start + entry.cSize);
+    let raw: Uint8Array = u8.subarray(start, start + entry.cSize);
+    // 【追加 0.1118】暗号化したものは、利用者が入れた合言葉で解いてから展開する (common/zip-crypto)
+    let method = entry.method;
+    if (entry.encrypted) {
+      const pw = passwordBytes(entry.password || '');
+      if (entry.aes) {
+        const dec = await aesDecrypt(raw, entry.aes, pw);
+        if (!dec) throw ZipReader._badPassword(entry);
+        raw = dec;
+        method = entry.aes.method;
+        if (entry.aes.version === 2) entry = { ...entry, crc: undefined };   // AE-2 は CRC を書かない (HMAC で確かめ済み)
+      } else if (entry.method === 99) {
+        throw new UserError('対応していない暗号の形式です (' + entry.name + ')。');
+      } else {
+        // 確かめの 1 バイトは CRC の上の 1 バイト。データ記述子のある書庫 (フラグ 3) では更新時刻の上の 1 バイトのこともある
+        const flags = dv.getUint16(entry.lho + 6, true);
+        const check = [(entry.crc ?? 0) >>> 24];
+        if (flags & 0x8) check.push(dv.getUint8(entry.lho + 11));
+        const dec = zipCryptoDecrypt(raw, pw, check);
+        if (!dec) throw ZipReader._badPassword(entry);
+        raw = dec;
+      }
+    }
     // 【変更 0.650】無圧縮も、全体を取り出すときは上限・大きさの記録・CRC を確かめる。0.640 までは何も見ずに返し、maxBytes が効かなかった (0.642 のレビューの X02)
-    if (entry.method === 0) {
+    if (method === 0) {
       if (want > 0) return raw.subarray(0, Math.min(want, raw.length));
       if (maxBytes > 0 && raw.length > maxBytes) throw ZipReader._tooLarge(entry);
       if (raw.length !== entry.uSize && !(entry.uSize === 0 && raw.length === 0)) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
       ZipReader._checkCrc(raw, entry);
       return raw;
     }
-    if (entry.method !== 8) {
-      throw new UserError('未対応の ZIP 圧縮方式です (method=' + entry.method + ')。' +
-        '対応しているのは 無圧縮 と Deflate です。');
+    // 【追加 0.1118】Deflate64 (方式 9)。ブラウザーの展開は読まないので common/inflate64 で展開する
+    if (method === 9) {
+      let limit9 = Math.min(entry.uSize > 0 ? entry.uSize : ZIP_UNKNOWN_SIZE_BYTES, ZIP_EXPAND_BYTES);
+      if (maxBytes > 0) limit9 = Math.min(limit9, maxBytes + 1);
+      const whole9 = !(want > 0);
+      const res9 = inflate64(raw, whole9 ? limit9 + 1 : Math.min(want, limit9), true);
+      if (!whole9) return res9;
+      if (maxBytes > 0 && res9.length > maxBytes) throw ZipReader._tooLarge(entry);
+      if (res9.length > limit9) {
+        if (entry.uSize > 0 && entry.uSize <= ZIP_EXPAND_BYTES) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+        throw ZipReader._tooLarge(entry);
+      }
+      if (entry.uSize > 0 && res9.length !== entry.uSize) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+      ZipReader._checkCrc(res9, entry);
+      return res9;
+    }
+    if (method !== 8) {
+      throw new UserError('未対応の ZIP 圧縮方式です (method=' + method + ')。' +
+        '対応しているのは 無圧縮・Deflate・Deflate64 です。');   // 【変更 0.1118】Deflate64
     }
     if (typeof DecompressionStream === 'undefined') {
       throw new UserError('この環境では ZIP 圧縮された SXF を展開できません。');
     }
     const ds = new DecompressionStream('deflate-raw');
     const w = ds.writable.getWriter();
-    w.write(raw).catch(() => {}); w.close().catch(() => {});
+    w.write(raw as Uint8Array<ArrayBuffer>).catch(() => {}); w.close().catch(() => {});
     const chunks: Uint8Array[] = [];
     let len = 0;
     const r = ds.readable.getReader();
@@ -269,6 +316,28 @@ export class ZipReader {
     }
     if (whole) ZipReader._checkCrc(res, entry);   // 【追加 0.650】
     return res;
+  }
+  // 【追加 0.1118】合言葉が違うときの例外 (呼び出し側は badPassword で見分ける)
+  static _badPassword(entry: ZipEntry) {
+    return Object.assign(new UserError('合言葉 (パスワード) が違います (' + entry.name + ')。'), { badPassword: true });
+  }
+  /** 【追加 0.1118】合言葉が、暗号化した 1 件に合うかを確かめる (中身は解かない。AES は鍵を作るので少し時間がかかる) */
+  static async checkPassword(blob: Blob, entry: ZipEntry, password: string): Promise<boolean> {
+    if (!entry.encrypted) return true;
+    const hd = new DataView(await blob.slice(entry.lho, entry.lho + 30).arrayBuffer());
+    if (hd.byteLength < 30 || hd.getUint32(0, true) !== 0x04034b50) return false;
+    const start = entry.lho + 30 + hd.getUint16(26, true) + hd.getUint16(28, true);
+    const pw = passwordBytes(password);
+    if (entry.aes) {
+      const sl = [0, 8, 12, 16][entry.aes.strength] || 16;
+      const head = new Uint8Array(await blob.slice(start, start + sl + 2).arrayBuffer());
+      return aesCheck(new Uint8Array([...head, ...new Uint8Array(10)]), entry.aes, pw);
+    }
+    if (entry.method === 99) return false;
+    const head = new Uint8Array(await blob.slice(start, start + 12).arrayBuffer());
+    const check = [(entry.crc ?? 0) >>> 24];
+    if (hd.getUint16(6, true) & 0x8) check.push(hd.getUint8(11));
+    return zipCryptoCheck(head, pw, check);
   }
   // 【追加 0.650】中身が大きすぎるときの例外 (呼び出し側は tooLarge で見分ける)
   static _tooLarge(entry: ZipEntry) {
