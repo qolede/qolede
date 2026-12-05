@@ -93,6 +93,20 @@ export function designXml() {
     '<Surfaces>' + surf('現況', () => 0) + surf('計画面', plan) + '</Surfaces></LandXML>\n';
 }
 
+/**
+ * 【追加 0.1075】前の測量の点群 (地表だけ、1 m 間隔、ゆらぎなし)。今の地表と比べて、
+ * 東 20〜50 m・北 60〜90 m は 1 m 低かった (今は盛土 900 m³)、東 150〜170 m・北 100〜120 m は 0.5 m 高かった (今は切土 200 m³)
+ */
+export const BEFORE = { fill: { e0: X0 + 20, e1: X0 + 50, n0: Y0 + 60, n1: Y0 + 90, dz: -1 }, cut: { e0: X0 + 150, e1: X0 + 170, n0: Y0 + 100, n1: Y0 + 120, dz: 0.5 } };
+export function beforePoints() {
+  const pts = [], inn = (b, e, n) => e >= b.e0 && e < b.e1 && n >= b.n0 && n < b.n1;
+  for (let n = Y0 + 0.5; n < Y0 + 150; n += 1) for (let e = X0 + 0.5; e < X0 + 200; e += 1) {
+    const dz = inn(BEFORE.fill, e, n) ? BEFORE.fill.dz : inn(BEFORE.cut, e, n) ? BEFORE.cut.dz : 0;
+    pts.push([e, n, ground(e, n) + dz, 1000, 2, 120, 110, 90]);
+  }
+  return pts;
+}
+
 export function makeSamples() {
-  return { 'site.las': lasBytes(sitePoints()), 'design.xml': new TextEncoder().encode(designXml()) };
+  return { 'site.las': lasBytes(sitePoints()), 'design.xml': new TextEncoder().encode(designXml()), 'before.las': lasBytes(beforePoints()) };
 }
