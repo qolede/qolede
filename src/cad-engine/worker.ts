@@ -39,7 +39,7 @@ self.onmessage = async function (e) {
       doc = await E.DxfReader.parse(buffer, fileName);
     } else if (ext === 'dwg') {
       doc = await E.DwgReader.parse(buffer, fileName);
-    } else if (ext === 'jww') {
+    } else if (ext === 'jww' || ext === 'jws') {   // 【変更 0.1035】jws = Jw_cad の図形登録のファイル (中身の先頭で見分ける)
       doc = await E.JwwReader.parse(buffer, fileName);
     } else if (ext === 'dwf' || ext === 'dwfx' || ext === 'w2d') {
       doc = await E.DwfReader.parse(buffer, fileName);   // 【追加 0.586】

@@ -268,7 +268,7 @@ export const FileInfo = {
       }
       // 【変更 0.142】sfz / p2z では展開後の中身から判定する
       html += FileInfo.row('文字コード', FileInfo.detectCharset(sxfBytes));
-    } else if (ext === 'jww' || ext === 'jwc') {
+    } else if (ext === 'jww' || ext === 'jwc' || ext === 'jws') {
       // 【バグ修正】バージョンは "JwwData."/"JwcData." というASCII
       // シグネチャ(8バイト)の直後に、文字列ではなく4バイトの
       // リトルエンディアン符号なし整数として入っている(実測: 230→2.30、
@@ -281,7 +281,9 @@ export const FileInfo = {
       const sig = FileInfo.ascii(u8, 0, 8);
       // 【追加 0.190】DOS 版の JWC は先頭が "jw_cad(c)data" で、版数は持たない
       if (FileInfo.ascii(u8, 0, 13) === 'jw_cad(c)data') html += FileInfo.row('形式', 'Jw_cad 図面 (DOS 版 JWC)');
+      else if (sig === 'JwsData.') html += FileInfo.row('形式', 'Jw_cad 図形登録 (JWS)');   // 【追加 0.1035】
       else html += FileInfo.row('形式', 'Jw_cad 図面');
+      if (sig === 'JwsData.' && u8.length >= 204) html += FileInfo.row('バージョン', (new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(200, true) / 100).toFixed(2));   // 版は 200 バイト目から
       if ((sig === 'JwwData.' || sig === 'JwcData.') && u8.length >= 12) {
         const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
         const verRaw = dv.getUint32(8, true);

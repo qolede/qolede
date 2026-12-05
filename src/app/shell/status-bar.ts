@@ -37,7 +37,7 @@ export const StatusBar = {
     jxl: 'JPEG XL', jxr: 'JPEG XR', hdp: 'JPEG XR (HD Photo)', wdp: 'JPEG XR (HD Photo)',   // 【追加 0.736】
     pdf: 'PDF', sfc: 'SXF(SFC)', p21: 'SXF(P21)', sxf: 'SXF',
     sfz: 'SXF(SFZ)', p2z: 'SXF(P2Z)',
-    dxf: 'DXF', dwg: 'DWG', jww: 'JWW', jwc: 'JWC', dgn: 'DGN', dwf: 'DWF', dwfx: 'DWFx', w2d: 'W2D',
+    dxf: 'DXF', dwg: 'DWG', jww: 'JWW', jwc: 'JWC', jws: 'JWS', dgn: 'DGN', dwf: 'DWF', dwfx: 'DWFx', w2d: 'W2D',
     sim: 'SIMA', sima: 'SIMA',   // 【追加 0.956】
     dm: 'DM (数値地形図データ)',   // 【追加 0.957】
     shp: 'Shapefile', dbf: 'dBASE の表 (DBF)', cpg: '文字コードの指定 (CPG)',   // 【追加 0.947】

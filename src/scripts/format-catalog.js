@@ -26,7 +26,7 @@
   {"ext":["sfz"],"name":"SXF SFZ形式","desc":"SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。","spec":"国土交通省 CAD データ交換仕様 SXF Ver.3.1","url":"https://ja.wikipedia.org/wiki/SXF"},
   {"ext":["dwg"],"name":"DWG","desc":"AutoCAD のネイティブ図面形式。CAD 図面の事実上の標準だが、仕様は非公開。","spec":"仕様非公開（ODA の資料はリバースエンジニアリングに基づく）","url":"https://ja.wikipedia.org/wiki/DWG"},
   {"ext":["dxf"],"name":"DXF（Drawing Exchange Format）","desc":"Autodesk が公開する CAD データ交換形式。テキスト（またはバイナリ）で図面を記述し、多くの CAD が読み書きできる。","spec":"Autodesk が公開する DXF Reference","url":"https://ja.wikipedia.org/wiki/DXF"},
-  {"ext":["jww","jwc"],"name":"Jw_cad 形式（JWW / JWC）","desc":"フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式。","spec":"作者がデータ形式の説明（jwdatafmt.txt）を公開","url":"https://ja.wikipedia.org/wiki/Jw_cad https://www.jwcad.net/jwdatafmt.txt"},
+  {"ext":["jww","jwc","jws"],"name":"Jw_cad 形式（JWW / JWC / JWS）","desc":"フリーの汎用 CAD「Jw_cad」の図面形式。jww が現行形式、jwc が旧（DOS版）形式、jws は図形登録（部品）のファイル。","spec":"作者がデータ形式の説明（jwdatafmt.txt）を公開","url":"https://ja.wikipedia.org/wiki/Jw_cad https://www.jwcad.net/jwdatafmt.txt"},
   {"ext":["dgn"],"name":"DGN（MicroStation 形式）","desc":"Bentley Systems の MicroStation の図面形式。プラント・インフラ分野で使われる。","spec":"V7 は ISFF として公開、V8 は Bentley 非公開","url":"https://en.wikipedia.org/wiki/DGN"},
   {"ext":["dwf"],"name":"DWF（Design Web Format）","desc":"Autodesk の配布用図面形式。DWG より軽く、閲覧・印刷向けに図面を公開するために使われる。","spec":"Autodesk の Design Web Format（DWF Toolkit で仕様公開）","url":"https://en.wikipedia.org/wiki/Design_Web_Format"},
   {"ext":["dwfx"],"name":"DWFx","desc":"DWF の後継で、XPS（XML Paper Specification）ベースの配布用図面形式。","spec":"Autodesk の Design Web Format（XPS ベース）","url":"https://en.wikipedia.org/wiki/Design_Web_Format"},
