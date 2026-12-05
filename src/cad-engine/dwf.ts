@@ -1,9 +1,12 @@
 // 【追加 0.586】DWF 6 (ZIP の中の W2D)・旧 DWF と裸の W2D・DWFx (OPC と XPS の FixedPage) を読み、図形のモデルに直す。
 // 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
 import { FormatError, UserError } from '../common/errors';
-import { CAD_EXPAND_DOC_ENTITIES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
+import { CAD_EXPAND_DOC_ENTITIES, DWF_IMAGE_TOTAL_BYTES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
 import { ZipReader, ZipEntry } from '../common/zip';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
+import type { SxfRaster } from './model';
+import { dwfImageBytes } from './dwf-image';   // 【追加 0.1091】
+import type { DwfImageOut } from './dwf-image';
 import { cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { decodeW2d, W2dShape, W2dStyle } from './dwf-w2d';
 
@@ -77,6 +80,23 @@ export class Builder {   // 【変更 0.812】試験から使うので export
     const out = loops.map(l => { const o: Point2D[] = []; for (let i = 0; i + 1 < l.length; i += 2) o.push(new Point2D(l[i], l[i + 1])); return o; }).filter(l => l.length >= 3);
     if (out.length) this.entities.push(new CadHatch(out, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, props));
   }
+  // 【追加 0.1091】画像。SXF のラスタ・JWW の画像と同じに、範囲の枠 (閉じた折線、左下・左上・右上・右下) と中身 (CadDocument._sxfRasters) にする。
+  // 描くのは本体の formats/cad/sxf-raster (読めたものを枠の代わりに描く。読めなければ青い枠のまま)。rasters・imageBytes・undrawn はページをまたいで分け合う
+  shared = { rasters: [] as SxfRaster[], imageBytes: 0, undrawn: 0 };
+  image(corners: number[], img: DwfImageOut, layer: string) {
+    if (corners.length < 8 || !corners.every(isFinite)) { this.shared.undrawn++; return; }
+    if (this.shared.imageBytes + img.bytes.length > DWF_IMAGE_TOTAL_BYTES) { this.shared.undrawn++; return; }
+    this.shared.imageBytes += img.bytes.length;
+    this.layerNames.add(layer);
+    const props = EntityProperties.of(layer, CadColor.of('#0000FF'), '', 0.13);
+    props.rasterIdx = this.shared.rasters.length;
+    // 白黒 (TIFF) の点の色。黒は背景の反対の色 (ACI 7) にして、暗い背景でも見えるようにする
+    const ink = img.ink;
+    props.rasterColor = !ink || (ink[0] < 16 && ink[1] < 16 && ink[2] < 16) ? CadColor.byIndex(7) : new CadColor(CadColor.RGB, ink[0], ink[1], ink[2]);
+    const n = this.shared.rasters.length + 1;
+    this.shared.rasters.push({ figId: '', name: 'DWF の画像 ' + n, file: 'DWF の画像 ' + n, embedded: true, data: img.bytes });
+    this.poly(corners, true, props);
+  }
   text(x: number, y: number, h: number, str: string, rot: number, wf: number, props: EntityProperties) {
     if (!str || !(h > 0)) return;
     const t = new CadText(new Point2D(x, y), h, str, rot, wf > 0 ? wf : 1, '', 0, 0, null, false, props);
@@ -128,6 +148,12 @@ export function shapesToEntities(   // 【変更 0.812】試験から使うの�
         if (e) b.entities.push(e);
         break;
       }
+      case 'image': {   // 【追加 0.1091】画像の上が論理座標の上 (W2D は Y が上向き)
+        const [x0, y0, x1, y1] = s.p;
+        try { b.image(tr([x0, y0, x0, y1, x1, y1, x1, y0]), dwfImageBytes(s.format, s.cols, s.rows, s.map, s.data), s.s.layer); }
+        catch (e) { b.shared.undrawn++; ParseWarn.skip('DWF の画像 (' + s.format + ')', e); }
+        break;
+      }
       case 'text': {
         const p = tr(s.p), r = s.s.fontRot * Math.PI / 180;
         const dir = vec(Math.cos(r), Math.sin(r));
@@ -159,15 +185,19 @@ function shapesBounds(shapes: W2dShape[]) {
 function finish(b: Builder, layouts: PaperLayout[], vars: Record<string, any>) {
   const layers: Record<string, CadLayer> = {};
   for (const n of b.layerNames) layers[n] = new CadLayer(n, CadColor.byIndex(7), true, true);
-  return new CadDocument(new CadHeader(vars), layers, {}, b.entities, layouts, LINE_TYPES);
+  const doc = new CadDocument(new CadHeader(vars), layers, {}, b.entities, layouts, LINE_TYPES);
+  if (b.shared.rasters.length) doc._sxfRasters = b.shared.rasters;   // 【追加 0.1091】画像の中身
+  warnImages(b.shared.undrawn);
+  return doc;
 }
+// 【変更 0.1091】描けない画像 (形の分からないもの・中身の合わないもの) の数。0.1090 までは画像をすべて数えた
 const warnImages = (n: number) => { if (n) ParseWarn.skip('DWF', new Error('画像 ' + n + ' 件は描いていません')); };
 
 // ---- 旧 DWF・裸の W2D ----------------------------------------------------------------------------
 function readStream(u: Uint8Array, kind: string) {
   const r = decodeW2d(u);
-  warnImages(r.images);
   const b = new Builder();
+  b.shared.undrawn += r.images;
   // 紙の情報が無い。原点から遠い図面は、遠い軸だけ 0 へ寄せる
   const bd = shapesBounds(r.shapes), FAR = 2 ** 30;
   const sx = bd && (bd[0] >= FAR || bd[2] <= -FAR) ? -bd[0] : 0, sy = bd && (bd[1] >= FAR || bd[3] <= -FAR) ? -bd[1] : 0;
@@ -251,8 +281,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
     for (const r of sh.res.filter(isW2d)) {
       try {
         let out = w2dCache.get(r.href);
-        if (!out) { out = decodeW2d(await ar.read(r.href)); w2dCache.set(r.href, out); }
-        warnImages(out.images);
+        if (!out) { out = decodeW2d(await ar.read(r.href)); w2dCache.set(r.href, out); b.shared.undrawn += out.images; }
         // DWF の 4x4 は列優先
         const t = r.transform && r.transform.length === 16 && r.transform.every(isFinite) ? r.transform : null;
         const m = t ? [t[0] * unit, t[1] * unit, t[4] * unit, t[5] * unit, t[12] * unit, t[13] * unit] : [unit, 0, 0, unit, 0, 0];
@@ -268,7 +297,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
     const shift = (lo: number, hi: number, size: number) => size > 0 && (hi < 0 || lo > size) ? (size - lo - hi) / 2 : 0;
     const sx = paperW ? shift(x0, x1, paperW) : 0, sy = paperH ? shift(y0, y1, paperH) : 0;
     const pageB = new Builder();
-    pageB.cache = b.cache; pageB.layerNames = b.layerNames;
+    pageB.cache = b.cache; pageB.layerNames = b.layerNames; pageB.shared = b.shared;
     for (const d of decoded) shapesToEntities(d.shapes, [d.m[0], d.m[1], d.m[2], d.m[3], d.m[4] + sx, d.m[5] + sy], pageB);
     const fb = paperW > 0 && paperH > 0 ? new Bounds2D(0, 0, paperW, paperH) : (x0 <= x1 ? new Bounds2D(x0, y0, x1, y1) : new Bounds2D(0, 0, 1, 1));
     layouts.push(new PaperLayout(pageB.entities, fb, fb, [], paperW || fb.width(), paperH || fb.height(), 0, sh.name, { units: 1, margins: [0, 0, 0, 0] }));
@@ -374,8 +403,13 @@ export function parseXpsData(d: string): Fig[] {
 const nums = (s: string | undefined) => (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
 
 interface PagePart { name: string; widthPx: number; heightPx: number; }
-function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number; refFigs: number; capped: boolean }): PagePart {
+/** 【追加 0.1091】ページの中の画像 1 つ: ImageSource と、紙の上の範囲の 4 隅 (左下・左上・右上・右下) */
+export interface XpsImageRef { src: string; corners: number[] }
+interface ImgBrush { src: string; vp: number[]; m: Mat | null }
+function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number; refFigs: number; capped: boolean }, imgs: XpsImageRef[] = []): PagePart {
   const brushes = new Map<string, number[] | null>(), geoms = new Map<string, Fig[]>(), mats = new Map<string, Mat>();
+  const imgBrushes = new Map<string, ImgBrush>();
+  let brush: ImgBrush | null = null;   // 読んでいる途中の ImageBrush (中の ImageBrush.Transform を受ける)
   const key = (v: string | undefined) => { const m = v && /^\{StaticResource\s+([^}\s]+)\s*\}$/.exec(v.trim()); return m ? m[1] : ''; };
   const brushOf = (v: string | undefined) => { const k = key(v); return k ? brushes.get(k) ?? null : xpsColor(v); };
   const k = 25.4 / 96;
@@ -384,7 +418,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
   const canvases: Mat[] = [];
   const stack: string[] = [];
   let inRes = 0;
-  let path: { fill: number[] | null; stroke: number[] | null; thick: number; dash: boolean; figs: Fig[]; m: Mat | null } | null = null;
+  let path: { fill: number[] | null; stroke: number[] | null; thick: number; dash: boolean; figs: Fig[]; m: Mat | null; img?: ImgBrush } | null = null;
   let glyph: { a: Record<string, string>; m: Mat | null; fill: number[] | null } | null = null;
   let figure: Fig | null = null, geomKey = '', geomFigs: Fig[] | null = null, geomM: Mat | null = null;
   let segX = 0, segY = 0;
@@ -398,6 +432,15 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
     const m = p.m ? mul(p.m, top()) : top();
     const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
     const conv = (a: number[]) => { const o = new Array(a.length); for (let i = 0; i + 1 < a.length; i += 2) { o[i] = m[0] * a[i] + m[2] * a[i + 1] + m[4]; o[i + 1] = m[1] * a[i] + m[3] * a[i + 1] + m[5]; } return o; };
+    // 【追加 0.1091】画像の塗り: Viewport (Path の座標、x y 幅 高さ) を、ブラシの変換・Path の変換で紙へ移した 4 隅。画像の上は Viewport の上 (XPS は Y が下向き)
+    if (p.img) {
+      const v = p.img.vp, bm = p.img.m;
+      if (v.length === 4 && v.every(isFinite) && v[2] > 0 && v[3] > 0) {
+        let c = [v[0], v[1] + v[3], v[0], v[1], v[0] + v[2], v[1], v[0] + v[2], v[1] + v[3]];
+        if (bm) c = c.map((_, i) => i % 2 ? bm[1] * c[i - 1] + bm[3] * c[i] + bm[5] : bm[0] * c[i] + bm[2] * c[i + 1] + bm[4]);
+        imgs.push({ src: p.img.src, corners: conv(c) });
+      } else warn.images++;
+    }
     const loops = p.figs.map(f => conv(f.pts));
     // 【修正 0.858】IsFilled="false" の PathFigure は塗りに入れない (XPS の決まり。線だけの輪郭)。0.857 までは塗りのある Path の中の
     //   「線だけ」の図形も塗っていて、無い面が出た (0.701 のレビュー 701-013)。
@@ -442,7 +485,15 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
           if (parent === 'Glyphs.Fill' && glyph) glyph.fill = c;
           break;
         }
-        case 'ImageBrush': case 'VisualBrush':
+        case 'ImageBrush': {   // 【変更 0.1091】0.1090 までは数えるだけ
+          // 画像の一部 (Viewbox の始まりが 0,0 でない) を切り抜いて貼るものは、丸ごと貼ると位置がずれるので描かずに数える
+          const vb = nums(a.Viewbox), cropped = vb.length === 4 && (vb[0] !== 0 || vb[1] !== 0);
+          brush = a.ImageSource && !/^\{/.test(a.ImageSource.trim()) && !cropped ? { src: a.ImageSource.trim(), vp: nums(a.Viewport), m: parseMat(a.Transform) } : null;
+          if (a['x:Key']) { brushes.set(a['x:Key'], null); if (brush) imgBrushes.set(a['x:Key'], brush); }
+          else if (parent === 'Path.Fill') { if (brush && path) path.img = brush; else warn.images++; }
+          break;
+        }
+        case 'VisualBrush':
           if (a['x:Key']) brushes.set(a['x:Key'], null);
           else if (parent === 'Path.Fill') warn.images++;
           break;
@@ -459,6 +510,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
           else if (m && parent === 'Path.RenderTransform' && path) path.m = m;
           else if (m && parent === 'Glyphs.RenderTransform' && glyph) glyph.m = m;
           else if (m && parent === 'PathGeometry.Transform') geomM = m;
+          else if (m && parent === 'ImageBrush.Transform' && brush) brush.m = m;   // 【追加 0.1091】
           break;
         }
         case 'Path': {
@@ -466,7 +518,8 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
             fill: brushOf(a.Fill), stroke: brushOf(a.Stroke), thick: Number(a.StrokeThickness) || 1, dash: !!a.StrokeDashArray,
             figs: [], m: parseMat(a.RenderTransform) || (key(a.RenderTransform) ? mats.get(key(a.RenderTransform)) ?? null : null)
           };
-          if (a.Opacity !== undefined && Number(a.Opacity) === 0) { path.fill = null; path.stroke = null; }
+          { const ib = imgBrushes.get(key(a.Fill)); if (ib) path.img = ib; }   // 【追加 0.1091】辞書の画像の塗り
+          if (a.Opacity !== undefined && Number(a.Opacity) === 0) { path.fill = null; path.stroke = null; path.img = undefined; }
           try {
             // 【変更 0.825】同じ形 ({StaticResource}) を多数の Path が参照すると、形の数 × Path の数だけ図形を作った。ページの中で参照から作る形の数を
             // CAD_EXPAND_DOC_ENTITIES までにする
@@ -573,9 +626,18 @@ async function readDwfx(buffer: ArrayBuffer) {
   for (const f of found) {
     if (total > CAD_EXPAND_DOC_ENTITIES) { warn.capped = true; break; }
     const b = new Builder();
-    b.cache = shared.cache; b.layerNames = shared.layerNames;
+    b.cache = shared.cache; b.layerNames = shared.layerNames; b.shared = shared.shared;
     try {
-      const pg = drawFixedPage(decodeXml(await ar.read(f)), b, warn);
+      const imgs: XpsImageRef[] = [];
+      const pg = drawFixedPage(decodeXml(await ar.read(f)), b, warn, imgs);
+      // 【追加 0.1091】画像の中身は書庫の中の部品 (PNG・JPEG・TIFF。HD Photo は本ビューワでは読めないので青い枠のまま)
+      for (const im of imgs) {
+        const name = resolve(f, im.src);
+        try {
+          if (!ar.has(name)) throw new FormatError('書庫の中にありません: ' + im.src);
+          b.image(im.corners, { bytes: await ar.read(name), ink: null }, '0');
+        } catch (e) { shared.shared.undrawn++; ParseWarn.skip('DWFx の画像', e); }
+      }
       const w = pg.widthPx * 25.4 / 96, h = pg.heightPx * 25.4 / 96;
       const fb = new Bounds2D(0, 0, w || 1, h || 1);
       layouts.push(new PaperLayout(b.entities, fb, fb, [], w, h, 0, pg.name, { units: 1, margins: [0, 0, 0, 0] }));
@@ -583,7 +645,7 @@ async function readDwfx(buffer: ArrayBuffer) {
     } catch (e) { ParseWarn.skip('DWFx ' + f, e); }
   }
   if (warn.capped) ParseWarn.skip('DWFx 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした'));
-  warnImages(warn.images);
+  shared.shared.undrawn += warn.images;
   if (warn.glyphsNoText) ParseWarn.skip('DWFx', new Error('文字コードの無い文字 ' + warn.glyphsNoText + ' 件は描いていません'));
   if (!layouts.length) throw new FormatError('DWFx のページを読めませんでした。');
   return finish(shared, layouts, { $DWFVERSION: 'DWFx', $MMPERUNIT: 1 });
