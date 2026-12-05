@@ -15,6 +15,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   declare static _expandCallCount: number;
   static _inFix = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
+  static placements: WeakMap<CadEntity, CadInsert[]> | null = null;   // 【追加 0.1100】入れ子の配置で展開した図形ごとに、通った配置 (内側から外へ。置き場所ごとに別のもの) を控える (SXF の属性を押す側が使う)
   declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------
   /**
@@ -553,11 +554,19 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         // 90° 回した子の線の長さが変わった (0.680 のレビューの DXF ブロックの異なる尺度)
         if (nonUni && Math.abs(Math.sin(e.rotation() * Math.PI / 180)) > 1e-12) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
-          for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) emit(x);
+          const pl = DocumentPostProcessor.placements;
+          for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
+            const n0 = result.length;
+            emit(x);
+            if (pl) for (let i = n0; i < result.length; i++) { const a = pl.get(x) || []; pl.set(result[i], a.concat([child])); }
+          }
         } else {
           const own = DocumentPostProcessor.owners, ol = e.properties().layerName;   // 【追加 0.974】
-          for (const x of this.transformInsertEntities(new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props)), blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
+          const pl = DocumentPostProcessor.placements;   // 【追加 0.1100】
+          const child = new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props));
+          for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
             if (own) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
+            if (pl) { const a = pl.get(x); if (a) a.push(child); else pl.set(x, [child]); }
             result.push(x);
           }
         }

@@ -1309,6 +1309,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
   declare _sxfFiles?: string[];    // 【追加 0.579】ATRU の属性「ファイル名」の値
+  declare _sxfGroupNames?: Record<string, string>;   // 【追加 0.1100】P21: ブロック名 ('*SXF_MAP n') → 属性付加機構の作図グループの名前
   declare _sxfAtrf?: string[];     // 【追加 0.1099】属性付加機構 $$ATRF$$ の図形識別番号 (SAF の Figure と照らす)
   declare _sxfOrder?: boolean;     // 【追加 0.974】SXF (SFC): 定義の順に描く (実装規約 2-1)。配置のレイヤを隠すと中身も隠す
   declare _sxfCheck?: import('./sxf-check').SxfCheckNote[];   // 【追加 0.974】SXF: 読み取りで分かった、仕様に合わない所・確かめる所

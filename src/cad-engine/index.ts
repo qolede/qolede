@@ -20,4 +20,5 @@ export * from './sima';                // 【追加 0.956】SIMA (測量デー�
 export * from './dm';                  // 【追加 0.957】数値地形図データ (DM・拡張 DM)
 export * from './annot';                // 【追加 0.971】幾何公差・マルチ引出線・矢印の組み立て (DXF・DWG で共通)
 export * from './sxf-annot';            // 【追加 0.974】SXF の寸法・矢印・点マーカ・クロソイド
+export * from './sxf-attr-pick';        // 【追加 0.1100】SXF の属性の付いた図形を押した所から探す
 export * from './sxf-check';            // 【追加 0.974】SXF の図面確認 (定型確認)

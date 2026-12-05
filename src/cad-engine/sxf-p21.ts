@@ -982,6 +982,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
     for (const bn of Object.keys(namedBlocks)) {
       const a = SxfFeatureParser.parseAttrName(bn);
+      if (a && a.kind !== 'ATRS') (p21Doc._sxfGroupNames = p21Doc._sxfGroupNames || {})[namedBlocks[bn].name()] = bn;   // 【追加 0.1100】
       if (a && a.saf && !p21Doc._sxfSafName) p21Doc._sxfSafName = a.saf;
       if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (p21Doc._sxfFiles = p21Doc._sxfFiles || []).push(a.value);
       if (a && a.kind === 'ATRF') (p21Doc._sxfAtrf = p21Doc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】

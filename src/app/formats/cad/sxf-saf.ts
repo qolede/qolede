@@ -5,6 +5,7 @@
 //   属性「画像」は、ラスタのファイル名 (共通属性セット編 3-4) なので、ATRF のラスタに結び付ける。
 // =================================================================================================
 import { CadInsert, DocumentPostProcessor, markRasterBlue, SxfCheck } from '../../../cad-engine/index';
+import type { SxfAttrGroup } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { SAF_FILE_BYTES, SXF_CHECK_ENTITIES } from '../../../common/limits';   // 【追加 0.705】
 import type { CadDocument } from '../../../cad-engine/index';
@@ -15,11 +16,16 @@ import { sniffTextEncoding } from '../../../common/text-encoding';
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
-export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[] }   // figIds: 【追加 0.1099】Figure の id
+export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[]; attrs?: Map<string, SafFigure> }
+/** 【追加 0.1100】SAF の 1 図形の属性 (図形識別番号で引く)。図形を押したときに出す */
+export interface SafAttr { set: string; group: string; name: string; value: string; type: string; unit: string }
+export interface SafFigure { name: string; rows: SafAttr[] }   // figIds: 【追加 0.1099】Figure の id
 const local = (e: Element) => e.localName || e.nodeName;
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
 export const SxfSaf = {
+  /** 【追加 0.1100】図面ごとに読んだ SAF */
+  byDoc: new WeakMap<CadDocument, SafInfo>(),
   parse(text: string): SafInfo {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -48,7 +54,7 @@ export const SxfSaf = {
       return st;
     };
     const figs = kids(root).filter(e => local(e) === 'Figure');
-    const images = new Map<string, string>(), files: string[] = [];
+    const images = new Map<string, string>(), files: string[] = [], attrs = new Map<string, SafFigure>();
     for (const f of figs) {
       const seen = new Set<SafSet>();
       for (const c of kids(f)) {
@@ -57,6 +63,18 @@ export const SxfSaf = {
       }
       seen.forEach(st => { st.figures++; });
       const id = f.getAttribute('id');
+      // 【追加 0.1100】属性を全部持つ (属性セット・属性グループ・名前・値・型・単位)
+      const rows: SafAttr[] = [];
+      for (const c of kids(f)) {
+        const st = local(c) === 'AttrSetRef' ? byId.get(c.getAttribute('id') || '') : (local(c) === 'AttributeSet' ? inlineSet(c) : null);
+        for (const a of Array.from(c.getElementsByTagName('*'))) {
+          if (local(a) !== 'Attr' || rows.length >= 500) continue;
+          const pe = a.parentElement;
+          rows.push({ set: st ? st.name : '', group: pe && local(pe) === 'AttrGroup' ? pe.getAttribute('name') || '' : '', name: a.getAttribute('name') || '',
+            value: (a.textContent || '').trim(), type: a.getAttribute('type') || '', unit: a.getAttribute('unit') || '' });
+        }
+      }
+      if (id && !attrs.has(id)) attrs.set(id, { name: f.getAttribute('name') || '', rows });
       for (const a of Array.from(f.getElementsByTagName('*'))) {
         if (local(a) !== 'Attr') continue;
         const nm = a.getAttribute('name'), val = (a.textContent || '').trim();
@@ -65,7 +83,7 @@ export const SxfSaf = {
         if (nm === 'ファイル名') files.push(val);
       }
     }
-    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images, files, figIds: figs.map(f => f.getAttribute('id') || '') };
+    return { version: root.getAttribute('version') || '', sets, figures: figs.length, images, files, figIds: figs.map(f => f.getAttribute('id') || ''), attrs };
   },
   // 【追加 0.579】UTF-8 (BOM 付きも) と Shift_JIS
   decode(u8: Uint8Array) { return new TextDecoder(sniffTextEncoding(u8)).decode(u8); },
@@ -151,6 +169,32 @@ export const SxfSaf = {
     walk(doc.entities(), 0);
     return out;
   },
+  /**
+   * 【追加 0.1100】押した図形の属性の文 (1 行ずつ)。内側のグループから外へ。ATRF は SAF の Figure の属性、ATRU は名前に書かれた属性。
+   * 40 行まで
+   */
+  describe(g: SxfAttrGroup | null, saf: SafInfo | null): string[] {
+    const out: string[] = [];
+    const add = (t: string) => { if (out.length < 40 && !out.includes(t)) out.push(t); };
+    for (let c = g; c; c = c.parent) {
+      const a = c.attr;
+      const head = '図形識別番号 ' + a.figId;
+      if (a.kind === 'ATRU') {
+        add(head + (a.name ? ' 「' + a.name + '」' : '') + (a.attr ? ' ・ ' + a.attr + ': ' + (a.value || '(空)') + (a.unit ? ' ' + a.unit : '') + (a.type ? ' (' + a.type + ')' : '') : ''));
+        continue;
+      }
+      const fig = saf && saf.attrs ? saf.attrs.get(a.figId) : undefined;
+      if (!saf) { add(head + ' ・ 属性ファイル (SAF) が見つからないので、属性は出せません'); continue; }
+      if (!fig) { add(head + ' ・ SAF にこの図形識別番号がありません'); continue; }
+      add(head + (fig.name ? ' 「' + fig.name + '」' : '') + ' ・ 属性 ' + fig.rows.length.toLocaleString() + ' 件');
+      let set = '';
+      for (const r of fig.rows) {
+        if (r.set && r.set !== set) { set = r.set; add('［' + set + '］'); }
+        add('  ' + (r.group ? r.group + ' / ' : '') + r.name + ': ' + (r.value || '(空)') + (r.unit ? ' ' + r.unit : ''));
+      }
+    }
+    return out;
+  },
   // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す
   async prepare(fileData: FileRec, doc: CadDocument) {
     let saf: SafInfo | null = null, note = '';
@@ -163,6 +207,7 @@ export const SxfSaf = {
       else {
         try {
           saf = SxfSaf.parse(SxfSaf.decode(await SxfArchive.read(fileData, ent, SAF_FILE_BYTES)));
+          SxfSaf.byDoc.set(doc, saf);
           SxfSaf.applyImages(doc, saf);
         } catch (e) { note = nm + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
       }
@@ -175,6 +220,7 @@ export const SxfSaf = {
       try {
         const u8 = new Uint8Array(await rec.file.arrayBuffer());
         saf = SxfSaf.parse(SxfSaf.decode(u8));
+        SxfSaf.byDoc.set(doc, saf);   // 【追加 0.1100】図形を押したときに属性を引く
         SxfSaf.applyImages(doc, saf);
       } catch (e) { note = rec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
     }
