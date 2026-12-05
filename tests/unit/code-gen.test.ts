@@ -31,6 +31,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/points/point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
+  ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1082】@file-viewer/ppt
   ['pdfium/loader.ts', 'bundled(p.script)'],
   ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // wasm
   ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // Worker が読む部品
