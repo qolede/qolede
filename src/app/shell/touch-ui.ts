@@ -285,7 +285,13 @@ const TouchUi_ = {
         dock.classList.toggle('dock-phone', phone);
         if (!phone) { dock.classList.remove('dock-tools-open'); toolsBtn.setAttribute('aria-expanded', 'false'); toolsBtn.classList.remove('active'); }
       }
-      const stacked = width < 720 * scale;
+      // 【変更 0.1048】狭いときは、まず操作盤の道具の文字 (縮小・拡大・左回転・右回転) を隠して 1 段に収まるかを見る。収まらないときだけ 2 段にする。
+      //   0.1047 までは幅 720 未満で必ず 2 段にし、1024 幅でツリーを出すと操作盤が写真・図面の下 1/4 ほどを覆った (使う人の目で通しで使った確認_1011 の #18)
+      const lean = width < 720 * scale;
+      dock.classList.toggle('dock-lean', lean);
+      const toolsEl = document.getElementById('dock-tools'), fileEl = document.getElementById('dock-file');
+      const need = (toolsEl && !toolsEl.hidden ? toolsEl.scrollWidth : 0) + (fileEl && !fileEl.hidden ? fileEl.offsetWidth : 0) + 40 * scale;
+      const stacked = lean && (need > width - 24 || !toolsEl);
       const compact = width - 40 < 230 * scale;
       if (dock.classList.contains('dock-stacked') !== stacked || dock.classList.contains('dock-compact') !== compact) TouchUi.closeZoomMenu?.();
       dock.classList.toggle('dock-stacked', stacked);
@@ -294,6 +300,7 @@ const TouchUi_ = {
     };
     let pending = false;
     const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; layout(); }); } };
+    TouchUi.relayoutDock = schedule;   // 【追加 0.1048】
     if (window.ResizeObserver) { const ro = new ResizeObserver(schedule); ro.observe(pageEl('viewer-column')); ro.observe(dock); }
     window.addEventListener('resize', schedule);
     layout(); TouchUi.refresh();
@@ -1299,6 +1306,8 @@ const TouchUi_ = {
         // 【追加 0.902】状態表示のボタンは、全体が見えていないとき (狭い画面で右へ切れる) だけ出す
         if (b.getAttribute('data-kind') === 'sb') { b.hidden = !TouchUi.clippedInStatusbar(o); b.disabled = false; return; }
         b.hidden = TouchUi.visibleControl(o);
+        // 【追加 0.1048】「名前で検索」は、左の欄の検索欄が見えているあいだは出さない (同じ働き。それだけだと「…」の中が名前で検索だけになった。#17)
+        if (o.id === 'tb-search-entry') { const si = document.getElementById('tb-search'); if (si && TouchUi.visibleControl(si)) b.hidden = true; }
         b.disabled = !!o.disabled;
         const k = b.getAttribute('data-kind');
         if (k === 'mode' || k === 'toggle') b.setAttribute('aria-checked', String(o.classList.contains('active')));
@@ -1467,6 +1476,7 @@ const TouchUi_ = {
     pageEl('dock-rotl').addEventListener('click', () => ViewCmd.rotate(-90));
     pageEl('dock-rotr').addEventListener('click', () => ViewCmd.rotate(90));
   },
+  relayoutDock: null as null | (() => void),
   updateRot() {
     const g = document.getElementById('dock-rot');
     if (!g) return;
@@ -1475,7 +1485,7 @@ const TouchUi_ = {
     const deg = ViewCmd.rotation();
     // 【変更 0.982】回転のボタンは写真・画像のときだけ出す (UIUX改良案 7。図面・PDF は R・Shift+R で回せ、回しているあいだは戻せるよう出す)
     const on = deg !== null && (!!deg || TouchUi.modeKind() === 'image');
-    if (g.hidden === on) g.hidden = !on;
+    if (g.hidden === on) { g.hidden = !on; TouchUi.relayoutDock?.(); }   // 【追加 0.1048】道具の幅が変わったら 1 段か 2 段かを決め直す
     const lab = pageEl('dock-rotdeg');
     const t = on && deg ? deg + '°' : '';
     if (lab.textContent !== t) lab.textContent = t;

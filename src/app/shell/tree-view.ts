@@ -173,7 +173,7 @@ const TreeView_ = {
       let guides = '';
       for (let i = 0; i < n.depth; i++) guides += '<i class="tree-guide" style="--i:' + i + '"></i>';
       const twisty = n.hasKids ? (n.collapsed ? '▶' : '▼') : '';
-      html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') + (n.missing ? ' is-missing' : '') +
+      html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') + (n.missing ? ' is-missing' : '') + (n.isGroup && !n.hasKids ? ' is-empty-group' : '') +   // 【追加 0.1048】0 件の分類は薄く (#12)
         '" data-id="' + escapeHtml(n.id) + '" data-folder="' + (n.isFolder ? 1 : 0) +
         '" data-vi="' + k + '"' +
         (n.hasKids ? ' aria-expanded="' + (n.collapsed ? 'false' : 'true') + '"' : '') +

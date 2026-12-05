@@ -100,6 +100,8 @@ try {
   await page.locator('#tb-root').click(); await page.waitForTimeout(600);
   const overall = await page.evaluate(() => document.getElementById('overlay-attr').innerText);
   check('全体情報に測点情報', /水系-路線情報 › 測点情報/.test(overall) && /終点側測点-n\s+10/.test(overall), overall.slice(0, 80));
+  check('全体情報に合計の大きさと媒体 (0.1048 #16)', /合計の大きさ[\s\S]*収まる媒体\s+CD-R \(700 MB\) 1 枚/.test(overall));
+  check('0 件の分類は薄く (0.1048 #12)', await row(page, '指示').evaluate(e => e.classList.contains('is-empty-group')));
   check('コードに意味を添える (0.1043 #4)', /測地系\s+01 \(世界測地系 JGD2000\)/.test(overall));
   await page.locator('#tb-mode-folder').click(); await page.waitForTimeout(800);
   await expand(page, 'REGISTER'); await expand(page, 'OTHRS');

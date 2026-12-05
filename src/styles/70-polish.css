@@ -717,3 +717,6 @@
       @media (max-width: 560px) { .gallery-name { font-size: 12px; line-height: 1.3; } }
       #view-dock.dock-phone #dock-file { grid-template-columns: auto minmax(0, 1fr) auto auto; }
       #view-dock.dock-phone:not(.dock-tools-open) > #dock-handle, #view-dock.dock-phone:not(.dock-tools-open) > #dock-file { grid-row: 1; }
+
+      /* 【追加 0.1048】狭いときは操作盤の道具の文字を隠して 1 段に収める (#18。押す所の名前は title と aria-label に残る) */
+      #view-dock.dock-lean #dock-tools .tb-cap { display: none; }

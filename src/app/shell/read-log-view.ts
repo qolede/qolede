@@ -7,6 +7,7 @@ import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import type { ReadLogEntry } from '../base/read-log';
 import { showPreview } from './show-preview';
+import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.1048】
 
 type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
 const FIX = '直し方: ';   // 【追加 0.989】要領の下見の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
@@ -277,7 +278,12 @@ export const ReadLogView = {
     if (!shown) {
       const td = tb.insertRow().insertCell();
       td.colSpan = 3;
-      td.textContent = ReadLogView.problemsOnly ? '問題のあるファイルはありません' : 'まだ記録はありません';
+      // 【変更 0.1048】形式の照合を調べ終えて 0 件なら、調べた数と「問題はありません」を書く (0.1047 までは「まだ記録はありません」で、
+      //   調べたのか分からなかった。使う人の目で通しで使った確認_1011 の #19)
+      const fc = FormatSummary.counts;
+      td.textContent = ReadLogView.formatOnly && fc.total > 0 && fc.done >= fc.total ? '全 ' + fc.total.toLocaleString('ja-JP') + ' ファイルを調べ、形式の問題はありません'
+        : ReadLogView.formatOnly && fc.total > 0 ? '調べています (' + fc.done.toLocaleString('ja-JP') + ' / ' + fc.total.toLocaleString('ja-JP') + ')。まだ問題は見つかっていません'
+        : ReadLogView.problemsOnly ? '問題のあるファイルはありません' : 'まだ記録はありません';
     }
     const cb = document.getElementById('readlog-csv');
     if (cb) cb.hidden = !shown;   // 【追加 0.989】
