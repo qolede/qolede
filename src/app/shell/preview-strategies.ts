@@ -35,6 +35,7 @@ import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
+import { JwwInfo } from '../formats/cad/jww-info';   // 【追加 0.1032】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.947】
 import { SimaView } from '../formats/geo/sima-view';   // 【追加 0.956】
 import { DmView } from '../formats/geo/dm-view';   // 【追加 0.957】
@@ -266,6 +267,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       }
       // 【追加 0.575】同じ名前の SAF を読み、属性の欄の行を作る。ATRF のラスタの枠はここで青くなる
       renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
+      renderer.sxfRows += JwwInfo.rows(doc);   // 【追加 0.1032】JWW の文字コードなど
       // 【追加 0.947】Shapefile は同じ名前の .dbf・.prj・.cpg を読み、属性の欄の行を作る。図形を押すと地物の属性を出す
       ShpView.dispose3d();   // 【追加 0.972】前の Shapefile の「3D」ボタン・3D の表示を片付ける
       if (doc._shp) renderer.sxfRows = await ShpView.prepare(fileData, doc, renderer);

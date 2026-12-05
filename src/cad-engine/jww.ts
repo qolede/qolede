@@ -15,15 +15,62 @@ export interface JwwImage { name: string; data: Uint8Array }
 /** 【追加 0.758】JWW の見出しにある色の表 (#rrggbb)。screen は画面表示色 0〜9、ext は SXF の拡張線色 0〜256 (Ver4.20 以降)。
  *  width100 は「線幅を 1/100mm 単位とする」の設定 (線描画の最大幅が負の値)。このとき図形ごとの線幅は 1/100 mm */
 export interface JwwColors { screen: string[]; ext: string[] | null; width100?: boolean; }
+/** 【追加 0.1032】ANSI の文字列が UTF-8 らしいかの証拠 (ezjww の EncodingEvidence と同じ数え方) */
+export interface JwwTextEvidence {
+  nonAscii: number;    // 0x80 以上のバイトを含む文字列
+  utf8Valid: number;   // そのうち UTF-8 として正しいもの (終わりで切れた文字は許す)
+  seq: number;         // 正しいものの中の、複数バイトの文字の数
+  anomalies: number;   // CP932 で読むと置き換え文字・C1 制御文字・私用領域の文字になったもの (UTF-8 の続きのバイトがそうなる)
+}
+/** UTF-8 として正しい先頭の長さ。全体が正しければ全長、終わりの 1 文字だけが切れていればその前まで、ほかは -1 (Rust の from_utf8 と同じ厳しさ) */
+export function utf8Prefix(b: Uint8Array): number {
+  let i = 0;
+  while (i < b.length) {
+    const c = b[i];
+    if (c < 0x80) { i++; continue; }
+    let n: number, lo = 0x80, hi = 0xBF;
+    if (c >= 0xC2 && c <= 0xDF) n = 1;
+    else if (c >= 0xE0 && c <= 0xEF) { n = 2; if (c === 0xE0) lo = 0xA0; else if (c === 0xED) hi = 0x9F; }
+    else if (c >= 0xF0 && c <= 0xF4) { n = 3; if (c === 0xF0) lo = 0x90; else if (c === 0xF4) hi = 0x8F; }
+    else return -1;
+    for (let k = 1; k <= n; k++) {
+      if (i + k >= b.length) return i > 0 ? i : -1;   // 終わりで切れた (先頭から切れているものは UTF-8 とみなさない)
+      const x = b[i + k];
+      if (k === 1 ? (x < lo || x > hi) : (x < 0x80 || x > 0xBF)) return -1;
+    }
+    i += n + 1;
+  }
+  return b.length;
+}
+/** CP932 で読んだ 1 つの文字列から証拠を集める */
+export function observeText(ev: JwwTextEvidence, b: Uint8Array, cp932: string) {
+  if (!b.some(x => x >= 0x80)) return;
+  ev.nonAscii++;
+  const n = utf8Prefix(b);
+  if (n >= 0) {
+    ev.utf8Valid++;
+    for (let i = 0; i < n; i++) if (b[i] >= 0xC2 && b[i] <= 0xF4) ev.seq++;
+  }
+  if (/[\u0080-\u009F\uE000-\uF8FF\uFFFD]/.test(cp932)) ev.anomalies++;
+}
+/** すべての非 ASCII の文字列が UTF-8 として正しく、偶然とは言えない数 (複数バイトの文字 3 つ以上か、CP932 で読めない所がある) なら UTF-8 */
+export function prefersUtf8(ev: JwwTextEvidence) {
+  return ev.nonAscii > 0 && ev.utf8Valid === ev.nonAscii && (ev.seq >= 3 || ev.anomalies > 0);
+}
+const trimNul = (s: string) => s.replace(/\0+$/, '');
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare view: DataView<any>;
   declare pos: number;
   declare colors?: JwwColors | null;   // 【追加 0.758】見出しの色の表 (読めなければ null。図形の色を決めるときに使う)
+  declare enc: 'cp932' | 'utf-8';   // 【追加 0.1032】ANSI の文字列を読む文字コード (図面ごとに決める。JwwReader.parse)
+  declare ev: JwwTextEvidence;      // 【追加 0.1032】cp932 で読む間に集める、UTF-8 らしさの証拠
   // -------------------------------------------------------------------------------------------------
-  constructor(buffer: ArrayBuffer) {
+  constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
     this.pos = 0;
+    this.enc = enc;
+    this.ev = { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 };
   }
   // -------------------------------------------------------------------------------------------------
   position() {
@@ -93,7 +140,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
    * Reads an MFC CString: byte-length prefix, or 0xFF marker + WORD length.
    * Decoded from Shift_JIS (validated UTF-8 first to handle misidentified files).
    */
-  readCString() {
+  readCString(system = false) {
     // 【変更 0.759】長さは MFC の AfxReadStringLength の規則で読む: BYTE (0xFF 未満ならそれが長さ)、0xFF なら WORD、
     // WORD が 0xFFFE なら Unicode の印で、続けて長さを最初から (BYTE → WORD) 読み直す。WORD が 0xFFFF なら DWORD が長さ。
     // 0.758 までは Unicode の印のあとの長さを必ず 1 バイトで読み、ANSI の 0xFFFF を長さとしていたので、255 文字以上の
@@ -113,17 +160,21 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     if (len === 0) return "";
     const byteLen = unicode ? len * 2 : len;
     if (byteLen > this.remaining()) throw new FormatError("JWW の文字列の長さがファイルの残りを超えています: " + byteLen);
-    if (unicode) return new TextDecoder('utf-16le').decode(this.readBytes(byteLen));
+    // 【変更 0.1032】終わりの NUL は除く (固定の長さの領域から写した名前。ezjww と同じ)
+    if (unicode) return trimNul(new TextDecoder('utf-16le').decode(this.readBytes(byteLen)));
     const bytes = this.readBytes(len);
-    // 【修正】mathacadはUTF-8として厳密に妥当か検証したうえでUTF-8を優先し、
-    // ダメな場合のみShift_JISにフォールバックする。以前は順序が逆だった。
-    try {
-      return new TextDecoder('utf-8', {
-        fatal: true
-      }).decode(bytes);
-    } catch (e) {
-      return new TextDecoder('shift_jis').decode(bytes);
+    // 【変更 0.1032】ANSI の文字列は、図面ごとに 1 つの文字コードで読む (ezjww と同じ)。普通は CP932 (Shift_JIS)。
+    //   Wine の UTF-8 の環境で動かした Jw_cad は、打ち込んだ文字列を UTF-8 で書く。それは JwwReader.parse が、CP932 で読む間に
+    //   集めた証拠 (ev) から見分けて、UTF-8 で読み直す。0.1031 までは文字列ごとに「UTF-8 として正しければ UTF-8」としたので、
+    //   UTF-8 にもなる Shift_JIS の文字列 (半角カナの「ﾒｰ」、第 2 水準の漢字の一部) を化かし、途中で切れた UTF-8 の名前は Shift_JIS で化けた。
+    //   system は Jw_cad が自分の表から写す文字列 (書体名など)。Wine でも CP932 のままなので、証拠にせず、UTF-8 として正しいときだけ UTF-8 で読む
+    if (this.enc === 'utf-8' && (!system || utf8Prefix(bytes) === bytes.length)) {
+      const n = utf8Prefix(bytes);
+      return trimNul(new TextDecoder('utf-8').decode(n > 0 ? bytes.subarray(0, n) : bytes));   // 終わりで切れた文字は捨てる
     }
+    const text = new TextDecoder('shift_jis').decode(bytes);
+    if (!system) observeText(this.ev, bytes, text);
+    return trimNul(text);
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -194,7 +245,25 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
-    const reader = new JwwBinaryReader(buffer);
+    // 【追加 0.1032】まず CP932 で読み、文字列がどれも UTF-8 らしければ UTF-8 で読み直す (ezjww と同じ。読み直しで失敗したら CP932 の結果)。
+    //   文字列の長さは文字コードによらないので、2 回目も同じ所を読む。読み飛ばしの記録は 2 回目の分だけにする
+    const warn = ParseWarn.snapshot();
+    const first = await JwwReader.parseAs(buffer, providedFileName, 'cp932');
+    if (!prefersUtf8(first.ev)) return first.doc;
+    const after1 = ParseWarn.snapshot();
+    Object.assign(ParseWarn, { count: warn.count, samples: warn.samples, solids: warn.solids });
+    try {
+      const again = await JwwReader.parseAs(buffer, providedFileName, 'utf-8');
+      again.doc.header().variables["$JWWTEXTENC"] = 'UTF-8';
+      return again.doc;
+    } catch (e) {
+      Object.assign(ParseWarn, { count: after1.count, samples: after1.samples, solids: after1.solids });
+      return first.doc;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static async parseAs(buffer: ArrayBuffer, providedFileName: string | null, enc: 'cp932' | 'utf-8') {
+    const reader = new JwwBinaryReader(buffer, enc);
     reader.colors = JwwReader.readHeaderColors(buffer);   // 【追加 0.758】
     const magic = String.fromCharCode(...reader.readBytes(8));
     if (magic !== 'JwwData.') throw new FormatError("Not a JWW file");
@@ -319,7 +388,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     });
     const doc = new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
-    return doc;
+    return { doc, ev: reader.ev };
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -664,7 +733,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       sizeY = reader.readDouble();
     const spacing = reader.readDouble();   // 文字間隔
     const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
-    const fontName = reader.readCString(),
+    const fontName = reader.readCString(true),   // 【変更 0.1032】書体名は Jw_cad の表から写す文字列 (Wine でも CP932)
       text = reader.readCString();
     // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
     // Use sizeY directly as the character height, matching LibreCAD behavior.
