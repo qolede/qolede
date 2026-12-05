@@ -2,11 +2,13 @@ import { OfficeError } from './prelude';
 import { Jtd } from './jtd';
 import { JtdX } from './jtdx';
 import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from './jtdx';
+import { JtdFig } from './jtd-figure';
 import type { Cfb } from './cfb';
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
-export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; }   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: [number | null, Uint8Array, Uint8Array | null][]; }   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+// 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]
 /** 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
 export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; app?: string; }   // 【変更 0.477】app: OLE のシートのアプリケーション名
@@ -17,7 +19,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   const warnings: string[] = [];
   // 【追加 0.251】本文の流れが無い・空の壊れた文書 (コードレビュー_0250 の R11)
   if (!bytes || !bytes.length) throw new OfficeError('一太郎文書として読めませんでした (本文が見つかりません)。');
-  let tokens: any[], formatted: any = null;   // 【追加 0.260】formatted: 書式付きの本文 { blocks, page } (読めないときは null)
+  let tokens: any[], formatted: any = null, allBoxes: JtdxTextBox[] = [];   // 【追加 0.260】formatted: 書式付きの本文 { blocks, page } (読めないときは null)
   if (isFragments) {
     const fr = Jtd.fragments(bytes);
     if (!fr.length) throw new OfficeError('一太郎文書として読めませんでした (本文が見つかりません。一太郎 8 より前の形式・圧縮形式などには対応していません)。');
@@ -44,9 +46,8 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
         }
         // 【追加 0.1020】文字枠 (/LayoutBoxText・/LayoutBox・/Frame の種類 2)。位置と大きさの読めた枠だけを用紙に置く
         if (boxBytes && link && link.frame) {
-          let tb: JtdxTextBox[] = [];
-          try { tb = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { console.warn('一太郎の文字枠:', e); }
-          formatted.textBoxes = tb.filter(b => b.frame && b.frame.w > 0 && b.frame.h > 0 && (b.border || b.blocks.length));
+          try { allBoxes = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { console.warn('一太郎の文字枠:', e); }
+          formatted.textBoxes = allBoxes.filter(b => b.frame && b.frame.w > 0 && b.frame.h > 0 && (b.border || b.blocks.length));
         }
         // 【追加 0.1020】用紙に固定した枠 (画像・図形・文字枠) の番号
         // 【追加 0.1022】回り込みの枠 (語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い) の番号
@@ -104,6 +105,27 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
     badVectors++;
   }
   if (badVectors) warnings.push('文字枠・図形のうち ' + badVectors + ' 個は対応していない形か壊れているため表示していません。');
+  // 【追加 0.1023】図形 (/Frame の種類 4 の枠と /FigureData の FDMVector)。本文に目印が 1 つだけある枠は本文の位置に (geometry)、
+  // 文字枠の文字に目印のある枠はその文字枠の中に (formatted.figures、枠の番号 → 図形) 置く。どちらでもないものは末尾の一覧に出る
+  if (link && link.frame && link.figs && link.figs.length) {
+    try {
+      const frames = JtdX.frames(link.frame);
+      if (!allBoxes.length && boxBytes) { try { allBoxes = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { allBoxes = []; } }
+      const boxAnchors: [number, number[]][] = allBoxes.filter(b => b.anchors && b.anchors.length).map(b => [b.layout, b.anchors!]);
+      const inBox = new Set(boxAnchors.flatMap(([, ids]) => ids));
+      const byFrame = new Map<number, any>();
+      for (const ff of JtdFig.frameFigures(frames, link.figs, boxAnchors)) {
+        const f = ff.frame;
+        const v: any = { format: 'fdm', width: Math.max(1, f.w / 100 * 96 / 25.4), height: Math.max(1, f.h / 100 * 96 / 25.4), svg: ff.svg, texts: [], unsupportedRecords: [], approximate: false, geometry: null, frameId: f.id };
+        if (!inBox.has(f.id)) {
+          const at = tokens.filter(t => t.kind === 'imageAnchor' && t.frameRef === f.id);
+          if (at.length === 1) v.geometry = { index: -1, frameRef: f.id, x: f.x, y: f.y, width: f.w, height: f.h, vector: true, anchorByte: at[0].byteStart };
+        } else { v.boxFrame = { x: f.x, y: f.y, w: f.w, h: f.h, fixed: f.fixed }; byFrame.set(f.id, v); }
+        vectors.push(v);
+      }
+      if (formatted) formatted.figures = byFrame;
+    } catch (e) { console.warn('一太郎の図形:', e); }
+  }
   // 【追加 0.254】本文の参照位置と結び付ける (確かなものだけ)
   if (link && (images.length || vectors.length)) { try { Jtd.linkAnchors(link.info, link.frame, images, tokens, vectors); } catch (e) { console.warn('一太郎の画像の位置:', e); } }
   const text = Jtd.textOf(blocks);

@@ -617,6 +617,7 @@
       .jtd-page .jtd-frame.jtd-fvec { z-index: 2; }
       .jtd-page .jtd-tbox { position: absolute; z-index: 1; box-sizing: border-box; overflow: hidden; margin: 0; }   /* 【追加 0.1020】文字枠 */
       .jtd-page .jtd-tbox .ofd-p { margin: 0; }
+      .jtd-page.jtd-fmt .jtd-tbox { letter-spacing: var(--jtd-ls, 0); }   /* 【追加 0.1023】枠の字間は枠の字送りから (用紙の字間を受け継ぐと、ちょうどの幅の名札「ＶＴ」が 2 行に折れた) */
       .jtd-page .jtd-tbox.jtd-tbox-v { writing-mode: vertical-rl; }
       .jtd-page .jtd-fit { display: inline-block; white-space: nowrap; text-align: justify; text-align-last: justify; letter-spacing: 0; text-indent: 0; }   /* 【追加 0.1021】均等割付の幅 */
       .jtd-page .ofd-p.jtd-dist { text-align: justify; text-align-last: justify; }   /* 【追加 0.1021】均等割付の段落 */

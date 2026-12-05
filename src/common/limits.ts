@@ -69,6 +69,13 @@ export const RTF_GROUP_DEPTH = 10000;                // RTF の「{」の入れ�
 export const RTF_ROW_CELLS = 256;                    // RTF の表の 1 行のセルの定義 (\cellx) の数 (Word の表は 63 列まで)
 export const DOC_TABLE_CELLS = 200000;               // .doc・RTF の 1 文書で作る表のセル (行の書式) の合計 (空のセル 50 万個の表は、描く所でタブが落ちた)
 export const JTD_FRAMES = 10000;                     // 一太郎の図の枠の表の件数
+// 【追加 0.1023】一太郎の図形 (/FigureData の FDMVector)。ezpzfile-jtd 0.5.14 の figure.rs と同じ値
+export const JTD_FIGURES = 4096;                     // 1 つの FDMVector から読む図形の数
+export const JTD_FIGURE_CMDS = 200000;               // 図形 1 つの描画の点・命令の数
+export const JTD_FIGURE_SVG_CHARS = 8000000;         // 図形 1 つの SVG の文字数
+export const JTD_FIGURE_DEPTH = 16;                  // 図形の組の入れ子の深さ
+export const JTD_FIGURE_SIDE = 4000000;              // 図形の外形の幅・高さ (1/40 mm。100 m)
+export const JTD_TEXTURE_PIXELS = 4000000;           // 図形のテクスチャ (FDMBitmap) の画素数
 // 【追加 0.964】一太郎の段落の頭のレコードで、章番号・箇条の印 (0xA3・0x50) を探す長さ (単位)。長い頭のレコードを 0x1F のたびに全部見直さない (0.963 のレビュー F-13)
 export const PARA_HEAD_SCAN = 1024;
 export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ

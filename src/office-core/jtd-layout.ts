@@ -5,7 +5,7 @@ import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, 
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector> } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -552,7 +552,58 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     wraps.push({ pg: page, y1, y2 });
     return sp;
   };
-  const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[]; sp?: HTMLElement | null }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
+  const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[]; sp?: HTMLElement | null; figs: [object, HTMLElement][] }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
+  // 【追加 0.1023】図形を用紙に置く。x0・y0・w・hh は用紙の上の px。用紙より大きいものは縦横比を保って収め、左右・上下も用紙の中に寄せる (frameUp と同じ)
+  const putFigure = (v: JtdVector, x0: number, y0: number, w: number, hh: number) => {
+    if (![w, hh, x0, y0].every(Number.isFinite)) return null;
+    const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
+    const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;
+    w = Math.max(1, w * k); hh = Math.max(1, hh * k);
+    const img = htmlEl('img', 'jtd-frame jtd-fvec');
+    img.alt = '図形';
+    img.decoding = 'async';
+    img.style.width = w + 'px';
+    img.style.height = hh + 'px';
+    img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
+    img.style.top = Math.max(0, PH > 0 ? Math.min(y0, PH - hh) : y0) + 'px';
+    img.src = imageUrl(v);
+    if (v.frameId !== undefined) img.dataset.frame = String(v.frameId);
+    page.el.appendChild(img);
+    framed.add(v);
+    return img;
+  };
+  // 【追加 0.1023】文字枠の文字に目印のある図形を、その文字枠の上に置く (ezpzfile-jtd 0.5.14 の layout.rs の box_items: 枠の文字を
+  //   本文と同じく組み、x は枠の文字の左端 (枠の左 + 左の余白)、y は目印のある行の上端から。表の中の目印など行の分からないものは枠の左上から)。
+  //   AVR2 の図 4 の軸・曲線、図 8 の発電機の記号など。用紙に固定した枠は用紙の左上から
+  //   文字枠の文字に目印のある文字枠 (図の名札。AVR2 の図 2 の「VT」「サイリスタ」など) も同じ位置の決め方で置く (入れ子は 3 段まで)
+  const boxFigures = (tb: JtdxTextBox, d: HTMLElement, depth = 0): [object, HTMLElement][] => {
+    const figs = fm ? fm.figures : undefined;
+    const out: [object, HTMLElement][] = [];
+    if (!tb.anchors || !tb.anchors.length || depth > 2) return out;
+    const bx = +d.dataset.x!, by = +d.dataset.y!, tl = +d.dataset.tl!;
+    const spans = new Map<number, HTMLElement>();
+    if (!tb.vertical) for (const a of d.querySelectorAll<HTMLElement>('.jtd-banchor')) spans.set(+a.dataset.anchor!, a);
+    tb.anchors.forEach((id, k) => {
+      const v = figs && figs.get(id) as (JtdVector & { boxFrame?: { x: number; y: number; w: number; h: number; fixed: boolean } }) | undefined;
+      const inner = v ? null : textBoxes.find(t => t !== tb && t.frame && t.frame.id === id && !framed.has(t));
+      const g = v && v.boxFrame ? v.boxFrame : inner ? inner.frame : null;
+      if (!g || (v && framed.has(v))) return;
+      const a = spans.get(k);
+      let ox = bx, oy = by;
+      if (g.fixed) ox = oy = 0;
+      else if (a) { ox = tl; oy = 0; for (let e: HTMLElement | null = a; e && e !== page.el; e = e.offsetParent as HTMLElement) oy += e.offsetTop; }
+      if (v) {
+        const img = putFigure(v, ox + g.x / 100 * MM, oy + g.y / 100 * MM, g.w / 100 * MM, g.h / 100 * MM);
+        if (img) out.push([v, img]);
+      } else if (inner) {
+        const el = textBoxEl(inner, ox, oy);
+        if (!el) return;
+        framed.add(inner); page.el.appendChild(el);
+        out.push([inner, el], ...boxFigures(inner, el, depth + 1));
+      }
+    });
+    return out;
+  };
   const textBoxEl = (tb: JtdxTextBox, ox: number, oy: number) => {
     const f = tb.frame;
     if (!f) return null;
@@ -605,7 +656,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (tb.vertical) d.classList.add('jtd-tbox-v');
     // 【変更 0.1022】枠の中の段落は Qolédé が折り返す。0.1020 は本文が LineMark で改行する文書で枠の中も折り返さず (.jtd-lm)、
     // 枠の幅を超えた行が切れていた (事業所ＨＰ作成の手引きの表紙の次の枠)
-    for (const bl of tb.blocks) if (bl.type === 'paragraph') { const pe = fParaEl(bl); pe.classList.remove('jtd-lm'); d.appendChild(pe); }
+    // 【変更 0.1023】枠の中の目印は .jtd-banchor (本文の目印 .jtd-anchor と番号の数え方が違う)。図形の位置の基準を控える (px)
+    for (const bl of tb.blocks) if (bl.type === 'paragraph') {
+      const pe = fParaEl(bl);
+      pe.classList.remove('jtd-lm');
+      for (const a of pe.querySelectorAll('.jtd-anchor')) a.className = 'jtd-banchor';
+      d.appendChild(pe);
+    }
+    d.dataset.x = String(x0); d.dataset.y = String(y0); d.dataset.tl = String(x0 + pl * MM);
     return d;
   };
   const frameUp = (el: HTMLElement) => {
@@ -630,7 +688,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         framed.add(tb); page.el.appendChild(el);
         const f = tb.frame!;
         placedBoxes.push({ tb, el, pg: page, r: [ox / MM + f.x / 100, oy / MM + f.y / 100, f.w / 100, f.h / 100],
-          sp: wrapIt ? wrapAround(a, top, ox + f.x / 100 * MM, oy + f.y / 100 * MM, f.w / 100 * MM, f.h / 100 * MM, true) : null });
+          sp: wrapIt ? wrapAround(a, top, ox + f.x / 100 * MM, oy + f.y / 100 * MM, f.w / 100 * MM, f.h / 100 * MM, true) : null, figs: boxFigures(tb, el) });
       }
       // 【変更 0.280】用紙より大きい枠は縦横比を保って用紙に収め、左右も用紙の中に寄せる (コードレビュー_0279 の Codex R4)。
       // 大きさや位置が数として読めない枠は置かず、framed に入れないので、末尾の一覧に残る。
@@ -651,6 +709,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
         img.style.top = Math.max(0, Math.min(y0, PH - hh)) + 'px';
         img.src = imageUrl(o);
+        if (vec && (o as JtdVector).frameId !== undefined) img.dataset.frame = String((o as JtdVector).frameId);   // 【追加 0.1023】図形の枠の番号
         page.el.appendChild(img);
         if (wrapIt) wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false);   // 【追加 0.1022】
       }
@@ -856,7 +915,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (w > 0 && hh > 0 && w * hh > 0.2 * small && w * hh < 0.95 * small) clash++;
   }
   const boxesBack = clash >= 3;
-  if (boxesBack) for (const p of placedBoxes) { p.el.remove(); if (p.sp) p.sp.remove(); framed.delete(p.tb); }
+  if (boxesBack) for (const p of placedBoxes) { p.el.remove(); if (p.sp) p.sp.remove(); framed.delete(p.tb); for (const [v, el] of p.figs) { el.remove(); framed.delete(v); } }
   // 【追加 0.1020】用紙に置いた文字枠と同じ文字の枠は、後ろの一覧に出さない
   const squash = (t: string) => t.replace(/\s/g, '');
   const placedTexts = new Set(textBoxes.filter(tb => framed.has(tb)).map(tb => squash(tb.blocks.map(bl => bl.type === 'paragraph' ? bl.runs.map(r => r.text).join('') : '').join(''))));

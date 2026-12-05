@@ -31,7 +31,7 @@ export interface JtdBox { index: number; truncated: boolean; blocks: JtdBlock[];
 export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; }
 /** 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
-  approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; }
+  approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
 /** 段落の頭の自動番号を数える状態 */
 interface JtdNumbering { chapter: number; section: number; subsection: number; listStyle: number | null; listCounter: number; c1: number; c2: number; }
 
