@@ -83,6 +83,8 @@ export interface ProfileOpts {
   onClose: () => void;
   saveCsv: () => void;
   width: number;
+  /** 【追加 0.1074】比べている面 (設計面) の高さ (A からの距離 → 原点からの差の高さ。面の外は NaN)。無ければ描かない */
+  surface?: () => ((t: number) => number) | null;
 }
 
 /** 断面図の欄 (下に出す)。中の図は Canvas 2D で、点は画素に直に書く */
@@ -261,6 +263,22 @@ export class ProfileView {
       const [, y] = this.toScreen(0, za - oz);
       c.beginPath(); c.moveTo(50, Math.round(y) + 0.5); c.lineTo(W, Math.round(y) + 0.5); c.stroke();
       c.fillText(fmtLen(za, 2), 46, y);
+    }
+    // 【追加 0.1074】比べている面 (設計面) の線。2 画素ごとに引き、面の外は切る
+    const sf = this.o.surface ? this.o.surface() : null;
+    if (sf) {
+      c.strokeStyle = '#ff7a00'; c.lineWidth = 2; c.beginPath();
+      let pen = false;
+      for (let x = 50; x <= W; x += 2) {
+        const [t] = this.toWorld(x, 0);
+        if (t < 0 || t > this.L) { pen = false; continue; }
+        const z = sf(t);
+        if (!isFinite(z)) { pen = false; continue; }
+        const [, y] = this.toScreen(t, z);
+        if (pen) c.lineTo(x, y); else c.moveTo(x, y);
+        pen = true;
+      }
+      c.stroke();
     }
     // 線の両端 (A・B)
     c.strokeStyle = '#e040fb'; c.lineWidth = 1.5;

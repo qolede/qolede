@@ -68,6 +68,31 @@ export function sitePoints(seed = 7) {
   return pts;
 }
 
+/**
+ * 【追加 0.1074】設計面の LandXML (2 m の格子の TIN)。面は 2 つ: 「現況」(地表そのまま) と「計画面」(地表 − 2 cm、
+ * 東 100〜130 m・北 10〜30 m の所だけ +15 cm = 点群が規格値より低い所)。点は「北 東 高さ」の順
+ */
+export const DESIGN_PATCH = { e0: X0 + 100, e1: X0 + 130, n0: Y0 + 10, n1: Y0 + 30, dz: 0.15 };
+export function designXml() {
+  const surf = (name, dz) => {
+    const S = 2, ne = 81, nn = 66, P = [], F = [];
+    for (let j = 0; j < nn; j++) for (let i = 0; i < ne; i++) {
+      const e = X0 + 20 + i * S, n = Y0 + 10 + j * S;
+      P.push('<P id="' + (j * ne + i + 1) + '">' + n.toFixed(3) + ' ' + e.toFixed(3) + ' ' + (ground(e, n) + dz(e, n)).toFixed(4) + '</P>');
+    }
+    for (let j = 0; j + 1 < nn; j++) for (let i = 0; i + 1 < ne; i++) {
+      const a = j * ne + i + 1, b = a + 1, c = a + ne, d = c + 1;
+      F.push('<F>' + a + ' ' + b + ' ' + d + '</F>', '<F>' + a + ' ' + d + ' ' + c + '</F>');
+    }
+    return '<Surface name="' + name + '"><Definition surfType="TIN"><Pnts>' + P.join('') + '</Pnts><Faces>' + F.join('') + '</Faces></Definition></Surface>';
+  };
+  const pt = DESIGN_PATCH;
+  const plan = (e, n) => (e >= pt.e0 && e <= pt.e1 && n >= pt.n0 && n <= pt.n1 ? pt.dz : -0.02);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2">' +
+    '<Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter"/></Units>' +
+    '<Surfaces>' + surf('現況', () => 0) + surf('計画面', plan) + '</Surfaces></LandXML>\n';
+}
+
 export function makeSamples() {
-  return { 'site.las': lasBytes(sitePoints()) };
+  return { 'site.las': lasBytes(sitePoints()), 'design.xml': new TextEncoder().encode(designXml()) };
 }
