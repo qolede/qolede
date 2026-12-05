@@ -1,5 +1,5 @@
 // フォルダの中の LZH・tar.gz・gz・ifcZIP の煙試験 (0.959): 選ぶと目次が出ること、「中のファイルをツリーに広げる」で中のファイルが
-// ツリーに並んで開けること、-lh1- のような取り出せない中身が目次に出ること。
+// ツリーに並んで開けること、-lh3- のような取り出せない中身が目次に出ること。【変更 0.1110】-lh1- は取り出せるようになったので、開けることを見る
 //   node tests/regress/archive-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 //   見本はその場で作る (tests/fixtures/lzh-make.mjs・zip-make.mjs)。WEB ブラウザは Edge (QD_BROWSER に実行ファイルの場所を書けば、それを使う)
 import fs from 'node:fs';
@@ -18,7 +18,8 @@ const files = {
   '古い.lzh': Buffer.from(buildLzh([
     { name: A('readme.txt'), data: B('LZH の中の説明'), method: 'lh5', level: 1 },
     { name: A('long.txt'), dir: [0x8e, 0xca, 0x90, 0x5e], data: B(long), method: 'lh7', level: 2 },
-    { name: A('old.txt'), data: B('x'), method: 'lh1', level: 0 }
+    { name: A('old.txt'), data: B('x'), method: 'lh3', level: 0 },
+    { name: A('lharc.txt'), data: B('LHarc の書庫の中身 '.repeat(20)), method: 'lh1', level: 0 }   // 【追加 0.1110】
   ])),
   '束.tgz': zlib.gzipSync(buildTar([{ name: 'DOC/', type: '5' }, { name: 'DOC/メモ.txt', data: B('tar.gz の中のメモ') }])),
   '測点.csv.gz': zlib.gzipSync(B('X,Y\n1,2\n')),
@@ -65,13 +66,14 @@ try {
   await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });
   // LZH
   const t = await expand(page, '古い.lzh', '古い\\.lzh/写真/long\\.txt$');
-  check('LZH の目次', /^LZH「古い\.lzh」: ファイル 3 件/.test(t.main), t.main);
-  check('取り出せない方式が目次に出る', t.rows.some(r => /old\.txt.*取り出せません: 未対応の方式 -lh1-/.test(r)), JSON.stringify(t.rows));
+  check('LZH の目次', /^LZH「古い\.lzh」: ファイル 4 件/.test(t.main), t.main);
+  check('取り出せない方式が目次に出る', t.rows.some(r => /old\.txt.*取り出せません: 未対応の方式 -lh3-/.test(r)), JSON.stringify(t.rows));
   if (shots) await page.screenshot({ path: path.join(shots, 'archive-lzh.png') });
   const all = await ids(page);
   check('LZH の中のファイルがツリーに並ぶ', ['root/古い.lzh/readme.txt', 'root/古い.lzh/写真/long.txt'].every(i => all.includes(i)), JSON.stringify(all.filter(i => i.includes('.lzh/'))));
   check('LZH (-lh5-) の中の文字を開ける', await textOf(page, 'readme.txt', 'LZH の中の説明'));
   check('LZH (-lh7-) の中の文字を開ける', await textOf(page, 'long.txt', '測点 No\\.22 地盤高'));
+  check('LZH (-lh1-) の中の文字を開ける', await textOf(page, 'lharc.txt', 'LHarc の書庫の中身'));   // 【追加 0.1110】
   // tar.gz
   await expand(page, '束.tgz', '束\\.tgz/DOC/メモ\\.txt$');
   check('tar.gz の中の文字を開ける', await textOf(page, 'メモ.txt', 'tar\\.gz の中のメモ'));

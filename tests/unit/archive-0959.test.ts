@@ -60,14 +60,14 @@ describe('LZH の目次と取り出し', () => {
     { name: ascii('c.txt'), dir: ascii('sub/deep'), data: c, method: 'lh0', level: 2 },
     { name: ascii('d.bin'), data: a, method: 'lh7', level: 2 },
     { name: ascii('dir'), method: 'lhd', level: 1 },
-    { name: ascii('old.txt'), data: c, method: 'lh1', level: 1 }
+    { name: ascii('old.txt'), data: c, method: 'lh3', level: 1 }   // 【変更 0.1110】-lh1- は展開できるようになったので、まだ断る -lh3- にした
   ]);
   it('名前 (Shift_JIS・区切り)・大きさ・方式', () => {
     const e = lzhEntries(lzh);
     expect(e.map(x => x.name)).toEqual(['a.txt', '写真/図.dat', 'sub/deep/c.txt', 'd.bin', 'dir/', 'old.txt']);
     expect(e.map(x => x.uSize)).toEqual([a.length, b.length, c.length, a.length, 0, c.length]);
     expect(e[4].dir).toBe(true);
-    expect(e[5].bad).toBe('未対応の方式 -lh1-');
+    expect(e[5].bad).toBe('未対応の方式 -lh3-');
     expect(e.broken).toBeUndefined();
     expect(zipSummary(e).bad).toBe(1);
   });
@@ -79,7 +79,7 @@ describe('LZH の目次と取り出し', () => {
     expect(Buffer.from(got[1]).equals(Buffer.from(b))).toBe(true);
     expect(Buffer.from(got[2]).equals(Buffer.from(c))).toBe(true);
     expect(Buffer.from(got[3]).equals(Buffer.from(a))).toBe(true);
-    expect(r.notes.join('。')).toContain('取り出せなかった 1 件があります (未対応の方式 -lh1-)');
+    expect(r.notes.join('。')).toContain('取り出せなかった 1 件があります (未対応の方式 -lh3-)');
   });
   it('CRC が合わない中身は取り出さずに知らせる', async () => {
     const bad = buildLzh([{ name: ascii('x.txt'), data: text(500), crc: 1234 }, { name: ascii('y.txt'), data: B('ok') }]);

@@ -2,7 +2,8 @@
 // 【追加 0.959】ZIP 以外の書庫 (LZH・tar・gz・tar.gz) の目次と取り出し (画面に触らない部分)。
 // 作者の依頼 (先送りしてきた実装候補_0956 の 1。電子納品_未対応ファイル形式の洗い出し_0952 の #13・#14・#20)。
 //   ・LZH (.lzh・.lha): 平成 10 年代の成果品・添付に多い。ヘッダーのレベル 0・1・2、方式は -lh0- (無圧縮)・-lh5-・-lh6-・-lh7-
-//     (展開は一太郎の圧縮文書と同じ common/lh5 の lh5Decode)。-lh1-・-lh4- などの古い方式は「取り出せない」と数える。
+//     (展開は一太郎の圧縮文書と同じ common/lh5 の lh5Decode)。【変更 0.1110】-lh4- (lh5 の辞書 4 KB 版) と -lh1- (LHarc 1.x、lh1Decode) も。
+//     -lh2-・-lh3-・-lzs-・-lz5- などのごく古い方式は「取り出せない」と数える。
 //     名前は Shift_JIS が多いので、UTF-8 として正しく読めなければ Shift_JIS で読む。中身ごとの CRC-16 を確かめる。
 //   ・tar (.tar): ustar・GNU の長い名前 (L)・pax の path を読む。中身は書庫のファイルから切り出すだけ (丸ごとは読まない)。
 //   ・gz (.gz): 中身 1 つ。名前は gzip の頭の元の名前 (無ければ .gz を外した名前)。展開はブラウザーの DecompressionStream。
@@ -17,7 +18,7 @@ import { ignored } from './ignore';
 import { ARCHIVE_READ_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipDelivery, cleanEntryPath } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
-import { crc16, lh5Decode } from './lh5';
+import { crc16, lh1Decode, lh5Decode } from './lh5';
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz';
 
@@ -70,7 +71,8 @@ async function readAll(blob: Blob, what: string): Promise<Uint8Array> {
 }
 
 // ---- LZH ----
-const LZH_METHODS: Record<string, [number, number] | null> = { '-lh5-': [14, 4], '-lh6-': [16, 5], '-lh7-': [17, 5], '-lh0-': null, '-lz4-': null };
+// 方式 → lh5 の形の [距離の符号の記号の数, その数のビット数]、null は無圧縮、'lh1' は -lh1-。【変更 0.1110】-lh4- (辞書 4 KB、13・4)・-lh1- を足した
+const LZH_METHODS: Record<string, [number, number] | null | 'lh1'> = { '-lh4-': [13, 4], '-lh5-': [14, 4], '-lh6-': [16, 5], '-lh7-': [17, 5], '-lh1-': 'lh1', '-lh0-': null, '-lz4-': null };
 /** LZH の目次。a は書庫の全部 (LZH は中身ごとの頭が並ぶだけで、目次が無い) */
 export function lzhEntries(a: Uint8Array): ArchiveList {
   const out: ArchiveList = [];
@@ -149,7 +151,7 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
       if (m === undefined) e.bad = '未対応の方式 ' + method;
       else e.data = async () => {
         if (size > ZIP_EXPAND_BYTES) throw Object.assign(new UserError('大きすぎます'), { tooLarge: true });
-        const out = m === null ? body.slice(0, size) : lh5Decode(body, size, { np: m[0], pbit: m[1] });
+        const out = m === null ? body.slice(0, size) : m === 'lh1' ? lh1Decode(body, size) : lh5Decode(body, size, { np: m[0], pbit: m[1] });
         if (out.length !== size) throw new FormatError('LZH の中身の大きさが合いません。');
         if (crc >= 0 && crc16(out) !== crc) throw new FormatError('LZH の中身の CRC が合いません。');
         return out;
