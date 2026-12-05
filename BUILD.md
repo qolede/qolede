@@ -122,7 +122,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/landxml/landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |
 | formats/media/video-view | 動画の再生 (VideoView)、一覧の縮小画像。ブラウザー標準の video 要素。0.525 から |
 | formats/pdf/pdf-3d | 3D PDF の案内 (Pdf3d)。0.575 から |
-| formats/cad/sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは formats/cad/cad-renderer の _drawRasters。0.576 から |
+| formats/cad/sxf-raster | SXF のラスタの本体 (SxfRasterView)。探す・復号する・縮めて持つ。描くのは formats/cad/cad-renderer の _drawRasters。0.576 から。0.1031 から JWW の画像 (^@BM・同梱画像) も |
+| formats/cad/jww-info | JWW の読み取りで分かったこと (文字コードなど) を属性の欄に出す (JwwInfo)。0.1032 から |
 | formats/cad/sxf-saf | SXF の属性ファイル SAF (SxfSaf)。属性の欄の行と、SAF に書かれたラスタの結び付け。0.575 から |
 | formats/image/jxl-jxr | JPEG XL・JPEG XR の表示 (JxlJxr)。中身の先頭で見分け (TIFF より先)、同梱の wasm (rust/jxl の jxl-oxide・@kreijstal/jxrlib-wasm) で復号して BMP か PNG にする。部品の作り方は `tools/jxl-jxr-pack.mjs`、試験は `tests/unit/jxl-jxr.test.ts` (見本は `tests/fixtures/jxl-jxr-make.py`)。0.736 から |
 | shell/tree-sort | 左ツリーのファイルの並べ替えの部品 (画面を触らない)。管理 XML の種類の見分け (XML_PROFILES: 写真・打合せ簿・図面・その他資料・施工計画書)、記載の位置・管理番号・日付の取り出し、同じフォルダの直下のファイルだけを並べた表示の木 (sortFolderFileChildren)。試験は `tests/unit/tree-sort.test.ts`。0.768 から |
