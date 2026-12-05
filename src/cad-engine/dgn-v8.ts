@@ -3,7 +3,7 @@
 // コードは写さずに書いた。複合文書の部品は office-core にもあるが、CAD の読み取りは Office を読まない決まりなので、読むだけの小さなものをここに持つ。
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../common/limits';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './dgn-v7';
 import { cadCurvePoints, cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { inflateRaw } from './inflate';
@@ -157,24 +157,42 @@ function sortedPages(names: string[]) {
   return names.filter(n => /\/\$\d+$/.test(n)).sort((a, b) => Number(a.slice(a.lastIndexOf('$') + 1)) - Number(b.slice(b.lastIndexOf('$') + 1)));
 }
 
-/** 名前の属性 (0x56d2) */
-function nameLinkage(o: V8Obj) {
+/** 属性 (linkage) を前から順にたどる。f が真を返したら止める。【追加 0.1114】名前と塗りで共用 */
+function eachLinkage(o: V8Obj, f: (type: number, p: number, size: number) => boolean) {
   const b = o.bytes;
   let p = o.attr;
   while (p + 4 <= b.length) {
     const size = 2 * ((b[p] & 0xff) + 1);
-    if (size < 4 || p + size > b.length) return '';
-    if (u16(b, p + 2) === 0x56d2 && p + 12 <= b.length) {
-      const n = u32(b, p + 8);
-      if (p + 12 + n <= b.length) return decodeDgn8Text(b.subarray(p + 12, p + 12 + n));
-      return '';
-    }
+    if (size < 4 || p + size > b.length) return;
+    if (f(u16(b, p + 2), p, size)) return;
     p += size;
   }
-  return '';
 }
+/** 名前の属性 (0x56d2) */
+function nameLinkage(o: V8Obj) {
+  const b = o.bytes;
+  let out = '';
+  eachLinkage(o, (type, p) => {
+    if (type !== 0x56d2) return false;
+    if (p + 12 <= b.length) { const n = u32(b, p + 8); if (p + 12 + n <= b.length) out = decodeDgn8Text(b.subarray(p + 12, p + 12 + n)); }
+    return true;
+  });
+  return out;
+}
+/** 【追加 0.1114】塗りの属性 (0x0041)。+4 種類 (8)・+6 塗り方 (0 = 一色)・+8 色の番号 (要素の色と同じ番号。0xffffffff レベル、0xfffffffe セル)。
+ *  無ければ -1。cadkit (MIT OR Apache-2.0) の docs/dgn/FORMAT_NOTES.md の「0x0041 fill」で確かめた (MicroStation の DXF 書き出しとの照合つき) */
+function fillLinkage(o: V8Obj) {
+  let c = -1;
+  eachLinkage(o, (type, p, size) => { if (type === 0x0041 && size >= 12) { c = u32(o.bytes, p + 8); return true; } return false; });
+  return c;
+}
+// 【追加 0.1114】要素の属性の語 (0x28) の印 (cadkit の FORMAT_NOTES の Property word)。
+//   0x0080: 隠した要素 (MicroStation は描かず、DXF にも書き出さない)。0x8000: 穴 (形・複合形・楕円だけ。セルの中の塗った形を抜く)
+const PROP_HIDDEN = 0x0080, PROP_HOLE = 0x8000;
+// レベルの表の印 (0x28)。0x00200000: 表示する。0x40000000: 凍結 (0x00400000 の印刷するは写さない。下の画層の所)
+const LEVEL_SHOWN = 0x00200000, LEVEL_FROZEN = 0x40000000;
 
-interface Level { name: string; style: number; weight: number; color: number; }
+interface Level { name: string; style: number; weight: number; color: number; flags: number | null; }
 const LINE_TYPES: Record<string, number[]> = {
   DGN_1: [0.5, -1.5], DGN_2: [4, -2], DGN_3: [8, -2], DGN_4: [4, -1.5, 0.5, -1.5], DGN_5: [2, -1.5],
   DGN_6: [4, -1.5, 0.5, -1.5, 0.5, -1.5], DGN_7: [8, -2, 3, -2]
@@ -191,7 +209,9 @@ function quatAxes(d: DataView, o: number): [number, number, number, number] {
 
 class ModelReader {
   out: CadEntity[] = [];
-  skipped = { shared: 0, dim: 0 };
+  skipped = { shared: 0, dim: 0, hidden: 0, tags: 0 };
+  // 【追加 0.1114】塗り。セル (型 2) の中で塗った形の後ろに穴の形が来たら、同じハッチに輪として足す (evenodd で抜ける)
+  fillTarget: CadHatch | null = null;
   cache = new Map<string, EntityProperties>();
   colors = dgnDefaultColors();
   // 【追加 0.593】共有セルの配置の変換 (x' = a x + b y + ox。ox, oy はマスター単位)。部品は定義の原点からの UOR
@@ -232,9 +252,10 @@ class ModelReader {
     this.xf = saved;
     this.cellSym = savedSym;
   }
-  props(o: V8Obj) {
+  /** colorIndex は塗りの色 (0.1114)。要素の色 (0x34) の代わりに、同じ決まり (レベル・セルに従う) で使う */
+  props(o: V8Obj, colorIndex?: number) {
     const b = o.bytes, lv = u32(b, 0x0c), level = this.levels.get(lv);
-    let style = u32(b, 0x2c), weight = u32(b, 0x30), color = u32(b, 0x34);
+    let style = u32(b, 0x2c), weight = u32(b, 0x30), color = colorIndex ?? u32(b, 0x34);
     // 0xfffffffe はセルに従う。共有セルの配置の属性を使う
     if (this.cellSym) {
       if (style === 0xfffffffe) style = this.cellSym.style;
@@ -258,6 +279,18 @@ class ModelReader {
     }
     return p;
   }
+  /** 【追加 0.1114】閉じた形の塗り。穴の印があれば、同じセルの塗った形に輪として足す (塗った形が無ければ、塗りの属性があるときだけ塗る) */
+  fillLoop(o: V8Obj, pts: Xy[], inCell: boolean) {
+    const loop = pts.filter(p => isFinite(p[0]) && isFinite(p[1])).map(p => new Point2D(p[0], p[1]));
+    if (loop.length < 3) return;
+    const hole = (u32(o.bytes, 0x28) & PROP_HOLE) !== 0;
+    if (hole && inCell && this.fillTarget) { this.fillTarget.boundariesArr.push(loop); return; }
+    const fill = fillLinkage(o);
+    if (fill < 0) return;
+    const h = new CadHatch([loop], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, this.props(o, fill < 256 || fill >= 0xfffffffe ? fill : undefined));
+    this.out.push(h);
+    if (inCell && !hole) this.fillTarget = h;
+  }
   poly(pts: Xy[], closed: boolean, props: EntityProperties) {
     const c = pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
     if (c.length >= 2) this.out.push(new CadPolyline(c.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
@@ -270,7 +303,12 @@ class ModelReader {
   }
   element(o: V8Obj, objs: V8Obj[], i: number) {
     const b = o.bytes;
+    // 【追加 0.1114】セルの部品でない要素が来たら、塗りの的を外す (穴はそのセルの塗った形だけを抜く)
+    const inCell = o.role === 0x40000000 || this.depth > 0;
+    if (!inCell) this.fillTarget = null;
     if (b.length < 0x68) return;
+    // 【追加 0.1114】隠した要素は描かない (タグはほとんどがこれ)。見出しの無い要素 (表など) は ここまでに来ない
+    if (o.type !== 34 && (u32(b, 0x28) & PROP_HIDDEN) !== 0) { this.skipped.hidden++; return; }
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength), three = (u32(b, 0x28) & 0x800) !== 0, w = three ? 24 : 16;
     switch (o.type) {
       case 3: {
@@ -281,7 +319,8 @@ class ModelReader {
         return;
       }
       case 4: case 21: this.poly(this.vertices(d, three, b.length), false, this.props(o)); return;   // 極は制御多角形で近似する
-      case 6: this.poly(this.vertices(d, three, b.length), true, this.props(o)); return;
+      case 6: { const pts = this.vertices(d, three, b.length); this.fillLoop(o, pts, inCell); this.poly(pts, true, this.props(o)); return; }
+      case 14: this.complexShapeFill(o, objs, i, inCell); return;   // 【追加 0.1114】複合形の塗り (輪郭は部品が描く)
       case 11: this.poly(cadCurvePoints(this.vertices(d, three, b.length)), false, this.props(o)); return;
       case 22: { const props = this.props(o); for (const p of this.vertices(d, three, b.length)) this.out.push(new CadPoint(new Point2D(p[0], p[1]), props)); return; }
       case 15: case 16: {
@@ -295,7 +334,14 @@ class ModelReader {
         let sweep = arc ? d.getFloat64(0x70, true) * 180 / Math.PI : 360;
         if (sweep === 0) sweep = 360;
         const u = this.vec(prim * ax[0], prim * ax[1]), v = this.vec(sec * ax[2], sec * ax[3]);
-        const e = cadEllipseEntity({ c: this.pt(d, cOff), ux: u[0], uy: u[1], vx: v[0], vy: v[1], start, sweep }, this.props(o));
+        const c = this.pt(d, cOff);
+        // 【追加 0.1114】楕円 (全周) の塗り。輪郭を 72 分割の輪にする
+        if (!arc && Math.abs(sweep) >= 360) {
+          const ring: Xy[] = [];
+          for (let k = 0; k < 72; k++) { const t = k * Math.PI / 36; ring.push([c[0] + u[0] * Math.cos(t) + v[0] * Math.sin(t), c[1] + u[1] * Math.cos(t) + v[1] * Math.sin(t)]); }
+          this.fillLoop(o, ring, inCell);
+        }
+        const e = cadEllipseEntity({ c, ux: u[0], uy: u[1], vx: v[0], vy: v[1], start, sweep }, this.props(o));
         if (e) this.out.push(e);
         return;
       }
@@ -318,9 +364,60 @@ class ModelReader {
       case 34: return;   // 定義の見出し (部品は定義の表から引く)
       case 35: this.sharedCell(o); return;
       case 33: case 36: this.skipped.dim++; return;
+      case 37: this.tag(o, d, three); return;   // 【追加 0.1114】表示するタグの値
       case 105: this.mesh(o, objs, i); return;
       default: return;   // 見出し (セル 2・文字ノード 7・複合 12・14・B スプライン 27) は部品を描く。ほかは描くものが無い
     }
+  }
+  /** 【追加 0.1114】複合形 (型 14) の塗り。続く部品 (線 3・折れ線 4) の点をつないで輪にする。弧などほかの部品があれば塗らない
+   *  (輪郭は今までどおり部品が描く)。0x68 の数は部品の数 */
+  complexShapeFill(o: V8Obj, objs: V8Obj[], i: number, inCell: boolean) {
+    const hole = (u32(o.bytes, 0x28) & PROP_HOLE) !== 0;
+    if (!hole && fillLinkage(o) < 0) return;
+    if (hole && !(inCell && this.fillTarget) && fillLinkage(o) < 0) return;
+    const n = u32(o.bytes, 0x68), pts: Xy[] = [];
+    for (let j = i + 1; j < objs.length && j <= i + n && objs[j].role === 0x40000000; j++) {
+      const c = objs[j], b = c.bytes;
+      if (b.length < 0x70) return;
+      const d = new DataView(b.buffer, b.byteOffset, b.byteLength), three = (u32(b, 0x28) & 0x800) !== 0, w = three ? 24 : 16;
+      if (c.type === 3 && b.length >= 0x68 + 2 * w) pts.push(this.pt(d, 0x68), this.pt(d, 0x68 + w));
+      else if (c.type === 4) pts.push(...this.vertices(d, three, b.length));
+      else return;
+    }
+    this.fillLoop(o, pts, inCell);
+  }
+  /** 【追加 0.1114】タグ (型 37) の値を文字で描く。位置は 0xA0 の原点 (付けた要素の最初の点) + 0xB8 のずれ、大きさは 0xF0・0xF8 の倍率 × 6/1000、
+   *  向きは 0x100 (2D は角度、3D は四元数)、揃えは 0x130、値は 0xD2 の種類 (1 文字・3 整数・4 実数) で 0x138 の長さ・0x140 から。
+   *  cadkit の FORMAT_NOTES の「Displayed tags」で確かめた。隠したタグ (0x0080) は element で外してある */
+  tag(o: V8Obj, d: DataView, three: boolean) {
+    const b = o.bytes;
+    if (b.length < 0x140) { this.skipped.tags++; return; }
+    const type = u16(b, 0xd2), len = u32(b, 0x138);
+    if (0x140 + len > b.length) { this.skipped.tags++; return; }
+    const raw = b.subarray(0x140, 0x140 + len);
+    let str = '';
+    if (type === 1) str = decodeDgn8Text(raw);
+    else if (type === 3 && len >= 4) str = String(d.getInt32(0x140, true));
+    else if (type === 4 && len >= 8) { const v = d.getFloat64(0x140, true); str = isFinite(v) ? String(Number(v.toPrecision(12))) : ''; }   // 実数の端数の誤差 (0.30000000000000004 など) を落とす
+    if (!str.trim()) return;
+    const hm = d.getFloat64(0xf8, true), wm = d.getFloat64(0xf0, true), m = this.xf;
+    const h = hm * 6 / 1000 * this.scale * (m ? Math.hypot(m.b, m.d) : 1);
+    if (!(h > 0) || !isFinite(h)) { this.skipped.tags++; return; }
+    const org = this.pt(d, 0xa0), off = this.vec(d.getFloat64(0xb8, true) * this.scale, d.getFloat64(0xc0, true) * this.scale);
+    const p: Xy = [org[0] + off[0], org[1] + off[1]];
+    let rot: number;
+    const q = [0, 1, 2, 3].map(k => d.getFloat64(0x100 + k * 8, true));
+    if (three || (q[0] === -1 && !q[1] && !q[2] && !q[3])) { const ax = quatAxes(d, 0x100); rot = Math.atan2(ax[1], ax[0]); }
+    else rot = q[0];
+    if (m) rot += Math.atan2(m.c, m.a);
+    // 揃え: MicroStation の番号 (左 0〜2・中 6〜8・右 12〜14、上・中・下)。DXF の水平 (0 左・1 中・2 右) と垂直 (3 上・2 中・1 下) にする
+    const j = u32(b, 0x130);
+    let ha = 0, va = 0, at: Point2D | null = null;
+    if (j <= 14 && j % 6 <= 2) { ha = Math.floor(j / 6); va = 3 - j % 6; at = new Point2D(p[0], p[1]); }
+    if (!isFinite(p[0]) || !isFinite(p[1]) || !isFinite(rot)) { this.skipped.tags++; return; }
+    const t = new CadText(new Point2D(p[0], p[1]), h, str, rot * 180 / Math.PI, hm > 0 && wm > 0 ? wm / hm : 1, '', ha, va, at, false, this.props(o));
+    t.literal = true;
+    this.out.push(t);
   }
   /** 面のメッシュ: 見出しの後ろに 行列 101・実数 103・行列 101・整数 102。辺を XY へ投影して描く */
   mesh(o: V8Obj, objs: V8Obj[], i: number) {
@@ -381,7 +478,9 @@ export class DgnV8Reader {
             continue;
           }
           if (o.type !== 95 || o.bytes.length < 0x60 || u32(o.bytes, 0x0c) !== 1) continue;
-          levels.set(u32(o.bytes, 0x20), { name: nameLinkage(o) || '', style: u32(o.bytes, 0x40), weight: u32(o.bytes, 0x44), color: u32(o.bytes, 0x48) });
+          // 【変更 0.1114】同じ番号が後の表にもう一度出たら、最初のものを使う (MicroStation と同じ。cadkit の FORMAT_NOTES の Second level table)
+          const id = u32(o.bytes, 0x20);
+          if (!levels.has(id)) levels.set(id, { name: nameLinkage(o) || '', style: u32(o.bytes, 0x40), weight: u32(o.bytes, 0x44), color: u32(o.bytes, 0x48), flags: o.bytes.length >= 0x2c ? u32(o.bytes, 0x28) : null });
         }
       } catch (e) { ParseWarn.skip('DGN V8 ' + n, e); }
     }
@@ -400,7 +499,7 @@ export class DgnV8Reader {
     } catch (e) { ParseWarn.skip('DGN V8 モデルの目次', e); }
     const storages = Array.from(new Set(names.map(n => /^(\/Dgn-Md\/#[^/]+)\//.exec(n)?.[1]).filter((s): s is string => !!s))).sort();
     const used = new Set<string>(), sheets: { name: string; ents: CadEntity[]; unit: number }[] = [];
-    let dim = '', shared = 0, dims = 0;
+    let dim = '', shared = 0, dims = 0, hidden = 0, badTags = 0;
     for (const st of storages) {
       const mh = cf.read(st + '/Dgn~Mh');
       if (!mh) continue;
@@ -423,15 +522,30 @@ export class DgnV8Reader {
             try { m.element(objs[i], objs, i); } catch (e) { ParseWarn.skip('DGN V8 型 ' + objs[i].type, e); }
           }
         }
-        shared += m.skipped.shared; dims += m.skipped.dim;
+        shared += m.skipped.shared; dims += m.skipped.dim; hidden += m.skipped.hidden; badTags += m.skipped.tags;
         if (m.out.length) sheets.push({ name: modelNames.get(st) || st.slice(st.lastIndexOf('#')), ents: tightenDgnArcs(dropInfiniteLines(m.out)), unit: scale });
       } catch (e) { ParseWarn.skip('DGN V8 ' + st, e); }
     }
     if (shared) ParseWarn.skip('DGN V8', new Error('定義が見つからない共有セルの配置 ' + shared + ' 件は描いていません'));
     if (dims) ParseWarn.skip('DGN V8', new Error('寸法の要素 ' + dims + ' 件は描いていません'));
+    if (badTags) ParseWarn.skip('DGN V8', new Error('値を読めなかったタグ ' + badTags + ' 件は描いていません'));
+    if (hidden) ParseWarn.skip('DGN V8', new Error('隠した要素 ' + hidden + ' 件は描いていません (MicroStation でも表示されない要素)'));
     if (!sheets.length) throw new UserError('この DGN から図形を読めませんでした。');
+    // 【変更 0.1114】レベルの表示・凍結・印刷の印を画層に写す (0.1113 までは全部表示)。印の無い表 (古い書き手) は表示のまま。
+    //   使う画層がすべて隠れるときは、図面が空に見えるので全部表示にして知らせる
+    const byName = new Map<string, Level>();
+    for (const lv of Array.from(levels.values())) if (lv.name && !byName.has(lv.name)) byName.set(lv.name, lv);
+    const shownOf = (n: string) => { const f = byName.get(n)?.flags; return !f || ((f & LEVEL_SHOWN) !== 0 && (f & LEVEL_FROZEN) === 0); };   // 0 は印の無い表とみなす
+    const names2 = Array.from(used).sort();
+    const allHidden = names2.length > 0 && names2.every(n => !shownOf(n));
+    const off = names2.filter(n => !shownOf(n));
+    if (allHidden) ParseWarn.skip('DGN V8', new Error('すべてのレベルが非表示になっていたので、全部表示しています'));
+    else if (off.length) ParseWarn.skip('DGN V8', new Error('非表示のレベル ' + off.length + ' 個 (' + off.slice(0, 5).join('、') + (off.length > 5 ? ' ほか' : '') + ') は隠しています。画層の一覧で表示できます'));
     const layers: Record<string, CadLayer> = {};
-    for (const n of Array.from(used).sort()) layers[n] = new CadLayer(n, CadColor.byIndex(7), true, true);
+    for (const n of names2) {
+      // 印刷しない印 (0x00400000 が無い) は写さない。Qolédé の画層の plottable が偽だと画面にも出さないが、MicroStation は画面には出す
+      layers[n] = new CadLayer(n, CadColor.byIndex(7), allHidden || shownOf(n), true);
+    }
     let layouts: PaperLayout[] = [], entities: CadEntity[] = [];
     if (sheets.length === 1) entities = sheets[0].ents;
     else layouts = sheets.map(s => {
