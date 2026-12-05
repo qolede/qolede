@@ -16,7 +16,7 @@ import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../../../cad-engine/index';
-import { PlaneCoords } from './plane-coords';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
+import { PlaneCoords, zoneOfEpsg } from './plane-coords';   // 【追加 0.972】平面直角座標系の原点 (.prj の投影の数値から系を決める)
 import { Gl3d } from '../landxml/landxml-gl';   // 【追加 0.972】Z 付きの 3D の表示
 import type { GlTin, Scene } from '../landxml/landxml-gl';
 import type { CadDocument, CadEntity } from '../../../cad-engine/index';
@@ -177,7 +177,7 @@ export const Prj = {
     const kind = head ? head[1].toUpperCase() : '';
     const name = head ? head[2] : '';
     const all = t.toUpperCase().replace(/[\s_-]+/g, '');
-    const datum = /JGD2011/.test(all) ? 'JGD2011' : /JGD2000/.test(all) ? 'JGD2000' : /TOKYO/.test(all) ? '日本測地系 (旧)' : /WGS1984|WGS84/.test(all) ? 'WGS84' : '';
+    const datum = /JGD2024/.test(all) ? 'JGD2024' : /JGD2011/.test(all) ? 'JGD2011' : /JGD2000/.test(all) ? 'JGD2000' : /TOKYO/.test(all) ? '日本測地系 (旧)' : /WGS1984|WGS84/.test(all) ? 'WGS84' : '';
     // 座標系そのものの EPSG 番号。【変更 0.952】外側の括弧のすぐ内の AUTHORITY・ID だけを見る (外側に無い WKT で、内側の単位の
     // EPSG:9001 (メートル) を座標系の番号として出した)
     const depthAt: number[] = [];
@@ -188,7 +188,8 @@ export const Prj = {
     const zm = /JAPAN(?:PLANERECTANGULARCS|ZONE)([IVX]+|\d{1,2})(?![IVX\d])/.exec(all);
     if (zm) zone = /^\d+$/.test(zm[1]) ? Number(zm[1]) : ROMAN.indexOf(zm[1]);
     // EPSG の番号から: 第 I 系の番号 (JGD2011・JGD2000・旧日本測地系)。どれも第 XIX 系まで続き番号
-    for (const first of [6669, 2443, 30161]) if (!zone && epsg - first >= 0 && epsg - first < 19) zone = epsg - first + 1;
+    // 【変更 0.1107】JGD2024 の平面直角 + 標高の複合の座標系 (10162〜・11319〜) も (zoneOfEpsg)
+    if (!zone && epsg) { const ez = zoneOfEpsg(epsg); if (ez) zone = ez.zone; }
     if (zone < 1 || zone > 19) zone = 0;
     // 【追加 0.972】名前・EPSG の番号で分からないときは、投影の数値 (横メルカトル・縮尺係数 0.9999・原点の緯度経度・偽の東距と北距 0)
     // が平面直角座標系のどの系の原点と同じかで決める
