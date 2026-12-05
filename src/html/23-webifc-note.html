@@ -1,6 +1,7 @@
     <!-- =================================================================================================
      【追加 0.590】IFC の形状を三角形にする web-ifc 0.0.81 (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ 0.81、npm の web-ifc 0.0.81)。
-     Emscripten で作った WASM (web-ifc.wasm、1,721,836 バイト、SHA-256 401f95450d584a8ccacfa7f59572c520e92c87cac3c5842479a7af2a9ecb7569) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) を、
+     Emscripten で作った WASM (web-ifc.wasm、1,721,836 バイト、SHA-256 401f95450d584a8ccacfa7f59572c520e92c87cac3c5842479a7af2a9ecb7569) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) と、
+     予備の形の計算部品 geokernel (dist/geokernel/geokernel.js の部分。0.1112 から) を、
      書き換えずに gzip + base64 にして src/vendor/webifc に置き、IFC の形状を読むとき (src/app/formats/ifc/ifc-geom.ts) に初めて展開する。起動時には読まない。作り方は tools/webifc-pack.mjs。
      全スキーマの定数と複数スレッド用の部品は含めない。これらのソースは上のタグから入手できる。使用許諾は次のとおり (Mozilla Public License 2.0)。
 
