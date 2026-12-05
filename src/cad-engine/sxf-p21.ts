@@ -5,6 +5,7 @@ import { SxfFeatureParser } from './sxf-sfc';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';
 import { SxfAnnot } from './sxf-annot';
+import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
@@ -651,9 +652,12 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         // 縦書きだと PLANAR_EXTENT の幅と高さの意味が入れ替わるので、
         // ここで拾っておく必要がある (下の extent の扱いを参照)。
         const pathEnum = inst.params.length >= 5 ? String(inst.params[4]).trim().toUpperCase() : '';
+        // 【追加 0.1096】名前 '$$SXF_<行> <列>' に SFC の配置基点 (行 baseline/middleline/topline・列 left/centre/right) がある
+        const place = /^\$\$SXF_(baseline|middleline|topline)\s+(left|centre|center|right)/i.exec(P21Reader.unquote(inst.params[0]) || '');
         if (pt && txt) textGeoms.set(inst.id, {
           text: txt,
           position: pt,
+          place: place ? { row: place[1].toLowerCase(), col: place[2].toLowerCase() } : null,
           extentRef: inst.params.length >= 7 ? this.parseRef(inst.params[6]) : -1,
           rotationDeg: ap ? ap.angleDeg : 0,
           vertical: pathEnum === '.DOWN.' || pathEnum === '.UP.'
@@ -690,7 +694,12 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           }
         }
         const props = EntityProperties.of("0", color, lineTypeName, lineWidth);
-        let got = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, arrowGeoms, fillAreaBoundaries, sheetWidth);
+        // 【修正 0.1096】引出線の端末記号 (LEADER_TERMINATOR) の置き方の向きは、矢の先から引出線の側を向く (寸法の端末記号と逆)。0.1095 までは寸法と同じに読み、
+        //   引出線の矢印が逆向きに出た (見本 20 図面の P21 で 700 個あまり。SFC の label_feature・balloon_feature と比べた)
+        const ag = arrowGeoms.get(geomRef);
+        const aGeoms = ag && complexMeta.get(inst.id)?.types?.has("LEADER_TERMINATOR")
+          ? new Map([[geomRef, { ...ag, direction: new Point2D(-ag.direction.x, -ag.direction.y) }]]) : arrowGeoms;
+        let got = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, aGeoms, fillAreaBoundaries, sheetWidth);
         // 【追加 0.974】ハッチングの塗りの様式なら、塗りつぶしではなく線の組ごとのハッチングにする (SFC の fill_area_style_hatching_feature と同じ形)。Area_control は描かない
         if (hatchLines && got instanceof CadHatch) {
           const b = got.boundariesArr;
@@ -761,14 +770,21 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           // 【修正 0.872】横書きの文字の置き方の点は、文字の枠の左の辺の中点 (SXF の AP202 は 'baseline left' と書くが、SFC の配置基点 1 = 左下から、
           // 文字の上の向きへ高さの半分の所。同じ図面の SFC・JWW・DXF と比べて、見本の 99 個が全部そうだった)。0.871 まではこの点をベースラインの左端として描き、
           // 文字が高さの半分だけ上にずれた (0.848 のレビュー C4)。SFC と同じ「左・下」の点に直して持つ (描画は SFC と同じ道を通る)。縦書きは見本が無いので今までどおり
-          let tx = textGeom.position.x, ty = textGeom.position.y, tva = 0;
+          // 【修正 0.1096】0.872 は名前を見ずにいつも「左・下」に戻していたので、名前が middleline・topline の文字 (表題欄の中央寄せなど) が
+          //   SFC 版より文字の高さだけ下にずれた (見本 20 図面で 2,700 個余り)。名前 '$$SXF_<行> <列>' から SFC の配置基点を読み、
+          //   書き手のずらし (文字の上の向きへ 行 baseline +1/2・middleline −1/2・topline −1 × 高さ) を戻す。見本 20 図面で SFC 版と同じ所になる
+          let tx = textGeom.position.x, ty = textGeom.position.y, tha = 0, tva = 0;
           if (!isVert && isFinite(th) && th > 0) {
             const tr = (textGeom.rotationDeg || 0) * Math.PI / 180;
-            tx += Math.sin(tr) * th / 2;
-            ty -= Math.cos(tr) * th / 2;
-            tva = 1;
+            const pl = textGeom.place;
+            const row = pl ? pl.row : 'baseline';
+            const off = row === 'topline' ? -1 : row === 'middleline' ? -0.5 : 0.5;
+            tx += Math.sin(tr) * th * off;
+            ty -= Math.cos(tr) * th * off;
+            tva = row === 'topline' ? 3 : row === 'middleline' ? 2 : 1;
+            tha = !pl || pl.col === 'left' ? 0 : pl.col === 'right' ? 2 : 1;
           }
-          const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, "", 0, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
+          const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, "", tha, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
           // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
           if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
           textEntity.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
@@ -847,7 +863,14 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       let mapSeq = 0;
       const mapInfos = [];
       const refToMapInfo = new Map();
-      for (const meta of complexMeta.values()) {
+      // 【追加 0.1096】写像 (MAPPED_ITEM) を表記する STYLED_ITEM の番号。部分図の一覧には写像そのものでなくこちらが載る
+      const styledOf = new Map<number, number>();
+      for (const inst of rawInstances.values()) {
+        if (!inst.name.includes("STYLED_ITEM") || inst.params.length < 2) continue;
+        styledOf.set(this.parseRef(inst.params[inst.params.length - 1]), inst.id);
+      }
+      const infoBySrm = new Map<number, any>();
+      for (const [cid, meta] of complexMeta) {
         if (!meta || !meta.mappedItem) continue;
         const srm = symbolRepMaps.get(meta.mappedItem[0]);
         const tgtRef = meta.mappedItem[1];
@@ -865,14 +888,34 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const tPt = tAxis ? tAxis.center : (points.get(tAxisRef) || new Point2D(0, 0));
         const mPt = mAxis ? mAxis.center : (points.get(srm.originRef) || new Point2D(0, 0));
         const rotDeg = (tAxis ? tAxis.angleDeg : 0) - (mAxis ? mAxis.angleDeg : 0);
-        const blockName = '*SXF_MAP' + (++mapSeq);
-        const info = { blockName, mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[] };
+        // 【修正 0.1096】同じ写像元 (作図部品・作図グループ) を何か所にも置くときは、同じブロックを使う。0.1095 までは 2 か所目からブロックが空で、何も出なかった
+        const first = infoBySrm.get(meta.mappedItem[0]);
+        const owners = [cid];
+        if (styledOf.has(cid)) owners.push(styledOf.get(cid));
+        const info = first
+          ? { blockName: first.blockName, mPt: first.mPt, tPt, sx, sy, rotDeg, inBlock: first.inBlock as CadEntity[], owners }
+          : { blockName: '*SXF_MAP' + (++mapSeq), mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[], owners };
         mapInfos.push(info);
+        if (first) continue;
+        infoBySrm.set(meta.mappedItem[0], info);
         for (const ref of itemRefs) if (!refToMapInfo.has(ref)) refToMapInfo.set(ref, info);
       }
       for (const [curve, styled] of curveStyled) {
         const user = curveUser.get(curve);
         if (user !== undefined && !refToMapInfo.has(styled) && refToMapInfo.has(user)) refToMapInfo.set(styled, refToMapInfo.get(user));
+      }
+      // 【修正 0.1096】引出線・寸法 (DRAUGHTING_CALLOUT) の部品 (文字・線・矢印) は、部分図の一覧には部品ではなく引出線そのものの番号で載る。
+      // 0.1095 までは部品を部分図に入れず、部分図の中の引出線の文字 (旗上げ・寸法値) が実寸の座標のまま用紙のはるか外に出て、画面に出なかった
+      // (国土交通省の見本 20 図面の P21 で 19 図面、計 1,900 個あまり。SFC では出ていた)。入れ子の引出線もたどる
+      for (let pass = 0; pass < 4; pass++) {
+        let added = 0;
+        for (const [cid, meta] of complexMeta) {
+          if (!meta || !meta.calloutRefs || !meta.calloutRefs.length) continue;
+          const info = refToMapInfo.get(cid);
+          if (!info) continue;
+          for (const r of meta.calloutRefs) if (!refToMapInfo.has(r)) { refToMapInfo.set(r, info); added++; }
+        }
+        if (!added) break;
       }
       if (mapInfos.length) {
         const rest = [];
@@ -884,15 +927,25 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         }
         entities.length = 0;
         for (const x of rest) entities.push(x);   // 【修正 0.185】引数に広げない (大きな図面で失敗した)
+        // 【修正 0.1096】部分図の中に置いた作図グループ・作図部品 (写像の中の写像) は、外側の写像のブロックに入れる。0.1095 までは用紙に直に置き、
+        //   実寸の座標のまま用紙のはるか外に出た (見本 20 図面の P21 で 168 本。SFC では外側の部分図に入って出ていた)
+        const top: CadEntity[] = [];
         for (const info of mapInfos) {
-          if (info.inBlock.length === 0) continue;
+          const ins = new CadInsert(info.blockName, new Point2D(info.tPt.x, info.tPt.y), info.sx, info.sy, info.rotDeg,
+            EntityProperties.of("0", "#ffffff", "CONTINUOUS", 0.25));
+          let parent: any;
+          for (const o of info.owners) { const p = refToMapInfo.get(o); if (p && p.inBlock !== info.inBlock) { parent = p; break; } }
+          if (parent) parent.inBlock.push(ins);
+          else top.push(ins);
+        }
+        for (const info of mapInfos) {
+          if (info.inBlock.length === 0 || blocks[info.blockName]) continue;
           // 写像元の原点をブロックの基準点にすると、CadInsert 側の座標変換
           // (基準点を引いて倍率と回転をかけ、配置点へ足す) が
           // STEP の写像の定義とそのまま一致する。
           blocks[info.blockName] = new CadBlock(info.blockName, new Point2D(info.mPt.x, info.mPt.y), info.inBlock);
-          entities.push(new CadInsert(info.blockName, new Point2D(info.tPt.x, info.tPt.y), info.sx, info.sy, info.rotDeg,
-            EntityProperties.of("0", "#ffffff", "CONTINUOUS", 0.25)));
         }
+        for (const e of top) if (blocks[(e as CadInsert).blockName()]) entities.push(e);
       }
     }
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
@@ -908,6 +961,20 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
     const tt = this.readTitle(rawInstances);   // 【追加 0.578】
     if (tt.length) p21Doc._sxfTitle = tt;
+    // 【追加 0.1096】図面確認 (要件書 表 2) を AP202 の P21 でも出す。0.1095 までは SFC とフィーチャの P21 だけで、CAD 製図基準 R7.12 が対象とする
+    // SXF(P21)・P2Z の図面に「図面確認」の欄が無かった。ユーザ定義色は名前が $$SXF_ で始まらない COLOUR_RGB、ユーザ定義線種は CURVE_STYLE_FONT
+    {
+      let userColors = 0, nonJis = 0;
+      const userFonts: string[] = [], usedWidths: number[] = [];
+      for (const inst of rawInstances.values()) {
+        if (inst.name === 'COLOUR_RGB' && !/^\$\$SXF_/.test(P21Reader.unquote(inst.params[0] || ''))) userColors++;
+        else if (inst.name === 'CURVE_STYLE_FONT') userFonts.push(P21Reader.unquote(inst.params[0] || ''));
+      }
+      for (const cs of curveStyles.values()) if (cs.widthMm > 0 && isFinite(cs.widthMm)) usedWidths.push(cs.widthMm);
+      for (const tg of textGeoms.values()) if (SxfCheck.nonJis(tg.text)) nonJis++;
+      p21Doc._sxfCheck = SxfCheck.atParse({ sheetSeen: sheetWidth > 0 && sheetHeight > 0, sheetType: -1, orient: -1, sheetW: sheetWidth, sheetH: sheetHeight,
+        layers: Object.keys(layers).filter(n => n !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz: 0, nonJis, version: SxfFeatureParser.headerVersion(text) });
+    }
     return p21Doc;
   }
   // -------------------------------------------------------------------------------------------------

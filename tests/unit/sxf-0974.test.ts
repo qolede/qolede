@@ -217,7 +217,7 @@ describe('図面確認 (要件書 表 2)', () => {
     const L = (x: number) => new CadLine({ x, y: 0 } as any, { x: x + 10, y: 0 } as any, P('D-STR'));
     const t = new CadText({ x: 5, y: 5 } as any, 0.3, 'a', 0, 1, '', 0, 0, null, false, P('D-STR'));
     const g = SxfCheck.afterLayout([L(0), L(0), L(500), t], 420, 297);
-    expect(g.map(n => n.item)).toEqual(['用紙外図形', '重複図形', '文字の大きさ']);
+    expect(g.map(n => n.item)).toEqual(['用紙外図形', '重複図形', '文字の大きさ', '輪郭線']);   // 0.1096 から輪郭線 (TTL レイヤが無い) も出る
   });
 });
 
