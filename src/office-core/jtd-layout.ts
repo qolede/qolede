@@ -292,6 +292,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const fParaEl = (p: JtdxPara) => {
     const el: JtdRuledEl = h('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
+    else if (p.align === 'distribute') el.classList.add('jtd-dist');   // 【追加 0.1021】均等割付 (行ヘッダの 0x24 = 3)
     const ind: JtdxIndent | null | undefined = p.indent;
     if (ind) {
       const u = (v: number) => ind.mm ? v / 100 + 'mm' : v / 2 + 'em';
@@ -430,6 +431,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         sp.appendChild(node);
         node = sp;
       }
+      // 【追加 0.1021】均等割付の幅 (1/120 インチ = 0.6 pt)。字をその幅に広げて並べる (ezpzfile-jtd 0.5.12。CSS の .jtd-fit)。
+      // タブの桁は、広げた幅のぶん進める
+      if (r.fit && !r.ruby && r.text.trim()) {
+        const fw = h('span', 'jtd-fit'), fitMm = r.fit * 0.6 * 25.4 / 72;
+        fw.style.width = fitMm.toFixed(2) + 'mm';
+        fw.appendChild(node);
+        node = fw;
+        if (tabPitch) { const d = fitMm - cols(r.text) * tabPitch / 2; xMm += d; col += Math.round(d / (tabPitch / 2)); }
+      }
       el.appendChild(node);
     }
     if (!el.textContent) el.appendChild(document.createTextNode('\u200b'));
@@ -467,7 +477,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (a > at) tr.appendChild(gap(a - at));
         const span = Math.max(1, b - a), td = h('td');
         td.colSpan = span;
-        for (const p of c.paragraphs) td.appendChild(fParaEl(p.feed ? p : Object.assign({}, p, { feed: r.feed })));   // 【変更 0.261】行の改行幅
+        // 【変更 0.1021】セルの文字揃えがあれば段落の揃えより先 (ezpzfile-jtd 0.5.12 の own。学校便りの予定表は日付が下、曜日が中央)
+        for (const p of c.paragraphs) td.appendChild(fParaEl(Object.assign({}, p, p.feed ? {} : { feed: r.feed }, c.align ? { align: c.align } : {})));   // 【変更 0.261】行の改行幅
+        if (c.shade) td.style.backgroundColor = c.shade;   // 【追加 0.1021】網掛け (文字と罫線の下)
         tr.appendChild(td);
         at = a + span;
       });
@@ -634,13 +646,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
       svg.setAttribute('aria-hidden', 'true');
       const f2 = (v: number) => v.toFixed(2);
-      const add = (x1: number, y1: number, x2: number, y2: number, k: number) => {
+      const add = (x1: number, y1: number, x2: number, y2: number, k: number, color?: string | null) => {   // 【変更 0.1021】color: 罫線の色 (無ければ自動)
         const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
         const path = (d: string, w: number) => {
           const p = document.createElementNS(SVGNS, 'path');
           p.setAttribute('d', d);
           p.setAttribute('stroke-width', f2(w * PX));
-          if (k === 16) p.setAttribute('stroke', '#888');
+          if (color) p.setAttribute('stroke', color);
+          else if (k === 16) p.setAttribute('stroke', '#888');
           if (LINE_DASH[k]) p.setAttribute('stroke-dasharray', LINE_DASH[k].map(v => f2(v * PX)).join(' '));
           svg.appendChild(p);
         };
@@ -667,12 +680,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const bottom = top + el.offsetHeight, mid = (top + bottom) / 2;
         const ox = leftOf(el, pg.el);   // 【変更 0.273】段組なら段の左端から
         const x = (g: number) => ox + g * u;
-        for (const [g, up, down, ku, kd] of L.verticals) {
-          if (up && down && ku !== kd) { add(x(g), top, x(g), mid, ku); add(x(g), mid, x(g), bottom, kd); }
-          else add(x(g), up ? top : mid, x(g), down ? bottom : mid, up ? ku : kd);
+        for (const [g, up, down, ku, kd, cu, cd] of L.verticals) {
+          if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add(x(g), top, x(g), mid, ku, cu); add(x(g), mid, x(g), bottom, kd, cd); }
+          else add(x(g), up ? top : mid, x(g), down ? bottom : mid, up ? ku : kd, up ? cu : cd);
         }
-        for (const [a, b, k] of L.below) add(x(a), bottom, x(b), bottom, k);
-        for (const [a, b, k] of L.middle) add(x(a), mid, x(b), mid, k);
+        for (const [a, b, k, c] of L.below) add(x(a), bottom, x(b), bottom, k, c);
+        for (const [a, b, k, c] of L.middle) add(x(a), mid, x(b), mid, k, c);
       }
       if (svg.firstChild) pg.el.appendChild(svg);
     }

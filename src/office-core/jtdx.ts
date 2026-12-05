@@ -18,14 +18,15 @@ export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; }   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
-export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; }   // 【変更 0.351】lineBreak: LineMark の行の切れ目
+export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; }   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
-export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number; }
+export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number;
+  cUp?: string | null; cDown?: string | null; cMid?: string | null; cBelow?: string | null; cNextMid?: string | null; cNextBelow?: string | null; cBUp?: string | null; cBDown?: string | null; }   // 【変更 0.1021】c…: 罫線の色 (#rrggbb、null は自動 = 黒)
 /** 罫線の行が引く線 (格子の単位) */
-export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number][]; below: [number, number, number][]; middle: [number, number, number][]; }
-export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; }
+export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; }   // 【変更 0.1021】終わりに色
+export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; }   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
 export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
@@ -221,6 +222,17 @@ export const JtdX = (() => {
       return s && s.start <= unit ? s.raw : null;
     };
   }
+  // 【追加 0.1021】00 BB GG RR → #rrggbb
+  const rgbOf = (v: number) => '#' + [v & 255, (v >>> 8) & 255, (v >>> 16) & 255].map(c => c.toString(16).padStart(2, '0')).join('');
+  // 【追加 0.1021】セルの網掛け: id 20 の最上位ビットが立つとき、id 16 の色を id 12 の % (1〜100) で白と混ぜる (ezpzfile-jtd の cell_shade。
+  //   学校便りの土曜の行が 10%、週末の列が 50%、灰色の列が 100%)
+  function cellShade(m: JtdxRawStyle | null): string | null {
+    if (!m || !(((m.get(20) ?? 0) >>> 0) & 0x80000000)) return null;
+    const pct = m.get(12), c = m.get(16);
+    if (pct === undefined || c === undefined || pct <= 0 || pct > 100 || c < 0 || c > 0xffffff) return null;
+    const mix = (v: number) => 255 - Math.floor(((255 - v) * pct + 50) / 100);
+    return '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(v => mix(v).toString(16).padStart(2, '0')).join('');
+  }
   const flagOn = (flags: number, shift: number) => (flags & ATTR_ON) !== 0 && ((flags >>> shift) & 3) % 3 !== 0;
   // 生の書式 → 見た目。id 20 の最上位ビットが立っていないと 2〜19 は無効。id 2 = 大きさ (1/100 mm)、13 = 下線、15 = 色 (BBGGRR)
   function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
@@ -369,12 +381,16 @@ export const JtdX = (() => {
   //   v0 は TLV の値の先頭の本文の位置 (ezpzfile-jtd の doc.rs の rule_kinds)
   function ruleKinds(at: (unit: number) => JtdxRawStyle | null, v0: number, n: number): JtdxRuleKind[] {
     const get = (u: number, id: number) => { const m = at(u), k = (m && m.get(id)) as number; return k >= 2 && k <= 16 ? k : 0; };
+    // 【追加 0.1021】罫線の色: 線種 1・2・3・8 と同じ語の id 15・16・17・20 (00 BB GG RR。無ければ自動)。ezpzfile-jtd 0.5.12
+    const col = (u: number, id: number) => { const m = at(u), v = m && m.get(id); return typeof v === 'number' && v >= 0 && v <= 0xffffff ? rgbOf(v) : null; };
     const out: JtdxRuleKind[] = [];
     for (let i = 3; i + 1 < n;) {
       const full = i + 3 < n, u = v0 + i;
       out.push({
         up: get(u, 1), down: get(u, 2), mid: get(u, 3), below: get(u, 8),
-        nextMid: full ? get(u + 2, 3) : 0, nextBelow: full ? get(u + 2, 8) : 0, bUp: full ? get(u + 2, 1) : 0, bDown: full ? get(u + 2, 2) : 0
+        nextMid: full ? get(u + 2, 3) : 0, nextBelow: full ? get(u + 2, 8) : 0, bUp: full ? get(u + 2, 1) : 0, bDown: full ? get(u + 2, 2) : 0,
+        cUp: col(u, 15), cDown: col(u, 16), cMid: col(u, 17), cBelow: col(u, 20),
+        cNextMid: full ? col(u + 2, 17) : null, cNextBelow: full ? col(u + 2, 20) : null, cBUp: full ? col(u + 2, 15) : null, cBDown: full ? col(u + 2, 16) : null
       });
       i += full ? 4 : 2;
     }
@@ -387,23 +403,23 @@ export const JtdX = (() => {
   //   返り値: { verticals: [[x, 上半分, 下半分, 上の線種, 下の線種]], below: [[x1, x2, 線種]], middle: [[x1, x2, 線種]] } か null
   function rowLines(x0: number, rules: JtdxRule[], kinds: JtdxRuleKind[] | null): JtdxRowLines | null {
     const out: JtdxRowLines = { verticals: [], below: [], middle: [] };
-    const none = { up: 0, down: 0, mid: 0, below: 0, nextMid: 0, nextBelow: 0, bUp: 0, bDown: 0 };
+    const none: JtdxRuleKind = { up: 0, down: 0, mid: 0, below: 0, nextMid: 0, nextBelow: 0, bUp: 0, bDown: 0 };
     let c = x0 + 1;
     rules.forEach((r, i) => {
       const k = (kinds && kinds[i]) || none;
       const next = c + r.a + r.dist + 2;
       const v = r.style >= 0x10 ? r.style & 3 : 0;
-      if (v) out.verticals.push([c, !!(v & 1), !!(v & 2), k.up, k.down]);
-      if (r.b >= 0x10 && r.b & 3) out.verticals.push([c + r.a + 1, !!(r.b & 1), !!(r.b & 2), k.bUp, k.bDown]);
+      if (v) out.verticals.push([c, !!(v & 1), !!(v & 2), k.up, k.down, k.cUp ?? null, k.cDown ?? null]);
+      if (r.b >= 0x10 && r.b & 3) out.verticals.push([c + r.a + 1, !!(r.b & 1), !!(r.b & 2), k.bUp, k.bDown, k.cBUp ?? null, k.cBDown ?? null]);
       const own = r.style & 12, toNext = r.b & 12;
-      const push = (bits: number, x1: number, x2: number, km: number, kb: number) => {
+      const push = (bits: number, x1: number, x2: number, km: number, kb: number, cm: string | null | undefined, cb: string | null | undefined) => {
         if (x2 <= x1) return;
-        if (bits & 8) out.below.push([x1, x2, kb]);
-        if (bits & 4) out.middle.push([x1, x2, km]);
+        if (bits & 8) out.below.push([x1, x2, kb, cb ?? null]);
+        if (bits & 4) out.middle.push([x1, x2, km, cm ?? null]);
       };
-      if (own && r.a > 0) push(own, c, c + r.a + 1, k.mid, k.below);
-      if (toNext) push(toNext, c, next, k.nextMid, k.nextBelow);
-      else if (own && r.a === 0) push(own, c, next, k.mid, k.below);
+      if (own && r.a > 0) push(own, c, c + r.a + 1, k.mid, k.below, k.cMid, k.cBelow);
+      if (toNext) push(toNext, c, next, k.nextMid, k.nextBelow, k.cNextMid, k.cNextBelow);
+      else if (own && r.a === 0) push(own, c, next, k.mid, k.below, k.cMid, k.cBelow);
       c = next;
     });
     return out.verticals.length || out.below.length || out.middle.length ? out : null;
@@ -539,6 +555,7 @@ export const JtdX = (() => {
     // 【追加 0.477】改ページ (000C) のすぐ後ろの改行 (000A) は、改ページの印のある行の終わり。次のページの頭に空の行を作らない。
     // sample の文書Q は、改ページの後ろの空の行のぶん本文が押し出されて 19 枚だったのが PDF と同じ 20 枚になった (sample 39 組で本文の枚数が PDF と合うのは 33 → 34 組)
     let afterBreak = false;
+    let fit: number | null = null;   // 【追加 0.1021】次の書式の区切りの均等割付の幅
     for (const t of tokens) {
       const wasAfterBreak = afterBreak;
       afterBreak = false;
@@ -548,7 +565,7 @@ export const JtdX = (() => {
         for (const { tag, at: va, values } of paraTlv(t.payload || new Uint16Array(0))) {
           if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
           else if (tag === 0x26) ind = indentFromTlv(values);
-          else if (tag === 0x24) a = ['left', 'center', 'right'][values[0] || 0] || 'other';
+          else if (tag === 0x24) a = ['left', 'center', 'right', 'distribute'][values[0] || 0] || 'other';   // 【変更 0.1021】3 は均等割付
           else if (tag === 0x8f) { rowSpec = values[0]; rr = parseRules(values); kinds = ruleKinds(at, t.start + 3 + va, values.length); }   // 【変更 0.261】線種も
           else if (tag === 0x2a && tabMm === null && values[0] === 1 && values[1] > 0 && values[3] > 0) tabMm = values[3] / 100;   // 【追加 0.262】タブ位置
         }
@@ -576,7 +593,15 @@ export const JtdX = (() => {
       } else if (t.kind === 'record' && t.cls === 0x0030) {
         flushPara(false);
         row = row || { cells: [], x0: 0, rules: [], ruled: false, feed: null, lines: null };
-        row.cells.push({ left: (t.payload && t.payload[1]) || 0, right: (t.payload && t.payload[2]) || 0, paragraphs: [] });
+        // 【変更 0.1021】セルの網掛け (レコードの文字の書式の id 20 の最上位ビットが立つとき、id 16 の色を id 12 の % で白と混ぜる) と
+        // 文字揃え (4 語目: 0 左、1 中央、2 右、3 均等割付、ほかは段落のまま)。ezpzfile-jtd 0.5.12 の doc.rs の cell_shade・Cell::align
+        const ca = t.payload ? t.payload[3] : undefined;
+        row.cells.push({ left: (t.payload && t.payload[1]) || 0, right: (t.payload && t.payload[2]) || 0, paragraphs: [], shade: cellShade(at(t.start)),
+          align: ca !== undefined && ca <= 3 ? ['left', 'center', 'right', 'distribute'][ca] : null });
+      } else if (t.kind === 'record' && t.cls === 0x0000) {
+        // 【追加 0.1021】次の書式の区切りの均等割付の幅 (0000 のレコード 0, 7, 幅, …。幅は 1/120 インチ)
+        const q = t.payload;
+        fit = q && q.length >= 4 && q[1] === 7 && q[2] > 0 ? q[2] : null;
       } else if (t.kind === 'record' && t.cls === 0x0020) {
         closeRow();
         closeTable();
@@ -588,7 +613,7 @@ export const JtdX = (() => {
           (t.text || '').split('\x02').forEach((part, j) => {
             if (j > 0) para.runs.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
             const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
-            if (text) para.runs.push({ text, style: styleAt(t.textStart ?? t.start), ruby: null, inline: true });
+            if (text) { para.runs.push(Object.assign({ text, style: styleAt(t.textStart ?? t.start), ruby: null, inline: true }, fit !== null ? { fit } : {})); fit = null; }
           });
         } else if (kind === 'ruby') {
           const last = para.runs[para.runs.length - 1];
@@ -808,7 +833,7 @@ export const JtdX = (() => {
   interface BoxStyle { pad: number[]; padBits: (number | null)[]; vertical: boolean; size: number | null; line: number | null; gap: number | null; halfChars: number | null;
     textColor: string | null; end6009: number | null; lineU8: boolean; kind: number; shape: [number, number, string, number, number, string] | null; tail: Uint8Array | null;
     fillType: number; fillColor: string; stops: [number, string][]; angle: number; }
-  const colorOf = (v: number) => '#' + [v & 255, (v >>> 8) & 255, (v >>> 16) & 255].map(c => c.toString(16).padStart(2, '0')).join('');
+  const colorOf = rgbOf;
   function boxStyles(b: Uint8Array): BoxStyle[] {
     const out: BoxStyle[] = [];
     let o = 8;
