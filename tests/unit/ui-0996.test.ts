@@ -55,7 +55,7 @@ test('ツールバー: 幅に収まらないときだけ移す。信憑性確認
   expect(order.indexOf('tb-auth')).toBeLessThan(order.indexOf('tb-root'));
   expect(src).toMatch(/for \(const el of folded\) \{\s*if \(!overflow\(\)\) break;/);
   expect(src).toMatch(/helpBtn\.before\(more\)/);
-  expect(src).not.toMatch(/TouchUI\.FOLDED\.forEach\(id => \{ const el = document\.getElementById\(id\); if \(el\) el\.classList\.add\('tb-folded'\)/);
+  expect(src).not.toMatch(/TouchUi\.FOLDED\.forEach\(id => \{ const el = document\.getElementById\(id\); if \(el\) el\.classList\.add\('tb-folded'\)/);
 });
 
 test('写真: src を入れた直後 (描く前) に合わせ、前の写真を残している間は reset で大きさを変えない', () => {

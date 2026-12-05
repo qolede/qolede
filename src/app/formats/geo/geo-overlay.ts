@@ -24,7 +24,7 @@ import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { sniffTextEncoding } from '../../delivery/file-kinds';
 import { ATTR, TILES, ensureLeafletCss } from './geo-map';
-import { Jpr } from './plane-coords';
+import { PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
 import { DmView } from './dm-view';   // 【追加 0.957】
@@ -164,7 +164,7 @@ export const GeoCrs = {
     if (geographic || [4326, 4612, 6668, 4019, 6667, 4258].includes(epsg)) {
       return { kind: 'geo', label: '経緯度 (' + label + ')' };
     }
-    const inf = Jpr.info({ epsgCode: String(epsg) }), z = inf.zone;
+    const inf = PlaneCoords.info({ epsgCode: String(epsg) }), z = inf.zone;
     if (z && inf.datum === 'tokyo') return { kind: 'no', label: '旧日本測地系 平面直角座標系 第 ' + z + ' 系 (' + label + ')', why: '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません' };
     if (z) return { kind: 'plane', zone: z, label: '平面直角座標系 第 ' + z + ' 系 (' + label + ')' };
     if (epsg) return { kind: 'no', label, why: '平面直角座標系・経緯度でない座標系 (' + label + ') は重ねられません' };
@@ -202,7 +202,7 @@ function shpNonzeroHit(ly: L.Polygon) {
 export function toLatLng(crs: Crs, zone: number | null, x: number, y: number): [number, number] | null {
   if (crs.kind === 'geo') return [y, x];
   if (crs.kind !== 'plane' || !zone) return null;
-  const r = Jpr.toLatLon(zone, y, x);   // 引数は (X 北, Y 東)
+  const r = PlaneCoords.toLatLon(zone, y, x);   // 引数は (X 北, Y 東)
   return Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] >= 20 && r[0] <= 46 && r[1] >= 122 && r[1] <= 154 ? r : null;
 }
 
@@ -985,7 +985,7 @@ export const GeoOverlay = {
     const box = L.polygon([ll[0]!, ll[1]!, [ll[1]![0] + ll[2]![0] - ll[0]![0], ll[1]![1] + ll[2]![1] - ll[0]![1]] as [number, number], ll[2]!], { color: '#c92a2a', weight: 1, opacity: 0.6, fill: true, fillOpacity: 0 });
     box.on('click', (ev: L.LeafletMouseEvent) => {
       let x: number, y: number;
-      if (crs.kind === 'geo') { x = ev.latlng.lng; y = ev.latlng.lat; } else { const q = Jpr.fromLatLon(zone!, ev.latlng.lat, ev.latlng.lng); x = q[1]; y = q[0]; }
+      if (crs.kind === 'geo') { x = ev.latlng.lng; y = ev.latlng.lat; } else { const q = PlaneCoords.fromLatLon(zone!, ev.latlng.lat, ev.latlng.lng); x = q[1]; y = q[0]; }
       const v = g.aff.b || g.aff.d ? null : gridSample(g, x, y);
       const t = document.createElement('table');
       t.className = 'gm-pop';

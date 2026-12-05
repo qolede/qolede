@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.484】平面直角座標 (JGD2011 の第 I〜XIX 系) と緯度経度の変換 (Jpr)。LandXML の図を地図に重ねるために使う。
+// 【追加 0.484】平面直角座標 (JGD2011 の第 I〜XIX 系) と緯度経度の変換 (PlaneCoords)。LandXML の図を地図に重ねるために使う。
 //   ・国土地理院の「平面直角座標への変換」「平面直角座標から緯度経度への変換」の式 (ガウス・クリューゲル図法の級数)。
 //     楕円体は GRS80、縮尺係数は 0.9999、原点は系ごとの緯度経度 (国土交通省告示)。
 //   ・座標は X が北、Y が東 (LandXML の「北 東」の並びと同じ)。結果は世界測地系の緯度・経度 (度)。
@@ -54,7 +54,7 @@ const arc0 = (phi0: number) => {
 
 export interface CsInfo { zone: number | null; datum: 'jgd' | 'tokyo' | 'unknown'; text: string }
 
-export const Jpr = {
+export const PlaneCoords = {
   ORIGIN,
   // 平面直角座標 (X 北, Y 東: m) → [緯度, 経度] (度)
   toLatLon(zone: number, x: number, y: number): [number, number] {

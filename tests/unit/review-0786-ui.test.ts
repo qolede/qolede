@@ -20,7 +20,7 @@ import { PhotoAuth } from '../../src/app/delivery/photo-auth';
 import { LayerPanel } from '../../src/app/shell/layer-page-bars';
 import { Gallery } from '../../src/app/shell/gallery';
 import { initToolbar } from '../../src/app/shell/toolbar';
-import { PrintUI } from '../../src/app/shell/print';
+import { PrintUi } from '../../src/app/shell/print';
 import { VideoView } from '../../src/app/formats/media/video-view';
 
 describe('ファイルツリーの検索と IME', () => {
@@ -174,7 +174,7 @@ describe('写真の照合の範囲', () => {
 });
 
 describe('写真の切り替え中のブラウザーの直接印刷', () => {
-  afterEach(() => { ImageHold.holding = 0; vi.restoreAllMocks(); PrintUI.cleanup(); });
+  afterEach(() => { ImageHold.holding = 0; vi.restoreAllMocks(); PrintUi.cleanup(); });
   test('準備できなければ、画面ではなく「印刷できませんでした」の 1 枚を印刷させる (ファイル名も載せない)', () => {
     const root = document.createElement('div');
     document.body.appendChild(root);
@@ -182,16 +182,16 @@ describe('写真の切り替え中のブラウザーの直接印刷', () => {
     img.id = 'view-image';
     img.src = 'blob:previous-A';
     document.body.appendChild(img);
-    PrintUI.root = root;
+    PrintUi.root = root;
     ImageHold.holding = 7;
-    vi.spyOn(PrintUI, 'current').mockReturnValue({ kind: 'image', fd: { name: 'next-B.jpg', type: 'image' } } as any);
-    PrintUI.prepareSync();
-    expect(PrintUI.prepared).toBe(true);
+    vi.spyOn(PrintUi, 'current').mockReturnValue({ kind: 'image', fd: { name: 'next-B.jpg', type: 'image' } } as any);
+    PrintUi.prepareSync();
+    expect(PrintUi.prepared).toBe(true);
     expect(root.textContent).toContain('写真を印刷できませんでした');
     expect(root.textContent).not.toContain('next-B');
     expect(root.querySelector('img')).toBeNull();
     expect(document.documentElement.classList.contains('qd-printing')).toBe(true);
-    PrintUI.cleanup();
+    PrintUi.cleanup();
     expect(document.documentElement.classList.contains('qd-printing')).toBe(false);
     root.remove();
     img.remove();

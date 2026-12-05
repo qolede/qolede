@@ -41,7 +41,7 @@ import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
 // 1 回に 100 ms ほどかかって押しっぱなしでも 1 秒に 10 枚ほどしか進まなかった。
 export const SETTLE_MS = 120;
 // 【変更 0.462】選んだ直後に動かす表示 (操作盤の位置・パンくず・ステータスバーの左)。shell/start が入れる
-// (ここから TouchUI・StatusBar を読むと読み合いになるため。RefStrip.open と同じやり方)
+// (ここから TouchUi・StatusBar を読むと読み合いになるため。RefStrip.open と同じやり方)
 // 【追加 0.901】shown は、表示を組み終えた後に呼ぶ (開いている印刷のパネルを今の表示に合わせる。0.877 のレビューの R5)
 export const PreviewHooks = { selected: null as ((f: FileRec) => void) | null, shown: null as (() => void) | null };
 let lastShowAt = -Infinity;

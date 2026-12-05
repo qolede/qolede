@@ -7,7 +7,7 @@ import { fileOf } from '../base/file-rec';
 import { showPreview } from '../shell/show-preview';
 import { GROUP_ID_SEP, TreeMode } from './class-tree';
 import { GROUP_SPECS } from './file-kinds';
-import { PrintUI } from '../shell/print';
+import { PrintUi } from '../shell/print';
 import type { FileRec } from '../base/file-rec';
 import type { TreeDataNode } from '../shell/tree-view';
 import { PhotoAuth } from './photo-auth';
@@ -50,9 +50,9 @@ export const AuthList = {
     const close = document.getElementById('auth-close');
     if (close) close.focus();
     const ps = document.getElementById('auth-paper') as HTMLSelectElement;   // 【追加 0.219】
-    if (ps && PrintUI.prefs.authPaper) ps.value = PrintUI.prefs.authPaper;
+    if (ps && PrintUi.prefs.authPaper) ps.value = PrintUi.prefs.authPaper;
     const pc = document.getElementById('auth-cols') as HTMLSelectElement;   // 【追加 0.241】
-    if (pc) pc.value = PrintUI.prefs.authCols === 'detail' ? 'detail' : 'std';
+    if (pc) pc.value = PrintUi.prefs.authCols === 'detail' ? 'detail' : 'std';
     AuthList.run();
   },
   // 【追加 0.548】調べる対象 (JPEG・SVG) が成果品にあるか。操作盤の更新のたびに呼ばれるので、一覧が同じ間は数え直さない
@@ -325,17 +325,17 @@ export const AuthList = {
     pageEl('auth-ngonly').addEventListener('change', (e) => { AuthList.ngOnly = (e.target as HTMLInputElement).checked; AuthList.render(); });
     pageEl('auth-csv').addEventListener('click', () => AuthList.csv());
     // 【追加 0.219】印刷 (用紙は印刷の設定と一緒に覚える)
-    pageEl('auth-print').addEventListener('click', () => PrintUI.run());
+    pageEl('auth-print').addEventListener('click', () => PrintUi.run());
     const ps = document.getElementById('auth-paper') as HTMLSelectElement;
-    ps.addEventListener('change', () => { PrintUI.prefs.authPaper = ps.value; PrintUI.save(); });
+    ps.addEventListener('change', () => { PrintUi.prefs.authPaper = ps.value; PrintUi.save(); });
     // 【追加 0.241】明細の列。標準は縦、詳しくは横に用紙を合わせる (選び直せる)
     const pc = document.getElementById('auth-cols') as HTMLSelectElement;
     pc.addEventListener('change', () => {
-      PrintUI.prefs.authCols = pc.value === 'detail' ? 'detail' : 'std';
+      PrintUi.prefs.authCols = pc.value === 'detail' ? 'detail' : 'std';
       const pap = String(ps.value || 'A4-port').split('-')[0];
-      const want = pap + (PrintUI.prefs.authCols === 'detail' ? '-land' : '-port');
-      if (Array.from(ps.options).some((o: any) => o.value === want)) { ps.value = want; PrintUI.prefs.authPaper = want; }
-      PrintUI.save();
+      const want = pap + (PrintUi.prefs.authCols === 'detail' ? '-land' : '-port');
+      if (Array.from(ps.options).some((o: any) => o.value === want)) { ps.value = want; PrintUi.prefs.authPaper = want; }
+      PrintUi.save();
     });
     pageEl('overlay-auth').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'overlay-auth') AuthList.hide(); });
   }

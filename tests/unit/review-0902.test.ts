@@ -13,7 +13,7 @@ import { TreeView } from '../../src/app/shell/tree-view';
 import type { TreeNode } from '../../src/app/shell/tree-view';
 import { ReadLogView } from '../../src/app/shell/read-log-view';
 import { StatusBar } from '../../src/app/shell/status-bar';
-import { PrintUI } from '../../src/app/shell/print';
+import { PrintUi } from '../../src/app/shell/print';
 
 afterEach(() => { document.body.innerHTML = ''; CadEmpty.shown = false; vi.restoreAllMocks(); });
 
@@ -231,9 +231,9 @@ describe('U10 全面の窓が開いているあいだは、下のパネルが Es
 
 describe('U11 印刷できないときの文', () => {
   test('ファイルを開いているときは「ファイルを開いてから」と言わない', () => {
-    expect(PrintUI.noneText({ id: 'a', name: 'a.laz', type: 'points' } as any)).toContain('この表示は印刷できません');
-    expect(PrintUI.noneText({ id: 'a', name: 'a.laz', type: 'points' } as any)).not.toContain('ファイルを開いてから');
-    expect(PrintUI.noneText(null)).toContain('ファイルを開いてから印刷してください');
-    expect(PrintUI.noneText({ id: 'd', name: 'PHOTO', type: 'folder' } as any)).toContain('ファイルを開いてから');
+    expect(PrintUi.noneText({ id: 'a', name: 'a.laz', type: 'points' } as any)).toContain('この表示は印刷できません');
+    expect(PrintUi.noneText({ id: 'a', name: 'a.laz', type: 'points' } as any)).not.toContain('ファイルを開いてから');
+    expect(PrintUi.noneText(null)).toContain('ファイルを開いてから印刷してください');
+    expect(PrintUi.noneText({ id: 'd', name: 'PHOTO', type: 'folder' } as any)).toContain('ファイルを開いてから');
   });
 });

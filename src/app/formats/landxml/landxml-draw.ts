@@ -16,7 +16,7 @@ import { LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHA
 import { LandXml } from '../data/data-tree';
 import { Gl3d, MapOverlay, TinGl } from './landxml-gl';
 import type { GlTin, Scene, SceneLine } from './landxml-gl';
-import { Jpr } from '../geo/plane-coords';
+import { PlaneCoords } from '../geo/plane-coords';
 import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 
@@ -352,7 +352,7 @@ const Read = {
       if (isFinite(lo)) zBase = lo;
     }
     const cse = all(doc, 'CoordinateSystem')[0];
-    const cs = Jpr.info({
+    const cs = PlaneCoords.info({
       name: cse ? cse.getAttribute('name') : null, desc: cse ? cse.getAttribute('desc') : null, horizontalDatum: cse ? cse.getAttribute('horizontalDatum') : null,
       horizontalCoordinateSystemName: cse ? cse.getAttribute('horizontalCoordinateSystemName') : null, epsgCode: cse ? cse.getAttribute('epsgCode') : null
     });
@@ -1221,7 +1221,7 @@ export const LandXmlDraw = {
       return;
     }
     const sc = LandXmlDraw.scene(m);
-    const [clat, clon] = Jpr.toLatLon(cs.zone, sc.org[1] + sc.box.h / 2, sc.org[0] + sc.box.w / 2);
+    const [clat, clon] = PlaneCoords.toLatLon(cs.zone, sc.org[1] + sc.box.h / 2, sc.org[0] + sc.box.w / 2);
     if (!(clat > 20 && clat < 46.6 && clon > 122 && clon < 154.5)) {
       LandXmlDraw.message(view, '地図に重ねられません', '座標を第 ' + cs.zone + ' 系として直すと、日本の範囲の外 (北緯 ' + clat.toFixed(2) + '・東経 ' + clon.toFixed(2) + ') になります。座標系が合っているか確かめてください。');
       return;

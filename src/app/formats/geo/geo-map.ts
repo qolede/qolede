@@ -12,7 +12,7 @@
 import { FormatError, failReason } from '../../../common/errors';   // 【追加 0.846】
 import * as L from 'leaflet';
 import leafletCss from 'leaflet/dist/leaflet.css?inline';
-import { Jpr } from './plane-coords';
+import { PlaneCoords } from './plane-coords';
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -51,14 +51,14 @@ export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean }
   const s = srs.normalize('NFKC');
   const m = /EPSG(?:\/\d+\/|[^0-9]{0,12})(\d{4,5})\b/i.exec(s) || /^\s*(\d{4,5})\s*$/.exec(s);
   if (m) {
-    const inf = Jpr.info({ epsgCode: m[1] });
+    const inf = PlaneCoords.info({ epsgCode: m[1] });
     return inf.zone === null ? null : { zone: inf.zone, tokyo: inf.datum === 'tokyo' };
   }
   const pr = /\.pr(?:\.|\b)\s*(\d{1,2})?/i.exec(s);
   if (pr) { const z = Number(pr[1]); return { zone: z >= 1 && z <= 19 ? z : null, tokyo: false }; }
   const xy = /(?:^|[\s/])(\d{1,2}|[IVX]+)\s*\(\s*[XY]\s*,\s*[XY]\s*\)/i.exec(s);
-  if (xy) return { zone: Jpr.info({ horizontalCoordinateSystemName: xy[1] }).zone, tokyo: false };
-  if (/Plane Rectangular|平面直角|第\s*(\d+|[IVX]+)\s*(座標)?系/i.test(s)) return { zone: Jpr.info({ name: s }).zone, tokyo: /tokyo|旧日本測地系/i.test(s) };
+  if (xy) return { zone: PlaneCoords.info({ horizontalCoordinateSystemName: xy[1] }).zone, tokyo: false };
+  if (/Plane Rectangular|平面直角|第\s*(\d+|[IVX]+)\s*(座標)?系/i.test(s)) return { zone: PlaneCoords.info({ name: s }).zone, tokyo: /tokyo|旧日本測地系/i.test(s) };
   return null;
 }
 
@@ -299,7 +299,7 @@ export const GeoMap = {
         if (!zone) { need = true; return []; }
         const res: Pos[] = [];
         for (const a of out) {
-          const [lat, lon] = opts.swap ? Jpr.toLatLon(zone, a[1], a[0]) : Jpr.toLatLon(zone, a[0], a[1]);   // 引数は (X 北, Y 東)
+          const [lat, lon] = opts.swap ? PlaneCoords.toLatLon(zone, a[1], a[0]) : PlaneCoords.toLatLon(zone, a[0], a[1]);   // 引数は (X 北, Y 東)
           if (isFinite(lat) && isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) res.push([lon, lat]);
           else outside++;
         }

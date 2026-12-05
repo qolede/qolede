@@ -17,7 +17,7 @@ import { Busy } from '../../src/app/base/busy';
 import { choiceOwnsKey, focusFirstShown, holdNavKeys, isTypingTarget, showToast, trapTab } from '../../src/app/base/prelude';
 import { LayerPanel } from '../../src/app/shell/layer-page-bars';
 import { helpIsOpen, toggleHelp } from '../../src/app/shell/toolbar';
-import { PrintUI } from '../../src/app/shell/print';
+import { PrintUi } from '../../src/app/shell/print';
 
 const ROOT = resolve(__dirname, '../..');
 const src = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -164,7 +164,7 @@ describe('K4 閉じた引き出しに Tab を止めない。Esc で閉じる', (
     const t = src('src/app/shell/touch-ui.ts');
     expect(t).toMatch(/focusInside\(document\.getElementById\('sidebar'\)\)\) \{\s*if \(!focusFirstShown\('tb-tree', 'tb-more'\)\)/);
     expect(t).toMatch(/pageEl\('sidebar'\)\.addEventListener\('focusout'/);
-    expect(src('src/app/shell/start.ts')).toMatch(/else if \(TouchUI\.drawer && document\.body\.classList\.contains\('tree-open'\)\) TouchUI\.setDrawerOpen\(false\);/);
+    expect(src('src/app/shell/start.ts')).toMatch(/else if \(TouchUi\.drawer && document\.body\.classList\.contains\('tree-open'\)\) TouchUi\.setDrawerOpen\(false\);/);
   });
   test('focusFirstShown: 見えない部品は飛ばして次へ', () => {
     const d = mk('<button id="ff1" hidden>1</button><button id="ff2">2</button>');
@@ -213,22 +213,22 @@ describe('K8・K9 印刷・設定の欄', () => {
     shownAll();
     const d = mk('<button id="tb-print-t">印刷</button><div id="print-pop-t"><button id="pr-go-t">印刷…</button></div>');
     d.id = 'qd-test';
-    const popBak = PrintUI.pop, btnBak = PrintUI.btn;
+    const popBak = PrintUi.pop, btnBak = PrintUi.btn;
     try {
-      PrintUI.pop = document.getElementById('print-pop-t');
-      PrintUI.btn = document.getElementById('tb-print-t');
-      PrintUI.backFocus = PrintUI.btn;
+      PrintUi.pop = document.getElementById('print-pop-t');
+      PrintUi.btn = document.getElementById('tb-print-t');
+      PrintUi.backFocus = PrintUi.btn;
       (document.getElementById('pr-go-t') as HTMLElement).focus();
-      PrintUI.close();
-      expect(PrintUI.pop.hidden).toBe(true);
+      PrintUi.close();
+      expect(PrintUi.pop.hidden).toBe(true);
       expect(document.activeElement?.id).toBe('tb-print-t');
-      expect(PrintUI.btn.getAttribute('aria-expanded')).toBe('false');
-    } finally { PrintUI.pop = popBak; PrintUI.btn = btnBak; }
+      expect(PrintUi.btn.getAttribute('aria-expanded')).toBe('false');
+    } finally { PrintUi.pop = popBak; PrintUi.btn = btnBak; }
   });
   test('印刷の欄: 用紙を変えて作り直した後は同じ選択欄へ、外で送りのキーを押したら閉じる', () => {
     const p = src('src/app/shell/print.ts');
     expect(p).toMatch(/querySelector\('\[data-pref="recPaper"\]'\) as HTMLElement \| null;\s*if \(again\) again\.focus\(\);/);
-    expect(p).toMatch(/NAV_KEYS\.includes\(e\.key\) && !focusInside\(PrintUI\.pop\)/);
+    expect(p).toMatch(/NAV_KEYS\.includes\(e\.key\) && !focusInside\(PrintUi\.pop\)/);
   });
   test('設定の欄: 開いたら「×」へ、送りのキーを止め、Tab で外へ出たら閉じる', () => {
     const t = src('src/app/shell/touch-ui.ts');

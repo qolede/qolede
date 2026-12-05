@@ -1,11 +1,11 @@
 // 【追加 0.965】工事写真台帳の印刷 (第 1 段)。仕様は reports/工事写真台帳印刷仕様_0246.md、作者の決定 (2026-12-04):
 //   題は「工事写真台帳」、撮影年月日・工期は和暦西暦併記 (2026(R8).12.4)、様式はまず 3 枚 (同じ組みの 2 枚も選べる。6 枚は第 2 段)、
 //   200 枚を超えたら部に分ける。
-// 印刷パネル (PrintUI) の「工事写真台帳…」から開く。写真は PHOTO の下の JPEG・SVG (参考図 PHOTO/DRA は入れない)。
+// 印刷パネル (PrintUi) の「工事写真台帳…」から開く。写真は PHOTO の下の JPEG・SVG (参考図 PHOTO/DRA は入れない)。
 // 並べ方・分類の見出しは信憑性確認の一覧 (AuthList.targets) と同じ。紙面は自前の HTML (A4 縦) で、@page の余白は 0 にして
 // 毎ページの頭・ページ番号も自分で描く (部に分けてもページ番号を通しにするため)。
 // 写真は印刷の大きさ (200 dpi、高画質は 300 dpi) に縮めた JPEG にしてから並べる。縮める処理は同時に 2 件まで。
-// 片付けは PrintUI.cleanup (undo) に積む。印刷画面を閉じた後・中止・失敗・成果品の切り替えで必ず放す。
+// 片付けは PrintUi.cleanup (undo) に積む。印刷画面を閉じた後・中止・失敗・成果品の切り替えで必ず放す。
 import { ALBUM_PART_PHOTOS, ALBUM_PHOTO_BYTES, ALBUM_PREP_PARALLEL, EXIF_HEAD_BYTES } from '../../common/limits';
 import { ALBUM_PAGE, albumDate, albumFirstKey, albumFrame, albumLines, albumParts, albumPeriod, albumPixels, albumPlan, parseYmd } from '../../common/photo-album';
 import type { AlbumCls, AlbumLine, AlbumPage } from '../../common/photo-album';
@@ -18,7 +18,7 @@ import { AuthList } from './auth-list';
 import { Exif } from '../formats/image/exif';
 import { SvgLayers } from '../formats/image/svg-layers';
 import { Svgz } from '../formats/image/svgz';
-import { PrintUI } from '../shell/print';
+import { PrintUi } from '../shell/print';
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
@@ -72,7 +72,7 @@ export const PhotoAlbum = {
   },
   /** 印刷の設定から、並べた写真・部・各部のページ */
   layout() {
-    const p = PrintUI.prefs;
+    const p = PrintUi.prefs;
     const sc = PhotoAlbum.scope(p.albumRange);
     const items = PhotoAlbum.sorted(sc.items, p.albumSort);
     const per = p.albumPer === '2' ? 2 : 3;
@@ -110,11 +110,11 @@ export const PhotoAlbum = {
   },
   bindEntry(pop: HTMLElement) {
     const b = pop.querySelector('#pr-album');
-    if (b) b.addEventListener('click', () => { PhotoAlbum.active = true; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PrintUI.open(); });
+    if (b) b.addEventListener('click', () => { PhotoAlbum.active = true; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PrintUi.open(); });
   },
-  /** パネルの中身 (PrintUI.open が、台帳のときに呼ぶ) */
+  /** パネルの中身 (PrintUi.open が、台帳のときに呼ぶ) */
   panelHtml(): string {
-    const p = PrintUI.prefs;
+    const p = PrintUi.prefs;
     const opt = (name: string, value: unknown, list: string[][]) => '<select data-album="' + name + '">' + list.map(([v, t]) =>
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
     const chk = (name: string, on: boolean, text: string) => '<label><input type="checkbox" data-album="' + name + '"' + (on ? ' checked' : '') + '>' + esc(text) + '</label>';
@@ -169,15 +169,15 @@ export const PhotoAlbum = {
   bindPanel(pop: HTMLElement) {
     pop.querySelectorAll('[data-album]').forEach((x: Element) => x.addEventListener('change', () => {
       const e = x as HTMLInputElement, k = e.dataset.album || '';
-      const p = PrintUI.prefs as any;
+      const p = PrintUi.prefs as any;
       if (e.type === 'checkbox') p[k] = e.checked;
       else if (k === 'albumDetail' || k === 'albumHi') p[k] = e.value === '1';
       else p[k] = e.value;
-      PrintUI.save();
+      PrintUi.save();
       PhotoAlbum.stop();   // 準備の途中で設定を変えたら、その準備をやめる (「印刷…」が押せないまま残らないように)
       PhotoAlbum.checks = [];
       PhotoAlbum.part = 0;
-      PrintUI.open();
+      PrintUi.open();
       const again = pop.querySelector('[data-album="' + k + '"]') as HTMLElement | null;
       if (again) again.focus();
     }));
@@ -188,7 +188,7 @@ export const PhotoAlbum = {
     const part = pop.querySelector('#pr-album-part') as HTMLSelectElement | null;
     if (part) part.addEventListener('change', () => { PhotoAlbum.part = +part.value || 0; });
     const back = pop.querySelector('#pr-album-back');
-    if (back) back.addEventListener('click', () => { PhotoAlbum.stop(); PhotoAlbum.active = false; PrintUI.open(); });
+    if (back) back.addEventListener('click', () => { PhotoAlbum.stop(); PhotoAlbum.active = false; PrintUi.open(); });
   },
   otherImages() {
     let n = 0;
@@ -200,7 +200,7 @@ export const PhotoAlbum = {
     return n;
   },
   busyText(t: string) {
-    const b = PrintUI.pop && PrintUI.pop.querySelector('#pr-album-busy') as HTMLElement | null;
+    const b = PrintUi.pop && PrintUi.pop.querySelector('#pr-album-busy') as HTMLElement | null;
     if (!b) return;
     b.hidden = !t;
     b.textContent = '';
@@ -216,10 +216,10 @@ export const PhotoAlbum = {
     PhotoAlbum.seq++;
     if (PhotoAlbum.running) {
       PhotoAlbum.running = false;
-      PrintUI.busy = false;
-      PrintUI.cleanup();
+      PrintUi.busy = false;
+      PrintUi.cleanup();
       PhotoAlbum.busyText('');
-      const go = PrintUI.pop && PrintUI.pop.querySelector('#pr-go') as HTMLButtonElement | null;
+      const go = PrintUi.pop && PrintUi.pop.querySelector('#pr-go') as HTMLButtonElement | null;
       if (go) { go.disabled = false; go.textContent = '印刷…'; }
     }
   },
@@ -346,21 +346,21 @@ export const PhotoAlbum = {
 
   // ---- 印刷 ----
   async run() {
-    if (PhotoAlbum.running || PrintUI.busy) return;
+    if (PhotoAlbum.running || PrintUi.busy) return;
     const my = ++PhotoAlbum.seq;
     const L = PhotoAlbum.layout();
     if (!L.items.length) { showToast('台帳に載せる写真がありません', 'warning'); return; }
     const part = L.parts[Math.min(PhotoAlbum.part, L.parts.length - 1)];
-    const p = PrintUI.prefs;
-    const dpi = p.albumHi ? 300 : Math.min(200, PrintUI.dpi());
+    const p = PrintUi.prefs;
+    const dpi = p.albumHi ? 300 : Math.min(200, PrintUi.dpi());
     PhotoAlbum.running = true;
-    PrintUI.busy = true;
+    PrintUi.busy = true;
     PhotoAlbum.checks = [];
-    const go = PrintUI.pop.querySelector('#pr-go') as HTMLButtonElement | null;
+    const go = PrintUi.pop.querySelector('#pr-go') as HTMLButtonElement | null;
     if (go) { go.disabled = true; go.textContent = '準備しています…'; }
     const urls: string[] = [];
-    PrintUI.cleanup();
-    PrintUI.undo.push(() => { for (const u of urls.splice(0)) URL.revokeObjectURL(u); });
+    PrintUi.cleanup();
+    PrintUi.undo.push(() => { for (const u of urls.splice(0)) URL.revokeObjectURL(u); });
     const stale = () => my !== PhotoAlbum.seq;
     try {
       // 写真を縮める (同時に ALBUM_PREP_PARALLEL 件)。枠は見出しで小さくなることがあるので、見出しの無いときの大きさで縮める
@@ -394,7 +394,7 @@ export const PhotoAlbum = {
       const meas = el('div', 'pa-measure');
       meas.appendChild(book);
       document.body.appendChild(meas);
-      PrintUI.undo.push(() => meas.remove());
+      PrintUi.undo.push(() => meas.remove());
       const info = (AppState as any).projectInfo || {};
       const cv = PhotoAlbum.coverValues();
       const scopeName = L.sc.kind === 'here' ? ' — ' + L.sc.label : '';
@@ -448,35 +448,35 @@ export const PhotoAlbum = {
         try { await imgs[k].decode(); } catch (e) { devLog('PhotoAlbum.decode', e); }
         if (stale()) return;
       }
-      PrintUI.root.appendChild(book);
+      PrintUi.root.appendChild(book);
       meas.remove();
-      PrintUI.pageStyle('@page { size: ' + ALBUM_PAGE.W + 'mm ' + ALBUM_PAGE.H + 'mm; margin: 0; }');
-      PrintUI.markTarget(PrintUI.root);
+      PrintUi.pageStyle('@page { size: ' + ALBUM_PAGE.W + 'mm ' + ALBUM_PAGE.H + 'mm; margin: 0; }');
+      PrintUi.markTarget(PrintUi.root);
       PhotoAlbum.running = false;
-      PrintUI.busy = false;
+      PrintUi.busy = false;
       PhotoAlbum.busyText('');
       if (go) { go.disabled = false; go.textContent = '印刷…'; }
-      PrintUI.prepared = true;
+      PrintUi.prepared = true;
       // 要確認はパネルに出す (印刷は止めない)。次の部があれば選んでおく
       const checks = PhotoAlbum.checks.slice();
       if (L.parts.length > 1 && PhotoAlbum.part < L.parts.length - 1) PhotoAlbum.part++;
       await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
-      if (stale()) { PrintUI.cleanup(); return; }
+      if (stale()) { PrintUi.cleanup(); return; }
       try { window.print(); } finally {
         setTimeout(() => {
-          PrintUI.cleanup();
-          if (PhotoAlbum.active && PrintUI.pop && !PrintUI.pop.hidden) { PhotoAlbum.checks = checks; PrintUI.open(); }
+          PrintUi.cleanup();
+          if (PhotoAlbum.active && PrintUi.pop && !PrintUi.pop.hidden) { PhotoAlbum.checks = checks; PrintUi.open(); }
         }, 0);
       }
     } catch (e) {
       console.error(e);
       showToast('写真台帳を準備できませんでした', 'error');
-      PrintUI.cleanup();
+      PrintUi.cleanup();
     } finally {
       // 失敗で抜けたとき (中止は stop が片付けている)
       if (PhotoAlbum.running && my === PhotoAlbum.seq) {
         PhotoAlbum.running = false;
-        PrintUI.busy = false;
+        PrintUi.busy = false;
         PhotoAlbum.busyText('');
         if (go) { go.disabled = false; go.textContent = '印刷…'; }
       }
@@ -484,4 +484,4 @@ export const PhotoAlbum = {
   }
 };
 // 印刷のパネルにつなぐ (印刷の側から台帳を import しない。回り込みを作らないため)
-PrintUI.album = PhotoAlbum;
+PrintUi.album = PhotoAlbum;

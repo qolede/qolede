@@ -8,7 +8,7 @@
 import { POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX, POINT_MAP_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import * as L from 'leaflet';
 import { TILES, ATTR, ensureLeafletCss } from '../geo/geo-map';
-import { Jpr } from '../geo/plane-coords';
+import { PlaneCoords } from '../geo/plane-coords';
 import type { PointSet } from './point-read';
 
 export type PointColor = 'rgb' | 'height' | 'inten' | 'class';
@@ -58,7 +58,7 @@ export class PointMap {
     let lat0 = 90, lat1 = -90, lon0 = 180, lon1 = -180;
     for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
       const ex = x0 + w * i / (GX - 1), ey = y0 + h * j / (GY - 1);
-      const [lat, lon] = swap ? Jpr.toLatLon(zone, ex, ey) : Jpr.toLatLon(zone, ey, ex);   // 引数は (X 北, Y 東)
+      const [lat, lon] = swap ? PlaneCoords.toLatLon(zone, ex, ey) : PlaneCoords.toLatLon(zone, ey, ex);   // 引数は (X 北, Y 東)
       if (!isFinite(lat) || !isFinite(lon)) throw new Error('緯度経度に直せない座標です (系の選び方を確かめてください)');
       gx[j * GX + i] = mercX(lon); gy[j * GX + i] = mercY(lat);
       lat0 = Math.min(lat0, lat); lat1 = Math.max(lat1, lat); lon0 = Math.min(lon0, lon); lon1 = Math.max(lon1, lon);

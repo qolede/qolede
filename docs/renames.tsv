@@ -205,3 +205,11 @@
 1003	id	odesc	odfDescendants	src/office-core/odf-xml.ts
 1003	id	_recordLeafCache	recordLeafCache	src/app/delivery/file-kinds.ts
 1003	id	_upperNameCache	upperNameCache	src/app/delivery/file-kinds.ts
+1004	id	TouchUI	TouchUi	src/app/shell/touch-ui.ts
+1004	id	TouchUI_	TouchUi_	src/app/shell/touch-ui.ts
+1004	id	TouchUIType	TouchUiType	src/app/shell/touch-ui.ts
+1004	id	PrintUI	PrintUi	src/app/shell/print.ts
+1004	id	PrintUI_	PrintUi_	src/app/shell/print.ts
+1004	id	PrintUIType	PrintUiType	src/app/shell/print.ts
+1004	id	Jpr	PlaneCoords	src/app/formats/geo/plane-coords.ts
+1004	id	izonChar	machineDependentChar	src/common/spec-check.ts
