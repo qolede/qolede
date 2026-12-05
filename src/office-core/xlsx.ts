@@ -53,6 +53,8 @@ export interface XlSheet {
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; chart?: (() => Promise<OdfChart | null>) | null; }   // 【変更 0.961】chart: グラフシートのグラフ
 export interface XlWorkbook {
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
+  /** 【追加 0.1081】既定のパスワードで暗号化を解いて読んだ (xls) */
+  decrypted?: boolean;
   defaultFont: { name: string; sz: number }; theme?: OfficeTheme;
 }
 /** 共有文字列 1 つ (書式付きなら runs に分けて持つ) */

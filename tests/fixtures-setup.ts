@@ -24,4 +24,8 @@ export default function setup() {
   if (!fs.existsSync(path.join(FX, 'cgts', 'manifest.json'))) {
     try { execFileSync(process.execPath, [path.join(FX, 'cgts-fetch.mjs')], { stdio: 'ignore', timeout: 30000 }); } catch { /* 飛ばす */ }
   }
+  // 【追加 0.1081】暗号化した xls の見本 (msoffcrypto-tool、MIT) も取ってくる。つながらなければ使う試験を飛ばす
+  if (!fs.existsSync(path.join(FX, 'offcrypto', 'plain.xls'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'offcrypto-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
+  }
 }
