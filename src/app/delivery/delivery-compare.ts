@@ -14,6 +14,7 @@ import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
 import { SpecCheck } from './spec-check-view';
+import { DirPicker } from '../shell/dir-picker';   // 【追加 0.1014】
 
 type CFile = File & { customPath?: string };
 interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }
@@ -57,9 +58,12 @@ export const DeliveryCompare = {
     const mine = SpecCheck.scanned;
     if (!mine.length) { showToast('先に成果品を開いてください', 'info'); return; }
     const w = window as any;
-    if (typeof w.showDirectoryPicker === 'function') {
+    if (DirPicker.usable()) {   // 【変更 0.1014】止められていると分かった後は input で選ぶ (shell/dir-picker)
       let dir: any;
-      try { dir = await w.showDirectoryPicker({ mode: 'read' }); } catch (e) { ignored('選ぶのを取り消した', e); return; }
+      try { dir = await w.showDirectoryPicker({ mode: 'read' }); } catch (e) {
+        if (DirPicker.noteError(e)) { showToast(DirPicker.BLOCKED_MSG, 'info'); return; }
+        ignored('選ぶのを取り消した', e); return;
+      }
       const g = ++DeliveryCompare.gen;
       DeliveryCompare.show(dir.name);
       DeliveryCompare.status('相手のフォルダを読んでいます…');

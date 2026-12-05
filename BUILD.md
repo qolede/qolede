@@ -109,6 +109,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/dynamic-clicks | クリックのまとめ受け |
 | shell/start | 起動時に動かす文 (init の呼び出し・イベントの登録・EDelivViewer の公開)。0.298 で各ファイルから集めた。起動時の処理はここに足す |
 | formats/data/data-tree | JSON・YAML・XML の木の表示 (DataTree。TextView の「整形」)、XML をツリーに出す設定 (XmlInTree)。0.390 から。YAML の読み取りは同梱の js-yaml |
+| shell/dir-picker | フォルダを選ぶ画面 (showDirectoryPicker) が管理者の設定などで止められているかを覚え、その後は input で選ばせる (DirPicker)。0.1014 から |
 | shell/dataset-reset | 別のフォルダを読み込む前の後片付け (resetAppState)。0.408 で 02-app-state から移した。画面の部品を片付けるので 0.1012 で base/ から shell/ へ |
 | formats/geo/plane-coords | 平面直角座標 (JGD2011 の第 I〜XIX 系) ⇄ 緯度経度の変換 (PlaneCoords)。LandXML の図を地図に重ねるために使う。0.484 から |
 | formats/landxml/landxml-gl | LandXML の面を WebGL2 で描く部品 (TinGl・Gl3d の 3D の回転表示・MapOverlay の地図への重ね描き)。0.484 から |
