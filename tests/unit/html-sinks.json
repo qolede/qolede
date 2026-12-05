@@ -397,6 +397,12 @@
   "why": "一覧と管理項目の表。値は html テンプレートがエスケープする"
  },
  {
+  "file": "app/shell/preview-strategies.ts",
+  "match": "setHtml(box, buildRecordTableHtml(id))",
+  "method": "template",
+  "why": "見出しで並べ替えた管理項目の表 (0.1045)。値は html テンプレートがエスケープする"
+ },
+ {
   "file": "app/shell/layer-page-bars.ts",
   "match": "setHtml(LayerPanel.el,",
   "method": "template",
