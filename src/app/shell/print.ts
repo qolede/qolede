@@ -13,7 +13,7 @@ import { OoxmlLib } from '../formats/office/ooxml-lib';
 import { TextView } from '../formats/text/text-view';
 import { Icons } from '../delivery/file-kinds';
 import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
-import { TiffPager } from './layer-page-bars';
+import { TiffPager } from '../formats/image/tiff-pager';
 import type { LayerCache } from '../formats/cad/cad-renderer';
 import type { FileRec } from '../base/file-rec';
 // 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを

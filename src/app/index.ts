@@ -32,6 +32,7 @@ export * from './formats/image/exif';         // 【追加 0.450】Exif・Svgz�
 export * from './formats/image/svgz';
 export * from './formats/image/svg-layers';
 export * from './shell/layer-page-bars';
+export * from './formats/image/tiff-pager';   // 【追加 0.1007】TIFF のページ送り (0.1006 までは shell/layer-page-bars)
 export * from './shell/gallery';
 export * from './shell/history-nav';
 export * from './shell/status-bar';    // 【追加 0.451】StatusBar (0.450 までは 18-nav-status)

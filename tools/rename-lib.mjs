@@ -3,10 +3,11 @@
 //   種類 file: ファイルの置き場と名前 (リポジトリの直下からの道筋。例 src/app/52-geo-overlay.ts)
 //   種類 id:   識別子 (関数・クラス・変数などの名前。出力の HTML の中の、単語として出てくる所を置き換えて比べる)
 //   種類 text: 出力の HTML に入る注釈の文字 (html/ の注釈の中の古い名前など)
+//   種類 move: 中身の移し替え (段 6、0.1007 から)。古い = 移す元のファイル、新しい = 移す先のファイル、注 = 移したものの名前
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const KINDS = ['file', 'id', 'text'];
+export const KINDS = ['file', 'id', 'text', 'move'];
 
 /** 対応表を読む。版は 4 桁の文字 (例 '0998')。形の崩れた行は、何行目かを添えて投げる */
 export function parseRenames(text) {
@@ -41,6 +42,7 @@ export function normalizeOutput(buf, rows) {
   const counts = [];
   const toLatin1 = (u) => Buffer.from(u, 'utf8').toString('latin1');
   for (const r of rows) {
+    if (r.kind === 'move') { counts.push(0); continue; }   // 移し替えは名前の置き換えでは見ない (compareMovedModules)
     let re, to;
     if (r.kind === 'file') {
       re = new RegExp(esc(toLatin1(stripExt(r.from))) + '(?![A-Za-z0-9_-])', 'g');
@@ -176,4 +178,51 @@ export function compareIdTokens(before, now, idRows) {
     fwd.set(x, y); back.set(y, x); n.set(x, (n.get(x) || 0) + 1);
   }
   return { ok: true, pairs: [...fwd].map(([x, y]) => [x, y, n.get(x)]), bad: '' };
+}
+
+/**
+ * 【追加 0.1007】中身の移し替えの段の比べ方。出力を「// src/…」の印でモジュールごとに分け、
+ *   ・印より前 (HTML・CSS など) と、移し替えに関わらないモジュールの中身はバイト単位で同じ
+ *   ・関わるモジュール (move の行の元と先) の中身は、一番外側の宣言 (var・function・class など) の集まりとして同じ (置き場だけが違う)
+ * であることを確かめる。モジュールの並びが変わったものは一覧に出し、一番外側に宣言でない文 (読み込んだときに動く処理) が
+ * あるものは「目で確かめる」に出す (並びが変わると動く順が変わるため)。
+ * 戻り値: { ok, bad, reordered: [モジュール], sideEffects: [モジュール] }
+ */
+export function compareMovedModules(before, now, moveRows) {
+  const split = (buf) => {
+    const parts = buf.toString('latin1').split(/^(\/\/ (?:src|node_modules)\/[^\n]*)\n/m);
+    const m = new Map(), order = [];
+    for (let i = 1; i < parts.length; i += 2) { m.set(parts[i], parts[i + 1]); order.push(parts[i]); }
+    return { pre: parts[0], m, order };
+  };
+  const A = split(before), B = split(now);
+  if (A.pre !== B.pre) return { ok: false, bad: 'モジュールより前の所 (HTML・CSS など) が違う', reordered: [], sideEffects: [] };
+  const mark = (f) => '// ' + f.replace(/\.(ts|js|mjs)$/, '') + (/\.(ts|js|mjs)$/.exec(f) || [''])[0];
+  const involved = new Set(moveRows.flatMap(r => [mark(r.from), mark(r.to)]));
+  for (const k of new Set([...A.order, ...B.order])) {
+    if (involved.has(k)) continue;
+    if (A.m.get(k) !== B.m.get(k)) return { ok: false, bad: `移し替えに関わらないモジュールの中身が違う: ${k}`, reordered: [], sideEffects: [] };
+  }
+  const chunks = (side) => [...involved].flatMap(k => (side.m.get(k) || '').split(/^(?=(?:var|let|const|function|async function|class) )/m)).filter(c => c.trim() !== '').sort();
+  const ca = chunks(A), cb = chunks(B);
+  if (ca.length !== cb.length || ca.some((c, i) => c !== cb[i])) {
+    const i = ca.findIndex((c, j) => c !== cb[j]);
+    return { ok: false, bad: `移し替えたモジュールの宣言の集まりが違う (前 ${ca.length} / 今 ${cb.length} 個。${JSON.stringify((ca[i] || '').slice(0, 120))})`, reordered: [], sideEffects: [] };
+  }
+  const posA = new Map(A.order.map((k, i) => [k, i]));
+  const common = B.order.filter(k => posA.has(k));
+  // 並びの変わったもの: 今の並びの中で、前の並びで最も長く続く順 (増える列) から外れたもの
+  const seq = common.map(k => posA.get(k));
+  const tails = [], prev = new Array(seq.length).fill(-1), idx = [];
+  seq.forEach((v, i) => {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (tails[mid] < v) lo = mid + 1; else hi = mid; }
+    tails[lo] = v; idx[lo] = i; prev[i] = lo > 0 ? idx[lo - 1] : -1;
+  });
+  const keep = new Set();
+  for (let i = idx[tails.length - 1]; i >= 0; i = prev[i]) keep.add(i);
+  const reordered = common.filter((k, i) => !keep.has(i));
+  const isDecl = (l) => /^(var|let|const|function|async function|class|export|import) |^[}\])]|^\/\/|^\/\*|^\s|^$/.test(l);
+  const sideEffects = [...reordered, ...B.order.filter(k => !posA.has(k))].filter(k => (B.m.get(k) || '').split('\n').some(l => !isDecl(l)));
+  return { ok: true, bad: '', reordered, sideEffects };
 }

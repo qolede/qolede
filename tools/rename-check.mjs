@@ -12,7 +12,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { build } from 'vite';
 import { root, srcDir } from './assemble.mjs';
-import { compareIdTokens, firstDiff, normalizeOutput, readRenames } from './rename-lib.mjs';
+import { compareIdTokens, compareMovedModules, firstDiff, normalizeOutput, readRenames } from './rename-lib.mjs';
 
 const args = process.argv.slice(2);
 const ref = args.find(a => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--ver');
@@ -64,8 +64,8 @@ const now = await once(root);
 
 const rows = readRenames(root, ver);
 const { buf, counts } = normalizeOutput(before, rows);
-console.log(`対応表の 0.${Number(ver)} の行: ${rows.length} 行 (file ${rows.filter(r => r.kind === 'file').length}・id ${rows.filter(r => r.kind === 'id').length}・text ${rows.filter(r => r.kind === 'text').length})`);
-const unused = rows.filter((r, i) => counts[i] === 0 && r.kind !== 'file' && !rows.slice(0, i).some(q => q.kind === 'id' && q.from === r.from));   // 2 か所にある名前の 2 行目は、1 行目が先に置き換えている
+console.log(`対応表の 0.${Number(ver)} の行: ${rows.length} 行 (file ${rows.filter(r => r.kind === 'file').length}・id ${rows.filter(r => r.kind === 'id').length}・text ${rows.filter(r => r.kind === 'text').length}・move ${rows.filter(r => r.kind === 'move').length})`);
+const unused = rows.filter((r, i) => counts[i] === 0 && r.kind !== 'file' && r.kind !== 'move' && !rows.slice(0, i).some(q => q.kind === 'id' && q.from === r.from));   // 2 か所にある名前の 2 行目は、1 行目が先に置き換えている
 for (const r of unused) console.log(`  出力に出てこない行 (書き違いかもしれない): ${r.kind} ${r.from} → ${r.to}`);
 const show = (label, a, b) => {
   const i = firstDiff(a, b);
@@ -102,5 +102,17 @@ if (idRows.length) {
     done(true);
   }
   console.error('名前の対応で比べても違う: ' + r.bad);
+}
+// 【追加 0.1007】中身の移し替えの段: モジュールごとに分けて、移したものが置き場だけ違うことを見る
+const moveRows = rows.filter(r => r.kind === 'move');
+if (moveRows.length) {
+  const r = compareMovedModules(before2, now2, moveRows);
+  if (r.ok) {
+    console.log(`同じ (JSDoc の注釈を除き、移したものは置き場だけが違う): 移し替え ${moveRows.length} 件`);
+    if (r.reordered.length) console.log(`  並びの変わったモジュール ${r.reordered.length} 個: ${r.reordered.map(k => k.slice(3)).join('・')}`);
+    for (const k of r.sideEffects) console.log(`  目で確かめる (一番外側に宣言でない文がある): ${k.slice(3)}`);
+    done(true);
+  }
+  console.error('移し替えとして比べても違う: ' + r.bad);
 }
 done(false);
