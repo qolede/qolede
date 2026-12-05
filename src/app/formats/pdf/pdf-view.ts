@@ -5,7 +5,8 @@ import { FitInsets, InitialFit, NativePdfBar } from '../../base/view-prefs';   /
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】
 import { AppState } from '../../base/app-state';
 import { showPreview } from '../../shell/show-preview';
-import { PageBar } from '../../shell/layer-page-bars';
+import { LayerPanel, PageBar } from '../../shell/layer-page-bars';
+import { PdfOutline } from './pdf-outline';   // 【追加 0.1061】
 import { updateNavState } from '../../shell/history-nav';
 import { fileOf } from '../../base/file-rec';   // 【追加 0.924】
 import type { FileRec } from '../../base/file-rec';
@@ -161,6 +162,24 @@ export const PdfPane = {
   modeKey(s: PdfSession | null): string { return s && s.tiff ? 'image' : 'pdf'; },
   // 【追加 0.687】ページの数 (TIFF は包んだ PDF ではなく TIFF のページ数)
   pageCount(s: PdfSession) { return s.tiff ? s.tiff.pageCount : (s.pdf ? s.pdf.numPages : 0); },
+  // 【追加 0.1061】しおり (PdfOutline) を読む。開いた後に 1 回。読めない・無いときは何も出さない (レイヤのボタンは使えないまま)
+  async loadOutline(s: PdfSession) {
+    const pdf = s.pdf;
+    if (!pdf || typeof pdf.getOutlineQd !== 'function') return;
+    try {
+      const r = await pdf.getOutlineQd();
+      if (!PdfPane.current(s) || s.pdf !== pdf) return;
+      PdfOutline.set({ token: s.token, items: r.items, truncated: r.truncated, count: PdfOutline.countOf(r.items),
+        index: () => s.requestedIndex, go: (i: number) => { if (s.pageSource) s.pageSource.go(i); else PdfPane.render(s, i); } });
+      updateNavState();   // ボタンを「しおり」にして使えるようにする
+    } catch (e) { devLog('PDF のしおり', e); }
+  },
+  dropOutline() {
+    if (!PdfOutline.current) return;
+    const open = LayerPanel.open && LayerPanel.outline();
+    PdfOutline.set(null);
+    if (open) LayerPanel.hide();
+  },
   release(s: PdfSession) {
     if (s.openOperation) s.openOperation.cancel();
     if (s.renderOperation) s.renderOperation.cancel();
@@ -173,6 +192,7 @@ export const PdfPane = {
     const s = PdfPane.session;
     PdfPane.session = null;
     PdfPane.endDrag();
+    PdfPane.dropOutline();   // 【追加 0.1061】
     clearTimeout(PdfPane.zoomTimer);
     clearTimeout(PdfPane.resizeTimer);
     PdfPane.host.style.display = 'none';
@@ -468,6 +488,7 @@ export const PdfPane = {
       s.pdf = pdf;
       operation.finish();
       s.openOperation = null;
+      if (!s.tiff) PdfPane.loadOutline(s);   // 【追加 0.1061】しおりは裏で読む (描画を待たせない)
       if (s.tiff) await PdfPane.makeOverview(s);   // 【追加 0.687】下見の絵 (作れなくても窓で描けるので先へ進む)
       if (!PdfPane.current(s)) return;
       await PdfPane.render(s, s.tiff ? s.tiff.pageIndex : 0);
@@ -604,6 +625,7 @@ export const PdfPane = {
           } };   // 【変更 0.463】頼んだ番号を帯にすぐ出す
         if (PageBar.src !== s.pageSource) PageBar.attach(s.pageSource);
         else if (changedPage) PageBar.update();
+        if (changedPage && LayerPanel.open && LayerPanel.outline()) LayerPanel.renderOutline();   // 【追加 0.1061】今のページの印を動かす
       } catch (err) {
         if (renderTask) { try { renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
         if (stale() || err.name === 'RenderingCancelledException') {

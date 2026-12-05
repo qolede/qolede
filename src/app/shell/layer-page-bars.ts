@@ -9,6 +9,7 @@ import { TiffPager } from '../formats/image/tiff-pager';   // 【変更 0.1007�
 import { CadRenderer } from '../formats/cad/cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { StatusBar } from './status-bar';
+import { PdfOutline } from '../formats/pdf/pdf-outline';   // 【追加 0.1061】
 // 【変更 0.450】下の見出しは 0.449 まで shell/file-info.ts の終わりにあった (レイヤーの欄はこのファイル)
 // =================================================================================================
 // ============================ v0.89 UI レイヤ ====================================================
@@ -89,7 +90,11 @@ export const LayerPanel = {
     return null;
   },
   available() {
-    return !!LayerPanel.src();
+    return !!LayerPanel.src() || LayerPanel.outline();
+  },
+  /** 【追加 0.1061】PDF のしおりを出すとき (PDF を出していて、しおりがある)。レイヤの欄とボタンを使い回す */
+  outline() {
+    return currentViewKind() === 'doc' && PdfOutline.available();
   },
   toggle() {
     if (!LayerPanel.available()) return;
@@ -115,6 +120,7 @@ export const LayerPanel = {
   // 直後の次の Space がファイルの送りになった。背景色の切替では一覧が先頭に戻った
   render(opts: { keep?: boolean } = {}) {
     if (!LayerPanel.el) return;
+    if (LayerPanel.outline()) { LayerPanel.renderOutline(); return; }   // 【追加 0.1061】
     const src = LayerPanel.src();
     if (!src) { LayerPanel.el.innerHTML = ''; return; }
     const infos = src.infos();
@@ -134,6 +140,20 @@ export const LayerPanel = {
       : html`<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>`
     }</div>`);
     if (restore) restore();
+  },
+  /** 【追加 0.1061】しおりの欄を描く。今のページの印へスクロールする (欄が開いたとき・ページが変わったとき) */
+  renderOutline() {
+    const st = PdfOutline.current;
+    if (!st) return;
+    const list0 = LayerPanel.el.querySelector<HTMLElement>('.po-list');
+    const top = list0 ? list0.scrollTop : 0;
+    setHtml(LayerPanel.el, PdfOutline.html(st));
+    const list = LayerPanel.el.querySelector<HTMLElement>('.po-list');
+    const here = LayerPanel.el.querySelector<HTMLElement>('.po-here');
+    if (list) {
+      list.scrollTop = top;
+      if (here && (here.offsetTop < list.scrollTop || here.offsetTop + here.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = Math.max(0, here.offsetTop - list.clientHeight / 3);
+    }
   },
   /** 【追加 0.938】作り直す前のスクロールとフォーカスを覚え、作り直した後に戻す関数を返す */
   remember(): () => void {
@@ -161,10 +181,21 @@ export const LayerPanel = {
     };
   },
   _onClick(e: MouseEvent) {
+    // 【追加 0.936】見出しの「閉じる」(作者の依頼。属性の「閉じる」と同じ)。操作盤の「レイヤ」のボタンも押していない状態に戻る
+    // 【変更 0.1061】しおりの欄でも使うので、レイヤの供給側が無くても先に見る
+    if ((e.target as HTMLElement).closest('[data-close]')) { e.preventDefault(); e.stopPropagation(); LayerPanel.hide(); return; }
+    // 【追加 0.1061】しおりを押したら、そのページへ送る (欄は開いたまま。続けて別の章を選べる)
+    const po = (e.target as HTMLElement).closest<HTMLElement>('[data-outline-page]');
+    if (po && LayerPanel.outline()) {
+      e.preventDefault();
+      e.stopPropagation();
+      const st = PdfOutline.current!;
+      const p = Number(po.dataset.outlinePage);
+      if (p >= 0 && p !== st.index()) st.go(p);
+      return;
+    }
     const src = LayerPanel.src();
     if (!src) return;
-    // 【追加 0.936】見出しの「閉じる」(作者の依頼。属性の「閉じる」と同じ)。操作盤の「レイヤ」のボタンも押していない状態に戻る
-    if ((e.target as HTMLElement).closest('[data-close]')) { e.preventDefault(); e.stopPropagation(); LayerPanel.hide(); return; }
     const solo = (e.target as HTMLElement).closest<HTMLElement>('.lp-solo');
     if (solo) {
       e.preventDefault();

@@ -3,9 +3,9 @@
 // 押すと、読み取り結果の一覧を下見だけの表示で開く。管理ファイル (INDEX_C.XML・INDEX_D.XML) の無いフォルダでは何もしない。
 // 公式の電子納品チェックシステムの代わりではない (一覧の説明にも書く)。
 import { ignored } from '../../common/ignore';
-import { SPEC_XML_BYTES } from '../../common/limits';
-import { indexTypos, isManagementXml, pdfFindings, photoDates, photoFindings, specCheck, specRoots, workPeriod } from '../../common/spec-check';
-import type { PdfFact, PhotoFact, SpecFinding, SpecXml } from '../../common/spec-check';
+import { SPEC_PDF_BYTES, SPEC_PDF_FILES, SPEC_XML_BYTES } from '../../common/limits';
+import { indexTypos, isManagementXml, pdfFindings, pdfSpecFindings, photoDates, photoFindings, specCheck, specRoots, workPeriod } from '../../common/spec-check';
+import type { PdfFact, PhotoFact, SpecFinding, SpecPdfInfo, SpecXml } from '../../common/spec-check';
 import { Exif } from '../formats/image/exif';
 import { PdfFacts } from '../formats/pdf/pdf-facts';
 import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';
@@ -64,19 +64,81 @@ export const SpecCheck = {
     if (!alive()) return;
     const per = new Map<string, SpecFinding[]>();
     for (const f of res.findings) { let a = per.get(f.path); if (!a) per.set(f.path, a = []); a.push(f); }
-    const c = SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: true };
+    SpecCheck.write(per, ids);
+    // 【追加 0.1061】続けて PDF を確かめる (パスワード・セキュリティ・報告書のしおり)。管理ファイルの指摘は先に出しておき、PDF の分は 1 本ずつ足す
+    //   見るのは、管理ファイルのある根の下の PDF だけ (根の外の PDF は成果品ではない)
+    const roots = specRoots(files).map(d => d.toUpperCase());   // 根のフォルダ (終わりに / が付いている。成果品の一番上なら '')
+    const pdfs = recs.filter(r => /\.pdf$/i.test(r.path) && roots.some(d => r.path.toUpperCase().startsWith(d)));
+    if (pdfs.length && window.pdfjsLib) {
+      SpecCheck.counts.running = true;
+      SpecCheck.update();
+      await SpecCheck.checkPdfs(pdfs, per, ids, alive);
+      if (!alive()) return;
+      SpecCheck.counts.running = false;
+    }
+    SpecCheck.update();
+  },
+  // 【変更 0.1061】start から分けた: 指摘をファイルごとに読み取り結果の記録へ書き、数を数え直す (PDF の分を足すたびに呼ぶ)
+  write(per: Map<string, SpecFinding[]>, ids: Map<string, string>, only?: string) {
+    const c = SpecCheck.counts;
+    c.error = c.warn = c.files = 0;
+    c.ran = true;
     for (const [p, list] of per) {
-      const name = p.endsWith('/') ? p.slice(0, -1).split('/').pop() + '/' : p.split('/').pop() || p;
-      const err = list.some(f => f.level === 'error');
       if (list.some(f => f.level !== 'info')) c.files++;
       c.error += list.filter(f => f.level === 'error').length;
       c.warn += list.filter(f => f.level === 'warn').length;
+      if (only !== undefined && p !== only) continue;
+      const name = p.endsWith('/') ? p.slice(0, -1).split('/').pop() + '/' : p.split('/').pop() || p;
+      const err = list.some(f => f.level === 'error');
       // 【変更 0.989】直し方のある指摘は、次の行に「直し方: 」を付けて置く (一覧では字下げして出し、CSV では同じ行の別の列にする)
       const texts: string[] = [];
       for (const f of list) { texts.push((f.level === 'error' ? '誤り: ' : f.level === 'warn' ? '注意: ' : '') + f.msg); if (f.fix) texts.push(SpecCheck.FIX + f.fix); }
       ReadLog.put(p, name, ids.get(p) || null, 'spec', texts, err);
     }
-    SpecCheck.update();
+  },
+  // 【追加 0.1061】PDF を 1 本ずつ PDFium で開き、パスワード・セキュリティ・しおりの数を読んで指摘にする (common/spec-check の pdfSpecFindings)。
+  //   大きすぎる PDF (SPEC_PDF_BYTES) と、数の上限 (SPEC_PDF_FILES) を超えた分は開かず、まとめて 1 件の「知らせ」にする。
+  //   別の成果品を開いたら (alive が偽) やめる。描画の Worker は表示と共用なので、1 本ずつ開いて閉じる
+  async checkPdfs(pdfs: { file: File; path: string }[], per: Map<string, SpecFinding[]>, ids: Map<string, string>, alive: () => boolean) {
+    const add = (p: string, list: SpecFinding[]) => {
+      if (!list.length) return;
+      let a = per.get(p);
+      if (!a) per.set(p, a = []);
+      a.push(...list);
+      SpecCheck.write(per, ids, p);
+      SpecCheck.update();
+    };
+    let skipped = 0, n = 0;
+    for (const r of pdfs) {
+      if (!alive()) return;
+      if (r.file.size > SPEC_PDF_BYTES || ++n > SPEC_PDF_FILES) { skipped++; continue; }
+      const info = await SpecCheck.readPdf(r.file);
+      if (!alive()) return;
+      if (info) add(r.path, pdfSpecFindings(r.path, info));
+    }
+    if (skipped) {
+      const top = (pdfs[0].path.split('/')[0] || '') + '/';
+      add(top, [{ path: top, level: 'info', msg: 'PDF ' + skipped + ' 本は大きい (' + Math.round(SPEC_PDF_BYTES / 1048576) + ' MB 超) か数が多い (' + SPEC_PDF_FILES + ' 本超) ので、パスワード・セキュリティ・しおりを確かめていません' }]);
+    }
+  },
+  /** 【追加 0.1061】PDF 1 本の、パスワード・セキュリティ・しおり・ページ数。開けない (壊れているなど) ときは null (読み取り結果の方で知らせる) */
+  async readPdf(file: File): Promise<SpecPdfInfo | null> {
+    let task: any = null;
+    try {
+      const data = await file.arrayBuffer();
+      task = window.pdfjsLib.getDocument({ data });
+      const doc = await task.promise;
+      const info: SpecPdfInfo = { pages: doc.numPages };
+      if (typeof doc.getSecurityQd === 'function') Object.assign(info, await doc.getSecurityQd());
+      if (typeof doc.getOutlineQd === 'function') info.outline = (await doc.getOutlineQd()).items.length;
+      return info;
+    } catch (e) {
+      if (e && (e as any).code === 4) return { needPassword: true };
+      ignored('開けない PDF は、開いたときの読み取り結果で知らせる', e);
+      return null;
+    } finally {
+      if (task) { try { await task.destroy(); } catch (e) { ignored('閉じる失敗は次の PDF に影響しない', e); } }
+    }
   },
   // 【追加 0.1044】写真 (PHOTO.XML の撮影年月日と工期・Exif の撮影日時・画素数) と PDF (保護・フォントの埋め込み・報告書のしおり) を見る。
   //   多すぎる成果品では、写真は PHOTO_MAX 枚、PDF は PDF_MAX 個までにする

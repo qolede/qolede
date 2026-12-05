@@ -405,8 +405,9 @@
  {
   "file": "app/shell/layer-page-bars.ts",
   "match": "setHtml(LayerPanel.el,",
+  "count": 2,
   "method": "template",
-  "why": "レイヤの名前・キーは html テンプレートがエスケープ。色は safeCssColor で確かめてからエスケープ"
+  "why": "レイヤの名前・キーは html テンプレートがエスケープ。色は safeCssColor で確かめてからエスケープ。【追加 0.1061】PDF のしおりの題も html テンプレート (PdfOutline.html) がエスケープ"
  },
  {
   "file": "app/shell/layer-page-bars.ts",

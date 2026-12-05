@@ -34,6 +34,6 @@ test('PDF の保護・フォント・しおり (#21)', () => {
     { path: 'R/REPORT/ORG/A.PDF', ...base, outlines: false },
     { path: 'R/MEET/ORG/M.PDF', ...base, encrypted: true, fontFiles: 0 },
     { path: 'R/MEET/ORG/N.PDF', ...base, fontFiles: 0, compressed: true }]).map(x => x.path + ' ' + x.msg);
-  expect(f).toEqual(['R/REPORT/REPORT01.PDF PDF にしおりがありません (報告書の PDF)',
-    'R/MEET/ORG/M.PDF PDF に保護 (暗号化) がかかっています (印刷・複写の禁止やパスワード)', 'R/MEET/ORG/M.PDF PDF のフォントが埋め込まれていません (2 個)']);
+  // 【変更 0.1061】保護・しおりは PDFium で開いて確かめる (pdfSpecFindings、other-viewers-1061 の試験) ので、ここではフォントの埋め込みだけ
+  expect(f).toEqual(['R/MEET/ORG/M.PDF PDF のフォントが埋め込まれていません (2 個)']);
 });

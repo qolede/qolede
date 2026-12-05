@@ -15,5 +15,5 @@
     "skipLibCheck": true
   },
   "include": ["src/cad-engine/**/*", "src/office-core/**/*", "src/app/**/*", "src/common/**/*", "src/pdfium/**/*", "src/tiff/**/*", "src/occt/**/*", "src/entry/**/*", "types/*.d.ts"],
-  "exclude": ["src/cad-engine/ezjww-glue.js"]
+  "exclude": ["src/cad-engine/ezjww-glue.js", "src/pdfium/worker-glue.js"]
 }
