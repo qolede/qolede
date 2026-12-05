@@ -1,0 +1,133 @@
+# 出典と謝辞 Attribution & References
+
+Qolédé をつくるときに使わせてもらった、または参考にした仕様書・ライブラリ・コード・データの一覧。
+
+This document lists the specifications, libraries, code and data that Qolédé uses or referred to during development.
+
+- 配布の HTML に同梱している部品の使用許諾の全文とソースの入手先は、HTML の中の注釈 (`src/html/*-license*.html`・`*-note.html`) にある。起動画面下部の「ライセンス License」の表も同じ内容。
+- 各ソフトウェア、書体およびデータの権利は、それぞれの権利者に帰属する。
+- Qolédé 自身の使用許諾は [GPLv3](LICENSE)。
+
+## 1. 仕様書・規格 Specifications
+
+形式の読み取りは、主に次の仕様書・規格に基づいて Qolédé 用に書いた。
+
+| 出典 | 使い方 | 備考 |
+|---|---|---|
+| [電子納品に関する要領・基準 (国土交通省)](https://www.cals-ed.go.jp/) | 管理ファイル (INDEX_C・INDE_D など) の読み取り、要領の下見 (フォルダ構成・必須項目の確かめ) | 版ごとのフォルダ構成・DTD の違いを含む |
+| [SXF Ver.3.1 仕様書・SXF 表示確認要件書・CAD 製図基準](https://www.cals-ed.go.jp/cri_point/) | SXF (SFC・P21) の読み取りと描画 | 既定義の色・線種・文字の配置などを照合 |
+| [DXF Reference (Autodesk)](https://help.autodesk.com/view/OARX/2024/ENU/?guid=GUID-235B22E0-A567-4CF6-92D3-38A2306D73F3) | DXF の読み取り | R12・2012・2018 の版と照合 |
+| [Open Design Specification for .dwg files (ODA)](https://www.opendesign.com/files/guestdownloads/OpenDesign_Specification_for_.dwg_files.pdf) | DWG の読み取り (ビット符号・入れ物・図形) | 5.4.1 と照合 |
+| [JWW データ形式 (jwdatafmt.txt)](https://www.jwcad.net/jwdatafmt.txt) | Jw_cad の JWW の読み取り | |
+| [ESRI Shapefile Technical Description (1998)](https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf) | Shapefile (.shp・.shx・.dbf) の読み取り | |
+| [Esri ASCII raster format](https://desktop.arcgis.com/en/arcmap/latest/manage-data/raster-and-images/esri-ascii-raster-format.htm) | グリッドデータ (.asc) の読み取り | |
+| [TIFF Revision 6.0](https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf)、Adobe TIFF Technical Note 2、[BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html)、[GeoTIFF (OGC 19-008r4)](https://docs.ogc.org/is/19-008r4/19-008r4.html) | TIFF の復号 (自前のデコーダー) | 読み方が規格で決まらない所は [LibTIFF](https://libtiff.gitlab.io/libtiff/) の振る舞いに合わせた |
+| 作業規程の準則 付録 7 公共測量標準図式 (国土地理院) | 数値地形図データ (DM・拡張 DM) の読み取り、取得分類コード | |
+| [SIMA (日本測量システム工業会)](https://www.jsima.or.jp/sima/index.html) | SIMA (.sim) の読み取り | |
+| [LandXML 1.2](http://www.landxml.org/)・J-LandXML | LandXML (3 次元設計データ) の表示 | |
+| [IFC (buildingSMART、ISO 16739)](https://technical.buildingsmart.org/standards/ifc/ifc-formats/) | IFC の属性と階層の読み取り | 形状は web-ifc |
+| [ISO 10303-21](https://www.iso.org/standard/63141.html) | P21 (SXF)・STEP の読み取り | |
+| [OCCT BRep Format](https://dev.opencascade.org/doc/overview/html/specification__brep_format.html) | BREP の見分け | 形状は occt-import-js |
+| ASPRS LAS Specification、[COPC](https://copc.io/)、[E57 (ASTM E2807)](http://www.libe57.org/)、[PCD](https://pointclouds.org/documentation/tutorials/pcd_file_format.html) | 点群の読み取り | LAZ の展開は laz-perf |
+| [ECMA-376 (Office Open XML)](https://ecma-international.org/publications-and-standards/standards/ecma-376/)、[Microsoft Office File Formats ([MS-DOC] など)](https://learn.microsoft.com/en-us/openspecs/office_file_formats/) | Word・Excel・PowerPoint の表示の補い | 表示の本体は @silurus/ooxml |
+| [OpenDocument 1.3 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.3/) | ods・odt・odp の読み取り | |
+| [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換 | |
+
+## 2. 同梱しているライブラリ・書体 Bundled Libraries and Fonts
+
+配布の HTML の中に入っているもの。
+
+| 名前 | ライセンス | 出典 | 使い方 |
+|---|---|---|---|
+| Math À CAD | GPLv3 | [github.com/yumioka/mathacad](https://github.com/yumioka/mathacad) | CAD (DXF・DWG・SXF・JWW) の読み込みと描画の元のコード |
+| GNU LibreDWG (DWG 2007 形式の展開) | GPLv3 またはそれ以降 | [gnu.org/software/libredwg](https://www.gnu.org/software/libredwg/) | DWG 2007 (AC1021) の入れ物の展開を移植 (下の 4.) |
+| PDFium | BSD-3-Clause, Apache-2.0 | [pdfium.googlesource.com/pdfium](https://pdfium.googlesource.com/pdfium/) | PDF の描画 |
+| @embedpdf/pdfium | MIT | [github.com/embedpdf/embed-pdf-viewer](https://github.com/embedpdf/embed-pdf-viewer) | PDFium の WebAssembly 版 |
+| Emscripten (@embedpdf/pdfium の中) | MIT | [github.com/emscripten-core/emscripten](https://github.com/emscripten-core/emscripten) | PDFium の WebAssembly 化 |
+| FreeType (PDFium の中) | FreeType License | [freetype.org](https://freetype.org/) | PDF の文字の描画 |
+| Little CMS (PDFium の中) | MIT | [littlecms.com](https://www.littlecms.com/) | PDF の色の管理 |
+| OpenJPEG (PDFium の中) | BSD-2-Clause | [github.com/uclouvain/openjpeg](https://github.com/uclouvain/openjpeg) | PDF の中の JPEG 2000 |
+| libpng (PDFium の中) | PNG Reference Library License | [libpng.org/pub/png/libpng.html](https://www.libpng.org/pub/png/libpng.html) | PDF の中の画像 |
+| zlib (PDFium の中) | zlib License | [zlib.net](https://zlib.net/) | PDF の中の圧縮 |
+| Noto Sans JP (一部の文字) | Apache-2.0 | [github.com/notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) | PDF の日本語の表示を補う書体 |
+| Noto Serif JP (一部の文字) | SIL OFL 1.1 | [github.com/notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) | PDF の日本語の表示を補う書体 |
+| @silurus/ooxml (Office Open XML Viewer) | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | Word・Excel・PowerPoint の表示 |
+| @silurus/ooxml-legacy-office | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | 古い doc・xls・ppt の読み取り |
+| MathJax, STIX Two Math (@silurus/ooxml の中) | Apache-2.0 | [github.com/mathjax/MathJax-src](https://github.com/mathjax/MathJax-src) | Office の数式 |
+| Unicode Character Database 由来のデータ (@silurus/ooxml の中) | Unicode License v3 | [unicode.org/ucd](https://www.unicode.org/ucd/) | 文字の性質の表 |
+| Adobe Symbol Encoding to Unicode の対応表 (@silurus/ooxml の中) | Unicode, Inc. の許諾 | [unicode.org](https://www.unicode.org/Public/MAPPINGS/VENDORS/ADOBE/symbol.txt) | Symbol 等の記号フォントの文字の変換 |
+| Natural Earth の地図データ (@silurus/ooxml の中) | パブリックドメイン | [naturalearthdata.com](https://www.naturalearthdata.com/) | Excel の地図グラフ |
+| Rust の部品 (@silurus/ooxml・ezjww の中) | MIT, Apache-2.0 ほか | [crates.io](https://crates.io/) | WebAssembly の部品 |
+| ezjww | MIT | [github.com/monozukuri-ai/ezjww](https://github.com/monozukuri-ai/ezjww) | DOS 版 Jw_cad の JWC の読み込み |
+| WHATWG の文字の対応表 (ezjww の中) | BSD-3-Clause | [encoding.spec.whatwg.org](https://encoding.spec.whatwg.org/) | Shift_JIS の変換 |
+| EZPZ File JTD (ezpzfile-jtd) | MIT | [github.com/ezpzfile/ezpzfile-jtd](https://github.com/ezpzfile/ezpzfile-jtd) | 一太郎文書の書式・用紙・表の読み取り (コードと形式資料) |
+| markdown-it, linkify-it, mdurl, uc.micro, markdown-it-footnote | MIT | [github.com/markdown-it](https://github.com/markdown-it) | Markdown の表示 |
+| punycode.js (markdown-it の中) | MIT | [github.com/mathiasbynens/punycode.js](https://github.com/mathiasbynens/punycode.js) | Markdown のリンク |
+| entities (markdown-it の中) | BSD-2-Clause | [github.com/fb55/entities](https://github.com/fb55/entities) | Markdown の文字参照 |
+| markdown-it-cjk-friendly | MIT | [github.com/tats-u/markdown-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly) | Markdown の日本語の強調 |
+| get-east-asian-width (markdown-it-cjk-friendly の中) | MIT | [github.com/sindresorhus/get-east-asian-width](https://github.com/sindresorhus/get-east-asian-width) | 文字の幅の判定 |
+| markdown-it-task-lists | ISC | [github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists) | Markdown のチェックリスト |
+| js-yaml | MIT | [github.com/nodeca/js-yaml](https://github.com/nodeca/js-yaml) | YAML の読み取り |
+| DOMPurify | Apache-2.0 (MPL-2.0 との選択式) | [github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) | HTML の安全な表示 |
+| regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |
+| web-ifc | MPL-2.0 | [github.com/ThatOpen/engine_web-ifc](https://github.com/ThatOpen/engine_web-ifc) | IFC の形状の取り出し (書き換えずに使用) |
+| occt-import-js (Open CASCADE Technology) | LGPL-2.1 (OCCT は LGPL-2.1 と Open CASCADE の例外) | [github.com/kovacsv/occt-import-js](https://github.com/kovacsv/occt-import-js)、[github.com/Open-Cascade-SAS/OCCT](https://github.com/Open-Cascade-SAS/OCCT) | STEP・IGES・BREP の形状の取り出し (書き換えずに使用) |
+| laz-perf | Apache-2.0 | [github.com/hobuinc/laz-perf](https://github.com/hobuinc/laz-perf) | LAZ の点群の展開 |
+| jxl-oxide | MIT (MIT と Apache-2.0 から選択) | [github.com/tirr-c/jxl-oxide](https://github.com/tirr-c/jxl-oxide) | JPEG XL の復号 (`rust/jxl` で WebAssembly に組む) |
+| moxcms・pxfm (jxl-oxide の中) | BSD-3-Clause (BSD-3-Clause と Apache-2.0 から選択) | [github.com/awxkee/moxcms](https://github.com/awxkee/moxcms) | JPEG XL の色の変換 |
+| そのほか jxl-oxide が使う Rust の crate (brotli-decompressor・bytemuck・num-traits・tracing など 9 個と Rust の標準ライブラリ) | MIT・BSD-3-Clause | [crates.io](https://crates.io/) | |
+| jxrlib (@kreijstal/jxrlib-wasm) | BSD-2-Clause | [github.com/4creators/jxrlib](https://github.com/4creators/jxrlib) | JPEG XR (HD Photo) の復号 |
+| Leaflet | BSD-2-Clause | [github.com/Leaflet/Leaflet](https://github.com/Leaflet/Leaflet) | GeoJSON・KML・GML・Shapefile などの地図 |
+| Animated Glowing Gradient Border | MIT | [codepen.io/StarKnightt/pen/qBvXKwx](https://codepen.io/StarKnightt/pen/qBvXKwx) | 起動画面のボタンの光る縁 |
+
+## 3. 外から読むデータ Online Data
+
+| 名前 | 使用条件 | 出典 | 使い方 |
+|---|---|---|---|
+| 地理院タイル (標準地図・写真) | 国土地理院コンテンツ利用規約 (出典の明示) | [maps.gsi.go.jp/development/ichiran.html](https://maps.gsi.go.jp/development/ichiran.html) | 地図の背景。オンラインのときだけ読む (同梱しない) |
+| Noto Sans JP・Noto Serif JP の太字 | Apache-2.0・SIL OFL 1.1 | jsDelivr | オンラインのときだけ読む (同梱しない) |
+
+## 4. 移植・参考にしたコード Code References
+
+| 出典 | ライセンス | 何を参照したか | どう使ったか |
+|---|---|---|---|
+| [Math À CAD](https://github.com/yumioka/mathacad) | GPLv3 | DXF・DWG (R2004・R2007・R2010)・SXF・JWW の読み取りと描画 | Java のコードを TypeScript に移植して CAD の読み込みの元にした (`src/cad-engine`)。その後、仕様書と照らして直し・足している |
+| [LibreDWG](https://www.gnu.org/software/libredwg/) の [decode_r2007.c](https://github.com/LibreDWG/libredwg/blob/master/src/decode_r2007.c) | GPLv3+ | R2007 の入れ物 (RS の並べ替え、LZ77 の展開、ページ・セクションの表) | Math À CAD 経由で移植 (`src/cad-engine/dwg-2007.ts`)。図形の読み取りは ODA の仕様書に基づく |
+| [EZPZ File JTD](https://github.com/ezpzfile/ezpzfile-jtd) | MIT | 一太郎 (jtd・jtdx) の書式・用紙・表 | コードと形式資料を移植 (`src/office-core/jtdx.ts` など) |
+| [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
+| [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
+| [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
+| [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
+| [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
+| [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
+| [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
+| [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
+
+## 5. 開発・試験だけに使う道具 Development Tools
+
+配布の HTML には入らない。
+
+| 名前 | ライセンス | 出典 | 使い方 |
+|---|---|---|---|
+| Vite | MIT | [github.com/vitejs/vite](https://github.com/vitejs/vite) | 組み立て |
+| vite-plugin-singlefile | MIT | [github.com/richardtallent/vite-plugin-singlefile](https://github.com/richardtallent/vite-plugin-singlefile) | 1 つの HTML にまとめる |
+| TypeScript | Apache-2.0 | [github.com/microsoft/TypeScript](https://github.com/microsoft/TypeScript) | 型検査 |
+| Vitest | MIT | [github.com/vitest-dev/vitest](https://github.com/vitest-dev/vitest) | 単体試験 |
+| happy-dom | MIT | [github.com/capricorn86/happy-dom](https://github.com/capricorn86/happy-dom) | 単体試験の DOM |
+| Playwright | Apache-2.0 | [github.com/microsoft/playwright](https://github.com/microsoft/playwright) | 回帰試験の画面撮り |
+| pixelmatch | ISC | [github.com/mapbox/pixelmatch](https://github.com/mapbox/pixelmatch) | 画面の比較 |
+| pngjs | MIT | [github.com/pngjs/pngjs](https://github.com/pngjs/pngjs) | 画面の比較 |
+| PostCSS | MIT | [github.com/postcss/postcss](https://github.com/postcss/postcss) | CSS の確かめ |
+| tifffile・Pillow・NumPy・imagecodecs・laspy・lazrs (Python) | BSD-3-Clause・BSD-2-Clause・MIT-CMU・Apache-2.0 ほか | [pypi.org](https://pypi.org/) | 試験の見本の作成と答え合わせ (`tests/fixtures/*.py`) |
+
+## 6. 注記 Notes
+
+- Noto Sans JP は、同梱の書体 (Noto Sans Japanese 1.000、取り寄せ元 @embedpdf/fonts-jp) の記録のとおり Apache-2.0 とする。0.207 までは SIL OFL 1.1 と書いていたが誤りで、0.208 で直した。Noto Serif JP (取り寄せ元 @expo-google-fonts/noto-serif-jp) は SIL OFL 1.1。Noto は Google Inc. の商標。
+- Portions of this software are copyright © 1996-2026 The FreeType Project ([www.freetype.org](https://freetype.org/)). All rights reserved.
+- TIFF・CAD などで、規格だけでは見え方が決まらない所は、上の参考の実装や LibTIFF の振る舞いと答えを照らして決めた。照らすのに使った実装のコードは取り込んでいない。
+
+## 謝辞 Acknowledgments
+
+AIのナビゲーションのもと、オープンソースの広大な智慧によって命を吹き込まれました。AIの手を借りて開発された本ソフトウェアですが、その土台はすべて先人たちの偉大な成果の上に成り立っています。この挑戦を可能にしてくれたすべての作者、貢献者、そしてデータ提供者の皆様に心より感謝申し上げます。
+
+Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.

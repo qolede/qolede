@@ -41,7 +41,7 @@ A single-file, offline, no-install viewer for Japanese public-works electronic d
 
 Copyright (c) 2026 Osamu Sato
 
-[GNU General Public License v3.0 (GPLv3)](https://www.gnu.org/licenses/gpl-3.0.html) の下で提供する。全文は [LICENSE](LICENSE)。同梱している部品の使用許諾は、起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
+[GNU General Public License v3.0 (GPLv3)](https://www.gnu.org/licenses/gpl-3.0.html) の下で提供する。全文は [LICENSE](LICENSE)。同梱している部品の一覧は [ATTRIBUTION.md](ATTRIBUTION.md)、使用許諾の全文は起動画面下部の「ライセンス License」と `src/html/*-license*.html`・`*-note.html` にある。
 
 ソースコードと配布物 (Releases): https://github.com/qolede/qolede
 
@@ -51,4 +51,6 @@ AIのナビゲーションのもと、オープンソースの広大な智慧に
 
 Brought to life with AI, grounded in open-source wisdom. While AI guided our hands, this software stands entirely on the shoulders of giants. Our heartfelt gratitude goes out to the creators, contributors, and data providers whose open-source work made this entire journey possible.
 
-詳細は、起動画面下部「使用ソフトウェアと謝辞 Attribution」参照。
+使わせてもらった仕様書・ライブラリ・コード・データの出典と使用許諾の一覧は [ATTRIBUTION.md](ATTRIBUTION.md)。起動画面下部の「使用ソフトウェアと謝辞 Attribution」にもある。
+
+See [ATTRIBUTION.md](ATTRIBUTION.md) for specifications, libraries, code references and data used.
