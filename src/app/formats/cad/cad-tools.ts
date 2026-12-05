@@ -11,14 +11,16 @@
 // 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
 import { collectSnaps, collectTexts, findTexts, fmtArea, fmtLen, nearestSnap, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
-import type { CadEntity } from '../../../cad-engine/index';
+import type { CadEntity, CadDocument, SxfAttrGroup } from '../../../cad-engine/index';
+import { SxfAttrPick } from '../../../cad-engine/index';
+import { SxfSaf } from './sxf-saf';   // 【追加 0.1100】
 import { CAD_FIND_TEXTS, CAD_SNAP_POINTS } from '../../../common/limits';
 import type { FileRec } from '../../base/file-rec';
 import { pageEl } from '../../base/prelude';
 import type { CadRenderer } from './cad-renderer';
 
 const SNAP_PX = 12, MAX_SNAPS = CAD_SNAP_POINTS, MAX_TEXTS = CAD_FIND_TEXTS;
-type Mode = 'dist' | 'poly' | 'area' | 'coord';
+type Mode = 'dist' | 'poly' | 'area' | 'coord' | 'attr';   // attr: 【追加 0.1100】SXF の属性の付いた図形を押して属性を出す
 interface MPt { x: number; y: number; snap: SnapPt | null; }
 
 export const CadTools = {
@@ -35,6 +37,9 @@ export const CadTools = {
   hitAt: -1,
   builtFor: null as unknown,
   _down: null as { x: number; y: number } | null,
+  attrGroups: new WeakMap<CadDocument, SxfAttrGroup[]>(),   // 【追加 0.1100】図面ごとの属性のグループ (属性を初めて押したときに集める)
+  attrHit: null as SxfAttrGroup | null,
+  attrPicked: false,
   _raf: 0,
   available() { return !!CadTools.r && !!CadTools.r.doc; },
   /** 【追加 0.1047、0.1064 でここへ】管理ファイルの図面縮尺 (「1:500」「1/500」「S=1:500」) から分母。無ければ 0 */
@@ -73,6 +78,7 @@ export const CadTools = {
     }
     CadTools.r = null;
     CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
+    CadTools.attrHit = null; CadTools.attrPicked = false;
     if (CadTools.el) CadTools.el.hidden = true;
     CadTools.syncButton();
   },
@@ -149,6 +155,16 @@ export const CadTools = {
     const p = CadTools.pts, { f, label } = CadTools.factor();
     const tail = label ? ' ・ 縮尺 ' + label : '';
     let t = '';
+    if (CadTools.mode === 'attr') {
+      // 【追加 0.1100】属性の付いた図形を押したときの属性
+      const n = CadTools.groups().length;
+      if (!n) t = 'この図面には属性 (SXF の属性付加機構) の付いた図形がありません';
+      else if (!CadTools.attrPicked) t = '属性の付いた図形を押してください (属性の付いた図形のまとまり ' + n.toLocaleString() + ' 個)';
+      else if (!CadTools.attrHit) t = '押した所の近くに、属性の付いた図形がありません';
+      else t = SxfSaf.describe(CadTools.attrHit, SxfSaf.byDoc.get((CadTools.r as any).doc) || null).join('\n');
+      out.textContent = t;
+      return;
+    }
     if (CadTools.mode === 'coord') {
       const q = p[p.length - 1];
       t = q ? '座標 X ' + q.x.toFixed(3) + ' ・ Y ' + q.y.toFixed(3) + ' (図面の座標)' + (q.snap ? ' ・ ' + SNAP_LABEL[q.snap.k] : '') : '点を押してください';
@@ -165,10 +181,22 @@ export const CadTools = {
     out.textContent = t;
   },
   syncModes() {
-    CadTools.el?.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === CadTools.mode ? 'true' : 'false'));
+    if (CadTools.mode === 'attr' && !CadTools.isSxf(CadTools.r)) CadTools.mode = 'dist';
+    CadTools.el?.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(b => {
+      b.setAttribute('aria-pressed', b.dataset.mode === CadTools.mode ? 'true' : 'false');
+      if (b.dataset.mode === 'attr') b.hidden = !CadTools.isSxf(CadTools.r);   // 【追加 0.1100】属性は SXF だけ
+    });
   },
-  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
-  clear() { CadTools.pts = []; CadTools.renderResult(); CadTools.redraw(); },
+  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
+  /** 【追加 0.1100】今の図面の属性のグループ (初めてのときに集める) */
+  groups(): SxfAttrGroup[] {
+    const doc = (CadTools.r as any)?.doc as CadDocument | undefined;
+    if (!doc) return [];
+    let g = CadTools.attrGroups.get(doc);
+    if (!g) { try { g = SxfAttrPick.collect(doc); } catch (e) { void e; g = []; } CadTools.attrGroups.set(doc, g); }
+    return g;
+  },
+  clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.renderResult(); CadTools.redraw(); },
   redraw() { const r = CadTools.r as any; if (r && r._queueDraw) r._queueDraw(); },
   // ---- 押した点 ----
   pick(e: PointerEvent): MPt | null {
@@ -186,6 +214,18 @@ export const CadTools = {
     const d = CadTools._down;
     CadTools._down = null;
     if (!d || !CadTools.isOpen() || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;   // 動かしたらドラッグ (図面を動かす)
+    if (CadTools.mode === 'attr') {   // 【追加 0.1100】押した所から 8 画素までの図形
+      const r = CadTools.r as any;
+      if (!r) return;
+      const rect = r.canvas.getBoundingClientRect();
+      const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
+      const [x, y] = r._screenToWorld(vx, vy);
+      CadTools.attrHit = SxfAttrPick.pick(CadTools.groups(), x, y, 8 / (r.view.scale || 1));
+      CadTools.attrPicked = true;
+      CadTools.renderResult();
+      CadTools.redraw();
+      return;
+    }
     const p = CadTools.pick(e);
     if (!p) return;
     if (CadTools.mode === 'dist' && CadTools.pts.length >= 2) CadTools.pts = [];
@@ -256,6 +296,13 @@ export const CadTools = {
       if (cur) { ctx.fillStyle = 'rgba(255,145,0,.18)'; ctx.fill(); }
       ctx.stroke();
     });
+    // 【追加 0.1100】押した属性のグループの範囲
+    const ah = CadTools.attrHit;
+    if (ah && ah.box && CadTools.mode === 'attr') {
+      const b = ah.box, c = [S(b.minX, b.minY), S(b.maxX, b.minY), S(b.maxX, b.maxY), S(b.minX, b.maxY)];
+      ctx.beginPath(); c.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#d500f9'; ctx.fillStyle = 'rgba(213,0,249,.10)'; ctx.fill(); ctx.stroke();
+    }
     // 測った線
     const p = CadTools.pts.slice();
     const hv = CadTools.hover;
