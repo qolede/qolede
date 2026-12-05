@@ -392,7 +392,7 @@ export function namesDeliveredFile(tag: string, value: string) {
 // [タグ名, 値]・参考図の一覧は、そこから作る。0.448 までは extractAttributesHtml (HTML)・extractRecordFields (一覧表)・
 // delivery/folder-scan (参考図) が、それぞれ同じ葉をたどって別々に作っていた。並び・中身は 0.448 までと同じ。
 /** 管理ファイルの 1 件の項目 (tag: 要素の名前、value: 値、isRef: 参考図など、別のファイルを指す値) 【追加 0.449】 */
-export interface RecordItem { tag: string; value: string; isRef: boolean; }
+export interface RecordItem { tag: string; value: string; isRef: boolean; group?: string; }   // 【追加 0.1042】group: 全体情報の中のまとまりの名前
 // 1 件分の要素の葉を、出てくる順に取り出す。空の値は飛ばす。同じ名前の項目もそのまま並べる
 export function extractRecordItems(recordNode: ParentNode | null, actualFileName: string): RecordItem[] {
   const out: RecordItem[] = [];
@@ -450,7 +450,11 @@ export function extractRecordFields(recordNode: ParentNode | null) {
 }
 // -------------------------------------------------------------------------------------------------
 // 【変更 0.449】フォルダの管理ファイル (INDEX_ 以外の XML) の、記録の外の項目もデータとして取り出してから HTML にする
-export function extractFolderItems(xmlDoc: Document): RecordItem[] {
+// 【変更 0.1042】deep (INDEX_C・INDEX_D など成果品全体の管理ファイル) のときは深さで切らず、ルートの子の段 (基礎情報・工事件名等…) より下の
+//   まとまり (工種-工法型式・水系-路線情報 › 測点情報 など) の名前を group に入れる。同じ名前のまとまりが並ぶときは (1)・(2) と番号を付ける。
+//   0.1041 までは 3 段目より深い葉を捨てたので、全体情報に測点情報・距離標情報が出ず、工種-工法型式を並べると工種・工法型式が
+//   どの組のものか分からなかった (使う人の目で通しで使った確認_1011 の #3)。フォルダの管理ファイル (PHOTO.XML など) は今までどおり 2 段まで
+export function extractFolderItems(xmlDoc: Document, deep = false): RecordItem[] {
   let root = xmlDoc.documentElement;
   const leaves = Array.from(root.querySelectorAll('*')).filter((el: any) => {
     if (el.children.length > 0) return false;
@@ -461,22 +465,49 @@ export function extractFolderItems(xmlDoc: Document): RecordItem[] {
       if (p.nodeName.toUpperCase().includes('REC') || p.nodeName.toUpperCase() === 'FILE') return false;
       p = p.parentNode;
     }
-    if (depth > 2) return false;
+    if (depth > 2 && !deep) return false;
     return true;
   });
+  const blockName = (el: Element) => {
+    const par = el.parentElement;
+    const same = par ? Array.from(par.children).filter(c => c.nodeName === el.nodeName) : [];
+    return same.length > 1 ? el.nodeName + ' (' + (same.indexOf(el) + 1) + ')' : el.nodeName;
+  };
   const out: RecordItem[] = [];
   for (let leaf of leaves) {
     let val = (leaf.textContent || '').trim().replace(/ /g, ' ');
-    if (val) out.push({ tag: leaf.nodeName, value: val, isRef: false });
+    if (!val) continue;
+    const it: RecordItem = { tag: leaf.nodeName, value: val, isRef: false };
+    if (deep) {
+      const chain: string[] = [];
+      for (let p = leaf.parentElement; p && p.parentElement && p.parentElement !== root; p = p.parentElement) chain.unshift(blockName(p));
+      if (chain.length) it.group = chain.join(' › ');
+    }
+    out.push(it);
   }
   return out;
 }
 export function folderItemsHtml(folderName: string, items: RecordItem[]) {
   let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
-  for (const it of items) html += `<div class="attr-row"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
+  let group: string | undefined;
+  for (const it of items) {
+    // 【追加 0.1042】まとまり (工種-工法型式 (1) など) が変わるところに小見出しを入れ、その中の項目は字下げする
+    if (it.group !== group) { group = it.group; if (group) html += `<div class="attr-row attr-subhead">${escapeHtml(group)}</div>`; }
+    html += `<div class="attr-row${it.group ? ' attr-sub' : ''}"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}</div>`;
+  }
   return html;
 }
 // 【削除 0.1012】extractFolderAttributesHtml (どこからも呼ばない。folderItemsHtml と extractFolderItems を直に使う)
+// 【追加 0.1042】管理ファイルに書かれたフォルダ名を、開いたフォルダからの道筋 (小文字、/ 区切り) にする (#14)。
+//   xmlPath は管理ファイルの customPath (先頭は開いたフォルダの名前)。name は書かれた値を小文字にしたもの
+export function scopedFolderKey(xmlPath: string, name: string): string {
+  const dir = xmlPath.split('/').filter(p => p !== '').slice(1, -1).map(p => p.toLowerCase());
+  const n = name.replace(/^\.?\/+/, '').replace(/\/+$/, '');
+  if (!dir.length) return n;
+  const own = dir[dir.length - 1];
+  if (n === own || n.startsWith(own + '/')) return dir.slice(0, -1).concat(n).join('/');
+  return dir.concat(n).join('/');
+}
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.557】1 つの記録に同じ形の塊がいくつもあるとき (打合せ簿のオリジナルファイル情報など)、ほかのファイルの塊の葉を除く。
 // 0.552 までは記録の葉を前から見ていたので、2 つ目以降のファイルにも 1 つ目の日本語名と内容が付いていた

@@ -755,6 +755,15 @@
         font-size: 14px;
       }
 
+      /* 【追加 0.1042】全体情報の中のまとまり (工種-工法型式 (1)・水系-路線情報 › 測点情報 など) の小見出しと、その中の項目の字下げ */
+      .attr-subhead {
+        margin-top: 6px;
+        font-weight: bold;
+        opacity: 0.85;
+        border-bottom: 1px dotted currentColor;
+      }
+      .attr-sub { padding-left: 12px; }
+
       .ref-jump-btn {
         background: #1976d2;
         color: #fff;
