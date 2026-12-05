@@ -1,7 +1,8 @@
 // @silurus/ooxml の dist から、HTML に埋め込む qd-ooxml-pack (src/vendor/packs/qd-ooxml-pack.b64) を作る。【追加 0.391】
 // 0.88.0 を埋め込んだときの手順はフォルダに残っていなかったので、0.88.0 の埋め込みと npm の dist を比べて同じ変換を作り直した。
 //
-//   node tools/ooxml-pack.mjs <dist のフォルダ> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--list]
+//   node tools/ooxml-pack.mjs <dist のフォルダ> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--odf <@silurus/ooxml-opendocument の dist>] [--list]
+// 【追加 0.1115】--odf: odt・ods・odp を本体の Word・Excel・PowerPoint の形に直して読む別部品 (@silurus/ooxml-opendocument、MIT)。同じ埋め込みに入れる
 //
 // 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {t: 'js'|'wasm', o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
 // 展開と読み込みは src/app/formats/office/ooxml-lib.ts の OoxmlLib。変換の宣言は src/common/lib-patches.mjs の BUILD_PATCHES。変換は次のとおり (http(s) で開いたときの動きは元のまま):
@@ -21,12 +22,14 @@ const list = args.includes('--list');
 // 【追加 0.485】doc・xls・ppt を読む別部品 (@silurus/ooxml-legacy-office) の dist。同じ埋め込みに入れる
 const li = args.indexOf('--legacy');
 const legacy = li >= 0 ? args[li + 1] : null;
-const [dist, out = 'src/vendor/packs/qd-ooxml-pack.b64'] = args.filter((a, i) => !a.startsWith('--') && (li < 0 || (i !== li + 1)));
+const oi = args.indexOf('--odf');
+const odf = oi >= 0 ? args[oi + 1] : null;
+const [dist, out = 'src/vendor/packs/qd-ooxml-pack.b64'] = args.filter((a, i) => !a.startsWith('--') && (li < 0 || (i !== li + 1)) && (oi < 0 || (i !== oi + 1)));
 if (!dist) { console.error('使い方: node tools/ooxml-pack.mjs <@silurus/ooxml の dist> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--list]'); process.exit(1); }
 
 const SKIP = new Set(['node.mjs']);
 const where = new Map();   // 部品の名前 → フォルダ
-for (const d of legacy ? [dist, legacy] : [dist]) for (const n of fs.readdirSync(d)) {
+for (const d of [dist, legacy, odf].filter(Boolean)) for (const n of fs.readdirSync(d)) {
   if (!fs.statSync(path.join(d, n)).isFile() || SKIP.has(n) || !/\.(m?js|wasm)$/.test(n)) continue;
   if (where.has(n)) { console.error('部品の名前が重なっています: ' + n); process.exit(1); }
   where.set(n, d);

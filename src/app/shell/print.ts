@@ -1159,7 +1159,8 @@ const PrintUi_ = {
     const buf = await file.arrayBuffer();
     PrintUi.checkSame(cur);
     const lg = OfficeView.lib && OfficeView.lib.legacy;   // 【追加 0.485】古い形式 (doc・ppt) は、開いたときと同じ旧形式の読みで読み直す
-    const opts = Object.assign(await OoxmlLib.baseOptions(), lg ? await OoxmlLib.legacy(lg) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す
+    const od = OfficeView.lib && OfficeView.lib.odf;   // 【追加 0.1115】OpenDocument (odt・odp) も、開いたときと同じ読みで
+    const opts = Object.assign(await OoxmlLib.baseOptions(), lg ? await OoxmlLib.legacy(lg) : od ? await OoxmlLib.odf(od) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す
     PrintUi.checkSame(cur);
     const dpi = PrintUi.dpi();
     let doc = null, bmp = null;
