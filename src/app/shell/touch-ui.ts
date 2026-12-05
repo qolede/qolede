@@ -388,7 +388,7 @@ const TouchUi_ = {
     const searchGroup = pageEl('tb-search').closest('.tb-group') || pageEl('tb-search');
     const modeGroup = pageEl('tb-mode-group').closest('.tb-group') || pageEl('tb-mode-group');
     const entry = document.createElement('button'); entry.type = 'button'; entry.className = 'tb-btn tb-folded';   // 【変更 0.982】「…」へ移す (UIUX改良案 8・10)
-    entry.id = 'tb-search-entry'; entry.textContent = '名前で検索'; entry.title = 'ツリーを開いて名前で検索 ( / )';
+    entry.id = 'tb-search-entry'; entry.textContent = '名前・項目で検索'; entry.title = 'ツリーを開いて名前・管理項目の値で検索 ( / )';
     const entryGroup = document.createElement('div'); entryGroup.className = 'tb-group tb-folded-group';
     searchGroup.before(entryGroup); entryGroup.appendChild(entry);
     // 【変更 0.768】「分類／フォルダ」のすぐ下、検索欄の上に「ファイルの順序」の選択欄を置く
@@ -1272,7 +1272,7 @@ const TouchUi_ = {
     pop.hidden = true;
     // 【変更 0.211】見出しでまとめた (UI洗練化提案_0209 の 3)
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
-      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-search-entry', '名前で検索'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
+      ['fullscreen-btn', '全画面', 'fs'], '場所', ['tb-search-entry', '名前・項目で検索'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-compare', '別の納品と比べる'], ['tb-print', '印刷'],
       // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)

@@ -31,6 +31,9 @@ export interface TreeNode {
   hasKids: boolean; collapsed: boolean; match: boolean;
   // 【追加 0.939】名前検索の照合用の文字 (NFC にして小文字にしたもの)。元の文字 (keySrc) が変わったら作り直す (937-10)
   keySrc?: string; keyText?: string; keyFile?: string;
+  // 【追加 0.1060】管理項目の値 (工種・撮影箇所・発議事項など) の照合用の文字 (値を \u0001 でつないだもの) と、元の組。
+  //   hitField は、名前では合わず管理項目の値で合ったときの「項目名: 値」(行の後ろに小さく出す)
+  keyFieldSrc?: [string, string][] | null; keyFields?: string; hitField?: string;
   authNg?: number;   // この下の信憑性確認が NG の写真の数 (delivery/tree-auth の TreeAuth が数える。0.449 までは 14-pdf-meta-auth)
 }
 const TreeView_ = {
@@ -46,6 +49,9 @@ const TreeView_ = {
   kindFilter: '',
   // 【追加 0.838】名前が一致したフォルダ・分類の中を全部出す (既定は切。切のときは今までどおり)
   deepMatch: false,
+  // 【追加 0.1060】管理項目の値でも探す (他の電子納品ビューアにある機能_1011 の A4。既定は入。この閲覧の間だけ)。
+  //   0.1059 までは表示名とファイル名だけで探したので、工種・撮影箇所・発議事項・発議者・日付などの値では 1 件も当たらなかった
+  fieldMatch: true,
   _renderedRange: [-1, -1],
   // 【追加 0.853】行番号 (nodes の添字) → visible の何番目か (見えなければ -1)。0.852 までは visible.indexOf で毎回先頭から探していた
   _visPos: new Int32Array(0),
@@ -182,6 +188,7 @@ const TreeView_ = {
         '<span class="tree-twisty' + (n.hasKids ? '' : ' leaf') + '">' + twisty + '</span>' +
         '<span class="tree-ico">' + TreeView._icon(n) + '</span>' +
         '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
+        (n.match && n.hitField && TreeView.filterText ? '<span class="tree-hitfield" title="管理項目の値で一致">' + escapeHtml(n.hitField) + '</span>' : '') +   // 【追加 0.1060】
         (n.offSpec ? '<span class="tree-offspec" title="要領のフォルダ一覧にない名前です">要領外</span>' : '') +
         (n.missing ? '<span class="tree-offspec tree-missing" title="管理ファイルに書かれていますが、電子成果品の中にありません">ファイルなし</span>' : '') +   // 【追加 0.1040】
         TreeAuth.badgeHtml(n) +   // 【追加 0.219】
@@ -506,7 +513,26 @@ const TreeView_ = {
     const name = TreeView.fileNameOf(n);
     const src = n.text + '\u0000' + name;
     if (n.keySrc !== src) { n.keySrc = src; n.keyText = TreeView.searchKey(n.text); n.keyFile = name ? TreeView.searchKey(name) : ''; }
+    // 【追加 0.1060】管理項目の値。ファイルの記録の fields (管理項目一覧表と同じもの) が変わったときだけ作り直す
+    const fl = TreeView.fieldsOf(n);
+    if (n.keyFieldSrc !== fl) { n.keyFieldSrc = fl; n.keyFields = fl && fl.length ? fl.map(([, val]) => TreeView.searchKey(val)).join('\u0001') : ''; }
     return n;
+  },
+  // 【追加 0.1060】ファイルの行の管理項目 ([項目名, 値] の並び)。フォルダ・分類の行と、管理ファイルに載っていないファイルは null
+  fieldsOf(n: TreeNode): [string, string][] | null {
+    if (n.isFolder || n.isGroup || n.hasKids) return null;
+    const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
+    const fd = i === undefined ? null : AppState.files[i];
+    return fd && fd.fields && fd.fields.length ? fd.fields : null;
+  },
+  // 【追加 0.1060】管理項目の値で合ったものの最初の 1 つを「項目名: 値」で返す (値は 40 字まで)
+  fieldHit(n: TreeNode, v: string) {
+    const fl = n.keyFieldSrc;
+    if (!fl) return '';
+    for (const [name, val] of fl) {
+      if (TreeView.searchKey(val).includes(v)) return name + ': ' + (val.length > 40 ? val.slice(0, 40) + '…' : val);
+    }
+    return '';
   },
   filter(q: string, { scroll = 'top' }: { scroll?: string } = {}) {
     const v = TreeView.searchKey((q || '').trim());
@@ -529,7 +555,11 @@ const TreeView_ = {
       // なるので、0.901 までは P0000001.JPG・M0001_01.PDF のようなファイル名を打っても 1 件も当たらなかった (0.877 のレビューの U1)
       // 【変更 0.939】表示名・ファイル名・検索語を同じ NFC にしてから比べる (937-10)
       const k = v ? TreeView.keysOf(n) : n;
-      const own = !v || k.keyText!.includes(v) || (!!k.keyFile && k.keyFile.includes(v));
+      const byName = !v || k.keyText!.includes(v) || (!!k.keyFile && k.keyFile.includes(v));
+      // 【追加 0.1060】名前で合わなければ、管理項目の値でも当てる (値をまたいで合わないよう、つなぎの字は検索語に無い \u0001)
+      const byField = !byName && TreeView.fieldMatch && !!k.keyFields && k.keyFields.includes(v);
+      n.hitField = byField ? TreeView.fieldHit(n, v) : '';
+      const own = byName || byField;
       const up = n.parent >= 0 && inside[n.parent] === 1;
       if (TreeView.deepMatch && v && n.hasKids && (own || up)) inside[i] = 1;
       const isFile = !n.isFolder && !n.isGroup && !n.hasKids;
