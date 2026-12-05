@@ -94,7 +94,7 @@ describe.skipIf(!manifest)('cad-geometry-test-suite の JWW', () => {
       expect(ents.filter((e: any) => e instanceof CadText).map((e: any) => e.text())).toEqual(ex.text);
       if (ex.radii?.CIRCLE) expect(ents.filter((e: any) => e.constructor.name === 'CadCircle').map((e: any) => e.radius())).toEqual(ex.radii.CIRCLE);
       if (ex.bounds) {
-        const inGroup0 = (ln: string) => ex.bounds_layer === undefined ? /^(G0-L|0-)/.test(ln) : ln.startsWith('G0-L' + ex.bounds_layer) || ln.startsWith('0-' + ex.bounds_layer);   // 期待値はグループ 0 の範囲
+        const inGroup0 = (ln: string) => ex.bounds_layer === undefined ? /^0-/.test(ln) : ln.startsWith('0-' + Number(ex.bounds_layer).toString(16).toUpperCase());   // 期待値はグループ 0 の範囲
         const lines = ents.filter((e: any) => e instanceof CadLine && inGroup0(e._props.layerName));
         const xs = lines.flatMap((e: any) => [e.start().x, e.end().x]), ys = lines.flatMap((e: any) => [e.start().y, e.end().y]);
         expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(ex.bounds['0'][0], 6);

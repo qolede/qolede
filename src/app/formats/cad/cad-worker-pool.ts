@@ -298,6 +298,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
     (plain._header && typeof plain._header === 'object' ? plain._header : {});
   const rdoc = new CadDocument(new CadHeader(hdrVars), layers, blocks, entities, paperLayouts, plain._lineTypes);
   if (plain._sxfRasters) rdoc._sxfRasters = plain._sxfRasters;   // 【追加 0.575】
+  if (plain._jww) rdoc._jww = plain._jww;   // 【追加 0.1033】JWW の用紙・レイヤグループ
   if (plain._sxfTitle) rdoc._sxfTitle = plain._sxfTitle;   // 【追加 0.578】
   if (plain._sxfSafName) rdoc._sxfSafName = plain._sxfSafName;   // 【追加 0.579】
   if (plain._sxfFiles) rdoc._sxfFiles = plain._sxfFiles;         // 【追加 0.579】

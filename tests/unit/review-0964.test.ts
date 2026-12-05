@@ -136,9 +136,9 @@ describe('C: CAD', () => {
     const doc: any = await JwwReader.parse(buf, 'x.jww');
     expect(doc.entities().concat(...doc.paperLayouts().map((l: any) => l.entitiesArr)).filter((e: any) => e instanceof CadLine).length).toBe(3);
     const L = doc.layers();
-    expect(L['G0-L0'].visible).toBe(true);
-    expect(L['G0-L1'].visible).toBe(false);
-    expect(L['G1-L0'].visible).toBe(false);
+    expect(L['0-0'].visible).toBe(true);   // 【変更 0.1033】レイヤの名前は Jw_cad と同じ 16 進の番号 (0.1032 までは G0-L0)
+    expect(L['0-1'].visible).toBe(false);
+    expect(L['1-0'].visible).toBe(false);
   });
 });
 

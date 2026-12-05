@@ -28,3 +28,25 @@ export function header(version = 600, opt: { paper?: number; scale?: number[] } 
   return b;
 }
 export const buf = (bytes: number[]) => Uint8Array.from(bytes).buffer as ArrayBuffer;
+/**
+ * 【追加 0.1033】版 700 の見出しを終わりまで (jwdatafmt.txt の並び。ezjww の header_end_v700 と同じ大きさ)。
+ * レイヤ名・グループ名はバイトのまま渡す。色・線種などは 0
+ */
+export function fullHeader(opt: { version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number } = {}) {
+  const ver = opt.version ?? 700;
+  const b: number[] = [...ascii('JwwData.'), ...dw(ver), 0, ...dw(opt.paper ?? 3), ...dw(0)];
+  for (let g = 0; g < 16; g++) {
+    b.push(...dw(2), ...dw(0), ...d(1), ...dw(0));
+    for (let l = 0; l < 16; l++) b.push(...dw(opt.states ? opt.states(g, l) : 2), ...dw(0));
+  }
+  const zero = (n: number) => { for (let i = 0; i < n; i++) b.push(0); };
+  zero(84 + 72);
+  for (let i = 0; i < 256; i++) b.push(...cs(opt.layerNames?.[i] ?? []));
+  for (let i = 0; i < 16; i++) b.push(...cs(opt.groupNames?.[i] ?? []));
+  zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 56 + 80 + 8 + 10 * 8 + 10 * 16 + 8 * 16 + 5 * 20 + 4 * 16 + 44 + 20 + 40 + 32 + 8 + 257 * 8);
+  for (let i = 0; i < 257; i++) { b.push(0); zero(16); }
+  zero(33 * 16);
+  for (let i = 0; i < 33; i++) { b.push(0); zero(4 + 80); }
+  zero(10 * 28 + 32 + 16 + 4 + 48);
+  return b;
+}
