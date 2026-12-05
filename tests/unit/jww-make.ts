@@ -30,9 +30,15 @@ export function header(version = 600, opt: { paper?: number; scale?: number[] } 
 export const buf = (bytes: number[]) => Uint8Array.from(bytes).buffer as ArrayBuffer;
 /**
  * 【追加 0.1033】版 700 の見出しを終わりまで (jwdatafmt.txt の並び。ezjww の header_end_v700 と同じ大きさ)。
- * レイヤ名・グループ名はバイトのまま渡す。色・線種などは 0
+ * レイヤ名・グループ名はバイトのまま渡す。色・線種などは 0。
+ * 【追加 0.1034】線描画の最大幅 (負なら 1/100mm 単位)、プリンタ出力の線幅 0〜9・100〜356、dpi の印 (10 台 300・20 台 600)、
+ * 線種 2〜9 と 16〜19 (形・単位・ピッチ・プリンタのピッチ)、SXF 対応線種 30〜62 (名前・長さ) も渡せる
  */
-export function fullHeader(opt: { version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number } = {}) {
+export function fullHeader(opt: {
+  version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number;
+  maxDraw?: number; pens?: number[]; extPens?: Record<number, number>; dpiFlag?: number; lineTypes?: Record<number, [number, number, number, number]>;
+  sxf?: Record<number, { name: string; mm: number[] }>;
+} = {}) {
   const ver = opt.version ?? 700;
   const b: number[] = [...ascii('JwwData.'), ...dw(ver), 0, ...dw(opt.paper ?? 3), ...dw(0)];
   for (let g = 0; g < 16; g++) {
@@ -40,13 +46,25 @@ export function fullHeader(opt: { version?: number; paper?: number; layerNames?:
     for (let l = 0; l < 16; l++) b.push(...dw(opt.states ? opt.states(g, l) : 2), ...dw(0));
   }
   const zero = (n: number) => { for (let i = 0; i < n; i++) b.push(0); };
-  zero(84 + 72);
+  zero(80); b.push(...dw(opt.maxDraw ?? 0)); zero(72);
   for (let i = 0; i < 256; i++) b.push(...cs(opt.layerNames?.[i] ?? []));
   for (let i = 0; i < 16; i++) b.push(...cs(opt.groupNames?.[i] ?? []));
-  zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 56 + 80 + 8 + 10 * 8 + 10 * 16 + 8 * 16 + 5 * 20 + 4 * 16 + 44 + 20 + 40 + 32 + 8 + 257 * 8);
-  for (let i = 0; i < 257; i++) { b.push(0); zero(16); }
-  zero(33 * 16);
-  for (let i = 0; i < 33; i++) { b.push(0); zero(4 + 80); }
+  zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 56 + 80 + 8 + 10 * 8);
+  for (let n = 0; n < 10; n++) b.push(...dw(0), ...dw(opt.pens?.[n] ?? 0), ...d(0.5));
+  const lt = (n: number) => { const v = opt.lineTypes?.[n] ?? [0, 1, 1, 1]; b.push(...dw(v[0]), ...dw(v[1]), ...dw(v[2]), ...dw(v[3])); };
+  for (let n = 2; n <= 9; n++) lt(n);
+  zero(5 * 20);
+  for (let n = 16; n <= 19; n++) lt(n);
+  for (let i = 0; i < 10; i++) b.push(...dw(0));
+  b.push(...dw(opt.dpiFlag ?? 0));
+  zero(20 + 40 + 32 + 8 + 257 * 8);
+  for (let i = 0; i < 257; i++) b.push(0, ...dw(0), ...dw(opt.extPens?.[i] ?? 0), ...d(0.5));
+  for (let n = 30; n <= 62; n++) lt(n);
+  for (let n = 30; n <= 62; n++) {
+    const x = opt.sxf?.[n];
+    b.push(...cs(ascii(x ? x.name : '')), ...dw(x ? x.mm.length : 0));
+    for (let i = 0; i < 10; i++) b.push(...d(x?.mm[i] ?? 0));
+  }
   zero(10 * 28 + 32 + 16 + 4 + 48);
   return b;
 }

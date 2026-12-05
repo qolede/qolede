@@ -1,5 +1,5 @@
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
-import { JWW_IMAGE_ENTRIES } from '../common/limits';   // 【追加 0.1031】
+import { JWW_IMAGE_ENTRIES, JWW_PEN_WIDTH_MAX } from '../common/limits';   // 【追加 0.1031】【変更 0.1034】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { SxfRaster } from './model';
 import { DocumentPostProcessor } from './post-process';
@@ -59,7 +59,13 @@ export function prefersUtf8(ev: JwwTextEvidence) {
 }
 const trimNul = (s: string) => s.replace(/\0+$/, '');
 /** 【追加 0.1033】見出しから読んだもの (JwwReader.readHeader) */
-export interface JwwHeaderInfo { colors: JwwColors | null; layerNames: string[]; groupNames: string[]; end: number; ev: JwwTextEvidence }
+export interface JwwHeaderInfo {
+  colors: JwwColors | null; layerNames: string[]; groupNames: string[]; end: number; ev: JwwTextEvidence;
+  // 【追加 0.1034】線色 0〜9・100〜356 のプリンタ出力の線幅 (mm。0 は分からない)、線種の形 (番号 → 用紙の mm。正 = 線、負 = 空き)、SXF 対応線種の名前
+  penMm?: number[]; penExtMm?: number[]; lineTypes: Record<number, number[]>; lineTypeNames: Record<number, string>;
+}
+/** 【追加 0.1034】見出しの線種 1 つ (ビットの形・単位のドット数・画面のピッチ・プリンタのピッチ) */
+export interface JwwLinePattern { pattern: number; unit: number; pitch: number; printerPitch: number }
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare view: DataView<any>;
@@ -69,6 +75,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare ev: JwwTextEvidence;      // 【追加 0.1032】cp932 で読む間に集める、UTF-8 らしさの証拠
   declare layerKeys: string[];      // 【追加 0.1033】レイヤの名前 (グループ × 16 + レイヤ)。JwwReader.layerKeys
   declare layerGroupOf: Map<string, number>;   // 【追加 0.1033】レイヤの名前 → グループの番号
+  declare hdr?: JwwHeaderInfo;      // 【追加 0.1034】見出しから読んだもの (線色の線幅・線種)
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
@@ -283,6 +290,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const reader = new JwwBinaryReader(buffer, enc);
     const hdr = JwwReader.readHeader(buffer, enc);   // 【変更 0.1033】色の表 (0.758) に、レイヤ名・グループ名・見出しの終わり (版 700) を足した
     reader.colors = hdr.colors;
+    reader.hdr = hdr;
     for (const k of ['nonAscii', 'utf8Valid', 'seq', 'anomalies'] as const) reader.ev[k] += hdr.ev[k];   // レイヤ名も文字コードの証拠にする (ezjww と同じ)
     reader.layerKeys = JwwReader.layerKeys(hdr.layerNames, hdr.groupNames);
     const magic = String.fromCharCode(...reader.readBytes(8));
@@ -414,7 +422,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       "$MEMO": memo,
       "$PAPERSIZE": String(paperSizeCode)
     });
-    const doc = new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
+    const doc = new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes(hdr.lineTypes));
     // 【追加 0.1033】属性の欄に出す、用紙とレイヤグループ (名前・縮尺。図形のあるグループだけ)
     const used = new Set<number>();
     const mark = (list: CadEntity[]) => { for (const e of list) { const g = reader.layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); } };
@@ -593,8 +601,40 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     2: "JWW_DOT1", 3: "JWW_DOT2", 4: "JWW_DOT3", 5: "JWW_CHAIN1", 6: "JWW_CHAIN2", 7: "JWW_CHAIN3", 8: "JWW_CHAIN4", 9: "JWW_AUX",
     16: "JWW_W6", 17: "JWW_W7", 18: "JWW_W8", 19: "JWW_W9"
   };
-  /** 線種の形 (用紙の mm。正 = 線、負 = 空き) */
-  static jwwLineTypes() {
+  /**
+   * 【追加 0.1034】見出しの線種のビットの形を、用紙の mm の線と空きにする (ezjww の LineTypePattern.runs・printed_segments_mm と同じ)。
+   * 下位 unit ビットが 1 回分で、1 が線、0 が空き。線の始まりから数え、一番長い線を先頭にする (一点鎖線を「長い線・空き・短い線・空き」と読む)。
+   * 1 ビットはプリンタのピッチ ÷ 32 mm。実線・空きだけ・ピッチ 0 は空の配列
+   */
+  static patternMm(x: JwwLinePattern): number[] {
+    const unit = x.unit;
+    if (!(unit >= 1 && unit <= 32) || !(x.printerPitch > 0)) return [];
+    const bit = (i: number) => ((x.pattern >>> (i % unit)) & 1) === 1;
+    let start = -1;
+    for (let i = 0; i < unit; i++) if (bit(i) && !bit(i + unit - 1)) { start = i; break; }
+    if (start < 0) return [];
+    const runs: number[] = [];
+    let cur = true, len = 0;
+    for (let k = 0; k < unit; k++) {
+      const v = bit(start + k);
+      if (v === cur) len++;
+      else { runs.push(len); cur = v; len = 1; }
+    }
+    runs.push(len);
+    let longest = 0;
+    for (let i = 0; i < runs.length; i += 2) if (runs[i] > runs[longest]) longest = i;   // 同じ長さなら前の方
+    const rot = runs.slice(longest).concat(runs.slice(0, longest));
+    const mm = x.printerPitch / 32;
+    return rot.map((r, i) => (i % 2 ? -r : r) * mm);
+  }
+  /** 【追加 0.1034】線種の番号から名前 (図形の lineTypeName と、線種の表のキー)。SXF 対応線種 30〜62 は見出しに形があるものだけ */
+  static lineTypeName(n: number, hdrTypes?: Record<number, number[]>) {
+    if (Object.prototype.hasOwnProperty.call(JwwReader.JWW_LT_NAMES, n)) return JwwReader.JWW_LT_NAMES[n];
+    if (n >= 30 && n <= 62 && hdrTypes && hdrTypes[n]) return 'JWW_SXF' + (n - 30);
+    return '';
+  }
+  /** 線種の形 (用紙の mm。正 = 線、負 = 空き)。【変更 0.1034】見出しに線種の設定があれば、それで置き換える */
+  static jwwLineTypes(hdrTypes: Record<number, number[]> = {}) {
     const t: Record<string, number[]> = {
       "JWW_DOT1": [1.0, -0.7],                       // 点線1 (細かい)
       "JWW_DOT2": [2.0, -1.0],                       // 点線2
@@ -610,6 +650,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     t["JWW_W7"] = t["JWW_CHAIN3"].map(v => v * 2);
     t["JWW_W8"] = t["JWW_CHAIN4"].map(v => v * 2);
     t["JWW_W9"] = t["JWW_AUX"].map(v => v * 2);
+    for (const k of Object.keys(hdrTypes)) {
+      const n = Number(k), name = JwwReader.lineTypeName(n, hdrTypes);
+      if (name && hdrTypes[n].length >= 2) t[name] = hdrTypes[n];
+    }
     return t;
   }
   // -------------------------------------------------------------------------------------------------
@@ -660,7 +704,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 読めない所があれば、そこまでに読めたものを返す
    */
   static readHeader(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932'): JwwHeaderInfo {
-    const info: JwwHeaderInfo = { colors: null, layerNames: [], groupNames: [], end: -1, ev: { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 } };
+    const info: JwwHeaderInfo = { colors: null, layerNames: [], groupNames: [], end: -1, ev: { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 }, lineTypes: {}, lineTypeNames: {} };
     try {
       const r = new JwwBinaryReader(buffer, enc);
       r.setPosition(8);
@@ -693,10 +737,30 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         screen.push(hex(c));
       }
       let ext: string[] | null = null;
+      info.colors = { screen, ext, width100 };
+      info.layerNames = names.slice(0, 256);
+      info.groupNames = names.slice(256);
+      info.ev = r.ev;
+      // 【追加 0.1034】プリンタ出力の線幅 (線色 0〜9) と線種 2〜9・ランダム線 11〜15・倍長線種 16〜19 (ezjww の parse_display_settings と同じ。版 3.00 から)
+      let pens: number[] | null = null, dpi = 0;
+      const pattern = () => ({ pattern: r.readDword() >>> 0, unit: r.readDword(), pitch: r.readDword(), printerPitch: r.readDword() });
+      if (ver >= 300) {
+        pens = [];
+        for (let n = 0; n <= 9; n++) { r.readDword(); pens.push(r.readDword()); r.readDouble(); }   // プリンタ出力色、線幅、実点の半径
+        const std: JwwLinePattern[] = [], dbl: JwwLinePattern[] = [];
+        for (let i = 0; i < 8; i++) std.push(pattern());
+        for (let i = 0; i < 5 * 5; i++) r.readDword();  // ランダム線 (形・振幅・ピッチ・プリンタの振幅・ピッチ)
+        for (let i = 0; i < 4; i++) dbl.push(pattern());
+        if ([...std, ...dbl].every(x => x.unit >= 1 && x.unit <= 32)) {   // 並びがずれた見出しはでたらめな数になる (ezjww の is_plausible)
+          std.forEach((x, i) => { info.lineTypes[2 + i] = JwwReader.patternMm(x); });
+          dbl.forEach((x, i) => { info.lineTypes[16 + i] = JwwReader.patternMm(x); });
+        }
+      }
       if (ver >= 420) {
-        // プリンタ出力色 0〜9、線種 2〜9、ランダム線 11〜15、倍長線種 16〜19、実点の描画〜表示のみレイヤの指定 11 個
-        for (let n = 0; n <= 9; n++) { r.readDword(); r.readDword(); r.readDouble(); }
-        for (let i = 0; i < 8 * 4 + 5 * 5 + 4 * 4 + 11; i++) r.readDword();
+        // 実点の描画〜表示のみレイヤの指定 11 個。最後は版 6.00 から、ドットの線幅の dpi (10 台なら 300、20 台なら 600)
+        const flags: number[] = [];
+        for (let i = 0; i < 11; i++) flags.push(r.readDword());
+        dpi = flags[10] >= 10 && flags[10] <= 19 ? 300 : flags[10] >= 20 && flags[10] <= 29 ? 600 : 0;
         for (let i = 0; i < 5; i++) r.readDword();      // 作図時間、2.5D の視点の設定と水平角 (Ver2.23 以降)
         for (let i = 0; i < 5 + 4; i++) r.readDouble();   // 2.5D の視点 (Ver2.23 以降)、長さ・矩形・半径の最終値 (Ver2.25 以降)
         r.readDword(); r.readDword();                   // ソリッドの任意色 (Ver2.30 以降)
@@ -706,18 +770,38 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           if (!ok(c)) { ext = null; break; }
           ext.push(hex(c));
         }
+        info.colors.ext = ext;
       }
-      info.colors = { screen, ext, width100 };
-      info.layerNames = names.slice(0, 256);
-      info.groupNames = names.slice(256);
-      info.ev = r.ev;
-      if (ver >= 700 && ext) {
+      // 【追加 0.1034】線色ごとのプリンタ出力の線幅 (mm)。1/100mm 単位の図面はそのまま、ドットの図面は記録した dpi で換算する。
+      //   dpi の分からない図面 (版 6.00 より前) は、今までの線色ごとの既定の太さのまま (ezjww の printer_width_mm と同じ)
+      const toMm = (w: number) => (w > 0 && w <= JWW_PEN_WIDTH_MAX ? (width100 ? w / 100 : dpi ? w * 25.4 / dpi : 0) : 0);
+      if (pens) info.penMm = pens.map(toMm);
+      if (ver >= 420 && ext) {
         const skip = (n: number) => { if (n > r.remaining()) throw new FormatError('EOF'); r.setPosition(r.position() + n); };
-        for (let n = 0; n <= 256; n++) { r.readCString(true); skip(16); }   // SXF 対応拡張線色の名前、プリンタ出力色・線幅・点半径
-        skip(33 * 16);                                  // SXF 対応線種のパターン
-        for (let n = 0; n < 33; n++) { r.readCString(true); skip(4 + 10 * 8); }   // SXF 対応線種の名前、区切りの数、ピッチ 10
-        skip(10 * 28 + 32 + 16 + 4 + 48);              // 文字の大きさの既定 10 種、文字の位置の整理など
-        info.end = r.position();
+        // SXF 対応拡張線色の名前、プリンタ出力色・線幅・点半径 (線色 100〜356)
+        const extW: number[] = [];
+        for (let n = 0; n <= 256; n++) { r.readCString(true); r.readDword(); extW.push(r.readDword()); r.readDouble(); }
+        // SXF 対応線種 30〜62 のパターン、名前・区切りの数・長さ (用紙の mm) 10 個
+        const sxfP: JwwLinePattern[] = [];
+        for (let n = 0; n < 33; n++) sxfP.push(pattern());
+        const sxf: Array<{ name: string; mm: number[] }> = [];
+        for (let n = 0; n < 33; n++) {
+          const name = r.readCString(true), segs = r.readDword();
+          const len: number[] = [];
+          for (let i = 0; i < 10; i++) len.push(r.readDouble());
+          if (segs > 10 || len.some(v => !isFinite(v) || v < 0)) throw new FormatError('JWW: SXF 対応線種の定義が読めません');
+          sxf.push({ name, mm: len.slice(0, segs) });
+        }
+        info.penExtMm = extW.map(toMm);
+        sxf.forEach((x, n) => {
+          const seg = x.mm.length >= 2 ? x.mm : (sxfP[n].unit >= 1 && sxfP[n].unit <= 32 ? JwwReader.patternMm(sxfP[n]).map(Math.abs) : []);
+          if (seg.length >= 2 && seg.some(v => v > 0)) info.lineTypes[30 + n] = seg.map((v, i) => (i % 2 ? -v : v));
+          if (x.name) info.lineTypeNames[30 + n] = x.name;
+        });
+        if (ver >= 700) {
+          skip(10 * 28 + 32 + 16 + 4 + 48);            // 文字の大きさの既定 10 種、文字の位置の整理など
+          info.end = r.position();
+        }
       }
     } catch (e) {
       ParseWarn.skip("JwwReader.readHeader", e);
@@ -740,10 +824,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     reader.readWord();   // 属性のフラグ (使わない。読み進めるだけ)
     const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
     let lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
+    // 【追加 0.1034】見出しの線色ごとのプリンタ出力の線幅 (1/100mm 単位か、記録した dpi のドット)。Jw_cad は図形の線幅が 0 なら線色の線幅で印刷する。
+    //   0.1033 までは見出しを見ずに、線色ごとの決まった太さ (上の表) にしていた
+    const hp = reader.hdr ? (colorNum >= 100 ? reader.hdr.penExtMm?.[colorNum - 100] : reader.hdr.penMm?.[colorNum]) : 0;
+    if (hp && hp > 0) lwMm = hp;
     // 【追加 0.758】図形ごとの線幅 (線色幅 WORD)。見出しが「線幅を 1/100mm 単位とする」の図面で 0 でないときだけ、値 ÷ 100 mm を使う
     // (0 は線色ごとの幅)。1/100mm 単位でない図面での値の意味は仕様から読み取れないので使わない。文字ではこの WORD は寸法値設定の印
     if (!isText && width > 0 && reader.colors && reader.colors.width100) lwMm = width / 100;
-    const lineType = Object.prototype.hasOwnProperty.call(JwwReader.JWW_LT_NAMES, lineStyle) ? JwwReader.JWW_LT_NAMES[lineStyle] : "";
+    const lineType = JwwReader.lineTypeName(lineStyle, reader.hdr?.lineTypes);   // 【変更 0.1034】SXF 対応線種 30〜62 も (見出しに形があるもの)
     // 【変更 0.758】線色 0〜9 は今までどおり印刷向けの色 (1〜7 は黒、8 は灰、9 は薄灰) にし、jw_cad の画面の色を jwwScreenColor に持つ
     // (設定で切り替える)。線色 100 以上の SXF の拡張線色は、見出しの拡張線色の表 (無ければ SXF の標準 16 色) から引く。
     // 0.670 までは番号から 100 を引いて 0〜9 の表に当てていたので、SXF の赤も黒になり、白 (8) と牡丹 (9) は灰になっていた。
