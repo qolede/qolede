@@ -1287,7 +1287,11 @@ export class CadText extends CadEntity {
 // 存在範囲の折線 (5 点) を作図グループに入れ、そのグループに属性「画像」(値はファイル名) を付ける。
 // 付け方は 2 つ: グループ名に書く $$ATRU$$図形識別番号$$図形名称$$画像$$ファイル名$$STR と、
 // 属性ファイル (SAF) に書く $$ATRF$$図形識別番号。後者の file は SAF を読むまで null。
-export interface SxfRaster { figId: string; name: string; file: string | null; }
+export interface SxfRaster {
+  figId: string; name: string; file: string | null;
+  // 【追加 0.1031】JWW の画像 (^@BM)。embedded = 図面に同梱 (%temp%)、data = 同梱の中身 (無ければ同梱の一覧に無い)、packed = 圧縮してある (.gz)
+  embedded?: boolean; data?: Uint8Array; packed?: boolean;
+}
 /** 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */
 export type SxfTitle = Array<[string, string]>;
 // 【追加 0.579】属性付加機構の添付名を分けたもの。無い欄は空文字

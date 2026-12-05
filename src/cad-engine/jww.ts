@@ -1,7 +1,11 @@
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
+import { JWW_IMAGE_ENTRIES } from '../common/limits';   // 【追加 0.1031】
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
+import type { SxfRaster } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
+/** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
+export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
 /**
  * Low-level binary reader for JWW (Jw_cad) files.
@@ -235,15 +239,17 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const mfc = new MfcClassTracker();
     let entities: CadEntity[] = [];
     const blocks: Record<string, CadBlock> = {};
+    let listDone = true;   // 【追加 0.1031】図形の一覧を終わりまで読めたか (読めなければ後ろの部分図・画像の場所が分からない)
     for (let i = 0; i < entityCount; i++) {
       // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
       let className;
-      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); break; }
+      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); listDone = false; break; }
       if (!className) continue;   // 【変更 0.1030】空のオブジェクトは番号を使わない (0.1029 までは 1 つ進めていた)
       try {
         JwwReader.parseEntityInto(reader, className, version, entities);
       } catch (e) {
         ParseWarn.skip("JwwReader.parseEntityInto", e);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
+        listDone = false;
         break;
       }
     }
@@ -257,7 +263,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
     // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
     entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
-    JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
+    const blocksDone = JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
+    // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
+    const images = version >= 700 && listDone && blocksDone ? JwwReader.readImageList(reader) : [];
+    const rasters = JwwReader.placeImages(entities, blocks, images);
     JwwReader.applyTextHeightCorrection(entities, blocks);
     const expanded = [];
     const toRemove = new Set();
@@ -308,7 +317,99 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       "$MEMO": memo,
       "$PAPERSIZE": String(paperSizeCode)
     });
-    return new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
+    const doc = new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
+    if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
+    return doc;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1031】版 700 の同梱画像の一覧 (jwdatafmt.txt の「同梱画像ファイルの個数」から)。DWORD の個数、
+   * 1 つごとに CString のファイル名・DWORD の大きさ・中身。名前が .gz で終わるものは圧縮してある (展開は表示する側)。
+   * 個数がありえない (1 万を超える) ときと、途中で切れたときは、読めた分だけ返す (図面そのものは読めている)
+   */
+  static readImageList(reader: JwwBinaryReader): JwwImage[] {
+    const out: JwwImage[] = [];
+    try {
+      if (reader.remaining() < 4) return out;
+      const n = reader.readDword() >>> 0;
+      if (n > JWW_IMAGE_ENTRIES) throw new FormatError('JWW: 同梱画像の個数がありえません: ' + n);
+      for (let i = 0; i < n; i++) {
+        const name = reader.readCString();
+        const size = reader.readDword() >>> 0;
+        out.push({ name, data: reader.readBytes(size).slice() });   // 図面の全体を Worker から渡さないよう写す
+      }
+    } catch (e) {
+      ParseWarn.skip('JwwReader.readImageList', e);
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1031】同梱画像の名前を、画像を置く文字の名前と比べる形にする (フォルダ・.gz を除き、大文字小文字を問わない) */
+  static imageKey(name: string) {
+    const base = name.split(/[\\/]/).pop() || name;
+    return base.replace(/\.gz$/i, '').toLowerCase();
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1031】画像を置く文字「^@BM<ファイル>,<幅>,<高さ>[,切り抜き・透過などの値]」を、画像の範囲の枠 (閉じた折線) に替える。
+   * 幅と高さは用紙の mm、文字の始点が画像の左下で、文字の角度で回す (Jw_cad の画像編集。後ろの値は意味が分からないので使わない)。
+   * ファイルが「%temp%」で始まるものは図面に同梱した画像 (同じ名前か .gz を付けた名前)、ほかは図面と同じフォルダから探す。
+   * 枠は SXF のラスタと同じに青くし、画像を描けたら枠の代わりに画像を描く。ほかの「^@」で始まる文字は Jw_cad の指示なので描かない。
+   * 0.1030 までは、どれも文字のまま描いていた
+   */
+  static placeImages(entities: CadEntity[], blocks: Record<string, CadBlock>, images: JwwImage[]): SxfRaster[] {
+    const rasters: SxfRaster[] = [];
+    const byName = new Map<string, JwwImage>();
+    for (const im of images) if (!byName.has(JwwReader.imageKey(im.name))) byName.set(JwwReader.imageKey(im.name), im);
+    const done = new Set<CadEntity[]>();
+    const fix = (list: CadEntity[]) => {
+      if (done.has(list)) return;   // 同じ部分図を 2 つの名前で登録しているので、1 回だけ直す
+      done.add(list);
+      let drop = 0;
+      for (let i = 0; i < list.length; i++) {   // 図面の順に番号を付ける
+        const e = list[i];
+        if (!(e instanceof CadText) || !e.text().startsWith('^@')) continue;
+        const ref = JwwReader.parseImageText(e.text());
+        if (!ref) { drop++; continue; }
+        const p0 = e.position(), r = e.rotation() * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+        const at = (u: number, v: number) => new CadPolyline.Vertex(new Point2D(p0.x + u * c - v * s, p0.y + u * s + v * c));
+        // 左下・左上・右上・右下 (描く側は第 2 点を画像の左上、第 3 点を右上、第 1 点を左下とする)
+        const props = e.properties();   // 文字ごとに作った属性なので、そのまま枠に使う
+        props.lineTypeName = '';
+        props.rasterIdx = rasters.length;
+        props.rasterColor = props.color;   // SXF のラスタと同じ青 (sxf-sfc の markRasterBlue。描けた画像は枠の代わりに描く)
+        props.color = CadColor.of('#0000FF');
+        delete props.jwwScreenColor;
+        list[i] = new CadPolyline([at(0, 0), at(0, ref.height), at(ref.width, ref.height), at(ref.width, 0)], true, props);
+        const embedded = /^%temp%/i.test(ref.path);
+        const file = (embedded ? ref.path.slice(6) : ref.path).split(/[\\/]/).pop() || null;
+        const r0: SxfRaster = { figId: '', name: ref.path, file };
+        if (embedded) {
+          r0.embedded = true;
+          const im = file ? byName.get(JwwReader.imageKey(file)) : undefined;
+          if (im) { r0.data = im.data; r0.packed = /\.gz$/i.test(im.name); }
+        }
+        rasters.push(r0);
+      }
+      if (drop) {   // 描かない「^@」の文字を除く (同じ配列のまま。部分図は 2 つの名前で同じ配列を持つ)
+        let k = 0;
+        for (const e of list) if (!(e instanceof CadText && e.text().startsWith('^@'))) list[k++] = e;
+        list.length = k;
+      }
+    };
+    fix(entities);
+    for (const k of Object.keys(blocks)) fix(blocks[k].entities());
+    return rasters;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1031】「^@BM<ファイル>,<幅>,<高さ>[,...]」を読む。画像でない「^@」の文字・幅か高さが数でないもの・0 のものは null */
+  static parseImageText(text: string): { path: string; width: number; height: number; extra: string[] } | null {
+    if (!text.startsWith('^@BM')) return null;
+    const parts = text.slice(4).split(',');
+    if (parts.length < 3) return null;
+    const path = parts[0], width = Number(parts[1].trim()), height = Number(parts[2].trim());
+    if (!path || parts[1].trim() === '' || parts[2].trim() === '' || !isFinite(width) || !isFinite(height) || width === 0 || height === 0) return null;   // 大きさ 0 は描けない
+    return { path, width, height, extra: parts.slice(3).map(x => x.trim()) };
   }
   // -------------------------------------------------------------------------------------------------
   // 【バグ修正 0.131】要素数を WORD 1 個としてしか読んでいなかった。
@@ -767,8 +868,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Block definitions (CDataList) ----
-  static parseBlockDefinitions(reader: JwwBinaryReader, mfc: MfcClassTracker, blocks: Record<string, CadBlock>, version: number) {
-    if (reader.remaining() < 2) return;
+  /** 【変更 0.1031】終わりまで読めたら true を返す (後ろに続く同梱画像を読むかどうか) */
+  static parseBlockDefinitions(reader: JwwBinaryReader, mfc: MfcClassTracker, blocks: Record<string, CadBlock>, version: number): boolean {
+    if (reader.remaining() < 2) return false;
     // 【変更 0.1030】件数は MFC の ReadCount (WORD。0xFFFF なら続く DWORD)。部分図の中の図形の件数も同じ。
     //   0.1029 までは WORD だけを読み、10,000 件を超えたら部分図を全部捨てていた (ezjww の issue #17 と同じ不具合)。
     //   件数で先に場所を取らず、読めた分だけ足す。壊れた件数でもファイルの終わりで止まる。
@@ -780,7 +882,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       for (let i = 0; i < bCnt; i++) {
         const cls = JwwReader.readMfcClassTag(reader, mfc);
         if (cls === '') continue;
-        if (cls !== "CDataList") break;
+        if (cls !== "CDataList") return false;
         JwwReader.readCDataBase(reader, version);
         const bNum = reader.readDword();
         reader.readDword();   // 参照されているか
@@ -788,6 +890,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         const bName = reader.readCString(),
           nCnt = JwwReader.readCount(reader);
         const bEnts: CadEntity[] = [];
+        let done = true;
         for (let j = 0; j < nCnt; j++) {
           const nCls = JwwReader.readMfcClassTag(reader, mfc);
           if (!nCls) continue;
@@ -795,6 +898,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
             JwwReader.parseEntityInto(reader, nCls, version, bEnts);
           } catch (e) {
             ParseWarn.skip("JwwReader.blockEntity", e);
+            done = false;
             break;
           }
         }
@@ -804,9 +908,12 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         if (name !== "BLOCK_" + bNum) {
           blocks["BLOCK_" + bNum] = new CadBlock("BLOCK_" + bNum, new Point2D(0, 0), bEnts);
         }
+        if (!done) return false;
       }
+      return true;
     } catch (e) {
       ParseWarn.skip("JwwReader.parseBlockDefinitions", e);   // 【変更 0.1030】読めた部分図は残す (console.warn だけだった)
+      return false;
     }
   }
   // -------------------------------------------------------------------------------------------------
