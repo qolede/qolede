@@ -118,6 +118,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | pixelmatch | ISC | [github.com/mapbox/pixelmatch](https://github.com/mapbox/pixelmatch) | 画面の比較 |
 | pngjs | MIT | [github.com/pngjs/pngjs](https://github.com/pngjs/pngjs) | 画面の比較 |
 | PostCSS | MIT | [github.com/postcss/postcss](https://github.com/postcss/postcss) | CSS の確かめ |
+| cad-geometry-test-suite | MIT | [github.com/Coreyk888/cad-geometry-test-suite](https://github.com/Coreyk888/cad-geometry-test-suite) | CAD の試験の見本集。試験のときに取ってくる (同梱しない、`tests/fixtures/cgts-fetch.mjs`) |
 | tifffile・Pillow・NumPy・imagecodecs・laspy・lazrs (Python) | BSD-3-Clause・BSD-2-Clause・MIT-CMU・Apache-2.0 ほか | [pypi.org](https://pypi.org/) | 試験の見本の作成と答え合わせ (`tests/fixtures/*.py`) |
 
 ## 6. 注記 Notes
