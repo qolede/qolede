@@ -311,6 +311,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         const t: string[] = [];
         if (pw && pw.count > 0) t.push('解析中に ' + pw.count.toLocaleString() + ' 件を読み飛ばした');
         if (pw && pw.solids > 0) t.push('描けない 3D のソリッド・サーフェス・メッシュが ' + pw.solids.toLocaleString() + ' 個');
+        // 【追加 0.1086】独自の図形 (Civil 3D の AECC_* など) を、図面に入っていた代理図形 (作ったソフトが描いた結果の線と文字) で描いたこと
+        if (pw && pw.proxies > 0) t.push('独自の図形 ' + pw.proxies.toLocaleString() + ' 個を、図面に入っていた代理図形で描いた');
         if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
         ReadLog.put(path, fileData.name, fileData.id, 'cad', t, true);
       }

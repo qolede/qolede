@@ -133,6 +133,9 @@ export const DWG_LAYER_ENTRIES = 65536;              // DWG の表の件数
 export const DWG_SECTION_BYTES = mb(256);           // 【追加 0.760】DWG の 1 つの節・ページを展開した後の大きさ (記録を信じて 2 GB 近く確保しないため)
 export const DWG_POLY_POINTS = 2000000;              // DWG の LWPOLYLINE・SPLINE の点・ノットなどの数 (0.857)
 export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形の中の件数 (ハッチの頂点・引出線の点など。0.580)
+export const CAD_PROXY_GFX_BYTES = mb(16);          // 【追加 0.1086】図形 1 つの代理図形 (proxy graphics) を読む大きさの上限 (超えたら読まずに飛ばす)
+export const CAD_PROXY_GFX_PRIMS = 200000;           // 【追加 0.1086】図形 1 つの代理図形から作る図形の数の上限 (Civil 3D の地形の面の辺など)
+export const CAD_PROXY_GFX_DEPTH = 64;               // 【追加 0.1086】代理図形の変換 (PUSH_MODELXFORM) の入れ子の深さ
 
 // ---- TIFF ----
 export const TIFF_FILE_BYTES = mb(100);             // 開くファイルの大きさ
