@@ -6,6 +6,7 @@ import type { CadEntity } from './model';
 import { BaseDwgParser } from './dwg-base';
 import { DwgBitReader, DwgDecompressor } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
+import { readAcDsSolids } from './dwg-acds';   // 【追加 0.1090】
 // =================================================================================================
 // ====== DWG R2010 Parser ======
 /**
@@ -101,7 +102,10 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     if (!secMapPage) throw new FormatError("Section map page not found");
     const secMapData = this.readSystemSection(secMapPage.addr, 0x4163003B);
     // 【変更 0.970】区画の組み立ては R2004 と共通 (DwgHelpers.readR2004DataSections)。ページの始まりの位置・0 だけのページ・区画の大きさ・暗号化 (仕様書 4.5)
-    const secs = DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), ["AcDb:AcDbObjects", "AcDb:Handles", "AcDb:Header", "AcDb:Classes"]);
+    const secs = DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), ["AcDb:AcDbObjects", "AcDb:Handles", "AcDb:Header", "AcDb:Classes", "AcDb:AcDsPrototype_1b"]);
+    // 【追加 0.1090】R2013 以降は立体の形 (ACIS) がデータの保管庫にある
+    const acds = secs.get("AcDb:AcDsPrototype_1b");
+    if (acds && this.ver >= 27) { try { this.acdsSolids = readAcDsSolids(acds); } catch (e) { ParseWarn.skip('Dwg2010Parser.acds', e); } }
     const objs = secs.get("AcDb:AcDbObjects");
     if (objs) this.objectsData = objs;
     const handles = secs.get("AcDb:Handles");
