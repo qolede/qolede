@@ -56,6 +56,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   'flat-pptx': { label: 'PowerPoint プレゼンテーション (フラット XML)', ext: 'xml', exts: ['xml'] },
   'flat-xlsx': { label: 'Excel ブック (フラット XML)', ext: 'xml', exts: ['xml'] },
   xmlss: { label: 'Excel XML スプレッドシート 2003', ext: 'xml', exts: ['xml'] },   // 【追加 0.1137】
+  wordml: { label: 'Word 2003 XML 文書', ext: 'xml', exts: ['xml'] },   // 【追加 0.1138】
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
@@ -132,7 +133,7 @@ export const FormatId = {
     // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)
     if (ext === 'xml') {
       const fk = OfficeCore.officeXmlKindOf(u8);   // 【変更 0.1137】XML スプレッドシート 2003 も
-      if (fk) return { key: fk === 'xmlss' ? 'xmlss' : 'flat-' + fk };
+      if (fk) return { key: fk === 'xmlss' || fk === 'wordml' ? fk : 'flat-' + fk };   // 【変更 0.1138】wordml
     }
     if (a8 === '\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1') {
       if (/^(jtd|jtt)$/.test(ext)) return { key: 'jtd' };

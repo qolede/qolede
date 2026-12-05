@@ -8,6 +8,7 @@
 // 部品の XML は、元の文字を切り出して使う (読み直して書き出すと、名前空間の宣言などが変わることがあるため)。
 // =================================================================================================
 import { crc32 } from '../common/zip';
+import { decodeXmlBytes } from './prelude';   // 【変更 0.1138】0.1136 は同じ働きの関数をここに持っていた
 import { isSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 
 /** 先頭の文字 (数 KB) から、フラット XML の Office 文書の種類を見分ける。違えば null */
@@ -106,17 +107,22 @@ export function partsToZip(parts: FlatPart[]): Uint8Array {
   return out;
 }
 
-const decodeXmlBytes = (b: Uint8Array) => (b[0] === 0xFF && b[1] === 0xFE) ? new TextDecoder('utf-16le').decode(b) : (b[0] === 0xFE && b[1] === 0xFF) ? new TextDecoder('utf-16be').decode(b) : new TextDecoder('utf-8').decode(b);
-
 /** 先頭のバイト列 (8 KB ほど) から、フラット XML の Office 文書の種類を見分ける (UTF-8・UTF-16) */
 export function flatOpcKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | null {
   return flatOpcKind(decodeXmlBytes(head.subarray(0, 8192 & ~1)));
 }
 
-/** 【追加 0.1137】.xml の Office 文書の種類 (フラット XML は docx・pptx・xlsx、XML スプレッドシート 2003 は xmlss)。違えば null */
-export function officeXmlKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | 'xmlss' | null {
+/** 【追加 0.1138】先頭の文字 (数 KB) が Word 2003 の XML 文書 (<w:wordDocument>) か */
+export function isWordMl2003(head: string): boolean {
+  const h = head.replace(/^\uFEFF/, '');
+  return /<(?:[\w.-]+:)?wordDocument\b[^>]*xmlns(?::[\w.-]+)?="http:\/\/schemas\.microsoft\.com\/office\/word\/2003\/wordml"/.test(h);
+}
+
+/** 【追加 0.1137】.xml の Office 文書の種類 (フラット XML は docx・pptx・xlsx、XML スプレッドシート 2003 は xmlss)。違えば null。
+ * 【変更 0.1138】Word 2003 の XML 文書は wordml */
+export function officeXmlKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | 'xmlss' | 'wordml' | null {
   const h = decodeXmlBytes(head.subarray(0, 8192 & ~1));
-  return flatOpcKind(h) || (isSpreadsheetMl(h) ? 'xmlss' : null);
+  return flatOpcKind(h) || (isSpreadsheetMl(h) ? 'xmlss' : (isWordMl2003(h) ? 'wordml' : null));
 }
 
 /** フラット XML のバイト列を、docx・pptx・xlsx の ZIP にする (種類が違えば null) */
