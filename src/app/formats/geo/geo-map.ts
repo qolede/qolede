@@ -13,6 +13,7 @@ import { FormatError, failReason } from '../../../common/errors';   // 【追加
 import * as L from 'leaflet';
 import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { PlaneCoords } from './plane-coords';
+import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -24,11 +25,15 @@ type Geom =
 interface FeatStyle { fill?: boolean; stroke?: boolean; color?: string; fillColor?: string; opacity?: number; fillOpacity?: number; weight?: number }
 interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null; style?: FeatStyle }
 // plane: 平面直角座標があったとき。auto は座標系の名前から決めた系 (1 つに決まらなければ null)、need は系を選ばないと描けない図形があること
-interface Conv { features: Feat[]; notes: string[]; plane?: { auto: number | null; need: boolean; outside: number } }
+interface Conv { features: Feat[]; notes: string[]; plane?: { auto: number | null; need: boolean; outside: number }; overlays?: GroundOverlay[] }
+/** 【追加 0.1116】KML の GroundOverlay (地図に貼る画像)。corners は 左下・右下・右上・左上 の [経度, 緯度] */
+export interface GroundOverlay { href: string; corners: Pos[]; opacity: number; name: string; quad: boolean; order: number }
+/** 【追加 0.1116】KMZ の中の画像を取り出す (href は KML に書かれたまま)。読めなければ null */
+export type OverlayRes = (href: string) => Promise<Blob | null>;
 export interface PlaneOpts { zone?: number | null; swap?: boolean }
 
-const GEO_EXT = ['geojson', 'kml', 'gml'];
-const GEOJSON_TYPES = ['FeatureCollection', 'Feature', 'Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection'];   // 【追加 0.691】
+const GEO_EXT = ['geojson', 'kml', 'gml', 'topojson'];   // 【変更 0.1116】topojson
+const GEOJSON_TYPES = ['Topology', 'FeatureCollection', 'Feature', 'Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection'];   // 【追加 0.691】
 export const TILES = {
   std: { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', max: 18, label: '標準地図' },
   photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', max: 18, label: '写真' }
@@ -62,6 +67,80 @@ export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean }
   return null;
 }
 
+// 【追加 0.1116】LatLonBox の 4 隅 (左下・右下・右上・左上、[経度, 緯度])。rotation は箱の中心まわりの反時計回りの角度 (度)。
+// 回すときは東西の度を cos(緯度) で縮めた平らな面で回す (箱の形が地図の上で崩れないように)
+export function overlayCorners(n: number, s: number, e: number, w: number, rot: number): Pos[] {
+  const cx = (e + w) / 2, cy = (n + s) / 2, k = Math.max(Math.cos(cy * Math.PI / 180), 0.01);
+  const hx = (e - w) / 2 * k, hy = (n - s) / 2;
+  const a = rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+  return ([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]] as Pos[]).map(([x, y]) => [cx + (x * c - y * sn) / k, cy + x * sn + y * c] as Pos);
+}
+// 【追加 0.1116】KMZ の中の画像の名前を、KML の場所から決める (相対の名前・./・../ と %xx)。外 (http・file・絶対の道) は null
+export function kmzEntryOf(href: string, kmlPath: string): string | null {
+  let h = href.trim();
+  if (!h || /^[a-z][a-z0-9+.-]*:/i.test(h) || h.startsWith('/') || h.startsWith('\\')) return null;
+  try { h = decodeURIComponent(h); } catch (e) { /* そのまま */ }
+  h = h.replace(/\\/g, '/').split(/[?#]/)[0];
+  const parts = kmlPath.replace(/\\/g, '/').split('/').slice(0, -1);
+  for (const p of h.split('/')) {
+    if (p === '' || p === '.') continue;
+    if (p === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(p);
+  }
+  return parts.join('/');
+}
+
+const kmzEntryOfAny = (href: string) => kmzEntryOf(href, '') !== null;
+const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, lat)) * Math.PI / 360));
+// 【追加 0.1116】地図の画像を、Leaflet の画像の層 (北が上の箱) に貼れる形にする。返すのは画像の URL と箱 ([[南, 西], [北, 東]])
+export async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Promise<{ url: string; bounds: L.LatLngBoundsExpression }> {
+  const [ll, lr, ur, ul] = o.corners;
+  const lons = o.corners.map(p => p[0]), lats = o.corners.map(p => p[1]);
+  const W0 = Math.min(...lons), E0 = Math.max(...lons), S0 = Math.min(...lats), N0 = Math.max(...lats);
+  const eps = 1e-12 + (E0 - W0 + N0 - S0) * 1e-9;
+  const upright = Math.abs(ll[1] - lr[1]) < eps && Math.abs(ul[1] - ur[1]) < eps && Math.abs(ll[0] - ul[0]) < eps && Math.abs(lr[0] - ur[0]) < eps && ul[1] > ll[1] && lr[0] > ll[0];
+  const bounds: L.LatLngBoundsExpression = [[S0, W0], [N0, E0]];
+  if (upright) return { url: URL.createObjectURL(blob), bounds };
+  // 描き直す画像の大きさ: 元の画像の画素の細かさを保ち、長い辺は OVERLAY_CANVAS_PX まで
+  const yN = mercY(N0), yS = mercY(S0);
+  const wDeg = E0 - W0, hMerc = (yN - yS) * 180 / Math.PI;
+  const side = Math.hypot(lr[0] - ll[0], (mercY(lr[1]) - mercY(ll[1])) * 180 / Math.PI) || wDeg;
+  const per = img.width / side;   // 1 度あたりの画素
+  let cw = Math.max(1, Math.round(wDeg * per)), ch = Math.max(1, Math.round(hMerc * per));
+  const f = Math.min(1, OVERLAY_CANVAS_PX / Math.max(cw, ch));
+  cw = Math.max(1, Math.round(cw * f)); ch = Math.max(1, Math.round(ch * f));
+  const toC = (p: Pos): [number, number] => [(p[0] - W0) / (wDeg || 1) * cw, (yN - mercY(p[1])) / ((yN - yS) || 1) * ch];
+  const cv = document.createElement('canvas');
+  cv.width = cw; cv.height = ch;
+  const g = cv.getContext('2d');
+  if (!g) throw new Error('画像を描く場所を作れません');
+  const iw = img.width, ih = img.height;
+  // 画像の左上・右上・左下・右下 → 地図の左上・右上・左下・右下。三角形 (左上・右上・左下) と (右上・右下・左下)
+  const tri = (s0: [number, number], s1: [number, number], s2: [number, number], d0: Pos, d1: Pos, d2: Pos) => {
+    const [x0, y0] = toC(d0), [x1, y1] = toC(d1), [x2, y2] = toC(d2);
+    const [u0, v0] = s0, [u1, v1] = s1, [u2, v2] = s2;
+    const den = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0);
+    if (!den) return;
+    const a = ((x1 - x0) * (v2 - v0) - (x2 - x0) * (v1 - v0)) / den, c = ((x2 - x0) * (u1 - u0) - (x1 - x0) * (u2 - u0)) / den;
+    const b = ((y1 - y0) * (v2 - v0) - (y2 - y0) * (v1 - v0)) / den, d = ((y2 - y0) * (u1 - u0) - (y1 - y0) * (u2 - u0)) / den;
+    g.save();
+    // 切り抜きは重心から 0.75 画素だけ外へ広げる (2 つの三角形の継ぎ目に、ぼかしの薄い線が出ないように)
+    const mx = (x0 + x1 + x2) / 3, my = (y0 + y1 + y2) / 3;
+    const out = (x: number, y: number): [number, number] => { const d = Math.hypot(x - mx, y - my) || 1; return [x + (x - mx) / d * 0.75, y + (y - my) / d * 0.75]; };
+    const [p0, p1, p2] = [out(x0, y0), out(x1, y1), out(x2, y2)];
+    g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.closePath();
+    g.clip();
+    g.setTransform(a, b, c, d, x0 - a * u0 - c * v0, y0 - b * u0 - d * v0);
+    g.drawImage(img, 0, 0);
+    g.restore();
+  };
+  tri([0, 0], [iw, 0], [0, ih], ul, ur, ll);
+  tri([iw, 0], [iw, ih], [0, ih], ur, lr, ll);
+  const out = await new Promise<Blob | null>(r => cv.toBlob(r, 'image/png'));
+  cv.width = 0; cv.height = 0;
+  if (!out) throw new Error('画像を作れません');
+  return { url: URL.createObjectURL(out), bounds };
+}
+
 // Leaflet の CSS は、地図を出すときに 1 度だけ入れる (【追加 0.484】LandXML の地図とそろえて使う)
 export function ensureLeafletCss() {
   if (!document.getElementById('qd-leaflet-css')) {
@@ -83,6 +162,9 @@ export const GeoMap = {
   bounds: null as L.LatLngBounds | null,
   count: 0,
   base: 'std' as keyof typeof TILES,
+  // 【追加 0.1116】KMZ の中の画像を読む口 (KMZ を見ているときだけ) と、貼った画像の URL (片付けで返す)
+  res: null as OverlayRes | null,
+  urls: [] as string[],
   // 【追加 0.575】平面直角の GML で利用者が選んだ系と X↔Y (同じ文書を見ている間だけ覚える)
   planeText: null as string | null,
   planeExt: '',
@@ -96,7 +178,7 @@ export const GeoMap = {
     // 0.680 までは先頭 4 KB の中に type が無いと地図にできず、属性が長く type が後ろにある GeoJSON で「地図」が出なかった (0.680 のレビューの GeoJSON 形式判定)
     if (ext === 'json' && text) {
       try { const v = JSON.parse(text); return !!v && typeof v === 'object' && GEOJSON_TYPES.includes(v.type); } catch (e) { /* 途中まで: 文字で探す */ }
-      return /"type"\s*:\s*"(FeatureCollection|Feature)"/.test(text);
+      return /"type"\s*:\s*"(FeatureCollection|Feature|Topology)"/.test(text);   // 【変更 0.1116】TopoJSON (Topology)
     }
     if (ext === 'xml' && text) return GeoMap.looksGml(text);   // 【追加 0.575】
     return false;
@@ -115,6 +197,7 @@ export const GeoMap = {
   },
   fromGeoJson(text: string): Conv {
     const v = JSON.parse(text);
+    if (v && v.type === 'Topology') return GeoMap.fromTopoJson(v);   // 【追加 0.1116】
     const notes: string[] = [];
     const crs = v && v.crs && v.crs.properties && String(v.crs.properties.name || '');
     if (crs && !/(CRS84|4326|6668|4612|6697)$/.test(crs)) notes.push('座標系 ' + crs + ' は経緯度でないかもしれません');
@@ -126,6 +209,67 @@ export const GeoMap = {
     else if (v && v.type === 'GeometryCollection' && Array.isArray(v.geometries)) feats = [{ type: 'Feature', properties: {}, geometry: v }];
     return { features: feats.filter(f => f && typeof f === 'object'), notes };
   },
+  // 【追加 0.1116】TopoJSON (topojson-specification 1.0): 線は共有の弧 (arcs) の番号の並びで、~i (負) は i 番の弧を逆向きに使う。
+  // transform (scale・translate) があれば、弧の点は前の点からの差 (整数) で、点の図形の座標はそのまま整数 (どちらも x × scale + translate)。
+  // objects のそれぞれを地物の集まりとして GeoJSON の形に直す (objects が 2 つ以上なら、どれから来たかを属性「オブジェクト」に入れる)
+  fromTopoJson(t: any): Conv {
+    const notes: string[] = [];
+    const tf = t.transform && Array.isArray(t.transform.scale) && Array.isArray(t.transform.translate) ? t.transform : null;
+    const sx = tf ? Number(tf.scale[0]) : 1, sy = tf ? Number(tf.scale[1]) : 1, tx = tf ? Number(tf.translate[0]) : 0, ty = tf ? Number(tf.translate[1]) : 0;
+    const arcsIn: unknown[] = Array.isArray(t.arcs) ? t.arcs : [];
+    let badArc = 0;
+    const arcs: Pos[][] = arcsIn.map(a => {
+      if (!Array.isArray(a)) { badArc++; return []; }
+      let x = 0, y = 0;
+      const out: Pos[] = [];
+      for (const p of a) {
+        if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number') { badArc++; continue; }
+        if (tf) { x += p[0]; y += p[1]; out.push([x * sx + tx, y * sy + ty]); } else out.push([p[0], p[1]]);
+      }
+      return out;
+    });
+    const pt = (p: unknown): Pos | null => Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' ? (tf ? [p[0] * sx + tx, p[1] * sy + ty] : [p[0], p[1]]) : null;
+    const line = (ids: unknown): Pos[] => {
+      const out: Pos[] = [];
+      if (!Array.isArray(ids)) return out;
+      for (const i of ids) {
+        if (typeof i !== 'number' || !Number.isInteger(i)) { badArc++; continue; }
+        const a = arcs[i < 0 ? ~i : i];
+        if (!a) { badArc++; continue; }
+        const seq = i < 0 ? a.slice().reverse() : a;
+        // 続く弧の最初の点は前の弧の最後の点と同じなので省く
+        seq.forEach((q, k) => { if (k > 0 || !out.length) out.push(q); });
+      }
+      return out;
+    };
+    const geom = (g: any): Geom | null => {
+      if (!g || typeof g !== 'object') return null;
+      switch (g.type) {
+        case 'Point': { const p = pt(g.coordinates); return p ? { type: 'Point', coordinates: p } : null; }
+        case 'MultiPoint': return ({ type: 'MultiPoint', coordinates: Array.isArray(g.coordinates) ? g.coordinates.map(pt).filter(Boolean) : [] } as unknown as Geom);
+        case 'LineString': return { type: 'LineString', coordinates: line(g.arcs) };
+        case 'MultiLineString': return ({ type: 'MultiLineString', coordinates: Array.isArray(g.arcs) ? g.arcs.map(line) : [] } as unknown as Geom);
+        case 'Polygon': return { type: 'Polygon', coordinates: Array.isArray(g.arcs) ? g.arcs.map(line) : [] };
+        case 'MultiPolygon': return ({ type: 'MultiPolygon', coordinates: Array.isArray(g.arcs) ? g.arcs.map((p: unknown) => Array.isArray(p) ? p.map(line) : []) : [] } as unknown as Geom);
+        case 'GeometryCollection': return { type: 'GeometryCollection', geometries: Array.isArray(g.geometries) ? g.geometries.map(geom).filter((x: Geom | null): x is Geom => !!x) : [] };
+        default: return null;   // 型の無いもの (null 図形) は描かない
+      }
+    };
+    const features: Feat[] = [];
+    const objs = t.objects && typeof t.objects === 'object' ? Object.entries(t.objects as Record<string, any>) : [];
+    for (const [name, o] of objs) {
+      const list = o && o.type === 'GeometryCollection' && Array.isArray(o.geometries) ? o.geometries : [o];
+      for (const g of list) {
+        const props: Record<string, unknown> = Object.assign({}, g && g.properties && typeof g.properties === 'object' ? g.properties : {});
+        if (g && g.id !== undefined) props.id = g.id;
+        if (objs.length > 1) props['オブジェクト'] = name;
+        features.push({ type: 'Feature', properties: props, geometry: geom(g) });
+      }
+    }
+    if (badArc) notes.push('読めない弧の番号・点 ' + badArc.toLocaleString() + ' 個は省いています');
+    if (!objs.length) notes.push('TopoJSON の objects がありません');
+    return { features, notes };
+  },
   xml(text: string) {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) throw new FormatError('XML として読み取れません');
@@ -135,6 +279,7 @@ export const GeoMap = {
   fromKml(text: string): Conv {
     const doc = GeoMap.xml(text);
     let tracks = 0;   // 【追加 0.814】
+    let badOverlay = 0;   // 【追加 0.1116】
     // 【修正 0.825】コンマの前後の空白 (手書きの「135.1, 35.1, 0」) は詰めてから区切る。0.824 までは空白で 3 つに割れ、「135.1,」の
     // 空の緯度が Number('') = 0 になって、緯度 0° (アフリカの沖) に点が出た。空の成分は 0 にせず、その組を捨てる
     const coords = (el: Element | null): Pos[] => textOf(el).replace(/\s*,\s*/g, ',').split(/\s+/).filter(Boolean)
@@ -238,9 +383,38 @@ export const GeoMap = {
       const g = Array.from(pm.children).map(geom).find(x => x);
       features.push({ type: 'Feature', properties: props, geometry: g || null, style: featStyle(pm) });
     }
+    // 【追加 0.1116】GroundOverlay (地図に貼る画像)。LatLonBox (北・南・東・西と、中心まわりの反時計回りの回転) か gx:LatLonQuad (4 隅) の位置に貼る。
+    // 画像は KMZ の中のものだけ読む (インターネットや PC の別の場所からは読まない)。色の aa は不透明度
+    const overlays: GroundOverlay[] = [];
+    for (const go of byLocal(doc, 'GroundOverlay')) {
+      if (hidden(go)) { hiddenN++; continue; }
+      const icon = kidsByName(go, 'Icon')[0];
+      const href = icon ? textOf(kidsByName(icon, 'href')[0] || null) : '';
+      const nm = textOf(kidsByName(go, 'name')[0] || null);
+      const col = kmlColor(kidsByName(go, 'color')[0]);
+      const order = Number(textOf(kidsByName(go, 'drawOrder')[0] || null)) || 0;
+      let corners: Pos[] | null = null, quad = false;
+      const box = kidsByName(go, 'LatLonBox')[0];
+      const q = byLocal(go, 'LatLonQuad').find(e => e.namespaceURI === GX_NS);
+      if (q) {
+        const c = coords(firstDeep(q, 'coordinates'));
+        if (c.length === 4 && c.every(okLonLat)) { corners = c; quad = true; }
+      } else if (box) {
+        const num = (n: string) => Number(textOf(kidsByName(box, n)[0] || null));
+        const n = num('north'), so = num('south'), e = num('east'), w = num('west'), rot = num('rotation') || 0;
+        if ([n, so, e, w].every(isFinite) && n > so && Math.abs(n) <= 90 && Math.abs(so) <= 90) {
+          const ee = e < w ? e + 360 : e;   // 日付変更線をまたぐ箱
+          corners = overlayCorners(n, so, ee, w, rot);
+        }
+      }
+      if (!href || !corners) { badOverlay++; continue; }
+      overlays.push({ href, corners, opacity: col ? col.a : 1, name: nm, quad, order });
+    }
+    overlays.sort((a, b) => a.order - b.order);
     const notes = hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString() + ' 件は描いていません'] : [];
+    if (badOverlay) notes.push('位置か画像の指定が読めない地図の画像 (GroundOverlay) ' + badOverlay.toLocaleString() + ' 枚は貼っていません');
     if (tracks) notes.push('軌跡 (gx:Track) ' + tracks.toLocaleString() + ' 本は、時刻を使わずに線で描いています');   // 【追加 0.814】
-    return { features, notes };
+    return { features, notes, overlays };
   },
   // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
   // 座標の順は座標系の名前で決める (EPSG:4326・6668 などは緯度・経度。名前の無いときは値の大きさで見る)
@@ -430,8 +604,9 @@ export const GeoMap = {
     return box;
   },
   // host (#view-md) に地図を出す。返り値は帯に出す知らせ
-  show(host: HTMLElement, text: string, ext: string): string[] {
+  show(host: HTMLElement, text: string, ext: string, res?: OverlayRes | null): string[] {
     GeoMap.tearDown();
+    if (res !== undefined) GeoMap.res = res;
     if (GeoMap.planeText !== text) { GeoMap.zone = null; GeoMap.swap = false; }   // 別の文書 (文字コードの選び直しを含む) なら選び直す
     GeoMap.planeText = text;
     GeoMap.planeExt = ext;
@@ -454,7 +629,15 @@ export const GeoMap = {
       return [];
     }
     GeoMap.count = feats.length;
-    if (!feats.length) {
+    // 【追加 0.1116】地図に貼る画像 (KML の GroundOverlay)。KMZ の中の画像だけ読む
+    const ovs = (c.overlays || []).filter(o => {
+      if (GeoMap.res && kmzEntryOfAny(o.href)) return true;
+      return false;
+    });
+    const skipped = (c.overlays || []).length - ovs.length;
+    if (skipped) c.notes.push('KMZ の外の画像を使う地図の画像 (GroundOverlay) ' + skipped.toLocaleString() + ' 枚は貼っていません (インターネットや PC の別の場所からは読みません)');
+    if (ovs.some(o => o.quad)) c.notes.push('4 隅で指定した地図の画像 (gx:LatLonQuad) は、2 つの三角形に分けて貼っています');
+    if (!feats.length && !ovs.length) {
       if (c.plane) {   // 【追加 0.575】系を選べば描けるかもしれないので、選ぶ欄は残す
         const b0 = document.createElement('div');
         b0.className = 'gm-bar';
@@ -483,7 +666,7 @@ export const GeoMap = {
     });
     const info = document.createElement('span');
     info.className = 'gm-info';
-    info.textContent = feats.length.toLocaleString() + ' 件の地物';
+    info.textContent = feats.length.toLocaleString() + ' 件の地物' + (ovs.length ? '・画像 ' + ovs.length.toLocaleString() + ' 枚' : '');
     bar.append(btn('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
     const el = document.createElement('div');
     el.className = 'gm-map';
@@ -502,8 +685,11 @@ export const GeoMap = {
       // 【変更 0.691】KML の描き方があれば使う (塗りなし・輪郭なし・色)
       style: (f?: unknown) => {
         const st: FeatStyle = (f && (f as { style?: FeatStyle }).style) || {};
+        // 【修正 0.1116】線 (LineString・MultiLineString) は塗らない。0.1115 までは Leaflet の線に塗りを渡し、折れ線の内側を面のように塗っていた
+        const g: Geom | null = f ? (f as Feat).geometry : null;
+        const lineOnly = !!g && (g.type === 'LineString' || (g.type as string) === 'MultiLineString');
         return { color: st.color || '#e8590c', weight: st.weight || 3, opacity: st.opacity ?? 0.9, fillColor: st.fillColor || st.color || '#e8590c',
-          fill: st.fill !== false, stroke: st.stroke !== false, fillOpacity: st.fill === false ? 0 : st.fillOpacity ?? 0.25 };
+          fill: st.fill !== false && !lineOnly, stroke: st.stroke !== false, fillOpacity: st.fill === false ? 0 : st.fillOpacity ?? 0.25 };
       },
       pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 7, color: '#7a2900', weight: 2, fillColor: '#ff7a1a', fillOpacity: 0.95 }),
       onEachFeature: (f, ly) => {
@@ -521,10 +707,38 @@ export const GeoMap = {
       return [];
     }
     GeoMap.bounds = layer.getBounds();
+    for (const o of ovs) for (const p of o.corners) GeoMap.bounds.extend([p[1], p[0]]);
     GeoMap.fit();
+    if (ovs.length) void GeoMap.addOverlays(map, ovs, info);
     GeoMap.ro = new ResizeObserver(() => { if (GeoMap.map) GeoMap.map.invalidateSize(); });
     GeoMap.ro.observe(el);
     return c.notes;
+  },
+  // 【追加 0.1116】地図の画像を貼る。北が上の箱 (回転なし) は画像をそのまま、回した箱と 4 隅の指定は、メルカトルの平面で 2 つの三角形を
+  // それぞれの写し (アフィン) で描き直した画像を貼る (Leaflet の画像の層は北が上の箱しか貼れないため)
+  async addOverlays(map: L.Map, ovs: GroundOverlay[], info: HTMLElement) {
+    const res = GeoMap.res;
+    let bad = 0;
+    for (const o of ovs) {
+      if (GeoMap.map !== map || !res) return;
+      try {
+        const blob = await res(o.href);
+        if (GeoMap.map !== map) return;
+        if (!blob) { bad++; continue; }
+        const img = await createImageBitmap(blob);
+        if (GeoMap.map !== map) { img.close(); return; }
+        const w = await overlayImage(o, img, blob);
+        img.close();
+        if (GeoMap.map !== map) { URL.revokeObjectURL(w.url); return; }
+        GeoMap.urls.push(w.url);
+        const ly = L.imageOverlay(w.url, w.bounds, { opacity: o.opacity, interactive: false, alt: o.name || '地図の画像' }).addTo(map);
+        ly.bringToBack();
+      } catch (e) {
+        bad++;
+        console.warn('GroundOverlay:', o.href, e);
+      }
+    }
+    if (bad && GeoMap.map === map) info.textContent += ' (読めない画像 ' + bad.toLocaleString() + ' 枚)';
   },
   // 【追加 0.575】平面直角の系を選ぶ欄と X↔Y (0.521 の点群の地図と同じ作り)
   planeTools(c: Conv): HTMLElement[] {
@@ -589,6 +803,7 @@ export const GeoMap = {
   zoomBy(f: number) { if (GeoMap.map) { if (f > 1) GeoMap.map.zoomIn(); else GeoMap.map.zoomOut(); } },
   dispose() {
     GeoMap.tearDown();
+    GeoMap.res = null;
     GeoMap.planeText = null;
     GeoMap.zone = null;
     GeoMap.swap = false;
@@ -596,6 +811,7 @@ export const GeoMap = {
   tearDown() {
     if (GeoMap.ro) { GeoMap.ro.disconnect(); GeoMap.ro = null; }
     if (GeoMap.map) { try { GeoMap.map.remove(); } catch (e) {} GeoMap.map = null; }
+    for (const u of GeoMap.urls.splice(0)) URL.revokeObjectURL(u);   // 【追加 0.1116】
     if (GeoMap.host) GeoMap.host.classList.remove('md-map');
     GeoMap.host = null;
     GeoMap.bounds = null;
