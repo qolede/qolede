@@ -136,6 +136,11 @@ export const DWG_ITEM_COUNT = 200000;                // DWG の 1 つの図形�
 export const CAD_PROXY_GFX_BYTES = mb(16);          // 【追加 0.1086】図形 1 つの代理図形 (proxy graphics) を読む大きさの上限 (超えたら読まずに飛ばす)
 export const CAD_PROXY_GFX_PRIMS = 200000;           // 【追加 0.1086】図形 1 つの代理図形から作る図形の数の上限 (Civil 3D の地形の面の辺など)
 export const CAD_PROXY_GFX_DEPTH = 64;               // 【追加 0.1086】代理図形の変換 (PUSH_MODELXFORM) の入れ子の深さ
+export const CAD_ACIS_BYTES = mb(64);                // 【追加 0.1089】立体 1 つの ACIS (SAT・SAB) を読む大きさの上限
+export const CAD_ACIS_RECORDS = 2000000;             // 【追加 0.1089】立体 1 つの ACIS の記録の数の上限
+export const CAD_ACIS_EDGES = 200000;                // 【追加 0.1089】立体 1 つから描く辺の数の上限
+export const CAD_ACIS_SPLINE_KNOTS = 100000;          // 【追加 0.1089】ACIS の B スプライン 1 本の節点の数の上限
+export const CAD_ACIS_SPLINE_CTRL = 1000000;          // 【追加 0.1089】ACIS の B スプライン 1 本の制御点の数の上限
 
 // ---- TIFF ----
 export const TIFF_FILE_BYTES = mb(100);             // 開くファイルの大きさ

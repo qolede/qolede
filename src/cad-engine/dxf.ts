@@ -11,8 +11,11 @@ import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点�
 import { annotArrow, annotRawColor, buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
+import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
+/** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
+const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
 interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; sw?: number; ew?: number; }
 /** 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
@@ -36,6 +39,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _dimDefault: DxfDimVars;   // 【追加 0.971】ヘッダーの $DIMTXT などの値 (寸法スタイルが無いとき)
   declare static _proxyDecoder: TextDecoder | null;   // 【追加 0.1086】代理図形の文字 (型 10・11) のコードページ ($DWGCODEPAGE)
   declare static _proxyVer: number;   // 【追加 0.1086】代理図形の LWPOLYLINE (型 33) の並びの版 ($ACADVER の下 2 桁)
+  declare static _acds: Map<string, Uint8Array> | null;   // 【追加 0.1089】R2013 以降の ACDSDATA の ACIS (SAB)。図形のハンドル (大文字) → バイト列
   declare static _inBlock: boolean;   // 【追加 0.971】ブロックの定義を読んでいる最中 (ATTDEF の扱いが変わる)
   declare static _wipeoutFrame: boolean;   // 【追加 0.971】WIPEOUTVARIABLES の 70 (枠を出す)
   declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
@@ -182,6 +186,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._verticalStyles = this.parseVerticalStyles(tables);
     this._layerHandles = this.parseTableHandles(tables, 'LAYER');
     this._blockRecHandles = this.parseBlockRecordHandles(tables);
+    this._acds = this.parseAcds(sections['ACDSDATA'] || []);   // 【追加 0.1089】
     const hv = (n: string, d: number) => { const v = parseFloat(header.variable(n) || ''); return Number.isFinite(v) ? v : d; };
     this._dimDefault = { txt: hv('$DIMTXT', 2.5), scale: hv('$DIMSCALE', 1), gap: hv('$DIMGAP', 0.625), asz: hv('$DIMASZ', 2.5), ldrBlk: null };
     this._dimStyles = this.parseDimStyles(tables);
@@ -280,10 +285,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         // 【バグ修正 0.598】1004 も長さつき。0.597 までは文字列として NUL まで読み、続きをごみの組として読んでいた
         if (offset + 1 > view.byteLength) break;
         const n = view.getUint8(offset);
-        if (code === 310 && (gfxRun || prevCode === 92) && offset + 1 + n <= view.byteLength) {
-          let h = '';
-          for (let i = 0; i < n; i++) h += (view.getUint8(offset + 1 + i) | 0x100).toString(16).slice(1);
-          valStr = h.toUpperCase();
+        // 【変更 0.1089】94 の後の 310 (R2013 以降の ACDSDATA の ACIS) も残す
+        if (code === 310 && (gfxRun || prevCode === 92 || prevCode === 94) && offset + 1 + n <= view.byteLength) {
+          const h: string[] = new Array(n);
+          for (let i = 0; i < n; i++) h[i] = HEX2[view.getUint8(offset + 1 + i)];
+          valStr = h.join('');
           gfxRun = true;
         }
         offset += 1 + n;
@@ -1237,10 +1243,61 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (out) { ParseWarn.proxies++; return out; }
       }
     }
+    // 【追加 0.1089】3D のソリッド・リージョン・ボディ・サーフェスは、形 (ACIS) の辺を上から見た線で描く (WCS なので裏返さない)
+    if (!e && DxfReader.MODELER_TYPES.test(type)) return this.modelerEntities(codes);
     // 【変更 0.971】点が WCS (図面の座標) で書かれる図形は、押し出し方向で裏返さない (仕様書「Object Coordinate Systems (OCS)」の表と
     // 各図形の群コードの「in WCS」)。0.970 までは LEADER も裏返し、押し出しが (0,0,-1) の引出線が左右反対の位置に出た
     if (e && !Array.isArray(e) && !DxfReader.WCS_TYPES.has(type)) e = this.flipByCodes(e, codes);
     return e;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1089】形 (ACIS) を持つ図形の名前 */
+  static MODELER_TYPES = /^(3DSOLID|REGION|BODY|SURFACE|[A-Z]+SURFACE)$/;
+  /** 【追加 0.1089】3D のソリッドなどの形を読み、辺を描く。形は 1・3 の SAT (R2010 まで) か、ACDSDATA の SAB (R2013 から、ハンドルで引く)。
+   * 読めない・辺が無い (球など) ときは「描けない 3D」に数える */
+  static modelerEntities(codes: DxfCode[]): CadEntity[] | null {
+    let src: Uint8Array | string | null = null;
+    let sat = '';
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
+      // 1 は新しい行、3 は前の行の続き (255 文字を超える行)
+      if (gc.code === 1) sat += (sat ? '\n' : '') + acisReveal(gc.value);
+      else if (gc.code === 3 && sat) sat += acisReveal(gc.value);
+    }
+    if (sat.trim()) src = sat;
+    else if (this._acds) src = this._acds.get(this.getStr(codes, 5, '').trim().toUpperCase()) || null;
+    let out: CadEntity[] = [];
+    try {
+      const doc = src ? parseAcis(src) : null;
+      if (doc) out = acisWireframe(doc, this.extractProps(codes));
+    } catch (e) { ParseWarn.skip('DxfReader.modelerEntities', e); }
+    if (!out.length) { ParseWarn.solids++; return null; }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1089】ACDSDATA (R2013 以降) の ASM_Data を、図形のハンドルで引けるようにする。記録は 320 (ハンドル)・2 ASM_Data・94 (大きさ)・310 (16 進) */
+  static parseAcds(codes: DxfCode[]): Map<string, Uint8Array> | null {
+    if (!codes.length) return null;
+    const map = new Map<string, Uint8Array>();
+    let handle = '', inAsm = false, size = 0, hex: string[] = [];
+    const flush = () => {
+      if (handle && hex.length) {
+        const h = hex.join(''), n = Math.min(size || h.length / 2, h.length >> 1);
+        const u = new Uint8Array(n);
+        for (let i = 0; i < n; i++) u[i] = parseInt(h.substr(2 * i, 2), 16);
+        map.set(handle, u);
+      }
+      inAsm = false; hex = []; size = 0;
+    };
+    for (const gc of codes) {
+      if (gc.code === 0) { flush(); handle = ''; continue; }
+      if (gc.code === 320) handle = gc.value.trim().toUpperCase();
+      else if (gc.code === 2) { if (inAsm) flush(); inAsm = gc.value.trim() === 'ASM_Data'; }
+      else if (inAsm && gc.code === 94) size = parseInt(gc.value, 10) || 0;
+      else if (inAsm && gc.code === 310) hex.push(gc.value.trim());
+    }
+    flush();
+    return map.size ? map : null;
   }
   // -------------------------------------------------------------------------------------------------
   static handleEntity0(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
