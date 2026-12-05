@@ -520,6 +520,7 @@
       #settings-pop:not(.set-searching) .set-sec.is-folded .set-row { display: none; }
       /* 【追加 0.982】ツールバーを減らす (UIUX改良案 10)。「…」はどの画面でも出し、.tb-folded のボタンはいつも「…」の中だけに出す */
       #tb-more { display: inline-flex; }
+      #toolbar #tb-more[hidden] { display: none; }   /* 【追加 0.996】中が空のときは隠す (窓が広く、全部がツールバーに出ているとき) */
       #toolbar .tb-folded, #toolbar .tb-group.tb-folded-group { display: none; }
       /* 【追加 0.982】左の欄の上の部分を 2 行に詰める (UIUX改良案 8) */
       #tree-controls.tc-compact { padding: 6px 8px; }
