@@ -27,7 +27,7 @@ const ATTRS = new Set(['mathvariant', 'display', 'stretchy', 'fence', 'separator
 const SAFE_VALUE = /^[#\w.%+\- ]{0,64}$/;
 
 /** 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
-interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
+export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
 export function cleanMath(root: Element): MNode | null {
   const walk = (e: Element, depth: number): MNode | null => {
     if (depth > ODT_DEPTH) return null;

@@ -1,4 +1,6 @@
 import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, htmlEl, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
+import { ommlParaMaths, ommlToMath } from './omml';
+import { mathDom } from './odf-math';
 import { Dml } from './dml';
 import { DocxDoc, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, shdFill, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
@@ -375,8 +377,13 @@ const docxFlow = {
           break;
         }
         case 'oMath': case 'oMathPara': {
-          const t = ooxmlAll(c, 't').map((x: any) => x.textContent).join('');
-          if (t) this.text(pb, t, Object.assign({}, R0, { i: true, fA: 'Cambria Math' }), ctx);
+          // 【変更 0.1120】MathML にして描く (分数・上付き・根号・行列など)。0.1119 までは文字をつないで斜体で並べるだけだった
+          const ms = c.localName === 'oMathPara' ? ommlParaMaths(c) : [ommlToMath(c, false)];
+          for (const m of ms) {
+            const el = mathDom(m);
+            el.classList.add('ofd-math');
+            pb.add(el, false);
+          }
           break;
         }
       }
