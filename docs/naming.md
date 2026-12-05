@@ -1,0 +1,72 @@
+# 名前の決まり (0.997 から)
+
+ソースのフォルダー名・ファイル名・関数名・クラス名などの決まり。0.997 から段に分けて今の名前をこれに寄せていく (下の「進め方」)。新しく足すファイル・名前は、今からこれに従う。
+
+## ファイルとフォルダー
+
+1. **番号は、並び順に意味がある所だけに使う。** `src/manifest.json` の順につなぐ `src/html/`・`src/styles/` には番号を付ける (CSS は後に書いたものが勝つ)。TypeScript のファイルには付けない。TypeScript の読み込みの順は、各フォルダーの `index.ts` の export の順で決まる。この順は名前の整理では変えない。
+2. **ファイル名は英小文字のケバブケース** (`geo-overlay.ts`)。主役の export の名前に合わせる (`GeoOverlay` → `geo-overlay.ts`)。1 つのファイルに 1 つの話題。大文字は使わない (Windows では大文字と小文字だけの違いを取りこぼすため)。
+3. **`src/app` は区分けのフォルダーに置く** (2026-12-05 作者の決定)。
+   - `base/`: 土台。状態・設定・ファイルの記録。画面の部品を読まない
+   - `shell/`: 画面の枠と操作。起動・ツールバー・木・印刷・パネル
+   - `delivery/`: 成果品として扱う所。フォルダの読み込み・区分・管理項目・信憑性確認・ZIP・比べ合わせ
+   - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`)
+4. `src/cad-engine`・`src/office-core`・`src/tiff`・`src/common`・`src/entry` はフォルダーを分けず、番号だけを外す。
+5. 試験のファイル名は今のままにする (`review-0653-dxf.test.ts` の版番号は、どのレビューで足したかの記録)。
+
+## 識別子
+
+6. 型・クラス・名前空間のオブジェクト (`export const X = {…}`) は PascalCase、関数と変数は camelCase、定数は大文字のスネーク (`POINT_CAP`)。`const X = {…}` の型は `XType` と書く。
+7. **動詞をそろえる。**
+   - `read`: バイト列や文字列から、画面を使わずにデータを作る (`ifc-read.ts`・`readIfc`)。
+   - `view`: 画面の部品 (`ifc-view.ts`・`IfcView`)。
+   - `draw`: SVG や Canvas に描くだけのもの (`boring-draw.ts`)。
+   - `cad-engine` では、形式の入口を `XxxReader`、版や部分ごとの読み手を `XxxParser` とする (`DwgReader` と `Dwg2000Parser`)。
+   - `parse`・`scan`・`show`・`display`・`open` は新しいファイル名に使わない。
+8. **略語は頭だけ大文字** (`Pdf`・`Xml`・`Ui`・`Gl`)。2 文字の略語も同じ (`TouchUi`)。
+9. **export する名前は、プロジェクト全体で 1 つの意味にする。** 別のファイルに同じ名前の export を作らない。`compile`・`open`・`Layer` のような一般の言葉だけの名前は export せず、形式の名前を前に付ける (`openOffice`・`BoringLayer`)。
+10. **読めない略し方をしない。** 3 文字以下の名前を export しない (`St`・`oa` など)。`Dm`・`Ifc`・`Shp` など形式の名前は例外。
+11. **ローマ字を使わず英語にする** (`izonChar` → `machineDependentChar`)。形式の名前 (`Jww`・`Jtd`・`Sima`) はそのまま。
+12. **固有名詞は入れない。** 試験の名前に固有名詞にあたる語が要るときは、文字数分の「〇」にする。
+
+## 名前を変えないもの
+
+保存された設定や画面との約束なので、変えると挙動が変わる。
+
+- `localStorage` の鍵 (`edeliv-…`)・IndexedDB の名前
+- CSS のクラス名・要素の id (`qd-…`・`tb-…` など。回帰試験もこれで部品を探す)
+- Worker とのメッセージの文字列・`data-*` の属性
+- 同梱の束の名前 (`qd-*-pack.b64`)・配る HTML の名前 (`Qolede0NNN.html`)
+- `docs/changes/` の過去の記述と、注釈の【追加 0.xxx】【変更 0.xxx】の中の古い名前 (履歴。古い名前は `docs/renames.tsv` で引く)
+
+## 進め方
+
+| 段 | 版 | 内容 |
+|---|---|---|
+| 0 | 0.997 | この決まり・対応表 `docs/renames.tsv`・道具 `tools/rename-apply.mjs`・`tools/rename-check.mjs` を用意。制御文字をそのまま書いていた 3 ファイルをエスケープに直す |
+| 1 | 0.998 | `src/app` の `base/`・`shell/` |
+| 2 | 0.999 | `src/app` の `delivery/`・`formats/` |
+| 3 | 0.1000 | `cad-engine`・`office-core` の番号を外す |
+| 4 | 0.1001 | `src/html` の番号だけの 4 つに名前を付け、出力に入る注釈の道筋を直す |
+| 5 | 0.1002〜 | 識別子 (ぶつかり → 広すぎる・短すぎる名前 → 略語とローマ字 → 動詞) |
+| 6 | その後 | 中身の移し替え (1 か所で 1 版) |
+
+各段は前の段が main に入ってから始め、1 段ごとに作者の確認を待つ。版の割り当ては目安。
+
+### ファイル名の段の手順
+
+```
+(docs/renames.tsv に「版 file 古い道筋 新しい道筋」の行を足す)
+node tools/rename-apply.mjs 0NNN --dry    # 何をするか
+node tools/rename-apply.mjs 0NNN          # git mv と import・道筋の書き換え。最後に古い名前が残る行を出す
+(残った行のうち、今を説明している注釈と、試験の src('23-start.ts') のような組み立てた道筋を手で直す。履歴の注釈は残す)
+(tools/deps-check.mjs の決まりはファイル名の正規表現で書いてあるので、新しい名前に合わせて直す。合わないと決まりが黙って効かなくなる)
+(BUILD.md の「src/app/ の中身」の表・docs/css.md・docs/strict-null.md も直す)
+npm run typecheck && npm run deps && npm test
+node tools/rename-check.mjs main          # 前の版の出力を対応表で置き換えると、今の出力とバイト単位で同じか
+git diff -M --stat main                   # 全部が名前の変更 (R) として数えられているか
+```
+
+- 他の枝 (古い名前のまま作った枝) を新しい main に載せ直すときも、その枝で `node tools/rename-apply.mjs 0NNN` を当てる。
+- `rename-check` は、前の版のソースを `.rename-check/` に取り出し、版番号の行だけ今のものにそろえて組み立てる。違いが無ければ、画面の回帰試験 (regress・compare) は省いてよい。
+- `grep` は NUL を含むファイルをバイナリとして扱い、何も出さない。ソースに制御文字をそのまま書かない (`\0`・`\x01` と書く。`tests/unit/rename-tools.test.ts` が見張る)。

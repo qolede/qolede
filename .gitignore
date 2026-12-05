@@ -10,3 +10,4 @@ tests/fixtures/**
 !tests/fixtures/**/*.ps1
 tests/unit/__snapshots__/
 tests/regress/cases.json
+.rename-check/

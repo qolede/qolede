@@ -164,12 +164,12 @@ export function jxrHead(u8: Uint8Array): { width: number; height: number; format
   return { width, height, format, imageOffset };
 }
 // 【追加 0.825】符号列の頭 (ITU-T T.832 の IMAGE_HEADER) から幅・高さを読む。読めなければ null。
-// 「WMPHOTO 」(8 バイト) の後に、版 (4 ビット・1) などの印が 4 バイト続き、3 バイト目の最上位ビットが SHORT_HEADER_FLAG。
+// 「WMPHOTO\0」(8 バイト) の後に、版 (4 ビット・1) などの印が 4 バイト続き、3 バイト目の最上位ビットが SHORT_HEADER_FLAG。
 // その後に IMAGE_WIDTH_MINUS1・IMAGE_HEIGHT_MINUS1 が、SHORT_HEADER_FLAG なら 16 ビット、でなければ 32 ビットずつ (ビッグエンディアン) 並ぶ。
 // 手元の見本 12 種 (jxrlib で作ったもの) で、IFD の大きさと一致することを確かめた
 export function jxrCodestreamSize(cs: Uint8Array): { width: number; height: number } | null {
   if (cs.length < 20) return null;
-  const SIG = [0x57, 0x4D, 0x50, 0x48, 0x4F, 0x54, 0x4F, 0x00];   // WMPHOTO 
+  const SIG = [0x57, 0x4D, 0x50, 0x48, 0x4F, 0x54, 0x4F, 0x00];   // WMPHOTO\0
   for (let i = 0; i < 8; i++) if (cs[i] !== SIG[i]) return null;
   if ((cs[8] >> 4) !== 1) return null;   // 版が 1 でなければ並びが分からないので読まない
   const dv = new DataView(cs.buffer, cs.byteOffset, cs.byteLength);

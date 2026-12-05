@@ -48,6 +48,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | 起動画面の HTML | `src/html/02-start-screen.html` |
 | 起動画面の版番号の表示と小さな仕掛け | `src/scripts/landing.js` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
+| ファイル・関数・クラスの名前の付け方 | `docs/naming.md` (0.997 から。0.998 からファイル名の番号を外し、`src/app` を区分けのフォルダーに移していく。古い名前は `docs/renames.tsv` で引く) |
 | 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.300 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて読み、最後の `23-start.ts` が起動時の処理を動かす。入口は `src/entry/app-main.ts`。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
 | CAD の読み取り | `src/cad-engine/` (0.294 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出す。00-model 図形のモデル・01-post-process・02-sxf SFC・02-sxf-constants SXF の線種・色の決まり・03-p21・03-p21-text P21 の値の文字の読み方・04-sxf-hatch・05-dxf・06-dwg・06-dwg-2000 R13〜R2000・06-dwg-hatch HATCH の境界・07-sxf-zip・08-jww・09-transform)。CAD 解析の Worker は `worker.ts`、JWC の接続部は `ezjww-glue.js` (クラシックなスクリプトのまま)。本体側の入口は `src/entry/cad-main.ts` (部品を window に載せる)。型は `tsconfig.json` で検査する |
 | Office・一太郎の読み取りと表示 | `src/office-core/` (0.297 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて出し、本体が使う `OfficeCore` は `14-open.ts` が作る。00-prelude 共通・01-cfb・02-numfmt 数値の書式・03-xlsx・04-xls・05-dml 図形・06-sheet-view 表の表示・07-docx・08-page-flow ページ割り・09-doc・10-jtd・11-jtdx・12-jtd-read・13-jtd-layout・14-open 入口・15-rtf・16-rtf-shape RTF の図形・17-units 長さの換算・17-word-model DOC と RTF が分け合う型・19-dib DIB を BMP に)。本体側の入口は `src/entry/office-main.ts` (window.OfficeCore を作る)。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |
@@ -147,6 +148,8 @@ npm run typecheck        # TypeScript で型を検査する (コードは変え�
                          #   つないで使う所 (app・office-core など) と、tsconfig.json のモジュール (cad-engine など) の両方
 npm run check:vite       # Vite の出力が src/ をつないだものとバイト単位で同じか確かめる
 npm run build            # Vite を通さずに src/ をつないで dist/Qolede.html を作る
+node tools/rename-apply.mjs 0NNN [--dry]   # 名前の整理: docs/renames.tsv の 0.NNN のファイルの行を当てる (0.997 から。決まりと手順は docs/naming.md)
+node tools/rename-check.mjs <前の版の参照> # 名前の整理: 前の版の出力を対応表で置き換えると、今の出力とバイト単位で同じか
 npm run check -- <HTML>  # src/ をつないだものが、ある版の HTML とバイト単位で同じか確かめる
 npm run dev              # 開発サーバ (http://localhost:5173 をブラウザで開く)。下の「画面を見ながら直す」
 npm run split -- <HTML>  # 版の HTML を src/ に切り分け直す。誰かが HTML を直接直してしまったときの取り込み用
