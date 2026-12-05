@@ -84,6 +84,7 @@ export const ReadLogView = {
     const el = document.createElement('div');
     el.id = 'overlay-readlog';
     el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');   // 【追加 0.995】Tab を窓の中で回す窓なので、読み上げソフトにも裏を読ませない (R5)
     el.setAttribute('aria-label', '読み取り結果');
     el.hidden = true;
     const card = document.createElement('div');

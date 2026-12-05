@@ -703,6 +703,9 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   }
   const v = elems[0];
   if (!v || v.name !== 'vertex') throw new FormatError('PLY の最初の要素が頂点ではないため、読めません');
+  // 【追加 0.995】頂点の数が 0 以上の整数でないとき (1e-300・-5・文字など) は読まない。0.994 までは小数の数で読み進め、
+  // DataView の範囲の外を読んで「ビューワの不具合かもしれません」と出た (0.995 のレビュー R3)
+  if (!Number.isSafeInteger(v.n) || v.n < 0) throw new FormatError('PLY の頂点の数 (' + String(v.n) + ') が正しくありません');
   if (v.props.some(p => p.list)) throw new UserError('頂点にリストの項目がある PLY には対応していません');
   const idx = (names: string[]) => v.props.findIndex(p => names.includes(p.name));
   const ix = idx(['x']), iy = idx(['y']), iz = idx(['z']);

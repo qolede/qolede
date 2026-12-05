@@ -127,6 +127,7 @@ export const DeliveryCompare = {
     const el = document.createElement('div');
     el.id = 'overlay-compare';
     el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');   // 【追加 0.995】Tab を窓の中で回す窓なので、読み上げソフトにも裏を読ませない (R5)
     el.setAttribute('aria-label', '納品の比べ合わせ');
     el.hidden = true;
     const card = document.createElement('div');
@@ -146,6 +147,7 @@ export const DeliveryCompare = {
     bar.className = 'auth-bar';
     const sum = document.createElement('span');
     sum.id = 'compare-summary';
+    sum.setAttribute('role', 'status');   // 【追加 0.995】比べ終わった件数を読み上げる (R5)
     const again = document.createElement('button');
     again.type = 'button';
     again.className = 'tb-btn';
