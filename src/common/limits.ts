@@ -49,6 +49,7 @@ export const SHEET_BIG_MERGES = 256;                 // 矩形のまま持つ結
 // 【追加 0.614】OpenDocument の表計算 (ods)。LibreOffice は空白の行を 100 万行・列を 1 万 6 千列の「繰り返し」で書く
 export const ODS_MATERIAL_REPEAT = 1024;             // 繰り返しのセル・行を 1 つずつ並べる数 (表の描画は 1,024 列まで)
 export const ODS_CELLS = 3000000;                    // 1 枚のシートで並べるセルの数
+export const XMLSS_CELLS = 3000000;                  // 【追加 0.1137】XML スプレッドシート 2003 の 1 枚のシートで読むセルの数 (超えた分の行は読まない)
 export const ODS_FRAMES = 1000;                      // 1 枚のシートで描く画像の枠の数
 // 【追加 0.684】OpenDocument の文書 (odt)
 export const ODT_BLOCKS = 200000;                    // 段落と表の行の数
