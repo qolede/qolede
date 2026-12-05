@@ -684,9 +684,9 @@
       .pv-tools button:not([aria-pressed="true"]):hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       .pv-tools button[aria-pressed="true"] { border: 1px solid var(--c-accent-line); border-radius: 4px; }
       /* 【追加 0.1071】点群の色・分類の欄・凡例も操作盤と同じ色 */
-      .pv-panel, .pv-legend { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
-      .pv-panel button, .pv-panel select, .pv-panel input[type="number"] { color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
-      .pv-panel button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      .pv-panel, .pv-legend, .pv-results { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+      .pv-panel button, .pv-panel select, .pv-panel input[type="number"], .pv-results button { color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
+      .pv-panel button:hover, .pv-results button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       .pv-panel button[aria-pressed="true"] { background: #2464a5; color: #fff; border-color: var(--c-accent-line); }
       /* 【追加 0.936】レイヤの見出しの「閉じる」。属性の「閉じる」(#attr-close) と同じ見た目 */
       #overlay-layers .lp-head .lp-close { margin-left: 8px; font: inherit; font-weight: normal; padding: 6px 10px; cursor: pointer; flex: 0 0 auto;

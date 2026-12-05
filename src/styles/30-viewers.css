@@ -866,7 +866,9 @@
          【変更 0.927】積み方は部品の置き場 (PanelPlace) が決める (操作盤と同じ置き場のときだけ、その上に積む) */
       .pv-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
       /* 【追加 0.1071】点群の色・分類の欄と凡例 */
-      .pv-panel { position: absolute; right: 8px; top: 8px; z-index: 1001; width: 280px; max-width: calc(100% - 16px); max-height: calc(100% - 64px); overflow: auto;
+      .pv-side { position: absolute; right: 8px; top: 8px; bottom: 100px; z-index: 1001; width: 300px; max-width: calc(100% - 16px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+      .pv-side > * { pointer-events: auto; flex: 0 1 auto; min-height: 0; }
+      .pv-panel { overflow: auto;
         padding: 6px 10px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.5; background: rgba(30, 30, 30, 0.88); color: #eee; }
       .pv-panel[hidden] { display: none; }
       .pv-panel-head { display: flex; align-items: center; justify-content: space-between; font-weight: bold; margin-bottom: 4px; }
@@ -880,8 +882,19 @@
       .pv-cls > span:nth-child(3) { flex: 1 1 auto; }
       .pv-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(128, 128, 128, 0.7); flex: 0 0 auto; }
       .pv-num { font-variant-numeric: tabular-nums; opacity: 0.85; }
-      .pv-legend { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 999; border-radius: 6px; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
+      .pv-legend { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 999; border-radius: 6px; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
       .pv-legend[hidden] { display: none; }
+      /* 【追加 0.1072】測った結果の一覧 (右下) */
+      .pv-results { overflow: auto;
+        padding: 6px 10px 8px; border-radius: 8px; font-size: 12px; line-height: 1.5; background: rgba(30, 30, 30, 0.88); color: #eee; }
+      .pv-results[hidden] { display: none; }
+      .pv-results .pv-panel-head > span:last-child { display: inline-flex; gap: 4px; }
+      .pv-results button { font-size: 12px; }
+      .pv-res-list { margin: 0; padding: 0; list-style: none; }
+      .pv-res-list li { padding: 3px 0; border-top: 1px solid rgba(128, 128, 128, 0.35); font-variant-numeric: tabular-nums; }
+      .pv-res-head { display: flex; justify-content: space-between; align-items: center; }
+      .pv-res-head button { padding: 0 6px; }
+      .pv-res-empty { opacity: 0.7; }
       .pv-tools input[type="range"] { width: 110px; }
       .pv-tools button[aria-pressed="true"] { background: #2464a5; color: #fff; }
       .pv-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; background: #dfe3e6; }
