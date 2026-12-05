@@ -17,6 +17,7 @@ export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.5
 export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 export const LIBJPEG_TURBO = { name: '@cornerstonejs/codec-libjpeg-turbo-8bit', version: '1.2.8' };   // 【追加 0.1122】ブラウザで読めない JPEG (算術符号・可逆) の予備。接続部の末尾に export default を足すだけ
+export const OPENJPEG = { name: '@cornerstonejs/codec-openjpeg', version: '1.3.6' };   // 【追加 0.1123】大きな JPEG 2000 を縮めた解像度で復号する。接続部の末尾に export default を足すだけ
 export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追加 0.756】STEP・IGES・BREP
 export const PPTJS = { name: '@file-viewer/ppt', version: '1.0.2' };   // 【追加 0.1082】PowerPoint 97-2003 (.ppt) の予備の読み取り。書き換えない
 export const DOCJS = { name: '@file-viewer/doc', version: '3.3.7' };   // 【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り。書き換えない (Vite で 1 つにまとめるだけ)

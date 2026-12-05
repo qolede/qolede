@@ -163,6 +163,8 @@ describe('台帳の外で書き換えない', () => {
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
       "jpeg-fallback.ts from '../../../vendor/ljt/ljt.glue.gz.b64.txt?raw'",   // 【追加 0.1122】libjpeg-turbo の予備 (末尾に export default を足すだけ)
       "jpeg-fallback.ts from '../../../vendor/ljt/ljt.wasm.gz.b64.txt?raw'",
+      "jpx-reduce.ts from '../../../vendor/oj/oj.glue.gz.b64.txt?raw'",   // 【追加 0.1123】OpenJPEG (大きな JPEG 2000 を縮めて復号。末尾に export default を足すだけ)
+      "jpx-reduce.ts from '../../../vendor/oj/oj.wasm.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
