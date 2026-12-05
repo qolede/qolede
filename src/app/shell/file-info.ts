@@ -13,6 +13,7 @@ import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { FileTypeConfig } from '../delivery/file-kinds';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { PhotoAuth } from '../delivery/photo-auth';
+import { Chalkboard } from '../delivery/chalkboard-view';   // 【追加 0.1070】
 import { TiffPager } from '../formats/image/tiff-pager';
 import { StatusBar } from './status-bar';
 import type { FileRec } from '../base/file-rec';
@@ -557,6 +558,7 @@ export const FileInfo = {
     if (cr && cr.fileData === fileData && cr.sxfRows) html += cr.sxfRows;
     try { html += await FileInfo.exifHtml(fileData); } catch (e) { devLog('FileInfo.exifHtml', e); }
     try { html += await PhotoAuth.html(fileData); } catch (e) { devLog('PhotoAuth.html', e); }   // 【追加 0.197】
+    try { html += await Chalkboard.html(fileData); } catch (e) { devLog('Chalkboard.html', e); }   // 【追加 0.1070】小黒板の記入内容
     return html;
   }
 };

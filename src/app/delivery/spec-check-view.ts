@@ -144,14 +144,14 @@ export const SpecCheck = {
       const file = p.path ? byPath.get(p.path) : undefined;
       if (!file || !/\.(jpe?g|jpe)$/i.test(p.path as string)) continue;
       const prev = done.get(p.path as string);
-      if (prev) { Object.assign(p, { exifDate: prev.exifDate, w: prev.w, h: prev.h, size: prev.size }); continue; }
+      if (prev) { Object.assign(p, { exifDate: prev.exifDate, w: prev.w, h: prev.h, size: prev.size, board: prev.board }); continue; }
       if (++n > SPEC_PHOTO_FILES) { skipped++; continue; }
       if (n % 25 === 0) { await new Promise(r => setTimeout(r, 0)); if (!alive()) return; }
       try {
         let f = jpegFacts(new Uint8Array(await file.slice(0, SPEC_PHOTO_HEAD).arrayBuffer()));
         if (f && f.more && file.size > SPEC_PHOTO_HEAD) f = jpegFacts(new Uint8Array(await file.slice(0, 1048576).arrayBuffer()));
         p.size = file.size;
-        if (f) { p.exifDate = f.exifDate; p.w = f.w; p.h = f.h; }
+        if (f) { p.exifDate = f.exifDate; p.w = f.w; p.h = f.h; p.board = f.board; }   // 【変更 0.1070】小黒板の記入内容も
         done.set(p.path as string, p);
       } catch (e) { ignored('読めない写真は、開いたときの読み取り結果で知らせる', e); }
     }
