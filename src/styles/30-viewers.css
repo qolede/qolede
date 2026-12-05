@@ -644,6 +644,9 @@
       .ofd-shape-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
       .ofd-shape-text { position: absolute; inset: 0; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3; }
       .ofd-btlr { transform: rotate(180deg); }
+      /* 【追加 0.1120】Word の数式 (OMML を MathML にしたもの)。書体は Word と同じ Cambria Math を先に */
+      .ofd-math { font-family: 'Cambria Math', 'STIX Two Math', math; }
+      math.ofd-math[display="block"] { margin: 0.3em 0; }
       .ofd-inl { display: inline-block; position: relative; vertical-align: bottom; text-indent: 0; line-height: 0; }
       .ofd-anc { position: relative; display: inline-block; text-indent: 0; line-height: normal; }
       .ofd-anc-block, .ofd-anc-float { display: block; }
