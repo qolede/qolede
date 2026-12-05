@@ -180,27 +180,39 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     let total = 0;
     // ここで作った分類ノードの実体 (id → レコード)
     const groupRecs = new Map<string, FileRec>();
-    const emit = (bucket: Bucket, idPrefix: string): TreeDataNode[] => {
+    const emit = (bucket: Bucket, idPrefix: string, depth = 0): TreeDataNode[] => {
       const out: TreeDataNode[] = [];
       const keys = sortKeys([...bucket.children.keys()],
         bucket.children.values().next().value?.level || '');
       for (const k of keys) {
-        const b = bucket.children.get(k);
-        if (!b) continue;
-        const gid = idPrefix + GROUP_ID_SEP + k;
-        const kids = emit(b, gid);
+        const first = bucket.children.get(k);
+        if (!first) continue;
+        let b: Bucket = first;
+        let gid = idPrefix + GROUP_ID_SEP + k;
+        // 【追加 0.1041】2 段目から下で、子の分類が 1 つだけでファイルを直に持たない段は、子とまとめて 1 行にする
+        //   (「平面図 › 道路土工 › 図面」が「平面図 › 道路土工」の 1 段に、「排水構造物工 › 側溝工 › プレキャストU型側溝」が 1 行に)。
+        //   使う人の目で通しで使った確認_1011 の #13。いちばん上の段 (写真区分・図面種類など) はまとめない。id は最後の段のもの (今までと同じ)
+        const parts: { level: string; value: string }[] = [{ level: b.level || '', value: k }];
+        while (depth >= 1 && b.files.length === 0 && b.children.size === 1) {
+          const [ck, cb]: [string, Bucket] = [...b.children.entries()][0]!;
+          parts.push({ level: cb.level || '', value: ck });
+          gid += GROUP_ID_SEP + ck;
+          b = cb;
+        }
+        const kids = emit(b, gid, depth + 1);
         // 件数はこのグループ配下のファイル総数
         let n = 0;
         const countFiles = (x: Bucket): void => { n += x.files.length; x.children.forEach(countFiles); };
         countFiles(b);
         const memberIds = kids.map(c => c.id);
+        const name = parts.map(p => p.value).join(' › ');   // 【変更 0.1041】まとめた段は「›」でつなぐ
         const groupRec: FileRec = {
-          id: gid, name: k, type: 'folder', file: null,
-          attrHtml: '<div class="attr-row attr-header">分類: ' + escapeHtml(b.level) + '</div>' +
-            '<div class="attr-row"><span class="attr-tag">' + escapeHtml(b.level) + '</span> ' + escapeHtml(k) + '</div>' +
+          id: gid, name, type: 'folder', file: null,
+          attrHtml: '<div class="attr-row attr-header">分類: ' + escapeHtml(parts.map(p => p.level).join(' › ')) + '</div>' +
+            parts.map(p => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(p.level) + '</span> ' + escapeHtml(p.value) + '</div>').join('') +
             '<div class="attr-row"><span class="attr-tag">件数</span> ' + n + ' 件</div>',
           tooltip: '', hasRef: false, refFiles: [],
-          smartLabel: k, groupMembers: memberIds
+          smartLabel: name, groupMembers: memberIds
         };
         AppState.files.push(groupRec);
         // 【性能改善 0.104】あとで groupMembers を直すときに
@@ -210,7 +222,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         // 【修正 0.104】値がコードだけ (図面の「対象工種」= 001 など) だと
         // 何の階層か分からず、実在するフォルダと見分けもつかない。
         // コードらしい値のときだけ階層名を前に出す。
-        out.push({ id: gid, text: labelForGroup(b.level || '', k) + (n > 0 ? '  (' + n + ')' : ''),
+        out.push({ id: gid, text: parts.map(p => labelForGroup(p.level, p.value)).join(' › ') + (n > 0 ? '  (' + n + ')' : ''),
           icon: '📁', isGroup: true,
           state: { collapsed: true }, children: kids.length ? kids : undefined });
         total += 0;
@@ -245,7 +257,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         tooltip: '', hasRef: false, refFiles: [],
         smartLabel: '(分類情報なし)', groupMembers: ungrouped.map(f => f.id)
       });
-      result.push({ id: gid, text: '(分類情報なし)  (' + ungrouped.length + ')', icon: '📁',
+      result.push({ id: gid, text: '(分類情報なし)  (' + ungrouped.length + ')', icon: '📁', isGroup: true,   // 【修正 0.1041】写真の送りで分類と同じく飛ばす
         state: { collapsed: true }, children: ungrouped });
     }
     return result;

@@ -9,6 +9,13 @@ import { chromium } from 'playwright-core';
 const html = process.argv[2], shots = process.argv[3];
 const B = s => Buffer.from(s, 'utf8');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP4z8CAB+GTG8HSALfKY52fTcuYAAAAAElFTkSuQmCC', 'base64');
+const JPG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAGAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwB1FFFesecf/9k=', 'base64');
+// 写真 4 枚: 写真区分・工種・種別・細別の段が分かれ、舗装工 › アスファルト舗装工 › 表層 は子が 1 つだけの段 (0.1041 の #2・#13)
+const PHOTOS = [['着手前及び完成写真', '道路改良工', '', '', '着手前 全景'], ['着手前及び完成写真', '道路改良工', '', '', '完成 全景'],
+  ['施工状況写真', '道路土工', '掘削工', '', '掘削状況'], ['施工状況写真', '舗装工', 'アスファルト舗装工', '表層', '表層 敷均し']];
+const photo = (i, [k, ko, shu, sai, t]) => `<写真情報><写真ファイル情報><シリアル番号>${i}</シリアル番号><写真ファイル名>P000000${i}.JPG</写真ファイル名><メディア番号>1</メディア番号></写真ファイル情報>` +
+  `<撮影工種区分><写真-大分類>工事</写真-大分類><写真区分>${k}</写真区分><工種>${ko}</工種>${shu ? '<種別>' + shu + '</種別>' : ''}${sai ? '<細別>' + sai + '</細別>' : ''}<写真タイトル>${t}</写真タイトル></撮影工種区分>` +
+  `<撮影情報><撮影年月日>2026-06-0${i}</撮影年月日></撮影情報><代表写真>0</代表写真><提出頻度写真>0</提出頻度写真></写真情報>`;
 const meet = (n, name, kind, day, file) => `<打合せ簿情報><シリアル番号>${n}</シリアル番号><打合せ簿名称>${name}</打合せ簿名称><管理区分>0</管理区分><打合せ簿種類>${kind}</打合せ簿種類><発行者>受注者</発行者><発行日付>${day}</発行日付>` +
   `<打合せ簿オリジナルファイル情報><打合せ簿オリジナルファイル名>${file}</打合せ簿オリジナルファイル名></打合せ簿オリジナルファイル情報></打合せ簿情報>`;
 const files = {
@@ -16,7 +23,9 @@ const files = {
   'MEET/MEET.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<meetdata DTD_version="05">' +
     meet(1, '施工計画書の提出', '提出', '2026-05-10', 'MEET0001.PNG') + meet(2, '段階確認願', '確認', '2026-08-01', 'MEET0002.PNG') + meet(3, '材料の承諾', '承諾', '2026-06-01', 'MEET0003.PNG') + '</meetdata>'),
   'MEET/ORG/MEET0001.PNG': PNG,
-  'MEET/ORG/MEET0003.PNG': PNG
+  'MEET/ORG/MEET0003.PNG': PNG,
+  'PHOTO/PHOTO.XML': B('<?xml version="1.0" encoding="UTF-8"?>\n<photodata DTD_version="05"><基礎情報><写真フォルダ名>PHOTO/PIC</写真フォルダ名></基礎情報>' + PHOTOS.map((p, i) => photo(i + 1, p)).join('') + '</photodata>'),
+  ...Object.fromEntries(PHOTOS.map((p, i) => ['PHOTO/PIC/P000000' + (i + 1) + '.JPG', JPG]))
 };
 const data = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, b.toString('base64')]));
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -48,6 +57,7 @@ const open = async (names) => {
   return { ctx, page };
 };
 const row = (page, t) => page.locator('#file-tree .tree-row', { hasText: t }).first();
+const expand = async (page, t) => { const r = row(page, t); if (await r.getAttribute('aria-expanded') === 'false') { await r.locator('.tree-twisty').click(); await page.waitForTimeout(300); } };
 try {
   const { ctx, page } = await open(Object.keys(files));
   // ---- 0.1040 #1 管理ファイルにあって無いファイルを、ツリーと一覧に「ファイルなし」で残す ----
@@ -63,6 +73,24 @@ try {
   check('開くと無いことを書く', /MEET0002\.PNG」は管理ファイルに書かれていますが、電子成果品の中にありません/.test(await page.locator('#unsupported-main').textContent()));
   check('属性に管理ファイルの記録', await page.evaluate(() => /段階確認願/.test(document.getElementById('overlay-attr').textContent) && /電子成果品の中にありません/.test(document.getElementById('overlay-attr').textContent)));
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1040.png') });
+  // ---- 0.1041 #2 写真から ▶ で分類の段に止まらず次の写真へ、#13 子が 1 つの段は 1 行にまとめる ----
+  await page.locator('#tb-root').click(); await page.waitForTimeout(600);
+  await expand(page, 'PHOTO'); await expand(page, '施工状況写真');
+  const names = await page.evaluate(() => [...document.querySelectorAll('#file-tree .tree-row')].map(e => e.textContent));
+  check('子が 1 つの段をまとめる', names.some(t => /舗装工 › アスファルト舗装工 › 表層/.test(t)), names.filter(t => /舗装/.test(t)).join(' | '));
+  const titles = PHOTOS.map(p => p[4]);
+  await expand(page, '着手前及び完成写真'); await expand(page, '道路改良工');
+  await row(page, '着手前 全景').click(); await page.waitForTimeout(800);
+  const stops = [];
+  for (let n = 0; n < 8 && !(await page.locator('#dock-next').isDisabled()); n++) {
+    await page.locator('#dock-next').click(); await page.waitForTimeout(600);
+    stops.push(((await page.locator('#file-tree .tree-row.selected').first().textContent()) || '').trim());
+  }
+  check('写真から ▶ で写真だけを順に', stops.slice(0, 3).join('/') === titles.slice(1).join('/'), stops.join(' → '));
+  await row(page, '掘削状況').click(); await page.waitForTimeout(600);
+  await page.locator('#dock-prev').click(); await page.waitForTimeout(600);
+  check('◀ でも写真へ戻る', ((await page.locator('#file-tree .tree-row.selected').first().textContent()) || '').trim() === '完成 全景');
+  if (shots) await page.screenshot({ path: path.join(shots, 'usability-1041.png') });
   await ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
