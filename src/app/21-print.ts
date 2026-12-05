@@ -2,7 +2,7 @@ import { failText } from '../common/errors';   // 【追加 0.846】
 import { NativePdfBar } from './00-view-prefs';   // 【追加 0.918】
 import { devLog } from '../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from './00-prelude';
+import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from './00-prelude';
 import { CadRenderer } from './01-cad-renderer';
 import { AppState } from './02-app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from './04-record-table';
@@ -629,6 +629,7 @@ const PrintUI_ = {
     if (PhotoAlbum && PhotoAlbum.active) {
       pop.innerHTML = PhotoAlbum.panelHtml();
       pop.hidden = false;
+      anchorPop(pop, PrintUI.btn);   // 【追加 0.996】印刷のボタンのすぐ下に
       PrintUI.btn.setAttribute('aria-expanded', 'true');
       PhotoAlbum.bindPanel(pop);
       const ag = pop.querySelector('#pr-go');
@@ -742,6 +743,7 @@ const PrintUI_ = {
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     pop.innerHTML = h;
     pop.hidden = false;
+    anchorPop(pop, PrintUI.btn);   // 【追加 0.996】印刷のボタンのすぐ下に出す (⚙・「…」と同じ。0.995 までは窓の右上)
     PrintUI.btn.setAttribute('aria-expanded', 'true');
     pop.querySelectorAll('[data-pref]').forEach((el: HTMLInputElement) => el.addEventListener('change', () => {
       const k = el.dataset.pref || '';

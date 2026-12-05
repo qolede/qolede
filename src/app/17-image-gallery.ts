@@ -13,7 +13,14 @@ export const ImageView = {
     // 【追加 0.215】合わせ方 (imgState.fit) が立っていれば、表示領域の大きさが変わったとき・
     // 画像を読み直したとき (TIFF のページ送り・レイヤの切替) に倍率を計算し直す
     // (コードレビュー_0213 の N1、外部のコードレビュー_0213 の R1)
-    ImageView.el.addEventListener('load', () => ImageView.refit());
+    ImageView.el.addEventListener('load', () => { if (!ImageHold.isHolding()) ImageView.apply(); ImageView.refit(); ImageView.el.classList.remove('qd-fitting'); });
+    ImageView.el.addEventListener('error', () => ImageView.el.classList.remove('qd-fitting'));
+    // 【追加 0.996】新しい写真を <img> に入れたら、描く前に (同じタスクの終わりのマイクロタスクで) 今の倍率・覆われた高さで合わせる
+    //   (作者の依頼「調整前の大きさを表示しないで、最初から調整後の大きさで出す」)。0.978〜0.995 は load (後のタスク) で合わせたので、
+    //   その前の 1 コマが合わせる前の大きさ (枠いっぱい = 黒板が操作盤に隠れる大きさ) で描かれ、すぐ縮むのが見えた。
+    //   展開済みの写真 (ImageHold.show・ImageEntry.showMain は decode してから入れる) はこの時点で大きさが分かる。分からないとき
+    //   (まだ読めていない) は、合わせ終える load まで見えなくしておく (qd-fitting)
+    new MutationObserver(() => ImageView.settle()).observe(ImageView.el, { attributes: true, attributeFilter: ['src'] });
     if (window.ResizeObserver && ImageView.el.parentElement) {
       new ResizeObserver(() => ImageView.refit()).observe(ImageView.el.parentElement);
     }
@@ -23,6 +30,15 @@ export const ImageView = {
       const r: any = (window as any).currentCadRenderer;
       if (r && typeof r.refitInsets === 'function' && r.canvas && r.canvas.isConnected && r.canvas.offsetParent) r.refitInsets();
     });
+  },
+  // 【追加 0.996】<img> の src が変わったとき (上の MutationObserver)。前の写真を残している間に reset した倍率を、ここで新しい写真に当てる
+  settle() {
+    const el = ImageView.el;
+    if (!el.getAttribute('src')) { el.classList.remove('qd-fitting'); return; }
+    if (ImageHold.isHolding()) return;   // 前の写真を残している間に入れ替えた (TIFF のページなど) ときは、残し終えてからの load に任せる
+    ImageView.apply();
+    if (el.complete && el.naturalWidth > 0 && el.clientWidth > 0) { el.classList.remove('qd-fitting'); ImageView.refit(); }
+    else if ((AppState.imgState as any).fit) el.classList.add('qd-fitting');
   },
   // 【追加 0.978】上下に浮かぶ部品に覆われた高さ (FitInsets)
   insets() {
@@ -51,7 +67,9 @@ export const ImageView = {
     const p = InitialFit.pick(InitialFit.imageKind(cur && cur.type === 'image' ? cur.name : ''));
     AppState.imgState = ({ scale: 1, tx: 0, ty: 0, isDragging: false, lastX: 0, lastY: 0,
       fit: p.mode === 'auto' ? 'both' : p.mode === 'scale' ? 'px' : p.mode, px: p.scale } as any);
-    ImageView.apply();
+    // 【変更 0.996】前の写真を残している間 (ImageHold) は、残した写真の大きさを変えない。新しい写真を入れたときに settle が当てる。
+    //   0.995 までは、ここで残した写真が合わせる前の大きさ (枠いっぱい) に一度戻り、次の写真が出るまでの間そのまま見えた
+    if (!ImageHold.isHolding()) ImageView.apply();
   },
   // 【追加 0.215】合わせ方が立っているときだけ、今の表示領域と向きで倍率を計算し直す。
   // 0.213・0.214 は回したときの倍率を書いたままにしたので、回してからツリーの出し入れ・窓の大きさの

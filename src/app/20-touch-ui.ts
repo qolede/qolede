@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../common/ignore';   // 【追加 0.562】
-import { coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from './00-prelude';
+import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from './00-prelude';
 import { ViewMode } from './00-view-mode';   // 【追加 0.514】
 import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from './00-view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from './44-native-img';   // 【追加 0.802】
@@ -64,7 +64,12 @@ const TouchUI_ = {
   DRAWER_MQ: '(max-width: 900px)',
   TREE_KEY: 'edeliv-viewer-tree-hidden',
   drawer: false,
-  FOLDED: ['tb-open', 'tb-root', 'tb-up', 'btn-forward', 'tb-search-entry', 'fullscreen-btn', 'tb-compare'],   // 【変更 0.993】納品の比べ合わせも   // 【追加 0.982】いつも「…」へ移すボタン
+  // 【追加 0.982】いつも「…」へ移すボタン 【変更 0.993】納品の比べ合わせも
+  // 【変更 0.996】窓の幅に収まらないときだけ「…」へ移す (作者の依頼「広いときは多くのボタンを出す」)。並びは移す順 (先頭ほど先に移す)。
+  //   名前で検索 (tb-search-entry) は左の欄の検索欄と同じ働きなので、今までどおりいつも「…」の中 (FOLDED_ALWAYS)
+  //   信憑性確認は移してよく、閲覧履歴を進むはなるべく移さない (作者の言葉) ので、それぞれ先頭近くと末尾に置いた
+  FOLDED: ['tb-compare', 'tb-auth', 'tb-open', 'tb-root', 'fullscreen-btn', 'tb-up', 'btn-forward'],
+  FOLDED_ALWAYS: ['tb-search-entry'],
   SIDE_MIN: 1400,
   PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
@@ -308,6 +313,13 @@ const TouchUI_ = {
     // 縮めて「形式: …」のように途中で切れているときも、押す所が小さいので入口を出す
     return r.width < 1 || r.left < s.left - 0.5 || r.right > s.right + 0.5 || el.scrollWidth > el.clientWidth + 1;
   },
+  // 【追加 0.996】中のボタンがみな「…」へ移ったまとまりは、区切りごと隠す
+  markFoldedGroups() {
+    document.querySelectorAll('#toolbar > .tb-group').forEach(g => {
+      const kids = Array.from(g.children);
+      g.classList.toggle('tb-folded-group', kids.length > 0 && kids.every(k => k.classList.contains('tb-folded')));
+    });
+  },
   bindMenuKeys(pop: HTMLElement, trigger: HTMLElement, close: () => void) {
     pop.addEventListener('keydown', e => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -450,9 +462,23 @@ const TouchUI_ = {
         return tb.scrollWidth > tb.clientWidth + 1 || groups.some(el =>
           el.getBoundingClientRect().top > groups[0].getBoundingClientRect().top + 4);
       };
+      // 【追加 0.996】窓の幅に応じてボタンの数を増減する (作者の依頼)。まず全部出し、1 段に収まらなければ TouchUI.FOLDED の順に
+      //   1 つずつ「…」へ移す。0.982〜0.995 は幅にかかわらず 6 つを「…」へ移したので、広い窓でも 8 個ほどしか出なかった
+      const more = document.getElementById('tb-more');
+      if (more) more.hidden = false;
+      const folded = TouchUI.FOLDED.map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
+      folded.forEach(el => el.classList.remove('tb-folded'));
+      TouchUI.markFoldedGroups();
+      for (const el of folded) {
+        if (!overflow()) break;
+        el.classList.add('tb-folded');
+        TouchUI.markFoldedGroups();
+      }
       if (overflow()) tb.classList.add('toolbar-compact');
       if (overflow()) tb.classList.add('toolbar-small');
       if (overflow()) tb.classList.add('toolbar-tiny');
+      // 【追加 0.996】全部がツールバーに出ていて「…」の中が空なら、「…」も隠す
+      if (more && TouchUI.refreshMore) more.hidden = TouchUI.refreshMore() === 0;
       const scale = parseFloat(getComputedStyle(tb).getPropertyValue('--tb-scale')) || 1;
       pane.classList.toggle('controls-narrow', pane.clientWidth < 720 * scale);
     };
@@ -462,6 +488,11 @@ const TouchUI_ = {
       observer.observe(tb); observer.observe(pane);
     }
     new MutationObserver(schedule).observe(tb, { attributes: true, attributeFilter: ['style'] });
+    // 【追加 0.996】文脈で出し入れするボタン (信憑性確認・地図・レイヤなど) が変わったら、収まり方を測り直す。
+    //   下の状態表示が変わったら、「…」に入れる状態表示の入口 (切れているときだけ出す) の有無も見直す
+    new MutationObserver(schedule).observe(tb, { attributes: true, subtree: true, attributeFilter: ['hidden', 'disabled'] });
+    const sb = document.getElementById('statusbar');
+    if (sb) new MutationObserver(schedule).observe(sb, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     window.addEventListener('resize', schedule);
     pageEl('search-reset').addEventListener('click', () => {
       TreeView.kindFilter = '';   // 【追加 0.838】形式の絞り込みも外す
@@ -996,6 +1027,7 @@ const TouchUI_ = {
       if (open) TouchUI.tagSettings();   // 【追加 0.556】
       if (open) TouchUI.renderImgProbe();   // 【追加 0.802】開くたびに、その時点までの判定の結果を出す
       pop.hidden = !open;
+      if (open) anchorPop(pop, btn);   // 【追加 0.996】押した ⚙ のすぐ下に出す (作者の依頼。0.995 までは窓の右上に出た)
       btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
       btn.setAttribute('aria-expanded', String(open));
       // 【追加 0.903】開いたらフォーカスを欄の「×」へ移す (0.877 のレビューの K9)。0.902 までは ⚙ に残り、欄の最初の部品へは
@@ -1224,7 +1256,9 @@ const TouchUI_ = {
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', 'false');
     more.setAttribute('aria-controls', 'more-pop');
-    (document.getElementById('tb-help') || set).after(more);   // 【変更 0.982】ツールバーの右端に
+    // 【変更 0.982】ツールバーの右端に 【変更 0.996】「？」の左に (作者の依頼。右端はヘルプ)
+    const helpBtn = document.getElementById('tb-help');
+    if (helpBtn) helpBtn.before(more); else set.after(more);
     const pop = document.createElement('div');
     pop.id = 'more-pop';
     pop.setAttribute('role', 'menu');
@@ -1251,16 +1285,14 @@ const TouchUI_ = {
     // 【追加 0.982】ツールバーを 13 個から 8 個ほどに減らす (UIUX改良案 10)。どの画面でも、別の成果品を開く・ルート・上へ・
     //   履歴を進む・名前で検索・全画面は「…」へ移す (働き・キーはそのまま。上へ・ルートはパンくずと「一覧へ」、進むは Alt+→ と
     //   マウスの進むボタン、名前で検索は / キーと左の欄の検索欄でもできる)
-    TouchUI.FOLDED.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
-    document.querySelectorAll('#toolbar > .tb-group').forEach(g => {
-      const kids = Array.from(g.children);
-      if (kids.length && kids.every(k => k.classList.contains('tb-folded'))) g.classList.add('tb-folded-group');
-    });
+    // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (TouchUI.foldToolbar。initPhase2 の fit が呼ぶ)
+    TouchUI.FOLDED_ALWAYS.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
+    TouchUI.markFoldedGroups();
     const close = () => { pop.hidden = true; more.classList.remove('active'); more.setAttribute('aria-expanded', 'false'); };
     TouchUI.closeMoreMenu = close;
     TouchUI.bindMenuKeys(pop, more, close);
-    const open = () => {
-      TouchUI.closeZoomMenu?.();
+    // 【追加 0.996】中に出す項目があるかを数える (無ければ「…」を隠す。fit が呼ぶ)
+    TouchUI.refreshMore = () => {
       pop.querySelectorAll('button[data-for]').forEach((b: any) => {
         const o: any = document.getElementById(b.getAttribute('data-for'));
         if (!o || o.hidden) { b.hidden = true; return; }   // 【変更 0.548】文脈で隠した操作は「その他」にも出さない
@@ -1277,7 +1309,13 @@ const TouchUI_ = {
         while (next && !next.classList.contains('mp-head')) { if (!next.hidden) any = true; next = next.nextElementSibling; }
         head.hidden = !any;
       });
+      return pop.querySelectorAll('button[data-for]:not([hidden])').length;
+    };
+    const open = () => {
+      TouchUI.closeZoomMenu?.();
+      TouchUI.refreshMore?.();
       pop.hidden = false;
+      anchorPop(pop, more);   // 【追加 0.996】押した「…」のすぐ下に出す (作者の依頼。0.995 までは窓の右上に出た)
       more.classList.add('active');
       more.setAttribute('aria-expanded', 'true');
       const first: any = pop.querySelector('button:not([hidden]):not(:disabled)');
@@ -1856,6 +1894,7 @@ export type TouchUIType = typeof TouchUI_ & {
   _menuIndex: any;
   _rotSig: any;
   closeMoreMenu: any;
+  refreshMore?: () => number;
   closeZoomMenu: any;
   layoutKey: any;
 };

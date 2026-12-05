@@ -453,6 +453,7 @@
          【変更 0.927】積み方は部品の置き場 (PanelPlace) が決める。操作盤を上に置いたときは、右下に残す */
       /* 【追加 0.461】次の写真を展開している間は、残した前の写真を少し薄くする (0.15 秒たっても出ないとき) */
       img#view-image.qd-pending { opacity: 0.55; transition: opacity 0.15s; }
+      img#view-image.qd-fitting { visibility: hidden; }   /* 【追加 0.996】合わせ終えるまで (大きさがまだ分からない写真) 見せない (ImageView.settle) */
       /* 【追加 0.462】ヘルプの頭の「よく使う 6 つ」(操作性の改善案_0418 の 5-D) */
       .help-first { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 6px 0 14px; }
       .help-first > div { border: 1px solid var(--c-line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }

@@ -128,6 +128,42 @@ export function trapTab(e: KeyboardEvent, box: HTMLElement) {
   else if (!e.shiftKey && i === list.length - 1) to = list[0];
   if (to) { e.preventDefault(); to.focus(); }
 }
+// =================================================================================================
+// 【追加 0.996】ツールバーのボタンから開く欄 (⚙ 設定・「…」その他・印刷) を、押したボタンのすぐ下に出す (メニューバーの形。作者の依頼
+// 「クリックした位置のすぐ近くにメニューが現れる方が操作しやすい」)。0.995 までは CSS で窓の右上に固定していたので、広い窓では
+// 左寄りのボタンから遠く離れた所に開いた。左端はボタンの左端にそろえ、窓の右へはみ出すときはボタンの右端にそろえる (それでも
+// はみ出せば窓の中へ寄せる)。高さは窓の下端まで。ボタンが見えていないとき (隠れた・畳んだ) は CSS の既定の位置に戻す。
+// 欄を出した (hidden を外した) 後に呼ぶ (幅を測るため)。開いている間に窓の大きさが変わったら、置き直す
+const anchoredPops = new Map<HTMLElement, HTMLElement>();
+export function anchorPop(pop: HTMLElement, btn: HTMLElement | null) {
+  const s = pop.style;
+  if (!btn || !btn.isConnected || !btn.getClientRects().length) {
+    s.left = s.top = s.right = s.maxHeight = '';
+    anchoredPops.delete(pop);
+    return;
+  }
+  if (!anchoredPops.size) window.addEventListener('resize', reanchorPops);
+  anchoredPops.set(pop, btn);
+  const r = btn.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth || window.innerWidth, vh = window.innerHeight;
+  const M = 8;
+  s.right = 'auto';
+  const top = Math.round(r.bottom + 4);
+  s.top = top + 'px';
+  s.maxHeight = Math.max(120, vh - top - M) + 'px';
+  const w = pop.offsetWidth;
+  let left = r.left;
+  if (left + w > vw - M) left = r.right - w;
+  left = Math.max(M, Math.min(left, vw - M - w));
+  s.left = Math.round(left) + 'px';
+}
+function reanchorPops() {
+  for (const [pop, btn] of Array.from(anchoredPops)) {
+    if (pop.hidden || !pop.isConnected) { anchoredPops.delete(pop); continue; }
+    anchorPop(pop, btn);
+  }
+  if (!anchoredPops.size) window.removeEventListener('resize', reanchorPops);
+}
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {
   // コンテナがなければ作成
