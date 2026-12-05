@@ -102,6 +102,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
+| [cadkit](https://github.com/TNYCL/cadkit) の docs/dgn/FORMAT_NOTES.md | MIT OR Apache-2.0 | DGN V8 の隠した要素・穴・レベルの表示の印、塗りの属性、タグ (型 37) の並び | 文書で確かめて自前で書いた (`src/cad-engine/dgn-v8.ts`、コードは写していない) |
 | [lhasa](https://github.com/fragglet/lhasa) | ISC | LZH の -lh1- (LHarc 1.x) の符号の表と辞書の初めの中身 | 説明で確かめて自前で書いた (`src/common/lh5.ts`、コードは写していない)。試験用の実物の書庫で答え合わせ (リポジトリには入れていない) |
 
 ## 5. 開発・試験だけに使う道具 Development Tools
