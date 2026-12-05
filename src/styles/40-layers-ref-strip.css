@@ -815,3 +815,35 @@
       #overlay-compare[hidden], #compare-csv[hidden] { display: none; }
       .compare-table td:nth-child(1) { white-space: nowrap; }
       .compare-table td:nth-child(4) { white-space: nowrap; }
+
+      /* 【追加 0.1063】検査の印とひとこと。今のファイルに付ける欄 (右下に浮かべる。裏の表示はそのまま使える) と、一覧 */
+      #inspect-pop {
+        position: fixed; right: 16px; bottom: 96px; z-index: 9000;   /* 下の操作盤 (dock) に重ねない */ width: min(420px, calc(100vw - 32px));
+        background: #fff; color: #222; border: 1px solid #b8c2cf; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+        padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px;
+      }
+      #inspect-pop[hidden], #overlay-inspect[hidden] { display: none; }
+      .ip-head { display: flex; gap: 8px; align-items: baseline; padding-right: 22px; position: relative; }
+      .ip-head .pop-close { position: absolute; right: -4px; top: -4px; }
+      .ip-file { font-size: 12px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; flex: 1; }
+      .ip-states { display: flex; gap: 6px; flex-wrap: wrap; }
+      .ip-state, .ip-next { font: inherit; padding: 4px 10px; border: 1px solid #b8c2cf; border-radius: 4px; background: #f6f8fb; color: #222; cursor: pointer; }
+      .ip-next { margin-left: auto; }
+      .ip-state[aria-pressed="true"] { background: #455a64; color: #fff; border-color: #263238; font-weight: bold; }
+      .ip-state.done[aria-pressed="true"] { background: #1565c0; border-color: #0d47a1; }
+      .ip-state.issue[aria-pressed="true"] { background: #c62828; border-color: #b71c1c; }
+      .ip-state:disabled, #ip-note:disabled { opacity: .5; cursor: default; }
+      #ip-note { font: inherit; width: 100%; box-sizing: border-box; resize: vertical; min-height: 2.6em; }
+      .ip-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #444; }
+      .ip-foot #ip-count { margin-right: auto; }
+      .ip-foot .tb-btn { color: #333; }
+      #overlay-inspect {
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001;
+        display: flex; justify-content: center; align-items: center;
+      }
+      .inspect-table td:nth-child(3), .inspect-table td:nth-child(5) { white-space: nowrap; }
+      .inspect-table td:nth-child(4) { white-space: pre-wrap; }
+      .inspect-table tr.insp-done td:nth-child(3) { color: #1565c0; font-weight: bold; }
+      .inspect-table tr.insp-issue td { background: #fff0f0; }
+      .inspect-table tr.insp-issue td:nth-child(3) { color: #c62828; font-weight: bold; }
+      .inspect-table tr.insp-gone td:nth-child(2) { color: #6b6b6b; text-decoration: line-through; }

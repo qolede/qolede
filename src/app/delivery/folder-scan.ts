@@ -9,6 +9,7 @@ import { detectEncodingAndReadText, extractFolderItems, scopedFolderKey, sizeSum
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { InspectStore } from './inspect-store';   // 【追加 0.1063】
 import { XmlInTree } from './xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序
 import { createXmlOrderCollector, detectXmlProfile } from '../shell/tree-sort';
@@ -1028,6 +1029,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
 
   loadingStatus.innerText = "画面を構築しています...";
   setTimeout(() => {
+    InspectStore.load();        // 【追加 0.1063】この成果品の検査の印 (ツリーの印に使うので、ツリーを描く前に)
     TreeMode.init();            // 【v0.95】保存されたモードでツリーを描画
     TreeAuth.start();
     void FormatSummary.start();   // 【追加 0.867】形式の集計 (手の空いたときに進める)

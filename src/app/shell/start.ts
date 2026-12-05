@@ -25,6 +25,7 @@ import { NavHold, NavScope, navNext, navPrev } from './navigation';
 import { refIndexOf, refKey } from '../delivery/ref-index';   // 【変更 0.1008】0.1007 までは navigation
 import { TreeView } from './tree-view';
 import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
@@ -522,6 +523,8 @@ pageEl('native-pdf-rescue').addEventListener('click', () => {
   showPreview(i, { force: true, pdfAttempt: PdfDisplay.attempt, pdfMode: 'pdfjs' });
 });
 AuthList.init();
+InspectPanel.init();   // 【追加 0.1063】検査の印
+InspectPanel.next = () => NavHold.key(1, false);
 TouchUi.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
 ReadLogView.init();   // 【追加 0.861】読み取り結果の一覧
@@ -657,6 +660,14 @@ window.addEventListener('keydown', (e) => {
   }
   // 【変更 0.948】信憑性確認・改ざん検知の一覧も、出しているあいだはキーを裏のビューワへ渡さず、Tab は一覧の中で回す。
   // 0.946 までは Alt + ← → (履歴)・Alt + ↑・Alt + Enter・Ctrl + Home / End を先に処理し、一覧の裏のファイルが変わった
+  // 【追加 0.1063】検査の印の一覧も、出しているあいだはキーを裏へ渡さない (Esc で閉じる)
+  if (InspectPanel.listOpen()) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape') { e.preventDefault(); InspectPanel.hideList(); }
+      else if (InspectPanel.list) trapTab(e, InspectPanel.list);
+    }
+    return;
+  }
   if (AuthList.isOpen()) {
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.key === 'Escape' || ((e.key === 'k' || e.key === 'K') && !isTypingTarget(e.target as Element))) { e.preventDefault(); AuthList.hide(); }
@@ -778,6 +789,9 @@ window.addEventListener('keydown', (e) => {
     case 't':   // 【追加 0.194】
     case 'T':
       TouchUi.toggleTree(); break;
+    case 'i':   // 【追加 0.1063】検査の印
+    case 'I':
+      InspectPanel.toggle(); break;
     case 'k':   // 【追加 0.197】
     case 'K':
       AuthList.toggle(); break;
@@ -1116,7 +1130,7 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 // 【追加 0.462】送った直後 (中身を描く前) に、操作盤の位置・パンくず・ステータスバーの左を動かす (操作性の改善案_0418 の 1-A)
 // 【追加 0.825】音声・動画の見出しが待ちの後に届いたら、状態欄を描き直す (長さが出るように)
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
-PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); };
+PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
 PreviewHooks.shown = () => PrintUi.sync();   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
