@@ -3,8 +3,8 @@
 // 見本はここで小さく組み立てる (リポジトリに見本のファイルは入れない)。直す前 (0.976) はどれも落ちる
 import { describe, expect, test } from 'vitest';
 import { CadBlock, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadText, DxfReader, EntityProperties, P21Reader, Point2D, SfcReader, ShpReader, SxfHatchParser, shxMaxBytes } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
-import { buildTolerance, obliqueDeg } from '../../src/cad-engine/17-annot';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { buildTolerance, obliqueDeg } from '../../src/cad-engine/annot';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ShpEncoding } from '../../src/app/formats/geo/shapefile-view';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';

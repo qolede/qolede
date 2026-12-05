@@ -7,7 +7,7 @@
 // 参照の値は、DXF の参照の部品 (ezdxf 1.4.5 の fit_points_to_cad_cv。CAD と同じ作り方とされるもの) が出した制御点を書き写した。
 import { describe, expect, test } from 'vitest';
 import { CadSpline, DxfReader, Point2D, SplineEvaluator } from '../../src/cad-engine/index';
-import { NumFmt } from '../../src/office-core/02-numfmt';
+import { NumFmt } from '../../src/office-core/numfmt';
 
 const FIT = [[0, 0], [2, 5], [5, -1], [8, 4], [10, 0]].map(([x, y]) => new Point2D(x, y));
 // 接線なし (両端の 2 階微分 0) の参照の制御点とノット

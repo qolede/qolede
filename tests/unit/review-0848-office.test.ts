@@ -3,8 +3,8 @@
 // 結合にかかる行・列を添字で出す直し (0.418 のレビュー O6 の再検討) で、出る表が変わらないこと
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { SheetView } from '../../src/office-core/06-sheet-view';
-import { unwrapJtdc } from '../../src/office-core/15-jtd-lh5';
+import { SheetView } from '../../src/office-core/sheet-view';
+import { unwrapJtdc } from '../../src/office-core/jtd-lh5';
 import { FormatError, errorKind } from '../../src/common/errors';
 
 /** 小さい複合文書 (CFB、512 バイトのセクタ)。流れはどれも 4,096 バイト (ミニの流れにしない大きさ) */

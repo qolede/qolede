@@ -3,10 +3,10 @@
 // 細工した小さな入力で「固まる・大きく確保する・例外で何も出ない」が起きないことと、書き誤りの直しを確かめる。
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { CadDocument, CadSpline, CadText, EntityProperties, Point2D, ownEntry } from '../../src/cad-engine/00-model';
-import { DwgDecompressor } from '../../src/cad-engine/06-dwg-bits';
-import { xmlTags } from '../../src/cad-engine/11-dwf';
-import { SplineEvaluator } from '../../src/cad-engine/09-transform';
+import { CadDocument, CadSpline, CadText, EntityProperties, Point2D, ownEntry } from '../../src/cad-engine/model';
+import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { xmlTags } from '../../src/cad-engine/dwf';
+import { SplineEvaluator } from '../../src/cad-engine/transform';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES, RTF_GROUP_DEPTH } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
 import { Svgz } from '../../src/app/formats/image/svgz';

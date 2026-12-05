@@ -1,6 +1,6 @@
 // 【追加 0.578】SXF の図面表題 (drawing_attribute_feature・AP202 の DRAUGHTING_TITLE ほか) を読む試験
 import { describe, expect, test } from 'vitest';
-import { P21Ap202Parser } from '../../src/cad-engine/03-p21';
+import { P21Ap202Parser } from '../../src/cad-engine/sxf-p21';
 
 const raw = (lines: string[]) => {
   const m = new Map<number, any>();

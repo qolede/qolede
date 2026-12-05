@@ -74,6 +74,7 @@ const SPEC_RES = [
   /(\bimport\s*\(\s*)(['"])([^'"\n]+)\2/g,          // import('…')
   /(\brequire\s*\(\s*)(['"])([^'"\n]+)\2/g,         // require('…')
   /(\bvi\.(?:mock|importActual)\s*\(\s*)(['"])([^'"\n]+)\2/g,
+  /(\bdeclare\s+module\s*)(['"])([^'"\n]+)\2/g,   // 【追加 0.1000】型の書き足し (declare module './docx')
 ];
 const TRY_EXT = ['', '.ts', '.js', '.mjs', '/index.ts', '/index.js'];
 

@@ -3,10 +3,10 @@
 // 細工した小さな入力で、「固まる・大きく確保する・何も出ない」が起きないことを確かめる。
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
-import { DwgDecompressor } from '../../src/cad-engine/06-dwg-bits';
-import { parseXpsData } from '../../src/cad-engine/11-dwf';
-import { odfFormatCode } from '../../src/office-core/20-ods';
-import { odfNumber } from '../../src/office-core/21-odt';
+import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { parseXpsData } from '../../src/cad-engine/dwf';
+import { odfFormatCode } from '../../src/office-core/ods';
+import { odfNumber } from '../../src/office-core/odt';
 import { soilKind } from '../../src/app/formats/geotech/boring-draw';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { PointRead } from '../../src/app/formats/points/point-read';

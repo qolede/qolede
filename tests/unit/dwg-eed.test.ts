@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { Dwg2004Parser, DwgReader } from '../../src/cad-engine/06-dwg';
-import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/00-model';
+import { Dwg2004Parser, DwgReader } from '../../src/cad-engine/dwg';
+import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
 
 const h = (offset: bigint) => ({ code: 2, offset, counter: 0 });
 /** どの読み方でも、台本の次の値を返す読み手 */

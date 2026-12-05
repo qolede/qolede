@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { DwfReader, parseXpsData, xmlTags, xpsColor } from '../../src/cad-engine/11-dwf';
-import { adler32, expandLz, expandZlib, inflateRaw, w2dLzHistory, w2dZlibDictionary } from '../../src/cad-engine/11-dwf-inflate';
-import { decodeW2d } from '../../src/cad-engine/11-dwf-w2d';
-import { ParseWarn } from '../../src/cad-engine/00-model';
+import { DwfReader, parseXpsData, xmlTags, xpsColor } from '../../src/cad-engine/dwf';
+import { adler32, expandLz, expandZlib, inflateRaw, w2dLzHistory, w2dZlibDictionary } from '../../src/cad-engine/inflate';
+import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
+import { ParseWarn } from '../../src/cad-engine/model';
 
 const DIR = path.resolve(__dirname, '../fixtures/dwf');
 const ab = (name: string) => { const u = fs.readFileSync(path.join(DIR, name)); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };

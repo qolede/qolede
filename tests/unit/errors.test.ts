@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { FormatError, UserError } from '../../src/common/errors';
 import { ZipReader } from '../../src/common/zip';
 import { PointRead } from '../../src/app/formats/points/point-read';
-import { OfficeError } from '../../src/office-core/00-prelude';
+import { OfficeError } from '../../src/office-core/prelude';
 import { DwgReader, JwwReader } from '../../src/cad-engine/index';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { checkTiffMemory } from '../../src/tiff/check-memory';
@@ -63,7 +63,7 @@ describe('Worker をまたぐ所 (0.567)', () => {
     expect(d.message).toBe('Invalid DWG file: too small.');
   });
   test('当てた後も、文言で比べている所は無い', () => {
-    const files = ['03-p21', '06-dwg', '06-dwg-2004', '06-dwg-2007', '06-dwg-2010', '06-dwg-bits', '07-sxf-zip', '08-jww'].map(n => 'src/cad-engine/' + n + '.ts');
+    const files = ['sxf-p21', 'dwg', 'dwg-2004', 'dwg-2007', 'dwg-2010', 'dwg-bits', 'sxf-zip', 'jww'].map(n => 'src/cad-engine/' + n + '.ts');
     for (const f of files) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/\.message\s*(===|!==|==)|instanceof Error\b/);
   });
 });

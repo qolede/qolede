@@ -2,12 +2,12 @@
 import { describe, expect, test } from 'vitest';
 import zlib from 'node:zlib';
 import { xmlDeclEncoding } from '../../src/common/text-encoding';
-import { readCompound } from '../../src/cad-engine/12-dgn-v8';
-import { Dwg2004Parser } from '../../src/cad-engine/06-dwg-2004';
-import { SxfZipReader } from '../../src/cad-engine/07-sxf-zip';
-import { SfcReader } from '../../src/cad-engine/02-sxf';
-import { decodeCadTextCodes } from '../../src/cad-engine/00-model';
-import { sxfFeatureMatch } from '../../src/cad-engine/03-p21-text';
+import { readCompound } from '../../src/cad-engine/dgn-v8';
+import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
+import { SxfZipReader } from '../../src/cad-engine/sxf-zip';
+import { SfcReader } from '../../src/cad-engine/sxf-sfc';
+import { decodeCadTextCodes } from '../../src/cad-engine/model';
+import { sxfFeatureMatch } from '../../src/cad-engine/p21-text';
 import { ZipReader, crc32 } from '../../src/common/zip';
 import { ZipDelivery } from '../../src/common/zip-delivery';
 import { ZIP_EXPAND_BYTES } from '../../src/common/limits';

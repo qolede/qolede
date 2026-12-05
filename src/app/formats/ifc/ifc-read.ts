@@ -10,7 +10,7 @@
 // =================================================================================================
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
 import { IFC_DETAIL_ROWS, IFC_DETAIL_SECTIONS, IFC_ENTITIES, IFC_TYPE_COUNTS, IFC_YIELD_BYTES } from '../../../common/limits';
-import { p21DecodeStepString } from '../../../cad-engine/03-p21-text';
+import { p21DecodeStepString } from '../../../cad-engine/p21-text';
 
 export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];
 

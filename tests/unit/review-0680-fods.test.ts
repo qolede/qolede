@@ -3,8 +3,8 @@
 // 入力はレビューの台本 (reports/review-0680-fods-*-check.cjs など) と同じ形の、平らな FODS
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-core/20-ods';
-import { NumFmt } from '../../src/office-core/02-numfmt';
+import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-core/ods';
+import { NumFmt } from '../../src/office-core/numfmt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ' +
   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

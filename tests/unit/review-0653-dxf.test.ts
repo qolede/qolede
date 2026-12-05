@@ -1,8 +1,8 @@
 // 【追加 0.698】0.653 のレビューの X51・X52・X53。DXF の文字・画層の色・表示しない図形。
 // 入力はレビューの台本 (reports/review-0653-dxf-mtext-whitespace-check.cjs・dxf-layer-true-color-check.cjs・dxf-visibility-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
-import { DxfReader } from '../../src/cad-engine/05-dxf';
-import { CadLine, CadMtext } from '../../src/cad-engine/00-model';
+import { DxfReader } from '../../src/cad-engine/dxf';
+import { CadLine, CadMtext } from '../../src/cad-engine/model';
 
 /** [群コード, 値] の並びから ASCII DXF を作る */
 const dxf = (pairs: [number, string][]) => {

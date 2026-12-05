@@ -1,0 +1,88 @@
+import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { CAD_FILE_BYTES } from '../common/limits';   // 【追加 0.948】
+import { SfcReader } from './sxf-sfc';
+import { P21Reader } from './sxf-p21';
+import { ZipReader } from '../common/zip';
+import type { ZipEntry } from '../common/zip';
+// =================================================================================================
+/**
+ * 【新設 0.142】SFZ / P2Z (ZIP 圧縮された SXF) を読む。
+ *
+ * SXF では、SFC を ZIP 圧縮したものを .sfz、P21 を ZIP 圧縮したものを
+ * .p2z という拡張子で扱うことになっている。中身は普通の ZIP なので、
+ * 書庫を開いて中の 1 ファイルを取り出し、既存の SfcReader / P21Reader に
+ * そのまま渡す。
+ *
+ * 【変更 0.441】書庫の一覧・展開は common/zip.ts の ZipReader に移した。ここに残るのは、
+ * 書庫の中のどれを SFC・P21 として読むか (pickEntry・sniffKind) と、その読み取りへの受け渡し (parse)。
+ * listEntries・extract は、属性の欄 (app/shell/file-info) と window から使う名前のために ZipReader へ渡す口として残す。
+ */
+// ZIP の中央ディレクトリの 1 件の型 (【追加 0.309】)。0.441 から common/zip.ts にある
+export type { ZipEntry } from '../common/zip';
+
+export class SxfZipReader {
+  // -------------------------------------------------------------------------------------------------
+  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
+    // 拡張子が sfz / p2z でも中身が ZIP でないことがある (圧縮せずに
+    // 名前だけ変えたもの)。書庫の入口は "PK" なので、そうでなければ
+    // 素の SXF として読む。
+    const sig = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+    if (!(sig.length === 2 && sig[0] === 0x50 && sig[1] === 0x4B)) {
+      const head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 2048));
+      const kind = SxfZipReader.sniffKind(head, providedFileName || '');
+      if (kind === 'p21') return await P21Reader.parse(buffer, providedFileName);
+      return await SfcReader.parse(buffer, providedFileName);
+    }
+    const entries = SxfZipReader.listEntries(buffer);
+    if (entries.length === 0) {
+      throw new FormatError('ZIP 書庫の中にファイルが見つかりませんでした。');
+    }
+    const target = SxfZipReader.pickEntry(entries);
+    if (!target) {
+      throw new FormatError('ZIP 書庫の中に SXF (SFC / P21) が見つかりませんでした。' +
+        '中身: ' + entries.map(e => e.name).slice(0, 5).join(', '));
+    }
+    // 【修正 0.948】書庫の中の図面も、そのままの図面と同じ大きさ (CAD_FILE_BYTES) までに抑える。0.946 までは上限が ZIP の 1 GB だけで、
+    // 300 KB の SFZ が 300 MB に膨らみ、写しと文字への直しで 2 GB を超えた。展開したものは写さずにそのまま渡す
+    const bytes = await SxfZipReader.extract(buffer, target, 0, CAD_FILE_BYTES);
+    const inner = (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer
+      : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer;
+    const kind = SxfZipReader.sniffKind(bytes, target.name);
+    // 図面の名前は、書庫の中の名前ではなく成果品の中でのファイル名を使う。
+    // ツリーやステータスバーに出ている名前と食い違わないようにするため。
+    const name = providedFileName || target.name;
+    if (kind === 'p21') return await P21Reader.parse(inner, name);
+    return await SfcReader.parse(inner, name);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.441】中身は common/zip.ts の ZipReader へ移した (渡す口)
+  static listEntries(buffer: ArrayBuffer): ZipEntry[] { return ZipReader.listEntries(buffer); }
+  static extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> { return ZipReader.extract(buffer, entry, want, maxBytes); }
+  // -------------------------------------------------------------------------------------------------
+  // 取り出す 1 件を選ぶ。SXF の規定では中身は 1 ファイルだが、
+  // 実物では書庫作成ツールが余計なものを入れていることがあるので、
+  // 拡張子で選べるようにしておく。
+  static pickEntry(entries: ZipEntry[]): ZipEntry | null {
+    const usable = entries.filter(e =>
+      !e.name.endsWith('/') &&
+      !/^__MACOSX\//.test(e.name) &&
+      !/(^|\/)\.[^/]*$/.test(e.name));
+    if (usable.length === 0) return null;
+    const byExt = (re: RegExp) => usable.find(e => re.test(e.name));
+    return byExt(/\.(sfc|p21|sxf)$/i) || (usable.length === 1 ? usable[0] : null);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 中身が SFC か P21 か。SXF はどちらも "ISO-10303-21;" で始まるので、
+  // 拡張子ではなく FILE_DESCRIPTION の表記で見分ける
+  // (フィーチャモード = SFC / AP202 モード = P21)。
+  // 分からないときだけ書庫の中の拡張子に頼る。
+  static sniffKind(bytes: Uint8Array, entryName: string): 'sfc' | 'p21' {
+    let head = '';
+    const n = Math.min(bytes.length, 2048);
+    for (let i = 0; i < n; i++) head += String.fromCharCode(bytes[i]);
+    if (/feature_mode/i.test(head)) return 'sfc';
+    if (/AP202_mode/i.test(head)) return 'p21';
+    if (/\.p21$/i.test(entryName || '')) return 'p21';
+    return 'sfc';
+  }
+}

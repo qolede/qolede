@@ -4,7 +4,7 @@
 // 中を取り出せないので、同じ形の FODS をここで作る (段の数は 0.769 の境目の 16・17 と、レビューの 8・9)
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { SheetView } from '../../src/office-core/06-sheet-view';
+import { SheetView } from '../../src/office-core/sheet-view';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ' +
   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

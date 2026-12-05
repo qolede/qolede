@@ -1,7 +1,7 @@
 // 【追加 0.700】0.653 のレビューの X54 と「未確定の候補」(0,.0 の千の単位)。表計算の数の書式 (Excel の書式記号)。
 // 入力はレビューの台本 (reports/review-0653-numfmt-fraction-scaling-check.cjs) と同じ。
 import { describe, expect, test } from 'vitest';
-import { NumFmt } from '../../src/office-core/02-numfmt';
+import { NumFmt } from '../../src/office-core/numfmt';
 
 const f = (v: number, code: string) => NumFmt.format(v, code).text;
 

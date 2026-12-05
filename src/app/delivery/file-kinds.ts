@@ -79,7 +79,7 @@ export const FileTypeConfig = {
     exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'dgn', 'dwf', 'dwfx', 'w2d',
       'shp',   // 【追加 0.947】ESRI Shapefile の図形 (属性の .dbf・座標系の .prj は同じフォルダから読む。formats/geo/shapefile-view)
       'sim', 'sima',
-      'dm'],   // 【追加 0.957】数値地形図データ (DM・拡張 DM)。図郭・要素を図にし、要素を押すと属性を出す (cad-engine/16-dm、formats/geo/dm-view)   // 【追加 0.956】SIMA (測量データ共通フォーマット)。座標・画地・縦断・横断を図にする (cad-engine/15-sima、formats/geo/sima-view)
+      'dm'],   // 【追加 0.957】数値地形図データ (DM・拡張 DM)。図郭・要素を図にし、要素を押すと属性を出す (cad-engine/dm、formats/geo/dm-view)   // 【追加 0.956】SIMA (測量データ共通フォーマット)。座標・画地・縦断・横断を図にする (cad-engine/sima、formats/geo/sima-view)
     icon: '📐'
   },
   // 【追加 0.178】Excel・Word・PowerPoint (閲覧のみ。中身は先頭のバイトで見分ける)

@@ -1,8 +1,8 @@
 // 【追加 0.812】0.740 のレビューの DWF 非一様変換の文字幅。リソースの変換の X と Y の倍率が違うとき、字の幅係数に倍率の比を掛ける。
 // レビューの台本は 0.762 からの組み立てでは中を取り出せないので、同じ条件 (高さ 10・幅係数 1 の AAAA と長さ 10 の水平線) をここで作る
 import { describe, expect, test } from 'vitest';
-import { Builder, shapesToEntities } from '../../src/cad-engine/11-dwf';
-import type { W2dShape } from '../../src/cad-engine/11-dwf-w2d';
+import { Builder, shapesToEntities } from '../../src/cad-engine/dwf';
+import type { W2dShape } from '../../src/cad-engine/dwf-w2d';
 
 const style = { color: null, layer: '0', weight: 0, pattern: '', fontH: 10, fontRot: 0, fontWidth: 1 };
 const shapes = [

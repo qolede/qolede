@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { FormatError, UserError, errorKind, errorWithKind, failReason, failText } from '../../src/common/errors';
-import { OfficeError } from '../../src/office-core/00-prelude';
+import { OfficeError } from '../../src/office-core/prelude';
 
 describe('種類', () => {
   test('クラスと、Worker から届く kind で見分ける', () => {

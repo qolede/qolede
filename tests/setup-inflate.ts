@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { beforeEach } from 'vitest';
-import { useInflateEngine } from '../src/cad-engine/11-dwf-inflate';
-import { inflateEngineFromWasm } from '../src/cad-engine/11-dwf-inflate-wasm';
+import { useInflateEngine } from '../src/cad-engine/inflate';
+import { inflateEngineFromWasm } from '../src/cad-engine/inflate-wasm';
 
 const pack = fs.readFileSync(path.resolve(__dirname, '../src/vendor/packs/qd-inflate-pack.b64'), 'utf8').trim();
 const engine = await inflateEngineFromWasm(gunzipSync(Buffer.from(pack, 'base64')));

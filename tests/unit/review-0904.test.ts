@@ -14,8 +14,8 @@ import { OfficeView } from '../../src/app/formats/office/office-view';
 import { AuthList } from '../../src/app/delivery/auth-list';
 import { PhotoAuth } from '../../src/app/delivery/photo-auth';
 import { ReadLogView } from '../../src/app/shell/read-log-view';
-import { defaultXf, readXlsxSheet, splitSheetData } from '../../src/office-core/03-xlsx';
-import { parseTheme } from '../../src/office-core/00-prelude';
+import { defaultXf, readXlsxSheet, splitSheetData } from '../../src/office-core/xlsx';
+import { parseTheme } from '../../src/office-core/prelude';
 
 // delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
 let F: typeof import('../../src/app/delivery/folder-scan');

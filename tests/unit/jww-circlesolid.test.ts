@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CadCircle, CadHatch, CadSolid } from '../../src/cad-engine/00-model';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/08-jww';
+import { CadCircle, CadHatch, CadSolid } from '../../src/cad-engine/model';
+import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
 
 const w = (v: number) => [v & 255, (v >> 8) & 255];
 const d = (v: number) => Array.from(new Uint8Array(new Float64Array([v]).buffer));

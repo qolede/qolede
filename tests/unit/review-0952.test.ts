@@ -1,10 +1,10 @@
 // 【追加 0.952】2 回目のコード全体のレビュー (0.951 が対象) の直しを確かめる。番号は採否一覧と同じ。
 import { describe, expect, test } from 'vitest';
 import { ParseWarn, ShpReader, CadText, DxfReader } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/06-dwg-helpers';
-import { readRtf } from '../../src/office-core/15-rtf';
-import { NumFmt } from '../../src/office-core/02-numfmt';
-import { Point2D } from '../../src/cad-engine/00-model';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { readRtf } from '../../src/office-core/rtf';
+import { NumFmt } from '../../src/office-core/numfmt';
+import { Point2D } from '../../src/cad-engine/model';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const urls = () => { const u: any = []; u.closed = false; return u; };
