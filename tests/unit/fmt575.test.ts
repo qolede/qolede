@@ -118,7 +118,8 @@ describe('ラスタの本体 (0.576)', () => {
     expect(SxfRasterView.kindOf(new Uint8Array([0x49, 0x49, 0x2A, 0]))).toBe('tiff');
     expect(SxfRasterView.kindOf(new Uint8Array([0x4D, 0x4D, 0, 0x2A]))).toBe('tiff');
     expect(SxfRasterView.kindOf(new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0]))).toBe('jpeg');
-    expect(SxfRasterView.kindOf(new Uint8Array([0x89, 0x50, 0x4E, 0x47]))).toBe('');
+    expect(SxfRasterView.kindOf(new Uint8Array([0x89, 0x50, 0x4E, 0x47]))).toBe('png');   // 【変更 0.1031】JWW の画像のため PNG も読む
+    expect(SxfRasterView.kindOf(new Uint8Array([0x52, 0x49, 0x46, 0x46]))).toBe('');
   });
   test('ファイル名は変えず、パスだけ外して探す', () => {
     expect(SxfRasterView.baseName('sub\\R0001.TIF')).toBe('R0001.TIF');

@@ -6,12 +6,15 @@
 //   ・モノクロ 2 値は実装規約 1-9 (1) のとおり、図形の部分を図面の線の色で描き、地の部分は透かす。
 //   ・描くのは formats/cad/cad-renderer の _drawRasters。ほかの図形の下に描く。印刷も同じ経路を通る。
 //   ・見つからない・読めないものは 0.575 の青い枠のまま。理由は属性の欄に出す。
+//   ・【追加 0.1031】JWW の画像 (^@BM) も同じ経路で描く。図面に同梱したもの (%temp%) は図面の中の中身を展開して使い、
+//     ほかは SXF と同じに図面と同じフォルダから探す。BMP・PNG・GIF もブラウザーの復号で読む。
 // =================================================================================================
 import { SXF_RASTER_FILE_BYTES, SXF_RASTER_HOLD_PX, SXF_RASTER_TOTAL_BYTES } from '../../../common/limits';
 import type { CadDocument, SxfRaster } from '../../../cad-engine/index';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
+import { gunzip } from '../../../common/archive';
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
 export interface RasterFail { file: string; reason: string }
@@ -58,17 +61,21 @@ export const SxfRasterView = {
   kindOf(h: Uint8Array) {
     if ((h[0] === 0x49 && h[1] === 0x49 && h[2] === 0x2A) || (h[0] === 0x4D && h[1] === 0x4D && h[3] === 0x2A)) return 'tiff';
     if (h[0] === 0xFF && h[1] === 0xD8) return 'jpeg';
+    // 【追加 0.1031】JWW の画像 (Jw_cad は BMP が主。JPEG・PNG・GIF も置ける)
+    if (h[0] === 0x42 && h[1] === 0x4D) return 'bmp';
+    if (h[0] === 0x89 && h[1] === 0x50 && h[2] === 0x4E && h[3] === 0x47) return 'png';
+    if (h[0] === 0x47 && h[1] === 0x49 && h[2] === 0x46) return 'gif';
     return '';
   },
   async decode(file: Blob, stale: () => boolean): Promise<Decoded> {
     if (file.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
     const kind = SxfRasterView.kindOf(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
     const px = holdPx();
-    if (kind === 'jpeg') {
+    if (kind === 'jpeg' || kind === 'bmp' || kind === 'png' || kind === 'gif') {
       const bm = await createImageBitmap(file);
       try { return { cv: fitCanvas(bm, bm.width, bm.height, px), mono: false }; } finally { bm.close(); }
     }
-    if (kind !== 'tiff') throw new Error('TIFF でも JPEG でもありません');
+    if (kind !== 'tiff') throw new Error('対応する画像の形式 (TIFF・JPEG・BMP・PNG・GIF) ではありません');
     const r = await decodeTiffPage(file, 0, { holdPx: px, stale });
     try {
       const im = new Image();
@@ -85,6 +92,21 @@ export const SxfRasterView = {
       }
       return { cv, mono };
     } finally { URL.revokeObjectURL(r.url); }
+  },
+  /**
+   * 【追加 0.1031】JWW に同梱した画像の中身。Jw_cad は名前に .gz を付けて圧縮して入れる (jwdatafmt.txt は「zlib のアルゴリズム」)。
+   * 頭で見分け、gzip・zlib は展開し、どちらでもなければそのまま使う (圧縮しない同梱もできる)
+   */
+  async unpack(data: Uint8Array, packed: boolean): Promise<Blob> {
+    const blob = new Blob([data as BlobPart]);
+    if (data[0] === 0x1f && data[1] === 0x8b) return new Blob([await gunzip(blob, SXF_RASTER_FILE_BYTES) as BlobPart]);
+    if (data.length > 2 && (data[0] & 0x0f) === 8 && ((data[0] << 8) | data[1]) % 31 === 0 && typeof DecompressionStream === 'function') {
+      const out = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate'))).blob();
+      if (out.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
+      return out;
+    }
+    if (packed && !SxfRasterView.kindOf(data.subarray(0, 4))) throw new Error('圧縮の形式が分かりません');
+    return blob;
   },
   // 属性の欄の文 (枚数は file の分かっているラスタだけ)
   summary(shown: number, total: number, fails: RasterFail[]) {
@@ -112,10 +134,18 @@ export const SxfRasterView = {
     SxfRasterView.setRow(renderer, targets.length.toLocaleString() + ' 枚 (読み込み中)');
     for (const { r, i } of targets) {
       const name = r.file || '';
-      const rec = SxfRasterView.find(fileData, r);
-      if (!rec || !rec.file) { fails.push({ file: name, reason: '同じフォルダに見つかりません' }); continue; }
+      let blob: Blob | null = null;
+      if (r.embedded) {
+        if (!r.data) { fails.push({ file: name, reason: '図面に同梱されていません' }); continue; }
+      } else {
+        const rec = SxfRasterView.find(fileData, r);
+        if (!rec || !rec.file) { fails.push({ file: name, reason: '同じフォルダに見つかりません' }); continue; }
+        blob = rec.file;
+      }
       try {
-        const d = await SxfRasterView.decode(rec.file, stale);
+        if (!blob) blob = await SxfRasterView.unpack(r.data as Uint8Array, !!r.packed);
+        if (stale()) return;
+        const d = await SxfRasterView.decode(blob, stale);
         if (stale()) { d.cv.width = 0; return; }
         const bytes = d.cv.width * d.cv.height * 4;
         if (used + bytes > SXF_RASTER_TOTAL_BYTES) { d.cv.width = 0; fails.push({ file: name, reason: 'メモリの上限を超えます' }); continue; }
