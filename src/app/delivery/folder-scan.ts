@@ -7,7 +7,7 @@ import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
 import { detectEncodingAndReadText, extractFolderItems, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
-import { buildRefIndex, deliveryOfPath, treeRefMark } from '../shell/navigation';
+import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { XmlInTree } from '../formats/data/data-tree';
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序

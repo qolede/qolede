@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
-import { buildRefIndex, normRefName, refIndexOf, refKey, refKeyOfFile, refSourcesOf } from '../../src/app/shell/navigation';
+import { buildRefIndex, normRefName, refIndexOf, refKey, refKeyOfFile, refSourcesOf } from '../../src/app/delivery/ref-index';
 
 /** ファイルの並びから AppState の索引を作る (delivery/folder-scan と同じ作り方)。refs は 写真の id → 参考図ファイル名 */
 function load(ids: string[], refs: Record<string, string[]> = {}, roots: string[] = []) {

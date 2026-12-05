@@ -129,7 +129,7 @@ describe('compareMovedModules', () => {
     expect(r.reordered).toEqual(['// src/d/w.ts']);
     expect(r.sideEffects).toEqual([]);
   });
-  test('中身が変わった・関わらないモジュールが違うときは違うと見る。読み込みで動く文は目で確かめるに出す', () => {
+  test('宣言の中身が変わったときは違うと見る。読み込みで動く文は目で確かめるに出す', () => {
     expect(compareMovedModules(before, B('<html>\n// src/a/x.ts\nvar X = {};\n// src/b/y.ts\nvar Y = { go() { 1; } };\n// src/c/z.ts\nvar Z = 1;\n// src/d/w.ts\nvar W = 2;\n'), rows).ok).toBe(false);
     expect(compareMovedModules(before, B('<html>\n// src/a/x.ts\nvar X = {};\n// src/b/y.ts\nvar Y = { go() {} };\n// src/c/z.ts\nvar Z = 9;\n// src/d/w.ts\nvar W = 2;\n'), rows).ok).toBe(false);
     const r = compareMovedModules(B('<html>\n// src/a/x.ts\nvar Y = 1;\n// src/d/w.ts\nvar W = 2;\n// src/c/z.ts\nvar Z = 1;\nstart();\n'),

@@ -22,6 +22,7 @@ export * from './delivery/class-tree';
 export * from './formats/image/tiff-queue';
 export * from './delivery/file-kinds';
 export * from './shell/navigation';
+export * from './delivery/ref-index';   // 【追加 0.1008】参考図の対応づけ (0.1007 までは shell/navigation)
 export * from './shell/tree-view';
 export * from './formats/pdf/pdf-meta';      // 【変更 0.450】0.449 までの 14-pdf-meta-auth を 4 つに分けた
 export * from './delivery/photo-auth';

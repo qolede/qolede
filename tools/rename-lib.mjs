@@ -182,9 +182,10 @@ export function compareIdTokens(before, now, idRows) {
 
 /**
  * 【追加 0.1007】中身の移し替えの段の比べ方。出力を「// src/…」の印でモジュールごとに分け、
- *   ・印より前 (HTML・CSS など) と、移し替えに関わらないモジュールの中身はバイト単位で同じ
- *   ・関わるモジュール (move の行の元と先) の中身は、一番外側の宣言 (var・function・class など) の集まりとして同じ (置き場だけが違う)
- * であることを確かめる。モジュールの並びが変わったものは一覧に出し、一番外側に宣言でない文 (読み込んだときに動く処理) が
+ *   ・印より前 (HTML・CSS など) はバイト単位で同じ
+ *   ・JavaScript の一番外側の宣言 (var・function・class など) を 1 つずつ切り出した集まりが同じ (置き場と並びだけが違う)
+ * であることを確かめる。【変更 0.1008】0.1007 は関わらないモジュールをモジュールごとに比べたが、Vite が一部の宣言を印の無い所へ
+ * 寄せるため、全体の宣言の集まりで比べるようにした。モジュールの並びが変わったものは一覧に出し、一番外側に宣言でない文 (読み込んだときに動く処理) が
  * あるものは「目で確かめる」に出す (並びが変わると動く順が変わるため)。
  * 戻り値: { ok, bad, reordered: [モジュール], sideEffects: [モジュール] }
  */
@@ -197,18 +198,16 @@ export function compareMovedModules(before, now, moveRows) {
   };
   const A = split(before), B = split(now);
   if (A.pre !== B.pre) return { ok: false, bad: 'モジュールより前の所 (HTML・CSS など) が違う', reordered: [], sideEffects: [] };
-  const mark = (f) => '// ' + f.replace(/\.(ts|js|mjs)$/, '') + (/\.(ts|js|mjs)$/.exec(f) || [''])[0];
-  const involved = new Set(moveRows.flatMap(r => [mark(r.from), mark(r.to)]));
-  for (const k of new Set([...A.order, ...B.order])) {
-    if (involved.has(k)) continue;
-    if (A.m.get(k) !== B.m.get(k)) return { ok: false, bad: `移し替えに関わらないモジュールの中身が違う: ${k}`, reordered: [], sideEffects: [] };
-  }
-  const chunks = (side) => [...involved].flatMap(k => (side.m.get(k) || '').split(/^(?=(?:var|let|const|function|async function|class) )/m)).filter(c => c.trim() !== '').sort();
+  // 一番外側の宣言 (var・function・class など) ごとに切って、全部の集まりが同じかを見る。Vite (rolldown) は、モジュールの一部の
+  // 宣言 (var DB_NAME など) を印の無い所へ寄せることがあり、並びが変わるとそれが前のモジュールの印の下に入る。そのため
+  // モジュールごとではなく、全体の宣言の集まりで比べる (0.1008)。移し替えに関わるモジュール (move の行) は報告にだけ使う
+  const chunks = (side) => [...side.m.values()].flatMap(t => t.split(/^(?=(?:var|let|const|function|async function|class) )/m)).filter(c => c.trim() !== '').sort();
   const ca = chunks(A), cb = chunks(B);
   if (ca.length !== cb.length || ca.some((c, i) => c !== cb[i])) {
     const i = ca.findIndex((c, j) => c !== cb[j]);
-    return { ok: false, bad: `移し替えたモジュールの宣言の集まりが違う (前 ${ca.length} / 今 ${cb.length} 個。${JSON.stringify((ca[i] || '').slice(0, 120))})`, reordered: [], sideEffects: [] };
+    return { ok: false, bad: `一番外側の宣言の集まりが違う (前 ${ca.length} / 今 ${cb.length} 個。前 ${JSON.stringify((ca[i] || '').slice(0, 100))} / 今 ${JSON.stringify((cb[i] || '').slice(0, 100))})`, reordered: [], sideEffects: [] };
   }
+  void moveRows;
   const posA = new Map(A.order.map((k, i) => [k, i]));
   const common = B.order.filter(k => posA.has(k));
   // 並びの変わったもの: 今の並びの中で、前の並びで最も長く続く順 (増える列) から外れたもの

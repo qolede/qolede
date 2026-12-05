@@ -83,12 +83,13 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
 | formats/text/text-view | テキストの表示 (TextView)。0.409 から |
 | delivery/ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (shell/start が showPreview を渡す) で開く |
+| delivery/ref-index | 参考図の対応づけ (逆引きの索引・鍵・成果品の根)。0.1008 で shell/navigation から移した |
 | shell/show-preview | プレビューの入口 (showPreview)。0.410 から |
 | delivery/folder-scan | フォルダの読み込み、管理 XML の読み取り |
 | delivery/class-tree | 分類表示のツリー |
 | formats/image/tiff-queue | TIFF の Worker と復号の呼び出し |
-| delivery/file-kinds | 文字コードの推定、拡張子の分類 (FileTypeConfig)、管理 XML の記録から項目を拾う |
-| shell/navigation | ← → の移動先、参考図の対応 |
+| delivery/file-kinds | 拡張子の分類 (FileTypeConfig)、文字コードを見分けて読む (見分けは common/text-encoding)、管理 XML の記録から項目を拾う |
+| shell/navigation | ← → の移動先 (ファイル送りの範囲・押しっぱなしの送り方) |
 | shell/tree-view | 左のツリー (TreeView) |
 | formats/pdf/pdf-meta | 標準 PDF の窓口 (NativePdf)、PDF の属性 (PdfMetadata)。0.450 から (0.449 までは 14-pdf-meta-auth) |
 | delivery/photo-auth | 写真 1 枚の信憑性確認・改ざん検知 (PhotoAuth)。0.450 から |

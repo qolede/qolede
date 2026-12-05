@@ -21,7 +21,8 @@ import { PreviewHooks, showPreview } from './show-preview';
 import { StatusBar } from './status-bar';
 import { LoadCancel, ScanProgress, folderBtn, folderPicking, getFilesFromDirectoryHandle, loadingStatus, lockFolderBtn, readDropEntry, startBuild, unlockFolderBtn } from '../delivery/folder-scan';
 import { TreeMode } from '../delivery/class-tree';
-import { NavHold, NavScope, navNext, navPrev, refIndexOf, refKey } from './navigation';
+import { NavHold, NavScope, navNext, navPrev } from './navigation';
+import { refIndexOf, refKey } from '../delivery/ref-index';   // 【変更 0.1008】0.1007 までは navigation
 import { TreeView } from './tree-view';
 import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
