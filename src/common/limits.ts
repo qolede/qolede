@@ -296,6 +296,8 @@ export const POINT_RASTER_CELLS = 4_000_000;   // 【追加 0.1077】点群か�
 export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 export const OVERLAY_CANVAS_PX = 4096;               // 【追加 0.1116】KML の地図の画像 (GroundOverlay) を回して描き直すときの長い辺の上限 (画素)
 export const KMZ_IMAGE_BYTES = mb(64);              // 【追加 0.1116】KMZ の中の地図の画像 1 枚の上限
+export const AVI_FRAMES = 2000000;                   // 【追加 0.1121】AVI の 1 本のストリームのチャンクの数の上限 (30 コマで約 18 時間)
+export const AVI_HEADER_BYTES = mb(4);              // 【追加 0.1121】AVI の見出し (hdrl) の大きさの上限
 export const TS_REMUX_BYTES = 4 * 2 ** 30;          // 【追加 0.1117】MP4 に詰め替える .mts・.m2ts の上限 (4 GB。AVCHD は 2 GB 前後で分かれる)
 
 // ---- 一覧の描き直しの間隔 ----
