@@ -19,7 +19,7 @@ export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; }   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
-export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; }   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
+export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; }   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
@@ -560,7 +560,10 @@ export const JtdX = (() => {
     // sample の文書Q は、改ページの後ろの空の行のぶん本文が押し出されて 19 枚だったのが PDF と同じ 20 枚になった (sample 39 組で本文の枚数が PDF と合うのは 33 → 34 組)
     let afterBreak = false;
     let fit: number | null = null;   // 【追加 0.1021】次の書式の区切りの均等割付の幅
+    let prevCtx = false;   // 【追加 0.1025】直前の字句がクラス 0000 のレコード (脚注の番号の前の目印)
     for (const t of tokens) {
+      const afterCtx = prevCtx;
+      prevCtx = t.kind === 'record' && t.cls === 0x0000;
       const wasAfterBreak = afterBreak;
       afterBreak = false;
       if (t.kind !== 'text') passBreaks(t.start);   // 【追加 0.351】
@@ -617,7 +620,9 @@ export const JtdX = (() => {
           (t.text || '').split('\x02').forEach((part, j) => {
             if (j > 0) para.runs.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
             const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
-            if (text) { para.runs.push(Object.assign({ text, style: styleAt(t.textStart ?? t.start), ruby: null, inline: true }, fit !== null ? { fit } : {})); fit = null; }
+            // 【変更 0.1025】クラス 0000 のレコードのすぐ後の、選び 0001 のインライン (自動の文字) は脚注の番号 (jtdlib の RFC 0010)
+            const note = afterCtx && j === 0 && t.a === 0 && t.b === 1;
+            if (text) { para.runs.push(Object.assign({ text, style: styleAt(t.textStart ?? t.start), ruby: null, inline: true }, fit !== null ? { fit } : {}, note ? { note: true } : {})); fit = null; }
           });
         } else if (kind === 'ruby') {
           const last = para.runs[para.runs.length - 1];
@@ -824,6 +829,30 @@ export const JtdX = (() => {
     }
     return out;
   }
+  // 【追加 0.1025】/Footnote (脚注の文字)。jtdlib (Apache-2.0) の RFC 0010 と document.py の _extract_footnotes の読み方:
+  //   /LayoutBoxText と同じ SsmgV.01 の TextV.01 で、1 つの脚注は「クラス 0000 の目印 → 選び 0001 のインライン (番号。本文の番号と同じ
+  //   「*1」など) → 文字 → 000D」。000D は脚注の終わりで、本文には出てこない。終わりの 000D の無い「Note」は雛形の残りなので外す
+  //   (Qolédé の見本 420 文書の /Footnote はどれもこの雛形だけ)。返り値: 脚注ごとに { marker: 番号, blocks: 番号を除いた段落 }
+  function footnotes(b: Uint8Array | null | undefined): { marker: string; blocks: JtdxBlocks }[] {
+    const subs = b ? substreamsIndexed(b) : null, out: { marker: string; blocks: JtdxBlocks }[] = [];
+    if (!subs) return out;
+    for (const { data } of subs.slice(0, 16)) {
+      if (data.length < 12 || ascii(data, 0, 8) !== 'TextV.01') continue;
+      const n = Math.min(be32(data, 8) ?? 0, (data.length - 12) >> 1), units = toUnits(data.subarray(12, 12 + n * 2));
+      const at = styleMap(styleSpans(data.subarray(12 + n * 2), n, 0));
+      let s0 = 0;
+      for (const t of tokenize(units)) {
+        if (t.kind !== 'ctrl' || t.code !== 0x0d || out.length >= 4096) continue;
+        const blocks = buildBlocks(units.subarray(s0, t.start), u => at(u + s0), null);
+        s0 = t.start + 1;
+        let marker = '';
+        const first = blocks.find((bl): bl is JtdxPara => bl.type === 'paragraph');
+        if (first && first.runs.length && first.runs[0].note) { marker = first.runs[0].text; first.runs = first.runs.slice(1); }
+        out.push({ marker, blocks });
+      }
+    }
+    return out;
+  }
   // 【追加 0.1024】/HtmlAdditionalData: ページの背景 (ezpzfile-jtd 0.5.14 の frames.rs の background。MIT)。u32 種類、u32、道筋
   //   (u16、u32 字数、UTF-16 の字。無ければ ffff)、ffff と u32 0 の後に、レコード u16 印、u32 長さ、中身 が印 fffe まで続く:
   //   0c u32 (1 色、3 絵)、0d 絵のファイル (PNG・GIF・JPEG・BMP)、10 色 (00 BB GG RR)。ラベンダー色の学校便り、金の縁の JPEG を
@@ -1001,5 +1030,5 @@ export const JtdX = (() => {
     }
     return out;
   }
-  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background };   // 【変更 0.1024】background   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes };   // 【変更 0.1024】background (0.1025 footnotes)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
 })();

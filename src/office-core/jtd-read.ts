@@ -7,7 +7,7 @@ import type { Cfb } from './cfb';
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
-export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: [number | null, Uint8Array, Uint8Array | null][]; bg?: Uint8Array | null; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: [number | null, Uint8Array, Uint8Array | null][]; bg?: Uint8Array | null; note?: Uint8Array | null; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
 // 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]
 /** 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
@@ -51,6 +51,8 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
         }
         // 【追加 0.1024】ページの背景
         if (link && link.bg) { try { formatted.background = JtdX.background(link.bg); } catch (e) { console.warn('一太郎のページの背景:', e); } }
+        // 【追加 0.1025】脚注
+        if (link && link.note) { try { formatted.footnotes = JtdX.footnotes(link.note); } catch (e) { console.warn('一太郎の脚注:', e); } }
         // 【追加 0.1020】用紙に固定した枠 (画像・図形・文字枠) の番号
         // 【追加 0.1022】回り込みの枠 (語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い) の番号
         if (link && link.frame) {

@@ -5,7 +5,7 @@ import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, 
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -66,12 +66,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       default: return null;
     }
   };
+  const hasNotes = !!(fm && fm.footnotes && fm.footnotes.length);   // 【追加 0.1025】
   const fontNames = (fm && fm.fonts) || new Map();   // 【追加 0.261】書体の番号 → 書体名
   const maxH = ps ? Math.max(200, paperH - padT - padB - 175) : JTD_MAX_H;
   const note = htmlEl('div', 'oc-note jtd-note', fm ?
     '一太郎文書は、用紙・余白・行数・段組・縦書き、文字の書体・大きさ・太字・斜体・下線・色、段落の揃え・字下げ・行送り、表の列の位置と罫線 (線の種類も)、ルビ・改ページ、' +   // 【追加 0.260】(0.261 書体・行送り・罫線、0.273 段組)
     '埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形の位置を、読み取れた範囲で再現しています。端末に無い書体は近い書体で表示します。' +
-    '表のセルの結合、表のある文書の縦書き、脚注、' +   // 【変更 0.1024】柱 (0.1019) と回り込み (0.1022) は描くようになったので外した
+    '表のセルの結合、表のある文書の縦書き、' +   // 【変更 0.1024】柱 (0.1019) と回り込み (0.1022) は描くようになったので外した (0.1025 脚注も)
     (fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical) ?   // 【変更 0.389】0.351 から LineMark の文書は一太郎の行で改行する
       '原本のページ割りは再現していません (改行の位置は、一太郎が折り返した行のとおりです)。' :
       '原本の改行位置とページ割りは再現していません。') +
@@ -446,10 +447,23 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         node = fw;
         if (tabPitch) { const d = fitMm - cols(r.text) * tabPitch / 2; xMm += d; col += Math.round(d / (tabPitch / 2)); }
       }
+      if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
       el.appendChild(node);
     }
     if (!el.textContent) el.appendChild(document.createTextNode('\u200b'));
     return el;
+  };
+  // 【追加 0.1025】脚注 1 つの段落 (頭に番号)
+  const noteEls = (nt: { marker: string; blocks: JtdxBlocks }) => {
+    const out: HTMLElement[] = [];
+    nt.blocks.forEach((bl, k) => {
+      if (bl.type !== 'paragraph') return;
+      const q: JtdxPara = k === 0 && nt.marker ? Object.assign({}, bl, { runs: [{ text: nt.marker + ' ', style: {}, ruby: null, inline: true }, ...bl.runs] }) : bl;
+      const el = fParaEl(q);
+      el.classList.remove('jtd-lm');
+      out.push(el);
+    });
+    return out;
   };
   // 【追加 0.260】書式付きの表 (jtd_ezpz.js の tableHtml を DOM にした)。セルの左端の位置 (字の格子) を全部の行で集めて列にし、
   // セルは次のセルの左端まで広げる。【変更 0.261】表の幅と左の位置は字の格子のとおり。罫線は drawRules が SVG で引く
@@ -909,6 +923,31 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
     });
   }
+  // 【追加 0.1025】脚注 (/Footnote)。本文の番号 (.jtd-fnref) と同じ番号の脚注を、その番号のある用紙の本文の下端 (下の余白の上) に
+  // 区切りの線を引いて置く (jtdlib の RFC 0010 の読み方。一太郎は本文の領域の下に脚注を組む)。番号は本文の順に、同じ番号の脚注を
+  // 前から 1 つずつ当てる (ページごとに番号を振り直す文書でも順に当たる)。本文の終わりより下に収まらない脚注と、番号の当たらない
+  // 脚注は、本文の後ろの「脚注」に並べる
+  const notesLeft: { marker: string; blocks: JtdxBlocks }[] = [];
+  if (fm && fm.footnotes && fm.footnotes.length) {
+    const notes = fm.footnotes.slice(), used = new Set<number>();
+    for (const pg of pages) {
+      const refs = [...pg.body.querySelectorAll<HTMLElement>('.jtd-fnref')];
+      const mine: { marker: string; blocks: JtdxBlocks }[] = [];
+      for (const r of refs) {
+        const k = notes.findIndex((nt, i) => !used.has(i) && nt.marker === (r.textContent || '').trim());
+        if (k >= 0) { used.add(k); mine.push(notes[k]); }
+      }
+      if (!mine.length) continue;
+      const d = htmlEl('div', 'jtd-fnotes');
+      d.style.left = padL + 'px'; d.style.right = padR + 'px'; d.style.bottom = padB + 'px';
+      for (const nt of mine) noteEls(nt).forEach(e => d.appendChild(e));
+      pg.el.appendChild(d);
+      let bottom = 0;
+      for (const c of pg.body.querySelectorAll<HTMLElement>(':scope > *, :scope > .jtd-col > *')) bottom = Math.max(bottom, c.offsetTop + c.offsetHeight);
+      if (pg.body.offsetTop + bottom > d.offsetTop) { d.remove(); notesLeft.push(...mine); }
+    }
+    notes.forEach((nt, i) => { if (!used.has(i)) notesLeft.push(nt); });
+  }
   // 【追加 0.1020】同じ用紙の文字枠どうしが、入れ子でなく重なり合う (小さいほうの 2 割〜95%) 組が 3 つ以上あるときは、本文の組み方が
   // 一太郎と違って目印の用紙がずれている (別の用紙の枠が 1 枚に集まった) とみなし、文字枠を用紙に置かずに後ろの一覧に戻す。
   // 見本の 8 文書では、そうなったのは 13 枚の文書を 29 枚に組んだ 1 文書 (重なり 32 組) だけで、ほかは 0 組だった
@@ -937,6 +976,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       place(paraEl({ items: [{ text: '枠 ' + (k + 1) + (bx.truncated ? ' (データが途中で終わっています)' : '') }] }, 'jtd-box'), true);
       if (!await flow(bx.blocks)) return pages;
     }
+  }
+  // 【追加 0.1025】用紙の下に置けなかった脚注
+  if (notesLeft.length) {
+    if (stale && stale()) return pages;
+    toSingle();
+    place(paraEl({ items: [{ text: '脚注' }] }, 'jtd-sec'), true);
+    for (const nt of notesLeft) for (const e of noteEls(nt)) place(e);
   }
   // 【追加 0.268】図 (JSSnapShot32) の中の文字。図の線・形はまだ描けないので、文字だけを図ごとに並べる
   if (model.snapTexts && model.snapTexts.length) {
