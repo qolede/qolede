@@ -22,6 +22,8 @@ import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
 import { Reopen } from '../../shell/unsupported';   // 【追加 0.901】
 import { GridView, sniffGridFile } from '../geo/grid-view';   // 【追加 0.958】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { MEASURE_LABEL, MEASURE_MIN, MEASURE_POINTS, measureCsv, measureValues } from './point-measure';   // 【追加 0.1072】
+import type { MeasureKind, MeasureResult } from './point-measure';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class';
@@ -131,6 +133,14 @@ export const PointView = {
   // 距離の測定: 測る点 (原点からの差。ファイルの x y z のまま) を 2 つまで
   measuring: false,
   picks: [] as number[][],
+  pickIdx: [] as number[],                 // 【追加 0.1072】選んだ点の番号 (ダブルクリックで同じ点が続けて入るのを除く)
+  measKind: 'dist' as MeasureKind,         // 【追加 0.1072】測るもの (点・距離・角度・面積・折れ線)
+  results: [] as MeasureResult[],          // 【追加 0.1072】測った結果 (点群ごと。消すまで残す)
+  kindSel: null as HTMLSelectElement | null,
+  resBox: null as HTMLElement | null,
+  sideEl: null as HTMLElement | null,
+  toolsEl: null as HTMLElement | null,
+  resList: null as HTMLElement | null,
   vp: null as Float32Array | null,
   ov: null as HTMLCanvasElement | null,
   info: null as HTMLElement | null,
@@ -310,8 +320,14 @@ export const PointView = {
     swc.checked = P.swap;
     swc.addEventListener('change', () => { P.swap = swc.checked; P.fit(); if (P.mapOn) P.setMap(true); });
     sw.append(swc, document.createTextNode('X↔Y'));
-    const meas = btn('測定', '2 点をクリックして距離を測る (もう一度押すと終わる)', () => { P.setMeasure(!P.measuring); });
+    const meas = btn('測定', '点をクリックして、座標・距離・角度・面積・折れ線の長さを測る (もう一度押すと終わる)', () => { P.setMeasure(!P.measuring); });
     meas.setAttribute('aria-pressed', 'false');
+    // 【追加 0.1072】測るものを選ぶ (測定中だけ出す)
+    const kindSel = mk('select', undefined, '測るもの');
+    for (const k of ['point', 'dist', 'angle', 'area', 'line'] as MeasureKind[]) { const o = mk('option', MEASURE_LABEL[k]); o.value = k; if (k === P.measKind) o.selected = true; kindSel.appendChild(o); }
+    kindSel.hidden = true;
+    kindSel.addEventListener('change', () => { P.measKind = kindSel.value as MeasureKind; P.picks = []; P.pickIdx = []; P.showHint(); P.showMeasure(); P.schedule(); });
+    P.kindSel = kindSel;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
     for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
@@ -338,7 +354,7 @@ export const PointView = {
     const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
     styleBtn.setAttribute('aria-pressed', 'false');
     P.styleBtn = styleBtn;
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, clipSel, clipAt, clipTh);
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -361,7 +377,11 @@ export const PointView = {
     const ov = mk('canvas'); ov.className = 'pv-over'; wrap.appendChild(ov); P.ov = ov;
     // 【追加 0.1071】凡例 (高さ・強度の色の段) と、色・分類の欄
     const legend = mk('canvas'); legend.className = 'pv-legend'; legend.setAttribute('aria-hidden', 'true'); wrap.appendChild(legend); P.legend = legend;
-    P.buildPanel(wrap, ps);
+    // 欄は右の列に縦に積む (色・分類の欄の下に測った結果)
+    const side = mk('div'); side.className = 'pv-side'; wrap.appendChild(side);
+    P.sideEl = side; P.toolsEl = tools;
+    P.buildPanel(side, ps);
+    P.buildResults(side);
     const info = mk('div'); info.className = 'pv-info'; info.setAttribute('role', 'status');
     P.info = info;
     wrap.appendChild(info);
@@ -389,13 +409,21 @@ export const PointView = {
     P.fit();
     P.syncStyle();   // 【追加 0.1071】単位が決まってから凡例を描く
     P.bind(canvas, wrap);
-    const ro = new ResizeObserver(() => P.schedule());
+    const ro = new ResizeObserver(() => { P.layoutSide(); P.schedule(); });
     ro.observe(wrap);
     P.ro = ro;
     P.schedule();
   },
 
   focus() { if (PointView.host) PointView.host.focus({ preventScroll: true }); },
+  /** 【追加 0.1072】右の列 (色・分類と測った結果) が上の操作と重なるなら、操作の下から始める */
+  layoutSide() {
+    const P = PointView, side = P.sideEl, tools = P.toolsEl, wrap = P.mapBox;
+    if (!side || !tools || !wrap) return;
+    const w = wrap.getBoundingClientRect(), t = tools.getBoundingClientRect();
+    const overlap = t.top < w.top + w.height / 2 && t.right > w.right - side.offsetWidth - 16;
+    side.style.top = (overlap ? Math.round(t.bottom - w.top + 8) : 8) + 'px';
+  },
 
   // ---- 【追加 0.1071】見やすさ (色の範囲・分類・陰影・凡例) ----
   /** 分類の色と入り切りの表を描画部品に渡す */
@@ -478,6 +506,7 @@ export const PointView = {
     if (!P.panel) return;
     const on = open === undefined ? P.panel.hidden : open;
     P.panel.hidden = !on;
+    P.layoutSide();
     if (P.styleBtn) P.styleBtn.setAttribute('aria-pressed', String(on));
     if (!on) P.focus();
   },
@@ -696,9 +725,18 @@ export const PointView = {
       if (!e.deltaY) return;   // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
       P.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2);   // 0.484 の 3D と同じ刻み   // 【変更 0.859】ホイールの向きの設定に従う (LandXML は 0.506 で直っていて、点群だけ残っていた。0.723 のレビュー)
     }, { passive: false });
-    on<MouseEvent>(canvas, 'dblclick', () => P.fit());
+    // 【変更 0.1072】面積・折れ線を測っているときのダブルクリックは、測り終える (全体に合わせない)
+    on<MouseEvent>(canvas, 'dblclick', () => { if (P.measuring && MEASURE_POINTS[P.measKind] === 0) P.finishMeasure(); else P.fit(); });
     void mx; void my;
-    on<KeyboardEvent>(host, 'keydown', e => { if (e.key === 'Escape' && P.measuring) { P.setMeasure(false); e.stopPropagation(); } });
+    on<KeyboardEvent>(host, 'keydown', e => {
+      if (!P.measuring) return;
+      const tg = (e.target as HTMLElement).tagName;
+      if (tg === 'SELECT' || tg === 'INPUT' || tg === 'BUTTON' || tg === 'TEXTAREA') return;
+      // 【追加 0.1072】途中の点があれば Esc はその点を捨てる (もう一度で測定を終える)。Enter で面積・折れ線を測り終える、Backspace で 1 点戻す
+      if (e.key === 'Escape') { if (P.picks.length) { P.picks = []; P.pickIdx = []; P.showMeasure(); P.schedule(); } else P.setMeasure(false); e.stopPropagation(); }
+      else if (e.key === 'Enter') { P.finishMeasure(); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === 'Backspace') { P.picks.pop(); P.pickIdx.pop(); P.showMeasure(); P.schedule(); e.preventDefault(); e.stopPropagation(); }
+    });
     // キーボード: 画面にフォーカスがあるあいだは ← → が前後のファイルへ行かないよう、ここで受け止める
     on<KeyboardEvent>(host, 'keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -861,16 +899,25 @@ export const PointView = {
     }
   },
 
-  // ---- 距離の測定 ----
+  // ---- 測定 (【変更 0.1072】距離だけでなく、点・角度・面積・折れ線。結果は一覧に残す) ----
   setMeasure(on: boolean) {
     const P = PointView;
     P.measuring = on;
-    P.picks = [];
+    P.picks = []; P.pickIdx = [];
     if (P.measBtn) P.measBtn.setAttribute('aria-pressed', String(on));
+    if (P.kindSel) P.kindSel.hidden = !on;
     if (P.canvas) P.canvas.style.cursor = on ? 'crosshair' : '';
-    if (P.hint) P.hint.textContent = on ? '測定中: 点をクリック (2 点で距離。3 回目で測り直し) ・ 回転などの操作はそのまま使えます' : 'ドラッグで回転 ・ 右ドラッグ / Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 0 で全体';
+    P.showHint();
     P.showMeasure();
+    P.renderResults();
     P.schedule();
+  },
+  showHint() {
+    const P = PointView;
+    if (!P.hint) return;
+    const k = P.measKind;
+    P.hint.textContent = !P.measuring ? 'ドラッグで回転 ・ 右ドラッグ / Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 0 で全体'
+      : '測定中 (' + MEASURE_LABEL[k] + '): 点をクリック' + (MEASURE_POINTS[k] === 0 ? ' ・ Enter かダブルクリックで終える' : '') + ' ・ Backspace で 1 点戻す ・ Esc で取り消し ・ 回転などの操作はそのまま使えます';
   },
   // クリックした場所に一番近い (手前の) 点を取る。見えている点 (断面の外は除く) だけが対象
   pick(cx: number, cy: number) {
@@ -907,21 +954,115 @@ export const PointView = {
       } else if (!under && (d2 < bd || (d2 === bd && w < bw))) { bd = d2; bw = w; best = i; }
     }
     if (best < 0) return;
-    if (P.picks.length >= 2) P.picks = [];
-    P.picks.push([pos[best * 3], pos[best * 3 + 1], pos[best * 3 + 2]]);
+    P.addPick(best);
+  },
+  /** 【追加 0.1072】選んだ点を足す。その種類の点の数になったら測り終える */
+  addPick(i: number) {
+    const P = PointView, ps = P.ps;
+    if (!ps) return;
+    const n = MEASURE_POINTS[P.measKind];
+    if (n === 0 && P.pickIdx.length && P.pickIdx[P.pickIdx.length - 1] === i) return;   // ダブルクリックの 2 回目
+    P.picks.push([ps.pos[i * 3], ps.pos[i * 3 + 1], ps.pos[i * 3 + 2]]);
+    P.pickIdx.push(i);
+    if (n > 0 && P.picks.length >= n) { P.finishMeasure(); return; }
     P.showMeasure();
     P.schedule();
+  },
+  /** 【追加 0.1072】今の点で測り終えて、結果を一覧に足す (点が足りなければ何もしない) */
+  finishMeasure() {
+    const P = PointView, ps = P.ps;
+    if (!ps || !P.measuring) return;
+    const k = P.measKind;
+    if (P.picks.length < MEASURE_MIN[k]) return;
+    const extra: [string, string][] = [];
+    if (k === 'point') {
+      const i = P.pickIdx[0];
+      if (ps.cls) extra.push(['分類', ps.cls[i] + ' ' + className(ps.cls[i])]);
+      if (ps.inten) extra.push(['強度', Math.round(ps.inten[i] * 1000) / 10 + ' %']);
+      if (ps.col) extra.push(['色', 'RGB ' + ps.col[i * 3] + ' ' + ps.col[i * 3 + 1] + ' ' + ps.col[i * 3 + 2]]);
+    }
+    P.results.push({ kind: k, pts: P.picks.slice(), values: measureValues(k, P.picks, ps.org, P.unit, extra) });
+    P.picks = []; P.pickIdx = [];
+    P.showMeasure();
+    P.renderResults();
+    P.schedule();
+  },
+  /** 【追加 0.1072】測った結果の一覧 (右下)。結果があるか、測定中のときだけ出す */
+  buildResults(wrap: HTMLElement) {
+    const P = PointView;
+    const box = document.createElement('div');
+    box.className = 'pv-results';
+    box.hidden = true;
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', '測った結果');
+    const head = document.createElement('div');
+    head.className = 'pv-panel-head';
+    const t = document.createElement('span'); t.textContent = '測った結果';
+    const bs = document.createElement('span');
+    const b = (text: string, title: string, fn: () => void) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = text; x.title = title; x.addEventListener('click', fn); bs.appendChild(x); return x; };
+    b('CSV', '測った結果を CSV で保存する', () => P.saveResults());
+    b('すべて消す', '測った結果を全部消す', () => { P.results = []; P.renderResults(); P.schedule(); });
+    head.append(t, bs);
+    const list = document.createElement('ol');
+    list.className = 'pv-res-list';
+    box.append(head, list);
+    box.addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+    wrap.appendChild(box);
+    P.resBox = box; P.resList = list;
+  },
+  renderResults() {
+    const P = PointView, box = P.resBox, list = P.resList;
+    if (!box || !list) return;
+    box.hidden = !P.results.length && !P.measuring;
+    P.layoutSide();
+    list.textContent = '';
+    if (!P.results.length) { const li = document.createElement('li'); li.className = 'pv-res-empty'; li.textContent = 'まだありません'; list.appendChild(li); return; }
+    P.results.forEach((r, i) => {
+      const li = document.createElement('li');
+      const h = document.createElement('div');
+      h.className = 'pv-res-head';
+      const name = document.createElement('b'); name.textContent = '#' + (i + 1) + ' ' + MEASURE_LABEL[r.kind];
+      const del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.title = 'この結果を消す'; del.setAttribute('aria-label', '#' + (i + 1) + ' を消す');
+      del.addEventListener('click', () => { P.results.splice(i, 1); P.renderResults(); P.schedule(); });
+      h.append(name, del);
+      const v = document.createElement('div');
+      v.textContent = r.values.map(([k, x]) => k + ' ' + x).join(' ・ ');
+      li.append(h, v);
+      list.appendChild(li);
+    });
+  },
+  saveResults() {
+    const P = PointView, ps = P.ps;
+    if (!ps || !P.results.length) return;
+    const blob = new Blob(['\ufeff' + measureCsv(P.results, ps.org, P.unit)], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '点群の測定.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   },
   showMeasure() {
     const P = PointView, el = P.measInfo;
     if (!el) return;
     el.hidden = !P.measuring;
     if (!P.measuring) return;
-    const f = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
-    if (P.picks.length < 2) { el.textContent = '測定: ' + (P.picks.length ? '2 点目をクリック' : '1 点目をクリック'); return; }
-    const [a, b] = P.picks, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
-    const U = ' ' + P.unit;
-    el.textContent = '距離 ' + f(Math.hypot(dx, dy, dz)) + U + ' ・ 水平 ' + f(Math.hypot(dx, dy)) + U + ' ・ 高低差 ' + f(dz) + U;
+    const k = P.measKind, n = MEASURE_POINTS[k], got = P.picks.length;
+    if (!got && P.results.length) {   // 直前の結果 (一覧の最後) を 1 行で
+      const r = P.results[P.results.length - 1];
+      el.textContent = MEASURE_LABEL[r.kind] + ': ' + r.values.slice(0, 4).map(([a, b]) => a + ' ' + b).join(' ・ ');
+      return;
+    }
+    el.textContent = '測定 (' + MEASURE_LABEL[k] + '): ' + (n ? (got + 1) + ' 点目をクリック' : got + ' 点。' + (got >= MEASURE_MIN[k] ? 'Enter かダブルクリックで終える' : '点をクリック'));
+  },
+  /** 原点からの差の点を画面の位置 (CSS 画素) にする。後ろ (見る人の後ろ) なら null */
+  toScreen(p: number[], W: number, H: number): [number, number] | null {
+    const P = PointView, vp = P.vp;
+    if (!vp) return null;
+    const x = P.swap ? p[1] : p[0], y = P.swap ? p[0] : p[1], z = p[2];
+    const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+    if (w <= 0) return null;
+    return [((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w * 0.5 + 0.5) * W, (0.5 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w * 0.5) * H];
   },
   drawOverlay() {
     const P = PointView, ov = P.ov, cv = P.canvas, vp = P.vp;
@@ -932,26 +1073,35 @@ export const PointView = {
     if (!c) return;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, W, H);
-    if (!P.measuring) return;
-    const pts: [number, number][] = [];
-    for (const p of P.picks) {
-      const x = P.swap ? p[1] : p[0], y = P.swap ? p[0] : p[1], z = p[2];
-      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-      if (w <= 0) continue;
-      pts.push([((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w * 0.5 + 0.5) * W, (0.5 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w * 0.5) * H]);
-    }
-    c.lineWidth = 2; c.strokeStyle = '#ffcc00'; c.fillStyle = '#ffcc00';
-    if (pts.length === 2) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); c.lineTo(pts[1][0], pts[1][1]); c.stroke(); }
-    for (const q of pts) { c.beginPath(); c.arc(q[0], q[1], 5, 0, Math.PI * 2); c.stroke(); }
-    if (pts.length === 2 && P.picks.length === 2) {
-      const a = P.picks[0], b = P.picks[1];
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      const t = d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' ' + P.unit;
-      c.font = '13px sans-serif';
-      const mx = (pts[0][0] + pts[1][0]) / 2, my = (pts[0][1] + pts[1][1]) / 2, tw = c.measureText(t).width;
-      c.fillStyle = 'rgba(0,0,0,0.75)'; c.fillRect(mx - tw / 2 - 5, my - 20, tw + 10, 20);
-      c.fillStyle = '#ffcc00'; c.fillText(t, mx - tw / 2, my - 5);
-    }
+    c.font = '13px sans-serif';
+    // 【変更 0.1072】残した結果 (黄) と、測っている途中の点 (水色) を描く
+    const shape = (pts: number[][], kind: MeasureKind, color: string, label: string) => {
+      const q = pts.map(p => P.toScreen(p, W, H));
+      if (q.some(v => !v)) return;
+      const s = q as [number, number][];
+      c.lineWidth = 2; c.strokeStyle = color; c.fillStyle = color;
+      if (s.length > 1) {
+        c.beginPath(); c.moveTo(s[0][0], s[0][1]);
+        for (let i = 1; i < s.length; i++) c.lineTo(s[i][0], s[i][1]);
+        if (kind === 'area' && s.length > 2) { c.closePath(); c.globalAlpha = 0.18; c.fill(); c.globalAlpha = 1; }
+        c.stroke();
+      }
+      for (const v of s) { c.beginPath(); c.arc(v[0], v[1], 4.5, 0, Math.PI * 2); c.stroke(); }
+      if (!label) return;
+      let lx = 0, ly = 0;
+      if (kind === 'angle') { lx = s[1][0]; ly = s[1][1]; }
+      else if (kind === 'dist') { lx = (s[0][0] + s[1][0]) / 2; ly = (s[0][1] + s[1][1]) / 2; }
+      else if (kind === 'line') { lx = s[s.length - 1][0]; ly = s[s.length - 1][1]; }
+      else { for (const v of s) { lx += v[0] / s.length; ly += v[1] / s.length; } }
+      const tw = c.measureText(label).width;
+      c.fillStyle = 'rgba(0,0,0,0.75)'; c.fillRect(lx - tw / 2 - 5, ly - 22, tw + 10, 20);
+      c.fillStyle = color; c.fillText(label, lx - tw / 2, ly - 7);
+    };
+    P.results.forEach((r, i) => {
+      const v = r.values[r.kind === 'point' ? 2 : 0];
+      shape(r.pts, r.kind, '#ffcc00', '#' + (i + 1) + ' ' + (r.kind === 'point' ? 'z ' : '') + v[1]);
+    });
+    if (P.measuring && P.picks.length) shape(P.picks, P.measKind, '#4dd0e1', '');
   },
 
   dispose() {
@@ -976,7 +1126,8 @@ export const PointView = {
     P.bufs = []; P.vao = null; P.prog = null; P.gl = null; P.canvas = null; P.ps = null;
     if (P.host) { P.host.classList.remove('pv-host'); P.host.textContent = ''; }
     P.host = null; P.info = null; P.hint = null; P.modeSel = null; P.measBtn = null; P.clipInfo = null; P.measInfo = null; P.ov = null; P.vp = null;
-    P.measuring = false; P.picks = []; P.clipAxis = -1;
+    P.sideEl = null; P.toolsEl = null;
+    P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
     P.edlProg = null; P.clsTex = null; P.edlOk = true; P.rangeH = null; P.rangeI = null; P.hideOut = false; P.hidden = new Set();
     P.edlBtn = null; P.styleBtn = null; P.panel = null; P.legend = null; P.rangeBox = null; P.rangeLo = null; P.rangeHi = null; P.rangeUnit = null;
