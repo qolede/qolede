@@ -18,6 +18,7 @@ export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変�
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 export const OCCT = { name: 'occt-import-js', version: '0.0.23' };   // 【追加 0.756】STEP・IGES・BREP
 export const PPTJS = { name: '@file-viewer/ppt', version: '1.0.2' };   // 【追加 0.1082】PowerPoint 97-2003 (.ppt) の予備の読み取り。書き換えない
+export const DOCJS = { name: '@file-viewer/doc', version: '3.3.7' };   // 【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り。書き換えない (Vite で 1 つにまとめるだけ)
 
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)
