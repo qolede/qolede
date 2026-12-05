@@ -104,6 +104,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/shell/preview-strategies.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/shell/preview-strategies.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/formats/image/jpx.ts', 'JPX_PIXELS / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
+  ['common/photo-check.ts', 'PIXELS_LOW = 950_000', '写真管理基準の画素数の目安 (100万〜300万画素程度。読み込みの上限ではない。0.1062)'],
 ];
 
 // 上限らしい形: N * 1024、268435456、比較の相手の 5 桁以上の数、1e6 以上の指数の書き方、3 桁区切りの数

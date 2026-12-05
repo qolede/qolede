@@ -112,7 +112,7 @@ try {
   await page.waitForFunction(() => /誤り|気になる/.test(document.getElementById('sb-spec')?.textContent || ''), null, { timeout: 30000 });
   await page.locator('#sb-spec').click(); await page.waitForTimeout(1200);
   const spec = await page.evaluate(() => document.body.innerText);
-  check('下見で工期の外の撮影日', /撮影年月日 2026-11-04 が工期 \(2026-05-01〜2026-10-31\) の外です/.test(spec));
+  check('下見で工期の外の撮影日', /撮影年月日が工期の終わりより後です \(2026-11-04。工期の終わり 2026-10-31\)/.test(spec));   // 【変更 0.1062】common/photo-check の文
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1044.png') });
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   // ---- 0.1045 #8 一覧の見出しで並べ替え、#11 検索の Enter で開く、#5 代表写真で絞る ----

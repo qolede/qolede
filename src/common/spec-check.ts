@@ -528,11 +528,8 @@ const FIXES: [RegExp, string][] = [
   [/ の要領で決まった .* がありません$/, '要領で決まった名前のファイルを、決まった場所に置いてください'],
   [/^書庫 \(.*\) のまま納められています/, '要領では原則として圧縮しないで納めます。展開して納めるか、圧縮のまま納めることを協議で決めたか確かめてください'],
 ];
-// 【追加 0.1044】写真の中身と PDF の下見の直し方 (#6・#21)
+// 【追加 0.1044】PDF の下見の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
 FIXES.push(
-  [/^撮影年月日 .* が工期/, '撮影年月日の書き間違いか、工期の前後に撮った写真 (着手前・完成後など) かを確かめてください'],
-  [/^撮影年月日 .* と写真の撮影日時/, 'PHOTO.XML の撮影年月日か、カメラの日付の設定を確かめてください'],
-  [/^写真の画素数が/, '写真管理基準の有効画素数の目安 (100 万〜300 万画素程度。黒板の文字が読めること) に合っているか確かめてください'],
   [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください']
 );
 export function fixFor(msg: string): string {
@@ -560,40 +557,7 @@ export function specEdition(dtdName: string): SpecEdition | null {
   return hit ? hit.ed : null;
 }
 
-// ---- 【追加 0.1044】写真の中身の下見 (使う人の目で通しで使った確認_1011 の #6) ---------------------------------------
-// PHOTO.XML の撮影年月日を INDEX_C.XML の工期と、写真の Exif の撮影日時と比べ、画素数を写真管理基準の目安と比べる。どれも注意 (誤りにはしない)
-export interface PhotoFact { path: string; date: string; exifDate?: string; w?: number; h?: number; }
-const PIX_LOW = 800000, PIX_HIGH = 4000000;   // 目安 100 万〜300 万画素程度を「大きく」外れたときだけ
-export function photoFindings(photos: PhotoFact[], start: string, end: string): SpecFinding[] {
-  const out: SpecFinding[] = [];
-  const d = (v: string) => (/^(\d{4})[-:/](\d{2})[-:/](\d{2})/.exec(v.trim()) || []).slice(1, 4).join('-');
-  const s0 = d(start), e0 = d(end);
-  for (const p of photos) {
-    const pd = d(p.date);
-    if (pd && s0 && e0 && (pd < s0 || pd > e0)) out.push({ path: p.path, level: 'warn', msg: '撮影年月日 ' + pd + ' が工期 (' + s0 + '〜' + e0 + ') の外です' });
-    const xd = p.exifDate ? d(p.exifDate) : '';
-    if (pd && xd && pd !== xd) out.push({ path: p.path, level: 'warn', msg: '撮影年月日 ' + pd + ' と写真の撮影日時 (Exif ' + xd + ') が違います' });
-    if (p.w && p.h) {
-      const px = p.w * p.h;
-      if (px > PIX_HIGH || px < PIX_LOW) out.push({ path: p.path, level: 'warn', msg: '写真の画素数が ' + p.w + '×' + p.h + ' (約 ' + Math.round(px / 10000) + ' 万画素) で、目安の 100 万〜300 万画素程度を' + (px > PIX_HIGH ? '大きく超えています' : '大きく下回っています') });
-    }
-  }
-  for (const f of out) f.fix = fixFor(f.msg);
-  return out;
-}
-// PHOTO.XML から [写真ファイル名, 撮影年月日] を、INDEX_C.XML から工期を、文字のまま拾う (DOM を作らない)
-export function photoDates(photoXml: string): { name: string; date: string }[] {
-  const out: { name: string; date: string }[] = [];
-  for (const m of photoXml.split(/<写真情報>/).slice(1)) {
-    const n = /<写真ファイル名>\s*([^<]+?)\s*</.exec(m), dt = /<撮影年月日>\s*([^<]+?)\s*</.exec(m);
-    if (n) out.push({ name: n[1], date: dt ? dt[1] : '' });
-  }
-  return out;
-}
-export function workPeriod(indexXml: string): { start: string; end: string } | null {
-  const a = /<工期開始日>\s*([^<]+?)\s*</.exec(indexXml), b = /<工期終了日>\s*([^<]+?)\s*</.exec(indexXml);
-  return a && b ? { start: a[1], end: b[1] } : null;
-}
+// ---- 【削除 0.1062】0.1044 の写真の中身の下見 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
 // ---- 【追加 0.1044】PDF の下見 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
 export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; }
 export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {

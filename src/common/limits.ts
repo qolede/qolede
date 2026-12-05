@@ -29,6 +29,8 @@ export const ALBUM_PHOTO_BYTES = mb(256);             // 縮めて載せる写�
 export const SPEC_XML_BYTES = mb(64);                // 【追加 0.963】要領の下見で読む管理ファイル・DTD の大きさの上限 (これより大きいものは読まない)。【変更 0.967】20 → 64 MB (MGMT_XML_BYTES と同じ)
 export const SPEC_PDF_BYTES = mb(200);               // 【追加 0.1061】要領の下見で PDFium に開かせて確かめる PDF の大きさの上限 (これより大きいものは開かない。一覧に知らせる)
 export const SPEC_PDF_FILES = 2000;                  // 【追加 0.1061】要領の下見で確かめる PDF の数の上限 (残りは確かめない。一覧に知らせる)
+export const SPEC_PHOTO_FILES = 30000;               // 【追加 0.1062】要領の下見で中身 (Exif の撮影日時・画素数) を確かめる写真の数の上限 (残りは確かめない。一覧に知らせる)
+export const SPEC_PHOTO_HEAD = 131072;               // 【追加 0.1062】写真の頭を読む長さ (Exif と SOF がここに無ければ 1 MB まで読み直す)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
 export const SHEET_VIRTUAL_CELLS = 60000;            // 見える行 × 列がこれより多い表は、見ている所の行だけを作る (少ない表は今までどおり、下へ足していく)
 export const SHEET_WINDOW_CELLS = 30000;             // 仮想化した表で一度に作るセルの数のめやす (見ている所の上下の余白を含む)
