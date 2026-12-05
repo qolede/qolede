@@ -58,6 +58,8 @@ export function prefersUtf8(ev: JwwTextEvidence) {
   return ev.nonAscii > 0 && ev.utf8Valid === ev.nonAscii && (ev.seq >= 3 || ev.anomalies > 0);
 }
 const trimNul = (s: string) => s.replace(/\0+$/, '');
+/** 【追加 0.1033】見出しから読んだもの (JwwReader.readHeader) */
+export interface JwwHeaderInfo { colors: JwwColors | null; layerNames: string[]; groupNames: string[]; end: number; ev: JwwTextEvidence }
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare view: DataView<any>;
@@ -65,12 +67,23 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare colors?: JwwColors | null;   // 【追加 0.758】見出しの色の表 (読めなければ null。図形の色を決めるときに使う)
   declare enc: 'cp932' | 'utf-8';   // 【追加 0.1032】ANSI の文字列を読む文字コード (図面ごとに決める。JwwReader.parse)
   declare ev: JwwTextEvidence;      // 【追加 0.1032】cp932 で読む間に集める、UTF-8 らしさの証拠
+  declare layerKeys: string[];      // 【追加 0.1033】レイヤの名前 (グループ × 16 + レイヤ)。JwwReader.layerKeys
+  declare layerGroupOf: Map<string, number>;   // 【追加 0.1033】レイヤの名前 → グループの番号
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
     this.pos = 0;
     this.enc = enc;
     this.ev = { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 };
+    this.layerKeys = [];
+    this.layerGroupOf = new Map();
+  }
+  /** 【追加 0.1033】図形のレイヤの名前。見出しの名前が無ければ 16 進の番号だけ (0.1032 までは G0-L1 の形) */
+  layerKey(g: number, l: number) {
+    const k = g < 16 && l < 16 ? this.layerKeys[g * 16 + l] || (g.toString(16).toUpperCase() + '-' + l.toString(16).toUpperCase())
+      : g.toString(16).toUpperCase() + '-' + l.toString(16).toUpperCase();
+    if (!this.layerGroupOf.has(k)) this.layerGroupOf.set(k, g);
+    return k;
   }
   // -------------------------------------------------------------------------------------------------
   position() {
@@ -122,6 +135,10 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     return this.view.getFloat64(position, true);
   }
   /** 【追加 0.964】位置を変えずに DWORD を読む */
+  /** 【追加 0.1033】 */
+  peekWord(position: number) {
+    return this.view.getUint16(position, true);
+  }
   peekDword(position: number) {
     return this.view.getUint32(position, true);
   }
@@ -264,7 +281,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   static async parseAs(buffer: ArrayBuffer, providedFileName: string | null, enc: 'cp932' | 'utf-8') {
     const reader = new JwwBinaryReader(buffer, enc);
-    reader.colors = JwwReader.readHeaderColors(buffer);   // 【追加 0.758】
+    const hdr = JwwReader.readHeader(buffer, enc);   // 【変更 0.1033】色の表 (0.758) に、レイヤ名・グループ名・見出しの終わり (版 700) を足した
+    reader.colors = hdr.colors;
+    for (const k of ['nonAscii', 'utf8Valid', 'seq', 'anomalies'] as const) reader.ev[k] += hdr.ev[k];   // レイヤ名も文字コードの証拠にする (ezjww と同じ)
+    reader.layerKeys = JwwReader.layerKeys(hdr.layerNames, hdr.groupNames);
     const magic = String.fromCharCode(...reader.readBytes(8));
     if (magic !== 'JwwData.') throw new FormatError("Not a JWW file");
     const version = reader.readDword();
@@ -272,7 +292,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const memo = reader.readCString();
     const paperSizeCode = reader.readDword();
     const writeGroup = reader.readDword(); // m_nWriteGLay
-    const groupScales = [];
+    const groupScales: number[] = [];
     const basePos = reader.position();
     // 【追加 0.964】レイヤグループ・レイヤの状態 (0 非表示・1 表示のみ・2 編集可・3 書込)。グループごとに 148 バイト
     // (m_anGLay・m_anWriteLay・縮尺・m_anGLayProtect・16 × (m_aanLay・保護))。0.963 までは縮尺だけを読み、非表示のレイヤも
@@ -290,7 +310,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         for (let l = 0; l < 16; l++) {
           const lState = reader.peekDword(basePos + g * 148 + 20 + l * 8);
           const isWrite = g === writeGroup && l === writeLay;
-          if ((gState === 0 && g !== writeGroup) || (lState === 0 && !isWrite)) hidden.add(`G${g}-L${l}`);
+          if ((gState === 0 && g !== writeGroup) || (lState === 0 && !isWrite)) hidden.add(reader.layerKey(g, l));
         }
       } catch (e) {
         ParseWarn.skip('JwwReader.layerState', e);   // 見出しの短い JWW はレイヤの状態を読まない (全部表示)
@@ -303,8 +323,27 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const pos = reader.findMfcClassTag(cn);
       if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
     }
-    if (entityStart < 0) throw new FormatError("Could not find entity data section");
-    const entityCount = JwwReader.readMfcCount(reader, entityStart);
+    // 【追加 0.1033】版 700 で見出しを終わりまで読めたら、そこが図形の一覧 (ezjww と同じ)。件数のあとが新しいクラスの印 (FF FF) か、
+    //   件数が 0 のときだけ使う。図形の無い図面はクラスの印を探しても見つからないか、部分図の中の印を見つけてしまう。
+    //   0.1032 までは「図形の始まりが見つからない」で開けなかった。合わないときは今までどおり印を探す
+    //   見出しの終わりより前にクラスの印があれば、見出しの並びが合っていない (見出しの後ろの方を書かない他の CAD の図面) ので使わない
+    let entityCount = -1;
+    if (hdr.end > 0 && hdr.end + 2 <= reader.view.byteLength && (entityStart < 0 || entityStart >= hdr.end + 2)) {
+      reader.setPosition(hdr.end);
+      const n = JwwReader.readCount(reader);
+      const classNext = () => reader.remaining() >= 2 && reader.peekWord(reader.position()) === 0xFFFF;
+      if (n > 0 && classNext()) entityCount = n;
+      else if (n === 0 && reader.remaining() >= 2) {
+        // 件数 0 なら、続く部分図の件数も確かめる (0 か、そのあとが新しいクラスの印)
+        const at = reader.position(), m = JwwReader.readCount(reader);
+        if (m === 0 || classNext()) entityCount = 0;
+        reader.setPosition(at);
+      }
+    }
+    if (entityCount < 0) {
+      if (entityStart < 0) throw new FormatError("Could not find entity data section");
+      entityCount = JwwReader.readMfcCount(reader, entityStart);
+    }
     const mfc = new MfcClassTracker();
     let entities: CadEntity[] = [];
     const blocks: Record<string, CadBlock> = {};
@@ -360,20 +399,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const ln = e._props.layerName;
       if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
     }
-    // Paper sizes: index → {width_mm, height_mm}
-    const pSizes = [
-      [841, 1189], // 0: A0
-      [594, 841], // 1: A1
-      [420, 594], // 2: A2
-      [297, 420], // 3: A3
-      [210, 297] // 4: A4
-    ];
-    let paperW = 0,
-      paperH = 0;
-    if (paperSizeCode >= 0 && paperSizeCode < pSizes.length) {
-      paperW = pSizes[paperSizeCode][1];
-      paperH = pSizes[paperSizeCode][0];
-    }
+    const paper = JwwReader.paperSize(paperSizeCode);
+    const paperW = paper ? paper.w : 0,
+      paperH = paper ? paper.h : 0;
     let paperLayouts: PaperLayout[] = [];
     if (paperW > 0 && paperH > 0 && entities.length > 0) {
       paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
@@ -387,6 +415,15 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       "$PAPERSIZE": String(paperSizeCode)
     });
     const doc = new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes());
+    // 【追加 0.1033】属性の欄に出す、用紙とレイヤグループ (名前・縮尺。図形のあるグループだけ)
+    const used = new Set<number>();
+    const mark = (list: CadEntity[]) => { for (const e of list) { const g = reader.layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); } };
+    mark(doc.entities());
+    for (const pl of paperLayouts) mark(pl.entitiesArr);
+    doc._jww = {
+      paper: paper ? paper.name : '',
+      groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] }))
+    };
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return { doc, ev: reader.ev };
   }
@@ -587,12 +624,48 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 図形の読み (途中を飛ばして図形の始まりを探す) とは別の読み手で読むので、ここが失敗しても図形は今までどおり読める。
    * 色の値 (COLORREF = 0x00BBGGRR) が色として有り得ない、または途中で切れたときは null (既定の色を使う)。
    */
-  static readHeaderColors(buffer: ArrayBuffer): JwwColors | null {
+  /**
+   * 【追加 0.1033】用紙の大きさのコード。0〜4 は A0〜A4、8〜11 は 2A〜5A (どれも横長。zumen の jww.md と同じ)。
+   * 5〜7 と 12 以上 (10m・50m・100m など) は用紙の大きさが無いものとして、今までどおり用紙に並べない。0.1032 までは 0〜4 だけ
+   */
+  static paperSize(code: number): { w: number; h: number; name: string } | null {
+    const t: Record<number, [number, number, string]> = {
+      0: [1189, 841, 'A0'], 1: [841, 594, 'A1'], 2: [594, 420, 'A2'], 3: [420, 297, 'A3'], 4: [297, 210, 'A4'],
+      8: [1682, 1189, '2A'], 9: [2378, 1682, '3A'], 10: [3364, 2378, '4A'], 11: [4756, 3364, '5A']
+    };
+    const v = t[code];
+    return v ? { w: v[0], h: v[1], name: v[2] } : null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1033】レイヤの名前 (図形の layerName と、レイヤの一覧に出る名前)。Jw_cad の画面と同じ 16 進の「グループ-レイヤ」に、
+   * 見出しのレイヤ名とグループ名を付ける (例「0-1 外形線 (平面)」)。名前の無いものは番号だけ。0.1032 までは「G0-L1」で名前を出さなかった
+   */
+  static layerKeys(layerNames: string[], groupNames: string[]): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (let g = 0; g < 16; g++) for (let l = 0; l < 16; l++) {
+      const ln = (layerNames[g * 16 + l] || '').trim(), gn = (groupNames[g] || '').trim();
+      let k = g.toString(16).toUpperCase() + '-' + l.toString(16).toUpperCase() + (ln ? ' ' + ln : '') + (gn ? ' (' + gn + ')' : '');
+      if (seen.has(k)) k += ' #' + (g * 16 + l);   // 起こらないはず (番号が先頭にあるので)
+      seen.add(k);
+      out.push(k);
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【変更 0.1033】見出しを読む (0.758〜0.1032 は readHeaderColors で色の表だけ)。色の表に加えて、レイヤ名 256・グループ名 16 と、
+   * 版 700 では見出しの終わりの位置 (ezjww の header_end_v700 と同じ並び。図形の無い図面で図形の一覧を見つけるのに使う)。
+   * 読めない所があれば、そこまでに読めたものを返す
+   */
+  static readHeader(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932'): JwwHeaderInfo {
+    const info: JwwHeaderInfo = { colors: null, layerNames: [], groupNames: [], end: -1, ev: { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 } };
     try {
-      const r = new JwwBinaryReader(buffer);
+      const r = new JwwBinaryReader(buffer, enc);
       r.setPosition(8);
       const ver = r.readDword();
-      r.readCString();                                  // ファイルメモ
+      r.readCString(true);                              // ファイルメモ (図形の一覧の側で読み、証拠に数える)
       r.readDword(); r.readDword();                     // 図面サイズ、書込レイヤグループ
       r.setPosition(r.position() + 16 * 148);           // レイヤグループ・レイヤ状態
       for (let i = 0; i < 14 + 5 + 1; i++) r.readDword();   // ダミー 14、寸法関係の設定 5、ダミー 1
@@ -600,7 +673,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       r.readDouble(); r.readDouble(); r.readDouble();   // プリンタ出力範囲の原点、倍率
       r.readDword(); r.readDword();                     // プリンタ 90° 回転など、目盛設定モード
       for (let i = 0; i < 5; i++) r.readDouble();       // 目盛の最小間隔・間隔 X Y・基準点 X Y
-      for (let i = 0; i < 16 * 16 + 16; i++) r.readCString();   // レイヤ名、レイヤグループ名
+      const names: string[] = [];
+      for (let i = 0; i < 16 * 16 + 16; i++) names.push(r.readCString());   // レイヤ名、レイヤグループ名
+      // 名前と文字コードの証拠は、続く画面表示色が色として読めたとき (並びが合っていたとき) だけ使う。見出しの短い図面で図形の所を名前と読まない
       r.readDouble(); r.readDouble(); r.readDword(); r.readDouble();   // 日影計算の条件
       if (ver >= 300) { r.readDouble(); r.readDouble(); }   // 天空図の条件
       r.readDword();                                    // 2.5D の計算単位
@@ -614,7 +689,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const screen: string[] = [];
       for (let n = 0; n <= 9; n++) {
         const c = r.readDword(); r.readDword();         // 画面表示色、線幅
-        if (!ok(c)) return null;
+        if (!ok(c)) return info;
         screen.push(hex(c));
       }
       let ext: string[] | null = null;
@@ -632,11 +707,22 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           ext.push(hex(c));
         }
       }
-      return { screen, ext, width100 };
+      info.colors = { screen, ext, width100 };
+      info.layerNames = names.slice(0, 256);
+      info.groupNames = names.slice(256);
+      info.ev = r.ev;
+      if (ver >= 700 && ext) {
+        const skip = (n: number) => { if (n > r.remaining()) throw new FormatError('EOF'); r.setPosition(r.position() + n); };
+        for (let n = 0; n <= 256; n++) { r.readCString(true); skip(16); }   // SXF 対応拡張線色の名前、プリンタ出力色・線幅・点半径
+        skip(33 * 16);                                  // SXF 対応線種のパターン
+        for (let n = 0; n < 33; n++) { r.readCString(true); skip(4 + 10 * 8); }   // SXF 対応線種の名前、区切りの数、ピッチ 10
+        skip(10 * 28 + 32 + 16 + 4 + 48);              // 文字の大きさの既定 10 種、文字の位置の整理など
+        info.end = r.position();
+      }
     } catch (e) {
-      ParseWarn.skip("JwwReader.readHeaderColors", e);
-      return null;
+      ParseWarn.skip("JwwReader.readHeader", e);
     }
+    return info;
   }
   // -------------------------------------------------------------------------------------------------
   static readCDataBase(reader: JwwBinaryReader, version: number, isText = false) {
@@ -671,7 +757,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       screen = ((reader.colors && reader.colors.screen) || JwwReader.JWW_SCREEN_COLORS)[pen] || null;
     }
     // jw_cad にも ByLayer は無いので明示色として保持する
-    const props = EntityProperties.of(`G${layerGroupNum}-L${layerNum}`, CadColor.fromHex(color, CadColor.RGB), lineType, lwMm);
+    const props = EntityProperties.of(reader.layerKey(layerGroupNum, layerNum), CadColor.fromHex(color, CadColor.RGB), lineType, lwMm);
     if (screen && screen !== color) props.jwwScreenColor = CadColor.fromHex(screen, CadColor.RGB);
     props.penAttr = penAttr;
     props.penNumber = colorNum;   // 【変更 0.758】ファイルの線色番号のまま (ソリッドの任意色 10 の判定に使う。拡張線色 110 を 10 と取り違えない)
