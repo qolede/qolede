@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { compareIdTokens, firstDiff, normalizeOutput, parseRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from '../../tools/rename-lib.mjs';
+import { compareIdTokens, compareMovedModules, firstDiff, normalizeOutput, parseRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from '../../tools/rename-lib.mjs';
 
 const moves = new Map([
   ['src/app/52-geo-overlay.ts', 'src/app/formats/geo/geo-overlay.ts'],
@@ -61,7 +61,7 @@ describe('normalizeOutput', () => {
 test('parseRenames は注釈・空の行を飛ばし、形の崩れた行は何行目かを添えて止まる', () => {
   expect(parseRenames('# 注\n\n0998\tfile\ta\tb\t注\n')).toEqual([{ ver: '0998', kind: 'file', from: 'a', to: 'b', note: '注' }]);
   expect(() => parseRenames('# 注\n998\tfile\ta\tb\n')).toThrow('2 行目');
-  expect(() => parseRenames('0998\tmove\ta\tb\n')).toThrow('1 行目');
+  expect(() => parseRenames('0998\trename\ta\tb\n')).toThrow('1 行目');
   expect(() => parseRenames('0998\tfile\ta\ta\n')).toThrow('1 行目');
 });
 
@@ -114,5 +114,27 @@ describe('compareIdTokens (短く書いた属性)', () => {
     const rows = parseRenames('1003\tid\topen\topenOfficeFile\to.ts\n');
     const r = compareIdTokens(Buffer.from('function open(){}\nconst O = { open, x };'), Buffer.from('function openOfficeFile(){}\nconst O = { open: openOfficeFile, x };'), rows);
     expect(r.ok).toBe(true);
+  });
+});
+
+// 【追加 0.1007】中身の移し替えの段の比べ方
+describe('compareMovedModules', () => {
+  const rows = parseRenames('1007\tmove\tsrc/a/x.ts\tsrc/b/y.ts\tY\n');
+  const B = (s: string) => Buffer.from(s, 'utf8');
+  const before = B('<html>\n// src/a/x.ts\nvar X = {};\nvar Y = { go() {} };\n// src/c/z.ts\nvar Z = 1;\n// src/d/w.ts\nvar W = 2;\n');
+  test('移したものが置き場だけ違うなら同じ。並びの変わったモジュールを出す', () => {
+    const now = B('<html>\n// src/d/w.ts\nvar W = 2;\n// src/b/y.ts\nvar Y = { go() {} };\n// src/a/x.ts\nvar X = {};\n// src/c/z.ts\nvar Z = 1;\n');
+    const r = compareMovedModules(before, now, rows);
+    expect(r.ok).toBe(true);
+    expect(r.reordered).toEqual(['// src/d/w.ts']);
+    expect(r.sideEffects).toEqual([]);
+  });
+  test('中身が変わった・関わらないモジュールが違うときは違うと見る。読み込みで動く文は目で確かめるに出す', () => {
+    expect(compareMovedModules(before, B('<html>\n// src/a/x.ts\nvar X = {};\n// src/b/y.ts\nvar Y = { go() { 1; } };\n// src/c/z.ts\nvar Z = 1;\n// src/d/w.ts\nvar W = 2;\n'), rows).ok).toBe(false);
+    expect(compareMovedModules(before, B('<html>\n// src/a/x.ts\nvar X = {};\n// src/b/y.ts\nvar Y = { go() {} };\n// src/c/z.ts\nvar Z = 9;\n// src/d/w.ts\nvar W = 2;\n'), rows).ok).toBe(false);
+    const r = compareMovedModules(B('<html>\n// src/a/x.ts\nvar Y = 1;\n// src/d/w.ts\nvar W = 2;\n// src/c/z.ts\nvar Z = 1;\nstart();\n'),
+      B('<html>\n// src/c/z.ts\nvar Z = 1;\nstart();\n// src/d/w.ts\nvar W = 2;\n// src/b/y.ts\nvar Y = 1;\n'), rows);
+    expect(r.ok).toBe(true);
+    expect(r.sideEffects).toEqual(['// src/c/z.ts']);
   });
 });

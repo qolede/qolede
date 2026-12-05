@@ -222,3 +222,5 @@
 1005	id	openFlatOdt	readFlatOdt	src/office-core/odt.ts
 1005	id	openOdpZip	readOdpZip	src/office-core/odp.ts
 1005	id	openFlatOdp	readFlatOdp	src/office-core/odp.ts
+1006	move	src/app/delivery/file-kinds.ts	src/common/text-encoding.ts	sniffTextEncoding (記録のため 0.1007 で足した)
+1007	move	src/app/shell/layer-page-bars.ts	src/app/formats/image/tiff-pager.ts	TiffPager・TiffPageSource

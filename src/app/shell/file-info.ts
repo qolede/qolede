@@ -13,7 +13,7 @@ import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { FileTypeConfig } from '../delivery/file-kinds';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { PhotoAuth } from '../delivery/photo-auth';
-import { TiffPager } from './layer-page-bars';
+import { TiffPager } from '../formats/image/tiff-pager';
 import { StatusBar } from './status-bar';
 import type { FileRec } from '../base/file-rec';
 import type { OfficeInfo } from '../formats/office/office-view';

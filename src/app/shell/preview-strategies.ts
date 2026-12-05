@@ -20,7 +20,8 @@ import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
 import { FormatError } from '../../common/errors';   // 【追加 0.736】
 import { ImageEntry, browserTiffInfo } from '../formats/image/image-entry';   // 【追加 0.802】
 import { HAS_SELF } from '../formats/image/native-img';   // 【追加 0.802】
-import { CadSheetSource, LayerPanel, PageBar, TiffPager } from './layer-page-bars';
+import { CadSheetSource, LayerPanel, PageBar } from './layer-page-bars';
+import { TiffPager } from '../formats/image/tiff-pager';
 import { StatusBar } from './status-bar';
 import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';

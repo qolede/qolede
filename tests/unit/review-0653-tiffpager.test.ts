@@ -13,7 +13,8 @@ vi.mock('../../src/app/formats/image/tiff-queue', () => ({
 vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: () => {}, Reopen: { run: null, button: () => document.createElement('button') },
   CadEmpty: { shown: false, onChange: null, isEmpty: () => false, sync: () => {} } }));   // 【変更 0.901】Reopen (読み直す) が増えた 【変更 0.902】CadEmpty (図形の無い図面の案内) が増えた
 
-import { PageBar, TiffPager, TiffPageSource } from '../../src/app/shell/layer-page-bars';
+import { PageBar } from '../../src/app/shell/layer-page-bars';
+import { TiffPager, TiffPageSource } from '../../src/app/formats/image/tiff-pager';
 import { AppState } from '../../src/app/base/app-state';
 import type { FileRec } from '../../src/app/base/file-rec';
 
