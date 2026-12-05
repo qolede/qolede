@@ -1,11 +1,11 @@
 import { fontStack, htmlEl } from './prelude';
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
-import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun, JtdxTextBox } from './jtdx';
+import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
 // 【追加 0.314】型。readJtd (jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector> } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -71,7 +71,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const note = htmlEl('div', 'oc-note jtd-note', fm ?
     '一太郎文書は、用紙・余白・行数・段組・縦書き、文字の書体・大きさ・太字・斜体・下線・色、段落の揃え・字下げ・行送り、表の列の位置と罫線 (線の種類も)、ルビ・改ページ、' +   // 【追加 0.260】(0.261 書体・行送り・罫線、0.273 段組)
     '埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形の位置を、読み取れた範囲で再現しています。端末に無い書体は近い書体で表示します。' +
-    '表のセルの結合、文字の回り込み (画像・図形は本文の上に重ねています)、表のある文書の縦書き、ヘッダー・フッター・脚注、' +
+    '表のセルの結合、表のある文書の縦書き、脚注、' +   // 【変更 0.1024】柱 (0.1019) と回り込み (0.1022) は描くようになったので外した
     (fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical) ?   // 【変更 0.389】0.351 から LineMark の文書は一太郎の行で改行する
       '原本のページ割りは再現していません (改行の位置は、一太郎が折り返した行のとおりです)。' :
       '原本の改行位置とページ割りは再現していません。') +
@@ -92,6 +92,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   let page: JtdPage = null!;   // 最初の newPage で入れる
   let pageCols = nCols;   // 【追加 0.273】これから作る用紙の段数
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
+  // 【追加 0.1024】ページの背景 (/HtmlAdditionalData の色か絵)。用紙いっぱいに、ほかのすべての下に敷く (ezpzfile-jtd 0.5.14 の layout.rs)
+  const bg = fm ? fm.background : null;
+  let bgUrl: string | null = null;
+  if (bg && bg.pic) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) urls.push(bgUrl); }
   const newPage = () => {
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
     pg.style.width = paperW + 'px';   // 【変更 0.260】書式付きのときは文書の用紙と余白
@@ -109,6 +113,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const tab = fmTabMm > 0 ? fmTabMm : ps.fontPt * 25.4 / 72 * 4;
       pg.style.setProperty('--jtd-tab', tab.toFixed(2) + 'mm');
     }
+    if (bg && bg.color) pg.style.backgroundColor = bg.color;
+    if (bgUrl) { const im = htmlEl('img', 'jtd-bg'); im.alt = ''; im.decoding = 'async'; im.src = bgUrl; pg.appendChild(im); }
     const body = htmlEl('div', 'ofd-body');
     pg.appendChild(body);
     if (pageVert) { body.classList.add('jtd-vbody'); body.style.height = innerH + 'px'; }   // 【追加 0.275】縦書き

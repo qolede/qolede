@@ -56,6 +56,9 @@ export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: numbe
 /** 【追加 0.1020】文字枠 1 つ。pad: 左・右・上・下の余白 (1/100 mm)。lineGap: 行間 (1/100 mm)。halfChars: 1 行の字数 (半角で数える) */
 export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; anchors?: number[]; }   // 【変更 0.1023】anchors: 文字の中の目印の枠の番号 (目印の順)
 
+/** 【追加 0.1024】ページの背景。color: '#rrggbb'、pic: 用紙いっぱいに伸ばす絵 */
+export interface JtdxBackground { color: string | null; pic: { mime: string; data: Uint8Array } | null; }
+
 export const JtdX = (() => {
   const be32 = (b: Uint8Array, o: number): number | null => (o + 4 <= b.length ? ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0 : null);
   const be16 = (b: Uint8Array, o: number): number | null => (o + 2 <= b.length ? (b[o] << 8) | b[o + 1] : null);
@@ -821,6 +824,34 @@ export const JtdX = (() => {
     }
     return out;
   }
+  // 【追加 0.1024】/HtmlAdditionalData: ページの背景 (ezpzfile-jtd 0.5.14 の frames.rs の background。MIT)。u32 種類、u32、道筋
+  //   (u16、u32 字数、UTF-16 の字。無ければ ffff)、ffff と u32 0 の後に、レコード u16 印、u32 長さ、中身 が印 fffe まで続く:
+  //   0c u32 (1 色、3 絵)、0d 絵のファイル (PNG・GIF・JPEG・BMP)、10 色 (00 BB GG RR)。ラベンダー色の学校便り、金の縁の JPEG を
+  //   用紙いっぱいに伸ばした A3 の卒業証書で見られたもの (Qolédé の見本 420 文書には無い)
+  function background(b: Uint8Array | null | undefined): JtdxBackground | null {
+    if (!b || b.length < 14) return null;
+    let o = 8;
+    const t0 = be16(b, o);
+    if (t0 === null) return null;
+    if (t0 === 0xffff) o += 6;
+    else { o += 6 + 2 * Math.min(be32(b, o + 2) ?? 0, 4096); if (be16(b, o) === 0xffff) o += 6; }
+    let kind = 0, color: string | null = null, pic: JtdxBackground['pic'] = null;
+    for (let guard = 0; guard < 64; guard++) {
+      const t = be16(b, o), l = be32(b, o + 2);
+      if (t === null || l === null || t === 0xfffe) break;
+      const d0 = o + 6;
+      if (d0 + l > b.length) break;
+      const d = b.subarray(d0, d0 + l);
+      if (t === 0x0c) kind = be32(b, d0) ?? 0;
+      else if (t === 0x0d) {
+        const sig = (s: number[]) => s.every((c, i) => d[i] === c);
+        const mime = sig([0x89, 0x50, 0x4e, 0x47]) ? 'image/png' : sig([0x47, 0x49, 0x46, 0x38]) ? 'image/gif' : sig([0xff, 0xd8, 0xff]) ? 'image/jpeg' : sig([0x42, 0x4d]) ? 'image/bmp' : null;
+        pic = mime ? { mime, data: d.slice() } : null;
+      } else if (t === 0x10 && l >= 4) color = '#' + [d[3], d[2], d[1]].map(v => v.toString(16).padStart(2, '0')).join('');
+      o = d0 + l;
+    }
+    return kind === 3 && pic ? { color: null, pic } : kind === 1 && color ? { color, pic: null } : null;
+  }
   // 【追加 0.1020】/LayoutBox: 枠ごとに 0201 (8 バイト)、6668 + u16 0 + u16 長さの中に 60xx のレコード、0401 (線)、0403 (塗り)、0404 (グラデーション)。
   //   ezpzfile-jtd 0.5.14 の frames.rs の box_styles・read_boxes を移した (一太郎ビューアで確かめた読み方)
   //   6006: u8 マスク、(bit 0) u8 書き方向 (1 = 縦書き)、(bits 2〜5) u16 余白 4 つ。6009 の最後の u32 が 8 なら左・右・上・下、
@@ -970,5 +1001,5 @@ export const JtdX = (() => {
     }
     return out;
   }
-  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes };   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background };   // 【変更 0.1024】background   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
 })();
