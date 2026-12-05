@@ -1,12 +1,12 @@
 import { OfficeError } from './prelude';
 import { Jtd } from './jtd';
 import { JtdX } from './jtdx';
-import type { JtdxBlocks, JtdxHeader } from './jtdx';
+import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from './jtdx';
 import type { Cfb } from './cfb';
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
-export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; }
+export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; }   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
 /** 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
 export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; app?: string; }   // 【変更 0.477】app: OLE のシートのアプリケーション名
@@ -42,6 +42,14 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
           try { texts = JtdX.headerTexts(headerBytes); } catch (e) { console.warn('一太郎の柱:', e); }
           formatted.page.headers = formatted.page.headers.filter((hd: JtdxHeader) => (hd.blocks = texts.get(hd.place - 1) || null));
         }
+        // 【追加 0.1020】文字枠 (/LayoutBoxText・/LayoutBox・/Frame の種類 2)。位置と大きさの読めた枠だけを用紙に置く
+        if (boxBytes && link && link.frame) {
+          let tb: JtdxTextBox[] = [];
+          try { tb = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { console.warn('一太郎の文字枠:', e); }
+          formatted.textBoxes = tb.filter(b => b.frame && b.frame.w > 0 && b.frame.h > 0 && (b.border || b.blocks.length));
+        }
+        // 【追加 0.1020】用紙に固定した枠 (画像・図形・文字枠) の番号
+        if (link && link.frame) { try { formatted.fixedFrames = JtdX.frames(link.frame).filter(f => f.fixed).map(f => f.id); } catch (e) { console.warn('一太郎の枠:', e); } }
       }
     } catch (e) { console.warn('一太郎の書式:', e); formatted = null; }
   }

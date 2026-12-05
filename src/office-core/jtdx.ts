@@ -46,6 +46,13 @@ export interface JtdxPageSetup {
 /** 【追加 0.1019】柱 (ヘッダー・フッター) 1 つ。place: 場所 1〜9 (2・3 は上、ほかは下。2 と 3・6 と 7 がそろうと奇数ページと偶数ページ)、
  *  align: 0 左・1 中央・2 右、distMm: 用紙の端から文字の端まで (mm)、blocks: /Header の place − 1 番の中身 (headerTexts が入れる。"?" がページ番号) */
 export interface JtdxHeader { place: number; align: number; distMm: number; blocks?: JtdxBlocks | null; }
+/** 【追加 0.1020】/Frame の枠 1 つ。kind: 1 画像、2 文字枠、4 図形。x・y・w・h は 1/100 mm。fixed: 用紙の左上から測る (語 6 = 2)。
+ *  onText: 本文の領域から測る (語 5 = 1)。wrap: 語 25 (回り込みの印) */
+export interface JtdxFrame { id: number; kind: number; item: number; x: number; y: number; w: number; h: number; fixed: boolean; onText: boolean; wrap: number; }
+/** 【追加 0.1020】文字枠の線・塗り・影。fill: [位置 0〜1, 色] (1 つなら単色、2 つ以上なら angle 度のグラデーション)。shadow: [右 mm, 下 mm, 色] */
+export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: number; dotted: boolean; double: boolean; line: boolean; fill: [number, string][]; angle: number; shadow: [number, number, string] | null; }
+/** 【追加 0.1020】文字枠 1 つ。pad: 左・右・上・下の余白 (1/100 mm)。lineGap: 行間 (1/100 mm)。halfChars: 1 行の字数 (半角で数える) */
+export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; }
 
 export const JtdX = (() => {
   const be32 = (b: Uint8Array, o: number): number | null => (o + 4 <= b.length ? ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0 : null);
@@ -767,6 +774,153 @@ export const JtdX = (() => {
     }
     return out;
   }
+  // 【追加 0.1020】/Frame: 8 バイトの頭のあと、u16 種類・u16 長さ・中身のレコード。種類 0102 (56 バイト) が枠 1 つで、語 [1] 枠の番号、
+  //   [2] 種類 (1 画像、2 文字枠、4 図形)、[4] 埋め込みの番号、[5] 1 なら本文の領域から、[6] 2 なら用紙の左上から測る、
+  //   レコードの +26 から i32 x・y、u32 幅・高さ (1/100 mm)、語 [25] 回り込みの印。ezpzfile-jtd 0.5.14 の frames.rs の読み方
+  //   (見本 8 文書の文字枠 188 個で、種類 2 の k 番目の枠と /LayoutBoxText の k 番目の数が合った)
+  function frames(b: Uint8Array | null | undefined): JtdxFrame[] {
+    const out: JtdxFrame[] = [];
+    if (!b) return out;
+    let o = 8;
+    while (o + 4 <= b.length && out.length < 4096) {
+      const t = be16(b, o) ?? 0, l = be16(b, o + 2) ?? 0;
+      if (!l) break;
+      if (t === 0x0102 && l >= 38 && o + 42 <= b.length) {
+        const w = (i: number) => be16(b, o + 4 + i * 2) ?? 0;
+        const x = be32(b, o + 26) ?? 0, y = be32(b, o + 30) ?? 0;
+        out.push({ id: w(1), kind: w(2), item: w(4), x: x | 0, y: y | 0, w: be32(b, o + 34) ?? 0, h: be32(b, o + 38) ?? 0,
+          fixed: w(6) === 2, onText: w(5) === 1, wrap: o + 4 + 52 <= b.length ? w(25) : 0 });
+      }
+      o += 4 + l;
+    }
+    return out;
+  }
+  // 【追加 0.1020】/LayoutBox: 枠ごとに 0201 (8 バイト)、6668 + u16 0 + u16 長さの中に 60xx のレコード、0401 (線)、0403 (塗り)、0404 (グラデーション)。
+  //   ezpzfile-jtd 0.5.14 の frames.rs の box_styles・read_boxes を移した (一太郎ビューアで確かめた読み方)
+  //   6006: u8 マスク、(bit 0) u8 書き方向 (1 = 縦書き)、(bits 2〜5) u16 余白 4 つ。6009 の最後の u32 が 8 なら左・右・上・下、
+  //         ほかは上・下・左・右の順
+  //   6004: 03 u8 ff、u32 文字の大きさ (1/100 mm)、+48 文字の色 (00 BB GG RR、黒以外)
+  //   6009: ff、(01 u16) × 4 = 行間 (1/100 mm)、0、0、1 行の字数 (半角で数える)。最後の u32 が 8 の枠は使わない
+  //   6007: u8 マスク、(bit 0) u8、(bit 1) u16 線種 (古い文書)
+  //   0401: u32 × 7 = 種類、線の幅、角の丸み、影の右・下 (1/100 mm)、線の色、影の色。+48〜+87 は切り替え
+  //         (+23 点線、+24 角を丸める、+25 辺に線、+29 = 3 二重線、+31 影、+35 線を引く、+39 塗る)
+  //   0403: u32 塗りの種類 (0 なし、1 単色、2 グラデーション)、色。0404: +8 角度、+20 色の数、+24 から (u32 %, 色) の組
+  interface BoxStyle { pad: number[]; padBits: (number | null)[]; vertical: boolean; size: number | null; line: number | null; gap: number | null; halfChars: number | null;
+    textColor: string | null; end6009: number | null; lineU8: boolean; kind: number; shape: [number, number, string, number, number, string] | null; tail: Uint8Array | null;
+    fillType: number; fillColor: string; stops: [number, string][]; angle: number; }
+  const colorOf = (v: number) => '#' + [v & 255, (v >>> 8) & 255, (v >>> 16) & 255].map(c => c.toString(16).padStart(2, '0')).join('');
+  function boxStyles(b: Uint8Array): BoxStyle[] {
+    const out: BoxStyle[] = [];
+    let o = 8;
+    while (o + 4 <= b.length && out.length < 4096) {
+      const tag = be16(b, o) ?? 0, len = be16(b, o + 2) ?? 0;
+      const st = out[out.length - 1];
+      if (tag === 0x0201) {
+        out.push({ pad: [0, 0, 0, 0], padBits: [null, null, null, null], vertical: false, size: null, line: null, gap: null, halfChars: null, textColor: null, end6009: null,
+          lineU8: false, kind: 0, shape: null, tail: null, fillType: 0, fillColor: '#000000', stops: [], angle: 0 });
+        o += 4 + len;
+      } else if (tag === 0x6668 && o + 6 <= b.length) {
+        const end = Math.min(o + 6 + (be16(b, o + 4) ?? 0), b.length);
+        let q = o + 6;
+        while (q + 4 <= end) {
+          const t = be16(b, q) ?? 0, l = be16(b, q + 2) ?? 0;
+          if (st && q + 4 + l <= end) {
+            if (t === 0x6006 && l >= 1) {
+              const f = b[q + 4];
+              let p = q + 5;
+              if (f & 1) { st.vertical = b[p] === 1; p++; }
+              if (!(f & 2)) for (let k = 0; k < 4; k++) if (f & (4 << k) && p + 2 <= q + 4 + l) { st.padBits[k] = Math.min(be16(b, p) ?? 0, 3000); p += 2; }
+            }
+            if (t === 0x6004 && l >= 7 && b[q + 4] === 3) {
+              const v = be32(b, q + 7) ?? 0;
+              st.size = v >= 100 && v <= 10000 ? v : null;
+              if (l >= 56 && b[q + 52] === 0 && (b[q + 53] || b[q + 54] || b[q + 55])) st.textColor = '#' + [b[q + 55], b[q + 54], b[q + 53]].map(c => c.toString(16).padStart(2, '0')).join('');
+            }
+            const tail = l >= 4 ? be32(b, q + l) : null;
+            if (t === 0x6009) {
+              st.end6009 = tail;
+              if (l >= 13 && b[q + 4] === 0xff && b[q + 5] === 1 && tail !== 8) {
+                const g = be16(b, q + 6) ?? 0;
+                st.gap = g <= 3000 ? g : null;
+                if (b[q + 14] === 1) { const hc = be16(b, q + 15) ?? 0; st.halfChars = hc >= 2 && hc <= 1000 ? hc : null; }
+              }
+            }
+            if (t === 0x6007 && l >= 3) {
+              const f = b[q + 4], at = q + 5 + (f & 1);
+              st.lineU8 = !!(f & 1);
+              if (f & 2 && at + 2 <= q + 4 + l) st.line = be16(b, at);
+            }
+          }
+          q += 4 + l;
+        }
+        if (st) {
+          const order = st.end6009 === 8 ? [0, 1, 2, 3] : [2, 3, 0, 1];
+          for (let k = 0; k < 4; k++) { const v = st.padBits[k]; if (v !== null) st.pad[order[k]] = v; }
+        }
+        o = end;
+      } else {
+        if (st && tag === 0x0401 && len >= 28 && o + 32 <= b.length) {
+          st.shape = [be32(b, o + 12)!, be32(b, o + 8)!, colorOf(be32(b, o + 24)!), be32(b, o + 16)!, be32(b, o + 20)!, colorOf(be32(b, o + 28)!)];
+          st.kind = be32(b, o + 4) ?? 0;
+          if (len >= 84 && o + 88 <= b.length) st.tail = b.slice(o + 48, o + 88);
+        }
+        if (st && tag === 0x0403 && len >= 8 && o + 12 <= b.length) { st.fillType = be32(b, o + 4)!; st.fillColor = colorOf(be32(b, o + 8)!); }
+        if (st && tag === 0x0404 && len >= 20 && o + 24 <= b.length) {
+          st.angle = be32(b, o + 8)!;
+          const n = Math.min(be32(b, o + 20)!, 16);
+          for (let k = 0; k < n; k++) {
+            const p = be32(b, o + 24 + 8 * k), c = be32(b, o + 28 + 8 * k);
+            if (p !== null && c !== null) st.stops.push([Math.max(0, Math.min(1, p / 100)), colorOf(c)]);
+          }
+        }
+        o += 4 + len;
+      }
+    }
+    return out;
+  }
+  const clamp = (v: number, a: number, z: number) => Math.max(a, Math.min(z, v));
+  function boxBorder(s: BoxStyle): JtdxBoxBorder | null {
+    const fill: [number, string][] = s.fillType === 1 ? [[0, s.fillColor]] : s.fillType === 2 && s.stops.length ? s.stops.slice() : [];
+    if (!s.shape) return null;
+    const [r, w, color, sx, sy, sc] = s.shape;
+    if (s.tail && s.tail.length >= 40) {
+      const t = s.tail;
+      const line = t[35] !== 0 && t[25] !== 0;   // 幅 0 はいちばん細い線
+      if (!line && !fill.length) return null;
+      return { color, widthMm: clamp(w / 100, 0.1, 2), radiusMm: t[24] ? clamp(r / 100, 0, 30) : 0, dotted: line && t[23] !== 0, double: line && t[29] === 3, line, fill, angle: s.angle,
+        shadow: t[31] ? [clamp(sx / 100, 0, 5), clamp(sy / 100, 0, 5), sc] : null };
+    }
+    // 切り替えの無い古い文書: 線種 1〜4 点線、5・8 実線、6 なし。4・5・8 は影付き
+    let line = s.line !== null && ([1, 2, 3, 4, 5, 8, 18, 20].includes(s.line)) ? s.line : null;
+    if (line !== null && !(fill.length || (!s.lineU8 && s.kind !== 1500))) line = null;
+    if (line === null && !fill.length) return null;
+    return { color, widthMm: clamp(w / 100, 0.1, 1), radiusMm: s.kind === 150 ? clamp(r / 100, 0, 20) : 0,
+      dotted: line !== null && (s.lineU8 ? line === 2 : line <= 4 || line === 18 || line === 20), double: false, line: line !== null, fill, angle: s.angle,
+      shadow: line !== null && [4, 5, 8].includes(line) ? [clamp(sx / 100, 0, 5), clamp(sy / 100, 0, 5), sc] : null };
+  }
+  // 【追加 0.1020】文字枠。/LayoutBoxText (SsmgV.01) のサブ k が k 番目の枠の文字 (TextV.01、書式付き)、/LayoutBox の k 番目が見た目、
+  //   /Frame の種類 2 の k 番目が位置と大きさ。本文の目印 (図・枠の印) は枠の中では使わない
+  function textBoxes(text: Uint8Array | null | undefined, style: Uint8Array | null | undefined, frameBytes: Uint8Array | null | undefined): JtdxTextBox[] {
+    const subs = text ? substreamsIndexed(text) : null;
+    if (!subs) return [];
+    const styles = style ? boxStyles(style) : [];
+    const fr = frames(frameBytes).filter(f => f.kind === 2);
+    const out: JtdxTextBox[] = [];
+    subs.slice(0, 2048).forEach(({ id, data }, i) => {
+      let blocks = [] as unknown as JtdxBlocks;
+      if (data.length >= 12 && ascii(data, 0, 8) === 'TextV.01') {
+        const n = Math.min(be32(data, 8) ?? 0, (data.length - 12) >> 1);
+        blocks = buildBlocks(toUnits(data.subarray(12, 12 + n * 2)), styleMap(styleSpans(data.subarray(12 + n * 2), n, 0)), null);
+        const strip = (ps: JtdxPara[]) => { for (const p of ps) p.runs = p.runs.filter(r => r.anchor === undefined); };
+        for (const bl of blocks) if (bl.type === 'paragraph') strip([bl]); else for (const r of bl.rows) for (const c of r.cells) strip(c.paragraphs);
+      }
+      const s = styles[i];
+      out.push({ layout: id, blocks, pad: s ? s.pad.slice() : [200, 200, 100, 100], vertical: !!s && s.vertical,
+        sizePt: s && s.size !== null ? Math.round(s.size / 100 * 72 / 25.4 * 2) / 2 : null,
+        lineGap: s ? s.gap : null, halfChars: s ? s.halfChars : null, textColor: s ? s.textColor : null, border: s ? boxBorder(s) : null, frame: fr[i] || null });
+    });
+    return out;
+  }
   // 【追加 0.261】/Font: "FontV.01" | u16 数 | 項目ごとに u16 番号、28 バイト、書体名 (UTF-16BE、0 で終わる)、12 バイト、
   //   スタイル名 (同じ形)。文字の書式の書体 (id 3) はこの番号を指す (並び順ではない。番号が飛ぶ文書がある)。
   //   sample の文書で一太郎の PDF の書体の分かれ方と見比べて確かめた。返り値: Map (番号 → 書体名)
@@ -790,5 +944,5 @@ export const JtdX = (() => {
     }
     return out;
   }
-  return { normalize, parseBlocks, pageSetup, fonts, headerTexts };   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes };   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
 })();
