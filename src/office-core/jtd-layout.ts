@@ -1,6 +1,6 @@
 import { fontStack, htmlEl } from './prelude';
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
-import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
+import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
 // 【追加 0.314】型。readJtd (jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
@@ -13,6 +13,7 @@ export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
 interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; }
 /** 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
+interface JtdCellEl extends HTMLTableCellElement { _jtdCell?: JtdxCell; }   // 【追加 0.1026】縦の結合に使う
 // A4 縦 (96dpi で 794 × 1123 px、上下 25mm・左右 20mm の余白) の用紙に段落と表を流し込む。
 // 用紙からはみ出した段落・表の行は次の用紙へ送る (1 段落が 1 枚より長いときは、その用紙が縦に伸びる)。
 // 【追加 0.257】画像・図形の高さの上限。用紙の中の高さ 935px (1123 − 94 × 2) から、一緒に次の用紙へ送られる見出し
@@ -495,7 +496,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       r.cells.forEach((c, ci) => {
         const a = col(spans[ri][ci][0]), b = col(spans[ri][ci][1]);
         if (a > at) tr.appendChild(gap(a - at));
-        const span = Math.max(1, b - a), td = htmlEl('td');
+        const span = Math.max(1, b - a), td: JtdCellEl = htmlEl('td');
+        td._jtdCell = c;   // 【追加 0.1026】
         td.colSpan = span;
         // 【変更 0.1021】セルの文字揃えがあれば段落の揃えより先 (ezpzfile-jtd 0.5.12 の own。学校便りの予定表は日付が下、曜日が中央)
         for (const p of c.paragraphs) td.appendChild(fParaEl(Object.assign({}, p, p.feed ? {} : { feed: r.feed }, c.align ? { align: c.align } : {})));   // 【変更 0.261】行の改行幅
@@ -736,6 +738,48 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
   };
   // 表は行ごとに置き、はみ出した行から先は次の用紙の新しい表へ送る (placeTable と同じ)
+  // 【追加 0.1026】縦に続くセル (jtdx の up・rows) を、同じ用紙の表の中にそろっていれば rowspan の 1 つのセルにする。
+  //   行の高さと文字の位置は変えない: 断片ごとに元の行の高さの箱に入れて縦に積む (セルは上揃え)。網掛けの違う断片は結合しない。
+  //   コピーしたとき・読み上げで 1 つのセルになる。用紙をまたぐセルは、用紙ごとに分けたまま
+  const mergeDown = (table: HTMLElement) => {
+    const trs = [...table.querySelectorAll<HTMLTableRowElement>(':scope > tr')];
+    if (!trs.some(tr => [...tr.children].some(td => (td as JtdCellEl)._jtdCell?.up))) return;
+    // 結合できるのは、高さが改行幅のとおり (中身で伸びていない) の行だけ。伸びた行を rowspan に入れると、Chrome がセルの高さを
+    // 行に配り直して、後ろの行の位置がずれる (0.1026 の試しで kensa の 5 枚目が 0.5px ずれた)
+    const th = table.offsetHeight, z = th > 0 ? table.getBoundingClientRect().height / th : 0;
+    const fits = trs.map(tr => {
+      if (!z) return true;
+      const mm = parseFloat(tr.style.height);
+      return /mm$/.test(tr.style.height) && Math.abs(tr.getBoundingClientRect().height / z - mm * 96 / 25.4) < 0.5;
+    });
+    const open = new Map<JtdxCell, { td: JtdCellEl; n: number; shade: string | null }>();
+    const wrap = (td: HTMLElement, tr: HTMLElement) => {
+      const box = htmlEl('div', 'jtd-vpart');
+      while (td.firstChild) box.appendChild(td.firstChild);
+      box.style.height = tr.style.height;
+      return box;
+    };
+    trs.forEach((tr, i) => {
+      const next = new Map<JtdxCell, { td: JtdCellEl; n: number; shade: string | null }>();
+      for (const td of [...tr.children] as JtdCellEl[]) {
+        const c = td._jtdCell;
+        if (!c) continue;
+        const prev = c.up ? [...open.entries()].find(([k]) => k.left === c.left && k.right === c.right) : undefined;
+        if (prev && fits[i] && (c.shade || null) === prev[1].shade && td.colSpan === prev[1].td.colSpan) {
+          const g = prev[1];
+          if (g.n === 1) g.td.appendChild(wrap(g.td, trs[i - 1]));
+          g.td.appendChild(wrap(td, trs[i]));
+          g.n++;
+          g.td.rowSpan = g.n;
+          g.td.classList.add('jtd-vmerge');
+          td.remove();
+          next.set(c, g);
+        } else if (fits[i] && ((c.rows && c.rows > 1) || c.up)) next.set(c, { td, n: 1, shade: c.shade || null });   // up: 前の用紙から続くセルは、この用紙の中で結合する
+      }
+      open.clear();
+      for (const [k, v] of next) open.set(k, v);
+    });
+  };
   const fPlaceTable = (ft: ReturnType<typeof fTable>) => {
     let table = ft.make();
     page.body.appendChild(table);
@@ -745,7 +789,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (over() && (rows || page.n)) {
         tr.remove();
         if (!rows) table.remove();
-        if (rows) keep = [];
+        if (rows) { keep = []; mergeDown(table); }
         carryPage();
         table = ft.make();
         page.body.appendChild(table);
@@ -755,6 +799,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       frameUp(tr);
       rows++;
     }
+    mergeDown(table);
     page.n++;
     keep = [];
   };

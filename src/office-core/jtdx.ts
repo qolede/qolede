@@ -27,7 +27,7 @@ export interface JtdxRuleKind { up: number; down: number; mid: number; below: nu
   cUp?: string | null; cDown?: string | null; cMid?: string | null; cBelow?: string | null; cNextMid?: string | null; cNextBelow?: string | null; cBUp?: string | null; cBDown?: string | null; }   // 【変更 0.1021】c…: 罫線の色 (#rrggbb、null は自動 = 黒)
 /** 罫線の行が引く線 (格子の単位) */
 export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; }   // 【変更 0.1021】終わりに色
-export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; }   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
+export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; up?: boolean; rows?: number; }   // 【変更 0.1026】up: 上の行のセルの続き (縦の結合)、rows: 結合した物理行の数 (先頭のセルだけ、2 以上)   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
 export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
@@ -428,6 +428,32 @@ export const JtdX = (() => {
     });
     return out.verticals.length || out.below.length || out.middle.length ? out : null;
   }
+  // 【追加 0.1026】セルの縦の結合 (jtdlib (Apache-2.0) の RFC 0010 の「論理セルの再構成」)。表の 1 行 (0x0010・0x0030) は画面の 1 行で、
+  //   何行にもわたるセルは行ごとの断片に分かれている。前の行に同じ左右の断片があり、その下に横罫が無ければ同じセルの続き。
+  //   0x0010 の無い行は前の行の罫線のまま (RFC 0010 の 4)。罫線の一つも無い表は結合しない (枠の無い表は行ごとに別と見る)。
+  //   幅が 2 (字の 1/2) 以下の断片は右罫線の位置を占めるだけ (RFC 0010) なので結合しない。下の横罫は断片の左端のすぐ内側を覆うものを見る
+  function mergeCells(t: JtdxTable): void {
+    let lines: JtdxRowLines | null = null, prev: JtdxRow | null = null;
+    const head = new Map<JtdxCell, JtdxCell>();
+    for (const r of t.rows) {
+      const above = lines;
+      if (prev && above) {
+        for (const c of r.cells) {
+          if (c.right - c.left <= 2) continue;
+          const q = prev.cells.find(x => x.left === c.left && x.right === c.right);
+          if (!q) continue;
+          const x = q.left + 1;
+          if (above.below.some(s => s[0] <= x && x < s[1])) continue;
+          const h = head.get(q) || q;
+          c.up = true;
+          h.rows = (h.rows || 1) + 1;
+          head.set(c, h);
+        }
+      }
+      lines = r.lines || lines;
+      prev = r;
+    }
+  }
   // 【追加 0.351】/LineMark → 一太郎が折り返した各行の始まり (本文のコード単位の番号の昇順)。確かめられないときは null。
   //   一太郎文書ファイル解析フォルダの analysis_result/z_drive/round33〜35 の解析知見.md (round35 の line-prefix.js の readBoundedLinePrefix)。
   //   先頭の BE16 が形式 (ヘッダーの長さ 10・14・18 バイトを知っている形式だけ)。ヘッダーの後は 4 バイトずつ (BE16 符号付きの差分、BE16 属性)。
@@ -518,6 +544,7 @@ export const JtdX = (() => {
         if (t.pageBreakBefore) { if (blocks.length > from) Object.assign(blocks[from], { pageBreakBefore: true }, t.pageBreaks ? { pageBreaks: t.pageBreaks } : {}); else pageBreak += t.pageBreaks || 1; }
         return;
       }
+      mergeCells(t);
       blocks.push(t);
     }
     function closeTable() {
@@ -1030,5 +1057,5 @@ export const JtdX = (() => {
     }
     return out;
   }
-  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes };   // 【変更 0.1024】background (0.1025 footnotes)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+  return { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes, mergeCells };   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
 })();
