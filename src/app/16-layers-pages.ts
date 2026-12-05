@@ -316,7 +316,7 @@ export const PageBar = {
     el.classList.add('show');
     const labels = [];
     for (let i = 0; i < n; i++) labels.push(String(s.label(i)));
-    const key = labels.join('');
+    const key = labels.join('\x01');
     if (PageBar._built !== key) {
       setHtml(PageBar.sel, html`${labels.map((t, i) => html`<option value="${i}">${t}</option>`)}`);
       PageBar._built = key;

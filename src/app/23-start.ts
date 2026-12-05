@@ -473,7 +473,7 @@ NavHold.init();   // 【追加 0.464】
 FileOrder.exifReader = (u8: Uint8Array) => {
   const j = PhotoAuth.scanJpeg(u8);
   const r = j ? PhotoAuth.exifRaw(j.app1) : null;
-  return r && r.dto ? new TextDecoder('latin1').decode(r.dto).replace(/ +$/, '') : null;
+  return r && r.dto ? new TextDecoder('latin1').decode(r.dto).replace(/\0+$/, '') : null;
 };
 // -------------------------------------------------------------------------------------------------
 window.jumpToFileName = function(fileName) {

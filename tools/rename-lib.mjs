@@ -1,0 +1,125 @@
+// 【追加 0.997】名前の整理 (docs/naming.md) の道具が使う部品。rename-check.mjs と rename-apply.mjs が読む。
+// 対応表 docs/renames.tsv は 1 行に「版 種類 古い 新しい 注」をタブで区切って書く。# で始まる行と空の行は飛ばす。
+//   種類 file: ファイルの置き場と名前 (リポジトリの直下からの道筋。例 src/app/52-geo-overlay.ts)
+//   種類 id:   識別子 (関数・クラス・変数などの名前。出力の HTML の中の、単語として出てくる所を置き換えて比べる)
+//   種類 text: 出力の HTML に入る注釈の文字 (html/ の注釈の中の古い名前など)
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const KINDS = ['file', 'id', 'text'];
+
+/** 対応表を読む。版は 4 桁の文字 (例 '0998')。形の崩れた行は、何行目かを添えて投げる */
+export function parseRenames(text) {
+  const rows = [];
+  text.split('\n').forEach((line, i) => {
+    const t = line.replace(/\r$/, '');
+    if (t.trim() === '' || t.startsWith('#')) return;
+    const [ver, kind, from, to, note = ''] = t.split('\t');
+    if (!/^\d{4}$/.test(ver || '') || !KINDS.includes(kind) || !from || !to || from === to)
+      throw new Error(`docs/renames.tsv ${i + 1} 行目の形が違う: ${JSON.stringify(t)}`);
+    rows.push({ ver, kind, from, to, note });
+  });
+  return rows;
+}
+
+export function readRenames(root, ver) {
+  const f = path.join(root, 'docs', 'renames.tsv');
+  const rows = fs.existsSync(f) ? parseRenames(fs.readFileSync(f, 'utf8')) : [];
+  return ver ? rows.filter(r => r.ver === ver) : rows;
+}
+
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const stripExt = (p) => p.replace(/\.(ts|js|mjs|css|html)$/, '');
+
+/**
+ * 前の版の出力 (Buffer) を、対応表で新しい名前に置き換える。比べる前に使う。
+ * file は「src/古い道筋」(拡張子つき・なし) を、id は単語として出てくる所を、text はそのままの文字を置き換える。
+ * 戻り値は置き換えた後の Buffer と、行ごとの置き換えの数 (0 の行は対応表の書き違いの見当になる)
+ */
+export function normalizeOutput(buf, rows) {
+  let s = buf.toString('latin1');   // バイトを 1 文字ずつ持つ (UTF-8 の文字も壊さずに戻せる)
+  const counts = [];
+  const toLatin1 = (u) => Buffer.from(u, 'utf8').toString('latin1');
+  for (const r of rows) {
+    let re, to;
+    if (r.kind === 'file') {
+      re = new RegExp(esc(toLatin1(stripExt(r.from))) + '(?![A-Za-z0-9_-])', 'g');
+      to = toLatin1(stripExt(r.to));
+    } else if (r.kind === 'id') {
+      re = new RegExp('(?<![A-Za-z0-9_$])' + esc(r.from) + '(?![A-Za-z0-9_$])', 'g');
+      to = r.to;
+    } else {
+      re = new RegExp(esc(toLatin1(r.from)), 'g');
+      to = toLatin1(r.to);
+    }
+    let n = 0;
+    s = s.replace(re, () => { n++; return to; });
+    counts.push(n);
+  }
+  return { buf: Buffer.from(s, 'latin1'), counts };
+}
+
+/** 2 つの Buffer の最初に違う位置 (同じなら -1) */
+export function firstDiff(a, b) {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
+  return a.length === b.length ? -1 : n;
+}
+
+// ---- rename-apply が使う: import の道筋の書き換え ----
+
+const SPEC_RES = [
+  /(\bfrom\s*)(['"])([^'"\n]+)\2/g,                 // import … from '…' / export … from '…'
+  /(\bimport\s*)(['"])([^'"\n]+)\2/g,               // import '…'
+  /(\bimport\s*\(\s*)(['"])([^'"\n]+)\2/g,          // import('…')
+  /(\brequire\s*\(\s*)(['"])([^'"\n]+)\2/g,         // require('…')
+  /(\bvi\.(?:mock|importActual)\s*\(\s*)(['"])([^'"\n]+)\2/g,
+];
+const TRY_EXT = ['', '.ts', '.js', '.mjs', '/index.ts', '/index.js'];
+
+/**
+ * 1 つのファイルの中の相対の import を書き換える。
+ *   text: 中身 / oldFile・newFile: そのファイルの前と後の道筋 (直下から、/ 区切り)
+ *   moves: Map<古い道筋, 新しい道筋> / exists(p): 前の並びにそのファイルがあるか
+ * 拡張子を書いていない import は書かないまま、?worker などの後ろはそのまま残す
+ */
+export function rewriteImports(text, oldFile, newFile, moves, exists) {
+  const oldDir = path.posix.dirname(oldFile), newDir = path.posix.dirname(newFile);
+  const one = (spec) => {
+    if (!spec.startsWith('./') && !spec.startsWith('../')) return spec;
+    const q = spec.indexOf('?');
+    const bare = q < 0 ? spec : spec.slice(0, q), query = q < 0 ? '' : spec.slice(q);
+    const base = path.posix.normalize(path.posix.join(oldDir, bare));
+    const ext = TRY_EXT.find(e => exists(base + e));
+    if (ext === undefined) return spec;
+    const target = base + ext;
+    const moved = moves.get(target);
+    if (!moved && oldDir === newDir) return spec;
+    const nt = moved || target;
+    const to = ext === '' ? nt : ext.startsWith('/index') ? path.posix.dirname(nt) : nt.slice(0, nt.length - ext.length);
+    let rel = path.posix.relative(newDir, to);
+    if (!rel.startsWith('.')) rel = './' + rel;
+    return rel + query;
+  };
+  let out = text;
+  for (const re of SPEC_RES) out = out.replace(re, (m, pre, qt, spec) => pre + qt + one(spec) + qt);
+  return out;
+}
+
+/**
+ * 直下からの道筋で書いた文字 (src/app/23-start.ts・'../../src/app/23-start' など) を新しい道筋にする。
+ * 試験が読むソースの名前・strict-files.json・BUILD.md などに使う。拡張子は元のまま
+ */
+export function rewritePathStrings(text, moves) {
+  let out = text;
+  for (const [from, to] of moves) {
+    const re = new RegExp(esc(stripExt(from)) + '(?![A-Za-z0-9_-])', 'g');
+    out = out.replace(re, stripExt(to));
+    // src/ を除いた道筋 (試験の許可表の 'app/23-start.ts' など) も
+    if (from.startsWith('src/') && to.startsWith('src/')) {
+      const re2 = new RegExp('(?<![A-Za-z0-9_.-])' + esc(stripExt(from.slice(4))) + '(?![A-Za-z0-9_-])', 'g');
+      out = out.replace(re2, stripExt(to.slice(4)));
+    }
+  }
+  return out;
+}
