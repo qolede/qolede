@@ -13,6 +13,7 @@
 // 書き方は jtd_ezpz.js と比べやすいように、なるべくそのまま写した (フォント表と HTML の出力は使わないので外した)。
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.313】型
+import { JtdFig } from './jtd-figure';
 /** 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
@@ -53,7 +54,7 @@ export interface JtdxFrame { id: number; kind: number; item: number; x: number; 
 /** 【追加 0.1020】文字枠の線・塗り・影。fill: [位置 0〜1, 色] (1 つなら単色、2 つ以上なら angle 度のグラデーション)。shadow: [右 mm, 下 mm, 色] */
 export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: number; dotted: boolean; double: boolean; line: boolean; fill: [number, string][]; angle: number; shadow: [number, number, string] | null; }
 /** 【追加 0.1020】文字枠 1 つ。pad: 左・右・上・下の余白 (1/100 mm)。lineGap: 行間 (1/100 mm)。halfChars: 1 行の字数 (半角で数える) */
-export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; }
+export interface JtdxTextBox { layout: number; blocks: JtdxBlocks; pad: number[]; vertical: boolean; sizePt: number | null; lineGap: number | null; halfChars: number | null; textColor: string | null; border: JtdxBoxBorder | null; frame: JtdxFrame | null; anchors?: number[]; }   // 【変更 0.1023】anchors: 文字の中の目印の枠の番号 (目印の順)
 
 export const JtdX = (() => {
   const be32 = (b: Uint8Array, o: number): number | null => (o + 4 <= b.length ? ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0 : null);
@@ -932,17 +933,17 @@ export const JtdX = (() => {
     const fr = frames(frameBytes).filter(f => f.kind === 2);
     const out: JtdxTextBox[] = [];
     subs.slice(0, 2048).forEach(({ id, data }, i) => {
-      let blocks = [] as unknown as JtdxBlocks;
+      let blocks = [] as unknown as JtdxBlocks, anchors: number[] = [];
       if (data.length >= 12 && ascii(data, 0, 8) === 'TextV.01') {
-        const n = Math.min(be32(data, 8) ?? 0, (data.length - 12) >> 1);
-        blocks = buildBlocks(toUnits(data.subarray(12, 12 + n * 2)), styleMap(styleSpans(data.subarray(12 + n * 2), n, 0)), null);
-        const strip = (ps: JtdxPara[]) => { for (const p of ps) p.runs = p.runs.filter(r => r.anchor === undefined); };
-        for (const bl of blocks) if (bl.type === 'paragraph') strip([bl]); else for (const r of bl.rows) for (const c of r.cells) strip(c.paragraphs);
+        const n = Math.min(be32(data, 8) ?? 0, (data.length - 12) >> 1), units = toUnits(data.subarray(12, 12 + n * 2));
+        blocks = buildBlocks(units, styleMap(styleSpans(data.subarray(12 + n * 2), n, 0)), null);
+        // 【変更 0.1023】枠の目印は残し、目印の枠の番号を anchors に (文字枠の中の図形を置く。0.1020〜0.1022 は目印を外していた)
+        anchors = JtdFig.anchorIds(units);
       }
       const s = styles[i];
       out.push({ layout: id, blocks, pad: s ? s.pad.slice() : [200, 200, 100, 100], vertical: !!s && s.vertical,
         sizePt: s && s.size !== null ? Math.round(s.size / 100 * 72 / 25.4 * 2) / 2 : null,
-        lineGap: s ? s.gap : null, halfChars: s ? s.halfChars : null, textColor: s ? s.textColor : null, border: s ? boxBorder(s) : null, frame: fr[i] || null });
+        lineGap: s ? s.gap : null, halfChars: s ? s.halfChars : null, textColor: s ? s.textColor : null, border: s ? boxBorder(s) : null, frame: fr[i] || null, anchors });
     });
     return out;
   }

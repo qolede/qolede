@@ -149,6 +149,21 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         // 【追加 0.857】取り出す埋め込みの件数と合計の上限 (文書 1 つで数える)。目次の「Embedding n」をどれも同じ 1 本の流れに向けると、
         // その数だけ複写して持つので、1.2 MB のファイル (1,500 件 × 1 MB) で 1.5 GB になった (0.802 のレビューの D3)。超えた分は読まない
         let embedCount = 0, embedBytes = 0;
+        // 【追加 0.1023】図形 (/FigureData/main_data・layout_data n の FDMVector と FDMBitmap)。合計の大きさは埋め込みと同じ上限で数える
+        const figsOf = (...base: string[]) => {
+          const out: [number | null, Uint8Array, Uint8Array | null][] = [];
+          for (const nm of cfb.sub(...base, 'FigureData')) {
+            const m = /^layout_data (\d+)$/.exec(nm);
+            if (!m && nm !== 'main_data') continue;
+            if (embedBytes > OFFICE_MEDIA_TOTAL_BYTES || out.length >= JTD_FRAMES) break;
+            const vec = cfb.at(...base, 'FigureData', nm, 'FDMVector');
+            if (!vec) continue;
+            const bm = cfb.at(...base, 'FigureData', nm, 'FDMBitmap');
+            embedBytes += vec.length + (bm ? bm.length : 0);
+            out.push([m ? +m[1] : null, vec, bm]);
+          }
+          return out;
+        };
         const partsOf = (...base: string[]) => {
           const embeds = [], presses = [];
           for (const nm of cfb.sub(...base, 'EmbedItems')) {
@@ -164,7 +179,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
             embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表
             header: cfb.at(...base, 'Header'),   // 【追加 0.267】ページ番号の書式
             lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
-            link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox') }   // 【変更 0.1020】box: 文字枠の見た目
+            link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base) }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形)
           };
         };
         const rp = partsOf();
