@@ -1,6 +1,7 @@
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.846】
 import { JPX_FILE_BYTES, JPX_HEAD_BYTES, JPX_PIXELS, JPX_VIEW_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
+import { canReduce, JpxReduce, pickLevel, sizeAt } from './jpx-reduce';
 // =================================================================================================
 // 【追加 0.606】JPEG 2000 (.jp2 .j2k .j2c .jpx .jpf .jpc) を表示する (Jpx)
 //
@@ -11,6 +12,8 @@ import { ignored } from '../../../common/ignore';
 //   ・アルファ (透明) 付きは白地に重ねて出す。
 //   ・復号は PDFium の Worker で 1 件ずつ。画素数が JPX_PIXELS を超えるものは断る。
 //     JPX_VIEW_PIXELS を超える大きさは、縮めて描く。
+//   ・【追加 0.1123】縮める必要があるもの (JPX_VIEW_PIXELS を超える・縮小画像) は、OpenJPEG で縮めた解像度 (1/2・1/4…) を
+//     直接復号する (jpx-reduce.ts)。元が JPX_PIXELS を超えても、縮めた段が JPX_PIXELS 以下なら表示できる。
 // =================================================================================================
 const NAME_RE = /\.(jp2|j2k|j2c|jpx|jpf|jpc)$/i;
 const SIG_JP2 = [0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
@@ -20,6 +23,19 @@ export interface JpxInfo {
   container: 'jp2' | 'j2k';
   width: number; height: number;
   components: number; bits: number;
+  // 【追加 0.1123】縮めた解像度で復号する (jpx-reduce.ts) ための欄
+  /** コードストリーム (FF4F) の始まり */
+  codestream: number;
+  /** ウェーブレットの分解の段数 (COD。読めなければ 0 = 縮めて復号できない) */
+  levels: number;
+  /** 符号付きの成分がある */
+  signed: boolean;
+  /** 成分ごとの間引き (XRsiz・YRsiz) がある */
+  subsampled: boolean;
+  /** jp2 の色の表 (pclr) がある */
+  palette: boolean;
+  /** jp2 の色空間 (colr の EnumCS。16 = sRGB・17 = 灰色・18 = sYCC・12 = CMYK。無ければ 0) */
+  enumcs: number;
 }
 const u32 = (b: Uint8Array, o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 const u16 = (b: Uint8Array, o: number) => (b[o] << 8) | b[o + 1];
@@ -33,7 +49,7 @@ export const Jpx = {
     const container = startsWith(u8, SIG_JP2) ? 'jp2' : startsWith(u8, SIG_J2K) ? 'j2k' : null;
     if (!container) return null;
     // コードストリームの先頭 (FF4F FF51) を探す。jp2 では jp2c の箱の中。
-    let at = -1;
+    let at = -1, palette = false, enumcs = 0;
     if (container === 'j2k') at = 0;
     else {
       // 箱をたどって jp2c を探す (箱が壊れていれば先頭から FF4F FF51 を探す)
@@ -46,6 +62,15 @@ export const Jpx = {
         else if (len === 0) len = u8.length - p;
         if (len < head) break;
         if (type === 'jp2c') { at = p + head; break; }
+        if (type === 'jp2h') {   // 【追加 0.1123】中の箱 (colr・pclr) を見る
+          for (let q = p + head; q + 8 <= Math.min(u8.length, p + len);) {
+            const l2 = u32(u8, q), t2 = String.fromCharCode(u8[q + 4], u8[q + 5], u8[q + 6], u8[q + 7]);
+            if (t2 === 'pclr') palette = true;
+            if (t2 === 'colr' && !enumcs && q + 15 <= u8.length && u8[q + 8] === 1) enumcs = u32(u8, q + 11);
+            if (l2 < 8) break;
+            q += l2;
+          }
+        }
         p += len;
       }
       if (at < 0 || !startsWith(u8.subarray(at), SIG_J2K)) {
@@ -62,7 +87,23 @@ export const Jpx = {
     const components = u16(u8, s + 36);
     const bits = (u8[s + 38] & 0x7F) + 1;
     if (!(width > 0 && height > 0 && components > 0)) return null;
-    return { container, width, height, components, bits };
+    // 【追加 0.1123】成分ごとの符号・間引きと、主見出しの COD (分解の段数)
+    let signed = false, subsampled = false;
+    for (let c = 0; c < components && s + 40 + 3 * c < u8.length; c++) {
+      if (u8[s + 38 + 3 * c] & 0x80) signed = true;
+      if (u8[s + 39 + 3 * c] !== 1 || u8[s + 40 + 3 * c] !== 1) subsampled = true;
+    }
+    let levels = 0;
+    for (let p = at + 4 + u16(u8, at + 4); p + 4 <= u8.length;) {
+      if (u8[p] !== 0xFF) break;
+      const m = u8[p + 1];
+      if (m === 0x90 || m === 0x93 || m === 0xD9) break;   // SOT・SOD・EOC (主見出しの終わり)
+      const len = u16(u8, p + 2);
+      if (m === 0x52 && p + 9 < u8.length) { levels = u8[p + 9]; break; }   // COD: Lcod Scod 進み方 層 MCT 段数
+      if (len < 2) break;
+      p += 2 + len;
+    }
+    return { container, width, height, components, bits, codestream: at, levels, signed, subsampled, palette, enumcs };
   },
 
   /** 画像 1 枚だけの PDF を作る (1 画素 = 1 pt) */
@@ -139,18 +180,22 @@ export const Jpx = {
     const head = new Uint8Array(await file.slice(0, headLen).arrayBuffer());
     let info = Jpx.parse(head);
     const tooBig = () => new UserError('ファイルが大きすぎて表示できません (' + (file.size / 1048576).toFixed(0) + ' MB。上限は ' + (JPX_FILE_BYTES / 1048576) + ' MB)。');
-    if (info && info.width * info.height > JPX_PIXELS) {
-      throw new UserError('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素)。');
-    }
+    // 【追加 0.1123】縮めて復号する段 (0 = 縮めない)。縮めた大きさで画素数の上限を見る
+    const target = maxSide ? (2 * maxSide) ** 2 : JPX_VIEW_PIXELS;
+    const levelOf = (i: JpxInfo) => canReduce(i) ? pickLevel(i, target) : 0;
+    const tooMany = (i: JpxInfo) => { const s = sizeAt(i.width, i.height, levelOf(i)); return s.width * s.height > JPX_PIXELS; };
+    const refuse = (i: JpxInfo) => new UserError('画像が大きすぎて表示できません (' + i.width + ' × ' + i.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素' +
+      (i.levels && canReduce(i) ? '。縮めた解像度でも上限を超えます' : '') + ')。');
+    if (info && tooMany(info)) throw refuse(info);
     if (file.size > JPX_FILE_BYTES) throw tooBig();
     if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
     const u8 = headLen === file.size ? head : new Uint8Array(await file.arrayBuffer());
     if (!info) info = Jpx.parse(u8);
     if (!info) throw new FormatError('JPEG 2000 として読めません (先頭の印または画像の大きさの欄が壊れています)。');
+    if (tooMany(info)) throw refuse(info);   // 【変更 0.688】「百万画素」は「万画素」と読み違えやすい
+    const level = levelOf(info);
+    if (level > 0) return Jpx._reduced(u8, info, level, maxSide, stale);
     const pixels = info.width * info.height;
-    if (pixels > JPX_PIXELS) {
-      throw new UserError('画像が大きすぎて表示できません (' + info.width + ' × ' + info.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素)。');   // 【変更 0.688】「百万画素」は「万画素」と読み違えやすい
-    }
     let scale = Math.min(1, Math.sqrt(JPX_VIEW_PIXELS / pixels));
     if (maxSide) scale = Math.min(scale, maxSide / Math.max(info.width, info.height));
     if (!window.pdfjsLib) throw new Error('PDF の描画エンジンを用意できませんでした。');
@@ -180,5 +225,26 @@ export const Jpx = {
     } finally {
       try { await task.destroy(); } catch (e) { /* 片付けの失敗は表示に影響しない */ }
     }
+  },
+
+  /** 【追加 0.1123】OpenJPEG で段 level (1/2^level) を復号し、まだ大きければ縮めて PNG にする */
+  async _reduced(u8: Uint8Array, info: JpxInfo, level: number, maxSide: number, stale?: () => boolean): Promise<Blob> {
+    if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
+    let r;
+    try { r = await JpxReduce.decode(u8, info, level); } catch (e: any) {
+      if (e instanceof UserError || e instanceof FormatError) throw e;
+      throw new Error('この JPEG 2000 は表示できません。' + (e && e.message ? e.message : ''));
+    }
+    if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
+    const src = new OffscreenCanvas(r.width, r.height);
+    src.getContext('2d')!.putImageData(new ImageData(r.rgba as Uint8ClampedArray<ArrayBuffer>, r.width, r.height), 0, 0);
+    let scale = Math.min(1, Math.sqrt(JPX_VIEW_PIXELS / (r.width * r.height)));
+    if (maxSide) scale = Math.min(scale, maxSide / Math.max(r.width, r.height));
+    if (scale >= 1) return src.convertToBlob({ type: 'image/png' });
+    const c = new OffscreenCanvas(Math.max(1, Math.round(r.width * scale)), Math.max(1, Math.round(r.height * scale)));
+    const x = c.getContext('2d')!;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, c.width, c.height);
+    return c.convertToBlob({ type: 'image/png' });
   },
 };
