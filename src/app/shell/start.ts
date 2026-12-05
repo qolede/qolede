@@ -29,6 +29,7 @@ import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063�
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 import { SecondWindow } from './second-window';   // 【追加 0.1068】
+import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
@@ -532,6 +533,7 @@ CadTools.init();   // 【追加 0.1064】図面で測る・文字を探す
 PhotoPair.init();   // 【追加 0.1065】写真を 2 枚並べる・明るさ
 SecondWindow.init();   // 【追加 0.1068】別の窓に出す
 DeliveryMap.init();   // 【追加 0.1066】成果品の地図
+FullText.init();   // 【追加 0.1069】本文で探す
 InspectPanel.next = () => NavHold.key(1, false);
 TouchUi.authAvailable = () => AuthList.hasTargets();
 StatusBar.pdfRoute = (f) => PdfDisplay.route(f);   // 【追加 0.839】
@@ -670,6 +672,14 @@ window.addEventListener('keydown', (e) => {
   // 0.946 までは Alt + ← → (履歴)・Alt + ↑・Alt + Enter・Ctrl + Home / End を先に処理し、一覧の裏のファイルが変わった
   // 【追加 0.1063】検査の印の一覧も、出しているあいだはキーを裏へ渡さない (Esc で閉じる)
   // 【追加 0.1066】成果品の地図も、出しているあいだはキーを裏へ渡さない (Esc で閉じる。地図の矢印キーは地図が使う)
+  // 【追加 0.1069】本文で探すの窓も、出しているあいだはキーを裏へ渡さない (Esc で閉じる。Tab は窓の中で回す)
+  if (FullText.isOpen()) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape') { e.preventDefault(); FullText.close(); }
+      else if (FullText.el) trapTab(e, FullText.el);
+    }
+    return;
+  }
   if (DeliveryMap.isOpen()) {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Escape') { e.preventDefault(); DeliveryMap.close(); }
     return;
@@ -802,6 +812,9 @@ window.addEventListener('keydown', (e) => {
     case 't':   // 【追加 0.194】
     case 'T':
       TouchUi.toggleTree(); break;
+    case 's':   // 【追加 0.1069】成果品の本文で探す
+    case 'S':
+      FullText.open(); break;
     case 'o':   // 【追加 0.1068】写真・PDF を別の窓に出す
     case 'O':
       SecondWindow.toggle(); break;

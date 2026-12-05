@@ -32,6 +32,7 @@
         <button class="tb-btn" id="tb-auth" title="工事写真の信憑性確認・改ざん検知 (K)">信憑性確認</button>
         <button class="tb-btn" id="tb-second" aria-pressed="false" title="写真・PDF を別の窓に出す。2 台目の画面に置いて、手元では書類を見る (O)">別の窓</button><!-- 【追加 0.1068】 -->
         <button class="tb-btn" id="tb-inspect" aria-pressed="false" title="検査の印 (検査済・指摘あり) とひとことを付ける (I)">検査の印</button><!-- 【追加 0.1063】 -->
+        <button class="tb-btn" id="tb-fts" title="本文で探す (S): 成果品の PDF・Word・Excel・PowerPoint・文字のファイルの中の文字を探す">本文で探す</button><!-- 【追加 0.1069】 -->
         <button class="tb-btn" id="tb-dmap" title="成果品の地図: 境界座標の枠と、写真の撮影位置 (GPS) を国土地理院の地図に出す">成果品の地図</button><!-- 【追加 0.1066】 -->
         <button class="tb-btn" id="tb-compare" title="今の成果品と、別のフォルダ (訂正前・訂正後など) を比べる">比べる</button>
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
@@ -263,6 +264,7 @@
           <span class="help-key">L</span><span>レイヤパネルの表示 / 非表示 (図面・レイヤー化工事写真)。パネルの「閉じる」またはパネル内の Esc でも閉じる。名前の左の四角はレイヤの色で、今の背景で線を描く色で塗る (白/黒の色番号 7 は、白い背景では黒)。四角にマウスを載せると色の名前と色番号 (番号の無い色は #rrggbb の色コード) が出る</span>
           <span class="help-key">G</span><span>写真地図 (ワールドファイル .tfw・.jgw などの付いた画像・GeoTIFF)・シェープファイル (.shp) を国土地理院の地図に重ねる (右下の操作盤の「地図」と同じ。開けるファイルのときだけ)。左の一覧で同じフォルダの写真地図・.shp を重ねる / 外す。座標系は .prj・GeoTIFF の番号から決め、決まらなければ上の欄で平面直角座標系の系を選ぶ。図形を押すと .dbf の属性を出す。もう一度 G か Esc で元の表示に戻る。背景の地図はインターネットに繋がっているときだけ</span>
           <span class="help-key">K</span><span>工事写真の信憑性確認・改ざん検知の一覧 (印刷・CSV 保存もここから)</span>
+          <span class="help-key">S</span><span>成果品の本文で探す (PDF・Word・Excel・PowerPoint・文字のファイルの中の文字。結果を押すとそのページへ送って印を付ける)</span>
           <span class="help-key">O</span><span>写真・PDF を別の窓に出す (2 台目の画面・プロジェクター用。「写真と PDF を追う」なら手元で選ぶたびに替わる。別の窓の ◀ ▶ は手元の前・次と同じ)</span>
           <span class="help-key">W</span><span>写真を 2 枚並べて比べる (今の写真を左に残し、← → で送った写真を右に出す。操作盤の「明るさ」で明るさ・コントラストも変えられる)</span>
           <span class="help-key">D</span><span>図面で測る (距離・折れ線・面積・座標) と、図面の中の文字を探す</span>
@@ -385,6 +387,24 @@
         <p class="auth-note">管理ファイルの境界座標の枠 (緑) と、写真の撮影位置 (写真の Exif の GPS。枠の中は青、外は赤) を出します。背景の地図の画像だけを国土地理院から読みます (写真・座標はどこへも送りません)。点を押すと写真の名前と「開く」が出ます。</p>
         <div class="auth-bar"><span id="dmap-summary"></span><button class="tb-btn" id="dmap-fit">全体</button><button class="tb-btn" id="dmap-base">背景: 写真</button></div>
         <div id="dmap-map" class="gm-map"></div>
+      </div>
+    </div>
+    <!-- 【追加 0.1069】本文で探す (delivery/fulltext-search) -->
+    <div id="overlay-fts" role="dialog" aria-modal="true" aria-label="本文で探す" hidden>
+      <div class="auth-card fts-card">
+        <button type="button" class="readlog-close" id="fts-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
+        <h2>本文で探す</h2>
+        <p class="auth-note">成果品の PDF・Word・Excel・PowerPoint・文字のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。</p>
+        <div class="auth-bar fts-bar">
+          <input type="search" id="fts-q" placeholder="探す文字" aria-label="探す文字" maxlength="200">
+          <button class="tb-btn" id="fts-go">探す</button>
+          <select id="fts-scope" aria-label="探す範囲"><option value="all">成果品のすべて</option><option value="here">今のファイルだけ</option></select>
+          <label><input type="checkbox" id="fts-k-pdf" checked> PDF</label>
+          <label><input type="checkbox" id="fts-k-office" checked> Word・Excel・PowerPoint</label>
+          <label><input type="checkbox" id="fts-k-text" checked> 文字</label>
+        </div>
+        <div id="fts-summary" class="fts-summary" aria-live="polite"></div>
+        <div id="fts-list" class="auth-scroll fts-list"></div>
       </div>
     </div>
     <div id="overlay-inspect" role="dialog" aria-modal="true" aria-label="検査の印の一覧" hidden>
