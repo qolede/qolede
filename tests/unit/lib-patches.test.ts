@@ -158,6 +158,7 @@ describe('台帳の外で書き換えない', () => {
     const raw = sources.flatMap(f => (code(f).match(/from '[^']+\?raw'/g) || []).map(m => path.basename(f) + ' ' + m)).sort();
     expect(raw).toEqual([
       "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?raw'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
+      "ifc-geom.ts from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?raw'",   // 【追加 0.1112】予備の形の計算部品
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?raw'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
       "ifc-geom.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった

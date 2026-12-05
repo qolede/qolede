@@ -30,6 +30,7 @@ const SOURCES: [string, string][] = [
   ['occt/worker.ts', 'bundled(occtScriptSource(await unpack(glueGz)))'],
   ['app/formats/points/point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
+  ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGeokernelModule(src))'],   // 【追加 0.1112】予備の形の計算部品 geokernel
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
   ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1082】@file-viewer/ppt
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc

@@ -156,3 +156,53 @@ describe('X13 非一様な拡大の法線', () => {
     expect(worst).toBeLessThan(1e-4);   // 0.680 までは斜めの面で 0.5 を超えた
   });
 });
+
+// 【追加 0.1112】予備の形の計算部品 geokernel を wasm に渡す (IfcAPI.Init と同じ)
+describe('予備の形の計算部品 (geokernel)', () => {
+  test('引き算のひと続きを調べる。外すと数えない', async () => {
+    const { setIfcBooleanReserve } = await import('../../src/app/formats/ifc/ifc-geom');
+    const on = await run();
+    expect(on.res!.reserve).not.toBeNull();
+    expect(on.res!.reserve!.checked).toBeGreaterThanOrEqual(1);   // 開口のある壁
+    expect((globalThis as any).__morphBoolLast ?? null).toBeNull();
+    setIfcBooleanReserve(false);
+    try {
+      const off = await run();
+      expect(off.res!.reserve).toBeNull();
+      expect(off.res!.tris).toBe(on.res!.tris);   // 縁が閉じている見本では形は同じ
+    } finally { setIfcBooleanReserve(true); }
+  });
+  test('geokernel の export の書き換えは 1 か所', async () => {
+    const { webIfcGeokernelModule } = await import('../../src/common/lib-patches.mjs');
+    expect(() => webIfcGeokernelModule('(function(root) {})(x);')).toThrow(/0 か所/);
+  });
+});
+
+describe('geokernel の引き算そのもの', () => {
+  // vitest の読み込みは CommonJS の包みと噛み合わないので、Node の子プロセスで module として読む (画面と同じ読み方)
+  test('箱から箱を引くと、閉じた形で体積が減る。グローバルには置かない', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const script = `
+      import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib';
+      import { webIfcGeokernelModule } from './src/common/lib-patches.mjs';
+      const src = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/webifc/web-ifc.geokernel.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
+      const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gk-')), 'gk.mjs');
+      fs.writeFileSync(file, webIfcGeokernelModule(src));
+      const gk = (await import('file://' + file)).default;
+      const box = (x0, y0, z0, x1, y1, z1) => ({
+        positions: Float64Array.from([x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1]),
+        indices: Uint32Array.from([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]) });
+      const vol = (m) => { let v = 0; const P = m.positions, I = m.indices;
+        for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+          v += (P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c])) / 6; }
+        return v; };
+      const wall = box(0, 0, 0, 10, 0.5, 3), door = box(4, -1, 0, 5, 1.5, 2);
+      const r = gk.webifcBool('DIFFERENCE', wall, door, { unitToMetre: 1 });
+      console.log(JSON.stringify({ wall: vol(wall), diff: vol(r), tri: r.indices.length % 3, global: typeof globalThis.geokernel }));`;
+    const out = JSON.parse(execFileSync((await import('node:process')).execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }).trim().split('\n').pop()!);
+    expect(out.wall).toBeCloseTo(15, 6);
+    expect(out.diff).toBeCloseTo(14, 6);
+    expect(out.tri).toBe(0);
+    expect(out.global).toBe('undefined');
+  });
+});

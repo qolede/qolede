@@ -19,6 +19,15 @@ const from = api.indexOf('var WebIFCWasm2 = (() => {', mark);
 const end = api.indexOf('})();\n    if (typeof exports === "object"', from);
 if (mark < 0 || from < 0 || end < 0) throw new Error('web-ifc-api.js に単一スレッド用の接続部が見つかりません');
 const glue = api.slice(from, end + '})();'.length) + '\n';
+// 【追加 0.1111→0.1112】予備の形の計算部品 geokernel (dist/geokernel/geokernel.js、web-ifc 0.0.79 から)。web-ifc は引き算・足し算の
+// 結果に開いた縁が残ったときだけ、globalThis.__morphBool に置いた関数でやり直し、縁の少ない方を採る。IfcAPI.Init が置く関数と同じものを
+// ifc-geom.ts が置く。esbuild の包み (require_geokernel) の中の、root.geokernel を置く即時関数を書き換えずに切り出す
+const gkMark = api.indexOf('// dist/geokernel/geokernel.js\n');
+const gkFrom = api.indexOf('(function(root) {', gkMark);
+const gkTail = '})(typeof globalThis !== "undefined" ? globalThis : self);';
+const gkEnd = api.indexOf(gkTail, gkFrom);
+if (gkMark < 0 || gkFrom < 0 || gkEnd < 0 || gkEnd > api.indexOf('// dist/web-ifc-mt.js', gkMark)) throw new Error('web-ifc-api.js に geokernel が見つかりません');
+const geokernel = api.slice(gkFrom, gkEnd + gkTail.length) + '\n';
 const wasm = fs.readFileSync(path.join(pkg, 'web-ifc.wasm'));
 const out = path.join(srcDir, 'vendor', 'webifc');
 fs.mkdirSync(out, { recursive: true });
@@ -29,12 +38,14 @@ const pack = (name, buf) => {
 };
 pack('web-ifc.glue.gz.b64.txt', Buffer.from(glue));
 pack('web-ifc.wasm.gz.b64.txt', wasm);
+pack('web-ifc.geokernel.gz.b64.txt', Buffer.from(geokernel));
 
 const license = fs.readFileSync(path.join(pkg, 'LICENSE.md'), 'utf8').replace(/\r\n/g, '\n').replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
 const sha = crypto.createHash('sha256').update(wasm).digest('hex');
 fs.writeFileSync(path.join(srcDir, 'html', '23-webifc-note.html'), `    <!-- =================================================================================================
      【追加 0.590】IFC の形状を三角形にする ${WEBIFC.name} ${WEBIFC.version} (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ ${WEBIFC.version.replace(/^0\.0\./, '0.')}、npm の web-ifc ${WEBIFC.version})。
-     Emscripten で作った WASM (web-ifc.wasm、${wasm.length.toLocaleString()} バイト、SHA-256 ${sha}) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) を、
+     Emscripten で作った WASM (web-ifc.wasm、${wasm.length.toLocaleString()} バイト、SHA-256 ${sha}) と、web-ifc-api.js の中の単一スレッド用の接続部 (dist/web-ifc.js の部分) と、
+     予備の形の計算部品 geokernel (dist/geokernel/geokernel.js の部分。0.1112 から) を、
      書き換えずに gzip + base64 にして src/vendor/webifc に置き、IFC の形状を読むとき (src/app/formats/ifc/ifc-geom.ts) に初めて展開する。起動時には読まない。作り方は tools/webifc-pack.mjs。
      全スキーマの定数と複数スレッド用の部品は含めない。これらのソースは上のタグから入手できる。使用許諾は次のとおり (Mozilla Public License 2.0)。
 
