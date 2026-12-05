@@ -12,6 +12,7 @@ import { escapeHtml } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../../common/text-encoding';
+import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
 export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[] }
@@ -93,12 +94,13 @@ export const SxfSaf = {
       if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
     }
   },
-  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = []) {
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '') {
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
     if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
     if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString() + ' 件' +
-      (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : ''));
+      (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : '') +
+      (safFrom ? ' (' + safFrom + ')' : ''));   // 【追加 0.1097】書庫の中の SAF なら、どれを読んだか
     else if (safNote) h += row('SXF 属性', safNote);
     const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
     if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString() + ' 件' : ''));
@@ -139,6 +141,20 @@ export const SxfSaf = {
   // 図面を開いたときの処理。属性の欄の HTML (エスケープ済み) を返す
   async prepare(fileData: FileRec, doc: CadDocument) {
     let saf: SafInfo | null = null, note = '';
+    // 【追加 0.1097】SFZ・P2Z なら、まず書庫の中の SAF (CAD 製図基準 1-5-5)。無ければ今までどおり同じフォルダ
+    const ents = await SxfArchive.entries(fileData);
+    const ent = ents ? SxfArchive.safEntry(ents, fileData.name, doc._sxfSafName) : null;
+    if (ent) {
+      const nm = fileData.name + ' の中の ' + SxfArchive.label(ent);
+      if (ent.uSize > SAF_FILE_BYTES) note = nm + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
+      else {
+        try {
+          saf = SxfSaf.parse(SxfSaf.decode(await SxfArchive.read(fileData, ent, SAF_FILE_BYTES)));
+          SxfSaf.applyImages(doc, saf);
+        } catch (e) { note = nm + ' を読めませんでした (' + ((e as Error).message || e) + ')'; }
+      }
+      return SxfSaf.rowsFor(saf, note, (doc._sxfRasters || []).filter(r => r.file).length, doc._sxfTitle, doc._sxfFiles, saf ? nm : '');
+    }
     const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
     // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
     if (rec && rec.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
