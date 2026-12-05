@@ -73,14 +73,48 @@ export function lazGlueModule(glue) { return glue + '\n;export default createLaz
  * @param {string} glue
  * @returns {string} */
 export function webIfcGlueModule(glue) { return glue + '\n;export default WebIFCWasm2;'; }
-/** ezjww の接続部を、実行すると JwcReader を返す本文にする
+/** 【変更 0.1016】runBundledScript が受け取る名前。スクリプトの最後で、取り出したい値をここに置く */
+export const BUNDLED_RESULT = 'QdBundledResult';
+/** ezjww の接続部を、読み込むと JwcReader を self.QdBundledResult に置く本文にする (0.1015 までは eval で最後の式の値を取っていた)
  * @param {string} glue
  * @returns {string} */
-export function ezjwwEvalSource(glue) { return glue + '\n;JwcReader;'; }
-/** 【追加 0.756】occt-import-js の接続部 (UMD) を、実行すると factory (occtimportjs) を返す本文にする
+export function ezjwwScriptSource(glue) { return glue + '\n;self.' + BUNDLED_RESULT + ' = JwcReader;'; }
+/** 【追加 0.1016】occt-import-js 0.0.23 の接続部 (Emscripten の embind) は、JS と C++ の間で呼び合う関数を
+ * 文字で組み立てて new Function で作る所が 2 つある。CSP から 'unsafe-eval' を外したので、同じ動きを
+ * 文字を使わない関数 (Emscripten の DYNAMIC_EXECUTION=0 のときと同じ考え方) に置き換える。
+ *   invoker: JS から C++ の関数を呼ぶ (craftInvokerFunction)。生成される本文 (createJsInvoker) と同じく、引数を toWireType で
+ *            C++ の形にし、呼んで、後片付け (destructors) をし、戻り値を fromWireType で JS の形にする。
+ *   method-caller: C++ から JS の関数・メソッドを呼ぶ (__emval_get_method_caller)。引数を readValueFromPointer で読み、
+ *            kind 0 は func.call(obj, ...)、1 は new func(...)、ほかは func.call(...) で呼び、戻り値を emval_returnValue で返す。 */
+export const OCCT_NO_EVAL = [
+  { id: 'invoker',
+    find: 'let[args,invokerFnBody]=createJsInvoker(argTypes,isClassMethodFunc,returns,isAsync);args.push(invokerFnBody);var invokerFn=newFunc(Function,args)(...closureArgs);',
+    replace: 'var invokerFn=function(...a){var destructors=needsDestructorStack?[]:null;var wired=[cppTargetFunc];' +
+      'if(isClassMethodFunc)wired.push(argTypes[1]["toWireType"](destructors,this));' +
+      'for(var i=0;i<argCount-2;++i)wired.push(argTypes[i+2]["toWireType"](destructors,a[i]));' +
+      'var rv=cppInvokerFunc(...wired);' +
+      'if(needsDestructorStack){runDestructors(destructors)}else{for(var i=isClassMethodFunc?1:2;i<argTypes.length;++i){' +
+      'if(argTypes[i].destructorFunction!==null)argTypes[i].destructorFunction(wired[isClassMethodFunc?i:i-1])}}' +
+      'if(returns)return argTypes[0]["fromWireType"](rv)};' },
+  { id: 'method-caller',
+    find: 'var functionBody=`return function (obj, func, destructorsRef, args) {\\n`;var offset=0;var argsList=[];if(kind===0){argsList.push("obj")}var params=["retType"];var args=[retType];for(var i=0;i<argCount;++i){argsList.push("arg"+i);params.push("argType"+i);args.push(types[i]);functionBody+=`  var arg${i} = argType${i}.readValueFromPointer(args${offset?"+"+offset:""});\\n`;offset+=types[i].argPackAdvance}var invoker=kind===1?"new func":"func.call";functionBody+=`  var rv = ${invoker}(${argsList.join(", ")});\\n`;if(!retType.isVoid){params.push("emval_returnValue");args.push(emval_returnValue);functionBody+="  return emval_returnValue(retType, destructorsRef, rv);\\n"}functionBody+="};\\n";params.push(functionBody);var invokerFunction=newFunc(Function,params)(...args);',
+    replace: 'var invokerFunction=function(obj,func,destructorsRef,args){var off=0,vals=kind===0?[obj]:[];' +
+      'for(var i=0;i<argCount;++i){vals.push(types[i].readValueFromPointer(args+off));off+=types[i].argPackAdvance}' +
+      'var rv=kind===1?new func(...vals):func.call(...vals);' +
+      'if(!retType.isVoid)return emval_returnValue(retType,destructorsRef,rv)};' },
+];
+/** 【追加 0.756】occt-import-js の接続部 (UMD) を、読み込むと factory (occtimportjs) を self.QdBundledResult に置く本文にする。
+ * 【変更 0.1016】new Function を使う所 (OCCT_NO_EVAL) を置き換える。見つからない・2 つ以上あるときは止める (版を上げたときに気付くように)
  * @param {string} glue
  * @returns {string} */
-export function occtEvalSource(glue) { return glue + '\n;occtimportjs;'; }
+export function occtScriptSource(glue) {
+  for (const p of OCCT_NO_EVAL) {
+    const at = glue.indexOf(p.find);
+    if (at < 0 || glue.indexOf(p.find, at + 1) >= 0) throw new Error('occt-import-js の接続部の置き換え先が見つかりません: ' + p.id);
+    glue = glue.slice(0, at) + p.replace + glue.slice(at + p.find.length);
+  }
+  return glue + '\n;self.' + BUNDLED_RESULT + ' = occtimportjs;';
+}
 
 // ---- ビルド時の書き換え (tools/ooxml-pack.mjs。出来上がりは src/vendor/packs/qd-ooxml-pack.b64 に入っている) ----
 // find: 探す形。replacer(have): 置き換えの関数を返す (have は同梱する部品の名前。null を返した所は元のままで、数えない)。

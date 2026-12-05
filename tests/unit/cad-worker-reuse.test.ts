@@ -2,6 +2,7 @@
 // 仕事の番号をそのまま返すこと、同じファイルを何度読んでも同じ結果になること (前のファイルの状態が漏れない)、
 // inflate の WASM を 2 回目以降も使えること、失敗の後も次のファイルを読めることを確かめる。
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { ParseWarn } from '../../src/cad-engine/index';
 import { packText } from '../../src/app/formats/cad/cad-worker-pool';
@@ -13,6 +14,15 @@ beforeAll(async () => {
   const g = globalThis as any;
   g.self = globalThis;
   g.postMessage = (m: Reply) => { replies.push(m); };
+  // 【追加 0.1016】Worker は ezjww の接続部を blob: から importScripts で読む (runBundledScript)。Node には無いので、
+  // 作った blob: の本文を覚えておき、importScripts で vm に渡す
+  const texts = new Map<string, string>();
+  const OrigBlob = g.Blob;
+  g.Blob = class extends OrigBlob { qdText: string; constructor(p: string[], o?: object) { super(p, o); this.qdText = p.join(''); } };
+  let n = 0;
+  g.URL.createObjectURL = (b: { qdText: string }) => { const u = 'blob:test/' + (++n); texts.set(u, b.qdText); return u; };
+  g.URL.revokeObjectURL = (u: string) => { texts.delete(u); };
+  g.importScripts = (u: string) => { vm.runInThisContext(texts.get(u)!); };
   await import('../../src/cad-engine/worker');
   onmsg = g.onmessage;
 });
