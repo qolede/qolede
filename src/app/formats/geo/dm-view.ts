@@ -94,7 +94,7 @@ export const DmView = {
     canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; down = true; });
     canvas.addEventListener('click', e => {
       const r: any = window.currentCadRenderer;
-      if (!down || !r || !r.dmState || r.canvas !== canvas) return;
+      if (!down || !r || !r.dmState || r.canvas !== canvas || r.measuring) return;   // 【変更 0.1047】測っているあいだは選ばない
       down = false;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;   // ドラッグ (図を動かした) は選ばない
       const b = canvas.getBoundingClientRect();

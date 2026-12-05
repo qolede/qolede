@@ -895,3 +895,14 @@
       #view-md .dt-targets button.active { font-weight: bold; text-decoration: underline; }
       /* 【追加 0.1017】WebGL2 の描画部品が止まったときの知らせ (src/app/shell/gl-note.ts)。絵の上に重ねる */
       .qd-gl-lost { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); z-index: 5; max-width: min(36em, 90%); padding: 12px 16px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.6; background: var(--view-panel); color: inherit; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+/* 【追加 0.1047】図面で測る (formats/cad/cad-measure) の結果の欄 */
+#cad-measure {
+  position: absolute; top: 8px; left: 8px; z-index: 30; max-width: min(420px, calc(100% - 16px));
+  padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.5;
+  background: rgba(20, 20, 20, 0.85); color: #ffe082; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+#cad-measure .cm-head { color: #ddd; font-size: 12px; }
+#cad-measure .cm-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; color: #ddd; }
+#cad-measure select { font-size: 12px; }
+#tb-measure.active { background: var(--c-accent, #1976d2); color: #fff; }

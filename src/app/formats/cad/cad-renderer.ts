@@ -57,7 +57,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
   declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
   declare _compositionScale: any;
-  declare expandCut: boolean;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
+  declare expandCut: boolean;
+  declare measuring: boolean;   // 【追加 0.1047】測っているあいだ (図形を押しても選ばない)
+  declare measureDraw: ((ctx: CanvasRenderingContext2D) => void) | null;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
   declare _dashLastPoint: Point2D | null;
   declare _dashLastLineType: any;
   declare _dashPhaseOffset: any;
@@ -839,6 +841,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【追加 0.947】図の上に重ねて描くもの (Shapefile で選んだ地物の強調。formats/geo/shapefile-view)
     if (this.overlay && !this.isThumbnail) {
       try { this.overlay(this.ctx, this); } catch (e) { console.debug('重ね描きに失敗', e); }
+    }
+    // 【追加 0.1047】測った点と線 (formats/cad/cad-measure)
+    if (this.measureDraw && !this.isThumbnail) {
+      try { this.measureDraw(this.ctx); } catch (e) { console.debug('測った線を描けません', e); }
     }
   }
   // -------------------------------------------------------------------------------------------------

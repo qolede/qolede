@@ -46,6 +46,7 @@ import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
+import { CadMeasure } from '../formats/cad/cad-measure';   // 【追加 0.1047】
 // 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -304,6 +305,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);
       // 【追加 0.104】ステータスバーの「要素」数はここで初めて確定する。
       renderer.fileData = fileData;
+      CadMeasure.fresh();   // 【追加 0.1047】「測る」の点を消し、縮尺を管理ファイルの図面縮尺から取る
       // 【追加 0.861】読み飛ばした要素・描けない 3D・描ける図形が無いことを、読み取り結果の一覧に残す
       {
         const pw = doc && doc.parseWarn, path = String((fileData.file && fileData.file.customPath) || fileData.name);
