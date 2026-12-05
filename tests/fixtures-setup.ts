@@ -32,4 +32,8 @@ export default function setup() {
   if (!fs.existsSync(path.join(FX, 'poi-ppt', 'backgrounds.ppt'))) {
     try { execFileSync(process.execPath, [path.join(FX, 'poi-ppt-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
   }
+  // 【追加 0.1083】Excel 5.0 / 95・Word 6.0 / 95 の見本 (Apache POI、Apache-2.0)
+  if (!fs.existsSync(path.join(FX, 'poi-old', 'Word6_sections.doc'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'poi-old-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
+  }
 }
