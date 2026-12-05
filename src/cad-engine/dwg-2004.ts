@@ -242,17 +242,15 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         // 食い違い、ブロック参照が一切見つからなくなる。詳細はDwgHelpers.
         // uniquifyAnonymousBlockNameのコメントを参照。
         const bName = DwgHelpers.uniquifyAnonymousBlockName(rawBName, h);
-        br.readBit();
-        br.readBS();
-        br.readBit();
-        br.readBit();
-        br.readBit();
-        br.readBit();
-        br.readBit();
-        br.readBit();
-        const oCnt = br.readBL();
+        br.readBit();   // 64 の旗
+        br.readBS();    // 外部参照の番号 + 1 (R2004 まで)
+        // 【修正 0.1087】所有の数 (BL) は、外部参照でも上書きの外部参照でもないブロックだけが持つ (ezdwg 0.22 の CHANGELOG の失敗の型)。
+        // 0.1086 までは外部参照のブロックでも読み、そこから後ろ (基点など) がずれていた
+        const bFlags = [br.readBit(), br.readBit(), br.readBit(), br.readBit(), br.readBit(), br.readBit()];   // 依存・無名・属性・外部参照・上書き・読み込み済み
+        const oCnt = bFlags[3] || bFlags[4] ? 0 : br.readBL();
         const basePt = br.read3BD();
-        br.readText();
+        const xrefPath = br.readText();
+        if (bFlags[3] || bFlags[4]) ParseWarn.xref(rawBName, xrefPath);   // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す
         let c = 0,
           b;
         do {

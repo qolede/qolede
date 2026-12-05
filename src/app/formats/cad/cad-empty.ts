@@ -7,7 +7,7 @@ import { showUnsupported } from '../../shell/unsupported';
 // キャンバスは隠さず、その上に重ねる (vu-over)。SXF のラスタだけの図面は、後からラスタが描かれるので出さない
 /** 図面の表示のうち、案内が見るもの (CadRenderer が満たす) */
 export interface CadEmptySource {
-  doc: { entities(): unknown[]; parseWarn?: { count?: number; solids?: number } | null; _sxfRasters?: { file?: string }[] } | null;
+  doc: { entities(): unknown[]; parseWarn?: { count?: number; solids?: number; xrefs?: string[] } | null; _sxfRasters?: { file?: string }[] } | null;
   drawableCount(): number;
 }
 export const CadEmpty = {
@@ -20,8 +20,11 @@ export const CadEmpty = {
     if ((R.doc._sxfRasters || []).some(r => !!r.file)) return false;
     return R.drawableCount() === 0;
   },
-  /** 案内の文。parsed は解析できた要素の数、skipped は読み飛ばした数、solids は描けない 3D の数 */
-  text(parsed: number, skipped: number, solids: number): string {
+  /** 案内の文。parsed は解析できた要素の数、skipped は読み飛ばした数、solids は描けない 3D の数、xrefs は外部参照 (【追加 0.1087】) */
+  text(parsed: number, skipped: number, solids: number, xrefs: string[] = []): string {
+    // 【追加 0.1087】図形が外部参照 (別のファイルの図面を重ねる) だけで描けるものが無いときは、そのファイルを開くよう案内する
+    if (xrefs.length && solids === 0) return 'この図面は、別のファイルの図面を重ねる外部参照 (' + xrefs.join('、') + ') だけでできています。重ねる図面は入っていないので、そのファイルを開いてください。' +
+      (skipped > 0 ? '解析中に ' + skipped.toLocaleString() + ' 件を読み飛ばしています。' : '');
     if (parsed === 0 && skipped === 0 && solids === 0) return 'この図面には図形が 1 つもありません (空の図面か、壊れている可能性があります)。';
     return 'この図面には表示できる図形がありません。' +
       (solids > 0 ? '3D のソリッド・サーフェス・メッシュが ' + solids.toLocaleString() + ' 個あり、本ビューワは描けません。' : '') +
@@ -35,7 +38,7 @@ export const CadEmpty = {
     const on = CadEmpty.isEmpty(R), was = CadEmpty.shown;
     if (on && R && R.doc) {
       const w = R.doc.parseWarn;
-      showUnsupported(CadEmpty.text(R.doc.entities().length, (w && w.count) || 0, (w && w.solids) || 0));
+      showUnsupported(CadEmpty.text(R.doc.entities().length, (w && w.count) || 0, (w && w.solids) || 0, (w && w.xrefs) || []));
       host.classList.add('vu-over');
     } else if (CadEmpty.shown) {
       host.classList.remove('vu-over');
