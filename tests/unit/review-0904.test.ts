@@ -103,6 +103,7 @@ describe('P5 表示用ライブラリの大きさの上限は、内蔵の読み�
       destroy() {}
     }
     vi.spyOn(OoxmlLib, 'module').mockResolvedValue({ XlsxViewer } as any);
+    vi.spyOn(OoxmlLib, 'baseOptions').mockResolvedValue({ cjkFallback: 'jp', regionalFormat: 'ja-JP' });   // 【追加 0.1106】部品は読まない
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = document.createElement('div');
     el.id = 'view-office';
