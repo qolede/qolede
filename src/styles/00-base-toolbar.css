@@ -63,6 +63,32 @@
         border: 0 none; padding: 0; overflow: visible; color: inherit; background-color: transparent;
       }
       :where(#overlay-help, #overlay-auth, #overlay-inspect, #overlay-dmap, #overlay-fts, #overlay-readlog, #overlay-compare)::backdrop { background: transparent; }
+      /* 【追加 0.1251】選択欄 (<select>) の見た目を CSS で決める (appearance: base-select。検討 modern-js-1206 の H6)。
+         Chrome・Edge 135 から。134 では @supports が偽になり、今までどおりブラウザの選択欄のまま。
+         開いた一覧 (::picker(select)) も CSS で描くので、黒い表示の操作欄 (操作盤・文字の操作・点群の操作など) では一覧も暗くなる
+         (今まではブラウザの白い一覧だった)。色は --qd-pick-* で、操作欄ごとに下で決める。指の画面では行を 44px に。
+         どれも :where で強さ 0・いちばん前の層なので、各所の選択欄の指定 (枠・色・高さ) がそのまま勝つ */
+      @supports (appearance: base-select) {
+        :where(select), :where(select)::picker(select) { appearance: base-select; }
+        :where(select) {
+          border: 1px solid var(--qd-pick-line, #9aa5ad); border-radius: 4px; padding-block: 1px; padding-inline: 6px 4px;
+          background-color: var(--qd-pick-bg, #fff); color: var(--qd-pick-fg, #222); font: inherit; cursor: pointer;
+        }
+        :where(select)::picker(select) {
+          border: 1px solid var(--qd-pick-line, #9aa5ad); border-radius: 6px; padding-block: 4px; margin-block: 2px;
+          background-color: var(--qd-pick-bg, #fff); color: var(--qd-pick-fg, #222); box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+          max-block-size: min(60dvh, 420px);
+        }
+        :where(select) :where(option) { padding-block: 3px; padding-inline: 6px 14px; min-block-size: 24px; background-color: transparent; color: inherit; }
+        :where(select) :where(option):hover, :where(select) :where(option):focus-visible { background-color: var(--qd-pick-hover, #e3f2fd); outline: none; }
+        :where(select) :where(option):checked { font-weight: bold; }
+        :where(select) :where(optgroup) { font-weight: bold; padding-inline: 6px; }
+        @media (pointer: coarse) { :where(select) :where(option) { min-block-size: 44px; } }
+        /* 黒い表示で操作欄の色 (--c-*) に合わせる所。⚙・印刷などの白い欄の中は既定の白のまま */
+        body[data-theme="black"] :where(#view-dock, #page-bar, #text-tools, .pv-tools, .pv-panel, .pv-prof-bar, #statusbar, #zoom-menu) {
+          --qd-pick-bg: var(--c-input); --qd-pick-fg: var(--c-text); --qd-pick-line: var(--c-line); --qd-pick-hover: var(--c-btn-hover);
+        }
+      }
 
       body[data-theme="white"] {
               --view-table-bg: #ffffff;
