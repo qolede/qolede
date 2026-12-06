@@ -2,7 +2,7 @@
 
 <!--
  以下は PDF の描画エンジン PDFium の埋め込み (0.186)。中身: pdfium-worker.js (@embedpdf/pdfium 2.15.1 の
- 読み込み部と Qolédé の Worker)・pdfium.wasm・NotoSansJP-Regular-cp932.otf・NotoSerifJP-Regular-cp932.ttf (0.192 から)。読み込み役は qd-pdfium-loader。
+ 読み込み部と Qolédé の Worker)・pdfium.wasm・NotoSansJP-Regular-cp932.otf・BIZUDMincho-Regular-cp932.ttf (0.1126 から。0.192〜0.1125 は NotoSerifJP-Regular-cp932.ttf)。読み込み役は qd-pdfium-loader。
  使用許諾を次に写す。
 
 ==== @embedpdf/pdfium (MIT) ====
@@ -239,16 +239,17 @@ CP932 の文字に絞った (改変した) ものを入れている。Apache Lic
 
 ネットに繋がっているときに jsDelivr から取ってくる太字 (NotoSansJP-Bold.otf、同じ取り寄せ元) も、同じ記録 (Apache License 2.0)。
 
-==== Noto Serif JP (NotoSerifJP-Regular-cp932.ttf。SIL Open Font License 1.1) ====
-取り寄せ元 @expo-google-fonts/noto-serif-jp 0.4.3 の LICENSE_FONT のとおり (予約書体名は無い)。
-書体の中の記録は「(c) 2017-2024 Adobe (http://www.adobe.com/).」、Version 2.003-H1。CP932 の文字に絞ったものを入れている。
-ネットに繋がっているときに取ってくる太字 (NotoSerifJP_700Bold.ttf、同じ取り寄せ元) も同じ使用許諾。
+==== BIZ UD明朝 (BIZUDMincho-Regular-cp932.ttf。SIL Open Font License 1.1) ====
+【変更 0.1126】0.192〜0.1125 の Noto Serif JP から替えた。PDF に埋め込まれていない明朝 (ＭＳ 明朝など) を描くときに使う。
+取り寄せ元 @expo-google-fonts/biz-udmincho 0.4.0 の LICENSE_FONT のとおり (予約書体名は無い)。
+書体の中の記録は「Copyright 2022 The BIZ UDMincho Project Authors」、Version 1.06 (モリサワ)。CP932 の文字に絞り、ヒンティングを外したものを入れている
+(作り方は tools/serif-pack.py)。ネットに繋がっているときに取ってくる太字 (BIZUDMincho_700Bold.ttf、同じ取り寄せ元) も同じ使用許諾。
 
-Copyright 2012 Google Inc. All Rights Reserved.
+Copyright 2022 The BIZ UDMincho Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
+https://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
@@ -264,7 +265,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded,
+fonts, including any derivative works, can be bundled, embedded, 
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The

@@ -47,7 +47,7 @@
   // ネットから取ってきてあれば (extraFonts) それを渡し、無ければ同梱の Noto Sans JP を渡して、
   // メインスレッドへ needFont で知らせる (ネットに繋がっていれば取ってきて描き直す)。
   // 同梱で足りる「ゴシック・標準の太さ」は知らせない。
-  // 【変更 0.192】明朝の標準の太さも同梱した (Noto Serif JP)。明朝の太字は、取ってくるまで同梱の明朝を
+  // 【変更 0.192】明朝の標準の太さも同梱した (Noto Serif JP。【変更 0.1126】BIZ UD明朝に替えた)。明朝の太字は、取ってくるまで同梱の明朝を
   // 太らせて描く (PDFium が太さを足す)。
   const JP_FACE = /mincho|gothic|明朝|ゴシック|ming|kaku|maru|hei|hg|ipa|osaka|meiryo|メイリオ|yu ?(gothic|mincho)|ryumin|midashi|jun|ms ?(p|ui)?(mincho|gothic)|教科書|丸/i;
   const SANS_FACE = /gothic|ゴシック|kaku|maru|丸|meiryo|メイリオ|sans|midashi.?go|jun|osaka|ud ?(角|kaku)/i;
@@ -86,7 +86,7 @@
       if (!bytes) {
         const serif = style.startsWith('serif') && serifBytes;
         bytes = serif ? serifBytes : fontBytes;
-        name = serif ? 'QdNotoSerifJP-CP932' : 'QdNotoSansJP-CP932';
+        name = serif ? 'QdBizUDMincho-CP932' : 'QdNotoSansJP-CP932';   // 【変更 0.1126】明朝は BIZ UD明朝
         if (style !== 'sans-400' && style !== 'serif-400' && !asked.has(style)) { asked.add(style); self.postMessage({ type: 'needFont', style }); }
       }
       if (!bytes) return 0;
