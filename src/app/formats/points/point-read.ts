@@ -256,6 +256,32 @@ function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
   if (!laszip) { const avail = Math.floor(Math.max(0, dataEnd - dataOff) / recLen); if (count === 0 || count > avail) count = avail; }
   return { ver: major + '.' + minor, hdrSize, dataOff, nVlr, pdrf, recLen, count, sc, off, laszip, sys: ascii(dv, 26, 32), vlrs };
 }
+// 【追加 0.1191】LAS 1.5 (ASPRS 2025-08。見出し 393 バイト) の知らせ。見出しの 375 バイト目から GPS 時刻の最大・最小 (double)、391 バイト目に
+// 時刻の基準 Time Offset (uint16)。Global Encoding (6 バイト目) の bit 0 が Adjusted Standard GPS Time (GPS 時刻 - 10^9 秒)、bit 6 が
+// Offset GPS Time (GPS 時刻 - 10^6 × Time Offset 秒)。1.5 では点形式 0〜5 は無効、座標系は WKT (bit 4) だけ。
+// 計測の日時 (GPS 時刻の範囲) を UTC で出す。GPS 時刻は UTC より閏秒の分 (2017 年から 18 秒) 進んでいるので引く
+const GPS_EPOCH_MS = Date.UTC(1980, 0, 6);
+const GPS_LEAP_S = 18;
+export function lasNotes(head: ArrayBuffer): string[] {
+  const out: string[] = [];
+  if (head.byteLength < 227) return out;
+  const dv = new DataView(head);
+  const major = dv.getUint8(24), minor = dv.getUint8(25), hdrSize = dv.getUint16(94, true), pdrf = dv.getUint8(104) & 0x3f;
+  if (major !== 1 || minor < 5) return out;
+  const ge = dv.getUint16(6, true);
+  if (pdrf < 6) out.push('LAS 1.5 では点形式 ' + pdrf + ' は無効です (1.5 は点形式 6〜10)。読めるので表示しています');
+  if (!(ge & 0x10)) out.push('LAS 1.5 では座標系を WKT で書く決まりですが、見出しの WKT の印 (Global Encoding の bit 4) がありません');
+  if (hdrSize < 393 || head.byteLength < 393) return out;
+  const tMax = dv.getFloat64(375, true), tMin = dv.getFloat64(383, true), off = dv.getUint16(391, true);
+  if (!(ge & 1) || !isFinite(tMin) || !isFinite(tMax) || tMax < tMin || (tMin === 0 && tMax === 0)) return out;   // 週の秒 (bit 0 が無い) は日付にできない
+  const base = (ge & 0x40) ? off * 1e6 : 1e9;
+  const at = (t: number) => new Date(GPS_EPOCH_MS + (t + base - GPS_LEAP_S) * 1000);
+  const a = at(tMin), b = at(tMax);
+  if (isNaN(a.getTime()) || isNaN(b.getTime()) || a.getUTCFullYear() < 1980 || b.getUTCFullYear() > 2200) return out;
+  const fmt = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
+  out.push('計測の日時 (GPS 時刻の範囲、UTC): ' + fmt(a) + ' 〜 ' + fmt(b) + ((ge & 0x40) ? ' (時刻の基準 Time Offset ' + off + ')' : ''));
+  return out;
+}
 // 色が 16 ビット (最大が 255 を超える) の点群は、読みながら 8 ビットへ縮める。
 // 最大値は先に分からないので、まず先頭の 2 万点で、0〜255 の枠か 0〜65535 の枠かを見分ける
 function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
@@ -304,7 +330,7 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   const shift = colScaleOf(first, h);
   const sp = new Sampler(o.cap, h.count, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
   const sink = new ColShift(sp, shift);
-  const notes: string[] = [];
+  const notes: string[] = lasNotes(head);   // 【変更 0.1191】LAS 1.5
   const whole = await chunkedRead(file, o, h.dataOff, h.recLen, h.count, (dv, i, m) => {
     const k = sp.step;
     // 等間隔で取る点だけを読む (N 点に 1 点)
@@ -469,7 +495,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     }
     const dv = new DataView(head);
     sp.useHeaderRange(dv);
-    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', []);
+    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', lasNotes(head));   // 【変更 0.1191】LAS 1.5
     if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
     return ps;
   } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
