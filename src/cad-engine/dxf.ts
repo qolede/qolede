@@ -8,7 +8,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotArrow, annotRawColor, buildMLeader, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotArrow, annotRawColor, buildArcText, buildMLeader, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
@@ -1457,6 +1457,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         new CadText(new Point2D(Math.min(a.x, b.x) + h * 0.5, Math.max(a.y, b.y) - h * 1.5), h, "[OLE] " + name, 0, 1, "", 0, 0, null, p)];
     }
     if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, codes, p);
+    if (type === "ARCALIGNEDTEXT") {
+      // 【追加 0.1224】円弧に沿う文字 (Express Tools の ARCTEXT)。0.1223 までは何も出なかった。
+      // 10・20 = 円の中心、40 = 半径、50・51 = 始めと終わりの角度 (度)、42 = 文字の高さ、41 = 幅の倍率、43 = 字間、44 = 円弧からの離れ、
+      // 45・46 = 右・左の空き、70 = 逆に並べる、71 = 文字の向き、72 = 揃え、73 = 円弧の外か内か
+      const t = buildArcText({
+        text: this.getStr(codes, 1, ""), center: P(10), radius: this.getNum(codes, 40, 0),
+        startDeg: this.getNum(codes, 50, 0), endDeg: this.getNum(codes, 51, 0),
+        height: this.getNum(codes, 42, 2.5), wf: this.getNum(codes, 41, 1), charSp: this.getNum(codes, 43, 0),
+        offArc: this.getNum(codes, 44, 0), offRight: this.getNum(codes, 45, 0), offLeft: this.getNum(codes, 46, 0),
+        reverse: this.getNum(codes, 70, 0) !== 0, direction: this.getNum(codes, 71, 0), align: this.getNum(codes, 72, 0),
+        position: this.getNum(codes, 73, 0), style: this.getStr(codes, 7, ""),
+      }, p);
+      return t.length ? t : null;
+    }
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
     if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);

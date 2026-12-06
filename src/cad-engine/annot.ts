@@ -161,3 +161,67 @@ export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill
   }
   return out;
 }
+
+/** 【追加 0.1224】円弧に沿う文字 (ARCALIGNEDTEXT、Express Tools の ARCTEXT) の値 */
+export interface ArcTextSpec {
+  text: string; center: Point2D; radius: number; startDeg: number; endDeg: number;
+  height: number; wf: number; charSp: number; offArc: number; offRight: number; offLeft: number;
+  reverse: boolean; direction: number; align: number; position: number; style: string;
+}
+
+/** 1 文字の幅のおおよそ (文字の高さに対する比)。書体の幅は読み取りの時に分からないので、置く位置の見積もりだけに使う。
+ * 文字は中央揃えで置くので、描くときの幅はレンダラーが実際の書体で決める */
+function arcCharW(ch: string): number {
+  const c = ch.codePointAt(0) || 0;
+  if (c >= 0x1100 && !(c >= 0xFF61 && c <= 0xFF9F)) return 1.0;   // 全角
+  if (ch === ' ') return 0.35;
+  if (/[iIl1.,:;!|'`()\[\]]/.test(ch)) return 0.3;
+  if (/[-ｰ]/.test(ch) || (c >= 0xFF61 && c <= 0xFF9F)) return 0.45;
+  if (/[A-Z]/.test(ch) || /[mwMW@%]/.test(ch)) return 0.75;
+  return 0.6;
+}
+
+/** 円弧に沿う文字を 1 文字ずつの CadText にする。
+ * 71 の向き: 1 = 外向き (文字の上が円の外、時計回りに読む)、2 = 内向き (上が中心、反時計回りに読む)。
+ * 73 の位置: 1 = 凸の側 (円弧の外)、2 = 凹の側 (円弧の内)。72 の揃え: 1 = 円弧いっぱい、2 = 読み始めの端、3 = 読み終わりの端、4 = 中央。
+ * 0 (値なし) は ODA の書き出しの代理図形 (向き 内向き・円弧の上・読み始めの端) に合わせる */
+export function buildArcText(s: ArcTextSpec, props: EntityProperties): CadText[] {
+  const chars = Array.from(s.text.replace(/[\x00-\x1f]/g, ''));
+  if (!chars.length || !(s.radius > 0) || !(s.height > 0) || !Number.isFinite(s.radius + s.height)) return [];
+  if (s.reverse) chars.reverse();
+  const h = s.height, wf = s.wf > 0 ? s.wf : 1;
+  const outward = s.direction === 1;
+  // 文字の下の線 (基線) の半径。外向きは上が外、内向きは上が中心
+  const off = Math.max(0, s.offArc || 0);
+  let rb = s.radius;
+  if (s.position === 1) rb = outward ? s.radius + off : s.radius + off + h;
+  else if (s.position === 2) rb = outward ? s.radius - off - h : s.radius - off;
+  if (!(rb > 0)) rb = s.radius;
+  const D = Math.PI / 180;
+  let a0 = s.startDeg * D, a1 = s.endDeg * D;
+  while (a1 <= a0) a1 += 2 * Math.PI;
+  const span = (a1 - a0) * rb;   // 円弧に沿う長さ (基線)
+  const ws = chars.map(ch => arcCharW(ch) * h * wf);
+  const sp = Number.isFinite(s.charSp) ? s.charSp : 0;
+  const total = ws.reduce((t, w) => t + w, 0) + sp * (chars.length - 1);
+  const lo = Math.max(0, s.offLeft || 0), ro = Math.max(0, s.offRight || 0);
+  const room = span - lo - ro;
+  // 読み始めからの長さ。外向きは終わりの角度から時計回り、内向きは始めの角度から反時計回り
+  let start = lo, gap = sp;
+  if (s.align === 1 && chars.length > 1 && room > 0) gap = sp + (room - total) / (chars.length - 1);
+  else if (s.align === 1 && room > 0) start = lo + (room - total) / 2;
+  else if (s.align === 3) start = span - ro - total;
+  else if (s.align === 4) start = lo + (room - total) / 2;
+  const out: CadText[] = [];
+  let d = start;
+  chars.forEach((ch, i) => {
+    const mid = d + ws[i] / 2;
+    d += ws[i] + gap;
+    if (ch === ' ') return;
+    const ang = outward ? a1 - mid / rb : a0 + mid / rb;
+    const pt = new Point2D(s.center.x + rb * Math.cos(ang), s.center.y + rb * Math.sin(ang));
+    const rot = (ang / D) + (outward ? -90 : 90);
+    out.push(new CadText(pt, h, ch, rot, wf, s.style, 1, 0, pt, false, props));
+  });
+  return out;
+}
