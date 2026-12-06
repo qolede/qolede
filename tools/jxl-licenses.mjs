@@ -8,6 +8,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { root } from './assemble.mjs';
 
+// 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
+const NAME = process.argv[2] || 'jxl';
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開' }[NAME];
+if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
+
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { cwd: path.join(root, 'rust'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: false });
   if (r.status !== 0) { console.error(cmd + ' が通りませんでした: ' + (r.stderr || r.error)); process.exit(1); }
@@ -17,7 +22,7 @@ const meta = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--lo
 const byId = new Map(meta.packages.map(p => [p.id, p]));
 const nodes = new Map(meta.resolve.nodes.map(n => [n.id, n]));
 // jxl から通常の依存 (build・dev を除く) でたどれる crate
-const jxl = meta.packages.find(p => p.name === 'jxl' && p.source == null);
+const jxl = meta.packages.find(p => p.name === NAME && p.source == null);
 const seen = new Set(), stack = [jxl.id];
 while (stack.length) {
   const id = stack.pop();
@@ -27,17 +32,17 @@ while (stack.length) {
   }
 }
 const pkgs = [...seen].map(id => byId.get(id)).sort((a, b) => a.name.localeCompare(b.name));
-const FILES = ['LICENSE-MIT', 'LICENSE', 'LICENSE.md', 'LICENSE.txt'];
+const FILES = ['LICENSE-MIT', 'LICENSE-MIT.txt', 'LICENSE-MIT.md', 'LICENSE-MIT-0.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt'];   // 【変更 0.1193】ppmd-rust は MIT-0
 const groups = new Map();
 for (const p of pkgs) {
   let dir = path.dirname(p.manifest_path);
-  if (p.name === 'alloc-stdlib') dir = path.dirname(pkgs.find(q => q.name === 'alloc-no-stdlib').manifest_path);
+  if (p.name === 'alloc-stdlib' && pkgs.some(q => q.name === 'alloc-no-stdlib')) dir = path.dirname(pkgs.find(q => q.name === 'alloc-no-stdlib').manifest_path);
   const f = FILES.map(n => path.join(dir, n)).find(x => fs.existsSync(x));
   if (!f) { console.error(p.name + ' の許諾の文が見つかりません'); process.exit(1); }
   const text = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
   const lic = p.license || '';
   const multi = / OR |\//.test(lic);
-  const chosen = path.basename(f) === 'LICENSE-MIT' || !/BSD/.test(lic) ? 'MIT' : 'BSD-3-Clause';
+  const chosen = /MIT-0/.test(path.basename(f)) ? 'MIT-0' : /^LICENSE-MIT/.test(path.basename(f)) || !/BSD/.test(lic) ? 'MIT' : 'BSD-3-Clause';
   const authors = (p.authors || []).map(a => a.replace(/\s*<[^>]*>/, '')).join(', ');
   const label = `${p.name} ${p.version} (${lic}${authors ? '。作者: ' + authors : ''}${multi ? '。' + chosen + ' を選ぶ' : ''})`;
   if (!groups.has(text)) groups.set(text, []);
@@ -48,8 +53,33 @@ const stdMit = fs.readFileSync(path.join(sysroot, 'share', 'doc', 'rust', 'licen
 if (!groups.has(stdMit)) groups.set(stdMit, []);
 groups.get(stdMit).push('Rust の標準ライブラリ (core・alloc・std と、その中のメモリーの割り当て dlmalloc。MIT OR Apache-2.0。MIT を選ぶ。The Rust Project Contributors)');
 
-const out = ['# 【追加 0.1018】rust/jxl (JPEG XL の復号) が使う crate の使用許諾。tools/jxl-licenses.mjs が書き、tools/jxl-jxr-pack.mjs が src/html/23-jxl-jxr-note.html に写す。',
+const out = [NAME === 'jxl' ? '# 【追加 0.1018】rust/jxl (JPEG XL の復号) が使う crate の使用許諾。tools/jxl-licenses.mjs が書き、tools/jxl-jxr-pack.mjs が src/html/23-jxl-jxr-note.html に写す。'
+  : `# 【追加 0.1193】rust/${NAME} (${WHAT}) が使う crate の使用許諾。node tools/jxl-licenses.mjs ${NAME} が書き、src/html/23-${NAME}-note.html にも同じ文を書く。`,
   '# 版は rust/Cargo.lock のとおり。二つ以上から選べるものは、GPL-3.0 と両立する MIT か BSD-3-Clause を選んだ。同じ文のものはまとめた。', ''];
 for (const [text, names] of groups) out.push('---- ' + names.join(' / ') + ' ----', '', text);
-fs.writeFileSync(path.join(root, 'rust', 'jxl', 'LICENSES.txt'), out.join('\n'));
-console.log('rust/jxl/LICENSES.txt を書きました (crate ' + pkgs.length + ' 個、文 ' + groups.size + ' 種)');
+fs.writeFileSync(path.join(root, 'rust', NAME, 'LICENSES.txt'), out.join('\n'));
+console.log('rust/' + NAME + '/LICENSES.txt を書きました (crate ' + pkgs.length + ' 個、文 ' + groups.size + ' 種)');
+
+// 【追加 0.1193】7z の部品は、HTML の中の注釈 (src/html/23-sevenz-note.html) もここで書く (大きさとハッシュは docs/wasm.txt から)
+if (NAME === 'sevenz') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('sevenz '));
+  if (!rec) { console.error('docs/wasm.txt に sevenz の行がありません (npm run wasm -- --only sevenz を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const zv = pkgs.find(p => p.name === 'zesven');
+  const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-sevenz-note.html'), `    <!-- =================================================================================================
+     【追加 0.1193】7z 書庫 (.7z) の展開部品。フォルダの中の 7z の目次を出すとき (src/common/sevenz.ts) に初めて展開する。起動時には読まない。
+     作り方は npm run wasm -- --only sevenz、使用許諾の文は node tools/jxl-licenses.mjs sevenz (このファイルもそれが書く)。
+
+     ・zesven ${zv.version} (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
+       PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
+       WebAssembly にしたもの (sevenz.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
+       並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-sevenz-note.html を書きました');
+}

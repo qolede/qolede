@@ -19,6 +19,7 @@ import { root, srcDir } from './assemble.mjs';
 const MODULES = [
   { name: 'inflate', pack: 'packs/qd-inflate-pack.b64' }, { name: 'sha256', pack: 'packs/qd-sha256-pack.b64' },   // 【変更 0.898】sha256 を足した
   { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
+  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?raw で読む
 ];
 const check = process.argv.includes('--check');
 const onlyAt = process.argv.indexOf('--only'), only = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;

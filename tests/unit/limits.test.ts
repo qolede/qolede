@@ -75,6 +75,7 @@ describe('確保の前に弾くヘルパー', () => {
 const ALLOW: [string, string | null, string][] = [
   ['cad-engine/dwg-hatch.ts', 'Math.abs(v) <= 1e8', '接線らしい実数の範囲 (形式の見分け)'],
   ['app/formats/points/point-read.ts', '64 * 1024 + 375', 'LAS の先頭だけ読む長さ'],
+  ['app/formats/points/point-read.ts', '? off * 1e6 : 1e9', 'LAS 1.5 の GPS 時刻の基準 (Adjusted Standard GPS Time は 10^9 秒、Offset GPS Time は 10^6 × Time Offset 秒。形式の決まり、0.1191)'],
   ['common/reader-context.ts', '(4 * 1024 * 1024)', '少しずつ読む 1 回の長さ'],
   ['app/formats/points/point-read.ts', 'e57Read(file, pos, 4 * 1024 * 1024)', 'E57 を少しずつ読む 1 回の長さ'],
   ['app/formats/points/point-read.ts', 'val < 32767', 'GeoTIFF の EPSG の番号の範囲 (形式の決まり)'],

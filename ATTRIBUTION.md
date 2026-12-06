@@ -88,6 +88,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | jxl-oxide | MIT (MIT と Apache-2.0 から選択) | [github.com/tirr-c/jxl-oxide](https://github.com/tirr-c/jxl-oxide) | JPEG XL の復号 (`rust/jxl` で WebAssembly に組む) |
 | moxcms・pxfm (jxl-oxide の中) | BSD-3-Clause (BSD-3-Clause と Apache-2.0 から選択) | [github.com/awxkee/moxcms](https://github.com/awxkee/moxcms) | JPEG XL の色の変換 |
 | そのほか jxl-oxide が使う Rust の crate (brotli-decompressor・bytemuck・num-traits・tracing など 9 個と Rust の標準ライブラリ) | MIT・BSD-3-Clause | [crates.io](https://crates.io/) | |
+| zesven | MIT (MIT と Apache-2.0 から選択) | [github.com/AndreyAkinshin/zesven](https://github.com/AndreyAkinshin/zesven) | 7z 書庫の展開 (`rust/sevenz` で WebAssembly に組む。0.1193 から) |
+| そのほか zesven が使う Rust の crate (lzma-rust2・ppmd-rust・libbz2-rs-sys・flate2・zlib-rs など 23 個) | Apache-2.0・MIT・MIT-0・Zlib・bzip2-1.0.6 | [crates.io](https://crates.io/) | 7z の LZMA・PPMd・BZip2・Deflate (全文は `rust/sevenz/LICENSES.txt`) |
 | jxrlib (@kreijstal/jxrlib-wasm) | BSD-2-Clause | [github.com/4creators/jxrlib](https://github.com/4creators/jxrlib) | JPEG XR (HD Photo) の復号 |
 | Leaflet | BSD-2-Clause | [github.com/Leaflet/Leaflet](https://github.com/Leaflet/Leaflet) | GeoJSON・KML・GML・Shapefile などの地図 |
 | Animated Glowing Gradient Border | MIT | [codepen.io/StarKnightt/pen/qBvXKwx](https://codepen.io/StarKnightt/pen/qBvXKwx) | 起動画面のボタンの光る縁 |
