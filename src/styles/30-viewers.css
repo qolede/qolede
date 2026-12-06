@@ -613,6 +613,8 @@
       .jtd-page .jtd-cols { display: flex; align-items: flex-start; }   /* 【追加 0.273】段組 (段の幅と段の間は JavaScript で決める) */
       .jtd-page .jtd-col { flex: none; min-width: 0; }
       .jtd-page .jtd-vbody { writing-mode: vertical-rl; width: fit-content; align-self: flex-end; }   /* 【追加 0.275】縦書きの本文 (右から左へ) */
+      .jtd-page .jtd-vcols { display: flex; flex-direction: column; align-items: flex-end; }   /* 【追加 0.1201】縦書きの段組 (段は上から下へ。段の高さと間は JavaScript で決める) */
+      .jtd-page .jtd-vcol { flex: none; }
       .jtd-page .jtd-ftbl { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0; }
       .jtd-page .jtd-ftbl td { padding: 0 1px; vertical-align: top; overflow-wrap: anywhere; }
       /* 【追加 0.261】表の 1 行は本文の 1 行なので、セルの中では折り返さない (はみ出しは見えたままにする。jtd_ezpz.js と同じ) */
