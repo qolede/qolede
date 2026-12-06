@@ -44,7 +44,7 @@ export * from './zip-children';
 
 const fmtBytes = (n: number) => FileInfo.fmt(n);
 /** 【追加 0.959】書庫の種類の呼び名 */
-export const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : 'ZIP');
+export const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : 'ZIP');   // 【変更 0.1193】7z
 
 export const ZipInFolder = {
   busy: false,

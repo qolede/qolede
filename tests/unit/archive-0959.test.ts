@@ -29,7 +29,7 @@ describe('archiveKind', () => {
     expect(archiveKind('x.tar.gz')).toBe('tgz');
     expect(archiveKind('x.tgz')).toBe('tgz');
     expect(archiveKind('x.csv.gz')).toBe('gz');
-    expect(archiveKind('x.7z')).toBe(null);
+    expect(archiveKind('x.7z')).toBe('7z');   // 【変更 0.1193】7z も開く
     expect(archiveKind('x.rar')).toBe(null);
     expect(archiveKind('x.svgz')).toBe(null);
   });

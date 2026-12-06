@@ -103,12 +103,13 @@
   {"ext":["ogg","oga"],"name":"Ogg 音声（Vorbis など）","desc":"Xiph.Org の Ogg コンテナに Vorbis などの音声を格納した形式。oga は音声だけの Ogg の拡張子。","spec":"Xiph.Org の Ogg（RFC 3533）＋Vorbis 符号化","url":"https://ja.wikipedia.org/wiki/Ogg"},
   {"ext":["opus"],"name":"Opus","desc":"低遅延で音声通話から音楽まで扱える非可逆圧縮の音声符号化。ふつうは Ogg コンテナに入れる。","spec":"RFC 6716（IETF）","url":"https://en.wikipedia.org/wiki/Opus_(audio_format)"},
   {"ext":["weba"],"name":"WebM 音声","desc":"WebM コンテナに Vorbis / Opus の音声だけを格納したもの。","spec":"Google の WebM 仕様（Matroska のサブセット）","url":"https://ja.wikipedia.org/wiki/WebM"}]},
- {"id":"archive","name":"書庫","note":"成果品のフォルダの中の ZIP・LZH・tar・gz・tar.gz・ifcZIP は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品の ZIP なら「電子成果品として開き直す」で開き直せる。ZIP のまま納品された成果品そのものは、起動画面の「ZIP を開く」で開く。7z・RAR は開けない。","rows":[{"ext":["zip"],"name":"ZIP","desc":"複数のファイルとフォルダを 1 つにまとめて圧縮する書庫の形式。オンライン電子納品の成果品や、打合せ簿・その他資料の添付をまとめるのに使われる。","spec":"PKWARE の APPNOTE（ZIP File Format Specification）、ISO/IEC 21320-1（文書の入れ物としての ZIP）","url":"https://ja.wikipedia.org/wiki/ZIP_(ファイルフォーマット)"},
+ {"id":"archive","name":"書庫","note":"成果品のフォルダの中の ZIP・LZH・tar・gz・tar.gz・7z・ifcZIP は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品の ZIP なら「電子成果品として開き直す」で開き直せる。ZIP のまま納品された成果品そのものは、起動画面の「ZIP を開く」で開く。7z・RAR は開けない。","rows":[{"ext":["zip"],"name":"ZIP","desc":"複数のファイルとフォルダを 1 つにまとめて圧縮する書庫の形式。オンライン電子納品の成果品や、打合せ簿・その他資料の添付をまとめるのに使われる。","spec":"PKWARE の APPNOTE（ZIP File Format Specification）、ISO/IEC 21320-1（文書の入れ物としての ZIP）","url":"https://ja.wikipedia.org/wiki/ZIP_(ファイルフォーマット)"},
   {"ext":["ifczip"],"name":"ifcZIP","desc":"IFC のファイルを ZIP で圧縮したもの。中身は ZIP で、IFC（.ifc）が入っている。広げた .ifc は IFC と同じに開く。","spec":"buildingSMART International（IFC の配布形式）","url":"https://technical.buildingsmart.org/standards/ifc/ifc-formats/"},
   {"ext":["lzh","lha"],"name":"LZH（LHA）","desc":"日本で広く使われた書庫の形式。平成 10 年代の成果品や添付に見られる。-lh0-（無圧縮）・-lh5-・-lh6-・-lh7- を展開する（-lh1- などの古い方式は取り出せない）。名前の文字コードは Shift_JIS が多い。","spec":"LHA の公開の仕様（ヘッダーのレベル 0・1・2）","url":"https://ja.wikipedia.org/wiki/LHA"},
   {"ext":["tar"],"name":"tar","desc":"複数のファイルとフォルダを圧縮せずに 1 つにまとめる書庫の形式。UNIX 系の環境で使われる。","spec":"POSIX.1（ustar・pax）","url":"https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット)"},
   {"ext":["gz"],"name":"gzip","desc":"1 つのファイルを圧縮する形式。中のファイルを 1 つ取り出す。","spec":"RFC 1952（IETF）","url":"https://ja.wikipedia.org/wiki/Gzip"},
-  {"ext":["tgz"],"name":"tar.gz","desc":"tar の書庫を gzip で圧縮したもの（拡張子 .tar.gz・.tgz）。","spec":"POSIX.1（tar）＋RFC 1952（gzip）","url":"https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット)"}]}];
+  {"ext":["tgz"],"name":"tar.gz","desc":"tar の書庫を gzip で圧縮したもの（拡張子 .tar.gz・.tgz）。","spec":"POSIX.1（tar）＋RFC 1952（gzip）","url":"https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット)"},
+  {"ext":["7z"],"name":"7z（7-Zip）","desc":"7-Zip の書庫の形式。圧縮率が高く、ソリッド（複数のファイルをまとめて圧縮）にできる。LZMA・LZMA2・PPMd・BZip2・Deflate と BCJ・BCJ2 などの前処理を展開する（暗号化したものは取り出せない）。","spec":"7-Zip の 7zFormat.txt（Igor Pavlov、公開）","url":"https://ja.wikipedia.org/wiki/7z"}]}];
       // ==== データここまで ====
       (function () {
         // カード → 一覧の群 (と拡張子の絞り込み)。管理ファイルは text の群の XML 系だけ、テキストはそれ以外
