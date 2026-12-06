@@ -364,20 +364,27 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       lt = "",
       lw = -1,
       frozen = false,   // 【追加 0.209】凍結した画層 (70 の 1 ビット目) は描かない (DWG と同じ)
-      tc = -1;   // 【追加 0.698】画層の実 RGB (420)。0.680 までは読まず、62 の色番号の色で描いていた (0.653 のレビューの X52)
+      tc = -1,   // 【追加 0.698】画層の実 RGB (420)。0.680 までは読まず、62 の色番号の色で描いていた (0.653 のレビューの X52)
+      xApp = '', ltr: number | null = null;   // 【追加 0.1182】画層の透明度 (拡張データ 1001 AcCmTransparency の 1071)
+    const mk = (n: string) => {
+      const ly = new CadLayer(n, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && n.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+      const a = EntityProperties.alphaOf(ltr);
+      if (a !== undefined && a >= 0 && a < 1) ly.alpha = a;
+      layers[n] = ly;
+    };
     // 【修正 0.209】370 は 1/100 mm (DWG の番号ではない)。0.208 は DWG の表で引いていたので 0.13 mm が 0.6 mm になっていた
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "TABLE") {
         if (i + 1 < codes.length && codes[i + 1].value.trim() === "LAYER") inTable = true;
       } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
-        if (inTable && inEntry && name) layers[name] = new CadLayer(name, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+        if (inTable && inEntry && name) mk(name);
         inTable = false;
         inEntry = false;
         name = null;
       } else if (inTable) {
         if (gc.code === 0 && gc.value.trim() === "LAYER") {
-          if (inEntry && name) layers[name] = new CadLayer(name, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && name.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+          if (inEntry && name) mk(name);
           inEntry = true;
           name = null;
           color = 7;
@@ -387,8 +394,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           lw = -1;
           frozen = false;
           tc = -1;
+          xApp = '';
+          ltr = null;
         } else if (inEntry) {
-          if (gc.code === 2) name = gc.value.trim();
+          if (gc.code === 1001) xApp = gc.value.trim().toUpperCase();
+          else if (gc.code === 1071 && xApp === 'ACCMTRANSPARENCY') ltr = parseInt(gc.value);
+          else if (gc.code >= 1000) { /* ほかの拡張データ */ }
+          else if (gc.code === 2) name = gc.value.trim();
           else if (gc.code === 70) frozen = (parseInt(gc.value) & 1) === 1;
           else if (gc.code === 6) lt = gc.value.trim();
           else if (gc.code === 62) {
@@ -807,9 +819,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       tc = -1,   // 【追加 0.580】実 RGB (420)
       lt = "",
       lw = -1,
-      lts = 1;   // 【追加 0.952】図形の線種の尺度 (48)
+      lts = 1,   // 【追加 0.952】図形の線種の尺度 (48)
+      tr: number | null = null;   // 【追加 0.1182】透明度 (440)
     for (const gc of codes) {
       if (gc.code === 5) h = gc.value.trim();
+      else if (gc.code === 440 && tr === null) tr = parseInt(gc.value);
       else if (gc.code === 48) lts = parseFloat(gc.value);
       else if (gc.code === 8) l = gc.value.trim();
       else if (gc.code === 6) lt = gc.value.trim();
@@ -828,6 +842,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const color = tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(c < 0 ? -c : c);
     const p = EntityProperties.of(h, l, color, lt, lwMm);
     if (Number.isFinite(lts) && lts > 0 && lts !== 1) p.ltScale = lts;
+    // 【追加 0.1182】透明度 (440)。0.1181 までは読まず、半透明の塗りも不透明に描いて下の線を隠した
+    const a = EntityProperties.alphaOf(tr);
+    if (a !== undefined && a !== 1) p.alpha = a;
     return p;
   }
   // -------------------------------------------------------------------------------------------------

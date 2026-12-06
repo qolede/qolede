@@ -199,6 +199,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   props.sxfColorCode = po.sxfColorCode;
   if (po.rasterIdx !== undefined) props.rasterIdx = po.rasterIdx;   // 【追加 0.575】
   if (po.ltScale !== undefined) props.ltScale = po.ltScale;   // 【追加 0.952】
+  if (po.alpha !== undefined) props.alpha = po.alpha;   // 【追加 0.1182】
   if (po.fixAt) props.fixAt = new Point2D(po.fixAt.x, po.fixAt.y);   // 【追加 0.974】SXF の矢印・点マーカの置き場所
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
@@ -259,6 +260,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
       // 実装なので、実質レイヤーの線幅・線種が一度も効いていなかった。
       layers[name] = new CadLayer((l as any).name, CadColor.of((l as any).color), (l as any).visible, (l as any).plottable,
         (l as any).lineTypeName || "", ((l as any).lineWeightMm === undefined ? -1.0 : (l as any).lineWeightMm));
+      if (typeof (l as any).alpha === 'number') layers[name].alpha = (l as any).alpha;   // 【追加 0.1182】
     }
   }
   const entities = (plain._entities || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
