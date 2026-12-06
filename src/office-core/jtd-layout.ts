@@ -5,7 +5,7 @@ import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, 
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -594,6 +594,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   縦書きの枠は右から左へ縦に組む。枠からはみ出た文字は出さない。表は組まない (枠の中の表は見本に無かった)
   const textBoxes: JtdxTextBox[] = (fm && fm.textBoxes) || [];
   const fixedFrames = new Set<number>((fm && fm.fixedFrames) || []);
+  const textFrames = new Set<number>((fm && fm.textFrames) || []);   // 【追加 0.1204】本文の領域から測る枠 (語 5 = 1)
   // 【追加 0.1022】回り込み (文字が枠をよけて流れる)。/Frame の語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い枠 (ezpzfile-jtd 0.5.14)。
   //   目印のある段落の、目印の前に枠と同じ大きさの浮き (CSS の float) を入れ、目印の行から下の行を枠の横の広いほうへ流す
   //   (ezpzfile-jtd も行ごとに枠の横の空きのいちばん広い所に組む)。横に 3 字分の空きが無ければ、画像・図形は文字を枠の下へ送る。
@@ -767,8 +768,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         .concat((model.vectors || []).filter(v => v.geometry && v.geometry.anchorByte === t.byteStart).map(v => [v, v.geometry, true] as [JtdVector, any, boolean]));
       const tbs = textBoxes.filter(tb => tb.frame && tb.frame.id === t.frameRef && !framed.has(tb));   // 【追加 0.1020】文字枠
       if (!objs.length && !tbs.length) continue;
+      // 【変更 0.1204】横書きで本文の領域から測る枠 (/Frame の語 5 = 1) は、目印が段落の途中にあっても段落の 1 行目から測る
+      // (ezpzfile-jtd 0.5.7・0.5.13 の layout.rs。目印のある行から測るのは語 5 が 1 でない枠だけ)。表のセルの中の目印は前のまま
+      const fromPara = !vert && t.frameRef !== undefined && textFrames.has(t.frameRef) && !fixedFrames.has(t.frameRef) && !a.closest('td');
+      const at: HTMLElement = (fromPara && a.closest<HTMLElement>('.ofd-p')) || a;
       let top = 0;
-      for (let e = a; e && e !== page.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
+      for (let e = at; e && e !== page.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
       const left = leftOf(a, page.el);   // 【追加 0.273】段組なら目印のある段の左端から
       // 【追加 0.1020】用紙に固定した枠 (/Frame の語 6 = 2) は、目印のある用紙の左上から測る (ezpzfile-jtd 0.5.14。一太郎ビューアで確かめた読み方)
       const fixed = t.frameRef !== undefined && fixedFrames.has(t.frameRef);
