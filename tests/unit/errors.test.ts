@@ -91,8 +91,10 @@ describe('当てた throw', () => {
       const code = fs.readFileSync(p, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
       return { user: (code.match(/new UserError\(/g) || []).length, format: (code.match(/new FormatError\(/g) || []).length, plain: (code.match(/new Error\(/g) || []).length };
     };
-    expect(count('src/app/formats/points/point-read.ts')).toMatchSnapshot();
-    expect(count('src/common/zip.ts')).toMatchSnapshot();
-    expect(count('src/tiff/tiff-decoder.ts')).toMatchSnapshot();
+    // 【変更 0.1131】数をこの中に書く。0.1130 までは toMatchSnapshot で、__snapshots__ はリポジトリに入れない (.gitignore) ので、
+    //   作業ツリーごとの古い控え (0.1118 で ZIP の数が 9・12 → 11・14 に増える前) と比べて落ちていた。投げる所を足したらここも直す
+    expect(count('src/app/formats/points/point-read.ts')).toEqual({ user: 17, format: 30, plain: 0 });
+    expect(count('src/common/zip.ts')).toEqual({ user: 11, format: 14, plain: 0 });
+    expect(count('src/tiff/tiff-decoder.ts')).toEqual({ user: 34, format: 19, plain: 0 });
   });
 });
