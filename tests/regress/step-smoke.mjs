@@ -1,7 +1,7 @@
 // 【追加 0.756】STEP・IGES・BREP の煙試験: 見本を開いて 3D が描かれること、部品の木と光り、起動時に wasm を読まないこと、
 // 読めないファイル・SXF の P21 を .stp にしたもの・3D の STEP を .p21 にしたものの扱いを確かめる。
 //   node tests/regress/step-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ] [STEP などの見本のフォルダ。各ファイルの結果を一覧にする]
-// 見本は npm の occt-import-js に付く試験用のファイル (node_modules/occt-import-js/test/testfiles)。
+// 見本は npm の @sunbox/occt-import-js (【変更 0.1127】) に付く試験用のファイル (node_modules/@sunbox/occt-import-js/test/testfiles)。
 // ブラウザは Edge。QD_CHROMIUM に実行ファイルを指すと、それを使う (Edge の無い所で)。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const html = process.argv[2], shots = process.argv[3], dir = process.argv[4];
-const T = 'node_modules/occt-import-js/test/testfiles/';
+const T = 'node_modules/@sunbox/occt-import-js/test/testfiles/';
 const rd = f => fs.readFileSync(T + f);
 const sxfHead = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 feature_mode'),'2;1');\nFILE_NAME('a.p21','2026-01-01',(''),(''),'','','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
 const files = [
