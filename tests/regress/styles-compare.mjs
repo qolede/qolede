@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const base = process.env.QD_BASE || path.resolve(here, '../../..');
 const [oldHtml, newHtml] = process.argv.slice(2).map(p => path.resolve(p));
 const fx = (f) => path.resolve(base, f);
-// 場面: [名前, 幅, 開くファイル (無ければ起動画面), 開いた後に開くファイル名, 追加の操作]
+// 場面: [名前, 幅, 開くファイル (無ければ起動画面), 開いた後に開くファイル名, 追加の操作, 【追加 0.1243】{ theme: 'white' か 'black', touch: 指の操作 (pointer: coarse) }]
 const SCENES = [
   ['起動画面', 1280, null],
   ['起動画面 (狭い)', 390, null],
@@ -26,11 +26,18 @@ const SCENES = [
   ['写真 (狭い)', 390, ['PHOTO/P0000001.JPG', 'PHOTO/P0000002.JPG'], 'P0000001.JPG'],
   ['設定を開く', 1280, ['PHOTO/P0000001.JPG'], 'P0000001.JPG', '#tb-settings'],
   ['信憑性確認', 1280, ['PHOTO/P0000001.JPG'], null, '#tb-auth'],
+  // 【追加 0.1243】CSS をカスケードレイヤー・light-dark() にしたとき、黒い表示 (headless の既定はシステムの色 = 白) と指の操作 (@media (pointer: coarse)) の場面も比べる
+  ['写真 (黒)', 1280, ['PHOTO/P0000001.JPG', 'PHOTO/P0000002.JPG'], 'P0000001.JPG', null, { theme: 'black' }],
+  ['図面 (黒)', 1280, ['電子成果品CADsample/@2Dxf.dxf'], '@2Dxf.dxf', null, { theme: 'black' }],
+  ['設定を開く (黒)', 1280, ['PHOTO/P0000001.JPG'], 'P0000001.JPG', '#tb-settings', { theme: 'black' }],
+  ['写真 (指)', 1280, ['PHOTO/P0000001.JPG', 'PHOTO/P0000002.JPG'], 'P0000001.JPG', null, { touch: true }],
+  ['写真 (指・狭い)', 390, ['PHOTO/P0000001.JPG', 'PHOTO/P0000002.JPG'], 'P0000001.JPG', null, { touch: true }],
+  ['写真の一覧 (黒・指)', 1280, ['PHOTO/P0000001.JPG', 'PHOTO/P0000002.JPG', 'PHOTO/P0000003.JPG'], null, null, { theme: 'black', touch: true }],
 ];
 
 async function capture(browser, html, scene) {
-  const [, width, files, open, click] = scene;
-  const ctx = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce', locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  const [, width, files, open, click, opt = {}] = scene;
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce', locale: 'ja-JP', timezoneId: 'Asia/Tokyo', hasTouch: !!opt.touch });
   await ctx.route(/^https?:/, r => r.abort());
   const page = await ctx.newPage();
   const data = (files || []).map(f => fs.readFileSync(fx(f)).toString('base64'));
@@ -52,6 +59,8 @@ async function capture(browser, html, scene) {
     if (open) { await page.waitForTimeout(400); await page.evaluate(n => { window.EDelivViewer.jumpToFileName(n); }, open); }
   }
   await page.waitForTimeout(2500);
+  // 【追加 0.1243】表示の色 (⚙ の白・黒) は ViewTheme が body の data-theme に書く。同じことをする
+  if (opt.theme) { await page.evaluate(t => document.body.setAttribute('data-theme', t), opt.theme); await page.waitForTimeout(300); }
   if (click) { await page.locator(click).first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(800); }
   const map = await page.evaluate(() => {
     const out = {};
@@ -84,7 +93,9 @@ async function capture(browser, html, scene) {
 const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 let total = 0;
 try {
-  for (const scene of SCENES) {
+  // 【追加 0.1243】QD_SCENE (正規表現) で場面を絞れる (例: QD_SCENE=黒)
+  const only = process.env.QD_SCENE ? new RegExp(process.env.QD_SCENE) : null;
+  for (const scene of SCENES.filter(s => !only || only.test(s[0]))) {
     const a = await capture(browser, oldHtml, scene), b = await capture(browser, newHtml, scene);
     const diffs = [];
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
@@ -95,7 +106,7 @@ try {
     // 版番号の欄は、文字の幅の分だけ大きさが違って当然
     const real = diffs.filter(d => !/#app-version|#qd-footer-ver|#qd-version/.test(d));
     console.log(`${scene[0]}: 要素 ${Object.keys(b).length}、違い ${real.length}` + (diffs.length !== real.length ? ` (版番号の欄 ${diffs.length - real.length} は除く)` : ''));
-    for (const d of real.slice(0, 15)) console.log('   ' + d);
+    for (const d of real.slice(0, Number(process.env.QD_SHOW || 15))) console.log('   ' + d);
     total += real.length;
   }
 } finally { await browser.close(); }

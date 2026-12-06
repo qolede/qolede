@@ -1,3 +1,4 @@
+      @layer qd-touch {   /* 【追加 0.1243】60-touch-ui.css の層 */
       /* =========================================================================
        [CSS] 9. 指の操作と画面の配置 (【追加 0.194】TouchUi)
        ========================================================================= */
@@ -37,7 +38,7 @@
         position: absolute;
         top: 0;
         bottom: 0;
-        left: 0;
+        inset-inline-start: 0;
         width: min(86vw, 380px) !important;
         z-index: 70;
         transform: translateX(-104%);
@@ -58,12 +59,12 @@
       @media (prefers-reduced-motion: reduce) { body.tree-drawer #sidebar { transition: none; } }
       /* ツリーとの境目: 線は細いまま、つかめる幅を左右に広げる */
       .resizer-h { position: relative; }
-      .resizer-h::before { content: ""; position: absolute; top: 0; bottom: 0; left: -6px; right: -6px; }
+      .resizer-h::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: -6px; inset-inline-end: -6px; }
       .resizer-h.is-dragging { background-color: #1976d2; }
       /* 右下の操作盤 (表示中のファイル用) */
       #view-dock {
         position: absolute;
-        right: 12px;
+        inset-inline-end: 12px;
         bottom: 12px;
         z-index: 56;
         display: flex;
@@ -82,15 +83,19 @@
         user-select: none;
       }
       #view-dock[hidden], #view-dock > [hidden] { display: none; }
-      #view-dock .tb-group { border-right: 1px solid #c9d2d8; padding: 0 calc(4px * var(--tb-scale)); }
-      #view-dock .tb-group:last-of-type, #view-dock .tb-group.dock-last { border-right: none; }
-      #view-dock #tb-thumbsize { min-width: 2.6em; text-align: center; }
+      #view-dock .tb-group { border-inline-end: 1px solid #c9d2d8; padding: 0 calc(4px * var(--tb-scale)); }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
+      #view-dock .tb-group:last-of-type, #view-dock .tb-group.dock-last { border-inline-end: none; }
+
+      }
+      @layer qd-touch {       #view-dock #tb-thumbsize { min-width: 2.6em; text-align: center; }
       /* 【変更 0.927】操作盤とページ送り・文字の帯が重ならないよう積む決まりは、部品の置き場 (PanelPlace) に移した (70-polish.css の末尾) */
       /* 設定 (⚙) */
       #settings-pop {
         position: fixed;
         top: calc(48px * var(--tb-scale));
-        right: 10px;
+        inset-inline-end: 10px;
         z-index: 200;
         /* 【修正 0.902】幅に余白と枠を含める。0.901 までは余白 28px + 枠 2px が幅の外に足され、スマホ幅で左端 24px が画面の外へ
            切れた (0.877 のレビューの U8)。広い画面での見た目を変えないよう、上限は 420 → 450 にした */
@@ -98,7 +103,7 @@
         width: min(450px, calc(100vw - 20px));
         /* 【修正 0.903】下端を画面の中に収める (0.877 のレビューの K14)。0.902 までは上端 (ツールバーの高さ) を見ずに 100vh - 80px と
            していたので、ツールバーの大きさを上げたときや、高さの小さい画面 (200% に拡大したときなど) で下端が画面の外へ出た */
-        max-height: calc(100vh - 48px * var(--tb-scale) - 10px);
+        max-height: calc(100dvh - 48px * var(--tb-scale) - 10px);
         overflow: auto;
         padding: 10px 14px;
         border-radius: 8px;
@@ -124,7 +129,7 @@
       #settings-pop .pop-close {
         position: absolute;
         top: 4px;
-        right: 4px;
+        inset-inline-end: 4px;
         width: 32px;
         height: 32px;
         border: none;
@@ -135,15 +140,19 @@
         line-height: 1;
         cursor: pointer;
       }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #settings-pop .pop-close:hover, #settings-pop .pop-close:focus-visible { background: #eceff1; color: #263238; }
-      @media (pointer: coarse) { #settings-pop .pop-close { width: 44px; height: 44px; top: 0; right: 0; } }
+
+      }
+      @layer qd-touch {       @media (pointer: coarse) { #settings-pop .pop-close { width: 44px; height: 44px; top: 0; inset-inline-end: 0; } }
       #settings-pop .set-row { display: grid; align-items: start; padding: 8px 0; border-top: 1px solid #e0e6ea; }
       #settings-pop .set-label { font-weight: bold; }
       /* 【追加 0.556】保存されるかの札 */
-      #settings-pop .set-keep { margin-left: 8px; font-size: 10.5px; font-weight: normal; color: #546e7a; }   /* 【修正 0.903】#607d8b (4.4) → #546e7a (5.4。K12) */
+      #settings-pop .set-keep { margin-inline-start: 8px; font-size: 10.5px; font-weight: normal; color: #546e7a; }   /* 【修正 0.903】#607d8b (4.4) → #546e7a (5.4。K12) */
       #settings-pop #set-mode-note .set-keep { color: #b45309; }
       #settings-pop .set-value { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-      #settings-pop .tb-group { border-right: none; padding: 0; }
+      #settings-pop .tb-group { border-inline-end: none; padding: 0; }
       #settings-pop .set-note { font-size: 11.5px; color: #546e7a; line-height: 1.5; }   /* 【修正 0.903】K12 */
       #settings-pop select { font-size: calc(13px * var(--tb-scale)); min-height: calc(28px * var(--tb-scale)); }
       #settings-pop label { display: inline-flex; align-items: center; gap: 4px; }
@@ -158,7 +167,7 @@
         #crumbs { min-height: 36px; font-size: 14px; }
         #crumbs .crumb, #crumbs .crumb-cur { padding: 8px 8px; }
         .resizer-h { width: 10px; }
-        .resizer-h::before { left: -10px; right: -10px; }
+        .resizer-h::before { inset-inline-start: -10px; inset-inline-end: -10px; }
         #settings-pop input[type="checkbox"] { width: 22px; height: 22px; }
       }
       /* 【追加 0.202】右下の操作盤: ファイルの位置・倍率の表示と選択、ページの見出し */
@@ -191,9 +200,9 @@
       #settings-pop input[type="radio"] { margin: 0 4px 0 0; }
       @media (pointer: coarse) {
         :root { --tree-row-h: 44px; }
-        #tb-search-clear { right: 0; align-items: center; justify-content: center; font-size: 20px; }
+        #tb-search-clear { inset-inline-end: 0; align-items: center; justify-content: center; font-size: 20px; }
         #tb-search-clear[style*="block"] { display: flex !important; }
-        .help-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; top: 6px; right: 6px; }
+        .help-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; top: 6px; inset-inline-end: 6px; }
         #zoom-menu button { min-height: 44px; }
         #settings-pop input[type="radio"] { width: 22px; height: 22px; }
         #settings-pop .set-value label { min-height: 40px; }
@@ -202,13 +211,13 @@
       #print-pop {
         position: fixed;
         top: calc(48px * var(--tb-scale));
-        right: 10px;
+        inset-inline-end: 10px;
         z-index: 210;
         box-sizing: border-box;   /* 【修正 0.902】設定のパネルと同じ (U8)。上限は 440 → 470 */
         width: min(470px, calc(100vw - 20px));
         /* 【修正 0.903】下端を画面の中に収める (0.877 のレビューの K14)。0.902 までは上端 (ツールバーの高さ) を見ずに 100vh - 80px と
            していたので、ツールバーの大きさを上げたときや、高さの小さい画面 (200% に拡大したときなど) で下端が画面の外へ出た */
-        max-height: calc(100vh - 48px * var(--tb-scale) - 10px);
+        max-height: calc(100dvh - 48px * var(--tb-scale) - 10px);
         overflow: auto;
         padding: 10px 14px;
         border-radius: 8px;
@@ -222,7 +231,7 @@
       #print-pop h2 { margin: 0 0 6px; font-size: 14px; }
       #print-pop .pr-what { margin: 0 0 6px; word-break: break-all; }
       /* 【追加 0.863】印刷の予告の 1 行 (改良案 U19) */
-      #print-pop .pr-preflight { margin: 0 0 8px; padding: 4px 8px; border-left: 3px solid #1976d2; background: #f3f8fd; font-weight: bold; font-size: 12.5px; }
+      #print-pop .pr-preflight { margin: 0 0 8px; padding: 4px 8px; border-inline-start: 3px solid #1976d2; background: #f3f8fd; font-weight: bold; font-size: 12.5px; }
       #print-pop .pr-preflight[hidden] { display: none; }
       #print-pop .set-row { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid #e0e6ea; }
       #print-pop .set-label { padding-top: 5px; font-weight: bold; }
@@ -244,18 +253,18 @@
       #print-pop .pr-album-cover summary { cursor: pointer; font-weight: bold; }
       #print-pop .pr-album-cv { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
       #print-pop .pr-album-cv input { flex: 1; min-width: 0; max-width: 70%; font-size: 13px; }
-      #print-pop .pr-album-checks { margin: 6px 0; padding: 4px 8px; border-left: 3px solid #f9a825; background: #fff8e1; max-height: 150px; overflow: auto; }
-      #print-pop .pr-album-checks ul { margin: 2px 0 0; padding-left: 1.4em; }
+      #print-pop .pr-album-checks { margin: 6px 0; padding: 4px 8px; border-inline-start: 3px solid #f9a825; background: #fff8e1; max-height: 150px; overflow: auto; }
+      #print-pop .pr-album-checks ul { margin: 2px 0 0; padding-inline-start: 1.4em; }
       #print-pop .pr-album-busy { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-weight: bold; }
       #print-pop .pr-album-busy[hidden] { display: none; }
-      .pa-measure { position: fixed; left: -100000px; top: 0; visibility: hidden; pointer-events: none; }
+      .pa-measure { position: fixed; inset-inline-start: -100000px; top: 0; visibility: hidden; pointer-events: none; }
       .pa-book { font-family: 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .pa-page { position: relative; box-sizing: border-box; width: 210mm; height: 296.4mm; padding: 14mm 10mm 12mm 15mm; overflow: hidden; background: #fff; break-after: page; break-inside: avoid; }
       .pa-page:last-child { break-after: auto; }
-      .pa-run { position: absolute; top: 6mm; left: 15mm; right: 10mm; display: flex; justify-content: space-between; gap: 4mm; padding-bottom: 0.8mm; border-bottom: 0.2mm solid #999; font-size: 7.5pt; color: #333; white-space: nowrap; }
+      .pa-run { position: absolute; top: 6mm; inset-inline-start: 15mm; inset-inline-end: 10mm; display: flex; justify-content: space-between; gap: 4mm; padding-bottom: 0.8mm; border-bottom: 0.2mm solid #999; font-size: 7.5pt; color: #333; white-space: nowrap; }
       .pa-run span { overflow: hidden; text-overflow: ellipsis; }
       .pa-run-l { font-weight: bold; flex: none; max-width: 55%; }
-      .pa-foot { position: absolute; left: 0; right: 0; bottom: 5mm; text-align: center; font-size: 8pt; color: #333; }
+      .pa-foot { position: absolute; inset-inline-start: 0; inset-inline-end: 0; bottom: 5mm; text-align: center; font-size: 8pt; color: #333; }
       .pa-head { box-sizing: border-box; height: 5mm; margin-bottom: 1mm; border-bottom: 0.3mm solid #333; font-size: 10pt; font-weight: bold; line-height: 4.6mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .pa-slot + .pa-head, .pa-slot + .pa-slot { margin-top: 4mm; }
       .pa-slot { display: flex; gap: 4mm; }
@@ -274,13 +283,13 @@
       .pa-cover-tbl { margin: 0 auto; border-collapse: collapse; font-size: 13pt; text-align: left; }
       .pa-cover-tbl th { width: 30mm; padding: 3.2mm 4mm 3.2mm 0; font-weight: normal; color: #333; vertical-align: top; border-bottom: 0.2mm solid #999; white-space: nowrap; }
       .pa-cover-tbl td { min-width: 95mm; max-width: 125mm; padding: 3.2mm 0; border-bottom: 0.2mm solid #999; overflow-wrap: anywhere; }
-      .pa-stamp { position: absolute; right: 10mm; bottom: 14mm; font-size: 8pt; color: #555; }
+      .pa-stamp { position: absolute; inset-inline-end: 10mm; bottom: 14mm; font-size: 8pt; color: #555; }
       /* 【追加 0.246】管理項目一覧の印刷 (prepareRecords)。印刷用の箱 (#print-root) の中でだけ使う */
       .pr-rec { font: 7.5pt 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .pr-rec .pr-rec-head { border: 0.3mm solid #666; padding: 2.5mm 3.5mm 1.5mm; margin: 0 0 3mm; }
       .pr-rec h1 { font-size: 14pt; margin: 0 0 1.5mm; letter-spacing: 0.03em; }
       .pr-rec .pr-rec-line { margin: 0 0 1mm; font-size: 8.5pt; line-height: 1.45; }
-      .pr-rec .pr-rec-item { display: inline-block; margin-right: 6mm; }
+      .pr-rec .pr-rec-item { display: inline-block; margin-inline-end: 6mm; }
       .pr-rec .pr-rec-item b { font-weight: normal; color: #444; }
       .pr-rec .pr-rec-tbl { border-collapse: collapse; table-layout: fixed; }
       .pr-rec .pr-rec-tbl thead { display: table-header-group; }
@@ -296,27 +305,31 @@
          ・右下の操作盤の ⛶ ⇔ ⇕ 1:1 は倍率メニューへまとめた (要素は残して隠すだけ)
          ・指で操作する画面: 押す部分を 44px に、使う頻度の低いボタンは「その他」へ */
       :root { --tb-scale: 1; --tb-bottom: 48px; }
-      #settings-pop, #print-pop { top: calc(var(--tb-bottom) + 6px); max-height: calc(100vh - var(--tb-bottom) - 16px); }
+      #settings-pop, #print-pop { top: calc(var(--tb-bottom) + 6px); max-height: calc(100dvh - var(--tb-bottom) - 16px); }
       #settings-pop .set-row { grid-template-columns: 1fr; gap: 4px; }
       #settings-pop .set-label { padding-top: 0; }
       #view-dock #tb-fit-both, #view-dock #tb-fit-width, #view-dock #tb-fit-height, #view-dock #tb-zoom-100 { display: none; }
       /* 【追加 0.213】表示の回転。狭くて操作盤が折り返すときは倍率のメニューへ移す */
       #view-dock.rot-in-menu #dock-rot { display: none; }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #view-dock #dock-rotdeg { font-variant-numeric: tabular-nums; padding: 0 2px; }
-      #zoom-menu button:disabled { opacity: .4; cursor: default; background: none; }
+
+      }
+      @layer qd-touch {       #zoom-menu button:disabled { opacity: .4; cursor: default; background: none; }
       #zoom-menu .zm-sep { border-top: 1px solid #e0e6ea; margin: 3px 0; }
-      #tb-search-count { font-size: calc(12px * var(--tb-scale)); color: #546e7a; white-space: nowrap; padding-left: calc(4px * var(--tb-scale)); }
+      #tb-search-count { font-size: calc(12px * var(--tb-scale)); color: #546e7a; white-space: nowrap; padding-inline-start: calc(4px * var(--tb-scale)); }
       #tb-search-count[hidden] { display: none; }
       #tb-more { display: none; }
       #more-pop {
         position: fixed;
         top: calc(var(--tb-bottom) + 6px);
-        right: 10px;
+        inset-inline-end: 10px;
         z-index: 205;
         display: flex;
         flex-direction: column;
         min-width: 12em;
-        max-height: calc(100vh - var(--tb-bottom) - 16px);
+        max-height: calc(100dvh - var(--tb-bottom) - 16px);
         overflow: auto;
         padding: 4px;
         border-radius: 8px;
@@ -341,8 +354,12 @@
       #more-pop button[hidden], #more-pop .zm-sep[hidden] { display: none; }
       #more-pop .zm-sep { border-top: 1px solid #e0e6ea; margin: 3px 0; }
       @media (pointer: coarse) {
-        #toolbar .tb-btn, #view-dock .tb-btn { min-height: 44px; min-width: 44px; }
-        #tb-search { height: 44px; width: auto; min-width: 120px; flex: 1 1 170px; }
+        } }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */ @media (pointer: coarse) { 
+      #toolbar .tb-btn, #view-dock .tb-btn { min-height: 44px; min-width: 44px; }
+
+      } }
+      @layer qd-touch { @media (pointer: coarse) {         #tb-search { height: 44px; width: auto; min-width: 120px; flex: 1 1 170px; }
         #toolbar .tb-group:has(#tb-search) { flex: 1 1 170px; min-width: 0; }
         #toolbar .tb-search-wrap { flex: 1 1 auto; min-width: 0; }
         #tb-search-clear { width: 44px; height: 44px; }
@@ -365,22 +382,30 @@
       #viewer-column { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
       #viewer-column > #content-pane { min-width: 0; min-height: 0; flex: 1 1 0; }
       #viewer-shelf { flex: 0 0 auto; background: var(--c-chrome); color: var(--c-text); }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #viewer-shelf:empty { display: none; }
-      #viewer-shelf #view-dock, #viewer-shelf #page-bar, #viewer-shelf #text-tools {
+
+      }
+      @layer qd-touch {       #viewer-shelf #view-dock, #viewer-shelf #page-bar, #viewer-shelf #text-tools {
         position: static; transform: none; width: 100%; max-width: none; box-sizing: border-box;
         border-radius: 0; box-shadow: none; margin: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;
       }
       #viewer-shelf #view-dock > *, #viewer-shelf #page-bar > * { flex-shrink: 0; }
-      #attr-host { position: absolute; top: calc(15px + var(--strip-off, 0px)); left: 15px; z-index: 60;
+      #attr-host { position: absolute; top: calc(15px + var(--strip-off, 0px)); inset-inline-start: 15px; z-index: 60;
         width: min(450px, calc(100% - 30px)); max-height: calc(100% - 30px - var(--strip-off, 0px));
         display: flex; flex-direction: column; background: var(--c-chrome); color: var(--c-text);
         border: 1px solid var(--c-line); border-radius: 8px; overflow: hidden; box-sizing: border-box; }
       #attr-host[hidden] { display: none; }
       #attr-host .attr-heading { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 12px; }
       #attr-close { font: inherit; color: inherit; background: transparent; border: 1px solid var(--c-line); padding: 6px 10px; cursor: pointer; }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #attr-host #overlay-attr { position: static; transform: none; min-width: 0; max-width: none;
         width: 100%; box-sizing: border-box; min-height: 0; max-height: none; flex: 1 1 auto; box-shadow: none; border: 0; border-radius: 0; }
-      #tree-controls { padding: 8px; flex: 0 0 auto; border-bottom: 1px solid var(--c-line); }
+
+      }
+      @layer qd-touch {       #tree-controls { padding: 8px; flex: 0 0 auto; border-bottom: 1px solid var(--c-line); }
       #tree-controls .tb-group { padding: 3px 0; border: 0; flex-wrap: wrap; }
       #tree-controls .tb-search-wrap { width: 100%; min-width: 0; }
       #tree-controls #tb-search { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -399,8 +424,8 @@
       .tb-order-note[hidden], .tb-order-help[hidden] { display: none; }
       .tb-order-help { font-size: 12px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--c-line, #b9c3ca);
         border-radius: 5px; padding: 4px 8px; max-height: 40vh; overflow: auto; }
-      .tb-order-help p, .tb-order-help ul { margin: 2px 0; } .tb-order-help ul { padding-left: 1.2em; }
-      .tb-order-live { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .tb-order-help p, .tb-order-help ul { margin: 2px 0; } .tb-order-help ul { padding-inline-start: 1.2em; }
+      .tb-order-live { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       @media (pointer: coarse) { #tb-order { height: 44px; font-size: 15px; } .tb-order-info { width: 44px; height: 44px; } }
       #sidebar #file-tree { min-height: 0; }
       @media print { #attr-host, #viewer-shelf, #tree-controls { display: none !important; } }
@@ -425,10 +450,17 @@
       #search-state-text { overflow-wrap: anywhere; min-width: 0; }
       #search-state button { font: inherit; color: inherit; background: transparent;
         border: 1px solid var(--c-line); border-radius: 4px; padding: 5px 8px; cursor: pointer; }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #content-pane.controls-narrow #view-dock { flex-wrap: nowrap; justify-content: flex-start;
-        left: 12px; right: 12px; max-width: none; overflow-x: auto; box-sizing: border-box; }
+        inset-inline-start: 12px; inset-inline-end: 12px; max-width: none; overflow-x: auto; box-sizing: border-box; }
+
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #content-pane.controls-narrow #view-dock > .tb-group { flex: 0 0 auto; }
-      #content-pane.controls-narrow #page-bar.show { left: 12px; right: 12px; transform: none;
+
+      }
+      @layer qd-touch {       #content-pane.controls-narrow #page-bar.show { inset-inline-start: 12px; inset-inline-end: 12px; transform: none;
         max-width: none; box-sizing: border-box; flex-wrap: nowrap; justify-content: flex-start;
         overflow-x: auto; }   /* 【変更 0.927】上下の位置は部品の置き場 (PanelPlace) が決める */
       #content-pane.controls-narrow #page-bar > * { flex-shrink: 0; }
@@ -456,7 +488,7 @@
         .pr-page svg { width: 100%; height: auto; }
         .pr-imgpage { display: flex; align-items: center; justify-content: center; }
         .pr-imgpage img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
-        .pr-footer { position: absolute; right: 4mm; bottom: 2.5mm; font: 7pt 'MS Gothic', monospace; color: #555; }
+        .pr-footer { position: absolute; inset-inline-end: 4mm; bottom: 2.5mm; font: 7pt 'MS Gothic', monospace; color: #555; }
         .pr-failnote { font: 14pt sans-serif; color: #000; line-height: 1.7; }   /* 【追加 0.786】直接印刷で写真を準備できなかったときの 1 枚 */
         .pr-plain, .pr-plain * { color: #000 !important; background-color: transparent !important; }
         pre.pr-target { white-space: pre-wrap !important; overflow-wrap: anywhere; font-size: 10pt !important; padding: 0 !important; }
@@ -465,7 +497,7 @@
         .pr-target .oc-loading, .pr-target .oc-bar { display: none !important; }
         .pr-target .jtd-note { display: none !important; }   /* 【追加 0.247】一太郎の注意書きは印刷しない */
         .pr-target .dt-bar, .pr-target .dt-more, .pr-target .ld-bar { display: none !important; }
-        .pr-target .dt-k { border-left-color: #ccc !important; }   /* 【追加 0.390】木の操作は印刷しない */
+        .pr-target .dt-k { border-inline-start-color: #ccc !important; }   /* 【追加 0.390】木の操作は印刷しない */
         /* 【追加 0.251】画面用の用紙の周りの余白と用紙の間を印刷では外す。用紙が紙とちょうど同じ高さなので、残すと
            はみ出して最後の用紙の前に白紙が入っていた (コードレビュー_0250 の R1)。Word 97-2003 の内蔵表示にも効く */
         .pr-target .ofd-doc { padding: 0 !important; gap: 0 !important; }
@@ -521,7 +553,7 @@
       .search-deep { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 2px; font-size: calc(12px * var(--tb-scale)); }
       #toolbar #search-kinds, #toolbar .search-deep { display: none; }
       /* 【追加 0.979】⚙ の説明の続き (「詳しく」) と、畳んだ「詳しい設定」(UIUX改良案 12) */
-      #settings-pop .set-note-more { font: inherit; font-size: 12px; padding: 0 4px; margin-left: 2px; border: 0; background: none;
+      #settings-pop .set-note-more { font: inherit; font-size: 12px; padding: 0 4px; margin-inline-start: 2px; border: 0; background: none;
         color: var(--c-accent-line, #1565c0); text-decoration: underline; cursor: pointer; }
       #settings-pop .set-sec-fold { font: inherit; font-weight: bold; border: 0; background: none; color: inherit; padding: 0; cursor: pointer; }
       #settings-pop:not(.set-searching) .set-sec.is-folded .set-row { display: none; }
@@ -534,9 +566,13 @@
       #tree-controls .tc-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
       #tree-controls .tc-row > .tb-group { padding: 0; flex: 0 0 auto; flex-wrap: nowrap; }
       #tree-controls .tc-toggle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; padding: 0 8px; }
-      #tree-controls .tc-row .tc-toggle { margin-left: auto; }
+      #tree-controls .tc-row .tc-toggle { margin-inline-start: auto; }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #tree-controls #tb-order-group[hidden] { display: none; }
-      #tree-controls #tb-order-group { padding: 4px 0 0; }
+
+      }
+      @layer qd-touch {       #tree-controls #tb-order-group { padding: 4px 0 0; }
       #tree-controls .tc-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 0; }
       #tree-controls .tc-search > .tb-search-wrap { flex: 1 1 120px; width: auto; }
       #tree-controls .tc-search #tc-filter-btn { flex: 0 0 auto; min-height: 32px; }
@@ -548,3 +584,4 @@
       body.tt-closed #text-tools:not(:has(> #text-note:not([hidden]))) { display: none; }
       #dock-text[hidden] { display: none; }
       #dock-mode #mode-auto[hidden] { display: none; }
+      }   /* @layer qd-touch */

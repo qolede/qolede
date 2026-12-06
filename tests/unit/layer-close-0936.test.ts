@@ -15,7 +15,7 @@ describe('レイヤパネルの「閉じる」', () => {
     expect(ts).toContain("if (e.key === 'Escape' && LayerPanel.open) { e.preventDefault(); e.stopPropagation(); LayerPanel.hide(); }");
   });
   test('見た目は属性の「閉じる」と同じ (操作盤のボタンの色)', () => {
-    expect(css).toContain('#overlay-layers .lp-head .lp-close { margin-left: 8px;');
+    expect(css).toContain('#overlay-layers .lp-head .lp-close { margin-inline-start: 8px;');
     expect(css).toContain('color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }');
   });
 });

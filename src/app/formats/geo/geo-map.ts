@@ -146,7 +146,7 @@ export function ensureLeafletCss() {
   if (!document.getElementById('qd-leaflet-css')) {
     const st = document.createElement('style');
     st.id = 'qd-leaflet-css';
-    st.textContent = leafletCss;
+    st.textContent = '@layer qd-vendor {\n' + leafletCss + '\n}';   // 【変更 0.1243】本体の CSS の層 (qd-base など) より弱い層に入れる (docs/css.md)
     document.head.appendChild(st);
   }
 }

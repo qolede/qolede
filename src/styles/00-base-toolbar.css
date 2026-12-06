@@ -1,3 +1,12 @@
+      /* 【追加 0.1243】カスケードレイヤー。優先の順をここで決める (後ろほど強い)。ファイルごとに 1 つの層 (qd-base … qd-polish) に入れた。
+         層をまたぐと、後ろの層の指定はセレクタが弱くても勝つ。同じ層の中は今までどおりセレクタの強さと書いた順で決まる。
+         qd-vendor は同梱のライブラリの CSS (Leaflet) の層で、いちばん弱い。層に入らない指定 (style 属性など) はどの層よりも強い。
+         0.1242 までは 8 ファイルの順だけで決まり、前のファイルの強いセレクタが後ろのファイルの弱いセレクタに勝っていた。
+         その関係を保つため、25 個の指定は別の層に入れてある (「【0.1243】」の注釈の所)。docs/css.md
+         【変更 0.1243】左右の margin・padding・border・left・right は論理プロパティ (…-inline-start・…-inline-end・inset-inline-…) に
+         書き換えた (横書き・左から右なので見え方は同じ。@keyframes の left と @page はそのまま) */
+      @layer qd-vendor, qd-base, qd-start, qd-chrome, qd-viewers, qd-panels, qd-folder, qd-touch, qd-polish;
+      @layer qd-base {   /* 【追加 0.1243】00-base-toolbar.css の層 */
 
       /* =========================================================================
        [CSS] 1. ベースレイアウト（画面全体を画面サイズに完全固定）
@@ -32,6 +41,12 @@
         --tree-guide-on: rgba(255, 255, 255, 0.4);
 }
 
+      /* 【追加 0.1243】light-dark(白の色, 黒の色) を使う部品は、黒の表示のとき color-scheme: dark にして黒の方の色を出す。
+         body 全体に付けるとボタン・入力欄・スクロールバーなどブラウザが描く部品の色まで変わるので、使う所だけに付ける
+         (0.1242 までの #sb-toolbar-size の 1 つもここへ) */
+      body[data-theme="black"] :is(#sb-toolbar-size, .tree-offspec, .tree-missing, .tree-hitfield, .tree-auth, .tree-insp,
+        .gallery-missing-badge, .rt-missing) { color-scheme: dark; }
+
       body[data-theme="white"] {
               --view-table-bg: #ffffff;
         --tree-bg: #ffffff;
@@ -40,7 +55,7 @@
       body {
         display: flex;
         flex-direction: column;
-        height: 100vh;
+        height: 100dvh;   /* 【変更 0.1243】100vh → 100dvh (スマホ・タブレットでアドレス欄の出入りに合わせる。机の上の画面では同じ) */
         margin: 0;
         /* font-family: system-ui, 'Segoe UI', Meiryo, sans-serif; */
         background: #222;
@@ -78,11 +93,11 @@
         align-items: center;
         gap: calc(3px * var(--tb-scale));
         padding: 0 calc(6px * var(--tb-scale));
-        border-right: 1px solid #c9d2d8;
+        border-inline-end: 1px solid #c9d2d8;
       }
 
       .tb-group:last-child {
-        border-right: none;
+        border-inline-end: none;
       }
 
       .tb-btn {
@@ -104,12 +119,16 @@
         cursor: not-allowed;
       }
 
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       .tb-btn.active {
         background: #1976d2;
         border-color: #1565c0;
         color: #fff;
       }
 
+      }
+      @layer qd-base { 
       .tb-swatch {
         width: calc(26px * var(--tb-scale));
         height: calc(22px * var(--tb-scale));
@@ -125,6 +144,8 @@
       }
 
       /* 【追加 0.223】背景色「システム」: 白と黒を斜めに分けた見本に文字を添える */
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       .tb-swatch.tb-swatch-system {
         width: auto;
         display: inline-flex;
@@ -137,7 +158,9 @@
         font-size: calc(12px * var(--tb-scale));
         white-space: nowrap;
       }
-      .tb-swatch-system .tb-swatch-chip {
+
+      }
+      @layer qd-base {       .tb-swatch-system .tb-swatch-chip {
         width: calc(16px * var(--tb-scale));
         height: calc(14px * var(--tb-scale));
         border-radius: calc(2px * var(--tb-scale));
@@ -168,7 +191,7 @@
         padding: 0;
         font: inherit;
         position: absolute;
-        right: calc(6px * var(--tb-scale));
+        inset-inline-end: calc(6px * var(--tb-scale));
         cursor: pointer;
         font-weight: bold;
         display: none;
@@ -185,4 +208,4 @@
         text-align: center;
         color: #546e7a;
       }
-
+      }   /* @layer qd-base */

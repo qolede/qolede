@@ -1,3 +1,4 @@
+      @layer qd-viewers {   /* 【追加 0.1243】30-viewers.css の層 */
       /* =========================================================================
        [CSS] 5. 右メインペイン ＆ 各種ビューワ要素
        ========================================================================= */
@@ -34,7 +35,7 @@
 
       #view-pdf { position: relative; flex-direction: column; overflow: hidden; background: var(--view-bg); outline: none; }
       #view-pdf:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
-      .pdf-tools { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 8px 14px; font-size: 12px; text-align: left; color: var(--view-fg); background: var(--view-panel); position: absolute; top: 0; left: 0; right: 0; z-index: 3; }
+      .pdf-tools { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 8px 14px; font-size: 12px; text-align: left; color: var(--view-fg); background: var(--view-panel); position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 3; }
       .pdf-tools a { color: inherit; }
       #view-pdf:not(.pdf-notice) .pdf-tools { display: none; }
       #pdf-stage { flex: 1 1 0; min-height: 0; overflow: hidden; position: relative; cursor: grab; touch-action: none; user-select: none; }
@@ -45,7 +46,7 @@
       #tb-pdf-mode input[type="checkbox"] { width: calc(13px * var(--tb-scale)); height: calc(13px * var(--tb-scale)); }
       #tb-pdf-mode button[aria-pressed="true"] { background: #2464a5; color: white; }
       /* 0.235: 表示領域いっぱいの 1 枚の canvas。ページと影は canvas の中に画面の画素ちょうどで描く */
-      #pdf-stage canvas { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; }
+      #pdf-stage canvas { display: block; position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; margin: 0; }
       #view-native { flex-direction: column; }
       #view-doc { width: 100%; flex: 1 1 0; min-height: 0; border: 0; background: white; }
       #native-pdf-help { padding: 6px 12px; background: #333; color: white; font-size: 12px; }
@@ -97,13 +98,13 @@
       #view-md h6 { opacity: 0.75; }
       #view-md .md-body > :first-child { margin-top: 0; }
       #view-md p, #view-md ul, #view-md ol, #view-md blockquote, #view-md pre, #view-md .md-table { margin: 0 0 1em; }
-      #view-md ul, #view-md ol { padding-left: 1.8em; }
+      #view-md ul, #view-md ol { padding-inline-start: 1.8em; }
       #view-md li > ul, #view-md li > ol { margin-bottom: 0; }
-      #view-md li.md-task, #view-md li.task-list-item { list-style: none; margin-left: -1.3em; }
+      #view-md li.md-task, #view-md li.task-list-item { list-style: none; margin-inline-start: -1.3em; }
       #view-md li.md-task input, #view-md li.task-list-item input { margin: 0 0.35em 0 0; vertical-align: -0.1em; }
       #view-md .footnotes { font-size: 0.9em; opacity: 0.85; }   /* 【追加 0.189】脚注 */
       #view-md .footnote-ref a { text-decoration: none; }
-      #view-md blockquote { padding: 0.1em 1em; border-left: 4px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
+      #view-md blockquote { padding: 0.1em 1em; border-inline-start: 4px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
       #view-md blockquote > :last-child { margin-bottom: 0; }
       #view-md code { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; font-size: 0.9em;
         padding: 0.1em 0.35em; border-radius: 4px; background: rgba(128, 128, 128, 0.18); }
@@ -146,8 +147,8 @@
       #view-md .dt-sel > .dt-h { background: var(--dt-sel); }
       #view-md .dt-h.dt-cur { background: var(--dt-cur); }
       /* 字下げの縦の線 (VS Code の字下げの目安と同じ考え。開いた枝だけ、選んだ行の入っている枝は少し濃く) */
-      #view-md .dt-k { margin-left: 0.55em; padding-left: 0.85em; border-left: 1px solid var(--dt-guide); }
-      #view-md .dt-k.dt-guide-on { border-left-color: var(--dt-guide-on); }
+      #view-md .dt-k { margin-inline-start: 0.55em; padding-inline-start: 0.85em; border-inline-start: 1px solid var(--dt-guide); }
+      #view-md .dt-k.dt-guide-on { border-inline-start-color: var(--dt-guide-on); }
       #view-md .dt-k[hidden] { display: none; }
       #view-md .dt-tg { display: inline-block; width: 1.2em; text-indent: 0; color: var(--dt-punc); }
       #view-md .dt-key { color: var(--dt-key); }
@@ -172,8 +173,8 @@
       /* 【追加 0.536】ボーリング柱状図 (BoringDraw)。紙のように白地で、縦横にスクロールする */
       #view-md .bd-wrap { flex: 1; min-height: 0; overflow: auto; background: var(--view-panel); }
       #view-md .bd-head { display: flex; flex-wrap: wrap; gap: 2px 22px; padding: 8px 12px; font-size: 13px; }
-      #view-md .bd-head b { font-weight: 600; opacity: .7; margin-right: 2px; }
-      #view-md .bd-bar { display: flex; gap: 6px; padding: 0 12px 6px; position: sticky; left: 0; }
+      #view-md .bd-head b { font-weight: 600; opacity: .7; margin-inline-end: 2px; }
+      #view-md .bd-bar { display: flex; gap: 6px; padding: 0 12px 6px; position: sticky; inset-inline-start: 0; }
       #view-md .bd-bar button { font-size: 12px; padding: 2px 10px; cursor: pointer; }
       #view-md .bd-sheet { background: #fff; color: #222; display: inline-block; margin: 0 12px 12px; border: 1px solid #999; }
       #view-md .bd-sheet svg { display: block; }
@@ -187,10 +188,10 @@
       #view-md .ifc-find { font: inherit; width: 18em; max-width: 100%; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
       #view-md .ifc-count { opacity: 0.8; }
       #view-md .ifc-body { flex: 1; min-height: 0; display: flex; }
-      #view-md .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-right: 1px solid rgba(128, 128, 128, 0.35); }
-      #view-md .ifc-gl-info { position: absolute; left: 8px; top: 6px; right: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
-      #view-md .ifc-gl-load { position: absolute; left: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-md .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-right: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
+      #view-md .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
+      #view-md .ifc-gl-info { position: absolute; inset-inline-start: 8px; top: 6px; inset-inline-end: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
+      #view-md .ifc-gl-load { position: absolute; inset-inline-start: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+      #view-md .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
       #view-md .ifc-side { flex: 0 1 28%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
       #view-md .ifc-h { display: flex; gap: 6px; align-items: baseline; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
       #view-md .ifc-h:hover { background: rgba(128, 128, 128, 0.12); }
@@ -198,7 +199,7 @@
       #view-md .ifc-tg { flex: none; width: 1em; opacity: 0.7; text-align: center; }
       #view-md .ifc-ty { flex: none; font-size: 0.82em; opacity: 0.65; }
       #view-md .ifc-cnt { flex: none; font-size: 0.82em; opacity: 0.55; }
-      #view-md .ifc-k { margin-left: 0.55em; padding-left: 0.6em; border-left: 1px solid rgba(128, 128, 128, 0.3); }
+      #view-md .ifc-k { margin-inline-start: 0.55em; padding-inline-start: 0.6em; border-inline-start: 1px solid rgba(128, 128, 128, 0.3); }
       #view-md .ifc-k[hidden] { display: none; }
       #view-md .ifc-more { margin: 2px 0 4px 1.2em; }
       #view-md .ifc-title, #view-md .sl-title { margin: 0 0 4px; font-size: 1.15em; font-weight: 600; }
@@ -221,8 +222,8 @@
       #view-md .sl-t td { white-space: pre-line; }
       @media (max-width: 720px) {
         #view-md .ifc-body { flex-direction: column; }
-        #view-md .ifc-gl { flex: 0 0 45%; border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-        #view-md .ifc-tree { flex: 1 1 25%; border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        #view-md .ifc-gl { flex: 0 0 45%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        #view-md .ifc-tree { flex: 1 1 25%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
         #view-md .ifc-side { flex: 1 1 30%; }
       }
       #view-md .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
@@ -236,17 +237,17 @@
       #view-md .gm-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px;
         line-height: 1.7; background: var(--view-panel); }
       #view-md .gm-msg-title { font-weight: bold; font-size: 1.1em; margin-bottom: 6px; }
-      #view-md .gm-msg-over { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); margin: 0; z-index: 1000; }
+      #view-md .gm-msg-over { position: absolute; inset-inline-start: 50%; top: 56px; transform: translateX(-50%); margin: 0; z-index: 1000; }
       /* 【追加 0.480】LandXML の図 (LandXmlDraw。#view-md の中に出す)。色は白・黒の地ごとに */
       #view-md .ld-view { position: relative; overflow: hidden; background: var(--view-panel); }
-      #view-md .ld-gl3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-      #view-md .ld-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #dfe3e6; }
-      #view-md .ld-gl-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 450; }
-      #view-md .ld-gl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+      #view-md .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+      #view-md .ld-map { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; background: #dfe3e6; }
+      #view-md .ld-gl-over { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 450; }
+      #view-md .ld-gl { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; }
       #view-md .ld-sum { flex: 0 0 auto; padding: 4px 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; }
       #view-md .ld-sum summary { cursor: pointer; }
       #view-md .ld-sum .dt-lx { margin: 6px 0 4px; }
-      #view-md .ld-svg { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
+      #view-md .ld-svg { position: absolute; inset-inline-start: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
         --ld-a: #ff9f40; --ld-g: #7bd88f; --ld-d: #ff9f40; --ld-grid: rgba(255, 255, 255, 0.14); --ld-lab: #b5bcc4; --ld-tin: rgba(255, 255, 255, 0.28); --ld-pt: #74c0fc; }
       body[data-theme="white"] #view-md .ld-svg { --ld-a: #d9480f; --ld-g: #2b8a3e; --ld-d: #d9480f; --ld-grid: rgba(0, 0, 0, 0.12); --ld-lab: #4a5258; --ld-tin: rgba(0, 0, 0, 0.3); --ld-pt: #1971c2; }
       #view-md .ld-svg.ld-drag { cursor: grabbing; }
@@ -267,7 +268,7 @@
       #view-md .ld-lab { fill: var(--ld-lab); font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--view-panel); stroke-width: calc(3 * var(--ld-px, 1)); stroke-linejoin: round; }   /* 縁は画面で 3 画素 (Stage.apply が --ld-px に 1 画素の長さを入れる。0.755 までは世界の長さで 3 だったため、拡大すると縁が巨大になり、文字や線を隠した) */
       #view-md .ld-axes { pointer-events: none; }
       #view-md .ld-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; border-top: 1px solid rgba(128, 128, 128, 0.35); font-size: 12px; }
-      #view-md .ld-legend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }
+      #view-md .ld-legend i { display: inline-block; width: 14px; height: 3px; margin-inline-end: 5px; vertical-align: middle; }
       #view-md .ld-bar select { font: inherit; font-size: 12.5px; max-width: 16em; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; padding: 1px 4px; }
       #view-md .ld-bar button:disabled { opacity: 0.45; cursor: default; }
       #view-md .gm-pop { border-collapse: collapse; font-size: 12px; }
@@ -291,14 +292,14 @@
         border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
       #view-shp3d .s3-bar select option { color: #222; background: #fff; }
       #view-shp3d .s3-view { flex: 1 1 auto; position: relative; min-height: 0; }
-      #view-shp3d .ld-gl3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+      #view-shp3d .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
       #view-geo .gm-bar button[aria-pressed="true"] { background: var(--c-accent, #1976d2); border-color: var(--c-accent-line, #1565c0); color: #fff; }
       #view-geo .gm-bar select.go-need { border-color: #e8590c; box-shadow: 0 0 0 2px rgba(232, 89, 12, 0.35); }
       #view-geo .gm-bar label { display: inline-flex; align-items: center; gap: 4px; }
       #view-geo .gm-info { opacity: 0.8; }
       #view-geo .gm-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.7; }
       #view-geo .go-body { flex: 1 1 auto; min-height: 0; display: flex; }
-      #view-geo .go-list { flex: 0 0 auto; width: 15em; max-width: 40%; overflow: auto; padding: 6px 0; border-right: 1px solid rgba(128, 128, 128, 0.35); }
+      #view-geo .go-list { flex: 0 0 auto; width: 15em; max-width: 40%; overflow: auto; padding: 6px 0; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
       #view-geo .go-head { padding: 2px 10px 6px; font-weight: bold; font-size: 12px; opacity: 0.8; }
       #view-geo .go-item { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 2px 6px; padding: 3px 10px; cursor: pointer; line-height: 1.35; }
       #view-geo .go-item:hover { background: rgba(128, 128, 128, 0.14); }
@@ -316,12 +317,12 @@
       #view-geo .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
       @media (max-width: 720px) {
         #view-geo .go-body { flex-direction: column; }
-        #view-geo .go-list { width: auto; max-width: none; max-height: 30%; border-right: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        #view-geo .go-list { width: auto; max-width: none; max-height: 30%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
       }
 
       /* 【追加 0.179】テキスト表示の操作 (右下に重ねる) */
       #text-tools {
-        position: absolute; right: 22px; bottom: 12px; z-index: 56; display: flex; flex-wrap: wrap; align-items: center;
+        position: absolute; inset-inline-end: 22px; bottom: 12px; z-index: 56; display: flex; flex-wrap: wrap; align-items: center;
         justify-content: flex-end; gap: 6px 14px; max-width: calc(100% - 60px); border-radius: 8px; color: #fff; background: rgba(0, 0, 0, 0.62); box-shadow: 0 3px 12px rgba(0, 0, 0, .35);
         backdrop-filter: blur(3px);
       }
@@ -336,11 +337,19 @@
         border: 1px solid rgba(255, 255, 255, 0.5);
       }
       #text-mode button:first-child { border-radius: 4px 0 0 4px; }
-      #text-mode button:last-child { border-left: none; }
-      /* 【追加 0.476】3 つ目の「地図」。隠れているときは「文字」を右端として角を丸める */
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
+      #text-mode button:last-child { border-inline-start: none; }
+
+      }
+      @layer qd-viewers {       /* 【追加 0.476】3 つ目の「地図」。隠れているときは「文字」を右端として角を丸める */
       #text-mode button[hidden] { display: none; }
-      #text-mode button + button { border-left: none; }
-      #text-mode button:not(:has(~ button:not([hidden]))) { border-radius: 0 4px 4px 0; }   /* 見えている最後のボタンの右を丸める (0.480) */
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
+      #text-mode button + button { border-inline-start: none; }
+
+      }
+      @layer qd-viewers {       #text-mode button:not(:has(~ button:not([hidden]))) { border-radius: 0 4px 4px 0; }   /* 見えている最後のボタンの右を丸める (0.480) */
 
       #view-unsupported {
         display: none;
@@ -427,28 +436,34 @@
         -webkit-tap-highlight-color: transparent;
       }
 
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #zone-left {
         top: 0;
         bottom: 0;
-        left: 0;
+        inset-inline-start: 0;
         width: 64px;
         display: flex;
         align-items: center;
         justify-content: flex-start;
-        padding-left: 8px;
+        padding-inline-start: 8px;
       }
 
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #zone-right {
         top: 0;
         bottom: 0;
-        right: 0;
+        inset-inline-end: 0;
         width: 64px;
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        padding-right: 8px;
+        padding-inline-end: 8px;
       }
 
+      }
+      @layer qd-viewers { 
       .nav-arrow {
         pointer-events: auto;
         cursor: pointer;
@@ -466,12 +481,16 @@
         -webkit-user-select: none;
       }
 
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       .nav-arrow:hover {
         color: #1976d2;
         background: rgba(25, 118, 210, 0.16);
         opacity: 1;
       }
 
+      }
+      @layer qd-viewers { 
       .nav-arrow:active {
         transform: scale(0.92);
       }
@@ -509,7 +528,7 @@
       }
       /* 図形・画像 (Excel・Word 共通) */
       .oc-shape { position: absolute; box-sizing: border-box; }
-      .oc-shape > .oc-geo { position: absolute; left: 0; top: 0; overflow: visible; }
+      .oc-shape > .oc-geo { position: absolute; inset-inline-start: 0; top: 0; overflow: visible; }
       .oc-pic { overflow: hidden; }
       .oc-pic > img { display: block; width: 100%; height: 100%; max-width: none; }
       .oc-fillpic { position: absolute; inset: 0; }
@@ -530,10 +549,10 @@
       .ocs-wrap { position: relative; background: #fff; }
       .ocs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; color: #000; background: #fff; }
       .ocs-grid td {
-        padding: 0; border-right: 1px solid #d9d9d9; border-bottom: 1px solid #d9d9d9; overflow: hidden;
+        padding: 0; border-inline-end: 1px solid #d9d9d9; border-bottom: 1px solid #d9d9d9; overflow: hidden;
         white-space: nowrap; vertical-align: bottom; line-height: 1.2;
       }
-      .ocs-nogrid .ocs-grid td { border-right-color: transparent; border-bottom-color: transparent; }
+      .ocs-nogrid .ocs-grid td { border-inline-end-color: transparent; border-bottom-color: transparent; }
       .ocs-grid td.ov { overflow: visible; }
       .ocs-grid .cv { display: flex; box-sizing: border-box; width: 100%; padding: 0 2px; overflow: hidden; }
       .ocs-grid .cv > span { white-space: pre; }
@@ -541,12 +560,12 @@
       .ocs-grid a { color: #0563C1; text-decoration: underline; }
       .ocs-grid th {
         padding: 0; background: #f3f3f3; color: #444; font: 11px/1 sans-serif; text-align: center;
-        border-right: 1px solid #c8c8c8; border-bottom: 1px solid #c8c8c8; overflow: hidden; white-space: nowrap;
+        border-inline-end: 1px solid #c8c8c8; border-bottom: 1px solid #c8c8c8; overflow: hidden; white-space: nowrap;
       }
       .ocs-grid th.ocs-ch { position: sticky; top: 0; z-index: 4; }
-      .ocs-grid th.ocs-rh { position: sticky; left: 0; z-index: 3; font-size: 10px; }
+      .ocs-grid th.ocs-rh { position: sticky; inset-inline-start: 0; z-index: 3; font-size: 10px; }
       .ocs-grid th.ocs-rh.ocs-fz { z-index: 5; }
-      .ocs-grid th.ocs-corner { position: sticky; top: 0; left: 0; z-index: 6; }
+      .ocs-grid th.ocs-corner { position: sticky; top: 0; inset-inline-start: 0; z-index: 6; }
       .ocs-grid th.ocs-fz { background: #e6eef7; }
       .ocs-grid td.ocs-fzc { position: sticky; z-index: 2; }
       /* 【追加 0.964】固定したセルは、塗りが無くても白で塗る (下を流れる行が透けて字が重なった。0.963 のレビュー F-1)。
@@ -554,7 +573,7 @@
       .ocs-fzc { background-color: #fff; }
       .ocs-virtual { overflow-anchor: none; }   /* 【追加 0.962】行の仮想化 */
       .ocs-grid tr.ocs-spacer > td { border: 0; padding: 0; background: transparent; }
-      .ocs-draw { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
+      .ocs-draw { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; z-index: 1; }
 
       /* ---- Word ---- */
       .ofd-doc {
@@ -611,7 +630,7 @@
       .jtd-page .jtd-ul > .jtd-sx { text-decoration: inherit; }   /* 【追加 0.414】下線は inline-block の中へは届かないので、箱が自分で引く (0.401〜0.413 は横の倍率のある字の下線が消えていた) */
       .jtd-page .jtd-tab { display: inline-block; font-size: 0; }   /* 【変更 0.803】中のタブの文字は幅を取らない */   /* 【追加 0.263】タブ (幅は字の桁から決める) */
       .jtd-page { position: relative; }   /* 【追加 0.267】ページ番号を用紙の下端から測って置く */
-      .jtd-page .jtd-pageno { position: absolute; left: 0; right: 0; text-align: center; line-height: 1; white-space: pre; }
+      .jtd-page .jtd-pageno { position: absolute; inset-inline-start: 0; inset-inline-end: 0; text-align: center; line-height: 1; white-space: pre; }
       .jtd-page .jtd-cols { display: flex; align-items: flex-start; }   /* 【追加 0.273】段組 (段の幅と段の間は JavaScript で決める) */
       .jtd-page .jtd-col { flex: none; min-width: 0; }
       .jtd-page .jtd-vbody { writing-mode: vertical-rl; width: fit-content; align-self: flex-end; }   /* 【追加 0.275】縦書きの本文 (右から左へ) */
@@ -623,10 +642,10 @@
       .jtd-page .jtd-ftbl td .ofd-p { white-space: pre; overflow-wrap: normal; }
       .jtd-page .jtd-ftbl td .jtd-vpart { overflow: visible; }   /* 【追加 0.1026】縦に結合したセルの、元の 1 行分の箱 */
       /* 【変更 0.261】罫線はセルの枠線ではなく、用紙に重ねた SVG (.jtd-rules) で引く */
-      .jtd-page .jtd-rules { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; fill: none; stroke: #222; }
+      .jtd-page .jtd-rules { position: absolute; inset-inline-start: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; fill: none; stroke: #222; }
       .jtd-page .jtd-frame { position: absolute; z-index: 1; display: block; margin: 0; }
       .jtd-page .jtd-frame.jtd-px { image-rendering: pixelated; }   /* 【追加 0.1205】広げた画像の点をぼかさない */
-      .jtd-page .jtd-bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: -1; display: block; margin: 0; pointer-events: none; }   /* 【追加 0.1024】ページの背景の絵 (用紙いっぱいに伸ばし、本文の下に。用紙を isolation で重なりの基準にする) */
+      .jtd-page .jtd-bg { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; z-index: -1; display: block; margin: 0; pointer-events: none; }   /* 【追加 0.1024】ページの背景の絵 (用紙いっぱいに伸ばし、本文の下に。用紙を isolation で重なりの基準にする) */
       .jtd-page.jtd-fmt { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
       .jtd-page .jtd-fnotes { position: absolute; font-size: .85em; }   /* 【追加 0.1025】脚注 (本文の領域の下端に、区切りの線の下へ) */
       .jtd-page .jtd-fnotes::before { content: ''; display: block; width: 33%; border-top: 1px solid currentColor; margin-bottom: 1mm; }
@@ -646,7 +665,7 @@
       .ofd-tbl tr.ofd-exact > td { overflow: hidden; }
       .ofd-tbl td.ofd-gap { border: none; padding: 0; }
       .ofd-shape { position: absolute; pointer-events: none; transform-origin: center; }   /* 【追加 0.417】RTF の図形 (用紙の上に重ねる) */
-      .ofd-shape-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+      .ofd-shape-svg { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
       .ofd-shape-text { position: absolute; inset: 0; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3; }
       .ofd-btlr { transform: rotate(180deg); }
       /* 【追加 0.1120】Word の数式 (OMML を MathML にしたもの)。書体は Word と同じ Cambria Math を先に */
@@ -667,7 +686,7 @@
       /* ライブラリ (@silurus/ooxml) で表示するときは、ライブラリが自分でスクロールする */
       #view-office.oc-libview { overflow: hidden; padding: 0; }
       .oc-lib { position: relative; width: 100%; height: 100%; }
-      .oc-busy { position: absolute; left: 0; top: 0; z-index: 5; margin: 12px; padding: 8px 14px; border-radius: 4px;
+      .oc-busy { position: absolute; inset-inline-start: 0; top: 0; z-index: 5; margin: 12px; padding: 8px 14px; border-radius: 4px;
         background: rgba(0, 0, 0, 0.62); color: #fff; }
 
       /* =========================================================================
@@ -676,7 +695,7 @@
       #page-bar {
         position: absolute;
         bottom: 14px;
-        left: 50%;
+        inset-inline-start: 50%;
         transform: translateX(-50%);
         z-index: 55;
         display: none;
@@ -756,7 +775,7 @@
         font-weight: bold;
         color: #64b5f6;
         display: inline-block;
-        margin-right: 8px;
+        margin-inline-end: 8px;
         vertical-align: top;
         min-width: 110px;
       }
@@ -776,7 +795,7 @@
         opacity: 0.85;
         border-bottom: 1px dotted currentColor;
       }
-      .attr-sub { padding-left: 12px; }
+      .attr-sub { padding-inline-start: 12px; }
       /* 【追加 0.1043】コードの値に添える意味 */
       .attr-code { opacity: 0.7; }
 
@@ -789,7 +808,7 @@
         cursor: pointer;
         font-size: 12px;
         font-weight: bold;
-        margin-left: 5px;
+        margin-inline-start: 5px;
         transition: background 0.2s;
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
       }
@@ -817,7 +836,7 @@
       #overlay-attr {
         position: absolute;
         top: calc(15px + var(--strip-off, 0px));
-        left: 15px;
+        inset-inline-start: 15px;
         z-index: 50;
         padding: 15px;
         color: #fff;
@@ -852,9 +871,16 @@
       #view-video:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
       /* 【追加 0.740】音声の再生 (AudioView)。音符のアイコン・ファイル名・再生の操作盤を真ん中に縦に並べる */
       #view-audio { width: 100%; height: calc(100% - var(--dock-h, 46px) - 24px); flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; }
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #view-audio-icon { width: 96px; height: 96px; }
+
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #view-audio-icon svg { width: 100%; height: 100%; }
-      #view-audio-name { max-width: 100%; font-size: 15px; font-weight: bold; overflow-wrap: anywhere; text-align: center; }
+
+      }
+      @layer qd-viewers {       #view-audio-name { max-width: 100%; font-size: 15px; font-weight: bold; overflow-wrap: anywhere; text-align: center; }
       #view-audio-player { width: min(560px, 100%); }
       #view-audio-player:focus-visible { outline: 2px solid #68aaff; outline-offset: 2px; border-radius: 28px; }
 
@@ -873,25 +899,25 @@
       #view-points { position: relative; overflow: hidden; background: var(--view-panel); outline: none; }
       #view-points:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
       .pv-host { position: relative; }
-      .pv-wrap { position: absolute; left: 0; top: 0; right: 0; bottom: 0; color: var(--view-fg); }
-      .pv-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+      .pv-wrap { position: absolute; inset-inline-start: 0; top: 0; inset-inline-end: 0; bottom: 0; color: var(--view-fg); }
+      .pv-canvas { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
       .pv-canvas:active { cursor: grabbing; }
       .pv-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.7; background: var(--view-panel); }
       .pv-msg-title { font-weight: bold; font-size: 1.1em; margin-bottom: 6px; }
       .pv-bar { height: 6px; margin-top: 10px; background: rgba(128, 128, 128, 0.3); border-radius: 3px; overflow: hidden; }
       .pv-bar i { display: block; height: 100%; width: 0; background: #3fb6a8; }
-      .pv-tools { position: absolute; left: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; background: rgba(30, 30, 30, 0.72); color: #eee; }
+      .pv-tools { position: absolute; inset-inline-start: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; background: rgba(30, 30, 30, 0.72); color: #eee; }
       .pv-tools select, .pv-tools button { font-size: 12.5px; }
       .pv-tools label { display: inline-flex; align-items: center; gap: 3px; }
-      .pv-info { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.5; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; max-width: calc(100% - 16px); }
-      .pv-hint { position: absolute; right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 11.5px; background: rgba(30, 30, 30, 0.6); color: #ddd; pointer-events: none; }
+      .pv-info { position: absolute; inset-inline-start: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.5; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; max-width: calc(100% - 16px); }
+      .pv-hint { position: absolute; inset-inline-end: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 11.5px; background: rgba(30, 30, 30, 0.6); color: #ddd; pointer-events: none; }
       @media (max-width: 760px) { .pv-hint { display: none; } }
       /* 【修正 0.902】操作盤が内容に重なっているときは、その上に置く (動画・ページ送りと同じ)。0.901 まではスマホ幅で左下の情報が
          操作盤の真下に隠れ、広い画面では右下の説明が半分隠れた (0.877 のレビューの U5)。
          【変更 0.927】積み方は部品の置き場 (PanelPlace) が決める (操作盤と同じ置き場のときだけ、その上に積む) */
-      .pv-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+      .pv-over { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
       /* 【追加 0.1071】点群の色・分類の欄と凡例 */
-      .pv-side { position: absolute; right: 8px; top: 8px; bottom: 100px; z-index: 1001; width: 300px; max-width: calc(100% - 16px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+      .pv-side { position: absolute; inset-inline-end: 8px; top: 8px; bottom: 100px; z-index: 1001; width: 300px; max-width: calc(100% - 16px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
       .pv-side > * { pointer-events: auto; flex: 0 1 auto; min-height: 0; }
       .pv-panel { overflow: auto;
         padding: 6px 10px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.5; background: rgba(30, 30, 30, 0.88); color: #eee; }
@@ -915,7 +941,7 @@
       .pv-cls > span:nth-child(3) { flex: 1 1 auto; }
       .pv-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(128, 128, 128, 0.7); flex: 0 0 auto; }
       .pv-num { font-variant-numeric: tabular-nums; opacity: 0.85; }
-      .pv-legend { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 999; border-radius: 6px; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
+      .pv-legend { position: absolute; inset-inline-start: 8px; top: 50%; transform: translateY(-50%); z-index: 999; border-radius: 6px; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
       .pv-legend[hidden] { display: none; }
       /* 【追加 0.1072】測った結果の一覧 (右下) */
       .pv-results { overflow: auto;
@@ -929,10 +955,10 @@
       .pv-res-head button { padding: 0 6px; }
       .pv-res-empty { opacity: 0.7; }
       /* 【追加 0.1073】断面図 (下に出す)。出ているあいだは情報・右の列をその上に */
-      .pv-prof { position: absolute; left: 8px; right: 8px; bottom: 64px; height: 40%; min-height: 180px; z-index: 1002; display: flex; flex-direction: column;
+      .pv-prof { position: absolute; inset-inline-start: 8px; inset-inline-end: 8px; bottom: 64px; height: 40%; min-height: 180px; z-index: 1002; display: flex; flex-direction: column;
         border-radius: 8px; overflow: hidden; background: rgba(30, 30, 30, 0.92); color: #eee; font-size: 12.5px; }
       .pv-prof-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 8px; }
-      .pv-prof-bar b { margin-right: 4px; }
+      .pv-prof-bar b { margin-inline-end: 4px; }
       .pv-prof-bar button, .pv-prof-bar select { font-size: 12.5px; }
       .pv-prof-canvas { flex: 1 1 auto; min-height: 0; width: 100%; display: block; touch-action: none; cursor: crosshair; }
       .pv-prof-info { padding: 3px 8px; font-variant-numeric: tabular-nums; }
@@ -941,22 +967,22 @@
       .pv-has-prof .pv-hint { display: none; }
       .pv-tools input[type="range"] { width: 110px; }
       .pv-tools button[aria-pressed="true"] { background: #2464a5; color: #fff; }
-      .pv-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; background: #dfe3e6; }
-      .pv-map-pts { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 450; }
+      .pv-map { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; z-index: 1; background: #dfe3e6; }
+      .pv-map-pts { position: absolute; inset-inline-start: 0; top: 0; pointer-events: none; z-index: 450; }
       .pv-tools, .pv-info, .pv-hint { z-index: 1000; }
       /* 【追加 0.958】グリッドデータの段彩・3D (GridView)。操作・情報・説明は点群 (pv-) と同じ部品 */
-      .gv-3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-      .gv-3d .ld-gl3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-      .gv-legend { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 1000; padding: 6px 8px; border-radius: 6px; font-size: 11.5px; line-height: 1.4; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
+      .gv-3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; }
+      .gv-3d .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+      .gv-legend { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); z-index: 1000; padding: 6px 8px; border-radius: 6px; font-size: 11.5px; line-height: 1.4; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; }
       .gv-legrow { display: flex; gap: 6px; align-items: stretch; }
       .gv-bar { width: 16px; height: 140px; border: 1px solid rgba(255, 255, 255, 0.4); }
       .gv-labs { display: flex; flex-direction: column; justify-content: space-between; }
-      .gv-readout { position: absolute; right: 8px; top: 8px; z-index: 1000; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: rgba(30, 30, 30, 0.8); color: #fff; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .gv-readout { position: absolute; inset-inline-end: 8px; top: 8px; z-index: 1000; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: rgba(30, 30, 30, 0.8); color: #fff; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
       @media (max-width: 760px) { .gv-legend { top: auto; bottom: 64px; transform: none; } .gv-readout { top: auto; bottom: 8px; white-space: normal; } }
 
       /* 【追加 0.841】SHA-256 の行 (FileHash) */
       .attr-hash-hex { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; word-break: break-all; }
-      .attr-hash-btn { font: inherit; font-size: 0.85em; margin-left: 4px; padding: 1px 8px; cursor: pointer; }
+      .attr-hash-btn { font: inherit; font-size: 0.85em; margin-inline-start: 4px; padding: 1px 8px; cursor: pointer; }
       .attr-hash-cmp { font-family: ui-monospace, Consolas, monospace; font-size: 0.85em; width: min(100%, 30em); margin-top: 4px; }
       .attr-hash-res.ok { font-weight: bold; }
       .attr-hash-res.ng { font-weight: bold; color: #c62828; }
@@ -968,5 +994,5 @@
       #view-md .dt-targets { display: inline-flex; gap: 2px; }
       #view-md .dt-targets button.active { font-weight: bold; text-decoration: underline; }
       /* 【追加 0.1017】WebGL2 の描画部品が止まったときの知らせ (src/app/shell/gl-note.ts)。絵の上に重ねる */
-      .qd-gl-lost { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); z-index: 5; max-width: min(36em, 90%); padding: 12px 16px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.6; background: var(--view-panel); color: inherit; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-
+      .qd-gl-lost { position: absolute; inset-inline-start: 50%; top: 24px; transform: translateX(-50%); z-index: 5; max-width: min(36em, 90%); padding: 12px 16px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.6; background: var(--view-panel); color: inherit; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+      }   /* @layer qd-viewers */
