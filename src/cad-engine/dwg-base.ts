@@ -18,10 +18,10 @@ import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
 import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 0.1215】
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
+import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { annotArrow, buildMesh, buildMLeader, buildOleFrame, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { annotArrow, buildMesh, buildMLeader, buildOleFrame, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -44,11 +44,12 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport' | 'leader';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport' | 'leader' | 'mtextbg';
   fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
   frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)
   leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number };   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
+  bg?: { flags: number; scale: number; fill: CadColor | null };   // 【追加 0.1222】MTEXT の背景
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
   table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
@@ -964,6 +965,10 @@ export class BaseDwgParser {
       if (pend && pend.kind === 'mpolygon' && pend.fill && ent0.length) (ent0[0] as CadEntity).properties().color = pend.fill;
       return ent0 as CadEntity[];
     }
+    if (pend && pend.kind === 'mtextbg' && pend.bg && ent0 instanceof CadMtext) {   // 【追加 0.1222】MTEXT の背景 (DXF と同じ組み立て)
+      const mt = finish(ent0) as CadMtext;
+      return mtextBackground(mt, pend.bg.flags, pend.bg.scale, pend.bg.fill, mt.properties()) || mt;
+    }
     return finish(ent0);
   }
   // -------------------------------------------------------------------------------------------------
@@ -1399,6 +1404,24 @@ export class BaseDwgParser {
       if (v >= 15) {
         try { r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; }
         catch (e) { ParseWarn.skip("BaseDwgParser.mtextSpacing", e); }
+        // 【追加 0.1222】背景 (R2004 以降。仕様書 20.4.46: 行送りの後に 1 ビット、背景の印 BL、印の 1 (R2018 からは 16 も) があれば
+        // 枠の倍率 BD・色 CMC・透過 BL)。0.1221 までは読まず、DXF (0.971) では塗る背景のマスクが DWG では出なかった。
+        // 並びは libdxfrw (GPL-2.0 以降) の DRW_MText::parseDwg とも同じ。読めなければ背景なしで文字だけ出す
+        if (v >= 18) {
+          try {
+            r.readBit();
+            const bf = r.readBL();
+            let sc = 1.5, fill: CadColor | null = null;
+            if ((bf & 1) || (v >= 32 && (bf & 16))) {
+              sc = r.readBD();
+              const cm = readDwgCmc(r, T, v);
+              r.readBL();   // 透過 (描かない)
+              if (cm.rgb !== null) fill = new CadColor(CadColor.RGB, (cm.rgb >> 16) & 255, (cm.rgb >> 8) & 255, cm.rgb & 255);
+              else if (cm.index > 0 && cm.index < 256) fill = CadColor.byIndex(cm.index);
+            }
+            if (bf & 19) this._pend = { kind: 'mtextbg', bg: { flags: bf, scale: sc, fill } };
+          } catch (e) { ParseWarn.skip("BaseDwgParser.mtextBackground", e); }
+        }
       }
     } else if (type === 1 || type === 2 || type === 3) { // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)・【追加 0.973】ATTDEF
       // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。

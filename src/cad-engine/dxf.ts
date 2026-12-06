@@ -11,7 +11,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotArrow, annotRawColor, buildMesh, buildMLeader, buildOleFrame, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotArrow, annotRawColor, buildMesh, buildMLeader, buildOleFrame, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
@@ -1521,24 +1521,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
       if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
       // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
-      // 文字の範囲は、幅は 41 (無ければ字数から見積もる)、高さは行の数 × 行送り (文字の高さの 5/3) で見積もる
+      // 【変更 0.1222】DWG と分け合う mtextBackground に移した。3 (色と図面の背景の色) は背景の色で隠し、16 (文字の枠) は枠を引く
       const bf = this.getNum(codes, 90, 0);
-      if ((bf & 3) && mt.h > 0) {
-        const lines = mt.plainText().split('\n');
-        const h = mt.h, W = mt.refW > 0 ? mt.refW : Math.max(...lines.map(l => Array.from(l).length)) * h * 0.8;
-        const H = h + (lines.length - 1) * h * 5 / 3 * (mt.spacing || 1);
-        const sc = this.getNum(codes, 45, 1.5), mg = Math.max(0, (sc > 0 ? sc : 1.5) - 1) * h;
-        const ap = mt.ap >= 1 && mt.ap <= 9 ? mt.ap : 1, col = (ap - 1) % 3, row = Math.floor((ap - 1) / 3);
-        const x0 = -col * W / 2 - mg, x1 = x0 + W + 2 * mg, y1 = row * H / 2 + mg, y0 = y1 - H - 2 * mg;
-        const a = mrot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = mt.pos;
-        const box = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c));
-        if (bf & 1) {
-          const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
-          const col0 = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Number.isFinite(ci) && ci > 0 && ci < 257 ? ci : 7);
-          const fp = EntityProperties.of(p.handle, p.layerName, col0, '', p.lineWeightMm);
-          return [new CadHatch([box], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp), mt];
-        }
-        return [new CadWipeout(box, false, p), mt];
+      if (bf & 19) {
+        const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
+        const fill = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : (Number.isFinite(ci) && ci > 0 && ci < 257 ? CadColor.byIndex(ci) : null);
+        const bg = mtextBackground(mt, bf, this.getNum(codes, 45, 1.5), fill, p);
+        if (bg) return bg;
       }
       return mt;
     }
