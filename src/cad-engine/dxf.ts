@@ -87,11 +87,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 多バイト文字を含む列がたまたま正しい UTF-8 になることはまず無いので、
       // 成功したら UTF-8 とみなしてよい。
       // 【変更 0.598】正しくないバイトは必ず置換文字 U+FFFD になるので、それが無ければ確かめ直さない
+      // 【変更 0.1181】正しくない UTF-8 は Shift_JIS などのふつうの DXF なので、読み込みの記録には出さない。0.1180 までは
+      // Shift_JIS の DXF・コードページの無い R12 の DXF を開くたびに「The encoded data was not valid for encoding utf-8」を問題として 1 件出した
       let isValidUtf8 = !text.includes('�');
       if (!isValidUtf8) try {
         new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-        isValidUtf8 = true;
-      } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
+        isValidUtf8 = true;   // 中身に U+FFFD そのものを書いた UTF-8
+      } catch { /* UTF-8 ではない */ }
       let encoding = null;
       // 【変更 0.598】行に分けずに探す。14 MB で 170 万行の配列を、これだけのために作っていた
       const cpLine = this.findCodePage(text);
