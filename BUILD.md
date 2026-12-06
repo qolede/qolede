@@ -159,8 +159,44 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/pdf/pdf-facts | PDF の簡易な確かめ (PDF/A の申告・版・暗号化・フォントの埋め込み・外を参照する動作)。0.843 から |
 | formats/points/point-read・point-view・point-map | 3D 点群の読み取り (LAS・LAZ・XYZ・PLY・PCD)、WebGL2 の表示、国土地理院の地図への重ね。0.503・0.521 から |
 | formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から |
+| delivery/inspect-store・delivery/inspect-panel | 検査の印とひとこと: 印の置き場とツリーの印 (InspectStore) と、その画面 (InspectPanel。CSV の書き出し・読み戻し・印刷)。印の CSV の形は common/inspect-marks。0.1063 から |
+| delivery/zip-password | 暗号化した ZIP を開くときに合言葉を聞く (解くのは common/zip-crypto)。0.1118 から |
+| delivery/chalkboard-view | 写真の小黒板の記入内容を属性パネルに出す (読み取りは common/chalkboard)。0.1070 から |
+| delivery/fulltext-search | 本文で探す (FullText。PDF・Word・Excel・PowerPoint・文字・EPUB。文字の拾い方は common/fulltext・common/office-diff)。0.1069 から |
+| delivery/catalog-print | 成果品の目録 (総括表) の印刷 (組み方は common/delivery-catalog)。0.1067 から |
+| delivery/delivery-map | 成果品の地図 (管理ファイルの境界座標と写真の GPS。求め方は common/delivery-geo)。0.1066 から |
+| shell/second-window | 別の窓に写真・PDF を出す (SecondWindow)。0.1068 から |
+| formats/office/doc-fallback・formats/office/ppt-fallback | .doc の 3 番目の予備 (@file-viewer/doc) と .ppt の予備 (@file-viewer/ppt)。0.1082・0.1085 から |
+| formats/media/ts-remux・formats/media/avi | AVCHD (.mts・.m2ts) を MP4 に詰め替える所と、AVI (Motion JPEG) を MP4 に作り直す所 (mediabunny)。0.1117・0.1121 から |
+| formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo) と、大きな JPEG 2000 を縮めて復号する所 (OpenJPEG)。0.1122・0.1123 から |
+| formats/image/photo-pair | 写真を 2 枚並べて比べる・明るさとコントラスト (PhotoPair)。0.1065 から |
+| formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
+| formats/cad/sxf-archive | SFZ・P2Z の中の属性ファイル (SAF)・ラスタを探して取り出す。0.1097 から |
+| formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/cad-measure・cad-engine/sxf-attr-pick)。0.1064 から |
+| formats/ifc/ifc-reserve | web-ifc で形が取れなかった IFC の物を IfcOpenShell で取り直す本体側 (Worker は src/ios)。0.1128 から |
+| formats/ebook/epub-read・formats/ebook/epub-view | EPUB の読み取り (EpubBook) と表示 (EpubView。本文は影の木の中)。0.1140 から |
+| formats/pdf/pdf-outline・formats/pdf/pdf-find | PDF のしおり (目次) と、本文で探したときに見つけた文字の印。0.1061・0.1069 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。
+
+### 0.1013 から足した読み取りの部品 (`src/cad-engine/`・`src/office-core/`・`src/common/`)
+
+【追加 0.1151】上の「どこを直すか」の表の括弧の中に無いもの。
+
+| ファイル | 中身 |
+|---|---|
+| cad-engine/cad-measure・cad-engine/sxf-attr-pick | 図面で測る・文字を探す計算と、SXF の属性の付いた図形を押した所から探す所。0.1064・0.1100 から |
+| cad-engine/sxf-geodetic | SXF の測地座標系の部分図。0.1098 から |
+| office-core/ansi-codepage | Windows のコードページの番号から文字の読み方を決める。0.1083 から |
+| office-core/xls-crypt | .xls の暗号化 (XOR・RC4・RC4 CryptoAPI) を既定のパスワードで解く。0.1081 から |
+| office-core/flat-opc・office-core/wordml・office-core/xmlss | Office の XML 形式 (フラット XML・Word 2003 の XML 文書・XML スプレッドシート 2003) を読む。0.1136〜0.1138 から |
+| office-core/omml | Word の数式 (OMML) を MathML にする。0.1120 から |
+| office-core/jtd-figure | 一太郎の図形を SVG にする。0.1023 から |
+| common/zip-crypto・common/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から |
+| common/fulltext・common/office-diff | 本文で探すときの文字の拾い方・比べ方と、2 つの納品の PDF・Word・Excel の違いを文にする所。0.1069・0.1046 から |
+| common/inspect-marks | 検査の印の形・CSV の書き出しと読み戻し。0.1063 から |
+| common/photo-check・common/chalkboard | 写真の確かめ (Exif の撮影日・画素数・同じ中身) と、小黒板の記入内容 (XMP) の読み取り。0.1062・0.1070 から |
+| common/delivery-catalog・common/delivery-geo・common/lg-codes | 成果品の目録・地図 (境界座標・GPS) の画面に触らない部分と、地方公共団体コードの表。0.1066・0.1067 から |
 
 ## まとめて確かめる (npm run verify)
 

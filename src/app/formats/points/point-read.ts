@@ -87,6 +87,9 @@ class Sampler implements Sink {
   }
   add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) {
     if (!(fin(x) && fin(y) && fin(z))) return;
+    // 【修正 0.1151】原点からの差を Float32 で持つので、差が Float32 に収まらない点 (壊れたファイルの 1e300 など) は捨てる。
+    // 0.1150 までは pos に Infinity が入り、点群の比べ合わせ・土量の升 (point-compare の HeightGrid) が升を広げ続けて止まらなかった
+    if (this.org && !(fin(Math.fround(x - this.org[0])) && fin(Math.fround(y - this.org[1])) && fin(Math.fround(z - this.org[2])))) return;
     if (x < this.min[0]) this.min[0] = x;
     if (x > this.max[0]) this.max[0] = x;
     if (y < this.min[1]) this.min[1] = y;

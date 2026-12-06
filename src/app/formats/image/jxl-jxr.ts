@@ -17,7 +17,7 @@
 // 読めないときは、利用者に見せる理由を message に入れたエラー (FormatError・UserError) を投げる。全体は落とさない。
 // 単体試験 (tests/unit/jxl-jxr.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
-import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
+import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
 import { FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXL_WORK_BYTES, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
@@ -204,17 +204,13 @@ const unpack = async (b64: string) => {
   const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
-// wasm は data: URL や fetch で読ませず、展開したバイト列から起こす (locateFile は接続部が URL を組み立てないため)
-const moduleOpts = (bin: Uint8Array<ArrayBuffer>) => ({
+// wasm は data: URL や fetch で読ませず、展開したバイト列から起こす (locateFile は接続部が URL を組み立てないため。起こすのは common/bundled-code の startEmscripten)
+const moduleOpts = {
   noInitialRun: true,
   locateFile: (p: string) => p,
   print: (s: string) => ignored('部品の知らせは出さない', s),
   printErr: (s: string) => ignored('部品の知らせは出さない (失敗は戻り値で見る)', s),
-  instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) => {
-    WebAssembly.instantiate(bin, imports).then(r => done(r.instance, r.module));
-    return {};
-  },
-});
+};
 // 【変更 0.1018】rust/jxl/src/lib.rs の関数 (wasm-bindgen は使わない)
 interface JxlMod {
   memory: WebAssembly.Memory;
@@ -238,7 +234,7 @@ async function startJxl(): Promise<JxlMod> {
 async function startJxr(): Promise<JxrMod> {
   const [g, bin] = await Promise.all([unpack(jxrGlueGz), unpack(jxrWasmGz)]);
   const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
-  return (m.default as (o: object) => Promise<JxrMod>)(moduleOpts(bin));
+  return startEmscripten(m.default as (o: object) => Promise<JxrMod>, bin, moduleOpts);   // 【変更 0.1151】起こせないときは失敗にする
 }
 function jxlMod() { if (!jxlPromise) { jxlPromise = startJxl(); jxlPromise.catch(() => { jxlPromise = null; }); } return jxlPromise; }
 function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch(() => { jxrPromise = null; }); } return jxrPromise; }

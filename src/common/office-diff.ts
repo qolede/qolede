@@ -4,11 +4,10 @@
 //   ・Word (docx): 段落の文字。前後の同じ所を除き、違う段落を並べる
 //   ・Excel (xlsx): シートの有無と、セルの値 (共有文字列・数式の結果の値)。数式そのものは比べない
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
+import { decodeXml } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
+
 export const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
 
-const decodeXml = (s: string) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (m, e: string) =>
-  e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'amp' ? '&' : e === 'quot' ? '"' : e === 'apos' ? "'" :
-    e[1] === 'x' || e[1] === 'X' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(parseInt(e.slice(1), 10)));
 const clip = (s: string, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 const q = (s: string | null) => (s === null ? '(無い)' : '「' + clip(s) + '」');
 
@@ -79,21 +78,32 @@ export function xlsxSheets(workbook: string, rels: string): { name: string; path
   }
   return out;
 }
-/** シートの XML のセルの値 (番地 → 文字)。空のセルは入れない */
+/** シートの XML のセルの値 (番地 → 文字)。空のセルは入れない。
+ * 【変更 0.1151】番地 (c の r・row の r) は省いてよい決まり (ECMA-376 の 18.3.1.4・18.3.1.73) なので、省いたものは前の行・前のセルの次とする。
+ * 0.1150 までは r の無いセルを飛ばし、本文で探す・成果品の比べ合わせでその文字を拾わなかった */
 export function xlsxCells(xml: string, shared: string[]): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-    const ref = /\br="([A-Z]+\d+)"/.exec(m[1]);
-    if (!ref || !m[2]) continue;
-    const t = (/\bt="([^"]+)"/.exec(m[1]) || [])[1] || '';
-    let v: string;
-    if (t === 'inlineStr') v = [...m[2].matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(x => decodeXml(x[1])).join('');
-    else {
-      const vv = /<v>([^<]*)<\/v>/.exec(m[2]);
-      if (!vv) continue;
-      v = t === 's' ? (shared[Number(vv[1])] ?? '') : decodeXml(vv[1]);
+  const colName = (c: number) => { let s = ''; for (; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s; };
+  let row = 0;
+  for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+    const rr = /\br="(\d+)"/.exec(rm[1]);
+    row = rr ? Number(rr[1]) : row + 1;
+    let col = 0;
+    for (const m of (rm[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const ref = /\br="([A-Z]+)(\d+)"/.exec(m[1]);
+      if (ref) { col = 0; for (const ch of ref[1]) col = col * 26 + ch.charCodeAt(0) - 64; row = Number(ref[2]); }
+      else col++;
+      if (!m[2]) continue;
+      const t = (/\bt="([^"]+)"/.exec(m[1]) || [])[1] || '';
+      let v: string;
+      if (t === 'inlineStr') v = [...m[2].matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(x => decodeXml(x[1])).join('');
+      else {
+        const vv = /<v>([^<]*)<\/v>/.exec(m[2]);
+        if (!vv) continue;
+        v = t === 's' ? (shared[Number(vv[1])] ?? '') : decodeXml(vv[1]);
+      }
+      if (v !== '') out.set(colName(col) + row, v);
     }
-    if (v !== '') out.set(ref[1], v);
   }
   return out;
 }
