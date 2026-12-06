@@ -1,7 +1,7 @@
 // 【追加 0.971】注釈の図形 (幾何公差 TOLERANCE・マルチ引出線 MULTILEADER・引出線の矢印) を、読んだ値から描ける図形に組み立てる。
 // DXF (dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
-import { CadColor, CadInsert, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, Point2D } from './model';
+import { CadColor, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';
 
@@ -129,4 +129,33 @@ export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity
   const b = m.block;
   if (b && b.name) out.push(new CadInsert(b.name, b.ins, b.sx || 1, b.sy || 1, b.rot || 0, annotWithColor(props, m.color || null)));
   return out;
+}
+
+/** 【追加 0.1214】MESH の線。辺があれば辺を、無ければ面の輪郭を描く (DXF は 0.971 から。DWG は 0.1214 から同じ組み立て)。
+ * faces は「点の数, 番号…」の並び、edges は両端の番号を 2 つずつ */
+export function buildMesh(pts: Point2D[], faces: number[], edges: number[], p: EntityProperties): CadEntity[] | null {
+  const out: CadEntity[] = [];
+  const V = CadPolyline.Vertex, ok = (k: number) => Number.isInteger(k) && k >= 0 && k < pts.length;
+  if (edges.length >= 2) {
+    for (let k = 0; k + 1 < edges.length; k += 2) {
+      const a = edges[k], b = edges[k + 1];
+      if (ok(a) && ok(b)) out.push(new CadLine(pts[a], pts[b], p));
+    }
+  } else {
+    for (let k = 0; k < faces.length;) {
+      const n = faces[k];
+      const idx = faces.slice(k + 1, k + 1 + n).filter(ok);
+      if (idx.length >= 2) out.push(new CadPolyline(idx.map(j => new V(pts[j], 0)), idx.length >= 3, p));
+      k += 1 + Math.max(0, n);
+    }
+  }
+  return out.length ? out : null;
+}
+
+/** 【追加 0.1214】OLE の枠 (左上 a・右下 b) と名前。中身は描けないので枠と「[OLE] 名前」(DXF は 0.971 から) */
+export function buildOleFrame(a: Point2D, b: Point2D, name: string, p: EntityProperties): CadEntity[] | null {
+  if (!(Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(b.x) && Number.isFinite(b.y)) || a.x === b.x || a.y === b.y) return null;
+  const V = CadPolyline.Vertex, h = Math.abs(a.y - b.y) * 0.06;
+  return [new CadPolyline([new V(a, 0), new V(new Point2D(b.x, a.y), 0), new V(b, 0), new V(new Point2D(a.x, b.y), 0)], true, p),
+    new CadText(new Point2D(Math.min(a.x, b.x) + h * 0.5, Math.max(a.y, b.y) - h * 1.5), h, "[OLE] " + (name || "OLE").replace(/[\x00-\x1f]/g, ""), 0, 1, "", 0, 0, null, p)];
 }

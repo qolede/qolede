@@ -106,3 +106,53 @@ describe('0.1213 文字スタイル (STYLE) の名前と縦書き', () => {
     } finally { spy.mockRestore(); }
   }, 60000);
 });
+
+describe('0.1214 MESH・HELIX・OLE の枠', () => {
+  /** DXF の中の、その種類の図形のハンドル */
+  const handlesOf = (stem: string, re: RegExp) => {
+    const t = fs.readFileSync(path.join(DIR, stem + '.dxf'), 'latin1').split(/\r?\n/).map(x => x.trim());
+    const out: string[] = [];
+    for (let i = 0; i + 3 < t.length; i++) if (t[i] === '0' && re.test(t[i + 1]) && t[i + 2] === '5') out.push(t[i + 3].toUpperCase());
+    return out;
+  };
+  const byHandle = (doc: any, hs: string[]) => doc.entities()
+    .filter((e: any) => hs.includes(String(e.properties().handle).toUpperCase()))
+    .map((e: any) => round({ k: e.constructor.name, p1: e.p1, p2: e.p2, v: e.vertices, c: e.cpts, kn: e.knotsArr, t: e.txt, pos: e.pos })).sort();
+  for (const [stem, re] of [['2007/Helix', /^HELIX$/], ['2004/Surface', /^MESH$/], ['2000/TS1', /^OLE2FRAME$/]] as const) {
+    test.skipIf(!has(stem))(stem + ': DWG でも DXF と同じ線になる', async () => {
+      const a = await DwgReader.parse(rd(path.join(DIR, stem + '.dwg')), stem);
+      const b = await DxfReader.parse(rd(path.join(DIR, stem + '.dxf')), stem);
+      const hs = handlesOf(stem, re);
+      expect(hs.length).toBeGreaterThan(0);
+      if (stem === '2007/Helix') {
+        // この DXF は LibreDWG が書き直したもので、同じつる巻きを別の制御点 (44 個) で持つ。DWG は AutoCAD の 52 個 (2000〜2013 の見本と同じ)。
+        // 両端の点と外形の大きさで比べる
+        const one = (d: any) => d.entities().find((e: any) => hs.includes(String(e.properties().handle).toUpperCase()) && e.constructor.name === 'CadSpline');
+        const sa: any = one(a), sb: any = one(b);
+        expect(round([sa.cpts[0], sa.cpts[sa.cpts.length - 1]])).toEqual(round([sb.cpts[0], sb.cpts[sb.cpts.length - 1]]));
+        const ba = sa.bounds(), bb = sb.bounds();
+        for (const k of ['minX', 'minY', 'maxX', 'maxY']) expect(Math.abs(ba[k] - bb[k])).toBeLessThan(0.5);
+        return;
+      }
+      const sa = byHandle(a, hs);
+      expect(sa.length).toBeGreaterThan(0);
+      expect(sa).toEqual(byHandle(b, hs));
+    }, 60000);
+  }
+  for (const y of ['2000', '2004', '2010', '2013', '2018']) {
+    test.skipIf(!DIR || !fs.existsSync(path.join(DIR, y + '/Helix.dwg')))(y + '/Helix: 代理図形ではなく曲線で描く', async () => {
+      const a: any = await DwgReader.parse(rd(path.join(DIR, y + '/Helix.dwg')), 'x');
+      const sp = a.entities().filter((e: any) => e.constructor.name === 'CadSpline');
+      expect(sp.length).toBe(1);
+      expect(sp[0].knotsArr.length).toBe(sp[0].cpts.length + 4);
+    }, 60000);
+  }
+  test('DXF の MESH: 代理図形の長さの 92 を頂点の数と取り違えない', () => {
+    const c = (code: number, value: string | number) => ({ code, value: String(value) });
+    const codes = [c(100, 'AcDbEntity'), c(92, 1376), c(100, 'AcDbSubDMesh'), c(71, 2), c(72, 0), c(91, 0), c(92, 3),
+      c(10, 0), c(20, 0), c(30, 0), c(10, 1), c(20, 0), c(30, 0), c(10, 0), c(20, 1), c(30, 0),
+      c(93, 4), c(90, 3), c(90, 0), c(90, 1), c(90, 2), c(94, 3), c(90, 0), c(90, 1), c(90, 1), c(90, 2), c(90, 2), c(90, 0)];
+    const out: any = (DxfReader as any).meshOf(codes, undefined);
+    expect(out.map((e: any) => e.constructor.name)).toEqual(['CadLine', 'CadLine', 'CadLine']);
+  });
+});

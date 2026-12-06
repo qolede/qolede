@@ -19,7 +19,7 @@ import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点�
 import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { annotArrow, buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { annotArrow, buildMesh, buildMLeader, buildOleFrame, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -59,7 +59,8 @@ interface DwgPending {
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
 // 【追加 0.973】ARC_DIMENSION 1003・MULTILEADER 1004・ACAD_TABLE 1005 (固定の番号の無いクラスの図形)
 // 【追加 0.1171】MPOLYGON 1006 (AutoCAD Map などの多角形。0.1170 までは描かなかった)
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006 };
+// 【追加 0.1214】MESH 1011・HELIX 1012 (1007〜1010 は別の版の下敷きなどに空けておく)
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, MESH: 1011, HELIX: 1012 };
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -759,7 +760,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006]);
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012]);   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -1551,7 +1552,7 @@ export class BaseDwgParser {
         eEa0 = r.readBD();
       const [eSa, eEa] = DwgHelpers.ellipseParams(eSa0, eEa0, Math.abs(eEx[0]) < 1e-6 && Math.abs(eEx[1]) < 1e-6 ? eEx[2] : 1);   // 【変更 0.953】G-9
       ent = new CadEllipse(new Point2D(ecx, ecy), new Point2D(smX, smY), axisRatio, eSa, eEa, P0());
-    } else if (type === 36) { // CadSpline (20.4.37 SPLINE)
+    } else if (type === 36 || type === 1012) { // CadSpline (20.4.37 SPLINE)。【追加 0.1214】つる巻き (HELIX) も前半は SPLINE と同じ並び (LibreDWG の dwg2.spec)。軸などの後半は使わない (DXF も同じ)
       let scenario = r.readBL();
       let fitClosed = false;   // 【追加 0.970】
       // 【バグ修正 0.580】R2013 以降はフラグとパラメータ化の BL が 2 つ増え、種類もこの 2 つで決まる
@@ -1835,6 +1836,35 @@ export class BaseDwgParser {
       } catch (e) { ParseWarn.skip('BaseDwgParser.image', e); }
       this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip };
       return P0() as any;
+    } else if (type === 1011) {
+      // 【追加 0.1214】MESH (細分割メッシュ)。LibreDWG (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の dwg2.spec の並び:
+      // 版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く
+      r.readBS(); r.readBit(); r.readBL();
+      const nv = r.readBL();
+      if (!(nv >= 1 && nv <= DWG_POLY_POINTS)) return null;
+      const pts: Point2D[] = [];
+      for (let i = 0; i < nv; i++) { const q = r.read3BD(); pts.push(new Point2D(q[0], q[1])); }
+      const nf = r.readBL();
+      if (!(nf >= 0 && nf <= DWG_POLY_POINTS)) return null;
+      const faces: number[] = [];
+      for (let i = 0; i < nf; i++) faces.push(r.readBL());
+      const ne = r.readBL();
+      if (!(ne >= 0 && ne <= DWG_POLY_POINTS)) return null;
+      const edges: number[] = [];
+      for (let i = 0; i < ne; i++) { edges.push(r.readBL()); edges.push(r.readBL()); }
+      return buildMesh(pts, faces, edges, P0());
+    } else if (type === 74) {
+      // 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。LibreDWG の dwg.spec の並び:
+      // 種類 BS・(R2000 から) 空間 BS・データの長さ BL、データの頭 128 バイト = RS・左上 3RD・右上 3RD・右下 3RD・左下 3RD…
+      r.readBS();
+      if (v >= 15) r.readBS();
+      const size = r.readBL();
+      if (!(size >= 128)) return null;
+      r.readRS();
+      const a = [r.readRD(), r.readRD(), r.readRD()];
+      r.readRD(); r.readRD(); r.readRD();
+      const b = [r.readRD(), r.readRD(), r.readRD()];
+      return buildOleFrame(new Point2D(a[0], a[1]), new Point2D(b[0], b[1]), "OLE", P0());
     }
     return ent;
   }
