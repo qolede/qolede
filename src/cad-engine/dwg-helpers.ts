@@ -230,7 +230,7 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【0.319】ビューポート (CadViewport) も図形と同じ列に入れて返す (用紙空間のブロックの中身。finishDocument で振り分ける)
-  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number, rgb: number | null = null, ltScale = 1) {
+  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number, rgb: number | null = null, ltScale = 1, transp: number | null = null) {
     const lwMm = this.dwgLineWeightToMm(lineweight);
     // 【v0.90】DWG も ACI 番号のまま保持する (256=ByLayer / 0=ByBlock)
     // 【追加 0.580】実 RGB を持つ図形はその色で描く
@@ -238,6 +238,8 @@ export class DwgHelpers {
     const props = EntityProperties.of(handle.toString(16), layerName, color, lineTypeName, lwMm);
     // 【追加 0.970】図形の線種の尺度 (DXF の 48 と同じく 1 でないときだけ持つ)
     if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) props.ltScale = ltScale;
+    const a = EntityProperties.alphaOf(transp);   // 【追加 0.1182】透明度 (R2004 以降の色の 0x2000)
+    if (a !== undefined && a !== 1) props.alpha = a;
     (entity as CadEntity)._props = props;
     return entity as CadEntity;
   }

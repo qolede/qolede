@@ -223,6 +223,7 @@ export class CadLayer { // mathacad/model/CadLayer.java
   declare plottable: boolean;
   declare lineTypeName: string;
   declare lineWeightMm: number;
+  declare alpha?: number;   // 【追加 0.1182】画層の不透明度 (0〜1。DXF の画層の拡張データ AcCmTransparency の 1071)。無ければ不透明
   constructor(name: string, color: CadColor, visible = true, plottable = true, lineTypeName = "", lineWeightMm = -1.0) {
     this.name = name;
     this.color = CadColor.of(color);   // 【v0.90】hex 文字列 / ACI 番号 / CadColor のいずれも受ける
@@ -521,6 +522,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   declare jwwScreenColor?: CadColor;   // 【追加 0.758】JWW の jw_cad の画面の色 (設定で選んだときだけ使う。color は印刷向けの色)
   declare rasterColor?: CadColor;   // 【追加 0.576】青くする前の色。モノクロのラスタはこの色で描く
   declare ltScale?: number;   // 【追加 0.952】図形の線種の尺度 (DXF の 48。無ければ 1)
+  declare alpha?: number;   // 【追加 0.1182】不透明度 (0〜1。DXF の 440・DWG の色の透明度)。無ければ画層の値 (ByLayer)、-1 は挿入したブロックの値 (ByBlock)
   declare fixAt?: Point2D;   // 【追加 0.974】SXF の矢印・点マーカ: 用紙の上の大きさが決まっている記号の置き場所。部分図・作図部品に置いても、回転と移動だけを受け、倍率を受けない (実装規約 1-4・1-6)
   declare rasterIdx?: number;   // 【追加 0.575】SXF のラスタの存在範囲を示す折線のとき、CadDocument._sxfRasters の番号
   // Line weight value meaning "use layer's line weight".
@@ -537,6 +539,15 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
     this.color = CadColor.of(color);
     this.lineTypeName = lineTypeName;
     this.lineWeightMm = lineWeightMm;
+  }
+  /** 【追加 0.1182】透明度の値 (DXF の 440・1071、DWG の色の BL。上の 8 ビットが種類: 0 = ByLayer、1 = ByBlock、2 = 下の 8 ビットが不透明度 0〜255)
+   * を alpha (0〜1、ByBlock は -1、ByLayer は undefined) にする */
+  static alphaOf(raw: number | null | undefined): number | undefined {
+    if (raw === null || raw === undefined || !Number.isFinite(raw)) return undefined;
+    const t = (raw >>> 24) & 0xff;
+    if (t === 2) return (raw & 0xff) / 255;
+    if (t === 1) return -1;
+    return undefined;
   }
   static defaults() {
     return new EntityProperties("0", "0", CadColor.byLayer(), "", EntityProperties.LW_BY_LAYER);

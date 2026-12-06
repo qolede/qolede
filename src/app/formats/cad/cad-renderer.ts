@@ -49,6 +49,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
+  declare _layerAlpha: number | undefined;   // 【追加 0.1182】いま描いている画層の不透明度
   declare _viewBounds: any;
   declare _sheetRect: any;
   declare _lastVsize: { w: any; h: any; } | { w: any; h: any; };
@@ -531,6 +532,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // (architectural_example-imperial.dwg) では、窓の中に入るのが
   // 「幅も高さも 0 の CadDimension」14 個だけで、画面には何も出ないのに
   // 「重なるものがある」と数えてしまい、この逃がしが働かなかった。
+  /** 【追加 0.1182】色 (#rrggbb・#rgb) に不透明度を付ける。1 以上・読めない色はそのまま */
+  static withAlpha(c: string, a: number) {
+    if (!(a >= 0 && a < 1)) return c;
+    let h = /^#([0-9a-f]{6})$/i.exec(c)?.[1];
+    if (!h) { const m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c); if (m) h = m[1] + m[1] + m[2] + m[2] + m[3] + m[3]; }
+    if (!h) return c;
+    const n = parseInt(h, 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + (Math.round(a * 1000) / 1000) + ')';
+  }
   /** 【追加 0.1179】ビューポートの窓で切る (多角形のビューポートは境界の多角形、ほかは四角)。画面と印刷で同じものを使う */
   static clipViewport(ctx: { beginPath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath(): void; rect(x: number, y: number, w: number, h: number): void; clip(): void }, r: { toScreen(x: number, y: number): number[] }, vpc: { rect: { minX: number; minY: number; maxX: number; maxY: number }; poly?: Point2D[] | null }) {
     ctx.beginPath();
@@ -983,6 +993,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           const b = CadRenderer.cullBounds(ent);
           if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) { this._dashLastPoint = null; this._dashLastLineType = null; continue; }
         }
+        this._layerAlpha = layer.alpha;   // 【追加 0.1182】ByLayer の不透明度
         this.renderEntity(ent, layer.color, compositionScale);
       }
       return;
@@ -1009,6 +1020,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
             continue;
           }
         }
+        this._layerAlpha = layer.alpha;   // 【追加 0.1182】ByLayer の不透明度
         this.renderEntity(ent, layer.color, compositionScale);
       }
     }
@@ -1605,7 +1617,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._dashLastPoint = null;
       this._dashLastLineType = null;
     }
-    const colorStr = color || '#000000';
+    // 【追加 0.1182】透明度 (DXF の 440・DWG の色の透明度。無ければ画層の値)。半透明の塗りの下の線が見えるようにする
+    const pa = ent.properties().alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (this._layerAlpha ?? 1);
+    const colorStr = CadRenderer.withAlpha(color || '#000000', alpha);
     if (this._lastColor !== colorStr) {
       ctx.strokeStyle = colorStr;
       ctx.fillStyle = colorStr;

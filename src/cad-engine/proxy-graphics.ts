@@ -100,6 +100,7 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
   const props = () => {
     const p = new EntityProperties(base.handle, base.layerName, color || base.color, ltName === null ? base.lineTypeName : ltName, lwMm === null ? base.lineWeightMm : lwMm);
     if (base.ltScale) p.ltScale = base.ltScale;
+    if (base.alpha !== undefined) p.alpha = base.alpha;   // 【追加 0.1182】
     return p;
   };
   const P = (q: number[]) => { const t = xp(m, q); return new Point2D(t[0], t[1]); };

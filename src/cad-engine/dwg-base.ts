@@ -29,6 +29,7 @@ export interface DwgEntityHead {
   ltF: number; plF: number; matF: number; shF: number; vis: number; lw: number; noLinks: boolean; byLayerLt: boolean;
   invis?: number;   // 【追加 0.953】
   ltScale?: number;   // 【追加 0.970】図形の線種の尺度 (DXF の 48)
+  tr?: number | null;   // 【追加 0.1182】透明度 (色の BL)
   owner?: bigint;     // 【追加 0.973】所有者 (種類 0 のとき。ブロックの中の図形)
   gfx?: Uint8Array | null;   // 【追加 0.1086】代理図形 (proxy graphics) のバイト列。描けない独自の図形はこれで描く
 }
@@ -540,6 +541,7 @@ export class BaseDwgParser {
     const noLinks = v <= 15 ? r.readBit() : true;
     const col = v >= 18 ? r.readENC() : r.readBS() & 0x1FF;
     const rgb = v >= 18 ? r.lastRgb : null, hasBook = v >= 18 ? r.lastHasBook : false;
+    const tr = v >= 18 ? r.lastTransp : null;   // 【追加 0.1182】透明度
     // 【変更 0.970】図形の線種の尺度 (仕様書 20.4.1 の Ltype scale、DXF の 48)。0.969 までは読み捨て、DXF (0.952 から) と違って
     // 尺度を変えた破線が既定の細かさで出た
     const ltScale = r.readBD();
@@ -549,7 +551,7 @@ export class BaseDwgParser {
     if (v >= 24) vis = (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0);
     const invis = r.readBS();   // 非表示 (1 のビットが立てば表示しない)
     const lw = v >= 15 ? r.readUnsignedByte() : 29;
-    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis, ltScale, gfx };
+    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis, ltScale, gfx, tr };
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】共通のハンドルを読み、画層の名前と線種の名前を返す。hr は続きを読むリーダー。
@@ -655,7 +657,7 @@ export class BaseDwgParser {
   _proxyEntity(o: DwgEntityHead): CadEntity[] | null {
     const { layerName, lineTypeName } = this._commonHandles(o);
     if ((o.invis || 0) & 1) return null;
-    const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale).properties();
+    const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr).properties();
     const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver });
     if (out) ParseWarn.proxies++;
     return out;
@@ -672,7 +674,7 @@ export class BaseDwgParser {
       r.positionSet(dataPos);
       const doc = stored ? parseSab(stored) : this._inlineAcis(o);
       if (!doc) return null;
-      const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale).properties();
+      const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr).properties();
       out = acisWireframe(doc, base);
     } catch (e) {
       ParseWarn.skip('BaseDwgParser.acis', e);
@@ -753,7 +755,7 @@ export class BaseDwgParser {
   // 【追加 0.580】ハンドル部の続きを読んで図形を仕上げる
   _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
     const selfH = o.selfH;
-    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale);
+    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);
     if ((o.type >= 20 && o.type <= 26) || o.type === 1003) {   // 【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
       const d = ent0 as CadDimension;
       hr.readHandle();   // DIMSTYLE

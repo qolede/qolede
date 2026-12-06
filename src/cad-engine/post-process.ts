@@ -412,13 +412,15 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const ltBy = String(p.lineTypeName || '').toUpperCase() === 'BYBLOCK';
       const lwBy = p.lineWeightMm === EntityProperties.LW_BY_BLOCK;
       const l0 = p.layerName === '0' && !!ip && !!ip.layerName && ip.layerName !== '0';
-      if (!cBy && !ltBy && !lwBy && !l0) return p;
+      const aBy = p.alpha === -1;   // 【追加 0.1182】透明度の ByBlock
+      if (!cBy && !ltBy && !lwBy && !l0 && !aBy) return p;
       const np = EntityProperties.of(p.handle, l0 ? ip.layerName : p.layerName, cBy ? ip.color : p.color, ltBy ? ip.lineTypeName : p.lineTypeName, lwBy ? ip.lineWeightMm : p.lineWeightMm);
       np.sxfColorCode = p.sxfColorCode;
       np.penAttr = p.penAttr;
       np.penNumber = p.penNumber;
       if (p.rasterIdx !== undefined) np.rasterIdx = p.rasterIdx;   // 【追加 0.575】
       if (p.ltScale !== undefined) np.ltScale = p.ltScale;   // 【追加 0.952】
+      if (aBy) { if (ip.alpha !== undefined) np.alpha = ip.alpha; } else if (p.alpha !== undefined) np.alpha = p.alpha;   // 【追加 0.1182】
       if (p.fixAt) np.fixAt = p.fixAt;   // 【追加 0.974】
       if (p.rasterColor) np.rasterColor = p.rasterColor;   // 【追加 0.576】
       if (p.jwwScreenColor) np.jwwScreenColor = p.jwwScreenColor;   // 【追加 0.758】
