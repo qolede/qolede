@@ -14,6 +14,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   declare static _expandOut: number;
   declare static _expandCallCount: number;
   static _inFix = false;
+  /** 【追加 0.1234】裏返して置いた部分図の文字を、字は裏返さず向き (基線) だけ裏返す (JWW。Jw_cad の描き方。jww-tools の扱いと同じ) */
+  static _textUnmirrored = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
   static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
   static placements: WeakMap<CadEntity, CadInsert[]> | null = null;   // 【追加 0.1100】入れ子の配置で展開した図形ごとに、通った配置 (内側から外へ。置き場所ごとに別のもの) を控える (SXF の属性を押す側が使う)
@@ -501,7 +503,14 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(new CadPolyline(e.verticesArr.map((v: { point: Point2D; bulge: number }) => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props)));
         } else if (e instanceof CadText) {
           {
-            const nt = new CadText(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
+            let rot = e.rot + Math.atan2(sin, cos) * 180 / Math.PI;
+            // 【追加 0.1234】JWW の裏返しの置き方: 文字の向き (基線の方向) を置き方の線形の部分で写した向きにする (字は裏返さない)。
+            //   0.1233 までは回転だけを足したので、始点だけ裏返った位置から元の向きに書き、文字が隣へはみ出していた
+            if (DocumentPostProcessor._textUnmirrored && isxU * isyU < 0) {
+              const t = e.rot * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+              rot = Math.atan2(LC * ct + LD * st, LA * ct + LB * st) * 180 / Math.PI;
+            }
+            const nt = new CadText(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, rot, e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
             // 【修正 0.103】文字列長も部分図の縮尺を受ける。
             if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * Math.abs(insert.xScale());
             if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());

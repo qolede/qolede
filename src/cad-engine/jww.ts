@@ -718,14 +718,20 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const toRemove = new Set();
     const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
     // すべての CadInsert (寸法ブロック・一般ブロック含む) を1回のループで展開する
-    for (const e of entities) {
-      if (e instanceof CadInsert) {
-        const b = blocks[e.blockName()];
-        if (b) {
-          for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
-          toRemove.add(e);
+    // 【追加 0.1234】Jw_cad は裏返して置いた部分図の文字を裏返さない (向きだけ裏返す)。展開のあいだだけその扱いにする
+    DocumentPostProcessor._textUnmirrored = true;
+    try {
+      for (const e of entities) {
+        if (e instanceof CadInsert) {
+          const b = blocks[e.blockName()];
+          if (b) {
+            for (const x of expand(e, b, blocks)) expanded.push(x);   // 【修正 0.185】
+            toRemove.add(e);
+          }
         }
       }
+    } finally {
+      DocumentPostProcessor._textUnmirrored = false;
     }
     entities = entities.filter(e => !toRemove.has(e)).concat(expanded);
     // 【修正 0.872】寸法の文字の重複除去は呼ばない。JWW に寸法ブロックは無く (寸法データは文字を 1 つだけ持つ)、0.871 までは面積表の同じ値の行などを消していた
@@ -1028,10 +1034,26 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (style & 1) t.oblique = 15;
       if (style & 2) t.bold = true;
     }
+    // 【追加 0.1234】末尾を「・」で埋めた文字 (均等割付) は、「・」を除いた字を始点から終点までに割り付ける (DXF のフィット と同じ描き方)。
+    //   jww-tools (MIT) が Jw_cad 自身の DXF 出力と同じにしている扱い。残りが空白だけ・始点と終点が同じなら今までどおり
+    const fit = JwwReader.evenSpread(text);
+    if (fit !== null && (ex !== sx || ey !== sy)) {
+      t.txt = fit;
+      t.ha = 5;
+      t.alignPt = new Point2D(ex, ey);
+      t.wf = ax > 0 && ax / h > 0.1 && ax / h < 10 ? ax / h : 1;
+      return t;
+    }
     JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
     return t;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1234】均等割付の文字 (末尾が「・」の並び) なら「・」を除いた文字列、そうでなければ null (残りが空白だけのときも null) */
+  static evenSpread(text: string): string | null {
+    const m = /^(.*?)・+$/s.exec(text);
+    if (!m || !m[1] || /^[ 　]*$/.test(m[1])) return null;
+    return m[1];
+  }
   /**
    * 【追加 0.616】文字の幅と字間。jw_cad は全角を横のサイズ、半角をその半分で送り、字間も半角のあとは半分にする。
    * 見本の文字 1,646 個のうち 1,595 個は、この送りの合計が始点から終点までの長さにちょうど合う。
@@ -1178,6 +1200,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (p.penAttr >= 101) return JwwReader.circleSolid(p1x, p1y, p2x, p2y, p4x, p4y, p3x, p3y, p);
     // 【追加 0.1232】辺が交わる (蝶ネクタイ形の) 四角形は、中心のまわりの角度の順に並べ直す (ezjww の DXF への変換と同じ。最初の角はそのまま)
     const q = JwwReader.untwistQuad([new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p4x, p4y), new Point2D(p3x, p3y)]);
+    // 【追加 0.1234】角が 2 点に重なった (面積の無い) ソリッドは、その色の線で描く (jww-tools (MIT) が Jw_cad の描き方として扱う)。0.1233 までは何も描かなかった
+    const v: Point2D[] = [];
+    for (const c of q) if (!v.length || c.x !== v[v.length - 1].x || c.y !== v[v.length - 1].y) v.push(c);
+    if (v.length > 1 && v[0].x === v[v.length - 1].x && v[0].y === v[v.length - 1].y) v.pop();
+    if (v.length === 2) return new CadLine(v[0], v[1], p);
     return new CadSolid(q[0], q[1], q[3], q[2], p);
   }
   // -------------------------------------------------------------------------------------------------
