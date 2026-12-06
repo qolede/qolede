@@ -23,7 +23,7 @@ export const DataOpen = {
     body.querySelectorAll('.dt-guide-on').forEach(x => x.classList.remove('dt-guide-on'));
     if (!e || !e.el) return;
     const own = DataOpen.isOpen(e) ? e.el.querySelector(':scope > .dt-k') : null;
-    const box = own || (e.el.parentElement && e.el.parentElement.classList.contains('dt-k') ? e.el.parentElement : null);
+    const box = own || (e.el.parentElement?.classList.contains('dt-k') ? e.el.parentElement : null);
     if (box) box.classList.add('dt-guide-on');
   },
   isOpen(e: DataNode) { return !!e.el && e.el.getAttribute('aria-expanded') === 'true'; },
@@ -71,7 +71,7 @@ export const DataOpen = {
     });
   },
   select(e: DataNode) {
-    if (DataTreeState.sel && DataTreeState.sel.el) DataTreeState.sel.el.classList.remove('dt-sel');
+    if (DataTreeState.sel?.el) DataTreeState.sel.el.classList.remove('dt-sel');
     DataTreeState.sel = e;
     if (e.el) e.el.classList.add('dt-sel');
     DataOpen.guide(e);

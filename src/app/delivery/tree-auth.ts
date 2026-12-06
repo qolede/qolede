@@ -144,7 +144,7 @@ export const TreeAuth = {
       if (n.hasKids) return;
       const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
       const fd = i === undefined ? null : AppState.files[i];
-      const r = fd && fd.file ? PhotoAuth.cache.get(fd.file) : null;
+      const r = fd?.file ? PhotoAuth.cache.get(fd.file) : null;
       if (r && /^ng/.test(r.status)) for (let p = n.parent; p >= 0; p = nodes[p].parent) nodes[p].authNg!++;
     });
   },
@@ -154,7 +154,7 @@ export const TreeAuth = {
     }
     const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
     const fd = i === undefined ? null : AppState.files[i];
-    const r = fd && fd.file ? PhotoAuth.cache.get(fd.file) : null;
+    const r = fd?.file ? PhotoAuth.cache.get(fd.file) : null;
     if (!r) return '';
     if (r.status === 'ok') return '<span class="tree-auth ok" title="信憑性確認・改ざん検知: OK">OK</span>';
     if (/^ng/.test(r.status)) return '<span class="tree-auth ng" title="信憑性確認・改ざん検知: ' + escapeHtml(PhotoAuth.LABEL[r.status]) + '">NG</span>';

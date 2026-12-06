@@ -111,7 +111,7 @@ export const InspectPanel = {
     modalHide(InspectPanel.list);   // 【追加 0.1245】
     const b = InspectPanel.backFocus;
     InspectPanel.backFocus = null;
-    if (b && b.isConnected) b.focus();
+    if (b?.isConnected) b.focus();
   },
   indexOfPath(path: string): number {
     for (let i = 0; i < AppState.files.length; i++) if (InspectStore.pathOf(AppState.files[i]) === path) return i;
@@ -120,7 +120,7 @@ export const InspectPanel = {
   titleOf(path: string): string {
     const i = InspectPanel.indexOfPath(path);
     const fd = i >= 0 ? AppState.files[i] : null;
-    return fd && fd.title ? String(fd.title) : '';
+    return fd?.title ? String(fd.title) : '';
   },
   /** 一覧の行 (ツリーの並びの順。成果品に無いファイルの印は後ろに) */
   rows(all = false): { m: InspectMark; idx: number }[] {

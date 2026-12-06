@@ -323,7 +323,7 @@ export const Dml = (() => {
     el.style.top = f(box.y) + 'px';
     el.style.width = f(Math.max(0, box.w)) + 'px';
     el.style.height = f(Math.max(0, box.h)) + 'px';
-    if (xf && xf.rot) el.style.transform = 'rotate(' + f(xf.rot) + 'deg)';
+    if (xf?.rot) el.style.transform = 'rotate(' + f(xf.rot) + 'deg)';
   }
 
   // AlternateContent: 分かる方を選ぶ。スライサーなど知らない図は代替 (Fallback) にする。
@@ -360,8 +360,8 @@ export const Dml = (() => {
     // 子の座標 (chOff / chExt の空間) → この箱の中の px
     const chx = xf && xf.chx !== null ? xf.chx : (xf ? xf.x : 0);
     const chy = xf && xf.chy !== null ? xf.chy : (xf ? xf.y : 0);
-    const chcx = xf && xf.chcx ? xf.chcx : (xf && xf.cx ? xf.cx : box.w * EMU_PER_PX);
-    const chcy = xf && xf.chcy ? xf.chcy : (xf && xf.cy ? xf.cy : box.h * EMU_PER_PX);
+    const chcx = xf?.chcx ? xf.chcx : (xf?.cx ? xf.cx : box.w * EMU_PER_PX);
+    const chcy = xf?.chcy ? xf.chcy : (xf?.cy ? xf.cy : box.h * EMU_PER_PX);
     const sx = box.w / chcx, sy = box.h / chcy;
     const sub = Object.assign({}, ctx, { grpFill: fillOf(gp, null, ctx) || ctx.grpFill });
     for (const c0 of ooxmlChildren(node)) {
@@ -463,7 +463,7 @@ export const Dml = (() => {
       const rel = id && ctx.rels ? ctx.rels.get(id) : null;
       doc = rel && !rel.external && ctx.z ? await ctx.z.xml(rel.target) : null;
       const c = doc ? readDmlChart(doc, ctx.theme || null, !!ctx.date1904) : null;
-      if (c && c.series.length) {
+      if (c?.series.length) {
         const w = Math.max(80, Math.round(box && box.w > 0 ? box.w : 480)), hh = Math.max(60, Math.round(box && box.h > 0 ? box.h : 320));
         const img = htmlEl('img', 'oc-chart-img');
         img.alt = c.title || 'グラフ';
@@ -529,7 +529,7 @@ export const Dml = (() => {
       if (xf && (xf.flipH || xf.flipV)) svg.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
       const p = svgEl('path', { d: g.d });
       if (g.evenodd) p.setAttribute('fill-rule', 'evenodd');
-      if (fill && fill.grad) {
+      if (fill?.grad) {
         const id = 'ocg' + (++gradSeq);
         const lg = svgEl('linearGradient', { id, gradientTransform: 'rotate(' + f(fill.ang ?? 90) + ' .5 .5)' });
         for (const s of fill.grad) lg.appendChild(svgEl('stop', { offset: s.pos, 'stop-color': s.c.color, 'stop-opacity': s.c.alpha }));
@@ -537,7 +537,7 @@ export const Dml = (() => {
         defs.appendChild(lg);
         svg.appendChild(defs);
         p.setAttribute('fill', 'url(#' + id + ')');
-      } else if (fill && fill.blip) {
+      } else if (fill?.blip) {
         p.setAttribute('fill', 'none');
         const pic = htmlEl('div', 'oc-pic oc-fillpic');
         await fillImage(pic, fill.blip, box, ctx, null);

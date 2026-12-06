@@ -109,7 +109,7 @@ export function detectXmlProfile(doc: Document | null | undefined): XmlProfile |
   const name = root.nodeName.toLowerCase();
   // DOCTYPE があれば DTD の名前も合うこと (無い XML もあるので、無いときはルート要素だけで決める)
   const dt = doc!.doctype;
-  const sys = dt && dt.systemId ? String(dt.systemId).split(/[\\/]/).pop() || '' : '';
+  const sys = dt?.systemId ? String(dt.systemId).split(/[\\/]/).pop() || '' : '';
   const p = XML_PROFILES.find(x => x.root === name) || (sys ? XML_PROFILES.find(x => x.byDtd && x.dtd.test(sys)) : undefined);   // 【変更 0.992】
   if (!p) return null;
   if (sys && !p.dtd.test(sys)) return null;
@@ -134,7 +134,7 @@ export function profileRecordOf(leaf: Element, p: XmlProfile): Element | null {
   }
   const first = p.serial.map(x => x[0]);
   for (let e = leaf.parentElement; e && e !== root; e = e.parentElement) {
-    if (p.stopAt && p.stopAt.includes(e.nodeName)) break;
+    if (p.stopAt?.includes(e.nodeName)) break;
     if (first.some(n => childByName(e!, n))) return e;
   }
   return leaf.parentElement;
@@ -214,7 +214,7 @@ export function compareFileName(a: string, b: string) {
 export function shownNameOf(n: TreeDataNode): string {
   return String(n.text == null ? '' : n.text).replace(/(\s*(🗺️|🗺|📷\s*\d+))+\s*$/u, '').trim();
 }
-function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m && m.xml && !m.dup); }
+function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m?.xml && !m.dup); }
 function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }
 /** 日付の並べ替えの値 (本物の時刻のミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null。
  *  【変更 0.939】どちらも同じ本物の時刻の軸で比べる (938-02)。更新日時はそのまま、XML の日付と EXIF の時刻は「この PC の時刻帯での
@@ -318,7 +318,7 @@ export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => numb
   }
 }
 /** ファイルの行か (フォルダ・分類の行でない) */
-export function isFileNode(n: TreeDataNode) { return !(n.children && n.children.length) && n.icon !== '📁'; }
+export function isFileNode(n: TreeDataNode) { return !n.children?.length && n.icon !== '📁'; }
 /**
  * 同じ親 (実フォルダ・分類の仮想フォルダ) の直下のファイルだけを並べ替えた表示用の木を返す。
  * フォルダ・分類の行の位置と親子関係は変えない (ファイルが入っていた枠の中だけで入れ替える)。元の木 (nodes) は変えない。
@@ -328,7 +328,7 @@ export function sortFolderFileChildren(nodes: TreeDataNode[], mode: FileOrderMod
   if (mode === 'scan') return nodes;
   const cmp = comparatorFor(mode);
   const sortList = (list: TreeDataNode[]): TreeDataNode[] => {
-    const out = list.map(n => (n.children && n.children.length) ? Object.assign({}, n, { children: sortList(n.children) }) : n);
+    const out = list.map(n => (n.children?.length) ? Object.assign({}, n, { children: sortList(n.children) }) : n);
     const slots: number[] = [];
     const files: Entry[] = [];
     out.forEach((n, i) => { if (isFileNode(n)) { slots.push(i); files.push({ n, i, m: metaOf(n.id) }); } });

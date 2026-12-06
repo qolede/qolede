@@ -1155,7 +1155,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【重大修正】判定はisTemp(直後に読んだ無関係なDWORD)ではなく、CDataBase由来のpenAttrで行う。
     // mathacad: if (base.penAttr() == 100) のみ追加3フィールド(markerCode/rotation/scale)が存在する。
     // 【追加 0.1232】実点を指定半径で描く図面は、線色ごとの実点の半径 (mm) を持たせる
-    if (reader.hdr && reader.hdr.pointMm) {
+    if (reader.hdr?.pointMm) {
       const n = p.penNumber, mm = n >= 100 ? reader.hdr.pointExtMm?.[n - 100] : reader.hdr.pointMm[n];
       if (mm && mm > 0) p.pointMm = mm;
     }

@@ -168,8 +168,8 @@ export class SheetView {
     this.rowPx = (r) => {
       // 【追加 0.818】rows に無い行は、続いた行の高さ・非表示を見る (ods の 1,025 行目からの繰り返し)
       const ri = sh.rows.get(r) || runs.find(u => r >= u.r1 && r <= u.r2);
-      if (ri && ri.hidden) return 0;
-      if (sh.zeroHeight && !(ri && ri.ht)) return 0;
+      if (ri?.hidden) return 0;
+      if (sh.zeroHeight && !ri?.ht) return 0;
       if (ri && ri.ht !== null && ri.ht !== undefined) return Math.round(ptToPx(ri.ht));
       return defRowPx;
     };
@@ -489,7 +489,7 @@ export class SheetView {
       this.rulesDone.add(s);
       const x = this.wb.xfs[s];
       const d = [];
-      if (x && x.font) {
+      if (x?.font) {
         const fo = x.font;
         if (fo.name) d.push('font-family:' + fontStack([fo.name]));
         if (fo.sz) d.push('font-size:' + fo.sz + 'pt');
@@ -501,7 +501,7 @@ export class SheetView {
         if (deco.length) d.push('text-decoration:' + deco.join(' ') + (fo.u === 'double' ? ';text-decoration-style:double' : ''));
         if (fo.color) d.push('color:' + fo.color);
       }
-      if (x && x.fill) d.push('background-color:' + x.fill);
+      if (x?.fill) d.push('background-color:' + x.fill);
       if (d.length) this.rules.push('.' + this.id + ' .x' + s + '{' + d.join(';') + '}');
     }
     return 'x' + s;
@@ -522,7 +522,7 @@ export class SheetView {
     const row = this.sh.rows.get(r);
     if (row && row.s !== null && row.s !== undefined) return row.s;
     const ci = this.colInfo.get(c);
-    return ci && ci.s ? ci.s : 0;
+    return ci?.s ? ci.s : 0;
   }
   _xf(r: number, c: number) {
     return this.wb.xfs[this._xfIndex(r, c)] || this.wb.xfs[0];
@@ -577,8 +577,8 @@ export class SheetView {
         const fc = xf.fill || (nr ? this._xf(nr, c).fill : null);
         if (fc) td.style.borderBottomColor = fc;
       }
-      if (b && b.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
-      if (b && b.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
+      if (b?.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
+      if (b?.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
       // 固定
       const fzr = r <= this.frozenR, fzc = c <= this.frozenC;
       if (fzr || fzc) {
@@ -588,7 +588,7 @@ export class SheetView {
         if (fzr && fzc) td.style.zIndex = '3';
       }
       if (cell && cell.v !== null && cell.v !== '') this._content(td, cell, xf, r, c, hPx, wPx, merge, sh);
-      if (cell && cell.f) td.title = '=' + cell.f.replace(/^=/, '');   // 【追加 0.614】数式 (ods)。xlsx・xls は数式を持たない
+      if (cell?.f) td.title = '=' + cell.f.replace(/^=/, '');   // 【追加 0.614】数式 (ods)。xlsx・xls は数式を持たない
       tr.appendChild(td);
     }
     return tr;

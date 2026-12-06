@@ -13,7 +13,7 @@ export const DataSearch = {
     if (v instanceof Node) {
       if (v.nodeType === 1) {
         let s = v.nodeName;
-        if (cur && cur.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + LandXml.prop((v as Element).getAttribute('label') || '');   // 【追加 0.479】日本語の名前でも探せる
+        if (cur?.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + LandXml.prop((v as Element).getAttribute('label') || '');   // 【追加 0.479】日本語の名前でも探せる
         for (const a of Array.from((v as Element).attributes)) s += ' ' + a.name + '=' + a.value;
         const t = Xml.leafText(v);
         return t ? s + ' ' + t : s;
@@ -36,7 +36,7 @@ export const DataSearch = {
       const el = v as Element, attrs = Array.from(el.attributes);
       if (DataTreeState.target === 'key') {
         let s = el.nodeName;
-        if (p && p.landxml) s += ' ' + LandXml.hint(el);
+        if (p?.landxml) s += ' ' + LandXml.hint(el);
         for (const a of attrs) s += ' ' + a.name;
         return s;
       }

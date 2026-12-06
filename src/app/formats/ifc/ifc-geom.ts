@@ -52,7 +52,7 @@ async function loadGeokernel(): Promise<MorphBool | null> {
   try {
     const src = new TextDecoder().decode(await unpack(geokernelGz));
     const gk = (await importBundled(bundledDataUrl(bundled(webIfcGeokernelModule(src))))).default as { webifcBool?: MorphBool };
-    const f = gk && gk.webifcBool;
+    const f = gk?.webifcBool;
     return typeof f === 'function' ? (op, a, b, o) => f(op, a, b, o) : null;
   } catch (e) {
     console.warn('IFC の予備の形の計算部品 (geokernel) を読めませんでした:', e);

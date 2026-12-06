@@ -96,7 +96,7 @@ export const SxfSaf = {
     for (const nm of [...first, low.replace(/\.[^.]*$/, '') + '.saf', low + '.saf']) {
       for (const i of AppState.fileNameAll.get(nm) || []) {
         const r = AppState.files[i];
-        if (r && r.file && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) return r;
+        if (r?.file && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) return r;
       }
     }
     return null;
@@ -183,7 +183,7 @@ export const SxfSaf = {
         add(head + (a.name ? ' 「' + a.name + '」' : '') + (a.attr ? ' ・ ' + a.attr + ': ' + (a.value || '(空)') + (a.unit ? ' ' + a.unit : '') + (a.type ? ' (' + a.type + ')' : '') : ''));
         continue;
       }
-      const fig = saf && saf.attrs ? saf.attrs.get(a.figId) : undefined;
+      const fig = saf?.attrs ? saf.attrs.get(a.figId) : undefined;
       if (!saf) { add(head + ' ・ 属性ファイル (SAF) が見つからないので、属性は出せません'); continue; }
       if (!fig) { add(head + ' ・ SAF にこの図形識別番号がありません'); continue; }
       add(head + (fig.name ? ' 「' + fig.name + '」' : '') + ' ・ 属性 ' + fig.rows.length.toLocaleString() + ' 件');
@@ -215,8 +215,8 @@ export const SxfSaf = {
     }
     const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
     // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
-    if (rec && rec.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
-    else if (rec && rec.file) {
+    if (rec?.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
+    else if (rec?.file) {
       try {
         const u8 = new Uint8Array(await rec.file.arrayBuffer());
         saf = SxfSaf.parse(SxfSaf.decode(u8));

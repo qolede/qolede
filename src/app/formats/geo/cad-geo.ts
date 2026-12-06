@@ -67,7 +67,7 @@ export const CadGeo = {
     if (zone < 1 || zone > 19) zone = 0;
     if (zone) {
       const zl = ZEN(zone) + ' (' + label + (fromParams ? '、投影の数値から' : '') + ')';
-      return tokyo || (ez && ez.tokyo) ? { kind: 'no', label: '旧日本測地系 ' + zl, why: TOKYO_WHY } : { kind: 'plane', zone, label: zl };
+      return tokyo || (ez?.tokyo) ? { kind: 'no', label: '旧日本測地系 ' + zl, why: TOKYO_WHY } : { kind: 'plane', zone, label: zl };
     }
     return { kind: 'other', label };
   },

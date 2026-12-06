@@ -78,7 +78,7 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
       let j = i + 1;
       while (j < L && src.charCodeAt(j) !== 34) j += src.charCodeAt(j) === 92 ? 2 : 1;
       const top = stack[stack.length - 1];
-      if (top && top.keys && expectKey) {
+      if (top?.keys && expectKey) {
         let k: string;
         try { k = JSON.parse(src.slice(i, j + 1)); } catch (e) { k = src.slice(i + 1, j); }
         if (top.keys.has(k)) { n++; if (!first) first = (top.path ? top.path + '.' : '') + k; }

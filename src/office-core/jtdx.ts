@@ -631,7 +631,7 @@ export const JtdX = (() => {
         // 【変更 0.1021】セルの網掛け (レコードの文字の書式の id 20 の最上位ビットが立つとき、id 16 の色を id 12 の % で白と混ぜる) と
         // 文字揃え (4 語目: 0 左、1 中央、2 右、3 均等割付、ほかは段落のまま)。ezpzfile-jtd 0.5.12 の doc.rs の cell_shade・Cell::align
         const ca = t.payload ? t.payload[3] : undefined;
-        row.cells.push({ left: (t.payload && t.payload[1]) || 0, right: (t.payload && t.payload[2]) || 0, paragraphs: [], shade: cellShade(at(t.start)),
+        row.cells.push({ left: (t.payload?.[1]) || 0, right: (t.payload?.[2]) || 0, paragraphs: [], shade: cellShade(at(t.start)),
           align: ca !== undefined && ca <= 3 ? ['left', 'center', 'right', 'distribute'][ca] : null });
       } else if (t.kind === 'record' && t.cls === 0x0000) {
         // 【追加 0.1021】次の書式の区切りの均等割付の幅 (0000 のレコード 0, 7, 幅, …。幅は 1/120 インチ)
@@ -885,7 +885,7 @@ export const JtdX = (() => {
         s0 = t.start + 1;
         let marker = '';
         const first = blocks.find((bl): bl is JtdxPara => bl.type === 'paragraph');
-        if (first && first.runs.length && first.runs[0].note) { marker = first.runs[0].text; first.runs = first.runs.slice(1); }
+        if (first?.runs.length && first.runs[0].note) { marker = first.runs[0].text; first.runs = first.runs.slice(1); }
         out.push({ marker, blocks });
       }
     }

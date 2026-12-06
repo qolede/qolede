@@ -47,7 +47,7 @@ export const DeliveryMap = {
     DeliveryMap.gen++;
     const b = DeliveryMap.backFocus;
     DeliveryMap.backFocus = null;
-    if (b && b.isConnected) b.focus();
+    if (b?.isConnected) b.focus();
   },
   ensureMap() {
     if (DeliveryMap.map) { setTimeout(() => DeliveryMap.map && DeliveryMap.map.invalidateSize(), 0); return; }
@@ -94,7 +94,7 @@ export const DeliveryMap = {
       bb.extend(r.getBounds());
     }
     // 写真 (JPEG) の撮影位置
-    const photos = AppState.files.map((fd, idx) => ({ fd, idx })).filter(x => x.fd && x.fd.file && x.fd.type !== 'folder' && /\.(jpe?g)$/i.test(x.fd.name));
+    const photos = AppState.files.map((fd, idx) => ({ fd, idx })).filter(x => x.fd?.file && x.fd.type !== 'folder' && /\.(jpe?g)$/i.test(x.fd.name));
     let n = 0, none = 0, skipped = 0, outside = 0, tokyo = 0;
     const spots: Spot[] = [];
     for (const { fd, idx } of photos) {

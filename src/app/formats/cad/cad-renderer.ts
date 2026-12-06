@@ -458,7 +458,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ? layouts[this._sheetIndex] : null;
     this._paperMmPerUnit = CadRenderer.paperMmPerUnit(layout);
     const NEUTRAL_BOUNDS = new Bounds2D(0, 0, 1, 1); // margin/用紙原点シフト無効化用の中立値
-    if (layout && layout.hasViewports()) {
+    if (layout?.hasViewports()) {
       // renderPaperSpaceWithViewports() 相当
       for (const e of layout.entities()) expandAndPush(this._byLayerCache, e);
       for (const vp of layout.viewports()) {
@@ -468,7 +468,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // (ezdxf の Viewport.get_transformation_matrix と同じ順)。0.701 までは傾きを読まず、傾けたビューも傾けずに描いた
         const twisted = vp.twist ? CadRenderer.twistEntities(doc, vp.twist, vp.target || new Point2D(0, 0)) : doc.entities();
         // 【追加 0.971】このビューポートで凍結した画層の図形は出さない (VIEWPORT の 331)。名前は大文字小文字を区別しない
-        const frz = vp.frozen && vp.frozen.length ? new Set(vp.frozen.map(n => n.toUpperCase())) : null;
+        const frz = vp.frozen?.length ? new Set(vp.frozen.map(n => n.toUpperCase())) : null;
         // 【追加 0.977】凍結した画層に挿入したブロックは、中身 (別の画層の図形) ごと出さない。展開した後の図形の画層だけを見ていた
         const onFrozen = (e: CadEntity) => !!frz && frz.has(String(e.properties()?.layerName || '').toUpperCase());
         const transformed = CadRenderer.composeModelEntities(frz ? twisted.filter(e => !(e instanceof CadInsert && onFrozen(e))) : twisted, xf, doc.blocks());
@@ -536,7 +536,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     // 【追加 0.1231】JWW は見出しの描く順の設定 (画像・ソリッドを先に、文字を最後に) に合わせて並べ直す。0.1230 まではレイヤごとに
     //   ファイルの順に描いたので、後のレイヤのソリッドが前のレイヤの線を隠していた (Jw_cad の既定は「ソリッドを最初に描画」)
-    const jo = doc._jww && doc._jww.order;
+    const jo = doc._jww?.order;
     if (jo && !this._seqOf && (jo.first === 1 || jo.first === 2 || jo.textLast)) {
       this._seqOf = new WeakMap();
       this._seqOf.set(this._byLayerCache, CadRenderer.jwwSequence(this._byLayerCache, jo));
@@ -1042,7 +1042,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     else yield* this._renderGen(this._byLayerCache, this._compositionScale);
     // mathacad/renderer/svg/SvgRenderer.java がビューポートごとにclip-pathで
     // 切り抜いて描画する処理に相当。
-    if (this._viewportClips && this._viewportClips.length) {
+    if (this._viewportClips?.length) {
       for (const vpc of this._viewportClips) {
         this.ctx.save();
         CadRenderer.clipViewport(this.ctx, this, vpc);   // 【変更 0.1179】多角形のビューポートは境界の多角形で切る
@@ -1191,7 +1191,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const ent = ix.ents[k];
       if (seq) {
         const ow = this._sxfOwners ? this._sxfOwners.get(ent) : undefined;
-        if (ow && ow.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
+        if (ow?.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
       } else if (rasters) { const ri = ent.properties().rasterIdx; if (ri !== undefined && rasters.has(ri)) continue; }
       return true;
     }
@@ -1224,7 +1224,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         if (!layer.visible || !layer.plottable) continue;
         if (seq) {
           const ow = own ? own.get(ent) : undefined;
-          if (ow && ow.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
+          if (ow?.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
         }
         if (ln !== lastLn) { this._dashLastPoint = null; this._dashLastLineType = null; this._dashPhaseOffset = 0; lastLn = ln; }
         if (rasters) {
@@ -1247,7 +1247,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const layer = this.doc.layer(ln);
         if (!layer.visible || !layer.plottable) continue;
         const ow = own ? own.get(ent) : undefined;
-        if (ow && ow.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
+        if (ow?.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
         if (ln !== lastLn) { this._dashLastPoint = null; this._dashLastLineType = null; this._dashPhaseOffset = 0; lastLn = ln; }
         if (rasters) {
           const ri = ent.properties().rasterIdx;
@@ -1262,7 +1262,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       }
       return;
     }
-    if (rasters && rasters.size) this._drawRasters(layerCache, rasters);
+    if (rasters?.size) this._drawRasters(layerCache, rasters);
     for (const ln in layerCache) {
       const layer = this.doc.layer(ln);
       if (!layer.visible || !layer.plottable) continue;
@@ -1320,7 +1320,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (!layer.visible || !layer.plottable) continue;
       for (const ent of layerCache[ln]) {
         const own = this._sxfOwners ? this._sxfOwners.get(ent) : undefined;   // 【追加 0.974】
-        if (own && own.some(o => !this.doc.layer(o).visible)) continue;
+        if (own?.some(o => !this.doc.layer(o).visible)) continue;
         this._drawRasterEnt(ent, layer, rasters);
       }
     }
@@ -1781,7 +1781,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _jwwRandom(ent: CadEntity): { pattern: number; wide: number; pitch: number } | null {
     const rl = this.doc && this.doc._jww && this.doc._jww.randomLines;
     if (!rl || !(ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle)) return null;
-    const a = ent._props && ent._props.penAttr;
+    const a = ent._props?.penAttr;
     if (!(a >= 11 && a <= 15)) return null;
     const v = rl[a - 11];
     return v && v.wide > 0 ? v : null;
@@ -2138,7 +2138,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.beginPath();
       // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
       // 【追加 0.1232】JWW の「実点を指定半径で描く」図面は、線色ごとの半径 (用紙の mm。JWW の座標も用紙の mm) で描く
-      const pm = ent._props && ent._props.pointMm;
+      const pm = ent._props?.pointMm;
       const r = pm && pm > 0 ? Math.max(0.75, pm * effectiveScale) : (this.doc && (this.doc._shp || this.doc._sima || this.doc._dm) ? 2.5 : 0.75);
       ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
       ctx.fill();

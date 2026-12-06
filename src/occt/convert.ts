@@ -67,7 +67,7 @@ export function convertOcct(res: OcctResult): StepGeom {
     const color = rgbOf(m.color);
     const part: StepPart = { ord, name: m.name || '', tris: 0, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], color, faces: (m.brep_faces || []).length };
     parts.push(part);
-    const pos = m.attributes && m.attributes.position ? m.attributes.position.array : null;
+    const pos = m.attributes?.position ? m.attributes.position.array : null;
     const ix = m.index ? m.index.array : null;
     if (!pos || !ix) continue;
     const nv = Math.floor(pos.length / 3), ni = ix.length - ix.length % 3;

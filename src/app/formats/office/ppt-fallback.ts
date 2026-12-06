@@ -137,7 +137,7 @@ export const PptFallback = {
         let next = 0;
         const rest = () => {
           timer = null;
-          if (!alive || (opt && opt.stale && opt.stale())) return;
+          if (!alive || (opt?.stale && opt.stale())) return;
           while (next < slides.length && slides[next].done) next++;
           if (next >= slides.length) return;
           draw(next);

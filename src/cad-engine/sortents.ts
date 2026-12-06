@@ -19,7 +19,7 @@ export const SortEnts = {
     const out: SortTable[] = [];
     let cur: SortTable | null = null, sub = false, ent = '';
     for (const { code, value } of codes) {
-      if (code === 0) { if (cur && cur.owner && cur.sort.size) out.push(cur); cur = value.trim().toUpperCase() === 'SORTENTSTABLE' ? { owner: '', sort: new Map() } : null; sub = false; ent = ''; continue; }
+      if (code === 0) { if (cur?.owner && cur.sort.size) out.push(cur); cur = value.trim().toUpperCase() === 'SORTENTSTABLE' ? { owner: '', sort: new Map() } : null; sub = false; ent = ''; continue; }
       if (!cur) continue;
       if (code === 100) { sub = value.trim() === 'AcDbSortentsTable'; continue; }
       if (!sub) continue;
@@ -27,7 +27,7 @@ export const SortEnts = {
       else if (code === 331) ent = hex(value);
       else if (code === 5 && ent) { const s = hex(value); if (s) cur.sort.set(ent, BigInt('0x' + s)); ent = ''; }
     }
-    if (cur && cur.owner && cur.sort.size) out.push(cur);
+    if (cur?.owner && cur.sort.size) out.push(cur);
     return out;
   },
   /** 図形の列を描く順に並べ替える (その場で)。順が変わったら true。ハンドルの無い図形 (寸法の展開など) は前の図形に付いて動く */

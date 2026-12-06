@@ -156,7 +156,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
       };
       worker.onerror = function(err) {
         // 【修正 0.185】ErrorEvent のままだと理由が空や [object Event] と出ていた
-        fail(new Error((err && err.message) || '図面の解析部でエラーが起きました。'));
+        fail(new Error(err?.message || '図面の解析部でエラーが起きました。'));
       };
       // 【追加 0.108】onmessageerror = ワーカーからの返信を構造化複製で
       // 復元できなかった場合に発火する。これが無いと onmessage も onerror も

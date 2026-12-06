@@ -443,7 +443,7 @@ const OfficeView_ = {
     el.scrollTop = cy * el.scrollHeight - el.clientHeight / 2;
     // 【追加 0.962】行を仮想化した表は、倍率で見える行が変わるので作り直す
     const sv = OfficeView.sheet ? (OfficeView.sheet as unknown as { view?: { refresh?: () => void } }).view : null;
-    if (sv && sv.refresh) sv.refresh();
+    if (sv?.refresh) sv.refresh();
   },
   zoomBy(f: number) {
     OfficeView.fitMode = null;   // 【追加 0.921】手で拡大縮小した

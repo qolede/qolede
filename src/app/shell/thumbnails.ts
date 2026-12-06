@@ -118,7 +118,7 @@ export async function processThumbQueue() {
           icon.innerHTML = Icons.html('video');
           task.canvas.parentNode.replaceChild(icon, task.canvas);
         }
-      } else if (task.fileData.file && task.fileData.file.name.toLowerCase().endsWith('.pdf') && task.url) {
+      } else if (task.fileData.file?.name.toLowerCase().endsWith('.pdf') && task.url) {
         await renderPdfThumbnail(task.url, task.canvas, px, stale);
       }
     } catch (err) {
@@ -436,7 +436,7 @@ export const TextThumb = {
       else TextThumb.drawLines(ctx, text.split(/\r\n|\n|\r/).slice(0, 120).map(t => ({ t, font: TextThumb.MONO })), UW, UH);
       canvas.__renderedPx = size;
     } catch (err) {
-      console.warn('文字の縮小画像:', file && file.name, err);
+      console.warn('文字の縮小画像:', file?.name, err);
       if (!stale()) toIcon();
     }
   },
@@ -700,7 +700,7 @@ export const OfficeThumb = {
   libMissing: false,         // ライブラリのフォルダが無かった (以後は試さない)
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
   icon(file: File | null) {
-    const e = (file && file.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
+    const e = (file?.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
     return /^x|^f?od?s$|^ots$|^f?odc$|^otc$/.test(e) ? '📗' : (/^p|^f?od[pg]$|^ot[pg]$/.test(e) ? '📙' : '📘');   // 【変更 0.824】odp・odg も橙   // 【変更 0.614】ods・ots・fods も緑
   },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
@@ -969,7 +969,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
       if (!oldest) break;
       const o = OfficeThumb.cache.get(oldest);
       OfficeThumb.cache.delete(oldest);
-      if (o && o.canvas) { o.canvas.width = 0; o.canvas.height = 0; }
+      if (o?.canvas) { o.canvas.width = 0; o.canvas.height = 0; }
     }
     OfficeThumb.paint(canvas, keep, size);
   } catch (err) {

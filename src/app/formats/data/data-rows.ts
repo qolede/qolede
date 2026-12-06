@@ -34,7 +34,7 @@ export const DataRows = {
           const el = v as Element;
           out.push(S('dt-key', el.nodeName));
           // 【追加 0.479】LandXML: 要素の名前に日本語の名前を添える。Property は「label = value」の 1 行に
-          const lx = cur && cur.landxml ? LandXml.hint(el) : '';
+          const lx = cur?.landxml ? LandXml.hint(el) : '';
           if (lx) out.push(S('dt-note', ' ' + lx));
           if (lx && el.localName === 'Property' && el.hasAttribute('label')) {
             const lb = el.getAttribute('label') || '', jp = LandXml.prop(lb);   // 【修正 0.875】自分の持ち物だけを引く (0.848 のレビュー B7)

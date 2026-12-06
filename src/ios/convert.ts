@@ -53,7 +53,7 @@ export function iosElem(id: number, verts: ArrayLike<number>, faces: ArrayLike<n
       const len = Math.hypot(nx, ny, nz);
       if (!(len > 0)) continue;   // 潰れた三角形は描かない
       nx /= len; ny /= len; nz /= len;
-      const m = mats[matIds[t] ?? -1], rgb = m && m.rgb && m.rgb.length >= 3 ? m.rgb : GREY;
+      const m = mats[matIds[t] ?? -1], rgb = m?.rgb && m.rgb.length >= 3 ? m.rgb : GREY;
       const al = Math.round(255 * Math.min(1, Math.max(0, 1 - (m ? m.transparency : 0))));
       for (const v of [a, b, c]) {
         pos[k * 3] = placed[v * 3]; pos[k * 3 + 1] = placed[v * 3 + 1]; pos[k * 3 + 2] = placed[v * 3 + 2];

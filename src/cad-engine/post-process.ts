@@ -412,7 +412,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     const ip = insert.properties();
     const resolveByBlock = (p: EntityProperties) => {
       if (!p) return p;
-      const cBy = !!(p.color && p.color.isByBlock && p.color.isByBlock());
+      const cBy = !!(p.color?.isByBlock && p.color.isByBlock());
       const ltBy = String(p.lineTypeName || '').toUpperCase() === 'BYBLOCK';
       const lwBy = p.lineWeightMm === EntityProperties.LW_BY_BLOCK;
       const l0 = p.layerName === '0' && !!ip && !!ip.layerName && ip.layerName !== '0';
@@ -440,7 +440,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     const emit = (e: CadEntity) => {
         // 【追加 0.974】SXF の矢印・点マーカ (属性に置き場所 fixAt がある図形) は、置き場所を移し、回転 (と鏡像) だけを掛ける。
         // 部分図の縮尺・作図部品の倍率は掛けない (実装規約 1-4・1-6: 用紙の上の大きさで描く)。0.973 までは矢印を描かず、点マーカは点だけだった
-        const fa = e._props && e._props.fixAt;
+        const fa = e._props?.fixAt;
         if (fa && !DocumentPostProcessor._inFix) {
           const at = tp(fa);
           const sg = (v: number) => (v < 0 ? -1 : 1);

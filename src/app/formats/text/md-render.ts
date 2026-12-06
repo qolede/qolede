@@ -19,7 +19,7 @@ export function mdPlain(toks: { type: string; content: string; children: unknown
   for (const t of toks) {
     if (t.type === 'softbreak') s += ' ';
     else if (t.type === 'hardbreak') s += '\n';
-    else if (t.children && t.children.length) s += mdPlain(t.children as typeof toks);
+    else if (t.children?.length) s += mdPlain(t.children as typeof toks);
     else s += t.content || '';
   }
   return s;

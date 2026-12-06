@@ -266,7 +266,7 @@
       }
       const id = nextDoc++;
       const f = openForm(handle);
-      docs.set(id, { ptr, handle, form: f ? f.form : 0, formInfo: f ? f.info : 0, needAP: !!(f && f.needAP), apDone: new Set() });
+      docs.set(id, { ptr, handle, form: f ? f.form : 0, formInfo: f ? f.info : 0, needAP: !!f?.needAP, apDone: new Set() });
       return { doc: id, numPages: M.FPDF_GetPageCount(handle), form: !!f };
     },
     page(m) {

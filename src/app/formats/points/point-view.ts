@@ -1662,7 +1662,7 @@ export const PointView = {
       if (!d && opt) opt.remove();
     }
     if (d) P.mode = 'diff';
-    else if (P.mode === 'diff') P.mode = (sel && sel.options[0] ? sel.options[0].value : 'height') as Mode;
+    else if (P.mode === 'diff') P.mode = (sel?.options[0] ? sel.options[0].value : 'height') as Mode;
     if (sel) sel.value = P.mode;
     if (P.pmap) P.pmap.recolor(P.mode === 'diff' ? 'height' : P.mode);
     P.syncStyle();
@@ -1676,7 +1676,7 @@ export const PointView = {
     P.meshBufs = [];
     if (P.meshVao) { gl.deleteVertexArray(P.meshVao); P.meshVao = null; }
     P.meshN = 0;
-    if (m && m.i.length) {
+    if (m?.i.length) {
       if (!P.meshProg) { try { P.meshProg = compileGlProgram(gl, MESH_VS, MESH_FS); } catch { P.schedule(); return; } }
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);

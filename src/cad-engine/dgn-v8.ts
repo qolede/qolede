@@ -268,7 +268,7 @@ class ModelReader {
     if (color === 0xffffffff) color = level ? level.color : 0;
     if (style >= 0xfffffffe || style > 7) style = 0;   // ユーザー定義の線種は実線で描く
     if (weight > 31) weight = 0;
-    const name = level && level.name ? level.name : 'Lv' + lv;
+    const name = level?.name ? level.name : 'Lv' + lv;
     const key = name + '|' + color + '|' + style + '|' + weight;
     let p = this.cache.get(key);
     if (!p) {

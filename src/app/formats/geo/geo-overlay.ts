@@ -304,7 +304,7 @@ export const GeoOverlay = {
     for (const e of PHOTO_EXT) {
       for (const i of AppState.fileNameAll.get(base + '.' + e) || []) {
         const f = AppState.files[i];
-        if (f && f.file && dirOf(f) === dir && WorldFile.exts(e).includes(extOf(r.name))) return f;
+        if (f?.file && dirOf(f) === dir && WorldFile.exts(e).includes(extOf(r.name))) return f;
       }
     }
     return null;
@@ -320,7 +320,7 @@ export const GeoOverlay = {
     // 【追加 0.1183】開いている DWG・DXF に地理的位置 (GEODATA) があるとき (図面は読み終えてから呼ばれる)
     if (CAD_EXT.includes(e)) {
       const doc: CadDocument | null = (window.currentCadRenderer as any)?.doc || null;
-      GeoOverlay.cadDoc = doc && doc._geo ? doc : null;
+      GeoOverlay.cadDoc = doc?._geo ? doc : null;
       return GeoOverlay.cadDoc ? r : null;
     }
     // 【追加 0.958】グリッドデータ (頭を読んで見分ける)
@@ -752,7 +752,7 @@ export const GeoOverlay = {
     ParseWarn.reset();
     const shxRec = ShpView.findSibling(i.rec, 'shx');   // 【追加 0.972】索引 (.shx) があれば位置をそこから取る
     // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
-    const shx = shxRec && shxRec.file ? await shxRec.file.slice(0, shxMaxBytes(file.size) + 8).arrayBuffer().catch((e: unknown) => { ignored('索引が読めなければ本体を頭から読む', e); return null; }) : null;
+    const shx = shxRec?.file ? await shxRec.file.slice(0, shxMaxBytes(file.size) + 8).arrayBuffer().catch((e: unknown) => { ignored('索引が読めなければ本体を頭から読む', e); return null; }) : null;
     const doc = ShpReader.parse(await file.arrayBuffer(), i.rec.name, shx);
     const meta = doc._shp;
     const bb = meta ? meta.bbox : [0, 0, 0, 0];

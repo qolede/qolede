@@ -95,7 +95,7 @@ export const CatalogPrint = {
   /** 全体情報 (成果品のいちばん上の記録) の項目の値 */
   field(tag: string): string {
     const root = AppState.files.find(f => f && f.id === 'root');
-    for (const it of (root && root.attrs) || []) if (it.tag === tag && String(it.value || '').trim()) return String(it.value).trim();
+    for (const it of (root?.attrs) || []) if (it.tag === tag && String(it.value || '').trim()) return String(it.value).trim();
     return '';
   }
 };

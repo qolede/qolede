@@ -142,7 +142,7 @@ export function buildRecordTableHtml(nodeId: string): SafeHtml {
 // 「P0000001.JPG」より「法面整形 その3」の方が閲覧時に意味がある。
 // ファイル名は残す価値があるので tooltip 側に回す。
 export function galleryCaption(file: FileRec | null | undefined) {
-  return (file && file.title) ? file.title : (file ? file.name : '');
+  return (file?.title) ? file.title : (file ? file.name : '');
 }
 
 // 一覧のタイルに出すツールチップの文字列を作る。
@@ -254,7 +254,7 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
       content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.1141】EPUB の表紙。無ければアイコンに差し替える
     } else if (file.type === 'unsupported' || file.type === 'missing') {   // 【変更 0.1040】無いファイルもアイコン
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
-    } else if (file.type === 'cad' || (file.file && file.file.name.toLowerCase().endsWith('.pdf'))) {
+    } else if (file.type === 'cad' || (file.file?.name.toLowerCase().endsWith('.pdf'))) {
       content = html`<canvas data-file-index="${i}"></canvas>`;
     } else {
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】

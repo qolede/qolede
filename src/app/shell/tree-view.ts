@@ -90,7 +90,7 @@ const TreeView_ = {
           depth: depth,
           parent: parentIdx,
           hasKids: kids.length > 0,
-          collapsed: !!(n.state && n.state.collapsed) && kids.length > 0,
+          collapsed: !!n.state?.collapsed && kids.length > 0,
           match: true
         });
         TreeView.idIndex.set(n.id, idx);
@@ -478,7 +478,7 @@ const TreeView_ = {
     if (n.isFolder || n.isGroup || n.hasKids) return false;
     const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
     const fd = i === undefined ? null : AppState.files[i];
-    return !!(fd && fd.fields && fd.fields.some(([t, v]) => t === tag && String(v).trim() === '1'));
+    return !!(fd?.fields?.some(([t, v]) => t === tag && String(v).trim() === '1'));
   },
   // ファイルの行の形式 (KINDS の鍵)。フォルダ・分類の行は ''
   kindKey(n: TreeNode) {
@@ -521,7 +521,7 @@ const TreeView_ = {
     if (n.keySrc !== src) { n.keySrc = src; n.keyText = TreeView.searchKey(n.text); n.keyFile = name ? TreeView.searchKey(name) : ''; }
     // 【追加 0.1060】管理項目の値。ファイルの記録の fields (管理項目一覧表と同じもの) が変わったときだけ作り直す
     const fl = TreeView.fieldsOf(n);
-    if (n.keyFieldSrc !== fl) { n.keyFieldSrc = fl; n.keyFields = fl && fl.length ? fl.map(([, val]) => TreeView.searchKey(val)).join('\u0001') : ''; }
+    if (n.keyFieldSrc !== fl) { n.keyFieldSrc = fl; n.keyFields = fl?.length ? fl.map(([, val]) => TreeView.searchKey(val)).join('\u0001') : ''; }
     return n;
   },
   // 【追加 0.1060】ファイルの行の管理項目 ([項目名, 値] の並び)。フォルダ・分類の行と、管理ファイルに載っていないファイルは null
@@ -529,7 +529,7 @@ const TreeView_ = {
     if (n.isFolder || n.isGroup || n.hasKids) return null;
     const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
     const fd = i === undefined ? null : AppState.files[i];
-    return fd && fd.fields && fd.fields.length ? fd.fields : null;
+    return fd?.fields?.length ? fd.fields : null;
   },
   // 【追加 0.1060】管理項目の値で合ったものの最初の 1 つを「項目名: 値」で返す (値は 40 字まで)
   fieldHit(n: TreeNode, v: string) {

@@ -696,7 +696,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   void ncol;
   // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
   const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString() + ' 行は数として読めず、飛ばしました'] : []);
-  if (ps && ps.col && c16 <= 1) {
+  if (ps?.col && c16 <= 1) {
     ps.col = null;
     ps.notes.push('色の列の値が 0 と 1 だけなので、色としては使いませんでした');   // 【追加 0.769】黙って捨てない
   }
@@ -1005,7 +1005,7 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
   const notes = ['OBJ は頂点だけを点として表示しています (面 ' + faces.toLocaleString() + ' 個は描きません)'];
   if (bad) notes.push(bad.toLocaleString() + ' 行は数として読めず、飛ばしました');
   const ps = sp.finish(idx || sp.n, 'OBJ (頂点)', notes);
-  if (ps && ps.col && colMax <= 0) ps.col = null;
+  if (ps?.col && colMax <= 0) ps.col = null;
   return ps;
 }
 
@@ -1055,7 +1055,7 @@ async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
   if (left > 0) cut.push('走査 ' + scans + ' の点が ' + left.toLocaleString() + ' 行足りないまま、ファイルが終わっています (読めた分だけを出します)');
   else if (hdr > 0) cut.push('走査 ' + (scans + 1) + ' の見出しの途中で、ファイルが終わっています (読めた分だけを出します)');
   const ps = sp.finish(idx || sp.n, 'PTX (走査 ' + scans + ')', cut);
-  if (ps && ps.col && colMax <= 0) ps.col = null;
+  if (ps?.col && colMax <= 0) ps.col = null;
   return ps;
 }
 

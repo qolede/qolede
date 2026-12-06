@@ -8,7 +8,7 @@ import { chartPartOfDrawing, readDmlChart } from './dml-chart';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
   try { return NumFmt.format(v, fmt, o); } catch (e) {
-    try { return { text: typeof v === 'number' ? NumFmt.general(v, o && o.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
+    try { return { text: typeof v === 'number' ? NumFmt.general(v, o?.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
   }
 }
 // -------------------------------------------------------------------------------------------------
@@ -388,7 +388,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   for (const hl of ooxmlChildren(ooxmlChild(ws, 'hyperlinks'), 'hyperlink')) {
     const id = ooxmlRelId(hl), ref = ooxmlAttr(hl, 'ref');
     const rr = id ? rels.get(id) : null;
-    const url = rr && rr.external ? safeUrl(rr.target) : null;
+    const url = rr?.external ? safeUrl(rr.target) : null;
     if (!url || !ref) continue;   // 【修正 0.374】関係 ID・範囲の無いリンクは飛ばす
     const g = decodeRange(ref);
     if (sh.links.size > SHEET_LINKS) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)

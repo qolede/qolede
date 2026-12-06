@@ -160,7 +160,7 @@ export const PdfPane = {
   get note() { return pageEl('pdf-note'); },
   current(s: PdfSession) { return PdfPane.session === s && !s.closed && !isPreviewStale(s.token); },
   // 【追加 0.687】操作のモード (ViewMode) を引くときの種類。TIFF は写真・画像と同じ扱い
-  modeKey(s: PdfSession | null): string { return s && s.tiff ? 'image' : 'pdf'; },
+  modeKey(s: PdfSession | null): string { return s?.tiff ? 'image' : 'pdf'; },
   // 【追加 0.687】ページの数 (TIFF は包んだ PDF ではなく TIFF のページ数)
   pageCount(s: PdfSession) { return s.tiff ? s.tiff.pageCount : (s.pdf ? s.pdf.numPages : 0); },
   // 【追加 0.1061】しおり (PdfOutline) を読む。開いた後に 1 回。読めない・無いときは何も出さない (レイヤのボタンは使えないまま)
@@ -198,8 +198,8 @@ export const PdfPane = {
     clearTimeout(PdfPane.resizeTimer);
     PdfPane.host.style.display = 'none';
     pageEl('pdf-native').removeAttribute('href');
-    if (s && s.buf && s.buf.canvas) { s.buf.canvas.width = s.buf.canvas.height = 0; s.buf = null; }   // 0.235
-    if (s && s.tiff && s.tiff.overview) { s.tiff.overview.width = s.tiff.overview.height = 0; s.tiff.overview = null; }   // 0.687
+    if (s?.buf?.canvas) { s.buf.canvas.width = s.buf.canvas.height = 0; s.buf = null; }   // 0.235
+    if (s?.tiff?.overview) { s.tiff.overview.width = s.tiff.overview.height = 0; s.tiff.overview = null; }   // 0.687
     if (!s || s.closed) return;
     s.closed = true;
     ++s.request;
@@ -224,7 +224,7 @@ export const PdfPane = {
   // 表示用の canvas を用意し、画面の画素数が分かるまで待つ (最初の ResizeObserver の知らせ)
   ensureView() {
     let v = PdfPane.view;
-    if (v && v.canvas.isConnected) return v.ready;
+    if (v?.canvas.isConnected) return v.ready;
     if (v) PdfPane.dropView();
     const c = document.createElement('canvas');
     c.setAttribute('role', 'img');
@@ -237,7 +237,7 @@ export const PdfPane = {
     v.ready = new Promise(res => { first = res; setTimeout(res, 250); });
     const onSize = (entries: ResizeObserverEntry[]) => {
       const e = entries[entries.length - 1];
-      const d = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+      const d = e.devicePixelContentBoxSize?.[0];
       const r = c.getBoundingClientRect();
       v.dev = d ? { w: d.inlineSize, h: d.blockSize, cssW: r.width, cssH: r.height } : null;
       const before = { w: v.cssW, h: v.cssH, dw: c.width, dh: c.height };
@@ -343,7 +343,7 @@ export const PdfPane = {
     ctx.restore();
     const b = s.buf;
     let exact = false;
-    if (b && b.canvas && b.w > 0 && b.h > 0) {
+    if (b?.canvas && b.w > 0 && b.h > 0) {
       if (b.rot === rot && b.pw === g.pw && b.ph === g.ph) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(b.canvas, g.x0 + b.x, g.y0 + b.y);   // 整数の画素ずつずらすだけ
@@ -586,7 +586,7 @@ export const PdfPane = {
           operation.check();
           if (stale()) return;
         }
-        if (s.buf && s.buf.canvas && s.buf.canvas !== canvas) s.buf.canvas.width = s.buf.canvas.height = 0;
+        if (s.buf?.canvas && s.buf.canvas !== canvas) s.buf.canvas.width = s.buf.canvas.height = 0;
         s.buf = { canvas: region && canvas ? canvas : null, x: region ? region.x : 0, y: region ? region.y : 0,
           w: region ? region.w : 0, h: region ? region.h : 0, pw: g ? g.pw : 0, ph: g ? g.ph : 0, rot: s.rot || 0 };
         s.base = { width: base.width, height: base.height };
@@ -604,9 +604,9 @@ export const PdfPane = {
           if (!s.tiff) ViewMode.setPdfPage({ w: base.width, h: base.height });   // 【変更 0.687】TIFF は写真・画像のモード
           try { updateNavState(); } catch (e) { devLog('updateNavState', e); }
           // 【追加 0.978】全体・高さで開いたときは、覆われていない範囲の中央に置く (操作盤を出し直した後の高さで測る)
-          if (s.fitMode && !(s.tiff && s.tiff.keep) && s.tx === 0 && s.ty === 0) s.ty = s.fitTy = PdfPane.fitShift(s.fitMode);
+          if (s.fitMode && !s.tiff?.keep && s.tx === 0 && s.ty === 0) s.ty = s.fitTy = PdfPane.fitShift(s.fitMode);
           // 文書モードで開いたときは、ページの上端から読めるようにする (縦に収まらないとき)
-          if (ViewMode.of(PdfPane.modeKey(s)) === 'doc' && !(s.tiff && s.tiff.keep)) {   // 【変更 0.687】TIFF のページ送りは位置を引き継ぐ
+          if (ViewMode.of(PdfPane.modeKey(s)) === 'doc' && !s.tiff?.keep) {   // 【変更 0.687】TIFF のページ送りは位置を引き継ぐ
             const ph = ((s.rot || 0) % 180 !== 0 ? base.width : base.height) * s.scale, H = PdfPane.stage.clientHeight;
             if (ph + 32 > H) s.ty = ph / 2 + 16 - H / 2;
           }
@@ -678,7 +678,7 @@ export const PdfPane = {
   },
   fit(mode: string | null) {
     const s = PdfPane.session;
-    if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = 0; s.fitMode = mode; s.ty = s.fitTy = PdfPane.fitShift(mode); PdfPane.render(s, s.requestedIndex); }   // 【変更 0.978】縦は覆われていない範囲の中央
+    if (s?.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = 0; s.fitMode = mode; s.ty = s.fitTy = PdfPane.fitShift(mode); PdfPane.render(s, s.requestedIndex); }   // 【変更 0.978】縦は覆われていない範囲の中央
   },
   // 【追加 0.978】全体・高さで合わせたときの縦のずらし (上下に浮かぶ部品に覆われていない範囲の中央に置く)
   fitShift(mode: string | null | undefined): number {
@@ -804,7 +804,7 @@ export const PdfPane = {
   },
   actual() {
     const s = PdfPane.session;
-    if (s && s.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = null; s.scale = 1; PdfPane.render(s, s.requestedIndex); }
+    if (s?.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = null; s.scale = 1; PdfPane.render(s, s.requestedIndex); }
   },
   // =============================================================================
   // 【追加 0.687】TIFF の下見の絵 (PDFiumでTIFFを窓だけ描く_案2の検討_0609.md の段階 2)
@@ -825,7 +825,7 @@ export const PdfPane = {
       const base = page.getViewport({ scale: 1 });
       const W = base.width, H = base.height;
       const st = PdfPane.stage, dpr = window.devicePixelRatio || 1;
-      const sw = Math.max(320, (st && st.clientWidth) || 1280) - 32, sh = Math.max(240, (st && st.clientHeight) || 800) - 32;
+      const sw = Math.max(320, st?.clientWidth || 1280) - 32, sh = Math.max(240, st?.clientHeight || 800) - 32;
       // 回したときも全体に合わせられるよう、縦横を入れ替えた合わせ方の大きい方で決める
       const fit = Math.max(Math.min(sw / W, sh / H), Math.min(sw / H, sh / W)) * dpr;
       const want = Math.min(1, fit * 2, Math.sqrt(TIFF_OVERVIEW_PIXELS / (W * H)));
@@ -913,7 +913,7 @@ export const PdfPane = {
 export const pdfResizeObserver = new ResizeObserver(() => {
   clearTimeout(PdfPane.resizeTimer);
   const s = PdfPane.session;
-  if (s && s.pdf && s.fitMode) PdfPane.resizeTimer = setTimeout(() => {
+  if (s?.pdf && s.fitMode) PdfPane.resizeTimer = setTimeout(() => {
     if (PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });   // 【変更 0.166】
   }, 150);
 });
@@ -952,7 +952,7 @@ export const PDF_KEY_PRIORITY_KEY = 'edeliv-pdf-key-priority';
 export const PdfDisplay = {
   KEY: 'edeliv-pdf-display',
   mode: 'pdfjs', activeMode: null as string | null, attempt: null as { file: Blob; tried: Set<string>; reason?: string; failed?: boolean } | null,   // 【変更 0.839】reason: 自動で切り替えた理由、failed: どの方式でも出せなかった
-  isPdf(f: FileRec | null | undefined) { return !!(f && f.file && /\.pdf$/i.test(f.name)); },
+  isPdf(f: FileRec | null | undefined) { return !!(f?.file && /\.pdf$/i.test(f.name)); },
   // 【追加 0.542】#view-doc は sandbox の無い iframe なので、種類を application/pdf に固定した Blob を渡す。ファイルの種類が空のとき、ブラウザが中身から HTML と見なさないように
   pdfBlob(file: Blob) { return file.slice(0, file.size, 'application/pdf'); },
   // 【追加 0.542】中身が PDF か。PDF の読み手は前に余分なバイトがあっても開くので、先頭 1024 バイトの中の %PDF- を見る。読めないときは true (固定した種類で開いて、ブラウザに任せる)

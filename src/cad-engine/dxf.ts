@@ -492,7 +492,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【追加 0.971】図形の寸法スタイル (群コード dsCode の名前) と、拡張データの ACAD の DSTYLE の上書き (1070 の番号の後の値) */
   static dimVarsOf(codes: DxfCode[], dsCode: number): DxfDimVars {
-    const base = (this._dimStyles && this._dimStyles.get(this.getStr(codes, dsCode, 'STANDARD').toUpperCase())) || this._dimDefault || { txt: 2.5, scale: 1, gap: 0.625, asz: 2.5, ldrBlk: null };
+    const base = (this._dimStyles?.get(this.getStr(codes, dsCode, 'STANDARD').toUpperCase())) || this._dimDefault || { txt: 2.5, scale: 1, gap: 0.625, asz: 2.5, ldrBlk: null };
     const v = { ...base };
     const i = codes.findIndex(gc => gc.code === 1000 && gc.value.trim().toUpperCase() === 'DSTYLE');
     if (i >= 0) for (let k = i + 1; k + 1 < codes.length && codes[k].code !== 1001; k++) {
@@ -1237,7 +1237,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (gc.code === 11) x = parseFloat(gc.value);
       else if (gc.code === 21 && Number.isFinite(x)) pts.push(new Point2D(x, parseFloat(gc.value)));
     }
-    const file = (this._underlayFiles && this._underlayFiles.get(this.getStr(codes, 340, "").toUpperCase())) || '';
+    const file = (this._underlayFiles?.get(this.getStr(codes, 340, "").toUpperCase())) || '';
     // 【変更 0.1225】DWG と分け合う buildUnderlay に移した
     return buildUnderlay(type, new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), pts, file, p);
   }
@@ -1416,7 +1416,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     if (type === "IMAGE") {
       const ins = P(10), u = P(11), v = P(12), size = P(13);
-      const name = (this._imageDefs && this._imageDefs.get(this.getStr(codes, 340, "").toUpperCase())) || "";
+      const name = (this._imageDefs?.get(this.getStr(codes, 340, "").toUpperCase())) || "";
       const out = DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
       // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) は、枠を切り抜きの輪にする (仕様書の IMAGE の 14・71・91)。0.970 までは画像の全体の枠だった
       if ((this.getNum(codes, 70, 0) & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14)) {
@@ -1492,7 +1492,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const obl = obliqueDeg(this.getNum(codes, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
       if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
       // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
-      if (this._verticalStyles && this._verticalStyles.has(t.style.toUpperCase())) t.isVert = true;
+      if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
       return t;
     }
     if (type === "MTEXT") {
@@ -1681,7 +1681,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 【変更 0.580】辺の種類どおりに読めれば、そちらを使う (読めなければ上の拾い方のまま)
       let paths: Point2D[][] | null = null;
       try { paths = this.readHatchPaths(codes); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
-      if (paths && paths.length) { loops.length = 0; for (const l of paths) loops.push(l); }
+      if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
       // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
       // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
       const hPat = this.getStr(codes, 2, "SOLID");
@@ -1832,7 +1832,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
       if (gc.code >= 1000) continue;
       if (gc.code === 340) clipH = gc.value.trim().toUpperCase();   // 【追加 0.1179】切り抜きの境界の図形
-      else if (gc.code === 331) { const n = this._layerHandles && this._layerHandles.get(gc.value.trim().toUpperCase()); if (n) frozen.push(n); }   // 【追加 0.971】凍結した画層
+      else if (gc.code === 331) { const n = this._layerHandles?.get(gc.value.trim().toUpperCase()); if (n) frozen.push(n); }   // 【追加 0.971】凍結した画層
       else if (gc.code === 68) st = parseInt(gc.value);   // 【追加 0.971】0 = 消してある
       else if (gc.code === 90) sf = parseInt(gc.value) || 0;   // 【追加 0.971】0x20000 = 消してある
       else if (gc.code === 69) id = parseInt(gc.value);

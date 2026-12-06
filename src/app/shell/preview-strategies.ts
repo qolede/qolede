@@ -292,7 +292,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     if (/\.p21$/i.test(fileData.name) && fileData.file) {
       const head = await readStepHeadOf(fileOf(fileData));
       if (isPreviewStale(token)) return;
-      if (head && head.tooLong) showToast('見出し (HEADER) が長すぎて FILE_SCHEMA を確かめられませんでした。SXF の図面として読みます', 'warning');
+      if (head?.tooLong) showToast('見出し (HEADER) が長すぎて FILE_SCHEMA を確かめられませんでした。SXF の図面として読みます', 'warning');
       if (head && isStep3dSchema(head.schema)) { await TextView.load(fileData, token, { step: 'step' }); return; }
     }
     const canvas = document.getElementById('view-cad-drawing') as HTMLCanvasElement;

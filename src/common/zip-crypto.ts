@@ -136,7 +136,7 @@ export function aesInfoOf(extra: Uint8Array): AesInfo | null {
 }
 const SALT = [0, 8, 12, 16], KEY = [0, 16, 24, 32];
 async function aesKeys(pw: Uint8Array, salt: Uint8Array, keyLen: number) {
-  const subtle = globalThis.crypto && globalThis.crypto.subtle;
+  const subtle = globalThis.crypto?.subtle;
   if (!subtle) throw new UserError('この環境では AES で暗号化された ZIP を解けません (WebCrypto が使えません)。');
   const base = await subtle.importKey('raw', pw as BufferSource, 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', salt: salt as BufferSource, iterations: 1000, hash: 'SHA-1' }, base, (2 * keyLen + 2) * 8));

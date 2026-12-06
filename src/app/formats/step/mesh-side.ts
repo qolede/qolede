@@ -21,7 +21,7 @@ export function meshSibling(fileData: FileRec, rel: string): FileRec | null {
   const base = name.slice(name.lastIndexOf('/') + 1).toLowerCase();
   for (const i of AppState.fileNameAll.get(base) || []) {
     const r = AppState.files[i];
-    if (r && r.file && r.id.toLowerCase() === want) return r;
+    if (r?.file && r.id.toLowerCase() === want) return r;
   }
   return null;
 }

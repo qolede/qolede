@@ -155,7 +155,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     // (日本語の Word の RTF では文字セット 0 の Century など) の Windows-1252 で読み、作成者が「²“¡C」のように化けていた
     if (st.dest.startsWith('info:')) return ansiCp;
     const f = fonts.get(st.fmode === 2 ? st.fE : st.fA);
-    return (f && f.cp) || ansiCp;
+    return (f?.cp) || ansiCp;
   };
   // 2 バイト文字の 2 バイト目を待っているか (バイトを足すたびに決める。並びを毎回数え直すと、長い文で遅くなる)
   let trail = false;
@@ -566,7 +566,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     }
     if (word === 'shpinst') { if (st.shp) st.shp.inst = true; st.dest = 'shpinst'; return true; }
     if (word === 'shptxt') { st.dest = 'shptxt'; boxBuf = ''; boxSz = 0; boxStart = stack.length; return true; }
-    if (word === 'shprslt') { if (st.shp && st.shp.inst) st.dest = 'skip'; return true; }
+    if (word === 'shprslt') { if (st.shp?.inst) st.dest = 'skip'; return true; }
     if (word === 'shppict') return true;   // \* だが、図はここにある (\nonshppict が古い読み手への代わり)
     if (SKIP.has(word) || starred) { st.dest = 'skip'; return true; }
     return false;
@@ -700,7 +700,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   alignGrid(blocks);
   // 文書の属性
   const it = (k: string) => { const s = infoText.get('info:' + k); return s ? s.trim() : undefined; };
-  const dt = (k: string) => { const d = infoDate.get('info:' + k); return d && d[0] ? new Date(d[0], d[1] - 1, d[2], d[3], d[4]) : undefined; };
+  const dt = (k: string) => { const d = infoDate.get('info:' + k); return d?.[0] ? new Date(d[0], d[1] - 1, d[2], d[3], d[4]) : undefined; };
   const put2 = <K extends keyof DocProps>(k: K, v: DocProps[K] | undefined) => { if (v !== undefined && v !== '') info[k] = v; };
   put2('title', it('title')); put2('subject', it('subject')); put2('creator', it('author')); put2('lastModifiedBy', it('operator'));
   put2('created', dt('creatim')); put2('modified', dt('revtim'));

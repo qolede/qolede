@@ -760,14 +760,14 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         if (!pics) docPicCache.set(urls, pics = new Map());
         let pic = pics.get(it.pic);
         if (pic === undefined) pics.set(it.pic, pic = docPicture(model.data, it.pic, urls));
-        if (pic && pic.media && pic.media.url) {
+        if (pic?.media?.url) {
           const img = htmlEl('img', 'ofd-docimg');
           img.alt = '';
           img.src = pic.media.url;
           if (pic.w > 0) img.style.width = pic.w + 'px';
           if (pic.h > 0) img.style.height = pic.h + 'px';
           el.appendChild(img);
-        } else if (pic && pic.media) el.appendChild(imagePlaceholder(pic.media.kind, pic.w || 160, pic.h || 80));
+        } else if (pic?.media) el.appendChild(imagePlaceholder(pic.media.kind, pic.w || 160, pic.h || 80));
         any = true;
         continue;
       }
@@ -776,7 +776,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       el.appendChild(s);
       any = true;
     }
-    const R = (firstR && firstR.R) || { sz: 21 };
+    const R = firstR?.R || { sz: 21 };
     el.style.fontSize = (R.sz / 2) + 'pt';
     el.style.lineHeight = lineH(R.sz / 2, P).toFixed(2) + 'pt';
     if (!any) el.appendChild(document.createTextNode('​'));
@@ -880,8 +880,8 @@ export function alignGrid(blocks: DocModel['blocks']) {
 export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   const table = htmlEl('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);
-  const fcells = first && first.tap && first.tap.cells;
-  if (first && first.tap && fcells && fcells.length) {
+  const fcells = first?.tap && first.tap.cells;
+  if (first?.tap && fcells && fcells.length) {
     const sum = fcells.reduce((s, c) => s + Math.max(0, c.w), 0);
     if (sum > 0) table.style.width = twPx(sum) + 'px';
     if (first.tap.left) table.style.marginLeft = twPx(first.tap.left) + 'px';
@@ -894,7 +894,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     return (b.type === 3 ? Math.max(w, 2.25) + 'pt double ' : w + 'pt solid ') + (b.color || DOC_ICO[b.ico] || '#000000');   // 【変更 0.405】color
   };
   // 縦の結合: 同じ列位置で「続き」の印が付いたセルを数える
-  const spans = rows.map(r => (r.tap && r.tap.cells) ? r.tap.cells.map(() => 1) : []);
+  const spans = rows.map(r => (r.tap?.cells) ? r.tap.cells.map(() => 1) : []);
   rows.forEach((r, ri) => {
     if (!r.tap || !r.tap.cells) return;
     r.tap.cells.forEach((c, ci) => {
@@ -902,19 +902,19 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
       for (let k = ri + 1; k < rows.length; k++) {
         const kt = rows[k].tap;
         const d = kt && kt.cells && kt.cells[ci];
-        if (d && d.vmerge && !d.vrestart) { spans[ri][ci]++; spans[k][ci] = 0; } else break;
+        if (d?.vmerge && !d.vrestart) { spans[ri][ci]++; spans[k][ci] = 0; } else break;
       }
     });
   });
   rows.forEach((r, ri) => {
     const tr = htmlEl('tr');
-    if (r.tap && r.tap.rowH) tr.style.height = twPx(Math.abs(r.tap.rowH)) + 'px';
+    if (r.tap?.rowH) tr.style.height = twPx(Math.abs(r.tap.rowH)) + 'px';
     let xAcc = (r.tap && r.tap.left) || 0;   // 【追加 0.417】セルの左端 (余白から。RTF の図形の位置に使う)
     (r.cells || []).forEach((paras, ci) => {
-      const c = r.tap && r.tap.cells ? r.tap.cells[ci] : null;
+      const c = r.tap?.cells ? r.tap.cells[ci] : null;
       const cx = xAcc;
       if (c) xAcc += Math.max(0, c.w);
-      if (c && c.merged) return;
+      if (c?.merged) return;
       if (c && spans[ri][ci] === 0) return;
       const td = htmlEl('td');
       td.dataset.x = String(twPx(cx));
@@ -923,7 +923,7 @@ export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
         if (spans[ri][ci] > 1) td.rowSpan = spans[ri][ci];
         let w = Math.max(0, c.w), k = ci + 1;
         const rc = (r.tap && r.tap.cells) || [];
-        if (c.first) { while (rc[k] && rc[k].merged) { w += rc[k].w; k++; } td.colSpan = k - ci; }
+        if (c.first) { while (rc[k]?.merged) { w += rc[k].w; k++; } td.colSpan = k - ci; }
         td.style.width = twPx(w) + 'px';
         if (c.brc) {
           td.style.borderTop = bcss(c.brc.t); td.style.borderBottom = bcss(c.brc.b);

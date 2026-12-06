@@ -267,7 +267,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     if (hit) return hit;
     const bin = odfChild(img, 'binary-data');
     let out: OfficeMediaRef = { url: null, kind: 'unknown' };
-    if (bin && bin.textContent) {
+    if (bin?.textContent) {
       try {
         const raw = atob(bin.textContent.replace(/\s+/g, ''));
         const u8 = new Uint8Array(raw.length);
@@ -468,7 +468,7 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
   wrap.style.cssText = 'position:absolute;left:' + s.x + 'px;top:' + s.y + 'px;width:' + s.w + 'px;height:' + s.h + 'px;' +
     (s.rot ? 'transform:rotate(' + s.rot.toFixed(3) + 'deg);transform-origin:0 0;' : '');
   if (s.kind === 'image') {
-    if (s.img && s.img.url) {
+    if (s.img?.url) {
       const img = htmlEl('img');
       img.alt = '';
       img.src = s.img.url;
@@ -524,7 +524,7 @@ function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
     const fill = fillAttr(svg, s.fill);
     const stroke = s.stroke ? s.stroke.color : 'none';
     const sw = s.stroke ? s.stroke.width : 0;
-    const common = { fill, stroke, 'stroke-width': sw, 'stroke-dasharray': s.stroke && s.stroke.dash ? '6 4' : null, 'vector-effect': 'non-scaling-stroke' };
+    const common = { fill, stroke, 'stroke-width': sw, 'stroke-dasharray': s.stroke?.dash ? '6 4' : null, 'vector-effect': 'non-scaling-stroke' };
     let el: SVGElement;
     if (s.kind === 'ellipse') el = svgEl('ellipse', { cx: w / 2, cy: hh / 2, rx: w / 2, ry: hh / 2, ...common });
     else if (s.kind === 'roundrect') el = svgEl('rect', { x: 0, y: 0, width: w, height: hh, rx: Math.min(w, hh) / 6, ...common });

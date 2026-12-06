@@ -340,7 +340,7 @@ export function xmlKeptByPlace(f: ScanFile, seenFolders: Set<string>): boolean {
 // 【追加 0.904】(3) 葉の値 (「.」を含むもの) が、後の走査で使われるか。後の走査と同じ読み方 (最後の / ・\ より後ろを、小文字にして名前で引く)
 export function xmlLeafNamesFile(tag: string, value: string, fileNameMap: Map<string, unknown[]>): boolean {
   const same = fileNameMap.get((value.split(/[/\\]/).pop() || '').toLowerCase());
-  return !!(same && same.length) || namesDeliveredFile(tag, value);
+  return !!same?.length || namesDeliveredFile(tag, value);
 }
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export const MGMT_XML_MAX = MGMT_XML_BYTES;   // 【追加 0.967】名前が管理ファイルの形 (isManagementXml) の XML の上限
@@ -516,7 +516,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       for (let j = 1; j < pathParts.length - 1; j++) fIdParts.push(pathParts[j]);
       let targetFolderId = fIdParts.join('/');
       let relativePath = targetFolderId.replace(/^root\//, '').toLowerCase().replace(/\/$/, '');
-      let folderDispName = folderOrderMap[relativePath] && folderOrderMap[relativePath].jpName ? folderOrderMap[relativePath].jpName : folderName.toUpperCase();
+      let folderDispName = folderOrderMap[relativePath]?.jpName ? folderOrderMap[relativePath].jpName : folderName.toUpperCase();
       if (!folderMetadataMap[targetFolderId] || upperName === folderName.toUpperCase() + '.XML') {
         // 【変更 0.449】項目をデータとして取り出してから HTML にする
         const folderItems = extractFolderItems(doc);
@@ -638,7 +638,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       if (parts.length) dir = m.xmlDir + parts.join('/') + '/';
       else {
         const d = xmlFileDirs.get(m.xmlKey);
-        if (d && d.size) dir = [...d.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        if (d?.size) dir = [...d.entries()].sort((a, b) => b[1] - a[1])[0][0];
       }
       const p = dir + name, key = p.toLowerCase();
       if (seen.has(key) || existing.has(key)) continue;
@@ -659,7 +659,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // (要領の版で要素名が違うので、いくつかの名前を順に探す。見つからなければ空)
   (AppState as any).projectInfo = { name: '', nameLabel: '工事名称', orderer: '', contractor: '',
     folder: filesArray.length > 0 ? (filesArray[0].customPath || filesArray[0].name).split('/')[0] : '' };
-  if (indexXmlFile && indexXmlFile.parsedDoc) {
+  if (indexXmlFile?.parsedDoc) {
     const doc = indexXmlFile.parsedDoc;
     {
       const pick = (tags: string[]) => {
@@ -778,9 +778,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         let displayText = '';
         let tooltipHtml = '';
         let attrHtml = meta ? meta.html : "";
-        let hasAttributes = meta && meta.treeExtra && meta.treeExtra.trim() !== '';
+        let hasAttributes = meta?.treeExtra && meta.treeExtra.trim() !== '';
         let hasRef = meta ? meta.hasRef : false;
-        let refFiles = meta && meta.refFiles ? meta.refFiles : [];
+        let refFiles = meta?.refFiles ? meta.refFiles : [];
         let smartLabel = hasAttributes ? meta.treeExtra : part;
         if (isMissing) {
           // 【追加 0.1040】属性の先頭に、無いことを書く
@@ -806,7 +806,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             xml: oi ? { xml: oi.xml, rec: oi.rec, child: oi.child } : null,
             serial: oi ? oi.serial : null, serialTag: oi ? oi.serialTag : '',
             day: oi ? oi.day : null, dateTag: oi ? oi.dateTag : '', dateRaw: oi ? oi.dateRaw : '',
-            profile: oi ? oi.profile : '', dup: !!(oi && oi.dup)
+            profile: oi ? oi.profile : '', dup: !!oi?.dup
           });
         }
         treeData.push({
@@ -833,7 +833,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           smartLabel: smartLabel,
           group: meta ? meta.group : null,  // 【v0.95】分類表示モード用
           fields: meta ? meta.fields : null, // 【v0.98】管理項目一覧表用
-          title: (meta && meta.title) ? meta.title : '', // 【v1.00】表題
+          title: (meta?.title) ? meta.title : '', // 【v1.00】表題
           attrs: meta ? meta.attrs : null   // 【追加 0.449】管理ファイルの項目
         });
       } else {
@@ -844,7 +844,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 【変更 0.1042】道筋で見つからなければ、道筋の後ろが合うもののうち長いもの (0.1041 まではフォルダの名前だけで引いた。#14)
           if (!fMeta) fMeta = folderOrderMap[Object.keys(folderOrderMap).filter(k => relativePath.endsWith('/' + k)).sort((a, b) => b.length - a.length)[0] || ''];
           let cOrder = fMeta ? fMeta.order : folderOrderCounter++;
-          let jpName = fMeta && fMeta.jpName ? fMeta.jpName : "";
+          let jpName = fMeta?.jpName ? fMeta.jpName : "";
           let displayText = `<span>${part}</span>`;
           if (jpName && jpName !== part) {
             displayText = `<span>${jpName}</span>`;
@@ -1002,7 +1002,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 文字列に差し込む。分類ツリーはこの後この配列から作るので、両方に載る。
   (function markRefNodes(nodes) {
     nodes.forEach(nd => {
-      if (nd.children && nd.children.length) {
+      if (nd.children?.length) {
         markRefNodes(nd.children);
         return;
       }

@@ -44,7 +44,7 @@ export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: 
 export function soilVersion(root: Element): number {
   const v = parseFloat(root.getAttribute('DTD_version') || '');
   if (v > 0) return v;
-  const doc = root.ownerDocument, sys = (doc && doc.doctype && doc.doctype.systemId) || '';
+  const doc = root.ownerDocument, sys = (doc?.doctype && doc.doctype.systemId) || '';
   const m = /ST(\d)(\d{3})\.DTD/i.exec(sys);
   return m ? Number(m[1] + m[2].slice(0, 1)) + Number(m[2].slice(1)) / 100 : 0;
 }

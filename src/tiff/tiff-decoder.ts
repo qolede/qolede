@@ -634,7 +634,7 @@ function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number
 // 「tag の 1 個目」の意。
 function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は数 (ASCII のタグは文字列)
   const v = tags[tag];
-  return (v && v.length) ? v[0] : dflt;
+  return (v?.length) ? v[0] : dflt;
 }
 
 // ---- BigTIFF の IFD -----------------------------------------------------------------------------
@@ -1042,7 +1042,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   const tags = pg.tags, le = pg.le;
   const width = pg.width, height = pg.height;
   if (!(width > 0 && height > 0)) throw new FormatError('画像サイズが不正です。');
-  const maxOut = (opts && opts.maxOut) || 0;
+  const maxOut = opts?.maxOut || 0;
   const red = maxOut > 0 && width * height > maxOut ? Math.ceil(Math.sqrt(width * height / maxOut)) : 1;   // 【追加 0.871】間引く割合
   if (width * height > (red > 1 ? TIFF_REDUCE_PIXELS : TIFF_PIXELS)) throw new UserError('画像が大きすぎます (' + width + '×' + height + ')。');
   const outW = Math.ceil(width / red), outH = Math.ceil(height / red);
@@ -1057,7 +1057,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   // 成果物で使われる形式(グレースケール/RGB/RGBA/パレット程度)を大きく
   // 超えないよう上限を設ける。
   if (!(spp > 0 && spp <= 32)) throw new FormatError('SamplesPerPixelの値が不正です (' + spp + ')。');
-  const bpsArr = tags[258] && tags[258].length ? tags[258] : [1];
+  const bpsArr = tags[258]?.length ? tags[258] : [1];
   const bps = bpsArr[0];
   const planar = t1(tags, 284, 1);
   const predictor = t1(tags, 317, 1);
@@ -1236,7 +1236,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
       else {
         // 【追加 0.975】ブラウザで読めない JPEG (12 ビット・可逆) は、はっきり断る
         const jInfo = jpegFrame(jbytes);
-        if (jInfo && jInfo.lossless) throw new UserError('可逆圧縮 (Lossless) の JPEG で圧縮した TIFF には対応していません。');
+        if (jInfo?.lossless) throw new UserError('可逆圧縮 (Lossless) の JPEG で圧縮した TIFF には対応していません。');
         if (jInfo && jInfo.precision !== 8) throw new UserError(jInfo.precision + ' ビットの JPEG で圧縮した TIFF には対応していません。');
         // 【追加 0.975】RGB のまま圧縮した JPEG (Photometric 2) は、色を変換しないよう Adobe の印 (変換 0) を足す。
         // 印が無いと、ブラウザは 3 成分の JPEG を YCbCr とみなして色を変えてしまう (Technical Note 2: Photometric は JPEG の中の色の形式)
@@ -1786,7 +1786,7 @@ function ojpegHeader(u8: Uint8Array, tags: TiffTags, photometric: number, spp: n
   const tableIds = function (offs: number[] | undefined) {
     const ids: number[] = [], seen: number[] = [];
     for (let k = 0; k < nc; k++) {
-      const o = offs && offs.length ? offs[Math.min(k, offs.length - 1)] : 0;
+      const o = offs?.length ? offs[Math.min(k, offs.length - 1)] : 0;
       let at = seen.indexOf(o);
       if (at < 0) { seen.push(o); at = seen.length - 1; }
       ids.push(Math.min(at, 3));

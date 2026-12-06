@@ -707,7 +707,7 @@ async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef 
   const href = odfAttr(img, 'href');
   if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) return src.media.get(href.replace(/^\.\//, ''));
   const bin = odfChild(img, 'binary-data');
-  if (bin && bin.textContent) {
+  if (bin?.textContent) {
     try {
       const b64 = bin.textContent.replace(/\s+/g, '');
       const raw = atob(b64);
@@ -781,7 +781,7 @@ export function readOdfMeta(doc: Document | null): DocProps {
   const root = doc.documentElement;
   const meta = odfChild(root, 'meta');
   if (!meta) return out;
-  const tx = (n: string) => { const e = odfChild(meta, n); return e && e.textContent ? e.textContent.trim() : ''; };
+  const tx = (n: string) => { const e = odfChild(meta, n); return e?.textContent ? e.textContent.trim() : ''; };
   const dt = (n: string) => { const s = tx(n); if (!s) return undefined; const d = new Date(s); return isNaN(d.getTime()) ? undefined : d; };
   if (tx('title')) out.title = tx('title');
   if (tx('subject')) out.subject = tx('subject');

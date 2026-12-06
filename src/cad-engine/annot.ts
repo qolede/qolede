@@ -122,12 +122,12 @@ export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity
     }
   }
   const t = m.text;
-  if (t && t.content && Number.isFinite(t.ins.x) && Number.isFinite(t.ins.y)) {
+  if (t?.content && Number.isFinite(t.ins.x) && Number.isFinite(t.ins.y)) {
     const mt = new CadMtext(t.ins, t.height > 0 ? t.height : 2.5, t.content, t.rotation || 0, t.width > 0 ? t.width : 0, t.attachment >= 1 && t.attachment <= 9 ? t.attachment : 1, '', annotWithColor(props, t.color || m.color || null));
     out.push(mt);
   }
   const b = m.block;
-  if (b && b.name) out.push(new CadInsert(b.name, b.ins, b.sx || 1, b.sy || 1, b.rot || 0, annotWithColor(props, m.color || null)));
+  if (b?.name) out.push(new CadInsert(b.name, b.ins, b.sx || 1, b.sy || 1, b.rot || 0, annotWithColor(props, m.color || null)));
   return out;
 }
 

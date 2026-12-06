@@ -218,7 +218,7 @@ export function findRecordNode(startNode: Node, folderName: string): ParentNode 
       "TS", "YOUCHI", "WORK"
     ];
     if (targetNames.includes(nName) || nName === folderName.toUpperCase()) {
-      if (fileNode && fileNode.parentNode) return fileNode.parentNode;
+      if (fileNode?.parentNode) return fileNode.parentNode;
       return p;
     }
     p = p.parentNode;
@@ -226,7 +226,7 @@ export function findRecordNode(startNode: Node, folderName: string): ParentNode 
   // 【変更 0.953】「…ファイル情報」が管理ファイルのいちばん外の要素のすぐ下にあるとき (REPORT.XML の 報告書ファイル情報) は、それ自身が
   // 1 件の記録。0.952 まではその親 (文書の全体) を返したので、報告書が 2 件以上あると、どのファイルにも全部の報告書の項目が付き、
   // ツリーの表題も別の報告書のものになった (0.952 のレビュー D-01)
-  if (fileNode && fileNode.parentNode && fileNode.parentNode === (fileNode.ownerDocument && fileNode.ownerDocument.documentElement)) return fileNode as ParentNode;
+  if (fileNode?.parentNode && fileNode.parentNode === (fileNode.ownerDocument && fileNode.ownerDocument.documentElement)) return fileNode as ParentNode;
   return fileNode ? fileNode.parentNode : startNode.parentNode;
 }
 // =================================================================================================
@@ -513,7 +513,7 @@ export function extractFolderItems(xmlDoc: Document, deep = false): RecordItem[]
     const it: RecordItem = { tag: leaf.nodeName, value: val, isRef: false };
     if (deep) {
       const chain: string[] = [];
-      for (let p = leaf.parentElement; p && p.parentElement && p.parentElement !== root; p = p.parentElement) chain.unshift(blockName(p));
+      for (let p = leaf.parentElement; p?.parentElement && p.parentElement !== root; p = p.parentElement) chain.unshift(blockName(p));
       if (chain.length) it.group = chain.join(' › ');
     }
     out.push(it);

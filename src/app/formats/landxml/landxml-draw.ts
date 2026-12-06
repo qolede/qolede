@@ -1252,7 +1252,7 @@ export const LandXmlDraw = {
       if (a.plan.length < 2) continue;
       const pf = a.profs.find(p => !p.ground);
       let z: number[] | null = null;
-      if (pf && pf.pts.length) {
+      if (pf?.pts.length) {
         const pts = pf.pts.slice().sort((p, q) => p[0] - q[0]);
         // 【変更 0.506】測点は増える一方なので、探す位置を前へ進めるだけにする (線の点 × 縦断の点の 2 乗にしない)
         let k = 1;

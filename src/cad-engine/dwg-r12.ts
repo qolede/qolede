@@ -352,7 +352,7 @@ export class DwgR12Reader {
     return r && !r.deleted && r.name ? r.name : dflt;
   }
   rowName(table: string, i: number, dflt: string) {
-    const r = this.tables[table] && this.tables[table][i];
+    const r = this.tables[table]?.[i];
     return r && !r.deleted && r.name ? r.name : dflt;
   }
 

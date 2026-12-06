@@ -143,7 +143,7 @@ export const DataShow = {
     const wrap = document.createElement('div');
     wrap.className = 'dt-wrap';
     wrap.append(makeBar(p));
-    if (p.landxml && p.landxml.length) wrap.appendChild(LandXml.box(p.landxml));   // 【追加 0.479】LandXML の概要
+    if (p.landxml?.length) wrap.appendChild(LandXml.box(p.landxml));   // 【追加 0.479】LandXML の概要
     const body = makeBody(name);
     wrap.append(body);
     host.textContent = '';

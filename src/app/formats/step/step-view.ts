@@ -353,7 +353,7 @@ export const StepView = {
     side.appendChild(el('div', 'ifc-path', r.path));
     const rows: IfcRow[] = [];
     if (g) {
-      const ps = ords.map(o => g.parts[o]).filter(p => p && p.tris);
+      const ps = ords.map(o => g.parts[o]).filter(p => p?.tris);
       rows.push({ name: '部品の数', value: ps.length.toLocaleString() });
       rows.push({ name: '三角形の数', value: ps.reduce((a, p) => a + p.tris, 0).toLocaleString() });
       const b = StepView.boxOf(ords);
