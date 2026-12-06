@@ -9,6 +9,11 @@
 //   ・acadrust 0.6.9 (MPL-2.0) の docs/ac1009_support.md・traversal.rs の説明 … JUMP の行き先 (0x40 = ブロックの節、0x80 = 追加の節、
 //     0 = ファイルの中の位置) と、編集を重ねた図面で図形が「追加の節」に続くこと
 // 読まないもの: SHAPE (形のファイルが要る)、ビューポートの凍結画層以外の細かい表示の値、R10 の UCS・VPORT の表。
+// 【追加 0.1167】R9 以前 (AutoCAD 1.2〜2.6・R9 = AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005) と R11 の試作版 (AC1007・AC1008) も読む。
+//   並びは ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File) の src/cad/dwg/old.ts の解析結果に従い、LibreDWG の test-data の
+//   r1.4・r2.10・r2.6・r9 の見本で確かめた。R10 より前は表の名前の後の 2 バイトが無い (R10 も)・LINE などの旗 4 は標高・点は 2 次元・
+//   3DLINE の Z は有無の旗ごと・寸法の点も 2 次元・種類 18 は POLYLINE・REPEAT〜ENDREP (AutoCAD 2.x の並べ写し) がある。
+//   AutoCAD 1.x は記録に大きさも旗も無く (種類 RS・画層の番号 RS の後に中身)、ブロックも図形の列の中にある (readR1)。
 import { DWG_ITEM_COUNT } from '../common/limits';
 import { DwgHelpers } from './dwg-helpers';
 import { DxfReader } from './dxf';
@@ -25,6 +30,8 @@ const KINDS: Record<number, string> = {
   14: 'INSERT', 15: 'ATTDEF', 16: 'ATTRIB', 17: 'SEQEND', 18: 'JUMP', 19: 'POLYLINE', 20: 'VERTEX', 21: '3DLINE', 22: '3DFACE',
   23: 'DIMENSION', 24: 'VIEWPORT'
 };
+/** 【追加 0.1167】R10 より前で KINDS と違う番号 (18 は POLYLINE。5・6 は AutoCAD 2.x の REPEAT・ENDREP = 間の図形を格子に並べ写す) */
+const OLD_KINDS: Record<number, string> = { 5: 'REPEAT', 6: 'ENDREP', 18: 'POLYLINE' };
 /** 頭にある表の見出しの位置 (大きさ RS・数 RS・2 バイト・始まり RL) */
 const TABLE_AT: Record<string, number> = { BLOCK: 0x2c, LAYER: 0x36, STYLE: 0x40, LTYPE: 0x4a, VIEW: 0x54, APPID: 0x512 };
 /** 頭の変数のうち DXF の読み取りが使うもの: [名前, 位置, 群コード, 型] */
@@ -34,7 +41,14 @@ const HEADER_VARS: [string, number, number[], 'd' | 's'][] = [
   ['$TEXTSIZE', 0x13a, [40], 'd'], ['$ATTMODE', 0x192, [70], 's'], ['$DIMSCALE', 0x1a3, [40], 'd'], ['$DIMASZ', 0x1ab, [40], 'd'],
   ['$DIMTXT', 0x1db, [40], 'd'], ['$PDMODE', 0x35d, [70], 's'], ['$PDSIZE', 0x35f, [40], 'd']
 ];
+/** 【追加 0.1167】R10 より前の DWG で読む頭の変数 (ezpzfile-cad の old.ts で位置が確かめてあるもの) */
+const OLD_HEADER_VARS = new Set(['$LIMMIN', '$LIMMAX', '$LTSCALE', '$TEXTSIZE']);
 const SEC_MAIN = 0, SEC_BLOCK = 1, SEC_EXTRA = 2;
+/** 【追加 0.1167】版の文字 → 形の世代 (1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)。ezpzfile-cad の old.ts と同じ分け方 */
+export const DWG_OLD_GEN: Record<string, number> = {
+  'AC1.2': 1, 'AC1.40': 1, 'AC1.50': 1, 'AC2.10': 2, AC1001: 2, AC1002: 2, AC1003: 3, AC1004: 4, AC1005: 4,
+  AC1006: 6, AC1007: 6, AC1008: 6, AC1009: 9
+};
 
 /** 範囲を確かめながら読む小道具 (リトルエンディアン) */
 class R12Bytes {
@@ -61,6 +75,10 @@ export class DwgR12Reader {
   ver: string;
   /** R11/R12 (AC1009) か。R10 (AC1006) は線種の番号が 1 バイトで、記録の終わりの CRC が無く、ブロックの表に始まりの位置が無い */
   r11: boolean;
+  /** 【追加 0.1167】形の世代 (DWG_OLD_GEN)。6 より前は R10 より古い */
+  gen: number;
+  /** 【追加 0.1167】表の行の名前の後のすき間 (R11 から 2 バイト。0.1166 までは R10 の画層・文字スタイルも 2 バイトずれた所を読み、R10 の画層の色・線種を落としていた) */
+  pad: number;
   /** 図形の記録の終わりの CRC のバイト数 (R11 から 2) */
   crc: number;
   decoder: TextDecoder;
@@ -77,8 +95,11 @@ export class DwgR12Reader {
     this.u8 = new Uint8Array(buffer);
     this.dv = new DataView(buffer);
     this.ver = String.fromCharCode(...this.u8.subarray(0, 6));
-    this.r11 = this.ver === 'AC1009';
+    if (!DWG_OLD_GEN[this.ver] && DWG_OLD_GEN[this.ver.slice(0, 5)]) this.ver = this.ver.slice(0, 5);   // 「AC1.2」は 5 文字
+    this.gen = DWG_OLD_GEN[this.ver] || 9;
+    this.r11 = this.gen >= 9;
     this.crc = this.r11 ? 2 : 0;
+    this.pad = this.r11 ? 2 : 0;
     this.decoder = new TextDecoder('windows-1252');
     this.cpUnknown = true;
   }
@@ -100,12 +121,13 @@ export class DwgR12Reader {
   read() {
     const n = this.u8.length;
     if (n < 0x100) throw new RangeError('R12 の DWG の頭が短い');
+    if (this.gen === 1) return this.readR1();
     const entStart = this.u32(0x14), entEnd = this.u32(0x18);
     if (!(entStart >= 0x60 && entStart <= entEnd && entEnd <= n)) throw new RangeError('R12 の DWG の図形の節の位置が正しくない');
     /** 頭 (変数・表の見出し) の終わり。この中の位置だけを読む */
     const headEnd = entStart - 2;
     // 文字のコードページ (R11 から、UCS の表の見出しの後)。0 は決まっていない
-    if (0x3fb <= headEnd) {
+    if (this.r11 && 0x3fb <= headEnd) {
       const cp = this.dv.getUint16(0x3f9, true);
       if (cp > 0) {
         try { this.decoder = new TextDecoder(DwgHelpers.getCharset(cp)); this.cpUnknown = false; } catch { this.cpUnknown = true; }
@@ -140,6 +162,9 @@ export class DwgR12Reader {
     const extOk = 0xa8 <= headEnd && this.dv.getFloat64(0x78, true) <= this.dv.getFloat64(0x90, true);   // 図形が無いと 1e20・-1e20
     for (const [name, at, cs, ty] of HEADER_VARS) {
       if (at + (ty === 'd' ? 8 * cs.length : 2) > headEnd) continue;
+      // 【追加 0.1167】R10 より前は、位置を確かめた変数 (範囲・線種と文字の尺度) だけ読む。範囲 ($EXTMIN・$EXTMAX) は R10 から
+      if (this.gen < 6 && !OLD_HEADER_VARS.has(name)) continue;
+      if (this.gen < 6 && (name === '$LTSCALE' || name === '$TEXTSIZE') && !(this.dv.getFloat64(at, true) > 0)) continue;   // 0 は「決まっていない」
       if ((name === '$EXTMIN' || name === '$EXTMAX') && !extOk) continue;
       put(9, name);
       cs.forEach((c, k) => put(c, ty === 'd' ? this.dv.getFloat64(at + 8 * k, true) : this.dv.getInt16(at, true)));
@@ -153,8 +178,10 @@ export class DwgR12Reader {
     }
     put(0, 'ENDSEC');
     // 【変更 0.1146】図形の節を先に読む (記録の数の残りをブロックの細工に使い切られても、図形は描く)
-    const mainRecs = this.walk(SEC_MAIN, 0, false);
+    const repeats: Rec[][] = [];
+    const mainRecs = this.repeats(this.walk(SEC_MAIN, 0, false), repeats);
     put(0, 'SECTION'); put(2, 'BLOCKS');
+    for (const rb of repeats) for (const x of rb) for (const c of x) codes.push(c);
     const bsec = this.sections[SEC_BLOCK];
     /** ブロック 1 つの記録を、表の名前・旗にして足す */
     const addBlock = (recs: Rec[], i: number) => {
@@ -192,6 +219,93 @@ export class DwgR12Reader {
     return DxfReader.parseCodes(codes);
   }
 
+  /**
+   * 【追加 0.1167】REPEAT〜ENDREP (AutoCAD 2.x) を、間の図形の無名のブロックと、それを格子に並べる INSERT (列・行の数と間隔) にする。
+   * ブロックは out に足し、残りの図形の列を返す
+   */
+  repeats(recs: Rec[], out: Rec[][]): Rec[] {
+    if (!recs.some(r => r[0].value === 'REPEAT')) return recs;
+    const top: Rec[] = [];
+    let cur: Rec[] | null = null;
+    for (const r of recs) {
+      const k = r[0].value;
+      if (k === 'REPEAT') { if (cur) top.push(...cur); cur = []; continue; }
+      if (k === 'ENDREP') {
+        if (!cur) continue;
+        const name = '*REPEAT' + (out.length + 1);
+        out.push([[{ code: 0, value: 'BLOCK' }, { code: 8, value: '0' }, { code: 2, value: name }, { code: 70, value: '1' }, { code: 10, value: '0' }, { code: 20, value: '0' }],
+          ...cur, [{ code: 0, value: 'ENDBLK' }, { code: 8, value: '0' }]]);
+        top.push([{ code: 0, value: 'INSERT' }, { code: 2, value: name }, { code: 10, value: '0' }, { code: 20, value: '0' }, ...r.slice(1)]);
+        cur = null;
+        continue;
+      }
+      (cur || top).push(r);
+    }
+    if (cur) top.push(...cur);   // ENDREP の無い REPEAT: 1 つだけ描く
+    return top;
+  }
+
+  /**
+   * 【追加 0.1167】AutoCAD 1.x (AC1.2・AC1.40・AC1.50) の図形の列を読む。記録に大きさも旗も無く、種類 (RS、負なら消した図形)・画層の番号 (RS)
+   * の後に中身が続く。列は 0x202 から、終わりは頭の 0x24 の位置。ブロックも列の中にあり (BLOCK〜ENDBLK)、INSERT は名前で指す。
+   * 画層は番号だけで、名前はその番号にする。並びは ezpzfile-cad の old.ts (walkR1) に従い、LibreDWG の r1.4 の見本で確かめた
+   */
+  readR1() {
+    const end = this.u32(0x24);
+    if (end < 0x202 || end > this.u8.length) throw new RangeError('AutoCAD 1.x の DWG の図形の列の終わりが正しくない');
+    const b = new R12Bytes(this.u8, 0x202, end, this.str);
+    const p2 = (rec: Rec, code: number) => { rec.push({ code, value: String(b.f64()) }, { code: code + 10, value: String(b.f64()) }); };
+    const deg = () => String(b.f64() * 180 / Math.PI);
+    const layers = new Set<number>([0]);
+    const blocks: Rec[] = [], ents: Rec[] = [];
+    let inBlock = false, count = 0;
+    while (b.pos < end) {
+      if (++count > DWG_ITEM_COUNT) { ParseWarn.skip('DwgR12Reader.readR1', new Error('図形が多すぎる。残りは読まない')); break; }
+      const t = b.i16(), kind = Math.abs(t), lay = b.i16();
+      const name = OLD_KINDS[kind] || KINDS[kind] || (kind === 10 ? 'LOAD' : '');
+      const rec: Rec = [{ code: 0, value: name }, { code: 8, value: String(lay) }];
+      const put = (code: number, v: string | number) => rec.push({ code, value: String(v) });
+      switch (kind) {
+        case 1: p2(rec, 10); p2(rec, 11); break;
+        case 2: p2(rec, 10); break;
+        case 3: p2(rec, 10); put(40, b.f64()); break;
+        case 8: p2(rec, 10); put(40, b.f64()); put(50, deg()); put(51, deg()); break;
+        case 4: b.bytes(32); b.u16(); break;   // SHAPE: 形のファイルが要るので描かない
+        case 7: p2(rec, 10); put(40, b.f64()); put(50, deg()); put(1, b.text()); break;
+        case 9: case 11: for (let c = 10; c < 14; c++) p2(rec, c); break;
+        case 10: b.text(); break;   // 形のファイルの読み込み (LOAD)
+        case 12: put(2, b.text()); p2(rec, 10); put(70, 0); break;
+        case 13: break;
+        case 14: put(2, b.text()); p2(rec, 10); put(41, b.f64()); put(42, b.f64()); put(50, deg()); break;
+        case 5: break;
+        case 6: put(71, b.u16()); put(70, b.u16()); put(45, b.f64()); put(44, b.f64()); break;
+        default: throw new RangeError('AutoCAD 1.x の図形の種類 ' + kind + ' は知らない (位置 0x' + (b.pos - 4).toString(16) + ')');
+      }
+      if (t < 0 || kind === 4 || kind === 10) { if (kind === 4 && t >= 0) this.skippedKinds.set('SHAPE', (this.skippedKinds.get('SHAPE') || 0) + 1); continue; }
+      layers.add(lay);
+      if (kind === 12) inBlock = true;
+      (inBlock ? blocks : ents).push(rec);
+      if (kind === 13) inBlock = false;
+    }
+    const repeats: Rec[][] = [];
+    const top = this.repeats(ents, repeats);
+    const blockRecs = this.repeats(blocks, repeats);
+    const codes: DxfCode[] = [];
+    const put = (code: number, value: string | number) => codes.push({ code, value: String(value) });
+    put(0, 'SECTION'); put(2, 'HEADER'); put(9, '$ACADVER'); put(1, this.ver); put(0, 'ENDSEC');
+    put(0, 'SECTION'); put(2, 'TABLES'); put(0, 'TABLE'); put(2, 'LAYER');
+    for (const l of [...layers].sort((x, y) => x - y)) { put(0, 'LAYER'); put(2, String(l)); put(70, 0); put(62, 7); put(6, 'CONTINUOUS'); }
+    put(0, 'ENDTAB'); put(0, 'ENDSEC');
+    put(0, 'SECTION'); put(2, 'BLOCKS');
+    for (const x of [...repeats.flat(), ...blockRecs]) for (const c of x) codes.push(c);
+    put(0, 'ENDSEC');
+    put(0, 'SECTION'); put(2, 'ENTITIES');
+    for (const x of top) for (const c of x) codes.push(c);
+    put(0, 'ENDSEC'); put(0, 'EOF');
+    for (const [k, c] of this.skippedKinds) ParseWarn.skip('DwgR12Reader', new Error(k + ' を ' + c + ' 個読み飛ばした'));
+    return DxfReader.parseCodes(codes);
+  }
+
   /** 表を読む。消した行も番号をそろえるために残す (deleted) */
   readTable(name: string, at: number): Row[] {
     const size = this.dv.getUint16(at, true), count = this.dv.getUint16(at + 2, true), start = this.u32(at + 6);
@@ -215,15 +329,17 @@ export class DwgR12Reader {
     const dv = new DataView(r.raw.buffer, r.raw.byteOffset, r.raw.byteLength), len = r.raw.length;
     const f = (o: number) => (o + 8 <= len ? dv.getFloat64(o, true) : 0);
     const cstr = (a: number, b: number) => { const s = r.raw.subarray(a, Math.min(b, len)), z = s.indexOf(0); return this.str(z < 0 ? s : s.subarray(0, z)); };
-    if (name === 'LAYER' && len >= 39) {
-      out.push({ code: 62, value: String(dv.getInt16(35, true)) }, { code: 6, value: this.ltypeName(dv.getInt16(37, true), 'CONTINUOUS') });
-    } else if (name === 'STYLE' && len >= 68) {
-      out.push({ code: 40, value: String(f(35)) }, { code: 41, value: String(f(43)) }, { code: 50, value: String(f(51) * 180 / Math.PI) },
-        { code: 71, value: String(r.raw[59]) }, { code: 42, value: String(f(60)) }, { code: 3, value: cstr(68, 132) }, { code: 4, value: cstr(132, 196) });
-    } else if (name === 'LTYPE' && len >= 93) {
-      const nd = Math.min(r.raw[84], 12);
-      out.push({ code: 3, value: cstr(35, 83) }, { code: 72, value: String(r.raw[83]) }, { code: 73, value: String(nd) }, { code: 40, value: String(f(85)) });
-      for (let j = 0; j < nd; j++) out.push({ code: 49, value: String(f(93 + 8 * j)) });
+    // 【変更 0.1167】名前 (1〜32) の後のすき間は R11 から (this.pad)。0.1166 までは R10 でも 2 バイトずらして読んだ
+    const q = 33 + this.pad;
+    if (name === 'LAYER' && len >= q + 4) {
+      out.push({ code: 62, value: String(dv.getInt16(q, true)) }, { code: 6, value: this.ltypeName(dv.getInt16(q + 2, true), 'CONTINUOUS') });
+    } else if (name === 'STYLE' && len >= q + 33) {
+      out.push({ code: 40, value: String(f(q)) }, { code: 41, value: String(f(q + 8)) }, { code: 50, value: String(f(q + 16) * 180 / Math.PI) },
+        { code: 71, value: String(r.raw[q + 24]) }, { code: 42, value: String(f(q + 25)) }, { code: 3, value: cstr(q + 33, q + 97) }, { code: 4, value: cstr(q + 97, q + 161) });
+    } else if (name === 'LTYPE' && len >= q + 58) {
+      const nd = Math.min(r.raw[q + 49], 12);
+      out.push({ code: 3, value: cstr(q, q + 48) }, { code: 72, value: String(r.raw[q + 48]) }, { code: 73, value: String(nd) }, { code: 40, value: String(f(q + 50)) });
+      for (let j = 0; j < nd && q + 58 + 8 * j + 8 <= len; j++) out.push({ code: 49, value: String(f(q + 58 + 8 * j)) });
     }
     return out;
   }
@@ -265,7 +381,7 @@ export class DwgR12Reader {
         break;
       }
       off += size;
-      if ((kind & 0x7f) === 18) {   // JUMP
+      if ((kind & 0x7f) === 18 && this.gen >= 6) {   // JUMP (【変更 0.1167】R10 より前の 18 は POLYLINE)
         if (kind & 0x80) continue;
         const raw = this.u32(at + 4), flag = raw >>> 24;
         let to: [number, number] | null = null;
@@ -283,7 +399,7 @@ export class DwgR12Reader {
         continue;
       }
       if (kind & 0x80) continue;   // 消した図形
-      const name = KINDS[kind];
+      const name = this.gen < 6 ? (OLD_KINDS[kind] || KINDS[kind]) : KINDS[kind];
       if (!name || name === 'SHAPE') { const k = name || ('種類 ' + kind); this.skippedKinds.set(k, (this.skippedKinds.get(k) || 0) + 1); continue; }
       try {
         const rec = this.entity(name, at, size);
@@ -307,13 +423,17 @@ export class DwgR12Reader {
     let extra = 0;
     const eed: DxfCode[] = [];
     // 旗 64 は「追加の旗のバイトがある」(R11 から)。用紙空間は追加の旗の 1 (acadrust の entities.rs の説明で確かめた。拡張データだけの図形もある)
-    if (flags & 64) { extra = b.u8v(); if (extra & 1) put(67, 1); }
+    if (this.r11 && (flags & 64)) { extra = b.u8v(); if (extra & 1) put(67, 1); }   // 【変更 0.1167】R11 から
     if (extra & 2) this.eed(b, eed);
     if (flags & 1) put(62, b.u8v());
     if (flags & 2) put(6, this.ltypeName(this.r11 ? b.i16() : b.u8v()));
     // 標高 (30)。LINE・POINT・3DFACE・3DLINE は、この旗が「点が 2 次元」の意味で、値は持たない
-    const flat = (flags & 4) !== 0, noElev = name === 'LINE' || name === 'POINT' || name === '3DFACE' || name === '3DLINE';
-    if (flat && !noElev) put(30, b.f64());
+    // 【追加 0.1167】R10 より前は、どの種類も旗 4 が標高 (値を持つ) で、点はいつも 2 次元
+    const old = this.gen < 6;
+    const noElev = name === 'LINE' || name === 'POINT' || name === '3DFACE' || name === '3DLINE';
+    const flat = old || (flags & 4) !== 0;
+    let elev = 0;
+    if ((flags & 4) && (old || !noElev)) { elev = b.f64(); if (!old || !noElev) put(30, elev); }
     if (flags & 8) put(39, b.f64());
     if (flags & 32) {
       const hl = b.u8v();
@@ -324,11 +444,17 @@ export class DwgR12Reader {
     if (extra & 4) b.u16();   // ビューポートの参照
     const d = (code: number) => put(code, b.f64());
     const ang = (code: number) => put(code, b.f64() * 180 / Math.PI);
-    const pt = (code: number, dims: 2 | 3) => { d(code); d(code + 10); if (dims === 3) d(code + 20); };
+    const pt = (code: number, dims: 2 | 3) => { d(code); d(code + 10); if (dims === 3) d(code + 20); else if (old && elev && noElev) put(code + 20, elev); };
     const opt = (bit: number, f: () => void) => { if (opts & bit) f(); };
     const ext = (bit: number) => opt(bit, () => pt(210, 3));
     switch (name) {
-      case 'LINE': case '3DLINE': pt(10, flat ? 2 : 3); pt(11, flat ? 2 : 3); ext(1); break;
+      case 'LINE': pt(10, flat ? 2 : 3); pt(11, flat ? 2 : 3); ext(1); break;
+      case '3DLINE':
+        if (old) {   // 【追加 0.1167】R10 より前は X・Y の後の Z がそれぞれ有無の旗 (1・2) ごと。無ければ標高
+          d(10); d(20); put(30, opts & 1 ? b.f64() : elev);
+          d(11); d(21); put(31, opts & 2 ? b.f64() : elev);
+        } else { pt(10, flat ? 2 : 3); pt(11, flat ? 2 : 3); ext(1); }
+        break;
       case 'POINT': pt(10, flat ? 2 : 3); ext(1); opt(2, () => ang(50)); break;
       case 'CIRCLE': case 'ARC':
         pt(10, 2); d(40);
@@ -338,8 +464,9 @@ export class DwgR12Reader {
       case 'TEXT': case 'ATTRIB': case 'ATTDEF': {
         pt(10, 2); d(40); put(1, b.text());
         const sh = name === 'TEXT' ? 1 : 2;
+        // 【追加 0.1167】属性の有無の旗 1 は、欄の長さ (1 バイト) がある印 (ezpzfile-cad の old.ts)。0.1166 までは読み飛ばさず後ろがずれた
         if (name === 'ATTDEF') put(3, b.text());
-        if (name !== 'TEXT') { put(2, b.text()); put(70, b.u8v()); }
+        if (name !== 'TEXT') { put(2, b.text()); put(70, b.u8v()); if (opts & 1) b.u8v(); }
         opt(sh, () => ang(50)); opt(sh * 2, () => d(41)); opt(sh * 4, () => ang(51));
         opt(sh * 8, () => put(7, this.rowName('STYLE', b.u8v(), 'STANDARD')));
         opt(sh * 16, () => put(71, b.u8v())); opt(sh * 32, () => put(72, b.u8v()));
@@ -376,12 +503,17 @@ export class DwgR12Reader {
       case 'DIMENSION': {
         // 寸法の絵はブロック (表の番号)。値の有無は opts の旗で、並びは 12・70・1・13・14・15・16・40・50・53・210・寸法スタイル
         put(2, this.blockNames[b.i16()] || '');
-        pt(10, 3); pt(11, 2);
+        const p3: 2 | 3 = old ? 2 : 3;   // 【変更 0.1167】R10 より前は寸法の点も 2 次元
+        pt(10, p3); pt(11, 2);
         opt(1, () => pt(12, 2)); opt(2, () => put(70, b.u8v())); opt(4, () => put(1, b.text().replace(/^\s+$/, '')));   // 空白だけは「測った値」(DXF に書き出すと空になる)
-        opt(8, () => pt(13, 3)); opt(16, () => pt(14, 3)); opt(32, () => pt(15, 3)); opt(64, () => pt(16, 2));
+        opt(8, () => pt(13, p3)); opt(16, () => pt(14, p3)); opt(32, () => pt(15, p3)); opt(64, () => pt(16, 2));
         opt(128, () => d(40)); opt(256, () => ang(50)); opt(0x400, () => ang(53)); ext(0x4000);
         break;
       }
+      case 'REPEAT': break;   // 【追加 0.1167】間の図形を repeats がブロックにまとめる
+      case 'ENDREP':   // 行の数・列の数 (RS)、行の間隔・列の間隔
+        put(71, b.u16()); put(70, b.u16()); put(45, b.f64()); put(44, b.f64());
+        break;
       case 'VIEWPORT':
         pt(10, 3); d(40); d(41); put(69, b.i16()); put(68, 1);
         break;

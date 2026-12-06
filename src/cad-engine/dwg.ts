@@ -5,7 +5,7 @@ import { Dwg2000Parser } from './dwg-2000';
 import { Dwg2004Parser } from './dwg-2004';
 import { Dwg2007Parser } from './dwg-2007';
 import { Dwg2010Parser } from './dwg-2010';
-import { DwgR12Reader } from './dwg-r12';
+import { DWG_OLD_GEN, DwgR12Reader } from './dwg-r12';
 // =================================================================================================
 // ====== DWG Parser (Entry Point) ======
 /**
@@ -40,7 +40,10 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
       return null;
     };
     // 【追加 0.1088】R10・R11/R12 (AC1006・AC1009) は、バイト単位の記録を DXF の群コードに直して読む
-    if (vStr === "AC1006" || vStr === "AC1009") {
+    // 【変更 0.1167】R9 以前 (AutoCAD 1.2〜2.6・R9) と R11 の試作版 (AC1007・AC1008) も同じ読み取りで読む (DWG_OLD_GEN)。頭の 6 バイトに
+    // 「AC1.2」のような 5 文字の版もある (6 文字目は 0 など) ので、頭から 6 文字・5 文字の順に引く
+    const oldVer = DWG_OLD_GEN[vStr] ? vStr : DWG_OLD_GEN[vStr.slice(0, 5)] ? vStr.slice(0, 5) : '';
+    if (oldVer) {
       try { return await DwgR12Reader.parse(buffer); } catch (e) { throw DwgReader.asFormatError(e); }
     }
     let doc;
@@ -49,13 +52,9 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     // 【v0.91】未対応バージョンのとき、利用者に何が起きたのか分かる日本語の
     // メッセージを出す。以前は "Unsupported DWG version: AC1014" とだけ出て、
     // 「壊れたファイル」なのか「対応していないだけ」なのか判別できなかった。
-    const VER_NAMES: Record<string, string> = {
-      "AC1001": "R2.2", "AC1002": "R2.5", "AC1003": "R2.6", "AC1004": "R9"
-    };
-    const known = VER_NAMES[vStr];
     throw new UserError(
-      "このDWGは未対応のバージョンです: " + vStr + (known ? " = " + known : "") +
-      "。対応しているのは R10 以降 (AC1006 / AC1009 / AC1012 / AC1014 / AC1015 / AC1018 / AC1021 / AC1024 / AC1027 / AC1032) です。" +
+      "このDWGは未対応のバージョンです: " + vStr +
+      "。対応しているのは AutoCAD 1.x〜R12 (AC1.2〜AC1009) と R13 以降 (AC1012 / AC1014 / AC1015 / AC1018 / AC1021 / AC1024 / AC1027 / AC1032) です。" +
       "DXF または SXF(P21/SFC)に変換してからご覧ください" +
       "(電子納品要領ではCAD製図データはSXFが標準です)。"
     );
