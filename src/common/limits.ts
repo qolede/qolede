@@ -295,6 +295,12 @@ export const JSON_PRETTY_GROWTH = 4;                 // 【追加 0.769】1 行�
 export const JSON_PRETTY_EXTRA_BYTES = mb(1);       // 【追加 0.769】同じく、倍率に足す余裕
 export const LAS_EVLR_CS_BYTES = 64 * 1024;          // 【追加 0.769】EVLR の座標系 (WKT・GeoKey) として読む 1 つの大きさ
 export const STEP_TREE_NODES = 200_000;              // 部品の木に出す行の数
+// 【追加 0.1155】3D メッシュ (glTF・OBJ・STL・FBX・3DS。src/mesh)。ファイルの大きさは STEP と同じ STEP_FILE_BYTES・STEP_AUTO_BYTES
+export const MESH_TRIS = 20_000_000;                 // 持つ三角形の数 (これより多い分は読まない)
+export const MESH_DEDUP_TRIS = 4_000_000;            // 頂点を重ねてまとめるのは、この数までの三角形のとき (多いと遅い)
+export const MESH_FBX_NODES = 100_000_000;           // FBX の節の木をたどる数の上限 (壊れたファイルで止まらないように)
+export const MESH_SIDE_BYTES = mb(64);              // 同じフォルダの関係ファイル (OBJ の .mtl・glTF の .bin) を読む大きさ (1 つあたり)
+export const MESH_SIDE_HEAD_BYTES = mb(1);          // OBJ の mtllib を探す先頭の範囲
 export const PDF_3D_SCAN_BYTES = mb(4);             // 【追加 0.575】3D PDF の印を探す範囲 (頭と末尾のそれぞれ)
 export const SXF_RASTER_HOLD_PX = 4096;              // 【追加 0.576】図面の中のラスタ 1 枚を持つ長辺の上限 (画素)
 export const SXF_RASTER_FILE_BYTES = mb(200);       // 【追加 0.576】図面の中のラスタ 1 枚のファイルの大きさ

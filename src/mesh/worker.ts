@@ -1,0 +1,18 @@
+// =================================================================================================
+// 【追加 0.1155】3D メッシュ (glTF・GLB・OBJ・STL・FBX・3DS) を読む Worker。本体は src/app/formats/step/step-read.ts の readMeshGeometry。
+//   ・読み取りは ezpzfile-cad (MIT) の src/cad/mesh を写したもの (mesh/*.ts)。WASM は使わない。
+//   ・受け取り {buffer, mtl, externals}。返す {ok: true, geom, notes, info} (頂点の配列は手渡し) か {ok: false, error}。
+// =================================================================================================
+import { readMesh } from './index';
+import { meshToStepGeom } from './convert';
+
+self.onmessage = async (e: MessageEvent) => {
+  const { buffer, mtl, externals } = e.data as { buffer: ArrayBuffer; mtl?: string | null; externals?: Record<string, Uint8Array> | null };
+  try {
+    const r = await readMesh(new Uint8Array(buffer), undefined, { mtl, externals });
+    const geom = meshToStepGeom(r.geometry);
+    (self as unknown as Worker).postMessage({ ok: true, geom, notes: r.geometry.warnings, info: r.info }, geom.batches.flatMap(b => [b.data, b.idx.buffer as ArrayBuffer]));
+  } catch (err) {
+    (self as unknown as Worker).postMessage({ ok: false, error: String((err as Error)?.message || err) });
+  }
+};

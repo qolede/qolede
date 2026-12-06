@@ -67,7 +67,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | ezjww | MIT | [github.com/monozukuri-ai/ezjww](https://github.com/monozukuri-ai/ezjww) | DOS 版 Jw_cad の JWC の読み込み |
 | WHATWG の文字の対応表 (ezjww の中) | BSD-3-Clause | [encoding.spec.whatwg.org](https://encoding.spec.whatwg.org/) | Shift_JIS の変換 |
 | EZPZ File JTD (ezpzfile-jtd) | MIT | [github.com/ezpzfile/ezpzfile-jtd](https://github.com/ezpzfile/ezpzfile-jtd) | 一太郎文書の書式・用紙・表の読み取り (コードと形式資料) |
-| EZPZ File CAD (ezpzfile-cad) | MIT | [github.com/ezpzfile/ezpzfile-cad](https://github.com/ezpzfile/ezpzfile-cad) | R9 以前の DWG の読み取り (0.1154 から) |
+| EZPZ File CAD (ezpzfile-cad) | MIT | [github.com/ezpzfile/ezpzfile-cad](https://github.com/ezpzfile/ezpzfile-cad) | R9 以前の DWG の読み取り (0.1154 から)・3D メッシュ (glTF・OBJ・STL・FBX・3DS) の読み取り (0.1155 から、コードを写した) |
 | markdown-it, linkify-it, mdurl, uc.micro, markdown-it-footnote | MIT | [github.com/markdown-it](https://github.com/markdown-it) | Markdown の表示 |
 | punycode.js (markdown-it の中) | MIT | [github.com/mathiasbynens/punycode.js](https://github.com/mathiasbynens/punycode.js) | Markdown のリンク |
 | entities (markdown-it の中) | BSD-2-Clause | [github.com/fb55/entities](https://github.com/fb55/entities) | Markdown の文字参照 |
@@ -106,7 +106,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [Math À CAD](https://github.com/yumioka/mathacad) | GPLv3 | DXF・DWG (R2004・R2007・R2010)・SXF・JWW の読み取りと描画 | Java のコードを TypeScript に移植して CAD の読み込みの元にした (`src/cad-engine`)。その後、仕様書と照らして直し・足している |
 | [LibreDWG](https://www.gnu.org/software/libredwg/) の [decode_r2007.c](https://github.com/LibreDWG/libredwg/blob/master/src/decode_r2007.c) | GPLv3+ | R2007 の入れ物 (RS の並べ替え、LZ77 の展開、ページ・セクションの表) | Math À CAD 経由で移植 (`src/cad-engine/dwg-2007.ts`)。図形の読み取りは ODA の仕様書に基づく |
 | [EZPZ File JTD](https://github.com/ezpzfile/ezpzfile-jtd) | MIT | 一太郎 (jtd・jtdx) の書式・用紙・表 | コードと形式資料を移植 (`src/office-core/jtdx.ts` など) |
-| [EZPZ File CAD](https://github.com/ezpzfile/ezpzfile-cad) | MIT | R9 以前の DWG (AutoCAD 1.x〜R9) の並び (`src/cad/dwg/old.ts`) | 並びの解析結果に従って自前の R12 の読み取りを広げた (`src/cad-engine/dwg-r12.ts`)。見本は LibreDWG の test-data で確かめた |
+| [EZPZ File CAD](https://github.com/ezpzfile/ezpzfile-cad) | MIT | R9 以前の DWG (AutoCAD 1.x〜R9) の並び (`src/cad/dwg/old.ts`) | 並びの解析結果に従って自前の R12 の読み取りを広げた (`src/cad-engine/dwg-r12.ts`)。見本は LibreDWG の test-data で確かめた。0.1155 から 3D メッシュの読み取り (`src/cad/mesh`) のコードを写した (`src/mesh/`) |
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |

@@ -94,14 +94,13 @@ Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・
 | ply | PLY（Polygon File Format） | 研究用に作られた 3D 形状形式。頂点・面に色や法線などの属性を持て、ASCII とバイナリの両形式がある。点群の格納にも使われる。 | 公開されている形式（Polygon File Format。正式な規格なし） | https://ja.wikipedia.org/wiki/PLY_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E5%BD%A2%E5%BC%8F) |
 | pcd | PCD（Point Cloud Data） | Point Cloud Library（PCL）の点群形式。テキストヘッダで各点のフィールドを宣言し、ASCII／バイナリで点列を格納する。 | Point Cloud Library（PCL）の形式仕様 | https://en.wikipedia.org/wiki/Point_Cloud_Library |
 | ptx | PTX | Leica Geosystems の ASCII 点群形式。スキャンごとにスキャナ位置や変換行列のヘッダを持ち、格子状に並んだ点を記録する。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |
-| obj | Wavefront OBJ | Wavefront が公開した 3D 形状のテキスト形式。頂点・法線・テクスチャ座標と面を記述し、3DCG ソフト間の交換に広く使われる。 | Wavefront の公開形式 | https://ja.wikipedia.org/wiki/Wavefront_.objファイル |
 | e57 | E57 | 3D スキャナの点群交換用標準形式。バイナリ部と XML 部からなり、点群とスキャン画像・姿勢情報をベンダ中立に格納できる。 | ASTM E2807 | http://www.libe57.org/ |
 | xyz | XYZ（点群テキスト） | 1行に1点の X Y Z 座標（＋色など）を空白区切りで並べただけの単純なテキスト点群。決まった規格はなく、列の意味は出力ソフト依存。 | 慣行形式（正式な規格なし） | https://en.wikipedia.org/wiki/Point_cloud |
 | pts | PTS | Leica Geosystems の ASCII 点群形式。先頭行に点数を置き、各行に X Y Z・反射強度・RGB を並べる。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |
 
 ## text（テキスト・データ）
 
-Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。グリッドデータ（JPGIS の格子の xml・gml、ESRI の asc、格子に並んだ X Y Z の txt・csv）は高さの段彩の図・3D で表示する。xsl・xslt・xsd はツリーと一覧には出さない。
+Qolédé での扱い: 文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。gltf・glb・obj・stl・fbx・3ds は 3D（面の形）で表示する（obj は点群でも見られる）。グリッドデータ（JPGIS の格子の xml・gml、ESRI の asc、格子に並んだ X Y Z の txt・csv）は高さの段彩の図・3D で表示する。xsl・xslt・xsd はツリーと一覧には出さない。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -131,6 +130,11 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | stp, step | STEP（3D の製品モデル） | 製品の 3D 形状と組立て構成を交換する国際標準形式。中身は STEP のテキスト表現で、AP203・AP214・AP242 などの応用プロトコルがある。Qolédé では 3D で表示する。 | ISO 10303（ファイルの書き方は ISO 10303-21） | https://en.wikipedia.org/wiki/ISO_10303-21 |
 | igs, iges | IGES（Initial Graphics Exchange Specification） | CAD 間で 3D・2D の形状を交換する古典的なテキスト形式。80 桁の固定長の行で書く。Qolédé では 3D で表示する。 | ANSI の IGES 5.3（US PRO/IPO-100） | https://ja.wikipedia.org/wiki/IGES |
 | brep, brp | BREP（Open CASCADE の形状形式） | Open CASCADE Technology の境界表現（B-rep）の形状をテキストで書き出した形式。Qolédé では 3D で表示する。 | Open CASCADE Technology の BRep Format | https://dev.opencascade.org/doc/overview/html/specification__brep_format.html |
+| gltf, glb | glTF（GL Transmission Format） | 3D の形と材質を軽く受け渡すための形式。gltf は JSON と別ファイルの .bin・画像、glb はそれらを 1 つにまとめたバイナリ。Qolédé では 3D で表示する（同じフォルダの .bin も読む）。 | Khronos Group の glTF 2.0（ISO/IEC 12113） | https://ja.wikipedia.org/wiki/GlTF |
+| obj | Wavefront OBJ | Wavefront が公開した 3D 形状のテキスト形式。頂点・法線・テクスチャ座標と面を記述し、3DCG ソフト間の交換に広く使われる。Qolédé では 3D で表示し（同じフォルダの .mtl の色も使う）、点群としても見られる。 | Wavefront の公開形式 | https://ja.wikipedia.org/wiki/Wavefront_.objファイル |
+| stl | STL（3D の三角形の面） | 3D プリンタや CAD で使われる、形を三角形の面だけで表す形式。ASCII とバイナリがあり、単位や色の決まりは無い。Qolédé では 3D で表示する（単位は大きさから見立てる）。 | 3D Systems が定めた形式（事実上の標準） | https://ja.wikipedia.org/wiki/Standard_Triangulated_Language |
+| fbx | FBX | 3DCG ソフト間で形・材質・階層を受け渡す形式。バイナリと ASCII がある。Qolédé では 3D で形と色を表示する（アニメーションやテクスチャは描かない）。 | Autodesk の形式（仕様は非公開） | https://ja.wikipedia.org/wiki/FBX |
+| 3ds | 3DS（3D Studio） | 古い 3D Studio のバイナリ形式。形・材質・物の階層を塊（チャンク）で持つ。Qolédé では 3D で表示する。 | Autodesk 3D Studio の形式（仕様は非公開） | https://en.wikipedia.org/wiki/.3ds |
 
 ## video（動画）
 
