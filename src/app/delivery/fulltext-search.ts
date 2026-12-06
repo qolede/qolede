@@ -4,6 +4,7 @@
 //   ・全角・半角、大文字・小文字、空白・改行の違いは見ない (common/fulltext)。結果はファイルごとに、ページ (PDF)・シート (Excel)・
 //     スライド (PowerPoint) と前後の文字を出す。押すとそのファイルを開き、PDF はそのページへ送って見つけた所に印を付ける (formats/pdf/pdf-find)。
 //   ・読んだ本文は成果品を開いている間だけ覚え (FULLTEXT_CACHE_CHARS まで)、2 回目からはすぐ探す。どこへも送らない。
+//   ・【追加 0.1141】EPUB (電子書籍) も章ごとに探す (ルビの読みは除く)。押すとその章へ送り、見つけた所に色を付ける (formats/ebook/epub-view の reveal)。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
 import { findAll, normQuery, pptxSlideNames, pptxSlideText, snippet } from '../../common/fulltext';
 import { ignored } from '../../common/ignore';
@@ -15,14 +16,16 @@ import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
 import { PdfFind } from '../formats/pdf/pdf-find';
 import { PdfPane } from '../formats/pdf/pdf-view';
+import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1141】
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
 import { SpecCheck } from './spec-check-view';
 
-type Kind = 'pdf' | 'office' | 'text';
-interface Part { label: string; page: number; text: string; }      // page: PDF のページ (0 始まり)。PDF 以外は -1
+type Kind = 'pdf' | 'office' | 'text' | 'epub';
+interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
 interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
-const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : null;
+const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : /\.epub$/i.test(name) ? 'epub' : null;
 
 export const FullText = {
   el: null as HTMLElement | null,
@@ -80,7 +83,7 @@ export const FullText = {
     let done = 0, nFiles = 0, nHits = 0, unread = 0, shown = 0;
     const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };
     tell();
-    if (!files.length) { FullText.running = false; FullText.syncBtn(); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字)' : '本文を探せるファイルがありません'; return; }
+    if (!files.length) { FullText.running = false; FullText.syncBtn(); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB)' : '本文を探せるファイルがありません'; return; }
     let last = performance.now();
     for (const t of files) {
       if (g !== FullText.gen) return;
@@ -108,7 +111,7 @@ export const FullText = {
     if (FullText.cache.has(t.path)) return FullText.cache.get(t.path)!;
     let parts: Part[] | null = null;
     if (t.file.size <= FULLTEXT_FILE_BYTES) {
-      try { parts = t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : [{ label: '', page: -1, text: await detectEncodingAndReadText(t.file) }]; }
+      try { parts = t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : t.kind === 'epub' ? await FullText.readEpub(t.file) : [{ label: '', page: -1, text: await detectEncodingAndReadText(t.file) }]; }
       catch (e) { ignored('読めないファイルは数だけ出す', e); parts = null; }
     }
     const n = parts ? parts.reduce((a, p) => a + p.text.length, 0) : 0;
@@ -129,6 +132,17 @@ export const FullText = {
       for (let i = 0; i < Math.min(doc.numPages, FULLTEXT_PDF_PAGES); i++) out.push({ label: (i + 1) + ' ページ', page: i, text: await doc.getPageTextQd(i) });
       return out;
     } finally { try { if (doc) await doc.destroy(); else await task.destroy(); } catch (e) { ignored('閉じ損ねても続ける', e); } }
+  },
+  /** 【追加 0.1141】EPUB の章ごとの本文。見出しは目次の名前 (無ければ「n 章目」) */
+  async readEpub(file: File): Promise<Part[] | null> {
+    const b = await EpubBook.open(file);
+    const out: Part[] = [];
+    for (const c of await b.texts(FULLTEXT_CACHE_CHARS)) {
+      const n = b.entryName(b.pkg.spine[c.index].path);
+      const t = b.toc.find(x => x.path && b.entryName(x.path) === n);
+      out.push({ label: t ? t.label : (c.index + 1) + ' 章目', page: -1, text: c.text, ch: c.index });
+    }
+    return out;
   },
   async readOffice(file: File): Promise<Part[] | null> {
     const list = await ZipReader.listEntriesOfBlob(file);
@@ -192,6 +206,14 @@ export const FullText = {
     }
     FullText.close();
     if (AppState.currentIndex !== idx) await showPreview(idx);
+    // 【追加 0.1141】EPUB はその章へ送り、見つけた所に色を付ける
+    if (typeof h.part.ch === 'number') {
+      for (let i = 0; i < 100 && AppState.currentIndex === idx; i++) {
+        if (EpubView.book && EpubView.file === fd.file) { await EpubView.go(h.part.ch); await new Promise(r => requestAnimationFrame(r)); EpubView.reveal(query, h.n); return; }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return;
+    }
     if (!pdf || h.part.page < 0) return;
     // PDF を開き終えるのを待って (最大 10 秒)、そのページへ送る
     for (let i = 0; i < 100; i++) {

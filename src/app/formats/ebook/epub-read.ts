@@ -294,6 +294,49 @@ export class EpubBook {
     if (!e) throw new FormatError('EPUB の中に「' + path + '」がありません。');
     return ZipReader.extractOfBlob(this.file, e, 0, max);
   }
+  /**
+   * 【追加 0.1141】表紙の画像 (一覧の縮小画像に使う)。目録の cover-image (EPUB 3)・meta name="cover" (EPUB 2)、無ければ最初の章の最初の画像。
+   * SVG の画像は使わない (縮小画像は ImageBitmap で描くため)。見つからなければ null
+   */
+  async cover(): Promise<Blob | null> {
+    let path = this.pkg.coverPath;
+    if (!path && this.pkg.spine.length) {
+      const sp = this.pkg.spine[0];
+      if (/^image\//.test(sp.type)) path = sp.path;
+      else {
+        const doc = EpubBook.parseContent(decodeXml(await this.bytes(sp.path)));
+        const im = elementsNamed(doc, 'img')[0] || elementsNamed(doc, 'image')[0];
+        const href = im ? (im.getAttribute('src') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || im.getAttribute('href') || '') : '';
+        const r = href ? resolvePath(this.entryName(sp.path), href) : null;
+        if (r) path = r.path;
+      }
+    }
+    if (!path || !this.has(path)) return null;
+    const type = this.typeOf(path);
+    if (!/^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(type)) return null;
+    return new Blob([await this.bytes(path) as BlobPart], { type });
+  }
+  /**
+   * 【追加 0.1141】章ごとの本文の文字 (本文で探すに使う)。ルビの読み (rt・rp) は除き、親字だけを残す (「試験」で探せるように)。
+   * 読めない章は飛ばす
+   */
+  async texts(maxChars: number): Promise<{ index: number; text: string }[]> {
+    const out: { index: number; text: string }[] = [];
+    let n = 0;
+    for (let i = 0; i < this.pkg.spine.length && n < maxChars; i++) {
+      const sp = this.pkg.spine[i];
+      if (!/(xhtml|html|xml)/.test(sp.type)) continue;
+      let doc: Document;
+      try { doc = EpubBook.parseContent(decodeXml(await this.bytes(sp.path))); } catch (e) { if (e instanceof FormatError) continue; throw e; }
+      const body = elementsNamed(doc, 'body')[0];
+      if (!body) continue;
+      for (const x of elementsNamed(body, 'rt').concat(elementsNamed(body, 'rp'), elementsNamed(body, 'script'), elementsNamed(body, 'style'))) if (x.parentNode) x.parentNode.removeChild(x);
+      for (const x of elementsNamed(body, 'p').concat(elementsNamed(body, 'br'), elementsNamed(body, 'div'), elementsNamed(body, 'li'))) x.appendChild(doc.createTextNode('\n'));
+      const t = (body.textContent || '').replace(/[ \t\r\f]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+      if (t) { out.push({ index: i, text: t }); n += t.length; }
+    }
+    return out;
+  }
   /** spine の何番目か (無ければ -1) */
   spineIndexOf(path: string): number {
     const n = this.entryName(path);

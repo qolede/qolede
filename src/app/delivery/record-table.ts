@@ -250,6 +250,8 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
         : icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'video') {
       content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.525】描けなければアイコンに差し替える
+    } else if (file.type === 'ebook') {
+      content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.1141】EPUB の表紙。無ければアイコンに差し替える
     } else if (file.type === 'unsupported' || file.type === 'missing') {   // 【変更 0.1040】無いファイルもアイコン
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'cad' || (file.file && file.file.name.toLowerCase().endsWith('.pdf'))) {

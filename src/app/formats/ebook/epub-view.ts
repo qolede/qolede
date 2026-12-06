@@ -16,6 +16,7 @@ import { failText, errorKind } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { EPUB_CHAPTER_BYTES, EPUB_CHAPTER_PARTS, EPUB_CSS_IMPORT_DEPTH, EPUB_FILE_BYTES, EPUB_PART_BYTES } from '../../../common/limits';
 import { pageEl, safeSanitizeEpub } from '../../base/prelude';
+import { findAll } from '../../../common/fulltext';   // 【追加 0.1141】
 import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { showUnsupported } from '../../shell/unsupported';
@@ -49,6 +50,7 @@ const BASE_CSS = `
 .epub-fixed-page .epub-body { max-inline-size: none; padding: 0; margin: 0; inline-size: 100%; block-size: 100%; }
 .epub-fixed-page img { max-inline-size: none; max-block-size: none; }
 .epub-image-page { display: flex; align-items: center; justify-content: center; min-block-size: 100%; }
+::highlight(epub-find) { background-color: #ffe066; color: #000; }
 .epub-missing { display: inline-block; padding: 0.2em 0.5em; border: 1px dashed #999; color: #666; font-size: 0.85em; }
 `;
 
@@ -522,6 +524,34 @@ const EpubView_ = {
     const k = b.toc.findIndex(t => t.path && b.entryName(t.path) === n);
     EpubView.tocSel.value = k >= 0 ? String(k) : '';
   },
+  /**
+   * 【追加 0.1141】本文で探す (delivery/fulltext-search) から: 今の章で query の n 番目 (0 始まり) を見つけて送り、色を付ける。
+   * 文字の 1 つの塊 (テキストノード) の中だけで探す。見つかれば true
+   */
+  reveal(query: string, n: number): boolean {
+    const sh = EpubView.shadow;
+    if (!sh || !EpubView.scroller) return false;
+    const w = document.createTreeWalker(EpubView.scroller, NodeFilter.SHOW_TEXT, {
+      acceptNode: (t) => (t.parentElement && t.parentElement.closest('rt, rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    let k = 0, hit: Range | null = null, first: Range | null = null;
+    for (let t = w.nextNode() as Text | null; t && !hit; t = w.nextNode() as Text | null) {
+      for (const [start, len] of findAll(t.data, query, 200)) {
+        const r = document.createRange();
+        r.setStart(t, start); r.setEnd(t, start + len);
+        if (!first) first = r;
+        if (k++ === n) { hit = r; break; }
+      }
+    }
+    const r = hit || first;
+    if (!r) return false;
+    const el = r.startContainer.parentElement;
+    if (el) el.scrollIntoView({ block: 'center', inline: 'center' });
+    const H = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+    const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+    if (H && reg) reg.set('epub-find', new H(r));
+    return true;
+  },
   scrollToFrag(frag: string) {
     const sh = EpubView.shadow;
     if (!sh || !frag) return;
@@ -589,6 +619,8 @@ const EpubView_ = {
   },
 
   clear() {
+    const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+    if (reg) reg.delete('epub-find');
     for (const u of EpubView.urls) URL.revokeObjectURL(u);
     EpubView.urls = [];
     if (EpubView.shadow) { EpubView.shadow.replaceChildren(); EpubView.shadow.adoptedStyleSheets = EpubView.baseSheet ? [EpubView.baseSheet] : []; }
