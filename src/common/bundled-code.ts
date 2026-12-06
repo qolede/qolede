@@ -7,7 +7,7 @@
 // CSP (src/html/00-head-changelog.html) の script-src が次を許しているのは、ここで使うため:
 //   (【変更 0.1016】'unsafe-eval' は外した。ezjww・occt-import-js の接続部は runBundledScript が blob: から importScripts で読む。
 //    0.1015 までは evalBundled ((0, eval)) で動かしていたが、ウイルス対策ソフトの見方と CSP を締めるために替えた)
-//   'wasm-unsafe-eval'  PDFium・ooxml・laz-perf・ezjww・web-ifc・JPEG XL (rust/jxl の jxl-oxide 0.12.6。【変更 0.1018】)・JPEG XR (@kreijstal/jxrlib-wasm 1.1.0-build.1)・occt-import-js 0.0.23 の wasm
+//   'wasm-unsafe-eval'  PDFium・ooxml・laz-perf・ezjww・web-ifc・JPEG XL (rust/jxl の jxl-oxide 0.12.6。【変更 0.1018】)・JPEG XR (@kreijstal/jxrlib-wasm 1.1.0-build.1)・occt-import-js (【変更 0.1127】@sunbox/occt-import-js 0.0.29、OCCT 8.0) の wasm
 //                       (【追加 0.736】版の台帳は src/common/lib-patches.mjs の JXL_OXIDE・JXRLIB_WASM)
 //   blob:               bundledBlobUrl: PDFium の Worker、ooxml の部品。Vite が作る CAD・TIFF・STEP の Worker (?worker&inline)。
 //                       runBundledScript: CAD の Worker の ezjww と STEP の Worker の occt-import-js の接続部 (クラシックなスクリプト)
