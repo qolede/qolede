@@ -58,7 +58,8 @@ describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
     w.bs(0).bs(0).bs(0).bd(2.5);
     for (let i = 0; i < 6; i++) w.bd(0);
     w.bd(0.625);
-    expect(readDwgDimStyleSizes(w.reader(), w.T(), 15)).toEqual({ scale: 100, txt: 2.5, gap: 0.625 });
+    // 【変更 0.1211】8 つの BD の 1 つ目は DIMASZ (引出線の矢印の大きさ) で、これも返す
+    expect(readDwgDimStyleSizes(w.reader(), w.T(), 15)).toEqual({ scale: 100, txt: 2.5, gap: 0.625, asz: 1 });
   });
   test('R2007 から DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR と DIMARCSYM が入る', () => {
     const w = new W().t('').t('').bd(2);
@@ -68,7 +69,7 @@ describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
     w.bs(0).bs(0).bs(0).bs(0).bd(3.5);
     for (let i = 0; i < 6; i++) w.bd(0);
     w.bd(1);
-    expect(readDwgDimStyleSizes(w.reader(), w.T(), 24)).toEqual({ scale: 2, txt: 3.5, gap: 1 });
+    expect(readDwgDimStyleSizes(w.reader(), w.T(), 24)).toEqual({ scale: 2, txt: 3.5, gap: 1, asz: 1 });
   });
 });
 

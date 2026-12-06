@@ -155,7 +155,7 @@ export function readDwgMLeader(r: DwgBitReader, T: () => string, v: number): Dwg
 }
 
 /** 寸法スタイル (DIMSTYLE、20.4.68) の文字の高さ・尺度・文字の隙間。名前などの共通の部分を読んだ後から */
-export function readDwgDimStyleSizes(r: DwgBitReader, T: () => string, v: number): { scale: number; txt: number; gap: number } {
+export function readDwgDimStyleSizes(r: DwgBitReader, T: () => string, v: number): { scale: number; txt: number; gap: number; asz: number } {
   if (v <= 14) {
     for (let i = 0; i < 11; i++) r.readBit();   // DIMTOL〜DIMSOXD
     r.readUnsignedByte(); r.readUnsignedByte();   // DIMALTD・DIMZIN
@@ -165,15 +165,17 @@ export function readDwgDimStyleSizes(r: DwgBitReader, T: () => string, v: number
     for (let i = 0; i < 4; i++) r.readUnsignedByte();   // DIMTZIN・DIMALTZ・DIMALTTZ・DIMTAD
     for (let i = 0; i < 6; i++) r.readBS();       // DIMUNIT〜DIMALTTD
     const scale = r.readBD();
-    for (let i = 0; i < 8; i++) r.readBD();       // DIMASZ〜DIMTM
+    const asz = r.readBD();                       // 【追加 0.1211】DIMASZ (引出線の矢印)
+    for (let i = 0; i < 7; i++) r.readBD();       // DIMEXO〜DIMTM
     const txt = r.readBD();
     for (let i = 0; i < 6; i++) r.readBD();       // DIMCEN〜DIMTFAC
     const gap = r.readBD();
-    return { scale, txt, gap };
+    return { scale, txt, gap, asz };
   }
   T(); T();                                       // DIMPOST・DIMAPOST
   const scale = r.readBD();
-  for (let i = 0; i < 8; i++) r.readBD();         // DIMASZ〜DIMTM
+  const asz = r.readBD();                         // 【追加 0.1211】DIMASZ (引出線の矢印)
+  for (let i = 0; i < 7; i++) r.readBD();         // DIMEXO〜DIMTM
   if (v >= 21) { r.readBD(); r.readBD(); r.readBS(); readDwgCmc(r, T, v); }   // DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR
   for (let i = 0; i < 6; i++) r.readBit();        // DIMTOL〜DIMSE2
   r.readBS(); r.readBS(); r.readBS();             // DIMTAD・DIMZIN・DIMAZIN
@@ -181,5 +183,5 @@ export function readDwgDimStyleSizes(r: DwgBitReader, T: () => string, v: number
   const txt = r.readBD();
   for (let i = 0; i < 6; i++) r.readBD();         // DIMCEN〜DIMTFAC
   const gap = r.readBD();
-  return { scale, txt, gap };
+  return { scale, txt, gap, asz };
 }

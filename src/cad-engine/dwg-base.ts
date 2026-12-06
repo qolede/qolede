@@ -18,7 +18,7 @@ import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点�
 import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { annotArrow, buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -41,10 +41,11 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport' | 'leader';
   fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
   frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)
+  leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number };   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
   table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
@@ -83,7 +84,7 @@ export class BaseDwgParser {
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
   declare _pend: DwgPending | null;
-  declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number } | null> | undefined;   // 【追加 0.973】
+  declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare blockCtrl: bigint;
@@ -868,6 +869,28 @@ export class BaseDwgParser {
       const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
     }
+    if (pend && pend.kind === 'leader' && pend.leader) {   // 【追加 0.1211】LEADER。ハンドルは注記・寸法スタイル (DXF の 0.971 と同じ組み立て)
+      const L = pend.leader;
+      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      let line: CadEntity | null = null;
+      if (L.spline && L.pts.length >= 3) {
+        const fit = SplineEvaluator.fromFitPoints(L.pts, null, null, false);
+        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, props);
+      }
+      if (!line) line = finish(ent0);
+      if (!L.arrow) return line;
+      let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
+      try {
+        hr.readHandle();   // 注記
+        ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
+      const scale = ds && ds.scale > 0 ? ds.scale : 1;
+      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : 2.5;
+      let k = 1;
+      while (k < L.pts.length - 1 && L.pts[k].x === L.pts[0].x && L.pts[k].y === L.pts[0].y) k++;
+      const arrow = annotArrow(L.pts[0], L.pts[k], asz * scale, ds ? ds.ldrBlk : null, props);
+      return arrow.length ? [line, ...arrow] : line;
+    }
     if (pend && (pend.kind === 'image')) {
       let name = '';
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
@@ -963,11 +986,11 @@ export class BaseDwgParser {
     if (!h || !this.objectMap.has(h)) return null;
     this._dimStyleCache ||= new Map();
     if (this._dimStyleCache.has(h)) return this._dimStyleCache.get(h) || null;
-    let out: { scale: number; txt: number; gap: number } | null = null;
+    let out: { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null = null;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       if (info.type === 69) {
-        this._objHead(info);
+        const { numReactors, xDicMissing } = this._objHead(info);
         const r = info.reader, sr = info.stringReader;
         this.readNameString(r, sr);
         r.readBit();
@@ -975,7 +998,22 @@ export class BaseDwgParser {
         r.readBit();
         const T = () => (sr ? sr.readTU() : r.readText());
         const d = readDwgDimStyleSizes(r, T, this.ver);
-        if (Number.isFinite(d.txt) && d.txt > 0 && Number.isFinite(d.scale) && Number.isFinite(d.gap)) out = d;
+        if (Number.isFinite(d.txt) && d.txt > 0 && Number.isFinite(d.scale) && Number.isFinite(d.gap)) {
+          out = { ...d, ldrBlk: null };
+          // 【追加 0.1211】引出線の矢印のブロック (DIMLDRBLK、R2000 から)。ハンドル部: 親・リアクタ・拡張辞書・外部参照・DIMTXSTY・DIMLDRBLK
+          // (LibreDWG の dwg.spec の DIMSTYLE と同じ並び)。無ければ既定の塗りつぶした矢印
+          if (this.ver >= 15) {
+            try {
+              const hr = this.handleSectionReader(info);
+              hr.readHandle();
+              for (let i = 0; i < numReactors; i++) hr.readHandle();
+              if (!xDicMissing) hr.readHandle();
+              hr.readHandle(); hr.readHandle();
+              const bh = DwgHelpers.resolveHandle(hr.readHandle(), h);
+              if (bh) out.ldrBlk = this.readBlockHeaderName(bh) || null;
+            } catch (e) { ParseWarn.skip("BaseDwgParser.dimStyle", e); }
+          }
+        }
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.dimStyle", e); }
     this._dimStyleCache.set(h, out);
@@ -1639,14 +1677,30 @@ export class BaseDwgParser {
         if (!noFlags) inv = r.readBS();
       }
       return DwgHelpers.faceEdges([p1, p2, p3, p4], inv, P0());
-    } else if (type === 45) {                  // 【追加 0.580】LEADER。折れ線として描く
+    } else if (type === 45) {                  // 【追加 0.580】LEADER。【変更 0.1211】矢印とスプラインの引出線も描く
+      // 並び (LibreDWG の dwg.spec の LEADER と照らした): 不明 B・注記の種類 BS・線の種類 BS (0 直線・1 スプライン)・点の数 BL・点 3BD…・
+      // 原点・押し出し・X の向き・挿入点のずれ 3BD×4・(R13c3 以降) 端の投影 3BD・(R13・R14) DIMGAP BD・(R2007 まで) 枠の高さ・幅 BD×2・
+      // 引っかけ線の向き B・矢印あり B・矢印の種類 BS・(R13・R14) DIMASZ BD。0.1210 までは点だけ読んで折れ線にし、矢印を描かなかった (DXF は 0.971 から描く)
       r.readBit();
-      r.readBS(); r.readBS();
+      r.readBS();
+      const pathType = r.readBS();
       const n = r.readBL();
       if (!(n >= 0 && n <= DWG_ITEM_COUNT)) return null;
       const verts = [];
       for (let i = 0; i < n; i++) { const q = r.read3BD(); verts.push(new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)); }
-      ent = verts.length >= 2 ? new CadPolyline(verts, false, P0()) : null;
+      if (verts.length < 2) return null;
+      ent = new CadPolyline(verts, false, P0());
+      try {
+        r.read3BD(); r.read3BD(); r.read3BD(); r.read3BD();
+        if (v >= 14) r.read3BD();      // 端の投影 (R13c3 から。AC1012 には無い)
+        if (v <= 14) r.readBD();       // DIMGAP
+        if (v <= 21) { r.readBD(); r.readBD(); }   // 枠の高さ・幅 (R2010 からは無い)
+        r.readBit();
+        const arrow = r.readBit();
+        r.readBS();
+        const asz = v <= 14 ? r.readBD() : 0;
+        this._pend = { kind: 'leader', leader: { pts: verts.map(x => x.point), spline: pathType === 1, arrow, asz } };
+      } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
     } else if (type === 47) {                  // 【追加 0.580】MLINE。線ごとの折れ線にする
       r.readBD();
       r.readUnsignedByte();
