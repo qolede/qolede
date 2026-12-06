@@ -22,3 +22,4 @@ export * from './ods';          // 【追加 0.614】OpenDocument の表計算 (
 export * from './odt';          // 【追加 0.684】OpenDocument の文書 (odt・fodt)
 export * from './odp';          // 【追加 0.824】OpenDocument のプレゼンテーション (odp・fodp)
 export * from './flat-opc';   // 【追加 0.1136】フラット XML の Office 文書
+export * from './xmlss';   // 【追加 0.1137】

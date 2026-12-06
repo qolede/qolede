@@ -113,10 +113,15 @@ const OfficeView_ = {
       buf = await fileOf(fileData).arrayBuffer();
       // 【追加 0.1136】フラット XML の Word・PowerPoint・Excel (.xml) は、部品を ZIP に入れ直して docx・pptx・xlsx として開く
       if (/\.xml$/i.test(fileOf(fileData).name)) {
-        const fz = OfficeCore.flatOpcToZip(new Uint8Array(buf));
-        if (!fz) throw new OfficeCore.OfficeError('Office の XML 文書として読めませんでした。');
-        buf = fz.zip.buffer as ArrayBuffer;
-        flat = 'flat-' + fz.kind;
+        // 【変更 0.1137】XML スプレッドシート 2003 は、そのまま内蔵の読み取りへ
+        const xk = OfficeCore.officeXmlKindOf(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
+        if (!xk) throw new OfficeCore.OfficeError('Office の XML 文書として読めませんでした。');
+        if (xk !== 'xmlss') {
+          const fz = OfficeCore.flatOpcToZip(new Uint8Array(buf));
+          if (!fz) throw new OfficeCore.OfficeError('Office の XML 文書として読めませんでした。');
+          buf = fz.zip.buffer as ArrayBuffer;
+          flat = 'flat-' + fz.kind;
+        }
       }
       sn = await OfficeCore.sniff(buf);
     } catch (e) {

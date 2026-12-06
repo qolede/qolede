@@ -3,7 +3,8 @@ import { ignored } from '../common/ignore';
 import { FormatError } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, ooxmlAll, ooxmlAttr, decodeXmlBytes, htmlEl, openZip, parseXml, readRels, relOfType } from './prelude';
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
-import { flatOpcKindOf, flatOpcToZip } from './flat-opc';   // 【追加 0.1136】
+import { flatOpcKindOf, flatOpcToZip, officeXmlKindOf } from './flat-opc';   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
+import { isSpreadsheetMl, readSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
 import { readFlatOdp, readOdpZip, renderOdp } from './odp';   // 【追加 0.824】
 import type { OdpModel } from './odp';
@@ -275,6 +276,14 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       const { wb, props } = await readFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls, notes);
       return noted(sheetDoc('fods', wb, props, urls, destroy));
     }
+    // 【追加 0.1137】Excel の XML スプレッドシート 2003
+    const head8x = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
+    if (isSpreadsheetMl(head8x)) {
+      const notes: string[] = [];
+      const { wb, props } = readSpreadsheetMl(decodeXmlBytes(new Uint8Array(buf)), notes);
+      const d = sheetDoc('xmlss', wb, props, urls, destroy);
+      return notes.length ? Object.assign(d, { note: notes[0] }) : d;
+    }
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
   } catch (e) {
@@ -467,4 +476,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf };   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf };   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

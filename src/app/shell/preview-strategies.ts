@@ -276,10 +276,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   },
   // 【変更 0.179】文字コードの切り替え・折り返し・CSV の表などは TextView が受け持つ
   text: async (fileData, viewImageEl, token) => {
-    // 【追加 0.1136】.xml でも、Word・PowerPoint・Excel のフラット XML (<pkg:package>) なら文書として開く
+    // 【追加 0.1136】.xml でも、Word・PowerPoint・Excel のフラット XML (<pkg:package>) なら文書として開く。【変更 0.1137】XML スプレッドシート 2003 も
     if (/\.xml$/i.test(fileData.name) && fileData.file) {
       let kind: string | null = null;
-      try { kind = OfficeCore.flatOpcKindOf(new Uint8Array(await fileOf(fileData).slice(0, 8192).arrayBuffer())); } catch { kind = null; }
+      try { kind = OfficeCore.officeXmlKindOf(new Uint8Array(await fileOf(fileData).slice(0, 8192).arrayBuffer())); } catch { kind = null; }
       if (isPreviewStale(token)) return;
       if (kind) { await OfficeView.load(fileData, token); return; }
     }
