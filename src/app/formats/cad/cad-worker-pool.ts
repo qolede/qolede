@@ -203,6 +203,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (po.fixAt) props.fixAt = new Point2D(po.fixAt.x, po.fixAt.y);   // 【追加 0.974】SXF の矢印・点マーカの置き場所
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
+  if (po.pointMm) props.pointMm = po.pointMm;   // 【追加 0.1232】
   if (e.base && e.dir && e.ray !== undefined) return new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);   // 【追加 0.971】
   if (Array.isArray(e.boundary) && e.frame !== undefined) return new CadWipeout(e.boundary.map((p: any) => new Point2D(p.x, p.y)), !!e.frame, props);   // 【追加 0.971】
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
@@ -219,6 +220,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (e.halfSp) rt.halfSp = true;   // 【追加 0.616】
     if (e.mirror) rt.mirror = e.mirror;   // 【追加 0.706】
     if (e.oblique) rt.oblique = e.oblique;   // 【追加 0.971】
+    if (e.bold) rt.bold = true;   // 【追加 0.1232】
     return rt;
   }
   if (e.txt !== undefined && e.refW !== undefined) {

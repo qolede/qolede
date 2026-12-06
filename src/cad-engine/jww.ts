@@ -64,6 +64,8 @@ export interface JwwHeaderInfo {
   // 【追加 0.1034】線色 0〜9・100〜356 のプリンタ出力の線幅 (mm。0 は分からない)、線種の形 (番号 → 用紙の mm。正 = 線、負 = 空き)、SXF 対応線種の名前
   penMm?: number[]; penExtMm?: number[]; lineTypes: Record<number, number[]>; lineTypeNames: Record<number, string>;
   order?: JwwDrawOrder;   // 【追加 0.1231】描く順の設定 (読めたときだけ)
+  textBg?: { mode: number; pad: number };   // 【追加 0.1232】文字の背景 (2 輪郭・3 範囲を背景色で描く。pad は範囲の増寸法 mm)
+  pointMm?: number[]; pointExtMm?: number[];   // 【追加 0.1232】線色ごとの実点の半径 (mm)。実点を指定半径で描く図面だけ
 }
 /** 【追加 0.1231】Jw_cad の描く順の設定。first: 0 先に描かない・1 画像とソリッドを先に・2 ソリッドだけ先に。solidOrder: その中の順 (見出しの十位)。textLast: 文字を最後に */
 export interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
@@ -429,7 +431,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       paper: paper ? paper.name : '',
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] }))
     };
-    if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
+    if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;
+    if (hdr.textBg) doc._jww.textBg = hdr.textBg;   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return { doc, ev: reader.ev };
   }
@@ -551,6 +554,13 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const escape = reader.readWord();          // 拡張形式なら 0xFFFF
       const wide = reader.readDword() >>> 0;     // 続く DWORD が真の件数
       if (escape === 0xFFFF && wide >= 0xFFFF && wide <= restBytes / 16) return wide;
+      // 【追加 0.1232】FF FF の後に 65535 より小さい件数を DWORD で書いた図面 (jwwkit の観察で手元の 2,939 件のうち 47 件。他の CAD の書き出しとみられる)。
+      //   WORD として読むと DWORD の上の 2 バイト (0) になり、図形が 0 個になっていた (版 700 で見出しを終わりまで読める図面は 0.1033 から読めていた)。
+      //   クラスの印の直前の件数が 0 になることは無いので、0 のときだけ DWORD の値を使う
+      if (escape === 0xFFFF && wide > 0 && wide < 0xFFFF && wide <= restBytes / 16 && (wide >>> 16) === 0) {
+        reader.setPosition(tagPos - 2);
+        if (reader.readWord() === 0) return wide;
+      }
     }
     reader.setPosition(tagPos - 2);
     return reader.readWord();
@@ -783,8 +793,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       for (let i = 0; i < 6; i++) r.readDouble();       // 保存時の画面倍率と原点、範囲記憶倍率と基準点
       if (ver >= 300) for (let n = 0; n < 8; n++) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }
       else for (let n = 0; n < 4; n++) { r.readDouble(); r.readDouble(); r.readDouble(); }   // マークジャンプ
-      let mojiBG = 0;
-      if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); r.readDouble(); mojiBG = r.readDword(); }   // 文字の描画状態 (【変更 0.1231】最後の値は文字を最後に描くか・文字の背景)
+      let mojiBG = 0, mojiPad = 0;
+      if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); mojiPad = r.readDouble(); mojiBG = r.readDword(); }   // 文字の描画状態 (【変更 0.1231】最後の値は文字を最後に描くか・文字の背景)
       for (let i = 0; i < 11; i++) r.readDouble();      // 複線間隔 10、両側複線の留線出
       const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join('');
       const ok = (c: number) => c >>> 0 <= 0xFFFFFF;
@@ -803,14 +813,18 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       let pens: number[] | null = null, dpi = 0;
       const flags: number[] = [];
       const pattern = () => ({ pattern: r.readDword() >>> 0, unit: r.readDword(), pitch: r.readDword(), printerPitch: r.readDword() });
-      if (ver >= 300) {
+      // 【変更 0.1232】版 3.00 より前の図面でも読む (jwdatafmt.txt・JwwExchange とも版の条件が無い。jwwkit が版 2.30 の図面で確かめた並びとも合う)。
+      //   0.1231 までは版 3.00 からとしていたので、古い図面の線色ごとの線幅と線種の形を使っていなかった。並びのずれは線種の形の確かめで見る
+      const tenMm: number[] = [];
+      {
         pens = [];
-        for (let n = 0; n <= 9; n++) { r.readDword(); pens.push(r.readDword()); r.readDouble(); }   // プリンタ出力色、線幅、実点の半径
+        for (let n = 0; n <= 9; n++) { r.readDword(); pens.push(r.readDword()); tenMm.push(r.readDouble()); }   // プリンタ出力色、線幅、実点の半径
         const std: JwwLinePattern[] = [], dbl: JwwLinePattern[] = [];
         for (let i = 0; i < 8; i++) std.push(pattern());
         for (let i = 0; i < 5 * 5; i++) r.readDword();  // ランダム線 (形・振幅・ピッチ・プリンタの振幅・ピッチ)
         for (let i = 0; i < 4; i++) dbl.push(pattern());
         const plausible = [...std, ...dbl].every(x => x.unit >= 1 && x.unit <= 32);   // 並びがずれた見出しはでたらめな数になる (ezjww の is_plausible)
+        if (!plausible) pens = null;
         if (plausible) {
           std.forEach((x, i) => { info.lineTypes[2 + i] = JwwReader.patternMm(x); });
           dbl.forEach((x, i) => { info.lineTypes[16 + i] = JwwReader.patternMm(x); });
@@ -822,6 +836,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         //   文字の描画状態の十位が 1 なら文字 (寸法・部分図の中の文字も) を最後に描く。並びが合っていない見出し (線種の形がでたらめ) では使わない
         if (plausible && flags[2] >>> 0 < 100 && mojiBG >>> 0 < 100) {
           info.order = { first: flags[2] % 10, solidOrder: Math.floor(flags[2] / 10), textLast: Math.floor(mojiBG / 10) % 10 === 1 };
+          // 【追加 0.1232】文字の描画状態の一位: 2 文字の輪郭を背景色で描く・3 文字列の範囲を背景色で描く (増寸法 mm。版 4.05 から)
+          const bg = mojiBG % 10;
+          if ((bg === 2 || bg === 3) && isFinite(mojiPad) && mojiPad >= 0 && mojiPad < 100) info.textBg = { mode: bg, pad: mojiPad };
+          // 【追加 0.1232】2 番目の値 (実点をプリンタ出力時、指定半径で書く) が 0 でなければ、線色ごとの実点の半径 (mm) で点を描く
+          if (flags[1] && tenMm.every(v => isFinite(v) && v >= 0 && v <= 100)) info.pointMm = tenMm;
         }
       }
       if (ver >= 420) {
@@ -845,7 +864,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         const skip = (n: number) => { if (n > r.remaining()) throw new FormatError('EOF'); r.setPosition(r.position() + n); };
         // SXF 対応拡張線色の名前、プリンタ出力色・線幅・点半径 (線色 100〜356)
         const extW: number[] = [];
-        for (let n = 0; n <= 256; n++) { r.readCString(true); r.readDword(); extW.push(r.readDword()); r.readDouble(); }
+        const extTen: number[] = [];
+        for (let n = 0; n <= 256; n++) { r.readCString(true); r.readDword(); extW.push(r.readDword()); extTen.push(r.readDouble()); }
+        if (info.pointMm && extTen.every(v => isFinite(v) && v >= 0 && v <= 100)) info.pointExtMm = extTen;   // 【追加 0.1232】
         // SXF 対応線種 30〜62 のパターン、名前・区切りの数・長さ (用紙の mm) 10 個
         const sxfP: JwwLinePattern[] = [];
         for (let n = 0; n < 33; n++) sxfP.push(pattern());
@@ -967,7 +988,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       sy = reader.readDouble(),
       ex = reader.readDouble(),
       ey = reader.readDouble();
-    reader.readDword();   // 文字種 (斜体・太字の加算つき。斜体と太字は描き分けられないので使わない)
+    const kind = reader.readDword();   // 文字種 (1〜10。斜体・太字は 10000・20000 を足す)
     const sizeX = reader.readDouble(),
       sizeY = reader.readDouble();
     const spacing = reader.readDouble();   // 文字間隔
@@ -986,6 +1007,13 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (!(h > 0)) h = 2.5;
     const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     if (mirror) t.mirror = mirror;
+    // 【追加 0.1232】斜体・太字 (jwdatafmt.txt の CDataMoji::Serialize の例のとおり、斜体 +10000・太字 +20000。説明の文は逆に書いてあるが、
+    //   例のコードの方に合わせた。0.1231 までは描き分けなかった)。斜体は 15° 傾ける
+    const style = Math.floor((kind >>> 0) / 10000);
+    if (style >= 1 && style <= 3) {
+      if (style & 1) t.oblique = 15;
+      if (style & 2) t.bold = true;
+    }
     JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
     return t;
   }
@@ -1090,6 +1118,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const kariten = reader.readDword(); // 仮点の印 (m_bKariten。0 でなければ仮点)
     // 【重大修正】判定はisTemp(直後に読んだ無関係なDWORD)ではなく、CDataBase由来のpenAttrで行う。
     // mathacad: if (base.penAttr() == 100) のみ追加3フィールド(markerCode/rotation/scale)が存在する。
+    // 【追加 0.1232】実点を指定半径で描く図面は、線色ごとの実点の半径 (mm) を持たせる
+    if (reader.hdr && reader.hdr.pointMm) {
+      const n = p.penNumber, mm = n >= 100 ? reader.hdr.pointExtMm?.[n - 100] : reader.hdr.pointMm[n];
+      if (mm && mm > 0) p.pointMm = mm;
+    }
     if (p.penAttr === 100) {
       reader.readDword(); // markerCode
       reader.readDouble(); // rotation
@@ -1129,7 +1162,21 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
     // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。
     if (p.penAttr >= 101) return JwwReader.circleSolid(p1x, p1y, p2x, p2y, p4x, p4y, p3x, p3y, p);
-    return new CadSolid(new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p3x, p3y), new Point2D(p4x, p4y), p);
+    // 【追加 0.1232】辺が交わる (蝶ネクタイ形の) 四角形は、中心のまわりの角度の順に並べ直す (ezjww の DXF への変換と同じ。最初の角はそのまま)
+    const q = JwwReader.untwistQuad([new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p4x, p4y), new Point2D(p3x, p3y)]);
+    return new CadSolid(q[0], q[1], q[3], q[2], p);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1232】回る順の 4 つの角。0-1 と 2-3、または 1-2 と 3-0 の辺が交わるなら、中心のまわりの角度の順に並べ直す (最初の角から) */
+  static untwistQuad(q: Point2D[]): Point2D[] {
+    const side = (a: Point2D, b: Point2D, c: Point2D) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    const cross = (a: Point2D, b: Point2D, c: Point2D, d: Point2D) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+    if (!cross(q[0], q[1], q[2], q[3]) && !cross(q[1], q[2], q[3], q[0])) return q;
+    const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
+    const ang = (p: Point2D) => Math.atan2(p.y - cy, p.x - cx);
+    const s = q.map((p, i) => ({ p, i, a: ang(p) })).sort((x, y) => x.a - y.a || x.i - y.i);
+    const k = s.findIndex(x => x.i === 0);
+    return s.slice(k).concat(s.slice(0, k)).map(x => x.p);
   }
   // -------------------------------------------------------------------------------------------------
   /**

@@ -2073,9 +2073,36 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const p = this.toScreen(ent.pos.x, ent.pos.y);
       ctx.beginPath();
       // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
-      ctx.arc(p[0], p[1], this.doc && (this.doc._shp || this.doc._sima || this.doc._dm) ? 2.5 : 0.75, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
+      // 【追加 0.1232】JWW の「実点を指定半径で描く」図面は、線色ごとの半径 (用紙の mm。JWW の座標も用紙の mm) で描く
+      const pm = ent._props && ent._props.pointMm;
+      const r = pm && pm > 0 ? Math.max(0.75, pm * effectiveScale) : (this.doc && (this.doc._shp || this.doc._sima || this.doc._dm) ? 2.5 : 0.75);
+      ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
       ctx.fill();
     } else if (ent instanceof CadText) {
+      // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
+      //   どちらも字の下に背景色を置いてから字を描く (重なった線が字の周りだけ消える)
+      const tbg = ent instanceof CadText && this.doc && this.doc._jww && this.doc._jww.textBg;
+      const fillT = (t: string, x: number, y: number) => {
+        if (tbg && t) {
+          ctx.save();
+          const bgc = CadRenderer.themeBg(this.theme);
+          if (tbg.mode === 3) {
+            const m = ctx.measureText(t), pad = tbg.pad * effectiveScale;
+            ctx.fillStyle = bgc;
+            ctx.fillRect(x - m.actualBoundingBoxLeft - pad, y - m.actualBoundingBoxAscent - pad,
+              m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 2 * pad, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad);
+          } else {
+            const px = parseFloat((/([0-9.]+)px/.exec(ctx.font) || [])[1] || '') || 10;
+            ctx.strokeStyle = bgc;
+            ctx.lineWidth = Math.max(1, px * 0.18);
+            ctx.lineJoin = 'round';
+            ctx.setLineDash([]);
+            ctx.strokeText(t, x, y);
+          }
+          ctx.restore();
+        }
+        ctx.fillText(t, x, y);
+      };
       // 【追加 0.209】DXF・DWG の「両端揃え」(72=3) と「フィット」(72=5) は、点 10 から点 11 までに
       // 文字を収める。0.208 までは点 11 (終わりの点) から左揃えで描いていたので、文字が範囲の外へ出ていた。
       //   両端揃え: 幅に合わせて文字の大きさごと変える。フィット: 高さはそのまま、幅だけ合わせる。
@@ -2085,7 +2112,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (t1 && dist > 0.01) {
           const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-          ctx.font = `${fs}px 'MS Gothic', sans-serif`;
+          ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px 'MS Gothic', sans-serif`;
           const mw = ctx.measureText(t1).width;
           ctx.save();
           ctx.textAlign = 'left';
@@ -2094,7 +2121,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           ctx.translate(a[0], a[1]);
           ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
           if (mw > 0.01) { const k = dist / mw; ctx.scale(k, ent.ha === 3 ? k : 1); }
-          ctx.fillText(t1, 0, 0);
+          fillT(t1, 0, 0);
           ctx.restore();
           return;
         }
@@ -2102,7 +2129,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const pos = ent.effectivePosition();
       const [sx, sy] = this.toScreen(pos.x, pos.y);
       const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-      ctx.font = `${fontSize}px 'MS Gothic', sans-serif`;
+      ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px 'MS Gothic', sans-serif`;
       // SvgRendererに準拠したテキストのアライメント処理
       const ha = ent.ha || 0;
       const va = (ha === 4) ? 2 : (ent.va || 0);
@@ -2150,7 +2177,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         for (const ch of s) {
-          if (ch !== ' ' && ch !== '　') ctx.fillText(ch, cxOff, cy + cell / 2);
+          if (ch !== ' ' && ch !== '　') fillT(ch, cxOff, cy + cell / 2);
           cy += cell + sp;
         }
         ctx.restore();
@@ -2178,7 +2205,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         for (let i = 0; i < s.length; i++) {
           const cell = cellPx[i] * k;
           const ch = s[i];
-          if (ch !== ' ' && ch !== '　') ctx.fillText(ch, cursor + cell / 2, 0);
+          if (ch !== ' ' && ch !== '　') fillT(ch, cursor + cell / 2, 0);
           cursor += cell + gapPx[i] * k;
         }
         ctx.restore();
@@ -2186,7 +2213,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       }
       if (lines.length <= 1) {
         ctx.textBaseline = (va === 1) ? "bottom" : (va === 2 ? "middle" : (va === 3 ? "top" : "alphabetic"));
-        ctx.fillText(lines[0] || "", 0, 0);
+        fillT(lines[0] || "", 0, 0);
       } else {
         ctx.textBaseline = "alphabetic";
         const lineH = fontSize * 1.2;
@@ -2194,7 +2221,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // va(全体の垂直アライメント)は複数行ブロック全体に対して適用する
         const startY = (va === 1) ? -totalH : (va === 2 ? -totalH / 2 : (va === 3 ? 0 : 0));
         for (let i = 0; i < lines.length; i++) {
-          ctx.fillText(lines[i], 0, startY + i * lineH);
+          fillT(lines[i], 0, startY + i * lineH);
         }
       }
       ctx.restore();
