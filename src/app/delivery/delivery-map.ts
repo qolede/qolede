@@ -10,7 +10,7 @@ import { boxesFromIndex, gpsOf, insideAny } from '../../common/delivery-geo';
 import type { GeoBox } from '../../common/delivery-geo';
 import { DMAP_PHOTOS } from '../../common/limits';
 import { ignored } from '../../common/ignore';
-import { pageEl } from '../base/prelude';
+import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { Exif } from '../formats/image/exif';
 import { ATTR, TILES, ensureLeafletCss } from '../formats/geo/geo-map';
@@ -35,6 +35,7 @@ export const DeliveryMap = {
     if (!DeliveryMap.el) return;
     DeliveryMap.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     DeliveryMap.el.hidden = false;
+    modalShow(DeliveryMap.el);   // 【追加 0.1245】<dialog> を最前面に
     pageEl('dmap-close').focus();
     DeliveryMap.ensureMap();
     await DeliveryMap.load();
@@ -42,6 +43,7 @@ export const DeliveryMap = {
   close() {
     if (!DeliveryMap.el) return;
     DeliveryMap.el.hidden = true;
+    modalHide(DeliveryMap.el);   // 【追加 0.1245】
     DeliveryMap.gen++;
     const b = DeliveryMap.backFocus;
     DeliveryMap.backFocus = null;
@@ -151,5 +153,6 @@ export const DeliveryMap = {
     pageEl('dmap-fit').addEventListener('click', () => DeliveryMap.fit());
     pageEl('dmap-base').addEventListener('click', () => DeliveryMap.setBase(DeliveryMap.base === 'photo' ? 'std' : 'photo'));
     DeliveryMap.el.addEventListener('click', e => { if (e.target === DeliveryMap.el) DeliveryMap.close(); });
+    initModal(DeliveryMap.el, () => DeliveryMap.isOpen(), () => DeliveryMap.close());   // 【追加 0.1245】<dialog>
   }
 };

@@ -1,7 +1,7 @@
 // 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { AUTH_LIST_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
-import { pageEl } from '../base/prelude';
+import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import { showPreview } from '../shell/show-preview';
@@ -34,7 +34,7 @@ export const AuthList = {
   toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
   backFocus: null as HTMLElement | null,
   hide() {
-    if (AuthList.el) AuthList.el.style.display = 'none';
+    if (AuthList.el) { AuthList.el.style.display = 'none'; modalHide(AuthList.el); }   // 【変更 0.1245】<dialog>
     AuthList.running++;
     // 【追加 0.439】開く前にフォーカスのあった所 (ツリーなど) へ戻す
     const b = AuthList.backFocus;
@@ -44,9 +44,10 @@ export const AuthList = {
   show() {
     const el = AuthList.el = pageEl('overlay-auth');
     el.style.display = 'flex';
+    AuthList.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    modalShow(el);   // 【追加 0.1245】<dialog> を最前面に (裏は操作できない)。フォーカスを覚えてから
     // 【追加 0.439】フォーカスを一覧 (閉じるボタン) へ移す。ツリーにフォーカスが残ったままだと、
     // ツリーが先に ↑↓ などを受け取り、一覧の裏でファイルが切り替わった。
-    AuthList.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const close = document.getElementById('auth-close');
     if (close) close.focus();
     const ps = document.getElementById('auth-paper') as HTMLSelectElement;   // 【追加 0.219】
@@ -338,6 +339,7 @@ export const AuthList = {
       PrintUi.save();
     });
     pageEl('overlay-auth').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'overlay-auth') AuthList.hide(); });
+    initModal(pageEl('overlay-auth'), () => AuthList.isOpen(), () => AuthList.hide());   // 【追加 0.1245】<dialog>
   }
 };
 

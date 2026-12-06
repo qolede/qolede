@@ -2,7 +2,7 @@
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は base/read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
 import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
-import { pageEl, trapTab } from '../base/prelude';
+import { initModal, modalHide, modalShow, pageEl, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import type { ReadLogEntry } from '../base/read-log';
@@ -82,10 +82,9 @@ export const ReadLogView = {
     b.title = '読み取りのときに分かったこと (表示の欄の注記・読み飛ばし・読めなかったファイル) を、ファイルごとに一覧で見ます。開いたファイルとフォルダの読み込みの分だけ';
   },
   build() {
-    const el = document.createElement('div');
+    const el = document.createElement('dialog');   // 【変更 0.1245】<dialog> (0.1244 までは div)
     el.id = 'overlay-readlog';
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-modal', 'true');   // 【追加 0.995】Tab を窓の中で回す窓なので、読み上げソフトにも裏を読ませない (R5)
+    // 【変更 0.1245】role=dialog・aria-modal (0.995 の R5) は <dialog> を showModal で開くとブラウザが付ける
     el.setAttribute('aria-label', '読み取り結果');
     el.hidden = true;
     const card = document.createElement('div');
@@ -157,6 +156,7 @@ export const ReadLogView = {
     });
     el.addEventListener('pointerdown', e => { if (e.target === el) ReadLogView.hide(); });
     document.body.appendChild(el);
+    initModal(el, () => ReadLogView.isOpen(), () => ReadLogView.hide());   // 【追加 0.1245】
     ReadLogView.el = el;
     return el;
   },
@@ -172,12 +172,13 @@ export const ReadLogView = {
     if (sb) sb.checked = ReadLogView.specOnly;
     ReadLogView.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     el.hidden = false;
+    modalShow(el);   // 【追加 0.1245】<dialog> を最前面に
     ReadLogView.render();
     const c = el.querySelector<HTMLElement>('.readlog-close');
     if (c) c.focus();
   },
   hide() {
-    if (ReadLogView.el) ReadLogView.el.hidden = true;
+    if (ReadLogView.el) { ReadLogView.el.hidden = true; modalHide(ReadLogView.el); }   // 【変更 0.1245】
     const b = ReadLogView.backFocus;
     ReadLogView.backFocus = null;
     if (b && b.isConnected) b.focus();

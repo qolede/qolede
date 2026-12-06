@@ -11,7 +11,7 @@ import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
 import { docxParagraphs, xlsxCells, xlsxSharedStrings, xlsxSheets } from '../../common/office-diff';
 import { ZipReader } from '../../common/zip';
-import { imeBusy, pageEl, showToast } from '../base/prelude';
+import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
 import { PdfFind } from '../formats/pdf/pdf-find';
@@ -40,12 +40,14 @@ export const FullText = {
     if (!SpecCheck.scanned.length) { showToast('先に成果品を開いてください', 'warning'); return; }
     FullText.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     FullText.el.hidden = false;
+    modalShow(FullText.el);   // 【追加 0.1245】<dialog> を最前面に
     const q = pageEl('fts-q') as HTMLInputElement;
     q.focus(); q.select();
   },
   close() {
     if (!FullText.el) return;
     FullText.el.hidden = true;
+    modalHide(FullText.el);   // 【追加 0.1245】
     FullText.gen++;
     FullText.running = false;
     FullText.syncBtn();
@@ -236,5 +238,6 @@ export const FullText = {
     pageEl('fts-go').addEventListener('click', () => void FullText.run());
     pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && !imeBusy(e as KeyboardEvent)) { e.preventDefault(); if (!FullText.running) void FullText.run(); } });
     FullText.el.addEventListener('click', e => { if (e.target === FullText.el) FullText.close(); });
+    initModal(FullText.el, () => FullText.isOpen(), () => FullText.close());   // 【追加 0.1245】<dialog>
   }
 };

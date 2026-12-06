@@ -3,7 +3,7 @@
     <!-- =====================================================================
          上部ツールパレット (v0.89 で新設)
          ===================================================================== -->
-    <div id="toolbar">
+    <header id="toolbar" aria-label="ツールバー">
       <div class="tb-group">
         <button class="tb-btn" id="tb-tree" aria-pressed="true" title="ツリーを表示 / 隠す (T)">ツリー</button>
         <button class="tb-btn" id="tb-open" title="別の電子成果品(電子納品物)フォルダを開く(起動画面に戻る)">別の成果品を開く</button>
@@ -75,7 +75,7 @@
         <button class="tb-btn" id="tb-settings" aria-expanded="false" aria-controls="settings-pop" title="設定 (送る範囲・背景色・ホイールの向き・ボタンの大きさ・配置など)">⚙</button>
         <button class="tb-btn" id="tb-help" title="操作のヘルプ (H)" aria-label="操作のヘルプ">？</button>
       </div>
-    </div>
+    </header>
 
     <!-- 【追加 0.194】パンくず (今いる場所)。中身は TouchUi.updateCrumbs() が組む -->
     <nav id="crumbs" aria-label="今いる場所"></nav>
@@ -91,12 +91,12 @@
          成果品を読み込んだら外す (shell/tree-view の initTrees) -->
     <div id="workspace" inert>
       <div id="tree-backdrop"></div>
-      <div id="sidebar">
+      <aside id="sidebar" aria-label="ツリー">
         <div id="file-tree" tabindex="0"></div>
-      </div> <!-- id="sidebar" -->
+      </aside> <!-- id="sidebar" -->
       <div class="resizer-h" id="resizer-h"></div>
 
-      <div id="content-pane">
+      <main id="content-pane">
         <div id="drag-mask" class="drag-overlay"></div>
 
         <img id="view-image" class="viewer-element" alt="" />
@@ -211,7 +211,7 @@
           <button id="page-next" title="次のページ (PageDown)">▶</button>
           <button id="page-last" title="最後のページ (Ctrl+End)">▶|</button>
         </div>
-      </div> <!-- id="content-pane" -->
+      </main> <!-- id="content-pane" -->
     </div> <!-- id="workspace" -->
 
     <!-- =====================================================================
@@ -220,7 +220,7 @@
          市販ソフト(PhotoManager の「写真枚数 14 枚(下位フォルダ合計 14 枚)」、
          CALS Manager の「種類/画素数/ファイルサイズ/撮影日(Exif)」)に合わせる。
          ===================================================================== -->
-    <div id="statusbar">
+    <footer id="statusbar" aria-label="状態">
       <span id="sb-count"></span>
       <span id="sb-spacer"></span>
       <button type="button" id="sb-spec" hidden></button><!-- 【追加 0.963】要領の下見 (SpecCheck) -->
@@ -245,8 +245,8 @@
           <option value="250">250%</option>
         </select>
       </label>
-    </div>
-    <div id="overlay-help" role="dialog" aria-modal="true" aria-label="操作のヘルプ">
+    </footer>
+    <dialog id="overlay-help" aria-label="操作のヘルプ">
       <div class="help-card">
         <span class="help-close" id="help-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
         <h2>操作のヘルプ</h2>
@@ -357,9 +357,9 @@
           <p>役所などでは、インターネットから来たファイルを「無害化」する仕組みで、HTML の中のスクリプトが取り除かれることがあります。その場合は、成果品と一緒に受け取る、組織の共有フォルダーに置いてもらうなど、別の受け取り方を情報担当の方に相談してください。メールに付けるには大きすぎます (約 28 MB)</p>
         </details>
       </div> <!-- class="help-card" -->
-    </div> <!-- id="overlay-help" -->
+    </dialog> <!-- id="overlay-help" -->
     <!-- 【追加 0.197】信憑性確認・改ざん検知の一覧 (AuthList) -->
-    <div id="overlay-auth" role="dialog" aria-modal="true" aria-label="工事写真の信憑性確認・改ざん検知">
+    <dialog id="overlay-auth" aria-label="工事写真の信憑性確認・改ざん検知">
       <div class="auth-card">
         <span class="help-close" id="auth-close" role="button" tabindex="0" aria-label="閉じる">&times;</span>
         <h2>工事写真の信憑性確認・改ざん検知</h2>
@@ -376,7 +376,7 @@
           <thead><tr><th>No.</th><th>ファイル</th><th>信憑性確認・改ざん検知</th><th>画像</th><th>撮影日時の値</th><th>撮影日時</th><th>作成ソフト・備考</th></tr></thead>
           <tbody id="auth-tbody"></tbody></table></div>
       </div>
-    </div>
+    </dialog>
     <!-- 【追加 0.1063】検査の印とひとこと: 今のファイルに付ける小さな欄 (裏の表示はそのまま操作できる) と、印の一覧 -->
     <div id="inspect-pop" role="region" aria-label="検査の印" hidden>
       <div class="ip-head"><b>検査の印</b><span id="ip-file" class="ip-file"></span><button type="button" class="pop-close" id="ip-close" aria-label="検査の印を閉じる" title="閉じる (I)">&times;</button></div>
@@ -390,7 +390,7 @@
       <div class="ip-foot"><span id="ip-count"></span><button type="button" class="tb-btn" id="ip-list">一覧…</button></div>
     </div>
     <!-- 【追加 0.1066】成果品の地図 (delivery/delivery-map) -->
-    <div id="overlay-dmap" role="dialog" aria-modal="true" aria-label="成果品の地図" hidden>
+    <dialog id="overlay-dmap" aria-label="成果品の地図" hidden>
       <div class="auth-card dmap-card">
         <button type="button" class="readlog-close" id="dmap-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
         <h2>成果品の地図</h2>
@@ -398,9 +398,9 @@
         <div class="auth-bar"><span id="dmap-summary"></span><button class="tb-btn" id="dmap-fit">全体</button><button class="tb-btn" id="dmap-base">背景: 写真</button></div>
         <div id="dmap-map" class="gm-map"></div>
       </div>
-    </div>
+    </dialog>
     <!-- 【追加 0.1069】本文で探す (delivery/fulltext-search) -->
-    <div id="overlay-fts" role="dialog" aria-modal="true" aria-label="本文で探す" hidden>
+    <dialog id="overlay-fts" aria-label="本文で探す" hidden>
       <div class="auth-card fts-card">
         <button type="button" class="readlog-close" id="fts-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
         <h2>本文で探す</h2>
@@ -417,8 +417,8 @@
         <div id="fts-summary" class="fts-summary" aria-live="polite"></div>
         <div id="fts-list" class="auth-scroll fts-list"></div>
       </div>
-    </div>
-    <div id="overlay-inspect" role="dialog" aria-modal="true" aria-label="検査の印の一覧" hidden>
+    </dialog>
+    <dialog id="overlay-inspect" aria-label="検査の印の一覧" hidden>
       <div class="auth-card">
         <button type="button" class="readlog-close" id="inspect-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
         <h2>検査の印の一覧</h2>
@@ -433,7 +433,7 @@
           <thead><tr><th>No.</th><th>ファイル</th><th>印</th><th>ひとこと</th><th>更新日時</th></tr></thead>
           <tbody id="inspect-tbody"></tbody></table></div>
       </div>
-    </div>
+    </dialog>
     <div id="custom-tooltip"></div>
 
     <!-- =====================================================================
