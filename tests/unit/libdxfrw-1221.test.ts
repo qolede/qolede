@@ -212,3 +212,27 @@ describe('0.1224 DXF の円弧に沿う文字 (ARCALIGNEDTEXT)', () => {
     expect(Math.abs(ang(e[e.length - 1]) - 53)).toBeLessThan(8);
   });
 });
+
+describe('0.1225 DWG の下敷き (PDF・DWF・DGN の UNDERLAY)', () => {
+  test('DXF の切り抜きの枠は今までどおり (DWG と分け合う組み立てに移した)', async () => {
+    const e = (await parse(['0', 'PDFUNDERLAY', '8', 'U', '100', 'AcDbUnderlayReference', '10', '10', '20', '20', '30', '0', '41', '2', '42', '2', '43', '1', '50', '90',
+      '11', '0', '21', '0', '11', '5', '21', '3'])).entities();
+    const pl = e.find(x => x instanceof CadPolyline) as CadPolyline;
+    const v = pl.verticesArr.map(q => [Math.round(q.point.x * 1e6) / 1e6, Math.round(q.point.y * 1e6) / 1e6]);
+    expect(v).toEqual([[10, 20], [10, 30], [4, 30], [4, 20]]);
+    expect((e.find(x => x instanceof CadText) as CadText).txt).toBe('[PDF] ');
+  });
+  for (const v of ['AC1018', 'AC1021', 'AC1024', 'AC1032']) {
+    const f = path.join(DIR, `sample_${v}.dwg`);
+    test.skipIf(!fs.existsSync(f))(`ACadSharp の ${v} の PDF の下敷きは DXF と同じ位置にファイル名を出す (0.1224 までは何も出なかった)`, async () => {
+      const b = fs.readFileSync(f);
+      const d = await DwgReader.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, 'a.dwg');
+      const t = d.entities().filter(x => x instanceof CadText && /^\[PDF\]/.test((x as CadText).txt)) as CadText[];
+      expect(t.length).toBe(1);
+      expect(t[0].txt).toBe('[PDF] pdf-definition.pdf');
+      expect(t[0].pos.x).toBeCloseTo(16.28692563580262, 9);
+      expect(t[0].pos.y).toBeCloseTo(15, 9);
+      expect(t[0].h).toBeCloseTo(0.2, 9);
+    });
+  }
+});
