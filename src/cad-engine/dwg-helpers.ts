@@ -773,6 +773,7 @@ export class DwgHelpers {
         }
       }
       if (psEnts.length === 0 && viewports.length === 0) continue;
+      DocumentPostProcessor.viewportClips(viewports, psEnts);   // 【追加 0.1179】多角形のビューポート
       let frameBounds = null;
       for (const e of psEnts) {
         const b = e.bounds();

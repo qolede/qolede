@@ -458,12 +458,8 @@ export const CadPrint = {
     try {
       r.renderEntitiesByLayer(r._byLayerCache, r._compositionScale);
       for (const vpc of (r._viewportClips || [])) {
-        const rc = vpc.rect;
-        const c1 = r.toScreen(rc.minX, rc.minY), c2 = r.toScreen(rc.maxX, rc.maxY);
         ctx.save();
-        ctx.beginPath();
-        ctx.rect(Math.min(c1[0], c2[0]), Math.min(c1[1], c2[1]), Math.abs(c2[0] - c1[0]), Math.abs(c2[1] - c1[1]));
-        ctx.clip();
+        CadRenderer.clipViewport(ctx, r, vpc);   // 【変更 0.1179】多角形のビューポートも画面と同じに切る
         r.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
         ctx.restore();
       }

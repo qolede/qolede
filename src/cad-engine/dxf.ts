@@ -1773,6 +1773,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 0.970 までは 2000 以降の 12・17・45・51 だけを見て、R12 の DXF の用紙のビューポートはすべて捨てていた
     let xMview = false, xApp = '', x1010 = 0, x1020 = 0;
     const x1040: number[] = [], frozen: string[] = [];
+    let clipH = '';
     for (const gc of codes) {
       if (gc.code === 1001) { xApp = gc.value.trim().toUpperCase(); xMview = false; continue; }
       if (xApp === 'ACAD') {
@@ -1786,7 +1787,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
       }
       if (gc.code >= 1000) continue;
-      if (gc.code === 331) { const n = this._layerHandles && this._layerHandles.get(gc.value.trim().toUpperCase()); if (n) frozen.push(n); }   // 【追加 0.971】凍結した画層
+      if (gc.code === 340) clipH = gc.value.trim().toUpperCase();   // 【追加 0.1179】切り抜きの境界の図形
+      else if (gc.code === 331) { const n = this._layerHandles && this._layerHandles.get(gc.value.trim().toUpperCase()); if (n) frozen.push(n); }   // 【追加 0.971】凍結した画層
       else if (gc.code === 68) st = parseInt(gc.value);   // 【追加 0.971】0 = 消してある
       else if (gc.code === 90) sf = parseInt(gc.value) || 0;   // 【追加 0.971】0x20000 = 消してある
       else if (gc.code === 69) id = parseInt(gc.value);
@@ -1815,6 +1817,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【追加 0.971】このビューポートだけで凍結した画層 (2000 以降は 331 の LAYER のハンドル、R12 は拡張データの 1003 の名前)。0.970 までは読まず、
     // ビューポートごとに隠した画層もすべての窓に出た
     if (frozen.length) vp.frozen = frozen;
+    // 【追加 0.1179】多角形のビューポート (90 の 0x10000 が切り抜きの入)。境界の図形は用紙空間を読み終えてから引く (DocumentPostProcessor.viewportClips)
+    if ((sf & 0x10000) && clipH && clipH !== '0') vp.clipHandle = clipH;
     return vp;
   }
   // 【追加 0.706】HATCH の模様の線の組 (78 = 組の数、各組は 53 角度・43/44 基準点・45/46 ずれ・79 破線の数・49 破線の長さ)。値は尺度と角度を掛けた後のもの
@@ -1955,6 +1959,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const build = (ents: CadEntity[], vps: CadViewport[], sz: DxfPaperSize | undefined) => {
       const validVps = vps.filter(v => v.modelHeight() > 0);
       if (validVps.length === 0 && ents.length === 0) return null;
+      DocumentPostProcessor.viewportClips(validVps, ents);   // 【追加 0.1179】多角形のビューポート
       let fb = null;
       for (const e of ents) {
         const b = e.bounds();

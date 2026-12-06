@@ -453,6 +453,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         for (const t of transformed) if (!frz || !frz.has(String(t.properties()?.layerName || '').toUpperCase())) pushEntity(vpCache, t);
         this._viewportClips.push({
           rect: vp.paperBounds(),
+          poly: vp.clip && vp.clip.length >= 3 ? vp.clip : null,   // 【追加 0.1179】多角形のビューポートは境界の多角形で切る
           layerCache: vpCache,
           compositionScale: xf.scale
         });
@@ -530,6 +531,18 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // (architectural_example-imperial.dwg) では、窓の中に入るのが
   // 「幅も高さも 0 の CadDimension」14 個だけで、画面には何も出ないのに
   // 「重なるものがある」と数えてしまい、この逃がしが働かなかった。
+  /** 【追加 0.1179】ビューポートの窓で切る (多角形のビューポートは境界の多角形、ほかは四角)。画面と印刷で同じものを使う */
+  static clipViewport(ctx: { beginPath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath(): void; rect(x: number, y: number, w: number, h: number): void; clip(): void }, r: { toScreen(x: number, y: number): number[] }, vpc: { rect: { minX: number; minY: number; maxX: number; maxY: number }; poly?: Point2D[] | null }) {
+    ctx.beginPath();
+    if (vpc.poly && vpc.poly.length >= 3) {
+      vpc.poly.forEach((q, i) => { const p = r.toScreen(q.x, q.y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      ctx.closePath();
+    } else {
+      const rc = vpc.rect, c1 = r.toScreen(rc.minX, rc.minY), c2 = r.toScreen(rc.maxX, rc.maxY);
+      ctx.rect(Math.min(c1[0], c2[0]), Math.min(c1[1], c2[1]), Math.abs(c2[0] - c1[0]), Math.abs(c2[1] - c1[1]));
+    }
+    ctx.clip();
+  }
   _hasVisibleContent() {
     for (const ln in this._byLayerCache)
       if (this._byLayerCache[ln].length > 0) return true;
@@ -827,17 +840,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 切り抜いて描画する処理に相当。
     if (this._viewportClips && this._viewportClips.length) {
       for (const vpc of this._viewportClips) {
-        const r = vpc.rect;
-        const c1 = this.toScreen(r.minX, r.minY);
-        const c2 = this.toScreen(r.maxX, r.maxY);
-        const x = Math.min(c1[0], c2[0]);
-        const y = Math.min(c1[1], c2[1]);
-        const cw = Math.abs(c2[0] - c1[0]);
-        const ch = Math.abs(c2[1] - c1[1]);
         this.ctx.save();
-        this.ctx.beginPath();
-        this.ctx.rect(x, y, cw, ch);
-        this.ctx.clip();
+        CadRenderer.clipViewport(this.ctx, this, vpc);
         this.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
         this.ctx.restore();
       }

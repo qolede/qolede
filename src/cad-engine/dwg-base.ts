@@ -34,7 +34,8 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'viewport';
+  frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
   table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
@@ -759,6 +760,24 @@ export class BaseDwgParser {
       if (blockName) d.blkName = blockName;
       return finish(d);
     }
+    if (pend && pend.kind === 'viewport') {   // 【追加 0.1179】凍結した画層 (LAYER のハンドル) と切り抜きの境界の図形のハンドル
+      const vp = ent0 as CadViewport;
+      // 消してあるビューポート (状態の 0x20000) は描かない (DXF の 90 と同じ)
+      if ((pend.vpStatus || 0) & 0x20000) return null;
+      const n = pend.frozenCount || 0;
+      if (n > 4096) return finish(vp);   // 壊れた数。後ろのハンドルは当てにしない
+      const frozen: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const lh = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        if (!lh || !this.objectMap.has(lh)) continue;   // 消した画層など (resolveLayerName は見つからないと "0" を返すので先に除く)
+        const name = this.resolveLayerName(lh);
+        if (name && !frozen.includes(name)) frozen.push(name);
+      }
+      if (frozen.length) vp.frozen = frozen;
+      const clipH = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+      if (((pend.vpStatus || 0) & 0x10000) && clipH) vp.clipHandle = clipH.toString(16).toUpperCase();
+      return finish(vp);
+    }
     if (pend && (pend.kind === 'insert' || pend.kind === 'minsert')) {
       const ins = ent0 as CadInsert;
       const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
@@ -1308,6 +1327,17 @@ export class BaseDwgParser {
       const modelCenterX = viewCenter[0] + viewTarget[0];
       const modelCenterY = viewCenter[1] + viewTarget[1];
       ent = new CadViewport(0, new Point2D(cx, cy), w, h, new Point2D(modelCenterX, modelCenterY), viewHeight);
+      // 【追加 0.1179】このビューポートだけで凍結した画層の数と状態のフラグ (仕様書 20.4.40。後ろのハンドルの区画で画層と切り抜きの境界を引く)。
+      // 0.1178 までは見る範囲の後ろを読み捨て、用紙空間でビューポートごとに隠した画層も全部出し、多角形のビューポートも四角で切った (DXF は 0.971 から)
+      // 本体がここで切れている壊れた図面でも、見る範囲までで今までどおり描く (凍結・切り抜きは無し)
+      try {
+        r.read2RD(); r.read2RD(); r.read2RD();   // snap base・snap spacing・grid spacing
+        r.readBS();   // circle zoom
+        if (v >= 21) r.readBS();   // grid major
+        const frozenCount = r.readBL();
+        const vpStatus = r.readBL();
+        this._pend = { kind: 'viewport', frozenCount, vpStatus };
+      } catch (e) { ParseWarn.skip('BaseDwgParser.viewport', e); }
       // 【追加 0.953】ビューの傾き (DXF は 0.706 から)。0.952 までは DWG では読み捨て、傾けたビューポート (道路・河川の平面図を用紙に
       // 沿わせたもの) も傾けずに描いた (0.952 のレビュー G-4)
       if (Number.isFinite(twistRad) && Math.abs(twistRad) > 1e-9) {
