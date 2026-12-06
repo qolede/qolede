@@ -2,6 +2,7 @@
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は base/read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
 import { downloadBlob } from '../../common/dispose';
+import { csvCell } from '../../common/csv';   // 【追加 0.1281】
 import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
 import { initModal, modalHide, modalShow, pageEl, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -292,11 +293,7 @@ export const ReadLogView = {
   },
   // 【追加 0.989】いま並んでいる内容の CSV (UTF-8、BOM 付き)。列は 区分・ファイル・内容・直し方。区分は 誤り・注意・知らせ (下見) か 問題・知らせ
   csvText(): string {
-    const q = (v: unknown) => {
-      let t = String(v == null ? '' : v);
-      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;   // Excel が式として動かさないように (delivery/auth-list と同じ)
-      return '"' + t.replace(/"/g, '""') + '"';
-    };
+    const q = csvCell;   // Excel が式として動かさないように (【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ)
     const lines = [['No.', '区分', 'ファイル', '内容', '直し方'].map(q).join(',')];
     let n = 0;
     for (const { e, items } of ReadLogView.pick().picked) for (const it of items) {

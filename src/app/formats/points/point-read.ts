@@ -260,9 +260,19 @@ function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
 // 【追加 0.1191】LAS 1.5 (ASPRS 2025-08。見出し 393 バイト) の知らせ。見出しの 375 バイト目から GPS 時刻の最大・最小 (double)、391 バイト目に
 // 時刻の基準 Time Offset (uint16)。Global Encoding (6 バイト目) の bit 0 が Adjusted Standard GPS Time (GPS 時刻 - 10^9 秒)、bit 6 が
 // Offset GPS Time (GPS 時刻 - 10^6 × Time Offset 秒)。1.5 では点形式 0〜5 は無効、座標系は WKT (bit 4) だけ。
-// 計測の日時 (GPS 時刻の範囲) を UTC で出す。GPS 時刻は UTC より閏秒の分 (2017 年から 18 秒) 進んでいるので引く
+// 計測の日時 (GPS 時刻の範囲) を UTC で出す。GPS 時刻は UTC より閏秒の分 (2017 年から 18 秒。0.1281 から時期ごと) 進んでいるので引く
 const GPS_EPOCH_MS = Date.UTC(1980, 0, 6);
-const GPS_LEAP_S = 18;
+// 【変更 0.1281】閏秒は計測の時期で違う (2017 年から 18 秒、2015-07 から 17 秒、2012-07 から 16 秒…)。0.1280 までは 18 秒で引いたので、
+// 2016 年までの計測の時刻が 1〜5 秒ずれた (16 回目のコード全体レビューの R5)。[その時刻からの GPS − UTC (秒), GPS 時刻で数えた始まり (ミリ秒)]
+const GPS_LEAPS: ReadonlyArray<readonly [number, number]> = [
+  [18, Date.UTC(2017, 0, 1, 0, 0, 18)], [17, Date.UTC(2015, 6, 1, 0, 0, 17)], [16, Date.UTC(2012, 6, 1, 0, 0, 16)],
+  [15, Date.UTC(2009, 0, 1, 0, 0, 15)], [14, Date.UTC(2006, 0, 1, 0, 0, 14)], [13, Date.UTC(1999, 0, 1, 0, 0, 13)],
+];
+/** GPS 時刻 (1980-01-06 からのミリ秒を UTC の暦に当てたもの) から UTC へ引く閏秒 */
+export function gpsLeapSeconds(gpsMs: number): number {
+  for (const [s, from] of GPS_LEAPS) if (gpsMs >= from) return s;
+  return 12;
+}
 export function lasNotes(head: ArrayBuffer): string[] {
   const out: string[] = [];
   if (head.byteLength < 227) return out;
@@ -276,7 +286,7 @@ export function lasNotes(head: ArrayBuffer): string[] {
   const tMax = dv.getFloat64(375, true), tMin = dv.getFloat64(383, true), off = dv.getUint16(391, true);
   if (!(ge & 1) || !isFinite(tMin) || !isFinite(tMax) || tMax < tMin || (tMin === 0 && tMax === 0)) return out;   // 週の秒 (bit 0 が無い) は日付にできない
   const base = (ge & 0x40) ? off * 1e6 : 1e9;
-  const at = (t: number) => new Date(GPS_EPOCH_MS + (t + base - GPS_LEAP_S) * 1000);
+  const at = (t: number) => { const g = GPS_EPOCH_MS + (t + base) * 1000; return new Date(g - gpsLeapSeconds(g) * 1000); };
   const a = at(tMin), b = at(tMax);
   if (isNaN(a.getTime()) || isNaN(b.getTime()) || a.getUTCFullYear() < 1980 || b.getUTCFullYear() > 2200) return out;
   const fmt = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');

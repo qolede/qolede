@@ -5,7 +5,7 @@
 //     G00,版(01 座標・02 縦横断),現場名,       ファイルの属性
 //     Z00,…                                   注釈 (読み飛ばす)
 //     A00, / A01,点番号,点名,X,Y,H, / A99,     座標 (X は北、Y は東。測量の向き。H は空欄のことがある)
-//     D00,構成点の数,画地名,区分, / B01,点番号,点名, / D99,   画地 (B01 は A01 の点を指す)
+//     D00,構成点の数,画地名,区分, / B01,点番号,点名, / D99,   画地 (B01 は A01 の点を指す。D00 の 2 つ目の欄に画地番号を書く書き方もある。0.1281)
 //     H00, / H01,測点名,追加距離,地盤高,(空),区分(1 主要点・2 中間点), / H99,   縦断
 //     I00, / I01,測点名,(空),中心の地盤高,(空), / I02,左|右,中心からの距離,標高, / I99,   横断
 //   見本の無い記録: F00〜F99 (路線) は中の B01 の点を順に結んだ線にする (曲線の C01〜C03 は使わない)。
@@ -24,6 +24,13 @@ const arrMax = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > 
 
 export interface SimaPoint { no: string; name: string; x: number; y: number; h: number | null; line: number }
 export interface SimaParcel { name: string; kind: string; refs: number[]; missing: string[]; area: number; perim: number; line: number; declared: number }
+/** 【追加 0.1281】D00 の 2 つ目の欄 (構成点の数) と B01 の数が違う画地の数。数が合う画地が 1 つも無いファイルは、2 つ目の欄を
+ *  画地番号として書いたもの (国土交通省 近畿地方整備局の用地の地図データの説明の例 D00,103,135-1,1) と見て 0 を返す */
+export function simaCountMismatch(parcels: SimaParcel[]): number {
+  const declared = parcels.filter(p => p.declared >= 0);
+  const same = declared.filter(p => p.declared === p.refs.length + p.missing.length).length;
+  return same ? declared.length - same : 0;
+}
 export interface SimaRoute { name: string; refs: number[]; missing: string[]; line: number; curves: number }
 export interface SimaProfilePt { name: string; dist: number; h: number | null; kind: string }
 export interface SimaSection { name: string; dist: number | null; h: number | null; pts: { side: string; d: number; h: number }[] }

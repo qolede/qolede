@@ -200,6 +200,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | common/zip-crypto・common/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から |
 | common/fulltext・common/office-diff | 本文で探すときの文字の拾い方・比べ方と、2 つの納品の PDF・Word・Excel の違いを文にする所。0.1069・0.1046 から |
 | common/inspect-marks | 検査の印の形・CSV の書き出しと読み戻し。0.1063 から |
+| common/csv | 書き出す CSV のセル (csvCell・csvGuard・csvUnguard)。Excel が式として動かさないよう、半角・全角の = + - などで始まる値の頭に ' を付ける。0.1281 から |
 | common/photo-check・common/chalkboard | 写真の確かめ (Exif の撮影日・画素数・同じ中身) と、小黒板の記入内容 (XMP) の読み取り。0.1062・0.1070 から |
 | common/delivery-catalog・common/delivery-geo・common/lg-codes | 成果品の目録・地図 (境界座標・GPS) の画面に触らない部分と、地方公共団体コードの表。0.1066・0.1067 から |
 

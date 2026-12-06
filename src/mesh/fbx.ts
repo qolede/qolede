@@ -5,7 +5,8 @@
 // sample files byte by byte (see NOTEBOOK.md). The meaning of object properties (Lcl Translation, PreRotation,
 // RotationOrder, UnitScaleFactor, UpAxis ...) follows Autodesk's public FBX SDK API reference documentation
 // (class FbxNode / FbxAxisSystem / FbxSystemUnit pages). No third-party code was used.
-import { MESH_FBX_NODES } from '../common/limits';
+import { ignored } from '../common/ignore';   // 【追加 0.1281】
+import { MESH_FBX_ARRAY_BYTES, MESH_FBX_DEPTH, MESH_FBX_NODES } from '../common/limits';   // 【変更 0.1281】ARRAY_BYTES・DEPTH
 
 import {
   GeomBuilder, MeshError, invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, latin1,
@@ -15,7 +16,7 @@ import {
 // ------------------------------------------------------------------ generic node tree
 interface ArrRef { arr: true; type: string; count: number; enc: number; data: Uint8Array }
 type PV = number | bigint | string | boolean | ArrRef | number[] | Uint8Array;
-interface FNode { name: string; props: PV[]; kids: FNode[] }
+export interface FNode { name: string; props: PV[]; kids: FNode[] }
 
 const BIN_MAGIC = 'Kaydara FBX Binary  ';
 
@@ -37,7 +38,9 @@ function parseBinary(b: Uint8Array, warn: (m: string) => void): { root: FNode; v
   const rd = (o: number) => (big ? Number(dv.getBigUint64(o, true)) : dv.getUint32(o, true));
   const td = new TextDecoder('utf-8');
   let depthGuard = 0;
-  const node = (o: number, lim: number): { n: FNode | null; end: number } => {
+  const node = (o: number, lim: number, depth = 0): { n: FNode | null; end: number } => {
+    // 【追加 0.1281】入れ子の深さ。0.1280 までは見ず、節を深く入れ子にした壊れたファイルで「Maximum call stack size exceeded」(英語) になった
+    if (depth > MESH_FBX_DEPTH) throw new MeshError('corrupt', '節の入れ子が深すぎます');
     if (o + hdr > lim) throw new MeshError('corrupt', '節の見出しがファイルの終わりを越えています');
     const end = rd(o), np = rd(o + (big ? 8 : 4)), pl = rd(o + (big ? 16 : 8));
     const nl = b[o + hdr - 1];
@@ -72,7 +75,7 @@ function parseBinary(b: Uint8Array, warn: (m: string) => void): { root: FNode; v
     let q = pend;
     if (++depthGuard > MESH_FBX_NODES) throw new MeshError('corrupt', '節の木が大きすぎます');
     while (q < end) {
-      const r = node(q, end);
+      const r = node(q, end, depth + 1);
       if (!r.n) { q = r.end; break; }
       kids.push(r.n); q = r.end;
     }
@@ -168,13 +171,29 @@ const kids = (nd: FNode | undefined, name: string) => nd?.kids.filter((k) => k.n
 const idOf = (v: PV | undefined): string => (typeof v === 'bigint' ? v.toString() : String(v));
 function str(nd: FNode | undefined, name: string): string | null { const k = kid(nd, name); const v = k?.props[0]; return typeof v === 'string' ? v : null; }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
-  const ds = new DecompressionStream('deflate');
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+/** 【変更 0.1281】要る分 (need バイト) まで展開したら止める。0.1280 までは配列の塊を最後まで展開していたので、数 KB の細工した塊が
+ *  数 GB に膨らむまで止まらなかった (16 回目のコード全体レビューの R2)。配列の大きさは数 × 型の大きさで決まり、それより後ろは使わない */
+async function inflate(data: Uint8Array, need: number): Promise<Uint8Array> {
+  const out = new Uint8Array(need);
+  if (!need) return out;
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  let n = 0;
+  try {
+    while (n < need) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const k = Math.min(value.length, need - n);
+      out.set(value.subarray(0, k), n); n += k;
+    }
+  } catch {
+    throw new MeshError('corrupt', '圧縮した配列を展開できませんでした (壊れています)');
+  } finally {
+    void reader.cancel().catch(x => ignored('取りやめの失敗は問わない', x));
+  }
+  return n < need ? out.subarray(0, n) : out;
 }
 /** decode an array property (binary ArrRef or ASCII number list) into numbers */
-async function numArr(nd: FNode | undefined): Promise<Float64Array | Int32Array | null> {
+export async function numArr(nd: FNode | undefined): Promise<Float64Array | Int32Array | null> {   // 【変更 0.1281】試験のため export
   if (!nd) return null;
   let v = nd.props.find((p) => isArr(p) || Array.isArray(p));
   if (v === undefined) { const a = kid(nd, 'a'); v = a?.props.find((p) => Array.isArray(p)); }
@@ -185,10 +204,12 @@ async function numArr(nd: FNode | undefined): Promise<Float64Array | Int32Array 
   }
   if (Array.isArray(v)) return Float64Array.from(v as number[]);
   const r = v as ArrRef;
-  let raw = r.data;
-  if (r.enc === 1) raw = await inflate(r.data);
-  else if (r.enc !== 0) throw new MeshError('corrupt', `配列の符号の種類 ${r.enc} を知りません`);
   const size = { f: 4, d: 8, l: 8, i: 4, b: 1 }[r.type] ?? 1;
+  // 【追加 0.1281】数の上限 (展開する前に確かめる)
+  if (r.count * size > MESH_FBX_ARRAY_BYTES) throw new MeshError('corrupt', `配列が大きすぎます (${r.count.toLocaleString()} 個)`);
+  let raw = r.data;
+  if (r.enc === 1) raw = await inflate(r.data, r.count * size);
+  else if (r.enc !== 0) throw new MeshError('corrupt', `配列の符号の種類 ${r.enc} を知りません`);
   const cnt = Math.min(r.count, Math.floor(raw.length / size));
   const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   if (r.type === 'i' || r.type === 'b') {

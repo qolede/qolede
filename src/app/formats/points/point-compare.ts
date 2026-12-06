@@ -11,6 +11,7 @@
 // =================================================================================================
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../common/limits';
+import { csvGuard } from '../../../common/csv';   // 【追加 0.1281】
 
 /** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
 export const NO_DIFF = 3e38;
@@ -132,8 +133,8 @@ export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], 
 export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
   const f = (v: number) => isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
   const rows: [string, string][] = [
-    // 【修正 0.1151】比べた相手 (ファイル名) を Excel が式として動かさないように (delivery/auth-list と同じ)
-    ['比べた相手', /^[=+\-@\t\r]/.test(title) ? "'" + title : title], ['規格値 (±)', f(st.tol) + ' ' + unit], ['比べた点', String(st.n)], ['面の外の点', String(st.outside)],
+    // 【修正 0.1151】比べた相手 (ファイル名) を Excel が式として動かさないように (【変更 0.1281】common/csv の csvGuard、全角も)
+    ['比べた相手', csvGuard(title)], ['規格値 (±)', f(st.tol) + ' ' + unit], ['比べた点', String(st.n)], ['面の外の点', String(st.outside)],
     ['平均', f(st.mean)], ['標準偏差', f(st.sd)], ['最小', f(st.min)], ['最大', f(st.max)],
     ['規格値の内の点', String(st.within)], ['規格値の内の割合 (%)', st.n ? f(st.within / st.n * 100) : '']
   ];

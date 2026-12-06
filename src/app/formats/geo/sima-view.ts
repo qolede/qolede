@@ -8,6 +8,7 @@
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import type { FileRec } from '../../base/file-rec';
 import type { CadDocument, SimaMeta } from '../../../cad-engine/index';
+import { simaCountMismatch } from '../../../cad-engine/index';   // 【追加 0.1281】
 
 // 【修正 0.966】Math.min(...配列) は点が十数万を超えると引数が多すぎて RangeError になり、図も出なくなる。1 つずつ比べる
 const arrMin = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
@@ -56,7 +57,10 @@ export const SimaView = {
       const total = m.parcels.reduce((a, p) => a + (p.refs.length >= 3 ? p.area : 0), 0);
       h += '<div class="attr-row attr-header">画地 ' + m.parcels.length.toLocaleString() + ' (面積は座標法、合計 ' + escapeHtml(f3(total)) + ' m²)</div>';
       h += SimaView.parcelRows(m);
-      const bad = m.parcels.filter(p => p.declared >= 0 && p.declared !== p.refs.length + p.missing.length).length;
+      // 【変更 0.1281】D00 の 2 つ目の欄は、構成点の数を書くソフト (作者の手元の見本 HEIMEN1.sim など) と、画地番号を書く資料
+      // (国土交通省 近畿地方整備局の用地の地図データの説明。例 D00,103,135-1,1) がある。数が合う画地が 1 つも無いファイルは画地番号と
+      // 見て知らせない。0.1280 までは画地番号のファイルのほぼすべての画地に「数が違う」と出た (0.964 の G-7 の見直し、16 回目のレビューの R4)
+      const bad = simaCountMismatch(m.parcels);
       if (bad) h += row('画地の点の数', '⚠ D00 に書かれた構成点の数と B01 の数が違う画地が ' + bad + ' あります', 'attr-warn');
     }
     if (m.routes.length) {

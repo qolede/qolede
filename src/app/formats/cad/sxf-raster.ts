@@ -15,7 +15,7 @@ import type { CadDocument, SxfRaster } from '../../../cad-engine/index';
 import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
-import { gunzip } from '../../../common/archive';
+import { gunzip, inflateZlib } from '../../../common/archive';   // 【変更 0.1281】inflateZlib
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
@@ -104,9 +104,8 @@ export const SxfRasterView = {
     const blob = new Blob([data as BlobPart]);
     if (data[0] === 0x1f && data[1] === 0x8b) return new Blob([await gunzip(blob, SXF_RASTER_FILE_BYTES) as BlobPart]);
     if (data.length > 2 && (data[0] & 0x0f) === 8 && ((data[0] << 8) | data[1]) % 31 === 0 && typeof DecompressionStream === 'function') {
-      const out = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate'))).blob();
-      if (out.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
-      return out;
+      // 【修正 0.1281】上限を超えたら展開の途中で止める。0.1280 までは全部展開してから大きさを見ていた (16 回目のレビューの R2)
+      return new Blob([await inflateZlib(blob, SXF_RASTER_FILE_BYTES) as BlobPart]);
     }
     if (packed && !SxfRasterView.kindOf(data.subarray(0, 4))) throw new Error('圧縮の形式が分かりません');
     return blob;
