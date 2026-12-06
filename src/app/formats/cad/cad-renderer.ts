@@ -1777,6 +1777,41 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const blk = new CadBlock('*VIEWTWIST', c, doc.entities());
     return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
   }
+  /** 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ) */
+  _jwwRandom(ent: CadEntity): { pattern: number; wide: number; pitch: number } | null {
+    const rl = this.doc && this.doc._jww && this.doc._jww.randomLines;
+    if (!rl || !(ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle)) return null;
+    const a = ent._props && ent._props.penAttr;
+    if (!(a >= 11 && a <= 15)) return null;
+    const v = rl[a - 11];
+    return v && v.wide > 0 ? v : null;
+  }
+  /**
+   * 【追加 0.1233】画面の折れ線を、ピッチ (画素) ごとに横へ振幅 (画素) だけずらした波線にする。上下は形 (32 ビット) の順に 1 が上・0 が下。
+   * Jw_cad の波の形そのものは公開されていないので近い形。点が多すぎる (とても長い線を大きく拡大した) ときは元のまま
+   */
+  static randomWave(pts: number[][], rl: { pattern: number; wide: number; pitch: number }): number[][] {
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const pitch = Math.max(1, rl.pitch);
+    if (!(total > pitch) || total / pitch > 20000) return pts;
+    const out: number[][] = [pts[0]];
+    let k = 0, next = pitch, run = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len <= 0) continue;
+      const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+      while (next < run + len && next < total - pitch / 2) {
+        const t = (next - run) / len, up = ((rl.pattern >>> (k % 32)) & 1) === 1 ? 1 : -1;
+        out.push([x0 + (x1 - x0) * t + nx * rl.wide * up, y0 + (y1 - y0) * t + ny * rl.wide * up]);
+        k++; next += pitch;
+      }
+      run += len;
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
@@ -1938,7 +1973,36 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.fillStyle = colorStr;
       this._lastColor = colorStr;
     }
-    if (ent instanceof CadLine) {
+    // 【追加 0.1233】JWW のランダム線 1〜5 (線種 11〜15) の線・円・円弧は、見出しの形と画面の振幅・ピッチ (画素) で波立たせて描く
+    const rl = this._jwwRandom(ent);
+    if (rl) {
+      const pts: number[][] = [];
+      let closed = false;
+      if (ent instanceof CadLine) { pts.push(this.toScreen(ent.start().x, ent.start().y), this.toScreen(ent.end().x, ent.end().y)); }
+      else {
+        const ce = ent as CadArc | CadCircle, c = ce.center(), r = ce.radius();
+        let a0 = 0, sw = Math.PI * 2;
+        if (ent instanceof CadArc) {
+          a0 = ent.startAngle() * Math.PI / 180;
+          const a1 = ent.endAngle() * Math.PI / 180;
+          sw = ent.isCw ? a0 - a1 : a1 - a0;
+          sw = ((sw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) || Math.PI * 2;
+          if (ent.isCw) sw = -sw;
+        } else closed = true;
+        const n = Math.min(720, Math.max(8, Math.ceil(Math.abs(sw) * r * this.view.scale / 2)));
+        for (let i = 0; i <= n; i++) { const t = a0 + sw * i / n; pts.push(this.toScreen(c.x + r * Math.cos(t), c.y + r * Math.sin(t))); }
+      }
+      const w = CadRenderer.randomWave(pts, rl);
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      w.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+      if (closed) ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+      this._dashLastPoint = null;
+      this._dashLastLineType = null;
+    } else if (ent instanceof CadLine) {
       const a = this.toScreen(ent.start().x, ent.start().y);
       const b = this.toScreen(ent.end().x, ent.end().y);
       ctx.beginPath();

@@ -856,7 +856,7 @@
       }
       #cad-tools[hidden] { display: none; }
       /* 【修正 0.1171】図枠のボタンは図枠が 2 つ以上のときだけ出す。.tb-btn の display が hidden に勝ち、0.1170 では「図枠 (0)」が出ていた */
-      #tb-cadframes[hidden] { display: none; }
+      #tb-cadframes[hidden], #tb-cadmarks[hidden] { display: none; }
       #cad-tools .pop-close { position: absolute; right: 4px; top: 4px; }
       .ct-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
       .ct-modes { display: inline-flex; }

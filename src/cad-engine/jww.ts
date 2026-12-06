@@ -65,6 +65,8 @@ export interface JwwHeaderInfo {
   penMm?: number[]; penExtMm?: number[]; lineTypes: Record<number, number[]>; lineTypeNames: Record<number, string>;
   order?: JwwDrawOrder;   // 【追加 0.1231】描く順の設定 (読めたときだけ)
   textBg?: { mode: number; pad: number };   // 【追加 0.1232】文字の背景 (2 輪郭・3 範囲を背景色で描く。pad は範囲の増寸法 mm)
+  views?: Array<{ scale: number; x: number; y: number; g?: number }>;
+  randomLines?: Array<{ pattern: number; wide: number; pitch: number }>;   // 【追加 0.1233】ランダム線 1〜5 の形・画面の振幅・ピッチ (ドット)   // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプ (倍率と中心。用紙の mm)
   pointMm?: number[]; pointExtMm?: number[];   // 【追加 0.1232】線色ごとの実点の半径 (mm)。実点を指定半径で描く図面だけ
 }
 /** 【追加 0.1231】Jw_cad の描く順の設定。first: 0 先に描かない・1 画像とソリッドを先に・2 ソリッドだけ先に。solidOrder: その中の順 (見出しの十位)。textLast: 文字を最後に */
@@ -432,7 +434,13 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] }))
     };
     if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;
-    if (hdr.textBg) doc._jww.textBg = hdr.textBg;   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
+    if (hdr.textBg) doc._jww.textBg = hdr.textBg;
+    if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
+    // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプのうち、既定 (倍率 1・中心 0,0 = 用紙の全体) でないもの。用紙 1 枚の図面だけ
+    if (hdr.views && paper && paperLayouts.length <= 1) {
+      const marks = JwwReader.viewMarks(hdr.views, paper.w, paper.h);
+      if (marks.length) doc._jww.marks = marks;
+    }   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return { doc, ev: reader.ev };
   }
@@ -790,9 +798,12 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       r.readDouble(); r.readDouble(); r.readDword(); r.readDouble();   // 日影計算の条件
       if (ver >= 300) { r.readDouble(); r.readDouble(); }   // 天空図の条件
       r.readDword();                                    // 2.5D の計算単位
-      for (let i = 0; i < 6; i++) r.readDouble();       // 保存時の画面倍率と原点、範囲記憶倍率と基準点
-      if (ver >= 300) for (let n = 0; n < 8; n++) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }
-      else for (let n = 0; n < 4; n++) { r.readDouble(); r.readDouble(); r.readDouble(); }   // マークジャンプ
+      // 【変更 0.1233】保存時の画面倍率と原点、範囲記憶倍率と基準点、マークジャンプ (倍率・原点 X Y・版 3.00 からレイヤグループ) を覚える
+      const views: Array<{ scale: number; x: number; y: number; g?: number }> = [];
+      for (let i = 0; i < 2; i++) views.push({ scale: r.readDouble(), x: r.readDouble(), y: r.readDouble() });
+      if (ver >= 300) for (let n = 0; n < 8; n++) views.push({ scale: r.readDouble(), x: r.readDouble(), y: r.readDouble(), g: r.readDword() });
+      else for (let n = 0; n < 4; n++) views.push({ scale: r.readDouble(), x: r.readDouble(), y: r.readDouble() });   // マークジャンプ
+      info.views = views;
       let mojiBG = 0, mojiPad = 0;
       if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); mojiPad = r.readDouble(); mojiBG = r.readDword(); }   // 文字の描画状態 (【変更 0.1231】最後の値は文字を最後に描くか・文字の背景)
       for (let i = 0; i < 11; i++) r.readDouble();      // 複線間隔 10、両側複線の留線出
@@ -821,13 +832,16 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         for (let n = 0; n <= 9; n++) { r.readDword(); pens.push(r.readDword()); tenMm.push(r.readDouble()); }   // プリンタ出力色、線幅、実点の半径
         const std: JwwLinePattern[] = [], dbl: JwwLinePattern[] = [];
         for (let i = 0; i < 8; i++) std.push(pattern());
-        for (let i = 0; i < 5 * 5; i++) r.readDword();  // ランダム線 (形・振幅・ピッチ・プリンタの振幅・ピッチ)
+        const rand: Array<{ pattern: number; wide: number; pitch: number; prtWide: number; prtPitch: number }> = [];
+        for (let i = 0; i < 5; i++) rand.push({ pattern: r.readDword() >>> 0, wide: r.readDword(), pitch: r.readDword(), prtWide: r.readDword(), prtPitch: r.readDword() });   // ランダム線 (形・振幅・ピッチ・プリンタの振幅・ピッチ)
         for (let i = 0; i < 4; i++) dbl.push(pattern());
         const plausible = [...std, ...dbl].every(x => x.unit >= 1 && x.unit <= 32);   // 並びがずれた見出しはでたらめな数になる (ezjww の is_plausible)
         if (!plausible) pens = null;
         if (plausible) {
           std.forEach((x, i) => { info.lineTypes[2 + i] = JwwReader.patternMm(x); });
           dbl.forEach((x, i) => { info.lineTypes[16 + i] = JwwReader.patternMm(x); });
+          // 【追加 0.1233】ランダム線 1〜5 (線種 11〜15) の形と画面の振幅・ピッチ (ドット)。でたらめな値は使わない (実線のまま)
+          if (rand.every(x => x.wide >= 0 && x.wide <= 50 && x.pitch >= 1 && x.pitch <= 200)) info.randomLines = rand.map(x => ({ pattern: x.pattern, wide: x.wide, pitch: x.pitch }));
         }
         // 実点の描画〜表示のみレイヤの指定 11 個。最後は版 6.00 から、ドットの線幅の dpi (10 台なら 300、20 台なら 600)。【変更 0.1231】版 4.20 より前も読む (jwdatafmt.txt では版の条件が無い)
         for (let i = 0; i < 11; i++) flags.push(r.readDword());
@@ -1167,6 +1181,21 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return new CadSolid(q[0], q[1], q[3], q[2], p);
   }
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1233】見出しの保存時の表示 (0)・範囲記憶 (1)・マークジャンプ (2〜) を、寄せる範囲 (図面の座標 = 用紙の mm、中心が原点) にする。
+   * Jw_cad の画面倍率 1 は用紙の全体が画面に入る大きさなので、範囲は用紙の大きさ ÷ 倍率で、中心は記録した原点。
+   * 既定 (倍率 1・原点 0,0) と、でたらめな値は外す
+   */
+  static viewMarks(views: Array<{ scale: number; x: number; y: number }>, paperW: number, paperH: number) {
+    const out: Array<{ label: string; box: [number, number, number, number] }> = [];
+    views.forEach((v, i) => {
+      if (!(v.scale > 0.001 && v.scale < 1e6) || !isFinite(v.x) || !isFinite(v.y) || Math.abs(v.x) > 1e7 || Math.abs(v.y) > 1e7) return;
+      if (Math.abs(v.scale - 1) < 1e-9 && v.x === 0 && v.y === 0) return;
+      const hw = paperW / v.scale / 2, hh = paperH / v.scale / 2;
+      out.push({ label: i === 0 ? '保存時の表示' : i === 1 ? '範囲記憶' : 'マーク ' + (i - 1), box: [v.x - hw, v.y - hh, v.x + hw, v.y + hh] });
+    });
+    return out;
+  }
   /** 【追加 0.1232】回る順の 4 つの角。0-1 と 2-3、または 1-2 と 3-0 の辺が交わるなら、中心のまわりの角度の順に並べ直す (最初の角から) */
   static untwistQuad(q: Point2D[]): Point2D[] {
     const side = (a: Point2D, b: Point2D, c: Point2D) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));

@@ -38,7 +38,8 @@ export function fullHeader(opt: {
   version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number;
   maxDraw?: number; pens?: number[]; extPens?: Record<number, number>; dpiFlag?: number; lineTypes?: Record<number, [number, number, number, number]>;
   sxf?: Record<number, { name: string; mm: number[] }>; drawFirst?: number; mojiBG?: number;
-  mojiPad?: number; tenMm?: number[]; flags?: Record<number, number>;   // 【追加 0.1232】文字の背景の増寸法、線色ごとの実点の半径、11 個の指定
+  mojiPad?: number; tenMm?: number[]; flags?: Record<number, number>;
+  views?: Array<[number, number, number]>; rand?: Array<[number, number, number, number, number]>;   // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプ (倍率・X・Y)、ランダム線 1〜5   // 【追加 0.1232】文字の背景の増寸法、線色ごとの実点の半径、11 個の指定
 } = {}) {
   const ver = opt.version ?? 700;
   const b: number[] = [...ascii('JwwData.'), ...dw(ver), 0, ...dw(opt.paper ?? 3), ...dw(0)];
@@ -50,13 +51,15 @@ export function fullHeader(opt: {
   zero(80); b.push(...dw(opt.maxDraw ?? 0)); zero(72);
   for (let i = 0; i < 256; i++) b.push(...cs(opt.layerNames?.[i] ?? []));
   for (let i = 0; i < 16; i++) b.push(...cs(opt.groupNames?.[i] ?? []));
-  if (ver >= 300) { zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 44); b.push(...d(opt.mojiPad ?? 0), ...dw(opt.mojiBG ?? 0)); }
-  else zero(28 + 4 + 48 + 4 * 24);   // 【追加 0.1232】版 3.00 より前は天空図・マークジャンプ 5〜8・文字の描画状態が無い
+  const view = (i: number) => { const v = opt.views?.[i] ?? [0, 0, 0]; b.push(...d(v[0]), ...d(v[1]), ...d(v[2])); };
+  zero(28 + (ver >= 300 ? 16 : 0) + 4); view(0); view(1);
+  for (let i = 0; i < (ver >= 300 ? 8 : 4); i++) { view(2 + i); if (ver >= 300) b.push(...dw(0)); }
+  if (ver >= 300) { zero(44); b.push(...d(opt.mojiPad ?? 0), ...dw(opt.mojiBG ?? 0)); }
   zero(80 + 8 + 10 * 8);   // 複線間隔など
   for (let n = 0; n < 10; n++) b.push(...dw(0), ...dw(opt.pens?.[n] ?? 0), ...d(opt.tenMm?.[n] ?? 0.5));
   const lt = (n: number) => { const v = opt.lineTypes?.[n] ?? [0, 1, 1, 1]; b.push(...dw(v[0]), ...dw(v[1]), ...dw(v[2]), ...dw(v[3])); };
   for (let n = 2; n <= 9; n++) lt(n);
-  zero(5 * 20);
+  for (let i = 0; i < 5; i++) { const v = opt.rand?.[i] ?? [0, 0, 0, 0, 0]; for (const x of v) b.push(...dw(x)); }   // 【変更 0.1233】ランダム線
   for (let n = 16; n <= 19; n++) lt(n);
   for (let i = 0; i < 10; i++) b.push(...dw(opt.flags?.[i] ?? (i === 2 ? opt.drawFirst ?? 0 : 0)));   // 【変更 0.1231】3 番目は BitMap・ソリッドを最初に描画
   b.push(...dw(opt.dpiFlag ?? 0));

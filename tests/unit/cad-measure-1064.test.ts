@@ -30,7 +30,8 @@ describe('D1 測る', () => {
     expect(polyArea(sq.slice(0, 2))).toBe(0);
     expect(fmtLen(50000)).toBe('50.000 m');
     expect(fmtLen(12.34)).toBe('12.3 mm');
-    expect(fmtArea(6e8)).toBe('600.000 m²');
+    expect(fmtArea(6e8)).toBe('600.000 m² (181.50 坪)');   // 【変更 0.1233】坪を添える
+    expect(fmtArea(3.3058e6)).toBe('3.306 m² (1.00 坪)');
     expect(fmtArea(500)).toBe('500 mm²');
     expect(scaleLabel(200, 1)).toBe('1:200');
     expect(scaleLabel(1, 1)).toBe('1:1');

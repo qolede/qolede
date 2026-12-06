@@ -1341,7 +1341,7 @@ export interface CadGeoData { ver: number; type: number; design: [number, number
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
-  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number } };   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
+  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number }; marks?: Array<{ label: string; box: [number, number, number, number] }>; randomLines?: Array<{ pattern: number; wide: number; pitch: number }> };   // 【追加 0.1233】marks = 保存時の表示・マークジャンプ   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _dwgInfo?: import('./dwg-info').DwgFileInfo;   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前

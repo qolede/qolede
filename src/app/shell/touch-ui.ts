@@ -857,6 +857,8 @@ const TouchUi_ = {
     if (ctb) { ctb.hidden = false; cad.appendChild(ctb); }
     const cfb = document.getElementById('tb-cadframes');   // 【追加 0.1170】図枠 (見つかったときだけ出す。出す・隠すは CadTools.syncFrames)
     if (cfb) cad.appendChild(cfb);
+    const cmb = document.getElementById('tb-cadmarks');   // 【追加 0.1233】JWW のマークジャンプ (記録があるときだけ出す。出す・隠すは CadTools.syncMarks)
+    if (cmb) cad.appendChild(cmb);
     const s3 = document.getElementById('tb-shp-3d');   // 【追加 0.972】Z 付きの Shapefile の 3D (出す・隠すは ShpView)
     if (s3) geo.appendChild(s3);
     GeoOverlay.onChange = () => TouchUi.refresh();
