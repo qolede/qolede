@@ -1331,6 +1331,10 @@ export interface SxfAttrName { kind: 'ATRF' | 'ATRU' | 'ATRS'; figId: string; na
 export function ownEntry<T>(table: Record<string, T> | null | undefined, name: string): T | undefined {
   return table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined;
 }
+/** 【追加 0.1183】図面の地理的位置 (GEODATA)。DXF の OBJECTS・DWG のオブジェクトから読んだ値をそのまま持つ (座標系の解釈は本体の geo-overlay)。
+ *  type: 0 不明・1 現場の格子・2 投影の格子 (平面直角など)・3 経緯度。design は図面の座標、ref は座標系での位置 (経緯度なら x = 経度・y = 緯度)。
+ *  hScale は図面の 1 単位の m、north は図面の上での北の向き (単位ベクトル)。cs は座標系の定義 (CS-MAP の XML か名前)、rss は GeoRSS の地点 */
+export interface CadGeoData { ver: number; type: number; design: [number, number]; ref: [number, number]; hScale: number; hUnits: number; north: [number, number]; cs: string; rss: string }
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
@@ -1345,6 +1349,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _shp?: import('./shapefile').ShpMeta;   // 【追加 0.947】Shapefile の図形の数・範囲 (ShpReader)
   declare _sima?: import('./sima').SimaMeta;   // 【追加 0.956】SIMA の点・画地・縦断・横断 (SimaReader)
   declare _dm?: import('./dm').DmMeta;   // 【追加 0.957】数値地形図データ (DM) の図郭・要素の属性 (DmReader)
+  declare _geo?: CadGeoData;   // 【追加 0.1183】地理的位置 (GEODATA)
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
   declare _blocks: Record<string, CadBlock>;

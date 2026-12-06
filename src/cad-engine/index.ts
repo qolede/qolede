@@ -22,3 +22,4 @@ export * from './annot';                // 【追加 0.971】幾何公差・マ�
 export * from './sxf-annot';            // 【追加 0.974】SXF の寸法・矢印・点マーカ・クロソイド
 export * from './sxf-attr-pick';        // 【追加 0.1100】SXF の属性の付いた図形を押した所から探す
 export * from './sxf-check';            // 【追加 0.974】SXF の図面確認 (定型確認)
+export { GeoDataReader } from './geodata';   // 【追加 0.1183】
