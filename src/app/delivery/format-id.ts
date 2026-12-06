@@ -30,6 +30,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   xlsx: { label: 'Excel ブック (OOXML)', ext: 'xlsx', exts: ['xlsx', 'xlsm', 'xltx', 'xltm'] },
   pptx: { label: 'PowerPoint (OOXML)', ext: 'pptx', exts: ['pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm'] },
   odt: { label: 'OpenDocument テキスト', ext: 'odt', exts: ['odt', 'ott'] },
+  epub: { label: 'EPUB', ext: 'epub', exts: ['epub'] },   // 【追加 0.1140】
   ods: { label: 'OpenDocument スプレッドシート', ext: 'ods', exts: ['ods', 'ots'] },
   odp: { label: 'OpenDocument プレゼンテーション', ext: 'odp', exts: ['odp', 'otp'] },
   jp2: { label: 'JPEG 2000', ext: 'jp2', exts: ['jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc'] },
@@ -150,6 +151,7 @@ export const FormatId = {
         if (first.body.startsWith('application/vnd.oasis.opendocument.text')) return { key: 'odt' };
         if (first.body.startsWith('application/vnd.oasis.opendocument.spreadsheet')) return { key: 'ods' };
         if (first.body.startsWith('application/vnd.oasis.opendocument.presentation')) return { key: 'odp' };
+        if (first.body.startsWith('application/epub+zip')) return { key: 'epub' };   // 【追加 0.1140】
       }
       // 項目の名前そのもので見る (名前が word/・xl/・ppt/ で始まる項目があるか)。目次が無ければ最初の項目だけ
       const all = (names && names.length ? names : (first ? [first.name] : []));
@@ -189,7 +191,7 @@ export const FormatId = {
       let s = FormatId.sniff(u8, ext);
       // 【変更 0.873】ZIP は、目次 (中央ディレクトリ) の項目の名前を読んで決め直す (common/zip の listEntriesOfBlob。書庫の全体は読まない)。
       // 0.872 までは末尾 64 KB のバイトを足して文字列を探した。目次を読めないときは、最初の項目だけで決めたまま
-      if (s && ascii(u8, 0, 4) === 'PK\x03\x04' && !/^od[tsp]$/.test(s.key)) {
+      if (s && ascii(u8, 0, 4) === 'PK\x03\x04' && !/^(od[tsp]|epub)$/.test(s.key)) {
         try {
           const names = (await ZipReader.listEntriesOfBlob(file)).map(e => e.name);
           s = FormatId.sniff(u8, ext, names) || s;

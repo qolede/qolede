@@ -125,6 +125,14 @@
         <div id="view-md" class="viewer-element" tabindex="0" aria-label="Markdown の表示領域"></div>
         <!-- 【追加 0.178】Excel・Word・PowerPoint の表示 (OfficeView)。tabindex は矢印キーでのスクロール用 -->
         <div id="view-office" class="viewer-element" tabindex="0" aria-label="Excel・Word の表示領域"></div>
+        <!-- 【追加 0.1140】EPUB の表示 (EpubView)。本文は #epub-host の影の木 (shadow DOM) の中に入れる -->
+        <div id="view-epub" class="viewer-element" aria-label="EPUB の表示領域">
+          <div id="epub-bar" role="toolbar" aria-label="EPUB の表示">
+            <select id="epub-toc" aria-label="目次" title="目次から選んで移る"></select>
+            <span id="epub-title"></span>
+          </div>
+          <div id="epub-host"></div>
+        </div>
         <!-- 【追加 0.179】テキスト表示の操作 (TextView)。文字コード・折り返し・CSV の表 / 文字 -->
         <div id="text-tools" role="toolbar" aria-label="テキストの表示" hidden>
           <span id="text-note" role="status" hidden></span>

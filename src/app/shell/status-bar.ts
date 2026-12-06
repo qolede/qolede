@@ -9,6 +9,7 @@ import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { TreeMode } from '../delivery/class-tree';
 import { Icons } from '../delivery/file-kinds';
 import { TreeView } from './tree-view';
@@ -42,6 +43,7 @@ export const StatusBar = {
     dm: 'DM (数値地形図データ)',   // 【追加 0.957】
     shp: 'Shapefile', dbf: 'dBASE の表 (DBF)', cpg: '文字コードの指定 (CPG)',   // 【追加 0.947】
     xml: 'XML', txt: 'テキスト', csv: 'CSV', htm: 'HTML', html: 'HTML',
+    epub: 'EPUB (電子書籍)',   // 【追加 0.1140】
     // 【追加 0.179】
     text: 'テキスト', log: 'テキスト (ログ)', tsv: 'TSV', tab: 'TSV', md: 'Markdown', markdown: 'Markdown',
     json: 'JSON', yaml: 'YAML', yml: 'YAML', prj: '座標系の定義 (PRJ)', tfw: 'ワールドファイル', tifw: 'ワールドファイル',
@@ -149,6 +151,7 @@ export const StatusBar = {
     if (pr && pr.copy) base += '<span class="sb-sep">│</span><span class="sb-k sb-copy" title="表示しているのはファイルの写しです。標準PDFのツールバーで手書き・強調表示などを書き込んでも、元のファイルは変わりません。残したいときは、別のファイルとして保存してください">写し (書き込んでも元のファイルは変わりません)</span>';
     if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
     if (f.type === 'audio') return base + AudioView.statusText(f.file);   // 【追加 0.740】長さ
+    if (f.type === 'ebook') return base + EpubView.statusText(f.file);   // 【追加 0.1140】章・縦書き
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
     if (f.type === 'cad') {
       const R = window.currentCadRenderer;

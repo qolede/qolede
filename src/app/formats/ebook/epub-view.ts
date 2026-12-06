@@ -1,0 +1,631 @@
+// =================================================================================================
+// 【追加 0.1140】EPUB の表示 (EpubView)。読み取りは formats/ebook/epub-read。
+//
+// ・読む順 (spine) の 1 つ (ふつうは 1 章) ずつ出す。下端のページ送りの帯で章を送り、上の「目次」で飛ぶ。本文の中のリンクも書庫の中で飛ぶ。
+//   PageDown・PageUp・↑↓ は本文を送り、章の終わりで PageDown を押すと次の章へ、初めで PageUp を押すと前の章の終わりへ移る。← → はファイル送りのまま。
+// ・本文は影の木 (shadow DOM) の中に入れる。本の CSS は影の木の中だけに効き、アプリの画面には効かない。入れ物 (#epub-host) は
+//   contain: strict で、本文の position: fixed なども入れ物の外に出ない。
+// ・安全: 本文の XHTML は DOMParser で解析し (スクリプトは動かない)、inert な文書に移してから safeSanitizeEpub (DOMPurify) で消毒する。
+//   画像・書体は書庫から取り出した blob: の URL にだけ替え、外 (http: など) を指すものは使わない。CSS は CSSOM に読ませ、整えた値で
+//   url( を書庫の中の blob: に替え、替えられないもの・var( などは捨てる。CSP (外へは読みに行かない) はそのまま効く。eval は使わない。
+// ・縦書き: 本の CSS の writing-mode (-epub- 付きも今の名前に直す) が縦なら、送りの箱も縦書きにして右から読み始める。ホイールの縦の回転は横へ送る。
+// ・ルビ・縦中横・圏点はブラウザーの表示に任せる (ruby・text-combine-upright・text-emphasis)。
+// ・固定レイアウト (rendition:layout pre-paginated) の本文は、viewport の大きさの紙として画面に合わせて縮める (0.1141)。
+// =================================================================================================
+import { failText, errorKind } from '../../../common/errors';
+import { devLog, ignored } from '../../../common/ignore';
+import { EPUB_CHAPTER_BYTES, EPUB_CHAPTER_PARTS, EPUB_CSS_IMPORT_DEPTH, EPUB_FILE_BYTES, EPUB_PART_BYTES } from '../../../common/limits';
+import { pageEl, safeSanitizeEpub } from '../../base/prelude';
+import { fileOf } from '../../base/file-rec';
+import type { FileRec } from '../../base/file-rec';
+import { showUnsupported } from '../../shell/unsupported';
+import { ReadLog } from '../../base/read-log';
+import { EpubBook, attrNs, decodeXml, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
+import type { EpubTocEntry } from './epub-read';
+
+const NS_OPS = 'http://www.idpf.org/2007/ops';
+const NS_XML = 'http://www.w3.org/XML/1998/namespace';
+const NS_XLINK = 'http://www.w3.org/1999/xlink';
+
+/** 属性の欄・状態の欄に出す本の概要 (File ごとに控える) */
+export interface EpubInfo {
+  title: string; creators: string[]; language: string; publisher: string; date: string; version: string;
+  chapters: number; toc: number; rtl: boolean; fixed: boolean; vertical: boolean; notes: string[];
+}
+
+// 影の木の中の土台の CSS。本の CSS より前に置く (本の CSS が上書きできる所と、できない所 (!important) を分ける)
+const BASE_CSS = `
+.epub-scroll { position: absolute !important; inset: 0 !important; overflow: auto !important; display: block !important;
+  background: #fff; color: #000; overscroll-behavior: contain; outline: none; }
+.epub-scroll.is-vertical { writing-mode: vertical-rl !important; }
+.epub-html { display: block; line-height: 1.75;
+  font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", "MS PMincho", serif; }
+.epub-body { display: block; box-sizing: border-box; padding: 2em 2.5em; margin: 0 auto; max-inline-size: 46em; overflow-wrap: anywhere; }
+.is-vertical .epub-body { max-inline-size: none; block-size: auto; inline-size: 100%; margin: 0; padding: 2em 2.5em; }
+.epub-body img, .epub-body svg { max-inline-size: 100%; max-block-size: var(--epub-img-max, 90vh); }
+.epub-body a[data-epub-href], .epub-body a[data-epub-out] { cursor: pointer; }
+.epub-fixed-stage { position: relative; margin: 0 auto; overflow: hidden; }
+.epub-fixed-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff; }
+.epub-fixed-page .epub-body { max-inline-size: none; padding: 0; margin: 0; inline-size: 100%; block-size: 100%; }
+.epub-fixed-page img { max-inline-size: none; max-block-size: none; }
+.epub-image-page { display: flex; align-items: center; justify-content: center; min-block-size: 100%; }
+.epub-missing { display: inline-block; padding: 0.2em 0.5em; border: 1px dashed #999; color: #666; font-size: 0.85em; }
+`;
+
+type Res = { url: string | null; bytes: number };
+
+const EpubView_ = {
+  // 下端の帯 (PageBar) と状態の欄 (StatusBar) は shell/start が入れる (ここから shell を読むと読み合いになるため。AudioView.lateInfo と同じ)
+  barAttach: null as (() => void) | null,   // 章送りの帯を出す
+  changed: null as (() => void) | null,     // 章が変わった・変わり始めた (帯と状態の欄を描き直す)
+  gen: 0,
+  book: null as EpubBook | null,
+  file: null as Blob | null,
+  index: 0,
+  target: -1,            // 移っている途中の章 (無ければ -1)
+  scale: 1,              // 文字の大きさ (拡大・縮小)
+  vertical: false,
+  fixedSize: null as { w: number; h: number } | null,
+  urls: [] as string[],  // 今の章の blob: (次の章を出したら解放する)
+  shadow: null as ShadowRoot | null,
+  scroller: null as HTMLElement | null,
+  baseSheet: null as CSSStyleSheet | null,
+  infoCache: new WeakMap<Blob, EpubInfo>(),
+  get el() { return pageEl('view-epub'); },
+  get host() { return pageEl('epub-host'); },
+  get tocSel() { return pageEl<HTMLSelectElement>('epub-toc'); },
+
+  /** 影の木と操作を 1 回だけ用意する */
+  setup() {
+    if (EpubView.shadow) return EpubView.shadow;
+    const host = EpubView.host;
+    const sh = host.attachShadow({ mode: 'open' });
+    EpubView.shadow = sh;
+    const base = new CSSStyleSheet();
+    base.replaceSync(BASE_CSS);
+    EpubView.baseSheet = base;
+    sh.adoptedStyleSheets = [base];
+    sh.addEventListener('click', (e) => EpubView.onClick(e as MouseEvent));
+    sh.addEventListener('keydown', (e) => {   // リンクは Enter でも開く
+      const ke = e as KeyboardEvent;
+      if (ke.key === 'Enter' && ke.target instanceof Element && ke.target.localName === 'a') { e.stopPropagation(); EpubView.onClick(ke as unknown as MouseEvent); }
+    });
+    new ResizeObserver(() => EpubView.applyScale()).observe(host);
+    EpubView.tocSel.addEventListener('change', () => {
+      const v = EpubView.tocSel.value;
+      const t = EpubView.book && EpubView.book.toc[parseInt(v, 10)];
+      if (t) void EpubView.goPath(t.path, t.frag);
+    });
+    return sh;
+  },
+
+  async load(fileData: FileRec, isLive: () => boolean) {
+    const gen = ++EpubView.gen;
+    EpubView.clear();
+    const file = fileOf(fileData);
+    EpubView.file = file;
+    EpubView.book = null;
+    EpubView.scale = 1;
+    const el = EpubView.el;
+    if (file.size > EPUB_FILE_BYTES) {
+      showUnsupported('この EPUB は大きすぎるため表示しません (' + Math.round(EPUB_FILE_BYTES / 1048576) + ' MB まで)。');
+      return;
+    }
+    let book: EpubBook;
+    try {
+      book = await EpubBook.open(file);
+    } catch (e) {
+      if (gen !== EpubView.gen || !isLive()) return;
+      showUnsupported(failText('この EPUB', e), errorKind(e) !== 'format' && errorKind(e) !== 'user');
+      ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'epub', ['読み込めなかった: ' + ((e as Error).message || e)], true);
+      return;
+    }
+    if (gen !== EpubView.gen || !isLive()) return;
+    EpubView.book = book;
+    EpubView.setup();
+    el.style.display = 'flex';
+    EpubView.fillToc(book);
+    const m = book.pkg.meta;
+    EpubView.infoCache.set(file, {
+      title: m.title, creators: m.creators, language: m.language, publisher: m.publisher, date: m.date, version: m.version,
+      chapters: book.pkg.spine.length, toc: book.toc.length, rtl: book.pkg.rtl, fixed: book.pkg.fixed, vertical: false, notes: book.notes.slice()
+    });
+    if (book.pkg.spine.length > 1 && EpubView.barAttach) EpubView.barAttach();
+    await EpubView.go(0);
+    if (gen === EpubView.gen) { const inf = EpubView.infoCache.get(file); if (inf) inf.vertical = EpubView.vertical; }
+    EpubView.notify();
+  },
+
+  /** 目次の選択肢を作る (入れ子は字下げ) */
+  fillToc(book: EpubBook) {
+    const sel = EpubView.tocSel;
+    sel.replaceChildren();
+    const head = document.createElement('option');
+    head.value = '';
+    head.textContent = book.toc.length ? '目次…' : '(目次なし)';
+    sel.appendChild(head);
+    book.toc.forEach((t, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = '　'.repeat(Math.min(t.depth, 6)) + t.label;
+      if (!t.path || book.spineIndexOf(t.path) < 0) o.disabled = true;
+      sel.appendChild(o);
+    });
+    sel.disabled = !book.toc.length;
+    const title = pageEl('epub-title');
+    title.textContent = book.pkg.meta.title || '';
+    title.title = [book.pkg.meta.title, book.pkg.meta.creators.join('、')].filter(Boolean).join(' / ');
+  },
+
+  /** 章の見出し (目次の中で、その章を指す最初の項目) */
+  labelOf(i: number): string {
+    const b = EpubView.book;
+    if (!b) return String(i + 1);
+    const sp = b.pkg.spine[i];
+    if (!sp) return String(i + 1);
+    const n = b.entryName(sp.path);
+    const t = b.toc.find(x => x.path && b.entryName(x.path) === n);
+    const name = t ? t.label : sp.path.replace(/^.*\//, '');
+    return (i + 1) + '. ' + (name.length > 40 ? name.slice(0, 39) + '…' : name);
+  },
+
+  async goPath(path: string, frag: string) {
+    const b = EpubView.book;
+    if (!b) return;
+    const i = b.spineIndexOf(path);
+    if (i < 0) return;
+    if (i === EpubView.index && EpubView.target < 0) { EpubView.scrollToFrag(frag); return; }
+    await EpubView.go(i, frag);
+  },
+
+  /** i 番目の章を出す。frag があればそこへ、atEnd なら終わりへ送る */
+  async go(i: number, frag = '', atEnd = false) {
+    const b = EpubView.book;
+    if (!b) return;
+    i = Math.max(0, Math.min(b.pkg.spine.length - 1, i));
+    const gen = EpubView.gen;
+    const req = ++EpubView.req;
+    EpubView.target = i;
+    EpubView.notify();
+    let built: { node: HTMLElement; sheets: CSSStyleSheet[]; urls: string[]; vertical: boolean; fixed: { w: number; h: number } | null };
+    try {
+      built = await EpubView.build(b, i);
+    } catch (e) {
+      if (gen !== EpubView.gen || req !== EpubView.req) return;
+      EpubView.target = -1;
+      const box = document.createElement('div');
+      box.className = 'epub-body';
+      box.textContent = failText('この章 (' + b.pkg.spine[i].path + ')', e);
+      built = { node: box, sheets: [], urls: [], vertical: false, fixed: null };
+    }
+    if (gen !== EpubView.gen || req !== EpubView.req) { built.urls.forEach(u => URL.revokeObjectURL(u)); return; }
+    EpubView.mount(built);
+    EpubView.index = i;
+    EpubView.target = -1;
+    EpubView.syncToc();
+    EpubView.notify();
+    // 画像が入って大きさが決まってから送る
+    requestAnimationFrame(() => {
+      if (gen !== EpubView.gen || req !== EpubView.req) return;
+      if (frag) EpubView.scrollToFrag(frag);
+      else if (atEnd) EpubView.scrollEdge(true);
+      else EpubView.scrollEdge(false);
+    });
+  },
+  req: 0,
+  notify() { if (EpubView.changed) { try { EpubView.changed(); } catch (e) { devLog('EpubView.changed', e); } } },
+
+  /** 章を組み立てる (まだ画面には入れない) */
+  async build(b: EpubBook, i: number) {
+    const sp = b.pkg.spine[i];
+    const path = b.entryName(sp.path);
+    const urls: string[] = [];
+    const cache = new Map<string, Promise<Res>>();
+    let total = 0, parts = 0;
+    // 書庫の中の部品を blob: にする (同じ章の中では 1 回だけ)。書体の難読化されたもの・大きすぎるもの・数の多すぎるものは使わない
+    const res = (p: string): Promise<Res> => {
+      const key = b.entryName(p);
+      let pr = cache.get(key);
+      if (pr) return pr;
+      pr = (async (): Promise<Res> => {
+        if (!b.has(key) || b.obfuscated.has(key) || ++parts > EPUB_CHAPTER_PARTS) return { url: null, bytes: 0 };
+        const u8 = await b.bytes(key, EPUB_PART_BYTES);
+        total += u8.length;
+        if (total > EPUB_CHAPTER_BYTES) return { url: null, bytes: 0 };
+        const url = URL.createObjectURL(new Blob([u8 as BlobPart], { type: b.typeOf(key) }));
+        urls.push(url);
+        return { url, bytes: u8.length };
+      })().catch((e) => { ignored('部品を取り出せないときは、その画像・書体を出さない', e); return { url: null, bytes: 0 }; });
+      cache.set(key, pr);
+      return pr;
+    };
+    const inert = document.implementation.createHTMLDocument('');
+    const root = inert.createElement('div');
+    root.className = 'epub-html';
+    const body = inert.createElement('div');
+    body.className = 'epub-body';
+    root.appendChild(body);
+    const sheets: CSSStyleSheet[] = [];
+    let fixed: { w: number; h: number } | null = null;
+    // 画像そのもの・SVG が読む順に並んでいるとき (表紙など)
+    if (/^image\//.test(sp.type) && sp.type !== 'image/svg+xml') {
+      const r = await res(path);
+      body.classList.add('epub-image-page');
+      if (r.url) { const im = inert.createElement('img'); im.setAttribute('src', r.url); im.setAttribute('alt', ''); body.appendChild(im); }
+      return { node: root, sheets, urls, vertical: false, fixed: null };
+    }
+    const src = decodeXml(await b.bytes(path, EPUB_PART_BYTES));
+    total += src.length;
+    const doc = sp.type === 'image/svg+xml' ? EpubView.svgPage(src) : EpubBook.parseContent(src);
+    if (sp.fixed) fixed = viewportOf(doc);
+    // CSS: <link rel="stylesheet"> と <style> を書かれた順に
+    const cssList: { text: string; base: string }[] = [];
+    const head = elementsNamed(doc, 'head')[0];
+    const cssNodes = head ? Array.from(head.getElementsByTagName('*')).filter(e => /^(link|style)$/i.test(e.localName)) : [];
+    for (const n of cssNodes) {
+      if (/^style$/i.test(n.localName)) { cssList.push({ text: n.textContent || '', base: path }); continue; }
+      if (!/(^|\s)stylesheet(\s|$)/i.test(n.getAttribute('rel') || '') || /(^|\s)alternate(\s|$)/i.test(n.getAttribute('rel') || '')) continue;
+      const r = resolvePath(path, n.getAttribute('href') || '');
+      if (r) await EpubView.collectCss(b, r.path, cssList, 0);
+    }
+    for (const c of cssList) {
+      if (++parts > EPUB_CHAPTER_PARTS) break;
+      const sh = await EpubView.makeSheet(c.text, c.base, res);
+      if (sh) sheets.push(sh);
+    }
+    // html・body の class・lang・dir・style を入れ物に写す
+    const htmlEl = doc.documentElement;
+    const bodyEl = elementsNamed(doc, 'body')[0] || null;
+    const copyAttrs = (from: Element | null, to: HTMLElement) => {
+      if (!from) return;
+      const cls = from.getAttribute('class');
+      if (cls) to.className += ' ' + cls.replace(/[^\w\s-]/g, ' ');
+      const lang = from.getAttribute('lang') || from.getAttributeNS(NS_XML, 'lang') || from.getAttribute('xml:lang');
+      if (lang) to.setAttribute('lang', lang);
+      const dir = from.getAttribute('dir');
+      if (dir && /^(ltr|rtl|auto)$/i.test(dir)) to.setAttribute('dir', dir.toLowerCase());
+      const st = from.getAttribute('style');
+      if (st) to.setAttribute('data-epub-style', renameEpubProps(st));
+    };
+    if (htmlEl) copyAttrs(htmlEl, root);
+    copyAttrs(bodyEl, body);
+    // 本文を inert な文書に移す (この間に画像は読まれず、スクリプトも動かない)
+    const from: Element | null = bodyEl || (sp.type === 'image/svg+xml' ? doc.documentElement : null);
+    if (from) {
+      EpubView.prepare(from);
+      for (const c of Array.from(from.childNodes)) body.appendChild(inert.importNode(c, true));
+    }
+    safeSanitizeEpub(body);
+    // 入れ物の style (html・body の style 属性) は、消毒の後に整えて入れる (url( などは捨てる)
+    for (const w of [root, body]) {
+      const st = w.getAttribute('data-epub-style');
+      w.removeAttribute('data-epub-style');
+      if (st) { const ok = EpubView.cleanInlineStyle(st); if (ok) w.setAttribute('style', ok); }
+    }
+    // 画像の src を書庫の blob: に、リンクを書庫の中の行き先・外の行き先に分ける
+    const jobs: Promise<void>[] = [];
+    for (const im of Array.from(body.querySelectorAll('img'))) {
+      const raw = im.getAttribute('src') || '';
+      im.removeAttribute('src');
+      im.removeAttribute('srcset');
+      const r = resolvePath(path, raw);
+      if (!r) { EpubView.markMissing(im); continue; }
+      jobs.push(res(r.path).then(x => { if (x.url) im.setAttribute('src', x.url); else EpubView.markMissing(im); }));
+    }
+    for (const a of Array.from(body.querySelectorAll('a[href]'))) {
+      const href = (a.getAttribute('href') || '').trim();
+      a.removeAttribute('href');
+      if (/^(https?:|mailto:)/i.test(href)) { a.setAttribute('data-epub-out', href); a.setAttribute('title', href); }
+      else {
+        const r = resolvePath(path, href);
+        if (r) a.setAttribute('data-epub-href', r.path + '#' + r.frag);
+      }
+      a.setAttribute('role', 'link');
+      a.setAttribute('tabindex', '0');
+    }
+    await Promise.all(jobs);
+    return { node: root, sheets, urls, vertical: false, fixed };
+  },
+
+  /** 本文の下ごしらえ (消毒の前): SVG の表紙の image を img に、epub:type を data-epub-type に、xml:lang を lang に */
+  prepare(from: Element) {
+    const d = from.ownerDocument;
+    for (const svg of elementsNamed(from, 'svg')) {
+      const im = elementsNamed(svg, 'image')[0];
+      if (!im) continue;
+      const href = im.getAttributeNS(NS_XLINK, 'href') || im.getAttribute('href') || im.getAttribute('xlink:href') || '';
+      const img = d.createElementNS('http://www.w3.org/1999/xhtml', 'img');
+      img.setAttribute('src', href);
+      img.setAttribute('alt', svg.getAttribute('aria-label') || '');
+      img.setAttribute('class', 'epub-svg-image');
+      if (svg.parentNode) svg.parentNode.replaceChild(img, svg);
+    }
+    const all = [from].concat(Array.from(from.getElementsByTagName('*')));
+    for (const e of all) {
+      const t = attrNs(e, NS_OPS, 'type');
+      if (t) e.setAttribute('data-epub-type', t);
+      const lang = e.getAttributeNS(NS_XML, 'lang');
+      if (lang && !e.getAttribute('lang')) e.setAttribute('lang', lang);
+      const st = e.getAttribute('style');
+      if (st) e.setAttribute('style', renameEpubProps(st));
+    }
+  },
+  /** SVG が読む順に入っているとき: 中の image だけを出す (SVG そのものは通さない) */
+  svgPage(src: string): Document {
+    const x = new DOMParser().parseFromString(src, 'image/svg+xml');
+    const out = document.implementation.createHTMLDocument('');
+    const ims = elementsNamed(x, 'image');
+    for (const im of ims) {
+      const img = out.createElement('img');
+      img.setAttribute('src', im.getAttributeNS(NS_XLINK, 'href') || im.getAttribute('href') || '');
+      img.setAttribute('alt', '');
+      out.body.appendChild(img);
+    }
+    return out;
+  },
+  markMissing(im: Element) {
+    const alt = im.getAttribute('alt') || '';
+    const s = im.ownerDocument.createElement('span');
+    s.className = 'epub-missing';
+    s.textContent = alt ? '[画像: ' + alt + ']' : '[画像を出せません]';
+    if (im.parentNode) im.parentNode.replaceChild(s, im);
+  },
+  /** style 属性の値を整える (url( などがあれば null) */
+  cleanInlineStyle(v: string): string | null {
+    const probe = document.createElement('span');
+    probe.style.cssText = v;
+    const t = probe.style.cssText;
+    if (/url\(|image-set\(|image\(|var\(|expression|@import|\\/i.test(t)) return null;
+    return t;
+  },
+
+  /** CSS を @import の先から順に集める (それぞれの起点のパスを持つ) */
+  async collectCss(b: EpubBook, path: string, out: { text: string; base: string }[], depth: number) {
+    if (depth > EPUB_CSS_IMPORT_DEPTH || !b.has(path) || out.some(c => c.base === path && depth > 0)) return;
+    let text: string;
+    try { text = decodeXml(await b.bytes(path, EPUB_PART_BYTES)).replace(/^\s*@charset\s+"[^"]*"\s*;/i, ''); }
+    catch (e) { ignored('読めない CSS は使わない', e); return; }
+    const sp = splitImports(text);
+    for (const u of sp.imports) { const r = resolvePath(path, u); if (r) await EpubView.collectCss(b, r.path, out, depth + 1); }
+    out.push({ text: sp.css, base: b.entryName(path) });
+  },
+  /** CSS の文字から、影の木に入れる CSSStyleSheet を作る。url( は書庫の blob: に替え、替えられない宣言は捨てる */
+  async makeSheet(css: string, base: string, res: (p: string) => Promise<Res>): Promise<CSSStyleSheet | null> {
+    const sheet = new CSSStyleSheet();
+    try { sheet.replaceSync(renameEpubProps(css)); } catch (e) { ignored('読めない CSS は使わない', e); return null; }
+    await EpubView.cleanRules(sheet.cssRules, base, res, (i: number) => sheet.deleteRule(i));
+    return sheet;
+  },
+  async cleanRules(rules: CSSRuleList, base: string, res: (p: string) => Promise<Res>, del: (i: number) => void) {
+    for (let i = rules.length - 1; i >= 0; i--) {
+      const r = rules[i] as any;
+      try {
+        if (typeof CSSImportRule !== 'undefined' && r instanceof CSSImportRule) { del(i); continue; }
+        if (r instanceof CSSStyleRule) {
+          const s = scopeSelector(r.selectorText);
+          if (s !== r.selectorText) r.selectorText = s;
+        }
+        if (r.style) await EpubView.cleanStyle(r.style, base, res);
+        if (r.cssRules && typeof r.deleteRule === 'function') await EpubView.cleanRules(r.cssRules, base, res, (j: number) => r.deleteRule(j));
+        else if (r.cssRules && typeof r.deleteRule !== 'function') del(i);   // 中身を消せない入れ子 (知らない規則) は丸ごと捨てる
+      } catch (e) { ignored('直せない規則は捨てる', e); try { del(i); } catch (e2) { ignored('捨てられない規則は残る (検査は済み)', e2); } }
+    }
+  },
+  async cleanStyle(st: CSSStyleDeclaration, base: string, res: (p: string) => Promise<Res>) {
+    const names: string[] = [];
+    for (let i = 0; i < st.length; i++) names.push(st.item(i));
+    for (const n of names) {
+      const v = st.getPropertyValue(n);
+      if (n.startsWith('--') || /var\(|image-set\(|(^|[^-\w])image\(|expression/i.test(v)) { st.removeProperty(n); continue; }
+      if (!/url\(/i.test(v)) continue;
+      const nv = await EpubView.rewriteUrls(v, base, res);
+      if (nv === null) st.removeProperty(n);
+      else st.setProperty(n, nv, st.getPropertyPriority(n));
+    }
+    // 略記 (background など) が var( を含むと、個別の性質の値は空で、略記の形でだけ残る。略記の名前を拾って捨てる
+    const BAD = /var\(|url\(\s*(?!["']?blob:)|image-set\(|expression/i;
+    let left = st.cssText;
+    for (let k = 0; k < 64 && BAD.test(left); k++) {
+      const m = /(?:^|;)\s*([a-z-]+)\s*:[^;]*?(?:var\(|url\(\s*(?!["']?blob:)|image-set\(|expression)/i.exec(left);
+      if (!m) break;
+      const before = st.cssText;
+      st.removeProperty(m[1]);
+      left = st.cssText;
+      if (left === before) break;
+    }
+    // ここまでで消せない url( が残るなら、規則の宣言を全部捨てる (blob: に替えたものは残してよい)
+    if (/url\(\s*(?!["']?blob:)/i.test(st.cssText) || /var\(|image-set\(|expression/i.test(st.cssText)) st.cssText = '';
+  },
+  /** 値の中の url(...) を書庫の blob: に替える。替えられないものがあれば null */
+  async rewriteUrls(v: string, base: string, res: (p: string) => Promise<Res>): Promise<string | null> {
+    const re = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/gi;
+    const found: { m: string; u: string }[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(v))) found.push({ m: m[0], u: cssUnescape(m[1] ?? m[2] ?? m[3] ?? '') });
+    if (!found.length) return null;
+    let out = v;
+    for (const f of found) {
+      let url: string | null = null;
+      if (/^data:(image|font)\//i.test(f.u)) url = f.u;
+      else {
+        const r = resolvePath(base, f.u);
+        if (r) url = (await res(r.path)).url;
+      }
+      if (!url) return null;
+      out = out.split(f.m).join('url("' + url.replace(/["\\\n\r]/g, '') + '")');
+    }
+    return out;
+  },
+
+  /** 組み立てた章を画面に入れる */
+  mount(built: { node: HTMLElement; sheets: CSSStyleSheet[]; urls: string[]; fixed: { w: number; h: number } | null }) {
+    const sh = EpubView.setup();
+    const old = EpubView.urls;
+    EpubView.urls = built.urls;
+    const scroller = document.createElement('div');
+    scroller.className = 'epub-scroll';
+    scroller.tabIndex = 0;
+    scroller.setAttribute('aria-label', '本文');
+    const node = document.adoptNode(built.node);
+    sh.adoptedStyleSheets = [EpubView.baseSheet as CSSStyleSheet].concat(built.sheets);
+    EpubView.fixedSize = built.fixed;
+    if (built.fixed) {
+      const stage = document.createElement('div');
+      stage.className = 'epub-fixed-stage';
+      const page = document.createElement('div');
+      page.className = 'epub-fixed-page';
+      page.style.width = built.fixed.w + 'px';
+      page.style.height = built.fixed.h + 'px';
+      page.appendChild(node);
+      stage.appendChild(page);
+      scroller.appendChild(stage);
+    } else scroller.appendChild(node);
+    sh.replaceChildren(scroller);
+    EpubView.scroller = scroller;
+    scroller.addEventListener('wheel', (e) => EpubView.onWheel(e), { passive: false });
+    // 縦書きか: 本の CSS が決めた writing-mode を見る
+    const body = node.querySelector('.epub-body') || node;
+    const wm = getComputedStyle(body as Element).writingMode || '';
+    EpubView.vertical = !built.fixed && /^vertical|^sideways/.test(wm) && !/lr$/.test(wm);
+    scroller.classList.toggle('is-vertical', EpubView.vertical);
+    EpubView.applyScale();
+    for (const u of old) URL.revokeObjectURL(u);
+  },
+  /** 文字の大きさ・画像の大きさの上限・固定レイアウトの縮みを今の窓に合わせる */
+  applyScale() {
+    const sc = EpubView.scroller;
+    if (!sc) return;
+    const h = EpubView.host.clientHeight || 600, w = EpubView.host.clientWidth || 800;
+    const fx = EpubView.fixedSize;
+    if (fx) {
+      const page = sc.querySelector<HTMLElement>('.epub-fixed-page'), stage = sc.querySelector<HTMLElement>('.epub-fixed-stage');
+      const k = Math.min((w - 16) / fx.w, (h - 16) / fx.h) * EpubView.scale;
+      if (page && stage) {
+        page.style.transform = 'scale(' + k + ')';
+        stage.style.width = Math.round(fx.w * k) + 'px';
+        stage.style.height = Math.round(fx.h * k) + 'px';
+        stage.style.marginTop = Math.max(8, Math.round((h - fx.h * k) / 2)) + 'px';
+      }
+      return;
+    }
+    sc.style.fontSize = Math.round(EpubView.scale * 100) + '%';
+    sc.style.setProperty('--epub-img-max', Math.max(120, (EpubView.vertical ? w : h) - 64) + 'px');
+  },
+  zoomBy(f: number) { EpubView.scale = Math.max(0.5, Math.min(4, EpubView.scale * f)); EpubView.applyScale(); },
+  fit() { EpubView.scale = 1; EpubView.applyScale(); },
+  actual() { EpubView.fit(); },
+
+  syncToc() {
+    const b = EpubView.book;
+    if (!b) return;
+    const n = b.entryName(b.pkg.spine[EpubView.index].path);
+    const k = b.toc.findIndex(t => t.path && b.entryName(t.path) === n);
+    EpubView.tocSel.value = k >= 0 ? String(k) : '';
+  },
+  scrollToFrag(frag: string) {
+    const sh = EpubView.shadow;
+    if (!sh || !frag) return;
+    const t = sh.getElementById(frag) || sh.querySelector('[name="' + CSS.escape(frag) + '"]');
+    if (t) (t as HTMLElement).scrollIntoView({ block: 'start', inline: 'start' });
+  },
+  /** 送りの箱の端へ (end: 終わりへ)。縦書きでは右が初め */
+  scrollEdge(end: boolean) {
+    const sc = EpubView.scroller;
+    if (!sc) return;
+    if (EpubView.vertical) sc.scrollLeft = end ? -(sc.scrollWidth - sc.clientWidth) : 0;
+    else sc.scrollTop = end ? sc.scrollHeight : 0;
+  },
+  /** 読む向きの、今の位置 (0..max) と最大 */
+  pos(): { at: number; max: number; page: number } {
+    const sc = EpubView.scroller as HTMLElement;
+    if (EpubView.vertical) return { at: Math.abs(sc.scrollLeft), max: sc.scrollWidth - sc.clientWidth, page: sc.clientWidth };
+    return { at: sc.scrollTop, max: sc.scrollHeight - sc.clientHeight, page: sc.clientHeight };
+  },
+  /** 読む向きに d (画素。正が先) だけ送る */
+  scrollBy(d: number) {
+    const sc = EpubView.scroller;
+    if (!sc) return;
+    if (EpubView.vertical) sc.scrollLeft -= d;
+    else sc.scrollTop += d;
+  },
+  onWheel(e: WheelEvent) {
+    if (!EpubView.vertical || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    EpubView.scrollBy(e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? EpubView.pos().page : 1));
+  },
+  /** キー (start.ts から)。受けたら true */
+  key(e: KeyboardEvent): boolean {
+    if (!EpubView.book || !EpubView.scroller || EpubView.el.style.display === 'none') return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    const t = e.target as HTMLElement;
+    if (t && t.closest && t.closest('select, input, textarea, #sidebar, #settings-pop, #print-pop, #attr-host, [role="menu"], [role="dialog"], [role="listbox"]')) return false;
+    const p = EpubView.pos();
+    const page = Math.max(40, Math.round(p.page * 0.9));
+    const n = EpubView.book.pkg.spine.length;
+    switch (e.key) {
+      case 'PageDown':
+        if (p.at >= p.max - 2) { if (EpubView.index < n - 1) void EpubView.go(EpubView.index + 1); }
+        else EpubView.scrollBy(page);
+        return true;
+      case 'PageUp':
+        if (p.at <= 2) { if (EpubView.index > 0) void EpubView.go(EpubView.index - 1, '', true); }
+        else EpubView.scrollBy(-page);
+        return true;
+      case 'ArrowDown': EpubView.scrollBy(48); return true;
+      case 'ArrowUp': EpubView.scrollBy(-48); return true;
+      case 'End': EpubView.scrollEdge(true); return true;
+      default: return false;
+    }
+  },
+  onClick(e: MouseEvent) {
+    const a = (e.composedPath() as Element[]).find(x => x && x.nodeType === 1 && (x as Element).localName === 'a') as HTMLElement | undefined;
+    if (!a) return;
+    const inner = a.getAttribute('data-epub-href'), out = a.getAttribute('data-epub-out');
+    if (!inner && !out) return;
+    e.preventDefault();
+    if (out) { window.open(out, '_blank', 'noopener,noreferrer'); return; }
+    const h = (inner as string).indexOf('#');
+    void EpubView.goPath((inner as string).slice(0, h), (inner as string).slice(h + 1));
+  },
+
+  clear() {
+    for (const u of EpubView.urls) URL.revokeObjectURL(u);
+    EpubView.urls = [];
+    if (EpubView.shadow) { EpubView.shadow.replaceChildren(); EpubView.shadow.adoptedStyleSheets = EpubView.baseSheet ? [EpubView.baseSheet] : []; }
+    EpubView.scroller = null;
+    EpubView.index = 0;
+    EpubView.target = -1;
+    EpubView.vertical = false;
+    EpubView.fixedSize = null;
+  },
+  dispose() {
+    EpubView.gen++;
+    EpubView.req++;
+    EpubView.clear();
+    EpubView.book = null;
+    EpubView.file = null;
+    const sel = document.getElementById('epub-toc');
+    if (sel) sel.replaceChildren();
+  },
+  statusText(file: Blob | null): string {
+    const b = EpubView.book;
+    if (!b || file !== EpubView.file) return '';
+    const n = b.pkg.spine.length;
+    return '<span class="sb-sep">│</span><span class="sb-k">' + EpubSpineSource.kind() + '</span> ' + (EpubView.index + 1) + ' / ' + n +
+      (EpubView.vertical ? '<span class="sb-sep">│</span>縦書き' : '') + (b.pkg.fixed ? '<span class="sb-sep">│</span>固定レイアウト' : '');
+  }
+};
+/** CSS の文字列の \ の書き方を戻す (\" \\ \41 など) */
+function cssUnescape(s: string): string {
+  return s.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_m, hex: string, ch: string) => hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10FFFF) || 0xFFFD) : ch);
+}
+export const EpubView = EpubView_;
+export type { EpubTocEntry };
+// 章を下端のページ送りの帯で送る (固定レイアウトの本はページ)
+export const EpubSpineSource = {
+  count: () => EpubView.book ? EpubView.book.pkg.spine.length : 0,
+  index: () => EpubView.target >= 0 ? EpubView.target : EpubView.index,
+  label: (i: number) => EpubView.labelOf(i),
+  go: (i: number) => EpubView.go(i),
+  kind: () => EpubView.book && EpubView.book.pkg.fixed ? 'ページ' : '章'
+};
