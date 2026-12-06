@@ -3,6 +3,7 @@ import type { BundledSource, BundledUrl } from '../../../common/bundled-code';
 import { OOXML_LIB_IMPORT_DEPTH } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
+import { base64ToBytes, bytesToBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -43,20 +44,14 @@ export const OoxmlLib = {
         await whenParsed();   // 【追加 0.380】埋め込みを読み終えるまで待つ
         const el = pageEl('qd-ooxml-pack');
         const b64 = el.textContent.replace(/\s+/g, '');
-        const bin = atob(b64);
-        const gz = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
+        const gz = base64ToBytes(b64);   // 【変更 0.1241】ブラウザ内蔵の解き方があれば使う
         if (typeof DecompressionStream === 'undefined') throw new Error('このブラウザでは同梱のライブラリを展開できません (DecompressionStream がありません)。');
         const u8 = new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const hl = u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24);
         const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
         const base = 4 + hl;
         const dec = new TextDecoder();
-        const toB64 = (b: Uint8Array) => {
-          let out = '';
-          for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000) as unknown as number[]);
-          return btoa(out);
-        };
+        const toB64 = bytesToBase64;   // 【変更 0.1241】ブラウザ内蔵の Uint8Array.prototype.toBase64 があれば使う
         const files: Record<string, { t: string; s: string }> = {};
         for (const [name, e] of Object.entries(head)) {
           const part = u8.subarray(base + (e as any).o, base + (e as any).o + (e as any).n);

@@ -9,9 +9,10 @@ import { bundled, runBundledScript } from '../common/bundled-code';
 import { occtScriptSource } from '../common/lib-patches.mjs';
 import glueGz from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw';
 import { convertOcct, OcctResult } from './convert';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1241】
 
 const unpack = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return new TextDecoder().decode(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 

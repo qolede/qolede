@@ -5,6 +5,7 @@
 import { FormatError, UserError } from '../common/errors';
 import { W2D_EXPANDED_BYTES } from '../common/limits';
 import { Expanded, InflateEngine, useInflateEngine } from './inflate';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1241】
 
 interface InflateExports {
   memory: WebAssembly.Memory;
@@ -46,7 +47,7 @@ export async function inflateEngineFromWasm(wasm: BufferSource) {
 export async function prepareInflate(pack: string | null | undefined) {
   if (!pack) return false;
   try {
-    const gz = Uint8Array.from(atob(pack), c => c.charCodeAt(0));
+    const gz = base64ToBytes(pack);
     const wasm = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     useInflateEngine(await inflateEngineFromWasm(wasm));
     return true;

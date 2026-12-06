@@ -9,6 +9,7 @@
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?raw';
+import { base64ToBytes } from './base64';   // 【追加 0.1241】
 
 interface SevenzMod {
   memory: WebAssembly.Memory;
@@ -25,7 +26,7 @@ export interface SevenzItem { name: string; size: number; dir: boolean; encrypte
 export interface SevenzOut { index: number; data: Uint8Array; why: number }
 
 const unpack = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 let modPromise: Promise<SevenzMod> | null = null;

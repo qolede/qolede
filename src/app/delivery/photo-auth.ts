@@ -6,6 +6,7 @@ import { FileInfo } from '../shell/file-info';   // 【変更 0.450】0.449 ま�
 import { Svgz } from '../formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from '../base/file-rec';
 import { TreeAuth } from './tree-auth';
+import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
 // imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)
 export interface AuthResult {
@@ -237,10 +238,7 @@ export const PhotoAuth = {
     return out;
   },
   b64(s: string) {
-    const bin = atob(s.replace(/\s+/g, ''));
-    const u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    return u8;
+    return base64ToBytes(s);   // 【変更 0.1241】
   },
   // SVG の中で id の付いた <g> の最初の埋め込み JPEG を取り出す
   // 【変更 0.200】SVG を XML として読み、その <g> の中の <image> だけを見る (コードレビュー_0199 の 2)。

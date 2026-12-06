@@ -16,6 +16,7 @@ import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../.
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../common/limits';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 /** 先頭の印から分かる JPEG の作り */
 export interface JpegKind { sof: number; precision: number; components: number; width: number; height: number; arithmetic: boolean; lossless: boolean; orientation: number }
@@ -62,7 +63,7 @@ export const needsCheck = (k: JpegKind | null) => !!k && (k.arithmetic || k.loss
 interface LjtDecoder { getEncodedBuffer(n: number): Uint8Array; decode(): void; getFrameInfo(): { width: number; height: number; bitsPerSample: number; componentCount: number }; getDecodedBuffer(): Uint8Array; delete(): void }
 interface LjtMod { JPEGDecoder: new () => LjtDecoder }
 const unpack = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 let modPromise: Promise<LjtMod> | null = null;

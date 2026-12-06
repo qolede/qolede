@@ -18,6 +18,7 @@ import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_C
 import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 0.529】
 import lazGlue from '../../../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../../../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -358,7 +359,7 @@ let lazPromise: Promise<LazPerfMod> | null = null;
 function loadLazPerf(): Promise<LazPerfMod> {
   if (!lazPromise) {
     lazPromise = (async () => {
-      const bin = Uint8Array.from(atob(lazWasmB64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+      const bin = base64ToBytes(lazWasmB64);
       // 【変更 0.515】new Function をやめ、同梱の接続部をモジュールとして読む (本体で文字からコードを作らない。接続部の中にも Function・eval は無い)。
       // Blob URL でなく data: URL にしたのは、単体試験の Node でも同じ道を通すため
       const m = await importBundled(bundledDataUrl(bundled(lazGlueModule(lazGlue))));

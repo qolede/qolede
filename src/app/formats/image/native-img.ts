@@ -25,6 +25,7 @@
 import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from './native-img-samples';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 export type NativeFmt = 'jxl' | 'heic' | 'avif' | 'tiff' | 'jxr' | 'jp2';
 export type ImgRoute = 'browser' | 'self';
@@ -101,7 +102,7 @@ export function judgeProbe(r: ProbeLoad, want: { width: number; height: number }
   return { ok: true, why: '大きさ・色・向きが見本どおり' };
 }
 export function sampleBlob(fmt: NativeFmt): Blob {
-  const u8 = Uint8Array.from(atob(NATIVE_IMG_SAMPLES[fmt].b64), c => c.charCodeAt(0));
+  const u8 = base64ToBytes(NATIVE_IMG_SAMPLES[fmt].b64);
   return new Blob([u8], { type: MIME[fmt] });
 }
 /** 見本を loader で読ませて判定する (例外・時間切れは「できない」) */

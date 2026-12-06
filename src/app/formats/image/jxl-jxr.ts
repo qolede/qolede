@@ -25,6 +25,7 @@ import { rgbaToBmp } from '../../../tiff/bmp';
 import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
 import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw';
 import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 export type JxKind = 'jxl' | 'jxr';
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
@@ -201,7 +202,7 @@ export async function readJxHead(file: Blob): Promise<JxHead | null> {
 
 // ---- 部品を起こす (開いたときに初めて。失敗したら次にまた起こし直す) ----
 const unpack = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 // wasm は data: URL や fetch で読ませず、展開したバイト列から起こす (locateFile は接続部が URL を組み立てないため。起こすのは common/bundled-code の startEmscripten)
