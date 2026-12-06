@@ -395,6 +395,26 @@ export class DwgHelpers {
     return out.length ? out : null;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1149】R2004 形式 (R2004・R2010 以降) のページの表 (仕様書 4.4)。(ページの番号 RL・大きさ RL) を並べ、番号が負 (空き) なら
+  // 16 バイト続く。ページの位置は 0x100 から大きさを足していく。0.1148 までは大きさが負・0 でも足し、位置が負になったページを
+  // subarray が「ファイルの終わりから数えた位置」として読んで、黙って別の所を展開した (LibreDWG 0.15 の GHSA-c8cq = 確かめていない
+  // ページの表の位置で範囲の外を読んだのと同じ型)。大きさが 0 以下、またはファイルの終わりを越えたところで表を打ち切る
+  // (ページの数もファイルの大きさまでになる)
+  static readPageMap(mapData: Uint8Array, fileLength: number): { id: number; addr: number; size: number }[] {
+    const mapBuf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
+    const pages: { id: number; addr: number; size: number }[] = [];
+    let addr = 0x100, pos = 0;
+    while (pos + 8 <= mapData.length) {
+      const pageNum = mapBuf.getInt32(pos, true), secSize = mapBuf.getInt32(pos + 4, true);
+      pos += 8;
+      if (pageNum <= 0 && pos + 16 <= mapData.length) pos += 16;
+      if (!(secSize > 0) || addr >= fileLength) break;
+      pages.push({ id: pageNum, addr, size: secSize });
+      addr += secSize;
+    }
+    return pages;
+  }
+  // -------------------------------------------------------------------------------------------------
   // 【追加 0.1145】オブジェクトの頭の大きさ (MS、仕様書 2.6・20.1)。15 ビットずつの語を、上の 0x8000 が立っている間つなぐ。
   // オブジェクトの大きさは 32 ビットに収まるので、語は 3 つまで (45 ビット)。3 つ目にまで 0x8000 が立っていれば壊れている。
   // 0.1144 までは R2004 以降で語の数を見ず、0xFF が並ぶ所を指すハンドルごとに区画の終わりまで読み進んだ。すべてのハンドルを開く
