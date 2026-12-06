@@ -20,6 +20,7 @@ export const LIBJPEG_TURBO = { name: '@cornerstonejs/codec-libjpeg-turbo-8bit', 
 export const OPENJPEG = { name: '@cornerstonejs/codec-openjpeg', version: '1.3.6' };   // 【追加 0.1123】大きな JPEG 2000 を縮めた解像度で復号する。接続部の末尾に export default を足すだけ
 export const MEDIABUNNY_AC3 = { name: '@mediabunny/ac3', version: '1.66.5' };   // 【追加 0.1125】AVCHD の音 (AC-3) の復号。mediabunny の import 3 か所だけを本体の mediabunny に向ける
 export const OCCT = { name: '@sunbox/occt-import-js', version: '0.0.29' };   // 【追加 0.756】STEP・IGES・BREP。【変更 0.1127】OCCT 8.0 のフォーク (0.1126 までは本家 occt-import-js 0.0.23)。ES モジュールの形を tools/occt-pack.mjs がクラシックに直す
+export const IFCOPENSHELL = { name: '@ifcopenshell/wasm', version: '0.9.0' };   // 【追加 0.1128】web-ifc で形が取れなかった IFC の物だけを取り直す予備 (形の計算は manifold)。ES モジュールの形と new Function を tools/ios-pack.mjs が直す
 export const PPTJS = { name: '@file-viewer/ppt', version: '1.0.2' };   // 【追加 0.1082】PowerPoint 97-2003 (.ppt) の予備の読み取り。書き換えない
 export const DOCJS = { name: '@file-viewer/doc', version: '3.3.7' };   // 【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り。書き換えない (Vite で 1 つにまとめるだけ)
 
@@ -150,6 +151,37 @@ export const OCCT_NO_EVAL = [
       'var rv=kind===1?new func(...vals):func.call(...vals);' +
       'if(!retType.isVoid)return emval_returnValue(retType,destructorsRef,rv)};' },
 ];
+/** 【追加 0.1128】IfcOpenShell 0.9.0 の接続部 (Emscripten、詰めて書かれた ES モジュール) にも、embind が new Function で関数を
+ * 組み立てる所が 2 つある (OCCT_NO_EVAL と同じ役目。変数の名前は詰めた後の 1 字)。CSP に 'unsafe-eval' が無いので、tools/ios-pack.mjs が
+ * 同梱の前に文字を使わない関数に置き換える。見つからない・2 つ以上あれば pack を止める (版を上げたときに気付くように)。
+ *   invoker: craftInvokerFunction(e 名前, _ 引数の型, t クラス, E 呼び出し口, S 本体, r 非同期) の中。o = this を渡すか、N = 後片付けの積み、
+ *            n = 戻り値あり、l = 引数の数、c = 戻り値の型、g = this の型。生成される本文 (createJsInvoker) と同じ順に呼ぶ。
+ *   emval-invoker: __emval_create_invoker(e, _, t 種類) の中。o = 引数を読む関数、E = 引数 1 つの幅 (8)、a = 戻り値を C++ に渡す関数、S = 戻り値の型。
+ *            種類 0 は関数を呼ぶ、1 はメソッド、2 は new、3 は (引数, …) の式 (最後の引数の値)。 */
+export const IOS_NO_EVAL = [
+  { id: 'invoker',
+    find: 'var d=createJsInvoker(_,o,n,r)(...p);return createNamedFunction(e,d)}',
+    replace: 'var d=function(...A){var D=N?[]:null,w=[S];o&&w.push(g.toWireType(D,this));for(var k=0;k<l;++k)w.push(_[k+2].toWireType(D,A[k]));' +
+      'var rv=E(...w);if(N)runDestructors(D);else for(var q=o?1:2;q<_.length;++q)_[q].destructorFunction!==null&&_[q].destructorFunction(w[q===1?1:o?q:q-1]);' +
+      'return n?c.fromWireType(rv):void 0};return createNamedFunction(e,d)}' },
+  { id: 'emval-invoker',
+    find: 'var c=new ' + 'Function(Object.keys(N),l)(...Object.values(N))',   // 2 つに分けるのは、src に new Function の文字を置かない決まり (code-gen.test) のため
+    replace: 'var c=function(h,mn,dr,args){var v=o.map((f,k)=>f(args+k*E)),tv=Emval.toValue,rv;' +
+      'switch(t){case 0:rv=tv(h)(...v);break;case 1:{var ob=tv(h);rv=ob[getStringOrSymbol(mn)](...v)}break;case 2:rv=new(tv(h))(...v);break;case 3:rv=v[v.length-1];break}' +
+      'return S.isVoid?void 0:emval_returnValue(a,dr,rv)}' },
+];
+/** 【追加 0.1128】IfcOpenShell の接続部 (ES モジュールのまま) の new Function を使う所 (IOS_NO_EVAL) を置き換える。
+ * 見つからない・2 つ以上あるときは止める
+ * @param {string} glue
+ * @returns {string} */
+export function iosGlueSource(glue) {
+  for (const p of IOS_NO_EVAL) {
+    const at = glue.indexOf(p.find);
+    if (at < 0 || glue.indexOf(p.find, at + 1) >= 0) throw new Error('IfcOpenShell の接続部の置き換え先が見つかりません: ' + p.id);
+    glue = glue.slice(0, at) + p.replace + glue.slice(at + p.find.length);
+  }
+  return glue;
+}
 /** 【追加 0.756】occt-import-js の接続部 (UMD) を、読み込むと factory (occtimportjs) を self.QdBundledResult に置く本文にする。
  * 【変更 0.1016】new Function を使う所 (OCCT_NO_EVAL) を置き換える。見つからない・2 つ以上あるときは止める (版を上げたときに気付くように)
  * @param {string} glue

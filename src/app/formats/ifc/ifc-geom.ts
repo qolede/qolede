@@ -16,6 +16,7 @@ import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?raw
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
+import type { IosElem } from '../../../ios/convert';
 
 type Vec<T> = { size(): number; get(i: number): T };
 type Placed = { color: { x: number; y: number; z: number; w: number }; geometryExpressID: number; flatTransformation: number[] };
@@ -108,6 +109,10 @@ export interface IfcGeomResult {
   lines: Float32Array[];   // 線形 (x, y, z の並び。高さが z)
   /** 【追加 0.1112】予備の形の計算部品の数え。checked: 調べた引き算のひと続き、open: そのうち開いた縁が残った、kept: 予備の結果を採った */
   reserve: { checked: number; open: number; kept: number } | null;
+  /** 【追加 0.1128】web-ifc が原点へ寄せた分の行列 (高さが y の座標、列の順に 16 個)。IfcOpenShell で取り直した形を同じ所に置くのに使う */
+  coord: number[] | null;
+  /** 【追加 0.1128】IfcOpenShell で取り直して描いた物の数 (formats/ifc/ifc-view が書く) */
+  ios?: number;
 }
 
 const yieldNow = () => new Promise<void>(r => setTimeout(r, 0));
@@ -154,7 +159,7 @@ export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlign
     return n;
   });
   if (model < 0) throw new Error('web-ifc がファイルを開けませんでした');
-  const res: IfcGeomResult = { elems: 0, tris: 0, empty: [], failed: [], rest: 0, stopped: '', lines: [], reserve: null };
+  const res: IfcGeomResult = { elems: 0, tris: 0, empty: [], failed: [], rest: 0, stopped: '', lines: [], reserve: null, coord: null };
   const opaque = new Writer(false, b => sink.batch(b)), trans = new Writer(true, b => sink.batch(b));
   let t0 = performance.now();
   let i = 0;
@@ -178,6 +183,9 @@ export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlign
   opaque.flush(); trans.flush();
   if (hasAlignment && !res.stopped) {
     try { res.lines = readAlignments(mod, model); } catch (e) { console.warn('IFC の線形:', e); }
+  }
+  if (!res.stopped) {
+    try { res.coord = Array.from(mod.GetCoordinationMatrix(model)); } catch (e) { /* 寄せた分が取れなければ予備の取り直しはしない */ }
   }
   sink.progress(ids.length, ids.length);
   closeModel(mod, model);
@@ -255,6 +263,38 @@ function addElement(mod: WebIfcMod, model: number, id: number, res: IfcGeomResul
   res.tris += tris;
   sink.element({ id, ord, tris, box });
   return true;
+}
+
+/** 【追加 0.1128】IfcOpenShell で取り直した物 (src/ios/convert の IosElem) を、web-ifc の物の後ろの通し番号 (ord) で描く形にして渡す。
+ *  頂点の並びは web-ifc の物と同じ (位置 3f・法線 3f・色 4ub・通し番号 1f)。渡した物の数と三角形の数を返す */
+export function addReserveElems(list: IosElem[], firstOrd: number, sink: IfcGeomSink) {
+  const opaque = new Writer(false, b => sink.batch(b)), trans = new Writer(true, b => sink.batch(b));
+  let ord = firstOrd, tris = 0;
+  for (const e of list) {
+    if (!e.tris) continue;
+    const box: IfcElem['box'] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const pt of e.parts) {
+      const w = pt.alpha ? trans : opaque, nv = pt.pos.length / 3;
+      w.room(nv, nv);
+      const base = w.nV;
+      for (let v = 0; v < nv; v++) {
+        const o = (base + v) * 8, b = (base + v) * IFC_VERTEX_BYTES + 24;
+        const x = pt.pos[v * 3], y = pt.pos[v * 3 + 1], z = pt.pos[v * 3 + 2];
+        w.f[o] = x; w.f[o + 1] = y; w.f[o + 2] = z;
+        w.f[o + 3] = pt.nrm[v * 3]; w.f[o + 4] = pt.nrm[v * 3 + 1]; w.f[o + 5] = pt.nrm[v * 3 + 2];
+        w.u.set(pt.rgba.subarray(v * 4, v * 4 + 4), b);
+        w.f[o + 7] = ord;
+        w.idx[w.nI + v] = base + v;
+        if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (z < box[2]) box[2] = z;
+        if (x > box[3]) box[3] = x; if (y > box[4]) box[4] = y; if (z > box[5]) box[5] = z;
+      }
+      w.nI += nv; w.nV += nv;
+    }
+    sink.element({ id: e.id, ord, tris: e.tris, box });
+    ord++; tris += e.tris;
+  }
+  opaque.flush(); trans.flush();
+  return { elems: ord - firstOrd, tris };
 }
 
 // 線形は面にならない (IfcAlignment は形を持たない) ので、web-ifc が計算した 3D の線を重ねる。
