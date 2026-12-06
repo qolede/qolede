@@ -16,6 +16,7 @@
 // CSP を締めるときに見直すのは、この一覧と下の関数だけでよい。
 // ほかの分野を import しない。
 
+import { ownedUrl } from './dispose';   // 【追加 0.1249】
 declare const brand: unique symbol;
 /** 同梱の定数から作ったスクリプトの本文 */
 export type BundledSource = string & { readonly [brand]: 'source' };
@@ -30,16 +31,15 @@ export function bundled(s: string): BundledSource { return s as BundledSource; }
 export function runBundledScript(src: BundledSource): unknown {
   const g = self as unknown as { importScripts?: (u: string) => void; QdBundledResult?: unknown };
   if (typeof g.importScripts !== 'function') throw new Error('runBundledScript はクラシックな Worker の中でだけ使えます');
-  const url = bundledBlobUrl(src);
+  using tmp = ownedUrl(bundledBlobUrl(src));   // 【変更 0.1249】抜けるときに手放す
   try {
     delete g.QdBundledResult;
-    g.importScripts(url);
+    g.importScripts(tmp.url);
     const v = g.QdBundledResult;
     if (v === undefined) throw new Error('同梱のスクリプトが値を置きませんでした');
     return v;
   } finally {
     delete g.QdBundledResult;
-    URL.revokeObjectURL(url);
   }
 }
 export function bundledBlobUrl(src: BundledSource): BundledUrl {

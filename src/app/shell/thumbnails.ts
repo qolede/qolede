@@ -1,3 +1,4 @@
+import { blobUrl } from '../../common/dispose';
 import { EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
@@ -871,13 +872,13 @@ export const OfficeThumb = {
       '<foreignObject x="0" y="0" width="100%" height="100%">' +
       '<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:' + w + 'px;height:' + h +
       'px;overflow:hidden;background:#fff;">' + xml + '</div></foreignObject></svg>';
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-    try {
+    using tmp = blobUrl(new Blob([svg], { type: 'image/svg+xml' }));   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally)
+    {
       const img: any = await new Promise((resolve, reject) => {
         const im = new Image();
         im.onload = () => resolve(im);
         im.onerror = () => reject(new Error('縮小画像を作れませんでした (SVG)。'));
-        im.src = url;
+        im.src = tmp.url;
       });
       const k = Math.min(1, px / Math.max(w, h));
       const out = document.createElement('canvas');
@@ -889,8 +890,6 @@ export const OfficeThumb = {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, out.width, out.height);
       return out;
-    } finally {
-      URL.revokeObjectURL(url);
     }
   },
   // 覚えておいた画像 (または作った画像) を、タイルのキャンバスへ px の正方形に収めて描く
