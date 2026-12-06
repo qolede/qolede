@@ -332,6 +332,31 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.351】LineMark の行で改行するか。縦書きの文書では使わない (N_A4TT3_23_28_10.JTD は縦書きの 3 段組で、一太郎の 1 行は
   // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
   const useLineMark = !!(fm && fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical));   // 表があって横書きで組む縦書きの文書も
+  // 【追加 0.1203】約物の連続: 閉じの約物 (、。）」 など) の次に閉じか開きの約物 (（「 など) が続けば、前の字を半角の幅にする
+  // (ezpzfile-jtd 0.5.4。一太郎ビューアは「す。（車」を 1 字分短く組む)。CSS の .jtd-yk (字間を 0.5 字減らす)。
+  // Chrome の詰め (text-spacing-trim) は書体に詰めの情報 (halt・chws) があるときだけ効き、MS 明朝では効かないので、CSS で切って自前でそろえる
+  const trimMarks = (el: HTMLElement) => {
+    const CLOSE = '、。，．）」』】〕〉》', OPEN = '（「『【〔〈《';
+    const chars: { t: Text; i: number; c: string }[] = [];
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
+      const par = n.parentElement;
+      if (par && par.closest('.jtd-sx, rt, .jtd-fit, .jtd-sp')) { chars.push({ t: n, i: -1, c: '' }); continue; }
+      const d = n.data;
+      for (let i = 0; i < d.length; i++) chars.push({ t: n, i, c: d[i] });
+    }
+    const hits: { t: Text; i: number }[] = [];
+    for (let k = 0; k + 1 < chars.length; k++) if (chars[k].i >= 0 && CLOSE.includes(chars[k].c) && chars[k + 1].c && (CLOSE + OPEN).includes(chars[k + 1].c)) hits.push(chars[k]);
+    // 後ろから包む (前の位置がずれない)
+    for (let k = hits.length - 1; k >= 0; k--) {
+      const { t, i } = hits[k];
+      if (i + 1 < t.data.length) t.splitText(i + 1);
+      const one = i > 0 ? t.splitText(i) : t;
+      const sp = htmlEl('span', 'jtd-yk');
+      one.replaceWith(sp);
+      sp.appendChild(one);
+    }
+  };
   const fParaEl = (p: JtdxPara) => {
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
@@ -487,6 +512,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       el.appendChild(node);
     }
     if (!el.textContent) el.appendChild(document.createTextNode('\u200b'));
+    else if (ps) trimMarks(el);
     return el;
   };
   // 【追加 0.1025】脚注 1 つの段落 (頭に番号)
