@@ -1,5 +1,6 @@
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
+import { XClip } from './xclip';   // 【追加 0.1185】
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
@@ -211,6 +212,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (list && SortEnts.apply(list, t)) drawOrder = true;
       }
     } catch (e) { ParseWarn.skip('DxfReader.sortEnts', e); }
+    // 【追加 0.1185】ブロックの切り抜き (XCLIP)
+    try { XClip.attach([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], XClip.fromDxf(objs)); } catch (e) { ParseWarn.skip('DxfReader.xclip', e); }
     // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
     const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);

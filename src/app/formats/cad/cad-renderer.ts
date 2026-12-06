@@ -53,6 +53,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
+  declare _inClip: boolean;   // 【追加 0.1185】切り抜きの中で描いている
   declare _layerAlpha: number | undefined;   // 【追加 0.1182】いま描いている画層の不透明度
   declare _viewBounds: any;
   declare _sheetRect: any;
@@ -1768,6 +1769,24 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 決めてから種類ごとの描画に振り分ける、という役割分担にしている。
   renderEntity(ent: CadEntity, layerColor: CadColor, compositionScale = 1.0) {
     const ctx = this.ctx;
+    // 【追加 0.1185】ブロックの切り抜き (XCLIP) の付いた図形は、境界の多角形 (入れ子なら全部) で切り抜いて描く
+    const clips = this._inClip ? undefined : DocumentPostProcessor.clips.get(ent);
+    if (clips) {
+      ctx.save();
+      for (const poly of clips) {
+        ctx.beginPath();
+        poly.forEach((q, i) => { const p = this.toScreen(q.x, q.y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+        ctx.closePath();
+        ctx.clip();
+      }
+      this._inClip = true;
+      try { this.renderEntity(ent, layerColor, compositionScale); } finally {
+        this._inClip = false;
+        ctx.restore();
+        this._lastLineWidth = undefined; this._lastColor = undefined; this._lastDashKey = undefined;   // restore で戻った ctx の状態と控えを合わせる
+      }
+      return;
+    }
     // サムネイルかどうかに関わらず常に適用する（以前はサムネイルのみだった）
     // 【変更 0.115】色の解決もテーマに従う。背景を黒にしたのに
     // 「白地向けの色」で描くと、白い線が黒地に沈んで見えなくなる。
