@@ -41,7 +41,8 @@ export function readAcDsSolids(u: Uint8Array): Map<bigint, Uint8Array> {
     list.push(local);
     bySeg.set(s, list);
   }
-  let total = 0;
+  const byPos = new Map<number, Uint8Array | null>();
+  let total = 0, pageWork = 0;   // 【追加 0.1148】pageWork = 読んだ大きな塊のページの数
   for (const [s, locals] of bySeg) {
     try {
       const start = at(s), sh = seg(start);
@@ -51,23 +52,34 @@ export function readAcDsSolids(u: Uint8Array): Map<bigint, Uint8Array> {
       for (const h of heads) {
         try {
           const p = dataStart + h.off;
+          // 【追加 0.1148】同じデータを指す記録 (ハンドルの重複など) は 1 度だけ読み、結果を使い回す
+          if (byPos.has(p)) { const d = byPos.get(p); if (d) out.set(h.handle, d); continue; }
+          byPos.set(p, null);
           const size = u32(p);
           let data: Uint8Array | null = null;
           if (size === 0xbb106bb1) {
+            // 【修正 0.1148】ページを先に確かめてから確保する。0.1147 までは記録の大きさ (64 MB まで) をまず確保してからページを読み、
+            // ページの足りない記録を並べた細工で、記録ごとに 64 MB を確保しては捨てた (LibreDWG 0.15 の CVE-2026-63474・GHSA-2m5x =
+            // 展開の器の大きさと記録の大きさが食い違ったのと同じ型)。ページは段 1 つずつで、図面の中で 2 度使われないので、
+            // 読むページの数は全部で段の数まで (同じページの並びを指す記録を並べても、記録の数 × ページの数にならない)。空のページは壊れている
             const whole = u64(p + 4), pages = u32(p + 12);
             if (whole > CAD_ACIS_BYTES) continue;
             chk(p + 36, pages * 8);
-            data = new Uint8Array(whole);
+            const parts: [number, number][] = [];
             let len = 0;
             for (let k = 0; k < pages; k++) {
+              if (++pageWork > segCount) return out;
               const ps = at(u32(p + 36 + k * 8));
               const psz = u64(ps + HEAD + 24);
-              if (psz > whole - len) throw new RangeError('AcDs の塊が大きさを越えた');
+              if (!(psz > 0 && psz <= whole - len)) throw new RangeError('AcDs の塊のページの大きさが正しくない');
               chk(ps + HEAD + 32, psz);
-              data.set(u.subarray(ps + HEAD + 32, ps + HEAD + 32 + psz), len);
+              parts.push([ps + HEAD + 32, psz]);
               len += psz;
             }
-            if (len !== whole) continue;
+            if (len !== whole || total + whole > CAD_ACIS_BYTES * 4) continue;
+            data = new Uint8Array(whole);
+            len = 0;
+            for (const [q, n] of parts) { data.set(u.subarray(q, q + n), len); len += n; }
           } else {
             if (size > CAD_ACIS_BYTES) continue;
             chk(p + 4, size);
@@ -76,6 +88,7 @@ export function readAcDsSolids(u: Uint8Array): Map<bigint, Uint8Array> {
           if (!isSab(data)) continue;
           total += data.length;
           if (total > CAD_ACIS_BYTES * 4) return out;
+          byPos.set(p, data);
           out.set(h.handle, data);
         } catch { /* この記録は飛ばす */ }
       }

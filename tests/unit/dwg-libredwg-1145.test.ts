@@ -5,6 +5,7 @@ import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { FormatError } from '../../src/common/errors';
+import { readAcDsSolids } from '../../src/cad-engine/dwg-acds';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { ParseWarn } from '../../src/cad-engine/model';
 
@@ -119,4 +120,38 @@ test('0.1147 DXF の下向きのだ円弧 (210 = 0,0,-1) の 42 が 1e20 でも�
     '210', '0', '220', '0', '230', '-1', '40', '0.5', '41', '0', '42', '1e20', '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
   const doc: any = await DxfReader.parse(new TextEncoder().encode(dxf).buffer, 'e.dxf');
   expect(doc.entities().length).toBe(1);
+});
+
+// ---- 0.1148 データの保管庫 (AcDs) の大きな塊 ----
+/** 段 0 = 段の表、段 1 = データの表 (n 件、みな段 2 の記録 0 を指す)、段 2 = データ (大きな塊 1 つ)、段 3 = ページ (1 バイト) */
+function acdsBig(n: number, whole: number, pages: number) {
+  const S0 = 64, S1 = 160, S2 = S1 + 56 + n * 12, S3 = S2 + 48 + 32 + 128 + 40 + pages * 8;
+  const u = new Uint8Array(S3 + 48 + 32 + 8), dv = new DataView(u.buffer);
+  const put32 = (p: number, v: number) => dv.setUint32(p, v, true);
+  const put64 = (p: number, v: number) => dv.setBigUint64(p, BigInt(v), true);
+  const segHead = (p: number, idx: number, size: number, objAlign = 0) => { put32(p + 8, idx); put32(p + 16, size); put32(p + 36, objAlign); };
+  put32(24, S0); put32(32, 4); put32(40, 1);
+  segHead(S0, 0, 96);
+  [S0, S1, S2, S3].forEach((o, i) => put64(S0 + 48 + i * 12, o));
+  segHead(S1, 1, 96); put32(S1 + 48, n);
+  for (let i = 0; i < n; i++) { put32(S1 + 56 + i * 12, 2); put32(S1 + 60 + i * 12, 0); }
+  segHead(S2, 2, 384, 5);
+  put64(S2 + 48 + 8, 0xd65); put32(S2 + 48 + 16, 0);
+  const D = S2 + 80;
+  put32(D, 0xbb106bb1); put64(D + 4, whole); put32(D + 12, pages);
+  for (let k = 0; k < pages; k++) put32(D + 36 + k * 8, 3);
+  segHead(S3, 3, 64); put64(S3 + 48 + 24, 1); u[S3 + 48 + 32] = 0x41;
+  return u;
+}
+describe('0.1148 データの保管庫 (AcDs) の大きな塊', () => {
+  test('ページの無い 64 MB の塊を 2,000 の記録が指しても、何も返さずすぐ終わる', () => {
+    const t0 = performance.now();
+    expect(readAcDsSolids(acdsBig(2000, 64 * 1024 * 1024, 0)).size).toBe(0);
+    expect(performance.now() - t0).toBeLessThan(3000);
+  });
+  test('同じページを 20 万回並べた塊を 2,000 の記録が指しても、すぐ終わる (記録の数 × ページの数を読まない)', () => {
+    const t0 = performance.now();
+    expect(readAcDsSolids(acdsBig(2000, 200000, 200000)).size).toBe(0);
+    expect(performance.now() - t0).toBeLessThan(3000);
+  });
 });
