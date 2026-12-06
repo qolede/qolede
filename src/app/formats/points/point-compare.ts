@@ -336,3 +336,75 @@ export function volumeBetween(pos: Float32Array, n: number, org: number[], cell:
   }
   return { cell, cells, area: cells * A, fill, cut, fillArea: fa, cutArea: ca };
 }
+
+// ---- 【追加 0.1142】最も近い点との距離 (C2C、3D) ----
+
+/** 点群を平面の升に分けて持つ (升ごとの点の番号)。最も近い点を、近い升から順に探す */
+export class NearIndex {
+  i0 = 0; j0 = 0; nx = 0; ny = 0;
+  start: Uint32Array; items: Uint32Array;
+  constructor(public pos: Float32Array, n: number, public org: number[], public cell: number, use?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (use && !use(i)) continue;
+      const x = pos[i * 3], y = pos[i * 3 + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (!(x1 >= x0)) { this.start = new Uint32Array(1); this.items = new Uint32Array(0); return; }
+    for (;;) {
+      this.i0 = Math.floor((x0 + org[0]) / this.cell); this.j0 = Math.floor((y0 + org[1]) / this.cell);
+      this.nx = Math.floor((x1 + org[0]) / this.cell) - this.i0 + 1; this.ny = Math.floor((y1 + org[1]) / this.cell) - this.j0 + 1;
+      if (this.nx * this.ny <= maxCells) break;
+      this.cell *= 2;
+    }
+    const NC = this.nx * this.ny, cnt = new Uint32Array(NC + 1), at = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      if (use && !use(i)) continue;
+      const c = (Math.floor((pos[i * 3 + 1] + org[1]) / this.cell) - this.j0) * this.nx + Math.floor((pos[i * 3] + org[0]) / this.cell) - this.i0;
+      at[i] = c; cnt[c + 1]++;
+    }
+    for (let c = 0; c < NC; c++) cnt[c + 1] += cnt[c];
+    this.start = cnt;
+    this.items = new Uint32Array(cnt[NC]);
+    const fill = cnt.slice(0, NC);
+    for (let i = 0; i < n; i++) if (at[i] >= 0) this.items[fill[at[i]]++] = i;
+  }
+  /**
+   * 世界座標 (X, Y, Z) に最も近い点との距離。上 (Z が近い点より高い) を正にする。maxDist より遠ければ NaN。
+   * 近い升の輪から順に見て、見つけた距離より輪が遠くなったら止める
+   */
+  nearest(X: number, Y: number, Z: number, maxDist: number): number {
+    const c = this.cell, ci = Math.floor(X / c) - this.i0, cj = Math.floor(Y / c) - this.j0;
+    const R = Math.ceil(maxDist / c);
+    let best = maxDist * maxDist, dz = 0, found = false;
+    const p = this.pos, o = this.org;
+    for (let r = 0; r <= R; r++) {
+      if (found && (r - 1) * c >= Math.sqrt(best)) break;
+      for (let j = cj - r; j <= cj + r; j++) {
+        if (j < 0 || j >= this.ny) continue;
+        const edge = j === cj - r || j === cj + r;
+        for (let i = ci - r; i <= ci + r; i += edge ? 1 : 2 * r || 1) {
+          if (i < 0 || i >= this.nx) continue;
+          const k = j * this.nx + i;
+          for (let q = this.start[k]; q < this.start[k + 1]; q++) {
+            const t = this.items[q] * 3;
+            const ex = p[t] + o[0] - X, ey = p[t + 1] + o[1] - Y, ez = p[t + 2] + o[2] - Z;
+            const d2 = ex * ex + ey * ey + ez * ez;
+            if (d2 <= best) { best = d2; dz = -ez; found = true; }
+          }
+        }
+      }
+    }
+    if (!found) return NaN;
+    const d = Math.sqrt(best);
+    return dz < 0 ? -d : d;
+  }
+}
+
+/** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
+export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number) {
+  for (let i = i0; i < i1; i++) {
+    const d = ref.nearest(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1], pos[i * 3 + 2] + org[2], maxDist);
+    out[i] = isFinite(d) ? d : NO_DIFF;
+  }
+}

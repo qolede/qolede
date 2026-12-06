@@ -5,13 +5,14 @@
 //   ・集計: 数・平均・標準偏差・最大・最小・規格値の内の割合。升 (1 m など) ごとに平均した集計。ヒストグラム。CSV で保存
 //   ・点群の x・y が面の (東, 北) と入れ替わっている (測量の X=北・Y=東) かは、面に入る点の数で自動で決める
 //   ・【追加 0.1075】相手に別の点群 (前の測量など) も選べる。点ごとに「点の高さ − 相手の点群の升の高さの平均」(高さの差)
+//   ・【追加 0.1142】相手が点群のときは、比べ方に「最も近い点との距離 (3D、C2C)」も選べる (壁・構造物など、真上から見て重なる所)
 //   ・【追加 0.1075】土量: 升ごとに今の点群の平均と相手 (面・点群) の高さの差から、盛土・切土の体積と面積
 // 画面の点群 (PointView) とは CompareHost でつなぐ。計算は少しずつ行い、画面を止めない。
 // =================================================================================================
 import { AppState } from '../../base/app-state';
 import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
-import { HeightGrid, TinIndex, autoCell, cloudDiffRange, detectFlip, diffRgb, diffStats, diffStatsCsv, isNoDiff, surfaceDiffRange, surfaceMesh, volumeBetween } from './point-compare';
+import { HeightGrid, NearIndex, TinIndex, autoCell, c2cRange, cloudDiffRange, detectFlip, diffRgb, diffStats, diffStatsCsv, isNoDiff, surfaceDiffRange, surfaceMesh, volumeBetween } from './point-compare';
 import type { DiffStats, Volume } from './point-compare';
 import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
@@ -49,6 +50,8 @@ export class ComparePanel {
   ref: PointSet | null = null;        // 【追加 0.1075】相手の点群
   refGrid: HeightGrid | null = null;
   private refKey = '';                // 相手の升を作ったときの隠した分類
+  method: 'z' | 'c2c' = 'z';          // 【追加 0.1142】相手が点群のときの比べ方
+  private methodSel: HTMLSelectElement | null = null;
   title = '';
   idx: TinIndex | null = null;
   flip = false;
@@ -96,7 +99,12 @@ export class ComparePanel {
     surfSel.addEventListener('change', () => this.useSurface(Number(surfSel.value)));
     const status = mk('div', '', 'pv-cmp-status'); status.setAttribute('role', 'status');
     this.status = status;
-    s1.append(r1, surfSel, status);
+    // 【追加 0.1142】相手が点群のときの比べ方
+    const methodSel = mk('select'); methodSel.title = '相手の点群との比べ方'; methodSel.setAttribute('aria-label', '比べ方'); methodSel.hidden = true;
+    for (const [v, t] of [['z', '高さの差 (真上から、土量も)'], ['c2c', '最も近い点との距離 (3D)']]) { const o = mk('option', t); o.value = v; methodSel.appendChild(o); }
+    methodSel.addEventListener('change', () => { this.method = methodSel.value as 'z' | 'c2c'; void this.useCloud(); });
+    this.methodSel = methodSel;
+    s1.append(r1, surfSel, methodSel, status);
     el.appendChild(s1);
     src.addEventListener('change', () => { const c = this.cands[Number(src.value)]; if (c) void this.load(c); });
 
@@ -109,7 +117,7 @@ export class ComparePanel {
     for (const c of CELLS) { const o = mk('option', c ? '升 ' + c + ' m' : '升なし'); o.value = String(c); if (c === this.cell) o.selected = true; cellSel.appendChild(o); }
     cellSel.addEventListener('change', () => { this.cell = Number(cellSel.value); this.refresh(); });
     const showSel = mk('select'); showSel.title = '描く点'; showSel.setAttribute('aria-label', '描く点');
-    for (const [v, t] of [['0', 'すべての点'], ['1', '面の外を隠す'], ['2', '規格値の外だけ']]) { const o = mk('option', t); o.value = v; showSel.appendChild(o); }
+    for (const [v, t] of [['0', 'すべての点'], ['1', '相手の無い点を隠す'], ['2', '規格値の外だけ']]) { const o = mk('option', t); o.value = v; showSel.appendChild(o); }
     showSel.addEventListener('change', () => { this.show = Number(showSel.value); this.host.changed(); });
     const ml = mk('label', undefined, 'pv-row');
     const mc = mk('input'); mc.type = 'checkbox'; mc.checked = this.drawMesh;
@@ -203,6 +211,7 @@ export class ComparePanel {
     if (!alive() || !list) return;
     if (!list.length) { this.status.textContent = f.name + ' には面 (Surface の三角形) がありません'; return; }
     this.ref = null; this.refGrid = null;
+    if (this.methodSel) this.methodSel.hidden = true;
     this.surfaces = list;
     this.title = f.name;
     this.surfSel.textContent = '';
@@ -277,6 +286,7 @@ export class ComparePanel {
     const my = ++this.gen;
     const alive = () => my === this.gen;
     this.k = -1; this.surfSel.hidden = true; this.surfaces = []; this.idx = null;
+    if (this.methodSel) this.methodSel.hidden = false;
     this.host.mesh(null);
     this.status.textContent = f.name + ' を読んでいます';
     let ps: PointSet | null;
@@ -305,11 +315,16 @@ export class ComparePanel {
     await new Promise(r => setTimeout(r, 0));
     if (!alive()) return;
     const shown = hid.size ? (i: number) => !hid.has(cls ? cls[i] : 0) : null;
-    const grid = new HeightGrid(ref.pos, ref.n, ref.org, autoCell(ref.min, ref.max, ref.n), shown);
+    if (this.methodSel) { this.methodSel.hidden = false; this.methodSel.value = this.method; }
+    const c2c = this.method === 'c2c', cell0 = autoCell(ref.min, ref.max, ref.n);
+    const grid = c2c ? null : new HeightGrid(ref.pos, ref.n, ref.org, cell0, shown);
+    const near = c2c ? new NearIndex(ref.pos, ref.n, ref.org, cell0, shown) : null;
+    const maxDist = Math.max(1, cell0 * 10);   // これより遠い点は「相手の無い点」
     const out = new Float32Array(ps.n);
-    const STEP = 1 << 18;
+    const STEP = c2c ? 1 << 16 : 1 << 18;
     for (let i = 0; i < ps.n; i += STEP) {
-      cloudDiffRange(ps.pos, ps.org, grid, out, i, Math.min(ps.n, i + STEP));
+      if (near) c2cRange(ps.pos, ps.org, near, maxDist, out, i, Math.min(ps.n, i + STEP));
+      else if (grid) cloudDiffRange(ps.pos, ps.org, grid, out, i, Math.min(ps.n, i + STEP));
       if (i + STEP < ps.n) {
         this.status.textContent = name + ' と比べています ' + Math.round(i / ps.n * 100) + '%';
         await new Promise(r => setTimeout(r, 0));
@@ -324,7 +339,7 @@ export class ComparePanel {
       return;
     }
     this.refGrid = grid; this.diff = out;
-    this.status.textContent = name + ' (点群。升 ' + grid.cell + ' m の高さの平均と比べる' + (hid.size ? '、隠した分類は相手でも除く' : '') + ')';
+    this.status.textContent = name + (grid ? ' (点群。升 ' + grid.cell + ' m の高さの平均と比べる' : ' (点群。最も近い点との距離、上が正。' + maxDist + ' m より遠い点は相手なし') + (hid.size ? '、隠した分類は相手でも除く' : '') + ')';
     this.host.apply(out);
     this.refresh();
   }
@@ -342,18 +357,19 @@ export class ComparePanel {
     const shown = this.host.shown();
     const st = diffStats(d, ps.n, this.tol, this.cell, ps.pos, shown);
     this.stats = st;
-    const vol = volumeBetween(ps.pos, ps.n, ps.org, this.cell || 1, shown, d);
+    // 【変更 0.1142】最も近い点との距離では土量を出さない (高さの差でないため)
+    const vol = this.ref && this.method === 'c2c' ? null : volumeBetween(ps.pos, ps.n, ps.org, this.cell || 1, shown, d);
     this.vol = vol;
     const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtLen(Math.abs(r), 3); };
     const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString() + ' %' : '—';
     const lines = [
-      '比べた点 ' + st.n.toLocaleString() + (st.outside ? ' ・ 面の外 ' + st.outside.toLocaleString() : ''),
+      '比べた点 ' + st.n.toLocaleString() + (st.outside ? ' ・ ' + (this.ref ? '相手の無い点 ' : '面の外 ') + st.outside.toLocaleString() : ''),
       st.n ? '平均 ' + sg(st.mean) + U + ' ・ 標準偏差 ' + fmtLen(st.sd, 3) + U : '面の上の点がありません',
       st.n ? '最小 ' + sg(st.min) + ' ・ 最大 ' + sg(st.max) + U : '',
       st.n ? '規格値 ±' + Math.round(this.tol * 1000) + ' mm の内 ' + pc(st.within, st.n) + ' (' + st.within.toLocaleString() + ' 点)' : ''
     ];
     if (st.cells && st.cells.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString() + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
-    if (vol.cells) {
+    if (vol && vol.cells) {
       const m3 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 100 ? 2 : 1 }) + ' m³';
       lines.push('土量 (升 ' + vol.cell + ' m、' + vol.area.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m²): 盛土 ' + m3(vol.fill) + ' ・ 切土 ' + m3(vol.cut) + ' ・ 差し引き ' + (vol.fill - vol.cut >= 0 ? '+' : '−') + m3(Math.abs(vol.fill - vol.cut)));
     }
