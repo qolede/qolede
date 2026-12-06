@@ -29,6 +29,7 @@ import { GeoMap } from '../formats/geo/geo-map';
 import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
+import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加 0.1190】
 export const FileInfo = {
   fmt(bytes: number) {
     if (bytes < 1024) return bytes + ' B';
@@ -69,6 +70,14 @@ export const FileInfo = {
     for (let j = k + 1; j < rows.length && FileInfo.JTD_TAGS.includes(tagOf(rows[j])); j++) old.push(rows[j]);
     rows[k].insertAdjacentHTML('afterend', safeSanitize(FileInfo.jtdRows(c)));
     old.forEach(r => r.remove());
+  },
+  // 【追加 0.1190】図面の名前の行 (SXF と、図面のフォルダの TIF・JPG)。地質 (BORING の下) は地質の図面種類の表を先に引く
+  cadNameRow(fileData: FileRec, rasterOnly = false) {
+    const f = fileData.file as (File & { customPath?: string }) | null;
+    const path = (f && (f.customPath || f.webkitRelativePath)) || '';
+    if (rasterOnly && !path.split('/').slice(0, -1).some(s => CAD_FOLDER.test(s))) return '';
+    const label = cadNameLabel(fileData.name, /(^|\/)BORING\//i.test(path));
+    return label ? FileInfo.row('図面の名前', label) : '';
   },
   row(tag: string, val: unknown) {
     if (val === undefined || val === null || val === '') return '';
@@ -214,6 +223,8 @@ export const FileInfo = {
       } else {
         html += FileInfo.row('形式', ext === 'p21' ? 'SXF (P21 / STEP物理ファイル)' : 'SXF (SFC / フィーチャコメント形式)');
       }
+      // 【追加 0.1190】CAD 製図基準の名前 (001D0PL1-平面図.P21) から図面番号・ライフサイクル・図面種類・改訂履歴を読んで出す
+      html += FileInfo.cadNameRow(fileData);
       if (!sxfBytes) return html;
       const txt = new TextDecoder('shift_jis').decode(sxfBytes);
       if (ext === 'sfz' || ext === 'p2z') {
@@ -311,6 +322,7 @@ export const FileInfo = {
     } else if (ext === 'tif' || ext === 'tiff') {
       const le = u8[0] === 0x49 && u8[1] === 0x49;
       html += FileInfo.row('形式', 'TIFF');
+      html += FileInfo.cadNameRow(fileData, true);   // 【追加 0.1190】図面のフォルダのラスタ
       html += FileInfo.row('バイト順', le ? 'リトルエンディアン (II)' : 'ビッグエンディアン (MM)');
       if (TiffPager.fileData === fileData) {
         if (TiffPager.count) html += FileInfo.row('ページ数', TiffPager.count + ' ページ');
@@ -353,6 +365,7 @@ export const FileInfo = {
       }
     } else if (['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext)) {
       html += FileInfo.row('形式', 'JPEG');
+      html += FileInfo.cadNameRow(fileData, true);   // 【追加 0.1190】図面のフォルダのラスタ
       // 【追加 0.104】JPEG だけ画素数が出ていなかった。
       const px = await FileInfo.pixelSize(fileData);
       if (px) html += FileInfo.row('画素数', px.w + ' × ' + px.h + ' px (' + FileInfo.megaPixels(px.w, px.h) + ')');

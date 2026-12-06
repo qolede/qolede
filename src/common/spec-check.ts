@@ -17,7 +17,7 @@
 // =================================================================================================
 
 import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
-import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadNameIssues } from './cad-name';   // 【追加 0.1189】
+import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
 
 export type SpecLevel = 'error' | 'warn' | 'info';
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
@@ -213,6 +213,9 @@ export function specCheck(inp: SpecInput): SpecResult {
     if (!refs) referenced.set(folderUp, refs = new Set());
     const serials = new Map<string, number[]>();
     let media = NaN, mediaAll = NaN;
+    // 【追加 0.1190】図面管理ファイルで足した図面種類の略語 (<追加図面種類…> の 2 字)
+    const extraKinds = new Set<string>();
+    walk(rootEl, el => { const nm = el.localName || el.nodeName; const t = (el.textContent || '').trim(); if (!el.children.length && /追加図面種類/.test(nm) && /^[0-9A-Z]{2}$/.test(t)) extraKinds.add(t); });
     walk(rootEl, el => {
       const name = el.localName || el.nodeName;
       const kids = Array.from(el.children);
@@ -224,6 +227,17 @@ export function specCheck(inp: SpecInput): SpecResult {
         const k = kids.find(c => (c.localName || c.nodeName) === r);
         if (!k) note('error:req', '必須の項目 <' + r + '> がありません (<' + name + '> の中)');
         else if (!k.children.length && !(k.textContent || '').trim() && dtd!.get(r)?.pcdata) note('warn:empty', '必須の項目 <' + r + '> が空です');
+      }
+      // 【追加 0.1190】図面管理ファイルの 図面情報: 図面番号と、図面ファイル名の先頭 3 字 (CAD 製図基準 1-5-2) の食い違い。完成図の改訂履歴。
+      // 図面種類の略語が基準の表にも 追加図面種類 にも無いもの
+      if (name === '図面情報') {
+        const fn = baseOf(leafText(el, '図面ファイル名').replace(/\\/g, '/')), no = leafText(el, '図面番号').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+        const n = fn ? cadName(fn) : null;
+        if (n) {
+          if (/^\d{1,3}$/.test(no) && Number(no) !== Number(n.number)) note('warn:cadno', '<図面番号> 「' + no + '」 と図面ファイル名 ' + fn + ' の図面番号 (先頭の 3 字 ' + n.number + ') が合いません');
+          if (/DRAWINGF\/$/.test(folderUp) && n.rev !== 'Z') note('info:cadrev', '完成図 ' + fn + ' の改訂履歴が ' + n.rev + ' です (CAD 製図基準では最終成果は Z)');
+          if (!cadKindName(n.kind, /(^|\/)BORING\//.test(folderUp)) && !extraKinds.has(n.kind)) note('info:cadkind', '図面ファイル名 ' + fn + ' の図面種類 ' + n.kind + ' が、CAD 製図基準の表にも <追加図面種類> にもありません');
+        }
       }
       if (!leaf || !v) return;
       if (DATE_TAG.test(name) && !validDate(v)) note('warn:date', '<' + name + '> の日付 「' + v + '」 が CCYY-MM-DD の形ではありません');
@@ -573,6 +587,10 @@ const FIXES: [RegExp, string][] = [
 ];
 // 【追加 0.1044】PDF の下見の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
 FIXES.push(
+  // 【追加 0.1190】
+  [/^<図面番号> .* と図面ファイル名/, '表題欄の図面番号に合わせて、<図面番号> か図面ファイル名の先頭 3 字のどちらかを直してください'],
+  [/^完成図 .* の改訂履歴が/, '完成図として納める最終の図面なら、ファイル名の 8 字目 (改訂履歴) を Z にしてください'],
+  [/^図面ファイル名 .* の図面種類 .* が、CAD 製図基準の表にも/, '基準の表に無い図面種類を使うときは、図面管理ファイルの <追加図面種類> に略語と概要を書いてください'],
   // 【追加 0.1189】
   [/^図面のファイル名/, 'CAD 製図基準 (1-5-2〜1-5-4) の形に直してください。例 001D0PL1-○○区間平面図.P21 (図面番号 3 字・ライフサイクル S/D/C/M・整理番号・図面種類 2 字・改訂履歴、続けて「-」と図面名。全体 64 字以下)'],
   [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください']
