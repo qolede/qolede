@@ -398,7 +398,8 @@ export const FileInfo = {
         odc: 'OpenDocument グラフ (ODC)', fodc: 'OpenDocument グラフ (フラット XML、FODC)',   // 【追加 0.854】
         odf: 'OpenDocument 数式 (ODF)', fodf: 'OpenDocument 数式 (フラット XML、FODF)',   // 【追加 0.855】
         odm: 'OpenDocument マスター文書 (ODM)', fodm: 'OpenDocument マスター文書 (フラット XML)',
-        'flat-docx': 'Word 文書 (フラット XML)', 'flat-pptx': 'PowerPoint プレゼンテーション (フラット XML)', 'flat-xlsx': 'Excel ブック (フラット XML)' };   // 【追加 0.1136】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
+        'flat-docx': 'Word 文書 (フラット XML)', 'flat-pptx': 'PowerPoint プレゼンテーション (フラット XML)', 'flat-xlsx': 'Excel ブック (フラット XML)',   // 【追加 0.1136】
+        xmlss: 'Excel XML スプレッドシート 2003 (SpreadsheetML)' };   // 【追加 0.1137】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};

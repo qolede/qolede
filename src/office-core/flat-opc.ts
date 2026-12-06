@@ -8,6 +8,7 @@
 // 部品の XML は、元の文字を切り出して使う (読み直して書き出すと、名前空間の宣言などが変わることがあるため)。
 // =================================================================================================
 import { crc32 } from '../common/zip';
+import { isSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 
 /** 先頭の文字 (数 KB) から、フラット XML の Office 文書の種類を見分ける。違えば null */
 export function flatOpcKind(head: string): 'docx' | 'pptx' | 'xlsx' | null {
@@ -110,6 +111,12 @@ const decodeXmlBytes = (b: Uint8Array) => (b[0] === 0xFF && b[1] === 0xFE) ? new
 /** 先頭のバイト列 (8 KB ほど) から、フラット XML の Office 文書の種類を見分ける (UTF-8・UTF-16) */
 export function flatOpcKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | null {
   return flatOpcKind(decodeXmlBytes(head.subarray(0, 8192 & ~1)));
+}
+
+/** 【追加 0.1137】.xml の Office 文書の種類 (フラット XML は docx・pptx・xlsx、XML スプレッドシート 2003 は xmlss)。違えば null */
+export function officeXmlKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | 'xmlss' | null {
+  const h = decodeXmlBytes(head.subarray(0, 8192 & ~1));
+  return flatOpcKind(h) || (isSpreadsheetMl(h) ? 'xmlss' : null);
 }
 
 /** フラット XML のバイト列を、docx・pptx・xlsx の ZIP にする (種類が違えば null) */
