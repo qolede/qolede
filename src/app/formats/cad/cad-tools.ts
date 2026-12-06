@@ -197,7 +197,7 @@ export const CadTools = {
     return g;
   },
   clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.renderResult(); CadTools.redraw(); },
-  redraw() { const r = CadTools.r as any; if (r && r._queueDraw) r._queueDraw(); },
+  redraw() { const r = CadTools.r as any; if (r && r._queueOverlay) r._queueOverlay(); else if (r && r._queueDraw) r._queueDraw(); },   // 【変更 0.1169】印だけ
   // ---- 押した点 ----
   pick(e: PointerEvent): MPt | null {
     const r = CadTools.r as any;

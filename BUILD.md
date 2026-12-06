@@ -71,6 +71,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | base/prelude | ページの部品を引く (pageEl・must)、トースト、文字の置き換え。画面の部品を import しない |
 | base/view-prefs | 表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ、JWW の線の色 (JwwColor。0.758 から。⚙ の「JWW の線の色」で印刷向けと jw_cad の画面の色を切り替える)。0.444 から (0.443 までは 00-prelude) |
 | formats/cad/cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
+| formats/cad/cad-grid | 図形の格子の索引 (CadGrid)。拡大したとき画面にかかる図形だけを調べる。0.1169 から |
 | base/file-rec | 読み込んだファイルの一覧の型 (FileRec・ScanFile・ThumbTask)、fileOf。0.408 から |
 | base/app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
 | shell/thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |

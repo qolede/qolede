@@ -102,7 +102,7 @@ export const DmView = {
       const [wx, wy] = r._screenToWorld(vx, vy);
       const st: DmState = r.dmState;
       st.sel = DmView.pick(st, wx, wy, DmView.PICK_PX / r.view.scale, (name: string) => { const l = r.doc && r.doc.layers()[name]; return !l || l.visible !== false; });
-      r._queueDraw();
+      r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
       DmView.show(r, st);
     });
   },
