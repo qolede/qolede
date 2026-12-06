@@ -1,4 +1,5 @@
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
+import { SortEnts } from './sortents';   // 【追加 0.1184】
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
@@ -200,6 +201,16 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const blocks = this.parseBlocks(sections['BLOCKS'] || []);
     const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
     const modelEntities = entResult.modelEntities;
+    // 【追加 0.1184】描く順 (SORTENTSTABLE) で、空間・ブロックの図形を並べ替える
+    let drawOrder = false;
+    try {
+      for (const t of SortEnts.fromDxf(objs)) {
+        const name = (this._blockRecHandles || {})[t.owner] || '';
+        const list = /^\*model_space$/i.test(name) ? modelEntities : /^\*paper_space$/i.test(name) ? entResult.paperEntities
+          : name ? (blocks[name] || blocks[Object.keys(blocks).find(k => k.toUpperCase() === name.toUpperCase()) || ''])?.entities() : null;
+        if (list && SortEnts.apply(list, t)) drawOrder = true;
+      }
+    } catch (e) { ParseWarn.skip('DxfReader.sortEnts', e); }
     // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
     const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);
@@ -216,6 +227,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (fallback) paperLayouts.push(fallback);
     }
     const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+    if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
     // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
     try { const g = GeoDataReader.fromDxf(objs); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
     return doc;

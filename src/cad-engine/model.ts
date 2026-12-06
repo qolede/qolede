@@ -1350,6 +1350,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sima?: import('./sima').SimaMeta;   // 【追加 0.956】SIMA の点・画地・縦断・横断 (SimaReader)
   declare _dm?: import('./dm').DmMeta;   // 【追加 0.957】数値地形図データ (DM) の図郭・要素の属性 (DmReader)
   declare _geo?: CadGeoData;   // 【追加 0.1183】地理的位置 (GEODATA)
+  declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
   declare _blocks: Record<string, CadBlock>;

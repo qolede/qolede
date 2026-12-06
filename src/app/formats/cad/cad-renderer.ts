@@ -410,7 +410,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 部分図・作図部品の配置のレイヤを隠したときは、中身 (別のレイヤの図形) も隠すので、展開した図形ごとに配置のレイヤを控える
     // 【変更 0.977】WIPEOUT (背景の色で塗って下を隠す) のある図面も定義の順に描く。レイヤごとにまとめると、後ろにある別のレイヤの文字を
     // 隠し、前にある後回しのレイヤの図形を隠さなかった。ビューポートの中 (仕分け先が別) もその仕分け先の中の順に描く
-    this._seqOf = doc._sxfOrder || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;
+    this._seqOf = doc._sxfOrder || doc._drawOrder || CadRenderer.hasWipeout(doc) ? new WeakMap() : null;   // 【変更 0.1184】描く順 (SORTENTSTABLE) のある図面も列の順に
     this._sxfSeq = this._seqOf ? [] : null;
     if (this._sxfSeq) this._seqOf!.set(this._byLayerCache, this._sxfSeq);
     this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
