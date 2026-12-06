@@ -50,7 +50,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | OpenJPEG (PDFium の中) | BSD-2-Clause | [github.com/uclouvain/openjpeg](https://github.com/uclouvain/openjpeg) | PDF の中の JPEG 2000 |
 | libpng (PDFium の中) | PNG Reference Library License | [libpng.org/pub/png/libpng.html](https://www.libpng.org/pub/png/libpng.html) | PDF の中の画像 |
 | zlib (PDFium の中) | zlib License | [zlib.net](https://zlib.net/) | PDF の中の圧縮 |
-| Noto Sans JP (一部の文字) | Apache-2.0 | [github.com/notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) | PDF の日本語の表示を補う書体 |
+| BIZ UDゴシック (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-gothic](https://github.com/googlefonts/morisawa-biz-ud-gothic) | PDF の日本語 (埋め込まれていないゴシック) の表示を補う書体 (0.1129 から。0.1128 までは Noto Sans JP、Apache-2.0) |
 | BIZ UD明朝 (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-mincho](https://github.com/googlefonts/morisawa-biz-ud-mincho) | PDF の日本語 (埋め込まれていない明朝) の表示を補う書体 (0.1126 から。0.1125 までは Noto Serif JP) |
 | @silurus/ooxml (Office Open XML Viewer) | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | Word・Excel・PowerPoint の表示 |
 | @silurus/ooxml-legacy-office | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | 古い doc・xls・ppt の読み取り |
@@ -92,7 +92,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | 名前 | 使用条件 | 出典 | 使い方 |
 |---|---|---|---|
 | 地理院タイル (標準地図・写真) | 国土地理院コンテンツ利用規約 (出典の明示) | [maps.gsi.go.jp/development/ichiran.html](https://maps.gsi.go.jp/development/ichiran.html) | 地図の背景。オンラインのときだけ読む (同梱しない) |
-| Noto Sans JP・BIZ UD明朝の太字 | Apache-2.0・SIL OFL 1.1 | jsDelivr | オンラインのときだけ読む (同梱しない) |
+| BIZ UDゴシック・BIZ UD明朝の太字 | SIL OFL 1.1 | jsDelivr | オンラインのときだけ読む (同梱しない) |
 
 ## 4. 移植・参考にしたコード Code References
 
@@ -132,7 +132,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 
 ## 6. 注記 Notes
 
-- Noto Sans JP は、同梱の書体 (Noto Sans Japanese 1.000、取り寄せ元 @embedpdf/fonts-jp) の記録のとおり Apache-2.0 とする。0.207 までは SIL OFL 1.1 と書いていたが誤りで、0.208 で直した。BIZ UD明朝 (0.1126 から。取り寄せ元 @expo-google-fonts/biz-udmincho) は SIL OFL 1.1 (0.1125 までの Noto Serif JP も同じ)。Noto は Google Inc. の商標。
+- 0.1128 までの Noto Sans JP は、同梱の書体 (Noto Sans Japanese 1.000、取り寄せ元 @embedpdf/fonts-jp) の記録のとおり Apache-2.0 とした。0.207 までは SIL OFL 1.1 と書いていたが誤りで、0.208 で直した。BIZ UD明朝 (0.1126 から。取り寄せ元 @expo-google-fonts/biz-udmincho) は SIL OFL 1.1 (0.1125 までの Noto Serif JP も同じ)。BIZ UDゴシック (0.1129 から。取り寄せ元 @expo-google-fonts/biz-udgothic) も SIL OFL 1.1。
 - Portions of this software are copyright © 1996-2026 The FreeType Project ([www.freetype.org](https://freetype.org/)). All rights reserved.
 - TIFF・CAD などで、規格だけでは見え方が決まらない所は、上の参考の実装や LibTIFF の振る舞いと答えを照らして決めた。照らすのに使った実装のコードは取り込んでいない。
 

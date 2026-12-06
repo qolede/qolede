@@ -11,15 +11,15 @@ import { whenParsed } from '../common/dom-parsed';
 //   ・PDFium は専用の Worker 1 本で動かす (画面が固まらないように)。最初に PDF を描くときに
 //     埋め込みを展開して起こし、以後は使い回す。止まったら次の要求で起こし直す。
 //   ・書体を埋め込んでいない日本語 (MS 明朝・MS ゴシックの指定だけ、など) は、同梱の
-//     Noto Sans JP (Shift_JIS / CP932 の文字だけに絞ったもの) で描く。0.191 までは明朝もゴシックで出ていたが、
-//     0.192 から明朝は同じく絞った Noto Serif JP で描く (【変更 0.1126】BIZ UD明朝に替えた。tools/serif-pack.py)。
+//     Noto Sans JP (Shift_JIS / CP932 の文字だけに絞ったもの。【変更 0.1129】BIZ UDゴシックに替えた) で描く。0.191 までは明朝もゴシックで出ていたが、
+//     0.192 から明朝は同じく絞った Noto Serif JP で描く (【変更 0.1126】BIZ UD明朝に替えた。tools/jpfont-pack.py)。
 //   ・呼び出し側 (PdfPane・サムネイル・PDF 情報) は pdf.js の使い方のまま書かれているので、
 //     ここで pdf.js と同じ形の窓口 (window.pdfjsLib・ensurePdfJs・createPdfWorker) を用意する。
 //     使うのは getDocument / numPages / getPage / getViewport / render / getMetadata /
 //     destroy と、パスワードを尋ねる onPassword だけ。
 //
 // 【追加 0.187】ネットに繋がっているときだけ、足りない日本語の書体を取ってくる
-//   同梱の書体は「ゴシック・標準の太さ」(Noto Sans JP) と、0.192 からの「明朝・標準の太さ」(Noto Serif JP、0.1126 から BIZ UD明朝)。
+//   同梱の書体は「ゴシック・標準の太さ」(Noto Sans JP、0.1129 から BIZ UDゴシック) と、0.192 からの「明朝・標準の太さ」(Noto Serif JP、0.1126 から BIZ UD明朝)。
 //   太字は、その PDF が求めたとき (Worker から needFont が届いたとき) に、版を固定した jsDelivr の
 //   URL から取ってくる。
 //   ・取ってきた書体は integrity (SHA-384) で中身を確かめる。合わなければ使わない。
@@ -188,8 +188,9 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
 
   // ---- ネットから取ってくる書体 (0.187) ----
   const FONT_CDN: Record<string, { url: string; integrity: string; size: number }> = {
-    'sans-700': { url: 'https://cdn.jsdelivr.net/npm/@embedpdf/fonts-jp@1.0.0/fonts/NotoSansJP-Bold.otf',
-      integrity: 'sha384-F5WlM+/2K8PbWTtrEPnK0aLx+nu5mnZ0HQhLXXo7fifbi1whoE7BHR4ah2pH4cMV', size: 4666284 },
+    // 【変更 0.1129】ゴシックの太字も BIZ UDゴシックに。0.1128 までは @embedpdf/fonts-jp 1.0.0 の Noto Sans JP の太字
+    'sans-700': { url: 'https://cdn.jsdelivr.net/npm/@expo-google-fonts/biz-udgothic@0.4.0/700Bold/BIZUDGothic_700Bold.ttf',
+      integrity: 'sha384-ziqOZ5LzJyvRETmkz4DUb8QWr1N4hPZolAe/r9FvxAYLgy4Bnp0uXhrp+TNnximB', size: 4457640 },
     // 【変更 0.1126】明朝の太字も BIZ UD明朝に (同梱の標準の太さと合わせる)。0.1125 までは Noto Serif JP の太字
     'serif-700': { url: 'https://cdn.jsdelivr.net/npm/@expo-google-fonts/biz-udmincho@0.4.0/700Bold/BIZUDMincho_700Bold.ttf',
       integrity: 'sha384-7nM6ht+QdGOtHh30e7Rr+ZCrRjDgW/7rdZznxTGgMcoAfWeWCxiSa54cLAFkyAqS', size: 6789924 }
@@ -261,7 +262,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     const hl = u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24);
     const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
     const part = (name: string) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };
-    const font = part('NotoSansJP-Regular-cp932.otf');
+    const font = part('BIZUDGothic-Regular-cp932.ttf');   // 【変更 0.1129】Noto Sans JP から BIZ UDゴシックに
     const serif = part('BIZUDMincho-Regular-cp932.ttf');   // 0.192 から (【変更 0.1126】Noto Serif JP から BIZ UD明朝に)
     const script = part('pdfium-worker.js'), wasm = part('pdfium.wasm');
     if (!script || !wasm) throw new Error('PDF の描画エンジン (PDFium) の部品が埋め込みにありません。');

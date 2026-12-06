@@ -44,7 +44,7 @@
   // MapFont で書体を求めてくる。日本語 (文字集合 128 = Shift_JIS) か日本語の書体名のときだけ、
   // 日本語の書体を渡す。それ以外は 0 を返し、PDFium 内蔵の欧文書体に任せる。
   // 【変更 0.187】求められた書体を「明朝かゴシックか」「太字か」で 4 種類に分ける。その種類を
-  // ネットから取ってきてあれば (extraFonts) それを渡し、無ければ同梱の Noto Sans JP を渡して、
+  // ネットから取ってきてあれば (extraFonts) それを渡し、無ければ同梱のゴシック (0.1129 から BIZ UDゴシック) を渡して、
   // メインスレッドへ needFont で知らせる (ネットに繋がっていれば取ってきて描き直す)。
   // 同梱で足りる「ゴシック・標準の太さ」は知らせない。
   // 【変更 0.192】明朝の標準の太さも同梱した (Noto Serif JP。【変更 0.1126】BIZ UD明朝に替えた)。明朝の太字は、取ってくるまで同梱の明朝を
@@ -86,7 +86,7 @@
       if (!bytes) {
         const serif = style.startsWith('serif') && serifBytes;
         bytes = serif ? serifBytes : fontBytes;
-        name = serif ? 'QdBizUDMincho-CP932' : 'QdNotoSansJP-CP932';   // 【変更 0.1126】明朝は BIZ UD明朝
+        name = serif ? 'QdBizUDMincho-CP932' : 'QdBizUDGothic-CP932';   // 【変更 0.1126】明朝は BIZ UD明朝。【変更 0.1129】ゴシックは BIZ UDゴシック
         if (style !== 'sans-400' && style !== 'serif-400' && !asked.has(style)) { asked.add(style); self.postMessage({ type: 'needFont', style }); }
       }
       if (!bytes) return 0;
