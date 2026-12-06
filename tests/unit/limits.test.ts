@@ -98,6 +98,7 @@ const ALLOW: [string, string | null, string][] = [
   ['office-core/numfmt.ts', 'v > 2958465', 'Excel の日付の最大 (形式の決まり)'],
   ['office-core/jtd.ts', 'Math.abs(n) < 1e6', '座標の値の確かめ'],
   ['office-core/jtd.ts', 'Math.abs(n)>1e7', '座標の値の確かめ'],
+  ['cad-engine/dwg-helpers.ts', 'd < 1e7', 'ヘッダーの日時 (ユリウス日) の確かめ'],
   ['office-core/jtd.ts', 'Math.abs(n)>1e8', '座標の値の確かめ'],
   ['office-core/jtd.ts', 'k >= 65535', 'WMF の部品の番号の範囲 (形式の決まり)'],
   ['office-core/jtdx.ts', 'Math.abs(s.pageStart) < 100000', '開始ページの値の確かめ'],

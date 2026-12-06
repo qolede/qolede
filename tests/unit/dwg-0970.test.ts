@@ -136,7 +136,7 @@ describe('ヘッダーの変数 (仕様書 9 章) の線種の尺度', () => {
   for (const [ver, maint] of [[12, 0], [14, 0], [15, 0], [18, 0], [21, 0], [24, 6], [27, 8], [32, 0]]) {
     test(`AC10${ver} (保守版 ${maint}) の LTSCALE と TEXTSIZE`, () => {
       const hv = DwgHelpers.readHeaderVars(header(ver, maint, 2.5, 3.5), ver, maint, null);
-      expect(hv).toEqual({ ltScale: 2.5, textSize: 3.5, lunits: 2 });
+      expect(hv).toMatchObject({ ltScale: 2.5, textSize: 3.5, lunits: 2 });   // 0.1212 から後ろの変数も持つ
     });
   }
   test('先頭の決まった値が合わなければ読まない (null)', () => {
