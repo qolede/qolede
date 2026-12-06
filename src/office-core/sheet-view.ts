@@ -656,8 +656,27 @@ export class SheetView {
       span.style.transform = 'rotate(' + deg + 'deg)';
       span.style.whiteSpace = 'nowrap';
     }
+    // 【追加 0.1139】選択範囲内で中央 (centerContinuous): 右に続く空のセルのうち、同じく「選択範囲内で中央」のものまでを
+    // 1 つの幅として、その真ん中に置く (折り返す文字はその幅で折り返す)。0.1138 までは、そのセルの中の中央にした
+    let across = 0;
+    if (al.h === 'centerContinuous' && !merge && rot !== 255) {
+      let cc = c;
+      for (let k = 0; k < 256; k++) {
+        const vi = this.vcIdx.get(cc);
+        if (vi === undefined) break;
+        cc = this.vc[vi + 1];
+        if (!cc || !this._empty(r, cc) || this.isCovered(r, cc) || this.mergeAt.has(this.K(r, cc))) break;
+        const x = this._xf(r, cc);
+        if (!x.align || x.align.h !== 'centerContinuous') break;
+        across += this.colPx(cc);
+      }
+      if (across) {
+        td.classList.add('ov');
+        div.style.width = (wPx + across) + 'px';
+      }
+    }
     // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
-    if (!wrap && !merge && cell.t === 's' && !rot) {
+    if (!across && !wrap && !merge && cell.t === 's' && !rot) {
       const avail = (dir: number) => {
         let w = 0, cc = c;
         for (let k = 0; k < 64; k++) {
