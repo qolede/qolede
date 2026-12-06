@@ -2,7 +2,7 @@
 
 <!--
  以下は PDF の描画エンジン PDFium の埋め込み (0.186)。中身: pdfium-worker.js (@embedpdf/pdfium 2.15.1 の
- 読み込み部と Qolédé の Worker)・pdfium.wasm・NotoSansJP-Regular-cp932.otf・BIZUDMincho-Regular-cp932.ttf (0.1126 から。0.192〜0.1125 は NotoSerifJP-Regular-cp932.ttf)。読み込み役は qd-pdfium-loader。
+ 読み込み部と Qolédé の Worker)・pdfium.wasm・BIZUDGothic-Regular-cp932.ttf (0.1129 から。0.186〜0.1128 は NotoSansJP-Regular-cp932.otf)・BIZUDMincho-Regular-cp932.ttf (0.1126 から。0.192〜0.1125 は NotoSerifJP-Regular-cp932.ttf)。読み込み役は qd-pdfium-loader。
  使用許諾を次に写す。
 
 ==== @embedpdf/pdfium (MIT) ====
@@ -226,24 +226,20 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-==== Noto Sans JP (NotoSansJP-Regular-cp932.otf。Apache License 2.0) ====
-【変更 0.208】0.207 までは、ここで Noto Sans JP も SIL OFL 1.1 としていたが誤り。同梱の書体は
-Noto Sans Japanese 1.000 (取り寄せ元 @embedpdf/fonts-jp 1.0.0) で、書体の中の記録 (name テーブル) は次のとおり。
-CP932 の文字に絞った (改変した) ものを入れている。Apache License 2.0 の全文は、この注釈の PDFium の項にある。
+==== BIZ UDゴシック (BIZUDGothic-Regular-cp932.ttf。SIL Open Font License 1.1) ====
+【変更 0.1129】0.186〜0.1128 の Noto Sans JP (Apache License 2.0、@embedpdf/fonts-jp 1.0.0) から替えた。PDF に埋め込まれていないゴシック
+(ＭＳ ゴシックなど) を描くときに使う。取り寄せ元 @expo-google-fonts/biz-udgothic 0.4.0 の LICENSE_FONT のとおり (予約書体名は無い)。
+書体の中の記録は「Copyright 2022 The BIZ UDGothic Project Authors」、Version 1.05 (モリサワ)。CP932 の文字に絞り、ヒンティングを外したものを入れている
+(作り方は tools/jpfont-pack.py)。ネットに繋がっているときに取ってくる太字 (BIZUDGothic_700Bold.ttf、同じ取り寄せ元) も同じ使用許諾。
+使用許諾の全文 (SIL Open Font License 1.1) は、次の BIZ UD明朝の項にある。
 
-  Copyright © 2014 Adobe Systems Incorporated. All Rights Reserved.
-  Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in
-  compliance with the License. You may obtain a copy of the License at
-  http://www.apache.org/licenses/LICENSE-2.0.html
-  Noto is a trademark of Google Inc. and may be registered in certain jurisdictions.
-
-ネットに繋がっているときに jsDelivr から取ってくる太字 (NotoSansJP-Bold.otf、同じ取り寄せ元) も、同じ記録 (Apache License 2.0)。
+Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-gothic)
 
 ==== BIZ UD明朝 (BIZUDMincho-Regular-cp932.ttf。SIL Open Font License 1.1) ====
 【変更 0.1126】0.192〜0.1125 の Noto Serif JP から替えた。PDF に埋め込まれていない明朝 (ＭＳ 明朝など) を描くときに使う。
 取り寄せ元 @expo-google-fonts/biz-udmincho 0.4.0 の LICENSE_FONT のとおり (予約書体名は無い)。
 書体の中の記録は「Copyright 2022 The BIZ UDMincho Project Authors」、Version 1.06 (モリサワ)。CP932 の文字に絞り、ヒンティングを外したものを入れている
-(作り方は tools/serif-pack.py)。ネットに繋がっているときに取ってくる太字 (BIZUDMincho_700Bold.ttf、同じ取り寄せ元) も同じ使用許諾。
+(作り方は tools/jpfont-pack.py。0.1128 までの名前は serif-pack.py)。ネットに繋がっているときに取ってくる太字 (BIZUDMincho_700Bold.ttf、同じ取り寄せ元) も同じ使用許諾。
 
 Copyright 2022 The BIZ UDMincho Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho)
 
