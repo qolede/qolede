@@ -1300,6 +1300,22 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return map.size ? map : null;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1221】複数行の属性 (ATTRIB・ATTDEF、R2018 から) の埋め込みの MTEXT を描く。無ければ null。
+   * 仕様書 (DXF Reference 2018 の ATTRIB・ATTDEF): 100 AcDbAttribute の後、101「Embedded Object」に続けて MTEXT の群コードが並ぶ。
+   * 1 (AcDbText の値) は 1 行目だけなので、0.1220 までは 1 行目しか出なかった。DWG は 0.973 から埋め込みの MTEXT を読んでいる。
+   * 埋め込みの群は次の 100 (属性の続き) の手前まで。画層・色などは図形の共通の群 (最初の 100 の手前) を使う。文字の型が無ければ属性の 7 */
+  static embeddedMtextOf(codes: DxfCode[]): CadEntity | CadEntity[] | null {
+    const k = codes.findIndex(gc => gc.code === 101 && gc.value.trim() === 'Embedded Object');
+    if (k < 0) return null;
+    let e = k + 1;
+    while (e < codes.length && codes[e].code !== 100) e++;
+    const emb = codes.slice(k + 1, e);
+    if (!emb.some(gc => gc.code === 1 || gc.code === 3)) return null;
+    const f = codes.findIndex(gc => gc.code === 100 && /^AcDb(Text|Attribute)/.test(gc.value.trim()));
+    const common = codes.slice(0, f < 0 ? 0 : f).filter(gc => gc.code !== 0 && gc.code !== 100);
+    const st = emb.some(gc => gc.code === 7) ? [] : codes.filter(gc => gc.code === 7).slice(0, 1);
+    return this.handleEntity0("MTEXT", common.concat(st, emb));
+  }
   static handleEntity0(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
     const p = this.extractProps(codes);
     // 【追加 0.580】SOLID・TRACE・3DFACE・ATTRIB・MINSERT・LEADER・MLINE・IMAGE (DWG と揃えた)
@@ -1313,6 +1329,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "ATTRIB") {
       const am = this._attMode ?? 1;
       if (am === 0 || (am !== 2 && (this.getNum(codes, 70, 0) & 1))) return null;
+      // 【追加 0.1221】複数行の属性 (R2018 から) は、101 の後の埋め込みの MTEXT で描く。1 の値は 1 行目しか持たない
+      const mt = this.embeddedMtextOf(codes);
+      if (mt) return mt;
     }
     // 【追加 0.971】表 (ACAD_TABLE) は無名のブロック (*T…) を挿入点に置いたもの (仕様書の TABLE: AcDbBlockReference の 2 と 10)。0.970 までは描かなかった
     if (type === "ACAD_TABLE") {
@@ -1404,9 +1423,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
       const fl = this.getNum(codes, 70, 0), am = this._attMode ?? 1;
       if (am === 0 || (am !== 2 && (fl & 1))) return null;
+      // 【追加 0.1221】ブロックの中の定数の複数行の属性は、埋め込みの MTEXT (既定値) で描く
+      if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes); if (mt) return mt; }
       const str = this._inBlock ? ((fl & 2) ? this.getStr(codes, 1, "") : "") : this.getStr(codes, 2, "");
       if (!str) return null;
-      const t0 = this.handleEntity0("ATTRIB", codes.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]));
+      // 【変更 0.1221】埋め込みの MTEXT (101 の後) は名札・1 行の値には使わない
+      const k101 = codes.findIndex(gc => gc.code === 101);
+      const head = k101 < 0 ? codes : codes.slice(0, k101);
+      const t0 = this.handleEntity0("ATTRIB", head.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]));
       return t0;
     }
     if (type === "ARC_DIMENSION" || type === "LARGE_RADIAL_DIMENSION") return this.handleEntity0("DIMENSION", codes);   // 寸法の絵はブロック (2) にある
