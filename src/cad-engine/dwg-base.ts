@@ -35,7 +35,8 @@ export interface DwgEntityHead {
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
   kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'viewport';
-  frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
+  frozenCount?: number; vpStatus?: number;
+  clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
   table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
@@ -858,7 +859,9 @@ export class BaseDwgParser {
       let name = '';
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
       const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
-      return DwgHelpers.imageOutline(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, props);
+      const out = DwgHelpers.imageOutline(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, props);
+      if (pend.clip && out[0] instanceof CadPolyline) out[0] = new CadPolyline(pend.clip.map(q => new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)), true, props);   // 【追加 0.1180】
+      return out;
     }
     if (Array.isArray(ent0)) {
       for (const e of ent0) finish(e as CadEntity);
@@ -1612,7 +1615,26 @@ export class BaseDwgParser {
         if (pts.length < 3) return null;
         return new CadWipeout(pts, (dp & 2) !== 0, P0());
       }
-      this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size };
+      // 【追加 0.1180】切り抜いた画像は、枠を切り抜きの輪にする (WIPEOUT と同じ並び。DXF は 0.971 から)。読めなければ今までどおり全体の枠
+      let clip: number[][] | undefined;
+      try {
+        const dp = r.readBS();
+        const clipping = r.readBit();
+        r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();   // 明るさ・コントラスト・淡色
+        if (v >= 24) r.readBit();   // 切り抜きの内外
+        const ct = r.readBS();
+        const raw: number[][] = [];
+        if (ct === 1) { const a = r.read2RD(), b = r.read2RD(); raw.push(a, [b[0], a[1]], b, [a[0], b[1]]); }
+        else { const n = r.readBL(); if (n >= 3 && n <= DWG_POLY_POINTS) for (let i = 0; i < n; i++) raw.push(r.read2RD()); }
+        if ((dp & 4) && clipping && raw.length >= 3) {
+          const sy = size[1] > 0 ? size[1] : 1;
+          clip = raw.map(q => [ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])]);
+          const f = clip[0], l = clip[clip.length - 1];
+          if (clip.length > 3 && f[0] === l[0] && f[1] === l[1]) clip.pop();
+          if (!clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) clip = undefined;
+        }
+      } catch (e) { ParseWarn.skip('BaseDwgParser.image', e); }
+      this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip };
       return P0() as any;
     }
     return ent;
