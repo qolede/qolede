@@ -592,9 +592,25 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 図形 1 つを読む。【変更 0.580】0.579 までは 3 つのパーサがそれぞれ持っていた。ポリラインのメッシュや属性付きのブロックのように
   // 1 つのオブジェクトから複数の図形が出るので、配列を返すことがある。呼ぶ側は collectEntity で受ける
+  // 【追加 0.1150】図形・頂点のオブジェクトの位置は、1 つのハンドルだけのもの。ふつうの図面ではハンドルごとに位置が違う。
+  // 0.1149 までは、違うハンドルが同じ位置を指す細工 (ハンドルの区画の差分を 0 にするだけで作れる) で、点の多い同じ図形を
+  // ハンドルの数だけ読み直し、図形の合計の上限 (200 万) に届くまで「ハンドルの数 × 点の数」の手間とメモリーを使った。
+  // 2 つ目からのハンドルは読まずに数え、読み込みの記録に 1 度だけ出す。同じハンドルを読み直すのは今までどおり (鎖と頂点など)
+  _offOwner: Map<number, bigint> | null = null;
+  _sameOffSkipped = 0;
+  _claimOffset(h: bigint): boolean {
+    const off = this.objectMap.get(h);
+    if (!this._offOwner) this._offOwner = new Map();
+    const owner = this._offOwner.get(off);
+    if (owner === undefined) { this._offOwner.set(off, h); return true; }
+    if (owner === h) return true;
+    if (this._sameOffSkipped++ === 0) ParseWarn.skip('BaseDwgParser.parseEntity', new Error('違うハンドルが同じオブジェクトの位置を指している。2 つ目からは読まない'));
+    return false;
+  }
   parseEntity(h: bigint): CadEntity | CadEntity[] | null {
     this._next = 0n;
     if (!this.objectMap.has(h)) return null;
+    if (!this._claimOffset(h)) return null;   // 【追加 0.1150】
     let o: DwgEntityHead | null = null;
     try {
       o = this._openEntity(this.objectMap.get(h));
@@ -868,6 +884,7 @@ export class BaseDwgParser {
   _readVertex(h: bigint) {
     this._next = 0n;
     if (!this.objectMap.has(h)) return null;
+    if (!this._claimOffset(h)) return null;   // 【追加 0.1150】
     try {
       const o = this._openEntity(this.objectMap.get(h));
       if (this.ver <= 15) {

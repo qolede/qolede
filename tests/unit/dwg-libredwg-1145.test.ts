@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 // 【追加 0.1145】LibreDWG 0.15 のセキュリティの直しと突き合わせた直しの試験 (0.1145〜0.1149)。壊れた・細工した入力で止まらない・落ちないこと
 import { describe, expect, test } from 'vitest';
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
@@ -178,5 +180,35 @@ describe('0.1149 ページの位置を確かめる (R2004・R2007・R2010)', () 
     const p: any = new Dwg2007Parser(new ArrayBuffer(0x1000));
     p.pagesMap.set(7, { s: 0x100n, off: -0x200 });
     expect(() => p.readDataSection([{ pId: 7, cSize: 0x40, uSize: 0x40, start: 0 }], 0x40)).toThrow(FormatError);
+  });
+});
+
+describe('0.1150 違うハンドルが同じオブジェクトの位置を指すときは 1 度だけ読む', () => {
+  test('2 つ目からのハンドルは開かない。同じハンドルの読み直しは今までどおり', () => {
+    const p: any = new Dwg2004Parser(new ArrayBuffer(16));
+    let opened = 0;
+    p._openEntity = () => { opened++; throw new Error('試験'); };
+    p.objectMap.set(1n, 100); p.objectMap.set(2n, 100); p.objectMap.set(3n, 200);
+    ParseWarn.reset();
+    p.parseEntity(1n); p.parseEntity(1n); p.parseEntity(2n); p.parseEntity(3n);
+    expect(opened).toBe(3);   // 1 (2 回)・3。2 は 1 と同じ位置なので開かない
+    expect(p._readVertex(2n)).toBeNull();
+    expect(opened).toBe(3);
+  });
+  const dir = process.env.QD_DWG_R12_SAMPLES;
+  test.skipIf(!dir)('見本: LWPOLYLINE の位置を 2 万のハンドルが指しても、図形は増えない', async () => {
+    const f = path.join(dir!, 'example_2004.dwg');
+    const b = fs.readFileSync(f);
+    const P: any = Dwg2004Parser;
+    const p: any = new P(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    p.readFileHeader();
+    let off = -1, h0 = 0n;
+    for (const [h, o] of p.objectMap) { try { if (p.getObjectReaderAndType(o).type === 77) { off = o; h0 = h; break; } } catch { /* 飛ばす */ } }
+    expect(off).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 20000; i++) p.objectMap.set(10n ** 12n + BigInt(i), off);
+    let n = 0;
+    expect(p.parseEntity(h0)).not.toBeNull();
+    for (let i = 0; i < 20000; i++) if (p.parseEntity(10n ** 12n + BigInt(i))) n++;
+    expect(n).toBe(0);
   });
 });
