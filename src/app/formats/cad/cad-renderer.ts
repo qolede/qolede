@@ -1,6 +1,8 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
+import { CadGrid } from './cad-grid';   // 【追加 0.1169】
+import { CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
@@ -64,6 +66,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _dashLastPoint: Point2D | null;
   declare _dashLastLineType: any;
   declare _dashPhaseOffset: any;
+  declare _grids: WeakMap<object, { ents: CadEntity[]; lns: string[]; total: number; keys: number; grid: CadGrid }> | null;   // 【追加 0.1169】
+  declare _sliceN: number;          // 【追加 0.1169】区切って描くときの数え
+  declare _sliceDeadline: number;
+  declare _contentVer: number;      // 【追加 0.1169】中身が変わった数え (_queueDraw のたび)
+  declare _lastFullMs: number;      // 【追加 0.1169】最後に 1 回で描いたときにかかった時間 (ms)
+  declare _snap: HTMLCanvasElement | null;   // 【追加 0.1169】最後に描き終えた絵 (動かす間にずらして見せる)
+  declare _snapKey: string | null;
+  declare _snapPts: number[][] | null;
+  declare _work: HTMLCanvasElement | null;   // 【追加 0.1169】区切って描く裏の画面
+  declare _job: { key: string; gen: Generator<void, void, void>; ctx: CanvasRenderingContext2D; pts: number[][]; saved: any[] | null } | null;   // 【追加 0.1169】この時刻 (performance.now()) を過ぎたら止まる。Infinity なら止まらない
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.105】サムネイルを表示画素の何倍で描くか(スーパーサンプリング)。
   // 1 なら従来どおり等倍。2 にすると 2 倍の画素数で描いてブラウザに
@@ -115,6 +127,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // toScreen(x, y, out) の out として渡して使い回す。
     this._scratchPt1 = [0, 0];
     this._scratchPt2 = [0, 0];
+    this._sliceN = 0;               // 【追加 0.1169】
+    this._sliceDeadline = Infinity;
+    this._lastFullMs = 0;
+    this._snap = null; this._snapKey = null; this._snapPts = null; this._work = null; this._job = null;
     if (!this.isThumbnail) {
       this._onMouseDown = this._onMouseDown.bind(this);
       this._onMouseMove = this._onMouseMove.bind(this);
@@ -730,12 +746,112 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // たびに requestAnimationFrame を新しく積んだので、1 コマの間に入力が 5 回届くと、全部の図形を 5 回描いた (30 万図形で 1 回 0.65 秒以上)。
   // 予約が済んでいれば積まない。描くのは次のコマで、そのときの位置・倍率で 1 回だけ
   _queueDraw() {
+    this._contentVer = (this._contentVer || 0) + 1;   // 【追加 0.1169】中身 (レイヤの表示など) が変わったかもしれない
+    this._queueFrame();
+  }
+  // 【追加 0.1169】重ねて描く印 (選んだ地物・測る印) だけが変わったとき。重い図面では、描き終えた絵の上に印だけを描き直す
+  _queueOverlay() { this._queueFrame(); }
+  _queueFrame() {
     if (this._drawQueued) return;
     this._drawQueued = true;
     requestAnimationFrame(() => {
       this._drawQueued = false;
-      if (this.canvas) this.draw();
+      if (this.canvas) this._drawSmart();
     });
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1169】重い図面の描き方。考え方は ezpzfile-cad (MIT) の src/cad/draw2d.ts (動かす間は描いた絵をずらして見せ、
+  // 時間で区切って描く) に従い、コードは自前で書いた。
+  //   ・描くのに CAD_PROGRESSIVE_MS より長くかかった図面だけ。軽い図面・縮小画像・印刷は今までどおり 1 回で描く。
+  //   ・動かす・拡大縮小する間は、最後に描き終えた絵 (_snap) を新しい位置・倍率にずらして見せ、裏の画面 (_work) に
+  //     1 コマ CAD_SLICE_MS ずつ描く。描き終えたら写す。途中でまた動かしたら、描きかけを捨てて描き直す。
+  //   ・描き終えた絵は、1 回で描いたものと画素まで同じ (同じ手順を裏の画面に描いて、そのまま写す)。
+  _viewKey() {
+    const v = this.view;
+    return v.scale + ',' + v.tx + ',' + v.ty + ',' + this.rot + ',' + this.canvas.width + ',' + this.canvas.height + ',' + (window.devicePixelRatio || 1) + ',' + this.theme + ',' + this._sheetIndex + ',' + (this._contentVer || 0);
+  }
+  _devMatrix(k: number) {
+    // 世界の点 (0,0)・(1,0)・(0,1) の装置の画素の位置
+    const c = this._csize(), m = this._rotMatrix(k, c.w, c.h);
+    const f = (x: number, y: number) => { const u = x * this.view.scale + this.view.tx, v = -y * this.view.scale + this.view.ty; return [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]; };
+    return [f(0, 0), f(1, 0), f(0, 1)];
+  }
+  _drawSmart() {
+    if (this.isThumbnail || (this as any)._printing || !(this._lastFullMs >= CAD_PROGRESSIVE_MS) || typeof document === 'undefined') { this.draw(); return; }
+    const key = this._viewKey();
+    if (this._job && this._job.key === key) return;   // 同じ絵を描いている途中
+    const vis = this.ctx;
+    if (this._snap && this._snapKey === key && !this._job) { this._blit(this._snap); this._overlays(); return; }   // 印だけ描き直す
+    // 前の絵をずらして見せる
+    const dpr = window.devicePixelRatio || 1;
+    vis.setTransform(1, 0, 0, 1, 0, 0);
+    vis.fillStyle = CadRenderer.themeBg(this.theme);
+    vis.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (this._snap && this._snapPts) {
+      const [P0, P1, P2] = this._snapPts, [Q0, Q1, Q2] = this._devMatrix(dpr);
+      const a = P1[0] - P0[0], b = P1[1] - P0[1], c = P2[0] - P0[0], d = P2[1] - P0[1], det = a * d - b * c;
+      if (det) {
+        const A = Q1[0] - Q0[0], B = Q1[1] - Q0[1], C = Q2[0] - Q0[0], D = Q2[1] - Q0[1];
+        // 新 = L2 · L1⁻¹ · (旧 - P0) + Q0
+        const ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
+        const m0 = A * ia + C * ib, m1 = B * ia + D * ib, m2 = A * ic + C * id, m3 = B * ic + D * id;
+        vis.setTransform(m0, m1, m2, m3, Q0[0] - (m0 * P0[0] + m2 * P0[1]), Q0[1] - (m1 * P0[0] + m3 * P0[1]));
+        vis.drawImage(this._snap, 0, 0);
+        vis.setTransform(1, 0, 0, 1, 0, 0);
+      }
+    }
+    this._overlays();
+    // 裏の画面に描き始める
+    if (!this._work) this._work = document.createElement('canvas');
+    const work = this._work;
+    if (work.width !== this.canvas.width) work.width = this.canvas.width;
+    if (work.height !== this.canvas.height) work.height = this.canvas.height;
+    const wctx = work.getContext('2d') as CanvasRenderingContext2D;
+    wctx.setTransform(1, 0, 0, 1, 0, 0);
+    wctx.setLineDash([]);
+    const job = { key, gen: this._frameGen(false), ctx: wctx, pts: this._devMatrix(dpr), saved: null as any[] | null };
+    this._job = job;
+    const step = () => {
+      if (this._job !== job || !this.canvas) return;
+      const keep = this.ctx;
+      this.ctx = job.ctx;
+      if (job.saved) [this._dashLastPoint, this._dashLastLineType, this._dashPhaseOffset, this._cullRect] = job.saved;
+      this._lastLineWidth = undefined; this._lastColor = undefined; this._lastDashKey = undefined;   // 裏の画面の状態をもう一度入れ直す
+      this._sliceDeadline = performance.now() + CAD_SLICE_MS;
+      let done = false;
+      try { done = !!job.gen.next().done; } catch (e) { console.warn('図面を区切って描けない', e); done = true; }
+      finally {
+        this._sliceDeadline = Infinity;
+        job.saved = [this._dashLastPoint, this._dashLastLineType, this._dashPhaseOffset, this._cullRect];
+        this.ctx = keep;
+        this._lastLineWidth = undefined; this._lastColor = undefined; this._lastDashKey = undefined;
+      }
+      if (!done) { requestAnimationFrame(step); return; }
+      this._job = null;
+      // 描き終えた: 裏の画面を写し、その絵を次にずらして見せる絵にする (2 枚を入れ替える)
+      this._blit(work);
+      this._work = this._snap || null;
+      this._snap = work;
+      this._snapKey = key;
+      this._snapPts = job.pts;
+      this._overlays();
+    };
+    requestAnimationFrame(step);
+  }
+  _blit(src: HTMLCanvasElement) {
+    const vis = this.ctx;
+    vis.setTransform(1, 0, 0, 1, 0, 0);
+    vis.drawImage(src, 0, 0);
+  }
+  // 重ねて描く印は、図形と同じ変換 (回転・装置の画素) で描く
+  _overlays() {
+    if (this.isThumbnail || (!this.overlay && !this.toolOverlay)) return;
+    const c = this._csize();
+    this.ctx.save();
+    this.ctx.setTransform(...this._rotMatrix(window.devicePixelRatio || 1, c.w, c.h));
+    if (this.overlay) { try { this.overlay(this.ctx, this); } catch (e) { console.debug('重ね描きに失敗', e); } }
+    if (this.toolOverlay) { try { this.toolOverlay(this.ctx, this); } catch (e) { console.debug('測る・探すの印を描けない', e); } }
+    this.ctx.restore();
   }
   // -------------------------------------------------------------------------------------------------
   // 【新設 0.114】文字の最小描画サイズ
@@ -776,6 +892,39 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // -------------------------------------------------------------------------------------------------
   draw() {
+    if (!this.doc || !this.ctx) return;
+    // 【変更 0.1169】手順は _frameGen (区切って描くときと同じ)。ここでは止めずに描き、かかった時間を控える
+    if (this._job) this._job = null;   // 区切って描いている途中なら捨てる (この絵の方が新しい)
+    const t0 = performance.now();
+    this._sliceDeadline = Infinity;
+    const g = this._frameGen(true);
+    while (!g.next().done) { /* 止めない */ }
+    if (!this.isThumbnail && !(this as any)._printing) {
+      this._lastFullMs = performance.now() - t0;
+      // 重い図面は、この絵を次に動かすときにずらして見せる絵として控える
+      if (this._lastFullMs >= CAD_PROGRESSIVE_MS && typeof document !== 'undefined' && this.canvas.width > 0 && this.canvas.height > 0) {
+        try {
+          const snap = this._snap || document.createElement('canvas');
+          if (snap.width !== this.canvas.width) snap.width = this.canvas.width;
+          if (snap.height !== this.canvas.height) snap.height = this.canvas.height;
+          const sc = snap.getContext('2d') as CanvasRenderingContext2D;
+          sc.setTransform(1, 0, 0, 1, 0, 0);
+          sc.drawImage(this.canvas, 0, 0);
+          this._snap = snap;
+          this._snapKey = null;   // 印も一緒に写っているので、印だけの描き直しには使わない
+          this._snapPts = this._devMatrix(window.devicePixelRatio || 1);
+        } catch (e) { this._snap = null; }
+      }
+    }
+    // 【追加 0.947】図の上に重ねて描くもの (Shapefile で選んだ地物の強調。formats/geo/shapefile-view)
+    if (this.overlay && !this.isThumbnail) {
+      try { this.overlay(this.ctx, this); } catch (e) { console.debug('重ね描きに失敗', e); }
+    }
+    if (this.toolOverlay && !this.isThumbnail) {   // 【追加 0.1064】
+      try { this.toolOverlay(this.ctx, this); } catch (e) { console.debug('測る・探すの印を描けない', e); }
+    }
+  }
+  *_frameGen(sync: boolean): Generator<void, void, void> {
     if (!this.doc || !this.ctx) return;
     const dpr = window.devicePixelRatio || 1;
     // 【変更 0.105】サムネイルはスーパーサンプル倍率ぶんだけ変換行列を
@@ -822,7 +971,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const cr = this._computeCullRect(w, h);
     this._cullRect = (cr && this._docFitsIn(cr)) ? null : cr;
     // 毎フレームのループ計算をやめ、キャッシュを使う
-    this.renderEntitiesByLayer(this._byLayerCache, this._compositionScale);
+    if (sync) this.renderEntitiesByLayer(this._byLayerCache, this._compositionScale);   // 【変更 0.1169】区切って描くときは途中で止まる形で
+    else yield* this._renderGen(this._byLayerCache, this._compositionScale);
     // mathacad/renderer/svg/SvgRenderer.java がビューポートごとにclip-pathで
     // 切り抜いて描画する処理に相当。
     if (this._viewportClips && this._viewportClips.length) {
@@ -838,16 +988,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         this.ctx.beginPath();
         this.ctx.rect(x, y, cw, ch);
         this.ctx.clip();
-        this.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
+        if (sync) this.renderEntitiesByLayer(vpc.layerCache, vpc.compositionScale);
+        else yield* this._renderGen(vpc.layerCache, vpc.compositionScale);
         this.ctx.restore();
       }
-    }
-    // 【追加 0.947】図の上に重ねて描くもの (Shapefile で選んだ地物の強調。formats/geo/shapefile-view)
-    if (this.overlay && !this.isThumbnail) {
-      try { this.overlay(this.ctx, this); } catch (e) { console.debug('重ね描きに失敗', e); }
-    }
-    if (this.toolOverlay && !this.isThumbnail) {   // 【追加 0.1064】
-      try { this.toolOverlay(this.ctx, this); } catch (e) { console.debug('測る・探すの印を描けない', e); }
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -951,6 +1095,51 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 非表示レイヤ・非印刷レイヤはここで丸ごと飛ばす。レイヤパネルの
   // チェックを外した状態がそのまま描画に効くのはこの判定のため。
   renderEntitiesByLayer(layerCache: LayerCache, compositionScale = 1.0) {
+    // 【変更 0.1169】中身は _renderGen (区切って描くときに途中で止められる形)。ここでは止めずに最後まで描く
+    const g = this._renderGen(layerCache, compositionScale);
+    while (!g.next().done) { /* 止めない */ }
+  }
+  // 【追加 0.1169】時間で区切るときの見張り。_sliceDeadline (performance.now() の値) を過ぎたら止まる。Infinity なら止まらない
+  _sliceDue() {
+    return (++this._sliceN & CAD_SLICE_CHECK) === 0 && this._sliceDeadline !== Infinity && performance.now() > this._sliceDeadline;
+  }
+  // 【追加 0.1169】図形が多いときの格子の索引。仕分け先 (layerCache、SXF などは定義の順の並び) ごとに 1 度だけ作る。
+  // 並びは描く順 (レイヤの順 → その中の順)。SXF などの並びでは、ラスタの図形は画面の外でも描く (0.1168 までと同じ) ので「いつも」の側に入れる
+  _gridFor(layerCache: LayerCache, seq: CadEntity[] | undefined) {
+    let total = 0, keys = 0;
+    if (seq) total = seq.length;
+    else for (const ln in layerCache) { total += layerCache[ln].length; keys++; }
+    if (total < CAD_GRID_MIN_ENTS) return null;
+    if (!this._grids) this._grids = new WeakMap();
+    const key: object = seq || layerCache;
+    let ix = this._grids.get(key);
+    if (ix && ix.total === total && ix.keys === keys) return ix;
+    const ents: CadEntity[] = [], lns: string[] = [];
+    if (seq) { for (const e of seq) { ents.push(e); lns.push(e.properties().layerName); } }
+    else for (const ln in layerCache) for (const e of layerCache[ln]) { ents.push(e); lns.push(ln); }
+    const boxes = ents.map(e => (seq && e.properties().rasterIdx !== undefined) ? null : CadRenderer.cullBounds(e));
+    ix = { ents, lns, total, keys, grid: new CadGrid(boxes) };
+    this._grids.set(key, ix);
+    return ix;
+  }
+  // 【追加 0.1169】格子で飛ばした図形 (from〜to-1) の中に、描くはずだった (レイヤが見えていてラスタでない) 図形があるか。
+  // あれば 0.1168 までと同じく破線の続きを切る (画面の外で省いた図形は続きを切っていた)。長い間は調べずに切る
+  _gapCuts(ix: { ents: CadEntity[]; lns: string[] }, from: number, to: number, seq: boolean, rasters: Map<number, RasterImg> | null) {
+    if (!seq && !rasters) return to > from;   // 同じレイヤの続きの図形はみな見えている (省いたのは画面の外のものだけ)
+    if (to - from > CAD_GRID_GAP_SCAN) return true;
+    for (let k = from; k < to; k++) {
+      const layer = this.doc.layer(ix.lns[k]);
+      if (!layer.visible || !layer.plottable) continue;
+      const ent = ix.ents[k];
+      if (seq) {
+        const ow = this._sxfOwners ? this._sxfOwners.get(ent) : undefined;
+        if (ow && ow.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
+      } else if (rasters) { const ri = ent.properties().rasterIdx; if (ri !== undefined && rasters.has(ri)) continue; }
+      return true;
+    }
+    return false;
+  }
+  *_renderGen(layerCache: LayerCache, compositionScale = 1.0): Generator<void, void, void> {
     const cull = this._cullRect;
     // 【性能改善 0.120】この呼び出しの外(背景・枠線など)で ctx の状態が
     // 変わっていても、図形を描き始める最初の 1 個は必ず明示的に設定し直す
@@ -961,10 +1150,40 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const rasters: Map<number, RasterImg> | null = (this as any).rasterImgs || null;   // 【追加 0.576】ほかの図形の下に描く
     // 【追加 0.974】SXF は定義の順に 1 つずつ描く (画像もその順に。実装規約 2-1)。配置のレイヤが隠れている図形は描かない
     const seq = this._seqOf ? this._seqOf.get(layerCache) : undefined;   // 【変更 0.977】
+    // 【追加 0.1169】図形が多く、一部だけを見ているときは、格子の索引で画面にかかる図形だけを調べる (描く順は同じ)
+    const ix = cull ? this._gridFor(layerCache, seq) : null;
+    if (ix && cull) {
+      const own = this._sxfOwners;
+      const hits = ix.grid.query(cull);
+      let lastLn: string | null = null, prev = -1;
+      if (!seq && rasters && rasters.size) this._drawRasters(layerCache, rasters);
+      for (let h = 0; h < hits.length; h++) {
+        if (this._sliceDue()) yield;
+        const k = hits[h], ent = ix.ents[k], ln = ix.lns[k];
+        if (this._gapCuts(ix, prev + 1, k, !!seq, rasters)) { this._dashLastPoint = null; this._dashLastLineType = null; }
+        prev = k;
+        const layer = this.doc.layer(ln);
+        if (!layer.visible || !layer.plottable) continue;
+        if (seq) {
+          const ow = own ? own.get(ent) : undefined;
+          if (ow && ow.some(o => { const l = this.doc.layer(o); return !l.visible || !l.plottable; })) continue;
+        }
+        if (ln !== lastLn) { this._dashLastPoint = null; this._dashLastLineType = null; this._dashPhaseOffset = 0; lastLn = ln; }
+        if (rasters) {
+          const ri = ent.properties().rasterIdx;
+          if (ri !== undefined && rasters.has(ri)) { if (seq) this._drawRasterEnt(ent, layer, rasters); continue; }
+        }
+        const b = CadRenderer.cullBounds(ent);
+        if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) { this._dashLastPoint = null; this._dashLastLineType = null; continue; }
+        this.renderEntity(ent, layer.color, compositionScale);
+      }
+      return;
+    }
     if (seq) {
       const own = this._sxfOwners;
       let lastLn: string | null = null;
       for (const ent of seq) {
+        if (this._sliceDue()) yield;
         const ln = ent.properties().layerName;
         const layer = this.doc.layer(ln);
         if (!layer.visible || !layer.plottable) continue;
@@ -993,6 +1212,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._dashLastLineType = null;
       this._dashPhaseOffset = 0;
       for (const ent of layerCache[ln]) {
+        if (this._sliceDue()) yield;
         if (rasters) { const ri = ent.properties().rasterIdx; if (ri !== undefined && rasters.has(ri)) continue; }   // 【追加 0.576】描けたラスタの枠は描かない
         if (cull) {
           const b = CadRenderer.cullBounds(ent);

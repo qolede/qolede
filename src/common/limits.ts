@@ -295,6 +295,15 @@ export const JSON_PRETTY_GROWTH = 4;                 // 【追加 0.769】1 行�
 export const JSON_PRETTY_EXTRA_BYTES = mb(1);       // 【追加 0.769】同じく、倍率に足す余裕
 export const LAS_EVLR_CS_BYTES = 64 * 1024;          // 【追加 0.769】EVLR の座標系 (WKT・GeoKey) として読む 1 つの大きさ
 export const STEP_TREE_NODES = 200_000;              // 部品の木に出す行の数
+// 【追加 0.1169】図面の描き方 (formats/cad/cad-grid・cad-renderer)。考え方は ezpzfile-cad の src/cad/draw2d.ts
+export const CAD_GRID_MIN_ENTS = 2000;               // 図形がこれより少なければ格子の索引を作らない (全部と比べても速い)
+export const CAD_GRID_PER_CELL = 8;                  // 升 1 つに入る図形の平均
+export const CAD_GRID_MAX_SIDE = 512;                // 升の並びの長い方の数
+export const CAD_GRID_BIG_CELLS = 64;                // これより多くの升にまたがる図形は、升に入れず毎回比べる
+export const CAD_GRID_GAP_SCAN = 64;                 // 飛ばした図形に描くはずのものがあったか (破線の続きを切るか) を調べる数。超えたら切る
+export const CAD_SLICE_CHECK = 255;                  // 区切って描くとき、時刻を見る間隔 (図形の数 - 1。2 のべき - 1)
+export const CAD_SLICE_MS = 12;                      // 区切って描くとき、1 コマに描く時間
+export const CAD_PROGRESSIVE_MS = 60;                // 描くのにこれより長くかかった図面は、動かす間は前の絵をずらして見せ、裏で区切って描く
 // 【追加 0.1168】3D メッシュ (glTF・OBJ・STL・FBX・3DS。src/mesh)。ファイルの大きさは STEP と同じ STEP_FILE_BYTES・STEP_AUTO_BYTES
 export const MESH_TRIS = 20_000_000;                 // 持つ三角形の数 (これより多い分は読まない)
 export const MESH_DEDUP_TRIS = 4_000_000;            // 頂点を重ねてまとめるのは、この数までの三角形のとき (多いと遅い)

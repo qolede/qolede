@@ -376,7 +376,7 @@ export const ShpView = {
     const [wx, wy] = r._screenToWorld(vx, vy);
     const k = ShpView.pick(st, wx, wy, ShpView.PICK_PX / r.view.scale, (name: string) => { const l = r.doc && r.doc.layers()[name]; return !l || l.visible !== false; });
     st.sel = k;
-    r._queueDraw();
+    r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
     await ShpView.showRow(r, st, k);
   },
   /** 世界座標の点 (wx, wy) にある記録の番号。線・点は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */

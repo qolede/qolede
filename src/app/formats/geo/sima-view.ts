@@ -99,7 +99,7 @@ export const SimaView = {
       const vis = (name: string) => { const l = r.doc && r.doc.layers()[name]; return !l || l.visible !== false; };
       const st: SimaState = r.simaState;
       st.sel = SimaView.pick(st.meta, wx, wy, SimaView.PICK_PX / r.view.scale, vis);
-      r._queueDraw();
+      r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
       SimaView.show(r, st);
     });
   },
