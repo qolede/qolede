@@ -2229,21 +2229,36 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
         const s = Array.from(lines[0]);
         const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+        // 【追加 0.1263】JWW の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く (Jw_cad の画面と同じ)。
+        //   それ以外 (SXF・DXF・DWG の縦書き) は今までどおり、どの字も同じ送り
+        const half = (ch: string) => !!ent.halfSp && !CadRenderer.isFullWidthChar(ch);
+        const units = s.map(ch => half(ch) ? 0.5 : 1);
+        const gaps = s.map((ch, i) => i === s.length - 1 ? 0 : (half(ch) ? sp / 2 : sp));
+        const unitSum = units.reduce((a, u) => a + u, 0), gapSum = gaps.reduce((a, g) => a + g, 0);
         let cell = fontSize;
-        if (isFinite(ent.fitW) && ent.fitW > 0 && s.length > 0) {
-          const c = (Math.abs(ent.fitW * this.view.scale) - sp * (s.length - 1)) / s.length;
+        if (isFinite(ent.fitW) && ent.fitW > 0 && unitSum > 0) {
+          const c = (Math.abs(ent.fitW * this.view.scale) - gapSum) / unitSum;
           if (c > fontSize * 0.5 && c < fontSize * 2) cell = c;
         }
-        const totalPx = cell * s.length + sp * Math.max(0, s.length - 1);
+        const totalPx = cell * unitSum + gapSum;
         // 縦書きの配置基点: 上(va=3)を起点に下方向へ流す。
         let cy = (va === 3) ? 0 : (va === 2 ? -totalPx / 2 : -totalPx);
         const cxOff = (ha === 0) ? fontSize / 2 : (ha === 2 ? -fontSize / 2 : 0);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        for (const ch of s) {
-          if (ch !== ' ' && ch !== '　') fillT(ch, cxOff, cy + cell / 2);
-          cy += cell + sp;
-        }
+        s.forEach((ch, i) => {
+          const adv = cell * units[i];
+          if (ch !== ' ' && ch !== '　') {
+            if (half(ch)) {
+              ctx.save();
+              ctx.translate(cxOff, cy + adv / 2);
+              ctx.rotate(Math.PI / 2);
+              fillT(ch, 0, 0);
+              ctx.restore();
+            } else fillT(ch, cxOff, cy + adv / 2);
+          }
+          cy += adv + gaps[i];
+        });
         ctx.restore();
         return;
       }

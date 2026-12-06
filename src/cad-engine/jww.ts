@@ -83,6 +83,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare layerKeys: string[];      // 【追加 0.1033】レイヤの名前 (グループ × 16 + レイヤ)。JwwReader.layerKeys
   declare layerGroupOf: Map<string, number>;   // 【追加 0.1033】レイヤの名前 → グループの番号
   declare hdr?: JwwHeaderInfo;      // 【追加 0.1034】見出しから読んだもの (線色の線幅・線種)
+  declare lastFlag?: number;        // 【追加 0.1263】直前に読んだ図形の属性のフラグ (CData の m_sFlg。文字の 0x20 は縦字)
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
@@ -927,7 +928,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const width = version >= 351 ? reader.readWord() : 0;
     const layerNum = reader.readWord(),
       layerGroupNum = reader.readWord();
-    reader.readWord();   // 属性のフラグ (使わない。読み進めるだけ)
+    // 【変更 0.1263】属性のフラグ。文字では 0x20 が縦字 (Jw_cad 9 で「縦字」に印を付けて書いた見本で確かめた。書体名には「@」が付かない)
+    reader.lastFlag = reader.readWord();
     const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
     let lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
     // 【追加 0.1034】見出しの線色ごとのプリンタ出力の線幅 (1/100mm 単位か、記録した dpi のドット)。Jw_cad は図形の線幅が 0 なら線色の線幅で印刷する。
@@ -1003,6 +1005,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   static parseCDataMoji(reader: JwwBinaryReader, version: number) {
     const p = JwwReader.readCDataBase(reader, version, true);
+    const flag = reader.lastFlag ?? 0;
     p.lineTypeName = '';   // 【追加 0.604】文字の線種の BYTE は基点の位置 (線種ではない)
     const sx = reader.readDouble(),
       sy = reader.readDouble(),
@@ -1013,8 +1016,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       sizeY = reader.readDouble();
     const spacing = reader.readDouble();   // 文字間隔
     const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
-    const fontName = reader.readCString(true),   // 【変更 0.1032】書体名は Jw_cad の表から写す文字列 (Wine でも CP932)
-      text = reader.readCString();
+    let fontName = reader.readCString(true);   // 【変更 0.1032】書体名は Jw_cad の表から写す文字列 (Wine でも CP932)
+    const text = reader.readCString();
+    // 【追加 0.1263】縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱う)。0.1262 までは縦字も横書きで描いていた
+    const vert = (flag & 0x20) !== 0 || fontName.startsWith('@');
+    if (fontName.startsWith('@')) fontName = fontName.slice(1);
     // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
     // Use sizeY directly as the character height, matching LibreCAD behavior.
     // 【変更 0.1030】Jw_cad 10.03 から、文字の大きさにマイナスを入れられる (横がマイナスなら左右、縦がマイナスなら上下に裏返した文字)。
@@ -1036,7 +1042,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
     // 【追加 0.1234】末尾を「・」で埋めた文字 (均等割付) は、「・」を除いた字を始点から終点までに割り付ける (DXF のフィット と同じ描き方)。
     //   jww-tools (MIT) が Jw_cad 自身の DXF 出力と同じにしている扱い。残りが空白だけ・始点と終点が同じなら今までどおり
-    const fit = JwwReader.evenSpread(text);
+    const fit = vert ? null : JwwReader.evenSpread(text);
     if (fit !== null && (ex !== sx || ey !== sy)) {
       t.txt = fit;
       t.ha = 5;
@@ -1045,7 +1051,28 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       return t;
     }
     JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
+    if (vert) JwwReader.toVertical(t, ax, h);
     return t;
+  }
+  // 【追加 0.1263】Jw_cad の縦字を、描画の縦書き (isVert。字を上から下へ積む) に直す。Jw_cad の縦字は、文字の角度の向きへ字を送り、
+  //   全角の字は角度 + 90° を上にして立てる (角度 -90° = 垂直で、ふつうの縦書き)。字の枠は横書きと同じで、始点から角度の向きに
+  //   文字列の長さ、角度 + 90° の向きに字の幅。描画の縦書きは角度 0° で下へ積むので、角度に 90° を足し、始点を枠の上の左にして積む。
+  //   半角の字は寝かせて (右へ 90° 回して) 半分の送りで描く (halfSp。Jw_cad の画面と同じ)
+  static toVertical(t: CadText, sizeX: number, h: number) {
+    const unit = sizeX > 0 ? sizeX : h;
+    t.isVert = true;
+    t.rot = t.rot + 90;
+    t.ha = 0;
+    t.va = 3;
+    // 縦書きは字を下へ積むので、横の伸び (wf) は字送りに掛けず、文字列の長さ・字間を図面の長さに戻す (字は高さ h の正方の枠で描く)
+    if (isFinite(t.fitW) && t.fitW > 0) t.fitW *= t.wf;
+    if (isFinite(t.fitSp) && t.fitSp > 0) t.fitSp *= t.wf;
+    t.wf = 1;
+    t.halfSp = true;
+    if (!(isFinite(t.fitW) && t.fitW > 0)) {
+      const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
+      t.fitW = Array.from(t.text()).reduce((a, ch) => a + (full(ch) ? 1 : 0.5) * unit, 0);
+    }
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1234】均等割付の文字 (末尾が「・」の並び) なら「・」を除いた文字列、そうでなければ null (残りが空白だけのときも null) */
