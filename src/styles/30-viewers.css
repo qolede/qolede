@@ -16,6 +16,11 @@
         align-items: center;
         overflow: hidden;
         transition: background .15s;
+        /* 【追加 0.1246】右の表示の欄をコンテナ (qd-pane) にする。中の表示 (IFC・地図の一覧・点群・グリッドの説明) は、窓の幅でなく
+           この欄の幅で並びを変える (@container qd-pane)。ツリーを出していると欄は窓より狭い。
+           欄が重なりの基準 (stacking context) にもなるので、狭い画面で引き出したツリー (z-index 70) の上に、中の部品
+           (点群の操作 1000 など) がはみ出して出ることは無くなった */
+        container: qd-pane / inline-size;
       }
 
       #content-pane.has-strip {
@@ -220,7 +225,7 @@
       #view-md .sl-t th.sl-g { background: rgba(128, 128, 128, 0.25); }
       #view-md .sl-u { font-weight: 400; font-size: 0.85em; opacity: 0.75; }
       #view-md .sl-t td { white-space: pre-line; }
-      @media (max-width: 720px) {
+      @container qd-pane (width <= 720px) {   /* 【変更 0.1246】窓の幅 (@media) でなく表示の欄の幅で */
         #view-md .ifc-body { flex-direction: column; }
         #view-md .ifc-gl { flex: 0 0 45%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
         #view-md .ifc-tree { flex: 1 1 25%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
@@ -315,7 +320,7 @@
       #view-geo .gm-pop { border-collapse: collapse; font-size: 12px; }
       #view-geo .gm-pop th, #view-geo .gm-pop td { border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
       #view-geo .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
-      @media (max-width: 720px) {
+      @container qd-pane (width <= 720px) {   /* 【変更 0.1246】窓の幅 (@media) でなく表示の欄の幅で */
         #view-geo .go-body { flex-direction: column; }
         #view-geo .go-list { width: auto; max-width: none; max-height: 30%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
       }
@@ -911,7 +916,7 @@
       .pv-tools label { display: inline-flex; align-items: center; gap: 3px; }
       .pv-info { position: absolute; inset-inline-start: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.5; background: rgba(30, 30, 30, 0.72); color: #eee; pointer-events: none; max-width: calc(100% - 16px); }
       .pv-hint { position: absolute; inset-inline-end: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; font-size: 11.5px; background: rgba(30, 30, 30, 0.6); color: #ddd; pointer-events: none; }
-      @media (max-width: 760px) { .pv-hint { display: none; } }
+      @container qd-pane (width <= 760px) { .pv-hint { display: none; } }   /* 【変更 0.1246】表示の欄の幅で (0.1245 までは窓の幅) */
       /* 【修正 0.902】操作盤が内容に重なっているときは、その上に置く (動画・ページ送りと同じ)。0.901 まではスマホ幅で左下の情報が
          操作盤の真下に隠れ、広い画面では右下の説明が半分隠れた (0.877 のレビューの U5)。
          【変更 0.927】積み方は部品の置き場 (PanelPlace) が決める (操作盤と同じ置き場のときだけ、その上に積む) */
@@ -978,7 +983,7 @@
       .gv-bar { width: 16px; height: 140px; border: 1px solid rgba(255, 255, 255, 0.4); }
       .gv-labs { display: flex; flex-direction: column; justify-content: space-between; }
       .gv-readout { position: absolute; inset-inline-end: 8px; top: 8px; z-index: 1000; padding: 3px 8px; border-radius: 6px; font-size: 12px; background: rgba(30, 30, 30, 0.8); color: #fff; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      @media (max-width: 760px) { .gv-legend { top: auto; bottom: 64px; transform: none; } .gv-readout { top: auto; bottom: 8px; white-space: normal; } }
+      @container qd-pane (width <= 760px) { .gv-legend { top: auto; bottom: 64px; transform: none; } .gv-readout { top: auto; bottom: 8px; white-space: normal; } }   /* 【変更 0.1246】表示の欄の幅で */
 
       /* 【追加 0.841】SHA-256 の行 (FileHash) */
       .attr-hash-hex { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; word-break: break-all; }
