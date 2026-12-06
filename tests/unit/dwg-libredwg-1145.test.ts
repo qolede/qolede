@@ -5,6 +5,8 @@ import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { FormatError } from '../../src/common/errors';
+import { DwgReader } from '../../src/cad-engine/index';
+import { ParseWarn } from '../../src/cad-engine/model';
 
 describe('0.1145 オブジェクトの大きさ (MS) は 3 語まで', () => {
   const u = (...v: number[]) => new Uint8Array(v);
@@ -34,4 +36,66 @@ describe('0.1145 オブジェクトの大きさ (MS) は 3 語まで', () => {
       expect(p.blockCtrl).toBe(0n);
     });
   }
+});
+
+// ---- 0.1146 R11/R12 のブロックの表の行が同じ所を指す細工 (組み立ての道具は dwg-r12-1088.test.ts と同じ) ----
+/** バイト列を組み立てる小道具 */
+class W {
+  a: number[] = [];
+  u8(v: number) { this.a.push(v & 255); return this; }
+  i16(v: number) { this.a.push(v & 255, (v >> 8) & 255); return this; }
+  u32(v: number) { for (let i = 0; i < 4; i++) this.a.push((v >>> (8 * i)) & 255); return this; }
+  f64(v: number) { const b = new Uint8Array(new Float64Array([v]).buffer); this.a.push(...b); return this; }
+  str(b: number[]) { this.i16(b.length); this.a.push(...b); return this; }
+}
+const ascii = (s: string) => [...s].map(c => c.charCodeAt(0));
+/** 図形の記録 1 つ。crc は R11 から (2 バイト、値は見ない) */
+function rec(type: number, flags: number, opts: number, body: (w: W) => void, crc = true, layer = 0) {
+  const w = new W(); body(w);
+  const size = 8 + w.a.length + (crc ? 2 : 0);
+  const h = new W().u8(type).u8(flags).i16(size).i16(layer).i16(opts);
+  return [...h.a, ...w.a, ...(crc ? [0, 0] : [])];
+}
+/** 頭 (0x600 バイト)・図形の節・ブロックの節・追加の節・画層の表を並べた DWG を作る */
+function dwgR12(o: { ver?: string; ents: number[]; blocks?: number[]; extra?: number[]; layers?: string[]; blockRows?: { name: string; off: number }[]; cp?: number }) {
+  const ver = o.ver || 'AC1009';
+  const HEAD = 0x600;
+  const u8: number[] = new Array(HEAD).fill(0);
+  ascii(ver).forEach((c, i) => { u8[i] = c; });
+  const set32 = (at: number, v: number) => { for (let i = 0; i < 4; i++) u8[at + i] = (v >>> (8 * i)) & 255; };
+  const set16 = (at: number, v: number) => { u8[at] = v & 255; u8[at + 1] = (v >> 8) & 255; };
+  const entStart = HEAD;
+  const body = [...o.ents];
+  const blkStart = entStart + body.length;
+  const blocks = o.blocks || [];
+  const extStart = blkStart + blocks.length;
+  const extra = o.extra || [];
+  const layStart = extStart + extra.length;
+  const layRows = (o.layers || []).map(n => { const r = new Array(39).fill(0); ascii(n).forEach((c, i) => { r[1 + i] = c; }); r[35] = 3; r[37] = 255; r[38] = 255; return r; });
+  const bRowStart = layStart + layRows.length * 39;
+  const bRows = (o.blockRows || []).map(b => { const r = new Array(39).fill(0); ascii(b.name).forEach((c, i) => { r[1 + i] = c; }); for (let i = 0; i < 4; i++) r[35 + i] = ((b.off | 0x40000000) >>> (8 * i)) & 255; return r; });
+  set32(0x14, entStart); set32(0x18, blkStart);
+  set32(0x1c, blkStart); set32(0x20, blocks.length | 0x40000000);
+  set32(0x24, extStart); set32(0x28, extra.length | 0x80000000);
+  set16(0x36, 39); set16(0x38, layRows.length); set32(0x3c, layStart);
+  set16(0x2c, 39); set16(0x2e, bRows.length); set32(0x32, bRowStart);
+  // 図形が無いときの範囲 (1e20・-1e20)
+  new Float64Array([1e20, 1e20, 1e20, -1e20, -1e20, -1e20]).forEach((v, i) => { const b = new Uint8Array(new Float64Array([v]).buffer); b.forEach((x, k) => { u8[0x78 + 8 * i + k] = x; }); });
+  if (o.cp !== undefined) set16(0x3f9, o.cp);
+  const all = [...u8, ...body, ...blocks, ...extra, ...layRows.flat(), ...bRows.flat()];
+  return new Uint8Array(all).buffer;
+}
+const line = (x1: number, y1: number, x2: number, y2: number, crc = true, flags = 4) => rec(1, flags, 0, w => w.f64(x1).f64(y1).f64(x2).f64(y2), crc);
+
+describe('0.1146 R11/R12 のブロックの節を読む記録の数', () => {
+  test('5,000 行のブロックがみな ENDBLK の無い 2 万本の線の頭を指しても、すぐ終わる (直す前は 1 億の記録を読んだ)', async () => {
+    const blocks: number[] = [];
+    for (let i = 0; i < 20000; i++) blocks.push(...line(i, 0, i, 1));
+    const blockRows = Array.from({ length: 5000 }, (_, i) => ({ name: 'B' + i, off: 0 }));
+    ParseWarn.reset();
+    const t0 = performance.now();
+    const doc: any = await DwgReader.parse(dwgR12({ ents: line(0, 0, 1, 1), blocks, blockRows }));
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(doc.entities().length).toBe(1);
+  });
 });
