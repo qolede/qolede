@@ -66,7 +66,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // ---- Primitive bit reading ----
   /** Read a single bit (B). */
   readBit() {
-    if (this.bitPosition >= this.endBit || this.bitPosition < 0) throw new FormatError("EOF"); // ← バッファオーバーラン防止を追加 (【0.185】負の位置も)
+    if (this.bitPosition >= this.endBit || this.bitPosition < 0) throw new FormatError("DWG の記録が区画の終わりを越えています"); // ← バッファオーバーラン防止を追加 (【0.185】負の位置も。【変更 0.1301】0.1282 までは英語の「EOF」)
     const b = (this.data[this.bitPosition >> 3] >> (7 - (this.bitPosition & 7))) & 1;
     this.bitPosition++;
     return b === 1;
@@ -179,7 +179,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   readUnsignedByte() {
     // 【性能改善 0.580】1 ビットずつ読まない。実数・ハンドルのほとんどがここを通る
     const p = this.bitPosition;
-    if (p < 0 || p + 8 > this.endBit) throw new FormatError("EOF");
+    if (p < 0 || p + 8 > this.endBit) throw new FormatError("DWG の記録が区画の終わりを越えています");   // 【変更 0.1301】0.1282 までは英語
     const i = p >> 3, s = p & 7, d = this.data;
     this.bitPosition = p + 8;
     return s === 0 ? d[i] : ((d[i] << s) | (d[i + 1] >> (8 - s))) & 0xFF;
@@ -531,7 +531,7 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
       let dupFrom = outPos - compOff - 1;
       // 【追加 0.944】壊れたデータで、写す元が出力の先頭より前を指すとき (Q42-04)。今までどおり 0 で埋めて読み進めるが、読めなかった所として数える
       // (0.943 までは範囲の外を読んだ undefined が黙って 0 になっていた)
-      if (dupFrom < 0 && compBytes > 0) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("Back-reference before start of output"));
+      if (dupFrom < 0 && compBytes > 0) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));   // 【変更 0.1301】0.1282 までは英語
       for (let i = 0; i < compBytes && outPos < cap; i++) { out[outPos++] = dupFrom >= 0 ? out[dupFrom] : 0; dupFrom++; }
       // Copy literal bytes from input
       for (let i = 0; i < litCount && outPos < cap; i++) out[outPos++] = nextByte();

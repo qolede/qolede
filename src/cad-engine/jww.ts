@@ -162,7 +162,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
    * Reads raw bytes.
    */
   readBytes(len: number) {
-    if (len < 0 || this.pos + len > this.view.byteLength) throw new FormatError("EOF");
+    if (len < 0 || this.pos + len > this.view.byteLength) throw new FormatError("JWW の記録がファイルの終わりを越えています (途中で切れています)");   // 【変更 0.1301】0.1282 までは英語の「EOF」
     const arr = new Uint8Array(this.view.buffer, this.view.byteOffset + this.pos, len);
     this.pos += len;
     return arr;
@@ -348,9 +348,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (const k of ['nonAscii', 'utf8Valid', 'seq', 'anomalies'] as const) reader.ev[k] += hdr.ev[k];   // レイヤ名も文字コードの証拠にする (ezjww と同じ)
     reader.layerKeys = JwwReader.layerKeys(hdr.layerNames, hdr.groupNames);
     const magic = String.fromCharCode(...reader.readBytes(8));
-    if (magic !== 'JwwData.') throw new FormatError("Not a JWW file");
+    if (magic !== 'JwwData.') throw new FormatError("JWW ファイルではありません (頭が JwwData. ではない)");   // 【変更 0.1301】0.1282 までは英語
     const version = reader.readDword();
-    if (version < 200) throw new UserError("JWW version too old");
+    if (version < 200) throw new UserError("JWW の版が古すぎて読めません (版 2.00 より前)");   // 【変更 0.1301】0.1282 までは英語
     const memo = reader.readCString();
     const paperSizeCode = reader.readDword();
     const writeGroup = reader.readDword(); // m_nWriteGLay
@@ -403,7 +403,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       }
     }
     if (entityCount < 0) {
-      if (entityStart < 0) throw new FormatError("Could not find entity data section");
+      if (entityStart < 0) throw new FormatError("JWW の図形の記録の始まりが見つかりません");   // 【変更 0.1301】0.1282 までは英語
       entityCount = JwwReader.readMfcCount(reader, entityStart);
     }
     const body = JwwReader.readBody(reader, version, entityCount, hidden, true);
@@ -882,7 +882,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const toMm = (w: number) => (w > 0 && w <= JWW_PEN_WIDTH_MAX ? (width100 ? w / 100 : dpi ? w * 25.4 / dpi : 0) : 0);
       if (pens) info.penMm = pens.map(toMm);
       if (ver >= 420 && ext) {
-        const skip = (n: number) => { if (n > r.remaining()) throw new FormatError('EOF'); r.setPosition(r.position() + n); };
+        const skip = (n: number) => { if (n > r.remaining()) throw new FormatError('JWW の記録がファイルの終わりを越えています (途中で切れています)'); r.setPosition(r.position() + n); };
         // SXF 対応拡張線色の名前、プリンタ出力色・線幅・点半径 (線色 100〜356)
         const extW: number[] = [];
         const extTen: number[] = [];
@@ -995,7 +995,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (className === "CDataBlock") return JwwReader.parseCDataBlock(reader, version);
     if (className === "CDataTen") return JwwReader.parseCDataTen(reader, version);
     if (className === "CDataSolid") return JwwReader.parseCDataSolid(reader, version);
-    throw new FormatError("Unknown JWW entity type: " + className);
+    throw new FormatError("JWW の知らない図形の種類です: " + className);   // 【変更 0.1301】0.1282 までは英語
   }
   // -------------------------------------------------------------------------------------------------
   static parseCDataSen(reader: JwwBinaryReader, version: number) {

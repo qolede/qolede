@@ -229,7 +229,7 @@ export class DwgR12Reader {
     let cur: Rec[] | null = null;
     for (const r of recs) {
       const k = r[0].value;
-      if (k === 'REPEAT') { if (cur) top.push(...cur); cur = []; continue; }
+      if (k === 'REPEAT') { if (cur) for (const c of cur) top.push(c); cur = []; continue; }   // 【変更 0.1301】push(...cur) は十数万件で RangeError
       if (k === 'ENDREP') {
         if (!cur) continue;
         const name = '*REPEAT' + (out.length + 1);
@@ -241,7 +241,9 @@ export class DwgR12Reader {
       }
       (cur || top).push(r);
     }
-    if (cur) top.push(...cur);   // ENDREP の無い REPEAT: 1 つだけ描く
+    // ENDREP の無い REPEAT: 1 つだけ描く。【変更 0.1301】1 つずつ足す (0.1282 までの push(...cur) は、REPEAT の後ろに図形が十数万件あると
+    // 引数が多すぎて RangeError になり、図面が読めなかった)
+    if (cur) for (const c of cur) top.push(c);
     return top;
   }
 

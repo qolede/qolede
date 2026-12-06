@@ -22,6 +22,8 @@ import { ZipDelivery, cleanEntryPath } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
 import { sevenzExtract, sevenzList } from './sevenz';   // 【追加 0.1193】
+import { inflate64 } from './inflate64';   // 【追加 0.1301】メンバーが 2 つ以上の gzip
+import { crc32 } from './zip';   // 【追加 0.1301】
 import type { SevenzOut } from './sevenz';
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z';   // 【変更 0.1193】7z
@@ -240,7 +242,50 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
   if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは gzip の展開に対応していないため、開けません。');
   const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (head[0] !== 0x1f || head[1] !== 0x8b) throw new FormatError('gzip として読めませんでした (頭が違います)。');
-  return expandLimited(blob, 'gzip', limit, 'gzip');
+  try {
+    return await expandLimited(blob, 'gzip', limit, 'gzip');
+  } catch (e) {
+    // 【追加 0.1301】メンバーが 2 つ以上の gzip (pigz・bgzip・cat で足した .gz) と、後ろに 0 の詰め物がある .gz・.tgz (テープの区切りに
+    // 合わせて書いたもの) は、ブラウザーの DecompressionStream が 2 つ目のメンバー・詰め物の所で失敗する (Chrome で確かめた)。
+    // そのときだけ、内蔵の inflate (common/inflate64) でメンバーごとに展開し直す。0.1282 までは開けなかった (0.964 のレビューの A-3 の見直し)
+    if (!(e instanceof FormatError) || blob.size > limit) throw e;
+    const out = gunzipMembers(new Uint8Array(await blob.arrayBuffer()), limit);
+    if (!out) throw e;
+    return out;
+  }
+}
+/** 【追加 0.1301】gzip のメンバーを順に展開してつなぐ (RFC 1952)。メンバーの後ろの 0 の詰め物は読み飛ばす。
+ *  どこかが壊れている (見出し・CRC・大きさが合わない) ときは null (呼ぶ側が元の失敗を出す)。上限を超えたら UserError */
+export function gunzipMembers(a: Uint8Array, limit: number): Uint8Array | null {
+  const parts: Uint8Array[] = [];
+  let p = 0, total = 0;
+  while (p < a.length) {
+    if (a[p] === 0 && a.subarray(p).every(x => x === 0)) break;   // 後ろの詰め物
+    if (p + 18 > a.length || a[p] !== 0x1f || a[p + 1] !== 0x8b || a[p + 2] !== 8) return null;
+    const flg = a[p + 3];
+    let q = p + 10;
+    if (flg & 4) { if (q + 2 > a.length) return null; q += 2 + (a[q] | (a[q + 1] << 8)); }   // FEXTRA
+    if (flg & 8) { while (q < a.length && a[q]) q++; q++; }   // FNAME
+    if (flg & 16) { while (q < a.length && a[q]) q++; q++; }   // FCOMMENT
+    if (flg & 2) q += 2;   // FHCRC
+    if (q >= a.length) return null;
+    const info = { consumed: -1 };
+    let body: Uint8Array;
+    try { body = inflate64(a.subarray(q), limit - total + 1, false, info); } catch (e) { ignored('壊れたメンバーは元の失敗として出す', e); return null; }
+    total += body.length;
+    if (total > limit) throw Object.assign(new UserError('展開した大きさが上限 (' + Math.round(limit / 1048576).toLocaleString() + ' MB) を超えるため開けません。'), { tooLarge: true });
+    const t = q + info.consumed;
+    if (info.consumed < 0 || t + 8 > a.length) return null;
+    const crc = (a[t] | (a[t + 1] << 8) | (a[t + 2] << 16) | (a[t + 3] << 24)) >>> 0, isize = (a[t + 4] | (a[t + 5] << 8) | (a[t + 6] << 16) | (a[t + 7] << 24)) >>> 0;
+    if (crc !== crc32(body) || isize !== (body.length >>> 0)) return null;
+    parts.push(body);
+    p = t + 8;
+  }
+  if (!parts.length) return null;
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const x of parts) { out.set(x, o); o += x.length; }
+  return out;
 }
 /** 【追加 0.1281】zlib (deflate) を展開する (上限つき)。JWW に同梱した画像 (formats/cad/sxf-raster) が使う。
  *  0.1280 までは展開し終えてから大きさを見ていたので、小さな細工した塊が数 GB に膨らむまで止まらなかった (16 回目のレビューの R2) */

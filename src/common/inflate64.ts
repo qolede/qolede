@@ -31,8 +31,9 @@ function huff(lengths: Uint8Array, n: number): Huff {
 
 /**
  * Deflate64 (deflate64 = true) か Deflate を展開する。cap を超えたら、そこで止めて cap バイトまでを返す (呼ぶ側が超えたかを見る)
+ * 【追加 0.1301】info を渡すと、最後の塊まで読み終えたとき、使った入力のバイト数を info.consumed に入れる (gzip のメンバーの境目を知るため)
  */
-export function inflate64(src: Uint8Array, cap: number, deflate64 = true): Uint8Array {
+export function inflate64(src: Uint8Array, cap: number, deflate64 = true, info?: { consumed: number }): Uint8Array {
   let pos = 0, bitBuf = 0, bitCnt = 0;
   let out = new Uint8Array(Math.min(cap, Math.max(1024, src.length * 4)));
   let n = 0;
@@ -133,5 +134,6 @@ export function inflate64(src: Uint8Array, cap: number, deflate64 = true): Uint8
       if (k < len) break outer;
     }
   }
+  if (info) info.consumed = pos - (bitCnt >> 3);   // 読み込んだが使っていない丸ごとのバイトは返す
   return out.subarray(0, n);
 }

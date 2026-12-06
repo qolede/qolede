@@ -89,7 +89,7 @@ describe('CAD-02 DWG R2004: 同じページを並べた区画は 1 度だけ読�
     dv.setInt32(pos, 1, true); pos += 4; dv.setInt32(pos, 1024, true); pos += 8; dv.setInt32(pos, 2, true); pos += 12;
     map.set(new TextEncoder().encode('AcDb:AcDbObjects'), pos); pos += 64;
     dv.setInt32(pos, 7, true);
-    expect(() => p.readDataSectionMap(map)).toThrow(/page not found/);
+    expect(() => p.readDataSectionMap(map)).toThrow(/ページが見つかりません/);   // 【変更 0.1301】文言を日本語に
   });
 });
 

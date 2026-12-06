@@ -496,13 +496,13 @@ export class DwgHelpers {
         const pId = buf.getInt32(pos, true), dSize = buf.getInt32(pos + 4, true), start = Number(buf.getBigUint64(pos + 8, true));
         pos += 16;
         const page = pageById(pId);
-        if (!page) throw new FormatError("Data page not found");
+        if (!page) throw new FormatError("DWG のデータのページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
         if (usedPages.has(pId)) continue;   // 二度目は読まない
         usedPages.add(pId);
         const cData = data.subarray(page.addr + 32, page.addr + 32 + Math.max(0, dSize));
         const dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData;
         total += dData.length;
-        if (total > DWG_SECTION_BYTES) throw new FormatError("Section too large");
+        if (total > DWG_SECTION_BYTES) throw new FormatError("DWG の区画が大きすぎます");   // 【変更 0.1301】0.1282 までは英語
         pages.push({ data: dData, start });
       }
       out.set(name, DwgHelpers.assemblePages(pages, secSize));
