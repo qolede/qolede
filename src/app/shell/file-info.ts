@@ -149,7 +149,7 @@ export const FileInfo = {
         if (ver) html += FileInfo.row('$ACADVER', ver + ' (' + FileInfo.acadVer(ver) + ')');
       }
     } else if (ext === 'dwg') {
-      const ver = FileInfo.ascii(u8, 0, 6);
+      const ver = FileInfo.ascii(u8, 0, 6).replace(/\0.*$/s, '');   // 【変更 0.1154】「AC1.2」は 5 文字
       html += FileInfo.row('形式', 'DWG (AutoCAD 図面)');
       html += FileInfo.row('バージョン', ver + ' (' + FileInfo.acadVer(ver) + ')');
     } else if (ext === 'dwf' || ext === 'dwfx' || ext === 'w2d') {
@@ -521,6 +521,9 @@ export const FileInfo = {
   },
   acadVer(code: string) {
     const m: Record<string, string> = {
+      // 【追加 0.1154】R9 以前と R11 の試作版
+      'AC1.2': '1.2', 'AC1.40': '1.4', 'AC1.50': '2.0', 'AC2.10': '2.1', 'AC1001': '2.2', 'AC1002': '2.5', 'AC1003': '2.6',
+      'AC1004': 'R9', 'AC1005': 'R9', 'AC1007': 'R11 試作', 'AC1008': 'R11 試作',
       'AC1006': 'R10', 'AC1009': 'R11/R12', 'AC1012': 'R13', 'AC1014': 'R14',
       'AC1015': '2000/2000i/2002', 'AC1018': '2004/2005/2006',
       'AC1021': '2007/2008/2009', 'AC1024': '2010/2011/2012',
