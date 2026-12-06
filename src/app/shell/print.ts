@@ -328,6 +328,9 @@ export const CadPrint = {
   U: 5,   // SVG の 1 単位 = 0.2 mm (紙の上)。細い線 (0.13 mm) もそのままの太さで出せる
   // 印刷する範囲 (図面の座標) と、図面の用紙の大きさが mm で分かるか
   region(src: CadRenderer, range: string) {
+    // 【追加 0.1170】図枠ごとに印刷するときの 1 枚 (prepareCad が _printFrame に入れる)
+    const fr = (src as any)._printFrame as number[] | undefined;
+    if (range === 'frame' && fr) return { minX: fr[0], minY: fr[1], maxX: fr[2], maxY: fr[3] };
     if (range === 'view' && src.canvas) {
       // 【変更 0.213】回しているときは、回す前の仮の画面の四隅 (_vsize)
       const { w, h } = src._vsize ? src._vsize() : { w: src.canvas.clientWidth || 1000, h: src.canvas.clientHeight || 700 };
@@ -438,7 +441,7 @@ export const CadPrint = {
       return baseRender.call(this, cache, cs);
     };
     // 表示中の範囲だけを印刷するときは、範囲の外の図形を書き出さない (SVG を小さくする)
-    r._cullRect = (o.range === 'view') ? {
+    r._cullRect = (o.range === 'view' || o.range === 'frame') ? {   // 【変更 0.1170】図枠も
       minX: p.reg.minX - (p.reg.maxX - p.reg.minX) * 0.05, maxX: p.reg.maxX + (p.reg.maxX - p.reg.minX) * 0.05,
       minY: p.reg.minY - (p.reg.maxY - p.reg.minY) * 0.05, maxY: p.reg.maxY + (p.reg.maxY - p.reg.minY) * 0.05
     } : null;
@@ -447,7 +450,7 @@ export const CadPrint = {
     global.Path2D = SvgPrintPath;
     // 【追加 0.207】表示中の範囲は、その四角で図面全体を切り抜く (_cullRect は間引きだけで、
     // 境目をまたぐ線や用紙の余った部分の図形はそのまま出ていた)。余白の文字はこの外に描く。
-    const viewClip = (o.range === 'view');
+    const viewClip = (o.range === 'view' || o.range === 'frame');   // 【変更 0.1170】図枠もその四角で切り抜く
     if (viewClip) {
       const a = r.toScreen(p.reg.minX, p.reg.minY), b = r.toScreen(p.reg.maxX, p.reg.maxY);
       ctx.save();
@@ -481,6 +484,7 @@ export const CadPrint = {
       if (sn) parts.push(CadPrint.ratioLabel(p.ratio));
       else parts.push('用紙に合わせて縮小');
       if (o.range === 'view') parts.push('表示中の範囲');
+      if (o.range === 'frame' && (src as any)._printFrameLabel) parts.push((src as any)._printFrameLabel);   // 【追加 0.1170】
       parts.push(PrintUi.today());
       body += '<text x="' + (W - 4 * U) + '" y="' + (H - 3 * U) + '" font-size="' + (2.4 * U) + '" text-anchor="end" fill="#555" stroke="#fff" stroke-width="' + (0.8 * U) + '" paint-order="stroke" style="white-space:pre" font-family="\'MS Gothic\', sans-serif">' +
         SvgPrintContext.esc(parts.filter(Boolean).join('  ')) + '</text>';
@@ -662,7 +666,11 @@ const PrintUi_ = {
         h += '<p class="pr-what">図面: ' + name + (sn ? ' <span class="set-note">(図面の用紙 ' + esc(sn) + ')</span>' : '') + '</p>';
         h += row('用紙', opt('cadPaper', p.cadPaper, papers));
         h += row('向き', opt('cadOrient', p.cadOrient, [['auto', '図面に合わせる'], ['land', '横'], ['port', '縦']]));
-        h += row('範囲', opt('cadRange', p.cadRange, [['fit', '図面全体を用紙に合わせる'], ['sheet', '図面の用紙ごと縮小 (A1→A3 は 1/2)'], ['view', '表示中の範囲']]) +
+        // 【追加 0.1170】図面に図枠が 2 つ以上並んでいれば「図枠ごと」(1 枚ずつ用紙に合わせる)
+        const nfr = must(cur.renderer, '印刷する図面').frames().length;
+        const ranges = [['fit', '図面全体を用紙に合わせる'], ['sheet', '図面の用紙ごと縮小 (A1→A3 は 1/2)'], ['view', '表示中の範囲']];
+        if (nfr >= 2) ranges.push(['frames', '図枠ごと (' + nfr + ' 枚、1 枚ずつ用紙に合わせる)']);
+        h += row('範囲', opt('cadRange', p.cadRange === 'frames' && nfr < 2 ? 'fit' : p.cadRange, ranges) +
           '<span class="set-note" id="pr-scale"></span>');
         h += row('色', opt('mono', p.mono ? '1' : '0', [['1', '白黒 (線をすべて黒)'], ['0', 'カラー']]));
         h += row('線の太さ', opt('lw', p.lw, [['asis', '図面の指定どおり (mm)'], ['scaled', '縮小に合わせて細く'], ['thin', 'すべて細線 (0.13 mm)']]));
@@ -801,7 +809,7 @@ const PrintUi_ = {
         const o = PrintUi.cadOptions(cur);
         const pl = CadPrint.plan(must(cur.renderer, '印刷する図面'), o);
         const sn = CadPrint.sheetName(must(cur.renderer, '印刷する図面'));
-        const range = o.range === 'view' ? '表示中の範囲' : o.range === 'sheet' && cur.renderer && cur.renderer._sheetRect ? '図面の用紙ごと' : '図面全体';
+        const range = o.range === 'frames' ? '図枠ごと (' + must(cur.renderer, '印刷する図面').frames().length + ' 枚)' : o.range === 'view' ? '表示中の範囲' : o.range === 'sheet' && cur.renderer && cur.renderer._sheetRect ? '図面の用紙ごと' : '図面全体';
         return o.paper + ' ' + (pl.PW > pl.PH ? '横' : '縦') + '・' + range + '・' + (sn ? '図面の ' + CadPrint.ratioLabel(pl.ratio) : '用紙に合わせて縮小') +
           '・' + (o.mono ? '白黒' : 'カラー') + '・線のまま (ベクトル) で描き直して印刷';
       }
@@ -863,7 +871,9 @@ const PrintUi_ = {
   },
   cadOptions(cur: PrintCur): CadPrintOpts {
     const p = PrintUi.prefs;
-    return { paper: p.cadPaper, orient: p.cadOrient, range: p.cadRange, mono: p.mono, lw: p.lw, footer: p.footer, title: cur.fd ? cur.fd.name : '' };
+    // 【変更 0.1170】「図枠ごと」は図枠が 2 つ以上あるときだけ (無い図面では図面全体)
+    const range = p.cadRange === 'frames' && !(cur.renderer && cur.renderer.frames().length >= 2) ? 'fit' : p.cadRange;
+    return { paper: p.cadPaper, orient: p.cadOrient, range, mono: p.mono, lw: p.lw, footer: p.footer, title: cur.fd ? cur.fd.name : '' };
   },
   // PC のメモリーが少ないときは解像度を下げる (Edge が教える目安。8 以上は 8)
   dpi() { const m = (navigator as any).deviceMemory; return (m && m <= 4) ? 150 : 200; },
@@ -1014,10 +1024,31 @@ const PrintUi_ = {
   },
   prepareCad(cur: PrintCur) {
     const o = PrintUi.cadOptions(cur);
+    if (o.range === 'frames') { PrintUi.prepareCadFrames(cur, o); return; }   // 【追加 0.1170】
     const res = CadPrint.buildSvg(must(cur.renderer, '印刷する図面'), o);
     PrintUi.pageStyle('@page { size: ' + res.plan.PW + 'mm ' + res.plan.PH + 'mm; margin: 0; }');
     const pg = PrintUi.page(res.plan.PW, res.plan.PH);
     pg.innerHTML = res.svg;
+    PrintUi.markTarget(PrintUi.root);
+  },
+  // 【追加 0.1170】図枠ごとに 1 枚ずつ。用紙の向きは 1 枚目の図枠に合わせてそろえる (@page の大きさは 1 つだけなので)
+  prepareCadFrames(cur: PrintCur, o: CadPrintOpts) {
+    const r = must(cur.renderer, '印刷する図面') as any;
+    const fs = r.frames();
+    let size: { PW: number; PH: number } | null = null;
+    try {
+      fs.forEach((f: number[], i: number) => {
+        r._printFrame = f;
+        r._printFrameLabel = '図枠 ' + (i + 1) + ' / ' + fs.length;
+        let oo: CadPrintOpts = { ...o, range: 'frame' };
+        if (size) oo = { ...oo, orient: size.PW > size.PH ? 'land' : 'port' };
+        const res = CadPrint.buildSvg(r, oo);
+        if (!size) size = { PW: res.plan.PW, PH: res.plan.PH };
+        const pg = PrintUi.page(res.plan.PW, res.plan.PH);
+        pg.innerHTML = res.svg;
+      });
+    } finally { r._printFrame = undefined; r._printFrameLabel = undefined; }
+    if (size) PrintUi.pageStyle('@page { size: ' + (size as { PW: number }).PW + 'mm ' + (size as { PH: number }).PH + 'mm; margin: 0; }');
     PrintUi.markTarget(PrintUi.root);
   },
   // 【変更 0.215】async にした。回しているときは回した画像を Blob で作る (下の rotatedImage)。

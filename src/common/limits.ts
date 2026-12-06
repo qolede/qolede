@@ -304,6 +304,10 @@ export const CAD_GRID_GAP_SCAN = 64;                 // 飛ばした図形に描
 export const CAD_SLICE_CHECK = 255;                  // 区切って描くとき、時刻を見る間隔 (図形の数 - 1。2 のべき - 1)
 export const CAD_SLICE_MS = 12;                      // 区切って描くとき、1 コマに描く時間
 export const CAD_PROGRESSIVE_MS = 60;                // 描くのにこれより長くかかった図面は、動かす間は前の絵をずらして見せ、裏で区切って描く
+// 【追加 0.1170】図枠を見つける (formats/cad/cad-frames。ezpzfile-cad の src/cad/frames.ts)
+export const CAD_FRAME_PAIRS = 4_000_000;            // 横線の組を調べる数 (横線の数の 2 乗)。超えたら別々の 4 本の四角は探さない
+export const CAD_FRAMES_MAX = 300;                   // 図枠の数
+export const CAD_FRAME_ENTS = 2_000_000;             // 図枠を探す図形の数。超えたら探さない (操作盤の「図枠」を出さない)
 // 【追加 0.1168】3D メッシュ (glTF・OBJ・STL・FBX・3DS。src/mesh)。ファイルの大きさは STEP と同じ STEP_FILE_BYTES・STEP_AUTO_BYTES
 export const MESH_TRIS = 20_000_000;                 // 持つ三角形の数 (これより多い分は読まない)
 export const MESH_DEDUP_TRIS = 4_000_000;            // 頂点を重ねてまとめるのは、この数までの三角形のとき (多いと遅い)

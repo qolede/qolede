@@ -2,7 +2,9 @@ import type { CadLayer, HatchPatLine } from '../../../cad-engine/model';   // �
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
-import { CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
+import { findFrames } from './cad-frames';   // 【追加 0.1170】
+import type { FrameBox } from './cad-frames';
+import { CAD_FRAME_ENTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
@@ -69,6 +71,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _grids: WeakMap<object, { ents: CadEntity[]; lns: string[]; total: number; keys: number; grid: CadGrid }> | null;   // 【追加 0.1169】
   declare _sliceN: number;          // 【追加 0.1169】区切って描くときの数え
   declare _sliceDeadline: number;
+  declare _frames: FrameBox[] | null;   // 【追加 0.1170】図枠 (frames())
+  declare _framesFor: unknown;
   declare _contentVer: number;      // 【追加 0.1169】中身が変わった数え (_queueDraw のたび)
   declare _lastFullMs: number;      // 【追加 0.1169】最後に 1 回で描いたときにかかった時間 (ms)
   declare _snap: HTMLCanvasElement | null;   // 【追加 0.1169】最後に描き終えた絵 (動かす間にずらして見せる)
@@ -698,6 +702,38 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.view.tx = w / 2 - cx * this.view.scale;
     this.view.ty = ins.top + (h - ins.top - ins.bottom) / 2 + cy * this.view.scale;
     this.draw();
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1170】図面に並べて描かれた図枠 (formats/cad/cad-frames)。今のシートの図形から 1 度だけ探す。2 つ未満なら空
+  frames(): FrameBox[] {
+    const cache = this._byLayerCache;
+    if (!cache || !this.doc) return [];
+    if (this._framesFor === cache && this._frames) return this._frames;
+    this._framesFor = cache;
+    this._frames = [];
+    try {
+      let n = 0;
+      for (const ln in cache) n += cache[ln].length;
+      const b = this._viewBounds || this.doc.effectiveBounds();
+      if (n <= CAD_FRAME_ENTS && b && isFinite(b.minX) && isFinite(b.maxX)) {
+        const all = { *[Symbol.iterator]() { for (const ln in cache) yield* cache[ln] as CadEntity[]; } };
+        this._frames = findFrames(all, [b.minX, b.minY, b.maxX, b.maxY]);
+      }
+    } catch (e) { console.debug('図枠を探せない', e); }
+    return this._frames;
+  }
+  // 【追加 0.1170】図面の矩形 b (図面の座標) が画面に収まるように合わせる (fitToScreen と同じ余白・覆う部品の高さを除く)
+  fitRect(b: FrameBox) {
+    if (!this.doc) return;
+    const { w, h } = this._vsize();
+    const ins = this._fitInsets();
+    const bw = Math.max(1e-9, b[2] - b[0]), bh = Math.max(1e-9, b[3] - b[1]);
+    const sc = Math.min(w * 0.96 / bw, (h - ins.top - ins.bottom) * 0.96 / bh);
+    if (!isFinite(sc) || sc <= 0) return;
+    this.view.scale = sc;
+    this.view.tx = w / 2 - (b[0] + b[2]) / 2 * sc;
+    this.view.ty = ins.top + (h - ins.top - ins.bottom) / 2 + (b[1] + b[3]) / 2 * sc;
+    this._queueFrame();
   }
   // -------------------------------------------------------------------------------------------------
   // 画面中心を保ったまま倍率を変える(ツールパレットの ＋/− 用)

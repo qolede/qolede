@@ -61,6 +61,33 @@ export const CadTools = {
     r.canvas.addEventListener('pointerleave', CadTools._onLeave);
     CadTools.syncButton();
     if (CadTools.wanted) CadTools.show();
+    // 【追加 0.1170】図枠を探す (図形の多い図面では少し時間がかかるので、描き終えて手が空いてから)
+    CadTools.frameAt = -1;
+    CadTools.syncFrames();
+    setTimeout(() => { if (CadTools.r === r && r.doc) { r.frames(); CadTools.syncFrames(); } }, 0);
+  },
+  // ---- 【追加 0.1170】図枠 (formats/cad/cad-frames) ----
+  frameAt: -1,
+  syncFrames() {
+    const b = document.getElementById('tb-cadframes');
+    if (!b) return;
+    const r = CadTools.r;
+    const fs = r && r._framesFor === r._byLayerCache && r._frames ? r._frames : [];
+    b.hidden = fs.length < 2;
+    b.textContent = CadTools.frameAt >= 0 && CadTools.frameAt < fs.length ? '図枠 ' + (CadTools.frameAt + 1) + '/' + fs.length : '図枠 (' + fs.length + ')';
+    b.setAttribute('aria-label', '図枠へ寄せる。' + fs.length + ' 枚' + (CadTools.frameAt >= 0 ? 'のうち ' + (CadTools.frameAt + 1) + ' 枚目を表示中' : ''));
+  },
+  stepFrame(dir: number) {
+    const r = CadTools.r;
+    if (!r) return;
+    const fs = r.frames(), n = fs.length;
+    if (n < 2) return;
+    // 最後の次 (最初の前) は全体
+    let k = CadTools.frameAt + dir;
+    if (CadTools.frameAt < 0) k = dir > 0 ? 0 : n - 1;
+    if (k >= n || k < 0) { CadTools.frameAt = -1; r.fitToScreen(r.fitMode); }
+    else { CadTools.frameAt = k; r.fitRect(fs[k]); }
+    CadTools.syncFrames();
   },
   /** 表示するファイルが変わったとき・図面を捨てたとき */
   detach() {
@@ -77,6 +104,8 @@ export const CadTools = {
       }
     }
     CadTools.r = null;
+    CadTools.frameAt = -1;
+    CadTools.syncFrames();   // 【追加 0.1170】図面でないときは「図枠」を隠す
     CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
     CadTools.attrHit = null; CadTools.attrPicked = false;
     if (CadTools.el) CadTools.el.hidden = true;
@@ -334,6 +363,8 @@ export const CadTools = {
     CadTools.el = document.getElementById('cad-tools');
     const b = document.getElementById('tb-cadtools');
     if (b) b.addEventListener('click', () => CadTools.toggle());
+    const fb = document.getElementById('tb-cadframes');   // 【追加 0.1170】
+    if (fb) fb.addEventListener('click', e => CadTools.stepFrame((e as MouseEvent).shiftKey ? -1 : 1));
     if (!CadTools.el) return;
     pageEl('ct-close').addEventListener('click', () => { CadTools.wanted = false; CadTools.hide(); });
     CadTools.el.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(x => x.addEventListener('click', () => CadTools.setMode(x.dataset.mode as Mode)));

@@ -2,7 +2,8 @@ import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { focusFirstShown, focusInside, imeBusy, pageEl, safeCssColor } from '../base/prelude';
 import { AppState } from '../base/app-state';
-import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
+import { CadEmpty } from '../formats/cad/cad-empty';
+import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1170】   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { JtdSheetSource, OfficeSheetSource } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { TiffPager } from '../formats/image/tiff-pager';   // 【変更 0.1007】0.1006 まではこのファイルにあった
@@ -430,6 +431,7 @@ export const CadSheetSource = {
     R.setSheet(i);
     PageBar.update();
     CadEmpty.sync(R);   // 【追加 0.902】図形の無いシートの案内を、今のシートに合わせる (U9)
+    if (CadTools.r === R) CadTools.attach(R);   // 【追加 0.1170】図枠をシートごとに探し直す (測る・探すの欄も今のシートの図形で)
     // シートが変わると図形数・レイヤ数も変わる
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
     try { LayerPanel.render(); } catch (e) { devLog('LayerPanel.render', e); }
