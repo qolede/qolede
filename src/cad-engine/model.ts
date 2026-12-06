@@ -360,6 +360,8 @@ export class CadViewport { // mathacad/model/CadViewport.java
   declare twist?: number;   // 【追加 0.706】ビューの傾き (DXF の VIEWPORT の 51、度。反時計回り)
   declare target?: Point2D;   // 【追加 0.706】ビューの目標点 (17・27。傾けるときの中心)
   declare frozen?: string[];   // 【追加 0.971】このビューポートだけで凍結した画層の名前 (DXF の VIEWPORT の 331・R12 の 1003)
+  declare clipHandle?: string;   // 【追加 0.1179】多角形のビューポートの切り抜きの境界にした用紙空間の図形のハンドル (大文字の 16 進。DXF の 340・90 の 0x10000)
+  declare clip?: Point2D[];   // 【追加 0.1179】その境界の多角形 (用紙の座標)。無ければ四角 (paperBounds) で切る
   constructor(id: number, paperCenter: Point2D, paperWidth: number, paperHeight: number, modelCenter: Point2D, modelHeight: number) {
     this.id = id;
     this.paperCenterPt = paperCenter;

@@ -283,6 +283,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
         vp.modelH
       );
       if (Array.isArray(vp.frozen) && vp.frozen.length) v.frozen = vp.frozen.map(String);   // 【追加 0.971】
+      if (Array.isArray(vp.clip) && vp.clip.length >= 3) v.clip = vp.clip.map((q: any) => new Point2D(+q.x, +q.y));   // 【追加 0.1179】多角形のビューポート
       if (vp.twist) { v.twist = vp.twist; v.target = vp.target ? new Point2D(vp.target.x, vp.target.y) : new Point2D(0, 0); }   // 【追加 0.706】
       return v;
     });

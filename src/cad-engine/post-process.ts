@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
  * Post-processing logic shared between DxfReader and DwgReader.
@@ -330,6 +330,27 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     const len = Math.hypot(px, py), ratio = len > 0 ? Math.hypot(qx, qy) / len : 1;
     if (px * qy - py * qx < 0) { const t = a0; a0 = -a1; a1 = -t; }   // 裏返し
     return { mx: px, my: py, ratio, sp: a0, ep: a1 };
+  }
+  // 【追加 0.1179】多角形のビューポートの切り抜き: 境界にした用紙空間の図形 (閉じた折れ線・円・楕円・スプライン) を多角形にして vp.clip に入れる。
+  // 境界の図形は用紙空間の図形としても描かれる (AutoCAD と同じ)。見つからない・3 点未満のときは今までどおり四角で切る
+  static viewportClips(vps: CadViewport[], ents: CadEntity[]) {
+    const want = vps.filter(v => v.clipHandle);
+    if (!want.length) return;
+    const byH = new Map<string, CadEntity>();
+    for (const e of ents) { const h = e.properties && e.properties()?.handle; if (h) byH.set(String(h).toUpperCase(), e); }
+    for (const v of want) {
+      const e = byH.get(v.clipHandle!);
+      let pts: Point2D[] = [];
+      if (e instanceof CadPolyline) pts = this.bulgePoints(e.vertices(), true);
+      else if (e instanceof CadCircle) { const c = e.center(), r = e.radius(); for (let i = 0; i < 72; i++) { const t = i * Math.PI / 36; pts.push(new Point2D(c.x + r * Math.cos(t), c.y + r * Math.sin(t))); } }
+      else if (e instanceof CadEllipse) {
+        const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio();
+        for (let i = 0; i < 72; i++) { const t = i * Math.PI / 36, a = Math.cos(t), b = Math.sin(t) * k; pts.push(new Point2D(c.x + m.x * a - m.y * b, c.y + m.y * a + m.x * b)); }
+      } else if (e instanceof CadSpline) pts = (e.fitPoints && e.fitPoints().length >= 3 ? e.fitPoints() : e.controlPoints()).slice();
+      pts = pts.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y));
+      if (pts.length > 1 && pts[0].x === pts[pts.length - 1].x && pts[0].y === pts[pts.length - 1].y) pts.pop();   // 閉じた折れ線の最後の点 (最初と同じ)
+      if (pts.length >= 3) v.clip = pts;
+    }
   }
   // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする
   static bulgePoints(vs: Array<{ point: Point2D; bulge: number }>, closed: boolean): Point2D[] {
