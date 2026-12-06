@@ -50,6 +50,7 @@
   {"ext":["odc","otc","fodc"],"name":"OpenDocument グラフ","desc":"LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"https://ja.wikipedia.org/wiki/OpenDocument"},
   {"ext":["odf","fodf"],"name":"OpenDocument 数式","desc":"LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"https://ja.wikipedia.org/wiki/OpenDocument"},
   {"ext":["odm","otm"],"name":"OpenDocument マスター文書","desc":"複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。","spec":"ISO/IEC 26300、OASIS OpenDocument","url":"https://ja.wikipedia.org/wiki/OpenDocument"}]},
+ {"id":"ebook","name":"電子書籍","note":"本文を読む順 (spine) の章ごとに表示し、下端の帯で章を送り、上の「目次」から飛ぶ。縦書き・ルビ・縦中横・本文の画像に対応。固定レイアウトの本はページを画面に合わせて縮める。著作権保護 (DRM) のかかったものは開けない。本の中のスクリプトは動かさず、外へは読みに行かない。","rows":[{"ext":["epub"],"name":"EPUB","desc":"電子書籍の形式。XHTML の本文・CSS・画像と、目録（OPF）・目次を ZIP にまとめたもの。文字の大きさに合わせて流し直すリフロー型と、ページの見た目を固定した固定レイアウト型がある。日本語の縦書き・ルビに対応する。","spec":"EPUB 3.3（W3C 勧告 2023）、ISO/IEC 23736。旧版は IDPF の EPUB 2.0.1","url":"https://ja.wikipedia.org/wiki/EPUB"}]},
  {"id":"points","name":"3D点群・3D形状","note":"3D 点群・3D 形状として回転して表示。csv・txt の点の並びも、表示の「点群」で見られる。","rows":[{"ext":["las"],"name":"LAS","desc":"LiDAR（レーザ測量）の点群交換用バイナリ形式。座標のほか反射強度・分類・色などを持てる点群の業界標準。","spec":"ASPRS LAS 1.4 仕様","url":"https://en.wikipedia.org/wiki/LAS_file_format"},
   {"ext":["laz"],"name":"LAZ","desc":"LAS を LASzip で可逆圧縮した形式。中身は LAS と等価で、ファイルサイズが大幅に小さい。","spec":"LASzip による可逆圧縮（LAS 1.4 ベース）","url":"https://en.wikipedia.org/wiki/LAS_file_format"},
   {"ext":["ply"],"name":"PLY（Polygon File Format）","desc":"研究用に作られた 3D 形状形式。頂点・面に色や法線などの属性を持て、ASCII とバイナリの両形式がある。点群の格納にも使われる。","spec":"公開されている形式（Polygon File Format。正式な規格なし）","url":"https://ja.wikipedia.org/wiki/PLY_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E5%BD%A2%E5%BC%8F)"},
@@ -115,7 +116,7 @@
         /** @type {Record<string, (g: string, ext: string[]) => boolean>} */
         const PICK = {
           mgmt: (g, ext) => g === 'text' && ext.some(e => MGMT.includes(e)),
-          doc: (g) => g === 'doc' || g === 'office',
+          doc: (g) => g === 'doc' || g === 'office' || g === 'ebook',   // 【変更 0.1140】EPUB も
           cad: (g, ext) => g === 'cad' || g === 'points' || (g === 'text' && ext.includes('saf')),   // 【変更 0.922】SXF の属性ファイル (saf) は CAD 図面の欄に
           photo: (g) => g === 'image' || g === 'video' || g === 'audio',   // 【変更 0.875】音声の群も (0.848 のレビュー B8)
           text: (g, ext) => (g === 'text' && !ext.some(e => MGMT.includes(e)) && !ext.includes('saf')) || g === 'archive'   // 【変更 0.954】書庫 (ZIP) もテキスト・データの欄に

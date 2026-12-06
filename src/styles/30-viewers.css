@@ -853,6 +853,17 @@
       #view-audio-player { width: min(560px, 100%); }
       #view-audio-player:focus-visible { outline: 2px solid #68aaff; outline-offset: 2px; border-radius: 28px; }
 
+      /* 【追加 0.1140】EPUB (EpubView)。上に目次の帯、その下に本文の入れ物 (#epub-host。中身は影の木)。
+         入れ物は contain: strict で、本の CSS の position: fixed なども入れ物の外に出ない */
+      #view-epub { position: relative; flex-direction: column; overflow: hidden; background: var(--view-panel); color: var(--view-fg); text-align: left;
+        padding-top: var(--cover-top, 0px); padding-bottom: max(56px, calc(var(--cover-h, 0px) + 8px)); box-sizing: border-box; }
+      #epub-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 12px; font-size: 12.5px; line-height: 1.4;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+      #epub-toc { font: inherit; max-width: min(28em, 60%); color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; padding: 2px 6px; }
+      #epub-toc option { color: #222; background: #fff; }
+      #epub-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+      #epub-host { position: relative; flex: 1 1 0; min-height: 0; contain: strict; background: #fff; }
+
       /* 【追加 0.503】3D 点群の表示 (PointView。#view-points の中、または #view-md の中に出す) */
       #view-points { position: relative; overflow: hidden; background: var(--view-panel); outline: none; }
       #view-points:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }

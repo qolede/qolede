@@ -75,6 +75,14 @@ Qolédé での扱い: 閲覧のみ (簡易表示)。この欄の拡張子どう
 | odf, fodf | OpenDocument 数式 | LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
 | odm, otm | OpenDocument マスター文書 | 複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
 
+## ebook（電子書籍）
+
+Qolédé での扱い: 本文を読む順 (spine) の章ごとに表示し、下端の帯で章を送り、上の「目次」から飛ぶ。縦書き・ルビ・縦中横・本文の画像に対応。固定レイアウトの本はページを画面に合わせて縮める。著作権保護 (DRM) のかかったものは開けない。本の中のスクリプトは動かさず、外へは読みに行かない。
+
+| 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
+|---|---|---|---|---|
+| epub | EPUB | 電子書籍の形式。XHTML の本文・CSS・画像と、目録（OPF）・目次を ZIP にまとめたもの。文字の大きさに合わせて流し直すリフロー型と、ページの見た目を固定した固定レイアウト型がある。日本語の縦書き・ルビに対応する。 | EPUB 3.3（W3C 勧告 2023）、ISO/IEC 23736。旧版は IDPF の EPUB 2.0.1 | https://ja.wikipedia.org/wiki/EPUB |
+
 ## points（3D点群・3D形状）
 
 Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・txt の点の並びも、表示の「点群」で見られる。

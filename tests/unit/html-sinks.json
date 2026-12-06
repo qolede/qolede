@@ -584,5 +584,29 @@
   "match": "frame.srcdoc = ''",
   "method": "fixed",
   "why": "【追加 0.1085】片付けで空にするだけ"
+ },
+ {
+  "file": "app/formats/ebook/epub-read.ts",
+  "match": "new DOMParser().parseFromString(src, 'application/xml')",
+  "method": "parse-only",
+  "why": "EPUB の目録・目次・置き場の記録 (XML) を解析するだけで、DOM には入れない。読むのは属性・文字の値"
+ },
+ {
+  "file": "app/formats/ebook/epub-read.ts",
+  "match": "new DOMParser().parseFromString(src, 'application/xhtml+xml')",
+  "method": "parse-only",
+  "why": "解析するだけ。解析した文書は DOM に入れない。本文は epub-view の build で inert な文書に写し、safeSanitizeEpub (DOMPurify) で消毒してから影の木に入れる"
+ },
+ {
+  "file": "app/formats/ebook/epub-read.ts",
+  "match": "new DOMParser().parseFromString(src, 'text/html')",
+  "method": "parse-only",
+  "why": "解析するだけ。解析した文書は DOM に入れない。本文は epub-view の build で inert な文書に写し、safeSanitizeEpub (DOMPurify) で消毒してから影の木に入れる (XHTML として読めない本文。DOMParser の文書ではスクリプトは動かない)"
+ },
+ {
+  "file": "app/formats/ebook/epub-view.ts",
+  "match": "new DOMParser().parseFromString(src, 'image/svg+xml')",
+  "method": "parse-only",
+  "why": "読む順に入った SVG の中の image の参照を読むだけ。SVG そのものは DOM に入れない"
  }
 ]
