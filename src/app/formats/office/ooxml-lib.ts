@@ -24,8 +24,8 @@ export const OOXML_EXTRAS: ReadonlyArray<readonly [string, string]> = [
   ['math', 'math.mjs'], ['chartEx', 'chart-ex.mjs'], ['threeD', 'three-d.mjs'], ['regionMap', 'region-map.mjs'], ['tiff', 'tiff.mjs'],
 ];
 export const OoxmlLib = {
-  DIR: 'qolede-ooxml-0.91.1.claudecode/',    // 【注記 0.515】埋め込みが無いときだけ見る置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
-                                             // 【変更 0.762】同梱の版 (lib-patches.mjs の OOXML.version) に合わせて 0.88.0 から 0.89.11 にした (レビュー指摘 F2)。【変更 0.828】0.90.0 にした。【変更 0.949】0.91.0 にした。【変更 0.976】0.91.1 にした
+  DIR: 'qolede-ooxml-0.91.2.claudecode/',    // 【注記 0.515】埋め込みが無いときだけ見る置き場の名前。配る HTML は埋め込み (今の版) を使うので、ここは読まない
+                                             // 【変更 0.762】同梱の版 (lib-patches.mjs の OOXML.version) に合わせて 0.88.0 から 0.89.11 にした (レビュー指摘 F2)。【変更 0.828】0.90.0 にした。【変更 0.949】0.91.0 にした。【変更 0.976】0.91.2 にした
   scripts: new Map<string, Promise<void>>(),
   urls: new Map<string, BundledUrl>(),
   files() { return (self as any).QdOoxmlFiles || {}; },

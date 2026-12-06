@@ -56,5 +56,10 @@
     "markdown-it-footnote": "4.0.0",
     "markdown-it-task-lists": "2.1.1",
     "mediabunny": "1.66.5"
+  },
+  "overrides": {
+    "@file-viewer/doc": {
+      "dompurify": "$dompurify"
+    }
   }
 }
