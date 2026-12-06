@@ -461,7 +461,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const nReac = ctx.reader.readBL();
       const xD = ctx.reader.readBit();
       const nEnt = ctx.reader.readBL();
-      ctx.reader.positionSet(ctx.start + ctx.ds);
+      this.handleSectionReader(ctx as any);   // 【変更 0.1223】ds の誤った制御オブジェクト (handleSectionReader)
       ctx.reader.readHandle();
       for (let i = 0; i < nReac; i++) ctx.reader.readHandle();
       if (!xD) ctx.reader.readHandle();
@@ -553,7 +553,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const nReac = ctx.reader.readBL();
       const xD = ctx.reader.readBit();
       const nEnt = ctx.reader.readBL();
-      ctx.reader.positionSet(ctx.start + ctx.ds);
+      this.handleSectionReader(ctx as any);   // 【変更 0.1223】ds の誤った制御オブジェクト (handleSectionReader)
       ctx.reader.readHandle();
       for (let i = 0; i < nReac; i++) ctx.reader.readHandle();
       if (!xD) ctx.reader.readHandle();

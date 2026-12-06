@@ -184,7 +184,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const numReactors = r.readBL();
       const xD = r.readBit();
       const numEntries = r.readBL();
-      r.positionSet(start + ds);
+      if (start + ds + 8 <= r.endBit) r.positionSet(start + ds);   // 【変更 0.1223】ds の誤った制御オブジェクトは読み終えた所から (handleSectionReader)
       r.readHandle();
       for (let i = 0; i < numReactors; i++) r.readHandle();
       if (!xD) r.readHandle();
@@ -277,7 +277,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const numReactors = r.readBL();
       const xD = r.readBit();
       const numEntries = r.readBL();
-      r.positionSet(start + ds);
+      if (start + ds + 8 <= r.endBit) r.positionSet(start + ds);   // 【変更 0.1223】ds の誤った制御オブジェクトは読み終えた所から (handleSectionReader)
       r.readHandle();
       for (let i = 0; i < numReactors; i++) r.readHandle();
       if (!xD) r.readHandle();
