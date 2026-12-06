@@ -517,7 +517,15 @@ export const NumFmt = (() => {
     let t;
     if (date1904) t = Date.UTC(1904, 0, 1) + days * 86400000;
     else if (days === 60) return mk(1900, 2, 29, 3, ms, NaN);     // Excel が持っている存在しない日
-    else if (days < 60) t = Date.UTC(1899, 11, 31) + days * 86400000;
+    else if (days < 60) {
+      // 【変更 0.1282】1900 年 3 月 1 日より前は、曜日を Excel と同じにする (Excel は 1900 年を閏年とみなすので、1 を日曜とし、実際の曜日と
+      // 1 日ずれる)。0 は Excel と同じ「1900 年 1 月 0 日」(土曜)。作者の PC の Excel で 1 が Sun、59 が Tue、0 の m/d が 1/0 と確かめ、
+      // 作者の決定「Excel に合わせる」(2026-12-07、0.967 の N-3 の見直し)。0.1281 までは実際の曜日 (1 が月曜) と 1899-12-31 だった
+      t = Date.UTC(1899, 11, 31) + days * 86400000;
+      if (days === 0) return mk(1900, 1, 0, 6, ms, t);
+      const d0 = new Date(t);
+      return mk(d0.getUTCFullYear(), d0.getUTCMonth() + 1, d0.getUTCDate(), (days + 6) % 7, ms, t);
+    }
     else t = Date.UTC(1899, 11, 30) + days * 86400000;
     const d = new Date(t);
     return mk(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCDay(), ms, t);

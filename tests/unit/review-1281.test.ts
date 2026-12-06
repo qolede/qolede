@@ -119,3 +119,18 @@ describe('R5 LAS 1.5 の計測の日時の閏秒', () => {
     expect(n).toMatch(/2016-03-01 00:00:00 〜 2016-03-01 00:01:00/);
   });
 });
+
+describe('0.1282 1900 年 3 月より前の曜日を Excel に合わせる (作者の決定)', () => {
+  const f = (v: number, code: string) => NumFmt.format(v, code).text;
+  it('作者の PC の Excel と同じ', () => {
+    expect(f(1, 'ddd')).toBe('Sun');
+    expect(f(1, 'aaa')).toBe('日');
+    expect(f(59, 'ddd')).toBe('Tue');
+    expect(f(60, 'ddd')).toBe('Wed');
+    expect(f(61, 'ddd')).toBe('Thu');
+    expect(f(0, 'm/d')).toBe('1/0');
+    expect(f(0, 'yyyy-mm-dd')).toBe('1900-01-00');
+    expect(f(1, 'yyyy-mm-dd')).toBe('1900-01-01');
+    expect(f(45380, 'ddd')).toBe('Fri');   // 2024-03-29 は今までどおり
+  });
+});
