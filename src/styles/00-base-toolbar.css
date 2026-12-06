@@ -46,6 +46,13 @@
          (0.1242 までの #sb-toolbar-size の 1 つもここへ) */
       body[data-theme="black"] :is(#sb-toolbar-size, .tree-offspec, .tree-missing, .tree-hitfield, .tree-auth, .tree-insp,
         .gallery-missing-badge, .rt-missing) { color-scheme: dark; }
+      /* 【追加 0.1244】ツールバーから開く欄 (⚙・「…」・印刷) はブラウザのポップオーバー (popover)。ブラウザの既定の見た目
+         (真ん中に置く inset・margin、枠・余白・色) を、ポップオーバーでない要素の初めの値に戻す。:where で強さ 0、いちばん前の層なので、
+         各欄の指定 (60-touch-ui などの位置・枠・色) がそのまま勝つ。開け閉めは hidden でも見る (ほかの所が hidden を見るため) */
+      :where(#settings-pop, #more-pop, #print-pop)[popover] {
+        inset: auto; margin: 0; width: auto; height: auto; border: 0 none; padding: 0; overflow: visible;
+        color: inherit; background-color: transparent;
+      }
 
       body[data-theme="white"] {
               --view-table-bg: #ffffff;

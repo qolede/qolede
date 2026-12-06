@@ -84,7 +84,8 @@ describe('R2 日本語入力の変換中の Enter・Esc は変換に任せる', 
     expect(read('src/app/formats/ifc/ifc-view.ts')).toMatch(/'Enter' && !imeBusy\(ev\)/);
     expect(read('src/app/shell/layer-page-bars.ts')).toMatch(/if \(imeBusy\(e\)\) \{ e\.stopPropagation\(\); return; \}[^\n]*\n\s*const s = PageBar\.src;/);
     expect(read('src/app/shell/start.ts')).toMatch(/window\.addEventListener\('keydown', \(e\) => \{[^]{0,400}if \(imeBusy\(e\)\) return;/);
-    expect(read('src/app/shell/print.ts')).toMatch(/'Escape' && !PrintUi\.pop\.hidden && !coveredByOverlay\(\) && !imeBusy\(e\)/);
+    // 【変更 0.1244】印刷の欄はポップオーバーになり、Esc で閉じるのはブラウザ。変換中の Esc は keydown を取り消して閉じさせない
+    expect(read('src/app/shell/print.ts')).toMatch(/'Escape' && !PrintUi\.pop\.hidden && imeBusy\(e\)\) \{[\s\S]{0,300}?e\.preventDefault\(\);/);
   });
 });
 
