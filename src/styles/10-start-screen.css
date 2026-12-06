@@ -1,3 +1,4 @@
+      @layer qd-start {   /* 【追加 0.1243】10-start-screen.css の層 */
       /* =========================================================================
        [CSS] 2. スタート画面（初回のフォルダ選択画面）
        ========================================================================= */
@@ -59,7 +60,7 @@
       #start-screen {
         position: absolute;
         top: 0;
-        left: 0;
+        inset-inline-start: 0;
         width: 100%;
         height: 100%;
         z-index: 9999;
@@ -168,7 +169,7 @@
       }
 
       #start-screen .qd-brand {
-        margin-right: auto;
+        margin-inline-end: auto;
         font-size: 22px;
         font-weight: 700;
         letter-spacing: -0.03em;
@@ -241,7 +242,7 @@
 
       #start-screen .qd-wordmark {
         display: block;
-        padding-right: 0.055em;
+        padding-inline-end: 0.055em;
         font-size: clamp(72px, min(19vw, 23vh), 210px);
         font-weight: 600;
         line-height: 0.95;
@@ -568,12 +569,12 @@
 
       #start-screen .qd-points li::before {
         content: "✓";
-        margin-right: 0.45em;
+        margin-inline-end: 0.45em;
       }
 
       #start-screen .qd-scroll {
         position: absolute;
-        left: 50%;
+        inset-inline-start: 50%;
         bottom: 18px;
         transform: translateX(-50%);
         display: flex;
@@ -720,6 +721,8 @@
       }
 
       /* 形式の名前は 1 語ずつ折り返す (「・」で行が割れないように) */
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #start-screen .qd-card .qd-fmt {
         display: flex;
         flex-wrap: wrap;
@@ -732,6 +735,8 @@
         letter-spacing: 0.02em;
       }
 
+      }
+      @layer qd-start { 
       #start-screen .qd-env {
         display: grid;
         grid-template-columns: max-content 1fr;
@@ -747,7 +752,7 @@
       }
 
       #start-screen .qd-env dt {
-        padding-right: 56px;
+        padding-inline-end: 56px;
         font-weight: 700;
       }
 
@@ -1053,3 +1058,4 @@
       #start-screen.qd-has-recent .qd-lead { margin-top: 8px; margin-bottom: 8px; }
       #start-screen.qd-has-recent .qd-points { margin-top: 4px; margin-bottom: 16px; }
       #start-screen.qd-has-recent .qd-recent { margin-top: 14px; }
+      }   /* @layer qd-start */

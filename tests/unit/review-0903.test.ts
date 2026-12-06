@@ -307,7 +307,7 @@ describe('K10・K13・K14 の CSS', () => {
     for (const sel of ['.search-kind', '#sb-formats', '#auth-cols', '#page-bar button', '.lp-actions button', '.lp-solo']) expect(coarse).toContain(sel);
   });
   test('K14: 設定・印刷の欄の高さはツールバーの高さを引く。高さの小さい画面では参考図のボタンを横に並べる', () => {
-    expect(src('src/styles/60-touch-ui.css').match(/max-height: calc\(100vh - 48px \* var\(--tb-scale\) - 10px\);/g)!.length).toBe(2);
+    expect(src('src/styles/60-touch-ui.css').match(/max-height: calc\(100dvh - 48px \* var\(--tb-scale\) - 10px\);/g)!.length).toBe(2);
     expect(src('src/styles/70-polish.css')).toMatch(/@media \(max-height: 480px\) \{\s*#floating-ref-container \{ flex-direction: row;/);
   });
 });

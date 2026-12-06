@@ -1,3 +1,4 @@
+      @layer qd-chrome {   /* 【追加 0.1243】20-statusbar-sidebar-tree.css の層 */
       /* =========================================================================
        [CSS] 2b. ステータスバー (0.104)
        ========================================================================= */
@@ -108,8 +109,8 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding-left: 10px;
-        border-left: 1px solid var(--view-border, #444);
+        padding-inline-start: 10px;
+        border-inline-start: 1px solid var(--view-border, #444);
         cursor: pointer;
       }
 
@@ -131,9 +132,7 @@
         border-color: currentColor;
       }
 
-      body[data-theme="black"] #sb-toolbar-size {
-        color-scheme: dark;
-      }
+      /* 【変更 0.1243】黒の表示の color-scheme: dark は light-dark を使う部品とまとめて 00-base-toolbar (qd-base の層) に移した */
 
       /* 【追加 0.109】解析中に読み飛ばした要素がある場合の見出し。
          warning 色だが、赤ではなく橙。図面は表示できているので
@@ -192,13 +191,13 @@
 
       .tree-row {
         position: absolute;
-        left: 0;
-        right: 0;
+        inset-inline-start: 0;
+        inset-inline-end: 0;
         height: var(--tree-row-h);
         display: flex;
         align-items: center;
         gap: 3px;
-        padding-right: 6px;
+        padding-inline-end: 6px;
         cursor: default;
         user-select: none;
         box-sizing: border-box;
@@ -216,9 +215,9 @@
       .tree-guide, .tree-row.g-on::after {
         position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none;
       }
-      .tree-guide { left: calc(var(--i, 0) * 14px + var(--tree-guide-x)); border-left: 1px solid var(--tree-guide); }
+      .tree-guide { inset-inline-start: calc(var(--i, 0) * 14px + var(--tree-guide-x)); border-inline-start: 1px solid var(--tree-guide); }
       .tree-row.g-on::after {
-        content: ""; left: calc(var(--g, 0) * 14px + var(--tree-guide-x)); border-left: 1px solid var(--tree-guide-on);
+        content: ""; inset-inline-start: calc(var(--g, 0) * 14px + var(--tree-guide-x)); border-inline-start: 1px solid var(--tree-guide-on);
       }
 
       .tree-row.selected {
@@ -278,46 +277,39 @@
          決まるようにする。 */
       .tree-offspec {
         flex-shrink: 0;
-        margin-left: 6px;
+        margin-inline-start: 6px;
         padding: 0 4px;
         border-radius: 3px;
         font-size: 9.5px;
         line-height: 13px;
         white-space: nowrap;
-        background: #fde8e0;
-        color: #8a2a00;
-        border: 1px solid #d9a48e;
-      }
-
-      body[data-theme="black"] .tree-offspec {
-        background: #3a1a10;
-        color: #ffb894;
-        border-color: #7a4630;
+        /* 【変更 0.1243】白・黒の色を light-dark(白, 黒) で 1 か所に (0.1242 までは body[data-theme="black"] で上書き) */
+        background: light-dark(#fde8e0, #3a1a10);
+        color: light-dark(#8a2a00, #ffb894);
+        border: 1px solid light-dark(#d9a48e, #7a4630);
       }
 
       /* 【追加 0.1040】管理ファイルにあって成果品に無いファイルの行。名前を薄く・斜めにし、「ファイルなし」の印を付ける */
       .tree-row.is-missing .tree-label { opacity: .6; font-style: italic; }
-      .tree-missing { background: #eee; color: #555; border-color: #aaa; }
-      body[data-theme="black"] .tree-missing { background: #2a2a2a; color: #ccc; border-color: #666; }
+      .tree-missing { background: light-dark(#eee, #2a2a2a); color: light-dark(#555, #ccc); border-color: light-dark(#aaa, #666); }   /* 【変更 0.1243】light-dark */
       /* 【追加 0.1060】管理項目の値で検索に合った行の「項目名: 値」。表示名を押し出さないよう、縮んで … になる側にする */
       .tree-hitfield {
         flex-shrink: 1;
         min-width: 0;
-        margin-left: 6px;
+        margin-inline-start: 6px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
         font-size: 10.5px;
-        color: #5a6470;
+        color: light-dark(#5a6470, #a8b2bd);   /* 【変更 0.1243】light-dark */
       }
-      body[data-theme="black"] .tree-hitfield { color: #a8b2bd; }
       .tree-row.selected .tree-hitfield { color: inherit; opacity: .8; }
 
       /* 【追加 0.219】ツリーの信憑性確認・改ざん検知の印 (TreeAuth)。文字の色は変えず、地を持つ印を付ける。
          要領外の印と同じく、ツリーの地の色や選んだ行の色に関係なく読めるようにする。 */
       .tree-auth {
         flex-shrink: 0;
-        margin-left: 6px;
+        margin-inline-start: 6px;
         padding: 0 4px;
         border-radius: 3px;
         font-size: 9.5px;
@@ -326,20 +318,16 @@
         white-space: nowrap;
         border: 1px solid;
       }
-      .tree-auth.ok { background: #e3f0ff; color: #0d47a1; border-color: #8fb3e6; }
-      .tree-auth.ng { background: #d32f2f; color: #fff; border-color: #b71c1c; }
-      .tree-auth.part { background: #fff3d6; color: #7a4a00; border-color: #e0b860; }
-      body[data-theme="black"] .tree-auth.ok { background: #102a4c; color: #a8ccff; border-color: #3a64a0; }
-      body[data-theme="black"] .tree-auth.ng { background: #c62828; color: #fff; border-color: #ef5350; }
-      body[data-theme="black"] .tree-auth.part { background: #3d2c06; color: #ffd27a; border-color: #8a6a20; }
+      /* 【変更 0.1243】白・黒の色を light-dark(白, 黒) で 1 か所に */
+      .tree-auth.ok { background: light-dark(#e3f0ff, #102a4c); color: light-dark(#0d47a1, #a8ccff); border-color: light-dark(#8fb3e6, #3a64a0); }
+      .tree-auth.ng { background: light-dark(#d32f2f, #c62828); color: #fff; border-color: light-dark(#b71c1c, #ef5350); }
+      .tree-auth.part { background: light-dark(#fff3d6, #3d2c06); color: light-dark(#7a4a00, #ffd27a); border-color: light-dark(#e0b860, #8a6a20); }
       /* 【追加 0.1063】検査の印 (済・指摘・✎)。信憑性の印と同じ形 */
-      .tree-insp { flex-shrink: 0; margin-left: 6px; padding: 0 4px; border-radius: 3px; font-size: 9.5px; line-height: 13px; font-weight: bold; white-space: nowrap; border: 1px solid; }
-      .tree-insp.done { background: #e8f5e9; color: #1b5e20; border-color: #81c784; }
-      .tree-insp.issue { background: #fff3e0; color: #b23c00; border-color: #ff9800; }
-      .tree-insp.note { background: #f3f3f3; color: #444; border-color: #bbb; }
-      body[data-theme="black"] .tree-insp.done { background: #12301a; color: #a5d6a7; border-color: #3c7a46; }
-      body[data-theme="black"] .tree-insp.issue { background: #3a2000; color: #ffb74d; border-color: #a06010; }
-      body[data-theme="black"] .tree-insp.note { background: #2a2a2a; color: #ddd; border-color: #666; }
+      .tree-insp { flex-shrink: 0; margin-inline-start: 6px; padding: 0 4px; border-radius: 3px; font-size: 9.5px; line-height: 13px; font-weight: bold; white-space: nowrap; border: 1px solid; }
+      /* 【変更 0.1243】白・黒の色を light-dark(白, 黒) で 1 か所に */
+      .tree-insp.done { background: light-dark(#e8f5e9, #12301a); color: light-dark(#1b5e20, #a5d6a7); border-color: light-dark(#81c784, #3c7a46); }
+      .tree-insp.issue { background: light-dark(#fff3e0, #3a2000); color: light-dark(#b23c00, #ffb74d); border-color: light-dark(#ff9800, #a06010); }
+      .tree-insp.note { background: light-dark(#f3f3f3, #2a2a2a); color: light-dark(#444, #ddd); border-color: light-dark(#bbb, #666); }
 
       /* =========================================================================
        [CSS] 4. リサイズ用セパレーター
@@ -352,11 +340,15 @@
         transition: background-color 0.2s;
       }
 
+      }
+      @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       .resizer-h:hover,
       .resizer-h:active {
         background-color: #1976d2;
       }
 
+      }
+      @layer qd-chrome { 
       /* 【追加 0.839】表示の経路。ツールチップがあることが分かるように点線の下線 */
       .sb-route[title] {
         text-decoration: underline dotted;
@@ -405,3 +397,4 @@
 
 /* 【追加 0.1048】0 件の分類 (打合せ簿の使っていない種類など) は薄く */
 .tree-row.is-empty-group .tree-label { opacity: 0.45; }
+      }   /* @layer qd-chrome */
