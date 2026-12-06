@@ -17,6 +17,7 @@
 // =================================================================================================
 
 import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
+import { SOIL_TEST_CODES, SOIL_TEST_RENAMED, soilStdKey } from './soil-test-codes';   // 【追加 0.1192】
 import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
 
 export type SpecLevel = 'error' | 'warn' | 'info';
@@ -237,6 +238,20 @@ export function specCheck(inp: SpecInput): SpecResult {
           if (/^\d{1,3}$/.test(no) && Number(no) !== Number(n.number)) note('warn:cadno', '<図面番号> 「' + no + '」 と図面ファイル名 ' + fn + ' の図面番号 (先頭の 3 字 ' + n.number + ') が合いません');
           if (/DRAWINGF\/$/.test(folderUp) && n.rev !== 'Z') note('info:cadrev', '完成図 ' + fn + ' の改訂履歴が ' + n.rev + ' です (CAD 製図基準では最終成果は Z)');
           if (!cadKindName(n.kind, /(^|\/)BORING\//.test(folderUp)) && !extraKinds.has(n.kind)) note('info:cadkind', '図面ファイル名 ' + fn + ' の図面種類 ' + n.kind + ' が、CAD 製図基準の表にも <追加図面種類> にもありません');
+        }
+      }
+      // 【追加 0.1192】地質の試験コード (土質試験及び地盤調査管理ファイル)。要領 R8.2 の表 4-2〜4-6 に無いコード、表と違う規格・基準の番号
+      if (name === '試験コード' && leaf && v && /(^|\/)BORING\//.test(folderUp)) {
+        const code = v.toUpperCase(), row = SOIL_TEST_CODES[code];
+        if (!row) note('warn:soilcode', '<試験コード> 「' + v + '」 が、地質・土質調査成果電子納品要領 R8.2 の試験コードの表にありません');
+        else {
+          const sib = (t: string) => { const p = el.parentElement; const k = p ? Array.from(p.children).find(c => (c.localName || c.nodeName) === t) : null; return k ? (k.textContent || '').trim() : ''; };
+          for (const [t, want] of [['規格番号', row[1]], ['基準番号', row[2]]] as const) {
+            const got = sib(t);
+            if (got && want && soilStdKey(got) && soilStdKey(got) !== soilStdKey(want)) note('warn:soilstd', '<' + t + '> 「' + got + '」 が、試験コード ' + code + ' (' + row[0] + ') の ' + want + ' と合いません');
+          }
+          const nm = sib('試験名称');
+          if (SOIL_TEST_RENAMED[code] && nm && nm.includes(SOIL_TEST_RENAMED[code].slice(0, 6))) note('info:soilcode', '試験コード ' + code + ' は、R8.2 の正誤表 (2026-09-04) で「' + SOIL_TEST_RENAMED[code] + '」を消し、「' + row[0] + '」のコードになりました');
         }
       }
       if (!leaf || !v) return;
@@ -587,6 +602,9 @@ const FIXES: [RegExp, string][] = [
 ];
 // 【追加 0.1044】PDF の下見の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
 FIXES.push(
+  // 【追加 0.1192】
+  [/^<試験コード> .* の試験コードの表にありません/, '要領の表 4-2〜4-6 の 5 字の試験コードを書いてください。表に無い試験は 99999 (上記以外の試験)'],
+  [/^<(規格|基準)番号> .* と合いません/, '試験コードと規格・基準の番号のどちらかが誤っていないか、要領の表 4-2〜4-6 で確かめてください'],
   // 【追加 0.1190】
   [/^<図面番号> .* と図面ファイル名/, '表題欄の図面番号に合わせて、<図面番号> か図面ファイル名の先頭 3 字のどちらかを直してください'],
   [/^完成図 .* の改訂履歴が/, '完成図として納める最終の図面なら、ファイル名の 8 字目 (改訂履歴) を Z にしてください'],

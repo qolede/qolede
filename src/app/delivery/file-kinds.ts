@@ -1,3 +1,4 @@
+import { soilTestName } from '../../common/soil-test-codes';   // 【追加 0.1192】
 import { bomEncoding, sniffTextEncoding, xmlDeclEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も
 import { escapeHtml } from '../base/prelude';
 // -------------------------------------------------------------------------------------------------
@@ -433,6 +434,7 @@ const CODE_MEANINGS: Record<string, Record<string, string>> = {
   '提出頻度写真': { '0': '提出頻度写真でない', '1': '提出頻度写真' }
 };
 export function codeMeaning(tag: string, value: string): string {
+  if (tag === '試験コード') return soilTestName(value);   // 【追加 0.1192】地質の GRNDTST.XML (要領 R8.2 の表 4-2〜4-6)
   const t = CODE_MEANINGS[tag];
   if (t) return t[value.trim()] || '';
   // 境界座標は度・分・秒を並べた数 (経度は度 3 桁、緯度は度 2〜3 桁。先頭の 0 を 1 つ多く書く例もある)
